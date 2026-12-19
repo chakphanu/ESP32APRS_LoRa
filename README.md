@@ -92,8 +92,9 @@ writes), which would make those operations unsafe.
 
 ## PPP (4G/LTE modem) teardown fix
 
-`lib/PPP` is a local copy of the Arduino core `PPP` library. In the Arduino
-core 3.1.x release `PPPClass::end()` destroys the `esp_netif` **before**
+The `lora-tracker` and `ht-ct62` environments use the patched copy in
+`lib_extra/PPP` via `lib_deps`. In Arduino-ESP32 3.1.3,
+`PPPClass::end()` destroys the `esp_netif` **before**
 calling `esp_modem_destroy()`. When PPP is restarted at runtime (for example
 after `taskNetwork()` reports `PPP Ping Fail!`), a `NETIF_PPP_STATUS` event
 posted from the modem task can arrive with the already freed netif and the
@@ -104,11 +105,28 @@ assert failed: on_ppp_notify_phase esp_netif_lwip_ppp.c:158
 (obj->base.netif_type == PPP_LWIP_NETIF)
 ```
 
-The local copy keeps the upstream order (`esp_modem_destroy()` first), so a
-PPP restart no longer crashes. `PPPOS_Start()` additionally enforces a 30
-second minimum interval between restarts so the modem and the event task have
-time to settle. Keep `lib/PPP` until the core version you build against ships
-the fixed ordering.
+The patched copy destroys the modem first. Arduino-ESP32 3.3.6 already uses
+this order, so the newer environments use the framework's own PPP library
+to match its `esp_modem` API. Keep the 3.1.3 copy outside `lib/` so it does
+not override the framework library in those builds.
+
+When adding a PPP environment on Arduino-ESP32 3.1.3, include
+`symlink://lib_extra/PPP` in its `lib_deps`. The other PPP environments
+use pioarduino 55.03.36 (Arduino-ESP32 3.3.6).
+The `stable` URL can resolve to a different core on a fresh install.
+When upgrading, check the modem API and the teardown order again.
+`PPPOS_Start()` also keeps a 30 second minimum interval between restarts.
+
+Run `python3 tests/ppp/check.py` to check the resolved PlatformIO configuration.
+After a build, pass the environment name to check the actual header, source
+and linker map. For example, run these commands from the project root.
+
+```sh
+pio run -e lora-tracker
+python3 tests/ppp/check.py lora-tracker
+pio run -e t_beam_s3_1w
+python3 tests/ppp/check.py t_beam_s3_1w
+```
 
 ## Reducing firmware size (optional)
 
