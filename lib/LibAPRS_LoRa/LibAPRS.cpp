@@ -35,6 +35,7 @@ extern statusType status;
 
 AX25Ctx AX25;
 extern void aprs_msg_callback(struct AX25Msg *msg);
+extern void aprs_tx_callback(bool success);
 
 uint8_t chip_type = RF_SX1262;
 
@@ -141,7 +142,7 @@ static size_t tx2PendingLen = 0;
 
 // Non-blocking RF2 transmit state; the TX is started and finished from
 // APRS_poll() so the poll task is never stuck waiting for the radio.
-volatile bool rf2TxActive = false;
+static std::atomic<bool> rf2TxActive{false};
 volatile bool rf2TxDone = false;
 static unsigned long rf2TxStart = 0;
 static unsigned long rf2TxTimeoutMs = 30000;
@@ -171,7 +172,7 @@ static bool tx2Enqueue(uint8_t *data, size_t len)
     return queued;
 }
 
-static uint8_t *tx2Dequeue(size_t *len)
+static uint8_t *tx2Dequeue(size_t *len, bool startTx)
 {
     uint8_t *data = NULL;
     *len = 0;
@@ -180,6 +181,9 @@ static uint8_t *tx2Dequeue(size_t *len)
     if (xSemaphoreTake(tx2Mutex, 0) == pdTRUE)
     {
         data = tx2Pending;
+        // Publish the handoff before making the pending slot look empty.
+        if (startTx && data)
+            rf2TxActive = true;
         *len = tx2PendingLen;
         tx2Pending = NULL;
         tx2PendingLen = 0;
@@ -204,7 +208,14 @@ static bool tx2IsPending(void)
 // True while a frame is queued or on air on the second radio.
 bool APRS_rf2TxBusy(void)
 {
-    return rf2TxActive || tx2IsPending();
+    if (!tx2Mutex)
+        return false;
+    // A producer or consumer holding the mutex is not idle.
+    if (xSemaphoreTake(tx2Mutex, 0) != pdTRUE)
+        return true;
+    const bool busy = rf2TxActive || tx2Pending != nullptr;
+    xSemaphoreGive(tx2Mutex);
+    return busy;
 }
 #endif
 
@@ -1557,9 +1568,9 @@ bool APRS_poll(void)
                     //     radioHal->setCurrentLimit(140);
                     // }
 
+                    bool txSuccess = false;
                     int byteArrLen = 300;
                     uint8_t *byteArr = (uint8_t *)calloc(byteArrLen, sizeof(uint8_t));
-                    memset(byteArr, 0, byteArrLen);
                     if (byteArr)
                     {
                         // Serial.print("TX HEX: ");
@@ -1630,7 +1641,7 @@ bool APRS_poll(void)
                                     // uint8_t syncWordTX[] = {0x1, 0xe, 0x91, 0x6f, 0x5f, 0x43, 0x5a, 0x95};
                                     uint8_t syncWordTX[] = {0xf5, 0xd4, 0xd9, 0x59, 0x7, 0xc2, 0x1, 0x3f};
                                     radioHal->setSyncWord(syncWordTX, 8);
-                                    radioHal->transmit(txBufPtr, i);
+                                    txSuccess = radioHal->transmit(txBufPtr, i) == RADIOLIB_ERR_NONE;
                                     delay(100);
                                     free(txBufPtr);
 
@@ -1681,7 +1692,7 @@ bool APRS_poll(void)
                                 }
                                 uint8_t syncWordTX[] = {0x84, 0xB5, 0x12, 0xAD};
                                 radioHal->setSyncWord(syncWordTX, 4);
-                                radioHal->transmit(txBufPtr, i);
+                                txSuccess = radioHal->transmit(txBufPtr, i) == RADIOLIB_ERR_NONE;
                                 delay(100);
                                 free(txBufPtr);
 
@@ -1707,12 +1718,13 @@ bool APRS_poll(void)
                         }
                         else
                         {                        
-                            radioHal->transmit(byteArr, i);
+                            txSuccess = i > 0 && radioHal->transmit(byteArr, i) == RADIOLIB_ERR_NONE;
                         }
                         free(byteArr);
                         ret = true;
                     }
                     LED_Status(0, 0, 0);
+                    aprs_tx_callback(txSuccess);
                     ax25_stateTx = false;
                     startRx();
                 }
@@ -1775,12 +1787,11 @@ bool APRS_poll(void)
             if (!cadHold1)
             {
                 size_t tx2Len = 0;
-                uint8_t *tx2 = tx2Dequeue(&tx2Len);
+                uint8_t *tx2 = tx2Dequeue(&tx2Len, true);
                 if (tx2 != NULL)
                 {
                     disableInterrupt1();
                     rf2TxDone = false;
-                    rf2TxActive = true;
                     rf2TxStart = millis();
                     log_d("[RF2] TX %u Byte", (unsigned int)tx2Len);
                     int state = radioHal1->startTransmit(tx2, tx2Len);
@@ -1803,7 +1814,7 @@ bool APRS_poll(void)
     {
         // RF2 disabled: drop any queued frame so it cannot block the queue
         size_t dropLen = 0;
-        uint8_t *drop = tx2Dequeue(&dropLen);
+        uint8_t *drop = tx2Dequeue(&dropLen, false);
         if (drop != NULL)
             free(drop);
     }

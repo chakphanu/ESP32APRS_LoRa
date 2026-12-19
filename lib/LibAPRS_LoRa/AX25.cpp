@@ -26,7 +26,8 @@ volatile bool sending; // Set when modem is sending
 uint16_t rxBuf[350];
 FIFOBuffer rxFifo = makeFifo(rxBuf);
 
-bool ax25_stateTx = false;
+// Publish FIFO contents to the poll task before it begins transmitting.
+std::atomic<bool> ax25_stateTx{false};
 
 size_t ctxbufflen;
 uint8_t *ctxbuffer;
