@@ -9,192 +9,176 @@
 */
 
 #include "igate.h"
+#include "igate_identity.h"
+#include <strings.h>
 
-extern WiFiClient aprsClient;
 extern Configuration config;
-extern statusType status;
 
-int igateProcess(AX25Msg &Packet)
+// Check address tokens only. A payload may legitimately mention these words.
+// https://www.aprs-is.net/IGateDetails.aspx
+static bool internetMarker(const char *call, size_t len)
 {
-    int idx;
-    String header;
+    return len == 5 && (!strncasecmp(call, "TCPIP", len) || !strncasecmp(call, "TCPXX", len));
+}
 
-    if (Packet.len < 2)
+static bool blockedHop(const char *call, size_t len)
+{
+    return internetMarker(call, len) ||
+           (len == 6 && (!strncasecmp(call, "RFONLY", len) || !strncasecmp(call, "NOGATE", len))) ||
+           (len == 3 && !strncasecmp(call, "qA", 2)) ||
+           (len == 1 && (call[0] == 'I' || call[0] == 'i'));
+}
+
+static bool gatePathAllowed(const AX25Msg &packet)
+{
+    if (internetMarker(packet.src.call, strlen(packet.src.call)) ||
+        internetMarker(packet.dst.call, strlen(packet.dst.call)))
+        return false;
+
+    for (int i = 0; i < packet.rpt_count; ++i)
     {
-        status.dropCount++;
-        return 0; // NO INFO DATA
+        const char *call = packet.rpt_list[i].call;
+        if (blockedHop(call, strlen(call)))
+            return false;
+
+        // The AX.25 decoder stores the H bit separately from the callsign.
+        // Only the matching satellite hop can satisfy the repeat requirement.
+        if (!(packet.rpt_flags & (1u << i)) &&
+            (!strncmp(call, "RS0ISS", 6) || !strncmp(call, "YBOX", 4) ||
+             !strncmp(call, "YBSAT", 5) || !strncmp(call, "PSAT", 4) ||
+             !strncmp(call, "W3ADO", 5) || !strncmp(call, "BJ1SI", 5)))
+            return false;
     }
+    return true;
+}
 
-    for (idx = 0; idx < Packet.rpt_count; idx++)
+// A third-party packet carries a TNC2 header, not decoded AX.25 addresses.
+// Validate the header in place so the original spelling and path survive.
+static bool validInnerAddress(const char *begin, const char *end, bool source, bool hop)
+{
+    if (hop && end > begin && end[-1] == '*')
+        --end;
+    if (begin == end || end - begin > 9)
+        return false;
+    const char *baseEnd = end;
+    for (const char *p = begin; p < end; ++p)
     {
-        if (!strncmp(&Packet.rpt_list[idx].call[0], "RFONLY", 6))
+        const char c = *p;
+        if (c == '-' && baseEnd == end)
         {
-            status.dropCount++;
+            baseEnd = p;
+            if (end - p < 2 || end - p > 3 || (end - p == 2 && p[1] == '0'))
+                return false;
+        }
+        else if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')))
+            return false;
+    }
+    const size_t len = baseEnd - begin;
+    if (len < (source ? 3u : 1u))
+        return false;
+    return hop ? !blockedHop(begin, len) : !internetMarker(begin, len);
+}
+
+static bool validInnerHeader(const char *begin, const char *end)
+{
+    const char *sep = static_cast<const char *>(memchr(begin, '>', end - begin));
+    if (!sep || !validInnerAddress(begin, sep, true, false))
+        return false;
+
+    bool hop = false;
+    do
+    {
+        begin = sep + 1;
+        sep = static_cast<const char *>(memchr(begin, ',', end - begin));
+        if (!validInnerAddress(begin, sep ? sep : end, false, hop))
+            return false;
+        hop = true;
+    } while (sep);
+    return true;
+}
+
+static bool appendAddress(String &line, const char *call, uint8_t ssid)
+{
+    return line.concat(call) && (!ssid || (line.concat('-') && line.concat(ssid)));
+}
+
+// taskAPRS owns the counters for both filter rejections and enqueue results.
+int igateProcess(AX25Msg &packet)
+{
+    if (packet.ctrl != AX25_CTRL_UI || packet.pid != AX25_PID_NOLAYER3 ||
+        packet.len == 0 || packet.len > sizeof(packet.info) ||
+        packet.rpt_count > AX25_MAX_RPT || !gatePathAllowed(packet))
+        return 0;
+
+    char station[10];
+    if (!formatIgateCall(station, config.igate_mycall, config.igate_ssid))
+        return 0;
+
+    // Accept one trailing line ending. Never join payload fragments or change
+    // whitespace. The network writer supplies the APRS-IS CRLF terminator.
+    const char *data = reinterpret_cast<const char *>(packet.info);
+    const char *end = data + packet.len;
+    if (end[-1] == '\n')
+        --end;
+    if (end > data && end[-1] == '\r')
+        --end;
+    if (memchr(data, '\r', end - data) || memchr(data, '\n', end - data) ||
+        memchr(data, '\0', end - data))
+        return 0;
+
+    // Check each wrapper before removing it. Never gate generic queries.
+    // https://www.aprs-is.net/IGating.aspx
+    const char *inner = nullptr;
+    while (data < end && *data == '}')
+    {
+        inner = data + 1;
+        const char *colon = static_cast<const char *>(memchr(inner, ':', end - inner));
+        if (!colon || !validInnerHeader(inner, colon))
             return 0;
-        }
+        data = colon + 1;
     }
+    if (data == end || *data == '?')
+        return 0;
 
-    for (idx = 0; idx < Packet.rpt_count; idx++)
+    constexpr size_t maxLine = sizeof(txQueueType::Info) - 1;
+    String line;
+    if (!line.reserve(maxLine))
+        return 0;
+    if (inner)
     {
-        if (!strncmp(&Packet.rpt_list[idx].call[0], "TCPIP", 5))
-        {
-            status.dropCount++;
+        if (!line.concat(inner, data - inner - 1))
             return 0;
-        }
-    }
-
-    for (idx = 0; idx < Packet.rpt_count; idx++)
-    {
-        if (!strncmp(&Packet.rpt_list[idx].call[0], "qA", 2))
-        {
-            status.dropCount++;
-            return 0;
-        }
-    }
-
-    for (idx = 0; idx < Packet.rpt_count; idx++)
-    {
-        if (!strncmp(&Packet.rpt_list[idx].call[0], "NOGATE", 6))
-        {
-            status.dropCount++;
-            return 0;
-        }
-    }
-
-    // NONE Repeat from sattelite repeater
-    for (idx = 0; idx < Packet.rpt_count; idx++)
-    {
-        if (!strncmp(&Packet.rpt_list[idx].call[0], "RS0ISS", 6)) // Repeat from ISS
-        {
-            if (strchr(&Packet.rpt_list[idx].call[5], '*') == NULL)
-            {
-                status.dropCount++;
-                return 0;
-            }
-        }
-        if (!strncmp(&Packet.rpt_list[idx].call[0], "YBOX", 4)) // Repeat from LAPAN-A2
-        {
-            if (strchr(&Packet.rpt_list[idx].call[3], '*') == NULL)
-            {
-                status.dropCount++;
-                return 0;
-            }
-        }
-        if (!strncmp(&Packet.rpt_list[idx].call[0], "YBSAT", 5)) // Repeat from LAPAN-A2
-        {
-            if (strchr(&Packet.rpt_list[idx].call[4], '*') == NULL)
-            {
-                status.dropCount++;
-                return 0;
-            }
-        }
-        if (!strncmp(&Packet.rpt_list[idx].call[0], "PSAT", 4)) // Repeat from PSAT2-1
-        {
-            if (strchr(&Packet.rpt_list[idx].call[3], '*') == NULL)
-            {
-                status.dropCount++;
-                return 0;
-            }
-        }
-        if (!strncmp(&Packet.rpt_list[idx].call[0], "W3ADO", 5)) // Repeat from PCSAT-1
-        {
-            if (strchr(&Packet.rpt_list[idx].call[4], '*') == NULL)
-            {
-                status.dropCount++;
-                return 0;
-            }
-        }
-        if (!strncmp(&Packet.rpt_list[idx].call[0], "BJ1SI", 5)) // Repeat from LilacSat-2
-        {
-            if (strchr(&Packet.rpt_list[idx].call[4], '*') == NULL)
-            {
-                status.dropCount++;
-                return 0;
-            }
-        }
-    }
-
-    header = String(Packet.src.call);
-    if (Packet.src.ssid > 0)
-    {
-        header += String(F("-"));
-        header += String(Packet.src.ssid);
-    }
-    header += String(F(">"));
-    header += String(Packet.dst.call);
-    if (Packet.dst.ssid > 0)
-    {
-        header += String(F("-"));
-        header += String(Packet.dst.ssid);
-    }
-
-    // Add Path
-    for (int i = 0; i < Packet.rpt_count; i++)
-    {
-        header += String(",");
-        header += String(Packet.rpt_list[i].call);
-        if (Packet.rpt_list[i].ssid > 0)
-        {
-            header += String("-");
-            header += String(Packet.rpt_list[i].ssid);
-        }
-        if (Packet.rpt_flags & (1 << i))
-            header += "*";
-    }
-
-    if (strlen((const char *)config.igate_object) >= 3)
-    {
-        // header += "," + String(config.igate_mycall);
-        // if (config.igate_ssid > 0)
-        // {
-        //     header += String(F("-"));
-        //     header += String(config.igate_ssid);
-        // }
-        header += ",qAR," + String(config.igate_object);
     }
     else
     {
-        // Add qAR,callSSID: qAR - Packet is placed on APRS-IS by an IGate from RF
-        header += String(F(",qAR,"));
-        header += String(config.igate_mycall);
-        if (config.igate_ssid > 0)
+        if (!appendAddress(line, packet.src.call, packet.src.ssid) ||
+            !line.concat('>') || !appendAddress(line, packet.dst.call, packet.dst.ssid))
+            return 0;
+        for (int i = 0; i < packet.rpt_count; ++i)
         {
-            header += String(F("-"));
-            header += String(config.igate_ssid);
+            const AX25Call &hop = packet.rpt_list[i];
+            if (!line.concat(',') || !appendAddress(line, hop.call, hop.ssid))
+                return 0;
+            if ((packet.rpt_flags & (1u << i)) && !line.concat('*'))
+                return 0;
         }
     }
 
-    // Add Information
-    header += String(F(":"));
-    char *Raw = (char*)calloc(300,sizeof(char));
-    if (Raw)
-    {
-        memset(Raw, 0, 300); // Clear frame packet
-        size_t hSize = header.length();
-        memcpy(&Raw[0], header.c_str(), hSize);           // Copy header to frame packet
-        memcpy(&Raw[hSize], &Packet.info[0], Packet.len); // Copy info to frame packet
-        char *ptr = &Raw[0];
-        int i, rmv = 0;
-        // Remove CR,LF in frame packet
-        for (i = 0; i < (hSize + Packet.len - rmv); i++)
-        {
-            if ((Raw[i] == '\r') || (Raw[i] == '\n'))
-            {
-                ptr++;
-                rmv++;
-            }
-            else
-            {
-                Raw[i] = *ptr++;
-            }
-        }
-        Raw[i] = 0;
-        log_d("RF2INET: %s", Raw);
-        pkgTxPush(Raw, i, 0,INET_CHANNEL);
-        // aprsClient.write(&Raw[0], i); // Send binary frame packet to APRS-IS (aprsc)
-        // aprsClient.write("\r\n");     // Send CR LF the end frame packet
-        //status.txCount++;
-        free(Raw);
-    }
+    // INET-to-RF uses the primary radio. An unwrapped third-party origin
+    // was not heard directly, so do not advertise a message return route.
+    // https://www.aprs-is.net/q.aspx (Client Generated)
+    const bool txMode = config.rf_mode == RF_MODE_LoRa || config.rf_mode == RF_MODE_G3RUH ||
+                        config.rf_mode == RF_MODE_GFSK;
+    const bool canMessage = !inner && config.inet2rf && (config.inet2rfFilter & FILTER_MESSAGE) &&
+                            config.rf_en && txMode && strlen(config.igate_mycall) <= 6;
+    const size_t payloadLen = end - data;
+    if (!line.concat(canMessage ? ",qAR," : ",qAO,") || !line.concat(station) ||
+        !line.concat(':') || line.length() + payloadLen > maxLine ||
+        !line.concat(data, payloadLen))
+        return 0;
+
+    if (!pkgTxPush(line.c_str(), line.length(), 0, INET_CHANNEL))
+        return 0;
+    log_d("RF2INET: %s", line.c_str());
     return 1;
 }
