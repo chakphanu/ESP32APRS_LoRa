@@ -1,7 +1,7 @@
 #include "packet_type.h"
 #include "main.h"
 
-uint16_t pkgType(const char *raw)
+uint16_t pkgType(const char *raw) noexcept
 {
     uint16_t type = 0;
     char packettype = 0;

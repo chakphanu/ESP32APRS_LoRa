@@ -2245,7 +2245,7 @@ void setup()
         log_d("Total space: %lu\n", LITTLEFS.totalBytes());
         log_d("Use space:  %lu\n\n", LITTLEFS.usedBytes());
     }
-    
+
     if (!loadConfiguration("/default.cfg", config))
     {
         log_d("Factory Default");
@@ -2311,11 +2311,11 @@ void setup()
                 sdCardMounted = false;
             }
             else
-            {   
+            {
                 sdCardMounted = true;
                 log_d("SD Card mounted, Type: %d, Size: %llu MB", sdType, SD.cardSize() / (1024 * 1024));
             }
-        }    
+        }
     }
     else
     {
@@ -2470,7 +2470,7 @@ void setup()
     //     }
     // }
 
-   
+
 #if SOC_I2C_NUM > 1
     if (config.i2c1_enable)
     {
@@ -6472,7 +6472,7 @@ void taskAPRS(void *pvParameters)
                                         val = 8280;
                                     if (val < 0)
                                         val = 0;
-                                    char strVal[10]; 
+                                    char strVal[10];
                                     sprintf(strVal, "%i", val);
                                     strcat(tlm_data, strVal);
                                 }
@@ -7915,7 +7915,7 @@ void PPPOS_Start()
             Serial.println(PPP.cmd("AT+QGPS=1", 10000));
         }
 
-        
+
         // PPP.setUser(ppp_user);
         // PPP.setPass(ppp_pass);
         // PPP.setApn(config.ppp_apn);
