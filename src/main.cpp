@@ -636,7 +636,7 @@ long timeNetwork, timeAprs, timeGui;
 
 long autoResetTimeout = 0;
 
-cppQueue PacketBuffer(sizeof(rxPkgType), 5, IMPLEMENTATION); // Instantiate queue
+static QueueHandle_t rxQueue = nullptr;
 #if defined OLED || defined ST7735_160x80
 struct DisplayPacket
 {
@@ -4975,59 +4975,65 @@ static void pkgTxSend()
 }
 
 uint8_t *packetData;
-// ฟังชั่นถูกเรียกมาจาก ax25_decode
+// Called by the AX.25 decoder in task context.
 void aprs_msg_callback(struct AX25Msg *msg)
 {
     rxPkgType pkg;
-    if (afskSync)
-    {
-
-        String info((const char *)msg->info);
-        // info.getBytes(msg->info,strlen((const char*)msg->info),0);
-        int idx = info.lastIndexOf("?RSSI");
-        if (idx > 0)
-        {
-            info.remove(idx, 5);
-            info += "[RSSI:" + String(rssi, 1) + "dBm] ";
-            info.toCharArray((char *)msg->info, info.length(), 0);
-            msg->len = info.length() - 1;
-        }
-        idx = info.lastIndexOf("?SNR");
-        if (idx > 0)
-        {
-            info.remove(idx, 4);
-            info += "[SNR:" + String(snr, 1) + "dBm] ";
-            info.toCharArray((char *)msg->info, info.length(), 0);
-            msg->len = info.length() - 1;
-        }
-        idx = info.lastIndexOf("?FREQ");
-        if (idx > 0)
-        {
-            info.remove(idx, 5);
-            info += "[FREQERR:" + String((int)freqErr) + "Hz] ";
-            info.toCharArray((char *)msg->info, info.length(), 0);
-            msg->len = info.length() - 1;
-        }
-        info.clear();
-    }
-    memcpy(&pkg.msg, msg, sizeof(AX25Msg));
-    // Captured here, in the receive context, so a later packet from the other
-    // radio cannot change the RF info stored for this frame.
-    pkg.rf.rfch = rfch;
-    pkg.rf.rssi = rssi;
-    pkg.rf.snr = snr;
-    pkg.rf.freqErr = freqErr;
-    if (!PacketBuffer.isFull())
-    {
-        PacketBuffer.push(&pkg); // ใส่แพ็จเก็จจาก TNC ลงคิวบัพเฟอร์
+    pkg.rf = {rfch, rssi, snr, freqErr};
+    pkg.annotate = afskSync;
+    pkg.msg = *msg;
+    // A single nonblocking send owns the copy or drops the newest frame.
+    if (rxQueue && xQueueSend(rxQueue, &pkg, 0) == pdPASS)
         status.rxCount++;
-    }
     else
-    {
         status.dropCount++;
-    }
     status.allCount++;
     // igateTLM.RX++;
+}
+
+// Expand the tracker's optional report requests in taskAPRS. Use the
+// dequeued copy as scratch and keep the complete input if any field fails.
+static void prepareRxMessage(AX25Msg &out, rxPkgType &packet)
+{
+    AX25Msg &msg = packet.msg;
+    out = msg;
+    if (!packet.annotate || !msg.len || msg.len > AX25_MAX_INFO_LEN ||
+        memchr(msg.info, 0, msg.len) || !memchr(msg.info, '?', msg.len))
+        return;
+
+    char *text = reinterpret_cast<char *>(msg.info);
+    text[msg.len] = 0;
+    const char *const requests[] = {"?RSSI", "?SNR", "?FREQ"};
+    bool appended = false;
+    for (unsigned i = 0; i < 3; ++i)
+    {
+        char *match = nullptr;
+        for (char *p = text; (p = strstr(p, requests[i])); ++p)
+            match = p;
+        if (!match || match == text)
+            continue;
+
+        char field[40];
+        const int n = i == 0 ? snprintf(field, sizeof(field), "[RSSI:%.1fdBm]", packet.rf.rssi)
+                    : i == 1 ? snprintf(field, sizeof(field), "[SNR:%.1fdBm]", packet.rf.snr)
+                             : snprintf(field, sizeof(field), "[FREQERR:%dHz]", (int)packet.rf.freqErr);
+        const size_t remove = strlen(requests[i]);
+        if (n <= 0 || (size_t)n >= sizeof(field) ||
+            msg.len - remove + appended + n > AX25_MAX_INFO_LEN)
+            return;
+        memmove(match, match + remove, msg.len - (match - text) - remove);
+        msg.len -= remove;
+        if (appended)
+            text[msg.len++] = ' ';
+        memcpy(text + msg.len, field, n + 1);
+        msg.len += n;
+        appended = true;
+    }
+    if (appended)
+    {
+        memcpy(out.info, msg.info, msg.len + 1);
+        out.len = msg.len;
+    }
 }
 
 void printTime()
@@ -5137,6 +5143,14 @@ bool AFSKInitAct = false;
 static MillisTimer maintenanceTimer;
 void setup()
 {
+    // RF polling, serial and Bluetooth KISS can all produce decoded packets.
+    static constexpr UBaseType_t rxDepth = 5;
+    static StaticQueue_t rxControl;
+    static uint8_t rxStorage[rxDepth * sizeof(rxPkgType)];
+    rxQueue = xQueueCreateStatic(rxDepth, sizeof(rxPkgType), rxStorage, &rxControl);
+    if (!rxQueue)
+        log_e("RX packet queue unavailable");
+
     i2c0_mutex = xSemaphoreCreateMutex();
     i2c1_mutex = xSemaphoreCreateMutex();
 #if defined OLED || defined ST7735_160x80
@@ -9438,7 +9452,6 @@ void taskAPRS(void *pvParameters)
     unsigned long trkSTSInterval = 0;
 
     log_d("Task APRS has been start");
-    PacketBuffer.clean();
 
 #ifdef T_BEAM_S3_BPF
     pinMode(16, OUTPUT);
@@ -9920,13 +9933,10 @@ void taskAPRS(void *pvParameters)
         // LOAD DATA incomming
         bool newIGatePkg = false;
         bool newDigiPkg = false;
-        if (PacketBuffer.getCount() > 0)
+        if (rxPkgType inPkg; rxQueue && xQueueReceive(rxQueue, &inPkg, 0) == pdPASS)
         {
             String tnc2 = "";
-            // นำข้อมูลแพ็จเกจจาก TNC ออกจากคิว
-            rxPkgType inPkg;
-            PacketBuffer.pop(&inPkg);
-            incomingPacket = inPkg.msg;
+            prepareRxMessage(incomingPacket, inPkg);
             const rfRxInfoType rxInfo = inPkg.rf;
             packet2Raw(tnc2, incomingPacket);
             newIGatePkg = true;
