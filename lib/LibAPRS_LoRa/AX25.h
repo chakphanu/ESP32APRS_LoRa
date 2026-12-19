@@ -99,6 +99,7 @@ bool ax25_build_frame(AX25Ctx &ctx, const ax25frame &frame);
 // Return a complete stuffed frame length, or zero. Discard output on failure.
 size_t ax25_encode_tnc2(uint8_t *out, size_t capacity, const char *raw, size_t length);
 void ax25_decode(AX25Ctx *ctx);
+void ax25_decode_no_fcs(AX25Ctx *ctx);
 //void ax25sendFrame(AX25Ctx *ctx,ax25frame *pkg);
 int hdlcFrame(uint8_t *outbuf, size_t outbuf_len, AX25Ctx *ctx, ax25frame *pkg);
 uint8_t *ax25_putRaw(uint8_t *raw,AX25Ctx *ctx, uint8_t c);
