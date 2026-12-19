@@ -849,7 +849,7 @@ void checkHeap()
     log_d("Min Free Heap: %d", heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT));
 }
 
-#include "board/power.inc"
+#include "board/pwr.inc"
 
 char EVENT_TX_POSITION = 0;
 unsigned char SB_SPEED = 0, SB_SPEED_OLD = 0;
@@ -1189,7 +1189,7 @@ uint8_t checkSum(uint8_t *ptr, size_t count)
     return lrc;
 }
 
-#include "storage/packet_log.inc"
+#include "storage/log.inc"
 
 // void saveEEPROM()
 // {
@@ -5761,7 +5761,7 @@ unsigned long gnssTimeInterval = 0;
 //     }
 // }
 
-#include "gnss/gnss_task.inc"
+#include "gnss/task.inc"
 
 void taskSerial(void *pvParameters)
 {

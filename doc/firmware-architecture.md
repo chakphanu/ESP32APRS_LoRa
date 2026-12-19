@@ -13,9 +13,9 @@ src/
     packet_type.cpp
   board/
     pmu_pins.h
-    power.inc
+    pwr.inc
   config/
-    defaults.cpp
+    init.cpp
   display/
     display.inc
     compass.inc
@@ -30,9 +30,9 @@ src/
       sensors.inc
       gps.inc
   gnss/
-    gnss_task.inc
+    task.inc
   storage/
-    packet_log.inc
+    log.inc
 ```
 
 ผังนี้แสดงเฉพาะไฟล์ที่เกี่ยวข้องกับการย้ายครั้งแรก ไฟล์เดิมอื่น ๆ ยังอยู่ที่เดิม
@@ -41,12 +41,12 @@ src/
 | งาน | จุดเริ่มอ่าน | ขอบเขตและผู้ถือครองข้อมูล |
 |---|---|---|
 | เริ่มและหยุดระบบ | `src/main.cpp` | `setup()`, `loop()`, การสร้าง task และ queue รวมถึงอายุของ global object เดิม |
-| การจำแนก APRS | `src/aprs/packet_type.cpp` | `uint16_t pkgType(const char *)` คืนชุด flag ของ firmware แยกจากเมธอด `ParseAPRS::pkgType` ที่คืน `uint8_t` |
-| ค่าตั้งต้น | `src/config/defaults.cpp` | `defaultConfig()` ใช้ `Configuration config` ตัวเดียวกับ web และ AT โดยนิยาม object ที่เดิมใน `main.cpp` |
-| พลังงาน | `src/board/power.inc` | `setupPower()`, `PowerOn()`, `PowerOff()` ใช้ PMU และ I2C เดิม เก็บ pin ที่ defaults ใช้ร่วมกันใน `board/pmu_pins.h` |
+| การจำแนก APRS | `src/aprs/packet_type.cpp` | `uint16_t pkgType(const char *) noexcept` คืนชุด flag ของ firmware แยกจากเมธอด `ParseAPRS::pkgType` ที่คืน `uint8_t` |
+| ค่าตั้งต้น | `src/config/init.cpp` | `defaultConfig()` ใช้ `Configuration config` ตัวเดียวกับ web และ AT โดยนิยาม object ที่เดิมใน `main.cpp` |
+| พลังงาน | `src/board/pwr.inc` | `setupPower()`, `PowerOn()`, `PowerOff()` ใช้ PMU และ I2C เดิม เก็บ pin ที่ defaults ใช้ร่วมกันใน `board/pmu_pins.h` |
 | จอ | `src/display/display.inc` | รวมส่วนวาดจอเมื่อเปิด OLED หรือ ST7735 ใช้ display และคิวเดิม แต่ละหน้ามีไฟล์ของตัวเอง |
-| GNSS | `src/gnss/gnss_task.inc` | `taskGPS()`, `gnssPrepareUart()` และ `gnssStartTask()` ใช้ UART และ parser ชุดเดิม |
-| บันทึกข้อมูล | `src/storage/packet_log.inc` | กลุ่ม log ของ tracker, IGate, Digi และ weather อยู่ภายใต้ `LOG_FILE` |
+| GNSS | `src/gnss/task.inc` | `taskGPS()`, `gnssPrepareUart()` และ `gnssStartTask()` ใช้ UART และ parser ชุดเดิม |
+| บันทึกข้อมูล | `src/storage/log.inc` | กลุ่ม log ของ tracker, IGate, Digi และ weather อยู่ภายใต้ `LOG_FILE` |
 
 ## กติกาการแยก
 
