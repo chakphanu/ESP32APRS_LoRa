@@ -63,6 +63,19 @@ src/
 - คงขอบเขตวิทยุใน `lib/LibAPRS_LoRa/` รวมถึง AX.25, KISS, DSP และ Radio HAL
   รักษา macro ของบอร์ดและตำแหน่งของ global constructor ไม่สร้าง task, queue หรือ buffer เพิ่มเพื่อจัดไฟล์
 
+## เหตุผลของรายละเอียดที่มีผลต่อ compiler
+
+เมื่อย้าย `pkgType()` ออกเป็นคนละไฟล์ compiler ของผู้เรียกมองไม่เห็นตัวฟังก์ชัน
+การทดลองครั้งแรกพบคำสั่งกระโดดเพิ่มหนึ่งจุดใน `taskAPRS()` บน `ttgo-t-beam-v1_2`,
+`t_beam_s3_supreme` และ `heltec_htit_tracker` ฟังก์ชันจำแนก packet อ่านข้อมูลผ่าน
+ตัวชี้และใช้ฟังก์ชัน C ที่ไม่โยน exception จึงระบุ `noexcept` ทั้งใน header และ implementation
+เพื่อให้ผู้เรียกเห็นเงื่อนไขนี้ด้วย หากจะเพิ่มการทำงานที่อาจโยน exception ต้องทบทวนสัญญานี้ก่อน
+
+ชื่อไฟล์สั้นใน `board/pwr.inc`, `gnss/task.inc`, `storage/log.inc` และ `config/init.cpp`
+ช่วยควบคุมความยาวข้อความ log เมื่อเปิด debug ใน Arduino-ESP32 รุ่นที่ทดสอบ
+`log_printfv()` มีบัฟเฟอร์ 64 ไบต์และอาจใช้ heap เมื่อข้อความรวมชื่อไฟล์กับเลขบรรทัดยาวถึง 64 ไบต์
+ตรวจผลหลัง preprocess เมื่อย้ายไฟล์ที่มี log บ่อย โดยใช้ชื่อและบรรทัดจริงเสมอ
+
 ## การตรวจทุกครั้งที่ย้าย
 
 1. เปรียบเทียบกับฐานเดียวกันโดยใช้ environment, toolchain, build flags และ dependencies ชุดเดียวกัน

@@ -61,6 +61,8 @@ ESP32APRS_LoRa is a Internet Gateway(IGate)/Dital Repeater(DiGi)/Tracker/Weather
 
 ## PlatformIO Quick Start
 
+See the [firmware architecture and module ownership guide (Thai)](doc/firmware-architecture.md) before moving code between modules.
+
 1. Install [Visual Studio Code](https://code.visualstudio.com/) and [Python](https://www.python.org/)
 2. Search for the `PlatformIO` plugin in the `VisualStudioCode` extension and install it.
 3. After the installation is complete, you need to restart `VisualStudioCode`
