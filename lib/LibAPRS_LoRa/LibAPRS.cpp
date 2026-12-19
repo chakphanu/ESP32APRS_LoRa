@@ -4,11 +4,24 @@
 #include "LibAPRSesp.h"
 #include "ais.h"
 #include <WiFiClient.h>
-#include "RadioHal.hpp"
+#include "RadioSlot.hpp"
 
-ICACHE_RAM_ATTR IRadioHal *radioHal;
+// A poll can re-enter APRS_init on timeout. FIFO workers must still be
+// able to refill SX127x during a blocking transmit in the poll task.
+static StaticSemaphore_t radioLockStorage, fifoLockStorage;
+static const auto radioMutex = xSemaphoreCreateRecursiveMutexStatic(&radioLockStorage);
+static const auto fifoMutex = xSemaphoreCreateRecursiveMutexStatic(&fifoLockStorage);
+
+RadioLock APRS_tryRadioConfig()
+{
+    return RadioLock(radioMutex, 0);
+}
+
+static RadioSlot radioSlot;
+static IRadioHal *radioHal = nullptr;
 #ifdef RF2
-ICACHE_RAM_ATTR IRadioHal *radioHal1;
+static RadioSlot radioSlot1;
+static IRadioHal *radioHal1 = nullptr;
 #endif
 
 extern uint8_t rfch;
@@ -97,7 +110,7 @@ unsigned long rxTimeout = 0;
 
 #define MAX_RFBUFF 255
 
-uint8_t *rxBuff = NULL;
+static uint8_t rxBuff[MAX_RFBUFF];
 int rxBuffLen = 0;
 bool flagGetFifo = false;
 uint8_t *txBufPtr;
@@ -109,7 +122,7 @@ bool flagAddFifo = false;
 bool received1 = false;
 bool eInterrupt1 = true;
 bool noisyInterrupt1 = false;
-uint8_t *rx1Buff = NULL;
+static uint8_t rx1Buff[MAX_RFBUFF];
 int rx1BuffLen = 0;
 bool flagGetFifo1 = false;
 bool flagAddFifo1 = false;
@@ -310,28 +323,20 @@ ICACHE_RAM_ATTR void disableInterrupt()
 
 void radioSleep()
 {
-    radioHal->sleep();
+    RadioLock lock(radioMutex);
+    RadioLock fifoGuard(fifoMutex);
+    if (radioHal)
+        radioHal->sleep();
 }
 
 void startRx()
 {
     received = false;
     flagGetFifo = false;
-
-    // if (config.rf_type == RF_SX1272 || config.rf_type == RF_SX1273 || config.rf_type == RF_SX1276 || config.rf_type == RF_SX1278 || config.rf_type == RF_SX1279)
-    //{
-    if (rxBuff == NULL)
-    {
-        rxBuff = (uint8_t *)calloc(MAX_RFBUFF, sizeof(uint8_t));
-        memset(rxBuff, 0, MAX_RFBUFF);
-        rxBuffLen = 0;
-    }
-    else
-    {
-        memset(rxBuff, 0, MAX_RFBUFF);
-        rxBuffLen = 0;
-    }
-    //}
+    rxBuffLen = 0;
+    // LoRa and AIS read into a separate packet buffer.
+    if (config.rf_mode == RF_MODE_G3RUH || config.rf_mode == RF_MODE_GFSK)
+        memset(rxBuff, 0, sizeof(rxBuff));
 
     if (config.rf_mode == RF_MODE_G3RUH)
     {
@@ -461,25 +466,20 @@ ICACHE_RAM_ATTR void disableInterrupt1()
 
 void radioSleep1()
 {
-    radioHal1->sleep();
+    RadioLock lock(radioMutex);
+    RadioLock fifoGuard(fifoMutex);
+    if (radioHal1)
+        radioHal1->sleep();
 }
 
 void startRx1()
 {
     received1 = false;
     flagGetFifo1 = false;
-
-    if (rx1Buff == NULL)
-    {
-        rx1Buff = (uint8_t *)calloc(MAX_RFBUFF, sizeof(uint8_t));
-        memset(rx1Buff, 0, MAX_RFBUFF);
-        rx1BuffLen = 0;
-    }
-    else
-    {
-        memset(rx1Buff, 0, MAX_RFBUFF);
-        rx1BuffLen = 0;
-    }
+    rx1BuffLen = 0;
+    // LoRa and AIS read into a separate packet buffer.
+    if (config.rf1_mode == RF_MODE_G3RUH || config.rf1_mode == RF_MODE_GFSK)
+        memset(rx1Buff, 0, sizeof(rx1Buff));
 
     if (config.rf1_mode == RF_MODE_G3RUH)
     {
@@ -548,8 +548,11 @@ void taskADDFifo1(void *pvParameters)
                 // flagAddFifo=false;
                 // portEXIT_CRITICAL_ISR(&fifoMux); // ISR end
                 // log_d("TX:%u remLen:%i",millis(),remLength);
+                RadioLock guard(fifoMutex);
+                if (!flagAddFifo1 || !radioHal1)
+                    continue;
                 radioHal1->fifoAdd(txBufPtr, txBuf_len, &remLength);
-                flagAddFifo = false;
+                flagAddFifo1 = false;
                 continue;
             }
             vTaskDelay(pdTICKS_TO_MS(1));
@@ -558,14 +561,14 @@ void taskADDFifo1(void *pvParameters)
         {
             if (flagGetFifo1)
             {
-                // fifoLock = true;
-                if (rx1Buff == NULL)
+                RadioLock guard(fifoMutex);
+                if (!flagGetFifo1 || !radioHal1)
                 {
-                    vTaskDelay(pdTICKS_TO_MS(10));
+                    flagGetFifo1 = false;
                     continue;
                 }
                 if (rx1BuffLen == 0)
-                    radioRecvStatus();
+                    radioRecvStatus1();
                 if (radioHal1->fifoGet(rx1Buff, MAX_RFBUFF, &rx1BuffLen))
                 {
                     received1 = true;
@@ -634,7 +637,7 @@ void APRS_sendTNC2Pkt(uint8_t *raw, size_t length)
 // here but sent from APRS_poll() so radioHal1 is only touched by the poll task.
 void APRS_sendTNC2Pkt2(uint8_t *raw, size_t length)
 {
-    if (radioHal1 == NULL)
+    if (!config.rf1_en)
         return;
 
     uint8_t *frame = NULL;
@@ -725,101 +728,34 @@ void APRS_setFreq(float freq)
 
 bool APRS_init(Configuration *cfg)
 {
+    RadioLock lock(radioMutex);
+    RadioLock fifoGuard(fifoMutex);
     bool ret = true;
     int state = -1;
-    // if (config.rf_en == false)
-    //     return false;
 
-    // if (config.rf_type == 0)
-    //     return true;
-
-    // if (config.rf_type < 0 || config.rf_type > 13)
-    //     return false;
-
-    // SX127x
-    // setDio0Action->getIRQ  (PayloadReady,PacketSent)
-    // setDio1Action->getGPIO  (FifoLeve,FifoEmpty,FifoFull)
-
-    // SX126x,SX128x
-    // setDio0Action->setDio1Action->getIRQ
-    pinMode(config.rf_nss_gpio, OUTPUT);
-    spi.begin(config.rf_sclk_gpio, config.rf_miso_gpio, config.rf_mosi_gpio);
-    if (config.rf_en)
+    disableInterrupt();
+    flagAddFifo = false;
+    flagGetFifo = false;
+    const bool useFifo = cfg->rf_en && RadioSlot::usesFifo(
+        cfg->rf_type, cfg->rf_mode, cfg->rf_dio1_gpio);
+    if (!useFifo && fifoTaskHandle != nullptr)
     {
-        log_d("[SX12xx] Initializing .. ");
-        if (cfg->rf_type == RF_SX1278)
-        {
-            log_d("Init chip SX1278");
-            radioHal = new RadioHal<SX1278>(new Module(config.rf_nss_gpio, config.rf_dio0_gpio, config.rf_reset_gpio, config.rf_dio1_gpio, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0)));
-        }
-        else if (cfg->rf_type == RF_SX1272)
-        {
-            log_d("Init chip SX1272");
-            radioHal = new RadioHal<SX1272>(new Module(config.rf_nss_gpio, config.rf_dio0_gpio, config.rf_reset_gpio, config.rf_dio1_gpio, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0)));
-        }
-        else if (cfg->rf_type == RF_SX1273)
-        {
-            log_d("Init chip SX1273");
-            radioHal = new RadioHal<SX1273>(new Module(config.rf_nss_gpio, config.rf_dio0_gpio, config.rf_reset_gpio, config.rf_dio1_gpio, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0)));
-        }
-        else if (cfg->rf_type == RF_SX1276)
-        {
-            log_d("Init chip SX1276");
-            radioHal = new RadioHal<SX1276>(new Module(config.rf_nss_gpio, config.rf_dio0_gpio, config.rf_reset_gpio, config.rf_dio1_gpio, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0)));
-        }
-        else if (cfg->rf_type == RF_SX1279)
-        {
-            log_d("Init chip SX1279");
-            radioHal = new RadioHal<SX1279>(new Module(config.rf_nss_gpio, config.rf_dio0_gpio, config.rf_reset_gpio, config.rf_dio1_gpio, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0)));
-        }
-        else if (cfg->rf_type == RF_SX1268)
-        {
-            log_d("Init chip SX1268");
-            radioHal = new RadioHal<SX1268>(new Module(config.rf_nss_gpio, config.rf_dio1_gpio, config.rf_reset_gpio, config.rf_dio0_gpio, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0)));
-        }
-        // else if (cfg->rf_type == RF_SX1261)
-        // {
-        //     log_d("Init chip SX1262");
-        //     radioHal = new RadioHal<SX1261>(new Module(config.rf_nss_gpio, config.rf_dio1_gpio, config.rf_reset_gpio, config.rf_dio0_gpio, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0)));
-        // }
-        else if (cfg->rf_type == RF_SX1262)
-        {
-            log_d("Init chip SX1262");
-            radioHal = new RadioHal<SX1262>(new Module(config.rf_nss_gpio, config.rf_dio1_gpio, config.rf_reset_gpio, config.rf_dio0_gpio, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0)));
-        }
-        else if (cfg->rf_type == RF_SX1280)
-        {
-            log_d("Init chip SX1280");
-            radioHal = new RadioHal<SX1280>(new Module(config.rf_nss_gpio, config.rf_dio1_gpio, config.rf_reset_gpio, config.rf_dio0_gpio, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0)));
-        }
-        else if (cfg->rf_type == RF_SX1281)
-        {
-            log_d("Init chip SX1281");
-            radioHal = new RadioHal<SX1281>(new Module(config.rf_nss_gpio, config.rf_dio1_gpio, config.rf_reset_gpio, config.rf_dio0_gpio, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0)));
-        }
-        else if (cfg->rf_type == RF_SX1282)
-        {
-            log_d("Init chip SX1282");
-            radioHal = new RadioHal<SX1282>(new Module(config.rf_nss_gpio, config.rf_dio1_gpio, config.rf_reset_gpio, config.rf_dio0_gpio, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0)));
-        }
-        // else if (cfg->rf_type == RF_SX1231)
-        // {
-        //     log_d("Init chip SX1231");
-        //     radioHal = new RadioHal<SX1231>(new Module(config.rf_nss_gpio, config.rf_dio1_gpio, config.rf_reset_gpio, config.rf_dio0_gpio, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0)));
-        // }
-        // else if (cfg->rf_type == RF_SX1233)
-        // {
-        //     log_d("Init chip SX1233");
-        //     radioHal = new RadioHal<SX1233>(new Module(config.rf_nss_gpio, config.rf_dio1_gpio, config.rf_reset_gpio, config.rf_dio0_gpio, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0)));
-        // }
-        else
-        {
-            log_d("Init chip Unknow default SX1268");
-            radioHal = new RadioHal<SX1268>(new Module(config.rf_nss_gpio, config.rf_dio1_gpio, config.rf_reset_gpio, config.rf_dio0_gpio, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0)));
-        }
-
-        if (radioHal == NULL)
-            return false;
+        vTaskDelete(fifoTaskHandle);
+        fifoTaskHandle = nullptr;
+    }
+    if (!cfg->rf_en)
+    {
+        if (radioHal)
+            radioHal->sleep();
+        radioSlot.clear();
+        radioHal = nullptr;
+    }
+    else
+    {
+        pinMode(cfg->rf_nss_gpio, OUTPUT);
+        spi.begin(cfg->rf_sclk_gpio, cfg->rf_miso_gpio, cfg->rf_mosi_gpio);
+        radioHal = radioSlot.configure(spi, cfg->rf_type, useFifo, cfg->rf_nss_gpio,
+            cfg->rf_dio0_gpio, cfg->rf_reset_gpio, cfg->rf_dio1_gpio);
 
         if (cfg->rf_rx_gpio != -1 || config.rf_tx_gpio != -1)
         {
@@ -882,13 +818,7 @@ bool APRS_init(Configuration *cfg)
             if (config.rf_type == RF_SX1272 || config.rf_type == RF_SX1273 || config.rf_type == RF_SX1276 || config.rf_type == RF_SX1278 || config.rf_type == RF_SX1279)
             {
 
-                if (rxBuff == NULL)
-                {
-                    rxBuff = (uint8_t *)calloc(MAX_RFBUFF, sizeof(uint8_t));
-                    memset(rxBuff, 0, MAX_RFBUFF);
-                    rxBuffLen = 0;
-                }
-                if (config.rf_dio1_gpio > -1)
+                if (useFifo)
                 { // Use DIO1 pin connected for fifo interrupt
                     if (fifoTaskHandle == NULL)
                     {
@@ -912,16 +842,12 @@ bool APRS_init(Configuration *cfg)
             }
             else if (config.rf_type == RF_SX1261 || config.rf_type == RF_SX1262 || config.rf_type == RF_SX1268 || config.rf_type == RF_SX126x)
             {
-                if (fifoTaskHandle != NULL)
-                    vTaskDelete(fifoTaskHandle);
                 radioHal->fixedPacketLengthMode(RADIOLIB_SX126X_MAX_PACKET_LENGTH);
                 radioHal->setDio0Action(setFlag);
             }
         }
         else if (config.rf_mode == RF_MODE_AIS)
         {
-            if (fifoTaskHandle != NULL)
-                vTaskDelete(fifoTaskHandle);
             // uint8_t syncWord[] = {0xcc, 0xcc, 0xcc, 0xfe}; // Flag HDLC 0x7EAAAAAA, 33,cc,99,
             uint8_t syncWord[] = {0xcc, 0xcc};
             radioHal->setSyncWord(syncWord, 2);
@@ -967,94 +893,44 @@ bool APRS_init(Configuration *cfg)
 
     }
 
-    ax25_init(&AX25, aprs_msg_callback);
+    if (!ax25_stateTx)
+        ax25_init(&AX25, aprs_msg_callback);
     return ret;
 }
 
 #ifdef RF2
 bool APRS_init2(Configuration *cfg)
 {
+    RadioLock lock(radioMutex);
+    if (rf2TxActive)
+        return false;
+    RadioLock fifoGuard(fifoMutex);
     bool ret = true;
     int state = -1;
 
-    pinMode(config.rf1_nss_gpio, OUTPUT);
-    spi.begin(config.rf_sclk_gpio, config.rf_miso_gpio, config.rf_mosi_gpio);
-    if (config.rf1_en)
+    disableInterrupt1();
+    flagAddFifo1 = false;
+    flagGetFifo1 = false;
+    const bool useFifo = cfg->rf1_en && RadioSlot::usesFifo(
+        cfg->rf1_type, cfg->rf1_mode, cfg->rf1_dio1_gpio);
+    if (!useFifo && fifoTaskHandle1 != nullptr)
     {
-        log_d("[SX12xx] Module 2 Initializing .. ");
-        if (cfg->rf1_type == RF_SX1278)
-        {
-            log_d("Init chip1 SX1278");
-            radioHal1 = new RadioHal<SX1278>(new Module(config.rf1_nss_gpio, config.rf1_dio0_gpio, config.rf1_reset_gpio, config.rf1_dio1_gpio, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0)));
-        }
-        else if (cfg->rf1_type == RF_SX1272)
-        {
-            log_d("Init chip1 SX1272");
-            radioHal1 = new RadioHal<SX1272>(new Module(config.rf1_nss_gpio, config.rf1_dio0_gpio, config.rf1_reset_gpio, config.rf1_dio1_gpio, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0)));
-        }
-        else if (cfg->rf1_type == RF_SX1273)
-        {
-            log_d("Init chip SX1273");
-            radioHal1 = new RadioHal<SX1273>(new Module(config.rf1_nss_gpio, config.rf1_dio0_gpio, config.rf1_reset_gpio, config.rf1_dio1_gpio, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0)));
-        }
-        else if (cfg->rf1_type == RF_SX1276)
-        {
-            log_d("Init chip1 SX1276");
-            radioHal1 = new RadioHal<SX1276>(new Module(config.rf1_nss_gpio, config.rf1_dio0_gpio, config.rf1_reset_gpio, config.rf1_dio1_gpio, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0)));
-        }
-        else if (cfg->rf1_type == RF_SX1279)
-        {
-            log_d("Init chip1 SX1279");
-            radioHal1 = new RadioHal<SX1279>(new Module(config.rf1_nss_gpio, config.rf1_dio0_gpio, config.rf1_reset_gpio, config.rf1_dio1_gpio, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0)));
-        }
-        else if (cfg->rf1_type == RF_SX1268)
-        {
-            log_d("Init chip1 SX1268");
-            radioHal1 = new RadioHal<SX1268>(new Module(config.rf1_nss_gpio, config.rf1_dio1_gpio, config.rf1_reset_gpio, config.rf1_dio0_gpio, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0)));
-        }
-        // else if (cfg->rf1_type == RF_SX1261)
-        // {
-        //     log_d("Init chip1 SX1262");
-        //     radioHal1 = new RadioHal<SX1261>(new Module(config.rf1_nss_gpio, config.rf1_dio1_gpio, config.rf1_reset_gpio, config.rf1_dio0_gpio, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0)));
-        // }
-        else if (cfg->rf1_type == RF_SX1262)
-        {
-            log_d("Init chip SX1262");
-            radioHal1 = new RadioHal<SX1262>(new Module(config.rf1_nss_gpio, config.rf1_dio1_gpio, config.rf1_reset_gpio, config.rf1_dio0_gpio, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0)));
-        }
-        else if (cfg->rf1_type == RF_SX1280)
-        {
-            log_d("Init chip1 SX1280");
-            radioHal1 = new RadioHal<SX1280>(new Module(config.rf1_nss_gpio, config.rf1_dio1_gpio, config.rf1_reset_gpio, config.rf1_dio0_gpio, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0)));
-        }
-        else if (cfg->rf1_type == RF_SX1281)
-        {
-            log_d("Init chip1 SX1281");
-            radioHal1 = new RadioHal<SX1281>(new Module(config.rf1_nss_gpio, config.rf1_dio1_gpio, config.rf1_reset_gpio, config.rf1_dio0_gpio, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0)));
-        }
-        else if (cfg->rf1_type == RF_SX1282)
-        {
-            log_d("Init chip1 SX1282");
-            radioHal1 = new RadioHal<SX1282>(new Module(config.rf1_nss_gpio, config.rf1_dio1_gpio, config.rf1_reset_gpio, config.rf1_dio0_gpio, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0)));
-        }
-        // else if (cfg->rf1_type == RF_SX1231)
-        // {
-        //     log_d("Init chip SX1231");
-        //     radioHal1 = new RadioHal<SX1231>(new Module(config.rf1_nss_gpio, config.rf1_dio1_gpio, config.rf1_reset_gpio, config.rf1_dio0_gpio, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0)));
-        // }
-        // else if (cfg->rf1_type == RF_SX1233)
-        // {
-        //     log_d("Init chip SX1233");
-        //     radioHal1 = new RadioHal<SX1233>(new Module(config.rf1_nss_gpio, config.rf1_dio1_gpio, config.rf1_reset_gpio, config.rf1_dio0_gpio, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0)));
-        // }
-        else
-        {
-            log_d("Init chip Unknow default SX1268");
-            radioHal1 = new RadioHal<SX1268>(new Module(config.rf1_nss_gpio, config.rf1_dio1_gpio, config.rf1_reset_gpio, config.rf1_dio0_gpio, spi, SPISettings(2000000, MSBFIRST, SPI_MODE0)));
-        }
-
-        if (radioHal1 == NULL)
-            return false;
+        vTaskDelete(fifoTaskHandle1);
+        fifoTaskHandle1 = nullptr;
+    }
+    if (!cfg->rf1_en)
+    {
+        if (radioHal1)
+            radioHal1->sleep();
+        radioSlot1.clear();
+        radioHal1 = nullptr;
+    }
+    else
+    {
+        pinMode(cfg->rf1_nss_gpio, OUTPUT);
+        spi.begin(cfg->rf_sclk_gpio, cfg->rf_miso_gpio, cfg->rf_mosi_gpio);
+        radioHal1 = radioSlot1.configure(spi, cfg->rf1_type, useFifo, cfg->rf1_nss_gpio,
+            cfg->rf1_dio0_gpio, cfg->rf1_reset_gpio, cfg->rf1_dio1_gpio);
 
         if (cfg->rf1_rx_gpio != -1 || config.rf1_tx_gpio != -1)
         {
@@ -1117,13 +993,7 @@ bool APRS_init2(Configuration *cfg)
             if (config.rf1_type == RF_SX1272 || config.rf1_type == RF_SX1273 || config.rf1_type == RF_SX1276 || config.rf1_type == RF_SX1278 || config.rf1_type == RF_SX1279)
             {
 
-                if (rx1Buff == NULL)
-                {
-                    rx1Buff = (uint8_t *)calloc(MAX_RFBUFF, sizeof(uint8_t));
-                    memset(rx1Buff, 0, MAX_RFBUFF);
-                    rx1BuffLen = 0;
-                }
-                if (config.rf1_dio1_gpio > -1)
+                if (useFifo)
                 { // Use DIO1 pin connected for fifo interrupt
                     if (fifoTaskHandle1 == NULL)
                     {
@@ -1136,7 +1006,7 @@ bool APRS_init2(Configuration *cfg)
                             &fifoTaskHandle1, /* Task handle. */
                             0);               /* Core where the task should run */
                     }
-                    radioHal1->setFifoFullAction(fifoGet);
+                    radioHal1->setFifoFullAction(fifoGet1);
                     radioHal1->fixedPacketLengthMode(0);
                 }
                 else
@@ -1147,16 +1017,12 @@ bool APRS_init2(Configuration *cfg)
             }
             else if (config.rf1_type == RF_SX1261 || config.rf1_type == RF_SX1262 || config.rf1_type == RF_SX1268 || config.rf1_type == RF_SX126x)
             {
-                if (fifoTaskHandle1 != NULL)
-                    vTaskDelete(fifoTaskHandle1);
                 radioHal1->fixedPacketLengthMode(RADIOLIB_SX126X_MAX_PACKET_LENGTH);
                 radioHal1->setDio0Action(setFlag1);
             }
         }
         else if (config.rf1_mode == RF_MODE_AIS)
         {
-            if (fifoTaskHandle1 != NULL)
-                vTaskDelete(fifoTaskHandle1);
             // uint8_t syncWord[] = {0xcc, 0xcc, 0xcc, 0xfe}; // Flag HDLC 0x7EAAAAAA, 33,cc,99,
             uint8_t syncWord[] = {0xcc, 0xcc};
             radioHal1->setSyncWord(syncWord, 2);
@@ -1196,7 +1062,8 @@ bool APRS_init2(Configuration *cfg)
         
     }
 
-    ax25_init(&AX25, aprs_msg_callback);
+    if (!ax25_stateTx)
+        ax25_init(&AX25, aprs_msg_callback);
     return ret;
 }
 #endif
@@ -1354,6 +1221,9 @@ void taskADDFifo(void *pvParameters)
                 // flagAddFifo=false;
                 // portEXIT_CRITICAL_ISR(&fifoMux); // ISR end
                 // log_d("TX:%u remLen:%i",millis(),remLength);
+                RadioLock guard(fifoMutex);
+                if (!flagAddFifo || !radioHal)
+                    continue;
                 radioHal->fifoAdd(txBufPtr, txBuf_len, &remLength);
                 flagAddFifo = false;
                 continue;
@@ -1364,10 +1234,10 @@ void taskADDFifo(void *pvParameters)
         {
             if (flagGetFifo)
             {
-                // fifoLock = true;
-                if (rxBuff == NULL)
+                RadioLock guard(fifoMutex);
+                if (!flagGetFifo || !radioHal)
                 {
-                    vTaskDelay(pdTICKS_TO_MS(10));
+                    flagGetFifo = false;
                     continue;
                 }
                 if (rxBuffLen == 0)
@@ -1426,14 +1296,16 @@ void APRS_getHDLC(uint8_t *raw, size_t len)
 
 bool APRS_poll(void)
 {
+    RadioLock lock(radioMutex);
     bool ret = false;
-    if (millis() > rxTimeout)
+    // Signed difference keeps short receive deadlines valid across millis() wrap.
+    if (config.rf_en && (!radioHal || (!ax25_stateTx && (int32_t)(millis() - rxTimeout) >= 0)))
     {
         rxTimeout = millis() + 600000;
         APRS_init(&config);
     }
     // check if the flag is set
-    if (config.rf_en)
+    if (config.rf_en && radioHal)
     {
         if (received)
         {
@@ -1457,7 +1329,7 @@ bool APRS_poll(void)
                     state = RADIOLIB_ERR_NULL_POINTER;
                     if (outputBuff)
                     {
-                        if ((config.rf_dio1_gpio < 0) || config.rf_type == RF_SX1261 || config.rf_type == RF_SX1262 || config.rf_type == RF_SX1268 || config.rf_type == RF_SX126x)
+                        if (!RadioSlot::usesFifo(config.rf_type, config.rf_mode, config.rf_dio1_gpio))
                         {
                             radioRecvStatus();
                             numBytes = radioHal->getPacketLength();
@@ -1570,7 +1442,7 @@ bool APRS_poll(void)
                     uint8_t *outputBuff = (uint8_t *)calloc(MAX_RFBUFF, sizeof(uint8_t));
                     if (outputBuff)
                     {
-                        if ((config.rf_dio1_gpio < 0) || config.rf_type == RF_SX1261 || config.rf_type == RF_SX1262 || config.rf_type == RF_SX1268 || config.rf_type == RF_SX126x)
+                        if (!RadioSlot::usesFifo(config.rf_type, config.rf_mode, config.rf_dio1_gpio))
                         {
                             radioRecvStatus();
                             numBytes = radioHal->getPacketLength();
@@ -1900,24 +1772,24 @@ bool APRS_poll(void)
     // Transmit a queued frame for the second radio. The TX is started here and
     // finished on a later poll pass, so waiting for the radio never blocks the
     // poll task long enough to trip the task watchdog.
-    if (config.rf1_en && radioHal1 != NULL)
+    if (config.rf1_en && !radioHal1)
+        APRS_init2(&config);
+    // An AT command can disable RF2 between startTransmit and TX done.
+    if (radioHal1 && (config.rf1_en || rf2TxActive))
     {
         if (rf2TxActive)
         {
-            if (rf2TxDone)
+            const bool done = rf2TxDone;
+            if (done || (millis() - rf2TxStart) > rf2TxTimeoutMs)
             {
                 radioHal1->finishTransmit();
                 rf2TxActive = false;
-                log_d("[RF2] TX done in %lums", millis() - rf2TxStart);
-                startRx1();
-                ret = true;
-            }
-            else if ((millis() - rf2TxStart) > rf2TxTimeoutMs)
-            {
-                radioHal1->finishTransmit();
-                rf2TxActive = false;
-                log_d("[RF2] TX timeout, radio back to RX");
-                startRx1();
+                log_d("[RF2] TX %s in %lums", done ? "done" : "timeout", millis() - rf2TxStart);
+                if (config.rf1_en)
+                    startRx1();
+                else
+                    APRS_init2(&config);
+                ret |= done;
             }
         }
         else
@@ -1976,7 +1848,7 @@ bool APRS_poll(void)
         if (drop != NULL)
             free(drop);
     }
-    if (config.rf1_en && !rf2TxActive)
+    if (config.rf1_en && radioHal1 && !rf2TxActive)
     {
         if (received1)
         {
@@ -2002,10 +1874,10 @@ bool APRS_poll(void)
                     state = RADIOLIB_ERR_NULL_POINTER;
                     if (outputBuff)
                     {
-                        if ((config.rf1_dio1_gpio < 0) || config.rf1_type == RF_SX1261 || config.rf_type == RF_SX1262 || config.rf1_type == RF_SX1268 || config.rf1_type == RF_SX126x)
+                        if (!RadioSlot::usesFifo(config.rf1_type, config.rf1_mode, config.rf1_dio1_gpio))
                         {
                             radioRecvStatus1();
-                            numBytes = radioHal->getPacketLength();
+                            numBytes = radioHal1->getPacketLength();
                             memset(byteArr, 0, MAX_RFBUFF);
                             state = radioHal1->readData(&rx1Buff[0], numBytes);
                             // printHex(rx1Buff, numBytes);
@@ -2115,7 +1987,7 @@ bool APRS_poll(void)
                     uint8_t *outputBuff = (uint8_t *)calloc(MAX_RFBUFF, sizeof(uint8_t));
                     if (outputBuff)
                     {
-                        if ((config.rf1_dio1_gpio < 0) || config.rf1_type == RF_SX1261 || config.rf1_type == RF_SX1262 || config.rf1_type == RF_SX1268 || config.rf1_type == RF_SX126x)
+                        if (!RadioSlot::usesFifo(config.rf1_type, config.rf1_mode, config.rf1_dio1_gpio))
                         {
                             radioRecvStatus1();
                             numBytes = radioHal1->getPacketLength();
