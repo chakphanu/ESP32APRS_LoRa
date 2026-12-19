@@ -15,12 +15,16 @@
 
 extern fs::LITTLEFSFS LITTLEFS;
 
-// ประกาศ global semaphore
-static SemaphoreHandle_t cfg_mutex = NULL;
+// Serialize reads, writes and repairs on the same pair of files.
+static SemaphoreHandle_t configMutex()
+{
+    static StaticSemaphore_t storage;
+    static SemaphoreHandle_t mutex = xSemaphoreCreateMutexStatic(&storage);
+    return mutex;
+}
 
-// New settings are always staged here first. /default.cfg is only rewritten
-// once the staged file has been written and verified, so a failed write can
-// never leave the device without a usable configuration.
+// Publish only a complete staging file, even if the primary needs repair.
+#define CFG_STAGE_FILE "/last.tmp"
 #define CFG_BACKUP_FILE "/last.cfg"
 
 // A configuration file is only accepted when it is complete: exact size, an
@@ -61,9 +65,7 @@ static bool copyConfigFile(const char *src, const char *dst, size_t expectedSize
     if (!in)
         return false;
 
-    if (LITTLEFS.exists(dst))
-        LITTLEFS.remove(dst);
-
+    // FILE_WRITE truncates the destination without unlinking it first.
     File out = LITTLEFS.open(dst, FILE_WRITE);
     if (!out)
     {
@@ -104,28 +106,11 @@ static bool copyConfigFile(const char *src, const char *dst, size_t expectedSize
 // Saves the configuration to a file
 bool saveConfiguration(const char *filename, const Configuration &config)
 {
-    if (cfg_mutex == NULL)
-        cfg_mutex = xSemaphoreCreateMutex();
+    SemaphoreHandle_t cfg_mutex = configMutex();
     if (xSemaphoreTake(cfg_mutex, portMAX_DELAY) == pdTRUE)
     {
-        const char *stage = CFG_BACKUP_FILE;
+        const char *stage = CFG_STAGE_FILE;
         bool saved = false;
-
-        // Delete existing file, otherwise the configuration is appended to the file
-
-        if (LITTLEFS.exists(stage))
-        {
-            LITTLEFS.remove(stage);
-        }
-
-        // Open file for writing
-        File file = LITTLEFS.open(stage, FILE_WRITE);
-        if (!file)
-        {
-            log_d("Failed to create file %s", stage);
-            xSemaphoreGive(cfg_mutex);
-            return false;
-        }
 
         // Allocate a temporary JsonDocument
         JsonDocument doc;
@@ -213,6 +198,7 @@ bool saveConfiguration(const char *filename, const Configuration &config)
         // doc["igatePassCode"]=config.aprs_passcode;
         doc["igateFilter"] = config.igate_filter;
         doc["igateGPS"] = config.igate_gps;
+        doc["igateTime"] = config.igate_timestamp;
         doc["igateLAT"] = config.igate_lat;
         doc["igateLON"] = config.igate_lon;
         doc["igateALT"] = config.igate_alt;
@@ -660,6 +646,22 @@ bool saveConfiguration(const char *filename, const Configuration &config)
         doc["msgRetry"] = config.msg_retry;
         doc["msgInterval"] = config.msg_interval;
 
+        // A partial document can still serialize as valid, shorter JSON.
+        if (doc.overflowed())
+        {
+            log_d("Not enough memory to save configuration");
+            xSemaphoreGive(cfg_mutex);
+            return false;
+        }
+
+        File file = LITTLEFS.open(stage, FILE_WRITE);
+        if (!file)
+        {
+            log_d("Failed to create file %s", stage);
+            xSemaphoreGive(cfg_mutex);
+            return false;
+        }
+
         // Serialize JSON to file
         size_t expected = measureJson(doc);
         size_t written = serializeJson(doc, file);
@@ -672,15 +674,21 @@ bool saveConfiguration(const char *filename, const Configuration &config)
         {
             log_d("Failed to write to file %s (%u/%u byte)", stage, (unsigned int)written, (unsigned int)expected);
         }
-        else if (copyConfigFile(stage, filename, expected))
+        else if (!LITTLEFS.rename(stage, CFG_BACKUP_FILE))
+        {
+            log_d("Failed to publish %s", stage);
+        }
+        else if (copyConfigFile(CFG_BACKUP_FILE, filename, expected))
         {
             saved = true;
         }
         else
         {
-            log_d("Failed to update %s, %s kept for recovery", filename, stage);
+            log_d("Failed to update %s, %s kept for recovery", filename, CFG_BACKUP_FILE);
         }
 
+        if (!saved && LITTLEFS.exists(stage))
+            LITTLEFS.remove(stage);
         xSemaphoreGive(cfg_mutex);
         return saved;
     }
@@ -688,7 +696,7 @@ bool saveConfiguration(const char *filename, const Configuration &config)
 }
 
 // Loads the configuration from a file
-static bool loadConfigFile(const char *filename, Configuration &config)
+static bool loadConfigFile(const char *filename, Configuration &config, size_t &fileSize)
 {
 
     if (!LITTLEFS.exists(filename))
@@ -701,8 +709,8 @@ static bool loadConfigFile(const char *filename, Configuration &config)
     File f = LITTLEFS.open(filename);
     if (f)
     {
-        // Open file for reading
-        log_d("Loading %s file. Size=%d", filename, f.size());
+        fileSize = f.size();
+        log_d("Loading %s file. Size=%d", filename, fileSize);
 
         // String str=f.readString();
         // log_d("%s",str.c_str());
@@ -721,7 +729,7 @@ static bool loadConfigFile(const char *filename, Configuration &config)
         config.tx_timeslot = doc["txTimeSlot"] | 2000;
         config.synctime = doc["syncTime"];
         config.timeZone = doc["timeZone"];
-        strlcpy(config.ntp_host, doc["ntpHost"], sizeof(config.ntp_host));
+        strlcpy(config.ntp_host, doc["ntpHost"] | "", sizeof(config.ntp_host));
         config.wifi_mode = doc["WiFiMode"];
         config.wifi_power = doc["WiFiPwr"];
         config.wifi_ap_ch = doc["WiFiAPCH"];
@@ -812,6 +820,7 @@ static bool loadConfigFile(const char *filename, Configuration &config)
         strlcpy(config.igate_host, doc["igateHost"] | "", sizeof(config.igate_host));
         strlcpy(config.igate_filter, doc["igateFilter"] | "", sizeof(config.igate_filter));
         config.igate_gps = doc["igateGPS"];
+        config.igate_timestamp = doc["igateTime"] | false;
         config.igate_lat = doc["igateLAT"];
         config.igate_lon = doc["igateLON"];
         config.igate_alt = doc["igateALT"];
@@ -1114,11 +1123,14 @@ static bool loadConfigFile(const char *filename, Configuration &config)
         config.uart1_tx_gpio = doc["uart1TX"];
         config.uart1_rx_gpio = doc["uart1RX"];
         config.uart1_rts_gpio = doc["uart1RTS"];
-        // #if SOC_UART_NUM > 2
+#if SOC_UART_NUM > 2
+        config.uart2_enable = doc["uart2En"] | false;
         config.uart2_baudrate = doc["uart2BR"];
         config.uart2_tx_gpio = doc["uart2TX"];
         config.uart2_rx_gpio = doc["uart2RX"];
-        // #endif
+#else
+        config.uart2_enable = false;
+#endif
         //  MOD Modbus
         config.modbus_enable = doc["modbusEn"];
         config.modbus_address = doc["modbusAddr"];
@@ -1196,7 +1208,8 @@ static bool loadConfigFile(const char *filename, Configuration &config)
         config.ppp_serial = doc["pppSerial"];
         config.ppp_serial_baudrate = doc["pppSerialBaudrate"];
         config.ppp_model = doc["pppModel"];
-        config.ppp_flow_ctrl = doc["pppFlowCtrl"];
+        // Prefer the key written by this firmware, including an explicit zero.
+        config.ppp_flow_ctrl = doc["pppFlow"] | (doc["pppFlowCtrl"] | 0);
         config.ppp_gnss = doc["pppGNSS"];
         config.ppp_napt = doc["pppNAPT"];
 #endif
@@ -1267,19 +1280,24 @@ static bool loadConfigFile(const char *filename, Configuration &config)
 // is missing, empty or corrupt.
 bool loadConfiguration(const char *filename, Configuration &config)
 {
-    if (loadConfigFile(filename, config))
-        return true;
+    SemaphoreHandle_t cfg_mutex = configMutex();
+    if (xSemaphoreTake(cfg_mutex, portMAX_DELAY) != pdTRUE)
+        return false;
 
-    if (strcmp(filename, CFG_BACKUP_FILE) != 0 && LITTLEFS.exists(CFG_BACKUP_FILE))
+    size_t fileSize = 0;
+    bool loaded = loadConfigFile(filename, config, fileSize);
+    if (!loaded && strcmp(filename, CFG_BACKUP_FILE) != 0)
     {
         log_d("%s unusable, trying %s", filename, CFG_BACKUP_FILE);
-        if (loadConfigFile(CFG_BACKUP_FILE, config))
+        loaded = loadConfigFile(CFG_BACKUP_FILE, config, fileSize);
+        if (loaded)
         {
-            log_d("Configuration recovered from %s", CFG_BACKUP_FILE);
-            // Repair the main file so the next boot starts clean again
-            saveConfiguration(filename, config);
-            return true;
+            // Never reserialize into the only good copy. A failed repair
+            // must still return the loaded settings to avoid a factory reset.
+            if (!copyConfigFile(CFG_BACKUP_FILE, filename, fileSize))
+                log_d("Failed to repair %s, using %s", filename, CFG_BACKUP_FILE);
         }
     }
-    return false;
+    xSemaphoreGive(cfg_mutex);
+    return loaded;
 }
