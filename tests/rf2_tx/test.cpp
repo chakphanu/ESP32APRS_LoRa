@@ -24,11 +24,25 @@ constexpr unsigned long rf2TxTimeoutMs = 30000;
 static unsigned long millis() { return nowMs; }
 static bool fifoMutex, fifoTaskHandle1 = true;
 struct RadioLock {
-    explicit RadioLock(bool &held) { assert(!held); held = true; }
-    ~RadioLock() { fifoMutex = false; }
+    bool owns;
+    explicit RadioLock(bool &held, int wait = -1) : owns(!held) {
+        assert(owns || wait == 0);
+        if (owns) held = true;
+    }
+    explicit operator bool() const { return owns; }
+    ~RadioLock() { if (owns) fifoMutex = false; }
 };
 
+constexpr int RADIOLIB_CHANNEL_FREE = 0, RADIOLIB_PREAMBLE_DETECTED = 1, RADIOLIB_LORA_DETECTED = 2;
+static bool cadFree = true;
+static int scans = 0;
+static unsigned long random(unsigned long lo, unsigned long hi) {
+    assert(lo <= 300 && hi > 300);
+    return 300;
+}
+
 struct IRadioHal {
+    int scanChannel() { ++scans; return cadFree ? RADIOLIB_CHANNEL_FREE : RADIOLIB_LORA_DETECTED; }
     void (*dio0)() = nullptr;
     void (*dio1)() = nullptr;
     int length = -1, sentLength = -1, starts = 0, finishes = 0, rearms = 0;
@@ -64,16 +78,14 @@ static void startRx1() {
     rxState1.arm();
 }
 static void APRS_init2(Config *) { rxState1.disable(); }
-static bool cadFree = true;
-static int scans = 0;
-static bool cadChannelReady(IRadioHal *, unsigned long *, unsigned long *) {
-    ++scans;
-    return cadFree;
-}
 static size_t queued;
-static bool tx2IsPending() { return queued != 0; }
+static bool hidePending, missDequeue, readyAtPending;
+static bool tx2IsPending() {
+    if (readyAtPending) rxState1.onDone();
+    return !hidePending && queued != 0;
+}
 static uint8_t *tx2Dequeue(size_t *n, bool start) {
-    if (!queued) return nullptr;
+    if (!queued || missDequeue) return nullptr;
     *n = queued;
     queued = 0;
     rf2TxActive = start;
@@ -102,6 +114,19 @@ static void runTests() {
     assert(!rxState1.takeReady());
     radio.dio1();
     assert(rxState1.takeFifo());
+    queued = 21;
+    radio.dio1();
+    assert(!pollTx() && queued == 21 && rxState1.takeFifo());
+    rxState1.finishFifo();
+    assert(!pollTx() && queued == 21 && rxState1.takeReady());
+    startRx1();
+    fifoMutex = true;
+    assert(!pollTx() && queued == 21);
+    fifoMutex = false;
+    assert(pollTx() && rf2TxActive && !queued);
+    radio.dio0();
+    assert(pollTx() && !rf2TxActive);
+    const int completed = radio.finishes;
     for (uint8_t mode : {RF_MODE_GFSK, RF_MODE_G3RUH}) {
         config.rf1_mode = mode;
         for (size_t n : {17, 64}) {
@@ -112,11 +137,11 @@ static void runTests() {
             assert(pollTx() && !rf2TxActive && radio.length == 0);
         }
     }
-    assert(radio.finishes == 4);
+    assert(radio.finishes == completed + 4);
     queued = 33;
     assert(pollTx());
     nowMs += rf2TxTimeoutMs + 1;
-    assert(!pollTx() && !rf2TxActive && radio.finishes == 5 && radio.length == 0);
+    assert(!pollTx() && !rf2TxActive && radio.finishes == completed + 5 && radio.length == 0);
     radio.fail = -1;
     queued = 32;
     assert(!pollTx() && !rf2TxActive && radio.length == 0);
@@ -136,12 +161,35 @@ static void runTests() {
     assert(pollTx() && radio.length == 64);
     config.rf1_mode = RF_MODE_LoRa;
     radio.length = -1;
+    fifoTaskHandle1 = false;
     queued = 90;
-    assert(pollTx() && radio.sentLength == -1);
+    config.rf1_cad = true;
+    readyAtPending = true;
+    assert(!pollTx() && rxState1.takeReady() && queued == 90 && scans == 0);
+    readyAtPending = false;
+    startRx1();
+    hidePending = true;
+    assert(!pollTx() && queued == 90 && scans == 0);
+    hidePending = false;
+    nowMs = UINT32_MAX - 100;
+    cadFree = false;
+    assert(!pollTx() && queued == 90 && scans == 1 && !rxState1.disabled());
+    nowMs = static_cast<uint32_t>(nowMs + 299);
+    const int rearms = radio.rearms;
+    assert(!pollTx() && queued == 90 && scans == 1 && radio.rearms == rearms);
+    ++nowMs;
+    cadFree = true;
+    missDequeue = true;
+    assert(!pollTx() && queued == 90 && scans == 2 && !rxState1.disabled());
+    missDequeue = false;
+    radio.dio0();
+    assert(!pollTx() && queued == 90 && rxState1.takeReady() && scans == 2);
+    startRx1();
+    assert(pollTx() && radio.sentLength == -1 && scans == 3);
     config.rf1_en = false;
     radio.dio0();
     assert(pollTx() && !rf2TxActive && rxState1.disabled());
-    puts("RF2 FIFO, packet sent, length restore, timeout and failure passed");
+    puts("RF2 FIFO, packet sent, length restore, timeout, RX priority and CAD passed");
 }
 #ifdef ESP_PLATFORM
 extern "C" void app_main() { runTests(); puts("TEST_END"); }

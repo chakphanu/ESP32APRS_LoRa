@@ -16,6 +16,13 @@ public:
     void disable() { phase.store(Disabled, std::memory_order_release); }
     bool disabled() const { return phase.load(std::memory_order_relaxed) == Disabled; }
 
+    // A packet or FIFO edge already published by the ISR takes precedence.
+    bool tryPause()
+    {
+        uint32_t expected = Listening;
+        return phase.compare_exchange_strong(expected, Disabled, std::memory_order_acq_rel);
+    }
+
     // GCC otherwise emits shared helpers in flash on dual-radio builds.
     __attribute__((always_inline)) void onDone()
     {

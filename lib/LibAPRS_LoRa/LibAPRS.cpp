@@ -217,19 +217,25 @@ static unsigned long cadDeferUntil1 = 0;
 static unsigned long cadWaitSince1 = 0;
 #endif
 
+// Backoff is at most 800 ms. Zero denotes no outstanding delay.
+static bool cadDeferred(uint32_t now, uint32_t until)
+{
+    return until != 0 && static_cast<int32_t>(now - until) < 0;
+}
+
 // Performs a single CAD scan. Returns false while the frame has to wait for a
 // free channel; after CAD_WAIT_TIMEOUT_MS it stops holding the frame back.
 static bool cadChannelReady(IRadioHal *hal, unsigned long *deferUntil, unsigned long *waitSince)
 {
     unsigned long now = millis();
-    if (now < *deferUntil)
+    if (cadDeferred(now, *deferUntil))
         return false;
 
     if (*waitSince == 0)
     {
         *waitSince = now;
     }
-    else if ((now - *waitSince) >= CAD_WAIT_TIMEOUT_MS)
+    else if (static_cast<uint32_t>(now - *waitSince) >= CAD_WAIT_TIMEOUT_MS)
     {
         log_d("[CAD] Channel still busy, sending anyway");
         *waitSince = 0;
@@ -253,7 +259,8 @@ static bool cadChannelReady(IRadioHal *hal, unsigned long *deferUntil, unsigned 
     }
 
     log_d("[CAD] Channel busy(%d), TX deferred", state);
-    *deferUntil = millis() + random(CAD_BACKOFF_MIN_MS, CAD_BACKOFF_MAX_MS);
+    const uint32_t deadline = millis() + random(CAD_BACKOFF_MIN_MS, CAD_BACKOFF_MAX_MS);
+    *deferUntil = deadline ? deadline : 1;
     return false;
 }
 
@@ -436,6 +443,18 @@ void startRx1()
     rxState1.arm();
     // put module back to listen mode
     radioHal1->startReceive();
+}
+
+static bool tryClaimRf2Tx()
+{
+    // takeFifo() returns the state to Listening while the worker uses SPI.
+    // Wait for the next poll if the worker is still in that interval.
+    if (fifoTaskHandle1)
+    {
+        RadioLock guard(fifoMutex, 0);
+        return guard && rxState1.tryPause();
+    }
+    return rxState1.tryPause();
 }
 
 static int16_t startRf2Tx(uint8_t *packet, size_t len)
@@ -1641,32 +1660,27 @@ bool APRS_poll(void)
                 ret |= done;
             }
         }
-        else
+        else if (tx2IsPending())
         {
-            bool cadHold1 = false;
-            if (config.rf1_cad && config.rf1_mode == RF_MODE_LoRa && tx2IsPending())
-            {
-                disableInterrupt1();
-                if (!cadChannelReady(radioHal1, &cadDeferUntil1, &cadWaitSince1))
-                {
-                    // Keep the frame queued and stay in RX until the channel clears
-                    startRx1();
-                    cadHold1 = true;
-                }
-            }
-            else
+            const bool useCad = config.rf1_cad && config.rf1_mode == RF_MODE_LoRa;
+            if (!useCad)
             {
                 cadWaitSince1 = 0;
                 cadDeferUntil1 = 0;
             }
 
-            if (!cadHold1)
+            // Keep RX armed during backoff. Do not dequeue on a missed
+            // queue lock, a busy channel, or an RX event waiting below.
+            if ((!useCad || !cadDeferred(millis(), cadDeferUntil1)) && tryClaimRf2Tx())
             {
                 size_t tx2Len = 0;
-                uint8_t *tx2 = tx2Dequeue(&tx2Len, true);
-                if (tx2 != NULL)
+                uint8_t *tx2 = nullptr;
+                if (!useCad || cadChannelReady(radioHal1, &cadDeferUntil1, &cadWaitSince1))
+                    tx2 = tx2Dequeue(&tx2Len, true);
+                if (!tx2)
+                    startRx1();
+                else
                 {
-                    disableInterrupt1();
                     rf2TxDone = false;
                     rf2TxStart = millis();
                     log_d("[RF2] TX %u Byte", (unsigned int)tx2Len);
@@ -1688,6 +1702,8 @@ bool APRS_poll(void)
     }
     else
     {
+        cadWaitSince1 = 0;
+        cadDeferUntil1 = 0;
         // RF2 disabled: drop any queued frame so it cannot block the queue
         size_t dropLen = 0;
         uint8_t *drop = tx2Dequeue(&dropLen, false);
