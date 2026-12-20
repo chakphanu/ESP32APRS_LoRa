@@ -1,4 +1,12 @@
+#include "storage/sd.h"
+
 #ifdef SDCARD
+#include <Arduino.h>
+#include "main.h"
+#include "sd_pins.h"
+#include <SPI.h>
+#include <SD.h>
+
 bool sdCardMounted = false;
 bool lastState = true; // Initial state of SD_SW.
 // The card detect switch is active low.

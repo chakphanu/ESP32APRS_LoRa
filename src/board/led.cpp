@@ -1,3 +1,7 @@
+#include <Arduino.h>
+#include "board/led.h"
+#include "boot_pin.h"
+
 uint8_t led_pin = BOOT_PIN;
 
 #ifdef BUOY

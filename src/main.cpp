@@ -67,6 +67,9 @@
 
 #include "sensor.h"
 #include "storage/log.h"
+#include "storage/sd.h"
+#include "board/power.h"
+#include "board/led.h"
 
 #ifdef PCF85063
 #include "pcf85063.h"
@@ -147,13 +150,7 @@ void IRAM_ATTR doEncoder()
 }
 #endif
 
-#ifdef NAWS4
-#define SD_CS 18
-// #define SD_MOSI 10
-// #define SD_MISO 15
-// #define SD_SCK 11
-#define SD_SW 48
-#endif
+#include "storage/sd_pins.h"
 
 // #if !defined(CONFIG_IDF_TARGET_ESP32C3) && !defined(CONFIG_IDF_TARGET_ESP32C6)
 
@@ -306,13 +303,7 @@ ModbusMaster modbus;
 #define PPP_USER ""
 #define PPP_PASS ""
 
-#ifndef BOOT_PIN
-#ifdef __XTENSA__
-#define BOOT_PIN 0
-#else
-#define BOOT_PIN 9
-#endif
-#endif
+#include "board/boot_pin.h"
 
 #ifdef BV5DJ_BOARD
 #define BUTTON_LEFT 27
@@ -320,7 +311,6 @@ ModbusMaster modbus;
 #define BUTTON_UP 34
 #define BUTTON_DOWN 35
 #define KEEP_ALIVE 25 // Trigger -pad in PCB
-#define SD_CS 13      // MicroSD card SlaveSelect
 #define GPS_PPS 26    // GPS PPS pin
 #endif
 
@@ -392,8 +382,6 @@ RTC_DATA_ATTR float VBat;
 RTC_DATA_ATTR bool VBat_Flag = false;
 RTC_DATA_ATTR float TempNTC;
 bool VbatRead = true;
-
-#include "storage/sd.inc"
 
 RTC_NOINIT_ATTR uint16_t TLM_SEQ;
 RTC_NOINIT_ATTR uint16_t IGATE_TLM_SEQ;
@@ -484,8 +472,6 @@ void checkHeap()
     log_d("Min Free Heap: %d", heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT));
 }
 
-#include "board/pwr.inc"
-
 char EVENT_TX_POSITION = 0;
 unsigned char SB_SPEED = 0, SB_SPEED_OLD = 0;
 int16_t SB_HEADING = 0;
@@ -505,8 +491,6 @@ uint8_t checkSum(uint8_t *ptr, size_t count)
     }
     return lrc;
 }
-
-#include "storage/log.inc"
 
 const char *lastTitle = "LAST HEARD";
 
@@ -1363,8 +1347,6 @@ int pkgCount = 0;
 WiFiClient espClient;
 PubSubClient clientMQTT(espClient);
 #endif
-
-#include "board/led.inc"
 
 int btn_count = 0;
 int timeHalfSec = 0;

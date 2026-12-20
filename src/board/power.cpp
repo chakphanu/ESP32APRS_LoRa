@@ -1,4 +1,12 @@
-// Included once by main.cpp to share the existing hardware and task state.
+#include <Arduino.h>
+#include "main.h"
+#include "board/power.h"
+#include "board/power_state.h"
+#include "board/pmu.h"
+#include "pmu_pins.h"
+#include <Wire.h>
+#include "sensor.h"
+
 #ifdef NAWS4
 bool setupPower()
 {

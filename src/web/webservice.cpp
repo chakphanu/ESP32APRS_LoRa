@@ -150,7 +150,7 @@ extern bool VBat_Flag;
 extern bool VbatRead;
 
 #ifdef SDCARD
-extern bool sdCardMounted;
+#include "storage/sd.h"
 #include <SD.h>
 #endif
 

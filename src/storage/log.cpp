@@ -1,5 +1,20 @@
-// Included once by main.cpp to share the existing hardware and task state.
+#include "storage/log.h"
+
 #ifdef LOG_FILE
+#include <Arduino.h>
+#include "main.h"
+#include "aprs/position.h"
+#include "gnss/task.h"
+#include "parse_aprs.h"
+#include "sensor.h"
+#include <TinyGPS++.h>
+#include <TimeLib.h>
+#include <sys/time.h>
+#include <LITTLEFS.h>
+#ifdef PCF85063
+#include "pcf85063.h"
+#endif
+
 void logTracker(double lat, double lon, double speed, double course)
 {
     char data[200];

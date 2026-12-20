@@ -10,6 +10,7 @@ extern bool save_mode;
 extern bool save_act;
 extern long timeSleep;
 
-// Retained float measurements defined in main.cpp.
+// Retained state defined in main.cpp.
+extern bool pwr_status;
 extern float VBat;
 extern float TempNTC;
