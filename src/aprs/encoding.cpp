@@ -48,31 +48,33 @@ void base91encode(long ltemp, char *s)
     }
 }
 
-void telemetry_base91(char *cdata, char *output, size_t outputsize)
+size_t fw::aprs::encodeTelemetryBase91(uint16_t sequence, const uint16_t *values, size_t count,
+                                      char *output, size_t capacity)
 {
-    int x, d1, d2;
-    int i = 0;
-    // Returns first token
-    char *token = strtok(cdata, ",");
-    output[i++] = '|';
-    // Keep printing tokens while one of the
-    // delimiters present in str[].
-    while (token != NULL)
+    if (!output || !capacity)
+        return 0;
+    output[0] = '\0';
+    if (!values || !count || count > telemetryBase91Channels || sequence > telemetryBase91Max)
+        return 0;
+
+    const size_t length = 2 + 2 * (1 + count);
+    if (capacity <= length)
+        return 0;
+    for (size_t i = 0; i < count; ++i)
+        if (values[i] > telemetryBase91Max)
+            return 0;
+
+    output[0] = '|';
+    output[1] = static_cast<char>(33 + sequence / 91);
+    output[2] = static_cast<char>(33 + sequence % 91);
+    for (size_t i = 0; i < count; ++i)
     {
-        // printf(" % s\n", token);
-        x = atoi(token);
-        if (x > 8280)
-            x = 8280;
-        if (x < 0)
-            x = 0;
-        d1 = int(x / 91);
-        d2 = x % 91;
-        output[i++] = d1 + 33;
-        output[i++] = d2 + 33;
-        token = strtok(NULL, ",");
+        output[3 + 2 * i] = static_cast<char>(33 + values[i] / 91);
+        output[4 + 2 * i] = static_cast<char>(33 + values[i] % 91);
     }
-    output[i++] = '|';
-    outputsize = i;
+    output[length - 1] = '|';
+    output[length] = '\0';
+    return length;
 }
 
 /// Degrees to radians.

@@ -953,6 +953,9 @@ struct RoleFixture
     int &intervalCount;
     uint8_t &interval;
     uint8_t (&sensors)[5];
+    uint8_t (&precision)[5];
+    float (&offset)[5];
+    bool (&average)[5];
     String (*tick)();
     const char *metadataHeader;
     uint8_t mask;
@@ -961,11 +964,14 @@ struct RoleFixture
 
 static const RoleFixture roles[] = {
     {"tracker", "", TLM_SEQ, trkTlmInvCount, config.trk_tlm_interval,
-     config.trk_tlm_sensor, tickTracker, "N0TRK>APE32L::N0TRK    :", RF_CHANNEL, {5000, 10000, 15000}},
+     config.trk_tlm_sensor, config.trk_tlm_precision, config.trk_tlm_offset, config.trk_tlm_avg,
+     tickTracker, "N0TRK>APE32L::N0TRK    :", RF_CHANNEL, {5000, 10000, 15000}},
     {"igate", "POS", IGATE_TLM_SEQ, igateTlmInvCount, config.igate_tlm_interval,
-     config.igate_tlm_sensor, tickIGate, "N0IG>APE32L::N0IG     :", INET_CHANNEL, {3000, 6000, 9000}},
+     config.igate_tlm_sensor, config.igate_tlm_precision, config.igate_tlm_offset, config.igate_tlm_avg,
+     tickIGate, "N0IG>APE32L::N0IG     :", INET_CHANNEL, {3000, 6000, 9000}},
     {"digi", "POS", DIGI_TLM_SEQ, digiTlmInvCount, config.digi_tlm_interval,
-     config.digi_tlm_sensor, tickDigi, "N0DIG>APE32L::N0DIG    :", RF_CHANNEL | INET_CHANNEL, {6000, 11000, 16000}},
+     config.digi_tlm_sensor, config.digi_tlm_precision, config.digi_tlm_offset, config.digi_tlm_avg,
+     tickDigi, "N0DIG>APE32L::N0DIG    :", RF_CHANNEL | INET_CHANNEL, {6000, 11000, 16000}},
 };
 
 static void resetRoles()
@@ -1141,12 +1147,114 @@ static void testRoleInteractions()
     finishCase();
 }
 
+static void testRolePairs(const RoleFixture &role)
+{
+    const uint8_t selectors[] = {1, 2, 3, 4, SENSOR_NUMBER};
+    const double samples[] = {0, 90, 91, 8280, 1472};
+    const char *pairs[] = {"!!", "!{", "\"!", "{{", "11"};
+    for (unsigned mask = 0; mask < 32; ++mask)
+    {
+        caseName = std::string(role.name) + " enabled channels mask=" + std::to_string(mask);
+        resetRoles();
+        role.sequence = 7;
+        role.intervalCount = 2;
+        std::string expected = "|!)";
+        for (size_t i = 0; i < 5; ++i)
+        {
+            role.sensors[i] = (mask & (1u << i)) ? selectors[i] : 0;
+            sen[selectors[i] - 1].visable = true;
+            sen[selectors[i] - 1].sample = samples[i];
+            sen[selectors[i] - 1].average = 753;
+            role.average[i] = true;
+            if (role.sensors[i]) expected += pairs[i];
+        }
+        expected += '|';
+        expectRoleTick(role, mask ? expected.c_str() : "", mask ? 8 : 7, 0);
+        CHECK(txIdle());
+        finishCase();
+    }
+
+    caseName = std::string(role.name) + " repeated sensor with slot-specific precision and offset";
+    resetRoles();
+    role.sequence = 7;
+    role.intervalCount = 2;
+    for (size_t i = 0; i < 5; ++i)
+    {
+        role.sensors[i] = 1;
+        role.precision[i] = i + 1;
+        role.offset[i] = -0.5f;
+    }
+    sen[0].sample = 0.625;
+    expectRoleTick(role, "|!)!\"!-\"C.d{{|", 8, 0);
+    CHECK(txIdle());
+    finishCase();
+
+    caseName = std::string(role.name) + " high light sample with precision five";
+    resetRoles();
+    role.sequence = 7;
+    role.intervalCount = 2;
+    sen[0].sample = 0;
+    role.offset[0] = -1.5f;
+    sen[1].sample = 50000;
+    role.precision[1] = 5;
+    expectRoleTick(role, "|!)!!{{|", 8, 0);
+    CHECK(txIdle());
+    finishCase();
+
+    caseName = std::string(role.name) + " missing sample after sensor read failure";
+    resetRoles();
+    role.sequence = 100;
+    role.intervalCount = 2;
+    sen[1].sample = std::numeric_limits<double>::quiet_NaN();
+    expectRoleTick(role, "", 101, 0);
+    expectRoleMetadata(role);
+    finishCase();
+
+    for (uint8_t invalid : {uint8_t(SENSOR_NUMBER + 1), uint8_t(255)})
+    {
+        caseName = std::string(role.name) + " invalid sensor ID";
+        resetRoles();
+        role.sequence = 100;
+        role.intervalCount = 2;
+        role.sensors[1] = invalid;
+        expectRoleTick(role, "", 101, 0);
+        expectRoleMetadata(role);
+        finishCase();
+    }
+
+    caseName = std::string(role.name) + " non-finite offset";
+    resetRoles();
+    role.sequence = 7;
+    role.intervalCount = 2;
+    role.offset[1] = std::numeric_limits<float>::infinity();
+    expectRoleTick(role, "", 8, 0);
+    CHECK(txIdle());
+    finishCase();
+
+    caseName = std::string(role.name) + " append failure and next report";
+    resetRoles();
+    role.sequence = 7;
+    role.intervalCount = 2;
+    String::failConcat = true;
+    expectRoleTick(role, "", 8, 0);
+    String::failConcat = false;
+    role.intervalCount = 2;
+    role.sensors[1] = 0;
+    expectRoleTick(role, "|!*!!|", 9, 0);
+    CHECK(txIdle());
+    finishCase();
+}
+
 void testSystemFormatter();
+void testBase91Encoder();
 
 int main()
 {
     caseName = "TLM0 bounded formatter";
     testSystemFormatter();
+    finishCase();
+    caseName = "Base91 bounded encoder and decoder";
+    testBase91Encoder();
     finishCase();
     for (uint8_t mask = 0; mask < 8; ++mask)
     {
@@ -1175,6 +1283,8 @@ int main()
     for (const auto &role : roles)
         testRoleSequence(role);
     testRoleInteractions();
+    for (const auto &role : roles)
+        testRolePairs(role);
 #ifdef RF2
     constexpr unsigned radios = 2;
 #else

@@ -6,7 +6,6 @@
 #include "commands/bt.h"
 #include "display/queue.h"
 #include "digirepeater.h"
-#include "encoding.h"
 #include "handleATCommand.h"
 #include "igate.h"
 #include "message.h"
@@ -309,11 +308,9 @@ void taskAPRS(void *pvParameters)
                     if ((trkTlmInvCount >= config.trk_tlm_interval) || (TLM_SEQ == 0) || (config.trk_smartbeacon && (tx_interval == config.trk_slowinterval)))
                     {
                         trkTlmInvCount = 0;
-                        if (config.trk_tlm_sensor[0] | config.trk_tlm_sensor[1] | config.trk_tlm_sensor[2] | config.trk_tlm_sensor[3] | config.trk_tlm_sensor[4])
+                        const auto channels = fw::aprs::selectPositionTelemetryChannels(config.trk_tlm_sensor);
+                        if (channels.count)
                         {
-                            char tlm_result[100];
-                            char tlm_data[200];
-                            size_t tlm_sz;
                             if ((TLM_SEQ % 100) == 0)
                             {
                                 char rawInfo[100];
@@ -410,47 +407,8 @@ void taskAPRS(void *pvParameters)
 
                             if (++TLM_SEQ > 8279)
                                 TLM_SEQ = 0;
-                            memset(tlm_data, 0, 200);
-                            memset(tlm_result, 0, 100);
-                            int n = 0;
-                            bool visable = true;
-                            sprintf(tlm_data, "%i", TLM_SEQ);
-                            for (int s = 0; s < 5; s++)
-                            {
-                                if (config.trk_tlm_sensor[s] == 0)
-                                {
-                                    continue;
-                                    // strcat(tlm_data, "0");
-                                }
-                                else
-                                {
-                                    strcat(tlm_data, ",");
-                                    int sen_idx = config.trk_tlm_sensor[s] - 1;
-                                    double data = 0;
-                                    if (sen[sen_idx].visable){
-                                        data = sen[sen_idx].sample;
-                                    }else{
-                                        visable=false;
-                                        break;
-                                    }
-                                    double precision = pow(10.0f, (double)config.trk_tlm_precision[s]);
-                                    int val = (int)((data + config.trk_tlm_offset[s]) * precision);
-                                    // log_d("s:%d Data:%.2f /tPresion:%.5f /tOffset:%.5f/t Val:%d",s,sen[sen_idx].sample,precision,config.trk_tlm_offset[s],val);
-                                    if (val > 8280)
-                                        val = 8280;
-                                    if (val < 0)
-                                        val = 0;
-                                    char strVal[10];
-                                    sprintf(strVal, "%i", val);
-                                    strcat(tlm_data, strVal);
-                                }
-                            }
-                            // log_d("TLM_DATA:%s",tlm_data);
-                            //  sprintf(tlm_data, "%i,%i,%i,%i", TLM_SEQ, (int)(VBat * 100), int(TempNTC * 100), gps.satellites.value());
-                            if(visable){
-                                telemetry_base91(tlm_data, tlm_result, tlm_sz);
-                                cmn = String(tlm_result);
-                            }
+                            fw::aprs::appendPositionTelemetry(cmn, TLM_SEQ, channels,
+                                                              config.trk_tlm_precision, config.trk_tlm_offset);
                         }
                     }
                 }
@@ -720,11 +678,9 @@ void taskAPRS(void *pvParameters)
                             if ((igateTlmInvCount >= config.igate_tlm_interval) || (IGATE_TLM_SEQ == 0))
                             {
                                 igateTlmInvCount = 0;
-                                if (config.igate_tlm_sensor[0] | config.igate_tlm_sensor[1] | config.igate_tlm_sensor[2] | config.igate_tlm_sensor[3] | config.igate_tlm_sensor[4])
+                                const auto channels = fw::aprs::selectPositionTelemetryChannels(config.igate_tlm_sensor);
+                                if (channels.count)
                                 {
-                                    char tlm_result[100];
-                                    char tlm_data[200];
-                                    size_t tlm_sz;
                                     if ((IGATE_TLM_SEQ % 100) == 0)
                                     {
                                         char rawInfo[100];
@@ -821,47 +777,8 @@ void taskAPRS(void *pvParameters)
 
                                     if (++IGATE_TLM_SEQ > 8279)
                                         IGATE_TLM_SEQ = 0;
-                                    memset(tlm_data, 0, 200);
-                                    memset(tlm_result, 0, 100);
-                                    int n = 0;
-                                    bool visable=true;
-                                    sprintf(tlm_data, "%i", IGATE_TLM_SEQ);
-                                    for (int s = 0; s < 5; s++)
-                                    {
-                                        if (config.igate_tlm_sensor[s] == 0)
-                                        {
-                                            continue;
-                                            // strcat(tlm_data, "0");
-                                        }
-                                        else
-                                        {
-                                            strcat(tlm_data, ",");
-                                            int sen_idx = config.igate_tlm_sensor[s] - 1;
-                                            double data = 0;
-                                            if (sen[sen_idx].visable){
-                                                data = sen[sen_idx].sample;
-                                            }else{
-                                                visable=false;
-                                                break;
-                                            }
-                                            double precision = pow(10.0f, (double)config.igate_tlm_precision[s]);
-                                            int val = (int)((data + config.igate_tlm_offset[s]) * precision);
-                                            // log_d("s:%d Data:%.2f /tPresion:%.5f /tOffset:%.5f/t Val:%d",s,sen[sen_idx].sample,precision,config.trk_tlm_offset[s],val);
-                                            if (val > 8280)
-                                                val = 8280;
-                                            if (val < 0)
-                                                val = 0;
-                                            char strVal[10];
-                                            sprintf(strVal, "%i", val);
-                                            strcat(tlm_data, strVal);
-                                        }
-                                    }
-                                    // log_d("TLM_DATA:%s",tlm_data);
-                                    //  sprintf(tlm_data, "%i,%i,%i,%i", TLM_SEQ, (int)(VBat * 100), int(TempNTC * 100), gps.satellites.value());
-                                    if(visable){
-                                        telemetry_base91(tlm_data, tlm_result, tlm_sz);
-                                        rawData += String(tlm_result);
-                                    }
+                                    fw::aprs::appendPositionTelemetry(rawData, IGATE_TLM_SEQ, channels,
+                                                                      config.igate_tlm_precision, config.igate_tlm_offset);
                                 }
                             }
                         }
@@ -969,11 +886,9 @@ void taskAPRS(void *pvParameters)
                             if ((digiTlmInvCount >= config.digi_tlm_interval) || (DIGI_TLM_SEQ == 0))
                             {
                                 digiTlmInvCount = 0;
-                                if (config.digi_tlm_sensor[0] | config.digi_tlm_sensor[1] | config.digi_tlm_sensor[2] | config.digi_tlm_sensor[3] | config.digi_tlm_sensor[4])
+                                const auto channels = fw::aprs::selectPositionTelemetryChannels(config.digi_tlm_sensor);
+                                if (channels.count)
                                 {
-                                    char tlm_result[100];
-                                    char tlm_data[200];
-                                    size_t tlm_sz;
                                     if ((DIGI_TLM_SEQ % 100) == 0)
                                     {
                                         char rawInfo[100];
@@ -1070,47 +985,8 @@ void taskAPRS(void *pvParameters)
 
                                     if (++DIGI_TLM_SEQ > 8279)
                                         DIGI_TLM_SEQ = 0;
-                                    memset(tlm_data, 0, 200);
-                                    memset(tlm_result, 0, 100);
-                                    int n = 0;
-                                    bool visable=true;
-                                    sprintf(tlm_data, "%i", DIGI_TLM_SEQ);
-                                    for (int s = 0; s < 5; s++)
-                                    {
-                                        if (config.digi_tlm_sensor[s] == 0)
-                                        {
-                                            continue;
-                                            // strcat(tlm_data, "0");
-                                        }
-                                        else
-                                        {
-                                            strcat(tlm_data, ",");
-                                            int sen_idx = config.digi_tlm_sensor[s] - 1;
-                                            double data = 0;
-                                            if (sen[sen_idx].visable){
-                                                data = sen[sen_idx].sample;
-                                            }else{
-                                                visable=false;
-                                                break;
-                                            }
-                                            double precision = pow(10.0f, (double)config.digi_tlm_precision[s]);
-                                            int val = (int)((data + config.digi_tlm_offset[s]) * precision);
-                                            // log_d("s:%d Data:%.2f /tPresion:%.5f /tOffset:%.5f/t Val:%d",s,sen[sen_idx].sample,precision,config.trk_tlm_offset[s],val);
-                                            if (val > 8280)
-                                                val = 8280;
-                                            if (val < 0)
-                                                val = 0;
-                                            char strVal[10];
-                                            sprintf(strVal, "%i", val);
-                                            strcat(tlm_data, strVal);
-                                        }
-                                    }
-                                    // log_d("TLM_DATA:%s",tlm_data);
-                                    //  sprintf(tlm_data, "%i,%i,%i,%i", TLM_SEQ, (int)(VBat * 100), int(TempNTC * 100), gps.satellites.value());
-                                    if(visable){
-                                        telemetry_base91(tlm_data, tlm_result, tlm_sz);
-                                        rawData += String(tlm_result);
-                                    }
+                                    fw::aprs::appendPositionTelemetry(rawData, DIGI_TLM_SEQ, channels,
+                                                                      config.digi_tlm_precision, config.digi_tlm_offset);
                                 }
                             }
                         }

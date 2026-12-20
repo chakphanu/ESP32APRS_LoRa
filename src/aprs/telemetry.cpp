@@ -8,6 +8,7 @@
 #include "network/mqtt.h"
 #include <WiFi.h>
 #include <lwip/netif.h>
+#include <cmath>
 #include <cstring>
 #include "wireguard_vpn.h"
 
@@ -83,6 +84,55 @@ size_t formatSystemLabels(bool units, char *frame, size_t cap)
 }
 
 } // namespace
+
+fw::aprs::PositionTelemetryChannels fw::aprs::selectPositionTelemetryChannels(
+    const uint8_t (&selectors)[telemetryBase91Channels])
+{
+    PositionTelemetryChannels channels{};
+    for (uint8_t slot = 0; slot < telemetryBase91Channels; ++slot)
+    {
+        const uint8_t sensorId = selectors[slot];
+        if (sensorId != 0)
+            channels.entries[channels.count++] = {slot, sensorId};
+    }
+    return channels;
+}
+
+void fw::aprs::appendPositionTelemetry(String &comment, uint16_t sequence, const PositionTelemetryChannels &channels,
+                                       const uint8_t (&precision)[telemetryBase91Channels],
+                                       const float (&offset)[telemetryBase91Channels])
+{
+    if (channels.count == 0 || channels.count > telemetryBase91Channels)
+        return;
+
+    uint16_t values[telemetryBase91Channels];
+    for (uint8_t i = 0; i < channels.count; ++i)
+    {
+        const auto &channel = channels.entries[i];
+        if (channel.slot >= telemetryBase91Channels || channel.sensorId == 0 || channel.sensorId > SENSOR_NUMBER)
+            return;
+        const auto &sensor = sen[channel.sensorId - 1];
+        if (!sensor.visable)
+            return;
+
+        const double data = sensor.sample;
+        const double scale = pow(10.0, static_cast<double>(precision[channel.slot]));
+        double value = (data + offset[channel.slot]) * scale;
+        if (!std::isfinite(value))
+            return;
+        if (value < 0)
+            value = 0;
+        else if (value > telemetryBase91Max)
+            value = telemetryBase91Max;
+        values[i] = static_cast<uint16_t>(value);
+    }
+
+    char encoded[telemetryBase91Capacity];
+    const size_t length = encodeTelemetryBase91(sequence, values, channels.count, encoded, sizeof(encoded));
+    // String::concat preserves the existing comment if reserve fails.
+    if (length)
+        comment.concat(encoded, length);
+}
 
 void sendTelemetry_0_metadata()
 {
