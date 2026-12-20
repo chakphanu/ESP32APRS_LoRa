@@ -22,11 +22,19 @@ assert setup.index("saveConfiguration(fw::config_paths::primaryFile, config)") <
 assert setup.index("fw::settings::initialize()") < setup.index("xTaskCreatePinnedToCore(")
 loop = source.split("void loop()\n{", 1)[1]
 assert loop.lstrip().startswith("fw::settings::service();")
-buoy = loop.split("#elif defined(BUOY)", 1)[1].split("#endif", 1)[0]
+assert loop.index("serviceMaintenance();") < loop.index("serviceBuoyHeartbeat();")
+assert loop.index("serviceBuoyHeartbeat();") < loop.index("vTaskDelay(10 / portTICK_PERIOD_MS);")
+assert loop.index("vTaskDelay(10 / portTICK_PERIOD_MS);") < loop.index("serviceInput();") < loop.index("serviceDisplay();")
+assert loop.index("serviceDisplay();") < loop.index("checkSDCard();") < loop.index("servicePowerLifecycle();")
+maintenance = Path("../../src/app/maintenance.cpp").read_text()
+assert maintenance.index("logTaskStacks();") < maintenance.index("serviceBattery();") < maintenance.index("updatePowerActivity();")
+battery = Path("../../src/board/battery.cpp").read_text()
+buoy = battery.split("#elif defined(BUOY)", 1)[1].split("#endif", 1)[0]
 Path(sys.argv[2]).write_text(buoy)
-button_off = loop.split("else if (curTab == 4)", 1)[1].split("else if (curTab == 6)", 1)[0]
+inputs = Path("../../src/app/input.cpp").read_text()
+button_off = inputs.split("else if (curTab == 4)", 1)[1].split("else if (curTab == 6)", 1)[0]
 assert button_off.index("fw::settings::pauseForShutdown()") < button_off.index("esp_deep_sleep_start()")
-button_wifi = loop.split("else if (curTab == 6)", 1)[1].split("else if (curTab == 1)", 1)[0]
+button_wifi = inputs.split("else if (curTab == 6)", 1)[1].split("else if (curTab == 1)", 1)[0]
 assert button_wifi.index("fw::settings::Pause") < button_wifi.index("networkIdle.exchange(false)")
 assert button_wifi.index("networkIdle.exchange(false)") < button_wifi.index("vTaskSuspend(taskNetworkHandle)")
 power = Path("../../src/app/power_lifecycle.cpp").read_text()

@@ -9,6 +9,7 @@
 */
 
 #include "sensor.h"
+#include "board/i2c.h"
 #include "board/power_state.h"
 #include <Wire.h>
 #include <WiFi.h>
@@ -34,8 +35,6 @@
 //#include "OneWireHub.h"
 
 extern ModbusMaster modbus;
-extern SemaphoreHandle_t i2c0_mutex;
-extern SemaphoreHandle_t i2c1_mutex;
 
 static inline bool i2c0_lock()  { return i2c0_mutex && xSemaphoreTake(i2c0_mutex, pdMS_TO_TICKS(500)) == pdTRUE; }
 static inline void i2c0_unlock(){ if (i2c0_mutex) xSemaphoreGive(i2c0_mutex); }

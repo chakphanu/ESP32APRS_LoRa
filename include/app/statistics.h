@@ -21,3 +21,4 @@ typedef struct statisticStruct
 
 extern statusType status;
 extern time_t systemUptime;
+extern unsigned long upTimeStamp;

@@ -31,8 +31,10 @@ network = re.sub(r'//[^\n]*', '', network).split('void taskNetwork(void *pvParam
 assert re.search(r'networkIdle = true;\s*vTaskDelay\(10 / portTICK_PERIOD_MS\);\s*'
                  r'while \(!networkIdle.exchange\(false\)\)\s*vTaskDelay\(1\);', network)
 assert network.index('networkIdle.exchange(false)') < network.index('event_lastHeard(false)')
-assert re.search(r'vTaskSuspend\(taskNetworkHandle\);\s*networkIdle = true;', source)
-assert re.search(r'networkIdle = true;\s*vTaskResume\(taskNetworkHandle\);', source)
+inputs = (project / 'src/app/input.cpp').read_text()
+inputs = re.sub(r'//[^\n]*', '', inputs)
+assert re.search(r'vTaskSuspend\(taskNetworkHandle\);\s*networkIdle = true;', inputs)
+assert re.search(r'networkIdle = true;\s*vTaskResume\(taskNetworkHandle\);', inputs)
 assert mode_b.count('stopSensorTask();') == mode_b.count('startSensorTask();') == 1
 order = ['stopSensorTask();', 'PowerOff();', 'esp_light_sleep_start();',
          'PowerOn();', 'sensorInit(false);', 'startNetworkTask();', 'startSensorTask();']
@@ -43,6 +45,7 @@ assert source.count('startSensorTask();') == setup.count('startSensorTask();') =
 assert power.count('startSensorTask();') == 1
 assert setup.index('startNetworkTask();') < setup.index('startSensorTask();')
 loop = source.split('void loop()\n{', 1)[1].split('\n}', 1)[0]
+assert re.search(r'#ifndef BUOY\s+serviceInput\(\);\s+#endif', loop)
 assert loop.rstrip().endswith('servicePowerLifecycle();')
 lifecycle = (project / 'src/app/task_lifecycle.cpp').read_text()
 header = (project / 'include/main.h').read_text()

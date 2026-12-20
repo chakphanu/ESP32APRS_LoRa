@@ -2,6 +2,7 @@
 #include <WiFi.h>
 #include <LibAPRSesp.h>
 #include <esp_sleep.h>
+#include <TinyGPS++.h>
 #include <driver/gpio.h>
 #include "main.h"
 #include "app/tasks.h"
@@ -11,12 +12,60 @@
 #include "board/pmu.h"
 #include "board/pmu_pins.h"
 #include "aprs/tx.h"
+#include "aprs/beacon.h"
 #include "config_persistence.h"
 #include "network/link.h"
 #include "network/wifi.h"
 #include "sensor.h"
 
 using fw::network::aprsClient;
+
+void updatePowerActivity()
+{
+    if (!((WiFi.isConnected() == true) || (WiFi.softAPgetStationNum() > 0)))
+    {
+        Sleep_Activate &= ~ACTIVATE_WIFI;
+    }
+
+    if ((config.pwr_mode == MODE_B) && config.gnss_enable) // expand sleep delay from GPS moving
+    {
+        if ((gps.satellites.value() > 3) && (gps.hdop.hdop() < 5) && (gps.speed.kmph() > 10))
+        {
+            if (config.trk_en)
+            {
+                if (config.trk_gps)
+                {
+                    if (SB_SPEED > 10)
+                        StandByTick = millis() + (config.trk_slowinterval * 1000);
+                }
+                else
+                {
+                    StandByTick = millis() + (config.trk_interval * 1000) + 1000;
+                    if (save_mode)
+                        save_act = true;
+                }
+            }
+            else if (config.igate_en)
+            {
+                if (config.igate_gps)
+                {
+                    StandByTick = millis() + (config.igate_interval * 1000) + 1000;
+                    if (save_mode)
+                        save_act = true;
+                }
+            }
+            else if (config.digi_en)
+            {
+                if (config.digi_gps)
+                {
+                    StandByTick = millis() + (config.digi_interval * 1000) + 1000;
+                    if (save_mode)
+                        save_act = true;
+                }
+            }
+        }
+    }
+}
 
 void servicePowerLifecycle()
 {

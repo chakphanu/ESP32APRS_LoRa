@@ -6,7 +6,7 @@
 
 #ifdef IP5306
 
-extern SemaphoreHandle_t i2c0_mutex;
+#include "board/i2c.h"
 
 static TwoWire *pmuWire = &Wire;
 

@@ -14,3 +14,7 @@ extern long timeSleep;
 extern bool pwr_status;
 extern float VBat;
 extern float TempNTC;
+extern bool VBat_Flag;
+
+// This flag is ordinary RAM and is reset on boot.
+extern bool VbatRead;

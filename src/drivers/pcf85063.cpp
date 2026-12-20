@@ -6,6 +6,7 @@
 
 #ifdef PCF85063
 
+#include "board/i2c.h"
 #include <sys/time.h>
 #include <TimeLib.h>
 
@@ -22,8 +23,6 @@
 #define PCF85063_SEC_OS 0x80
 #define PCF85063_HOUR_12H 0x40
 #define PCF85063_HOUR_PM 0x20
-
-extern SemaphoreHandle_t i2c0_mutex;
 
 static TwoWire *rtcWire = &Wire;
 

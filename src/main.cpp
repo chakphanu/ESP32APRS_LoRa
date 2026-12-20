@@ -14,16 +14,18 @@
 #include "app/task_mutex.h"
 #include <esp_task_wdt.h>
 #include "main.h"
-#include "app/diag.h"
+#include "app/maintenance.h"
+#include "app/input.h"
 #include "app/tasks.h"
 #include "app/power_lifecycle.h"
 #include "commands/bt.h"
 #include "board/power_state.h"
+#include "board/battery.h"
+#include "board/i2c.h"
 #include "aprs/packet_type.h"
 #include "aprs/history_storage.h"
 #include "aprs/rx_internal.h"
 #include "aprs/tx_internal.h"
-#include "millis_timer.h"
 #include <LibAPRSesp.h>
 #include <limits.h>
 #include <KISS.h>
@@ -261,7 +263,7 @@ SemaphoreHandle_t i2c1_mutex = NULL;
 #include "display/driver.h"
 #include "display/fonts.h"
 #include "display/queue_internal.h"
-#include "display/ui.h"
+#include "display/runtime.h"
 
 #ifdef OLED
 #ifdef SH1106
@@ -344,7 +346,6 @@ boolean gotPacket = false;
 
 long timeGui;
 
-long autoResetTimeout = 0;
 
 #if defined OLED || defined ST7735_160x80
 cppQueue queTxDisp(sizeof(txDisp), 5, IMPLEMENTATION); // Instantiate queue
@@ -518,7 +519,6 @@ static void *allocPreferPsram(size_t size)
 }
 
 bool AFSKInitAct = false;
-static MillisTimer maintenanceTimer;
 void setup()
 {
     initRxQueue();
@@ -1282,9 +1282,7 @@ void setup()
     attachInterrupt(ROTARY_ENCODER_B_PIN, doEncoder, CHANGE);
 #endif
 
-    maintenanceTimer.restart(millis(), 10000);
-    upTimeStamp = millis() / 1000;
-    autoResetTimeout = millis() + ((long)config.reset_timeout * 60000);
+    initMaintenanceTimers();
 
     if (config.gnss_enable)
         curTab = 0;
@@ -1303,13 +1301,10 @@ WiFiClient espClient;
 PubSubClient clientMQTT(espClient);
 #endif
 
-int btn_count = 0;
 int timeHalfSec = 0;
 
 unsigned long timeSec;
 
-char morse[50];
-uint8_t morseState = 0;
 long int sleep_timer = 0;
 bool save_mode = false;
 bool save_act = false;
@@ -1317,523 +1312,30 @@ std::atomic<bool> manualWiFi{false};
 // Only taskNetwork publishes a safe point, after all per-iteration guards
 // and buffers have been released. Only loop() can suspend or delete it.
 std::atomic<bool> networkIdle{false};
-uint8_t heapCount = 0;
 
 // Raised just before the firmware restarts itself. WiFi events and the network
 // task stop touching the driver while the shutdown is in progress.
 volatile bool systemRebootPending = false;
 
-void msgBox(String msg)
-{
-#ifdef OLED
-    int x = msg.length() * 6;
-    int x1 = (SCREEN_WIDTH / 2) - (x / 2);
-    int y1 = (SCREEN_HEIGHT / 2);
-
-    display.fillRect(x1 - 7, y1 - 6, x + 14, 28, BLACK);
-    display.drawRect(x1 - 5, y1 - 4, x + 10, 24, WHITE);
-    display.drawLine(x1 - 3, y1 + 21, x1 + (x + 10) - 4, y1 + 21, WHITE);
-    display.drawLine(x1 + (x + 10) - 4, y1 - 2, x1 + (x + 10) - 4, y1 + 21, WHITE);
-    display.setCursor(x1, y1 + 5);
-    display.print(msg);
-    display.display();
-#endif
-}
-
 void loop()
 {
     fw::settings::service();
-    const uint32_t maintenanceNowMs = millis();
-    if (maintenanceTimer.due(maintenanceNowMs))
-    {
-        maintenanceTimer.restart(maintenanceNowMs, 10000);
-        static MillisTimer stackLogTimer;
-        if (stackLogTimer.due(maintenanceNowMs))
-        {
-            stackLogTimer.restart(maintenanceNowMs, 60000);
-            logTaskStacks();
-        }
-        VbatRead=true;
-        VBat_Flag=false;
-#if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
-        if (VbatRead)
-        {
-            VbatRead = false;
-            VBat = (double)PMU.getBattVoltage() / 1000;
-            VBat_Flag=true;
-        }
-#elif defined(HELTEC_HTIT_TRACKER)
-        if (VbatRead)
-        {
-            VbatRead = false;
-            analogReadResolution(12);
-            analogSetAttenuation(ADC_11db);
-            digitalWrite(2, HIGH);
-            VBat = (double)analogReadMilliVolts(1) / 201.15357F;
-            VBat_Flag=true;
-        }
-#elif defined(HELTEC_V3_GPS)
-        if (VbatRead)
-        {
-            VbatRead = false;
-            analogReadResolution(12);
-            analogSetAttenuation(ADC_11db);
-            digitalWrite(37, HIGH);
-            VBat = (double)analogReadMilliVolts(1) / 201.15357F;
-            VBat_Flag=true;
-        }
-#elif defined(APRS_LORA_HT)
-        if (VbatRead)
-        {
-            VbatRead = false;
-            analogReadResolution(12);
-            analogSetAttenuation(ADC_11db);
-            VBat = (double)analogReadMilliVolts(3) / 595.24F;
-            VBat_Flag=true;
-        }
-#elif defined(T_BEAM_S3_1W)
-        if (VbatRead)
-        {
-            VbatRead = false;
-            analogReadResolution(12);
-            analogSetAttenuation(ADC_11db);
-            VBat = (double)analogReadMilliVolts(4) / 333.289F;
-            VBat_Flag=true;
-        }
-#elif defined(BUOY)
-        // #ifdef BUOY
-        if (VbatRead)
-        {
-            VbatRead = false;
-            analogReadResolution(12);
-            analogSetAttenuation(ADC_11db);
-            VBat = (double)analogReadMilliVolts(0) * 0.0028F;
-            VBat_Flag=true;
-        }
-        // TempNTC = getTempNTC();
-
-        // if (WiFi.isConnected() || WiFi.softAPgetStationNum()){
-        //     sprintf(morse,"B%dT%dS%dW",(int)(VBat*100),(int)(TempNTC*100),gps.satellites.value());
-        //     if(WiFi.softAPgetStationNum()) strcat(morse,"A");
-        //     if(WiFi.isConnected()) strcat(morse,"S");
-        //     //strcat(morse," ");
-        // }else{
-        //     sprintf(morse," B%dT%dS%d ",(int)(VBat*100),(int)(TempNTC*100),gps.satellites.value());
-        // }
-        morseState++;
-        if (morseState == 1)
-        {
-            sprintf(morse, "B%d", (int)(VBat * 100));
-        }
-        else if (morseState == 2)
-        {
-            sprintf(morse, "T%d", (int)(TempNTC * 100));
-        }
-        else if (morseState == 3)
-        {
-            sprintf(morse, "S%d", gps.satellites.value());
-        }
-        else if (morseState > 5)
-        {
-            morseState = 0;
-        }
-        if (morseState > 0 && morseState < 4)
-            flash_morse_text(morse, strlen(morse));
-
-        if (VBat < 3.3F)
-        {
-            PowerOff();
-            if (VBat < 3.0F)
-            {
-                esp_sleep_enable_timer_wakeup(600 * uS_TO_S_FACTOR);
-                esp_deep_sleep_start();
-            }
-        }
-        fw::settings::service();
-#endif
-#ifdef APRS_LORA_HT
-        // VBat = (double)analogReadMilliVolts(3) / 595.24F;
-        // log_d("mV=%.3f",analogReadMilliVolts(3));
-#endif
-        // float tempCpu;
-        //  temp_sensor_start();
-        //  delay(1);
-        //  temp_sensor_read_celsius(&tempCpu);
-        //  temp_sensor_stop();
-        log_d("Task process APRS=%iuS\t NETWORK=%iuS\t GPS=%iuS\t SERIAL=%iuS\t \n", timerAPRS, timerNetwork, timerGPS, timerSerial);
-        log_d("Free heap: %s KB \tMin Heap: %s KB \tWiFi:%s ,RSSI:%s dBm", String((float)ESP.getFreeHeap() / 1000, 1).c_str(), String((float)ESP.getMinFreeHeap() / 1000, 1).c_str(), String(WiFi.SSID()).c_str(), String(WiFi.RSSI()).c_str());
-        // log_d("Free Heap: %s KB \tMin Heap: %s KB \tWiFi:%s ,RSSI:%s dBm ,BAT: %0.3fV ,Temp: %0.2fC", String((float)ESP.getFreeHeap() / 1000, 1).c_str(), String(WiFi.SSID()).c_str(), String(WiFi.RSSI()).c_str(), VBat, TempNTC);
-
-        if ((config.reset_timeout > 0) && (millis() > autoResetTimeout))
-        {
-            autoResetTimeout = millis() + (config.reset_timeout * 60000);
-            log_d("Auto Reset System, free heap %u byte", (unsigned int)ESP.getFreeHeap());
-            // Never stop WiFi or suspend the scheduler here: blocking WiFi calls
-            // under a suspended scheduler corrupt the task lists and turn a
-            // planned restart into a random one.
-            systemRestart("auto reset timer");
-        }
-
-        // Automatic Restart when heap memory not enough
-        #ifdef __XTENSA__
-        if (ESP.getFreeHeap() < 60000)
-        #else
-        if (ESP.getFreeHeap() < 80000)
-        #endif
-        {
-            if (++heapCount >= 3)
-            {
-                heapCount = 0;
-                log_e("Free heap %u byte", (unsigned int)ESP.getFreeHeap());
-                systemRestart("low heap");
-            }
-            else
-            {
-                log_e("Free heap %u byte (%d/3)", (unsigned int)ESP.getFreeHeap(), heapCount);
-            }
-        }
-        else
-        {
-            if (heapCount > 0)
-                heapCount--;
-        }
-
-        if (!((WiFi.isConnected() == true) || (WiFi.softAPgetStationNum() > 0)))
-        {
-            Sleep_Activate &= ~ACTIVATE_WIFI;
-        }
-
-        if ((config.pwr_mode == MODE_B) && config.gnss_enable) // expand sleep delay from GPS moving
-        {
-            if ((gps.satellites.value() > 3) && (gps.hdop.hdop() < 5) && (gps.speed.kmph() > 10))
-            {
-                if (config.trk_en)
-                {
-                    if (config.trk_gps)
-                    {
-                        if (SB_SPEED > 10)
-                            StandByTick = millis() + (config.trk_slowinterval * 1000);
-                    }
-                    else
-                    {
-                        StandByTick = millis() + (config.trk_interval * 1000) + 1000;
-                        if (save_mode)
-                            save_act = true;
-                    }
-                }
-                else if (config.igate_en)
-                {
-                    if (config.igate_gps)
-                    {
-                        StandByTick = millis() + (config.igate_interval * 1000) + 1000;
-                        if (save_mode)
-                            save_act = true;
-                    }
-                }
-                else if (config.digi_en)
-                {
-                    if (config.digi_gps)
-                    {
-                        StandByTick = millis() + (config.digi_interval * 1000) + 1000;
-                        if (save_mode)
-                            save_act = true;
-                    }
-                }
-            }
-        }
-    }
-
+    serviceMaintenance();
 #ifdef BUOY
-    if (gps.location.isValid() && gps.location.isUpdated())
-    {
-        if (VBat > 4.1F)
-            sprintf(morse, "U "); // Bat Full & GPS
-        else
-            sprintf(morse, "I ");
-    }
-    else
-    {
-        if (VBat > 4.1F)
-            sprintf(morse, "A "); // Bat Full & NoGPS
-        else
-            sprintf(morse, "E ");
-    }
-    fw::settings::service();
-    flash_morse_text(morse, strlen(morse));
-    fw::settings::service();
+    serviceBuoyHeartbeat();
 #endif
-
     vTaskDelay(10 / portTICK_PERIOD_MS);
-
 #ifndef BUOY
-#ifdef APRS_LORA_HT
-    if (encoder0PosPrev != encoder0Pos)
-    {
-        if (encoder0Pos > 7)
-        {
-            encoder0Pos = 0;
-        }
-        if (encoder0Pos < 0)
-        {
-            encoder0Pos = 7;
-        }
-        curTab = (uint8_t)encoder0Pos; // Set current tab
-        encoder0PosPrev = encoder0Pos;
-        showDisp = true;
-        timeSec = timeHalfSec = millis();
-    }
+    serviceInput();
 #endif
-    if (digitalRead(BOOT_PIN) == LOW)
-    {
-        btn_count++;
-        if (btn_count > 200) // Push BOOT >2sec
-        {
-            btn_count = 0;
-            if (curTab == 0)
-            {
-                showDisp = true;
-                timeSec = timeHalfSec = millis();
-                if (gps_mode)
-                    gps_mode = false;
-                else
-                    gps_mode = true;
-                msgBox("GPS SWAP");
-                while (digitalRead(BOOT_PIN) == LOW)
-                {
-                    fw::settings::service();
-                    delay(100);
-                }
-            }
-            else if (curTab == 4) // System display
-            {
-                msgBox("POWER OFF");
-                while (digitalRead(BOOT_PIN) == LOW)
-                {
-                    fw::settings::service();
-                    delay(100);
-                }
-                fw::settings::pauseForShutdown();
-                PowerOff();
-                esp_deep_sleep_start();
-            }
-            else if (curTab == 6) // Wifi display
-            {
-                {
-                    const fw::settings::Pause pause;
-                    if (!pause || !taskNetworkHandle || !networkIdle.exchange(false))
-                        msgBox("WiFi BUSY");
-                    else if (manualWiFi)
-                    {
-                        manualWiFi = false;
-                        msgBox("WiFi OFF");
-                        vTaskSuspend(taskNetworkHandle);
-                        networkIdle = true;
-                        WiFi.disconnect(true); // Disconnect from the network
-                        WiFi.persistent(false);
-                        WiFi.mode(WIFI_OFF); // Switch WiFi off
-                    }
-                    else
-                    {
-                        manualWiFi = true;
-                        msgBox("WiFi ON");
-                        networkIdle = true;
-                        vTaskResume(taskNetworkHandle);
-                    }
-                }
-                while (digitalRead(BOOT_PIN) == LOW)
-                {
-                    fw::settings::service();
-                    delay(100);
-                }
-            }
-            else if (curTab == 1) // Status display
-            {
-                msgBox("MANUAL TX");
-                while (digitalRead(BOOT_PIN) == LOW)
-                {
-                    fw::settings::service();
-                    delay(100);
-                }
-                EVENT_TX_POSITION = 6;
-                tx_interval = config.trk_interval;
-            }
-        }
-        else
-        {
-        }
-    }
-    else
-    {
-        if (btn_count > 0)
-        {
-            log_d("btn_count=%d", btn_count);
-            if (btn_count > 25) // Push BOOT 10sec to Factory Default
-            {
-                // digitalWrite(LED_RX, LOW);
-                // digitalWrite(LED_TX, LOW);
-                // defaultConfig();
-                // log_d("SYSTEM REBOOT NOW!");
-                // esp_restart();
-            }
-            else
-            {
-                StandByTick = millis() + (config.pwr_stanby_delay * 1000);
-                if (save_mode)
-                    save_act = true;
-                showDisp = true;
-                timeSec = timeHalfSec = millis();
-#ifdef ST7735_LED_K_Pin
-                ledcWrite(ST7735_LED_K_Pin, (uint32_t)config.disp_brightness);
-#endif
-
-#ifndef APRS_LORA_HT
-                // if (oledSleepTimeout > 0)
-                //{
-                curTab++;
-                if (curTab > 7)
-                    curTab = 0;
-                //}
-                log_d("curTab=%d", curTab);
-#endif
-            }
-        }
-        btn_count = 0;
-    }
-#endif
-
 #if defined OLED || defined ST7735_160x80
-    // Popup Display
-    if ((config.oled_enable == true) && (save_mode == false))
-    {
-        if (hasRxDisplayPacket())
-        {
-            if (millis() > timeHalfSec)
-            {
-                if (xSemaphoreTake(i2c0_mutex, pdMS_TO_TICKS(200)) == pdTRUE)
-                {
-                    DisplayPacket packet;
-                    if (receiveDisplayPacket(packet))
-                        dispWindow(String(packet.text), 0, false);
-                    xSemaphoreGive(i2c0_mutex);
-                }
-                timeHalfSec = millis() + (config.dispDelay * 1000);
-                oledSleepTimeout = millis() + (config.oled_timeout * 1000);
-            }
-        }
-        else
-        {
-            // if (!getTransmit())
-            // {
-            if (hasTxDisplayPacket())
-            { // have tx info display
-                txDisp txs;
-                if (receiveTxDisplayPacket(txs))
-                {
-                    dispTxWindow(txs);
-                    const unsigned long displayStart = millis();
-                    while (millis() - displayStart < 1000)
-                    {
-                        fw::settings::service();
-                        delay(100);
-                    }
-                    // if (menuSel == 0)
-                    //     curTabOld = curTab + 1;
-                }
-            }
-            // }
-
-            // Sleep display
-            if (millis() > timeHalfSec)
-            {
-                if (millis() > timeSec && timeHalfSec > 0)
-                {
-                    timeSec = millis() + 10000;
-                    showDisp = true;
-                    // if(curTab<4)
-                    //  curTab++;
-                    //  if (curTab > 4)
-                    //      curTab = 0;
-                    //  timeHalfSec = 0;
-                    //  oledSleepTimeout = millis() + (config.oled_timeout * 1000);
-                }
-                else
-                {
-                    if (config.oled_enable)
-                    {
-                        if (millis() > oledSleepTimeout && oledSleepTimeout > 0)
-                        {
-                            showDisp = false;
-                            timeHalfSec = 0;
-                            oledSleepTimeout = 0;
-                            if (xSemaphoreTake(i2c0_mutex, pdMS_TO_TICKS(200)) == pdTRUE)
-                            {
-#ifdef OLED
-                                display.clearDisplay();
-                                display.display();
-#elif defined(ST7735_160x80)
-                                ledcWrite(ST7735_LED_K_Pin, 5);
+    serviceDisplay();
 #endif
-                                xSemaphoreGive(i2c0_mutex);
-                            }
-                        }
-                    }
-                    else
-                    {
-                        showDisp = false;
-                    }
-                }
-            }
-        }
-
-        if (showDisp)
-        {
-            showDisp = false;
-            timeHalfSec = millis();
-            // oledSleepTimeout = millis() + (config.oled_timeout * 1000);
-            switch (curTab)
-            {
-            case 1:
-                statisticsDisp();
-                timeSec = millis() + 10000;
-                break;
-            case 2:
-                pkgLastDisp();
-                timeSec = millis() + 10000;
-                break;
-            case 3:
-                pkgCountDisp();
-                timeSec = millis() + 10000;
-                break;
-            case 4:
-                systemDisp();
-                timeSec = millis() + 10000;
-                break;
-            case 5:
-                radioDisp();
-                timeSec = millis() + 10000;
-                break;
-            case 6:
-                wifiDisp();
-                timeSec = millis() + 10000;
-                break;
-            case 7:
-                sensorDisp();
-                timeSec = millis() + 10000;
-                break;
-            case 0:
-                gpsDisp();
-                timeSec = millis() + 1000;
-            }
-        }
-    }
+#ifdef SDCARD
+    fw::settings::service();
+    checkSDCard(); // Check for SD card insertion/removal automatically.
+    fw::settings::service();
 #endif
-
-        #ifdef SDCARD
-        fw::settings::service();
-        checkSDCard(); // ตรวจสอบการเสียบ/ถอด SD Card อัตโนมัติ
-        fw::settings::service();
-        #endif
-
     servicePowerLifecycle();
 }
 

@@ -1,9 +1,8 @@
 #pragma once
 
-#if defined OLED || defined ST7735_160x80
-extern int timeHalfSec;
-extern bool gps_mode;
+#include "display/runtime.h"
 
+#if defined OLED || defined ST7735_160x80
 void systemDisp();
 void pkgCountDisp();
 void pkgLastDisp();

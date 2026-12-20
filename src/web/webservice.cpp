@@ -11,6 +11,8 @@
 #include <esp_task_wdt.h>
 #include <memory>
 #include "webservice.h"
+#include "app/statistics.h"
+#include "board/power_state.h"
 #include "config_persistence.h"
 #include "config_files.h"
 #include "network/ntp.h"
@@ -144,10 +146,7 @@ AsyncEventSource message_events("/eventMsg");
 
 char *webString;
 
-extern unsigned long upTimeStamp;
 bool defaultSetting = false;
-extern bool VBat_Flag;
-extern bool VbatRead;
 
 #ifdef SDCARD
 #include "storage/sd.h"
