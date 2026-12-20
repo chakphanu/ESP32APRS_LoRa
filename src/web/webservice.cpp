@@ -14,6 +14,9 @@
 #include "config_persistence.h"
 #include "config_files.h"
 #include "network/ntp.h"
+#include "network/wifi.h"
+#include "network/mqtt.h"
+#include "network/ppp.h"
 #include "realtime.h"
 #include "base64.hpp"
 #include "wireguard_vpn.h"
@@ -131,15 +134,8 @@ AsyncWebServer async_websocket(81);
 AsyncWebSocket ws("/ws");
 AsyncWebSocket ws_gnss("/ws_gnss");
 
-#ifdef MQTT
-#include <PubSubClient.h>
-extern PubSubClient clientMQTT;
-#endif
-
-
 #ifdef PPPOS
 #include <PPP.h>
-extern pppType pppStatus;
 #endif
 
 // Create an Event Source on /events

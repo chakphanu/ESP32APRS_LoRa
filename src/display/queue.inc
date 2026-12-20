@@ -1,3 +1,5 @@
+#include "display/queue.h"
+
 #if defined OLED || defined ST7735_160x80
 struct DisplayPacket
 {
@@ -8,7 +10,7 @@ static QueueHandle_t dispBuffer = nullptr;
 
 // RF and APRS-IS can run on different cores. Queue an owned, terminated copy
 // and drop the newest popup without blocking either producer when full.
-static void pushRxDisp(const char *line, size_t length)
+void pushRxDisp(const char *line, size_t length)
 {
     if (!dispBuffer)
         return;

@@ -75,7 +75,7 @@ void requestLastHeard(uint32_t delayMs)
     lastHeardDue.store(due ? due : 1);
 }
 
-static bool takeLastHeard(uint32_t tick)
+bool takeLastHeard(uint32_t tick)
 {
     uint32_t due = lastHeardDue.load();
     return due && int32_t(tick - due) >= 0 && lastHeardDue.compare_exchange_strong(due, 0);

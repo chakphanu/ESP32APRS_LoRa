@@ -325,7 +325,8 @@ void sendTelemetry_digi(char *raw, int dly_ms)
 
 RTC_DATA_ATTR statusType statOld;
 #ifdef PPPOS
-extern pppType pppStatus; // defined below, but needed by the GSM RSSI channel
+#include <PPP.h>
+#include "network/ppp.h"
 #endif
 uint8_t getState(int ch)
 {

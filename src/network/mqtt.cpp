@@ -1,7 +1,8 @@
-#ifdef MQTT
+#include "mqtt_connection.h"
 
-WiFiClient espClient;
-PubSubClient clientMQTT(espClient);
+#ifdef MQTT
+#include "main.h"
+#include "handleATCommand.h"
 
 void mqtt_reconnect()
 {

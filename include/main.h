@@ -29,6 +29,7 @@
 #include "HardwareSerial.h"
 
 #include "config.h"
+#include "app/restart.h"
 #include "commands/text.h"
 #include "commands/serial.h"
 #include "gnss/task.h"
@@ -394,20 +395,6 @@ typedef struct txDispStruct
 	char info[50];
 } txDisp;
 
-typedef struct pppStruct
-{
-	char manufacturer[20];
-	char model[20];
-	char imei[16];
-	char oper[20];
-	char imsi[16];
-	uint32_t ip;
-	uint32_t dns;
-	uint32_t gateway;
-	uint32_t netmask;
-	int rssi;
-} pppType;
-
 #if defined OLED || defined ST7735_160x80
 const unsigned char LOGO[] PROGMEM =
 	{
@@ -474,17 +461,7 @@ uint8_t checkSum(uint8_t *ptr, size_t count);
 void defaultConfig();
 void taskAPRS(void *pvParameters);
 void taskAPRSPoll(void *pvParameters);
-void taskNetwork(void *pvParameters);
 //void taskTNC(void *pvParameters);
-void wifiConfigApplyRequest();
-// Runtime-only: set after an EN-pin/power-on reset to force the soft-AP on for
-// this boot without changing the saved configuration.
-extern bool wifiForceAP;
-// WiFi mode used by the driver, including the temporary forced AP.
-uint8_t wifiModeEffective();
-// Central restart helper: logs the reason before calling esp_restart(), which
-// is otherwise silent at the configured log level.
-void systemRestart(const char *reason);
 //int processPacket(String &tnc2);
 int digiProcess(AX25Msg &Packet);
 void printTime();

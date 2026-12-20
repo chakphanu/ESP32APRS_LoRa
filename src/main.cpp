@@ -27,7 +27,6 @@
 #include <KISS.h>
 #include "webservice.h"
 #include <WiFiUdp.h>
-#include "ESP32Ping.h"
 #include <WiFi.h>
 #include <WiFiMulti.h>
 #include <WiFiClient.h>
@@ -35,7 +34,6 @@
 #include "cppQueue.h"
 #include "digirepeater.h"
 #include "igate.h"
-#include "igate_downlink.h"
 #include "message.h"
 #include "wireguardif.h"
 #include "wireguard.h"
@@ -59,9 +57,12 @@
 #include "handleATCommand.h"
 #include "config_paths.h"
 #include "config_persistence.h"
-#include "network/ntp.h"
 #include "network/aprs_is.h"
 #include "network/link.h"
+#include "network/wifi.h"
+#include "network/wifi_state.h"
+#include "network/mqtt.h"
+#include "aprs/beacon.h"
 
 #include "sensor.h"
 
@@ -85,10 +86,6 @@
 #include <atomic>
 #include "aprs_is_session.h"
 #include "igate_identity.h"
-
-#ifdef MQTT
-#include <PubSubClient.h>
-#endif
 
 NetworkUDP aprsUDP;
 
@@ -148,52 +145,12 @@ void IRAM_ATTR doEncoder()
 }
 #endif
 
-#ifdef PPPOS
-#include <PPP.h>
-#define PPP_MODEM_APN "internet"
-#define PPP_MODEM_PIN "0000" // or NULL
-#endif
-// WaveShare SIM7600 HW Flow Control
-// #define PPP_MODEM_RST       25
-// #define PPP_MODEM_RST_LOW   false  //active HIGH
-// #define PPP_MODEM_RST_DELAY 200
-// #define PPP_MODEM_TX        21
-// #define PPP_MODEM_RX        22
-// #define PPP_MODEM_RTS       26
-// #define PPP_MODEM_CTS       27
-// #define PPP_MODEM_FC        ESP_MODEM_FLOW_CONTROL_HW
-// #define PPP_MODEM_MODEL     PPP_MODEM_SIM7600
-
 #ifdef NAWS4
-#define PPP_MODEM_RST_DELAY 500
-#define PPP_MODEM_RST 39
-#define PPP_MODEM_RST_LOW true // active LOW
-#define PPP_MODEM_TX 41
-#define PPP_MODEM_RX 42
-#define PPP_MODEM_RTS -1
-#define PPP_MODEM_CTS -1
-#define PPP_MODEM_FC ESP_MODEM_FLOW_CONTROL_NONE
-#define PPP_MODEM_MODEL PPP_MODEM_SIM7000
-
 #define SD_CS 18
 // #define SD_MOSI 10
 // #define SD_MISO 15
 // #define SD_SCK 11
 #define SD_SW 48
-#else
-#ifdef PPPOS
-// SIM800 basic module with just TX,RX and RST
-#define PPP_MODEM_RST_DELAY 500
-#define PPP_MODEM_RST 13
-#define PPP_MODEM_RST_LOW true // active LOW
-#define PPP_MODEM_TX 12
-#define PPP_MODEM_RX 11
-#define PPP_MODEM_RTS -1
-#define PPP_MODEM_CTS -1
-#define PPP_MODEM_FC ESP_MODEM_FLOW_CONTROL_NONE
-#define PPP_MODEM_MODEL PPP_MODEM_SIM800
-#endif
-
 #endif
 
 // #if !defined(CONFIG_IDF_TARGET_ESP32C3) && !defined(CONFIG_IDF_TARGET_ESP32C6)
@@ -462,7 +419,7 @@ boolean gotPacket = false;
 AX25Msg incomingPacket;
 
 
-long timeNetwork, timeAprs, timeGui;
+long timeAprs, timeGui;
 
 long autoResetTimeout = 0;
 
@@ -537,7 +494,7 @@ static void stopSensorTask()
     }
 }
 
-unsigned long timerNetwork, timerNetwork_old;
+unsigned long timerNetwork;
 unsigned long timerAPRS, timerAPRS_old;
 unsigned long timerSerial;
 
@@ -606,9 +563,6 @@ uint8_t checkSum(uint8_t *ptr, size_t count)
 }
 
 #include "storage/log.inc"
-
-static MillisTimer ntpTimer;
-unsigned long pingTimeout;
 
 const char *lastTitle = "LAST HEARD";
 
@@ -1486,7 +1440,11 @@ String getTimeStamp()
 int pkgCount = 0;
 
 #include "aprs/comp.inc"
-#include "network/mqtt.inc"
+#ifdef MQTT
+// Preserve the MQTT client constructor order in the application.
+WiFiClient espClient;
+PubSubClient clientMQTT(espClient);
+#endif
 
 #include "aprs/position.inc"
 #include "aprs/status.inc"
@@ -1507,7 +1465,7 @@ bool save_act = false;
 std::atomic<bool> manualWiFi{false};
 // Only taskNetwork publishes a safe point, after all per-iteration guards
 // and buffers have been released. Only loop() can suspend or delete it.
-static std::atomic<bool> networkIdle{false};
+std::atomic<bool> networkIdle{false};
 uint8_t heapCount = 0;
 
 // Raised just before the firmware restarts itself. WiFi events and the network
@@ -3659,519 +3617,12 @@ void taskAPRS(void *pvParameters)
     }
 }
 
-#include "network/wifi.inc"
-
-#include "network/ppp.inc"
-
-void taskNetwork(void *pvParameters)
-{
-    int c = 0;
-    // char raw[500];
-    log_d("Task Network has been start");
-    manualWiFi = false;
-
-    // Listen for modem events
-    Network.onEvent(onEvent);
-
-    // WiFi.onEvent(Wifi_connected,SYSTEM_EVENT_STA_CONNECTED);
-    // WiFi.onEvent(Get_IPAddress, SYSTEM_EVENT_STA_GOT_IP);
-    // WiFi.onEvent(Wifi_disconnected, SYSTEM_EVENT_STA_DISCONNECTED);
-
-    uint8_t wifiMode = wifiModeEffective();
-    if (wifiMode == WIFI_STA_FIX)
-    {
-        /**< WiFi station mode */
-        WiFi.mode(WIFI_MODE_STA);
-        WiFi.setTxPower((wifi_power_t)config.wifi_power);
-    }
-    else if (wifiMode == WIFI_AP_FIX)
-    { /**< WiFi soft-AP mode */
-        WiFi.mode(WIFI_MODE_AP);
-        WiFi.setTxPower((wifi_power_t)config.wifi_power);
-    }
-    else if (wifiMode == WIFI_AP_STA_FIX)
-    { /**< WiFi station + soft-AP mode */
-        WiFi.mode(WIFI_MODE_APSTA);
-        WiFi.setTxPower((wifi_power_t)config.wifi_power);
-    }
-    else
-    {
-        WiFi.mode(WIFI_MODE_NULL);
-    }
-
-    if (wifiMode & WIFI_STA_FIX)
-    {
-        manualWiFi = true;
-        wifiConnection();
-        wifiMulti.setStrictMode(false); // Default is true.  Library will disconnect and forget currently connected AP if it's not in the AP list.
-        wifiMulti.setAllowOpenAP(true); // Default is false.  True adds open APs to the AP list.
-    }
-
-    if (wifiMode & WIFI_AP_FIX)
-    {
-        manualWiFi = true;
-// กำหนดค่าการทำงานไวไฟเป็นแอสเซสพ้อย
-// WiFi.softAP(config.wifi_ap_ssid, config.wifi_ap_pass); // Start HOTspot removing password will disable security
-// WiFi.softAPConfig(local_IP, gateway, subnet);
-#if (CORE_DEBUG_LEVEL > 0)
-        log_d("Access point running. IP address: ");
-        log_d("%s", WiFi.softAPIP().toString().c_str());
-#endif
-        // Start the Access Point
-        WiFi.AP.begin();
-        WiFi.AP.config(ap_ip, ap_ip, ap_mask, ap_leaseStart, ap_dns);
-        WiFi.AP.create(config.wifi_ap_ssid, config.wifi_ap_pass);
-        if (!WiFi.AP.waitStatusBits(ESP_NETIF_STARTED_BIT, 1000))
-        {
-            Serial.println("Failed to start AP!");
-            // return;
-        }
-    }
-
-    // A forced AP only waits one minute for a client, then the saved mode returns.
-    if (wifiForceAP)
-        wifiForceAPTimeout = millis() + 60000;
-
-    // WiFi.setSleep(false);
-    //  if (config.uart1_enable)
-    //  {
-    //      PPPOS_init(config.uart1_tx_gpio, config.uart1_rx_gpio, config.uart1_baudrate, 1, ppp_user, ppp_pass);
-    //  }
-
-    pingTimeout = millis() + 10000;
-    unsigned long timeNetworkOld = millis();
-    timeNetwork = 0;
-
-#ifdef PPPOS
-    //Initialize pppStatus
-    memset(&pppStatus, 0, sizeof(pppType));
-    strcpy(pppStatus.manufacturer, "N/A");
-    strcpy(pppStatus.model, "N/A");
-    strcpy(pppStatus.imei, "N/A");
-    strcpy(pppStatus.imsi, "N/A");
-    strcpy(pppStatus.oper, "N/A");
-    pppStatus.rssi= -127;
-    pppStatus.ip = 0;
-    pppStatus.gateway = 0;
-    PPPOS_Start(); // Start PPP connection if enabled
-    pppTimeout = millis() + (600 * 1000);
-#endif
-
-#ifdef PPPOS
-    if (config.ppp_enable || (wifiMode & WIFI_AP_STA_FIX))
-#else
-    if (wifiMode & WIFI_AP_STA_FIX)
-#endif
-        webService();
-#ifdef BLUETOOTH
-    bluetooth_init(); // Initialize Bluetooth if enabled
-#endif
-
-    ax25frame frame;
-    char raw[300];
-    for (;;)
-    {
-        unsigned long now = millis();
-        timeNetwork = now - timeNetworkOld;
-        timeNetworkOld = now;
-        // wdtNetworkTimer = millis();
-        // serviceHandle();
-        timerNetwork = micros() - timerNetwork_old;
-        networkIdle = true;
-        vTaskDelay(10 / portTICK_PERIOD_MS);
-        while (!networkIdle.exchange(false))
-            vTaskDelay(1);
-        timerNetwork_old = micros();
-
-        // Revoke uplink even when the offline path skips the service loop.
-        if (!config.igate_en || (!WiFi.isConnected()
-#ifdef PPPOS
-                                 && !PPP.connected()
-#endif
-                                 ))
-            aprsClient.stop();
-
-        // Apply WiFi settings saved from the web UI. A short delay lets the
-        // HTTP response reach the browser before a possible reconnect.
-        if (wifiConfigChanged && (millis() - wifiConfigChangedTime > 1500))
-        {
-            wifiConfigChanged = false;
-            wifiApplyConfig();
-        }
-
-        // Execute WiFi reconnect requests raised by the WiFi event handler
-        if (wifiFullReconnectRequest)
-        {
-            wifiFullReconnectRequest = false;
-            wifiReconnectRequest = false;
-            if (wifiModeEffective() & WIFI_STA_FIX)
-            {
-                log_d("Performing full WiFi reconnection");
-                wifiConnection();
-            }
-        }
-        else if (wifiReconnectRequest)
-        {
-            wifiReconnectRequest = false;
-            if ((wifiModeEffective() & WIFI_STA_FIX) && !WiFi.isConnected() && !systemRebootPending)
-            {
-                // Give the driver a moment to finish tearing the old link down
-                // before WiFi.begin() is called again; reconnecting immediately
-                // from the disconnect event used to reset the chip.
-                mitiWifiTimeout = millis() + 500;
-            }
-        }
-
-#ifdef PPPOS
-        if (config.ppp_enable)
-        {
-            if (!PPP.connected())
-            {
-                if (millis() > pppTimeout)
-                {
-                    log_d("PPP connection timeout!");
-                    PPPOS_Start(); // Restart PPP connection
-                    pppTimeout = millis() + (600 * 1000);
-                }
-            }
-        }
-
-        if (WiFi.isConnected() == true || WiFi.softAPgetStationNum() > 0 || PPP.connected())
-#else
-        if (WiFi.isConnected() == true || WiFi.softAPgetStationNum())
-#endif
-        {
-            if (takeLastHeard(millis()))
-                event_lastHeard(false);
-        }
-
-        // Forced AP after a hardware reset: if no client joins within one
-        // minute, fall back to the WiFi mode saved in the configuration.
-        if (wifiForceAP && wifiForceAPTimeout != 0)
-        {
-            if (WiFi.softAPgetStationNum() > 0)
-            {
-                wifiForceAPTimeout = 0; // a client is using the recovery AP
-                log_d("Forced WiFi AP: client connected, keeping AP for this boot");
-            }
-            else if ((long)(millis() - wifiForceAPTimeout) >= 0)
-            {
-                wifiForceAP = false;
-                wifiForceAPTimeout = 0;
-                log_d("Forced WiFi AP: no client within 60s, restoring configured WiFi mode");
-                wifiApplyConfig();
-            }
-        }
-
-        if (wifiModeEffective() & WIFI_AP_FIX)
-        {
-            APStationNum = WiFi.softAPgetStationNum();
-            if (APStationNum > 0)
-            {
-// config.pwr_sleep_activate |= ACTIVATE_WIFI;
-#ifdef PPPOS
-                if ((WiFi.isConnected() == false) && (PPP.connected() == false))
-#else
-                if (WiFi.isConnected() == false)
-#endif
-                {
-                    vTaskDelay(9 / portTICK_PERIOD_MS);
-                    continue;
-                }
-            }
-        }
-        wifiStatus = WL_DISCONNECTED;
-        if (wifiModeEffective() & WIFI_STA_FIX)
-        {
-            if (WiFi.isConnected() == false)
-            {
-                if (millis() > mitiWifiTimeout)
-                {
-                    mitiWifiTimeout = millis() + 30000;
-                    log_d("WiFi Check Connection! mode=%d status=%d heap=%u",
-                          (int)WiFi.getMode(), (int)WiFi.status(), (unsigned int)ESP.getFreeHeap());
-
-                    if (!(WiFi.getMode() & WIFI_MODE_STA))
-                    {
-                        // The station interface was stopped (mode change or WiFi
-                        // switched off). Poking WiFi.begin() into a stopped driver
-                        // can reset the chip, so rebuild the interface instead.
-                        log_d("WiFi station interface is down, full reconnect");
-                        wifiConnection();
-                        wifiStatus = WiFi.isConnected() ? WL_CONNECTED : WL_DISCONNECTED;
-                    }
-                    else if (currentAPIndex >= 0 && currentAPIndex < 5 && config.wifi_sta[currentAPIndex].enable && config.wifi_sta[currentAPIndex].wifi_ssid[0] != 0)
-                    {
-                        log_d("Reconnecting to current AP: %s", config.wifi_sta[currentAPIndex].wifi_ssid);
-                        wifiStatus = WiFi.begin(
-                            config.wifi_sta[currentAPIndex].wifi_ssid,
-                            config.wifi_sta[currentAPIndex].wifi_pass
-                        );
-                    }
-                    else
-                    {
-                        // Fallback to wifiMulti only if no current AP or current AP is disabled
-                        log_d("Using wifiMulti to find available AP");
-                        wifiStatus = wifiMulti.run();
-                    }
-                    vTaskDelay(2000 / portTICK_PERIOD_MS);
-                }
-            }
-            else
-            {
-                wifiStatus = WL_CONNECTED;
-                if (currentAPIndex < 0 && (millis() - lastAPCheck > 5000))
-                {
-                    lastAPCheck = millis();
-                    wifiTrackCurrentAP();
-                }
-            }
-        }
-#ifdef PPPOS
-        if ((wifiStatus == WL_CONNECTED) || (PPP.connected()))
-#else
-        if ((wifiStatus == WL_CONNECTED))
-#endif
-        {
-            // config.pwr_sleep_activate |= ACTIVATE_WIFI;
-            const uint32_t ntpNowMs = millis();
-            if (ntpTimer.due(ntpNowMs))
-            {
-                ntpTimer.restart(ntpNowMs, 86400000);
-// setSyncProvider(getNtpTime);
-#if (CORE_DEBUG_LEVEL > 0)
-                log_d("Contacting Time Server\n");
-#endif
-                fw::network::applyConfiguredNtp(true);
-                vTaskDelay(1000 / portTICK_PERIOD_MS);
-                struct tm tmstruct;
-                if (getLocalTime(&tmstruct, 3000))
-                {
-                    time_t systemTime;
-                    time(&systemTime);
-                    setTime(systemTime);
-#ifdef PCF85063
-                    pcf85063SaveSystemTime();
-#endif
-                    if (systemUptime == 0)
-                    {
-                        systemUptime = time(NULL);
-                    }
-                    pingTimeout = millis() + 2000;
-                    if (config.vpn)
-                    {
-                        log_d("Setup Wireguard Setup!");
-                        vpnTimeout = millis() + 10000;
-                        if (!wireguard_active())
-                        {
-                            log_d("Setup Wireguard VPN!");
-                            if (WiFi.isConnected())
-                            {
-                                wireguard_setup(NULL);
-                                vpnConnected = true;
-                            }
-                            else
-                            {
-#ifdef PPPOS
-                                if (PPP.connected())
-                                {
-
-                                    wireguard_setup((netif *)PPP.netif());
-                                    vpnConnected = true;
-                                }
-#endif
-                            }
-                        }
-                    }
-                }
-                else
-                {
-                    ntpTimer.restart(millis(), 5000);
-                }
-            }
-
-            if (millis() > vpnTimeout && !vpnConnected && config.vpn)
-            {
-                vpnTimeout = millis() + 10000;
-                log_d("RENEW Device Wireguard VPN!");
-                wireguard_change_device();
-                vpnConnected = true;
-            }
-
-            {
-                const auto event = aprsClient.poll(raw);
-                if (event != AprsIsSession::Event::None)
-                {
-                    pingTimeout = millis() + 300000;
-                    if (event == AprsIsSession::Event::Verified && config.igate_bcn)
-                        iGatetickInterval = millis() + 10000;
-                    if (event == AprsIsSession::Event::Packet)
-                    {
-                        const size_t rawSize = strlen(raw);
-                        log_d("INET: %s\n", raw);
-                        if (ax25_encode(frame, raw, rawSize) > 0)
-                        {
-                            if (frame.header[1].ssidChar == true)
-                            {
-                                log_d("INET_INFO: Invalid AX.25 frame, missing SSID bit in header[1]");
-                                continue;
-                            }
-                            status.allCount++;
-                            status.isCount++;
-                            char srcCall[15];
-                            memset(srcCall, 0, sizeof(srcCall));
-                            uint8_t srcSSID = (uint8_t)frame.header[1].ssid & 0x1F; // Get SSID (lower 5 bits)
-                            srcSSID >>= 1;                                          // SSID is shifted right by 1 bit in AX.25 header
-                            if (srcSSID == 0)
-                                sprintf(srcCall, "%s", frame.header[1].addr);
-                            else
-                                sprintf(srcCall, "%s-%d", frame.header[1].addr, srcSSID);
-
-                            uint16_t type = pkgType(&frame.data[0]);
-                            if (type & FILTER_MESSAGE)
-                            {
-                                handleIncomingAPRS(String(raw));
-                            }
-                            int idx = pkgListUpdate(srcCall, raw, type, 1);
-#if defined OLED || defined ST7735_160x80
-                            if (idx >= 0 && config.rx_display && config.dispINET && (type & config.dispFilter))
-                                pushRxDisp(raw, rawSize);
-#endif
-                            // Keep the operator's packet filter and the primary RF route.
-                            if (config.inet2rf && (type & config.inet2rfFilter) && config.rf_en &&
-                                (config.rf_mode == RF_MODE_LoRa || config.rf_mode == RF_MODE_G3RUH ||
-                                 config.rf_mode == RF_MODE_GFSK))
-                            {
-                                // History and display have consumed the original Internet line.
-                                const size_t length = formatIgateDownlink(raw, rawSize, sizeof(frame.data),
-                                                                          config.igate_mycall, config.igate_ssid);
-                                if (length && length < sizeof(txQueueType::Info) &&
-                                    pkgTxPush(raw, length, 0, RF_CHANNEL))
-                                {
-#if defined OLED || defined ST7735_160x80
-                                    char sts[50];
-                                    snprintf(sts, sizeof(sts), "--SRC CALL--\n%s\n", srcCall);
-                                    pushTxDisp(TXCH_3PTY, "TX INET->RF", sts);
-#endif
-                                    status.inet2rf++;
-                                    log_d("INET2RF: %s\n", raw);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-#ifdef MQTT
-            if (config.en_mqtt)
-            {
-                if (!clientMQTT.connected())
-                {
-                    mqtt_reconnect();
-                }
-                else
-                {
-                    clientMQTT.loop();
-                }
-            }
-#endif
-
-            if (millis() > pingTimeout)
-            {
-                bool wifiFlag=0,pppFlag=0;
-                pingTimeout = millis() + 600000;
-                if (wifiModeEffective() & WIFI_STA_FIX)
-                {
-                    log_d("Ping WiFi to %s\n", WiFi.gatewayIP().toString().c_str());
-                    IPAddress wifiIP;
-                    wifiIP.fromString(String(WiFi.gatewayIP().toString()));
-                    if (ping_start(wifiIP, 2, 0, 0, 10) == true)
-                    {
-                        wifiFlag=1;
-                        log_d("Ping WiFi GW Success!!\n");
-                    }
-                    else
-                    {
-                        wifiFlag=0;
-                        log_d("Ping WiFi Fail!\n");
-                        wifiConnection();
-                    }
-                }
-// if (config.vpn)
-// {
-//     if (!wireguard_active())
-//     {
-//         log_d("Reconnection Wireguard VPN!");
-//         wireguard_remove();
-//         delay(1000);
-//         if(WiFi.isConnected()){
-//                 wireguard_setup(NULL);
-//             }else{
-//                 if(PPP.connected()){
-//                     wireguard_setup((netif *)PPP.netif());
-//                 }
-//             }
-//     }
-//     IPAddress vpnIP;
-//     vpnIP.fromString(String(config.wg_local_address));
-//     log_d("Ping VPN to %s", vpnIP.toString().c_str());
-//     if (ping_start(vpnIP, 2, 0, 0, 10) == true)
-//     {
-//         log_d("VPN Ping Success!");
-//     }
-//     else
-//     {
-//         log_d("VPN Ping Fail!");
-//         wireguard_remove();
-//         delay(1000);
-//         wireguard_setup(NULL);
-
-//     }
-// }
-#ifdef PPPOS
-                if (config.ppp_enable)
-                {
-                    if (PPP.connected())
-                    {
-                        // IPAddress pppIP(pppStatus.ip);
-                        log_d("Ping PPP to %s", PPP.localIP().toString().c_str());
-                        if ((PPP.linkUp() == true) && (ping_start(PPP.localIP(), 2, 0, 0, 30) == true))
-                        {
-                            pppFlag=1;
-                            log_d("PPP Ping Success!!");
-                        }
-                        else
-                        {
-                            pppFlag=0;
-                            log_d("PPP Ping Fail!");
-                            PPPOS_Start();
-                            pppTimeout = millis() + (600 * 1000);
-                        }
-                    }
-                }
-                IPAddress googleIP;
-                googleIP.fromString("8.8.8.8");
-                if (ping_start(googleIP, 2, 0, 0, 10) == true)
-                {
-                    log_d("Ping Google Success!!\n");
-                }
-                else
-                {
-                    log_d("Ping Google Fail!\n");
-                    if(wifiFlag==1)
-                    {
-                        wifiConnection();
-                    }
-                    if(pppFlag==1)
-                    {
-                        PPPOS_Start();
-                        pppTimeout = millis() + (600 * 1000);
-                    }
-                }
-#endif
-            }
-        }
-    } // for loop
-}
+// Preserve the AP address and String constructor order in the application.
+IPAddress ap_ip(192, 168, 4, 1);
+IPAddress ap_mask(255, 255, 255, 0);
+IPAddress ap_leaseStart(192, 168, 4, 2);
+IPAddress ap_dns(8, 8, 8, 8);
+String currentAPSSID = "";
+String currentAPPass = "";
 
 #include "display/display.inc"

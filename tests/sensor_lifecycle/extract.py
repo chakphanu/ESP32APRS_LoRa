@@ -24,7 +24,8 @@ assert re.search(r'if \(taskNetworkHandle && !networkIdle\.exchange\(false\)\)\s
                  r'if \(!aprsClient\.stopNetworkTask\(taskNetworkHandle\)\)\s*'
                  r'\{\s*networkIdle = taskNetworkHandle != nullptr;\s*'
                  r'save_act = true;\s*return;\s*\}', before_stop)
-network = source.split('void taskNetwork(void *pvParameters)', 1)[1]
+network = (project / 'src/network/wifi.cpp').read_text()
+network = re.sub(r'//[^\n]*', '', network).split('void taskNetwork(void *pvParameters)', 1)[1]
 assert re.search(r'networkIdle = true;\s*vTaskDelay\(10 / portTICK_PERIOD_MS\);\s*'
                  r'while \(!networkIdle.exchange\(false\)\)\s*vTaskDelay\(1\);', network)
 assert network.index('networkIdle.exchange(false)') < network.index('event_lastHeard(false)')
