@@ -664,6 +664,100 @@ static void checkExactEqns(const fw::aprs::TelemetryAddress &address, const floa
     }
 }
 
+bool telemetryEqnsRoundtrip(const char *eqns, const float (&expectedEqns)[5][3]);
+
+static void testPrecisionRoles()
+{
+    struct Sample
+    {
+        float coefficients[5][3];
+        const char *wire;
+        bool longPath;
+        const float (*decoded)[5][3] = nullptr;
+    };
+    float canonicalReload[5][3];
+    Sample reload{{}, "EQNS.-10.123,-10.123,-10.123,-10.123,-10.123,-10.123,-10.123,-10.123,-10.123,-10.123,-10.123,-10.123,-10.123,-10.123,-10.123 ",
+                  true, &canonicalReload};
+    for (size_t i = 0; i < 5; ++i)
+        for (size_t j = 0; j < 3; ++j)
+        {
+            reload.coefficients[i][j] = -10.12299919f;
+            canonicalReload[i][j] = -10.123f;
+        }
+    assert(reload.coefficients[0][0] != canonicalReload[0][0]);
+    const Sample samples[] = {
+        {{{0.0001f, 0.00001f, -0.0001f}, {-0.00001f, 0.0005f, -0.0005f},
+          {0.0004f, -0.0004f, 0.010f}, {1000.123f, -1000.123f, 9999},
+          {-9999, 0, 1}},
+         "EQNS.0.0001,0.00001,-0.0001,-0.00001,0.0005,-0.0005,0.0004,-0.0004,0.010,1000.123,-1000.123,9999,-9999,0,1 ", false},
+        {{{-99.12345f, -98.23456f, -97.34567f}, {-96.45678f, -95.56789f, -94.67891f},
+          {-93.78912f, -92.89123f, -91.91234f}, {-90.12345f, -89.23456f, -88.34567f},
+          {-87.45678f, -86.56789f, -85.67891f}},
+         "EQNS.-99.12345,-98.23456,-97.34567,-96.45678,-95.56789,-94.67891,-93.78912,-92.89123,-91.91234,-90.12345,-89.23456,-88.34567,-87.45678,-86.56789,-85.67891 ", true},
+        reload,
+    };
+    for (const auto &sample : samples)
+    {
+        for (const auto &role : headerRoles)
+        {
+            caseName = std::string(role.label) + (sample.decoded ? " reloaded EQNS long path" :
+                sample.longPath ? " dense EQNS long path" : " EQNS precision");
+            const std::string header = std::string("N0QBFZ-15>APE32L") +
+                (sample.longPath ? std::string(",") + longestPath : "") + "::N0QBFZ-15:";
+            const size_t expectedLength = header.size() + strlen(sample.wire);
+            const uint8_t mask = expectedLength > 252 ? INET_CHANNEL : supportedChannels;
+            resetHeaderRoles(mask, 0, &role);
+            strcpy(role.source, "N0QBFZ");
+            role.ssid = 15;
+            role.path = sample.longPath ? 13 : 0;
+            const fw::aprs::TelemetryAddress address{role.source, role.ssid, role.path,
+                fw::aprs::getPathView(role.path), {}};
+            const auto channels = headerChannels(5);
+            Lines expected;
+            if (role.send)
+            {
+                seedPositionMetadata(role);
+                memcpy(*role.eqns, sample.coefficients, sizeof(sample.coefficients));
+                role.send(channels);
+                expected = positionMetadata(header);
+                expected[2] = header + sample.wire;
+                expectPositionMetadata(mask, expected, role.delays);
+            }
+            else
+            {
+                setTempMetadata();
+                memcpy(config.tlm0_EQNS, sample.coefficients, sizeof(sample.coefficients));
+                sendTelemetry_0_metadata();
+                expected = tempMetadata(header);
+                expected[2] = header + sample.wire;
+                expectQueued(mask, expected);
+            }
+            checkExactEqns(address, sample.coefficients, role.send ? &channels : nullptr, expected[2]);
+            bool foundEqns = false;
+            for (const auto &entry : slots)
+            {
+                if (entry.Channel && strstr(entry.Info, ":EQNS."))
+                {
+                    CHECK(!foundEqns);
+                    foundEqns = true;
+                    CHECK(entry.length == expectedLength);
+                    CHECK(telemetryEqnsRoundtrip(entry.Info, sample.decoded ? *sample.decoded : sample.coefficients));
+                }
+            }
+            CHECK(foundEqns);
+            CHECK(expected[2].size() < sizeof(txQueueType::Info));
+            CHECK(expected[2].size() - expected[2].find(':') - 1 <= 255);
+            if (sample.longPath)
+                CHECK(expectedLength == (sample.decoded ? 225 : 255));
+            CHECK(formatWarnings == 0 && fullWarnings == 0 && writeAttempts == 0);
+            scan(17000);
+            drain();
+            expectDelivered(mask, expected, 0);
+            finishCase();
+        }
+    }
+}
+
 static void testHeaderLimits()
 {
     const std::string prefix = std::string("N0CALL-1>APE32L,") + longestPath + "::N0CALL-1 :";
@@ -1164,12 +1258,12 @@ static void testRoleMetadataOrder(const RoleFixture &role)
     const char *names[] = {"A1", "A2", "", "A4", "A5"};
     const char *units[] = {"V", "", "W", "mV", "C"};
     const float coeff[][3] = {
-        {0.125f, 1.125f, 2.125f}, {0.375f, 1.375f, 2.375f},
-        {-0.25f, 2, -3}, {0.625f, 1.625f, 2.625f}, {0, 1, -10}
+        {0.125f, 0.00001f, 2.125f}, {0.375f, 0.0001f, 2.375f},
+        {-0.25f, 2, -3}, {0.625f, 1.625f, -2.62541f}, {0, 1, -10}
     };
     const char *triples[] = {
-        "0.125,1.125,2.125", "0.375,1.375,2.375",
-        "-0.250,2,-3", "0.625,1.625,2.625", "0,1,-10"
+        "0.125,0.00001,2.125", "0.375,0.0001,2.375",
+        "-0.250,2,-3", "0.625,1.625,-2.62541", "0,1,-10"
     };
     const uint8_t selectors[] = {10, 9, 2, 3, 5};
     const unsigned samples[] = {111, 123, 90, 456, 8280};
@@ -1499,14 +1593,20 @@ static void testRolePairs(const RoleFixture &role)
 
 void testSystemFormatter();
 void testBase91Encoder();
+void testEqnsPrecision();
 
 int main()
 {
+    testPrecisionRoles();
+    fflush(stdout);
     caseName = "TLM0 bounded formatter";
     testSystemFormatter();
     finishCase();
     caseName = "Base91 bounded encoder and decoder";
     testBase91Encoder();
+    finishCase();
+    caseName = "EQNS decimal precision and reuse";
+    testEqnsPrecision();
     finishCase();
     for (uint8_t mask = 0; mask < 8; ++mask)
     {

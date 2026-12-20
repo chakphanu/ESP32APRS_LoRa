@@ -43,16 +43,24 @@ static void checkDecode(const char *encoded, uint16_t sequence, const uint16_t *
         assert(frame.telemetry.val[i] == values[i]);
 }
 
+bool telemetryEqnsRoundtrip(const char *eqns, const float (&expectedEqns)[5][3])
+{
+    pbuf_t frame{};
+    parseFrame(eqns, frame);
+    if (!(frame.flags & F_EQNS))
+        return false;
+    for (size_t i = 0; i < 5; ++i)
+        for (size_t j = 0; j < 3; ++j)
+            if (frame.tlm_eqns.val[i * 3 + j] != expectedEqns[i][j])
+                return false;
+    return true;
+}
+
 void checkPositionDefinitionRoundtrip(const char *eqns, const char *comment, uint16_t sequence,
                                       const uint16_t *values, size_t count,
                                       const float (&expectedEqns)[5][3])
 {
-    pbuf_t frame{};
-    parseFrame(eqns, frame);
-    assert(frame.flags & F_EQNS);
-    for (size_t i = 0; i < 5; ++i)
-        for (size_t j = 0; j < 3; ++j)
-            assert(frame.tlm_eqns.val[i * 3 + j] == expectedEqns[i][j]);
+    assert(telemetryEqnsRoundtrip(eqns, expectedEqns));
     checkDecode(comment, sequence, values, count);
 }
 

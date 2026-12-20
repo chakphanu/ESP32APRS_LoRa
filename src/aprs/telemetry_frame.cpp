@@ -110,8 +110,60 @@ public:
             fail();
             return;
         }
-        const char *format = std::trunc(value) == value ? "%.0f" : "%.3f";
-        advance(snprintf(out_ + length_, cap_ - length_, format, double(value)));
+        const float magnitude = std::fabs(value);
+        if (magnitude > 9999)
+        {
+            // Outside the Web range, retain the legacy formatting of large values.
+            const char *format = std::trunc(value) == value ? "%.0f" : "%.3f";
+            advance(snprintf(out_ + length_, cap_ - length_, format, double(value)));
+            return;
+        }
+
+        const int integer = static_cast<int>(value);
+        if (static_cast<float>(integer) == value)
+        {
+            if (integer == 0 && std::signbit(value))
+                append("-0");
+            else
+                advance(snprintf(out_ + length_, cap_ - length_, "%d", integer));
+            return;
+        }
+
+        // Scale once to the finest Web decimal grid. Truncation keeps enough
+        // digits to round directly to three or four places without double rounding.
+        const double scaled = double(magnitude) * 100000;
+        const unsigned truncated = static_cast<unsigned>(scaled);
+        unsigned decimal = (truncated + 50) / 100;
+        unsigned scale = 1000;
+        int decimals = 3;
+        if (static_cast<float>(decimal) / 1000.0f != magnitude)
+        {
+            decimal = (truncated + 5) / 10;
+            scale = 10000;
+            decimals = 4;
+            if (static_cast<float>(double(decimal) / 10000) != magnitude)
+            {
+                decimal = static_cast<unsigned>(scaled + 0.5);
+                if (!decimal)
+                {
+                    fail();
+                    return;
+                }
+                scale = 100000;
+                decimals = 5;
+                // A reload can shift the value slightly off the decimal grid.
+                // Trim the rounded result even if it cannot recover that float.
+                while (decimals > 3 && decimal % 10 == 0)
+                {
+                    decimal /= 10;
+                    scale /= 10;
+                    --decimals;
+                }
+            }
+        }
+        advance(snprintf(out_ + length_, cap_ - length_, "%s%u.%0*u",
+                         std::signbit(value) ? "-" : "", decimal / scale,
+                         decimals, decimal % scale));
     }
 
     void appendSample(unsigned sequence, const uint8_t (&values)[5])

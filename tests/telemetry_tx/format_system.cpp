@@ -67,7 +67,7 @@ void testSystemFormatter()
         {-20, 0.25f, -0.125f}, {0, 1, 0}
     };
     const auto eqns = [&](char *p, size_t cap) { return formatTelemetryEqns(address, coeff, p, cap); };
-    const std::string expectedEqns = header + "EQNS.0,-1000.500,2,-0.500,0.010,0.000,0,1,0,-20,0.250,-0.125,0,1,0 ";
+    const std::string expectedEqns = header + "EQNS.0,-1000.500,2,-0.500,0.010,0.0004,0,1,0,-20,0.250,-0.125,0,1,0 ";
     checkFormat(expectedEqns, eqns);
 
     for (float bad : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity()})
