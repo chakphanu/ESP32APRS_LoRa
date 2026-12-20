@@ -16,8 +16,8 @@
 #include "main.h"
 #include "app/diag.h"
 #include "app/tasks.h"
+#include "app/power_lifecycle.h"
 #include "commands/bt.h"
-#include "board/pmu_pins.h"
 #include "board/power_state.h"
 #include "aprs/packet_type.h"
 #include "aprs/history_storage.h"
@@ -393,33 +393,6 @@ TaskHandle_t taskAPRSPollHandle;
 TaskHandle_t taskSerialHandle;
 TaskHandle_t taskGPSHandle;
 TaskHandle_t taskSensorHandle = nullptr;
-
-// Boot and Mode B wake use the same stack, priority and core.
-static void startSensorTask()
-{
-    if (taskSensorHandle)
-        return;
-#ifdef __XTENSA__
-    constexpr int priority = 1, core = 1;
-#else
-    constexpr int priority = 4, core = 0;
-#endif
-    if (xTaskCreatePinnedToCore(taskSensor, "taskSensor", STACK_TASK_SENSOR, nullptr,
-                                priority, &taskSensorHandle, core) != pdPASS)
-    {
-        taskSensorHandle = nullptr;
-        log_e("Failed to create sensor task");
-    }
-}
-
-static void stopSensorTask()
-{
-    if (taskSensorHandle)
-    {
-        vTaskDelete(taskSensorHandle);
-        taskSensorHandle = nullptr;
-    }
-}
 
 unsigned long timerNetwork;
 unsigned long timerAPRS;
@@ -1267,26 +1240,8 @@ void setup()
         &taskAPRSHandle, /* Task handle. */
         0);              /* Core where the task should run */
 
-// Task 2
-#ifdef __XTENSA__
-    xTaskCreatePinnedToCore(
-        taskNetwork,        /* Function to implement the task */
-        "taskNetwork",      /* Name of the task */
-        STACK_TASK_NETWORK, /* Stack size in byte (ESP-IDF) */
-        NULL,               /* Task input parameter */
-        0,                  /* Priority of the task */
-        &taskNetworkHandle, /* Task handle. */
-        1);                 /* Core where the task should run */
-#else
-    xTaskCreatePinnedToCore(
-        taskNetwork,        /* Function to implement the task */
-        "taskNetwork",      /* Name of the task */
-        STACK_TASK_NETWORK, /* Stack size in byte (ESP-IDF) */
-        NULL,               /* Task input parameter */
-        1,                  /* Priority of the task */
-        &taskNetworkHandle, /* Task handle. */
-        0);                 /* Core where the task should run */
-#endif
+    // Task 2
+    startNetworkTask();
     startSensorTask();
 
     xTaskCreatePinnedToCore(
@@ -1367,18 +1322,6 @@ uint8_t heapCount = 0;
 // Raised just before the firmware restarts itself. WiFi events and the network
 // task stop touching the driver while the shutdown is in progress.
 volatile bool systemRebootPending = false;
-
-// Every self-initiated restart goes through here so the reason is visible in
-// the log: esp_restart() itself prints nothing at the configured log level, so
-// a bare esp_restart() looks like a random reboot.
-void systemRestart(const char *reason)
-{
-    fw::settings::pauseForShutdown();
-    log_e("System restart: %s", reason);
-    systemRebootPending = true;
-    delay(200); // let the UART drain before the reset
-    esp_restart();
-}
 
 void msgBox(String msg)
 {
@@ -1891,261 +1834,7 @@ void loop()
         fw::settings::service();
         #endif
 
-    // Tick one secound
-    if (millis() > timeSleep)
-    {
-        // esp_task_wdt_reset();
-        timeSleep = millis() + 1000;
-
-        if (config.pwr_en)
-        {
-            if (config.pwr_mode == MODE_A) // CPU and Radio active, power down control
-            {
-#if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
-                if (PMU.isCharging())
-                {
-                    StandByTick = millis() + (config.pwr_stanby_delay * 1000);
-                }
-#endif
-                if (((millis() > StandByTick) || (save_act)) && txIdle())
-                {
-                    save_act = false;
-                    if (save_mode == false)
-                    {
-                        save_mode = true;
-                        log_d("System to save mode A %d Sec", config.pwr_sleep_interval);
-                        StandByTick = millis() + (config.pwr_sleep_interval * 1000);
-                        if (taskSensorHandle)
-                            vTaskSuspend(taskSensorHandle);
-                        // Power OFF
-                        PowerOff();
-
-#if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
-                        PMU.disableDC5();
-                        PMU.disableALDO1(); // QMC6310,BME280,OLED
-                        // PMU.disableALDO3(); //LoRa
-                        PMU.disableBLDO2();
-                        PMU.disableALDO2();
-                        // PMU.disableALDO4(); //GNSS,
-                        PMU.disableBLDO1(); // TF Card
-                        PMU.disableDC3();
-#endif
-                        setCpuFrequencyMhz(80);
-                        // esp_task_wdt_reset();
-                        delay(100);
-                    }
-                    else
-                    {
-                        // Wakeup
-                        save_mode = false;
-                        log_d("System to Wakeup save mode A %d Sec", config.pwr_sleep_interval);
-                        // sleep_timer = millis() + (config.pwr_sleep_interval * 1000);
-                        StandByTick = millis() + (config.pwr_stanby_delay * 1000);
-                        // #if defined(__XTENSA__)
-                        //                         setCpuFrequencyMhz(240);
-                        // #else
-                        setCpuFrequencyMhz(160);
-                        // #endif
-                        PowerOn();
-                        sensorInit(false);
-                        delay(100);
-                        if (taskSensorHandle)
-                            vTaskResume(taskSensorHandle);
-#if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
-                        PMU.enableDC5();
-                        PMU.enableALDO1();
-                        PMU.enableALDO3();
-                        PMU.enableBLDO2();
-                        PMU.enableALDO2();
-                        PMU.enableALDO4();
-                        PMU.enableBLDO1();
-                        PMU.enableDC3();
-#endif
-                    }
-                }
-            }
-            else if (config.pwr_mode == MODE_B) // Wake up and wait for delay time to sleepp
-            {
-#if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
-                if (PMU.isCharging())
-                {
-                    StandByTick = millis() + (config.pwr_stanby_delay * 1000);
-                }
-#endif
-                if (((millis() > StandByTick) || (save_act)) && txIdle())
-                {
-                    save_act = false;
-                    if (!save_mode)
-                    {
-                        const fw::settings::Pause pause;
-                        if (!pause)
-                        {
-                            save_act = true;
-                            return;
-                        }
-                        if (taskNetworkHandle && !networkIdle.exchange(false))
-                        {
-                            save_act = true;
-                            return;
-                        }
-                        if (!aprsClient.stopNetworkTask(taskNetworkHandle))
-                        {
-                            networkIdle = taskNetworkHandle != nullptr;
-                            save_act = true;
-                            return;
-                        }
-                        save_mode = true;
-                        log_d("System to light sleep Mode B %d Sec", config.pwr_sleep_interval);
-                        // sleep_timer = millis() + (config.pwr_sleep_interval * 1000);
-                        StandByTick = millis() + (config.pwr_sleep_interval * 1000);
-                        stopSensorTask();
-                        PowerOff();
-                        // adc_power_off();
-                        WiFi.disconnect(true); // Disconnect from the network
-                        WiFi.persistent(false);
-                        WiFi.mode(WIFI_OFF); // Switch WiFi off
-
-                        // vTaskSuspend(taskNetworkHandle);
-                        // delay(100);
-                        setCpuFrequencyMhz(80);
-// esp_task_wdt_deinit();
-#ifdef __XTENSA__
-#if SOC_PM_SUPPORT_RTC_SLOW_MEM_PD
-                        esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_SLOW_MEM, ESP_PD_OPTION_ON);
-#endif
-                        esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
-#endif
-#if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
-                        PMU.disableDC5();
-                        PMU.disableALDO1(); // QMC6310,BME280,OLED
-                        // PMU.disableALDO3(); //LoRa
-                        PMU.disableBLDO2();
-                        PMU.disableALDO2();
-                        PMU.disableALDO4(); // GNSS,
-                        PMU.disableBLDO1(); // TF Card
-                        PMU.disableDC3();
-                        // esp_sleep_enable_ext0_wakeup((gpio_num_t)PMU_IRQ, LOW);
-                        gpio_wakeup_enable((gpio_num_t)PMU_IRQ, GPIO_INTR_LOW_LEVEL);
-#else
-#if defined(__XTENSA__)
-                        esp_sleep_enable_ext0_wakeup((gpio_num_t)config.rf_dio1_gpio, HIGH);
-                        // gpio_wakeup_enable ((gpio_num_t)config.rf_dio1_gpio, GPIO_INTR_HIGH_LEVEL);
-#else
-                        // esp_sleep_enable_ext1_wakeup(0x200, ESP_EXT1_WAKEUP_ALL_LOW);
-                        esp_deep_sleep_enable_gpio_wakeup((1 << config.rf_dio1_gpio), ESP_GPIO_WAKEUP_GPIO_HIGH);
-#endif
-#endif
-
-                        delay(100);
-#ifdef __XTENSA__
-                        esp_sleep_enable_ext1_wakeup(0x1, ESP_EXT1_WAKEUP_ALL_LOW);
-                        // gpio_wakeup_enable ((gpio_num_t)0, GPIO_INTR_LOW_LEVEL);
-#else
-                        // esp_deep_sleep_enable_gpio_wakeup((1<<9), ESP_GPIO_WAKEUP_GPIO_LOW);
-                        gpio_wakeup_enable((gpio_num_t)9, GPIO_INTR_LOW_LEVEL);
-#endif
-                        esp_sleep_enable_timer_wakeup((uint64_t)config.pwr_sleep_interval * uS_TO_S_FACTOR);
-                        esp_sleep_enable_gpio_wakeup();
-                        esp_light_sleep_start();
-                        save_mode = true;
-                        save_act = true;
-                        StandByTick = millis() + (config.pwr_stanby_delay * 1000);
-                    }
-                    else
-                    {
-                        // Wakeup
-                        save_mode = false;
-                        log_d("System to wakeup sleep Mode B %d Sec", config.pwr_sleep_interval);
-                        // sleep_timer = millis() + (config.pwr_sleep_interval * 1000);
-                        StandByTick = millis() + (config.pwr_stanby_delay * 1000);
-#if defined(__XTENSA__)
-                        setCpuFrequencyMhz(240);
-#else
-                        setCpuFrequencyMhz(160);
-#endif
-                        // esp_task_wdt_reset();
-                        //  esp_task_wdt_init(WDT_TIMEOUT, true); // enable panic so ESP32 restarts
-                        //  esp_task_wdt_add(NULL);               // add current thread to WDT watch
-                        //  esp_task_wdt_reset();
-                        //  adc_power_on();
-                        //  WiFi.disconnect(false);  // Reconnect the network
-                        //  WiFi.mode(WIFI_STA);    // Switch WiFi off
-                        PowerOn();
-                        sensorInit(false);
-                        delay(100);
-#ifdef __XTENSA__
-                        xTaskCreatePinnedToCore(
-                            taskNetwork,        /* Function to implement the task */
-                            "taskNetwork",      /* Name of the task */
-                            STACK_TASK_NETWORK, /* Stack size in byte (ESP-IDF) */
-                            NULL,               /* Task input parameter */
-                            0,                  /* Priority of the task */
-                            &taskNetworkHandle, /* Task handle. */
-                            1);                 /* Core where the task should run */
-#else
-                        xTaskCreatePinnedToCore(
-                            taskNetwork,        /* Function to implement the task */
-                            "taskNetwork",      /* Name of the task */
-                            STACK_TASK_NETWORK, /* Stack size in byte (ESP-IDF) */
-                            NULL,               /* Task input parameter */
-                            1,                  /* Priority of the task */
-                            &taskNetworkHandle, /* Task handle. */
-                            0);                 /* Core where the task should run */
-#endif
-                        startSensorTask();
-#if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
-                        PMU.enableDC5();
-                        PMU.enableALDO1();
-                        PMU.enableALDO3();
-                        PMU.enableBLDO2();
-                        PMU.enableALDO2();
-                        PMU.enableALDO4();
-                        PMU.enableBLDO1();
-                        PMU.enableDC3();
-#endif
-                    }
-                }
-            }
-            else if (config.pwr_mode == MODE_C) // Wake up and wait for event to sleep
-            {
-                if ((Sleep_Activate == ACTIVATE_OFF) && (millis() > StandByTick) && txIdle())
-                {
-                    const fw::settings::Pause pause;
-                    if (!pause)
-                        return;
-                    log_d("System to SLEEP Mode %d Sec", config.pwr_sleep_interval);
-                    // radioSleep();
-                    // esp_deep_sleep_enable_gpio_wakeup(BIT(DEFAULT_WAKEUP_PIN), DEFAULT_WAKEUP_LEVEL));
-                    PowerOff();
-                    // delay(100);
-                    // esp_sleep_enable_ext0_wakeup(GPIO_NUM_14,LOW);
-                    radioSleep();
-#if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
-                    PMU.disableDC5();
-                    PMU.disableALDO1();
-                    PMU.disableALDO3();
-                    PMU.disableBLDO2();
-                    PMU.disableALDO2();
-                    PMU.disableALDO4();
-                    PMU.disableBLDO1();
-                    PMU.disableDC3();
-#endif
-
-                    delay(100);
-#ifdef __XTENSA__
-                    esp_sleep_enable_ext1_wakeup(0x1, ESP_EXT1_WAKEUP_ALL_LOW);
-#else
-                    esp_deep_sleep_enable_gpio_wakeup((1 << 9), ESP_GPIO_WAKEUP_GPIO_LOW);
-#endif
-                    esp_sleep_enable_timer_wakeup((uint64_t)config.pwr_sleep_interval * uS_TO_S_FACTOR);
-                    esp_deep_sleep_start();
-                }
-            }
-        }
-        // if (ESP.getFreeHeap() < 60000)
-        //     esp_restart();
-        // Serial.println(String(ESP.getFreeHeap()));
-    }
+    servicePowerLifecycle();
 }
 
 RTC_DATA_ATTR statusType statOld;

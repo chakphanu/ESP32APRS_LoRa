@@ -11,7 +11,8 @@ import re
 import sys
 
 source = Path("../../src/main.cpp").read_text()
-restart = re.search(r"^void systemRestart\(const char \*reason\)\n\{.*?^\}", source, re.M | re.S)
+restart_source = Path("../../src/app/restart.cpp").read_text()
+restart = re.search(r"^void systemRestart\(const char \*reason\)\n\{.*?^\}", restart_source, re.M | re.S)
 Path(sys.argv[1]).write_text(restart.group() + "\n")
 
 # Check the order at the actual shutdown entry points. The dynamic guard
@@ -28,11 +29,12 @@ assert button_off.index("fw::settings::pauseForShutdown()") < button_off.index("
 button_wifi = loop.split("else if (curTab == 6)", 1)[1].split("else if (curTab == 1)", 1)[0]
 assert button_wifi.index("fw::settings::Pause") < button_wifi.index("networkIdle.exchange(false)")
 assert button_wifi.index("networkIdle.exchange(false)") < button_wifi.index("vTaskSuspend(taskNetworkHandle)")
-mode_b = loop.split("else if (config.pwr_mode == MODE_B)", 1)[1].split("else if (config.pwr_mode == MODE_C)", 1)[0]
+power = Path("../../src/app/power_lifecycle.cpp").read_text()
+mode_b = power.split("else if (config.pwr_mode == MODE_B)", 1)[1].split("else if (config.pwr_mode == MODE_C)", 1)[0]
 assert mode_b.index("fw::settings::Pause") < mode_b.index("networkIdle.exchange(false)")
 assert mode_b.index("networkIdle.exchange(false)") < mode_b.index("aprsClient.stopNetworkTask")
 assert mode_b.index("aprsClient.stopNetworkTask") < mode_b.index("esp_light_sleep_start()")
-mode_c = loop.split("else if (config.pwr_mode == MODE_C)", 1)[1]
+mode_c = power.split("else if (config.pwr_mode == MODE_C)", 1)[1]
 assert mode_c.index("fw::settings::Pause") < mode_c.index("PowerOff()") < mode_c.index("esp_deep_sleep_start()")
 PY
 "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -I"$tmp" buoy_test.cpp -o "$tmp/buoy"
