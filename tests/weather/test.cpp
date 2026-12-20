@@ -35,6 +35,22 @@ static void runWeather()
         readWeather("h60b10132");
         assert(!(wx.flags & (W_SNOW | W_PAR)));
         assert((wx.flags & W_HUM) && wx.humidity == 60);
+        assert(!(wx.flags & W_CO2));
+        readWeather("x0420");
+        assert((wx.flags & W_CO2) && wx.co2 == 420 && !(wx.flags & W_PAR));
+        readWeather("L086X1234");
+        assert((wx.flags & W_CO2) && wx.co2 == 12340);
+        assert((wx.flags & W_PAR) && wx.luminosity == 86);
+        readWeather("x0000l012S012");
+        assert((wx.flags & W_CO2) && wx.co2 == 0);
+        assert((wx.flags & W_PAR) && wx.luminosity == 1012);
+        assert((wx.flags & W_SNOW) && wx.snow == 12);
+        readWeather("X9999");
+        assert((wx.flags & W_CO2) && wx.co2 == 99990);
+        readWeather("x9999");
+        assert((wx.flags & W_CO2) && wx.co2 == 9999);
+        readWeather("L000");
+        assert((wx.flags & W_PAR) && wx.luminosity == 0 && !(wx.flags & W_CO2));
     }
     puts("Weather field isolation passed");
 }

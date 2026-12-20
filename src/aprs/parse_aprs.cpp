@@ -2469,28 +2469,18 @@ int ParseAPRS::parse_aprs_wx(struct pbuf_t *pb, char const *input, unsigned int 
 		}
 	}
 
-	if ((rest_len>4) && (tmp_str = strchr(rest, 'X')))
+	// The local weather encoder uses x for ppm and X for tens of ppm.
+	if (rest_len >= 5)
 	{
-		if (strlen(tmp_str) > 4)
+		tmp_str = strchr(rest, 'X');
+		if (!tmp_str)
+			tmp_str = strchr(rest, 'x');
+		if (tmp_str && strlen(tmp_str) >= 5)
 		{
-			memcpy(luminosity, tmp_str + 1, 4);
-			co2Above = true;
+			memcpy(co2, tmp_str + 1, 4);
 			co2[4] = 0;
-			tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + 5, &tmp_us);
-			rest = tmp_str;
-			rest_len = tmp_us;
-			flage++;
-		}
-	}
-	else if ((rest_len>3) && (tmp_str = strchr(rest, 'x')))
-	{
-		if (strlen(tmp_str) > 4)
-		{
-			memcpy(luminosity, tmp_str + 1, 4);
-			co2Above = false;
-			co2[4] = 0;
-			tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + 5, &tmp_us);
-			rest = tmp_str;
+			co2Above = *tmp_str == 'X';
+			rest = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + 5, &tmp_us);
 			rest_len = tmp_us;
 			flage++;
 		}
@@ -2660,7 +2650,7 @@ int ParseAPRS::parse_aprs_wx(struct pbuf_t *pb, char const *input, unsigned int 
 
 	if (is_number(co2))
 	{
-		pb->wx_report.flags |= W_PAR;
+		pb->wx_report.flags |= W_CO2;
 		pb->wx_report.co2 = atoi(co2);
 		if (co2Above)
 		{
