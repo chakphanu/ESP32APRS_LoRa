@@ -240,7 +240,12 @@ void taskGPS(void *pvParameters)
 // UART0 is shared with the console and is only reported.
 void gnssPrepareUart()
 {
-    if (config.gnss_channel < 1 || config.gnss_channel > 3)
+    fw::settings::Edit edit;
+    if (!edit)
+        return;
+
+    const int8_t channel = config.gnss_channel;
+    if (channel < 1 || channel > 3)
         return;
 
     unsigned long baud = 9600;
@@ -249,7 +254,7 @@ void gnssPrepareUart()
     bool uartOn = false;
     HardwareSerial *port = NULL;
 
-    if (config.gnss_channel == 1)
+    if (channel == 1)
     {
         baud = config.uart0_baudrate;
         rx = config.uart0_rx_gpio;
@@ -257,7 +262,7 @@ void gnssPrepareUart()
         uartOn = config.uart0_enable;
         port = &Serial0;
     }
-    else if (config.gnss_channel == 2)
+    else if (channel == 2)
     {
         baud = config.uart1_baudrate;
         rx = config.uart1_rx_gpio;
@@ -281,48 +286,58 @@ void gnssPrepareUart()
     gnssBaudRate = baud;
     gnssRxPin = rx;
 
+    const bool tncConflict = config.ext_tnc_enable && config.ext_tnc_channel == channel;
+    const bool modbusConflict = config.modbus_enable && config.modbus_channel == channel;
+#ifdef PPPOS
+    const bool pppConflict = config.ppp_enable && (config.ppp_serial + 1) == channel;
+#endif
+
+    if (port != NULL && !uartOn)
+    {
+        if (channel == 2)
+            config.uart1_enable = true;
+        else if (channel == 3)
+            config.uart2_enable = true;
+    }
+    edit.unlock();
+
     if (port == NULL)
     {
-        log_e("GNSS: this chip has no UART for channel %d", config.gnss_channel);
+        log_e("GNSS: this chip has no UART for channel %d", channel);
         return;
     }
 
     // Any other feature on the same UART would consume the NMEA bytes first.
-    if (config.ext_tnc_enable && config.ext_tnc_channel == config.gnss_channel)
-        log_e("GNSS: %s is also used by the external TNC - move one of them", GNSS_PORT[config.gnss_channel]);
-    if (config.modbus_enable && config.modbus_channel == config.gnss_channel)
-        log_e("GNSS: %s is also used by Modbus - move one of them", GNSS_PORT[config.gnss_channel]);
+    if (tncConflict)
+        log_e("GNSS: %s is also used by the external TNC - move one of them", GNSS_PORT[channel]);
+    if (modbusConflict)
+        log_e("GNSS: %s is also used by Modbus - move one of them", GNSS_PORT[channel]);
 #ifdef PPPOS
-    if (config.ppp_enable && (config.ppp_serial + 1) == config.gnss_channel)
-        log_e("GNSS: %s is also used by the PPP modem - no NMEA will arrive", GNSS_PORT[config.gnss_channel]);
+    if (pppConflict)
+        log_e("GNSS: %s is also used by the PPP modem - no NMEA will arrive", GNSS_PORT[channel]);
 #endif
 
     if (!uartOn)
     {
-        if (config.gnss_channel == 1)
+        if (channel == 1)
         {
             // Starting UART0 here could steal the console, so just report it.
             log_e("GNSS: UART0 is disabled - enable it in UART Modify or no NMEA will arrive");
             return;
         }
-        log_d("GNSS: starting %s on demand, %lu bps, RX GPIO %d", GNSS_PORT[config.gnss_channel], baud, rx);
-        if (config.gnss_channel == 2)
-            config.uart1_enable = true;
-        else
-            config.uart2_enable = true;
+        log_d("GNSS: starting %s on demand, %lu bps, RX GPIO %d", GNSS_PORT[channel], baud, rx);
         port->begin(baud, SERIAL_8N1, rx, tx);
     }
 
     log_d("GNSS source %s (Serial%d) RX=%d TX=%d %lu bps, uart %s",
-          GNSS_PORT[config.gnss_channel], config.gnss_channel - 1, rx, tx, baud, uartOn ? "enabled" : "started now");
+          GNSS_PORT[channel], channel - 1, rx, tx, baud, uartOn ? "enabled" : "started now");
 }
 
 void gnssStartTask()
 {
     // Prepare the UART every time, so a channel/baud change from the web UI is
     // picked up even when the task already exists.
-    if (config.gnss_channel > 0 && config.gnss_channel < 4)
-        gnssPrepareUart();
+    gnssPrepareUart();
 
     if (taskGPSHandle != NULL)
         return;

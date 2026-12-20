@@ -27,26 +27,33 @@ String wx_report(double lat, double lon, double alt, String comment)
     {
         mslAltitude = alt;
     }
-    if (strlen(config.wx_object) >= 3)
+    char object[10];
+    bool objectReport;
+    bool timestamp;
     {
-        char object[10];
-        memset(object, 0x20, 10);
-        memcpy(object, config.wx_object, strlen(config.wx_object));
-        object[9] = 0;
-        config.wx_timestamp = true; // Force timestamp for wx report
-                                    // if (config.wx_timestamp)
-                                    // {
+        fw::settings::Edit edit;
+        const size_t objectLength = strnlen(config.wx_object, sizeof(config.wx_object));
+        objectReport = objectLength >= 3;
+        if (objectReport)
+        {
+            memset(object, 0x20, sizeof(object));
+            const size_t capacity = sizeof(object) - 1;
+            memcpy(object, config.wx_object, objectLength < capacity ? objectLength : capacity);
+            object[capacity] = 0;
+            if (edit)
+                config.wx_timestamp = true; // Force timestamp for wx object reports.
+        }
+        timestamp = config.wx_timestamp;
+    }
+
+    if (objectReport)
+    {
         String timeStamp = getTimeStamp();
         sprintf(loc, ";%s*%s%02d%02d.%02d%c/%03d%02d.%02d%c_", object, timeStamp.c_str(), lat_dd, lat_mm, lat_ss, lat_ns, lon_dd, lon_mm, lon_ss, lon_ew);
-        // }
-        // else
-        // {
-        //     sprintf(loc, ")%s!%02d%02d.%02d%c/%03d%02d.%02d%c_", config.wx_object, lat_dd, lat_mm, lat_ss, lat_ns, lon_dd, lon_mm, lon_ss, lon_ew);
-        // }
     }
     else
     {
-        if (config.wx_timestamp)
+        if (timestamp)
         {
             String timeStamp = getTimeStamp();
             sprintf(loc, "@%s%02d%02d.%02d%c/%03d%02d.%02d%c_", timeStamp.c_str(), lat_dd, lat_mm, lat_ss, lat_ns, lon_dd, lon_mm, lon_ss, lon_ew);

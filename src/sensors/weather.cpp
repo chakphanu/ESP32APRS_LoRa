@@ -9,6 +9,7 @@
 */
 
 #include "weather.h"
+#include "config_persistence.h"
 #include <WiFi.h>
 #include <TinyGPSPlus.h>
 
@@ -310,6 +311,16 @@ void getSensor(uint32_t type, uint32_t *val, int i, bool avg)
     }
 }
 
+static uint32_t enableWeatherReportFields()
+{
+    // Keep the legacy persisted flag update, and format using this report's mask.
+    constexpr uint32_t wxFlags = 0xFFFFFFFF;
+    fw::settings::Edit edit;
+    if (edit)
+        config.wx_flage = wxFlags;
+    return wxFlags;
+}
+
 int getRawWx(char *strData)
 {
     unsigned int i;
@@ -422,9 +433,9 @@ int getRawWx(char *strData)
         senType <<= 1;
     }
 
-    config.wx_flage = 0xFFFFFFFF;
+    const uint32_t wxFlags = enableWeatherReportFields();
 
-    if (config.wx_flage & WX_WIND_DIR)
+    if (wxFlags & WX_WIND_DIR)
     {
         if ((weather.visable & WX_WIND_DIR) && (weather.winddirection < 361))
             sprintf(strtmp, "%03u/", weather.winddirection);
@@ -436,7 +447,7 @@ int getRawWx(char *strData)
         sprintf(strtmp, ".../");
     }
     strcat(strData, strtmp);
-    if (config.wx_flage & WX_WIND_SPD)
+    if (wxFlags & WX_WIND_SPD)
     {
         if (weather.visable & WX_WIND_SPD)
             sprintf(strtmp, "%03u", (unsigned int)round(weather.windspeed * 0.621));
@@ -459,7 +470,7 @@ int getRawWx(char *strData)
     }
     strcat(strData, strtmp);
 
-    if (config.wx_flage & WX_TEMP)
+    if (wxFlags & WX_TEMP)
     {
         if ((weather.visable & WX_TEMP) && (weather.temperature<537.0F))
         {
@@ -481,7 +492,7 @@ int getRawWx(char *strData)
     unsigned int rain24 = (unsigned int)round((weather.rain24hr * 100.0F) / 25.6F);
     unsigned int rainGMT = (unsigned int)round((weather.rainmidnight * 100.0F) / 25.6F);
 
-    if (config.wx_flage & WX_RAIN)
+    if (wxFlags & WX_RAIN)
     {
         if (weather.visable & WX_RAIN)
             sprintf(strtmp, "r%03u", rain);
@@ -493,7 +504,7 @@ int getRawWx(char *strData)
         sprintf(strtmp, "r...");
     }
     strcat(strData, strtmp);
-    if (config.wx_flage & WX_RAIN24HR)
+    if (wxFlags & WX_RAIN24HR)
     {
         if (weather.visable & WX_RAIN24HR)
             sprintf(strtmp, "p%03u", rain24);
@@ -506,7 +517,7 @@ int getRawWx(char *strData)
     }
     strcat(strData, strtmp);
 
-    if (config.wx_flage & WX_RAIN_GMT)
+    if (wxFlags & WX_RAIN_GMT)
     {
         if (weather.visable & WX_RAIN_GMT)
             sprintf(strtmp, "P%03u", rainGMT);
@@ -519,7 +530,7 @@ int getRawWx(char *strData)
     }
     strcat(strData, strtmp);
 
-    if (config.wx_flage & WX_HUMIDITY)
+    if (wxFlags & WX_HUMIDITY)
     {
         if(weather.humidity>99.0F) weather.humidity=99.0F;
         if ((weather.visable & WX_HUMIDITY) && (weather.humidity<100.0F))
@@ -533,11 +544,11 @@ int getRawWx(char *strData)
     }
     strcat(strData, strtmp);
 
-    if (config.wx_flage & WX_BARO)
+    if (wxFlags & WX_BARO)
     {
         if (weather.visable & WX_BARO){
             // weather.barometric is station pressure in hPa; mslAltitude is meters.
-            if ((config.wx_flage & WX_TEMP) && (weather.visable & WX_TEMP) &&
+            if ((wxFlags & WX_TEMP) && (weather.visable & WX_TEMP) &&
                 weather.temperature > -273.15F && weather.temperature < 537.0F)
             {
                 // Reduce station pressure (hPa) to MSL pressure (hPa)
@@ -563,7 +574,7 @@ int getRawWx(char *strData)
     }
     strcat(strData, strtmp);
 
-    if (config.wx_flage & WX_LUMINOSITY)
+    if (wxFlags & WX_LUMINOSITY)
     {
         if (weather.visable & WX_LUMINOSITY)
         {
@@ -575,7 +586,7 @@ int getRawWx(char *strData)
         }
     }
 
-    if (config.wx_flage & WX_SNOW)
+    if (wxFlags & WX_SNOW)
     {
         if (weather.visable & WX_SNOW)
         {
@@ -584,7 +595,7 @@ int getRawWx(char *strData)
         }
     }
 
-    if (config.wx_flage & WX_SOIL_TEMP)
+    if (wxFlags & WX_SOIL_TEMP)
     {
         if (weather.visable & WX_SOIL_TEMP)
         {
@@ -593,7 +604,7 @@ int getRawWx(char *strData)
         }
     }
 
-    if (config.wx_flage & WX_SOIL_MOISTURE)
+    if (wxFlags & WX_SOIL_MOISTURE)
     {
         if (weather.visable & WX_SOIL_MOISTURE)
         {
@@ -602,7 +613,7 @@ int getRawWx(char *strData)
         }
     }
 
-    if (config.wx_flage & WX_WATER_TEMP)
+    if (wxFlags & WX_WATER_TEMP)
     {
         if (weather.visable & WX_WATER_TEMP)
         {
@@ -611,7 +622,7 @@ int getRawWx(char *strData)
         }
     }
 
-    if (config.wx_flage & WX_WATER_TDS)
+    if (wxFlags & WX_WATER_TDS)
     {
         if (weather.visable & WX_WATER_TDS)
         {
@@ -620,7 +631,7 @@ int getRawWx(char *strData)
         }
     }
 
-    if (config.wx_flage & WX_WATER_LEVEL)
+    if (wxFlags & WX_WATER_LEVEL)
     {
         if (weather.visable & WX_WATER_LEVEL)
         {
@@ -629,7 +640,7 @@ int getRawWx(char *strData)
         }
     }
 
-    if (config.wx_flage & WX_PM25)
+    if (wxFlags & WX_PM25)
     {
 
         if (weather.visable & WX_PM25)
@@ -639,7 +650,7 @@ int getRawWx(char *strData)
         }
     }
 
-    if (config.wx_flage & WX_PM100)
+    if (wxFlags & WX_PM100)
     {
         if (weather.visable & WX_PM100)
         {
@@ -648,7 +659,7 @@ int getRawWx(char *strData)
         }
     }
 
-    if (config.wx_flage & WX_CO2)
+    if (wxFlags & WX_CO2)
     {
         if (weather.visable & WX_CO2)
         {
@@ -660,7 +671,7 @@ int getRawWx(char *strData)
         }
     }
 
-    if (config.wx_flage & WX_CH2O)
+    if (wxFlags & WX_CH2O)
     {
         if (weather.visable & WX_CH2O)
         {
@@ -669,7 +680,7 @@ int getRawWx(char *strData)
         }
     }
 
-    if (config.wx_flage & WX_TVOC)
+    if (wxFlags & WX_TVOC)
     {
         if (weather.visable & WX_TVOC)
         {
@@ -678,7 +689,7 @@ int getRawWx(char *strData)
         }
     }
 
-    if (config.wx_flage & WX_UV)
+    if (wxFlags & WX_UV)
     {
         if (weather.visable & WX_UV)
         {
@@ -687,7 +698,7 @@ int getRawWx(char *strData)
         }
     }
 
-    if (config.wx_flage & WX_SOUND)
+    if (wxFlags & WX_SOUND)
     {
         if (weather.visable & WX_SOUND)
         {
@@ -696,7 +707,7 @@ int getRawWx(char *strData)
         }
     }
 
-    if (config.wx_flage & WX_TEMP)
+    if (wxFlags & WX_TEMP)
     {
         if (weather.visable & WX_TEMP)
         {
@@ -712,7 +723,7 @@ int getRawWx(char *strData)
         }
     }
 
-    if (config.wx_flage & WX_HUMIDITY)
+    if (wxFlags & WX_HUMIDITY)
     {
         if (weather.visable & WX_HUMIDITY){
             if(weather.humidity>99.9F) weather.humidity=99.9F;
@@ -721,7 +732,7 @@ int getRawWx(char *strData)
         }
     }
 
-    if (config.wx_flage & WX_VBAT)
+    if (wxFlags & WX_VBAT)
     {
         if (weather.visable & WX_VBAT){
             // B field: battery voltage in mV (0000-9999)
@@ -733,7 +744,7 @@ int getRawWx(char *strData)
         }
     }
 
-    if (config.wx_flage & WX_IBAT)
+    if (wxFlags & WX_IBAT)
     {
         if (weather.visable & WX_IBAT){
             // I field: signed battery current in mA (+/-9999)
@@ -750,7 +761,7 @@ int getRawWx(char *strData)
         }
     }
 
-    if (config.wx_flage & WX_VSOLAR)
+    if (wxFlags & WX_VSOLAR)
     {
         if (weather.visable & WX_VSOLAR){
             // V field: solar voltage in mV (0000-9999)
@@ -873,13 +884,13 @@ int getWxJson(char *strData, bool avg)
         senType <<= 1;
     }
 
-    config.wx_flage = 0xFFFFFFFF;
+    const uint32_t wxFlags = enableWeatherReportFields();
 
     time_t timeStamp;
     time(&timeStamp);
     sprintf(strData,"{\"timeStamp\":\"%i\"",timeStamp);
 
-    if (config.wx_flage & WX_WIND_DIR)
+    if (wxFlags & WX_WIND_DIR)
     {
         if (weather.visable & WX_WIND_DIR){
             sprintf(strtmp, ",\"windCourse\":\"%d\"", weather.winddirection);
@@ -887,7 +898,7 @@ int getWxJson(char *strData, bool avg)
         }
     }
 
-    if (config.wx_flage & WX_WIND_SPD)
+    if (wxFlags & WX_WIND_SPD)
     {
         if (weather.visable & WX_WIND_SPD){
             sprintf(strtmp, ",\"windSpeed\":\"%.1f\"", weather.windspeed);
@@ -901,7 +912,7 @@ int getWxJson(char *strData, bool avg)
         strcat(strData, strtmp);
     }
 
-    if (config.wx_flage & WX_TEMP)
+    if (wxFlags & WX_TEMP)
     {
         if (weather.visable & WX_TEMP)
         {
@@ -911,7 +922,7 @@ int getWxJson(char *strData, bool avg)
         }
     }
 
-    if (config.wx_flage & WX_RAIN)
+    if (wxFlags & WX_RAIN)
     {
         if (weather.visable & WX_RAIN){
             sprintf(strtmp, ",\"Rain\":\"%.1f\"", weather.rain);
@@ -919,7 +930,7 @@ int getWxJson(char *strData, bool avg)
         }
     }
 
-    if (config.wx_flage & WX_RAIN24HR)
+    if (wxFlags & WX_RAIN24HR)
     {
         if (weather.visable & WX_RAIN24HR){
             sprintf(strtmp, ",\"Rain24h\":\"%.1f\"", weather.rain24hr);
@@ -927,7 +938,7 @@ int getWxJson(char *strData, bool avg)
         }
     }
 
-    if (config.wx_flage & WX_RAIN_GMT)
+    if (wxFlags & WX_RAIN_GMT)
     {
         if (weather.visable & WX_RAIN_GMT){
             sprintf(strtmp, ",\"RainGMT\":\"%.1f\"", weather.rainmidnight );
@@ -935,7 +946,7 @@ int getWxJson(char *strData, bool avg)
         }
     }
 
-    if (config.wx_flage & WX_HUMIDITY)
+    if (wxFlags & WX_HUMIDITY)
     {
         if (weather.visable & WX_HUMIDITY){
             sprintf(strtmp, ",\"Humidity\":\"%.1f\"",weather.humidity);
@@ -944,7 +955,7 @@ int getWxJson(char *strData, bool avg)
     }
     
 
-    if (config.wx_flage & WX_BARO)
+    if (wxFlags & WX_BARO)
     {
         if (weather.visable & WX_BARO){
             //* @param pressure - The current pressure in Pascals (Pa).
@@ -957,7 +968,7 @@ int getWxJson(char *strData, bool avg)
         }
     }
 
-    if (config.wx_flage & WX_LUMINOSITY)
+    if (wxFlags & WX_LUMINOSITY)
     {
         if (weather.visable & WX_LUMINOSITY)
         {
@@ -966,7 +977,7 @@ int getWxJson(char *strData, bool avg)
         }
     }
 
-    if (config.wx_flage & WX_VBAT)
+    if (wxFlags & WX_VBAT)
     {
         if (weather.visable & WX_VBAT)
         {
@@ -975,7 +986,7 @@ int getWxJson(char *strData, bool avg)
         }
     }
 
-    if (config.wx_flage & WX_IBAT)
+    if (wxFlags & WX_IBAT)
     {
         if (weather.visable & WX_IBAT)
         {
@@ -984,7 +995,7 @@ int getWxJson(char *strData, bool avg)
         }
     }
 
-    if (config.wx_flage & WX_VSOLAR)
+    if (wxFlags & WX_VSOLAR)
     {
         if (weather.visable & WX_VSOLAR)
         {
@@ -993,7 +1004,7 @@ int getWxJson(char *strData, bool avg)
         }
     }
 
-    // if (config.wx_flage & WX_SNOW)
+    // if (wxFlags & WX_SNOW)
     // {
     //     if (weather.visable & WX_SNOW)
     //     {
@@ -1002,7 +1013,7 @@ int getWxJson(char *strData, bool avg)
     //     }
     // }
 
-    // if (config.wx_flage & WX_SOIL_TEMP)
+    // if (wxFlags & WX_SOIL_TEMP)
     // {
     //     if (weather.visable & WX_SOIL_TEMP)
     //     {
@@ -1011,7 +1022,7 @@ int getWxJson(char *strData, bool avg)
     //     }
     // }
 
-    // if (config.wx_flage & WX_SOIL_MOISTURE)
+    // if (wxFlags & WX_SOIL_MOISTURE)
     // {
     //     if (weather.visable & WX_SOIL_MOISTURE)
     //     {
@@ -1020,7 +1031,7 @@ int getWxJson(char *strData, bool avg)
     //     }
     // }
 
-    // if (config.wx_flage & WX_WATER_TEMP)
+    // if (wxFlags & WX_WATER_TEMP)
     // {
     //     if (weather.visable & WX_WATER_TEMP)
     //     {
@@ -1029,7 +1040,7 @@ int getWxJson(char *strData, bool avg)
     //     }
     // }
 
-    // if (config.wx_flage & WX_WATER_TDS)
+    // if (wxFlags & WX_WATER_TDS)
     // {
     //     if (weather.visable & WX_WATER_TDS)
     //     {
@@ -1038,7 +1049,7 @@ int getWxJson(char *strData, bool avg)
     //     }
     // }
 
-    // if (config.wx_flage & WX_WATER_LEVEL)
+    // if (wxFlags & WX_WATER_LEVEL)
     // {
     //     if (weather.visable & WX_WATER_LEVEL)
     //     {
@@ -1047,7 +1058,7 @@ int getWxJson(char *strData, bool avg)
     //     }
     // }
 
-    // if (config.wx_flage & WX_PM25)
+    // if (wxFlags & WX_PM25)
     // {
 
     //     if (weather.visable & WX_PM25)
@@ -1057,7 +1068,7 @@ int getWxJson(char *strData, bool avg)
     //     }
     // }
 
-    // if (config.wx_flage & WX_PM100)
+    // if (wxFlags & WX_PM100)
     // {
     //     if (weather.visable & WX_PM100)
     //     {
@@ -1066,7 +1077,7 @@ int getWxJson(char *strData, bool avg)
     //     }
     // }
 
-    // if (config.wx_flage & WX_CO2)
+    // if (wxFlags & WX_CO2)
     // {
     //     if (weather.visable & WX_CO2)
     //     {
@@ -1078,7 +1089,7 @@ int getWxJson(char *strData, bool avg)
     //     }
     // }
 
-    // if (config.wx_flage & WX_CH2O)
+    // if (wxFlags & WX_CH2O)
     // {
     //     if (weather.visable & WX_CH2O)
     //     {
@@ -1087,7 +1098,7 @@ int getWxJson(char *strData, bool avg)
     //     }
     // }
 
-    // if (config.wx_flage & WX_TVOC)
+    // if (wxFlags & WX_TVOC)
     // {
     //     if (weather.visable & WX_TVOC)
     //     {
@@ -1096,7 +1107,7 @@ int getWxJson(char *strData, bool avg)
     //     }
     // }
 
-    // if (config.wx_flage & WX_UV)
+    // if (wxFlags & WX_UV)
     // {
     //     if (weather.visable & WX_UV)
     //     {
@@ -1105,7 +1116,7 @@ int getWxJson(char *strData, bool avg)
     //     }
     // }
 
-    // if (config.wx_flage & WX_SOUND)
+    // if (wxFlags & WX_SOUND)
     // {
     //     if (weather.visable & WX_SOUND)
     //     {
