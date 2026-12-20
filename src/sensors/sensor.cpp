@@ -9,6 +9,7 @@
 */
 
 #include "sensor.h"
+#include "board/power_state.h"
 #include <Wire.h>
 #include <WiFi.h>
 #include <Adafruit_Sensor.h>
@@ -40,10 +41,6 @@ static inline bool i2c0_lock()  { return i2c0_mutex && xSemaphoreTake(i2c0_mutex
 static inline void i2c0_unlock(){ if (i2c0_mutex) xSemaphoreGive(i2c0_mutex); }
 static inline bool i2c1_lock()  { return i2c1_mutex && xSemaphoreTake(i2c1_mutex, pdMS_TO_TICKS(500)) == pdTRUE; }
 static inline void i2c1_unlock(){ if (i2c1_mutex) xSemaphoreGive(i2c1_mutex); }
-// VBat/TempNTC are defined as float in main.cpp (RTC_DATA_ATTR); the type must
-// match exactly or writes here corrupt the adjacent RTC variables.
-extern float VBat;
-extern float TempNTC;
 extern RTC_DATA_ATTR bool pwr_status;
 #ifdef TTGO_T_Beam_S3_SUPREME_V3
 #include <XPowersLib.h>

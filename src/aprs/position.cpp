@@ -6,6 +6,16 @@
 #include <TinyGPS++.h>
 #include <parse_aprs.h>
 
+String getTimeStamp()
+{
+    char strtmp[50];
+    time_t now;
+    time(&now);
+    struct tm *info = gmtime(&now);
+    sprintf(strtmp, "%02d%02d%02dz", info->tm_mday, info->tm_hour, info->tm_min);
+    return String(strtmp);
+}
+
 float conv_coords(float in_coords)
 {
     // Initialize the location.

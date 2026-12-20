@@ -146,7 +146,6 @@ char *webString;
 
 extern unsigned long upTimeStamp;
 bool defaultSetting = false;
-extern float VBat;
 extern bool VBat_Flag;
 extern bool VbatRead;
 

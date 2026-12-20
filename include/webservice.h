@@ -23,6 +23,8 @@
 #include "network/aprs_is.h"
 #include "app/tasks.h"
 #include "board/power_state.h"
+#include "aprs/telemetry.h"
+#include "web/events.h"
 #include "web/gnss.h"
 
 typedef struct timeZoneName
@@ -97,15 +99,8 @@ const char PATH_NAME[PATH_LEN][15] = {"OFF", "DST-TRACE 1", "DST-TRACE 2", "DST-
 extern digiTLMType digiTLM;
 extern time_t systemUptime;
 extern String RF_VERSION;
-extern bool initInterval;
 extern bool webServiceBegin;
 extern fs::LITTLEFSFS LITTLEFS;
-extern float VBat;
-extern float TempNTC;
-extern SensorData sen[SENSOR_NUMBER];
-extern uint16_t TLM_SEQ;
-extern uint16_t IGATE_TLM_SEQ;
-extern uint16_t DIGI_TLM_SEQ;
 
 #ifdef __cplusplus
 extern "C"
@@ -128,7 +123,6 @@ void serviceHandle();
 void webService();
 // void handle_radio();
 // extern void RF_MODULE(bool boot);
-void handle_ws(const String &tnc2, const rfRxInfoType &rf, bool active);
 void event_lastHeard(bool gethtml=false);
 String event_chatMessage(bool gethtml=false);
 

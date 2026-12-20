@@ -1,4 +1,4 @@
-#include "bt.h"
+#include "commands/bt.h"
 
 #ifdef BLUETOOTH
 #include "config.h"

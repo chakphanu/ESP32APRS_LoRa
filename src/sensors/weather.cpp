@@ -14,7 +14,6 @@
 #include "gnss/task.h"
 #include <TinyGPSPlus.h>
 
-extern SensorData sen[SENSOR_NUMBER];
 
 WeatherData weather;
 

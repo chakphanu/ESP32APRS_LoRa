@@ -28,6 +28,7 @@
 #include "aprs/tx.h"
 #include "aprs/path.h"
 #include "aprs/position.h"
+#include "aprs/task.h"
 #include "app/statistics.h"
 #include "weather.h"
 // #include "EEPROM.h"
@@ -354,7 +355,6 @@ const char ENCODING[3][11] = {"NRZ", "MANCHESTER", "WHITENING"};
 uint8_t checkSum(uint8_t *ptr, size_t count);
 // void saveEEPROM();
 void defaultConfig();
-void taskAPRS(void *pvParameters);
 void taskAPRSPoll(void *pvParameters);
 //void taskTNC(void *pvParameters);
 //int processPacket(String &tnc2);
@@ -374,7 +374,6 @@ void systemDisp();
 void pkgCountDisp();
 void pkgLastDisp();
 void statisticsDisp();
-String getTimeStamp();
 void gpsDisp();
 void radioDisp();
 void wifiDisp();

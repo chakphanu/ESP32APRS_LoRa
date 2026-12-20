@@ -109,6 +109,8 @@ typedef struct SensorData_Struct
     unsigned long int timeTick;
 } SensorData;
 
+extern SensorData sen[SENSOR_NUMBER];
+
 void dispSensor();
 void dispSensor(int i);
 void taskSensor(void *pvParameters);

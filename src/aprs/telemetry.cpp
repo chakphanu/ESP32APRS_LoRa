@@ -1,3 +1,21 @@
+#include "telemetry_internal.h"
+#include "aprs/path.h"
+#include "aprs/tx.h"
+#include "app/statistics.h"
+#include "board/power_state.h"
+#include "network/aprs_is.h"
+#include "network/mqtt.h"
+#include <WiFi.h>
+#include <lwip/netif.h>
+#include "wireguard_vpn.h"
+
+#ifdef PPPOS
+#include <PPP.h>
+#include "network/ppp.h"
+#endif
+
+extern statusType statOld;
+
 void sendTelemetry_0(char *raw, bool header)
 {
     char str[300];
@@ -99,7 +117,7 @@ void sendTelemetry_0(char *raw, bool header)
         // free(rawP);
     }
     if (config.tlm0_2inet)
-        aprsClient.writeLine(str);
+        aprsWriteLine(str);
 #endif
 }
 
@@ -323,11 +341,6 @@ void sendTelemetry_digi(char *raw, int dly_ms)
     // }
 }
 
-RTC_DATA_ATTR statusType statOld;
-#ifdef PPPOS
-#include <PPP.h>
-#include "network/ppp.h"
-#endif
 uint8_t getState(int ch)
 {
     int val = 0;
@@ -402,7 +415,7 @@ bool getBits(int ch)
         val = 0;
         break;
     case 5: // APRS-IS Status
-        if (aprsClient.receiving())
+        if (aprsFeedActive())
             val = 1;
         break;
     case 6: // VPN Status
