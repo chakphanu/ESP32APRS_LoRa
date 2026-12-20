@@ -544,6 +544,7 @@ void taskAPRS(void *pvParameters)
         // LOAD DATA incomming
         bool newIGatePkg = false;
         bool newDigiPkg = false;
+        uint16_t rxType = 0;
         if (rxPkgType inPkg; receiveRxPacket(inPkg))
         {
             prepareRxMessage(incomingPacket, inPkg);
@@ -644,11 +645,12 @@ void taskAPRS(void *pvParameters)
             }
 #endif
 
+            // Classify the decoded field once, including frames too short for TNC2.
+            rxType = pkgType(reinterpret_cast<const char *>(incomingPacket.info), incomingPacket.len);
             if (hasTnc2)
             {
                 log_d("RX: %s", tnc2.c_str());
-                const uint16_t type = pkgType(reinterpret_cast<const char *>(incomingPacket.info));
-                if (!(type & FILTER_THIRDPARTY))
+                if (!(rxType & FILTER_THIRDPARTY))
                 {
                     char call[11];
                     if (incomingPacket.src.ssid > 0)
@@ -656,13 +658,13 @@ void taskAPRS(void *pvParameters)
                     else
                         snprintf(call, sizeof(call), "%s", incomingPacket.src.call);
 
-                    const int idx = pkgListUpdate(call, tnc2.c_str(), type, 0, &rxInfo);
+                    const int idx = pkgListUpdate(call, tnc2.c_str(), rxType, 0, &rxInfo);
 #if defined OLED || defined ST7735_160x80
-                    if (idx >= 0 && config.rx_display && config.dispRF && (type & config.dispFilter))
+                    if (idx >= 0 && config.rx_display && config.dispRF && (rxType & config.dispFilter))
                         pushRxDisp(tnc2.c_str(), tnc2.length());
 #endif
                 }
-                if (config.msg_enable && (type & FILTER_MESSAGE))
+                if (config.msg_enable && (rxType & FILTER_MESSAGE))
                     handleIncomingAPRS(tnc2);
 
                 handle_ws(tnc2, rxInfo, rxInfo.rfch != 0);
@@ -902,9 +904,8 @@ void taskAPRS(void *pvParameters)
                 if (config.rf2inet)
                 {
                     int ret = 0;
-                    uint16_t type = pkgType((const char *)&incomingPacket.info[0]);
                     // IGate Filter RF->INET
-                    if ((config.rf2inetFilter & FILTER_ENABLE_ALL) || (type & config.rf2inetFilter))
+                    if ((config.rf2inetFilter & FILTER_ENABLE_ALL) || (rxType & config.rf2inetFilter))
                         ret = igateProcess(incomingPacket);
                     if (ret == 0)
                     {
@@ -1150,11 +1151,10 @@ void taskAPRS(void *pvParameters)
             if (newDigiPkg)
             {
                 newDigiPkg = false;
-                uint16_t type = pkgType((const char *)&incomingPacket.info[0]);
                 Sleep_Activate &= ~ACTIVATE_DIGI;
                 StandByTick = millis() + (config.pwr_stanby_delay * 1000);
                 // Digi repeater filter
-                if ((type & config.digiFilter))
+                if ((rxType & config.digiFilter))
                 {
                     // Capture the original destination before digiProcess edits the SSID.
                     const DigiKey key = DigiKey::from(incomingPacket);

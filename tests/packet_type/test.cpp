@@ -1,11 +1,22 @@
 #include <cassert>
 #include <cstdio>
 #include <cstring>
+#include <string>
 
 #include "aprs/packet_type.h"
 
 namespace
 {
+void checkBoth(const std::string &packet, uint16_t type)
+{
+    assert(pkgType(packet.c_str()) == type);
+    assert(pkgType(packet.c_str(), packet.size()) == type);
+
+    const std::string wrapped = "}W1AW>APRS:" + packet;
+    assert(pkgType(wrapped.c_str()) == (FILTER_THIRDPARTY | type));
+    assert(pkgType(wrapped.c_str(), wrapped.size()) == (FILTER_THIRDPARTY | type));
+}
+
 void checkReuse(const char *longPacket, uint16_t longType,
                 const char *shortPacket, uint16_t shortType)
 {
@@ -14,10 +25,47 @@ void checkReuse(const char *longPacket, uint16_t longType,
     {
         std::strcpy(workspace, longPacket);
         assert(pkgType(workspace) == longType);
+        assert(pkgType(workspace, std::strlen(longPacket)) == longType);
         // Reuse storage, writing only the current frame and its NUL.
         std::strcpy(workspace, shortPacket);
         assert(pkgType(workspace) == shortType);
+        assert(pkgType(workspace, std::strlen(shortPacket)) == shortType);
     }
+}
+
+void checkWeatherOffsets()
+{
+    for (char type : std::string("!=/@"))
+    {
+        for (size_t offset : {10u, 16u, 18u, 25u})
+        {
+            std::string packet(offset + 2, 'x');
+            packet[0] = type;
+            packet[offset + 1] = '_';
+            const bool wx = offset == 16 || offset == 25 || type == '!' || type == '=';
+            checkBoth(packet, FILTER_POSITION | (wx ? FILTER_WX : 0));
+
+            // Every NUL before the candidate must hide that candidate.
+            for (size_t i = 1; i <= offset + 1; ++i)
+            {
+                std::string binary = packet;
+                binary[i] = '\0';
+                checkBoth(binary, FILTER_POSITION);
+            }
+
+            packet.pop_back();
+            checkBoth(packet, FILTER_POSITION);
+        }
+    }
+
+    // A valid early candidate remains visible even with NUL before later ones.
+    std::string packet(27, 'x');
+    packet[0] = '!';
+    packet[11] = packet[17] = packet[19] = packet[26] = '_';
+    packet[12] = '\0';
+    checkBoth(packet, FILTER_POSITION | FILTER_WX);
+    packet[10] = '\0';
+    checkBoth(packet, FILTER_POSITION);
 }
 }
 
@@ -73,7 +121,11 @@ int main()
         {"T#001,042,000,000,000,000,00000000", FILTER_TELEMETRY},
         {"$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47",
          FILTER_POSITION},
+        {"'Mic-E", FILTER_POSITION | FILTER_MICE},
+        {"`Mic-E", FILTER_POSITION | FILTER_MICE},
         {">Portable station", FILTER_STATUS},
+        {"{User defined", FILTER_STATUS},
+        {"<Capabilities", FILTER_STATUS},
         {"?APRS?", FILTER_QUERY},
         {")HOME!4903.50N/07201.75W>", FILTER_ITEM},
         {";HOME     *201208z4903.50N/07201.75W>", FILTER_OBJECT},
@@ -82,9 +134,59 @@ int main()
         {"}W1AW>APRS:>Portable station", FILTER_THIRDPARTY | FILTER_STATUS},
         {"}W1AW>APRS:T#001,042,000,000,000,000,00000000",
          FILTER_THIRDPARTY | FILTER_TELEMETRY},
+        {"#Peet Bros", FILTER_WX},
+        {"*Peet Bros", FILTER_WX},
+        {"Invalid", 0},
     };
     for (const auto &example : examples)
-        assert(pkgType(example.packet) == example.type);
+        checkBoth(example.packet, example.type);
+
+    checkWeatherOffsets();
+    checkBoth("!", FILTER_POSITION);
+    checkBoth(":", FILTER_MESSAGE);
+    checkBoth(";", FILTER_OBJECT);
+    checkBoth("}", FILTER_THIRDPARTY);
+    checkBoth("!rgPt", positionWx);
+    checkBoth(std::string("!rg\0Pt", 6), FILTER_POSITION);
+    checkBoth(std::string("!rgPt\0rest", 10), positionWx);
+    checkBoth(std::string("!rg\xffPt", 6), positionWx);
+    checkBoth(std::string("\xff", 1), 0);
+    checkBoth(std::string("\0!rgPt", 6), 0);
+    checkBoth(std::string("}W1AW\0>APRS:!rgPt", 17), FILTER_THIRDPARTY);
+    checkBoth(std::string("}W1AW>APRS:\0!rgPt", 17), FILTER_THIRDPARTY);
+
+    for (const char *prefix : {"PARM", "UNIT", "EQNS", "BITS"})
+    {
+        const std::string packet = std::string(":W1AW     :") + prefix;
+        checkBoth(packet, FILTER_TELEMETRY);
+        checkBoth(packet.substr(0, packet.size() - 1), FILTER_MESSAGE);
+        for (size_t i = 1; i < packet.size(); ++i)
+        {
+            std::string binary = packet;
+            binary[i] = '\0';
+            checkBoth(binary, FILTER_MESSAGE);
+        }
+    }
+
+    std::string object(37, 'x');
+    object[0] = ';';
+    object[36] = '_';
+    checkBoth(object, objectWx);
+    for (size_t i = 1; i < object.size(); ++i)
+    {
+        std::string binary = object;
+        binary[i] = '\0';
+        checkBoth(binary, FILTER_OBJECT);
+    }
+    checkBoth(object.substr(0, 36), FILTER_OBJECT);
+
+    std::string longPacket(244, 'x');
+    longPacket[0] = '!';
+    checkBoth(longPacket, FILTER_POSITION);
+    longPacket.replace(240, 4, "rgPt");
+    checkBoth(longPacket, positionWx);
+    longPacket[239] = '\0';
+    checkBoth(longPacket, FILTER_POSITION);
 
     std::puts("Packet classification and workspace reuse passed");
 }

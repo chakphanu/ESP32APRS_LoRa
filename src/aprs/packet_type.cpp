@@ -1,7 +1,17 @@
 #include "aprs/packet_type.h"
 #include <cstring>
 
+namespace
+{
+constexpr size_t unknownLength = SIZE_MAX;
+}
+
 uint16_t pkgType(const char *raw) noexcept
+{
+    return pkgType(raw, unknownLength);
+}
+
+uint16_t pkgType(const char *raw, size_t length) noexcept
 {
     uint16_t type = 0;
 
@@ -26,18 +36,21 @@ uint16_t pkgType(const char *raw) noexcept
     case '/':
     case '@':
     {
-        // The existing classifier examines offsets through body[25].
-        const size_t bodyLength = strnlen(body, 26);
+        const size_t bodyLength = length == unknownLength ? strnlen(body, 26) : length - 1;
         type |= FILTER_POSITION;
-        if ((packettype == '!' || packettype == '=') &&
-            ((bodyLength > 18 && body[18] == '_') ||
-             (bodyLength > 10 && body[10] == '_')))
-        {
-            type |= FILTER_WX;
-            break;
-        }
-        if ((bodyLength > 25 && body[25] == '_') ||
-            (bodyLength > 16 && body[16] == '_'))
+        // Check the earliest matching offset first: an embedded NUL that
+        // hides this candidate will also hide any later candidate.
+        const bool untimed = packettype == '!' || packettype == '=';
+        size_t weatherOffset = 0;
+        if (untimed && bodyLength > 10 && body[10] == '_')
+            weatherOffset = 10;
+        else if (bodyLength > 16 && body[16] == '_')
+            weatherOffset = 16;
+        else if (untimed && bodyLength > 18 && body[18] == '_')
+            weatherOffset = 18;
+        else if (bodyLength > 25 && body[25] == '_')
+            weatherOffset = 25;
+        if (weatherOffset && (length == unknownLength || !memchr(body, 0, weatherOffset)))
         {
             type |= FILTER_WX;
             break;
@@ -58,11 +71,12 @@ uint16_t pkgType(const char *raw) noexcept
         break;
     }
     case ':':
-        if (strnlen(body, 14) == 14 && body[9] == ':' &&
+        if ((length == unknownLength ? strnlen(body, 14) == 14 : length > 14) && body[9] == ':' &&
             (memcmp(body + 10, "PARM", 4) == 0 ||
              memcmp(body + 10, "UNIT", 4) == 0 ||
              memcmp(body + 10, "EQNS", 4) == 0 ||
-             memcmp(body + 10, "BITS", 4) == 0))
+             memcmp(body + 10, "BITS", 4) == 0) &&
+            (length == unknownLength || !memchr(body, 0, 9)))
         {
             type |= FILTER_TELEMETRY;
         }
@@ -81,7 +95,8 @@ uint16_t pkgType(const char *raw) noexcept
         break;
     case ';':
         type |= FILTER_OBJECT;
-        if (strnlen(body, 36) == 36 && body[35] == '_')
+        if ((length == unknownLength ? strnlen(body, 36) == 36 : length > 36) &&
+            body[35] == '_' && (length == unknownLength || !memchr(body, 0, 35)))
             type |= FILTER_WX;
         break;
     case ')':
@@ -94,7 +109,7 @@ uint16_t pkgType(const char *raw) noexcept
         if (ptr != NULL)
         {
             ptr++;
-            type |= pkgType(ptr);
+            type |= pkgType(ptr, length == unknownLength ? unknownLength : length - (ptr - raw));
         }
         break;
     }

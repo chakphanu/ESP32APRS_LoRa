@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stddef.h>
 #include <stdint.h>
 
 #define FILTER_ALL 0				// Packet is disable all packet
@@ -19,3 +20,7 @@
 // Classify the APRS information field using the firmware FILTER_* flags.
 // Keep the non-throwing contract visible to callers in other translation units.
 uint16_t pkgType(const char *raw) noexcept;
+
+// The byte count excludes the terminating NUL. Embedded NULs end the
+// information field for classification, just as in the C string overload.
+uint16_t pkgType(const char *raw, size_t length) noexcept;
