@@ -61,6 +61,7 @@
 #include "config_persistence.h"
 #include "network/ntp.h"
 #include "network/aprs_is.h"
+#include "network/link.h"
 
 #include "sensor.h"
 
@@ -395,7 +396,9 @@ extern fs::LITTLEFSFS LITTLEFS;
 struct pbuf_t aprs;
 ParseAPRS aprsParse;
 
-#include "network/link.inc"
+// Preserve the APRS-IS client constructor order in the application.
+fw::network::AprsIsLink fw::network::aprsClient;
+using fw::network::aprsClient;
 
 TinyGPSPlus gps;
 
@@ -2290,8 +2293,6 @@ void loop()
         // Serial.println(String(ESP.getFreeHeap()));
     }
 }
-
-#include "network/send.inc"
 
 #include "aprs/telemetry.inc"
 #include "aprs/path.inc"

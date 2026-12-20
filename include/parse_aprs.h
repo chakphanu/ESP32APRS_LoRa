@@ -446,4 +446,7 @@ class ParseAPRS {
 		int parse_aprs_wave(struct pbuf_t *pb, char const *input, unsigned int const input_len);
 };
 
+// Shared application parser, constructed in main.cpp.
+extern ParseAPRS aprsParse;
+
 #endif

@@ -1,59 +1,20 @@
-#include <atomic>
-#include <cassert>
-#include <cstdint>
-#include <string>
-#include <mutex>
-#include "aprs_is_session.h"
-#include "igate_identity.h"
-#define VERSION "1.0"
-#define VERSION_BUILD "x"
-#define pdMS_TO_TICKS(n) n
-using StaticSemaphore_t = std::mutex;
-using SemaphoreHandle_t = std::mutex *;
-constexpr int pdTRUE = 1, portMAX_DELAY = 1000;
-static auto xSemaphoreCreateMutexStatic(StaticSemaphore_t *m) { return m; }
-static bool busy;
-static int xSemaphoreTake(SemaphoreHandle_t m, int) { return !busy && m->try_lock(); }
-static void xSemaphoreGive(SemaphoreHandle_t m) { m->unlock(); }
-struct Settings {
-    bool igate_en = true;
-    char igate_mycall[10] = "HS5TQA";
-    char igate_filter[30] = "r/12/101/25";
-    int igate_ssid = 10, aprs_port = 14580;
-    char igate_host[21] = "mock";
-} config;
-static uint32_t now;
-static uint32_t millis() { return now; }
-struct Parse { unsigned passCode(const char *) { return 123; } } aprsParse;
-static std::string input, output;
-static bool online = false, accept = false, shortWrite = false;
-static int attempts;
-static size_t budget = SIZE_MAX;
-class WiFiClient {
-public:
-    bool connect(const char *, int, int) { ++attempts; return online = accept; }
-    void stop() { online = false; input.clear(); }
-    void setNoDelay(bool) {}
-    bool connected() { return online; }
-    int available() { return input.size(); }
-    int read() {
-        if (input.empty()) return -1;
-        int c = (unsigned char)input[0]; input.erase(0, 1); return c;
-    }
-    size_t write(const uint8_t *data, size_t len) {
-        assert(online);
-        if (shortWrite) --len;
-        if (len > budget) len = budget;
-        budget -= len;
-        output.append((const char *)data, len);
-        return len;
-    }
-    size_t write(const char *s) { return write((const uint8_t *)s, strlen(s)); }
-};
-using TaskHandle_t = int *;
-static int deleted;
-static void vTaskDelete(TaskHandle_t t) { assert(t); ++deleted; }
-#include "link.inc"
+#include "link.h"
+#include <Arduino.h>
+#include "parse_aprs.h"
+
+Settings config;
+uint32_t now;
+ParseAPRS aprsParse;
+std::string input, output;
+bool busy;
+bool online = false, accept = false, shortWrite = false;
+int attempts;
+size_t budget = SIZE_MAX;
+int deleted;
+
+using fw::network::AprsIsLink;
+AprsIsLink fw::network::aprsClient;
+
 // NetworkClient::write returns a byte count. Check every possible count
 // across the two calls (payload, CRLF), including a complete write.
 static void checkWriteCounts()

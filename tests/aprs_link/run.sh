@@ -3,6 +3,6 @@ set -eu
 cd "$(dirname "$0")/../.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-sed -n '/^class AprsIsLink$/,/^};/p' src/network/link.inc > "$tmp/link.inc"
-"${CXX:-c++}" -std=c++17 -Os -I"$tmp" -Iinclude tests/aprs_link/test.cpp -o "$tmp/link"
+"${CXX:-c++}" -std=c++17 -Os -DVERSION='"1.0"' -DVERSION_BUILD='"x"' \
+    -Itests/aprs_link/mock -Iinclude -Isrc/network src/network/link.cpp tests/aprs_link/test.cpp -o "$tmp/link"
 "$tmp/link"

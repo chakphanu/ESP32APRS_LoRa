@@ -1,3 +1,8 @@
+#include "main.h"
+#include "link.h"
+
+using fw::network::aprsClient;
+
 String sendIsAckMsg(String toCallSign, int msgId)
 {
     char str[250];
