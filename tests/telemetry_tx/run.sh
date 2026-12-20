@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Run from any directory. Optional argument: checkout containing the sources.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "${1:-$here/../..}" && pwd)
+build=$(mktemp -d)
+trap 'rm -rf "$build"' EXIT
+
+python3 "$here/stage.py" "$root" "$build"
+
+failed=0
+for slots in 5 10; do
+    for radio in single dual; do
+        flags=()
+        if [[ $slots == 10 ]]; then flags+=(-DBOARD_HAS_PSRAM); fi
+        if [[ $radio == dual ]]; then flags+=(-DRF2); fi
+        "${CXX:-g++}" -std=gnu++17 -O1 -pthread -fsanitize=address,undefined \
+            -fno-omit-frame-pointer -fno-sanitize-recover=all -no-pie \
+            -ffunction-sections -fdata-sections -Wl,--gc-sections \
+            -I"$build" -I"$here/mock" -I"$root/include" -I"$root/src" \
+            -I"$here/../tx_queue/mock" -I"$root/lib/LibAPRS_LoRa" \
+            "${flags[@]}" "$here/check.cpp" "$root/src/aprs/telemetry.cpp" \
+            "$root/src/aprs/tx.cpp" "$root/src/aprs/path.cpp" -o "$build/check"
+        if ! timeout 15 "$build/check"; then
+            failed=1
+        fi
+    done
+done
+exit "$failed"

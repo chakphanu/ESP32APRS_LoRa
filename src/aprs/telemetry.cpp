@@ -103,22 +103,8 @@ void sendTelemetry_0(char *raw, bool header)
     if (config.tlm0_2rf2)
         SendMode |= RF2_CHANNEL;
 #endif
-    pkgTxPush(str, strlen(str), 0, SendMode);
-
-#if 1
-    if (config.tlm0_2rf)
-    { // TLM SEND TO RF
-        SendMode |= RF_CHANNEL;
-        // char *rawP = (char *)malloc(rawData.length());
-        //  rawData.toCharArray(rawP, rawData.length());
-        // memcpy(rawP, rawData.c_str(), rawData.length());
-        pkgTxPush(str, strlen(str), 0, RF_CHANNEL);
-        // pushTxDisp(TXCH_RF, "TX DIGI POS", sts);
-        // free(rawP);
-    }
-    if (config.tlm0_2inet)
-        aprsWriteLine(str);
-#endif
+    if (SendMode)
+        pkgTxPush(str, strlen(str), 0, SendMode);
 }
 
 void sendTelemetry_trk(char *raw, int dly_ms)
