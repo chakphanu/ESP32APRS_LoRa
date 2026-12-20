@@ -21,6 +21,7 @@
 // #include <SPIFFS.h>
 
 #include <AX25.h>
+#include "aprs/packet.h"
 #include "digi_history.h"
 #include "weather.h"
 // #include "EEPROM.h"
@@ -511,7 +512,6 @@ int tlmListUpdate(struct pbuf_t *aprs, const char *name);
 // void powerSave();
 // void powerWakeup();
 // bool powerStatus();
-int packet2Raw(String &tnc2, AX25Msg &Packet);
 //bool waitResponse(String &data, String rsp = "\r\n", uint32_t timeout = 1000);
 //String sendIsAckMsg(String toCallSign, char *msgId);
 bool pkgTxPush(const char *info, size_t len, int dly, uint8_t Ch, const DigiKey *digi = nullptr);

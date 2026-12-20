@@ -171,12 +171,27 @@ pkgListType getPkgList(int idx)
     return ret;
 }
 
+// History owns its copy. Keep the original entry intact if resizing fails.
+static bool storePacketLine(pkgListType &entry, const char *raw)
+{
+    const size_t bytes = strlen(raw) + 1;
+    if (!entry.raw || entry.length != bytes)
+    {
+        char *next = static_cast<char *>(realloc(entry.raw, bytes));
+        if (!next)
+            return false;
+        entry.raw = next;
+    }
+    memcpy(entry.raw, raw, bytes);
+    entry.length = bytes;
+    return true;
+}
+
 // rf holds the RF info captured with the frame in the receive queue; when NULL
 // (INET/external TNC callers) the rssi/snr/freqErr/rfch globals are used.
-int pkgListUpdate(char *call, char *raw, uint16_t type, bool channel, const rfRxInfoType *rf = NULL)
+int pkgListUpdate(const char *call, const char *raw, uint16_t type, bool channel, const rfRxInfoType *rf = NULL)
 {
-    size_t len;
-    if (*call == 0)
+    if (!pkgList || *call == 0)
     {
         log_d("call Fail!");
         return -1;
@@ -214,7 +229,7 @@ int pkgListUpdate(char *call, char *raw, uint16_t type, bool channel, const rfRx
     if (type & FILTER_ITEM)
     {
         int x = 0;
-        char *body = strchr(raw, ':');
+        const char *body = strchr(raw, ':');
         if (body != NULL)
         {
             body += 2;
@@ -237,7 +252,7 @@ int pkgListUpdate(char *call, char *raw, uint16_t type, bool channel, const rfRx
     else if (type & FILTER_OBJECT)
     {
         int x = 0;
-        char *body = strchr(raw, ':');
+        const char *body = strchr(raw, ':');
         // log_d("body=%s",body);
         if (body != NULL)
         {
@@ -264,7 +279,7 @@ int pkgListUpdate(char *call, char *raw, uint16_t type, bool channel, const rfRx
         i = pkgList_Find(callsign, type);
     }
 
-    if (i > PKGLISTSIZE)
+    if (i >= PKGLISTSIZE)
     {
         psramBusy = false;
         log_d("pkgListSize>%d", PKGLISTSIZE);
@@ -275,6 +290,8 @@ int pkgListUpdate(char *call, char *raw, uint16_t type, bool channel, const rfRx
     { // Found call in old pkg
         if ((channel == 1) || (channel == pkgList[i].channel))
         {
+            if (!storePacketLine(pkgList[i], raw))
+                return -1;
             pkgStored = true;
             pkgList[i].time = time(NULL);
             pkgList[i].pkg++;
@@ -297,37 +314,22 @@ int pkgListUpdate(char *call, char *raw, uint16_t type, bool channel, const rfRx
                 pkgList[i].snr = 0;
                 pkgList[i].freqErr = 0;
             }
-            len = strlen(raw);
-            pkgList[i].length = len + 1;
-            if (pkgList[i].raw != NULL)
-            {
-                pkgList[i].raw = (char *)realloc(pkgList[i].raw, pkgList[i].length);
-            }
-            else
-            {
-                pkgList[i].raw = (char *)calloc(pkgList[i].length, sizeof(char));
-            }
-            if (pkgList[i].raw)
-            {
-                memset(pkgList[i].raw, 0, pkgList[i].length);
-                memcpy(pkgList[i].raw, raw, len);
-                pkgList[i].raw[len] = 0;
 #if (CORE_DEBUG_LEVEL > 0)
-                log_d("Update: pkgList_idx=%d callsign:%s object:%s", i, callsign, object);
+            log_d("Update: pkgList_idx=%d callsign:%s object:%s", i, callsign, object);
 #endif
-            }
         }
     }
     else
     {
         i = pkgListOld(); // Search free in array
-        if (i > PKGLISTSIZE || i < 0)
+        if (i >= PKGLISTSIZE || i < 0)
         {
             psramBusy = false;
             log_d("pkgListSize>%d", PKGLISTSIZE);
             return -1;
         }
-        // memset(&pkgList[i], 0, sizeof(pkgListType));
+        if (!storePacketLine(pkgList[i], raw))
+            return -1;
         pkgStored = true;
         pkgList[i].channel = channel;
         pkgList[i].time = time(NULL);
@@ -359,25 +361,9 @@ int pkgListUpdate(char *call, char *raw, uint16_t type, bool channel, const rfRx
         // strcpy(pkgList[i].calsign, callsign);
         memset(pkgList[i].calsign, 0, sizeof(pkgList[i].calsign));
         memcpy(pkgList[i].calsign, callsign, strlen(callsign));
-        len = strlen(raw);
-        pkgList[i].length = len + 1;
-        if (pkgList[i].raw != NULL)
-        {
-            pkgList[i].raw = (char *)realloc(pkgList[i].raw, pkgList[i].length);
-        }
-        else
-        {
-            pkgList[i].raw = (char *)calloc(pkgList[i].length, sizeof(char));
-        }
-        if (pkgList[i].raw)
-        {
-            memset(pkgList[i].raw, 0, pkgList[i].length);
-            memcpy(pkgList[i].raw, raw, len);
-            pkgList[i].raw[len] = 0;
 #if (CORE_DEBUG_LEVEL > 0)
-            log_d("New: pkgList_idx=%d callsign:%s object:%s", i, callsign, object);
+        log_d("New: pkgList_idx=%d callsign:%s object:%s", i, callsign, object);
 #endif
-        }
     }
     /* Telemetry data (T#...), telemetry definitions (:PARM./:UNIT./:EQNS./:BITS.)
      * and Base-91 telemetry embedded in a comment update the telemetry table.

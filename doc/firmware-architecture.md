@@ -101,7 +101,7 @@ src/
 |---|---|---|
 | `app` | `diag.inc` | อ่าน stack watermark ของ task จาก handle ที่ application สร้าง |
 | `aprs` | `packet_type.cpp`, `encoding.cpp`, `parse_aprs.cpp` | จำแนก packet, จัดรูปแบบ Base91 และพิกัด และถอดข้อมูล APRS |
-| `aprs` | `rx.inc`, `tx.inc`, `raw.inc`, `packet.inc` | สแนปช็อตข้อมูลรับ, คิวส่งและ mutex, ประวัติ Digi ระยะสั้น, บัฟเฟอร์ raw และการประกอบ TNC2 |
+| `aprs` | `rx.inc`, `tx.inc`, `raw.inc`, `packet.cpp` | สแนปช็อตข้อมูลรับ, คิวส่งและ mutex, ประวัติ Digi ระยะสั้น, บัฟเฟอร์ raw และการประกอบ TNC2 |
 | `aprs` | `list.inc`, `telemetry_store.inc`, `telemetry.inc` | จัดการประวัติสถานีและตาราง telemetry ที่จองครั้งเดียวใน `setup()` และประกอบ telemetry |
 | `aprs` | `beacon.inc`, `comp.inc`, `position.inc`, `status.inc`, `path.inc`, `weather_report.inc` | การตัดสินใจส่ง beacon, การบีบอัดพิกัดและ Mic-E, ข้อความตำแหน่งและรายงาน |
 | `aprs` | `digirepeater.cpp`, `igate.cpp` | ตัดสินเส้นทาง Digi และการส่งต่อระหว่าง RF กับ APRS-IS |
@@ -127,12 +127,24 @@ src/
   `network/link.inc` เก็บ handshake และการรับข้อมูลใน network task ตามเดิม
 - `include/commands/text.h` และ `include/radio/power.h` ให้ส่วนอื่นใช้ฟังก์ชันข้อความและกำลังส่ง
   โดยไม่ต้องดึง application ทั้งหมดเข้ามา header เดิมยังส่งต่อคำประกาศเพื่อรักษาความเข้ากันได้
-- `aprs/encoding.h` เป็น header ภายในสำหรับการเข้ารหัส telemetry ส่วน `packet2Raw()`
-  และการบีบอัดตำแหน่งยังคอมไพล์ร่วมกับผู้เรียก การทดลองแยกทั้งหมดไปเป็นอีก translation unit
+- `aprs/encoding.h` เป็น header ภายในสำหรับการเข้ารหัส telemetry ในระยะที่สอง `packet2Raw()`
+  และการบีบอัดตำแหน่งคอมไพล์ร่วมกับผู้เรียก การทดลองแยกทั้งหมดไปเป็นอีก translation unit
   เปลี่ยนจำนวน jump ใน packet conversion และเพิ่มการเรียกตัวทำลาย `String` ใน tracker บางบอร์ด
 - การจัดวางไฟล์อาจเปลี่ยนลำดับที่ linker วาง global object แม้ตัวฟังก์ชันเหมือนเดิม
   เมื่อย้ายไฟล์ที่มี `RTC_DATA_ATTR` ตรวจที่อยู่จริงของ `msgID`, ตัวนับและตารางจาก ELF
   และตรวจลำดับการเริ่มต้น `main.cpp` กับ `webservice.cpp` ใน linker map เสมอ
+
+## ระยะที่สาม การใช้พื้นที่ TNC2 ร่วมภายใน task เดียว
+
+`taskAPRS` จอง workspace หนึ่งชุดก่อนเข้า loop เรียก `packet2Raw()` ผ่าน
+`include/aprs/packet.h` และ `src/aprs/packet.cpp` เมื่อรับเฟรมและเมื่อจัดเส้นทาง Digi ใหม่
+ขั้นที่ใช้ pointer จาก `String::c_str()` ต้องอ่านจบก่อนแก้ข้อความหรือใช้พื้นที่เดิมอีกครั้ง
+คิวส่ง คิวจอ และประวัติถือข้อมูลแยกกัน คงทาง KISS ที่ใช้เฟรมต้นฉบับเมื่อไม่มีข้อความ TNC2
+ประวัติเปลี่ยนขนาดเฉพาะเมื่อจำเป็น ห้ามแทนที่ metadata จนกว่าจะเก็บสำเนาข้อความได้
+
+ดู [การเปรียบเทียบ RAII](benchmarks/t-beam-1w-raii-876798a.md) และ
+[ผลก่อนและหลังแยกตัวแปลง](benchmarks/t-beam-1w-phase3.md)
+การลดสำเนานี้ไม่แก้ปัญหา shared state ของประวัติหรือ `lastPkgRaw` ระหว่าง task
 
 ### ระยะถัดไป
 

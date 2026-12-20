@@ -1490,7 +1490,6 @@ int pkgCount = 0;
 #include "aprs/position.inc"
 #include "aprs/status.inc"
 #include "aprs/weather_report.inc"
-#include "aprs/packet.inc"
 #include "board/led.inc"
 
 long sendTimer = 0;
@@ -2621,6 +2620,10 @@ void taskAPRS(void *pvParameters)
 
     tx_interval = config.trk_interval;
     initInterval = true;
+    // Only taskAPRS owns this scratch line. Queues and history keep their own copies.
+    String tnc2;
+    if (!tnc2.reserve(fw::aprs::tnc2Capacity))
+        log_w("TNC2 reserve failed, growing the buffer on demand");
     AFSKInitAct = true;
     WxIntervalAvg = millis() + (600 * 1000);
     WxInterval = millis() + (config.wx_interval * 1000);
@@ -3084,10 +3087,10 @@ void taskAPRS(void *pvParameters)
         bool newDigiPkg = false;
         if (rxPkgType inPkg; rxQueue && xQueueReceive(rxQueue, &inPkg, 0) == pdPASS)
         {
-            String tnc2 = "";
             prepareRxMessage(incomingPacket, inPkg);
             const rfRxInfoType rxInfo = inPkg.rf;
-            packet2Raw(tnc2, incomingPacket);
+            // A short frame may still be valid for KISS or RF forwarding.
+            const bool hasTnc2 = packet2Raw(tnc2, incomingPacket) > 0;
             newIGatePkg = true;
             newDigiPkg = true;
             if (config.ext_tnc_enable)
@@ -3118,7 +3121,7 @@ void taskAPRS(void *pvParameters)
                             Serial.write(pkg, sz);
                         }
                     }
-                    else if (config.ext_tnc_mode == 2)
+                    else if (hasTnc2 && config.ext_tnc_mode == 2)
                     {
                         // TNC2
                         if (config.ext_tnc_channel == 1)
@@ -3146,19 +3149,17 @@ void taskAPRS(void *pvParameters)
             if (config.bt_master)
             { // Output TNC2RAW to BT Serial
               // SerialBT.println(tnc2);
-                if (config.bt_mode == 1 || config.bt_mode == 3)
+                if (hasTnc2 && (config.bt_mode == 1 || config.bt_mode == 3))
                 {
-                    char *rawP = (char *)malloc(tnc2.length());
-                    memcpy(rawP, tnc2.c_str(), tnc2.length());
+                    const auto *bytes = reinterpret_cast<const uint8_t *>(tnc2.c_str());
 #if defined(CONFIG_IDF_TARGET_ESP32) && !defined(CONFIG_IDF_TARGET_ESP32C6)
-                    SerialBT.write((uint8_t *)rawP, tnc2.length());
+                    SerialBT.write(bytes, tnc2.length());
 #else
                     if (NuSerial.isConnected())
                     {
-                        NuSerial.write((uint8_t *)rawP, tnc2.length());
+                        NuSerial.write(bytes, tnc2.length());
                     }
 #endif
-                    free(rawP);
                 }
                 else if (config.bt_mode == 2)
                 { // KISS
@@ -3177,49 +3178,38 @@ void taskAPRS(void *pvParameters)
 #endif
 
 #ifdef MQTT
-            if (config.en_mqtt && clientMQTT.connected() && (config.mqtt_topic_flag & MQTT_TOPIC_TNC))
+            if (hasTnc2 && config.en_mqtt && clientMQTT.connected() && (config.mqtt_topic_flag & MQTT_TOPIC_TNC))
             {
                 log_d("Publish MQTT Topic: %s Payload: %s", config.mqtt_topic, tnc2.c_str());
                 clientMQTT.publish(config.mqtt_topic, tnc2.c_str());
             }
 #endif
 
-            log_d("RX: %s", tnc2.c_str());
-
-            // SerialBT.println(tnc2);
-            uint16_t type = pkgType((char *)incomingPacket.info);
-            if (!(type & FILTER_THIRDPARTY))
+            if (hasTnc2)
             {
-                char call[11];
-                if (incomingPacket.src.ssid > 0)
-                    snprintf(call, sizeof(call), "%s-%d", incomingPacket.src.call, incomingPacket.src.ssid);
-                else
-                    snprintf(call, sizeof(call), "%s", incomingPacket.src.call);
-
-                char *rawP = (char *)calloc(tnc2.length() + 1, sizeof(char));
-                if (rawP)
+                log_d("RX: %s", tnc2.c_str());
+                const uint16_t type = pkgType(reinterpret_cast<const char *>(incomingPacket.info));
+                if (!(type & FILTER_THIRDPARTY))
                 {
-                    memset(rawP, 0, tnc2.length() + 1);
-                    memcpy(rawP, tnc2.c_str(), tnc2.length());
-                    int idx = pkgListUpdate(call, rawP, type, 0, &rxInfo);
+                    char call[11];
+                    if (incomingPacket.src.ssid > 0)
+                        snprintf(call, sizeof(call), "%s-%d", incomingPacket.src.call, incomingPacket.src.ssid);
+                    else
+                        snprintf(call, sizeof(call), "%s", incomingPacket.src.call);
 
+                    const int idx = pkgListUpdate(call, tnc2.c_str(), type, 0, &rxInfo);
 #if defined OLED || defined ST7735_160x80
                     if (idx >= 0 && config.rx_display && config.dispRF && (type & config.dispFilter))
-                        pushRxDisp(rawP, tnc2.length());
+                        pushRxDisp(tnc2.c_str(), tnc2.length());
 #endif
-                    free(rawP);
                 }
-            }
-            if (config.msg_enable && (type & FILTER_MESSAGE))
-            {
-                handleIncomingAPRS(tnc2);
-            }
+                if (config.msg_enable && (type & FILTER_MESSAGE))
+                    handleIncomingAPRS(tnc2);
 
-            lastPkg = true;
-            lastPkgRaw = tnc2;
-            handle_ws();
-            // ESP_BT.println(tnc2);
-            tnc2.clear();
+                lastPkg = true;
+                lastPkgRaw = tnc2;
+                handle_ws();
+            }
         }
 
         // IGate Process
@@ -3738,19 +3728,19 @@ void taskAPRS(void *pvParameters)
                             }
                         }
 
-                        String digiPkg;
-                        packet2Raw(digiPkg, incomingPacket);
-                        log_d("DIGI_REPEAT: %s", digiPkg.c_str());
-                        log_d("DIGI delay=%d ms.", digiDelay);
-                        if (pkgTxPush(digiPkg.c_str(), digiPkg.length(), digiDelay, RF_CHANNEL, &key))
+                        // The receive consumers have finished. Format the updated path in place.
+                        const int length = packet2Raw(tnc2, incomingPacket);
+                        if (length > 0 && pkgTxPush(tnc2.c_str(), length, digiDelay, RF_CHANNEL, &key))
                         {
+                            log_d("DIGI_REPEAT: %s", tnc2.c_str());
+                            log_d("DIGI delay=%d ms.", digiDelay);
                             status.digiCount++;
 #if defined OLED || defined ST7735_160x80
                             sprintf(sts, "--src call--\n%s\nDelay: %dms.", incomingPacket.src.call, digiDelay);
                             pushTxDisp(TXCH_DIGI, "DIGI REPEAT", sts);
 #endif
                         }
-                        else if (digiPkg.length() < sizeof(txQueue[0].Info))
+                        else if (tnc2.length() < sizeof(txQueue[0].Info))
                             status.dropCount++;
                     }
                 }
