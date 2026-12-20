@@ -53,6 +53,7 @@
 #include <ModbusMaster.h>
 
 #include "handleATCommand.h"
+#include "config_persistence.h"
 
 #include "sensor.h"
 
@@ -768,6 +769,8 @@ void setup()
         defaultConfig();
         saveConfiguration("/default.cfg", config);
     }
+    if (!fw::settings::initialize())
+        log_e("Configuration persistence unavailable");
 
     // A hardware reset from the EN pin is reported as a power-on reset. Force
     // the soft-AP on for this boot only so the device stays reachable, while
@@ -1432,14 +1435,18 @@ void setup()
     // if (config.ext_tnc_enable || (config.wx_en && (config.wx_channel > 0 && config.wx_channel < 4)))
     if (config.ext_tnc_enable)
     {
-        xTaskCreatePinnedToCore(
+        if (xTaskCreatePinnedToCore(
             taskSerial,        /* Function to implement the task */
             "taskSerial",      /* Name of the task */
             STACK_TASK_SERIAL, /* Stack size in byte (ESP-IDF) */
             NULL,              /* Task input parameter */
             6,                 /* Priority of the task */
             &taskSerialHandle, /* Task handle. */
-            0);                /* Core where the task should run */
+            0) != pdPASS)      /* Core where the task should run */
+        {
+            taskSerialHandle = nullptr;
+            log_e("Failed to create serial task");
+        }
     }
 
     pinMode(BOOT_PIN, INPUT_PULLUP);
@@ -1518,6 +1525,7 @@ volatile bool systemRebootPending = false;
 // a bare esp_restart() looks like a random reboot.
 void systemRestart(const char *reason)
 {
+    fw::settings::pauseForShutdown();
     log_e("System restart: %s", reason);
     systemRebootPending = true;
     delay(200); // let the UART drain before the reset
@@ -1545,6 +1553,7 @@ void msgBox(String msg)
 
 void loop()
 {
+    fw::settings::service();
     const uint32_t maintenanceNowMs = millis();
     if (maintenanceTimer.due(maintenanceNowMs))
     {
@@ -1651,6 +1660,7 @@ void loop()
                 esp_deep_sleep_start();
             }
         }
+        fw::settings::service();
 #endif
 #ifdef APRS_LORA_HT
         // VBat = (double)analogReadMilliVolts(3) / 595.24F;
@@ -1759,7 +1769,9 @@ void loop()
         else
             sprintf(morse, "E ");
     }
+    fw::settings::service();
     flash_morse_text(morse, strlen(morse));
+    fw::settings::service();
 #endif
 
     vTaskDelay(10 / portTICK_PERIOD_MS);
@@ -1799,6 +1811,7 @@ void loop()
                 msgBox("GPS SWAP");
                 while (digitalRead(BOOT_PIN) == LOW)
                 {
+                    fw::settings::service();
                     delay(100);
                 }
             }
@@ -1807,34 +1820,40 @@ void loop()
                 msgBox("POWER OFF");
                 while (digitalRead(BOOT_PIN) == LOW)
                 {
+                    fw::settings::service();
                     delay(100);
                 }
+                fw::settings::pauseForShutdown();
                 PowerOff();
                 esp_deep_sleep_start();
             }
             else if (curTab == 6) // Wifi display
             {
-                if (!taskNetworkHandle || !networkIdle.exchange(false))
-                    msgBox("WiFi BUSY");
-                else if (manualWiFi)
                 {
-                    manualWiFi = false;
-                    msgBox("WiFi OFF");
-                    vTaskSuspend(taskNetworkHandle);
-                    networkIdle = true;
-                    WiFi.disconnect(true); // Disconnect from the network
-                    WiFi.persistent(false);
-                    WiFi.mode(WIFI_OFF); // Switch WiFi off
-                }
-                else
-                {
-                    manualWiFi = true;
-                    msgBox("WiFi ON");
-                    networkIdle = true;
-                    vTaskResume(taskNetworkHandle);
+                    const fw::settings::Pause pause;
+                    if (!pause || !taskNetworkHandle || !networkIdle.exchange(false))
+                        msgBox("WiFi BUSY");
+                    else if (manualWiFi)
+                    {
+                        manualWiFi = false;
+                        msgBox("WiFi OFF");
+                        vTaskSuspend(taskNetworkHandle);
+                        networkIdle = true;
+                        WiFi.disconnect(true); // Disconnect from the network
+                        WiFi.persistent(false);
+                        WiFi.mode(WIFI_OFF); // Switch WiFi off
+                    }
+                    else
+                    {
+                        manualWiFi = true;
+                        msgBox("WiFi ON");
+                        networkIdle = true;
+                        vTaskResume(taskNetworkHandle);
+                    }
                 }
                 while (digitalRead(BOOT_PIN) == LOW)
                 {
+                    fw::settings::service();
                     delay(100);
                 }
             }
@@ -1843,6 +1862,7 @@ void loop()
                 msgBox("MANUAL TX");
                 while (digitalRead(BOOT_PIN) == LOW)
                 {
+                    fw::settings::service();
                     delay(100);
                 }
                 EVENT_TX_POSITION = 6;
@@ -1921,7 +1941,12 @@ void loop()
                 if (queTxDisp.pop(&txs))
                 {
                     dispTxWindow(txs);
-                    delay(1000);
+                    const unsigned long displayStart = millis();
+                    while (millis() - displayStart < 1000)
+                    {
+                        fw::settings::service();
+                        delay(100);
+                    }
                     // if (menuSel == 0)
                     //     curTabOld = curTab + 1;
                 }
@@ -2015,7 +2040,9 @@ void loop()
 #endif
 
         #ifdef SDCARD
+        fw::settings::service();
         checkSDCard(); // ตรวจสอบการเสียบ/ถอด SD Card อัตโนมัติ
+        fw::settings::service();
         #endif
 
     // Tick one secound
@@ -2104,6 +2131,12 @@ void loop()
                     save_act = false;
                     if (!save_mode)
                     {
+                        const fw::settings::Pause pause;
+                        if (!pause)
+                        {
+                            save_act = true;
+                            return;
+                        }
                         if (taskNetworkHandle && !networkIdle.exchange(false))
                         {
                             save_act = true;
@@ -2231,6 +2264,9 @@ void loop()
             {
                 if ((Sleep_Activate == ACTIVATE_OFF) && (millis() > StandByTick) && txIdle())
                 {
+                    const fw::settings::Pause pause;
+                    if (!pause)
+                        return;
                     log_d("System to SLEEP Mode %d Sec", config.pwr_sleep_interval);
                     // radioSleep();
                     // esp_deep_sleep_enable_gpio_wakeup(BIT(DEFAULT_WAKEUP_PIN), DEFAULT_WAKEUP_LEVEL));

@@ -3,6 +3,7 @@
 #include "radio_commands.h"
 #include <utility>
 #include "config.h"
+#include "config_persistence.h"
 #include "main.h"
 #include <WiFi.h>
 
@@ -40,7 +41,7 @@ String handleATCommand(String cmd)
 
     if(cmd == "AT+SAVECONFIG")
     {
-        if(saveConfiguration("/default.cfg", config))
+        if(fw::settings::save())
         {
             return "Configuration Saved";
         }
@@ -61,9 +62,6 @@ String handleATCommand(String cmd)
             return "Failed to Load Configuration";
         }
     }
-
-    if (auto reply = fw::at::radioCommand(fw::at::parse(cmd.c_str()), config))
-        return std::move(*reply);
 
     if(cmd == "AT+WIFI_DISCONNECT")
     {
@@ -109,14 +107,33 @@ String handleATCommand(String cmd)
         return scanResult;
     }
 
+    if (cmd == "AT+TIME?")
+    {
+        struct tm tmstruct;
+        char strTime[20];
+        tmstruct.tm_year = 0;
+        getLocalTime(&tmstruct, 100);
+        sprintf(strTime, "%d-%02d-%02d %02d:%02d:%02d", (tmstruct.tm_year) + 1900, (tmstruct.tm_mon) + 1, tmstruct.tm_mday, tmstruct.tm_hour, tmstruct.tm_min, tmstruct.tm_sec);
+        return String(strTime);
+    }
+
+    fw::settings::Edit edit;
+    if (!edit)
+        return "ERR";
+
+    if (auto reply = fw::at::radioCommand(fw::at::parse(cmd.c_str()), config))
+        return std::move(*reply);
+
     if (cmd == "AT+WIFI?")
     {
+        const auto wifiMode = config.wifi_mode;
+        edit.unlock();
         String mode = "";
-        if (config.wifi_mode == WIFI_AP)
+        if (wifiMode == WIFI_AP)
             mode = "AP";
-        else if (config.wifi_mode == WIFI_STA)
+        else if (wifiMode == WIFI_STA)
             mode = "STA";
-        else if (config.wifi_mode == WIFI_AP_STA)
+        else if (wifiMode == WIFI_AP_STA)
             mode = "AP+STA";
         else
             mode = "OFF";
@@ -140,16 +157,7 @@ String handleATCommand(String cmd)
         return mode;
     }
 
-    if (cmd == "AT+TIME?")
-    {
-        struct tm tmstruct;
-        char strTime[20];
-        tmstruct.tm_year = 0;
-        getLocalTime(&tmstruct, 100);
-        sprintf(strTime, "%d-%02d-%02d %02d:%02d:%02d", (tmstruct.tm_year) + 1900, (tmstruct.tm_mon) + 1, tmstruct.tm_mday, tmstruct.tm_hour, tmstruct.tm_min, tmstruct.tm_sec);
-        return String(strTime);
-    }
-    else if (cmd.startsWith("AT+TIME="))
+    if (cmd.startsWith("AT+TIME="))
     {
         cmd.remove(0, 8);
         cmd.replace("\"", "");
@@ -174,6 +182,7 @@ String handleATCommand(String cmd)
         timeinfo.Second = ss;
         time_t timeStamp = makeTime(timeinfo);
         time_t rtc = timeStamp - (config.timeZone * 3600);
+        edit.unlock();
         timeval tv = {rtc, 0};
         timezone tz = {(0) + DST_MN, 0};
         settimeofday(&tv, &tz);

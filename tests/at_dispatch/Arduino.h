@@ -8,6 +8,7 @@
 #include <ctime>
 #include <sys/time.h>
 #include "WString.h"
+#include "config_persistence.h"
 
 #define HEX 16
 #define log_d(...) ((void)0)
@@ -20,4 +21,7 @@ struct MockESP
 
 inline MockESP ESP;
 
-inline void delay(unsigned long) { std::abort(); }
+inline void delay(unsigned long ms)
+{
+    assert(!fw::settings::editLocked && ms == 3000);
+}

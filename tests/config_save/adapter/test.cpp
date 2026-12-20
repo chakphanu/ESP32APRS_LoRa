@@ -3,6 +3,7 @@
 #include "save_slot.h"
 #include "esp_heap_caps.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 
 #include <atomic>
 #include <functional>
@@ -14,6 +15,10 @@ static_assert(!std::is_copy_constructible<Edit>::value);
 static_assert(!std::is_copy_assignable<Edit>::value);
 static_assert(!std::is_move_constructible<Edit>::value);
 static_assert(!std::is_move_assignable<Edit>::value);
+static_assert(!std::is_copy_constructible<Pause>::value);
+static_assert(!std::is_copy_assignable<Pause>::value);
+static_assert(!std::is_move_constructible<Pause>::value);
+static_assert(!std::is_move_assignable<Pause>::value);
 
 Configuration config;
 
@@ -330,6 +335,122 @@ static void testPauseAndResume()
     assert(writes == before + 1);
 }
 
+static void testPauseGuard()
+{
+    const unsigned before = writes;
+    Producer producer(610);
+    mock::waitFor(&StaticSemaphore_t::finiteWaiting);
+    {
+        const Pause pause;
+        assert(!pause);
+    }
+    setWrite(610, true);
+    service();
+    producer.join(true);
+
+    {
+        const Pause pause;
+        assert(pause);
+        {
+            const Pause nested;
+            assert(!nested);
+        }
+        Producer rejected(611);
+        rejected.join(false);
+        assert(!save());
+    }
+    setWrite(611, true);
+    assert(save());
+    assert(writes == before + 2);
+}
+
+struct Restarted {};
+static volatile bool systemRebootPending = false;
+
+static void log_e(const char *, const char *) {}
+static void delay(unsigned ms)
+{
+    assert(!mock::ownsDataLock && ms == 200);
+}
+static void esp_restart()
+{
+    assert(systemRebootPending && !mock::ownsDataLock);
+    throw Restarted{};
+}
+
+#include "restart.inc"
+
+static void invokeRestart()
+{
+    try
+    {
+        systemRestart("test");
+        assert(false);
+    }
+    catch (const Restarted &)
+    {
+    }
+}
+
+static void testRestartWhilePending(bool fromLoop)
+{
+    const unsigned before = writes;
+    Producer producer(700);
+    mock::waitFor(&StaticSemaphore_t::finiteWaiting);
+    setWrite(700, true);
+    mock::delayed = false;
+    systemRebootPending = false;
+    if (fromLoop)
+    {
+        invokeRestart();
+    }
+    else
+    {
+        std::atomic<bool> restarted{false};
+        std::thread restarting([&] {
+            invokeRestart();
+            restarted = true;
+        });
+        while (!mock::delayed && !restarted)
+            std::this_thread::yield();
+        assert(!restarted && mock::delayed);
+        while (!restarted)
+        {
+            service();
+            std::this_thread::yield();
+        }
+        restarting.join();
+    }
+
+    assert(writes == before + 1);
+    producer.join(true);
+    assert(!save());
+    assert(resume());
+}
+
+static void testRestartWhilePaused()
+{
+    mock::delayed = false;
+    systemRebootPending = false;
+    std::atomic<bool> restarted{false};
+    std::thread restarting;
+    {
+        const Pause pause;
+        assert(pause);
+        restarting = std::thread([&] {
+            invokeRestart();
+            restarted = true;
+        });
+        while (!mock::delayed && !restarted)
+            std::this_thread::yield();
+        assert(!restarted && mock::delayed);
+    }
+    restarting.join();
+    assert(restarted);
+    assert(!save());
+    assert(resume());
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 2);
@@ -370,6 +491,7 @@ int main(int argc, char **argv)
         assert(writes == 0);
         assert(pauseIfIdle());
         assert(resume());
+        invokeRestart();
     }
     else
     {
@@ -391,6 +513,10 @@ int main(int argc, char **argv)
         testTimeoutRacesWithCompletion(true);
         testTimeoutRacesWithCompletion(false);
         testPauseAndResume();
+        testPauseGuard();
+        testRestartWhilePending(true);
+        testRestartWhilePending(false);
+        testRestartWhilePaused();
         assert(psramAllocations + internalAllocations == allocations);
     }
 

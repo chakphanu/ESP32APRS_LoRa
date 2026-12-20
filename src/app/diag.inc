@@ -10,6 +10,7 @@ void logTaskStacks()
         TaskHandle_t handle;
         uint32_t size;
     } tasks[] = {
+        {"LOOP", xTaskGetCurrentTaskHandle(), getArduinoLoopTaskStackSize()},
         {"APRS", taskAPRSHandle, STACK_TASK_APRS},
         {"NET", taskNetworkHandle, STACK_TASK_NETWORK},
         {"SENSOR", taskSensorHandle, STACK_TASK_SENSOR},

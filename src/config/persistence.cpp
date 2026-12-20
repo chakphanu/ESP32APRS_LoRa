@@ -177,4 +177,13 @@ bool resume()
     return lock && slot->resume();
 }
 
+void pauseForShutdown()
+{
+    while (!pauseIfIdle())
+    {
+        service();
+        vTaskDelay(1);
+    }
+}
+
 } // namespace fw::settings

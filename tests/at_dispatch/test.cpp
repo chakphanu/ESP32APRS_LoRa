@@ -2,6 +2,7 @@
 #include "config.h"
 #include "handleATCommand.h"
 #include "WiFi.h"
+#include "main.h"
 #include "stdlib_noniso.h"
 
 Configuration config;
@@ -21,12 +22,16 @@ extern "C" char *utoa(unsigned int value, char *out, int base)
     return ultoa(value, out, base);
 }
 
-bool saveConfiguration(const char *filename, const Configuration &settings)
+bool saveConfiguration(const char *, const Configuration &)
 {
-    assert(!strcmp(filename, "/default.cfg"));
-    assert(&settings == &config);
+    std::abort();
+}
+
+bool fw::settings::save()
+{
+    assert(!editLocked);
     ++saveCalls;
-    return saveSucceeds;
+    return editAvailable && saveSucceeds;
 }
 
 bool loadConfiguration(const char *, Configuration &)
@@ -89,6 +94,7 @@ static void expect(const String &command, const char *expected)
 {
     const Configuration before = config;
     const String actual = handleATCommand(command);
+    assert(!fw::settings::editLocked);
     if (actual != expected)
     {
         fprintf(stderr, "%s: expected [%s], received [%s]\n", command.c_str(), expected, actual.c_str());
@@ -106,9 +112,12 @@ static void expect(const String &command, const char *expected)
 template<typename T, typename V>
 static void setting(const char *name, const char *input, const char *output, const T &field, V value)
 {
+    const unsigned before = fw::settings::editAcquisitions;
     expect(String(name) + "=" + input, "OK");
+    assert(fw::settings::editAcquisitions == before + 1);
     assert(field == static_cast<T>(value));
     expect(String(name) + "?", output);
+    assert(fw::settings::editAcquisitions == before + 2);
 }
 
 static void testSecondaryRadio()
@@ -234,10 +243,13 @@ static void testDispatch()
     expect("AT+WIFI_CONNECT", "WiFi Reconnecting");
     expect("AT+WIFI_STATUS?", "WiFi Status: Connected");
     config.wifi_mode = WIFI_STA;
+    const unsigned before = fw::settings::editAcquisitions;
     expect("AT+WIFI?", "Mode:STA,SSID:Mock AP,RSSI:-51dBm");
+    assert(fw::settings::editAcquisitions == before + 1);
     config.igate_en = true;
     config.digi_en = true;
     expect("AT+MODE?", "MODE: IGATE,DIGI");
+    assert(fw::settings::editAcquisitions == before + 2);
 
     expect("AT+WIFI_SCAN", "Scan Complete: 1 networks found.\n"
                           "1: Mock AP, RSSI: -51dBm, BSSID: 00:11:22:33:44:55, Channel: 6, Encryption: 3\n");
@@ -255,6 +267,22 @@ static void testDispatch()
     setting("AT+SYNCTIME", "1", "1", config.synctime, true);
     setting("AT+SYNCTIME", "0", "0", config.synctime, false);
 
+    config.timeZone = 7;
+    expect("AT+TIME?", "2026-12-20 12:34:56");
+    expect("AT+TIME=2026-12-20 12:34:56", "Set Time: 2026-12-20 12:34:56");
+    assert(mockRtc == 1797770096 - 7 * 3600);
+
+    for (const char *command : {"AT+RESET", "AT+RESTART"})
+    {
+        bool restarted = false;
+        try {
+            handleATCommand(command);
+        } catch (const RestartCalled &) {
+            restarted = true;
+        }
+        assert(restarted && !fw::settings::editLocked);
+    }
+
     expect("AT+SAVECONFIG", "Configuration Saved");
     saveSucceeds = false;
     expect("AT+SAVECONFIG", "Failed to Save Configuration");
@@ -263,6 +291,26 @@ static void testDispatch()
     expect("LOADCONFIG", "");
     expect("AT+LOADCONFIG", "ERR");
     assert(loadCalls == 0);
+}
+
+static void testEditFailure()
+{
+    fw::settings::editAvailable = false;
+    saveSucceeds = true;
+    const Configuration before = config;
+    expect("AT+RF_FREQ=432", "ERR");
+    expect("AT+RF_FREQ?", "ERR");
+    expect("AT+SYNCTIME=1", "ERR");
+    expect("AT+SYNCTIME?", "ERR");
+    expect("AT+WIFI?", "ERR");
+    expect("AT+MODE?", "ERR");
+    expect("AT+TIME=2026-12-20 12:34:56", "ERR");
+    expect("AT", "OK");
+    expect("AT+WIFI_STATUS?", "WiFi Status: Connected");
+    expect("AT+SAVECONFIG", "Failed to Save Configuration");
+    assert(config.rf_freq == before.rf_freq && config.synctime == before.synctime);
+    assert(config.wifi_mode == before.wifi_mode && config.timeZone == before.timeZone);
+    fw::settings::editAvailable = true;
 }
 
 static void testFeatureCommands()
@@ -295,5 +343,6 @@ int main()
     testRadio();
     testDispatch();
     testFeatureCommands();
+    testEditFailure();
     printf("AT dispatch passed: %u commands\n", checks);
 }

@@ -35,13 +35,37 @@ private:
 // Save the current configuration to /default.cfg.
 bool save();
 
-// Run from loopTask only, at the start of each loop iteration.
-// Skip this opportunity if another task is editing the configuration.
+// Only loopTask claims work. Service at the start of each loop iteration
+// and skip this opportunity if another task is editing the configuration.
 void service();
 
 // Refuse new save requests until resume(). Pause only when no work is owed.
 // Both operations succeed when persistence is unavailable.
 bool pauseIfIdle();
 bool resume();
+
+// Pause for a reversible transition and resume on every exit from its scope.
+class Pause
+{
+public:
+    Pause() : paused_(pauseIfIdle()) {}
+    ~Pause()
+    {
+        if (paused_)
+            resume();
+    }
+
+    Pause(const Pause &) = delete;
+    Pause &operator=(const Pause &) = delete;
+    explicit operator bool() const { return paused_; }
+
+private:
+    bool paused_;
+};
+
+// Wait for an outstanding save result, yielding to the requester and
+// servicing work when called by loopTask. For irreversible shutdown only.
+// Do not hold Edit or another Pause when calling this function.
+void pauseForShutdown();
 
 } // namespace fw::settings
