@@ -1,3 +1,13 @@
+#include "bt.h"
+
+#ifdef BLUETOOTH
+#include "config.h"
+#if !defined(CONFIG_IDF_TARGET_ESP32) || defined(CONFIG_IDF_TARGET_ESP32C6)
+#include <NuSerial.hpp>
+#include <NimBLEDevice.h>
+#endif
+#endif
+
 #ifdef BLUETOOTH
 void bluetooth_init()
 {

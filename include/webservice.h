@@ -21,6 +21,8 @@
 #include "LITTLEFS.h"
 #include "message.h"
 #include "network/aprs_is.h"
+#include "app/tasks.h"
+#include "board/power_state.h"
 
 typedef struct timeZoneName
 {
@@ -93,12 +95,6 @@ const char PATH_NAME[PATH_LEN][15] = {"OFF", "DST-TRACE 1", "DST-TRACE 2", "DST-
 // ใช้ตัวแปรโกลบอลในไฟล์ main.cpp
 extern statusType status;
 extern digiTLMType digiTLM;
-extern TaskHandle_t taskNetworkHandle;
-extern TaskHandle_t taskAPRSHandle;
-extern TaskHandle_t taskAPRSPollHandle;
-extern TaskHandle_t taskSerialHandle;
-extern TaskHandle_t taskGPSHandle;
-extern TaskHandle_t taskSensorHandle;
 extern time_t systemUptime;
 extern String RF_VERSION;
 extern TinyGPSPlus gps;
@@ -111,7 +107,6 @@ extern SensorData sen[SENSOR_NUMBER];
 extern uint16_t TLM_SEQ;
 extern uint16_t IGATE_TLM_SEQ;
 extern uint16_t DIGI_TLM_SEQ;
-extern unsigned long StandByTick;
 
 #ifdef __cplusplus
 extern "C"

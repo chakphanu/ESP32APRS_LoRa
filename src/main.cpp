@@ -14,7 +14,11 @@
 #include "app/task_mutex.h"
 #include <esp_task_wdt.h>
 #include "main.h"
+#include "app/diag.h"
+#include "app/tasks.h"
+#include "commands/bt.h"
 #include "board/pmu_pins.h"
+#include "board/power_state.h"
 #include "aprs/packet_type.h"
 #include "aprs/encoding.h"
 #include "millis_timer.h"
@@ -644,8 +648,6 @@ void postTransmission()
     pinMode(config.modbus_de_gpio, OUTPUT);
     digitalWrite(config.modbus_de_gpio, 0);
 }
-
-#include "commands/bt.inc"
 
 // 3 seconds WDT
 #define WDT_TIMEOUT 30
@@ -1550,8 +1552,6 @@ void msgBox(String msg)
     display.display();
 #endif
 }
-
-#include "app/diag.inc"
 
 void loop()
 {
@@ -3981,8 +3981,6 @@ void taskAPRS(void *pvParameters)
         }
     }
 }
-
-#include "radio/poll.inc"
 
 #include "network/wifi.inc"
 

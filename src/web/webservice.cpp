@@ -10663,8 +10663,6 @@ void handle_tlm(AsyncWebServerRequest *request)
 	}
 }
 
-extern TaskHandle_t taskSensorHandle;
-
 void handle_sensor(AsyncWebServerRequest *request)
 {
 	if (!request->authenticate(config.http_username, config.http_password))

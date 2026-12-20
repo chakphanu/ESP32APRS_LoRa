@@ -1,3 +1,8 @@
+#include "diag.h"
+
+#include "main.h"
+#include "app/tasks.h"
+
 // Minimum free stack (in bytes) each task has ever had. ESP-IDF counts task
 // stacks in bytes and uxTaskGetStackHighWaterMark() returns bytes as well, so
 // a task whose value gets close to 0 is dangerously close to the canary.

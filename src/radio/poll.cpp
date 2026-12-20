@@ -1,3 +1,7 @@
+#include "main.h"
+#include <LibAPRSesp.h>
+#include "board/power_state.h"
+
 void taskAPRSPoll(void *pvParameters)
 {
     // esp_task_wdt_config_t twdt_config = {
