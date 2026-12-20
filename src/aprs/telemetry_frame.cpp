@@ -1,5 +1,6 @@
 #include "telemetry_frame.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -96,6 +97,147 @@ size_t formatTelemetryFrame(const TelemetryAddress &address, bool metadata, std:
         *cursor++ = ' ';
     *cursor = '\0';
     return cursor - out;
+}
+
+namespace {
+
+class TelemetryWriter
+{
+public:
+    TelemetryWriter(const TelemetryAddress &address, bool metadata, char *out, size_t cap)
+        : out_(out), cap_(cap), length_(formatTelemetryHeader(address, metadata, out, cap))
+    {
+    }
+
+    void append(std::string_view text)
+    {
+        if (!length_)
+            return;
+        if (text.size() >= cap_ - length_)
+        {
+            fail();
+            return;
+        }
+        fw::aprs::append(out_ + length_, text);
+        length_ += text.size();
+        out_[length_] = '\0';
+    }
+
+    void appendCoefficient(float value)
+    {
+        if (!length_)
+            return;
+        if (!std::isfinite(value))
+        {
+            fail();
+            return;
+        }
+        const char *format = std::trunc(value) == value ? "%.0f" : "%.3f";
+        advance(snprintf(out_ + length_, cap_ - length_, format, double(value)));
+    }
+
+    void appendSample(unsigned sequence, const uint8_t (&values)[5])
+    {
+        if (!length_)
+            return;
+        if (sequence > 999)
+        {
+            fail();
+            return;
+        }
+        advance(snprintf(out_ + length_, cap_ - length_, "T#%03u,%03u,%03u,%03u,%03u,%03u,",
+                         sequence, unsigned(values[0]), unsigned(values[1]), unsigned(values[2]),
+                         unsigned(values[3]), unsigned(values[4])));
+    }
+
+    void appendBits(uint8_t bits)
+    {
+        char text[8];
+        for (char &bit : text)
+        {
+            bit = (bits & 1) ? '1' : '0';
+            bits >>= 1;
+        }
+        append(std::string_view(text, sizeof(text)));
+    }
+
+    size_t length() const { return length_; }
+
+private:
+    void advance(int written)
+    {
+        if (written < 0 || static_cast<size_t>(written) >= cap_ - length_)
+            fail();
+        else
+            length_ += written;
+    }
+
+    void fail()
+    {
+        length_ = 0;
+        out_[0] = '\0';
+    }
+
+    char *out_;
+    size_t cap_;
+    size_t length_;
+};
+
+} // namespace
+
+size_t formatTelemetryLabels(const TelemetryAddress &address, bool units,
+                             const std::string_view (&fields)[13], char *out, size_t cap)
+{
+    TelemetryWriter writer(address, true, out, cap);
+    writer.append(units ? "UNIT." : "PARM.");
+    for (size_t i = 0; i < 13; ++i)
+    {
+        if (i)
+            writer.append(",");
+        writer.append(fields[i]);
+    }
+    writer.append(" ");
+    return writer.length();
+}
+
+size_t formatTelemetryEqns(const TelemetryAddress &address, const float (&coefficients)[5][3],
+                           char *out, size_t cap)
+{
+    TelemetryWriter writer(address, true, out, cap);
+    writer.append("EQNS.");
+    for (size_t i = 0; i < 5; ++i)
+    {
+        for (size_t j = 0; j < 3; ++j)
+        {
+            if (i || j)
+                writer.append(",");
+            writer.appendCoefficient(coefficients[i][j]);
+        }
+    }
+    writer.append(" ");
+    return writer.length();
+}
+
+size_t formatTelemetryBits(const TelemetryAddress &address, uint8_t active, std::string_view comment,
+                           char *out, size_t cap)
+{
+    TelemetryWriter writer(address, true, out, cap);
+    writer.append("BITS.");
+    writer.appendBits(active);
+    writer.append(",");
+    writer.append(comment);
+    writer.append(" ");
+    return writer.length();
+}
+
+size_t formatTelemetryData(const TelemetryAddress &address, unsigned sequence,
+                           const uint8_t (&values)[5], uint8_t bits, uint8_t active,
+                           char *out, size_t cap)
+{
+    TelemetryWriter writer(address, false, out, cap);
+    writer.appendSample(sequence, values);
+    writer.appendBits(static_cast<uint8_t>(~(bits ^ active)));
+    return writer.length();
 }
 
 } // namespace fw::aprs

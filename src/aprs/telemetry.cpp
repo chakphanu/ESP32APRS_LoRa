@@ -25,6 +25,16 @@ std::string_view boundedText(const char *text, size_t capacity)
     return std::string_view(text, strnlen(text, capacity));
 }
 
+void enqueueTelemetry(const char *frame, size_t length, int delay, uint8_t sendMode)
+{
+    if (!length)
+    {
+        log_w("Telemetry frame format failed");
+        return;
+    }
+    pkgTxPush(frame, length, delay, sendMode);
+}
+
 void queueTelemetry(std::string_view source, uint8_t ssid, uint8_t pathIndex,
                     std::string_view name, const char *raw, bool metadata,
                     int delay, uint8_t sendMode)
@@ -37,17 +47,10 @@ void queueTelemetry(std::string_view source, uint8_t ssid, uint8_t pathIndex,
     };
     char frame[sizeof(txQueueType::Info)];
     const size_t length = fw::aprs::formatTelemetryFrame(address, metadata, raw, frame, sizeof(frame));
-    if (!length)
-    {
-        log_w("Telemetry frame format failed");
-        return;
-    }
-    pkgTxPush(frame, length, delay, sendMode);
+    enqueueTelemetry(frame, length, delay, sendMode);
 }
 
-} // namespace
-
-void sendTelemetry_0(char *raw, bool header)
+uint8_t systemTelemetryMode()
 {
     uint8_t sendMode = 0;
     if (config.tlm0_2rf)
@@ -58,8 +61,76 @@ void sendTelemetry_0(char *raw, bool header)
     if (config.tlm0_2rf2)
         sendMode |= RF2_CHANNEL;
 #endif
-    queueTelemetry(boundedText(config.tlm0_mycall, sizeof(config.tlm0_mycall)),
-                   config.tlm0_ssid, config.tlm0_path, {}, raw, header, 0, sendMode);
+    return sendMode;
+}
+
+fw::aprs::TelemetryAddress systemTelemetryAddress()
+{
+    const uint8_t pathIndex = config.tlm0_path;
+    return {boundedText(config.tlm0_mycall, sizeof(config.tlm0_mycall)),
+            config.tlm0_ssid, pathIndex, fw::aprs::getPathView(pathIndex), {}};
+}
+
+size_t formatSystemLabels(bool units, char *frame, size_t cap)
+{
+    std::string_view fields[13];
+    for (size_t i = 0; i < 13; ++i)
+    {
+        fields[i] = units ? boundedText(config.tlm0_UNIT[i], sizeof(config.tlm0_UNIT[i]))
+                          : boundedText(config.tlm0_PARM[i], sizeof(config.tlm0_PARM[i]));
+    }
+    return fw::aprs::formatTelemetryLabels(systemTelemetryAddress(), units, fields, frame, cap);
+}
+
+} // namespace
+
+void sendTelemetry_0_metadata()
+{
+    char frame[sizeof(txQueueType::Info)];
+    uint8_t sendMode = systemTelemetryMode();
+    if (sendMode)
+    {
+        const size_t length = formatSystemLabels(false, frame, sizeof(frame));
+        enqueueTelemetry(frame, length, 0, sendMode);
+    }
+
+    sendMode = systemTelemetryMode();
+    if (sendMode)
+    {
+        const size_t length = formatSystemLabels(true, frame, sizeof(frame));
+        enqueueTelemetry(frame, length, 0, sendMode);
+    }
+
+    sendMode = systemTelemetryMode();
+    if (sendMode)
+    {
+        const size_t length = fw::aprs::formatTelemetryEqns(systemTelemetryAddress(), config.tlm0_EQNS,
+                                                          frame, sizeof(frame));
+        enqueueTelemetry(frame, length, 0, sendMode);
+    }
+
+    sendMode = systemTelemetryMode();
+    if (sendMode)
+    {
+        const size_t length = fw::aprs::formatTelemetryBits(systemTelemetryAddress(), config.tlm0_BITS_Active,
+                                                          boundedText(config.tlm0_comment, sizeof(config.tlm0_comment)),
+                                                          frame, sizeof(frame));
+        enqueueTelemetry(frame, length, 0, sendMode);
+    }
+}
+
+void sendTelemetry_0_data()
+{
+    const uint8_t sendMode = systemTelemetryMode();
+    if (!sendMode)
+        return;
+
+    const uint8_t values[] = {systemTLM.A1, systemTLM.A2, systemTLM.A3, systemTLM.A4, systemTLM.A5};
+    char frame[sizeof(txQueueType::Info)];
+    const size_t length = fw::aprs::formatTelemetryData(systemTelemetryAddress(), systemTLM.Sequence, values,
+                                                      systemTLM.BITS, config.tlm0_BITS_Active,
+                                                      frame, sizeof(frame));
+    enqueueTelemetry(frame, length, 0, sendMode);
 }
 
 void sendTelemetry_trk(char *raw, int dly_ms)

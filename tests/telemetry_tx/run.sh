@@ -19,7 +19,7 @@ for slots in 5 10; do
             -ffunction-sections -fdata-sections -Wl,--gc-sections \
             -I"$build" -I"$here/mock" -I"$root/include" -I"$root/src" \
             -I"$here/../tx_queue/mock" -I"$root/lib/LibAPRS_LoRa" \
-            "${flags[@]}" "$here/check.cpp" "$root/src/aprs/telemetry.cpp" \
+            "${flags[@]}" "$here/check.cpp" "$here/format_system.cpp" "$root/src/aprs/telemetry.cpp" \
             "$root/src/aprs/telemetry_frame.cpp" \
             "$root/src/aprs/tx.cpp" "$root/src/aprs/path.cpp" \
             "$root/src/aprs/encoding.cpp" -o "$build/check"

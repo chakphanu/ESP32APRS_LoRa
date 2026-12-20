@@ -13,7 +13,8 @@ def block(path, start, end):
 
 tick = block("src/aprs/task.cpp", "        if (config.tlm0_en)\n", "\n    }\n}")
 assert tick.rstrip().endswith("        }")
-assert tick.count("sendTelemetry_0(") == 5
+assert tick.count("sendTelemetry_0_metadata()") == 1
+assert tick.count("sendTelemetry_0_data()") == 1
 (build / "tick.inc").write_text(tick + "\n")
 
 # Compile the original telemetry blocks with their complete interval guards.

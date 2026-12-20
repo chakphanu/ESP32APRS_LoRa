@@ -1296,68 +1296,7 @@ void taskAPRS(void *pvParameters)
             if (systemTLM.ParmTimeout < millis())
             {
                 systemTLM.ParmTimeout = millis() + (config.tlm0_info_interval * 1000);
-                char rawInfo[100];
-                char name[10];
-                sprintf(rawInfo, "PARM.");
-                for (int i = 0; i < 13; i++)
-                {
-                    if (i > 0)
-                        strcat(rawInfo, ",");
-                    sprintf(name, "%s", config.tlm0_PARM[i]);
-                    strcat(rawInfo, name);
-                }
-                sendTelemetry_0(rawInfo, true);
-                memset(rawInfo, 0, sizeof(rawInfo));
-                sprintf(rawInfo, "UNIT.");
-                for (int i = 0; i < 13; i++)
-                {
-                    if (i > 0)
-                        strcat(rawInfo, ",");
-                    sprintf(name, "%s", config.tlm0_UNIT[i]);
-                    strcat(rawInfo, name);
-                }
-                sendTelemetry_0(rawInfo, true);
-                memset(rawInfo, 0, sizeof(rawInfo));
-                sprintf(rawInfo, "EQNS.");
-                for (int i = 0; i < 5; i++)
-                {
-                    if (i > 0)
-                        strcat(rawInfo, ",");
-                    if (fmod(config.tlm0_EQNS[i][0], 1) == 0)
-                        sprintf(name, "%0.f", config.tlm0_EQNS[i][0]);
-                    else
-                        sprintf(name, "%.3f", config.tlm0_EQNS[i][0]);
-                    strcat(rawInfo, name);
-                    if (fmod(config.tlm0_EQNS[i][1], 1) == 0)
-                        sprintf(name, ",%0.f", config.tlm0_EQNS[i][1]);
-                    else
-                        sprintf(name, ",%.3f", config.tlm0_EQNS[i][1]);
-                    strcat(rawInfo, name);
-                    if (fmod(config.tlm0_EQNS[i][2], 1) == 0)
-                        sprintf(name, ",%0.f", config.tlm0_EQNS[i][2]);
-                    else
-                        sprintf(name, ",%.3f", config.tlm0_EQNS[i][2]);
-                    strcat(rawInfo, name);
-                }
-                sendTelemetry_0(rawInfo, true);
-                memset(rawInfo, 0, sizeof(rawInfo));
-                sprintf(rawInfo, "BITS.");
-                uint8_t b = 1;
-                for (int i = 0; i < 8; i++)
-                {
-                    if (config.tlm0_BITS_Active & b)
-                    {
-                        strcat(rawInfo, "1");
-                    }
-                    else
-                    {
-                        strcat(rawInfo, "0");
-                    }
-                    b <<= 1;
-                }
-                strcat(rawInfo, ",");
-                strcat(rawInfo, config.tlm0_comment);
-                sendTelemetry_0(rawInfo, true);
+                sendTelemetry_0_metadata();
             }
 
             if (systemTLM.TeleTimeout < millis())
@@ -1365,27 +1304,12 @@ void taskAPRS(void *pvParameters)
                 systemTLM.TeleTimeout = millis() + (config.tlm0_data_interval * 1000);
                 Sleep_Activate &= ~ACTIVATE_TELEMETRY;
                 StandByTick = millis() + (5000);
-                char rawTlm[100];
                 if (systemTLM.Sequence >= 999)
                     systemTLM.Sequence = 0;
                 else
                     systemTLM.Sequence++;
                 getTelemetry_0();
-                sprintf(rawTlm, "T#%03u,%03d,%03d,%03d,%03d,%03d,", systemTLM.Sequence, systemTLM.A1, systemTLM.A2, systemTLM.A3, systemTLM.A4, systemTLM.A5);
-                uint8_t b = 1;
-                for (int i = 0; i < 8; i++)
-                {
-                    if (!((systemTLM.BITS & b) ^ (config.tlm0_BITS_Active & b)))
-                    {
-                        strcat(rawTlm, "1");
-                    }
-                    else
-                    {
-                        strcat(rawTlm, "0");
-                    }
-                    b <<= 1;
-                }
-                sendTelemetry_0(rawTlm, false);
+                sendTelemetry_0_data();
             }
         }
     }

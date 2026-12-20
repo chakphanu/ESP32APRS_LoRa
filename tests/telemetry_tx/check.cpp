@@ -4,6 +4,7 @@
 #include <cassert>
 #include <climits>
 #include <mutex>
+#include <limits>
 #include <string>
 #include <vector>
 #include "aprs/telemetry_internal.h"
@@ -359,6 +360,47 @@ static void testPolicy()
     finishCase();
 }
 
+static fw::aprs::TelemetryAddress systemAddress()
+{
+    return {config.tlm0_mycall, config.tlm0_ssid, config.tlm0_path,
+            fw::aprs::getPathView(config.tlm0_path), {}};
+}
+
+static void seedTlm0Sample()
+{
+    systemTLM.Sequence = 123;
+    systemTLM.A1 = 1;
+    systemTLM.A2 = 2;
+    systemTLM.A3 = 3;
+    systemTLM.A4 = 4;
+    systemTLM.A5 = 5;
+    systemTLM.BITS = 0x55;
+}
+
+static void expectRawSystemFrame(bool metadata, std::string_view body, const std::string &expected)
+{
+    char frame[sizeof(txQueueType::Info)];
+    CHECK(fw::aprs::formatTelemetryFrame(systemAddress(), metadata, body, frame, sizeof(frame))
+          == expected.size());
+    CHECK(frame == expected);
+}
+
+static Lines tempMetadata(const std::string &prefix)
+{
+    return {
+        prefix + "PARM.Temp,,,,,,,,,,,, ",
+        prefix + "UNIT.Pkts,Pkts,Pkts,Pkts,Pkts,En,En,En,En,ON,ON,ON,ON ",
+        prefix + "EQNS.0,1,0,0,1,0,0,1,0,0,1,0,0,1,0 ",
+        prefix + "BITS.11111111,SYSTEM STATUS "
+    };
+}
+
+static void setTempMetadata()
+{
+    memset(config.tlm0_PARM, 0, sizeof(config.tlm0_PARM));
+    strcpy(config.tlm0_PARM[0], "Temp");
+}
+
 static void testHeader(uint8_t ssid, uint8_t path, const char *metadata, const char *data)
 {
     caseName = "wire format ssid=" + std::to_string(ssid) + " path=" + std::to_string(path);
@@ -366,15 +408,19 @@ static void testHeader(uint8_t ssid, uint8_t path, const char *metadata, const c
     strcpy(config.tlm0_mycall, "HS5TQA");
     config.tlm0_ssid = ssid;
     config.tlm0_path = path;
-    char parm[] = "PARM.Temp";
-    char raw[] = "T#123,001,002,003,004,005,10101010";
-    sendTelemetry_0(parm, true);
-    sendTelemetry_0(raw, false);
+    expectRawSystemFrame(true, "PARM.Temp", metadata);
+    const std::string prefix(metadata, strstr(metadata, "PARM.Temp") - metadata);
+    setTempMetadata();
+    seedTlm0Sample();
+    sendTelemetry_0_metadata();
+    sendTelemetry_0_data();
+    Lines expected = tempMetadata(prefix);
+    expected.push_back(data);
     CHECK(writeAttempts == 0);
-    expectQueued(INET_CHANNEL, {metadata, data});
+    expectQueued(INET_CHANNEL, expected);
     drain();
-    expectDelivered(INET_CHANNEL, {metadata, data}, 0);
-    CHECK(writeAttempts == 2);
+    expectDelivered(INET_CHANNEL, expected, 0);
+    CHECK(writeAttempts == expected.size());
     finishCase();
 }
 
@@ -386,8 +432,8 @@ static void testCB()
         reset(INET_CHANNEL);
         config.aprs_port = 14580;
         strcpy(config.tlm0_mycall, station);
-        char raw[] = "T#123,001,002,003,004,005,10101010";
-        sendTelemetry_0(raw, false);
+        seedTlm0Sample();
+        sendTelemetry_0_data();
         const std::string line = std::string(station) + "-1>APE32L:T#123,001,002,003,004,005,10101010";
         CHECK(writeAttempts == 0);
         expectQueued(INET_CHANNEL, {line});
@@ -397,7 +443,7 @@ static void testCB()
 
         aprsUDP = NetworkUDP{};
         aprsUDP.up = false;
-        sendTelemetry_0(raw, false);
+        sendTelemetry_0_data();
         drain();
         CHECK(aprsUDP.output.empty() && internet.empty() && writeAttempts == 0);
         finishCase();
@@ -422,7 +468,7 @@ struct HeaderRole
 
 static const HeaderRole headerRoles[] = {
     {"tlm0", config.tlm0_mycall, config.tlm0_ssid, config.tlm0_path, nullptr,
-     [](char *body, int) { sendTelemetry_0(body, true); }, 0, config.tlm0_2rf, config.tlm0_2inet,
+     nullptr, 0, config.tlm0_2rf, config.tlm0_2inet,
 #ifdef RF2
      config.tlm0_2rf2,
 #endif
@@ -508,13 +554,21 @@ static void testHeaderRoles()
             role.ssid = item.ssid;
             role.path = item.path;
             if (role.name) strcpy(role.name, item.name);
-            role.send(metadata, role.delay);
             const std::string prefix(item.prefix);
             const char *addressee = role.name ? item.namedAddressee : item.stationAddressee;
-            Lines expected{prefix + ":" + addressee + ":PARM.Temp "};
-            if (!role.delay)
+            const std::string metadataPrefix = prefix + ":" + addressee + ":";
+            Lines expected{metadataPrefix + "PARM.Temp "};
+            if (role.send)
+                role.send(metadata, role.delay);
+            else
             {
-                sendTelemetry_0(data, false);
+                // A fixed-channel report always has all 13 label fields.
+                expectRawSystemFrame(true, metadata, expected.front());
+                setTempMetadata();
+                seedTlm0Sample();
+                sendTelemetry_0_metadata();
+                sendTelemetry_0_data();
+                expected = tempMetadata(metadataPrefix);
                 expected.push_back(prefix + data);
             }
             expectQueued(supportedChannels, expected, 0, role.delay);
@@ -536,8 +590,23 @@ static void testHeaderLimits()
         role.ssid = 1;
         role.path = 0;
         std::string body = "PARM." + std::string(bodySize - 5, 'A');
-        role.send(body.data(), role.delay);
         const std::string exact = prefix + body + " ";
+        if (!role.send)
+        {
+            expectRawSystemFrame(true, body, exact);
+            CHECK(pkgTxPush(exact.data(), exact.size(), 0, supportedChannels));
+            expectQueued(supportedChannels, {exact});
+            char frame[sizeof(txQueueType::Info)];
+            CHECK(fw::aprs::formatTelemetryFrame(systemAddress(), true, body + "B", frame, sizeof(frame)) == 0);
+            CHECK(frame[0] == '\0');
+            expectRawSystemFrame(true, "UNIT.V", prefix + "UNIT.V ");
+            const std::string shortFrame = prefix + "UNIT.V ";
+            CHECK(pkgTxPush(shortFrame.data(), shortFrame.size(), 0, supportedChannels));
+            expectQueued(supportedChannels, {exact, shortFrame});
+            finishCase();
+            continue;
+        }
+        role.send(body.data(), role.delay);
         CHECK(exact.size() == sizeof(txQueueType::Info) - 1);
         expectQueued(supportedChannels, {exact}, 0, role.delay);
         body += "B";
@@ -578,15 +647,15 @@ static void testHeaderLimits()
     resetHeaderRoles(allChannels, 0, &headerRoles[0]);
     const std::string dataPrefix = "N0CALL-1>APE32L:";
     std::string sample = "T#123," + std::string(sizeof(txQueueType::Info) - 1 - dataPrefix.size() - 6, '0');
-    sendTelemetry_0(sample.data(), false);
     const std::string exact = dataPrefix + sample;
     CHECK(exact.size() == sizeof(txQueueType::Info) - 1);
+    expectRawSystemFrame(false, sample, exact);
+    CHECK(pkgTxPush(exact.data(), exact.size(), 0, supportedChannels));
     expectQueued(supportedChannels, {exact});
     sample += '0';
-    sendTelemetry_0(sample.data(), false);
-    expectQueued(supportedChannels, {exact});
-    CHECK(formatWarnings == 1);
-    CHECK(writeAttempts == 0 && status.dropCount == 7);
+    char frame[sizeof(txQueueType::Info)];
+    CHECK(fw::aprs::formatTelemetryFrame(systemAddress(), false, sample, frame, sizeof(frame)) == 0);
+    CHECK(frame[0] == '\0');
     finishCase();
 }
 
@@ -603,13 +672,122 @@ static void testHeaderMasks()
             strcpy(role.source, "N0CALL");
             role.ssid = 1;
             role.path = 4;
-            role.send(body, role.delay);
             const uint8_t supported = mask & supportedChannels;
-            expectQueued(supported, supported ? Lines{expected} : Lines{}, 0, role.delay);
+            Lines lines{expected};
+            if (role.send)
+                role.send(body, role.delay);
+            else
+            {
+                expectRawSystemFrame(true, body, expected);
+                setTempMetadata();
+                sendTelemetry_0_metadata();
+                lines = tempMetadata("N0CALL-1>APE32L-4::N0CALL-1 :");
+            }
+            expectQueued(supported, supported ? lines : Lines{}, 0, role.delay);
             CHECK(fullWarnings == 0 && formatWarnings == 0 && writeAttempts == 0);
             finishCase();
         }
     }
+}
+
+static void testSystemAdapter()
+{
+    caseName = "TLM0 full configuration fields and queue order";
+    resetHeaderRoles(allChannels, 0, &headerRoles[0]);
+    strcpy(config.tlm0_mycall, "N0CALL");
+    config.tlm0_ssid = 15;
+    config.tlm0_path = 13;
+    for (auto &field : config.tlm0_PARM)
+        strcpy(field, "123456789");
+    for (auto &field : config.tlm0_UNIT)
+        strcpy(field, "1234567");
+    config.tlm0_EQNS[0][0] = -1000.5f;
+    config.tlm0_EQNS[0][1] = 0.010f;
+    config.tlm0_EQNS[0][2] = -1000;
+    strcpy(config.tlm0_comment, "123456789012345678901234");
+    config.tlm0_BITS_Active = 0x01;
+    config.digi_en = true;
+    const std::string prefix = std::string("N0CALL-15>APE32L,") + longestPath + ":";
+    const std::string header = prefix + ":N0CALL-15:";
+    Lines expected{
+        header + "PARM.123456789,123456789,123456789,123456789,123456789,123456789,123456789,123456789,123456789,123456789,123456789,123456789,123456789 ",
+        header + "UNIT.1234567,1234567,1234567,1234567,1234567,1234567,1234567,1234567,1234567,1234567,1234567,1234567,1234567 ",
+        header + "EQNS.-1000.500,0.010,-1000,0,1,0,0,1,0,0,1,0,0,1,0 ",
+        header + "BITS.10000000,123456789012345678901234 ",
+        prefix + "T#001,000,000,000,000,000,10110111"
+    };
+    tick();
+    expectQueued(supportedChannels, expected);
+    const auto first = std::find_if(std::begin(slots), std::end(slots),
+        [&](const auto &entry) { return entry.Channel && entry.Info == expected.front(); });
+    CHECK(first != std::end(slots));
+    if (first != std::end(slots))
+    {
+        const size_t start = first - std::begin(slots);
+        for (size_t i = 0; i < expected.size(); ++i)
+            CHECK(slots[(start + i) % PKGTXSIZE].Info == expected[i]);
+    }
+    CHECK(formatWarnings == 0 && fullWarnings == 0);
+    finishCase();
+
+    caseName = "TLM0 short fields reuse buffer after long burst";
+    drain();
+    strcpy(config.tlm0_PARM[0], "");
+    strcpy(config.tlm0_PARM[12], "");
+    strcpy(config.tlm0_UNIT[3], "");
+    expected[0] = header + "PARM.,123456789,123456789,123456789,123456789,123456789,123456789,123456789,123456789,123456789,123456789,123456789, ";
+    expected[1] = header + "UNIT.1234567,1234567,1234567,,1234567,1234567,1234567,1234567,1234567,1234567,1234567,1234567,1234567 ";
+    expected.pop_back();
+    sendTelemetry_0_metadata();
+    expectQueued(supportedChannels, expected);
+    CHECK(formatWarnings == 0 && fullWarnings == 0);
+    finishCase();
+
+    caseName = "TLM0 EQNS failure does not enqueue stale frame";
+    drain();
+    config.tlm0_EQNS[4][2] = std::numeric_limits<float>::quiet_NaN();
+    expected.erase(expected.begin() + 2);
+    sendTelemetry_0_metadata();
+    expectQueued(supportedChannels, expected);
+    CHECK(formatWarnings == 1 && fullWarnings == 0);
+    finishCase();
+
+    caseName = "TLM0 queue full and oversized EQNS";
+    resetHeaderRoles(allChannels, PKGTXSIZE, &headerRoles[0]);
+    for (auto &channel : config.tlm0_EQNS)
+        for (auto &value : channel)
+            value = std::numeric_limits<float>::max();
+    sendTelemetry_0_metadata();
+    expectQueued(supportedChannels, {}, PKGTXSIZE);
+    CHECK(fullWarnings == 3 && formatWarnings == 1);
+    finishCase();
+
+    caseName = "TLM0 metadata addressee failure leaves data independent";
+    resetHeaderRoles(allChannels, 0, &headerRoles[0]);
+    strcpy(config.tlm0_mycall, "SERVICE");
+    config.tlm0_ssid = 15;
+    seedTlm0Sample();
+    sendTelemetry_0_metadata();
+    sendTelemetry_0_data();
+    expectQueued(supportedChannels, {"SERVICE-15>APE32L:T#123,001,002,003,004,005,10101010"});
+    CHECK(formatWarnings == 4 && fullWarnings == 0);
+    finishCase();
+
+    caseName = "TLM0 duplicate channel samples once in channel order";
+    reset(INET_CHANNEL);
+    systemTLM.ParmTimeout = nowMs + 3600000;
+    config.tml0_data_channel[0] = 1;
+    config.tml0_data_channel[1] = 1;
+    config.tml0_data_channel[2] = 4;
+    config.tml0_data_channel[3] = 4;
+    config.tml0_data_channel[4] = 5;
+    status.allCount = 300;
+    status.digiCount = 12;
+    status.dropCount = 10;
+    tick();
+    expectQueued(INET_CHANNEL, {"N0CALL-1>APE32L:T#001,255,000,012,000,003,10001000"});
+    CHECK(statOld.allCount == 300 && statOld.digiCount == 12 && statOld.dropCount == 10);
+    finishCase();
 }
 
 static void testPathLookup()
@@ -963,8 +1141,13 @@ static void testRoleInteractions()
     finishCase();
 }
 
+void testSystemFormatter();
+
 int main()
 {
+    caseName = "TLM0 bounded formatter";
+    testSystemFormatter();
+    finishCase();
     for (uint8_t mask = 0; mask < 8; ++mask)
     {
         testBurst(mask, 0);
@@ -985,6 +1168,7 @@ int main()
     testHeaderRoles();
     testHeaderLimits();
     testHeaderMasks();
+    testSystemAdapter();
     testPathLookup();
     testFormatterBuffer();
     testTlm0Sequence();
