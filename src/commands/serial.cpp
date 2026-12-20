@@ -11,13 +11,22 @@
 
 unsigned long timerSerial_old;
 
+static constexpr size_t kExternalTncLineCapacity = 300; // Includes the terminating NUL.
+
+// Both consumers finish reading the borrowed strings before returning.
+static void acceptExternalTncPacket(const char *call, const char *line)
+{
+    const uint16_t type = pkgType(line);
+    pkgListUpdate(call, line, type, 1);
+    if (config.rf2inet && aprsWriteLine(line))
+        status.rf2inet++;
+}
+
 void taskSerial(void *pvParameters)
 {
     static KissParser serialKiss;
     String raw;
     int c;
-    char rawP[300];
-    char call[11];
     log_d("Serial task Init");
     nmea_idx = 0;
     if (config.ext_tnc_enable)
@@ -167,19 +176,9 @@ void taskSerial(void *pvParameters)
 
                 log_d("Ext TNC2RAW RX:%s", raw.c_str());
                 String src_call = raw.substring(0, raw.indexOf('>'));
-                if ((src_call != "") && (src_call.length() < 10) && (raw.length() < sizeof(rawP)))
+                if ((src_call != "") && (src_call.length() < 10) && (raw.length() < kExternalTncLineCapacity))
                 {
-                    memset(call, 0, sizeof(call));
-                    strcpy(call, src_call.c_str());
-                    strcpy(rawP, raw.c_str());
-                    uint16_t type = pkgType((const char *)rawP);
-                    pkgListUpdate(call, rawP, type, 1);
-                    if (config.rf2inet && aprsWriteLine(rawP))
-                    {
-                        status.rf2inet++;
-                        // igateTLM.RF2INET++;
-                        // igateTLM.RX++;
-                    }
+                    acceptExternalTncPacket(src_call.c_str(), raw.c_str());
                 }
             }
             else if (config.ext_tnc_mode == 3)
@@ -239,26 +238,12 @@ void taskSerial(void *pvParameters)
                             raw += ":" + info.substring(st, ed);
 
                             String src_call = raw.substring(0, raw.indexOf('>'));
-                            if ((src_call != "") && (src_call.length() < 11) && (raw.length() < sizeof(rawP)))
+                            if ((src_call != "") && (src_call.length() < 11) && (raw.length() < kExternalTncLineCapacity))
                             {
-                                memset(call, 0, sizeof(call));
-                                strcpy(call, src_call.c_str());
-                                memset(rawP, 0, sizeof(rawP));
-                                strcpy(rawP, raw.c_str());
-                                log_d("Yaesu Packet: CallSign:%s RAW:%s", call, rawP);
-                                // String hstr="";
-                                // for(int i=0;i<raw.length();i++){
-                                //     hstr+=" "+String(rawP[i],HEX);
-                                // }
-                                // log_d("HEX: %s",hstr.c_str());
-                                uint16_t type = pkgType((const char *)rawP);
-                                pkgListUpdate(call, rawP, type, 1);
-                                if (config.rf2inet && aprsWriteLine(rawP))
-                                {
-                                    status.rf2inet++;
-                                    // igateTLM.RF2INET++;
-                                    // igateTLM.RX++;
-                                }
+                                const char *call = src_call.c_str();
+                                const char *line = raw.c_str();
+                                log_d("Yaesu Packet: CallSign:%s RAW:%s", call, line);
+                                acceptExternalTncPacket(call, line);
                             }
                         }
                     }
