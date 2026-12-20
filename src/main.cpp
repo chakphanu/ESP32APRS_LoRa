@@ -535,13 +535,9 @@ static void stopSensorTask()
 
 unsigned long timerNetwork, timerNetwork_old;
 unsigned long timerAPRS, timerAPRS_old;
-unsigned long timerGPS, timerGPS_old;
 unsigned long timerSerial, timerSerial_old;
 
 unsigned long timeLEDoff = 500, timeLEDon = 10;
-
-bool firstGpsTime = true;
-time_t startTime = 0;
 
 #ifdef BLUETOOTH
 #if !defined(CONFIG_IDF_TARGET_ESP32)
@@ -591,8 +587,6 @@ void checkHeap()
 #include "board/pwr.inc"
 
 #include "aprs/beacon.inc"
-
-#include "gnss/time.inc"
 
 uint8_t checkSum(uint8_t *ptr, size_t count)
 {
@@ -1501,14 +1495,6 @@ int timeHalfSec = 0;
 
 unsigned long timeSec;
 
-char nmea[200];
-int nmea_idx = 0;
-// NMEA lines pushed to the GNSS terminal (diagnostics)
-unsigned long gnssNmeaSent = 0;
-// Effective GNSS serial settings, filled in by gnssPrepareUart() and shown in
-// the reception diagnostics.
-int8_t gnssRxPin = -1;
-unsigned long gnssBaudRate = 9600;
 char morse[50];
 uint8_t morseState = 0;
 long int sleep_timer = 0;
@@ -2309,7 +2295,8 @@ void loop()
 #include "aprs/telemetry.inc"
 #include "aprs/path.inc"
 
-#include "gnss/task.inc"
+// Preserve the GNSS client constructor order in the application.
+WiFiClient gnssClient;
 
 void taskSerial(void *pvParameters)
 {

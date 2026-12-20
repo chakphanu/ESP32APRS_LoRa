@@ -23,6 +23,7 @@
 #include "network/aprs_is.h"
 #include "app/tasks.h"
 #include "board/power_state.h"
+#include "web/gnss.h"
 
 typedef struct timeZoneName
 {
@@ -97,7 +98,6 @@ extern statusType status;
 extern digiTLMType digiTLM;
 extern time_t systemUptime;
 extern String RF_VERSION;
-extern TinyGPSPlus gps;
 extern bool initInterval;
 extern bool webServiceBegin;
 extern fs::LITTLEFSFS LITTLEFS;
@@ -130,8 +130,6 @@ void webService();
 // void handle_radio();
 // extern void RF_MODULE(bool boot);
 void handle_ws(const String &tnc2, const rfRxInfoType &rf, bool active);
-//void handle_ws_gnss(char *nmea);
-void handle_ws_gnss(char *nmea, size_t size);
 void event_lastHeard(bool gethtml=false);
 String event_chatMessage(bool gethtml=false);
 

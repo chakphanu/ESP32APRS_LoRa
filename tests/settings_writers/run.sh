@@ -10,7 +10,7 @@ from pathlib import Path
 import sys
 
 out = Path(sys.argv[1])
-gnss = Path("../../src/gnss/task.inc").read_text()
+gnss = Path("../../src/gnss/task.cpp").read_text()
 (out / "gnss.inc").write_text(gnss[gnss.index("void gnssPrepareUart()"):
                                    gnss.index("void GPS_INIT()")])
 weather = Path("../../src/sensors/weather.cpp").read_text()

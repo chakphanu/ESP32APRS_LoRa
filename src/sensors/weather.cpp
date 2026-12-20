@@ -11,10 +11,10 @@
 #include "weather.h"
 #include "config_persistence.h"
 #include <WiFi.h>
+#include "gnss/task.h"
 #include <TinyGPSPlus.h>
 
 extern SensorData sen[SENSOR_NUMBER];
-extern TinyGPSPlus gps;
 
 WeatherData weather;
 

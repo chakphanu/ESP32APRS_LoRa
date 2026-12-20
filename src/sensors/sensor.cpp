@@ -22,6 +22,7 @@
 #include <SHTSensor.h>
 #include <MCP342x.h>
 #include <ModbusMaster.h>
+#include "gnss/task.h"
 #include <TinyGPS++.h>
 #include <soc/gpio_struct.h>
 #include <ESPCPUTemp.h>
@@ -39,7 +40,6 @@ static inline bool i2c0_lock()  { return i2c0_mutex && xSemaphoreTake(i2c0_mutex
 static inline void i2c0_unlock(){ if (i2c0_mutex) xSemaphoreGive(i2c0_mutex); }
 static inline bool i2c1_lock()  { return i2c1_mutex && xSemaphoreTake(i2c1_mutex, pdMS_TO_TICKS(500)) == pdTRUE; }
 static inline void i2c1_unlock(){ if (i2c1_mutex) xSemaphoreGive(i2c1_mutex); }
-extern TinyGPSPlus gps;
 // VBat/TempNTC are defined as float in main.cpp (RTC_DATA_ATTR); the type must
 // match exactly or writes here corrupt the adjacent RTC variables.
 extern float VBat;

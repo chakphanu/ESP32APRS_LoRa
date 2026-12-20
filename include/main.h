@@ -30,6 +30,7 @@
 
 #include "config.h"
 #include "commands/text.h"
+#include "gnss/task.h"
 #include "radio/power.h"
 // #if defined(TTGO_T_Beam_S3_SUPREME_V3)  || defined(HELTEC_V3_GPS) || defined(HELTEC_HTIT_TRACKER) || defined(APRS_LORA_HT) || defined(APRS_LORA_DONGLE) || defined(HT_CT62)|| defined(NAWS4)
 // #else
@@ -469,9 +470,6 @@ uint8_t checkSum(uint8_t *ptr, size_t count);
 // void saveEEPROM();
 void defaultConfig();
 void taskSerial(void *pvParameters);
-void taskGPS(void *pvParameters);
-// Creates the GNSS reader task on demand (setup and when enabled from the web UI)
-void gnssStartTask();
 void taskAPRS(void *pvParameters);
 void taskAPRSPoll(void *pvParameters);
 void taskNetwork(void *pvParameters);
@@ -508,7 +506,6 @@ void statisticsDisp();
 String getTimeStamp();
 void DD_DDDDDtoDDMMSS(float DD_DDDDD, int *DD, int *MM, int *SS);
 String getPath(int idx);
-void GPS_INIT();
 void gpsDisp();
 void radioDisp();
 void wifiDisp();

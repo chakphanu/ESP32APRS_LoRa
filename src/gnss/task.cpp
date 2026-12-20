@@ -1,5 +1,76 @@
-WiFiClient gnssClient;
-extern AsyncWebSocket ws_gnss;
+#include "gnss/task.h"
+
+#include "app/tasks.h"
+#include "config_persistence.h"
+#include "main.h"
+#include "web/gnss.h"
+#include <ESPAsyncWebServer.h>
+#include <TimeLib.h>
+#include <TinyGPS++.h>
+#include <WiFi.h>
+#include <WiFiClient.h>
+#include <sys/time.h>
+
+#ifdef PCF85063
+#include "pcf85063.h"
+#endif
+
+// The application defines the client to preserve startup order.
+extern WiFiClient gnssClient;
+
+unsigned long timerGPS, timerGPS_old;
+bool firstGpsTime = true;
+time_t startTime = 0;
+
+char nmea[200];
+int nmea_idx = 0;
+// NMEA lines pushed to the GNSS terminal (diagnostics)
+unsigned long gnssNmeaSent = 0;
+// Effective GNSS serial settings, filled in by gnssPrepareUart() and shown in
+// the reception diagnostics.
+int8_t gnssRxPin = -1;
+unsigned long gnssBaudRate = 9600;
+
+time_t setGpsTime()
+{
+    time_t time;
+    tmElements_t timeinfo;
+    if (gps.time.isValid())
+    {
+        timeinfo.Year = (gps.date.year()) - 1970;
+        timeinfo.Month = gps.date.month();
+        timeinfo.Day = gps.date.day();
+        timeinfo.Hour = gps.time.hour();
+        timeinfo.Minute = gps.time.minute();
+        timeinfo.Second = gps.time.second();
+        time_t timeStamp = makeTime(timeinfo);
+        time = timeStamp + config.timeZone * SECS_PER_HOUR;
+        setTime(time);
+        // setTime(timeinfo.Hour,timeinfo.Minute,timeinfo.Second,timeinfo.Day, timeinfo.Month, timeinfo.Year);
+        return time;
+    }
+    return 0;
+}
+
+time_t getGpsTime()
+{
+    time_t time;
+    tmElements_t timeinfo;
+    if (gps.time.isValid())
+    {
+        timeinfo.Year = (gps.date.year()) - 1970;
+        timeinfo.Month = gps.date.month();
+        timeinfo.Day = gps.date.day();
+        timeinfo.Hour = gps.time.hour();
+        timeinfo.Minute = gps.time.minute();
+        timeinfo.Second = gps.time.second();
+        time_t timeStamp = makeTime(timeinfo);
+        time = timeStamp + config.timeZone * SECS_PER_HOUR;
+        return time;
+    }
+    return 0;
+}
+
 unsigned long gnssTimeInterval = 0;
 
 void taskGPS(void *pvParameters)
