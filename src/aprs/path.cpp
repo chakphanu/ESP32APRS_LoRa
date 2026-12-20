@@ -1,3 +1,6 @@
+#include "aprs/path.h"
+#include "config.h"
+
 String getPath(int idx)
 {
     String ret = "";

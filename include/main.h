@@ -26,6 +26,8 @@
 #include "aprs/packet_type.h"
 #include "aprs/rx.h"
 #include "aprs/tx.h"
+#include "aprs/path.h"
+#include "aprs/position.h"
 #include "app/statistics.h"
 #include "weather.h"
 // #include "EEPROM.h"
@@ -373,8 +375,6 @@ void pkgCountDisp();
 void pkgLastDisp();
 void statisticsDisp();
 String getTimeStamp();
-void DD_DDDDDtoDDMMSS(float DD_DDDDD, int *DD, int *MM, int *SS);
-String getPath(int idx);
 void gpsDisp();
 void radioDisp();
 void wifiDisp();

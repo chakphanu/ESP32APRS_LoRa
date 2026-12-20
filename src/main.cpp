@@ -45,7 +45,6 @@
 #include "driver/adc.h"
 #include "esp_adc_cal.h"
 #include <TinyGPS++.h>
-#include "smartbeacon.h"
 #include <pbuf.h>
 #include <parse_aprs.h>
 
@@ -66,6 +65,7 @@
 #include "network/wifi_state.h"
 #include "network/mqtt.h"
 #include "aprs/beacon.h"
+#include "aprs/reports.h"
 
 #include "sensor.h"
 
@@ -554,7 +554,12 @@ void checkHeap()
 
 #include "board/pwr.inc"
 
-#include "aprs/beacon.inc"
+char EVENT_TX_POSITION = 0;
+unsigned char SB_SPEED = 0, SB_SPEED_OLD = 0;
+int16_t SB_HEADING = 0;
+uint16_t tx_interval = 0, igate_tx_interval, digi_tx_interval; // How often we transmit, in seconds
+unsigned int tx_counter, igate_tx_counter, digi_tx_counter;    // Incremented every second
+int16_t last_heading = 0;                                     // Reference course in degrees
 
 uint8_t checkSum(uint8_t *ptr, size_t count)
 {
@@ -1436,16 +1441,12 @@ String getTimeStamp()
 
 int pkgCount = 0;
 
-#include "aprs/comp.inc"
 #ifdef MQTT
 // Preserve the MQTT client constructor order in the application.
 WiFiClient espClient;
 PubSubClient clientMQTT(espClient);
 #endif
 
-#include "aprs/position.inc"
-#include "aprs/status.inc"
-#include "aprs/weather_report.inc"
 #include "board/led.inc"
 
 long sendTimer = 0;
@@ -2250,7 +2251,6 @@ void loop()
 }
 
 #include "aprs/telemetry.inc"
-#include "aprs/path.inc"
 
 // Preserve the GNSS client constructor order in the application.
 WiFiClient gnssClient;

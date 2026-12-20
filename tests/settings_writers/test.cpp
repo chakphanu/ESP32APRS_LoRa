@@ -156,7 +156,7 @@ static String getPath(uint8_t)
     return "WIDE1-1";
 }
 
-#include "../../src/aprs/weather_report.inc"
+#include "weather_report.inc"
 #undef sprintf
 #undef calloc
 

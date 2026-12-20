@@ -1,9 +1,7 @@
-char EVENT_TX_POSITION = 0;
-unsigned char SB_SPEED = 0, SB_SPEED_OLD = 0;
-int16_t SB_HEADING = 0;
-uint16_t tx_interval = 0, igate_tx_interval, digi_tx_interval; // How often we transmit, in seconds
-unsigned int tx_counter, igate_tx_counter, digi_tx_counter;    // Incremented every second
-int16_t last_heading = 0;                                     // Reference course in degrees
+#include "aprs/beacon.h"
+#include "config.h"
+#include "smartbeacon.h"
+
 uint16_t trk_interval = 15;
 
 void smartbeacon(void)

@@ -7,6 +7,8 @@ trap 'rm -f "$exe"' EXIT
 "$exe"
 tmp=$(mktemp -d)
 trap 'rm -f "$exe"; rm -rf "$tmp"' EXIT
-sed -n '/^void smartbeacon(void)$/,/^}/p' ../../src/aprs/beacon.inc > "$tmp/decision.inc"
-"${CXX:-c++}" -std=gnu++17 -Os -I../../include -I"$tmp" decision.cpp -o "$exe"
+cp ../../include/config.h ../../include/sensor.h "$tmp/"
+touch "$tmp/main.h"
+"${CXX:-c++}" -std=gnu++17 -Os -I../config_save/adapter -I"$tmp" -I../../include \
+    ../../src/aprs/beacon.cpp decision.cpp -o "$exe"
 "$exe"

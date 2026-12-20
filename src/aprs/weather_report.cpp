@@ -1,3 +1,11 @@
+#include "reports.h"
+#include "weather.h"
+#include "config_persistence.h"
+#include "aprs/position.h"
+#include "aprs/path.h"
+#include "gnss/task.h"
+#include <TinyGPS++.h>
+
 String wx_report(double lat, double lon, double alt, String comment)
 {
     String tnc2Raw = "";

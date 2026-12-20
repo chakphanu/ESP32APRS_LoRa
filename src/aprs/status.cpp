@@ -1,3 +1,8 @@
+#include "reports.h"
+#include "config.h"
+#include "aprs/path.h"
+#include "aprs/tx.h"
+
 void tracker_status(char *text)
 {
     char name[50];

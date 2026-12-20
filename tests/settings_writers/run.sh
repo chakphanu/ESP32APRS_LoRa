@@ -18,6 +18,8 @@ weather = Path("../../src/sensors/weather.cpp").read_text()
 (out / "weather.inc").write_text(weather[weather.index("WeatherData weather;"):
                                           weather.index("bool getCSV2Wx(")] +
                                 weather[weather.index("void getSensor("):])
+report = Path("../../src/aprs/weather_report.cpp").read_text()
+(out / "weather_report.inc").write_text(report[report.index("String wx_report("):])
 PY
 if [ "$#" -eq 0 ]; then
     set -- wire uart_contention wx_contention uart_interleaving wx_interleaving no_mutex
