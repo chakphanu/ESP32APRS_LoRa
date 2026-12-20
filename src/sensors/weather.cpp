@@ -12,8 +12,6 @@
 #include <WiFi.h>
 #include <TinyGPSPlus.h>
 
-extern Configuration config;
-extern WiFiClient aprsClient;
 extern SensorData sen[SENSOR_NUMBER];
 extern TinyGPSPlus gps;
 

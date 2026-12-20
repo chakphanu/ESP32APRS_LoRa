@@ -16,7 +16,7 @@ for op in ['vTaskSuspend', 'vTaskResume']:
 assert mode_a.index('vTaskSuspend(') < mode_a.index('PowerOff();')
 assert mode_a.index('PowerOn();') < mode_a.index('vTaskResume(')
 # When integrated with the APRS-IS session, a busy client defers sleep.
-if 'bool stopNetworkTask(' in source:
+if 'bool stopNetworkTask(' in (project / 'src/network/link.inc').read_text():
     before_stop = mode_b.split('stopSensorTask();', 1)[0]
     assert re.search(r'if \(!aprsClient\.stopNetworkTask\(taskNetworkHandle\)\)\s*'
                      r'\{\s*save_act = true;\s*return;\s*\}', before_stop)

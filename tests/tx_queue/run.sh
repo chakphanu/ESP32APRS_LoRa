@@ -10,8 +10,8 @@ export TMPDIR="$build"
 # Compile the application queue and RF2 handoff without Arduino or a board.
 sed -n '/^typedef struct txQueue_struct$/,/^#define RF2_CHANNEL /p' \
     "$root/include/main.h" > "$build/queue.h"
-sed -n '/^static DigiHistory digiHistory;/,/^uint8_t \*packetData;/{ /^uint8_t \*packetData;/!p; }' \
-    "$root/src/main.cpp" > "$build/queue.inc"
+sed -n '/^static DigiHistory digiHistory;/,$p' \
+    "$root/src/aprs/tx.inc" > "$build/queue.inc"
 sed -n '/^static SemaphoreHandle_t tx2Mutex/,/^#endif/{ /^#endif/!p; }' \
     "$root/lib/LibAPRS_LoRa/LibAPRS.cpp" > "$build/rf2.inc"
 

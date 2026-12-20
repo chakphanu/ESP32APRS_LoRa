@@ -12,7 +12,6 @@
 #include "igate_identity.h"
 #include <strings.h>
 
-extern Configuration config;
 
 // Check address tokens only. A payload may legitimately mention these words.
 // https://www.aprs-is.net/IGateDetails.aspx

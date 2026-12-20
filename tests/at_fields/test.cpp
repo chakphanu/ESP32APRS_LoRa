@@ -5,7 +5,7 @@
 #include "WString.h"
 #include "config.h"
 
-static Configuration config;
+Configuration config;
 static char strTime[20];
 static unsigned checked;
 

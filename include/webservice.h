@@ -20,6 +20,7 @@
 #include <TinyGPSPlus.h>
 #include "LITTLEFS.h"
 #include "message.h"
+#include "network/aprs_is.h"
 
 typedef struct timeZoneName
 {
@@ -92,7 +93,6 @@ const char PATH_NAME[PATH_LEN][15] = {"OFF", "DST-TRACE 1", "DST-TRACE 2", "DST-
 // ใช้ตัวแปรโกลบอลในไฟล์ main.cpp
 extern statusType status;
 extern digiTLMType digiTLM;
-extern Configuration config;
 extern TaskHandle_t taskNetworkHandle;
 extern TaskHandle_t taskAPRSHandle;
 extern TaskHandle_t taskAPRSPollHandle;
@@ -104,9 +104,6 @@ extern String RF_VERSION;
 extern pkgListType *pkgList;
 extern msgType *msgQueue;
 extern TinyGPSPlus gps;
-bool aprsFeedActive();
-bool aprsUplinkActive();
-void aprsDisconnect();
 extern bool initInterval;
 extern bool webServiceBegin;
 extern fs::LITTLEFSFS LITTLEFS;

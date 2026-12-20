@@ -13,7 +13,6 @@ RTC_DATA_ATTR uint16_t msgID = 0;
 
 msgType *msgQueue;
 
-extern Configuration config;
 extern bool psramBusy;
 
 // แปลง bytes → HEX string

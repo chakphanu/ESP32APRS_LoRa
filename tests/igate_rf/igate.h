@@ -44,5 +44,6 @@ public:
     bool concat(const char *s, size_t n) { append(s, n); return true; }
 };
 
+extern Configuration config;
 int igateProcess(AX25Msg &packet);
 bool pkgTxPush(const char *data, size_t size, int delay, uint8_t channel);

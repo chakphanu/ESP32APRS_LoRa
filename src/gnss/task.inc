@@ -1,4 +1,7 @@
-// Included once by main.cpp to share the existing hardware and task state.
+WiFiClient gnssClient;
+extern AsyncWebSocket ws_gnss;
+unsigned long gnssTimeInterval = 0;
+
 void taskGPS(void *pvParameters)
 {
     int c;
@@ -333,4 +336,13 @@ void gnssStartTask()
         &taskGPSHandle, /* Task handle. */
         0);             /* Core where the task should run */
     log_d("GNSS task started on %s", GNSS_PORT[config.gnss_channel]);
+}
+
+void GPS_INIT()
+{
+    // SerialGPS.begin(config.gnss_baudrate, SERIAL_8N1, config.gnss_rx_gpio, config.gnss_tx_gpio);
+    //  SerialGPS.begin(config.gnss_baudrate, EspSoftwareSerial::SWSERIAL_8N1, config.gnss_rx_gpio, config.gnss_tx_gpio);
+    // SerialGPS.flush();
+    //  while (SerialGPS.available() > 0)
+    //      SerialGPS.read();
 }

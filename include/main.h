@@ -28,6 +28,8 @@
 #include "HardwareSerial.h"
 
 #include "config.h"
+#include "commands/text.h"
+#include "radio/power.h"
 // #if defined(TTGO_T_Beam_S3_SUPREME_V3)  || defined(HELTEC_V3_GPS) || defined(HELTEC_HTIT_TRACKER) || defined(APRS_LORA_HT) || defined(APRS_LORA_DONGLE) || defined(HT_CT62)|| defined(NAWS4)
 // #else
 // #include "soc/rtc_wdt.h"
@@ -464,13 +466,8 @@ const char SHAPING[5][7] = {"NONE", "BT=0.3", "BT=0.5", "BT=0.7", "BT=1.0"};
 const char ENCODING[3][11] = {"NRZ", "MANCHESTER", "WHITENING"};
 
 uint8_t checkSum(uint8_t *ptr, size_t count);
-// Formats TX power (radio setting + external PA gain, capped at the PA limit).
-String txPowerText(int powerDbm, int paDbm, int maxDbm = 1000);
-String txPowerString(int powerDbm, int paDbm, int maxDbm = 1000);
 // void saveEEPROM();
 void defaultConfig();
-String getValue(String data, char separator, int index);
-boolean isValidNumber(String str);
 void taskSerial(void *pvParameters);
 void taskGPS(void *pvParameters);
 // Creates the GNSS reader task on demand (setup and when enabled from the web UI)

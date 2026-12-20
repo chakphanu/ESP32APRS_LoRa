@@ -1,0 +1,211 @@
+txQueueType *txQueue;
+static StaticSemaphore_t txQueueLock;
+static const SemaphoreHandle_t txQueueMutex = xSemaphoreCreateMutexStatic(&txQueueLock);
+
+static DigiHistory digiHistory;
+
+// Called by the poll task before it releases the RF1 transmit slot.
+void aprs_tx_callback(bool success)
+{
+    xSemaphoreTake(txQueueMutex, portMAX_DELAY);
+    digiHistory.finish(success, millis());
+    xSemaphoreGive(txQueueMutex);
+}
+
+// Only taskAPRS consumes or cancels entries. Replace a waiting copy using
+// the updated path, but do not repeat an in-flight or recently sent packet.
+static bool suppressDigi(const AX25Msg &packet, const DigiKey &key)
+{
+    if (!txQueue || !key.length)
+        return true;
+
+    xSemaphoreTake(txQueueMutex, portMAX_DELAY);
+    const bool suppress = digiHistory.suppress(key, millis());
+    for (int i = 0; i < PKGTXSIZE; ++i)
+    {
+        txQueueType &entry = txQueue[i];
+        if (entry.Channel != RF_CHANNEL || !entry.digi.matches(key))
+            continue;
+        // The queued line is still available, so verify all payload bytes too.
+        const char *sep = static_cast<const char *>(memchr(entry.Info, ':', entry.length));
+        if (!sep || static_cast<size_t>(entry.Info + entry.length - (sep + 1)) != packet.len ||
+            memcmp(sep + 1, packet.info, packet.len) != 0)
+            continue;
+        entry.Channel = 0;
+        break;
+    }
+    xSemaphoreGive(txQueueMutex);
+    return suppress;
+}
+
+// A slot can be reused as soon as the radio has copied its frame. Keep
+// power management awake through CAD and transmission after that handoff.
+static bool txIdle()
+{
+    xSemaphoreTake(txQueueMutex, portMAX_DELAY);
+    bool idle = true;
+    for (int i = 0; txQueue && i < PKGTXSIZE; ++i)
+    {
+        if (txQueue[i].Channel)
+        {
+            idle = false;
+            break;
+        }
+    }
+    xSemaphoreGive(txQueueMutex);
+#ifdef RF2
+    if (config.rf1_en && APRS_rf2TxBusy())
+        return false;
+#endif
+    return idle && (!config.rf_en || !ax25_stateTx);
+}
+
+bool pkgTxPush(const char *info, size_t len, int dly, uint8_t Ch, const DigiKey *digi)
+{
+    // Queue consumers also read Info as a NUL-terminated TNC2 line.
+    if (len >= sizeof(txQueue[0].Info))
+    {
+        status.dropCount++;
+        log_w("TX: TNC2 line exceeds queue capacity (%u bytes)", len);
+        return false;
+    }
+    if (!info || !memchr(info, '>', len))
+        return false;
+#ifdef RF2
+    Ch &= RF_CHANNEL | INET_CHANNEL | RF2_CHANNEL;
+#else
+    Ch &= RF_CHANNEL | INET_CHANNEL;
+#endif
+    if (!txQueue || !Ch)
+        return false;
+
+    static int nextWrite = 0;
+    bool queued = false;
+    xSemaphoreTake(txQueueMutex, portMAX_DELAY);
+    for (int n = 0; n < PKGTXSIZE; ++n)
+    {
+        const int i = (nextWrite + n) % PKGTXSIZE;
+        if (!txQueue[i].Channel)
+        {
+            txQueueType &entry = txQueue[i];
+            memcpy(entry.Info, info, len);
+            entry.Info[len] = 0;
+            entry.length = len;
+            entry.Delay = dly > 0 ? dly : 0;
+            entry.timeStamp = millis();
+            entry.digi = digi ? *digi : DigiKey{};
+            entry.Channel = Ch;
+            nextWrite = (i + 1) % PKGTXSIZE;
+            queued = true;
+            break;
+        }
+    }
+    xSemaphoreGive(txQueueMutex);
+    if (!queued)
+        log_w("TX queue full");
+    return queued;
+}
+
+static bool sendQueuedInternet(const txQueueType &entry)
+{
+    if (config.aprs_port != 24580 && (entry.Info[0] == '0' || entry.Info[0] == '1'))
+    {
+        // Preserve one-shot CB UDP delivery, including DNS failures.
+        if (aprsUDP.beginPacket("aprs.nakhonthai.net", 8081))
+        {
+            char packet[400];
+            const int size = snprintf(packet, sizeof(packet), "user APRSCB pass 9123\n%s\r\n", entry.Info);
+            aprsUDP.write((const uint8_t *)packet, size);
+            aprsUDP.endPacket();
+        }
+        else
+        {
+            log_d("APRS-CB UDP send failed (DNS)");
+        }
+    }
+    else
+    {
+        if (!aprsClient.writeLine(entry.Info, entry.length))
+            return false;
+    }
+    log_d("TX->INET: %s", entry.Info);
+    return true;
+}
+
+static void pkgTxSend()
+{
+    static uint32_t lastRfTxTime = 0;
+#ifdef RF2
+    static uint32_t lastRf2TxTime = 0;
+#endif
+    // Rotate after RF handoff so a newly reused low slot cannot starve an
+    // older packet while the radio can accept only one packet per pass.
+    static int nextSlot = 0;
+    const int start = nextSlot;
+    for (int n = 0; txQueue && n < PKGTXSIZE; ++n)
+    {
+        const int i = (start + n) % PKGTXSIZE;
+        txQueueType &entry = txQueue[i];
+        xSemaphoreTake(txQueueMutex, portMAX_DELAY);
+        const uint8_t original = entry.Channel;
+        xSemaphoreGive(txQueueMutex);
+        if (!original)
+            continue;
+
+        // Only taskAPRS clears pending bits. Keep the slot occupied until
+        // handoff completes, without holding the queue mutex across I/O.
+        uint8_t pending = original;
+        const uint32_t age = millis() - entry.timeStamp;
+        if (age > 60000)
+            pending = 0;
+        else if (age <= entry.Delay)
+            continue;
+
+        if (!config.rf_en || config.rf_mode == RF_MODE_AIS)
+            pending &= ~RF_CHANNEL;
+        if (!config.igate_en)
+            pending &= ~INET_CHANNEL;
+        // Preserve RF-first ordering for packets routed to both outputs.
+        if ((pending & INET_CHANNEL) && !(pending & RF_CHANNEL) && aprsClient.connected())
+        {
+            if (sendQueuedInternet(entry))
+                pending &= ~INET_CHANNEL;
+        }
+        if ((pending & RF_CHANNEL) && !ax25_stateTx &&
+            (uint32_t)(millis() - lastRfTxTime) >= config.tx_timeslot)
+        {
+            xSemaphoreTake(txQueueMutex, portMAX_DELAY);
+            digiHistory.begin(entry.digi);
+            xSemaphoreGive(txQueueMutex);
+            log_d("TX->RF: %s", entry.Info);
+            APRS_sendTNC2Pkt((uint8_t *)entry.Info, entry.length);
+            // Encoding may reject the frame before the poll task sees it.
+            if (!ax25_stateTx)
+                aprs_tx_callback(false);
+            if (config.trk_en)
+                timeSleep = millis() + 5000;
+            pending &= ~RF_CHANNEL;
+            lastRfTxTime = millis();
+            nextSlot = (i + 1) % PKGTXSIZE;
+        }
+#ifdef RF2
+        if (!config.rf1_en || config.rf1_mode == RF_MODE_AIS)
+            pending &= ~RF2_CHANNEL;
+        if ((pending & RF2_CHANNEL) && !APRS_rf2TxBusy() &&
+            (uint32_t)(millis() - lastRf2TxTime) >= config.tx_timeslot)
+        {
+            log_d("TX->RF2: %s", entry.Info);
+            APRS_sendTNC2Pkt2((uint8_t *)entry.Info, entry.length);
+            pending &= ~RF2_CHANNEL;
+            lastRf2TxTime = millis();
+            nextSlot = (i + 1) % PKGTXSIZE;
+        }
+#endif
+        if (pending != original)
+        {
+            xSemaphoreTake(txQueueMutex, portMAX_DELAY);
+            entry.Channel = pending;
+            xSemaphoreGive(txQueueMutex);
+        }
+    }
+}

@@ -4,7 +4,6 @@
 #include "main.h"
 #include <WiFi.h>
 
-extern Configuration config;
 
 String handleATCommand(String cmd)
 {

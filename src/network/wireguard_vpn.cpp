@@ -30,7 +30,6 @@ extern "C"
 
 
 //ใช้ตัวแปรโกลบอลในไฟล์ main.cpp
-extern Configuration config;
 
 #ifdef __cplusplus
 extern "C" {

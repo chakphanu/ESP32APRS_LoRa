@@ -4,7 +4,6 @@
 RTC_DATA_ATTR digiTLMType digiLog;
 RTC_DATA_ATTR uint8_t digiCount = 0;
 
-extern Configuration config;
 
 int digiProcess(AX25Msg &Packet)
 {

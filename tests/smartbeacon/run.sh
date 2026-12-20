@@ -7,6 +7,6 @@ trap 'rm -f "$exe"' EXIT
 "$exe"
 tmp=$(mktemp -d)
 trap 'rm -f "$exe"; rm -rf "$tmp"' EXIT
-sed -n '/^void smartbeacon(void)$/,/^}/p' ../../src/main.cpp > "$tmp/decision.inc"
+sed -n '/^void smartbeacon(void)$/,/^}/p' ../../src/aprs/beacon.inc > "$tmp/decision.inc"
 "${CXX:-c++}" -std=gnu++17 -Os -I../../include -I"$tmp" decision.cpp -o "$exe"
 "$exe"

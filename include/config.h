@@ -566,6 +566,9 @@ typedef struct Config_Struct
 
 } Configuration;
 
+// One shared instance, constructed in main.cpp at the original boot position.
+extern Configuration config;
+
 bool saveConfiguration(const char *filename, const Configuration &config);
 bool loadConfiguration(const char *filename, Configuration &config);
 

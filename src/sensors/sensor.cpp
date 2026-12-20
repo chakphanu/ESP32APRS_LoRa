@@ -31,8 +31,6 @@
 //#include "DS18B20.h" // Digital Thermometer, 12bit
 //#include "OneWireHub.h"
 
-extern Configuration config;
-extern WiFiClient aprsClient;
 extern ModbusMaster modbus;
 extern SemaphoreHandle_t i2c0_mutex;
 extern SemaphoreHandle_t i2c1_mutex;

@@ -1,7 +1,6 @@
 #include "main.h"
 #include "board/pmu_pins.h"
 
-extern Configuration config;
 
 // Non-ASCII unit labels below are UTF-8 bytes, as stored in the configuration.
 void defaultConfig()
