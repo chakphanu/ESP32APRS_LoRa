@@ -50,19 +50,6 @@
 #include "board/power.h"
 #include "board/led.h"
 
-#ifdef PCF85063
-#include "pcf85063.h"
-#endif
-
-#ifdef IP5306
-#include "ip5306.h"
-#endif
-
-#ifdef NAWS4
-#include <SPI.h>
-#include <SD.h>
-#endif
-
 #include <time.h>
 
 NetworkUDP aprsUDP;
@@ -225,6 +212,7 @@ Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 #endif
 
 #if defined(ST7735_160x80) || defined(NV3022B3)
+#include <SPI.h>
 // SPIClass hspi;
 Adafruit_miniTFTWing ss;
 SPIClass TFT_SPI(HSPI);
@@ -338,15 +326,10 @@ unsigned long timerSerial;
 
 unsigned long timeLEDoff = 500, timeLEDon = 10;
 
-#ifdef BLUETOOTH
-#if !defined(CONFIG_IDF_TARGET_ESP32)
-#include <NuSerial.hpp>
-#include <NimBLEDevice.h>
-#else
+#if defined(BLUETOOTH) && defined(CONFIG_IDF_TARGET_ESP32)
 #include "BluetoothSerial.h"
 BluetoothSerial SerialBT;
 #endif
-#endif // !defined(CONFIG_IDF_TARGET_ESP32)
 
 int pkgTNC_count = 0;
 
