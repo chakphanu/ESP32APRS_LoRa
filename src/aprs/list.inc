@@ -148,8 +148,7 @@ struct HistoryFree
     void operator()(void *ptr) const { free(ptr); }
 };
 
-// rf holds the RF info captured with the frame in the receive queue; when NULL
-// (INET/external TNC callers) the rssi/snr/freqErr/rfch globals are used.
+// All internal RF metadata comes from the queue item, never from a live radio.
 int pkgListUpdate(const char *call, const char *raw, uint16_t type, bool channel, const rfRxInfoType *rf = NULL)
 {
     if (!pkgList || *call == 0)
@@ -239,10 +238,10 @@ int pkgListUpdate(const char *call, const char *raw, uint16_t type, bool channel
                 entry.time = stamp;
                 ++entry.pkg;
                 entry.type = type;
-                entry.rssi = channel ? -140 : (rf ? rf->rssi : rssi);
-                entry.snr = channel ? 0 : (rf ? rf->snr : snr);
-                entry.freqErr = channel ? 0 : (rf ? rf->freqErr : freqErr);
-                entry.rfch = channel ? 0 : (rf ? rf->rfch : rfch);
+                entry.rssi = !channel && rf ? rf->rssi : -140;
+                entry.snr = !channel && rf ? rf->snr : 0;
+                entry.freqErr = !channel && rf ? rf->freqErr : 0;
+                entry.rfch = !channel && rf ? rf->rfch : 0;
                 entry.tlm = parsed ? updateTelemetryLocked(parsed.get(), object[0] ? object : callsign, tlmStamp) : -1;
                 requestLastHeard(1000);
                 return i;

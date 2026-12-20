@@ -450,10 +450,6 @@ long timeSleep = 0;
 boolean gotPacket = false;
 AX25Msg incomingPacket;
 
-float rssi = 0;
-float snr = 0;
-float freqErr = 0;
-uint8_t rfch = 1;
 
 long timeNetwork, timeAprs, timeGui;
 

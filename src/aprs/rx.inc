@@ -18,7 +18,8 @@ static void queueRxMessage(const AX25FrameView &frame, const rfRxInfoType &rf)
 
 void aprs_rf_callback(const AX25FrameView &frame)
 {
-    queueRxMessage(frame, {rfch, rssi, snr, freqErr});
+    extern rfRxInfoType pollRx;
+    queueRxMessage(frame, pollRx);
 }
 
 // The KISS decoder has no RF measurements.

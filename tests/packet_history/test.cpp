@@ -18,8 +18,6 @@ constexpr uint16_t FILTER_ITEM = 2, FILTER_OBJECT = 1, FILTER_STATUS = 64;
 static pkgListType records[PKGLISTSIZE]{};
 static auto *pkgList = records;
 static std::atomic<unsigned> resizeCalls{};
-static float rssi, snr, freqErr;
-static uint8_t rfch;
 static bool failResize;
 
 static void *allocate(size_t bytes)

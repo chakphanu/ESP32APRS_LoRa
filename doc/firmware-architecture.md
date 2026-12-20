@@ -177,6 +177,26 @@ src/
 ข้อความ TNC2 เพราะข้อมูลบางส่วน เช่น address flags และไบต์ NUL อาจไม่คงเดิม
 ดู [การทดสอบก่อนและหลังแก้ KISS](benchmarks/phase3-kiss-ownership.md)
 
+## ระยะที่สาม รอบสี่ สถานะ RF1 และ RF2
+
+แต่ละช่องมี `RadioRx` หนึ่งตัวใน `lib/LibAPRS_LoRa/RadioRx.hpp` เมื่อเริ่มรับ
+`APRS_poll()` หรือขั้นตอนเริ่มวิทยุเปิดสถานะ Listening ของช่องนั้น เฟรมที่เสร็จแล้ว
+เปลี่ยนสถานะเป็น Ready ส่วนการเติม FIFO ใช้ FifoPending เพื่อส่งงานให้ worker
+ที่รับผิดชอบช่องนั้น เมื่อ poll รับสิทธิ์อ่าน Ready แล้วช่องจะอยู่ในสถานะ Disabled
+จนกว่าจะเปิดรับใหม่ จึงต้องคัดลอกข้อมูลออกก่อน rearm และไม่ล้าง flag หลัง decode
+
+- ISR แจ้งสถานะเท่านั้น ตรวจ disassembly จาก ELF หลัง link ทั้ง handler และ atomic helper
+  บอร์ด RF2 อาจตัดสินใจ inline ต่างจากบอร์ดช่องเดียว
+- FIFO worker จับ RSSI เมื่ออ่านส่วนแรก เก็บแยกตามช่องจนเผยแพร่เฟรมด้วย release
+  ฝั่ง poll ใช้ acquire ก่อนอ่าน ห้ามเขียนบัฟเฟอร์เดิมซ้ำระหว่างรอ poll
+  FifoPending เป็นสัญญาณว่ามีงานรออยู่ หลาย edge ก่อน worker ทำงานอาจรวมกัน
+- `pollRx` เป็นข้อมูลชั่วคราวของ poll ภายใต้ `radioMutex` สำหรับ callback ที่เรียกทันที
+  `src/aprs/rx.inc` คัดลอกลงรายการคิวพร้อม body ตัว worker และ ISR ไม่เขียน snapshot นี้
+- RF1 ประกาศและถอน TX buffer ภายใต้ `fifoMutex` ก่อนคืนหน่วยความจำ
+  ปล่อย mutex ระหว่างรอ transmit เพื่อให้ worker เติมข้อมูลได้ RF2 ใช้ตัวส่งแยกตามเดิม
+
+ดู [ผลทดสอบ RF และ FIFO บน T-Beam 1W กับ QEMU](benchmarks/phase3-radio-rx.md)
+
 ### ระยะถัดไป
 
 แยกตัวประสานงานของแต่ละ task เมื่อวัดผลของการเรียกข้ามโมดูลและลำดับเริ่มระบบได้แล้ว

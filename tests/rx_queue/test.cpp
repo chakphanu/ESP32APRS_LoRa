@@ -11,8 +11,7 @@
 
 unsigned masked;
 static AX25Ctx AX25;
-static uint8_t rfch = 1;
-static float rssi = -85.5f, snr = 5.5f, freqErr = -120;
+rfRxInfoType pollRx{1, -85.5f, 5.5f, -120};
 static struct { unsigned rxCount, dropCount, allCount; } status;
 static std::deque<rxPkgType> records;
 static auto *rxQueue = &records;
@@ -199,10 +198,10 @@ int main()
     assert(status.dropCount == 1 && records.empty());
     rxQueue = &records;
     receive(">Signal ?RSSI ?SNR ?FREQ");
-    rfch = 2;
-    rssi = -61.0f;
+    pollRx.rfch = 2;
+    pollRx.rssi = -61.0f;
     receive(">New ?RSSI");
-    rfch = 1;
+    pollRx.rfch = 1;
     stageRadio(body("?RSSI"));
     feed(uart, wire(body(">Ignore ?RSSI")));
     ax25_decode(&AX25);
