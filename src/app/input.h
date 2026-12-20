@@ -8,3 +8,5 @@ extern int encoder0PosPrev;
 #ifndef BUOY
 void serviceInput();
 #endif
+
+void checkFactoryResetButton(int BootReason);

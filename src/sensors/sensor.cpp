@@ -36,6 +36,51 @@
 
 extern ModbusMaster modbus;
 
+void preTransmission()
+{
+    pinMode(config.modbus_de_gpio, OUTPUT);
+    digitalWrite(config.modbus_de_gpio, 1);
+}
+
+void postTransmission()
+{
+    pinMode(config.modbus_de_gpio, OUTPUT);
+    digitalWrite(config.modbus_de_gpio, 0);
+}
+
+void initModbus()
+{
+    log_d("MODBUS config");
+    if (config.modbus_enable)
+    {
+        if (config.modbus_channel == 1)
+        {
+            modbus.begin(config.modbus_address, Serial0);
+        }
+        else if (config.modbus_channel == 2)
+        {
+            modbus.begin(config.modbus_address, Serial1);
+        }
+#ifdef __XTENSA__
+        else if (config.modbus_channel == 3)
+        {
+            modbus.begin(config.modbus_address, Serial2);
+        }
+#endif
+        if (config.modbus_channel > 0 && config.modbus_channel < 4)
+        {
+            // Modbus slave ID 1
+            if (config.modbus_de_gpio > -1)
+            {
+                pinMode(config.modbus_de_gpio, OUTPUT);
+                // Callbacks allow us to configure the RS485 transceiver correctly
+                modbus.preTransmission(preTransmission);
+                modbus.postTransmission(postTransmission);
+            }
+        }
+    }
+}
+
 static inline bool i2c0_lock()  { return i2c0_mutex && xSemaphoreTake(i2c0_mutex, pdMS_TO_TICKS(500)) == pdTRUE; }
 static inline void i2c0_unlock(){ if (i2c0_mutex) xSemaphoreGive(i2c0_mutex); }
 static inline bool i2c1_lock()  { return i2c1_mutex && xSemaphoreTake(i2c1_mutex, pdMS_TO_TICKS(500)) == pdTRUE; }

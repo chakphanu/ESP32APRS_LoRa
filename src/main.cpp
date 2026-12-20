@@ -15,6 +15,8 @@
 #include <esp_task_wdt.h>
 #include "main.h"
 #include "app/maintenance.h"
+#include "app/diag.h"
+#include "app/packet_storage.h"
 #include "app/input.h"
 #include "app/tasks.h"
 #include "app/power_lifecycle.h"
@@ -22,6 +24,7 @@
 #include "board/power_state.h"
 #include "board/battery.h"
 #include "board/i2c.h"
+#include "board/boot.h"
 #include "aprs/packet_type.h"
 #include "aprs/history_storage.h"
 #include "aprs/rx_internal.h"
@@ -58,11 +61,11 @@
 #include <ModbusMaster.h>
 
 #include "handleATCommand.h"
-#include "config_paths.h"
 #include "config_persistence.h"
 #include "network/aprs_is.h"
 #include "network/link.h"
 #include "network/wifi.h"
+#include "network/ppp.h"
 #include "network/wifi_state.h"
 #include "network/mqtt.h"
 #include "aprs/beacon.h"
@@ -152,7 +155,6 @@ void IRAM_ATTR doEncoder()
 }
 #endif
 
-#include "storage/sd_pins.h"
 
 // #if !defined(CONFIG_IDF_TARGET_ESP32C3) && !defined(CONFIG_IDF_TARGET_ESP32C6)
 
@@ -180,25 +182,7 @@ XPowersAXP2101 PMU;
 #define PIXELS_PIN 12
 #endif
 
-#ifdef HELTEC_V3_GPS
-#define LED_TX 35
-#elif defined(TTGO_LORA32_V21)
-#define LED_TX 25
-#elif defined(HELTEC_HTIT_TRACKER)
-#define LED_TX 18
-#elif defined(TTGO_LORA32_V21)
-#define LED_TX 25
-#elif defined(HELTEC_HTIT_TRACKER)
-#define LED_TX 18
-#else
-#define LED_TX -1
-#endif
-
-#if defined(HELTEC_HTIT_TRACKER)
-#define LED_RX 18
-#else
-#define LED_RX -1
-#endif
+#include "board/led_pins.h"
 
 #ifdef STRIP_PIN
 #include <Adafruit_NeoPixel.h>
@@ -261,7 +245,6 @@ SemaphoreHandle_t i2c1_mutex = NULL;
 #include <Wire.h>
 
 #include "display/driver.h"
-#include "display/fonts.h"
 #include "display/queue_internal.h"
 #include "display/runtime.h"
 
@@ -279,9 +262,6 @@ Adafruit_miniTFTWing ss;
 SPIClass TFT_SPI(HSPI);
 GFXBuffer_t display = GFXBuffer_t(SCREEN_HEIGHT, SCREEN_WIDTH, display_t(&TFT_SPI, ST7735_CS_Pin, ST7735_DC_Pin, ST7735_REST_Pin));
 #endif
-
-#define FORMAT_LITTLEFS_IF_FAILED true
-extern fs::LITTLEFSFS LITTLEFS;
 
 struct pbuf_t aprs;
 ParseAPRS aprsParse;
@@ -306,15 +286,6 @@ ModbusMaster modbus;
 #define PPP_PASS ""
 
 #include "board/boot_pin.h"
-
-#ifdef BV5DJ_BOARD
-#define BUTTON_LEFT 27
-#define BUTTON_RIGHT 32
-#define BUTTON_UP 34
-#define BUTTON_DOWN 35
-#define KEEP_ALIVE 25 // Trigger -pad in PCB
-#define GPS_PPS 26    // GPS PPS pin
-#endif
 
 const char *str_status[] = {
     "IDLE_STATUS",
@@ -365,8 +336,6 @@ RTC_DATA_ATTR double LastLat, LastLng;
 RTC_DATA_ATTR time_t lastTimeStamp;
 RTC_DATA_ATTR uint32_t COUNTER0_RAW;
 RTC_DATA_ATTR uint32_t COUNTER1_RAW;
-
-extern msgType *msgQueue;
 
 extern RTC_DATA_ATTR uint8_t digiCount;
 
@@ -487,36 +456,8 @@ long oledSleepTimeout = 0;
 bool showDisp = false;
 RTC_DATA_ATTR uint8_t curTab;
 
-void preTransmission()
-{
-    pinMode(config.modbus_de_gpio, OUTPUT);
-    digitalWrite(config.modbus_de_gpio, 1);
-}
-
-void postTransmission()
-{
-    pinMode(config.modbus_de_gpio, OUTPUT);
-    digitalWrite(config.modbus_de_gpio, 0);
-}
-
 // 3 seconds WDT
 #define WDT_TIMEOUT 30
-
-// Allocate a zeroed buffer, preferring PSRAM when the board has it so the
-// internal heap stays available for the network stack and TLS. Falls back to
-// internal RAM (and returns NULL only when both are exhausted).
-static void *allocPreferPsram(size_t size)
-{
-    void *ptr = NULL;
-#ifdef BOARD_HAS_PSRAM
-    ptr = ps_malloc(size);
-#endif
-    if (ptr == NULL)
-        ptr = malloc(size);
-    if (ptr != NULL)
-        memset(ptr, 0, size);
-    return ptr;
-}
 
 bool AFSKInitAct = false;
 void setup()
@@ -528,91 +469,11 @@ void setup()
 #if defined OLED || defined ST7735_160x80
     initDisplayQueue();
 #endif
-    // pinMode(19,INPUT);
-    // pinMode(20,INPUT);
-    //  byte *ptr;
+
     int BootReason = esp_reset_reason();
-    // IDF can register PSRAM with the heap before Arduino setup runs.
-#if defined(BOARD_HAS_PSRAM) && !(CONFIG_SPIRAM_BOOT_INIT && (CONFIG_SPIRAM_USE_CAPS_ALLOC || CONFIG_SPIRAM_USE_MALLOC))
-    psramAddToHeap();
-#endif
-    pkgList = (pkgListType *)allocPreferPsram(sizeof(pkgListType) * PKGLISTSIZE);
-    Telemetry = (TelemetryType *)allocPreferPsram(sizeof(TelemetryType) * TLMLISTSIZE);
-    txQueue = (txQueueType *)allocPreferPsram(sizeof(txQueueType) * PKGTXSIZE);
-    msgQueue = (msgType *)allocPreferPsram(sizeof(msgType) * PKGLISTSIZE);
-    if (pkgList == NULL || Telemetry == NULL || txQueue == NULL || msgQueue == NULL)
-        log_e("Packet buffers allocation failed");
-
-    // pinMode(9, INPUT_PULLUP); // BOOT Button
-    if (LED_RX > -1)
-        pinMode(LED_RX, OUTPUT);
-    if (LED_TX > -1)
-        pinMode(LED_TX, OUTPUT);
-
-// pinMode(0, INPUT);
-// pinMode(1, INPUT);
-//  Set the CPU frequency to 80 MHz for power optimization
-// setCpuFrequencyMhz(80);
-#ifdef NAWS4
-    setCpuFrequencyMhz(160);
-#endif
-
-#if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2) || defined(NAWS4)
-    setupPower();
-#endif
-
-#ifdef APRS_LORA_HT
-    pinMode(0, INPUT);
-    pinMode(1, INPUT);
-    pinMode(2, INPUT);
-    pinMode(38, INPUT);
-    pinMode(40, INPUT);
-    pinMode(48, INPUT);
-    pinMode(45, INPUT);
-    pinMode(3, ANALOG);
-    pinMode(12, INPUT);
-    pinMode(13, OUTPUT);
-    pinMode(39, OUTPUT);
-    digitalWrite(39, LOW);
-    analogReadResolution(12);
-    analogSetAttenuation(ADC_11db);
-#endif
-
-#ifdef HELTEC_HTIT_TRACKER
-    pinMode(2, INPUT_PULLUP); // ADC_Ctl
-    digitalWrite(2, HIGH);
-#elif defined(HELTEC_V3_GPS)
-    pinMode(37, INPUT_PULLUP); // ADC_Ctl
-    digitalWrite(37, HIGH);
-#endif
-
-    // Set up serial port
-    // #ifdef CORE_DEBUG_LEVEL
-    // Serial.begin(115200); // debug
-    // #else
-    // Serial.begin(9600);   // monitor
-    //  #endif
-
-    if (!LITTLEFS.begin(FORMAT_LITTLEFS_IF_FAILED))
-    {
-        log_d("LITTLEFS Mount Failed");
-        // return;
-    }
-    else
-    {
-        log_d("File system mounted");
-        log_d("Total space: %lu\n", LITTLEFS.totalBytes());
-        log_d("Use space:  %lu\n\n", LITTLEFS.usedBytes());
-    }
-
-    if (!loadConfiguration(fw::config_paths::primaryFile, config))
-    {
-        log_d("Factory Default");
-        defaultConfig();
-        saveConfiguration(fw::config_paths::primaryFile, config);
-    }
-    if (!fw::settings::initialize())
-        log_e("Configuration persistence unavailable");
+    allocatePacketStorage();
+    initEarlyHardware();
+    loadBootConfiguration();
 
     // A hardware reset from the EN pin is reported as a power-on reset. Force
     // the soft-AP on for this boot only so the device stays reachable, while
@@ -621,571 +482,41 @@ void setup()
     if (wifiForceAP)
         log_d("Hardware reset detected: WiFi AP forced on for this boot");
 
-    // I2C0 is the board bus shared by the OLED and the IP5306 PMU. Start it as
-    // soon as the pins are known so both devices use the same bus instance.
-#ifdef IP5306
-    // The IP5306 is wired to I2C0, so the bus has to be enabled
-    config.i2c_enable = true;
-#endif
-#ifdef OLED
-    if (config.oled_enable)
-    {
-        config.i2c_enable = true; // OLED cannot work without I2C0
-    }
-#endif
-    if (config.i2c_enable)
-    {
-        Wire.begin(config.i2c_sda_pin, config.i2c_sck_pin, config.i2c_freq);
-    }
-
-#ifdef IP5306
-    // Writing SYS_CTL0 bit1 keeps the boost output enabled, so the IP5306 does
-    // not cut the power when the board current drops below the light-load
-    // shutdown threshold.
-    ip5306Begin(Wire);
-#endif
-
+    initPrimaryI2c();
     Sleep_Activate = config.pwr_sleep_activate;
     PowerOn();
 
 #ifdef SDCARD
-    // SD Card on shared SPI bus with RF (MOSI/MISO/SCLK from config), CS=SD_CS(18), switch detect=SD_SW(48)
-    pinMode(SD_SW, INPUT_PULLUP);
-    pinMode(SD_CS, OUTPUT);
-    digitalWrite(SD_CS, HIGH);
-    lastState = (bool)digitalRead(SD_SW); // สถานะเริ่มต้นจากขา SD_SW
-    if(lastState == LOW)
-    {
-        log_d("SD Card Switch Detect LOW");
-        SPI.begin(config.rf_sclk_gpio, config.rf_miso_gpio, config.rf_mosi_gpio);
-        if (!SD.begin(SD_CS, SPI, 4000000))
-        {
-            log_d("SD Card Mount Failed (CS:%d SW:%d)", SD_CS, SD_SW);
-            sdCardMounted = false;
-        }
-        else
-        {
-            uint8_t sdType = SD.cardType();
-            if (sdType == CARD_NONE)
-            {
-                log_d("No SD Card attached");
-                sdCardMounted = false;
-            }
-            else
-            {
-                sdCardMounted = true;
-                log_d("SD Card mounted, Type: %d, Size: %llu MB", sdType, SD.cardSize() / (1024 * 1024));
-            }
-        }
-    }
-    else
-    {
-        log_d("SD Card Switch Detect HIGH");
-    }
+    initSdCard();
 #endif
-
-    log_d("Start ESP32APRS_LoRa V%s", VERSION);
-
-    // Reset diagnostics: a plain software restart (esp_restart) prints nothing,
-    // so log why the chip came back up.
-    switch (esp_reset_reason())
-    {
-    case ESP_RST_POWERON:
-        log_d("Reset reason: power-on, free heap %u byte", (unsigned int)ESP.getFreeHeap());
-        break;
-    case ESP_RST_SW:
-        log_d("Reset reason: software restart, free heap %u byte", (unsigned int)ESP.getFreeHeap());
-        break;
-    case ESP_RST_PANIC:
-        log_e("Reset reason: panic, free heap %u byte", (unsigned int)ESP.getFreeHeap());
-        break;
-    case ESP_RST_INT_WDT:
-        log_e("Reset reason: interrupt watchdog, free heap %u byte", (unsigned int)ESP.getFreeHeap());
-        break;
-    case ESP_RST_TASK_WDT:
-        log_e("Reset reason: task watchdog, free heap %u byte", (unsigned int)ESP.getFreeHeap());
-        break;
-    case ESP_RST_WDT:
-        log_e("Reset reason: watchdog, free heap %u byte", (unsigned int)ESP.getFreeHeap());
-        break;
-    case ESP_RST_BROWNOUT:
-        log_e("Reset reason: brownout, free heap %u byte", (unsigned int)ESP.getFreeHeap());
-        break;
-    case ESP_RST_DEEPSLEEP:
-        log_d("Reset reason: deep sleep wake, free heap %u byte", (unsigned int)ESP.getFreeHeap());
-        break;
-    default:
-        log_d("Reset reason: %d, free heap %u byte", (int)esp_reset_reason(), (unsigned int)ESP.getFreeHeap());
-        break;
-    }
-
-    log_d("PSRAM: %s, size %u byte, free %u byte", psramFound() ? "found" : "NOT FOUND",
-          (unsigned int)ESP.getPsramSize(), (unsigned int)ESP.getFreePsram());
-    // Lets you confirm which firmware is actually running by comparing this
-    // with the size of the .bin that was flashed.
-    log_d("App size: %u byte, free sketch space %u byte",
-          (unsigned int)ESP.getSketchSize(), (unsigned int)ESP.getFreeSketchSpace());
-    // log_d("Push BOOT after 3 sec for Factory Default config.");
-
-    // if (!EEPROM.begin(EEPROM_SIZE))
-    // {
-    //     log_d("failed to initialise EEPROM"); // delay(100000);
-    // }
-    // ตรวจสอบคอนฟิกซ์ผิดพลาด
-    // ptr = (byte *)&config;
-    // EEPROM.readBytes(1, ptr, sizeof(Configuration));
-    // uint8_t chkSum = checkSum(ptr, sizeof(Configuration));
-    // log_d("EEPROM Check %0Xh=%0Xh(%dByte)\n", EEPROM.read(0), chkSum, sizeof(Configuration));
-    // if (EEPROM.read(0) != chkSum || EEPROM.read(0) == 0)
-    // {
-    //     log_d("CRC EEPROM Error!");
-    //     log_d("Factory Default");
-    //     defaultConfig();
-    // }
+    logBootDiagnostics();
 #ifdef STRIP_PIN
     strip.begin();
     LED_Status(200, 200, 200);
 #endif
 
 #ifdef PCF85063
-    // PCF85063 RTC shares the PMU I2C bus (Wire) and restores the clock at boot
-    if (pcf85063Begin(Wire))
-    {
-        if (pcf85063LoadSystemTime())
-        {
-            // now() is valid from boot, so start the uptime reference here
-            if (systemUptime == 0)
-                systemUptime = time(NULL);
-            struct tm tmstruct;
-            getLocalTime(&tmstruct, 100);
-            log_d("PCF85063 RTC time loaded: %04d-%02d-%02d %02d:%02d:%02d UTC",
-                  tmstruct.tm_year + 1900, tmstruct.tm_mon + 1, tmstruct.tm_mday,
-                  tmstruct.tm_hour, tmstruct.tm_min, tmstruct.tm_sec);
-        }
-        else
-        {
-            log_d("PCF85063 RTC has no valid time");
-        }
-    }
+    restoreRtcClock();
 #endif
-
     pinMode(BOOT_PIN, INPUT_PULLUP);
 
 #ifdef PPPOS
-    if (config.ppp_enable)
-    {
-        if (config.ppp_serial == 0)
-        {
-            config.uart0_enable = false;
-        }
-        else if (config.ppp_serial == 1)
-        {
-            config.uart1_enable = false;
-        }
-        else if (config.ppp_serial == 2)
-        {
-            config.uart2_enable = false;
-        }
-    }
+    reservePppUart();
 #endif
-
 #ifdef STRIP_PIN
     LED_Status(0, 0, 0);
 #endif
-
-#ifdef BUOY
-    config.wifi_mode |= WIFI_AP_FIX;
-    pinMode(BOOT_PIN, OUTPUT_OPEN_DRAIN);
-    digitalWrite(BOOT_PIN, LOW);
-    timeLEDoff = 500;
-    timeLEDon = 10;
-#else
-
-#ifdef BV5DJ_BOARD
-    pinMode(BUTTON_LEFT, INPUT_PULLUP);
-    pinMode(BUTTON_RIGHT, INPUT_PULLUP);
-    pinMode(BUTTON_UP, INPUT_PULLUP);
-    pinMode(BUTTON_DOWN, INPUT_PULLUP);
-    pinMode(SD_CS, OUTPUT);
-    pinMode(GPS_PPS, INPUT_PULLUP);
-    pinMode(KEEP_ALIVE, INPUT_PULLUP);
+#if defined(BUOY) || defined(BV5DJ_BOARD)
+    initBoardPins();
 #endif
-#endif
+    initSecondaryI2c();
 
-    // if (BootReason == ESP_RST_SW)
-    // {
-    //     delay(1000);
-    //     // LED_Status(0, 0, 0);
-
-    //     if (digitalRead(BOOT_PIN) == LOW)
-    //     {
-    //         defaultConfig();
-    //         log_d("Manual Default configure!");
-    //         while (digitalRead(BOOT_PIN) == LOW)
-    //         {
-    //             delay(500);
-    //             // LED_Status(255, 255, 255);
-    //             // delay(500);
-    //             // LED_Status(0, 0, 0);
-    //         }
-    //     }
-    // }
-
-#if SOC_I2C_NUM > 1
-    if (config.i2c1_enable)
-    {
-        Wire1.begin(config.i2c1_sda_pin, config.i2c1_sck_pin, config.i2c1_freq);
-    }
-#endif
-
-    if (config.oled_enable)
-    {
-#ifdef OLED
-
-        // I2C0 was started right after the configuration was loaded so the
-        // OLED and the IP5306 PMU share the same bus.
-        // pinMode(OLED_RESET,OUTPUT);
-        // digitalWrite(OLED_RESET,HIGH);
-        // delay(300);
-
-// by default, we'll generate the high voltage from the 3.3v line internally! (neat!)
-#ifdef SH1106
-        display.begin(SH1106_SWITCHCAPVCC, SCREEN_ADDRESS, OLED_RESET > -1);
-#else
-        display.begin(SSD1306_SWITCHCAPVCC, SCREEN_ADDRESS, OLED_RESET > -1, false);
-#endif
-
-        // Initialising the UI will init the display too.
-        if (BootReason != ESP_RST_DEEPSLEEP)
-        {
-            if (config.disp_flip)
-                display.setRotation(2);
-            else
-                display.setRotation(0);
-            display.clearDisplay();
-            display.setTextColor(WHITE);
-
-            display.setTextSize(1);
-            display.setFont(&FreeSansBold9pt7b);
-
-#ifdef SSD1306_72x40
-            if (config.disp_flip)
-                display.setRotation(2);
-            else
-                display.setRotation(0);
-            display.clearDisplay();
-            display.drawYBitmap(0, -4, LOGO, 48, 48, WHITE);
-            display.display();
-            delay(1000);
-            LED_Status(255, 0, 0);
-            display.fillRect(50, 28, 20, 10, WHITE);
-            display.display();
-            delay(1000);
-            LED_Status(0, 255, 0);
-            display.fillRect(50, 16, 20, 10, WHITE);
-            display.display();
-            delay(1000);
-            display.fillRect(50, 4, 20, 10, WHITE);
-            display.display();
-            delay(1000);
-            // display.clearDisplay();
-            // display.setCursor(3, 19);
-            // display.printf("V%s%c", VERSION, VERSION_BUILD);
-            // display.setCursor(5, 38);
-            // display.print("@2024");
-            // display.display();
-            // delay(1000);
-// display.drawYBitmap(0, 0, LOGO, 48, 48, WHITE);
-// delay(3000);
-#else
-
-            display.setCursor(0, 15);
-            display.print("APRS");
-            display.setCursor(65, 32);
-            display.print("LoRa");
-            display.drawYBitmap(0, 16, LOGO, 48, 48, WHITE);
-            display.drawRoundRect(52, 16, 75, 22, 3, WHITE);
-
-            display.setFont();
-            display.setTextColor(WHITE);
-
-            display.setCursor(60, 5);
-            display.printf("FW Ver %s%s", VERSION, VERSION_BUILD);
-            display.setCursor(52, 42);
-            display.print("BOOT Wait");
-            display.display();
-            // display.setCursor(60, 40);
-            // display.printf("FW Ver %s%c", VERSION, VERSION_BUILD);
-            // display.setCursor(65, 5);
-            // display.print("Copy@2024");
-            // display.display();
-
-            delay(1000);
-            LED_Status(255, 0, 0);
-            display.fillRect(49, 49, 78, 8, 0);
-            display.setCursor(70, 52);
-            display.print("After 3");
-            display.display();
-            delay(1000);
-            LED_Status(0, 255, 0);
-            display.fillRect(49, 49, 78, 8, 0);
-            display.setCursor(70, 52);
-            display.print("After 2");
-            display.display();
-            delay(1000);
-            display.fillRect(49, 49, 78, 8, 0);
-            display.setCursor(70, 52);
-            display.print("After 1");
-            display.display();
-            delay(1000);
-#endif
-
-            //             if (digitalRead(BOOT_PIN) == LOW)
-            //             {
-            //                 defaultConfig();
-            //                 log_d("Manual Default configure!");
-            // #ifdef OLED
-            //                 display.clearDisplay();
-            // #ifdef SSD1306_72x40
-            //                 display.setCursor(5, 25);
-            //                 display.print("RST!");
-            // #else
-            //                 display.setCursor(10, 22);
-            //                 display.print("Factory Reset!");
-            // #endif
-            //                 display.display();
-            // #endif
-            //                 while (digitalRead(BOOT_PIN) == LOW)
-            //                 {
-            //                     delay(500);
-            //                     LED_Status(255, 255, 255);
-            //                     delay(500);
-            //                     LED_Status(0, 0, 0);
-            //                 }
-            //             }
-        }
-        else
-        {
-            showDisp = true;
-        }
-        display.setFont();
-        display.setTextColor(WHITE);
-#else
-#ifdef ST7735_160x80
-        TFT_SPI.begin(ST7735_SCLK_Pin, -1, ST7735_MOSI_Pin, ST7735_CS_Pin);
-        TFT_SPI.setFrequency(40000000);
-        ledcAttach(ST7735_LED_K_Pin, 10000, 8);
-        ledcWrite(ST7735_LED_K_Pin, config.disp_brightness);
-        display.initR(ST7735_MODEL); // initialize a ST7735S chip, mini display
-        if (config.disp_flip)
-            display.setRotation(3);
-        else
-            display.setRotation(1);
-#ifdef NV3022B3
-        uint8_t madctl = 0;
-        madctl = ST77XX_MADCTL_MY | ST77XX_MADCTL_RGB;
-        display.sendCommand(ST77XX_MADCTL, &madctl, 1);
-        display.invertDisplay(true);
-#else
-        display.invertDisplay(false);
-#endif
-        display.setAddrWindow(0, 0, 160, 80);
-        display.enableDisplay(true);
-        if (BootReason != ESP_RST_DEEPSLEEP)
-        {
-            display.fillScreen(ST77XX_BLACK);
-            display.setTextSize(1);
-            display.setFont(&FreeSansBold9pt7b);
-
-            display.setTextColor(ST77XX_YELLOW);
-            display.setCursor(10, 15);
-            display.print("APRS");
-            display.fillRoundRect(72, 16, 75, 22, 3, ST77XX_WHITE);
-            display.setTextColor(ST77XX_RED);
-            display.setCursor(85, 32);
-            display.print("LoRa");
-            display.drawYBitmap(10, 26, LOGO, 48, 48, ST77XX_BLUE);
-            // display.drawRoundRect(72, 16, 75, 22, 3, ST77XX_WHITE);
-
-            display.setFont();
-            display.setTextColor(ST77XX_GREEN);
-
-            display.setCursor(80, 50);
-            display.printf("FW Ver %s%s", VERSION, VERSION_BUILD);
-            display.setCursor(85, 5);
-            display.print("Copy@2024");
-            display.display();
-
-            delay(1000);
-            LED_Status(255, 0, 0);
-            display.fillRect(69, 59, 50, 8, 0);
-            display.setCursor(90, 60);
-            display.print("3 Sec");
-            display.display();
-
-            delay(1000);
-            // digitalWrite(LED_RX, HIGH);
-            LED_Status(0, 255, 0);
-            display.fillRect(69, 59, 50, 8, 0);
-            display.setCursor(90, 60);
-            display.print("2 Sec");
-            display.display();
-
-            delay(1000);
-            LED_Status(0, 0, 255);
-            display.fillRect(69, 59, 50, 8, 0);
-            display.setCursor(90, 60);
-            display.print("1 Sec");
-            display.display();
-
-            delay(1000);
-            LED_Status(0, 0, 0);
-
-            //             if (digitalRead(BOOT_PIN) == LOW)
-            //             {
-            //                 defaultConfig();
-            //                 log_d("Manual Default configure!");
-            // #ifdef ST7735_160x80
-            //                 display.fillRect(69, 59, 50, 8, 0);
-            //                 display.setCursor(70, 60);
-            //                 display.print("Factory Reset!");
-            //                 display.display();
-            // #endif
-            //                 while (digitalRead(BOOT_PIN) == LOW)
-            //                 {
-            //                     delay(500);
-            //                     LED_Status(255, 255, 255);
-            //                     delay(500);
-            //                     LED_Status(0, 0, 0);
-            //                 }
-            //             }
-        }
-        else
-        {
-            showDisp = true;
-        }
-        LED_Status(0, 0, 0);
-#endif
-
-#endif
-    }
-    else
-    {
-        if (!config.pwr_en)
-        {
-            LED_Status(200, 0, 0);
-            delay(1000);
-            LED_Status(0, 200, 0);
-            delay(1000);
-            LED_Status(0, 0, 200);
-            delay(1000);
-        }
-    }
-    LED_Status(0, 0, 0);
-    if (BootReason != ESP_RST_DEEPSLEEP)
-    {
-        pinMode(BOOT_PIN, INPUT_PULLUP);
-        if (digitalRead(BOOT_PIN) == LOW)
-        {
-            defaultConfig();
-            log_d("Manual Default configure!");
-#ifdef OLED
-            display.clearDisplay();
-#ifdef SSD1306_72x40
-            display.setCursor(5, 25);
-            display.print("RST!");
-#else
-            display.setCursor(10, 22);
-            display.print("Factory Reset!");
-#endif
-            display.display();
-#endif
-            while (digitalRead(BOOT_PIN) == LOW)
-            {
-                delay(500);
-                LED_Status(255, 255, 255);
-                delay(500);
-                LED_Status(0, 0, 0);
-            }
-        }
-    }
-    LED_Status(0, 0, 0);
-
-#if ARDUINO_USB_CDC_ON_BOOT
-    Serial.begin(115200);
-#endif
-    if (config.uart0_enable)
-    {
-        pinMode(config.uart0_rx_gpio, INPUT_PULLUP); // Set RX pin to INPUT_PULLUP
-        pinMode(config.uart0_tx_gpio, OUTPUT);       // Set TX pin to OUTPUT
-        Serial0.begin(config.uart0_baudrate, SERIAL_8N1, config.uart0_rx_gpio, config.uart0_tx_gpio);
-    }
-    if (config.uart1_enable)
-    {
-        pinMode(config.uart1_rx_gpio, INPUT_PULLUP); // Set RX pin to INPUT_PULLUP
-        pinMode(config.uart1_tx_gpio, OUTPUT);       // Set TX pin to OUTPUT
-        Serial1.begin(config.uart1_baudrate, SERIAL_8N1, config.uart1_rx_gpio, config.uart1_tx_gpio);
-    }
-#if SOC_UART_NUM > 2
-    if (config.uart2_enable)
-    {
-        pinMode(config.uart2_rx_gpio, INPUT_PULLUP); // Set RX pin to INPUT_PULLUP
-        pinMode(config.uart2_tx_gpio, OUTPUT);       // Set TX pin to OUTPUT
-        Serial2.begin(config.uart2_baudrate, SERIAL_8N1, config.uart2_rx_gpio, config.uart2_tx_gpio);
-    }
-#endif
-
-    log_d("MODBUS config");
-    if (config.modbus_enable)
-    {
-        if (config.modbus_channel == 1)
-        {
-            modbus.begin(config.modbus_address, Serial0);
-        }
-        else if (config.modbus_channel == 2)
-        {
-            modbus.begin(config.modbus_address, Serial1);
-        }
-#ifdef __XTENSA__
-        else if (config.modbus_channel == 3)
-        {
-            modbus.begin(config.modbus_address, Serial2);
-        }
-#endif
-        if (config.modbus_channel > 0 && config.modbus_channel < 4)
-        {
-            // Modbus slave ID 1
-            if (config.modbus_de_gpio > -1)
-            {
-                pinMode(config.modbus_de_gpio, OUTPUT);
-                // Callbacks allow us to configure the RS485 transceiver correctly
-                modbus.preTransmission(preTransmission);
-                modbus.postTransmission(postTransmission);
-            }
-        }
-    }
-
+    initBootDisplay(BootReason);
+    checkFactoryResetButton(BootReason);
+    initUarts();
+    initModbus();
     log_d("Free heap: %d", ESP.getHeapSize());
-
-    if (config.oled_enable)
-    {
-#ifdef OLED
-        if (xSemaphoreTake(i2c0_mutex, pdMS_TO_TICKS(200)) == pdTRUE)
-        {
-            display.clearDisplay();
-            display.setTextSize(1);
-            display.display();
-            xSemaphoreGive(i2c0_mutex);
-        }
-#elif defined(ST7735_160x80)
-        display.fillScreen(ST77XX_BLACK);
-        display.setTextSize(1);
-        display.display();
-#endif
-    }
-
-    showDisp = true;
-    oledSleepTimeout = millis() + (config.oled_timeout * 1000);
+    finishBootDisplay();
 
     // enableLoopWDT();
     // enableCore0WDT();
@@ -1203,75 +534,10 @@ void setup()
 
     oledSleepTimeout = millis() + (config.oled_timeout * 1000);
     AFSKInitAct = false;
-
-    if (config.gnss_enable)
-    {
-        if ((config.gnss_channel > 0) && (config.gnss_channel < 4))
-        {
-            if (strstr("AT", config.gnss_at_command) != NULL)
-            {
-                if (config.gnss_channel == 1)
-                {
-                    Serial0.println(config.gnss_at_command);
-                }
-                else if (config.gnss_channel == 2)
-                {
-                    Serial1.println(config.gnss_at_command);
-                }
-#if SOC_UART_NUM > 2
-                else if (config.gnss_channel == 3)
-                {
-                    Serial2.println(config.gnss_at_command);
-                }
-#endif
-            }
-        }
-    }
-
+    sendGnssBootCommand();
     StandByTick = millis() + (config.pwr_stanby_delay * 1000);
 
-    // Task 1
-    xTaskCreatePinnedToCore(
-        taskAPRS,        /* Function to implement the task */
-        "taskAPRS",      /* Name of the task */
-        STACK_TASK_APRS, /* Stack size in byte (ESP-IDF) */
-        NULL,            /* Task input parameter */
-        2,               /* Priority of the task */
-        &taskAPRSHandle, /* Task handle. */
-        0);              /* Core where the task should run */
-
-    // Task 2
-    startNetworkTask();
-    startSensorTask();
-
-    xTaskCreatePinnedToCore(
-        taskAPRSPoll,        /* Function to implement the task */
-        "taskAPRSPoll",      /* Name of the task */
-        STACK_TASK_APRSPOLL, /* Stack size in byte (ESP-IDF) */
-        NULL,                /* Task input parameter */
-        3,                   /* Priority of the task */
-        &taskAPRSPollHandle, /* Task handle. */
-        0);                  /* Core where the task should run */
-
-    if (config.gnss_enable)
-        gnssStartTask();
-
-    // if (config.ext_tnc_enable || (config.wx_en && (config.wx_channel > 0 && config.wx_channel < 4)))
-    if (config.ext_tnc_enable)
-    {
-        if (xTaskCreatePinnedToCore(
-            taskSerial,        /* Function to implement the task */
-            "taskSerial",      /* Name of the task */
-            STACK_TASK_SERIAL, /* Stack size in byte (ESP-IDF) */
-            NULL,              /* Task input parameter */
-            6,                 /* Priority of the task */
-            &taskSerialHandle, /* Task handle. */
-            0) != pdPASS)      /* Core where the task should run */
-        {
-            taskSerialHandle = nullptr;
-            log_e("Failed to create serial task");
-        }
-    }
+    startBootTasks();
 
     pinMode(BOOT_PIN, INPUT_PULLUP);
     // esp_task_wdt_add(taskAPRSPollHandle);

@@ -15,3 +15,5 @@ void GPS_INIT();
 
 time_t setGpsTime();
 time_t getGpsTime();
+
+void sendGnssBootCommand();

@@ -41,13 +41,17 @@ order = ['stopSensorTask();', 'PowerOff();', 'esp_light_sleep_start();',
 offsets = [mode_b.index(item) for item in order]
 assert offsets == sorted(offsets)
 setup = source.split('void setup()\n{', 1)[1].split('\n}', 1)[0]
-assert source.count('startSensorTask();') == setup.count('startSensorTask();') == 1
+lifecycle = (project / 'src/app/task_lifecycle.cpp').read_text()
+lifecycle = re.sub(r'//[^\n]*', '', lifecycle)
+boot_tasks = re.search(r'^void startBootTasks\(\)\n\{.*?^\}', lifecycle, re.M | re.S).group()
+assert source.count('startBootTasks();') == setup.count('startBootTasks();') == 1
+assert lifecycle.count('startSensorTask();') == boot_tasks.count('startSensorTask();') == 1
+assert source.count('startSensorTask();') == 0
 assert power.count('startSensorTask();') == 1
-assert setup.index('startNetworkTask();') < setup.index('startSensorTask();')
+assert boot_tasks.index('startNetworkTask();') < boot_tasks.index('startSensorTask();')
 loop = source.split('void loop()\n{', 1)[1].split('\n}', 1)[0]
 assert re.search(r'#ifndef BUOY\s+serviceInput\(\);\s+#endif', loop)
 assert loop.rstrip().endswith('servicePowerLifecycle();')
-lifecycle = (project / 'src/app/task_lifecycle.cpp').read_text()
 header = (project / 'include/main.h').read_text()
 sizes = re.findall(r'^#define STACK_TASK_SENSOR (\d+)', header, re.M)
 assert sizes == ['3584', '3072']

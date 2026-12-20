@@ -3,12 +3,50 @@
 #ifdef SDCARD
 #include <Arduino.h>
 #include "main.h"
-#include "sd_pins.h"
+#include "storage/sd_pins.h"
 #include <SPI.h>
 #include <SD.h>
 
 bool sdCardMounted = false;
 bool lastState = true; // Initial state of SD_SW.
+
+void initSdCard()
+{
+    // SD Card on shared SPI bus with RF (MOSI/MISO/SCLK from config), CS=SD_CS(18), switch detect=SD_SW(48)
+    pinMode(SD_SW, INPUT_PULLUP);
+    pinMode(SD_CS, OUTPUT);
+    digitalWrite(SD_CS, HIGH);
+    lastState = (bool)digitalRead(SD_SW); // Initial state from SD_SW
+    if(lastState == LOW)
+    {
+        log_d("SD Card Switch Detect LOW");
+        SPI.begin(config.rf_sclk_gpio, config.rf_miso_gpio, config.rf_mosi_gpio);
+        if (!SD.begin(SD_CS, SPI, 4000000))
+        {
+            log_d("SD Card Mount Failed (CS:%d SW:%d)", SD_CS, SD_SW);
+            sdCardMounted = false;
+        }
+        else
+        {
+            uint8_t sdType = SD.cardType();
+            if (sdType == CARD_NONE)
+            {
+                log_d("No SD Card attached");
+                sdCardMounted = false;
+            }
+            else
+            {
+                sdCardMounted = true;
+                log_d("SD Card mounted, Type: %d, Size: %llu MB", sdType, SD.cardSize() / (1024 * 1024));
+            }
+        }
+    }
+    else
+    {
+        log_d("SD Card Switch Detect HIGH");
+    }
+}
+
 // The card detect switch is active low.
 // Mount and unmount the card on transitions.
 void checkSDCard()

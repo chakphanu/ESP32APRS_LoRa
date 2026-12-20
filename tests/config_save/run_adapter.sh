@@ -18,8 +18,15 @@ Path(sys.argv[1]).write_text(restart.group() + "\n")
 # Check the order at the actual shutdown entry points. The dynamic guard
 # tests cover slot ownership and early scope exit.
 setup = source.split("void setup()\n{", 1)[1].split("void loop()\n{", 1)[0]
-assert setup.index("saveConfiguration(fw::config_paths::primaryFile, config)") < setup.index("fw::settings::initialize()")
-assert setup.index("fw::settings::initialize()") < setup.index("xTaskCreatePinnedToCore(")
+config_boot = Path("../../src/config/boot.cpp").read_text()
+load_boot = re.search(r"^void loadBootConfiguration\(\)\n\{.*?^\}", config_boot, re.M | re.S).group()
+assert load_boot.index("loadConfiguration(fw::config_paths::primaryFile, config)") < load_boot.index("saveConfiguration(fw::config_paths::primaryFile, config)")
+assert load_boot.index("saveConfiguration(fw::config_paths::primaryFile, config)") < load_boot.index("fw::settings::initialize()")
+assert setup.index("loadBootConfiguration();") < setup.index("startBootTasks();")
+assert "xTaskCreatePinnedToCore(" not in setup
+lifecycle = Path("../../src/app/task_lifecycle.cpp").read_text()
+boot_tasks = re.search(r"^void startBootTasks\(\)\n\{.*?^\}", lifecycle, re.M | re.S).group()
+assert "xTaskCreatePinnedToCore(" in boot_tasks
 loop = source.split("void loop()\n{", 1)[1]
 assert loop.lstrip().startswith("fw::settings::service();")
 assert loop.index("serviceMaintenance();") < loop.index("serviceBuoyHeartbeat();")

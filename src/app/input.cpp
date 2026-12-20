@@ -1,19 +1,43 @@
 #include <Arduino.h>
 #include "input.h"
+#include "main.h"
+#include "board/boot_pin.h"
+#include "display/runtime.h"
 
 int btn_count = 0;
+
+void checkFactoryResetButton(int BootReason)
+{
+    if (BootReason != ESP_RST_DEEPSLEEP)
+    {
+        pinMode(BOOT_PIN, INPUT_PULLUP);
+        if (digitalRead(BOOT_PIN) == LOW)
+        {
+            defaultConfig();
+            log_d("Manual Default configure!");
+#ifdef OLED
+            showFactoryResetMessage();
+#endif
+            while (digitalRead(BOOT_PIN) == LOW)
+            {
+                delay(500);
+                LED_Status(255, 255, 255);
+                delay(500);
+                LED_Status(0, 0, 0);
+            }
+        }
+    }
+    LED_Status(0, 0, 0);
+}
 
 #ifndef BUOY
 #include <WiFi.h>
 #include <esp_sleep.h>
-#include "main.h"
 #include "app/tasks.h"
 #include "aprs/beacon.h"
-#include "board/boot_pin.h"
 #include "board/power.h"
 #include "board/power_state.h"
 #include "config_persistence.h"
-#include "display/runtime.h"
 #include "network/wifi.h"
 
 void serviceInput()

@@ -432,3 +432,30 @@ void GPS_INIT()
     //  while (SerialGPS.available() > 0)
     //      SerialGPS.read();
 }
+
+void sendGnssBootCommand()
+{
+    if (config.gnss_enable)
+    {
+        if ((config.gnss_channel > 0) && (config.gnss_channel < 4))
+        {
+            if (strstr("AT", config.gnss_at_command) != NULL)
+            {
+                if (config.gnss_channel == 1)
+                {
+                    Serial0.println(config.gnss_at_command);
+                }
+                else if (config.gnss_channel == 2)
+                {
+                    Serial1.println(config.gnss_at_command);
+                }
+#if SOC_UART_NUM > 2
+                else if (config.gnss_channel == 3)
+                {
+                    Serial2.println(config.gnss_at_command);
+                }
+#endif
+            }
+        }
+    }
+}

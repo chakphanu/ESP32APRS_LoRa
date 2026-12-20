@@ -44,3 +44,65 @@ void logTaskStacks()
     }
     log_d("%s", line);
 }
+
+void logBootDiagnostics()
+{
+    log_d("Start ESP32APRS_LoRa V%s", VERSION);
+
+    // Reset diagnostics: a plain software restart (esp_restart) prints nothing,
+    // so log why the chip came back up.
+    switch (esp_reset_reason())
+    {
+    case ESP_RST_POWERON:
+        log_d("Reset reason: power-on, free heap %u byte", (unsigned int)ESP.getFreeHeap());
+        break;
+    case ESP_RST_SW:
+        log_d("Reset reason: software restart, free heap %u byte", (unsigned int)ESP.getFreeHeap());
+        break;
+    case ESP_RST_PANIC:
+        log_e("Reset reason: panic, free heap %u byte", (unsigned int)ESP.getFreeHeap());
+        break;
+    case ESP_RST_INT_WDT:
+        log_e("Reset reason: interrupt watchdog, free heap %u byte", (unsigned int)ESP.getFreeHeap());
+        break;
+    case ESP_RST_TASK_WDT:
+        log_e("Reset reason: task watchdog, free heap %u byte", (unsigned int)ESP.getFreeHeap());
+        break;
+    case ESP_RST_WDT:
+        log_e("Reset reason: watchdog, free heap %u byte", (unsigned int)ESP.getFreeHeap());
+        break;
+    case ESP_RST_BROWNOUT:
+        log_e("Reset reason: brownout, free heap %u byte", (unsigned int)ESP.getFreeHeap());
+        break;
+    case ESP_RST_DEEPSLEEP:
+        log_d("Reset reason: deep sleep wake, free heap %u byte", (unsigned int)ESP.getFreeHeap());
+        break;
+    default:
+        log_d("Reset reason: %d, free heap %u byte", (int)esp_reset_reason(), (unsigned int)ESP.getFreeHeap());
+        break;
+    }
+
+    log_d("PSRAM: %s, size %u byte, free %u byte", psramFound() ? "found" : "NOT FOUND",
+          (unsigned int)ESP.getPsramSize(), (unsigned int)ESP.getFreePsram());
+    // Lets you confirm which firmware is actually running by comparing this
+    // with the size of the .bin that was flashed.
+    log_d("App size: %u byte, free sketch space %u byte",
+          (unsigned int)ESP.getSketchSize(), (unsigned int)ESP.getFreeSketchSpace());
+    // log_d("Push BOOT after 3 sec for Factory Default config.");
+
+    // if (!EEPROM.begin(EEPROM_SIZE))
+    // {
+    //     log_d("failed to initialise EEPROM"); // delay(100000);
+    // }
+    // Check for corrupt configuration
+    // ptr = (byte *)&config;
+    // EEPROM.readBytes(1, ptr, sizeof(Configuration));
+    // uint8_t chkSum = checkSum(ptr, sizeof(Configuration));
+    // log_d("EEPROM Check %0Xh=%0Xh(%dByte)\n", EEPROM.read(0), chkSum, sizeof(Configuration));
+    // if (EEPROM.read(0) != chkSum || EEPROM.read(0) == 0)
+    // {
+    //     log_d("CRC EEPROM Error!");
+    //     log_d("Factory Default");
+    //     defaultConfig();
+    // }
+}

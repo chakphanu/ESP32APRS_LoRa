@@ -74,5 +74,6 @@ extern Adafruit_SSD1306 display;
 typedef Adafruit_ST7735 display_t;
 typedef Adafruit_GFX_Buffer<display_t> GFXBuffer_t;
 extern GFXBuffer_t display;
+extern SPIClass TFT_SPI;
 
 #endif

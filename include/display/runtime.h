@@ -16,3 +16,10 @@ void msgBox(String msg);
 #if defined OLED || defined ST7735_160x80
 void serviceDisplay();
 #endif
+
+void initBootDisplay(int BootReason);
+void finishBootDisplay();
+
+#ifdef OLED
+void showFactoryResetMessage();
+#endif
