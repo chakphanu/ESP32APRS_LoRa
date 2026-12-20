@@ -51,8 +51,8 @@ typedef struct Telemetry_struct
 	fw::aprs::TelemetryOwner owner;
 	uint8_t ch_mask;  // bit i set when VAL[i] holds a channel value
 	bool bits_valid;  // BITS holds a value
-	uint8_t BITS;
-	uint8_t BITS_FLAG;
+	uint8_t BITS;      // B1 is the most significant bit (0x80).
+	uint8_t BITS_FLAG; // Bit sense uses the same B1 through B8 order.
 	bool EQNS_FLAG;
 	char PARM[5][10];
 	char UNIT[5][10];
@@ -60,6 +60,15 @@ typedef struct Telemetry_struct
 	float RAW[5];
 	float EQNS[15];
 } TelemetryType;
+
+// Channel indexes are zero-based: index 0 is B1, index 7 is B8.
+namespace fw::aprs
+{
+constexpr bool telemetryBit(uint8_t bits, unsigned channel)
+{
+    return channel < 8 && (bits & (0x80u >> channel)) != 0;
+}
+}
 
 struct StationRow
 {

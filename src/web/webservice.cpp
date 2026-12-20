@@ -14055,7 +14055,7 @@ void handle_aprsinfo(AsyncWebServerRequest *request)
 			bits[0] = '\0';
 			for (int b = 0; b < 8 && (used + 8) < sizeof(bits); b++)
 			{
-				int n = snprintf(bits + used, sizeof(bits) - used, "B%d=%d ", b + 1, (tlm->BITS >> b) & 1);
+				int n = snprintf(bits + used, sizeof(bits) - used, "B%d=%d ", b + 1, fw::aprs::telemetryBit(tlm->BITS, b));
 				if (n > 0)
 					used += (size_t)n;
 			}

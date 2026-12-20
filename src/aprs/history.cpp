@@ -78,6 +78,17 @@ static void tlmCleanUnit(char *unit)
     }
 }
 
+static uint8_t canonicalBase91Bits(uint8_t bits)
+{
+    uint8_t canonical = 0;
+    for (unsigned channel = 0; channel < 8; ++channel)
+    {
+        canonical = (uint8_t)((canonical << 1) | (bits & 1u));
+        bits >>= 1;
+    }
+    return canonical;
+}
+
 static void applyTelemetry(TelemetryType &row, const pbuf_t *aprs)
 {
     if (aprs->flags & F_UNIT)
@@ -109,8 +120,10 @@ static void applyTelemetry(TelemetryType &row, const pbuf_t *aprs)
             row.VAL[i] = aprs->telemetry.val[i];
             row.RAW[i] = aprs->telemetry.val[i];
         }
-        row.BITS = aprs->telemetry.bits;
         row.bits_valid = aprs->telemetry.bits_set;
+        row.BITS = row.bits_valid ? aprs->telemetry.bits : 0;
+        if (row.bits_valid && (aprs->flags & F_B91TLM))
+            row.BITS = canonicalBase91Bits(row.BITS);
         row.seq = aprs->telemetry.seq;
         row.ch_mask = (aprs->flags & F_B91TLM)
                                      ? (uint8_t)((1u << aprs->b91_ch) - 1u)

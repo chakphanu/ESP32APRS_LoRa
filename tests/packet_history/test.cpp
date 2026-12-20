@@ -5,6 +5,7 @@
 #include <ctime>
 #include <atomic>
 #include <memory>
+#include <string>
 #include <thread>
 #include "history_storage.h"
 #include "aprs/packet_type.h"
@@ -161,12 +162,12 @@ static void testDefinitionHints()
     resetTables();
 }
 
-static void parseFrame(const char *line, pbuf_t &frame)
+static void parseFrame(const char *line, pbuf_t &frame, bool includeNul = false)
 {
     frame = {};
     assert(strlen(line) < sizeof(frame.data));
     strcpy(frame.data, line);
-    frame.packet_len = strlen(line);
+    frame.packet_len = strlen(line) + includeNul;
     frame.buf_len = sizeof(frame.data);
     frame.srccall_end = strchr(frame.data, '>');
     const char *colon = strchr(frame.data, ':');
@@ -465,6 +466,273 @@ static void testBase91Owners()
     resetTables();
 }
 
+struct DigitalDisplay
+{
+    bool label = false;
+    std::string digits;
+
+    void setCursor(int x, int y) { assert(x == 4 && y == 55); }
+    void print(const char *text)
+    {
+        assert(!label && !strcmp(text, "BIT"));
+        label = true;
+    }
+    void circle(int x, int y, int radius, int color, char bit)
+    {
+        assert(label && x == 30 + 12 * (int)digits.size() && y == 58);
+        assert(radius == 3 && color == 1);
+        digits += bit;
+    }
+    void fillCircle(int x, int y, int radius, int color) { circle(x, y, radius, color, '1'); }
+    void drawCircle(int x, int y, int radius, int color) { circle(x, y, radius, color, '0'); }
+};
+
+static void checkDigitalRender(const TelemetryType &sample, const char *digits)
+{
+    std::string expected;
+    if (digits)
+    {
+        for (int i = 0; i < 8; ++i)
+        {
+            char field[8];
+            snprintf(field, sizeof(field), "B%d=%c ", i + 1, digits[i]);
+            expected += field;
+        }
+    }
+    std::string web;
+    bool webRow = false;
+    {
+        const auto *tlm = &sample;
+        auto row = [&](const char *key, const char *value) {
+            assert(!webRow && !strcmp(key, "Bits"));
+            webRow = true;
+            web = value;
+        };
+#include "web_bits_0.inc"
+    }
+    assert(webRow == (digits != nullptr) && web == expected);
+
+    const int WHITE = 1;
+    const auto &tlm = sample;
+    {
+        DigitalDisplay display;
+#include "popup_bits_0.inc"
+        assert(display.label == (digits != nullptr) && display.digits == (digits ? digits : ""));
+    }
+    {
+        DigitalDisplay display;
+#include "popup_bits_1.inc"
+        assert(display.label == (digits != nullptr) && display.digits == (digits ? digits : ""));
+    }
+}
+
+static void testDigitalTelemetry()
+{
+    resetTables();
+    receive("K1ABC-1>APRS::K1ABC-1  :PARM.Temp,Volt");
+    receive("K1ABC-1>APRS::K1ABC-1  :UNIT.C,V");
+    receive("K1ABC-1>APRS::K1ABC-1  :EQNS.0,2,1");
+
+    for (unsigned channel = 0; channel < 8; ++channel)
+    {
+        char digits[] = "00000000";
+        digits[channel] = '1';
+        const unsigned expected = 0x80u >> channel;
+        const unsigned base91Value = 1u << channel;
+        char definition[96], sample[96], base91[96];
+        snprintf(definition, sizeof(definition), "K1ABC-1>APRS::K1ABC-1  :BITS.%s,Status", digits);
+        snprintf(sample, sizeof(sample), "K1ABC-1>APRS:T#001,001,002,003,004,005,%s", digits);
+        snprintf(base91, sizeof(base91), "K1ABC-1>APRS:!4903.50N/07201.75W>|ss1122334455%c%c|",
+                 '!' + base91Value / 91, '!' + base91Value % 91);
+
+        pbuf_t frame{};
+        parseFrame(definition, frame);
+        assert((frame.flags & F_BITS) && frame.telemetry.bitsFlag == expected);
+        receive(definition);
+        parseFrame(sample, frame);
+        assert((frame.flags & F_TLM) && frame.telemetry.bits_set && frame.telemetry.bits == expected);
+        auto row = snapshot(receive(sample), sample);
+        assert(row.BITS_FLAG == expected && row.bits_valid && row.BITS == expected);
+        assert(row.seq == 1 && row.VAL[0] == 1 && row.VAL[4] == 5);
+        checkDigitalRender(row, digits);
+
+        parseFrame(base91, frame);
+        assert((frame.flags & F_B91TLM) && frame.b91_bits && frame.telemetry.bits_set);
+        assert(frame.telemetry.bits == base91Value && frame.b91_ch == 5);
+        row = snapshot(receive(base91), base91);
+        assert(row.BITS_FLAG == expected && row.bits_valid && row.BITS == expected);
+        assert(row.seq == 7544 && row.VAL[0] == 1472 && row.VAL[4] == 1840);
+        checkDigitalRender(row, digits);
+
+        row = snapshot(receive(definition), definition);
+        assert(row.BITS_FLAG == expected && row.bits_valid && row.BITS == expected);
+        assert(row.seq == 7544 && row.VAL[0] == 1472 && row.VAL[4] == 1840);
+        assert(!strcmp(row.PARM[0], "Temp") && !strcmp(row.UNIT[0], "C"));
+        assert(row.EQNS_FLAG && row.EQNS[1] == 2 && row.EQNS[2] == 1);
+        checkDigitalRender(row, digits);
+
+        const char *newer = "K1ABC-1>APRS:T#002,005,004,003,002,001,00000000";
+        const int idx = receive(newer);
+        row = snapshot(idx, newer);
+        assert(row.bits_valid && row.BITS == 0 && row.seq == 2);
+        assert(overlayTelemetry(row, base91, strlen(base91), frame));
+        assert(row.bits_valid && row.BITS == expected && row.seq == 7544);
+        checkDigitalRender(row, digits);
+        assert(!displayTelemetry(row, base91, strlen(base91), frame));
+        assert(row.bits_valid && row.BITS == expected && row.seq == 7544);
+        row = snapshot(idx, newer);
+        assert(row.bits_valid && row.BITS == 0 && row.seq == 2);
+    }
+
+    resetTables();
+    const char *wrapped = "N0GW>APRS:}K1ABC-1>APRS:!4903.50N/07201.75W>|ss1122334455!\"|";
+    const int gateway = receive(wrapped);
+    auto row = snapshot(gateway, wrapped);
+    assert(!strcmp(row.owner.callsign, "K1ABC-1") && row.bits_valid && row.BITS == 0x80);
+    assert(!strcmp(records[gateway].calsign, "N0GW") && records[gateway].channel);
+    pbuf_t enclosed{};
+    parseFrame(wrapped, enclosed);
+    assert(enclosed.telemetry.bits == 1 && *enclosed.info_start == '!');
+    assert(!strncmp(enclosed.srccall_end + 1, "APRS:", 5));
+    const char *rf = "K1ABC-1>APRS:T#003,001,002,003,004,005,00000001";
+    const int rfIdx = receive(rf, false);
+    row = snapshot(rfIdx, rf);
+    assert(row.bits_valid && row.BITS == 1 && row.seq == 3);
+    assert(!records[rfIdx].channel && records[rfIdx].rfch == 1);
+    assert(records[rfIdx].rssi == -90 && records[rfIdx].snr == 5 && records[rfIdx].freqErr == 30);
+    assert(overlayTelemetry(row, wrapped, strlen(wrapped), enclosed));
+    checkDigitalRender(row, "10000000");
+    row = snapshot(rfIdx, rf);
+    assert(row.bits_valid && row.BITS == 1 && row.seq == 3);
+
+    const char *samples[] = {
+        "K1ABC-1>APRS:T#001,001,002,003,004,005,00000000",
+        "K1ABC-1>APRS:!4903.50N/07201.75W>|ss1122334455!!|",
+        "K1ABC-1>APRS:T#001,001,002,003,004,005",
+        "K1ABC-1>APRS:T#001,001,002,003,004,005,",
+        "K1ABC-1>APRS:!4903.50N/07201.75W>|ss1122334455|",
+    };
+    for (unsigned i = 0; i < sizeof(samples) / sizeof(samples[0]); ++i)
+    {
+        pbuf_t frame{};
+        parseFrame(samples[i], frame);
+        assert(frame.telemetry.bits_set == (i < 2));
+        row = snapshot(receive(samples[i]), samples[i]);
+        assert(row.bits_valid == (i < 2) && row.BITS == 0);
+        checkDigitalRender(row, i < 2 ? "00000000" : nullptr);
+        displayTelemetry(row, samples[i], strlen(samples[i]), frame);
+        checkDigitalRender(row, i < 2 ? "00000000" : nullptr);
+    }
+    const char *definition = "K1ABC-1>APRS::K1ABC-1  :BITS.11111111,";
+    row = snapshot(receive(definition), definition);
+    assert(!row.bits_valid && row.BITS == 0 && row.BITS_FLAG == 255);
+    checkDigitalRender(row, nullptr);
+    resetTables();
+}
+
+static void testDigitalFields()
+{
+    resetTables();
+    pbuf_t frame{};
+    const char *definitions[] = {
+        "K1ABC-1>APRS::K1ABC-1  :BITS.10000000",
+        "K1ABC-1>APRS::K1ABC-1  :BITS.10000000,",
+        "K1ABC-1>APRS::K1ABC-1  :BITS.10000000,Status",
+        "K1ABC-1>APRS::K1ABC-1  :BITS.10000000,Status ",
+        "K1ABC-1>APRS::K1ABC-1  :BITS.10000000 ",
+    };
+    for (const char *line : definitions)
+    {
+        parseFrame(line, frame);
+        assert((frame.flags & F_BITS) && frame.telemetry.bitsFlag == 128);
+        const auto row = snapshot(receive(line), line);
+        assert(row.BITS_FLAG == 128 && !row.bits_valid);
+    }
+    const char *incompleteDefinitions[] = {
+        "K1ABC-1>APRS::K1ABC-1  :BITS.1000000",
+        "K1ABC-1>APRS::K1ABC-1  :BITS.1000000,Status",
+        "K1ABC-1>APRS::K1ABC-1  :BITS.100000000,Status",
+        "K1ABC-1>APRS::K1ABC-1  :BITS.1000000?,Status",
+        "K1ABC-1>APRS::K1ABC-1  :BITS.,10000000",
+    };
+    for (const char *line : incompleteDefinitions)
+    {
+        parseFrame(line, frame);
+        assert(!(frame.flags & F_BITS));
+        receive(line);
+    }
+    const char *comments[] = {
+        "K1ABC-1>APRS:T#001,001,002,003,004,005,10000000Status",
+        "K1ABC-1>APRS:T#001,001,002,003,004,005,10000000,Status",
+        "K1ABC-1>APRS:T#001,001,002,003,004,005,100000001st station",
+    };
+    const char *expectedComments[] = {"Status", ",Status", "1st station"};
+    unsigned commentIndex = 0;
+    for (const char *line : comments)
+    {
+        for (bool includeNul : {false, true})
+        {
+            parseFrame(line, frame, includeNul);
+            assert(frame.telemetry.bits_set && frame.telemetry.bits == 128);
+            assert(frame.comment_len == strlen(expectedComments[commentIndex]));
+            assert(!memcmp(frame.comment, expectedComments[commentIndex], frame.comment_len));
+            assert(!strcmp(frame.data, line));
+        }
+        ++commentIndex;
+        const auto row = snapshot(receive(line), line);
+        assert(row.bits_valid && row.BITS == 128 && row.BITS_FLAG == 128);
+    }
+    const char *absentDigital[] = {
+        "K1ABC-1>APRS:T#001,001,002,003,004,005,1000000",
+        "K1ABC-1>APRS:T#001,001,002,003,004,005,1000000,Status",
+        "K1ABC-1>APRS:T#001,001,002,003,004,005,1000000?,Status",
+        "K1ABC-1>APRS:T#001,001,002,003,004,005,,10000000",
+    };
+    for (const char *line : absentDigital)
+    {
+        parseFrame(line, frame);
+        assert((frame.flags & F_TLM) && !frame.telemetry.bits_set);
+        const auto row = snapshot(receive(line), line);
+        assert(!row.bits_valid && row.BITS == 0 && row.BITS_FLAG == 128);
+    }
+    // The callers zero their parser workspace before each use. A shorter
+    // sample following a comment must have neither a comment nor digital bits.
+    const char *shorter = "K1ABC-1>APRS:T#001,001,002,003,004,005";
+    for (bool includeNul : {false, true})
+    {
+        parseFrame(comments[0], frame, includeNul);
+        assert(frame.comment && frame.comment_len == 6 && frame.telemetry.bits_set);
+        parseFrame(shorter, frame, includeNul);
+        assert(!frame.comment && !frame.comment_len && !frame.telemetry.bits_set);
+        assert(frame.telemetry.val[0] == 1 && frame.telemetry.val[4] == 5);
+    }
+    const char *mic[] = {
+        "K1ABC-1>APRS:T#MIC,001,002,003,004,005,10000000",
+        "K1ABC-1>APRS:T#MIC001,002,003,004,005,10000000",
+    };
+    for (const char *line : mic)
+    {
+        parseFrame(line, frame);
+        assert((frame.flags & F_TLM) && frame.telemetry.seq == 0);
+        assert(frame.telemetry.bits_set && frame.telemetry.bits == 128);
+        auto row = snapshot(receive(line), line);
+        assert(row.seq == 0 && row.bits_valid && row.BITS == 128);
+        for (unsigned i = 0; i < 5; ++i)
+        {
+            assert(frame.telemetry.val[i] == i + 1);
+            assert(row.VAL[i] == i + 1);
+        }
+    }
+    const char *vendor = "K1ABC-1>APRS:T#123,1.25,-2.5,3.75,4.5,5.25,01000000";
+    parseFrame(vendor, frame);
+    assert(frame.telemetry.seq == 123 && frame.telemetry.bits_set && frame.telemetry.bits == 64);
+    assert(frame.telemetry.val[0] == 1.25 && frame.telemetry.val[1] == -2.5);
+    assert(frame.telemetry.val[2] == 3.75 && frame.telemetry.val[3] == 4.5 && frame.telemetry.val[4] == 5.25);
+    static_assert(fw::aprs::telemetryBit(0x80, 0) && fw::aprs::telemetryBit(1, 7));
+    static_assert(!fw::aprs::telemetryBit(255, 8) && !fw::aprs::telemetryBit(255, UINT32_MAX));
+    resetTables();
+}
+
 static void testParserPointers()
 {
     pbuf_t direct{}, wrapped{};
@@ -660,6 +928,8 @@ int main()
     testEviction();
     testFullTelemetryCache();
     testBase91Owners();
+    testDigitalTelemetry();
+    testDigitalFields();
     testParserPointers();
     testConcurrentPublishers();
     puts("History ownership, reuse and failed resize recovery passed");

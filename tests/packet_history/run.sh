@@ -4,6 +4,23 @@ cd "$(dirname "$0")"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 lib=../../lib/LibAPRS_LoRa
+# Compile the actual digital rendering blocks against small output mocks.
+python3 - "$tmp" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+out = Path(sys.argv[1])
+for path, predicate, name, expected in [
+        ('../../src/web/webservice.cpp', 'tlm->bits_valid', 'web_bits', 1),
+        ('../../src/display/popup.cpp', 'tlm.bits_valid', 'popup_bits', 2)]:
+    source = Path(path).read_text()
+    pattern = r'^([ \t]*)if \(' + re.escape(predicate) + r'\)\n\1\{\n.*?^\1\}'
+    matches = list(re.finditer(pattern, source, re.M | re.S))
+    assert len(matches) == expected
+    for i, match in enumerate(matches):
+        (out / f'{name}_{i}.inc').write_text(match.group() + '\n')
+PY
 # Link the real AX.25 validator using the AX.25 host test flags.
 "${CXX:-c++}" -std=gnu++17 -Os -funsigned-char -I../ax25/host -I"$lib" \
     -c "$lib/AX25.cpp" -o "$tmp/ax25.o"
@@ -19,7 +36,7 @@ for sizes in 1:5 30:5 30:100; do
     telemetry=${sizes#*:}
     "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -Os -pthread -I. -I../ax25/host \
         -funsigned-char -DPKGLISTSIZE=$slots -DTLMLISTSIZE=$telemetry -I../realtime -I../../include \
-        -I../../src/aprs -I"$lib" test.cpp ../../src/aprs/history.cpp \
+        -I../../src/aprs -I"$lib" -I"$tmp" test.cpp ../../src/aprs/history.cpp \
         ../../src/aprs/packet_type.cpp ../../src/aprs/telemetry_owner.cpp "$tmp/parser.o" "$tmp/ax25.o" "$tmp/crc.o" \
         -Wl,--gc-sections -Wl,--wrap=malloc -o "$tmp/test"
     "$tmp/test"

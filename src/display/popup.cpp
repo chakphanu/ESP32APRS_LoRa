@@ -1029,20 +1029,21 @@ void dispWindow(String line, uint8_t mode, bool filter)
                     display.print(tlm.VAL[4], 1);
                     display.print(tlm.UNIT[4]);
 
-                    display.setCursor(4, 55);
-                    display.print("BIT");
-                    uint8_t bit = tlm.BITS;
-                    for (int i = 0; i < 8; i++)
+                    if (tlm.bits_valid)
                     {
-                        if (bit & 0x80)
+                        display.setCursor(4, 55);
+                        display.print("BIT");
+                        for (int i = 0; i < 8; i++)
                         {
-                            display.fillCircle(30 + (i * 12), 58, 3, WHITE);
+                            if (fw::aprs::telemetryBit(tlm.BITS, i))
+                            {
+                                display.fillCircle(30 + (i * 12), 58, 3, WHITE);
+                            }
+                            else
+                            {
+                                display.drawCircle(30 + (i * 12), 58, 3, WHITE);
+                            }
                         }
-                        else
-                        {
-                            display.drawCircle(30 + (i * 12), 58, 3, WHITE);
-                        }
-                        bit <<= 1;
                     }
                     display.display();
                 }
@@ -1554,20 +1555,21 @@ void dispWindow(String line, uint8_t mode, bool filter)
                     display.print(tlm.VAL[4], 1);
                     display.print(tlm.UNIT[4]);
 
-                    display.setCursor(4, 55);
-                    display.print("BIT");
-                    uint8_t bit = tlm.BITS;
-                    for (int i = 0; i < 8; i++)
+                    if (tlm.bits_valid)
                     {
-                        if (bit & 0x80)
+                        display.setCursor(4, 55);
+                        display.print("BIT");
+                        for (int i = 0; i < 8; i++)
                         {
-                            display.fillCircle(30 + (i * 12), 58, 3, WHITE);
+                            if (fw::aprs::telemetryBit(tlm.BITS, i))
+                            {
+                                display.fillCircle(30 + (i * 12), 58, 3, WHITE);
+                            }
+                            else
+                            {
+                                display.drawCircle(30 + (i * 12), 58, 3, WHITE);
+                            }
                         }
-                        else
-                        {
-                            display.drawCircle(30 + (i * 12), 58, 3, WHITE);
-                        }
-                        bit <<= 1;
                     }
                     display.display();
                 }

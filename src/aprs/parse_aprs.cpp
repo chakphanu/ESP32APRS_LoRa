@@ -751,6 +751,21 @@ int ParseAPRS::parse_aprs_nmea(struct pbuf_t *pb, const char *body, const char *
 	return pbuf_fill_pos(pb, lat, lng, sym_table, sym_code);
 }
 
+static bool parseTelemetryBits(const char *bits, const char *end, uint8_t &value)
+{
+	if (end - bits < 8)
+		return false;
+	uint8_t parsed = 0;
+	for (int i = 0; i < 8; ++i)
+	{
+		if (bits[i] != '0' && bits[i] != '1')
+			return false;
+		parsed = (uint8_t)((parsed << 1) | (bits[i] - '0'));
+	}
+	value = parsed;
+	return true;
+}
+
 int ParseAPRS::parse_aprs_telem(struct pbuf_t *pb, const char *body, const char *body_end)
 {
 	char *p;
@@ -814,60 +829,62 @@ int ParseAPRS::parse_aprs_telem(struct pbuf_t *pb, const char *body, const char 
 	}
 	else if (memcmp(body, "BITS.", 5) == 0)
 	{
-		p = (char *)body + 5;
-		pb->flags |= F_BITS;
-		// pb->telemetry.bits=
-		// strncpy(pb->telemetry.bits, p, 8);
 		uint8_t value = 0;
-		char bits[8];
-		memcpy(&bits[0], p, 8);
-		for (int i = 0; i < 8; i++) // for every character in the string  strlen(s) returns the length of a char array
+		if (parseTelemetryBits(body + 5, body_end, value))
 		{
-			// value *= 2; // double the result so far
-			value <<= 1;
-			if (bits[i] == '1')
-				value |= 0x01; // add 1 if needed
+			// Bit sense ends at the title separator or the end of the field.
+			const char *after = body + 13;
+			while (after < body_end && (*after == ' ' || *after == '\r' || *after == '\n'))
+				++after;
+			if (after == body_end || *after == ',' || *after == '\0')
+			{
+				pb->telemetry.bitsFlag = value;
+				pb->flags |= F_BITS;
+			}
 		}
-		pb->telemetry.bitsFlag = value;
 	}
 	else if (*body == '#')
 	{
-		p = (char *)body + 1;
 		pb->flags |= F_TLM;
-		/* get the first token */
-		token = strtok_r(p, ",", &cursor);
-		/* walk through other tokens */
-		i = 0;
-		while (token != NULL)
+		pb->telemetry.bits_set = false;
+		pb->telemetry.bits = 0;
+		p = (char *)body + 1;
+		if (body_end - p >= 3 && memcmp(p, "MIC", 3) == 0)
 		{
-			// printf(" %s\n", token);
-			if (i == 0)
-			{
-				pb->telemetry.seq = atoi(token);
-			}
-			else if (i == 6)
-			{
-				uint8_t value = 0;
-				char bits[8];
-				memcpy(&bits[0], token, 8);
-				for (int i = 0; i < 8; i++) // for every character in the string  strlen(s) returns the length of a char array
-				{
-					// value *= 2; // double the result so far
-					value <<= 1;
-					if (bits[i] == '1')
-						value |= 0x01; // add 1 if needed
-				}
-				pb->telemetry.bits = value;
-				pb->telemetry.bits_set = true;
-				// strncpy(pb->telemetry.bits, token, 8);
-			}
-			else
-			{
-				pb->telemetry.val[i - 1] = atof(token);
-			}
-			if (++i >= 7)
-				break;
-			token = strtok_r(NULL, ",", &cursor);
+			// MIC replaces the sequence counter; a comma before A1 is optional.
+			pb->telemetry.seq = 0;
+			p += 3;
+			if (p < body_end && *p == ',')
+				++p;
+		}
+		else
+		{
+			pb->telemetry.seq = atoi(p);
+			p = (char *)memchr(p, ',', body_end - p);
+			if (!p)
+				return 1;
+			++p;
+		}
+		for (int ch = 0; ch < 5 && p < body_end; ++ch)
+		{
+			pb->telemetry.val[ch] = atof(p);
+			p = (char *)memchr(p, ',', body_end - p);
+			if (!p)
+				return 1;
+			++p;
+		}
+		if (parseTelemetryBits(p, body_end, pb->telemetry.bits))
+		{
+			pb->telemetry.bits_set = true;
+			p += 8;
+		}
+		// The optional free-form comment starts immediately after the bits.
+		if (body_end[-1] == '\0')
+			--body_end;
+		if (p < body_end)
+		{
+			pb->comment = p;
+			pb->comment_len = body_end - p;
 		}
 	}
 
@@ -1867,7 +1884,8 @@ int ParseAPRS::parse_aprs(struct pbuf_t *pb)
 			pb->packettype |= T_TELEMETRY;
 			rc = parse_aprs_telem(pb, body, body_end);
 			// log_d("\n");
-			parse_aprs_comment(pb, body, (unsigned int)(body_end - body));
+			if (!(pb->flags & F_TLM))
+				parse_aprs_comment(pb, body, (unsigned int)(body_end - body));
 			return rc;
 		}
 		return 0; // too short
