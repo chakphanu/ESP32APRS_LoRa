@@ -4,16 +4,12 @@
 uint16_t pkgType(const char *raw) noexcept
 {
     uint16_t type = 0;
-    char packettype = 0;
-    const char *info_start, *body;
-    int paclen = strlen(raw);
-    char *ptr;
 
     if (*raw == 0)
         return 0;
 
-    packettype = (char)raw[0];
-    body = &raw[1];
+    const char packettype = raw[0];
+    const char *body = &raw[1];
 
     switch (packettype)
     {
@@ -27,16 +23,21 @@ uint16_t pkgType(const char *raw) noexcept
         break;
     case '!':
     case '=':
+    case '/':
+    case '@':
+    {
+        // The existing classifier examines offsets through body[25].
+        const size_t bodyLength = strnlen(body, 26);
         type |= FILTER_POSITION;
-        if (body[18] == '_' || body[10] == '_')
+        if ((packettype == '!' || packettype == '=') &&
+            ((bodyLength > 18 && body[18] == '_') ||
+             (bodyLength > 10 && body[10] == '_')))
         {
             type |= FILTER_WX;
             break;
         }
-    case '/':
-    case '@':
-        type |= FILTER_POSITION;
-        if (body[25] == '_' || body[16] == '_')
+        if ((bodyLength > 25 && body[25] == '_') ||
+            (bodyLength > 16 && body[16] == '_'))
         {
             type |= FILTER_WX;
             break;
@@ -55,8 +56,9 @@ uint16_t pkgType(const char *raw) noexcept
             }
         }
         break;
+    }
     case ':':
-        if (body[9] == ':' &&
+        if (strnlen(body, 14) == 14 && body[9] == ':' &&
             (memcmp(body + 10, "PARM", 4) == 0 ||
              memcmp(body + 10, "UNIT", 4) == 0 ||
              memcmp(body + 10, "EQNS", 4) == 0 ||
@@ -79,21 +81,23 @@ uint16_t pkgType(const char *raw) noexcept
         break;
     case ';':
         type |= FILTER_OBJECT;
-        if (body[35] == '_')
+        if (strnlen(body, 36) == 36 && body[35] == '_')
             type |= FILTER_WX;
         break;
     case ')':
         type |= FILTER_ITEM;
         break;
     case '}':
+    {
         type |= FILTER_THIRDPARTY;
-        ptr = strchr(raw, ':');
+        const char *ptr = strchr(raw, ':');
         if (ptr != NULL)
         {
             ptr++;
             type |= pkgType(ptr);
         }
         break;
+    }
     case 'T':
         type |= FILTER_TELEMETRY;
         break;
