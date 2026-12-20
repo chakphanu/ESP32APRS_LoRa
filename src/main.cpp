@@ -671,7 +671,7 @@ bool AFSKInitAct = false;
 static MillisTimer maintenanceTimer;
 void setup()
 {
-    // RF polling, serial and Bluetooth KISS can all produce decoded packets.
+    // RF polling, serial and Bluetooth KISS enqueue validated raw bodies.
     static constexpr UBaseType_t rxDepth = 5;
     static StaticQueue_t rxControl;
     static uint8_t rxStorage[rxDepth * sizeof(rxPkgType)];
@@ -2278,6 +2278,7 @@ void loop()
 
 void taskSerial(void *pvParameters)
 {
+    static KissParser serialKiss;
     String raw;
     int c;
     char rawP[300];
@@ -2398,7 +2399,7 @@ void taskSerial(void *pvParameters)
                     }
 
                     if (c > -1)
-                        kiss_serial((uint8_t)c);
+                        serialKiss.feed((uint8_t)c);
                     else
                         break;
                 } while (c > -1);
@@ -2599,6 +2600,9 @@ int digiTlmInvCount = 0;
 
 void taskAPRS(void *pvParameters)
 {
+#ifdef BLUETOOTH
+    static KissParser bluetoothKiss;
+#endif
     char sts[50];
     unsigned long tickInterval = 0;
     unsigned long DiGiInterval = 0;
@@ -2698,7 +2702,7 @@ void taskAPRS(void *pvParameters)
                     size_t num = NuSerial.available();
                     for (int i = 0; i < num; i++)
                     {
-                        kiss_serial((uint8_t)NuSerial.read());
+                        bluetoothKiss.feed((uint8_t)NuSerial.read());
                     }
                 }
                 else if (config.bt_mode == 3)
@@ -2736,7 +2740,7 @@ void taskAPRS(void *pvParameters)
                 size_t num = SerialBT.available();
                 for (int i = 0; i < num; i++)
                 {
-                    kiss_serial((uint8_t)SerialBT.read());
+                    bluetoothKiss.feed((uint8_t)SerialBT.read());
                 }
             }
             else if (config.bt_mode == 3)
@@ -3109,7 +3113,7 @@ void taskAPRS(void *pvParameters)
                     {
                         // KISS MODE
                         uint8_t pkg[KISS_MAX_PACKET_LEN];
-                        int sz = kiss_wrapper(pkg);
+                        const size_t sz = kiss_wrapper(pkg, inPkg.body);
                         if (config.ext_tnc_channel == 1)
                         {
                             Serial0.write(pkg, sz);
@@ -3172,7 +3176,7 @@ void taskAPRS(void *pvParameters)
                 else if (config.bt_mode == 2)
                 { // KISS
                     uint8_t pkg[KISS_MAX_PACKET_LEN];
-                    int sz = kiss_wrapper(pkg);
+                    const size_t sz = kiss_wrapper(pkg, inPkg.body);
 #if defined(CONFIG_IDF_TARGET_ESP32) && !defined(CONFIG_IDF_TARGET_ESP32C6)
                     SerialBT.write(pkg, sz);
 #else
@@ -3214,7 +3218,7 @@ void taskAPRS(void *pvParameters)
                 if (config.msg_enable && (type & FILTER_MESSAGE))
                     handleIncomingAPRS(tnc2);
 
-                handle_ws(tnc2, rxInfo, inPkg.annotate);
+                handle_ws(tnc2, rxInfo, rxInfo.rfch != 0);
             }
         }
 

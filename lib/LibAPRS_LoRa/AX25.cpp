@@ -29,9 +29,6 @@ FIFOBuffer rxFifo = makeFifo(rxBuf);
 // Publish FIFO contents to the poll task before it begins transmitting.
 std::atomic<bool> ax25_stateTx{false};
 
-size_t ctxbufflen;
-uint8_t *ctxbuffer;
-
 #define typeof(x) __typeof__(x)
 #define countof(a) sizeof(a) / sizeof(a[0])
 #define MIN(a, b) (                          \
@@ -46,19 +43,6 @@ uint8_t *ctxbuffer;
         char c = (*(buf)++ >> 1);                                  \
         (addr)[i] = (c == ' ') ? '\x0' : c;                        \
     }
-#define AX25_SET_REPEATED(msg, idx, val)   \
-    do                                     \
-    {                                      \
-        if (val)                           \
-        {                                  \
-            (msg)->rpt_flags |= _BV(idx);  \
-        }                                  \
-        else                               \
-        {                                  \
-            (msg)->rpt_flags &= ~_BV(idx); \
-        }                                  \
-    } while (0)
-
 extern int LibAPRS_vref;
 
 static void ax25_putchar(AX25Ctx *ctx, uint8_t c);
@@ -515,91 +499,63 @@ void ax25_init(AX25Ctx *ctx, ax25_callback_t hook)
     ctx->crc_in = ctx->crc_out = CRC_CCIT_INIT_VAL;
 }
 
-static void decodeFrame(AX25Ctx *ctx, size_t bodyLen)
+// Validate before enqueueing. Only the consumer needs a decoded AX25Msg.
+void ax25_decode_body(const uint8_t *data, size_t length, ax25_callback_t hook)
 {
-    // The shortest UI frame has two addresses, a control byte and a PID.
-    if (bodyLen < AX25_MIN_FRAME_LEN - 2 || bodyLen > sizeof(ctx->buf))
+    if (!hook || !data || length < AX25_MIN_FRAME_LEN - 2 || length > AX25_MAX_FRAME_LEN)
         return;
 
-    AX25Msg msg;
-    uint8_t *buf = ctx->buf;
-
-    memset(msg.dst.call, 0, sizeof(msg.dst.call));
-    memset(msg.src.call, 0, sizeof(msg.src.call));
-
-    DECODE_CALL(buf, msg.dst.call);
-    msg.dst.ssid = (*buf++ >> 1) & 0x0F;
-    msg.dst.call[6] = 0;
-    if (!isValidToken(msg.dst.call)) {
-        // Handle invalid callsign
-        return;
-    }
-
-    DECODE_CALL(buf, msg.src.call);
-    msg.src.ssid = (*buf >> 1) & 0x0F;
-    msg.src.call[6] = 0;
-    if (!isValidToken(msg.src.call)) {
-        // Handle invalid callsign
-        return;
-    }
-
-    for (msg.rpt_count = 0; !(*buf++ & 0x01) && (msg.rpt_count < countof(msg.rpt_list)); msg.rpt_count++)
+    const uint8_t *cursor = data;
+    uint8_t addresses = 0;
+    do
     {
-        if ((size_t)(buf - ctx->buf) + 7 + 2 > bodyLen)
+        if (size_t(data + length - cursor) < 7 + 2)
             return;
-        DECODE_CALL(buf, msg.rpt_list[msg.rpt_count].call);
-        msg.rpt_list[msg.rpt_count].ssid = (*buf >> 1) & 0x0F;
-        AX25_SET_REPEATED(&msg, msg.rpt_count, (*buf & 0x80));
-        msg.rpt_list[msg.rpt_count].call[6] = 0;
-        if (!isValidToken(msg.rpt_list[msg.rpt_count].call)) {
-            // Handle invalid callsign
+        char call[7];
+        DECODE_CALL(cursor, call);
+        call[6] = 0;
+        if (!isValidToken(call))
             return;
-        }
-    }
+        ++cursor;
+        ++addresses;
+    } while (addresses < 2 || (!(cursor[-1] & 1) && addresses < 2 + AX25_MAX_RPT));
 
-    msg.ctrl = *buf++;
-    if (msg.ctrl != AX25_CTRL_UI)
-    {
+    if (cursor[0] != AX25_CTRL_UI || cursor[1] != AX25_PID_NOLAYER3)
         return;
-    }
-
-    msg.pid = *buf++;
-    if (msg.pid != AX25_PID_NOLAYER3)
-    {
-        return;
-    }
-
-    memset(msg.info, 0, sizeof(msg.info));
-    msg.len = bodyLen - (buf - ctx->buf);
-    if (msg.len > 0)
-    {
-        if (msg.len > AX25_MAX_INFO_LEN)
-            msg.len = AX25_MAX_INFO_LEN;
-        memcpy(msg.info, buf, msg.len);
-    }
-    else
-    {
-        msg.len = 0;
-    }
-    // KISS output carries the same body that was delivered to the callback.
-    ctxbufflen = bodyLen;
-    ctxbuffer = ctx->buf;
-
-    // RF and KISS decode in task context. The hook may allocate and use
-    // FreeRTOS queues, so it must run with the caller's interrupts enabled.
-    if (ctx->hook)
-        ctx->hook(&msg);
+    hook({data, length, static_cast<uint8_t>(addresses - 2)});
 }
 
 void ax25_decode(AX25Ctx *ctx)
 {
     if (ctx->frame_len >= 2 && ctx->frame_len <= sizeof(ctx->buf))
-        decodeFrame(ctx, ctx->frame_len - 2);
+        ax25_decode_body(ctx->buf, ctx->frame_len - 2, ctx->hook);
 }
 
-void ax25_decode_no_fcs(AX25Ctx *ctx)
+// Only unpack an owned body from ax25_decode_body. The raw bytes stay intact
+// for KISS even if the application edits the decoded message afterwards.
+void ax25_unpack(AX25Msg &msg, const AX25Body &body)
 {
-    decodeFrame(ctx, ctx->frame_len);
+    const uint8_t *cursor = body.data;
+    const size_t header = 7 * (2 + body.rptCount) + 2;
+    memset(&msg, 0, sizeof(msg));
+    if (body.rptCount > AX25_MAX_RPT || header > body.length || body.length > sizeof(body.data))
+        return;
+    msg.rpt_count = body.rptCount;
+    for (unsigned i = 0; i < 2u + body.rptCount; ++i)
+    {
+        AX25Call &address = i == 0 ? msg.dst : i == 1 ? msg.src : msg.rpt_list[i - 2];
+        DECODE_CALL(cursor, address.call);
+        const uint8_t ssid = *cursor++;
+        address.ssid = (ssid >> 1) & 0x0F;
+        if (i >= 2 && (ssid & 0x80))
+            msg.rpt_flags |= _BV(i - 2);
+    }
+    msg.ctrl = *cursor++;
+    msg.pid = *cursor++;
+    msg.len = body.length - header;
+    if (msg.len > AX25_MAX_INFO_LEN)
+        msg.len = AX25_MAX_INFO_LEN;
+    memcpy(msg.info, cursor, msg.len);
 }
 
 void ax25_poll(AX25Ctx *ctx)

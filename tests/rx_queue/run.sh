@@ -17,8 +17,8 @@ HEADER
 printf '#pragma once\n#define pgm_read_word(p) (*(p))\n' > "$tmp/pgmspace.h"
 sed -n '/^typedef struct rfRxInfoStruct$/,/^} rxPkgType;/p' ../../include/main.h > "$tmp/packet.inc"
 sed -n '/^static void queueRxMessage(/,$p' ../../src/aprs/rx.inc > "$tmp/callback.inc"
-for flag in '' '-DKISS_RX_WITH_FCS=1'; do
-    "${CXX:-c++}" -std=gnu++17 -Os -x c++ -funsigned-char $flag -I"$tmp" -I"$lib" \
+for fcs in 0 1; do
+    "${CXX:-c++}" -std=gnu++17 -Os -x c++ -funsigned-char -DKISS_RX_WITH_FCS="$fcs" -I"$tmp" -I"$lib" \
         test.cpp "$lib/KISS.cpp" "$lib/AX25.cpp" "$lib/CRC-CCIT.c" -o "$tmp/check"
     "$tmp/check"
 done

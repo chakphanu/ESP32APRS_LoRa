@@ -4,6 +4,7 @@
 #include <Arduino.h>
 #include <atomic>
 #include <stdio.h>
+#include <string.h>
 #include <stdbool.h>
 #include "FIFO.h"
 
@@ -27,7 +28,32 @@ struct AX25Msg;
 extern std::atomic<bool> ax25_stateTx;
 extern int transmissionState;
 
-typedef void (*ax25_callback_t)(struct AX25Msg *msg);
+// A validated UI body without FCS. Only valid during the decoder callback.
+struct AX25FrameView
+{
+    const uint8_t *data;
+    size_t length;
+    uint8_t rptCount;
+};
+
+static_assert(AX25_MAX_FRAME_LEN <= UINT16_MAX, "AX.25 body length must fit");
+
+// Owned, byte-copyable queue storage. Preserve SSID bits and binary payload.
+struct AX25Body
+{
+    uint16_t length;
+    uint8_t rptCount;
+    uint8_t data[AX25_MAX_FRAME_LEN];
+
+    void assign(const AX25FrameView &frame)
+    {
+        length = frame.length;
+        rptCount = frame.rptCount;
+        memcpy(data, frame.data, length);
+    }
+};
+
+typedef void (*ax25_callback_t)(const AX25FrameView &frame);
 
 typedef struct AX25Ctx {
     uint8_t buf[AX25_MAX_FRAME_LEN];
@@ -100,7 +126,8 @@ bool ax25_build_frame(AX25Ctx &ctx, const ax25frame &frame);
 // Return a complete stuffed frame length, or zero. Discard output on failure.
 size_t ax25_encode_tnc2(uint8_t *out, size_t capacity, const char *raw, size_t length);
 void ax25_decode(AX25Ctx *ctx);
-void ax25_decode_no_fcs(AX25Ctx *ctx);
+void ax25_decode_body(const uint8_t *data, size_t length, ax25_callback_t hook);
+void ax25_unpack(AX25Msg &msg, const AX25Body &body);
 //void ax25sendFrame(AX25Ctx *ctx,ax25frame *pkg);
 int hdlcFrame(uint8_t *outbuf, size_t outbuf_len, AX25Ctx *ctx, ax25frame *pkg);
 uint8_t *ax25_putRaw(uint8_t *raw,AX25Ctx *ctx, uint8_t c);

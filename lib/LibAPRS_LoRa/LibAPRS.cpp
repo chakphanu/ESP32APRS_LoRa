@@ -33,7 +33,7 @@ extern statusType status;
 // float _freq;
 
 AX25Ctx AX25;
-extern void aprs_rf_callback(struct AX25Msg *msg);
+extern void aprs_rf_callback(const AX25FrameView &frame);
 extern void aprs_tx_callback(bool success);
 
 uint8_t chip_type = RF_SX1262;
@@ -56,8 +56,6 @@ SPIClass spi(VSPI);
 TaskHandle_t fifoTaskHandle;
 TaskHandle_t fifoTaskHandle1;
 
-unsigned long custom_preamble = 350UL;
-unsigned long custom_tail = 50UL;
 
 // AX25Call src;
 // AX25Call dst;

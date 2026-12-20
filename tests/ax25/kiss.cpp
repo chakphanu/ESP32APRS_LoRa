@@ -7,14 +7,16 @@
 #define CHECK(expr) do { if (!(expr)) { printf("FAIL line %d: %s\n", __LINE__, #expr); return false; } } while (0)
 
 AX25Ctx AX25;
-unsigned long custom_preamble, custom_tail;
+static KissParser serial;
+static AX25Body original;
 static AX25Msg received;
 static unsigned callbacks;
 
-void aprs_msg_callback(AX25Msg *msg)
+void aprs_msg_callback(const AX25FrameView &frame)
 {
     ++callbacks;
-    received = *msg;
+    original.assign(frame);
+    ax25_unpack(received, original);
 }
 
 static size_t wrap(uint8_t *out, const uint8_t *body, size_t len)
@@ -55,11 +57,11 @@ static bool checkPacket(const uint8_t *payload, size_t len)
 #endif
     callbacks = 0;
     for (size_t i = 0; i < inputLen; ++i)
-        kiss_serial(input[i]);
+        serial.feed(input[i]);
     CHECK(callbacks == 1);
     CHECK(strcmp(received.src.call, "HS5TQA") == 0 && received.src.ssid == 1);
     CHECK(received.len == len && memcmp(received.info, payload, len) == 0);
-    CHECK(kiss_wrapper(output) == (int)expectedLen);
+    CHECK(kiss_wrapper(output, original) == expectedLen);
     CHECK(memcmp(output, expected, expectedLen) == 0);
 
 #if KISS_RX_WITH_FCS
@@ -67,7 +69,7 @@ static bool checkPacket(const uint8_t *payload, size_t len)
     if (len == 9)
     {
         for (size_t i = 0; i < expectedLen; ++i)
-            kiss_serial(output[i]);
+            serial.feed(output[i]);
         CHECK(callbacks == 1);
     }
 #endif
@@ -79,7 +81,7 @@ static bool checkPacket(const uint8_t *payload, size_t len)
     ax25_decode(&AX25);
     CHECK(callbacks == 2);
     CHECK(received.len == len && memcmp(received.info, payload, len) == 0);
-    CHECK(kiss_wrapper(output) == (int)expectedLen);
+    CHECK(kiss_wrapper(output, original) == expectedLen);
     CHECK(memcmp(output, expected, expectedLen) == 0);
     return true;
 }
@@ -99,8 +101,8 @@ bool runKissTests()
     static uint8_t full[AX25_MAX_INFO_LEN];
     for (size_t i = 0; i < sizeof(full); ++i)
         full[i] = i % 2 ? FESC : FEND;
-    kiss_serial(FEND);
-    kiss_serial(FEND);
+    serial.feed(FEND);
+    serial.feed(FEND);
     CHECK(checkPacket(full, sizeof(full)));
     CHECK(checkPacket(status, sizeof(status) - 1));
     return true;

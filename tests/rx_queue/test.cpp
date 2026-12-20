@@ -3,14 +3,14 @@
 #include <cstdio>
 #include <deque>
 #include <string>
+#include <vector>
 #include "AX25.h"
 #include "KISS.h"
 #include "CRC-CCIT.h"
 #include "packet.inc"
 
 unsigned masked;
-unsigned long custom_preamble, custom_tail;
-AX25Ctx AX25;
+static AX25Ctx AX25;
 static uint8_t rfch = 1;
 static float rssi = -85.5f, snr = 5.5f, freqErr = -120;
 static struct { unsigned rxCount, dropCount, allCount; } status;
@@ -26,74 +26,170 @@ static int xQueueSend(std::deque<rxPkgType> *q, const rxPkgType *pkg, int wait)
 }
 #include "callback.inc"
 
-static void stageRadio(const std::string &payload)
+using Bytes = std::vector<uint8_t>;
+static KissParser uart, bt;
+
+// HS5TQA-1>APRS. Keep the command/response bits in the wire fixture,
+// including the opposite polarity on the repeated path.
+static Bytes body(const std::string &info, bool fullPath = false)
 {
-    static const uint8_t header[] = {
-        0x82, 0xa0, 0xa4, 0xa6, 0x40, 0x40, 0x60,
-        0x90, 0xa6, 0x6a, 0xa8, 0xa2, 0x82, 0x63, 0x03, 0xf0
+    Bytes raw = {
+        0x82, 0xa0, 0xa4, 0xa6, 0x40, 0x40, 0xe0,
+        0x90, 0xa6, 0x6a, 0xa8, 0xa2, 0x82, 0x63
     };
+    if (fullPath)
+    {
+        raw[6] = 0x60;
+        raw[13] = 0xe2;
+        for (unsigned i = 0; i < AX25_MAX_RPT; ++i)
+        {
+            // Two used WIDE1-1 hops followed by six WIDE1-15 hops.
+            raw.insert(raw.end(), {0xae, 0x92, 0x88, 0x8a, 0x62, 0x40});
+            raw.push_back(i < 2 ? 0xe2 : (i == AX25_MAX_RPT - 1 ? 0x7f : 0x7e));
+        }
+    }
+    raw.insert(raw.end(), {0x03, 0xf0});
+    raw.insert(raw.end(), info.begin(), info.end());
+    return raw;
+}
+
+static void appendFcs(Bytes &raw)
+{
+    const uint16_t fcs = fcs_calc(raw.data(), raw.size());
+    raw.push_back(fcs & 0xff);
+    raw.push_back(fcs >> 8);
+}
+
+// Independently frame the input and expected output. RX may include FCS,
+// but KISS output always carries exactly the body with no FCS.
+static Bytes wire(Bytes raw, bool withFcs = KISS_RX_WITH_FCS)
+{
+    if (withFcs)
+        appendFcs(raw);
+    Bytes bytes{FEND, CMD_DATA};
+    for (uint8_t c : raw)
+    {
+        if (c == FEND || c == FESC)
+        {
+            bytes.push_back(FESC);
+            c = c == FEND ? TFEND : TFESC;
+        }
+        bytes.push_back(c);
+    }
+    bytes.push_back(FEND);
+    return bytes;
+}
+
+static void feed(KissParser &parser, const Bytes &bytes)
+{
+    for (uint8_t c : bytes)
+        parser.feed(c);
+}
+
+static void stageRadio(Bytes raw)
+{
+    appendFcs(raw);
+    assert(raw.size() <= sizeof(AX25.buf));
     ax25_init(&AX25, aprs_rf_callback);
-    memcpy(AX25.buf, header, sizeof(header));
-    memcpy(AX25.buf + sizeof(header), payload.data(), payload.size());
-    AX25.frame_len = sizeof(header) + payload.size() + 2;
+    memcpy(AX25.buf, raw.data(), raw.size());
+    AX25.frame_len = raw.size();
 }
 
 static void receive(const std::string &payload)
 {
-    stageRadio(payload);
+    stageRadio(body(payload));
     ax25_decode(&AX25);
 }
 
-static void kissByte(uint8_t c)
-{
-    if (c == FEND || c == FESC)
-    {
-        kiss_serial(FESC);
-        c = c == FEND ? TFEND : TFESC;
-    }
-    kiss_serial(c);
-}
-
-static void receiveKiss(const std::string &payload)
-{
-    // Decode a serial frame while the RF context holds another packet.
-    kiss_serial(FEND);
-    kiss_serial(CMD_DATA);
-    uint8_t body[AX25_MAX_FRAME_LEN];
-    memcpy(body, AX25.buf, 16);
-    memcpy(body + 16, payload.data(), payload.size());
-    for (size_t i = 0; i < 16 + payload.size(); ++i)
-        kissByte(body[i]);
-#if KISS_RX_WITH_FCS
-    const uint16_t fcs = fcs_calc(body, 16 + payload.size());
-    kissByte(fcs & 0xff);
-    kissByte(fcs >> 8);
-#endif
-    kiss_serial(FEND);
-    assert(AX25.hook == aprs_rf_callback);
-    // A partial next frame cannot overwrite the most recent complete body.
-    uint8_t before[KISS_MAX_PACKET_LEN], after[KISS_MAX_PACKET_LEN];
-    const int n = kiss_wrapper(before);
-    kiss_serial(FEND);
-    kiss_serial(CMD_DATA);
-    kiss_serial(0x01);
-    assert(kiss_wrapper(after) == n && !memcmp(before, after, n));
-    kiss_serial(FEND);
-}
-
-static void check(const std::string &expected, unsigned channel = 1)
+static void check(const std::string &original, const std::string &expected,
+                  unsigned channel = 1, bool fullPath = false)
 {
     assert(!records.empty());
     auto entry = records.front();
     records.pop_front();
     assert(entry.rf.rfch == channel);
-    assert(entry.annotate == (channel != 0));
     if (!channel)
         assert(!entry.rf.rssi && !entry.rf.snr && !entry.rf.freqErr);
+
+    const Bytes raw = body(original, fullPath);
+    const Bytes framed = wire(raw, false);
+    const auto checkRaw = [&] {
+        assert(entry.body.length == raw.size());
+        assert(entry.body.rptCount == (fullPath ? AX25_MAX_RPT : 0));
+        assert(!memcmp(entry.body.data, raw.data(), raw.size()));
+        uint8_t output[KISS_MAX_PACKET_LEN];
+        const size_t written = kiss_wrapper(output, entry.body);
+        assert(written == framed.size() && !memcmp(output, framed.data(), written));
+    };
+    checkRaw();
     AX25Msg out{};
     prepareRxMessage(out, entry);
+    assert(!strcmp(out.src.call, "HS5TQA") && out.src.ssid == 1);
+    assert(!strcmp(out.dst.call, "APRS") && out.dst.ssid == 0);
+    assert(out.ctrl == AX25_CTRL_UI && out.pid == AX25_PID_NOLAYER3);
+    assert(out.rpt_count == entry.body.rptCount);
+    if (fullPath)
+    {
+        assert(out.rpt_flags == 3);
+        for (unsigned i = 0; i < out.rpt_count; ++i)
+        {
+            assert(!strcmp(out.rpt_list[i].call, "WIDE1"));
+            assert(out.rpt_list[i].ssid == (i < 2 ? 1 : 15));
+        }
+    }
     assert(out.len == expected.size());
     assert(!memcmp(out.info, expected.data(), out.len) && out.info[out.len] == 0);
+    checkRaw();
+}
+
+static void checkCommands()
+{
+    const unsigned before = status.allCount;
+    feed(uart, {FEND, CMD_TXDELAY, 42, FEND, FEND, CMD_TXTAIL, 9, FEND});
+    feed(uart, {FEND, CMD_P, 123, FEND, FEND, CMD_SLOTTIME, 25, FEND});
+    assert(uart.preambleMs == 420 && uart.tailMs == 90);
+    assert(uart.persistence == 123 && uart.slotTimeMs == 250);
+    assert(bt.preambleMs == 350 && bt.tailMs == 50);
+    assert(bt.persistence == 63 && bt.slotTimeMs == 200);
+    feed(bt, {FEND, CMD_P, 17, FEND});
+    assert(bt.persistence == 17 && uart.persistence == 123);
+    feed(bt, {FEND, CMD_FULLDUPLEX, 1, FEND});
+    assert(records.empty() && status.allCount == before);
+}
+
+static void checkInterleaved()
+{
+    std::string maximum(AX25_MAX_INFO_LEN, 'x');
+    for (size_t i = 0; i < maximum.size(); ++i)
+        maximum[i] = i % 2 ? FEND : FESC;
+    maximum[100] = 0;
+    const std::string binary(">A\0?RSSI\xc0\xdb", 10);
+    const Bytes longFrame = wire(body(maximum, true));
+    const Bytes shortFrame = wire(body(binary));
+    for (int round = 0; round < 2; ++round)
+    {
+        KissParser &a = round ? uart : bt;
+        KissParser &b = round ? bt : uart;
+        stageRadio(body(">RF ?RSSI", true));
+        for (size_t i = 0; i < longFrame.size(); ++i)
+        {
+            a.feed(longFrame[i]);
+            if (i < shortFrame.size())
+                b.feed(shortFrame[i]);
+        }
+        assert(AX25.hook == aprs_rf_callback);
+        ax25_decode(&AX25);
+        feed(b, wire(body(">Next")));
+        feed(b, wire(body(">Again")));
+        const unsigned drops = status.dropCount;
+        feed(a, wire(body(">Drop newest")));
+        assert(records.size() == 5 && status.dropCount == drops + 1);
+        check(binary, binary, 0);
+        check(maximum, maximum, 0, true);
+        check(">RF ?RSSI", ">RF [RSSI:-61.0dBm]", 1, true);
+        check(">Next", ">Next", 0);
+        check(">Again", ">Again", 0);
+    }
 }
 
 int main()
@@ -107,43 +203,45 @@ int main()
     rssi = -61.0f;
     receive(">New ?RSSI");
     rfch = 1;
-    stageRadio("?RSSI");
-    receiveKiss(">Ignore ?RSSI");
+    stageRadio(body("?RSSI"));
+    feed(uart, wire(body(">Ignore ?RSSI")));
     ax25_decode(&AX25);
     receive(">Last");
     receive(">Full");
     assert(status.allCount == 7 && status.dropCount == 2 && status.rxCount == 5);
-    check(">Signal   [RSSI:-85.5dBm] [SNR:5.5dBm] [FREQERR:-120Hz]");
-    check(">New [RSSI:-61.0dBm]", 2);
-    check(">Ignore ?RSSI", 0);
-    check("?RSSI");
-    check(">Last");
-    // Multiple frames from the same radio status sample retain the source.
-    stageRadio(">More ?RSSI");
+    check(">Signal ?RSSI ?SNR ?FREQ", ">Signal   [RSSI:-85.5dBm] [SNR:5.5dBm] [FREQERR:-120Hz]");
+    check(">New ?RSSI", ">New [RSSI:-61.0dBm]", 2);
+    check(">Ignore ?RSSI", ">Ignore ?RSSI", 0);
+    check("?RSSI", "?RSSI");
+    check(">Last", ">Last");
+    stageRadio(body(">More ?RSSI"));
     ax25_decode(&AX25);
     ax25_decode(&AX25);
-    check(">More [RSSI:-61.0dBm]");
-    check(">More [RSSI:-61.0dBm]");
+    check(">More ?RSSI", ">More [RSSI:-61.0dBm]");
+    check(">More ?RSSI", ">More [RSSI:-61.0dBm]");
     const std::string binary(">A\0?RSSI", 8);
     receive(binary);
-    check(binary);
+    check(binary, binary);
     const std::string field = "[RSSI:-61.0dBm]";
     for (size_t n = 1; n <= 250; ++n)
     {
         const std::string prefix(n, 'A');
         const std::string original = prefix + "?RSSI";
         receive(original);
-        check(n + field.size() <= 255 ? prefix + field : original);
+        check(original, n + field.size() <= 255 ? prefix + field : original);
     }
     const std::string fallback = std::string(230, 'B') + "?RSSI?FREQ";
     receive(fallback);
-    check(fallback);
+    check(fallback, fallback);
+    checkCommands();
+    checkInterleaved();
     for (int i = 0; i < 1000; ++i)
     {
         auto text = ">Status " + std::to_string(i);
         receive(text);
-        check(text);
+        check(text, text);
     }
-    assert(records.empty() && !masked && status.dropCount == 2);
-    puts("RX callback passed: mask, queue, RF metadata, 250 field lengths, 1000 round trips");
+    assert(records.empty() && !masked && status.dropCount == 4);
+    assert(status.allCount == status.rxCount + status.dropCount);
+    printf("RX passed (FCS=%d): 2 streams, raw KISS, 8 hops, 255 bytes, drops, commands, 1000 round trips\n", KISS_RX_WITH_FCS);
 }

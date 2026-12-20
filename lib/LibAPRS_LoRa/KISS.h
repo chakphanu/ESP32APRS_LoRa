@@ -26,8 +26,24 @@ constexpr size_t KISS_MAX_PACKET_LEN = 3 + 2 * AX25_MAX_FRAME_LEN;
 #define CMD_SETHARDWARE 0x06
 #define CMD_RETURN 0xFF
 
-//void kiss_csma(AX25Ctx *ctx, uint8_t *buf, size_t len);
-int kiss_wrapper(uint8_t *pkg);
-void kiss_serial(uint8_t sbyte);
+size_t kiss_wrapper(uint8_t (&output)[KISS_MAX_PACKET_LEN], const AX25Body &body);
+
+// One instance per input stream. A partial escape belongs to that stream.
+class KissParser
+{
+    uint8_t data[AX25_MAX_FRAME_LEN]{};
+    uint16_t length = 0;
+    uint8_t command = CMD_UNKNOWN;
+    bool inFrame = false;
+    bool escaped = false;
+
+public:
+    uint16_t preambleMs = 350;
+    uint16_t tailMs = 50;
+    uint16_t slotTimeMs = 200;
+    uint8_t persistence = 63;
+
+    void feed(uint8_t byte);
+};
 
 #endif

@@ -161,6 +161,22 @@ src/
 คืนพื้นที่เดิมหลังปล่อย lock ห้ามถือ lock เหล่านี้ระหว่างส่งข้อมูล วาดจอ หรือรออุปกรณ์
 ดู [ผลทดสอบและขอบเขตที่ยังต้องวัด](benchmarks/phase3-shared-history.md)
 
+## ระยะที่สาม รอบสาม การเป็นเจ้าของเฟรมรับและการส่งออก KISS
+
+1. `taskSerial` และ `taskAPRS` ถือ `KissParser` คนละชุดสำหรับ UART และ Bluetooth
+   ตามลำดับ สถานะการรับ byte และการ escape ค้างอยู่ได้เฉพาะใน stream นั้น
+2. `ax25_decode_body()` ตรวจ address, control และ PID ก่อนส่ง `AX25FrameView`
+   ให้ callback ข้อมูลยังเป็นของ decoder และอ่านได้เฉพาะระหว่าง callback
+3. `queueRxMessage()` คัดลอก body ที่ไม่มี FCS ลง `AX25Body` พร้อมจำนวน repeater และค่า RF
+   แล้วส่งสำเนาผ่าน FreeRTOS queue ขนาด 5 ช่องโดยไม่รอ เมื่อเต็มให้ทิ้งเฟรมใหม่
+4. `taskAPRS` เรียก `ax25_unpack()` เพื่อสร้าง `AX25Msg` สำหรับแอปและขยายคำขอ
+   เช่น `?RSSI` บนข้อความของแอปเท่านั้น ทั้ง UART และ Bluetooth เรียก
+   `kiss_wrapper()` จาก body เดิมของรายการที่ดึงออกจากคิว
+
+ห้ามเก็บ pointer จาก callback ไว้ใช้หลัง callback จบ และห้ามประกอบ KISS ย้อนกลับจาก
+ข้อความ TNC2 เพราะข้อมูลบางส่วน เช่น address flags และไบต์ NUL อาจไม่คงเดิม
+ดู [การทดสอบก่อนและหลังแก้ KISS](benchmarks/phase3-kiss-ownership.md)
+
 ### ระยะถัดไป
 
 แยกตัวประสานงานของแต่ละ task เมื่อวัดผลของการเรียกข้ามโมดูลและลำดับเริ่มระบบได้แล้ว

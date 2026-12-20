@@ -9,11 +9,15 @@
 static unsigned callbacks;
 static bool received;
 
-static void onReceive(AX25Msg *msg)
+static void onReceive(const AX25FrameView &frame)
 {
+    AX25Body body;
+    body.assign(frame);
+    AX25Msg decoded;
+    ax25_unpack(decoded, body);
     ++callbacks;
-    received = strcmp(msg->src.call, "HS5TQA") == 0 && msg->src.ssid == 1 &&
-               msg->len == 9 && memcmp(msg->info, ">RX check", 9) == 0;
+    received = strcmp(decoded.src.call, "HS5TQA") == 0 && decoded.src.ssid == 1 &&
+               decoded.len == 9 && memcmp(decoded.info, ">RX check", 9) == 0;
 }
 
 bool runPendingTests()
