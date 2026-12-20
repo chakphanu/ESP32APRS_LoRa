@@ -370,7 +370,11 @@ typedef struct txQueue_struct
 #define STACK_TASK_NETWORK 6144
 #define STACK_TASK_SENSOR 3584
 #define STACK_TASK_APRSPOLL 3584
+#if defined(T_BEAM_S3_1W)
+#define STACK_TASK_SERIAL 5120 // AT+SAVECONFIG used up to 3836 bytes on two boards
+#else
 #define STACK_TASK_SERIAL 3072 // 512 byte receive buffer + printf in this task
+#endif
 #define STACK_TASK_GPS 4096    // NMEA/JSON building pulls in newlib dtoa
 #else
 #define STACK_TASK_APRS 5632

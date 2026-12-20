@@ -689,7 +689,8 @@ void setup()
     // pinMode(20,INPUT);
     //  byte *ptr;
     int BootReason = esp_reset_reason();
-#ifdef BOARD_HAS_PSRAM
+    // IDF can register PSRAM with the heap before Arduino setup runs.
+#if defined(BOARD_HAS_PSRAM) && !(CONFIG_SPIRAM_BOOT_INIT && (CONFIG_SPIRAM_USE_CAPS_ALLOC || CONFIG_SPIRAM_USE_MALLOC))
     psramAddToHeap();
 #endif
     pkgList = (pkgListType *)allocPreferPsram(sizeof(pkgListType) * PKGLISTSIZE);
@@ -2320,7 +2321,7 @@ void taskSerial(void *pvParameters)
     }
     for (;;)
     {
-        timerSerial = millis() - timerSerial_old;
+        timerSerial = micros() - timerSerial_old;
         vTaskDelay(10 / portTICK_PERIOD_MS);
         timerSerial_old = micros();
 
