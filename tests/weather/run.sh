@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+tmp=$(mktemp -d)
+trap 'rm -r "$tmp"' EXIT
+"${CXX:-c++}" -std=gnu++17 -Os -funsigned-char -I. -I../../include \
+    -ffunction-sections -fdata-sections -Wl,--gc-sections \
+    test.cpp ../../src/aprs/parse_aprs.cpp -o "$tmp/test"
+"$tmp/test"

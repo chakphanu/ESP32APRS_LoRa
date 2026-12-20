@@ -2143,18 +2143,19 @@ int ParseAPRS::parse_aprs_wave(struct pbuf_t *pb, char const *input, unsigned in
 int ParseAPRS::parse_aprs_wx(struct pbuf_t *pb, char const *input, unsigned int const input_len)
 {
 	int flage = 0;
-	char wind_dir[4], wind_speed[4], wind_gust[4], temperature[4],temperature2[5], rain[4], rain24[4], rainMn[4], humidity[3],humidity2[4], barometric[6], luminosity[4], uv[3];
-	char snow[3], soil_temp[4], soil_hum[4], water_temp[4], water_tds[5], water_level[4], pm25[4], pm100[4], co2[5], ch2o[5], tvoc[5];
+	// A missing weather field is not a measured zero. Start each field with
+	// the APRS missing-value marker until its complete digits are copied.
+	char wind_dir[4] = ".", wind_speed[4] = ".", wind_gust[4] = ".";
+	char temperature[4] = ".", temperature2[5] = ".", humidity[3] = ".", humidity2[4] = ".";
+	char rain[4] = ".", rain24[4] = ".", rainMn[4] = ".", snow[4] = ".";
+	char barometric[6] = ".", luminosity[4] = ".", uv[3] = ".";
+	char soil_temp[4] = ".", soil_hum[4] = ".", water_temp[4] = ".";
+	char water_tds[5] = ".", water_level[4] = ".", pm25[4] = ".", pm100[4] = ".";
+	char co2[5] = ".", ch2o[5] = ".", tvoc[5] = ".";
 	bool luminosityAbove = false;
 	bool co2Above = false;
-	bool ch2oAbove = false;
-	char buf_5b[6];
-	int len, retval = 1;
 	char *rest = NULL, *tmp_str;
 	unsigned int rest_len, tmp_us;
-
-	humidity2[0]='.';
-	temperature2[0]='.';
 
 	/* Check that we have something to look at. */
 	if (!pb || !input || !input_len)
@@ -2165,17 +2166,13 @@ int ParseAPRS::parse_aprs_wx(struct pbuf_t *pb, char const *input, unsigned int 
 	pb->packettype |= T_WX;
 
 	/* Initialize result vars. */
-	memset(wind_dir, 0, 4);
-	memset(wind_speed, 0, 4);
-	memset(luminosity, 0, 4);
-	memset(uv, 0, 3);
 	memset(&pb->wx_report, 0, sizeof(pb->wx_report));
 
 	/* Look for wind and temperature. Remaining bytes are copied to report var. */
 	rest = (char *)input;
 	rest_len = input_len;
 	// Serial.print(rest);
-	if (rest[3] == '/')
+	if (rest_len >= 7 && rest[3] == '/')
 	{
 		memcpy(wind_dir, rest, 3);
 		wind_dir[3] = 0;
@@ -2802,7 +2799,7 @@ int ParseAPRS::parse_aprs_comment(struct pbuf_t *pb, char const *input, unsigned
 	int i, tmp_s;
 	char *tmp_str, *rest = NULL;
 	unsigned int rest_len = 0, tmp_us;
-	char *res;
+	const char *res;
 
 	if (input_len < 1)
 		return 0;

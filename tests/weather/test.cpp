@@ -1,0 +1,45 @@
+#include <cassert>
+#include <cstring>
+#include <cstdio>
+#include <parse_aprs.h>
+
+static ParseAPRS parser;
+static pbuf_t packet;
+
+static void readWeather(const char *fields)
+{
+    memset(&packet, 0, sizeof(packet));
+    packet.buf_len = sizeof(packet.data);
+    packet.packet_len = snprintf(packet.data, packet.buf_len,
+        "W1AW>APRS:_12201200c180s005g010t050%s", fields);
+    assert(packet.packet_len > 0 && packet.packet_len < packet.buf_len);
+    packet.srccall_end = strchr(packet.data, '>');
+    packet.dstname = packet.srccall_end + 1;
+    packet.dstname_len = 4;
+    packet.dstcall_end = packet.dstcall_end_or_ssid = strchr(packet.data, ':');
+    packet.info_start = packet.dstcall_end + 1;
+    assert(parser.parse_aprs(&packet) && (packet.packettype & T_WX));
+    assert(packet.wx_report.wind_dir == 180);
+}
+
+static void runWeather()
+{
+    const auto &wx = packet.wx_report;
+    for (unsigned n = 0; n < 100; ++n) {
+        readWeather("S123L045");
+        assert((wx.flags & W_SNOW) && wx.snow == 123);
+        assert((wx.flags & W_PAR) && wx.luminosity == 45);
+        readWeather("l023S000");
+        assert((wx.flags & W_SNOW) && wx.snow == 0);
+        assert((wx.flags & W_PAR) && wx.luminosity == 1023);
+        readWeather("h60b10132");
+        assert(!(wx.flags & (W_SNOW | W_PAR)));
+        assert((wx.flags & W_HUM) && wx.humidity == 60);
+    }
+    puts("Weather field isolation passed");
+}
+#ifdef ESP_PLATFORM
+extern "C" void app_main() { runWeather(); puts("TEST_END"); }
+#else
+int main() { runWeather(); }
+#endif
