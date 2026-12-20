@@ -7,12 +7,16 @@
 #include <freertos/semphr.h>
 #include <freertos/task.h>
 #include <cstdlib>
+#include <memory>
 #include <new>
+#include <type_traits>
 
 namespace fw::settings {
 namespace {
 
 using Slot = SaveSlot<Configuration>;
+static_assert(std::is_trivially_destructible<Configuration>::value,
+              "Reload storage is released without calling a destructor");
 
 StaticSemaphore_t dataMutexStorage;
 StaticSemaphore_t completionStorage;
@@ -20,12 +24,25 @@ SemaphoreHandle_t dataMutex = nullptr;
 SemaphoreHandle_t completion = nullptr;
 TaskHandle_t receiver{};
 Slot *slot = nullptr;
+uint64_t editGeneration = 0;
 
 constexpr unsigned queueTimeoutMs = 1500;
+constexpr char configFile[] = "/default.cfg";
+
+void *allocateStorage(size_t alignment, size_t size)
+{
+    void *storage = nullptr;
+#ifdef BOARD_HAS_PSRAM
+    storage = heap_caps_aligned_alloc(alignment, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+#endif
+    if (!storage)
+        storage = heap_caps_aligned_alloc(alignment, size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    return storage;
+}
 
 void writeClaimed(Slot::Ticket ticket, const Configuration &snapshot, bool notifyRequester)
 {
-    const bool saved = saveConfiguration("/default.cfg", snapshot);
+    const bool saved = saveConfiguration(configFile, snapshot);
     Edit lock;
     if (!lock || !slot->complete(ticket, saved))
         std::abort();
@@ -49,12 +66,7 @@ bool initialize()
     if (!completion || receiver == TaskHandle_t{})
         return false;
 
-    void *storage = nullptr;
-#ifdef BOARD_HAS_PSRAM
-    storage = heap_caps_aligned_alloc(alignof(Slot), sizeof(Slot), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-#endif
-    if (!storage)
-        storage = heap_caps_aligned_alloc(alignof(Slot), sizeof(Slot), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    void *storage = allocateStorage(alignof(Slot), sizeof(Slot));
     if (!storage)
         return false;
 
@@ -64,6 +76,8 @@ bool initialize()
 
 Edit::Edit() : Edit(true)
 {
+    if (locked_)
+        ++editGeneration;
 }
 
 Edit::Edit(bool wait)
@@ -115,7 +129,7 @@ bool Edit::save()
         if (xSemaphoreTake(completion, pdMS_TO_TICKS(queueTimeoutMs)) != pdTRUE)
         {
             {
-                Edit lock;
+                Edit lock(true);
                 if (!lock)
                     std::abort();
                 if (slot->cancel(ticket))
@@ -128,7 +142,7 @@ bool Edit::save()
         }
     }
 
-    Edit lock;
+    Edit lock(true);
     bool saved = false;
     // Keep the slot occupied until the requester can receive its own result.
     if (!lock || !slot->collect(ticket, saved))
@@ -138,8 +152,50 @@ bool Edit::save()
 
 bool save()
 {
-    Edit edit;
+    Edit edit(true);
     return edit.save();
+}
+
+ReloadResult reload()
+{
+    // Without a slot, Pause cannot exclude another reload or shutdown.
+    if (!slot)
+        return ReloadResult::Failed;
+
+    const Pause pause;
+    if (!pause)
+        return ReloadResult::Busy;
+
+    void *storage = allocateStorage(alignof(Configuration), sizeof(Configuration));
+    if (!storage)
+        return ReloadResult::Failed;
+
+    std::unique_ptr<Configuration, decltype(&std::free)> candidate(
+        new (storage) Configuration, std::free);
+    uint64_t generation;
+    {
+        Edit lock(true);
+        if (!lock)
+            return ReloadResult::Failed;
+        *candidate = config;
+        generation = editGeneration;
+    }
+
+    // The backend preserves omitted fields and may repair the primary file.
+    // Keep the save slot paused but allow edits during the file transaction.
+    if (!loadConfiguration(configFile, *candidate))
+        return ReloadResult::Failed;
+
+    {
+        Edit lock(true);
+        if (!lock)
+            return ReloadResult::Failed;
+        if (editGeneration != generation)
+            return ReloadResult::Busy;
+        config = *candidate;
+        ++editGeneration;
+    }
+    return ReloadResult::Loaded;
 }
 
 void service()
@@ -165,7 +221,7 @@ bool pauseIfIdle()
 {
     if (!slot)
         return true;
-    Edit lock;
+    Edit lock(true);
     return lock && slot->pauseIfIdle();
 }
 
@@ -173,7 +229,7 @@ bool resume()
 {
     if (!slot)
         return true;
-    Edit lock;
+    Edit lock(true);
     return lock && slot->resume();
 }
 

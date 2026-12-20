@@ -6,6 +6,12 @@ namespace fw::settings {
 // saving, but edits remain available if the data mutex was created.
 bool initialize();
 
+enum class ReloadResult { Loaded, Busy, Failed };
+
+// Reload /default.cfg (including backend recovery) when no save is owed.
+// A concurrent edit rejects publication and preserves the live configuration.
+ReloadResult reload();
+
 // Serialize edits to the shared config and submission of its snapshot.
 // A busy or paused save slot does not prevent edits to the live configuration.
 // Check ownership before accessing config. Release before doing hardware I/O.
@@ -29,6 +35,10 @@ public:
 private:
     explicit Edit(bool wait);
     friend void service();
+    friend bool save();
+    friend bool pauseIfIdle();
+    friend bool resume();
+    friend ReloadResult reload();
     bool locked_ = false;
 };
 

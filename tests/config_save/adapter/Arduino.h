@@ -5,3 +5,6 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
+
+void configTime(long offset, int dst, const char *server1,
+                const char *server2 = nullptr, const char *server3 = nullptr);

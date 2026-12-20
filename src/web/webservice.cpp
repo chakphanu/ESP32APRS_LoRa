@@ -11,6 +11,8 @@
 #include <esp_task_wdt.h>
 #include <memory>
 #include "webservice.h"
+#include "config_persistence.h"
+#include "network/ntp.h"
 #include "realtime.h"
 #include "base64.hpp"
 #include "wireguard_vpn.h"
@@ -156,9 +158,6 @@ extern bool sdCardMounted;
 #include <SD.h>
 #endif
 
-// เธเธฃเธฐเธเธฒเธจ global semaphore
-static SemaphoreHandle_t cfg_mutex = NULL;
-
 // #ifdef OLED
 // #ifdef SH1106
 // extern Adafruit_SH1106 display;
@@ -167,20 +166,12 @@ static SemaphoreHandle_t cfg_mutex = NULL;
 // #endif
 // #endif // OLED
 
-void saveConfig(AsyncWebServerRequest *request)
+static void sendSaveResult(AsyncWebServerRequest *request, bool saved)
 {
-	String html;
-	if (saveConfiguration("/default.cfg", config))
-	{
-		html = "Setup completed successfully";
-		request->send(200, "text/html", html); // send to someones browser when asked
-	}
+	if (saved)
+		request->send(200, "text/html", "Setup completed successfully");
 	else
-	{
-		html = "Save config failed.";
-		request->send(501, "text/html", html); // Not Implemented
-	}
-	html.clear();
+		request->send(501, "text/html", "Save config failed.");
 }
 
 void serviceHandle()
@@ -2216,10 +2207,18 @@ void handle_radio(AsyncWebServerRequest *request)
 		auto radioLock = APRS_tryRadioConfig();
 		if (!radioLock || ax25_stateTx)
 		{
+			radioLock.unlock();
 			request->send(200, "text/html", "FAIL_RF1");
 			return;
 		}
-		for (uint8_t i = 0; i < request->args(); i++)
+		fw::settings::Edit edit;
+		if (!edit)
+		{
+			radioLock.unlock();
+			request->send(200, "text/html", "FAIL_RF1");
+			return;
+		}
+		for (size_t i = 0; i < request->args(); i++)
 		{
 			// Serial.print("SERVER ARGS ");
 			// Serial.print(request->argName(i));
@@ -2447,19 +2446,11 @@ void handle_radio(AsyncWebServerRequest *request)
 		config.rf_rx_boost = rxBoost;
 		config.rf_cad = cadEnable;
 
-		String html = "OK";
+		edit.unlock();
 		const bool initialized = APRS_init(&config);
 		radioLock.unlock();
-		if (initialized)
-		{
-			html = "OK_RF1";
-			saveConfiguration("/default.cfg", config);
-		}
-		else
-		{
-			html = "FAIL_RF1";
-		}
-		request->send(200, "text/html", html); // send to someones browser when asked
+		const bool saved = initialized && fw::settings::save();
+		request->send(200, "text/html", saved ? "OK_RF1" : "FAIL_RF1");
 	}
 #ifdef RF2
 	else if (request->hasArg("commitRadio1"))
@@ -2467,10 +2458,18 @@ void handle_radio(AsyncWebServerRequest *request)
 		auto radioLock = APRS_tryRadioConfig();
 		if (!radioLock || APRS_rf2TxBusy())
 		{
+			radioLock.unlock();
 			request->send(200, "text/html", "FAIL_RF2");
 			return;
 		}
-		for (uint8_t i = 0; i < request->args(); i++)
+		fw::settings::Edit edit;
+		if (!edit)
+		{
+			radioLock.unlock();
+			request->send(200, "text/html", "FAIL_RF2");
+			return;
+		}
+		for (size_t i = 0; i < request->args(); i++)
 		{
 			if (request->argName(i) == "radioEnable1")
 			{
@@ -2680,19 +2679,11 @@ void handle_radio(AsyncWebServerRequest *request)
 		config.rf1_ax25 = ax25Enable1;
 		config.rf1_rx_boost = rxBoost1;
 		config.rf1_cad = cadEnable1;
-		String html = "";
+		edit.unlock();
 		const bool initialized = APRS_init2(&config);
 		radioLock.unlock();
-		if (initialized)
-		{
-			html = "OK_RF2";
-			saveConfiguration("/default.cfg", config);
-		}
-		else
-		{
-			html = "FAIL_RF2";
-		}
-		request->send(200, "text/html", html); // send to someones browser when asked
+		const bool saved = initialized && fw::settings::save();
+		request->send(200, "text/html", saved ? "OK_RF2" : "FAIL_RF2");
 	}
 #endif
 	else
@@ -3552,8 +3543,11 @@ void handle_vpn(AsyncWebServerRequest *request)
 
 	if (request->hasArg("commitVPN"))
 	{
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
 		bool vpnEn = false;
-		for (uint8_t i = 0; i < request->args(); i++)
+		for (size_t i = 0; i < request->args(); i++)
 		{
 			// Serial.print("SERVER ARGS ");
 			// Serial.print(request->argName(i));
@@ -3638,7 +3632,7 @@ void handle_vpn(AsyncWebServerRequest *request)
 		}
 
 		config.vpn = vpnEn;
-		saveConfig(request);
+		sendSaveResult(request, edit.save());
 	}
 	else
 	{
@@ -3850,10 +3844,13 @@ void handle_mqtt(AsyncWebServerRequest *request)
 
 	if (request->hasArg("commitMQTT"))
 	{
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
 		bool mqttEn = false;
 		config.mqtt_topic_flag = 0;
 		config.mqtt_subscribe_flag = 0;
-		for (uint8_t i = 0; i < request->args(); i++)
+		for (size_t i = 0; i < request->args(); i++)
 		{
 			if (request->argName(i) == "enable")
 			{
@@ -3975,23 +3972,9 @@ void handle_mqtt(AsyncWebServerRequest *request)
 		}
 
 		config.en_mqtt = mqttEn;
+		edit.unlock();
 		clientMQTT.disconnect();
-		// Using dynamic memory allocation instead of String
-		char *html = allocateStringMemory(256); // Buffer for response message
-		if (html)
-		{
-			if (saveConfiguration("/default.cfg", config))
-			{
-				strcpy(html, "Setup completed successfully");
-				request->send(200, "text/html", html); // send to someones browser when asked
-			}
-			else
-			{
-				strcpy(html, "Save config failed.");
-				request->send(501, "text/html", html); // Not Implemented
-			}
-			free(html); // Free the allocated memory
-		}
+		sendSaveResult(request, fw::settings::save());
 	}
 	else
 	{
@@ -4255,6 +4238,9 @@ void handle_msg(AsyncWebServerRequest *request)
 	}
 	else if (request->hasArg("commitMSG"))
 	{
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
 		bool msgEn = false;
 		bool msgRf = false;
 		bool msgInet = false;
@@ -4263,7 +4249,7 @@ void handle_msg(AsyncWebServerRequest *request)
 #endif
 		bool msgEncrypt = false;
 
-		for (uint8_t i = 0; i < request->args(); i++)
+		for (size_t i = 0; i < request->args(); i++)
 		{
 			if (request->argName(i) == "enable")
 			{
@@ -4357,22 +4343,7 @@ void handle_msg(AsyncWebServerRequest *request)
 #endif
 		config.msg_encrypt = msgEncrypt;
 
-		// Using dynamic memory allocation instead of String
-		char *html = allocateStringMemory(256); // Buffer for response message
-		if (html)
-		{
-			if (saveConfiguration("/default.cfg", config))
-			{
-				strcpy(html, "Setup completed successfully");
-				request->send(200, "text/html", html); // send to someones browser when asked
-			}
-			else
-			{
-				strcpy(html, "Save config failed.");
-				request->send(501, "text/html", html); // Not Implemented
-			}
-			free(html); // Free the allocated memory
-		}
+		sendSaveResult(request, edit.save());
 	}
 	else
 	{
@@ -4585,8 +4556,11 @@ void handle_mod(AsyncWebServerRequest *request)
 
 	if (request->hasArg("commitGNSS"))
 	{
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
 		bool En = false;
-		for (uint8_t i = 0; i < request->args(); i++)
+		for (size_t i = 0; i < request->args(); i++)
 		{
 			// Serial.print("SERVER ARGS ");
 			// Serial.print(request->argName(i));
@@ -4641,14 +4615,18 @@ void handle_mod(AsyncWebServerRequest *request)
 		}
 
 		config.gnss_enable = En;
+		edit.unlock();
 		if (En)
 			gnssStartTask(); // works without a reboot when the task is not running yet
-		saveConfig(request);
+		sendSaveResult(request, fw::settings::save());
 	}
 	else if (request->hasArg("commitUART0"))
 	{
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
 		bool En = false;
-		for (uint8_t i = 0; i < request->args(); i++)
+		for (size_t i = 0; i < request->args(); i++)
 		{
 			if (request->argName(i) == "Enable")
 			{
@@ -4693,22 +4671,15 @@ void handle_mod(AsyncWebServerRequest *request)
 		}
 
 		config.uart0_enable = En;
-		String html;
-		if (saveConfiguration("/default.cfg", config))
-		{
-			html = "Setup completed successfully";
-			request->send(200, "text/html", html); // send to someones browser when asked
-		}
-		else
-		{
-			html = "Save config failed.";
-			request->send(501, "text/html", html); // Not Implemented
-		}
+		sendSaveResult(request, edit.save());
 	}
 	else if (request->hasArg("commitUART1"))
 	{
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
 		bool En = false;
-		for (uint8_t i = 0; i < request->args(); i++)
+		for (size_t i = 0; i < request->args(); i++)
 		{
 
 			if (request->argName(i) == "Enable")
@@ -4754,22 +4725,15 @@ void handle_mod(AsyncWebServerRequest *request)
 		}
 
 		config.uart1_enable = En;
-		String html;
-		if (saveConfiguration("/default.cfg", config))
-		{
-			html = "Setup completed successfully";
-			request->send(200, "text/html", html); // send to someones browser when asked
-		}
-		else
-		{
-			html = "Save config failed.";
-			request->send(501, "text/html", html); // Not Implemented
-		}
+		sendSaveResult(request, edit.save());
 	}
 	else if (request->hasArg("commitMODBUS"))
 	{
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
 		bool En = false;
-		for (uint8_t i = 0; i < request->args(); i++)
+		for (size_t i = 0; i < request->args(); i++)
 		{
 
 			if (request->argName(i) == "Enable")
@@ -4808,22 +4772,15 @@ void handle_mod(AsyncWebServerRequest *request)
 		}
 
 		config.modbus_enable = En;
-		String html;
-		if (saveConfiguration("/default.cfg", config))
-		{
-			html = "Setup completed successfully";
-			request->send(200, "text/html", html); // send to someones browser when asked
-		}
-		else
-		{
-			html = "Save config failed.";
-			request->send(501, "text/html", html); // Not Implemented
-		}
+		sendSaveResult(request, edit.save());
 	}
 	else if (request->hasArg("commitTNC"))
 	{
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
 		bool En = false;
-		for (uint8_t i = 0; i < request->args(); i++)
+		for (size_t i = 0; i < request->args(); i++)
 		{
 
 			if (request->argName(i) == "Enable")
@@ -4854,22 +4811,15 @@ void handle_mod(AsyncWebServerRequest *request)
 		}
 
 		config.ext_tnc_enable = En;
-		String html;
-		if (saveConfiguration("/default.cfg", config))
-		{
-			html = "Setup completed successfully";
-			request->send(200, "text/html", html); // send to someones browser when asked
-		}
-		else
-		{
-			html = "Save config failed.";
-			request->send(501, "text/html", html); // Not Implemented
-		}
+		sendSaveResult(request, edit.save());
 	}
 	else if (request->hasArg("commitONEWIRE"))
 	{
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
 		bool En = false;
-		for (uint8_t i = 0; i < request->args(); i++)
+		for (size_t i = 0; i < request->args(); i++)
 		{
 
 			if (request->argName(i) == "Enable")
@@ -4892,21 +4842,14 @@ void handle_mod(AsyncWebServerRequest *request)
 		}
 
 		config.onewire_enable = En;
-		String html;
-		if (saveConfiguration("/default.cfg", config))
-		{
-			html = "Setup completed successfully";
-			request->send(200, "text/html", html); // send to someones browser when asked
-		}
-		else
-		{
-			html = "Save config failed.";
-			request->send(501, "text/html", html); // Not Implemented
-		}
+		sendSaveResult(request, edit.save());
 	}
 	else if (request->hasArg("commitRF"))
 	{
-		for (uint8_t i = 0; i < request->args(); i++)
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
+		for (size_t i = 0; i < request->args(); i++)
 		{
 
 			if (request->argName(i) == "rx_active")
@@ -5002,22 +4945,15 @@ void handle_mod(AsyncWebServerRequest *request)
 				}
 			}
 		}
-		String html;
-		if (saveConfiguration("/default.cfg", config))
-		{
-			html = "Setup completed successfully";
-			request->send(200, "text/html", html); // send to someones browser when asked
-		}
-		else
-		{
-			html = "Save config failed.";
-			request->send(501, "text/html", html); // Not Implemented
-		}
+		sendSaveResult(request, edit.save());
 	}
 #ifdef RF2
 	else if (request->hasArg("commitRF2"))
 	{
-		for (uint8_t i = 0; i < request->args(); i++)
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
+		for (size_t i = 0; i < request->args(); i++)
 		{
 			if (request->argName(i) == "rx1_active")
 			{
@@ -5112,23 +5048,16 @@ void handle_mod(AsyncWebServerRequest *request)
 				}
 			}
 		}
-		String html;
-		if (saveConfiguration("/default.cfg", config))
-		{
-			html = "Setup completed successfully";
-			request->send(200, "text/html", html); // send to someones browser when asked
-		}
-		else
-		{
-			html = "Save config failed.";
-			request->send(501, "text/html", html); // Not Implemented
-		}
+		sendSaveResult(request, edit.save());
 	}
 #endif
 	else if (request->hasArg("commitI2C0"))
 	{
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
 		bool En = false;
-		for (uint8_t i = 0; i < request->args(); i++)
+		for (size_t i = 0; i < request->args(); i++)
 		{
 			// Serial.print("SERVER ARGS ");
 			// Serial.print(request->argName(i));
@@ -5168,13 +5097,16 @@ void handle_mod(AsyncWebServerRequest *request)
 		}
 
 		config.i2c_enable = En;
-		saveConfig(request);
+		sendSaveResult(request, edit.save());
 	}
 #if SOC_I2C_NUM > 1
 	else if (request->hasArg("commitI2C1"))
 	{
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
 		bool En = false;
-		for (uint8_t i = 0; i < request->args(); i++)
+		for (size_t i = 0; i < request->args(); i++)
 		{
 
 			if (request->argName(i) == "Enable")
@@ -5210,13 +5142,16 @@ void handle_mod(AsyncWebServerRequest *request)
 		}
 
 		config.i2c1_enable = En;
-		saveConfig(request);
+		sendSaveResult(request, edit.save());
 	}
 #endif
 	else if (request->hasArg("commitCOUNTER0"))
 	{
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
 		bool En = false;
-		for (uint8_t i = 0; i < request->args(); i++)
+		for (size_t i = 0; i < request->args(); i++)
 		{
 
 			if (request->argName(i) == "Enable")
@@ -5245,12 +5180,15 @@ void handle_mod(AsyncWebServerRequest *request)
 		}
 
 		config.counter0_enable = En;
-		saveConfig(request);
+		sendSaveResult(request, edit.save());
 	}
 	else if (request->hasArg("commitCOUNTER1"))
 	{
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
 		bool En = false;
-		for (uint8_t i = 0; i < request->args(); i++)
+		for (size_t i = 0; i < request->args(); i++)
 		{
 
 			if (request->argName(i) == "Enable")
@@ -5279,14 +5217,17 @@ void handle_mod(AsyncWebServerRequest *request)
 		}
 
 		config.counter0_enable = En;
-		saveConfig(request);
+		sendSaveResult(request, edit.save());
 	}
 	else if (request->hasArg("commitCMD"))
 	{
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
 		bool mqtt = false;
 		bool msg = false;
 		bool bluetooth = false;
-		for (uint8_t i = 0; i < request->args(); i++)
+		for (size_t i = 0; i < request->args(); i++)
 		{
 			if (request->argName(i) == "mqtt")
 			{
@@ -5333,15 +5274,18 @@ void handle_mod(AsyncWebServerRequest *request)
 		config.at_cmd_mqtt = mqtt;
 		config.at_cmd_msg = msg;
 		config.at_cmd_bluetooth = bluetooth;
-		saveConfig(request);
+		sendSaveResult(request, edit.save());
 	}
 #ifdef PPPOS
 	else if (request->hasArg("commitPPPoS"))
 	{
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
 		bool pppEn = false;
 		bool pppGnss = false;
 		bool pppNapt = false;
-		for (uint8_t i = 0; i < request->args(); i++)
+		for (size_t i = 0; i < request->args(); i++)
 		{
 			if (request->argName(i) == "pppEn")
 			{
@@ -5472,7 +5416,7 @@ void handle_mod(AsyncWebServerRequest *request)
 				config.uart2_enable = false;
 			}
 		}
-		saveConfig(request);
+		sendSaveResult(request, edit.save());
 	}
 #endif
 	else
@@ -6665,7 +6609,11 @@ void handle_system(AsyncWebServerRequest *request)
 
 	if (request->hasArg("updateTimeZone"))
 	{
-		for (uint8_t i = 0; i < request->args(); i++)
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
+		bool updateNtp = false;
+		for (size_t i = 0; i < request->args(); i++)
 		{
 			if (request->argName(i) == "SetTimeZone")
 			{
@@ -6673,33 +6621,46 @@ void handle_system(AsyncWebServerRequest *request)
 				{
 					config.timeZone = request->arg(i).toFloat();
 					// Serial.println("WEB Config Time Zone);
-					configTime(3600 * config.timeZone, 0, config.ntp_host);
+					updateNtp = true;
 				}
 				break;
 			}
 		}
-		saveConfig(request);
+		if (updateNtp)
+		{
+			edit.unlock();
+			fw::network::applyConfiguredNtp(false);
+			return sendSaveResult(request, fw::settings::save());
+		}
+		sendSaveResult(request, edit.save());
 	}
 	else if (request->hasArg("updateHostName"))
 	{
-		for (uint8_t i = 0; i < request->args(); i++)
+		for (size_t i = 0; i < request->args(); i++)
 		{
 			log_d("%s", request->arg(i).c_str());
 			if (request->argName(i) == "SetHostName")
 			{
+				fw::settings::Edit edit;
+				if (!edit)
+					return sendSaveResult(request, false);
 				if (request->arg(i) != "")
 				{
 					strncpy(config.host_name, request->arg(i).c_str(), sizeof(config.host_name) - 1);
 					config.host_name[sizeof(config.host_name) - 1] = '\0'; // Null terminate
 				}
-				break;
+				return sendSaveResult(request, edit.save());
 			}
 		}
-		saveConfig(request);
+		sendSaveResult(request, fw::settings::save());
 	}
 	else if (request->hasArg("updateTimeNtp"))
 	{
-		for (uint8_t i = 0; i < request->args(); i++)
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
+		bool updateNtp = false;
+		for (size_t i = 0; i < request->args(); i++)
 		{
 			if (request->argName(i) == "SetTimeNtp")
 			{
@@ -6707,16 +6668,25 @@ void handle_system(AsyncWebServerRequest *request)
 				{
 					// Serial.println("WEB Config NTP");
 					strlcpy(config.ntp_host, request->arg(i).c_str(), sizeof(config.ntp_host));
-					configTime(3600 * config.timeZone, 0, config.ntp_host);
+					updateNtp = true;
 				}
 				break;
 			}
 		}
-		saveConfig(request);
+		if (updateNtp)
+		{
+			edit.unlock();
+			fw::network::applyConfiguredNtp(false);
+			return sendSaveResult(request, fw::settings::save());
+		}
+		sendSaveResult(request, edit.save());
 	}
 	else if (request->hasArg("updateAutoReset"))
 	{
-		for (uint8_t i = 0; i < request->args(); i++)
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
+		for (size_t i = 0; i < request->args(); i++)
 		{
 
 			if (request->argName(i) == "SetAutoReset")
@@ -6728,11 +6698,11 @@ void handle_system(AsyncWebServerRequest *request)
 				break;
 			}
 		}
-		saveConfig(request);
+		sendSaveResult(request, edit.save());
 	}
 	else if (request->hasArg("updateTime"))
 	{
-		for (uint8_t i = 0; i < request->args(); i++)
+		for (size_t i = 0; i < request->args(); i++)
 		{
 			if (request->argName(i) == "SetTime")
 			{
@@ -6784,7 +6754,7 @@ void handle_system(AsyncWebServerRequest *request)
 				break;
 			}
 		}
-		saveConfig(request);
+		sendSaveResult(request, fw::settings::save());
 	}
 	else if (request->hasArg("REBOOT"))
 	{
@@ -6795,19 +6765,33 @@ void handle_system(AsyncWebServerRequest *request)
 	}
 	else if (request->hasArg("Factory"))
 	{
+		fw::settings::Edit edit;
+		if (!edit)
+		{
+			request->send(503, "text/html", "Device busy, please reload");
+			return;
+		}
 		defaultConfig();
+		edit.unlock();
+		log_d("Default configure mode!");
+		request->send(200, "text/html", "OK");
 	}
 	else if (request->hasArg("LoadCFG"))
 	{
-		if (loadConfiguration("/default.cfg", config))
-		{
-			String html = "OK";
-			request->send(200, "text/html", html);
-		}
+		const auto result = fw::settings::reload();
+		if (result == fw::settings::ReloadResult::Loaded)
+			request->send(200, "text/html", "OK");
+		else if (result == fw::settings::ReloadResult::Busy)
+			request->send(503, "text/html", "Device busy, please reload");
+		else
+			request->send(501, "text/html", "Load config failed.");
 	}
 	else if (request->hasArg("commitWebAuth"))
 	{
-		for (uint8_t i = 0; i < request->args(); i++)
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
+		for (size_t i = 0; i < request->args(); i++)
 		{
 			if (request->argName(i) == "webauth_user")
 			{
@@ -6824,11 +6808,14 @@ void handle_system(AsyncWebServerRequest *request)
 				}
 			}
 		}
-		saveConfig(request);
+		sendSaveResult(request, edit.save());
 	}
 	else if (request->hasArg("commitPath"))
 	{
-		for (uint8_t i = 0; i < request->args(); i++)
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
+		for (size_t i = 0; i < request->args(); i++)
 		{
 			if (request->argName(i) == "path1")
 			{
@@ -6859,14 +6846,17 @@ void handle_system(AsyncWebServerRequest *request)
 				}
 			}
 		}
-		saveConfig(request);
+		sendSaveResult(request, edit.save());
 	}
 	else if (request->hasArg("commitPWR"))
 	{
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
 		bool PwrEn = false;
 		config.pwr_sleep_activate = 0;
 
-		for (uint8_t i = 0; i < request->args(); i++)
+		for (size_t i = 0; i < request->args(); i++)
 		{
 			if (request->argName(i) == "pwr_active")
 			{
@@ -6986,14 +6976,17 @@ void handle_system(AsyncWebServerRequest *request)
 			}
 		}
 		config.pwr_en = PwrEn;
-		saveConfig(request);
+		sendSaveResult(request, edit.save());
 	}
 	else if (request->hasArg("commitLOG"))
 	{
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
 		bool PwrEn = false;
 		config.log = 0;
 
-		for (uint8_t i = 0; i < request->args(); i++)
+		for (size_t i = 0; i < request->args(); i++)
 		{
 			if (request->argName(i) == "logStatus")
 			{
@@ -7040,10 +7033,17 @@ void handle_system(AsyncWebServerRequest *request)
 				}
 			}
 		}
-		saveConfig(request);
+		sendSaveResult(request, edit.save());
 	}
 	else if (request->hasArg("commitDISP"))
 	{
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
+#ifdef ST7735_LED_K_Pin
+		bool setBrightness = false;
+		uint32_t brightness = 0;
+#endif
 		bool dispRX = false;
 		bool dispTX = false;
 		bool dispRF = false;
@@ -7053,7 +7053,7 @@ void handle_system(AsyncWebServerRequest *request)
 
 		config.dispFilter = 0;
 
-		for (uint8_t i = 0; i < request->args(); i++)
+		for (size_t i = 0; i < request->args(); i++)
 		{
 			if (request->argName(i) == "oledEnable")
 			{
@@ -7196,7 +7196,8 @@ void handle_system(AsyncWebServerRequest *request)
 					{
 						config.disp_brightness = request->arg(i).toInt();
 #ifdef ST7735_LED_K_Pin
-						ledcWrite(0, (uint32_t)config.disp_brightness);
+						brightness = (uint32_t)config.disp_brightness;
+						setBrightness = true;
 #endif
 					}
 				}
@@ -7265,7 +7266,16 @@ void handle_system(AsyncWebServerRequest *request)
 	   // config.filterTracker = filterTracker;
 	   // config.filterMove = filterMove;
 	   // config.filterPosition = filterPosition;
-		saveConfig(request);
+#ifdef ST7735_LED_K_Pin
+		if (setBrightness)
+		{
+			edit.unlock();
+			ledcWrite(0, brightness);
+			sendSaveResult(request, fw::settings::save());
+			return;
+		}
+#endif
+		sendSaveResult(request, edit.save());
 	}
 	else
 	{
@@ -7926,8 +7936,11 @@ void handle_igate(AsyncWebServerRequest *request)
 
 	if (request->hasArg("commitIGATE"))
 	{
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
 
-		for (int i = 0; i < request->args(); i++)
+		for (size_t i = 0; i < request->args(); i++)
 		{
 			if (request->argName(i) == "igateEnable")
 			{
@@ -8224,24 +8237,17 @@ void handle_igate(AsyncWebServerRequest *request)
 		config.igate_timestamp = timeStamp;
 
 		initInterval = true;
-		String html;
-		if (saveConfiguration("/default.cfg", config))
-		{
-			html = "Setup completed successfully";
-			request->send(200, "text/html", html); // send to someones browser when asked
-		}
-		else
-		{
-			html = "Save config failed.";
-			request->send(501, "text/html", html); // Not Implemented
-		}
+		sendSaveResult(request, edit.save());
 		aprsDisconnect();
 	}
 	else if (request->hasArg("commitIGATEfilter"))
 	{
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
 		config.rf2inetFilter = 0;
 		config.inet2rfFilter = 0;
-		for (int i = 0; i < request->args(); i++)
+		for (size_t i = 0; i < request->args(); i++)
 		{
 			// config rf2inet filter
 			if (request->argName(i) == "rf2inetFilterMessage")
@@ -8411,17 +8417,7 @@ void handle_igate(AsyncWebServerRequest *request)
 				}
 			}
 		}
-		String html;
-		if (saveConfiguration("/default.cfg", config))
-		{
-			html = "Setup completed successfully";
-			request->send(200, "text/html", html); // send to someones browser when asked
-		}
-		else
-		{
-			html = "Save config failed.";
-			request->send(501, "text/html", html); // Not Implemented
-		}
+		sendSaveResult(request, edit.save());
 	}
 	else
 	{
@@ -8987,8 +8983,11 @@ void handle_digi(AsyncWebServerRequest *request)
 
 	if (request->hasArg("commitDIGI"))
 	{
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
 		config.digiFilter = 0;
-		for (int i = 0; i < request->args(); i++)
+		for (size_t i = 0; i < request->args(); i++)
 		{
 			if (request->argName(i) == "digiEnable")
 			{
@@ -9263,90 +9262,32 @@ void handle_digi(AsyncWebServerRequest *request)
 
 			for (int x = 0; x < 5; x++)
 			{
-				{
-					char *arg = allocateStringMemory(32);
-					if (arg)
-					{
-						snprintf(arg, 32, "sensorCH%d", x);
-						if (request->argName(i) == String(arg))
-						{
-							if (isValidNumber(request->arg(i)))
-								config.digi_tlm_sensor[x] = request->arg(i).toInt();
-						}
-						free(arg);
-					}
-				}
-				{
-					char *arg = allocateStringMemory(32);
-					if (arg)
-					{
-						snprintf(arg, 32, "param%d", x);
-						if (request->argName(i) == String(arg))
-						{
-							if (request->arg(i) != "")
-							{
-								strlcpy(config.digi_tlm_PARM[x], request->arg(i).c_str(), sizeof(config.digi_tlm_PARM[x]));
-							}
-						}
-						free(arg);
-					}
-				}
-				{
-					char *arg = allocateStringMemory(32);
-					if (arg)
-					{
-						snprintf(arg, 32, "unit%d", x);
-						if (request->argName(i) == String(arg))
-						{
-							if (request->arg(i) != "")
-							{
-								strlcpy(config.digi_tlm_UNIT[x], request->arg(i).c_str(), sizeof(config.digi_tlm_UNIT[x]));
-							}
-						}
-						free(arg);
-					}
-				}
-				{
-					char *arg = allocateStringMemory(32);
-					if (arg)
-					{
-						snprintf(arg, 32, "precision%d", x);
-						if (request->argName(i) == String(arg))
-						{
-							if (isValidNumber(request->arg(i)))
-								config.digi_tlm_precision[x] = request->arg(i).toInt();
-						}
-						free(arg);
-					}
-				}
-				{
-					char *arg = allocateStringMemory(32);
-					if (arg)
-					{
-						snprintf(arg, 32, "offset%d", x);
-						if (request->argName(i) == String(arg))
-						{
-							if (isValidNumber(request->arg(i)))
-								config.digi_tlm_offset[x] = request->arg(i).toFloat();
-						}
-						free(arg);
-					}
-				}
+				char arg[32];
+				snprintf(arg, sizeof(arg), "sensorCH%d", x);
+				if (request->argName(i) == arg && isValidNumber(request->arg(i)))
+					config.digi_tlm_sensor[x] = request->arg(i).toInt();
+
+				snprintf(arg, sizeof(arg), "param%d", x);
+				if (request->argName(i) == arg && request->arg(i) != "")
+					strlcpy(config.digi_tlm_PARM[x], request->arg(i).c_str(), sizeof(config.digi_tlm_PARM[x]));
+
+				snprintf(arg, sizeof(arg), "unit%d", x);
+				if (request->argName(i) == arg && request->arg(i) != "")
+					strlcpy(config.digi_tlm_UNIT[x], request->arg(i).c_str(), sizeof(config.digi_tlm_UNIT[x]));
+
+				snprintf(arg, sizeof(arg), "precision%d", x);
+				if (request->argName(i) == arg && isValidNumber(request->arg(i)))
+					config.digi_tlm_precision[x] = request->arg(i).toInt();
+
+				snprintf(arg, sizeof(arg), "offset%d", x);
+				if (request->argName(i) == arg && isValidNumber(request->arg(i)))
+					config.digi_tlm_offset[x] = request->arg(i).toFloat();
+
 				for (int y = 0; y < 3; y++)
 				{
-					{
-						char *arg = allocateStringMemory(32);
-						if (arg)
-						{
-							snprintf(arg, 32, "eqns%d%c", x, (char)(y + 'a'));
-							if (request->argName(i) == String(arg))
-							{
-								if (isValidNumber(request->arg(i)))
-									config.digi_tlm_EQNS[x][y] = request->arg(i).toFloat();
-							}
-							free(arg);
-						}
-					}
+					snprintf(arg, sizeof(arg), "eqns%d%c", x, (char)(y + 'a'));
+					if (request->argName(i) == arg && isValidNumber(request->arg(i)))
+						config.digi_tlm_EQNS[x][y] = request->arg(i).toFloat();
 				}
 			}
 		}
@@ -9362,7 +9303,7 @@ void handle_digi(AsyncWebServerRequest *request)
 		config.digi_timestamp = timeStamp;
 
 		initInterval = true;
-		saveConfig(request);
+		sendSaveResult(request, edit.save());
 	}
 	else
 	{
@@ -9814,10 +9755,13 @@ void handle_wx(AsyncWebServerRequest *request)
 
 	if (request->hasArg("commitWX"))
 	{
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
 		for (int x = 0; x < WX_SENSOR_NUM; x++)
 			config.wx_sensor_enable[x] = false;
 
-		for (int i = 0; i < request->args(); i++)
+		for (size_t i = 0; i < request->args(); i++)
 		{
 			if (request->argName(i) == "Enable")
 			{
@@ -10004,17 +9948,7 @@ void handle_wx(AsyncWebServerRequest *request)
 		config.wx_timestamp = timeStamp;
 
 		initInterval = true;
-		String html_msg;
-		if (saveConfiguration("/default.cfg", config))
-		{
-			html_msg = "Setup completed successfully";
-			request->send(200, "text/html", html_msg); // send to someones browser when asked
-		}
-		else
-		{
-			html_msg = "Save config failed.";
-			request->send(501, "text/html", html_msg); // Not Implemented
-		}
+		sendSaveResult(request, edit.save());
 	}
 	else
 	{
@@ -10301,7 +10235,10 @@ void handle_tlm(AsyncWebServerRequest *request)
 
 	if (request->hasArg("commitTLM"))
 	{
-		for (int i = 0; i < request->args(); i++)
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
+		for (size_t i = 0; i < request->args(); i++)
 		{
 			if (request->argName(i) == "Enable")
 			{
@@ -10459,17 +10396,7 @@ void handle_tlm(AsyncWebServerRequest *request)
 #endif
 
 		initInterval = true;
-		String html_msg;
-		if (saveConfiguration("/default.cfg", config))
-		{
-			html_msg = "Setup completed successfully";
-			request->send(200, "text/html", html_msg); // send to someones browser when asked
-		}
-		else
-		{
-			html_msg = "Save config failed.";
-			request->send(501, "text/html", html_msg); // Not Implemented
-		}
+		sendSaveResult(request, edit.save());
 	}
 	else
 	{
@@ -10723,12 +10650,15 @@ void handle_sensor(AsyncWebServerRequest *request)
 
 	if (request->hasArg("commitSENSOR"))
 	{
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
 		// vTaskSuspend(taskSensorHandle);
 		for (int x = 0; x < SENSOR_NUMBER; x++)
 		{
 			config.sensor[x].enable = false;
 		}
-		for (int i = 0; i < request->args(); i++)
+		for (size_t i = 0; i < request->args(); i++)
 		{
 			// log_d("Arg %s: %s", request->argName(i).c_str(), request->arg(i).c_str());
 			for (int x = 0; x < SENSOR_NUMBER; x++)
@@ -10802,19 +10732,10 @@ void handle_sensor(AsyncWebServerRequest *request)
 			}
 		}
 
+		edit.unlock();
 		sensorInit(true);
 		log_d("Sensor Config Updated.");
-		String html_msg;
-		if (saveConfiguration("/default.cfg", config))
-		{
-			html_msg = "Setup completed successfully";
-			request->send(200, "text/html", html_msg); // send to someones browser when asked
-		}
-		else
-		{
-			html_msg = "Save config failed.";
-			request->send(501, "text/html", html_msg); // Not Implemented
-		}
+		sendSaveResult(request, fw::settings::save());
 		// vTaskResume(taskSensorHandle);
 	}
 	else
@@ -11174,7 +11095,10 @@ void handle_tracker(AsyncWebServerRequest *request)
 
 	if (request->hasArg("commitTRACKER"))
 	{
-		for (uint8_t i = 0; i < request->args(); i++)
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
+		for (size_t i = 0; i < request->args(); i++)
 		{
 			if (request->argName(i) == "trackerEnable")
 			{
@@ -11571,7 +11495,7 @@ void handle_tracker(AsyncWebServerRequest *request)
 		config.trk_timestamp = timeStamp;
 
 		initInterval = true;
-		saveConfig(request);
+		return sendSaveResult(request, edit.save());
 	}
 
 	// Allocate initial memory for HTML content
@@ -12015,8 +11939,11 @@ void handle_wireless(AsyncWebServerRequest *request)
 
 	if (request->hasArg("commitWiFiAP"))
 	{
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
 		bool wifiAP = false;
-		for (uint8_t i = 0; i < request->args(); i++)
+		for (size_t i = 0; i < request->args(); i++)
 		{
 			if (request->argName(i) == "wifiAP")
 			{
@@ -12052,14 +11979,19 @@ void handle_wireless(AsyncWebServerRequest *request)
 		{
 			config.wifi_mode &= ~WIFI_AP_FIX;
 		}
-		saveConfig(request);
+		sendSaveResult(request, edit.save());
 	}
 	else if (request->hasArg("commitWiFiClient"))
 	{
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
+		bool setPower = false;
+		wifi_power_t power{};
 		bool wifiSTA = false;
 		for (int n = 0; n < 5; n++)
 			config.wifi_sta[n].enable = false;
-		for (uint8_t i = 0; i < request->args(); i++)
+		for (size_t i = 0; i < request->args(); i++)
 		{
 			if (request->argName(i) == "wificlient")
 			{
@@ -12110,7 +12042,8 @@ void handle_wireless(AsyncWebServerRequest *request)
 					if (isValidNumber(request->arg(i)))
 					{
 						config.wifi_power = (int8_t)request->arg(i).toInt();
-						WiFi.setTxPower((wifi_power_t)config.wifi_power);
+						power = (wifi_power_t)config.wifi_power;
+						setPower = true;
 					}
 				}
 			}
@@ -12123,14 +12056,20 @@ void handle_wireless(AsyncWebServerRequest *request)
 		{
 			config.wifi_mode &= ~WIFI_STA_FIX;
 		}
+		edit.unlock();
+		if (setPower)
+			WiFi.setTxPower(power);
+		sendSaveResult(request, fw::settings::save());
 		wifiConfigApplyRequest(); // apply the new station list without a reboot
-		saveConfig(request);
 	}
 	#ifdef BLUETOOTH
 	else if (request->hasArg("commitBluetooth"))
 	{
+		fw::settings::Edit edit;
+		if (!edit)
+			return sendSaveResult(request, false);
 		bool btMaster = false;
-		for (uint8_t i = 0; i < request->args(); i++)
+		for (size_t i = 0; i < request->args(); i++)
 		{
 			if (request->argName(i) == "btMaster")
 			{
@@ -12191,7 +12130,7 @@ void handle_wireless(AsyncWebServerRequest *request)
 			}
 		}
 		config.bt_master = btMaster;
-		saveConfig(request);
+		sendSaveResult(request, edit.save());
 	}
 	#endif
 	else
@@ -14146,11 +14085,20 @@ void handle_aprsinfo(AsyncWebServerRequest *request)
 	response->addHeader("Cache-Control", "no-cache");
 	request->send(response);
 }
-void handle_default()
+void handle_default(AsyncWebServerRequest *request)
 {
+	fw::settings::Edit edit;
+	if (!edit)
+	{
+		request->send(503, "text/html", "Device busy, please reload");
+		return;
+	}
 	defaultSetting = true;
 	defaultConfig();
 	defaultSetting = false;
+	edit.unlock();
+	log_d("Default configure mode!");
+	request->send(200, "text/html", "OK");
 }
 
 void handleUpload(AsyncWebServerRequest *request, String filename, size_t index, uint8_t *data, size_t len, bool final)
@@ -14233,7 +14181,7 @@ void webService()
 	async_server.on("/mod", HTTP_GET | HTTP_POST, [](AsyncWebServerRequest *request)
 					{ handle_mod(request); });
 	async_server.on("/default", HTTP_GET | HTTP_POST, [](AsyncWebServerRequest *request)
-					{ handle_default(); });
+					{ handle_default(request); });
 	async_server.on("/igate", HTTP_GET | HTTP_POST, [](AsyncWebServerRequest *request)
 					{ handle_igate(request); });
 	async_server.on("/digi", HTTP_GET | HTTP_POST, [](AsyncWebServerRequest *request)

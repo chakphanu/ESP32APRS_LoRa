@@ -37,6 +37,12 @@ bool saveConfiguration(const char *filename, const Configuration &snapshot)
     return writeBackend(snapshot);
 }
 
+bool loadConfiguration(const char *, Configuration &)
+{
+    // The reload request must be rejected while a save is owed.
+    std::abort();
+}
+
 static void setRevision(unsigned revision)
 {
     config.tx_timeslot = revision;
@@ -340,6 +346,7 @@ static void testPauseGuard()
     const unsigned before = writes;
     Producer producer(610);
     mock::waitFor(&StaticSemaphore_t::finiteWaiting);
+    assert(reload() == ReloadResult::Busy);
     {
         const Pause pause;
         assert(!pause);

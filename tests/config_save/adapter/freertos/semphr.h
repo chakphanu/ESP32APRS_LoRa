@@ -7,6 +7,10 @@ inline SemaphoreHandle_t xSemaphoreCreateMutexStatic(StaticSemaphore_t *storage)
     if (mock::failMutex)
         return nullptr;
     storage->available = true;
+    if (!mock::dataMutex)
+        mock::dataMutex = storage;
+    else
+        mock::secondaryMutex = storage;
     return storage;
 }
 
@@ -29,10 +33,16 @@ inline BaseType_t xSemaphoreTake(SemaphoreHandle_t semaphore, TickType_t timeout
         if (timeout == 0 && !semaphore->available)
             return pdFALSE;
         assert(timeout == 0 || timeout == portMAX_DELAY);
-        semaphore->changed.wait(lock, [&] { return semaphore->available; });
+        if (!semaphore->available)
+        {
+            semaphore->infiniteWaiting = true;
+            semaphore->changed.notify_all();
+            semaphore->changed.wait(lock, [&] { return semaphore->available; });
+            semaphore->infiniteWaiting = false;
+        }
         semaphore->available = false;
         semaphore->owner = std::this_thread::get_id();
-        mock::ownsDataLock = true;
+        mock::ownsDataLock = semaphore == mock::dataMutex;
         return pdTRUE;
     }
 
@@ -81,9 +91,13 @@ inline BaseType_t xSemaphoreGive(SemaphoreHandle_t semaphore)
     std::lock_guard<std::mutex> lock(semaphore->mutex);
     if (!semaphore->binary)
     {
-        assert(mock::ownsDataLock && semaphore->owner == std::this_thread::get_id());
+        assert(semaphore->owner == std::this_thread::get_id());
         semaphore->owner = {};
-        mock::ownsDataLock = false;
+        if (semaphore == mock::dataMutex)
+        {
+            assert(mock::ownsDataLock);
+            mock::ownsDataLock = false;
+        }
     }
     if (semaphore->available)
         return pdFALSE;

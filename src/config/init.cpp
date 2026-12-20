@@ -5,7 +5,6 @@
 // Non-ASCII unit labels below are UTF-8 bytes, as stored in the configuration.
 void defaultConfig()
 {
-    log_d("Default configure mode!");
     config.synctime = true;
     config.timeZone = 7;
     config.tx_timeslot = 2000; // ms

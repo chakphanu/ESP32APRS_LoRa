@@ -54,6 +54,7 @@
 
 #include "handleATCommand.h"
 #include "config_persistence.h"
+#include "network/ntp.h"
 
 #include "sensor.h"
 
@@ -4265,7 +4266,7 @@ void taskNetwork(void *pvParameters)
 #if (CORE_DEBUG_LEVEL > 0)
                 log_d("Contacting Time Server\n");
 #endif
-                configTime(3600 * config.timeZone, 0, config.ntp_host,"44.63.31.199");
+                fw::network::applyConfiguredNtp(true);
                 vTaskDelay(1000 / portTICK_PERIOD_MS);
                 struct tm tmstruct;
                 if (getLocalTime(&tmstruct, 3000))

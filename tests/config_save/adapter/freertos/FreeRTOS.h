@@ -38,6 +38,8 @@ namespace mock {
 inline bool failMutex = false;
 inline bool failCompletion = false;
 inline SemaphoreHandle_t completion = nullptr;
+inline SemaphoreHandle_t dataMutex = nullptr;
+inline SemaphoreHandle_t secondaryMutex = nullptr;
 inline thread_local bool ownsDataLock = false;
 
 inline void waitFor(bool StaticSemaphore_t::*state)
