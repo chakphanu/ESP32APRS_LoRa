@@ -354,8 +354,7 @@ typedef struct txQueue_struct
 // Two sets are used because the Xtensa windowed register ABI spills much more
 // than RISC-V:  task size used-Xtensa used-RISC-V
 //   taskAPRS     6144/5632   3508      2812
-//     (AT commands from APRS messages reach saveConfiguration(), which needs
-//      another ~1 KB on top of the measured high-water mark)
+//     (APRS messages can request a save. The loop owns file operations.)
 //   taskNetwork  6144/5632   4512      4424
 //   taskSensor   3584/3072   2260      1976
 //   taskAPRSPoll 3584/2816   2568      2248
@@ -370,21 +369,18 @@ typedef struct txQueue_struct
 #define STACK_TASK_NETWORK 6144
 #define STACK_TASK_SENSOR 3584
 #define STACK_TASK_APRSPOLL 3584
-#if defined(T_BEAM_S3_1W)
-#define STACK_TASK_SERIAL 5120 // AT+SAVECONFIG used up to 3836 bytes on two boards
-#else
-#define STACK_TASK_SERIAL 3072 // 512 byte receive buffer + printf in this task
-#endif
 #define STACK_TASK_GPS 4096    // NMEA/JSON building pulls in newlib dtoa
 #else
 #define STACK_TASK_APRS 5632
 #define STACK_TASK_NETWORK 5632
 #define STACK_TASK_SENSOR 3072
 #define STACK_TASK_APRSPOLL 2816
-#define STACK_TASK_SERIAL 3072 // not measured yet (needs ext_tnc_enable)
 #define STACK_TASK_GPS 2816
 #endif
 
+// With saves handled by loopTask, the serial task retained at least 872
+// bytes on T-Beam 1W in the lab. See doc/benchmarks/phase4-config-save.md.
+#define STACK_TASK_SERIAL 3072
 #define STACK_TASK_WARN 512 // log an error when a task has less free than this
 
 typedef struct txDispStruct
