@@ -12,9 +12,10 @@ extern size_t ctxbufflen;
 size_t frame_len;
 extern uint8_t *ctxbuffer;
 
-static uint8_t serialBuffer[AX25_MAX_FRAME_LEN]; // Buffer for holding incoming serial data
-// AX25Ctx testkiss;
-extern AX25Ctx AX25;
+static uint8_t serialBuffer[AX25_MAX_FRAME_LEN];
+// Keep the last decoded body alive for kiss_wrapper while the next serial
+// frame is still arriving. Never change the radio's hook or flush its FIFO.
+static AX25Ctx kissFrame;
 extern void aprs_msg_callback(struct AX25Msg *msg);
 
 bool IN_FRAME = false;
@@ -72,10 +73,10 @@ void kiss_serial(uint8_t sbyte)
         frame_len -= 2;
 #endif
         log_d("[KISS] Received packet! %u bytes", (unsigned)frame_len);
-        ax25_init(&AX25, aprs_msg_callback);
-        AX25.frame_len = frame_len;
-        memcpy(AX25.buf, serialBuffer, frame_len);
-        ax25_decode_no_fcs(&AX25);
+        kissFrame.hook = aprs_msg_callback;
+        kissFrame.frame_len = frame_len;
+        memcpy(kissFrame.buf, serialBuffer, frame_len);
+        ax25_decode_no_fcs(&kissFrame);
     }
     else if (sbyte == FEND)
     {

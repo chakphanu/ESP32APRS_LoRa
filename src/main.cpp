@@ -9,6 +9,9 @@
 
 #include <Arduino.h>
 #include <freertos/queue.h>
+#include <memory>
+#include <atomic>
+#include "app/task_mutex.h"
 #include <esp_task_wdt.h>
 #include "main.h"
 #include "board/pmu_pins.h"
@@ -436,9 +439,6 @@ time_t wifiUptime = 0;
 uint8_t Sleep_Activate = 0;
 unsigned long StandByTick = 0;
 
-bool lastHeard_Flag = 0;
-unsigned long lastHeardTimeout = 0;
-
 RTC_DATA_ATTR bool gps_mode;
 RTC_DATA_ATTR bool pwr_status = 0;
 
@@ -450,9 +450,6 @@ long timeSleep = 0;
 boolean gotPacket = false;
 AX25Msg incomingPacket;
 
-bool lastPkg = false;
-bool afskSync = false;
-String lastPkgRaw = "";
 float rssi = 0;
 float snr = 0;
 float freqErr = 0;
@@ -611,8 +608,6 @@ uint8_t checkSum(uint8_t *ptr, size_t count)
 
 static MillisTimer ntpTimer;
 unsigned long pingTimeout;
-
-bool psramBusy = false;
 
 const char *lastTitle = "LAST HEARD";
 
@@ -1511,7 +1506,10 @@ uint8_t morseState = 0;
 long int sleep_timer = 0;
 bool save_mode = false;
 bool save_act = false;
-bool manualWiFi = false;
+std::atomic<bool> manualWiFi{false};
+// Only taskNetwork publishes a safe point, after all per-iteration guards
+// and buffers have been released. Only loop() can suspend or delete it.
+static std::atomic<bool> networkIdle{false};
 uint8_t heapCount = 0;
 
 // Raised just before the firmware restarts itself. WiFi events and the network
@@ -1819,11 +1817,14 @@ void loop()
             }
             else if (curTab == 6) // Wifi display
             {
-                if (manualWiFi)
+                if (!taskNetworkHandle || !networkIdle.exchange(false))
+                    msgBox("WiFi BUSY");
+                else if (manualWiFi)
                 {
                     manualWiFi = false;
                     msgBox("WiFi OFF");
                     vTaskSuspend(taskNetworkHandle);
+                    networkIdle = true;
                     WiFi.disconnect(true); // Disconnect from the network
                     WiFi.persistent(false);
                     WiFi.mode(WIFI_OFF); // Switch WiFi off
@@ -1832,6 +1833,7 @@ void loop()
                 {
                     manualWiFi = true;
                     msgBox("WiFi ON");
+                    networkIdle = true;
                     vTaskResume(taskNetworkHandle);
                 }
                 while (digitalRead(BOOT_PIN) == LOW)
@@ -2105,8 +2107,14 @@ void loop()
                     save_act = false;
                     if (!save_mode)
                     {
+                        if (taskNetworkHandle && !networkIdle.exchange(false))
+                        {
+                            save_act = true;
+                            return;
+                        }
                         if (!aprsClient.stopNetworkTask(taskNetworkHandle))
                         {
+                            networkIdle = taskNetworkHandle != nullptr;
                             save_act = true;
                             return;
                         }
@@ -3206,9 +3214,7 @@ void taskAPRS(void *pvParameters)
                 if (config.msg_enable && (type & FILTER_MESSAGE))
                     handleIncomingAPRS(tnc2);
 
-                lastPkg = true;
-                lastPkgRaw = tnc2;
-                handle_ws();
+                handle_ws(tnc2, rxInfo, inPkg.annotate);
             }
         }
 
@@ -4057,7 +4063,10 @@ void taskNetwork(void *pvParameters)
         // wdtNetworkTimer = millis();
         // serviceHandle();
         timerNetwork = micros() - timerNetwork_old;
+        networkIdle = true;
         vTaskDelay(10 / portTICK_PERIOD_MS);
+        while (!networkIdle.exchange(false))
+            vTaskDelay(1);
         timerNetwork_old = micros();
 
         // Revoke uplink even when the offline path skips the service loop.
@@ -4118,12 +4127,8 @@ void taskNetwork(void *pvParameters)
         if (WiFi.isConnected() == true || WiFi.softAPgetStationNum())
 #endif
         {
-            if (lastHeard_Flag && (millis() > lastHeardTimeout))
-            {
-                lastHeard_Flag = false;
-                lastHeardTimeout = millis() + 1000;
+            if (takeLastHeard(millis()))
                 event_lastHeard(false);
-            }
         }
 
         // Forced AP after a hardware reset: if no client joins within one

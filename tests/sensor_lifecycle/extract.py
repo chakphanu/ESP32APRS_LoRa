@@ -18,8 +18,18 @@ assert mode_a.index('PowerOn();') < mode_a.index('vTaskResume(')
 # When integrated with the APRS-IS session, a busy client defers sleep.
 if 'bool stopNetworkTask(' in (project / 'src/network/link.inc').read_text():
     before_stop = mode_b.split('stopSensorTask();', 1)[0]
-    assert re.search(r'if \(!aprsClient\.stopNetworkTask\(taskNetworkHandle\)\)\s*'
-                     r'\{\s*save_act = true;\s*return;\s*\}', before_stop)
+    # Only a network iteration with no outstanding resource may be stopped.
+    assert re.search(r'if \(taskNetworkHandle && !networkIdle\.exchange\(false\)\)\s*'
+                     r'\{\s*save_act = true;\s*return;\s*\}\s*'
+                     r'if \(!aprsClient\.stopNetworkTask\(taskNetworkHandle\)\)\s*'
+                     r'\{\s*networkIdle = taskNetworkHandle != nullptr;\s*'
+                     r'save_act = true;\s*return;\s*\}', before_stop)
+    network = source.split('void taskNetwork(void *pvParameters)', 1)[1]
+    assert re.search(r'networkIdle = true;\s*vTaskDelay\(10 / portTICK_PERIOD_MS\);\s*'
+                     r'while \(!networkIdle.exchange\(false\)\)\s*vTaskDelay\(1\);', network)
+    assert network.index('networkIdle.exchange(false)') < network.index('event_lastHeard(false)')
+    assert re.search(r'vTaskSuspend\(taskNetworkHandle\);\s*networkIdle = true;', source)
+    assert re.search(r'networkIdle = true;\s*vTaskResume\(taskNetworkHandle\);', source)
 assert mode_b.count('stopSensorTask();') == mode_b.count('startSensorTask();') == 1
 order = ['stopSensorTask();', 'PowerOff();', 'esp_light_sleep_start();',
          'PowerOn();', 'sensorInit(false);', 'startSensorTask();']

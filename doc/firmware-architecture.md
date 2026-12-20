@@ -111,12 +111,12 @@ src/
 | `display` | `queue.inc`, `display.inc` | คิว popup ของจอและการวาดแต่ละหน้า |
 | `drivers` | `ip5306.cpp`, `pcf85063.cpp` | ติดต่อไอซีจ่ายไฟและ RTC บน I2C |
 | `gnss` | `task.inc`, `time.inc` | UART, GNSS client, parser และเวลา GPS |
-| `messaging` | `message.cpp` | สถานะข้อความและหมายเลขข้อความในหน่วยความจำ RTC |
+| `messaging` | `message.cpp`, `history.cpp` | การส่งและรับข้อความ ประวัติ ACK และ retry เฉพาะหมายเลขข้อความเก็บใน RTC |
 | `network` | `link.inc`, `send.inc`, `wifi.inc`, `ppp.inc`, `mqtt.inc`, `wireguard_vpn.cpp` | อายุของ APRS-IS client การส่งข้อความ การเชื่อมต่อและเหตุการณ์เครือข่าย |
 | `radio` | `poll.inc`, `power.cpp` | เรียกวิทยุจาก task และแปลงกำลังส่งเพื่อแสดงผล การควบคุมชิปและ DSP ยังอยู่ใน `lib/LibAPRS_LoRa/` |
 | `sensors` | `sensor.cpp`, `weather.cpp` | การอ่านเซ็นเซอร์ สะสมค่าฝนและสร้างข้อมูลสภาพอากาศ |
 | `storage` | `log.inc`, `sd.inc` | เขียน log และตรวจสถานะ SD card |
-| `web` | `webservice.cpp` | HTTP, WebSocket และอายุของ response |
+| `web` | `webservice.cpp`, `realtime.h` | HTTP, WebSocket, สแนปช็อต RF ล่าสุด และอายุของ response |
 
 ### ขอบเขตข้อมูลและการคอมไพล์
 
@@ -144,7 +144,22 @@ src/
 
 ดู [การเปรียบเทียบ RAII](benchmarks/t-beam-1w-raii-876798a.md) และ
 [ผลก่อนและหลังแยกตัวแปลง](benchmarks/t-beam-1w-phase3.md)
-การลดสำเนานี้ไม่แก้ปัญหา shared state ของประวัติหรือ `lastPkgRaw` ระหว่าง task
+รอบแรกจำกัดการใช้พื้นที่ซ้ำภายใน task เดียว
+
+## ระยะที่สาม รอบสอง ข้อมูลที่ใช้ร่วมกันระหว่าง task
+
+| ข้อมูล | เจ้าของและวิธีเข้าถึง |
+|---|---|
+| `pkgList` และ `Telemetry` | `setup()` จองตารางคู่เดิมในตำแหน่ง RTC เดิมสำหรับ pointer เท่านั้น ส่วน `aprs/list.inc` และ `aprs/telemetry_store.inc` ซึ่งรวมเข้า `main.cpp` ใช้ mutex เดียวกันเพื่อคงความสัมพันธ์ของดัชนี |
+| รายการบนจอและเว็บ | จอคัดสูงสุด 6 แถวโดยไม่เรียงตารางจริง เว็บเรียก `snapshotPacket()` ต่อแถวและส่งพื้นที่เก็บข้อความมาเอง ดัชนีอาจถูกใช้ซ้ำเมื่อประวัติเต็ม |
+| `msgQueue` และ `msgID` | `messaging/history.cpp` จัดการ lock และการค้นหา ACK คัดลอกข้อความออกไปจัดรูปแบบแล้วตรวจรายการเดิมซ้ำก่อนนับ retry เว็บถือ `MessageHistorySnapshot` จนจัดหน้าเสร็จ |
+| ข้อมูลรับ RF | `rx.inc` คัดลอกค่า RF ไปกับข้อความในคิว แยก callback ของ KISS ออกจากวิทยุ `taskAPRS` ส่งให้ WebSocket โดยตรงและวางสำเนาล่าสุดสำหรับ HTTP ที่ `web/realtime.h` |
+| การพักหรือหยุด network | `taskNetwork` เปิดช่วงให้หยุดระหว่างรอบงาน หลังคืน resource ของรอบก่อนแล้ว `loop()` ต้องยึดช่วงนี้ก่อน suspend หรือ delete และคืนสิทธิ์เมื่อหยุดไม่สำเร็จ |
+
+ใช้ `fw::TaskMutex` ใน task เท่านั้น โดยแยก lock ของประวัติสถานี ประวัติแชต และช่องข้อมูล HTTP
+เมื่อจำเป็นต้องเปลี่ยนขนาดข้อความ ให้ขอพื้นที่นอก lock แล้วค้นหาแถวซ้ำก่อนเปลี่ยน pointer
+คืนพื้นที่เดิมหลังปล่อย lock ห้ามถือ lock เหล่านี้ระหว่างส่งข้อมูล วาดจอ หรือรออุปกรณ์
+ดู [ผลทดสอบและขอบเขตที่ยังต้องวัด](benchmarks/phase3-shared-history.md)
 
 ### ระยะถัดไป
 

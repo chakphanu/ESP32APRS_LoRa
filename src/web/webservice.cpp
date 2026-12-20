@@ -11,6 +11,7 @@
 #include <esp_task_wdt.h>
 #include <memory>
 #include "webservice.h"
+#include "realtime.h"
 #include "base64.hpp"
 #include "wireguard_vpn.h"
 #include <LibAPRSesp.h>
@@ -21,31 +22,18 @@
 #include "esp_heap_caps.h"
 #include <ArduinoJson.h>
 
-extern bool psramBusy;
-
 // Helper function to allocate memory with PSRAM support
 char *allocateStringMemory(size_t size)
 {
 	if (size == 0)
 		return NULL;
-	static int8_t psramState = -1;
-	if (psramState < 0)
-		psramState = psramFound() ? 1 : 0;
-	if (psramState == 1)
+	if (psramFound())
 	{
 		// Overallocate a little in PSRAM to absorb HTML growth while building the
 		// page. The internal-RAM fallback keeps the exact size because internal
 		// heap is far more limited.
 		size_t psramSize = size * 2;
-		uint32_t waited = 0;
-		while (psramBusy && waited < 1000) // never block a web handler forever
-		{
-			delay(1);
-			waited++;
-		}
-		psramBusy = true;
 		char *ptr = (char *)ps_malloc(psramSize);
-		psramBusy = false;
 		if (ptr != NULL)
 		{
 			memset(ptr, 0, psramSize); // Initialize memory to zero
@@ -145,7 +133,6 @@ AsyncWebSocket ws_gnss("/ws_gnss");
 extern PubSubClient clientMQTT;
 #endif
 
-extern unsigned long lastHeardTimeout;
 
 #ifdef PPPOS
 #include <PPP.h>
@@ -524,8 +511,7 @@ void setMainPage(AsyncWebServerRequest *request)
 	response->addHeader("Sensor", "content");
 	response->addHeader("Cache-Control", "no-cache");
 	request->send(response);
-	lastHeardTimeout = 0;
-	lastHeard_Flag = true;
+	requestLastHeard(0);
 }
 ////////////////////////////////////////////////////////////
 // handler for web server request: http://IpAddress/      //
@@ -893,8 +879,7 @@ void handle_dashboard(AsyncWebServerRequest *request)
 	response->addHeader("dashboard", "content");
 	response->addHeader("Cache-Control", "no-cache");
 	request->send(response);
-	lastHeardTimeout = millis() + 500;
-	lastHeard_Flag = true;
+	requestLastHeard(500);
 }
 
 void handle_sidebar(AsyncWebServerRequest *request)
@@ -1297,28 +1282,11 @@ void event_lastHeard(bool gethtml)
 	strcpy(html, "[");
 	for (int i = 0; i < PKGLISTSIZE; i++)
 	{
-		if (i >= PKGLISTSIZE)
-			break;
-		pkgListType pkg = getPkgList(i);
-		if (pkg.time > 0)
+		pkgListType pkg;
+		memset(&aprs, 0, sizeof(aprs));
+		if (snapshotPacket(i, pkg, aprs.data, sizeof(aprs.data)) && pkg.time > 0)
 		{
-			// if (pkg.raw == nullptr || pkg.length == 0)
-			// 	continue;
-			// bool validText = true;
-			// for (size_t ci = 0; ci < pkg.length; ci++)
-			// {
-			// 	if (!isprint((unsigned char)pkg.raw[ci]))
-			// 	{
-			// 		validText = false;
-			// 		break;
-			// 	}
-			// }
-			// if (!validText)
-			// 	continue;
-
 			int packet = pkg.pkg;
-			if (pkg.raw == NULL || pkg.length == 0)
-				continue;
 			char *pos_gt = strchr(pkg.raw, '>'); // Find first position of '>'
 			int start_val = pos_gt ? (pos_gt - pkg.raw) : -1;
 			char src_call[11] = "";
@@ -1328,14 +1296,9 @@ void event_lastHeard(bool gethtml)
 				memcpy(src_call, pkg.raw, start_val);
 				src_call[start_val] = '\0';
 
-				memset(&aprs, 0, sizeof(pbuf_t));
 				aprs.buf_len = sizeof(aprs.data);
-				size_t copy_len = pkg.length;
-				if (copy_len > sizeof(aprs.data) - 1)
-					copy_len = sizeof(aprs.data) - 1;
+				const size_t copy_len = pkg.length < sizeof(aprs.data) ? pkg.length : sizeof(aprs.data) - 1;
 				aprs.packet_len = (int)copy_len;
-				memcpy(aprs.data, pkg.raw, copy_len);
-				aprs.data[copy_len] = '\0';
 
 				char *pos_colon = strchr(pkg.raw, ':');
 				char *pos_comma = strchr(pkg.raw, ',');
@@ -1590,147 +1553,82 @@ void event_lastHeard(bool gethtml)
 
 String event_chatMessage(bool gethtml)
 {
-	// log_d("Event count: %d",lastheard_events.count());
-	// if (message_events.count() == 0)
-	//	return "NO";
+	if (!gethtml && !message_events.count())
+		return String();
+
+	MessageHistorySnapshot snapshot;
+	if (!snapshotMessages(snapshot))
+		return String();
+
+	// Reserve once for the table heading, fixed cells and actual message bytes.
+	String html;
+	if (!html.reserve(256 + snapshot.count * 192 + snapshot.textBytes))
+		return String();
 
 	struct tm tmstruct, tmNow;
-
-	// Using dynamic memory allocation instead of String
-	char *html = allocateStringMemory(8192); // Initial buffer size, adjust as needed
-	if (!html)
-	{
-		return String(""); // Memory allocation failed
-	}
-
 	time_t timen = time(NULL);
 	localtime_r(&timen, &tmNow);
 
-	strcpy(html,
+	html.concat(
 		"<tr>\n"
 		"<th style=\"width:60pt\"><span><b>Time (");
 	if (config.timeZone >= 0)
-		strcat(html, "+");
+		html.concat('+');
 
 	// Convert timezone to string
 	char temp_buffer[64];
 	if (config.timeZone == (int)config.timeZone)
 	{
 		snprintf(temp_buffer, sizeof(temp_buffer), "%d", (int)config.timeZone);
-		strcat(html, temp_buffer);
-		strcat(html, ")</b></span></th>\n");
 	}
 	else
 	{
 		snprintf(temp_buffer, sizeof(temp_buffer), "%.1f", config.timeZone);
-		strcat(html, temp_buffer);
-		strcat(html, ")</b></span></th>\n");
 	}
-	// strcat(html, "<th style=\"min-width:16px\">ICON</th>\n");
-
-	strcat(html,
+	html.concat(temp_buffer);
+	html.concat(")</b></span></th>\n"
 		"<th style=\"width:70pt\">Callsign</th>\n"
 		"<th>Message</th>\n"
 		"<th style=\"width:10pt\">ACK</th>\n"
 		"<th style=\"width:20pt\">msgID</th>\n"
 		"</tr>\n");
 
-	pkgMsgSort(msgQueue);
-	for (int i = 0; i < PKGLISTSIZE; i++)
+	for (size_t i = 0; i < snapshot.count; ++i)
 	{
-		if (i >= PKGLISTSIZE)
-			break;
-		msgType pkg = getMsgList(i);
-		if (pkg.time > 0)
+		const msgType &pkg = snapshot.rows[i];
+		localtime_r(&pkg.time, &tmstruct);
+		if (tmNow.tm_mday == tmstruct.tm_mday)
+			snprintf(temp_buffer, sizeof(temp_buffer), "%02d:%02d:%02d", tmstruct.tm_hour, tmstruct.tm_min, tmstruct.tm_sec);
+		else
+			snprintf(temp_buffer, sizeof(temp_buffer), "%dd %02d:%02d", tmstruct.tm_mday, tmstruct.tm_hour, tmstruct.tm_min);
+
+		const char *color = pkg.ack > 0 ? "f1697dff" : pkg.ack == -1 ? "7ff1c5ff" : pkg.ack == -2 ? "73caf0ff" : "f55353ff";
+		html.concat("<tr style=\"background-color: #");
+		html.concat(color);
+		html.concat(";\">\n<td>");
+		html.concat(temp_buffer);
+		html.concat("</td><td>");
+		html.concat(pkg.callsign);
+		html.concat("</td><td style=\"text-align: left;\">");
+		html.concat(pkg.text, pkg.length - 1);
+		html.concat("</td>");
+		if (pkg.ack > 0)
 		{
-			// String line = String(pkg.text); // Not needed anymore
-
-			pkg.callsign[sizeof(pkg.callsign) - 1] = 0;
-			// time_t tm = pkg.time;
-			localtime_r(&pkg.time, &tmstruct);
-			char strTime[10];
-			// sprintf(strTime, "%02d:%02d:%02d", tmstruct.tm_hour, tmstruct.tm_min, tmstruct.tm_sec);
-			if (tmNow.tm_mday == tmstruct.tm_mday)
-				sprintf(strTime, "%02d:%02d:%02d", tmstruct.tm_hour, tmstruct.tm_min, tmstruct.tm_sec);
-			else
-				sprintf(strTime, "%dd %02d:%02d", tmstruct.tm_mday, tmstruct.tm_hour, tmstruct.tm_min);
-			// String str = String(tmstruct.tm_hour, DEC) + ":" + String(tmstruct.tm_min, DEC) + ":" + String(tmstruct.tm_sec, DEC);
-
-			if (pkg.ack > 0)
-			{
-				strcat(html, "<tr style=\"background-color: #f1697dff;\">\n");
-			}
-			else if (pkg.ack == -1)
-			{
-				strcat(html, "<tr style=\"background-color: #7ff1c5ff;\">\n");
-			}
-			else if (pkg.ack == -2)
-			{
-				strcat(html, "<tr style=\"background-color: #73caf0ff;\">\n");
-			}
-			else
-			{
-				strcat(html, "<tr style=\"background-color: #f55353ff;\">\n");
-			}
-
-			strcat(html, "<td>");
-			strcat(html, strTime);
-			strcat(html, "</td>");
-
-			strcat(html, "<td>");
-			strcat(html, pkg.callsign);
-			strcat(html, "</td>");
-
-			strcat(html, "<td style=\"text-align: left;\">");
-			strcat(html, pkg.text);
-			strcat(html, "</td>");
-
-			if (pkg.ack > 0)
-			{
-				snprintf(temp_buffer, sizeof(temp_buffer), "<td>%d/%d</td>", pkg.ack, config.msg_retry);
-				strcat(html, temp_buffer);
-			}
-			else if (pkg.ack == -1)
-			{
-				strcat(html, "<td>RX</td>");
-			}
-			else if (pkg.ack == -2)
-			{
-				strcat(html, "<td>TX</td>");
-			}
-			else
-			{
-				strcat(html, "<td>TF</td>");
-			}
-
-			snprintf(temp_buffer, sizeof(temp_buffer), "<td>%d</td></tr>\n", pkg.msgID);
-			strcat(html, temp_buffer);
+			snprintf(temp_buffer, sizeof(temp_buffer), "<td>%d/%d</td>", pkg.ack, config.msg_retry);
+			html.concat(temp_buffer);
 		}
+		else
+			html.concat(pkg.ack == -1 ? "<td>RX</td>" : pkg.ack == -2 ? "<td>TX</td>" : "<td>TF</td>");
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td>%d</td></tr>\n", pkg.msgID);
+		html.concat(temp_buffer);
 	}
-
-	size_t html_len = strlen(html);
-	log_d("HTML Length=%d Byte gethtml:%d event_cnt:%d", html_len, gethtml, message_events.count());
 
 	if (gethtml)
-	{
-		String result = String(html); // Convert back to String for return
-		free(html);					  // Free the allocated memory
-		return result;
-	}
-
-	if (message_events.count() > 0)
-	{
-		char *info = (char *)calloc(html_len + 1, sizeof(char)); // +1 for null terminator
-		if (info)
-		{
-			strcpy(info, html);
-			message_events.send(info, "chatMsg", time(NULL), 5000);
-			free(info);
-		}
-	}
-
-	free(html); // Free the allocated memory
-	return String("");
+		return html;
+	snapshot = {};
+	// The event source copies the data into its own queued messages.
+	message_events.send(html.c_str(), "chatMsg", time(NULL), 5000);
+	return String();
 }
 
 void handle_storage(AsyncWebServerRequest *request)
@@ -4641,25 +4539,33 @@ void handle_msg(AsyncWebServerRequest *request)
 		strcat(html,
 		"<tr><td>\n"
 		"<table id=\"chatMsg\">\n");
-		strcat(html, event_chatMessage(true).c_str());
-		strcat(html, "</table>\n");
-
-		strcat(html, "</td></tr><tr><td colspan=\"5\">");
-
-		strcat(html,
+		static constexpr char chatFooter[] =
+		"</table>\n"
+		"</td></tr><tr><td colspan=\"5\">"
 		"<form accept-charset=\"UTF-8\" action=\"#\" class=\"form-horizontal\" id=\"formChat\" method=\"post\">\n"
-		"<table>\n");
-
-		strcat(html,
+		"<table>\n"
 		"<tr>\n"
 		"<td align=\"left\"><b>TO:</b><input size=\"10\" name=\"toCall\" id=\"toCall\" type=\"text\" value=\"\" oninput=\"this.value=this.value.toUpperCase();\" /> <b>MSG:</b><input size=\"80\" name=\"msg\" id=\"msg\" type=\"text\" value=\"\" /></td>\n"
 		"<td align=\"right\">\n"
 		"<input class=\"button\" id=\"submitChat\" name=\"commitChat\" type=\"submit\" value=\"Send\"/>\n"
 		"<input type=\"hidden\" name=\"commitChat\"/>\n"
 		"</td></tr></table>\n"
-		"</form><br />\n");
+		"</form><br />\n"
+		"</td></tr></table>";
 
-		strcat(html, "</td></tr></table>");
+		const String chat = event_chatMessage(true);
+		const size_t prefix = strlen(html);
+		const size_t required = prefix + chat.length() + sizeof(chatFooter);
+		char *page = chat.length() ? (required > 8192 ? static_cast<char *>(realloc(html, required)) : html) : nullptr;
+		if (!page)
+		{
+			free(html);
+			request->send(503, "text/html", "<h3>Device busy, please reload</h3>");
+			return;
+		}
+		html = page;
+		memcpy(html + prefix, chat.c_str(), chat.length());
+		memcpy(html + prefix + chat.length(), chatFooter, sizeof(chatFooter));
 
 		// request->send(200, "text/html", html); // send to someones browser when asked
 		AsyncWebServerResponse *response = beginHtmlResponse(request, html, strlen(html));
@@ -12535,107 +12441,55 @@ void handle_wireless(AsyncWebServerRequest *request)
 	}
 }
 
-extern bool afskSync;
-extern String lastPkgRaw;
-extern float rssi;
-extern float snr;
-extern float freqErr;
-extern uint8_t rfch;
+
+static fw::web::RealtimeMailbox realtimeInbox;
 
 void handle_realtime(AsyncWebServerRequest *request)
 {
-	// char jsonMsg[1000];
-	char *jsonMsg;
-	time_t timeStamp;
-	time(&timeStamp);
-
-	if (afskSync && (lastPkgRaw.length() > 5))
-	{
-		int input_length = lastPkgRaw.length();
-		jsonMsg = (char *)calloc((input_length * 2) + 100, sizeof(char));
-		char *input_buffer = (char *)calloc(input_length + 2, sizeof(char));
-		char *output_buffer = (char *)calloc(input_length * 2, sizeof(char));
-		if (jsonMsg && input_buffer && output_buffer)
-		{
-			// lastPkgRaw.toCharArray(input_buffer, lastPkgRaw.length(), 0);
-			memcpy(input_buffer, lastPkgRaw.c_str(), lastPkgRaw.length());
-			lastPkgRaw.clear();
-			encode_base64((unsigned char *)input_buffer, input_length, (unsigned char *)output_buffer);
-			// Serial.println(output_buffer);
-			sprintf(jsonMsg, "{\"Active\":\"1\",\"rssi\":\"%d\",\"snr\":\"%d\",\"freqErr\":\"%d\",\"rfch\":\"%d\",\"RAW\":\"%s\",\"timeStamp\":\"%lli\"}", (int)rssi, (int)snr, (int)freqErr, (int)rfch, output_buffer, (long long)timeStamp);
-			// Serial.println(jsonMsg);
-		}
-		free(input_buffer);
-		free(output_buffer);
-	}
-	else
-	{
-		jsonMsg = (char *)calloc(200, sizeof(char));
-		if (jsonMsg)
-		{
-			if (afskSync)
-				sprintf(jsonMsg, "{\"Active\":\"1\",\"rssi\":\"%d\",\"snr\":\"%d\",\"freqErr\":\"%d\",\"rfch\":\"%d\",\"RAW\":\"REVDT0RFIEZBSUwh\",\"timeStamp\":\"%lli\"}", (int)rssi, (int)snr, (int)freqErr, (int)rfch, (long long)timeStamp);
-			else
-				sprintf(jsonMsg, "{\"Active\":\"0\",\"rssi\":\"-140\",\"snr\":\"0\",\"freqErr\":\"0\",\"rfch\":\"0\",\"RAW\":\"\",\"timeStamp\":\"%lli\"}", (long long)timeStamp);
-		}
-	}
-	afskSync = false;
-	if (jsonMsg == NULL)
+	fw::web::RealtimeFrame frame;
+	const bool active = realtimeInbox.take(frame);
+	const size_t capacity = fw::web::realtimeCapacity(frame.length);
+	std::unique_ptr<char, decltype(&free)> json(static_cast<char *>(malloc(capacity)), free);
+	if (!json)
 	{
 		request->send(500, "text/plain", "Out of memory");
 		return;
 	}
-	request->send(200, "text/html", String(jsonMsg));
+	const size_t length = fw::web::formatRealtime(json.get(), capacity, frame.raw, frame.length,
+	                                             frame.rf, active, time(nullptr));
+	if (!length)
+	{
+		request->send(500, "text/plain", "Unable to format packet");
+		return;
+	}
 
-	delay(100);
-	free(jsonMsg);
+	// The async response owns the buffer until the final byte is sent.
+	request->send(beginHtmlResponse(request, json.release(), length));
 }
 
-void handle_ws()
+void handle_ws(const String &tnc2, const rfRxInfoType &rf, bool active)
 {
-	// char jsonMsg[1000];
-	char *jsonMsg;
-	time_t timeStamp;
-	time(&timeStamp);
+	// A KISS frame must not consume an RF event pending for HTTP.
+	if (active)
+		realtimeInbox.publish(tnc2.c_str(), tnc2.length(), rf);
 
-	if (afskSync && (lastPkgRaw.length() > 5))
+	// Only taskAPRS calls this function. textAll copies the completed message.
+	static std::unique_ptr<char[]> json;
+	if (!ws.count())
 	{
-		int input_length = lastPkgRaw.length();
-		jsonMsg = (char *)calloc((input_length * 2) + 100, sizeof(char));
-		char *input_buffer = (char *)calloc(input_length + 2, sizeof(char));
-		char *output_buffer = (char *)calloc(input_length * 2, sizeof(char));
-		if (jsonMsg && input_buffer && output_buffer)
-		{
-			memset(input_buffer, 0, (input_length + 2));
-			memset(output_buffer, 0, (input_length * 2));
-			// lastPkgRaw.toCharArray(input_buffer, input_length, 0);
-			memcpy(input_buffer, lastPkgRaw.c_str(), lastPkgRaw.length());
-			lastPkgRaw.clear();
-			encode_base64((unsigned char *)input_buffer, input_length, (unsigned char *)output_buffer);
-			// Serial.println(output_buffer);
-			sprintf(jsonMsg, "{\"Active\":\"1\",\"rssi\":\"%d\",\"snr\":\"%d\",\"freqErr\":\"%d\",\"rfch\":\"%d\",\"RAW\":\"%s\",\"timeStamp\":\"%lli\"}", (int)rssi, (int)snr, (int)freqErr, (int)rfch, output_buffer, (long long)timeStamp);
-			// Serial.println(jsonMsg);
-		}
-		free(input_buffer);
-		free(output_buffer);
+		json.reset();
+		return;
 	}
-	else
-	{
-		jsonMsg = (char *)calloc(200, sizeof(char));
-		if (jsonMsg)
-		{
-			if (afskSync)
-				sprintf(jsonMsg, "{\"Active\":\"1\",\"rssi\":\"%d\",\"snr\":\"%d\",\"freqErr\":\"%d\",\"rfch\":\"%d\",\"RAW\":\"REVDT0RFIEZBSUwh\",\"timeStamp\":\"%lli\"}", (int)rssi, (int)snr, (int)freqErr, (int)rfch, (long long)timeStamp);
-			else
-				sprintf(jsonMsg, "{\"Active\":\"0\",\"rssi\":\"-140\",\"snr\":\"0\",\"freqErr\":\"0\",\"rfch\":\"0\",\"RAW\":\"\",\"timeStamp\":\"%lli\"}", (long long)timeStamp);
-		}
-	}
-	afskSync = false;
-	if (jsonMsg != NULL)
-	{
-		ws.textAll(jsonMsg);
-		free(jsonMsg);
-	}
+	constexpr size_t capacity = fw::web::realtimeCapacity(fw::aprs::tnc2Capacity);
+	if (!json)
+		json.reset(new (std::nothrow) char[capacity]);
+	if (!json)
+		return;
+
+	const size_t length = fw::web::formatRealtime(json.get(), capacity, tnc2.c_str(), tnc2.length(),
+	                                             rf, active, time(nullptr));
+	if (length)
+		ws.textAll(json.get(), length);
 }
 
 void handle_ws_gnss(char *nmea, size_t size)
@@ -13900,8 +13754,15 @@ static bool aprsDecodePkg(const pkgListType &pkg, struct pbuf_t &aprs, ParseAPRS
 // /aprsinfo?idx=N - detail popup for one entry of the LAST HEARD list.
 void handle_aprsinfo(AsyncWebServerRequest *request)
 {
-	const size_t cap = 8192;
-	char *html = allocateStringMemory(cap);
+	// Request-local scratch at the aligned end of the response allocation.
+	struct Detail
+	{
+		TelemetryType telemetry;
+		char raw[fw::aprs::tnc2Capacity + 1];
+	};
+	constexpr size_t cap = 8192;
+	static_assert(cap % alignof(Detail) == 0);
+	char *html = allocateStringMemory(cap + sizeof(Detail));
 	if (!html)
 	{
 		request->send(503, "text/html", "<h3>Device busy, please reload</h3>");
@@ -13937,7 +13798,9 @@ void handle_aprsinfo(AsyncWebServerRequest *request)
 	int idx = request->hasArg("idx") ? request->arg("idx").toInt() : 0;
 	if (idx < 0 || idx >= PKGLISTSIZE)
 		idx = 0;
-	pkgListType pkg = getPkgList(idx);
+	Detail *detail = new (html + cap) Detail{};
+	pkgListType pkg{};
+	snapshotPacket(idx, pkg, detail->raw, sizeof(detail->raw), &detail->telemetry);
 
 	add("<!DOCTYPE html><html lang='th'><head><meta charset='utf-8'>"
 		"<meta name='viewport' content='width=device-width,initial-scale=1'>"
@@ -14180,10 +14043,10 @@ void handle_aprsinfo(AsyncWebServerRequest *request)
 	wantName[wn] = '\0';
 
 	const int tlmIdx = (pkg.tlm >= 0 && pkg.tlm < TLMLISTSIZE) ? (int)pkg.tlm : -1;
-	if (tlmIdx >= 0 && Telemetry != NULL && strcmp(Telemetry[tlmIdx].callsign, wantName) == 0 &&
-		(Telemetry[tlmIdx].ch_mask != 0 || Telemetry[tlmIdx].bits_valid))
+	if (tlmIdx >= 0 && strcmp(detail->telemetry.callsign, wantName) == 0 &&
+		(detail->telemetry.ch_mask != 0 || detail->telemetry.bits_valid))
 	{
-		const TelemetryType *tlm = &Telemetry[tlmIdx];
+		const TelemetryType *tlm = &detail->telemetry;
 		char ttbuf[24];
 		struct tm tt;
 		localtime_r(&tlm->time, &tt);

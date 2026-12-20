@@ -1,21 +1,7 @@
-int tlmList_Find(char *call)
-{
-    int i;
-    // Prefer an exact match so "CALL" does not pick up the entry of "CALL-9".
-    for (i = 0; i < TLMLISTSIZE; i++)
-    {
-        if (strcmp(Telemetry[i].callsign, call) == 0)
-            return i;
-    }
-    for (i = 0; i < TLMLISTSIZE; i++)
-    {
-        if (strstr(Telemetry[i].callsign, call) != NULL)
-            return i;
-    }
-    return -1;
-}
+// Packet rows and telemetry indices form a single consistency boundary.
+static fw::TaskMutex historyMutex;
 
-int tlmListOld()
+static int tlmListOld(time_t stamp)
 {
     int i, ret = 0;
     time_t minimum = Telemetry[0].time;
@@ -26,7 +12,7 @@ int tlmListOld()
             minimum = Telemetry[i].time;
             ret = i;
         }
-        if (Telemetry[i].time > now())
+        if (Telemetry[i].time > stamp)
             Telemetry[i].time = 0;
     }
     return ret;
@@ -81,7 +67,49 @@ static void tlmCleanUnit(char *unit)
     }
 }
 
-int tlmListUpdate(struct pbuf_t *aprs, const char *name)
+static void applyTelemetry(TelemetryType &row, const pbuf_t *aprs)
+{
+    if (aprs->flags & F_UNIT)
+    {
+        memcpy(row.UNIT, aprs->tlm_unit.val, sizeof(row.UNIT));
+        for (int i = 0; i < 5; i++)
+            tlmCleanUnit(row.UNIT[i]);
+    }
+    else if (aprs->flags & F_PARM)
+    {
+        memcpy(row.PARM, aprs->tlm_parm.val, sizeof(row.PARM));
+        for (int i = 0; i < 5; i++)
+            tlmCleanParm(row.PARM[i]);
+    }
+    else if (aprs->flags & F_EQNS)
+    {
+        for (int i = 0; i < 15; i++)
+            row.EQNS[i] = aprs->tlm_eqns.val[i];
+        row.EQNS_FLAG = true;
+    }
+    else if (aprs->flags & F_BITS)
+    {
+        row.BITS_FLAG = aprs->telemetry.bitsFlag;
+    }
+    else if (aprs->flags & (F_TLM | F_B91TLM))
+    {
+        for (int i = 0; i < 5; i++)
+        {
+            row.VAL[i] = aprs->telemetry.val[i];
+            row.RAW[i] = aprs->telemetry.val[i];
+        }
+        row.BITS = aprs->telemetry.bits;
+        row.bits_valid = aprs->telemetry.bits_set;
+        row.seq = aprs->telemetry.seq;
+        row.ch_mask = (aprs->flags & F_B91TLM)
+                                     ? (uint8_t)((1u << aprs->b91_ch) - 1u)
+                                     : 0x1F;
+        if (row.ch_mask == 0)
+            row.ch_mask = 0x01;
+    }
+}
+
+static int updateTelemetryLocked(const pbuf_t *aprs, const char *name, time_t stamp)
 {
     if (aprs == NULL || name == NULL || name[0] == '\0' || Telemetry == NULL)
         return -1;
@@ -94,51 +122,30 @@ int tlmListUpdate(struct pbuf_t *aprs, const char *name)
     int idx = tlmList_FindName(name);
     if (idx < 0)
     {
-        idx = tlmListOld();
+        idx = tlmListOld(stamp);
         if (idx < 0)
             return -1;
         memset(&Telemetry[idx], 0, sizeof(TelemetryType));
         tlmNameCopy(Telemetry[idx].callsign, sizeof(Telemetry[idx].callsign), name);
     }
-    Telemetry[idx].time = now();
+    Telemetry[idx].time = stamp;
 
-    if (aprs->flags & F_UNIT)
-    {
-        memcpy(Telemetry[idx].UNIT, aprs->tlm_unit.val, sizeof(Telemetry[idx].UNIT));
-        for (int i = 0; i < 5; i++)
-            tlmCleanUnit(Telemetry[idx].UNIT[i]);
-    }
-    else if (aprs->flags & F_PARM)
-    {
-        memcpy(Telemetry[idx].PARM, aprs->tlm_parm.val, sizeof(Telemetry[idx].PARM));
-        for (int i = 0; i < 5; i++)
-            tlmCleanParm(Telemetry[idx].PARM[i]);
-    }
-    else if (aprs->flags & F_EQNS)
-    {
-        for (int i = 0; i < 15; i++)
-            Telemetry[idx].EQNS[i] = aprs->tlm_eqns.val[i];
-        Telemetry[idx].EQNS_FLAG = true;
-    }
-    else if (aprs->flags & F_BITS)
-    {
-        Telemetry[idx].BITS_FLAG = aprs->telemetry.bitsFlag;
-    }
-    else if (hasValue)
-    {
-        for (int i = 0; i < 5; i++)
-        {
-            Telemetry[idx].VAL[i] = aprs->telemetry.val[i];
-            Telemetry[idx].RAW[i] = aprs->telemetry.val[i];
-        }
-        Telemetry[idx].BITS = aprs->telemetry.bits;
-        Telemetry[idx].bits_valid = aprs->telemetry.bits_set;
-        Telemetry[idx].seq = aprs->telemetry.seq;
-        Telemetry[idx].ch_mask = (aprs->flags & F_B91TLM)
-                                     ? (uint8_t)((1u << aprs->b91_ch) - 1u)
-                                     : 0x1F;
-        if (Telemetry[idx].ch_mask == 0)
-            Telemetry[idx].ch_mask = 0x01;
-    }
+    applyTelemetry(Telemetry[idx], aprs);
     return idx;
+}
+
+// Rendering an older queued frame must not roll back the station cache.
+static bool displayTelemetry(TelemetryType &row, const char *name, const pbuf_t &frame)
+{
+    {
+        std::lock_guard<fw::TaskMutex> guard(historyMutex);
+        const int idx = Telemetry ? tlmList_FindName(name) : -1;
+        if (idx >= 0)
+            row = Telemetry[idx];
+    }
+    applyTelemetry(row, &frame);
+    for (int i = 0; i < 5; ++i)
+        if (!row.PARM[i][0])
+            snprintf(row.PARM[i], sizeof(row.PARM[i]), "CH%d", i + 1);
+    return (frame.flags & F_TLM) != 0;
 }

@@ -8,7 +8,6 @@ void pkgCountDisp()
     int x, y;
     String str;
     // String times;
-    // pkgListType *ptr[100];
 #ifdef OLED
 #ifdef SSD1306_72x40
     display.clearDisplay();
@@ -17,18 +16,18 @@ void pkgCountDisp()
     display.setCursor(15, 1);
     display.print("TOP PKG");
     display.setTextColor(WHITE);
-    sortPkgDesc(pkgList, PKGLISTSIZE);
+    StationRow rows[6];
+    const int count = snapshotStations(rows, true);
     k = 0;
-    for (i = 0; i < PKGLISTSIZE; i++)
+    for (i = 0; i < count; i++)
     {
-        if (pkgList[i].time > 0)
+        if (rows[i].time > 0)
         {
             y = 12 + (k * 9);
             display.setCursor(0, y);
-            pkgList[i].calsign[10] = 0;
             display.setTextColor(WHITE);
             display.setCursor(0, y);
-            display.printf("%d:%s", i + 1, pkgList[i].calsign);
+            display.printf("%d:%s", i + 1, rows[i].calsign);
             k++;
             if (k >= 3)
                 break;
@@ -63,20 +62,18 @@ void pkgCountDisp()
     // display.print("3/5");
     // display.setTextColor(WHITE);
 
-    sortPkgDesc(pkgList, PKGLISTSIZE);
+    StationRow rows[6];
+    const int count = snapshotStations(rows, true);
     k = 0;
-    for (i = 0; i < PKGLISTSIZE; i++)
+    for (i = 0; i < count; i++)
     {
-        if (pkgList[i].time > 0)
+        if (rows[i].time > 0)
         {
             y = 18 + (k * 9);
-            // display.drawBitmapV(2, y-1, &SYMBOL[pkgList[i].symbol][0], 11, 8, WHITE);
-            pkgList[i].calsign[10] = 0;
             display.fillRoundRect(2, y, 7, 8, 2, WHITE);
             display.setCursor(3, y);
-            pkgList[i].calsign[10] = 0;
             display.setTextColor(BLACK);
-            switch (pkgList[i].type)
+            switch (rows[i].type)
             {
             case PKG_OBJECT:
                 display.print("O");
@@ -105,8 +102,8 @@ void pkgCountDisp()
             }
             display.setTextColor(WHITE);
             display.setCursor(10, y);
-            display.print(pkgList[i].calsign);
-            str = String(pkgList[i].pkg, DEC);
+            display.print(rows[i].calsign);
+            str = String(rows[i].pkg, DEC);
             x = str.length() * 6;
             display.setCursor(126 - x, y);
             display.print(str);
@@ -132,20 +129,18 @@ void pkgCountDisp()
     display.print("3");
     display.setTextColor(WHITE);
 
-    sortPkgDesc(pkgList, PKGLISTSIZE);
+    StationRow rows[6];
+    const int count = snapshotStations(rows, true);
     k = 0;
-    for (i = 0; i < PKGLISTSIZE; i++)
+    for (i = 0; i < count; i++)
     {
-        if (pkgList[i].time > 0)
+        if (rows[i].time > 0)
         {
             y = 18 + (k * 10);
-            // display.drawBitmapV(2, y-1, &SYMBOL[pkgList[i].symbol][0], 11, 8, WHITE);
-            pkgList[i].calsign[10] = 0;
             display.fillRoundRect(2, y, 7, 8, 2, WHITE);
             display.setCursor(3, y);
-            pkgList[i].calsign[10] = 0;
             display.setTextColor(BLACK);
-            switch (pkgList[i].type)
+            switch (rows[i].type)
             {
             case PKG_OBJECT:
                 display.print("O");
@@ -174,8 +169,8 @@ void pkgCountDisp()
             }
             display.setTextColor(WHITE);
             display.setCursor(10, y);
-            display.print(pkgList[i].calsign);
-            str = String(pkgList[i].pkg, DEC);
+            display.print(rows[i].calsign);
+            str = String(rows[i].pkg, DEC);
             x = str.length() * 6;
             display.setCursor(158 - x, y);
             display.print(str);

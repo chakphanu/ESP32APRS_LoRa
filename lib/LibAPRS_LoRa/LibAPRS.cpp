@@ -28,13 +28,12 @@ extern uint8_t rfch;
 extern float rssi;
 extern float snr;
 extern float freqErr;
-extern bool afskSync;
 extern statusType status;
 
 // float _freq;
 
 AX25Ctx AX25;
-extern void aprs_msg_callback(struct AX25Msg *msg);
+extern void aprs_rf_callback(struct AX25Msg *msg);
 extern void aprs_tx_callback(bool success);
 
 uint8_t chip_type = RF_SX1262;
@@ -426,7 +425,6 @@ void radioRecvStatus()
             fskRSSI = rssi;
         // log_d("[GFSK] RSSI:%.0f dBm", rssi);
     }
-    afskSync = true;
     rfch = 1;
 }
 
@@ -542,7 +540,6 @@ void radioRecvStatus1()
             fskRSSI = rssi;
         // log_d("[GFSK] RSSI:%.0f dBm", rssi);
     }
-    afskSync = true;
     rfch = 2;
 }
 
@@ -683,7 +680,7 @@ int APRS_getTNC2(String info)
     ax25frame frame;
     if (!ax25_encode(frame, info.c_str(), info.length()))
         return 0;
-    ax25_init(&AX25, aprs_msg_callback);
+    ax25_init(&AX25, aprs_rf_callback);
     if (!ax25_build_frame(AX25, frame))
         return 0;
     ax25_decode(&AX25);
@@ -864,7 +861,7 @@ bool APRS_init(Configuration *cfg)
     }
 
     if (!ax25_stateTx)
-        ax25_init(&AX25, aprs_msg_callback);
+        ax25_init(&AX25, aprs_rf_callback);
     return ret;
 }
 
@@ -1033,7 +1030,7 @@ bool APRS_init2(Configuration *cfg)
     }
 
     if (!ax25_stateTx)
-        ax25_init(&AX25, aprs_msg_callback);
+        ax25_init(&AX25, aprs_rf_callback);
     return ret;
 }
 #endif
@@ -1342,7 +1339,7 @@ bool APRS_poll(void)
                                     rssi = fskRSSI;
                                     fskRSSI = -130;
                                     log_d("[GFSK] RSSI:%.0f dBm", rssi);
-                                    ax25_init(&AX25, aprs_msg_callback);
+                                    ax25_init(&AX25, aprs_rf_callback);
                                     AX25.frame_len = frame_len;
                                     memcpy(AX25.buf, outputBuff, frame_len);
                                     ax25_decode(&AX25);
@@ -1442,7 +1439,7 @@ bool APRS_poll(void)
                                 rssi = fskRSSI;
                                 fskRSSI = -130;
                                 log_d("[GFSK] RSSI:%.0f dBm", rssi);
-                                ax25_init(&AX25, aprs_msg_callback);
+                                ax25_init(&AX25, aprs_rf_callback);
                                 AX25.frame_len = frame_len;
                                 memcpy(AX25.buf, outputBuff, frame_len);
                                 ax25_decode(&AX25);
@@ -1489,7 +1486,7 @@ bool APRS_poll(void)
                                     int idx = hdlcDecodeAX25(outputBuff, frame_len, &byteArr[0], numBytes);
                                     if (frame_len > 10)
                                     {
-                                        ax25_init(&AX25, aprs_msg_callback);
+                                        ax25_init(&AX25, aprs_rf_callback);
                                         AX25.frame_len = frame_len;
                                         memcpy(AX25.buf, outputBuff, frame_len);
                                         ax25_decode(&AX25);
@@ -1887,7 +1884,7 @@ bool APRS_poll(void)
                                     rssi = fskRSSI;
                                     fskRSSI = -130;
                                     log_d("[GFSK] RSSI:%.0f dBm", rssi);
-                                    ax25_init(&AX25, aprs_msg_callback);
+                                    ax25_init(&AX25, aprs_rf_callback);
                                     AX25.frame_len = frame_len;
                                     memcpy(AX25.buf, outputBuff, frame_len);
                                     ax25_decode(&AX25);
@@ -1987,7 +1984,7 @@ bool APRS_poll(void)
                                 rssi = fskRSSI;
                                 fskRSSI = -130;
                                 log_d("[GFSK] RSSI:%.0f dBm", rssi);
-                                ax25_init(&AX25, aprs_msg_callback);
+                                ax25_init(&AX25, aprs_rf_callback);
                                 AX25.frame_len = frame_len;
                                 memcpy(AX25.buf, outputBuff, frame_len);
                                 ax25_decode(&AX25);
@@ -2033,7 +2030,7 @@ bool APRS_poll(void)
                                     int idx = hdlcDecodeAX25(outputBuff, frame_len, &byteArr[0], numBytes);
                                     if (frame_len > 10)
                                     {
-                                        ax25_init(&AX25, aprs_msg_callback);
+                                        ax25_init(&AX25, aprs_rf_callback);
                                         AX25.frame_len = frame_len;
                                         memcpy(AX25.buf, outputBuff, frame_len);
                                         ax25_decode(&AX25);

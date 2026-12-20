@@ -1,13 +1,13 @@
 static QueueHandle_t rxQueue = nullptr;
 
 uint8_t *packetData;
-// Called by the AX.25 decoder in task context.
-void aprs_msg_callback(struct AX25Msg *msg)
+// Both AX.25 decoders run in task context. Each hook identifies its own source.
+static void queueRxMessage(const AX25Msg &msg, const rfRxInfoType &rf)
 {
     rxPkgType pkg;
-    pkg.rf = {rfch, rssi, snr, freqErr};
-    pkg.annotate = afskSync;
-    pkg.msg = *msg;
+    pkg.rf = rf;
+    pkg.annotate = rf.rfch != 0;
+    pkg.msg = msg;
     // A single nonblocking send owns the copy or drops the newest frame.
     if (rxQueue && xQueueSend(rxQueue, &pkg, 0) == pdPASS)
         status.rxCount++;
@@ -15,6 +15,17 @@ void aprs_msg_callback(struct AX25Msg *msg)
         status.dropCount++;
     status.allCount++;
     // igateTLM.RX++;
+}
+
+void aprs_rf_callback(AX25Msg *msg)
+{
+    queueRxMessage(*msg, {rfch, rssi, snr, freqErr});
+}
+
+// The KISS decoder has no RF measurements.
+void aprs_msg_callback(AX25Msg *msg)
+{
+    queueRxMessage(*msg, {});
 }
 
 // Expand the tracker's optional report requests in taskAPRS. Use the

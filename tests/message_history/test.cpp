@@ -1,0 +1,265 @@
+#include "history.h"
+#include "app/task_mutex.h"
+#include "stdlib_noniso.h"
+#include <atomic>
+#include <cassert>
+#include <cstdio>
+#include <cstring>
+#include <new>
+#include <string>
+#include <thread>
+
+using namespace fw::messages;
+uint16_t msgID = 0;
+static msgType slots[PKGLISTSIZE];
+msgType *msgQueue = nullptr;
+static thread_local int failAfter = -1;
+
+void *operator new[](size_t bytes, const std::nothrow_t &) noexcept
+{
+    assert(!locked);
+    if (failAfter == 0)
+    {
+        failAfter = -1;
+        return nullptr;
+    }
+    if (failAfter > 0)
+        --failAfter;
+    return ::operator new[](bytes);
+}
+
+extern "C" char *utoa(unsigned int n, char *s, int base)
+{
+    assert(base == 10);
+    sprintf(s, "%u", n);
+    return s;
+}
+
+extern "C" char *itoa(int n, char *s, int base)
+{
+    assert(base == 10);
+    sprintf(s, "%d", n);
+    return s;
+}
+
+struct {
+    float timeZone = 7;
+    bool msg_enable = true, msg_rf = true, msg_inet = true, msg_rf2 = true;
+    bool msg_encrypt = false, at_cmd_msg = false;
+    uint8_t msg_retry = 2, msg_path = 5;
+    uint16_t msg_interval = 30;
+    const char *msg_mycall = "W1AW";
+    const char *msg_key = "";
+} config;
+constexpr int RF_CHANNEL = 1, INET_CHANNEL = 2, RF2_CHANNEL = 4;
+struct {
+    bool subscribed = false;
+    std::string last;
+    int count() const { assert(!locked); return subscribed; }
+    void send(const char *text, const char *type, time_t, int retry)
+    {
+        assert(!locked && !strcmp(type, "chatMsg") && retry == 5000);
+        last = text;
+    }
+} message_events;
+
+static std::string sent;
+static unsigned sends;
+static bool ackOnSend, ackOnFormat;
+static void receiveAck()
+{
+    handleIncomingAPRS("HS5TQA-1>APRS::W1AW     :ack1");
+}
+static String getPath(int)
+{
+    assert(!locked);
+    if (ackOnFormat)
+        receiveAck();
+    return "WIDE1-1";
+}
+static bool pkgTxPush(const char *packet, size_t length, int delay, uint8_t channel)
+{
+    assert(!locked && !delay);
+#ifdef RF2
+    assert(channel == 7);
+#else
+    assert(channel == 3);
+#endif
+    sent.assign(packet, length);
+    ++sends;
+    if (ackOnSend)
+        receiveAck();
+    return true;
+}
+
+// The tests exercise plain packets only. Never run commands or encryption.
+static String handleATCommand(const String &) { abort(); }
+static void hexStringToBytes(const char *, uint8_t *, size_t) { abort(); }
+String aesEncryptBase64WithIV(const String &, const uint8_t *, uint16_t) { abort(); }
+String aesDecryptBase64WithIV(const String &, const uint8_t *, const char *, uint16_t) { abort(); }
+#include "event.inc"
+#include "messages.inc"
+
+struct Request {
+    int status = 0;
+    void send(int code, const char *, const char *) { status = code; }
+};
+static bool failPage;
+static char *resizePage(char *p, size_t size)
+{
+    assert(!locked);
+    return failPage ? nullptr : static_cast<char *>(realloc(p, size));
+}
+static void pageTest(Request *request)
+{
+    char *html = static_cast<char *>(malloc(8192));
+    memset(html, 'P', 4000);
+    html[4000] = 0;
+#define realloc resizePage
+#include "page.inc"
+#undef realloc
+    assert(strlen(html) + 1 == required && !strcmp(html + required - sizeof(chatFooter), chatFooter));
+    assert(strstr(html, "chatMsg") == nullptr);
+    free(html);
+    request->status = 200;
+}
+
+static void clearHistory()
+{
+    for (auto &slot : slots)
+    {
+        delete[] slot.text;
+        slot = {};
+    }
+    msgID = 0;
+}
+
+static void checkSnapshots()
+{
+    MessageHistorySnapshot snapshot;
+    assert(!snapshotMessages(snapshot) && pkgMsgUpdate("A", "B", 1, 1) < 0);
+    msgQueue = slots;
+    assert(snapshotMessages(snapshot) && !snapshot.count);
+    assert(pkgMsgUpdate("HS5TQA-1", "hello", 7, 2) == 0);
+    assert(pkgMsgUpdate("HS5TQA-1", "peer reply", 7, -1, true) == 1);
+    slots[0].time = 100;
+    slots[1].time = 50;
+    assert(snapshotMessages(snapshot) && snapshot.count == 2);
+    assert(snapshot.rows[0].rxtx && !slots[0].rxtx);
+    assert(snapshot.rows[1].text != slots[0].text);
+    char *owned = slots[0].text;
+    failAfter = 0;
+    assert(pkgMsgUpdate("HS5TQA-1", "longer text", 7, 1) == -1);
+    assert(slots[0].text == owned && !strcmp(owned, "hello") && slots[0].time == 100 && slots[0].ack == 2);
+    failAfter = 0;
+    assert(pkgMsgUpdate("HS5TQA-1", "new", 7, 1) == 0 && slots[0].text == owned);
+    assert(!snapshotMessages(snapshot));
+    failAfter = 1;
+    assert(!snapshotMessages(snapshot));
+    assert(snapshot.count == 2 && !strcmp(snapshot.rows[1].text, "hello"));
+    assert(pkgMsgUpdate("HS5TQA-1", "larger replacement", 7, 1) == 0);
+    assert(!strcmp(snapshot.rows[1].text, "hello"));
+    assert(acknowledge("HS5TQA", 7) == -1 && acknowledge("TQA-1", 7) == -1);
+    assert(acknowledge("hs5tqa-1", 7) == 0 && slots[0].ack == -2 && slots[1].ack == -1);
+    clearHistory();
+}
+
+static void checkRetries()
+{
+    ackOnSend = true;
+    sendAPRSMessage("HS5TQA-1", "hello", false);
+    assert(sent == "W1AW>APE32L,WIDE1-1::HS5TQA-1 :hello{1" && slots[0].ack == -2);
+    ackOnSend = false;
+    handleIncomingAPRS("HS5TQA-1>APRS::W1AW     :reply{12");
+    assert(sent == "W1AW>APE32L,WIDE1-1::HS5TQA-1 :ack12");
+    assert(slots[1].rxtx && !strcmp(slots[1].text, "reply") && slots[1].ack == -1);
+    assert(pkgMsgUpdate("HS5TQA-1", "hello", 1, 2) == 0);
+    slots[0].time = 100;
+    int index = 0;
+    Retry ticket;
+    assert(!readNextRetry(index, 130, 30, ticket) && index == PKGLISTSIZE);
+    index = 0;
+    assert(readNextRetry(index, 131, 30, ticket) && claimRetry(index, 131, 30, ticket));
+    assert(slots[0].ack == 1 && slots[0].time == 161);
+    assert(!claimRetry(index, 131, 30, ticket));
+    assert(readNextRetry(index, 192, 30, ticket));
+    assert(claimRetry(index, 192, 30, ticket) && slots[0].time == 161 && !slots[0].ack);
+
+    slots[0].ack = 2;
+    const unsigned before = sends;
+    ackOnFormat = true;
+    sendAPRSMessageRetry();
+    assert(slots[0].ack == -2 && sends == before);
+    ackOnFormat = false;
+    slots[0].ack = 1;
+    sendAPRSMessageRetry();
+    assert(!slots[0].ack && sends == before + 1 && sent == "W1AW>APE32L,WIDE1-1::HS5TQA-1 :hello{1");
+    clearHistory();
+}
+
+static void checkWeb()
+{
+    const std::string body(255, 'A');
+    for (int i = 0; i < PKGLISTSIZE; ++i)
+    {
+        assert(pkgMsgUpdate("HS5TQA-12", body.c_str(), i, 2) == i);
+        slots[i].time = 100 + i;
+    }
+    int index = 0;
+    Retry ticket;
+    assert(readNextRetry(index, 500, 30, ticket) && index == 0);
+    assert(pkgMsgUpdate("NEW", "evicted", 77, 1) == 0);
+    assert(!claimRetry(index, 500, 30, ticket));
+    assert(ticket.text == body.c_str());
+    String table = event_chatMessage(true);
+    assert(strstr(table.c_str(), "Time (+7)") && strstr(table.c_str(), "evicted"));
+    assert(strstr(table.c_str(), "<td>2/2</td>") && table.length() > 4100);
+    message_events.subscribed = true;
+    event_chatMessage(false);
+    assert(message_events.last == table.c_str());
+    message_events.subscribed = false;
+    Request request;
+    pageTest(&request);
+    assert(request.status == 200);
+    failPage = true;
+    pageTest(&request);
+    assert(request.status == 503);
+    failPage = false;
+    clearHistory();
+}
+
+static void checkConcurrent()
+{
+    std::atomic<unsigned> seen[2001]{};
+    auto writer = [&] {
+        for (int i = 0; i < 1000; ++i)
+        {
+            const auto id = nextId();
+            assert(id > 0 && id <= 2000 && seen[id]++ == 0);
+            const auto text = std::to_string(id);
+            assert(pkgMsgUpdate("W1AW", text.c_str(), id, 2) >= 0);
+            acknowledge("W1AW", id);
+        }
+    };
+    std::thread a(writer), b(writer);
+    for (unsigned pass = 0; pass < 500; ++pass)
+    {
+        MessageHistorySnapshot copy;
+        if (snapshotMessages(copy))
+            for (size_t i = 0; i < copy.count; ++i)
+                assert(std::to_string(copy.rows[i].msgID) == copy.rows[i].text);
+    }
+    a.join();
+    b.join();
+    assert(msgID == 2000);
+    clearHistory();
+}
+
+int main()
+{
+    checkSnapshots();
+    checkRetries();
+    checkWeb();
+    checkConcurrent();
+    puts("Message history, ACK, retry, page ownership and concurrency passed");
+}

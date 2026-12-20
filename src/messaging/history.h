@@ -1,0 +1,22 @@
+#pragma once
+
+#include "message.h"
+
+namespace fw::messages {
+uint16_t nextId();
+int acknowledge(const char *call, uint16_t id);
+
+// A retry is formatted without holding the queue mutex. Recheck its identity
+// before claiming the attempt so a concurrent ACK or eviction can cancel it.
+struct Retry
+{
+    String text;
+    char callsign[10];
+    uint16_t id;
+    int8_t remaining;
+    time_t timestamp;
+};
+
+bool readNextRetry(int &index, time_t now, uint16_t interval, Retry &out);
+bool claimRetry(int index, time_t now, uint16_t interval, const Retry &retry);
+} // namespace fw::messages

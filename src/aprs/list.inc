@@ -39,153 +39,114 @@ static bool pkgRawToAprs(const char *raw, struct pbuf_t *aprs, ParseAPRS &aprsPa
     return aprsParse.parse_aprs(aprs);
 }
 
-int pkgList_Find(char *call)
+// Match the whole call including SSID. A prefix can describe another station.
+// Keep the oldest slot as a fallback during the same scan.
+static int stationSlotLocked(const char *call, const char *object, uint16_t type,
+                             time_t stamp, bool &found)
 {
-    int i;
-    for (i = 0; i < PKGLISTSIZE; i++)
+    int oldest = -1;
+    time_t minimum = stamp + 86400;
+    for (int i = 0; i < PKGLISTSIZE; ++i)
     {
-        if (strstr(pkgList[(int)i].calsign, call) != NULL)
+        const auto &entry = pkgList[i];
+        if (entry.type == type && !strcmp(entry.calsign, call) && !strcmp(entry.object, object))
+        {
+            found = true;
             return i;
-    }
-    return -1;
-}
-
-int pkgList_Find(char *call, uint16_t type)
-{
-    int i;
-    for (i = 0; i < PKGLISTSIZE; i++)
-    {
-        if (pkgList[i].type == type)
+        }
+        if (entry.time < minimum)
         {
-            if (strstr(pkgList[i].calsign, call) != NULL)
-            {
-                return i;
-            }
+            minimum = entry.time;
+            oldest = i;
         }
     }
-    return -1;
+    found = false;
+    return oldest;
 }
 
-int pkgList_Find(char *call, char *object, uint16_t type)
+// Zero means idle. A later request must survive a concurrent consumer.
+static std::atomic<uint32_t> lastHeardDue{0};
+
+void requestLastHeard(uint32_t delayMs)
 {
-    int i;
-    for (i = 0; i < PKGLISTSIZE; i++)
-    {
-        if (pkgList[i].type == type)
-        {
-            if (strnstr(pkgList[i].calsign, call, strlen(call)) != NULL)
-            {
-                if (strnstr(pkgList[i].object, object, strlen(object)) != NULL)
-                    return i;
-            }
-        }
-    }
-    return -1;
+    const uint32_t due = millis() + delayMs;
+    lastHeardDue.store(due ? due : 1);
 }
 
-int pkgListOld()
+static bool takeLastHeard(uint32_t tick)
 {
-    int i, ret = -1;
-    time_t minimum = time(NULL) + 86400; // pkgList[0].time;
-    for (i = 0; i < PKGLISTSIZE; i++)
-    {
-        if (pkgList[(int)i].time < minimum)
-        {
-            minimum = pkgList[(int)i].time;
-            ret = i;
-        }
-    }
-    return ret;
+    uint32_t due = lastHeardDue.load();
+    return due && int32_t(tick - due) >= 0 && lastHeardDue.compare_exchange_strong(due, 0);
 }
 
-void sort(pkgListType a[], int size)
+// Copy into caller storage. The event parser has a smaller buffer than the
+// full packet view and only needs its usual bounded prefix.
+bool snapshotPacket(int idx, pkgListType &out, char *raw, size_t capacity, TelemetryType *tlm)
 {
-    pkgListType t;
-    char *ptr1;
-    char *ptr2;
-    char *ptr3;
-    ptr1 = (char *)&t;
-    // #ifdef BOARD_HAS_PSRAM
-    //     while (psramBusy)
-    //         delay(1);
-    //     psramBusy = true;
-    // #endif
-    for (int i = 0; i < (size - 1); i++)
-    {
-        for (int o = 0; o < (size - (i + 1)); o++)
-        {
-            if (a[o].time < a[o + 1].time)
-            {
-                ptr2 = (char *)&a[o];
-                ptr3 = (char *)&a[o + 1];
-                memcpy(ptr1, ptr2, sizeof(pkgListType));
-                memcpy(ptr2, ptr3, sizeof(pkgListType));
-                memcpy(ptr3, ptr1, sizeof(pkgListType));
-            }
-        }
-    }
-    // psramBusy = false;
-}
-
-void sortPkgDesc(pkgListType a[], int size)
-{
-    pkgListType t;
-    char *ptr1;
-    char *ptr2;
-    char *ptr3;
-    ptr1 = (char *)&t;
-    // #ifdef BOARD_HAS_PSRAM
-    //     while (psramBusy)
-    //         delay(1);
-    //     psramBusy = true;
-    // #endif
-    for (int i = 0; i < (size - 1); i++)
-    {
-        for (int o = 0; o < (size - (i + 1)); o++)
-        {
-            if (a[o].pkg < a[o + 1].pkg)
-            {
-                ptr2 = (char *)&a[o];
-                ptr3 = (char *)&a[o + 1];
-                memcpy(ptr1, ptr2, sizeof(pkgListType));
-                memcpy(ptr2, ptr3, sizeof(pkgListType));
-                memcpy(ptr3, ptr1, sizeof(pkgListType));
-            }
-        }
-    }
-    // psramBusy = false;
-}
-
-pkgListType getPkgList(int idx)
-{
-    pkgListType ret;
-    // #ifdef BOARD_HAS_PSRAM
-    //     while (psramBusy)
-    //         delay(1);
-    //     psramBusy = true;
-    // #endif
-    memset(&ret, 0, sizeof(pkgListType));
-    if (idx < PKGLISTSIZE)
-        memcpy(&ret, &pkgList[idx], sizeof(pkgListType));
-    // psramBusy = false;
-    return ret;
-}
-
-// History owns its copy. Keep the original entry intact if resizing fails.
-static bool storePacketLine(pkgListType &entry, const char *raw)
-{
-    const size_t bytes = strlen(raw) + 1;
-    if (!entry.raw || entry.length != bytes)
-    {
-        char *next = static_cast<char *>(realloc(entry.raw, bytes));
-        if (!next)
-            return false;
-        entry.raw = next;
-    }
-    memcpy(entry.raw, raw, bytes);
-    entry.length = bytes;
+    if (!pkgList || idx < 0 || idx >= PKGLISTSIZE || !raw || !capacity)
+        return false;
+    std::lock_guard<fw::TaskMutex> guard(historyMutex);
+    const auto &entry = pkgList[idx];
+    if (!entry.raw || !entry.length)
+        return false;
+    out = entry;
+    out.raw = raw;
+    if (out.length > capacity)
+        out.length = capacity;
+    memcpy(raw, entry.raw, out.length);
+    raw[out.length - 1] = 0;
+    if (tlm && Telemetry && entry.tlm >= 0 && entry.tlm < TLMLISTSIZE)
+        *tlm = Telemetry[entry.tlm];
+    else
+        out.tlm = -1;
     return true;
 }
+
+struct StationRow
+{
+    time_t time;
+    unsigned pkg;
+    uint16_t type;
+    char calsign[11];
+};
+
+// Select only the visible rows. Never move the slots referenced by web URLs.
+static int snapshotStations(StationRow (&rows)[6], bool byCount)
+{
+    int count = 0;
+    std::lock_guard<fw::TaskMutex> guard(historyMutex);
+    if (!pkgList)
+        return 0;
+    for (int i = 0; i < PKGLISTSIZE; ++i)
+    {
+        const auto &entry = pkgList[i];
+        if (entry.time <= 0)
+            continue;
+        int pos = count;
+        while (pos && (byCount ? rows[pos - 1].pkg < entry.pkg : rows[pos - 1].time < entry.time))
+        {
+            if (pos < 6)
+                rows[pos] = rows[pos - 1];
+            --pos;
+        }
+        if (pos == 6)
+            continue;
+        auto &row = rows[pos];
+        row.time = entry.time;
+        row.pkg = entry.pkg;
+        row.type = entry.type;
+        memcpy(row.calsign, entry.calsign, sizeof(row.calsign));
+        row.calsign[10] = 0;
+        if (count < 6)
+            ++count;
+    }
+    return count;
+}
+
+struct HistoryFree
+{
+    void operator()(void *ptr) const { free(ptr); }
+};
 
 // rf holds the RF info captured with the frame in the receive queue; when NULL
 // (INET/external TNC callers) the rssi/snr/freqErr/rfch globals are used.
@@ -202,200 +163,95 @@ int pkgListUpdate(const char *call, const char *raw, uint16_t type, bool channel
         return -1;
     }
 
-    // int start_info = strchr(':',0);
-
-    char callsign[11];
-    char object[11];
-    size_t sz = strlen(call);
-    memset(callsign, 0, 11);
-    if (sz > 10)
-        sz = 10;
-    // strncpy(callsign, call, sz);
-    memcpy(callsign, call, sz);
-
-    // if(APRS_checkValidCallsign(callsign)==false){
-    //     log_d("CheckValidCall Fail!");
-    //     return -1;
-    // }
+    char callsign[11]{};
+    char object[10]{};
+    memcpy(callsign, call, strnlen(call, sizeof(callsign) - 1));
     if (!isValidToken(callsign, false))
-    {
-        log_d("CheckValidCall Fail!");
         return -1;
-    }
 
-    int i = -1;
-
-    memset(object, 0, sizeof(object));
-    if (type & FILTER_ITEM)
+    const char *info = strchr(raw, ':');
+    if (info)
+        ++info;
+    if ((type & (FILTER_ITEM | FILTER_OBJECT)) && info && *info)
     {
-        int x = 0;
-        const char *body = strchr(raw, ':');
-        if (body != NULL)
+        const char *body = info + 1;
+        for (size_t i = 0; i < sizeof(object) - 1; ++i)
         {
-            body += 2;
-
-            for (int z = 0; z < 9 && body[z] != '!' && body[z] != '_'; z++)
-            {
-                if (body[z] < 0x30 || body[z] > 0x7A)
-                {
-#if (CORE_DEBUG_LEVEL > 0)
-                    log_d("\titem name has unprintable characters");
-#endif
-                    break; /* non-printable */
-                }
-                object[x++] = body[z];
-            }
-            object[x] = 0;
+            if (body[i] < 0x30 || body[i] > 0x7A ||
+                ((type & FILTER_ITEM) && body[i] == '_'))
+                break;
+            object[i] = body[i];
         }
-        i = pkgList_Find(callsign, object, type);
-    }
-    else if (type & FILTER_OBJECT)
-    {
-        int x = 0;
-        const char *body = strchr(raw, ':');
-        // log_d("body=%s",body);
-        if (body != NULL)
-        {
-            body += 2;
-            for (int z = 0; z < 9; z++)
-            {
-                if (body[z] < 0x30 || body[z] > 0x7A)
-                {
-#if (CORE_DEBUG_LEVEL > 0)
-                    log_d("\tobject name has unprintable characters");
-#endif
-                    break; // non-printable
-                }
-                object[x++] = body[z];
-                // if (raw[i] != ' ')
-                //     namelen = i;
-            }
-            object[x] = 0;
-        }
-        i = pkgList_Find(callsign, object, type);
-    }
-    else
-    {
-        i = pkgList_Find(callsign, type);
     }
 
-    if (i >= PKGLISTSIZE)
+    std::unique_ptr<pbuf_t, HistoryFree> parsed;
+    if (info)
     {
-        psramBusy = false;
-        log_d("pkgListSize>%d", PKGLISTSIZE);
-        return -1;
-    }
-    bool pkgStored = false;
-    if (i > -1)
-    { // Found call in old pkg
-        if ((channel == 1) || (channel == pkgList[i].channel))
+        if ((info[0] == 'T' && info[1] == '#') || strchr(info, '|') ||
+            strstr(info, "PARM.") || strstr(info, "UNIT.") ||
+            strstr(info, "EQNS.") || strstr(info, "BITS."))
         {
-            if (!storePacketLine(pkgList[i], raw))
+            parsed.reset(static_cast<pbuf_t *>(malloc(sizeof(pbuf_t))));
+            ParseAPRS parser;
+            if (parsed && !pkgRawToAprs(raw, parsed.get(), parser))
+                parsed.reset();
+        }
+    }
+
+    const time_t stamp = time(NULL);
+    const time_t tlmStamp = parsed ? now() : 0;
+    const size_t bytes = strlen(raw) + 1;
+    // Declare before guard so the replaced buffer is freed after unlock.
+    std::unique_ptr<char, HistoryFree> replacement;
+    for (;;)
+    {
+        {
+            std::lock_guard<fw::TaskMutex> guard(historyMutex);
+            bool found;
+            const int i = stationSlotLocked(callsign, object, type, stamp, found);
+            if (i < 0 || i >= PKGLISTSIZE)
                 return -1;
-            pkgStored = true;
-            pkgList[i].time = time(NULL);
-            pkgList[i].pkg++;
-            pkgList[i].type = type;
-            // memcpy(pkgList[i].object,object,sizeof(object));
-            if (channel == 0)
+            auto &entry = pkgList[i];
+            if (found && !channel && entry.channel != channel)
             {
-                pkgList[i].rssi = rf ? rf->rssi : rssi;
-                pkgList[i].snr = rf ? rf->snr : snr;
-                pkgList[i].freqErr = rf ? rf->freqErr : freqErr;
-                pkgList[i].rfch = rf ? rf->rfch : rfch;
+                requestLastHeard(1000);
+                return i;
             }
-            else
+            const bool reuse = entry.raw && entry.length == bytes;
+            if (replacement || reuse)
             {
-                // Keep rfch current: 0 marks a packet that did not arrive over an
-                // internal radio (APRS-IS or an external TNC), so the web UI can
-                // report the real reception channel of the stored packet.
-                pkgList[i].rfch = 0;
-                pkgList[i].rssi = -140;
-                pkgList[i].snr = 0;
-                pkgList[i].freqErr = 0;
-            }
-#if (CORE_DEBUG_LEVEL > 0)
-            log_d("Update: pkgList_idx=%d callsign:%s object:%s", i, callsign, object);
-#endif
-        }
-    }
-    else
-    {
-        i = pkgListOld(); // Search free in array
-        if (i >= PKGLISTSIZE || i < 0)
-        {
-            psramBusy = false;
-            log_d("pkgListSize>%d", PKGLISTSIZE);
-            return -1;
-        }
-        if (!storePacketLine(pkgList[i], raw))
-            return -1;
-        pkgStored = true;
-        pkgList[i].channel = channel;
-        pkgList[i].time = time(NULL);
-        pkgList[i].pkg = 1;
-        pkgList[i].type = type;
-        if (strlen(object) > 3)
-        {
-            memcpy(pkgList[i].object, object, 9);
-            pkgList[i].object[9] = 0;
-        }
-        else
-        {
-            memset(pkgList[i].object, 0, sizeof(pkgList[i].object));
-        }
-        if (channel == 0)
-        {
-            pkgList[i].rssi = rf ? rf->rssi : rssi;
-            pkgList[i].snr = rf ? rf->snr : snr;
-            pkgList[i].freqErr = rf ? rf->freqErr : freqErr;
-            pkgList[i].rfch = rf ? rf->rfch : rfch;
-        }
-        else
-        {
-            pkgList[i].rssi = -140;
-            pkgList[i].snr = 0;
-            pkgList[i].freqErr = 0;
-            pkgList[i].rfch = 0;
-        }
-        // strcpy(pkgList[i].calsign, callsign);
-        memset(pkgList[i].calsign, 0, sizeof(pkgList[i].calsign));
-        memcpy(pkgList[i].calsign, callsign, strlen(callsign));
-#if (CORE_DEBUG_LEVEL > 0)
-        log_d("New: pkgList_idx=%d callsign:%s object:%s", i, callsign, object);
-#endif
-    }
-    /* Telemetry data (T#...), telemetry definitions (:PARM./:UNIT./:EQNS./:BITS.)
-     * and Base-91 telemetry embedded in a comment update the telemetry table.
-     * The table index is kept in the packet so the web UI can show the channel
-     * names, units and equation-scaled values. */
-    if (pkgStored)
-    {
-        pkgList[i].tlm = -1;
-        const char *info = strchr(raw, ':');
-        if (info != NULL)
-        {
-            info++;
-            if ((info[0] == 'T' && info[1] == '#') || strchr(info, '|') != NULL ||
-                strstr(info, "PARM.") != NULL || strstr(info, "UNIT.") != NULL ||
-                strstr(info, "EQNS.") != NULL || strstr(info, "BITS.") != NULL)
-            {
-                struct pbuf_t *aprs = (struct pbuf_t *)calloc(1, sizeof(struct pbuf_t));
-                if (aprs != NULL)
+                if (!reuse)
                 {
-                    ParseAPRS aprsParse;
-                    if (pkgRawToAprs(raw, aprs, aprsParse))
-                    {
-                        int tlm_idx = tlmListUpdate(aprs, (object[0] != '\0') ? object : callsign);
-                        if (tlm_idx >= 0)
-                            pkgList[i].tlm = (int8_t)tlm_idx;
-                    }
-                    free(aprs);
+                    char *old = entry.raw;
+                    entry.raw = replacement.release();
+                    replacement.reset(old);
                 }
+                else
+                    memcpy(entry.raw, raw, bytes);
+                entry.length = bytes;
+                if (!found)
+                {
+                    entry.channel = channel;
+                    entry.pkg = 0;
+                    memcpy(entry.object, object, sizeof(entry.object));
+                    memcpy(entry.calsign, callsign, sizeof(entry.calsign));
+                }
+                entry.time = stamp;
+                ++entry.pkg;
+                entry.type = type;
+                entry.rssi = channel ? -140 : (rf ? rf->rssi : rssi);
+                entry.snr = channel ? 0 : (rf ? rf->snr : snr);
+                entry.freqErr = channel ? 0 : (rf ? rf->freqErr : freqErr);
+                entry.rfch = channel ? 0 : (rf ? rf->rfch : rfch);
+                entry.tlm = parsed ? updateTelemetryLocked(parsed.get(), object[0] ? object : callsign, tlmStamp) : -1;
+                requestLastHeard(1000);
+                return i;
             }
         }
+        // Re-select under the mutex. A second producer may have replaced the slot.
+        replacement.reset(static_cast<char *>(malloc(bytes)));
+        if (!replacement)
+            return -1;
+        memcpy(replacement.get(), raw, bytes);
     }
-    lastHeard_Flag = true;
-    lastHeardTimeout = millis() + 1000;
-    return i;
 }

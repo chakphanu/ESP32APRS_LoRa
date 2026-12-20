@@ -7,7 +7,6 @@ void pkgLastDisp()
     int x, y;
     String str;
     // String times;
-    // pkgListType *ptr[100];
 #ifdef OLED
 #ifdef SSD1306_72x40
     display.clearDisplay();
@@ -16,18 +15,18 @@ void pkgLastDisp()
     display.setCursor(15, 1);
     display.print("STATION");
     display.setTextColor(WHITE);
-    sort(pkgList, PKGLISTSIZE);
+    StationRow rows[6];
+    const int count = snapshotStations(rows, false);
     k = 0;
-    for (i = 0; i < PKGLISTSIZE; i++)
+    for (i = 0; i < count; i++)
     {
-        if (pkgList[i].time > 0)
+        if (rows[i].time > 0)
         {
             y = 12 + (k * 9);
             display.setCursor(0, y);
-            pkgList[i].calsign[10] = 0;
             display.setTextColor(WHITE);
             display.setCursor(0, y);
-            display.printf("%d:%s", i + 1, pkgList[i].calsign);
+            display.printf("%d:%s", i + 1, rows[i].calsign);
             k++;
             if (k >= 3)
                 break;
@@ -60,19 +59,19 @@ void pkgLastDisp()
     // display.print("2/5");
     // display.setTextColor(WHITE);
 
-    sort(pkgList, PKGLISTSIZE);
+    StationRow rows[6];
+    const int count = snapshotStations(rows, false);
     k = 0;
-    for (i = 0; i < PKGLISTSIZE; i++)
+    for (i = 0; i < count; i++)
     {
-        if (pkgList[i].time > 0)
+        if (rows[i].time > 0)
         {
             y = 18 + (k * 9);
             // display.drawBitmap(3, y, &SYMBOL[0][0], 11, 6, WHITE);
             display.fillRoundRect(2, y, 7, 8, 2, WHITE);
             display.setCursor(3, y);
-            pkgList[i].calsign[10] = 0;
             display.setTextColor(BLACK);
-            switch (pkgList[i].type)
+            switch (rows[i].type)
             {
             case PKG_OBJECT:
                 display.print("O");
@@ -101,17 +100,13 @@ void pkgLastDisp()
             }
             display.setTextColor(WHITE);
             display.setCursor(10, y);
-            display.print(pkgList[i].calsign);
+            display.print(rows[i].calsign);
             display.setCursor(126 - 48, y);
-            // display.printf("%02d:%02d:%02d", hour(pkgList[i].time), minute(pkgList[i].time), second(pkgList[i].time));
 
-            // time_t tm = pkgList[i].time;
             struct tm tmstruct;
-            localtime_r(&pkgList[i].time, &tmstruct);
+            localtime_r(&rows[i].time, &tmstruct);
             String str = String(tmstruct.tm_hour, DEC) + ":" + String(tmstruct.tm_min, DEC) + ":" + String(tmstruct.tm_sec, DEC);
             display.print(str);
-            // str = String(hour(pkgList[i].time),DEC) + ":" + String(minute(pkgList[i].time), DEC) + ":" + String(second(pkgList[i].time), DEC);
-            ////str = String(pkgList[pkgLast_array[i]].time, DEC);
             // x = str.length() * 6;
             // display.setCursor(126 - x, y);
             // display.print(str);
@@ -137,19 +132,19 @@ void pkgLastDisp()
     display.print("2");
     display.setTextColor(WHITE);
 
-    sort(pkgList, PKGLISTSIZE);
+    StationRow rows[6];
+    const int count = snapshotStations(rows, false);
     k = 0;
-    for (i = 0; i < PKGLISTSIZE; i++)
+    for (i = 0; i < count; i++)
     {
-        if (pkgList[i].time > 0)
+        if (rows[i].time > 0)
         {
             y = 18 + (k * 10);
             // display.drawBitmap(3, y, &SYMBOL[0][0], 11, 6, WHITE);
             display.fillRoundRect(2, y, 7, 8, 2, WHITE);
             display.setCursor(3, y);
-            pkgList[i].calsign[10] = 0;
             display.setTextColor(BLACK);
-            switch (pkgList[i].type)
+            switch (rows[i].type)
             {
             case PKG_OBJECT:
                 display.print("O");
@@ -178,11 +173,11 @@ void pkgLastDisp()
             }
             display.setTextColor(WHITE);
             display.setCursor(12, y);
-            display.print(pkgList[i].calsign);
+            display.print(rows[i].calsign);
             display.setCursor(158 - 48, y);
 
             struct tm tmstruct;
-            localtime_r(&pkgList[i].time, &tmstruct);
+            localtime_r(&rows[i].time, &tmstruct);
             String str = String(tmstruct.tm_hour, DEC) + ":" + String(tmstruct.tm_min, DEC) + ":" + String(tmstruct.tm_sec, DEC);
             display.print(str);
             k++;

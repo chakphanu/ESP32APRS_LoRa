@@ -3,6 +3,7 @@
 #define MESSAGE_H
 
 #include <Arduino.h>
+#include <memory>
 #include <mbedtls/aes.h>
 #include <mbedtls/base64.h>
 #include <esp_system.h>
@@ -20,16 +21,23 @@ typedef struct
 	char *text;	
 } msgType;
 
-int pkgMsg_Find(const char *call, uint16_t msgID, bool rxtx);
-int pkgMsg_Find(uint16_t msg_id);
-msgType getMsgList(int idx);
+// The live table is never reordered for display. All row text in the
+// snapshot belongs to the snapshot, including while the client is slow.
+struct MessageHistorySnapshot
+{
+    std::unique_ptr<msgType[]> rows;
+    std::unique_ptr<char[]> text;
+    size_t count = 0;
+    size_t textBytes = 0;
+};
+
+bool snapshotMessages(MessageHistorySnapshot &out);
 int pkgMsgUpdate(const char *call,const char *raw, uint16_t msg_id, int8_t ack, bool rxtx=false);
 String aesEncryptBase64WithIV(const String &plain, const uint8_t key[16], uint16_t msgID);
 String aesDecryptBase64WithIV(const String &b64, const uint8_t key[16], const char* callsign, uint16_t msgID);
 void sendAPRSMessage(const String &toCall, const String &message, bool encrypt);
 void handleIncomingAPRS(const String& line);
 void sendAPRSMessageRetry();
-void pkgMsgSort(msgType a[]);
 // void processMessage(const char* message);
 // void sendMessage(const char* message);
 

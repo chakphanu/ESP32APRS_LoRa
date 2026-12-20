@@ -486,29 +486,13 @@ uint8_t wifiModeEffective();
 // Central restart helper: logs the reason before calling esp_restart(), which
 // is otherwise silent at the configured log level.
 void systemRestart(const char *reason);
-void sort(pkgListType a[], int size);
-void sortPkgDesc(pkgListType a[], int size);
 //int processPacket(String &tnc2);
 int digiProcess(AX25Msg &Packet);
 void printTime();
 //int popTNC2Raw(int &ret);
 // int pushTNC2Raw(int raw);
-// int pkgListUpdate(char *call, char *raw, uint16_t type);
-int pkgList_Find(char *call, char *object, uint16_t type);
-int pkgList_Find(char *call, uint16_t type);
-int pkgList_Find(char *call);
-pkgListType getPkgList(int idx);
-
-// String myBeacon(String Path);
-int tlmList_Find(char *call);
-int tlmListOld();
-TelemetryType getTlmList(int idx);
-struct pbuf_t; // pbuf.h
-// Telemetry table, allocated in setup(); entries are referenced by pkgListType::tlm.
-extern TelemetryType *Telemetry;
-// Stores the telemetry data/flags of a parsed packet in the table entry named
-// after the callsign or the object/item name; returns the index or -1.
-int tlmListUpdate(struct pbuf_t *aprs, const char *name);
+void requestLastHeard(uint32_t delayMs);
+bool snapshotPacket(int idx, pkgListType &out, char *raw, size_t capacity, TelemetryType *tlm = nullptr);
 // void powerSave();
 // void powerWakeup();
 // bool powerStatus();

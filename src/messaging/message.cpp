@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <handleATCommand.h>
 #include "message.h"
+#include "history.h"
 #include <parse_aprs.h>
 #include "webservice.h"
 #include <MD5Builder.h>
@@ -12,8 +13,6 @@
 RTC_DATA_ATTR uint16_t msgID = 0;
 
 msgType *msgQueue;
-
-extern bool psramBusy;
 
 // แปลง bytes → HEX string
 String bytesToHexString(const uint8_t *data, size_t len)
@@ -233,151 +232,9 @@ String aesDecryptBase64WithIV(const String &b64, const uint8_t key[16], const ch
     return result;
 }
 
-void pkgMsgSort(msgType a[])
-{
-    msgType t;
-    char *ptr1;
-    char *ptr2;
-    char *ptr3;
-    ptr1 = (char *)&t;
-#ifdef BOARD_HAS_PSRAM
-    while (psramBusy)
-        delay(1);
-    psramBusy = true;
-#endif
-    for (int i = 0; i < (PKGLISTSIZE - 1); i++)
-    {
-        for (int o = 0; o < (PKGLISTSIZE - (i + 1)); o++)
-        {
-            if (a[o].time > a[o + 1].time)
-            {
-                ptr2 = (char *)&a[o];
-                ptr3 = (char *)&a[o + 1];
-                memcpy(ptr1, ptr2, sizeof(msgType));
-                memcpy(ptr2, ptr3, sizeof(msgType));
-                memcpy(ptr3, ptr1, sizeof(msgType));
-            }
-        }
-    }
-    psramBusy = false;
-}
-
-int pkgMsg_Find(const char *call, uint16_t msgID, bool rxtx)
-{
-    int i;
-    for (i = 0; i < PKGLISTSIZE; i++)
-    {
-        if ((strstr(msgQueue[(int)i].callsign, call) != NULL) && (msgQueue[(int)i].msgID == msgID) && (msgQueue[(int)i].rxtx == rxtx))
-            return i;
-    }
-    return -1;
-}
-
-int pkgMsgOld()
-{
-    int i, ret = -1;
-    time_t minimum = time(NULL) + 86400; // pkgList[0].time;
-    for (i = 0; i < PKGLISTSIZE; i++)
-    {
-        if (msgQueue[(int)i].time < minimum)
-        {
-            minimum = msgQueue[(int)i].time;
-            ret = i;
-        }
-    }
-    return ret;
-}
-
-msgType getMsgList(int idx)
-{
-    msgType ret;
-#ifdef BOARD_HAS_PSRAM
-    while (psramBusy)
-        delay(1);
-    psramBusy = true;
-#endif
-    memset(&ret, 0, sizeof(msgType));
-    if (idx < PKGLISTSIZE)
-        memcpy(&ret, &msgQueue[idx], sizeof(msgType));
-    psramBusy = false;
-    return ret;
-}
-
-int pkgMsgUpdate(const char *call, const char *raw, uint16_t msg_id, int8_t ack, bool rxtx)
-{
-    size_t len;
-    if (*call == 0)
-        return -1;
-    if (*raw == 0)
-        return -1;
-
-    // int start_info = strchr(':',0);
-
-    char callsign[11];
-    size_t sz = strlen(call);
-    memset(callsign, 0, 11);
-    if (sz > 10)
-        sz = 10;
-    // strncpy(callsign, call, sz);
-    memcpy(callsign, call, sz);
-
-#ifdef BOARD_HAS_PSRAM
-    while (psramBusy)
-        delay(1);
-    psramBusy = true;
-#endif
-    int i = -1;
-    // if (ack > 0) // Check ACK to update
-    //{
-    i = pkgMsg_Find(call, msg_id, rxtx);
-    //}
-
-    if (i < 0)
-    {
-        i = pkgMsgOld(); // Search free in array
-        if (i > PKGLISTSIZE || i < 0)
-        {
-            psramBusy = false;
-            return -1;
-        }
-    }
-
-    msgQueue[i].time = time(NULL);
-    msgQueue[i].msgID = msg_id;
-    msgQueue[i].ack = ack;
-    msgQueue[i].rxtx = rxtx;
-
-    // strcpy(pkgList[i].calsign, callsign);
-    memset(msgQueue[i].callsign, 0, sizeof(msgQueue[i].callsign));
-    memcpy(msgQueue[i].callsign, callsign, strlen(callsign));
-    len = strlen(raw);
-    msgQueue[i].length = len + 1;
-    if (msgQueue[i].text != NULL)
-    {
-        msgQueue[i].text = (char *)realloc(msgQueue[i].text, msgQueue[i].length);
-        log_d("Realloc: msgQueue[%d] callsign:%s msgID:%d ack:%i", i, callsign, msg_id, ack);
-    }
-    else
-    {
-        msgQueue[i].text = (char *)calloc(msgQueue[i].length, sizeof(char));
-        log_d("Calloc: msgQueue[%d] callsign:%s msgID:%d ack:%i", i, callsign, msg_id, ack);
-    }
-    if (msgQueue[i].text)
-    {
-        memset(msgQueue[i].text, 0, msgQueue[i].length);
-        memcpy(msgQueue[i].text, raw, len);
-        //msgQueue[i].text[len] = 0;
-        log_d("New: msgQueue[%d] callsign:%s msgID:%d ack:%i", i, msgQueue[i].callsign, msgQueue[i].msgID, msgQueue[i].ack);
-    }
-    //}
-    psramBusy = false;
-    return i;
-}
-
-// ===== ส่งข้อความ APRS =====
 void sendAPRSMessage(const String &toCall, const String &message, bool encrypt)
 {
-    ++msgID;
+    const uint16_t id = fw::messages::nextId();
     if (toCall == "")
         return;
     if (message == "")
@@ -397,7 +254,7 @@ void sendAPRSMessage(const String &toCall, const String &message, bool encrypt)
     {
         uint8_t aes_key[16];
         hexStringToBytes(config.msg_key, aes_key, sizeof(aes_key));
-        encrypted = aesEncryptBase64WithIV(message, aes_key, msgID);
+        encrypted = aesEncryptBase64WithIV(message, aes_key, id);
     }
     else
     {
@@ -414,7 +271,7 @@ void sendAPRSMessage(const String &toCall, const String &message, bool encrypt)
         path += ",";
         path += getPath(config.msg_path);
     }
-    String packet = String(config.msg_mycall) + ">APE32L" + path + "::" + String(toCallFixed) + ":" + encrypted + "{" + String(msgID);
+    String packet = String(config.msg_mycall) + ">APE32L" + path + "::" + String(toCallFixed) + ":" + encrypted + "{" + String(id);
     uint8_t SendMode = 0;
     if (config.msg_rf)
         SendMode |= RF_CHANNEL;
@@ -424,43 +281,41 @@ void sendAPRSMessage(const String &toCall, const String &message, bool encrypt)
     if (config.msg_rf2)
         SendMode |= RF2_CHANNEL;
 #endif
+    // Publish history before enqueueing so an immediate ACK can find it.
+    const int8_t retries = config.msg_retry == 0 ? -2 : config.msg_retry;
+    pkgMsgUpdate(toCall.c_str(), message.c_str(), id, retries, false);
     pkgTxPush(packet.c_str(), packet.length(), 0, SendMode);
-    log_d("Send APRS Message to %s msgID %d TNC2: %s", toCall.c_str(), msgID, packet.c_str());
-    if (config.msg_retry == 0)
-        pkgMsgUpdate(toCall.c_str(), message.c_str(), msgID, -2, false); // -2=No retry
-    else
-        pkgMsgUpdate(toCall.c_str(), message.c_str(), msgID, config.msg_retry, false);
+    log_d("Send APRS Message to %s msgID %d TNC2: %s", toCall.c_str(), id, packet.c_str());
     event_chatMessage(false);
     // log_d(">> " + packet);
 }
 
 void sendAPRSMessageRetry()
 {
-    time_t timeStamp = time(NULL);
+    const time_t timeStamp = time(NULL);
+    const uint16_t interval = config.msg_interval;
+    fw::messages::Retry retry;
     for (int i = 0; i < PKGLISTSIZE; i++)
     {
-        if ((msgQueue[i].ack > 0) && (timeStamp - msgQueue[i].time) > config.msg_interval)
+        if (fw::messages::readNextRetry(i, timeStamp, interval, retry))
         {
-            if(--msgQueue[i].ack>0) msgQueue[i].time = timeStamp+config.msg_interval; // update time only if retry left
-
-            // ฟอร์แมต: FROM>APRS,TCPIP*::TOCALL   :MESSAGE
             char toCallFixed[10];
             memset(toCallFixed, 0x20, 10);
-            memcpy(toCallFixed, msgQueue[i].callsign, strlen(msgQueue[i].callsign));
+            memcpy(toCallFixed, retry.callsign, strlen(retry.callsign));
             toCallFixed[9] = 0;
             // snprintf(toCallFixed, sizeof(toCallFixed), "%-9s", toCall.c_str()); // 9 char padded
 
-            String encrypted = "";
-            if (config.msg_encrypt)
+            const bool encrypt = config.msg_encrypt;
+            String encrypted;
+            if (encrypt)
             {
                 uint8_t aes_key[16];
                 hexStringToBytes(config.msg_key, aes_key, sizeof(aes_key));
-                encrypted = aesEncryptBase64WithIV(String(msgQueue[i].text), aes_key, msgQueue[i].msgID);
+                encrypted = aesEncryptBase64WithIV(retry.text, aes_key, retry.id);
             }
-            else
-            {
-                encrypted = String(msgQueue[i].text);
-            }
+            const String &payload = encrypt ? encrypted : retry.text;
+            if (!payload.length())
+                continue;
             String path = "";
             if (config.msg_path < 5)
             {
@@ -472,7 +327,7 @@ void sendAPRSMessageRetry()
                 path += ",";
                 path += getPath(config.msg_path);
             }
-            String packet = String(config.msg_mycall) + ">APE32L" + path + "::" + String(toCallFixed) + ":" + encrypted + "{" + String(msgQueue[i].msgID);
+            String packet = String(config.msg_mycall) + ">APE32L" + path + "::" + String(toCallFixed) + ":" + payload + "{" + String(retry.id);
             uint8_t SendMode = 0;
             if (config.msg_rf)
                 SendMode |= RF_CHANNEL;
@@ -482,10 +337,11 @@ void sendAPRSMessageRetry()
             if (config.msg_rf2)
                 SendMode |= RF2_CHANNEL;
 #endif
+            if (!fw::messages::claimRetry(i, timeStamp, interval, retry))
+                continue;
             pkgTxPush(packet.c_str(), packet.length(), 0, SendMode);
-            log_d("Retry APRS Message msgQueue[%i] to %s msgID %d ack left %i TNC2: %s", i, msgQueue[i].callsign, msgQueue[i].msgID, msgQueue[i].ack, packet.c_str());
-            //pkgMsgUpdate(msgQueue[i].callsign, msgQueue[i].text, msgQueue[i].msgID, msgQueue[i].ack);
-            // log_d(">> " + packet);
+            log_d("Retry APRS Message msgQueue[%i] to %s msgID %d ack left %i TNC2: %s",
+                  i, retry.callsign, retry.id, retry.remaining - 1, packet.c_str());
             event_chatMessage(false);
         }
     }
@@ -581,12 +437,9 @@ void handleIncomingAPRS(const String &line)
                 if (message.startsWith("ack"))
                 {
                     msgNo = message.substring(3);
-                    int i = pkgMsg_Find(fromCall.c_str(), msgNo.toInt(), false);
-                    log_d("Message ACk from %s msgNo %d msgQueue %i", fromCall.c_str(), msgNo.toInt(), i);
-                    if (i > -1)
-                    {
-                        msgQueue[i].ack = -2; // ตอบรับแล้ว
-                    }
+                    const int i = fw::messages::acknowledge(fromCall.c_str(), msgNo.toInt());
+                    log_d("Message ACK from %s msgNo %d msgQueue %i", fromCall.c_str(), msgNo.toInt(), i);
+                    (void)i;
                 }
                 else
                 {

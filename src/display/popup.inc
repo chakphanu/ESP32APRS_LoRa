@@ -461,70 +461,8 @@ void dispWindow(String line, uint8_t mode, bool filter)
 
             if (aprs.packettype & T_TELEMETRY)
             {
-                bool show = false;
-                int idx = tlmList_Find((char *)src_call.c_str());
-                if (idx < 0)
-                {
-                    idx = tlmListOld();
-                    if (idx > -1)
-                        memset(&Telemetry[idx], 0, sizeof(Telemetry_struct));
-                }
-                if (idx > -1)
-                {
-                    Telemetry[idx].time = now();
-                    strlcpy(Telemetry[idx].callsign, src_call.c_str(), sizeof(Telemetry[idx].callsign));
-
-                    // for (int i = 0; i < 3; i++) Telemetry[idx].UNIT[i][5] = 0;
-                    if (aprs.flags & F_UNIT)
-                    {
-                        memcpy(Telemetry[idx].UNIT, aprs.tlm_unit.val, sizeof(Telemetry[idx].UNIT));
-                    }
-                    else if (aprs.flags & F_PARM)
-                    {
-                        memcpy(Telemetry[idx].PARM, aprs.tlm_parm.val, sizeof(Telemetry[idx].PARM));
-                    }
-                    else if (aprs.flags & F_EQNS)
-                    {
-                        for (int i = 0; i < 15; i++)
-                            Telemetry[idx].EQNS[i] = aprs.tlm_eqns.val[i];
-                    }
-                    else if (aprs.flags & F_BITS)
-                    {
-                        Telemetry[idx].BITS_FLAG = aprs.telemetry.bitsFlag;
-                    }
-                    else if (aprs.flags & F_TLM)
-                    {
-                        for (int i = 0; i < 5; i++)
-                            Telemetry[idx].VAL[i] = aprs.telemetry.val[i];
-                        Telemetry[idx].BITS = aprs.telemetry.bits;
-                        show = true;
-                    }
-
-                    for (int i = 0; i < 4; i++)
-                    { // Cut length
-                        if (strstr(Telemetry[idx].PARM[i], "RxTraffic") != 0)
-                            sprintf(Telemetry[idx].PARM[i], "RX");
-                        if (strstr(Telemetry[idx].PARM[i], "TxTraffic") != 0)
-                            sprintf(Telemetry[idx].PARM[i], "TX");
-                        if (strstr(Telemetry[idx].PARM[i], "RxDrop") != 0)
-                            sprintf(Telemetry[idx].PARM[i], "DROP");
-                        Telemetry[idx].PARM[i][6] = 0;
-                        Telemetry[idx].UNIT[i][3] = 0;
-                        for (int a = 0; a < 3; a++)
-                        {
-                            if (Telemetry[idx].UNIT[i][a] == '/')
-                                Telemetry[idx].UNIT[i][a] = 0;
-                        }
-                    }
-
-                    for (int i = 0; i < 5; i++)
-                    {
-                        if (Telemetry[idx].PARM[i][0] == 0)
-                        {
-                            sprintf(Telemetry[idx].PARM[i], "CH%d", i + 1);
-                        }
-                    }
-                }
+                TelemetryType tlm{};
+                const bool show = displayTelemetry(tlm, src_call.c_str(), aprs);
                 if (show || filter == false)
                 {
                     display.fillRect(0, 0, 72, 9, WHITE);
@@ -534,47 +472,47 @@ void dispWindow(String line, uint8_t mode, bool filter)
                     display.setFont();
                     display.setTextColor(WHITE);
                     display.setCursor(0, 12);
-                    // display.print(Telemetry[idx].PARM[0]);
+                    // display.print(tlm.PARM[0]);
                     // display.print(":");
 
-                    if (fmod(Telemetry[idx].VAL[0], 1) == 0)
-                        display.print(Telemetry[idx].VAL[0], 0);
+                    if (fmod(tlm.VAL[0], 1) == 0)
+                        display.print(tlm.VAL[0], 0);
                     else
-                        display.print(Telemetry[idx].VAL[0], 1);
-                    display.print(Telemetry[idx].UNIT[0]);
+                        display.print(tlm.VAL[0], 1);
+                    display.print(tlm.UNIT[0]);
                     display.setCursor(20, 12);
-                    // display.print(Telemetry[idx].PARM[1]);
+                    // display.print(tlm.PARM[1]);
                     // display.print(":");
-                    if (fmod(Telemetry[idx].VAL[1], 1) == 0)
-                        display.print(Telemetry[idx].VAL[1], 0);
+                    if (fmod(tlm.VAL[1], 1) == 0)
+                        display.print(tlm.VAL[1], 0);
                     else
-                        display.print(Telemetry[idx].VAL[1], 1);
-                    display.print(Telemetry[idx].UNIT[1]);
+                        display.print(tlm.VAL[1], 1);
+                    display.print(tlm.UNIT[1]);
                     display.setCursor(0, 22);
-                    // display.print(Telemetry[idx].PARM[2]);
+                    // display.print(tlm.PARM[2]);
                     // display.print(":");
-                    if (fmod(Telemetry[idx].VAL[2], 1) == 0)
-                        display.print(Telemetry[idx].VAL[2], 0);
+                    if (fmod(tlm.VAL[2], 1) == 0)
+                        display.print(tlm.VAL[2], 0);
                     else
-                        display.print(Telemetry[idx].VAL[2], 1);
-                    display.print(Telemetry[idx].UNIT[2]);
+                        display.print(tlm.VAL[2], 1);
+                    display.print(tlm.UNIT[2]);
                     display.setCursor(21, 22);
-                    // display.print(Telemetry[idx].PARM[3]);
+                    // display.print(tlm.PARM[3]);
                     // display.print(":");
-                    if (fmod(Telemetry[idx].VAL[3], 1) == 0)
-                        display.print(Telemetry[idx].VAL[3], 0);
+                    if (fmod(tlm.VAL[3], 1) == 0)
+                        display.print(tlm.VAL[3], 0);
                     else
-                        display.print(Telemetry[idx].VAL[3], 1);
-                    display.print(Telemetry[idx].UNIT[3]);
+                        display.print(tlm.VAL[3], 1);
+                    display.print(tlm.UNIT[3]);
                     display.setCursor(0, 32);
-                    // display.print(Telemetry[idx].PARM[4]);
+                    // display.print(tlm.PARM[4]);
                     // display.print(":");
-                    display.print(Telemetry[idx].VAL[4], 1);
-                    display.print(Telemetry[idx].UNIT[4]);
+                    display.print(tlm.VAL[4], 1);
+                    display.print(tlm.UNIT[4]);
 
                     // display.setCursor(4, 55);
                     // display.print("BIT");
-                    // uint8_t bit = Telemetry[idx].BITS;
+                    // uint8_t bit = tlm.BITS;
                     // for (int i = 0; i < 8; i++)
                     // {
                     //     if (bit & 0x80)
@@ -1019,70 +957,8 @@ void dispWindow(String line, uint8_t mode, bool filter)
 
             if (aprs.packettype & T_TELEMETRY)
             {
-                bool show = false;
-                int idx = tlmList_Find((char *)src_call.c_str());
-                if (idx < 0)
-                {
-                    idx = tlmListOld();
-                    if (idx > -1)
-                        memset(&Telemetry[idx], 0, sizeof(Telemetry_struct));
-                }
-                if (idx > -1)
-                {
-                    Telemetry[idx].time = now();
-                    strlcpy(Telemetry[idx].callsign, src_call.c_str(), sizeof(Telemetry[idx].callsign));
-
-                    // for (int i = 0; i < 3; i++) Telemetry[idx].UNIT[i][5] = 0;
-                    if (aprs.flags & F_UNIT)
-                    {
-                        memcpy(Telemetry[idx].UNIT, aprs.tlm_unit.val, sizeof(Telemetry[idx].UNIT));
-                    }
-                    else if (aprs.flags & F_PARM)
-                    {
-                        memcpy(Telemetry[idx].PARM, aprs.tlm_parm.val, sizeof(Telemetry[idx].PARM));
-                    }
-                    else if (aprs.flags & F_EQNS)
-                    {
-                        for (int i = 0; i < 15; i++)
-                            Telemetry[idx].EQNS[i] = aprs.tlm_eqns.val[i];
-                    }
-                    else if (aprs.flags & F_BITS)
-                    {
-                        Telemetry[idx].BITS_FLAG = aprs.telemetry.bitsFlag;
-                    }
-                    else if (aprs.flags & F_TLM)
-                    {
-                        for (int i = 0; i < 5; i++)
-                            Telemetry[idx].VAL[i] = aprs.telemetry.val[i];
-                        Telemetry[idx].BITS = aprs.telemetry.bits;
-                        show = true;
-                    }
-
-                    for (int i = 0; i < 4; i++)
-                    { // Cut length
-                        if (strstr(Telemetry[idx].PARM[i], "RxTraffic") != 0)
-                            sprintf(Telemetry[idx].PARM[i], "RX");
-                        if (strstr(Telemetry[idx].PARM[i], "TxTraffic") != 0)
-                            sprintf(Telemetry[idx].PARM[i], "TX");
-                        if (strstr(Telemetry[idx].PARM[i], "RxDrop") != 0)
-                            sprintf(Telemetry[idx].PARM[i], "DROP");
-                        Telemetry[idx].PARM[i][6] = 0;
-                        Telemetry[idx].UNIT[i][3] = 0;
-                        for (int a = 0; a < 3; a++)
-                        {
-                            if (Telemetry[idx].UNIT[i][a] == '/')
-                                Telemetry[idx].UNIT[i][a] = 0;
-                        }
-                    }
-
-                    for (int i = 0; i < 5; i++)
-                    {
-                        if (Telemetry[idx].PARM[i][0] == 0)
-                        {
-                            sprintf(Telemetry[idx].PARM[i], "CH%d", i + 1);
-                        }
-                    }
-                }
+                TelemetryType tlm{};
+                const bool show = displayTelemetry(tlm, src_call.c_str(), aprs);
                 if (show || filter == false)
                 {
                     display.drawRoundRect(0, 16, 128, 48, 5, WHITE);
@@ -1093,47 +969,47 @@ void dispWindow(String line, uint8_t mode, bool filter)
                     display.setFont();
                     display.setTextColor(WHITE);
                     display.setCursor(2, 28);
-                    display.print(Telemetry[idx].PARM[0]);
+                    display.print(tlm.PARM[0]);
                     display.print(":");
 
-                    if (fmod(Telemetry[idx].VAL[0], 1) == 0)
-                        display.print(Telemetry[idx].VAL[0], 0);
+                    if (fmod(tlm.VAL[0], 1) == 0)
+                        display.print(tlm.VAL[0], 0);
                     else
-                        display.print(Telemetry[idx].VAL[0], 1);
-                    display.print(Telemetry[idx].UNIT[0]);
+                        display.print(tlm.VAL[0], 1);
+                    display.print(tlm.UNIT[0]);
                     display.setCursor(65, 28);
-                    display.print(Telemetry[idx].PARM[1]);
+                    display.print(tlm.PARM[1]);
                     display.print(":");
-                    if (fmod(Telemetry[idx].VAL[1], 1) == 0)
-                        display.print(Telemetry[idx].VAL[1], 0);
+                    if (fmod(tlm.VAL[1], 1) == 0)
+                        display.print(tlm.VAL[1], 0);
                     else
-                        display.print(Telemetry[idx].VAL[1], 1);
-                    display.print(Telemetry[idx].UNIT[1]);
+                        display.print(tlm.VAL[1], 1);
+                    display.print(tlm.UNIT[1]);
                     display.setCursor(2, 37);
-                    display.print(Telemetry[idx].PARM[2]);
+                    display.print(tlm.PARM[2]);
                     display.print(":");
-                    if (fmod(Telemetry[idx].VAL[2], 1) == 0)
-                        display.print(Telemetry[idx].VAL[2], 0);
+                    if (fmod(tlm.VAL[2], 1) == 0)
+                        display.print(tlm.VAL[2], 0);
                     else
-                        display.print(Telemetry[idx].VAL[2], 1);
-                    display.print(Telemetry[idx].UNIT[2]);
+                        display.print(tlm.VAL[2], 1);
+                    display.print(tlm.UNIT[2]);
                     display.setCursor(65, 37);
-                    display.print(Telemetry[idx].PARM[3]);
+                    display.print(tlm.PARM[3]);
                     display.print(":");
-                    if (fmod(Telemetry[idx].VAL[3], 1) == 0)
-                        display.print(Telemetry[idx].VAL[3], 0);
+                    if (fmod(tlm.VAL[3], 1) == 0)
+                        display.print(tlm.VAL[3], 0);
                     else
-                        display.print(Telemetry[idx].VAL[3], 1);
-                    display.print(Telemetry[idx].UNIT[3]);
+                        display.print(tlm.VAL[3], 1);
+                    display.print(tlm.UNIT[3]);
                     display.setCursor(2, 46);
-                    display.print(Telemetry[idx].PARM[4]);
+                    display.print(tlm.PARM[4]);
                     display.print(":");
-                    display.print(Telemetry[idx].VAL[4], 1);
-                    display.print(Telemetry[idx].UNIT[4]);
+                    display.print(tlm.VAL[4], 1);
+                    display.print(tlm.UNIT[4]);
 
                     display.setCursor(4, 55);
                     display.print("BIT");
-                    uint8_t bit = Telemetry[idx].BITS;
+                    uint8_t bit = tlm.BITS;
                     for (int i = 0; i < 8; i++)
                     {
                         if (bit & 0x80)
@@ -1600,70 +1476,8 @@ void dispWindow(String line, uint8_t mode, bool filter)
 
             if (aprs.packettype & T_TELEMETRY)
             {
-                bool show = false;
-                int idx = tlmList_Find((char *)src_call.c_str());
-                if (idx < 0)
-                {
-                    idx = tlmListOld();
-                    if (idx > -1)
-                        memset(&Telemetry[idx], 0, sizeof(Telemetry_struct));
-                }
-                if (idx > -1)
-                {
-                    Telemetry[idx].time = now();
-                    strlcpy(Telemetry[idx].callsign, src_call.c_str(), sizeof(Telemetry[idx].callsign));
-
-                    // for (int i = 0; i < 3; i++) Telemetry[idx].UNIT[i][5] = 0;
-                    if (aprs.flags & F_UNIT)
-                    {
-                        memcpy(Telemetry[idx].UNIT, aprs.tlm_unit.val, sizeof(Telemetry[idx].UNIT));
-                    }
-                    else if (aprs.flags & F_PARM)
-                    {
-                        memcpy(Telemetry[idx].PARM, aprs.tlm_parm.val, sizeof(Telemetry[idx].PARM));
-                    }
-                    else if (aprs.flags & F_EQNS)
-                    {
-                        for (int i = 0; i < 15; i++)
-                            Telemetry[idx].EQNS[i] = aprs.tlm_eqns.val[i];
-                    }
-                    else if (aprs.flags & F_BITS)
-                    {
-                        Telemetry[idx].BITS_FLAG = aprs.telemetry.bitsFlag;
-                    }
-                    else if (aprs.flags & F_TLM)
-                    {
-                        for (int i = 0; i < 5; i++)
-                            Telemetry[idx].VAL[i] = aprs.telemetry.val[i];
-                        Telemetry[idx].BITS = aprs.telemetry.bits;
-                        show = true;
-                    }
-
-                    for (int i = 0; i < 4; i++)
-                    { // Cut length
-                        if (strstr(Telemetry[idx].PARM[i], "RxTraffic") != 0)
-                            sprintf(Telemetry[idx].PARM[i], "RX");
-                        if (strstr(Telemetry[idx].PARM[i], "TxTraffic") != 0)
-                            sprintf(Telemetry[idx].PARM[i], "TX");
-                        if (strstr(Telemetry[idx].PARM[i], "RxDrop") != 0)
-                            sprintf(Telemetry[idx].PARM[i], "DROP");
-                        Telemetry[idx].PARM[i][6] = 0;
-                        Telemetry[idx].UNIT[i][3] = 0;
-                        for (int a = 0; a < 3; a++)
-                        {
-                            if (Telemetry[idx].UNIT[i][a] == '/')
-                                Telemetry[idx].UNIT[i][a] = 0;
-                        }
-                    }
-
-                    for (int i = 0; i < 5; i++)
-                    {
-                        if (Telemetry[idx].PARM[i][0] == 0)
-                        {
-                            sprintf(Telemetry[idx].PARM[i], "CH%d", i + 1);
-                        }
-                    }
-                }
+                TelemetryType tlm{};
+                const bool show = displayTelemetry(tlm, src_call.c_str(), aprs);
                 if (show || filter == false)
                 {
                     display.drawRoundRect(0, 16, 160, 64, 5, WHITE);
@@ -1674,47 +1488,47 @@ void dispWindow(String line, uint8_t mode, bool filter)
                     display.setFont();
                     display.setTextColor(WHITE);
                     display.setCursor(2, 28);
-                    display.print(Telemetry[idx].PARM[0]);
+                    display.print(tlm.PARM[0]);
                     display.print(":");
 
-                    if (fmod(Telemetry[idx].VAL[0], 1) == 0)
-                        display.print(Telemetry[idx].VAL[0], 0);
+                    if (fmod(tlm.VAL[0], 1) == 0)
+                        display.print(tlm.VAL[0], 0);
                     else
-                        display.print(Telemetry[idx].VAL[0], 1);
-                    display.print(Telemetry[idx].UNIT[0]);
+                        display.print(tlm.VAL[0], 1);
+                    display.print(tlm.UNIT[0]);
                     display.setCursor(81, 28);
-                    display.print(Telemetry[idx].PARM[1]);
+                    display.print(tlm.PARM[1]);
                     display.print(":");
-                    if (fmod(Telemetry[idx].VAL[1], 1) == 0)
-                        display.print(Telemetry[idx].VAL[1], 0);
+                    if (fmod(tlm.VAL[1], 1) == 0)
+                        display.print(tlm.VAL[1], 0);
                     else
-                        display.print(Telemetry[idx].VAL[1], 1);
-                    display.print(Telemetry[idx].UNIT[1]);
+                        display.print(tlm.VAL[1], 1);
+                    display.print(tlm.UNIT[1]);
                     display.setCursor(2, 37);
-                    display.print(Telemetry[idx].PARM[2]);
+                    display.print(tlm.PARM[2]);
                     display.print(":");
-                    if (fmod(Telemetry[idx].VAL[2], 1) == 0)
-                        display.print(Telemetry[idx].VAL[2], 0);
+                    if (fmod(tlm.VAL[2], 1) == 0)
+                        display.print(tlm.VAL[2], 0);
                     else
-                        display.print(Telemetry[idx].VAL[2], 1);
-                    display.print(Telemetry[idx].UNIT[2]);
+                        display.print(tlm.VAL[2], 1);
+                    display.print(tlm.UNIT[2]);
                     display.setCursor(81, 37);
-                    display.print(Telemetry[idx].PARM[3]);
+                    display.print(tlm.PARM[3]);
                     display.print(":");
-                    if (fmod(Telemetry[idx].VAL[3], 1) == 0)
-                        display.print(Telemetry[idx].VAL[3], 0);
+                    if (fmod(tlm.VAL[3], 1) == 0)
+                        display.print(tlm.VAL[3], 0);
                     else
-                        display.print(Telemetry[idx].VAL[3], 1);
-                    display.print(Telemetry[idx].UNIT[3]);
+                        display.print(tlm.VAL[3], 1);
+                    display.print(tlm.UNIT[3]);
                     display.setCursor(2, 46);
-                    display.print(Telemetry[idx].PARM[4]);
+                    display.print(tlm.PARM[4]);
                     display.print(":");
-                    display.print(Telemetry[idx].VAL[4], 1);
-                    display.print(Telemetry[idx].UNIT[4]);
+                    display.print(tlm.VAL[4], 1);
+                    display.print(tlm.UNIT[4]);
 
                     display.setCursor(4, 55);
                     display.print("BIT");
-                    uint8_t bit = Telemetry[idx].BITS;
+                    uint8_t bit = tlm.BITS;
                     for (int i = 0; i < 8; i++)
                     {
                         if (bit & 0x80)
