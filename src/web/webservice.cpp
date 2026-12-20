@@ -12,6 +12,7 @@
 #include <memory>
 #include "webservice.h"
 #include "config_persistence.h"
+#include "config_files.h"
 #include "network/ntp.h"
 #include "realtime.h"
 #include "base64.hpp"
@@ -1640,7 +1641,11 @@ void handle_storage(AsyncWebServerRequest *request)
 // #ifdef NAWS4
 // render:
 // #endif
-	if (request->hasArg("delete"))
+	if (request->hasArg("delete")
+#ifdef SDCARD
+		|| request->hasArg("sddelete")
+#endif
+	)
 	{
 		for (uint8_t i = 0; i < request->args(); i++)
 		{
@@ -1662,14 +1667,20 @@ void handle_storage(AsyncWebServerRequest *request)
 						Serial.println("SD Delete failed: " + path);
 					}
 #endif
-					//goto render;
+					break;
 				}
 #endif
 
 #ifdef DEBUG
 				Serial.println("Deleting file: " + path);
 #endif
-				if (LITTLEFS.remove("/" + path))
+				const auto result = fw::web::removeStorageFile(path);
+				if (result == fw::web::FileResult::Busy)
+				{
+					request->send(503, "text/plain", "Configuration busy, please retry");
+					return;
+				}
+				if (result == fw::web::FileResult::Ok)
 				{
 					// html = "File deleted";
 #ifdef DEBUG
@@ -1817,6 +1828,8 @@ void handle_storage(AsyncWebServerRequest *request)
 					  "loadTab(\"/storage\");\n"
 					  "},"
 					  "error: function (a, b, c) {"
+					  "alert(a.responseText || 'Upload failed');"
+					  "document.getElementById('upload_sumbit').disabled = false;"
 					  "}"
 					  "});"
 					  //"});"
@@ -1829,9 +1842,10 @@ void handle_storage(AsyncWebServerRequest *request)
 					  "processData:false,"
 					  "success:function(d, s) {"
 					  //"alert('Upload Success');"
-					  "if(e.currentTarget.id===\"formDelete\") loadTab(\"/storage\");\n"
+					  "if(e.currentTarget.id===\"formDelete\" || e.currentTarget.id===\"formSDDelete\") loadTab(\"/storage\");\n"
 					  "},"
 					  "error: function (a, b, c) {"
+					  "alert(a.responseText || 'File operation failed');"
 					  "}"
 					  "});"
 					  //"});"
@@ -2135,7 +2149,13 @@ void handle_delete(AsyncWebServerRequest *request)
 #ifdef DEBUG
 				Serial.println("Deleting file: " + path);
 #endif
-				if (LITTLEFS.remove("/" + path))
+				const auto result = fw::web::removeStorageFile(path);
+				if (result == fw::web::FileResult::Busy)
+				{
+					request->send(503, "text/plain", "Configuration busy, please retry");
+					return;
+				}
+				if (result == fw::web::FileResult::Ok)
 				{
 					html = "File deleted";
 #ifdef DEBUG
@@ -2171,8 +2191,14 @@ void handle_format(AsyncWebServerRequest *request)
 			{
 				if (request->arg(i) == "FORMAT")
 				{
-					LITTLEFS.format();
-					html = "OK";
+					const auto result = fw::web::formatStorage();
+					if (result == fw::web::FileResult::Busy)
+					{
+						request->send(503, "text/plain", "Configuration busy, please retry");
+						return;
+					}
+					if (result == fw::web::FileResult::Ok)
+						html = "OK";
 					break;
 				}
 			}
@@ -14101,34 +14127,6 @@ void handle_default(AsyncWebServerRequest *request)
 	request->send(200, "text/html", "OK");
 }
 
-void handleUpload(AsyncWebServerRequest *request, String filename, size_t index, uint8_t *data, size_t len, bool final)
-{
-	if (!index)
-	{
-		// Open the file in write mode on the first chunk
-		request->_tempFile = LITTLEFS.open("/" + filename, "w");
-	}
-	if (len < (LITTLEFS.totalBytes() - LITTLEFS.usedBytes()))
-	{
-		// Write the data chunk to the file
-		request->_tempFile.write(data, len);
-	}
-	else
-	{
-		// Not enough space to write the file
-		request->_tempFile.close();
-		LITTLEFS.remove("/" + filename); // Remove the incomplete file
-		request->send(500, "text/plain", "Not enough space to upload the file");
-		return;
-	}
-	if (final)
-	{
-		// Close the file on the last chunk and redirect
-		request->_tempFile.close();
-		request->redirect("/"); // Redirect back to the main page
-	}
-}
-
 void onWsEvent(AsyncWebSocket *server, AsyncWebSocketClient *client, AwsEventType type, void *arg, uint8_t *data, size_t len)
 {
 
@@ -14230,8 +14228,7 @@ void webService()
 					{ handle_format(request); });
 
 	// Route to handle the file upload
-	async_server.on("/upload", HTTP_POST, [](AsyncWebServerRequest *request)
-					{ request->send(200, "text/plain", "File uploaded successfully!"); }, handleUpload); // Pass the handleUpload function as the upload handler
+	async_server.on("/upload", HTTP_POST, fw::web::finishUpload, fw::web::handleUpload);
 
 	async_server.on(
 		"/update", HTTP_POST, [](AsyncWebServerRequest *request)

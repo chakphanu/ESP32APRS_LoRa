@@ -1,0 +1,376 @@
+#include "ESPAsyncWebServer.h"
+#include "config_persistence.h"
+#include "../../src/config/save_slot.h"
+#include <cassert>
+#include <cstdio>
+#include <memory>
+
+fs::LITTLEFSFS LITTLEFS;
+#ifdef SDCARD
+fs::LITTLEFSFS SD;
+#endif
+struct {
+    const char *http_username = "mock";
+    const char *http_password = "mock";
+} config;
+
+static fw::settings::SaveSlot<int> slot;
+namespace fw::settings {
+bool pauseIfIdle() { return slot.pauseIfIdle(); }
+bool resume() { return slot.resume(); }
+}
+
+#include "config_files.h"
+#include "handle_delete.inc"
+#include "handle_format.inc"
+#include "storage.inc"
+
+static MockServer async_server;
+static const String primary = "/default.cfg";
+static const String backup = "/last.cfg";
+static const String stage = "/last.tmp";
+static const String oldValue = "{\"old\":1}";
+static const String newValue = "{\"new\":2}";
+
+static void reset()
+{
+    LITTLEFS = {};
+    LITTLEFS.files = {{primary, oldValue}, {backup, oldValue}, {stage, oldValue}};
+    assert(slot.pauseIfIdle());
+    assert(slot.resume());
+    #include "route.inc"
+}
+
+static void chunk(AsyncWebServerRequest &req, const String &name, size_t index,
+                  const String &data, bool final)
+{
+    auto *bytes = reinterpret_cast<uint8_t *>(const_cast<char *>(data.data()));
+    async_server.upload(&req, name, index, bytes, data.size(), final);
+}
+
+static void reply(AsyncWebServerRequest &req, int code)
+{
+    async_server.complete(&req);
+    assert(req.responses == std::vector<int>{code});
+}
+
+static void oldFilesIntact()
+{
+    assert(LITTLEFS.files == (std::map<String, String>{{primary, oldValue},
+            {backup, oldValue}, {stage, oldValue}}));
+}
+
+static void successfulImport()
+{
+    reset();
+    AsyncWebServerRequest req;
+    chunk(req, "default.cfg", 0, newValue.substr(0, 4), false);
+    assert(LITTLEFS.files.at(primary) == oldValue);
+    // A full save can run while the upload owns its scratch file.
+    auto ticket = slot.submit(42);
+    fw::settings::SaveSlot<int>::Ticket claimed;
+    assert(ticket && slot.claim(claimed) && claimed == ticket);
+    assert(slot.complete(ticket, true));
+    bool saved = false;
+    assert(slot.collect(ticket, saved) && saved);
+    chunk(req, "default.cfg", 4, newValue.substr(4), true);
+    assert(LITTLEFS.files.at(primary) == oldValue);
+    assert(req.responses.empty());
+    LITTLEFS.onRename = [] { assert(!slot.pauseIfIdle()); };
+    reply(req, 200);
+    assert(LITTLEFS.files.at(primary) == newValue);
+    assert(LITTLEFS.files.size() == 3);
+    assert(LITTLEFS.files.at(backup) == oldValue);
+    assert(LITTLEFS.files.at(stage) == oldValue);
+    assert(slot.pauseIfIdle());
+    assert(slot.resume());
+}
+
+static void disconnectedImport()
+{
+    reset();
+    {
+        AsyncWebServerRequest req;
+        chunk(req, "default.cfg", 0, newValue.substr(0, 4), false);
+        assert(LITTLEFS.files.at(primary) == oldValue);
+    }
+    oldFilesIntact();
+    {
+        AsyncWebServerRequest req;
+        chunk(req, "default.cfg", 0, newValue, true);
+        // Disconnect after the last file chunk but before request completion.
+        assert(req.responses.empty());
+    }
+    oldFilesIntact();
+    AsyncWebServerRequest retry;
+    chunk(retry, "default.cfg", 0, newValue, true);
+    reply(retry, 200);
+}
+
+static void overlappingUploads()
+{
+    reset();
+    auto first = std::make_unique<AsyncWebServerRequest>();
+    chunk(*first, "default.cfg", 0, newValue.substr(0, 4), false);
+    {
+        AsyncWebServerRequest second;
+        chunk(second, "default.cfg", 0, "{\"other\":3}", true);
+        reply(second, 503);
+    }
+    chunk(*first, "default.cfg", 4, newValue.substr(4), true);
+    reply(*first, 200);
+    AsyncWebServerRequest third;
+    chunk(third, "last.cfg", 0, newValue.substr(0, 4), false);
+    first.reset(); // A previous request must not clean up the new owner's file.
+    chunk(third, "last.cfg", 4, newValue.substr(4), true);
+    reply(third, 200);
+    assert(LITTLEFS.files.at(primary) == newValue);
+    assert(LITTLEFS.files.at(backup) == newValue);
+    assert(LITTLEFS.files.at(stage) == oldValue);
+    assert(LITTLEFS.files.size() == 3);
+}
+
+static void busyImport()
+{
+    for (int test = 0; test != 8; ++test)
+    {
+        const int state = test % 4;
+        const bool saveFirst = test >= 4;
+        reset();
+        AsyncWebServerRequest req;
+        if (!saveFirst)
+            chunk(req, "default.cfg", 0, newValue.substr(0, 4), false);
+        fw::settings::SaveSlot<int>::Ticket ticket = 0, claimed = 0;
+        if (state == 3)
+            assert(slot.pauseIfIdle()); // Reload or shutdown.
+        else
+        {
+            ticket = slot.submit(42); // Pending save.
+            assert(ticket);
+            if (state >= 1)
+                assert(slot.claim(claimed) != nullptr && claimed == ticket);
+            if (state == 2)
+                assert(slot.complete(ticket, true));
+        }
+        if (saveFirst)
+            chunk(req, "default.cfg", 0, newValue.substr(0, 4), false);
+        // The scratch upload can continue while the save or reload owns its slot.
+        chunk(req, "default.cfg", 4, newValue.substr(4), true);
+        assert(req.responses.empty());
+        reply(req, 503);
+        oldFilesIntact();
+        if (state == 3)
+            assert(slot.resume());
+        else if (state == 0)
+            assert(slot.cancel(ticket));
+        else
+        {
+            if (state == 1)
+                assert(slot.complete(ticket, true));
+            bool saved = false;
+            assert(slot.collect(ticket, saved) && saved);
+        }
+    }
+}
+
+static void failedImport()
+{
+    // The different failures must preserve both previous config files.
+    for (int failure = 0; failure != 4; ++failure)
+    {
+        reset();
+        if (failure == 0)
+        {
+            LITTLEFS.failOpen = "/cfg-upload.tmp";
+        }
+        else if (failure == 1)
+            LITTLEFS.writeLimit = 5;
+        else if (failure == 2)
+            LITTLEFS.truncateOnClose = true;
+        else
+            LITTLEFS.failRename = true;
+        AsyncWebServerRequest req;
+        chunk(req, "default.cfg", 0, newValue.substr(0, 4), false);
+        chunk(req, "default.cfg", 4, newValue.substr(4), true);
+        reply(req, 500);
+        oldFilesIntact();
+        assert(slot.pauseIfIdle());
+        assert(slot.resume());
+        LITTLEFS.failOpen.clear();
+        LITTLEFS.writeLimit = std::string::npos;
+        LITTLEFS.truncateOnClose = LITTLEFS.failRename = false;
+        AsyncWebServerRequest retry;
+        chunk(retry, "default.cfg", 0, newValue, true);
+        reply(retry, 200);
+        assert(LITTLEFS.files.at(primary) == newValue);
+    }
+}
+
+static void busyDeleteAndFormat()
+{
+    reset();
+    assert(slot.pauseIfIdle());
+    AsyncWebServerRequest deletion;
+    deletion.arguments = {{"FILE", "default.cfg"}};
+    handle_delete(&deletion);
+    assert(deletion.responses == std::vector<int>{503});
+    AsyncWebServerRequest storage;
+    storage.arguments = {{"delete", ""}, {"FILE", "last.cfg"}};
+    storageDelete(&storage);
+    assert(storage.responses == std::vector<int>{503});
+    AsyncWebServerRequest format;
+    format.arguments = {{"commit", "FORMAT"}};
+    handle_format(&format);
+    assert(format.responses == std::vector<int>{503});
+    oldFilesIntact();
+    assert(slot.resume());
+
+    AsyncWebServerRequest upload;
+    chunk(upload, "default.cfg", 0, newValue.substr(0, 4), false);
+    handle_delete(&deletion);
+    handle_format(&format);
+    assert(deletion.responses == (std::vector<int>{503, 503}));
+    assert(format.responses == (std::vector<int>{503, 503}));
+    chunk(upload, "default.cfg", 4, newValue.substr(4), true);
+    reply(upload, 200);
+
+    AsyncWebServerRequest allowedDelete;
+    allowedDelete.arguments = {{"FILE", "/last.cfg"}};
+    LITTLEFS.onRemove = [] { assert(!slot.pauseIfIdle()); };
+    handle_delete(&allowedDelete);
+    assert(allowedDelete.responses == std::vector<int>{200});
+    assert(!LITTLEFS.exists(backup));
+    AsyncWebServerRequest allowedFormat;
+    allowedFormat.arguments = {{"commit", "FORMAT"}};
+    LITTLEFS.onFormat = [] { assert(!slot.pauseIfIdle()); };
+    handle_format(&allowedFormat);
+    assert(allowedFormat.responses == std::vector<int>{200});
+    assert(allowedFormat.responseText == "OK");
+    assert(LITTLEFS.files.empty());
+    assert(slot.pauseIfIdle());
+    assert(slot.resume());
+
+    reset();
+    LITTLEFS.failFormat = true;
+    AsyncWebServerRequest failedFormat;
+    failedFormat.arguments = {{"commit", "FORMAT"}};
+    handle_format(&failedFormat);
+    assert(failedFormat.responses == std::vector<int>{200});
+    assert(failedFormat.responseText == "FAIL");
+    oldFilesIntact();
+    assert(slot.pauseIfIdle());
+    assert(slot.resume());
+}
+
+static void ordinaryUpload()
+{
+    reset();
+    AsyncWebServerRequest req;
+    chunk(req, "example.txt", 0, "abc", false);
+    chunk(req, "example.txt", 3, "def", true);
+    assert(req.responses.empty());
+    reply(req, 200);
+    assert(LITTLEFS.files.at("/example.txt") == "abcdef");
+    LITTLEFS.files.erase("/example.txt");
+    oldFilesIntact();
+}
+
+static void ordinaryFailure()
+{
+    for (int failure = 0; failure != 3; ++failure)
+    {
+        reset();
+        if (failure == 0)
+            LITTLEFS.failOpen = "/example.txt";
+        else if (failure == 1)
+            LITTLEFS.writeLimit = 2;
+        else
+            LITTLEFS.capacity = LITTLEFS.usedBytes() + 1;
+        AsyncWebServerRequest req;
+        chunk(req, "example.txt", 0, "abc", false);
+        chunk(req, "example.txt", 3, "def", true);
+        assert(req.responses.empty());
+        reply(req, 500);
+        oldFilesIntact();
+    }
+}
+
+static void invalidFileNames()
+{
+    for (const String &name : {String(nullptr), String("")})
+    {
+        reset();
+        LITTLEFS.onOpen = [] { assert(false && "Invalid name reached file open"); };
+        LITTLEFS.onRemove = [] { assert(false && "Invalid name reached file remove"); };
+        AsyncWebServerRequest upload;
+        chunk(upload, name, 0, newValue, true);
+        reply(upload, 500);
+        AsyncWebServerRequest deletion;
+        deletion.arguments = {{"FILE", name}};
+        handle_delete(&deletion);
+        assert(deletion.responses == std::vector<int>{200});
+        assert(deletion.responseText == "Delete failed");
+        AsyncWebServerRequest storage;
+        storage.arguments = {{"delete", ""}, {"FILE", name}};
+        storageDelete(&storage);
+        assert(storage.responses.empty());
+        oldFilesIntact();
+    }
+}
+
+static void reservedStagingFiles()
+{
+    reset();
+    for (const String &filename : {stage, String("cfg-upload.tmp")})
+    {
+        AsyncWebServerRequest request;
+        chunk(request, filename, 0, newValue, true);
+        reply(request, 409);
+        oldFilesIntact();
+    }
+    AsyncWebServerRequest first;
+    chunk(first, "default.cfg", 0, newValue, true);
+    AsyncWebServerRequest deleteStage;
+    deleteStage.arguments = {{"FILE", "cfg-upload.tmp"}};
+    handle_delete(&deleteStage);
+    assert(deleteStage.responses == std::vector<int>{503});
+    reply(first, 200);
+    assert(LITTLEFS.files.at(primary) == newValue);
+}
+
+#ifdef SDCARD
+static void sdDeletion()
+{
+    reset();
+    SD = {};
+    SD.files[primary] = "SD file";
+    AsyncWebServerRequest req;
+    req.arguments = {{"sddelete", ""}, {"FILE", "default.cfg"}};
+    assert(slot.pauseIfIdle());
+    storageDelete(&req);
+    assert(!SD.exists(primary));
+    oldFilesIntact();
+    assert(slot.resume());
+}
+#endif
+
+int main(int argc, char **argv)
+{
+    const std::pair<const char *, void (*)()> tests[] = {
+        {"success", successfulImport}, {"disconnect", disconnectedImport},
+        {"overlap", overlappingUploads}, {"busy", busyImport},
+        {"failure", failedImport}, {"delete_format", busyDeleteAndFormat},
+        {"ordinary", ordinaryUpload}, {"ordinary_failure", ordinaryFailure},
+        {"reserved", reservedStagingFiles}, {"invalid_names", invalidFileNames},
+#ifdef SDCARD
+        {"sd", sdDeletion},
+#endif
+    };
+    for (const auto &test : tests)
+    {
+        if (argc > 1 && String(argv[1]) != test.first)
+            continue;
+        test.second();
+        std::printf("PASS %s\n", test.first);
+    }
+}

@@ -1,0 +1,215 @@
+#include "config_files.h"
+#include "config_persistence.h"
+#include <ESPAsyncWebServer.h>
+#include <LITTLEFS.h>
+#include <cstdlib>
+#include <cstring>
+#include <initializer_list>
+#include <new>
+#include <type_traits>
+
+extern fs::LITTLEFSFS LITTLEFS;
+
+namespace fw::web {
+namespace {
+
+constexpr char primaryFile[] = "/default.cfg";
+constexpr char backupFile[] = "/last.cfg";
+constexpr char saveStageFile[] = "/last.tmp";
+constexpr char uploadStageFile[] = "/cfg-upload.tmp";
+
+// The upload, request completion, disconnect, delete and format callbacks
+// all run in the AsyncTCP service task. Only that task accesses this owner.
+AsyncWebServerRequest *configUploadOwner = nullptr;
+
+enum class UploadStatus { Idle, Receiving, Ready, Done, Busy, Failed, Reserved };
+struct UploadState
+{
+    const char *target = nullptr;
+    size_t size = 0;
+    UploadStatus status = UploadStatus::Idle;
+};
+static_assert(std::is_trivially_destructible<UploadState>::value,
+              "The request frees its temporary object without calling a destructor");
+
+bool validFileName(const String &name)
+{
+    const char *filename = name.c_str();
+    return filename && filename[0] != '\0';
+}
+
+const char *configPath(const String &name)
+{
+    const char *filename = name.c_str();
+    while (*filename == '/')
+        ++filename;
+    for (const char *path : {primaryFile, backupFile, saveStageFile, uploadStageFile})
+        if (std::strcmp(filename, path + 1) == 0)
+            return path;
+    return nullptr;
+}
+
+String storagePath(const String &name)
+{
+    return name[0] == '/' ? name : "/" + name;
+}
+
+void cleanupUpload(AsyncWebServerRequest *request)
+{
+    request->_tempFile.close();
+    if (configUploadOwner == request)
+    {
+        LITTLEFS.remove(uploadStageFile);
+        configUploadOwner = nullptr;
+    }
+}
+
+void failUpload(AsyncWebServerRequest *request, UploadState &state, UploadStatus status)
+{
+    state.status = status;
+    cleanupUpload(request);
+}
+
+UploadState *uploadState(AsyncWebServerRequest *request)
+{
+    return static_cast<UploadState *>(request->_tempObject);
+}
+
+void publishUpload(AsyncWebServerRequest *request, UploadState &state)
+{
+    // Verify the size after closing, including buffered writes whose failure
+    // might not have been visible in the write count.
+    File staged = LITTLEFS.open(uploadStageFile, FILE_READ);
+    const bool complete = staged && state.size != 0 && staged.size() == state.size;
+    staged.close();
+    if (!complete)
+        return failUpload(request, state, UploadStatus::Failed);
+
+    {
+        const settings::Pause pause;
+        if (!pause)
+            state.status = UploadStatus::Busy;
+        else if (LITTLEFS.rename(uploadStageFile, state.target))
+        {
+            state.status = UploadStatus::Done;
+            configUploadOwner = nullptr;
+            return;
+        }
+        else
+            state.status = UploadStatus::Failed;
+    }
+    cleanupUpload(request);
+}
+
+} // namespace
+
+FileResult removeStorageFile(const String &name)
+{
+    if (!validFileName(name))
+        return FileResult::Failed;
+    const char *path = configPath(name);
+    if (!path)
+        return LITTLEFS.remove(storagePath(name)) ? FileResult::Ok : FileResult::Failed;
+    if (configUploadOwner)
+        return FileResult::Busy;
+    const settings::Pause pause;
+    if (!pause)
+        return FileResult::Busy;
+    return LITTLEFS.remove(path) ? FileResult::Ok : FileResult::Failed;
+}
+
+FileResult formatStorage()
+{
+    if (configUploadOwner)
+        return FileResult::Busy;
+    const settings::Pause pause;
+    if (!pause)
+        return FileResult::Busy;
+    return LITTLEFS.format() ? FileResult::Ok : FileResult::Failed;
+}
+
+void handleUpload(AsyncWebServerRequest *request, const String &filename,
+                  size_t index, uint8_t *data, size_t len, bool final)
+{
+    auto *state = uploadState(request);
+    if (!state)
+    {
+        if (index != 0)
+            return;
+        void *storage = std::malloc(sizeof(UploadState));
+        if (!storage)
+            return;
+        state = new (storage) UploadState;
+        request->_tempObject = state;
+        request->onDisconnect([request] { cleanupUpload(request); });
+    }
+
+    if (state->status == UploadStatus::Busy || state->status == UploadStatus::Failed ||
+        state->status == UploadStatus::Reserved)
+        return;
+    if (!validFileName(filename))
+        return failUpload(request, *state, UploadStatus::Failed);
+
+    if (index == 0)
+    {
+        if (state->status != UploadStatus::Idle && state->status != UploadStatus::Done)
+            return failUpload(request, *state, UploadStatus::Failed);
+        state->target = configPath(filename);
+        if (state->target == saveStageFile || state->target == uploadStageFile)
+            return failUpload(request, *state, UploadStatus::Reserved);
+
+        if (state->target)
+        {
+            if (configUploadOwner)
+                return failUpload(request, *state, UploadStatus::Busy);
+            configUploadOwner = request;
+            request->_tempFile = LITTLEFS.open(uploadStageFile, FILE_WRITE);
+        }
+        else
+            request->_tempFile = LITTLEFS.open(storagePath(filename), FILE_WRITE);
+        if (!request->_tempFile)
+            return failUpload(request, *state, UploadStatus::Failed);
+        state->status = UploadStatus::Receiving;
+        state->size = 0;
+    }
+    if (state->status != UploadStatus::Receiving || index != state->size)
+        return failUpload(request, *state, UploadStatus::Failed);
+
+    // Preserve the existing space check for ordinary files. The staged config
+    // uses the write result and verifies the file length before publication.
+    const bool enoughSpace = state->target || len < (LITTLEFS.totalBytes() - LITTLEFS.usedBytes());
+    if (len != 0 && (!enoughSpace || request->_tempFile.write(data, len) != len))
+    {
+        failUpload(request, *state, UploadStatus::Failed);
+        if (!state->target)
+            LITTLEFS.remove(storagePath(filename));
+        return;
+    }
+    state->size += len;
+    if (final)
+    {
+        request->_tempFile.flush();
+        request->_tempFile.close();
+        state->status = state->target ? UploadStatus::Ready : UploadStatus::Done;
+    }
+}
+
+void finishUpload(AsyncWebServerRequest *request)
+{
+    auto *state = uploadState(request);
+    if (state && state->status == UploadStatus::Ready)
+        publishUpload(request, *state);
+    else
+        cleanupUpload(request);
+
+    if (state && state->status == UploadStatus::Done)
+        request->send(200, "text/plain", "File uploaded successfully!");
+    else if (state && state->status == UploadStatus::Busy)
+        request->send(503, "text/plain", "Configuration busy, please retry");
+    else if (state && state->status == UploadStatus::Reserved)
+        request->send(409, "text/plain", "File reserved for configuration staging");
+    else
+        request->send(500, "text/plain", "File upload failed");
+}
+
+} // namespace fw::web
