@@ -1,0 +1,399 @@
+#include "config_persistence.h"
+#include "config.h"
+#include "save_slot.h"
+#include "esp_heap_caps.h"
+#include "freertos/FreeRTOS.h"
+
+#include <atomic>
+#include <functional>
+#include <type_traits>
+
+using namespace fw::settings;
+
+static_assert(!std::is_copy_constructible<Edit>::value);
+static_assert(!std::is_copy_assignable<Edit>::value);
+static_assert(!std::is_move_constructible<Edit>::value);
+static_assert(!std::is_move_assignable<Edit>::value);
+
+Configuration config;
+
+static std::thread::id loopTask;
+static unsigned writes = 0;
+static std::function<bool(const Configuration &)> writeBackend;
+
+bool saveConfiguration(const char *filename, const Configuration &snapshot)
+{
+    assert(strcmp(filename, "/default.cfg") == 0);
+    assert(&snapshot != &config);
+    assert(std::this_thread::get_id() == loopTask);
+    assert(!mock::ownsDataLock);
+    ++writes;
+    assert(writeBackend);
+    return writeBackend(snapshot);
+}
+
+static void setRevision(unsigned revision)
+{
+    config.tx_timeslot = revision;
+    config.wifi_sta[2].enable = revision % 2 == 0;
+    strcpy(config.wifi_sta[2].wifi_ssid, revision % 2 == 0 ? "Long-network-name" : "B");
+    strcpy(config.trk_comment, revision % 2 == 0 ? "Long tracker comment" : "B");
+}
+
+static void assertRevision(const Configuration &snapshot, unsigned revision)
+{
+    assert(snapshot.tx_timeslot == revision);
+    assert(snapshot.wifi_sta[2].enable == (revision % 2 == 0));
+    assert(strcmp(snapshot.wifi_sta[2].wifi_ssid, revision % 2 == 0 ? "Long-network-name" : "B") == 0);
+    assert(strcmp(snapshot.trk_comment, revision % 2 == 0 ? "Long tracker comment" : "B") == 0);
+}
+
+struct Producer
+{
+    std::atomic<bool> finished{false};
+    std::atomic<bool> result{false};
+    std::thread thread;
+
+    explicit Producer(unsigned revision) : thread([this, revision] {
+        Edit edit;
+        assert(edit);
+        setRevision(revision);
+        result = edit.save();
+        assert(!edit);
+        finished = true;
+    })
+    {
+    }
+
+    void join(bool expected)
+    {
+        thread.join();
+        assert(finished && result == expected);
+    }
+};
+
+static void setWrite(unsigned revision, bool result)
+{
+    writeBackend = [=](const Configuration &snapshot) {
+        assertRevision(snapshot, revision);
+        return result;
+    };
+}
+
+static void testLoopSavesDirectly()
+{
+    unsigned before = writes;
+    {
+        Edit edit;
+        assert(edit);
+        setRevision(100);
+        setWrite(100, true);
+        assert(edit.save());
+        assert(!edit);
+        assert(!edit.save());
+        edit.unlock();
+    }
+    assert(writes == before + 1);
+
+    // A failed write must be returned to the caller.
+    setWrite(100, false);
+    assert(!save());
+    assert(writes == before + 2);
+    service();
+    assert(writes == before + 2);
+
+    {
+        Edit edit;
+        assert(edit);
+        setRevision(101);
+        edit.unlock();
+        edit.unlock();
+        assert(!edit && !edit.save());
+    }
+    setWrite(101, true);
+    assert(save());
+    assert(writes == before + 3);
+}
+
+// Hold an edit until the service opportunity has passed. A synchronously
+// blocking service would deadlock this caller, caught by the test timeout.
+struct EditHolder
+{
+    std::mutex mutex;
+    std::condition_variable changed;
+    bool holding = false;
+    bool release = false;
+    std::thread thread;
+
+    EditHolder() : thread([this] {
+        Edit edit;
+        assert(edit);
+        std::unique_lock<std::mutex> lock(mutex);
+        holding = true;
+        changed.notify_all();
+        changed.wait(lock, [&] { return release; });
+    })
+    {
+        std::unique_lock<std::mutex> lock(mutex);
+        changed.wait(lock, [&] { return holding; });
+    }
+
+    void join()
+    {
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            release = true;
+            changed.notify_all();
+        }
+        thread.join();
+    }
+};
+
+static void testIdleContention()
+{
+    const unsigned before = writes;
+    EditHolder holder;
+    service();
+    assert(writes == before);
+    holder.join();
+}
+
+static void testPendingContention()
+{
+    const unsigned before = writes;
+    Producer producer(150);
+    mock::waitFor(&StaticSemaphore_t::finiteWaiting);
+    EditHolder holder;
+    service();
+    assert(writes == before && !producer.finished);
+    holder.join();
+
+    setWrite(150, true);
+    service();
+    producer.join(true);
+    assert(writes == before + 1);
+}
+
+static void testWorkerSaveFunction()
+{
+    const unsigned before = writes;
+    {
+        Edit edit;
+        assert(edit);
+        setRevision(160);
+    }
+    bool saved = false;
+    std::thread producer([&] { saved = save(); });
+    mock::waitFor(&StaticSemaphore_t::finiteWaiting);
+
+    // loopTask must refuse its own save while the worker owns the slot.
+    assert(!save());
+    assert(writes == before);
+    setWrite(160, true);
+    service();
+    producer.join();
+    assert(saved && writes == before + 1);
+}
+
+static void testSnapshotAndSecondProducer()
+{
+    const unsigned before = writes;
+    Producer first(200);
+    mock::waitFor(&StaticSemaphore_t::finiteWaiting);
+    assert(!first.finished && !pauseIfIdle());
+
+    // A non-loop task cannot take over the file writer.
+    std::thread incorrectReceiver(service);
+    incorrectReceiver.join();
+    assert(writes == before && !first.finished);
+
+    Producer rejectedBeforeClaim(201);
+    rejectedBeforeClaim.join(false);
+
+    writeBackend = [&](const Configuration &snapshot) {
+        assertRevision(snapshot, 200);
+        assert(!pauseIfIdle());
+        Producer rejectedDuringWrite(203);
+        rejectedDuringWrite.join(false);
+        assertRevision(snapshot, 200);
+        assertRevision(config, 203);
+        assert(!first.finished);
+        return true;
+    };
+    mock::set(&StaticSemaphore_t::deferSignal, true);
+    service();
+    mock::waitFor(&StaticSemaphore_t::signalReceived);
+    assert(!first.finished && !pauseIfIdle());
+
+    Producer rejectedBeforeCollection(204);
+    rejectedBeforeCollection.join(false);
+    mock::set(&StaticSemaphore_t::deferSignal, false);
+    first.join(true);
+    assert(writes == before + 1);
+
+    writeBackend = {};
+    service();
+    assert(writes == before + 1);
+}
+
+static void testTimeoutBeforeClaim()
+{
+    const unsigned before = writes;
+    Producer producer(301);
+    mock::waitFor(&StaticSemaphore_t::finiteWaiting);
+    mock::expire();
+    producer.join(false);
+    service();
+    assert(writes == before);
+
+    setWrite(302, true);
+    Producer retry(302);
+    mock::waitFor(&StaticSemaphore_t::finiteWaiting);
+    assert(!retry.finished);
+    service();
+    retry.join(true);
+    assert(writes == before + 1);
+}
+
+static void testTimeoutWhileWriting(bool saved)
+{
+    const unsigned before = writes;
+    Producer producer(400);
+    mock::waitFor(&StaticSemaphore_t::finiteWaiting);
+    writeBackend = [&](const Configuration &snapshot) {
+        assertRevision(snapshot, 400);
+        mock::expire();
+        mock::waitFor(&StaticSemaphore_t::infiniteWaiting);
+        assert(!producer.finished && !pauseIfIdle());
+        return saved;
+    };
+    service();
+    producer.join(saved);
+    assert(writes == before + 1);
+}
+
+static void testTimeoutRacesWithCompletion(bool saved)
+{
+    const unsigned before = writes;
+    Producer producer(501);
+    mock::waitFor(&StaticSemaphore_t::finiteWaiting);
+    mock::expire(true);
+    mock::waitFor(&StaticSemaphore_t::expired);
+
+    // The timed take has failed, but the task has not entered cancel yet.
+    setWrite(501, saved);
+    service();
+    assert(!producer.finished && !pauseIfIdle());
+    mock::set(&StaticSemaphore_t::deferTimeout, false);
+    producer.join(saved);
+    assert(writes == before + 1);
+
+    // A stale token would make the next pending call return prematurely.
+    Producer next(502);
+    mock::waitFor(&StaticSemaphore_t::finiteWaiting);
+    assert(!next.finished);
+    mock::expire();
+    next.join(false);
+    service();
+    assert(writes == before + 1);
+
+    setWrite(503, true);
+    Producer retry(503);
+    mock::waitFor(&StaticSemaphore_t::finiteWaiting);
+    service();
+    retry.join(true);
+    assert(writes == before + 2);
+}
+
+static void testPauseAndResume()
+{
+    const unsigned before = writes;
+    assert(pauseIfIdle());
+    assert(!pauseIfIdle());
+    Producer rejected(600);
+    rejected.join(false);
+
+    {
+        Edit edit;
+        assert(edit);
+        setRevision(601);
+        assert(!edit.save());
+    }
+    assert(!save());
+    service();
+    assert(writes == before);
+    assert(resume());
+    assert(!resume());
+
+    setWrite(601, true);
+    assert(save());
+    assert(writes == before + 1);
+}
+
+int main(int argc, char **argv)
+{
+    assert(argc == 2);
+    const char *mode = argv[1];
+    loopTask = std::this_thread::get_id();
+
+    {
+        Edit uninitialized;
+        assert(!uninitialized);
+        assert(!uninitialized.save());
+        assert(!save());
+        service();
+    }
+    failPsram = strcmp(mode, "fallback") == 0 || strcmp(mode, "no_slot") == 0;
+    failInternal = strcmp(mode, "no_slot") == 0;
+    mock::failMutex = strcmp(mode, "no_mutex") == 0;
+    mock::failCompletion = strcmp(mode, "no_completion") == 0;
+
+    const bool unavailable = failInternal || mock::failMutex || mock::failCompletion;
+    assert(initialize() == !unavailable);
+    constexpr size_t slotAlignment = alignof(SaveSlot<Configuration>);
+    if (psramAllocations)
+        assert(psramAlignment == slotAlignment);
+    if (internalAllocations)
+        assert(internalAlignment == slotAlignment);
+
+    if (unavailable)
+    {
+        {
+            Edit edit;
+            assert(static_cast<bool>(edit) == !mock::failMutex);
+            if (edit)
+                setRevision(1);
+            assert(!edit.save());
+        }
+        assert(!save());
+        service();
+        assert(writes == 0);
+        assert(pauseIfIdle());
+        assert(resume());
+    }
+    else
+    {
+        const unsigned allocations = psramAllocations + internalAllocations;
+#ifdef BOARD_HAS_PSRAM
+        assert(psramAllocations == 1);
+        assert(internalAllocations == static_cast<unsigned>(failPsram));
+#else
+        assert(psramAllocations == 0 && internalAllocations == 1);
+#endif
+        testLoopSavesDirectly();
+        testIdleContention();
+        testPendingContention();
+        testWorkerSaveFunction();
+        testSnapshotAndSecondProducer();
+        testTimeoutBeforeClaim();
+        testTimeoutWhileWriting(true);
+        testTimeoutWhileWriting(false);
+        testTimeoutRacesWithCompletion(true);
+        testTimeoutRacesWithCompletion(false);
+        testPauseAndResume();
+        assert(psramAllocations + internalAllocations == allocations);
+    }
+
+    printf("Configuration persistence adapter tests passed, SOC_UART_NUM=%d, %s, config=%zu bytes\n",
+           SOC_UART_NUM, mode, sizeof(Configuration));
+}
