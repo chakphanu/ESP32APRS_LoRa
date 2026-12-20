@@ -24,7 +24,9 @@
 #include "aprs/packet.h"
 #include "aprs/history.h"
 #include "aprs/packet_type.h"
-#include "digi_history.h"
+#include "aprs/rx.h"
+#include "aprs/tx.h"
+#include "app/statistics.h"
 #include "weather.h"
 // #include "EEPROM.h"
 
@@ -57,12 +59,6 @@
 #define DST_SEC ((DST_MN) * 60)
 
 #define FORMAT_SPIFFS_IF_FAILED true
-
-#ifdef BOARD_HAS_PSRAM
-#define PKGTXSIZE 10
-#else
-#define PKGTXSIZE 5
-#endif
 
 #define LOG_NONE 0
 #define LOG_TRACKER (1 << 0)
@@ -224,30 +220,6 @@ typedef struct igateTLM_struct
 	uint8_t DROP;
 } igateTLMType;
 
-typedef struct rxPkgStruct
-{
-	AX25Body body;
-	rfRxInfoType rf;
-} rxPkgType;
-
-typedef struct statisticStruct
-{
-	uint32_t allCount;
-	uint32_t tncCount;
-	uint32_t isCount;
-	uint32_t locationCount;
-	uint32_t wxCount;
-	uint32_t digiCount;
-	uint32_t errorCount;
-	uint32_t dropCount;
-	uint32_t rf2inet;
-	uint32_t inet2rf;
-	uint32_t txCount;
-	uint32_t rxCount;
-} statusType;
-
-extern statusType status;
-
 typedef struct digiTLM_struct
 {
 	unsigned int Sequence;
@@ -271,20 +243,6 @@ typedef struct dataTLM_struct
 	uint8_t A5;
 	uint8_t BITS;
 } dataTLMType;
-
-typedef struct txQueue_struct
-{
-	uint8_t Channel; // Pending destinations. Zero means the slot is free.
-	DigiKey digi;
-	uint32_t timeStamp;
-	uint32_t Delay;
-	size_t length;
-	char Info[300];
-} txQueueType;
-
-#define RF_CHANNEL (1 << 0)
-#define INET_CHANNEL (1 << 1)
-#define RF2_CHANNEL (1 << 2)
 
 // ESP-IDF's xTaskCreate*() takes the stack depth in BYTES (vanilla FreeRTOS
 // uses words), so the old "Stack size in words" comments were wrong. Values are
@@ -407,7 +365,6 @@ void printTime();
 // bool powerStatus();
 //bool waitResponse(String &data, String rsp = "\r\n", uint32_t timeout = 1000);
 //String sendIsAckMsg(String toCallSign, char *msgId);
-bool pkgTxPush(const char *info, size_t len, int dly, uint8_t Ch, const DigiKey *digi = nullptr);
 //bool pkgTxUpdate(const char *info, int delay);
 void dispWindow(String line, uint8_t mode, bool filter);
 void dispTxWindow(txDisp txs);

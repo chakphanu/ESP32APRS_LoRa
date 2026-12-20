@@ -7,24 +7,35 @@
 #include "AX25.h"
 #include "KISS.h"
 #include "CRC-CCIT.h"
-#include "radio/rx_info.h"
-#include "packet.inc"
+#include "aprs/rx_internal.h"
+#include "app/statistics.h"
+#include <freertos/queue.h>
 
 unsigned masked;
 static AX25Ctx AX25;
 rfRxInfoType pollRx{1, -85.5f, 5.5f, -120};
-static struct { unsigned rxCount, dropCount, allCount; } status;
+statusType status;
 static std::deque<rxPkgType> records;
-static auto *rxQueue = &records;
-constexpr int pdPASS = 1;
-static int xQueueSend(std::deque<rxPkgType> *q, const rxPkgType *pkg, int wait)
+QueueHandle_t xQueueCreateStatic(UBaseType_t depth, size_t size, uint8_t *storage, StaticQueue_t *control)
+{
+    assert(depth == 5 && size == sizeof(rxPkgType) && storage && control);
+    return &records;
+}
+int xQueueSend(QueueHandle_t q, const rxPkgType *pkg, int wait)
 {
     assert(!masked && !wait);
     if (q->size() == 5) return 0;
     q->push_back(*pkg);
     return pdPASS;
 }
-#include "callback.inc"
+int xQueueReceive(QueueHandle_t q, rxPkgType *pkg, int wait)
+{
+    assert(!masked && !wait);
+    if (q->empty()) return 0;
+    *pkg = q->front();
+    q->pop_front();
+    return pdPASS;
+}
 
 using Bytes = std::vector<uint8_t>;
 static KissParser uart, bt;
@@ -105,8 +116,8 @@ static void check(const std::string &original, const std::string &expected,
                   unsigned channel = 1, bool fullPath = false)
 {
     assert(!records.empty());
-    auto entry = records.front();
-    records.pop_front();
+    rxPkgType entry;
+    assert(receiveRxPacket(entry));
     assert(entry.rf.rfch == channel);
     if (!channel)
         assert(!entry.rf.rssi && !entry.rf.snr && !entry.rf.freqErr);
@@ -194,10 +205,9 @@ static void checkInterleaved()
 
 int main()
 {
-    rxQueue = nullptr;
     receive(">No queue");
     assert(status.dropCount == 1 && records.empty());
-    rxQueue = &records;
+    initRxQueue();
     receive(">Signal ?RSSI ?SNR ?FREQ");
     pollRx.rfch = 2;
     pollRx.rssi = -61.0f;

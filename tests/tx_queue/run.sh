@@ -8,21 +8,18 @@ trap 'rm -rf "$build"' EXIT
 export TMPDIR="$build"
 
 # Compile the application queue and RF2 handoff without Arduino or a board.
-sed -n '/^typedef struct txQueue_struct$/,/^#define RF2_CHANNEL /p' \
-    "$root/include/main.h" > "$build/queue.h"
-sed -n '/^static DigiHistory digiHistory;/,$p' \
-    "$root/src/aprs/tx.inc" > "$build/queue.inc"
 sed -n '/^static SemaphoreHandle_t tx2Mutex/,/^#endif/{ /^#endif/!p; }' \
     "$root/lib/LibAPRS_LoRa/LibAPRS.cpp" > "$build/rf2.inc"
 
 for slots in 5 10; do
     for radio in single dual; do
-        flags=(-DPKGTXSIZE="$slots")
+        flags=()
+        if [[ $slots == 10 ]]; then flags+=(-DBOARD_HAS_PSRAM); fi
         if [[ $radio == dual ]]; then flags+=(-DRF2); fi
         "${CXX:-g++}" -std=gnu++17 -O1 -pthread -fsanitize=address,undefined \
             -fno-omit-frame-pointer -fno-sanitize-recover=all -no-pie \
-            -I"$build" -I"$here" -I"$root/include" -I"$root/lib/LibAPRS_LoRa" \
-            "${flags[@]}" "$here/check.cpp" -o "$build/check"
+            -I"$build" -I"$here/mock" -I"$root/include" -I"$root/src" -I"$root/lib/LibAPRS_LoRa" \
+            "${flags[@]}" "$here/check.cpp" "$root/src/aprs/tx.cpp" -o "$build/check"
         timeout 15 "$build/check"
     done
 done

@@ -1,8 +1,12 @@
-txQueueType *txQueue;
-static StaticSemaphore_t txQueueLock;
-static const SemaphoreHandle_t txQueueMutex = xSemaphoreCreateMutexStatic(&txQueueLock);
+#include "tx_internal.h"
+#include "app/statistics.h"
+#include "board/power_state.h"
+#include "config.h"
+#include "network/aprs_is.h"
+#include <LibAPRSesp.h>
+#include <NetworkUdp.h>
 
-static DigiHistory digiHistory;
+extern NetworkUDP aprsUDP;
 
 // Called by the poll task before it releases the RF1 transmit slot.
 void aprs_tx_callback(bool success)
@@ -14,7 +18,7 @@ void aprs_tx_callback(bool success)
 
 // Only taskAPRS consumes or cancels entries. Replace a waiting copy using
 // the updated path, but do not repeat an in-flight or recently sent packet.
-static bool suppressDigi(const AX25Msg &packet, const DigiKey &key)
+bool suppressDigi(const AX25Msg &packet, const DigiKey &key)
 {
     if (!txQueue || !key.length)
         return true;
@@ -40,7 +44,7 @@ static bool suppressDigi(const AX25Msg &packet, const DigiKey &key)
 
 // A slot can be reused as soon as the radio has copied its frame. Keep
 // power management awake through CAD and transmission after that handoff.
-static bool txIdle()
+bool txIdle()
 {
     xSemaphoreTake(txQueueMutex, portMAX_DELAY);
     bool idle = true;
@@ -125,14 +129,14 @@ static bool sendQueuedInternet(const txQueueType &entry)
     }
     else
     {
-        if (!aprsClient.writeLine(entry.Info, entry.length))
+        if (!aprsWriteLine(entry.Info, entry.length))
             return false;
     }
     log_d("TX->INET: %s", entry.Info);
     return true;
 }
 
-static void pkgTxSend()
+void pkgTxSend()
 {
     static uint32_t lastRfTxTime = 0;
 #ifdef RF2
@@ -166,7 +170,7 @@ static void pkgTxSend()
         if (!config.igate_en)
             pending &= ~INET_CHANNEL;
         // Preserve RF-first ordering for packets routed to both outputs.
-        if ((pending & INET_CHANNEL) && !(pending & RF_CHANNEL) && aprsClient.connected())
+        if ((pending & INET_CHANNEL) && !(pending & RF_CHANNEL) && aprsUplinkActive())
         {
             if (sendQueuedInternet(entry))
                 pending &= ~INET_CHANNEL;

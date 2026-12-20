@@ -1,6 +1,27 @@
+#include "rx_internal.h"
+#include "app/statistics.h"
+#include <freertos/queue.h>
+
 static QueueHandle_t rxQueue = nullptr;
 
 uint8_t *packetData;
+
+void initRxQueue()
+{
+    // RF polling, serial and Bluetooth KISS enqueue validated raw bodies.
+    static constexpr UBaseType_t rxDepth = 5;
+    static StaticQueue_t rxControl;
+    static uint8_t rxStorage[rxDepth * sizeof(rxPkgType)];
+    rxQueue = xQueueCreateStatic(rxDepth, sizeof(rxPkgType), rxStorage, &rxControl);
+    if (!rxQueue)
+        log_e("RX packet queue unavailable");
+}
+
+bool receiveRxPacket(rxPkgType &packet)
+{
+    return rxQueue && xQueueReceive(rxQueue, &packet, 0) == pdPASS;
+}
+
 // Both AX.25 decoders run in task context. Each hook identifies its own source.
 static void queueRxMessage(const AX25FrameView &frame, const rfRxInfoType &rf)
 {
@@ -30,7 +51,7 @@ void aprs_msg_callback(const AX25FrameView &frame)
 
 // Expand optional requests only in the application copy. Rebuild from the
 // original body if any expansion fails after an earlier one succeeded.
-static void prepareRxMessage(AX25Msg &msg, const rxPkgType &packet)
+void prepareRxMessage(AX25Msg &msg, const rxPkgType &packet)
 {
     ax25_unpack(msg, packet.body);
     if (!packet.rf.rfch || !msg.len ||

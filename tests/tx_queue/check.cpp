@@ -9,25 +9,16 @@
 #include <string>
 #include <thread>
 #include <vector>
-#include "digi_history.h"
-#include "queue.h"
+#include "aprs/tx_internal.h"
+#include "app/statistics.h"
+#include "config.h"
+#include "network/aprs_is.h"
+#include "NetworkUdp.h"
+#include "LibAPRSesp.h"
 
-#define RF_MODE_AIS 3
-#define portMAX_DELAY UINT32_MAX
-#define log_w(...) ((void)0)
-#define pdTRUE true
-#define pdMS_TO_TICKS(ms) (ms)
-using SemaphoreHandle_t = std::mutex *;
 static std::mutex queueLock;
-static SemaphoreHandle_t txQueueMutex = &queueLock;
-static bool xSemaphoreTake(SemaphoreHandle_t lock, uint32_t wait)
-{
-    if (!wait)
-        return lock->try_lock();
-    lock->lock();
-    return true;
-}
-static void xSemaphoreGive(SemaphoreHandle_t lock) { lock->unlock(); }
+const SemaphoreHandle_t txQueueMutex = &queueLock;
+DigiHistory digiHistory;
 
 #ifdef RF2
 static SemaphoreHandle_t xSemaphoreCreateMutex()
@@ -36,19 +27,19 @@ static SemaphoreHandle_t xSemaphoreCreateMutex()
     return &radioLock;
 }
 #include "rf2.inc"
-static void APRS_sendTNC2Pkt2(uint8_t *data, size_t len)
+void APRS_sendTNC2Pkt2(uint8_t *data, size_t len)
 {
     assert(tx2Enqueue(data, len));
 }
 #endif
 
 static std::atomic<uint32_t> tick{3000};
-static uint32_t millis() { return tick.load(); }
-static uint32_t timeSleep;
+uint32_t millis() { return tick.load(); }
+long timeSleep;
 std::atomic<bool> ax25_stateTx{false};
 static bool rejectEncode;
 static std::vector<std::string> rf;
-static void APRS_sendTNC2Pkt(uint8_t *data, size_t len)
+void APRS_sendTNC2Pkt(uint8_t *data, size_t len)
 {
     assert(!ax25_stateTx);
     if (!rejectEncode)
@@ -58,43 +49,14 @@ static void APRS_sendTNC2Pkt(uint8_t *data, size_t len)
     }
 }
 
-struct Socket
-{
-    bool up = true;
-    std::string output;
-    bool connected() const { return up; }
-    size_t remaining = SIZE_MAX;
-    void stop() { up = false; }
-    size_t write(const char *buf, size_t n)
-    {
-        if (!up) return 0;
-        if (n > remaining) n = remaining;
-        remaining -= n;
-        output.append(buf, n);
-        return n;
-    }
-    size_t write(const char *buf) { return write(buf, strlen(buf)); }
-    size_t write(const uint8_t *buf, size_t n) { return write(reinterpret_cast<const char *>(buf), n); }
-    bool writeLine(const char *buf, size_t n)
-    {
-        if (write(buf, n) == n && write("\r\n") == 2) return true;
-        stop();
-        return false;
-    }
-    bool beginPacket(const char *, int) const { return up; }
-    int endPacket() const { return up; }
-};
-static Socket aprsClient, aprsUDP;
-static struct { unsigned txCount, dropCount; } status;
-static struct {
-    bool igate_en = true, rf_en = true, rf1_en = true, trk_en = false;
-    int rf_mode = 1, rf1_mode = 1, aprs_port = 14580;
-    unsigned tx_timeslot = 2000;
-} config;
+static Socket aprsClient;
+NetworkUDP aprsUDP;
+bool aprsUplinkActive() { return aprsClient.connected(); }
+bool aprsWriteLine(const char *data, size_t length) { return aprsClient.writeLine(data, length); }
+statusType status;
+Configuration config;
 static txQueueType slots[PKGTXSIZE]{};
-static txQueueType *txQueue = slots;
-
-#include "queue.inc"
+txQueueType *txQueue = slots;
 
 static const std::string line = "HS5TQA-1>APRS-2,WIDE1-1:>On air";
 static bool push(const std::string &text, uint8_t dest = RF_CHANNEL,

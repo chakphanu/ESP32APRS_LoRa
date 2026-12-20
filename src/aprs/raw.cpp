@@ -1,3 +1,6 @@
+#include "aprs/history.h"
+#include <string.h>
+
 uint8_t gwRaw[PKGLISTSIZE][66];
 uint8_t gwRawSize[PKGLISTSIZE];
 int gwRaw_count = 0, gwRaw_idx_rd = 0, gwRaw_idx_rw = 0;

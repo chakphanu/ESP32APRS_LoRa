@@ -22,6 +22,8 @@
 #include "aprs/packet_type.h"
 #include "aprs/encoding.h"
 #include "aprs/history_storage.h"
+#include "aprs/rx_internal.h"
+#include "aprs/tx_internal.h"
 #include "millis_timer.h"
 #include <LibAPRSesp.h>
 #include <limits.h>
@@ -430,7 +432,11 @@ statusType status;
 // RTC_DATA_ATTR igateTLMType igateTLM;
 RTC_DATA_ATTR dataTLMType systemTLM;
 
-#include "aprs/tx.inc"
+txQueueType *txQueue;
+static StaticSemaphore_t txQueueLock;
+const SemaphoreHandle_t txQueueMutex = xSemaphoreCreateMutexStatic(&txQueueLock);
+
+DigiHistory digiHistory;
 
 RTC_DATA_ATTR double LastLat, LastLng;
 RTC_DATA_ATTR time_t lastTimeStamp;
@@ -569,8 +575,6 @@ const char *lastTitle = "LAST HEARD";
 
 fw::TaskMutex fw::aprs::historyMutex;
 
-#include "aprs/rx.inc"
-
 void printTime()
 {
     struct tm tmstruct;
@@ -583,8 +587,6 @@ void printTime()
     Serial.print(tmstruct.tm_sec);
     Serial.print("]");
 }
-
-#include "aprs/raw.inc"
 
 long oledSleepTimeout = 0;
 bool showDisp = false;
@@ -625,13 +627,7 @@ bool AFSKInitAct = false;
 static MillisTimer maintenanceTimer;
 void setup()
 {
-    // RF polling, serial and Bluetooth KISS enqueue validated raw bodies.
-    static constexpr UBaseType_t rxDepth = 5;
-    static StaticQueue_t rxControl;
-    static uint8_t rxStorage[rxDepth * sizeof(rxPkgType)];
-    rxQueue = xQueueCreateStatic(rxDepth, sizeof(rxPkgType), rxStorage, &rxControl);
-    if (!rxQueue)
-        log_e("RX packet queue unavailable");
+    initRxQueue();
 
     i2c0_mutex = xSemaphoreCreateMutex();
     i2c1_mutex = xSemaphoreCreateMutex();
@@ -2768,7 +2764,7 @@ void taskAPRS(void *pvParameters)
         // LOAD DATA incomming
         bool newIGatePkg = false;
         bool newDigiPkg = false;
-        if (rxPkgType inPkg; rxQueue && xQueueReceive(rxQueue, &inPkg, 0) == pdPASS)
+        if (rxPkgType inPkg; receiveRxPacket(inPkg))
         {
             prepareRxMessage(incomingPacket, inPkg);
             const rfRxInfoType rxInfo = inPkg.rf;
@@ -3421,7 +3417,7 @@ void taskAPRS(void *pvParameters)
                             pushTxDisp(TXCH_DIGI, "DIGI REPEAT", sts);
 #endif
                         }
-                        else if (tnc2.length() < sizeof(txQueue[0].Info))
+                        else if (tnc2.length() < sizeof(txQueueType::Info))
                             status.dropCount++;
                     }
                 }

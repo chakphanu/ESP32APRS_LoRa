@@ -158,3 +158,4 @@ bool aprsFeedActive() { return aprsClient.receiving(); }
 bool aprsUplinkActive() { return aprsClient.connected(); }
 void aprsDisconnect() { aprsClient.stop(); }
 bool aprsWriteLine(const char *text) { return aprsClient.writeLine(text); }
+bool aprsWriteLine(const char *data, size_t len) { return aprsClient.writeLine(data, len); }
