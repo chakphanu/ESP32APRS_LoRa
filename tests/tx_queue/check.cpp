@@ -81,7 +81,44 @@ static void pollAfter(uint32_t ms = 4000)
 static void testQueue()
 {
     assert(txIdle() && !push(line, 0) && !push("no header"));
-    assert(!push(std::string(300, '>')));
+    std::string maxFrame = "HS5TQA-1>APRS-2,WIDE1-1,WIDE2-2,TEST01-1,TEST02-2,TEST03-3:>Queue capacity ";
+    maxFrame.resize(298, 'A');
+    maxFrame += 'Z';
+    assert(maxFrame.size() == 299);
+    assert(maxFrame.size() - maxFrame.find(':') - 1 <= AX25_MAX_INFO_LEN);
+    assert(!push(maxFrame + "B") && txIdle());
+
+    // Free slots may contain old bytes, including the final terminator position.
+    for (auto &slot : slots)
+        memset(slot.Info, 'X', sizeof(slot.Info));
+    {
+        std::string input = maxFrame;
+        assert(push(input));
+        input.back() = 'B';
+    }
+    unsigned queued = 0;
+    for (const auto &slot : slots)
+    {
+        if (!slot.Channel)
+            continue;
+        ++queued;
+        assert(slot.Channel == RF_CHANNEL && slot.length == maxFrame.size());
+        assert(!memcmp(slot.Info, maxFrame.data(), maxFrame.size()));
+        assert(slot.Info[maxFrame.size()] == '\0');
+    }
+    assert(queued == 1);
+
+    pollAfter();
+    assert(rf.size() == 1 && rf.front() == maxFrame);
+    finish();
+    assert(txIdle() && push(line));
+    pollAfter();
+    assert(rf.size() == 2 && rf.back() == line);
+    finish();
+    assert(txIdle());
+    rf.clear();
+    tick += 3890;
+
     for (int i = 0; i < 11; ++i)
     {
         assert(push(line + std::to_string(i)));

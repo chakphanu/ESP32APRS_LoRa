@@ -77,28 +77,6 @@ size_t formatTelemetryHeader(const TelemetryAddress &address, bool metadata, cha
     return length;
 }
 
-size_t formatTelemetryFrame(const TelemetryAddress &address, bool metadata, std::string_view body,
-                            char *out, size_t cap)
-{
-    const size_t headerLength = formatTelemetryHeader(address, metadata, out, cap);
-    if (!headerLength)
-        return 0;
-
-    const size_t remaining = cap - headerLength;
-    const size_t suffixLength = metadata ? 1 : 0;
-    if (body.size() >= remaining || suffixLength >= remaining - body.size())
-    {
-        out[0] = '\0';
-        return 0;
-    }
-
-    char *cursor = append(out + headerLength, body);
-    if (metadata)
-        *cursor++ = ' ';
-    *cursor = '\0';
-    return cursor - out;
-}
-
 namespace {
 
 class TelemetryWriter
@@ -201,17 +179,32 @@ size_t formatTelemetryLabels(const TelemetryAddress &address, bool units,
 }
 
 size_t formatTelemetryEqns(const TelemetryAddress &address, const float (&coefficients)[5][3],
-                           char *out, size_t cap)
+                           char *out, size_t cap, const PositionTelemetryChannels *channels)
 {
+    if (channels)
+    {
+        if (out && cap)
+            out[0] = '\0';
+        if (channels->count > telemetryBase91Channels)
+            return 0;
+        for (size_t i = 0; i < channels->count; ++i)
+            if (channels->entries[i].slot >= telemetryBase91Channels)
+                return 0;
+    }
+
     TelemetryWriter writer(address, true, out, cap);
     writer.append("EQNS.");
+    constexpr float identity[] = {0, 1, 0};
     for (size_t i = 0; i < 5; ++i)
     {
+        const float *row = coefficients[i];
+        if (channels)
+            row = i < channels->count ? coefficients[channels->entries[i].slot] : identity;
         for (size_t j = 0; j < 3; ++j)
         {
             if (i || j)
                 writer.append(",");
-            writer.appendCoefficient(coefficients[i][j]);
+            writer.appendCoefficient(row[j]);
         }
     }
     writer.append(" ");

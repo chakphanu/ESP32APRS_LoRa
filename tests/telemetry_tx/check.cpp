@@ -377,14 +377,6 @@ static void seedTlm0Sample()
     systemTLM.BITS = 0x55;
 }
 
-static void expectRawSystemFrame(bool metadata, std::string_view body, const std::string &expected)
-{
-    char frame[sizeof(txQueueType::Info)];
-    CHECK(fw::aprs::formatTelemetryFrame(systemAddress(), metadata, body, frame, sizeof(frame))
-          == expected.size());
-    CHECK(frame == expected);
-}
-
 static Lines tempMetadata(const std::string &prefix)
 {
     return {
@@ -408,7 +400,6 @@ static void testHeader(uint8_t ssid, uint8_t path, const char *metadata, const c
     strcpy(config.tlm0_mycall, "HS5TQA");
     config.tlm0_ssid = ssid;
     config.tlm0_path = path;
-    expectRawSystemFrame(true, "PARM.Temp", metadata);
     const std::string prefix(metadata, strstr(metadata, "PARM.Temp") - metadata);
     setTempMetadata();
     seedTlm0Sample();
@@ -457,8 +448,11 @@ struct HeaderRole
     uint8_t &ssid;
     uint8_t &path;
     char *name;
-    void (*send)(char *, int);
-    int delay;
+    void (*send)(const fw::aprs::PositionTelemetryChannels &);
+    std::array<uint32_t, 3> delays;
+    char (*parm)[5][10];
+    char (*unit)[5][8];
+    float (*eqns)[5][3];
     bool &rf;
     bool &inet;
 #ifdef RF2
@@ -468,25 +462,28 @@ struct HeaderRole
 
 static const HeaderRole headerRoles[] = {
     {"tlm0", config.tlm0_mycall, config.tlm0_ssid, config.tlm0_path, nullptr,
-     nullptr, 0, config.tlm0_2rf, config.tlm0_2inet,
+     nullptr, {}, nullptr, nullptr, nullptr, config.tlm0_2rf, config.tlm0_2inet,
 #ifdef RF2
      config.tlm0_2rf2,
 #endif
     },
     {"tracker", config.trk_mycall, config.trk_ssid, config.trk_path, config.trk_item,
-     sendTelemetry_trk, 5000, config.trk_loc2rf, config.trk_loc2inet,
+     sendTelemetry_trk_metadata, {5000, 10000, 15000}, &config.trk_tlm_PARM, &config.trk_tlm_UNIT,
+     &config.trk_tlm_EQNS, config.trk_loc2rf, config.trk_loc2inet,
 #ifdef RF2
      config.trk_loc2rf2,
 #endif
     },
     {"igate", config.igate_mycall, config.igate_ssid, config.igate_path, config.igate_object,
-     sendTelemetry_igate, 6000, config.igate_loc2rf, config.igate_loc2inet,
+     sendTelemetry_igate_metadata, {3000, 6000, 9000}, &config.igate_tlm_PARM, &config.igate_tlm_UNIT,
+     &config.igate_tlm_EQNS, config.igate_loc2rf, config.igate_loc2inet,
 #ifdef RF2
      config.igate_loc2rf2,
 #endif
     },
     {"digi", config.digi_mycall, config.digi_ssid, config.digi_path, nullptr,
-     sendTelemetry_digi, 16000, config.digi_loc2rf, config.digi_loc2inet,
+     sendTelemetry_digi_metadata, {6000, 11000, 16000}, &config.digi_tlm_PARM, &config.digi_tlm_UNIT,
+     &config.digi_tlm_EQNS, config.digi_loc2rf, config.digi_loc2inet,
 #ifdef RF2
      config.digi_loc2rf2,
 #endif
@@ -521,6 +518,72 @@ static void resetHeaderRoles(uint8_t mask, unsigned occupied = 0, const HeaderRo
     strcpy(config.path[3], "TEST3-3");
 }
 
+static fw::aprs::PositionTelemetryChannels headerChannels(unsigned count)
+{
+    uint8_t sensors[5]{};
+    for (unsigned i = 0; i < count; ++i)
+        sensors[i] = i + 1;
+    return fw::aprs::selectPositionTelemetryChannels(sensors);
+}
+
+static Lines positionMetadata(const std::string &prefix)
+{
+    return {prefix + "PARM.Temp,,,,,,,,,,,, ",
+            prefix + "UNIT.V,,,,,,,,,,,, ",
+            prefix + "EQNS.0,1,0,0,1,0,0,1,0,0,1,0,0,1,0 "};
+}
+
+static void seedPositionMetadata(const HeaderRole &role)
+{
+    strcpy((*role.parm)[0], "Temp");
+    strcpy((*role.unit)[0], "V");
+    for (auto &row : *role.eqns)
+        row[1] = 1;
+}
+
+static void expectPositionMetadata(uint8_t mask, const Lines &expected,
+                                   const std::array<uint32_t, 3> &delays,
+                                   unsigned occupied = 0)
+{
+    unsigned fillers = 0;
+    std::vector<bool> found(expected.size());
+    for (const auto &entry : slots)
+    {
+        if (!entry.Channel) continue;
+        CHECK(entry.length == strlen(entry.Info));
+        if (entry.Info == filler)
+        {
+            ++fillers;
+            CHECK(entry.Channel == INET_CHANNEL && entry.Delay == 0);
+            continue;
+        }
+        CHECK(entry.Channel == mask);
+        const auto it = std::find(expected.begin(), expected.end(), entry.Info);
+        CHECK(it != expected.end());
+        if (it == expected.end()) continue;
+        const size_t i = it - expected.begin();
+        CHECK(!found[i]);
+        found[i] = true;
+        CHECK(entry.Delay == delays[i]);
+        CHECK(entry.timeStamp == nowMs);
+    }
+    CHECK(fillers == occupied);
+    CHECK(std::all_of(found.begin(), found.end(), [](bool value) { return value; }));
+
+    if (!expected.empty())
+    {
+        const auto first = std::find_if(std::begin(slots), std::end(slots),
+            [&](const auto &entry) { return entry.Channel && entry.Info == expected.front(); });
+        CHECK(first != std::end(slots));
+        if (first != std::end(slots))
+        {
+            const size_t start = first - std::begin(slots);
+            for (size_t i = 0; i < expected.size(); ++i)
+                CHECK(slots[(start + i) % PKGTXSIZE].Info == expected[i]);
+        }
+    }
+}
+
 static void testHeaderRoles()
 {
     struct Golden
@@ -542,7 +605,6 @@ static void testHeaderRoles()
         {"1ABC", 15, 16, "AB C", "1ABC-15>APE32L,TEST3-3:", "1ABC-15  ", "AB C     "},
         {"N0SERVICE", 0, 255, "AB CD EFG", "N0SERVICE>APE32L,WIDE1-1:", "N0SERVICE", "AB CD EFG"},
     };
-    char metadata[] = "PARM.Temp";
     char data[] = "T#123,001,002,003,004,005,10101010";
     for (const auto &item : golden)
     {
@@ -557,112 +619,170 @@ static void testHeaderRoles()
             const std::string prefix(item.prefix);
             const char *addressee = role.name ? item.namedAddressee : item.stationAddressee;
             const std::string metadataPrefix = prefix + ":" + addressee + ":";
-            Lines expected{metadataPrefix + "PARM.Temp "};
             if (role.send)
-                role.send(metadata, role.delay);
+            {
+                seedPositionMetadata(role);
+                role.send(headerChannels(1));
+                expectPositionMetadata(supportedChannels, positionMetadata(metadataPrefix), role.delays);
+            }
             else
             {
-                // A fixed-channel report always has all 13 label fields.
-                expectRawSystemFrame(true, metadata, expected.front());
                 setTempMetadata();
                 seedTlm0Sample();
                 sendTelemetry_0_metadata();
                 sendTelemetry_0_data();
-                expected = tempMetadata(metadataPrefix);
+                auto expected = tempMetadata(metadataPrefix);
                 expected.push_back(prefix + data);
+                expectQueued(supportedChannels, expected);
             }
-            expectQueued(supportedChannels, expected, 0, role.delay);
             CHECK(fullWarnings == 0 && formatWarnings == 0 && writeAttempts == 0);
             finishCase();
         }
     }
 }
 
+static void checkExactEqns(const fw::aprs::TelemetryAddress &address, const float (&coefficients)[5][3],
+                           const fw::aprs::PositionTelemetryChannels *channels,
+                           const std::string &expected)
+{
+    std::array<char, sizeof(txQueueType::Info) + 2> storage;
+    char *out = storage.data() + 1;
+    for (size_t cap : {size_t(0), size_t(1), expected.size(), expected.size() + 1})
+    {
+        storage.fill('X');
+        const size_t length = fw::aprs::formatTelemetryEqns(address, coefficients, out, cap, channels);
+        if (cap > expected.size())
+        {
+            CHECK(length == expected.size() && out == expected);
+        }
+        else
+        {
+            CHECK(length == 0);
+            if (cap) CHECK(out[0] == '\0');
+        }
+        CHECK(storage.front() == 'X' && out[cap] == 'X');
+    }
+}
+
 static void testHeaderLimits()
 {
-    const std::string prefix = "N0CALL-1>APE32L::N0CALL-1 :";
-    const size_t bodySize = sizeof(txQueueType::Info) - 1 - prefix.size() - 1;
+    const std::string prefix = std::string("N0CALL-1>APE32L,") + longestPath + "::N0CALL-1 :";
+    std::string eqns = prefix + "EQNS.";
+    for (unsigned i = 0; i < 15; ++i)
+    {
+        if (i) eqns += ',';
+        eqns += "-9998.125";
+    }
+    eqns += ' ';
+    caseName = "TLM0 exact EQNS formatter capacity";
+    resetHeaderRoles(allChannels, 0, &headerRoles[0]);
+    strcpy(config.tlm0_mycall, "N0CALL");
+    config.tlm0_ssid = 1;
+    config.tlm0_path = 13;
+    for (auto &row : config.tlm0_EQNS)
+        for (auto &value : row)
+            value = -9998.125f;
+    checkExactEqns(systemAddress(), config.tlm0_EQNS, nullptr, eqns);
+    char frame[sizeof(txQueueType::Info)];
+    const size_t length = fw::aprs::formatTelemetryEqns(systemAddress(), config.tlm0_EQNS, frame, sizeof(frame));
+    CHECK(length == eqns.size() && frame == eqns);
+    CHECK(pkgTxPush(frame, length, 0, supportedChannels));
+    expectQueued(supportedChannels, {eqns});
+    finishCase();
+
     for (const auto &role : headerRoles)
     {
-        caseName = std::string(role.label) + " complete queue frame then overflow then short";
+        if (!role.send) continue;
+        caseName = std::string(role.label) + " exact formatter capacity, complete queue frame and recovery";
         resetHeaderRoles(allChannels, 0, &role);
         strcpy(role.source, "N0CALL");
         role.ssid = 1;
-        role.path = 0;
-        std::string body = "PARM." + std::string(bodySize - 5, 'A');
-        const std::string exact = prefix + body + " ";
-        if (!role.send)
-        {
-            expectRawSystemFrame(true, body, exact);
-            CHECK(pkgTxPush(exact.data(), exact.size(), 0, supportedChannels));
-            expectQueued(supportedChannels, {exact});
-            char frame[sizeof(txQueueType::Info)];
-            CHECK(fw::aprs::formatTelemetryFrame(systemAddress(), true, body + "B", frame, sizeof(frame)) == 0);
-            CHECK(frame[0] == '\0');
-            expectRawSystemFrame(true, "UNIT.V", prefix + "UNIT.V ");
-            const std::string shortFrame = prefix + "UNIT.V ";
-            CHECK(pkgTxPush(shortFrame.data(), shortFrame.size(), 0, supportedChannels));
-            expectQueued(supportedChannels, {exact, shortFrame});
-            finishCase();
-            continue;
-        }
-        role.send(body.data(), role.delay);
-        CHECK(exact.size() == sizeof(txQueueType::Info) - 1);
-        expectQueued(supportedChannels, {exact}, 0, role.delay);
-        body += "B";
-        role.send(body.data(), role.delay);
-        expectQueued(supportedChannels, {exact}, 0, role.delay);
-        CHECK(formatWarnings == 1);
-        char shortBody[] = "UNIT.V";
-        role.send(shortBody, role.delay);
-        expectQueued(supportedChannels, {exact, prefix + "UNIT.V "}, 0, role.delay);
-        CHECK(fullWarnings == 0 && writeAttempts == 0 && status.dropCount == 7);
+        role.path = 13;
+        for (auto &field : *role.parm)
+            strcpy(field, "123456789");
+        for (auto &field : *role.unit)
+            strcpy(field, "1234567");
+        for (auto &row : *role.eqns)
+            for (auto &value : row)
+                value = -9998.125f;
+        auto expected = positionMetadata(prefix);
+        expected[0] = prefix + "PARM.123456789,123456789,123456789,123456789,123456789,,,,,,,, ";
+        expected[1] = prefix + "UNIT.1234567,1234567,1234567,1234567,1234567,,,,,,,, ";
+        expected[2] = eqns;
+        const auto channels = headerChannels(5);
+        checkExactEqns({role.source, role.ssid, role.path, fw::aprs::getPathView(role.path), {}},
+                       *role.eqns, &channels, eqns);
+        role.send(channels);
+        expectPositionMetadata(supportedChannels, expected, role.delays);
+        CHECK(formatWarnings == 0 && fullWarnings == 0);
+        memset(slots, 0, sizeof(slots));
+        (*role.eqns)[4][2] = std::numeric_limits<float>::quiet_NaN();
+        role.send(headerChannels(5));
+        expected.pop_back();
+        expectPositionMetadata(supportedChannels, expected, role.delays);
+        CHECK(formatWarnings == 1 && fullWarnings == 0);
+        memset(slots, 0, sizeof(slots));
+        strcpy((*role.parm)[0], "");
+        strcpy((*role.unit)[0], "");
+        (*role.eqns)[0][0] = 0;
+        (*role.eqns)[0][1] = 1;
+        (*role.eqns)[0][2] = 0;
+        role.send(headerChannels(1));
+        expected = positionMetadata(prefix);
+        expected[0] = prefix + "PARM." + std::string(12, ',') + " ";
+        expected[1] = prefix + "UNIT." + std::string(12, ',') + " ";
+        expectPositionMetadata(supportedChannels, expected, role.delays);
+        CHECK(formatWarnings == 1 && fullWarnings == 0 && writeAttempts == 0);
         finishCase();
 
-        caseName = std::string(role.label) + " queue full and overflow";
-        resetHeaderRoles(allChannels, PKGTXSIZE, &role);
-        strcpy(role.source, "N0CALL");
-        role.ssid = 1;
-        role.path = 0;
-        role.send(shortBody, role.delay);
-        CHECK(fullWarnings == 1);
-        role.send(body.data(), role.delay);
-        CHECK(fullWarnings == 1 && formatWarnings == 1);
-        expectQueued(supportedChannels, {}, PKGTXSIZE);
-        CHECK(writeAttempts == 0 && status.dropCount == 7);
-        finishCase();
+        for (unsigned occupied : {unsigned(PKGTXSIZE - 2), unsigned(PKGTXSIZE)})
+        {
+            caseName = std::string(role.label) + " partial/full queue " + std::to_string(occupied);
+            resetHeaderRoles(allChannels, occupied, &role);
+            strcpy(role.source, "N0CALL");
+            role.ssid = 1;
+            role.path = 13;
+            seedPositionMetadata(role);
+            role.send(headerChannels(1));
+            expected = positionMetadata(prefix);
+            expected.resize(PKGTXSIZE - occupied);
+            expectPositionMetadata(supportedChannels, expected, role.delays, occupied);
+            CHECK(fullWarnings == 3 - expected.size() && formatWarnings == 0);
+            CHECK(writeAttempts == 0 && status.dropCount == 7);
+            finishCase();
+
+            caseName = std::string(role.label) + " full/partial queue and invalid EQNS";
+            resetHeaderRoles(allChannels, occupied, &role);
+            strcpy(role.source, "N0CALL");
+            role.ssid = 1;
+            role.path = 13;
+            seedPositionMetadata(role);
+            (*role.eqns)[4][2] = std::numeric_limits<float>::quiet_NaN();
+            role.send(headerChannels(5));
+            expected = positionMetadata(prefix);
+            expected.resize(PKGTXSIZE - occupied);
+            expectPositionMetadata(supportedChannels, expected, role.delays, occupied);
+            CHECK(fullWarnings == 2 - expected.size() && formatWarnings == 1);
+            CHECK(writeAttempts == 0 && status.dropCount == 7);
+            finishCase();
+        }
 
         caseName = std::string(role.label) + " station name exceeds the addressee field";
         resetHeaderRoles(allChannels, 0, &role);
         strcpy(role.source, "SERVICE");
         role.ssid = 15;
         role.path = 0;
-        role.send(shortBody, role.delay);
+        seedPositionMetadata(role);
+        role.send(headerChannels(1));
         expectQueued(supportedChannels, {});
-        CHECK(formatWarnings == 1);
+        CHECK(formatWarnings == 3 && fullWarnings == 0);
         finishCase();
     }
-
-    caseName = "T# exact queue frame and overflow";
-    resetHeaderRoles(allChannels, 0, &headerRoles[0]);
-    const std::string dataPrefix = "N0CALL-1>APE32L:";
-    std::string sample = "T#123," + std::string(sizeof(txQueueType::Info) - 1 - dataPrefix.size() - 6, '0');
-    const std::string exact = dataPrefix + sample;
-    CHECK(exact.size() == sizeof(txQueueType::Info) - 1);
-    expectRawSystemFrame(false, sample, exact);
-    CHECK(pkgTxPush(exact.data(), exact.size(), 0, supportedChannels));
-    expectQueued(supportedChannels, {exact});
-    sample += '0';
-    char frame[sizeof(txQueueType::Info)];
-    CHECK(fw::aprs::formatTelemetryFrame(systemAddress(), false, sample, frame, sizeof(frame)) == 0);
-    CHECK(frame[0] == '\0');
-    finishCase();
 }
 
 static void testHeaderMasks()
 {
-    char body[] = "PARM.Temp";
-    const std::string expected = "N0CALL-1>APE32L-4::N0CALL-1 :PARM.Temp ";
+    const std::string header = "N0CALL-1>APE32L-4::N0CALL-1 :";
     for (const auto &role : headerRoles)
     {
         for (uint8_t mask = 0; mask <= allChannels; ++mask)
@@ -673,17 +793,18 @@ static void testHeaderMasks()
             role.ssid = 1;
             role.path = 4;
             const uint8_t supported = mask & supportedChannels;
-            Lines lines{expected};
             if (role.send)
-                role.send(body, role.delay);
+            {
+                seedPositionMetadata(role);
+                role.send(headerChannels(1));
+                expectPositionMetadata(supported, supported ? positionMetadata(header) : Lines{}, role.delays);
+            }
             else
             {
-                expectRawSystemFrame(true, body, expected);
                 setTempMetadata();
                 sendTelemetry_0_metadata();
-                lines = tempMetadata("N0CALL-1>APE32L-4::N0CALL-1 :");
+                expectQueued(supported, supported ? tempMetadata(header) : Lines{});
             }
-            expectQueued(supported, supported ? lines : Lines{}, 0, role.delay);
             CHECK(fullWarnings == 0 && formatWarnings == 0 && writeAttempts == 0);
             finishCase();
         }
@@ -821,34 +942,36 @@ static void testPathLookup()
 
 static void testFormatterBuffer()
 {
-    using fw::aprs::formatTelemetryFrame;
     using fw::aprs::formatTelemetryHeader;
+    using fw::aprs::formatTelemetryLabels;
     const fw::aprs::TelemetryAddress address{"N0CALL", 1, 5, "TRACE1-1", "AB C"};
     const std::string header = "N0CALL-1>APE32L,TRACE1-1::AB C     :";
-    const std::string first = "PARM." + std::string(100, 'A');
-    const std::string second = "UNIT.V";
-    const std::string expected = header + second + " ";
+    std::string_view fields[13];
+    std::fill(std::begin(fields), std::end(fields), "123456789");
+    const std::string first = header + "PARM.123456789,123456789,123456789,123456789,123456789,123456789,123456789,123456789,123456789,123456789,123456789,123456789,123456789 ";
+    const std::string second = header + "UNIT.V,,,,,,,,,,,, ";
     std::array<char, sizeof(txQueueType::Info) + 2> storage;
     char *out = storage.data() + 1;
     constexpr size_t capacity = sizeof(txQueueType::Info);
     constexpr char canary = 'X';
     caseName = "metadata formatter reuses caller buffer";
     storage.fill(canary);
-    CHECK(formatTelemetryFrame(address, true, first, out, capacity) == header.size() + first.size() + 1);
-    CHECK(out == header + first + " ");
-    CHECK(formatTelemetryFrame(address, true, second, out, capacity) == expected.size());
-    CHECK(out == expected);
-    CHECK(formatTelemetryFrame(address, true, second, out, expected.size()) == 0);
+    CHECK(formatTelemetryLabels(address, false, fields, out, capacity) == first.size());
+    CHECK(out == first);
+    std::fill(std::begin(fields), std::end(fields), "");
+    fields[0] = "V";
+    CHECK(formatTelemetryLabels(address, true, fields, out, capacity) == second.size());
+    CHECK(out == second);
+    CHECK(formatTelemetryLabels(address, true, fields, out, second.size()) == 0);
     CHECK(out[0] == '\0');
-    CHECK(formatTelemetryFrame(address, true, second, out, capacity) == expected.size());
-    CHECK(out == expected);
+    CHECK(formatTelemetryLabels(address, true, fields, out, capacity) == second.size());
+    CHECK(out == second);
     CHECK(storage.front() == canary && storage.back() == canary);
     finishCase();
 
     for (bool metadata : {false, true})
     {
         const std::string expectedHeader = metadata ? header : "N0CALL-1>APE32L,TRACE1-1:";
-        const std::string line = expectedHeader + second + (metadata ? " " : "");
         caseName = metadata ? "metadata exact header capacity" : "data exact header capacity";
         for (size_t cap : {size_t(0), size_t(1), expectedHeader.size(), expectedHeader.size() + 1})
         {
@@ -858,25 +981,6 @@ static void testFormatterBuffer()
             {
                 CHECK(length == expectedHeader.size());
                 CHECK(out == expectedHeader);
-            }
-            else
-            {
-                CHECK(length == 0);
-                if (cap) CHECK(out[0] == '\0');
-            }
-            CHECK(storage.front() == canary && out[cap] == canary);
-        }
-        finishCase();
-
-        caseName = metadata ? "metadata exact frame capacity" : "data exact frame capacity";
-        for (size_t cap : {size_t(0), size_t(1), line.size(), line.size() + 1})
-        {
-            storage.fill(canary);
-            const size_t length = formatTelemetryFrame(address, metadata, second, out, cap);
-            if (cap > line.size())
-            {
-                CHECK(length == line.size());
-                CHECK(out == line);
             }
             else
             {
@@ -960,18 +1064,24 @@ struct RoleFixture
     const char *metadataHeader;
     uint8_t mask;
     std::array<uint32_t, 3> metadataDelay;
+    char (&parm)[5][10];
+    char (&unit)[5][8];
+    float (&eqns)[5][3];
 };
 
 static const RoleFixture roles[] = {
     {"tracker", "", TLM_SEQ, trkTlmInvCount, config.trk_tlm_interval,
      config.trk_tlm_sensor, config.trk_tlm_precision, config.trk_tlm_offset, config.trk_tlm_avg,
-     tickTracker, "N0TRK>APE32L::N0TRK    :", RF_CHANNEL, {5000, 10000, 15000}},
+     tickTracker, "N0TRK>APE32L::N0TRK    :", RF_CHANNEL, {5000, 10000, 15000},
+     config.trk_tlm_PARM, config.trk_tlm_UNIT, config.trk_tlm_EQNS},
     {"igate", "POS", IGATE_TLM_SEQ, igateTlmInvCount, config.igate_tlm_interval,
      config.igate_tlm_sensor, config.igate_tlm_precision, config.igate_tlm_offset, config.igate_tlm_avg,
-     tickIGate, "N0IG>APE32L::N0IG     :", INET_CHANNEL, {3000, 6000, 9000}},
+     tickIGate, "N0IG>APE32L::N0IG     :", INET_CHANNEL, {3000, 6000, 9000},
+     config.igate_tlm_PARM, config.igate_tlm_UNIT, config.igate_tlm_EQNS},
     {"digi", "POS", DIGI_TLM_SEQ, digiTlmInvCount, config.digi_tlm_interval,
      config.digi_tlm_sensor, config.digi_tlm_precision, config.digi_tlm_offset, config.digi_tlm_avg,
-     tickDigi, "N0DIG>APE32L::N0DIG    :", RF_CHANNEL | INET_CHANNEL, {6000, 11000, 16000}},
+     tickDigi, "N0DIG>APE32L::N0DIG    :", RF_CHANNEL | INET_CHANNEL, {6000, 11000, 16000},
+     config.digi_tlm_PARM, config.digi_tlm_UNIT, config.digi_tlm_EQNS},
 };
 
 static void resetRoles()
@@ -1001,16 +1111,18 @@ static void resetRoles()
     sen[1].sample = 8300;
 }
 
-static void expectRoleTick(const RoleFixture &role, const char *comment,
-                           uint16_t sequence, int intervalCount)
+static String expectRoleTick(const RoleFixture &role, const char *comment,
+                             uint16_t sequence, int intervalCount)
 {
     const std::array<uint16_t, 3> before = {TLM_SEQ, IGATE_TLM_SEQ, DIGI_TLM_SEQ};
-    CHECK(role.tick() == std::string(role.prefix) + comment);
+    const String actual = role.tick();
+    CHECK(actual == std::string(role.prefix) + comment);
     CHECK(role.sequence == sequence);
     CHECK(role.intervalCount == intervalCount);
     for (size_t i = 0; i < std::size(roles); ++i)
         if (&roles[i].sequence != &role.sequence)
             CHECK(roles[i].sequence == before[i]);
+    return actual;
 }
 
 static void expectRoleMetadata(const RoleFixture &role)
@@ -1039,6 +1151,146 @@ static void expectRoleMetadata(const RoleFixture &role)
     CHECK(count == messages.size());
     CHECK(std::all_of(found.begin(), found.end(), [](bool value) { return value; }));
     CHECK(writeAttempts == 0 && rf1.empty() && rf2.empty() && internet.empty());
+}
+
+
+void checkPositionDefinitionRoundtrip(const char *eqns, const char *comment, uint16_t sequence,
+                                      const uint16_t *values, size_t count,
+                                      const float (&expectedEqns)[5][3]);
+void checkPositionLabels(const char *line, bool units, const char *first, const char *second);
+
+static void testRoleMetadataOrder(const RoleFixture &role)
+{
+    const char *names[] = {"A1", "A2", "", "A4", "A5"};
+    const char *units[] = {"V", "", "W", "mV", "C"};
+    const float coeff[][3] = {
+        {0.125f, 1.125f, 2.125f}, {0.375f, 1.375f, 2.375f},
+        {-0.25f, 2, -3}, {0.625f, 1.625f, 2.625f}, {0, 1, -10}
+    };
+    const char *triples[] = {
+        "0.125,1.125,2.125", "0.375,1.375,2.375",
+        "-0.250,2,-3", "0.625,1.625,2.625", "0,1,-10"
+    };
+    const uint8_t selectors[] = {10, 9, 2, 3, 5};
+    const unsigned samples[] = {111, 123, 90, 456, 8280};
+    const char *pairs[] = {"\"5", "\"A", "!{", "&\"", "{{"};
+    for (unsigned mask = 0; mask < 32; ++mask)
+    {
+        caseName = std::string(role.name) + " metadata channel map=" + std::to_string(mask);
+        resetRoles();
+        role.sequence = 100;
+        role.intervalCount = 2;
+        std::string parm = "PARM.", unit = "UNIT.", eqns = "EQNS.";
+        std::string comment = "|\"+";
+        unsigned count = 0;
+        const float identity[3] = {0, 1, 0};
+        float expectedEqns[5][3];
+        for (auto &row : expectedEqns)
+            memcpy(row, identity, sizeof(row));
+        uint16_t values[5];
+        for (size_t i = 0; i < 5; ++i)
+        {
+            strcpy(role.parm[i], names[i]);
+            strcpy(role.unit[i], units[i]);
+            memcpy(role.eqns[i], coeff[i], sizeof(coeff[i]));
+            role.sensors[i] = (mask & (1u << i)) ? selectors[i] : 0;
+            sen[selectors[i] - 1].sample = samples[i];
+            sen[selectors[i] - 1].visable = true;
+            if (!role.sensors[i]) continue;
+            if (count)
+            {
+                parm += ',';
+                unit += ',';
+                eqns += ',';
+            }
+            parm += names[i];
+            unit += units[i];
+            eqns += triples[i];
+            comment += pairs[i];
+            values[count] = samples[i];
+            memcpy(expectedEqns[count], coeff[i], sizeof(coeff[i]));
+            ++count;
+        }
+        comment += '|';
+        const String actual = expectRoleTick(role, mask ? comment.c_str() : "", mask ? 101 : 100, 0);
+        if (!mask)
+        {
+            CHECK(txIdle());
+        }
+        else
+        {
+            parm.append(13 - count, ',');
+            unit.append(13 - count, ',');
+            for (unsigned i = count; i < 5; ++i)
+                eqns += ",0,1,0";
+            const Lines expected = {
+                role.metadataHeader + parm + " ",
+                role.metadataHeader + unit + " ",
+                role.metadataHeader + eqns + " "
+            };
+            expectPositionMetadata(role.mask, expected, role.metadataDelay);
+            for (const auto &entry : slots)
+            {
+                if (entry.Channel && entry.Delay == role.metadataDelay[2])
+                    checkPositionDefinitionRoundtrip(entry.Info, actual.c_str() + strlen(role.prefix), 101,
+                                                     values, count, expectedEqns);
+            }
+        }
+        CHECK(fullWarnings == 0 && formatWarnings == 0 && writeAttempts == 0);
+        finishCase();
+    }
+}
+
+static void testTrackerPresets()
+{
+    // The telemetry fields are from the LORA_TRACKER and BUOY presets in src/config/init.cpp.
+    for (bool buoy : {false, true})
+    {
+        caseName = buoy ? "BUOY preset telemetry" : "LORA_TRACKER preset telemetry";
+        resetRoles();
+        const auto &role = roles[0];
+        role.sequence = 0;
+        strcpy(config.trk_mycall, buoy ? "CBBT0" : "0ABC");
+        config.trk_ssid = buoy ? 11 : 0;
+        config.trk_path = buoy ? 2 : 0;
+        config.trk_loc2inet = buoy;
+        strcpy(role.parm[0], buoy ? "TEMP" : "BAT");
+        strcpy(role.parm[1], buoy ? "BAT" : "SAT");
+        strcpy(role.unit[0], buoy ? "\302\260C" : "V");
+        strcpy(role.unit[1], buoy ? "V" : "");
+        role.precision[0] = 2;
+        role.precision[1] = buoy ? 2 : 0;
+        role.eqns[0][1] = 0.01f;
+        role.eqns[1][1] = buoy ? 0.01f : 1;
+        sen[0].sample = buoy ? 23.5 : 4.125;
+        sen[1].sample = buoy ? 4.125 : 7;
+        const std::string prefix = buoy ? "CBBT0-11>APE32L-2::CBBT0-11 :" : "0ABC>APE32L::0ABC     :";
+        const Lines expected = {
+            prefix + (buoy ? "PARM.TEMP,BAT,,,,,,,,,,, " : "PARM.BAT,SAT,,,,,,,,,,, "),
+            prefix + (buoy ? "UNIT.\302\260C,V,,,,,,,,,,, " : "UNIT.V,,,,,,,,,,,, "),
+            prefix + (buoy ? "EQNS.0,0.010,0,0,0.010,0,0,1,0,0,1,0,0,1,0 "
+                           : "EQNS.0,0.010,0,0,1,0,0,1,0,0,1,0,0,1,0 ")
+        };
+        const String actual = expectRoleTick(role, buoy ? "|!\":l%Q|" : "|!\"%Q!(|", 1, 0);
+        expectPositionMetadata(buoy ? RF_CHANNEL | INET_CHANNEL : RF_CHANNEL,
+                               expected, role.metadataDelay);
+        const uint16_t values[2] = {uint16_t(buoy ? 2350 : 412), uint16_t(buoy ? 412 : 7)};
+        const float expectedEqns[5][3] = {
+            {0, 0.01f, 0}, {0, buoy ? 0.01f : 1, 0}, {0, 1, 0}, {0, 1, 0}, {0, 1, 0}
+        };
+        for (const auto &entry : slots)
+        {
+            if (!entry.Channel) continue;
+            if (entry.Delay == role.metadataDelay[0])
+                checkPositionLabels(entry.Info, false, role.parm[0], role.parm[1]);
+            else if (entry.Delay == role.metadataDelay[1] && buoy)
+                checkPositionLabels(entry.Info, true, role.unit[0], role.unit[1]);
+            else if (entry.Delay == role.metadataDelay[2])
+                checkPositionDefinitionRoundtrip(entry.Info, actual.c_str(), 1, values, 2, expectedEqns);
+        }
+        CHECK(fullWarnings == 0 && formatWarnings == 0 && writeAttempts == 0);
+        finishCase();
+    }
 }
 
 static void testRoleSequence(const RoleFixture &role)
@@ -1283,6 +1535,9 @@ int main()
     for (const auto &role : roles)
         testRoleSequence(role);
     testRoleInteractions();
+    for (const auto &role : roles)
+        testRoleMetadataOrder(role);
+    testTrackerPresets();
     for (const auto &role : roles)
         testRolePairs(role);
 #ifdef RF2

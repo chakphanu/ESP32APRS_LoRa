@@ -15,24 +15,63 @@ static unsigned readPair(const char *pair)
     return (pair[0] - 33) * 91 + pair[1] - 33;
 }
 
-static void checkDecode(const char *encoded, uint16_t sequence, const uint16_t *values, size_t count)
+static void parseFrame(const std::string &line, pbuf_t &frame)
 {
-    const std::string line = std::string("W1AW>APRS:!4903.50N/07201.75W>comment") + encoded;
-    pbuf_t frame{};
     assert(line.size() < sizeof(frame.data));
     strcpy(frame.data, line.c_str());
     frame.packet_len = line.size();
     frame.buf_len = sizeof(frame.data);
     frame.srccall_end = strchr(frame.data, '>');
-    frame.dstcall_end = strchr(frame.data, ':');
-    frame.dstcall_end_or_ssid = frame.dstcall_end;
-    frame.info_start = frame.dstcall_end + 1;
+    const char *colon = strchr(frame.data, ':');
+    const char *comma = strchr(frame.srccall_end, ',');
+    frame.dstcall_end = comma && comma < colon ? comma : colon;
+    const char *dash = strchr(frame.srccall_end, '-');
+    frame.dstcall_end_or_ssid = dash && dash < frame.dstcall_end ? dash : frame.dstcall_end;
+    frame.info_start = colon + 1;
     ParseAPRS parser;
     assert(parser.parse_aprs(&frame));
+}
+
+static void checkDecode(const char *encoded, uint16_t sequence, const uint16_t *values, size_t count)
+{
+    const std::string line = std::string("W1AW>APRS:!4903.50N/07201.75W>comment") + encoded;
+    pbuf_t frame{};
+    parseFrame(line, frame);
     assert(frame.flags & F_B91TLM);
     assert(frame.telemetry.seq == sequence && frame.b91_ch == count && !frame.b91_bits);
     for (size_t i = 0; i < count; ++i)
         assert(frame.telemetry.val[i] == values[i]);
+}
+
+void checkPositionDefinitionRoundtrip(const char *eqns, const char *comment, uint16_t sequence,
+                                      const uint16_t *values, size_t count,
+                                      const float (&expectedEqns)[5][3])
+{
+    pbuf_t frame{};
+    parseFrame(eqns, frame);
+    assert(frame.flags & F_EQNS);
+    for (size_t i = 0; i < 5; ++i)
+        for (size_t j = 0; j < 3; ++j)
+            assert(frame.tlm_eqns.val[i * 3 + j] == expectedEqns[i][j]);
+    checkDecode(comment, sequence, values, count);
+}
+
+void checkPositionLabels(const char *line, bool units, const char *first, const char *second)
+{
+    // Empty fields are checked on the wire until the receive parser preserves them.
+    pbuf_t frame{};
+    parseFrame(line, frame);
+    assert(frame.flags & (units ? F_UNIT : F_PARM));
+    if (units)
+    {
+        assert(!strcmp(frame.tlm_unit.val[0], first));
+        assert(!strcmp(frame.tlm_unit.val[1], second));
+    }
+    else
+    {
+        assert(!strcmp(frame.tlm_parm.val[0], first));
+        assert(!strcmp(frame.tlm_parm.val[1], second));
+    }
 }
 
 void testBase91Encoder()

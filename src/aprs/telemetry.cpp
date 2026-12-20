@@ -1,5 +1,4 @@
 #include "telemetry_internal.h"
-#include "telemetry_frame.h"
 #include "aprs/path.h"
 #include "aprs/tx.h"
 #include "app/statistics.h"
@@ -36,19 +35,80 @@ void enqueueTelemetry(const char *frame, size_t length, int delay, uint8_t sendM
     pkgTxPush(frame, length, delay, sendMode);
 }
 
-void queueTelemetry(std::string_view source, uint8_t ssid, uint8_t pathIndex,
-                    std::string_view name, const char *raw, bool metadata,
-                    int delay, uint8_t sendMode)
+struct PositionMetadataConfig
 {
-    if (!sendMode)
-        return;
+    const char (&source)[10];
+    const uint8_t &ssid;
+    const uint8_t &pathIndex;
+    const char (*name)[10];
+    const bool &rf;
+    const bool &inet;
+#ifdef RF2
+    const bool &rf2;
+#endif
+    const char (&parm)[5][10];
+    const char (&unit)[5][8];
+    const float (&eqns)[5][3];
+    int delays[3];
+};
 
-    const fw::aprs::TelemetryAddress address{
-        source, ssid, pathIndex, fw::aprs::getPathView(pathIndex), name
-    };
+uint8_t positionTelemetryMode(const PositionMetadataConfig &role)
+{
+    uint8_t sendMode = 0;
+    if (role.rf)
+        sendMode |= RF_CHANNEL;
+    if (role.inet)
+        sendMode |= INET_CHANNEL;
+#ifdef RF2
+    if (role.rf2)
+        sendMode |= RF2_CHANNEL;
+#endif
+    return sendMode;
+}
+
+fw::aprs::TelemetryAddress positionTelemetryAddress(const PositionMetadataConfig &role)
+{
+    const uint8_t pathIndex = role.pathIndex;
+    return {boundedText(role.source, sizeof(role.source)), role.ssid,
+            pathIndex, fw::aprs::getPathView(pathIndex),
+            role.name ? boundedText(*role.name, sizeof(*role.name)) : std::string_view{}};
+}
+
+size_t formatPositionLabels(const PositionMetadataConfig &role,
+                            const fw::aprs::PositionTelemetryChannels &channels,
+                            bool units, char *frame, size_t cap)
+{
+    std::string_view fields[13]{};
+    for (size_t i = 0; i < channels.count; ++i)
+    {
+        const uint8_t slot = channels.entries[i].slot;
+        fields[i] = units ? boundedText(role.unit[slot], sizeof(role.unit[slot]))
+                          : boundedText(role.parm[slot], sizeof(role.parm[slot]));
+    }
+    return fw::aprs::formatTelemetryLabels(positionTelemetryAddress(role), units, fields, frame, cap);
+}
+
+void queuePositionMetadata(const PositionMetadataConfig &role,
+                           const fw::aprs::PositionTelemetryChannels &channels)
+{
+    if (!channels.count || channels.count > fw::aprs::telemetryBase91Channels)
+        return;
+    for (size_t i = 0; i < channels.count; ++i)
+        if (channels.entries[i].slot >= fw::aprs::telemetryBase91Channels)
+            return;
+
     char frame[sizeof(txQueueType::Info)];
-    const size_t length = fw::aprs::formatTelemetryFrame(address, metadata, raw, frame, sizeof(frame));
-    enqueueTelemetry(frame, length, delay, sendMode);
+    for (size_t i = 0; i < 3; ++i)
+    {
+        const uint8_t sendMode = positionTelemetryMode(role);
+        if (!sendMode)
+            continue;
+        const size_t length = i == 2
+            ? fw::aprs::formatTelemetryEqns(positionTelemetryAddress(role), role.eqns,
+                                          frame, sizeof(frame), &channels)
+            : formatPositionLabels(role, channels, i == 1, frame, sizeof(frame));
+        enqueueTelemetry(frame, length, role.delays[i], sendMode);
+    }
 }
 
 uint8_t systemTelemetryMode()
@@ -183,51 +243,43 @@ void sendTelemetry_0_data()
     enqueueTelemetry(frame, length, 0, sendMode);
 }
 
-void sendTelemetry_trk(char *raw, int dly_ms)
+void sendTelemetry_trk_metadata(const fw::aprs::PositionTelemetryChannels &channels)
 {
-    uint8_t sendMode = 0;
-    if (config.trk_loc2rf)
-        sendMode |= RF_CHANNEL;
-    if (config.trk_loc2inet)
-        sendMode |= INET_CHANNEL;
+    const PositionMetadataConfig role{
+        config.trk_mycall, config.trk_ssid, config.trk_path, &config.trk_item,
+        config.trk_loc2rf, config.trk_loc2inet,
 #ifdef RF2
-    if (config.trk_loc2rf2)
-        sendMode |= RF2_CHANNEL;
+        config.trk_loc2rf2,
 #endif
-    queueTelemetry(boundedText(config.trk_mycall, sizeof(config.trk_mycall)),
-                   config.trk_ssid, config.trk_path, boundedText(config.trk_item, sizeof(config.trk_item)),
-                   raw, true, dly_ms, sendMode);
+        config.trk_tlm_PARM, config.trk_tlm_UNIT, config.trk_tlm_EQNS, {5000, 10000, 15000}
+    };
+    queuePositionMetadata(role, channels);
 }
 
-void sendTelemetry_igate(char *raw, int dly_ms)
+void sendTelemetry_igate_metadata(const fw::aprs::PositionTelemetryChannels &channels)
 {
-    uint8_t sendMode = 0;
-    if (config.igate_loc2rf)
-        sendMode |= RF_CHANNEL;
-    if (config.igate_loc2inet)
-        sendMode |= INET_CHANNEL;
+    const PositionMetadataConfig role{
+        config.igate_mycall, config.igate_ssid, config.igate_path, &config.igate_object,
+        config.igate_loc2rf, config.igate_loc2inet,
 #ifdef RF2
-    if (config.igate_loc2rf2)
-        sendMode |= RF2_CHANNEL;
+        config.igate_loc2rf2,
 #endif
-    queueTelemetry(boundedText(config.igate_mycall, sizeof(config.igate_mycall)),
-                   config.igate_ssid, config.igate_path, boundedText(config.igate_object, sizeof(config.igate_object)),
-                   raw, true, dly_ms, sendMode);
+        config.igate_tlm_PARM, config.igate_tlm_UNIT, config.igate_tlm_EQNS, {3000, 6000, 9000}
+    };
+    queuePositionMetadata(role, channels);
 }
 
-void sendTelemetry_digi(char *raw, int dly_ms)
+void sendTelemetry_digi_metadata(const fw::aprs::PositionTelemetryChannels &channels)
 {
-    uint8_t sendMode = 0;
-    if (config.digi_loc2rf)
-        sendMode |= RF_CHANNEL;
-    if (config.digi_loc2inet)
-        sendMode |= INET_CHANNEL;
+    const PositionMetadataConfig role{
+        config.digi_mycall, config.digi_ssid, config.digi_path, nullptr,
+        config.digi_loc2rf, config.digi_loc2inet,
 #ifdef RF2
-    if (config.digi_loc2rf2)
-        sendMode |= RF2_CHANNEL;
+        config.digi_loc2rf2,
 #endif
-    queueTelemetry(boundedText(config.digi_mycall, sizeof(config.digi_mycall)),
-                   config.digi_ssid, config.digi_path, {}, raw, true, dly_ms, sendMode);
+        config.digi_tlm_PARM, config.digi_tlm_UNIT, config.digi_tlm_EQNS, {6000, 11000, 16000}
+    };
+    queuePositionMetadata(role, channels);
 }
 
 uint8_t getState(int ch)
