@@ -281,9 +281,9 @@ typedef struct dataTLM_struct
 #define STACK_TASK_GPS 2816
 #endif
 
-// With saves handled by loopTask, the serial task retained at least 872
-// bytes on T-Beam 1W in the lab. See doc/benchmarks/phase4-config-save.md.
-#define STACK_TASK_SERIAL 3072
+// Leave headroom for TNC2/Yaesu history updates and TCP forwarding.
+// See the T-Beam S3 1W measurements in doc/benchmarks/phase5-serial.md.
+#define STACK_TASK_SERIAL 3584
 #define STACK_TASK_WARN 512 // log an error when a task has less free than this
 
 #if defined OLED || defined ST7735_160x80
