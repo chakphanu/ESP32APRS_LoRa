@@ -1,6 +1,7 @@
 #include "config_persistence.h"
 
 #include "config.h"
+#include "config_paths.h"
 #include "save_slot.h"
 #include <esp_heap_caps.h>
 #include <freertos/FreeRTOS.h>
@@ -27,7 +28,6 @@ Slot *slot = nullptr;
 uint64_t editGeneration = 0;
 
 constexpr unsigned queueTimeoutMs = 1500;
-constexpr char configFile[] = "/default.cfg";
 
 void *allocateStorage(size_t alignment, size_t size)
 {
@@ -42,7 +42,7 @@ void *allocateStorage(size_t alignment, size_t size)
 
 void writeClaimed(Slot::Ticket ticket, const Configuration &snapshot, bool notifyRequester)
 {
-    const bool saved = saveConfiguration(configFile, snapshot);
+    const bool saved = saveConfiguration(config_paths::primaryFile, snapshot);
     Edit lock;
     if (!lock || !slot->complete(ticket, saved))
         std::abort();
@@ -183,7 +183,7 @@ ReloadResult reload()
 
     // The backend preserves omitted fields and may repair the primary file.
     // Keep the save slot paused but allow edits during the file transaction.
-    if (!loadConfiguration(configFile, *candidate))
+    if (!loadConfiguration(config_paths::primaryFile, *candidate))
         return ReloadResult::Failed;
 
     {

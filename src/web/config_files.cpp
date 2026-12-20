@@ -1,4 +1,5 @@
 #include "config_files.h"
+#include "config_paths.h"
 #include "config_persistence.h"
 #include <ESPAsyncWebServer.h>
 #include <LITTLEFS.h>
@@ -13,9 +14,6 @@ extern fs::LITTLEFSFS LITTLEFS;
 namespace fw::web {
 namespace {
 
-constexpr char primaryFile[] = "/default.cfg";
-constexpr char backupFile[] = "/last.cfg";
-constexpr char saveStageFile[] = "/last.tmp";
 constexpr char uploadStageFile[] = "/cfg-upload.tmp";
 
 // The upload, request completion, disconnect, delete and format callbacks
@@ -43,7 +41,8 @@ const char *configPath(const String &name)
     const char *filename = name.c_str();
     while (*filename == '/')
         ++filename;
-    for (const char *path : {primaryFile, backupFile, saveStageFile, uploadStageFile})
+    for (const char *path : {config_paths::primaryFile, config_paths::backupFile,
+                             config_paths::saveStageFile, uploadStageFile})
         if (std::strcmp(filename, path + 1) == 0)
             return path;
     return nullptr;
@@ -155,7 +154,7 @@ void handleUpload(AsyncWebServerRequest *request, const String &filename,
         if (state->status != UploadStatus::Idle && state->status != UploadStatus::Done)
             return failUpload(request, *state, UploadStatus::Failed);
         state->target = configPath(filename);
-        if (state->target == saveStageFile || state->target == uploadStageFile)
+        if (state->target == config_paths::saveStageFile || state->target == uploadStageFile)
             return failUpload(request, *state, UploadStatus::Reserved);
 
         if (state->target)

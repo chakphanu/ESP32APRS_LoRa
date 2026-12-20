@@ -17,7 +17,7 @@ Path(sys.argv[1]).write_text(restart.group() + "\n")
 # Check the order at the actual shutdown entry points. The dynamic guard
 # tests cover slot ownership and early scope exit.
 setup = source.split("void setup()\n{", 1)[1].split("void loop()\n{", 1)[0]
-assert setup.index('saveConfiguration("/default.cfg", config)') < setup.index("fw::settings::initialize()")
+assert setup.index("saveConfiguration(fw::config_paths::primaryFile, config)") < setup.index("fw::settings::initialize()")
 assert setup.index("fw::settings::initialize()") < setup.index("xTaskCreatePinnedToCore(")
 loop = source.split("void loop()\n{", 1)[1]
 assert loop.lstrip().startswith("fw::settings::service();")

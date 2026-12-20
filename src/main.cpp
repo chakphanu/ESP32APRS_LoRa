@@ -53,6 +53,7 @@
 #include <ModbusMaster.h>
 
 #include "handleATCommand.h"
+#include "config_paths.h"
 #include "config_persistence.h"
 #include "network/ntp.h"
 
@@ -764,11 +765,11 @@ void setup()
         log_d("Use space:  %lu\n\n", LITTLEFS.usedBytes());
     }
 
-    if (!loadConfiguration("/default.cfg", config))
+    if (!loadConfiguration(fw::config_paths::primaryFile, config))
     {
         log_d("Factory Default");
         defaultConfig();
-        saveConfiguration("/default.cfg", config);
+        saveConfiguration(fw::config_paths::primaryFile, config);
     }
     if (!fw::settings::initialize())
         log_e("Configuration persistence unavailable");

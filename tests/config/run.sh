@@ -7,7 +7,7 @@ trap 'rm -rf "$tmp"' EXIT
 cp ../../include/config.h ../../include/sensor.h "$tmp/"
 touch "$tmp/main.h" "$tmp/FS.h"
 for uart in 2 3; do
-    "${CXX:-c++}" -std=c++17 -Os -I. -I"$tmp" -I"$json" -DSOC_UART_NUM=$uart -DSOC_I2C_NUM=2 -DPPPOS \
+    "${CXX:-c++}" -std=c++17 -Os -I. -I"$tmp" -I"$json" -I../../include -DSOC_UART_NUM=$uart -DSOC_I2C_NUM=2 -DPPPOS \
         ../../src/config/config.cpp test.cpp -o "$tmp/test"
     "$tmp/test"
 done

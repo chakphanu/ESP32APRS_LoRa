@@ -51,18 +51,6 @@ String handleATCommand(String cmd)
         }
     }
 
-    if(cmd == "LOADCONFIG")
-    {
-        if(loadConfiguration("/default.cfg", config))
-        {
-            return "Configuration Loaded";
-        }
-        else
-        {
-            return "Failed to Load Configuration";
-        }
-    }
-
     if(cmd == "AT+WIFI_DISCONNECT")
     {
         WiFi.disconnect(true);

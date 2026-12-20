@@ -9,6 +9,7 @@
 */
 
 #include "config.h"
+#include "config_paths.h"
 #include <LITTLEFS.h>
 #include "FS.h"
 #include <ArduinoJson.h>
@@ -24,10 +25,6 @@ static SemaphoreHandle_t configMutex()
     static SemaphoreHandle_t mutex = xSemaphoreCreateMutexStatic(&storage);
     return mutex;
 }
-
-// Publish only a complete staging file, even if the primary needs repair.
-#define CFG_STAGE_FILE "/last.tmp"
-#define CFG_BACKUP_FILE "/last.cfg"
 
 namespace
 {
@@ -156,7 +153,7 @@ bool saveConfiguration(const char *filename, const Configuration &config)
     SemaphoreHandle_t cfg_mutex = configMutex();
     if (xSemaphoreTake(cfg_mutex, portMAX_DELAY) == pdTRUE)
     {
-        const char *stage = CFG_STAGE_FILE;
+        const char *stage = fw::config_paths::saveStageFile;
         bool saved = false;
 
         // Allocate a temporary JsonDocument
@@ -731,17 +728,17 @@ bool saveConfiguration(const char *filename, const Configuration &config)
         {
             log_d("Failed to write to file %s (%u/%u byte)", stage, (unsigned int)written, (unsigned int)expected);
         }
-        else if (!LITTLEFS.rename(stage, CFG_BACKUP_FILE))
+        else if (!LITTLEFS.rename(stage, fw::config_paths::backupFile))
         {
             log_d("Failed to publish %s", stage);
         }
-        else if (copyConfigFile(CFG_BACKUP_FILE, filename, expected))
+        else if (copyConfigFile(fw::config_paths::backupFile, filename, expected))
         {
             saved = true;
         }
         else
         {
-            log_d("Failed to update %s, %s kept for recovery", filename, CFG_BACKUP_FILE);
+            log_d("Failed to update %s, %s kept for recovery", filename, fw::config_paths::backupFile);
         }
 
         if (!saved && LITTLEFS.exists(stage))
@@ -1343,16 +1340,16 @@ bool loadConfiguration(const char *filename, Configuration &config)
 
     size_t fileSize = 0;
     bool loaded = loadConfigFile(filename, config, fileSize);
-    if (!loaded && strcmp(filename, CFG_BACKUP_FILE) != 0)
+    if (!loaded && strcmp(filename, fw::config_paths::backupFile) != 0)
     {
-        log_d("%s unusable, trying %s", filename, CFG_BACKUP_FILE);
-        loaded = loadConfigFile(CFG_BACKUP_FILE, config, fileSize);
+        log_d("%s unusable, trying %s", filename, fw::config_paths::backupFile);
+        loaded = loadConfigFile(fw::config_paths::backupFile, config, fileSize);
         if (loaded)
         {
             // Never reserialize into the only good copy. A failed repair
             // must still return the loaded settings to avoid a factory reset.
-            if (!copyConfigFile(CFG_BACKUP_FILE, filename, fileSize))
-                log_d("Failed to repair %s, using %s", filename, CFG_BACKUP_FILE);
+            if (!copyConfigFile(fw::config_paths::backupFile, filename, fileSize))
+                log_d("Failed to repair %s, using %s", filename, fw::config_paths::backupFile);
         }
     }
     xSemaphoreGive(cfg_mutex);
