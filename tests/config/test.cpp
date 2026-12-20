@@ -115,6 +115,83 @@ static void testFailedPublish(const Configuration &first, const Configuration &s
     assert(LITTLEFS.files == previous);
 }
 
+static void assertBufferedStageWrites(size_t size)
+{
+    std::vector<size_t> expected(size / 256, 256);
+    if (size % 256)
+        expected.push_back(size % 256);
+    const auto &actual = LITTLEFS.writeSizes.at(stage);
+    fprintf(stderr, "Stage write calls for %zu bytes: %zu (expected %zu)\n",
+            size, actual.size(), expected.size());
+    assert(actual == expected);
+}
+
+static void testBufferedStageWrites(const Configuration &first, const Configuration &second)
+{
+    LITTLEFS = {};
+    assert(saveConfiguration(primary, second));
+    const size_t originalSize = LITTLEFS.files.at(primary).size();
+
+    // Pad ordinary string fields so the serialized JSON ends on a block boundary.
+    Configuration aligned = second;
+    const size_t padding = (256 - originalSize % 256) % 256;
+    size_t remaining = padding;
+    for (auto &network : aligned.wifi_sta)
+    {
+        const size_t count = std::min(remaining, sizeof(network.wifi_pass) - 1);
+        memset(network.wifi_pass, 'x', count);
+        network.wifi_pass[count] = '\0';
+        remaining -= count;
+    }
+    assert(remaining == 0);
+    assert(saveConfiguration(primary, aligned));
+    const size_t alignedSize = originalSize + padding;
+    assert(LITTLEFS.files.at(primary).size() == alignedSize);
+    assertPublished(LITTLEFS.files.at(primary));
+    assertBufferedStageWrites(alignedSize);
+
+    Configuration withTail = aligned;
+    strcpy(withTail.ntp_host, "ntp.net");
+    const size_t tailSize = alignedSize + 7;
+    assert(saveConfiguration(primary, withTail));
+    assert(LITTLEFS.files.at(primary).size() == tailSize);
+    assertPublished(LITTLEFS.files.at(primary));
+    assertBufferedStageWrites(tailSize);
+    Configuration loaded{};
+    assert(loadConfiguration(primary, loaded));
+    assertRevision(loaded, withTail);
+    assert(strcmp(loaded.ntp_host, "ntp.net") == 0);
+    for (size_t i = 0; i < 5; ++i)
+        assert(strcmp(loaded.wifi_sta[i].wifi_pass, aligned.wifi_sta[i].wifi_pass) == 0);
+
+    // A short write must not publish, and must stop subsequent block writes.
+    assert(saveConfiguration(primary, first));
+    const auto previous = LITTLEFS.files;
+    LITTLEFS.limitedPath = stage;
+    LITTLEFS.limit = 256 + 17;
+    assert(!saveConfiguration(primary, withTail));
+    assert(LITTLEFS.files == previous);
+    assert((LITTLEFS.writeSizes.at(stage) == std::vector<size_t>{256, 256}));
+
+    // A short final full block must also prevent publication.
+    LITTLEFS.limit = alignedSize - 1;
+    assert(!saveConfiguration(primary, aligned));
+    assert(LITTLEFS.files == previous);
+    assertBufferedStageWrites(alignedSize);
+
+    // A short final partial block is only visible when the buffer is drained.
+    LITTLEFS.limit = tailSize - 1;
+    assert(!saveConfiguration(primary, withTail));
+    assert(LITTLEFS.files == previous);
+    assertBufferedStageWrites(tailSize);
+
+    rebootFilesystem();
+    assertStoredRevision(primary, first);
+    assertStoredRevision(backup, first);
+    assert(saveConfiguration(primary, second));
+    assertBufferedStageWrites(originalSize);
+}
+
 static void testFailedPrimaryUpdate(const Configuration &first, const Configuration &second,
                                     const std::string &secondBytes)
 {
@@ -212,6 +289,7 @@ int main()
     const auto second = makeRevision(true);
     const auto secondBytes = testSequentialRevisions(first, second);
     testFailedPublish(first, second);
+    testBufferedStageWrites(first, second);
     testFailedPrimaryUpdate(first, second, secondBytes);
     printf("Configuration recovery and revision tests passed, SOC_UART_NUM=%d\n", SOC_UART_NUM);
 }

@@ -12,6 +12,8 @@
 #include <LITTLEFS.h>
 #include "FS.h"
 #include <ArduinoJson.h>
+#include <algorithm>
+#include <cstring>
 
 extern fs::LITTLEFSFS LITTLEFS;
 
@@ -26,6 +28,51 @@ static SemaphoreHandle_t configMutex()
 // Publish only a complete staging file, even if the primary needs repair.
 #define CFG_STAGE_FILE "/last.tmp"
 #define CFG_BACKUP_FILE "/last.cfg"
+
+namespace
+{
+class ConfigStageWriter
+{
+    File &file;
+    uint8_t bytes[256];
+    size_t used = 0;
+    bool ok = true;
+
+public:
+    explicit ConfigStageWriter(File &target) : file(target) {}
+
+    bool drain()
+    {
+        if (ok && used != 0)
+            ok = file.write(bytes, used) == used;
+        used = 0;
+        return ok;
+    }
+
+    size_t write(uint8_t byte)
+    {
+        if (!ok || (used == sizeof(bytes) && !drain()))
+            return 0;
+        bytes[used++] = byte;
+        return 1;
+    }
+
+    size_t write(const uint8_t *src, size_t size)
+    {
+        size_t copied = 0;
+        while (ok && copied < size)
+        {
+            if (used == sizeof(bytes) && !drain())
+                break;
+            const size_t count = std::min(sizeof(bytes) - used, size - copied);
+            std::memcpy(bytes + used, src + copied, count);
+            used += count;
+            copied += count;
+        }
+        return copied;
+    }
+};
+}
 
 // A configuration file is only accepted when it is complete: exact size, an
 // opening brace and a closing brace. This catches the truncated / 0 byte files
@@ -664,13 +711,23 @@ bool saveConfiguration(const char *filename, const Configuration &config)
 
         // Serialize JSON to file
         size_t expected = measureJson(doc);
-        size_t written = serializeJson(doc, file);
+        size_t written;
+        bool drained;
+        {
+            ConfigStageWriter writer(file);
+            written = serializeJson(doc, writer);
+            drained = writer.drain();
+        }
         file.flush();
 
         // Close the file
         file.close();
 
-        if (written != expected || !verifyConfigFile(stage, expected))
+        if (!drained)
+        {
+            log_d("Failed to drain staging buffer to file %s", stage);
+        }
+        else if (written != expected || !verifyConfigFile(stage, expected))
         {
             log_d("Failed to write to file %s (%u/%u byte)", stage, (unsigned int)written, (unsigned int)expected);
         }

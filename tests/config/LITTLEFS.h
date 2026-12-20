@@ -3,6 +3,7 @@
 #include <map>
 #include <string>
 #include <cstring>
+#include <vector>
 
 constexpr bool FILE_READ = false, FILE_WRITE = true;
 struct File
@@ -11,6 +12,7 @@ struct File
     size_t pos = 0;
     size_t limit = std::string::npos;
     bool corruptOnFlush = false;
+    std::vector<size_t> *writeSizes = nullptr;
     explicit operator bool() const { return data != nullptr; }
     size_t size() const { return data->size(); }
     size_t available() const { return size() - pos; }
@@ -26,6 +28,7 @@ struct File
     size_t readBytes(char *out, size_t n) { return read((uint8_t *)out, n); }
     size_t write(const uint8_t *src, size_t n)
     {
+        if (writeSizes) writeSizes->push_back(n);
         n = std::min(n, limit - size());
         data->append((const char *)src, n);
         return n;
@@ -42,6 +45,7 @@ namespace fs {
 struct LITTLEFSFS
 {
     std::map<std::string, std::string> files;
+    std::map<std::string, std::vector<size_t>> writeSizes;
     size_t limit = std::string::npos;
     bool failRename = false;
     std::string limitedPath;
@@ -56,6 +60,8 @@ struct LITTLEFSFS
         if (writing)
         {
             file.data->clear();
+            file.writeSizes = &writeSizes[name];
+            file.writeSizes->clear();
             if (limitedPath.empty() || limitedPath == name) file.limit = limit;
             file.corruptOnFlush = corruptOnFlush == name;
         }
