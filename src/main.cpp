@@ -157,21 +157,19 @@ void IRAM_ATTR doEncoder()
 
 // #if !defined(CONFIG_IDF_TARGET_ESP32C3) && !defined(CONFIG_IDF_TARGET_ESP32C6)
 
+#include "board/pmu.h"
+
 #ifdef T_BEAM_S3_SUPREME
-#include <XPowersLib.h>
 XPowersAXP2101 PMU;
 #elif defined(T_BEAM_S3_BPF)
-#include <XPowersLib.h>
 XPowersAXP2101 PMU;
 #endif
 
 #ifdef NAWS4
-#include <XPowersLib.h>
 XPowersAXP152 PMU;
 #endif
 
 #ifdef TTGO_T_Beam_V1_2
-#include <XPowersLib.h>
 XPowersAXP2101 PMU;
 #endif
 
@@ -2183,5 +2181,3 @@ IPAddress ap_leaseStart(192, 168, 4, 2);
 IPAddress ap_dns(8, 8, 8, 8);
 String currentAPSSID = "";
 String currentAPPass = "";
-
-#include "display/display.inc"

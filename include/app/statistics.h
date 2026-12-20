@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdint.h>
+#include <time.h>
 
 typedef struct statisticStruct
 {
@@ -19,3 +20,4 @@ typedef struct statisticStruct
 } statusType;
 
 extern statusType status;
+extern time_t systemUptime;

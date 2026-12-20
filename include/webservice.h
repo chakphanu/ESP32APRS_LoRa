@@ -97,7 +97,6 @@ const char PATH_NAME[PATH_LEN][15] = {"OFF", "DST-TRACE 1", "DST-TRACE 2", "DST-
 
 // ใช้ตัวแปรโกลบอลในไฟล์ main.cpp
 extern digiTLMType digiTLM;
-extern time_t systemUptime;
 extern String RF_VERSION;
 extern bool webServiceBegin;
 extern fs::LITTLEFSFS LITTLEFS;

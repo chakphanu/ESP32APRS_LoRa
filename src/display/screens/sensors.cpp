@@ -1,3 +1,10 @@
+#if defined OLED || defined ST7735_160x80
+#include "main.h"
+#include "sensor.h"
+#include "../driver.h"
+#include "../fonts.h"
+#include "../ui.h"
+
 void sensorDisp()
 {
 
@@ -101,3 +108,5 @@ void sensorDisp()
     display.display();
 #endif
 }
+
+#endif

@@ -1,3 +1,13 @@
+#if defined OLED || defined ST7735_160x80
+#include <Arduino.h>
+#include "app/statistics.h"
+#include "board/pmu.h"
+#include <TimeLib.h>
+#include <LITTLEFS.h>
+#include "../driver.h"
+#include "../fonts.h"
+#include "../ui.h"
+
 void systemDisp()
 {
 
@@ -172,3 +182,5 @@ void systemDisp()
     display.display();
 #endif
 }
+
+#endif

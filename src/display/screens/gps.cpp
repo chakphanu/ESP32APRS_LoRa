@@ -1,3 +1,14 @@
+#if defined OLED || defined ST7735_160x80
+#include <Arduino.h>
+#include "gnss/task.h"
+#include <TinyGPS++.h>
+#include "aprs/beacon.h"
+#include "parse_aprs.h"
+#include "../compass.h"
+#include "../driver.h"
+#include "../fonts.h"
+#include "../ui.h"
+
 void gpsDisp()
 {
     int x;
@@ -259,3 +270,5 @@ void gpsDisp()
     display.display();
 #endif
 }
+
+#endif
