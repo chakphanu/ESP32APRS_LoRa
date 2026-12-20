@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <map>
 #include <string>
 #include <cstring>
@@ -9,6 +10,7 @@ struct File
     std::string *data;
     size_t pos = 0;
     size_t limit = std::string::npos;
+    bool corruptOnFlush = false;
     explicit operator bool() const { return data != nullptr; }
     size_t size() const { return data->size(); }
     size_t available() const { return size() - pos; }
@@ -29,7 +31,10 @@ struct File
         return n;
     }
     size_t write(uint8_t c) { return write(&c, 1); }
-    void flush() {}
+    void flush()
+    {
+        if (corruptOnFlush && !data->empty()) data->back() = '!';
+    }
     void close() {}
 };
 
@@ -39,12 +44,22 @@ struct LITTLEFSFS
     std::map<std::string, std::string> files;
     size_t limit = std::string::npos;
     bool failRename = false;
+    std::string limitedPath;
+    std::string failWriteOpen;
+    std::string corruptOnFlush;
     bool exists(const char *name) { return files.count(name); }
     File open(const char *name, bool writing = false)
     {
         if (!writing && !exists(name)) return {nullptr};
-        if (writing) files[name].clear();
-        return {&files[name], 0, limit};
+        if (writing && failWriteOpen == name) return {nullptr};
+        File file{&files[name]};
+        if (writing)
+        {
+            file.data->clear();
+            if (limitedPath.empty() || limitedPath == name) file.limit = limit;
+            file.corruptOnFlush = corruptOnFlush == name;
+        }
+        return file;
     }
     bool remove(const char *name) { return files.erase(name); }
     bool rename(const char *from, const char *to)
