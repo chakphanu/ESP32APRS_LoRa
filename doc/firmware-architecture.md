@@ -1,7 +1,8 @@
 # โครงสร้างเฟิร์มแวร์ ESP32APRS LoRa
 
-เอกสารนี้กำหนดขอบเขตของการแยก `src/main.cpp` ระยะแรกจากชุดรวม PR #26–44
-ที่ `a9645f0` โดยรักษา API ลำดับเริ่มต้นอุปกรณ์ และพฤติกรรมของแต่ละบอร์ด
+ระยะแรกเริ่มจากชุดรวม PR #26–44 ที่ `a9645f0` ระยะที่สองต่อจาก `88dd884`
+ทั้งสองระยะคง API ลำดับเริ่มต้นอุปกรณ์ และพฤติกรรมของแต่ละบอร์ด
+ตารางด้านล่างระบุตำแหน่งไฟล์ปัจจุบัน ส่วนแผนที่ระยะแรกแสดงจุดตั้งต้นของการย้าย
 
 ## แผนที่ไฟล์ระยะแรก
 
@@ -35,8 +36,8 @@ src/
     log.inc
 ```
 
-ผังนี้แสดงเฉพาะไฟล์ที่เกี่ยวข้องกับการย้ายครั้งแรก ไฟล์เดิมอื่น ๆ ยังอยู่ที่เดิม
-รวมถึง `src/config.cpp` ซึ่งอ่านและบันทึกค่าลงไฟล์
+ผังนี้แสดงเฉพาะไฟล์ที่เกี่ยวข้องกับการย้ายครั้งแรก การอ่านและบันทึกค่าลงไฟล์
+อยู่ใน `src/config/config.cpp` หลังจัดโฟลเดอร์ระยะที่สอง
 
 | งาน | จุดเริ่มอ่าน | ขอบเขตและผู้ถือครองข้อมูล |
 |---|---|---|
@@ -90,32 +91,61 @@ src/
    โดยตรงก่อนย้าย callback, queue, smartbeacon, APRS-IS, sensor lifecycle หรือ packet conversion
    ตรวจการแสดงผล เวลา UART, RF และไฟเลี้ยงบน hardware แยกเมื่อมีอุปกรณ์
 
-## ระยะถัดไป
+## ระยะที่สอง จัด implementation ตาม domain
 
-ให้ `main.cpp` ดูแลการประกอบระบบและ lifecycle เป็นหลัก ทยอยแยก `app`, `radio`,
-`network`, `sensors`, `commands`, `web` และ `drivers` เมื่อระบุเจ้าของ state และทดสอบขอบเขตได้แล้ว
-แยกส่วนคำนวณที่ไม่ต้องใช้ I/O ออกจาก task ที่ดูแล hardware โดยคงจังหวะการทำงานเดิม
-ยังไม่สร้างโฟลเดอร์ว่างหรือเปลี่ยนการสื่อสารระหว่าง task เพียงเพื่อให้ตรงกับผังเป้าหมาย
+ไฟล์ `src/main.cpp` ประกอบระบบที่ `setup()` ดูแลการนอนและปลุกที่ `loop()` และประสานงาน
+`taskSerial()`, `taskAPRS()` กับ `taskNetwork()` จุดเข้าจาก task ไปยังส่วนประมวลผลแบ่งตามตารางนี้
+ทุก path ในตารางเริ่มจาก `src/`
 
-## แผนระยะที่สองจากฐาน 88dd884
+| Domain | ไฟล์หลัก | หน้าที่และข้อมูลที่ถือครอง |
+|---|---|---|
+| `app` | `diag.inc` | อ่าน stack watermark ของ task จาก handle ที่ application สร้าง |
+| `aprs` | `packet_type.cpp`, `encoding.cpp`, `parse_aprs.cpp` | จำแนก packet, จัดรูปแบบ Base91 และพิกัด และถอดข้อมูล APRS |
+| `aprs` | `rx.inc`, `tx.inc`, `raw.inc`, `packet.inc` | สแนปช็อตข้อมูลรับ, คิวส่งและ mutex, ประวัติ Digi ระยะสั้น, บัฟเฟอร์ raw และการประกอบ TNC2 |
+| `aprs` | `list.inc`, `telemetry_store.inc`, `telemetry.inc` | จัดการประวัติสถานีและตาราง telemetry ที่จองครั้งเดียวใน `setup()` และประกอบ telemetry |
+| `aprs` | `beacon.inc`, `comp.inc`, `position.inc`, `status.inc`, `path.inc`, `weather_report.inc` | การตัดสินใจส่ง beacon, การบีบอัดพิกัดและ Mic-E, ข้อความตำแหน่งและรายงาน |
+| `aprs` | `digirepeater.cpp`, `igate.cpp` | ตัดสินเส้นทาง Digi และการส่งต่อระหว่าง RF กับ APRS-IS |
+| `board` | `led.inc`, `pwr.inc`, `pmu_pins.h` | LED และ Morse บนรุ่นที่รองรับ รวมถึงการจ่ายไฟและ pin ของ PMU |
+| `commands` | `handleATCommand.cpp`, `text.cpp`, `bt.inc` | การประมวลผล AT, การแยกข้อความ และการเริ่มต้น Bluetooth |
+| `config` | `init.cpp`, `config.cpp` | ค่าเริ่มต้น การอ่าน บันทึกและกู้คืนไฟล์ภายใต้ mutex เดิม |
+| `display` | `queue.inc`, `display.inc` | คิว popup ของจอและการวาดแต่ละหน้า |
+| `drivers` | `ip5306.cpp`, `pcf85063.cpp` | ติดต่อไอซีจ่ายไฟและ RTC บน I2C |
+| `gnss` | `task.inc`, `time.inc` | UART, GNSS client, parser และเวลา GPS |
+| `messaging` | `message.cpp` | สถานะข้อความและหมายเลขข้อความในหน่วยความจำ RTC |
+| `network` | `link.inc`, `send.inc`, `wifi.inc`, `ppp.inc`, `mqtt.inc`, `wireguard_vpn.cpp` | อายุของ APRS-IS client การส่งข้อความ การเชื่อมต่อและเหตุการณ์เครือข่าย |
+| `radio` | `poll.inc`, `power.cpp` | เรียกวิทยุจาก task และแปลงกำลังส่งเพื่อแสดงผล การควบคุมชิปและ DSP ยังอยู่ใน `lib/LibAPRS_LoRa/` |
+| `sensors` | `sensor.cpp`, `weather.cpp` | การอ่านเซ็นเซอร์ สะสมค่าฝนและสร้างข้อมูลสภาพอากาศ |
+| `storage` | `log.inc`, `sd.inc` | เขียน log และตรวจสถานะ SD card |
+| `web` | `webservice.cpp` | HTTP, WebSocket และอายุของ response |
 
-จัด implementation ตามหน้าที่และให้ไฟล์ของแต่ละ domain ถือข้อมูลที่ใช้เฉพาะงานนั้น
-เก็บ public header ที่มีผู้ใช้ข้ามโมดูลไว้ใน `include/` และคงชื่อ API เดิมในรอบนี้
-ส่วนประสานงานระหว่าง task ยังอยู่ใน `main.cpp` เพื่อให้ตรวจลำดับการเริ่มระบบและการปลุกได้จากจุดเดียว
+### ขอบเขตข้อมูลและการคอมไพล์
 
-| Domain | ความรับผิดชอบ |
-|---|---|
-| `app` | การวัด stack และข้อมูลวินิจฉัยของระบบ |
-| `aprs` | ประวัติสถานีและ telemetry, คิวเข้าออก, การจัดรูปแบบ packet, ตำแหน่ง, SmartBeacon, Digi, IGate และข้อความ |
-| `commands` | ตัวประมวลผล AT |
-| `config` | ตัวตั้งค่าเริ่มต้นและการอ่านเขียน configuration |
-| `display` | คิว popup และการแสดงผล |
-| `drivers` | อุปกรณ์ I2C รุ่น IP5306 และ PCF85063 |
-| `gnss` | ข้อมูลจาก GPS, การตั้งเวลา และ UART |
-| `network` | การเชื่อมต่อ APRS-IS, Wi-Fi, PPP, MQTT และ VPN |
-| `radio` | การเรียก poll ของวิทยุจาก FreeRTOS |
-| `sensors` | การอ่าน sensor, ตัวนับ และการควบคุมพัดลม |
-| `storage` | การบันทึกและสถานะของ SD card |
-| `web` | HTTP, WebSocket และหน้า configuration |
+- `include/config.h` ประกาศ instance ร่วมของ application ไว้จุดเดียว นิยาม `Configuration config`
+  ยังคงอยู่ใน `main.cpp` เพราะการย้ายไป `config.cpp` ทำให้เกิด global constructor แยกอีกตัว
+  การประกาศร่วมไม่ได้เปลี่ยนสิทธิ์การเขียนหรือเพิ่มการล็อกค่าขณะรัน
+- `include/network/aprs_is.h` เป็น API สำหรับอ่านสถานะและขอหยุด session ส่วน socket อยู่ภายใน
+  `network/link.inc` เก็บ handshake และการรับข้อมูลใน network task ตามเดิม
+- `include/commands/text.h` และ `include/radio/power.h` ให้ส่วนอื่นใช้ฟังก์ชันข้อความและกำลังส่ง
+  โดยไม่ต้องดึง application ทั้งหมดเข้ามา header เดิมยังส่งต่อคำประกาศเพื่อรักษาความเข้ากันได้
+- `aprs/encoding.h` เป็น header ภายในสำหรับการเข้ารหัส telemetry ส่วน `packet2Raw()`
+  และการบีบอัดตำแหน่งยังคอมไพล์ร่วมกับผู้เรียก การทดลองแยกทั้งหมดไปเป็นอีก translation unit
+  เปลี่ยนจำนวน jump ใน packet conversion และเพิ่มการเรียกตัวทำลาย `String` ใน tracker บางบอร์ด
+- การจัดวางไฟล์อาจเปลี่ยนลำดับที่ linker วาง global object แม้ตัวฟังก์ชันเหมือนเดิม
+  เมื่อย้ายไฟล์ที่มี `RTC_DATA_ATTR` ตรวจที่อยู่จริงของ `msgID`, ตัวนับและตารางจาก ELF
+  และตรวจลำดับการเริ่มต้น `main.cpp` กับ `webservice.cpp` ใน linker map เสมอ
 
-การย้ายครั้งนี้คงกติกาของระยะแรก ไม่รวมการเปลี่ยนนโยบายคิว สูตรคำนวณ โปรโตคอล หรือช่วงเวลาของ task
+### ระยะถัดไป
+
+แยกตัวประสานงานของแต่ละ task เมื่อวัดผลของการเรียกข้ามโมดูลและลำดับเริ่มระบบได้แล้ว
+อย่าแยกฟังก์ชันย่อยเพียงเพื่อลดบรรทัดในไฟล์ โดยเฉพาะลูปต่อไบต์และต่อบิต
+การเปลี่ยนสูตรเซ็นเซอร์ นโยบายคิว เวลา retry และรูปแบบ packet ควรตรวจแยกจากงานจัดโครงสร้าง
+
+### วิธีตรวจระยะที่สอง
+
+เทียบด้วย `git diff --histogram 88dd884..HEAD` เพื่อให้ Git จับคู่บล็อกเดิมที่ย้ายออกได้ชัด
+ตรวจอย่างน้อย `t_beam_s3_1w`, `NAWS4-ESP32S3`, `lora-tracker`, `ttgo-t-beam-v1_2`,
+`t_beam_s3_supreme` และ `heltec_htit_tracker` เพื่อครอบคลุม Xtensa, RISC-V, RF2 และจอหลายแบบ
+ใช้คำสั่ง compile จริงของทุกไฟล์ใน `src/` จาก `pio run -v` แล้วสร้างผล `-S -fstack-usage`
+แยกต่างหาก เทียบสัญลักษณ์ของ `commands/text.cpp`, `radio/power.cpp` และ `aprs/encoding.cpp`
+กับผู้เรียกใน `main.cpp` เดิม ตรวจ weak symbol ที่ซ้ำกับ ELF หลัง link ก่อนนับรวม
+การใช้ heap ของข้อความ debug ขึ้นกับความยาวข้อความรวมชื่อไฟล์ จึงต้องตรวจผล preprocess ด้วย
