@@ -22,6 +22,8 @@
 
 #include <AX25.h>
 #include "aprs/packet.h"
+#include "aprs/history.h"
+#include "aprs/packet_type.h"
 #include "digi_history.h"
 #include "weather.h"
 // #include "EEPROM.h"
@@ -57,12 +59,8 @@
 #define FORMAT_SPIFFS_IF_FAILED true
 
 #ifdef BOARD_HAS_PSRAM
-#define TLMLISTSIZE 100
-#define PKGLISTSIZE 30
 #define PKGTXSIZE 10
 #else
-#define TLMLISTSIZE 5
-#define PKGLISTSIZE 20
 #define PKGTXSIZE 5
 #endif
 
@@ -72,20 +70,6 @@
 #define LOG_DIGI (1 << 2)
 #define LOG_WX (1 << 3)
 #define LOG_STATUS (1 << 4)
-
-#define FILTER_ALL 0				// Packet is disable all packet
-#define FILTER_OBJECT (1 << 0)		// packet is an object
-#define FILTER_ITEM (1 << 1)		// packet is an item
-#define FILTER_MESSAGE (1 << 2)		// packet is a message
-#define FILTER_WX (1 << 3)			// packet is WX data
-#define FILTER_TELEMETRY (1 << 4)	// packet is telemetry
-#define FILTER_QUERY (1 << 5)		// packet is a query
-#define FILTER_STATUS (1 << 6)		// packet is status
-#define FILTER_POSITION (1 << 7)	// packet is postion
-#define FILTER_BUOY (1 << 8)		// packet is buoy
-#define FILTER_MICE (1 << 9)		// packet is MIC-E
-#define FILTER_THIRDPARTY (1 << 10) // packet is 3rd-party packet from INET2RF
-#define FILTER_ENABLE_ALL (1 << 15)			// Packet is enable all packet
 
 #define RF_NONE 0
 
@@ -240,43 +224,11 @@ typedef struct igateTLM_struct
 	uint8_t DROP;
 } igateTLMType;
 
-// RF information captured with a received frame. The rssi/snr/freqErr/rfch
-// globals may already belong to a newer packet by the time taskAPRS stores the
-// frame, so the values are kept with the frame in the receive queue.
-typedef struct rfRxInfoStruct
-{
-	uint8_t rfch; // 1 = RF1, 2 = RF2
-	float rssi;
-	float snr;
-	float freqErr;
-} rfRxInfoType;
-
 typedef struct rxPkgStruct
 {
 	AX25Body body;
 	rfRxInfoType rf;
 } rxPkgType;
-
-typedef struct
-{
-	time_t time;
-	char calsign[11];
-	char object[10];
-	char ssid[5];
-	bool channel;
-	unsigned int pkg;
-	uint16_t type;
-	uint8_t symbol;
-	int16_t audio_level;
-	float rssi;
-	float snr;
-	float freqErr;
-	uint8_t rfch;
-	int8_t tlm; // Telemetry[] index holding this packet's telemetry, -1 = none
-	char *raw;
-	size_t length;
-	// char raw[256];
-} pkgListType;
 
 typedef struct statisticStruct
 {
@@ -319,23 +271,6 @@ typedef struct dataTLM_struct
 	uint8_t A5;
 	uint8_t BITS;
 } dataTLMType;
-
-typedef struct Telemetry_struct
-{
-	time_t time;
-	char callsign[10];
-	uint32_t seq;	  // last telemetry sequence counter
-	uint8_t ch_mask;  // bit i set when VAL[i] holds a channel value
-	bool bits_valid;  // BITS holds a value
-	char PARM[5][10];
-	char UNIT[5][10];
-	float VAL[5];
-	float RAW[5];
-	float EQNS[15];
-	uint8_t BITS;
-	uint8_t BITS_FLAG;
-	bool EQNS_FLAG;
-} TelemetryType;
 
 typedef struct txQueue_struct
 {
@@ -467,8 +402,6 @@ int digiProcess(AX25Msg &Packet);
 void printTime();
 //int popTNC2Raw(int &ret);
 // int pushTNC2Raw(int raw);
-void requestLastHeard(uint32_t delayMs);
-bool snapshotPacket(int idx, pkgListType &out, char *raw, size_t capacity, TelemetryType *tlm = nullptr);
 // void powerSave();
 // void powerWakeup();
 // bool powerStatus();

@@ -7,6 +7,7 @@
 #include "AX25.h"
 #include "KISS.h"
 #include "CRC-CCIT.h"
+#include "radio/rx_info.h"
 #include "packet.inc"
 
 unsigned masked;

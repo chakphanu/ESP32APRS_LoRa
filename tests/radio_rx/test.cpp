@@ -9,6 +9,7 @@
 #define log_d(...) ((void)0)
 #include "RadioRx.hpp"
 #include "types.h"
+#include "radio/rx_info.h"
 
 // Inject interrupts synchronously inside the HAL call to make edge timing repeatable.
 static bool fifoMutex;

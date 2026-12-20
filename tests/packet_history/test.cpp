@@ -6,55 +6,48 @@
 #include <atomic>
 #include <memory>
 #include <thread>
-#include "app/task_mutex.h"
+#include "history_storage.h"
+#include "aprs/packet_type.h"
+#include "parse_aprs.h"
+#include "TimeLib.h"
 #include "pbuf.h"
 #include "AX25.h"
-#include "records.h"
 
-constexpr int TLMLISTSIZE = 5;
 static TelemetryType telemetry[TLMLISTSIZE]{};
-static auto *Telemetry = telemetry;
-constexpr uint16_t FILTER_ITEM = 2, FILTER_OBJECT = 1, FILTER_STATUS = 64;
+TelemetryType *Telemetry = telemetry;
 static pkgListType records[PKGLISTSIZE]{};
-static auto *pkgList = records;
+pkgListType *pkgList = records;
+fw::TaskMutex fw::aprs::historyMutex;
 static std::atomic<unsigned> resizeCalls{};
 static bool failResize;
 
-static void *allocate(size_t bytes)
+extern "C" void *__real_malloc(size_t bytes);
+extern "C" void *__wrap_malloc(size_t bytes)
 {
     assert(!locked);
     ++resizeCalls;
-    return failResize ? nullptr : std::malloc(bytes);
+    return failResize ? nullptr : __real_malloc(bytes);
 }
 
 static uint32_t tick = 42;
-static unsigned millis() { return tick; }
-static time_t now() { return 100; }
+unsigned long millis() { return tick; }
+time_t now() { return 100; }
 // The parser seam checks ownership, not telemetry decoding.
-struct ParseAPRS
+int ParseAPRS::parse_aprs(pbuf_t *p)
 {
-    bool parse_aprs(pbuf_t *p)
+    assert(!locked);
+    if (strstr(p->info_start, "PARM."))
     {
-        assert(!locked);
-        if (strstr(p->info_start, "PARM."))
-        {
-            p->flags = F_PARM;
-            strcpy(p->tlm_parm.val[0], "RxTraffic");
-        }
-        else
-        {
-            p->flags = F_TLM;
-            p->telemetry.val[0] = 42;
-        }
-        return true;
+        p->flags = F_PARM;
+        strcpy(p->tlm_parm.val[0], "RxTraffic");
     }
-};
-
-#include "token.inc"
-#include "../../src/aprs/telemetry_store.inc"
-#define malloc allocate
-#include "../../src/aprs/list.inc"
-#undef malloc
+    else
+    {
+        p->flags = F_TLM;
+        p->telemetry.val[0] = 42;
+    }
+    return true;
+}
 
 int main()
 {

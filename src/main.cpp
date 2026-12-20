@@ -21,6 +21,7 @@
 #include "board/power_state.h"
 #include "aprs/packet_type.h"
 #include "aprs/encoding.h"
+#include "aprs/history_storage.h"
 #include "millis_timer.h"
 #include <LibAPRSesp.h>
 #include <limits.h>
@@ -566,8 +567,8 @@ uint8_t checkSum(uint8_t *ptr, size_t count)
 
 const char *lastTitle = "LAST HEARD";
 
-#include "aprs/telemetry_store.inc"
-#include "aprs/list.inc"
+fw::TaskMutex fw::aprs::historyMutex;
+
 #include "aprs/rx.inc"
 
 void printTime()

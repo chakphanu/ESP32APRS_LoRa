@@ -1,5 +1,5 @@
 #include "aprs/packet_type.h"
-#include "main.h"
+#include <cstring>
 
 uint16_t pkgType(const char *raw) noexcept
 {

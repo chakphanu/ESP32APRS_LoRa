@@ -1,11 +1,83 @@
 #pragma once
 
+#include <stddef.h>
 #include <stdint.h>
+#include <time.h>
+#include "radio/rx_info.h"
 
-struct rfRxInfoStruct;
+// Board capacities; host tests can exercise smaller tables.
+#ifndef TLMLISTSIZE
+#ifdef BOARD_HAS_PSRAM
+#define TLMLISTSIZE 100
+#else
+#define TLMLISTSIZE 5
+#endif
+#endif
+
+#ifndef PKGLISTSIZE
+#ifdef BOARD_HAS_PSRAM
+#define PKGLISTSIZE 30
+#else
+#define PKGLISTSIZE 20
+#endif
+#endif
+
+typedef struct
+{
+	time_t time;
+	char calsign[11];
+	char object[10];
+	char ssid[5];
+	bool channel;
+	unsigned int pkg;
+	uint16_t type;
+	uint8_t symbol;
+	int16_t audio_level;
+	float rssi;
+	float snr;
+	float freqErr;
+	uint8_t rfch;
+	int8_t tlm; // Telemetry[] index holding this packet's telemetry, -1 = none
+	char *raw;
+	size_t length;
+	// char raw[256];
+} pkgListType;
+
+typedef struct Telemetry_struct
+{
+	time_t time;
+	char callsign[10];
+	uint32_t seq;	  // last telemetry sequence counter
+	uint8_t ch_mask;  // bit i set when VAL[i] holds a channel value
+	bool bits_valid;  // BITS holds a value
+	char PARM[5][10];
+	char UNIT[5][10];
+	float VAL[5];
+	float RAW[5];
+	float EQNS[15];
+	uint8_t BITS;
+	uint8_t BITS_FLAG;
+	bool EQNS_FLAG;
+} TelemetryType;
+
+struct StationRow
+{
+    time_t time;
+    unsigned pkg;
+    uint16_t type;
+    char calsign[11];
+};
+
+struct pbuf_t;
 
 int pkgListUpdate(const char *call, const char *raw, uint16_t type, bool channel,
                   const rfRxInfoStruct *rf = nullptr);
 
 // Consume a pending history notification when its deadline is reached.
 bool takeLastHeard(uint32_t tick);
+
+void requestLastHeard(uint32_t delayMs);
+
+bool snapshotPacket(int idx, pkgListType &out, char *raw, size_t capacity, TelemetryType *tlm = nullptr);
+int snapshotStations(StationRow (&rows)[6], bool byCount);
+bool displayTelemetry(TelemetryType &row, const char *name, const pbuf_t &frame);

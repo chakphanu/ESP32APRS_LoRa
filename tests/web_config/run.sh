@@ -47,9 +47,9 @@ number = re.search(r'^boolean isValidNumber\(.*?^\}', text_source, re.M | re.S)
 assert number
 (out / "isValidNumber.inc").write_text(number.group())
 main = Path("../../include/main.h").read_text()
-definitions = re.findall(r'^#define (?:WIFI_AP_FIX|WIFI_STA_FIX|FILTER_\w+) [^\n]+',
+definitions = re.findall(r'^#define (?:WIFI_AP_FIX|WIFI_STA_FIX) [^\n]+',
                          main, re.M)
-(out / "main.h").write_text("\n".join(definitions) + "\n")
+(out / "main.h").write_text('#include "aprs/packet_type.h"\n' + "\n".join(definitions) + "\n")
 PY
 for uart in 2 3; do
     psram=""

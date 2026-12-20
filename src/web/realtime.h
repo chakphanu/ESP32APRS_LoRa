@@ -1,6 +1,6 @@
 #pragma once
 
-#include "main.h"
+#include "radio/rx_info.h"
 #include "app/task_mutex.h"
 #include "aprs/packet.h"
 #include "base64.hpp"
