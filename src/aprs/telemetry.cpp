@@ -1,4 +1,5 @@
 #include "telemetry_internal.h"
+#include "telemetry_frame.h"
 #include "aprs/path.h"
 #include "aprs/tx.h"
 #include "app/statistics.h"
@@ -7,6 +8,7 @@
 #include "network/mqtt.h"
 #include <WiFi.h>
 #include <lwip/netif.h>
+#include <cstring>
 #include "wireguard_vpn.h"
 
 #ifdef PPPOS
@@ -16,315 +18,95 @@
 
 extern statusType statOld;
 
+namespace {
+
+std::string_view boundedText(const char *text, size_t capacity)
+{
+    return std::string_view(text, strnlen(text, capacity));
+}
+
+void queueTelemetry(std::string_view source, uint8_t ssid, uint8_t pathIndex,
+                    std::string_view name, const char *raw, bool metadata,
+                    int delay, uint8_t sendMode)
+{
+    if (!sendMode)
+        return;
+
+    const fw::aprs::TelemetryAddress address{
+        source, ssid, pathIndex, fw::aprs::getPathView(pathIndex), name
+    };
+    char frame[sizeof(txQueueType::Info)];
+    const size_t length = fw::aprs::formatTelemetryFrame(address, metadata, raw, frame, sizeof(frame));
+    if (!length)
+    {
+        log_w("Telemetry frame format failed");
+        return;
+    }
+    pkgTxPush(frame, length, delay, sendMode);
+}
+
+} // namespace
+
 void sendTelemetry_0(char *raw, bool header)
 {
-    char str[300];
-    char call[11];
-    int i;
-    memset(&call[0], 0, 11);
-    if (config.tlm0_ssid == 0)
-        snprintf(call, sizeof(call), "%s", config.tlm0_mycall);
-    else
-        snprintf(call, sizeof(call), "%s-%d", config.tlm0_mycall, config.tlm0_ssid);
-
-    i = strlen(call);
-    for (; i < 9; i++)
-        call[i] = 0x20;
-
-    if (header)
-    {
-        if (config.tlm0_ssid == 0)
-        {
-            if (config.tlm0_path < 5)
-            {
-                if (config.tlm0_path > 0)
-                    snprintf(str, sizeof(str), "%s>APE32L-%d::%s:%s ", config.tlm0_mycall, config.tlm0_path, call, raw);
-                else
-                    snprintf(str, sizeof(str), "%s>APE32L::%s:%s ", config.tlm0_mycall, call, raw);
-            }
-            else
-            {
-                snprintf(str, sizeof(str), "%s>APE32L,%s::%s:%s ", config.tlm0_mycall, getPath(config.tlm0_path).c_str(), call, raw);
-            }
-        }
-        else
-        {
-            if (config.tlm0_path < 5)
-            {
-                if (config.tlm0_path > 0)
-                    snprintf(str, sizeof(str), "%s-%d>APE32L-%d::%s:%s ", config.tlm0_mycall, config.tlm0_ssid, config.tlm0_path, call, raw);
-                else
-                    snprintf(str, sizeof(str), "%s-%d>APE32L::%s:%s ", config.tlm0_mycall, config.tlm0_ssid, call, raw);
-            }
-            else
-            {
-                snprintf(str, sizeof(str), "%s-%d>APE32L,%s::%s:%s ", config.tlm0_mycall, config.tlm0_ssid, getPath(config.tlm0_path).c_str(), call, raw);
-            }
-        }
-    }
-    else
-    {
-        if (config.tlm0_ssid == 0)
-        {
-            if (config.tlm0_path < 5)
-            {
-                if (config.tlm0_path > 0)
-                    snprintf(str, sizeof(str), "%s>APE32L-%d:%s", config.tlm0_mycall, config.tlm0_path, raw);
-                else
-                    snprintf(str, sizeof(str), "%s>APE32L:%s", config.tlm0_mycall, raw);
-            }
-            else
-            {
-                snprintf(str, sizeof(str), "%s>APE32L,%s:%s", config.tlm0_mycall, getPath(config.tlm0_path).c_str(), raw);
-            }
-        }
-        else
-        {
-            if (config.tlm0_path < 5)
-            {
-                if (config.tlm0_path > 0)
-                    snprintf(str, sizeof(str), "%s-%d>APE32L-%d:%s", config.tlm0_mycall, config.tlm0_ssid, config.tlm0_path, raw);
-                else
-                    snprintf(str, sizeof(str), "%s-%d>APE32L:%s", config.tlm0_mycall, config.tlm0_ssid, raw);
-            }
-            else
-            {
-                snprintf(str, sizeof(str), "%s-%d>APE32L,%s:%s", config.tlm0_mycall, config.tlm0_ssid, getPath(config.tlm0_path).c_str(), raw);
-            }
-        }
-    }
-
-    uint8_t SendMode = 0;
+    uint8_t sendMode = 0;
     if (config.tlm0_2rf)
-        SendMode |= RF_CHANNEL;
+        sendMode |= RF_CHANNEL;
     if (config.tlm0_2inet)
-        SendMode |= INET_CHANNEL;
+        sendMode |= INET_CHANNEL;
 #ifdef RF2
     if (config.tlm0_2rf2)
-        SendMode |= RF2_CHANNEL;
+        sendMode |= RF2_CHANNEL;
 #endif
-    if (SendMode)
-        pkgTxPush(str, strlen(str), 0, SendMode);
+    queueTelemetry(boundedText(config.tlm0_mycall, sizeof(config.tlm0_mycall)),
+                   config.tlm0_ssid, config.tlm0_path, {}, raw, header, 0, sendMode);
 }
 
 void sendTelemetry_trk(char *raw, int dly_ms)
 {
-    char str[300];
-    char call[11];
-    int i;
-    memset(&call[0], 0, 11);
-    if (strlen(config.trk_item) > 3)
-    {
-        snprintf(call, sizeof(call), "%s", config.trk_item);
-    }
-    else
-    {
-        if (config.trk_ssid == 0)
-            snprintf(call, sizeof(call), "%s", config.trk_mycall);
-        else
-            snprintf(call, sizeof(call), "%s-%d", config.trk_mycall, config.trk_ssid);
-    }
-    i = strlen(call);
-    for (; i < 9; i++)
-        call[i] = 0x20;
-
-    if (config.trk_ssid == 0)
-    {
-        if (config.trk_path < 5)
-        {
-            if (config.trk_path > 0)
-                snprintf(str, sizeof(str), "%s>APE32L-%d::%s:%s ", config.trk_mycall, config.trk_path, call, raw);
-            else
-                snprintf(str, sizeof(str), "%s>APE32L::%s:%s ", config.trk_mycall, call, raw);
-        }
-        else
-        {
-            snprintf(str, sizeof(str), "%s>APE32L,%s::%s:%s ", config.trk_mycall, getPath(config.trk_path).c_str(), call, raw);
-        }
-    }
-    else
-    {
-        if (config.trk_path < 5)
-        {
-            if (config.trk_path > 0)
-                snprintf(str, sizeof(str), "%s-%d>APE32L-%d::%s:%s ", config.trk_mycall, config.trk_ssid, config.trk_path, call, raw);
-            else
-                snprintf(str, sizeof(str), "%s-%d>APE32L::%s:%s ", config.trk_mycall, config.trk_ssid, call, raw);
-        }
-        else
-        {
-            snprintf(str, sizeof(str), "%s-%d>APE32L,%s::%s:%s ", config.trk_mycall, config.trk_ssid, getPath(config.trk_path).c_str(), call, raw);
-        }
-    }
-
-    uint8_t SendMode = 0;
+    uint8_t sendMode = 0;
     if (config.trk_loc2rf)
-        SendMode |= RF_CHANNEL;
+        sendMode |= RF_CHANNEL;
     if (config.trk_loc2inet)
-        SendMode |= INET_CHANNEL;
+        sendMode |= INET_CHANNEL;
 #ifdef RF2
     if (config.trk_loc2rf2)
-        SendMode |= RF2_CHANNEL;
+        sendMode |= RF2_CHANNEL;
 #endif
-    pkgTxPush(str, strlen(str), dly_ms, SendMode);
-
-    // if (config.trk_loc2rf)
-    // { // TLM SEND TO RF
-    //     pkgTxPush(str, strlen(str), 0);
-    // }
-    // if (config.trk_loc2inet)
-    // { // TLM SEND TO APRS-IS
-    //     if (aprsClient.connected())
-    //     {
-    //         status.txCount++;
-    //         aprsClient.printf("%s\r\n", str); // Send packet to Inet
-    //         delay(2000);
-    //     }
-    // }
+    queueTelemetry(boundedText(config.trk_mycall, sizeof(config.trk_mycall)),
+                   config.trk_ssid, config.trk_path, boundedText(config.trk_item, sizeof(config.trk_item)),
+                   raw, true, dly_ms, sendMode);
 }
 
 void sendTelemetry_igate(char *raw, int dly_ms)
 {
-    char str[300];
-    char call[11];
-    int i;
-    memset(&call[0], 0, 11);
-    if (strlen(config.igate_object) > 3)
-    {
-        snprintf(call, sizeof(call), "%s", config.igate_object);
-    }
-    else
-    {
-        if (config.igate_ssid == 0)
-            snprintf(call, sizeof(call), "%s", config.igate_mycall);
-        else
-            snprintf(call, sizeof(call), "%s-%d", config.igate_mycall, config.igate_ssid);
-    }
-    i = strlen(call);
-    for (; i < 9; i++)
-        call[i] = 0x20;
-
-    if (config.igate_ssid == 0)
-    {
-        if (config.igate_path < 5)
-        {
-            if (config.igate_path > 0)
-                snprintf(str, sizeof(str), "%s>APE32L-%d::%s:%s ", config.igate_mycall, config.igate_path, call, raw);
-            else
-                snprintf(str, sizeof(str), "%s>APE32L::%s:%s ", config.igate_mycall, call, raw);
-        }
-        else
-        {
-            snprintf(str, sizeof(str), "%s>APE32L,%s::%s:%s ", config.igate_mycall, getPath(config.igate_path).c_str(), call, raw);
-        }
-    }
-    else
-    {
-        if (config.igate_path < 5)
-        {
-            if (config.igate_path > 0)
-                snprintf(str, sizeof(str), "%s-%d>APE32L-%d::%s:%s ", config.igate_mycall, config.igate_ssid, config.igate_path, call, raw);
-            else
-                snprintf(str, sizeof(str), "%s-%d>APE32L::%s:%s ", config.igate_mycall, config.igate_ssid, call, raw);
-        }
-        else
-        {
-            snprintf(str, sizeof(str), "%s-%d>APE32L,%s::%s:%s ", config.igate_mycall, config.igate_ssid, getPath(config.igate_path).c_str(), call, raw);
-        }
-    }
-
-    uint8_t SendMode = 0;
+    uint8_t sendMode = 0;
     if (config.igate_loc2rf)
-        SendMode |= RF_CHANNEL;
+        sendMode |= RF_CHANNEL;
     if (config.igate_loc2inet)
-        SendMode |= INET_CHANNEL;
+        sendMode |= INET_CHANNEL;
 #ifdef RF2
     if (config.igate_loc2rf2)
-        SendMode |= RF2_CHANNEL;
+        sendMode |= RF2_CHANNEL;
 #endif
-    pkgTxPush(str, strlen(str), dly_ms, SendMode);
-    // if (config.igate_loc2rf)
-    // { // TLM SEND TO RF
-    //     pkgTxPush(str, strlen(str), 0);
-    // }
-    // if (config.igate_loc2inet)
-    // { // TLM SEND TO APRS-IS
-    //     if (aprsClient.connected())
-    //     {
-    //         status.txCount++;
-    //         aprsClient.printf("%s\r\n", str); // Send packet to Inet
-    //         delay(2000);
-    //     }
-    // }
+    queueTelemetry(boundedText(config.igate_mycall, sizeof(config.igate_mycall)),
+                   config.igate_ssid, config.igate_path, boundedText(config.igate_object, sizeof(config.igate_object)),
+                   raw, true, dly_ms, sendMode);
 }
 
 void sendTelemetry_digi(char *raw, int dly_ms)
 {
-    char str[300];
-    char call[11];
-    int i;
-    memset(&call[0], 0, 11);
-
-    if (config.digi_ssid == 0)
-        snprintf(call, sizeof(call), "%s", config.digi_mycall);
-    else
-        snprintf(call, sizeof(call), "%s-%d", config.digi_mycall, config.digi_ssid);
-    i = strlen(call);
-    for (; i < 9; i++)
-        call[i] = 0x20;
-
-    if (config.digi_ssid == 0)
-    {
-        if (config.digi_path < 5)
-        {
-            if (config.digi_path > 0)
-                snprintf(str, sizeof(str), "%s>APE32L-%d::%s:%s ", config.digi_mycall, config.digi_path, call, raw);
-            else
-                snprintf(str, sizeof(str), "%s>APE32L::%s:%s ", config.digi_mycall, call, raw);
-        }
-        else
-        {
-            snprintf(str, sizeof(str), "%s>APE32L,%s::%s:%s ", config.digi_mycall, getPath(config.digi_path).c_str(), call, raw);
-        }
-    }
-    else
-    {
-        if (config.digi_path < 5)
-        {
-            if (config.digi_path > 0)
-                snprintf(str, sizeof(str), "%s-%d>APE32L-%d::%s:%s ", config.digi_mycall, config.digi_ssid, config.digi_path, call, raw);
-            else
-                snprintf(str, sizeof(str), "%s-%d>APE32L::%s:%s ", config.digi_mycall, config.digi_ssid, call, raw);
-        }
-        else
-        {
-            snprintf(str, sizeof(str), "%s-%d>APE32L,%s::%s:%s ", config.digi_mycall, config.digi_ssid, getPath(config.digi_path).c_str(), call, raw);
-        }
-    }
-
-    uint8_t SendMode = 0;
+    uint8_t sendMode = 0;
     if (config.digi_loc2rf)
-        SendMode |= RF_CHANNEL;
+        sendMode |= RF_CHANNEL;
     if (config.digi_loc2inet)
-        SendMode |= INET_CHANNEL;
+        sendMode |= INET_CHANNEL;
 #ifdef RF2
     if (config.digi_loc2rf2)
-        SendMode |= RF2_CHANNEL;
+        sendMode |= RF2_CHANNEL;
 #endif
-    pkgTxPush(str, strlen(str), dly_ms, SendMode);
-    // if (config.digi_loc2rf)
-    // { // TLM SEND TO RF
-    //     pkgTxPush(str, strlen(str), 0);
-    // }
-    // if (config.digi_loc2inet)
-    // { // TLM SEND TO APRS-IS
-    //     if (aprsClient.connected())
-    //     {
-    //         status.txCount++;
-    //         aprsClient.printf("%s\r\n", str); // Send packet to Inet
-    //         delay(2000);
-    //     }
-    // }
+    queueTelemetry(boundedText(config.digi_mycall, sizeof(config.digi_mycall)),
+                   config.digi_ssid, config.digi_path, {}, raw, true, dly_ms, sendMode);
 }
 
 uint8_t getState(int ch)

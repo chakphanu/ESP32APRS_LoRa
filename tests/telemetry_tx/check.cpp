@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 #include "aprs/telemetry_internal.h"
+#include "aprs/telemetry_frame.h"
+#include "aprs/path.h"
 #include "aprs/encoding.h"
 #include "aprs/tx_internal.h"
 #include "app/statistics.h"
@@ -39,7 +41,7 @@ txQueueType *txQueue = slots;
 
 static Socket socketMock;
 NetworkUDP aprsUDP;
-static unsigned fullWarnings, writeAttempts;
+static unsigned fullWarnings, formatWarnings, writeAttempts;
 static Lines rf1, rf2, internet;
 static std::vector<std::pair<uint8_t, std::string>> events;
 static const std::string filler = "N0FILL>APRS:FILLER";
@@ -64,8 +66,13 @@ uint32_t millis() { return nowMs; }
 float temperatureRead() { return 0; }
 void warn(const char *fmt, ...)
 {
-    assert(!strcmp(fmt, "TX queue full"));
-    ++fullWarnings;
+    if (!strcmp(fmt, "TX queue full"))
+        ++fullWarnings;
+    else
+    {
+        assert(!strcmp(fmt, "Telemetry frame format failed"));
+        ++formatWarnings;
+    }
 }
 
 bool aprsUplinkActive() { return socketMock.connected(); }
@@ -157,7 +164,7 @@ static void reset(uint8_t mask, unsigned occupied = 0)
     memset(slots, 0, sizeof(slots));
     socketMock = Socket{};
     aprsUDP = NetworkUDP{};
-    fullWarnings = writeAttempts = 0;
+    fullWarnings = formatWarnings = writeAttempts = 0;
     rf1.clear();
     rf2.clear();
     internet.clear();
@@ -187,7 +194,7 @@ static bool sameLines(Lines actual, Lines expected)
     return actual == expected;
 }
 
-static void expectQueued(uint8_t mask, const Lines &expected, unsigned occupied = 0)
+static void expectQueued(uint8_t mask, const Lines &expected, unsigned occupied = 0, uint32_t delay = 0)
 {
     Lines actual;
     unsigned fillers = 0;
@@ -195,13 +202,14 @@ static void expectQueued(uint8_t mask, const Lines &expected, unsigned occupied 
     {
         if (!entry.Channel) continue;
         CHECK(entry.length == strlen(entry.Info));
-        CHECK(entry.Delay == 0);
         if (entry.Info == filler)
         {
             ++fillers;
             CHECK(entry.Channel == INET_CHANNEL);
+            CHECK(entry.Delay == 0);
             continue;
         }
+        CHECK(entry.Delay == delay);
         actual.emplace_back(entry.Info, entry.length);
         CHECK(entry.Channel == mask);
     }
@@ -372,25 +380,335 @@ static void testHeader(uint8_t ssid, uint8_t path, const char *metadata, const c
 
 static void testCB()
 {
-    caseName = "CB UDP queue policy";
-    reset(INET_CHANNEL);
-    config.aprs_port = 14580;
-    strcpy(config.tlm0_mycall, "1TEST");
-    char raw[] = "T#123,001,002,003,004,005,10101010";
-    sendTelemetry_0(raw, false);
-    const std::string line = "1TEST-1>APE32L:T#123,001,002,003,004,005,10101010";
-    CHECK(writeAttempts == 0);
-    expectQueued(INET_CHANNEL, {line});
-    drain();
-    CHECK(aprsUDP.output == "user APRSCB pass 9123\n" + line + "\r\n");
-    CHECK(internet.empty() && writeAttempts == 0);
+    for (const char *station : {"0TEST", "1TEST"})
+    {
+        caseName = std::string("CB UDP queue policy ") + station;
+        reset(INET_CHANNEL);
+        config.aprs_port = 14580;
+        strcpy(config.tlm0_mycall, station);
+        char raw[] = "T#123,001,002,003,004,005,10101010";
+        sendTelemetry_0(raw, false);
+        const std::string line = std::string(station) + "-1>APE32L:T#123,001,002,003,004,005,10101010";
+        CHECK(writeAttempts == 0);
+        expectQueued(INET_CHANNEL, {line});
+        drain();
+        CHECK(aprsUDP.output == "user APRSCB pass 9123\n" + line + "\r\n");
+        CHECK(internet.empty() && writeAttempts == 0);
 
-    aprsUDP = NetworkUDP{};
-    aprsUDP.up = false;
-    sendTelemetry_0(raw, false);
-    drain();
-    CHECK(aprsUDP.output.empty() && internet.empty() && writeAttempts == 0);
+        aprsUDP = NetworkUDP{};
+        aprsUDP.up = false;
+        sendTelemetry_0(raw, false);
+        drain();
+        CHECK(aprsUDP.output.empty() && internet.empty() && writeAttempts == 0);
+        finishCase();
+    }
+}
+
+struct HeaderRole
+{
+    const char *label;
+    char (&source)[10];
+    uint8_t &ssid;
+    uint8_t &path;
+    char *name;
+    void (*send)(char *, int);
+    int delay;
+    bool &rf;
+    bool &inet;
+#ifdef RF2
+    bool &rf2;
+#endif
+};
+
+static const HeaderRole headerRoles[] = {
+    {"tlm0", config.tlm0_mycall, config.tlm0_ssid, config.tlm0_path, nullptr,
+     [](char *body, int) { sendTelemetry_0(body, true); }, 0, config.tlm0_2rf, config.tlm0_2inet,
+#ifdef RF2
+     config.tlm0_2rf2,
+#endif
+    },
+    {"tracker", config.trk_mycall, config.trk_ssid, config.trk_path, config.trk_item,
+     sendTelemetry_trk, 5000, config.trk_loc2rf, config.trk_loc2inet,
+#ifdef RF2
+     config.trk_loc2rf2,
+#endif
+    },
+    {"igate", config.igate_mycall, config.igate_ssid, config.igate_path, config.igate_object,
+     sendTelemetry_igate, 6000, config.igate_loc2rf, config.igate_loc2inet,
+#ifdef RF2
+     config.igate_loc2rf2,
+#endif
+    },
+    {"digi", config.digi_mycall, config.digi_ssid, config.digi_path, nullptr,
+     sendTelemetry_digi, 16000, config.digi_loc2rf, config.digi_loc2inet,
+#ifdef RF2
+     config.digi_loc2rf2,
+#endif
+    },
+};
+
+static constexpr uint8_t allChannels = RF_CHANNEL | INET_CHANNEL | RF2_CHANNEL;
+#ifdef RF2
+static constexpr uint8_t supportedChannels = allChannels;
+#else
+static constexpr uint8_t supportedChannels = RF_CHANNEL | INET_CHANNEL;
+#endif
+static const char longestPath[] = "TEST01-1,TEST02-1,TEST03-1,TEST04-1,TEST05-1,TEST06-1,TEST07-1,TEST08-1";
+static_assert(sizeof(longestPath) == sizeof(config.path[0]));
+
+static void resetHeaderRoles(uint8_t mask, unsigned occupied = 0, const HeaderRole *selected = nullptr)
+{
+    reset(0, occupied);
+    for (const auto &role : headerRoles)
+    {
+        // Every routing flag of the other roles must disagree with the selected role.
+        const uint8_t roleMask = !selected || selected == &role ? mask : mask ^ allChannels;
+        role.rf = roleMask & RF_CHANNEL;
+        role.inet = roleMask & INET_CHANNEL;
+#ifdef RF2
+        role.rf2 = roleMask & RF2_CHANNEL;
+#endif
+    }
+    strcpy(config.path[0], longestPath);
+    strcpy(config.path[1], "TEST1-1");
+    strcpy(config.path[2], "TEST2-2");
+    strcpy(config.path[3], "TEST3-3");
+}
+
+static void testHeaderRoles()
+{
+    struct Golden
+    {
+        const char *source;
+        uint8_t ssid;
+        uint8_t path;
+        const char *name;
+        const char *prefix;
+        const char *stationAddressee;
+        const char *namedAddressee;
+    };
+    const Golden golden[] = {
+        {"0ABC", 0, 0, "ABC", "0ABC>APE32L:", "0ABC     ", "0ABC     "},
+        {"HS5TQA", 1, 1, "AB C", "HS5TQA-1>APE32L-1:", "HS5TQA-1 ", "AB C     "},
+        {"N0CALL", 15, 4, "AB CD EFG", "N0CALL-15>APE32L-4:", "N0CALL-15", "AB CD EFG"},
+        {"N0CALL", 1, 5, "ABC", "N0CALL-1>APE32L,TRACE1-1:", "N0CALL-1 ", "N0CALL-1 "},
+        {"SERVICE", 1, 13, "", "SERVICE-1>APE32L,TEST01-1,TEST02-1,TEST03-1,TEST04-1,TEST05-1,TEST06-1,TEST07-1,TEST08-1:", "SERVICE-1", "SERVICE-1"},
+        {"1ABC", 15, 16, "AB C", "1ABC-15>APE32L,TEST3-3:", "1ABC-15  ", "AB C     "},
+        {"N0SERVICE", 0, 255, "AB CD EFG", "N0SERVICE>APE32L,WIDE1-1:", "N0SERVICE", "AB CD EFG"},
+    };
+    char metadata[] = "PARM.Temp";
+    char data[] = "T#123,001,002,003,004,005,10101010";
+    for (const auto &item : golden)
+    {
+        for (const auto &role : headerRoles)
+        {
+            caseName = std::string(role.label) + " header path=" + std::to_string(item.path);
+            resetHeaderRoles(allChannels, 0, &role);
+            strcpy(role.source, item.source);
+            role.ssid = item.ssid;
+            role.path = item.path;
+            if (role.name) strcpy(role.name, item.name);
+            role.send(metadata, role.delay);
+            const std::string prefix(item.prefix);
+            const char *addressee = role.name ? item.namedAddressee : item.stationAddressee;
+            Lines expected{prefix + ":" + addressee + ":PARM.Temp "};
+            if (!role.delay)
+            {
+                sendTelemetry_0(data, false);
+                expected.push_back(prefix + data);
+            }
+            expectQueued(supportedChannels, expected, 0, role.delay);
+            CHECK(fullWarnings == 0 && formatWarnings == 0 && writeAttempts == 0);
+            finishCase();
+        }
+    }
+}
+
+static void testHeaderLimits()
+{
+    const std::string prefix = "N0CALL-1>APE32L::N0CALL-1 :";
+    const size_t bodySize = sizeof(txQueueType::Info) - 1 - prefix.size() - 1;
+    for (const auto &role : headerRoles)
+    {
+        caseName = std::string(role.label) + " complete queue frame then overflow then short";
+        resetHeaderRoles(allChannels, 0, &role);
+        strcpy(role.source, "N0CALL");
+        role.ssid = 1;
+        role.path = 0;
+        std::string body = "PARM." + std::string(bodySize - 5, 'A');
+        role.send(body.data(), role.delay);
+        const std::string exact = prefix + body + " ";
+        CHECK(exact.size() == sizeof(txQueueType::Info) - 1);
+        expectQueued(supportedChannels, {exact}, 0, role.delay);
+        body += "B";
+        role.send(body.data(), role.delay);
+        expectQueued(supportedChannels, {exact}, 0, role.delay);
+        CHECK(formatWarnings == 1);
+        char shortBody[] = "UNIT.V";
+        role.send(shortBody, role.delay);
+        expectQueued(supportedChannels, {exact, prefix + "UNIT.V "}, 0, role.delay);
+        CHECK(fullWarnings == 0 && writeAttempts == 0 && status.dropCount == 7);
+        finishCase();
+
+        caseName = std::string(role.label) + " queue full and overflow";
+        resetHeaderRoles(allChannels, PKGTXSIZE, &role);
+        strcpy(role.source, "N0CALL");
+        role.ssid = 1;
+        role.path = 0;
+        role.send(shortBody, role.delay);
+        CHECK(fullWarnings == 1);
+        role.send(body.data(), role.delay);
+        CHECK(fullWarnings == 1 && formatWarnings == 1);
+        expectQueued(supportedChannels, {}, PKGTXSIZE);
+        CHECK(writeAttempts == 0 && status.dropCount == 7);
+        finishCase();
+
+        caseName = std::string(role.label) + " station name exceeds the addressee field";
+        resetHeaderRoles(allChannels, 0, &role);
+        strcpy(role.source, "SERVICE");
+        role.ssid = 15;
+        role.path = 0;
+        role.send(shortBody, role.delay);
+        expectQueued(supportedChannels, {});
+        CHECK(formatWarnings == 1);
+        finishCase();
+    }
+
+    caseName = "T# exact queue frame and overflow";
+    resetHeaderRoles(allChannels, 0, &headerRoles[0]);
+    const std::string dataPrefix = "N0CALL-1>APE32L:";
+    std::string sample = "T#123," + std::string(sizeof(txQueueType::Info) - 1 - dataPrefix.size() - 6, '0');
+    sendTelemetry_0(sample.data(), false);
+    const std::string exact = dataPrefix + sample;
+    CHECK(exact.size() == sizeof(txQueueType::Info) - 1);
+    expectQueued(supportedChannels, {exact});
+    sample += '0';
+    sendTelemetry_0(sample.data(), false);
+    expectQueued(supportedChannels, {exact});
+    CHECK(formatWarnings == 1);
+    CHECK(writeAttempts == 0 && status.dropCount == 7);
     finishCase();
+}
+
+static void testHeaderMasks()
+{
+    char body[] = "PARM.Temp";
+    const std::string expected = "N0CALL-1>APE32L-4::N0CALL-1 :PARM.Temp ";
+    for (const auto &role : headerRoles)
+    {
+        for (uint8_t mask = 0; mask <= allChannels; ++mask)
+        {
+            caseName = std::string(role.label) + " metadata routes=" + std::to_string(mask);
+            resetHeaderRoles(mask, 0, &role);
+            strcpy(role.source, "N0CALL");
+            role.ssid = 1;
+            role.path = 4;
+            role.send(body, role.delay);
+            const uint8_t supported = mask & supportedChannels;
+            expectQueued(supported, supported ? Lines{expected} : Lines{}, 0, role.delay);
+            CHECK(fullWarnings == 0 && formatWarnings == 0 && writeAttempts == 0);
+            finishCase();
+        }
+    }
+}
+
+static void testPathLookup()
+{
+    caseName = "shared path mapping for existing String callers";
+    resetHeaderRoles(0);
+    const char *expected[] = {
+        "", "DST1", "DST2", "DST3", "DST4", "TRACE1-1", "TRACE2-2", "TRACE3-3",
+        "WIDE1-1", "RFONLY", "RELAY", "GATE", "ECHO", longestPath, "TEST1-1", "TEST2-2", "TEST3-3"
+    };
+    for (int i = 0; i < int(std::size(expected)); ++i)
+    {
+        CHECK(getPath(i) == expected[i]);
+        CHECK(fw::aprs::getPathView(i) == expected[i]);
+    }
+    CHECK(getPath(-1) == "WIDE1-1");
+    CHECK(getPath(17) == "WIDE1-1");
+    CHECK(fw::aprs::getPathView(-1) == "WIDE1-1");
+    CHECK(fw::aprs::getPathView(17) == "WIDE1-1");
+    const String saved = getPath(13);
+    config.path[0][0] = 0;
+    CHECK(saved == longestPath);
+    CHECK(getPath(13).empty());
+    const fw::aprs::TelemetryAddress address{"N0CALL", 1, 13, fw::aprs::getPathView(13), {}};
+    char header[40];
+    const std::string expectedHeader = "N0CALL-1>APE32L,::N0CALL-1 :";
+    CHECK(fw::aprs::formatTelemetryHeader(address, true, header, sizeof(header)) == expectedHeader.size());
+    CHECK(header == expectedHeader);
+    finishCase();
+}
+
+static void testFormatterBuffer()
+{
+    using fw::aprs::formatTelemetryFrame;
+    using fw::aprs::formatTelemetryHeader;
+    const fw::aprs::TelemetryAddress address{"N0CALL", 1, 5, "TRACE1-1", "AB C"};
+    const std::string header = "N0CALL-1>APE32L,TRACE1-1::AB C     :";
+    const std::string first = "PARM." + std::string(100, 'A');
+    const std::string second = "UNIT.V";
+    const std::string expected = header + second + " ";
+    std::array<char, sizeof(txQueueType::Info) + 2> storage;
+    char *out = storage.data() + 1;
+    constexpr size_t capacity = sizeof(txQueueType::Info);
+    constexpr char canary = 'X';
+    caseName = "metadata formatter reuses caller buffer";
+    storage.fill(canary);
+    CHECK(formatTelemetryFrame(address, true, first, out, capacity) == header.size() + first.size() + 1);
+    CHECK(out == header + first + " ");
+    CHECK(formatTelemetryFrame(address, true, second, out, capacity) == expected.size());
+    CHECK(out == expected);
+    CHECK(formatTelemetryFrame(address, true, second, out, expected.size()) == 0);
+    CHECK(out[0] == '\0');
+    CHECK(formatTelemetryFrame(address, true, second, out, capacity) == expected.size());
+    CHECK(out == expected);
+    CHECK(storage.front() == canary && storage.back() == canary);
+    finishCase();
+
+    for (bool metadata : {false, true})
+    {
+        const std::string expectedHeader = metadata ? header : "N0CALL-1>APE32L,TRACE1-1:";
+        const std::string line = expectedHeader + second + (metadata ? " " : "");
+        caseName = metadata ? "metadata exact header capacity" : "data exact header capacity";
+        for (size_t cap : {size_t(0), size_t(1), expectedHeader.size(), expectedHeader.size() + 1})
+        {
+            storage.fill(canary);
+            const size_t length = formatTelemetryHeader(address, metadata, out, cap);
+            if (cap > expectedHeader.size())
+            {
+                CHECK(length == expectedHeader.size());
+                CHECK(out == expectedHeader);
+            }
+            else
+            {
+                CHECK(length == 0);
+                if (cap) CHECK(out[0] == '\0');
+            }
+            CHECK(storage.front() == canary && out[cap] == canary);
+        }
+        finishCase();
+
+        caseName = metadata ? "metadata exact frame capacity" : "data exact frame capacity";
+        for (size_t cap : {size_t(0), size_t(1), line.size(), line.size() + 1})
+        {
+            storage.fill(canary);
+            const size_t length = formatTelemetryFrame(address, metadata, second, out, cap);
+            if (cap > line.size())
+            {
+                CHECK(length == line.size());
+                CHECK(out == line);
+            }
+            else
+            {
+                CHECK(length == 0);
+                if (cap) CHECK(out[0] == '\0');
+            }
+            CHECK(storage.front() == canary && out[cap] == canary);
+        }
+        finishCase();
+    }
 }
 
 static void expectTlm0Sample(const char *digits, unsigned int sequence)
@@ -664,6 +982,11 @@ int main()
     testHeader(1, 8, "HS5TQA-1>APE32L,WIDE1-1::HS5TQA-1 :PARM.Temp ",
                      "HS5TQA-1>APE32L,WIDE1-1:T#123,001,002,003,004,005,10101010");
     testCB();
+    testHeaderRoles();
+    testHeaderLimits();
+    testHeaderMasks();
+    testPathLookup();
+    testFormatterBuffer();
     testTlm0Sequence();
     for (const auto &role : roles)
         testRoleSequence(role);

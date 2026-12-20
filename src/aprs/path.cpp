@@ -1,59 +1,56 @@
 #include "aprs/path.h"
 #include "config.h"
+#include <cstring>
 
-String getPath(int idx)
+namespace fw::aprs {
+
+std::string_view getPathView(int idx)
 {
-    String ret = "";
     switch (idx)
     {
     case 0: // OFF
-        ret = "";
-        break;
+        return "";
     case 1: // DST-TRACE1
+        return "DST1";
     case 2: // DST-TRACE2
+        return "DST2";
     case 3: // DST-TRACE3
+        return "DST3";
     case 4: // DST-TRACE4
-        ret = "DST" + String(idx);
-        break;
+        return "DST4";
     case 5: // TRACE1-1
-        ret = "TRACE1-1";
-        break;
+        return "TRACE1-1";
     case 6:
-        ret = "TRACE2-2";
-        break;
+        return "TRACE2-2";
     case 7:
-        ret = "TRACE3-3";
-        break;
+        return "TRACE3-3";
     case 8:
-        ret = "WIDE1-1";
-        break;
+        return "WIDE1-1";
     case 9:
-        ret = "RFONLY";
-        break;
+        return "RFONLY";
     case 10:
-        ret = "RELAY";
-        break;
+        return "RELAY";
     case 11:
-        ret = "GATE";
-        break;
+        return "GATE";
     case 12:
-        ret = "ECHO";
-        break;
+        return "ECHO";
     case 13: // UserDefine1
-        ret = String(config.path[0]);
-        break;
     case 14: // UserDefine2
-        ret = String(config.path[1]);
-        break;
     case 15: // UserDefine3
-        ret = String(config.path[2]);
-        break;
     case 16: // UserDefine4
-        ret = String(config.path[3]);
-        break;
-    default:
-        ret = "WIDE1-1";
-        break;
+    {
+        const auto &path = config.path[idx - 13];
+        return std::string_view(path, strnlen(path, sizeof(path)));
     }
-    return ret;
+    default:
+        return "WIDE1-1";
+    }
+}
+
+} // namespace fw::aprs
+
+String getPath(int idx)
+{
+    const auto path = fw::aprs::getPathView(idx);
+    return String(path.data(), path.size());
 }
