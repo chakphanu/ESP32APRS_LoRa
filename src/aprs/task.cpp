@@ -650,20 +650,17 @@ void taskAPRS(void *pvParameters)
             if (hasTnc2)
             {
                 log_d("RX: %s", tnc2.c_str());
-                if (!(rxType & FILTER_THIRDPARTY))
-                {
-                    char call[11];
-                    if (incomingPacket.src.ssid > 0)
-                        snprintf(call, sizeof(call), "%s-%d", incomingPacket.src.call, incomingPacket.src.ssid);
-                    else
-                        snprintf(call, sizeof(call), "%s", incomingPacket.src.call);
+                char call[11];
+                if (incomingPacket.src.ssid > 0)
+                    snprintf(call, sizeof(call), "%s-%d", incomingPacket.src.call, incomingPacket.src.ssid);
+                else
+                    snprintf(call, sizeof(call), "%s", incomingPacket.src.call);
 
-                    const int idx = pkgListUpdate(call, tnc2.c_str(), rxType, 0, &rxInfo);
+                const int idx = pkgListUpdate(call, tnc2.c_str(), rxType, 0, &rxInfo);
 #if defined OLED || defined ST7735_160x80
-                    if (idx >= 0 && config.rx_display && config.dispRF && (rxType & config.dispFilter))
-                        pushRxDisp(tnc2.c_str(), tnc2.length());
+                if (idx >= 0 && config.rx_display && config.dispRF && (rxType & config.dispFilter))
+                    pushRxDisp(tnc2.c_str(), tnc2.length());
 #endif
-                }
                 if (config.msg_enable && (rxType & FILTER_MESSAGE))
                     handleIncomingAPRS(tnc2);
 

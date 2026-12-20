@@ -9,11 +9,16 @@ lib=../../lib/LibAPRS_LoRa
     -c "$lib/AX25.cpp" -o "$tmp/ax25.o"
 "${CXX:-c++}" -std=gnu++17 -Os -funsigned-char -I../ax25/host -I"$lib" \
     -c "$lib/CRC-CCIT.c" -o "$tmp/crc.o"
-# Keep the reduced table sizes and parser stub used by the ownership tests.
+# Build the production parser and classifier with the same host shims.
+"${CXX:-c++}" -std=gnu++17 -Os -funsigned-char -I. -I../../include \
+    -ffunction-sections -fdata-sections \
+    -c ../../src/aprs/parse_aprs.cpp -o "$tmp/parser.o"
+# Keep both the reduced and full history table sizes.
 for slots in 1 30; do
     "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -Os -pthread -I. -I../ax25/host \
         -funsigned-char -DPKGLISTSIZE=$slots -DTLMLISTSIZE=5 -I../realtime -I../../include \
         -I../../src/aprs -I"$lib" test.cpp ../../src/aprs/history.cpp \
-        "$tmp/ax25.o" "$tmp/crc.o" -Wl,--wrap=malloc -o "$tmp/test"
+        ../../src/aprs/packet_type.cpp ../../src/aprs/telemetry_owner.cpp "$tmp/parser.o" "$tmp/ax25.o" "$tmp/crc.o" \
+        -Wl,--gc-sections -Wl,--wrap=malloc -o "$tmp/test"
     "$tmp/test"
 done

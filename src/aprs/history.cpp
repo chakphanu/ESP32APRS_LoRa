@@ -5,6 +5,7 @@
 #include <AX25.h>
 #include <TimeLib.h>
 #include <parse_aprs.h>
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -12,48 +13,41 @@
 #include <memory>
 
 using fw::aprs::historyMutex;
+using fw::aprs::TelemetryOwner;
 
 static int tlmListOld(time_t stamp)
 {
-    int i, ret = 0;
-    time_t minimum = Telemetry[0].time;
-    for (i = 1; i < TLMLISTSIZE; i++)
+    int oldest = 0;
+    for (int i = 0; i < TLMLISTSIZE; ++i)
     {
-        if (Telemetry[i].time < minimum)
-        {
-            minimum = Telemetry[i].time;
-            ret = i;
-        }
-        if (Telemetry[i].time > stamp)
-            Telemetry[i].time = 0;
-    }
-    return ret;
-}
-
-// Copies an APRS name into a Telemetry[] field, trimming the space padding used
-// by object/item names (the destination holds 9 characters plus the terminator).
-static void tlmNameCopy(char *dest, size_t destSize, const char *name)
-{
-    size_t n = strlen(name);
-    while (n > 0 && name[n - 1] == ' ')
-        n--;
-    if (n >= destSize)
-        n = destSize - 1;
-    memcpy(dest, name, n);
-    dest[n] = '\0';
-}
-
-// Exact match on the stored telemetry name (callsign or object/item name).
-static int tlmList_FindName(const char *name)
-{
-    char key[10];
-    tlmNameCopy(key, sizeof(key), name);
-    for (int i = 0; i < TLMLISTSIZE; i++)
-    {
-        if (strcmp(Telemetry[i].callsign, key) == 0)
+        auto &entry = Telemetry[i];
+        if (!entry.owner.callsign[0])
             return i;
+        if (entry.time > stamp)
+            entry.time = 0;
+        if (entry.time < Telemetry[oldest].time)
+            oldest = i;
     }
+    return oldest;
+}
+
+static int tlmListFindOwner(const TelemetryOwner &owner)
+{
+    for (int i = 0; i < TLMLISTSIZE; ++i)
+        if (fw::aprs::sameTelemetryOwner(Telemetry[i].owner, owner))
+            return i;
     return -1;
+}
+
+// Invalidate every history reference before reusing an occupied cache slot.
+// All slot assignment and invalidation happen under historyMutex.
+static void invalidateTelemetryLocked(int idx)
+{
+    if (!pkgList)
+        return;
+    for (int i = 0; i < PKGLISTSIZE; ++i)
+        if (pkgList[i].tlm == idx)
+            pkgList[i].tlm = -1;
 }
 
 // Keeps the PARM names short enough for the displays (as the OLED page did).
@@ -121,40 +115,68 @@ static void applyTelemetry(TelemetryType &row, const pbuf_t *aprs)
     }
 }
 
-static int updateTelemetryLocked(const pbuf_t *aprs, const char *name, time_t stamp)
+static bool hasTelemetry(const pbuf_t &frame)
 {
-    if (aprs == NULL || name == NULL || name[0] == '\0' || Telemetry == NULL)
+    return frame.flags & (F_TLM | F_B91TLM | F_PARM | F_UNIT | F_EQNS | F_BITS);
+}
+
+static int updateTelemetryLocked(const pbuf_t &frame, const TelemetryOwner &owner, time_t stamp)
+{
+    if (!Telemetry || !hasTelemetry(frame))
         return -1;
 
-    const bool hasValue = (aprs->flags & (F_TLM | F_B91TLM)) != 0;
-    const bool hasDefine = (aprs->flags & (F_PARM | F_UNIT | F_EQNS | F_BITS)) != 0;
-    if (!hasValue && !hasDefine)
-        return -1;
-
-    int idx = tlmList_FindName(name);
+    int idx = tlmListFindOwner(owner);
     if (idx < 0)
     {
         idx = tlmListOld(stamp);
-        if (idx < 0)
-            return -1;
-        memset(&Telemetry[idx], 0, sizeof(TelemetryType));
-        tlmNameCopy(Telemetry[idx].callsign, sizeof(Telemetry[idx].callsign), name);
+        if (Telemetry[idx].owner.callsign[0])
+            invalidateTelemetryLocked(idx);
+        Telemetry[idx] = {};
+        Telemetry[idx].owner = owner;
     }
     Telemetry[idx].time = stamp;
-
-    applyTelemetry(Telemetry[idx], aprs);
+    applyTelemetry(Telemetry[idx], &frame);
     return idx;
 }
 
-// Rendering an older queued frame must not roll back the station cache.
-bool displayTelemetry(TelemetryType &row, const char *name, const pbuf_t &frame)
+static bool frameOwner(const char *raw, size_t length, const pbuf_t &frame, TelemetryOwner &owner)
 {
+    const size_t prefix = std::min(length, sizeof(frame.data) - 1);
+    return hasTelemetry(frame) &&
+        fw::aprs::telemetryOwner(fw::aprs::tnc2Payload(raw, prefix), owner);
+}
+
+bool overlayTelemetry(TelemetryType &row, const char *raw, size_t length, const pbuf_t &frame)
+{
+    TelemetryOwner owner{};
+    if (!frameOwner(raw, length, frame, owner))
+    {
+        row = {};
+        return false;
+    }
+    if (!fw::aprs::sameTelemetryOwner(row.owner, owner))
+    {
+        row = {};
+        row.owner = owner;
+    }
+    applyTelemetry(row, &frame);
+    return true;
+}
+
+// Rendering an older queued frame must not roll back the station cache.
+bool displayTelemetry(TelemetryType &row, const char *raw, size_t length, const pbuf_t &frame)
+{
+    row = {};
+    TelemetryOwner owner{};
+    if (!frameOwner(raw, length, frame, owner))
+        return false;
     {
         std::lock_guard<fw::TaskMutex> guard(historyMutex);
-        const int idx = Telemetry ? tlmList_FindName(name) : -1;
+        const int idx = Telemetry ? tlmListFindOwner(owner) : -1;
         if (idx >= 0)
             row = Telemetry[idx];
     }
+    row.owner = owner;
     applyTelemetry(row, &frame);
     for (int i = 0; i < 5; ++i)
         if (!row.PARM[i][0])
@@ -164,12 +186,9 @@ bool displayTelemetry(TelemetryType &row, const char *name, const pbuf_t &frame)
 
 // Parses a stored TNC2 packet ("src>dst,path:info") with the APRS parser so the
 // telemetry values/definitions of the packet can be read.
-static bool pkgRawToAprs(const char *raw, struct pbuf_t *aprs, ParseAPRS &aprsParse)
+static bool pkgRawToAprs(const char *raw, size_t len, struct pbuf_t *aprs, ParseAPRS &aprsParse)
 {
     memset(aprs, 0, sizeof(struct pbuf_t));
-    size_t len = strlen(raw);
-    if (len > sizeof(aprs->data) - 1)
-        len = sizeof(aprs->data) - 1;
     aprs->buf_len = sizeof(aprs->data);
     aprs->packet_len = (int)len;
     memcpy(aprs->data, raw, len);
@@ -259,10 +278,17 @@ bool snapshotPacket(int idx, pkgListType &out, char *raw, size_t capacity, Telem
         out.length = capacity;
     memcpy(raw, entry.raw, out.length);
     raw[out.length - 1] = 0;
-    if (tlm && Telemetry && entry.tlm >= 0 && entry.tlm < TLMLISTSIZE)
-        *tlm = Telemetry[entry.tlm];
-    else
-        out.tlm = -1;
+    out.tlm = -1;
+    if (tlm)
+    {
+        *tlm = {};
+        if (Telemetry && entry.tlm >= 0 && entry.tlm < TLMLISTSIZE &&
+            Telemetry[entry.tlm].owner.callsign[0])
+        {
+            *tlm = Telemetry[entry.tlm];
+            out.tlm = entry.tlm;
+        }
+    }
     return true;
 }
 
@@ -307,7 +333,8 @@ struct HistoryFree
 // All internal RF metadata comes from the queue item, never from a live radio.
 int pkgListUpdate(const char *call, const char *raw, uint16_t type, bool channel, const rfRxInfoType *rf)
 {
-    if (!pkgList || *call == 0)
+    const bool wrappedRf = !channel && (type & FILTER_THIRDPARTY);
+    if ((!pkgList && !wrappedRf) || *call == 0)
     {
         log_d("call Fail!");
         return -1;
@@ -324,38 +351,35 @@ int pkgListUpdate(const char *call, const char *raw, uint16_t type, bool channel
     if (!isValidToken(callsign, false))
         return -1;
 
-    const char *info = strchr(raw, ':');
-    if (info)
-        ++info;
-    if ((type & (FILTER_ITEM | FILTER_OBJECT)) && info && *info)
+    const size_t bytes = strlen(raw) + 1;
+    const size_t prefix = std::min(bytes - 1, sizeof(pbuf_t::data) - 1);
+    const auto payload = fw::aprs::tnc2Payload(raw, prefix);
+    if (type & (FILTER_ITEM | FILTER_OBJECT))
+        fw::aprs::objectName(payload, object);
+
+    TelemetryOwner owner{};
+    std::unique_ptr<pbuf_t, HistoryFree> parsed;
+    if (Telemetry && fw::aprs::mayHaveTelemetry(payload) && fw::aprs::telemetryOwner(payload, owner))
     {
-        const char *body = info + 1;
-        for (size_t i = 0; i < sizeof(object) - 1; ++i)
-        {
-            if (body[i] < 0x30 || body[i] > 0x7A ||
-                ((type & FILTER_ITEM) && body[i] == '_'))
-                break;
-            object[i] = body[i];
-        }
+        parsed.reset(static_cast<pbuf_t *>(malloc(sizeof(pbuf_t))));
+        ParseAPRS parser;
+        if (parsed && !pkgRawToAprs(raw, prefix, parsed.get(), parser))
+            parsed.reset();
     }
 
-    std::unique_ptr<pbuf_t, HistoryFree> parsed;
-    if (info)
+    const time_t tlmStamp = parsed ? now() : 0;
+    if (wrappedRf)
     {
-        if ((info[0] == 'T' && info[1] == '#') || strchr(info, '|') ||
-            strstr(info, "PARM.") || strstr(info, "UNIT.") ||
-            strstr(info, "EQNS.") || strstr(info, "BITS."))
+        // Preserve RF history/popup policy while updating the inner owner.
+        if (parsed)
         {
-            parsed.reset(static_cast<pbuf_t *>(malloc(sizeof(pbuf_t))));
-            ParseAPRS parser;
-            if (parsed && !pkgRawToAprs(raw, parsed.get(), parser))
-                parsed.reset();
+            std::lock_guard<fw::TaskMutex> guard(historyMutex);
+            updateTelemetryLocked(*parsed, owner, tlmStamp);
         }
+        return -1;
     }
 
     const time_t stamp = time(NULL);
-    const time_t tlmStamp = parsed ? now() : 0;
-    const size_t bytes = strlen(raw) + 1;
     // Declare before guard so the replaced buffer is freed after unlock.
     std::unique_ptr<char, HistoryFree> replacement;
     for (;;)
@@ -369,6 +393,8 @@ int pkgListUpdate(const char *call, const char *raw, uint16_t type, bool channel
             auto &entry = pkgList[i];
             if (found && !channel && entry.channel != channel)
             {
+                if (parsed)
+                    updateTelemetryLocked(*parsed, owner, tlmStamp);
                 requestLastHeard(1000);
                 return i;
             }
@@ -398,7 +424,7 @@ int pkgListUpdate(const char *call, const char *raw, uint16_t type, bool channel
                 entry.snr = !channel && rf ? rf->snr : 0;
                 entry.freqErr = !channel && rf ? rf->freqErr : 0;
                 entry.rfch = !channel && rf ? rf->rfch : 0;
-                entry.tlm = parsed ? updateTelemetryLocked(parsed.get(), object[0] ? object : callsign, tlmStamp) : -1;
+                entry.tlm = parsed ? updateTelemetryLocked(*parsed, owner, tlmStamp) : -1;
                 requestLastHeard(1000);
                 return i;
             }

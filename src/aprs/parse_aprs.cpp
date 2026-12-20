@@ -3,6 +3,7 @@
 #include <parse_aprs.h>
 #include <string.h>
 #include <pbuf.h>
+#include "aprs/telemetry_owner.h"
 
 #define debug 0
 
@@ -755,6 +756,7 @@ int ParseAPRS::parse_aprs_telem(struct pbuf_t *pb, const char *body, const char 
 	char *p;
 	int i = 0;
 	char *token;
+	char *cursor = NULL;
 	// const char s[2] = ",";
 	//  float lat = 0.0, lng = 0.0;
 	if (memcmp(body, "UNIT.", 5) == 0)
@@ -762,7 +764,7 @@ int ParseAPRS::parse_aprs_telem(struct pbuf_t *pb, const char *body, const char 
 		p = (char *)body + 5;
 		pb->flags |= F_UNIT;
 		/* get the first token */
-		token = strtok(p, ",");
+		token = strtok_r(p, ",", &cursor);
 		/* walk through other tokens */
 		i = 0;
 		while (token != NULL)
@@ -772,7 +774,7 @@ int ParseAPRS::parse_aprs_telem(struct pbuf_t *pb, const char *body, const char 
 			i++;
 			if (i >= 5)
 				break;
-			token = strtok(NULL, ",");
+			token = strtok_r(NULL, ",", &cursor);
 		}
 	}
 	else if (memcmp(body, "PARM.", 5) == 0)
@@ -780,7 +782,7 @@ int ParseAPRS::parse_aprs_telem(struct pbuf_t *pb, const char *body, const char 
 		p = (char *)body + 5;
 		pb->flags |= F_PARM;
 		/* get the first token */
-		token = strtok(p, ",");
+		token = strtok_r(p, ",", &cursor);
 		/* walk through other tokens */
 		i = 0;
 		while (token != NULL)
@@ -790,7 +792,7 @@ int ParseAPRS::parse_aprs_telem(struct pbuf_t *pb, const char *body, const char 
 			i++;
 			if (i >= 5)
 				break;
-			token = strtok(NULL, ",");
+			token = strtok_r(NULL, ",", &cursor);
 		}
 	}
 	else if (memcmp(body, "EQNS.", 5) == 0)
@@ -798,7 +800,7 @@ int ParseAPRS::parse_aprs_telem(struct pbuf_t *pb, const char *body, const char 
 		p = (char *)body + 5;
 		pb->flags |= F_EQNS;
 		/* get the first token */
-		token = strtok(p, ",");
+		token = strtok_r(p, ",", &cursor);
 		/* walk through other tokens */
 		i = 0;
 		while (token != NULL)
@@ -807,7 +809,7 @@ int ParseAPRS::parse_aprs_telem(struct pbuf_t *pb, const char *body, const char 
 			pb->tlm_eqns.val[i] = atof(token);
 			if (++i >= 15)
 				break;
-			token = strtok(NULL, ",");
+			token = strtok_r(NULL, ",", &cursor);
 		}
 	}
 	else if (memcmp(body, "BITS.", 5) == 0)
@@ -833,7 +835,7 @@ int ParseAPRS::parse_aprs_telem(struct pbuf_t *pb, const char *body, const char 
 		p = (char *)body + 1;
 		pb->flags |= F_TLM;
 		/* get the first token */
-		token = strtok(p, ",");
+		token = strtok_r(p, ",", &cursor);
 		/* walk through other tokens */
 		i = 0;
 		while (token != NULL)
@@ -865,7 +867,7 @@ int ParseAPRS::parse_aprs_telem(struct pbuf_t *pb, const char *body, const char 
 			}
 			if (++i >= 7)
 				break;
-			token = strtok(NULL, ",");
+			token = strtok_r(NULL, ",", &cursor);
 		}
 	}
 
@@ -1627,27 +1629,28 @@ int ParseAPRS::parse_aprs(struct pbuf_t *pb)
 		if (packettype != '}')
 			break;
 
-		// Look for ':' character separating address block
-		// from 3rd-party body
-		info_start = (char *)memchr(body, ':', (int)(body_end - body));
-		if (info_start == NULL)
-		{
-			// Not valid 3rd party frame!
+		const auto inner = fw::aprs::tnc2Payload(body, body_end - body, false);
+		if (!inner.info)
 			return 0;
-		}
 		pb->packettype |= T_THIRDPARTY;
 		if (!look_inside_3rd_party)
-			return 1; // Correct 3rd-party, don't look further.
+			return 1;
 
-		// Look once inside the 3rd party frame,
-		// this is used in aprx's tx-igate, which builds
-		// the 3rd-party frame before parsing message-to-be-tx:ed
-		// .. and doing content filters.
 		--look_inside_3rd_party;
 		pb->packettype = 0;
 
-		// Skip over the ':'
-		++info_start;
+		// Payload parsing (including Mic-E) needs the enclosed header.
+		// The caller still owns the unchanged outer TNC2 for routing.
+		const char *dst = inner.sourceEnd + 1;
+		const char *colon = inner.info - 1;
+		const char *comma = static_cast<const char *>(memchr(dst, ',', colon - dst));
+		pb->dstcall_end = comma ? comma : colon;
+		const char *dash = static_cast<const char *>(memchr(dst, '-', pb->dstcall_end - dst));
+		pb->dstcall_end_or_ssid = dash ? dash : pb->dstcall_end;
+		pb->srccall_end = inner.sourceEnd;
+		pb->info_start = info_start = inner.info;
+		pb->dstname = dst;
+		pb->dstname_len = pb->dstcall_end - dst;
 		continue; // and loop..
 
 	} while (1);

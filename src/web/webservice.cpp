@@ -13986,29 +13986,32 @@ void handle_aprsinfo(AsyncWebServerRequest *request)
 			row("Weather", buf);
 	}
 
-	/* Telemetry: prefer the table entry that pkgListUpdate() filled, because it
-	 * also holds the channel names (PARM), units and equations (EQNS). */
-	const char *pkgName = (pkg.object[0] != '\0') ? pkg.object
-												  : ((pkg.calsign[0] != '\0') ? pkg.calsign : src);
-	char wantName[10];
-	size_t wn = strlen(pkgName);
-	while (wn > 0 && pkgName[wn - 1] == ' ')
-		wn--;
-	if (wn > sizeof(wantName) - 1)
-		wn = sizeof(wantName) - 1;
-	memcpy(wantName, pkgName, wn);
-	wantName[wn] = '\0';
-
-	const int tlmIdx = (pkg.tlm >= 0 && pkg.tlm < TLMLISTSIZE) ? (int)pkg.tlm : -1;
-	if (tlmIdx >= 0 && strcmp(detail->telemetry.callsign, wantName) == 0 &&
-		(detail->telemetry.ch_mask != 0 || detail->telemetry.bits_valid))
+	// The history snapshot belongs to this frame's cache slot. Overlay the
+	// shown frame because a newer packet may have updated the same owner.
+	const bool haveTelemetry = parsed &&
+		overlayTelemetry(detail->telemetry, pkg.raw, pkg.length - 1, aprs);
+	const auto &owner = detail->telemetry.owner;
+	if (haveTelemetry && (strcmp(owner.callsign, src) != 0 ||
+		(pkg.type & FILTER_THIRDPARTY) || owner.kind != fw::aprs::TelemetryKind::Station))
+	{
+		if (owner.kind == fw::aprs::TelemetryKind::Station)
+			row("Telemetry owner", owner.callsign);
+		else
+		{
+			snprintf(buf, sizeof(buf), "%s %s (%s)",
+				owner.kind == fw::aprs::TelemetryKind::Object ? "Object" : "Item",
+				owner.name, owner.callsign);
+			row("Telemetry owner", buf);
+		}
+	}
+	if (haveTelemetry && (detail->telemetry.ch_mask != 0 || detail->telemetry.bits_valid))
 	{
 		const TelemetryType *tlm = &detail->telemetry;
-		char ttbuf[24];
-		struct tm tt;
-		localtime_r(&tlm->time, &tt);
-		strftime(ttbuf, sizeof(ttbuf), "%d/%m/%Y %H:%M:%S", &tt);
-		snprintf(buf, sizeof(buf), "seq %lu, %s", (unsigned long)tlm->seq, ttbuf);
+		// Only a value frame supplies the timestamp of the displayed sequence.
+		if (aprs.flags & (F_TLM | F_B91TLM))
+			snprintf(buf, sizeof(buf), "seq %lu, %s", (unsigned long)tlm->seq, tbuf);
+		else
+			snprintf(buf, sizeof(buf), "seq %lu", (unsigned long)tlm->seq);
 		row("Telemetry", buf);
 
 		for (int ch = 0; ch < 5; ch++)

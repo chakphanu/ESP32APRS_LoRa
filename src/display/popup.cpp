@@ -223,15 +223,10 @@ void dispWindow(String line, uint8_t mode, bool filter)
     char text[300];
     unsigned char x = 0;
     char itemname[10];
-    int start_val = line.indexOf(":}", 10);
-    if (start_val > 0)
-    {
-        String new_info = line.substring(start_val + 2);
-        start_val = new_info.indexOf(">", 0);
-        if (start_val > 3 && start_val < 12)
-            line = new_info;
-    }
-    start_val = line.indexOf(">", 0); // Find the first >
+    const auto payload = fw::aprs::tnc2Payload(line.c_str(), line.length());
+    if (payload.source && payload.source != line.c_str() && *payload.info != '}')
+        line = line.substring(payload.source - line.c_str());
+    int start_val = line.indexOf(">", 0); // Find the first >
     if (start_val > 3 && start_val < 12)
     {
         // powerWakeup();
@@ -472,13 +467,24 @@ void dispWindow(String line, uint8_t mode, bool filter)
             if (aprs.packettype & T_TELEMETRY)
             {
                 TelemetryType tlm{};
-                const bool show = displayTelemetry(tlm, src_call.c_str(), aprs);
+                const bool show = displayTelemetry(tlm, line.c_str(), copy_len, aprs);
                 if (show || filter == false)
                 {
                     display.fillRect(0, 0, 72, 9, WHITE);
                     display.setTextColor(BLACK);
-                    display.setCursor(10, 1);
-                    display.print("TELEMETRY");
+                    const bool differentOwner = tlm.owner.callsign[0] &&
+                        strcmp(tlm.owner.callsign, src_call.c_str()) != 0;
+                    if (differentOwner)
+                    {
+                        display.setCursor(0, 1);
+                        display.print("T:");
+                        display.print(tlm.owner.callsign);
+                    }
+                    else
+                    {
+                        display.setCursor(10, 1);
+                        display.print("TELEMETRY");
+                    }
                     display.setFont();
                     display.setTextColor(WHITE);
                     display.setCursor(0, 12);
@@ -968,14 +974,20 @@ void dispWindow(String line, uint8_t mode, bool filter)
             if (aprs.packettype & T_TELEMETRY)
             {
                 TelemetryType tlm{};
-                const bool show = displayTelemetry(tlm, src_call.c_str(), aprs);
+                const bool show = displayTelemetry(tlm, line.c_str(), copy_len, aprs);
                 if (show || filter == false)
                 {
                     display.drawRoundRect(0, 16, 128, 48, 5, WHITE);
                     display.fillRoundRect(1, 17, 126, 10, 2, WHITE);
                     display.setTextColor(BLACK);
                     display.setCursor(40, 18);
-                    display.print("TELEMETRY");
+                    if (tlm.owner.callsign[0] && strcmp(tlm.owner.callsign, src_call.c_str()) != 0)
+                    {
+                        display.print("TLM ");
+                        display.print(tlm.owner.callsign);
+                    }
+                    else
+                        display.print("TELEMETRY");
                     display.setFont();
                     display.setTextColor(WHITE);
                     display.setCursor(2, 28);
@@ -1487,14 +1499,20 @@ void dispWindow(String line, uint8_t mode, bool filter)
             if (aprs.packettype & T_TELEMETRY)
             {
                 TelemetryType tlm{};
-                const bool show = displayTelemetry(tlm, src_call.c_str(), aprs);
+                const bool show = displayTelemetry(tlm, line.c_str(), copy_len, aprs);
                 if (show || filter == false)
                 {
                     display.drawRoundRect(0, 16, 160, 64, 5, WHITE);
                     display.fillRoundRect(1, 17, 158, 10, 2, WHITE);
                     display.setTextColor(BLACK);
                     display.setCursor(50, 18);
-                    display.print("TELEMETRY");
+                    if (tlm.owner.callsign[0] && strcmp(tlm.owner.callsign, src_call.c_str()) != 0)
+                    {
+                        display.print("TLM ");
+                        display.print(tlm.owner.callsign);
+                    }
+                    else
+                        display.print("TELEMETRY");
                     display.setFont();
                     display.setTextColor(WHITE);
                     display.setCursor(2, 28);

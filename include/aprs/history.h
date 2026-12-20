@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <time.h>
 #include "radio/rx_info.h"
+#include "aprs/telemetry_owner.h"
 
 // Board capacities; host tests can exercise smaller tables.
 #ifndef TLMLISTSIZE
@@ -46,18 +47,18 @@ typedef struct
 typedef struct Telemetry_struct
 {
 	time_t time;
-	char callsign[10];
-	uint32_t seq;	  // last telemetry sequence counter
+	uint32_t seq;     // last telemetry sequence counter
+	fw::aprs::TelemetryOwner owner;
 	uint8_t ch_mask;  // bit i set when VAL[i] holds a channel value
 	bool bits_valid;  // BITS holds a value
+	uint8_t BITS;
+	uint8_t BITS_FLAG;
+	bool EQNS_FLAG;
 	char PARM[5][10];
 	char UNIT[5][10];
 	float VAL[5];
 	float RAW[5];
 	float EQNS[15];
-	uint8_t BITS;
-	uint8_t BITS_FLAG;
-	bool EQNS_FLAG;
 } TelemetryType;
 
 struct StationRow
@@ -80,4 +81,7 @@ void requestLastHeard(uint32_t delayMs);
 
 bool snapshotPacket(int idx, pkgListType &out, char *raw, size_t capacity, TelemetryType *tlm = nullptr);
 int snapshotStations(StationRow (&rows)[6], bool byCount);
-bool displayTelemetry(TelemetryType &row, const char *name, const pbuf_t &frame);
+// Overlay a parsed frame onto a caller-owned snapshot. The original raw
+// bytes identify its owner because the parser edits its own buffer in place.
+bool overlayTelemetry(TelemetryType &row, const char *raw, size_t length, const pbuf_t &frame);
+bool displayTelemetry(TelemetryType &row, const char *raw, size_t length, const pbuf_t &frame);
