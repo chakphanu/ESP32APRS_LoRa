@@ -1,0 +1,299 @@
+#include "Arduino.h"
+#include "config.h"
+#include "handleATCommand.h"
+#include "WiFi.h"
+#include "stdlib_noniso.h"
+
+Configuration config;
+static bool saveSucceeds = true;
+static unsigned saveCalls;
+static unsigned loadCalls;
+static unsigned checks;
+
+// The host C library lacks these two ESP32 integer conversion functions.
+extern "C" char *itoa(int value, char *out, int base)
+{
+    return ltoa(value, out, base);
+}
+
+extern "C" char *utoa(unsigned int value, char *out, int base)
+{
+    return ultoa(value, out, base);
+}
+
+bool saveConfiguration(const char *filename, const Configuration &settings)
+{
+    assert(!strcmp(filename, "/default.cfg"));
+    assert(&settings == &config);
+    ++saveCalls;
+    return saveSucceeds;
+}
+
+bool loadConfiguration(const char *, Configuration &)
+{
+    ++loadCalls;
+    return true;
+}
+
+static void assertPrimaryModemUnchanged(const Configuration &before)
+{
+    assert(config.rf_en == before.rf_en);
+    assert(config.rf_type == before.rf_type);
+    assert(config.rf_mode == before.rf_mode);
+    assert(config.rf_freq == before.rf_freq);
+    assert(config.rf_freq_offset == before.rf_freq_offset);
+    assert(config.rf_bw == before.rf_bw);
+    assert(config.rf_br == before.rf_br);
+    assert(config.rf_sf == before.rf_sf);
+    assert(config.rf_cr == before.rf_cr);
+    assert(config.rf_sync == before.rf_sync);
+    assert(config.rf_power == before.rf_power);
+    assert(config.rf_preamable == before.rf_preamable);
+    assert(config.rf_lna == before.rf_lna);
+    assert(config.rf_ax25 == before.rf_ax25);
+    assert(config.rf_shaping == before.rf_shaping);
+    assert(config.rf_encoding == before.rf_encoding);
+    assert(config.rf_rx_boost == before.rf_rx_boost);
+    assert(config.rf_cad == before.rf_cad);
+    assert(config.rf_tx_gpio == before.rf_tx_gpio);
+    assert(config.rf_tx_active == before.rf_tx_active);
+}
+
+#ifdef RF2
+static void assertSecondaryModemUnchanged(const Configuration &before)
+{
+    assert(config.rf1_en == before.rf1_en);
+    assert(config.rf1_type == before.rf1_type);
+    assert(config.rf1_mode == before.rf1_mode);
+    assert(config.rf1_freq == before.rf1_freq);
+    assert(config.rf1_freq_offset == before.rf1_freq_offset);
+    assert(config.rf1_bw == before.rf1_bw);
+    assert(config.rf1_br == before.rf1_br);
+    assert(config.rf1_sf == before.rf1_sf);
+    assert(config.rf1_cr == before.rf1_cr);
+    assert(config.rf1_sync == before.rf1_sync);
+    assert(config.rf1_power == before.rf1_power);
+    assert(config.rf1_preamable == before.rf1_preamable);
+    assert(config.rf1_lna == before.rf1_lna);
+    assert(config.rf1_ax25 == before.rf1_ax25);
+    assert(config.rf1_shaping == before.rf1_shaping);
+    assert(config.rf1_encoding == before.rf1_encoding);
+    assert(config.rf1_rx_boost == before.rf1_rx_boost);
+    assert(config.rf1_cad == before.rf1_cad);
+    assert(config.rf1_tx_gpio == before.rf1_tx_gpio);
+    assert(config.rf1_tx_active == before.rf1_tx_active);
+}
+#endif
+
+static void expect(const String &command, const char *expected)
+{
+    const Configuration before = config;
+    const String actual = handleATCommand(command);
+    if (actual != expected)
+    {
+        fprintf(stderr, "%s: expected [%s], received [%s]\n", command.c_str(), expected, actual.c_str());
+        std::abort();
+    }
+    if (command.startsWith("AT+RF1_"))
+        assertPrimaryModemUnchanged(before);
+#ifdef RF2
+    if (command.startsWith("AT+RF_"))
+        assertSecondaryModemUnchanged(before);
+#endif
+    ++checks;
+}
+
+template<typename T, typename V>
+static void setting(const char *name, const char *input, const char *output, const T &field, V value)
+{
+    expect(String(name) + "=" + input, "OK");
+    assert(field == static_cast<T>(value));
+    expect(String(name) + "?", output);
+}
+
+static void testSecondaryRadio()
+{
+#ifdef RF2
+    setting("AT+RF1_TX_GPIO", "14", "14", config.rf1_tx_gpio, 14);
+    setting("AT+RF1_TX_ACTIVE", "0", "0", config.rf1_tx_active, false);
+    setting("AT+RF1_EN", "1", "1", config.rf1_en, true);
+    setting("AT+RF1_EN", "0", "0", config.rf1_en, false);
+    expect("AT+RF1_EN=2", "ERR");
+    expect("AT+RF1_EN=01", "ERR");
+    expect("AT+RF1_EN=1?", "ERR");
+    expect("AT+RF1_EN= 1", "ERR");
+    assert(!config.rf1_en);
+    setting("AT+RF1_TYPE", "5", "5", config.rf1_type, RF_SX1268);
+    setting("AT+RF1_MODE", "4", "4", config.rf1_mode, RF_MODE_GFSK);
+    setting("AT+RF1_FREQ", "434.12503", "434.12503", config.rf1_freq, 434.12503f);
+    setting("AT+RF1_FREQ_OFFSET", "125", "125", config.rf1_freq_offset, 125);
+    setting("AT+RF1_FREQ_OFFSET", "-1000001", "-1000000", config.rf1_freq_offset, -RF_FREQ_OFFSET_MAX);
+    setting("AT+RF1_FREQ_OFFSET", "1000001", "1000000", config.rf1_freq_offset, RF_FREQ_OFFSET_MAX);
+    setting("AT+RF1_BW", "250", "250.00", config.rf1_bw, 250.0f);
+    setting("AT+RF1_BR", "19.2", "19.20", config.rf1_br, 19.2f);
+    setting("AT+RF1_SF", "9", "9", config.rf1_sf, 9);
+    setting("AT+RF1_CR", "7", "7", config.rf1_cr, 7);
+    setting("AT+RF1_SYNC", "52", "52", config.rf1_sync, 52);
+    setting("AT+RF1_POWER", "17", "17", config.rf1_power, 17);
+    setting("AT+RF1_PREAMABLE", "8", "8", config.rf1_preamable, 8);
+    setting("AT+RF1_LNA", "3", "3", config.rf1_lna, 3);
+    setting("AT+RF1_AX25", "0", "0", config.rf1_ax25, false);
+    setting("AT+RF1_AX25", "1", "1", config.rf1_ax25, true);
+    setting("AT+RF1_SHAPING", "2", "2", config.rf1_shaping, 2);
+    setting("AT+RF1_ENCODING", "1", "1", config.rf1_encoding, 1);
+    setting("AT+RF1_RX_BOOST", "0", "0", config.rf1_rx_boost, false);
+    setting("AT+RF1_RX_BOOST", "1", "1", config.rf1_rx_boost, true);
+    setting("AT+RF1_CAD", "0", "0", config.rf1_cad, false);
+    setting("AT+RF1_CAD", "1", "1", config.rf1_cad, true);
+    expect("AT+RF1_FREQ_OFFSET_EXTRA=0", "ERR");
+    expect("AT+RF1_FREQ_EXTRA?", "ERR");
+    expect("AT+RF1_FREQ?extra", "ERR");
+    expect("AT+RF1_FREQ?=434", "ERR");
+    expect("AT+RF1_FREQ?", "434.12503");
+#else
+    const char *const fields[] = {
+        "EN", "TYPE", "MODE", "FREQ", "FREQ_OFFSET", "BW", "BR", "SF", "CR",
+        "SYNC", "POWER", "PREAMABLE", "LNA", "AX25", "SHAPING", "ENCODING",
+        "RX_BOOST", "CAD", "TX_GPIO", "TX_ACTIVE"
+    };
+    for (const char *field : fields)
+    {
+        const String name = String("AT+RF1_") + field;
+        expect(name + "?", "ERR");
+        expect(name + "=1", "ERR");
+    }
+#endif
+}
+
+static void testRadio()
+{
+    // Configure the secondary modem first, then write distinct primary values.
+    testSecondaryRadio();
+    setting("AT+RF_EN", "1", "1", config.rf_en, true);
+    setting("AT+RF_EN", "0", "0", config.rf_en, false);
+    expect("AT+RF_EN=2", "ERR");
+    expect("AT+RF_EN=01", "ERR");
+    expect("AT+RF_EN=1?", "ERR");
+    expect("AT+RF_EN= 1", "ERR");
+    assert(!config.rf_en);
+    setting("AT+RF_EN", "1", "1", config.rf_en, true);
+    setting("AT+RF_TYPE", "4", "4", config.rf_type, RF_SX1262);
+    setting("AT+RF_MODE", "1", "1", config.rf_mode, RF_MODE_LoRa);
+    // Preserve the existing Arduino numeric conversion policy.
+    setting("AT+RF_FREQ", "", "0.00000", config.rf_freq, 0.0f);
+    setting("AT+RF_FREQ_OFFSET", "-125Hz", "-125", config.rf_freq_offset, -125);
+    setting("AT+RF_FREQ", "433.37503", "433.37503", config.rf_freq, 433.37503f);
+    setting("AT+RF_FREQ_OFFSET", "-125", "-125", config.rf_freq_offset, -125);
+    setting("AT+RF_FREQ_OFFSET", "1000001", "1000000", config.rf_freq_offset, RF_FREQ_OFFSET_MAX);
+    setting("AT+RF_FREQ_OFFSET", "-1000001", "-1000000", config.rf_freq_offset, -RF_FREQ_OFFSET_MAX);
+    setting("AT+RF_BW", "125.5", "125.50", config.rf_bw, 125.5f);
+    setting("AT+RF_BR", "9.6", "9.60", config.rf_br, 9.6f);
+    setting("AT+RF_SF", "12", "12", config.rf_sf, 12);
+    setting("AT+RF_CR", "5", "5", config.rf_cr, 5);
+    setting("AT+RF_SYNC", "18", "18", config.rf_sync, 18);
+    setting("AT+RF_POWER", "-4", "-4", config.rf_power, -4);
+    setting("AT+RF_PREAMABLE", "16", "16", config.rf_preamable, 16);
+    setting("AT+RF_LNA", "2", "2", config.rf_lna, 2);
+    setting("AT+RF_AX25", "1", "1", config.rf_ax25, true);
+    setting("AT+RF_AX25", "0", "0", config.rf_ax25, false);
+    setting("AT+RF_SHAPING", "1", "1", config.rf_shaping, 1);
+    setting("AT+RF_ENCODING", "2", "2", config.rf_encoding, 2);
+    setting("AT+RF_RX_BOOST", "1", "1", config.rf_rx_boost, true);
+    setting("AT+RF_RX_BOOST", "0", "0", config.rf_rx_boost, false);
+    setting("AT+RF_CAD", "1", "1", config.rf_cad, true);
+    setting("AT+RF_CAD", "0", "0", config.rf_cad, false);
+    setting("AT+RF_TX_GPIO", "12", "12", config.rf_tx_gpio, 12);
+    setting("AT+RF_TX_ACTIVE", "1", "1", config.rf_tx_active, true);
+
+    // Repeat secondary commands against the configured primary modem.
+    testSecondaryRadio();
+    expect("AT+RF_FREQ?", "433.37503");
+    expect("AT+RF_FREQ_OFFSET?", "-1000000");
+    expect("AT+RF_BW?", "125.50");
+    expect("AT+RF_TYPE?", "4");
+    expect("AT+RF_MODE?", "1");
+    setting("AT+RF2INETFILTER", "7", "7", config.rf2inetFilter, 7);
+    expect("AT+RF_FREQ_OFFSET_EXTRA=0", "ERR");
+    expect("AT+RF_FREQ_EXTRA?", "ERR");
+    expect("AT+RF_FREQ?extra", "ERR");
+    expect("AT+RF_FREQ?=433", "ERR");
+    expect("AT+RF_FREQ?", "433.37503");
+}
+
+static void testDispatch()
+{
+    expect("AT", "OK");
+    expect(" \r\nAT\r\n ", "OK");
+    expect("at", "");
+    expect("NOT AT", "");
+    expect("AT+UNKNOWN?", "ERR");
+    expect("AT+CHIPID?", "1234ABCDEF01");
+    expect("AT+WIFI_STATUS?", "WiFi Status: Connected");
+    expect("AT+WIFI_DISCONNECT", "WiFi Disconnected");
+    expect("AT+WIFI_STATUS?", "WiFi Status: Disconnected");
+    expect("AT+WIFI_CONNECT", "WiFi Reconnecting");
+    expect("AT+WIFI_STATUS?", "WiFi Status: Connected");
+    config.wifi_mode = WIFI_STA;
+    expect("AT+WIFI?", "Mode:STA,SSID:Mock AP,RSSI:-51dBm");
+    config.igate_en = true;
+    config.digi_en = true;
+    expect("AT+MODE?", "MODE: IGATE,DIGI");
+
+    expect("AT+WIFI_SCAN", "Scan Complete: 1 networks found.\n"
+                          "1: Mock AP, RSSI: -51dBm, BSSID: 00:11:22:33:44:55, Channel: 6, Encryption: 3\n");
+    WiFi.networks = 0;
+    expect("AT+WIFI_SCAN", "Scan Complete: 0 networks found.\n");
+    WiFi.networks = -1;
+    expect("AT+WIFI_SCAN", "Scan Complete: -1 networks found.\n");
+    assert(WiFi.scans == 3 && WiFi.deletes == 3);
+
+    expect("AT+WIFI_AP_SSID=\"Lab \"AP\"=1?\"", "OK");
+    assert(!strcmp(config.wifi_ap_ssid, "Lab AP=1?"));
+    expect("AT+WIFI_AP_SSID?", "Lab AP=1?");
+    expect("AT+WIFI_AP_SSID=\"\"", "OK");
+    expect("AT+WIFI_AP_SSID?", "");
+    setting("AT+SYNCTIME", "1", "1", config.synctime, true);
+    setting("AT+SYNCTIME", "0", "0", config.synctime, false);
+
+    expect("AT+SAVECONFIG", "Configuration Saved");
+    saveSucceeds = false;
+    expect("AT+SAVECONFIG", "Failed to Save Configuration");
+    assert(saveCalls == 2);
+    // The bare legacy command is unreachable after the AT prefix check.
+    expect("LOADCONFIG", "");
+    expect("AT+LOADCONFIG", "ERR");
+    assert(loadCalls == 0);
+}
+
+static void testFeatureCommands()
+{
+#ifdef BLUETOOTH
+    setting("AT+BT_MODE", "3", "3", config.bt_mode, 3);
+#if !defined(CONFIG_IDF_TARGET_ESP32)
+    expect("AT+BT_UUID?", "");
+#else
+    expect("AT+BT_UUID?", "ERR");
+#endif
+#else
+    expect("AT+BT_MODE?", "ERR");
+    expect("AT+BT_UUID?", "ERR");
+#endif
+#ifdef PPPOS
+    setting("AT+PPP_ENABLE", "1", "1", config.ppp_enable, true);
+#else
+    expect("AT+PPP_ENABLE?", "ERR");
+#endif
+#ifdef MQTT
+    setting("AT+MQTT_PORT", "1883", "1883", config.mqtt_port, 1883);
+#else
+    expect("AT+MQTT_PORT?", "ERR");
+#endif
+}
+
+int main()
+{
+    testRadio();
+    testDispatch();
+    testFeatureCommands();
+    printf("AT dispatch passed: %u commands\n", checks);
+}

@@ -1,0 +1,19 @@
+#!/bin/sh
+# Compile the real command entry point with Arduino String and offline I/O stubs.
+set -eu
+cd "$(dirname "$0")"
+core=${1:-"${PLATFORMIO_CORE_DIR:-$HOME/.platformio}/packages/framework-arduinoespressif32/cores/esp32"}
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+# Copy the real config headers so sensor.h includes the host main.h stub.
+cp ../../include/config.h ../../include/sensor.h ../../include/handleATCommand.h \
+    "$core/WString.cpp" "$core/WString.h" "$core/stdlib_noniso.h" "$core/stdlib_noniso.c" "$tmp/"
+printf '#define memcpy_P memcpy\n#define PSTR(x) x\n' > "$tmp/pgmspace.h"
+printf '#define log_e(...) ((void)0)\n#define log_w(...) ((void)0)\n' > "$tmp/esp32-hal-log.h"
+touch "$tmp/esp_system.h"
+"${CC:-cc}" -std=gnu11 -Os -I"$tmp" -c "$tmp/stdlib_noniso.c" -o "$tmp/noniso.o"
+for features in '' '-DRF2 -DBLUETOOTH -DPPPOS -DMQTT' '-DBLUETOOTH -DCONFIG_IDF_TARGET_ESP32'; do
+    "${CXX:-c++}" -std=gnu++17 -Os $features -I. -I"$tmp" -I../../src/commands \
+        test.cpp ../../src/commands/handleATCommand.cpp ../../src/commands/radio_commands.cpp "$tmp/WString.cpp" "$tmp/noniso.o" -o "$tmp/check"
+    "$tmp/check"
+done

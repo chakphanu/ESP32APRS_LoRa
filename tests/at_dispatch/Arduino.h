@@ -1,0 +1,23 @@
+#pragma once
+
+#include <cassert>
+#include <cstdint>
+#include <cstdlib>
+#include <cstdio>
+#include <cstring>
+#include <ctime>
+#include <sys/time.h>
+#include "WString.h"
+
+#define HEX 16
+#define log_d(...) ((void)0)
+#define constrain(value, low, high) ((value) < (low) ? (low) : ((value) > (high) ? (high) : (value)))
+
+struct MockESP
+{
+    uint64_t getEfuseMac() const { return 0x1234ABCDEF01ULL; }
+};
+
+inline MockESP ESP;
+
+inline void delay(unsigned long) { std::abort(); }
