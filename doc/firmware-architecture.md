@@ -1,10 +1,74 @@
 # โครงสร้างเฟิร์มแวร์ ESP32APRS LoRa
 
-ระยะแรกเริ่มจากชุดรวม PR #26–44 ที่ `a9645f0` ระยะที่สองต่อจาก `88dd884`
-ทั้งสองระยะคง API ลำดับเริ่มต้นอุปกรณ์ และพฤติกรรมของแต่ละบอร์ด
-ตารางด้านล่างระบุตำแหน่งไฟล์ปัจจุบัน ส่วนแผนที่ระยะแรกแสดงจุดตั้งต้นของการย้าย
+## จุดเริ่มอ่านหลังแยก domain
+
+`src/main.cpp` เป็นจุดประกอบระบบ เริ่มอ่านจาก `setup()` เมื่อตรวจ startup และ
+`loop()` เมื่อตรวจงานตามเวลา การนิยาม object ที่มี constructor หรือข้อมูลที่อยู่ใน RTC
+อาจยังอยู่ในไฟล์นี้เพื่อคงลำดับการเริ่มต้น ให้ตามไปดูการใช้งานที่โมดูลเจ้าของ
+ดู [แผนและสถานะ](../docs/superpowers/plans/2026-12-20-firmware-phase-4-5.md)
+และ [ผลตรวจการย้ายแต่ละกลุ่ม](benchmarks/phase5-domain-extraction.md)
+
+ตารางนี้ใช้ path จาก `src/` ส่วน API ที่ใช้ข้าม domain อยู่ใน `include/`
+header ภายในโมดูลอยู่ข้างไฟล์ที่ใช้
+
+| งาน | จุดเริ่มอ่าน | สิ่งที่ต้องรักษา |
+|---|---|---|
+| พลังงานและบอร์ด | `board/boot.cpp`, `board/i2c.cpp`, `board/battery.cpp`, `board/power.cpp`, `board/led.cpp`, `drivers/ip5306.cpp`, `drivers/pcf85063.cpp` | แยกการอ่านแบตเตอรี่และการควบคุมไฟจากนโยบายพักระบบ คง GPIO และลำดับเปิดรางไฟตามรุ่น |
+| Storage | `storage/log.cpp`, `storage/sd.cpp`, `config/boot.cpp` | เริ่ม SD และตรวจการเสียบถอดในส่วน storage ส่วนการโหลด settings ใช้ LittleFS ระหว่าง boot |
+| งานตามรอบ | `app/maintenance.cpp`, `app/input.cpp`, `display/runtime.cpp` | เริ่มจาก `loop()` คงจุดรับงานบันทึกก่อนและหลังงานที่อาจต้องรอ |
+| อายุของ task และการเริ่มใหม่ | `app/task_lifecycle.cpp`, `app/power_lifecycle.cpp`, `app/restart.cpp`, `app/diag.cpp` | การเริ่ม network และ sensor หลังตื่นใช้พารามิเตอร์ชุดเดียวกับตอน boot ตรวจการคืนสิทธิ์เมื่อเข้า sleep ไม่ได้ |
+| Serial และ Bluetooth | `commands/serial.cpp`, `commands/bt.cpp`, `commands/text.cpp`, `commands/radio_commands.cpp` | parser ของ KISS ในแต่ละ stream อยู่แยกกัน ตัวจัดการ AT กลางอยู่ใน `commands/handleATCommand.cpp` |
+| GNSS | `gnss/task.cpp` | ตรวจการเลือก UART, การเริ่ม TCP และ NMEA ภายใน task นี้ ส่วน WebSocket ดู `web/webservice.cpp` |
+| Settings | `config/init.cpp`, `config/persistence.cpp`, `config/save_slot.h`, `config/config.cpp` | ผู้แก้ไขข้อมูลทำ snapshot ระหว่างถือ `Edit` แล้วปล่อย lock ให้ loop เขียน Flash ตรวจลำดับหยุดรับงานใน `Pause` |
+| Web | `web/webservice.cpp`, `web/config_files.cpp`, `web/realtime.h` | แยกการเขียนไฟล์ผ่านหน้า storage จากการบันทึก JSON ใช้สำเนาที่มีอายุเพียงพอสำหรับการตอบกลับแบบ async |
+| วิทยุ | `radio/poll.cpp`, `radio/power.cpp` และ `lib/LibAPRS_LoRa/` ที่ root | งาน poll เรียก radio driver และ AX.25 ใน library เดิม ตรวจ timing ของแต่ละโหมดกับ hardware ที่ตรงรุ่น |
+| APRS รับและส่ง | `aprs/task.cpp`, `aprs/rx.cpp`, `aprs/tx.cpp`, `aprs/raw.cpp` | คิวรับถือ frame และ RF metadata ชุดเดียวกัน คิวส่งคัดลอกข้อความ คิวรับกำหนดความลึกใน `aprs/rx.cpp` และคิวส่งกำหนดขนาดใน `include/aprs/tx.h` |
+| ถอด packet และเก็บประวัติ | `aprs/packet.cpp`, `aprs/packet_type.cpp`, `aprs/parse_aprs.cpp`, `aprs/history.cpp` | ใช้ buffer ของผู้เรียกทำ TNC2 การอ่านแถวและค่า telemetry ใช้ mutex เดียวกัน แยกจาก lock ของ messaging |
+| สร้างรายงาน | `aprs/beacon.cpp`, `aprs/encoding.cpp`, `aprs/position.cpp`, `aprs/status.cpp`, `aprs/path.cpp`, `aprs/weather_report.cpp`, `aprs/telemetry.cpp` | รวม helper บีบอัดพิกัดกับตัวสร้าง position ใน translation unit เดียว อ้างอิง implementation ที่ส่งจริงเมื่อตรวจ wire format |
+| iGate และข้อความ | `aprs/igate.cpp`, `aprs/digirepeater.cpp`, `messaging/message.cpp`, `messaging/history.cpp` | ตรวจ policy การส่งต่อ packet แยกจากการเปิด socket และการจัดการ ACK/retry |
+| Network | `network/wifi.cpp`, `network/link.cpp`, `network/send.cpp`, `network/mqtt.cpp`, `network/ppp.cpp`, `network/ntp.cpp`, `network/wireguard_vpn.cpp` | `taskNetwork` และ Wi-Fi events อยู่ใน wifi.cpp เจ้าของ APRS-IS session อยู่ใน link.cpp ใช้ `include/network/aprs_is.h` เมื่อส่งบรรทัดจาก domain อื่น |
+| Sensor | `sensors/sensor.cpp`, `sensors/weather.cpp` | แยกตัวอ่าน driver และข้อมูลสภาพอากาศจากการจัดรูป APRS ตรวจการรีเซ็ตและใช้ bus ร่วมกับงานพลังงาน |
+| Display | `display/boot.cpp`, `display/queue.cpp`, `display/popup.cpp`, `display/compass.cpp`, `display/screens/` | คิวเป็นเจ้าของสำเนา แต่ละหน้าคอมไพล์แยกกัน ใช้ font และ bitmap ร่วมจาก `display/fonts.cpp` และ `display/icons.cpp` |
+
+### สามเส้นทางที่ควรตามเมื่อเปลี่ยนโค้ด
+
+1. **เริ่มระบบ** ตาม `setup()` จากการจองคิวรับและทรัพยากร I2C ไปที่
+   `allocatePacketStorage()` ใน `app/packet_storage.cpp` แล้วจึงเริ่ม hardware และโหลด config
+   การตั้งค่า AP ชั่วคราวขึ้นกับเหตุผลที่ reset จากนั้นเริ่ม bus, power, จอ และ UART ตามรุ่น
+   ก่อนถึง `startBootTasks()` และ `initMaintenanceTimers()`
+2. **รับ packet** ทั้ง callback จากวิทยุและจาก KISS นำข้อมูลเข้าคิวเดียวกัน
+   `taskAPRS` รับข้อมูลของตัวเองแล้วจึงสร้าง TNC2 ประวัติและจอรับสำเนาที่แยกอายุจาก buffer ของ task
+   เมื่อส่งผ่าน iGate ให้ตาม policy ที่ `aprs/igate.cpp` แล้วตรวจการเขียนผ่าน `network/link.cpp`
+3. **บันทึกและพักระบบ** ตัวแก้ไขส่ง snapshot ก่อนรอผล `loop()` เรียก
+   `fw::settings::service()` ตั้งแต่ต้นรอบและระหว่างงานที่อาจต้องรอ
+   `servicePowerLifecycle()` อยู่ท้ายรอบเพื่อให้การยกเลิก Mode B/C จบการทำงานในรอบนั้น
+   ก่อนเริ่มรอบใหม่ ตรวจเหตุการณ์และเวลาที่รอใน `tests/config_save/` และ `tests/sensor_lifecycle/`
+
+### จอและทรัพยากรที่ใช้ร่วมกัน
+
+| หน้าจอ | ไฟล์ใน `src/display/screens/` |
+|---|---|
+| พิกัดและทิศทาง | `gps.cpp` |
+| จำนวนและลำดับสถานี | `packet_count.cpp`, `last_heard.cpp` |
+| ระบบและสถิติ | `system.cpp`, `statistics.cpp` |
+| Wi-Fi และวิทยุ | `wifi.cpp`, `radio.cpp` |
+| รายการ sensor | `sensors.cpp` |
+
+`src/display/driver.h` ให้ชนิดของจอที่ใช้ตามบอร์ด ส่วน `src/main.cpp` สร้าง instance
+ตามลำดับเดิม หลีกเลี่ยงการ include ไฟล์ font ที่นิยามทั้ง bitmap ในหลายหน่วย
+ให้แต่ละหน้าใช้ declaration จาก `src/display/fonts.h`
+เมื่อเพิ่มหน้าจอ ตรวจทั้งกรณีเปิด OLED, ST7735 และปิดจอ
+
+### ขอบเขตของการตรวจ
+
+การย้ายจากฐาน `569f3f6` คงกติกาการเลือกสถานี การจำแนก packet และอายุ driver เดิม
+กรณีที่พบก่อนย้ายแยกทดสอบและแก้ภายหลังตามแผน ไฟล์ที่ระบุในบันทึกระยะแรกถึงระยะที่สาม
+เป็นชื่อ ณ เวลาที่วัดผล ใช้ตารางด้านบนค้นหา implementation ปัจจุบัน
 
 ## แผนที่ไฟล์ระยะแรก
+
+ระยะแรกเริ่มจากชุดรวม PR #26–44 ที่ `a9645f0` ระยะที่สองต่อจาก `88dd884`
+ข้อมูลจากสองระยะนี้เก็บไว้เพื่อตรวจย้อนกลับและอธิบายเงื่อนไขที่ใช้วัดในตอนนั้น
 
 ```text
 src/
@@ -73,8 +137,8 @@ src/
 
 ## ขอบเขตโมดูลเมื่อจบระยะ 5.0
 
-ไฟล์ `.inc` ในแผนที่ระยะแรกและระยะที่สองเป็นขั้นกลาง เป้าหมายคือย้ายทั้ง 38 ไฟล์
-ออกจาก `src/` ด้วยการแยกตามเจ้าของข้อมูล ให้แต่ละ `.cpp` include ความต้องการของตนเอง
+ไฟล์ `.inc` ในแผนที่ระยะแรกและระยะที่สองเป็นขั้นกลาง ทั้ง 38 ไฟล์ย้ายออกจาก
+`src/` แล้วด้วยการแยกตามเจ้าของข้อมูล ให้แต่ละ `.cpp` include ความต้องการของตนเอง
 ประกาศสิ่งที่ผู้เรียกต้องใช้ใน `.h` เก็บฟังก์ชันภายในที่ใช้แห่งเดียวใน `.cpp` เดียวกัน
 ใช้ private header กับ helper ที่เหมาะจะเห็นตอนคอมไพล์หลายหน่วย เช่น logic เล็กที่อยู่ใน
 loop ต่อ byte หลังตรวจ assembly แล้ว รักษาอายุข้อมูลเดิมและไม่ย้าย implementation
