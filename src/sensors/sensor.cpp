@@ -9,10 +9,11 @@
 */
 
 #include "sensor.h"
+#include "config.h"
 #include "board/i2c.h"
 #include "board/power_state.h"
+#include <Arduino.h>
 #include <Wire.h>
-#include <WiFi.h>
 #include <Adafruit_Sensor.h>
 #include <Adafruit_BME280.h>
 #include <Adafruit_BMP280.h>

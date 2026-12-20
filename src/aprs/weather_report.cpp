@@ -1,5 +1,6 @@
 #include "reports.h"
 #include "weather.h"
+#include "config.h"
 #include "config_persistence.h"
 #include "aprs/position.h"
 #include "aprs/path.h"

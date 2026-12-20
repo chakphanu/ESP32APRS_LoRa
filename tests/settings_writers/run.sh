@@ -3,8 +3,6 @@ set -eu
 cd "$(dirname "$0")"
 tmp=$(mktemp -d /tmp/settings_writers.XXXXXX)
 trap 'rm -r "$tmp"' EXIT
-cp ../../include/config.h ../../include/sensor.h ../../include/weather.h "$tmp/"
-touch "$tmp/main.h"
 python3 - "$tmp" <<'PY'
 from pathlib import Path
 import sys

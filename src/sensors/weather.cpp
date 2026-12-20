@@ -9,10 +9,13 @@
 */
 
 #include "weather.h"
+#include "sensor.h"
+#include "config.h"
 #include "config_persistence.h"
-#include <WiFi.h>
-#include "gnss/task.h"
-#include <TinyGPSPlus.h>
+#include "aprs/tx.h"
+#include "commands/text.h"
+#include <Arduino.h>
+#include <time.h>
 
 
 WeatherData weather;

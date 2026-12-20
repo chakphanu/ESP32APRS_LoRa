@@ -6,6 +6,9 @@
 #include <WiFiClient.h>
 #include "RadioSlot.hpp"
 #include "RadioRx.hpp"
+#include "../../include/radio/rx_info.h"
+#include "../../include/app/statistics.h"
+#include "../../include/board/led.h"
 
 // A poll can re-enter APRS_init on timeout. FIFO workers must still be
 // able to refill SX127x during a blocking transmit in the poll task.

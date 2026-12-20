@@ -13,8 +13,9 @@
 using fw::settings::Edit;
 using std::isfinite;
 
-struct String : std::string
+class String : public std::string
 {
+public:
     using std::string::string;
     String(std::string value) : std::string(std::move(value)) {}
     explicit String(int value) : std::string(std::to_string(value)) {}

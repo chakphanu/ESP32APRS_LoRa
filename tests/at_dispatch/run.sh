@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 core=${1:-"${PLATFORMIO_CORE_DIR:-$HOME/.platformio}/packages/framework-arduinoespressif32/cores/esp32"}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-# Copy the real config headers so sensor.h includes the host main.h stub.
+# Use the real config headers with the host Arduino stub.
 cp ../../include/config.h ../../include/sensor.h ../../include/handleATCommand.h \
     "$core/WString.cpp" "$core/WString.h" "$core/stdlib_noniso.h" "$core/stdlib_noniso.c" "$tmp/"
 printf '#define memcpy_P memcpy\n#define PSTR(x) x\n' > "$tmp/pgmspace.h"

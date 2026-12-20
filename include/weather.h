@@ -11,8 +11,9 @@
 #ifndef WEATHER_H
 #define WEATHER_H
 
-#include "main.h"
-#include "sensor.h"
+#include <stdint.h>
+
+class String;
 //#include <ModbusMaster.h>
 
 //Format: c...s...g...t...r...p...P...h..b.....L...S...m...M...w...W....v...d...D...x....F....o....u..n...

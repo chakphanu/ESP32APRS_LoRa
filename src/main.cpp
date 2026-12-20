@@ -9,10 +9,8 @@
 
 #include <Arduino.h>
 #include <freertos/queue.h>
-#include <memory>
 #include <atomic>
 #include "app/task_mutex.h"
-#include <esp_task_wdt.h>
 #include "main.h"
 #include "app/maintenance.h"
 #include "app/diag.h"
@@ -25,44 +23,21 @@
 #include "board/battery.h"
 #include "board/i2c.h"
 #include "board/boot.h"
-#include "aprs/packet_type.h"
 #include "aprs/history_storage.h"
-#include "aprs/rx_internal.h"
 #include "aprs/tx_internal.h"
-#include <LibAPRSesp.h>
-#include <limits.h>
-#include <KISS.h>
-#include "webservice.h"
-#include <WiFiUdp.h>
-#include <WiFi.h>
 #include <WiFiMulti.h>
 #include <WiFiClient.h>
 #include <NetworkUdp.h>
 #include "cppQueue.h"
-#include "digirepeater.h"
-#include "igate.h"
-#include "message.h"
-#include "wireguardif.h"
-#include "wireguard.h"
 #include "driver/pcnt.h"
 
-#include "driver/adc.h"
-#include "esp_adc_cal.h"
 #include <TinyGPS++.h>
 #include <pbuf.h>
 #include <parse_aprs.h>
 
-#include "wireguard_vpn.h"
-
-#include <WiFiClientSecure.h>
-
-#include <SoftwareSerial.h>
-
 #include <ModbusMaster.h>
 
-#include "handleATCommand.h"
 #include "config_persistence.h"
-#include "network/aprs_is.h"
 #include "network/link.h"
 #include "network/wifi.h"
 #include "network/ppp.h"
@@ -71,7 +46,6 @@
 #include "aprs/beacon.h"
 
 #include "sensor.h"
-#include "storage/log.h"
 #include "storage/sd.h"
 #include "board/power.h"
 #include "board/led.h"
@@ -84,18 +58,12 @@
 #include "ip5306.h"
 #endif
 
-#include <rom/spi_flash.h>
-#include "FS.h"
-#include <LITTLEFS.h>
 #ifdef NAWS4
 #include <SPI.h>
 #include <SD.h>
 #endif
 
 #include <time.h>
-#include <atomic>
-#include "aprs_is_session.h"
-#include "igate_identity.h"
 
 NetworkUDP aprsUDP;
 

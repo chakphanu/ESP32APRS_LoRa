@@ -30,6 +30,7 @@
 #include "aprs/position.h"
 #include "aprs/task.h"
 #include "app/statistics.h"
+#include "board/led.h"
 #include "weather.h"
 // #include "EEPROM.h"
 
@@ -364,7 +365,6 @@ void printTime();
 //bool pkgTxUpdate(const char *info, int delay);
 void dispWindow(String line, uint8_t mode, bool filter);
 void dispTxWindow(txDisp txs);
-void LED_Status(uint8_t r, uint8_t g, uint8_t b);
 void convertSecondsToDHMS(char *dmhs,unsigned long totalSeconds);
 
 #endif

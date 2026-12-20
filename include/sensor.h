@@ -1,7 +1,7 @@
-#include "main.h"
-
 #ifndef SENSOR_H
 #define SENSOR_H
+
+#include <stdint.h>
 
 #define SENSOR_NUMBER   10
 #define SENSOR_NONE     0
