@@ -263,90 +263,24 @@ SemaphoreHandle_t i2c0_mutex = NULL;
 SemaphoreHandle_t i2c1_mutex = NULL;
 #include <Wire.h>
 
-#include <Fonts/FreeSansBold9pt7b.h>
-#include <Fonts/FreeSerifItalic9pt7b.h>
-#include "Font/Seven_Segment24pt7b.h"
+#include "display/driver.h"
+#include "display/fonts.h"
+#include "display/queue_internal.h"
+#include "display/ui.h"
 
 #ifdef OLED
-#include <Adafruit_GFX.h>
-#include <Adafruit_I2CDevice.h>
-
-#if defined(SSD1306_72x40)
-#define SCREEN_WIDTH 72  // OLED display width, in pixels
-#define SCREEN_HEIGHT 40 // OLED display height, in pixels
-#else
-#define SCREEN_WIDTH 128 // OLED display width, in pixels
-#define SCREEN_HEIGHT 64 // OLED display height, in pixels
-#endif
-
-// Declaration for an SSD1306 display connected to I2C (SDA, SCL pins)
 #ifdef SH1106
-#include <Adafruit_SH1106.h>
-#define OLED_RESET -1
-#define SCREEN_ADDRESS 0x3C ///< See datasheet for Address; 0x3D for 128x64, 0x3C for 128x32
 Adafruit_SH1106 display(OLED_RESET);
 #else
-#include <Adafruit_SSD1306.h>
-#if defined(TTGO_LORA32_V1)
-#define OLED_RESET 16 // Reset pin # (or -1 if sharing Arduino reset pin)
-#elif defined(HELTEC_V3_GPS)
-#define OLED_RESET 21
-#else
-#define OLED_RESET -1
-#endif
-#ifdef SSD1306_72x40
-#define SSD1306_NO_SPLASH
-#define SCREEN_ADDRESS 0x3C
-Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
-#else
-#define SCREEN_ADDRESS 0x3C //(0x3C for 32-pixel-tall displays, 0x3D for all others).
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 #endif
-
-#endif
-
 #endif
 
 #if defined(ST7735_160x80) || defined(NV3022B3)
-#include <Adafruit_GFX_Buffer.h>
-#include <Adafruit_GFX.h>    // Core graphics library
-#include <Adafruit_ST7735.h> // Hardware-specific library for ST7735
-#include "Adafruit_miniTFTWing.h"
-
-#define SCREEN_WIDTH 160
-#define SCREEN_HEIGHT 80
-
 // SPIClass hspi;
 Adafruit_miniTFTWing ss;
-
-#define BLACK ST77XX_BLACK
-#define WHITE ST77XX_WHITE
-
-/* Heltec Wireless Tracker V1.1 */
-
-//
-// TFT data from HT_st7735.h
-//
-#define ST7735_CS_Pin 38
-#define ST7735_REST_Pin 39
-#define ST7735_DC_Pin 40
-#define ST7735_SCLK_Pin 41
-#define ST7735_MOSI_Pin 42
-#define ST7735_VTFT_CTRL_Pin 3
-#define ST7735_WIDTH SCREEN_WIDTH
-#define ST7735_HEIGHT SCREEN_HEIGHT
-#ifdef NV3022B3
-#define ST7735_MODEL INITR_MINI160x80
-#else
-// mini 160x80, rotate left (INITR_MINI160x80_PLUGIN)
-#define ST7735_MODEL INITR_MINI160x80_PLUGIN
-#endif
-
 SPIClass TFT_SPI(HSPI);
-typedef Adafruit_ST7735 display_t;
-typedef Adafruit_GFX_Buffer<display_t> GFXBuffer_t;
 GFXBuffer_t display = GFXBuffer_t(SCREEN_HEIGHT, SCREEN_WIDTH, display_t(&TFT_SPI, ST7735_CS_Pin, ST7735_DC_Pin, ST7735_REST_Pin));
-
 #endif
 
 #define FORMAT_LITTLEFS_IF_FAILED true
@@ -424,7 +358,9 @@ long timeGui;
 
 long autoResetTimeout = 0;
 
-#include "display/queue.inc"
+#if defined OLED || defined ST7735_160x80
+cppQueue queTxDisp(sizeof(txDisp), 5, IMPLEMENTATION); // Instantiate queue
+#endif
 
 statusType status;
 // RTC_DATA_ATTR igateTLMType igateTLM;
@@ -635,12 +571,7 @@ void setup()
     i2c0_mutex = xSemaphoreCreateMutex();
     i2c1_mutex = xSemaphoreCreateMutex();
 #if defined OLED || defined ST7735_160x80
-    static constexpr UBaseType_t displayDepth = 3;
-    static StaticQueue_t displayQueue;
-    static uint8_t displayStorage[displayDepth * sizeof(DisplayPacket)];
-    dispBuffer = xQueueCreateStatic(displayDepth, sizeof(DisplayPacket), displayStorage, &displayQueue);
-    if (!dispBuffer)
-        log_e("RX display queue unavailable");
+    initDisplayQueue();
 #endif
     // pinMode(19,INPUT);
     // pinMode(20,INPUT);
@@ -1851,14 +1782,14 @@ void loop()
     // Popup Display
     if ((config.oled_enable == true) && (save_mode == false))
     {
-        if (dispBuffer && uxQueueMessagesWaiting(dispBuffer) > 0)
+        if (hasRxDisplayPacket())
         {
             if (millis() > timeHalfSec)
             {
                 if (xSemaphoreTake(i2c0_mutex, pdMS_TO_TICKS(200)) == pdTRUE)
                 {
                     DisplayPacket packet;
-                    if (xQueueReceive(dispBuffer, &packet, 0) == pdPASS)
+                    if (receiveDisplayPacket(packet))
                         dispWindow(String(packet.text), 0, false);
                     xSemaphoreGive(i2c0_mutex);
                 }
@@ -1870,10 +1801,10 @@ void loop()
         {
             // if (!getTransmit())
             // {
-            if (queTxDisp.getCount() > 0)
+            if (hasTxDisplayPacket())
             { // have tx info display
                 txDisp txs;
-                if (queTxDisp.pop(&txs))
+                if (receiveTxDisplayPacket(txs))
                 {
                     dispTxWindow(txs);
                     const unsigned long displayStart = millis();

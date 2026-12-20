@@ -1,3 +1,9 @@
+#include "compass.h"
+
+#if defined OLED || defined ST7735_160x80
+#include "driver.h"
+#include <math.h>
+
 // Routine
 void line_angle(signed int startx, signed int starty, unsigned int length, unsigned int angle, unsigned int color)
 {
@@ -75,3 +81,4 @@ void compass_arrow(signed int startx, signed int starty, unsigned int length, do
     display.drawLine(startx, starty, x2sta, y2sta, color);
     display.drawLine(x2sta, y2sta, xdst, ydst, color);
 }
+#endif

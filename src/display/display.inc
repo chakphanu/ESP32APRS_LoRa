@@ -1,7 +1,6 @@
 // Private rendering code shares the display instance and board-specific fonts.
 #if defined OLED || defined ST7735_160x80
-#include "compass.inc"
-#include "popup.inc"
+#include "compass.h"
 #include "screens/statistics.inc"
 #include "screens/last_heard.inc"
 #include "screens/packet_count.inc"

@@ -41,6 +41,7 @@
 #include "commands/serial.h"
 #include "gnss/task.h"
 #include "radio/power.h"
+#include "display/queue.h"
 // #if defined(TTGO_T_Beam_S3_SUPREME_V3)  || defined(HELTEC_V3_GPS) || defined(HELTEC_HTIT_TRACKER) || defined(APRS_LORA_HT) || defined(APRS_LORA_DONGLE) || defined(HT_CT62)|| defined(NAWS4)
 // #else
 // #include "soc/rtc_wdt.h"
@@ -283,13 +284,6 @@ typedef struct dataTLM_struct
 // bytes on T-Beam 1W in the lab. See doc/benchmarks/phase4-config-save.md.
 #define STACK_TASK_SERIAL 3072
 #define STACK_TASK_WARN 512 // log an error when a task has less free than this
-
-typedef struct txDispStruct
-{
-	uint8_t tx_ch;
-	char name[12];
-	char info[50];
-} txDisp;
 
 #if defined OLED || defined ST7735_160x80
 const unsigned char LOGO[] PROGMEM =

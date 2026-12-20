@@ -3,6 +3,36 @@ set -eu
 cd "$(dirname "$0")"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-sed -n '/^struct DisplayPacket$/,/^cppQueue queTxDisp/{ /^cppQueue/!p; }' ../../src/display/queue.inc > "$tmp/producer.inc"
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -Os -I"$tmp" -I../../include  test.cpp -o "$tmp/test"
+cat > "$tmp/Arduino.h" <<'HEADER'
+#pragma once
+#include <stddef.h>
+#include <stdint.h>
+#define log_v(...) ((void)0)
+#define log_e(...) ((void)0)
+HEADER
+cat > "$tmp/config.h" <<'HEADER'
+#pragma once
+struct Configuration
+{
+    bool tx_display;
+};
+extern Configuration config;
+HEADER
+mkdir -p "$tmp/freertos"
+cat > "$tmp/freertos/queue.h" <<'HEADER'
+#pragma once
+#include <stddef.h>
+#include <stdint.h>
+#include "display/queue_internal.h"
+using UBaseType_t = unsigned;
+using StaticQueue_t = int;
+using QueueHandle_t = DisplayPacket *;
+constexpr int pdPASS = 1;
+QueueHandle_t xQueueCreateStatic(UBaseType_t depth, size_t size, uint8_t *storage, StaticQueue_t *control);
+int xQueueSend(QueueHandle_t handle, const DisplayPacket *item, unsigned wait);
+int xQueueReceive(QueueHandle_t handle, DisplayPacket *item, unsigned wait);
+UBaseType_t uxQueueMessagesWaiting(QueueHandle_t handle);
+HEADER
+"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -Os -DOLED -I"$tmp" -I../../include -I../../src -I../../lib/Queue/src \
+    test.cpp ../../src/display/queue.cpp ../../lib/Queue/src/cppQueue.cpp -o "$tmp/test"
 "$tmp/test"

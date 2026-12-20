@@ -1,3 +1,13 @@
+#if defined OLED || defined ST7735_160x80
+#include "main.h"
+#include "driver.h"
+#include "fonts.h"
+#include "compass.h"
+#include "ui.h"
+#include "parse_aprs.h"
+#include "aprs/beacon.h"
+#include <TinyGPS++.h>
+
 unsigned long disp_delay = 0;
 void dispTxWindow(txDisp txs)
 {
@@ -1954,3 +1964,4 @@ void dispWindow(String line, uint8_t mode, bool filter)
         }
     }
 }
+#endif
