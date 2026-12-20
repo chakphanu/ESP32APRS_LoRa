@@ -13,10 +13,12 @@ lib=../../lib/LibAPRS_LoRa
 "${CXX:-c++}" -std=gnu++17 -Os -funsigned-char -I. -I../../include \
     -ffunction-sections -fdata-sections \
     -c ../../src/aprs/parse_aprs.cpp -o "$tmp/parser.o"
-# Keep both the reduced and full history table sizes.
-for slots in 1 30; do
+# Keep both history sizes and exercise the PSRAM telemetry capacity.
+for sizes in 1:5 30:5 30:100; do
+    slots=${sizes%:*}
+    telemetry=${sizes#*:}
     "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -Os -pthread -I. -I../ax25/host \
-        -funsigned-char -DPKGLISTSIZE=$slots -DTLMLISTSIZE=5 -I../realtime -I../../include \
+        -funsigned-char -DPKGLISTSIZE=$slots -DTLMLISTSIZE=$telemetry -I../realtime -I../../include \
         -I../../src/aprs -I"$lib" test.cpp ../../src/aprs/history.cpp \
         ../../src/aprs/packet_type.cpp ../../src/aprs/telemetry_owner.cpp "$tmp/parser.o" "$tmp/ax25.o" "$tmp/crc.o" \
         -Wl,--gc-sections -Wl,--wrap=malloc -o "$tmp/test"

@@ -29,6 +29,5 @@ bool objectName(const Tnc2Payload &payload, char (&name)[10]);
 bool mayHaveTelemetry(const Tnc2Payload &payload);
 // Resolve the owner of a frame known to carry telemetry.
 bool telemetryOwner(const Tnc2Payload &payload, TelemetryOwner &owner);
-bool sameTelemetryOwner(const TelemetryOwner &a, const TelemetryOwner &b);
 
 } // namespace fw::aprs

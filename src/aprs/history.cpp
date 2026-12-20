@@ -15,26 +15,31 @@
 using fw::aprs::historyMutex;
 using fw::aprs::TelemetryOwner;
 
-static int tlmListOld(time_t stamp)
+static int tlmListOld(TelemetryType *table, time_t stamp)
 {
     int oldest = 0;
     for (int i = 0; i < TLMLISTSIZE; ++i)
     {
-        auto &entry = Telemetry[i];
+        auto &entry = table[i];
         if (!entry.owner.callsign[0])
             return i;
         if (entry.time > stamp)
             entry.time = 0;
-        if (entry.time < Telemetry[oldest].time)
+        if (entry.time < table[oldest].time)
             oldest = i;
     }
     return oldest;
 }
 
-static int tlmListFindOwner(const TelemetryOwner &owner)
+static bool sameTelemetryOwner(const TelemetryOwner &a, const TelemetryOwner &b)
+{
+    return !strcmp(a.callsign, b.callsign) && a.kind == b.kind && !strcmp(a.name, b.name);
+}
+
+static int tlmListFindOwner(const TelemetryType *table, const TelemetryOwner &owner)
 {
     for (int i = 0; i < TLMLISTSIZE; ++i)
-        if (fw::aprs::sameTelemetryOwner(Telemetry[i].owner, owner))
+        if (sameTelemetryOwner(table[i].owner, owner))
             return i;
     return -1;
 }
@@ -120,22 +125,27 @@ static bool hasTelemetry(const pbuf_t &frame)
     return frame.flags & (F_TLM | F_B91TLM | F_PARM | F_UNIT | F_EQNS | F_BITS);
 }
 
-static int updateTelemetryLocked(const pbuf_t &frame, const TelemetryOwner &owner, time_t stamp)
+static int updateTelemetryLocked(const pbuf_t &frame, const TelemetryOwner &owner, time_t stamp,
+                                 int hint = -1)
 {
-    if (!Telemetry || !hasTelemetry(frame))
+    auto *const table = Telemetry;
+    if (!table || !hasTelemetry(frame))
         return -1;
 
-    int idx = tlmListFindOwner(owner);
+    // A history row can refer to a different owner even when its key matches.
+    int idx = hint;
+    if (idx < 0 || idx >= TLMLISTSIZE || !sameTelemetryOwner(table[idx].owner, owner))
+        idx = tlmListFindOwner(table, owner);
     if (idx < 0)
     {
-        idx = tlmListOld(stamp);
-        if (Telemetry[idx].owner.callsign[0])
+        idx = tlmListOld(table, stamp);
+        if (table[idx].owner.callsign[0])
             invalidateTelemetryLocked(idx);
-        Telemetry[idx] = {};
-        Telemetry[idx].owner = owner;
+        table[idx] = {};
+        table[idx].owner = owner;
     }
-    Telemetry[idx].time = stamp;
-    applyTelemetry(Telemetry[idx], &frame);
+    table[idx].time = stamp;
+    applyTelemetry(table[idx], &frame);
     return idx;
 }
 
@@ -154,7 +164,7 @@ bool overlayTelemetry(TelemetryType &row, const char *raw, size_t length, const 
         row = {};
         return false;
     }
-    if (!fw::aprs::sameTelemetryOwner(row.owner, owner))
+    if (!sameTelemetryOwner(row.owner, owner))
     {
         row = {};
         row.owner = owner;
@@ -172,9 +182,10 @@ bool displayTelemetry(TelemetryType &row, const char *raw, size_t length, const 
         return false;
     {
         std::lock_guard<fw::TaskMutex> guard(historyMutex);
-        const int idx = Telemetry ? tlmListFindOwner(owner) : -1;
+        const auto *const table = Telemetry;
+        const int idx = table ? tlmListFindOwner(table, owner) : -1;
         if (idx >= 0)
-            row = Telemetry[idx];
+            row = table[idx];
     }
     row.owner = owner;
     applyTelemetry(row, &frame);
@@ -394,7 +405,7 @@ int pkgListUpdate(const char *call, const char *raw, uint16_t type, bool channel
             if (found && !channel && entry.channel != channel)
             {
                 if (parsed)
-                    updateTelemetryLocked(*parsed, owner, tlmStamp);
+                    updateTelemetryLocked(*parsed, owner, tlmStamp, entry.tlm);
                 requestLastHeard(1000);
                 return i;
             }
@@ -424,7 +435,8 @@ int pkgListUpdate(const char *call, const char *raw, uint16_t type, bool channel
                 entry.snr = !channel && rf ? rf->snr : 0;
                 entry.freqErr = !channel && rf ? rf->freqErr : 0;
                 entry.rfch = !channel && rf ? rf->rfch : 0;
-                entry.tlm = parsed ? updateTelemetryLocked(*parsed, owner, tlmStamp) : -1;
+                entry.tlm = parsed ? updateTelemetryLocked(*parsed, owner, tlmStamp,
+                                                           found ? entry.tlm : -1) : -1;
                 requestLastHeard(1000);
                 return i;
             }

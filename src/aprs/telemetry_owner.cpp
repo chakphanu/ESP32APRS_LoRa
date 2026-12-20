@@ -104,9 +104,4 @@ bool telemetryOwner(const Tnc2Payload &payload, TelemetryOwner &owner)
     return true;
 }
 
-bool sameTelemetryOwner(const TelemetryOwner &a, const TelemetryOwner &b)
-{
-    return a.kind == b.kind && !strcmp(a.callsign, b.callsign) && !strcmp(a.name, b.name);
-}
-
 } // namespace fw::aprs

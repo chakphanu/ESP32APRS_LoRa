@@ -23,7 +23,7 @@ header ภายในโมดูลอยู่ข้างไฟล์ที�
 | Web | `web/webservice.cpp`, `web/config_files.cpp`, `web/realtime.h` | แยกการเขียนไฟล์ผ่านหน้า storage จากการบันทึก JSON ใช้สำเนาที่มีอายุเพียงพอสำหรับการตอบกลับแบบ async |
 | วิทยุ | `radio/poll.cpp`, `radio/power.cpp` และ `lib/LibAPRS_LoRa/` ที่ root | งาน poll เรียก radio driver และ AX.25 ใน library เดิม ตรวจ timing ของแต่ละโหมดกับ hardware ที่ตรงรุ่น |
 | APRS รับและส่ง | `aprs/task.cpp`, `aprs/rx.cpp`, `aprs/tx.cpp`, `aprs/raw.cpp` | คิวรับถือ frame และ RF metadata ชุดเดียวกัน คิวส่งคัดลอกข้อความ คิวรับกำหนดความลึกใน `aprs/rx.cpp` และคิวส่งกำหนดขนาดใน `include/aprs/tx.h` |
-| ถอด packet และเก็บประวัติ | `aprs/packet.cpp`, `aprs/packet_type.cpp`, `aprs/parse_aprs.cpp`, `aprs/history.cpp` | ใช้ buffer ของผู้เรียกทำ TNC2 การอ่านแถวและค่า telemetry ใช้ mutex เดียวกัน แยกจาก lock ของ messaging |
+| ถอด packet และเก็บประวัติ | `aprs/packet.cpp`, `aprs/packet_type.cpp`, `aprs/parse_aprs.cpp`, `aprs/history.cpp`, `aprs/telemetry_owner.cpp` | ใช้ buffer ของผู้เรียกทำ TNC2 การอ่านแถวและค่า telemetry ใช้ mutex เดียวกัน แยกจาก lock ของ messaging |
 | สร้างรายงาน | `aprs/beacon.cpp`, `aprs/encoding.cpp`, `aprs/position.cpp`, `aprs/status.cpp`, `aprs/path.cpp`, `aprs/weather_report.cpp`, `aprs/telemetry.cpp` | รวม helper บีบอัดพิกัดกับตัวสร้าง position ใน translation unit เดียว อ้างอิง implementation ที่ส่งจริงเมื่อตรวจ wire format |
 | iGate และข้อความ | `aprs/igate.cpp`, `aprs/digirepeater.cpp`, `messaging/message.cpp`, `messaging/history.cpp` | ตรวจ policy การส่งต่อ packet แยกจากการเปิด socket และการจัดการ ACK/retry |
 | Network | `network/wifi.cpp`, `network/link.cpp`, `network/send.cpp`, `network/mqtt.cpp`, `network/ppp.cpp`, `network/ntp.cpp`, `network/wireguard_vpn.cpp` | `taskNetwork` และ Wi-Fi events อยู่ใน wifi.cpp เจ้าของ APRS-IS session อยู่ใน link.cpp ใช้ `include/network/aprs_is.h` เมื่อส่งบรรทัดจาก domain อื่น |
@@ -38,6 +38,11 @@ header ภายในโมดูลอยู่ข้างไฟล์ที�
    ก่อนถึง `startBootTasks()` และ `initMaintenanceTimers()`
 2. **รับ packet** ทั้ง callback จากวิทยุและจาก KISS นำข้อมูลเข้าคิวเดียวกัน
    `taskAPRS` รับข้อมูลของตัวเองแล้วจึงสร้าง TNC2 ประวัติและจอรับสำเนาที่แยกอายุจาก buffer ของ task
+   จำแนกจาก information field ที่ขยายคำขอเสร็จแล้วเพียงครั้งเดียว ใช้ flag ร่วมในรอบรับ
+   เก็บเส้นทางภายนอกไว้สำหรับการส่งต่อ ส่วนเจ้าของ telemetry ให้อ่านจาก TNC2 ต้นฉบับ
+   ก่อน parser เปลี่ยนสำเนาของตัวเอง ดู [กฎเจ้าของ](benchmarks/phase4-telemetry.md)
+   ดัชนีเดิมของแถวเป็นเพียงตำแหน่งที่ควรตรวจเป็นอันดับแรก ภายใต้ mutex ต้องตรวจชนิด
+   ชื่อและ callsign รวม SSID ก่อนอัปเดต [ผลวัดการค้นหา](benchmarks/phase4-lookup.md)
    เมื่อส่งผ่าน iGate ให้ตาม policy ที่ `aprs/igate.cpp` แล้วตรวจการเขียนผ่าน `network/link.cpp`
 3. **บันทึกและพักระบบ** ตัวแก้ไขส่ง snapshot ก่อนรอผล `loop()` เรียก
    `fw::settings::service()` ตั้งแต่ต้นรอบและระหว่างงานที่อาจต้องรอ

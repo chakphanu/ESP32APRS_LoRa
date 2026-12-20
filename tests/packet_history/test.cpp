@@ -102,8 +102,10 @@ static void testTelemetryOwners()
     assert(direct.seq == 22 && direct.VAL[0] == 81 && direct.BITS_FLAG == 64);
     const char *wrapped1 = "W1AW>APRS:}K1ABC-1>APRS:T#012,043,000,000,000,000,11000000";
     const char *wrapped2 = "W1AW>APRS:}K1ABC-2>APRS:T#023,082,000,000,000,000,10000000";
-    auto inner1 = snapshot(receive(wrapped1), wrapped1);
-    auto inner2 = snapshot(receive(wrapped2), wrapped2);
+    const int gateway = receive(wrapped1);
+    auto inner1 = snapshot(gateway, wrapped1);
+    assert(receive(wrapped2) == gateway);
+    auto inner2 = snapshot(gateway, wrapped2);
     assert(!strcmp(inner1.PARM[0], "RX") && !strcmp(inner1.UNIT[0], "V"));
     assert(inner1.EQNS_FLAG && inner1.EQNS[1] == 2 && inner1.BITS_FLAG == 128);
     assert(!strcmp(inner1.owner.callsign, "K1ABC-1"));
@@ -113,8 +115,49 @@ static void testTelemetryOwners()
     assert(!strcmp(inner2.owner.callsign, "K1ABC-2"));
     assert(inner2.seq == 23 && inner2.VAL[0] == 82 && inner2.BITS == 128);
     const int idx = receive(wrapped1);
+    assert(idx == gateway);
+    const auto restored = snapshot(idx, wrapped1);
+    assert(!strcmp(restored.owner.callsign, "K1ABC-1") && restored.seq == 12);
+    assert(!strcmp(restored.PARM[0], "RX") && restored.EQNS[1] == 2);
     assert(records[idx].channel && !strcmp(records[idx].calsign, "W1AW"));
     assert(!strcmp(records[idx].raw, wrapped1));
+    resetTables();
+}
+
+static void testDefinitionHints()
+{
+    resetTables();
+    const char *valueA = "K1ABC-1>APRS:T#001,042,000,000,000,000,00000000";
+    const char *valueB = "K1ABC-2>APRS:T#002,081,000,000,000,000,00000000";
+    const char *parmA = "W1AW>APRS::K1ABC-1  :PARM.RxTraffic";
+    const char *parmB = "W1AW>APRS::K1ABC-2  :PARM.TxTraffic";
+    receive(valueA);
+    receive(valueB);
+
+    clockValue = 110;
+    const int idx = receive(parmA);
+    auto row = snapshot(idx, parmA);
+    assert(records[idx].tlm == 0 && row.seq == 1 && row.time == 110);
+    assert(!strcmp(row.PARM[0], "RX"));
+
+    // RF updates telemetry while retaining the Internet history row.
+    clockValue = 120;
+    assert(receive(parmB, false) == idx);
+    row = snapshot(idx, parmA);
+    assert(row.seq == 1 && row.VAL[0] == 42 && row.time == 110);
+    assert(!strcmp(row.owner.callsign, "K1ABC-1") && !strcmp(row.PARM[0], "RX"));
+    row = snapshot(receive(valueB), valueB);
+    assert(row.seq == 2 && row.VAL[0] == 81 && !strcmp(row.PARM[0], "TX"));
+
+    // Switch the owner of a single definition history row in both directions.
+    const int definition = receive(parmA);
+    assert(receive(parmB) == definition);
+    row = snapshot(definition, parmB);
+    assert(!strcmp(row.owner.callsign, "K1ABC-2") && row.seq == 2);
+    assert(receive(parmA) == definition);
+    row = snapshot(definition, parmA);
+    assert(!strcmp(row.owner.callsign, "K1ABC-1") && row.seq == 1);
+    assert(!strcmp(row.PARM[0], "RX"));
     resetTables();
 }
 
@@ -284,28 +327,83 @@ static void testEviction()
     assert(!strcmp(telemetry[1].owner.callsign, "W1AW-2"));
 
 #if PKGLISTSIZE > 1
-    // Five new owners evict the original rows, leaving their history intact.
+    // Two history rows can reference the same telemetry slot.
+    const char *definition = "W1AW>APRS::W1AW-1   :PARM.RxTraffic";
+    const int idxDefinition = receive(definition);
+    assert(snapshot(idxDefinition, definition).seq == 1);
+    assert(records[idxA].tlm == records[idxDefinition].tlm);
+#endif
+    // Fill the telemetry cache without consuming history slots.
     for (int i = 0; i < TLMLISTSIZE; ++i)
     {
         ++clockValue;
         char frame[100];
-        snprintf(frame, sizeof(frame), "K1AB%d>APRS:T#014,099,000,000,000,000,00000000", i);
-        receive(frame);
+        snprintf(frame, sizeof(frame), "GATE>APRS:}K1AB%d>APRS:T#014,099,000,000,000,000,00000000", i);
+        assert(receive(frame, false) == -1);
     }
     pkgListType record{};
     char raw[300];
     TelemetryType row{};
+    assert(snapshotPacket(idxB, record, raw, sizeof(raw), &row));
+    assert(!strcmp(raw, two) && record.tlm == -1 && !row.owner.callsign[0]);
+#if PKGLISTSIZE > 1
     assert(snapshotPacket(idxA, record, raw, sizeof(raw), &row));
     assert(!strcmp(raw, one) && record.tlm == -1 && !row.owner.callsign[0]);
+    assert(snapshotPacket(idxDefinition, record, raw, sizeof(raw), &row));
+    assert(!strcmp(raw, definition) && record.tlm == -1 && !row.owner.callsign[0]);
+#endif
     ++clockValue;
     receive("W1AW>APRS::W1AW-1   :PARM.RxTraffic");
+#if PKGLISTSIZE > 1
     assert(snapshotPacket(idxA, record, raw, sizeof(raw), &row));
     assert(!strcmp(raw, one) && record.tlm == -1 && !row.owner.callsign[0]);
     assert(receive(one) == idxA);
     row = snapshot(idxA, one);
+#else
+    row = snapshot(receive(one), one);
+#endif
     assert(!strcmp(row.owner.callsign, "W1AW-1") && !strcmp(row.PARM[0], "RX"));
     assert(row.seq == 1 && row.VAL[0] == 42);
-#endif
+    resetTables();
+}
+
+static void testFullTelemetryCache()
+{
+    resetTables();
+    for (int i = 0; i < TLMLISTSIZE - 1; ++i)
+    {
+        ++clockValue;
+        char frame[100];
+        snprintf(frame, sizeof(frame), "GATE>APRS:}K1AB%d>APRS:T#014,099,000,000,000,000,00000000", i);
+        assert(receive(frame, false) == -1);
+    }
+    const char *last = "W1AW>APRS:T#001,042,000,000,000,000,00000000";
+    const char *updated = "W1AW>APRS:T#002,081,000,000,000,000,00000000";
+    const int idx = receive(last);
+    assert(snapshot(idx, last).seq == 1 && records[idx].tlm == TLMLISTSIZE - 1);
+
+    // A matching owner may be updated after the clock moves backwards.
+    clockValue = 5;
+    assert(receive(updated) == idx);
+    auto row = snapshot(idx, updated);
+    assert(row.seq == 2 && row.VAL[0] == 81 && row.time == 5);
+    assert(records[idx].tlm == TLMLISTSIZE - 1);
+
+    pbuf_t oldFrame{};
+    parseFrame(last, oldFrame);
+    TelemetryType popup{};
+    assert(displayTelemetry(popup, last, strlen(last), oldFrame));
+    assert(popup.time == 5 && popup.seq == 1 && popup.VAL[0] == 42);
+    assert(snapshot(idx, updated).seq == 2);
+
+    // A new owner resets future timestamps when selecting the oldest slot.
+    clockValue = 10;
+    const char *replacement = "K2XYZ>APRS:T#003,099,000,000,000,000,00000000";
+    const int replaced = receive(replacement);
+    assert(snapshot(replaced, replacement).seq == 3 && records[replaced].tlm == 0);
+    assert(telemetry[1].time == 0 && telemetry[TLMLISTSIZE - 1].time == 5);
+    row = snapshot(receive(updated), updated);
+    assert(!strcmp(row.owner.callsign, "W1AW") && row.seq == 2 && row.time == 10);
     resetTables();
 }
 
@@ -348,7 +446,18 @@ static void testBase91Owners()
     receive("W1AW-1>APRS::HO-M E   :PARM.Wrong");
     row = snapshot(receive(object), object);
     assert(!row.PARM[0][0]);
+    const char *otherObject = "W1AW-1>APRS:;OTHER    *211200z4903.50N/07201.75W>|!#$$|";
+    auto other = snapshot(receive(otherObject), otherObject);
+    assert(other.owner.kind == TelemetryKind::Object && !strcmp(other.owner.name, "OTHER"));
+    assert(!strcmp(other.owner.callsign, "W1AW-1") && other.seq == 2 && other.VAL[0] == 276);
     pbuf_t frame{};
+    // Owner changes in snapshots clear metadata, including the cache timestamp.
+    parseFrame(object, frame);
+    assert(overlayTelemetry(other, object, strlen(object), frame));
+    assert(other.time == 0 && !strcmp(other.owner.name, "HO-M E") && other.seq == 4);
+    parseFrame(item1, frame);
+    assert(overlayTelemetry(row, item1, strlen(item1), frame));
+    assert(row.time == 0 && row.owner.kind == TelemetryKind::Item && row.seq == 0);
     parseFrame(sameName, frame);
     assert(overlayTelemetry(row, sameName, strlen(sameName), frame) && !row.PARM[0][0]);
     assert(row.owner.kind == TelemetryKind::Item && !strcmp(row.owner.name, "ho-M E"));
@@ -545,9 +654,11 @@ int main()
     std::free(record.raw);
     record = {};
     testTelemetryOwners();
+    testDefinitionHints();
     testMutatedDefinitionOwner();
     testRFAndOverlay();
     testEviction();
+    testFullTelemetryCache();
     testBase91Owners();
     testParserPointers();
     testConcurrentPublishers();
