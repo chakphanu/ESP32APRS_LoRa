@@ -1,17 +1,20 @@
-// Host-only fixture for the TLM0 producer and its actual TX queue consumer.
+// Host fixture for telemetry scheduler blocks and the actual TX queue consumer.
 #include <algorithm>
 #include <array>
 #include <cassert>
+#include <climits>
 #include <mutex>
 #include <string>
 #include <vector>
 #include "aprs/telemetry_internal.h"
+#include "aprs/encoding.h"
 #include "aprs/tx_internal.h"
 #include "app/statistics.h"
 #include "board/power_state.h"
 #include "network/aprs_is.h"
 #include "NetworkUdp.h"
 #include "LibAPRSesp.h"
+#include "sensor.h"
 
 using Lines = std::vector<std::string>;
 static uint32_t nowMs = 3000;
@@ -21,6 +24,10 @@ DigiHistory digiHistory;
 Configuration config;
 statusType status, statOld;
 dataTLMType systemTLM;
+uint16_t TLM_SEQ, IGATE_TLM_SEQ, DIGI_TLM_SEQ;
+uint16_t tx_interval;
+int trkTlmInvCount, igateTlmInvCount, digiTlmInvCount;
+SensorData sen[SENSOR_NUMBER];
 uint8_t Sleep_Activate;
 unsigned long StandByTick;
 long timeSleep;
@@ -98,6 +105,28 @@ void APRS_sendTNC2Pkt2(uint8_t *data, size_t len)
 static void tick()
 {
 #include "tick.inc"
+}
+
+// These blocks run only after a role has a position report to send.
+static String tickTracker()
+{
+    String cmn;
+#include "trk_tick.inc"
+    return cmn;
+}
+
+static String tickIGate()
+{
+    String rawData = "POS";
+#include "igate_tick.inc"
+    return rawData;
+}
+
+static String tickDigi()
+{
+    String rawData = "POS";
+#include "digi_tick.inc"
+    return rawData;
 }
 
 static void reset(uint8_t mask, unsigned occupied = 0)
@@ -364,6 +393,258 @@ static void testCB()
     finishCase();
 }
 
+static void expectTlm0Sample(const char *digits, unsigned int sequence)
+{
+    nowMs = systemTLM.TeleTimeout + 1;
+    status.rf2inet += 42;
+    status.inet2rf += 7;
+    status.digiCount += 3;
+    status.allCount += 9;
+    status.dropCount += 2;
+    const auto before = nowMs;
+    const auto oldRF = rf1.size();
+    const auto oldInet = internet.size();
+    const std::string expected = std::string("N0CALL-1>APE32L:T#") + digits
+                               + ",042,007,003,009,002,10001000";
+    tick();
+    CHECK(systemTLM.Sequence == sequence);
+    CHECK(systemTLM.TeleTimeout == before + 600000);
+    expectQueued(RF_CHANNEL | INET_CHANNEL, {expected});
+    CHECK(rf1.size() == oldRF && internet.size() == oldInet);
+    drain();
+    CHECK(rf1.size() == oldRF + 1 && rf1.back() == expected);
+    CHECK(internet.size() == oldInet + 1 && internet.back() == expected);
+}
+
+static void testTlm0Sequence()
+{
+    caseName = "T# consecutive sequences";
+    reset(RF_CHANNEL | INET_CHANNEL);
+    systemTLM.ParmTimeout = nowMs + 3600000;
+    systemTLM.TeleTimeout = nowMs;
+    systemTLM.Sequence = 997;
+    tick();
+    CHECK(systemTLM.Sequence == 997 && txIdle());
+    expectTlm0Sample("998", 998);
+    expectTlm0Sample("999", 999);
+    expectTlm0Sample("000", 0);
+    expectTlm0Sample("001", 1);
+    finishCase();
+
+    for (unsigned int retained : {0u, 999u, 1000u, UINT_MAX})
+    {
+        caseName = "T# retained sequence=" + std::to_string(retained);
+        reset(RF_CHANNEL | INET_CHANNEL);
+        systemTLM.ParmTimeout = nowMs + 3600000;
+        systemTLM.TeleTimeout = nowMs;
+        systemTLM.Sequence = retained;
+        if (retained == 0)
+            expectTlm0Sample("001", 1);
+        else
+        {
+            expectTlm0Sample("000", 0);
+            expectTlm0Sample("001", 1);
+        }
+        finishCase();
+    }
+}
+
+struct RoleFixture
+{
+    const char *name;
+    const char *prefix;
+    uint16_t &sequence;
+    int &intervalCount;
+    uint8_t &interval;
+    uint8_t (&sensors)[5];
+    String (*tick)();
+    const char *metadataHeader;
+    uint8_t mask;
+    std::array<uint32_t, 3> metadataDelay;
+};
+
+static const RoleFixture roles[] = {
+    {"tracker", "", TLM_SEQ, trkTlmInvCount, config.trk_tlm_interval,
+     config.trk_tlm_sensor, tickTracker, "N0TRK>APE32L::N0TRK    :", RF_CHANNEL, {5000, 10000, 15000}},
+    {"igate", "POS", IGATE_TLM_SEQ, igateTlmInvCount, config.igate_tlm_interval,
+     config.igate_tlm_sensor, tickIGate, "N0IG>APE32L::N0IG     :", INET_CHANNEL, {3000, 6000, 9000}},
+    {"digi", "POS", DIGI_TLM_SEQ, digiTlmInvCount, config.digi_tlm_interval,
+     config.digi_tlm_sensor, tickDigi, "N0DIG>APE32L::N0DIG    :", RF_CHANNEL | INET_CHANNEL, {6000, 11000, 16000}},
+};
+
+static void resetRoles()
+{
+    reset(0);
+    TLM_SEQ = 41;
+    IGATE_TLM_SEQ = 42;
+    DIGI_TLM_SEQ = 43;
+    tx_interval = 10;
+    config.trk_slowinterval = 60;
+    config.trk_smartbeacon = false;
+    strcpy(config.trk_mycall, "N0TRK");
+    strcpy(config.igate_mycall, "N0IG");
+    strcpy(config.digi_mycall, "N0DIG");
+    config.trk_loc2rf = config.igate_loc2inet = true;
+    config.digi_loc2rf = config.digi_loc2inet = true;
+    for (const auto &role : roles)
+    {
+        role.intervalCount = 0;
+        role.interval = 3;
+        role.sensors[0] = 1;
+        role.sensors[1] = 2;
+    }
+    memset(sen, 0, sizeof(sen));
+    sen[0].visable = sen[1].visable = true;
+    sen[0].sample = -10;
+    sen[1].sample = 8300;
+}
+
+static void expectRoleTick(const RoleFixture &role, const char *comment,
+                           uint16_t sequence, int intervalCount)
+{
+    const std::array<uint16_t, 3> before = {TLM_SEQ, IGATE_TLM_SEQ, DIGI_TLM_SEQ};
+    CHECK(role.tick() == std::string(role.prefix) + comment);
+    CHECK(role.sequence == sequence);
+    CHECK(role.intervalCount == intervalCount);
+    for (size_t i = 0; i < std::size(roles); ++i)
+        if (&roles[i].sequence != &role.sequence)
+            CHECK(roles[i].sequence == before[i]);
+}
+
+static void expectRoleMetadata(const RoleFixture &role)
+{
+    const std::array<std::string, 3> messages = {
+        std::string(role.metadataHeader) + "PARM.," + std::string(11, ',') + " ",
+        std::string(role.metadataHeader) + "UNIT.," + std::string(11, ',') + " ",
+        std::string(role.metadataHeader) + "EQNS.0,0,0,0,0,0,0,1,0,0,1,0,0,1,0 "
+    };
+    std::array<bool, 3> found{};
+    unsigned count = 0;
+    for (const auto &entry : slots)
+    {
+        if (!entry.Channel) continue;
+        ++count;
+        CHECK(entry.Channel == role.mask);
+        CHECK(entry.length == strlen(entry.Info));
+        auto it = std::find(messages.begin(), messages.end(), entry.Info);
+        CHECK(it != messages.end());
+        if (it == messages.end()) continue;
+        size_t i = it - messages.begin();
+        CHECK(!found[i]);
+        found[i] = true;
+        CHECK(entry.Delay == role.metadataDelay[i]);
+    }
+    CHECK(count == messages.size());
+    CHECK(std::all_of(found.begin(), found.end(), [](bool value) { return value; }));
+    CHECK(writeAttempts == 0 && rf1.empty() && rf2.empty() && internet.empty());
+}
+
+static void testRoleSequence(const RoleFixture &role)
+{
+    caseName = std::string(role.name) + " waits for interval";
+    resetRoles();
+    TLM_SEQ = 0;
+    role.sequence = 7;
+    expectRoleTick(role, "", 7, 1);
+    expectRoleTick(role, "", 7, 2);
+    expectRoleTick(role, "|!)!!{{|", 8, 0);
+    CHECK(txIdle());
+    finishCase();
+
+    caseName = std::string(role.name) + " first report from retained zero";
+    resetRoles();
+    role.sequence = 0;
+    expectRoleTick(role, "|!\"!!{{|", 1, 0);
+    expectRoleMetadata(role);
+    finishCase();
+
+    caseName = std::string(role.name) + " Base91 rollover";
+    resetRoles();
+    role.sequence = 8278;
+    role.intervalCount = 2;
+    expectRoleTick(role, "|{z!!{{|", 8279, 0);
+    expectRoleTick(role, "", 8279, 1);
+    expectRoleTick(role, "", 8279, 2);
+    expectRoleTick(role, "|!!!!{{|", 0, 0);
+    CHECK(txIdle());
+    expectRoleTick(role, "|!\"!!{{|", 1, 0);
+    expectRoleMetadata(role);
+    finishCase();
+
+    caseName = std::string(role.name) + " metadata cadence at 100";
+    resetRoles();
+    role.sequence = 99;
+    role.intervalCount = 2;
+    expectRoleTick(role, "|\"*!!{{|", 100, 0);
+    CHECK(txIdle());
+    expectRoleTick(role, "", 100, 1);
+    expectRoleTick(role, "", 100, 2);
+    expectRoleTick(role, "|\"+!!{{|", 101, 0);
+    expectRoleMetadata(role);
+    finishCase();
+
+    caseName = std::string(role.name) + " interval disabled";
+    resetRoles();
+    role.sequence = 0;
+    role.intervalCount = 2;
+    role.interval = 0;
+    expectRoleTick(role, "", 0, 2);
+    CHECK(txIdle());
+    finishCase();
+
+    caseName = std::string(role.name) + " no configured sensors";
+    resetRoles();
+    role.sequence = 0;
+    memset(role.sensors, 0, sizeof(role.sensors));
+    expectRoleTick(role, "", 0, 0);
+    CHECK(txIdle());
+    finishCase();
+
+    caseName = std::string(role.name) + " sensor not visible";
+    resetRoles();
+    role.sequence = 7;
+    role.intervalCount = 2;
+    sen[1].visable = false;
+    expectRoleTick(role, "", 8, 0);
+    CHECK(txIdle());
+    finishCase();
+}
+
+static void testRoleInteractions()
+{
+    caseName = "tracker smartbeacon exception";
+    resetRoles();
+    config.trk_smartbeacon = true;
+    TLM_SEQ = 7;
+    expectRoleTick(roles[0], "", 7, 1);
+    tx_interval = config.trk_slowinterval;
+    expectRoleTick(roles[0], "|!)!!{{|", 8, 0);
+    config.trk_tlm_interval = 0;
+    expectRoleTick(roles[0], "", 8, 0);
+    CHECK(txIdle());
+    finishCase();
+
+    caseName = "all roles operating around tracker rollover";
+    resetRoles();
+    TLM_SEQ = 8279;
+    IGATE_TLM_SEQ = 7;
+    DIGI_TLM_SEQ = 8;
+    trkTlmInvCount = 2;
+    digiTlmInvCount = 1;
+    expectRoleTick(roles[0], "|!!!!{{|", 0, 0);
+    expectRoleTick(roles[1], "", 7, 1);
+    expectRoleTick(roles[2], "", 8, 2);
+    CHECK(txIdle());
+    expectRoleTick(roles[0], "|!\"!!{{|", 1, 0);
+    expectRoleTick(roles[1], "", 7, 2);
+    expectRoleTick(roles[2], "|!*!!{{|", 9, 0);
+    expectRoleMetadata(roles[0]);
+    expectRoleTick(roles[0], "", 1, 1);
+    expectRoleTick(roles[1], "|!)!!{{|", 8, 0);
+    expectRoleTick(roles[2], "", 9, 1);
+    finishCase();
+}
+
 int main()
 {
     for (uint8_t mask = 0; mask < 8; ++mask)
@@ -383,11 +664,15 @@ int main()
     testHeader(1, 8, "HS5TQA-1>APE32L,WIDE1-1::HS5TQA-1 :PARM.Temp ",
                      "HS5TQA-1>APE32L,WIDE1-1:T#123,001,002,003,004,005,10101010");
     testCB();
+    testTlm0Sequence();
+    for (const auto &role : roles)
+        testRoleSequence(role);
+    testRoleInteractions();
 #ifdef RF2
     constexpr unsigned radios = 2;
 #else
     constexpr unsigned radios = 1;
 #endif
-    printf("TLM0 slots=%d radios=%u passed=%u failed=%u\n", PKGTXSIZE, radios, passed, failed);
+    printf("Telemetry slots=%d radios=%u passed=%u failed=%u\n", PKGTXSIZE, radios, passed, failed);
     return failed ? 1 : 0;
 }

@@ -717,7 +717,7 @@ void taskAPRS(void *pvParameters)
                         if (config.igate_tlm_interval > 0)
                         {
                             igateTlmInvCount++;
-                            if ((igateTlmInvCount >= config.igate_tlm_interval) || (TLM_SEQ == 0))
+                            if ((igateTlmInvCount >= config.igate_tlm_interval) || (IGATE_TLM_SEQ == 0))
                             {
                                 igateTlmInvCount = 0;
                                 if (config.igate_tlm_sensor[0] | config.igate_tlm_sensor[1] | config.igate_tlm_sensor[2] | config.igate_tlm_sensor[3] | config.igate_tlm_sensor[4])
@@ -966,7 +966,7 @@ void taskAPRS(void *pvParameters)
                         if (config.digi_tlm_interval > 0)
                         {
                             digiTlmInvCount++;
-                            if ((digiTlmInvCount >= config.digi_tlm_interval) || (TLM_SEQ == 0))
+                            if ((digiTlmInvCount >= config.digi_tlm_interval) || (DIGI_TLM_SEQ == 0))
                             {
                                 digiTlmInvCount = 0;
                                 if (config.digi_tlm_sensor[0] | config.digi_tlm_sensor[1] | config.digi_tlm_sensor[2] | config.digi_tlm_sensor[3] | config.digi_tlm_sensor[4])
@@ -1366,12 +1366,12 @@ void taskAPRS(void *pvParameters)
                 Sleep_Activate &= ~ACTIVATE_TELEMETRY;
                 StandByTick = millis() + (5000);
                 char rawTlm[100];
-                if (systemTLM.Sequence > 999)
+                if (systemTLM.Sequence >= 999)
                     systemTLM.Sequence = 0;
                 else
                     systemTLM.Sequence++;
                 getTelemetry_0();
-                sprintf(rawTlm, "T#%03d,%03d,%03d,%03d,%03d,%03d,", systemTLM.Sequence, systemTLM.A1, systemTLM.A2, systemTLM.A3, systemTLM.A4, systemTLM.A5);
+                sprintf(rawTlm, "T#%03u,%03d,%03d,%03d,%03d,%03d,", systemTLM.Sequence, systemTLM.A1, systemTLM.A2, systemTLM.A3, systemTLM.A4, systemTLM.A5);
                 uint8_t b = 1;
                 for (int i = 0; i < 8; i++)
                 {
