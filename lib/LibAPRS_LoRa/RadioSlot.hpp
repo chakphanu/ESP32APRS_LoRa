@@ -13,6 +13,7 @@ class RadioSlot {
                  RadioHal<SX1281>, RadioHal<SX1282>> driver;
     // Only meaningful while driver holds a radio. Keep the empty slot in BSS.
     int8_t interruptPin = 0;
+    int8_t txDonePin = 0;
 
     static bool isSX127x(uint8_t type)
     {
@@ -20,10 +21,14 @@ class RadioSlot {
     }
 
 public:
+    static bool usesFixedFsk(uint8_t type, uint8_t mode)
+    {
+        return isSX127x(type) && (mode == RF_MODE_G3RUH || mode == RF_MODE_GFSK);
+    }
+
     static bool usesFifo(uint8_t type, uint8_t mode, int8_t dio1)
     {
-        return isSX127x(type) && dio1 > -1 &&
-               (mode == RF_MODE_G3RUH || mode == RF_MODE_GFSK);
+        return usesFixedFsk(type, mode) && dio1 > -1;
     }
 
     void clear()
@@ -32,13 +37,25 @@ public:
             return;
         if (interruptPin >= 0)
             detachInterrupt(digitalPinToInterrupt(interruptPin));
+        if (txDonePin >= 0)
+            detachInterrupt(digitalPinToInterrupt(txDonePin));
         driver.emplace<std::monostate>();
+    }
+
+    // An SX127x receiving via DIO1 can still signal PacketSent on DIO0.
+    void attachFifoTxDone(IRadioHal &hal, int8_t dio0, void (*handler)())
+    {
+        if (dio0 < 0 || dio0 == interruptPin || txDonePin >= 0)
+            return;
+        hal.setDio0Action(handler);
+        txDonePin = dio0;
     }
 
     IRadioHal *configure(SPIClass &spi, uint8_t type, bool fifo,
                          int8_t cs, int8_t dio0, int8_t reset, int8_t dio1)
     {
         clear();
+        txDonePin = -1;
         // SX127x uses DIO0 for packets or DIO1 for FIFO service.
         // SX126x/SX128x use DIO1 for packets and the other pin for BUSY.
         interruptPin = isSX127x(type) && !fifo ? dio0 : dio1;

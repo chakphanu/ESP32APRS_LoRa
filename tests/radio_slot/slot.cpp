@@ -15,7 +15,11 @@ template<class T> int16_t RadioHal<T>::beginFSK(float,float,float,float,int8_t,u
 template<class T> int16_t RadioHal<T>::autoLDRO() { return 0; }
 template<class T> int16_t RadioHal<T>::forceLDRO(bool) { return 0; }
 template<class T> int16_t RadioHal<T>::setCRC(uint8_t,uint16_t,uint16_t,bool) { return 0; }
-template<class T> void RadioHal<T>::setDio0Action(void (*)()) {}
+static unsigned dio0Registrations;
+template<class T> void RadioHal<T>::setDio0Action(void (*handler)()) {
+    assert(handler);
+    ++dio0Registrations;
+}
 template<class T> int16_t RadioHal<T>::startReceive(uint8_t,uint8_t) { return 0; }
 template<class T> bool RadioHal<T>::fifoAdd(uint8_t*,int,int*) { return false; }
 template<class T> bool RadioHal<T>::fifoGet(volatile uint8_t*,int,volatile int*) { return false; }
@@ -79,5 +83,19 @@ int main() {
     first.clear();
     checkLive(0);
     assert(detaches == 1001 && lastPin == 13);
+    // Only an attached second pin is detached when a FIFO radio is replaced.
+    auto *fifoRadio = first.configure(spi, RF_SX1278, true, 2, 6, 4, 5);
+    auto done = []() {};
+    first.attachFifoTxDone(*fifoRadio, -1, done);
+    first.attachFifoTxDone(*fifoRadio, 5, done);
+    assert(dio0Registrations == 0);
+    first.attachFifoTxDone(*fifoRadio, 6, done);
+    first.attachFifoTxDone(*fifoRadio, 6, done);
+    assert(dio0Registrations == 1);
+    first.configure(spi, RF_SX1262, false, 2, 3, 4, 9);
+    assert(detaches == 1003 && lastPin == 6);
+    first.clear();
+    assert(detaches == 1004 && lastPin == 9);
+    checkLive(0);
     puts("RadioSlot lifecycle passed: 1000 cycles, 10 models, 2 slots");
 }

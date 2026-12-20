@@ -388,6 +388,13 @@ IRAM_ATTR void setFlag1()
         rxState1.onDone();
 }
 
+// DIO0 also rises on PayloadReady. In FIFO mode only the worker owns RX.
+IRAM_ATTR void setFifoTxDone1()
+{
+    if (rf2TxActive.load(std::memory_order_relaxed))
+        rf2TxDone.store(1, std::memory_order_release);
+}
+
 static void disableInterrupt1()
 {
     if (fifoTaskHandle1)
@@ -429,6 +436,34 @@ void startRx1()
     rxState1.arm();
     // put module back to listen mode
     radioHal1->startReceive();
+}
+
+static int16_t startRf2Tx(uint8_t *packet, size_t len)
+{
+    // SX127x startTransmit does not set the payload length in fixed mode.
+    if (RadioSlot::usesFixedFsk(config.rf1_type, config.rf1_mode))
+    {
+        if (len > RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK)
+            return RADIOLIB_ERR_PACKET_TOO_LONG;
+        const int16_t state = radioHal1->fixedPacketLengthMode(static_cast<uint8_t>(len));
+        if (state != RADIOLIB_ERR_NONE)
+            return state;
+    }
+    return radioHal1->startTransmit(packet, len);
+}
+
+static void resumeRf2Rx()
+{
+    if (RadioSlot::usesFixedFsk(config.rf1_type, config.rf1_mode))
+    {
+        const uint8_t length = config.rf1_dio1_gpio >= 0 ? 0 : RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK;
+        if (radioHal1->fixedPacketLengthMode(length) != RADIOLIB_ERR_NONE)
+        {
+            APRS_init2(&config);
+            return;
+        }
+    }
+    startRx1();
 }
 
 static rfRxInfoType radioRecvStatus1()
@@ -840,6 +875,7 @@ bool APRS_init2(Configuration *cfg)
                             0);               /* Core where the task should run */
                     }
                     radioHal1->setFifoFullAction(fifoGet1);
+                    radioSlot1.attachFifoTxDone(*radioHal1, cfg->rf1_dio0_gpio, setFifoTxDone1);
                     radioHal1->fixedPacketLengthMode(0);
                 }
                 else
@@ -1599,7 +1635,7 @@ bool APRS_poll(void)
                 rf2TxActive = false;
                 log_d("[RF2] TX %s in %lums", done ? "done" : "timeout", millis() - rf2TxStart);
                 if (config.rf1_en)
-                    startRx1();
+                    resumeRf2Rx();
                 else
                     APRS_init2(&config);
                 ret |= done;
@@ -1634,13 +1670,13 @@ bool APRS_poll(void)
                     rf2TxDone = false;
                     rf2TxStart = millis();
                     log_d("[RF2] TX %u Byte", (unsigned int)tx2Len);
-                    int state = radioHal1->startTransmit(tx2, tx2Len);
+                    int state = startRf2Tx(tx2, tx2Len);
                     free(tx2);
                     if (state != RADIOLIB_ERR_NONE)
                     {
                         rf2TxActive = false;
                         log_d("[RF2] TX failed, code %d", state);
-                        startRx1();
+                        resumeRf2Rx();
                     }
                     else
                     {

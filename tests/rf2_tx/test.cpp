@@ -1,0 +1,150 @@
+#include <cassert>
+#include <cstdio>
+#include <initializer_list>
+#include <cstdlib>
+#include "RadioRx.hpp"
+#include "modes.inc"
+
+#ifndef IRAM_ATTR
+#define IRAM_ATTR
+#endif
+#define log_d(...) ((void)0)
+constexpr int RADIOLIB_ERR_NONE = 0, RADIOLIB_ERR_PACKET_TOO_LONG = -4;
+struct Config {
+    uint8_t rf1_type = RF_SX1278, rf1_mode = RF_MODE_GFSK;
+    int8_t rf1_dio0_gpio = 6, rf1_dio1_gpio = 5;
+    bool rf1_en = true, rf1_cad = false;
+};
+static Config config;
+static RadioRx rxState1;
+static std::atomic<bool> rf2TxActive{false};
+static std::atomic<uint32_t> rf2TxDone{0};
+static unsigned long nowMs, rf2TxStart, cadWaitSince1, cadDeferUntil1;
+constexpr unsigned long rf2TxTimeoutMs = 30000;
+static unsigned long millis() { return nowMs; }
+static bool fifoMutex, fifoTaskHandle1 = true;
+struct RadioLock {
+    explicit RadioLock(bool &held) { assert(!held); held = true; }
+    ~RadioLock() { fifoMutex = false; }
+};
+
+struct IRadioHal {
+    void (*dio0)() = nullptr;
+    void (*dio1)() = nullptr;
+    int length = -1, sentLength = -1, starts = 0, finishes = 0, rearms = 0;
+    int fail = 0;
+    bool failLength = false;
+    void setDio0Action(void (*f)()) { dio0 = f; }
+    void setFifoFullAction(void (*f)()) { dio1 = f; }
+    int fixedPacketLengthMode(uint8_t n) {
+        if (failLength) {
+            failLength = false;
+            return -1;
+        }
+        length = n;
+        return 0;
+    }
+    int startTransmit(uint8_t *buf, size_t n) {
+        assert(buf && n && !fifoMutex);
+        ++starts;
+        sentLength = length;
+        return fail;
+    }
+    void finishTransmit() { ++finishes; }
+};
+struct RadioSlot {
+    int8_t interruptPin = 5, txDonePin = -1;
+#include "slot.inc"
+};
+static IRadioHal radio;
+static auto *radioHal1 = &radio;
+[[maybe_unused]] static RadioSlot radioSlot1;
+static void startRx1() {
+    ++radio.rearms;
+    rxState1.arm();
+}
+static void APRS_init2(Config *) { rxState1.disable(); }
+static bool cadFree = true;
+static int scans = 0;
+static bool cadChannelReady(IRadioHal *, unsigned long *, unsigned long *) {
+    ++scans;
+    return cadFree;
+}
+static size_t queued;
+static bool tx2IsPending() { return queued != 0; }
+static uint8_t *tx2Dequeue(size_t *n, bool start) {
+    if (!queued) return nullptr;
+    *n = queued;
+    queued = 0;
+    rf2TxActive = start;
+    auto *p = static_cast<uint8_t *>(malloc(*n));
+    assert(p);
+    return p;
+}
+#include "handlers.inc"
+
+static void initFifo() {
+    auto *cfg = &config;
+    (void)cfg;
+#include "register.inc"
+    startRx1();
+}
+static bool pollTx() {
+    bool ret = false;
+#include "tx.inc"
+    return ret;
+}
+static void runTests() {
+    initFifo();
+    assert(radio.dio1 && radio.length == 0);
+    assert(radio.dio0 && radio.dio0 != radio.dio1);
+    radio.dio0();
+    assert(!rxState1.takeReady());
+    radio.dio1();
+    assert(rxState1.takeFifo());
+    for (uint8_t mode : {RF_MODE_GFSK, RF_MODE_G3RUH}) {
+        config.rf1_mode = mode;
+        for (size_t n : {17, 64}) {
+            queued = n;
+            assert(pollTx() && rf2TxActive && radio.sentLength == (int)n);
+            assert(!pollTx() && rf2TxActive);
+            radio.dio0();
+            assert(pollTx() && !rf2TxActive && radio.length == 0);
+        }
+    }
+    assert(radio.finishes == 4);
+    queued = 33;
+    assert(pollTx());
+    nowMs += rf2TxTimeoutMs + 1;
+    assert(!pollTx() && !rf2TxActive && radio.finishes == 5 && radio.length == 0);
+    radio.fail = -1;
+    queued = 32;
+    assert(!pollTx() && !rf2TxActive && radio.length == 0);
+    radio.fail = 0;
+    const int starts = radio.starts;
+    queued = 31;
+    radio.failLength = true;
+    assert(!pollTx() && !rf2TxActive && radio.length == 0);
+    queued = 65;
+    assert(!pollTx() && !rf2TxActive && radio.starts == starts);
+    config.rf1_dio1_gpio = -1;
+    radio.dio0 = setFlag1;
+    radio.length = 64;
+    queued = 25;
+    assert(pollTx() && radio.sentLength == 25);
+    radio.dio0();
+    assert(pollTx() && radio.length == 64);
+    config.rf1_mode = RF_MODE_LoRa;
+    radio.length = -1;
+    queued = 90;
+    assert(pollTx() && radio.sentLength == -1);
+    config.rf1_en = false;
+    radio.dio0();
+    assert(pollTx() && !rf2TxActive && rxState1.disabled());
+    puts("RF2 FIFO, packet sent, length restore, timeout and failure passed");
+}
+#ifdef ESP_PLATFORM
+extern "C" void app_main() { runTests(); puts("TEST_END"); }
+#else
+int main() { runTests(); }
+#endif
