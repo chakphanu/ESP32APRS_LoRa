@@ -1,5 +1,5 @@
 // Run from the project root:
-// c++ -std=c++11 -Wall -Wextra -Werror -Itests/igate_rf -Iinclude -Ilib/LibAPRS_LoRa src/igate.cpp tests/igate_rf/test.cpp -o /tmp/test-igate-rf && /tmp/test-igate-rf
+// c++ -std=c++11 -Wall -Wextra -Werror -Itests/igate_rf -Iinclude -Ilib/LibAPRS_LoRa src/aprs/igate.cpp tests/igate_rf/test.cpp -o /tmp/test-igate-rf && /tmp/test-igate-rf
 #include "igate.h"
 #include "igate_identity.h"
 #include <cassert>

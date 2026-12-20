@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 import sys
 
-source = (Path(__file__).resolve().parents[2] / "src/handleATCommand.cpp").read_text()
+source = (Path(__file__).resolve().parents[2] / "src/commands/handleATCommand.cpp").read_text()
 pattern = re.compile(
     r'cmd\.startsWith\("([^"]+=)"\)\)\s*\{\s*'
     r'(cmd\.remove\(0, [^;]+;\s*cmd\.replace\([^;]+;)\s*'

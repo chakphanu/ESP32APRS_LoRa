@@ -8,7 +8,7 @@ python3 - "$tmp" <<'PY'
 from pathlib import Path
 import re, sys
 out = Path(sys.argv[1])
-src = Path('../../src/webservice.cpp').read_text()
+src = Path('../../src/web/webservice.cpp').read_text()
 fields = Path('../../include/config.h').read_text()
 pairs = [('myCall', 'igate_mycall'), ('igateObject', 'igate_object'),
          ('myCall', 'digi_mycall'), ('Object', 'wx_object'),
