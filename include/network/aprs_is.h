@@ -1,6 +1,8 @@
 #pragma once
 
-// The network task owns the socket. Other tasks may read status or request a reset.
+// The network task owns the socket. Other tasks use the serialized line writer,
+// read status or request a reset.
 bool aprsFeedActive();
 bool aprsUplinkActive();
 void aprsDisconnect();
+bool aprsWriteLine(const char *text);

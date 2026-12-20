@@ -28,7 +28,6 @@ static IRadioHal *radioHal1 = nullptr;
 // Only APRS_poll writes this snapshot. The synchronous AX.25 callback copies
 // it before the next packet is processed. FIFO workers never write it.
 rfRxInfoType pollRx{};
-extern statusType status;
 
 // float _freq;
 

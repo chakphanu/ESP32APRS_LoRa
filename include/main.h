@@ -30,6 +30,7 @@
 
 #include "config.h"
 #include "commands/text.h"
+#include "commands/serial.h"
 #include "gnss/task.h"
 #include "radio/power.h"
 // #if defined(TTGO_T_Beam_S3_SUPREME_V3)  || defined(HELTEC_V3_GPS) || defined(HELTEC_HTIT_TRACKER) || defined(APRS_LORA_HT) || defined(APRS_LORA_DONGLE) || defined(HT_CT62)|| defined(NAWS4)
@@ -292,6 +293,8 @@ typedef struct statisticStruct
 	uint32_t rxCount;
 } statusType;
 
+extern statusType status;
+
 typedef struct digiTLM_struct
 {
 	unsigned int Sequence;
@@ -469,7 +472,6 @@ const char ENCODING[3][11] = {"NRZ", "MANCHESTER", "WHITENING"};
 uint8_t checkSum(uint8_t *ptr, size_t count);
 // void saveEEPROM();
 void defaultConfig();
-void taskSerial(void *pvParameters);
 void taskAPRS(void *pvParameters);
 void taskAPRSPoll(void *pvParameters);
 void taskNetwork(void *pvParameters);

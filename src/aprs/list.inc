@@ -1,3 +1,5 @@
+#include "aprs/history.h"
+
 // Parses a stored TNC2 packet ("src>dst,path:info") with the APRS parser so the
 // telemetry values/definitions of the packet can be read.
 static bool pkgRawToAprs(const char *raw, struct pbuf_t *aprs, ParseAPRS &aprsParse)
@@ -149,7 +151,7 @@ struct HistoryFree
 };
 
 // All internal RF metadata comes from the queue item, never from a live radio.
-int pkgListUpdate(const char *call, const char *raw, uint16_t type, bool channel, const rfRxInfoType *rf = NULL)
+int pkgListUpdate(const char *call, const char *raw, uint16_t type, bool channel, const rfRxInfoType *rf)
 {
     if (!pkgList || *call == 0)
     {

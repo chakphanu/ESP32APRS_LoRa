@@ -1,4 +1,4 @@
-#include "packet_type.h"
+#include "aprs/packet_type.h"
 #include "main.h"
 
 uint16_t pkgType(const char *raw) noexcept

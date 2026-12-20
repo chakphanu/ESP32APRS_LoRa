@@ -163,3 +163,4 @@ static AprsIsLink aprsClient;
 bool aprsFeedActive() { return aprsClient.receiving(); }
 bool aprsUplinkActive() { return aprsClient.connected(); }
 void aprsDisconnect() { aprsClient.stop(); }
+bool aprsWriteLine(const char *text) { return aprsClient.writeLine(text); }
