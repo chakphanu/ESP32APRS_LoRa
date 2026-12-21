@@ -53,7 +53,6 @@ class ParseAPRS {
 		unsigned int parse_aprs_comment_telemetry(struct pbuf_t *pb, char *comment, unsigned int comment_len);
 		char* parse_remove_part(char const* input, unsigned int const input_len, unsigned int const part_so, unsigned int const part_eo, unsigned int* result_len);
 		int parse_aprs_wx(struct pbuf_t* pb, char const* input, unsigned int const input_len);
-		int is_number(char const* input);
 		uint8_t pkgType(const char* raw);
 		int parse_aprs_wave(struct pbuf_t *pb, char const *input, unsigned int const input_len);
 };

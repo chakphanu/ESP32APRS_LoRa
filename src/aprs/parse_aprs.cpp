@@ -148,21 +148,6 @@ float ParseAPRS::filter_lon2rad(float lon)
 	return (lon * (M_PI / 180.0));
 }
 
-int ParseAPRS::is_number(char const *input)
-{
-	int i;
-
-	if (!input)
-		return 0;
-
-	for (i = 0; i < strlen(input); ++i)
-	{
-		if (!isdigit(input[i]) || (i == 0 && (input[i] == '-' || input[i] == '+')))
-			return 0;
-	}
-	return 1;
-}
-
 int ParseAPRS::valid_sym_table_compressed(char c)
 {
 	return fw::aprs::isCompressedSymbolTable(c);
@@ -2236,552 +2221,314 @@ int ParseAPRS::parse_aprs_wave(struct pbuf_t *pb, char const *input, unsigned in
 	return 1;
 }
 
+// Missing measurements have a valid field width but no numeric value.
+static constexpr int missingWeatherValue = -100000;
+
+static bool readWeatherValue(const char *text, unsigned int len, unsigned int width,
+                             bool allowNegative, int &value)
+{
+	if (len < width)
+		return false;
+	if (width == 3 && unknownThreeDigitField(text))
+	{
+		value = missingWeatherValue;
+		return true;
+	}
+	if (text[0] == '.' || text[0] == ' ')
+	{
+		for (unsigned int i = 1; i < width; ++i)
+			if (text[i] != text[0])
+				return false;
+		value = missingWeatherValue;
+		return true;
+	}
+	const bool negative = allowNegative && text[0] == '-';
+	const int number = decimalField(text + negative, width - negative);
+	if (number < 0)
+		return false;
+	value = negative ? -number : number;
+	return true;
+}
+
+// Most wire fields have their own report flag. Reserve the remaining bits
+// for alternate encodings and retained fields so every tag is tracked separately.
+enum : uint32_t
+{
+	SeenPreciseTemp = 1u << 22,
+	SeenPreciseHumidity = 1u << 23,
+	SeenHighLuminosity = 1u << 24,
+	SeenHighCO2 = 1u << 25,
+	SeenLegacyPM25 = 1u << 26,
+	SeenLegacyPM100 = 1u << 27,
+	SeenSound = 1u << 28,
+	SeenBatteryVoltage = 1u << 29,
+	SeenBatteryCurrent = 1u << 30,
+	SeenSolarVoltage = 1u << 31,
+};
+
+struct WeatherFieldFormat
+{
+	uint32_t seenBit;
+	unsigned int width;
+};
+
+// The width excludes the field tag. W and o have both local and legacy forms.
+static WeatherFieldFormat weatherFieldFormat(const char *text, unsigned int len)
+{
+	switch (text[0])
+	{
+	case 'c': return {W_WD, 3};
+	case 's': return {W_WS, 3};
+	case 'g': return {W_WG, 3};
+	case 't': return {W_TEMP, 3};
+	case 'T': return {SeenPreciseTemp,
+		len >= 6 && text[1] == '-' && decimalDigit(text[5]) ? 5u : 4u};
+	case 'r': return {W_R1H, 3};
+	case 'p': return {W_R24H, 3};
+	case 'P': return {W_RMN, 3};
+	case 'h': return {W_HUM, 2};
+	case 'H': return {SeenPreciseHumidity, 3};
+	case 'b': return {W_BAR, 5};
+	case 'L': return {W_PAR, 3};
+	case 'l': return {SeenHighLuminosity, 3};
+	case 'S': return {W_SNOW, 3};
+	case 'm': return {W_SOIL_TEMP, 3};
+	case 'M': return {W_SOIL_HUM, 3};
+	case 'w': return {W_WATER_TEMP, 3};
+	case 'W': case 'o':
+	{
+		const bool fourDigits = len >= 5 && (decimalDigit(text[4]) ||
+			((text[1] == '.' || text[1] == ' ') && text[4] == text[1]));
+		const uint32_t bit = text[0] == 'W' ? W_WATER_TDS :
+			(fourDigits ? W_TVOC : SeenLegacyPM25);
+		return {bit, fourDigits ? 4u : 3u};
+	}
+	case 'v': return {W_WATER_LVL, 3};
+	case 'd': return {W_PM25, 3};
+	case 'D': return {W_PM100, 3};
+	case 'O': return {SeenLegacyPM100, 3};
+	case 'x': return {W_CO2, 4};
+	case 'X': return {SeenHighCO2, 4};
+	case 'F': return {W_CH2O, 4};
+	case 'u': return {W_UV, 2};
+	case 'n': return {SeenSound, 3};
+	case 'B': return {SeenBatteryVoltage, 4};
+	case 'I': return {SeenBatteryCurrent, len >= 2 && text[1] == '-' ? 5u : 4u};
+	case 'V': return {SeenSolarVoltage, 4};
+	default: return {};
+	}
+}
+
 int ParseAPRS::parse_aprs_wx(struct pbuf_t *pb, char const *input, unsigned int const input_len)
 {
-	int flage = 0;
-	// A missing weather field is not a measured zero. Start each field with
-	// the APRS missing-value marker until its complete digits are copied.
-	char wind_dir[4] = ".", wind_speed[4] = ".", wind_gust[4] = ".";
-	char temperature[4] = ".", temperature2[5] = ".", humidity[3] = ".", humidity2[4] = ".";
-	char rain[4] = ".", rain24[4] = ".", rainMn[4] = ".", snow[4] = ".";
-	char barometric[6] = ".", luminosity[4] = ".", uv[3] = ".";
-	char soil_temp[4] = ".", soil_hum[4] = ".", water_temp[4] = ".";
-	char water_tds[5] = ".", water_level[4] = ".", pm25[4] = ".", pm100[4] = ".";
-	char co2[5] = ".", ch2o[5] = ".", tvoc[5] = ".";
-	bool luminosityAbove = false;
-	bool co2Above = false;
-	char *rest = NULL, *tmp_str;
-	unsigned int rest_len, tmp_us;
-
-	/* Check that we have something to look at. */
-	if (!pb || !input || !input_len)
-	{
+	if (!pb)
 		return 0;
-	}
+	pb->wx_report = {};
+	setComment(pb, NULL, 0);
+	if (!input || !input_len)
+		return 0;
 
 	pb->packettype |= T_WX;
+	auto &wx = pb->wx_report;
+	char *rest = const_cast<char *>(input);
+	const unsigned int rest_len = strnlen(input, input_len);
+	unsigned int read = 0, written = 0;
+	uint32_t seenFields = 0;
+	bool preciseTemperature = false, preciseHumidity = false;
+	bool highLuminosity = false, highCO2 = false;
 
-	/* Initialize result vars. */
-	memset(&pb->wx_report, 0, sizeof(pb->wx_report));
-
-	/* Look for wind and temperature. Remaining bytes are copied to report var. */
-	rest = (char *)input;
-	rest_len = commentTextLength(input, input_len);
-	// Serial.print(rest);
-	if (rest_len >= 7 && rest[3] == '/')
+	// Located weather starts with a fixed-width direction/speed pair.
+	int direction, speed;
+	if (rest_len >= 7 && input[3] == '/' &&
+		readWeatherValue(input, 3, 3, false, direction) &&
+		readWeatherValue(input + 4, 3, 3, false, speed))
 	{
-		memcpy(wind_dir, rest, 3);
-		wind_dir[3] = 0;
-		memcpy(wind_speed, rest + 4, 3);
-		wind_speed[3] = 0;
-		tmp_str = parse_remove_part(rest, rest_len, 0, 7, &tmp_us);
-		rest = tmp_str;
-		rest_len = tmp_us;
-	}
-	else
-	{
-		if ((rest_len >= 4) && (tmp_str = strchr(rest, 'c')))
+		if (direction != missingWeatherValue)
 		{
-			if (strlen(tmp_str) > 3)
+			wx.wind_dir = direction;
+			wx.flags |= W_WD;
+		}
+		if (speed != missingWeatherValue)
+		{
+			wx.wind_speed = speed * MPH_TO_KMH;
+			wx.flags |= W_WS;
+		}
+		seenFields = W_WD | W_WS;
+		read = 7;
+	}
+	else if (rest_len >= 8 && decimalField(input, 8) >= 0 &&
+			pb->info_start && *pb->info_start == '_')
+	{
+		// Keep the positionless MDHM timestamp in the comment as before.
+		read = written = 8;
+	}
+
+	while (read < rest_len)
+	{
+		const char *field = rest + read;
+		const char tag = *field;
+		const WeatherFieldFormat format = weatherFieldFormat(field, rest_len - read);
+		const unsigned int width = format.width;
+		const bool signedValue = tag == 't' || tag == 'T' || tag == 'm' || tag == 'w' || tag == 'I';
+		int value;
+		if (!width || (seenFields & format.seenBit) ||
+			!readWeatherValue(field + 1, rest_len - read - 1, width, signedValue, value))
+			break;
+		// An otherwise valid repeated field starts the comment. Missing values
+		// occupy the same wire field without setting a measurement flag.
+		seenFields |= format.seenBit;
+
+		// These local extensions have no WX report member. Keep their bytes
+		// but allow the high-precision measurements following them to decode.
+		if (tag == 'n' || tag == 'B' || tag == 'I' || tag == 'V')
+		{
+			if (written != read)
+				memmove(rest + written, field, width + 1);
+			written += width + 1;
+		}
+		else if (value != missingWeatherValue)
+		{
+			switch (tag)
 			{
-				memcpy(wind_dir, tmp_str + 1, 3);
-				wind_dir[3] = 0;
-				tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + 4, &tmp_us);
-				rest = tmp_str;
-				rest_len = tmp_us;
-				flage++;
+			case 'c':
+				wx.wind_dir = value;
+				wx.flags |= W_WD;
+				break;
+			case 's':
+				wx.wind_speed = value * MPH_TO_KMH;
+				wx.flags |= W_WS;
+				break;
+			case 'g':
+				wx.wind_gust = value * MPH_TO_KMH;
+				wx.flags |= W_WG;
+				break;
+			case 't':
+				if (!preciseTemperature)
+				{
+					wx.temp = FAHRENHEIT_TO_CELCIUS(value);
+					wx.flags |= W_TEMP;
+				}
+				break;
+			case 'T':
+				wx.temp = FAHRENHEIT_TO_CELCIUS(value / 50.0);
+				wx.flags |= W_TEMP;
+				preciseTemperature = true;
+				break;
+			case 'r':
+				wx.rain_1h = value * HINCH_TO_MM;
+				wx.flags |= W_R1H;
+				break;
+			case 'p':
+				wx.rain_24h = value * HINCH_TO_MM;
+				wx.flags |= W_R24H;
+				break;
+			case 'P':
+				wx.rain_midnight = value * HINCH_TO_MM;
+				wx.flags |= W_RMN;
+				break;
+			case 'h':
+				if (!preciseHumidity)
+				{
+					wx.humidity = value ? value : 100;
+					wx.flags |= W_HUM;
+				}
+				break;
+			case 'H':
+				wx.humidity = value / 10.0;
+				wx.flags |= W_HUM;
+				preciseHumidity = true;
+				break;
+			case 'b':
+				wx.pressure = value / 10.0;
+				wx.flags |= W_BAR;
+				log_v("Barometric: %05d\n", value);
+				break;
+			case 'L': case 'l':
+				if (!highLuminosity || tag == 'l')
+				{
+					highLuminosity = tag == 'l';
+					wx.luminosity = value + (highLuminosity ? 1000 : 0);
+					wx.flags |= W_PAR;
+				}
+				break;
+			case 'S':
+				wx.snow = value;
+				wx.flags |= W_SNOW;
+				break;
+			case 'm':
+				wx.soil_temp = FAHRENHEIT_TO_CELCIUS(value);
+				wx.flags |= W_SOIL_TEMP;
+				break;
+			case 'M':
+				wx.soil_moisture = value / 10.0F;
+				wx.flags |= W_SOIL_HUM;
+				break;
+			case 'w':
+				wx.water_temp = FAHRENHEIT_TO_CELCIUS(value);
+				wx.flags |= W_WATER_TEMP;
+				break;
+			case 'W':
+				wx.water_tds = value;
+				wx.flags |= W_WATER_TDS;
+				break;
+			case 'v':
+				wx.water_level = value;
+				wx.flags |= W_WATER_LVL;
+				break;
+			case 'o':
+				if (width == 4)
+				{
+					wx.tvoc = value;
+					wx.flags |= W_TVOC;
+					break;
+				}
+				// Legacy three-digit o is PM2.5.
+				[[fallthrough]];
+			case 'd':
+				wx.pm25 = value;
+				wx.flags |= W_PM25;
+				break;
+			case 'D': case 'O':
+				wx.pm100 = value;
+				wx.flags |= W_PM100;
+				break;
+			case 'x': case 'X':
+				if (!highCO2 || tag == 'X')
+				{
+					highCO2 = tag == 'X';
+					wx.co2 = value * (highCO2 ? 10 : 1);
+					wx.flags |= W_CO2;
+				}
+				break;
+			case 'F':
+				wx.ch2o = value;
+				wx.flags |= W_CH2O;
+				break;
+			case 'u':
+				wx.uv = value;
+				wx.flags |= W_UV;
+				break;
 			}
 		}
-		if ((rest_len >= 4) && (tmp_str = strchr(rest, 's')))
-		{
-			if (strlen(tmp_str) > 3)
-			{
-				memcpy(wind_speed, tmp_str + 1, 3);
-				wind_speed[3] = 0;
-				tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + 4, &tmp_us);
-				rest = tmp_str;
-				rest_len = tmp_us;
-			}
-		}
+		read += width + 1;
+	}
+	if (wx.flags & W_HUM)
+	{
+		if (preciseHumidity)
+			log_v("Humidity2: %0.1f\n", wx.humidity);
+		else
+			log_v("Humidity: %0.1f\n", wx.humidity);
 	}
 
-	if ((rest_len>3) && (tmp_str = strchr(rest, 'g')))
-	{
-		if (strlen(tmp_str) > 3)
-		{
-			memcpy(wind_gust, tmp_str + 1, 3);
-			wind_gust[3] = 0;
-			tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + 4, &tmp_us);
-			rest = tmp_str;
-			rest_len = tmp_us;
-			flage++;
-		}
-	}
-
-	if ((rest_len>3) && (tmp_str = strchr(rest, 't')))
-	{
-		if (strlen(tmp_str) > 3)
-		{
-			memcpy(temperature, tmp_str + 1, 3);
-			temperature[3] = 0;
-			tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + 4, &tmp_us);
-			rest = tmp_str;
-			rest_len = tmp_us;
-			flage++;
-		}
-	}
-
-	if ((rest_len>4) && (tmp_str = strchr(rest, 'T')))
-	{
-		if (strlen(tmp_str) > 4)
-		{
-			memcpy(temperature2, tmp_str + 1, 4);
-			temperature2[4] = 0;
-			tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + 5, &tmp_us);
-			rest = tmp_str;
-			rest_len = tmp_us;
-			flage++;
-		}
-	}
-
-	if ((rest_len>3) && (tmp_str = strchr(rest, 'r')))
-	{
-		if (strlen(tmp_str) > 3)
-		{
-			memcpy(rain, tmp_str + 1, 3);
-			rain[3] = 0;
-			tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + 4, &tmp_us);
-			rest = tmp_str;
-			rest_len = tmp_us;
-			flage++;
-		}
-	}
-
-	if ((rest_len>3) && (tmp_str = strchr(rest, 'p')))
-	{
-		if (strlen(tmp_str) > 3)
-		{
-			memcpy(rain24, tmp_str + 1, 3);
-			rain24[3] = 0;
-			tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + 4, &tmp_us);
-			rest = tmp_str;
-			rest_len = tmp_us;
-			flage++;
-		}
-	}
-	if ((rest_len>3) && (tmp_str = strchr(rest, 'P')))
-	{
-		if (strlen(tmp_str) > 3)
-		{
-			memcpy(rainMn, tmp_str + 1, 3);
-			rainMn[3] = 0;
-			tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + 4, &tmp_us);
-			rest = tmp_str;
-			rest_len = tmp_us;
-			flage++;
-		}
-	}
-
-	if ((rest_len>2) && (tmp_str = strchr(rest, 'h')))
-	{
-		if (strlen(tmp_str) > 2)
-		{
-			memcpy(humidity, tmp_str + 1, 2);
-			humidity[2] = 0;
-			//log_d("Humidity: %s\n", humidity);
-			tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + 3, &tmp_us);
-			rest = tmp_str;
-			rest_len = tmp_us;
-			flage++;
-		}
-	}
-
-	if ((rest_len>3) && (tmp_str = strchr(rest, 'H')))
-	{
-		if (strlen(tmp_str) > 3)
-		{
-			memcpy(humidity2, tmp_str + 1, 3);
-			humidity2[3] = 0;
-			//log_d("Humidity2: %s\n", humidity2);
-			tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + 4, &tmp_us);
-			rest = tmp_str;
-			rest_len = tmp_us;
-			flage++;
-		}
-	}
-
-	if ((rest_len>5) && (tmp_str = strchr(rest, 'b')))
-	{
-		if (strlen(tmp_str) > 5)
-		{
-			memcpy(barometric, tmp_str + 1, 5);
-			barometric[5] = 0;
-			log_d("Barometric: %s\n", barometric);
-			tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + 6, &tmp_us);
-			rest = tmp_str;
-			rest_len = tmp_us;
-			flage++;
-		}
-	}
-
-	if(rest_len>3){
-	if (tmp_str = strchr(rest, 'l'))
-	{
-		if (strlen(tmp_str) > 3)
-		{
-			memcpy(luminosity, tmp_str + 1, 3);
-			if (is_number(luminosity))
-			{
-				luminosityAbove = true;
-				luminosity[3] = 0;
-				tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + 4, &tmp_us);
-				rest = tmp_str;
-				rest_len = tmp_us;
-				flage++;
-			}
-		}
-	}
-	else if (tmp_str = strchr(rest, 'L'))
-	{
-		if (strlen(tmp_str) > 3)
-		{
-			memcpy(luminosity, tmp_str + 1, 3);
-			if (is_number(luminosity))
-			{
-				luminosityAbove = false;
-				luminosity[3] = 0;
-				tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + 4, &tmp_us);
-				rest = tmp_str;
-				rest_len = tmp_us;
-				flage++;
-			}
-		}
-	}
-	}
-
-	if ((rest_len>3) && (tmp_str = strchr(rest, 'S')))
-	{
-		if (strlen(tmp_str) > 3)
-		{
-			memcpy(snow, tmp_str + 1, 3);
-			snow[3] = 0;
-			tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + 4, &tmp_us);
-			rest = tmp_str;
-			rest_len = tmp_us;
-			flage++;
-		}
-	}
-
-	if ((rest_len>3) && (tmp_str = strchr(rest, 'm')))
-	{
-		if (strlen(tmp_str) > 3)
-		{
-			memcpy(soil_temp, tmp_str + 1, 3);
-			soil_temp[3] = 0;
-			tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + 4, &tmp_us);
-			rest = tmp_str;
-			rest_len = tmp_us;
-			flage++;
-		}
-	}
-
-	if ((rest_len>3) && (tmp_str = strchr(rest, 'M')))
-	{
-		if (strlen(tmp_str) > 3)
-		{
-			memcpy(soil_hum, tmp_str + 1, 3);
-			soil_hum[3] = 0;
-			tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + 4, &tmp_us);
-			rest = tmp_str;
-			rest_len = tmp_us;
-			flage++;
-		}
-	}
-
-	if ((rest_len>3) && (tmp_str = strchr(rest, 'w')))
-	{
-		if (strlen(tmp_str) > 3)
-		{
-			memcpy(water_temp, tmp_str + 1, 3);
-			water_temp[3] = 0;
-			tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + 4, &tmp_us);
-			rest = tmp_str;
-			rest_len = tmp_us;
-			flage++;
-		}
-	}
-
-	if ((rest_len>4) && (tmp_str = strchr(rest, 'W')))
-	{
-		if (strlen(tmp_str) > 4)
-		{
-			memcpy(water_tds, tmp_str + 1, 4);
-			water_tds[4] = 0;
-			tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + 5, &tmp_us);
-			rest = tmp_str;
-			rest_len = tmp_us;
-			flage++;
-		}
-	}
-
-	if ((rest_len>3) && (tmp_str = strchr(rest, 'v')))
-	{
-		if (strlen(tmp_str) > 3)
-		{
-			memcpy(water_level, tmp_str + 1, 3);
-			water_level[3] = 0;
-			tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + 4, &tmp_us);
-			rest = tmp_str;
-			rest_len = tmp_us;
-			flage++;
-		}
-	}
-
-	if ((rest_len>3) && (tmp_str = strchr(rest, 'o')))
-	{
-		if (strlen(tmp_str) > 3)
-		{
-			memcpy(pm25, tmp_str + 1, 3);
-			pm25[3] = 0;
-			tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + 4, &tmp_us);
-			rest = tmp_str;
-			rest_len = tmp_us;
-			flage++;
-		}
-	}
-
-	if ((rest_len>3) && (tmp_str = strchr(rest, 'O')))
-	{
-		if (strlen(tmp_str) > 3)
-		{
-			memcpy(pm100, tmp_str + 1, 3);
-			pm100[3] = 0;
-			tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + 4, &tmp_us);
-			rest = tmp_str;
-			rest_len = tmp_us;
-			flage++;
-		}
-	}
-
-	// The local weather encoder uses x for ppm and X for tens of ppm.
-	if (rest_len >= 5)
-	{
-		tmp_str = strchr(rest, 'X');
-		if (!tmp_str)
-			tmp_str = strchr(rest, 'x');
-		if (tmp_str && strlen(tmp_str) >= 5)
-		{
-			memcpy(co2, tmp_str + 1, 4);
-			co2[4] = 0;
-			co2Above = *tmp_str == 'X';
-			rest = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + 5, &tmp_us);
-			rest_len = tmp_us;
-			flage++;
-		}
-	}
-
-	if ((rest_len>4) && (tmp_str = strchr(rest, 'F')))
-	{
-		if (strlen(tmp_str) > 4)
-		{
-			memcpy(ch2o, tmp_str + 1, 4);
-			ch2o[4] = 0;
-			tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + 5, &tmp_us);
-			rest = tmp_str;
-			rest_len = tmp_us;
-			flage++;
-		}
-	}
-
-	if ((rest_len>3) && (tmp_str = strchr(rest, 'o')))
-	{
-		if (strlen(tmp_str) > 4)
-		{
-			memcpy(tvoc, tmp_str + 1, 4);
-			tvoc[4] = 0;
-			tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + 5, &tmp_us);
-			rest = tmp_str;
-			rest_len = tmp_us;
-			flage++;
-		}
-	}
-
-	if ((rest_len >= 3) && (tmp_str = strchr(rest, 'u')))
-	{
-		if (strlen(tmp_str) > 2)
-		{
-			memcpy(uv, tmp_str + 1, 2);
-			uv[2] = 0;
-			tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + 3, &tmp_us);
-			rest = tmp_str;
-			rest_len = tmp_us;
-			flage++;
-		}
-	}
-
-	// packet->format = fapPOS_WX;
-	/* Save values. */
-
-	if (is_number(wind_gust))
-	{
-		pb->wx_report.flags |= W_WG;
-		pb->wx_report.wind_gust = atof(wind_gust) * MPH_TO_KMH;
-	}
-	if (is_number(wind_dir))
-	{
-		pb->wx_report.flags |= W_WD;
-		pb->wx_report.wind_dir = atoi(wind_dir);
-	}
-	if (is_number(wind_speed))
-	{
-		pb->wx_report.flags |= W_WS;
-		pb->wx_report.wind_speed = atof(wind_speed) * MPH_TO_KMH;
-	}
-	if (is_number(temperature2))
-	{
-		pb->wx_report.flags |= W_TEMP;
-		pb->wx_report.temp = FAHRENHEIT_TO_CELCIUS(atof(temperature2)/50.0F);
-	}else if (is_number(temperature))
-	{
-		pb->wx_report.flags |= W_TEMP;
-		pb->wx_report.temp = FAHRENHEIT_TO_CELCIUS(atof(temperature));
-	}
-	/* Then some rain values. */
-	if (is_number(rain))
-	{
-		pb->wx_report.flags |= W_R1H;
-		pb->wx_report.rain_1h = atof(rain) * HINCH_TO_MM;
-	}
-	if (is_number(rain24))
-	{
-		pb->wx_report.flags |= W_R24H;
-		pb->wx_report.rain_24h = atof(rain24) * HINCH_TO_MM;
-	}
-	if (is_number(rainMn))
-	{
-		pb->wx_report.flags |= W_RMN;
-		pb->wx_report.rain_midnight = atof(rainMn) * HINCH_TO_MM;
-	}
-
-	/* Humidity. */
-	if (is_number(humidity2))
-	{
-		pb->wx_report.flags |= W_HUM;
-		pb->wx_report.humidity = atof(humidity2)/10.0F; // tenths of percent to percent
-		log_d("Humidity2: %0.1f\n", pb->wx_report.humidity);
-	}else if (is_number(humidity))
-	{
-		pb->wx_report.flags |= W_HUM;
-		pb->wx_report.humidity = atof(humidity);
-		log_d("Humidity: %0.1f\n", pb->wx_report.humidity);
-	}
-
-	/* Pressure. */
-	if (is_number(barometric))
-	{
-		pb->wx_report.flags |= W_BAR;
-		pb->wx_report.pressure = atof(barometric) / 10.0F; // tenths of mbars to mbars
-	}
-
-	/* Luminosity. */
-	if (is_number(luminosity))
-	{
-		pb->wx_report.flags |= W_PAR;
-		pb->wx_report.luminosity = atoi(luminosity);
-		if (luminosityAbove)
-		{
-			pb->wx_report.luminosity += 1000;
-		}
-	}
-
-	if (is_number(snow))
-	{
-		pb->wx_report.flags |= W_SNOW;
-		pb->wx_report.snow = atoi(snow);
-	}
-
-	if (is_number(soil_temp))
-	{
-		pb->wx_report.flags |= W_SOIL_TEMP;
-		pb->wx_report.soil_temp = FAHRENHEIT_TO_CELCIUS(atof(soil_temp));
-	}
-
-	if (is_number(soil_hum))
-	{
-		pb->wx_report.flags |= W_SOIL_HUM;
-		pb->wx_report.soil_moisture = (float)atoi(soil_hum) / 10;
-	}
-
-	if (is_number(water_temp))
-	{
-		pb->wx_report.flags |= W_WATER_TEMP;
-		pb->wx_report.water_temp = FAHRENHEIT_TO_CELCIUS(atof(water_temp));
-	}
-
-	if (is_number(water_tds))
-	{
-		pb->wx_report.flags |= W_WATER_TDS;
-		pb->wx_report.water_tds = atoi(water_tds);
-	}
-
-	if (is_number(water_level))
-	{
-		pb->wx_report.flags |= W_WATER_LVL;
-		pb->wx_report.water_level = atoi(water_level);
-	}
-
-	if (is_number(pm25))
-	{
-		pb->wx_report.flags |= W_PM25;
-		pb->wx_report.pm25 = atoi(pm25);
-	}
-
-	if (is_number(pm100))
-	{
-		pb->wx_report.flags |= W_PM100;
-		pb->wx_report.pm100 = atoi(pm100);
-	}
-
-	if (is_number(co2))
-	{
-		pb->wx_report.flags |= W_CO2;
-		pb->wx_report.co2 = atoi(co2);
-		if (co2Above)
-		{
-			pb->wx_report.co2 *= 10;
-		}
-	}
-
-	if (is_number(ch2o))
-	{
-		pb->wx_report.flags |= W_CH2O;
-		pb->wx_report.ch2o = atoi(ch2o);
-	}
-
-	if (is_number(tvoc))
-	{
-		pb->wx_report.flags |= W_TVOC;
-		pb->wx_report.tvoc = atoi(tvoc);
-	}
-
-	/* UV Index. */
-	if (is_number(uv))
-	{
-		pb->wx_report.flags |= W_UV;
-		pb->wx_report.uv = atoi(uv);
-	}
-
-	// if (pb->wx_report.flags != 0) pb->packettype |= T_WX;
-
-	rest_len = parse_aprs_comment_telemetry(pb, rest, rest_len);
-	if (rest_len > 0)
-	{
-		pb->comment = rest;
-		pb->comment_len = rest_len;
-	}
-	if (flage > 3)
-		pb->packettype |= T_WX;
-	//	Serial.println("WX Decode compress");
+	// The unrecognized suffix is the comment. Decode telemetry there before
+	// joining it to the preserved timestamp and unsupported numeric fields.
+	const unsigned int suffix_len = parse_aprs_comment_telemetry(pb, rest + read, rest_len - read);
+	if (written != read && suffix_len)
+		memmove(rest + written, rest + read, suffix_len);
+	written += suffix_len;
+	if (written < input_len)
+		rest[written] = '\0';
+	setComment(pb, rest, written);
 	return 1;
 }
 
