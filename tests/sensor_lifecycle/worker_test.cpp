@@ -10,6 +10,7 @@
 
 #include "../../include/sensor.h"
 #include "../../src/sensors/devices.h"
+#include "../../src/sensors/pulse.h"
 #include "config.h"
 #include "board/bus_pins.h"
 
@@ -197,6 +198,18 @@ void syncI2cInputs(const SensorInputs &inputs)
     i2cInputsCurrent = true;
 }
 
+PulsePlan planPulses(const SensorInputs &) { return {}; }
+uint16_t changedPulseRows(const PulsePlan &) { return 0; }
+bool releaseChangedPulses(const PulsePlan &)
+{
+    assert(!active && !reader && !lock0);
+    return true;
+}
+void bindPulseRows(const SensorInputs &, uint16_t)
+{
+    assert(!active && !reader && !lock0);
+}
+
 bool syncAdcInputs(const SensorInputs &)
 {
     assert(!active && !reader && !lock0);
@@ -237,6 +250,12 @@ InitOutcome initializeDevice(const SensorInputs &, int row)
         driverInit(Stage::Driver1);
 #endif
     return InitOutcome::Succeeded;
+}
+
+uint16_t sharedRetryTriggers(const SensorInputs &, int)
+{
+    // This fixture uses two independent simulated inputs.
+    return 0;
 }
 
 uint16_t measurementTargets(const SensorInputs &, int row)

@@ -9,9 +9,9 @@
 */
 
 #include "local_inputs.h"
-#include "board/adc.h"
+#include "pulse.h"
+#include "board/digital_input.h"
 #include <Arduino.h>
-#include <soc/gpio_struct.h>
 
 using fw::sensor::Reading;
 using fw::sensor::ReadingMode;
@@ -32,55 +32,209 @@ int countRPM(int firstTime, int lastTime, int pulseTotal, int pulsePerRev)
     return ((60000 * (pulseTotal / pulsePerRev)) / timeDelta);
 }
 
-static bool sampleCounter(const Reading &reading, volatile unsigned long &counter)
-{
-    for (int i = 0; i < SENSOR_NUMBER; i++)
-    {
-        if (!reading.accepts(i))
-            continue;
-
-        if (!fw::board::availableForDigitalInput(reading.inputs.sensor[i].address))
-            return false;
-
-        // Pulses arriving during calibration belong to the next sample.
-        portENTER_CRITICAL(&pulseMux);
-        const unsigned long pulses = counter;
-        counter = 0;
-        portEXIT_CRITICAL(&pulseMux);
-
-        if (reading.inputs.sensor[i].type == SENSOR_RAIN)
-            reading.sample(i, pulses, ReadingMode::Accumulate);
-        else
-            reading.sample(i, pulses);
-        break;
-    }
-    return true;
-}
-
-bool fw::sensor::readPulse(const Reading &reading, uint8_t port)
-{
-    return sampleCounter(reading, port == PORT_CNT_0 ? cnt0 : cnt1);
-}
-
-static void ARDUINO_ISR_ATTR pulse_ch0()
+static void ARDUINO_ISR_ATTR pulse_ch0(void *)
 {
     portENTER_CRITICAL_ISR(&pulseMux);
     cnt0 = cnt0 + 1;
     portEXIT_CRITICAL_ISR(&pulseMux);
 }
 
-static void ARDUINO_ISR_ATTR pulse_ch1()
+static void ARDUINO_ISR_ATTR pulse_ch1(void *)
 {
     portENTER_CRITICAL_ISR(&pulseMux);
     cnt1 = cnt1 + 1;
     portEXIT_CRITICAL_ISR(&pulseMux);
 }
 
-InitOutcome fw::sensor::initializePulse(const SensorInfo &sensor)
+namespace fw::sensor {
+namespace {
+
+struct Channel {
+    uint64_t requested = 0;
+    uint64_t attached = 0;
+    unsigned long beforeAttach = 0;
+    bool retiring = false;
+    bool failed = false;
+};
+
+Channel channels[2];
+bool configured = false;
+
+volatile unsigned long &counter(unsigned channel)
 {
-    if (!fw::board::availableForDigitalInput(sensor.address))
-        return InitOutcome::Failed;
-    pinMode(sensor.address, INPUT);
-    attachInterrupt(sensor.address, sensor.port == PORT_CNT_0 ? pulse_ch0 : pulse_ch1, RISING);
-    return InitOutcome::Attempted;
+    return channel == 0 ? cnt0 : cnt1;
 }
+
+uint16_t firstPin(uint64_t mask)
+{
+    return static_cast<uint16_t>(__builtin_ctzll(mask));
+}
+
+bool retire(unsigned channel)
+{
+    auto &state = channels[channel];
+    if (!state.retiring)
+        return true;
+    for (uint64_t pins = state.attached; pins; pins &= pins - 1) {
+        const auto pin = firstPin(pins);
+        if (board::releasePulseInput(pin))
+            state.attached &= ~(uint64_t{1} << pin);
+    }
+    if (state.attached)
+        return false;
+
+    // Roll back an incomplete set without losing pre-existing RTC pulses.
+    // A real change of physical source explicitly resets beforeAttach.
+    portENTER_CRITICAL(&pulseMux);
+    counter(channel) = state.beforeAttach;
+    portEXIT_CRITICAL(&pulseMux);
+    state.retiring = false;
+    return true;
+}
+
+bool attach(unsigned channel, uint16_t pin)
+{
+    auto &state = channels[channel];
+    if (pin >= 64 || state.retiring || state.failed)
+        return false;
+    const auto bit = uint64_t{1} << pin;
+    if (!(state.requested & bit))
+        return false;
+    if (!state.attached)
+        state.beforeAttach = pendingPulses(channel);
+    if (state.attached & bit) {
+        if (board::pulseInputReady(pin))
+            return true;
+    } else if (!(channels[1 - channel].attached & bit)) {
+        // Include partial claims in cleanup, even on an attach error.
+        state.attached |= bit;
+        if (board::attachPulseInput(pin, channel == 0 ? pulse_ch0 : pulse_ch1)) {
+            if (state.attached == state.requested)
+                state.beforeAttach = 0;
+            return true;
+        }
+    }
+
+    // Do not start collecting from just the rows after the failed pin.
+    state.failed = true;
+    state.retiring = true;
+    retire(channel);
+    return false;
+}
+
+bool ready(unsigned channel)
+{
+    const auto &state = channels[channel];
+    if (!state.requested || state.retiring || state.requested != state.attached)
+        return false;
+    for (uint64_t pins = state.attached; pins; pins &= pins - 1) {
+        if (!board::pulseInputReady(firstPin(pins)))
+            return false;
+    }
+    return true;
+}
+
+} // namespace
+
+uint16_t changedPulseRows(const PulsePlan &next)
+{
+    uint16_t affected = 0;
+    if (configured) {
+        for (unsigned i = 0; i < 2; ++i) {
+            if (next.pins[i] != channels[i].requested)
+                affected |= next.rows[i];
+        }
+    }
+    return affected;
+}
+
+bool releaseChangedPulses(const PulsePlan &next)
+{
+    // Release both directions of a swap before granting either new claim.
+    bool released = true;
+    for (unsigned i = 0; i < 2; ++i) {
+        auto &state = channels[i];
+        if (configured && next.pins[i] != state.requested) {
+            state.beforeAttach = 0;
+            state.retiring = true;
+        }
+        state.failed = false;
+        state.requested = next.pins[i];
+        if (!retire(i))
+            released = false;
+    }
+    configured = true;
+    return released;
+}
+
+InitOutcome initializePulse(const SensorInfo &sensor)
+{
+    const unsigned channel = sensor.port == PORT_CNT_0 ? 0 : 1;
+    return attach(channel, sensor.address) ? InitOutcome::Succeeded : InitOutcome::Failed;
+}
+
+void bindPulseRows(const SensorInputs &inputs, uint16_t eligible)
+{
+    for (unsigned row = 0; row < SENSOR_NUMBER; ++row) {
+        const auto &sensor = inputs.sensor[row];
+        if ((eligible & (uint16_t{1} << row)) && sensor.enable &&
+            (sensor.port == PORT_CNT_0 || sensor.port == PORT_CNT_1))
+            initializePulse(sensor);
+    }
+}
+
+unsigned long pendingPulses(unsigned channel)
+{
+    if (channel > 1)
+        return 0;
+    portENTER_CRITICAL(&pulseMux);
+    const unsigned long value = counter(channel);
+    portEXIT_CRITICAL(&pulseMux);
+    return value;
+}
+
+bool readPulse(const Reading &reading, uint8_t port)
+{
+    const unsigned channel = port == PORT_CNT_0 ? 0 : 1;
+    for (int i = 0; i < SENSOR_NUMBER; ++i) {
+        if (!reading.accepts(i))
+            continue;
+        const auto &sensor = reading.inputs.sensor[i];
+        if (!ready(channel)) {
+            // Restore only this source. No measurement was observed during
+            // the outage, so a successful reattach is not a sample of zero.
+            if (!reading.fail(i))
+                return false;
+            auto &state = channels[channel];
+            if (state.attached)
+                state.retiring = true;
+            if (retire(channel)) {
+                state.failed = false;
+                for (const auto &row : reading.inputs.sensor)
+                    if (row.enable && row.port == port && initializePulse(row) == InitOutcome::Failed)
+                        break;
+            }
+            return false;
+        }
+        if (sensor.port != port || sensor.address >= 64 ||
+            !(channels[channel].attached & (uint64_t{1} << sensor.address)))
+            return false;
+
+        // The worker is the only consumer. Subtract exactly what the core
+        // accepted, keeping interrupts during calibration for the next read.
+        const unsigned long pulses = pendingPulses(channel);
+        const auto mode = sensor.type == SENSOR_RAIN ? ReadingMode::Accumulate : ReadingMode::Replace;
+        if (!reading.sample(i, pulses, mode))
+            return false;
+        if (pulses) {
+            portENTER_CRITICAL(&pulseMux);
+            auto &count = counter(channel);
+            count = count - pulses;
+            portEXIT_CRITICAL(&pulseMux);
+        }
+        return true;
+    }
+    return false;
+}
+
+} // namespace fw::sensor

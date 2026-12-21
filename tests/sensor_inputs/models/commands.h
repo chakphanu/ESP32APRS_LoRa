@@ -1,15 +1,8 @@
 #pragma once
 
-#include <Arduino.h>
-#include "config.h"
+#include "worker.h"
 #include <initializer_list>
-#include <string>
 
-// Drive the worker fixture through its normal input and read boundaries.
-void setupRow(int row, uint8_t port, int address, int seconds);
-void initialize(bool reset);
-bool sampleRow(int row);
-bool sameRuntime(const SensorData &a, const SensorData &b);
 void recoverController(int bus);
 
 namespace sensor_test {

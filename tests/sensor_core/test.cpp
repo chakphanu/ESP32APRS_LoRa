@@ -307,6 +307,35 @@ void failedRows()
     assert(f.rows[1].timeTick == scan + 31004);
 }
 
+void coupledRetries()
+{
+    Fixture f;
+    f.ready(bit(0) | bit(1) | bit(2) | bit(3));
+    constexpr uint32_t now = 12000;
+    f.rows[2].timeTick = 50000;
+    const auto later = f.rows[2];
+    const auto independent = f.rows[3];
+    Ticket read;
+    assert(f.core.issueRead(1, now, bit(0), now, read));
+    Ticket stale = read;
+    ++stale.generation;
+    assert(!f.core.fail(stale, 0, now, bit(0) | bit(1)));
+    assert(!f.core.fail(read, 0, now, bit(4)));
+    assert(!f.core.fail(read, 0, now, UINT16_MAX));
+    assert(f.core.fail(read, 0, now, bit(0) | bit(1) | bit(2)));
+    assert(!f.core.apply(read, 1, 1, 60, linear, ReadingMode::Replace, 1, now));
+    assert(!f.core.fail(read, 0, now + 1, bit(3)));
+    assert(f.core.finishRead(read, 1, false, now + 2));
+    assert(f.rows[0].timeTick == now + 30000);
+    assert(f.rows[1].timeTick == now + 30002);
+    assert(sameRow(later, f.rows[2]) && sameRow(independent, f.rows[3]));
+    assert(f.core.issueRead(0, now + 30010, bit(0), now + 30010, read));
+    assert(f.core.fail(read, 0, now + 30010, bit(0) | bit(1) | bit(2)));
+    assert(f.core.finishRead(read, 1, false, now + 30011));
+    assert(f.rows[1].timeTick == now + 60010);
+    assert(sameRow(later, f.rows[2]));
+}
+
 void lifecycle()
 {
     Fixture f;
@@ -494,6 +523,7 @@ int main()
     initialization();
     reading();
     failedRows();
+    coupledRetries();
     lifecycle();
     identitiesAndTime();
     staleABAAndWarmReset();

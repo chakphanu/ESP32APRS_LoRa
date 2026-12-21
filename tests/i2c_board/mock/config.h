@@ -6,7 +6,10 @@
 using BoardConfig = Configuration;
 #else
 
+#define MODE_B 1
 struct BoardConfig {
+    bool pwr_en = false;
+    uint8_t pwr_mode = 0;
     bool i2c_enable = true;
     int8_t i2c_sda_pin = 8;
     int8_t i2c_sck_pin = 9;

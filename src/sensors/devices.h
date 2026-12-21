@@ -33,6 +33,8 @@ private:
 
 // The adapter maps physical channels to logical row indices before each read.
 uint16_t measurementTargets(const SensorInputs &inputs, int trigger);
+// Other triggers blocked by a failed request for the same physical source.
+uint16_t sharedRetryTriggers(const SensorInputs &inputs, int trigger);
 // Narrow ADC recipients to due rows and remember them for this scan, even
 // when a new deadline wraps. Other device families retain their fanout.
 uint16_t measurementTargets(const SensorInputs &inputs, int trigger, const SensorCore &core,

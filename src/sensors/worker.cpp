@@ -1,4 +1,5 @@
 #include "devices.h"
+#include "pulse.h"
 #include "sensors/lifecycle.h"
 #include "config.h"
 #include "config_persistence.h"
@@ -119,6 +120,20 @@ bool acceptInputs(bool &changed, bool acceptReset = true)
     uint16_t enabled = 0;
     if (!refreshInputs(reset, rowChanges, changed, enabled, acceptReset))
         return false;
+    static bool pulseReleasePending = false;
+    const bool selectPins = changed || reset || pulseReleasePending ||
+                            workerCore.phase() == WorkerPhase::AwaitInputs;
+    PulsePlan pulses;
+    if (selectPins) {
+        pulses = planPulses(activeInputs);
+        // The aggregate can change even if its first recipient did not.
+        const auto replaced = changedPulseRows(pulses);
+        // Keep previously published rainfall on an unchanged row. Raw
+        // counts from an earlier set of inputs are discarded separately.
+        rowChanges.preserveRain |= replaced & pulses.rainRows & ~rowChanges.identity;
+        rowChanges.identity |= replaced;
+    }
+
     const auto outcome = workerCore.acceptInputs(enabled, changed, reset, rowChanges.identity,
                                                   rowChanges.preserveRain, millis());
     if (outcome == InputsOutcome::BeginInit)
@@ -129,11 +144,20 @@ bool acceptInputs(bool &changed, bool acceptReset = true)
     if (changed || outcome == InputsOutcome::BeginInit)
         syncI2cInputs(activeInputs);
 
-    // A busy owner defers new I/O, not the accepted settings or their reset.
-    // Retry the latest snapshot before initializing or reading another row.
+    // Release obsolete digital inputs before transferring pins to ADC.
+    if (selectPins)
+        pulseReleasePending = !releaseChangedPulses(pulses);
     static bool adcSyncPending = false;
-    if (changed || outcome == InputsOutcome::BeginInit || adcSyncPending)
+    if (selectPins || adcSyncPending) {
         adcSyncPending = !syncAdcInputs(activeInputs);
+        if (!adcSyncPending) {
+            // An unattempted row must still wait for its normal init order.
+            const uint16_t eligible = workerCore.phase() == WorkerPhase::Ready ?
+                enabled : (enabled & workerCore.snapshot().attempted);
+            if (eligible)
+                bindPulseRows(activeInputs, eligible);
+        }
+    }
     return !adcSyncPending;
 }
 
@@ -303,6 +327,10 @@ void taskSensor(void *pvParameters)
                     break;
                 const Reading reading(activeInputs, workerCore, ticket);
                 const bool success = readDevice(reading);
+                // A wrapped retry timestamp can look due against the old
+                // scan tick. Never resample a repaired channel in this scan.
+                if (!success)
+                    coveredRows |= sharedRetryTriggers(activeInputs, i);
                 workerCore.finishRead(ticket, activeInputs.sensor[i].samplerate, success, millis());
                 log_d("Request getSensor [%d] for %s timeTick=%d/%d", i, activeInputs.sensor[i].parm, tick, sen[i].timeTick);
                 completedTransaction = true;

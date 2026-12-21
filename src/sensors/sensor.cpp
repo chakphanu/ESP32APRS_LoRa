@@ -41,7 +41,10 @@ bool fw::sensor::Reading::sample(int row, double raw, ReadingMode mode) const
 
 bool fw::sensor::Reading::fail(int row) const
 {
-    return accepts(row) && core_.fail(ticket_, row, millis());
+    if (!accepts(row))
+        return false;
+    const auto retryDue = sharedRetryTriggers(inputs, trigger());
+    return core_.fail(ticket_, row, millis(), retryDue);
 }
 
 bool fw::sensor::readDevice(const Reading &reading)

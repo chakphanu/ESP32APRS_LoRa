@@ -4,7 +4,7 @@
 
 namespace fw::board {
 
-// Read only the configured RF controls, shared RF/SD SPI and power pins.
+// Read configured RF, shared RF/SD SPI, power and Mode B wake pins.
 // Call at setup or while holding a settings Read guard.
 uint64_t configuredControlPins();
 

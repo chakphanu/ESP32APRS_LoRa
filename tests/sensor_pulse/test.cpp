@@ -69,6 +69,28 @@ int main()
     assert(count0 == 1 && sen[1].sample == 0);
     count0 = 0;
 
+    // A canceled or already resolved ticket must not consume an edge.
+    Ticket canceled;
+    ++now_ms;
+    assert(core.issueRead(0, now_ms, 1, now_ms, canceled));
+    const Reading stale(inputs, core, canceled);
+    assert(core.cancel(canceled, now_ms));
+    interrupts[7]();
+    assert(!readDevice(stale));
+    sampleRow(0);
+    assert(sen[0].sample == 1);
+    Ticket once;
+    ++now_ms;
+    assert(core.issueRead(0, now_ms, 1, now_ms, once));
+    const Reading reading(inputs, core, once);
+    interrupts[3]();
+    assert(readDevice(reading));
+    interrupts[7]();
+    assert(!readDevice(reading));
+    assert(core.finishRead(once, 0, true, now_ms));
+    sampleRow(0);
+    assert(sen[0].sample == 1);
+
     constexpr unsigned count = 100000;
     std::atomic<bool> done{false};
     std::thread producer([&] {

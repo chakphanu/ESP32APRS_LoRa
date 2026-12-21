@@ -642,6 +642,17 @@ void configuredControls()
 #endif
     assert(fw::board::configuredControlPins() == (pinBit(46) | sd));
 
+    config.rf_dio1_gpio = 5;
+    config.pwr_en = true;
+    config.pwr_mode = MODE_B;
+#if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
+    assert(fw::board::configuredControlPins() == (pinBit(46) | sd));
+#else
+    assert(fw::board::configuredControlPins() == (pinBit(46) | sd | pinBit(5)));
+#endif
+    config.pwr_en = false;
+    assert(fw::board::configuredControlPins() == (pinBit(46) | sd));
+
     config.pwr_gpio = 36;
     config.rf_en = true;
     config.rf_tx_gpio = 30;

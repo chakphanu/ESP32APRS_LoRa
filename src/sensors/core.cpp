@@ -242,15 +242,21 @@ bool SensorCore::apply(const Ticket &ticket, int row, uint16_t sampleSeconds, ui
     return true;
 }
 
-bool SensorCore::fail(const Ticket &ticket, int row, uint32_t nowMs)
+bool SensorCore::fail(const Ticket &ticket, int row, uint32_t nowMs, uint16_t retryDue)
 {
-    if (!matches(ticket, RequestKind::Read) || !validRow(row))
+    if (!matches(ticket, RequestKind::Read) || !validRow(row) ||
+        !validMask(retryDue) || (retryDue & ~enabled_))
         return false;
     const auto bit = rowBit(row);
     if (!(pending_.targets & bit) || (resolved_ & bit))
         return false;
     fw::sensor::finishRead(rows_[row], 0, false, nowMs);
     resolved_ |= bit;
+    retryDue &= ~pending_.targets;
+    for (int i = 0; retryDue; ++i, retryDue >>= 1) {
+        if ((retryDue & 1) && isDue(rows_[i], nowMs))
+            fw::sensor::finishRead(rows_[i], 0, false, nowMs);
+    }
     return true;
 }
 

@@ -74,6 +74,23 @@ bool groupedTarget(const SensorInfo &trigger, const SensorInfo &row)
 
 } // namespace
 
+uint16_t sharedRetryTriggers(const SensorInputs &inputs, int trigger)
+{
+    if (trigger < 0 || trigger >= SENSOR_NUMBER)
+        return 0;
+    const auto port = inputs.sensor[trigger].port;
+    if (port != PORT_CNT_0 && port != PORT_CNT_1)
+        return 0;
+
+    // A repaired counter cannot immediately supply a valid sample to a
+    // second due trigger. The whole channel shared the same outage.
+    uint16_t triggers = 0;
+    for (int i = 0; i < SENSOR_NUMBER; ++i)
+        if (inputs.sensor[i].enable && inputs.sensor[i].port == port)
+            triggers |= uint16_t{1} << i;
+    return triggers;
+}
+
 uint16_t measurementTargets(const SensorInputs &inputs, int trigger)
 {
     if (trigger < 0 || trigger >= SENSOR_NUMBER)

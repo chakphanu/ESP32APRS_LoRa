@@ -12,6 +12,7 @@
 #include "board/power_state.h"
 #include "drivers.h"
 #include "models/commands.h"
+#include "pulse.h"
 #include "models/ads1115.h"
 #include <esp32-hal-i2c.h>
 #include <algorithm>
@@ -297,42 +298,11 @@ void pulsePin(int pin, int number) {
     if (!interrupts[pin]) return;
     for (int i = 0; i < number; ++i) interrupts[pin]();
 }
-// Inspect both channels through the real adapter after the worker has
-// stopped. The terminal reads consume any remaining pulses, so use
-// isolated rows and leave the worker measurements untouched.
+// Only the worker normally consumes the counts. Inspect them under the
+// same mux without inventing an input pin for an unconfigured channel.
 bool countersDrained() {
-    using namespace fw::sensor;
-    SensorInputs inputs{};
-    SensorData rows[SENSOR_NUMBER]{};
-    SensorCore core(rows);
-    const uint32_t now = millis();
-    if (!core.start(now) || !core.fixedSetupComplete(now) ||
-        core.acceptInputs(3, true, false, 0, 0, now) != InputsOutcome::BeginInit)
-        return false;
-    for (int i = 0; i < 2; ++i) {
-        auto &row = inputs.sensor[i];
-        row.enable = true;
-        row.port = i == 0 ? PORT_CNT_0 : PORT_CNT_1;
-        row.address = 8 + i;
-        row.type = SENSOR_RAIN;
-        row.samplerate = 1;
-        row.averagerate = 60;
-        row.eqns[1] = 1;
-        Ticket init;
-        if (!core.issueInit(i, now, init) ||
-            !core.finishInit(init, InitOutcome::Attempted, now)) return false;
-    }
-    if (!core.completeInit(now)) return false;
     critical_exit_hook = nullptr;
-    for (int i = 0; i < 2; ++i) {
-        Ticket ticket;
-        if (!core.issueRead(i, now + 1, measurementTargets(inputs, i), now, ticket))
-            return false;
-        const Reading reading(inputs, core, ticket);
-        if (!readDevice(reading) || !core.finishRead(ticket, 1, true, now) ||
-            !rows[i].visable || rows[i].sample != 0) return false;
-    }
-    return true;
+    return fw::sensor::pendingPulses(0) == 0 && fw::sensor::pendingPulses(1) == 0;
 }
 bool sameRuntime(const SensorData &a, const SensorData &b) {
     return a.visable == b.visable && a.sample == b.sample &&
@@ -1396,7 +1366,36 @@ int main(int argc, char **argv) {
     config.i2c1_sda_pin = 16;
     config.i2c1_sck_pin = 17;
     bool ok = false;
-    if (test.rfind("aht_", 0) == 0) {
+    if (test == "pulse_canceled") {
+        using namespace fw::sensor;
+        setupRow(0, PORT_CNT_0, 8, 1);
+        initialize(false);
+        now_ms = sen[0].timeTick + 1;
+        Ticket ticket;
+        ok = workerCore.issueRead(0, millis(), 1, millis(), ticket);
+        const Reading stale(activeInputs, workerCore, ticket);
+        ok &= workerCore.cancel(ticket, millis());
+        pulsePin(8, 4);
+        auto callback = interrupts[8];
+        interrupts[8] = nullptr;
+        ok &= !readDevice(stale);
+        interrupts[8] = callback;
+        pulsePin(8, 2);
+        ok &= sampleRow(0) && sen[0].sample == 6;
+    } else if (test == "pulse_control") {
+        setupRow(0, PORT_CNT_0, 8, 1);
+        initialize(true);
+        pulsePin(8, 4);
+        controlPins = uint64_t{1} << 8;
+        initialize(false);
+        ok = !interrupts[8] && !sampleRow(0) && !sen[0].visable;
+        controlPins = 0;
+        initialize(false);
+        pulsePin(8, 3);
+        ok &= interrupts[8] && sampleRow(0) && sen[0].sample == 3;
+    } else if (test.rfind("pulse_", 0) == 0) {
+        ok = sensor_test::testPulse(test);
+    } else if (test.rfind("aht_", 0) == 0) {
         ok = sensor_test::testAht(test);
     } else if (test == "addressed_retry") {
         ok = addressedRetryTest();

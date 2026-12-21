@@ -221,7 +221,13 @@ bool fw::board::batteryGateAvailable()
 
 uint64_t fw::board::configuredControlPins()
 {
-    return configuredControlMask(sdUsesSpi);
+    uint64_t mask = configuredControlMask(sdUsesSpi);
+#if !defined(PMU_IRQ) || PMU_IRQ < 0
+    // Mode B still uses the radio DIO1 wake pin when RF is disabled.
+    if (config.pwr_en && config.pwr_mode == MODE_B)
+        mask |= pinBit(config.rf_dio1_gpio);
+#endif
+    return mask;
 }
 
 void fw::board::captureBootAdcExclusions()

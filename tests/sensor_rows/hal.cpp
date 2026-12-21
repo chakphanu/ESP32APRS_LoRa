@@ -1,4 +1,5 @@
 #include "hal.h"
+#include "../../src/sensors/pulse.h"
 
 #include "bus/uart.h"
 #include "bus/i2c.h"
@@ -80,6 +81,7 @@ void makeReady(fw::sensor::SensorCore &core, const SensorInputs &inputs, uint16_
     assert(core.start(0));
     assert(core.fixedSetupComplete(0));
     assert(core.acceptInputs(enabled, true, true, 0, 0, 0) == InputsOutcome::BeginInit);
+    assert(releaseChangedPulses(planPulses(inputs)));
     for (int i = 0; i < SENSOR_NUMBER; ++i)
     {
         if (!core.needsInit(i))

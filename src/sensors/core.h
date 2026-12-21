@@ -75,7 +75,9 @@ public:
                const float (&coefficients)[3], ReadingMode mode, double raw, uint32_t nowMs);
     // Schedule a recipient retry without changing its last measurement.
     // The trigger's final deadline is still set at transaction completion.
-    bool fail(const Ticket &ticket, int row, uint32_t nowMs);
+    // Defer other due triggers of the same unavailable source without
+    // authorizing them as recipients of the current measurement.
+    bool fail(const Ticket &ticket, int row, uint32_t nowMs, uint16_t retryDue = 0);
     bool finishRead(const Ticket &ticket, uint16_t sampleSeconds, bool success, uint32_t nowMs);
 
     // Cancel only before starting I/O. A partially applied read must finish.
