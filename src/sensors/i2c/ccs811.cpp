@@ -17,17 +17,23 @@
 
 namespace fw::sensor::ccs811 {
 
-Adafruit_CCS811 *create()
+// The vendor constructor leaves MEAS_MODE bits unset before begin()
+// writes them. Value-initialize this type with its implicit default
+// constructor to zero the base before the vendor constructor runs.
+struct Device final : Adafruit_CCS811 {};
+static_assert(sizeof(Device) == sizeof(Adafruit_CCS811));
+
+Device *create()
 {
-    return new (std::nothrow) Adafruit_CCS811();
+    return new (std::nothrow) Device();
 }
 
-void destroy(Adafruit_CCS811 *node)
+void destroy(Device *node)
 {
     delete node;
 }
 
-bool begin(Adafruit_CCS811 &node, const fw::bus::I2cVendorLease &lease)
+bool begin(Device &node, const fw::bus::I2cVendorLease &lease)
 {
     const bool ready = node.begin(lease.address(), lease.wire());
     if (ready)
@@ -35,7 +41,7 @@ bool begin(Adafruit_CCS811 &node, const fw::bus::I2cVendorLease &lease)
     return ready;
 }
 
-ReadOutcome read(const Reading &reading, Adafruit_CCS811 &node, int controller)
+ReadOutcome read(const Reading &reading, Device &node, int controller)
 {
     if (!node.available()) {
         if (controller == 0 && node.checkError())

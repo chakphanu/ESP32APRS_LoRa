@@ -26,7 +26,7 @@ struct Slot {
     union {
         Adafruit_BME280 *bme;
         Adafruit_BMP280 *bmp;
-        Adafruit_CCS811 *ccs;
+        ccs811::Device *ccs;
     };
     uint32_t generation;
     I2cDriver driver;
