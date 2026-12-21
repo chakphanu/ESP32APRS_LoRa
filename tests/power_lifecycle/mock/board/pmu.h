@@ -38,11 +38,21 @@ struct XPowersAXP152
 };
 extern XPowersAXP152 PMU;
 #else
+inline void (*onChargingRead)() = nullptr;
 struct FakePMU
 {
     bool charging = false;
     uint8_t rails = 0xff;
-    bool isCharging() const { return charging; }
+    bool isCharging() const
+    {
+        if (onChargingRead)
+        {
+            const auto hook = onChargingRead;
+            onChargingRead = nullptr;
+            hook();
+        }
+        return charging;
+    }
     void setRail(unsigned, bool);
     int failedRail = -1;
     bool enableRail(unsigned);

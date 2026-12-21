@@ -8,3 +8,4 @@ int xTaskCreatePinnedToCore(void (*fn)(void *), const char *name, int stack,
 void vTaskDelete(TaskHandle_t handle);
 void vTaskSuspend(TaskHandle_t handle);
 void vTaskResume(TaskHandle_t handle);
+void vTaskDelay(unsigned long ticks);

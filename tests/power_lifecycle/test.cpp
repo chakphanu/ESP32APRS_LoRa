@@ -8,11 +8,14 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <thread>
+#include <condition_variable>
 
 #include "Arduino.h"
 #include "main.h"
 #include "app/tasks.h"
 #include "app/power_lifecycle.h"
+#include "app/power_activity.h"
 #ifdef POWER_FSM_TEST
 #include "app/power_fsm.h"
 #endif
@@ -21,6 +24,7 @@
 #include "board/power.h"
 #include "board/pmu.h"
 #include "config_persistence.h"
+#include "config/standby_delay.h"
 #include "LibAPRSesp.h"
 #include "WiFi.h"
 #include "TinyGPS++.h"
@@ -36,10 +40,10 @@
 
 Settings config;
 uint32_t now = 2000;
-unsigned long StandByTick = 0;
 long timeSleep = 0;
 uint8_t Sleep_Activate = ACTIVATE_OFF;
-bool save_mode = false, save_act = false, pwr_status = true;
+bool pwr_status = true;
+bool AFSKInitAct = true;
 float VBat = 4.0F;
 bool readAllowed = true, readHeld = false;
 bool radioHalBusy = false, fifoBusy = false, rf2Active = false;
@@ -82,7 +86,7 @@ std::vector<Entry> trace;
 bool fullTrace = false;
 void record(Event event, unsigned value = 0)
 {
-    assert(!readHeld);
+    assert(!readHeld && !activityLocked);
     trace.push_back({event, value, now});
     if (fullTrace)
         std::printf("TRACE %u %u %u\n", static_cast<unsigned>(event), value, now);
@@ -149,7 +153,37 @@ void (*onPause)() = nullptr;
 void taskNetwork(void *) {}
 void taskSensor(void *) {}
 void taskAPRS(void *) {}
-void taskAPRSPoll(void *) {}
+struct OnePoll {};
+thread_local unsigned pollIterations = 0;
+bool pollResult = true;
+unsigned pollCalls = 0;
+void (*onPollResult)() = nullptr;
+void (*onTxIdle)() = nullptr;
+void (*onNetworkState)() = nullptr;
+void (*onSensorPark)() = nullptr;
+void (*onDelay)() = nullptr;
+bool APRS_poll()
+{
+    assert(!activityLocked);
+    ++pollCalls;
+    if (onPollResult)
+        onPollResult();
+    return pollResult;
+}
+void vTaskDelay(unsigned long)
+{
+    assert(!activityLocked);
+    if (pollIterations++ != 0)
+        throw OnePoll{};
+}
+void receiveRadio()
+{
+    pollIterations = 0;
+    const auto before = pollCalls;
+    try { taskAPRSPoll(nullptr); }
+    catch (const OnePoll &) {}
+    check(pollCalls == before + 1, "Expected one real radio poll iteration");
+}
 void taskSerial(void *) {}
 void gnssStartTask() {}
 void defaultConfig() {}
@@ -227,7 +261,11 @@ void vTaskSuspend(TaskHandle_t h)
 {
     assert(h && h->alive);
     h->parked = true;
-    if (h->sensor) record(Event::SensorPark);
+    if (h->sensor)
+    {
+        record(Event::SensorPark);
+        if (onSensorPark) onSensorPark();
+    }
 }
 void vTaskResume(TaskHandle_t h)
 {
@@ -244,6 +282,7 @@ eTaskState eTaskGetState(TaskHandle_t h)
 {
     assert(h && h->alive);
     assert(!h->sensor && !networkIdle && pauseHeld);
+    if (onNetworkState) onNetworkState();
     return h->parked ? eSuspended : eBlocked;
 }
 void sensorInit(bool reset)
@@ -252,7 +291,17 @@ void sensorInit(bool reset)
     record(Event::Init, reset);
     if (!railsReady()) record(Event::UnpoweredSensor);
 }
-void delay(unsigned long ms) { assert(!restoreGuardHeld); now += ms; }
+void delay(unsigned long ms)
+{
+    assert(!restoreGuardHeld && !activityLocked);
+    now += ms;
+    if (onDelay)
+    {
+        const auto hook = onDelay;
+        onDelay = nullptr;
+        hook();
+    }
+}
 void setCpuFrequencyMhz(unsigned frequency)
 {
     if (frequency != 80)
@@ -302,7 +351,17 @@ void PowerOff(const PowerControl &control)
     record(Event::PowerOff);
 }
 void PowerOff() { PowerOff({config.pwr_gpio, config.pwr_active}); }
-bool txIdle() { return !pendingInet; }
+bool txIdle()
+{
+    assert(!activityLocked);
+    if (onTxIdle)
+    {
+        const auto hook = onTxIdle;
+        onTxIdle = nullptr;
+        hook();
+    }
+    return !pendingInet;
+}
 
 RadioRestoreGuard::RadioRestoreGuard()
 {
@@ -349,6 +408,7 @@ void FakeWiFi::mode(int mode) { assert(mode == WIFI_OFF); record(Event::WiFiOff)
 void radioSleep() { record(Event::RadioSleep); }
 fw::settings::Read::Read() : held(readAllowed && !readHeld)
 {
+    assert(!activityLocked);
     if (held) readHeld = true;
 }
 fw::settings::Read::~Read()
@@ -400,6 +460,8 @@ void esp_deep_sleep_start()
 void begin(int mode)
 {
     config.pwr_mode = mode;
+    fw::power::initActivity(now, config.pwr_stanby_delay);
+    fw::power::setStandbyDeadline(0);
     startNetworkTask();
     startSensorTask();
     trace.clear();
@@ -413,7 +475,7 @@ void advance(uint32_t duration = 3000)
 
 bool awake()
 {
-    return railsReady() && !save_mode && live(true) == 1 && live(false) == 1 &&
+    return railsReady() && !fw::power::isPowerSaving() && live(true) == 1 && live(false) == 1 &&
            taskSensorHandle && taskNetworkHandle && !taskSensorHandle->parked;
 }
 
@@ -446,7 +508,7 @@ void normal(int mode)
         if (mode == MODE_A)
         {
             CHECK_POWER(ParkedA, EnterA, None, Changed, 0);
-            check(save_mode && !pwr_status && cpu == 80, "Expected controlled standby A");
+            check(fw::power::isPowerSaving() && !pwr_status && cpu == 80, "Expected controlled standby A");
             check(taskNetworkHandle == network && taskSensorHandle == sensor, "A replaced worker");
             check(sensor->parked && !network->parked, "A did not park only the sensor");
         }
@@ -631,7 +693,7 @@ void railFailure(int mode)
         CHECK_POWER(RestoreA, RestoreResult, PmuRailFailed, Retry, 1);
     else
         CHECK_POWER(RestoreB, RestoreResult, PmuRailFailed, Retry, 1);
-    check(save_mode && !railsReady(), "Rail error published awake state");
+    check(fw::power::isPowerSaving() && !railsReady(), "Rail error published awake state");
     check(!count(Event::Init) && !count(Event::SensorCreate) && !count(Event::SensorResume),
           "Rail error released sensor");
     check(count(Event::PowerOn) == 1, "PowerOn missing before PMU restore");
@@ -765,14 +827,14 @@ void forcedPending()
 {
     begin(MODE_A);
     servicePowerLifecycle();
-    save_act = true;
+    receiveRadio();
     pendingInet = true;
     timeSleep = now + 60000;
     config.pwr_mode = MODE_C;
     PMU.charging = true;
     servicePowerLifecycle();
     checkWake(MODE_A);
-    check(!save_act, "Stale wake request remained after forced restore");
+    check(!fw::power::activityPending(), "Stale wake request remained after forced restore");
 }
 
 void wakePending()
@@ -780,11 +842,11 @@ void wakePending()
     begin(MODE_A);
     servicePowerLifecycle();
     pressButton(1);
-    check(save_act && showDisp, "Short button did not request wake");
+    check(fw::power::activityPending() && showDisp, "Short button did not request wake");
     pendingInet = true;
     advance(1001);
     CHECK_POWER(ParkedA, WakeCheckA, TxBusy, Deferred, 0);
-    check(save_act && save_mode && !pwr_status, "Normal wake request was lost when TX was pending");
+    check(fw::power::activityPending() && fw::power::isPowerSaving() && !pwr_status, "Normal wake request was lost when TX was pending");
     pendingInet = false;
     advance(1001);
     checkWake(MODE_A);
@@ -799,7 +861,7 @@ void busyRead()
     check(awake() && !count(Event::PowerOff), "Admitted sleep without coherent settings");
     readAllowed = true;
     advance(1001);
-    check(save_mode && !pwr_status, "Did not defer and retry admission");
+    check(fw::power::isPowerSaving() && !pwr_status, "Did not defer and retry admission");
     readAllowed = false;
     config.pwr_gpio = 12;
     config.pwr_active = false;
@@ -818,7 +880,7 @@ void retryAdmission()
     servicePowerLifecycle();
     check(awake(), "Pause failure changed power");
     config.pwr_mode = MODE_A;
-    StandByTick = now + 60000;
+    fw::power::setStandbyDeadline(now + 60000);
     pauseAllowed = true;
     advance(1001);
     check(awake() && !count(Event::PowerOff), "Mode B retry caused a Mode A admission");
@@ -828,7 +890,7 @@ void strictTimers()
 {
     begin(MODE_A);
     timeSleep = now;
-    StandByTick = now + 1;
+    fw::power::setStandbyDeadline(now + 1);
     servicePowerLifecycle();
     check(!count(Event::PowerOff), "Entered A at equal timeSleep");
     advance(1);
@@ -836,12 +898,12 @@ void strictTimers()
     advance(1000);
     check(!count(Event::PowerOff), "Entered A at next equal timeSleep");
     advance(1);
-    check(save_mode && !pwr_status, "Did not enter A after both deadlines");
-    now = StandByTick;
+    check(fw::power::isPowerSaving() && !pwr_status, "Did not enter A after both deadlines");
+    now = fw::power::standbyDeadline();
     servicePowerLifecycle();
-    check(save_mode && !pwr_status, "Woke A at equal standby");
+    check(fw::power::isPowerSaving() && !pwr_status, "Woke A at equal standby");
     advance(1000);
-    check(save_mode && !pwr_status, "Woke A at equal timeSleep");
+    check(fw::power::isPowerSaving() && !pwr_status, "Woke A at equal timeSleep");
     advance(1);
     checkWake(MODE_A);
 }
@@ -854,7 +916,7 @@ void retryBActivity()
     CHECK_POWER(Awake, EnterB, PauseBusy, Retry, 1);
     check(awake() && count(Event::PauseDenied) == 1, "Expected failed B admission");
     pauseAllowed = true;
-    StandByTick = now + 60000;
+    fw::power::setStandbyDeadline(now + 60000);
     PMU.charging = true;
     timeSleep = now + 5000;
     pendingInet = true;
@@ -862,12 +924,17 @@ void retryBActivity()
     CHECK_POWER(Awake, EnterB, PauseBusy, Retry, 1);
     check(awake() && !count(Event::Pause), "B retried at equal postponed timeSleep");
     advance(1);
-    CHECK_POWER(Awake, EnterB, TxBusy, Deferred, 1);
-    check(awake() && !count(Event::Pause), "B retry ignored queued TX");
+    CHECK_POWER(Awake, EnterB, PauseBusy, Retry, 1);
+    check(awake() && !count(Event::Pause), "New activity did not defer B retry");
     pendingInet = false;
+    PMU.charging = false;
+    const auto deadline = fw::power::standbyDeadline();
     advance(1001);
+    check(awake() && !count(Event::LightSleep), "B ignored the renewed standby");
+    now = std::max<unsigned long>(deadline + 1, timeSleep + 1);
+    servicePowerLifecycle();
     checkWake(MODE_B);
-    check(count(Event::LightSleep) == 1, "Original B retry was lost after new activity");
+    check(count(Event::LightSleep) == 1, "B did not retry when the new deadline was due");
 }
 
 void revalidateB(const std::string &reason)
@@ -900,12 +967,12 @@ void revalidateB(const std::string &reason)
     pendingInet = false;
     config.pwr_mode = MODE_B;
     config.pwr_en = true;
-    StandByTick = now + 60000;
+    fw::power::setStandbyDeadline(now + 60000);
     advance(1001);
-    if (reason == "read" || reason == "tx")
-        checkWake(MODE_B);
-    else
-        check(awake() && !count(Event::PowerOff), "Cancelled B admission retained retry");
+    check(awake() && !count(Event::PowerOff), "Cancelled B admission ignored new standby");
+    now = fw::power::standbyDeadline() + 1;
+    servicePowerLifecycle();
+    checkWake(MODE_B);
 }
 
 void lightError()
@@ -940,7 +1007,7 @@ void buoyLowC(bool missingWorker)
     failNetwork = false;
     VBat = 3.2F;
     pwr_status = false;
-    StandByTick = now + 1000;
+    fw::power::setStandbyDeadline(now + 1000);
     servicePowerLifecycle();
     check(!count(Event::DeepSleep), "Entered Mode C before the standby deadline");
 
@@ -976,7 +1043,7 @@ void buoyLowBReturn()
     servicePowerLifecycle();
     advance(1001);
     CHECK_POWER(RestoreB, RestoreResult, BatteryCut, Deferred, 0);
-    check(!pwr_status && save_mode && cpu == 80 && !taskNetworkHandle && !taskSensorHandle &&
+    check(!pwr_status && fw::power::isPowerSaving() && cpu == 80 && !taskNetworkHandle && !taskSensorHandle &&
           !count(Event::PowerOn), "Mode B restored despite the low battery cut after sleep");
     VBat = 4.0F;
     advance(1001);
@@ -993,7 +1060,7 @@ void buoyLowStarting()
     VBat = 3.2F;
     pwr_status = false;
     config.pwr_mode = MODE_C;
-    StandByTick = now + 2000;
+    fw::power::setStandbyDeadline(now + 2000);
     trace.clear();
 
     advance(1001);
@@ -1049,7 +1116,7 @@ void radioGuardWake(int mode, RestoreBlock block, bool error = false)
 #ifdef POWER_FSM_TEST
     const auto restoring = fw::power::lifecycleSnapshot();
 #endif
-    check(!pwr_status && save_mode && cpu == 80 && !pauseHeld &&
+    check(!pwr_status && fw::power::isPowerSaving() && cpu == 80 && !pauseHeld &&
           !count(Event::PowerOn) && !count(Event::Init) &&
           !count(Event::SensorResume) && !count(Event::SensorCreate),
           "Restored CPU, power or workers while a radio transaction was busy");
@@ -1091,7 +1158,7 @@ void boardRailContention()
     contendAfterBoardRails = true;
     servicePowerLifecycle();
     CHECK_POWER(RestoreB, RestoreResult, GpioBusy, Retry, 1);
-    check(save_mode && !pwr_status && !taskNetworkHandle && !taskSensorHandle &&
+    check(fw::power::isPowerSaving() && !pwr_status && !taskNetworkHandle && !taskSensorHandle &&
           count(Event::BoardRailAttempt) == 5 && !count(Event::PowerOn) &&
           !count(Event::DisplayOn) && count(Event::Cpu) == 2 && !restoreGuardHeld,
           "GPIO or display restored while radio busy after board rail I2C");
@@ -1115,7 +1182,7 @@ void boardRailFailure()
     failedBoardRail = 2;
     servicePowerLifecycle();
     CHECK_POWER(RestoreB, RestoreResult, BoardRailFailed, Retry, 1);
-    check(save_mode && !pwr_status && count(Event::BoardRailAttempt) == 3 &&
+    check(fw::power::isPowerSaving() && !pwr_status && count(Event::BoardRailAttempt) == 3 &&
           !count(Event::PowerOn) && !count(Event::DisplayOn) && !restoreGuardHeld,
           "Board I2C failure enabled GPIO or leaked radio guard");
     failedBoardRail = -1;
@@ -1137,9 +1204,11 @@ void dumpTrace()
     for (const auto &entry : trace)
         std::printf(" %s(%u)", eventNames[static_cast<size_t>(entry.event)], entry.value);
     std::printf("\nstate: now=%u cpu=%u power=%d save=%d net=%d sensor=%d parked=%d pause=%d\n",
-                now, cpu, pwr_status, save_mode, live(false), live(true),
+                now, cpu, pwr_status, fw::power::isPowerSaving(), live(false), live(true),
                 taskSensorHandle && taskSensorHandle->parked, pauseHeld);
 }
+#include "wake_cases.h"
+
 int main(int argc, char **argv)
 {
     if (argc != 2) return 2;
@@ -1198,7 +1267,7 @@ int main(int argc, char **argv)
         else if (test == "radio_rail_retry") radioGuardRailRetry();
         else if (test == "board_rail_contention") boardRailContention();
         else if (test == "board_rail_failure") boardRailFailure();
-        else return 2;
+        else if (test.rfind("wakecase_", 0) != 0 || !wakeCase(test.substr(9))) return 2;
         if (fullTrace)
             dumpTrace();
         printf("PASS %s\n", argv[1]);

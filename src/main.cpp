@@ -20,6 +20,7 @@
 #include "app/power_lifecycle.h"
 #include "commands/bt.h"
 #include "board/power_state.h"
+#include "app/power_activity.h"
 #include "board/battery.h"
 #include "board/i2c.h"
 #include "board/boot.h"
@@ -258,7 +259,6 @@ time_t systemUptime = 0;
 time_t wifiUptime = 0;
 
 uint8_t Sleep_Activate = 0;
-unsigned long StandByTick = 0;
 
 RTC_DATA_ATTR bool gps_mode;
 RTC_DATA_ATTR bool pwr_status = 0;
@@ -486,7 +486,7 @@ void setup()
     oledSleepTimeout = millis() + (config.oled_timeout * 1000);
     AFSKInitAct = false;
     sendGnssBootCommand();
-    StandByTick = millis() + (config.pwr_stanby_delay * 1000);
+    fw::power::initActivity(millis(), config.pwr_stanby_delay);
 
     startBootTasks();
 
@@ -523,8 +523,6 @@ int timeHalfSec = 0;
 unsigned long timeSec;
 
 long int sleep_timer = 0;
-bool save_mode = false;
-bool save_act = false;
 std::atomic<bool> manualWiFi{false};
 // Only taskNetwork publishes a safe point, after all per-iteration guards
 // and buffers have been released. Only loop() can suspend or delete it.

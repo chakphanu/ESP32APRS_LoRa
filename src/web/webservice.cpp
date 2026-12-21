@@ -13,6 +13,7 @@
 #include "webservice.h"
 #include "app/statistics.h"
 #include "board/power_state.h"
+#include "app/power_activity.h"
 #include "config_persistence.h"
 #include "config_files.h"
 #include "network/ntp.h"
@@ -535,7 +536,7 @@ void handle_dashboard(AsyncWebServerRequest *request)
 		return; // Memory allocation failed
 	}
 
-	StandByTick = millis() + (config.pwr_stanby_delay * 1000);
+	fw::power::noteStandbyActivity();
 	strcpy(webString,
 		"<script type=\"text/javascript\">\n"
 		"function reloadSysInfo() {\n"
@@ -1604,7 +1605,7 @@ void handle_storage(AsyncWebServerRequest *request)
 		return request->requestAuthentication();
 	}
 
-	StandByTick = millis() + (config.pwr_stanby_delay * 1000);
+	fw::power::noteStandbyActivity();
 
 	const char *dirname = "/";
 	char strTime[100];
@@ -2188,7 +2189,7 @@ void handle_radio(AsyncWebServerRequest *request)
 	{
 		return request->requestAuthentication();
 	}
-	StandByTick = millis() + (config.pwr_stanby_delay * 1000);
+	fw::power::noteStandbyActivity();
 
 	// bool noiseEn=false;
 	bool radioEnable = false;
@@ -3539,7 +3540,7 @@ void handle_vpn(AsyncWebServerRequest *request)
 	{
 		return request->requestAuthentication();
 	}
-	StandByTick = millis() + (config.pwr_stanby_delay * 1000);
+	fw::power::noteStandbyActivity();
 
 	if (request->hasArg("commitVPN"))
 	{
@@ -3840,7 +3841,7 @@ void handle_mqtt(AsyncWebServerRequest *request)
 	{
 		return request->requestAuthentication();
 	}
-	StandByTick = millis() + (config.pwr_stanby_delay * 1000);
+	fw::power::noteStandbyActivity();
 
 	if (request->hasArg("commitMQTT"))
 	{
@@ -4198,7 +4199,7 @@ void handle_msg(AsyncWebServerRequest *request)
 	{
 		return request->requestAuthentication();
 	}
-	StandByTick = millis() + (config.pwr_stanby_delay * 1000);
+	fw::power::noteStandbyActivity();
 
 	if (request->hasArg("commitChat"))
 	{
@@ -4552,7 +4553,7 @@ void handle_mod(AsyncWebServerRequest *request)
 	{
 		return request->requestAuthentication();
 	}
-	StandByTick = millis() + (config.pwr_stanby_delay * 1000);
+	fw::power::noteStandbyActivity();
 
 	if (request->hasArg("commitGNSS"))
 	{
@@ -6605,7 +6606,7 @@ void handle_system(AsyncWebServerRequest *request)
 	{
 		return request->requestAuthentication();
 	}
-	StandByTick = millis() + (config.pwr_stanby_delay * 1000);
+	fw::power::noteStandbyActivity();
 
 	if (request->hasArg("updateTimeZone"))
 	{
@@ -7920,7 +7921,7 @@ void handle_igate(AsyncWebServerRequest *request)
 	{
 		return request->requestAuthentication();
 	}
-	StandByTick = millis() + (config.pwr_stanby_delay * 1000);
+	fw::power::noteStandbyActivity();
 
 	bool aprsEn = false;
 	bool rf2inetEn = false;
@@ -8968,7 +8969,7 @@ void handle_digi(AsyncWebServerRequest *request)
 	{
 		return request->requestAuthentication();
 	}
-	StandByTick = millis() + (config.pwr_stanby_delay * 1000);
+	fw::power::noteStandbyActivity();
 
 	bool digiEn = false;
 	bool digiAuto = false;
@@ -9741,7 +9742,7 @@ void handle_wx(AsyncWebServerRequest *request)
 	{
 		return request->requestAuthentication();
 	}
-	StandByTick = millis() + (config.pwr_stanby_delay * 1000);
+	fw::power::noteStandbyActivity();
 
 	bool En = false;
 	bool posGPS = false;
@@ -10223,7 +10224,7 @@ void handle_tlm(AsyncWebServerRequest *request)
 	{
 		return request->requestAuthentication();
 	}
-	StandByTick = millis() + (config.pwr_stanby_delay * 1000);
+	fw::power::noteStandbyActivity();
 
 	bool En = false;
 	bool pos2RF = false;
@@ -10643,7 +10644,7 @@ void handle_sensor(AsyncWebServerRequest *request)
 	{
 		return request->requestAuthentication();
 	}
-	StandByTick = millis() + (config.pwr_stanby_delay * 1000);
+	fw::power::noteStandbyActivity();
 	String arg = "";
 
 	if (request->hasArg("commitSENSOR"))
@@ -11070,7 +11071,7 @@ void handle_tracker(AsyncWebServerRequest *request)
 	{
 		return request->requestAuthentication();
 	}
-	StandByTick = millis() + (config.pwr_stanby_delay * 1000);
+	fw::power::noteStandbyActivity();
 
 	bool trakerEn = false;
 	bool smartEn = false;
@@ -11933,7 +11934,7 @@ void handle_wireless(AsyncWebServerRequest *request)
 	{
 		return request->requestAuthentication();
 	}
-	StandByTick = millis() + (config.pwr_stanby_delay * 1000);
+	fw::power::noteStandbyActivity();
 
 	if (request->hasArg("commitWiFiAP"))
 	{

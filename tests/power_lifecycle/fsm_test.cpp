@@ -78,6 +78,7 @@ void guards()
         for (Event event : {Event::EnterA, Event::EnterB}) {
             blocked(state, event, Reason::BatteryCut, Outcome::Deferred);
             blocked(state, event, Reason::TxBusy, Outcome::Deferred);
+            blocked(state, event, Reason::Activity, Outcome::Deferred);
         }
         blocked(state, Event::EnterB, Reason::ManualSuspend, Outcome::Deferred);
         blocked(state, Event::EnterB, Reason::ConfigChanged, Outcome::Rejected);
@@ -85,6 +86,9 @@ void guards()
             blocked(state, Event::EnterB, reason, Outcome::Retry);
         blocked(state, Event::EnterC, Reason::TxBusy, Outcome::Deferred);
         blocked(state, Event::EnterC, Reason::PauseBusy, Outcome::Retry);
+        blocked(state, Event::EnterC, Reason::SettingsBusy, Outcome::Retry);
+        blocked(state, Event::EnterC, Reason::Activity, Outcome::Deferred);
+        blocked(state, Event::EnterC, Reason::ConfigChanged, Outcome::Rejected);
     }
     blocked(State::ParkedA, Event::WakeCheckA, Reason::BatteryCut, Outcome::Deferred);
     blocked(State::ParkedA, Event::WakeCheckA, Reason::TxBusy, Outcome::Deferred);
@@ -104,7 +108,7 @@ void invalidAdmission()
     const Reason reasons[] = {
         Reason::None, Reason::BatteryCut, Reason::SettingsBusy, Reason::TxBusy,
         Reason::PauseBusy, Reason::ConfigChanged, Reason::NetworkBusy,
-        Reason::ManualSuspend, Reason::SocketBusy
+        Reason::ManualSuspend, Reason::SocketBusy, Reason::Activity
     };
     for (State state : states) {
         Machine machine(state, Event::Init, Reason::None, 5);

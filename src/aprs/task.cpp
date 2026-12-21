@@ -3,6 +3,7 @@
 #include "aprs/beacon.h"
 #include "aprs/telemetry.h"
 #include "board/power_state.h"
+#include "app/power_activity.h"
 #include "commands/bt.h"
 #include "display/queue.h"
 #include "digirepeater.h"
@@ -301,7 +302,7 @@ void taskAPRS(void *pvParameters)
                 String rawData;
                 String cmn = "";
                 Sleep_Activate &= ~ACTIVATE_TRACKER;
-                StandByTick = millis() + (5000);
+                fw::power::noteStandbyActivity(5000);
                 if (config.trk_tlm_interval > 0)
                 {
                     trkTlmInvCount++;
@@ -580,7 +581,7 @@ void taskAPRS(void *pvParameters)
                     {
                         iGatetickInterval = millis() + (config.igate_interval * 1000);
                         Sleep_Activate &= ~ACTIVATE_IGATE;
-                        StandByTick = millis() + (5000);
+                        fw::power::noteStandbyActivity(5000);
                         if (config.igate_tlm_interval > 0)
                         {
                             igateTlmInvCount++;
@@ -697,7 +698,7 @@ void taskAPRS(void *pvParameters)
                     if (rawData != "")
                     {
                         Sleep_Activate &= ~ACTIVATE_DIGI;
-                        StandByTick = millis() + (5000);
+                        fw::power::noteStandbyActivity(5000);
                         if (config.digi_tlm_interval > 0)
                         {
                             digiTlmInvCount++;
@@ -752,7 +753,7 @@ void taskAPRS(void *pvParameters)
             {
                 newDigiPkg = false;
                 Sleep_Activate &= ~ACTIVATE_DIGI;
-                StandByTick = millis() + (config.pwr_stanby_delay * 1000);
+                fw::power::noteStandbyActivity();
                 // Digi repeater filter
                 if ((rxType & config.digiFilter))
                 {
@@ -838,7 +839,7 @@ void taskAPRS(void *pvParameters)
                 {
                     WxInterval = millis() + (config.wx_interval * 1000);
                     Sleep_Activate &= ~ACTIVATE_WX;
-                    StandByTick = millis() + (5000);
+                    fw::power::noteStandbyActivity(5000);
                     log_d("WX_REPORT: %s", rawData.c_str());
                     uint8_t SendMode = 0;
                     if (config.wx_2rf)
@@ -906,7 +907,7 @@ void taskAPRS(void *pvParameters)
             {
                 systemTLM.TeleTimeout = millis() + (config.tlm0_data_interval * 1000);
                 Sleep_Activate &= ~ACTIVATE_TELEMETRY;
-                StandByTick = millis() + (5000);
+                fw::power::noteStandbyActivity(5000);
                 if (systemTLM.Sequence >= 999)
                     systemTLM.Sequence = 0;
                 else

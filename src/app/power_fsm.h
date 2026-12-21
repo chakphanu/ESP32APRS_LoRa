@@ -12,7 +12,7 @@ enum class Event : uint8_t {
 enum class Reason : uint8_t {
     None, InvalidTransition, BatteryCut, SettingsBusy, TxBusy, PauseBusy,
     ConfigChanged, NetworkBusy, ManualSuspend, SocketBusy, ClockBusy,
-    BoardRailFailed, GpioBusy, PmuRailFailed, CreateFailed
+    BoardRailFailed, GpioBusy, PmuRailFailed, CreateFailed, Activity
 };
 
 using Decision = fsm::Decision<State, Reason>;
@@ -39,7 +39,7 @@ struct Rule {
                 break;
             if (reason == Reason::None)
                 return Decision::transition(event == Event::EnterA ? State::ParkedA : State::SleepingB, reason);
-            if (reason == Reason::BatteryCut || reason == Reason::TxBusy)
+            if (reason == Reason::BatteryCut || reason == Reason::TxBusy || reason == Reason::Activity)
                 return Decision::defer(reason);
             if (event == Event::EnterB) {
                 switch (reason) {
@@ -63,10 +63,12 @@ struct Rule {
             // Deep sleep does not return on hardware.
             if (reason == Reason::None)
                 return Decision::unchanged(reason);
-            if (reason == Reason::PauseBusy)
+            if (reason == Reason::PauseBusy || reason == Reason::SettingsBusy)
                 return Decision::retry(reason);
-            if (reason == Reason::TxBusy)
+            if (reason == Reason::TxBusy || reason == Reason::Activity)
                 return Decision::defer(reason);
+            if (reason == Reason::ConfigChanged)
+                return Decision::reject(reason);
             break;
         case Event::WakeCheckA:
             if (state != State::ParkedA)

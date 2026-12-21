@@ -1,5 +1,7 @@
 #pragma once
 
+#include <stdint.h>
+
 namespace fw::settings {
 
 // Call once from setup(), before starting tasks. A false result disables
@@ -41,6 +43,8 @@ private:
     friend ReloadResult reload();
     friend class Read;
     bool locked_ = false;
+    bool publishesStandby_ = false;
+    uint16_t initialStandbySeconds_ = 0;
 };
 
 // Try to read a coherent subset of config without publishing an edit.

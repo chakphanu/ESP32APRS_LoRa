@@ -8,6 +8,8 @@
 #include "app/tasks.h"
 #include "power_lifecycle.h"
 #include "power_fsm.h"
+#include "app/power_activity.h"
+#include "power_activity_internal.h"
 #include "board/power.h"
 #include "board/power_state.h"
 #include "board/pmu.h"
@@ -37,31 +39,25 @@ void updatePowerActivity()
                 if (config.trk_gps)
                 {
                     if (SB_SPEED > 10)
-                        StandByTick = millis() + (config.trk_slowinterval * 1000);
+                        fw::power::noteStandbyActivity(config.trk_slowinterval * 1000);
                 }
                 else
                 {
-                    StandByTick = millis() + (config.trk_interval * 1000) + 1000;
-                    if (save_mode)
-                        save_act = true;
+                    fw::power::noteWakeActivity((config.trk_interval * 1000) + 1000);
                 }
             }
             else if (config.igate_en)
             {
                 if (config.igate_gps)
                 {
-                    StandByTick = millis() + (config.igate_interval * 1000) + 1000;
-                    if (save_mode)
-                        save_act = true;
+                    fw::power::noteWakeActivity((config.igate_interval * 1000) + 1000);
                 }
             }
             else if (config.digi_en)
             {
                 if (config.digi_gps)
                 {
-                    StandByTick = millis() + (config.digi_interval * 1000) + 1000;
-                    if (save_mode)
-                        save_act = true;
+                    fw::power::noteWakeActivity((config.digi_interval * 1000) + 1000);
                 }
             }
         }
@@ -76,7 +72,6 @@ struct PowerSettings
     bool enabled;
     uint8_t mode;
     uint16_t sleepSeconds;
-    uint16_t standbySeconds;
     int8_t radioWakePin;
     uint8_t brightness;
 };
@@ -88,7 +83,7 @@ bool readPowerSettings(PowerSettings &settings)
         return false;
 
     settings = {{config.pwr_gpio, config.pwr_active}, config.pwr_en, config.pwr_mode,
-                config.pwr_sleep_interval, config.pwr_stanby_delay, config.rf_dio1_gpio,
+                config.pwr_sleep_interval, config.rf_dio1_gpio,
                 config.disp_brightness};
     return true;
 }
@@ -103,7 +98,6 @@ using fw::fsm::Outcome;
 // Owned by loopTask. Maintain the settings used to cut power until restoration.
 Machine machine(State::Awake, Event::Init, Reason::None, 0);
 PowerSettings parkedSettings{};
-bool retryAdmissionB = false;
 uint32_t lastRetryAttempt = 0;
 constexpr uint32_t retryMs = 1000;
 bool restoreClockPending = false;
@@ -240,10 +234,7 @@ void restorePower(const PowerSettings &current)
     delay(100);
     sensorInit(false);
 
-    StandByTick = millis() + (current.standbySeconds * 1000UL);
-    save_mode = false;
-    save_act = false;
-    retryAdmissionB = false;
+    fw::power::noteStandbyActivity();
     if (machine.state() == State::RestoreA && taskSensorHandle)
         vTaskResume(taskSensorHandle);
     dispatch(Event::RestoreResult);
@@ -253,6 +244,9 @@ void restorePower(const PowerSettings &current)
 
 void beginRestore(Event event, const PowerSettings &current)
 {
+    if ((event == Event::ForceA || event == Event::WakeCheckA) &&
+        !fw::power::closeWakeA(millis(), event == Event::ForceA))
+        return;
     if (dispatch(event) != Outcome::Changed)
         return;
     restoreClockPending = true;
@@ -262,24 +256,25 @@ void beginRestore(Event event, const PowerSettings &current)
     restorePower(current);
 }
 
-void deferWhileCharging(const PowerSettings &settings)
+void deferWhileCharging()
 {
 #if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
     if (PMU.isCharging())
-        StandByTick = millis() + (settings.standbySeconds * 1000UL);
-#else
-    (void)settings;
+        fw::power::noteStandbyActivity();
 #endif
 }
 
 void enterA(const PowerSettings &settings)
 {
-    if (dispatch(Event::EnterA) != Outcome::Changed)
+    if (!fw::power::tryParkA(settings.sleepSeconds * 1000UL))
+    {
+        dispatch(Event::EnterA, Reason::Activity);
         return;
+    }
+    // From the admission point onward, activity can wake this park.
+    dispatch(Event::EnterA);
     parkedSettings = settings;
-    save_mode = true;
     log_d("System to save mode A %d Sec", settings.sleepSeconds);
-    StandByTick = millis() + (settings.sleepSeconds * 1000UL);
     if (taskSensorHandle)
         vTaskSuspend(taskSensorHandle);
     PowerOff(settings.control);
@@ -299,6 +294,9 @@ Reason sleepB(PowerSettings &settings)
         return Reason::SettingsBusy;
     if (!settings.enabled || settings.mode != MODE_B)
         return Reason::ConfigChanged;
+    deferWhileCharging();
+    if (!fw::power::standbyDue(millis()))
+        return Reason::Activity;
     if (!txIdle())
         return Reason::TxBusy;
     if (taskNetworkHandle && !networkIdle.exchange(false))
@@ -310,6 +308,14 @@ Reason sleepB(PowerSettings &settings)
         networkIdle = true;
         return Reason::ManualSuspend;
     }
+    // Final admission point: activity serialized before this check can
+    // defer B. If the socket claim fails, the deadline and phase stay
+    // intact, including updates that arrived during the attempt.
+    if (!fw::power::standbyDue(millis()))
+    {
+        networkIdle = taskNetworkHandle != nullptr;
+        return Reason::Activity;
+    }
     if (!aprsClient.stopNetworkTask(taskNetworkHandle))
     {
         networkIdle = taskNetworkHandle != nullptr;
@@ -318,9 +324,8 @@ Reason sleepB(PowerSettings &settings)
 
     parkedSettings = settings;
     dispatch(Event::EnterB);
-    save_mode = true;
     log_d("System to light sleep Mode B %d Sec", settings.sleepSeconds);
-    StandByTick = millis() + (settings.sleepSeconds * 1000UL);
+    fw::power::noteStandbyActivity(settings.sleepSeconds * 1000UL);
     stopSensorTask();
 
     PowerOff(settings.control);
@@ -354,12 +359,32 @@ Reason sleepB(PowerSettings &settings)
     return Reason::None;
 }
 
-void sleepC(const PowerSettings &settings)
+void sleepC(PowerSettings &settings)
 {
     const fw::settings::Pause pause;
     if (!pause)
     {
         dispatch(Event::EnterC, Reason::PauseBusy);
+        return;
+    }
+    if (!readPowerSettings(settings))
+    {
+        dispatch(Event::EnterC, Reason::SettingsBusy);
+        return;
+    }
+    if (!settings.enabled || settings.mode != MODE_C)
+    {
+        dispatch(Event::EnterC, Reason::ConfigChanged);
+        return;
+    }
+    if (!txIdle())
+    {
+        dispatch(Event::EnterC, Reason::TxBusy);
+        return;
+    }
+    if (Sleep_Activate != ACTIVATE_OFF || !fw::power::standbyDue(millis()))
+    {
+        dispatch(Event::EnterC, Reason::Activity);
         return;
     }
     dispatch(Event::EnterC);
@@ -393,6 +418,20 @@ fw::power::Snapshot fw::power::lifecycleSnapshot()
     return machine.snapshot();
 }
 
+bool fw::power::isPowerSaving()
+{
+    switch (machine.state())
+    {
+    case State::ParkedA:
+    case State::SleepingB:
+    case State::RestoreA:
+    case State::RestoreB:
+        return true;
+    default:
+        return false;
+    }
+}
+
 void servicePowerLifecycle()
 {
     const bool batteryCut = lowBatteryCut();
@@ -417,8 +456,8 @@ void servicePowerLifecycle()
         {
             timeSleep = millis() + 1000;
             if (read)
-                deferWhileCharging(current);
-            if ((millis() > StandByTick) || save_act)
+                deferWhileCharging();
+            if (fw::power::wakeDueA(millis()))
             {
                 if (txIdle())
                     beginRestore(Event::WakeCheckA, current);
@@ -467,8 +506,6 @@ void servicePowerLifecycle()
         return;
     }
 
-    if (!settings.enabled || settings.mode != MODE_B)
-        retryAdmissionB = false;
     if (!settings.enabled)
         return;
 
@@ -480,8 +517,8 @@ void servicePowerLifecycle()
             dispatch(entry, Reason::BatteryCut);
             return;
         }
-        deferWhileCharging(settings);
-        if (!((millis() > StandByTick) || save_act || retryAdmissionB))
+        deferWhileCharging();
+        if (!fw::power::standbyDue(millis()))
             return;
         if (!txIdle())
         {
@@ -489,7 +526,6 @@ void servicePowerLifecycle()
             return;
         }
 
-        save_act = false;
         if (settings.mode == MODE_A)
             enterA(settings);
         else
@@ -497,7 +533,6 @@ void servicePowerLifecycle()
             const Reason reason = sleepB(settings);
             if (reason != Reason::None)
             {
-                retryAdmissionB = reason != Reason::ConfigChanged;
                 dispatch(Event::EnterB, reason);
                 return;
             }
@@ -508,7 +543,7 @@ void servicePowerLifecycle()
     }
     else if (settings.mode == MODE_C)
     {
-        if ((Sleep_Activate == ACTIVATE_OFF) && (millis() > StandByTick))
+        if ((Sleep_Activate == ACTIVATE_OFF) && fw::power::standbyDue(millis()))
         {
             if (txIdle())
                 sleepC(settings);

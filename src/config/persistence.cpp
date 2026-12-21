@@ -1,6 +1,7 @@
 #include "config_persistence.h"
 
 #include "config.h"
+#include "config/standby_delay.h"
 #include "config_paths.h"
 #include "save_slot.h"
 #include <esp_heap_caps.h>
@@ -77,7 +78,11 @@ bool initialize()
 Edit::Edit() : Edit(true)
 {
     if (locked_)
+    {
         ++editGeneration;
+        publishesStandby_ = true;
+        initialStandbySeconds_ = config.pwr_stanby_delay;
+    }
 }
 
 Edit::Edit(bool wait)
@@ -94,6 +99,8 @@ void Edit::unlock()
 {
     if (locked_)
     {
+        if (publishesStandby_ && config.pwr_stanby_delay != initialStandbySeconds_)
+            publishStandbyDelay(config.pwr_stanby_delay);
         if (xSemaphoreGive(dataMutex) != pdTRUE)
             std::abort();
         locked_ = false;
@@ -192,7 +199,10 @@ ReloadResult reload()
             return ReloadResult::Failed;
         if (editGeneration != generation)
             return ReloadResult::Busy;
+        const bool standbyChanged = config.pwr_stanby_delay != candidate->pwr_stanby_delay;
         config = *candidate;
+        if (standbyChanged)
+            publishStandbyDelay(config.pwr_stanby_delay);
         ++editGeneration;
     }
     return ReloadResult::Loaded;

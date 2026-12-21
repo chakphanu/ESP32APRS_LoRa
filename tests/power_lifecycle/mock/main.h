@@ -1,5 +1,8 @@
 #pragma once
 #include "config.h"
+#include "Arduino.h"
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 
 #define uS_TO_S_FACTOR 1000000
 #ifdef __XTENSA__

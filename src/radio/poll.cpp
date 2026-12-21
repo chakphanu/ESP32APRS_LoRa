@@ -1,8 +1,9 @@
 #include "main.h"
 #include <LibAPRSesp.h>
 #include "board/power_state.h"
+#include "app/power_activity.h"
 
-void taskAPRSPoll(void *pvParameters)
+void taskAPRSPoll(void *)
 {
     // esp_task_wdt_config_t twdt_config = {
     //     .timeout_ms = 10000,                             // 10 seconds
@@ -19,10 +20,7 @@ void taskAPRSPoll(void *pvParameters)
             // esp_task_wdt_reset();
             if (APRS_poll())
             {
-                // StandByTick += millis() + 10000;
-                StandByTick = millis() + (config.pwr_stanby_delay * 1000);
-                if (save_mode)
-                    save_act = true;
+                fw::power::noteActivity();
             }
         }
     }

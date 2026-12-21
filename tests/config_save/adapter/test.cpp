@@ -1,4 +1,5 @@
 #include "config_persistence.h"
+#include "config/standby_delay.h"
 #include "config.h"
 #include "save_slot.h"
 #include "esp_heap_caps.h"
@@ -180,6 +181,50 @@ static void testIdleContention()
     holder.join();
 }
 
+static void testPublishedStandby()
+{
+    assert(standbyDelayMs() == config.pwr_stanby_delay * 1000UL);
+    {
+        Edit edit;
+        assert(edit);
+        config.pwr_stanby_delay = 9999;
+        assert(standbyDelayMs() != 9999000UL);
+        edit.unlock();
+        assert(standbyDelayMs() == 9999000UL);
+    }
+    {
+        Edit edit;
+        assert(edit);
+        config.pwr_stanby_delay = 0;
+        writeBackend = [](const Configuration &snapshot) {
+            assert(snapshot.pwr_stanby_delay == 0);
+            assert(standbyDelayMs() == 0);
+            return false;
+        };
+        assert(!edit.save());
+        assert(standbyDelayMs() == 0);
+    }
+    // A producer that runs while an edit is held can still use the last
+    // published scalar, even when saving is paused or has failed.
+    {
+        Edit edit;
+        assert(edit);
+        config.pwr_stanby_delay = 60;
+        std::thread reader([] { assert(standbyDelayMs() == 0); });
+        reader.join();
+    }
+    assert(standbyDelayMs() == 60000);
+    const Pause pause;
+    assert(pause);
+    {
+        Edit edit;
+        assert(edit);
+        config.pwr_stanby_delay = 12;
+        assert(!edit.save());
+    }
+    assert(standbyDelayMs() == 12000);
+}
+
 static void testReadGeneration()
 {
     {
@@ -191,9 +236,11 @@ static void testReadGeneration()
         const Read read;
         assert(read && config.tx_timeslot == 800);
         candidate.tx_timeslot = 801;
+        candidate.pwr_stanby_delay = 8;
         return true;
     };
     assert(reload() == ReloadResult::Loaded);
+    assert(standbyDelayMs() == 8000);
     {
         const Read read;
         assert(read && config.tx_timeslot == 801);
@@ -204,10 +251,13 @@ static void testReadGeneration()
         Edit edit;
         assert(edit);
         config.tx_timeslot = 802;
+        config.pwr_stanby_delay = 30;
         candidate.tx_timeslot = 803;
+        candidate.pwr_stanby_delay = 11;
         return true;
     };
     assert(reload() == ReloadResult::Busy);
+    assert(standbyDelayMs() == 30000);
     {
         const Read read;
         assert(read && config.tx_timeslot == 802);
@@ -528,6 +578,9 @@ int main(int argc, char **argv)
 
     const bool unavailable = failInternal || mock::failMutex || mock::failCompletion;
     assert(initialize() == !unavailable);
+    config.pwr_stanby_delay = 60;
+    publishStandbyDelay(config.pwr_stanby_delay); // Boot publication after factory-reset check.
+    assert(standbyDelayMs() == 60000);
     constexpr size_t slotAlignment = alignof(SaveSlot<Configuration>);
     if (psramAllocations)
         assert(psramAlignment == slotAlignment);
@@ -544,8 +597,12 @@ int main(int argc, char **argv)
             Edit edit;
             assert(static_cast<bool>(edit) == !mock::failMutex);
             if (edit)
+            {
                 setRevision(1);
+                config.pwr_stanby_delay = 0;
+            }
             assert(!edit.save());
+            assert(standbyDelayMs() == (mock::failMutex ? 60000UL : 0UL));
         }
         assert(!save());
         service();
@@ -579,6 +636,7 @@ int main(int argc, char **argv)
         testRestartWhilePending(false);
         testRestartWhilePaused();
         assert(psramAllocations + internalAllocations == allocations);
+        testPublishedStandby();
         testReadGeneration();
         // Each reload allocates one candidate using the same allocator as
         // the initial slot (including the failed PSRAM attempt, if any).

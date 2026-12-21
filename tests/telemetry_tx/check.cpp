@@ -13,6 +13,7 @@
 #include "aprs/encoding.h"
 #include "aprs/tx_internal.h"
 #include "app/statistics.h"
+#include "app/power_activity.h"
 #include "board/power_state.h"
 #include "network/aprs_is.h"
 #include "NetworkUdp.h"
@@ -32,7 +33,6 @@ uint16_t tx_interval;
 int trkTlmInvCount, igateTlmInvCount, digiTlmInvCount;
 SensorData sen[SENSOR_NUMBER];
 uint8_t Sleep_Activate;
-unsigned long StandByTick;
 long timeSleep;
 float VBat;
 std::atomic<bool> ax25_stateTx{false};
@@ -160,7 +160,7 @@ static void reset(uint8_t mask, unsigned occupied = 0)
     status = statOld = {};
     status.dropCount = statOld.dropCount = 7;
     Sleep_Activate = ACTIVATE_TELEMETRY;
-    StandByTick = 0;
+    fw::power::setStandbyDeadline(0);
     nowMs += 1000;
     memset(slots, 0, sizeof(slots));
     socketMock = Socket{};
@@ -273,7 +273,7 @@ static void testBurst(uint8_t mask, unsigned occupied)
     CHECK(status.dropCount == 7);
     CHECK(systemTLM.ParmTimeout == before + 3600000);
     CHECK(systemTLM.TeleTimeout == before + 600000);
-    CHECK(StandByTick == before + 5000 && !(Sleep_Activate & ACTIVATE_TELEMETRY));
+    CHECK(fw::power::standbyDeadline() == before + 5000 && !(Sleep_Activate & ACTIVATE_TELEMETRY));
     expectQueued(mask, accepted, occupied);
     // A second scheduler iteration at the same time cannot create a new burst.
     tick();

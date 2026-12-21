@@ -2,6 +2,7 @@
 #include "main.h"
 #include "board/i2c.h"
 #include "board/power_state.h"
+#include "app/power_activity.h"
 #include "config_persistence.h"
 #include "driver.h"
 #include "queue_internal.h"
@@ -28,7 +29,7 @@ void msgBox(String msg)
 void serviceDisplay()
 {
     // Popup Display
-    if ((config.oled_enable == true) && (save_mode == false))
+    if ((config.oled_enable == true) && !fw::power::isPowerSaving())
     {
         if (hasRxDisplayPacket())
         {

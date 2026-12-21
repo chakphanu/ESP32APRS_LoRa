@@ -37,6 +37,7 @@ void checkFactoryResetButton(int BootReason)
 #include "aprs/beacon.h"
 #include "board/power.h"
 #include "board/power_state.h"
+#include "app/power_activity.h"
 #include "config_persistence.h"
 #include "network/wifi.h"
 
@@ -153,9 +154,7 @@ void serviceInput()
             }
             else
             {
-                StandByTick = millis() + (config.pwr_stanby_delay * 1000);
-                if (save_mode)
-                    save_act = true;
+                fw::power::noteActivity();
                 showDisp = true;
                 timeSec = timeHalfSec = millis();
 #ifdef ST7735_LED_K_Pin

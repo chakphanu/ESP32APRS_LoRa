@@ -1,5 +1,6 @@
 #pragma once
 void radioSleep();
+bool APRS_poll();
 
 class RadioRestoreGuard
 {

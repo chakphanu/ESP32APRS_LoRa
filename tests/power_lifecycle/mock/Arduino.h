@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <cstddef>
+#include <freertos/FreeRTOS.h>
 extern uint32_t now;
 inline uint32_t millis() { return now; }
 void delay(unsigned long ms);
