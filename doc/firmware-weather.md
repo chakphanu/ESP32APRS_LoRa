@@ -4,6 +4,8 @@
 
 แยก src/sensors/weather.cpp เดิมที่ c338ea3 โดยเทียบ output ของรายงาน
 และการเปลี่ยนสถานะในแต่ละรอบ ใช้ fixtures ที่ระบุเวลาและค่าตรวจวัดได้แน่นอน
+จากนั้นที่ `fb00571` และ `e793807` แยก advance ออกจาก project และให้รายงานทุกทาง
+อ่านจาก snapshot ของ sensor และ GNSS ชุดเดียวต่อรอบ ดู[การส่งข้อมูลข้าม task](sensor-weather-design.md)
 คงลำดับการแก้เรื่อง protocol ตาม 4.5 และการปรับ persisted config ตาม 4.8b
 
 ## ส่วนที่แยก
@@ -11,17 +13,21 @@
 | ส่วน | สิ่งที่เป็นเจ้าของ | ขอบเขตที่ไม่ควรข้าม |
 |---|---|---|
 | include/weather/data.h | WeatherData และ bit ของแต่ละ field | เป็นชนิดข้อมูลที่ใช้ได้ใน C++ มาตรฐาน |
-| src/weather/core.h และ fields.cpp | Source, Binding, การเลือก sample หรือ average และการประกอบค่าตามชนิด | อ่านข้อมูลที่ส่งเข้ามาภายในรอบเดียว ไม่เก็บ reference หลังคืนค่า |
-| src/weather/rain.cpp | กฎ delta, เวลา, ประวัติ 24 ชั่วโมงและยอดตั้งแต่เที่ยงคืน UTC | ใช้เวลาที่รับมา และพื้นที่ที่ผู้เรียกเป็นเจ้าของ |
+| include/weather/binding.h | Binding, Plan และ fieldCount 26 ช่อง | ข้อมูลธรรมดา ไม่อ่าน config |
+| include/weather/report.h | ReportPlan, ReportFrame และ API ของรอบ WX | taskAPRS เท่านั้นที่ใช้ frame |
+| include/weather/logger.h | LogCell และ logValue ตามกฎ logger เดิม | Sans-I/O ใช้โดย storage |
+| src/weather/core.h และ fields.cpp | readValue จาก Readings, advance, project, Summary และ Cycle | advance ครั้งเดียวต่อ cycle id ส่วน project ไม่เปลี่ยน state |
+| src/weather/rain.cpp | กฎ delta ตาม sourceEpoch, ประวัติ 24 ชั่วโมงและยอดตั้งแต่เที่ยงคืน UTC | ใช้เวลาที่รับมา และพื้นที่ที่ผู้เรียกเป็นเจ้าของ |
 | src/weather/aprs.cpp และ json.cpp | สร้าง payload ลง buffer ที่มี capacity พร้อมคืนความยาว | รับข้อมูลแบบ const ไม่อ่าน clock, config หรือบัส |
-| src/weather/csv.cpp | แปลงข้อความ MQTT เดิมเป็นค่าตัวเลขและข้อมูล WX | ไม่จัดคิวหรือพึ่ง Arduino String |
-| src/weather/adapter.cpp | อ่าน config, จับเวลา, เตรียมประวัติฝน, ถือ state ของสายรายงาน และเปิด API เดิม | คืนสิทธิ์ config ก่อนการจองหน่วยความจำและจัดข้อความ |
+| src/weather/csv.cpp | parseCsv แปลงข้อความ MQTT เดิมเป็นค่าตัวเลข | ไม่มีผู้เรียกใน production เหลือเฉพาะ test |
+| src/weather/adapter.cpp | History, Summary ล่าสุด, cycle id, ReportFrame, ที่เก็บฝน และ facade เดิม | ไม่ถือ settings guard ระหว่าง copyLatest, จอง หรือจัดข้อความ |
+| src/aprs/weather_report.cpp | จับ ReportPlan, เลือกตำแหน่ง, TNC2 header และรอบ MQTT average | ไม่มี String หรือ heap ในทางรายงาน |
 
 **แนวทาง abstraction** ใช้โครงสร้างข้อมูลและฟังก์ชันพารามิเตอร์ชัดเจน
 แทนการสร้าง service ต่อ transport หรือเพิ่ม virtual call ต่อ field
-core รับตัวเลือกช่องและมุมมองของ SensorData ที่เป็นชนิดข้อมูลธรรมดา
-ประวัติเป็น state ที่ส่งโดย reference จึงทดสอบหลายสถานีแยกกันได้
-ใน firmware มีผู้เรียกรายงานจาก taskAPRS ตัวแปลง CSV เดิมยังอยู่ใน csv.cpp แต่ไม่มีผู้เรียกใน src
+core รับ `SensorSnapshot` ที่คัดลอกแล้ว ประวัติเป็น state ที่ส่งโดย reference
+จึงทดสอบหลายสถานีแยกกันได้ ผู้เรียกใน firmware มีเพียง taskAPRS
+`getRawWx` กับ `getWxJson` เป็น facade แบบ project-only ที่ไม่มีผู้เรียกใน firmware
 คงส่วนประกอบ TNC2 และการส่ง MQTT ไว้ในชั้น APRS ตามเดิม
 
 ## หลักตรวจรับ
@@ -29,16 +35,13 @@ core รับตัวเลือกช่องและมุมมองข
 - เริ่มจากผลเดิมของทั้ง 26 field และลำดับที่สังเกตได้จริง ตรวจคาบ
   average, ค่าความดันเมื่อมีและไม่มีอุณหภูมิ, ลมกระโชกห้ารอบ, ฝน
   1,440 ช่องและช่วง 86,400 วินาที รวมกรณีจองประวัติไม่ได้
-- แยกความแตกต่างเดิมของรายงาน APRS กับ JSON คงกฎ WX mask,
-  การใช้ timestamp และการประกาศผลสู่ config ก่อนปรับ policy ภายหลัง
-- ถ้าค่าเดิมพึ่งตัวแปรที่ยังไม่ได้กำหนดหรือการอ่านเขียนผิดชนิด
-  ให้กำหนดผลที่สอดคล้องกับชนิดและบันทึกกรณีนั้นแยก
-  หาก target ต่างกันให้ทวนด้วย QEMU หรือ hardware ก่อนตัดสิน
+- คง reference ของ `collect` เดิมไว้ใน `tests/weather_core/legacy.*` เพื่อเทียบ byte
+  ของ APRS และ JSON กับเส้นทางใหม่ ความต่างที่ตั้งใจต้องจัดประเภทใน
+  [ผลตรวจ](benchmarks/phase5-snapshot-publication.md#oracle-และความต่างที่จัดประเภทแล้ว)
+- แยกความแตกต่างเดิมของรายงาน APRS, JSON และ logger คงกฎ WX mask,
+  การใช้ timestamp และกฎเลือกค่าของ logger ก่อนปรับ policy ภายหลัง
+- ทดสอบ Busy, Empty, ConfigChanged, render ซ้ำโดยไม่ advance, ข้อความยาวตามด้วยสั้น
+  ใน `frame.text` และฝนข้าม calibration กับขอบ interval
 - ตรวจ formatter โดยไม่มี Arduino และทดสอบ adapter กับ caller จริง
   ทวน release ทั้งหกบอร์ดและนับ heap, เวลา และ stack บน 1W แยกจากผลจำลอง
   ห้ามส่ง packet จริงในงานวัดนี้
-- งานนี้ไม่ย้ายเจ้าของ sen ทั้งระบบ การทำให้ผู้อ่านทุก domain
-  สอดคล้องกับ generation ของ worker อยู่ในขั้นทวนผู้ใช้ข้อมูล sensor
-
-[แบบเสนอการเผยแพร่ SensorSnapshot และการแยกรอบคำนวณออกจากการอ่าน](sensor-weather-design.md)
-อธิบายการส่งข้อมูลระหว่าง task ในขั้นถัดไปและงบ RAM เบื้องต้น

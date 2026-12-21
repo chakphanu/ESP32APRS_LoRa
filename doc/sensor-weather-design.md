@@ -1,210 +1,171 @@
-# ข้อเสนอการส่งข้อมูล Sensor → Weather → APRS และ MQTT
+# การส่งข้อมูล Sensor และ GNSS → Weather → APRS, MQTT และ log
 
-สถานะเป็นแบบเสนอเพื่อพิจารณา อ้างโค้ดที่ 0acc7a6
-[โครงสร้างที่ใช้จริง](firmware-weather.md) ยังใช้ Weather adapter อ่าน sen โดยตรง
-เอกสารนี้ไม่เปลี่ยน firmware, protocol, schedule หรือค่าที่บันทึกไว้
+สถานะเป็นแบบที่ใช้งานจริง ตรวจรวมที่ `2310bef` เทียบฐาน `9c38c23`
+ข้อเสนอเดิมที่ `0acc7a6` ถูกแทนด้วยเอกสารนี้ ขอบเขตไฟล์ของ weather ดูที่
+[ขอบเขตของ weather](firmware-weather.md) ผลวัดและการตรวจดูที่
+[ผลการเผยแพร่ snapshot ระยะ 5](benchmarks/phase5-snapshot-publication.md)
 
-## ข้อเสนอสำหรับ ESP32
+## ภาพรวม
 
-ใช้พื้นที่เก็บ **ค่าล่าสุดที่เผยแพร่แล้ว** หนึ่งชุด มีเจ้าของการเขียนรายเดียวในแต่ละช่วง
-ผู้อ่านขอสำเนาเมื่อถึงรอบของตนเอง ใช้ taskSensor และ taskAPRS ที่มีอยู่
-เริ่มโดยไม่เพิ่ม task, broker, queue ต่อผู้รับ หรือการเรียก callback จาก sensor ไปยัง network
+แต่ละข้อมูลมีผู้เขียนรายเดียวและที่เก็บ **ค่าล่าสุดที่เผยแพร่แล้ว** หนึ่งชุดใน `Latest<T>`
+ผู้อ่านคัดลอกเมื่อถึงรอบของตนเอง ไม่เพิ่ม task, broker, queue ต่อผู้รับ หรือ callback
+จาก sensor ไปยัง network
 
-Sensor ให้ข้อมูลตรวจวัดพร้อมหน่วยและเวลาตาม mapping ที่ยอมรับแล้ว
-Weather เป็นผู้ใช้ข้อมูลที่ต้องรักษาประวัติของตัวเอง ส่วน APRS กับ MQTT
-รับผิดชอบว่าต้องเลือกมุมมองไหน จัดรูปอย่างไร และส่งเมื่อไร
+- taskSensor เป็นเจ้าของแถว `sen[]` ซึ่งประกาศเฉพาะใน `src/sensors/row_table.h`
+  แล้วเผยแพร่ `fw::sensor::SensorSnapshot` (`include/sensors/snapshot.h`)
+- taskGPS เป็นเจ้าของ TinyGPS++ (`gps` ประกาศเฉพาะใน `src/gnss/parser.h`)
+  แล้วเผยแพร่ `PositionData` (`include/position/data.h`, `include/position/gnss.h`)
+- taskAPRS เป็นเจ้าของรอบ WX, ประวัติฝนกับ gust และ `ReportFrame`
+  (`include/weather/report.h`, `src/weather/adapter.cpp`)
 
 ~~~mermaid
 flowchart LR
     subgraph S["taskSensor"]
-        D["Drivers / bus leases"] --> C["SensorCore"]
-        C --> R["Private working rows"]
+        C["SensorCore + rows"] -->|publish| L[("Latest SensorSnapshot")]
     end
-    R -->|commit| L[("Latest SensorSnapshot")]
-    L -->|copy| W
-    L -->|copy| O["Web / display / telemetry"]
+    subgraph G["taskGPS"]
+        T["TinyGPS++"] -->|publish| P[("Latest PositionData")]
+    end
     subgraph A["taskAPRS"]
-        W["Weather adapter"] -->|one cycle| H["Weather history"]
-        W --> F["Weather frame"]
-        H -->|summary| F
-        F --> P["APRS WX formatter"]
-        F --> J["JSON formatter"]
-        F --> G["WX log adapter"]
+        R["ReportPlan (one Read guard)"] --> F["ReportFrame"]
+        L -->|copyLatest| F
+        P -->|capturePosition| F
+        F -->|advance once| H["History + Summary"]
+        H --> V["project"]
+        F --> V
+        V --> X["APRS WX"]
+        V --> J["MQTT JSON"]
+        F --> W["logWeather"]
     end
-    P --> Q["Existing TX queue"]
-    J --> M["MQTT owner"]
-    G --> SD["Storage"]
+    L -->|copy| O["Web / display / telemetry / role logs"]
+    P -->|copy| U["UI / tracker / IGate / Digi / BUOY"]
 ~~~
-
-ลูกศร commit หมายถึงประกาศข้อมูลที่เสร็จแล้ว ลูกศร copy หมายถึงผู้อ่านดึงเมื่อพร้อม
-ถ้าภายหลังต้องมีการแจ้งเตือน ให้ notification บอกเพียงว่าข้อมูลอาจเปลี่ยน
-ผู้รับยังต้องอ่าน snapshot ใหม่ ไม่ส่ง pointer ของแถวที่กำลังถูกเขียน
 
 ## ยกตัวอย่างหนึ่งรอบ
 
 สถานีใช้ช่อง 3 วัดอุณหภูมิ ช่อง 4 วัดความชื้น และช่อง 7 เก็บยอดฝนสะสม
-ก่อนหน้านี้ Weather เห็นยอด 12.0 mm เมื่อเริ่มรอบใหม่ยอดเป็น 12.6 mm
+รอบก่อน Weather เห็นยอด 12.0 mm รอบนี้ยอดเป็น 12.6 mm
 
 | เหตุการณ์ | ผู้ทำงาน | สิ่งที่เปลี่ยน |
 |---|---|---|
-| ตัววัดอุณหภูมิและความชื้นตอบกลับใน transaction เดียว | Sensor | ประกาศสองแถวพร้อมกันเป็น revision 41 |
-| ตัวนับฝนพร้อม | Sensor | ประกาศ revision 42 ช่อง 7 เป็น 12.6 mm ส่วนแถวอื่นคงเวลาวัดเดิม |
-| ถึงรอบ WX เลข 80 | Weather | อ่าน revision 42 ครั้งเดียว เพิ่มฝน 0.6 mm และเลื่อนหน้าต่าง gust ครั้งเดียว |
-| สร้างรายงาน APRS และ JSON แล้วบันทึก log | ผู้จัดรูปสามราย | อ่านข้อมูลรอบ 80 ชุดเดียวกัน เลือก sample หรือ average และรูปแบบของตน |
-| Web เปิดดูซ้ำ หรือ APRS ต้องส่งใหม่ | Web หรือ TX | ไม่เลื่อนประวัติและไม่เพิ่มฝนอีกรอบ |
-| มีข้อมูลใหม่ระหว่างจัดข้อความ | Sensor | ประกาศ revision 43 โดยไม่เปลี่ยนค่าที่กำลังใช้ในรอบ 80 |
+| อุณหภูมิและความชื้นตอบใน transaction เดียว | Sensor | ประกาศสองแถวพร้อมกันเป็น revision 41 |
+| ตัวนับฝนพร้อม | Sensor | ประกาศ revision 42 ช่อง 7 เป็น 12.6 mm แถวอื่นคงเวลาวัดเดิม |
+| ถึงรอบ WX | taskAPRS | จับ plan ใต้ `Read` ครั้งเดียว ปล่อย guard แล้ว `copyLatest` ได้ revision 42 |
+| เลื่อนประวัติ | Weather | `advance` ครั้งเดียว เพิ่มฝน 0.6 mm และเลื่อนหน้าต่าง gust |
+| สร้าง APRS, MQTT sample และ log | ผู้จัดรูปสามราย | ใช้ frame เดียวกัน เลือก sample หรือ average ตามกฎของตน |
+| JSON average ทุก 600 s หรือ render ซ้ำ | taskAPRS | ใช้ `project` อย่างเดียว ไม่เลื่อนประวัติและไม่นับฝนซ้ำ |
+| มีข้อมูลใหม่ระหว่างจัดข้อความ | Sensor | ประกาศ revision 43 โดยไม่เปลี่ยนค่าใน frame ของรอบนี้ |
 
 revision เดียวกันแปลว่าเป็นภาพที่ประกาศพร้อมกัน แต่ละแถวอาจวัดคนละเวลา
-เช่น อุณหภูมิทุก 5 s และแบตเตอรี่ทุก 60 s จึงต้องเก็บเวลารายแถว
-ถ้าข้าม revision บางชุดแล้วยอดฝนเพิ่มจาก 12.6 เป็น 13.2 mm ในแหล่งเดิม
-ยังคิด delta ได้ 0.6 mm แต่จะระบุไม่ได้ว่าตกในนาทีไหนหากไม่มีข้อมูลช่วงย่อย
+จึงเก็บเวลารายแถวใน `Observation`
 
-## ขอบเขตการเขียนและการอ่าน
+## เจ้าของและขอบเขต
 
-| เจ้าของ | เขียนได้ | ขอบเขตที่ผู้อื่นใช้ |
+| เจ้าของ | เขียนได้ | ผู้อื่นใช้อย่างไร |
 |---|---|---|
-| Sensor worker | raw input, calibration, sum, counter, deadline, sample, average, validity | อ่านค่าที่ประกาศแล้วเท่านั้น |
-| Sensor publication adapter | snapshot ที่ commit แล้วและ revision | คัดลอกทั้งชุดหรือเฉพาะแถวตาม mask |
-| Weather owner ใน taskAPRS | cycle, ตัวผูกช่องที่ใช้จริงและประวัติฝนกับ gust | สรุปรอบ WX และมุมมองเฉพาะรายงาน |
-| APRS adapter | ตำแหน่ง, timestamp ของ object, หน่วยและสัญลักษณ์ของ APRS, TNC2 | คิวเดิมเป็นเจ้าของผลที่ส่งต่อแล้ว |
-| MQTT adapter | topic, การเลือก sample/average, รูปแบบ JSON | ส่งผ่านผู้ถือ MQTT client ตามแผน network |
-| Web, จอ, telemetry และ logger | buffer ผลลัพธ์ของตัวเอง | อ่าน snapshot แล้วคืนสิทธิ์ก่อนทำ I/O |
+| Sensor worker | raw input, calibration, sum, counter, sample, average, validity | อ่าน `SensorSnapshot` หรือ `SampleSnapshot` ที่ประกาศแล้ว |
+| GNSS task | parser, `locationSeq`, อายุ fix และ validity bits | อ่าน `PositionData` ผ่าน `copyLatest` หรือ `capturePosition` |
+| Weather ใน taskAPRS | cycle id, `History`, `Summary`, `ReportFrame` | ไม่มีผู้อื่นเขียน frame |
+| APRS adapter | TNC2 header, object, timestamp, การส่งเข้าคิว | คิว TX เป็นเจ้าของสำเนาหลังส่งต่อ |
+| MQTT และ logger | topic, รูปแบบ JSON, คอลัมน์ CSV | อ่านจาก frame หรือ snapshot แล้วคืนสิทธิ์ก่อนทำ I/O |
+| Web, จอ และ telemetry | buffer ผลลัพธ์ของตัวเอง | คัดลอก snapshot ใหม่ทุกครั้งที่ render ไม่เก็บค่าข้ามเฟรม |
 
-**ข้อยกเว้นที่ต้องรักษา** เมื่อ worker ยืนยันการพักแล้วหรือหยุดอยู่
-loop เป็นผู้ถือสิทธิ์ชั่วคราวเพื่อ invalidate ก่อนปลุกตาม src/sensors/worker.cpp
-ต้องประกาศสถานะ invalid ผ่านช่องทางเดียวกันก่อนส่งมอบสิทธิ์คืนให้ worker
-ISR ของ pulse ยังแตะเฉพาะ counter ที่มีอยู่ ไม่เรียก Weather หรือ mutex ของ snapshot
+ข้อยกเว้นเดิมยังอยู่ หลัง worker ที่พักแล้วถูกลบ loop ถอน snapshot ด้วย
+`withdrawSnapshots()` ผู้อ่านจึงได้ `Empty` จนกว่าจะมีผลใหม่ ISR ของ pulse แตะเฉพาะ counter ไม่เรียก Weather หรือ mutex
 
-## ข้อมูลและ API ที่เสนอ
+## API ที่ใช้จริง
 
-ตัวอย่าง C++ นี้เป็นสัญญาประกอบการออกแบบ ชื่อ API ยังไม่มีใน firmware
+| สัญญา | ตำแหน่ง | หน้าที่ |
+|---|---|---|
+| `Latest<T>` | `include/rtos/latest.h` | static FreeRTOS mutex หนึ่งตัวต่อเจ้าของ ช่องเดียว ผู้อ่านเลือกเวลารอได้ |
+| `ReadStatus { Ok, Empty, Busy, ConfigChanged }`, `Snapshot<T>` | `include/core/snapshot.h` | ค่าพร้อม revision และ `publishedMs` |
+| `copyLatest`, `copySamples`, `requestedInputsVersion` | `include/sensors/snapshot.h` | สำเนาทั้งชุดหรือแบบย่อ ตรวจ `inputsVersion` |
+| `capturePosition`, `captureFixQuality`, `kPositionReadWaitTicks = 2` | `include/position/gnss.h` | รอไม่เกินสอง tick แล้วคืน Busy |
+| `LocationCursor` | `include/position/data.h` | ผู้อ่านถือ `locationSeq` ที่เห็นล่าสุดเอง |
+| `ReportPlan`, `ReportFrame`, `readSensors`, `advanceCycle`, `renderAprs`, `renderJson` | `include/weather/report.h` | รอบ WX ของ taskAPRS |
+| `advance`, `project`, `Summary`, `Cycle` | `src/weather/core.h` | Sans-I/O ทดสอบบน host |
+| `logValue` | `include/weather/logger.h` | กฎเลือกค่าของ logger เดิม |
 
-~~~cpp
-struct Observation {
-    double sample;
-    double average;
-    uint32_t sampledMs;
-    uint32_t averagedMs;
-    uint32_t sampleSeq;
-    uint32_t sourceEpoch;
-};
+ขนาดบนเป้าหมายที่วัดได้ `Readings` 328 B, `SensorSnapshot` 336 B, `Samples` 96 B
+และ `PositionData` 64 B
 
-struct SensorSnapshot {
-    Observation rows[SENSOR_NUMBER];
-    uint32_t inputsVersion;
-    uint32_t revision;
-    uint32_t publishedMs;
-    uint16_t visible;
-    uint16_t averaged;
-};
+## หนึ่งรอบ WX
 
-enum class ReadStatus { Ok, Empty, Busy, ConfigChanged };
-ReadStatus copyLatest(SensorSnapshot &out, uint32_t expectedInputsVersion);
+1. **จับ plan** `captureWeatherPlan` ถือ `fw::settings::Read` ครั้งเดียว คัดลอก binding 26 ช่อง,
+   `requestedInputsVersion()`, `wx_interval`, ตำแหน่งคงที่, mycall/ssid/path, comment, object,
+   timestamp, ช่องทางส่ง, MQTT, `LOG_WX` และคอลัมน์ของ logger ถ้า `Read` ล้มเหลวขณะ
+   `editsAvailable()` ให้ข้ามรอบและลองใหม่ใน 10 s
+2. **ปล่อย guard ก่อนทุกอย่าง** `copyLatest`, `time()`, การจอง, การจัดข้อความ และ I/O
+   ทำหลังปล่อย `Read` ถ้า `wx_flage` หรือ `wx_timestamp` ที่บันทึกไว้ไม่ตรง จึงขอ `Edit`
+   แยกหนึ่งครั้ง รายงานใช้ค่าจาก plan จึงไม่ขึ้นกับลำดับการเขียน
+3. **อ่าน sensor** `readSensors` คัดลอกลง frame เฉพาะ `Ok` ที่ version ตรงกับ plan
+4. **เลือกตำแหน่ง** ตำแหน่งคงที่ใช้ค่าจาก plan โหมด GNSS ใช้ `capturePosition`
+   ความสูงเปลี่ยนเมื่อ SAT > 5 และ HDOP < 5 จาก publication เดียวกันเท่านั้น
+5. **เลื่อนประวัติ** `advanceCycle` สร้าง `Cycle{++id, time(), utcDay, rainStorage()}`
+   แล้วเรียก `advance` ครั้งเดียว id ซ้ำหรือ id 0 ไม่เปลี่ยน state
+6. **render** `formatWeatherReport` เขียน TNC2 ลง `frame.text[500]` ด้วยตัวต่อที่มีขอบเขต
+   ถ้าเกินความจุคืนความยาว 0 จากนั้น logger ใช้ frame เดียวกัน และ MQTT sample
+   render ทับ `frame.text` เดิม
 
-struct WeatherCycle {
-    uint32_t id;
-    int64_t utc;
-    int utcDay;
-};
+รอบ MQTT average ทุก 600 s จับ plan และ snapshot ของตนเอง แล้วใช้ `renderJson(average)`
+อย่างเดียว ไม่เรียก `advance`
 
-bool advance(WeatherHistory &state, const WeatherCycle &cycle,
-             const SensorSnapshot &input, const WeatherPlan &plan);
-void project(const SensorSnapshot &input, const WeatherPlan &plan,
-             const WindowSummary &summary, Report view, WeatherData &out);
+## สถานะการอ่านและการลองใหม่
+
+| สถานะ | ผล |
+|---|---|
+| `Ok` และแถว valid | ใช้เป็นข้อมูลใหม่ |
+| `Empty`, `Busy` | ไม่เลื่อนประวัติ ไม่ render ไม่บันทึก ลองใหม่ใน 10 s |
+| `ConfigChanged` หรือ version ไม่ตรง | เหมือน Busy และจับ plan ใหม่รอบถัดไป ไม่ผสมหน่วยใหม่กับ sample เก่า |
+| GNSS `Busy`, `Empty` หรือไม่มี fix | ไม่ส่ง APRS ไม่บันทึก ไม่เลื่อนประวัติ ลองใหม่ใน 10 s ไม่ใช้พิกัดเก่า |
+| จองประวัติฝนไม่ได้ | ไม่นับฝนรอบนั้น แล้วลองจองใหม่ |
+
+การอ่านที่ถูกปฏิเสธไม่แตะ frame เดิม ทุกครั้งที่ลองใหม่เป็นรอบใหม่ที่จับ plan และ snapshot ใหม่
+
+## ฝนและลมกระโชก
+
+- ฝนผูกกับ `sourceEpoch` ของแถว ถ้าช่องหรือ epoch เปลี่ยน ให้ตั้งฐานใหม่เฉพาะแถวนั้นจาก
+  ค่าที่ valid ครั้งแรก ไม่นับก้าวกระโดดนั้น และคงประวัติ 1,440 ช่องกับยอดตั้งแต่เที่ยงคืน
+- epoch เดิมคงฐานเดิม ยอดสะสมที่ผู้ผลิตเก็บข้าม calibration จึงนับเฉพาะ pulse ใหม่
+- แหล่งแรกหลังเริ่ม `History` ใหม่นับจาก 0 ตามกฎเดิม
+- `advance` ไม่ใช้ `wx_interval` จึงไม่นับยอดสะสมซ้ำที่ขอบช่วง ฟิลด์ `r` ยังเป็นค่าแถวดิบ
+- gust คือค่าสูงสุดห้ารอบที่ advance จริง รอบที่ Busy และการ render ไม่นับ
+- `project` แสดง gust และฝนจาก `Summary` เมื่อ `summary.matches(input)` เท่านั้น
+  และ clamp ความชื้น 99 เฉพาะมุมมอง APRS
+
+## Logger
+
+`logWeather(const WeatherLog&)` ใช้ frame เดียวกับรายงาน และเลือกค่าด้วย `logValue`
+ซึ่งคงกฎเดิมของ logger โดยตั้งใจ
+
+~~~text
+sample  if (binding.average && averagerate <= samplerate) || !hasAverage(row)
+average otherwise, including when binding.average is false
 ~~~
 
-- inputsVersion มาจากเจ้าของ config เฉพาะการเปลี่ยนข้อมูลที่เกี่ยวกับ sensor
-  เช่น ช่อง บัส สมการ หน่วย และช่วงเฉลี่ย Worker เลือก version นี้พร้อม input ที่ยอมรับ
-  การเขียน wx_flage และการอ่าน Web ไม่ควรทำให้ version นี้เปลี่ยน
-  ไม่ใช้ generation ของ ticket ใน SensorCore เป็นตัวแทน version ของ config ทุกชนิด
-- revision เปลี่ยนเมื่อประกาศผล transaction หรือ invalidate
-  sampleSeq ของแถวเปลี่ยนเฉพาะเมื่อแถวนั้นได้ sample ใหม่
-  จึงแยกการวัดซ้ำที่ได้ค่าเท่ากันออกจากการอ่านผลเดิมซ้ำได้
-- sourceEpoch บอกความต่อเนื่องของแหล่งวัด เปลี่ยนเมื่อเปลี่ยนต้นทางหรือยอดเริ่มนับใหม่
-  ถ้าผู้ผลิตเก็บยอดฝนเดิมไว้หลังเปลี่ยน calibration ให้รักษาความต่อเนื่องตามกฎเดิม
-  การเปลี่ยน sensor คนละช่องไม่ควรล้างประวัติฝนที่ยังใช้ได้
-- WeatherPlan มี mappingVersion ของตัวเองพร้อม inputsVersion ที่คาดไว้
-  สร้างจากการอ่าน config เพียงครั้งเดียวต่อรอบ ถ้า source ของ rain หรือ gust เปลี่ยน
-  เริ่มฐานของ field ที่เปลี่ยนใหม่โดยไม่ล้างประวัติ field อื่น
-- ยึด sample และ average แบบ double ตามโค้ดเดิม ให้แต่ละ formatter แปลงหน่วยท้ายทาง
-  ไม่เก็บค่าที่ clamp เป็น 99 สำหรับ APRS เป็นความชื้นต้นทางของ JSON หรือ log
+กฎนี้ต่างจาก APRS และ JSON แต่เป็นงานย้ายโครงสร้าง ไม่ใช่การแก้ behavior
+log ของ tracker, IGate และ Digi ใช้ `copyLatest` กับกฎ `*_tlm_avg` เดิม
+(เลือก average เมื่อ `averagedMs > 0`) ถ้า snapshot ไม่พร้อมจะเขียน `0.00` ตาม HEAD เดิม ถ้า `Read` ไม่ว่างจะใช้สำเนา plan
+ล่าสุดของไฟล์นั้น (3 x 112 B ใน `.bss`)
 
-## การ commit ข้าม task
+## ความต่างจาก HEAD เดิมที่ตั้งใจ
 
-1. ใช้ SensorCore และแถวทำงานเดิมระหว่างเริ่ม I/O และลงผลรายแถว
-   หลัง finishRead ยอมรับ ticket ให้เผยแพร่ผลที่ลงสำเร็จและสถานะที่เกี่ยวข้องพร้อมกัน
-   แถวที่วัดไม่สำเร็จยังคงค่าและเวลาเดิมตามนโยบาย retry
-   อย่าใช้ผล success ของ trigger ตัดสินว่าแถวอื่นได้รับข้อมูลหรือไม่
-2. ใช้ static FreeRTOS mutex หนึ่งตัวใน adapter กับ RAII ช่วงคัดลอกสั้น ๆ
-   ไม่มี mutex ในฟังก์ชันคำนวณหรือ ISR และไม่มีการถือ settings lock ซ้อนกับ snapshot lock
-   จองที่เก็บก่อนเริ่ม task ไม่จอง heap ตอนอ่านหรือ publish
-3. ให้ผู้อ่านใช้ try-lock แล้วจัดการ Busy ตามงาน เช่น Web ส่งค่าที่ถืออยู่พร้อมอายุ
-   หรือรอรอบถัดไป ถ้า writer พลาดการขอสิทธิ์ให้รวมรายการแถวที่เปลี่ยนไว้รอ publish
-   ไม่ยืนยันการ invalidate ก่อน wake จนสถานะใหม่พร้อมอ่าน
-   ต้องทวนเวลารอสูงสุดและการไม่อดสิทธิ์ของ writer ก่อนนำไปใช้
-4. คัดลอกแล้วคืน lock ก่อนคำนวณ pressure, จัดข้อความ, เขียน SD หรือส่ง network
-   ถ้า inputsVersion ไม่ตรง ให้ลองเมื่อ worker รับค่าใหม่แล้ว
-   ห้ามเอาค่าเก่าไปแสดงพร้อมหน่วยใหม่ และไม่แทนความไม่พร้อมด้วยเลขศูนย์
-5. ไม่ส่ง reference เข้า snapshot ที่ writer แก้ได้ การสลับ pointer A/B อย่างเดียว
-   ยังไม่กำหนดว่าเมื่อไร writer กลับมาใช้ช่องเดิมได้
-   ถ้าต้องถือข้าม task นาน ให้ส่งสำเนาที่มีเจ้าของชัดเจน
+- `getCSV2Wx` และ `src/weather/csv_adapter.cpp` ถูกลบ `getRawWx` กับ `getWxJson` เหลือเป็น
+  facade แบบ project-only ที่ไม่มีผู้เรียกใน firmware ส่วน `getSensor` และ global
+  `WeatherData weather` ถูกลบ
+- รอบที่ snapshot ไม่พร้อมไม่ส่ง MQTT sample จาก `sen[]` เหมือนเดิม
+- Mode B ตื่นแล้วได้ `Empty` จะลองใหม่ใน 10 s แทนการรายงานจากแถวเก่า
+- รอบ MQTT average บังคับ `wx_timestamp` ของ object เช่นเดียวกับรายงาน APRS
+- แถว SAT/HDOP ไม่ถูก sample ก่อน GNSS เผยแพร่ครั้งแรก แทนค่า 0
+- ตัด calloc ของ TNC2 header ทำให้กรณีจองไม่ได้ได้ header เต็ม
+- settings ไม่ว่างเมื่อมี mutex จะข้ามรอบ แทนการรายงานด้วย flags เดิม
 
-## การเดินเวลาของ Weather
+รายการเทียบกับ oracle weather 80 กรณีอยู่ใน[บันทึกผล](benchmarks/phase5-snapshot-publication.md#oracle-และความต่างที่จัดประเภทแล้ว)
 
-- คงการเรียกจริงที่ taskAPRS ช่วงแรก ใช้จุดที่สร้าง WX รอบตามกำหนดเป็นผู้สร้าง cycle
-  และให้ advance ทำงานได้ครั้งเดียวต่อ cycle ก่อนแยกทาง format และส่ง
-  การ render ซ้ำ การส่งซ้ำ หรือการอ่าน JSON average รอบ 600 s ไม่เรียก advance
-- ในรอบเดียว ให้เก็บ snapshot, plan และสรุปหน้าต่างไว้กับเจ้าของจนสร้างทุกผลลัพธ์เสร็จ
-  project เลือก APRS, JSON sample, JSON average หรือมุมมอง logger
-  ส่ง WeatherData ที่ใช้ชั่วคราวให้ formatter โดย const reference
-  ถ้ารอบ JSON มาถึงต่างเวลาให้อ่านค่าล่าสุดและใช้เพียง summary ที่แหล่งยังตรงกัน
-  ไม่ดึง snapshot ใหม่ตรงกลางการสร้างข้อความชุดเดียวกัน
-- ฝนใช้ยอดสะสมของแหล่งเดิมและคำนวณผลต่างครั้งเดียว
-  ถ้าต้องรักษาเหตุการณ์ทุกช่วงเวลา ต้องเก็บ time bucket หรือ event ครบตามความละเอียดนั้น
-  snapshot ล่าสุดเพียงอย่างเดียวรับประกันรายละเอียดนั้นไม่ได้
-- ลมกระโชกในโค้ดปัจจุบันใช้ค่าสูงสุดห้ารอบ ไม่ได้วัดทุกตัวอย่างในห้านาที
-  ประวัติฝน 1,440 ช่องอาจครอบคลุมน้อยกว่า 24 ชั่วโมงหากบันทึกถี่กว่าหนึ่งนาที
-  การเปลี่ยนเป็นหน้าต่างเวลาจริงต้องกำหนดวิธีรวมข้อมูลและตรวจหน่วยแยกจากงานย้าย
-- ใช้ monotonic time แบบลบ unsigned สำหรับอายุภายใน boot และ UTC สำหรับขอบวัน
-  ต้องกำหนดการเปิดเครื่องใหม่ การเลื่อนเวลา และการข้ามวันเมื่อนาฬิกาปรับย้อน
-  ก่อนเปลี่ยนกฎสะสมที่มีอยู่
+## งานที่ยังเปิด
 
-## ขนาดและต้นทุน
-
-**MEASURED** คอมไพล์เฉพาะโครงข้อมูลตัวอย่างด้วย flags ของ target ทั้งหก
-ที่ใช้ทวน firmware ตรวจขนาด symbol จาก object ของ GCC 13.2 และ 14.2
-ได้ขนาดเหมือนกันบน S3, ESP32 รุ่นดั้งเดิม และ C3
-
-| รายการ | ไบต์ | อายุ |
-|---|---:|---|
-| SensorData เดิม 10 แถว | 480 | เก็บไว้เป็น working rows ระหว่างย้าย |
-| Observation 1 แถว | 32 | อยู่ใน SensorSnapshot |
-| SensorSnapshot สำหรับ 10 แถว | 336 | เก็บหนึ่งชุดที่ผู้ผลิต ใช้อีกหนึ่งชุดที่ taskAPRS หากอ่านครบ |
-| WeatherPlan ตัวอย่าง | 64 | 26 คู่ channel/average, version สองค่าและ interval |
-| WindowSummary ตัวอย่าง | 20 | gust, rain สามช่วง และ cycle id |
-| WeatherData ปัจจุบัน | 100 | ใช้ซ้ำได้เมื่อสร้างรายงานเรียงกัน |
-
-**INFERRED** หากกันที่ไว้ถาวรให้ publisher และ taskAPRS คนละชุด
-ต้องเผื่อ 672 B เพิ่มจาก working rows เดิมสำหรับ snapshot สองชุด
-ยังไม่รวม mutex, metadata ของเจ้าของ, plan, summary, alignment ของส่วนรวม
-และสำเนาของผู้ใช้อื่น ห้ามนำ 336 ไปลบจาก 480 แล้วสรุปว่าคืน RAM ได้
-ผู้อ่านที่ต้องการเพียงช่องเดียวอาจขอเฉพาะช่องเดียว
-ไม่ต้องคัดลอกประวัติฝน 11,520 B หรือ Configuration เต็มชุดไปให้ผู้รับ
-
-## ลำดับย้ายที่แนะนำ
-
-1. เพิ่ม copyLatest ใน sensor adapter และทดสอบกับผู้เขียนจริงก่อนเปิดทางผู้ใช้
-   จุดตั้งต้นคือ src/sensors/core.cpp, worker.cpp และ rows.cpp
-2. ให้ src/weather/adapter.cpp อ่านผ่าน API เดียวกัน แล้วแยก advance กับ project
-   ใน src/weather/fields.cpp และ rain.cpp เก็บทางเดิมเทียบ byte และเวลาในชุดทดสอบ
-3. ให้ APRS กับ JSON ใช้ข้อมูลรอบเดียวกัน ทวน logWeather ใน src/storage/log.cpp
-   ซึ่งปัจจุบันเลือก average ด้วยเงื่อนไขต่างออกไป อย่าปรับนโยบายเงียบ ๆ
-4. ย้าย Web, จอ และ telemetry ทีละผู้ใช้ แล้วปิดการเข้าถึง sen จากภายนอกเมื่อไม่มีผู้เรียก
-   หากต้องการแจ้งเตือนจึงประเมิน task notification เพิ่มจากผลวัด
-
-**เกณฑ์ตรวจรับ** ทวนเมื่ออัปเดตสองแถวพร้อมกันและเมื่อสำเร็จแถวเดียว เปลี่ยน config
-ระหว่างรายงาน ปลุกแล้วอ่านก่อน sample ใหม่ อ่านหลายครั้งในเวลาเดียวกัน
-และส่งซ้ำหลังคิวไม่ว่าง ตรวจว่าไม่เกิดการนับฝนซ้ำ ไม่มีประวัติข้ามแหล่ง
-ไม่เปลี่ยนลำดับข้อมูลหรือสร้าง allocation ต่อรอบ วัด p50/p95 เวลาถือ lock
-และเวลารวมต่อรายงานพร้อม stack watermark, largest block และ deadline บนบอร์ด
-ใช้ [ผล weather เดิม](benchmarks/phase4-weather.md) เป็นฐานเทียบรายส่วน
+- `src/weather/csv.cpp` `parseCsv` ไม่มีผู้เรียกใน production เหลือเฉพาะ test ต้องตัดสินว่าเก็บหรือลบ
+- topic ของ MQTT sample ยังอ่าน `config.mqtt_topic` โดยไม่ถือ guard ตาม HEAD
+- ค่า SAT/HDOP ดิบยังใช้ใน `weather_report.cpp` และผู้ใช้อื่นโดยไม่ตรวจ `qualityValid`
+  การเปลี่ยนจะกระทบ wire และ log จึงต้องตัดสินรายจุด
+- stack high-water, เวลา และ heap ของรอบจริง REQUIRES HARDWARE MEASUREMENT
