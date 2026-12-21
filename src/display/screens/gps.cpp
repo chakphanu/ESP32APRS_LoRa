@@ -1,8 +1,7 @@
 #if defined OLED || defined ST7735_160x80
 #include <Arduino.h>
-#include "gnss/task.h"
-#include "gnss/quality.h"
-#include <TinyGPS++.h>
+#include "position/gnss.h"
+#include "position/ui.h"
 #include "aprs/beacon.h"
 #include "parse_aprs.h"
 #include "../compass.h"
@@ -10,8 +9,49 @@
 #include "../fonts.h"
 #include "../ui.h"
 
+using fw::position::kUiUnavailable;
+
+// Format one GNSS value, or "--" when this frame's read cannot supply it.
+static String uiValue(bool shown, double value, unsigned int decimals, const char *unit = "")
+{
+    if (!shown)
+        return String(kUiUnavailable);
+    return String(value, decimals) + unit;
+}
+
+#ifndef SSD1306_72x40
+static String uiDate(bool shown, const fw::position::PositionData &gnss)
+{
+    if (!shown)
+        return String(kUiUnavailable);
+    return String(gnss.day(), DEC) + "/" + String(gnss.month(), DEC) + "/" + String(gnss.year(), DEC);
+}
+
+static String uiTime(bool shown, const fw::position::PositionData &gnss)
+{
+    if (!shown)
+        return String(kUiUnavailable);
+    return String(gnss.hour(), DEC) + ":" + String(gnss.minute(), DEC) + ":" + String(gnss.second(), DEC) + "z";
+}
+
+static void printSatellites(bool shown, const fw::position::PositionData &gnss)
+{
+    if (shown)
+        display.print(gnss.quality.satellites);
+    else
+        display.print(kUiUnavailable);
+}
+#endif
+
 bool gpsDisp()
 {
+    // Try once per frame. A refused read shows "--" for every GNSS value,
+    // never zeros or the previous frame's values.
+    fw::position::PositionSnapshot position{};
+    const auto status = fw::gnss::copyLatest(position);
+    const auto &gnss = position.value;
+    const auto shown = fw::position::uiFields(status, gnss);
+
     int x;
     String str;
 
@@ -23,13 +63,13 @@ bool gpsDisp()
     display.setCursor(24, 1);
     display.print("GNSS");
     display.setTextColor(WHITE);
-    str = "LAT " + String(gps.location.lat(), 4);
+    str = "LAT " + uiValue(shown.location, gnss.latitude, 4);
     display.setCursor(0, 12);
     display.print(str);
-    str = "LON " + String(gps.location.lng(), 4);
+    str = "LON " + uiValue(shown.location, gnss.longitude, 4);
     display.setCursor(0, 22);
     display.print(str);
-    str = "Alt " + String(gps.altitude.meters(), 0) + "m";
+    str = "Alt " + uiValue(shown.altitude, gnss.altitudeM(), 0, "m");
     display.setCursor(0, 32);
     display.print(str);
 
@@ -60,49 +100,49 @@ bool gpsDisp()
 
         display.setCursor(3, 18);
         display.print("LAT:");
-        str = String(gps.location.lat(), 5);
+        str = uiValue(shown.location, gnss.latitude, 5);
         x = str.length() * 6;
         display.setCursor(80 - x, 18);
         display.print(str);
 
         display.setCursor(3, 26);
         display.print("LON:");
-        str = String(gps.location.lng(), 5);
+        str = uiValue(shown.location, gnss.longitude, 5);
         x = str.length() * 6;
         display.setCursor(80 - x, 26);
         display.print(str);
 
         display.drawYBitmap(90, 19, &Icon_TableB[50][0], 16, 16, WHITE);
         display.setCursor(110, 25);
-        display.print(fw::gnss::fixQuality().satellites);
+        printSatellites(shown.quality, gnss);
 
         display.setCursor(3, 35);
         display.print("ALT:");
-        str = String(gps.altitude.meters(), 0) + "m";
+        str = uiValue(shown.altitude, gnss.altitudeM(), 0, "m");
         x = str.length() * 6;
         display.setCursor(80 - x, 35);
         display.print(str);
 
         display.setCursor(3, 44);
         display.print("SPD:");
-        str = String(gps.speed.kmph(), 1) + "kph";
+        str = uiValue(shown.location, gnss.speedKmh(), 1, "kph");
         x = str.length() * 6;
         display.setCursor(80 - x, 44);
         display.print(str);
 
         display.setCursor(90, 44);
         display.print("CST:");
-        str = String(gps.course.deg(), 0);
+        str = uiValue(shown.location, gnss.courseDeg, 0);
         x = str.length() * 6;
         display.setCursor(126 - x, 44);
         display.print(str);
 
         display.setCursor(3, 54);
         // display.print("TIME:");
-        str = String(gps.date.day(), DEC) + "/" + String(gps.date.month(), DEC) + "/" + String(gps.date.year(), DEC);
+        str = uiDate(shown.date, gnss);
         display.setCursor(3, 53);
         display.print(str);
-        str = String(gps.time.hour(), DEC) + ":" + String(gps.time.minute(), DEC) + ":" + String(gps.time.second(), DEC) + "z";
+        str = uiTime(shown.time, gnss);
         x = str.length() * 6;
         display.setCursor(126 - x, 53);
         display.print(str);
@@ -115,7 +155,7 @@ bool gpsDisp()
         display.setCursor(107, 7);
         display.setTextSize(1);
         display.setFont(&FreeSansBold9pt7b);
-        display.print(fw::gnss::fixQuality().satellites);
+        printSatellites(shown.quality, gnss);
 
         struct tm tmstruct;
         char strTime[10];
@@ -185,50 +225,49 @@ bool gpsDisp()
         display.setTextColor(WHITE);
         display.setCursor(3, 18);
         display.print("LAT:");
-        str = String(gps.location.lat(), 5);
+        str = uiValue(shown.location, gnss.latitude, 5);
         x = str.length() * 6;
         display.setCursor(90 - x, 18);
         display.print(str);
 
         display.setCursor(3, 28);
         display.print("LON:");
-        str = String(gps.location.lng(), 5);
+        str = uiValue(shown.location, gnss.longitude, 5);
         x = str.length() * 6;
         display.setCursor(90 - x, 28);
         display.print(str);
 
         display.drawYBitmap(120, 20, &Icon_TableB[50][0], 16, 16, ST77XX_BLUE);
         display.setCursor(140, 27);
-        const auto quality = fw::gnss::fixQuality();
-        display.print(quality.satellites);
+        printSatellites(shown.quality, gnss);
 
         display.setCursor(3, 38);
         display.print("SPD:");
-        str = String(gps.speed.kmph(), 1) + "kph";
+        str = uiValue(shown.location, gnss.speedKmh(), 1, "kph");
         x = str.length() * 6;
         display.setCursor(90 - x, 38);
         display.print(str);
 
         display.setCursor(3, 48);
         display.print("ALT:");
-        str = String(gps.altitude.meters(), 0) + "m";
+        str = uiValue(shown.altitude, gnss.altitudeM(), 0, "m");
         x = str.length() * 6;
         display.setCursor(90 - x, 48);
         display.print(str);
 
         display.setCursor(3, 58);
         display.print("HDOP:");
-        str = String(quality.hdop(), 2);
+        str = uiValue(shown.quality, gnss.quality.hdop(), 2);
         x = str.length() * 6;
         display.setCursor(90 - x, 58);
         display.print(str);
 
         display.setCursor(3, 68);
         // display.print("TIME:");
-        str = String(gps.date.day(), DEC) + "/" + String(gps.date.month(), DEC) + "/" + String(gps.date.year(), DEC);
+        str = uiDate(shown.date, gnss);
         display.setCursor(3, 68);
         display.print(str);
-        str = String(gps.time.hour(), DEC) + ":" + String(gps.time.minute(), DEC) + ":" + String(gps.time.second(), DEC) + "z";
+        str = uiTime(shown.time, gnss);
         x = str.length() * 6;
         display.setCursor(158 - x, 68);
         display.print(str);
@@ -240,7 +279,7 @@ bool gpsDisp()
         display.setTextColor(ST77XX_CYAN);
         display.drawYBitmap(120, 0, &Icon_TableB[50][0], 16, 16, ST77XX_BLUE);
         display.setCursor(140, 7);
-        display.print(fw::gnss::fixQuality().satellites);
+        printSatellites(shown.quality, gnss);
         display.setTextSize(1);
         display.setFont(&FreeSansBold9pt7b);
 

@@ -7,7 +7,7 @@
 #include "parse_aprs.h"
 #include "aprs/beacon.h"
 #include "aprs/symbol.h"
-#include <TinyGPS++.h>
+#include "position/ui.h"
 
 unsigned long disp_delay = 0;
 
@@ -256,6 +256,9 @@ PopupResult dispWindow(String line, uint8_t mode, bool filter)
         return PopupResult::Deferred;
 #endif
 
+    // Distance base for this packet: GNSS fix or fixed IGate position.
+    double lat = 0, lon = 0;
+    bool baseAvailable = false;
     struct pbuf_t aprs;
     bool Monitor = false;
     char text[300];
@@ -308,6 +311,8 @@ PopupResult dispWindow(String line, uint8_t mode, bool filter)
         // aprsParse.parse_aprs(&aprs);
         if (aprsParse.parse_aprs(&aprs))
         {
+            if ((aprs.packettype & T_POSITION) || (aprs.flags & F_HASPOS))
+                baseAvailable = fw::position::captureUiBasePosition(lat, lon);
             if (filter == true)
             {
                 if ((config.dispFilter & FILTER_STATUS) && (aprs.packettype & T_STATUS))
@@ -327,19 +332,14 @@ PopupResult dispWindow(String line, uint8_t mode, bool filter)
                     Monitor = true;
                 }
 
+                // A refused base read defers the head instead of guessing a
+                // distance. Only a distance filter needs the base.
+                if ((config.dispFilter & FILTER_POSITION) && (aprs.packettype & T_POSITION) &&
+                    config.filterDistant != 0 && !baseAvailable)
+                    return PopupResult::Deferred;
+
                 if ((config.dispFilter & FILTER_POSITION) && (aprs.packettype & T_POSITION))
                 {
-                    double lat, lon;
-                    if (gps.location.isValid())
-                    {
-                        lat = gps.location.lat();
-                        lon = gps.location.lng();
-                    }
-                    else
-                    {
-                        lat = config.igate_lat;
-                        lon = config.igate_lon;
-                    }
                     double dist = aprsParse.distance(lon, lat, aprs.lng, aprs.lat);
                     if (config.filterDistant == 0)
                     {
@@ -358,17 +358,6 @@ PopupResult dispWindow(String line, uint8_t mode, bool filter)
                 {
                     if (aprs.flags & F_CSRSPD)
                     {
-                        double lat, lon;
-                        if (gps.location.isValid())
-                        {
-                            lat = gps.location.lat();
-                            lon = gps.location.lng();
-                        }
-                        else
-                        {
-                            lat = config.igate_lat;
-                            lon = config.igate_lon;
-                        }
                         double dist = aprsParse.distance(lon, lat, aprs.lng, aprs.lat);
                         if (config.filterDistant == 0)
                         {
@@ -390,17 +379,6 @@ PopupResult dispWindow(String line, uint8_t mode, bool filter)
                     {
                         if (aprs.speed > 0)
                         {
-                            double lat, lon;
-                            if (gps.location.isValid())
-                            {
-                                lat = gps.location.lat();
-                                lon = gps.location.lng();
-                            }
-                            else
-                            {
-                                lat = config.igate_lat;
-                                lon = config.igate_lon;
-                            }
                             double dist = aprsParse.distance(lon, lat, aprs.lng, aprs.lat);
                             if (config.filterDistant == 0)
                             {
@@ -737,59 +715,6 @@ PopupResult dispWindow(String line, uint8_t mode, bool filter)
                     display.printf("%.1fkPh(%s)", aprs.wx_report.wind_speed, directions[dirIdx]);
                 }
                 // Serial.printf("%.1fkPh(%d)", aprs.wx_report.wind_speed, aprs.wx_report.wind_dir);
-                if (aprs.flags & F_HASPOS)
-                {
-                    // Serial.println("POS Display");
-                    double lat, lon;
-                    if (gps.location.isValid())
-                    {
-                        lat = gps.location.lat();
-                        lon = gps.location.lng();
-                    }
-                    else
-                    {
-                        lat = config.igate_lat;
-                        lon = config.igate_lon;
-                    }
-                    // double dtmp = aprsParse.direction(lon, lat, aprs.lng, aprs.lat);
-                    // double dist = aprsParse.distance(lon, lat, aprs.lng, aprs.lat);
-                    //  if (config.h_up == true)
-                    //  {
-                    //      // double course = gps.course.deg();
-                    //      double course = SB_HEADING;
-                    //      if (dtmp >= course)
-                    //      {
-                    //          dtmp -= course;
-                    //      }
-                    //      else
-                    //      {
-                    //          double diff = dtmp - course;
-                    //          dtmp = diff + 360.0F;
-                    //      }
-                    //      compass_label(25, 37, 15, course, WHITE);
-                    //      display.setCursor(0, 17);
-                    //      display.printf("H");
-                    //  }
-                    //  else
-                    //  {
-                    //      compass_label(25, 37, 15, 0.0F, WHITE);
-                    //  }
-                    //  compass_label(25, 37, 15, 0.0F, WHITE);
-                    //  compass_arrow(25, 37, 12, dtmp, WHITE);
-                    //  display.drawFastHLine(1, 63, 45, WHITE);
-                    //  display.drawFastVLine(1, 58, 5, WHITE);
-                    //  display.drawFastVLine(46, 58, 5, WHITE);
-                    //  display.setCursor(4, 55);
-                    //  if (dist > 999)
-                    //      display.printf("%.fKm", dist);
-                    //  else
-                    //      display.printf("%.1fKm", dist);
-                }
-                // else
-                // {
-                //     display.setCursor(0, 30);
-                //     display.printf("NO\nPOSITION");
-                // }
             }
             else if (aprs.flags & F_HASPOS)
             {
@@ -813,53 +738,11 @@ PopupResult dispWindow(String line, uint8_t mode, bool filter)
                 display.setCursor(70 - l, x);
                 display.print(str);
 
-                double lat, lon;
-                if (gps.location.isValid())
-                {
-                    lat = gps.location.lat();
-                    lon = gps.location.lng();
-                }
-                else
-                {
-                    lat = config.igate_lat;
-                    lon = config.igate_lon;
-                }
-                double dtmp = aprsParse.direction(lon, lat, aprs.lng, aprs.lat);
-                double dist = aprsParse.distance(lon, lat, aprs.lng, aprs.lat);
-                // if (config.h_up == true)
-                // {
-                //     // double course = gps.course.deg();
-                //     double course = SB_HEADING;
-                //     if (dtmp >= course)
-                //     {
-                //         dtmp -= course;
-                //     }
-                //     else
-                //     {
-                //         double diff = dtmp - course;
-                //         dtmp = diff + 360.0F;
-                //     }
-                //     compass_label(25, 37, 15, course, WHITE);
-                //     display.setCursor(0, 17);
-                //     display.printf("H");
-                // }
-                // else
-                // {
-                //     compass_label(25, 37, 15, 0.0F, WHITE);
-                // }
-                // compass_arrow(25, 37, 12, dtmp, WHITE);
-                // display.drawFastHLine(1, 55, 45, WHITE);
-                // display.drawFastVLine(1, 55, 5, WHITE);
-                // display.drawFastVLine(46, 55, 5, WHITE);
-                // display.setCursor(0, 57);
-                // if (dist > 999)
-                //     display.printf("%.fKm", dist);
-                // else
-                //     display.printf("%.1fKm", dist);
+                double dist = baseAvailable ? aprsParse.distance(lon, lat, aprs.lng, aprs.lat) : 0;
 
                 display.setCursor(0, x += 9);
                 display.print("DX: ");
-                str = String(dist, 5) + "Km";
+                str = baseAvailable ? String(dist, 5) + "Km" : String(fw::position::kUiUnavailable);
                 l = str.length() * 6;
                 display.setCursor(70 - l, x);
                 display.print(str);
@@ -1206,22 +1089,10 @@ PopupResult dispWindow(String line, uint8_t mode, bool filter)
                 if (aprs.flags & F_HASPOS)
                 {
                     // Serial.println("POS Display");
-                    double lat, lon;
-                    if (gps.location.isValid())
-                    {
-                        lat = gps.location.lat();
-                        lon = gps.location.lng();
-                    }
-                    else
-                    {
-                        lat = config.igate_lat;
-                        lon = config.igate_lon;
-                    }
-                    double dtmp = aprsParse.direction(lon, lat, aprs.lng, aprs.lat);
-                    double dist = aprsParse.distance(lon, lat, aprs.lng, aprs.lat);
+                    double dtmp = baseAvailable ? aprsParse.direction(lon, lat, aprs.lng, aprs.lat) : 0;
+                    double dist = baseAvailable ? aprsParse.distance(lon, lat, aprs.lng, aprs.lat) : 0;
                     if (config.h_up == true)
                     {
-                        // double course = gps.course.deg();
                         double course = SB_HEADING;
                         if (dtmp >= course)
                         {
@@ -1241,12 +1112,15 @@ PopupResult dispWindow(String line, uint8_t mode, bool filter)
                         compass_label(25, 37, 15, 0.0F, WHITE);
                     }
                     // compass_label(25, 37, 15, 0.0F, WHITE);
-                    compass_arrow(25, 37, 12, dtmp, WHITE);
+                    if (baseAvailable)
+                        compass_arrow(25, 37, 12, dtmp, WHITE);
                     display.drawFastHLine(1, 63, 45, WHITE);
                     display.drawFastVLine(1, 58, 5, WHITE);
                     display.drawFastVLine(46, 58, 5, WHITE);
                     display.setCursor(4, 55);
-                    if (dist > 999)
+                    if (!baseAvailable)
+                        display.print(fw::position::kUiUnavailable);
+                    else if (dist > 999)
                         display.printf("%.fKm", dist);
                     else
                         display.printf("%.1fKm", dist);
@@ -1279,22 +1153,10 @@ PopupResult dispWindow(String line, uint8_t mode, bool filter)
                 display.setCursor(128 - l, x);
                 display.print(str);
 
-                double lat, lon;
-                if (gps.location.isValid())
-                {
-                    lat = gps.location.lat();
-                    lon = gps.location.lng();
-                }
-                else
-                {
-                    lat = config.igate_lat;
-                    lon = config.igate_lon;
-                }
-                double dtmp = aprsParse.direction(lon, lat, aprs.lng, aprs.lat);
-                double dist = aprsParse.distance(lon, lat, aprs.lng, aprs.lat);
+                double dtmp = baseAvailable ? aprsParse.direction(lon, lat, aprs.lng, aprs.lat) : 0;
+                double dist = baseAvailable ? aprsParse.distance(lon, lat, aprs.lng, aprs.lat) : 0;
                 if (config.h_up == true)
                 {
-                    // double course = gps.course.deg();
                     double course = SB_HEADING;
                     if (dtmp >= course)
                     {
@@ -1313,12 +1175,15 @@ PopupResult dispWindow(String line, uint8_t mode, bool filter)
                 {
                     compass_label(25, 37, 15, 0.0F, WHITE);
                 }
-                compass_arrow(25, 37, 12, dtmp, WHITE);
+                if (baseAvailable)
+                    compass_arrow(25, 37, 12, dtmp, WHITE);
                 display.drawFastHLine(1, 55, 45, WHITE);
                 display.drawFastVLine(1, 55, 5, WHITE);
                 display.drawFastVLine(46, 55, 5, WHITE);
                 display.setCursor(4, 57);
-                if (dist > 999)
+                if (!baseAvailable)
+                    display.print(fw::position::kUiUnavailable);
+                else if (dist > 999)
                     display.printf("%.fKm", dist);
                 else
                     display.printf("%.1fKm", dist);
@@ -1703,22 +1568,10 @@ PopupResult dispWindow(String line, uint8_t mode, bool filter)
                 if (aprs.flags & F_HASPOS)
                 {
                     // Serial.println("POS Display");
-                    double lat, lon;
-                    if (gps.location.isValid())
-                    {
-                        lat = gps.location.lat();
-                        lon = gps.location.lng();
-                    }
-                    else
-                    {
-                        lat = config.igate_lat;
-                        lon = config.igate_lon;
-                    }
-                    double dtmp = aprsParse.direction(lon, lat, aprs.lng, aprs.lat);
-                    double dist = aprsParse.distance(lon, lat, aprs.lng, aprs.lat);
+                    double dtmp = baseAvailable ? aprsParse.direction(lon, lat, aprs.lng, aprs.lat) : 0;
+                    double dist = baseAvailable ? aprsParse.distance(lon, lat, aprs.lng, aprs.lat) : 0;
                     if (config.h_up == true)
                     {
-                        // double course = gps.course.deg();
                         double course = SB_HEADING;
                         if (dtmp >= course)
                         {
@@ -1738,7 +1591,8 @@ PopupResult dispWindow(String line, uint8_t mode, bool filter)
                         compass_label(25, 37, 20, 0.0F, ST77XX_GREEN);
                     }
                     // compass_label(25, 37, 15, 0.0F, WHITE);
-                    compass_arrow(25, 37, 17, dtmp, ST77XX_GREEN);
+                    if (baseAvailable)
+                        compass_arrow(25, 37, 17, dtmp, ST77XX_GREEN);
                     display.drawFastHLine(1, 73, 55, WHITE);
                     display.drawFastVLine(1, 68, 5, WHITE);
                     display.drawFastVLine(56, 68, 5, WHITE);
@@ -1747,8 +1601,13 @@ PopupResult dispWindow(String line, uint8_t mode, bool filter)
                     //     //display.printf("%.fKm", dist);
                     //     display.print(dist,0);
                     // else
-                    display.print(dist, 1);
-                    display.print("Km");
+                    if (baseAvailable)
+                    {
+                        display.print(dist, 1);
+                        display.print("Km");
+                    }
+                    else
+                        display.print(fw::position::kUiUnavailable);
                 }
                 else
                 {
@@ -1780,22 +1639,10 @@ PopupResult dispWindow(String line, uint8_t mode, bool filter)
                 display.setCursor(85, x);
                 display.print(str);
 
-                double lat, lon;
-                if (gps.location.isValid())
-                {
-                    lat = gps.location.lat();
-                    lon = gps.location.lng();
-                }
-                else
-                {
-                    lat = config.igate_lat;
-                    lon = config.igate_lon;
-                }
-                double dtmp = aprsParse.direction(lon, lat, aprs.lng, aprs.lat);
-                double dist = aprsParse.distance(lon, lat, aprs.lng, aprs.lat);
+                double dtmp = baseAvailable ? aprsParse.direction(lon, lat, aprs.lng, aprs.lat) : 0;
+                double dist = baseAvailable ? aprsParse.distance(lon, lat, aprs.lng, aprs.lat) : 0;
                 if (config.h_up == true)
                 {
-                    // double course = gps.course.deg();
                     double course = SB_HEADING;
                     if (dtmp >= course)
                     {
@@ -1814,7 +1661,8 @@ PopupResult dispWindow(String line, uint8_t mode, bool filter)
                 {
                     compass_label(25, 43, 20, 0.0F, ST77XX_GREEN);
                 }
-                compass_arrow(25, 43, 17, dtmp, ST77XX_GREEN);
+                if (baseAvailable)
+                    compass_arrow(25, 43, 17, dtmp, ST77XX_GREEN);
                 // display.drawFastHLine(1, 65, 55, WHITE);
                 // display.drawFastVLine(1, 65, 5, WHITE);
                 // display.drawFastVLine(56, 65, 5, WHITE);
@@ -1825,8 +1673,13 @@ PopupResult dispWindow(String line, uint8_t mode, bool filter)
                 // else
                 //     display.printf("DX:%.1fKm", dist);
                 display.print("DX:");
-                display.print(dist, 1);
-                display.print("Km");
+                if (baseAvailable)
+                {
+                    display.print(dist, 1);
+                    display.print("Km");
+                }
+                else
+                    display.print(fw::position::kUiUnavailable);
                 display.setTextColor(WHITE);
                 if (aprs.flags & F_CSRSPD)
                 {

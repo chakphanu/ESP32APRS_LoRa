@@ -20,7 +20,8 @@
 #include "sensors/lifecycle.h"
 #include "sensors/monitor.h"
 #include "sensors/fan.h"
-#include "gnss/quality.h"
+#include "position/gnss.h"
+#include "position/ui.h"
 #include "config_files.h"
 #include "network/ntp.h"
 #include "network/wifi.h"
@@ -1023,6 +1024,12 @@ void handle_sidebar(AsyncWebServerRequest *request)
 		"<br />\n");
 	if (config.gnss_enable)
 	{
+		// Try once per render. A refused or empty read shows "--", never
+		// zeros or an earlier render's values.
+		fw::position::PositionSnapshot position{};
+		const auto status = fw::gnss::copyLatest(position);
+		const auto shown = fw::position::uiFields(status, position.value);
+		constexpr const char *cell = "<td style=\"background: #ffffff;text-align: left;\">%s</td>\n";
 		strcat(html,
 		"<table>\n"
 		"<tr>\n"
@@ -1031,7 +1038,10 @@ void handle_sidebar(AsyncWebServerRequest *request)
 		"<tr>\n"
 		"<td>LAT:</td>\n");
 
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;text-align: left;\">%f</td>\n", gps.location.lat());
+		if (shown.location)
+			snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;text-align: left;\">%f</td>\n", position.value.latitude);
+		else
+			snprintf(temp_buffer, sizeof(temp_buffer), cell, fw::position::kUiUnavailable);
 		strcat(html, temp_buffer);
 
 		strcat(html,
@@ -1039,7 +1049,10 @@ void handle_sidebar(AsyncWebServerRequest *request)
 		"<tr>\n"
 		"<td>LON:</td>\n");
 
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;text-align: left;\">%f</td>\n", gps.location.lng());
+		if (shown.location)
+			snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;text-align: left;\">%f</td>\n", position.value.longitude);
+		else
+			snprintf(temp_buffer, sizeof(temp_buffer), cell, fw::position::kUiUnavailable);
 		strcat(html, temp_buffer);
 
 		strcat(html,
@@ -1047,7 +1060,10 @@ void handle_sidebar(AsyncWebServerRequest *request)
 		"<tr>\n"
 		"<td>ALT:</td>\n");
 
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;text-align: left;\">%f</td>\n", gps.altitude.meters());
+		if (shown.altitude)
+			snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;text-align: left;\">%f</td>\n", position.value.altitudeM());
+		else
+			snprintf(temp_buffer, sizeof(temp_buffer), cell, fw::position::kUiUnavailable);
 		strcat(html, temp_buffer);
 
 		strcat(html,
@@ -1055,7 +1071,10 @@ void handle_sidebar(AsyncWebServerRequest *request)
 		"<tr>\n"
 		"<td>SAT:</td>\n");
 
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;text-align: left;\">%d</td>\n", static_cast<int>(fw::gnss::fixQuality().satellites));
+		if (shown.quality)
+			snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;text-align: left;\">%d</td>\n", static_cast<int>(position.value.quality.satellites));
+		else
+			snprintf(temp_buffer, sizeof(temp_buffer), cell, fw::position::kUiUnavailable);
 		strcat(html, temp_buffer);
 
 		strcat(html,
@@ -1295,6 +1314,9 @@ void event_lastHeard(bool gethtml)
 	// log_d("Create html last heard");
 	localtime_r(&timeNow, &tmNow);
 	// strcat(webString, "  { time: \"21:54:23\", icon: \"91-1.png\", callsign: \"HS5TQA-7\", path: \"RF: WIDE1-1\", dx: 0.0, packet: 2, audio: -19.6 },\n");
+	// One distance base for every row of this event.
+	double lat = 0, lon = 0;
+	const bool baseAvailable = fw::position::captureUiBasePosition(lat, lon);
 	strcpy(html, "[");
 	for (int i = 0; i < PKGLISTSIZE; i++)
 	{
@@ -1444,19 +1466,12 @@ void event_lastHeard(bool gethtml)
 						}
 					}
 					// html += "<td>" + path + "</td>";
-					if (aprs.flags & F_HASPOS)
+					if ((aprs.flags & F_HASPOS) && !baseAvailable)
 					{
-						double lat, lon;
-						if (gps.location.isValid())
-						{
-							lat = gps.location.lat();
-							lon = gps.location.lng();
-						}
-						else
-						{
-							lat = config.igate_lat;
-							lon = config.igate_lon;
-						}
+						strcat(html, "\"dx\":\"--\",");
+					}
+					else if (aprs.flags & F_HASPOS)
+					{
 						double dtmp = aprsParse.direction(lon, lat, aprs.lng, aprs.lat);
 						double dist = aprsParse.distance(lon, lat, aprs.lng, aprs.lat);
 						snprintf(temp_html, sizeof(temp_html), "\"dx\":\"%.1fkm/%.0fยฐ\",", dist, dtmp);
@@ -13910,20 +13925,15 @@ void handle_aprsinfo(AsyncWebServerRequest *request)
 				 "href='%s'>%s</a></td></tr>", esc, buf);
 
 			double baseLat, baseLon;
-			if (gps.location.isValid())
+			if (fw::position::captureUiBasePosition(baseLat, baseLon))
 			{
-				baseLat = gps.location.lat();
-				baseLon = gps.location.lng();
+				double dist = aprsParse.distance(baseLon, baseLat, aprs.lng, aprs.lat);
+				double dir = aprsParse.direction(baseLon, baseLat, aprs.lng, aprs.lat);
+				snprintf(buf, sizeof(buf), "%.1f km / %.0f deg", dist, dir);
+				row("Distance", buf);
 			}
 			else
-			{
-				baseLat = config.igate_lat;
-				baseLon = config.igate_lon;
-			}
-			double dist = aprsParse.distance(baseLon, baseLat, aprs.lng, aprs.lat);
-			double dir = aprsParse.direction(baseLon, baseLat, aprs.lng, aprs.lat);
-			snprintf(buf, sizeof(buf), "%.1f km / %.0f deg", dist, dir);
-			row("Distance", buf);
+				row("Distance", fw::position::kUiUnavailable);
 		}
 		if (aprs.speed > 0.0)
 		{

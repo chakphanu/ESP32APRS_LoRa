@@ -51,7 +51,7 @@ assert len(symbols) == 2
 for i, symbol in enumerate(symbols):
     (out / f'popup_symbol_{i}.inc').write_text(symbol)
 # The weather fields precede the position/distance portion on each display.
-weather = re.findall(r'^ +if \(aprs.packettype & T_WX\)\n +\{\n(.*?)(?=^ +if \(aprs.flags & F_HASPOS\))', popup_window, re.M | re.S)
+weather = re.findall(r'^ +if \(aprs.packettype & T_WX\)\n +\{\n(.*?)(?=^ +if \(aprs.flags & F_HASPOS\)|^ +\}\n +else if \(aprs.flags & F_HASPOS\))', popup_window, re.M | re.S)
 assert len(weather) == 3
 for i, body in enumerate(weather):
     (out / f'popup_weather_{i}.inc').write_text(body)
