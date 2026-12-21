@@ -37,7 +37,7 @@
 #include "cppQueue.h"
 #include "driver/pcnt.h"
 
-#include <TinyGPS++.h>
+#include "gnss/parser.h"
 #include <pbuf.h>
 #include <parse_aprs.h>
 
@@ -224,6 +224,7 @@ ParseAPRS aprsParse;
 fw::network::AprsIsLink fw::network::aprsClient;
 using fw::network::aprsClient;
 
+// Declared for the GNSS domain only in gnss/parser.h.
 TinyGPSPlus gps;
 
 // instantiate ModbusMaster object

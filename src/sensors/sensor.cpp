@@ -9,6 +9,7 @@
 */
 
 #include "sensor.h"
+#include "row_table.h"
 #include "devices.h"
 #include "adc.h"
 #include "local_inputs.h"

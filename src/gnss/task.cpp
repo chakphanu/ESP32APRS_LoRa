@@ -1,6 +1,7 @@
 #include "gnss/task.h"
 #include "gnss/quality.h"
 #include "quality_internal.h"
+#include "parser.h"
 
 #include "app/tasks.h"
 #include "bus/uart.h"
@@ -9,7 +10,6 @@
 #include "web/gnss.h"
 #include <ESPAsyncWebServer.h>
 #include <TimeLib.h>
-#include <TinyGPS++.h>
 #include <WiFi.h>
 #include <WiFiClient.h>
 #include <sys/time.h>
@@ -28,28 +28,8 @@ time_t startTime = 0;
 // NMEA lines pushed to the GNSS terminal (diagnostics)
 unsigned long gnssNmeaSent = 0;
 
-time_t setGpsTime()
-{
-    time_t time;
-    tmElements_t timeinfo;
-    if (gps.time.isValid())
-    {
-        timeinfo.Year = (gps.date.year()) - 1970;
-        timeinfo.Month = gps.date.month();
-        timeinfo.Day = gps.date.day();
-        timeinfo.Hour = gps.time.hour();
-        timeinfo.Minute = gps.time.minute();
-        timeinfo.Second = gps.time.second();
-        time_t timeStamp = makeTime(timeinfo);
-        time = timeStamp + config.timeZone * SECS_PER_HOUR;
-        setTime(time);
-        // setTime(timeinfo.Hour,timeinfo.Minute,timeinfo.Second,timeinfo.Day, timeinfo.Month, timeinfo.Year);
-        return time;
-    }
-    return 0;
-}
-
-time_t getGpsTime()
+// Local time from the parser. Only the time sync in taskGPS reads it.
+static time_t getGpsTime()
 {
     time_t time;
     tmElements_t timeinfo;

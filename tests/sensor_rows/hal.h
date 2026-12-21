@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include "drivers.h"
 #include "../../src/sensors/devices.h"
+#include "../../src/sensors/row_table.h"
 
 extern ModbusMaster modbus;
 extern bool modbusActive;

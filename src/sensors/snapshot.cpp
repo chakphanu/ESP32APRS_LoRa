@@ -1,6 +1,7 @@
 #include "publication.h"
 #include "rtos/latest.h"
 #include "sensor.h"
+#include "row_table.h"
 #include "sensors/lifecycle.h"
 #include <Arduino.h>
 #include <atomic>

@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 #include "config.h"
+#include "row_table.h"
 #include <string>
 
 void setupRow(int row, uint8_t port, int address, int seconds);

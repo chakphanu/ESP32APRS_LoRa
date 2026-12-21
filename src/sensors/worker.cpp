@@ -1,6 +1,7 @@
 #include "devices.h"
 #include "pulse.h"
 #include "publication.h"
+#include "row_table.h"
 #include "sensors/lifecycle.h"
 #include "config.h"
 #include "config_persistence.h"

@@ -97,8 +97,6 @@ typedef struct SensorInfo_Struct
     char parm[15];          // Parameter/name text of sensor
 } SensorInfo;
 
-extern SensorData sen[SENSOR_NUMBER];
-
 void taskSensor(void *pvParameters);
 void sensorInvalidate();
 void initModbus();
