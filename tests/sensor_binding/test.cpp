@@ -94,7 +94,7 @@ void typeGroups()
 
 void sourceGroups()
 {
-    // ADC and predefined Modbus maps retain fanout across channels and slaves.
+    // ADC and the unaddressed devices retain fanout across channels.
     const struct {
         uint8_t port;
         uint16_t type;
@@ -114,7 +114,22 @@ void sourceGroups()
         inputs.sensor[2].enable = false;
         inputs.sensor[3].address = 6;
         inputs.sensor[4].address = 0x106;
-        expect(inputs, 0, 0x3f8);
+        const bool modbus = group.port == PORT_M701 || group.port == PORT_M702 || group.port == PORT_PZEM;
+        expect(inputs, 0, modbus ? 0x3e0 : 0x3f8);
+    }
+
+    for (const auto &group : groups) {
+        if (group.port != PORT_M701 && group.port != PORT_M702 && group.port != PORT_PZEM)
+            continue;
+        auto inputs = uniform(group.port, group.type);
+        inputs.sensor[1].address = 0x105;
+        inputs.sensor[2].address = 0x105;
+        inputs.sensor[3].address = 0;
+        inputs.sensor[4].enable = false;
+        inputs.sensor[5].port = group.port == PORT_M701 ? PORT_M702 : PORT_M701;
+        expect(inputs, 0, 0x3c1);
+        expect(inputs, 1, 0x006);
+        expect(inputs, 3, 0x008);
     }
 
     const struct {

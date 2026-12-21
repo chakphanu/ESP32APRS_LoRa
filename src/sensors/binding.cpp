@@ -1,4 +1,5 @@
 #include "devices.h"
+#include "modbus.h"
 
 namespace fw::sensor {
 
@@ -56,12 +57,9 @@ bool groupedTarget(const SensorInfo &trigger, const SensorInfo &row)
         return row.type == SENSOR_VOLTAGE || row.type == SENSOR_BAT_VOLTAGE ||
                row.type == SENSOR_CURRENT || row.type == SENSOR_POWER ||
                row.type == SENSOR_TEMPERATURE || row.type == SENSOR_WATER_TEMPERATURE;
-    case PORT_M701: case PORT_M702:
-        return modbusResponseRegister(trigger.port, row.type) >= 0;
-    case PORT_PZEM:
-        return row.type == SENSOR_VOLTAGE || row.type == SENSOR_CURRENT ||
-               row.type == SENSOR_POWER || row.type == SENSOR_ENERGY ||
-               row.type == SENSOR_FREQ || row.type == SENSOR_PF;
+    case PORT_M701: case PORT_M702: case PORT_PZEM:
+        return row.address == trigger.address &&
+               modbusMeasurement(trigger.port, row.type).firstRegister >= 0;
     case PORT_BME280_I2C0: case PORT_BME280_I2C1:
         return row.address == trigger.address &&
                (row.type == SENSOR_TEMPERATURE || row.type == SENSOR_HUMIDITY || row.type == SENSOR_PRESSURE);

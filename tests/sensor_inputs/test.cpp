@@ -60,6 +60,7 @@ namespace fw::bus {
 // permission. The real board admission logic is covered by uart_owner.
 static settings::SerialSettings approvedSerial{};
 static bool modbusActive = false;
+static unsigned modbusLeaseAttempts;
 static bool uartConflict = false;
 static bool uartLost = false;
 static bool modbusReserved[3]{};
@@ -67,6 +68,7 @@ static int lastGnssChannel = 0;
 static int forbiddenDe = -2;
 
 ModbusLease::ModbusLease(const settings::SerialSettings &s, int de) {
+    ++modbusLeaseAttempts;
 #if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6)
     constexpr int uartCount = 2;
 #else
@@ -355,6 +357,216 @@ void showBoundary() {
                     i, atBoundary[i].visable, atBoundary[i].sample, atBoundary[i].sum,
                     atBoundary[i].counter, atBoundary[i].timeSample, atBoundary[i].timeTick);
 }
+bool modbusSourceGroups(uint8_t port) {
+    setupModbus();
+    config.sensor[0].port = config.sensor[1].port = port;
+    config.sensor[1].address = 6;
+    const unsigned reg = port == PORT_M701 ? 2 : port == PORT_M702 ? 6 : 0;
+    const unsigned words = port == PORT_M701 ? 7 : port == PORT_M702 ? 5 : 9;
+    const double first = port == PORT_PZEM ? 100.0 * 0.1F : 100.0;
+    const double second = port == PORT_PZEM ? 207.0 * 0.1F : 201.0;
+    if (port == PORT_M701) {
+        config.sensor[0].type = SENSOR_CO2;
+        config.sensor[1].type = SENSOR_CH2O;
+    } else if (port == PORT_PZEM) {
+        config.sensor[0].type = SENSOR_VOLTAGE;
+        config.sensor[1].type = SENSOR_FREQ;
+    }
+    config.sensor[2] = config.sensor[0];
+    config.sensor[2].samplerate = 5;
+    config.sensor[3] = config.sensor[1];
+    config.sensor[3].enable = false;
+
+    static SensorData beforeSecondRead[SENSOR_NUMBER]{};
+    static bool secondReadCaptured;
+    io_hook = [](const char *point, int slave) {
+        if (std::strcmp(point, "mb.flush") != 0) return;
+        if (slave == 6 && !boundaryCaptured) {
+            std::copy(sen, sen + SENSOR_NUMBER, atBoundary);
+            boundaryCaptured = true;
+        } else if (slave == 5 && boundaryCaptured && !secondReadCaptured) {
+            std::copy(sen, sen + SENSOR_NUMBER, beforeSecondRead);
+            secondReadCaptured = true;
+        }
+    };
+    const bool stopped = workerFor(12800);
+    showBoundary();
+    return stopped && boundaryCaptured && secondReadCaptured &&
+        count("mb.read", 5, reg) == 2 && count("mb.read", 6, reg) == 1 &&
+        count("mb.length", 5, words) == 2 && count("mb.length", 6, words) == 1 &&
+        sameSample(atBoundary[0], first, 1) && !atBoundary[1].visable &&
+        sameSample(atBoundary[2], first, 5) &&
+        sameRuntime(beforeSecondRead[0], atBoundary[0]) &&
+        sameRuntime(beforeSecondRead[2], atBoundary[2]) &&
+        sameSample(sen[1], second, 2) && sameRuntime(sen[1], beforeSecondRead[1]) &&
+        sen[0].counter == 2 && sen[2].counter == 2 && sen[2].sample == first &&
+        sen[2].timeSample == sen[0].timeSample &&
+        sen[2].timeTick == sen[2].timeSample + 5000 && !sen[3].visable &&
+        !ioUnderSettings && deReleasedOnSamePin(20);
+}
+
+bool modbusAddressGuards(bool transportEnabled) {
+    setupModbus(20, transportEnabled);
+    config.sensor[1].enable = false;
+    config.modbus_address = 0;
+    events.clear();
+    initModbus();
+    bool ok = count("mb.begin", 2, 0) == int(transportEnabled) && count("mb.read") == 0;
+    for (const uint8_t port : {PORT_M701, PORT_M702, PORT_PZEM, PORT_MODBUS_16, PORT_MODBUS_32}) {
+        const bool packed = port == PORT_MODBUS_16 || port == PORT_MODBUS_32;
+        const uint16_t invalid[] = {0, uint16_t(packed ? 999 : 261)};
+        for (const uint16_t address : invalid) {
+            setupRow(0, port, address, 1);
+            events.clear();
+            const unsigned attempts = fw::bus::modbusLeaseAttempts;
+            ok &= !sampleRow(0) && events.empty() && !sen[0].visable &&
+                fw::bus::modbusLeaseAttempts == attempts && sen[0].timeTick == millis() + 30000 &&
+                !fw::bus::modbusActive && !modbus.pre && !modbus.post;
+        }
+    }
+    return ok;
+}
+
+bool modbusQueryBoundaries() {
+    setupModbus(-1);
+    config.sensor[1].enable = false;
+    bool ok = true;
+    for (const uint8_t port : {PORT_M701, PORT_M702, PORT_PZEM, PORT_MODBUS_16, PORT_MODBUS_32}) {
+        const bool packed = port == PORT_MODBUS_16 || port == PORT_MODBUS_32;
+        const uint16_t addresses[] = {uint16_t(packed ? 1000 : 248), uint16_t(packed ? 1999 : 255),
+                                      uint16_t(packed ? 65535 : 1)};
+        const uint16_t types[] = {SENSOR_CO2, SENSOR_TVOC, SENSOR_VOLTAGE};
+        const uint16_t type = port == PORT_M701 ? types[0] : port == PORT_M702 ? types[1] : types[2];
+        for (const uint16_t address : addresses) {
+            setupRow(0, port, address, 1);
+            config.sensor[0].type = type;
+            const uint16_t reg = packed ? address % 1000 : port == PORT_M701 ? 2 : port == PORT_M702 ? 6 : 0;
+            const uint16_t slave = packed ? address / 1000 : address;
+            const unsigned length = port == PORT_M701 ? 7 : port == PORT_M702 ? 5 :
+                                    port == PORT_PZEM ? 9 : port == PORT_MODBUS_32 ? 2 : 1;
+            events.clear();
+            ok &= sampleRow(0) && sen[0].visable &&
+                count("mb.begin", 2, slave) == 1 && count("mb.read", slave, reg) == 1 &&
+                count("mb.length", slave, length) == 1 && count("write") == 0;
+        }
+    }
+    return ok;
+}
+
+bool modbusSourceEdit() {
+    setupModbus();
+    config.sensor[2] = config.sensor[1];
+    config.sensor[2].address = 6;
+    io_hook = [](const char *point, int slave) {
+        if (mutated || std::strcmp(point, "mb.flush") || slave != 5) return;
+        fw::settings::Edit edit;
+        mutated = true;
+        if (!edit) return;
+        mutationSucceeded = true;
+        config.sensor[1].address = 6;
+        config.sensor[2].address = 5;
+    };
+    bool ok = sampleRow(0) && mutationSucceeded && sameSample(sen[0], 100, 1) &&
+        sameSample(sen[1], 101, 2) && !sen[2].visable;
+    ok &= sampleRow(2) && sen[0].counter == 2 && sameSample(sen[2], 101, 2) && !sen[1].visable;
+    const auto first = sen[0];
+    const auto third = sen[2];
+    ok &= sampleRow(1) && sameSample(sen[1], 201, 2) &&
+        sameRuntime(first, sen[0]) && sameRuntime(third, sen[2]) &&
+        count("mb.read", 5, 6) == 2 && count("mb.read", 6, 6) == 1 &&
+        !ioUnderSettings && deReleasedOnSamePin(20);
+    return ok;
+}
+
+bool modbusResponseValues() {
+    setupModbus(-1);
+    constexpr uint16_t response[] = {65535, 2, 0x8001, 65535, 3, 65535, 5, 237, 98};
+    modbus.responseWords = response;
+    static std::vector<int> bufferReads;
+    io_hook = [](const char *point, int index) {
+        if (std::strcmp(point, "mb.buffer") == 0)
+            bufferReads.push_back(index);
+    };
+    bool ok = true;
+    const struct {
+        uint8_t port;
+        std::vector<uint16_t> types;
+        std::vector<double> samples;
+        std::vector<int> indices;
+    } cases[] = {
+        {PORT_M701, {SENSOR_CO2, SENSOR_CH2O, SENSOR_TVOC, SENSOR_PM25, SENSOR_PM100,
+                     SENSOR_TEMPERATURE, SENSOR_HUMIDITY},
+                    {65535, 2, 32769, 65535, 3, 65535, 5}, {0, 1, 2, 3, 4, 5, 6}},
+        {PORT_M702, {SENSOR_TVOC, SENSOR_PM25, SENSOR_PM100, SENSOR_TEMPERATURE, SENSOR_HUMIDITY},
+                    {65535, 2, 32769, 6553.5, 0.3}, {0, 1, 2, 3, 4}},
+        {PORT_PZEM, {SENSOR_VOLTAGE, SENSOR_CURRENT, SENSOR_POWER, SENSOR_ENERGY, SENSOR_FREQ, SENSOR_PF},
+                    {65535.0 * 0.1F, 2147549186.0 * 0.001F, 262143.0 * 0.1F, 393215,
+                     237.0 * 0.1F, 98.0 * 0.01F}, {0, 2, 1, 4, 3, 6, 5, 7, 8}},
+        {PORT_MODBUS_16, {SENSOR_NONE}, {65535}, {0}},
+        {PORT_MODBUS_32, {SENSOR_NONE}, {4294901762.0}, {0, 1}},
+    };
+    for (const auto &test : cases) {
+        for (auto &row : config.sensor)
+            row.enable = false;
+        for (unsigned i = 0; i < test.types.size(); ++i) {
+            const uint16_t addr = test.port == PORT_MODBUS_16 || test.port == PORT_MODBUS_32 ? 1000 : 5;
+            setupRow(i, test.port, addr, i + 1);
+            config.sensor[i].type = test.types[i];
+        }
+        bufferReads.clear();
+        ok &= sampleRow(0) && bufferReads == test.indices;
+        for (unsigned i = 0; i < test.types.size(); ++i)
+            ok &= sen[i].visable && sen[i].sample == test.samples[i];
+    }
+    modbus.responseWords = nullptr;
+    return ok;
+}
+
+bool modbusGroupRetry() {
+    setupModbus();
+    static unsigned reads;
+    io_hook = [](const char *point, int slave) {
+        if (std::strcmp(point, "mb.response") != 0 || slave != 5) return;
+        modbus.result = reads++ == 0 ? 0xe2 : ModbusMaster::ku8MBSuccess;
+        if (reads == 2) {
+            std::copy(sen, sen + SENSOR_NUMBER, atBoundary);
+            boundaryCaptured = true;
+        }
+    };
+    const bool stopped = workerFor(11800);
+    showBoundary();
+    return stopped && boundaryCaptured && reads == 2 &&
+        !atBoundary[0].visable && !atBoundary[1].visable &&
+        atBoundary[0].timeTick == 41200 && atBoundary[1].timeTick == 11100 &&
+        sameSample(sen[0], 100, 1) && sameSample(sen[1], 101, 2) &&
+        count("mb.read", 5, 6) == 2 && count("write", 20, 1) == 2 &&
+        deReleasedOnSamePin(20);
+}
+
+bool modbusUnsupportedTrigger() {
+    setupModbus();
+    config.sensor[0].type = SENSOR_NONE;
+    const bool stopped = workerFor(11800);
+    return stopped && !sen[0].visable && sen[0].timeTick == 12200 &&
+        sameSample(sen[1], 101, 2) && count("mb.read", 5, 6) == 1;
+}
+
+bool modbusGenericTargets() {
+    setupModbus(-1);
+    bool ok = true;
+    for (const uint8_t port : {PORT_MODBUS_16, PORT_MODBUS_32}) {
+        setupRow(0, port, 1999, 1);
+        setupRow(1, port, 1999, 5);
+        const double expected = port == PORT_MODBUS_16 ? 100 : 6553701;
+        events.clear();
+        ok &= sampleRow(0) && sameSample(sen[0], expected, 1) && !sen[1].visable;
+        const SensorData first = sen[0];
+        ok &= sampleRow(1) && sameSample(sen[1], expected, 5) && sameRuntime(sen[0], first) &&
+            count("mb.read", 1, 999) == 2;
+    }
+    return ok;
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) return 2;
     std::string test = argv[1];
@@ -756,6 +968,23 @@ int main(int argc, char **argv) {
         const bool stopped = workerFor(24500);
         ok = stopped && mutated && released && mutationSucceeded && count("write", 20, 1) == 1 &&
             count("write", 21, 1) >= 1 && deReleasedOnSamePin(21) && sen[0].visable;
+    } else if (test == "mb_wrong_slave" || test == "mb_wrong_slave_m701" || test == "mb_wrong_slave_pzem") {
+        ok = modbusSourceGroups(test == "mb_wrong_slave" ? PORT_M702 :
+                               test == "mb_wrong_slave_m701" ? PORT_M701 : PORT_PZEM);
+    } else if (test == "mb_address_guards" || test == "mb_address_guards_disabled") {
+        ok = modbusAddressGuards(test == "mb_address_guards");
+    } else if (test == "mb_query_boundaries") {
+        ok = modbusQueryBoundaries();
+    } else if (test == "mb_source_edit") {
+        ok = modbusSourceEdit();
+    } else if (test == "mb_response_values") {
+        ok = modbusResponseValues();
+    } else if (test == "mb_group_retry") {
+        ok = modbusGroupRetry();
+    } else if (test == "mb_unsupported_trigger") {
+        ok = modbusUnsupportedTrigger();
+    } else if (test == "mb_generic_targets") {
+        ok = modbusGenericTargets();
     } else if (test == "mb_slave_ids") {
         setupModbus(-1);
         setupRow(0, PORT_M701, 6, 1);

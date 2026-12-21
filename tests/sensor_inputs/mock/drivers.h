@@ -179,6 +179,7 @@ struct ModbusMaster {
     static constexpr int ku8MBSuccess = 0;
     uint8_t result = ku8MBSuccess;
     int slave = 0;
+    const uint16_t *responseWords = nullptr;
     Stream *stream = nullptr;
     void (*pre)() = nullptr;
     void (*post)() = nullptr;
@@ -201,7 +202,7 @@ struct ModbusMaster {
     }
     uint16_t getResponseBuffer(int i) {
         ioPoint("mb.buffer", i);
-        return (slave == 6 ? 200 : 100) + i;
+        return responseWords ? responseWords[i] : (slave == 6 ? 200 : 100) + i;
     }
 };
 struct ESPCPUTemp {
