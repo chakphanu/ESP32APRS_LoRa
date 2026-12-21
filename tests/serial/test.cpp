@@ -449,7 +449,8 @@ static void revalidateDiagnostic()
     for (const Step &step : {
             Step{query, true, 0, true, "", false},
             Step{query, true, 0, true, "", true, +[] { config.at_cmd_uart = 0; }},
-            Step{query, true, 0, true, "", true, +[] { config.at_cmd_uart = 2; }}})
+            Step{query, true, 0, true, "", true, +[] { config.at_cmd_uart = 2; }},
+            Step{query, true, 0, true, "", true, +[] { config.at_cmd_uart = 255; }}})
     {
         run(0, 1, {step}, {}, 0, true);
         checkOutput(1, "");
@@ -458,14 +459,19 @@ static void revalidateDiagnostic()
     }
 
     // An alias reassignment is the same physical port only with CDC disabled.
-    run(0, 1, {{query, true, 0, true, "", true, +[] { config.at_cmd_uart = 4; }}}, {}, 0, true);
+    for (int channel : {1, 4})
+    {
+        run(0, channel, {{query, true, 0, true, "", true, +[] {
+                config.at_cmd_uart = config.at_cmd_uart == 1 ? 4 : 1;
+            }}}, {}, 0, true);
 #if ARDUINO_USB_CDC_ON_BOOT
-    checkOutput(1, "");
-    assert(settingsReads == 1 && snapshotReads == 0);
+        checkOutput(channel, "");
+        assert(settingsReads == 1 && snapshotReads == 0);
 #else
-    checkOutput(1, response);
-    assert(settingsReads == 1 && snapshotReads == 1);
+        checkOutput(channel, response);
+        assert(settingsReads == 1 && snapshotReads == 1);
 #endif
+    }
 
     // A TNC port that becomes shared during the read retains legacy AT
     // handling. It cannot expose the local status on that shared transport.
@@ -476,6 +482,24 @@ static void revalidateDiagnostic()
         }}}, {"AT:AT+POWERFSM?"}, 0, true);
     checkOutput(1, "OK\r\n");
     assert(settingsReads == 1 && snapshotReads == 0);
+
+    for (int channel : {1, 4})
+    {
+        const Step tncAlias{query, true, 0, true, "", true, +[] {
+                config.ext_tnc_enable = true;
+                config.ext_tnc_mode = 2;
+                config.ext_tnc_channel = config.at_cmd_uart == 1 ? 4 : 1;
+            }};
+#if ARDUINO_USB_CDC_ON_BOOT
+        run(0, channel, {tncAlias}, {}, 0, true);
+        checkOutput(channel, response);
+        assert(settingsReads == 1 && snapshotReads == 1);
+#else
+        run(0, channel, {tncAlias}, {"AT:AT+POWERFSM?"}, 0, true);
+        checkOutput(channel, "OK\r\n");
+        assert(settingsReads == 1 && snapshotReads == 0);
+#endif
+    }
 
     // A normal command preserves existing AT routing without settings reads.
     run(0, 1, {{"AT+TEST\n", true, 0, true, "", false}},
@@ -526,6 +550,6 @@ int main()
         if (portFor(channel))
             powerDiagnostic(channel);
     revalidateDiagnostic();
-    std::printf("Serial task known answers passed with %d UARTs, CDC=%d\n",
-                SOC_UART_NUM, ARDUINO_USB_CDC_ON_BOOT);
+    std::printf("Serial task known answers passed with %d UARTs, CDC=%d, MODE=%d\n",
+                SOC_UART_NUM, ARDUINO_USB_CDC_ON_BOOT, ARDUINO_USB_MODE);
 }

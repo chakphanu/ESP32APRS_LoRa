@@ -7,6 +7,7 @@
 #include "aprs/history.h"
 #include "aprs/packet_type.h"
 #include "aprs/telemetry_owner.h"
+#include "bus/serial_target.h"
 #include "config_persistence.h"
 #include "gnss/task.h"
 #include "handleATCommand.h"
@@ -30,16 +31,9 @@ static void acceptExternalTncPacket(const char *call, const char *line, size_t l
         status.rf2inet++;
 }
 
-// Serial is an alias of UART0 when USB CDC is disabled.
-static bool sameLocalPort(uint8_t a, uint8_t b)
+static bool sameLocalPort(int a, int b)
 {
-    if (a == b)
-        return true;
-#if !ARDUINO_USB_CDC_ON_BOOT
-    if ((a == 1 && b == 4) || (a == 4 && b == 1))
-        return true;
-#endif
-    return false;
+    return fw::bus::sameLocalPort(a, b, fw::bus::kSerialTarget);
 }
 
 enum class PowerQueryRoute { Drop, LegacyAt, Local };

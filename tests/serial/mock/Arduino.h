@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string>
 #include "Stream.h"
+#include "esp_arduino_version.h"
 #include <cassert>
 
 extern bool settingsHeld;
