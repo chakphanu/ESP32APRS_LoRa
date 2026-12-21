@@ -6,6 +6,7 @@
 namespace fw::sensor {
 
 inline constexpr uint32_t sensorI2cTimeoutMs = 500;
+inline constexpr uint8_t aht20Address = 0x38;
 
 enum class I2cDriver : uint8_t {
     Bme, Bmp, Si, Ccs, Ina, Sht, Aht, Mcp, Ads, Count
@@ -47,7 +48,7 @@ inline I2cSensorSource i2cSensorSource(const SensorInfo &row)
     case PORT_SHT_I2C0: case PORT_SHT_I2C1:
         return {I2cDriver::Sht, controller, 0};
     case PORT_AHT20_I2C0: case PORT_AHT20_I2C1:
-        return {I2cDriver::Aht, controller, 0x38};
+        return {I2cDriver::Aht, controller, aht20Address};
     case PORT_MCP342x_I2C0:
         return {I2cDriver::Mcp, 0, 0x68};
     case PORT_ADS1115_I2C0:
@@ -59,8 +60,20 @@ inline I2cSensorSource i2cSensorSource(const SensorInfo &row)
     }
 }
 
-// A family currently owns one driver slot for the lifetime of the boot.
-// Reject mismatched sources until the adapter has independent slots.
+inline bool hasI2cRows(const SensorInputs &inputs, I2cDriver driver, int controller)
+{
+    if (!(controller == 0 ? inputs.i2c_enable : inputs.i2c1_enable))
+        return false;
+    for (const auto &row : inputs.sensor) {
+        if (!row.enable) continue;
+        const auto source = i2cSensorSource(row);
+        if (source.driver == driver && source.controller == controller)
+            return true;
+    }
+    return false;
+}
+
+// Legacy single-slot drivers keep the first physical source they bind.
 struct I2cSensorBinding {
     int8_t controller = -1;
     uint8_t address = 0;

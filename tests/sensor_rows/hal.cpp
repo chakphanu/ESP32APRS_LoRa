@@ -2,6 +2,7 @@
 
 #include "bus/uart.h"
 #include "bus/i2c.h"
+#include <esp32-hal-i2c.h>
 #include <cassert>
 
 std::vector<Event> events;
@@ -35,6 +36,18 @@ unsigned long adapterClock()
     if (advancingClock)
         ++now_ms;
     return now;
+}
+
+// The row fixtures do not configure any command-based I2C sensors.
+esp_err_t i2cWrite(uint8_t, uint16_t, const uint8_t *, size_t, uint32_t)
+{
+    assert(false);
+    return ESP_FAIL;
+}
+esp_err_t i2cRead(uint8_t, uint16_t, uint8_t *, size_t, uint32_t, size_t *)
+{
+    assert(false);
+    return ESP_FAIL;
 }
 
 // These tests exercise the adapter under an available UART owner. All I2C

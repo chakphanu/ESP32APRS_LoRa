@@ -7,5 +7,6 @@ namespace fw::sensor::aht20 {
 
 InitOutcome initialize(const SensorInputs &inputs, I2cSensorSource source);
 bool read(const Reading &reading, I2cSensorSource source);
+void invalidate(int controller);
 
 } // namespace fw::sensor::aht20

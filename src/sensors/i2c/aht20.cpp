@@ -9,69 +9,141 @@
 */
 
 #include "aht20.h"
+#include "temperature_humidity.h"
 #include <Arduino.h>
-#include <Adafruit_Sensor.h>
-#include <Adafruit_AHTX0.h>
-#include <new>
 
 namespace fw::sensor::aht20 {
 namespace {
 
-using fw::bus::I2cVendorLease;
+using fw::bus::I2cTransaction;
 
-Adafruit_AHTX0 *aht = nullptr;
-I2cSensorBinding binding;
+constexpr uint8_t busyBit = 0x80;
+constexpr uint8_t calibratedBit = 0x08;
+constexpr uint32_t readyTimeoutMs = 200;
+constexpr uint32_t pollIntervalMs = 10;
+constexpr unsigned maxPolls = readyTimeoutMs / pollIntervalMs + 1;
+uint32_t generations[SOC_I2C_NUM]{};
 
-bool readSample(const Reading &reading, Adafruit_AHTX0 &node)
+bool validController(int controller)
 {
-    sensors_event_t humidity, temp;
-    if (!node.getEvent(&humidity, &temp)) return false;
-    for (int i = 0; i < SENSOR_NUMBER; i++)
-    {
-        if (!reading.accepts(i)) continue;
-        if (reading.inputs.sensor[i].type == SENSOR_TEMPERATURE)
-        {
-            reading.sample(i, temp.temperature); // Temperature
-        }
-        else if (reading.inputs.sensor[i].type == SENSOR_HUMIDITY)
-        {
-            reading.sample(i, humidity.relative_humidity); // Humidity
-        }
+    return controller >= 0 && controller < SOC_I2C_NUM;
+}
+
+bool validSource(I2cSensorSource source)
+{
+    return validController(source.controller) &&
+           source.driver == I2cDriver::Aht && source.address == aht20Address;
+}
+
+// A failed status transfer may be transient while the chip is busy.
+// Bound both elapsed time and the number of polls in case the clock stalls.
+bool waitReady(I2cTransaction &transaction, uint32_t start)
+{
+    for (unsigned poll = 0; poll < maxPolls; ++poll) {
+        if (uint32_t(millis()) - start > readyTimeoutMs)
+            break;
+        uint8_t status;
+        if (transaction.receive(&status, 1) && !(status & busyBit))
+            return true;
+
+        const uint32_t elapsed = uint32_t(millis()) - start;
+        if (elapsed >= readyTimeoutMs || poll + 1 == maxPolls)
+            break;
+        const uint32_t remaining = readyTimeoutMs - elapsed;
+        delay(remaining < pollIntervalMs ? remaining : pollIntervalMs);
     }
-    return true;
+    return false;
+}
+
+InitOutcome ensureReady(I2cTransaction &transaction, uint32_t &generation)
+{
+    const uint32_t current = transaction.generation();
+    if (!transaction || !current)
+        return InitOutcome::Attempted;
+    if (generation == current)
+        return InitOutcome::Succeeded;
+    generation = 0;
+
+    delay(20);
+    const uint8_t reset = 0xba;
+    if (!transaction.probe() || !transaction.send(&reset, 1))
+        return InitOutcome::Failed;
+    const uint32_t resetStart = millis();
+    delay(20);
+    if (!waitReady(transaction, resetStart))
+        return InitOutcome::Failed;
+
+    // Keep the AHTX0 2.0.6 command sequence. Some calibrated AHT20
+    // devices NACK this command; confirm ready and calibrated status.
+    const uint8_t calibrate[] = {0xe1, 0x08, 0x00};
+    transaction.send(calibrate, sizeof(calibrate));
+    if (!waitReady(transaction, millis()))
+        return InitOutcome::Failed;
+    uint8_t status;
+    if (!transaction.receive(&status, 1) ||
+        (status & (busyBit | calibratedBit)) != calibratedBit)
+        return InitOutcome::Failed;
+
+    generation = current;
+    return InitOutcome::Succeeded;
+}
+
+struct Measurement {
+    float temperature;
+    float humidity;
+};
+
+Measurement decode(const uint8_t (&data)[6])
+{
+    const uint32_t h = (uint32_t(data[1]) << 12) |
+                       (uint32_t(data[2]) << 4) | (data[3] >> 4);
+    const uint32_t t = (uint32_t(data[3] & 0x0f) << 16) |
+                       (uint32_t(data[4]) << 8) | data[5];
+    return {(float(t) * 200 / 0x100000) - 50,
+            (float(h) * 100) / 0x100000};
 }
 
 } // namespace
 
 InitOutcome initialize(const SensorInputs &inputs, I2cSensorSource source)
 {
-    if (binding.occupied())
+    if (!validSource(source))
         return InitOutcome::Attempted;
-    I2cVendorLease lease(source.device(inputs), sensorI2cTimeoutMs);
-    if (!lease)
-        return InitOutcome::Attempted;
-    aht = new (std::nothrow) Adafruit_AHTX0();
-    if (!aht) return InitOutcome::Attempted;
-    binding.bind(source);
-    binding.ready = aht->begin(lease.wire());
-    if (!binding.ready)
+    I2cTransaction transaction(source.device(inputs), sensorI2cTimeoutMs);
+    const auto outcome = ensureReady(transaction, generations[source.controller]);
+    if (outcome == InitOutcome::Failed)
         log_d("Could not initialize I2C sensor on controller %d at 0x%02x",
               source.controller, source.address);
-    return binding.ready ? InitOutcome::Succeeded : InitOutcome::Failed;
+    return outcome;
 }
 
 bool read(const Reading &reading, I2cSensorSource source)
 {
-    if (!binding.occupied())
+    if (!validSource(source))
         return false;
-    if (!binding.matches(source))
-        return false;
-    if (!binding.ready)
-        return false;
-    I2cVendorLease lease(source.device(reading.inputs), sensorI2cTimeoutMs);
-    if (!lease)
-        return false;
-    return readSample(reading, *aht);
+    uint8_t data[6];
+    {
+        I2cTransaction transaction(source.device(reading.inputs), sensorI2cTimeoutMs);
+        auto &generation = generations[source.controller];
+        if (ensureReady(transaction, generation) != InitOutcome::Succeeded)
+            return false;
+        const uint8_t trigger[] = {0xac, 0x33, 0x00};
+        if (!transaction.send(trigger, sizeof(trigger)) ||
+            !waitReady(transaction, millis()) ||
+            !transaction.receive(data, sizeof(data))) {
+            generation = 0;
+            return false;
+        }
+    }
+    const auto measurement = decode(data);
+    publishTemperatureHumidity(reading, measurement.temperature, measurement.humidity);
+    return true;
+}
+
+void invalidate(int controller)
+{
+    if (validController(controller))
+        generations[controller] = 0;
 }
 
 } // namespace fw::sensor::aht20

@@ -18,19 +18,6 @@ bool validSource(I2cSensorSource source)
            source.controller < SOC_I2C_NUM;
 }
 
-bool retained(const SensorInputs &inputs, I2cDriver driver, int controller)
-{
-    if (!(controller == 0 ? inputs.i2c_enable : inputs.i2c1_enable))
-        return false;
-    for (const auto &row : inputs.sensor) {
-        if (!row.enable) continue;
-        const auto source = i2cSensorSource(row);
-        if (source.driver == driver && source.controller == controller)
-            return true;
-    }
-    return false;
-}
-
 } // namespace
 
 InitOutcome initializeFixedI2c(const SensorInputs &inputs, I2cSensorSource source)
@@ -60,9 +47,9 @@ bool readFixedI2c(const Reading &reading, I2cSensorSource source)
 void syncFixedI2c(const SensorInputs &inputs)
 {
     for (int controller = 0; controller < SOC_I2C_NUM; ++controller) {
-        if (!retained(inputs, I2cDriver::Si, controller))
+        if (!hasI2cRows(inputs, I2cDriver::Si, controller))
             siSlots[controller].invalidate();
-        if (!retained(inputs, I2cDriver::Ina, controller))
+        if (!hasI2cRows(inputs, I2cDriver::Ina, controller))
             inaSlots[controller].invalidate();
     }
 }

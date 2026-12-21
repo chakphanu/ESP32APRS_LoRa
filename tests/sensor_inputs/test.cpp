@@ -11,6 +11,7 @@
 #include "board/adc.h"
 #include "board/power_state.h"
 #include "drivers.h"
+#include "models/commands.h"
 #include <esp32-hal-i2c.h>
 #include <algorithm>
 #include <cstdio>
@@ -183,11 +184,8 @@ bool readPmuBattery(uint16_t *millivolts, int *percent) {
     return true;
 }
 }
-esp_err_t i2cWrite(uint8_t, uint16_t, const uint8_t *, size_t, uint32_t) {
-    return ESP_FAIL;
-}
-esp_err_t i2cRead(uint8_t, uint16_t, uint8_t *, size_t, uint32_t, size_t *) {
-    return ESP_FAIL;
+void recoverController(int bus) {
+    ++fw::bus::owners[bus].generation;
 }
 esp_err_t i2cWriteReadNonStop(uint8_t, uint16_t, const uint8_t *, size_t,
                             uint8_t *, size_t, uint32_t, size_t *) {
@@ -1395,7 +1393,9 @@ int main(int argc, char **argv) {
     config.i2c1_sda_pin = 16;
     config.i2c1_sck_pin = 17;
     bool ok = false;
-    if (test == "addressed_retry") {
+    if (test.rfind("aht_", 0) == 0) {
+        ok = sensor_test::testAht(test);
+    } else if (test == "addressed_retry") {
         ok = addressedRetryTest();
     } else if (test == "addressed_init_outcome") {
         ok = addressedInitOutcomeTest();
@@ -1442,6 +1442,8 @@ int main(int argc, char **argv) {
         setupRow(3, PORT_AHT20_I2C0, 0, 1);
         config.sensor[0].type = config.sensor[3].type = SENSOR_TEMPERATURE;
         config.sensor[1].type = SENSOR_CO2;
+        sensor_test::ahtStartup(0);
+        sensor_test::ahtSample(0);
         initialize(true);
         ok = true;
         for (int i = 0; i < 4; ++i)
@@ -1449,10 +1451,11 @@ int main(int argc, char **argv) {
         ccsError = inaError = true;
         ok &= !sampleRow(1) && !sampleRow(2) && sampleRow(1) && sampleRow(2);
         ok &= count("bmp.begin", 0, 0x76) == 1 && count("ccs.begin", 0, 0x5a) == 2 &&
-            count("ina.begin", 0, 0x40) == 2 && count("aht.begin", 0, 0x38) == 1 &&
+            count("ina.begin", 0, 0x40) == 2 && count("i2c.probe", 0, 0x38) == 1 &&
             unlocked("bmp.begin") == 0 && unlocked("ccs.begin") == 0 && unlocked("ina.begin") == 0 &&
-            unlocked("aht.begin") == 0 && unlocked("bmp.read") == 0 && unlocked("ccs.read") == 0 &&
-            unlocked("ina.read") == 0 && unlocked("aht.read") == 0;
+            unlocked("i2c.probe") == 0 && unlocked("bmp.read") == 0 && unlocked("ccs.read") == 0 &&
+            unlocked("ina.read") == 0 && unlocked("i2c.send") == 0 &&
+            unlocked("i2c.receive") == 0;
     } else if (test == "sht_probe") {
         setupRow(0, PORT_SHT_I2C0, 0, 1);
         config.sensor[0].type = SENSOR_TEMPERATURE;
@@ -2921,7 +2924,7 @@ int main(int argc, char **argv) {
         std::printf("%lu %s bus/pin=%d val=%d locked=%d\n", e.time, e.kind,
                     e.bus, e.value, e.locked);
     }
-    ok = ok && !fw::bus::modbusActive && !modbus.pre && !modbus.post;
+    ok = ok && sensor_test::complete() && !fw::bus::modbusActive && !modbus.pre && !modbus.post;
     std::printf("%s %s\n", test.c_str(), ok && !lock0.held && !lock1.held && !settingsHeld ? "PASS" : "FAIL");
     return ok && !lock0.held && !lock1.held && !settingsHeld ? 0 : 1;
 }

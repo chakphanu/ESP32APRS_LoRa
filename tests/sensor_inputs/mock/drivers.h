@@ -1,7 +1,6 @@
 #pragma once
 #include "Wire.h"
 #include <new>
-struct sensors_event_t { float temperature, relative_humidity; };
 // Opt-in address and lifecycle oracle for the three addressed driver families.
 struct AddressedDriverMock {
     bool distinctValues = false;
@@ -299,20 +298,6 @@ struct Adafruit_ADS1115 {
     }
     float computeVolts(int16_t counts) {
         return counts * (gain == GAIN_TWO ? 2.048f : 4.096f) / 32768;
-    }
-};
-struct Adafruit_AHTX0 {
-    TwoWire *wire = nullptr;
-    bool begin(TwoWire *w) {
-        wire = w;
-        events.push_back({"aht.begin", wire->bus, 0x38, wire->mutex.held, millis()});
-        return true;
-    }
-    bool getEvent(sensors_event_t *humidity, sensors_event_t *temp) {
-        events.push_back({"aht.read", wire->bus, 0, wire->mutex.held, millis()});
-        *humidity = {}; *temp = {};
-        temp->temperature = 20;
-        return true;
     }
 };
 struct ModbusMaster {
