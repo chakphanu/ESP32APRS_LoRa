@@ -96,21 +96,61 @@ struct Adafruit_BMP280 : AddressedAllocation {
     float readTemperature() { return 20 + addressedMock.offset(address, 0x76, wire); }
     float readPressure() { return 100000; }
 };
-struct Adafruit_Si7021 {
+// The fixed-address libraries keep the Wire selected at construction or
+// first begin. Per-operation failures and distinct readings are opt-in.
+struct FixedDriverMock {
+    bool distinctValues = false;
+    bool failAllocation = false;
+    bool siBegin[2]{true, true};
+    bool inaBegin[2]{true, true};
+    bool inaBeginStatus[2]{true, true};
+    bool inaCalibrationStatus[2]{true, true};
+    bool siReadStatus[2][2]{{true, true}, {true, true}};
+    bool inaReadStatus[2][3]{{true, true, true}, {true, true, true}};
+    bool inaFinite[2][3]{{true, true, true}, {true, true, true}};
+    int allocations[2][2]{};
+    int allocationsWithoutLease = 0;
+    int releases = 0;
+
+    void allocate(int family) {
+        if (Wire.mutex.held == Wire1.mutex.held)
+            ++allocationsWithoutLease;
+        else
+            ++allocations[family][Wire1.mutex.held ? 1 : 0];
+        ioPoint("fixed.allocate", family);
+    }
+};
+inline FixedDriverMock fixedMock;
+
+struct FixedAllocation {
+    static void *operator new(size_t size, const std::nothrow_t &) noexcept {
+        return fixedMock.failAllocation ? nullptr : ::operator new(size, std::nothrow);
+    }
+    static void operator delete(void *pointer) noexcept { ::operator delete(pointer); }
+    static void operator delete(void *pointer, const std::nothrow_t &) noexcept {
+        ::operator delete(pointer);
+    }
+};
+
+struct Adafruit_Si7021 : FixedAllocation {
     TwoWire *wire;
-    Adafruit_Si7021(TwoWire *w) : wire(w) {}
+    bool ready = false;
+    Adafruit_Si7021(TwoWire *w) : wire(w) { fixedMock.allocate(0); }
+    ~Adafruit_Si7021() { ++fixedMock.releases; }
     bool begin() {
         events.push_back({"si.begin", wire->bus, 0, wire->mutex.held, millis()});
-        return true;
+        ioPoint("si.begin", wire->bus);
+        return ready = fixedMock.siBegin[wire->bus];
     }
-    float readTemperature() {
-        events.push_back({"si.read", wire->bus, 0, wire->mutex.held, millis()});
-        return 25;
+    float measure(int field, float value) {
+        events.push_back({ready ? "si.read" : "si.unready", wire->bus, field,
+                          wire->mutex.held, millis()});
+        ioPoint("si.read", field);
+        if (!ready || !fixedMock.siReadStatus[wire->bus][field]) return NAN;
+        return value + (fixedMock.distinctValues ? 10 * wire->bus : 0);
     }
-    float readHumidity() {
-        events.push_back({"si.read", wire->bus, 1, wire->mutex.held, millis()});
-        return 50;
-    }
+    float readTemperature() { return measure(0, 25); }
+    float readHumidity() { return measure(1, 50); }
 };
 extern bool ccsError, inaError;
 struct Adafruit_CCS811 : AddressedAllocation {
@@ -152,23 +192,42 @@ struct Adafruit_CCS811 : AddressedAllocation {
     int geteCO2() { return 420 + addressedMock.offset(address, 0x5a, wire); }
     int getTVOC() { return 0; }
 };
-struct Adafruit_INA219 {
+struct Adafruit_INA219 : FixedAllocation {
     TwoWire *wire = nullptr;
+    bool ready = false;
+    bool status = false;
+    Adafruit_INA219() { fixedMock.allocate(1); }
+    ~Adafruit_INA219() { ++fixedMock.releases; }
     bool begin(TwoWire *w) {
         // Real INA219 retains its first I2CDevice, even when begin is called again.
         if (!wire) wire = w;
         events.push_back({"ina.begin", wire->bus, 0x40, wire->mutex.held, millis()});
+        ioPoint("ina.begin", wire->bus);
         inaError = false;
-        return true;
+        ready = fixedMock.inaBegin[wire->bus];
+        status = ready && fixedMock.inaBeginStatus[wire->bus];
+        return ready;
     }
-    void setCalibration_32V_2A() {}
-    bool success() { return !inaError; }
-    float getBusVoltage_V() {
-        events.push_back({"ina.read", wire->bus, 0, wire->mutex.held, millis()});
-        return 4;
+    void setCalibration_32V_2A() {
+        if (fixedMock.distinctValues)
+            events.push_back({"ina.calibrate", wire->bus, 0, wire->mutex.held, millis()});
+        ioPoint("ina.calibrate", wire->bus);
+        status = ready && fixedMock.inaCalibrationStatus[wire->bus];
     }
-    float getCurrent_mA() { return 0; }
-    float getPower_mW() { return 0; }
+    bool success() { return status && !inaError; }
+    float measure(int field, float value) {
+        if (field == 0 || fixedMock.distinctValues)
+            events.push_back({ready ? "ina.read" : "ina.unready", wire->bus,
+                              field, wire->mutex.held, millis()});
+        ioPoint("ina.read", field);
+        status = ready && fixedMock.inaReadStatus[wire->bus][field];
+        if (!status) return 999;
+        if (!fixedMock.inaFinite[wire->bus][field]) return NAN;
+        return value + (fixedMock.distinctValues ? 10 * wire->bus : 0);
+    }
+    float getBusVoltage_V() { return measure(0, 4); }
+    float getCurrent_mA() { return measure(1, 0); }
+    float getPower_mW() { return measure(2, 0); }
 };
 struct SHTSensor {
     enum { SHT_ACCURACY_MEDIUM };

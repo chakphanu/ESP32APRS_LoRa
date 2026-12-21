@@ -27,6 +27,7 @@ for board in ${SENSOR_BOARDS:-xtensa xtensa_cdc one_watt supreme c3 tracker helt
     cases="$cases mb_wrong_slave mb_wrong_slave_m701 mb_wrong_slave_pzem mb_address_guards mb_address_guards_disabled mb_query_boundaries mb_source_edit mb_response_values mb_group_retry mb_unsupported_trigger mb_generic_targets"
     cases="$cases adc_failure_trigger adc_failure_other adc_ntc_range adc_full_address adc_failure_snapshot adc_failure_reset adc_unsupported_trigger adc_failure_wrap"
     cases="$cases addressed_retry addressed_init_outcome addressed_generation addressed_lifetime addressed_guards addressed_capture addressed_reload_capture addressed_wake addressed_wake_post addressed_recreate ccs_recovery"
+    cases="$cases fixed_retry fixed_initial_failure fixed_guards fixed_init_status fixed_generation fixed_lifetime fixed_capture fixed_ina_capture fixed_wake fixed_recreate fixed_wake_post fixed_read_status fixed_read_retry fixed_unsupported_trigger"
     if [ "$board" != c3 ]; then
         cases="$cases si_dual_lock si_conflict si_changed_binding si_reload_during_init post_during_init_si edit_during_init_si reload_during_init_si"
     else

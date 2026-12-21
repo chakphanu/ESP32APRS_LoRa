@@ -11,19 +11,16 @@
 #include "../devices.h"
 #include "../i2c_binding.h"
 #include "addressed.h"
+#include "fixed.h"
 #include <new>
 #include <Arduino.h>
 #include <Wire.h>
 #include <Adafruit_Sensor.h>
-#include <Adafruit_Si7021.h>
-#include <Adafruit_INA219.h>
 #include <Adafruit_ADS1X15.h>
 #include <Adafruit_AHTX0.h>
 #include <SHTSensor.h>
 #include <MCP342x.h>
 
-static Adafruit_Si7021 *Si7021=NULL;
-static Adafruit_INA219 *ina219=NULL;
 static SHTSensor *sht=NULL; // Supported sensors:SHTC1, SHTC3, SHTW1, SHTW2, SHT3x-DIS (I2C), SHT2x, SHT85, SHT3x-ARP, SHT4x
 static MCP342x *mcp342x=NULL; // Supported MCP3421, MCP3422, MCP3424, MCP3425, MCP3426, MCP3427
 static Adafruit_ADS1115 *ads=NULL;  /* Use this for the 16-bit version */
@@ -36,23 +33,6 @@ using fw::sensor::I2cSensorBinding;
 using fw::bus::I2cVendorLease;
 static I2cSensorBinding i2cBindings[static_cast<size_t>(I2cDriver::Count)];
 using fw::sensor::sensorI2cTimeoutMs;
-
-static bool getSI7021_I2C(const Reading &reading, Adafruit_Si7021 &node)
-{
-    for (int i = 0; i < SENSOR_NUMBER; i++)
-    {
-        if (!reading.accepts(i)) continue;
-        if (reading.inputs.sensor[i].type == SENSOR_TEMPERATURE)
-        {
-            reading.sample(i, node.readTemperature()); // Temperature
-        }
-        else if (reading.inputs.sensor[i].type == SENSOR_HUMIDITY)
-        {
-            reading.sample(i, node.readHumidity()); // Humidity
-        }
-    }
-    return true;
-}
 
 static bool getSHT_I2C(const Reading &reading, SHTSensor &node)
 {
@@ -149,31 +129,6 @@ static bool getADS1115_I2C(const Reading &reading, Adafruit_ADS1115 &node, int i
     return false;
 }
 
-static bool getINA219_I2C(const Reading &reading, Adafruit_INA219 &node)
-{
-    if (node.success())
-    {
-        for (int i = 0; i < SENSOR_NUMBER; i++)
-        {
-            if (!reading.accepts(i)) continue;
-            if (reading.inputs.sensor[i].type == SENSOR_VOLTAGE)
-            {
-                reading.sample(i, node.getBusVoltage_V()); // Voltage
-            }
-            else if (reading.inputs.sensor[i].type == SENSOR_CURRENT)
-            {
-                reading.sample(i, node.getCurrent_mA()); // Current
-            }
-            else if (reading.inputs.sensor[i].type == SENSOR_POWER)
-            {
-                reading.sample(i, node.getPower_mW()); // Power
-            }
-        }
-        return true;
-    }
-    return false;
-}
-
 static InitOutcome initializeSht(const SensorInputs &inputs, I2cSensorSource source,
                           I2cSensorBinding &binding)
 {
@@ -255,6 +210,8 @@ InitOutcome fw::sensor::initializeI2cSensor(const SensorInputs &inputs, int row)
         return InitOutcome::Attempted;
     if (isAddressedI2c(source.driver))
         return initializeAddressedI2c(inputs, source);
+    if (isFixedI2c(source.driver))
+        return initializeFixedI2c(inputs, source);
     auto &binding = i2cBindings[static_cast<size_t>(source.driver)];
     if (binding.occupied())
         return InitOutcome::Attempted;
@@ -268,20 +225,6 @@ InitOutcome fw::sensor::initializeI2cSensor(const SensorInputs &inputs, int row)
     if (!lease)
         return InitOutcome::Attempted;
     switch (source.driver) {
-    case I2cDriver::Si:
-        Si7021 = new (std::nothrow) Adafruit_Si7021(lease.wire());
-        if (!Si7021) return InitOutcome::Attempted;
-        binding.bind(source);
-        binding.ready = Si7021->begin();
-        break;
-    case I2cDriver::Ina:
-        ina219 = new (std::nothrow) Adafruit_INA219();
-        if (!ina219) return InitOutcome::Attempted;
-        binding.bind(source);
-        binding.ready = ina219->begin(lease.wire());
-        if (binding.ready)
-            ina219->setCalibration_32V_2A();
-        break;
     case I2cDriver::Aht:
         aht = new (std::nothrow) Adafruit_AHTX0();
         if (!aht) return InitOutcome::Attempted;
@@ -313,6 +256,8 @@ bool fw::sensor::readI2cSensor(const Reading &reading)
         return false;
     if (isAddressedI2c(source.driver))
         return readAddressedI2c(reading, source);
+    if (isFixedI2c(source.driver))
+        return readFixedI2c(reading, source);
     auto &binding = i2cBindings[static_cast<size_t>(source.driver)];
     if (!binding.occupied())
         return false;
@@ -320,21 +265,12 @@ bool fw::sensor::readI2cSensor(const Reading &reading)
         source.address = binding.address;
     if (!binding.matches(source))
         return false;
-    // INA219 may recover its original binding without publishing an unready sample.
-    if (!binding.ready && source.driver != I2cDriver::Ina)
+    if (!binding.ready)
         return false;
     I2cVendorLease lease(source.device(inputs), sensorI2cTimeoutMs);
     if (!lease)
         return false;
     switch (source.driver) {
-    case I2cDriver::Si:
-        return getSI7021_I2C(reading, *Si7021);
-    case I2cDriver::Ina:
-        if (binding.ready && ina219->success())
-            return getINA219_I2C(reading, *ina219);
-        binding.ready = ina219->begin(lease.wire());
-        log_d("INA219 Restart boot");
-        return false;
     case I2cDriver::Sht:
         return getSHT_I2C(reading, *sht);
     case I2cDriver::Aht:
@@ -351,9 +287,11 @@ bool fw::sensor::readI2cSensor(const Reading &reading)
 void fw::sensor::syncI2cInputs(const SensorInputs &inputs)
 {
     syncAddressedI2c(inputs);
+    syncFixedI2c(inputs);
 }
 
 void fw::sensor::invalidateI2cDevices()
 {
     invalidateAddressedI2c();
+    invalidateFixedI2c();
 }

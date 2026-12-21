@@ -926,6 +926,422 @@ bool ccsRecoveryTest()
            !unlocked("ccs.offset") && !unlocked("ccs.read") && !unlocked("ccs.begin");
 }
 
+struct FixedFamily {
+    uint8_t port[2];
+    uint16_t type;
+    double value;
+    const char *begin;
+    const char *read;
+};
+
+static constexpr FixedFamily fixedFamilies[] = {
+    {{PORT_SI7021_I2C0, PORT_SI7021_I2C1}, SENSOR_TEMPERATURE, 25, "si.begin", "si.read"},
+    {{PORT_INA219_I2C0, PORT_INA219_I2C1}, SENSOR_VOLTAGE, 4, "ina.begin", "ina.read"},
+};
+
+void setupFixedRow(int row, int family, int bus = 0)
+{
+    setupRow(row, fixedFamilies[family].port[bus], 0xffff, 1);
+    config.sensor[row].type = fixedFamilies[family].type;
+    config.sensor[row].averagerate = 3600;
+}
+
+bool fixedTraceClean()
+{
+    return !ioUnderSettings && !fixedMock.allocationsWithoutLease && !fixedMock.releases &&
+           !unlocked("si.begin") && !unlocked("si.read") &&
+           !unlocked("ina.begin") && !unlocked("ina.read") && !unlocked("ina.calibrate") &&
+           !count("si.unready") && !count("ina.unready") && !count("wire.begin");
+}
+
+bool fixedRetryTest()
+{
+    fixedMock.distinctValues = true;
+    bool ok = true;
+    for (int f = 0; f < 2; ++f) {
+        const auto &family = fixedFamilies[f];
+        bool &begin = f == 0 ? fixedMock.siBegin[0] : fixedMock.inaBegin[0];
+        events.clear();
+        setupFixedRow(0, f);
+        lock0.available = false;
+        initialize(true);
+        ok &= !sampleRow(0) && !sen[0].visable && count(family.begin) == 0 &&
+              fixedMock.allocations[f][0] == 0;
+        lock0.available = true;
+        fixedMock.failAllocation = true;
+        ok &= !sampleRow(0) && !sen[0].visable && count(family.begin) == 0 &&
+              fixedMock.allocations[f][0] == 0;
+        fixedMock.failAllocation = false;
+        begin = false;
+        ok &= !sampleRow(0) && !sen[0].visable && count(family.begin) == 1 &&
+              count(family.read) == 0 && fixedMock.allocations[f][0] == 1;
+        ok &= !sampleRow(0) && sen[0].timeTick == millis() + 30000 && count(family.begin) == 2 &&
+              count(family.read) == 0;
+        begin = true;
+        events.clear();
+        ok &= sampleRow(0) && sameSample(sen[0], family.value, 1) &&
+              count(family.begin, 0) == 1 && count(family.read, 0) == 1 &&
+              count("take", 0, 500) == 1 && count("give", 0) == 1 &&
+              fixedMock.allocations[f][0] == 1;
+        ok &= sampleRow(0) && count(family.begin) == 1 && count(family.read) == 2;
+        config.sensor[0].enable = false;
+        ok &= loadInputs() && fixedTraceClean();
+    }
+    return ok;
+}
+
+bool fixedInitialFailureTest()
+{
+    fixedMock.distinctValues = true;
+    bool ok = true;
+    for (int f = 0; f < 2; ++f) {
+        const auto &family = fixedFamilies[f];
+        bool &begin = f == 0 ? fixedMock.siBegin[0] : fixedMock.inaBegin[0];
+        events.clear();
+        setupFixedRow(0, f);
+        begin = false;
+        initialize(true);
+        ok &= count(family.begin, 0) == 1 && fixedMock.allocations[f][0] == 1 &&
+              !sen[0].visable;
+        ok &= !sampleRow(0) && count(family.begin, 0) == 2 && count(family.read) == 0 &&
+              sen[0].timeTick == millis() + 30000;
+        begin = true;
+        ok &= sampleRow(0) && sameSample(sen[0], family.value, 1) &&
+              count(family.begin, 0) == 3 && count(family.read, 0) == 1 &&
+              fixedMock.allocations[f][0] == 1;
+        config.sensor[0].enable = false;
+        ok &= loadInputs() && fixedTraceClean();
+    }
+    return ok;
+}
+
+bool fixedGuardsTest()
+{
+    fixedMock.distinctValues = true;
+    bool ok = true;
+    for (int f = 0; f < 2; ++f) {
+        const auto &family = fixedFamilies[f];
+        events.clear();
+        setupFixedRow(0, f);
+        config.i2c_enable = false;
+        initialize(true);
+        ok &= !sampleRow(0) && count("take") == 0;
+        config.i2c_enable = true;
+        config.i2c_sda_pin = 7;
+        ok &= !sampleRow(0);
+        config.i2c_sda_pin = 5;
+        fw::bus::owners[0].ready = false;
+        ok &= !sampleRow(0);
+        fw::bus::owners[0].ready = true;
+        testMutex0 = nullptr;
+        ok &= !sampleRow(0);
+        testMutex0 = &lock0;
+        fw::bus::owners[0].generation = 0;
+        ok &= !sampleRow(0);
+        fw::bus::owners[0].generation = 1;
+#if SOC_I2C_NUM == 1
+        setupFixedRow(0, f, 1);
+        ok &= !sampleRow(0) && fixedMock.allocations[f][1] == 0;
+        setupFixedRow(0, f);
+#endif
+        ok &= count(family.begin) == 0 && count(family.read) == 0 &&
+              fixedMock.allocations[f][0] == 0 && !sen[0].visable;
+        ok &= sampleRow(0) && count(family.begin, 0) == 1 &&
+              fixedMock.allocations[f][0] == 1;
+        config.i2c_enable = false;
+        events.clear();
+        ok &= loadInputs() && events.empty() && !sampleRow(0) && count(family.read) == 0;
+        config.i2c_enable = true;
+        ok &= sampleRow(0) && sen[0].sample == family.value && count(family.begin, 0) == 1 &&
+              fixedMock.allocations[f][0] == 1;
+        config.sensor[0].enable = false;
+        ok &= loadInputs() && fixedTraceClean();
+    }
+    return ok;
+}
+
+bool fixedInitStatusTest()
+{
+    using namespace fw::sensor;
+    setupFixedRow(0, 1);
+    SensorInputs inputs{};
+    inputs.i2c_enable = true;
+    inputs.i2c_sda_pin = 5;
+    inputs.i2c_sck_pin = 6;
+    inputs.sensor[0] = config.sensor[0];
+    fixedMock.distinctValues = true;
+    fixedMock.inaBeginStatus[0] = false;
+    bool ok = initializeI2cSensor(inputs, 0) == InitOutcome::Failed &&
+              count("ina.begin", 0) == 1 && count("ina.calibrate") == 0;
+    fixedMock.inaBeginStatus[0] = true;
+    fixedMock.inaCalibrationStatus[0] = false;
+    ok &= initializeI2cSensor(inputs, 0) == InitOutcome::Failed &&
+          count("ina.begin", 0) == 2 && count("ina.calibrate", 0) == 1;
+    fixedMock.inaCalibrationStatus[0] = true;
+    ok &= initializeI2cSensor(inputs, 0) == InitOutcome::Succeeded &&
+          initializeI2cSensor(inputs, 0) == InitOutcome::Succeeded &&
+          count("ina.begin", 0) == 3 && count("ina.calibrate", 0) == 2 &&
+          fixedMock.allocations[1][0] == 1;
+    return ok && fixedTraceClean();
+}
+
+bool fixedGenerationTest()
+{
+    fixedMock.distinctValues = true;
+    bool ok = true;
+    for (int f = 0; f < 2; ++f) {
+        const auto &family = fixedFamilies[f];
+        bool &begin = f == 0 ? fixedMock.siBegin[0] : fixedMock.inaBegin[0];
+        events.clear();
+        setupFixedRow(0, f);
+#if SOC_I2C_NUM > 1
+        setupFixedRow(1, f, 1);
+#endif
+        initialize(true);
+        ok &= sampleRow(0) && sameSample(sen[0], family.value, 1);
+#if SOC_I2C_NUM > 1
+        ok &= !sen[1].visable && sampleRow(1) && sameSample(sen[1], family.value + 10, 1);
+        ++fw::bus::owners[1].generation;
+        ok &= sampleRow(0) && count(family.begin, 0) == 1;
+        ok &= sampleRow(1) && count(family.begin, 1) == 2 && fixedMock.allocations[f][1] == 1;
+#endif
+        ++fw::bus::owners[0].generation;
+        begin = false;
+        const auto before = sen[0];
+        ok &= !sampleRow(0) && count(family.begin, 0) == 2 &&
+              sen[0].timeTick == millis() + 30000;
+        auto expected = before;
+        expected.timeTick = sen[0].timeTick;
+        ok &= sameRuntime(sen[0], expected);
+        begin = true;
+        ok &= sampleRow(0) && sen[0].sample == family.value &&
+              count(family.begin, 0) == 3 && fixedMock.allocations[f][0] == 1;
+        config.sensor[0].enable = config.sensor[1].enable = false;
+        ok &= loadInputs() && fixedTraceClean();
+    }
+    return ok;
+}
+
+bool fixedLifetimeTest()
+{
+    fixedMock.distinctValues = true;
+    // Keep two rows of each family. Row order, units and calibration can
+    // change while the physical binding stays live.
+    setupFixedRow(0, 0);
+    setupFixedRow(1, 0);
+    setupFixedRow(2, 1);
+    setupFixedRow(3, 1);
+    config.sensor[1].type = SENSOR_HUMIDITY;
+    config.sensor[3].type = SENSOR_CURRENT;
+    initialize(true);
+    bool ok = sampleRow(0) && sampleRow(2) && sen[1].sample == 50 && sen[3].sample == 0;
+    std::strcpy(config.sensor[1].parm, "Humidity");
+    std::strcpy(config.sensor[3].unit, "mA");
+    config.sensor[3].eqns[1] = 2;
+    config.sensor[0].enable = config.sensor[2].enable = false;
+    initialize(true);
+    ok &= sampleRow(1) && sampleRow(3) && count("si.begin", 0) == 1 && count("ina.begin", 0) == 1;
+    for (int cycle = 0; cycle < 24; ++cycle) {
+        int bus = cycle % SOC_I2C_NUM;
+        config.sensor[1].enable = config.sensor[3].enable = false;
+        events.clear();
+        ok &= loadInputs() && events.empty();
+        reloadConfig = config;
+        reloadConfig.sensor[1].enable = reloadConfig.sensor[3].enable = true;
+        reloadConfig.sensor[1].port = fixedFamilies[0].port[bus];
+        reloadConfig.sensor[3].port = fixedFamilies[1].port[bus];
+        ok &= fw::settings::reload() == fw::settings::ReloadResult::Loaded;
+        ok &= loadInputs() && events.empty();
+        ok &= sampleRow(1) && sampleRow(3) && count("si.begin", bus) == 1 &&
+              count("ina.begin", bus) == 1 && fixedMock.allocations[0][bus] == 1 &&
+              fixedMock.allocations[1][bus] == 1 && fixedTraceClean();
+    }
+    for (int bus = 0; bus < SOC_I2C_NUM; ++bus)
+        ok &= fixedMock.allocations[0][bus] == 1 && fixedMock.allocations[1][bus] == 1;
+    return ok;
+}
+
+bool fixedCaptureTest()
+{
+    fixedMock.distinctValues = true;
+    setupFixedRow(0, 0);
+    setupFixedRow(1, 1);
+    io_hook = [](const char *point, int bus) {
+        if (mutated || std::strcmp(point, "si.begin") || bus != 0) return;
+        mutated = true;
+        reloadConfig = config;
+        reloadConfig.sensor[0].port = PORT_SI7021_I2C1;
+        reloadConfig.sensor[1].port = PORT_INA219_I2C1;
+        mutationSucceeded = fw::settings::reload() == fw::settings::ReloadResult::Loaded;
+    };
+    initialize(true);
+    bool ok = mutationSucceeded && count("si.begin", 0) == 1 && count("ina.begin", 0) == 0;
+#if SOC_I2C_NUM > 1
+    ok &= sampleRow(0) && sampleRow(1) && sen[0].sample == 35 && sen[1].sample == 14 &&
+          count("si.begin", 1) == 1 && count("ina.begin", 1) == 1 && count("si.read", 0) == 0;
+#else
+    ok &= !sampleRow(0) && !sampleRow(1) && count("si.begin", 1) == 0 && count("ina.begin", 1) == 0;
+#endif
+    setupFixedRow(0, 0);
+    setupFixedRow(1, 1);
+    ok &= sampleRow(0) && sampleRow(1) && sen[0].sample == 25 && sen[1].sample == 4 &&
+          count("si.begin", 0) == 2 && count("ina.begin", 0) == 1 &&
+          fixedMock.allocations[0][0] == 1 && fixedMock.allocations[1][0] == 1;
+    return ok && fixedTraceClean();
+}
+
+bool fixedInaCaptureTest()
+{
+    fixedMock.distinctValues = true;
+    setupFixedRow(0, 1);
+    io_hook = [](const char *point, int bus) {
+        if (mutated || std::strcmp(point, "ina.begin") || bus != 0) return;
+        mutated = true;
+        reloadConfig = config;
+        reloadConfig.sensor[0].port = PORT_INA219_I2C1;
+        mutationSucceeded = fw::settings::reload() == fw::settings::ReloadResult::Loaded;
+    };
+    initialize(true);
+    bool ok = mutationSucceeded && count("ina.begin", 0) == 1;
+#if SOC_I2C_NUM > 1
+    ok &= sampleRow(0) && sameSample(sen[0], 14, 1) && count("ina.begin", 1) == 1 &&
+          count("ina.read", 0) == 0 && count("ina.read", 1) == 1;
+#else
+    ok &= !sampleRow(0) && !sen[0].visable && count("ina.begin", 1) == 0;
+#endif
+    setupFixedRow(0, 1);
+    ok &= sampleRow(0) && sen[0].sample == 4 && count("ina.begin", 0) == 2 &&
+          count("ina.read", 0) == 1 && fixedMock.allocations[1][0] == 1;
+    return ok && fixedTraceClean();
+}
+
+bool fixedWakeTest(bool recreate, bool post)
+{
+    static bool postOnWake = post;
+    fixedMock.distinctValues = true;
+    setupFixedRow(0, 0);
+    setupFixedRow(1, 1);
+    bool ok = true;
+    if (recreate) {
+        ok &= workerFor(11800);
+        sensorInvalidate();
+        ok &= workerFor(11800);
+    } else {
+        delay_hook = [] {
+            if (millis() == 10800) mutationSucceeded = fw::sensor::requestPark();
+            if (millis() == 11500 && fw::sensor::parked()) {
+                sensorInvalidate();
+                if (postOnWake) fw::sensor::requestReset();
+                fw::sensor::wake();
+            }
+        };
+        ok &= workerFor(post ? 21800 : 11800) && mutationSucceeded;
+    }
+    for (int f = 0; f < 2; ++f) {
+        const auto &family = fixedFamilies[f];
+        ok &= count(family.begin, 0) == 2 && count(family.read, 0) == (recreate ? 2 : 1) &&
+              sen[f].visable && fixedMock.allocations[f][0] == 1;
+    }
+    return ok && fixedTraceClean();
+}
+
+bool fixedUnsupportedTriggerTest()
+{
+    fixedMock.distinctValues = true;
+    bool ok = true;
+    for (int f = 0; f < 2; ++f) {
+        const auto &family = fixedFamilies[f];
+        events.clear();
+        setupFixedRow(0, f);
+        config.sensor[0].type = SENSOR_CO2;
+        initialize(true);
+        ok &= sampleRow(0) && !sen[0].visable && count(family.read) == 0 &&
+              sen[0].timeTick == millis() + 1000;
+        setupFixedRow(1, f);
+        ok &= sampleRow(0) && !sen[0].visable && sameSample(sen[1], family.value, 1) &&
+              count(family.read, 0) == 1 && sen[0].timeTick == millis() + 1000;
+        config.sensor[0].enable = config.sensor[1].enable = false;
+        ok &= loadInputs() && fixedTraceClean();
+    }
+    return ok;
+}
+
+bool fixedReadRetryTest()
+{
+    fixedMock.distinctValues = true;
+    setupFixedRow(0, 1);
+    initialize(true);
+    bool ok = sampleRow(0) && sameSample(sen[0], 4, 1);
+    fixedMock.inaReadStatus[0][0] = false;
+    ok &= !sampleRow(0) && sen[0].timeTick == millis() + 30000 && sen[0].counter == 1 &&
+          count("ina.begin", 0) == 1 && count("ina.read", 0) == 2;
+    fixedMock.inaReadStatus[0][0] = true;
+    events.clear();
+    ok &= sampleRow(0) && sen[0].sample == 4 && sen[0].counter == 2 &&
+          count("ina.begin", 0) == 1 && count("ina.calibrate", 0) == 1 &&
+          count("ina.read", 0) == 1 && count("take", 0, 500) == 1 && count("give", 0) == 1 &&
+          fixedMock.allocations[1][0] == 1;
+    return ok && fixedTraceClean();
+}
+
+bool fixedReadStatusTest()
+{
+    fixedMock.distinctValues = true;
+    setupFixedRow(0, 0);
+    setupFixedRow(1, 0);
+    setupFixedRow(2, 1);
+    setupFixedRow(3, 1);
+    setupFixedRow(4, 1);
+    config.sensor[1].type = SENSOR_HUMIDITY;
+    config.sensor[3].type = SENSOR_CURRENT;
+    config.sensor[4].type = SENSOR_POWER;
+    initialize(true);
+    bool ok = sampleRow(0) && sampleRow(2);
+    const auto oldTemperature = sen[0], oldHumidity = sen[1], oldCurrent = sen[3];
+    fixedMock.siReadStatus[0][0] = false;
+    ok &= !sampleRow(0) && sen[1].counter == 2 && sen[1].sample == 50;
+    auto expected = oldTemperature;
+    expected.timeTick = millis() + 30000;
+    ok &= sameRuntime(sen[0], expected);
+    fixedMock.siReadStatus[0][0] = true;
+    fixedMock.siReadStatus[0][1] = false;
+    const auto secondHumidity = sen[1];
+    ok &= sampleRow(0) && sen[0].sample == 25 && count("si.begin") == 1;
+    expected = secondHumidity;
+    expected.timeTick = millis() + 30000;
+    ok &= sameRuntime(sen[1], expected) && oldHumidity.sample == sen[1].sample;
+
+    fixedMock.inaReadStatus[0][1] = false;
+    ok &= !sampleRow(3) && sen[2].sample == 4 && sen[2].counter == 2 &&
+          sen[4].sample == 0 && sen[4].counter == 2 && count("ina.begin") == 1;
+    expected = oldCurrent;
+    expected.timeTick = millis() + 30000;
+    ok &= sameRuntime(sen[3], expected);
+    fixedMock.inaReadStatus[0][1] = true;
+    fixedMock.inaFinite[0][0] = false;
+    const auto oldVoltage = sen[2];
+    ok &= sampleRow(3) && sen[3].sample == 0 && sen[3].counter == 2;
+    expected = oldVoltage;
+    expected.timeTick = millis() + 30000;
+    ok &= sameRuntime(sen[2], expected);
+
+    fixedMock.inaFinite[0][0] = true;
+    fixedMock.inaReadStatus[0][2] = false;
+    const auto oldPower = sen[4];
+    ok &= sampleRow(2) && sen[2].sample == 4;
+    expected = oldPower;
+    expected.timeTick = millis() + 30000;
+    ok &= sameRuntime(sen[4], expected);
+    fixedMock.inaReadStatus[0][2] = true;
+    const int reads = count("ina.read");
+    fixedMock.inaCalibrationStatus[0] = false;
+    ok &= !sampleRow(2) && count("ina.begin") == 2 && count("ina.read") == reads;
+    fixedMock.inaCalibrationStatus[0] = true;
+    ok &= sampleRow(2) && count("ina.begin") == 3 && count("ina.read") == reads + 3 &&
+          sen[3].sample == 0 && sen[4].sample == 0;
+    return ok && fixedTraceClean();
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) return 2;
     std::string test = argv[1];
@@ -952,6 +1368,30 @@ int main(int argc, char **argv) {
         ok = addressedWakeTest(test == "addressed_recreate", test == "addressed_wake_post");
     } else if (test == "ccs_recovery") {
         ok = ccsRecoveryTest();
+    } else if (test == "fixed_retry") {
+        ok = fixedRetryTest();
+    } else if (test == "fixed_initial_failure") {
+        ok = fixedInitialFailureTest();
+    } else if (test == "fixed_guards") {
+        ok = fixedGuardsTest();
+    } else if (test == "fixed_init_status") {
+        ok = fixedInitStatusTest();
+    } else if (test == "fixed_generation") {
+        ok = fixedGenerationTest();
+    } else if (test == "fixed_lifetime") {
+        ok = fixedLifetimeTest();
+    } else if (test == "fixed_capture") {
+        ok = fixedCaptureTest();
+    } else if (test == "fixed_ina_capture") {
+        ok = fixedInaCaptureTest();
+    } else if (test == "fixed_wake" || test == "fixed_recreate" || test == "fixed_wake_post") {
+        ok = fixedWakeTest(test == "fixed_recreate", test == "fixed_wake_post");
+    } else if (test == "fixed_unsupported_trigger") {
+        ok = fixedUnsupportedTriggerTest();
+    } else if (test == "fixed_read_retry") {
+        ok = fixedReadRetryTest();
+    } else if (test == "fixed_read_status") {
+        ok = fixedReadStatusTest();
     } else if (test == "other_i2c_drivers") {
         setupRow(0, PORT_BMP280_I2C0, 0x76, 1);
         setupRow(1, PORT_CCS811_I2C0, 0x5a, 1);
@@ -1056,16 +1496,20 @@ int main(int argc, char **argv) {
         setupRow(0, PORT_SI7021_I2C0, 0, 1);
         setupRow(1, PORT_SI7021_I2C1, 0, 1);
         config.sensor[0].type = config.sensor[1].type = SENSOR_TEMPERATURE;
+        fixedMock.distinctValues = true;
         initialize(true);
-        ok = !sampleRow(1) && sampleRow(0) && !sen[1].visable &&
-            count("si.begin", 0) == 1 && count("si.begin", 1) == 0 &&
-            count("si.read", 0) == 1 && unlocked("si.read") == 0;
+        ok = sampleRow(1) && sameSample(sen[1], 35, 1) && !sen[0].visable &&
+            sampleRow(0) && sameSample(sen[0], 25, 1) &&
+            count("si.begin", 0) == 1 && count("si.begin", 1) == 1 &&
+            count("si.read", 0) == 1 && count("si.read", 1) == 1 && fixedTraceClean();
     } else if (test == "si_changed_binding") {
         setupRow(0, PORT_SI7021_I2C0, 0, 1);
         config.sensor[0].type = SENSOR_TEMPERATURE;
+        fixedMock.distinctValues = true;
         initialize(true);
         config.sensor[0].port = PORT_SI7021_I2C1;
-        ok = !sampleRow(0) && !sen[0].visable && count("si.read") == 0;
+        ok = sampleRow(0) && sameSample(sen[0], 35, 1) && count("si.read", 0) == 0 &&
+             count("si.read", 1) == 1 && count("si.begin", 1) == 1 && fixedTraceClean();
     } else if (test == "si_reload_during_init") {
         setupRow(0, PORT_SI7021_I2C0, 0, 1);
         config.sensor[0].type = SENSOR_TEMPERATURE;
@@ -1077,9 +1521,10 @@ int main(int argc, char **argv) {
             reloadConfig.sensor[0].port = PORT_SI7021_I2C1;
             mutationSucceeded = fw::settings::reload() == fw::settings::ReloadResult::Loaded;
         };
+        fixedMock.distinctValues = true;
         ok = workerFor(12000) && mutationSucceeded && count("si.begin", 0) == 1 &&
-            count("si.begin", 1) == 0 && count("si.read") == 0 &&
-            !sen[0].visable && sen[1].visable;
+            count("si.begin", 1) == 1 && count("si.read", 0) == 0 && count("si.read", 1) == 1 &&
+            sen[0].visable && sen[0].sample == 35 && sen[1].visable && fixedTraceClean();
     } else if (test == "si_ready_reload") {
         setupRow(0, PORT_SI7021_I2C0, 0x40, 1);
         config.sensor[0].type = SENSOR_TEMPERATURE;
