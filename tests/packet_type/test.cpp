@@ -33,39 +33,61 @@ void checkReuse(const char *longPacket, uint16_t longType,
     }
 }
 
+void checkWeatherSymbol(const std::string &packet, uint16_t type)
+{
+    // Classification only needs the position through its symbol, even when
+    // the rest of a compressed position or its weather fields are missing.
+    checkBoth(packet, type | FILTER_WX);
+    for (size_t i = 1; i < packet.size(); ++i)
+    {
+        std::string binary = packet;
+        binary[i] = '\0';
+        checkBoth(binary, type);
+        checkBoth(packet.substr(0, i), type);
+    }
+    checkBoth(packet + std::string("\0Hello_", 7), type | FILTER_WX);
+}
+
 void checkWeatherOffsets()
 {
-    for (char type : std::string("!=/@"))
+    for (const std::string prefix : {"!", "=", "/092345z", "@092345z",
+                                      ";HOME     *201208z", ";HOME     _201208z"})
     {
-        for (size_t offset : {10u, 16u, 18u, 25u})
+        const uint16_t type = prefix[0] == ';' ? FILTER_OBJECT : FILTER_POSITION;
+        const char *weatherTail = "g005t077h50b09900wRSW";
+        for (char table : std::string("/\\ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij"))
         {
-            std::string packet(offset + 2, 'x');
-            packet[0] = type;
-            packet[offset + 1] = '_';
-            const bool wx = offset == 16 || offset == 25 || type == '!' || type == '=';
-            checkBoth(packet, FILTER_POSITION | (wx ? FILTER_WX : 0));
-
-            // Every NUL before the candidate must hide that candidate.
-            for (size_t i = 1; i <= offset + 1; ++i)
-            {
-                std::string binary = packet;
-                binary[i] = '\0';
-                checkBoth(binary, FILTER_POSITION);
-            }
-
-            packet.pop_back();
-            checkBoth(packet, FILTER_POSITION);
+            const std::string compressed = table + std::string("5L!!<*e7");
+            checkWeatherSymbol(prefix + compressed + "_", type);
+            checkBoth(prefix + compressed + "_7P[" + weatherTail, type | FILTER_WX);
+            checkBoth(prefix + compressed + "_   ", type | FILTER_WX);
+            checkBoth(prefix + compressed + ">_P[", type);
+            checkBoth(prefix + compressed + ">7P[Hello_", type);
+            checkBoth(prefix + compressed + ">7P[Office_name", type);
         }
+        for (char table : std::string("/\\AZ09"))
+        {
+            const std::string uncompressed = std::string("4903.50N") + table + "07201.75W";
+            checkWeatherSymbol(prefix + uncompressed + "_", type);
+            checkBoth(prefix + uncompressed + "_220/004" + weatherTail, type | FILTER_WX);
+            checkBoth(prefix + uncompressed + "_.../...g...t077", type | FILTER_WX);
+            checkBoth(prefix + uncompressed + ">Office_name", type);
+        }
+        // Both ends of the supported first-coordinate-digit range.
+        checkBoth(prefix + "0903.50N/07201.75W_", type | FILTER_WX);
+        checkBoth(prefix + "9000.00N/07201.75W_", type | FILTER_WX);
+        for (char unsupported : std::string("k:@\xff"))
+        {
+            checkBoth(prefix + unsupported + "5L!!<*e7_7P[Hello_", type);
+            checkBoth(prefix + unsupported + "903.50N/07201.75W_", type);
+        }
+        // Ignore a suffix beyond an embedded NUL in a non-weather position.
+        checkBoth(prefix + "/5L!!<*e7>7P[" + std::string("\0rgPt_", 6), type);
+        checkBoth(prefix + "4903.50N/07201.75W>" + std::string("\0rgPt_", 6), type);
+        // The old forwarding heuristic remains specific to position DTIs.
+        checkBoth(prefix + "4903.50N/07201.75W>Parking report",
+                  type == FILTER_POSITION ? type | FILTER_WX : type);
     }
-
-    // A valid early candidate remains visible even with NUL before later ones.
-    std::string packet(27, 'x');
-    packet[0] = '!';
-    packet[11] = packet[17] = packet[19] = packet[26] = '_';
-    packet[12] = '\0';
-    checkBoth(packet, FILTER_POSITION | FILTER_WX);
-    packet[10] = '\0';
-    checkBoth(packet, FILTER_POSITION);
 }
 }
 
@@ -74,9 +96,10 @@ int main()
     const uint16_t positionWx = FILTER_POSITION | FILTER_WX;
     const uint16_t objectWx = FILTER_OBJECT | FILTER_WX;
 
-    // The long frame retains the existing offset-based WX classification.
-    // A plain uncompressed position ends before the old comment's underscore.
-    checkReuse("!4903.50N/07201.75W>Office_name", positionWx,
+    checkWeatherOffsets();
+
+    // An underscore in the comment must not mark either frame as WX.
+    checkReuse("!4903.50N/07201.75W>Office_name", FILTER_POSITION,
                "!4903.50N/07201.75W>", FILTER_POSITION);
     // A compressed position ends before the old uncompressed weather symbol.
     checkReuse("=4903.50N/07201.75W_c180s005g010t050", positionWx,
@@ -88,12 +111,19 @@ int main()
                "@201208z/5L!!<*e7>7P[", FILTER_POSITION);
     checkReuse(";HOME     *201208z4903.50N/07201.75W_c180s005g010t050", objectWx,
                ";HOME     *201208z/5L!!<*e7>7P[", FILTER_OBJECT);
+    checkReuse("!/5L!!<*e7_7P[g005t077h50b09900wRSW", positionWx,
+               "!/5L!!<*e7", FILTER_POSITION);
+    checkReuse(";HOME     *201208z/5L!!<*e7_7P[g005t077h50b09900wRSW", objectWx,
+               ";HOME     _201208z/5L!!<*e7", FILTER_OBJECT);
     checkReuse(":W1AW     :PARM.RxTraffic", FILTER_TELEMETRY,
                ":W1AW     :Hi", FILTER_MESSAGE);
     checkReuse("}W1AW>APRS:!4903.50N/07201.75W>Office_name",
-               FILTER_THIRDPARTY | positionWx,
+               FILTER_THIRDPARTY | FILTER_POSITION,
                "}W1AW>APRS:!4903.50N/07201.75W>",
                FILTER_THIRDPARTY | FILTER_POSITION);
+    checkReuse("}W1AW>APRS:!4903.50N/07201.75W_c180s005g010t050",
+               FILTER_THIRDPARTY | positionWx,
+               "}W1AW>APRS:!4903.50N/07201.75W", FILTER_THIRDPARTY | FILTER_POSITION);
 
     // Complete APRS information fields and the established firmware flags.
     const struct
@@ -116,6 +146,7 @@ int main()
         {":W1AW     :ack12", FILTER_MESSAGE},
         {":W1AW     :PARM.RxTraffic", FILTER_TELEMETRY},
         {":W1AW     :UNIT.packets", FILTER_TELEMETRY},
+        {":W1AW     :UNIT ready", FILTER_TELEMETRY},
         {":W1AW     :EQNS.0,1,0,0,1,0,0,1,0,0,1,0,0,1,0", FILTER_TELEMETRY},
         {":W1AW     :BITS.11111111,Weather", FILTER_TELEMETRY},
         {"T#001,042,000,000,000,000,00000000", FILTER_TELEMETRY},
@@ -128,12 +159,17 @@ int main()
         {"<Capabilities", FILTER_STATUS},
         {"?APRS?", FILTER_QUERY},
         {")HOME!4903.50N/07201.75W>", FILTER_ITEM},
+        {")HOME!4903.50N/07201.75W_220/004g005t077", FILTER_ITEM},
+        {")HOME!/5L!!<*e7_7P[g005t077", FILTER_ITEM},
+        {"!4903.50N\\07201.75WNV09/C10", FILTER_POSITION},
         {";HOME     *201208z4903.50N/07201.75W>", FILTER_OBJECT},
         {";HOME     *201208z/5L!!<*e7>7P[", FILTER_OBJECT},
         {";HOME     *201208z4903.50N/07201.75W_c180s005g010t050", objectWx},
         {"}W1AW>APRS:>Portable station", FILTER_THIRDPARTY | FILTER_STATUS},
         {"}W1AW>APRS:T#001,042,000,000,000,000,00000000",
          FILTER_THIRDPARTY | FILTER_TELEMETRY},
+        {"}W1AW>APRS:}W2AW>APRS:=/5L!!<*e7_7P[g005t077",
+         FILTER_THIRDPARTY | positionWx},
         {"#Peet Bros", FILTER_WX},
         {"*Peet Bros", FILTER_WX},
         {"Invalid", 0},
@@ -141,7 +177,6 @@ int main()
     for (const auto &example : examples)
         checkBoth(example.packet, example.type);
 
-    checkWeatherOffsets();
     checkBoth("!", FILTER_POSITION);
     checkBoth(":", FILTER_MESSAGE);
     checkBoth(";", FILTER_OBJECT);
@@ -167,18 +202,6 @@ int main()
             checkBoth(binary, FILTER_MESSAGE);
         }
     }
-
-    std::string object(37, 'x');
-    object[0] = ';';
-    object[36] = '_';
-    checkBoth(object, objectWx);
-    for (size_t i = 1; i < object.size(); ++i)
-    {
-        std::string binary = object;
-        binary[i] = '\0';
-        checkBoth(binary, FILTER_OBJECT);
-    }
-    checkBoth(object.substr(0, 36), FILTER_OBJECT);
 
     std::string longPacket(244, 'x');
     longPacket[0] = '!';

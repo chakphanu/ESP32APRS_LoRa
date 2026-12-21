@@ -4,6 +4,7 @@
 #include <string.h>
 #include <pbuf.h>
 #include "aprs/telemetry_owner.h"
+#include "position_format.h"
 
 #define debug 0
 
@@ -164,7 +165,7 @@ int ParseAPRS::is_number(char const *input)
 
 int ParseAPRS::valid_sym_table_compressed(char c)
 {
-	return (c == '/' || c == '\\' || (c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x6A)); /* [\/\\A-Za-j] */
+	return fw::aprs::isCompressedSymbolTable(c);
 }
 
 int ParseAPRS::valid_sym_table_uncompressed(char c)

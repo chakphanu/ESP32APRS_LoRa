@@ -1,9 +1,32 @@
 #include "aprs/packet_type.h"
+#include "position_format.h"
 #include <cstring>
 
 namespace
 {
 constexpr size_t unknownLength = SIZE_MAX;
+
+bool hasWeatherSymbol(const char *body, size_t length, size_t positionOffset) noexcept
+{
+    const size_t bodyLength = length == unknownLength ? strnlen(body, positionOffset + 19) : length - 1;
+    if (bodyLength <= positionOffset)
+        return false;
+
+    // APRS101: the first position byte selects the format and symbol offset.
+    const char first = body[positionOffset];
+    size_t symbolOffset = positionOffset;
+    if (fw::aprs::isCompressedSymbolTable(first))
+        symbolOffset += 9;
+    else if (first >= '0' && first <= '9')
+        symbolOffset += 18;
+    else
+        return false;
+
+    // With a known length, inspect the prefix for embedded NUL only if the
+    // symbol matches. strnlen already accounted for NUL in the string path.
+    return bodyLength > symbolOffset && body[symbolOffset] == '_' &&
+           (length == unknownLength || !memchr(body, 0, symbolOffset));
+}
 }
 
 uint16_t pkgType(const char *raw) noexcept
@@ -36,21 +59,9 @@ uint16_t pkgType(const char *raw, size_t length) noexcept
     case '/':
     case '@':
     {
-        const size_t bodyLength = length == unknownLength ? strnlen(body, 26) : length - 1;
         type |= FILTER_POSITION;
-        // Check the earliest matching offset first: an embedded NUL that
-        // hides this candidate will also hide any later candidate.
-        const bool untimed = packettype == '!' || packettype == '=';
-        size_t weatherOffset = 0;
-        if (untimed && bodyLength > 10 && body[10] == '_')
-            weatherOffset = 10;
-        else if (bodyLength > 16 && body[16] == '_')
-            weatherOffset = 16;
-        else if (untimed && bodyLength > 18 && body[18] == '_')
-            weatherOffset = 18;
-        else if (bodyLength > 25 && body[25] == '_')
-            weatherOffset = 25;
-        if (weatherOffset && (length == unknownLength || !memchr(body, 0, weatherOffset)))
+        const size_t positionOffset = packettype == '/' || packettype == '@' ? 7 : 0;
+        if (hasWeatherSymbol(body, length, positionOffset))
         {
             type |= FILTER_WX;
             break;
@@ -95,8 +106,7 @@ uint16_t pkgType(const char *raw, size_t length) noexcept
         break;
     case ';':
         type |= FILTER_OBJECT;
-        if ((length == unknownLength ? strnlen(body, 36) == 36 : length > 36) &&
-            body[35] == '_' && (length == unknownLength || !memchr(body, 0, 35)))
+        if (hasWeatherSymbol(body, length, 17))
             type |= FILTER_WX;
         break;
     case ')':
