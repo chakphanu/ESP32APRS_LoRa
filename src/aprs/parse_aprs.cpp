@@ -1209,7 +1209,7 @@ int ParseAPRS::parse_aprs_compressed(struct pbuf_t *pb, const char *body, const 
 	char c1, s1, comptype;
 	char cs;
 
-	log_d("parse_aprs_compressed");
+	log_v("parse_aprs_compressed");
 
 	/* A compressed position is always 13 characters long.
 	 * Make sure we get at least 13 characters and that they are ok.
@@ -1371,7 +1371,7 @@ int ParseAPRS::parse_aprs_uncompressed(struct pbuf_t *pb, const char *body, cons
 	int issouth = 0;
 	int iswest = 0;
 
-	log_d("parse_aprs_uncompressed");
+	log_v("parse_aprs_uncompressed");
 
 	if (body_end - body < 19)
 	{
@@ -1788,7 +1788,6 @@ int ParseAPRS::parse_aprs(struct pbuf_t *pb)
 			{
 				rc = parse_aprs_compressed(pb, body, body_end);
 			}
-			log_d("\n");
 			return rc;
 		}
 		else if (poschar >= 0x30 && poschar <= 0x39)
@@ -1799,7 +1798,6 @@ int ParseAPRS::parse_aprs(struct pbuf_t *pb)
 			{
 				rc = parse_aprs_uncompressed(pb, body, body_end);
 			}
-			log_d("\n");
 			return rc;
 		}
 		return 0;
@@ -1813,7 +1811,6 @@ int ParseAPRS::parse_aprs(struct pbuf_t *pb)
 			// Is it OK to declare it as position packet ?
 			rc = parse_aprs_nmea(pb, body, body_end);
 			parse_aprs_comment(pb, body + 10, (unsigned int)(body_end - body - 10), pb->packettype & T_POSITION);
-			log_d("\n");
 			return rc;
 		}
 		return 0;
@@ -1907,7 +1904,6 @@ int ParseAPRS::parse_aprs(struct pbuf_t *pb)
 		if (body_end - body > 29)
 		{
 			rc = parse_aprs_object(pb, body, body_end);
-			log_d("\n");
 			return rc;
 		}
 		return 0; // too short
@@ -1937,7 +1933,6 @@ int ParseAPRS::parse_aprs(struct pbuf_t *pb)
 		if (body_end - body >= 17)
 		{
 			rc = parse_aprs_item(pb, body, body_end);
-			log_d("\n");
 			return rc;
 		}
 		return 0; // too short
@@ -1997,7 +1992,6 @@ int ParseAPRS::parse_aprs(struct pbuf_t *pb)
 			{
 				rc = parse_aprs_compressed(pb, pos_start, body_end);
 				// parse_aprs_comment(pb, body + 19, (unsigned int)(body_end - body - 19));
-				log_d("\n");
 			}
 			return rc;
 		}
@@ -2007,7 +2001,6 @@ int ParseAPRS::parse_aprs(struct pbuf_t *pb)
 			int rc = 0;
 			if (body_end - pos_start >= 19)
 				rc = parse_aprs_uncompressed(pb, pos_start, body_end);
-			log_d("\n");
 			return rc;
 		}
 	}
@@ -2798,7 +2791,7 @@ static void decodeCommentTelemetry(pbuf_t *pb, const char *block, unsigned int b
 		pb->b91_bits = true;
 	}
 	pb->flags |= F_B91TLM;
-	log_d("Base-91 telemetry: seq=%u, %u channel(s)%s", pb->telemetry.seq, (unsigned)pb->b91_ch,
+	log_v("Base-91 telemetry: seq=%u, %u channel(s)%s", pb->telemetry.seq, (unsigned)pb->b91_ch,
 		  pb->b91_bits ? ", bits" : "");
 }
 

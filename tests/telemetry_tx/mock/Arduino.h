@@ -37,3 +37,4 @@ inline MockESP ESP;
 void warn(const char *fmt, ...);
 #define log_w(...) warn(__VA_ARGS__)
 #define log_d(...) ((void)0)
+#define log_v(...) ((void)0)
