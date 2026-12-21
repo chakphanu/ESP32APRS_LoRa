@@ -22,6 +22,13 @@ struct Ticket {
     uint8_t trigger = 0;
 };
 
+// Only a successfully finished ticket can return these masks.
+struct ReadChanges {
+    uint16_t applied = 0;
+    uint16_t failed = 0; // Explicitly failed recipients, independent of trigger result.
+    uint16_t averaged = 0;
+};
+
 enum class WorkerEvent : uint8_t {
     Start, SetupComplete, BeginInit, IssueInit, FinishInit, CompleteInit,
     IssueRead, FinishRead, Cancel, Park, CancelPark, Wake
@@ -80,7 +87,8 @@ public:
     // Defer other due triggers of the same unavailable source without
     // authorizing them as recipients of the current measurement.
     bool fail(const Ticket &ticket, int row, uint32_t nowMs, uint16_t retryDue = 0);
-    bool finishRead(const Ticket &ticket, uint16_t sampleSeconds, bool success, uint32_t nowMs);
+    bool finishRead(const Ticket &ticket, uint16_t sampleSeconds, bool success, uint32_t nowMs,
+                    ReadChanges *changes = nullptr);
 
     // Cancel only before starting I/O. A partially applied read must finish.
     bool cancel(const Ticket &ticket, uint32_t nowMs);
@@ -105,6 +113,8 @@ private:
     uint16_t enabled_ = 0;
     uint16_t attempted_ = 0;
     uint16_t resolved_ = 0;
+    uint16_t applied_ = 0;
+    uint16_t averaged_ = 0;
     InitMode mode_ = InitMode::Cold;
     WorkerPhase parkedPhase_ = WorkerPhase::Boot;
 };

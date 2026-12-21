@@ -170,6 +170,8 @@ void SensorCore::issue(RequestKind kind, int trigger, uint16_t targets, Ticket &
     pending_.kind = kind;
     pending_.trigger = static_cast<uint8_t>(trigger);
     resolved_ = 0;
+    applied_ = 0;
+    averaged_ = 0;
     ticket = pending_;
 }
 
@@ -243,7 +245,11 @@ bool SensorCore::apply(const Ticket &ticket, int row, uint16_t sampleSeconds, ui
     if (mode != ReadingMode::Replace && mode != ReadingMode::Accumulate)
         return false;
     const auto bit = rowBit(row);
+    const uint32_t previousAverage = rows_[row].timeAvg;
     applyReading(rows_[row], sampleSeconds, averageSeconds, coefficients, mode, raw, nowMs);
+    if (uint32_t(rows_[row].timeAvg) != previousAverage)
+        averaged_ |= bit;
+    applied_ |= bit;
     resolved_ |= bit;
     return true;
 }
@@ -264,13 +270,16 @@ bool SensorCore::fail(const Ticket &ticket, int row, uint32_t nowMs, uint16_t re
     return true;
 }
 
-bool SensorCore::finishRead(const Ticket &ticket, uint16_t sampleSeconds, bool success, uint32_t nowMs)
+bool SensorCore::finishRead(const Ticket &ticket, uint16_t sampleSeconds, bool success, uint32_t nowMs,
+                            ReadChanges *changes)
 {
     if (!matches(ticket, RequestKind::Read))
         return false;
     if (!dispatch(WorkerEvent::FinishRead, nowMs, success ? WorkerReason::ReadSucceeded : WorkerReason::ReadFailed))
         return false;
     fw::sensor::finishRead(rows_[ticket.trigger], sampleSeconds, success, nowMs);
+    if (changes)
+        *changes = {applied_, uint16_t(resolved_ & ~applied_), averaged_};
     return true;
 }
 

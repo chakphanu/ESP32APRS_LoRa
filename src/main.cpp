@@ -53,6 +53,7 @@
 #include "aprs/beacon.h"
 
 #include "sensor.h"
+#include "sensors/snapshot.h"
 #include "storage/sd.h"
 #include "board/power.h"
 #include "board/led.h"
@@ -468,6 +469,8 @@ void setup()
     fw::board::initializeDigitalInputs();
     if (!fw::board::initializeTsens())
         log_e("CPU temperature owner initialization failed");
+    if (!fw::sensor::initializeSnapshots())
+        log_e("Sensor publication initialization failed");
     initModbus();
     log_d("Free heap: %d", ESP.getHeapSize());
     finishBootDisplay();

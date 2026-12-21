@@ -1,0 +1,172 @@
+#include "publication.h"
+#include "rtos/latest.h"
+#include "sensor.h"
+#include "sensors/lifecycle.h"
+#include <Arduino.h>
+#include <atomic>
+
+namespace fw::sensor {
+namespace {
+
+constexpr uint16_t allRows = (uint32_t{1} << SENSOR_NUMBER) - 1;
+
+struct RowIdentity {
+    uint32_t sampleSeq = 0;
+    uint32_t sourceEpoch = 1;
+};
+
+fw::data::Latest<Readings> latest;
+RowIdentity identities[SENSOR_NUMBER];
+uint32_t acceptedVersion = 0;
+uint16_t dirtyRows = 0;
+uint16_t averagedRows = 0;
+bool dirty = false;
+std::atomic<bool> resetPending{false};
+
+void increment(uint32_t &value)
+{
+    if (++value == 0)
+        ++value;
+}
+
+} // namespace
+
+bool initializeSnapshots()
+{
+    return latest.initialize();
+}
+
+void withdrawSnapshots()
+{
+    latest.invalidate();
+}
+
+void beginResetPublication()
+{
+    resetPending.store(true);
+}
+
+bool resetPublicationPending()
+{
+    return resetPending.load();
+}
+
+void acceptSnapshotInputs(uint32_t version, uint16_t identity, uint16_t preserveRain,
+                          bool invalidateAll, bool resetAll)
+{
+    if (version != acceptedVersion)
+    {
+        acceptedVersion = version;
+        dirty = true;
+    }
+    if (identity || invalidateAll)
+    {
+        // A failed try-lock must never leave withdrawn measurements visible.
+        // Retain the pending masks until the row owner commits again.
+        withdrawSnapshots();
+        dirtyRows |= invalidateAll ? allRows : identity;
+        averagedRows &= ~(resetAll ? allRows : identity);
+        for (int row = 0; row < SENSOR_NUMBER; ++row)
+            if ((identity & ~preserveRain) & (uint16_t{1} << row))
+                increment(identities[row].sourceEpoch);
+        dirty = true;
+    }
+}
+
+void invalidateSnapshotRows()
+{
+    withdrawSnapshots();
+    dirtyRows |= allRows;
+    dirty = true;
+}
+
+void recordSnapshotRead(const ReadChanges &changes)
+{
+    if (!changes.applied)
+        return;
+    for (int row = 0; row < SENSOR_NUMBER; ++row)
+        if (changes.applied & (uint16_t{1} << row))
+            increment(identities[row].sampleSeq);
+    averagedRows |= changes.averaged;
+    dirtyRows |= changes.applied;
+    dirty = true;
+}
+
+void flushSnapshots()
+{
+    if (!dirty || !acceptedVersion)
+        return;
+
+    if (latest.publishWith(millis(), [](Readings &out, uint32_t) {
+            out.inputsVersion = acceptedVersion;
+            out.averaged = averagedRows;
+            for (int row = 0; row < SENSOR_NUMBER; ++row)
+            {
+                const uint16_t bit = uint16_t{1} << row;
+                if (!(dirtyRows & bit))
+                    continue;
+                const auto &source = sen[row];
+                auto &dest = out.rows[row];
+                dest.sample = source.sample;
+                dest.average = source.average;
+                dest.sampledMs = source.timeSample;
+                dest.averagedMs = source.timeAvg;
+                dest.sampleSeq = identities[row].sampleSeq;
+                dest.sourceEpoch = identities[row].sourceEpoch;
+                if (source.visable)
+                    out.visible |= bit;
+                else
+                    out.visible &= ~bit;
+            }
+        }))
+    {
+        dirtyRows = 0;
+        dirty = false;
+        if (resetPublicationPending())
+            resetPending.store(false);
+    }
+}
+
+namespace {
+
+void copyInto(SensorSnapshot &out, const SensorSnapshot &value)
+{
+    out = value;
+}
+
+void copyInto(SampleSnapshot &out, const SensorSnapshot &value)
+{
+    out.revision = value.revision;
+    out.publishedMs = value.publishedMs;
+    out.value.inputsVersion = value.value.inputsVersion;
+    out.value.visible = value.value.visible;
+    for (unsigned i = 0; i < SENSOR_NUMBER; ++i)
+        out.value.sample[i] = value.value.rows[i].sample;
+}
+
+template <class Output>
+fw::data::ReadStatus copyPublished(Output &out, uint32_t expected)
+{
+    using Status = fw::data::ReadStatus;
+    return latest.copyWith([&out, expected](const SensorSnapshot &value) {
+        if (!expected || value.value.inputsVersion != expected ||
+            resetRequested() || resetPublicationPending())
+            return Status::ConfigChanged;
+        copyInto(out, value);
+        return Status::Ok;
+    });
+}
+
+} // namespace
+
+fw::data::ReadStatus copyLatest(SensorSnapshot &out, uint32_t expectedInputsVersion)
+{
+    return copyPublished(out, expectedInputsVersion);
+}
+
+fw::data::ReadStatus copySamples(SampleSnapshot &out, uint32_t expectedInputsVersion)
+{
+    return copyPublished(out, expectedInputsVersion);
+}
+
+} // namespace fw::sensor

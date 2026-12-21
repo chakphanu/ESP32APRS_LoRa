@@ -211,7 +211,10 @@ void reading()
     assert(f.rows[1].sample == 18 && f.rows[1].timeSample == scan);
     assert(f.core.apply(ticket, 2, 4, 1, linear, ReadingMode::Accumulate, 7, scan + 1));
     assert(f.rows[2].sample == 7 && f.rows[2].average == 7);
-    assert(f.core.finishRead(ticket, 1, false, scan + 2));
+    ReadChanges changes;
+    assert(f.core.finishRead(ticket, 1, false, scan + 2, &changes));
+    assert(changes.applied == (bit(1) | bit(2)) && changes.failed == 0 &&
+           changes.averaged == changes.applied);
     assert(f.core.snapshot().phase == WorkerPhase::Ready);
     assert(f.rows[0].timeTick == scan + 2 + 30000);
     assert(!f.core.due(1, scan));
@@ -220,7 +223,9 @@ void reading()
     assert(finished.lastEvent == WorkerEvent::FinishRead);
     assert(finished.sinceMs == scan + 2);
     assert(finished.retryCount == 0);
-    assert(!f.core.finishRead(ticket, 0, true, scan + 20));
+    assert(!f.core.finishRead(ticket, 0, true, scan + 20, &changes));
+    assert(changes.applied == (bit(1) | bit(2)) && changes.failed == 0 &&
+           changes.averaged == changes.applied);
     assert(sameSnapshot(finished, f.core.snapshot()));
     assert(!f.core.apply(ticket, 1, 1, 1, linear, ReadingMode::Replace, 1, scan + 20));
 
@@ -232,7 +237,8 @@ void reading()
     assert(f.core.issueRead(1, scan + 2001, 0, scan + 2005, ticket));
     assert(ticket.sequence != saved.sequence);
     assert(!f.core.finishRead(saved, 1, true, scan + 2005));
-    assert(f.core.finishRead(ticket, 9, true, scan + 2010));
+    assert(f.core.finishRead(ticket, 9, true, scan + 2010, &changes));
+    assert(changes.applied == 0 && changes.failed == 0 && changes.averaged == 0);
     assert(f.rows[1].timeTick == scan + 11010);
     assert(f.rows[1].timeSample == scan);
 }
@@ -280,7 +286,10 @@ void failedRows()
     assert(!f.core.fail(ticket, 2, scan + 4));
     assert(sameRow(f.rows[2], measured));
     assert(f.core.apply(ticket, 0, 1, 60, linear, ReadingMode::Replace, 20, scan + 5));
-    assert(f.core.finishRead(ticket, 1, true, scan + 6));
+    ReadChanges changes;
+    assert(f.core.finishRead(ticket, 1, true, scan + 6, &changes));
+    assert(changes.applied == (bit(0) | bit(2)) && changes.failed == bit(1) &&
+           changes.averaged == 0);
     assert(f.rows[0].timeTick == scan + 1006);
     assert(f.rows[2].timeTick == scan + 2003);
     assert(sameRow(f.rows[1], expected));
@@ -295,7 +304,8 @@ void failedRows()
     expectedTrigger.timeTick = scan + 32006;
     assert(sameRow(f.rows[0], expectedTrigger));
     assert(f.core.apply(ticket, 2, 2, 60, linear, ReadingMode::Replace, 4, scan + 2007));
-    assert(f.core.finishRead(ticket, 1, false, scan + 2010));
+    assert(f.core.finishRead(ticket, 1, false, scan + 2010, &changes));
+    assert(changes.applied == bit(2) && changes.failed == bit(0) && changes.averaged == 0);
     expectedTrigger.timeTick = scan + 32010;
     assert(sameRow(f.rows[0], expectedTrigger));
     assert(f.rows[2].timeTick == scan + 4007);

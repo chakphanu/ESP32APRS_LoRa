@@ -1,5 +1,6 @@
 #include "devices.h"
 #include "pulse.h"
+#include "publication.h"
 #include "sensors/lifecycle.h"
 #include "config.h"
 #include "config_persistence.h"
@@ -18,14 +19,84 @@ SensorInputs activeInputs;
 bool inputsReceived = false;
 SensorCore workerCore(sen);
 
+// Access this candidate and its version under the settings guard. Immutable
+// boot settings use version one without inspecting the worker's candidate.
+uint32_t candidateVersion = 0;
+
+struct InputDifferences {
+    SensorRowChanges rows{};
+    uint16_t rowsToCopy = 0;
+    uint16_t enabled = 0;
+    bool changed = false;
+};
+
+// Compare precisely the sensor inputs consumed at a transaction boundary.
+// Both readers and the worker use this rule under the same settings guard.
+InputDifferences compareInputs(const SensorInputs &active, const decltype(config) &nextConfig,
+                               const fw::settings::SerialSettings &serial, uint64_t controlPins,
+                               bool received)
+{
+    InputDifferences diff;
+    const bool bus0Changed = active.i2c_enable != nextConfig.i2c_enable ||
+        active.i2c_sda_pin != nextConfig.i2c_sda_pin || active.i2c_sck_pin != nextConfig.i2c_sck_pin ||
+        active.i2c_freq != nextConfig.i2c_freq;
+    const bool bus1Changed = active.i2c1_enable != nextConfig.i2c1_enable ||
+        active.i2c1_sda_pin != nextConfig.i2c1_sda_pin || active.i2c1_sck_pin != nextConfig.i2c1_sck_pin ||
+        active.i2c1_freq != nextConfig.i2c1_freq;
+    const bool modbusChanged = !sameModbusTransport(active.serial, serial) ||
+        active.modbus_de_gpio != nextConfig.modbus_de_gpio;
+    const bool gnssChanged = active.gnss_enable != nextConfig.gnss_enable;
+    const bool onewireChanged = active.onewire_enable != nextConfig.onewire_enable;
+    diff.changed = !received || bus0Changed || bus1Changed || modbusChanged || gnssChanged || onewireChanged ||
+        active.modbus_address != nextConfig.modbus_address || active.controlPins != controlPins;
+    for (int i = 0; i < SENSOR_NUMBER; ++i)
+    {
+        const SensorInfo &next = nextConfig.sensor[i];
+        const SensorInfo &previous = active.sensor[i];
+        const uint16_t bit = uint16_t{1} << i;
+        if (next.enable)
+            diff.enabled |= bit;
+        const bool rowChanged = !sameSensorIdentity(previous, next);
+        const bool transportChanged = (bus0Changed && sensorI2cController(next.port) == 0) ||
+            (bus1Changed && sensorI2cController(next.port) == 1) || (modbusChanged && usesSensorModbus(next.port)) ||
+            (gnssChanged && (next.port == PORT_SAT_NUM || next.port == PORT_SAT_HDOP)) ||
+            (onewireChanged && next.port == PORT_DS1820);
+        if (received && (rowChanged || transportChanged))
+        {
+            diff.rows.identity |= bit;
+            // Changing pulse calibration affects future rainfall. A retained
+            // cumulative measurement still belongs to the same source.
+            if (!transportChanged && next.type == SENSOR_RAIN &&
+                (next.port == PORT_CNT_0 || next.port == PORT_CNT_1) && sameSensorSource(previous, next))
+                diff.rows.preserveRain |= bit;
+        }
+        if (!received || rowChanged || !sameSensorTimingAndName(previous, next))
+        {
+            diff.rowsToCopy |= bit;
+            diff.changed = true;
+        }
+    }
+    return diff;
+}
+
 bool refreshInputs(bool &reset, SensorRowChanges &rowChanges, bool &changed,
                    uint16_t &enabled, bool acceptReset = true)
 {
     const fw::settings::Read read;
-    if (!acceptReset && fw::sensor::resetRequested())
+    if (!read && fw::settings::editsAvailable())
         return false;
-    if (!fw::sensor::takeReset(read, reset))
-        return false;
+
+    reset = false;
+    if (fw::sensor::resetRequested())
+    {
+        if (!acceptReset)
+            return false;
+        // Leave no eligibility gap between consuming the request and
+        // publishing the accepted invalidation, even for immutable settings.
+        beginResetPublication();
+        if (!fw::sensor::takeReset(read, reset))
+            return false;
+    }
     rowChanges = {};
     changed = false;
     enabled = 0;
@@ -36,53 +107,22 @@ bool refreshInputs(bool &reset, SensorRowChanges &rowChanges, bool &changed,
         for (int i = 0; i < SENSOR_NUMBER; ++i)
             if (activeInputs.sensor[i].enable)
                 enabled |= uint16_t{1} << i;
+        candidateVersion = 1;
         return true;
     }
 
-    const bool bus0Changed = activeInputs.i2c_enable != config.i2c_enable ||
-        activeInputs.i2c_sda_pin != config.i2c_sda_pin || activeInputs.i2c_sck_pin != config.i2c_sck_pin ||
-        activeInputs.i2c_freq != config.i2c_freq;
-    const bool bus1Changed = activeInputs.i2c1_enable != config.i2c1_enable ||
-        activeInputs.i2c1_sda_pin != config.i2c1_sda_pin || activeInputs.i2c1_sck_pin != config.i2c1_sck_pin ||
-        activeInputs.i2c1_freq != config.i2c1_freq;
     const auto serial = fw::settings::serialSettings();
     const uint64_t controlPins = fw::board::configuredControlPins();
-    const bool modbusChanged = !sameModbusTransport(activeInputs.serial, serial) ||
-        activeInputs.modbus_de_gpio != config.modbus_de_gpio;
+    const auto diff = compareInputs(activeInputs, config, serial, controlPins, inputsReceived);
+    changed = diff.changed;
+    enabled = diff.enabled;
+    rowChanges = diff.rows;
     activeInputs.serial = serial;
-    const bool gnssChanged = activeInputs.gnss_enable != config.gnss_enable;
-    const bool onewireChanged = activeInputs.onewire_enable != config.onewire_enable;
-    changed = !inputsReceived || bus0Changed || bus1Changed || modbusChanged || gnssChanged || onewireChanged ||
-        activeInputs.modbus_address != config.modbus_address || activeInputs.controlPins != controlPins;
-    for (int i = 0; i < SENSOR_NUMBER; ++i)
-    {
-        const SensorInfo &next = config.sensor[i];
-        SensorInfo &previous = activeInputs.sensor[i];
-        if (next.enable)
-            enabled |= uint16_t{1} << i;
-        const bool rowChanged = !sameSensorIdentity(previous, next);
-        const bool transportChanged = (bus0Changed && sensorI2cController(next.port) == 0) ||
-            (bus1Changed && sensorI2cController(next.port) == 1) || (modbusChanged && usesSensorModbus(next.port)) ||
-            (gnssChanged && (next.port == PORT_SAT_NUM || next.port == PORT_SAT_HDOP)) ||
-            (onewireChanged && next.port == PORT_DS1820);
-        if (inputsReceived && (rowChanged || transportChanged))
-        {
-            const uint16_t bit = uint16_t(1) << i;
-            rowChanges.identity |= bit;
-            // Changing the pulse calibration changes future rainfall, while
-            // the measured cumulative rainfall is still in the same unit.
-            if (!transportChanged && next.type == SENSOR_RAIN &&
-                (next.port == PORT_CNT_0 || next.port == PORT_CNT_1) && sameSensorSource(previous, next))
-                rowChanges.preserveRain |= bit;
-        }
-        if (!inputsReceived || rowChanged || !sameSensorTimingAndName(previous, next))
-        {
-            previous = next;
-            changed = true;
-        }
-    }
     if (changed)
     {
+        for (int i = 0; i < SENSOR_NUMBER; ++i)
+            if (diff.rowsToCopy & (uint16_t{1} << i))
+                activeInputs.sensor[i] = config.sensor[i];
         activeInputs.controlPins = controlPins;
         activeInputs.i2c_enable = config.i2c_enable;
         activeInputs.i2c_sda_pin = config.i2c_sda_pin;
@@ -96,14 +136,18 @@ bool refreshInputs(bool &reset, SensorRowChanges &rowChanges, bool &changed,
         activeInputs.modbus_address = config.modbus_address;
         activeInputs.gnss_enable = config.gnss_enable;
         activeInputs.onewire_enable = config.onewire_enable;
+        if (++candidateVersion == 0)
+            ++candidateVersion;
     }
+    if (!read)
+        candidateVersion = 1;
     inputsReceived = true;
     return true;
 }
 
 void resetRuntime(bool resetAll)
 {
-    sensorInvalidate();
+    fw::sensor::invalidateRows(sen);
     if (resetAll)
     {
         for (auto &row : sen)
@@ -115,6 +159,11 @@ void resetRuntime(bool resetAll)
 // released before the core changes rows or any device is called.
 bool acceptInputs(bool &changed, bool acceptReset = true)
 {
+    const auto phase = workerCore.phase();
+    if (phase != WorkerPhase::AwaitInputs && phase != WorkerPhase::Initializing &&
+        phase != WorkerPhase::Ready)
+        return false;
+
     bool reset = false;
     SensorRowChanges rowChanges{};
     uint16_t enabled = 0;
@@ -124,10 +173,11 @@ bool acceptInputs(bool &changed, bool acceptReset = true)
     const bool selectPins = changed || reset || digitalReleasePending ||
                             workerCore.phase() == WorkerPhase::AwaitInputs;
     PulsePlan pulses;
+    uint16_t replaced = 0;
     if (selectPins) {
         pulses = planPulses(activeInputs);
         // The aggregate can change even if its first recipient did not.
-        const auto replaced = changedPulseRows(pulses);
+        replaced = changedPulseRows(pulses);
         // Keep previously published rainfall on an unchanged row. Raw
         // counts from an earlier set of inputs are discarded separately.
         rowChanges.preserveRain |= replaced & pulses.rainRows & ~rowChanges.identity;
@@ -136,10 +186,21 @@ bool acceptInputs(bool &changed, bool acceptReset = true)
 
     const auto outcome = workerCore.acceptInputs(enabled, changed, reset, rowChanges.identity,
                                                   rowChanges.preserveRain, millis());
-    if (outcome == InputsOutcome::BeginInit)
-        resetRuntime(workerCore.initMode() != InitMode::Warm);
     if (outcome == InputsOutcome::Rejected)
         return false;
+
+    const bool beginInit = outcome == InputsOutcome::BeginInit;
+    const bool resetAll = beginInit && workerCore.initMode() != InitMode::Warm;
+    if (beginInit)
+        resetRuntime(resetAll);
+
+    // The core has accepted the input version even when pin synchronization
+    // needs another attempt. Publish only values still valid for that version.
+    // The accumulated total can survive a changed set of counter pins,
+    // but a reader must not subtract totals from different physical sets.
+    const uint16_t continuous = rowChanges.preserveRain & ~replaced;
+    acceptSnapshotInputs(candidateVersion, rowChanges.identity, continuous, beginInit, resetAll);
+    flushSnapshots();
 
     if (changed || outcome == InputsOutcome::BeginInit)
         syncI2cInputs(activeInputs);
@@ -200,6 +261,7 @@ bool parkAtBoundary()
     if (fw::sensor::waitAtBoundary())
     {
         workerCore.wake(millis());
+        withdrawSnapshots();
         invalidateI2cDevices();
         return true;
     }
@@ -207,12 +269,38 @@ bool parkAtBoundary()
     return false;
 }
 
+bool finishMeasurement(const Ticket &ticket, uint16_t sampleSeconds, bool success)
+{
+    ReadChanges changes;
+    if (!workerCore.finishRead(ticket, sampleSeconds, success, millis(), &changes))
+        return false;
+    recordSnapshotRead(changes);
+    flushSnapshots();
+    return true;
+}
+
 } // namespace
+
+uint32_t fw::sensor::requestedInputsVersion()
+{
+    // The caller already owns the settings guard. Never acquire it again.
+    if (resetRequested() || resetPublicationPending())
+        return 0;
+    if (!fw::settings::editsAvailable())
+        return 1;
+    if (!inputsReceived)
+        return 0;
+    const auto diff = compareInputs(activeInputs, config, fw::settings::serialSettings(),
+                                    fw::board::configuredControlPins(), true);
+    return diff.changed ? 0 : candidateVersion;
+}
 
 void sensorInvalidate()
 {
     // The loop may touch runtime data only while owning a parked/stopped worker.
     fw::sensor::invalidateRows(sen);
+    fw::sensor::invalidateSnapshotRows();
+    fw::sensor::flushSnapshots();
 }
 
 void initModbus()
@@ -228,6 +316,7 @@ void initModbus()
 
 void taskSensor(void *pvParameters)
 {
+    withdrawSnapshots();
     workerCore.start(millis());
     invalidateI2cDevices();
     int dp = 0;
@@ -334,7 +423,8 @@ void taskSensor(void *pvParameters)
                 // scan tick. Never resample a repaired channel in this scan.
                 if (!success)
                     coveredRows |= sharedRetryTriggers(activeInputs, i);
-                workerCore.finishRead(ticket, activeInputs.sensor[i].samplerate, success, millis());
+                if (!finishMeasurement(ticket, activeInputs.sensor[i].samplerate, success))
+                    break;
                 log_d("Request getSensor [%d] for %s timeTick=%d/%d", i, activeInputs.sensor[i].parm, tick, sen[i].timeTick);
                 completedTransaction = true;
             }

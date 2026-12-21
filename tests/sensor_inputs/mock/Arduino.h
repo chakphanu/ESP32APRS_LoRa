@@ -79,15 +79,27 @@ struct Semaphore {
     bool available = true;
 };
 using SemaphoreHandle_t = Semaphore *;
+inline unsigned publicationTakes = 0;
+inline void (*beforePublicationTake)() = nullptr;
 inline int xSemaphoreTake(SemaphoreHandle_t sem, unsigned long timeout) {
     if (settingsHeld && !simulatedExternalWriter) ioUnderSettings = true;
-    events.push_back({"take", sem->bus, static_cast<int>(timeout), sem->held, millis()});
+    if (sem->bus >= 0)
+        events.push_back({"take", sem->bus, static_cast<int>(timeout), sem->held, millis()});
+    else {
+        ++publicationTakes;
+        if (beforePublicationTake) {
+            const auto hook = beforePublicationTake;
+            beforePublicationTake = nullptr;
+            hook();
+        }
+    }
     if (sem->held || !sem->available) return 0;
     sem->held = true;
     return pdTRUE;
 }
 inline void xSemaphoreGive(SemaphoreHandle_t sem) {
-    events.push_back({"give", sem->bus, 0, sem->held, millis()});
+    if (sem->bus >= 0)
+        events.push_back({"give", sem->bus, 0, sem->held, millis()});
     sem->held = false;
 }
 inline void pinMode(int pin, int mode) {

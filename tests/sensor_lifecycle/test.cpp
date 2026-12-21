@@ -57,6 +57,14 @@ void vTaskDelete(TaskHandle_t handle)
     assert(fw::sensor::parked());
     ++stops;
 }
+static int withdrawals = 0;
+namespace fw::sensor {
+void withdrawSnapshots()
+{
+    assert(!taskSensorHandle && parked());
+    assert(stops == ++withdrawals);
+}
+}
 #include "lifecycle.inc"
 
 static void handoff()
@@ -133,7 +141,7 @@ int main()
     assert(!stopSensorTask() && !fw::sensor::requestPark());
     fail = false;
     startSensorTask();
-    assert(starts == 1001 && taskSensorHandle == &worker);
+    assert(starts == 1001 && taskSensorHandle == &worker && withdrawals == stops);
     assert(fw::sensor::requestPark() && fw::sensor::acknowledgePark());
     assert(stopSensorTask());
     printf("Sensor task lifecycle passed: stack=%d, 1000 cycles, failed create and retry, timeout/cancel/wake and reset\n",

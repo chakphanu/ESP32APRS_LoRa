@@ -7,6 +7,7 @@
 #include "freertos/task.h"
 #include "config_persistence.h"
 #include "sensors/lifecycle.h"
+#include "sensors/snapshot.h"
 
 #include "../../include/sensor.h"
 #include "../../src/sensors/devices.h"
@@ -409,11 +410,13 @@ void run(Stage stage, Action mode)
     }
     if (mode == Action::NoMutex)
         assert(initializations == 1);
+    fw::sensor::withdrawSnapshots();
     fw::sensor::stopped();
 }
 
 int main()
 {
+    assert(fw::sensor::initializeSnapshots());
     const Stage stages[] = {Stage::Delay, Stage::Driver0, Stage::Init, Stage::Row0, Stage::Row1,
 #if SOC_I2C_NUM > 1
                             Stage::Driver1,

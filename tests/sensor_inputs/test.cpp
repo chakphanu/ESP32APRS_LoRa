@@ -3,6 +3,7 @@
 #include "board/analog_pins.h"
 #include <TinyGPS++.h>
 #include "sensors/lifecycle.h"
+#include <freertos/semphr.h>
 #include "config_persistence.h"
 #include "config.h"
 #include "bus/i2c_device.h"
@@ -268,7 +269,7 @@ bool sampleRow(int row) {
         return false;
     const Reading reading(activeInputs, workerCore, ticket);
     const bool success = readDevice(reading);
-    if (!workerCore.finishRead(ticket, activeInputs.sensor[row].samplerate, success, millis()))
+    if (!finishMeasurement(ticket, activeInputs.sensor[row].samplerate, success))
         throw StopTask{};
     return success;
 }
@@ -302,6 +303,7 @@ bool workerFor(unsigned long duration) {
         taskSensor(nullptr);
         return false;
     } catch (const StopTask &) {
+        fw::sensor::withdrawSnapshots();
         fw::sensor::stopped();
         stop_ms = 0;
         return true;
@@ -1369,8 +1371,308 @@ bool fixedReadStatusTest()
     return ok && fixedTraceClean();
 }
 
+namespace {
+
+using SnapshotStatus = fw::data::ReadStatus;
+using fw::sensor::SensorSnapshot;
+
+uint32_t captureVersion()
+{
+    const fw::settings::Read read;
+    if (!read && fw::settings::editsAvailable())
+        return 0;
+    return fw::sensor::requestedInputsVersion();
+}
+
+SnapshotStatus copyCurrent(SensorSnapshot &snapshot)
+{
+    return fw::sensor::copyLatest(snapshot, captureVersion());
+}
+
+bool stageRead(int trigger, uint16_t targets, fw::sensor::Ticket &ticket)
+{
+    now_ms = std::max(now_ms, sen[trigger].timeTick + 1);
+    return workerCore.issueRead(trigger, millis(), targets, millis(), ticket);
+}
+
+bool snapshotTransaction()
+{
+    using namespace fw::sensor;
+    SensorSnapshot before{}, after{};
+    if (captureVersion() != 0 || copyCurrent(before) != SnapshotStatus::Empty)
+        return false;
+    setupRow(0, PORT_ADC, 4, 1);
+    setupRow(1, PORT_ADC, 5, 1);
+    config.sensor[0].averagerate = config.sensor[1].averagerate = 1;
+    initialize(true);
+    bool ok = copyCurrent(before) == SnapshotStatus::Ok && !before.value.visible &&
+        !before.value.averaged && before.value.inputsVersion == captureVersion();
+    Ticket ticket;
+    ok &= stageRead(0, 3, ticket);
+    const Reading reading(activeInputs, workerCore, ticket);
+    ok &= reading.fail(0) && reading.sample(1, 7);
+    ok &= copyCurrent(after) == SnapshotStatus::Ok && after.revision == before.revision &&
+        !after.value.visible;
+    ok &= finishMeasurement(ticket, 1, false);
+    ok &= copyCurrent(after) == SnapshotStatus::Ok && after.revision != before.revision &&
+        !after.value.valid(0) && after.value.valid(1) && !after.value.hasAverage(0) &&
+        after.value.hasAverage(1) && after.value.rows[1].sample == 7 &&
+        after.value.rows[1].average == 7 && after.value.rows[1].sampleSeq == 1 &&
+        after.value.rows[1].sampledMs == now_ms &&
+        after.value.rows[1].averagedMs == now_ms && after.value.rows[0].sampleSeq == 0;
+    before = after;
+    ok &= !finishMeasurement(ticket, 1, false);
+    ok &= stageRead(1, 2, ticket);
+    const Reading failed(activeInputs, workerCore, ticket);
+    ok &= failed.fail(1) && finishMeasurement(ticket, 1, false);
+    ok &= copyCurrent(after) == SnapshotStatus::Ok && after.revision == before.revision &&
+        after.value.rows[1].sampledMs == before.value.rows[1].sampledMs &&
+        after.value.rows[1].sampleSeq == before.value.rows[1].sampleSeq;
+    ok &= stageRead(0, 1, ticket);
+    const Reading next(activeInputs, workerCore, ticket);
+    ok &= next.sample(0, 9) && finishMeasurement(ticket, 1, true);
+    ok &= copyCurrent(after) == SnapshotStatus::Ok && after.revision != before.revision &&
+        after.value.valid(0) && after.value.valid(1) && after.value.rows[0].sampleSeq == 1 &&
+        after.value.rows[1].sampleSeq == 1 && after.value.rows[1].sample == 7 &&
+        after.value.rows[1].sampledMs == before.value.rows[1].sampledMs;
+    return ok;
+}
+
+bool snapshotVersions()
+{
+    using namespace fw::sensor;
+    setupRow(0, PORT_CNT_0, 8, 1);
+    setupRow(1, PORT_ADC, 5, 1);
+    config.sensor[0].type = SENSOR_RAIN;
+    config.sensor[0].averagerate = 1;
+    initialize(true);
+    Ticket ticket;
+    bool ok = stageRead(0, 1, ticket);
+    const Reading firstRain(activeInputs, workerCore, ticket);
+    ok &= firstRain.sample(0, 6, ReadingMode::Accumulate) && finishMeasurement(ticket, 1, true);
+    ok &= sampleRow(1);
+    SensorSnapshot initial{}, snapshot{};
+    ok &= copyCurrent(initial) == SnapshotStatus::Ok;
+    const uint32_t version = captureVersion();
+    const auto epoch = initial.value.rows[0].sourceEpoch;
+    const auto sequence = initial.value.rows[0].sampleSeq;
+    const uint32_t revision = initial.revision;
+    {
+        fw::settings::Edit edit;
+        config.wx_flage ^= 1;
+        // A semantic comparison ignores label padding after its terminator.
+        config.sensor[0].parm[sizeof(config.sensor[0].parm) - 1] = 'x';
+    }
+    const auto cleanTakes = publicationTakes;
+    ok &= captureVersion() == version && loadInputs() && publicationTakes == cleanTakes;
+    ok &= copyCurrent(snapshot) == SnapshotStatus::Ok && snapshot.revision == revision;
+    {
+        fw::settings::Edit edit;
+        std::strcpy(config.sensor[0].parm, "Rain");
+        config.sensor[0].samplerate = 3;
+    }
+    ok &= captureVersion() == 0 && copyCurrent(snapshot) == SnapshotStatus::ConfigChanged &&
+        snapshot.revision == revision;
+    ok &= loadInputs() && copyCurrent(snapshot) == SnapshotStatus::Ok &&
+        snapshot.value.inputsVersion != version && snapshot.value.valid(0) &&
+        snapshot.value.rows[0].sampleSeq == sequence && snapshot.value.rows[0].sourceEpoch == epoch &&
+        snapshot.value.rows[0].sampledMs == initial.value.rows[0].sampledMs;
+    {
+        fw::settings::Edit edit;
+        config.sensor[0].eqns[1] = 2;
+    }
+    ok &= captureVersion() == 0 && loadInputs() && copyCurrent(snapshot) == SnapshotStatus::Ok &&
+        !snapshot.value.valid(0) && !snapshot.value.hasAverage(0) &&
+        snapshot.value.rows[0].sample == 6 && snapshot.value.rows[0].sampleSeq == sequence &&
+        snapshot.value.rows[0].sourceEpoch == epoch &&
+        snapshot.value.valid(1) && snapshot.value.rows[1].sampleSeq == initial.value.rows[1].sampleSeq;
+    ok &= stageRead(0, 1, ticket);
+    const Reading recalibrated(activeInputs, workerCore, ticket);
+    ok &= recalibrated.sample(0, 2, ReadingMode::Accumulate) && finishMeasurement(ticket, 3, true);
+    ok &= copyCurrent(snapshot) == SnapshotStatus::Ok && snapshot.value.rows[0].sample == 10 &&
+        snapshot.value.rows[0].sourceEpoch == epoch && snapshot.value.rows[0].sampleSeq == sequence + 1;
+    {
+        fw::settings::Edit edit;
+        config.sensor[0].address = 9;
+    }
+    fw::board::adcInputsHook = [](uint64_t, uint64_t) { return false; };
+    ok &= !loadInputs() && copyCurrent(snapshot) == SnapshotStatus::Ok &&
+        !snapshot.value.valid(0) && snapshot.value.rows[0].sample == 0 &&
+        snapshot.value.rows[0].sourceEpoch != epoch &&
+        snapshot.value.rows[0].sampleSeq == sequence + 1 && snapshot.value.valid(1);
+    const uint32_t pendingRevision = snapshot.revision;
+    fw::board::adcInputsHook = nullptr;
+    ok &= loadInputs() && copyCurrent(snapshot) == SnapshotStatus::Ok &&
+        snapshot.revision == pendingRevision;
+    return ok;
+}
+
+bool snapshotContention()
+{
+    using namespace fw::sensor;
+    setupRow(0, PORT_ADC, 4, 1);
+    setupRow(1, PORT_ADC, 5, 1);
+    initialize(true);
+    SensorSnapshot before{}, snapshot{};
+    bool ok = copyCurrent(before) == SnapshotStatus::Ok;
+    snapshotTestMutex->available = false;
+    for (const int row : {0, 0, 1})
+    {
+        Ticket ticket;
+        ok &= stageRead(row, uint16_t{1} << row, ticket);
+        const Reading reading(activeInputs, workerCore, ticket);
+        ok &= reading.sample(row, row + 5) && finishMeasurement(ticket, 1, true);
+    }
+    ok &= copyCurrent(snapshot) == SnapshotStatus::Busy;
+    snapshotTestMutex->available = true;
+    ok &= loadInputs() && copyCurrent(snapshot) == SnapshotStatus::Ok &&
+        snapshot.revision == before.revision + 1 && snapshot.value.rows[0].sampleSeq == 2 &&
+        snapshot.value.rows[1].sampleSeq == 1 && snapshot.value.visible == 3;
+    const auto first = snapshot;
+    snapshotTestMutex->available = false;
+    {
+        fw::settings::Edit edit;
+        config.sensor[0].address = 6;
+    }
+    ok &= loadInputs() && copyCurrent(snapshot) == SnapshotStatus::Empty;
+    const auto middleVersion = captureVersion();
+    {
+        fw::settings::Edit edit;
+        config.sensor[0].address = 4;
+    }
+    ok &= loadInputs() && captureVersion() != middleVersion;
+    snapshotTestMutex->available = true;
+    ok &= loadInputs() && copyCurrent(snapshot) == SnapshotStatus::Ok &&
+        snapshot.value.inputsVersion != first.value.inputsVersion &&
+        !snapshot.value.valid(0) && snapshot.value.valid(1) &&
+        snapshot.value.rows[0].sourceEpoch == first.value.rows[0].sourceEpoch + 2 &&
+        snapshot.value.rows[0].sampleSeq == 2 && snapshot.value.rows[1].sampleSeq == 1;
+    const auto last = snapshot;
+    snapshotTestMutex->available = false;
+    sensorInvalidate();
+    ok &= copyCurrent(snapshot) == SnapshotStatus::Empty;
+    snapshotTestMutex->available = true;
+    ok &= loadInputs() && copyCurrent(snapshot) == SnapshotStatus::Ok &&
+        !snapshot.value.visible && snapshot.value.rows[1].sampledMs == 0 &&
+        snapshot.value.rows[1].sampleSeq == last.value.rows[1].sampleSeq &&
+        snapshot.value.rows[1].sourceEpoch == last.value.rows[1].sourceEpoch;
+    withdrawSnapshots();
+    ok &= copyCurrent(snapshot) == SnapshotStatus::Empty;
+    return ok;
+}
+
+bool snapshotReset()
+{
+    using namespace fw::sensor;
+    setupRow(0, PORT_ADC, 4, 1);
+    initialize(true);
+    bool ok = sampleRow(0);
+    SensorSnapshot first{}, snapshot{};
+    ok &= copyCurrent(first) == SnapshotStatus::Ok && first.value.valid(0);
+    const uint32_t version = captureVersion();
+    {
+        fw::settings::Edit edit;
+        requestReset();
+    }
+    ok &= captureVersion() == 0 && copyLatest(snapshot, version) == SnapshotStatus::ConfigChanged;
+    snapshotTestMutex->available = false;
+    static bool observedPending = false;
+    beforePublicationTake = [] {
+        observedPending = !resetRequested() && captureVersion() == 0;
+    };
+    ok &= loadInputs() && observedPending && captureVersion() == 0 &&
+        copyLatest(snapshot, version) == SnapshotStatus::Empty;
+    {
+        fw::settings::Edit edit;
+        requestReset();
+    }
+    snapshotTestMutex->available = true;
+    ok &= loadInputs() && captureVersion() == version && copyCurrent(snapshot) == SnapshotStatus::Ok &&
+        !snapshot.value.visible && snapshot.value.rows[0].sample == first.value.rows[0].sample &&
+        snapshot.value.rows[0].sampleSeq == first.value.rows[0].sampleSeq &&
+        snapshot.value.rows[0].sourceEpoch == first.value.rows[0].sourceEpoch;
+    ok &= sampleRow(0) && copyCurrent(snapshot) == SnapshotStatus::Ok &&
+        snapshot.value.rows[0].sampleSeq == first.value.rows[0].sampleSeq + 1;
+    // A settings edit can occur between accepting inputs and the publication.
+    const uint32_t accepted = captureVersion();
+    beforePublicationTake = [] {
+        fw::settings::Edit edit;
+        config.sensor[0].address = 6;
+    };
+    ok &= sampleRow(0) && copyLatest(snapshot, accepted) == SnapshotStatus::Ok &&
+        captureVersion() == 0 && copyCurrent(snapshot) == SnapshotStatus::ConfigChanged;
+    ok &= loadInputs() && copyCurrent(snapshot) == SnapshotStatus::Ok && !snapshot.value.valid(0);
+    return ok;
+}
+
+bool snapshotPhysical()
+{
+    setupRow(0, PORT_CNT_0, 8, 1);
+    config.sensor[0].type = SENSOR_RAIN;
+    config.sensor[0].averagerate = 1;
+    initialize(false);
+    pulsePin(8, 4);
+    SensorSnapshot current{};
+    if (!sampleRow(0) || copyCurrent(current) != SnapshotStatus::Ok ||
+        current.value.rows[0].sample != 4)
+        return false;
+    const auto first = current.value.rows[0].sourceEpoch;
+    {
+        fw::settings::Edit edit;
+        setupRow(1, PORT_CNT_0, 9, 1);
+    }
+    if (!loadInputs() || copyCurrent(current) != SnapshotStatus::Ok ||
+        first == current.value.rows[0].sourceEpoch)
+        return false;
+    const auto second = current.value.rows[0].sourceEpoch;
+    pulsePin(8, 2);
+    pulsePin(9, 3);
+    if (!sampleRow(0) || copyCurrent(current) != SnapshotStatus::Ok ||
+        current.value.rows[0].sample != 9 || current.value.rows[0].sourceEpoch != second)
+        return false;
+
+    fw::sensor::SampleSnapshot compact{};
+    if (fw::sensor::copySamples(compact, captureVersion()) != SnapshotStatus::Ok ||
+        compact.publishedMs != current.publishedMs || compact.revision != current.revision ||
+        compact.value.visible != current.value.visible || !compact.value.valid(0) ||
+        compact.value.sample[0] != 9 || compact.value.valid(SENSOR_NUMBER))
+        return false;
+    const auto previousVersion = compact.value.inputsVersion;
+    {
+        fw::settings::Edit edit;
+        config.sensor[0].eqns[1] = 2;
+    }
+    if (!loadInputs() || copyCurrent(current) != SnapshotStatus::Ok ||
+        current.value.rows[0].sourceEpoch != second ||
+        fw::sensor::copySamples(compact, previousVersion) != SnapshotStatus::ConfigChanged ||
+        compact.value.sample[0] != 9 || compact.value.inputsVersion != previousVersion)
+        return false;
+    {
+        fw::settings::Edit edit;
+        config.sensor[0].eqns[1] = 3;
+        config.sensor[1].enable = false;
+    }
+    return loadInputs() && copyCurrent(current) == SnapshotStatus::Ok &&
+           current.value.rows[0].sourceEpoch != second;
+}
+
+bool snapshotImmutable()
+{
+    settingsAvailable = false;
+    SensorSnapshot snapshot{};
+    bool ok = captureVersion() == 1 && copyCurrent(snapshot) == SnapshotStatus::Empty;
+    setupRow(0, PORT_ADC, 4, 1);
+    initialize(false);
+    ok &= sampleRow(0) && captureVersion() == 1 && copyCurrent(snapshot) == SnapshotStatus::Ok &&
+        snapshot.value.valid(0) && snapshot.value.inputsVersion == 1;
+    return ok;
+}
+
+} // namespace
+
 int main(int argc, char **argv) {
     if (argc != 2) return 2;
+    if (!fw::sensor::initializeSnapshots()) return 2;
     std::string test = argv[1];
     config.i2c_enable = true;
     config.i2c1_enable = true;
@@ -1379,7 +1681,19 @@ int main(int argc, char **argv) {
     config.i2c1_sda_pin = 16;
     config.i2c1_sck_pin = 17;
     bool ok = false;
-    if (test.rfind("gnss_", 0) == 0) {
+    if (test == "snapshot_transaction") {
+        ok = snapshotTransaction();
+    } else if (test == "snapshot_versions") {
+        ok = snapshotVersions();
+    } else if (test == "snapshot_contention") {
+        ok = snapshotContention();
+    } else if (test == "snapshot_reset") {
+        ok = snapshotReset();
+    } else if (test == "snapshot_physical") {
+        ok = snapshotPhysical();
+    } else if (test == "snapshot_immutable") {
+        ok = snapshotImmutable();
+    } else if (test.rfind("gnss_", 0) == 0) {
         ok = sensor_test::testGnss(test);
     } else if (test == "cpu_canceled" || test == "cpu_resolved") {
         using namespace fw::sensor;

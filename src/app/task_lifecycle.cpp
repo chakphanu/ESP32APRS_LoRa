@@ -4,6 +4,7 @@
 #include "network/wifi.h"
 #include "sensor.h"
 #include "sensors/lifecycle.h"
+#include "sensors/snapshot.h"
 
 // Boot and Mode B wake use the same network task settings.
 void startNetworkTask()
@@ -50,6 +51,7 @@ bool stopSensorTask()
         return false;
     vTaskDelete(taskSensorHandle);
     taskSensorHandle = nullptr;
+    fw::sensor::withdrawSnapshots();
     fw::sensor::stopped();
     return true;
 }

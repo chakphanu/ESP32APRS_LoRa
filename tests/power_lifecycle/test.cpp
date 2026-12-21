@@ -443,6 +443,13 @@ eTaskState eTaskGetState(TaskHandle_t h)
     if (onNetworkState) onNetworkState();
     return h->parked ? eSuspended : eBlocked;
 }
+namespace fw::sensor {
+void withdrawSnapshots()
+{
+    assert(!taskSensorHandle && parked());
+}
+}
+
 void sensorInvalidate()
 {
     assert(!gateHeld && !pmuHeld && (!taskSensorHandle || fw::sensor::parked()));
