@@ -58,6 +58,8 @@ void serviceBattery()
         fw::board::publishMaintenanceVoltage(batteryVoltage);
 #ifdef BUOY
     morseState++;
+    // A Busy GNSS read skips the satellite letter instead of flashing S0.
+    bool morseReady = true;
     if (morseState == 1 && batteryValid)
     {
         sprintf(morse, "B%d", (int)(batteryVoltage * 100));
@@ -68,13 +70,16 @@ void serviceBattery()
     }
     else if (morseState == 3)
     {
-        sprintf(morse, "S%d", static_cast<int>(fw::gnss::fixQuality().satellites));
+        fw::gnss::FixQuality quality{};
+        morseReady = fw::gnss::captureFixQuality(quality) == fw::data::ReadStatus::Ok;
+        if (morseReady)
+            sprintf(morse, "S%d", static_cast<int>(quality.satellites));
     }
     else if (morseState > 5)
     {
         morseState = 0;
     }
-    if (morseState > 0 && morseState < 4 && (morseState != 1 || batteryValid))
+    if (morseState > 0 && morseState < 4 && (morseState != 1 || batteryValid) && morseReady)
         flash_morse_text(morse, strlen(morse));
 
     // Use this maintenance sample even if another task publishes during Morse.

@@ -23,7 +23,13 @@ bool VbatRead;
 bool VBat_Flag;
 float VBat;
 float TempNTC = 25;
-fw::gnss::FixQuality fw::gnss::fixQuality() { return {5, 0}; }
+static fw::data::ReadStatus qualityStatus = fw::data::ReadStatus::Ok;
+fw::data::ReadStatus fw::gnss::captureFixQuality(fw::gnss::FixQuality &out)
+{
+    if (qualityStatus == fw::data::ReadStatus::Ok)
+        out = {5, 0};
+    return qualityStatus;
+}
 static fw::position::PositionSnapshot gpsSnapshot{};
 static fw::data::ReadStatus gpsStatus = fw::data::ReadStatus::Empty;
 static unsigned positionCopies = 0;
@@ -259,6 +265,14 @@ int main(int argc, char **argv)
     expect({}, 2.9F, 0, {Op::Save}, "");
     expect({}, 2.9F, 1, {Op::Morse, Op::Save}, "T2500", 0.0F);
     expect({}, 2.9F, 2, {Op::Morse, Op::Save}, "S5", 0.0F);
+    // A Busy or Empty GNSS read skips the satellite letter instead of S0.
+    for (const auto status : {fw::data::ReadStatus::Busy, fw::data::ReadStatus::Empty})
+    {
+        qualityStatus = status;
+        expect(1179, 2.9F, 2, {Op::Save}, "");
+        expect(1071, 4.2F, 2, {Op::PowerOff, Op::WakeTimer, Op::DeepSleep}, "");
+    }
+    qualityStatus = fw::data::ReadStatus::Ok;
     for (uint8_t state = 3; state <= 5; ++state)
     {
         expect({}, 2.9F, state, {Op::Save}, "");
