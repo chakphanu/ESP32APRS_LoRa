@@ -1,0 +1,11 @@
+#pragma once
+
+#include "../devices.h"
+#include "../i2c_binding.h"
+
+namespace fw::sensor::sht {
+
+InitOutcome initialize(const SensorInputs &inputs, I2cSensorSource source);
+bool read(const Reading &reading, I2cSensorSource source);
+
+} // namespace fw::sensor::sht

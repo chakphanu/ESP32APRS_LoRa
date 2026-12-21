@@ -12,194 +12,15 @@
 #include "../i2c_binding.h"
 #include "addressed.h"
 #include "fixed.h"
-#include <new>
+#include "aht20.h"
+#include "sht.h"
+#include "mcp342x.h"
+#include "ads1115.h"
 #include <Arduino.h>
-#include <Wire.h>
-#include <Adafruit_Sensor.h>
-#include <Adafruit_ADS1X15.h>
-#include <Adafruit_AHTX0.h>
-#include <SHTSensor.h>
-#include <MCP342x.h>
 
-static SHTSensor *sht=NULL; // Supported sensors:SHTC1, SHTC3, SHTW1, SHTW2, SHT3x-DIS (I2C), SHT2x, SHT85, SHT3x-ARP, SHT4x
-static MCP342x *mcp342x=NULL; // Supported MCP3421, MCP3422, MCP3424, MCP3425, MCP3426, MCP3427
-static Adafruit_ADS1115 *ads=NULL;  /* Use this for the 16-bit version */
-static Adafruit_AHTX0 *aht=NULL;    // I2C
 using fw::sensor::Reading;
 using fw::sensor::InitOutcome;
 using fw::sensor::I2cDriver;
-using fw::sensor::I2cSensorSource;
-using fw::sensor::I2cSensorBinding;
-using fw::bus::I2cVendorLease;
-static I2cSensorBinding i2cBindings[static_cast<size_t>(I2cDriver::Count)];
-using fw::sensor::sensorI2cTimeoutMs;
-
-static bool getSHT_I2C(const Reading &reading, SHTSensor &node)
-{
-    node.setAccuracy(SHTSensor::SHT_ACCURACY_MEDIUM); // only supported by SHT3x
-    if (node.readSample())
-    {
-        for (int i = 0; i < SENSOR_NUMBER; i++)
-        {
-            if (!reading.accepts(i)) continue;
-            if (reading.inputs.sensor[i].type == SENSOR_TEMPERATURE)
-            {
-                reading.sample(i, node.getTemperature()); // Temperature
-            }
-            else if (reading.inputs.sensor[i].type == SENSOR_HUMIDITY)
-            {
-                reading.sample(i, node.getHumidity()); // Humidity
-            }
-        }
-        return true;
-    }
-    return false;
-}
-
-static bool getAHT20_I2C(const Reading &reading, Adafruit_AHTX0 &node)
-{
-     sensors_event_t humidity, temp;
-     if (!node.getEvent(&humidity, &temp)) return false;
-    for (int i = 0; i < SENSOR_NUMBER; i++)
-    {
-        if (!reading.accepts(i)) continue;
-        if (reading.inputs.sensor[i].type == SENSOR_TEMPERATURE)
-        {
-            reading.sample(i, temp.temperature); // Temperature
-        }
-        else if (reading.inputs.sensor[i].type == SENSOR_HUMIDITY)
-        {
-            reading.sample(i, humidity.relative_humidity); // Humidity
-        }
-    }
-    return true;
-}
-
-static bool getMCP342x_I2C(const Reading &reading, MCP342x &node, int idx)
-{
-    uint8_t port = reading.inputs.sensor[idx].address;
-    long value = 0;
-    MCP342x::Channel channel = MCP342x::channel1;
-    MCP342x::Config status;
-    if(port == 0){
-        channel = MCP342x::channel1; // Channel 1
-    }
-    else if(port == 1){
-        channel = MCP342x::channel2; // Channel 2
-    }
-    else if(port == 2){
-        channel = MCP342x::channel3; // Channel 3
-    }
-    else if(port == 3){
-        channel = MCP342x::channel4; // Channel 4
-    }
-    else{
-        log_e("MCP342x Invalid idx %d ,port %d",idx, port);
-        return false;
-    }
-    uint8_t err = node.convertAndRead(channel, MCP342x::oneShot,
-        MCP342x::resolution18, MCP342x::gain1,
-        1000000, value, status);
-    //log_d("MCP342x idx: %i port: %i value: %d",idx,port, value);
-    if (!err)
-    {
-        if (!reading.accepts(idx)) return false;
-        reading.sample(idx, (double)value); //update sensor value
-        return true;
-    }
-    return false;
-}
-
-static bool getADS1115_I2C(const Reading &reading, Adafruit_ADS1115 &node, int idx)
-{
-    int16_t adc=0;
-    uint8_t port = reading.inputs.sensor[idx].address;
-    long value = 0;
-    adc = node.readADC_SingleEnded(port);
-    if(adc>0){
-        if (reading.inputs.sensor[idx].type == SENSOR_VOLTAGE)
-        {
-            reading.sample(idx, node.computeVolts(adc)); // Voltage
-        }else{
-            reading.sample(idx, (double)adc); //update sensor value
-        }
-        return true;
-    }
-
-    return false;
-}
-
-static InitOutcome initializeSht(const SensorInputs &inputs, I2cSensorSource source,
-                          I2cSensorBinding &binding)
-{
-    // Match arduino-sht's AUTO_DETECT_SENSORS order. Each explicit type fixes
-    // the library's actual address, so the lease describes every probe.
-    static constexpr struct {
-        SHTSensor::SHTSensorType type;
-        uint8_t address;
-    } candidates[] = {
-        {SHTSensor::SHT4X, 0x44},
-        {SHTSensor::SHT2X, 0x40},
-        {SHTSensor::SHT3X, 0x44},
-        {SHTSensor::SHT3X_ALT, 0x45},
-        {SHTSensor::SHTC1, 0x70}
-    };
-    for (const auto &candidate : candidates) {
-        source.address = candidate.address;
-        // The autodetect library waits before each probe. Do not hold a
-        // controller lock while settling.
-        delay(40);
-        I2cVendorLease lease(source.device(inputs), sensorI2cTimeoutMs);
-        if (!lease) {
-            // Discovery did not complete. Leave the slot free for an explicit
-            // initialization retry instead of retaining a partial binding.
-            delete sht;
-            sht = nullptr;
-            binding = {};
-            return InitOutcome::Attempted;
-        }
-        if (!sht) {
-            sht = new (std::nothrow) SHTSensor(candidate.type);
-            if (!sht)
-                return InitOutcome::Attempted;
-        }
-        binding.bind(source);
-        sht->mSensorType = candidate.type;
-        if (sht->init(*lease.wire())) {
-            // AUTO_DETECT also confirms the selected type with a second read.
-            binding.ready = sht->readSample();
-            return binding.ready ? InitOutcome::Succeeded : InitOutcome::Failed;
-        }
-    }
-    return InitOutcome::Failed;
-}
-
-static InitOutcome initializeMcp(const SensorInputs &inputs, I2cSensorSource source,
-                          I2cSensorBinding &binding)
-{
-    // MCP342x uses the global Wire controller internally, including reset.
-    {
-        I2cVendorLease lease(source.device(inputs), sensorI2cTimeoutMs);
-        if (!lease || lease.wire() != &Wire)
-            return InitOutcome::Attempted;
-        MCP342x::generalCallReset();
-    }
-    delay(1); // MCP342x needs 300 us to settle.
-    I2cVendorLease lease(source.device(inputs), sensorI2cTimeoutMs);
-    if (!lease || lease.wire() != &Wire)
-        return InitOutcome::Attempted;
-    mcp342x = new (std::nothrow) MCP342x(lease.address());
-    if (!mcp342x)
-        return InitOutcome::Attempted;
-    binding.bind(source);
-    auto *wire = lease.wire();
-    const auto received = wire->requestFrom(lease.address(), static_cast<uint8_t>(1));
-    const bool validByte = wire->available() > 0 && wire->read() >= 0;
-    while (wire->available())
-        wire->read();
-    binding.ready = received == 1 && validByte;
-    return binding.ready ? InitOutcome::Succeeded : InitOutcome::Failed;
-}
 
 InitOutcome fw::sensor::initializeI2cSensor(const SensorInputs &inputs, int row)
 {
@@ -212,73 +33,40 @@ InitOutcome fw::sensor::initializeI2cSensor(const SensorInputs &inputs, int row)
         return initializeAddressedI2c(inputs, source);
     if (isFixedI2c(source.driver))
         return initializeFixedI2c(inputs, source);
-    auto &binding = i2cBindings[static_cast<size_t>(source.driver)];
-    if (binding.occupied())
-        return InitOutcome::Attempted;
-    if (source.driver == I2cDriver::Sht) {
-        return initializeSht(inputs, source, binding);
-    }
-    if (source.driver == I2cDriver::Mcp) {
-        return initializeMcp(inputs, source, binding);
-    }
-    I2cVendorLease lease(source.device(inputs), sensorI2cTimeoutMs);
-    if (!lease)
-        return InitOutcome::Attempted;
     switch (source.driver) {
+    case I2cDriver::Sht:
+        return sht::initialize(inputs, source);
     case I2cDriver::Aht:
-        aht = new (std::nothrow) Adafruit_AHTX0();
-        if (!aht) return InitOutcome::Attempted;
-        binding.bind(source);
-        binding.ready = aht->begin(lease.wire());
-        break;
+        return aht20::initialize(inputs, source);
+    case I2cDriver::Mcp:
+        return mcp342x::initialize(inputs, source);
     case I2cDriver::Ads:
-        ads = new (std::nothrow) Adafruit_ADS1115();
-        if (!ads) return InitOutcome::Attempted;
-        binding.bind(source);
-        binding.ready = ads->begin(lease.address(), lease.wire());
-        ads->setGain(source.controller == 0 ? GAIN_TWO : GAIN_ONE);
-        break;
+        return ads1115::initialize(inputs, source);
     default:
         return InitOutcome::Attempted;
     }
-    if (!binding.ready)
-        log_d("Could not initialize I2C sensor on controller %d at 0x%02x",
-              source.controller, source.address);
-    return binding.ready ? InitOutcome::Succeeded : InitOutcome::Failed;
 }
 
 bool fw::sensor::readI2cSensor(const Reading &reading)
 {
     const int row = reading.trigger();
     const auto &inputs = reading.inputs;
-    auto source = fw::sensor::i2cSensorSource(inputs.sensor[row]);
+    const auto source = fw::sensor::i2cSensorSource(inputs.sensor[row]);
     if (source.driver == I2cDriver::Count || source.controller >= SOC_I2C_NUM)
         return false;
     if (isAddressedI2c(source.driver))
         return readAddressedI2c(reading, source);
     if (isFixedI2c(source.driver))
         return readFixedI2c(reading, source);
-    auto &binding = i2cBindings[static_cast<size_t>(source.driver)];
-    if (!binding.occupied())
-        return false;
-    if (source.driver == I2cDriver::Sht)
-        source.address = binding.address;
-    if (!binding.matches(source))
-        return false;
-    if (!binding.ready)
-        return false;
-    I2cVendorLease lease(source.device(inputs), sensorI2cTimeoutMs);
-    if (!lease)
-        return false;
     switch (source.driver) {
     case I2cDriver::Sht:
-        return getSHT_I2C(reading, *sht);
+        return sht::read(reading, source);
     case I2cDriver::Aht:
-        return getAHT20_I2C(reading, *aht);
+        return aht20::read(reading, source);
     case I2cDriver::Mcp:
-        return lease.wire() == &Wire && getMCP342x_I2C(reading, *mcp342x, row);
+        return mcp342x::read(reading, source);
     case I2cDriver::Ads:
-        return getADS1115_I2C(reading, *ads, row);
+        return ads1115::read(reading, source);
     default:
         return false;
     }
