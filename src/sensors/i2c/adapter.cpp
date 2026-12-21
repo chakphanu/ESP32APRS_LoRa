@@ -10,24 +10,19 @@
 
 #include "../devices.h"
 #include "../i2c_binding.h"
+#include "addressed.h"
 #include <new>
 #include <Arduino.h>
 #include <Wire.h>
 #include <Adafruit_Sensor.h>
-#include <Adafruit_BME280.h>
-#include <Adafruit_BMP280.h>
 #include <Adafruit_Si7021.h>
-#include <Adafruit_CCS811.h>
 #include <Adafruit_INA219.h>
 #include <Adafruit_ADS1X15.h>
 #include <Adafruit_AHTX0.h>
 #include <SHTSensor.h>
 #include <MCP342x.h>
 
-static Adafruit_BME280 *bme=NULL;    // I2C
-static Adafruit_BMP280 *bmp280=NULL; // I2C
 static Adafruit_Si7021 *Si7021=NULL;
-static Adafruit_CCS811 *ccs=NULL;
 static Adafruit_INA219 *ina219=NULL;
 static SHTSensor *sht=NULL; // Supported sensors:SHTC1, SHTC3, SHTW1, SHTW2, SHT3x-DIS (I2C), SHT2x, SHT85, SHT3x-ARP, SHT4x
 static MCP342x *mcp342x=NULL; // Supported MCP3421, MCP3422, MCP3424, MCP3425, MCP3426, MCP3427
@@ -40,104 +35,7 @@ using fw::sensor::I2cSensorSource;
 using fw::sensor::I2cSensorBinding;
 using fw::bus::I2cVendorLease;
 static I2cSensorBinding i2cBindings[static_cast<size_t>(I2cDriver::Count)];
-static constexpr uint32_t sensorI2cTimeoutMs = 500;
-
-static bool getBME_I2C(const Reading &reading, Adafruit_BME280 &node)
-{
-    bool result;
-    node.setSampling(Adafruit_BME280::MODE_FORCED,
-                     Adafruit_BME280::SAMPLING_X2, // temperature
-                     Adafruit_BME280::SAMPLING_X4, // pressure
-                     Adafruit_BME280::SAMPLING_X2, // humidity
-                     Adafruit_BME280::FILTER_X16);
-    result = node.takeForcedMeasurement(); // has no effect in normal mode
-    if (result)
-    {
-        for (int i = 0; i < SENSOR_NUMBER; i++)
-        {
-            if (!reading.accepts(i)) continue;
-            if (reading.inputs.sensor[i].type == SENSOR_TEMPERATURE)
-            {
-                reading.sample(i, node.readTemperature()); // Temperature
-            }
-            else if (reading.inputs.sensor[i].type == SENSOR_HUMIDITY)
-            {
-                reading.sample(i, node.readHumidity()); // Humidity
-            }
-            else if (reading.inputs.sensor[i].type == SENSOR_PRESSURE)
-            {
-                reading.sample(i, node.readPressure() / 100.0F); // Pressure
-            }
-        }
-        return true;
-    }
-    return false;
-}
-
-static bool getBMP_I2C(const Reading &reading, Adafruit_BMP280 &node)
-{
-    bool dataUpdated = false;
-
-    // Check sensor ID to verify BMP280 is connected
-    // uint8_t sensorID = node.sensorID();
-    // if (sensorID == 0 || sensorID == 0xFF) {
-    //     log_e("BMP280: Invalid sensor ID 0x%02X - sensor not connected!", sensorID);
-    //     return false;
-    // }
-
-    /* Default settings from datasheet. */
-    node.setSampling(Adafruit_BMP280::MODE_FORCED,
-                     Adafruit_BMP280::SAMPLING_X16,
-                     Adafruit_BMP280::SAMPLING_X16,
-                     Adafruit_BMP280::FILTER_OFF,
-                     Adafruit_BMP280::STANDBY_MS_1);
-
-    if (!node.takeForcedMeasurement()) {
-        log_e("BMP280: Failed to take forced measurement");
-        return false;
-    }
-
-    float pressure = node.readPressure();
-    float temperature = node.readTemperature();
-
-    // Validate readings
-    if (isnan(pressure) || isnan(temperature)) {
-        log_e("BMP280: Invalid readings - Pressure: %.2f, Temperature: %.2f", pressure, temperature);
-        return false;
-    }
-
-    // Check for reasonable value ranges
-    if (temperature < -40 || temperature > 85) {
-        log_e("BMP280: Temperature out of range: %.2f\xC2\xB0" "C (valid: -40 to +85\xC2\xB0" "C)", temperature);
-        return false;
-    }
-
-    if (pressure < 30000 || pressure > 110000) {
-        log_e("BMP280: Pressure out of range: %.2f Pa (valid: 30000 to 110000 Pa)", pressure);
-        return false;
-    }
-
-    // Update all enabled sensors for this port
-    for (int i = 0; i < SENSOR_NUMBER; i++)
-    {
-        if (!reading.accepts(i)) continue;
-
-        if (reading.inputs.sensor[i].type == SENSOR_TEMPERATURE)
-        {
-            reading.sample(i, temperature);
-            dataUpdated = true;
-            log_d("BMP280: Temperature = %.2f\xC2\xB0" "C", temperature);
-        }
-        else if (reading.inputs.sensor[i].type == SENSOR_PRESSURE)
-        {
-            reading.sample(i, pressure / 100.0F);
-            dataUpdated = true;
-            log_d("BMP280: Pressure = %.2f hPa", pressure / 100.0F);
-        }
-    }
-
-    return dataUpdated;
-}
+using fw::sensor::sensorI2cTimeoutMs;
 
 static bool getSI7021_I2C(const Reading &reading, Adafruit_Si7021 &node)
 {
@@ -251,28 +149,6 @@ static bool getADS1115_I2C(const Reading &reading, Adafruit_ADS1115 &node, int i
     return false;
 }
 
-static bool getCCS_I2C(const Reading &reading, Adafruit_CCS811 &node)
-{
-    if (!node.readData())
-    {
-        for (int i = 0; i < SENSOR_NUMBER; i++)
-        {
-            if (!reading.accepts(i)) continue;
-            if (reading.inputs.sensor[i].type == SENSOR_CO2)
-            {
-                reading.sample(i, (double)node.geteCO2()); // Co2
-                log_d("CCS811 Co2 %d PPM",node.geteCO2());
-            }
-            else if (reading.inputs.sensor[i].type == SENSOR_TVOC)
-            {
-                reading.sample(i, (double)node.getTVOC()); // TVOC
-            }
-        }
-        return true;
-    }
-    return false;
-}
-
 static bool getINA219_I2C(const Reading &reading, Adafruit_INA219 &node)
 {
     if (node.success())
@@ -377,6 +253,8 @@ InitOutcome fw::sensor::initializeI2cSensor(const SensorInputs &inputs, int row)
         return InitOutcome::Attempted;
     if (!(source.controller == 0 ? inputs.i2c_enable : inputs.i2c1_enable))
         return InitOutcome::Attempted;
+    if (isAddressedI2c(source.driver))
+        return initializeAddressedI2c(inputs, source);
     auto &binding = i2cBindings[static_cast<size_t>(source.driver)];
     if (binding.occupied())
         return InitOutcome::Attempted;
@@ -390,31 +268,11 @@ InitOutcome fw::sensor::initializeI2cSensor(const SensorInputs &inputs, int row)
     if (!lease)
         return InitOutcome::Attempted;
     switch (source.driver) {
-    case I2cDriver::Bme:
-        bme = new (std::nothrow) Adafruit_BME280();
-        if (!bme) return InitOutcome::Attempted;
-        binding.bind(source);
-        binding.ready = bme->begin(lease.address(), lease.wire());
-        break;
-    case I2cDriver::Bmp:
-        bmp280 = new (std::nothrow) Adafruit_BMP280(lease.wire());
-        if (!bmp280) return InitOutcome::Attempted;
-        binding.bind(source);
-        binding.ready = bmp280->begin(lease.address());
-        break;
     case I2cDriver::Si:
         Si7021 = new (std::nothrow) Adafruit_Si7021(lease.wire());
         if (!Si7021) return InitOutcome::Attempted;
         binding.bind(source);
         binding.ready = Si7021->begin();
-        break;
-    case I2cDriver::Ccs:
-        ccs = new (std::nothrow) Adafruit_CCS811();
-        if (!ccs) return InitOutcome::Attempted;
-        binding.bind(source);
-        binding.ready = ccs->begin(lease.address(), lease.wire());
-        if (binding.ready)
-            ccs->setTempOffset(0);
         break;
     case I2cDriver::Ina:
         ina219 = new (std::nothrow) Adafruit_INA219();
@@ -453,6 +311,8 @@ bool fw::sensor::readI2cSensor(const Reading &reading)
     auto source = fw::sensor::i2cSensorSource(inputs.sensor[row]);
     if (source.driver == I2cDriver::Count || source.controller >= SOC_I2C_NUM)
         return false;
+    if (isAddressedI2c(source.driver))
+        return readAddressedI2c(reading, source);
     auto &binding = i2cBindings[static_cast<size_t>(source.driver)];
     if (!binding.occupied())
         return false;
@@ -460,28 +320,15 @@ bool fw::sensor::readI2cSensor(const Reading &reading)
         source.address = binding.address;
     if (!binding.matches(source))
         return false;
-    // CCS811 and INA219 have existing reinitialization paths. They may
-    // recover their original binding but must not publish an unready sample.
-    if (!binding.ready && source.driver != I2cDriver::Ccs && source.driver != I2cDriver::Ina)
+    // INA219 may recover its original binding without publishing an unready sample.
+    if (!binding.ready && source.driver != I2cDriver::Ina)
         return false;
     I2cVendorLease lease(source.device(inputs), sensorI2cTimeoutMs);
     if (!lease)
         return false;
     switch (source.driver) {
-    case I2cDriver::Bme:
-        return getBME_I2C(reading, *bme);
-    case I2cDriver::Bmp:
-        return getBMP_I2C(reading, *bmp280);
     case I2cDriver::Si:
         return getSI7021_I2C(reading, *Si7021);
-    case I2cDriver::Ccs:
-        if (binding.ready && ccs->available())
-            return getCCS_I2C(reading, *ccs);
-        if (source.controller == 0 && ccs->checkError()) {
-            binding.ready = ccs->begin(lease.address(), lease.wire());
-            log_d("CCS811 Restart boot");
-        }
-        return false;
     case I2cDriver::Ina:
         if (binding.ready && ina219->success())
             return getINA219_I2C(reading, *ina219);
@@ -499,4 +346,14 @@ bool fw::sensor::readI2cSensor(const Reading &reading)
     default:
         return false;
     }
+}
+
+void fw::sensor::syncI2cInputs(const SensorInputs &inputs)
+{
+    syncAddressedI2c(inputs);
+}
+
+void fw::sensor::invalidateI2cDevices()
+{
+    invalidateAddressedI2c();
 }

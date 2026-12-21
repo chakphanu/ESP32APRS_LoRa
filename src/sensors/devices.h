@@ -41,6 +41,10 @@ uint16_t measurementTargets(const SensorInputs &inputs, int trigger, const Senso
 int modbusResponseRegister(uint8_t port, uint16_t type);
 // Admit the new snapshot after the settings lock has been released.
 bool syncAdcInputs(const SensorInputs &inputs);
+// Reconcile device ownership only at a worker transaction boundary.
+void syncI2cInputs(const SensorInputs &inputs);
+// The physical bus can survive power loss to its peripherals.
+void invalidateI2cDevices();
 void setupFixedSensors();
 void prepareModbus(const SensorInputs &inputs);
 bool readModbusSensor(const Reading &reading);

@@ -59,6 +59,7 @@ I2cLease::I2cLease(int, uint32_t, Access) {}
 I2cLease::I2cLease(int, uint32_t, bool, int, int) {}
 I2cLease::~I2cLease() {}
 TwoWire *I2cLease::wire() const { return nullptr; }
+uint32_t I2cLease::generation() const { return 0; }
 } // namespace fw::bus
 
 void makeReady(fw::sensor::SensorCore &core, const SensorInputs &inputs, uint16_t enabled)

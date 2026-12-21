@@ -1,39 +1,99 @@
 #pragma once
 #include "Wire.h"
+#include <new>
 struct sensors_event_t { float temperature, relative_humidity; };
-struct Adafruit_BME280 {
+// Opt-in address and lifecycle oracle for the three addressed driver families.
+struct AddressedDriverMock {
+    bool distinctValues = false;
+    bool beginSucceeds = true;
+    bool failAllocation = false;
+    int allocations[3]{};
+    int releases[3]{};
+    int live = 0;
+    int peak = 0;
+    int allocationsWithoutLease = 0;
+    int releasesUnderLease = 0;
+
+    void allocate(int family) {
+        ++allocations[family];
+        if (++live > peak) peak = live;
+        if (!Wire.mutex.held && !Wire1.mutex.held)
+            ++allocationsWithoutLease;
+    }
+    void release(int family) {
+        ++releases[family];
+        --live;
+        if (Wire.mutex.held || Wire1.mutex.held)
+            ++releasesUnderLease;
+    }
+    int offset(int address, int baseline, const TwoWire *wire) const {
+        return distinctValues ? address - baseline + 10 * wire->bus : 0;
+    }
+};
+inline AddressedDriverMock addressedMock;
+
+struct AddressedAllocation {
+    static void *operator new(size_t size, const std::nothrow_t &) noexcept {
+        return addressedMock.failAllocation ? nullptr : ::operator new(size, std::nothrow);
+    }
+    static void operator delete(void *pointer) noexcept { ::operator delete(pointer); }
+    static void operator delete(void *pointer, const std::nothrow_t &) noexcept {
+        ::operator delete(pointer);
+    }
+};
+
+struct Adafruit_BME280 : AddressedAllocation {
     enum { MODE_FORCED, SAMPLING_X2, SAMPLING_X4, FILTER_X16 };
     TwoWire *wire = nullptr;
-    bool begin(int address, TwoWire *w) {
+    int address = 0;
+    bool ready = false;
+
+    Adafruit_BME280() { addressedMock.allocate(0); }
+    ~Adafruit_BME280() { addressedMock.release(0); }
+
+    bool begin(int addr, TwoWire *w) {
         wire = w;
+        address = addr;
         events.push_back({"bme.begin", wire->bus, address, wire->mutex.held, millis()});
-        return true;
+        ioPoint("bme.begin", address);
+        return ready = addressedMock.beginSucceeds;
     }
     int sensorID() { return 0; }
     void setSampling(int, int, int, int, int) {}
     bool takeForcedMeasurement() {
-        events.push_back({"bme.read", wire->bus, 0, wire->mutex.held, millis()});
-        return true;
+        events.push_back({ready ? "bme.read" : "bme.unready", wire->bus,
+                          addressedMock.distinctValues ? address : 0, wire->mutex.held, millis()});
+        ioPoint("bme.read", address);
+        return ready;
     }
-    float readTemperature() { return 25; }
+    float readTemperature() { return 25 + addressedMock.offset(address, 0x76, wire); }
     float readHumidity() { return 0; }
     float readPressure() { return 0; }
 };
-struct Adafruit_BMP280 {
+struct Adafruit_BMP280 : AddressedAllocation {
     enum { MODE_FORCED, SAMPLING_X16, FILTER_OFF, STANDBY_MS_1 };
     TwoWire *wire;
-    Adafruit_BMP280(TwoWire *w) : wire(w) {}
-    bool begin(int address) {
+    int address = 0;
+    bool ready = false;
+
+    Adafruit_BMP280(TwoWire *w) : wire(w) { addressedMock.allocate(1); }
+    ~Adafruit_BMP280() { addressedMock.release(1); }
+
+    bool begin(int addr) {
+        address = addr;
         events.push_back({"bmp.begin", wire->bus, address, wire->mutex.held, millis()});
-        return true;
+        ioPoint("bmp.begin", address);
+        return ready = addressedMock.beginSucceeds;
     }
     int sensorID() { return 0; }
     void setSampling(int, int, int, int, int) {}
     bool takeForcedMeasurement() {
-        events.push_back({"bmp.read", wire->bus, 0, wire->mutex.held, millis()});
-        return true;
+        events.push_back({ready ? "bmp.read" : "bmp.unready", wire->bus,
+                          addressedMock.distinctValues ? address : 0, wire->mutex.held, millis()});
+        ioPoint("bmp.read", address);
+        return ready;
     }
-    float readTemperature() { return 20; }
+    float readTemperature() { return 20 + addressedMock.offset(address, 0x76, wire); }
     float readPressure() { return 100000; }
 };
 struct Adafruit_Si7021 {
@@ -53,22 +113,43 @@ struct Adafruit_Si7021 {
     }
 };
 extern bool ccsError, inaError;
-struct Adafruit_CCS811 {
+struct Adafruit_CCS811 : AddressedAllocation {
     TwoWire *wire = nullptr;
-    bool begin(int address, TwoWire *w) {
+    int address = 0;
+    bool ready = false;
+
+    Adafruit_CCS811() { addressedMock.allocate(2); }
+    ~Adafruit_CCS811() { addressedMock.release(2); }
+
+    bool begin(int addr, TwoWire *w) {
         wire = w;
+        address = addr;
         events.push_back({"ccs.begin", wire->bus, address, wire->mutex.held, millis()});
+        ioPoint("ccs.begin", address);
         ccsError = false;
-        return true;
+        return ready = addressedMock.beginSucceeds;
     }
-    void setTempOffset(int) {}
+    void setTempOffset(int offset) {
+        if (addressedMock.distinctValues)
+            events.push_back({"ccs.offset", wire->bus, offset, wire->mutex.held, millis()});
+    }
     bool readData() {
-        events.push_back({"ccs.read", wire->bus, 0, wire->mutex.held, millis()});
-        return false;
+        events.push_back({ready ? "ccs.read" : "ccs.unready", wire->bus,
+                          addressedMock.distinctValues ? address : 0, wire->mutex.held, millis()});
+        ioPoint("ccs.read", address);
+        return !ready;
     }
-    bool available() { return !ccsError; }
-    bool checkError() { return ccsError; }
-    int geteCO2() { return 420; }
+    bool available() {
+        if (!ready)
+            events.push_back({"ccs.unready", wire->bus, address, wire->mutex.held, millis()});
+        return ready && !ccsError;
+    }
+    bool checkError() {
+        if (!ready)
+            events.push_back({"ccs.unready", wire->bus, address, wire->mutex.held, millis()});
+        return ready && ccsError;
+    }
+    int geteCO2() { return 420 + addressedMock.offset(address, 0x5a, wire); }
     int getTVOC() { return 0; }
 };
 struct Adafruit_INA219 {

@@ -5,6 +5,8 @@
 
 namespace fw::sensor {
 
+inline constexpr uint32_t sensorI2cTimeoutMs = 500;
+
 enum class I2cDriver : uint8_t {
     Bme, Bmp, Si, Ccs, Ina, Sht, Aht, Mcp, Ads, Count
 };

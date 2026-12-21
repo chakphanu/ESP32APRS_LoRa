@@ -126,6 +126,9 @@ bool acceptInputs(bool &changed, bool acceptReset = true)
     if (outcome == InputsOutcome::Rejected)
         return false;
 
+    if (changed || outcome == InputsOutcome::BeginInit)
+        syncI2cInputs(activeInputs);
+
     // A busy owner defers new I/O, not the accepted settings or their reset.
     // Retry the latest snapshot before initializing or reading another row.
     static bool adcSyncPending = false;
@@ -170,6 +173,7 @@ bool parkAtBoundary()
     if (fw::sensor::waitAtBoundary())
     {
         workerCore.wake(millis());
+        invalidateI2cDevices();
         return true;
     }
     workerCore.cancelPark(millis());
@@ -198,6 +202,7 @@ void initModbus()
 void taskSensor(void *pvParameters)
 {
     workerCore.start(millis());
+    invalidateI2cDevices();
     int dp = 0;
     log_d("Sensor Task Init");
 

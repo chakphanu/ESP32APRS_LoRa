@@ -26,6 +26,8 @@ static Action action;
 static bool active, targeted, handled, writer, lock0, mutexAvailable, reader;
 static unsigned initializations, fullInitializations, row1Calls, row0Calls;
 static unsigned setupCalls, prepareCalls, sampleTime;
+static unsigned i2cInvalidations, i2cSyncs;
+static bool i2cInputsCurrent;
 static unsigned delayCalls, snapshotSum, snapshotTick, saves, writerTicks, driver0Calls, driver1Calls, fanWhileBusy;
 static bool saved;
 bool pwr_status = true;
@@ -179,6 +181,22 @@ uint64_t fw::board::configuredControlPins() { return 0; }
 
 namespace fw::sensor {
 
+void invalidateI2cDevices()
+{
+    assert(!active && !reader && !lock0 && !parked());
+    ++i2cInvalidations;
+    i2cInputsCurrent = false;
+}
+
+void syncI2cInputs(const SensorInputs &inputs)
+{
+    assert(i2cInvalidations && !active && !reader && !lock0 && !parked());
+    if (mutexAvailable)
+        assert(inputs.sensor[1].address == config.sensor[1].address);
+    ++i2cSyncs;
+    i2cInputsCurrent = true;
+}
+
 bool syncAdcInputs(const SensorInputs &)
 {
     assert(!active && !reader && !lock0);
@@ -199,6 +217,7 @@ void prepareModbus(const SensorInputs &) { ++prepareCalls; }
 
 InitOutcome initializeDevice(const SensorInputs &, int row)
 {
+    assert(i2cInputsCurrent);
     if (row == 0)
     {
         if (action == Action::BootPost)
@@ -244,7 +263,7 @@ bool Reading::sample(int row, double raw, ReadingMode mode) const
 
 bool readDevice(const Reading &reading)
 {
-    assert(!writer);
+    assert(!writer && i2cInputsCurrent);
     if (action == Action::Post && handled)
         assert(fullInitializations == 2);
     const int i = reading.trigger();
@@ -290,6 +309,8 @@ void run(Stage stage, Action mode)
     action = mode;
     active = targeted = handled = writer = lock0 = false;
     setupCalls = prepareCalls = sampleTime = 0;
+    i2cInvalidations = i2cSyncs = 0;
+    i2cInputsCurrent = false;
     pwr_status = mode != Action::PowerWait;
     mutexAvailable = mode != Action::NoMutex;
     initializations = fullInitializations = row1Calls = row0Calls = delayCalls = saves = now = 0;
@@ -315,6 +336,13 @@ void run(Stage stage, Action mode)
     try { taskSensor(nullptr); }
     catch (const End &) {}
     assert(targeted && handled && !active && !lock0 && !fw::sensor::parked());
+    const bool woke = mode == Action::Wake || mode == Action::FullReset;
+    assert(i2cInvalidations == (woke ? 2U : 1U));
+    assert(i2cSyncs > 0);
+    if (mode == Action::EmptyEdit || mode == Action::Post)
+        assert(i2cSyncs == 2);
+    if (mode == Action::Busy || mode == Action::Cancel)
+        assert(i2cSyncs == 1);
     assert(row0Calls);
     if (mode == Action::Shared || mode == Action::EmptyEdit)
         assert(row1Calls == 0);

@@ -117,6 +117,7 @@ struct I2cOwner {
     SemaphoreHandle_t &mutex;
     int sda, scl;
     bool ready;
+    uint32_t generation = 1;
 };
 static I2cOwner owners[] = {{&Wire, testMutex0, 5, 6, true},
                            {&Wire1, testMutex1, 16, 17, true}};
@@ -158,6 +159,9 @@ I2cLease::I2cLease(int controller, uint32_t timeoutMs, bool enabled, int sda, in
 }
 TwoWire *I2cLease::wire() const {
     return owner_ && status_ == I2cStatus::Ready && owner_->mutex->held ? owner_->wire : nullptr;
+}
+uint32_t I2cLease::generation() const {
+    return wire() ? owner_->generation : 0;
 }
 void I2cLease::release() {
     if (owner_) {
@@ -567,6 +571,361 @@ bool modbusGenericTargets() {
     return ok;
 }
 
+struct AddressedFamily {
+    uint8_t port[2];
+    int address;
+    uint16_t type;
+    int value;
+    const char *begin;
+    const char *read;
+    const char *unready;
+};
+
+static constexpr AddressedFamily addressedFamilies[] = {
+    {{PORT_BME280_I2C0, PORT_BME280_I2C1}, 0x76, SENSOR_TEMPERATURE, 25,
+     "bme.begin", "bme.read", "bme.unready"},
+    {{PORT_BMP280_I2C0, PORT_BMP280_I2C1}, 0x76, SENSOR_TEMPERATURE, 20,
+     "bmp.begin", "bmp.read", "bmp.unready"},
+    {{PORT_CCS811_I2C0, PORT_CCS811_I2C1}, 0x5a, SENSOR_CO2, 420,
+     "ccs.begin", "ccs.read", "ccs.unready"},
+};
+
+void setupAddressed(int row, const AddressedFamily &family, int bus = 0, int offset = 0)
+{
+    setupRow(row, family.port[bus], family.address + offset, 1);
+    config.sensor[row].type = family.type;
+}
+
+bool releaseAddressedRows()
+{
+    for (auto &row : config.sensor)
+        row.enable = false;
+    return loadInputs() && addressedMock.live == 0;
+}
+
+bool addressedRetryTest()
+{
+    addressedMock.distinctValues = true;
+    bool ok = true;
+    for (int f = 0; f < 3; ++f) {
+        const auto &family = addressedFamilies[f];
+        events.clear();
+        setupAddressed(0, family);
+        lock0.available = false;
+        initialize(true);
+        ok &= addressedMock.live == 0 && count(family.begin) == 0;
+        ok &= !sampleRow(0) && !sen[0].visable && addressedMock.live == 0;
+        lock0.available = true;
+        addressedMock.failAllocation = true;
+        ok &= !sampleRow(0) && !sen[0].visable && count(family.begin) == 0 &&
+              addressedMock.live == 0;
+        addressedMock.failAllocation = false;
+        addressedMock.beginSucceeds = false;
+        ok &= !sampleRow(0) && !sen[0].visable && count(family.begin) == 1 &&
+              count(family.read) == 0 && addressedMock.live == 1;
+        lock0.available = false;
+        ok &= !sampleRow(0) && count(family.begin) == 1;
+        lock0.available = true;
+        ok &= !sampleRow(0) && !sen[0].visable && count(family.begin) == 2 &&
+              addressedMock.allocations[f] == 1 && addressedMock.releases[f] == 0;
+
+        addressedMock.beginSucceeds = true;
+        events.clear();
+        ok &= sampleRow(0) && sen[0].visable && sen[0].sample == family.value &&
+              count(family.begin, 0, family.address) == 1 &&
+              count(family.read, 0, family.address) == 1 && count(family.unready) == 0 &&
+              unlocked(family.begin) == 0 && unlocked(family.read) == 0 &&
+              count("take", 0, 500) == 1 && count("give", 0) == 1;
+        if (f == 2)
+            ok &= count("ccs.offset", 0, 0) == 1 && unlocked("ccs.offset") == 0;
+        ok &= sampleRow(0) && count(family.begin) == 1 && count(family.read) == 2 &&
+              addressedMock.allocations[f] == 1;
+        ok &= releaseAddressedRows() && addressedMock.releases[f] == 1;
+    }
+    return ok && !addressedMock.allocationsWithoutLease && !addressedMock.releasesUnderLease;
+}
+
+bool addressedInitOutcomeTest()
+{
+    using namespace fw::sensor;
+    SensorInputs inputs{};
+    inputs.i2c_enable = true;
+    inputs.i2c_sda_pin = 5;
+    inputs.i2c_sck_pin = 6;
+    bool ok = true;
+    for (int f = 0; f < 3; ++f) {
+        const auto &family = addressedFamilies[f];
+        events.clear();
+        setupAddressed(0, family);
+        inputs.sensor[0] = config.sensor[0];
+        lock0.available = false;
+        ok &= initializeI2cSensor(inputs, 0) == InitOutcome::Attempted;
+        lock0.available = true;
+        addressedMock.failAllocation = true;
+        ok &= initializeI2cSensor(inputs, 0) == InitOutcome::Attempted &&
+              count(family.begin) == 0 && addressedMock.live == 0;
+        addressedMock.failAllocation = false;
+        addressedMock.beginSucceeds = false;
+        ok &= initializeI2cSensor(inputs, 0) == InitOutcome::Failed &&
+              count(family.begin, 0, family.address) == 1 && addressedMock.live == 1;
+        addressedMock.beginSucceeds = true;
+        ok &= initializeI2cSensor(inputs, 0) == InitOutcome::Succeeded &&
+              initializeI2cSensor(inputs, 0) == InitOutcome::Succeeded &&
+              count(family.begin, 0, family.address) == 2 &&
+              addressedMock.allocations[f] == 1;
+        inputs.sensor[0].enable = false;
+        syncI2cInputs(inputs);
+        ok &= addressedMock.live == 0 && addressedMock.releases[f] == 1;
+    }
+    return ok && !addressedMock.allocationsWithoutLease && !addressedMock.releasesUnderLease;
+}
+
+bool addressedGenerationTest()
+{
+    addressedMock.distinctValues = true;
+    bool ok = true;
+    for (int f = 0; f < 3; ++f) {
+        const auto &family = addressedFamilies[f];
+        events.clear();
+        setupAddressed(0, family);
+        setupAddressed(1, family, 0, 1);
+#if SOC_I2C_NUM > 1
+        setupAddressed(2, family, 1);
+        setupAddressed(3, family, 1, 1);
+#endif
+        initialize(true);
+        ok &= sampleRow(0) && sen[0].sample == family.value &&
+              !sen[1].visable && count(family.read, 0, family.address + 1) == 0;
+        ok &= sampleRow(1) && sen[1].sample == family.value + 1;
+#if SOC_I2C_NUM > 1
+        ok &= sampleRow(2) && sen[2].sample == family.value + 10;
+        ok &= sampleRow(3) && sen[3].sample == family.value + 11;
+        ++fw::bus::owners[1].generation;
+        ok &= sampleRow(0) && count(family.begin, 0, family.address) == 1;
+        ok &= sampleRow(2) && count(family.begin, 1, family.address) == 2 &&
+              count(family.begin, 1, family.address + 1) == 1;
+        ok &= sampleRow(3) && count(family.begin, 1, family.address + 1) == 2;
+#endif
+        ++fw::bus::owners[0].generation;
+        addressedMock.beginSucceeds = false;
+        const auto before = sen[0].timeSample;
+        ok &= !sampleRow(0) && sen[0].timeSample == before && count(family.unready) == 0;
+        addressedMock.beginSucceeds = true;
+        ok &= sampleRow(0) && sen[0].sample == family.value &&
+              count(family.begin, 0, family.address) == 3 &&
+              count(family.begin, 0, family.address + 1) == 1;
+        ok &= sampleRow(1) && count(family.begin, 0, family.address + 1) == 2;
+#if SOC_I2C_NUM > 1
+        ok &= sampleRow(2) && count(family.begin, 1, family.address) == 2;
+#endif
+        ok &= addressedMock.allocations[f] == 2 * SOC_I2C_NUM &&
+              addressedMock.releases[f] == 0 && count(family.unready) == 0 &&
+              unlocked(family.read) == 0 && unlocked(family.begin) == 0;
+        ok &= releaseAddressedRows();
+    }
+    return ok && !addressedMock.allocationsWithoutLease && !addressedMock.releasesUnderLease;
+}
+
+bool addressedLifetimeTest()
+{
+    addressedMock.distinctValues = true;
+    bool ok = true;
+    // Ten distinct keys mixed across driver families. Rotate all rows without
+    // changing the set of physical devices or reallocating their wrappers.
+    for (int i = 0; i < SENSOR_NUMBER; ++i)
+        setupAddressed(i, addressedFamilies[i % 3], 0, -(i / 3));
+    initialize(true);
+    ok &= addressedMock.live == SENSOR_NUMBER;
+    std::rotate(config.sensor, config.sensor + 3, config.sensor + SENSOR_NUMBER);
+    ok &= loadInputs() && addressedMock.live == SENSOR_NUMBER;
+    for (int i = 0; i < SENSOR_NUMBER; ++i)
+        ok &= sampleRow(i);
+    int totalAllocations = 0;
+    for (int n : addressedMock.allocations) totalAllocations += n;
+    ok &= totalAllocations == SENSOR_NUMBER;
+
+    // Replace all keys repeatedly while the table is full.
+    for (int cycle = 1; cycle <= 20; ++cycle) {
+        for (int i = 0; i < SENSOR_NUMBER; ++i)
+            setupAddressed(i, addressedFamilies[i % 3], 0, -(i / 3) - 4 * (cycle % 3));
+        ok &= loadInputs() && addressedMock.live == 0;
+        for (int i = 0; i < SENSOR_NUMBER; ++i)
+            ok &= sampleRow(i);
+        ok &= addressedMock.live == SENSOR_NUMBER && addressedMock.peak == SENSOR_NUMBER;
+    }
+    totalAllocations = 0;
+    int totalReleases = 0;
+    for (int n : addressedMock.allocations) totalAllocations += n;
+    for (int n : addressedMock.releases) totalReleases += n;
+    ok &= totalAllocations == 21 * SENSOR_NUMBER && totalReleases == 20 * SENSOR_NUMBER;
+    const int beforeDuplicate = addressedMock.live;
+    config.sensor[1] = config.sensor[0];
+    ok &= loadInputs() && addressedMock.live == beforeDuplicate - 1;
+    config.sensor[0].enable = false;
+    ok &= loadInputs() && addressedMock.live == beforeDuplicate - 1 && sampleRow(1);
+    config.sensor[1].enable = false;
+    ok &= loadInputs() && addressedMock.live == beforeDuplicate - 2;
+
+    config.i2c_enable = false;
+    ok &= loadInputs() && addressedMock.live == 0;
+    events.clear();
+    ok &= !sampleRow(2) && count("take") == 0 && addressedMock.live == 0;
+    config.i2c_enable = true;
+    ok &= sampleRow(2) && addressedMock.live == 1;
+    ok &= releaseAddressedRows();
+    for (int f = 0; f < 3; ++f)
+        ok &= addressedMock.allocations[f] == addressedMock.releases[f];
+    return ok && !addressedMock.allocationsWithoutLease && !addressedMock.releasesUnderLease &&
+           !ioUnderSettings && count("wire.begin") == 0;
+}
+
+bool addressedGuardsTest()
+{
+    addressedMock.distinctValues = true;
+    bool ok = true;
+    for (const auto &family : addressedFamilies) {
+        events.clear();
+        for (int address : {0, 7, 0x78, 0x176, 0xffff}) {
+            setupAddressed(0, family);
+            config.sensor[0].address = address;
+            initialize(true);
+            ok &= !sampleRow(0) && !sen[0].visable && addressedMock.live == 0;
+        }
+        setupAddressed(0, family);
+        config.i2c_sda_pin = 7;
+        initialize(true);
+        ok &= !sampleRow(0) && addressedMock.live == 0;
+        config.i2c_sda_pin = 5;
+        fw::bus::owners[0].ready = false;
+        ok &= !sampleRow(0) && addressedMock.live == 0;
+        fw::bus::owners[0].ready = true;
+        testMutex0 = nullptr;
+        ok &= !sampleRow(0) && addressedMock.live == 0;
+        testMutex0 = &lock0;
+#if SOC_I2C_NUM == 1
+        setupAddressed(0, family, 1);
+        ok &= !sampleRow(0) && addressedMock.live == 0;
+        setupAddressed(0, family);
+#endif
+        ok &= count(family.begin) == 0 && count(family.read) == 0;
+        ok &= sampleRow(0) && count(family.begin, 0, family.address) == 1 &&
+              count(family.read, 0, family.address) == 1;
+        ok &= releaseAddressedRows();
+    }
+    return ok && !addressedMock.allocationsWithoutLease && !addressedMock.releasesUnderLease;
+}
+
+bool addressedCaptureTest(bool reload)
+{
+    static bool reloadSettings = reload;
+    addressedMock.distinctValues = true;
+    setupAddressed(0, addressedFamilies[0]);
+    addressedMock.beginSucceeds = false;
+    initialize(true);
+    bool ok = !sen[0].visable && addressedMock.live == 1;
+    addressedMock.beginSucceeds = true;
+    events.clear();
+    io_hook = [](const char *point, int address) {
+        if (mutated || std::strcmp(point, "bme.begin") || address != 0x76)
+            return;
+        mutated = true;
+        if (reloadSettings) {
+            reloadConfig = config;
+            reloadConfig.sensor[0].address = 0x77;
+            mutationSucceeded = fw::settings::reload() == fw::settings::ReloadResult::Loaded;
+        } else {
+            fw::settings::Edit edit;
+            if (!edit) return;
+            config.sensor[0].address = 0x77;
+            fw::sensor::requestReset();
+            mutationSucceeded = edit.save();
+        }
+    };
+    ok &= sampleRow(0) && mutationSucceeded && sen[0].sample == 25 &&
+          count("bme.read", 0, 0x76) == 1 && count("bme.read", 0, 0x77) == 0 &&
+          addressedMock.live == 1 && addressedMock.releases[0] == 0 &&
+          count("take", 0, 500) == 1;
+    events.clear();
+    io_hook = nullptr;
+    {
+        fw::settings::Edit writer;
+        ok &= bool(writer);
+        simulatedExternalWriter = true;
+        ok &= !sampleRow(0) && events.empty() && addressedMock.releases[0] == 0;
+        simulatedExternalWriter = false;
+    }
+    ok &= sampleRow(0) && sen[0].sample == 26 && count("bme.begin", 0, 0x77) == 1 &&
+          count("bme.read", 0, 0x77) == 1 && count("bme.read", 0, 0x76) == 0 &&
+          addressedMock.releases[0] == 1 && addressedMock.allocations[0] == 2;
+    // A full reset for an unchanged key must retain a ready driver.
+    initialize(true);
+    ok &= sampleRow(0) && count("bme.begin", 0, 0x77) == 1 &&
+          addressedMock.allocations[0] == 2;
+    return ok && releaseAddressedRows() && !ioUnderSettings &&
+           !addressedMock.releasesUnderLease;
+}
+
+bool addressedWakeTest(bool recreate, bool post)
+{
+    static bool postOnWake = post;
+    addressedMock.distinctValues = true;
+    setupAddressed(0, addressedFamilies[0]);
+    setupAddressed(1, addressedFamilies[1], 0, 1);
+    setupAddressed(2, addressedFamilies[2]);
+    bool ok = true;
+    if (recreate) {
+        ok &= workerFor(11800) && addressedMock.live == 3;
+        sensorInvalidate();
+        ok &= workerFor(11800);
+    } else {
+        delay_hook = [] {
+            if (millis() == 10800) mutationSucceeded = fw::sensor::requestPark();
+            if (millis() == 11500 && fw::sensor::parked()) {
+                sensorInvalidate();
+                if (postOnWake) fw::sensor::requestReset();
+                fw::sensor::wake();
+            }
+        };
+        ok &= workerFor(post ? 21800 : 11800) && mutationSucceeded;
+    }
+    for (int f = 0; f < 3; ++f) {
+        const auto &family = addressedFamilies[f];
+        ok &= count(family.begin, 0, family.address + (f == 1)) == 2 &&
+              count(family.read, 0) == (recreate ? 2 : 1) &&
+              sen[f].visable && addressedMock.allocations[f] == 1 &&
+              addressedMock.releases[f] == 0 && count(family.unready) == 0;
+    }
+    return ok && !ioUnderSettings && addressedMock.live == 3;
+}
+
+bool ccsRecoveryTest()
+{
+    addressedMock.distinctValues = true;
+    setupAddressed(0, addressedFamilies[2]);
+#if SOC_I2C_NUM > 1
+    setupAddressed(1, addressedFamilies[2], 1);
+#endif
+    initialize(true);
+#if SOC_I2C_NUM > 1
+    ccsError = true;
+    bool ok = !sampleRow(1) && count("ccs.begin", 1) == 1 && !sen[1].visable;
+#else
+    bool ok = true;
+#endif
+    ccsError = true;
+    addressedMock.beginSucceeds = false;
+    ok &= !sampleRow(0) && count("ccs.begin", 0) == 2 && !sen[0].visable &&
+          count("ccs.offset", 0) == 1 && count("ccs.read", 0) == 0;
+    addressedMock.beginSucceeds = true;
+    ok &= sampleRow(0) && sen[0].sample == 420 && count("ccs.begin", 0) == 3 &&
+          count("ccs.offset", 0) == 2 && count("ccs.unready") == 0;
+    ccsError = true;
+    ok &= !sampleRow(0) && count("ccs.offset", 0) == 3 && count("ccs.begin", 0) == 4;
+    ok &= sampleRow(0) && count("ccs.begin", 0) == 4 && count("ccs.read", 0) == 2;
+    return ok && addressedMock.allocations[2] == SOC_I2C_NUM && releaseAddressedRows() &&
+           !unlocked("ccs.offset") && !unlocked("ccs.read") && !unlocked("ccs.begin");
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) return 2;
     std::string test = argv[1];
@@ -577,7 +936,23 @@ int main(int argc, char **argv) {
     config.i2c1_sda_pin = 16;
     config.i2c1_sck_pin = 17;
     bool ok = false;
-    if (test == "other_i2c_drivers") {
+    if (test == "addressed_retry") {
+        ok = addressedRetryTest();
+    } else if (test == "addressed_init_outcome") {
+        ok = addressedInitOutcomeTest();
+    } else if (test == "addressed_generation") {
+        ok = addressedGenerationTest();
+    } else if (test == "addressed_lifetime") {
+        ok = addressedLifetimeTest();
+    } else if (test == "addressed_guards") {
+        ok = addressedGuardsTest();
+    } else if (test == "addressed_capture" || test == "addressed_reload_capture") {
+        ok = addressedCaptureTest(test == "addressed_reload_capture");
+    } else if (test == "addressed_wake" || test == "addressed_recreate" || test == "addressed_wake_post") {
+        ok = addressedWakeTest(test == "addressed_recreate", test == "addressed_wake_post");
+    } else if (test == "ccs_recovery") {
+        ok = ccsRecoveryTest();
+    } else if (test == "other_i2c_drivers") {
         setupRow(0, PORT_BMP280_I2C0, 0x76, 1);
         setupRow(1, PORT_CCS811_I2C0, 0x5a, 1);
         setupRow(2, PORT_INA219_I2C0, 0, 1);
@@ -720,10 +1095,16 @@ int main(int argc, char **argv) {
         setupRow(1, PORT_BME280_I2C0, 0x77, 1);
         setupRow(2, PORT_BME280_I2C0, 0x76, 1);
         config.sensor[0].type = config.sensor[1].type = config.sensor[2].type = SENSOR_TEMPERATURE;
+        addressedMock.distinctValues = true;
         initialize(true);
-        ok = sampleRow(0) && !sampleRow(1) && sen[0].visable && !sen[1].visable &&
-            sen[2].visable && count("bme.begin", 0, 0x76) == 1 &&
-            count("bme.read", 0) == 1 && unlocked("bme.read") == 0;
+        ok = sampleRow(0) && sameSample(sen[0], 25, 1) && !sen[1].visable &&
+            sameSample(sen[2], 25, 1) && count("bme.read", 0, 0x77) == 0;
+        const auto first = sen[0], duplicate = sen[2];
+        ok &= sampleRow(1) && sameSample(sen[1], 26, 1) && sameRuntime(sen[0], first) &&
+            sameRuntime(sen[2], duplicate) && count("bme.begin", 0, 0x76) == 1 &&
+            count("bme.begin", 0, 0x77) == 1 && count("bme.read", 0, 0x76) == 1 &&
+            count("bme.read", 0, 0x77) == 1 && unlocked("bme.read") == 0 &&
+            addressedMock.live == 2 && addressedMock.allocations[0] == 2;
     } else if (test == "ads_init_fail") {
         ads_present[0] = false;
         setupRow(0, PORT_ADS1115_I2C0, 1, 1);
