@@ -4,6 +4,7 @@
 #include "config.h"
 #include "bus/i2c_device.h"
 #include "board/pmu_bus.h"
+#include "board/adc.h"
 #include "board/power_state.h"
 #include "drivers.h"
 #include <esp32-hal-i2c.h>
@@ -44,6 +45,11 @@ portMUX_TYPE *pulseHookMux = &pulseMux;
 void (*interrupts[64])() = {};
 unsigned int editGeneration = 0;
 Configuration reloadConfig{};
+static uint64_t controlPins;
+namespace fw::board {
+uint64_t configuredControlPins() { return controlPins; }
+}
+
 
 // Stand-in for the board-owned controller API. The device handle and
 // vendor lease are linked from production. Board boot approval is already
@@ -775,6 +781,261 @@ int main(int argc, char **argv) {
         ok = stopped && !ioUnderSettings && deReleasedOnSamePin(20) &&
             count("mb.read", 5, 6) == 1 &&
             sameSample(sen[0], 100, 1) && sameSample(sen[1], 101, 2);
+    } else if (test == "analog_inputs") {
+        setupRow(0, PORT_ADC, 4, 1);
+        setupRow(1, PORT_ADC, 4, 5);
+        setupRow(2, PORT_ADC, 7, 3);
+        setupRow(3, PORT_ADC, 260, 1);
+        setupRow(4, PORT_CNT_1, 11, 1);
+        setupRow(5, PORT_LOGIC, 13, 1);
+        setupRow(6, PORT_ADC, 15, 1);
+        config.sensor[6].enable = false;
+        config.modbus_enable = true;
+        config.modbus_channel = 2;
+        config.modbus_de_gpio = 16;
+        fw::settings::publishSerialSettings();
+        controlPins = uint64_t{1} << 22;
+        static unsigned attempts;
+        static uint64_t requested, reserved;
+        fw::board::adcInputsHook = [](uint64_t use, uint64_t blocked) {
+            ioUnderSettings |= settingsHeld;
+            requested = use;
+            reserved = blocked;
+            return ++attempts != 1 && attempts != 3;
+        };
+        ok = !loadInputs() && !count("attachInterrupt") && !count("adc");
+        ok &= loadInputs() && attempts == 2 && count("attachInterrupt", 11) == 1;
+        ok &= requested == ((1ULL << 4) | (1ULL << 7)) &&
+            reserved == ((1ULL << 11) | (1ULL << 13) | (1ULL << 16) | (1ULL << 22));
+        ok &= loadInputs() && attempts == 2;
+        controlPins = 1ULL << 23;
+        ok &= !loadInputs() && attempts == 3;
+        config.sensor[2].address = 10;
+        ok &= loadInputs() && attempts == 4 && !ioUnderSettings;
+        ok &= requested == ((1ULL << 4) | (1ULL << 10)) &&
+            reserved == ((1ULL << 11) | (1ULL << 13) | (1ULL << 16) | (1ULL << 23));
+        ok &= count("attachInterrupt", 11) == 1 && !count("adc");
+    } else if (test == "analog_start") {
+        static unsigned resumes, attempts;
+        fw::board::adcResumeHook = [] { return ++resumes > 1; };
+        fw::board::adcInputsHook = [](uint64_t, uint64_t) { return ++attempts > 1; };
+        setupRow(0, PORT_ADC, 4, 1);
+        fw::sensor::requestReset();
+        ok = workerFor(11800) && attempts == 2 && resumes == 2 &&
+            !fw::sensor::resetRequested() && !ioUnderSettings &&
+            sameSample(sen[0], 1604, 1) && count("adc",4) == 1;
+#ifdef T_BEAM_S3_1W
+        ok &= !count("pin.mode", 14) && count("ledcAttach", 41) == 1;
+#endif
+    } else if (test == "analog_inactive") {
+        fw::board::adcResumeHook = [] { return false; };
+        setupRow(0, PORT_M702, 5, 1);
+        setupModbus();
+        ok = workerFor(11800) && count("mb.read", 5, 6) == 1 &&
+            sameSample(sen[0], 100, 1) && sameSample(sen[1], 101, 2);
+    } else if (test == "analog_fixed_de") {
+        setupModbus(fw::board::batteryAdcPin);
+        static uint64_t denied;
+        fw::board::adcInputsHook = [](uint64_t, uint64_t reserved) {
+            denied = reserved;
+            return true;
+        };
+        ok = loadInputs() && denied == 0;
+        const int pins[] = {fw::board::batteryAdcPin, fw::board::batteryGatePin,
+                            fw::board::fanAdcPin};
+        for (int pin : pins) {
+            if (pin < 0)
+                continue;
+            config.modbus_de_gpio = pin;
+            ok &= loadInputs() && denied == 0;
+            // Actual radio and power wiring still take precedence.
+            controlPins = uint64_t{1} << pin;
+            ok &= loadInputs() && denied == controlPins;
+            controlPins = 0;
+            ok &= loadInputs() && denied == 0;
+        }
+    } else if (test == "analog_pin_conflict") {
+        setupRow(0, PORT_CNT_0, fw::board::batteryAdcPin, 1);
+        setupRow(1, PORT_CNT_1, 260, 1);
+        setupRow(2, PORT_LOGIC, fw::board::batteryAdcPin, 1);
+        initialize(true);
+        ok = !count("attachInterrupt") && !count("pin.mode") &&
+            !sampleRow(0) && !sampleRow(1) && !sampleRow(2) &&
+            !sen[0].visable && !sen[1].visable && !sen[2].visable;
+    } else if (test == "analog_battery") {
+        setupRow(0, PORT_BATTERY, 0, 1);
+        config.sensor[0].type = SENSOR_BAT_VOLTAGE;
+        VBat = 3.75F;
+        initialize(true);
+        static unsigned calls;
+        fw::board::adcReadHook = [](uint16_t, uint32_t &) { return ++calls > 1; };
+#ifdef T_BEAM_S3_1W
+        ok = sampleRow(0) && sen[0].sample == 3.75F && !count("adc") && !calls;
+#else
+        ok = !sampleRow(0) && !sen[0].visable && VBat == 3.75F && calls == 1;
+        ok &= sampleRow(0) && sen[0].visable && calls == 2;
+        const double mv = 1600 + fw::board::batteryAdcPin;
+#if defined(HELTEC_V3_GPS) || defined(HELTEC_HTIT_TRACKER)
+        const float measured = mv / 204.08F;
+        ok &= VBat == measured && sen[0].sample == measured + 0.285F;
+        ok &= count("write", fw::board::batteryGatePin, HIGH) == 2 &&
+            count("write", fw::board::batteryGatePin, LOW) == 2;
+#else
+        const float measured = mv / 595.24F;
+        ok &= VBat == measured && sen[0].sample == measured;
+#endif
+#endif
+#ifdef T_BEAM_S3_1W
+    } else if (test == "analog_fan") {
+        static unsigned calls;
+        fw::board::adcReadHook = [](uint16_t pin, uint32_t &raw) {
+            ++calls;
+            raw = 2000;
+            return pin == 14 && calls > 1;
+        };
+        TempNTC = 7.25F;
+        now_ms = 1000;
+        fanTask();
+        ok = calls == 1 && TempNTC == 7.25F && count("ledcWrite") == 0;
+        now_ms = 1999;
+        fanTask();
+        ok &= calls == 1;
+        now_ms = 2000;
+        fanTask();
+        ok &= calls == 2 && TempNTC == float(getTempNTC(2000));
+#endif
+    } else if (test == "adc_failure_trigger" || test == "adc_failure_other") {
+        setupRow(0, PORT_ADC, 4, 1);
+        setupRow(1, PORT_ADC, 4, 2);
+        setupRow(2, PORT_ADC, 5, 3);
+        setupRow(3, PORT_ADC, 5, 4);
+        initialize(true);
+        const SensorData old = {true, 15, 19, 21, 3, 9000, 8000, 11000};
+        sen[0] = sen[1] = sen[2] = sen[3] = old;
+        fw::board::adcReadHook = [](uint16_t pin, uint32_t &) {
+            delay(pin == 4 ? 7 : 11);
+            return pin != 4;
+        };
+        now_ms = 12000;
+        events.clear();
+        const bool triggerFailed = test == "adc_failure_trigger";
+        ok = sampleRow(triggerFailed ? 0 : 2) == !triggerFailed &&
+            adcSensorReads() == std::vector<int>{4, 5};
+        SensorData expected = old;
+        expected.timeTick = triggerFailed ? 42018 : 42007;
+        ok &= sameRuntime(sen[0], expected);
+        expected.timeTick = 42007;
+        ok &= sameRuntime(sen[1], expected);
+        ok &= adcRuntime(sen[2], 1605, 12018, 3, 4, 1626, 19, 8000) &&
+            adcRuntime(sen[3], 1605, 12018, 4, 4, 1626, 19, 8000) &&
+            !workerCore.due(0, 42007) && workerCore.due(1, 42008);
+        if (triggerFailed)
+            ok &= !workerCore.due(0, 42018) && workerCore.due(0, 42019);
+
+        // A failed physical pin is tried again only in a new transaction.
+        fw::board::adcReadHook = nullptr;
+        events.clear();
+        now_ms = 42019;
+        ok &= sampleRow(0) && adcSensorReads() == std::vector<int>{4, 5} &&
+            adcRuntime(sen[0], 1604, 42019, 1, 4, 1625, 19, 8000) &&
+            adcRuntime(sen[1], 1604, 42019, 2, 4, 1625, 19, 8000);
+    } else if (test == "adc_ntc_range") {
+        setupRow(0, PORT_ADC, 4, 1);
+        setupRow(1, PORT_ADC, 4, 2);
+        setupRow(2, PORT_ADC, 5, 3);
+        setupRow(3, PORT_ADC, 5, 4);
+        setupRow(4, PORT_ADC, 6, 5);
+        setupRow(5, PORT_ADC, 7, 6);
+        setupRow(6, PORT_ADC, 8, 7);
+        setupRow(7, PORT_ADC, 9, 8);
+        setupRow(8, PORT_ADC, 9, 9);
+        config.sensor[0].type = SENSOR_TEMPERATURE;
+        config.sensor[2].type = SENSOR_WATER_TEMPERATURE;
+        config.sensor[4].type = SENSOR_TEMPERATURE;
+        config.sensor[5].enable = false;
+        config.sensor[6].type = SENSOR_HUMIDITY;
+        config.sensor[7].type = SENSOR_WATER_TEMPERATURE;
+        initialize(true);
+        const auto disabled = sen[5];
+        const auto unsupported = sen[6];
+        TempNTC = 12.5f;
+        fw::board::adcReadHook = [](uint16_t pin, uint32_t &value) {
+            value = pin == 4 ? 0 : (pin == 9 ? 3301 : 3300);
+            return pin != 6;
+        };
+        now_ms = 12000;
+        events.clear();
+        ok = !sampleRow(0) && adcSensorReads() == std::vector<int>{4, 5, 6, 9} &&
+            !sen[0].visable && sen[0].timeTick == 42000 &&
+            adcRuntime(sen[1], 0, 12000, 2, 1, 0) &&
+            !sen[2].visable && sen[2].timeTick == 42000 &&
+            adcRuntime(sen[3], 3300, 12000, 4, 1, 3300) &&
+            !sen[4].visable && sen[4].timeTick == 42000 &&
+            sameRuntime(disabled, sen[5]) && sameRuntime(unsupported, sen[6]) &&
+            !sen[7].visable && sen[7].timeTick == 42000 &&
+            adcRuntime(sen[8], 3301, 12000, 9, 1, 3301) &&
+            TempNTC == 12.5f;
+        events.clear();
+        ok &= sampleRow(6) && adcSensorReads().empty() && !sen[6].visable &&
+            sen[6].timeTick == 19000;
+    } else if (test == "adc_unsupported_trigger") {
+        setupRow(0, PORT_ADC, 8, 1);
+        setupRow(1, PORT_ADC, 4, 2);
+        setupRow(2, PORT_ADC, 5, 3);
+        config.sensor[0].type = SENSOR_HUMIDITY;
+        initialize(true);
+        fw::board::adcReadHook = [](uint16_t pin, uint32_t &value) {
+            value = 0;
+            return pin != 4;
+        };
+        now_ms = 12000;
+        events.clear();
+        ok = sampleRow(0) && adcSensorReads() == std::vector<int>{4, 5} &&
+            !sen[0].visable && sen[0].timeTick == 13000 &&
+            !sen[1].visable && sen[1].timeTick == 42000 &&
+            adcRuntime(sen[2], 0, 12000, 3, 1, 0);
+    } else if (test == "adc_full_address") {
+        setupRow(0, PORT_ADC, 260, 1);
+        setupRow(1, PORT_ADC, 4, 2);
+        setupRow(2, PORT_ADC, 260, 3);
+        initialize(true);
+        now_ms = 12000;
+        events.clear();
+        ok = !sampleRow(0) && adcSensorReads() == std::vector<int>{260, 4} &&
+            !sen[0].visable && sen[0].timeTick == 42000 &&
+            adcRuntime(sen[1], 1604, 12000, 2, 1, 1604) &&
+            !sen[2].visable && sen[2].timeTick == 42000;
+    } else if (test == "adc_failure_snapshot" || test == "adc_failure_reset") {
+        setupRow(0, PORT_ADC, 4, 1);
+        setupRow(1, PORT_ADC, 5, 5);
+        static const bool reset = test == "adc_failure_reset";
+        fw::board::adcReadHook = [](uint16_t pin, uint32_t &) {
+            return pin != 4;
+        };
+        io_hook = [](const char *point, int pin) {
+            if (mutated || std::strcmp(point, "adc") || pin != 4)
+                return;
+            mutated = true;
+            fw::settings::Edit edit;
+            if (!edit)
+                return;
+            mutationSucceeded = true;
+            config.sensor[0].address = 7;
+            config.sensor[0].eqns[1] = 2;
+            config.sensor[1].eqns[1] = 3;
+            if (reset) {
+                fw::sensor::requestReset();
+                edit.save();
+            }
+        };
+        delay_hook = captureBoundary;
+        const bool stopped = workerFor(21800);
+        ok = stopped && mutationSucceeded && boundaryCaptured && !ioUnderSettings &&
+            !atBoundary[0].visable && atBoundary[0].timeTick == 41200 &&
+            adcRuntime(atBoundary[1], 1605, 11200, 5, 1, 1605) &&
+            count("adc", 4) == 1 && count("adc", 7) >= 1 &&
+            sen[0].visable && sen[0].sample == 3214 &&
+            sen[1].visable && sen[1].sample == 4815;
     } else if (test == "adc_same_pin") {
         setupRow(0, PORT_ADC, 4, 1);
         setupRow(1, PORT_ADC, 4, 1);
@@ -841,10 +1102,16 @@ int main(int argc, char **argv) {
         ok = stopped && adcSensorReads() == expected;
         for (int i = 0; i < SENSOR_NUMBER; ++i)
             ok &= adcRuntime(sen[i], 1604 + i, 11200, i + 1, 1, 1604 + i);
-    } else if (test == "adc_scan_wrap") {
+    } else if (test == "adc_scan_wrap" || test == "adc_failure_wrap") {
         setupRow(0, PORT_ADC, 4, 1);
         setupRow(1, PORT_ADC, 5, 1);
         setupRow(2, PORT_ADC, 4, 1);
+        const bool failure = test == "adc_failure_wrap";
+        if (failure) {
+            fw::board::adcReadHook = [](uint16_t pin, uint32_t &) {
+                return pin != 4;
+            };
+        }
         delay_hook = [] {
             if (millis() == 11200) {
                 now_ms = UINT32_MAX - 500;
@@ -855,7 +1122,10 @@ int main(int argc, char **argv) {
         ok = stopped && adcSensorReads() == std::vector<int>{4, 5};
         for (int i = 0; i < 3; ++i) {
             const double sample = i == 1 ? 1605 : 1604;
-            ok &= adcRuntime(sen[i], sample, UINT32_MAX - 500, 1, 0, 0, sample, UINT32_MAX - 500);
+            if (failure && i != 1)
+                ok &= !sen[i].visable && sen[i].timeTick == 29499;
+            else
+                ok &= adcRuntime(sen[i], sample, UINT32_MAX - 500, 1, 0, 0, sample, UINT32_MAX - 500);
         }
     } else if (test == "adc_commit" || test == "adc_post_reset" || test == "adc_post_next" || test == "adc_commit_next" || test == "adc_reload_next") {
         setupRow(0, PORT_ADC, 4, 1);
@@ -1185,9 +1455,11 @@ int main(int argc, char **argv) {
         const SensorData measured = sen[0];
         ok &= !firstReading.sample(0, 9) && !firstReading.sample(-1, 9) &&
             !firstReading.sample(SENSOR_NUMBER, 9) && !firstReading.sample(1, 9) &&
+            !firstReading.fail(0) && !firstReading.fail(-1) &&
+            !firstReading.fail(SENSOR_NUMBER) && !firstReading.fail(1) &&
             sameRuntime(measured, sen[0]) && !sen[1].visable;
         ok &= workerCore.finishRead(first, inputs.sensor[0].samplerate, true, millis());
-        ok &= !firstReading.sample(0, 9);
+        ok &= !firstReading.sample(0, 9) && !firstReading.fail(0);
         {
             fw::settings::Edit edit;
             config.sensor[0].eqns[1] = 2;
@@ -1198,7 +1470,7 @@ int main(int argc, char **argv) {
         ok &= workerCore.issueRead(0, millis(), measurementTargets(activeInputs, 0), millis(), second) &&
             second.sequence != first.sequence && second.generation != first.generation;
         const SensorData pending = sen[0];
-        ok &= !firstReading.sample(0, 9) &&
+        ok &= !firstReading.sample(0, 9) && !firstReading.fail(0) &&
             !workerCore.finishRead(first, inputs.sensor[0].samplerate, false, millis()) &&
             workerCore.phase() == WorkerPhase::ReadPending && sameRuntime(pending, sen[0]);
         const Reading secondReading(activeInputs, workerCore, second);

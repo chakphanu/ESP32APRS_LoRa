@@ -9,6 +9,7 @@
 struct SensorInputs
 {
     SensorInfo sensor[SENSOR_NUMBER];
+    uint64_t controlPins;
     uint32_t i2c_freq, i2c1_freq;
     int8_t i2c_sda_pin, i2c_sck_pin, i2c1_sda_pin, i2c1_sck_pin;
     bool i2c_enable, i2c1_enable;

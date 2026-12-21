@@ -7,7 +7,8 @@ namespace fw::sensor {
 
 // A synchronous measurement uses one immutable settings snapshot and ticket.
 // Only the worker can issue or finish the request. Drivers may submit a
-// measured value, but cannot select another request or change its deadline.
+// value or a failed result for each recipient, but cannot select another
+// request or finish the transaction.
 class Reading {
 public:
     Reading(const SensorInputs &inputs, SensorCore &core, const Ticket &ticket)
@@ -23,6 +24,7 @@ public:
                (ticket_.targets & (uint16_t{1} << row)) != 0;
     }
     bool sample(int row, double raw, ReadingMode mode = ReadingMode::Replace) const;
+    bool fail(int row) const;
 
 private:
     SensorCore &core_;
@@ -37,6 +39,8 @@ uint16_t measurementTargets(const SensorInputs &inputs, int trigger, const Senso
                             uint32_t scanMs, uint16_t &coveredRows);
 // Offset in an M701 or M702 response, or -1 for an unsupported measurement.
 int modbusResponseRegister(uint8_t port, uint16_t type);
+// Admit the new snapshot after the settings lock has been released.
+bool syncAdcInputs(const SensorInputs &inputs);
 void setupFixedSensors();
 void prepareModbus(const SensorInputs &inputs);
 InitOutcome initializeDevice(const SensorInputs &inputs, int row);

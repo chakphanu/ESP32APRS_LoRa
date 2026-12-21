@@ -1,11 +1,11 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-tmp=$(mktemp -d /tmp/config_persistence.XXXXXX)
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/config_persistence.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 cp ../../include/config.h ../../include/sensor.h "$tmp/"
 touch "$tmp/main.h"
-python3 - "$tmp/restart.inc" "$tmp/buoy.inc" <<'PY'
+python3 - "$tmp/restart.inc" <<'PY'
 from pathlib import Path
 import re
 import sys
@@ -35,9 +35,6 @@ assert loop.index("vTaskDelay(10 / portTICK_PERIOD_MS);") < loop.index("serviceI
 assert loop.index("serviceDisplay();") < loop.index("checkSDCard();") < loop.index("servicePowerLifecycle();")
 maintenance = Path("../../src/app/maintenance.cpp").read_text()
 assert maintenance.index("logTaskStacks();") < maintenance.index("serviceBattery();") < maintenance.index("updatePowerActivity();")
-battery = Path("../../src/board/battery.cpp").read_text()
-buoy = battery.split("#elif defined(BUOY)", 1)[1].split("#endif", 1)[0]
-Path(sys.argv[2]).write_text(buoy)
 inputs = Path("../../src/app/input.cpp").read_text()
 button_off = inputs.split("else if (curTab == 4)", 1)[1].split("else if (curTab == 6)", 1)[0]
 assert "shutdownFromButton()" in button_off
@@ -57,7 +54,8 @@ assert button_wifi.index("networkIdle.exchange(false)") < button_wifi.index("vTa
 # The coordinator's Pause ownership and rollback are exercised dynamically
 # by tests/power_lifecycle/run.sh.
 PY
-"${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -I"$tmp" buoy_test.cpp -o "$tmp/buoy"
+"${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -DBUOY -I../adc_battery/mock -I../../include \
+    buoy_test.cpp ../../src/board/battery.cpp -o "$tmp/buoy"
 "$tmp/buoy"
 for uart in 2 3; do
     psram=""

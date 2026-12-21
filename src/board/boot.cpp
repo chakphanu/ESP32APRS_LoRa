@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include "main.h"
 #include "board/boot.h"
+#include "board/adc.h"
 #include "board/boot_pin.h"
 #include "board/power.h"
 #include "led_pins.h"
@@ -39,21 +40,15 @@ void initEarlyHardware()
     pinMode(40, INPUT);
     pinMode(48, INPUT);
     pinMode(45, INPUT);
-    pinMode(3, ANALOG);
+    if (!fw::board::prepareAnalogPins())
+        log_e("Could not prepare battery ADC pin");
     pinMode(12, INPUT);
     pinMode(13, OUTPUT);
     pinMode(39, OUTPUT);
     digitalWrite(39, LOW);
-    analogReadResolution(12);
-    analogSetAttenuation(ADC_11db);
-#endif
-
-#ifdef HELTEC_HTIT_TRACKER
-    pinMode(2, INPUT_PULLUP); // ADC_Ctl
-    digitalWrite(2, HIGH);
-#elif defined(HELTEC_V3_GPS)
-    pinMode(37, INPUT_PULLUP); // ADC_Ctl
-    digitalWrite(37, HIGH);
+#elif defined(HELTEC_HTIT_TRACKER) || defined(HELTEC_V3_GPS)
+    if (!fw::board::prepareAnalogPins())
+        log_e("Could not prepare battery gate");
 #endif
 }
 

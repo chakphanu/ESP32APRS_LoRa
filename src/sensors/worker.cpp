@@ -3,6 +3,7 @@
 #include "config.h"
 #include "config_persistence.h"
 #include "board/power_state.h"
+#include "board/bus_pins.h"
 #include <Arduino.h>
 #include <freertos/task.h>
 
@@ -44,13 +45,14 @@ bool refreshInputs(bool &reset, SensorRowChanges &rowChanges, bool &changed,
         activeInputs.i2c1_sda_pin != config.i2c1_sda_pin || activeInputs.i2c1_sck_pin != config.i2c1_sck_pin ||
         activeInputs.i2c1_freq != config.i2c1_freq;
     const auto serial = fw::settings::serialSettings();
+    const uint64_t controlPins = fw::board::configuredControlPins();
     const bool modbusChanged = !sameModbusTransport(activeInputs.serial, serial) ||
         activeInputs.modbus_de_gpio != config.modbus_de_gpio;
     activeInputs.serial = serial;
     const bool gnssChanged = activeInputs.gnss_enable != config.gnss_enable;
     const bool onewireChanged = activeInputs.onewire_enable != config.onewire_enable;
     changed = !inputsReceived || bus0Changed || bus1Changed || modbusChanged || gnssChanged || onewireChanged ||
-        activeInputs.modbus_address != config.modbus_address;
+        activeInputs.modbus_address != config.modbus_address || activeInputs.controlPins != controlPins;
     for (int i = 0; i < SENSOR_NUMBER; ++i)
     {
         const SensorInfo &next = config.sensor[i];
@@ -80,6 +82,7 @@ bool refreshInputs(bool &reset, SensorRowChanges &rowChanges, bool &changed,
     }
     if (changed)
     {
+        activeInputs.controlPins = controlPins;
         activeInputs.i2c_enable = config.i2c_enable;
         activeInputs.i2c_sda_pin = config.i2c_sda_pin;
         activeInputs.i2c_sck_pin = config.i2c_sck_pin;
@@ -120,7 +123,15 @@ bool acceptInputs(bool &changed, bool acceptReset = true)
                                                   rowChanges.preserveRain, millis());
     if (outcome == InputsOutcome::BeginInit)
         resetRuntime(workerCore.initMode() != InitMode::Warm);
-    return outcome != InputsOutcome::Rejected;
+    if (outcome == InputsOutcome::Rejected)
+        return false;
+
+    // A busy owner defers new I/O, not the accepted settings or their reset.
+    // Retry the latest snapshot before initializing or reading another row.
+    static bool adcSyncPending = false;
+    if (changed || outcome == InputsOutcome::BeginInit || adcSyncPending)
+        adcSyncPending = !syncAdcInputs(activeInputs);
+    return !adcSyncPending;
 }
 
 bool initializeRows()

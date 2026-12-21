@@ -12,6 +12,7 @@
 #include "app/power_activity.h"
 #include "power_activity_internal.h"
 #include "board/power.h"
+#include "board/adc.h"
 #include "board/power_state.h"
 #include "board/pmu.h"
 #include "board/pmu_bus.h"
@@ -506,6 +507,8 @@ Reason sleepB(const PowerSettings &settings, fw::sensor::ParkClaim &claim,
     esp_sleep_enable_timer_wakeup((uint64_t)settings.sleepSeconds * uS_TO_S_FACTOR);
     esp_sleep_enable_gpio_wakeup();
     esp_light_sleep_start();
+    // Maintenance can read the battery before the sensor task is recreated.
+    fw::board::invalidateAdcAfterSleep();
     return Reason::None;
 }
 

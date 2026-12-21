@@ -237,6 +237,76 @@ void reading()
     assert(f.rows[1].timeSample == scan);
 }
 
+void failedRows()
+{
+    Fixture f;
+    f.ready(bit(0) | bit(1) | bit(2));
+    constexpr uint32_t scan = 12000;
+    const SensorData old = {true, 15, 19, 21, 3, 9000, 8000, 11000};
+    f.rows[0] = f.rows[1] = f.rows[2] = old;
+    Ticket ticket;
+    assert(f.core.issueRead(0, scan, bit(0) | bit(1) | bit(2), scan, ticket));
+    const auto pending = f.core.snapshot();
+    Ticket wrong = ticket;
+    ++wrong.sequence;
+    assert(!f.core.fail(wrong, 0, scan));
+    wrong = ticket;
+    ++wrong.generation;
+    assert(!f.core.fail(wrong, 0, scan));
+    wrong = ticket;
+    wrong.kind = RequestKind::Init;
+    assert(!f.core.fail(wrong, 0, scan));
+    wrong = ticket;
+    wrong.trigger = 1;
+    assert(!f.core.fail(wrong, 0, scan));
+    wrong = ticket;
+    wrong.targets = bit(0);
+    assert(!f.core.fail(wrong, 0, scan));
+    assert(!f.core.fail(ticket, -1, scan));
+    assert(!f.core.fail(ticket, SENSOR_NUMBER, scan));
+    assert(!f.core.fail(ticket, 3, scan));
+    assert(sameRow(f.rows[0], old) && sameSnapshot(pending, f.core.snapshot()));
+
+    assert(f.core.fail(ticket, 1, scan + 1));
+    auto expected = old;
+    expected.timeTick = scan + 30001;
+    assert(sameRow(f.rows[1], expected));
+    assert(!f.core.fail(ticket, 1, scan + 2));
+    assert(!f.core.apply(ticket, 1, 1, 60, linear, ReadingMode::Replace, 50, scan + 2));
+    assert(!f.core.cancel(ticket, scan + 2));
+    assert(sameRow(f.rows[1], expected) && sameSnapshot(pending, f.core.snapshot()));
+    assert(f.core.apply(ticket, 2, 2, 60, linear, ReadingMode::Replace, 50, scan + 3));
+    const auto measured = f.rows[2];
+    assert(!f.core.fail(ticket, 2, scan + 4));
+    assert(sameRow(f.rows[2], measured));
+    assert(f.core.apply(ticket, 0, 1, 60, linear, ReadingMode::Replace, 20, scan + 5));
+    assert(f.core.finishRead(ticket, 1, true, scan + 6));
+    assert(f.rows[0].timeTick == scan + 1006);
+    assert(f.rows[2].timeTick == scan + 2003);
+    assert(sameRow(f.rows[1], expected));
+    assert(!f.core.fail(ticket, 0, scan + 7));
+
+    const auto stale = ticket;
+    assert(f.core.issueRead(0, scan + 2005, bit(0) | bit(2), scan + 2005, ticket));
+    assert(!f.core.fail(stale, 0, scan + 2005));
+    const auto oldTrigger = f.rows[0];
+    assert(f.core.fail(ticket, 0, scan + 2006));
+    auto expectedTrigger = oldTrigger;
+    expectedTrigger.timeTick = scan + 32006;
+    assert(sameRow(f.rows[0], expectedTrigger));
+    assert(f.core.apply(ticket, 2, 2, 60, linear, ReadingMode::Replace, 4, scan + 2007));
+    assert(f.core.finishRead(ticket, 1, false, scan + 2010));
+    expectedTrigger.timeTick = scan + 32010;
+    assert(sameRow(f.rows[0], expectedTrigger));
+    assert(f.rows[2].timeTick == scan + 4007);
+    assert(!f.core.due(1, scan + 30001));
+    assert(f.core.due(1, scan + 30002));
+    assert(f.core.issueRead(1, scan + 30002, bit(1), scan + 30002, ticket));
+    assert(f.core.apply(ticket, 1, 1, 60, linear, ReadingMode::Replace, 60, scan + 30003));
+    assert(f.core.finishRead(ticket, 1, true, scan + 30004));
+    assert(f.rows[1].timeTick == scan + 31004);
+}
+
 void lifecycle()
 {
     Fixture f;
@@ -423,6 +493,7 @@ int main()
 {
     initialization();
     reading();
+    failedRows();
     lifecycle();
     identitiesAndTime();
     staleABAAndWarmReset();

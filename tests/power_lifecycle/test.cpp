@@ -22,6 +22,7 @@
 #endif
 #include "app/input.h"
 #include "board/power_state.h"
+#include "board/adc.h"
 #include "board/power.h"
 #include "board/pmu.h"
 #include "board/pmu_bus.h"
@@ -88,9 +89,12 @@ enum class Event
 struct Entry { Event event; unsigned value; uint32_t at; };
 std::vector<Entry> trace;
 bool fullTrace = false;
+bool wakeNeedsAdcRefresh = false;
+bool staleAdcPinSetup = false;
 void record(Event event, unsigned value = 0)
 {
     assert(!readHeld && !activityLocked);
+    staleAdcPinSetup |= wakeNeedsAdcRefresh;
     trace.push_back({event, value, now});
     if (fullTrace)
         std::printf("TRACE %u %u %u\n", static_cast<unsigned>(event), value, now);
@@ -668,7 +672,16 @@ int esp_light_sleep_start()
     record(Event::LightSleep);
     if (!lightResult) now += wakeUs / 1000;
     if (onLightReturn) onLightReturn();
+    wakeNeedsAdcRefresh = true;
     return lightResult;
+}
+
+void fw::board::invalidateAdcAfterSleep()
+{
+    check(wakeNeedsAdcRefresh && pauseHeld && gateHeld && !pmuHeld,
+          "ADC invalidation must precede restoration and worker restart");
+    check(!live(true) && !live(false), "ADC invalidated after worker restart");
+    wakeNeedsAdcRefresh = false;
 }
 struct DeepSleep {};
 void esp_deep_sleep_start()
@@ -1957,6 +1970,8 @@ int main(int argc, char **argv)
         }
 #endif
         else if (test.rfind("wakecase_", 0) != 0 || !wakeCase(test.substr(9))) return 2;
+        check(!wakeNeedsAdcRefresh && !staleAdcPinSetup,
+              "ADC pin setup must be invalidated as soon as light sleep returns");
         if (fullTrace)
             dumpTrace();
         printf("PASS %s\n", argv[1]);

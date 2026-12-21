@@ -81,7 +81,7 @@ SensorCore::Decision SensorCore::rule(WorkerPhase phase, WorkerEvent event, Work
     case WorkerEvent::Cancel:
         if (phase == Phase::InitPending)
             return Decision::transition(Phase::Initializing, reason);
-        if (phase == Phase::ReadPending && measured_ == 0)
+        if (phase == Phase::ReadPending && resolved_ == 0)
             return Decision::transition(Phase::Ready, reason);
         break;
     case WorkerEvent::Park:
@@ -169,7 +169,7 @@ void SensorCore::issue(RequestKind kind, int trigger, uint16_t targets, Ticket &
     pending_.targets = targets;
     pending_.kind = kind;
     pending_.trigger = static_cast<uint8_t>(trigger);
-    measured_ = 0;
+    resolved_ = 0;
     ticket = pending_;
 }
 
@@ -235,10 +235,22 @@ bool SensorCore::apply(const Ticket &ticket, int row, uint16_t sampleSeconds, ui
     if (mode != ReadingMode::Replace && mode != ReadingMode::Accumulate)
         return false;
     const auto bit = rowBit(row);
-    if (!(pending_.targets & bit) || (measured_ & bit))
+    if (!(pending_.targets & bit) || (resolved_ & bit))
         return false;
     applyReading(rows_[row], sampleSeconds, averageSeconds, coefficients, mode, raw, nowMs);
-    measured_ |= bit;
+    resolved_ |= bit;
+    return true;
+}
+
+bool SensorCore::fail(const Ticket &ticket, int row, uint32_t nowMs)
+{
+    if (!matches(ticket, RequestKind::Read) || !validRow(row))
+        return false;
+    const auto bit = rowBit(row);
+    if (!(pending_.targets & bit) || (resolved_ & bit))
+        return false;
+    fw::sensor::finishRead(rows_[row], 0, false, nowMs);
+    resolved_ |= bit;
     return true;
 }
 
@@ -256,7 +268,7 @@ bool SensorCore::cancel(const Ticket &ticket, uint32_t nowMs)
 {
     if (matches(ticket, RequestKind::Init))
         return dispatch(WorkerEvent::Cancel, nowMs);
-    if (matches(ticket, RequestKind::Read) && measured_ == 0)
+    if (matches(ticket, RequestKind::Read) && resolved_ == 0)
         return dispatch(WorkerEvent::Cancel, nowMs);
     return false;
 }

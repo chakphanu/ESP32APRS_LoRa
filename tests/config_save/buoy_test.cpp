@@ -1,3 +1,8 @@
+#include "board/adc.h"
+#include "board/battery.h"
+#include "board/power_state.h"
+#include <TinyGPS++.h>
+
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
@@ -5,115 +10,149 @@
 #include <cstring>
 #include <initializer_list>
 #include <optional>
+#include <string>
 #include <vector>
 
 enum class Operation { Save, Morse, PowerOff, WakeTimer, DeepSleep };
 static std::vector<Operation> operations;
+static std::string morseText;
 
-namespace fw::settings {
-void service() { operations.push_back(Operation::Save); }
-} // namespace fw::settings
-
-static bool VbatRead;
-static bool VBat_Flag;
-static float VBat;
-static float TempNTC = 25;
-static char morse[50];
-static uint8_t morseState;
-static unsigned batteryMillivolts;
+bool VbatRead;
+bool VBat_Flag;
+float VBat;
+float TempNTC = 25;
+TinyGPSPlus gps;
+extern uint8_t morseState;
+static uint32_t batteryMillivolts;
+static bool readOk;
+static unsigned adcCalls;
+static unsigned directCalls;
 static std::optional<float> voltageDuringMorse;
-constexpr int ADC_11db = 11;
-constexpr uint32_t uS_TO_S_FACTOR = 1000000;
 
-static struct
+namespace fw::settings
 {
-    struct
-    {
-        int value() const { return 5; }
-    } satellites;
-} gps;
-
-static void analogReadResolution(int bits) { assert(bits == 12); }
-static void analogSetAttenuation(int attenuation) { assert(attenuation == ADC_11db); }
-static unsigned analogReadMilliVolts(int pin)
-{
-    assert(pin == 0);
-    return batteryMillivolts;
+void service() { operations.push_back(Operation::Save); }
 }
 
-static void flash_morse_text(const char *text, size_t length)
+namespace fw::board
+{
+bool readBatteryMillivolts(BatteryUse use, uint32_t &out)
+{
+    assert(use == BatteryUse::Maintenance);
+    assert(!VbatRead && !VBat_Flag);
+    ++adcCalls;
+    if (!readOk)
+        return false;
+    out = batteryMillivolts;
+    return true;
+}
+}
+
+// Model the legacy direct reader's zero-on-failure result for the red test.
+void analogReadResolution(int bits) { assert(bits == 12); ++directCalls; }
+void analogSetAttenuation(int attenuation) { assert(attenuation == 11); ++directCalls; }
+uint32_t analogReadMilliVolts(int pin)
+{
+    assert(pin == 0);
+    ++directCalls;
+    return readOk ? batteryMillivolts : 0;
+}
+
+void flash_morse_text(char *text, size_t length)
 {
     assert(text && length > 0);
+    morseText.assign(text, length);
     operations.push_back(Operation::Morse);
     if (voltageDuringMorse)
         VBat = *voltageDuringMorse;
 }
 
-static void PowerOff() { operations.push_back(Operation::PowerOff); }
+void PowerOff() { operations.push_back(Operation::PowerOff); }
 
-static void esp_sleep_enable_timer_wakeup(uint64_t duration)
+void esp_sleep_enable_timer_wakeup(uint64_t duration)
 {
-    assert(duration == 600 * uS_TO_S_FACTOR);
+    assert(duration == 600000000);
     operations.push_back(Operation::WakeTimer);
 }
 
 struct Sleeping {};
-[[noreturn]] static void esp_deep_sleep_start()
+void esp_deep_sleep_start()
 {
     operations.push_back(Operation::DeepSleep);
     throw Sleeping{};
 }
 
-static void maintenance()
-{
-#include "buoy.inc"
-}
-
-static void expect(float voltage, uint8_t state, std::initializer_list<Operation> expected,
-                   unsigned rawMillivolts = 0, std::optional<float> updatedVoltage = {})
+static void expect(std::optional<uint32_t> sample, float previousVoltage, uint8_t state,
+                   std::initializer_list<Operation> expected, const char *expectedMorse,
+                   std::optional<float> updatedVoltage = {})
 {
     operations.clear();
-    VBat = voltage;
-    VBat_Flag = false;
-    VbatRead = rawMillivolts != 0;
-    batteryMillivolts = rawMillivolts;
+    morseText.clear();
+    VBat = previousVoltage;
+    VBat_Flag = true;
+    VbatRead = false;
+    readOk = sample.has_value();
+    batteryMillivolts = sample.value_or(0);
     voltageDuringMorse = updatedVoltage;
     morseState = state;
+    adcCalls = 0;
+    directCalls = 0;
     try
     {
-        maintenance();
+        serviceBattery();
     }
     catch (const Sleeping &)
     {
     }
-    if (operations != std::vector<Operation>(expected))
+    if (operations != std::vector<Operation>(expected) || morseText != expectedMorse)
     {
-        std::fprintf(stderr, "BUOY: unexpected operations from %.2f to %.2f V (state %u, ADC %u mV)\n",
-                     voltage, VBat, state, rawMillivolts);
+        std::fprintf(stderr, "BUOY: unexpected operations or Morse '%s' from %.2f to %.2f V (state %u, ADC %s %u mV)\n",
+                     morseText.c_str(), previousVoltage, VBat, state, readOk ? "success" : "failure", batteryMillivolts);
         std::abort();
     }
-    assert(VBat_Flag == (rawMillivolts != 0));
+    const float measuredVoltage = sample ? static_cast<double>(*sample) * 0.0028F : previousVoltage;
+    assert(VBat == updatedVoltage.value_or(measuredVoltage));
+    assert(VBat_Flag == readOk && !VbatRead && adcCalls == 1);
+    assert(directCalls == 0);
+    assert(morseState == (state == 5 ? 0 : state + 1));
 }
 
-int main()
+int main(int argc, char **argv)
 {
     using Op = Operation;
+    if (argc > 1 && std::strcmp(argv[1], "failure") == 0)
+    {
+        // Failed reads must not flash stale battery data or cut power.
+        expect({}, 2.9F, 0, {Op::Save}, "");
+        return 0;
+    }
+    if (argc > 1 && std::strcmp(argv[1], "interleave") == 0)
+    {
+        expect(1035, 5.0F, 0, {Op::Morse, Op::PowerOff, Op::WakeTimer, Op::DeepSleep}, "B289", 3.3F);
+        return 0;
+    }
+
+    // Immediate neighbors of both thresholds in raw millivolts.
+    // A different task may publish another voltage while Morse is flashing.
     for (uint8_t state = 0; state < 3; ++state)
     {
-        // The sensor can publish a different voltage while Morse is flashing.
-        expect(3.2F, state, {Op::Morse, Op::Save}, 0, 3.3F);
-        expect(2.9F, state, {Op::Morse, Op::PowerOff, Op::Save}, 0, 3.2F);
-        expect(3.3F, state, {Op::Morse, Op::PowerOff, Op::WakeTimer, Op::DeepSleep}, 0, 2.9F);
-        expect(3.3F, state, {Op::Morse, Op::PowerOff, Op::Save}, 0, 3.2F);
-        expect(2.9F, state, {Op::Morse, Op::PowerOff, Op::WakeTimer, Op::DeepSleep});
-        expect(3.0F, state, {Op::Morse, Op::PowerOff, Op::Save});
-        expect(3.2F, state, {Op::Morse, Op::PowerOff, Op::Save});
-        expect(3.3F, state, {Op::Morse, Op::Save});
+        expect(1179, 2.9F, state, {Op::Morse, Op::Save}, state == 0 ? "B330" : state == 1 ? "T2500" : "S5", 2.9F);
+        expect(1178, 4.2F, state, {Op::Morse, Op::PowerOff, Op::Save}, state == 0 ? "B329" : state == 1 ? "T2500" : "S5", 2.9F);
+        expect(1072, 4.2F, state, {Op::Morse, Op::PowerOff, Op::Save}, state == 0 ? "B300" : state == 1 ? "T2500" : "S5", 4.2F);
+        expect(1071, 4.2F, state, {Op::Morse, Op::PowerOff, Op::WakeTimer, Op::DeepSleep}, state == 0 ? "B299" : state == 1 ? "T2500" : "S5", 4.2F);
     }
-    expect(2.9F, 3, {Op::PowerOff, Op::WakeTimer, Op::DeepSleep});
-    expect(3.2F, 3, {Op::PowerOff, Op::Save});
-    expect(3.3F, 3, {Op::Save});
-    // A new low ADC sample takes precedence over the previous healthy value.
-    expect(5.0F, 0, {Op::Morse, Op::PowerOff, Op::WakeTimer, Op::DeepSleep}, 1035);
-    std::puts("BUOY maintenance: battery thresholds, save order and emergency shutdown passed");
+    expect({}, 2.9F, 0, {Op::Save}, "");
+    expect({}, 2.9F, 1, {Op::Morse, Op::Save}, "T2500", 0.0F);
+    expect({}, 2.9F, 2, {Op::Morse, Op::Save}, "S5", 0.0F);
+    for (uint8_t state = 3; state <= 5; ++state)
+    {
+        expect({}, 2.9F, state, {Op::Save}, "");
+        expect(1179, 2.9F, state, {Op::Save}, "");
+        expect(1178, 4.2F, state, {Op::PowerOff, Op::Save}, "");
+        expect(1071, 4.2F, state, {Op::PowerOff, Op::WakeTimer, Op::DeepSleep}, "");
+    }
+    // A successful zero reading is valid and triggers the low-voltage path.
+    expect(0, 5.0F, 0, {Op::Morse, Op::PowerOff, Op::WakeTimer, Op::DeepSleep}, "B0");
+    expect(1035, 5.0F, 0, {Op::Morse, Op::PowerOff, Op::WakeTimer, Op::DeepSleep}, "B289");
+    std::puts("BUOY maintenance: battery samples, Morse cadence, save order and emergency shutdown passed");
 }

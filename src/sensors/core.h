@@ -73,6 +73,9 @@ public:
     bool issueRead(int trigger, uint32_t scanMs, uint16_t targets, uint32_t nowMs, Ticket &ticket);
     bool apply(const Ticket &ticket, int row, uint16_t sampleSeconds, uint16_t averageSeconds,
                const float (&coefficients)[3], ReadingMode mode, double raw, uint32_t nowMs);
+    // Schedule a recipient retry without changing its last measurement.
+    // The trigger's final deadline is still set at transaction completion.
+    bool fail(const Ticket &ticket, int row, uint32_t nowMs);
     bool finishRead(const Ticket &ticket, uint16_t sampleSeconds, bool success, uint32_t nowMs);
 
     // Cancel only before starting I/O. A partially applied read must finish.
@@ -97,7 +100,7 @@ private:
     uint32_t generation_ = 0;
     uint16_t enabled_ = 0;
     uint16_t attempted_ = 0;
-    uint16_t measured_ = 0;
+    uint16_t resolved_ = 0;
     InitMode mode_ = InitMode::Cold;
     WorkerPhase parkedPhase_ = WorkerPhase::Boot;
 };

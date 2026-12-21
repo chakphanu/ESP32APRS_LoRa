@@ -11,6 +11,7 @@
 #include "../../include/sensor.h"
 #include "../../src/sensors/devices.h"
 #include "config.h"
+#include "board/bus_pins.h"
 
 SensorInputs config{};
 SensorData sen[SENSOR_NUMBER];
@@ -174,7 +175,15 @@ void driverInit(Stage stage)
     lock0 = false;
 }
 
+uint64_t fw::board::configuredControlPins() { return 0; }
+
 namespace fw::sensor {
+
+bool syncAdcInputs(const SensorInputs &)
+{
+    assert(!active && !reader && !lock0);
+    return true;
+}
 
 void setupFixedSensors()
 {

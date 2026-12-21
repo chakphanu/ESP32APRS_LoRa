@@ -3,6 +3,7 @@
 #include <TinyGPS++.h>
 #include "main.h"
 #include "board/battery.h"
+#include "board/adc.h"
 #include "board/led.h"
 #include "board/pmu_bus.h"
 #include "board/power.h"
@@ -12,83 +13,60 @@
 char morse[50];
 uint8_t morseState = 0;
 
+#ifdef BUOY
+namespace
+{
+enum class BatteryShutdown { None, PowerOff, DeepSleep };
+
+constexpr BatteryShutdown batteryShutdown(float voltage)
+{
+    if (voltage < 3.0F)
+        return BatteryShutdown::DeepSleep;
+    if (voltage < 3.3F)
+        return BatteryShutdown::PowerOff;
+    return BatteryShutdown::None;
+}
+
+static_assert(batteryShutdown(3.0F) == BatteryShutdown::PowerOff, "Deep sleep threshold is exclusive");
+static_assert(batteryShutdown(3.3F) == BatteryShutdown::None, "Power off threshold is exclusive");
+}
+#endif
+
 void serviceBattery()
 {
-    VbatRead=true;
-    VBat_Flag=false;
+    VbatRead = true;
+    VBat_Flag = false;
 #if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
-    if (VbatRead)
+    VbatRead = false;
+    uint16_t millivolts;
+    if (fw::board::readPmuBattery(&millivolts, nullptr))
     {
-        VbatRead = false;
-        uint16_t millivolts;
-        if (fw::board::readPmuBattery(&millivolts, nullptr))
-        {
-            VBat = (double)millivolts / 1000;
-            VBat_Flag=true;
-        }
+        VBat = (double)millivolts / 1000;
+        VBat_Flag = true;
     }
-#elif defined(HELTEC_HTIT_TRACKER)
-    if (VbatRead)
-    {
-        VbatRead = false;
-        analogReadResolution(12);
-        analogSetAttenuation(ADC_11db);
-        digitalWrite(2, HIGH);
-        VBat = (double)analogReadMilliVolts(1) / 201.15357F;
-        VBat_Flag=true;
-    }
-#elif defined(HELTEC_V3_GPS)
-    if (VbatRead)
-    {
-        VbatRead = false;
-        analogReadResolution(12);
-        analogSetAttenuation(ADC_11db);
-        digitalWrite(37, HIGH);
-        VBat = (double)analogReadMilliVolts(1) / 201.15357F;
-        VBat_Flag=true;
-    }
+#elif defined(HELTEC_HTIT_TRACKER) || defined(HELTEC_V3_GPS) || defined(APRS_LORA_HT) || defined(T_BEAM_S3_1W) || defined(BUOY)
+    VbatRead = false;
+    uint32_t millivolts = 0;
+    const bool batteryValid = fw::board::readBatteryMillivolts(fw::board::BatteryUse::Maintenance, millivolts);
+#if defined(HELTEC_HTIT_TRACKER) || defined(HELTEC_V3_GPS)
+    const float batteryVoltage = (double)millivolts / 201.15357F;
 #elif defined(APRS_LORA_HT)
-    if (VbatRead)
-    {
-        VbatRead = false;
-        analogReadResolution(12);
-        analogSetAttenuation(ADC_11db);
-        VBat = (double)analogReadMilliVolts(3) / 595.24F;
-        VBat_Flag=true;
-    }
+    const float batteryVoltage = (double)millivolts / 595.24F;
 #elif defined(T_BEAM_S3_1W)
-    if (VbatRead)
-    {
-        VbatRead = false;
-        analogReadResolution(12);
-        analogSetAttenuation(ADC_11db);
-        VBat = (double)analogReadMilliVolts(4) / 333.289F;
-        VBat_Flag=true;
-    }
+    const float batteryVoltage = (double)millivolts / 333.289F;
 #elif defined(BUOY)
-    // #ifdef BUOY
-    if (VbatRead)
+    const float batteryVoltage = (double)millivolts * 0.0028F;
+#endif
+    if (batteryValid)
     {
-        VbatRead = false;
-        analogReadResolution(12);
-        analogSetAttenuation(ADC_11db);
-        VBat = (double)analogReadMilliVolts(0) * 0.0028F;
-        VBat_Flag=true;
+        VBat = batteryVoltage;
+        VBat_Flag = true;
     }
-    // TempNTC = getTempNTC();
-
-    // if (WiFi.isConnected() || WiFi.softAPgetStationNum()){
-    //     sprintf(morse,"B%dT%dS%dW",(int)(VBat*100),(int)(TempNTC*100),gps.satellites.value());
-    //     if(WiFi.softAPgetStationNum()) strcat(morse,"A");
-    //     if(WiFi.isConnected()) strcat(morse,"S");
-    //     //strcat(morse," ");
-    // }else{
-    //     sprintf(morse," B%dT%dS%d ",(int)(VBat*100),(int)(TempNTC*100),gps.satellites.value());
-    // }
+#ifdef BUOY
     morseState++;
-    if (morseState == 1)
+    if (morseState == 1 && batteryValid)
     {
-        sprintf(morse, "B%d", (int)(VBat * 100));
+        sprintf(morse, "B%d", (int)(batteryVoltage * 100));
     }
     else if (morseState == 2)
     {
@@ -102,29 +80,26 @@ void serviceBattery()
     {
         morseState = 0;
     }
-    if (morseState > 0 && morseState < 4)
+    if (morseState > 0 && morseState < 4 && (morseState != 1 || batteryValid))
         flash_morse_text(morse, strlen(morse));
 
-    if (VBat < 3.3F)
+    // Use this maintenance sample even if another task publishes during Morse.
+    if (batteryValid)
     {
-        PowerOff();
-        if (VBat < 3.0F)
+        const BatteryShutdown shutdown = batteryShutdown(batteryVoltage);
+        if (shutdown != BatteryShutdown::None)
         {
-            esp_sleep_enable_timer_wakeup(600 * uS_TO_S_FACTOR);
-            esp_deep_sleep_start();
+            PowerOff();
+            if (shutdown == BatteryShutdown::DeepSleep)
+            {
+                esp_sleep_enable_timer_wakeup(600 * uS_TO_S_FACTOR);
+                esp_deep_sleep_start();
+            }
         }
     }
     fw::settings::service();
 #endif
-#ifdef APRS_LORA_HT
-    // VBat = (double)analogReadMilliVolts(3) / 595.24F;
-    // log_d("mV=%.3f",analogReadMilliVolts(3));
 #endif
-    // float tempCpu;
-    //  temp_sensor_start();
-    //  delay(1);
-    //  temp_sensor_read_celsius(&tempCpu);
-    //  temp_sensor_stop();
 }
 
 #ifdef BUOY

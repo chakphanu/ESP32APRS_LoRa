@@ -22,6 +22,7 @@
 #include "board/power_state.h"
 #include "app/power_activity.h"
 #include "board/battery.h"
+#include "board/adc.h"
 #include "board/i2c.h"
 #include "board/boot.h"
 #include "board/boot_pin.h"
@@ -460,6 +461,8 @@ void setup()
 #endif
     fw::settings::publishSerialSettings();
     initUarts();
+    if (!fw::board::initializeAdc())
+        log_e("ADC owner initialization failed");
     initModbus();
     log_d("Free heap: %d", ESP.getHeapSize());
     finishBootDisplay();
