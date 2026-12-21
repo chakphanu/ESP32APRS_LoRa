@@ -36,7 +36,7 @@ Owner owners[] = {
 constexpr int controllerCount = sizeof(owners) / sizeof(owners[0]);
 portMUX_TYPE ownerMux = portMUX_INITIALIZER_UNLOCKED;
 uint64_t fixedPins = 0;
-uint64_t temporaryPins = 0; // Guarded by ownerMux.
+uint64_t excludedPins = 0; // Guarded by ownerMux.
 // Immutable once setup publishes the UART reservations.
 bool atTaskAtBoot = false;
 bool uart0TransferAllowed = false;
@@ -183,7 +183,7 @@ bool requestedController(const settings::SerialSettings &s, int controller, Uart
 // Called under the metadata lock. Only actual claims are considered here.
 bool claimedOverlap(int controller, uint64_t pins)
 {
-    if (pins & (temporaryPins | pinMask(modbusDe)))
+    if (pins & (excludedPins | pinMask(modbusDe)))
         return true;
     for (int i = 0; i < controllerCount; ++i) {
         if (i != controller && owners[i].policy.state() != UartState::Closed &&
@@ -507,23 +507,39 @@ void releaseDe()
 
 } // namespace
 
-UartPinExclusion::UartPinExclusion(uint64_t pins)
+bool UartPinSet::reserve(uint64_t pins)
 {
-    if (!validPinMask(pins))
+    const uint64_t added = pins & ~pins_;
+    if (!added)
+        return pins != 0;
+    if (!validPinMask(added))
+        return false;
+    Guard lock;
+    if (claimedOverlap(-1, added))
+        return false;
+    excludedPins |= added;
+    pins_ |= added;
+    return true;
+}
+
+void UartPinSet::release(uint64_t pins)
+{
+    const uint64_t removed = pins & pins_;
+    if (!removed)
         return;
     Guard lock;
-    if (claimedOverlap(-1, pins))
-        return;
-    temporaryPins |= pins;
-    pins_ = pins;
+    excludedPins &= ~removed;
+    pins_ &= ~removed;
+}
+
+UartPinExclusion::UartPinExclusion(uint64_t pins)
+{
+    pins_.reserve(pins);
 }
 
 UartPinExclusion::~UartPinExclusion()
 {
-    if (!pins_)
-        return;
-    Guard lock;
-    temporaryPins &= ~pins_;
+    pins_.release(pins_.mask());
 }
 
 void initializeUarts(const settings::SerialSettings &s, uint64_t reservedPins, PppWiring ppp)

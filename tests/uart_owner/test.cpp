@@ -980,6 +980,104 @@ void exclusionPppFailure() {
     assert(released);
 }
 
+void pinSetReservation() {
+    static constexpr UartPinSet empty;
+    static_assert(empty.mask() == 0);
+    static_assert(sizeof(UartPinSet) == sizeof(uint64_t));
+    static_assert(std::is_trivially_destructible_v<UartPinSet>);
+    static_assert(!std::is_copy_constructible_v<UartPinSet>);
+    static_assert(!std::is_copy_assignable_v<UartPinSet>);
+    static_assert(!std::is_move_constructible_v<UartPinSet>);
+    static_assert(!std::is_move_assignable_v<UartPinSet>);
+    initializeUarts(defaults(), gpioMask(4) | gpioMask(14));
+    const auto accesses = pinAccesses;
+    UartPinSet first;
+    UartPinSet second;
+    assert(!first.reserve(0));
+    assert(first.reserve(gpioMask(4) | gpioMask(14)));
+    assert(first.reserve(gpioMask(4)));
+    assert(first.reserve(gpioMask(4) | gpioMask(12)));
+    const auto original = gpioMask(4) | gpioMask(12) | gpioMask(14);
+    assert(first.mask() == original);
+    assert(!first.reserve(gpioMask(4) | gpioMask(63) | gpioMask(16)));
+    assert(first.mask() == original);
+    assert(second.reserve(gpioMask(16) | gpioMask(17)));
+    assert(!first.reserve(gpioMask(12) | gpioMask(16) | gpioMask(18)));
+    assert(first.mask() == original);
+    assert(second.reserve(gpioMask(18)));
+    first.release(0);
+    first.release(gpioMask(16) | gpioMask(63));
+    assert(first.mask() == original);
+    {
+        UartPinExclusion blocked(gpioMask(17));
+        assert(!blocked);
+        UartPinExclusion free(gpioMask(19));
+        assert(free);
+        assert(!first.reserve(gpioMask(14) | gpioMask(19)));
+        assert(first.mask() == original);
+    }
+    // Releasing another owner's bits must leave their claims intact.
+    first.release(gpioMask(4) | gpioMask(17));
+    assert(first.mask() == (gpioMask(12) | gpioMask(14)));
+    assert(!first.reserve(gpioMask(17)));
+    assert(first.reserve(gpioMask(4) | gpioMask(19)));
+    second.release(second.mask());
+    assert(second.mask() == 0);
+    assert(first.reserve(gpioMask(17)));
+    first.release(first.mask());
+    assert(first.mask() == 0);
+    UartPinExclusion free(original | gpioMask(16) | gpioMask(17) | gpioMask(18) | gpioMask(19));
+    assert(free && pinAccesses == accesses);
+}
+
+void pinSetGnss() {
+    auto s = defaults();
+    s.uart[1] = {9600, 16, 17, false};
+    initializeUarts(s, 0);
+    UartPinSet adc;
+    assert(adc.reserve(gpioMask(16) | gpioMask(17)));
+    // The ADC binding persists between conversions and owns its GPIO tags.
+    pins[16].type = pins[17].type = ESP32_BUS_TYPE_GPIO;
+    s.gnssChannel = 2;
+    const auto accesses = pinAccesses;
+    assert(prepareGnssUart(s).status == SerialStatus::Conflict);
+    assert(!Serial1.begins && pinAccesses == accesses);
+    clearPin(16);
+    adc.release(gpioMask(16));
+    assert(prepareGnssUart(s).status == SerialStatus::Conflict);
+    assert(!Serial1.begins && pinAccesses == accesses + 1);
+    clearPin(17);
+    adc.release(gpioMask(17));
+    assert(prepareGnssUart(s) && Serial1.begins == 1);
+    const auto after = pinAccesses;
+    assert(!adc.reserve(gpioMask(16) | gpioMask(18)));
+    assert(adc.mask() == 0 && pinAccesses == after);
+    assert(adc.reserve(gpioMask(18)));
+    adc.release(adc.mask());
+}
+
+void pinSetModbus() {
+    auto s = defaults();
+    s.uart[1] = {9600, 16, 17, true};
+    s.modbusChannel = 2;
+    initializeUarts(s, 0);
+    UartPinSet adc;
+    assert(adc.reserve(gpioMask(14) | gpioMask(15)));
+    const auto accesses = pinAccesses;
+    { ModbusLease blocked(s, 15); assert(!blocked && pinAccesses == accesses); }
+    adc.release(gpioMask(15));
+    {
+        ModbusLease lease(s, 15);
+        assert(lease);
+        assert(!adc.reserve(gpioMask(14) | gpioMask(15) | gpioMask(18)));
+        assert(adc.mask() == gpioMask(14));
+        UartPinExclusion free(gpioMask(18));
+        assert(free);
+    }
+    assert(adc.reserve(gpioMask(15) | gpioMask(18)));
+    adc.release(adc.mask());
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
     const char *name = argv[1];
@@ -1036,5 +1134,8 @@ int main(int argc, char **argv) {
     else if (!strcmp(name, "exclusion_ppp")) exclusionPpp();
     else if (!strcmp(name, "exclusion_boot")) exclusionBoot();
     else if (!strcmp(name, "exclusion_ppp_failure")) exclusionPppFailure();
+    else if (!strcmp(name, "pin_set_reservation")) pinSetReservation();
+    else if (!strcmp(name, "pin_set_gnss")) pinSetGnss();
+    else if (!strcmp(name, "pin_set_modbus")) pinSetModbus();
     else assert(false);
 }

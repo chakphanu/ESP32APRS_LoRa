@@ -45,6 +45,25 @@ SerialPort prepareGnssUart(const settings::SerialSettings &);
 Stream *consoleStream();
 void initializeTerminalTimeout(const settings::SerialSettings &);
 
+// Boot-lifetime pin claims for an owner that serializes access to its own set.
+// Reserve adds pins atomically; release removes only pins held by this set.
+// The owner must explicitly release pins after relinquishing the hardware.
+class UartPinSet {
+public:
+    constexpr UartPinSet() = default;
+    UartPinSet(const UartPinSet &) = delete;
+    UartPinSet &operator=(const UartPinSet &) = delete;
+    UartPinSet(UartPinSet &&) = delete;
+    UartPinSet &operator=(UartPinSet &&) = delete;
+
+    bool reserve(uint64_t pins);
+    void release(uint64_t pins);
+    constexpr uint64_t mask() const { return pins_; }
+
+private:
+    uint64_t pins_ = 0;
+};
+
 // Temporary non-UART pin use. Hold through admission, I/O and cleanup.
 // The caller is responsible for board restrictions and actual pin ownership.
 class UartPinExclusion {
@@ -56,10 +75,10 @@ public:
     UartPinExclusion(UartPinExclusion &&) = delete;
     UartPinExclusion &operator=(UartPinExclusion &&) = delete;
 
-    explicit operator bool() const { return pins_ != 0; }
+    explicit operator bool() const { return pins_.mask() != 0; }
 
 private:
-    uint64_t pins_ = 0;
+    UartPinSet pins_;
 };
 
 // One ModbusMaster, one transaction. Hold through response and result copy.

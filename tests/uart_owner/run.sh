@@ -25,7 +25,8 @@ for cxx in "${CXX:-g++}" "${CLANGXX:-clang++}"; do
                         ht_disabled ht_terminal ht_disabled_terminal ht_late ht_late_prebound ht_boot_legacy \
                         ht_uart0_enabled ht_ppp_invalid ht_driver_active ht_ppp_owner ht_ppp_invalid_boot \
                         exclusion_mask exclusion_reservations exclusion_failed exclusion_unverified \
-                        exclusion_demand exclusion_modbus exclusion_ppp exclusion_boot exclusion_ppp_failure; do
+                        exclusion_demand exclusion_modbus exclusion_ppp exclusion_boot exclusion_ppp_failure \
+                        pin_set_reservation pin_set_gnss pin_set_modbus; do
                         "$tmp/test" "$scenario"
                     done
                     printf '%s %s %s MODE=%s CDC=%s passed\n' "$cxx" "$std" "$target" "$mode" "$cdc"
