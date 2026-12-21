@@ -166,6 +166,9 @@ src/
 
 ## กติกา FSM
 
+ดู[โครงสร้าง bus และ sensor](firmware-bus-sensor.md) สำหรับผู้ถือ physical bus,
+ขอบเขตของ SensorCore และการส่งมอบผลจาก adapter
+
 ใช้ helper กลางที่ `include/core/fsm.h` สำหรับ FSM ที่ต้องใช้กลไกเดียวกัน
 เจ้าของแต่ละ domain กำหนด `enum class` ของ state, event และเหตุผล ใช้ `switch` สำหรับกฎ
 เก็บ instance ตามอายุงาน เช่น คนละ instance ต่อ stream แยกส่วนกลางออกจาก Arduino,
