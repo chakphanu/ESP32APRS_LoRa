@@ -169,8 +169,10 @@ uint32_t I2cLease::generation() const {
 }
 void I2cLease::release() {
     if (owner_) {
-        xSemaphoreGive(owner_->mutex);
+        auto *mutex = owner_->mutex;
+        xSemaphoreGive(mutex);
         owner_ = nullptr;
+        if (sensor_test::afterRelease) sensor_test::afterRelease(mutex->bus);
     }
 }
 I2cLease::~I2cLease() { release(); }
@@ -1456,25 +1458,8 @@ int main(int argc, char **argv) {
             unlocked("i2c.probe") == 0 && unlocked("bmp.read") == 0 && unlocked("ccs.read") == 0 &&
             unlocked("ina.read") == 0 && unlocked("i2c.send") == 0 &&
             unlocked("i2c.receive") == 0;
-    } else if (test == "sht_probe") {
-        setupRow(0, PORT_SHT_I2C0, 0, 1);
-        config.sensor[0].type = SENSOR_TEMPERATURE;
-        initialize(true);
-        ok = sampleRow(0) && sen[0].visable && count("sht.probe") == 4 &&
-             count("sht.probe", 0, SHTSensor::SHT4X) == 1 &&
-             count("sht.probe", 0, SHTSensor::SHT2X) == 1 &&
-             count("sht.probe", 0, SHTSensor::SHT3X) == 1 &&
-             count("sht.probe", 0, SHTSensor::SHT3X_ALT) == 1 &&
-             count("sht.read", 0, SHTSensor::SHT3X_ALT) == 3 &&
-             unlocked("sht.probe") == 0 && unlocked("sht.read") == 0;
-        unsigned long lastGive = 0;
-        int acquisitions = 0;
-        for (const auto &event : events) {
-            if (!std::strcmp(event.kind, "give")) lastGive = event.time;
-            if (!std::strcmp(event.kind, "take") && acquisitions++ < 4)
-                ok &= event.time == lastGive + 40;
-        }
-        ok &= acquisitions == 5;
+    } else if (test.rfind("sht_", 0) == 0) {
+        ok = sensor_test::testSht(test);
     } else if (test == "mcp_probe" || test == "mcp_missing") {
         mcpPresent = test == "mcp_probe";
         setupRow(0, PORT_MCP342x_I2C0, 2, 1);
@@ -1494,13 +1479,10 @@ int main(int argc, char **argv) {
             if (!std::strcmp(event.kind, "wire.request"))
                 ok &= event.time == resetGive + 1;
         }
-    } else if (test == "sht_busy_between_probes" || test == "mcp_busy_after_reset") {
-        bool shtCase = test == "sht_busy_between_probes";
-        setupRow(0, shtCase ? PORT_SHT_I2C0 : PORT_MCP342x_I2C0, 0, 1);
-        if (shtCase) config.sensor[0].type = SENSOR_TEMPERATURE;
+    } else if (test == "mcp_busy_after_reset") {
+        setupRow(0, PORT_MCP342x_I2C0, 0, 1);
         io_hook = [](const char *point, int) {
-            if (!std::strcmp(point, "sht.probe") || !std::strcmp(point, "mcp.reset"))
-                lock0.available = false;
+            if (!std::strcmp(point, "mcp.reset")) lock0.available = false;
         };
         initialize(true);
         bool refused = !sampleRow(0) && !sen[0].visable;
@@ -1508,9 +1490,7 @@ int main(int argc, char **argv) {
         lock0.available = true;
         initialize(true);
         ok = refused && sampleRow(0) && sen[0].visable &&
-            count(shtCase ? "sht.probe" : "mcp.reset", 0) == (shtCase ? 5 : 2);
-        if (shtCase) ok &= count("sht.new") == 2 && count("sht.delete") == 1;
-        else ok &= count("mcp.new") == 1;
+            count("mcp.reset", 0) == 2 && count("mcp.new") == 1;
     } else if (test == "i2c_disabled" || test == "i2c_unready" || test == "i2c_init_busy") {
         setupRow(0, PORT_SI7021_I2C0, 0, 1);
         config.sensor[0].type = SENSOR_TEMPERATURE;

@@ -26,6 +26,7 @@ struct Transfer {
 
 inline std::vector<Transfer> expected;
 inline size_t completed = 0;
+inline void (*afterRelease)(int) = nullptr;
 
 inline void send(int bus, int address, std::initializer_list<uint8_t> bytes,
                  int delayMs = -1, bool ack = true)
@@ -43,6 +44,7 @@ inline void receive(int bus, int address, std::initializer_list<uint8_t> bytes,
 inline bool complete() { return completed == expected.size(); }
 void ahtStartup(int bus);
 void ahtSample(int bus);
+bool testSht(const std::string &test);
 bool testAht(const std::string &test);
 
 } // namespace sensor_test

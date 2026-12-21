@@ -9,101 +9,160 @@
 */
 
 #include "sht.h"
+#include "sht_profile.h"
+#include "temperature_humidity.h"
 #include <Arduino.h>
-#include <SHTSensor.h>
-#include <new>
 
 namespace fw::sensor::sht {
 namespace {
 
-using fw::bus::I2cVendorLease;
+using fw::bus::I2cTransaction;
 
-SHTSensor *sht = nullptr;
-I2cSensorBinding binding;
+enum class Model : uint8_t { Sht4x, Sht2x, Sht3x, Shtc1 };
 
-bool readSample(const Reading &reading, SHTSensor &node)
+struct Candidate {
+    Model model;
+    uint8_t address;
+};
+
+// Retain arduino-sht's explicit AUTO_DETECT_SENSORS order.
+constexpr Candidate candidates[] = {
+    {Model::Sht4x, 0x44},
+    {Model::Sht2x, 0x40},
+    {Model::Sht3x, 0x44},
+    {Model::Sht3x, 0x45},
+    {Model::Shtc1, 0x70}
+};
+
+struct Slot {
+    uint32_t generation = 0;
+    uint8_t candidate = 0;
+};
+
+// Only the sensor worker accesses these slots.
+Slot slots[SOC_I2C_NUM];
+
+bool validController(int controller)
 {
-    node.setAccuracy(SHTSensor::SHT_ACCURACY_MEDIUM); // only supported by SHT3x
-    if (node.readSample())
-    {
-        for (int i = 0; i < SENSOR_NUMBER; i++)
-        {
-            if (!reading.accepts(i)) continue;
-            if (reading.inputs.sensor[i].type == SENSOR_TEMPERATURE)
-            {
-                reading.sample(i, node.getTemperature()); // Temperature
-            }
-            else if (reading.inputs.sensor[i].type == SENSOR_HUMIDITY)
-            {
-                reading.sample(i, node.getHumidity()); // Humidity
-            }
-        }
-        return true;
-    }
-    return false;
+    return controller >= 0 && controller < SOC_I2C_NUM;
 }
 
-} // namespace
-
-InitOutcome initialize(const SensorInputs &inputs, I2cSensorSource source)
+SampleStatus measure(I2cTransaction &tx, Model model, Accuracy accuracy, Sample &sample)
 {
-    if (binding.occupied())
-        return InitOutcome::Attempted;
-    // Match arduino-sht's AUTO_DETECT_SENSORS order. Each explicit type fixes
-    // the library's actual address, so the lease describes every probe.
-    static constexpr struct {
-        SHTSensor::SHTSensorType type;
-        uint8_t address;
-    } candidates[] = {
-        {SHTSensor::SHT4X, 0x44},
-        {SHTSensor::SHT2X, 0x40},
-        {SHTSensor::SHT3X, 0x44},
-        {SHTSensor::SHT3X_ALT, 0x45},
-        {SHTSensor::SHTC1, 0x70}
-    };
-    for (const auto &candidate : candidates) {
+    switch (model) {
+    case Model::Sht4x: return readSht4x(tx, accuracy, sample);
+    case Model::Sht2x: return readSht2x(tx, sample);
+    case Model::Sht3x: return readSht3x(tx, accuracy, sample);
+    case Model::Shtc1: return readShtc1(tx, sample);
+    }
+    return SampleStatus::InvalidData;
+}
+
+bool readMedium(I2cTransaction &tx, Slot &slot, Sample &sample)
+{
+    const auto status = measure(tx, candidates[slot.candidate].model,
+                                Accuracy::Medium, sample);
+    if (status == SampleStatus::TransportFailure)
+        slot.generation = 0;
+    return status == SampleStatus::Succeeded;
+}
+
+// If called by a read request, measure again under the confirmed lease.
+InitOutcome discover(const SensorInputs &inputs, I2cSensorSource source, Slot &slot,
+                     Sample *sample)
+{
+    uint32_t scanGeneration = 0;
+    bool restarted = false;
+    for (uint8_t index = 0; index < sizeof(candidates) / sizeof(candidates[0]);) {
+        const auto &candidate = candidates[index];
         source.address = candidate.address;
-        // The autodetect library waits before each probe. Do not hold a
-        // controller lock while settling.
         delay(40);
-        I2cVendorLease lease(source.device(inputs), sensorI2cTimeoutMs);
-        if (!lease) {
-            // Discovery did not complete. Leave the slot free for an explicit
-            // initialization retry instead of retaining a partial binding.
-            delete sht;
-            sht = nullptr;
-            binding = {};
+        I2cTransaction tx(source.device(inputs), sensorI2cTimeoutMs);
+        const auto generation = tx.generation();
+        if (!generation)
             return InitOutcome::Attempted;
-        }
-        if (!sht) {
-            sht = new (std::nothrow) SHTSensor(candidate.type);
-            if (!sht)
+
+        // An earlier probe result applies only to its controller generation.
+        // Allow one restart from the first candidate, releasing this lease
+        // before settling again.
+        if (scanGeneration && scanGeneration != generation) {
+            if (restarted)
                 return InitOutcome::Attempted;
+            restarted = true;
+            scanGeneration = generation;
+            index = 0;
+            continue;
         }
-        binding.bind(source);
-        sht->mSensorType = candidate.type;
-        if (sht->init(*lease.wire())) {
-            // AUTO_DETECT also confirms the selected type with a second read.
-            binding.ready = sht->readSample();
-            return binding.ready ? InitOutcome::Succeeded : InitOutcome::Failed;
+        scanGeneration = generation;
+
+        Sample confirmation;
+        if (measure(tx, candidate.model, Accuracy::High, confirmation) != SampleStatus::Succeeded) {
+            ++index;
+            continue;
         }
+        if (measure(tx, candidate.model, Accuracy::High, confirmation) != SampleStatus::Succeeded)
+            return InitOutcome::Failed;
+
+        slot = {generation, index};
+        if (sample && !readMedium(tx, slot, *sample))
+            return InitOutcome::Failed;
+        return InitOutcome::Succeeded;
     }
     return InitOutcome::Failed;
 }
 
+} // namespace
+
+void invalidate(int controller)
+{
+    if (validController(controller))
+        slots[controller].generation = 0;
+}
+
+InitOutcome initialize(const SensorInputs &inputs, I2cSensorSource source)
+{
+    if (!validController(source.controller))
+        return InitOutcome::Attempted;
+    auto &slot = slots[source.controller];
+    if (slot.generation) {
+        source.address = candidates[slot.candidate].address;
+        I2cTransaction tx(source.device(inputs), sensorI2cTimeoutMs);
+        const auto generation = tx.generation();
+        if (!generation)
+            return InitOutcome::Attempted;
+        if (generation == slot.generation)
+            return InitOutcome::Succeeded;
+        slot.generation = 0;
+    }
+
+    // Discovery may settle and acquire a different address. The old lease
+    // has already been released even if its generation changed.
+    return discover(inputs, source, slot, nullptr);
+}
+
 bool read(const Reading &reading, I2cSensorSource source)
 {
-    if (!binding.occupied())
+    if (!validController(source.controller))
         return false;
-    source.address = binding.address;
-    if (!binding.matches(source))
+    auto &slot = slots[source.controller];
+    Sample sample;
+    if (slot.generation) {
+        source.address = candidates[slot.candidate].address;
+        I2cTransaction tx(source.device(reading.inputs), sensorI2cTimeoutMs);
+        const auto generation = tx.generation();
+        if (!generation)
+            return false;
+        if (generation != slot.generation)
+            slot.generation = 0;
+        else if (!readMedium(tx, slot, sample))
+            return false;
+    }
+
+    if (!slot.generation &&
+        discover(reading.inputs, source, slot, &sample) != InitOutcome::Succeeded)
         return false;
-    if (!binding.ready)
-        return false;
-    I2cVendorLease lease(source.device(reading.inputs), sensorI2cTimeoutMs);
-    if (!lease)
-        return false;
-    return readSample(reading, *sht);
+    publishTemperatureHumidity(reading, sample.temperature, sample.humidity);
+    return true;
 }
 
 } // namespace fw::sensor::sht

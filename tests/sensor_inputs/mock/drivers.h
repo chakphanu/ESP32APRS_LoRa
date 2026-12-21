@@ -228,31 +228,6 @@ struct Adafruit_INA219 : FixedAllocation {
     float getCurrent_mA() { return measure(1, 0); }
     float getPower_mW() { return measure(2, 0); }
 };
-struct SHTSensor {
-    enum { SHT_ACCURACY_MEDIUM };
-    enum SHTSensorType { SHT4X, SHT2X, SHT3X, SHT3X_ALT, SHTC1 };
-    SHTSensorType mSensorType;
-    explicit SHTSensor(SHTSensorType type) : mSensorType(type) {
-        events.push_back({"sht.new", -1, type, false, millis()});
-    }
-    ~SHTSensor() {
-        events.push_back({"sht.delete", -1, mSensorType, false, millis()});
-    }
-    TwoWire *wire = nullptr;
-    bool init(TwoWire &w) {
-        wire = &w;
-        events.push_back({"sht.probe", wire->bus, mSensorType, wire->mutex.held, millis()});
-        ioPoint("sht.probe", mSensorType);
-        return readSample();
-    }
-    void setAccuracy(int) {}
-    bool readSample() {
-        events.push_back({"sht.read", wire->bus, mSensorType, wire->mutex.held, millis()});
-        return mSensorType == SHT3X_ALT;
-    }
-    float getTemperature() { return 20; }
-    float getHumidity() { return 0; }
-};
 struct MCP342x {
     enum Channel { channel1, channel2, channel3, channel4 };
     enum { oneShot, resolution18, gain1 };

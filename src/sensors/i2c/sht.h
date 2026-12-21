@@ -7,5 +7,6 @@ namespace fw::sensor::sht {
 
 InitOutcome initialize(const SensorInputs &inputs, I2cSensorSource source);
 bool read(const Reading &reading, I2cSensorSource source);
+void invalidate(int controller);
 
 } // namespace fw::sensor::sht
