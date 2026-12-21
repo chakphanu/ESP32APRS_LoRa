@@ -988,6 +988,16 @@ void expectAdcProfile(uint64_t serialMask)
 void factoryProfile(char **argv)
 {
     defaultConfig();
+#ifdef T_BEAM_S3_1W
+    // Check the factory mapping against the schematic, independent of the
+    // aggregate pin mask, which cannot detect swapped signal names.
+    assert(config.rf_type == RF_SX1262 && config.rf_en);
+    assert(config.rf_rx_gpio == 21 && config.rf_tx_gpio == -1);
+    assert(config.rf_dio1_gpio == 1 && config.rf_dio0_gpio == 38);
+    assert(config.rf_reset_gpio == 3 && config.rf_nss_gpio == 15);
+    assert(config.rf_sclk_gpio == 13 && config.rf_miso_gpio == 12 && config.rf_mosi_gpio == 11);
+    assert(config.pwr_gpio == 40 && config.pwr_active);
+#endif
     if (std::strcmp(argv[1], "factory_radio_off") == 0) {
         config.rf_en = false;
 #ifdef RF2

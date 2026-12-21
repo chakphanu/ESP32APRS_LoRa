@@ -1,5 +1,6 @@
 #include "main.h"
 #include "board/pmu_pins.h"
+#include "board/t_beam_1w_pins.h"
 
 
 // Non-ASCII unit labels below are UTF-8 bytes, as stored in the configuration.
@@ -971,19 +972,20 @@ void defaultConfig()
     config.at_cmd_msg = true;
     config.at_cmd_uart = 4;
 #elif defined(T_BEAM_S3_1W)
+    namespace pins = fw::board::tbeam1w;
     config.rf_en = true;
     config.rf_type = RF_SX1262;
     // The RX/TX RF path is switched by the SX1262 DIO2; the module Ctrl pin
     // only powers the RX LNA (HIGH in RX, LOW in TX and idle).
     config.rf_tx_gpio = -1;
-    config.rf_rx_gpio = 21;
-    config.rf_dio1_gpio = 1;
-    config.rf_reset_gpio = 3;
-    config.rf_dio0_gpio = 38; // SX1262 BUSY
-    config.rf_nss_gpio = 15;
-    config.rf_sclk_gpio = 13;
-    config.rf_miso_gpio = 12;
-    config.rf_mosi_gpio = 11;
+    config.rf_rx_gpio = pins::radioLna;
+    config.rf_dio1_gpio = pins::radioDio1;
+    config.rf_reset_gpio = pins::radioReset;
+    config.rf_dio0_gpio = pins::radioBusy; // SX1262 BUSY
+    config.rf_nss_gpio = pins::radioCs;
+    config.rf_sclk_gpio = pins::radioSck;
+    config.rf_miso_gpio = pins::radioMiso;
+    config.rf_mosi_gpio = pins::radioMosi;
     // SX1262 drive level; the module PA adds ~12 dBm (22 dBm -> 32 dBm).
     config.rf_power = 10;
     config.rf_pa = 19;
@@ -1017,7 +1019,7 @@ void defaultConfig()
     config.oled_enable = true;
     config.at_cmd_msg = true;
     config.at_cmd_uart = 4;
-    config.pwr_gpio = 40;
+    config.pwr_gpio = pins::radioPower;
     config.pwr_active = 1;
 #elif defined(HELTEC_V3_GPS)
     config.rf_en = true;

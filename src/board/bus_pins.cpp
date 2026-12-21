@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include "board/bus_pins.h"
 #include "board/analog_pins.h"
+#include "board/t_beam_1w_pins.h"
 #include "board/boot_pin.h"
 #include "bus/i2c.h"
 #include "config.h"
@@ -48,9 +49,12 @@ uint64_t bootAdcExclusions = 0;
 #ifdef T_BEAM_S3_1W
 // Fixed SX1262 module, LNA control, LDO enable and fan connections.
 // The board can power the module even when software RF is disabled.
+namespace pins = fw::board::tbeam1w;
 constexpr uint64_t fixedControlPins =
-    pinBit(1) | pinBit(3) | pinBit(11) | pinBit(12) | pinBit(13) |
-    pinBit(15) | pinBit(21) | pinBit(38) | pinBit(40) | pinBit(41);
+    pinBit(pins::radioDio1) | pinBit(pins::radioReset) | pinBit(pins::radioMosi) |
+    pinBit(pins::radioMiso) | pinBit(pins::radioSck) | pinBit(pins::radioCs) |
+    pinBit(pins::radioLna) | pinBit(pins::radioBusy) | pinBit(pins::radioPower) |
+    pinBit(pins::fanPwm);
 #else
 constexpr uint64_t fixedControlPins = 0;
 #endif
