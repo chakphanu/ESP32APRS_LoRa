@@ -6,6 +6,7 @@
 #include <WiFiClient.h>
 #include "RadioSlot.hpp"
 #include "RadioRx.hpp"
+#include "ModemBits.hpp"
 #include "../../include/radio/rx_info.h"
 #include "../../include/app/statistics.h"
 #include "../../include/board/led.h"
@@ -990,134 +991,6 @@ bool APRS_init2(Configuration *cfg)
     return ret;
 }
 #endif
-
-static inline int G3RUHScramble(uint32_t in, uint32_t *state)
-{
-    int out;
-    out = ((*state >> 16) ^ (*state >> 11) ^ in) & 1;
-    *state = (*state << 1) | (out & 1);
-    return (out);
-}
-
-static inline int G3RUHDescramble(uint32_t in, uint32_t *state)
-{
-    int out;
-    out = ((*state >> 16) ^ (*state >> 11) ^ in) & 1;
-    *state = (*state << 1) | (in & 1);
-    return (out);
-}
-
-void lfsr_scramble(byte *inputArray, byte *outputArray, int length)
-{
-    // Polynomial for 17-bit LFSR: x^17 + x^12 + 1
-    // uint32_t lfsr = 0x1FFFF; // Initial LFSR state (all 1s)
-    // uint32_t lfsr = 0x5F435A95;
-    uint32_t lfsr = 0xFFFFFFFF;
-
-    for (int i = 0; i < length; i++)
-    {
-        byte scrambledByte = 0;
-        // if(i<101) log_d("LFSR[%i:%2x]: %04X",i,inputArray[i],lfsr);
-        //  Process each bit in the current byte
-        for (int bit = 0; bit < 8; bit++)
-        {
-            // Extract the current bit of the input byte
-            int inputBit = (inputArray[i] >> bit) & 0x01;
-
-            byte scrambledBit = (byte)G3RUHScramble(inputBit, &lfsr) & 0x1;
-            // Add the scrambled bit to the scrambled byte
-            scrambledByte |= (scrambledBit << bit);
-        }
-        // Store the scrambled byte in the output array
-        outputArray[i] = scrambledByte;
-    }
-}
-
-void lfsr_descramble(byte *inputArray, byte *outputArray, int length)
-{
-    // Polynomial for 17-bit LFSR: x^17 + x^12 + 1
-    uint32_t lfsr = 0xFFFFFFFF;
-    for (int i = 0; i < length; i++)
-    {
-        byte scrambledByte = 0;
-        // Process each bit in the current byte
-        for (int bit = 0; bit < 8; bit++)
-        {
-            // Extract the current bit of the input byte
-            int inputBit = (inputArray[i] >> bit) & 0x01;
-
-            byte scrambledBit = (byte)G3RUHDescramble(inputBit, &lfsr) & 0x1;
-            // Add the scrambled bit to the scrambled byte
-            scrambledByte |= (scrambledBit << bit);
-        }
-        // Store the scrambled byte in the output array
-        outputArray[i] = scrambledByte;
-    }
-}
-
-// Non-Return-to-Zero Inverted (NRZI) encoding:
-// 0 causes a state transition and 1 does not.
-void NRZIEncode(uint8_t *input_bytes, uint8_t *output_bytes, size_t length)
-{
-    bool state = true;
-    for (size_t i = 0; i < length; i++)
-    {
-        uint8_t input_byte = input_bytes[i];
-        output_bytes[i] = 0;
-
-        for (int j = 0; j < 8; j++)
-        {
-            bool current_bit = (input_byte >> j) & 1;
-            if (!current_bit)
-                state = !state;
-
-            if (state)
-            {
-                output_bytes[i] |= (1 << j);
-            }
-        }
-    }
-}
-
-// Non-Return-to-Zero Inverted (NRZI) decoding.
-void NRZIDecode(uint8_t *input_bytes, uint8_t *output_bytes, size_t length)
-{
-    bool previous_bit = false; // Initial state
-    for (size_t i = 0; i < length; i++)
-    {
-        uint8_t input_byte = input_bytes[i];
-        output_bytes[i] = 0;
-
-        for (int j = 0; j < 8; j++)
-        {
-            bool current_bit = (input_byte >> j) & 1;
-            if (current_bit == previous_bit)
-            {
-                output_bytes[i] |= (1 << j);
-            }
-            previous_bit = current_bit;
-        }
-    }
-}
-
-void flipBit(uint8_t *input_bytes, uint8_t *output_bytes, size_t len)
-{
-    uint8_t bit = 0;
-    for (size_t i = 0; i < len; i++)
-    {
-        uint8_t input_byte = input_bytes[i];
-        uint8_t output_byte = 0;
-        for (int j = 7; j >= 0; j--)
-        {
-            bool current_bit = (input_byte >> j) & 1;
-            if (current_bit)
-            {
-                output_byte |= (0x80 >> j);
-            }
-        }
-        output_bytes[i] = output_byte;
-    }
-}
 
 void printHex(uint8_t *data, size_t len)
 {
