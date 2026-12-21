@@ -21,7 +21,8 @@ for cxx in "${CXX:-g++}" "${CLANGXX:-clang++}"; do
             "$cxx" -std="$std" -Os -fno-exceptions -fno-rtti -Wall -Wextra -Werror $flags \
                 -Imock -I../../include test.cpp "$tmp/owner.o" ../../src/bus/i2c_lifecycle.cpp \
                 -o "$tmp/check"
-            for scenario in normal no_retry_failed no_retry_lost failure external lost overlap disjoint; do
+            for scenario in normal no_retry_failed no_retry_lost failure external lost overlap disjoint \
+                pause_admission pause_busy pause_commit pause_race pause_missing_mutex pause_recovery; do
                 "$tmp/check" "$scenario"
             done
             printf '%s %s %s: passed\n' "$cxx" "$std" "$target"

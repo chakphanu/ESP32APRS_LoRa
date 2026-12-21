@@ -19,7 +19,8 @@ enum class I2cStatus : uint8_t {
     HardwareUnverified,
     BusLost,
     BeginFailed,
-    RecoveryRequired
+    RecoveryRequired,
+    Paused
 };
 
 // Setup only, before any tasks use I2C. The first approved pin pair and
@@ -30,6 +31,33 @@ I2cStatus approveI2c(int controller, bool enabled, int sda, int scl, uint32_t cl
 // Serialized board owner only. Attempt at most one start of the approved
 // mapping per request. The board schedules and limits recovery attempts.
 I2cStatus recoverI2c(int controller, uint32_t timeoutMs);
+// Advisory lifecycle status under a nonblocking lease. Does not observe
+// hardware or start the bus. The board decides when to retry recovery.
+I2cStatus i2cRecoveryStatus(int controller);
+
+// Task-local gate for the power loop. Never holds a controller mutex after
+// construction. A failed pause leaves existing admission unchanged.
+class I2cPause {
+public:
+    I2cPause();
+    ~I2cPause();
+
+    I2cPause(const I2cPause &) = delete;
+    I2cPause &operator=(const I2cPause &) = delete;
+    I2cPause(I2cPause &&) = delete;
+    I2cPause &operator=(I2cPause &&) = delete;
+
+    I2cStatus status() const { return status_; }
+    explicit operator bool() const { return status_ == I2cStatus::Ready; }
+    void commit();
+
+private:
+    I2cStatus status_ = I2cStatus::MutexUnavailable;
+    bool rollback_ = false;
+};
+
+// Only the task that committed the pause may reopen admission.
+bool resumeI2c();
 
 struct I2cOwner;
 
@@ -58,11 +86,17 @@ public:
     uint32_t startupClockHz() const;
 
 private:
+    friend class I2cPause;
+    friend class I2cDevice;
     friend I2cStatus approveI2c(int, bool, int, int, uint32_t);
     friend I2cStatus recoverI2c(int, uint32_t);
+    friend I2cStatus i2cRecoveryStatus(int);
+    enum class Access : uint8_t { Ordinary, Power };
     I2cLease() = default;
-    I2cStatus take(int controller, uint32_t timeoutMs);
-    void acquire(int controller, uint32_t timeoutMs, bool checkPins, int sda, int scl);
+    I2cLease(int controller, uint32_t timeoutMs, Access access);
+    I2cStatus take(int controller, uint32_t timeoutMs, Access access = Access::Ordinary);
+    void acquire(int controller, uint32_t timeoutMs, bool checkPins, int sda, int scl,
+                 Access access = Access::Ordinary);
     void release();
 
     I2cOwner *owner_ = nullptr;

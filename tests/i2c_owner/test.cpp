@@ -14,6 +14,8 @@ using namespace fw::bus;
 
 static_assert(!std::is_copy_constructible_v<I2cLease>);
 static_assert(!std::is_move_constructible_v<I2cLease>);
+static_assert(!std::is_copy_constructible_v<I2cPause>);
+static_assert(!std::is_move_constructible_v<I2cPause>);
 
 namespace {
 enum class BeginResult { Success, Failed, Stopped, WrongBinding, FailedRunning };
@@ -37,6 +39,7 @@ Bus buses[2];
 StaticSemaphore_t *mutexes[TEST_CONTROLLERS]{};
 unsigned mutexCreates = 0;
 bool failCreate = false;
+int failCreateIndex = -1;
 unsigned takes = 0;
 unsigned gives = 0;
 unsigned successfulTakes = 0;
@@ -46,6 +49,7 @@ int taskOne;
 int taskTwo;
 TaskHandle_t task = &taskOne;
 uint32_t now = 0;
+void (*takeHook)(SemaphoreHandle_t, TickType_t) = nullptr;
 
 void checkClean()
 {
@@ -136,6 +140,241 @@ void normal()
     expectLease(0, 0, I2cStatus::Ready);
     assert(buses[0].begins == 1 && buses[0].clockReads == 1 && now == afterStart);
     checkClean();
+}
+
+void pauseAdmission()
+{
+    {
+        I2cPause pause;
+        assert(!pause && pause.status() == I2cStatus::MutexUnavailable);
+        pause.commit();
+        assert(!resumeI2c());
+    }
+    assert(initializeI2cOwners());
+    assert(approveI2c(0, true, 8, 9, 100000) == I2cStatus::Ready);
+    const unsigned observations = buses[0].observations;
+    {
+        I2cPause pause;
+        assert(pause && pause.status() == I2cStatus::Ready);
+        checkClean();
+        const unsigned before = takes;
+        expectLease(0, 500, I2cStatus::Paused);
+        expectRequest(0, true, 8, 9, I2cStatus::Paused);
+        task = &taskTwo;
+        expectLease(0, 500, I2cStatus::Paused);
+        assert(takes == before && buses[0].observations == observations);
+        task = &taskOne;
+    }
+    expectLease(0, 0, I2cStatus::Ready);
+    assert(buses[0].begins == 1);
+    checkClean();
+}
+
+void pauseBusy()
+{
+    assert(initializeI2cOwners());
+    assert(approveI2c(0, true, 8, 9, 100000) == I2cStatus::Ready);
+#if TEST_CONTROLLERS == 2
+    assert(approveI2c(1, true, 6, 7, 100000) == I2cStatus::Ready);
+#endif
+    for (int controller = 0; controller < TEST_CONTROLLERS; ++controller) {
+        {
+            I2cLease inFlight(controller, 0);
+            assert(inFlight);
+            const auto acquired = successfulTakes;
+            {
+                I2cPause nested;
+                assert(!nested && nested.status() == I2cStatus::NestedLease);
+            }
+            assert(successfulTakes == acquired && held == 1);
+            task = &taskTwo;
+            {
+                I2cPause busy;
+                assert(!busy && busy.status() == I2cStatus::Busy);
+                assert(lastWait == 0 && held == 1);
+                assert(!resumeI2c());
+                busy.commit();
+            }
+            if (TEST_CONTROLLERS == 2) {
+                // Rollback opens the first controller if the second is busy.
+                expectLease(1 - controller, 0, I2cStatus::Ready);
+            }
+            task = &taskOne;
+            assert(inFlight && held == 1);
+        }
+        checkClean();
+        I2cPause retry;
+        assert(retry);
+        checkClean();
+    }
+    expectLease(0, 0, I2cStatus::Ready);
+}
+
+void pauseCommit()
+{
+    assert(initializeI2cOwners());
+    assert(approveI2c(0, true, 8, 9, 100000) == I2cStatus::Ready);
+    {
+        I2cPause pause;
+        assert(pause);
+        assert(!resumeI2c());
+        {
+            I2cPause nested;
+            assert(!nested && nested.status() == I2cStatus::NestedLease);
+            nested.commit();
+        }
+        task = &taskTwo;
+        // A different task cannot commit or resume the existing gate.
+        pause.commit();
+        assert(!resumeI2c());
+        {
+            I2cPause other;
+            assert(!other && other.status() == I2cStatus::Paused);
+            other.commit();
+        }
+        task = &taskOne;
+        assert(!resumeI2c());
+        expectLease(0, 0, I2cStatus::Paused);
+    }
+    expectLease(0, 0, I2cStatus::Ready);
+    {
+        I2cPause pause;
+        assert(pause);
+        pause.commit();
+        pause.commit();
+    }
+    checkClean();
+    expectLease(0, 0, I2cStatus::Paused);
+    task = &taskTwo;
+    assert(!resumeI2c());
+    expectLease(0, 0, I2cStatus::Paused);
+    task = &taskOne;
+    assert(resumeI2c());
+    assert(!resumeI2c());
+    expectLease(0, 0, I2cStatus::Ready);
+}
+
+void pauseRace()
+{
+    assert(initializeI2cOwners());
+    assert(approveI2c(0, true, 8, 9, 100000) == I2cStatus::Ready);
+    const auto observations = buses[0].observations;
+    const auto released = gives;
+    // Simulate a waiter preempted before taking its mutex. On its next CPU
+    // slice the power loop has already closed admission and drained the bus.
+    takeHook = [](SemaphoreHandle_t mutex, TickType_t wait) {
+        assert(mutex == mutexes[0] && wait == 50);
+        task = &taskTwo;
+        I2cPause pause;
+        assert(pause);
+        pause.commit();
+        checkClean();
+        task = &taskOne;
+    };
+    expectLease(0, 500, I2cStatus::Paused);
+    assert(gives == released + TEST_CONTROLLERS + 1);
+    assert(buses[0].observations == observations);
+    checkClean();
+    task = &taskTwo;
+    assert(resumeI2c());
+    task = &taskOne;
+    expectLease(0, 0, I2cStatus::Ready);
+
+#if TEST_CONTROLLERS == 2
+    // A new client cannot start on the first bus between the two probes.
+    takeHook = [](SemaphoreHandle_t mutex, TickType_t wait) {
+        assert(mutex == mutexes[0] && wait == 0 && held == 0);
+        takeHook = [](SemaphoreHandle_t second, TickType_t secondWait) {
+            assert(second == mutexes[1] && secondWait == 0 && held == 0);
+            task = &taskTwo;
+            expectLease(0, 500, I2cStatus::Paused);
+            task = &taskOne;
+        };
+    };
+    I2cPause pause;
+    assert(pause && !takeHook);
+    checkClean();
+#endif
+}
+
+void pauseMissingMutex()
+{
+#if TEST_CONTROLLERS == 2
+    failCreateIndex = 1;
+    assert(!initializeI2cOwners());
+    assert(approveI2c(0, true, 8, 9, 100000) == I2cStatus::Ready);
+    {
+        I2cPause pause;
+        assert(!pause && pause.status() == I2cStatus::MutexUnavailable);
+        checkClean();
+    }
+    expectLease(0, 0, I2cStatus::Ready);
+    failCreateIndex = -1;
+    assert(initializeI2cOwners());
+#else
+    assert(initializeI2cOwners());
+#endif
+    // A controller without an approved mapping can still be safely drained.
+    I2cPause pause;
+    assert(pause);
+    checkClean();
+    expectLease(TEST_CONTROLLERS, 0, I2cStatus::Unsupported);
+}
+
+void pauseRecovery()
+{
+    assert(i2cRecoveryStatus(0) == I2cStatus::MutexUnavailable);
+    assert(initializeI2cOwners());
+    assert(i2cRecoveryStatus(TEST_CONTROLLERS) == I2cStatus::Unsupported);
+    assert(i2cRecoveryStatus(0) == I2cStatus::NotApproved);
+    buses[0].result = BeginResult::Failed;
+    assert(approveI2c(0, true, 8, 9, 100000) == I2cStatus::BeginFailed);
+    const auto afterFailure = buses[0].observations;
+    assert(i2cRecoveryStatus(0) == I2cStatus::RecoveryRequired);
+    assert(buses[0].observations == afterFailure);
+    {
+        I2cPause pause;
+        assert(pause);
+        expectLease(0, 0, I2cStatus::Paused);
+        assert(i2cRecoveryStatus(0) == I2cStatus::RecoveryRequired);
+        task = &taskTwo;
+        assert(i2cRecoveryStatus(0) == I2cStatus::Paused);
+        assert(recoverI2c(0, 500) == I2cStatus::Paused);
+        task = &taskOne;
+        assert(approveI2c(0, true, 8, 9, 100000) == I2cStatus::Paused);
+        assert(buses[0].observations == afterFailure);
+        buses[0].result = BeginResult::Success;
+        assert(recoverI2c(0, 0) == I2cStatus::Ready);
+        const auto afterRecovery = buses[0].observations;
+        assert(i2cRecoveryStatus(0) == I2cStatus::Ready);
+        assert(buses[0].observations == afterRecovery);
+        pause.commit();
+    }
+    assert(resumeI2c());
+    // The advisory query reports the recorded status, even after a hardware
+    // loss. A normal lease or an explicit recovery discovers the loss.
+    buses[0].running = false;
+    pins[8] = {};
+    pins[9] = {};
+    const auto beforeLoss = buses[0].observations;
+    assert(i2cRecoveryStatus(0) == I2cStatus::Ready);
+    assert(buses[0].observations == beforeLoss);
+    expectLease(0, 0, I2cStatus::BusLost);
+    assert(i2cRecoveryStatus(0) == I2cStatus::RecoveryRequired);
+    assert(recoverI2c(0, 0) == I2cStatus::Ready);
+    {
+        I2cLease heldLease(0, 0);
+        assert(heldLease);
+        assert(i2cRecoveryStatus(0) == I2cStatus::NestedLease);
+        task = &taskTwo;
+        assert(i2cRecoveryStatus(0) == I2cStatus::Busy && lastWait == 0);
+        task = &taskOne;
+    }
+    pins[8].number = 1;
+    expectLease(0, 0, I2cStatus::HardwareUnverified);
+    const auto observations = buses[0].observations;
+    assert(i2cRecoveryStatus(0) == I2cStatus::HardwareUnverified);
+    assert(buses[0].observations == observations);
 }
 
 void failedLeaseDoesNotStart()
@@ -448,7 +687,7 @@ int8_t perimanGetPinBusNum(uint8_t pin)
 
 SemaphoreHandle_t xSemaphoreCreateMutexStatic(StaticSemaphore_t *storage)
 {
-    if (failCreate)
+    if (failCreate || static_cast<int>(mutexCreates) == failCreateIndex)
         return nullptr;
     assert(mutexCreates < TEST_CONTROLLERS);
     mutexes[mutexCreates++] = storage;
@@ -459,6 +698,11 @@ BaseType_t xSemaphoreTake(SemaphoreHandle_t mutex, TickType_t wait)
     assert(mutex);
     ++takes;
     lastWait = wait;
+    if (takeHook) {
+        auto hook = takeHook;
+        takeHook = nullptr;
+        hook(mutex, wait);
+    }
     if (mutex->holder)
         return pdFALSE;
     mutex->holder = task;
@@ -487,6 +731,18 @@ int main(int argc, char **argv)
     assert(argc == 2);
     if (std::strcmp(argv[1], "normal") == 0)
         normal();
+    else if (std::strcmp(argv[1], "pause_admission") == 0)
+        pauseAdmission();
+    else if (std::strcmp(argv[1], "pause_busy") == 0)
+        pauseBusy();
+    else if (std::strcmp(argv[1], "pause_commit") == 0)
+        pauseCommit();
+    else if (std::strcmp(argv[1], "pause_race") == 0)
+        pauseRace();
+    else if (std::strcmp(argv[1], "pause_missing_mutex") == 0)
+        pauseMissingMutex();
+    else if (std::strcmp(argv[1], "pause_recovery") == 0)
+        pauseRecovery();
     else if (std::strcmp(argv[1], "failure") == 0)
         failure();
     else if (std::strcmp(argv[1], "no_retry_failed") == 0)

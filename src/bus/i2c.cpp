@@ -10,6 +10,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <freertos/task.h>
+#include <atomic>
 #include <cstdlib>
 
 namespace fw::bus {
@@ -38,6 +39,16 @@ I2cOwner owners[] = {
 };
 
 constexpr int controllerCount = sizeof(owners) / sizeof(owners[0]);
+
+std::atomic<TaskHandle_t> pauseOwner{nullptr};
+// Accessed only by the task currently owning the admission gate.
+bool pauseCommitted = false;
+
+bool admissionAllowed(TaskHandle_t task, bool power)
+{
+    const auto pausedBy = pauseOwner.load();
+    return !pausedBy || (power && task == pausedBy);
+}
 
 bool supported(int controller)
 {
@@ -160,6 +171,59 @@ bool initializeI2cOwners()
     return ok;
 }
 
+I2cPause::I2cPause()
+{
+    const auto task = xTaskGetCurrentTaskHandle();
+    if (!task)
+        return;
+
+    TaskHandle_t expected = nullptr;
+    if (!pauseOwner.compare_exchange_strong(expected, task)) {
+        status_ = expected == task ? I2cStatus::NestedLease : I2cStatus::Paused;
+        return;
+    }
+    pauseCommitted = false;
+
+    // Close admission before testing any mutex. Each lease takes and returns
+    // one real mutex, then later acquirers must recheck the closed gate.
+    for (int controller = 0; controller < controllerCount; ++controller) {
+        I2cLease lock;
+        status_ = lock.take(controller, 0, I2cLease::Access::Power);
+        if (status_ != I2cStatus::Ready) {
+            pauseOwner.store(nullptr);
+            return;
+        }
+    }
+    rollback_ = true;
+}
+
+I2cPause::~I2cPause()
+{
+    if (!rollback_)
+        return;
+    if (pauseOwner.load() != xTaskGetCurrentTaskHandle())
+        std::abort();
+    pauseOwner.store(nullptr);
+}
+
+void I2cPause::commit()
+{
+    if (rollback_ && pauseOwner.load() == xTaskGetCurrentTaskHandle()) {
+        pauseCommitted = true;
+        rollback_ = false;
+    }
+}
+
+bool resumeI2c()
+{
+    const auto owner = pauseOwner.load();
+    if (!owner || owner != xTaskGetCurrentTaskHandle() || !pauseCommitted)
+        return false;
+    pauseCommitted = false;
+    pauseOwner.store(nullptr);
+    return true;
+}
+
 I2cStatus approveI2c(int controller, bool enabled, int sda, int scl, uint32_t clockHz)
 {
     if (!enabled)
@@ -196,7 +260,7 @@ I2cStatus approveI2c(int controller, bool enabled, int sda, int scl, uint32_t cl
 I2cStatus recoverI2c(int controller, uint32_t timeoutMs)
 {
     I2cLease lock;
-    const auto taken = lock.take(controller, timeoutMs);
+    const auto taken = lock.take(controller, timeoutMs, I2cLease::Access::Power);
     if (taken != I2cStatus::Ready)
         return taken;
     auto &owner = *lock.owner_;
@@ -205,7 +269,24 @@ I2cStatus recoverI2c(int controller, uint32_t timeoutMs)
     return startApproved(owner);
 }
 
-I2cStatus I2cLease::take(int controller, uint32_t timeoutMs)
+I2cStatus i2cRecoveryStatus(int controller)
+{
+    I2cLease lock;
+    const auto taken = lock.take(controller, 0, I2cLease::Access::Power);
+    if (taken != I2cStatus::Ready)
+        return taken;
+    const auto &owner = *lock.owner_;
+    if (!hasApproval(owner))
+        return I2cStatus::NotApproved;
+    const auto state = owner.lifecycle.state();
+    if (state == I2cState::Ready)
+        return I2cStatus::Ready;
+    if (state == I2cState::Unverified)
+        return I2cStatus::HardwareUnverified;
+    return I2cStatus::RecoveryRequired;
+}
+
+I2cStatus I2cLease::take(int controller, uint32_t timeoutMs, Access access)
 {
     if (!supported(controller))
         return I2cStatus::Unsupported;
@@ -214,18 +295,26 @@ I2cStatus I2cLease::take(int controller, uint32_t timeoutMs)
         return I2cStatus::MutexUnavailable;
 
     const auto task = xTaskGetCurrentTaskHandle();
+    const bool power = access == Access::Power;
+    if (!admissionAllowed(task, power))
+        return I2cStatus::Paused;
     for (const auto &other : owners) {
         if (other.mutex && xSemaphoreGetMutexHolder(other.mutex) == task)
             return I2cStatus::NestedLease;
     }
 
     if (xSemaphoreTake(owner.mutex, pdMS_TO_TICKS(timeoutMs)) != pdTRUE)
-        return I2cStatus::Busy;
+        return admissionAllowed(task, power) ? I2cStatus::Busy : I2cStatus::Paused;
     owner_ = &owner;
+    if (!admissionAllowed(task, power)) {
+        release();
+        return I2cStatus::Paused;
+    }
     return I2cStatus::Ready;
 }
 
-void I2cLease::acquire(int controller, uint32_t timeoutMs, bool checkPins, int sda, int scl)
+void I2cLease::acquire(int controller, uint32_t timeoutMs, bool checkPins, int sda, int scl,
+                       Access access)
 {
     if (!supported(controller)) {
         status_ = I2cStatus::Unsupported;
@@ -235,7 +324,7 @@ void I2cLease::acquire(int controller, uint32_t timeoutMs, bool checkPins, int s
         status_ = I2cStatus::InvalidPins;
         return;
     }
-    status_ = take(controller, timeoutMs);
+    status_ = take(controller, timeoutMs, access);
     if (status_ != I2cStatus::Ready)
         return;
 
@@ -257,6 +346,11 @@ void I2cLease::acquire(int controller, uint32_t timeoutMs, bool checkPins, int s
 I2cLease::I2cLease(int controller, uint32_t timeoutMs)
 {
     acquire(controller, timeoutMs, false, 0, 0);
+}
+
+I2cLease::I2cLease(int controller, uint32_t timeoutMs, Access access)
+{
+    acquire(controller, timeoutMs, false, 0, 0, access);
 }
 
 I2cLease::I2cLease(int controller, uint32_t timeoutMs, bool enabled, int sda, int scl)

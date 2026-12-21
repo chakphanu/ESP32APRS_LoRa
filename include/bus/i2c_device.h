@@ -21,6 +21,15 @@ public:
         return {Mapping::Board, controller, address, -1, -1};
     }
 
+    // Board power device on a rail that remains powered during sleep.
+    // Admission during a pause is reserved for the task that owns the gate.
+    static constexpr I2cDevice power(int controller, int address)
+    {
+        if (!validIdentity(controller, address))
+            return {};
+        return {Mapping::Power, controller, address, -1, -1};
+    }
+
     // Copy a settings snapshot. Each acquisition checks it against the owner.
     static constexpr I2cDevice requested(int controller, int address, bool enabled, int sda, int scl)
     {
@@ -40,7 +49,7 @@ private:
     friend class I2cTransaction;
     friend class I2cVendorLease;
 
-    enum class Mapping : uint8_t { Unbound, Board, Requested, Disabled };
+    enum class Mapping : uint8_t { Unbound, Board, Requested, Disabled, Power };
 
     static constexpr bool representable(int value) { return value >= 0 && value <= INT8_MAX; }
     static constexpr bool validIdentity(int controller, int address)

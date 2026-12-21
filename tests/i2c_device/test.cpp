@@ -336,6 +336,64 @@ void readinessLoss()
     }
     checkClean();
 }
+
+void powerAdmission()
+{
+    const auto pmu = I2cDevice::power(0, 0x34);
+    const auto sameAddress = I2cDevice::approved(0, 0x34);
+    const auto requested = I2cDevice::requested(0, 0x34, true, 8, 9);
+    assert(pmu.isBound());
+    expectRejected(I2cDevice::power(0, 0x78), I2cStatus::Disabled);
+    expectRejected(I2cDevice::power(-1, 0x34), I2cStatus::Disabled);
+    expectRejected(I2cDevice::power(TEST_CONTROLLERS, 0x34), I2cStatus::Unsupported);
+    {
+        I2cVendorLease vendor(pmu, 200);
+        assert(vendor && vendor.wire() == &Wire && vendor.address() == 0x34);
+    }
+    {
+        I2cPause pause;
+        assert(pause);
+        checkClean();
+        expectRejected(sameAddress, I2cStatus::Paused);
+        expectRejected(requested, I2cStatus::Paused);
+        const unsigned before = takes;
+        task = &taskTwo;
+        expectRejected(pmu, I2cStatus::Paused);
+        assert(takes == before);
+        task = &taskOne;
+        {
+            I2cVendorLease vendor(pmu, 200);
+            assert(vendor && vendor.address() == 0x34);
+            expectRejected(pmu, I2cStatus::NestedLease);
+            task = &taskTwo;
+            assert(!vendor && vendor.address() == 0);
+            expectRejected(pmu, I2cStatus::Paused);
+            task = &taskOne;
+        }
+        {
+            I2cTransaction tx(pmu, 0);
+            uint8_t value = 0xC5;
+            assert(tx && tx.writeRegs(0, &value, 1));
+            value = 0;
+            assert(tx.readRegs(0, &value, 1) && value == 0xC5);
+        }
+        checkClean();
+        pause.commit();
+    }
+    expectRejected(sameAddress, I2cStatus::Paused);
+    {
+        I2cVendorLease vendor(pmu, 0);
+        assert(vendor);
+    }
+    assert(resumeI2c());
+    task = &taskTwo;
+    {
+        I2cVendorLease vendor(pmu, 0);
+        assert(vendor);
+    }
+    task = &taskOne;
+    checkClean();
+}
 } // namespace
 
 TwoWire Wire(0);
@@ -464,5 +522,6 @@ int main()
     readFailures();
     vendorAndAddressIsolation();
     readinessLoss();
+    powerAdmission();
     assert(takes == gives);
 }

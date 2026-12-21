@@ -8,6 +8,8 @@ namespace fw::bus {
 
 I2cLease I2cDevice::acquire(uint32_t timeoutMs) const
 {
+    if (mapping_ == Mapping::Power)
+        return I2cLease(controller_, timeoutMs, I2cLease::Access::Power);
     if (mapping_ == Mapping::Board)
         return I2cLease(controller_, timeoutMs);
     return I2cLease(controller_, timeoutMs, mapping_ == Mapping::Requested, sda_, scl_);
