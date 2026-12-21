@@ -7,6 +7,7 @@
 #include "main.h"
 #include "app/tasks.h"
 #include "power_lifecycle.h"
+#include "power_fsm.h"
 #include "board/power.h"
 #include "board/power_state.h"
 #include "board/pmu.h"
@@ -92,10 +93,15 @@ bool readPowerSettings(PowerSettings &settings)
     return true;
 }
 
-enum class Phase { Awake, ParkedA, RestoreA, RestoreB, Starting };
+using fw::power::Event;
+using fw::power::Machine;
+using fw::power::Reason;
+using fw::power::Rule;
+using fw::power::State;
+using fw::fsm::Outcome;
 
 // Owned by loopTask. Maintain the settings used to cut power until restoration.
-Phase phase = Phase::Awake;
+Machine machine(State::Awake, Event::Init, Reason::None, 0);
 PowerSettings parkedSettings{};
 bool retryAdmissionB = false;
 uint32_t lastRetryAttempt = 0;
@@ -104,6 +110,11 @@ bool restoreClockPending = false;
 bool boardPowered = false;
 uint8_t nextBoardRail = 0;
 uint8_t nextPmuRail = 0;
+
+Outcome dispatch(Event event, Reason reason = Reason::None)
+{
+    return machine.dispatch(event, millis(), Rule{reason});
+}
 
 bool controlChanged(const PowerControl &a, const PowerControl &b)
 {
@@ -132,7 +143,8 @@ void startMissingTasks()
     if (!taskSensorHandle)
         startSensorTask();
     lastRetryAttempt = millis();
-    phase = tasksMissing() ? Phase::Starting : Phase::Awake;
+    machine.dispatch(Event::WorkerStartResult, lastRetryAttempt,
+                     Rule{tasksMissing() ? Reason::CreateFailed : Reason::None});
 }
 
 void disablePmuRails(bool disableGnss)
@@ -169,16 +181,16 @@ bool enablePmuRails()
     return true;
 }
 
-bool restoreClock()
+Reason restoreClock()
 {
     if (!restoreClockPending)
-        return true;
+        return Reason::None;
 
     const RadioRestoreGuard guard;
     if (!guard)
-        return false;
+        return Reason::ClockBusy;
 
-    if (phase == Phase::RestoreA)
+    if (machine.state() == State::RestoreA)
         setCpuFrequencyMhz(160);
     else
     {
@@ -189,34 +201,40 @@ bool restoreClock()
 #endif
     }
     restoreClockPending = false;
-    return true;
+    return Reason::None;
 }
 
-bool restoreBoardPower(const PowerSettings &current)
+Reason restoreBoardPower(const PowerSettings &current)
 {
     if (boardPowered)
-        return true;
+        return Reason::None;
 
     if (!RestoreBoardRails(nextBoardRail))
-        return false;
+        return Reason::BoardRailFailed;
 
     {
         // A radio transaction could have started while awaiting the PMU.
         const RadioRestoreGuard guard;
         if (!guard)
-            return false;
+            return Reason::GpioBusy;
         PowerOnGPIO(parkedSettings.control);
     }
     PowerOnDisplay(current.brightness);
     boardPowered = true;
-    return true;
+    return Reason::None;
 }
 
 void restorePower(const PowerSettings &current)
 {
-    if (lowBatteryCut() || !restoreClock() || !restoreBoardPower(current) || !enablePmuRails())
+    Reason reason = lowBatteryCut() ? Reason::BatteryCut : restoreClock();
+    if (reason == Reason::None)
+        reason = restoreBoardPower(current);
+    if (reason == Reason::None && !enablePmuRails())
+        reason = Reason::PmuRailFailed;
+    if (reason != Reason::None)
     {
         lastRetryAttempt = millis();
+        machine.dispatch(Event::RestoreResult, lastRetryAttempt, Rule{reason});
         return;
     }
     delay(100);
@@ -226,20 +244,17 @@ void restorePower(const PowerSettings &current)
     save_mode = false;
     save_act = false;
     retryAdmissionB = false;
-    if (phase == Phase::RestoreA)
-    {
-        if (taskSensorHandle)
-            vTaskResume(taskSensorHandle);
-        phase = Phase::Awake;
-    }
-    else
+    if (machine.state() == State::RestoreA && taskSensorHandle)
+        vTaskResume(taskSensorHandle);
+    dispatch(Event::RestoreResult);
+    if (machine.state() == State::Starting)
         startMissingTasks();
 }
 
-void beginRestore(const PowerSettings &entered, const PowerSettings &current)
+void beginRestore(Event event, const PowerSettings &current)
 {
-    parkedSettings = entered;
-    phase = entered.mode == MODE_A ? Phase::RestoreA : Phase::RestoreB;
+    if (dispatch(event) != Outcome::Changed)
+        return;
     restoreClockPending = true;
     boardPowered = false;
     nextBoardRail = 0;
@@ -259,8 +274,9 @@ void deferWhileCharging(const PowerSettings &settings)
 
 void enterA(const PowerSettings &settings)
 {
+    if (dispatch(Event::EnterA) != Outcome::Changed)
+        return;
     parkedSettings = settings;
-    phase = Phase::ParkedA;
     save_mode = true;
     log_d("System to save mode A %d Sec", settings.sleepSeconds);
     StandByTick = millis() + (settings.sleepSeconds * 1000UL);
@@ -272,51 +288,36 @@ void enterA(const PowerSettings &settings)
     delay(100);
 }
 
-bool sleepB(PowerSettings &settings)
+Reason sleepB(PowerSettings &settings)
 {
     // Keep the existing socket/task and settings rollback order.
     const fw::settings::Pause pause;
     if (!pause)
-    {
-        retryAdmissionB = true;
-        return false;
-    }
+        return Reason::PauseBusy;
     // Pause can wait for a writer. Recheck before stopping either task.
     if (!readPowerSettings(settings))
-    {
-        retryAdmissionB = true;
-        return false;
-    }
+        return Reason::SettingsBusy;
     if (!settings.enabled || settings.mode != MODE_B)
-    {
-        retryAdmissionB = false;
-        return false;
-    }
+        return Reason::ConfigChanged;
     if (!txIdle())
-    {
-        retryAdmissionB = true;
-        return false;
-    }
+        return Reason::TxBusy;
     if (taskNetworkHandle && !networkIdle.exchange(false))
-    {
-        retryAdmissionB = true;
-        return false;
-    }
+        return Reason::NetworkBusy;
     // The manual Wi-Fi button owns a suspended task. The idle claim also
     // excludes ordinary network work, which waits here only on finite delays.
     if (taskNetworkHandle && eTaskGetState(taskNetworkHandle) == eSuspended)
     {
         networkIdle = true;
-        retryAdmissionB = true;
-        return false;
+        return Reason::ManualSuspend;
     }
     if (!aprsClient.stopNetworkTask(taskNetworkHandle))
     {
         networkIdle = taskNetworkHandle != nullptr;
-        retryAdmissionB = true;
-        return false;
+        return Reason::SocketBusy;
     }
 
+    parkedSettings = settings;
+    dispatch(Event::EnterB);
     save_mode = true;
     log_d("System to light sleep Mode B %d Sec", settings.sleepSeconds);
     StandByTick = millis() + (settings.sleepSeconds * 1000UL);
@@ -350,14 +351,18 @@ bool sleepB(PowerSettings &settings)
     esp_sleep_enable_timer_wakeup((uint64_t)settings.sleepSeconds * uS_TO_S_FACTOR);
     esp_sleep_enable_gpio_wakeup();
     esp_light_sleep_start();
-    return true;
+    return Reason::None;
 }
 
 void sleepC(const PowerSettings &settings)
 {
     const fw::settings::Pause pause;
     if (!pause)
+    {
+        dispatch(Event::EnterC, Reason::PauseBusy);
         return;
+    }
+    dispatch(Event::EnterC);
     log_d("System to SLEEP Mode %d Sec", settings.sleepSeconds);
     PowerOff(settings.control);
     radioSleep();
@@ -383,20 +388,28 @@ void sleepC(const PowerSettings &settings)
 
 } // namespace
 
+fw::power::Snapshot fw::power::lifecycleSnapshot()
+{
+    return machine.snapshot();
+}
+
 void servicePowerLifecycle()
 {
     const bool batteryCut = lowBatteryCut();
 
-    if (phase == Phase::ParkedA)
+    if (machine.state() == State::ParkedA)
     {
         if (batteryCut)
+        {
+            dispatch(Event::WakeCheckA, Reason::BatteryCut);
             return;
+        }
         PowerSettings current = parkedSettings;
         const bool read = readPowerSettings(current);
         if (read && (!current.enabled || current.mode != MODE_A ||
                      controlChanged(current.control, parkedSettings.control)))
         {
-            beginRestore(parkedSettings, current);
+            beginRestore(Event::ForceA, current);
             return;
         }
 
@@ -405,15 +418,22 @@ void servicePowerLifecycle()
             timeSleep = millis() + 1000;
             if (read)
                 deferWhileCharging(current);
-            if (((millis() > StandByTick) || save_act) && txIdle())
-                beginRestore(parkedSettings, current);
+            if ((millis() > StandByTick) || save_act)
+            {
+                if (txIdle())
+                    beginRestore(Event::WakeCheckA, current);
+                else
+                    dispatch(Event::WakeCheckA, Reason::TxBusy);
+            }
         }
         return;
     }
 
-    if (phase == Phase::RestoreA || phase == Phase::RestoreB)
+    if (machine.state() == State::RestoreA || machine.state() == State::RestoreB)
     {
-        if (!batteryCut && uint32_t(millis() - lastRetryAttempt) >= retryMs)
+        if (batteryCut)
+            dispatch(Event::RestoreResult, Reason::BatteryCut);
+        else if (uint32_t(millis() - lastRetryAttempt) >= retryMs)
         {
             PowerSettings current = parkedSettings;
             readPowerSettings(current);
@@ -426,10 +446,10 @@ void servicePowerLifecycle()
     // A non-null handle can be manually suspended, so leave it alone.
     if (!batteryCut && tasksMissing())
     {
-        if (phase == Phase::Awake)
+        if (machine.state() == State::Awake)
         {
             lastRetryAttempt = millis();
-            phase = Phase::Starting;
+            machine.dispatch(Event::WorkersMissing, lastRetryAttempt, Rule{});
         }
         if (pwr_status && uint32_t(millis() - lastRetryAttempt) >= retryMs)
             startMissingTasks();
@@ -442,7 +462,10 @@ void servicePowerLifecycle()
 
     PowerSettings settings;
     if (!readPowerSettings(settings))
+    {
+        dispatch(Event::SleepCheck, Reason::SettingsBusy);
         return;
+    }
 
     if (!settings.enabled || settings.mode != MODE_B)
         retryAdmissionB = false;
@@ -451,25 +474,46 @@ void servicePowerLifecycle()
 
     if (settings.mode == MODE_A || settings.mode == MODE_B)
     {
+        const Event entry = settings.mode == MODE_A ? Event::EnterA : Event::EnterB;
         if (batteryCut)
+        {
+            dispatch(entry, Reason::BatteryCut);
             return;
+        }
         deferWhileCharging(settings);
-        if (!((millis() > StandByTick) || save_act || retryAdmissionB) || !txIdle())
+        if (!((millis() > StandByTick) || save_act || retryAdmissionB))
             return;
+        if (!txIdle())
+        {
+            dispatch(entry, Reason::TxBusy);
+            return;
+        }
 
         save_act = false;
         if (settings.mode == MODE_A)
             enterA(settings);
-        else if (sleepB(settings))
+        else
         {
+            const Reason reason = sleepB(settings);
+            if (reason != Reason::None)
+            {
+                retryAdmissionB = reason != Reason::ConfigChanged;
+                dispatch(Event::EnterB, reason);
+                return;
+            }
             PowerSettings current = settings;
             readPowerSettings(current);
-            beginRestore(settings, current);
+            beginRestore(Event::WakeB, current);
         }
     }
     else if (settings.mode == MODE_C)
     {
-        if ((Sleep_Activate == ACTIVATE_OFF) && (millis() > StandByTick) && txIdle())
-            sleepC(settings);
+        if ((Sleep_Activate == ACTIVATE_OFF) && (millis() > StandByTick))
+        {
+            if (txIdle())
+                sleepC(settings);
+            else
+                dispatch(Event::EnterC, Reason::TxBusy);
+        }
     }
 }

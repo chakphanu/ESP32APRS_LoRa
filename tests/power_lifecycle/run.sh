@@ -4,9 +4,16 @@ cd "$(dirname "$0")"
 source=${SOURCE_ROOT:-../..}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-passes="normal_a normal_b normal_c pause network socket manual_a manual_b b_wifi_disabled manual_retry boot_retry pins_a pins_b pin_undefined force_pending wake_pending busy_read retry_admission buoy_low buoy_low_c buoy_low_c_missing buoy_low_retry buoy_low_b_return buoy_low_c_starting light_error"
+passes="normal_a normal_b normal_c pause network socket manual_a manual_b b_wifi_disabled manual_retry boot_retry pins_a pins_b pin_undefined force_pending wake_pending busy_read retry_admission buoy_low buoy_low_c buoy_low_c_missing buoy_low_retry buoy_low_b_return buoy_low_c_starting light_error strict_timers retry_b_activity revalidate_read revalidate_tx revalidate_mode revalidate_off"
 regressions="a_to_b a_to_c a_to_off b_to_a b_to_c b_to_off inet charging time_sleep restart_network restart_sensor restart_both rail_a rail_b rail_fail_a rail_fail_b radio_a_hal radio_b_hal radio_a_fifo radio_b_fifo_error radio_b_rf2_disabled radio_rail_retry board_rail_contention board_rail_failure"
 failed=0
+fsm_flags=
+if [ -f "$source/src/app/power_fsm.h" ]; then
+    fsm_flags=-DPOWER_FSM_TEST
+    "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror \
+        -I"$source/include" -I"$source/src" fsm_test.cpp -o "$tmp/fsm"
+    "$tmp/fsm"
+fi
 for board in supreme one_watt c3 buoy; do
     case "$board" in
         supreme) flags="-D__XTENSA__ -DT_BEAM_S3_SUPREME -DSOC_PM_SUPPORT_RTC_SLOW_MEM_PD=1" ;;
@@ -15,7 +22,7 @@ for board in supreme one_watt c3 buoy; do
         buoy) flags="-U__XTENSA__ -DBUOY" ;;
     esac
     echo "BOARD $board"
-    "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror $flags \
+    "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror $flags $fsm_flags \
         -DVERSION='"1.0"' -DVERSION_BUILD='"x"' \
         -Imock -I"$source/include" -I"$source/src" \
         "$source/src/app/power_lifecycle.cpp" "$source/src/app/task_lifecycle.cpp" \
