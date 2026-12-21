@@ -1,6 +1,8 @@
 #pragma once
 
-#if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
+#include "board/pmu_profile.h"
+
+#if FW_BOARD_HAS_AXP2101
 #include <XPowersLib.h>
 extern XPowersAXP2101 PMU;
 #endif

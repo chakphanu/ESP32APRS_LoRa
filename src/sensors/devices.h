@@ -36,8 +36,8 @@ private:
 uint16_t measurementTargets(const SensorInputs &inputs, int trigger);
 // Other triggers blocked by a failed request for the same physical source.
 uint16_t sharedRetryTriggers(const SensorInputs &inputs, int trigger);
-// Narrow ADC recipients to due rows and remember them for this scan, even
-// when a new deadline wraps. Other device families retain their fanout.
+// Narrow ADC and AXP2101 recipients to due rows and remember them for
+// this scan, even when a new deadline wraps. Other families retain fanout.
 uint16_t measurementTargets(const SensorInputs &inputs, int trigger, const SensorCore &core,
                             uint32_t scanMs, uint16_t &coveredRows);
 // Offset in an M701 or M702 response, or -1 for an unsupported measurement.

@@ -226,6 +226,26 @@ void satelliteGroups()
 
 void batteryGroups()
 {
+#if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
+    // Only enabled SYS_BAT voltage and percentage rows can trigger or receive.
+    auto mixed = uniform(PORT_BATTERY, SENSOR_BAT_VOLTAGE);
+    mixed.sensor[0].type = SENSOR_BAT_PERCENT;
+    mixed.sensor[1].type = SENSOR_BAT_PERCENT;
+    mixed.sensor[1].enable = false;
+    mixed.sensor[2].port = PORT_UART0;
+    mixed.sensor[3].type = SENSOR_NONE;
+    mixed.sensor[4].address = UINT16_MAX;
+    mixed.sensor[5].type = SENSOR_BAT_PERCENT;
+    mixed.sensor[5].address = 0x35;
+    expect(mixed, 0, 0x3f1);
+    expect(mixed, 4, 0x3f1);
+    expect(mixed, 5, 0x3f1);
+    expect(mixed, 1, 0);
+    expect(mixed, 3, 0);
+    for (uint16_t type = SENSOR_NONE; type <= SENSOR_BAT_PERCENT; ++type)
+        expect(uniform(PORT_BATTERY, type), 9,
+               type == SENSOR_BAT_VOLTAGE || type == SENSOR_BAT_PERCENT ? 0x3ff : 0);
+#else
     auto inputs = uniform(PORT_BATTERY, SENSOR_BAT_VOLTAGE);
     inputs.sensor[0].type = SENSOR_NONE;
     for (int row = 1; row < SENSOR_NUMBER; ++row)
@@ -263,6 +283,7 @@ void batteryGroups()
 #endif
         expect(uniform(PORT_BATTERY, type), 9, expected);
     }
+#endif
 }
 
 void invalidInputs()

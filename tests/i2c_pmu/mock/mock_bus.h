@@ -20,6 +20,8 @@ extern unsigned probes;
 extern unsigned pmuCalls;
 extern unsigned voltageReads;
 extern unsigned percentReads;
+extern unsigned takeAttempts[2];
+extern uint32_t nowMs;
 extern bool otherTask;
 extern void (*probeHook)();
 extern void (*delayHook)(unsigned long ms);

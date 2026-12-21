@@ -1,7 +1,8 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-source=${SOURCE_ROOT:-../..}
+source=$(realpath "${SOURCE_ROOT:-../..}")
+fixture=$PWD
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 flags="-DESP_IDF_VERSION=50302 -DSOC_I2C_NUM=2 -DSOC_HP_I2C_NUM=2 -DNAWS4 -DST7735_LED_K_Pin=8"
@@ -21,14 +22,27 @@ done
     -c "$source/src/board/battery_state.cpp" -o "$tmp/battery_state.o"
 for board in T_BEAM_S3_SUPREME T_BEAM_S3_BPF TTGO_T_Beam_V1_2; do
     flags="-DESP_IDF_VERSION=50302 -DSOC_I2C_NUM=2 -DSOC_HP_I2C_NUM=2 -D$board"
-    "${CXX:-g++}" -std=c++17 -Os -Wall -Wextra -Werror $flags \
+    # Compile the sensor sources against their real public headers. The
+    # board power fixture has a minimal sensor.h for lifecycle-only tests.
+    mkdir -p "$tmp/sensor"
+    (
+        cd "$tmp/sensor"
+        "${CXX:-g++}" -std=c++17 -Os -Wall -Wextra -Werror $flags -ffunction-sections -fdata-sections \
+            -I"$source/include" -I"$source/src/sensors" -I"$fixture/mock" -I"$fixture/../i2c_device/mock" \
+            -I"$fixture/../i2c_owner/mock" -I"$fixture/../power_lifecycle/mock" \
+            -c "$fixture/sensor_test.cpp" "$source/src/sensors/sensor.cpp" "$source/src/sensors/i2c/axp2101.cpp" \
+            "$source/src/sensors/binding.cpp" "$source/src/sensors/core.cpp" "$source/src/sensors/rows.cpp" \
+            "$source/src/sensors/modbus/"*.cpp
+    )
+    "${CXX:-g++}" -std=c++17 -Os -Wall -Wextra -Werror $flags -ffunction-sections -fdata-sections -Wl,--gc-sections \
         -Imock -I../i2c_device/mock -I../i2c_owner/mock -I../power_lifecycle/mock -I"$source/include" \
-        test.cpp mock_bus.cpp "$source/src/board/battery.cpp" "$tmp/battery_state.o" \
+        test.cpp mock_bus.cpp "$source/src/board/battery.cpp" "$tmp/battery_state.o" "$tmp/sensor/"*.o \
         "$source/src/board/power.cpp" "$source/src/board/pmu_bus.cpp" "$source/src/bus/i2c.cpp" \
         "$source/src/bus/i2c_lifecycle.cpp" "$source/src/bus/i2c_device.cpp" -o "$tmp/pmu"
     "$tmp/pmu"
     "$tmp/pmu" failed_approval
     "$tmp/pmu" missing_chip
+    "$tmp/pmu" sensor
 done
 "${CXX:-g++}" -std=c++17 -Os -Wall -Wextra -Werror -DTTGO_T_Beam_S3_SUPREME_V3 \
     -I"$source/include" legacy_test.cpp "$source/src/board/pmu_bus.cpp" -o "$tmp/legacy"

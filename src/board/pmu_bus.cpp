@@ -1,6 +1,6 @@
 #include "board/pmu_bus.h"
 
-#if defined(NAWS4) || defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
+#if defined(NAWS4) || FW_BOARD_HAS_AXP2101
 #include "board/pmu.h"
 #include "pmu_pins.h"
 

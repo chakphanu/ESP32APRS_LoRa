@@ -25,6 +25,8 @@ unsigned test::probes = 0;
 unsigned test::pmuCalls = 0;
 unsigned test::voltageReads = 0;
 unsigned test::percentReads = 0;
+unsigned test::takeAttempts[2]{};
+uint32_t test::nowMs = 0;
 bool test::otherTask = false;
 void (*test::probeHook)() = nullptr;
 void (*test::delayHook)(unsigned long) = nullptr;
@@ -121,6 +123,8 @@ SemaphoreHandle_t xSemaphoreCreateMutexStatic(StaticSemaphore_t *storage)
 }
 BaseType_t xSemaphoreTake(SemaphoreHandle_t mutex, TickType_t)
 {
+    assert(mutex == mutexes[0] || mutex == mutexes[1]);
+    ++takeAttempts[mutex == mutexes[0] ? 0 : 1];
     if (mutex->holder)
         return pdFALSE;
     mutex->holder = xTaskGetCurrentTaskHandle();
@@ -134,7 +138,7 @@ BaseType_t xSemaphoreGive(SemaphoreHandle_t mutex)
 }
 TaskHandle_t xSemaphoreGetMutexHolder(SemaphoreHandle_t mutex) { return mutex->holder; }
 TaskHandle_t xTaskGetCurrentTaskHandle() { return otherTask ? &taskTwo : &taskOne; }
-uint32_t millis() { return 0; }
+uint32_t millis() { return test::nowMs; }
 void delay(unsigned long ms)
 {
     checkClean();

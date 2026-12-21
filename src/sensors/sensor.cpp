@@ -12,6 +12,7 @@
 #include "devices.h"
 #include "adc.h"
 #include "local_inputs.h"
+#include "i2c/axp2101.h"
 #include "board/adc.h"
 #include <Arduino.h>
 
@@ -65,7 +66,11 @@ bool fw::sensor::readDevice(const Reading &reading)
     case PORT_SAT_HDOP:
         return readGnss(reading);
     case PORT_BATTERY:
+#if FW_BOARD_HAS_AXP2101
+        return readAxp2101Battery(reading);
+#else
         return readBattery(reading);
+#endif
     case PORT_CPU_TEMP:
         return readCpuTemperature(reading);
     case PORT_CNT_0:

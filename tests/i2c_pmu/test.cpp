@@ -93,6 +93,9 @@ static void checkBattery()
     test::checkClean();
 }
 
+void checkSensorOffline();
+void checkSensor(unsigned controller);
+
 static bool failedApproval;
 static void checkStoppedBoot(unsigned long ms)
 {
@@ -110,7 +113,10 @@ int main(int argc, char **argv)
     assert(!fw::board::pmuOnline());
     assert(!fw::board::readPmuBattery(nullptr, nullptr));
 
-    if (argc > 1)
+    const bool sensor = argc > 1 && std::strcmp(argv[1], "sensor") == 0;
+    if (sensor)
+        checkSensorOffline();
+    else if (argc > 1)
     {
         failedApproval = std::strcmp(argv[1], "failed_approval") == 0;
         test::buses[controller].failBegin = failedApproval;
@@ -129,6 +135,9 @@ int main(int argc, char **argv)
     assert(test::buses[controller].repeatedBegins == 1);
     assert(test::buses[1 - controller].starts == 0 && test::delays.empty());
     test::checkClean();
-    checkBattery();
+    if (sensor)
+        checkSensor(controller);
+    else
+        checkBattery();
     puts("PMU profile and battery lease passed");
 }

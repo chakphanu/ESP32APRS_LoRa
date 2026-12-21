@@ -183,10 +183,22 @@ I2cLease::~I2cLease() { release(); }
 }
 namespace fw::board {
 bool readPmuBattery(uint16_t *millivolts, int *percent) {
-    fw::bus::I2cVendorLease lease(fw::bus::I2cDevice::approved(1, 0x34), 500);
+#if defined(T_BEAM_S3_BPF)
+    constexpr int controller = 0;
+#else
+    constexpr int controller = 1;
+#endif
+    fw::bus::I2cVendorLease lease(fw::bus::I2cDevice::power(controller, 0x34), 500);
     if (!lease) return false;
-    if (millivolts) *millivolts = 4000;
-    if (percent) *percent = 80;
+    const auto &wire = *lease.wire();
+    if (millivolts) {
+        events.push_back({"pmu.mv", wire.bus, 4000, wire.mutex.held, millis()});
+        *millivolts = 4000;
+    }
+    if (percent) {
+        events.push_back({"pmu.pct", wire.bus, 80, wire.mutex.held, millis()});
+        *percent = 80;
+    }
     return true;
 }
 }
@@ -1546,6 +1558,56 @@ int main(int argc, char **argv) {
         config.sensor[0].type = SENSOR_TEMPERATURE;
         initialize(true);
         ok = !sampleRow(0) && count("si.begin") == 0 && count("si.read") == 0;
+    } else if (test == "axp_cadence" || test == "axp_scan_wrap") {
+        setupRow(0, PORT_BATTERY, 0, 5);
+        config.sensor[0].type = SENSOR_BAT_VOLTAGE;
+        setupRow(1, PORT_BATTERY, 0x35, 60);
+        config.sensor[1].type = SENSOR_BAT_PERCENT;
+        setupRow(2, PORT_BATTERY, UINT16_MAX, 5);
+        config.sensor[2].type = SENSOR_BAT_VOLTAGE;
+        config.sensor[2].eqns[1] = 2;
+        setupRow(3, PORT_BATTERY, 0, 5);
+        config.sensor[3].type = SENSOR_BAT_PERCENT;
+        config.sensor[3].enable = false;
+        setupRow(4, PORT_UART0, 0, 5);
+        config.sensor[4].type = SENSOR_BAT_PERCENT;
+        setupRow(5, PORT_BATTERY, 0, 5);
+        VBat = 3.25F;
+        VBat_Flag = true;
+
+        const bool wrap = test == "axp_scan_wrap";
+        if (wrap) {
+            delay_hook = [] {
+                if (millis() == 11200) {
+                    now_ms = UINT32_MAX - 500;
+                    stop_ms = UINT32_MAX - 400;
+                }
+            };
+        }
+#if defined(T_BEAM_S3_BPF)
+        constexpr int controller = 0;
+#else
+        constexpr int controller = 1;
+#endif
+        const unsigned long first = wrap ? UINT32_MAX - 500 : 11200;
+        const unsigned long last = wrap ? first : 26500;
+        const int reads = wrap ? 1 : 4;
+        ok = workerFor(28000) && count("take", controller, 500) == reads &&
+             count("pmu.mv", controller) == reads && count("pmu.pct", controller) == 1 &&
+             count("take", 1 - controller, 500) == 0 && !unlocked("pmu.mv") && !unlocked("pmu.pct") &&
+             sen[0].visable && sen[0].sample == 4 && sen[0].timeSample == last &&
+             sen[1].visable && sen[1].sample == 80 && sen[1].timeSample == first &&
+             sen[1].timeTick == static_cast<uint32_t>(first + 60000) &&
+             sen[2].visable && sen[2].sample == 8 && sen[2].timeSample == last &&
+             !sen[3].visable && !sen[4].visable && !sen[5].visable &&
+             VBat == 3.25F && VBat_Flag && !ioUnderSettings;
+    } else if (test == "axp_unsupported_profile") {
+        setupRow(0, PORT_BATTERY, 0, 5);
+        config.sensor[0].type = SENSOR_BAT_VOLTAGE;
+        setupRow(1, PORT_BATTERY, 0, 60);
+        config.sensor[1].type = SENSOR_BAT_PERCENT;
+        ok = workerFor(11800) && !count("take") && !count("pmu.mv") &&
+             !count("pmu.pct") && !sen[0].visable && !sen[1].visable;
     } else if (test == "pmu_busy") {
         setupRow(0, PORT_BATTERY, 0, 1);
         config.sensor[0].type = SENSOR_BAT_VOLTAGE;

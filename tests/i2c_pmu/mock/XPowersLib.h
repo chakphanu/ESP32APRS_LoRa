@@ -41,6 +41,8 @@ struct MockPmu {
     int failedRegister = -1;
     int failedDisableRail = -1;
     unsigned beginCalls = 0;
+    uint16_t batteryMillivolts = 3950;
+    int batteryPercent = 72;
     int address = -1;
     TwoWire *wire = nullptr;
 
@@ -74,8 +76,8 @@ struct MockPmu {
         if (test::railHook) test::railHook(rail, false);
         return static_cast<int>(rail) != failedDisableRail;
     }
-    uint16_t getBattVoltage() { check(); ++test::voltageReads; return 3950; }
-    int getBatteryPercent() { check(); ++test::percentReads; return 72; }
+    uint16_t getBattVoltage() { check(); ++test::voltageReads; return batteryMillivolts; }
+    int getBatteryPercent() { check(); ++test::percentReads; return batteryPercent; }
     bool clearIrqStatus() { check(); return true; }
     bool disableALDO1() { return disableRail(3); }
     bool disableALDO2() { return disableRail(4); }

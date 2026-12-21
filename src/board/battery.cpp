@@ -36,7 +36,7 @@ static_assert(batteryShutdown(3.3F) == BatteryShutdown::None, "Power off thresho
 
 void serviceBattery()
 {
-#if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
+#if FW_BOARD_HAS_AXP2101
     fw::board::beginBatteryMaintenance(true);
     uint16_t millivolts;
     if (fw::board::readPmuBattery(&millivolts, nullptr))

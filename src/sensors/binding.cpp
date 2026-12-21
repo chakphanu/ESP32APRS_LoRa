@@ -1,5 +1,6 @@
 #include "devices.h"
 #include "modbus.h"
+#include "i2c/axp2101.h"
 
 namespace fw::sensor {
 
@@ -13,6 +14,7 @@ int modbusResponseRegister(uint8_t port, uint16_t type)
 
 namespace {
 
+#if !FW_BOARD_HAS_AXP2101
 bool batteryTarget(const SensorInfo &row)
 {
 #if defined(TTGO_T_Beam_S3_SUPREME_V3)
@@ -27,12 +29,19 @@ bool batteryTarget(const SensorInfo &row)
     return false;
 #endif
 }
+#endif
 
 bool groupedTarget(const SensorInfo &trigger, const SensorInfo &row)
 {
-    // Battery updates historically include disabled rows.
     if (trigger.port == PORT_BATTERY)
+    {
+#if FW_BOARD_HAS_AXP2101
+        return axp2101BatteryRow(trigger) && axp2101BatteryRow(row);
+#else
+        // Legacy battery updates historically include disabled rows.
         return batteryTarget(row);
+#endif
+    }
     if (!row.enable)
         return false;
 
@@ -122,7 +131,11 @@ uint16_t measurementTargets(const SensorInputs &inputs, int trigger, const Senso
                             uint32_t scanMs, uint16_t &coveredRows)
 {
     uint16_t targets = measurementTargets(inputs, trigger);
-    if (trigger < 0 || trigger >= SENSOR_NUMBER || inputs.sensor[trigger].port != PORT_ADC)
+    if (trigger < 0 || trigger >= SENSOR_NUMBER)
+        return targets;
+    const auto port = inputs.sensor[trigger].port;
+    const bool dueGroup = port == PORT_ADC || (FW_BOARD_HAS_AXP2101 && port == PORT_BATTERY);
+    if (!dueGroup)
         return targets;
 
     targets &= ~coveredRows;
