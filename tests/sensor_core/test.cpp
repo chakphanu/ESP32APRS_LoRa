@@ -319,10 +319,14 @@ void coupledRetries()
     assert(f.core.issueRead(1, now, bit(0), now, read));
     Ticket stale = read;
     ++stale.generation;
+    assert(f.core.canApply(read, 0) && !f.core.canApply(stale, 0));
+    assert(!f.core.canApply(read, -1) && !f.core.canApply(read, SENSOR_NUMBER));
+    assert(!f.core.canApply(read, 1));
     assert(!f.core.fail(stale, 0, now, bit(0) | bit(1)));
     assert(!f.core.fail(read, 0, now, bit(4)));
     assert(!f.core.fail(read, 0, now, UINT16_MAX));
     assert(f.core.fail(read, 0, now, bit(0) | bit(1) | bit(2)));
+    assert(!f.core.canApply(read, 0));
     assert(!f.core.apply(read, 1, 1, 60, linear, ReadingMode::Replace, 1, now));
     assert(!f.core.fail(read, 0, now + 1, bit(3)));
     assert(f.core.finishRead(read, 1, false, now + 2));

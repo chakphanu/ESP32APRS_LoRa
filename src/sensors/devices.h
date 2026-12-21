@@ -23,6 +23,7 @@ public:
         return row >= 0 && row < SENSOR_NUMBER &&
                (ticket_.targets & (uint16_t{1} << row)) != 0;
     }
+    bool canSample(int row) const { return core_.canApply(ticket_, row); }
     bool sample(int row, double raw, ReadingMode mode = ReadingMode::Replace) const;
     bool fail(int row) const;
 
@@ -43,6 +44,8 @@ uint16_t measurementTargets(const SensorInputs &inputs, int trigger, const Senso
 int modbusResponseRegister(uint8_t port, uint16_t type);
 // Admit the new snapshot after the settings lock has been released.
 bool syncAdcInputs(const SensorInputs &inputs);
+// Release the selected GPIO before an ADC or pulse binding can acquire it.
+bool releaseUnusedLogicInput(const SensorInputs &inputs);
 // Reconcile device ownership only at a worker transaction boundary.
 void syncI2cInputs(const SensorInputs &inputs);
 // The physical bus can survive power loss to its peripherals.

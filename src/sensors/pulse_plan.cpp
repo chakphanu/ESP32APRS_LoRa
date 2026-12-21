@@ -6,10 +6,7 @@ PulsePlan planPulses(const SensorInputs &inputs)
 {
     PulsePlan plan;
     bool invalid[2]{};
-    uint64_t excluded = inputs.controlPins;
-    if (inputs.serial.modbusChannel > 0 && inputs.modbus_de_gpio >= 0 &&
-        inputs.modbus_de_gpio < 64)
-        excluded |= uint64_t{1} << inputs.modbus_de_gpio;
+    uint64_t excluded = digitalControlPins(inputs);
 
     for (unsigned row = 0; row < SENSOR_NUMBER; ++row) {
         const auto &sensor = inputs.sensor[row];

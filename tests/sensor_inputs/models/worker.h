@@ -12,5 +12,6 @@ bool workerFor(unsigned long duration);
 void pulsePin(int pin, int number);
 
 namespace sensor_test {
+bool testLogic(const std::string &test);
 bool testPulse(const std::string &test);
 }

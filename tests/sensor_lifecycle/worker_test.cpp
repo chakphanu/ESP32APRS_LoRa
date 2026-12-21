@@ -200,6 +200,11 @@ void syncI2cInputs(const SensorInputs &inputs)
 
 PulsePlan planPulses(const SensorInputs &) { return {}; }
 uint16_t changedPulseRows(const PulsePlan &) { return 0; }
+bool releaseUnusedLogicInput(const SensorInputs &)
+{
+    assert(!active && !reader && !lock0);
+    return true;
+}
 bool releaseChangedPulses(const PulsePlan &)
 {
     assert(!active && !reader && !lock0);

@@ -1366,7 +1366,41 @@ int main(int argc, char **argv) {
     config.i2c1_sda_pin = 16;
     config.i2c1_sck_pin = 17;
     bool ok = false;
-    if (test == "pulse_canceled") {
+    if (test == "logic_canceled" || test == "logic_resolved") {
+        using namespace fw::sensor;
+        setupRow(0, PORT_LOGIC, 8, 1);
+        initialize(true);
+        now_ms = sen[0].timeTick + 1;
+        const SensorInputs old = activeInputs;
+        Ticket ticket;
+        ok = workerCore.issueRead(0, millis(), 1, millis(), ticket);
+        const Reading stale(old, workerCore, ticket);
+        if (test == "logic_canceled") {
+            ok &= workerCore.cancel(ticket, millis());
+        } else {
+            ok &= readDevice(stale);
+            ok &= !readDevice(stale) && count("logic.read", 8) == 1;
+            ok &= workerCore.finishRead(ticket, 1, true, millis());
+        }
+        config.sensor[0].address = 9;
+        controlPins = uint64_t{1} << 8;
+        ok &= loadInputs();
+        const auto before = events.size();
+        ok &= !readDevice(stale) && events.size() == before;
+        ok &= sampleRow(0) && sampleRow(0) && count("logic.claim", 9) == 1;
+    } else if (test == "logic_control") {
+        setupRow(0, PORT_LOGIC, 8, 1);
+        controlPins = uint64_t{1} << 8;
+        initialize(true);
+        ok = !sampleRow(0) && !sen[0].visable && !count("pin.mode", 8);
+        controlPins = 0;
+        ok &= sampleRow(0) && sen[0].sample == 1 && count("logic.claim", 8) == 1;
+        controlPins = uint64_t{1} << 8;
+        initialize(false);
+        ok &= count("logic.release", 8) == 1 && !sampleRow(0) && count("logic.read", 8) == 1;
+    } else if (test.rfind("logic_", 0) == 0) {
+        ok = sensor_test::testLogic(test);
+    } else if (test == "pulse_canceled") {
         using namespace fw::sensor;
         setupRow(0, PORT_CNT_0, 8, 1);
         initialize(false);

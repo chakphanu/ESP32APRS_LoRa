@@ -71,6 +71,8 @@ public:
 
     bool due(int row, uint32_t scanMs) const;
     bool issueRead(int trigger, uint32_t scanMs, uint16_t targets, uint32_t nowMs, Ticket &ticket);
+    // Check the active request and resolution before a driver changes ownership.
+    bool canApply(const Ticket &ticket, int row) const;
     bool apply(const Ticket &ticket, int row, uint16_t sampleSeconds, uint16_t averageSeconds,
                const float (&coefficients)[3], ReadingMode mode, double raw, uint32_t nowMs);
     // Schedule a recipient retry without changing its last measurement.

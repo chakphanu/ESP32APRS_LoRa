@@ -227,16 +227,22 @@ bool SensorCore::issueRead(int trigger, uint32_t scanMs, uint16_t targets, uint3
     return true;
 }
 
+bool SensorCore::canApply(const Ticket &ticket, int row) const
+{
+    if (!matches(ticket, RequestKind::Read) || !validRow(row))
+        return false;
+    const auto bit = rowBit(row);
+    return (pending_.targets & bit) && !(resolved_ & bit);
+}
+
 bool SensorCore::apply(const Ticket &ticket, int row, uint16_t sampleSeconds, uint16_t averageSeconds,
                        const float (&coefficients)[3], ReadingMode mode, double raw, uint32_t nowMs)
 {
-    if (!matches(ticket, RequestKind::Read) || !validRow(row))
+    if (!canApply(ticket, row))
         return false;
     if (mode != ReadingMode::Replace && mode != ReadingMode::Accumulate)
         return false;
     const auto bit = rowBit(row);
-    if (!(pending_.targets & bit) || (resolved_ & bit))
-        return false;
     applyReading(rows_[row], sampleSeconds, averageSeconds, coefficients, mode, raw, nowMs);
     resolved_ |= bit;
     return true;
@@ -244,12 +250,10 @@ bool SensorCore::apply(const Ticket &ticket, int row, uint16_t sampleSeconds, ui
 
 bool SensorCore::fail(const Ticket &ticket, int row, uint32_t nowMs, uint16_t retryDue)
 {
-    if (!matches(ticket, RequestKind::Read) || !validRow(row) ||
+    if (!canApply(ticket, row) ||
         !validMask(retryDue) || (retryDue & ~enabled_))
         return false;
     const auto bit = rowBit(row);
-    if (!(pending_.targets & bit) || (resolved_ & bit))
-        return false;
     fw::sensor::finishRead(rows_[row], 0, false, nowMs);
     resolved_ |= bit;
     retryDue &= ~pending_.targets;

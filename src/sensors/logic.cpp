@@ -9,23 +9,68 @@
 */
 
 #include "local_inputs.h"
-#include "board/adc.h"
-#include <Arduino.h>
+#include "board/digital_input.h"
 
-bool fw::sensor::readLogic(const Reading &reading)
+namespace fw::sensor {
+namespace {
+
+// The worker retains this input between samples and across a warm wake.
+constexpr uint16_t noPin = UINT16_MAX;
+uint16_t heldPin = noPin;
+bool releasePending = false;
+
+uint16_t selectedPin(const SensorInputs &inputs, int row)
 {
-    for (int i = 0; i < SENSOR_NUMBER; ++i)
-    {
-        if (!reading.accepts(i))
-            continue;
-        const auto pin = reading.inputs.sensor[i].address;
-        if (!fw::board::availableForDigitalInput(pin))
-            return false;
-        double val = 0;
-        if (digitalRead(pin))
-            val = 1;
-        reading.sample(i, val);
-        break;
-    }
-    return true;
+    if (row < 0)
+        return noPin;
+    const uint16_t pin = inputs.sensor[row].address;
+    if (pin >= 64 || (digitalControlPins(inputs) & (uint64_t{1} << pin)))
+        return noPin;
+    return pin;
 }
+
+bool release()
+{
+    releasePending = !board::releaseLogicInput(heldPin);
+    if (!releasePending)
+        heldPin = noPin;
+    return !releasePending;
+}
+
+} // namespace
+
+bool releaseUnusedLogicInput(const SensorInputs &inputs)
+{
+    if (heldPin == noPin)
+        return true;
+    if (!releasePending && heldPin == selectedPin(inputs, firstEnabledSensor(inputs, PORT_LOGIC)))
+        return true;
+    return release();
+}
+
+bool readLogic(const Reading &reading)
+{
+    const int row = firstEnabledSensor(reading.inputs, PORT_LOGIC);
+    if (!reading.canSample(row))
+        return false;
+
+    const uint16_t pin = selectedPin(reading.inputs, row);
+    if (pin == noPin || (heldPin != noPin && heldPin != pin) ||
+        (releasePending && !release())) {
+        reading.fail(row);
+        return false;
+    }
+
+    bool high = false;
+    const bool claimed = heldPin == pin || board::claimLogicInput(pin);
+    heldPin = pin;
+    if (!claimed || !board::readLogicInput(pin, high)) {
+        // A failed claim may leave a pin tag that still needs cleanup.
+        release();
+        reading.fail(row);
+        return false;
+    }
+    return reading.sample(row, high ? 1.0 : 0.0);
+}
+
+} // namespace fw::sensor

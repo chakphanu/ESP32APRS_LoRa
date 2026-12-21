@@ -120,8 +120,8 @@ bool acceptInputs(bool &changed, bool acceptReset = true)
     uint16_t enabled = 0;
     if (!refreshInputs(reset, rowChanges, changed, enabled, acceptReset))
         return false;
-    static bool pulseReleasePending = false;
-    const bool selectPins = changed || reset || pulseReleasePending ||
+    static bool digitalReleasePending = false;
+    const bool selectPins = changed || reset || digitalReleasePending ||
                             workerCore.phase() == WorkerPhase::AwaitInputs;
     PulsePlan pulses;
     if (selectPins) {
@@ -145,8 +145,11 @@ bool acceptInputs(bool &changed, bool acceptReset = true)
         syncI2cInputs(activeInputs);
 
     // Release obsolete digital inputs before transferring pins to ADC.
-    if (selectPins)
-        pulseReleasePending = !releaseChangedPulses(pulses);
+    if (selectPins) {
+        const bool releasedLogic = releaseUnusedLogicInput(activeInputs);
+        const bool releasedPulses = releaseChangedPulses(pulses);
+        digitalReleasePending = !releasedLogic || !releasedPulses;
+    }
     static bool adcSyncPending = false;
     if (selectPins || adcSyncPending) {
         adcSyncPending = !syncAdcInputs(activeInputs);

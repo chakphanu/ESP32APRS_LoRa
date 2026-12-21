@@ -101,12 +101,10 @@ uint16_t measurementTargets(const SensorInputs &inputs, int trigger)
     case PORT_MODBUS_16: case PORT_MODBUS_32:
     case PORT_MCP342x_I2C0: case PORT_ADS1115_I2C0: case PORT_ADS1115_I2C1:
         return uint16_t{1} << trigger;
-    case PORT_CNT_0: case PORT_CNT_1: case PORT_LOGIC:
-        for (int row = 0; row < SENSOR_NUMBER; ++row) {
-            if (inputs.sensor[row].enable && inputs.sensor[row].port == source.port)
-                return uint16_t{1} << row;
-        }
-        return 0;
+    case PORT_CNT_0: case PORT_CNT_1: case PORT_LOGIC: {
+        const int row = firstEnabledSensor(inputs, source.port);
+        return row < 0 ? 0 : uint16_t{1} << row;
+    }
     default:
         break;
     }
