@@ -1,9 +1,18 @@
 #include <Arduino.h>
 #include "board/bus_pins.h"
+#include "board/analog_pins.h"
+#include "board/boot_pin.h"
 #include "board/i2c.h"
 #include "config.h"
 #include "pmu_pins.h"
+#include "led_pins.h"
+#include "display/pins.h"
+#include "storage/sd_pins.h"
 #include <soc/soc_caps.h>
+
+#if ARDUINO_USB_CDC_ON_BOOT || (!ARDUINO_USB_MODE && (ARDUINO_USB_MSC_ON_BOOT || ARDUINO_USB_DFU_ON_BOOT))
+#include <soc/io_mux_reg.h>
+#endif
 
 #ifdef IP5306
 #include "ip5306.h"
@@ -26,21 +35,31 @@ constexpr int ip5306Sda = 21;
 constexpr int ip5306Scl = 47;
 #endif
 
+constexpr uint64_t pinBit(int pin)
+{
+    return pin >= 0 && pin < SOC_GPIO_PIN_COUNT && pin < 64 ? uint64_t{1} << pin : 0;
+}
+
+constexpr uint64_t fixedAnalogPins =
+    pinBit(fw::board::batteryAdcPin) | pinBit(fw::board::batteryGatePin) |
+    pinBit(fw::board::fanAdcPin);
+
 #ifdef T_BEAM_S3_1W
-// Fixed board connections beyond the RF/power pins in reservedPin().
-// Keep these exclusions specific to serial bindings.
-constexpr uint64_t fixedNonUartPins =
+// Permanent non-analog connections beyond the RF/power pins in reservedPin().
+constexpr uint64_t oneWNonAnalogPins =
     (uint64_t{1} << 0) |  // BOOT button
-    (uint64_t{1} << 4) |  // Battery ADC
     (uint64_t{1} << 7) |  // GNSS PPS output
     (uint64_t{1} << 8) |  // OLED and QWIIC SDA
     (uint64_t{1} << 9) |  // OLED and QWIIC SCL
     (uint64_t{1} << 10) | // SD CS
-    (uint64_t{1} << 14) | // NTC ADC
     (uint64_t{1} << 16) | // GNSS wake-up
     (uint64_t{1} << 17) | // Button 2
     (uint64_t{1} << 18);  // On-board LED
 #endif
+
+// Power and display may already have configured pins before the factory
+// reset replaces config. Preserve the boot wiring through that reset.
+uint64_t bootAdcExclusions = 0;
 
 #ifdef OLED
 int8_t displaySda = -1;
@@ -103,11 +122,16 @@ bool reservedPin(int controller, int pin)
             pin == config.rf_miso_gpio);
 }
 
+bool reservedI2cPin(int controller, int pin)
+{
+    return reservedPin(controller, pin) || (fixedAnalogPins & pinBit(pin));
+}
+
 I2cStatus approveBootBus(int controller, bool enabled, int sda, int scl, uint32_t clockHz)
 {
     if (!enabled)
         return I2cStatus::Disabled;
-    if (reservedPin(controller, sda) || reservedPin(controller, scl))
+    if (reservedI2cPin(controller, sda) || reservedI2cPin(controller, scl))
         return I2cStatus::PinConflict;
 
     if (controller == earlyPmuController) {
@@ -143,7 +167,7 @@ bool hasBootMapping(I2cStatus status, int sda, int scl)
     // A pin claim can prevent startup after the owner has reserved the
     // requested pair. Distinguish that case from a rejected mapping.
     if (status == I2cStatus::PinConflict &&
-        !reservedPin(0, sda) && !reservedPin(0, scl)) {
+        !reservedI2cPin(0, sda) && !reservedI2cPin(0, scl)) {
         I2cLease lease(0, 0, true, sda, scl);
         status = lease.status();
     }
@@ -156,14 +180,9 @@ bool hasBootMapping(I2cStatus status, int sda, int scl)
 }
 #endif
 
-} // namespace
-
-uint64_t fw::board::reservedSerialPins()
+uint64_t commonReservedPins()
 {
     uint64_t mask = fw::bus::approvedI2cPins();
-#ifdef T_BEAM_S3_1W
-    mask |= fixedNonUartPins;
-#endif
     for (int pin = 0; pin < SOC_GPIO_PIN_COUNT && pin < 64; ++pin) {
         // A serial binding is never the PMU's own I2C controller.
         bool reserved = reservedPin(-1, pin);
@@ -179,8 +198,109 @@ uint64_t fw::board::reservedSerialPins()
     return mask;
 }
 
+#ifdef SDCARD
+uint64_t sdSpiPins()
+{
+    return pinBit(config.rf_sclk_gpio) | pinBit(config.rf_miso_gpio) |
+           pinBit(config.rf_mosi_gpio);
+}
+#endif
+
+uint64_t bootDisplayPins()
+{
+    // The driver is initialized only when oled_enable was true at boot.
+    if (!config.oled_enable)
+        return 0;
+
+#ifdef OLED
+    return pinBit(OLED_RESET);
+#elif defined(ST7735_160x80)
+    uint64_t mask = pinBit(ST7735_CS_Pin) | pinBit(ST7735_REST_Pin) |
+                    pinBit(ST7735_DC_Pin) | pinBit(ST7735_SCLK_Pin) |
+                    pinBit(ST7735_MOSI_Pin);
+#ifdef ST7735_LED_K_Pin
+    mask |= pinBit(ST7735_LED_K_Pin);
+#endif
+    return mask;
+#else
+    return 0;
+#endif
+}
+
+uint64_t adcExclusions()
+{
+    uint64_t mask = commonReservedPins() | bootAdcExclusions |
+                    pinBit(BOOT_PIN) | pinBit(LED_TX) | pinBit(LED_RX);
+
+#ifdef T_BEAM_S3_1W
+    mask |= oneWNonAnalogPins | pinBit(5) | pinBit(6); // GNSS UART
+#endif
+#ifdef T_BEAM_S3_BPF
+    mask |= pinBit(fw::board::bpfTaskOutputPin);
+#endif
+#ifdef NAWS4
+    mask |= pinBit(fw::board::naws4PmuRecoveryPin);
+#endif
+#ifdef APRS_LORA_HT
+    // Encoder interrupts are attached after starting the worker tasks.
+    mask |= pinBit(ROTARY_ENCODER_A_PIN) | pinBit(ROTARY_ENCODER_B_PIN) |
+            pinBit(ROTARY_ENCODER_BUTTON_PIN);
+#endif
+#ifdef BV5DJ_BOARD
+    mask |= pinBit(BUTTON_LEFT) | pinBit(BUTTON_RIGHT) | pinBit(BUTTON_UP) |
+            pinBit(BUTTON_DOWN) | pinBit(KEEP_ALIVE) | pinBit(GPS_PPS) |
+            pinBit(SD_CS);
+#endif
+#ifdef STRIP_PIN
+    mask |= pinBit(STRIP_PIN);
+#elif defined(PIXELS_PIN)
+    mask |= pinBit(PIXELS_PIN);
+#endif
+#ifdef SDCARD
+    mask |= sdSpiPins();
+#if defined(SD_CS) && !defined(BV5DJ_BOARD)
+    mask |= pinBit(SD_CS);
+#endif
+#ifdef SD_SW
+    mask |= pinBit(SD_SW);
+#endif
+#endif
+#ifdef USB_INT_PHY0_DM_GPIO_NUM
+#if ARDUINO_USB_CDC_ON_BOOT || (!ARDUINO_USB_MODE && (ARDUINO_USB_MSC_ON_BOOT || ARDUINO_USB_DFU_ON_BOOT))
+    mask |= pinBit(USB_INT_PHY0_DM_GPIO_NUM) | pinBit(USB_INT_PHY0_DP_GPIO_NUM);
+#endif
+#endif
+    return mask;
+}
+
+} // namespace
+
+uint64_t fw::board::reservedSerialPins()
+{
+    uint64_t mask = commonReservedPins() | fixedAnalogPins;
+#ifdef T_BEAM_S3_1W
+    mask |= oneWNonAnalogPins;
+#endif
+    return mask;
+}
+
+uint64_t fw::board::reservedAdcPins()
+{
+    return adcExclusions() | pinBit(batteryGatePin);
+}
+
+bool fw::board::batteryGateAvailable()
+{
+    return batteryGatePin >= 0 && !(adcExclusions() & pinBit(batteryGatePin));
+}
+
 void initPrimaryI2c()
 {
+    bootAdcExclusions |= pinBit(config.pwr_gpio) | bootDisplayPins();
+#ifdef SDCARD
+    bootAdcExclusions |= sdSpiPins();
+#endif
+
 #ifdef IP5306
     // The IP5306 is wired to I2C0, so the bus has to be enabled.
     config.i2c_enable = true;

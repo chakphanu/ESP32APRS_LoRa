@@ -22,7 +22,7 @@ for cxx in "${CXX:-g++}" "${CLANGXX:-clang++}"; do
             c3) core="-DESP_IDF_VERSION=50302 -DSOC_I2C_NUM=1 -DSOC_HP_I2C_NUM=1 -DTEST_CONTROLLERS=1" ;;
             old_c6) core="-DESP_IDF_VERSION=50302 -DSOC_I2C_NUM=2 -DSOC_HP_I2C_NUM=1 -DTEST_CONTROLLERS=1" ;;
             new_c6) core="-DESP_IDF_VERSION=50500 -DSOC_I2C_NUM=2 -DSOC_HP_I2C_NUM=1 -DTEST_CONTROLLERS=2" ;;
-            *) core="-DESP_IDF_VERSION=50500 -DSOC_I2C_NUM=2 -DSOC_HP_I2C_NUM=2 -DTEST_CONTROLLERS=2" ;;
+            *) core="-DESP_IDF_VERSION=50500 -DSOC_I2C_NUM=2 -DSOC_HP_I2C_NUM=2 -DTEST_CONTROLLERS=2 -DBOOT_PIN=0" ;;
         esac
         "$cxx" -std=c++17 -Os -fno-exceptions -fno-rtti -Wall -Wextra -Werror \
             -DARDUINO=10819 -DSOC_I2C_SUPPORTED=1 $board $core \
@@ -41,17 +41,25 @@ for cxx in "${CXX:-g++}" "${CLANGXX:-clang++}"; do
         "$tmp/check" pin_claim
         "$tmp/check" radio_enabled
         "$tmp/check" radio_disabled
+        if [ "$target" = generic ]; then
+            "$tmp/check" boot_power_and_i2c
+        fi
         if [ "$target" = naws ]; then
             "$tmp/check" radio2_spi
         fi
         if [ "$target" = one_w ]; then
             "$tmp/check" one_w_disabled_serial_pins
+            "$tmp/check" one_w_analog_conflict 0
+            "$tmp/check" one_w_analog_conflict 1
             for controller in 0 1; do
                 for pin in 1 3 11 12 13 15 21 38 40 41; do
                     "$tmp/check" one_w_radio_pin "$controller" "$pin" 0
                     "$tmp/check" one_w_radio_pin "$controller" "$pin" 1
                 done
-                for pin in 0 4 7 8 9 10 14 16 17 18; do
+                for pin in 4 14; do
+                    "$tmp/check" fixed_analog_pin "$controller" "$pin"
+                done
+                for pin in 0 7 8 9 10 16 17 18; do
                     "$tmp/check" one_w_serial_only_pin "$controller" "$pin"
                 done
             done

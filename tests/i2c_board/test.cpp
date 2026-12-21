@@ -2,6 +2,8 @@
 #include "board/boot.h"
 #include "board/i2c.h"
 #include "board/bus_pins.h"
+#include "board/analog_pins.h"
+#include "board/boot_pin.h"
 #include "board/power.h"
 #include "bus/i2c_device.h"
 #include "config.h"
@@ -100,6 +102,22 @@ uint64_t serialPins()
         beforeBegins += bus.begins;
     const auto mask = fw::board::reservedSerialPins();
     assert(mask == fw::board::reservedSerialPins());
+    unsigned afterBegins = 0;
+    for (const auto &bus : buses)
+        afterBegins += bus.begins;
+    assert(takes == beforeTakes && transfers == beforeTransfers && afterBegins == beforeBegins);
+    return mask;
+}
+
+uint64_t adcPins()
+{
+    const auto beforeTakes = takes;
+    const auto beforeTransfers = transfers;
+    unsigned beforeBegins = 0;
+    for (const auto &bus : buses)
+        beforeBegins += bus.begins;
+    const auto mask = fw::board::reservedAdcPins();
+    assert(mask == fw::board::reservedAdcPins());
     unsigned afterBegins = 0;
     for (const auto &bus : buses)
         afterBegins += bus.begins;
@@ -436,6 +454,7 @@ void beginFailure()
 #if defined(OLED) && !defined(T_BEAM_S3_SUPREME) && !defined(TTGO_T_Beam_V1_2)
     expectDisplay(true, false);
 #endif
+    assert((adcPins() & approvedI2cPins()) == approvedI2cPins());
     buses[failedBus].beginOk = true;
     assert(recoverI2c(failedBus, 200) == I2cStatus::Ready);
     assert(serialPins() == mask);
@@ -584,6 +603,57 @@ void radio2SpiAlias()
 }
 #endif
 
+void bootPowerAndI2c()
+{
+    factorySettings();
+    config.oled_enable = false;
+    config.i2c_enable = true;
+    config.i2c_sda_pin = 25;
+    config.i2c_sck_pin = 26;
+    config.pwr_gpio = 27;
+    initBuses();
+    assert(approvedI2cPins() & pinBit(25));
+    config.i2c_sda_pin = 28;
+    config.i2c_sck_pin = 29;
+    config.pwr_gpio = 32;
+    const auto mask = adcPins();
+    const auto expected = pinBit(25) | pinBit(26) | pinBit(27) | pinBit(32);
+    assert((mask & expected) == expected);
+    assert(!(mask & (pinBit(28) | pinBit(29))));
+}
+
+void gateConflict(int pin)
+{
+    factorySettings();
+    config.rf_en = true;
+    config.rf_nss_gpio = pin;
+    initBuses();
+    assert(adcPins() & pinBit(pin));
+    assert(!fw::board::batteryGateAvailable());
+}
+
+void fixedAnalogPin(int controller, int pin)
+{
+    // I2C must reject a reserved analog connection before claiming a pair.
+    // Clear the GPIO mock to also cover an unclaimed input or gate.
+    factorySettings();
+    pins[pin] = {};
+    const int other = TEST_CONTROLLERS == 1 ? 6 : 30;
+    config.oled_enable = false;
+    config.i2c_enable = controller == 0;
+    config.i2c1_enable = controller == 1;
+    if (controller == 0) {
+        config.i2c_sda_pin = pin;
+        config.i2c_sck_pin = other;
+    } else {
+        config.i2c1_sda_pin = pin;
+        config.i2c1_sck_pin = other;
+    }
+    initBuses();
+    assert(buses[controller].begins == 0 && !buses[controller].running);
+    assert(!(approvedI2cPins() & (pinBit(pin) | pinBit(other))));
+    assert(serialPins() & pinBit(pin));
+}
 #ifdef T_BEAM_S3_1W
 void oneWRadioPin(int controller, int pin, bool rfEnabled)
 {
@@ -635,6 +705,27 @@ void oneWDisabledSerialPins()
                           14, 15, 16, 17, 18, 21, 38, 40, 41})
         expected |= pinBit(pin);
     assert(serialPins() == expected);
+    const auto adcExpected = (expected & ~(pinBit(4) | pinBit(14))) |
+                             pinBit(5) | pinBit(6);
+    assert(adcPins() == adcExpected);
+}
+
+void oneWAnalogConflict(bool i2c)
+{
+    factorySettings();
+    config.oled_enable = false;
+    config.i2c_enable = false;
+    config.rf_en = !i2c;
+    config.rf_nss_gpio = 4;
+    config.rf_dio1_gpio = 14;
+    if (i2c) {
+        // An approved pair remains a conflict even if board metadata changes.
+        buses[0].beginOk = false;
+        assert(approveI2c(0, true, 4, 14, 100000) == I2cStatus::BeginFailed);
+    }
+    initBuses();
+    const auto expected = pinBit(4) | pinBit(14);
+    assert((adcPins() & expected) == expected);
 }
 
 void oneWSerialOnlyPin(int controller, int pin)
@@ -656,6 +747,122 @@ void oneWSerialOnlyPin(int controller, int pin)
 #endif
 
 #ifdef TEST_FACTORY_CONFIG
+void expectAdcProfile(uint64_t serialMask)
+{
+    using fw::board::batteryAdcPin;
+    using fw::board::batteryGatePin;
+    using fw::board::fanAdcPin;
+    const auto adc = adcPins();
+    expectPmuPins(adc);
+    assert((adc & approvedI2cPins()) == approvedI2cPins());
+    assert(adc & pinBit(BOOT_PIN));
+    if (config.pwr_gpio >= 0)
+        assert(adc & pinBit(config.pwr_gpio));
+    if (config.rf_en) {
+        for (const int pin : {config.rf_nss_gpio, config.rf_reset_gpio,
+                              config.rf_dio0_gpio, config.rf_dio1_gpio})
+            assert(pin < 0 || (adc & pinBit(pin)));
+    }
+    bool radioSpiEnabled = config.rf_en;
+#ifdef RF2
+    radioSpiEnabled = radioSpiEnabled || config.rf1_en;
+    if (config.rf1_en)
+        for (const int pin : {config.rf1_nss_gpio, config.rf1_reset_gpio,
+                              config.rf1_dio0_gpio, config.rf1_dio1_gpio})
+            assert(pin < 0 || (adc & pinBit(pin)));
+#endif
+#ifdef SDCARD
+    radioSpiEnabled = true;
+#endif
+    if (radioSpiEnabled)
+        for (const int pin : {config.rf_sclk_gpio, config.rf_mosi_gpio, config.rf_miso_gpio})
+            assert(pin < 0 || (adc & pinBit(pin)));
+
+#if defined(T_BEAM_S3_1W)
+    assert(batteryAdcPin == 4 && batteryGatePin == -1 && fanAdcPin == 14);
+    assert(!(adc & (pinBit(4) | pinBit(14))));
+    assert((serialMask & (pinBit(4) | pinBit(14))) == (pinBit(4) | pinBit(14)));
+    for (const int pin : {0, 1, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17, 18, 21, 38, 40, 41})
+        assert(adc & pinBit(pin));
+#elif defined(HELTEC_V3_GPS)
+    assert(batteryAdcPin == 1 && batteryGatePin == 37 && fanAdcPin == -1);
+    assert(fw::board::batteryGateAvailable());
+    assert(adc & pinBit(35));
+    assert(!(adc & (pinBit(1) | pinBit(19) | pinBit(20))));
+#elif defined(HELTEC_HTIT_TRACKER)
+    assert(batteryAdcPin == 1 && batteryGatePin == 2 && fanAdcPin == -1);
+    assert(fw::board::batteryGateAvailable());
+    assert(adc & pinBit(18));
+    assert(!(adc & pinBit(1)));
+#elif defined(APRS_LORA_HT)
+    assert(batteryAdcPin == 3 && batteryGatePin == -1 && fanAdcPin == -1);
+    for (const int pin : {1, 2})
+        assert(adc & pinBit(pin));
+    // Other early HT GPIOs remain claimed in periman before ADC starts.
+    for (const int pin : {12, 13, 38, 39, 40, 45, 48})
+        assert(pins[pin].type == ESP32_BUS_TYPE_GPIO);
+    assert(!(adc & pinBit(3)));
+#elif defined(BUOY)
+    assert(batteryAdcPin == 0 && batteryGatePin == -1 && fanAdcPin == -1);
+    assert(!(adc & pinBit(0)));
+#if defined(ESP32C3_MINI)
+    assert(static_cast<bool>(adc & pinBit(1)) == config.rf_en);
+#elif defined(HT_CT62)
+    assert(!(adc & pinBit(1)));
+#elif defined(LORA_TRACKER)
+    assert(adc & pinBit(1));
+#endif
+#else
+    assert(batteryAdcPin == -1 && batteryGatePin == -1 && fanAdcPin == -1);
+#endif
+    if (batteryAdcPin >= 0)
+        assert(serialMask & pinBit(batteryAdcPin));
+    if (batteryGatePin >= 0) {
+        assert(serialMask & pinBit(batteryGatePin));
+        assert(adc & pinBit(batteryGatePin));
+    } else
+        assert(!fw::board::batteryGateAvailable());
+
+#if defined(LORA_TRACKER)
+    assert(!(adc & pinBit(0)));
+#endif
+#if defined(ESP32C3_MINI) && !defined(BUOY)
+    if (!config.rf_en)
+        assert(!(adc & (pinBit(0) | pinBit(1) | pinBit(3) | pinBit(4))));
+#endif
+#if defined(NAWS4)
+    assert(adc & pinBit(3));
+    if (!config.rf_en && config.rf1_en)
+        assert(!(adc & (pinBit(7) | pinBit(9) | pinBit(17))));
+#elif defined(T_BEAM_S3_BPF)
+    assert(adc & pinBit(16));
+#elif defined(BV5DJ_BOARD)
+    for (const int pin : {12, 13, 25, 26, 27, 32, 34, 35})
+        assert(adc & pinBit(pin));
+#endif
+#ifdef STRIP_PIN
+    assert(adc & pinBit(STRIP_PIN));
+#endif
+#if defined(CONFIG_IDF_TARGET_ESP32S3) && ARDUINO_USB_CDC_ON_BOOT
+    assert((adc & (pinBit(19) | pinBit(20))) == (pinBit(19) | pinBit(20)));
+#endif
+#if defined(ST7735_160x80)
+    if (config.oled_enable) {
+        for (const int pin : {38, 39, 40, 41, 42})
+            assert(adc & pinBit(pin));
+#ifdef HELTEC_HTIT_TRACKER
+        assert(adc & pinBit(21));
+#elif defined(APRS_LORA_DONGLE)
+        assert(adc & pinBit(16));
+#endif
+    }
+#endif
+#if defined(OLED) && !defined(SH1106) && defined(HELTEC_V3_GPS)
+    if (config.oled_enable)
+        assert(adc & pinBit(21));
+#endif
+}
+
 void factoryProfile(char **argv)
 {
     defaultConfig();
@@ -696,6 +903,7 @@ void factoryProfile(char **argv)
         assert(buses[pmuBus].clock == 100000);
     const auto mask = serialPins();
     expectPmuPins(mask);
+    expectAdcProfile(mask);
     assert(!(mask & pinBit(config.gnss_pps_gpio)) || !config.gnss_enable);
     bool enabled[] = {config.uart0_enable, config.uart1_enable, config.uart2_enable};
 #ifdef PPPOS
@@ -883,6 +1091,15 @@ int main(int argc, char **argv)
     else if (std::strcmp(scenario, "pin_claim") == 0) pinClaim();
     else if (std::strcmp(scenario, "radio_enabled") == 0) radioPins(true);
     else if (std::strcmp(scenario, "radio_disabled") == 0) radioPins(false);
+    else if (std::strcmp(scenario, "boot_power_and_i2c") == 0) bootPowerAndI2c();
+    else if (std::strcmp(scenario, "gate_conflict") == 0) {
+        assert(argc == 3);
+        gateConflict(std::atoi(argv[2]));
+    }
+    else if (std::strcmp(scenario, "fixed_analog_pin") == 0) {
+        assert(argc == 4);
+        fixedAnalogPin(std::atoi(argv[2]), std::atoi(argv[3]));
+    }
 #ifdef RF2
     else if (std::strcmp(scenario, "radio2_spi") == 0) radio2SpiAlias();
 #endif
@@ -893,6 +1110,10 @@ int main(int argc, char **argv)
     }
     else if (std::strcmp(scenario, "one_w_disabled_serial_pins") == 0)
         oneWDisabledSerialPins();
+    else if (std::strcmp(scenario, "one_w_analog_conflict") == 0) {
+        assert(argc == 3);
+        oneWAnalogConflict(std::atoi(argv[2]) != 0);
+    }
     else if (std::strcmp(scenario, "one_w_serial_only_pin") == 0) {
         assert(argc == 4);
         oneWSerialOnlyPin(std::atoi(argv[2]), std::atoi(argv[3]));
