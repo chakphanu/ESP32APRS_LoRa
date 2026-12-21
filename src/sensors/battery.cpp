@@ -22,32 +22,42 @@ bool fw::sensor::readBattery(const Reading &reading)
     // The maintenance loop owns the physical read. Use one value per ticket.
     const auto battery = fw::board::batterySnapshot();
 #endif
+    bool hasTargets = false;
+    bool hasEligibleRows = false;
     for (int i = 0; i < SENSOR_NUMBER; i++)
     {
         if (!reading.accepts(i))
             continue;
+        hasTargets = true;
+        if (!reading.canSample(i))
+            continue;
+        hasEligibleRows = true;
         if (reading.inputs.sensor[i].type == SENSOR_BAT_VOLTAGE)
         {
 #ifdef TTGO_T_Beam_S3_SUPREME_V3
             uint16_t millivolts;
             if (!fw::board::readPmuBattery(&millivolts, nullptr)) return false;
             const float voltage = (double)millivolts / 1000;
+            if (!reading.sample(i, voltage))
+                return false;
             fw::board::publishSensorVoltage(voltage);
-            reading.sample(i, voltage);
 #elif defined(T_BEAM_S3_1W)
-            reading.sample(i, battery.voltage);
+            if (!reading.sample(i, battery.voltage))
+                return false;
 #elif defined(HELTEC_HTIT_TRACKER) || defined(HELTEC_V3_GPS) || defined(APRS_LORA_HT) || defined(BUOY)
             uint32_t millivolts;
             if (!fw::board::readBatteryMillivolts(fw::board::BatteryUse::Sensor, millivolts))
                 return false;
 #if defined(HELTEC_HTIT_TRACKER) || defined(HELTEC_V3_GPS)
             const float voltage = double(millivolts) / 204.08F;
+            if (!reading.sample(i, voltage + 0.285F))
+                return false;
             fw::board::publishSensorVoltage(voltage);
-            reading.sample(i, voltage + 0.285F);
 #else
             const float voltage = double(millivolts) / 595.24F;
+            if (!reading.sample(i, voltage))
+                return false;
             fw::board::publishSensorVoltage(voltage);
-            reading.sample(i, voltage);
 #endif
 #endif
         }
@@ -56,9 +66,12 @@ bool fw::sensor::readBattery(const Reading &reading)
 #ifdef TTGO_T_Beam_S3_SUPREME_V3
             int percent;
             if (!fw::board::readPmuBattery(nullptr, &percent)) return false;
-            reading.sample(i, (double)percent);
+            if (!reading.sample(i, (double)percent))
+                return false;
 #endif
         }
     }
-    return true;
+    // A valid legacy request can have no targets, or only peer recipients.
+    // A request whose targets are all stale or resolved cannot publish.
+    return !hasTargets || hasEligibleRows;
 }
