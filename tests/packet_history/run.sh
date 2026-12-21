@@ -24,6 +24,18 @@ for path, predicate, name, expected in [
 web = Path('../../src/web/webservice.cpp').read_text()
 match = re.search(r'^static bool aprsDecodePkg\(.*?^}', web, re.M | re.S)
 (out / 'web_decode.inc').write_text(match.group() + '\n')
+message = re.search(r'^([ \t]*)if \(\(aprs.packettype & T_MESSAGE\) && aprs.msg.body != NULL\)\n\1\{\n.*?^\1\}', web, re.M | re.S)
+(out / 'web_message.inc').write_text(message.group() + '\n')
+# Exercise the production message copy and print statements for each screen.
+popup = Path('../../src/display/popup.cpp').read_text()
+branches = re.findall(r'^([ \t]*)else if \(aprs.packettype & T_MESSAGE\)\n\1\{\n(.*?)^\1\}', popup, re.M | re.S)
+assert len(branches) == 3
+for i, (_, branch) in enumerate(branches):
+    body = re.search(r"^[ \t]*text\[0\] = .*?display.println\(text\);", branch, re.M | re.S)
+    (out / f'popup_message_body_{i}.inc').write_text(body.group() + '\n')
+    if i > 0:
+        header = re.search(r'^[ \t]*display.setCursor\([^\n]+\);\n[ \t]*display.print\("MESSAGE"\);.*?display.print\("}"\);', branch, re.M | re.S)
+        (out / f'popup_message_header_{i}.inc').write_text(header.group() + '\n')
 list_source = web[web.index('void event_lastHeard('):]
 match = re.search(r'^[ \t]*aprs\.buf_len = .*?if \(aprsParse\.parse_aprs\(&aprs\)\)', list_source, re.M | re.S)
 decode = match.group().rsplit('if (aprsParse.parse_aprs(&aprs))', 1)[0]
@@ -44,7 +56,7 @@ for sizes in 1:5 30:5 30:100; do
     telemetry=${sizes#*:}
     "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -Os -pthread -I. -I../ax25/host \
         -funsigned-char -DPKGLISTSIZE=$slots -DTLMLISTSIZE=$telemetry -I../realtime -I../../include \
-        -I../../src/aprs -I"$lib" -I"$tmp" test.cpp telemetry_fields.cpp comments.cpp ../../src/aprs/history.cpp \
+        -I../../src/aprs -I"$lib" -I"$tmp" test.cpp telemetry_fields.cpp comments.cpp messages.cpp ../../src/aprs/history.cpp \
         ../../src/aprs/packet_type.cpp ../../src/aprs/telemetry_owner.cpp "$tmp/parser.o" "$tmp/ax25.o" "$tmp/crc.o" \
         -Wl,--gc-sections -Wl,--wrap=malloc -o "$tmp/test"
     "$tmp/test"

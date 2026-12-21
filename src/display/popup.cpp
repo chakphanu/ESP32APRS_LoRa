@@ -592,12 +592,6 @@ void dispWindow(String line, uint8_t mode, bool filter)
                     display.print("MESSAGE");
                     display.setCursor(0, 10);
                     display.print("{");
-                    // char txtID[7];
-                    // memset(txtID, 0, sizeof(txtID));
-                    // strncpy(&txtID[0], aprs.msg.msgid, aprs.msg.msgid_len);
-                    // int msgid = atoi(txtID);
-                    //  display.print(msgid, DEC);
-                    // display.printf("%s", txtID);
                     // display.print("}");
                     //  memset(&text[0], 0, sizeof(text));
                     //  memcpy(&text[0], aprs.comment, aprs.comment_len);
@@ -635,8 +629,12 @@ void dispWindow(String line, uint8_t mode, bool filter)
                     //     //     }
                     //     // }
                     // }
-                    memset(text, 0, sizeof(text));
-                    strncpy(&text[0], aprs.msg.body, aprs.msg.body_len);
+                    text[0] = '\0';
+                    if (aprs.msg.body)
+                    {
+                        memcpy(text, aprs.msg.body, aprs.msg.body_len);
+                        text[aprs.msg.body_len] = '\0';
+                    }
                     display.setCursor(2, 10);
                     display.print("Msg: ");
                     display.println(text);
@@ -1095,15 +1093,13 @@ void dispWindow(String line, uint8_t mode, bool filter)
                     display.drawRoundRect(0, 16, 128, 48, 5, WHITE);
                     display.fillRoundRect(1, 17, 126, 10, 2, WHITE);
                     display.setTextColor(BLACK);
-                    display.setCursor(48, 18);
+                    display.setCursor(36, 18);
                     display.print("MESSAGE");
-                    display.setCursor(100, 18);
+                    display.setCursor(84, 18);
                     display.print("{");
-                    char txtID[7];
-                    memset(txtID, 0, sizeof(txtID));
-                    strncpy(&txtID[0], aprs.msg.msgid, aprs.msg.msgid_len);
-                    int msgid = atoi(txtID);
-                    // display.print(msgid, DEC);
+                    char txtID[7] = {};
+                    if (aprs.msg.msgid)
+                        memcpy(txtID, aprs.msg.msgid, aprs.msg.msgid_len);
                     display.printf("%s", txtID);
                     display.print("}");
                     // memset(&text[0], 0, sizeof(text));
@@ -1142,8 +1138,12 @@ void dispWindow(String line, uint8_t mode, bool filter)
                     //     //     }
                     //     // }
                     // }
-                    memset(text, 0, sizeof(text));
-                    strncpy(&text[0], aprs.msg.body, aprs.msg.body_len);
+                    text[0] = '\0';
+                    if (aprs.msg.body)
+                    {
+                        memcpy(text, aprs.msg.body, aprs.msg.body_len);
+                        text[aprs.msg.body_len] = '\0';
+                    }
                     display.setCursor(2, 40);
                     display.print("Msg: ");
                     display.println(text);
@@ -1625,11 +1625,9 @@ void dispWindow(String line, uint8_t mode, bool filter)
                     display.print("MESSAGE");
                     display.setCursor(100, 18);
                     display.print("{");
-                    char txtID[7];
-                    memset(txtID, 0, sizeof(txtID));
-                    strncpy(&txtID[0], aprs.msg.msgid, aprs.msg.msgid_len);
-                    int msgid = atoi(txtID);
-                    // display.print(msgid, DEC);
+                    char txtID[7] = {};
+                    if (aprs.msg.msgid)
+                        memcpy(txtID, aprs.msg.msgid, aprs.msg.msgid_len);
                     display.print(txtID);
 
                     display.print("}");
@@ -1647,8 +1645,12 @@ void dispWindow(String line, uint8_t mode, bool filter)
                         mycall = String(config.igate_mycall) + String("-") + String(config.igate_ssid, DEC);
                     else
                         mycall = String(config.igate_mycall);
-                    memset(text, 0, sizeof(text));
-                    strncpy(&text[0], aprs.msg.body, aprs.msg.body_len);
+                    text[0] = '\0';
+                    if (aprs.msg.body)
+                    {
+                        memcpy(text, aprs.msg.body, aprs.msg.body_len);
+                        text[aprs.msg.body_len] = '\0';
+                    }
                     display.setCursor(2, 40);
                     display.print("Msg: ");
                     display.println(text);

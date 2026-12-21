@@ -807,6 +807,7 @@ static void testConcurrentPublishers()
 
 void testTelemetryMetadataFields();
 void testComments();
+void testMessages();
 
 int main()
 {
@@ -938,6 +939,8 @@ int main()
     testTelemetryMetadataFields();
     resetTables();
     testComments();
+    resetTables();
+    testMessages();
     resetTables();
     puts("History ownership, reuse and failed resize recovery passed");
 }

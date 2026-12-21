@@ -1827,6 +1827,8 @@ int ParseAPRS::parse_aprs(struct pbuf_t *pb)
 		const char *message_end = body_end;
 		if (message_end > body && message_end[-1] == '\0')
 			--message_end;
+		if (message_end - body < 10 || body[9] != ':')
+			return 0;
 		pb->symbol[0] = '/';
 		pb->symbol[1] = ']';
 		pb->symbol[2] = 0;
@@ -1858,7 +1860,7 @@ int ParseAPRS::parse_aprs(struct pbuf_t *pb)
 		}
 
 		// Or perhaps a DIRECTED QUERY ?
-		if (body[9] == ':' && body[10] == '?')
+		if (message_end - body > 10 && body[10] == '?')
 		{
 			pb->packettype &= ~T_MESSAGE;
 			pb->packettype |= T_QUERY;
@@ -2015,79 +2017,87 @@ int ParseAPRS::parse_aprs(struct pbuf_t *pb)
 	return 0; // bad
 }
 
-/*
- *      Parse an aprs text message (optional, only done to messages addressed to
- *      SERVER
- */
+// APRS IDs contain 1-5 alphanumeric characters. A reply-ack suffix
+// carries a two-character message ID, '}', and optionally two ACK characters.
+static int messageIdLength(const char *id, const char *end)
+{
+	const int length = end - id;
+	if (length < 1 || length > 5)
+		return 0;
+	int idLength = length;
+	for (int n = 0; n < length; ++n)
+	{
+		const char c = id[n];
+		if ((c >= '0' && c <= '9') ||
+			(c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'))
+			continue;
+		if (c != '}' || n != 2 || (length != 3 && length != 5))
+			return 0;
+		idLength = 2;
+	}
+	return idLength;
+}
 
 int ParseAPRS::parse_aprs_message(struct pbuf_t *pb)
 {
-	const char *p;
-	aprs_message_t *am;
-	am = &pb->msg;
-
+	aprs_message_t *am = &pb->msg;
 	memset(am, 0, sizeof(*am));
 
 	if (!(pb->packettype & T_MESSAGE))
 		return -1;
 
-	if (pb->info_start[10] != ':')
+	const char *end = pb->data + pb->packet_len;
+	if (end - pb->info_start < 11 || pb->info_start[10] != ':')
 		return -2;
 
 	am->body = pb->info_start + 11;
-	/* -2 for the CRLF already in place */
-	am->body_len = pb->packet_len - 2 - (pb->info_start - pb->data);
+	if (end > am->body && end[-1] == '\0')
+		--end;
+	if (end > am->body && end[-1] == '\n')
+		--end;
+	if (end > am->body && end[-1] == '\r')
+		--end;
+	am->body_len = end - am->body;
 
-	// log_d("Body: ");
-	// log_d(am->body);
-	// log_d("Len: ");
-	// log_d(am->body_len);
-	/* search for { looking backwards from the end of the packet,
-	 * it separates the msgid
-	 */
-	p = am->body + am->body_len - 1;
-	while (p > am->body && *p != '{')
-		p--;
-	// log_d("ACK: ");
-	// log_d(p);
-	if (*p == '{')
+	// ACK and REJ carry only an ID. A valid acknowledgement cannot
+	// contain a message ID delimiter, so check it before scanning the suffix.
+	if (am->body_len >= 4 && am->body_len <= 8)
 	{
-		am->msgid = p + 1;
-		am->msgid_len = pb->packet_len - 2 - (am->msgid - pb->data);
-		int i;
-		for (i = 0; i < 4; i++)
+		const char *body = am->body;
+		const bool ack = body[0] == 'a' && body[1] == 'c' && body[2] == 'k';
+		const bool rej = body[0] == 'r' && body[1] == 'e' && body[2] == 'j';
+		if (ack || rej)
 		{
-			if (am->msgid[i] < '0' || am->msgid[i] > '9')
-				break;
+			const char *id = body + 3;
+			const int length = messageIdLength(id, end);
+			if (length)
+			{
+				am->is_ack = ack;
+				am->is_rej = rej;
+				am->msgid = id;
+				am->msgid_len = length;
+				am->body_len = 0;
+				return 0;
+			}
 		}
-		if (i > 3)
-			am->msgid_len = 3;
-		else
-			am->msgid_len = i;
-		am->body_len = p - am->body;
-	}
-	// p[am->body_len] = 0;
-	/* check if this is an ACK */
-	if ((!am->msgid_len) && am->body_len > 3 && am->body[0] == 'a' && am->body[1] == 'c' && am->body[2] == 'k')
-	{
-		am->is_ack = 1;
-		am->msgid = am->body + 3;
-		am->msgid_len = am->body_len - 3;
-		am->body_len = 0;
-		//				am->msgid[am->msgid_len] = 0;
-		return 0;
 	}
 
-	/* check if this is an REJ */
-	if ((!am->msgid_len) && am->body_len > 3 && am->body[0] == 'r' && am->body[1] == 'e' && am->body[2] == 'j')
+	// The longest legal ID suffix has five characters after the delimiter.
+	const int searchLength = am->body_len < 6 ? am->body_len : 6;
+	const char *suffix = end - searchLength;
+	for (const char *p = end; p > suffix;)
 	{
-		am->is_rej = 1;
-		am->msgid = am->body + 3;
-		am->msgid_len = am->body_len - 3;
-		am->body_len = 0;
-		return 0;
+		if (*--p != '{')
+			continue;
+		const int length = messageIdLength(p + 1, end);
+		if (length)
+		{
+			am->msgid = p + 1;
+			am->msgid_len = length;
+			am->body_len = p - am->body;
+		}
+		break;
 	}
-
 	return 0;
 }
 

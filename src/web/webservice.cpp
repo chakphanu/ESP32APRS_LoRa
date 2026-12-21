@@ -13963,7 +13963,8 @@ void handle_aprsinfo(AsyncWebServerRequest *request)
 		memcpy(buf, aprs.msg.body, mlen);
 		buf[mlen] = '\0';
 		char mkey[40];
-		snprintf(mkey, sizeof(mkey), "to %.10s", (aprs.dstname != NULL) ? aprs.dstname : "?");
+		snprintf(mkey, sizeof(mkey), "to %.*s", aprs.dstname ? int(aprs.dstname_len) : 1,
+			 aprs.dstname ? aprs.dstname : "?");
 		row(mkey, buf);
 	}
 
