@@ -1,7 +1,9 @@
 #include <Arduino.h>
+#include "board/bus_pins.h"
 #include "board/i2c.h"
 #include "config.h"
 #include "pmu_pins.h"
+#include <soc/soc_caps.h>
 
 #ifdef IP5306
 #include "ip5306.h"
@@ -17,6 +19,27 @@ using fw::bus::I2cLease;
 constexpr int earlyPmuController = PMU_I2C_CONTROLLER;
 #else
 constexpr int earlyPmuController = -1;
+#endif
+
+#if defined(APRS_LORA_HT) && defined(IP5306)
+constexpr int ip5306Sda = 21;
+constexpr int ip5306Scl = 47;
+#endif
+
+#ifdef T_BEAM_S3_1W
+// Fixed board connections beyond the RF/power pins in reservedPin().
+// Keep these exclusions specific to serial bindings.
+constexpr uint64_t fixedNonUartPins =
+    (uint64_t{1} << 0) |  // BOOT button
+    (uint64_t{1} << 4) |  // Battery ADC
+    (uint64_t{1} << 7) |  // GNSS PPS output
+    (uint64_t{1} << 8) |  // OLED and QWIIC SDA
+    (uint64_t{1} << 9) |  // OLED and QWIIC SCL
+    (uint64_t{1} << 10) | // SD CS
+    (uint64_t{1} << 14) | // NTC ADC
+    (uint64_t{1} << 16) | // GNSS wake-up
+    (uint64_t{1} << 17) | // Button 2
+    (uint64_t{1} << 18);  // On-board LED
 #endif
 
 #ifdef OLED
@@ -135,6 +158,27 @@ bool hasBootMapping(I2cStatus status, int sda, int scl)
 
 } // namespace
 
+uint64_t fw::board::reservedSerialPins()
+{
+    uint64_t mask = fw::bus::approvedI2cPins();
+#ifdef T_BEAM_S3_1W
+    mask |= fixedNonUartPins;
+#endif
+    for (int pin = 0; pin < SOC_GPIO_PIN_COUNT && pin < 64; ++pin) {
+        // A serial binding is never the PMU's own I2C controller.
+        bool reserved = reservedPin(-1, pin);
+#ifdef PMU_IRQ
+        reserved = reserved || pin == PMU_IRQ;
+#endif
+#if defined(APRS_LORA_HT) && defined(IP5306)
+        reserved = reserved || pin == ip5306Sda || pin == ip5306Scl;
+#endif
+        if (reserved)
+            mask |= uint64_t{1} << pin;
+    }
+    return mask;
+}
+
 void initPrimaryI2c()
 {
 #ifdef IP5306
@@ -172,7 +216,7 @@ void initPrimaryI2c()
     // user-configured I2C mapping must not receive power-management writes.
     I2cDevice device;
 #ifdef APRS_LORA_HT
-    if (sda == 21 && scl == 47 && hasBootMapping(status, sda, scl))
+    if (sda == ip5306Sda && scl == ip5306Scl && hasBootMapping(status, sda, scl))
         device = I2cDevice::approved(0, IP5306_I2C_ADDRESS);
 #endif
     ip5306Begin(device);

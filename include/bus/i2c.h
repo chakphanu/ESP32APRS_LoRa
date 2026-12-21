@@ -27,6 +27,9 @@ enum class I2cStatus : uint8_t {
 // startup clock for a controller remain fixed for the rest of this boot.
 bool initializeI2cOwners();
 I2cStatus approveI2c(int controller, bool enabled, int sda, int scl, uint32_t clockHz);
+// Read-only setup result. Includes approved pairs even if the hardware could
+// not start. Call after boot approvals, before other tasks use I2C.
+uint64_t approvedI2cPins();
 
 // Serialized board owner only. Attempt at most one start of the approved
 // mapping per request. The board schedules and limits recovery attempts.

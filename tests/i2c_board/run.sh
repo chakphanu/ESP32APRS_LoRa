@@ -45,10 +45,14 @@ for cxx in "${CXX:-g++}" "${CLANGXX:-clang++}"; do
             "$tmp/check" radio2_spi
         fi
         if [ "$target" = one_w ]; then
+            "$tmp/check" one_w_disabled_serial_pins
             for controller in 0 1; do
                 for pin in 1 3 11 12 13 15 21 38 40 41; do
                     "$tmp/check" one_w_radio_pin "$controller" "$pin" 0
                     "$tmp/check" one_w_radio_pin "$controller" "$pin" 1
+                done
+                for pin in 0 4 7 8 9 10 14 16 17 18; do
+                    "$tmp/check" one_w_serial_only_pin "$controller" "$pin"
                 done
             done
         fi

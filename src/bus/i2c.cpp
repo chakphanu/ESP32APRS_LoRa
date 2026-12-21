@@ -88,6 +88,11 @@ bool hasApproval(const I2cOwner &owner)
     return owner.approved.sda >= 0;
 }
 
+uint64_t pinMask(int pin)
+{
+    return pin >= 0 && pin < 64 ? uint64_t{1} << pin : 0;
+}
+
 bool pinAvailable(int pin)
 {
     return perimanGetPinBusType(pin) == ESP32_BUS_TYPE_INIT;
@@ -255,6 +260,15 @@ I2cStatus approveI2c(int controller, bool enabled, int sda, int scl, uint32_t cl
 
     owner.approved = {static_cast<int8_t>(sda), static_cast<int8_t>(scl), clockHz};
     return startApproved(owner);
+}
+
+uint64_t approvedI2cPins()
+{
+    uint64_t mask = 0;
+    for (const auto &owner : owners) {
+        mask |= pinMask(owner.approved.sda) | pinMask(owner.approved.scl);
+    }
+    return mask;
 }
 
 I2cStatus recoverI2c(int controller, uint32_t timeoutMs)

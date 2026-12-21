@@ -50,11 +50,11 @@ run_profile ttgo-lora32-v1_8MB new_dual "-DTTGO_LORA32_V1 -DOLED -DBLUETOOTH -DP
 run_profile esp32-sh1106_8MB new_dual "-DTTGO_LORA32_V1 -DOLED -DSH1106 -DBLUETOOTH -DPPPOS -DCONFIG_IDF_TARGET_ESP32=1" 4 15 -1 -1
 run_profile t-beam-s3-supreme new_dual "-DT_BEAM_S3_SUPREME -DOLED -DSH1106 -DBLUETOOTH -DPPPOS" 17 18 42 41
 run_profile t-beam-s3-bpf new_dual "-DT_BEAM_S3_BPF -DOLED -DSH1106 -DBLUETOOTH -DPPPOS" 8 9 -1 -1
-run_profile t-beam-s3-1w new_dual "-DT_BEAM_S3_1W -DOLED -DSH1106 -DBLUETOOTH -DPPPOS" 8 9 -1 -1
+run_profile t-beam-s3-1w new_dual "-DT_BEAM_S3_1W -DCORE_DEBUG_LEVEL=4 -DARDUINO_USB_CDC_ON_BOOT=1 -DOLED -DSH1106 -DBLUETOOTH -DPPPOS" 8 9 -1 -1
 run_profile heltec-v3-gps new_dual "-DHELTEC_V3_GPS -DOLED -DBLUETOOTH -DPPPOS" 17 18 -1 -1
 run_profile heltec-htit-tracker new_dual "-DHELTEC_HTIT_TRACKER -DST7735_160x80 -DBLUETOOTH -DPPPOS" -1 -1 -1 -1
-run_profile aprs-lora-ht new_dual "-DAPRS_LORA_HT -DIP5306 -DOLED -DSH1106 -DBLUETOOTH -DPPPOS" 21 47 -1 -1
+run_profile aprs-lora-ht new_dual "-DAPRS_LORA_HT -DCORE_DEBUG_LEVEL=4 -DARDUINO_USB_CDC_ON_BOOT=0 -DIP5306 -DOLED -DSH1106 -DBLUETOOTH -DPPPOS" 21 47 -1 -1
 run_profile aprs-lora-dongle new_dual "-DAPRS_LORA_DONGLE -DST7735_160x80 -DBLUETOOTH -DPPPOS" 21 47 -1 -1
 run_profile bv5dj-board old_dual "-DBV5DJ_BOARD -DOLED -DSDCARD" 21 22 -1 -1
-run_profile naws4-esp32s3 new_dual "-DNAWS4 -DRF2 -DPCF85063 -DPPPOS -DMQTT -DMQTT_MAX_PACKET_SIZE=512" 13 14 21 47
+run_profile naws4-esp32s3 new_dual "-DNAWS4 -DCORE_DEBUG_LEVEL=4 -DARDUINO_USB_CDC_ON_BOOT=0 -DRF2 -DPCF85063 -DPPPOS -DMQTT -DMQTT_MAX_PACKET_SIZE=512" 13 14 21 47
 run_profile buoy c3 "-DBUOY -DESP32C3_MINI -DOLED" 5 6 -1 -1

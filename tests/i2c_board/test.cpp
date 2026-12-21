@@ -1,6 +1,7 @@
 #include "Arduino.h"
 #include "board/boot.h"
 #include "board/i2c.h"
+#include "board/bus_pins.h"
 #include "board/power.h"
 #include "bus/i2c_device.h"
 #include "config.h"
@@ -84,6 +85,47 @@ constexpr int pmuBus = 1, pmuSda = 21, pmuScl = 22;
 #else
 constexpr int pmuBus = -1;
 #endif
+
+uint64_t pinBit(int pin)
+{
+    return pin >= 0 && pin < 64 ? uint64_t{1} << pin : 0;
+}
+
+uint64_t serialPins()
+{
+    const auto beforeTakes = takes;
+    const auto beforeTransfers = transfers;
+    unsigned beforeBegins = 0;
+    for (const auto &bus : buses)
+        beforeBegins += bus.begins;
+    const auto mask = fw::board::reservedSerialPins();
+    assert(mask == fw::board::reservedSerialPins());
+    unsigned afterBegins = 0;
+    for (const auto &bus : buses)
+        afterBegins += bus.begins;
+    assert(takes == beforeTakes && transfers == beforeTransfers && afterBegins == beforeBegins);
+    return mask;
+}
+
+void expectPmuPins(uint64_t mask)
+{
+#if defined(NAWS4)
+    assert((mask & (pinBit(13) | pinBit(14))) == (pinBit(13) | pinBit(14)));
+#elif defined(T_BEAM_S3_BPF)
+    const auto pmu = pinBit(8) | pinBit(9) | pinBit(4);
+    assert((mask & pmu) == pmu);
+#elif defined(T_BEAM_S3_SUPREME)
+    const auto pmu = pinBit(42) | pinBit(41) | pinBit(40);
+    assert((mask & pmu) == pmu);
+#elif defined(TTGO_T_Beam_V1_2)
+    const auto pmu = pinBit(21) | pinBit(22) | pinBit(35);
+    assert((mask & pmu) == pmu);
+#elif defined(APRS_LORA_HT) && defined(IP5306)
+    assert((mask & (pinBit(21) | pinBit(47))) == (pinBit(21) | pinBit(47)));
+#else
+    (void)mask;
+#endif
+}
 
 void clean()
 {
@@ -267,6 +309,23 @@ void normal()
     config.i2c_enable = false;
 #endif
     initBuses();
+    const auto mask = serialPins();
+    expectPmuPins(mask);
+    for (const auto &bus : buses) {
+        if (bus.running) {
+            assert(mask & pinBit(bus.sda));
+            assert(mask & pinBit(bus.scl));
+        }
+    }
+    // A factory reset can replace both requested pairs after I2C init.
+    const auto oldConfig = config;
+    config.i2c_enable = config.i2c1_enable = false;
+    config.i2c_sda_pin = 32;
+    config.i2c_sck_pin = 33;
+    config.i2c1_sda_pin = 34;
+    config.i2c1_sck_pin = 36;
+    assert(serialPins() == mask);
+    config = oldConfig;
 #ifdef OLED
     assert(config.i2c_enable);
     expectDisplay(true, true);
@@ -352,6 +411,8 @@ void conflict()
     assert(transfers == 0);
     assert(!ip5306IsPresent());
     assert(transfers == 0);
+    expectPmuPins(serialPins());
+    assert(!(serialPins() & (pinBit(43) | pinBit(44))));
 #endif
     if (pmuBus < 0 && TEST_CONTROLLERS == 2)
         assert(buses[1].begins == 0);
@@ -363,11 +424,21 @@ void beginFailure()
     initBuses();
     const int failedBus = pmuBus == 1 ? 1 : 0;
     assert(buses[failedBus].begins == 1 && !buses[failedBus].running);
+    const auto mask = serialPins();
+#ifdef BV5DJ_BOARD
+    assert((mask & (pinBit(21) | pinBit(22))) == (pinBit(21) | pinBit(22)));
+#else
+    const int sda = failedBus == 1 ? config.i2c1_sda_pin : config.i2c_sda_pin;
+    const int scl = failedBus == 1 ? config.i2c1_sck_pin : config.i2c_sck_pin;
+    assert(mask & pinBit(sda));
+    assert(mask & pinBit(scl));
+#endif
 #if defined(OLED) && !defined(T_BEAM_S3_SUPREME) && !defined(TTGO_T_Beam_V1_2)
     expectDisplay(true, false);
 #endif
     buses[failedBus].beginOk = true;
     assert(recoverI2c(failedBus, 200) == I2cStatus::Ready);
+    assert(serialPins() == mask);
 #if defined(OLED) && !defined(T_BEAM_S3_SUPREME) && !defined(TTGO_T_Beam_V1_2)
     expectDisplay(true, true);
 #endif
@@ -383,6 +454,7 @@ void noMutex()
 {
     factorySettings();
     initBuses();
+    expectPmuPins(serialPins());
     expectDisplay(false, false);
     assert(buses[0].begins == 0 && transfers == 0);
 #ifdef IP5306
@@ -414,6 +486,9 @@ void reserved()
     config.i2c_sck_pin = 41;
 #endif
     initBuses();
+    const auto mask = serialPins();
+    assert(mask & pinBit(config.pwr_gpio < 0 ? 40 : config.pwr_gpio));
+    assert(!(mask & pinBit(31)));
     if (pmuBus == 0)
         assert(!buses[1].running);
     else {
@@ -445,11 +520,14 @@ void pinClaim()
     pins[pin] = {ESP32_BUS_TYPE_GPIO, -1};
     initBuses();
     assert(!buses[0].running);
+    const auto mask = serialPins();
+    assert(mask & pinBit(pin));
 #ifdef OLED
     expectDisplay(true, false);
 #endif
     pins[pin] = {};
     assert(recoverI2c(0, 200) == I2cStatus::Ready);
+    assert(serialPins() == mask);
 #ifdef OLED
     expectDisplay(true, true);
 #endif
@@ -472,8 +550,19 @@ void radioPins(bool radioEnabled)
     }
     config.rf_en = radioEnabled;
     config.rf_nss_gpio = 30;
+    config.rf_reset_gpio = 32;
+    config.rf_tx_gpio = 65;
+    config.rf_rx_gpio = -1;
     initBuses();
     assert(buses[controller].running == !radioEnabled);
+    const auto mask = serialPins();
+    assert(static_cast<bool>(mask & pinBit(32)) == radioEnabled);
+    assert(mask & pinBit(30));
+    assert(static_cast<bool>(mask & pinBit(31)) == !radioEnabled);
+    assert(!(mask & pinBit(63)));
+#ifndef T_BEAM_S3_1W
+    assert(!(mask & pinBit(1)));
+#endif
 }
 
 #ifdef RF2
@@ -489,6 +578,9 @@ void radio2SpiAlias()
     config.rf1_sclk_gpio = 32;
     initBuses();
     assert(!buses[1].running);
+    const auto mask = serialPins();
+    assert(mask & pinBit(30));
+    assert(!(mask & (pinBit(31) | pinBit(32))));
 }
 #endif
 
@@ -519,6 +611,47 @@ void oneWRadioPin(int controller, int pin, bool rfEnabled)
     initBuses();
     assert(!buses[controller].running && buses[controller].begins == 0);
     expectDisplay(controller == 1, controller == 1);
+    const auto mask = serialPins();
+    assert(mask & pinBit(pin));
+    assert(mask & pinBit(7));
+    assert(!(mask & (pinBit(5) | pinBit(6) | pinBit(30) | pinBit(43) | pinBit(44))));
+}
+
+void oneWDisabledSerialPins()
+{
+    factorySettings();
+    config.oled_enable = false;
+    config.i2c_enable = false;
+    config.i2c1_enable = false;
+    config.rf_en = false;
+    config.pwr_gpio = -1;
+    initBuses();
+    assert(approvedI2cPins() == 0);
+
+    // All permanent non-UART connections remain excluded even when their
+    // owning drivers are disabled. In particular GPIO7 carries GNSS PPS.
+    uint64_t expected = 0;
+    for (const int pin : {0, 1, 3, 4, 7, 8, 9, 10, 11, 12, 13,
+                          14, 15, 16, 17, 18, 21, 38, 40, 41})
+        expected |= pinBit(pin);
+    assert(serialPins() == expected);
+}
+
+void oneWSerialOnlyPin(int controller, int pin)
+{
+    // The serial-only exclusion must preserve the existing I2C approval
+    // rule. The host mock has no external hardware attached to these pins.
+    factorySettings();
+    config.oled_enable = false;
+    config.i2c_enable = controller == 0;
+    config.i2c1_enable = controller == 1;
+    config.i2c_sda_pin = config.i2c1_sda_pin = pin;
+    config.i2c_sck_pin = config.i2c1_sck_pin = 30;
+    initBuses();
+    assert(buses[controller].running && buses[controller].begins == 1);
+    assert(buses[controller].sda == pin && buses[controller].scl == 30);
+    const auto mask = serialPins();
+    assert((mask & (pinBit(pin) | pinBit(30))) == (pinBit(pin) | pinBit(30)));
 }
 #endif
 
@@ -561,6 +694,26 @@ void factoryProfile(char **argv)
 #endif
     if (pmuBus >= 0)
         assert(buses[pmuBus].clock == 100000);
+    const auto mask = serialPins();
+    expectPmuPins(mask);
+    assert(!(mask & pinBit(config.gnss_pps_gpio)) || !config.gnss_enable);
+    bool enabled[] = {config.uart0_enable, config.uart1_enable, config.uart2_enable};
+#ifdef PPPOS
+    if (config.ppp_enable) {
+        assert(config.ppp_serial < 3);
+        enabled[config.ppp_serial] = false;
+        assert(!(mask & (pinBit(config.ppp_rx_gpio) | pinBit(config.ppp_tx_gpio) |
+                         pinBit(config.ppp_rst_gpio) | pinBit(config.ppp_pwr_gpio))));
+    }
+#endif
+    const int rx[] = {config.uart0_rx_gpio, config.uart1_rx_gpio, config.uart2_rx_gpio};
+    const int tx[] = {config.uart0_tx_gpio, config.uart1_tx_gpio, config.uart2_tx_gpio};
+    for (int controller = 0; controller < 3; ++controller) {
+        if (enabled[controller])
+            assert(!(mask & (pinBit(rx[controller]) | pinBit(tx[controller]))));
+    }
+    if (config.modbus_enable)
+        assert(!(mask & pinBit(config.modbus_de_gpio)));
 #ifdef IP5306
     assert(buses[0].registers[IP5306_I2C_ADDRESS][0] & IP5306_SYS_CTL0_BOOST_OUTPUT_EN);
 #endif
@@ -737,6 +890,12 @@ int main(int argc, char **argv)
     else if (std::strcmp(scenario, "one_w_radio_pin") == 0) {
         assert(argc == 5);
         oneWRadioPin(std::atoi(argv[2]), std::atoi(argv[3]), std::atoi(argv[4]) != 0);
+    }
+    else if (std::strcmp(scenario, "one_w_disabled_serial_pins") == 0)
+        oneWDisabledSerialPins();
+    else if (std::strcmp(scenario, "one_w_serial_only_pin") == 0) {
+        assert(argc == 4);
+        oneWSerialOnlyPin(std::atoi(argv[2]), std::atoi(argv[3]));
     }
 #endif
 #ifdef TEST_FACTORY_CONFIG

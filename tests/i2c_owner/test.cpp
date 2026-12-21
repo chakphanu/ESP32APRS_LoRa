@@ -58,6 +58,22 @@ void checkClean()
         assert(!mutex || !mutex->holder);
 }
 
+void expectApprovedPins(uint64_t expected)
+{
+    const auto beforeTakes = takes;
+    const auto beforeGives = gives;
+    const auto beforeObservations = buses[0].observations + buses[1].observations;
+    const auto beforeBegins = buses[0].begins + buses[1].begins;
+    assert(approvedI2cPins() == expected);
+    assert(approvedI2cPins() == expected);
+    assert(takes == beforeTakes && gives == beforeGives);
+    assert(buses[0].observations + buses[1].observations == beforeObservations);
+    assert(buses[0].begins + buses[1].begins == beforeBegins);
+}
+
+constexpr uint64_t primaryPins = (uint64_t{1} << 8) | (uint64_t{1} << 9);
+[[maybe_unused]] constexpr uint64_t secondaryPins = (uint64_t{1} << 6) | (uint64_t{1} << 7);
+
 void expectLease(int controller, uint32_t waitMs, I2cStatus status)
 {
     I2cLease lease(controller, waitMs);
@@ -77,6 +93,7 @@ void expectRequest(int controller, bool enabled, int sda, int scl, I2cStatus sta
 
 void normal()
 {
+    expectApprovedPins(0);
     expectLease(0, 0, I2cStatus::MutexUnavailable);
     assert(recoverI2c(0, 0) == I2cStatus::MutexUnavailable);
     assert(approveI2c(0, true, 8, 9, 100000) == I2cStatus::MutexUnavailable);
@@ -103,14 +120,17 @@ void normal()
     expectLease(2, 0, I2cStatus::Unsupported);
     assert(recoverI2c(2, 0) == I2cStatus::Unsupported);
     assert(buses[0].begins == 0);
+    expectApprovedPins(0);
 
     assert(approveI2c(0, true, 8, 9, 100000) == I2cStatus::Ready);
+    expectApprovedPins(primaryPins);
     assert(buses[0].begins == 1 && buses[0].clockHz == 100000);
     const auto afterStart = now;
     assert(approveI2c(0, true, 8, 9, 400000) == I2cStatus::Ready);
     assert(recoverI2c(0, 200) == I2cStatus::Ready);
     assert(approveI2c(0, false, -1, -1, 0) == I2cStatus::Disabled);
     assert(approveI2c(0, true, 9, 8, 100000) == I2cStatus::PinConflict);
+    expectApprovedPins(primaryPins);
     expectRequest(0, true, 9, 8, I2cStatus::PinConflict);
     expectRequest(0, false, 8, 9, I2cStatus::Disabled);
     buses[0].clockHz = 400000;
@@ -424,6 +444,7 @@ void failure()
     assert(initializeI2cOwners());
     pins[8].type = ESP32_BUS_TYPE_UART_TX;
     assert(approveI2c(0, true, 8, 9, 0) == I2cStatus::PinConflict);
+    expectApprovedPins(primaryPins);
     assert(buses[0].begins == 0);
     expectLease(0, 0, I2cStatus::RecoveryRequired);
     pins[8] = {ESP32_BUS_TYPE_I2C_MASTER_SDA, 1};
@@ -437,6 +458,7 @@ void failure()
     expectLease(0, 0, I2cStatus::RecoveryRequired);
     assert(buses[0].begins == 0);
     assert(recoverI2c(0, 200) == I2cStatus::BeginFailed);
+    expectApprovedPins(primaryPins);
     assert(buses[0].begins == 1);
     checkClean();
     assert(approveI2c(0, true, 5, 6, 400000) == I2cStatus::PinConflict);
@@ -574,6 +596,7 @@ void disjoint()
 #if TEST_CONTROLLERS == 2
     buses[1].result = BeginResult::Failed;
     assert(approveI2c(1, true, 6, 7, 100000) == I2cStatus::BeginFailed);
+    expectApprovedPins(primaryPins | secondaryPins);
     buses[1].result = BeginResult::Success;
     {
         I2cLease first(0, 0);
@@ -603,6 +626,7 @@ void overlap()
     buses[0].result = BeginResult::Failed;
     assert(approveI2c(0, true, 5, 6, 100000) == I2cStatus::BeginFailed);
     assert(approveI2c(1, true, 6, 7, 100000) == I2cStatus::PinConflict);
+    expectApprovedPins((uint64_t{1} << 5) | (uint64_t{1} << 6));
     assert(buses[1].begins == 0);
     assert(recoverI2c(1, 0) == I2cStatus::NotApproved);
     checkClean();
