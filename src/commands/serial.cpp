@@ -3,9 +3,11 @@
 #include <Arduino.h>
 #include <KISS.h>
 #include <cstring>
+#include "app/power_status.h"
 #include "aprs/history.h"
 #include "aprs/packet_type.h"
 #include "aprs/telemetry_owner.h"
+#include "config_persistence.h"
 #include "gnss/task.h"
 #include "handleATCommand.h"
 #include "main.h"
@@ -26,6 +28,75 @@ static void acceptExternalTncPacket(const char *call, const char *line, size_t l
     pkgListUpdate(call, line, type, 1);
     if (config.rf2inet && aprsWriteLine(line))
         status.rf2inet++;
+}
+
+// Serial is an alias of UART0 when USB CDC is disabled.
+static bool sameLocalPort(uint8_t a, uint8_t b)
+{
+    if (a == b)
+        return true;
+#if !ARDUINO_USB_CDC_ON_BOOT
+    if ((a == 1 && b == 4) || (a == 4 && b == 1))
+        return true;
+#endif
+    return false;
+}
+
+enum class PowerQueryRoute { Drop, LegacyAt, Local };
+
+static PowerQueryRoute powerQueryRoute(uint8_t channel)
+{
+    // The configuration may have changed while waiting for the line.
+    const fw::settings::Read read;
+    if (!read || !sameLocalPort(channel, config.at_cmd_uart))
+        return PowerQueryRoute::Drop;
+    if (config.ext_tnc_enable && config.ext_tnc_mode > 0 && config.ext_tnc_mode < 5 &&
+        sameLocalPort(channel, config.ext_tnc_channel))
+        return PowerQueryRoute::LegacyAt;
+    return PowerQueryRoute::Local;
+}
+
+// Keep the fixed diagnostic buffer outside the legacy AT stack frame.
+[[gnu::noinline]]
+static void printPowerStatus(Stream &port)
+{
+    const auto snapshot = fw::power::readLifecycleSnapshot();
+    char line[fw::power::kPowerStatusCapacity];
+    // Replace the terminating NUL with CR and reserve one byte for LF.
+    const size_t length = fw::power::formatPowerStatus(line, sizeof(line) - 1, snapshot);
+    if (length)
+    {
+        line[length] = '\r';
+        line[length + 1] = '\n';
+        port.write(reinterpret_cast<const uint8_t *>(line), length + 2);
+    }
+}
+
+static void serviceLocalAt(Stream &port, uint8_t channel)
+{
+    if (!port.available())
+        return;
+    String cmd = port.readStringUntil('\n');
+    cmd.trim();
+    static constexpr char query[] = "AT+POWERFSM?";
+    if (cmd.length() == sizeof(query) - 1 &&
+        std::memcmp(cmd.c_str(), query, sizeof(query) - 1) == 0)
+    {
+        switch (powerQueryRoute(channel))
+        {
+        case PowerQueryRoute::Drop:
+            return;
+        case PowerQueryRoute::Local:
+            printPowerStatus(port);
+            return;
+        case PowerQueryRoute::LegacyAt:
+            break;
+        }
+    }
+    String ret = handleATCommand(String((char *)cmd.c_str()));
+    if (ret != "")
+        port.println(ret);
+    log_d("AT-Command response: %s", ret.c_str());
 }
 
 void taskSerial(void *pvParameters)
@@ -261,55 +332,15 @@ void taskSerial(void *pvParameters)
         if (config.at_cmd_uart > 0)
         {
             if (config.at_cmd_uart == 1)
-            { // UART0
-                if (Serial0.available())
-                {
-                    String cmd = Serial0.readStringUntil('\n');
-                    cmd.trim();
-                    String ret = handleATCommand(String((char *)cmd.c_str()));
-                    if (ret != "")
-                        Serial0.println(ret);
-                    log_d("AT-Command response: %s", ret.c_str());
-                }
-            }
+                serviceLocalAt(Serial0, 1);
             else if (config.at_cmd_uart == 2)
-            { // UART1
-                if (Serial1.available())
-                {
-                    String cmd = Serial1.readStringUntil('\n');
-                    cmd.trim();
-                    String ret = handleATCommand(String((char *)cmd.c_str()));
-                    if (ret != "")
-                        Serial1.println(ret);
-                    log_d("AT-Command response: %s", ret.c_str());
-                }
-            }
+                serviceLocalAt(Serial1, 2);
 #if SOC_UART_NUM > 2
             else if (config.at_cmd_uart == 3)
-            { // UART2
-                if (Serial2.available())
-                {
-                    String cmd = Serial2.readStringUntil('\n');
-                    cmd.trim();
-                    String ret = handleATCommand(String((char *)cmd.c_str()));
-                    if (ret != "")
-                        Serial2.println(ret);
-                    log_d("AT-Command response: %s", ret.c_str());
-                }
-            }
+                serviceLocalAt(Serial2, 3);
 #endif
             else if (config.at_cmd_uart == 4)
-            { // USB-CDC
-                if (Serial.available())
-                {
-                    String cmd = Serial.readStringUntil('\n');
-                    cmd.trim();
-                    String ret = handleATCommand(String((char *)cmd.c_str()));
-                    if (ret != "")
-                        Serial.println(ret);
-                    log_d("AT-Command response: %s", ret.c_str());
-                }
-            }
+                serviceLocalAt(Serial, 4);
         }
     }
 }

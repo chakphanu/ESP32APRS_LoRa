@@ -260,7 +260,7 @@ void activityDuringPause(int mode, const std::string &kind)
     if (kind == "radio" || kind == "plain" || kind == "button" || kind == "charging" ||
         kind == "network_claim" || kind == "activate")
     {
-        const auto snap = fw::power::lifecycleSnapshot();
+        const auto snap = powerSnapshotForTest();
         check(snap.reason == fw::power::Reason::Activity && snap.lastOutcome == fw::fsm::Outcome::Deferred,
               "Admission activity reason not published");
     }

@@ -5,14 +5,19 @@
 
 #include <Arduino.h>
 #include <KISS.h>
+#include "app/power_status.h"
 #include "aprs/history.h"
 #include "aprs/packet_type.h"
 #include "commands/serial.h"
 #include "main.h"
 #include "network/aprs_is.h"
 #include "stdlib_noniso.h"
+#include "config_persistence.h"
 
-MockSerial Serial0, Serial1, Serial;
+MockSerial Serial0, Serial1;
+#if ARDUINO_USB_CDC_ON_BOOT
+MockSerial Serial;
+#endif
 #if SOC_UART_NUM > 2
 MockSerial Serial2;
 #endif
@@ -21,6 +26,8 @@ Configuration config{};
 statusType status{};
 unsigned long timerSerial;
 int nmea_idx;
+bool settingsHeld = false;
+void (*onLineEnd)() = nullptr;
 
 // ESP32's C library supplies these on the device.
 extern "C" char *itoa(int value, char *out, int base)
@@ -35,21 +42,33 @@ extern "C" char *utoa(unsigned int value, char *out, int base)
 
 namespace
 {
+const fw::power::Snapshot initialSnapshot{fw::power::State::Awake, fw::power::Event::Init,
+                                         fw::power::Reason::None, fw::fsm::Outcome::Unchanged, 0, 0};
+fw::power::Snapshot currentSnapshot = initialSnapshot;
+
 struct Step
 {
     std::string input;
     bool rf2inet = true;
     int historyResult = 0;
     bool writeResult = true;
+    std::string atInput = "";
+    bool settingsAvailable = true;
+    void (*onRead)() = nullptr;
+    fw::power::Snapshot snapshot = initialSnapshot;
 };
 
 struct StopTask {};
 const std::vector<Step> *steps;
 MockSerial *inputPort;
 size_t iteration;
+MockSerial *atPort;
 std::vector<std::string> events;
 std::vector<std::string> logs;
 std::string kissBytes;
+bool settingsAvailable = true;
+unsigned settingsReads;
+unsigned snapshotReads;
 
 MockSerial *portFor(int channel)
 {
@@ -67,12 +86,13 @@ MockSerial *portFor(int channel)
 
 void run(int mode, int channel, const std::vector<Step> &input,
          const std::vector<std::string> &expected, unsigned sent,
-         bool at = false)
+         bool at = false, int atChannel = -1, bool extEnabled = true)
 {
-    config.ext_tnc_enable = !at;
+    config.ext_tnc_enable = (!at || atChannel >= 0) && extEnabled;
     config.ext_tnc_mode = mode;
     config.ext_tnc_channel = channel;
-    config.at_cmd_uart = at ? channel : 0;
+    config.at_cmd_uart = atChannel >= 0 ? atChannel : (at ? channel : 0);
+    atPort = portFor(config.at_cmd_uart);
     inputPort = portFor(channel);
     // Feed an unrelated UART if this target has no configured UART.
     if (!inputPort)
@@ -82,6 +102,7 @@ void run(int mode, int channel, const std::vector<Step> &input,
         {
             port->input.clear();
             port->output.clear();
+            port->bulkWrites = 0;
         }
 
     steps = &input;
@@ -89,6 +110,9 @@ void run(int mode, int channel, const std::vector<Step> &input,
     events.clear();
     logs.clear();
     kissBytes.clear();
+    settingsReads = snapshotReads = 0;
+    onLineEnd = nullptr;
+    assert(!settingsHeld);
     status.rf2inet = 7;
     nmea_idx = 123;
     try
@@ -132,11 +156,17 @@ void vTaskDelay(unsigned long ticks)
         throw StopTask{};
     const auto &step = (*steps)[iteration++];
     config.rf2inet = step.rf2inet;
+    settingsAvailable = step.settingsAvailable;
+    currentSnapshot = step.snapshot;
+    onLineEnd = step.onRead;
     inputPort->input += step.input;
+    if (atPort)
+        atPort->input += step.atInput;
 }
 
 void mockLog(const char *format, ...)
 {
+    assert(!settingsHeld);
     char text[1024];
     va_list args;
     va_start(args, format);
@@ -172,8 +202,29 @@ void KissParser::feed(uint8_t byte)
     kissBytes += static_cast<char>(byte);
 }
 
+fw::settings::Read::Read() : held(settingsAvailable)
+{
+    assert(!settingsHeld);
+    ++settingsReads;
+    settingsHeld = held;
+}
+
+fw::settings::Read::~Read()
+{
+    assert(settingsHeld == held);
+    settingsHeld = false;
+}
+
+fw::power::Snapshot fw::power::readLifecycleSnapshot()
+{
+    assert(!settingsHeld);
+    ++snapshotReads;
+    return currentSnapshot;
+}
+
 String handleATCommand(String cmd)
 {
+    assert(!settingsHeld);
     events.push_back("AT:" + std::string(cmd.c_str()));
     return "OK";
 }
@@ -304,6 +355,135 @@ static void incompleteTnc2(int channel)
          historyEvent("TN0XYZ", 0, "TN0XYZ>APRS"), "write:TN0XYZ>APRS"}, 4);
 }
 
+static void checkOutput(int channel, const std::string &expected)
+{
+    for (int i = 1; i <= 4; ++i)
+    {
+        auto *port = portFor(i);
+        if (port)
+            assert(port->output == (port == portFor(channel) ? expected : ""));
+    }
+}
+
+static void powerDiagnostic(int channel)
+{
+    const std::string query = "AT+POWERFSM?";
+    const std::string response = "POWERFSM state=Awake event=Init reason=None outcome=Unchanged since_ms=0 retry=0";
+    for (bool enabled : {false, true})
+    {
+        for (const auto &line : {query + "\n", " \t" + query + "\r\n", query})
+        {
+            run(0, channel, {{line}}, {}, 0, true, channel, enabled);
+            checkOutput(channel, response + "\r\n");
+            assert(kissBytes.empty());
+            assert(settingsReads == 1 && snapshotReads == 1);
+            assert(inputPort->bulkWrites == 1);
+            for (const auto &log : logs)
+                assert(log.find(response) == std::string::npos);
+        }
+    }
+
+    for (const auto &bad : {query + "X", query.substr(0, query.size() - 1),
+                           std::string("at+powerfsm?"), std::string("AT+POWERFSM=1"),
+                           query + std::string("\0x", 2), query + std::string("\0", 1),
+                           std::string("AT+POWER\0FSM?", 13)})
+    {
+        run(0, channel, {{bad + "\n"}}, {"AT:" + std::string(bad.c_str())}, 0, true);
+        checkOutput(channel, "OK\r\n");
+        assert(settingsReads == 0 && snapshotReads == 0);
+        assert(inputPort->bulkWrites == 2);
+    }
+
+    Step longest{query + "\n"};
+    longest.snapshot = {fw::power::State::SleepingB, fw::power::Event::WorkerStartResult,
+                        fw::power::Reason::InvalidTransition, fw::fsm::Outcome::Unchanged,
+                        UINT32_MAX, UINT16_MAX};
+    const std::string longestLine = "POWERFSM state=SleepingB event=WorkerStartResult reason=InvalidTransition "
+                                    "outcome=Unchanged since_ms=4294967295 retry=65535";
+    run(0, channel, {longest, {query + "\n"}}, {}, 0, true);
+    checkOutput(channel, longestLine + "\r\n" + response + "\r\n");
+    assert(snapshotReads == 2 && inputPort->bulkWrites == 2);
+
+    run(0, channel, {{query + "\n"}}, {}, 0);
+    assert(inputPort->input == query + "\n");
+    checkOutput(channel, "");
+
+    for (int atChannel = 1; atChannel <= 4; ++atChannel)
+    {
+        if (!portFor(atChannel))
+            continue;
+        const std::string packet = "N0CALL>APRS:>Ready";
+        if (portFor(atChannel) == portFor(channel))
+        {
+            for (int mode : {1, 2, 3})
+            {
+                run(mode, channel, {{query + "\r"}}, {}, 0, false, atChannel);
+                checkOutput(channel, "");
+                assert(inputPort->input.empty());
+                if (mode == 1)
+                    assert(kissBytes == query + "\r");
+            }
+            run(2, channel, {{packet + "\r" + query + "\n"}},
+                {historyEvent("N0CALL", FILTER_STATUS, packet), "write:" + packet, "AT:" + query},
+                1, false, atChannel);
+            checkOutput(channel, "OK\r\n");
+        }
+        else
+        {
+            run(2, channel, {{packet + "\r", true, 0, true, query + "\n"}},
+                {historyEvent("N0CALL", FILTER_STATUS, packet), "write:" + packet},
+                1, false, atChannel);
+            checkOutput(atChannel, response + "\r\n");
+            assert(portFor(atChannel)->bulkWrites == 1);
+        }
+    }
+}
+
+static void revalidateDiagnostic()
+{
+    const std::string query = "AT+POWERFSM?\n";
+    const std::string response = "POWERFSM state=Awake event=Init reason=None outcome=Unchanged since_ms=0 retry=0\r\n";
+
+    // Failed try-read, disabled AT, and physical port reassignment all
+    // consume the already-read query without replying or invoking AT.
+    for (const Step &step : {
+            Step{query, true, 0, true, "", false},
+            Step{query, true, 0, true, "", true, +[] { config.at_cmd_uart = 0; }},
+            Step{query, true, 0, true, "", true, +[] { config.at_cmd_uart = 2; }}})
+    {
+        run(0, 1, {step}, {}, 0, true);
+        checkOutput(1, "");
+        assert(settingsReads == 1 && snapshotReads == 0);
+        assert(logs.size() == 1 && logs.front() == "Serial task Init");
+    }
+
+    // An alias reassignment is the same physical port only with CDC disabled.
+    run(0, 1, {{query, true, 0, true, "", true, +[] { config.at_cmd_uart = 4; }}}, {}, 0, true);
+#if ARDUINO_USB_CDC_ON_BOOT
+    checkOutput(1, "");
+    assert(settingsReads == 1 && snapshotReads == 0);
+#else
+    checkOutput(1, response);
+    assert(settingsReads == 1 && snapshotReads == 1);
+#endif
+
+    // A TNC port that becomes shared during the read retains legacy AT
+    // handling. It cannot expose the local status on that shared transport.
+    run(0, 1, {{query, true, 0, true, "", true, +[] {
+            config.ext_tnc_enable = true;
+            config.ext_tnc_mode = 2;
+            config.ext_tnc_channel = 1;
+        }}}, {"AT:AT+POWERFSM?"}, 0, true);
+    checkOutput(1, "OK\r\n");
+    assert(settingsReads == 1 && snapshotReads == 0);
+
+    // A normal command preserves existing AT routing without settings reads.
+    run(0, 1, {{"AT+TEST\n", true, 0, true, "", false}},
+        {"AT:AT+TEST"}, 0, true);
+    checkOutput(1, "OK\r\n");
+    assert(settingsReads == 0 && snapshotReads == 0);
+}
+
 int main()
 {
     for (int channel = 1; channel <= 4; ++channel)
@@ -314,6 +494,8 @@ int main()
             assert(inputPort->input == "N0CALL>APRS:hello\r");
             run(3, channel, {{"N0CALL>APRS [x]>:hello\r"}}, {}, 0);
             assert(inputPort->input == "N0CALL>APRS [x]>:hello\r");
+            run(0, channel, {{"AT+POWERFSM?\n"}}, {}, 0, true);
+            assert(inputPort->input == "AT+POWERFSM?\n");
             continue;
         }
         tnc2(channel);
@@ -340,5 +522,10 @@ int main()
             assert(kissBytes.empty());
         }
     }
-    std::printf("Serial task known answers passed with %d UARTs\n", SOC_UART_NUM);
+    for (int channel = 1; channel <= 4; ++channel)
+        if (portFor(channel))
+            powerDiagnostic(channel);
+    revalidateDiagnostic();
+    std::printf("Serial task known answers passed with %d UARTs, CDC=%d\n",
+                SOC_UART_NUM, ARDUINO_USB_CDC_ON_BOOT);
 }

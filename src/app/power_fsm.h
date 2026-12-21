@@ -1,23 +1,11 @@
 #pragma once
 
-#include "core/fsm.h"
+#include "app/power_status.h"
 
 namespace fw::power {
 
-enum class State : uint8_t { Awake, ParkedA, SleepingB, RestoreA, RestoreB, Starting };
-enum class Event : uint8_t {
-    Init, SleepCheck, EnterA, EnterB, EnterC, WakeCheckA, ForceA, WakeB,
-    RestoreResult, WorkersMissing, WorkerStartResult
-};
-enum class Reason : uint8_t {
-    None, InvalidTransition, BatteryCut, SettingsBusy, TxBusy, PauseBusy,
-    ConfigChanged, NetworkBusy, ManualSuspend, SocketBusy, ClockBusy,
-    BoardRailFailed, GpioBusy, PmuRailFailed, CreateFailed, Activity
-};
-
 using Decision = fsm::Decision<State, Reason>;
 using Machine = fsm::Machine<State, Event, Reason>;
-using Snapshot = fsm::Snapshot<State, Event, Reason>;
 
 // The coordinator supplies guard facts and action results in execution order.
 // Successful EnterB commits the network stop. Successful EnterC commits deep
@@ -121,9 +109,5 @@ struct Rule {
         return Decision::reject(Reason::InvalidTransition);
     }
 };
-
-// Owner-only: call synchronously on loopTask. External tasks need a separately
-// synchronized copy before they can consume this snapshot.
-Snapshot lifecycleSnapshot();
 
 } // namespace fw::power

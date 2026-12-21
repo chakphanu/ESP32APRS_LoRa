@@ -104,10 +104,18 @@ void check(bool ok, const char *message)
 }
 
 #ifdef POWER_FSM_TEST
+fw::power::Snapshot powerSnapshotForTest()
+{
+#ifdef POWER_STATUS_TEST
+    return fw::power::readLifecycleSnapshot();
+#else
+    return fw::power::lifecycleSnapshot();
+#endif
+}
 void checkSnapshot(fw::power::State state, fw::power::Event event, fw::power::Reason reason,
                    fw::fsm::Outcome outcome, uint16_t retries)
 {
-    const auto snap = fw::power::lifecycleSnapshot();
+    const auto snap = powerSnapshotForTest();
     check(snap.state == state, "Unexpected FSM state");
     check(snap.lastEvent == event && snap.reason == reason, "Unexpected FSM event/reason");
     check(snap.lastOutcome == outcome && snap.retryCount == retries, "Unexpected FSM outcome/retries");
@@ -638,7 +646,7 @@ void restartFailure(const std::string &reason)
     servicePowerLifecycle();
     CHECK_POWER(Starting, WorkerStartResult, CreateFailed, Retry, 1);
 #ifdef POWER_FSM_TEST
-    const auto starting = fw::power::lifecycleSnapshot();
+    const auto starting = powerSnapshotForTest();
 #endif
     check(count(Event::PowerOn) == 1 && pwr_status, "Did not restore power before retry");
     check((!failNetwork || !taskNetworkHandle) && (!failSensor || !taskSensorHandle), "Failed worker got a handle");
@@ -648,7 +656,7 @@ void restartFailure(const std::string &reason)
     advance(999);
     CHECK_POWER(Starting, WorkerStartResult, CreateFailed, Retry, 1);
 #ifdef POWER_FSM_TEST
-    check(starting.sinceMs == fw::power::lifecycleSnapshot().sinceMs, "Waiting reset Starting timestamp");
+    check(starting.sinceMs == powerSnapshotForTest().sinceMs, "Waiting reset Starting timestamp");
 #endif
     check(count(Event::NetworkFail) + count(Event::SensorFail) == failures, "Retry ran before cadence");
     advance(1);
@@ -1114,7 +1122,7 @@ void radioGuardWake(int mode, RestoreBlock block, bool error = false)
     else
         CHECK_POWER(RestoreB, RestoreResult, ClockBusy, Retry, 1);
 #ifdef POWER_FSM_TEST
-    const auto restoring = fw::power::lifecycleSnapshot();
+    const auto restoring = powerSnapshotForTest();
 #endif
     check(!pwr_status && fw::power::isPowerSaving() && cpu == 80 && !pauseHeld &&
           !count(Event::PowerOn) && !count(Event::Init) &&
@@ -1124,7 +1132,7 @@ void radioGuardWake(int mode, RestoreBlock block, bool error = false)
 
     advance(999);
 #ifdef POWER_FSM_TEST
-    const auto waiting = fw::power::lifecycleSnapshot();
+    const auto waiting = powerSnapshotForTest();
     check(waiting.sinceMs == restoring.sinceMs && waiting.retryCount == restoring.retryCount,
           "Idle tick reset restore progress or counted a retry");
 #endif
@@ -1209,6 +1217,11 @@ void dumpTrace()
 }
 #include "wake_cases.h"
 
+#ifdef POWER_STATUS_TEST
+#include "app/power_status.h"
+#include "snapshot_cases.h"
+#endif
+
 int main(int argc, char **argv)
 {
     if (argc != 2) return 2;
@@ -1217,6 +1230,10 @@ int main(int argc, char **argv)
     try
     {
         if (test == "normal_a") normal(MODE_A);
+#ifdef POWER_STATUS_TEST
+        else if (test == "snapshot_interleave") snapshotInterleave();
+        else if (test == "snapshot_restore") snapshotRestore();
+#endif
         else if (test == "normal_b") normal(MODE_B);
         else if (test == "normal_c") normalC();
         else if (test == "a_to_b") switchCase(MODE_A, MODE_B);

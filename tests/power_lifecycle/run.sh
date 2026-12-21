@@ -18,6 +18,13 @@ if [ -f "$source/src/app/power_fsm.h" ]; then
         -I"$source/include" -I"$source/src" fsm_test.cpp -o "$tmp/fsm"
     "$tmp/fsm"
 fi
+if [ -f "$source/include/app/power_status.h" ]; then
+    fsm_flags="$fsm_flags -DPOWER_STATUS_TEST"
+    passes="$passes snapshot_interleave snapshot_restore"
+    "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror \
+        -I"$source/include" status_test.cpp "$source/src/app/power_status.cpp" -o "$tmp/status"
+    "$tmp/status"
+fi
 for board in supreme one_watt c3 buoy; do
     case "$board" in
         supreme) flags="-D__XTENSA__ -DT_BEAM_S3_SUPREME -DSOC_PM_SUPPORT_RTC_SLOW_MEM_PD=1" ;;

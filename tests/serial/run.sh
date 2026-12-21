@@ -13,10 +13,12 @@ printf '#define log_e(...) ((void)0)\n#define log_w(...) ((void)0)\n' > "$tmp/es
 touch "$tmp/esp_system.h"
 "${CC:-cc}" -std=gnu11 -Os -I"$tmp" -c "$tmp/stdlib_noniso.c" -o "$tmp/noniso.o"
 for uart_count in 2 3; do
-    "${CXX:-c++}" -std=gnu++17 -Os -funsigned-char -DSOC_UART_NUM="$uart_count" \
-        -DARDUINO_USB_MODE=1 -DARDUINO_USB_CDC_ON_BOOT=1 \
-        -Imock -I"$tmp" -I../../include -I../../lib/LibAPRS_LoRa \
-        test.cpp "$serial_source" ../../src/aprs/packet_type.cpp ../../src/aprs/telemetry_owner.cpp \
-        "$tmp/WString.cpp" "$tmp/Stream.cpp" "$tmp/Print.cpp" "$tmp/noniso.o" -o "$tmp/test"
-    "$tmp/test"
+    for cdc in 0 1; do
+        "${CXX:-c++}" -std=gnu++17 -Os -funsigned-char -DSOC_UART_NUM="$uart_count" \
+            -DARDUINO_USB_MODE=1 -DARDUINO_USB_CDC_ON_BOOT="$cdc" \
+            -Imock -I"$tmp" -I../../include -I../../lib/LibAPRS_LoRa \
+            test.cpp "$serial_source" ../../src/app/power_status.cpp ../../src/aprs/packet_type.cpp ../../src/aprs/telemetry_owner.cpp \
+            "$tmp/WString.cpp" "$tmp/Stream.cpp" "$tmp/Print.cpp" "$tmp/noniso.o" -o "$tmp/test"
+        "$tmp/test"
+    done
 done

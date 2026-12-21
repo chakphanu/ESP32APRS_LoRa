@@ -10,6 +10,8 @@ using portMUX_TYPE = std::mutex;
 
 inline thread_local bool activityLocked = false;
 inline thread_local void (*beforeActivityLock)() = nullptr;
+inline thread_local void (*beforeCriticalLock)(portMUX_TYPE *) = nullptr;
+inline thread_local void (*insideCriticalLock)(portMUX_TYPE *) = nullptr;
 inline thread_local void (*afterActivityLock)() = nullptr;
 
 inline void portENTER_CRITICAL(portMUX_TYPE *mux)
@@ -21,8 +23,20 @@ inline void portENTER_CRITICAL(portMUX_TYPE *mux)
         beforeActivityLock = nullptr;
         hook();
     }
+    if (beforeCriticalLock)
+    {
+        const auto hook = beforeCriticalLock;
+        beforeCriticalLock = nullptr;
+        hook(mux);
+    }
     mux->lock();
     activityLocked = true;
+    if (insideCriticalLock)
+    {
+        const auto hook = insideCriticalLock;
+        insideCriticalLock = nullptr;
+        hook(mux);
+    }
 }
 
 inline void portEXIT_CRITICAL(portMUX_TYPE *mux)

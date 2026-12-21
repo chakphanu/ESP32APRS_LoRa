@@ -4,6 +4,7 @@
 #include <esp_sleep.h>
 #include <TinyGPS++.h>
 #include <driver/gpio.h>
+#include <freertos/FreeRTOS.h>
 #include "main.h"
 #include "app/tasks.h"
 #include "power_lifecycle.h"
@@ -97,6 +98,16 @@ using fw::fsm::Outcome;
 
 // Owned by loopTask. Maintain the settings used to cut power until restoration.
 Machine machine(State::Awake, Event::Init, Reason::None, 0);
+portMUX_TYPE machineMux = portMUX_INITIALIZER_UNLOCKED;
+
+class MachineGuard
+{
+public:
+    MachineGuard() { portENTER_CRITICAL(&machineMux); }
+    ~MachineGuard() { portEXIT_CRITICAL(&machineMux); }
+    MachineGuard(const MachineGuard &) = delete;
+    MachineGuard &operator=(const MachineGuard &) = delete;
+};
 PowerSettings parkedSettings{};
 uint32_t lastRetryAttempt = 0;
 constexpr uint32_t retryMs = 1000;
@@ -105,9 +116,17 @@ bool boardPowered = false;
 uint8_t nextBoardRail = 0;
 uint8_t nextPmuRail = 0;
 
+Outcome dispatchAt(Event event, uint32_t now, Reason reason = Reason::None)
+{
+    // Rule is pure and there are no I/O hooks. Serialize only this mutation
+    // with readers in other tasks, leaving the coordinator as sole writer.
+    const MachineGuard guard;
+    return machine.dispatch(event, now, Rule{reason});
+}
+
 Outcome dispatch(Event event, Reason reason = Reason::None)
 {
-    return machine.dispatch(event, millis(), Rule{reason});
+    return dispatchAt(event, millis(), reason);
 }
 
 bool controlChanged(const PowerControl &a, const PowerControl &b)
@@ -137,8 +156,8 @@ void startMissingTasks()
     if (!taskSensorHandle)
         startSensorTask();
     lastRetryAttempt = millis();
-    machine.dispatch(Event::WorkerStartResult, lastRetryAttempt,
-                     Rule{tasksMissing() ? Reason::CreateFailed : Reason::None});
+    dispatchAt(Event::WorkerStartResult, lastRetryAttempt,
+               tasksMissing() ? Reason::CreateFailed : Reason::None);
 }
 
 void disablePmuRails(bool disableGnss)
@@ -228,7 +247,7 @@ void restorePower(const PowerSettings &current)
     if (reason != Reason::None)
     {
         lastRetryAttempt = millis();
-        machine.dispatch(Event::RestoreResult, lastRetryAttempt, Rule{reason});
+        dispatchAt(Event::RestoreResult, lastRetryAttempt, reason);
         return;
     }
     delay(100);
@@ -413,8 +432,9 @@ void sleepC(PowerSettings &settings)
 
 } // namespace
 
-fw::power::Snapshot fw::power::lifecycleSnapshot()
+fw::power::Snapshot fw::power::readLifecycleSnapshot()
 {
+    const MachineGuard guard;
     return machine.snapshot();
 }
 
@@ -488,7 +508,7 @@ void servicePowerLifecycle()
         if (machine.state() == State::Awake)
         {
             lastRetryAttempt = millis();
-            machine.dispatch(Event::WorkersMissing, lastRetryAttempt, Rule{});
+            dispatchAt(Event::WorkersMissing, lastRetryAttempt);
         }
         if (pwr_status && uint32_t(millis() - lastRetryAttempt) >= retryMs)
             startMissingTasks();
