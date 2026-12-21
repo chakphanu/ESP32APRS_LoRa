@@ -23,6 +23,7 @@
 #include "app/power_activity.h"
 #include "board/battery.h"
 #include "board/adc.h"
+#include "board/digital_input.h"
 #include "board/i2c.h"
 #include "board/boot.h"
 #include "board/boot_pin.h"
@@ -463,6 +464,7 @@ void setup()
     initUarts();
     if (!fw::board::initializeAdc())
         log_e("ADC owner initialization failed");
+    fw::board::initializeDigitalInputs();
     initModbus();
     log_d("Free heap: %d", ESP.getHeapSize());
     finishBootDisplay();
