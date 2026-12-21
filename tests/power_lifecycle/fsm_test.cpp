@@ -79,7 +79,10 @@ void guards()
             blocked(state, event, Reason::BatteryCut, Outcome::Deferred);
             blocked(state, event, Reason::TxBusy, Outcome::Deferred);
             blocked(state, event, Reason::Activity, Outcome::Deferred);
+            blocked(state, event, Reason::SensorBusy, Outcome::Deferred);
         }
+        blocked(state, Event::EnterA, Reason::SettingsBusy, Outcome::Deferred);
+        blocked(state, Event::EnterA, Reason::ConfigChanged, Outcome::Rejected);
         blocked(state, Event::EnterB, Reason::ManualSuspend, Outcome::Deferred);
         blocked(state, Event::EnterB, Reason::ConfigChanged, Outcome::Rejected);
         for (Reason reason : {Reason::PauseBusy, Reason::SettingsBusy, Reason::NetworkBusy, Reason::SocketBusy})

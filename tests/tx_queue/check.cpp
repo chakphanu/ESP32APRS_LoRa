@@ -35,7 +35,7 @@ void APRS_sendTNC2Pkt2(uint8_t *data, size_t len)
 
 static std::atomic<uint32_t> tick{3000};
 uint32_t millis() { return tick.load(); }
-long timeSleep;
+std::atomic<uint32_t> timeSleep{0};
 std::atomic<bool> ax25_stateTx{false};
 static bool rejectEncode;
 static std::vector<std::string> rf;
@@ -108,9 +108,13 @@ static void testQueue()
     }
     assert(queued == 1);
 
+    config.trk_en = true;
     pollAfter();
     assert(rf.size() == 1 && rf.front() == maxFrame);
+    assert(timeSleep.load() == millis() + 5000);
     finish();
+    assert(txIdle() && timeSleep.load() == millis() + 5000);
+    config.trk_en = false;
     assert(txIdle() && push(line));
     pollAfter();
     assert(rf.size() == 2 && rf.back() == line);

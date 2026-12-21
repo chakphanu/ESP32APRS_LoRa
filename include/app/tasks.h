@@ -12,6 +12,6 @@ extern TaskHandle_t taskSensorHandle;
 
 void startNetworkTask();
 void startSensorTask();
-void stopSensorTask();
+bool stopSensorTask();
 
 void startBootTasks();

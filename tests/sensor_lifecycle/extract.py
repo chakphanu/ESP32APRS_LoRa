@@ -38,4 +38,24 @@ assert sizes == ['3584', '3072']
 with Path(sys.argv[1]).open('w') as out:
     print('#ifdef __XTENSA__\n#define STACK_TASK_SENSOR 3584\n#else\n#define STACK_TASK_SENSOR 3072\n#endif', file=out)
     for action in ['startSensorTask', 'stopSensorTask']:
-        print(re.search(r'^void ' + action + r'\(\)\n\{.*?^\}', lifecycle, re.M | re.S).group(), file=out)
+        print(re.search(r'^(?:void|bool) ' + action + r'\(\)\n\{.*?^\}', lifecycle, re.M | re.S).group(), file=out)
+
+# Run the real worker control flow and the actual runtime reset fields with
+# deterministic driver barriers. Keep the production POST handoff unchanged.
+sensor = (project / "src/sensors/sensor.cpp").read_text()
+outdir = Path(sys.argv[1]).parent
+worker = re.search(r"^void taskSensor\(void \*pvParameters\)\n\{.*?^\}", sensor, re.M | re.S).group()
+(outdir / "worker.inc").write_text(worker + "\n")
+reset = re.search(r"^void sensorInvalidate\(\)\n\{.*?^\}", sensor, re.M | re.S).group()
+prefix = sensor.split("static void sensorInit(bool resetAll)\n{", 1)[1]
+prefix = prefix.split("        if (!config.sensor[i].enable) continue;", 1)[0]
+(outdir / "runtime.inc").write_text(reset + "\nstatic void resetRuntime(bool resetAll)\n{" + prefix + "    }\n}\n")
+web = (project / "src/web/webservice.cpp").read_text()
+post = web.split("void handle_sensor(AsyncWebServerRequest *request)", 1)[1].split("void handle_", 1)[0]
+assert "sensorInit(" not in post
+assert post.count("fw::sensor::requestReset();") == 1
+assert post.index("fw::sensor::requestReset();") < post.index("config.sensor[x].enable = false;")
+assert post.index("config.sensor[x].enable = false;") < post.index("sendSaveResult(request, edit.save());")
+publish = re.search(r"fw::sensor::requestReset\(\);", post).group()
+save = re.search(r"sendSaveResult\(request, edit.save\(\)\);", post).group()
+(outdir / "post.inc").write_text(publish + "\n" + save + "\n")

@@ -4,9 +4,9 @@ cd "$(dirname "$0")"
 source=${SOURCE_ROOT:-../..}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-passes="normal_a normal_b normal_c pause network socket manual_a manual_b b_wifi_disabled manual_retry boot_retry pins_a pins_b pin_undefined force_pending wake_pending busy_read retry_admission buoy_low buoy_low_c buoy_low_c_missing buoy_low_retry buoy_low_b_return buoy_low_c_starting light_error strict_timers retry_b_activity revalidate_read revalidate_tx revalidate_mode revalidate_off"
+passes="sensor_busy_a sensor_busy_b sensor_late_a sensor_late_b sensor_tx_a sensor_tx_b sensor_mode_a sensor_mode_b sensor_read_a sensor_read_b sensor_control_a sensor_control_b sensor_activity_a sensor_activity_b sensor_tick_a sensor_tick_b tick_claim_a tick_claim_b normal_a normal_b normal_c pause network socket manual_a manual_b b_wifi_disabled manual_retry boot_retry pins_a pins_b pin_undefined force_pending wake_pending busy_read retry_admission buoy_low buoy_low_c buoy_low_c_missing buoy_low_retry buoy_low_b_return buoy_low_c_starting light_error strict_timers retry_b_activity revalidate_read revalidate_tx revalidate_mode revalidate_off"
 regressions="a_to_b a_to_c a_to_off b_to_a b_to_c b_to_off inet charging time_sleep restart_network restart_sensor restart_both rail_a rail_b rail_fail_a rail_fail_b radio_a_hal radio_b_hal radio_a_fifo radio_b_fifo_error radio_b_rf2_disabled radio_rail_retry board_rail_contention board_rail_failure"
-wakecases="late late_forced serialized serialized_forced awake_radio awake_button normal_tx button_tx before_commit after_commit empty_poll retry_radio retry_button retry_idle retry_network retry_socket retry_manual pause_radio pause_button pause_plain network_claim socket_rollback c_radio c_plain c_mode c_off c_read c_tx c_activate cross_task cached raise_a raise_b raise_c lower_a lower_b lower_c gnss restore_a restore_b live_restore_a live_restore_b"
+wakecases="late late_forced serialized serialized_forced awake_radio awake_button normal_tx button_tx before_commit after_commit empty_poll retry_radio retry_button retry_idle retry_network retry_socket retry_manual pause_radio pause_button pause_plain pause_tick network_claim network_tick socket_rollback c_radio c_plain c_mode c_off c_read c_tx c_activate c_tick cross_task cached raise_a raise_b raise_c lower_a lower_b lower_c gnss restore_a restore_b live_restore_a live_restore_b"
 for test in $wakecases charging_awake charging_parked retry_charge pause_charge live_charge_a live_charge_b; do
     passes="$passes wakecase_$test"
 done
@@ -38,6 +38,7 @@ for board in supreme one_watt c3 buoy; do
         -Imock -I"$source/include" -I"$source/src" \
         "$source/src/app/power_lifecycle.cpp" "$source/src/app/power_activity.cpp" \
         "$source/src/radio/poll.cpp" "$source/src/app/task_lifecycle.cpp" \
+        "$source/src/sensors/lifecycle.cpp" \
         "$source/src/network/link.cpp" "$source/src/app/input.cpp" test.cpp -o "$tmp/test"
     for test in $passes $regressions; do
         case "$test:$board" in

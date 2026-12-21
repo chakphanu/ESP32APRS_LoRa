@@ -8,6 +8,10 @@ namespace fw::settings {
 // saving, but edits remain available if the data mutex was created.
 bool initialize();
 
+// False only when the data mutex could not be created during setup.
+// No Edit can succeed in that case, so read-only boot settings remain usable.
+bool editsAvailable();
+
 enum class ReloadResult { Loaded, Busy, Failed };
 
 // Reload /default.cfg (including backend recovery) when no save is owed.

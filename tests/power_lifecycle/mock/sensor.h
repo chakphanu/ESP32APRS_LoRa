@@ -1,4 +1,4 @@
 #pragma once
-void sensorInit(bool);
+void sensorInvalidate();
 void taskSensor(void *);
 void fanStop();

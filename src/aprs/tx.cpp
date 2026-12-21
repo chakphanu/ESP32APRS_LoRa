@@ -187,7 +187,7 @@ void pkgTxSend()
             if (!ax25_stateTx)
                 aprs_tx_callback(false);
             if (config.trk_en)
-                timeSleep = millis() + 5000;
+                timeSleep.store(millis() + 5000);
             pending &= ~RF_CHANNEL;
             lastRfTxTime = millis();
             nextSlot = (i + 1) % PKGTXSIZE;

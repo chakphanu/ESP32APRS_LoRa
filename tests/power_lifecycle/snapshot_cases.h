@@ -34,7 +34,7 @@ void snapshotInterleave()
     fw::power::Snapshot observed{};
     std::thread producer([] {
         insideCriticalLock = holdWriter;
-        servicePowerLifecycle();
+        servicePower();
     });
     writer.wait();
     std::thread consumer([&] {

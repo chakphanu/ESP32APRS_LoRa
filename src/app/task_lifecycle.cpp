@@ -3,6 +3,7 @@
 #include "app/tasks.h"
 #include "network/wifi.h"
 #include "sensor.h"
+#include "sensors/lifecycle.h"
 
 // Boot and Mode B wake use the same network task settings.
 void startNetworkTask()
@@ -33,21 +34,24 @@ void startSensorTask()
 #else
     constexpr int priority = 4, core = 0;
 #endif
+    fw::sensor::prepareStart();
     if (xTaskCreatePinnedToCore(taskSensor, "taskSensor", STACK_TASK_SENSOR, nullptr,
                                 priority, &taskSensorHandle, core) != pdPASS)
     {
         taskSensorHandle = nullptr;
+        fw::sensor::stopped();
         log_e("Failed to create sensor task");
     }
 }
 
-void stopSensorTask()
+bool stopSensorTask()
 {
-    if (taskSensorHandle)
-    {
-        vTaskDelete(taskSensorHandle);
-        taskSensorHandle = nullptr;
-    }
+    if (!taskSensorHandle || !fw::sensor::parked())
+        return false;
+    vTaskDelete(taskSensorHandle);
+    taskSensorHandle = nullptr;
+    fw::sensor::stopped();
+    return true;
 }
 
 void startBootTasks()

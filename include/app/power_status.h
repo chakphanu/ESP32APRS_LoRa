@@ -13,7 +13,7 @@ enum class Event : uint8_t {
 enum class Reason : uint8_t {
     None, InvalidTransition, BatteryCut, SettingsBusy, TxBusy, PauseBusy,
     ConfigChanged, NetworkBusy, ManualSuspend, SocketBusy, ClockBusy,
-    BoardRailFailed, GpioBusy, PmuRailFailed, CreateFailed, Activity
+    BoardRailFailed, GpioBusy, PmuRailFailed, CreateFailed, Activity, SensorBusy
 };
 
 using Snapshot = fsm::Snapshot<State, Event, Reason>;

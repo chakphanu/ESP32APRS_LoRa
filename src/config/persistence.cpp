@@ -75,6 +75,11 @@ bool initialize()
     return true;
 }
 
+bool editsAvailable()
+{
+    return dataMutex != nullptr;
+}
+
 Edit::Edit() : Edit(true)
 {
     if (locked_)

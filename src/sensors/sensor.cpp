@@ -9,6 +9,7 @@
 */
 
 #include "sensor.h"
+#include "sensors/lifecycle.h"
 #include "config.h"
 #include "board/i2c.h"
 #include "board/power_state.h"
@@ -1526,9 +1527,20 @@ static void ARDUINO_ISR_ATTR pulse_ch1()
     portEXIT_CRITICAL_ISR(&pulseMux);
 }
 
-void sensorInit(bool resetAll)
+void sensorInvalidate()
 {
-    // Initialize with the begin sensor
+    // The loop may touch runtime data only while owning a parked/stopped worker.
+    for (int i = 0; i < SENSOR_NUMBER; ++i)
+    {
+        sen[i].visable = false;
+        sen[i].timeSample = 0;
+    }
+}
+
+static void sensorInit(bool resetAll)
+{
+    // Clear visibility before starting any driver initialization.
+    sensorInvalidate();
     for (int i = 0; i < SENSOR_NUMBER; i++)
     {
         if(resetAll){
@@ -1537,9 +1549,6 @@ void sensorInit(bool resetAll)
             sen[i].timeAvg = 0;
             sen[i].timeTick = millis() + (10 * 1000);
         }
-        sen[i].visable = false;
-        sen[i].timeSample = 0;
-
         if (!config.sensor[i].enable) continue;
 
         uint8_t port = config.sensor[i].port;
@@ -1841,83 +1850,154 @@ void sensorInit(bool resetAll)
 
 void taskSensor(void *pvParameters)
 {
-    bool cntEnable = false;
+    bool started = false;
+    bool startupReady = false;
+    bool hardwareReady = false;
+    bool warm = false;
+    int dp = 0;
     log_d("Sensor Task Init");
-    do{
-        vTaskDelay(100 / portTICK_PERIOD_MS);
-    }while(!pwr_status);
-    vTaskDelay(1000 / portTICK_PERIOD_MS);
-#ifdef HELTEC_HTIT_TRACKER
-    pinMode(2, INPUT_PULLUP);
-    pinMode(1, ANALOG);
-    digitalWrite(2, HIGH);
-#elif defined(HELTEC_V3_GPS)
-    pinMode(37, INPUT_PULLUP);
-    pinMode(1, ANALOG);
-    digitalWrite(37, HIGH);
-#elif defined(BUOY)
-    pinMode(0, ANALOG);
-#endif
 
-#if defined(T_BEAM_S3_1W)
-    fanInit();
-#endif
-
-    if (config.i2c_enable)
-    {
-        if (i2c0_lock()) {
-            Wire.begin(config.i2c_sda_pin, config.i2c_sck_pin, config.i2c_freq);
-            i2c0_unlock();
-        }
-    }
-    #if SOC_I2C_NUM > 1
-    if (config.i2c1_enable)
-    {
-        Wire1.begin(config.i2c1_sda_pin, config.i2c1_sck_pin, config.i2c1_freq);
-    }
-    #endif
-
-    if(config.onewire_enable)
-    {
-        //oneWire = new OneWireHub(config.onewire_gpio);
-    }
-
-    sensorInit(true);
-
-    // if(cntEnable){
-    //     TaskHandle_t counterTaskHandle;
-    //     xTaskCreate(taskCounter, "Counter Task", 1024, NULL, 1, &counterTaskHandle);
-    // }
-    log_d("Sensor Initialize successfully");
-    int dp=0;
     for (;;)
     {
         vTaskDelay(100 / portTICK_PERIOD_MS);
-        if(!pwr_status) continue;
-#if defined(T_BEAM_S3_1W)
-        fanTask(); // temperature controlled cooling fan (1 Hz)
-#endif
-        unsigned long tick=millis();
-        for (int i = 0; i < SENSOR_NUMBER; i++)
+        if (fw::sensor::waitAtBoundary())
         {
-            if (config.sensor[i].enable)
+            warm = started;
+            startupReady = false;
+            hardwareReady = false;
+        }
+        if (!pwr_status)
+            continue;
+
+        bool reset = false;
+        if (!started)
+        {
+            if (!startupReady)
             {
-                if (tick > sen[i].timeTick)
-                {   
-                    if(getSensor(i)){
-                        sen[i].timeTick = millis() + ((unsigned long)config.sensor[i].samplerate * 1000);
-                    }else{
-                        sen[i].timeTick = millis() + (30 * 1000);
+                vTaskDelay(1000 / portTICK_PERIOD_MS);
+                if (fw::sensor::waitAtBoundary() || !pwr_status)
+                    continue;
+
+#ifdef HELTEC_HTIT_TRACKER
+                pinMode(2, INPUT_PULLUP);
+                pinMode(1, ANALOG);
+                digitalWrite(2, HIGH);
+#elif defined(HELTEC_V3_GPS)
+                pinMode(37, INPUT_PULLUP);
+                pinMode(1, ANALOG);
+                digitalWrite(37, HIGH);
+#elif defined(BUOY)
+                pinMode(0, ANALOG);
+#endif
+
+#if defined(T_BEAM_S3_1W)
+                fanInit();
+                if (fw::sensor::waitAtBoundary())
+                    continue;
+#endif
+                startupReady = true;
+            }
+
+            // The fixed board hardware and fan can operate independently of
+            // the configuration. Wait for a published edit before using it.
+            if (!hardwareReady && fw::sensor::takeReset(reset))
+            {
+                if (config.i2c_enable)
+                {
+                    if (i2c0_lock()) {
+                        Wire.begin(config.i2c_sda_pin, config.i2c_sck_pin, config.i2c_freq);
+                        i2c0_unlock();
                     }
-                    log_d("Request getSensor [%d] for %s timeTick=%d/%d", i, config.sensor[i].parm,tick,sen[i].timeTick);
-                    //dispSensor(i);
-                    //vTaskDelay(10 / portTICK_PERIOD_MS);
                 }
+                if (fw::sensor::waitAtBoundary())
+                {
+                    startupReady = false;
+                    continue;
+                }
+#if SOC_I2C_NUM > 1
+                if (config.i2c1_enable)
+                {
+                    Wire1.begin(config.i2c1_sda_pin, config.i2c1_sck_pin, config.i2c1_freq);
+                }
+                if (fw::sensor::waitAtBoundary())
+                {
+                    startupReady = false;
+                    continue;
+                }
+#endif
+
+                hardwareReady = true;
+            }
+
+            if (hardwareReady && fw::sensor::takeReset(reset))
+            {
+                sensorInit(true);
+                started = true;
+                log_d("Sensor Initialize successfully");
+                if (fw::sensor::waitAtBoundary())
+                    warm = true;
+                continue;
             }
         }
-        if(++dp>100){
-            dp=0;
+
+        const bool settingsReady = started && fw::sensor::takeReset(reset);
+        if (settingsReady && (warm || reset))
+        {
+            sensorInit(reset);
+            warm = false;
+            if (fw::sensor::waitAtBoundary())
+            {
+                warm = true;
+                continue;
+            }
+        }
+
+#if defined(T_BEAM_S3_1W)
+        fanTask(); // Temperature controlled cooling fan (1 Hz).
+        if (fw::sensor::waitAtBoundary())
+        {
+            warm = started;
+            startupReady = false;
+            hardwareReady = false;
+            continue;
+        }
+#endif
+        if (!settingsReady || fw::sensor::resetRequested() || !fw::sensor::settingsReadable())
+            continue;
+
+        const unsigned long tick = millis();
+        for (int i = 0; i < SENSOR_NUMBER; i++)
+        {
+            if (fw::sensor::resetRequested())
+                break;
+            if (config.sensor[i].enable && tick > sen[i].timeTick)
+            {
+                // Fan/driver calls can outlive a settings edit. Avoid starting
+                // another due transaction while the writer still owns it.
+                if (!fw::sensor::settingsReadable() || fw::sensor::resetRequested())
+                    break;
+                if (getSensor(i))
+                    sen[i].timeTick = millis() + ((unsigned long)config.sensor[i].samplerate * 1000);
+                else
+                    sen[i].timeTick = millis() + (30 * 1000);
+                log_d("Request getSensor [%d] for %s timeTick=%d/%d", i, config.sensor[i].parm,tick,sen[i].timeTick);
+            }
+            // The driver, any gates, and the runtime update have finished.
+            // A wake invalidates the old batch and its timestamp.
+            if (fw::sensor::waitAtBoundary())
+            {
+                warm = true;
+                break;
+            }
+        }
+        if (warm || fw::sensor::resetRequested())
+            continue;
+        if (++dp > 100)
+        {
+            dp = 0;
             dispSensor();
         }
+        if (fw::sensor::waitAtBoundary())
+            warm = true;
     }
 }

@@ -27,8 +27,13 @@ struct Rule {
                 break;
             if (reason == Reason::None)
                 return Decision::transition(event == Event::EnterA ? State::ParkedA : State::SleepingB, reason);
-            if (reason == Reason::BatteryCut || reason == Reason::TxBusy || reason == Reason::Activity)
+            if (reason == Reason::BatteryCut || reason == Reason::TxBusy || reason == Reason::Activity ||
+                reason == Reason::SensorBusy)
                 return Decision::defer(reason);
+            if (reason == Reason::SettingsBusy && event == Event::EnterA)
+                return Decision::defer(reason);
+            if (reason == Reason::ConfigChanged)
+                return Decision::reject(reason);
             if (event == Event::EnterB) {
                 switch (reason) {
                 case Reason::PauseBusy:
@@ -38,8 +43,6 @@ struct Rule {
                     return Decision::retry(reason);
                 case Reason::ManualSuspend:
                     return Decision::defer(reason);
-                case Reason::ConfigChanged:
-                    return Decision::reject(reason);
                 default:
                     break;
                 }

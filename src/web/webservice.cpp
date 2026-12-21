@@ -15,6 +15,7 @@
 #include "board/power_state.h"
 #include "app/power_activity.h"
 #include "config_persistence.h"
+#include "sensors/lifecycle.h"
 #include "config_files.h"
 #include "network/ntp.h"
 #include "network/wifi.h"
@@ -10652,7 +10653,8 @@ void handle_sensor(AsyncWebServerRequest *request)
 		fw::settings::Edit edit;
 		if (!edit)
 			return sendSaveResult(request, false);
-		// vTaskSuspend(taskSensorHandle);
+		// Publish before the first mutation. The worker consumes after Edit unlocks.
+		fw::sensor::requestReset();
 		for (int x = 0; x < SENSOR_NUMBER; x++)
 		{
 			config.sensor[x].enable = false;
@@ -10731,11 +10733,8 @@ void handle_sensor(AsyncWebServerRequest *request)
 			}
 		}
 
-		edit.unlock();
-		sensorInit(true);
+		sendSaveResult(request, edit.save());
 		log_d("Sensor Config Updated.");
-		sendSaveResult(request, fw::settings::save());
-		// vTaskResume(taskSensorHandle);
 	}
 	else
 	{

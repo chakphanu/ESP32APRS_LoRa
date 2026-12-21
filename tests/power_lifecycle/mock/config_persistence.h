@@ -1,6 +1,7 @@
 #pragma once
 namespace fw::settings {
 void service();
+bool editsAvailable();
 void pauseForShutdown();
 class Read
 {

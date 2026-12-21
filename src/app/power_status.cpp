@@ -59,6 +59,7 @@ const char *name(Reason value)
     case Reason::PmuRailFailed: return "PmuRailFailed";
     case Reason::CreateFailed: return "CreateFailed";
     case Reason::Activity: return "Activity";
+    case Reason::SensorBusy: return "SensorBusy";
     }
     return "Unknown";
 }

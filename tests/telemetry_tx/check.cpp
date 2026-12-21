@@ -33,7 +33,7 @@ uint16_t tx_interval;
 int trkTlmInvCount, igateTlmInvCount, digiTlmInvCount;
 SensorData sen[SENSOR_NUMBER];
 uint8_t Sleep_Activate;
-long timeSleep;
+std::atomic<uint32_t> timeSleep{0};
 float VBat;
 std::atomic<bool> ax25_stateTx{false};
 static bool rf2Busy;

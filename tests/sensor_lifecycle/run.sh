@@ -5,7 +5,14 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 python3 extract.py "$tmp/lifecycle.inc"
 for arch in -D__XTENSA__ -U__XTENSA__; do
-    "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror "$arch" -I"$tmp" test.cpp -o "$tmp/test"
+    "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror "$arch" -I"$tmp" -I../power_lifecycle/mock -I../../include ../../src/sensors/lifecycle.cpp test.cpp -o "$tmp/test"
     "$tmp/test"
+    flags="-DSOC_I2C_NUM=1"
+    if [ "$arch" = "-D__XTENSA__" ]; then
+        flags="-DSOC_I2C_NUM=2 -DT_BEAM_S3_1W"
+    fi
+    "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -Wno-unused-parameter "$arch" $flags \
+        -I"$tmp" -I../power_lifecycle/mock -I../../include ../../src/sensors/lifecycle.cpp worker_test.cpp -o "$tmp/worker"
+    "$tmp/worker"
 done
 ../power_lifecycle/run.sh

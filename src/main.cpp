@@ -266,7 +266,7 @@ RTC_DATA_ATTR bool pwr_status = 0;
 boolean KISS = false;
 bool aprsUpdate = false;
 
-long timeSleep = 0;
+std::atomic<uint32_t> timeSleep{0};
 
 boolean gotPacket = false;
 

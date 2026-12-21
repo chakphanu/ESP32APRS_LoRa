@@ -45,7 +45,7 @@ void parkA(uint16_t hold = 60)
 {
     config.pwr_stanby_delay = hold;
     begin(MODE_A);
-    servicePowerLifecycle();
+    servicePower();
     check(fw::power::isPowerSaving() && !pwr_status, "Expected ParkedA");
 }
 
@@ -70,7 +70,7 @@ void lateWake(bool forced, bool producerFirst)
             config.pwr_mode = MODE_B;
             pendingInet = true;
             timeSleep = now + 60000;
-            servicePowerLifecycle();
+            servicePower();
             config.pwr_mode = MODE_A;
             pendingInet = false;
             timeSleep = now;
@@ -102,7 +102,7 @@ void awakeActivity(bool button)
     else receiveRadio();
     check(!fw::power::activityPending() && fw::power::standbyDeadline() == now + 60000,
           "Awake activity did not renew standby");
-    servicePowerLifecycle();
+    servicePower();
     expectStayAwake();
 }
 
@@ -127,7 +127,7 @@ void admissionBoundary(bool after)
     begin(MODE_A);
     if (after) onSensorPark = receiveRadio;
     else onTxIdle = receiveRadio;
-    servicePowerLifecycle();
+    servicePower();
     onSensorPark = nullptr;
     if (after)
     {
@@ -176,7 +176,7 @@ void chargingActivity(bool parked)
         config.pwr_stanby_delay = 60;
         begin(MODE_A);
         PMU.charging = true;
-        servicePowerLifecycle();
+        servicePower();
         check(awake() && !count(Event::PowerOff), "Charging did not defer A");
     }
     expectStayAwake();
@@ -192,7 +192,7 @@ void retryAfterActivity(const std::string &cause, const std::string &activity)
     else if (cause == "socket") busy = true;
     const auto network = taskNetworkHandle;
     const auto sensor = taskSensorHandle;
-    servicePowerLifecycle();
+    servicePower();
     check(awake() && !count(Event::PowerOff) && !pauseHeld &&
           taskNetworkHandle == network && taskSensorHandle == sensor,
           "Fixture failed to defer admission");
@@ -215,7 +215,7 @@ void retryAfterActivity(const std::string &cause, const std::string &activity)
     expectStayAwake();
     PMU.charging = false;
     now = std::max<unsigned long>(fw::power::standbyDeadline() + 1, timeSleep + 1);
-    servicePowerLifecycle();
+    servicePower();
     checkWake(MODE_B);
 }
 
@@ -247,18 +247,22 @@ void activityDuringPause(int mode, const std::string &kind)
     else if (kind == "read") onPause = [] { readAllowed = false; };
     else if (kind == "tx") onPause = [] { pendingInet = true; };
     else if (kind == "activate") onPause = [] { Sleep_Activate = ACTIVATE_WIFI; };
+    else if (kind == "tick") onPause = [] { timeSleep.store(now + 5000); };
+    else if (kind == "network_tick") onNetworkState = [] { timeSleep.store(now + 5000); };
     const auto network = taskNetworkHandle;
     const auto sensor = taskSensorHandle;
-    servicePowerLifecycle();
+    servicePower();
     check(awake() && taskNetworkHandle == network && taskSensorHandle == sensor &&
           networkIdle && !pauseHeld && count(Event::Pause) == 1 && count(Event::Unpause) == 1 &&
           !count(Event::PowerOff) && !count(Event::NetworkDelete) && !count(Event::SensorDelete),
           "Revalidation failed to cancel admission without losing resource ownership");
+    if (kind == "tick" || kind == "network_tick")
+        check(timeSleep.load() == now + 5000, "Admission cleared a tracker postponement");
     if (kind == "charging")
         check(fw::power::standbyDeadline() == now + 20000,
               "Post-Pause charging used stale settings");
     if (kind == "radio" || kind == "plain" || kind == "button" || kind == "charging" ||
-        kind == "network_claim" || kind == "activate")
+        kind == "network_claim" || kind == "activate" || kind == "tick" || kind == "network_tick")
     {
         const auto snap = powerSnapshotForTest();
         check(snap.reason == fw::power::Reason::Activity && snap.lastOutcome == fw::fsm::Outcome::Deferred,
@@ -274,7 +278,7 @@ void activityDuringFailedSocket()
     const auto sensor = taskSensorHandle;
     busy = true;
     beforeSocketTake = receiveRadio;
-    servicePowerLifecycle();
+    servicePower();
     CHECK_POWER(Awake, EnterB, SocketBusy, Retry, 1);
     check(awake() && taskNetworkHandle == network && taskSensorHandle == sensor &&
           networkIdle && !pauseHeld && !count(Event::NetworkDelete) &&
@@ -283,7 +287,7 @@ void activityDuringFailedSocket()
     busy = false;
     expectStayAwake();
     now = fw::power::standbyDeadline() + 1;
-    servicePowerLifecycle();
+    servicePower();
     checkWake(MODE_B);
 }
 
@@ -298,13 +302,13 @@ void crossTaskDeadline()
     std::thread aprs([&] { fw::power::noteStandbyActivity(5000); });
     aprs.join();
     check(fw::power::standbyDeadline() == start + 5000, "Earlier APRS replacement lost");
-    servicePowerLifecycle();
+    servicePower();
     expectStayAwake();
     now = start + 5000;
-    servicePowerLifecycle();
+    servicePower();
     check(awake() && !count(Event::PowerOff), "B entered at equal deadline");
     now = timeSleep + 1;
-    servicePowerLifecycle();
+    servicePower();
     checkWake(MODE_B);
 }
 
@@ -324,7 +328,7 @@ void publishedStandbyTransition(int mode, bool raising)
     pressButton(1);
     check(fw::power::standbyDeadline() == now + after * 1000UL,
           "Button used the stale delay after settings edit completed");
-    servicePowerLifecycle();
+    servicePower();
     check(awake() && !count(Event::PowerOff), "Admission ignored deadline equality or hold");
     if (raising)
     {
@@ -349,7 +353,7 @@ void cachedStandby()
     readAllowed = false;
     receiveRadio();
     check(fw::power::standbyDeadline() == now + 60000, "Poll used unpublished config");
-    servicePowerLifecycle();
+    servicePower();
     CHECK_POWER(Awake, SleepCheck, SettingsBusy, Deferred, 0);
     commitStandbyEdit(10);
     receiveRadio();
@@ -372,7 +376,7 @@ void liveStandbyRestore(bool modeB)
     }
     else
     {
-        servicePowerLifecycle();
+        servicePower();
         receiveRadio();
         radioHalBusy = true;
         readAllowed = false;
@@ -403,7 +407,7 @@ void liveStandbyCharging(int mode)
     begin(mode);
     PMU.charging = true;
     onChargingRead = [] { commitStandbyEdit(60); };
-    servicePowerLifecycle();
+    servicePower();
     check(awake() && !count(Event::PowerOff) &&
           fw::power::standbyDeadline() == now + 60000,
           "Charging renewed standby with a stale settings snapshot");
@@ -463,7 +467,7 @@ void restoreActivity(bool modeB)
     }
     else
     {
-        servicePowerLifecycle();
+        servicePower();
         receiveRadio();
         radioHalBusy = true;
     }
@@ -513,6 +517,8 @@ bool wakeCase(const std::string &name)
     else if (name == "pause_radio") activityDuringPause(MODE_B, "radio");
     else if (name == "pause_button") activityDuringPause(MODE_B, "button");
     else if (name == "pause_plain") activityDuringPause(MODE_B, "plain");
+    else if (name == "pause_tick") activityDuringPause(MODE_B, "tick");
+    else if (name == "network_tick") activityDuringPause(MODE_B, "network_tick");
     else if (name == "pause_charge") activityDuringPause(MODE_B, "charging");
     else if (name == "network_claim") activityDuringPause(MODE_B, "network_claim");
     else if (name == "socket_rollback") activityDuringFailedSocket();
@@ -523,6 +529,7 @@ bool wakeCase(const std::string &name)
     else if (name == "c_read") activityDuringPause(MODE_C, "read");
     else if (name == "c_tx") activityDuringPause(MODE_C, "tx");
     else if (name == "c_activate") activityDuringPause(MODE_C, "activate");
+    else if (name == "c_tick") activityDuringPause(MODE_C, "tick");
     else if (name == "cross_task") crossTaskDeadline();
     else if (name == "cached") cachedStandby();
     else if (name == "raise_a") publishedStandbyTransition(MODE_A, true);

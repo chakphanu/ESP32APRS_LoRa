@@ -3,7 +3,17 @@
 #include <cstddef>
 #include <freertos/FreeRTOS.h>
 extern uint32_t now;
-inline uint32_t millis() { return now; }
+inline void (*onMillis)() = nullptr;
+inline uint32_t millis()
+{
+    if (onMillis)
+    {
+        const auto hook = onMillis;
+        onMillis = nullptr;
+        hook();
+    }
+    return now;
+}
 void delay(unsigned long ms);
 void setCpuFrequencyMhz(unsigned frequency);
 #ifdef POWER_TEST_LOG

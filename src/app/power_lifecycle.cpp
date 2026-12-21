@@ -21,6 +21,7 @@
 #include "network/link.h"
 #include "network/wifi.h"
 #include "sensor.h"
+#include "sensors/lifecycle.h"
 
 using fw::network::aprsClient;
 
@@ -127,6 +128,17 @@ Outcome dispatchAt(Event event, uint32_t now, Reason reason = Reason::None)
 Outcome dispatch(Event event, Reason reason = Reason::None)
 {
     return dispatchAt(event, millis(), reason);
+}
+
+bool claimSleepCheck(uint32_t &nextCheck)
+{
+    uint32_t expected = timeSleep.load();
+    const uint32_t now = millis();
+    if (now <= expected)
+        return false;
+    nextCheck = now + 1000;
+    // A tracker transmission may postpone this check from another task.
+    return timeSleep.compare_exchange_strong(expected, nextCheck);
 }
 
 bool controlChanged(const PowerControl &a, const PowerControl &b)
@@ -251,11 +263,12 @@ void restorePower(const PowerSettings &current)
         return;
     }
     delay(100);
-    sensorInit(false);
-
+    // Preserve cached samples throughout the parked interval. Invalidate
+    // before allowing either the old or a replacement worker to access them.
+    sensorInvalidate();
     fw::power::noteStandbyActivity();
     if (machine.state() == State::RestoreA && taskSensorHandle)
-        vTaskResume(taskSensorHandle);
+        fw::sensor::wake();
     dispatch(Event::RestoreResult);
     if (machine.state() == State::Starting)
         startMissingTasks();
@@ -283,41 +296,59 @@ void deferWhileCharging()
 #endif
 }
 
-void enterA(const PowerSettings &settings)
+Reason revalidatePark(const PowerSettings &expected, uint32_t nextCheck)
 {
+    if (lowBatteryCut())
+        return Reason::BatteryCut;
+    deferWhileCharging();
+    PowerSettings current;
+    if (!readPowerSettings(current))
+        return Reason::SettingsBusy;
+    if (!current.enabled || current.mode != expected.mode ||
+        controlChanged(current.control, expected.control) ||
+        current.sleepSeconds != expected.sleepSeconds ||
+        current.radioWakePin != expected.radioWakePin ||
+        current.brightness != expected.brightness)
+        return Reason::ConfigChanged;
+    if (!txIdle())
+        return Reason::TxBusy;
+    // A completed tracker TX may have postponed the next sleep check even
+    // when the queue is already empty by the time the worker acknowledges.
+    if (timeSleep.load() != nextCheck || !fw::power::standbyDue(millis()))
+        return Reason::Activity;
+    return Reason::None;
+}
+
+Reason enterA(const PowerSettings &settings, fw::sensor::ParkClaim &claim, uint32_t nextCheck)
+{
+    const Reason reason = revalidatePark(settings, nextCheck);
+    if (reason != Reason::None)
+        return reason;
     if (!fw::power::tryParkA(settings.sleepSeconds * 1000UL))
-    {
-        dispatch(Event::EnterA, Reason::Activity);
-        return;
-    }
+        return Reason::Activity;
     // From the admission point onward, activity can wake this park.
     dispatch(Event::EnterA);
+    claim.commit();
     parkedSettings = settings;
     log_d("System to save mode A %d Sec", settings.sleepSeconds);
-    if (taskSensorHandle)
-        vTaskSuspend(taskSensorHandle);
     PowerOff(settings.control);
     disablePmuRails(false);
     setCpuFrequencyMhz(80);
     delay(100);
+    return Reason::None;
 }
 
-Reason sleepB(PowerSettings &settings)
+Reason sleepB(const PowerSettings &settings, fw::sensor::ParkClaim &claim,
+              TaskHandle_t parkedSensor, uint32_t nextCheck)
 {
-    // Keep the existing socket/task and settings rollback order.
+    // No settings or network claim is held while awaiting the sensor.
     const fw::settings::Pause pause;
     if (!pause)
         return Reason::PauseBusy;
     // Pause can wait for a writer. Recheck before stopping either task.
-    if (!readPowerSettings(settings))
-        return Reason::SettingsBusy;
-    if (!settings.enabled || settings.mode != MODE_B)
-        return Reason::ConfigChanged;
-    deferWhileCharging();
-    if (!fw::power::standbyDue(millis()))
-        return Reason::Activity;
-    if (!txIdle())
-        return Reason::TxBusy;
+    const Reason reason = revalidatePark(settings, nextCheck);
+    if (reason != Reason::None)
+        return reason;
     if (taskNetworkHandle && !networkIdle.exchange(false))
         return Reason::NetworkBusy;
     // The manual Wi-Fi button owns a suspended task. The idle claim also
@@ -330,11 +361,18 @@ Reason sleepB(PowerSettings &settings)
     // Final admission point: activity serialized before this check can
     // defer B. If the socket claim fails, the deadline and phase stay
     // intact, including updates that arrived during the attempt.
-    if (!fw::power::standbyDue(millis()))
+    if (timeSleep.load() != nextCheck || !fw::power::standbyDue(millis()))
     {
         networkIdle = taskNetworkHandle != nullptr;
         return Reason::Activity;
     }
+    if (!parkedSensor || taskSensorHandle != parkedSensor || !fw::sensor::parked())
+    {
+        networkIdle = taskNetworkHandle != nullptr;
+        return Reason::SensorBusy;
+    }
+    // Only this loop changes the handle and releases the park. Thus the
+    // checked worker cannot leave its safe point while the network stops.
     if (!aprsClient.stopNetworkTask(taskNetworkHandle))
     {
         networkIdle = taskNetworkHandle != nullptr;
@@ -345,7 +383,8 @@ Reason sleepB(PowerSettings &settings)
     dispatch(Event::EnterB);
     log_d("System to light sleep Mode B %d Sec", settings.sleepSeconds);
     fw::power::noteStandbyActivity(settings.sleepSeconds * 1000UL);
-    stopSensorTask();
+    claim.commit();
+    stopSensorTask(); // The admission check above guarantees deletion of the acknowledged handle.
 
     PowerOff(settings.control);
     WiFi.disconnect(true);
@@ -378,7 +417,7 @@ Reason sleepB(PowerSettings &settings)
     return Reason::None;
 }
 
-void sleepC(PowerSettings &settings)
+void sleepC(PowerSettings &settings, uint32_t nextCheck)
 {
     const fw::settings::Pause pause;
     if (!pause)
@@ -401,7 +440,8 @@ void sleepC(PowerSettings &settings)
         dispatch(Event::EnterC, Reason::TxBusy);
         return;
     }
-    if (Sleep_Activate != ACTIVATE_OFF || !fw::power::standbyDue(millis()))
+    if (Sleep_Activate != ACTIVATE_OFF || timeSleep.load() != nextCheck ||
+        !fw::power::standbyDue(millis()))
     {
         dispatch(Event::EnterC, Reason::Activity);
         return;
@@ -472,9 +512,9 @@ void servicePowerLifecycle()
             return;
         }
 
-        if (millis() > timeSleep)
+        uint32_t nextCheck;
+        if (claimSleepCheck(nextCheck))
         {
-            timeSleep = millis() + 1000;
             if (read)
                 deferWhileCharging();
             if (fw::power::wakeDueA(millis()))
@@ -515,9 +555,9 @@ void servicePowerLifecycle()
         return;
     }
 
-    if (!(millis() > timeSleep))
+    uint32_t nextCheck;
+    if (!claimSleepCheck(nextCheck))
         return;
-    timeSleep = millis() + 1000;
 
     PowerSettings settings;
     if (!readPowerSettings(settings))
@@ -546,16 +586,23 @@ void servicePowerLifecycle()
             return;
         }
 
-        if (settings.mode == MODE_A)
-            enterA(settings);
-        else
+        const TaskHandle_t sensor = taskSensorHandle;
+        fw::sensor::ParkClaim claim;
+        if (!claim || !sensor || taskSensorHandle != sensor)
         {
-            const Reason reason = sleepB(settings);
-            if (reason != Reason::None)
-            {
-                dispatch(Event::EnterB, reason);
-                return;
-            }
+            dispatch(entry, Reason::SensorBusy);
+            return;
+        }
+        const Reason reason = settings.mode == MODE_A
+                                  ? enterA(settings, claim, nextCheck)
+                                  : sleepB(settings, claim, sensor, nextCheck);
+        if (reason != Reason::None)
+        {
+            dispatch(entry, reason);
+            return;
+        }
+        if (settings.mode == MODE_B)
+        {
             PowerSettings current = settings;
             readPowerSettings(current);
             beginRestore(Event::WakeB, current);
@@ -566,7 +613,7 @@ void servicePowerLifecycle()
         if ((Sleep_Activate == ACTIVATE_OFF) && fw::power::standbyDue(millis()))
         {
             if (txIdle())
-                sleepC(settings);
+                sleepC(settings, nextCheck);
             else
                 dispatch(Event::EnterC, Reason::TxBusy);
         }

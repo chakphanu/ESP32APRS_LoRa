@@ -114,7 +114,7 @@ extern SensorData sen[SENSOR_NUMBER];
 void dispSensor();
 void dispSensor(int i);
 void taskSensor(void *pvParameters);
-void sensorInit(bool resetAll);
+void sensorInvalidate();
 void initModbus();
 
 #if defined(T_BEAM_S3_1W)

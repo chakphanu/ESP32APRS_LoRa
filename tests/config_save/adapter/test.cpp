@@ -578,6 +578,7 @@ int main(int argc, char **argv)
 
     const bool unavailable = failInternal || mock::failMutex || mock::failCompletion;
     assert(initialize() == !unavailable);
+    assert(editsAvailable() == !mock::failMutex);
     config.pwr_stanby_delay = 60;
     publishStandbyDelay(config.pwr_stanby_delay); // Boot publication after factory-reset check.
     assert(standbyDelayMs() == 60000);
