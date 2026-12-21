@@ -35,24 +35,41 @@
 ## สัญญาระหว่างองค์ประกอบ
 
 ```text
-  Settings -> immutable inputs
-                      |
-               SensorCore.plan(now)
-                      | ReadRequest
-                      v
-                taskSensor
-                      | acquire / release
-            Bus owner + device adapter -> HAL
-                      | ReadResult
-                      v
-              SensorCore.apply(now)
-                      |
-               published snapshot
+  Settings ---> board binding ---> device handle
+      |                                  |
+      v                                  v
+  logical inputs                   device adapter <---> bus owner <---> HAL
+      |                                  ^
+      v                                  |
+  SensorCore.plan(now) -- ReadRequest -> taskSensor
+                                         |
+  SensorCore.apply(now) <- ReadResult ---+
+      |
+      v
+  published snapshot
 ```
 
 FSM ใช้ [Machine](../include/core/fsm.h) ร่วมกัน แต่ละบัสและ sensor worker มี instance ของตนเอง
 ไม่ส่ง event ทั้งระบบผ่าน task หรือ queue ใหม่ ส่วนที่ทำงานแบบ Sans-I/O รับเวลา เหตุการณ์
 และผลลัพธ์จากภายนอก ไม่มี `millis()`, GPIO, Arduino, FreeRTOS หรือการรอในกฎ
+
+### Device handle
+
+ให้ board binding แปลงเลข port เดิม ขา และ address จาก config เป็น handle ของอุปกรณ์
+ครั้งแรกที่เริ่มระบบหรือเมื่อได้รับค่าใหม่ `SensorCore` ใช้เพียงรหัสแหล่งข้อมูลเชิงตรรกะ
+และช่องวัด ห้ามเลือก Wire, GPIO, หมายเลข controller หรือจัด mutex เอง
+ไม่ส่ง hardware pointer ผ่าน `ReadRequest` หรือผลลัพธ์
+
+ตัวอย่าง BME280 ที่ 0x76 และ 0x77 บน Wire1 ใช้ device handle คนละตัว
+แต่ทั้งคู่ชี้ถึง bus owner ตัวเดียวกัน หากอ่านหลายค่าจาก 0x76 ให้ใช้การอ่านร่วมกัน
+ห้ามให้ผลไหลไปแถวของ 0x77 เก็บเลข address ใน binding เพียงที่เดียวสำหรับงานที่กำลังใช้
+การเปลี่ยน config ทำให้ต้องทวน binding ของอุปกรณ์นั้นก่อนใช้ต่อ
+
+โปรโตคอลที่เขียนเองให้รับความสามารถที่ต้องใช้ เช่น อ่าน register หรือทำ write ตามด้วย
+repeated START ผ่าน endpoint ของอุปกรณ์ ส่วนไลบรารีที่บังคับรับ `TwoWire*` ให้ชั้นเชื่อม
+ไลบรารีรับ pointer จาก lease ที่สำเร็จเท่านั้น แม้ library เก็บ pointer ไว้ก็ต้องขอ lease
+ทุกครั้งที่เข้า driver ห้ามส่ง raw pointer ออกไปให้ sensor logic จัดการ lifecycle เอง
+ใช้กฎเดียวกันกับคำขอเริ่มต้น การอ่านปกติ และการกู้คืนเมื่อเกิดข้อผิดพลาด
 
 ### Bus FSM
 
@@ -67,6 +84,27 @@ FSM ใช้ [Machine](../include/core/fsm.h) ร่วมกัน แต่�
 หาก profile ใหม่ใช้ขาไม่ตรงกับบัสที่เปิดจริง ให้งด I/O ของผู้ขอนั้นจนยืนยันการผูกใหม่ได้
 ห้ามใช้ผลสำเร็จของ begin ซ้ำเป็นหลักฐาน remap ห้ามเรียก end หรือปรับ clock เพื่อทดสอบ
 ขณะมีผู้ใช้อื่น ต้องคืน lease ก่อนทำงานข้ามบัส
+
+### การพักและคืนไฟของบัสร่วม
+
+- เปิด master ครั้งเดียวตาม profile ที่บอร์ดอนุมัติ ปล่อยให้บัส idle เมื่อไม่มีงาน
+  คืน lease หลังจบ transaction รวมช่วงอ่านข้อมูลที่ driver เก็บใน buffer
+  เรียก `Wire.end()` เฉพาะการเลิกใช้หรือการกู้คืนที่ owner ยืนยันสิทธิ์ได้
+  เพราะ [Arduino-ESP32](https://docs.espressif.com/projects/arduino-esp32/en/latest/api/i2c.html)
+  ปลด resource ของ controller เมื่อเรียก end
+- ก่อนพัก ปิดรับงานใหม่ของอุปกรณ์ที่กำลังจะดับ รอ transfer เดิมรวม callback และผลลัพธ์สุดท้าย
+  หากมีงานค้างให้เลื่อนการพัก รักษาทางสั่ง PMU ไว้จนคำสั่งเปลี่ยนรางไฟเสร็จ
+  ตรวจว่าบัสและ pull-up ได้ไฟจากรางใด รวมกรณีที่อุปกรณ์ไม่มีไฟแต่ขาสัญญาณยังมีแรงดัน
+  ตรวจจากวงจรและ datasheet ของอุปกรณ์จริงก่อนเลือกวิธี isolate หรือปรับ GPIO
+- หลัง light sleep ให้ owner ยืนยัน controller และขาที่ใช้อยู่ก่อนให้ lease
+  หากไฟของอุปกรณ์ถูกตัด ให้ adapter รอตามข้อกำหนด ตรวจเฉพาะอุปกรณ์ที่เกี่ยวข้อง
+  และคืนค่าที่ชิปสูญเสียไป แยก `Bus Ready` จากสถานะพร้อมอ่านของอุปกรณ์แต่ละตัว
+  เมื่อออกจาก deep sleep เริ่มตาม boot ใหม่ ดู [ESP-IDF Sleep Modes](https://docs.espressif.com/projects/esp-idf/en/release-v5.5/esp32s3/api-reference/system/sleep_modes.html)
+- NACK จากอุปกรณ์ตัวเดียวไม่ใช่เหตุให้รีเซ็ตทั้งบัส หากเกิด timeout หรือสัญญาณค้าง
+  ให้ตรวจไฟและระดับ SDA/SCL ก่อนตัดสินใจ recovery แบบจำกัดครั้ง ภายใต้สิทธิ์ของ owner
+  ห้าม scan ทุก address หรือส่ง clock เพื่อกู้บัสขณะที่อุปกรณ์อื่นกำลังใช้
+  ดู [ESP-IDF I2C](https://docs.espressif.com/projects/esp-idf/en/release-v5.5/esp32s3/api-reference/peripherals/i2c.html)
+  และ [ข้อกำหนด I2C ของ NXP](https://www.nxp.com/docs/en/user-guide/UM10204.pdf)
 
 สำหรับ UART ตรวจ physical channel กับผู้ใช้ PPP, GNSS, TNC, AT และ Modbus ก่อนจัดสิทธิ์
 แยก alias USB CDC ออกจาก UART0 เก็บ DE ไว้จน post transmission เสร็จ
