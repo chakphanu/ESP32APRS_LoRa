@@ -2,8 +2,10 @@
 
 #include <Arduino.h>
 #include <KISS.h>
+#include <cstring>
 #include "aprs/history.h"
 #include "aprs/packet_type.h"
+#include "aprs/telemetry_owner.h"
 #include "gnss/task.h"
 #include "handleATCommand.h"
 #include "main.h"
@@ -14,9 +16,13 @@ unsigned long timerSerial_old;
 static constexpr size_t kExternalTncLineCapacity = 300; // Includes the terminating NUL.
 
 // Both consumers finish reading the borrowed strings before returning.
-static void acceptExternalTncPacket(const char *call, const char *line)
+static void acceptExternalTncPacket(const char *call, const char *line, size_t length)
 {
-    const uint16_t type = pkgType(line);
+    const auto payload = fw::aprs::tnc2Payload(line, length, false);
+    // String length can include embedded NULs. Match the C string consumers.
+    const uint16_t type = payload.info && !std::memchr(line, 0, payload.info - line)
+                              ? pkgType(payload.info, payload.end - payload.info)
+                              : 0;
     pkgListUpdate(call, line, type, 1);
     if (config.rf2inet && aprsWriteLine(line))
         status.rf2inet++;
@@ -178,7 +184,7 @@ void taskSerial(void *pvParameters)
                 String src_call = raw.substring(0, raw.indexOf('>'));
                 if ((src_call != "") && (src_call.length() < 10) && (raw.length() < kExternalTncLineCapacity))
                 {
-                    acceptExternalTncPacket(src_call.c_str(), raw.c_str());
+                    acceptExternalTncPacket(src_call.c_str(), raw.c_str(), raw.length());
                 }
             }
             else if (config.ext_tnc_mode == 3)
@@ -243,7 +249,7 @@ void taskSerial(void *pvParameters)
                                 const char *call = src_call.c_str();
                                 const char *line = raw.c_str();
                                 log_d("Yaesu Packet: CallSign:%s RAW:%s", call, line);
-                                acceptExternalTncPacket(call, line);
+                                acceptExternalTncPacket(call, line, raw.length());
                             }
                         }
                     }

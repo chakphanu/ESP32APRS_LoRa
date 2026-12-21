@@ -178,6 +178,11 @@ String handleATCommand(String cmd)
     return "OK";
 }
 
+static std::string historyEvent(const char *call, uint16_t type, const std::string &raw)
+{
+    return "history:" + std::string(call) + ":" + std::to_string(type) + ":" + raw;
+}
+
 static void tnc2(int channel)
 {
     const std::string addr = "N0CALL-10>APRS,WIDE1-1:";
@@ -189,7 +194,6 @@ static void tnc2(int channel)
     const std::string shortLine = "A>B:c";
     const std::string nulLine = ordinary + std::string("\0ignored", 8);
 
-    // TNC2 currently passes the whole line to the classifier.
     run(2, channel,
         {{ordinary + "\r"}, {telemetry + "\r", false},
          {ordinary + "\r", true, -1}, {ordinary + "\r", true, 0, false},
@@ -197,14 +201,14 @@ static void tnc2(int channel)
          {nulLine + "\r"}, {ordinary + std::string(300 - ordinary.size(), '\0') + "\r"},
          {query + "\r"}, {""}, {"ABCDEFGHIJ>APRS:too-long-call\r"},
          {"\r"}, {"ABC\r"}},
-        {"history:N0CALL-10:0:" + ordinary, "write:" + ordinary,
-         "history:N0CALL:0:" + telemetry,
-         "history:N0CALL-10:0:" + ordinary, "write:" + ordinary,
-         "history:N0CALL-10:0:" + ordinary, "write:" + ordinary,
+        {historyEvent("N0CALL-10", FILTER_STATUS, ordinary), "write:" + ordinary,
+         historyEvent("N0CALL", FILTER_TELEMETRY, telemetry),
+         historyEvent("N0CALL-10", FILTER_STATUS, ordinary), "write:" + ordinary,
+         historyEvent("N0CALL-10", FILTER_STATUS, ordinary), "write:" + ordinary,
          "history:N0CALL-10:0:" + maxLine, "write:" + maxLine,
          "history:A:0:" + shortLine, "write:" + shortLine,
-         "history:N0CALL-10:0:" + ordinary, "write:" + ordinary,
-         "history:N0CALL-10:0:" + query, "write:" + query,
+         historyEvent("N0CALL-10", FILTER_STATUS, ordinary), "write:" + ordinary,
+         historyEvent("N0CALL-10", FILTER_QUERY, query), "write:" + query,
          "history:ABC:0:ABC", "write:ABC"},
         7);
     assert(logs.front() == "Serial task Init");
@@ -230,18 +234,74 @@ static void yaesu(int channel)
          {header + ">Ready" + std::string("\0ignored", 8) + "\r"},
          {""}, {"ABCDEFGHIJK>APRS [x]>:ignored\r"}, {"No packet\r"},
          {"N0CALL-10>APRS [x]>:?APRSP\r"}, {"ABCDEFGHIJ>APRS [x]>:test\r"}},
-        {"history:N0CALL-10:0:" + ordinary, "write:" + ordinary,
-         "history:N0CALL-10:0:" + telemetry,
-         "history:N0CALL-10:0:" + ordinary, "write:" + ordinary,
-         "history:N0CALL-10:0:" + ordinary, "write:" + ordinary,
+        {historyEvent("N0CALL-10", FILTER_STATUS, ordinary), "write:" + ordinary,
+         historyEvent("N0CALL-10", FILTER_TELEMETRY, telemetry),
+         historyEvent("N0CALL-10", FILTER_STATUS, ordinary), "write:" + ordinary,
+         historyEvent("N0CALL-10", FILTER_STATUS, ordinary), "write:" + ordinary,
          "history:N0CALL-10:0:" + addr + maxInfo, "write:" + addr + maxInfo,
          "history:N0CALL-10:0:" + addr + shortInfo, "write:" + addr + shortInfo,
-         "history:N0CALL-10:0:" + ordinary, "write:" + ordinary,
-         "history:N0CALL-10:0:N0CALL-10>APRS:?APRSP", "write:N0CALL-10>APRS:?APRSP",
+         historyEvent("N0CALL-10", FILTER_STATUS, ordinary), "write:" + ordinary,
+         historyEvent("N0CALL-10", FILTER_QUERY, "N0CALL-10>APRS:?APRSP"), "write:N0CALL-10>APRS:?APRSP",
          "history:ABCDEFGHIJ:0:ABCDEFGHIJ>APRS:test", "write:ABCDEFGHIJ>APRS:test"},
         7);
     assert(logs.front() == "Serial task Init");
     assert(logs[1] == "Yaesu Packet: CallSign:N0CALL-10 RAW:" + ordinary);
+}
+
+static void informationTypes(int mode, int channel)
+{
+    const struct
+    {
+        std::string info;
+        uint16_t type;
+    } cases[] = {
+        {">Ready", FILTER_STATUS},
+        {"!4903.50N/07201.75W>Local", FILTER_POSITION},
+        {"T#001,1,2,3,4,5,00000000", FILTER_TELEMETRY},
+        {"?APRSP", FILTER_QUERY},
+        {"}W1AW>APRS:>Ready", FILTER_THIRDPARTY | FILTER_STATUS},
+        {":K1ABC-1  :Meet later", FILTER_MESSAGE},
+        {">Readable " + std::string(124, 'P'), FILTER_STATUS},
+        {">OK", FILTER_STATUS},
+        {":TN0XYZ-1 :EQNS.0,1,0,0,1,0,0,1,0,0,1,0,0,1,0", FILTER_TELEMETRY},
+        {"T#002,5,3,12,40,50,10000000", FILTER_TELEMETRY},
+        {"!4903.50N/07201.75W_", FILTER_POSITION | FILTER_WX},
+        {"_10090556c220s004g005t077r000p000P000h50b09900", FILTER_WX},
+        {";HOME     *201208z4903.50N/07201.75W>", FILTER_OBJECT},
+        {";RADIO    *201208z4903.50N/07201.75W>", FILTER_OBJECT},
+        {";HOME     *201209z4903.50N/07201.75W>Updated", FILTER_OBJECT},
+        {")HOME!4903.50N/07201.75W>", FILTER_ITEM},
+        {"x", 0},
+        {"!4903.50N/07201.75W" + std::string("\0_grtP", 6), FILTER_POSITION},
+        {"}W1AW>APRS" + std::string("\0:>Ready", 8), FILTER_THIRDPARTY},
+        {std::string("\0>Ready", 7), 0},
+    };
+    for (const char *call : {"N0CALL", "TN0XYZ-1"})
+    {
+        const std::string header = std::string(call) + ">APRS";
+        const std::string inputHeader = header + (mode == 3 ? " [rx] >:" : ":");
+        std::vector<Step> input;
+        std::vector<std::string> expected;
+        for (const auto &test : cases)
+        {
+            const std::string raw = header + ":" + test.info.c_str();
+            input.push_back({inputHeader + test.info + "\r"});
+            expected.push_back(historyEvent(call, test.type, raw));
+            expected.push_back("write:" + raw);
+        }
+        run(mode, channel, input, expected, input.size());
+    }
+}
+
+static void incompleteTnc2(int channel)
+{
+    run(2, channel,
+        {{"TN0XYZ>APRS\r"}, {"TN0XYZ>APRS:\r"}, {"TN0XYZ>:>Ready\r"},
+         {"TN0XYZ>APRS" + std::string("\0:>Ready\r", 9)}},
+        {historyEvent("TN0XYZ", 0, "TN0XYZ>APRS"), "write:TN0XYZ>APRS",
+         historyEvent("TN0XYZ", 0, "TN0XYZ>APRS:"), "write:TN0XYZ>APRS:",
+         historyEvent("TN0XYZ", 0, "TN0XYZ>:>Ready"), "write:TN0XYZ>:>Ready",
+         historyEvent("TN0XYZ", 0, "TN0XYZ>APRS"), "write:TN0XYZ>APRS"}, 4);
 }
 
 int main()
@@ -258,6 +318,9 @@ int main()
         }
         tnc2(channel);
         yaesu(channel);
+        informationTypes(2, channel);
+        informationTypes(3, channel);
+        incompleteTnc2(channel);
 
         run(2, channel, {{"TN0XYZ>APRS:T#001,1,2,3,4,5,00000000\r"}},
             {"history:TN0XYZ:" + std::to_string(FILTER_TELEMETRY) +
@@ -270,6 +333,12 @@ int main()
 
         run(0, channel, {{"  AT+TEST  \n"}}, {"AT:AT+TEST"}, 0, true);
         assert(inputPort->output == "OK\r\n");
+        for (int mode : {0, 4, 5})
+        {
+            run(mode, channel, {{"N0CALL>APRS:>Ready\r"}}, {}, 0);
+            assert(inputPort->input == "N0CALL>APRS:>Ready\r");
+            assert(kissBytes.empty());
+        }
     }
     std::printf("Serial task known answers passed with %d UARTs\n", SOC_UART_NUM);
 }

@@ -16,7 +16,7 @@ for uart_count in 2 3; do
     "${CXX:-c++}" -std=gnu++17 -Os -funsigned-char -DSOC_UART_NUM="$uart_count" \
         -DARDUINO_USB_MODE=1 -DARDUINO_USB_CDC_ON_BOOT=1 \
         -Imock -I"$tmp" -I../../include -I../../lib/LibAPRS_LoRa \
-        test.cpp "$serial_source" ../../src/aprs/packet_type.cpp \
+        test.cpp "$serial_source" ../../src/aprs/packet_type.cpp ../../src/aprs/telemetry_owner.cpp \
         "$tmp/WString.cpp" "$tmp/Stream.cpp" "$tmp/Print.cpp" "$tmp/noniso.o" -o "$tmp/test"
     "$tmp/test"
 done
