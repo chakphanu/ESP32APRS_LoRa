@@ -124,16 +124,31 @@ static void testWeatherComment()
     assert(packet.comment_len == 12 && !strcmp(packet.comment, "12201200Home"));
 }
 
-static void readFields(const char *info)
+static void readFrame(const char *info, size_t length)
 {
     // Reuse the decoded report and backing storage across frames.
     packet.buf_len = sizeof(packet.data);
-    packet.packet_len = snprintf(packet.data, packet.buf_len, "W1AW>APRS:%s", info);
+    const char header[] = "W1AW>APRS:";
+    packet.packet_len = sizeof(header) - 1 + length;
     assert(packet.packet_len > 0 && packet.packet_len < packet.buf_len);
+    memcpy(packet.data, header, sizeof(header) - 1);
+    memcpy(packet.data + sizeof(header) - 1, info, length);
+    packet.data[packet.packet_len] = '\0';
     packet.srccall_end = strchr(packet.data, '>');
     packet.dstcall_end = packet.dstcall_end_or_ssid = strchr(packet.data, ':');
     packet.info_start = packet.dstcall_end + 1;
-    assert(parser.parse_aprs(&packet) && (packet.packettype & T_WX));
+    assert(parser.parse_aprs(&packet));
+}
+
+static void readFrame(const char *info)
+{
+    readFrame(info, strlen(info));
+}
+
+static void readFields(const char *info)
+{
+    readFrame(info);
+    assert(packet.packettype & T_WX);
 }
 
 static void checkComment(const char *expected)
@@ -273,6 +288,219 @@ static void testWeatherFieldBoundary()
     checkComment("");
 }
 
+static void testCompressedPosition()
+{
+    const auto movementFlags = F_CSRSPD | F_ALT | F_RNG;
+    for (const char *wrapper : {"", "}N0CALL>APRS:"})
+    {
+        for (const char *dti : {"!", "=", "/092345z", "@092345z", ";HOME     *201208z", ")HOME!"})
+        {
+            char info[128];
+            const auto read = [&](const char *cst, char table = '/') {
+                snprintf(info, sizeof(info), "%s%s%c5L!!<*e7>%s", wrapper, dti, table, cst);
+                readFrame(info);
+                const unsigned type = *dti == ';' ? T_OBJECT : *dti == ')' ? T_ITEM : T_POSITION;
+                assert((packet.packettype & (T_POSITION | T_OBJECT | T_ITEM | T_WX)) == type);
+                assert(packet.flags & F_HASPOS);
+                assert(packet.symbol[0] == (table >= 'a' && table <= 'j' ? '0' + table - 'a' : table));
+                assert(packet.symbol[1] == '>');
+            };
+            for (char table : {'/', '\\', 'A', 'Z', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'})
+            {
+                read("7P[", table);
+                assert((packet.flags & movementFlags) == F_CSRSPD);
+                assert(packet.course == 88 && fabs(packet.speed - 67.10168654) < 0.001);
+                assert(packet.gps_fix_status);
+            }
+            read("S]Q");
+            assert((packet.flags & movementFlags) == F_ALT);
+            assert(packet.gps_fix_status && !packet.course && !packet.speed);
+            assert(fabs(packet.altitude - 3049.37771) < 0.05);
+            read("{{1");
+            assert((packet.flags & movementFlags) == F_ALT);
+            assert(!packet.gps_fix_status && fabs(packet.altitude - pow(1.002, 8280) * 0.3048) < 0.05);
+            read("S]Q/A=001234");
+            assert((packet.flags & movementFlags) == F_ALT && fabs(packet.altitude - 376.1232) < 0.001);
+            checkComment("");
+            read("{+!");
+            assert(!(packet.flags & movementFlags) && packet.radio_range == 6);
+            assert(!packet.gps_fix_status && !packet.altitude && !packet.speed && !packet.course);
+            read("!!_");
+            assert((packet.flags & movementFlags) == F_CSRSPD);
+            assert(packet.gps_fix_status && packet.course == 360 && !packet.speed && !packet.radio_range);
+            for (const char *empty : {"   ", " !_", "! _", "!! ", "|!_", "!|_", "!!|"})
+            {
+                read(empty);
+                assert(!(packet.flags & movementFlags) && !packet.gps_fix_status);
+                assert(!packet.course && !packet.speed && !packet.altitude && !packet.radio_range);
+                checkComment("");
+            }
+        }
+    }
+}
+
+static void testCompressedWeather()
+{
+    const auto &wx = packet.wx_report;
+    const double wind = (pow(1.08, 47) - 1) * 1.852;
+    const double altitude = pow(1.002, 4610) * 0.3048;
+    const unsigned windFlags = W_WD | W_WS;
+    const unsigned weatherFlags = W_WG | W_TEMP;
+    for (const char *wrapper : {"", "}N0CALL>APRS:"})
+    {
+        for (const char *dti : {"!", "=", "/092345z", "@092345z", ";HOME     *201208z"})
+        {
+            char info[160];
+            const auto read = [&](const char *suffix, bool fix) {
+                snprintf(info, sizeof(info), "%s%s/5L!!<*e7_%s", wrapper, dti, suffix);
+                readFrame(info);
+                const unsigned type = *dti == ';' ? T_OBJECT : T_POSITION;
+                assert((packet.packettype & (T_POSITION | T_OBJECT | T_ITEM | T_WX)) == (type | T_WX));
+                assert((packet.flags & F_HASPOS) && !(packet.flags & F_CSRSPD));
+                assert(packet.gps_fix_status == fix && !packet.course && !packet.speed);
+                assert(!strcmp(packet.symbol, "/_"));
+            };
+            read("7P[g005t077h50b09900wRSW", true);
+            assert(wx.flags == (windFlags | weatherFlags | W_HUM | W_BAR));
+            assert(wx.wind_dir == 88 && fabs(wx.wind_speed - wind) < 0.001);
+            assert(fabs(wx.wind_gust - 8.04672) < 0.001 && wx.temp == 25);
+            assert(wx.humidity == 50 && wx.pressure == 990);
+            checkComment("wRSW");
+
+            read("7P[g005t077Home|gt11|", true);
+            assert(wx.flags == (windFlags | weatherFlags) && wx.temp == 25);
+            assert(packet.flags & F_B91TLM);
+            assert(packet.telemetry.seq == (('g' - '!') * 91 + ('t' - '!')));
+            assert(packet.telemetry.val[0] == 1472);
+            checkComment("Home");
+
+            for (const char *suffix : {"7P[c180s003", "7P[s003c180", "7P[180/003"})
+            {
+                read(suffix, true);
+                assert(wx.flags == windFlags && wx.wind_dir == 88 && fabs(wx.wind_speed - wind) < 0.001);
+                checkComment(suffix + 3);
+            }
+            read("7P[g005t077s123", true);
+            assert(wx.flags == (windFlags | weatherFlags) && fabs(wx.wind_speed - wind) < 0.001);
+            checkComment("s123");
+            read("7P[g...t   h..b.....", true);
+            assert(wx.flags == windFlags && !wx.temp && !wx.humidity && !wx.pressure);
+            checkComment("");
+            read("!!?", false);
+            assert(wx.flags == windFlags && !wx.wind_dir && !wx.wind_speed && !wx.wind_gust);
+            checkComment("");
+
+            read("S]Qg005t077", true);
+            assert(wx.flags == weatherFlags && !wx.wind_dir && !wx.wind_speed);
+            assert((packet.flags & F_ALT) && fabs(packet.altitude - altitude) < 0.05);
+            checkComment("");
+            read("{+!g005t077", false);
+            assert(wx.flags == weatherFlags && !wx.wind_dir && !wx.wind_speed);
+            assert(!(packet.flags & F_ALT) && packet.radio_range == 6 && !packet.altitude);
+            checkComment("");
+            read("   g005t077", false);
+            assert(wx.flags == weatherFlags && !wx.wind_dir && !wx.wind_speed && !packet.radio_range);
+            checkComment("");
+            read("   ", false);
+            assert(!wx.flags && !wx.wind_dir && !wx.wind_speed && !wx.temp);
+            checkComment("");
+        }
+        char info[128];
+        const auto read = [&](const char *body) {
+            snprintf(info, sizeof(info), "%s%s", wrapper, body);
+            readFrame(info);
+            assert((packet.flags & F_HASPOS) && !(packet.packettype & T_WX));
+        };
+        read("!/5L!!<*e7>!!_");
+        assert(packet.course == 360 && !packet.speed && packet.gps_fix_status == 1);
+        assert(packet.flags & F_CSRSPD);
+        read("!/5L!!<*e7>7P[g005t077");
+        assert(packet.course == 88 && fabs(packet.speed - wind) < 0.001);
+        assert(packet.flags & F_CSRSPD);
+        checkComment("g005t077");
+        read(")HOME!/5L!!<*e7_7P[g005t077");
+        assert(packet.packettype & T_ITEM);
+        assert(packet.course == 88 && fabs(packet.speed - wind) < 0.001);
+        assert(packet.flags & F_CSRSPD);
+        checkComment("g005t077");
+
+        // The wire may include a NUL terminator in the recorded byte count.
+        snprintf(info, sizeof(info), "%s!/5L!!<*e7_7P[g005t077", wrapper);
+        readFrame(info, strlen(info) + 1);
+        assert(wx.flags == (windFlags | weatherFlags) && wx.temp == 25);
+        checkComment("");
+        const size_t end = strlen(info);
+        memcpy(info + end + 1, "h50", 4);
+        readFrame(info, end + 4);
+        assert(wx.flags == (windFlags | weatherFlags) && !wx.humidity);
+        checkComment("");
+    }
+}
+
+static void testCompressedWeatherExtensions()
+{
+    const unsigned extensionFlags = F_CSRSPD | F_ALT | F_PHG | F_RNG | F_B91TLM;
+    const unsigned windFlags = W_WD | W_WS;
+    const unsigned weatherFlags = W_WG | W_TEMP;
+    for (const char *wrapper : {"", "}N0CALL>APRS:"})
+    {
+        for (const char *dti : {"!", "=", "/092345z", "@092345z", ";HOME     *201208z"})
+        {
+            char info[160];
+            const auto read = [&](const char *suffix, unsigned flags, unsigned wxFlags, const char *comment) {
+                snprintf(info, sizeof(info), "%s%s/5L!!<*e7_%s", wrapper, dti, suffix);
+                readFrame(info);
+                assert(packet.packettype & T_WX);
+                assert((packet.flags & extensionFlags) == flags && (packet.flags & F_HASPOS));
+                assert(packet.wx_report.flags == wxFlags);
+                assert(!packet.course && !packet.speed);
+                checkComment(comment);
+            };
+            read("7P[g005t077Home /A=001234|gt11| QTH", F_ALT | F_B91TLM,
+                 windFlags | weatherFlags, "Home  QTH");
+            assert(fabs(packet.altitude - 376.1232) < 0.001);
+            assert(packet.telemetry.seq == 6453 && packet.telemetry.val[0] == 1472);
+            read("S]Q/A=001234", F_ALT, 0, "");
+            assert(fabs(packet.altitude - 376.1232) < 0.001);
+            read("   g005t077RNG0004", F_RNG, weatherFlags, "");
+            assert(packet.radio_range == 6);
+            read("{+!RNG0050", F_RNG, 0, "");
+            assert(packet.radio_range == 80);
+            read("7P[PHG5130", F_PHG, windFlags, "");
+            assert(!strcmp(packet.phg, "5130"));
+            read("7P[g005t077RNG0004 PHG5130", F_PHG, windFlags | weatherFlags, "RNG0004 ");
+            assert(!strcmp(packet.phg, "5130"));
+            read("7P[g005t077|/A=001234!|", F_B91TLM, windFlags | weatherFlags, "");
+            assert(!packet.altitude && packet.telemetry.seq == 1306);
+            read("7P[g005t077n045T3850H523|gt11|/A=001234Home", F_ALT | F_B91TLM,
+                 windFlags | weatherFlags | W_HUM, "n045Home");
+            assert(fabs(packet.altitude - 376.1232) < 0.001);
+            read("7P[g005t077s123/A=001234", F_ALT, windFlags | weatherFlags, "s123");
+            assert(fabs(packet.altitude - 376.1232) < 0.001);
+            assert(fabs(packet.wx_report.wind_speed - 67.10168654) < 0.001);
+            read("7P[123/456/A=001234", F_ALT, windFlags, "123/456");
+            assert(fabs(packet.altitude - 376.1232) < 0.001);
+
+            // Removing a field must never create another recognized field.
+            read("7P[P|gt11|HG5130", F_B91TLM, windFlags, "PHG5130");
+            read("7P[/A=00|gt11|1234", F_B91TLM, windFlags, "/A=001234");
+            read("7P[|gt/A=00123411|", F_ALT, windFlags, "|gt11|");
+            read("7P[|gt11||ss11|", F_B91TLM, windFlags, "|ss11|");
+            assert(packet.telemetry.seq == 6453);
+        }
+        // Other weather forms retain their established comment handling.
+        char info[128];
+        for (const char *body : {"!4903.50N/07201.75W_220/004g005t077PHG5130/A=001234",
+                                 "_c220s004g005t077PHG5130/A=001234"})
+        {
+            snprintf(info, sizeof(info), "%s%s", wrapper, body);
+            readFields(info);
+            assert(!(packet.flags & extensionFlags));
+            checkComment("PHG5130/A=001234");
+        }
+    }
+}
+
 static void runWeather()
 {
 #ifdef APRS_TRACE_TEST
@@ -282,6 +510,9 @@ static void runWeather()
     testWeatherComment();
     testWeatherMeasurements();
     testWeatherFieldBoundary();
+    testCompressedPosition();
+    testCompressedWeather();
+    testCompressedWeatherExtensions();
     const auto &wx = packet.wx_report;
     for (unsigned n = 0; n < 100; ++n) {
         readWeather("S123L045");

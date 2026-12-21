@@ -1174,8 +1174,6 @@ int ParseAPRS::parse_aprs_compressed(struct pbuf_t *pb, const char *body, const 
 	int lat1, lat2, lat3, lat4;
 	int lng1, lng2, lng3, lng4;
 	float lat, lng;
-	char c1, s1, comptype;
-	char cs;
 
 	log_v("parse_aprs_compressed");
 
@@ -1216,9 +1214,9 @@ int ParseAPRS::parse_aprs_compressed(struct pbuf_t *pb, const char *body, const 
 	lng4 = (body[8] - 33);
 
 	/* Get other data. */
-	c1 = body[10] - 33;
-	s1 = body[11] - 33;
-	comptype = body[12] - 33;
+	const int c1 = body[10] - '!';
+	const int s1 = body[11] - '!';
+	const int comptype = body[12] - '!';
 
 	lng1 = ((((lng1 * 91) + lng2) * 91) + lng3) * 91 + lng4;
 
@@ -1230,63 +1228,61 @@ int ParseAPRS::parse_aprs_compressed(struct pbuf_t *pb, const char *body, const 
 	/* Save symbol table. Table chars (a-j) are converted to numbers 0-9. */
 	if (sym_table >= 'a' && sym_table <= 'j')
 	{
-		sym_table -= 81;
+		sym_table = '0' + (sym_table - 'a');
 	}
 
 	pb->pos_resolution = 0.291;
 
-	/* GPS fix status, only if csT is used. */
-	if (c1 != -1)
+	const bool weather = sym_code == '_' && (pb->packettype & (T_POSITION | T_OBJECT));
+	const unsigned int cmnLen = body_end - body - 13;
+	bool hasCompressedWind = false;
+
+	pb->gps_fix_status = 0;
+	pb->course = 0;
+	pb->speed = 0;
+	pb->altitude = 0;
+	pb->radio_range = 0;
+	// A complete csT consists of three Base-91 characters.
+	if (c1 >= 0 && c1 <= 90 && s1 >= 0 && s1 <= 90 &&
+		comptype >= 0 && comptype <= 90)
 	{
-		if ((comptype & 0x20) == 0x20)
+		pb->gps_fix_status = (comptype & 0x20) != 0;
+		if ((comptype & 0x18) == 0x10)
 		{
-			pb->gps_fix_status = 1;
+			// GPGGA source: decode the full Base-91 altitude in meters.
+			const int cs = c1 * 91 + s1;
+			pb->altitude = pow(1.002, cs) * 0.3048;
+			pb->flags |= F_ALT;
+		}
+		else if (c1 == 90)
+		{
+			pb->radio_range = 2 * pow(1.08, s1) * MPH_TO_KMH;
+		}
+		else if (weather)
+		{
+			hasCompressedWind = true;
 		}
 		else
 		{
-			pb->gps_fix_status = 0;
+			// Vehicle course uses 360 for north and zero for unknown.
+			pb->course = c1 ? c1 * 4 : 360;
+			pb->speed = (pow(1.08, s1) - 1) * KNOT_TO_KMH;
+			pb->flags |= F_CSRSPD;
 		}
 	}
 
-	/* Check the compression type, if GPGGA, then the cs bytes are altitude.
-	 * Otherwise try to decode it as course and speed and finally as radio range.
-	 * If c is space, then csT is not used. Also require that s is not a space. */
-	if (c1 == -1 || s1 == -1)
+	if (weather)
 	{
-		/* csT not used. */
-	}
-	else if ((comptype & 0x18) == 0x10)
-	{
-		/* cs is altitude. */
-		cs = c1 * 91 + s1;
-		// 		packet->altitude = malloc(sizeof(double));
-		// 		if ( !packet->altitude ) return 0;
-		/* Convert directly to meters. */
-		pb->altitude = pow(1.002, cs) * 0.3048;
-		pb->flags |= F_ALT;
-	}
-	else if (c1 >= 0 && c1 <= 89)
-	{
-		// 		packet->course = malloc(sizeof(unsigned int));
-		// 		if ( !packet->course ) return 0;
-		if (c1 == 0)
+		// The WX tail may override altitude and range from csT.
+		parse_aprs_wx(pb, body + 13, cmnLen, true);
+		pb->packettype |= T_WX;
+		if (hasCompressedWind)
 		{
-			/* Special case of north, APRS spec uses zero for unknown and 360 for north.
-			 * So remember to convert north here. */
-			pb->course = 360;
+			pb->wx_report.wind_dir = c1 * 4;
+			pb->wx_report.wind_speed = (pow(1.08, s1) - 1) * KNOT_TO_KMH;
+			pb->wx_report.flags |= W_WD | W_WS;
 		}
-		else
-		{
-			pb->course = c1 * 4;
-		}
-		/* Convert directly to km/h. */
-		pb->speed = (double)((pow(1.08, s1) - 1) * KNOT_TO_KMH);
-		pb->flags |= F_CSRSPD;
-	}
-	else if (c1 == 90)
-	{
-		/* Convert directly to km. */
-		pb->radio_range = 2 * pow(1.08, s1) * MPH_TO_KMH;
+		return pbuf_fill_pos(pb, lat, lng, sym_table, sym_code);
 	}
 
 	// Bouy check
@@ -1295,7 +1291,6 @@ int ParseAPRS::parse_aprs_compressed(struct pbuf_t *pb, const char *body, const 
 		parse_aprs_wave(pb, body + 13, (unsigned int)(body_end - body - 13));
 		return pbuf_fill_pos(pb, lat, lng, sym_table, sym_code);
 	}
-	unsigned int cmnLen = body_end - body - 13;
 	if (cmnLen > 0)
 		parse_aprs_comment(pb, body + 13, cmnLen);
 	return pbuf_fill_pos(pb, lat, lng, sym_table, sym_code);
@@ -1803,7 +1798,8 @@ int ParseAPRS::parse_aprs(struct pbuf_t *pb)
 		{
 			// Is it OK to declare it as position packet ?
 			rc = parse_aprs_nmea(pb, body, body_end);
-			parse_aprs_comment(pb, body + 10, (unsigned int)(body_end - body - 10), pb->packettype & T_POSITION);
+			parse_aprs_comment(pb, body + 10, (unsigned int)(body_end - body - 10),
+							   (pb->packettype & T_POSITION) ? CommentMode::Position : CommentMode::Text);
 			return rc;
 		}
 		return 0;
@@ -1908,7 +1904,7 @@ int ParseAPRS::parse_aprs(struct pbuf_t *pb)
 		pb->symbol[1] = 'B';
 		pb->symbol[2] = 0;
 		pb->packettype |= T_STATUS;
-		parse_aprs_comment(pb, body, (unsigned int)(body_end - body), false);
+		parse_aprs_comment(pb, body, (unsigned int)(body_end - body), CommentMode::Text);
 		return 1; // ok
 
 	case '<':
@@ -1942,7 +1938,7 @@ int ParseAPRS::parse_aprs(struct pbuf_t *pb)
 			rc = parse_aprs_telem(pb, body, body_end);
 			// log_d("\n");
 			if (!(pb->flags & F_TLM))
-				parse_aprs_comment(pb, body, (unsigned int)(body_end - body), false);
+				parse_aprs_comment(pb, body, (unsigned int)(body_end - body), CommentMode::Text);
 			return rc;
 		}
 		return 0; // too short
@@ -2319,7 +2315,7 @@ static WeatherFieldFormat weatherFieldFormat(const char *text, unsigned int len)
 	}
 }
 
-int ParseAPRS::parse_aprs_wx(struct pbuf_t *pb, char const *input, unsigned int const input_len)
+int ParseAPRS::parse_aprs_wx(struct pbuf_t *pb, char const *input, unsigned int const input_len, bool compressedPosition)
 {
 	if (!pb)
 		return 0;
@@ -2333,13 +2329,14 @@ int ParseAPRS::parse_aprs_wx(struct pbuf_t *pb, char const *input, unsigned int 
 	char *rest = const_cast<char *>(input);
 	const unsigned int rest_len = strnlen(input, input_len);
 	unsigned int read = 0, written = 0;
-	uint32_t seenFields = 0;
+	// A compressed position carries wind in csT; preserve wind-like suffixes.
+	uint32_t seenFields = compressedPosition ? W_WD | W_WS : 0;
 	bool preciseTemperature = false, preciseHumidity = false;
 	bool highLuminosity = false, highCO2 = false;
 
 	// Located weather starts with a fixed-width direction/speed pair.
 	int direction, speed;
-	if (rest_len >= 7 && input[3] == '/' &&
+	if (!compressedPosition && rest_len >= 7 && input[3] == '/' &&
 		readWeatherValue(input, 3, 3, false, direction) &&
 		readWeatherValue(input + 4, 3, 3, false, speed))
 	{
@@ -2520,9 +2517,11 @@ int ParseAPRS::parse_aprs_wx(struct pbuf_t *pb, char const *input, unsigned int 
 			log_v("Humidity: %0.1f\n", wx.humidity);
 	}
 
-	// The unrecognized suffix is the comment. Decode telemetry there before
-	// joining it to the preserved timestamp and unsupported numeric fields.
-	const unsigned int suffix_len = parse_aprs_comment_telemetry(pb, rest + read, rest_len - read);
+	// Decode the original comment suffix before joining it to any preserved
+	// fields. Only compressed weather also carries position extensions here.
+	const unsigned int suffix_len = compressedPosition
+		? parse_aprs_comment(pb, rest + read, rest_len - read, CommentMode::CompressedWeather)
+		: parse_aprs_comment_telemetry(pb, rest + read, rest_len - read);
 	if (written != read && suffix_len)
 		memmove(rest + written, rest + read, suffix_len);
 	written += suffix_len;
@@ -2628,12 +2627,12 @@ static bool unknownThreeDigitField(const char *text)
 	return !memcmp(text, "...", 3) || !memcmp(text, "   ", 3) || !memcmp(text, "VVV", 3);
 }
 
-int ParseAPRS::parse_aprs_comment(struct pbuf_t *pb, char const *input, unsigned int const input_len, bool positionExtensions)
+int ParseAPRS::parse_aprs_comment(struct pbuf_t *pb, char const *input, unsigned int const input_len, CommentMode mode)
 {
 	unsigned int rest_len = commentTextLength(input, input_len);
 	char *rest = const_cast<char *>(input);
 
-	if (!positionExtensions)
+	if (mode == CommentMode::Text)
 	{
 		rest_len = parse_aprs_comment_telemetry(pb, rest, rest_len);
 		setComment(pb, rest, rest_len);
@@ -2641,7 +2640,7 @@ int ParseAPRS::parse_aprs_comment(struct pbuf_t *pb, char const *input, unsigned
 	}
 
 	// Course and speed are extensions only at the start of the comment.
-	if (rest_len >= 7 && rest[3] == '/')
+	if (mode == CommentMode::Position && rest_len >= 7 && rest[3] == '/')
 	{
 		const int course = decimalField(rest, 3);
 		const int speed = decimalField(rest + 4, 3);
