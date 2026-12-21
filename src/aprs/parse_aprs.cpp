@@ -162,24 +162,6 @@ int ParseAPRS::is_number(char const *input)
 	return 1;
 }
 
-size_t ParseAPRS::getNumberUntil(char const *input, char *output, size_t length)
-{
-	int i;
-	for (int i = 0; i < length; i++)
-	{
-		if (isDigit(input[i]))
-		{
-			output[i] = input[i];
-		}
-		else
-		{
-			output[i] = 0;
-			return i;
-		}
-	}
-	return 0;
-}
-
 int ParseAPRS::valid_sym_table_compressed(char c)
 {
 	return (c == '/' || c == '\\' || (c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x6A)); /* [\/\\A-Za-j] */
@@ -1341,8 +1323,28 @@ int ParseAPRS::parse_aprs_compressed(struct pbuf_t *pb, const char *body, const 
  */
 
 static unsigned int base91BlockLength(const char *text, unsigned int len);
+static void decodeCommentTelemetry(pbuf_t *pb, const char *block, unsigned int block_len);
+static bool decimalDigit(char c);
 static int decimalField(const char *text, unsigned int len);
 static bool unknownThreeDigitField(const char *text);
+static unsigned int decodeWaveField(fap_wave_report_t *report, const char *text,
+									 unsigned int len, bool fieldRun);
+
+static bool waveFieldStart(const char *text, unsigned int len)
+{
+	return len >= 2 && *text && strchr("TWZCB", *text) && decimalDigit(text[1]);
+}
+
+static bool waveFieldAfterBase91(const char *text, unsigned int len)
+{
+	const unsigned int block = base91BlockLength(text, len);
+	if (!block)
+		return false;
+	unsigned int start = block;
+	while (start < len && text[start] == ' ')
+		++start;
+	return start < len && decodeWaveField(nullptr, text + start, len - start, start == block);
+}
 
 // Weather fields must precede comment telemetry.
 static bool hasWeatherGustAndTemperature(const char *text, unsigned int len)
@@ -1449,8 +1451,13 @@ int ParseAPRS::parse_aprs_uncompressed(struct pbuf_t *pb, const char *body, cons
 	const unsigned int rest_len = body_end - rest;
 	if (rest_len == 0)
 		return pbuf_fill_pos(pb, lat, lng, sym_table, sym_code);
-	// if (sym_code == '_') {
-	if ((rest_len >= 4 && rest[3] == '/') || rest[0] == 'c')
+	const bool waveSymbol = sym_table == '\\' && sym_code == 'N';
+	const bool slashAt3 = rest_len >= 4 && rest[3] == '/';
+	// Preserve the position extensions after Base91 unless a wave field follows it.
+	const bool wavePrefix = waveSymbol && slashAt3 &&
+		((rest[0] == '|' && waveFieldAfterBase91(rest, rest_len)) ||
+		 (waveFieldStart(rest, rest_len) && decimalDigit(rest[2])));
+	if ((slashAt3 && !wavePrefix) || rest[0] == 'c')
 	{
 		if (hasWeatherGustAndTemperature(rest, rest_len))
 		{
@@ -1459,7 +1466,7 @@ int ParseAPRS::parse_aprs_uncompressed(struct pbuf_t *pb, const char *body, cons
 		}
 		parse_aprs_comment(pb, body + 19, (unsigned int)(body_end - body - 19));
 	}
-	else if (sym_table == '\\' && sym_code == 'N') // Bouy
+	else if (waveSymbol)
 	{
 		parse_aprs_wave(pb, body + 19, (unsigned int)(body_end - body - 19));
 		return pbuf_fill_pos(pb, lat, lng, sym_table, sym_code);
@@ -2099,102 +2106,122 @@ char *ParseAPRS::parse_remove_part(char const *input, unsigned int const input_l
 	return *result_len ? result : NULL;
 }
 
-int ParseAPRS::parse_aprs_wave(struct pbuf_t *pb, char const *input, unsigned int const input_len)
+// Return the length of a recognized wave field. A null report only validates the field.
+static unsigned int decodeWaveField(fap_wave_report_t *report, const char *text,
+									 unsigned int len, bool fieldRun)
 {
-	char TEMP[5], HS[5], TZ[4], TC[4], BAT[4];
-	int len, retval = 1;
-	char *rest = NULL, *tmp_str;
-	unsigned int rest_len, tmp_us;
-
-	/* Check that we have something to look at. */
-	if (!pb || !input || !input_len)
+	unsigned int flag, maxDigits, attachedDigits;
+	double fap_wave_report_t::*value;
+	switch (*text)
 	{
+	case 'T':
+		flag = O_TEMP;
+		maxDigits = attachedDigits = 4;
+		value = &fap_wave_report_t::Temp;
+		break;
+	case 'W':
+		flag = O_HS;
+		maxDigits = 4;
+		attachedDigits = 3;
+		value = &fap_wave_report_t::Hs;
+		break;
+	case 'Z':
+		flag = O_TZ;
+		maxDigits = 3;
+		attachedDigits = 2;
+		value = &fap_wave_report_t::Tz;
+		break;
+	case 'C':
+		flag = O_TC;
+		maxDigits = 3;
+		attachedDigits = 2;
+		value = &fap_wave_report_t::Tc;
+		break;
+	case 'B':
+		flag = O_BAT;
+		maxDigits = attachedDigits = 3;
+		value = &fap_wave_report_t::Bat;
+		break;
+	default:
 		return 0;
 	}
+	if (report && (report->flags & flag))
+		return 0;
 
-	/* Initialize result vars. */
-	memset(TEMP, 0, 5);
-	memset(HS, 0, 5);
-	memset(TZ, 0, 4);
-	memset(TC, 0, 4);
-	memset(BAT, 0, 4);
-
-	/* Look for wind and temperature. Remaining bytes are copied to report var. */
-	rest = (char *)input;
-	rest_len = commentTextLength(input, input_len);
-	if (rest_len >= 3)
+	// Keep the decimal widths supported by the original field buffers.
+	unsigned int length = 1;
+	while (length < len && decimalDigit(text[length]))
 	{
-		/* Look for data. */
-		if (rest_len && (tmp_str = strchr(rest, 'T')))
-		{
-			int l = getNumberUntil(tmp_str + 1, &TEMP[0], rest_len);
-			// memcpy(temperature, tmp_str + 1, l);
-			tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + l + 1, &tmp_us);
-			rest = tmp_str;
-			rest_len = tmp_us;
-		}
-		if (rest_len && (tmp_str = strchr(rest, 'W')))
-		{
-			int l = getNumberUntil(tmp_str + 1, &HS[0], rest_len);
-			tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + l + 1, &tmp_us);
-			rest = tmp_str;
-			rest_len = tmp_us;
-		}
-		if (rest_len && (tmp_str = strchr(rest, 'Z')))
-		{
-			int l = getNumberUntil(tmp_str + 1, &TZ[0], rest_len);
-			tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + l + 1, &tmp_us);
-			rest = tmp_str;
-			rest_len = tmp_us;
-		}
-		if (rest_len && (tmp_str = strchr(rest, 'C')))
-		{
-			int l = getNumberUntil(tmp_str + 1, &TC[0], rest_len);
-			tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + l + 1, &tmp_us);
-			rest = tmp_str;
-			rest_len = tmp_us;
-		}
-		if (rest_len && (tmp_str = strchr(rest, 'B')))
-		{
-			int l = getNumberUntil(tmp_str + 1, &BAT[0], rest_len);
-			tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + l + 1, &tmp_us);
-			rest = tmp_str;
-			rest_len = tmp_us;
-		}
+		if (length > maxDigits)
+			return 0;
+		++length;
+	}
+	if (length == 1)
+		return 0;
 
-		if (is_number(TEMP))
+	// Short fields must end at a word boundary or another numeric field.
+	// A full-width field in the wave sequence can have an attached comment.
+	if (length < len && isalnum(static_cast<unsigned char>(text[length])))
+	{
+		const bool nextField = waveFieldStart(text + length, len - length);
+		if (!nextField && !(fieldRun && length - 1 >= attachedDigits))
+			return 0;
+	}
+	if (report)
+	{
+		const int decoded = decimalField(text + 1, length - 1);
+		report->*value = (flag & (O_TEMP | O_BAT)) ? decoded / 100.0 : decoded;
+		report->flags |= flag;
+	}
+	return length;
+}
+
+int ParseAPRS::parse_aprs_wave(struct pbuf_t *pb, char const *input, unsigned int const input_len)
+{
+	if (!pb || !input || !input_len)
+		return 0;
+	pb->wave_report = {};
+	char *rest = const_cast<char *>(input);
+	const unsigned int rest_len = commentTextLength(input, input_len);
+	unsigned int read = 0, written = 0;
+	bool fieldRun = true;
+	while (read < rest_len)
+	{
+		// Decode the first telemetry block in the original span. Removing a
+		// wave field can join unrelated pipes into a synthetic block.
+		const unsigned int block = rest[read] == '|' ? base91BlockLength(rest + read, rest_len - read) : 0;
+		if (block)
 		{
-			pb->wave_report.flags |= O_TEMP;
-			pb->wave_report.Temp = atof(TEMP) / 100;
+			if (!(pb->flags & F_B91TLM))
+				decodeCommentTelemetry(pb, rest + read, block);
+			else
+			{
+				if (written != read)
+					memmove(rest + written, rest + read, block);
+				written += block;
+			}
+			read += block;
+			fieldRun = true;
+			continue;
 		}
-		if (is_number(HS))
+		if (fieldRun || !isalnum(static_cast<unsigned char>(rest[written - 1])))
 		{
-			pb->wave_report.flags |= O_HS;
-			pb->wave_report.Hs = atof(HS);
+			const unsigned int field = decodeWaveField(&pb->wave_report, rest + read, rest_len - read, fieldRun);
+			if (field)
+			{
+				read += field;
+				fieldRun = true;
+				continue;
+			}
 		}
-		if (is_number(TZ))
-		{
-			pb->wave_report.flags |= O_TZ;
-			pb->wave_report.Tz = atof(TZ);
-		}
-		if (is_number(TC))
-		{
-			pb->wave_report.flags |= O_TC;
-			pb->wave_report.Tc = atof(TC);
-		}
-		if (is_number(BAT))
-		{
-			pb->wave_report.flags |= O_BAT;
-			pb->wave_report.Bat = atof(BAT) / 100;
-		}
+		rest[written++] = rest[read++];
+		fieldRun = false;
+	}
+	if (written < rest_len)
+		rest[written] = '\0';
+	if (rest_len >= 3 || pb->wave_report.flags)
 		pb->packettype |= T_WAVE;
-	}
-	rest_len = parse_aprs_comment_telemetry(pb, rest, rest_len);
-	if (rest_len > 0)
-	{
-		pb->comment = rest;
-		pb->comment_len = rest_len;
-	}
+	setComment(pb, rest, written);
 	return 1;
 }
 

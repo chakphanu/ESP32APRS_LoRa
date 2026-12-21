@@ -264,7 +264,8 @@ void snapshotWeb(bool wrapped)
     check(frame.packet_len == 299 && frame.data[299] == 0, "List copy limit");
 }
 
-void checkWebBoundary(bool wrapped, const char *info, bool (*matches)(const pbuf_t &))
+template <typename Matches>
+void checkWebBoundary(bool wrapped, const char *info, Matches matches, TelemetryType *stored = nullptr)
 {
     const auto raw = line(wrapped, info);
     int idx = pkgListUpdate(wrapped ? "N0GW" : "K1ABC-1", raw.c_str(),
@@ -286,7 +287,7 @@ void checkWebBoundary(bool wrapped, const char *info, bool (*matches)(const pbuf
         load(frame, raw);
         check(matches(frame), raw + " direct parser boundary");
     }
-    assert(snapshotPacket(idx, snapshot, historyRaw, sizeof(historyRaw)));
+    assert(snapshotPacket(idx, snapshot, historyRaw, sizeof(historyRaw), stored));
     check(snapshot.length == raw.size() + 1 && !memcmp(historyRaw, raw.c_str(), snapshot.length),
           raw + " stored boundary");
 }
@@ -350,23 +351,161 @@ void webBoundaries(bool wrapped)
             frame.wx_report.uv == 5 && fabs(frame.wx_report.temp - 25) < 0.001 &&
             commentMatches(frame, "");
     });
-    checkWebBoundary(wrapped, "!4903.50N\\07201.75WNT2500", [](const pbuf_t &frame) {
-        return (frame.packettype & T_WAVE) && (frame.flags & F_HASPOS) &&
-            (frame.wave_report.flags & O_TEMP) && frame.wave_report.Temp == 25 &&
-            commentMatches(frame, "");
+}
+
+struct WaveCase
+{
+    const char *tail;
+    const char *comment;
+    unsigned flags;
+    double temp = 0;
+    double hs = 0;
+    double tz = 0;
+    double tc = 0;
+    double bat = 0;
+    unsigned seq = 0;
+    unsigned a1 = 0;
+    unsigned channels = 0;
+};
+
+void waves(pbuf_t &frame, bool wrapped)
+{
+    constexpr unsigned all = O_TEMP | O_HS | O_TZ | O_TC | O_BAT;
+    const WaveCase cases[] = {
+        {"T2500W123Z09C10B420", "", all, 25, 123, 9, 10, 4.2},
+        {"T2500", "", O_TEMP, 25},
+        {"W123", "", O_HS, 0, 123},
+        {"Z09", "", O_TZ, 0, 0, 9},
+        {"C10", "", O_TC, 0, 0, 0, 10},
+        {"B420", "", O_BAT, 0, 0, 0, 0, 4.2},
+        {"T0000W000", "", O_TEMP | O_HS},
+        {"Z00C00B000", "", O_TZ | O_TC | O_BAT},
+        {"T2500W123Z09C10", "", all & ~O_BAT, 25, 123, 9, 10},
+        {"B360C10W123T2500Z09", "", all, 25, 123, 9, 10, 3.6},
+        {"T1W2Z3C4B5", "", all, 0.01, 2, 3, 4, 0.05},
+        {"T2500 Qth", " Qth", O_TEMP, 25},
+        {"T2500Home", "Home", O_TEMP, 25},
+        {"T2500W123QTH", "QTH", O_TEMP | O_HS, 25, 123},
+        {"T2500 Tower Waves Zone Crest Battery", " Tower Waves Zone Crest Battery", O_TEMP, 25},
+        {"Tower Waves Zone Crest Battery", "Tower Waves Zone Crest Battery", 0},
+        {"TNC2 W1AW ZONE C3PO B2B 1W AXW123", "TNC2 W1AW ZONE C3PO B2B 1W AXW123", 0},
+        {"Home W123 QTH B420", "Home  QTH ", O_HS | O_BAT, 0, 123, 0, 0, 4.2},
+        {"T2500|ss11|", "", O_TEMP, 25, 0, 0, 0, 0, 7544, 1472, 1},
+        {"|T2500W12|Z09C10", "", O_TZ | O_TC, 0, 0, 9, 10, 0, 4658, 1835, 3},
+        {"|Z09C10B420|T2500", "", O_TEMP, 25, 0, 0, 0, 0, 5202, 2218, 4},
+        {"T2500 |T2500W12| Tower", "  Tower", O_TEMP, 25, 0, 0, 0, 0, 4658, 1835, 3},
+        {"QTH|T2500/SEA|ss11|", "QTH|/SEA", O_TEMP, 25, 0, 0, 0, 0, 7544, 1472, 1},
+        {"QTH|T2500/SEA|", "QTH|/SEA|", O_TEMP, 25},
+        {"|ss11||T2500W12|Z09C10", "|T2500W12|", O_TZ | O_TC, 0, 0, 9, 10, 0, 7544, 1472, 1},
+        {"|ab/1|T2500", "", O_TEMP, 25, 0, 0, 0, 0, 5889, 1290, 1},
+        {"|ab/1| T2500", " ", O_TEMP, 25, 0, 0, 0, 0, 5889, 1290, 1},
+        {"|ab/1|T0", "", O_TEMP, 0, 0, 0, 0, 0, 5889, 1290, 1},
+        {"Z09/C10", "/", O_TZ | O_TC, 0, 0, 9, 10},
+        {"T2500 T2600", " T2600", O_TEMP, 25},
+        {"T-10 B", "T-10 B", 0},
+        {"T1234W1234Z123C123B123", "", all, 12.34, 1234, 123, 123, 1.23},
+        {"T0", "", O_TEMP},
+    };
+    for (const char *position : {"!4903.50N\\07201.75WN", "!\\5L!!<*e7N7P["})
+    {
+        for (const auto &c : cases)
+        {
+            const std::string info = std::string(position) + c.tail;
+            const std::string raw = line(wrapped, info);
+            const auto matches = [&c](const pbuf_t &parsed) {
+                const auto &v = parsed.wave_report;
+                return (parsed.packettype & T_WAVE) && (parsed.flags & F_HASPOS) &&
+                    v.flags == c.flags && fabs(v.Temp - c.temp) < 0.001 &&
+                    v.Hs == c.hs && v.Tz == c.tz && v.Tc == c.tc &&
+                    fabs(v.Bat - c.bat) < 0.001 && commentMatches(parsed, c.comment) &&
+                    bool(parsed.flags & F_B91TLM) == bool(c.channels) &&
+                    parsed.b91_ch == c.channels && parsed.telemetry.seq == c.seq &&
+                    parsed.telemetry.val[0] == c.a1;
+            };
+            load(frame, raw);
+            check(matches(frame), raw + " reused wave frame");
+            TelemetryType overlay{};
+            overlay.seq = 99;
+            overlay.ch_mask = 1;
+            overlay.VAL[0] = 123;
+            check(overlayTelemetry(overlay, raw.c_str(), raw.size(), frame) == bool(c.channels) &&
+                  overlay.seq == c.seq && overlay.VAL[0] == c.a1 &&
+                  overlay.ch_mask == (1u << c.channels) - 1, raw + " telemetry overlay");
+            TelemetryType stored{};
+            checkWebBoundary(wrapped, info.c_str(), matches, &stored);
+            check(bool(stored.owner.callsign[0]) == bool(c.channels) &&
+                  stored.seq == c.seq && stored.VAL[0] == c.a1 &&
+                  stored.ch_mask == (1u << c.channels) - 1, raw + " stored telemetry");
+        }
+
+        // Keep the old position-only classification for very short notes.
+        for (const char *tail : {"", "T", "OK"})
+        {
+            const auto info = std::string(position) + tail;
+            load(frame, line(wrapped, info));
+            check(!(frame.packettype & T_WAVE) && (frame.flags & F_HASPOS) &&
+                  frame.wave_report.flags == 0 && commentMatches(frame, tail), info);
+        }
+    }
+
+    // Keep ordinary position extensions when there is no wave field after
+    // the initial Base91 block containing a slash at the course separator.
+    const auto positionTelemetry = [](const pbuf_t &parsed) {
+        return !(parsed.packettype & (T_WX | T_WAVE)) && (parsed.flags & F_HASPOS) &&
+            (parsed.flags & F_B91TLM) && !parsed.wave_report.flags &&
+            parsed.telemetry.seq == 5889 && parsed.telemetry.val[0] == 1290 && parsed.b91_ch == 1;
+    };
+    for (const char *position : {"!4903.50N\\07201.75WN", "!4903.50N/07201.75W>"})
+    {
+        const auto checkTail = [&](const char *tail, auto matches) {
+            const auto info = std::string(position) + tail;
+            checkWebBoundary(wrapped, info.c_str(), matches);
+        };
+        checkTail("|ab/1|/A=001234", [&](const pbuf_t &parsed) {
+            return positionTelemetry(parsed) && (parsed.flags & F_ALT) &&
+                fabs(parsed.altitude - 376.1232) < 0.001 && commentMatches(parsed, "");
+        });
+        checkTail("|ab/1|PHG5132", [&](const pbuf_t &parsed) {
+            return positionTelemetry(parsed) && (parsed.flags & F_PHG) &&
+                !strcmp(parsed.phg, "5132") && commentMatches(parsed, "");
+        });
+        checkTail("|ab/1|RNG0050", [&](const pbuf_t &parsed) {
+            return positionTelemetry(parsed) && (parsed.flags & F_RNG) &&
+                parsed.radio_range == 80 && commentMatches(parsed, "");
+        });
+        checkTail("|ab/1|", [&](const pbuf_t &parsed) {
+            return positionTelemetry(parsed) && commentMatches(parsed, "");
+        });
+        checkTail("|ab/1|W1AW", [&](const pbuf_t &parsed) {
+            return positionTelemetry(parsed) && commentMatches(parsed, "W1AW");
+        });
+        checkTail("088/036|ab/1|T2500", [&](const pbuf_t &parsed) {
+            return positionTelemetry(parsed) && (parsed.flags & F_CSRSPD) &&
+                parsed.course == 88 && fabs(parsed.speed - 66.672) < 0.001 && commentMatches(parsed, "T2500");
+        });
+        checkTail("088/036", [](const pbuf_t &parsed) {
+            return !(parsed.packettype & (T_WX | T_WAVE)) && (parsed.flags & F_CSRSPD) &&
+                parsed.course == 88 && fabs(parsed.speed - 66.672) < 0.001 && commentMatches(parsed, "");
+        });
+        for (const char *tail : {".../...", "VVV/VVV", "000/000"})
+            checkTail(tail, [](const pbuf_t &parsed) {
+                return !(parsed.packettype & (T_WX | T_WAVE)) && (parsed.flags & F_CSRSPD) &&
+                    !parsed.course && !parsed.speed && commentMatches(parsed, "");
+            });
+        for (const char *tail : {"180/004g010t077", "c180s004g010t077"})
+            checkTail(tail, [](const pbuf_t &parsed) {
+                return !(parsed.packettype & T_WAVE) && (parsed.packettype & T_WX) &&
+                    parsed.wx_report.flags == (W_WD | W_WS | W_WG | W_TEMP) &&
+                    parsed.wx_report.wind_dir == 180 && fabs(parsed.wx_report.temp - 25) < 0.001 &&
+                    commentMatches(parsed, "");
+            });
+    }
+    checkWebBoundary(wrapped, "!4903.50N/07201.75W>|ab/1|T2500", [&](const pbuf_t &parsed) {
+        return positionTelemetry(parsed) && commentMatches(parsed, "T2500");
     });
-    checkWebBoundary(wrapped, "!4903.50N\\07201.75WNT2500W123Z09C10", [](const pbuf_t &frame) {
-        return (frame.packettype & T_WAVE) && (frame.flags & F_HASPOS) &&
-            frame.wave_report.Temp == 25 && frame.wave_report.Hs == 123 &&
-            frame.wave_report.Tz == 9 && frame.wave_report.Tc == 10 &&
-            commentMatches(frame, "");
-    });
-    checkWebBoundary(wrapped, "!4903.50N\\07201.75WNT2500W123Z09C10B360", [](const pbuf_t &frame) {
-        return (frame.packettype & T_WAVE) && (frame.flags & F_HASPOS) &&
-            frame.wave_report.flags == (O_TEMP | O_HS | O_TZ | O_TC | O_BAT) &&
-            frame.wave_report.Temp == 25 && frame.wave_report.Hs == 123 &&
-            frame.wave_report.Tz == 9 && frame.wave_report.Tc == 10 &&
-            fabs(frame.wave_report.Bat - 3.6) < 0.001 && commentMatches(frame, "");
+    checkWebBoundary(wrapped, "!4903.50N/07201.75W>Z09/C10", [](const pbuf_t &parsed) {
+        return !(parsed.packettype & (T_WX | T_WAVE)) && !parsed.wave_report.flags &&
+            commentMatches(parsed, "Z09/C10");
     });
 }
 
@@ -382,6 +521,7 @@ void testComments()
         compressed(frame, wrapped);
         snapshotWeb(wrapped);
         webBoundaries(wrapped);
+        waves(frame, wrapped);
     }
     assert(!failures);
 }
