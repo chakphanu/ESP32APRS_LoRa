@@ -1,6 +1,6 @@
 #include "board/adc.h"
 #include "board/battery.h"
-#include "board/power_state.h"
+#include "board/battery_state.h"
 
 #include <cassert>
 #include <cstdio>
@@ -8,9 +8,10 @@
 
 bool VbatRead;
 bool VBat_Flag;
-float VBat;
+float VBat, TempNTC;
 static uint32_t rawMillivolts;
 static bool readOk;
+static bool publishDuringRead;
 static unsigned adcCalls;
 static unsigned directCalls;
 
@@ -28,6 +29,9 @@ bool readBatteryMillivolts(BatteryUse use, uint32_t &out)
 {
     assert(use == BatteryUse::Maintenance);
     assert(!VbatRead && !VBat_Flag);
+    assert(!batterySnapshot().maintenanceValid);
+    if (publishDuringRead)
+        publishSensorVoltage(3.5F);
     ++adcCalls;
     if (!readOk)
         return false;
@@ -67,6 +71,10 @@ int main(int argc, char **argv)
         serviceBattery();
         assert(VBat == 4.25F && !VBat_Flag && !VbatRead);
         assert(adcCalls == 1);
+        // A failed conversion must not restore a stale copy over a writer.
+        publishDuringRead = true;
+        serviceBattery();
+        assert(VBat == 3.5F && !VBat_Flag && !VbatRead && adcCalls == 2);
     }
     else
     {

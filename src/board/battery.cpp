@@ -7,7 +7,8 @@
 #include "board/led.h"
 #include "board/pmu_bus.h"
 #include "board/power.h"
-#include "board/power_state.h"
+#include "board/battery_state.h"
+#include "battery_state_internal.h"
 #include "config_persistence.h"
 #include "gnss/quality.h"
 
@@ -35,18 +36,13 @@ static_assert(batteryShutdown(3.3F) == BatteryShutdown::None, "Power off thresho
 
 void serviceBattery()
 {
-    VbatRead = true;
-    VBat_Flag = false;
 #if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
-    VbatRead = false;
+    fw::board::beginBatteryMaintenance(true);
     uint16_t millivolts;
     if (fw::board::readPmuBattery(&millivolts, nullptr))
-    {
-        VBat = (double)millivolts / 1000;
-        VBat_Flag = true;
-    }
+        fw::board::publishMaintenanceVoltage((double)millivolts / 1000);
 #elif defined(HELTEC_HTIT_TRACKER) || defined(HELTEC_V3_GPS) || defined(APRS_LORA_HT) || defined(T_BEAM_S3_1W) || defined(BUOY)
-    VbatRead = false;
+    fw::board::beginBatteryMaintenance(true);
     uint32_t millivolts = 0;
     const bool batteryValid = fw::board::readBatteryMillivolts(fw::board::BatteryUse::Maintenance, millivolts);
 #if defined(HELTEC_HTIT_TRACKER) || defined(HELTEC_V3_GPS)
@@ -59,10 +55,7 @@ void serviceBattery()
     const float batteryVoltage = (double)millivolts * 0.0028F;
 #endif
     if (batteryValid)
-    {
-        VBat = batteryVoltage;
-        VBat_Flag = true;
-    }
+        fw::board::publishMaintenanceVoltage(batteryVoltage);
 #ifdef BUOY
     morseState++;
     if (morseState == 1 && batteryValid)
@@ -71,7 +64,7 @@ void serviceBattery()
     }
     else if (morseState == 2)
     {
-        sprintf(morse, "T%d", (int)(TempNTC * 100));
+        sprintf(morse, "T%d", (int)(fw::board::ntcTemperature() * 100));
     }
     else if (morseState == 3)
     {
@@ -100,22 +93,25 @@ void serviceBattery()
     }
     fw::settings::service();
 #endif
+#else
+    fw::board::beginBatteryMaintenance(false);
 #endif
 }
 
 #ifdef BUOY
 void serviceBuoyHeartbeat()
 {
+    const auto battery = fw::board::batterySnapshot();
     if (gps.location.isValid() && gps.location.isUpdated())
     {
-        if (VBat > 4.1F)
+        if (battery.voltage > 4.1F)
             sprintf(morse, "U "); // Bat Full & GPS
         else
             sprintf(morse, "I ");
     }
     else
     {
-        if (VBat > 4.1F)
+        if (battery.voltage > 4.1F)
             sprintf(morse, "A "); // Bat Full & NoGPS
         else
             sprintf(morse, "E ");

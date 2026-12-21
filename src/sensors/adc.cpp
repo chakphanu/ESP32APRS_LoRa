@@ -1,7 +1,7 @@
 #include "adc.h"
 #include "ntc.h"
 #include "devices.h"
-#include "board/power_state.h"
+#include "board/battery_state.h"
 #include "board/adc.h"
 #include "board/analog_pins.h"
 
@@ -75,7 +75,7 @@ bool readAdc(const Reading &reading)
         {
             const float temperature = getTempNTC(entry.millivolts);
             if (reading.sample(i, temperature))
-                TempNTC = temperature;
+                board::publishNtcTemperature(temperature);
         }
         else
         {

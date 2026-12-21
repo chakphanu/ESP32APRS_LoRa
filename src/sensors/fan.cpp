@@ -12,7 +12,7 @@
 #include "sensor.h"
 #include "local_inputs.h"
 #include "ntc.h"
-#include "board/power_state.h"
+#include "board/battery_state.h"
 #include "board/adc.h"
 #include "board/analog_pins.h"
 #include <Arduino.h>
@@ -80,7 +80,7 @@ void fanTask()
         return;
 
     fanTempC = (float)getTempNTC(mv); // offset to match the module temperature
-    TempNTC = fanTempC;
+    fw::board::publishNtcTemperature(fanTempC);
 
     uint8_t pct = 0;
     if (fanTempC >= FAN_TEMP_FULL_C)

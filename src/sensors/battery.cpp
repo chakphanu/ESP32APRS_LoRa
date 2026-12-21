@@ -9,7 +9,7 @@
 */
 
 #include "local_inputs.h"
-#include "board/power_state.h"
+#include "board/battery_state.h"
 #include "board/adc.h"
 
 #ifdef TTGO_T_Beam_S3_SUPREME_V3
@@ -18,6 +18,10 @@
 
 bool fw::sensor::readBattery(const Reading &reading)
 {
+#if defined(T_BEAM_S3_1W) && !defined(TTGO_T_Beam_S3_SUPREME_V3)
+    // The maintenance loop owns the physical read. Use one value per ticket.
+    const auto battery = fw::board::batterySnapshot();
+#endif
     for (int i = 0; i < SENSOR_NUMBER; i++)
     {
         if (!reading.accepts(i))
@@ -27,22 +31,22 @@ bool fw::sensor::readBattery(const Reading &reading)
 #ifdef TTGO_T_Beam_S3_SUPREME_V3
             uint16_t millivolts;
             if (!fw::board::readPmuBattery(&millivolts, nullptr)) return false;
-            VBat = (double)millivolts / 1000;
-            reading.sample(i, VBat);
+            const float voltage = (double)millivolts / 1000;
+            fw::board::publishSensorVoltage(voltage);
+            reading.sample(i, voltage);
 #elif defined(T_BEAM_S3_1W)
-            // The maintenance loop already owns the physical battery read.
-            reading.sample(i, VBat);
+            reading.sample(i, battery.voltage);
 #elif defined(HELTEC_HTIT_TRACKER) || defined(HELTEC_V3_GPS) || defined(APRS_LORA_HT) || defined(BUOY)
             uint32_t millivolts;
             if (!fw::board::readBatteryMillivolts(fw::board::BatteryUse::Sensor, millivolts))
                 return false;
 #if defined(HELTEC_HTIT_TRACKER) || defined(HELTEC_V3_GPS)
             const float voltage = double(millivolts) / 204.08F;
-            VBat = voltage;
+            fw::board::publishSensorVoltage(voltage);
             reading.sample(i, voltage + 0.285F);
 #else
             const float voltage = double(millivolts) / 595.24F;
-            VBat = voltage;
+            fw::board::publishSensorVoltage(voltage);
             reading.sample(i, voltage);
 #endif
 #endif

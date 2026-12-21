@@ -13,6 +13,11 @@ python3 "$here/stage.py" "$root" "$build"
     -I"$here/mock" -I"$here/../power_lifecycle/mock" -I"$root/include" \
     -c "$root/src/app/power_activity.cpp" -o "$build/activity.o"
 
+"${CXX:-g++}" -std=gnu++17 -O1 -pthread -fsanitize=address,undefined \
+    -fno-omit-frame-pointer -fno-sanitize-recover=all \
+    -I"$here/../power_lifecycle/mock" -I"$root/include" \
+    -c "$root/src/board/battery_state.cpp" -o "$build/battery_state.o"
+
 failed=0
 for slots in 5 10; do
     for radio in single dual; do
@@ -30,7 +35,7 @@ for slots in 5 10; do
             "$root/src/aprs/telemetry_frame.cpp" \
             "$root/src/aprs/tx.cpp" "$root/src/aprs/path.cpp" \
             "$root/src/aprs/encoding.cpp" "$root/src/aprs/parse_aprs.cpp" \
-            "$root/src/aprs/telemetry_owner.cpp" "$build/activity.o" -o "$build/check"
+            "$root/src/aprs/telemetry_owner.cpp" "$build/activity.o" "$build/battery_state.o" -o "$build/check"
         if ! timeout 15 "$build/check"; then
             failed=1
         fi

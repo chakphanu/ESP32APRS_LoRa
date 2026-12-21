@@ -12,6 +12,7 @@
 #include <memory>
 #include "webservice.h"
 #include "app/statistics.h"
+#include "board/battery_state.h"
 #include "board/power_state.h"
 #include "bus/uart.h"
 #include "app/power_activity.h"
@@ -1165,7 +1166,8 @@ void handle_sysinfo(AsyncWebServerRequest *request)
 		strcat(html, "<th><span>SD Card</span></th>\n");
 	}
 	#endif
-	if (VBat_Flag){
+	const auto battery = fw::board::batterySnapshot();
+	if (battery.maintenanceValid){
 		strcat(html, "<th><span>VBat(V)</span></th>\n");
 	}
 	strcat(html,
@@ -1217,9 +1219,9 @@ void handle_sysinfo(AsyncWebServerRequest *request)
 	}
 #endif
 
-	if (VBat_Flag)
+	if (battery.maintenanceValid)
 	{
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td><b>%.2f</b></td>\n", VBat);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td><b>%.2f</b></td>\n", battery.voltage);
 		strcat(html, temp_buffer);
 	}
 

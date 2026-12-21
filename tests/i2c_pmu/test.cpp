@@ -28,7 +28,7 @@ XPowersAXP2101 PMU;
 Settings config;
 bool pwr_status = true;
 bool VbatRead = false, VBat_Flag = false;
-float VBat = 1.25F;
+float VBat = 1.25F, TempNTC = 0;
 void boardLog() {}
 void pinMode(int, int) {}
 void digitalWrite(int, int) {}

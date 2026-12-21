@@ -2,7 +2,7 @@
 #include "aprs/path.h"
 #include "aprs/tx.h"
 #include "app/statistics.h"
-#include "board/power_state.h"
+#include "board/battery_state.h"
 #include "board/tsens.h"
 #include "network/aprs_is.h"
 #include "network/mqtt.h"
@@ -315,7 +315,7 @@ uint8_t getState(int ch)
         val = ESP.getFreeHeap() / 1024;
         break;
     case 7: // battery voltage x10 (4.12V -> 41, use EQNS b=0.1)
-        val = (int)(VBat * 10.0f);
+        val = (int)(fw::board::batterySnapshot().voltage * 10.0f);
         break;
     case 8: // CPU temperature, degree C
     {

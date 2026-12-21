@@ -16,6 +16,7 @@ void (*interrupts[64])() = {};
 bool settingsHeld = false, simulatedExternalWriter = false, ioUnderSettings = false;
 bool ccsError = false, inaError = false;
 float VBat = 0, TempNTC = 0;
+bool VBat_Flag = false, VbatRead = true;
 Semaphore lock0{0}, lock1{1};
 TwoWire Wire{0, lock0}, Wire1{1, lock1};
 HardwareSerial Serial0{1}, Serial1{2}, Serial2{3};

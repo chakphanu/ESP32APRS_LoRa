@@ -15,6 +15,7 @@
 #include "app/statistics.h"
 #include "app/power_activity.h"
 #include "board/power_state.h"
+#include "board/battery_state.h"
 #include "board/tsens.h"
 #include "network/aprs_is.h"
 #include "NetworkUdp.h"
@@ -35,7 +36,8 @@ int trkTlmInvCount, igateTlmInvCount, digiTlmInvCount;
 SensorData sen[SENSOR_NUMBER];
 uint8_t Sleep_Activate;
 std::atomic<uint32_t> timeSleep{0};
-float VBat;
+float VBat, TempNTC;
+bool VBat_Flag, VbatRead = true;
 std::atomic<bool> ax25_stateTx{false};
 static bool rf2Busy;
 static txQueueType slots[PKGTXSIZE];
@@ -1018,6 +1020,28 @@ static void testSystemAdapter()
     finishCase();
 }
 
+static void testBatteryVoltage()
+{
+    caseName = "TLM0 retained voltage ignores Web visibility";
+    reset(INET_CHANNEL);
+    memset(config.tml0_data_channel, 0, sizeof(config.tml0_data_channel));
+    config.tml0_data_channel[0] = 7;
+    systemTLM.Sequence = 123;
+    for (const bool visible : {false, true})
+    {
+        drain();
+        VBat_Flag = visible;
+        fw::board::publishSensorVoltage(4.19F);
+        getTelemetry_0();
+        CHECK(systemTLM.A1 == 41 && VBat_Flag == visible);
+        sendTelemetry_0_data();
+        expectQueued(INET_CHANNEL, {"N0CALL-1>APE32L:T#123,041,000,000,000,000,00000000"});
+    }
+    VBat = 0;
+    VBat_Flag = false;
+    finishCase();
+}
+
 static void testCpuTemperature()
 {
     caseName = "TLM0 chip temperature";
@@ -1686,6 +1710,7 @@ int main()
     testHeaderLimits();
     testHeaderMasks();
     testSystemAdapter();
+    testBatteryVoltage();
     testCpuTemperature();
     testPathLookup();
     testFormatterBuffer();

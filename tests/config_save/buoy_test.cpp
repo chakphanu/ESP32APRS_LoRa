@@ -1,6 +1,6 @@
 #include "board/adc.h"
 #include "board/battery.h"
-#include "board/power_state.h"
+#include "board/battery_state.h"
 #include "gnss/quality.h"
 #include <TinyGPS++.h>
 
@@ -66,7 +66,7 @@ void flash_morse_text(char *text, size_t length)
     morseText.assign(text, length);
     operations.push_back(Operation::Morse);
     if (voltageDuringMorse)
-        VBat = *voltageDuringMorse;
+        fw::board::publishSensorVoltage(*voltageDuringMorse);
 }
 
 void PowerOff() { operations.push_back(Operation::PowerOff); }

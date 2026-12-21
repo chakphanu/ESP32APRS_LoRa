@@ -13,6 +13,7 @@
 #include "power_activity_internal.h"
 #include "board/power.h"
 #include "board/adc.h"
+#include "board/battery_state.h"
 #include "board/power_state.h"
 #include "board/pmu.h"
 #include "board/pmu_bus.h"
@@ -160,7 +161,7 @@ bool lowBatteryCut()
 {
 #ifdef BUOY
     // The battery service may cut power independently of this coordinator.
-    return !pwr_status && VBat < 3.3F;
+    return !pwr_status && fw::board::batterySnapshot().voltage < 3.3F;
 #else
     return false;
 #endif
