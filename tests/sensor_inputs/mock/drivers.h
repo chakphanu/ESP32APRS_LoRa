@@ -258,10 +258,6 @@ struct ModbusMaster {
         return responseWords ? responseWords[i] : (slave == 6 ? 200 : 100) + i;
     }
 };
-struct ESPCPUTemp {
-    bool begin() { return false; }
-    float getTemp() { return 0; }
-};
 struct TinyGPSPlus {
     struct { int value() { return 0; } } satellites;
     struct { float hdop() { return 0; } } hdop;

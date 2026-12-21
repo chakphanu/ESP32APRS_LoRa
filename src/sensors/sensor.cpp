@@ -67,8 +67,7 @@ bool fw::sensor::readDevice(const Reading &reading)
     case PORT_BATTERY:
         return readBattery(reading);
     case PORT_CPU_TEMP:
-        readCpuTemperature(reading);
-        break;
+        return readCpuTemperature(reading);
     case PORT_CNT_0:
     case PORT_CNT_1:
         return readPulse(reading, port);

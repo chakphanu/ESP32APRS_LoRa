@@ -24,6 +24,7 @@
 #include "board/battery.h"
 #include "board/adc.h"
 #include "board/digital_input.h"
+#include "board/tsens.h"
 #include "board/i2c.h"
 #include "board/boot.h"
 #include "board/boot_pin.h"
@@ -465,6 +466,8 @@ void setup()
     if (!fw::board::initializeAdc())
         log_e("ADC owner initialization failed");
     fw::board::initializeDigitalInputs();
+    if (!fw::board::initializeTsens())
+        log_e("CPU temperature owner initialization failed");
     initModbus();
     log_d("Free heap: %d", ESP.getHeapSize());
     finishBootDisplay();

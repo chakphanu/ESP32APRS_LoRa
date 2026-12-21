@@ -9,27 +9,32 @@
 */
 
 #include "local_inputs.h"
-#include <Arduino.h>
-#include <ESPCPUTemp.h>
+#include "board/tsens.h"
 
 bool fw::sensor::readCpuTemperature(const Reading &reading)
 {
-    ESPCPUTemp tempSensor;
+    int first = 0;
+    while (first < SENSOR_NUMBER && !reading.accepts(first))
+        ++first;
+    if (first == SENSOR_NUMBER || !reading.canSample(first))
+        return false;
 
-    for (int i = 0; i < SENSOR_NUMBER; ++i)
+    float temperature;
+    const bool measured = board::readChipTemperature(temperature);
+    bool triggerSucceeded = false;
+    for (int i = first; i < SENSOR_NUMBER; ++i)
     {
         if (!reading.accepts(i))
             continue;
-        if (tempSensor.begin())
+        if (!measured)
         {
-            float temperature = tempSensor.getTemp();
-            reading.sample(i, (double)temperature);
+            reading.fail(i);
+            continue;
         }
-        else
-        {
-            log_d("CPU Temp Sensor not available");
-            return false;
-        }
+
+        const bool sampled = reading.sample(i, temperature);
+        if (i == reading.trigger())
+            triggerSucceeded = sampled;
     }
-    return true;
+    return triggerSucceeded;
 }

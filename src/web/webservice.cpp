@@ -29,7 +29,7 @@
 #include <parse_aprs.h>
 #include "aprs/symbol.h"
 #include "jquery_min_js.h"
-#include <ESPCPUTemp.h>
+#include "board/tsens.h"
 #include "esp_wifi.h"
 #include "esp_heap_caps.h"
 #include <ArduinoJson.h>
@@ -1225,10 +1225,10 @@ void handle_sysinfo(AsyncWebServerRequest *request)
 	snprintf(temp_buffer, sizeof(temp_buffer), "<td><b>%d</b></td>\n", ESP.getCpuFreqMHz());
 	strcat(html, temp_buffer);
 
-	ESPCPUTemp tempSensor;
-	if (tempSensor.begin())
+	float temperature;
+	if (fw::board::readChipTemperature(temperature))
 	{
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td><b>%.1f</b></td>\n", tempSensor.getTemp());
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td><b>%.1f</b></td>\n", temperature);
 		strcat(html, temp_buffer);
 	}
 	else

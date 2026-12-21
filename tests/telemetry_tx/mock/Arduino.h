@@ -28,7 +28,6 @@ public:
 };
 
 uint32_t millis();
-float temperatureRead();
 struct MockESP
 {
     unsigned getFreeHeap() const { return 0; }

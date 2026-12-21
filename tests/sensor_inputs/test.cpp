@@ -9,6 +9,7 @@
 #include "bus/uart.h"
 #include "board/pmu_bus.h"
 #include "board/adc.h"
+#include "board/tsens.h"
 #include "board/power_state.h"
 #include "drivers.h"
 #include "models/commands.h"
@@ -1366,7 +1367,25 @@ int main(int argc, char **argv) {
     config.i2c1_sda_pin = 16;
     config.i2c1_sck_pin = 17;
     bool ok = false;
-    if (test == "logic_canceled" || test == "logic_resolved") {
+    if (test == "cpu_canceled" || test == "cpu_resolved") {
+        using namespace fw::sensor;
+        setupRow(0, PORT_CPU_TEMP, 0, 5);
+        config.sensor[0].type = SENSOR_TEMPERATURE;
+        initialize(true);
+        now_ms = sen[0].timeTick + 1;
+        Ticket ticket;
+        ok = workerCore.issueRead(0, millis(), measurementTargets(activeInputs, 0), millis(), ticket);
+        const Reading expired(activeInputs, workerCore, ticket);
+        if (test == "cpu_canceled")
+            ok &= workerCore.cancel(ticket, millis());
+        else
+            ok &= readDevice(expired) && fw::board::fake::chipReads == 1;
+        const auto before = sen[0];
+        const auto reads = fw::board::fake::chipReads;
+        ok &= !readDevice(expired) && sameRuntime(before, sen[0]) && fw::board::fake::chipReads == reads;
+    } else if (test.rfind("cpu_", 0) == 0) {
+        ok = sensor_test::testCpuTemperature(test);
+    } else if (test == "logic_canceled" || test == "logic_resolved") {
         using namespace fw::sensor;
         setupRow(0, PORT_LOGIC, 8, 1);
         initialize(true);

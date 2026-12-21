@@ -3,6 +3,7 @@
 #include "aprs/tx.h"
 #include "app/statistics.h"
 #include "board/power_state.h"
+#include "board/tsens.h"
 #include "network/aprs_is.h"
 #include "network/mqtt.h"
 #include <WiFi.h>
@@ -317,8 +318,18 @@ uint8_t getState(int ch)
         val = (int)(VBat * 10.0f);
         break;
     case 8: // CPU temperature, degree C
-        val = (int)temperatureRead();
+    {
+        float temperature;
+        if (fw::board::readChipTemperature(temperature, fw::board::TemperatureUse::Telemetry) &&
+            std::isfinite(temperature))
+        {
+            if (temperature >= 255)
+                val = 255;
+            else if (temperature > 0)
+                val = static_cast<int>(temperature);
+        }
         break;
+    }
     case 9: // WiFi RSSI, positive magnitude (-67dBm -> 67, use EQNS b=-1)
         val = WiFi.isConnected() ? -(int)WiFi.RSSI() : 0;
         break;

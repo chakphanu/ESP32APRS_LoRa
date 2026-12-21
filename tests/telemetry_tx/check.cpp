@@ -15,6 +15,7 @@
 #include "app/statistics.h"
 #include "app/power_activity.h"
 #include "board/power_state.h"
+#include "board/tsens.h"
 #include "network/aprs_is.h"
 #include "NetworkUdp.h"
 #include "LibAPRSesp.h"
@@ -64,7 +65,19 @@ static void finishCase()
 }
 
 uint32_t millis() { return nowMs; }
-float temperatureRead() { return 0; }
+static float chipTemperature = 0;
+static bool temperatureAvailable = true;
+static unsigned temperatureReads = 0;
+
+bool fw::board::readChipTemperature(float &celsius, TemperatureUse use)
+{
+    assert(use == TemperatureUse::Telemetry);
+    ++temperatureReads;
+    if (!temperatureAvailable)
+        return false;
+    celsius = chipTemperature;
+    return true;
+}
 void warn(const char *fmt, ...)
 {
     if (!strcmp(fmt, "TX queue full"))
@@ -1005,6 +1018,50 @@ static void testSystemAdapter()
     finishCase();
 }
 
+static void testCpuTemperature()
+{
+    caseName = "TLM0 chip temperature";
+    reset(INET_CHANNEL);
+    memset(config.tml0_data_channel, 0, sizeof(config.tml0_data_channel));
+    config.tml0_data_channel[0] = 8;
+    systemTLM.Sequence = 123;
+    struct Case {
+        float temperature;
+        bool available;
+        uint8_t expected;
+    };
+    const Case cases[] = {
+        {37.9f, true, 37},
+        {-10.9f, true, 0},
+        {255.9f, true, 255},
+        {std::numeric_limits<float>::max(), true, 255},
+        {std::numeric_limits<float>::quiet_NaN(), false, 0},
+        {std::numeric_limits<float>::quiet_NaN(), true, 0},
+        {std::numeric_limits<float>::infinity(), true, 0},
+        {40.8f, false, 0},
+        {40.8f, true, 40}
+    };
+    for (const auto &entry : cases)
+    {
+        drain();
+        chipTemperature = entry.temperature;
+        temperatureAvailable = entry.available;
+        systemTLM.A1 = 199;
+        const unsigned before = temperatureReads;
+        getTelemetry_0();
+        CHECK(temperatureReads == before + 1);
+        CHECK(systemTLM.A1 == entry.expected);
+        sendTelemetry_0_data();
+        char frame[96];
+        snprintf(frame, sizeof(frame), "N0CALL-1>APE32L:T#123,%03u,000,000,000,000,00000000",
+                 unsigned(entry.expected));
+        expectQueued(INET_CHANNEL, {frame});
+    }
+    chipTemperature = 0;
+    temperatureAvailable = true;
+    finishCase();
+}
+
 static void testPathLookup()
 {
     caseName = "shared path mapping for existing String callers";
@@ -1629,6 +1686,7 @@ int main()
     testHeaderLimits();
     testHeaderMasks();
     testSystemAdapter();
+    testCpuTemperature();
     testPathLookup();
     testFormatterBuffer();
     testTlm0Sequence();
