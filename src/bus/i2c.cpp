@@ -1,0 +1,298 @@
+#include "bus/i2c.h"
+#include "i2c_lifecycle.h"
+
+#include <Arduino.h>
+#include <Wire.h>
+#include <driver/gpio.h>
+#include <esp32-hal-i2c.h>
+#include <esp32-hal-periman.h>
+#include <esp_idf_version.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
+#include <freertos/task.h>
+#include <cstdlib>
+
+namespace fw::bus {
+
+struct I2cOwner {
+    TwoWire *wire;
+    uint8_t controller;
+    StaticSemaphore_t storage{};
+    SemaphoreHandle_t mutex = nullptr;
+    I2cProfile approved{};
+    I2cLifecycle lifecycle{};
+};
+
+namespace {
+
+// Match the availability guard in Wire.h in both Arduino core versions.
+I2cOwner owners[] = {
+    {&Wire, 0},
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 4, 0)
+#if SOC_I2C_NUM > 1
+    {&Wire1, 1},
+#endif
+#elif SOC_HP_I2C_NUM > 1
+    {&Wire1, 1},
+#endif
+};
+
+constexpr int controllerCount = sizeof(owners) / sizeof(owners[0]);
+
+bool supported(int controller)
+{
+    return controller >= 0 && controller < controllerCount;
+}
+
+bool validPin(int pin)
+{
+    return pin >= 0 && pin < SOC_GPIO_PIN_COUNT && GPIO_IS_VALID_OUTPUT_GPIO(pin);
+}
+
+bool validPins(int controller, int sda, int scl)
+{
+#if defined(CONFIG_IDF_TARGET_ESP32C6)
+    // The C6 LP controller uses fixed IO mux pads (SDK hal/i2c_ll.h).
+    if (controller == 1 && (sda != 6 || scl != 7))
+        return false;
+#else
+    (void)controller;
+#endif
+    return sda != scl && validPin(sda) && validPin(scl);
+}
+
+bool samePins(I2cProfile profile, int sda, int scl)
+{
+    return profile.sda == sda && profile.scl == scl;
+}
+
+bool overlaps(I2cProfile profile, int sda, int scl)
+{
+    return profile.sda == sda || profile.sda == scl ||
+           profile.scl == sda || profile.scl == scl;
+}
+
+bool hasApproval(const I2cOwner &owner)
+{
+    return owner.approved.sda >= 0;
+}
+
+bool pinAvailable(int pin)
+{
+    return perimanGetPinBusType(pin) == ESP32_BUS_TYPE_INIT;
+}
+
+I2cHardwareState observe(const I2cOwner &owner, I2cProfile profile)
+{
+    if (!i2cIsInit(owner.controller))
+        return I2cHardwareState::Stopped;
+    if (perimanGetPinBusType(profile.sda) == ESP32_BUS_TYPE_I2C_MASTER_SDA &&
+        perimanGetPinBusNum(profile.sda) == owner.controller &&
+        perimanGetPinBusType(profile.scl) == ESP32_BUS_TYPE_I2C_MASTER_SCL &&
+        perimanGetPinBusNum(profile.scl) == owner.controller)
+        return I2cHardwareState::Running;
+    return I2cHardwareState::Unknown;
+}
+
+// Called only for an already Ready lifecycle, under the controller mutex.
+I2cStatus verifyReady(I2cOwner &owner, I2cHardwareState observed)
+{
+    auto &lifecycle = owner.lifecycle;
+    if (observed == I2cHardwareState::Running)
+        return lifecycle.eligibility(true, owner.approved) == I2cEligibility::Ready
+                   ? I2cStatus::Ready : I2cStatus::PinConflict;
+
+    lifecycle.requestStart(owner.approved, observed, millis());
+    return observed == I2cHardwareState::Stopped ? I2cStatus::BusLost
+                                                 : I2cStatus::HardwareUnverified;
+}
+
+// Only the serialized board owner may start or recover a controller under
+// its mutex. Neither startup nor recovery may reclaim existing pin claims.
+I2cStatus startApproved(I2cOwner &owner)
+{
+    auto &lifecycle = owner.lifecycle;
+    const I2cProfile profile = owner.approved;
+    const auto observed = observe(owner, profile);
+
+    if (lifecycle.state() == I2cState::Ready) {
+        const auto status = verifyReady(owner, observed);
+        if (status != I2cStatus::BusLost)
+            return status;
+        // The explicit recovery request may attempt one start after revoking
+        // the lost Ready mapping. The stopped observation still applies.
+    }
+
+    // A running controller without a verified start by this owner is
+    // unverified even if its pins happen to match.
+    if (observed != I2cHardwareState::Stopped) {
+        lifecycle.requestStart(profile, I2cHardwareState::Unknown, millis());
+        return I2cStatus::HardwareUnverified;
+    }
+    if (!pinAvailable(profile.sda) || !pinAvailable(profile.scl))
+        return I2cStatus::PinConflict;
+
+    if (lifecycle.requestStart(profile, observed, millis()) != fsm::Outcome::Changed ||
+        lifecycle.state() != I2cState::Starting)
+        return I2cStatus::HardwareUnverified;
+
+    const bool began = owner.wire->begin(profile.sda, profile.scl, profile.clockHz);
+    const auto after = observe(owner, profile);
+    const uint32_t clock = began && after == I2cHardwareState::Running ? owner.wire->getClock() : 0;
+    lifecycle.finishStart(began, after, clock, millis());
+    if (lifecycle.state() == I2cState::Ready)
+        return I2cStatus::Ready;
+    return lifecycle.state() == I2cState::Failed ? I2cStatus::BeginFailed
+                                                 : I2cStatus::HardwareUnverified;
+}
+
+} // namespace
+
+bool initializeI2cOwners()
+{
+    bool ok = true;
+    for (auto &owner : owners) {
+        if (!owner.mutex)
+            owner.mutex = xSemaphoreCreateMutexStatic(&owner.storage);
+        if (!owner.mutex)
+            ok = false;
+    }
+    return ok;
+}
+
+I2cStatus approveI2c(int controller, bool enabled, int sda, int scl, uint32_t clockHz)
+{
+    if (!enabled)
+        return I2cStatus::Disabled;
+    if (!supported(controller))
+        return I2cStatus::Unsupported;
+    if (!validPins(controller, sda, scl))
+        return I2cStatus::InvalidPins;
+
+    I2cLease lock;
+    const auto taken = lock.take(controller, 0);
+    if (taken != I2cStatus::Ready)
+        return taken;
+
+    auto &owner = *lock.owner_;
+    if (hasApproval(owner)) {
+        if (!samePins(owner.approved, sda, scl))
+            return I2cStatus::PinConflict;
+        return startApproved(owner);
+    }
+
+    // Approvals are serial in setup; reserve the pins for this boot even if
+    // initialization fails. Different controllers cannot retry overlapping
+    // pairs later, so no inter-controller lock is needed.
+    for (const auto &other : owners) {
+        if (&other != &owner && overlaps(other.approved, sda, scl))
+            return I2cStatus::PinConflict;
+    }
+
+    owner.approved = {static_cast<int8_t>(sda), static_cast<int8_t>(scl), clockHz};
+    return startApproved(owner);
+}
+
+I2cStatus recoverI2c(int controller, uint32_t timeoutMs)
+{
+    I2cLease lock;
+    const auto taken = lock.take(controller, timeoutMs);
+    if (taken != I2cStatus::Ready)
+        return taken;
+    auto &owner = *lock.owner_;
+    if (!hasApproval(owner))
+        return I2cStatus::NotApproved;
+    return startApproved(owner);
+}
+
+I2cStatus I2cLease::take(int controller, uint32_t timeoutMs)
+{
+    if (!supported(controller))
+        return I2cStatus::Unsupported;
+    auto &owner = owners[controller];
+    if (!owner.mutex)
+        return I2cStatus::MutexUnavailable;
+
+    const auto task = xTaskGetCurrentTaskHandle();
+    for (const auto &other : owners) {
+        if (other.mutex && xSemaphoreGetMutexHolder(other.mutex) == task)
+            return I2cStatus::NestedLease;
+    }
+
+    if (xSemaphoreTake(owner.mutex, pdMS_TO_TICKS(timeoutMs)) != pdTRUE)
+        return I2cStatus::Busy;
+    owner_ = &owner;
+    return I2cStatus::Ready;
+}
+
+void I2cLease::acquire(int controller, uint32_t timeoutMs, bool checkPins, int sda, int scl)
+{
+    if (!supported(controller)) {
+        status_ = I2cStatus::Unsupported;
+        return;
+    }
+    if (checkPins && !validPins(controller, sda, scl)) {
+        status_ = I2cStatus::InvalidPins;
+        return;
+    }
+    status_ = take(controller, timeoutMs);
+    if (status_ != I2cStatus::Ready)
+        return;
+
+    if (!hasApproval(*owner_))
+        status_ = I2cStatus::NotApproved;
+    else if (checkPins && !samePins(owner_->approved, sda, scl))
+        status_ = I2cStatus::PinConflict;
+    else if (owner_->lifecycle.state() == I2cState::Ready)
+        status_ = verifyReady(*owner_, observe(*owner_, owner_->approved));
+    else if (owner_->lifecycle.state() == I2cState::Unverified)
+        status_ = I2cStatus::HardwareUnverified;
+    else
+        status_ = I2cStatus::RecoveryRequired;
+
+    if (status_ != I2cStatus::Ready)
+        release();
+}
+
+I2cLease::I2cLease(int controller, uint32_t timeoutMs)
+{
+    acquire(controller, timeoutMs, false, 0, 0);
+}
+
+I2cLease::I2cLease(int controller, uint32_t timeoutMs, bool enabled, int sda, int scl)
+{
+    if (!enabled)
+        status_ = I2cStatus::Disabled;
+    else
+        acquire(controller, timeoutMs, true, sda, scl);
+}
+
+TwoWire *I2cLease::wire() const
+{
+    if (status_ != I2cStatus::Ready || !owner_ ||
+        xSemaphoreGetMutexHolder(owner_->mutex) != xTaskGetCurrentTaskHandle())
+        return nullptr;
+    return owner_->wire;
+}
+
+uint32_t I2cLease::startupClockHz() const
+{
+    return wire() ? owner_->lifecycle.snapshot().active.clockHz : 0;
+}
+
+void I2cLease::release()
+{
+    if (!owner_)
+        return;
+    if (xSemaphoreGetMutexHolder(owner_->mutex) != xTaskGetCurrentTaskHandle() ||
+        xSemaphoreGive(owner_->mutex) != pdTRUE)
+        std::abort();
+    owner_ = nullptr;
+}
+
+I2cLease::~I2cLease()
+{
+    release();
+}
+
+} // namespace fw::bus
