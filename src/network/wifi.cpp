@@ -2,6 +2,7 @@
 #include "wifi_state.h"
 #include "main.h"
 #include "app/restart.h"
+#include "bus/uart.h"
 #include "aprs/beacon.h"
 #include "aprs/history.h"
 #include "aprs/packet_type.h"
@@ -13,6 +14,7 @@
 #include "mqtt_connection.h"
 #include "network/ntp.h"
 #include "ppp_control.h"
+#include "config/serial_settings.h"
 #include "webservice.h"
 #include <ESP32Ping.h>
 #include <TimeLib.h>
@@ -263,12 +265,12 @@ static void onEvent(arduino_event_id_t event, arduino_event_info_t info)
     case ARDUINO_EVENT_PPP_LOST_IP:
         log_d("PPP Lost IP");
         WiFi.AP.enableNAPT(false);
-        pppTimeout = millis() + (60 * 1000);
+        deferPppRestart(60 * 1000);
         break;
     case ARDUINO_EVENT_PPP_DISCONNECTED:
         log_d("PPP Disconnected");
         WiFi.AP.enableNAPT(false);
-        pppTimeout = millis() + (60 * 1000);
+        deferPppRestart(60 * 1000);
         break;
     case ARDUINO_EVENT_PPP_STOP:
         log_d("PPP Stopped");
@@ -277,7 +279,8 @@ static void onEvent(arduino_event_id_t event, arduino_event_info_t info)
 
     case ARDUINO_EVENT_WIFI_AP_START:
         log_d("AP Started");
-        Serial.println(WiFi.AP);
+        if (auto *console = fw::bus::consoleStream())
+            console->println(WiFi.AP);
         break;
     case ARDUINO_EVENT_WIFI_AP_STACONNECTED:
         log_d("AP STA Connected");
@@ -438,7 +441,8 @@ void taskNetwork(void *pvParameters)
         WiFi.AP.create(config.wifi_ap_ssid, config.wifi_ap_pass);
         if (!WiFi.AP.waitStatusBits(ESP_NETIF_STARTED_BIT, 1000))
         {
-            Serial.println("Failed to start AP!");
+            if (auto *console = fw::bus::consoleStream())
+                console->println("Failed to start AP!");
             // return;
         }
     }
@@ -468,8 +472,8 @@ void taskNetwork(void *pvParameters)
     pppStatus.rssi= -127;
     pppStatus.ip = 0;
     pppStatus.gateway = 0;
-    PPPOS_Start(); // Start PPP connection if enabled
-    pppTimeout = millis() + (600 * 1000);
+    PppRestart pppRestart;
+    pppRestart.request(fw::settings::serialSettings().pppUart);
 #endif
 
 #ifdef PPPOS
@@ -538,18 +542,7 @@ void taskNetwork(void *pvParameters)
         }
 
 #ifdef PPPOS
-        if (config.ppp_enable)
-        {
-            if (!PPP.connected())
-            {
-                if (millis() > pppTimeout)
-                {
-                    log_d("PPP connection timeout!");
-                    PPPOS_Start(); // Restart PPP connection
-                    pppTimeout = millis() + (600 * 1000);
-                }
-            }
-        }
+        pppRestart.service();
 
         if (WiFi.isConnected() == true || WiFi.softAPgetStationNum() > 0 || PPP.connected())
 #else
@@ -844,7 +837,8 @@ void taskNetwork(void *pvParameters)
 //     }
 // }
 #ifdef PPPOS
-                if (config.ppp_enable)
+                const int16_t pppController = fw::settings::serialSettings().pppUart;
+                if (pppController >= 0)
                 {
                     if (PPP.connected())
                     {
@@ -859,8 +853,7 @@ void taskNetwork(void *pvParameters)
                         {
                             pppFlag=0;
                             log_d("PPP Ping Fail!");
-                            PPPOS_Start();
-                            pppTimeout = millis() + (600 * 1000);
+                            pppRestart.request(pppController);
                         }
                     }
                 }
@@ -879,8 +872,7 @@ void taskNetwork(void *pvParameters)
                     }
                     if(pppFlag==1)
                     {
-                        PPPOS_Start();
-                        pppTimeout = millis() + (600 * 1000);
+                        pppRestart.request(pppController);
                     }
                 }
 #endif

@@ -1,0 +1,8 @@
+#pragma once
+enum {
+    ESP_MODEM_DCE_GENETIC, ESP_MODEM_DCE_SIM7600, ESP_MODEM_DCE_SIM7070,
+    ESP_MODEM_DCE_SIM7000, ESP_MODEM_DCE_BG96, ESP_MODEM_DCE_SIM800
+};
+enum esp_modem_flow_ctrl_t { ESP_MODEM_FLOW_CONTROL_NONE };
+enum esp_modem_dce_mode_t { ESP_MODEM_MODE_COMMAND, ESP_MODEM_MODE_DATA };
+struct esp_modem_dce_t;

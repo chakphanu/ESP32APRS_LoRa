@@ -26,6 +26,8 @@ static bool saved, pwr_status = true;
 uint32_t now;
 struct End {};
 
+fw::settings::SerialSettings fw::settings::serialSettings() { return config.serial; }
+
 bool fw::settings::editsAvailable() { return mutexAvailable; }
 fw::settings::Read::Read() : held(mutexAvailable && !writer && !reader)
 {

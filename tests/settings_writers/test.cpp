@@ -1,10 +1,12 @@
 #include "config.h"
 #include "config_persistence.h"
+#include "bus/uart.h"
 #include "freertos/FreeRTOS.h"
 
 #include <cmath>
 #include <cstdarg>
 #include <ctime>
+#include <sys/time.h>
 #include <functional>
 #include <string>
 #include <utility>
@@ -25,13 +27,14 @@ public:
 
 Configuration config;
 SensorData sen[SENSOR_NUMBER];
-int8_t gnssRxPin = -1;
-unsigned long gnssBaudRate = 9600;
 const char GNSS_PORT[5][6] = {"NONE", "UART0", "UART1", "UART2", "TCP"};
 constexpr unsigned SERIAL_8N1 = 0x800001c;
+unsigned long timerGPS, timerGPS_old, gnssNmeaSent;
+bool firstGpsTime = true;
+time_t startTime;
+
 
 static std::vector<std::string> logs;
-static std::function<void()> nextLog;
 static std::function<void()> nextFormat;
 
 static void logMessage(const char *format, ...)
@@ -43,17 +46,43 @@ static void logMessage(const char *format, ...)
     vsnprintf(message, sizeof(message), format, args);
     va_end(args);
     logs.emplace_back(message);
-    if (nextLog)
-    {
-        auto hook = std::exchange(nextLog, {});
-        hook();
-    }
 }
 
 #define log_e logMessage
 #define log_d logMessage
 
-struct HardwareSerial
+class Stream
+{
+public:
+    std::string input;
+    std::string output;
+    size_t offset = 0;
+    std::function<void()> nextRead;
+
+    int available() const { return input.size() - offset; }
+    int read()
+    {
+        assert(!mock::ownsDataLock && available());
+        const int value = input[offset++];
+        if (nextRead)
+        {
+            auto hook = std::exchange(nextRead, {});
+            hook();
+        }
+        return value;
+    }
+    void println(const char *command)
+    {
+        assert(!mock::ownsDataLock);
+        output += command;
+        output += "\r\n";
+    }
+};
+
+static bool failBegin = false;
+static std::function<void()> onBegin;
+
+struct HardwareSerial : Stream
 {
     unsigned begins = 0;
     unsigned long baud = 0;
@@ -68,6 +97,11 @@ struct HardwareSerial
         baud = speed;
         rx = receive;
         tx = transmit;
+        if (onBegin)
+        {
+            auto hook = std::exchange(onBegin, {});
+            hook();
+        }
     }
 };
 
@@ -78,17 +112,167 @@ HardwareSerial Serial2;
 
 static void *taskGPSHandle = nullptr;
 static unsigned taskStarts = 0;
+static bool failTaskCreate = false;
 constexpr unsigned STACK_TASK_GPS = 4096;
-static void taskGPS(void *) {}
-static void xTaskCreatePinnedToCore(void (*entry)(void *), const char *, unsigned,
+void taskGPS(void *);
+static std::function<void()> onTaskCreate;
+constexpr int pdPASS = 1;
+
+static int xTaskCreatePinnedToCore(void (*entry)(void *), const char *, unsigned,
                                     void *, unsigned, void **handle, unsigned)
 {
     assert(!mock::ownsDataLock && entry == taskGPS);
     ++taskStarts;
+    if (failTaskCreate)
+        return pdFALSE;
+    // FreeRTOS publishes the handle before the new task can run.
     *handle = &taskStarts;
+    if (onTaskCreate)
+    {
+        auto hook = std::exchange(onTaskCreate, {});
+        hook();
+    }
+    return pdPASS;
 }
 
+using namespace fw::bus;
+
+static HardwareSerial *const ports[] = {&Serial0, &Serial1,
+#if SOC_UART_NUM > 2
+                                        &Serial2
+#else
+                                        nullptr
+#endif
+};
+static bool ready[3]{};
+static bool preparing[3]{};
+static std::function<void()> onTxBorrow;
+static std::function<void()> onPrepare;
+static SerialRole owner[3]{SerialRole::Gnss, SerialRole::Gnss, SerialRole::Gnss};
+static std::vector<std::string> nmeaLines;
+static struct
+{
+    std::string encoded;
+    void encode(char byte) { encoded += byte; }
+    unsigned long charsProcessed() const { return encoded.size(); }
+    unsigned long passedChecksum() const { return 0; }
+    unsigned long sentencesWithFix() const { return 0; }
+    unsigned long failedChecksum() const { return 0; }
+    struct { unsigned value() { return 0; } } satellites;
+    struct { float hdop() { return 0; } } hdop;
+    struct { bool isValid() { return false; } bool isUpdated() { return false; } } time;
+    struct { double lat() { return 0; } double lng() { return 0; } } location;
+} gps;
+static struct
+{
+    bool enabled() { return true; }
+    struct Clients { bool isEmpty() { return false; } };
+    Clients getClients() { return {}; }
+} ws_gnss;
+static void handle_ws_gnss(char *line, int size)
+{
+    // WebSocket textAll consumes a C string, even though the adapter takes size.
+    assert(size <= 200 && line[size] == '\0');
+    nmeaLines.emplace_back(line);
+}
+static struct { bool isConnected() { return true; } } WiFi;
+struct IPAddress { void fromString(const char *) {} };
+static struct : Stream
+{
+    bool connected() { return true; }
+    void connect(IPAddress, unsigned, unsigned) { assert(false); }
+} gnssClient;
+static time_t getGpsTime() { return 0; }
+static void setTime(time_t) { assert(false); }
+[[maybe_unused]] static int year() { return 2026; }
+constexpr int SECS_PER_HOUR = 3600;
+static unsigned long micros() { return 0; }
+static unsigned long currentMillis = 0;
+static unsigned long millis() { return currentMillis; }
+static void delay(unsigned) { assert(false); }
+constexpr int portTICK_PERIOD_MS = 1;
+struct StopTask {};
+static int remainingBursts;
+static void vTaskDelay(unsigned ticks)
+{
+    if (ticks == 10 && remainingBursts-- == 0)
+        throw StopTask{};
+}
+
+static bool gnssConflict(const fw::settings::SerialSettings &s)
+{
+    return (s.tncEnabled && s.tncMode >= 1 && s.tncMode <= 3 &&
+            s.tncChannel == s.gnssChannel) ||
+           s.atChannel == s.gnssChannel ||
+           s.modbusChannel == s.gnssChannel ||
+           s.pppUart + 1 == s.gnssChannel;
+}
+
+static SerialPort mockGnssPort(const fw::settings::SerialSettings &s, UartDirection direction,
+                               bool allowDisabled)
+{
+    assert(!mock::ownsDataLock);
+    const int i = s.gnssChannel - 1;
+    if (i < 0 || i >= 3 || !ports[i])
+        return {nullptr, SerialEndpoint::Unsupported, SerialStatus::Unsupported};
+    const auto endpoint = static_cast<SerialEndpoint>(static_cast<int>(SerialEndpoint::Uart0) + i);
+    if (owner[i] != SerialRole::Gnss || (!ready[i] && gnssConflict(s)))
+        return {nullptr, endpoint, SerialStatus::Conflict};
+    if (!s.uart[i].enabled && !allowDisabled)
+        return {nullptr, endpoint, SerialStatus::Disabled};
+    if (!ready[i] || preparing[i])
+        return {nullptr, endpoint, SerialStatus::NotReady};
+    const auto &u = s.uart[i];
+    if (ports[i]->baud == 0 || (u.baud && ports[i]->baud != u.baud) ||
+        ports[i]->rx != u.rx || ports[i]->tx != u.tx)
+        return {nullptr, endpoint, SerialStatus::PendingReboot};
+    if ((direction == UartDirection::Rx && u.rx < 0) ||
+        (direction == UartDirection::Tx && u.tx < 0))
+        return {nullptr, endpoint, SerialStatus::DirectionUnavailable};
+    return {ports[i], endpoint, SerialStatus::Ready, static_cast<uint32_t>(ports[i]->baud)};
+}
+
+namespace fw::bus {
+SerialPort serialPort(const settings::SerialSettings &s, SerialRole role, UartDirection direction)
+{
+    assert(role == SerialRole::Gnss);
+    if (direction == UartDirection::Tx && onTxBorrow)
+    {
+        auto hook = std::exchange(onTxBorrow, {});
+        hook();
+    }
+    return mockGnssPort(s, direction, false);
+}
+
+SerialPort prepareGnssUart(const settings::SerialSettings &s)
+{
+    if (onPrepare)
+        onPrepare();
+    const int i = s.gnssChannel - 1;
+    const bool demand = i > 0 && i < 3 && !s.uart[i].enabled;
+    auto result = mockGnssPort(s, UartDirection::Rx, demand);
+    if (result.status != SerialStatus::NotReady || !demand || preparing[i])
+        return result;
+    const auto &u = s.uart[i];
+    if (u.rx < 0)
+        return {nullptr, result.endpoint, SerialStatus::DirectionUnavailable};
+    preparing[i] = true;
+    ports[i]->begin(u.baud ? u.baud : 9600, SERIAL_8N1, u.rx, u.tx);
+    preparing[i] = false;
+    if (failBegin)
+        return {nullptr, result.endpoint, SerialStatus::NotReady};
+    ready[i] = true;
+    return mockGnssPort(s, UartDirection::Rx, true);
+}
+} // namespace fw::bus
+
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wsign-compare"
+#pragma GCC diagnostic ignored "-Wunused-parameter"
+#define timezone struct timezone
 #include "gnss.inc"
+#undef timezone
+#pragma GCC diagnostic pop
 
 static int formatMessage(char *dest, const char *format, ...)
 {
@@ -131,12 +315,6 @@ static void *checkedCalloc(size_t count, size_t size)
 #pragma GCC diagnostic pop
 #undef time
 
-struct
-{
-    struct { unsigned value() { return 0; } } satellites;
-    struct { float hdop() { return 0; } } hdop;
-} gps;
-
 static void DD_DDDDDtoDDMMSS(double degrees, int *dd, int *mm, int *ss)
 {
     assert(!mock::ownsDataLock);
@@ -178,6 +356,7 @@ bool loadConfiguration(const char *, Configuration &)
 
 static void configureUarts()
 {
+    config.gnss_enable = true;
     config.gnss_channel = 2;
     config.uart0_enable = false;
     config.uart0_baudrate = 115200;
@@ -197,28 +376,60 @@ static void configureUarts()
     Serial2 = {};
 #endif
     logs.clear();
+    fw::settings::publishSerialSettings();
+}
+
+static void publish()
+{
+    fw::settings::publishSerialSettings();
+}
+
+static void markActive(int i)
+{
+    const auto u = fw::settings::serialSettings().uart[i];
+    ports[i]->baud = u.baud ? u.baud : 9600;
+    ports[i]->rx = u.rx;
+    ports[i]->tx = u.tx;
+    ready[i] = true;
 }
 
 static void testUartWire()
 {
     configureUarts();
     config.gnss_channel = 0;
+    publish();
     gnssPrepareUart();
     config.gnss_channel = 4;
+    publish();
     gnssPrepareUart();
     assert(logs.empty());
-
-    config.gnss_channel = 1;
+    for (const int channel : {-1, 5})
+    {
+        config.gnss_channel = channel;
+        publish();
+        gnssPrepareUart();
+        sendGnssBootCommand();
+    }
+    config.gnss_channel = 2;
+    config.gnss_enable = false;
+    publish();
     gnssPrepareUart();
-    assert(gnssBaudRate == 115200 && gnssRxPin == 3);
+    assert(!config.uart1_enable && Serial1.begins == 0);
+
+    config.gnss_enable = true;
+    config.gnss_channel = 1;
+    publish();
+    gnssPrepareUart();
     assert(Serial0.begins == 0 && !config.uart0_enable);
-    assert(logs.back().find("UART0 is disabled") != std::string::npos);
     config.uart0_enable = true;
+    publish();
+    markActive(0);
     gnssPrepareUart();
     assert(Serial0.begins == 0 && config.uart0_enable);
 
     config.gnss_channel = 2;
     config.ext_tnc_enable = true;
+    config.ext_tnc_mode = 2;
     config.ext_tnc_channel = 2;
     config.modbus_enable = true;
     config.modbus_channel = 2;
@@ -226,37 +437,321 @@ static void testUartWire()
     config.ppp_enable = true;
     config.ppp_serial = 1;
 #endif
-    logs.clear();
+    publish();
+    gnssPrepareUart();
+    assert(!config.uart1_enable && Serial1.begins == 0);
+    config.ext_tnc_enable = false;
+    config.modbus_enable = false;
+#ifdef PPPOS
+    config.ppp_enable = false;
+#endif
+    publish();
     gnssPrepareUart();
     assert(config.uart1_enable && Serial1.begins == 1);
     assert(Serial1.baud == 38400 && Serial1.rx == 44 && Serial1.tx == 43);
-    assert(gnssBaudRate == 38400 && gnssRxPin == 44);
-    assert(logs[0].find("UART1 is also used by the external TNC") != std::string::npos);
-    assert(logs[1].find("UART1 is also used by Modbus") != std::string::npos);
-#ifdef PPPOS
-    assert(logs[2].find("UART1 is also used by the PPP modem") != std::string::npos);
-#endif
     gnssPrepareUart();
     assert(Serial1.begins == 1);
 
     config.gnss_channel = 3;
+    publish();
     gnssPrepareUart();
 #if SOC_UART_NUM > 2
     assert(config.uart2_enable && Serial2.begins == 1);
     assert(Serial2.baud == 9600 && Serial2.rx == 6 && Serial2.tx == 5);
-    assert(gnssBaudRate == 9600 && gnssRxPin == 6);
     gnssPrepareUart();
     assert(Serial2.begins == 1);
 #else
     assert(!config.uart2_enable);
-    assert(gnssBaudRate == 9600 && gnssRxPin == -1);
-    assert(logs.back().find("no UART for channel 3") != std::string::npos);
 #endif
 
     config.gnss_channel = 2;
+    publish();
     gnssStartTask();
     gnssStartTask();
     assert(taskStarts == 1 && Serial1.begins == 1);
+}
+
+static void testGnssFailure()
+{
+    configureUarts();
+    failBegin = true;
+    gnssPrepareUart();
+    assert(!config.uart1_enable && Serial1.begins == 1);
+    failBegin = false;
+    gnssPrepareUart();
+    assert(config.uart1_enable && Serial1.begins == 2);
+}
+
+static void runGps(int bursts)
+{
+    remainingBursts = bursts;
+    try
+    {
+        taskGPS(nullptr);
+        assert(false);
+    }
+    catch (const StopTask &) {}
+}
+
+static void testGnssCommands()
+{
+    configureUarts();
+    strcpy(config.gnss_at_command, "AT");
+    config.uart1_enable = true;
+    config.uart1_tx_gpio = -1;
+    publish();
+    markActive(1);
+    sendGnssBootCommand();
+    runGps(0);
+    assert(Serial1.output.empty());
+    config.uart1_tx_gpio = 43;
+    publish();
+    markActive(1);
+    owner[1] = SerialRole::At;
+    sendGnssBootCommand();
+    runGps(0);
+    assert(Serial1.output.empty());
+    owner[1] = SerialRole::Gnss;
+    strcpy(config.gnss_at_command, "AT+TEST");
+    sendGnssBootCommand();
+    assert(Serial1.output.empty());
+    runGps(0);
+    assert(Serial1.output == "AT+TEST\r\n");
+    strcpy(config.gnss_at_command, "A");
+    sendGnssBootCommand();
+    runGps(0);
+    assert(Serial1.output == "AT+TEST\r\nA\r\n");
+}
+
+static void testGnssBurst()
+{
+    configureUarts();
+    config.uart0_enable = true;
+    config.uart1_enable = true;
+    publish();
+    markActive(0);
+    markActive(1);
+    Serial1.input = "$OLD,a-very-long-partial-sentence";
+    Serial0.input = "suffix12345\r\n$NEW,0123456789\r\n";
+    Serial1.nextRead = [] {
+        Edit edit;
+        assert(edit);
+        config.gnss_channel = 1;
+    };
+    runGps(3);
+    assert(Serial1.offset == Serial1.input.size());
+    assert(gps.encoded == "$OLD,a-very-long-partial-sentence$NEW,0123456789\r\n");
+    assert(nmeaLines.size() == 1 && nmeaLines[0] == "$NEW,0123456789\r");
+
+    gps.encoded.clear();
+    nmeaLines.clear();
+    owner[0] = SerialRole::At;
+    Serial0.input = "$REJECTED,0123456789\r";
+    Serial0.offset = 0;
+    runGps(1);
+    assert(gps.encoded.empty() && nmeaLines.empty() && Serial0.offset == 0);
+}
+
+static void testGnssRoleEdit()
+{
+    configureUarts();
+    onBegin = [] {
+        Edit edit;
+        assert(edit);
+        config.ext_tnc_enable = true;
+        config.ext_tnc_mode = 2;
+        config.ext_tnc_channel = 2;
+    };
+    gnssPrepareUart();
+    assert(Serial1.begins == 1 && !config.uart1_enable);
+    strcpy(config.gnss_at_command, "AT");
+    sendGnssBootCommand();
+    assert(Serial1.output.empty());
+}
+
+static void testGnssTncModeEdit()
+{
+    configureUarts();
+    config.ext_tnc_enable = true;
+    config.ext_tnc_mode = 0;
+    config.ext_tnc_channel = 2;
+    strcpy(config.gnss_at_command, "AT");
+    publish();
+    onBegin = [] {
+        Edit edit;
+        assert(edit);
+        config.ext_tnc_mode = 2;
+    };
+    gnssPrepareUart();
+    sendGnssBootCommand();
+    runGps(0);
+    assert(Serial1.begins == 1 && !config.uart1_enable && Serial1.output.empty());
+}
+
+static void testGnssStartDuringBegin(bool readOnly)
+{
+    configureUarts();
+    strcpy(config.gnss_at_command, "AT");
+    onTaskCreate = [] { runGps(0); };
+    onBegin = [] { gnssStartTask(); };
+    gnssStartTask();
+    assert(taskStarts == 1 && Serial1.begins == 1);
+    assert(config.uart1_enable == !readOnly);
+    assert(Serial1.output == "AT\r\n");
+}
+
+static void testGnssChannelDuringStart(bool duringCreate)
+{
+    configureUarts();
+    strcpy(config.gnss_at_command, "AT");
+#if SOC_UART_NUM > 2
+    constexpr int nextChannel = 3;
+#else
+    constexpr int nextChannel = 1;
+    config.uart0_enable = true;
+    publish();
+    markActive(0);
+#endif
+    const auto changeChannel = [] {
+        {
+            Edit edit;
+            assert(edit);
+            config.gnss_channel = nextChannel;
+        }
+        gnssStartTask();
+#if SOC_UART_NUM > 2
+        assert(Serial2.begins == 0);
+#endif
+    };
+    if (duringCreate)
+        onTaskCreate = [&] {
+            changeChannel();
+            runGps(0);
+        };
+    else
+    {
+        onBegin = [&] {
+            changeChannel();
+            assert(taskStarts == 0);
+        };
+        onTaskCreate = [] { runGps(0); };
+    }
+    gnssStartTask();
+    assert(taskStarts == 1 && Serial1.begins == 1 && Serial1.output.empty());
+    assert(ports[nextChannel - 1]->output == "AT\r\n");
+}
+
+static void testGnssChannelDuringCommand()
+{
+    configureUarts();
+    config.gnss_channel = 1;
+    strcpy(config.gnss_at_command, "AT");
+    publish();
+    onTxBorrow = [] {
+        {
+            Edit edit;
+            assert(edit);
+            config.gnss_channel = 2;
+        }
+        gnssStartTask();
+    };
+    onTaskCreate = [] { runGps(1); };
+    gnssStartTask();
+    assert(taskStarts == 1 && config.uart1_enable && Serial1.begins == 1);
+    assert(Serial0.output.empty() && Serial1.output == "AT\r\n");
+}
+
+static void testGnssContinuousStartRequests()
+{
+    configureUarts();
+    strcpy(config.gnss_at_command, "AT");
+    Serial1.input = "$TEST,0123456789\r";
+    unsigned prepareCalls = 0;
+    onPrepare = [&] {
+        ++prepareCalls;
+        gnssStartTask();
+    };
+    onTaskCreate = [] { runGps(2); };
+    gnssStartTask();
+    onPrepare = {};
+    assert(taskStarts == 1 && Serial1.begins == 1);
+    assert(prepareCalls <= 5);
+    assert(Serial1.output == "AT\r\n" && gps.encoded == Serial1.input);
+}
+
+static void testGnssTcpTransition()
+{
+    configureUarts();
+    config.uart1_enable = true;
+    publish();
+    markActive(1);
+    Serial1.input = "$OLD,a-very-long-partial-sentence";
+    gnssClient.input = "suffix12345\r\n$TCP,0123456789\r\n";
+    Serial1.nextRead = [] {
+        Edit edit;
+        assert(edit);
+        config.gnss_channel = 4;
+    };
+    runGps(2);
+    assert(gps.encoded == "$OLD,a-very-long-partial-sentence$TCP,0123456789\r\n");
+    assert(nmeaLines.size() == 1 && nmeaLines[0] == "$TCP,0123456789\r");
+}
+
+static void testGnssFullLine()
+{
+    configureUarts();
+    config.uart1_enable = true;
+    publish();
+    markActive(1);
+    Serial1.input = "$" + std::string(198, 'X') + "\r";
+    runGps(1);
+    assert(nmeaLines.size() == 1 && nmeaLines[0] == Serial1.input);
+}
+
+static void testGnssEffectiveBaud()
+{
+    configureUarts();
+    config.uart1_enable = true;
+    config.uart1_baudrate = 0;
+    publish();
+    markActive(1);
+    Serial1.baud = 38400;
+    currentMillis = 1;
+    runGps(1);
+    assert(logs.back().find("38400 bps") != std::string::npos);
+}
+
+static void testGnssStartRace()
+{
+    configureUarts();
+    strcpy(config.gnss_at_command, "AT");
+    failTaskCreate = true;
+    gnssStartTask();
+    assert(taskStarts == 1 && taskGPSHandle == nullptr && Serial1.begins == 1);
+    assert(Serial1.output.empty());
+    failTaskCreate = false;
+    onTaskCreate = [] {
+        gnssStartTask();
+        runGps(0);
+    };
+    gnssStartTask();
+    assert(taskStarts == 2 && taskGPSHandle != nullptr && Serial1.begins == 1);
+    assert(Serial1.output == "AT\r\n");
+
+    // Once the reader has completed startup, a later request still prepares
+    // the selected UART synchronously without creating another task.
+#if SOC_UART_NUM > 2
+    config.gnss_channel = 3;
+    publish();
+    gnssStartTask();
+    assert(config.uart2_enable && Serial2.begins == 1);
+#else
+    config.uart1_enable = false;
+    publish();
+    gnssStartTask();
+    assert(config.uart1_enable && Serial1.begins == 1);
+#endif
+    assert(taskStarts == 2 && Serial1.output == "AT\r\n");
 }
 
 static void configureWeather()
@@ -370,6 +865,7 @@ static void testUartContention()
 {
     configureUarts();
     config.gnss_channel = 1;
+    publish();
     whileEditing(gnssPrepareUart, [] {
         assert(!config.uart1_enable);
         config.gnss_channel = 2;
@@ -379,7 +875,7 @@ static void testUartContention()
         assert(!saved.uart1_enable && config.uart1_enable);
     });
     assert(config.uart1_enable && Serial1.begins == 1 && Serial0.begins == 0);
-    assert(Serial1.baud == 19200 && gnssBaudRate == 19200);
+    assert(Serial1.baud == 19200);
 }
 
 static void testWeatherContention()
@@ -412,7 +908,7 @@ static void editFlags()
 static void testUartInterleaving()
 {
     configureUarts();
-    nextLog = [] {
+    onBegin = [] {
         Edit edit;
         assert(edit);
         config.gnss_channel = 1;
@@ -420,9 +916,8 @@ static void testUartInterleaving()
         config.uart1_rx_gpio = 5;
     };
     gnssPrepareUart();
-    assert(config.uart1_enable && !config.uart0_enable && !config.uart2_enable);
+    assert(!config.uart1_enable && !config.uart0_enable && !config.uart2_enable);
     assert(Serial1.begins == 1 && Serial1.baud == 38400 && Serial1.rx == 44);
-    assert(logs.back().find("GNSS source UART1 (Serial1)") != std::string::npos);
 }
 
 static void testWeatherInterleaving()
@@ -439,8 +934,15 @@ static void testWeatherInterleaving()
 static void testNoMutex()
 {
     configureUarts();
+    strcpy(config.gnss_at_command, "AT");
+    sendGnssBootCommand();
+    assert(Serial1.output.empty());
     gnssPrepareUart();
-    assert(!config.uart1_enable && Serial1.begins == 0);
+    assert(!config.uart1_enable && Serial1.begins == 1);
+    Serial1.input = "$READONLY,0123456789\r";
+    runGps(1);
+    assert(gps.encoded == Serial1.input);
+    assert(Serial1.output == "AT\r\n");
 
     configureWeather();
     checkRaw();
@@ -456,7 +958,7 @@ int main(int argc, char **argv)
 {
     assert(argc == 2);
     std::string mode = argv[1];
-    mock::failMutex = mode == "no_mutex";
+    mock::failMutex = mode == "no_mutex" || mode == "gnss_start_no_mutex_race";
     assert(fw::settings::initialize() != mock::failMutex);
     if (mode == "wire")
     {
@@ -473,6 +975,36 @@ int main(int argc, char **argv)
         testWeatherInterleaving();
     else if (mode == "no_mutex")
         testNoMutex();
+    else if (mode == "gnss_failure")
+        testGnssFailure();
+    else if (mode == "gnss_commands")
+        testGnssCommands();
+    else if (mode == "gnss_burst")
+        testGnssBurst();
+    else if (mode == "gnss_start_race")
+        testGnssStartRace();
+    else if (mode == "gnss_role_edit")
+        testGnssRoleEdit();
+    else if (mode == "gnss_tnc_mode_edit")
+        testGnssTncModeEdit();
+    else if (mode == "gnss_start_begin_race")
+        testGnssStartDuringBegin(false);
+    else if (mode == "gnss_start_no_mutex_race")
+        testGnssStartDuringBegin(true);
+    else if (mode == "gnss_start_channel_begin")
+        testGnssChannelDuringStart(false);
+    else if (mode == "gnss_start_channel_create")
+        testGnssChannelDuringStart(true);
+    else if (mode == "gnss_start_channel_command")
+        testGnssChannelDuringCommand();
+    else if (mode == "gnss_start_continuous")
+        testGnssContinuousStartRequests();
+    else if (mode == "gnss_tcp_transition")
+        testGnssTcpTransition();
+    else if (mode == "gnss_full_line")
+        testGnssFullLine();
+    else if (mode == "gnss_effective_baud")
+        testGnssEffectiveBaud();
     else
         std::abort();
     printf("Settings writers %s passed (UARTs=%d)\n", argv[1], SOC_UART_NUM);

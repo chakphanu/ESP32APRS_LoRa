@@ -177,11 +177,12 @@ struct Adafruit_AHTX0 {
 };
 struct ModbusMaster {
     static constexpr int ku8MBSuccess = 0;
+    uint8_t result = ku8MBSuccess;
     int slave = 0;
-    HardwareSerial *stream = nullptr;
+    Stream *stream = nullptr;
     void (*pre)() = nullptr;
     void (*post)() = nullptr;
-    void begin(int value, HardwareSerial &serial) {
+    void begin(uint8_t value, Stream &serial) {
         slave = value;
         stream = &serial;
         events.push_back({"mb.begin", serial.channel, slave, false, millis()});
@@ -196,7 +197,7 @@ struct ModbusMaster {
         ioPoint("mb.flush", slave);
         if (post) post();
         ioPoint("mb.response", slave);
-        return ku8MBSuccess;
+        return result;
     }
     uint16_t getResponseBuffer(int i) {
         ioPoint("mb.buffer", i);

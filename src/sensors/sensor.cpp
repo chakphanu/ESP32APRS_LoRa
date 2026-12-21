@@ -13,6 +13,7 @@
 #include "config.h"
 #include "config_persistence.h"
 #include "inputs.h"
+#include "bus/uart.h"
 #include "i2c_binding.h"
 #include <new>
 #include "board/power_state.h"
@@ -68,8 +69,10 @@ static bool refreshInputs(bool &reset, SensorRowChanges &rowChanges, bool &chang
     const bool bus1Changed = activeInputs.i2c1_enable != config.i2c1_enable ||
         activeInputs.i2c1_sda_pin != config.i2c1_sda_pin || activeInputs.i2c1_sck_pin != config.i2c1_sck_pin ||
         activeInputs.i2c1_freq != config.i2c1_freq;
-    const bool modbusChanged = activeInputs.modbus_enable != config.modbus_enable ||
-        activeInputs.modbus_channel != config.modbus_channel || activeInputs.modbus_de_gpio != config.modbus_de_gpio;
+    const auto serial = fw::settings::serialSettings();
+    const bool modbusChanged = !sameModbusTransport(activeInputs.serial, serial) ||
+        activeInputs.modbus_de_gpio != config.modbus_de_gpio;
+    activeInputs.serial = serial;
     const bool gnssChanged = activeInputs.gnss_enable != config.gnss_enable;
     const bool onewireChanged = activeInputs.onewire_enable != config.onewire_enable;
     changed = !inputsReceived || bus0Changed || bus1Changed || modbusChanged || gnssChanged || onewireChanged ||
@@ -109,8 +112,6 @@ static bool refreshInputs(bool &reset, SensorRowChanges &rowChanges, bool &chang
         activeInputs.i2c1_sda_pin = config.i2c1_sda_pin;
         activeInputs.i2c1_sck_pin = config.i2c1_sck_pin;
         activeInputs.i2c1_freq = config.i2c1_freq;
-        activeInputs.modbus_enable = config.modbus_enable;
-        activeInputs.modbus_channel = config.modbus_channel;
         activeInputs.modbus_de_gpio = config.modbus_de_gpio;
         activeInputs.modbus_address = config.modbus_address;
         activeInputs.gnss_enable = config.gnss_enable;
@@ -120,28 +121,48 @@ static bool refreshInputs(bool &reset, SensorRowChanges &rowChanges, bool &chang
     return true;
 }
 
-// ModbusMaster invokes both callbacks synchronously from the worker. The pin
-// is fixed by bindModbus until the response has been processed.
-static int8_t modbusDePin = -1;
+namespace {
 
-static void preTransmission()
+// ModbusMaster invokes callbacks synchronously on the task that owns the
+// transaction. Keep the lease and the callbacks alive until result copying
+// has completed. A rejected nested lease must leave the current master alone.
+class ModbusTransaction
 {
-    pinMode(modbusDePin, OUTPUT);
-    digitalWrite(modbusDePin, 1);
-}
+public:
+    ModbusTransaction(const SensorInputs &inputs, uint8_t slave)
+        : lease_(inputs.serial, inputs.modbus_de_gpio)
+    {
+        if (!lease_)
+            return;
+        modbus.begin(slave, *lease_.stream());
+        activeLease_ = &lease_;
+        modbus.preTransmission(lease_.de() >= 0 ? preTransmission : nullptr);
+        modbus.postTransmission(lease_.de() >= 0 ? postTransmission : nullptr);
+    }
 
-static void postTransmission()
-{
-    pinMode(modbusDePin, OUTPUT);
-    digitalWrite(modbusDePin, 0);
-}
+    ~ModbusTransaction()
+    {
+        if (lease_)
+        {
+            modbus.preTransmission(nullptr);
+            modbus.postTransmission(nullptr);
+            activeLease_ = nullptr;
+        }
+    }
 
-static void bindModbusDe(int8_t pin)
-{
-    modbusDePin = pin;
-    modbus.preTransmission(pin >= 0 ? preTransmission : nullptr);
-    modbus.postTransmission(pin >= 0 ? postTransmission : nullptr);
-}
+    explicit operator bool() const { return static_cast<bool>(lease_); }
+
+private:
+    static void preTransmission() { activeLease_->setTransmit(true); }
+    static void postTransmission() { activeLease_->setTransmit(false); }
+
+    fw::bus::ModbusLease lease_;
+    static fw::bus::ModbusLease *activeLease_;
+};
+
+fw::bus::ModbusLease *ModbusTransaction::activeLease_ = nullptr;
+
+} // namespace
 
 void initModbus()
 {
@@ -150,40 +171,8 @@ void initModbus()
     SensorRowChanges rowChanges{};
     if (!refreshInputs(reset, rowChanges, changed))
         return;
-    const SensorInputs &inputs = activeInputs;
     log_d("MODBUS config");
-    if (inputs.modbus_enable)
-    {
-        if (inputs.modbus_channel == 1)
-            modbus.begin(inputs.modbus_address, Serial0);
-        else if (inputs.modbus_channel == 2)
-            modbus.begin(inputs.modbus_address, Serial1);
-#ifdef __XTENSA__
-        else if (inputs.modbus_channel == 3)
-            modbus.begin(inputs.modbus_address, Serial2);
-#endif
-        else
-            return;
-        bindModbusDe(inputs.modbus_de_gpio);
-        if (modbusDePin >= 0)
-            pinMode(modbusDePin, OUTPUT);
-    }
-}
-
-static bool bindModbus(const SensorInputs &inputs, uint8_t slave)
-{
-    if (inputs.modbus_channel == 1)
-        modbus.begin(slave, Serial);
-    else if (inputs.modbus_channel == 2)
-        modbus.begin(slave, Serial1);
-#if !defined(CONFIG_IDF_TARGET_ESP32C3) && !defined(CONFIG_IDF_TARGET_ESP32C6)
-    else if (inputs.modbus_channel == 3)
-        modbus.begin(slave, Serial2);
-#endif
-    else
-        return false;
-    bindModbusDe(inputs.modbus_enable ? inputs.modbus_de_gpio : -1);
-    return true;
+    const ModbusTransaction transaction(activeInputs, activeInputs.modbus_address);
 }
 
 extern RTC_DATA_ATTR bool pwr_status;
@@ -1459,6 +1448,24 @@ static bool readI2cSensor(const SensorInputs &inputs, int row)
     }
 }
 
+static bool readModbusSensor(const SensorInputs &inputs, int row)
+{
+    const auto &sensor = inputs.sensor[row];
+    const bool generic = sensor.port == PORT_MODBUS_16 || sensor.port == PORT_MODBUS_32;
+    const ModbusTransaction transaction(inputs, generic ? sensor.address / 1000 : sensor.address);
+    if (!transaction)
+        return false;
+    switch (sensor.port)
+    {
+    case PORT_M701: return getM701Modbus(inputs, modbus);
+    case PORT_M702: return getM702Modbus(inputs, modbus);
+    case PORT_PZEM: return getPZEMModbus(inputs, modbus);
+    case PORT_MODBUS_16: return getModbus16Bit(inputs, modbus, row);
+    case PORT_MODBUS_32: return getModbus32Bit(inputs, modbus, row);
+    default: return false;
+    }
+}
+
 static bool getSensor(const SensorInputs &inputs, int cfgIdx)
 {
     bool status;
@@ -1471,36 +1478,9 @@ static bool getSensor(const SensorInputs &inputs, int cfgIdx)
             return true;
         }
         break;
-    case PORT_M701:
-        if (!bindModbus(inputs, inputs.sensor[cfgIdx].address))
-            return false;
-        if (getM701Modbus(inputs, modbus))
-            return true;
-        break;
-    case PORT_M702:
-        if (!bindModbus(inputs, inputs.sensor[cfgIdx].address))
-            return false;
-        if (getM702Modbus(inputs, modbus))
-            return true;
-        break;
-    case PORT_PZEM:
-        if (!bindModbus(inputs, inputs.sensor[cfgIdx].address))
-            return false;
-        if (getPZEMModbus(inputs, modbus))
-            return true;
-        break;
-    case PORT_MODBUS_16:
-        if (!bindModbus(inputs, inputs.sensor[cfgIdx].address/1000))
-            return false;
-        if (getModbus16Bit(inputs, modbus,cfgIdx))
-            return true;
-        break;
-    case PORT_MODBUS_32:
-        if (!bindModbus(inputs, inputs.sensor[cfgIdx].address/1000))
-            return false;
-        if (getModbus32Bit(inputs, modbus,cfgIdx))
-            return true;
-        break;
+    case PORT_M701: case PORT_M702: case PORT_PZEM:
+    case PORT_MODBUS_16: case PORT_MODBUS_32:
+        return readModbusSensor(inputs, cfgIdx);
     case PORT_BME280_I2C0: case PORT_BME280_I2C1:
     case PORT_BMP280_I2C0: case PORT_BMP280_I2C1:
     case PORT_SI7021_I2C0: case PORT_SI7021_I2C1:

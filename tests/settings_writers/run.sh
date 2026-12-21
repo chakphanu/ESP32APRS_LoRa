@@ -9,8 +9,7 @@ import sys
 
 out = Path(sys.argv[1])
 gnss = Path("../../src/gnss/task.cpp").read_text()
-(out / "gnss.inc").write_text(gnss[gnss.index("void gnssPrepareUart()"):
-                                   gnss.index("void GPS_INIT()")])
+(out / "gnss.inc").write_text(gnss[gnss.index("unsigned long gnssTimeInterval"):])
 weather = Path("../../src/sensors/weather.cpp").read_text()
 # Keep all formatter helpers and shared state; omit the unrelated CSV ingress.
 (out / "weather.inc").write_text(weather[weather.index("WeatherData weather;"):
@@ -20,7 +19,11 @@ report = Path("../../src/aprs/weather_report.cpp").read_text()
 (out / "weather_report.inc").write_text(report[report.index("String wx_report("):])
 PY
 if [ "$#" -eq 0 ]; then
-    set -- wire uart_contention wx_contention uart_interleaving wx_interleaving no_mutex
+    set -- wire uart_contention wx_contention uart_interleaving wx_interleaving no_mutex \
+        gnss_failure gnss_commands gnss_burst gnss_start_race gnss_role_edit \
+        gnss_tcp_transition gnss_full_line gnss_effective_baud gnss_tnc_mode_edit \
+        gnss_start_begin_race gnss_start_no_mutex_race gnss_start_channel_begin \
+        gnss_start_channel_create gnss_start_channel_command gnss_start_continuous
 fi
 for uart in 2 3; do
     ppp=""

@@ -7,9 +7,10 @@
 #include "aprs/history.h"
 #include "aprs/packet_type.h"
 #include "aprs/telemetry_owner.h"
+#include "board/bus_pins.h"
 #include "bus/serial_target.h"
+#include "bus/uart.h"
 #include "config_persistence.h"
-#include "gnss/task.h"
 #include "handleATCommand.h"
 #include "main.h"
 #include "network/aprs_is.h"
@@ -31,21 +32,27 @@ static void acceptExternalTncPacket(const char *call, const char *line, size_t l
         status.rf2inet++;
 }
 
-static bool sameLocalPort(int a, int b)
-{
-    return fw::bus::sameLocalPort(a, b, fw::bus::kSerialTarget);
-}
-
 enum class PowerQueryRoute { Drop, LegacyAt, Local };
 
-static PowerQueryRoute powerQueryRoute(uint8_t channel)
+static PowerQueryRoute powerQueryRoute(fw::bus::SerialEndpoint endpoint)
 {
-    // The configuration may have changed while waiting for the line.
-    const fw::settings::Read read;
-    if (!read || !sameLocalPort(channel, config.at_cmd_uart))
+    // Preserve the diagnostic's fail-closed check while settings are being edited.
+    fw::settings::SerialSettings selected;
+    {
+        const fw::settings::Read read;
+        if (!read)
+            return PowerQueryRoute::Drop;
+        selected = fw::settings::serialSettings();
+    }
+    if (fw::bus::resolveSerialRoute(fw::bus::SerialRole::At, selected.atChannel,
+                                    fw::bus::kSerialTarget) != endpoint)
         return PowerQueryRoute::Drop;
-    if (config.ext_tnc_enable && config.ext_tnc_mode > 0 && config.ext_tnc_mode < 5 &&
-        sameLocalPort(channel, config.ext_tnc_channel))
+    const auto at = fw::bus::serialPort(selected, fw::bus::SerialRole::At, fw::bus::UartDirection::RxTx);
+    if (!at || at.endpoint != endpoint)
+        return PowerQueryRoute::Drop;
+    if (selected.tncEnabled && selected.tncMode > 0 && selected.tncMode < 5 &&
+        fw::bus::resolveSerialRoute(fw::bus::SerialRole::Tnc, selected.tncChannel,
+                                    fw::bus::kSerialTarget) == endpoint)
         return PowerQueryRoute::LegacyAt;
     return PowerQueryRoute::Local;
 }
@@ -66,7 +73,7 @@ static void printPowerStatus(Stream &port)
     }
 }
 
-static void serviceLocalAt(Stream &port, uint8_t channel)
+static void serviceLocalAt(Stream &port, fw::bus::SerialEndpoint endpoint)
 {
     if (!port.available())
         return;
@@ -76,7 +83,7 @@ static void serviceLocalAt(Stream &port, uint8_t channel)
     if (cmd.length() == sizeof(query) - 1 &&
         std::memcmp(cmd.c_str(), query, sizeof(query) - 1) == 0)
     {
-        switch (powerQueryRoute(channel))
+        switch (powerQueryRoute(endpoint))
         {
         case PowerQueryRoute::Drop:
             return;
@@ -97,153 +104,45 @@ void taskSerial(void *pvParameters)
 {
     static KissParser serialKiss;
     String raw;
-    int c;
+    auto kissEndpoint = fw::bus::SerialEndpoint::Disabled;
     log_d("Serial task Init");
-    nmea_idx = 0;
-    if (config.ext_tnc_enable)
-    {
-        if (config.ext_tnc_channel == 1)
-        {
-
-#if ARDUINO_USB_MODE
-            Serial.setTimeout(10);
-#endif
-        }
-        else if (config.ext_tnc_channel == 2)
-        {
-            Serial1.setTimeout(10);
-        }
-        else if (config.ext_tnc_channel == 3)
-        {
-            // Serial2.setTimeout(10);
-        }
-    }
-    if (config.wx_en)
-    {
-        //         if (config.wx_channel == 1)
-        //         {
-        // #if ARDUINO_USB_CDC_ON_BOOT
-        //             Serial0.setTimeout(10);
-        // #else
-        //             Serial.setTimeout(10);
-        // #endif
-        //         }
-        //         else if (config.wx_channel == 2)
-        //         {
-        //             Serial1.setTimeout(10);
-        //         }
-        //         else if (config.wx_channel == 3)
-        //         {
-        //             // Serial2.setTimeout(10);
-        //         }
-    }
+    fw::bus::initializeTerminalTimeout(fw::settings::serialSettings());
     for (;;)
     {
         timerSerial = micros() - timerSerial_old;
         vTaskDelay(10 / portTICK_PERIOD_MS);
         timerSerial_old = micros();
 
-        if (config.wx_en)
+        const auto selected = fw::settings::serialSettings();
+        fw::bus::SerialPort tnc;
+        if (selected.tncEnabled && selected.tncMode >= 1 && selected.tncMode <= 3)
+            tnc = fw::bus::serialPort(selected, fw::bus::SerialRole::Tnc, fw::bus::UartDirection::Rx);
+        const auto currentKiss = tnc && selected.tncMode == 1
+                                     ? tnc.endpoint : fw::bus::SerialEndpoint::Disabled;
+        if (currentKiss != kissEndpoint)
         {
-            //             if (config.wx_channel > 0 && config.wx_channel < 4)
-            //             {
-            //                 String wx = "";
-            //                 if (config.wx_channel == 1)
-            //                 {
-            // #if ARDUINO_USB_CDC_ON_BOOT
-            //                     wx = Serial.readString();
-            // #else
-            //                     wx = Serial.readString();
-            // #endif
-            //                 }
-            //                 else if (config.wx_channel == 2)
-            //                 {
-            //                     wx = Serial1.readString();
-            //                 }
-            //                 else if (config.wx_channel == 3)
-            //                 {
-            //                     // wx = Serial2.readString();
-            //                 }
-            //                 // if (wx!="")
-            //                 //{
-            //                 // while (SerialWX->available())
-            //                 //{
-            //                 // String wx = SerialWX->readString();
-            //                 if (wx != "" && wx.indexOf("DATA:") >= 0)
-            //                 {
-            //                     log_d("WX Raw >> %d", wx.c_str());
-            //                     getCSV2Wx(wx);
-            //                 }
-            //                 //}
-            //                 //}
-            //             }
-            // else if(config.wx_channel == 4){
-            //     bool result=getM702Modbus(modbus);
-            // }
+            serialKiss.discardPartialFrame();
+            kissEndpoint = currentKiss;
         }
 
-        if (config.ext_tnc_enable && (config.ext_tnc_mode > 0 && config.ext_tnc_mode < 5))
+        if (tnc)
         {
-            if (config.ext_tnc_mode == 1)
+            Stream &port = *tnc.stream;
+            if (selected.tncMode == 1)
             { // KISS
-                // KISS MODE
-                do
+                while (port.available())
                 {
-                    c = -1;
-                    if (config.ext_tnc_channel == 1)
-                    {
-                        if (Serial0.available())
-                            c = Serial0.read();
-                    }
-                    else if (config.ext_tnc_channel == 2)
-                    {
-                        if (Serial1.available())
-                            c = Serial1.read();
-                    }
-#if SOC_UART_NUM > 2
-                    else if (config.ext_tnc_channel == 3)
-                    {
-                        if (Serial2.available())
-                            c = Serial2.read();
-                    }
-#endif
-                    else if (config.ext_tnc_channel == 4)
-                    {
-                        if (Serial.available())
-                            c = Serial.read();
-                    }
-
-                    if (c > -1)
-                        serialKiss.feed((uint8_t)c);
-                    else
+                    const int c = port.read();
+                    if (c < 0)
                         break;
-                } while (c > -1);
+                    serialKiss.feed(static_cast<uint8_t>(c));
+                }
             }
-            else if (config.ext_tnc_mode == 2)
+            else if (selected.tncMode == 2)
             { // TNC2RAW
                 raw.clear();
-                if (config.ext_tnc_channel == 1)
-                {
-                    if (Serial0.available())
-                        raw = Serial0.readStringUntil(0x0D);
-                }
-                else if (config.ext_tnc_channel == 2)
-                {
-                    if (Serial1.available())
-                        raw = Serial1.readStringUntil(0x0D);
-                }
-#if SOC_UART_NUM > 2
-                else if (config.ext_tnc_channel == 3)
-                {
-                    if (Serial2.available())
-                        raw = Serial2.readStringUntil(0x0D);
-                }
-#endif
-                else if (config.ext_tnc_channel == 4)
-                {
-                    if (Serial.available())
-                        raw = Serial.readStringUntil(0x0D);
-                }
+                if (port.available())
+                    raw = port.readStringUntil(0x0D);
 
                 log_d("Ext TNC2RAW RX:%s", raw.c_str());
                 String src_call = raw.substring(0, raw.indexOf('>'));
@@ -252,31 +151,11 @@ void taskSerial(void *pvParameters)
                     acceptExternalTncPacket(src_call.c_str(), raw.c_str(), raw.length());
                 }
             }
-            else if (config.ext_tnc_mode == 3)
+            else if (selected.tncMode == 3)
             { // YAESU FTM-350,FTM-400
                 String info = "";
-                if (config.ext_tnc_channel == 1)
-                {
-                    if (Serial0.available())
-                        info = Serial0.readStringUntil(0x0D);
-                }
-                else if (config.ext_tnc_channel == 2)
-                {
-                    if (Serial1.available())
-                        info = Serial1.readStringUntil(0x0D);
-                }
-#if SOC_UART_NUM > 2
-                else if (config.ext_tnc_channel == 3)
-                {
-                    if (Serial2.available())
-                        info = Serial2.readStringUntil(0x0D);
-                }
-#endif
-                else if (config.ext_tnc_channel == 4)
-                {
-                    if (Serial.available())
-                        info = Serial.readStringUntil(0x0D);
-                }
+                if (port.available())
+                    info = port.readStringUntil(0x0D);
 
                 //  log_d("Ext Yaesu Packet >> %s",info.c_str());
                 int ed = info.indexOf(" [");
@@ -320,48 +199,27 @@ void taskSerial(void *pvParameters)
                     }
                 }
             }
-            //}
         }
 
-        if (config.at_cmd_uart > 0)
+        // TNC may have waited for a line. Read the current route for the next command.
+        const auto atSettings = fw::settings::serialSettings();
+        if (atSettings.atChannel > 0)
         {
-            if (config.at_cmd_uart == 1)
-                serviceLocalAt(Serial0, 1);
-            else if (config.at_cmd_uart == 2)
-                serviceLocalAt(Serial1, 2);
-#if SOC_UART_NUM > 2
-            else if (config.at_cmd_uart == 3)
-                serviceLocalAt(Serial2, 3);
-#endif
-            else if (config.at_cmd_uart == 4)
-                serviceLocalAt(Serial, 4);
+            const auto at = fw::bus::serialPort(atSettings, fw::bus::SerialRole::At, fw::bus::UartDirection::RxTx);
+            if (at)
+                serviceLocalAt(*at.stream, at.endpoint);
         }
     }
 }
 
 void initUarts()
 {
-#if ARDUINO_USB_CDC_ON_BOOT
-    Serial.begin(115200);
+    const auto selected = fw::settings::serialSettings();
+#ifdef PPPOS
+    const fw::bus::PppWiring wiring{config.ppp_rx_gpio, config.ppp_tx_gpio, config.ppp_rst_gpio,
+                                   static_cast<uint32_t>(config.ppp_serial_baudrate)};
+#else
+    const fw::bus::PppWiring wiring{};
 #endif
-    if (config.uart0_enable)
-    {
-        pinMode(config.uart0_rx_gpio, INPUT_PULLUP); // Set RX pin to INPUT_PULLUP
-        pinMode(config.uart0_tx_gpio, OUTPUT);       // Set TX pin to OUTPUT
-        Serial0.begin(config.uart0_baudrate, SERIAL_8N1, config.uart0_rx_gpio, config.uart0_tx_gpio);
-    }
-    if (config.uart1_enable)
-    {
-        pinMode(config.uart1_rx_gpio, INPUT_PULLUP); // Set RX pin to INPUT_PULLUP
-        pinMode(config.uart1_tx_gpio, OUTPUT);       // Set TX pin to OUTPUT
-        Serial1.begin(config.uart1_baudrate, SERIAL_8N1, config.uart1_rx_gpio, config.uart1_tx_gpio);
-    }
-#if SOC_UART_NUM > 2
-    if (config.uart2_enable)
-    {
-        pinMode(config.uart2_rx_gpio, INPUT_PULLUP); // Set RX pin to INPUT_PULLUP
-        pinMode(config.uart2_tx_gpio, OUTPUT);       // Set TX pin to OUTPUT
-        Serial2.begin(config.uart2_baudrate, SERIAL_8N1, config.uart2_rx_gpio, config.uart2_tx_gpio);
-    }
-#endif
+    fw::bus::initializeUarts(selected, fw::board::reservedSerialPins(), wiring);
 }

@@ -14,6 +14,7 @@
 #include "network/mqtt.h"
 #include "reports.h"
 #include "rx_internal.h"
+#include "serial_mirror.h"
 #include "sensor.h"
 #include "storage/log.h"
 #include "telemetry_internal.h"
@@ -421,89 +422,40 @@ void taskAPRS(void *pvParameters)
             const bool hasTnc2 = packet2Raw(tnc2, incomingPacket) > 0;
             newIGatePkg = true;
             newDigiPkg = true;
-            if (config.ext_tnc_enable)
             {
-                if (config.ext_tnc_channel > 0 && config.ext_tnc_channel < 5)
-                {
-                    if (config.ext_tnc_mode == 1)
-                    {
-                        // KISS MODE
-                        uint8_t pkg[KISS_MAX_PACKET_LEN];
-                        const size_t sz = kiss_wrapper(pkg, inPkg.body);
-                        if (config.ext_tnc_channel == 1)
-                        {
-                            Serial0.write(pkg, sz);
-                        }
-                        else if (config.ext_tnc_channel == 2)
-                        {
-                            Serial1.write(pkg, sz);
-                        }
-#if SOC_UART_NUM > 2
-                        else if (config.ext_tnc_channel == 3)
-                        {
-                            Serial2.write(pkg, sz);
-                        }
-#endif
-                        else if (config.ext_tnc_channel == 4)
-                        {
-                            Serial.write(pkg, sz);
-                        }
-                    }
-                    else if (hasTnc2 && config.ext_tnc_mode == 2)
-                    {
-                        // TNC2
-                        if (config.ext_tnc_channel == 1)
-                        {
-                            Serial0.println(tnc2);
-                        }
-                        else if (config.ext_tnc_channel == 2)
-                        {
-                            Serial1.println(tnc2);
-                        }
-#if SOC_UART_NUM > 2
-                        else if (config.ext_tnc_channel == 3)
-                        {
-                            Serial2.println(tnc2);
-                        }
-#endif
-                        else if (config.ext_tnc_channel == 4)
-                        {
-                            Serial.println(tnc2);
-                        }
-                    }
-                }
-            }
+                uint8_t pkg[KISS_MAX_PACKET_LEN];
+                mirrorExternalTnc(pkg, inPkg.body, tnc2, hasTnc2);
 #ifdef BLUETOOTH
-            if (config.bt_master)
-            { // Output TNC2RAW to BT Serial
-              // SerialBT.println(tnc2);
-                if (hasTnc2 && (config.bt_mode == 1 || config.bt_mode == 3))
-                {
-                    const auto *bytes = reinterpret_cast<const uint8_t *>(tnc2.c_str());
-#if defined(CONFIG_IDF_TARGET_ESP32) && !defined(CONFIG_IDF_TARGET_ESP32C6)
-                    SerialBT.write(bytes, tnc2.length());
-#else
-                    if (NuSerial.isConnected())
+                if (config.bt_master)
+                { // Output TNC2RAW to BT Serial
+                  // SerialBT.println(tnc2);
+                    if (hasTnc2 && (config.bt_mode == 1 || config.bt_mode == 3))
                     {
-                        NuSerial.write(bytes, tnc2.length());
-                    }
-#endif
-                }
-                else if (config.bt_mode == 2)
-                { // KISS
-                    uint8_t pkg[KISS_MAX_PACKET_LEN];
-                    const size_t sz = kiss_wrapper(pkg, inPkg.body);
+                        const auto *bytes = reinterpret_cast<const uint8_t *>(tnc2.c_str());
 #if defined(CONFIG_IDF_TARGET_ESP32) && !defined(CONFIG_IDF_TARGET_ESP32C6)
-                    SerialBT.write(pkg, sz);
+                        SerialBT.write(bytes, tnc2.length());
 #else
-                    if (NuSerial.isConnected())
-                    {
-                        NuSerial.write(pkg, sz);
-                    }
+                        if (NuSerial.isConnected())
+                        {
+                            NuSerial.write(bytes, tnc2.length());
+                        }
 #endif
+                    }
+                    else if (config.bt_mode == 2)
+                    { // KISS
+                        const size_t sz = kiss_wrapper(pkg, inPkg.body);
+#if defined(CONFIG_IDF_TARGET_ESP32) && !defined(CONFIG_IDF_TARGET_ESP32C6)
+                        SerialBT.write(pkg, sz);
+#else
+                        if (NuSerial.isConnected())
+                        {
+                            NuSerial.write(pkg, sz);
+                        }
+#endif
+                    }
                 }
+#endif
             }
-#endif
 
 #ifdef MQTT
             if (hasTnc2 && config.en_mqtt && clientMQTT.connected() && (config.mqtt_topic_flag & MQTT_TOPIC_TNC))

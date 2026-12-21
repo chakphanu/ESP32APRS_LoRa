@@ -6,7 +6,6 @@ class TinyGPSPlus;
 extern TinyGPSPlus gps;
 
 extern unsigned long timerGPS;
-extern int nmea_idx;
 
 void taskGPS(void *pvParameters);
 // Creates the GNSS reader task on demand (setup and when enabled from the web UI).

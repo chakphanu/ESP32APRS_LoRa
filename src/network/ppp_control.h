@@ -3,6 +3,22 @@
 #include "network/ppp.h"
 
 #ifdef PPPOS
-extern long int pppTimeout;
-void PPPOS_Start();
+// The event callback may defer the normal disconnected retry.
+void deferPppRestart(uint32_t delayMs);
+
+// The network task owns each attempt and the pending busy-settings retry.
+class PppRestart
+{
+public:
+    void request(int16_t controller);
+    void service();
+
+private:
+    uint32_t pendingSince_ = 0;
+    int16_t pendingController_ = -1;
+};
+
+// False means the settings lock was busy. Every other outcome consumes
+// the request, including disabled settings, a changed controller or cooldown.
+bool PPPOS_Start(int16_t expectedController);
 #endif

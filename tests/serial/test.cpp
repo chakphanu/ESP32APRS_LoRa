@@ -1,5 +1,6 @@
 #include <cassert>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -9,16 +10,20 @@
 #include "aprs/history.h"
 #include "aprs/packet_type.h"
 #include "commands/serial.h"
+#include "board/bus_pins.h"
+#include "bus/serial_target.h"
+#include "bus/uart.h"
 #include "main.h"
 #include "network/aprs_is.h"
 #include "stdlib_noniso.h"
 #include "config_persistence.h"
+#include "serial_mirror.h"
 
 MockSerial Serial0, Serial1;
 #if ARDUINO_USB_CDC_ON_BOOT
 MockSerial Serial;
 #endif
-#if SOC_UART_NUM > 2
+#if SOC_UART_HP_NUM > 2 || (SOC_UART_NUM > 2 && ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(3, 3, 6))
 MockSerial Serial2;
 #endif
 
@@ -28,6 +33,8 @@ unsigned long timerSerial;
 int nmea_idx;
 bool settingsHeld = false;
 void (*onLineEnd)() = nullptr;
+void (*onReadByte)() = nullptr;
+void (*onWriteBytes)() = nullptr;
 
 // ESP32's C library supplies these on the device.
 extern "C" char *itoa(int value, char *out, int base)
@@ -56,6 +63,8 @@ struct Step
     bool settingsAvailable = true;
     void (*onRead)() = nullptr;
     fw::power::Snapshot snapshot = initialSnapshot;
+    void (*before)() = nullptr;
+    void (*onByte)() = nullptr;
 };
 
 struct StopTask {};
@@ -65,7 +74,18 @@ size_t iteration;
 MockSerial *atPort;
 std::vector<std::string> events;
 std::vector<std::string> logs;
-std::string kissBytes;
+std::vector<std::string> decodedBodies;
+fw::settings::SerialSettings published;
+using fw::bus::SerialEndpoint;
+using fw::bus::SerialStatus;
+using fw::bus::SerialRole;
+using fw::bus::UartDirection;
+SerialStatus portStatus[static_cast<int>(SerialEndpoint::Tcp) + 1];
+unsigned permissions;
+unsigned initializationCalls;
+fw::bus::PppWiring initialWiring;
+uint64_t initialPins;
+unsigned timeoutCalls;
 bool settingsAvailable = true;
 unsigned settingsReads;
 unsigned snapshotReads;
@@ -76,7 +96,7 @@ MockSerial *portFor(int channel)
     {
     case 1: return &Serial0;
     case 2: return &Serial1;
-#if SOC_UART_NUM > 2
+#if SOC_UART_HP_NUM > 2 || (SOC_UART_NUM > 2 && ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(3, 3, 6))
     case 3: return &Serial2;
 #endif
     case 4: return &Serial;
@@ -86,12 +106,19 @@ MockSerial *portFor(int channel)
 
 void run(int mode, int channel, const std::vector<Step> &input,
          const std::vector<std::string> &expected, unsigned sent,
-         bool at = false, int atChannel = -1, bool extEnabled = true)
+         bool at = false, int atChannel = -1, bool extEnabled = true,
+         void (*beforeStart)() = nullptr)
 {
     config.ext_tnc_enable = (!at || atChannel >= 0) && extEnabled;
     config.ext_tnc_mode = mode;
     config.ext_tnc_channel = channel;
     config.at_cmd_uart = atChannel >= 0 ? atChannel : (at ? channel : 0);
+    config.uart0_enable = config.uart1_enable = config.uart2_enable = true;
+    for (auto &entry : portStatus)
+        entry = SerialStatus::Ready;
+    if (beforeStart)
+        beforeStart();
+    fw::settings::publishSerialSettings();
     atPort = portFor(config.at_cmd_uart);
     inputPort = portFor(channel);
     // Feed an unrelated UART if this target has no configured UART.
@@ -102,6 +129,8 @@ void run(int mode, int channel, const std::vector<Step> &input,
         {
             port->input.clear();
             port->output.clear();
+            port->consumed.clear();
+            port->setTimeout(1000);
             port->bulkWrites = 0;
         }
 
@@ -109,7 +138,11 @@ void run(int mode, int channel, const std::vector<Step> &input,
     iteration = 0;
     events.clear();
     logs.clear();
-    kissBytes.clear();
+    decodedBodies.clear();
+    permissions = timeoutCalls = 0;
+    settingsAvailable = true;
+    onReadByte = nullptr;
+    onWriteBytes = nullptr;
     settingsReads = snapshotReads = 0;
     onLineEnd = nullptr;
     assert(!settingsHeld);
@@ -124,7 +157,8 @@ void run(int mode, int channel, const std::vector<Step> &input,
     {
     }
 
-    assert(nmea_idx == 0);
+    assert(nmea_idx == 123);
+    assert(timeoutCalls == 1);
     assert(status.rf2inet == 7 + sent);
     if (events != expected)
     {
@@ -158,7 +192,17 @@ void vTaskDelay(unsigned long ticks)
     config.rf2inet = step.rf2inet;
     settingsAvailable = step.settingsAvailable;
     currentSnapshot = step.snapshot;
-    onLineEnd = step.onRead;
+    if (step.before)
+        step.before();
+    fw::settings::publishSerialSettings();
+    onLineEnd = step.onRead ? +[] {
+        (*steps)[iteration - 1].onRead();
+        fw::settings::publishSerialSettings();
+    } : nullptr;
+    onReadByte = step.onByte ? +[] {
+        (*steps)[iteration - 1].onByte();
+        fw::settings::publishSerialSettings();
+    } : nullptr;
     inputPort->input += step.input;
     if (atPort)
         atPort->input += step.atInput;
@@ -197,10 +241,74 @@ bool aprsWriteLine(const char *data, size_t len)
     return (*steps)[iteration - 1].writeResult;
 }
 
-void KissParser::feed(uint8_t byte)
+void aprs_msg_callback(const AX25FrameView &) {}
+
+void ax25_decode_body(const uint8_t *bytes, size_t length, ax25_callback_t)
 {
-    kissBytes += static_cast<char>(byte);
+    decodedBodies.emplace_back(reinterpret_cast<const char *>(bytes), length);
 }
+
+fw::settings::SerialSettings fw::settings::serialSettings()
+{
+    return published;
+}
+
+void fw::settings::publishSerialSettings()
+{
+    published.uart[0] = {static_cast<uint32_t>(config.uart0_baudrate), config.uart0_rx_gpio, config.uart0_tx_gpio, config.uart0_enable};
+    published.uart[1] = {static_cast<uint32_t>(config.uart1_baudrate), config.uart1_rx_gpio, config.uart1_tx_gpio, config.uart1_enable};
+    published.uart[2] = {static_cast<uint32_t>(config.uart2_baudrate), config.uart2_rx_gpio, config.uart2_tx_gpio, config.uart2_enable};
+    published.tncEnabled = config.ext_tnc_enable;
+    published.tncMode = config.ext_tnc_mode;
+    published.tncChannel = config.ext_tnc_channel;
+    published.atChannel = config.at_cmd_uart;
+}
+
+fw::bus::SerialPort fw::bus::serialPort(const fw::settings::SerialSettings &s, SerialRole role, UartDirection direction)
+{
+    assert(!settingsHeld);
+    ++permissions;
+    assert(role == SerialRole::At || role == SerialRole::Tnc);
+    int channel = s.atChannel;
+    if (role == SerialRole::Tnc)
+    {
+        assert(direction == UartDirection::Rx || direction == UartDirection::Tx);
+        channel = s.tncEnabled && s.tncMode >= 1 && s.tncMode <= (direction == UartDirection::Rx ? 3 : 2)
+                      ? s.tncChannel : 0;
+    }
+    else
+        assert(direction == UartDirection::RxTx);
+    const auto endpoint = resolveSerialRoute(role, channel, kSerialTarget);
+    auto *port = portFor(channel);
+    const auto status = portStatus[static_cast<int>(endpoint)];
+    return {status == SerialStatus::Ready ? port : nullptr, endpoint, status};
+}
+
+void fw::bus::initializeUarts(const fw::settings::SerialSettings &s, uint64_t pins, PppWiring wiring)
+{
+    ++initializationCalls;
+    initialPins = pins;
+    initialWiring = wiring;
+    assert(s.tncChannel == published.tncChannel && s.atChannel == published.atChannel);
+}
+
+uint64_t fw::board::reservedSerialPins() { return uint64_t{1} << 42; }
+
+void fw::bus::initializeTerminalTimeout(const fw::settings::SerialSettings &s)
+{
+    assert(!settingsHeld);
+    ++timeoutCalls;
+    assert(s.tncChannel == published.tncChannel && s.tncEnabled == published.tncEnabled);
+    // Model the HAL's permission result. Actual timeout admission belongs to
+    // the UART owner fixture.
+    if (!s.tncEnabled)
+        return;
+    int channel = s.tncChannel == 2 ? 2 : (s.tncChannel == 1 && ARDUINO_USB_MODE ? 4 : 0);
+    const auto endpoint = resolveSerialRoute(SerialRole::Tnc, channel, kSerialTarget);
+    if (auto *port = portFor(channel); port && portStatus[static_cast<int>(endpoint)] == SerialStatus::Ready)
+        port->setTimeout(10);
+}
+
 
 fw::settings::Read::Read() : held(settingsAvailable)
 {
@@ -226,6 +334,12 @@ String handleATCommand(String cmd)
 {
     assert(!settingsHeld);
     events.push_back("AT:" + std::string(cmd.c_str()));
+    if (cmd == "AT+SWITCH")
+    {
+        config.at_cmd_uart = 2;
+        config.ext_tnc_enable = false;
+        fw::settings::publishSerialSettings();
+    }
     return "OK";
 }
 
@@ -375,7 +489,7 @@ static void powerDiagnostic(int channel)
         {
             run(0, channel, {{line}}, {}, 0, true, channel, enabled);
             checkOutput(channel, response + "\r\n");
-            assert(kissBytes.empty());
+            assert(decodedBodies.empty());
             assert(settingsReads == 1 && snapshotReads == 1);
             assert(inputPort->bulkWrites == 1);
             for (const auto &log : logs)
@@ -421,7 +535,7 @@ static void powerDiagnostic(int channel)
                 checkOutput(channel, "");
                 assert(inputPort->input.empty());
                 if (mode == 1)
-                    assert(kissBytes == query + "\r");
+                    assert(inputPort->consumed == query + "\r");
             }
             run(2, channel, {{packet + "\r" + query + "\n"}},
                 {historyEvent("N0CALL", FILTER_STATUS, packet), "write:" + packet, "AT:" + query},
@@ -508,8 +622,243 @@ static void revalidateDiagnostic()
     assert(settingsReads == 0 && snapshotReads == 0);
 }
 
+static void permissionDenial()
+{
+    for (auto denied : {SerialStatus::Disabled, SerialStatus::Unsupported, SerialStatus::Conflict,
+                        SerialStatus::PendingReboot, SerialStatus::NotReady, SerialStatus::InvalidProfile,
+                        SerialStatus::DirectionUnavailable})
+    {
+        Step denyTnc{"N0CALL>APRS:>Ready\r"};
+        Step denyAt{"AT+TEST\n"};
+        static SerialStatus deniedStatus;
+        deniedStatus = denied;
+        denyTnc.before = denyAt.before = +[] {
+            portStatus[static_cast<int>(SerialEndpoint::Uart0)] = deniedStatus;
+        };
+        run(2, 1, {denyTnc}, {}, 0);
+        assert(inputPort->input == denyTnc.input);
+        run(0, 1, {denyAt}, {}, 0, true);
+        assert(inputPort->input == denyAt.input);
+        checkOutput(1, "");
+    }
+
+    // The special query checks both freshness and owner permission again.
+    run(0, 1, {{"AT+POWERFSM?\n", true, 0, true, "", true, +[] {
+        portStatus[static_cast<int>(SerialEndpoint::Uart0)] = SerialStatus::PendingReboot;
+    }}}, {}, 0, true);
+    checkOutput(1, "");
+    assert(settingsReads == 1 && snapshotReads == 0);
+
+    // Ordinary AT replies follow the original stream when the command edits settings.
+    run(0, 1, {{"AT+SWITCH\n"}}, {"AT:AT+SWITCH"}, 0, true, 1);
+    checkOutput(1, "OK\r\n");
+
+    Step disableTnc{"AT+TEST\n"};
+    disableTnc.before = +[] { config.ext_tnc_enable = false; };
+    run(1, 1, {disableTnc}, {"AT:AT+TEST"}, 0, true, 1);
+    checkOutput(1, "OK\r\n");
+    run(4, 1, {{"AT+POWERFSM?\n"}}, {"AT:AT+POWERFSM?"}, 0, true, 1);
+    checkOutput(1, "OK\r\n");
+}
+
+static void partialKiss()
+{
+    KissParser parser;
+    parser.preambleMs = 123;
+    parser.tailMs = 456;
+    parser.slotTimeMs = 789;
+    parser.persistence = 42;
+    parser.feed(FEND);
+    parser.feed(CMD_DATA);
+    parser.feed(FESC);
+    parser.discardPartialFrame();
+    assert(parser.preambleMs == 123 && parser.tailMs == 456 && parser.slotTimeMs == 789 && parser.persistence == 42);
+
+    const std::string prefix("\xc0\0A\xdb", 4);
+    const std::string suffix("\xdc\xc0", 2);
+    const std::string fresh("\xc0\0B\xc0", 4);
+
+    run(1, 1, {{prefix}, {suffix}}, {}, 0);
+    assert(decodedBodies == std::vector<std::string>{std::string("A\xc0", 2)});
+    assert(permissions == 2);
+
+    Step switched{""};
+    switched.before = +[] {
+        config.ext_tnc_channel = 2;
+        Serial1.input = std::string("\xdc\xc0\xc0\0B\xc0", 6);
+    };
+    run(1, 1, {{prefix}, switched}, {}, 0);
+    assert(decodedBodies == std::vector<std::string>{"B"});
+    assert(Serial1.input.empty());
+
+    // Switching mode or losing permission discards partial KISS state, even
+    // when the physical endpoint is the same when reception resumes.
+    for (bool modeChange : {false, true})
+    {
+        Step stop{""};
+        Step resume{suffix + fresh};
+        if (modeChange)
+        {
+            stop.input = "mode 4 leaves input queued";
+            stop.before = +[] { config.ext_tnc_mode = 4; };
+            resume.before = +[] {
+                assert(Serial0.input == "mode 4 leaves input queued");
+                config.ext_tnc_mode = 1;
+            };
+        }
+        else
+        {
+            stop.before = +[] { portStatus[static_cast<int>(SerialEndpoint::Uart0)] = SerialStatus::Conflict; };
+            resume.before = +[] { portStatus[static_cast<int>(SerialEndpoint::Uart0)] = SerialStatus::Ready; };
+        }
+        run(1, 1, {{prefix}, stop, resume}, {}, 0);
+        assert(decodedBodies == std::vector<std::string>{"B"});
+    }
+
+    // A channel 1/4 edit only invalidates a frame when the endpoint changes.
+    Step alias{""};
+    alias.before = +[] {
+        config.ext_tnc_channel = 4;
+        Serial.input = std::string("\xdc\xc0", 2);
+    };
+    run(1, 1, {{prefix}, alias}, {}, 0);
+#if ARDUINO_USB_CDC_ON_BOOT
+    assert(decodedBodies.empty());
+#else
+    assert(decodedBodies == std::vector<std::string>{std::string("A\xc0", 2)});
+#endif
+
+    // An edit in the middle of a burst does not split the burst or switch its stream.
+    Step midBurst{fresh};
+    midBurst.onByte = +[] { config.ext_tnc_channel = 2; Serial1.input = "queued"; };
+    run(1, 1, {midBurst}, {}, 0);
+    assert(decodedBodies == std::vector<std::string>{"B"});
+    assert(Serial1.input == "queued" && Serial0.input.empty());
+    assert(permissions == 1);
+
+    // A fresh task must not inherit a partial frame from the previous task.
+    run(1, 1, {{prefix}}, {}, 0);
+    run(1, 1, {{suffix + fresh}}, {}, 0);
+    assert(decodedBodies == std::vector<std::string>{"B"});
+}
+
+static void checkInitialization()
+{
+    config.ext_tnc_enable = true;
+    config.ext_tnc_channel = 2;
+    config.at_cmd_uart = 1;
+#ifdef PPPOS
+    config.ppp_rx_gpio = 6;
+    config.ppp_tx_gpio = 7;
+    config.ppp_rst_gpio = 8;
+    config.ppp_serial_baudrate = 921600;
+#endif
+    fw::settings::publishSerialSettings();
+    initUarts();
+    assert(initializationCalls == 1 && initialPins == (uint64_t{1} << 42));
+#ifdef PPPOS
+    assert(initialWiring.rx == 6 && initialWiring.tx == 7 && initialWiring.reset == 8 && initialWiring.baud == 921600);
+#else
+    assert(initialWiring.rx == -1 && initialWiring.tx == -1 && initialWiring.reset == -1 && initialWiring.baud == 0);
+#endif
+    for (int channel = 1; channel <= 4; ++channel)
+    {
+        run(4, channel, {{""}}, {}, 0);
+        assert(Serial1.getTimeout() == (channel == 2 ? 10 : 1000));
+        assert(Serial.getTimeout() == (channel == 1 && ARDUINO_USB_MODE ? 10 : 1000));
+        if (ARDUINO_USB_CDC_ON_BOOT)
+            assert(Serial0.getTimeout() == 1000);
+    }
+    run(1, 2, {{""}}, {}, 0, false, -1, true, +[] {
+        portStatus[static_cast<int>(SerialEndpoint::Uart1)] = SerialStatus::Conflict;
+    });
+    assert(Serial1.getTimeout() == 1000);
+}
+
+static void mirrorFrames()
+{
+    uint8_t pkg[KISS_MAX_PACKET_LEN];
+    AX25Body body{};
+    body.length = 3;
+    body.data[0] = 0xC0;
+    body.data[1] = 0xDB;
+    body.data[2] = 0x00;
+    const std::string kiss("\xc0\0\xdb\xdc\xdb\xdd\0\xc0", 8);
+    const String text = "N0CALL>APRS:>Ready";
+    for (int channel = 0; channel <= 5; ++channel)
+    {
+        for (int mode = 0; mode <= 5; ++mode)
+        {
+            for (bool enabled : {false, true})
+            {
+                run(0, 1, {}, {}, 0); // Clear virtual ports and permissions.
+                config.ext_tnc_enable = enabled;
+                config.ext_tnc_channel = channel;
+                config.ext_tnc_mode = mode;
+                fw::settings::publishSerialSettings();
+                const auto canSend = enabled && portFor(channel) && (mode == 1 || mode == 2);
+                mirrorExternalTnc(pkg, body, text, true);
+                checkOutput(canSend ? channel : 0, canSend ? (mode == 1 ? kiss : "N0CALL>APRS:>Ready\r\n") : "");
+            }
+        }
+    }
+    run(0, 1, {}, {}, 0);
+    config.ext_tnc_enable = true;
+    config.ext_tnc_channel = 1;
+    config.ext_tnc_mode = 1;
+    fw::settings::publishSerialSettings();
+    // An unpublished writer edit does not change the frame destination.
+    config.ext_tnc_channel = 2;
+    config.ext_tnc_mode = 2;
+    settingsAvailable = false;
+    mirrorExternalTnc(pkg, body, text, false);
+    checkOutput(1, kiss);
+    assert(settingsReads == 0 && permissions == 1);
+    Serial0.output.clear();
+    fw::settings::publishSerialSettings();
+    mirrorExternalTnc(pkg, body, text, false);
+    checkOutput(0, "");
+    assert(permissions == 1);
+    portStatus[static_cast<int>(SerialEndpoint::Uart1)] = SerialStatus::PendingReboot;
+    mirrorExternalTnc(pkg, body, text, true);
+    checkOutput(0, "");
+    assert(permissions == 2);
+    portStatus[static_cast<int>(SerialEndpoint::Uart1)] = SerialStatus::Ready;
+    onWriteBytes = +[] {
+        config.ext_tnc_channel = 4;
+        config.ext_tnc_mode = 1;
+        fw::settings::publishSerialSettings();
+    };
+    mirrorExternalTnc(pkg, body, text, true);
+    checkOutput(2, "N0CALL>APRS:>Ready\r\n");
+    assert(permissions == 3);
+    Serial1.output.clear();
+    const auto alias = fw::bus::resolveSerialRoute(SerialRole::Tnc, 4, fw::bus::kSerialTarget);
+    portStatus[static_cast<int>(alias)] = SerialStatus::Conflict;
+    std::memset(pkg, 0xA5, sizeof(pkg));
+    mirrorExternalTnc(pkg, body, text, true);
+    checkOutput(0, "");
+    for (auto byte : pkg)
+        assert(byte == 0xA5); // No KISS encoding before permission.
+    portStatus[static_cast<int>(alias)] = SerialStatus::Ready;
+    body.length = AX25_MAX_FRAME_LEN;
+    std::memset(body.data, FESC, body.length);
+    mirrorExternalTnc(pkg, body, text, false);
+    std::string maxFrame("\xc0\0", 2);
+    for (unsigned i = 0; i < AX25_MAX_FRAME_LEN; ++i)
+        maxFrame += std::string("\xdb\xdd", 2);
+    maxFrame += static_cast<char>(FEND);
+    checkOutput(4, maxFrame);
+    assert(maxFrame.size() == KISS_MAX_PACKET_LEN);
+    settingsAvailable = true;
+}
+
 int main()
 {
+    permissionDenial();
+    partialKiss();
+    checkInitialization();
+    mirrorFrames();
     for (int channel = 1; channel <= 4; ++channel)
     {
         if (!portFor(channel))
@@ -535,7 +884,8 @@ int main()
 
         const std::string frame("\xc0\0\xdb\xdc\xc0", 5);
         run(1, channel, {{frame}}, {}, 0);
-        assert(kissBytes == frame);
+        assert(inputPort->consumed == frame);
+        assert(decodedBodies == std::vector<std::string>{std::string("\xc0", 1)});
 
         run(0, channel, {{"  AT+TEST  \n"}}, {"AT:AT+TEST"}, 0, true);
         assert(inputPort->output == "OK\r\n");
@@ -543,13 +893,13 @@ int main()
         {
             run(mode, channel, {{"N0CALL>APRS:>Ready\r"}}, {}, 0);
             assert(inputPort->input == "N0CALL>APRS:>Ready\r");
-            assert(kissBytes.empty());
+            assert(decodedBodies.empty());
         }
     }
     for (int channel = 1; channel <= 4; ++channel)
         if (portFor(channel))
             powerDiagnostic(channel);
     revalidateDiagnostic();
-    std::printf("Serial task known answers passed with %d UARTs, CDC=%d, MODE=%d\n",
-                SOC_UART_NUM, ARDUINO_USB_CDC_ON_BOOT, ARDUINO_USB_MODE);
+    std::printf("Serial task known answers passed with %d UARTs (%d HP), CDC=%d, MODE=%d\n",
+                SOC_UART_NUM, SOC_UART_HP_NUM, ARDUINO_USB_CDC_ON_BOOT, ARDUINO_USB_MODE);
 }

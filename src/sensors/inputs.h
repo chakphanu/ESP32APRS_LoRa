@@ -1,6 +1,7 @@
 #pragma once
 
 #include "sensor.h"
+#include "config/serial_settings.h"
 #include <cstring>
 
 // Values owned by the sensor worker. Never refer to the live Configuration
@@ -11,11 +12,27 @@ struct SensorInputs
     uint32_t i2c_freq, i2c1_freq;
     int8_t i2c_sda_pin, i2c_sck_pin, i2c1_sda_pin, i2c1_sck_pin;
     bool i2c_enable, i2c1_enable;
-    bool modbus_enable;
-    int8_t modbus_channel, modbus_de_gpio;
+    fw::settings::SerialSettings serial;
+    int8_t modbus_de_gpio;
     uint8_t modbus_address;
     bool gnss_enable, onewire_enable;
 };
+
+inline bool sameModbusTransport(const fw::settings::SerialSettings &a,
+                                const fw::settings::SerialSettings &b)
+{
+    if (a.modbusChannel != b.modbusChannel)
+        return false;
+    // Modbus channels are one-based physical UART numbers. Only changes
+    // to the requested controller affect the sampled row's identity.
+    const int controller = a.modbusChannel - 1;
+    if (controller < 0 || controller >= 3)
+        return true;
+    const auto &oldUart = a.uart[controller];
+    const auto &newUart = b.uart[controller];
+    return oldUart.enabled == newUart.enabled && oldUart.baud == newUart.baud &&
+           oldUart.rx == newUart.rx && oldUart.tx == newUart.tx;
+}
 
 struct SensorRowChanges
 {

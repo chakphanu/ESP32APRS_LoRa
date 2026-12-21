@@ -43,6 +43,15 @@ public:
     uint16_t slotTimeMs = 200;
     uint8_t persistence = 63;
 
+    // Discard data from a previous input without changing modem parameters.
+    void discardPartialFrame()
+    {
+        length = 0;
+        command = CMD_UNKNOWN;
+        inFrame = false;
+        escaped = false;
+    }
+
     void feed(uint8_t byte);
 };
 

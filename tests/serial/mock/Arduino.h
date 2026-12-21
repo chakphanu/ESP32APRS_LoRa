@@ -9,12 +9,15 @@
 
 extern bool settingsHeld;
 extern void (*onLineEnd)();
+extern void (*onReadByte)();
+extern void (*onWriteBytes)();
 
 class MockSerial : public Stream
 {
 public:
     std::string input;
     std::string output;
+    std::string consumed;
     unsigned bulkWrites = 0;
 
     int available() override { return input.size(); }
@@ -24,7 +27,16 @@ public:
         assert(!settingsHeld);
         const int byte = peek();
         if (byte >= 0)
+        {
             input.erase(0, 1);
+            consumed += static_cast<char>(byte);
+            if (onReadByte)
+            {
+                const auto hook = onReadByte;
+                onReadByte = nullptr;
+                hook();
+            }
+        }
         if (byte == '\n' && onLineEnd)
         {
             const auto hook = onLineEnd;
@@ -44,6 +56,12 @@ public:
         assert(!settingsHeld);
         ++bulkWrites;
         output.append(reinterpret_cast<const char *>(data), size);
+        if (onWriteBytes)
+        {
+            const auto hook = onWriteBytes;
+            onWriteBytes = nullptr;
+            hook();
+        }
         return size;
     }
     void begin(unsigned long, int = 0, int = 0, int = 0) {}
@@ -55,7 +73,7 @@ extern MockSerial Serial;
 #else
 #define Serial Serial0
 #endif
-#if SOC_UART_NUM > 2
+#if SOC_UART_HP_NUM > 2 || (SOC_UART_NUM > 2 && ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(3, 3, 6))
 extern MockSerial Serial2;
 #endif
 

@@ -24,6 +24,7 @@
 #include "board/battery.h"
 #include "board/i2c.h"
 #include "board/boot.h"
+#include "bus/uart.h"
 #include "aprs/history_storage.h"
 #include "aprs/tx_internal.h"
 #include <WiFiMulti.h>
@@ -392,14 +393,18 @@ fw::TaskMutex fw::aprs::historyMutex;
 void printTime()
 {
     struct tm tmstruct;
-    getLocalTime(&tmstruct, 100);
-    Serial.print("[");
-    Serial.print(tmstruct.tm_hour);
-    Serial.print(":");
-    Serial.print(tmstruct.tm_min);
-    Serial.print(":");
-    Serial.print(tmstruct.tm_sec);
-    Serial.print("]");
+    if (!getLocalTime(&tmstruct, 100))
+        return;
+    auto *console = fw::bus::consoleStream();
+    if (!console)
+        return;
+    console->print("[");
+    console->print(tmstruct.tm_hour);
+    console->print(":");
+    console->print(tmstruct.tm_min);
+    console->print(":");
+    console->print(tmstruct.tm_sec);
+    console->print("]");
 }
 
 long oledSleepTimeout = 0;

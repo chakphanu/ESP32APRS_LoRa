@@ -26,7 +26,12 @@ bool mcpPresent = true, ccsError = false, inaError = false;
 float VBat = 0, TempNTC = 0;
 
 Configuration config{};
-HardwareSerial Serial{10}, Serial0{1}, Serial1{2}, Serial2{3};
+HardwareSerial Serial0{1}, Serial1{2}, Serial2{3};
+#if ARDUINO_USB_CDC_ON_BOOT
+HardwareSerial Serial{10};
+#else
+HardwareSerial &Serial = Serial0;
+#endif
 ModbusMaster modbus;
 TinyGPSPlus gps;
 bool settingsHeld = false;
@@ -35,6 +40,7 @@ bool settingsAvailable = true;
 bool ioUnderSettings = false;
 void (*io_hook)(const char *, int) = nullptr;
 void (*critical_exit_hook)() = nullptr;
+portMUX_TYPE *pulseHookMux = &pulseMux;
 void (*interrupts[64])() = {};
 unsigned int editGeneration = 0;
 Configuration reloadConfig{};
@@ -43,6 +49,60 @@ Configuration reloadConfig{};
 // vendor lease are linked from production. Board boot approval is already
 // complete when the worker is started.
 namespace fw::bus {
+// Model the board API's approved profile, single active master and DE
+// permission. The real board admission logic is covered by uart_owner.
+static settings::SerialSettings approvedSerial{};
+static bool modbusActive = false;
+static bool uartConflict = false;
+static bool uartLost = false;
+static bool modbusReserved[3]{};
+static int lastGnssChannel = 0;
+static int forbiddenDe = -2;
+
+ModbusLease::ModbusLease(const settings::SerialSettings &s, int de) {
+#if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6)
+    constexpr int uartCount = 2;
+#else
+    constexpr int uartCount = 3;
+#endif
+    const int controller = s.modbusChannel - 1;
+    if (modbusActive || uartConflict || uartLost || controller < 0 || controller >= uartCount ||
+        (controller == 0 && !ARDUINO_USB_CDC_ON_BOOT) ||
+        (!modbusReserved[controller] && s.gnssChannel == s.modbusChannel) ||
+        de < -1 || de == forbiddenDe)
+        return;
+    const auto &wanted = s.uart[controller];
+    const auto &approved = approvedSerial.uart[controller];
+    if (!approved.enabled || !wanted.enabled || wanted.rx < 0 || wanted.tx < 0 ||
+        wanted.baud != approved.baud || wanted.rx != approved.rx || wanted.tx != approved.tx)
+        return;
+    for (const auto &uart : approvedSerial.uart) {
+        if (uart.enabled && de >= 0 && (de == uart.rx || de == uart.tx))
+            return;
+    }
+    modbusActive = true;
+    modbusReserved[controller] = true;
+    lastGnssChannel = s.gnssChannel;
+    Stream *const ports[] = {&Serial0, &Serial1, &Serial2};
+    stream_ = ports[controller];
+    de_ = de;
+    if (de_ >= 0) {
+        pinMode(de_, OUTPUT);
+        digitalWrite(de_, 0);
+    }
+}
+ModbusLease::~ModbusLease() {
+    if (!stream_)
+        return;
+    if (de_ >= 0)
+        digitalWrite(de_, 0);
+    modbusActive = false;
+}
+void ModbusLease::setTransmit(bool active) {
+    if (stream_ && de_ >= 0)
+        digitalWrite(de_, active ? 1 : 0);
+}
+
 struct I2cOwner {
     TwoWire *wire;
     SemaphoreHandle_t &mutex;
@@ -121,12 +181,14 @@ Edit::Edit(bool wait) {
     locked_ = settingsAvailable && !settingsHeld;
     if (locked_) {
         settingsHeld = true;
+        publishesSettings_ = wait;
         if (wait) ++editGeneration;
     }
 }
 Edit::~Edit() { unlock(); }
 void Edit::unlock() {
     if (locked_) {
+        if (publishesSettings_) publishSerialSettings();
         settingsHeld = false;
         locked_ = false;
     }
@@ -217,15 +279,26 @@ void captureBoundary() {
         boundaryCaptured = true;
     }
 }
-void setupModbus(int dePin = 20, bool transportEnabled = true) {
+void setupModbus(int dePin = 20, bool transportEnabled = true, int channel = 2,
+                 int uart1Tx = 33) {
+    config.uart0_enable = config.uart1_enable = config.uart2_enable = true;
+    config.uart0_baudrate = config.uart1_baudrate = config.uart2_baudrate = 9600;
+    config.uart0_rx_gpio = 30;
+    config.uart0_tx_gpio = 31;
+    config.uart1_rx_gpio = 32;
+    config.uart1_tx_gpio = uart1Tx;
+    config.uart2_rx_gpio = 34;
+    config.uart2_tx_gpio = 35;
     config.modbus_enable = transportEnabled;
-    config.modbus_channel = 2;
+    config.modbus_channel = channel;
     config.modbus_address = 5;
     config.modbus_de_gpio = dePin;
     setupRow(0, PORT_M702, 5, 1);
     setupRow(1, PORT_M702, 5, 2);
     config.sensor[0].type = SENSOR_TVOC;
     config.sensor[1].type = SENSOR_PM25;
+    fw::settings::publishSerialSettings();
+    fw::bus::approvedSerial = fw::settings::serialSettings();
     initModbus(); // Boot entry, before launching taskSensor.
 }
 bool sameSample(const SensorData &row, double sample, unsigned long period) {
@@ -500,11 +573,16 @@ int main(int argc, char **argv) {
             count("write", 21, 0) == 0 && count("write", -1, 0) == 0 && count("write", 255) == 0 &&
             count("mb.read", 5, 6) == 1 &&
             sameSample(atBoundary[0], 100, 1) && sameSample(atBoundary[1], 101, 2);
-        if (next) {
+        if (next && !ARDUINO_USB_CDC_ON_BOOT) {
+            ok = stopped && mutationSucceeded && !ioUnderSettings &&
+                deReleasedOnSamePin(20) && count("mb.read", 5, 6) == 1 &&
+                count("mb.read", 6, 6) == 0 && count("mb.begin", 1, 6) == 0 &&
+                count("write", 21) == 0 && !sen[0].visable && !sen[1].visable;
+        } else if (next) {
             ok = stopped && mutationSucceeded && !ioUnderSettings &&
                 deReleasedOnSamePin(20) &&
                 count("mb.read", 5, 6) == 1 && count("mb.read", 6, 6) >= 1 &&
-                count("mb.begin", 10, 6) == count("mb.read", 6, 6) &&
+                count("mb.begin", 1, 6) == count("mb.read", 6, 6) &&
                 sen[0].visable && sen[0].sample == 600 &&
                 sen[0].counter > 0 && sen[0].sum == 600 * sen[0].counter &&
                 !sen[1].visable && count("write", -1, 0) == 0 && count("write", 255) == 0 &&
@@ -512,6 +590,151 @@ int main(int argc, char **argv) {
                 count("write", 21, 1) == (noDe ? 0 : count("mb.read", 6, 6));
             if (!noDe) ok = ok && deReleasedOnSamePin(21);
         }
+    } else if (test == "mb_disabled_guard") {
+        setupModbus(20, false);
+        bool stopped = workerFor(13500);
+        ok = stopped && count("mb.begin") == 0 && count("mb.read") == 0 &&
+            count("pin.mode", 20) == 0 && count("write", 20) == 0 &&
+            !sen[0].visable && !sen[1].visable;
+    } else if (test == "mb_physical") {
+        setupModbus(20, true, 1);
+        bool stopped = workerFor(11800);
+        if (ARDUINO_USB_CDC_ON_BOOT) {
+            ok = stopped && count("mb.begin", 1, 5) == 2 && count("mb.begin", 10) == 0 &&
+                count("mb.read", 5, 6) == 1 && sen[0].visable;
+        } else {
+            ok = stopped && count("mb.begin") == 0 && count("mb.read") == 0 &&
+                count("pin.mode", 20) == 0 && count("write", 20) == 0 && !sen[0].visable;
+        }
+    } else if (test == "mb_rx_only" || test == "mb_conflict" || test == "mb_de_conflict" ||
+               test == "mb_invalid" || test == "mb_invalid_negative" || test == "mb_unsupported") {
+        fw::bus::uartConflict = test == "mb_conflict";
+        fw::bus::forbiddenDe = test == "mb_de_conflict" ? 20 : -2;
+        int channel = 2;
+        if (test == "mb_invalid") channel = 4;
+        else if (test == "mb_invalid_negative") channel = -1;
+        else if (test == "mb_unsupported") channel = 3;
+        setupModbus(20, true, channel, test == "mb_rx_only" ? -1 : 33);
+        bool stopped = workerFor(11800);
+        ok = stopped && count("mb.begin") == 0 && count("mb.read") == 0 &&
+            count("pin.mode", 20) == 0 && count("write", 20) == 0 && !sen[0].visable;
+    } else if (test == "mb_profile_edit") {
+        setupModbus();
+        const bool initial = sampleRow(0);
+        events.clear();
+        {
+            fw::settings::Edit edit;
+            config.uart1_baudrate = 19200;
+        }
+        const bool wrongBaud = !sampleRow(0) && !sen[0].visable;
+        {
+            fw::settings::Edit edit;
+            config.uart1_baudrate = 9600;
+            config.uart1_rx_gpio = 30;
+        }
+        const bool wrongPin = !sampleRow(0);
+        {
+            fw::settings::Edit edit;
+            config.uart1_rx_gpio = 32;
+            config.uart1_enable = false;
+        }
+        const bool disabled = !sampleRow(0);
+        const bool noIo = events.empty();
+        {
+            fw::settings::Edit edit;
+            config.uart1_enable = true;
+        }
+        ok = initial && wrongBaud && wrongPin && disabled && noIo &&
+            sampleRow(0) && count("mb.read", 5, 6) == 1 && deReleasedOnSamePin(20);
+    } else if (test == "mb_route_edit") {
+        config.gnss_enable = true;
+        config.gnss_channel = 3;
+        setupModbus();
+        const bool initial = sampleRow(0);
+        events.clear();
+        // Changing another serial role on the selected controller must be
+        // visible even when the Modbus profile and the GNSS enable are equal.
+        {
+            fw::settings::Edit edit;
+            config.gnss_channel = 2;
+        }
+        const bool currentOwnerRetained = sampleRow(0) && fw::bus::lastGnssChannel == 2;
+        {
+            fw::settings::Edit edit;
+            config.gnss_channel = 3;
+        }
+        ok = initial && currentOwnerRetained && sampleRow(0) &&
+            fw::bus::lastGnssChannel == 3 && count("mb.read", 5, 6) == 2;
+    } else if (test == "mb_nested" || test == "mb_nested_no_de") {
+        const bool noDe = test == "mb_nested_no_de";
+        setupModbus(noDe ? -1 : 20);
+        static bool nestedRejected = false, leaseIntact = false;
+        io_hook = [](const char *point, int arg) {
+            if (mutated || std::strcmp(point, "mb.flush") || arg != 5) return;
+            mutated = true;
+            const auto pre = modbus.pre;
+            const auto post = modbus.post;
+            nestedRejected = !getSensor(activeInputs, 1);
+            leaseIntact = fw::bus::modbusActive && modbus.pre == pre && modbus.post == post;
+        };
+        ok = sampleRow(0) && nestedRejected && leaseIntact && count("mb.read", 5, 6) == 1 &&
+            sen[0].visable && sen[1].visable && !fw::bus::modbusActive &&
+            !modbus.pre && !modbus.post &&
+            (noDe ? count("write") == 0 : deReleasedOnSamePin(20));
+    } else if (test == "mb_timeout_loss") {
+        setupModbus();
+        modbus.result = 0xe2;
+        const bool failed = !sampleRow(0) && !sen[0].visable && !fw::bus::modbusActive &&
+            !modbus.pre && !modbus.post && deReleasedOnSamePin(20);
+        modbus.result = modbus.ku8MBSuccess;
+        const bool retried = sampleRow(0) && sen[0].visable;
+        events.clear();
+        fw::bus::uartLost = true;
+        ok = failed && retried && !sampleRow(0) && events.empty();
+    } else if (test == "mb_park") {
+        setupModbus();
+        static bool released = false;
+        io_hook = [](const char *point, int arg) {
+            if (!mutated && !std::strcmp(point, "mb.flush") && arg == 5) {
+                mutated = fw::sensor::requestPark();
+            }
+        };
+        delay_hook = [] {
+            if (fw::sensor::parked()) {
+                released = !fw::bus::modbusActive && !modbus.pre && !modbus.post &&
+                    deReleasedOnSamePin(20) && sen[0].visable && sen[1].visable;
+                {
+                    fw::settings::Edit edit;
+                    mutationSucceeded = bool(edit);
+                    config.modbus_de_gpio = 21;
+                }
+                sensorInvalidate();
+                fw::sensor::wake();
+            }
+        };
+        const bool stopped = workerFor(24500);
+        ok = stopped && mutated && released && mutationSucceeded && count("write", 20, 1) == 1 &&
+            count("write", 21, 1) >= 1 && deReleasedOnSamePin(21) && sen[0].visable;
+    } else if (test == "mb_slave_ids") {
+        setupModbus(-1);
+        setupRow(0, PORT_M701, 6, 1);
+        config.sensor[0].type = SENSOR_CO2;
+        const bool m701 = sampleRow(0);
+        setupRow(0, PORT_M702, 8, 1);
+        config.sensor[0].type = SENSOR_TVOC;
+        const bool m702 = sampleRow(0);
+        setupRow(0, PORT_PZEM, 9, 1);
+        const bool pzem = sampleRow(0);
+        setupRow(0, PORT_MODBUS_16, 12345, 1);
+        const bool mb16 = sampleRow(0);
+        setupRow(0, PORT_MODBUS_32, 23456, 1);
+        const bool mb32 = sampleRow(0);
+        ok = m701 && m702 && pzem && mb16 && mb32 &&
+            count("mb.begin", 2, 5) == 1 &&
+            count("mb.read", 6) == 1 && count("mb.read", 8, 6) == 1 &&
+            count("mb.read", 9, 0) == 1 && count("mb.read", 12, 345) == 1 &&
+            count("mb.read", 23, 456) == 1 && count("mb.length", 12, 1) == 1 &&
+            count("mb.length", 23, 2) == 1 && count("write") == 0;
     } else if (test == "mb_control") {
         setupModbus();
         bool stopped = workerFor(11800);
@@ -639,64 +862,55 @@ int main(int argc, char **argv) {
             fw::settings::Edit edit;
             if (!edit) { allSamples = false; return; }
             config.modbus_de_gpio = usingA ? 21 : 20;
-            config.modbus_channel = usingA ? 1 : 2;
+            config.modbus_channel = usingA && ARDUINO_USB_CDC_ON_BOOT ? 1 : 2;
             config.sensor[0].eqns[1] = usingA ? 3 : 1;
             config.sensor[0].address = usingA ? 6 : 5;
         };
         bool stopped = workerFor(124000);
         ok = stopped && rounds == 12 && allSamples && !ioUnderSettings &&
             count("mb.read", 5, 6) == 6 && count("mb.read", 6, 6) == 6 &&
-            count("write", 20, 1) == 6 && count("write", 20, 0) == 6 &&
-            count("write", 21, 1) == 6 && count("write", 21, 0) == 6;
+            count("write", 20, 1) == 6 && count("write", 20, 0) >= 6 &&
+            count("write", 21, 1) == 6 && count("write", 21, 0) >= 6;
     } else if (test == "mb_de_transport_off" || test == "mb_de_transport_disable" ||
                test == "mb_de_transport_enable") {
         const bool initiallyEnabled = test == "mb_de_transport_disable";
         const bool toggles = test != "mb_de_transport_off";
         setupModbus(20, initiallyEnabled);
-        static bool nextEnabled = !initiallyEnabled;
-        if (toggles) {
+        if (initiallyEnabled) {
             io_hook = [](const char *point, int arg) {
                 if (mutated || std::strcmp(point, "mb.flush") || arg != 5) return;
                 fw::settings::Edit edit;
                 mutated = true;
                 if (!edit) return;
                 mutationSucceeded = true;
-                config.modbus_enable = nextEnabled;
+                config.modbus_enable = false;
             };
             delay_hook = captureBoundary;
+        } else if (toggles) {
+            delay_hook = [] {
+                if (mutated || millis() < 11700) return;
+                fw::settings::Edit edit;
+                mutated = true;
+                if (!edit) return;
+                mutationSucceeded = true;
+                config.modbus_enable = true;
+            };
         }
         bool stopped = workerFor(toggles ? 23500 : 13500);
-        // The query policy is still the legacy one. Every query must keep
-        // the DE decision that was active when it started.
-        int reads = 0, high = 0, low = 0, modes = 0;
-        bool valid = true;
-        const auto checkTransaction = [&] {
-            const bool deEnabled = reads == 1 ? initiallyEnabled : toggles && nextEnabled;
-            return !reads || (high == int(deEnabled) && low == int(deEnabled) && modes == 2 * int(deEnabled));
-        };
-        for (const Event &event : events) {
-            if (!std::strcmp(event.kind, "mb.read")) {
-                valid = valid && checkTransaction();
-                ++reads;
-                high = low = modes = 0;
-            } else if (event.bus == 20 && !std::strcmp(event.kind, "write")) {
-                if (event.value == 1) {
-                    valid = valid && reads > 0 && high == 0 && low == 0;
-                    ++high;
-                } else {
-                    valid = valid && high == 1 && low == 0;
-                    ++low;
-                }
-            } else if (event.bus == 20 && !std::strcmp(event.kind, "pin.mode")) {
-                valid = valid && (reads > 0 || initiallyEnabled);
-                ++modes;
-            }
-        }
-        ok = stopped && valid && checkTransaction() && reads >= 2 && !ioUnderSettings &&
+        ok = stopped && !ioUnderSettings &&
             count("write", -1) == 0 && count("write", 255) == 0;
-        if (toggles) {
+        if (initiallyEnabled) {
             ok = ok && mutationSucceeded && boundaryCaptured && sameSample(atBoundary[0], 100, 1) &&
-                sameSample(atBoundary[1], 101, 2) && sen[0].visable && sen[0].sample == 100;
+                sameSample(atBoundary[1], 101, 2) && count("mb.read", 5, 6) == 1 &&
+                count("write", 20, 1) == 1 && deReleasedOnSamePin(20) &&
+                !sen[0].visable && !sen[1].visable;
+        } else if (toggles) {
+            ok = ok && mutationSucceeded && count("mb.read", 5, 6) >= 1 &&
+                count("write", 20, 1) == count("mb.read", 5, 6) && deReleasedOnSamePin(20) &&
+                sen[0].visable && sen[0].sample == 100;
+        } else {
+            ok = ok && count("mb.read") == 0 && count("mb.begin") == 0 &&
+                count("pin.mode", 20) == 0 && count("write", 20) == 0;
         }
     } else if (test == "mb_enable_de") {
         setupModbus(-1);
@@ -1093,6 +1307,7 @@ int main(int argc, char **argv) {
         std::printf("%lu %s bus/pin=%d val=%d locked=%d\n", e.time, e.kind,
                     e.bus, e.value, e.locked);
     }
+    ok = ok && !fw::bus::modbusActive && !modbus.pre && !modbus.post;
     std::printf("%s %s\n", test.c_str(), ok && !lock0.held && !lock1.held && !settingsHeld ? "PASS" : "FAIL");
     return ok && !lock0.held && !lock1.held && !settingsHeld ? 0 : 1;
 }

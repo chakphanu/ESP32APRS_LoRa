@@ -5,6 +5,7 @@
 namespace fw::bus {
 
 enum class SerialRole : uint8_t { At, Tnc, Gnss, Modbus, Ppp };
+enum class UartDirection : uint8_t { Rx, Tx, RxTx };
 enum class SerialEndpoint : uint8_t { Disabled, Unsupported, Uart0, Uart1, Uart2, UsbCdc, Tcp };
 
 struct SerialTraits {

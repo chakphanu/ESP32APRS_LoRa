@@ -40,7 +40,6 @@ struct UartReservation {
 
 bool validProfile(const UartReservation &request) noexcept;
 
-enum class UartDirection : uint8_t { Rx, Tx, RxTx };
 enum class UartHardwareState : uint8_t { Stopped, Running, Unknown };
 
 // Observe the controller's approved mapping independently of the new request.

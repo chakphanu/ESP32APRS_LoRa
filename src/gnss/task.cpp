@@ -1,6 +1,7 @@
 #include "gnss/task.h"
 
 #include "app/tasks.h"
+#include "bus/uart.h"
 #include "config_persistence.h"
 #include "main.h"
 #include "web/gnss.h"
@@ -22,14 +23,8 @@ unsigned long timerGPS, timerGPS_old;
 bool firstGpsTime = true;
 time_t startTime = 0;
 
-char nmea[200];
-int nmea_idx = 0;
 // NMEA lines pushed to the GNSS terminal (diagnostics)
 unsigned long gnssNmeaSent = 0;
-// Effective GNSS serial settings, filled in by gnssPrepareUart() and shown in
-// the reception diagnostics.
-int8_t gnssRxPin = -1;
-unsigned long gnssBaudRate = 9600;
 
 time_t setGpsTime()
 {
@@ -73,6 +68,113 @@ time_t getGpsTime()
 
 unsigned long gnssTimeInterval = 0;
 
+static void gnssPrepareUart();
+
+namespace {
+
+using fw::bus::SerialEndpoint;
+using fw::bus::SerialRole;
+using fw::bus::UartDirection;
+using fw::settings::SerialSettings;
+
+portMUX_TYPE taskStartMux = portMUX_INITIALIZER_UNLOCKED;
+bool taskStarting = false;
+bool startupPrepareRequested = false;
+bool isSerialChannel(int channel)
+{
+    return channel >= 1 && channel <= 3;
+}
+
+const char *gnssPortName(int channel)
+{
+    return channel >= 0 && channel < 5 ? GNSS_PORT[channel] : "NONE";
+}
+
+void admitReadOnlyGnssUart(SerialSettings &settings)
+{
+    const int channel = settings.gnssChannel;
+    // Read-only boot settings cannot record a successful on-demand start.
+    // The bus owner still requires a ready GNSS reservation for every borrow.
+    if (channel >= 2 && channel <= 3 && !settings.uart[channel - 1].enabled &&
+        !fw::settings::editsAvailable())
+        settings.uart[channel - 1].enabled = true;
+}
+
+bool sendGnssCommand(bool boot)
+{
+    SerialSettings settings;
+    char command[sizeof(config.gnss_at_command)];
+    {
+        fw::settings::Edit edit;
+        if (!edit && fw::settings::editsAvailable())
+            return false;
+        settings = fw::settings::serialSettings();
+        if (!isSerialChannel(settings.gnssChannel))
+            return false;
+        memcpy(command, config.gnss_at_command, sizeof(command));
+        command[sizeof(command) - 1] = '\0';
+    }
+
+    // Keep the original boot substring and task startup prefix predicates.
+    if (boot ? strstr("AT", command) == nullptr : strncmp(command, "AT", 2) != 0)
+        return false;
+
+    admitReadOnlyGnssUart(settings);
+    const auto port = fw::bus::serialPort(settings, SerialRole::Gnss, UartDirection::Tx);
+    if (!port)
+        return false;
+    if (!boot)
+        log_d("GNSS send AT command to %s: %s", gnssPortName(settings.gnssChannel), command);
+    port.stream->println(command);
+    return true;
+}
+
+// Coalesce requests made by another setup/Web caller during startup. Only
+// the startup owner may prepare until the new task has taken over.
+bool takeStartupPrepareRequest()
+{
+    portENTER_CRITICAL(&taskStartMux);
+    const bool requested = startupPrepareRequested;
+    startupPrepareRequested = false;
+    portEXIT_CRITICAL(&taskStartMux);
+    return requested;
+}
+
+// Complete at most one pending preparation per step. If a request arrives
+// while preparing or sending the command, the regular task loop gets another
+// step without delaying reception indefinitely. Send the startup command once.
+bool advanceGnssStartup(bool &commandSent)
+{
+    if (takeStartupPrepareRequest())
+        gnssPrepareUart();
+    if (!commandSent)
+        commandSent = sendGnssCommand(false);
+
+    portENTER_CRITICAL(&taskStartMux);
+    const bool pending = startupPrepareRequested;
+    if (!pending)
+        taskStarting = false;
+    portEXIT_CRITICAL(&taskStartMux);
+    return pending;
+}
+
+// A sentence already in progress belongs to its original source. Skip a new
+// source's partial sentence before feeding TinyGPS++ or the NMEA terminal.
+int firstGnssByte(Stream &stream, bool &awaitSentenceStart)
+{
+    int c = stream.available() ? stream.read() : -1;
+    if (awaitSentenceStart)
+    {
+        while (c >= 0 && c != '$')
+            c = stream.available() ? stream.read() : -1;
+        if (c == '$')
+            awaitSentenceStart = false;
+    }
+    return c;
+}
+
+} // namespace
+
 void taskGPS(void *pvParameters)
 {
     int c;
@@ -81,106 +183,82 @@ void taskGPS(void *pvParameters)
 #ifdef STRIP_PIN
     log_d("GNSS position LED: blue 100 ms on GPIO %d", STRIP_PIN);
 #endif
-    nmea_idx = 0;
+    // Keep the original 200-byte payload capacity plus the NUL required
+    // by the WebSocket text API.
+    static char nmea[201];
+    int nmea_idx = 0;
+    memset(nmea, 0, sizeof(nmea));
 
-    if (config.gnss_enable)
-    {
-        if ((config.gnss_channel > 0) && (config.gnss_channel < 4))
-        {
-            // Only a real AT command may be sent to the module; the previous
-            // strstr("AT", command) had the arguments swapped, so every proper
-            // command was silently ignored.
-            if (strncmp(config.gnss_at_command, "AT", 2) == 0)
-            {
-                log_d("GNSS send AT command to %s: %s", GNSS_PORT[config.gnss_channel], config.gnss_at_command);
-                if (config.gnss_channel == 1)
-                {
-                    Serial0.println(config.gnss_at_command);
-                }
-                else if (config.gnss_channel == 2)
-                {
-                    Serial1.println(config.gnss_at_command);
-                }
-#if SOC_UART_NUM > 2
-                else if (config.gnss_channel == 3)
-                {
-                    Serial2.println(config.gnss_at_command);
-                }
-#endif
-            }
-        }
-    }
+    bool startupCommandSent = false;
+    bool startupPending = advanceGnssStartup(startupCommandSent);
+    SerialEndpoint previousSource = SerialEndpoint::Disabled;
+    bool awaitSentenceStart = false;
     for (;;)
     {
         timerGPS = micros() - timerGPS_old;
         vTaskDelay(10 / portTICK_PERIOD_MS);
         timerGPS_old = micros();
 
-        if (config.gnss_enable)
+        if (startupPending)
+            startupPending = advanceGnssStartup(startupCommandSent);
+
+        auto settings = fw::settings::serialSettings();
+        admitReadOnlyGnssUart(settings);
+        const int channel = settings.gnssChannel;
+        const auto port = isSerialChannel(channel)
+            ? fw::bus::serialPort(settings, SerialRole::Gnss, UartDirection::Rx)
+            : fw::bus::SerialPort{};
+        const auto source = port ? port.endpoint :
+            (channel == 4 ? SerialEndpoint::Tcp : SerialEndpoint::Disabled);
+        if (source != previousSource)
         {
-            if ((config.gnss_channel > 0) && (config.gnss_channel < 4))
+            nmea_idx = 0;
+            memset(nmea, 0, sizeof(nmea));
+            if (previousSource != SerialEndpoint::Disabled)
+                awaitSentenceStart = true;
+            previousSource = source;
+        }
+
+        if (channel != 0)
+        {
+            if (port)
             {
-                do
+                Stream &stream = *port.stream;
+                for (c = firstGnssByte(stream, awaitSentenceStart);
+                     c >= 0; c = stream.available() ? stream.read() : -1)
                 {
-                    c = -1;
-                    if (config.gnss_channel == 1)
+                    gps.encode((char)c);
+                    // Only build/forward NMEA lines while somebody is
+                    // watching the GNSS terminal. The old webServiceBegin
+                    // gate kept the terminal empty whenever the web service
+                    // had not been started yet.
+                    if (ws_gnss.enabled() && !ws_gnss.getClients().isEmpty())
                     {
-                        if (Serial0.available())
-                            c = Serial0.read();
-                    }
-                    else if (config.gnss_channel == 2)
-                    {
-                        if (Serial1.available())
-                            c = Serial1.read();
-                    }
-#if SOC_UART_NUM > 2
-                    else if (config.gnss_channel == 3)
-                    {
-                        if (Serial2.available())
-                            c = Serial2.read();
-                    }
-#endif
-                    if (c > -1)
-                    {
-                        gps.encode((char)c);
-                        // Only build/forward NMEA lines while somebody is
-                        // watching the GNSS terminal. The old webServiceBegin
-                        // gate kept the terminal empty whenever the web service
-                        // had not been started yet.
-                        if (ws_gnss.enabled() && !ws_gnss.getClients().isEmpty())
+                        if (nmea_idx >= static_cast<int>(sizeof(nmea) - 1))
                         {
-                            if (nmea_idx > sizeof(nmea) - 1)
+                            nmea_idx = 0;
+                            memset(nmea, 0, sizeof(nmea));
+                        }
+                        else
+                        {
+                            nmea[nmea_idx++] = (char)c;
+                            if ((char)c == '\r' || (char)c == '\n')
                             {
+                                if (nmea_idx > 10)
+                                {
+                                    handle_ws_gnss(nmea, nmea_idx);
+                                    gnssNmeaSent++;
+                                }
                                 nmea_idx = 0;
                                 memset(nmea, 0, sizeof(nmea));
-                                // SerialGNSS->flush();
-                            }
-                            else
-                            {
-                                nmea[nmea_idx++] = (char)c;
-                                if ((char)c == '\r' || (char)c == '\n')
-                                {
-                                    if (nmea_idx > 10)
-                                    {
-                                        handle_ws_gnss(nmea, nmea_idx);
-                                        gnssNmeaSent++;
-                                    }
-                                    nmea_idx = 0;
-                                    memset(nmea, 0, sizeof(nmea));
-                                    vTaskDelay(1 / portTICK_PERIOD_MS);
-                                    break;
-                                }
+                                vTaskDelay(1 / portTICK_PERIOD_MS);
+                                break;
                             }
                         }
-                        //}
                     }
-                    else
-                    {
-                        break;
-                    }
-                } while (1);
+                }
             }
-            else if (config.gnss_channel == 4)
+            else if (channel == 4)
             { // TCP
                 if (WiFi.isConnected())
                 {
@@ -194,14 +272,13 @@ void taskGPS(void *pvParameters)
                     }
                     else
                     {
-                        while (gnssClient.available())
+                        for (c = firstGnssByte(gnssClient, awaitSentenceStart);
+                             c >= 0; c = gnssClient.available() ? gnssClient.read() : -1)
                         {
-                            c = (char)gnssClient.read();
-                            // Serial.print(c);
                             gps.encode(c);
                             if (ws_gnss.enabled() && !ws_gnss.getClients().isEmpty())
                             {
-                                if (nmea_idx > sizeof(nmea) - 1)
+                                if (nmea_idx >= static_cast<int>(sizeof(nmea) - 1))
                                 {
                                     nmea_idx = 0;
                                     memset(nmea, 0, sizeof(nmea));
@@ -257,9 +334,17 @@ void taskGPS(void *pvParameters)
             if (millis() > gnssStatusInterval)
             {
                 gnssStatusInterval = millis() + 30000;
-                const char *gnssName = (config.gnss_channel >= 0 && config.gnss_channel < 5) ? GNSS_PORT[config.gnss_channel] : "NONE";
+                const char *gnssName = gnssPortName(channel);
+                int8_t gnssRxPin = -1;
+                unsigned long gnssBaudRate = 9600;
+                if (port)
+                {
+                    const auto &uart = settings.uart[channel - 1];
+                    gnssRxPin = uart.rx;
+                    gnssBaudRate = port.effectiveBaud;
+                }
                 log_d("GNSS %s ch=%d chars=%lu sentences=%lu fix=%lu bad=%lu sat=%d sent=%lu lat=%.5f lon=%.5f",
-                      gnssName, config.gnss_channel, (unsigned long)gps.charsProcessed(),
+                      gnssName, channel, (unsigned long)gps.charsProcessed(),
                       (unsigned long)gps.passedChecksum(), (unsigned long)gps.sentencesWithFix(),
                       (unsigned long)gps.failedChecksum(), (int)gps.satellites.value(),
                       gnssNmeaSent, gps.location.lat(), gps.location.lng());
@@ -306,114 +391,86 @@ void taskGPS(void *pvParameters)
     }
 }
 
-// Makes sure the UART selected as GNSS source is usable. UART1/UART2 are
-// started on demand (enabling GNSS should be enough to receive NMEA), while
-// UART0 is shared with the console and is only reported.
-void gnssPrepareUart()
+// The bus owner verifies and, for UART1/2, may prepare the GNSS source.
+static void gnssPrepareUart()
 {
-    fw::settings::Edit edit;
-    if (!edit)
-        return;
-
-    const int8_t channel = config.gnss_channel;
-    if (channel < 1 || channel > 3)
-        return;
-
-    unsigned long baud = 9600;
-    int8_t rx = -1;
-    int8_t tx = -1;
-    bool uartOn = false;
-    HardwareSerial *port = NULL;
-
-    if (channel == 1)
+    SerialSettings requested;
     {
-        baud = config.uart0_baudrate;
-        rx = config.uart0_rx_gpio;
-        tx = config.uart0_tx_gpio;
-        uartOn = config.uart0_enable;
-        port = &Serial0;
-    }
-    else if (channel == 2)
-    {
-        baud = config.uart1_baudrate;
-        rx = config.uart1_rx_gpio;
-        tx = config.uart1_tx_gpio;
-        uartOn = config.uart1_enable;
-        port = &Serial1;
-    }
-#if SOC_UART_NUM > 2
-    else
-    {
-        baud = config.uart2_baudrate;
-        rx = config.uart2_rx_gpio;
-        tx = config.uart2_tx_gpio;
-        uartOn = config.uart2_enable;
-        port = &Serial2;
-    }
-#endif
-
-    if (baud == 0)
-        baud = 9600;
-    gnssBaudRate = baud;
-    gnssRxPin = rx;
-
-    const bool tncConflict = config.ext_tnc_enable && config.ext_tnc_channel == channel;
-    const bool modbusConflict = config.modbus_enable && config.modbus_channel == channel;
-#ifdef PPPOS
-    const bool pppConflict = config.ppp_enable && (config.ppp_serial + 1) == channel;
-#endif
-
-    if (port != NULL && !uartOn)
-    {
-        if (channel == 2)
-            config.uart1_enable = true;
-        else if (channel == 3)
-            config.uart2_enable = true;
-    }
-    edit.unlock();
-
-    if (port == NULL)
-    {
-        log_e("GNSS: this chip has no UART for channel %d", channel);
-        return;
-    }
-
-    // Any other feature on the same UART would consume the NMEA bytes first.
-    if (tncConflict)
-        log_e("GNSS: %s is also used by the external TNC - move one of them", GNSS_PORT[channel]);
-    if (modbusConflict)
-        log_e("GNSS: %s is also used by Modbus - move one of them", GNSS_PORT[channel]);
-#ifdef PPPOS
-    if (pppConflict)
-        log_e("GNSS: %s is also used by the PPP modem - no NMEA will arrive", GNSS_PORT[channel]);
-#endif
-
-    if (!uartOn)
-    {
-        if (channel == 1)
-        {
-            // Starting UART0 here could steal the console, so just report it.
-            log_e("GNSS: UART0 is disabled - enable it in UART Modify or no NMEA will arrive");
+        fw::settings::Edit edit;
+        if (!edit && fw::settings::editsAvailable())
             return;
-        }
-        log_d("GNSS: starting %s on demand, %lu bps, RX GPIO %d", GNSS_PORT[channel], baud, rx);
-        port->begin(baud, SERIAL_8N1, rx, tx);
+        requested = fw::settings::serialSettings();
     }
 
-    log_d("GNSS source %s (Serial%d) RX=%d TX=%d %lu bps, uart %s",
-          GNSS_PORT[channel], channel - 1, rx, tx, baud, uartOn ? "enabled" : "started now");
+    const int channel = requested.gnssChannel;
+    if (!isSerialChannel(channel))
+        return;
+
+    const auto port = fw::bus::prepareGnssUart(requested);
+    if (!port)
+    {
+        log_e("GNSS: %s unavailable (serial status %u)", gnssPortName(channel),
+              static_cast<unsigned>(port.status));
+        return;
+    }
+
+    const auto &uart = requested.uart[channel - 1];
+    if (!uart.enabled && channel >= 2)
+    {
+        fw::settings::Edit edit;
+        if (edit)
+        {
+            const auto current = fw::settings::serialSettings();
+            const auto &selected = current.uart[channel - 1];
+            // Hardware preparation does not authorize overwriting an edit
+            // made while the driver was being opened.
+            if (current.gnssChannel == channel && selected.baud == uart.baud &&
+                selected.rx == uart.rx && selected.tx == uart.tx &&
+                selected.enabled == uart.enabled &&
+                current.atChannel == requested.atChannel &&
+                current.tncEnabled == requested.tncEnabled &&
+                current.tncChannel == requested.tncChannel &&
+                current.tncMode == requested.tncMode &&
+                current.modbusChannel == requested.modbusChannel &&
+                current.pppUart == requested.pppUart)
+            {
+                if (channel == 2)
+                    config.uart1_enable = true;
+                else
+                    config.uart2_enable = true;
+            }
+        }
+    }
+
+    log_d("GNSS source %s RX=%d TX=%d %lu bps",
+          gnssPortName(channel), uart.rx, uart.tx, static_cast<unsigned long>(port.effectiveBaud));
 }
 
 void gnssStartTask()
 {
-    // Prepare the UART every time, so a channel/baud change from the web UI is
-    // picked up even when the task already exists.
-    gnssPrepareUart();
+    portENTER_CRITICAL(&taskStartMux);
+    if (taskStarting)
+    {
+        startupPrepareRequested = true;
+        portEXIT_CRITICAL(&taskStartMux);
+        return;
+    }
+    const bool start = taskGPSHandle == NULL;
+    if (start)
+        taskStarting = true;
+    portEXIT_CRITICAL(&taskStartMux);
 
-    if (taskGPSHandle != NULL)
+    // A channel change can require preparation even with an existing reader.
+    gnssPrepareUart();
+    if (!start)
         return;
 
-    xTaskCreatePinnedToCore(
+    // Recheck one latest request before creating the task. The task itself
+    // handles any further requests that race creation or startup.
+    if (takeStartupPrepareRequest())
+        gnssPrepareUart();
+
+    const auto result = xTaskCreatePinnedToCore(
         taskGPS,        /* Function to implement the task */
         "taskGPS",      /* Name of the task */
         STACK_TASK_GPS, /* Stack size in byte (ESP-IDF) */
@@ -421,7 +478,20 @@ void gnssStartTask()
         5,              /* Priority of the task */
         &taskGPSHandle, /* Task handle. */
         0);             /* Core where the task should run */
-    log_d("GNSS task started on %s", GNSS_PORT[config.gnss_channel]);
+    if (result == pdPASS)
+    {
+        // The task may already have completed startup before this returns.
+        log_d("GNSS task started on %s", gnssPortName(fw::settings::serialSettings().gnssChannel));
+    }
+    else
+    {
+        portENTER_CRITICAL(&taskStartMux);
+        taskGPSHandle = nullptr;
+        taskStarting = false;
+        startupPrepareRequested = false;
+        portEXIT_CRITICAL(&taskStartMux);
+        log_e("GNSS task creation failed");
+    }
 }
 
 void GPS_INIT()
@@ -435,27 +505,5 @@ void GPS_INIT()
 
 void sendGnssBootCommand()
 {
-    if (config.gnss_enable)
-    {
-        if ((config.gnss_channel > 0) && (config.gnss_channel < 4))
-        {
-            if (strstr("AT", config.gnss_at_command) != NULL)
-            {
-                if (config.gnss_channel == 1)
-                {
-                    Serial0.println(config.gnss_at_command);
-                }
-                else if (config.gnss_channel == 2)
-                {
-                    Serial1.println(config.gnss_at_command);
-                }
-#if SOC_UART_NUM > 2
-                else if (config.gnss_channel == 3)
-                {
-                    Serial2.println(config.gnss_at_command);
-                }
-#endif
-            }
-        }
-    }
+    sendGnssCommand(true);
 }

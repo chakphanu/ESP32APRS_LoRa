@@ -13,6 +13,7 @@
 #include "webservice.h"
 #include "app/statistics.h"
 #include "board/power_state.h"
+#include "bus/uart.h"
 #include "app/power_activity.h"
 #include "config_persistence.h"
 #include "sensors/lifecycle.h"
@@ -1634,13 +1635,15 @@ void handle_storage(AsyncWebServerRequest *request)
 					if (SD.remove("/" + path))
 					{
 #ifdef DEBUG
-						Serial.println("SD File deleted: " + path);
+						if (auto *console = fw::bus::consoleStream())
+							console->println("SD File deleted: " + path);
 #endif
 					}
 #ifdef DEBUG
 					else
 					{
-						Serial.println("SD Delete failed: " + path);
+						if (auto *console = fw::bus::consoleStream())
+							console->println("SD Delete failed: " + path);
 					}
 #endif
 					break;
@@ -1648,7 +1651,8 @@ void handle_storage(AsyncWebServerRequest *request)
 #endif
 
 #ifdef DEBUG
-				Serial.println("Deleting file: " + path);
+				if (auto *console = fw::bus::consoleStream())
+					console->println("Deleting file: " + path);
 #endif
 				const auto result = fw::web::removeStorageFile(path);
 				if (result == fw::web::FileResult::Busy)
@@ -1660,14 +1664,16 @@ void handle_storage(AsyncWebServerRequest *request)
 				{
 					// html = "File deleted";
 #ifdef DEBUG
-					Serial.println("File deleted");
+					if (auto *console = fw::bus::consoleStream())
+						console->println("File deleted");
 #endif
 				}
 				else
 				{
 					// html = "Delete failed";
 #ifdef DEBUG
-					Serial.println("Delete failed");
+					if (auto *console = fw::bus::consoleStream())
+						console->println("Delete failed");
 #endif
 				}
 				break;
@@ -2123,7 +2129,8 @@ void handle_delete(AsyncWebServerRequest *request)
 			{
 				path = request->arg(i);
 #ifdef DEBUG
-				Serial.println("Deleting file: " + path);
+				if (auto *console = fw::bus::consoleStream())
+					console->println("Deleting file: " + path);
 #endif
 				const auto result = fw::web::removeStorageFile(path);
 				if (result == fw::web::FileResult::Busy)
@@ -2135,14 +2142,16 @@ void handle_delete(AsyncWebServerRequest *request)
 				{
 					html = "File deleted";
 #ifdef DEBUG
-					Serial.println("File deleted");
+					if (auto *console = fw::bus::consoleStream())
+						console->println("File deleted");
 #endif
 				}
 				else
 				{
 					html = "Delete failed";
 #ifdef DEBUG
-					Serial.println("Delete failed");
+					if (auto *console = fw::bus::consoleStream())
+						console->println("Delete failed");
 #endif
 				}
 				break;
@@ -12724,7 +12733,8 @@ static void ota_url_task(void *pvParameters)
 			}
 			else
 			{
-				Update.printError(Serial);
+				if (auto *console = fw::bus::consoleStream())
+					Update.printError(*console);
 			}
 		}
 		else
@@ -14222,7 +14232,8 @@ void webService()
 
 				if (!Update.begin((ESP.getFreeSketchSpace() - 0x1000) & 0xFFFFF000))
 				{
-					Update.printError(Serial);
+					if (auto *console = fw::bus::consoleStream())
+						Update.printError(*console);
 				}
 				else
 				{
@@ -14242,7 +14253,8 @@ void webService()
 			{
 				if (Update.write(data, len) != len)
 				{
-					Update.printError(Serial);
+					if (auto *console = fw::bus::consoleStream())
+						Update.printError(*console);
 				}
 			}
 			if (final)
@@ -14256,7 +14268,8 @@ void webService()
 				}
 				else
 				{
-					Update.printError(Serial);
+					if (auto *console = fw::bus::consoleStream())
+						Update.printError(*console);
 				}
 			}
 		});

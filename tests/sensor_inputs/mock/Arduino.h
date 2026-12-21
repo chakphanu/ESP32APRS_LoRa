@@ -17,8 +17,9 @@ using std::pow;
 using portMUX_TYPE = int;
 inline void portENTER_CRITICAL(portMUX_TYPE *) {}
 extern void (*critical_exit_hook)();
-inline void portEXIT_CRITICAL(portMUX_TYPE *) {
-    if (critical_exit_hook) critical_exit_hook();
+extern portMUX_TYPE *pulseHookMux;
+inline void portEXIT_CRITICAL(portMUX_TYPE *mux) {
+    if (mux == pulseHookMux && critical_exit_hook) critical_exit_hook();
 }
 inline void portENTER_CRITICAL_ISR(portMUX_TYPE *) {}
 inline void portEXIT_CRITICAL_ISR(portMUX_TYPE *) {}
@@ -102,5 +103,19 @@ inline void detachInterrupt(int pin) {
     if (pin >= 0 && pin < 64) interrupts[pin] = nullptr;
     events.push_back({"detachInterrupt", pin, 0, false, millis()});
 }
-struct HardwareSerial { int channel = 0; };
-extern HardwareSerial Serial, Serial0, Serial1, Serial2;
+struct Stream {
+    int channel;
+    explicit Stream(int value) : channel(value) {}
+};
+struct HardwareSerial : Stream {
+    using Stream::Stream;
+};
+extern HardwareSerial Serial0, Serial1, Serial2;
+#ifndef ARDUINO_USB_CDC_ON_BOOT
+#define ARDUINO_USB_CDC_ON_BOOT 0
+#endif
+#if ARDUINO_USB_CDC_ON_BOOT
+extern HardwareSerial Serial;
+#else
+extern HardwareSerial &Serial;
+#endif
