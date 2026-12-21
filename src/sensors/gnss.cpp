@@ -10,7 +10,7 @@
 
 #include "local_inputs.h"
 #include <Arduino.h>
-#include "gnss/quality.h"
+#include "position/gnss.h"
 
 bool fw::sensor::readGnss(const Reading &reading)
 {
@@ -19,7 +19,11 @@ bool fw::sensor::readGnss(const Reading &reading)
         return false;
     }
 
-    const auto quality = fw::gnss::fixQuality();
+    // SAT and HDOP from one publication. Busy or Empty is a failed read: the
+    // rows keep their previous sample and retry, never record a zero.
+    fw::gnss::FixQuality quality;
+    if (fw::gnss::captureFixQuality(quality) != fw::data::ReadStatus::Ok)
+        return false;
     for (int i = 0; i < SENSOR_NUMBER; ++i) {
         if (!reading.accepts(i))
             continue;

@@ -29,6 +29,21 @@ public:
 };
 
 #include "weather.h"
+#include "weather/report.h"
+#include <string_view>
+#include <thread>
+
+// The report source reads these from the firmware main.h and aprs/tx.h.
+#define LOG_WX (1 << 3)
+#define RF_CHANNEL (1 << 0)
+#define INET_CHANNEL (1 << 1)
+#define RF2_CHANNEL (1 << 2)
+
+namespace fw::aprs {
+std::string_view getPathView(int idx);
+}
+
+#include "../../src/aprs/reports.h"
 
 Configuration config;
 SensorData sen[SENSOR_NUMBER];
@@ -155,7 +170,6 @@ static std::function<void()> onTxBorrow;
 static std::function<void()> onPrepare;
 static SerialRole owner[3]{SerialRole::Gnss, SerialRole::Gnss, SerialRole::Gnss};
 static std::vector<std::string> nmeaLines;
-static fw::gnss::FixQuality gpsQuality{};
 #ifdef GNSS_QUALITY_TEST
 #include <TinyGPS++.h>
 static struct : TinyGPSPlus
@@ -184,6 +198,7 @@ public:
     struct { double lat() { return 0; } double lng() { return 0; } } location;
 };
 static TinyGPSPlus gps;
+static fw::gnss::FixQuality gpsQuality{};
 fw::gnss::FixQuality fw::gnss::fixQuality() { return gpsQuality; }
 void fw::gnss::updatePosition(TinyGPSPlus &parser)
 {
@@ -343,16 +358,6 @@ extern "C" int __wrap___vsnprintf_chk(char *dest, size_t capacity, int flags, si
 }
 #endif
 
-static int formatMessage(char *dest, const char *format, ...)
-{
-    beforeFormat();
-    va_list args;
-    va_start(args, format);
-    int length = vsprintf(dest, format, args);
-    va_end(args);
-    return length;
-}
-
 extern "C" time_t __wrap_time(time_t *dest)
 {
     assert(!mock::ownsDataLock && !mock::ownsSecondaryLock);
@@ -369,9 +374,8 @@ extern "C" void *__wrap_calloc(size_t count, size_t size)
     return __real_calloc(count, size);
 }
 
-#define sprintf formatMessage
 
-static void DD_DDDDDtoDDMMSS(double degrees, int *dd, int *mm, int *ss)
+void DD_DDDDDtoDDMMSS(float degrees, int *dd, int *mm, int *ss)
 {
     assert(!mock::ownsDataLock && !mock::ownsSecondaryLock);
     *dd = static_cast<int>(std::abs(degrees));
@@ -379,20 +383,57 @@ static void DD_DDDDDtoDDMMSS(double degrees, int *dd, int *mm, int *ss)
     *ss = 0;
 }
 
-static String getTimeStamp()
+String getTimeStamp()
 {
     assert(!mock::ownsDataLock && !mock::ownsSecondaryLock);
     return "201122z";
 }
 
-static String getPath(uint8_t)
+namespace fw::aprs {
+std::string_view getPathView(int)
 {
     assert(!mock::ownsDataLock && !mock::ownsSecondaryLock);
     return "WIDE1-1";
 }
+} // namespace fw::aprs
+
+// Published sensor rows built from sen[] for the weather report.
+constexpr uint32_t weatherInputs = 1;
+uint32_t fw::sensor::requestedInputsVersion()
+{
+    assert(mock::ownsDataLock || mock::failMutex);
+    return weatherInputs;
+}
+fw::data::ReadStatus fw::sensor::copyLatest(SensorSnapshot &out, uint32_t expected)
+{
+    assert(!mock::ownsDataLock && !mock::ownsSecondaryLock);
+    if (expected != weatherInputs)
+        return fw::data::ReadStatus::ConfigChanged;
+    out = {};
+    out.revision = 1;
+    out.value.inputsVersion = weatherInputs;
+    for (unsigned row = 0; row < SENSOR_NUMBER; ++row)
+    {
+        out.value.rows[row].sample = sen[row].sample;
+        out.value.rows[row].average = sen[row].average;
+        if (sen[row].visable)
+            out.value.visible |= uint16_t(1u << row);
+    }
+    return fw::data::ReadStatus::Ok;
+}
+
+// GNSS fix of the weather report; the quality build links the real producer.
+static fw::position::PositionSnapshot weatherFix{};
+#ifndef GNSS_QUALITY_TEST
+fw::data::ReadStatus fw::gnss::capturePosition(fw::position::PositionSnapshot &out)
+{
+    assert(!mock::ownsDataLock && !mock::ownsSecondaryLock);
+    out = weatherFix;
+    return fw::data::ReadStatus::Ok;
+}
+#endif
 
 #include "weather_report.inc"
-#undef sprintf
 
 static std::function<void(const Configuration &)> inspectSnapshot;
 
@@ -864,6 +905,9 @@ static void configureWeather()
     config.wx_flage = 0;
     config.wx_timestamp = false;
     config.wx_gps = false;
+    config.wx_lat = 13.0F;
+    config.wx_lon = 100.0F;
+    config.wx_alt = 0.0F;
     config.wx_path = 0;
     config.wx_ssid = 0;
     strcpy(config.wx_mycall, "N0CALL");
@@ -889,6 +933,15 @@ static constexpr char expectedJson[] =
     "{\"timeStamp\":\"1700000000\",\"windCourse\":\"180\",\"windSpeed\":\"16.1\","
     "\"windGust\":\"20.0\",\"Temperature\":\"20.00\",\"Humidity\":\"60.0\",\"Barometric\":\"1013.00\"}";
 
+// One scheduled cycle through the report owner; returns the TNC2 text.
+static std::string runReport()
+{
+    const auto attempt = fw::aprs::prepareWeatherReport();
+    assert(attempt.sensorsReady() && attempt.positioned && attempt.length);
+    return attempt.frame->text;
+}
+
+// The legacy facades project the latest cycle without advancing it.
 static void checkRaw()
 {
     char out[500];
@@ -909,49 +962,51 @@ static void checkJson()
 
 static void checkObject()
 {
-    String report = wx_report(13.0, 100.0, 0.0, "");
-    assert(report == std::string("N0CALL>APE32L:;WX-OBJ   *201122z1300.00N/10000.00E_") + expectedRaw + "WX");
+    assert(runReport() == std::string("N0CALL>APE32L:;WX-OBJ   *201122z1300.00N/10000.00E_") + expectedRaw + "WX");
 }
 
 static void testWeatherWire()
 {
     configureWeather();
-    checkRaw();
+    assert(runReport() == std::string("N0CALL>APE32L:!1300.00N/10000.00E_") + expectedRaw + "WX");
     assert(config.wx_flage == UINT32_MAX);
+    checkRaw();
     config.wx_flage = 0;
     checkJson();
     assert(config.wx_flage == UINT32_MAX);
 
-    String report = wx_report(13.0, 100.0, 0.0, "");
-    assert(report == std::string("N0CALL>APE32L:!1300.00N/10000.00E_") + expectedRaw + "WX");
     assert(!config.wx_timestamp);
     strcpy(config.wx_object, "WX-OBJ");
     checkObject();
     assert(config.wx_timestamp);
     config.wx_object[0] = 0;
-    report = wx_report(13.0, 100.0, 0.0, "");
-    assert(report == std::string("N0CALL>APE32L:@201122z1300.00N/10000.00E_") + expectedRaw + "WX");
+    assert(runReport() == std::string("N0CALL>APE32L:@201122z1300.00N/10000.00E_") + expectedRaw + "WX");
 
+    // SAT and HDOP come from the same GNSS publication as the position.
     config.wx_gps = true;
-    gpsQuality = {0, 0};
-    wx_report(13.0, 100.0, 40.0, "");
+    weatherFix = {};
+    weatherFix.value = fw::position::fixed(13.0, 100.0, 40.0);
+    weatherFix.value.quality = {0, 0};
+    runReport();
     assert(mslAltitude == 0.0F);
-    gpsQuality = {5, 499};
-    wx_report(13.0, 100.0, 40.0, "");
+    weatherFix.value.quality = {5, 499};
+    runReport();
     assert(mslAltitude == 0.0F);
-    gpsQuality = {6, 500};
-    wx_report(13.0, 100.0, 40.0, "");
+    weatherFix.value.quality = {6, 500};
+    runReport();
     assert(mslAltitude == 0.0F);
-    gpsQuality = {6, 499};
-    wx_report(13.0, 100.0, 40.0, "");
+    weatherFix.value.quality = {6, 499};
+    runReport();
     assert(mslAltitude == 40.0F);
-    gpsQuality = {0, 9999};
-    wx_report(13.0, 100.0, 60.0, "");
+    weatherFix.value.quality = {0, 9999};
+    weatherFix.value.altitudeCm = 6000;
+    runReport();
     assert(mslAltitude == 40.0F);
     config.wx_gps = false;
-    wx_report(13.0, 100.0, 60.0, "");
+    config.wx_alt = 60.0F;
+    runReport();
     assert(mslAltitude == 60.0F);
-    gpsQuality = {};
+    weatherFix = {};
 }
 
 static void whileEditing(const std::function<void()> &work,
@@ -1007,21 +1062,35 @@ static void testUartContention()
 static void testWeatherContention()
 {
     configureWeather();
-    const auto verifyFlags = [](const Configuration &saved) {
-        assert(saved.wx_flage == 0 && config.wx_flage == UINT32_MAX);
-    };
-    whileEditing(checkRaw, [] { assert(config.wx_flage == 0); }, verifyFlags);
-    assert(config.wx_flage == UINT32_MAX);
-    config.wx_flage = 0;
-    whileEditing(checkJson, [] { assert(config.wx_flage == 0); }, verifyFlags);
-    assert(config.wx_flage == UINT32_MAX);
-
     strcpy(config.wx_object, "WX-OBJ");
-    whileEditing(checkObject, [] { assert(!config.wx_timestamp); },
+    {
+        // A held edit makes the plan capture fail at once: no report, no copy
+        // of sensors and no forced flags. The facades return empty output.
+        Edit edit;
+        assert(edit);
+        std::thread worker([] {
+            assert(!fw::aprs::prepareWeatherReport().planned);
+            char out[500];
+            assert(!getRawWx(out) && !out[0]);
+            assert(!getWxJson(out, false) && !out[0]);
+        });
+        worker.join();
+        assert(config.wx_flage == 0 && !config.wx_timestamp);
+    }
+
+    // Forcing stale flags is a separate edit that waits for the writer and
+    // stays out of the snapshot that writer saves.
+    whileEditing([] { fw::wx::forceReportFlags(true); },
+                 [] { assert(config.wx_flage == 0 && !config.wx_timestamp); },
                  [](const Configuration &saved) {
-                     assert(!saved.wx_timestamp && config.wx_timestamp);
+                     assert(saved.wx_flage == 0 && !saved.wx_timestamp);
+                     assert(config.wx_flage == UINT32_MAX && config.wx_timestamp);
                  });
-    assert(config.wx_timestamp);
+    assert(config.wx_flage == UINT32_MAX && config.wx_timestamp);
+    config.wx_flage = 0;
+    config.wx_timestamp = false;
+    checkObject();
+    assert(config.wx_flage == UINT32_MAX && config.wx_timestamp);
 }
 
 static void editFlags()
@@ -1048,9 +1117,11 @@ static void testUartInterleaving()
 
 static void testWeatherInterleaving()
 {
+    // The flags are forced before formatting starts; an edit made while the
+    // report is formatted is kept.
     configureWeather();
     nextFormat = editFlags;
-    checkRaw();
+    runReport();
     assert(config.wx_flage == 0);
     nextFormat = editFlags;
     checkJson();
@@ -1071,8 +1142,9 @@ static void testNoMutex()
     assert(Serial1.output == "AT\r\n");
 
     configureWeather();
-    checkRaw();
+    runReport();
     assert(config.wx_flage == 0);
+    checkRaw();
     checkJson();
     assert(config.wx_flage == 0);
     strcpy(config.wx_object, "WX-OBJ");

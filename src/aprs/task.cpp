@@ -22,6 +22,7 @@
 #include "telemetry_internal.h"
 #include "tx_internal.h"
 #include "weather.h"
+#include "weather/report.h"
 #include "web/events.h"
 #include <KISS.h>
 #include <LibAPRSesp.h>
@@ -47,6 +48,85 @@ unsigned long msgInterval;
 int trkTlmInvCount = 0;
 int igateTlmInvCount = 0;
 int digiTlmInvCount = 0;
+
+namespace {
+
+// One scheduled WX attempt. Every output is rendered from one frame: one plan,
+// one sensor snapshot, one position and the summary of at most one advance.
+void weatherCycle(char *sts)
+{
+    const auto attempt = fw::aprs::prepareWeatherReport();
+    if (!attempt.sensorsReady())
+    {
+        log_d("WX: not ready (plan %d, sensors %d), retry", int(attempt.planned), int(attempt.sensors));
+        return;
+    }
+    auto *frame = attempt.frame;
+    const auto &plan = frame->plan;
+#ifdef LOG_FILE
+    if (attempt.positioned && plan.log)
+    {
+        const fw::storage::WeatherLog report{frame->sensors, frame->station, frame->gnss,
+                                             plan.bindings.fields, fw::wx::fieldCount,
+                                             plan.columns, frame->gnssBusy};
+        logWeather(report);
+    }
+#endif
+    if (attempt.length)
+    {
+        WxInterval = millis() + (plan.interval * 1000);
+        Sleep_Activate &= ~ACTIVATE_WX;
+        fw::power::noteStandbyActivity(5000);
+        log_d("WX_REPORT: %s", frame->text);
+        pkgTxPush(frame->text, attempt.length, 0, plan.channels);
+#ifdef OLED
+        sprintf(sts, "--src call--\n%s\nDelay: %dms.", plan.mycall, (plan.interval * 1000));
+        pushTxDisp(TXCH_RF, "WX REPORT", sts);
+#endif
+    }
+#ifdef MQTT
+    // The sample is published on every attempt with a snapshot, as before,
+    // from the same snapshot. The text buffer is reused for it.
+    if (plan.mqtt && clientMQTT.connected())
+    {
+        if (fw::wx::renderJson(*frame, false, frame->text, sizeof(frame->text)))
+        {
+            log_d("Publish MQTT Topic: %s Payload: %s", config.mqtt_topic, frame->text);
+            clientMQTT.publish(config.mqtt_topic, frame->text);
+        }
+    }
+#endif
+    (void)sts;
+}
+
+#ifdef MQTT
+// The 600 s average reads its own snapshot and never advances the history.
+// False asks for a retry in 10 s.
+bool publishWeatherAverage()
+{
+    auto *frame = fw::wx::reportFrame();
+    if (!frame || !fw::aprs::captureWeatherPlan(frame->plan))
+        return false;
+    if (!frame->plan.mqtt || !clientMQTT.connected())
+        return true;
+    if (fw::wx::readSensors(*frame) != fw::data::ReadStatus::Ok)
+        return false;
+    char topic[100];
+    if (!frame->plan.objectReport)
+        snprintf(topic, sizeof(topic), "/%s/WEATHER/average", frame->plan.mycall);
+    else
+        snprintf(topic, sizeof(topic), "/%.*s/WEATHER/average", int(frame->plan.objectLength),
+                 frame->plan.object);
+    if (fw::wx::renderJson(*frame, true, frame->text, sizeof(frame->text)))
+    {
+        log_d("Publish MQTT Topic: %s Payload: %s", topic, frame->text);
+        clientMQTT.publish(topic, frame->text);
+    }
+    return true;
+}
+#endif
+
+} // namespace
 
 void taskAPRS(void *pvParameters)
 {
@@ -775,91 +855,16 @@ void taskAPRS(void *pvParameters)
         {
             if (millis() > WxInterval)
             {
-
-                String rawData = "";
-                if (config.wx_gps)
-                { // Wx Send GPS position
-                    if (gps.location.isValid())
-                    {
-                        rawData = wx_report(gps.location.lat(), gps.location.lng(), gps.altitude.meters(), "");
-#ifdef LOG_FILE
-                        if (config.log & LOG_WX)
-                        {
-                            logWeather(gps.location.lat(), gps.location.lng(), gps.speed.kmph(), gps.course.deg());
-                        }
-#endif
-                    }
-                }
-                else
-                { // Wx Send fix position
-                    rawData = wx_report(config.wx_lat, config.wx_lon, config.wx_alt, "");
-#ifdef LOG_FILE
-                    if (config.log & LOG_WX)
-                    {
-                        logWeather(config.wx_lat, config.wx_lon, 0, 0);
-                    }
-#endif
-                }
-                if (!rawData.isEmpty())
-                {
-                    WxInterval = millis() + (config.wx_interval * 1000);
-                    Sleep_Activate &= ~ACTIVATE_WX;
-                    fw::power::noteStandbyActivity(5000);
-                    log_d("WX_REPORT: %s", rawData.c_str());
-                    uint8_t SendMode = 0;
-                    if (config.wx_2rf)
-                        SendMode |= RF_CHANNEL;
-                    if (config.wx_2inet)
-                        SendMode |= INET_CHANNEL;
-#ifdef RF2
-                    if (config.wx_2rf2)
-                        SendMode |= RF2_CHANNEL;
-#endif
-                    pkgTxPush(rawData.c_str(), rawData.length(), 0, SendMode);
-#ifdef OLED
-                    sprintf(sts, "--src call--\n%s\nDelay: %dms.", config.wx_mycall, (config.wx_interval * 1000));
-                    pushTxDisp(TXCH_RF, "WX REPORT", sts);
-#endif
-                }
-                else
-                {
-                    WxInterval = millis() + (10 * 1000);
-                }
-#ifdef MQTT
-                if (config.en_mqtt && (config.mqtt_topic_flag & MQTT_TOPIC_WX) && clientMQTT.connected())
-                {
-                    char payload[500];
-                    char topic[100];
-                    if (strlen(config.wx_object) < 3)
-                        sprintf(topic, "/%s/WEATHER/sample", config.wx_mycall);
-                    else
-                        sprintf(topic, "/%s/WEATHER/sample", config.wx_object);
-                    if (getWxJson(payload, sizeof(payload), false))
-                    {
-                        log_d("Publish MQTT Topic: %s Payload: %s", config.mqtt_topic, payload);
-                        clientMQTT.publish(config.mqtt_topic, payload);
-                    }
-                }
-#endif
+                // Retry in 10 s unless a report was queued.
+                WxInterval = millis() + (10 * 1000);
+                weatherCycle(sts);
             }
 #ifdef MQTT
             if (millis() > WxIntervalAvg)
             {
                 WxIntervalAvg = millis() + (600 * 1000);
-                if (config.en_mqtt && (config.mqtt_topic_flag & MQTT_TOPIC_WX) && clientMQTT.connected())
-                {
-                    char payload[500];
-                    char topic[100];
-                    if (strlen(config.wx_object) < 3)
-                        sprintf(topic, "/%s/WEATHER/average", config.wx_mycall);
-                    else
-                        sprintf(topic, "/%s/WEATHER/average", config.wx_object);
-                    if (getWxJson(payload, sizeof(payload), true))
-                    {
-                        log_d("Publish MQTT Topic: %s Payload: %s", topic, payload);
-                        clientMQTT.publish(topic, payload);
-                    }
-                }
+                if (!publishWeatherAverage())
+                    WxIntervalAvg = millis() + (10 * 1000);
             }
 #endif
         }

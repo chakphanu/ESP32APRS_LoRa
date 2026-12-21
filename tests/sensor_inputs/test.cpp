@@ -3411,25 +3411,33 @@ int main(int argc, char **argv) {
         config.wx_sensor_ch[4] = 1;
         config.wx_interval = 0;
         static fw::wx::History history{};
+        static fw::wx::Summary summary{};
+        static uint32_t rainCycle = 0;
         static fw::wx::RainEntry entries[fw::wx::rainCapacity]{};
         static WeatherData weather{};
+        // One weather cycle from the published snapshot, as taskAPRS runs it.
         static const auto collectRain = [](int64_t seconds) {
-            fw::wx::Binding fields[WX_SENSOR_NUM]{};
-            fields[4] = {config.wx_sensor_ch[4], false};
-            const fw::wx::Source source{fields, WX_SENSOR_NUM, sen, SENSOR_NUMBER};
-            fw::wx::collect(weather, history, source, fw::wx::Report::Aprs,
-                            {seconds, 2023317, config.wx_interval, entries});
+            fw::wx::Plan plan{};
+            plan.fields[4] = {config.wx_sensor_ch[4], false};
+            SensorSnapshot input{};
+            if (copyCurrent(input) != SnapshotStatus::Ok)
+                return false;
+            const bool advanced = fw::wx::advance(history, summary, plan, input,
+                                                  {++rainCycle, seconds, 2023317, entries});
+            fw::wx::project(weather, summary, plan, input, fw::wx::Report::Aprs);
+            return advanced;
         };
         static int stage = 0;
         static bool recordedFirst = false;
+        static bool collectedSecond = false;
         delay_hook = [] {
             if (stage == 0 && interrupts[pin]) {
                 pulsePin(pin, 3);
                 stage = 1;
             }
             if (stage == 1 && sen[0].visable) {
-                collectRain(1700000000);
-                recordedFirst = sen[0].sample == 6 && weather.rain24hr == 6 && weather.rainmidnight == 6;
+                recordedFirst = collectRain(1700000000) && sen[0].sample == 6 &&
+                    weather.rain24hr == 6 && weather.rainmidnight == 6;
                 fw::settings::Edit edit;
                 if (!edit) return;
                 config.sensor[0].eqns[1] = 3;
@@ -3437,11 +3445,20 @@ int main(int argc, char **argv) {
                 mutationSucceeded = edit.save();
                 pulsePin(pin, 2);
                 stage = 2;
+                return;
+            }
+            // The snapshot is withdrawn when the worker stops, so the second
+            // cycle reads it while the worker still runs.
+            SensorSnapshot published{};
+            if (stage == 2 && copyCurrent(published) == SnapshotStatus::Ok &&
+                published.value.rows[0].sample == 12)
+            {
+                collectedSecond = collectRain(1700000011);
+                stage = 3;
             }
         };
         bool stopped = workerFor(21800);
-        collectRain(1700000011);
-        ok = stopped && mutationSucceeded && stage == 2 && recordedFirst && sen[0].visable &&
+        ok = stopped && collectedSecond && mutationSucceeded && stage == 3 && recordedFirst && sen[0].visable &&
             sen[0].sample == 12 && sen[0].average == 12 && weather.rain == 12 &&
             weather.rain24hr == 12 && weather.rainmidnight == 12 && countersDrained();
     } else if (test == "rain_cal_ch0" || test == "rain_cal_ch1") {

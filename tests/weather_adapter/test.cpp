@@ -1,38 +1,107 @@
 #include "weather.h"
+#include "weather/report.h"
 #include "config.h"
 #include "config_persistence.h"
 #include "aprs/tx.h"
+#include "position/gnss.h"
+#include "reports.h"
 #include "core.h"
 #include "csv.h"
 #include <cassert>
+#include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <string>
+
+using fw::data::ReadStatus;
 
 Configuration config{};
 SensorData sen[SENSOR_NUMBER]{};
-static unsigned edits, pushes, psramAttempts, internalAttempts;
-static bool locked;
-static bool refuseStorage = true;
-static uint8_t route;
-static char payload[300];
+
+namespace {
+
+// Settings guard model: Read is a try-lock, Edit() waits.
+bool locked;
+bool mutexAvailable = true;
+bool settingsBusy;
+unsigned tryLocks, waitEdits, versionReads;
+
+// Sensor snapshot model.
+fw::sensor::SensorSnapshot published{};
+ReadStatus nextStatus = ReadStatus::Ok;
+uint32_t requestedVersion = 7;
+unsigned copies;
+
+// Position model.
+fw::position::PositionSnapshot gnssFix{};
+ReadStatus positionStatus = ReadStatus::Ok;
+unsigned positionReads;
+
+unsigned timeCalls, psramAttempts, internalAttempts;
+bool refuseStorage;
+
+} // namespace
 
 namespace fw::settings {
+bool editsAvailable() { return mutexAvailable; }
 Edit::Edit() : Edit(true) {}
-Edit::Edit(bool) {
+Edit::Edit(bool wait)
+{
     assert(!locked);
-    ++edits;
-    locked_ = locked = true;
+    if (wait)
+        ++waitEdits;
+    else
+        ++tryLocks;
+    locked_ = mutexAvailable && (wait || !settingsBusy);
+    if (locked_)
+        locked = true;
 }
-Edit::~Edit() {
-    assert(locked && locked_);
-    locked = false;
+Edit::~Edit() { unlock(); }
+void Edit::unlock()
+{
+    if (locked_)
+    {
+        assert(locked);
+        locked = locked_ = false;
+    }
 }
 } // namespace fw::settings
+
+uint32_t fw::sensor::requestedInputsVersion()
+{
+    // Captured together with the plan, under its guard.
+    assert(locked || !mutexAvailable);
+    ++versionReads;
+    return requestedVersion;
+}
+
+ReadStatus fw::sensor::copyLatest(SensorSnapshot &out, uint32_t expected)
+{
+    assert(!locked);
+    ++copies;
+    if (nextStatus != ReadStatus::Ok)
+        return nextStatus;
+    if (expected != published.value.inputsVersion)
+        return ReadStatus::ConfigChanged;
+    out = published;
+    return ReadStatus::Ok;
+}
+
+ReadStatus fw::gnss::capturePosition(fw::position::PositionSnapshot &out)
+{
+    assert(!locked);
+    ++positionReads;
+    if (positionStatus == ReadStatus::Ok)
+        out = gnssFix;
+    return positionStatus;
+}
 
 extern "C" time_t __wrap_time(time_t *out)
 {
     assert(!locked);
+    ++timeCalls;
     const time_t now = 1700000000;
     if (out)
         *out = now;
@@ -59,17 +128,68 @@ void *ps_calloc(size_t count, size_t size)
     return nullptr; // Exercise the internal-RAM fallback.
 }
 
-bool pkgTxPush(const char *text, size_t length, int delay, uint8_t channels, const DigiKey *key)
+String getTimeStamp()
 {
-    assert(!locked && length && length == std::strlen(text) && length < sizeof(payload));
-    assert(!delay && !key);
-    std::memcpy(payload, text, length + 1);
-    route = channels;
-    ++pushes;
-    return false; // Recognition has always been independent of queue acceptance.
+    assert(!locked);
+    return "201122z";
 }
 
-int main()
+void DD_DDDDDtoDDMMSS(float degrees, int *dd, int *mm, int *ss)
+{
+    const int32_t total = int32_t(std::fabs(degrees) * 6000.0f + 0.5f);
+    *dd = total / 6000;
+    *mm = (total % 6000) / 100;
+    *ss = total % 100;
+}
+
+namespace {
+
+constexpr char expectedRaw[] = "180/010g012t068r000p...P...h60b10130T3400H600";
+constexpr char expectedJson[] =
+    "{\"timeStamp\":\"1700000000\",\"windCourse\":\"180\",\"windSpeed\":\"16.1\","
+    "\"windGust\":\"20.0\",\"Temperature\":\"20.00\",\"Humidity\":\"60.0\",\"Barometric\":\"1013.00\"}";
+constexpr char fixedHeader[] = "N0CALL>APE32L:!1300.00N/10000.00E_";
+
+void setRow(unsigned row, double sample)
+{
+    auto &value = published.value;
+    value.rows[row] = {};
+    value.rows[row].sample = sample;
+    value.rows[row].average = sample + 1000;
+    value.rows[row].sourceEpoch = 1;
+    value.visible |= uint16_t(1u << row);
+}
+
+void configure()
+{
+    config = {};
+    config.wx_flage = UINT32_MAX;
+    config.wx_interval = 300;
+    config.wx_lat = 13.0F;
+    config.wx_lon = 100.0F;
+    std::strcpy(config.wx_mycall, "N0CALL");
+    std::strcpy(config.wx_comment, "WX");
+    published = {};
+    published.revision = 5;
+    published.value.inputsVersion = requestedVersion;
+    unsigned row = 0;
+    for (const auto &field : {std::pair<unsigned, double>{0, 180}, {1, 16.1}, {2, 20}, {3, 20},
+                              {4, 0}, {7, 60}, {8, 1013.0}})
+    {
+        config.wx_sensor_enable[field.first] = true;
+        config.wx_sensor_ch[field.first] = uint8_t(row + 1);
+        setRow(row++, field.second);
+    }
+}
+
+std::string replaced(std::string text, const char *from, const char *to)
+{
+    const size_t at = text.find(from);
+    assert(at != std::string::npos);
+    return text.replace(at, std::strlen(from), to);
+}
+
+void testCsv()
 {
     constexpr auto stream = "prefix MQTT:2026-12-21,08:30,1.5,12.5,123,405,101.25,23.75,88,4.1,5.2,-145.5,93,14.25";
     WeatherData raw{};
@@ -78,7 +198,6 @@ int main()
     assert(!fw::wx::parseCsv("plain sensor input", raw));
     assert(raw.visable == WX_PM25);
     assert(fw::wx::parseCsv(stream, raw));
-    assert(!edits && !pushes && !internalAttempts && !psramAttempts);
     assert(raw.rain == 1.5F && raw.windspeed == 12.5F && raw.winddirection == 123);
     assert(raw.solar == 405 && raw.barometric == 1012.5F);
     assert(raw.temperature == 23.75F && raw.humidity == 88 && raw.windgust == 14.25F);
@@ -86,55 +205,281 @@ int main()
     assert((raw.visable & (WX_PM25 | WX_RAIN | WX_TEMP)) == (WX_PM25 | WX_RAIN | WX_TEMP));
     assert(fw::wx::parseCsv("MQTT:date,time,2.5,,90", raw));
     assert(raw.rain == 2.5F && raw.winddirection == 90 && !raw.windspeed && !raw.windgust);
+}
 
-    config.wx_2rf = config.wx_2inet = true;
-    uint8_t expected = RF_CHANNEL | INET_CHANNEL;
-#ifdef RF2
-    config.wx_2rf2 = true;
-    expected |= RF2_CHANNEL;
-#endif
-    assert(!getCSV2Wx(String("plain")));
-    assert(!pushes && !edits);
-    assert(getCSV2Wx(String(stream)));
-    assert(edits == 1 && pushes == 1 && route == expected && config.wx_flage == UINT32_MAX);
-    assert(std::strcmp(payload, ".../...g...t...r...p...P...h..b.....") == 0);
-    assert(weather.rain == 1.5F && !weather.visable && internalAttempts == 1);
-    assert(weather.rain24hr == 0 && weather.rainmidnight == 0);
-    refuseStorage = false;
-    config.wx_sensor_enable[4] = true;
-    config.wx_sensor_ch[4] = 1;
-    sen[0].visable = true;
-    sen[0].sample = 5.5;
-    sen[0].average = 3.125;
-    assert(getCSV2Wx(String(stream)));
-    assert(pushes == 2 && std::strstr(payload, "r021p...P..."));
-    assert(weather.rain24hr == 4 && weather.rainmidnight == 4);
+// Before any cycle the facades project without a summary: gust and rain are
+// omitted, nothing advances and no rain storage is allocated.
+void testFacadesBeforeCycle()
+{
+    configure();
+    config.wx_flage = 0;
+    const std::string noHistory = replaced(replaced(expectedRaw, "g012", "g..."), "r000", "r...");
     char buffer[500];
-    assert(getRawWx(buffer, sizeof(buffer)) && internalAttempts == 2);
+    tryLocks = waitEdits = copies = 0;
+    assert(getRawWx(buffer, sizeof(buffer)) == int(noHistory.size()) && buffer == noHistory);
+    // One try-lock for the plan, then one edit for the stale flags.
+    assert(tryLocks == 1 && waitEdits == 1 && copies == 1 && config.wx_flage == UINT32_MAX);
+    assert(getRawWx(buffer, sizeof(buffer)) && tryLocks == 2 && waitEdits == 1);
+    assert(getWxJson(buffer, sizeof(buffer), false) && buffer == std::string(expectedJson));
+    assert(fw::wx::lastCycle() == 0 && internalAttempts == 0 && psramAttempts == 0);
+
+    // Busy settings, a busy snapshot and bad buffers all leave an empty output.
+    settingsBusy = true;
+    const unsigned before = copies;
+    assert(!getRawWx(buffer, sizeof(buffer)) && buffer[0] == 0 && copies == before);
+    settingsBusy = false;
+    nextStatus = ReadStatus::Busy;
+    std::strcpy(buffer, "stale");
+    assert(!getWxJson(buffer, sizeof(buffer), true) && buffer[0] == 0);
+    nextStatus = ReadStatus::Ok;
+    assert(!getRawWx(nullptr, 0) && !getWxJson(nullptr, 0, false));
+    char small[] = "guard";
+    assert(!getRawWx(small, 1) && small[0] == 0 && small[1] == 'u');
+    assert(!getWxJson(small, 1, true) && small[0] == 0 && small[1] == 'u');
+    assert(!locked);
+}
+
+void testNotReady()
+{
+    configure();
+    const uint32_t cycle = fw::wx::lastCycle();
+    const unsigned rainCalls = internalAttempts;
+
+    // Settings being edited: no snapshot is copied, nothing advances.
+    settingsBusy = true;
+    copies = 0;
+    auto attempt = fw::aprs::prepareWeatherReport();
+    assert(attempt.frame && !attempt.planned && !attempt.sensorsReady() && copies == 0);
+    settingsBusy = false;
+
+    // Empty, Busy and ConfigChanged keep the frame's previous snapshot and
+    // never reach the position, the clock or the history.
+    attempt.frame->sensors.revision = 99;
+    for (const auto status : {ReadStatus::Empty, ReadStatus::Busy, ReadStatus::ConfigChanged})
+    {
+        nextStatus = status;
+        timeCalls = positionReads = 0;
+        attempt = fw::aprs::prepareWeatherReport();
+        assert(attempt.planned && attempt.sensors == status && !attempt.sensorsReady());
+        assert(!attempt.positioned && !attempt.length && attempt.frame->sensors.revision == 99);
+        assert(!timeCalls && !positionReads && fw::wx::lastCycle() == cycle);
+    }
+    nextStatus = ReadStatus::Ok;
+
+    // A changed inputs version is detected by the copy; the next attempt
+    // recaptures the plan with the new version and proceeds.
+    published.value.inputsVersion = requestedVersion + 1;
+    attempt = fw::aprs::prepareWeatherReport();
+    assert(attempt.sensors == ReadStatus::ConfigChanged && fw::wx::lastCycle() == cycle);
+    ++requestedVersion;
+    versionReads = 0;
+    // The first advance finds no rain storage; the cycle still reports and
+    // the next one retries the allocation, then keeps it for the boot.
+    refuseStorage = true;
+    attempt = fw::aprs::prepareWeatherReport();
+    assert(versionReads == 1 && attempt.sensorsReady() && fw::wx::lastCycle() == cycle + 1);
+    assert(attempt.length && internalAttempts == rainCalls + 1);
+    refuseStorage = false;
+    assert(fw::aprs::prepareWeatherReport().length && internalAttempts == rainCalls + 2);
+    assert(fw::aprs::prepareWeatherReport().length && internalAttempts == rainCalls + 2);
 #ifdef BOARD_HAS_PSRAM
     assert(psramAttempts == 2);
 #else
     assert(!psramAttempts);
 #endif
-    assert(getWxJson(buffer, sizeof(buffer), false));
-    assert(std::strcmp(buffer, "{\"timeStamp\":\"1700000000\"}") == 0);
-    assert(!getRawWx(nullptr, 0));
-    char small[] = "guard";
-    assert(!getRawWx(small, 1) && small[0] == 0 && small[1] == 'u');
-    assert(!getWxJson(small, 1, true) && small[0] == 0 && small[1] == 'u');
-    assert(internalAttempts == 2 && !locked && !getWxJson(nullptr, 0, false));
+}
 
-    float f = 0;
-    uint16_t u16 = 0;
-    uint32_t u32 = 0;
-    getSensor(WX_RAIN, &f, 4, true);
-    assert(f == 5.5F && (weather.visable & WX_RAIN));
-    sen[0].timeAvg = 10;
-    getSensor(WX_RAIN, &f, 4, true);
-    getSensor(WX_RAIN, &u16, 4, true);
-    getSensor(WX_RAIN, &u32, 4, false);
-    assert(f == 3.125F && u16 == 3 && u32 == 5);
-    config.wx_sensor_ch[4] = SENSOR_NUMBER + 1;
-    getSensor(WX_RAIN, &f, 4, false);
-    assert(f == 3.125F && !(weather.visable & WX_RAIN));
+void testCycle()
+{
+    configure();
+    char buffer[500];
+    const uint32_t cycle = fw::wx::lastCycle();
+    tryLocks = waitEdits = copies = 0;
+    auto attempt = fw::aprs::prepareWeatherReport();
+    auto *frame = attempt.frame;
+    assert(attempt.sensorsReady() && attempt.positioned && fw::wx::lastCycle() == cycle + 1);
+    // One guard for the whole plan; flags already forced, so no edit.
+    assert(tryLocks == 1 && waitEdits == 0 && copies == 1 && !locked);
+    const std::string report = std::string(fixedHeader) + expectedRaw + "WX";
+    assert(attempt.length == report.size() && frame->text == report);
+    assert(frame->plan.interval == 300 && frame->station.latitude == 13.0);
+
+    // Every renderer of the cycle reads the same frame; none advances.
+    assert(fw::wx::renderAprs(*frame, buffer, sizeof(buffer)) == std::strlen(expectedRaw));
+    assert(buffer == std::string(expectedRaw));
+    // Long then short message in the same buffer: no stale tail.
+    const size_t json = fw::wx::renderJson(*frame, false, frame->text, sizeof(frame->text));
+    assert(json == std::strlen(expectedJson) && std::strlen(frame->text) == json);
+    assert(frame->text == std::string(expectedJson));
+    assert(!fw::wx::renderJson(*frame, true, frame->text, 8) && frame->text[0] == 0);
+    assert(getRawWx(buffer, sizeof(buffer)) && buffer == std::string(expectedRaw));
+    assert(fw::wx::lastCycle() == cycle + 1);
+
+    // A later publication is not combined with this cycle's gust and rain.
+    published.revision++;
+    assert(getRawWx(buffer, sizeof(buffer)));
+    assert(buffer == replaced(replaced(expectedRaw, "g012", "g..."), "r000", "r..."));
+
+    // The frame is allocated once and the rain ring once.
+    const unsigned rainCalls = internalAttempts;
+    attempt = fw::aprs::prepareWeatherReport();
+    assert(attempt.frame == frame && internalAttempts == rainCalls);
+}
+
+// The gust peak covers five advanced cycles. Not-ready attempts and renders
+// in between must not consume a slot.
+void testGustWindow()
+{
+    configure();
+    char buffer[500];
+    published.value.rows[2].sample = 45; // 28 mph
+    assert(fw::aprs::prepareWeatherReport().length);
+    published.value.rows[2].sample = 10; // 6 mph
+    for (int i = 0; i < 4; ++i)
+    {
+        nextStatus = ReadStatus::Busy;
+        assert(!fw::aprs::prepareWeatherReport().sensorsReady());
+        nextStatus = ReadStatus::Ok;
+        const auto attempt = fw::aprs::prepareWeatherReport();
+        assert(std::strstr(attempt.frame->text, "g028"));
+        assert(fw::wx::renderAprs(*attempt.frame, buffer, sizeof(buffer)) && std::strstr(buffer, "g028"));
+        assert(getRawWx(buffer, sizeof(buffer)) && std::strstr(buffer, "g028"));
+    }
+    assert(std::strstr(fw::aprs::prepareWeatherReport().frame->text, "g006"));
+}
+
+void testGnss()
+{
+    configure();
+    config.wx_gps = true;
+    gnssFix = {};
+    gnssFix.revision = 3;
+    gnssFix.value = fw::position::fixed(-13.25, -100.5, 40.0);
+    gnssFix.value.source = fw::position::Source::Gnss;
+    mslAltitude = 0;
+
+    // Busy, Empty and no fix: no report and no advance; never an older fix.
+    for (const auto status : {ReadStatus::Busy, ReadStatus::Empty})
+    {
+        positionStatus = status;
+        const uint32_t cycle = fw::wx::lastCycle();
+        const auto attempt = fw::aprs::prepareWeatherReport();
+        assert(attempt.sensorsReady() && !attempt.positioned && !attempt.length);
+        assert(fw::wx::lastCycle() == cycle);
+    }
+    positionStatus = ReadStatus::Ok;
+    gnssFix.value.valid = false;
+    uint32_t cycle = fw::wx::lastCycle();
+    assert(!fw::aprs::prepareWeatherReport().positioned && fw::wx::lastCycle() == cycle);
+    gnssFix.value.valid = true;
+
+    // SAT and HDOP of the same publication decide the altitude.
+    gnssFix.value.quality = {5, 499};
+    auto attempt = fw::aprs::prepareWeatherReport();
+    assert(attempt.positioned && fw::wx::lastCycle() == cycle + 1 && mslAltitude == 0.0F);
+    assert(std::strstr(attempt.frame->text, ":!1315.00S/10030.00W_"));
+    gnssFix.value.quality = {6, 500};
+    fw::aprs::prepareWeatherReport();
+    assert(mslAltitude == 0.0F);
+    gnssFix.value.quality = {6, 499};
+    fw::aprs::prepareWeatherReport();
+    assert(mslAltitude == 40.0F);
+    gnssFix.value.quality = {0, 9999};
+    gnssFix.value.altitudeCm = 6000;
+    fw::aprs::prepareWeatherReport();
+    assert(mslAltitude == 40.0F);
+
+    // Fixed position: the log still reads the receiver, Busy is flagged.
+    config.wx_gps = false;
+    config.wx_alt = 60;
+    config.log = 1 << 3;
+    positionStatus = ReadStatus::Busy;
+    attempt = fw::aprs::prepareWeatherReport();
+    assert(attempt.positioned && attempt.frame->gnssBusy && mslAltitude == 60.0F);
+    assert(attempt.frame->station.latitude == 13.0 && attempt.frame->station.speedCentiKnots == 0);
+    positionStatus = ReadStatus::Ok;
+    attempt = fw::aprs::prepareWeatherReport();
+    assert(!attempt.frame->gnssBusy && attempt.frame->gnss.latitude == -13.25);
+    config.log = 0;
+    positionReads = 0;
+    fw::aprs::prepareWeatherReport();
+    assert(positionReads == 0);
+}
+
+void testPlan()
+{
+    configure();
+    // Object reports force the stored timestamp after the plan guard.
+    std::strcpy(config.wx_object, "WX-OBJ");
+    config.wx_path = 13;
+    std::strcpy(config.path[0], "WIDE2-2");
+    config.sensor[0].averagerate = 60;
+    config.sensor[0].samplerate = 60;
+    config.sensor[1].averagerate = 120;
+    config.sensor[1].samplerate = 60;
+    std::memcpy(config.sensor[1].unit, "0123456789", 10); // No terminator.
+    tryLocks = waitEdits = 0;
+    auto attempt = fw::aprs::prepareWeatherReport();
+    const auto &plan = attempt.frame->plan;
+    assert(tryLocks == 1 && waitEdits == 1 && config.wx_timestamp && plan.timestamp);
+    assert(plan.objectReport && plan.objectLength == 6 && std::strcmp(plan.object, "WX-OBJ   ") == 0);
+    assert(std::strcmp(plan.columns.units[1], "0123456789") == 0);
+    assert((plan.columns.shortAverage & 3) == 1);
+    const std::string object = "N0CALL>APE32L,WIDE2-2:;WX-OBJ   *201122z1300.00N/10000.00E_";
+    assert(attempt.frame->text == object + expectedRaw + "WX");
+    config.wx_object[0] = 0;
+    config.wx_path = 1;
+    config.wx_ssid = 9;
+    attempt = fw::aprs::prepareWeatherReport();
+    assert(tryLocks == 2 && waitEdits == 1);
+    assert(attempt.frame->text == std::string("N0CALL-9>APE32L-1:@201122z1300.00N/10000.00E_") +
+                                      expectedRaw + "WX");
+    assert(std::strlen(attempt.frame->text) == attempt.length);
+
+    // Full-width settings without a terminator are kept whole: a 72-byte
+    // user path and a 10-byte callsign.
+    config.wx_path = 14;
+    config.wx_ssid = 0;
+    std::memset(config.path[1], 'P', sizeof(config.path[1]));
+    std::memset(config.path[2], 'X', sizeof(config.path[2]));
+    std::memcpy(config.wx_mycall, "AB1CDEFGHI", sizeof(config.wx_mycall));
+    attempt = fw::aprs::prepareWeatherReport();
+    const std::string fullPath(sizeof(config.path[1]), 'P');
+    assert(fullPath.size() == 72);
+    assert(attempt.frame->text == std::string("AB1CDEFGHI>APE32L,") + fullPath +
+                                      ":@201122z1300.00N/10000.00E_" + expectedRaw + "WX");
+    assert(std::strlen(attempt.frame->text) == attempt.length);
+    std::strcpy(config.wx_mycall, "N0CALL");
+
+#ifdef MQTT
+    config.en_mqtt = true;
+    config.mqtt_topic_flag = 1 << 1;
+    assert(fw::aprs::prepareWeatherReport().frame->plan.mqtt);
+    config.mqtt_topic_flag = 1;
+    assert(!fw::aprs::prepareWeatherReport().frame->plan.mqtt);
+#endif
+
+    // Without a settings mutex the boot settings are read and never written.
+    mutexAvailable = false;
+    config.wx_flage = 0;
+    config.wx_timestamp = false;
+    std::strcpy(config.wx_object, "OBJ");
+    attempt = fw::aprs::prepareWeatherReport();
+    assert(attempt.length && config.wx_flage == 0 && !config.wx_timestamp);
+    assert(std::strstr(attempt.frame->text, ";OBJ      *201122z"));
+    mutexAvailable = true;
+}
+
+} // namespace
+
+int main()
+{
+    testCsv();
+    testFacadesBeforeCycle();
+    testNotReady();
+    testCycle();
+    testGustWindow();
+    testGnss();
+    testPlan();
+    assert(!locked);
 }

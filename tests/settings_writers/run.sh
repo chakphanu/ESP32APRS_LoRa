@@ -11,7 +11,7 @@ out = Path(sys.argv[1])
 gnss = Path("../../src/gnss/task.cpp").read_text()
 (out / "gnss.inc").write_text(gnss[gnss.index("unsigned long gnssTimeInterval"):])
 report = Path("../../src/aprs/weather_report.cpp").read_text()
-(out / "weather_report.inc").write_text(report[report.index("String wx_report("):])
+(out / "weather_report.inc").write_text(report[report.index("namespace {"):])
 PY
 if [ "$#" -eq 0 ]; then
     set -- wire uart_contention wx_contention uart_interleaving wx_interleaving no_mutex \

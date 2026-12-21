@@ -1,0 +1,552 @@
+#include <Arduino.h>
+#include "config.h"
+#include "config_persistence.h"
+#include "storage/log.h"
+#include "position/gnss.h"
+#include "aprs/position.h"
+#include "TinyGPS++.h"
+#include "LITTLEFS.h"
+#include "parse_aprs.h"
+#include "TimeLib.h"
+#include <vector>
+
+using fw::data::ReadStatus;
+using fw::sensor::SensorSnapshot;
+using fw::position::PositionData;
+using fw::position::PositionSnapshot;
+
+Configuration config{};
+MockFS LITTLEFS;
+ParseAPRS aprsParse;
+double LastLat = 0;
+double LastLng = 0;
+time_t lastTimeStamp = 0;
+
+namespace {
+
+bool locked = false;
+bool mutexAvailable = true;
+bool settingsBusy = false;
+unsigned requested = 0;
+unsigned sensorCopies = 0;
+unsigned gnssCopies = 0;
+uint32_t expectedVersion = 2;
+ReadStatus sensorStatus = ReadStatus::Ok;
+ReadStatus gnssStatus = ReadStatus::Ok;
+SensorSnapshot published{};
+PositionSnapshot positionSource{};
+std::vector<std::string> lines;
+std::string filename;
+bool existing = false;
+bool failOpen = false;
+bool headerMutation = false;
+bool closed = false;
+double distanceResult = 0;
+time_t fakeNow = 1700000000;
+time_t synced = 0;
+int zone = 0;
+unsigned rtcWrites = 0;
+unsigned makeTimeCalls = 0;
+tmElements_t decoded{};
+
+void reset()
+{
+    config = {};
+    locked = false;
+    mutexAvailable = true;
+    settingsBusy = false;
+    requested = sensorCopies = gnssCopies = 0;
+    expectedVersion = 2;
+    sensorStatus = gnssStatus = ReadStatus::Ok;
+    published = {};
+    published.revision = 4;
+    published.value.inputsVersion = 2;
+    published.value.visible = 0xffff & ~(1 << 3);
+    // The producer sets an averaged bit exactly when it stores an average.
+    published.value.averaged = 0xffff & ~(1 << 2);
+    for (unsigned i = 0; i < SENSOR_NUMBER; ++i)
+    {
+        auto &row = published.value.rows[i];
+        row.sample = 10.25 + i;
+        row.average = 100.25 + i;
+        row.averagedMs = i == 2 ? 0 : 200;
+        row.sampledMs = 100;
+    }
+    positionSource = {};
+    positionSource.revision = 1;
+    positionSource.value.latitude = 13.1;
+    positionSource.value.longitude = 100.2;
+    positionSource.value.speedCentiKnots = 540;
+    positionSource.value.courseDeg = 90;
+    positionSource.value.valid = true;
+    positionSource.value.source = fw::position::Source::Gnss;
+    existing = failOpen = headerMutation = closed = false;
+    lines.clear();
+    filename.clear();
+    fakeNow = 1700000000;
+    synced = 0;
+    zone = rtcWrites = makeTimeCalls = 0;
+    decoded = {};
+    LastLat = LastLng = 0;
+    lastTimeStamp = 0;
+    distanceResult = 0;
+}
+
+void role(uint8_t (&channels)[5], bool (&averages)[5],
+          char (&parameters)[5][10], char (&units)[5][8])
+{
+    for (unsigned i = 0; i < 4; ++i)
+    {
+        channels[i] = i + 1;
+        averages[i] = i != 0;
+        std::snprintf(parameters[i], sizeof(parameters[i]), "C%u", i + 1);
+        std::snprintf(units[i], sizeof(units[i]), "U%u", i + 1);
+    }
+}
+
+void mutateMetadata()
+{
+    for (unsigned i = 0; i < SENSOR_NUMBER; ++i)
+    {
+        published.value.rows[i].sample += 1000;
+        published.value.rows[i].average += 1000;
+    }
+    config.trk_tlm_sensor[0] = config.igate_tlm_sensor[0] = config.digi_tlm_sensor[0] = 0;
+    std::strcpy(config.trk_tlm_UNIT[0], "Bad");
+    std::strcpy(config.igate_tlm_UNIT[0], "Bad");
+    std::strcpy(config.digi_tlm_UNIT[0], "Bad");
+    positionSource.value.latitude = 14.2;
+    positionSource.value.longitude = 101.3;
+    positionSource.value.speedCentiKnots = 1080;
+    positionSource.value.courseDeg = 95;
+}
+
+constexpr const char *header = "dd/mm/yyyy h:m:s,Latitude,Longitude,Speed(kph),Course(\302\260)";
+constexpr const char *rowPrefix = "2023-11-14 22:13:20,13.25000,100.50000,";
+using Logger = void (*)(double, double, double, double);
+using PositionLogger = void (*)(const PositionData &);
+
+struct Role {
+    const char *filename;
+    Logger log;
+    PositionLogger logPosition;
+    uint8_t (&channels)[5];
+    bool (&averages)[5];
+    char (&parameters)[5][10];
+    char (&units)[5][8];
+};
+
+Role roles[] = {
+    {"/trk_112023.csv", logTracker, logTracker, config.trk_tlm_sensor, config.trk_tlm_avg,
+     config.trk_tlm_PARM, config.trk_tlm_UNIT},
+    {"/igate_112023.csv", logIGate, logIGate, config.igate_tlm_sensor, config.igate_tlm_avg,
+     config.igate_tlm_PARM, config.igate_tlm_UNIT},
+    {"/digi_112023.csv", logDigi, logDigi, config.digi_tlm_sensor, config.digi_tlm_avg,
+     config.digi_tlm_PARM, config.digi_tlm_UNIT}
+};
+
+void call(const Role &entry)
+{
+    entry.log(13.25, 100.5, 7.75, 82.9);
+    assert(!locked);
+}
+
+void checkRow(const char *values)
+{
+    assert(!lines.empty());
+    assert(lines.back() == std::string(rowPrefix) + values);
+}
+
+void checkTelemetry(const Role &entry)
+{
+    // Settings busy before this log ever captured a column plan: no row.
+    reset();
+    role(entry.channels, entry.averages, entry.parameters, entry.units);
+    settingsBusy = true;
+    call(entry);
+    assert(lines.empty() && filename.empty());
+    assert(requested == 0 && sensorCopies == 0 && gnssCopies == 0);
+
+    reset();
+    role(entry.channels, entry.averages, entry.parameters, entry.units);
+    headerMutation = true;
+    call(entry);
+    assert(filename == entry.filename);
+    assert(lines.size() == 2 && closed);
+    assert(lines[0] == std::string(header) + ",C1(U1),C2(U2),C3(U3),C4(U4)");
+    checkRow("7.75,82,10.25,101.25,12.25,0.00");
+    assert(LastLat == 13.1 && LastLng == 100.2 && lastTimeStamp == fakeNow);
+    assert(requested == 1 && sensorCopies == 1 && gnssCopies == 1);
+
+    for (auto status : {ReadStatus::Empty, ReadStatus::Busy, ReadStatus::ConfigChanged})
+    {
+        reset();
+        role(entry.channels, entry.averages, entry.parameters, entry.units);
+        sensorStatus = status;
+        call(entry);
+        assert(lines.size() == 2 && closed);
+        // Unavailable readings keep the legacy 0.00 cells.
+        checkRow("7.75,82,0.00,0.00,0.00,0.00");
+        assert(requested == 1 && sensorCopies == 1 && gnssCopies == 1);
+    }
+
+    reset();
+    role(entry.channels, entry.averages, entry.parameters, entry.units);
+    expectedVersion = 3;
+    call(entry);
+    checkRow("7.75,82,0.00,0.00,0.00,0.00");
+
+    // Settings busy after a capture: the row uses the last captured plan
+    // (version 3 from the previous call), not the live settings.
+    reset();
+    role(entry.channels, entry.averages, entry.parameters, entry.units);
+    call(entry);
+    checkRow("7.75,82,10.25,101.25,12.25,0.00");
+    reset();
+    settingsBusy = true;
+    call(entry);
+    assert(lines.size() == 2 && lines[0] == std::string(header) + ",C1(U1),C2(U2),C3(U3),C4(U4)");
+    checkRow("7.75,82,10.25,101.25,12.25,0.00");
+    assert(requested == 0 && sensorCopies == 1 && gnssCopies == 1);
+    reset();
+    role(entry.channels, entry.averages, entry.parameters, entry.units);
+    expectedVersion = 3;
+    call(entry);
+    reset();
+    settingsBusy = true;
+    call(entry);
+    checkRow("7.75,82,0.00,0.00,0.00,0.00");
+    assert(requested == 0 && sensorCopies == 1);
+
+    reset();
+    mutexAvailable = false;
+    role(entry.channels, entry.averages, entry.parameters, entry.units);
+    call(entry);
+    checkRow("7.75,82,10.25,101.25,12.25,0.00");
+
+    reset();
+    role(entry.channels, entry.averages, entry.parameters, entry.units);
+    existing = true;
+    call(entry);
+    assert(lines.size() == 1 && closed);
+    checkRow("7.75,82,10.25,101.25,12.25,0.00");
+
+    reset();
+    failOpen = true;
+    call(entry);
+    assert(lines.empty() && !closed && lastTimeStamp == fakeNow);
+
+    reset();
+    call(entry);
+    assert(lines[0] == header);
+    checkRow("7.75,82");
+
+    reset();
+    gnssStatus = ReadStatus::Busy;
+    LastLat = 1;
+    LastLng = 2;
+    lastTimeStamp = 3;
+    call(entry);
+    checkRow("7.75,82");
+    assert(LastLat == 1 && LastLng == 2 && lastTimeStamp == 3);
+}
+
+void checkPositionLog(const Role &entry)
+{
+    reset();
+    role(entry.channels, entry.averages, entry.parameters, entry.units);
+    auto fix = positionSource.value;
+    fix.latitude = 13.25;
+    fix.longitude = 100.5;
+    fix.speedCentiKnots = 419;
+    fix.courseDeg = 82.9;
+    positionSource.value.latitude = 15.2;
+    positionSource.value.longitude = 102.3;
+    positionSource.value.speedCentiKnots = 1080;
+    positionSource.value.courseDeg = 95;
+    headerMutation = true;
+    entry.logPosition(fix);
+    assert(lines.size() == 2 && closed && filename == entry.filename);
+    checkRow("7.76,82,10.25,101.25,12.25,0.00");
+    assert(LastLat == 13.25 && LastLng == 100.5 && lastTimeStamp == fakeNow);
+    assert(requested == 1 && sensorCopies == 1 && gnssCopies == 0);
+
+    reset();
+    fix = positionSource.value;
+    fix.speedCentiKnots = 54;
+    gnssStatus = ReadStatus::Busy;
+    distanceResult = 0.02;
+    lastTimeStamp = fakeNow - 20;
+    entry.logPosition(fix);
+    assert(lines.back() == "2023-11-14 22:13:20,13.10000,100.20000,3.60,33");
+    assert(LastLat == 13.1 && LastLng == 100.2 && lastTimeStamp == fakeNow);
+    assert(gnssCopies == 0);
+
+    reset();
+    fix = positionSource.value;
+    fix.timeValid = true;
+    fix.date = 141123;
+    fix.time = 22150012;
+    positionSource.value.timeValid = false;
+    entry.logPosition(fix);
+    assert(makeTimeCalls == 1 && synced != 0 && lastTimeStamp == synced);
+    assert(decoded.Year == 53 && decoded.Month == 11 && decoded.Day == 14);
+    assert(decoded.Hour == 22 && decoded.Minute == 15 && decoded.Second == 0);
+    assert(gnssCopies == 0);
+}
+
+void checkWeather()
+{
+    reset();
+    fw::wx::Binding fields[WX_SENSOR_NUM]{};
+    fields[0] = {1, false};
+    fields[1] = {1, true};
+    fields[2] = {2, true};
+    fields[3] = {2, false};
+    fields[4] = {3, true};
+    fields[5] = {3, true};
+    fields[6] = {6, false};
+    fields[7] = {4, true};
+    fields[8] = {5, false};
+    fields[9] = {6, false};
+    fw::storage::WeatherColumns columns{};
+    for (unsigned i = 0; i < SENSOR_NUMBER; ++i)
+        std::snprintf(columns.units[i], sizeof(columns.units[i]), "u%u", i);
+    columns.shortAverage = 1 << 1;
+
+    auto samples = published;
+    auto gnss = positionSource.value;
+    auto station = fw::position::fixed(13.25, 100.5, 0);
+    station.speedCentiKnots = 419;
+    station.courseDeg = 82.9;
+    fw::storage::WeatherLog report{samples, station, gnss, fields, WX_SENSOR_NUM, columns};
+    headerMutation = true;
+    mutateMetadata();
+    logWeather(report);
+    assert(filename == "/wx_112023.csv");
+    assert(lines.size() == 2 && closed);
+    assert(lines[0] == std::string(header) + ",Wind Course(u0),Wind Speed(u0),Wind Gust(u1),Temperature(u1),Rain 1hr(u2),Rain 24hr(u2),Rain Midnight(u5),Humidity(u3),Barometric(u4),Luminosity(u5)");
+    checkRow("7.76,82,100.25,100.25,11.25,101.25,12.25,12.25,105.25,0.00,104.25,105.25");
+    assert(LastLat == 13.1 && LastLng == 100.2);
+    assert(requested == 0 && sensorCopies == 0 && gnssCopies == 0);
+
+    reset();
+    samples.revision = 0;
+    logWeather(report);
+    checkRow("7.76,82,,,,,,,,,,");
+    samples = published;
+
+    // The averaged bit decides, not averagedMs: an average stored at
+    // millis() == 0 is used, a timestamp without the bit is not.
+    reset();
+    samples.value.averaged = uint16_t((samples.value.averaged & ~1u) | (1u << 2));
+    logWeather(report);
+    checkRow("7.76,82,10.25,10.25,11.25,101.25,102.25,102.25,105.25,0.00,104.25,105.25");
+    samples = published;
+
+    reset();
+    gnss.speedCentiKnots = 54;
+    distanceResult = 0.02;
+    lastTimeStamp = fakeNow - 20;
+    logWeather(report);
+    checkRow("3.60,33,100.25,100.25,11.25,101.25,12.25,12.25,105.25,0.00,104.25,105.25");
+
+    reset();
+    distanceResult = 60;
+    lastTimeStamp = fakeNow - 20;
+    logWeather(report);
+    checkRow("0.00,33,100.25,100.25,11.25,101.25,12.25,12.25,105.25,0.00,104.25,105.25");
+
+    reset();
+    distanceResult = 0.1;
+    lastTimeStamp = fakeNow - 20;
+    logWeather(report);
+    checkRow("1.00,90,100.25,100.25,11.25,101.25,12.25,12.25,105.25,0.00,104.25,105.25");
+
+    reset();
+    report.gnssBusy = true;
+    LastLat = 3;
+    LastLng = 4;
+    lastTimeStamp = 5;
+    logWeather(report);
+    checkRow("7.76,82,100.25,100.25,11.25,101.25,12.25,12.25,105.25,0.00,104.25,105.25");
+    assert(LastLat == 3 && LastLng == 4 && lastTimeStamp == 5);
+
+    reset();
+    report.gnssBusy = false;
+    gnss.speedCentiKnots = 540;
+    station.speedCentiKnots = 0;
+    station.courseDeg = 0;
+    logWeather(report);
+    checkRow("0.00,0,100.25,100.25,11.25,101.25,12.25,12.25,105.25,0.00,104.25,105.25");
+
+    reset();
+    gnss.timeValid = true;
+    gnss.dateValid = false;
+    gnss.date = 141123;
+    gnss.time = 22150012;
+    columns.timeZone = 5.5;
+    logWeather(report);
+    assert(makeTimeCalls == 1);
+    assert(decoded.Year == 53 && decoded.Month == 11 && decoded.Day == 14);
+    assert(decoded.Hour == 22 && decoded.Minute == 15 && decoded.Second == 0);
+    const time_t legacyLocalTime = time_t(time_t(1700000100) + columns.timeZone * SECS_PER_HOUR);
+    assert(synced == legacyLocalTime && lastTimeStamp == synced);
+    assert(fakeNow == legacyLocalTime - time_t(5.5 * 3600));
+    assert(zone == 19800);
+#ifdef PCF85063
+    assert(rtcWrites == 1);
+#else
+    assert(rtcWrites == 0);
+#endif
+}
+
+} // namespace
+
+fw::settings::Edit::Edit(bool)
+{
+    locked_ = mutexAvailable && !settingsBusy;
+    assert(!locked);
+    locked = locked_;
+}
+fw::settings::Edit::~Edit()
+{
+    locked = false;
+}
+bool fw::settings::editsAvailable() { return mutexAvailable; }
+
+uint32_t fw::sensor::requestedInputsVersion()
+{
+    assert(locked || !mutexAvailable);
+    ++requested;
+    return expectedVersion;
+}
+
+ReadStatus fw::sensor::copyLatest(SensorSnapshot &out, uint32_t version)
+{
+    assert(!locked);
+    ++sensorCopies;
+    if (sensorStatus != ReadStatus::Ok)
+        return sensorStatus;
+    if (version != published.value.inputsVersion)
+        return ReadStatus::ConfigChanged;
+    out = published;
+    return ReadStatus::Ok;
+}
+
+ReadStatus fw::gnss::copyLatest(PositionSnapshot &out)
+{
+    assert(!locked);
+    ++gnssCopies;
+    if (gnssStatus == ReadStatus::Ok)
+        out = positionSource;
+    return gnssStatus;
+}
+
+extern "C" time_t __wrap_time(time_t *out)
+{
+    assert(!locked);
+    if (out)
+        *out = fakeNow;
+    return fakeNow;
+}
+
+extern "C" int __wrap_settimeofday(const struct timeval *tv, const timezone *tz)
+{
+    assert(!locked);
+    fakeNow = tv->tv_sec;
+    zone = tz->tz_minuteswest;
+    return 0;
+}
+
+bool getLocalTime(struct tm *out, unsigned wait)
+{
+    assert(!locked && wait == 100);
+    return gmtime_r(&fakeNow, out) != nullptr;
+}
+
+time_t makeTime(tmElements_t &value)
+{
+    assert(!locked);
+    ++makeTimeCalls;
+    decoded.Year = value.Year;
+    decoded.Month = value.Month;
+    decoded.Day = value.Day;
+    decoded.Hour = value.Hour;
+    decoded.Minute = value.Minute;
+    decoded.Second = value.Second;
+    struct tm calendar{};
+    calendar.tm_year = value.Year + 70;
+    calendar.tm_mon = value.Month - 1;
+    calendar.tm_mday = value.Day;
+    calendar.tm_hour = value.Hour;
+    calendar.tm_min = value.Minute;
+    calendar.tm_sec = value.Second;
+    return timegm(&calendar);
+}
+
+void setTime(time_t value)
+{
+    assert(!locked);
+    synced = value;
+}
+
+bool pcf85063SaveSystemTime()
+{
+    assert(!locked);
+    ++rtcWrites;
+    return true;
+}
+
+double TinyGPSPlus::distanceBetween(double, double, double longitude, double latitude)
+{
+    assert(!locked && longitude == 100.2 && latitude == 13.1);
+    return distanceResult;
+}
+
+double ParseAPRS::direction(double, double, double longitude, double latitude)
+{
+    assert(!locked && longitude == 100.2 && latitude == 13.1);
+    return 33;
+}
+
+bool MockFS::exists(const char *path)
+{
+    assert(!locked);
+    filename = path;
+    return existing;
+}
+
+File MockFS::open(const char *path, const char *mode)
+{
+    assert(!locked && filename == path && !std::strcmp(mode, "a"));
+    return {!failOpen};
+}
+
+void File::println(const char *text)
+{
+    assert(!locked);
+    lines.emplace_back(text);
+    if (headerMutation)
+    {
+        headerMutation = false;
+        mutateMetadata();
+    }
+}
+
+void File::close()
+{
+    assert(!locked);
+    closed = true;
+}
+
+int main()
+{
+    for (const auto &entry : roles)
+    {
+        checkTelemetry(entry);
+        checkPositionLog(entry);
+    }
+    checkWeather();
+    std::puts("snapshot logger passed");
+}

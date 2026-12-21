@@ -74,45 +74,4 @@ void advanceRain(History &history, Summary &summary, uint8_t channel, bool visib
 
 } // namespace detail
 
-// Legacy path, kept byte-for-byte for adapter.cpp until Phase 2b.
-void accumulate(WeatherData &data, History &history, float rain, const RainInput &input)
-{
-    if (input.interval > 0)
-    {
-        if (history.intervalStart == 0 ||
-            (input.seconds >= history.intervalStart &&
-             uint64_t(input.seconds) - uint64_t(history.intervalStart) >= input.interval))
-        {
-            data.rain = 0.0F;
-            history.lastRain = 0.0F;
-            history.intervalStart = input.seconds;
-        }
-    }
-
-    float delta = rain - history.lastRain;
-    if (delta < 0.0F)
-        delta = rain;
-
-    if (!input.entries)
-    {
-        // Preserve the snapshot when storage is unavailable.
-        data.rain = rain;
-        history.lastRain = rain;
-        return;
-    }
-
-    detail::appendRain(history, input.entries, static_cast<uint32_t>(input.seconds), delta);
-    data.rain24hr = history.total;
-
-    if (input.utcDay >= 0 && input.utcDay != history.midnightDay)
-    {
-        data.rainmidnight = 0.0F;
-        history.midnightDay = input.utcDay;
-    }
-
-    data.rain = rain;
-    data.rainmidnight += delta;
-    history.lastRain = rain;
-}
-
 } // namespace fw::wx

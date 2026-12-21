@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+ulimit -c 0
+for rtc in internal external; do
+    flags=""
+    if [ "$rtc" = external ]; then
+        flags="-DPCF85063"
+    fi
+    "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -DLOG_FILE $flags \
+        -Imock -I../../include -I../../src/weather -I../../lib/TimeLib \
+        test.cpp ../../src/storage/log.cpp ../../src/weather/fields.cpp ../../src/weather/rain.cpp -Wl,--wrap=time,--wrap=settimeofday \
+        -o "$tmp/test"
+    "$tmp/test"
+done

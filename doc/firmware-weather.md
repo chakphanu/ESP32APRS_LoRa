@@ -16,13 +16,12 @@
 | src/weather/aprs.cpp และ json.cpp | สร้าง payload ลง buffer ที่มี capacity พร้อมคืนความยาว | รับข้อมูลแบบ const ไม่อ่าน clock, config หรือบัส |
 | src/weather/csv.cpp | แปลงข้อความ MQTT เดิมเป็นค่าตัวเลขและข้อมูล WX | ไม่จัดคิวหรือพึ่ง Arduino String |
 | src/weather/adapter.cpp | อ่าน config, จับเวลา, เตรียมประวัติฝน, ถือ state ของสายรายงาน และเปิด API เดิม | คืนสิทธิ์ config ก่อนการจองหน่วยความจำและจัดข้อความ |
-| src/weather/csv_adapter.cpp | รับ String และส่งข้อความที่ประกอบแล้วไปคิวตามปลายทาง | ไม่ทำซ้ำกฎแปลงค่าและจัดรูปข้อมูล |
 
 **แนวทาง abstraction** ใช้โครงสร้างข้อมูลและฟังก์ชันพารามิเตอร์ชัดเจน
 แทนการสร้าง service ต่อ transport หรือเพิ่ม virtual call ต่อ field
 core รับตัวเลือกช่องและมุมมองของ SensorData ที่เป็นชนิดข้อมูลธรรมดา
 ประวัติเป็น state ที่ส่งโดย reference จึงทดสอบหลายสถานีแยกกันได้
-ใน firmware มีผู้เรียกรายงานจาก taskAPRS เส้นทาง CSV เดิมมี API แต่ยังไม่มีผู้เรียกใน src
+ใน firmware มีผู้เรียกรายงานจาก taskAPRS ตัวแปลง CSV เดิมยังอยู่ใน csv.cpp แต่ไม่มีผู้เรียกใน src
 คงส่วนประกอบ TNC2 และการส่ง MQTT ไว้ในชั้น APRS ตามเดิม
 
 ## หลักตรวจรับ

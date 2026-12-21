@@ -13,19 +13,16 @@
 #include <stddef.h>
 #include "weather/data.h"
 
-class String;
-
-extern WeatherData weather;
+// Altitude of the last reported position, written by the WX report owner.
 extern float mslAltitude;
 
-// Prefer the capacity overloads. A nonempty buffer starts a report cycle
-// and advances its history even if formatting later runs out of space.
-// Legacy callers must supply 300 bytes for APRS and 500 for JSON.
+// Legacy facades with no caller in the firmware. They read the latest sensor
+// snapshot and project it with the last scheduled cycle's summary; they never
+// advance the history (taskAPRS runs the cycle through weather/report.h).
+// Call only from taskAPRS, which owns that summary. They return zero, with an
+// empty output, when the settings are being edited or no matching snapshot
+// is available. Legacy callers must supply 300 bytes for APRS and 500 for JSON.
 int getRawWx(char *out);
 int getRawWx(char *out, size_t capacity);
 int getWxJson(char *out, bool average);
 int getWxJson(char *out, size_t capacity, bool average);
-bool getCSV2Wx(String stream);
-void getSensor(uint32_t type, float *value, int field, bool average);
-void getSensor(uint32_t type, uint16_t *value, int field, bool average);
-void getSensor(uint32_t type, uint32_t *value, int field, bool average);

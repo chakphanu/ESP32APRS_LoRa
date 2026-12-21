@@ -1,26 +1,39 @@
 #include "weather.h"
+#include "weather/report.h"
 #include "core.h"
 #include "format.h"
-#include "value.h"
-#include "sensor.h"
 #include "config.h"
 #include "config_persistence.h"
 #include <Arduino.h>
+#include <new>
 #include <stdlib.h>
 #include <time.h>
 
-// The APRS task owns the report state. Keep the legacy facade for callers.
-WeatherData weather{};
+// Written by the APRS report owner in taskAPRS when it selects a position.
 float mslAltitude = 0.0F;
 
 namespace {
 
+using fw::data::ReadStatus;
 using fw::wx::Binding;
 using fw::wx::RainEntry;
 using fw::wx::Report;
+using fw::wx::ReportFrame;
 
-fw::wx::History history{};
 static_assert(WX_VSOLAR == (1u << (WX_SENSOR_NUM - 1)), "Weather mapping size changed");
+
+// taskAPRS owns the history, the summary of the last advanced cycle and the
+// cycle counter. Renderers read the summary; only advanceCycle writes it.
+fw::wx::History history{};
+fw::wx::Summary summary{};
+uint32_t cycleId = 0;
+
+// Legacy t-field conversion differs between the two ESP32 architectures.
+#ifdef __riscv
+constexpr auto negativeTemperature = fw::wx::NegativeTemperature::ClampToZero;
+#else
+constexpr auto negativeTemperature = fw::wx::NegativeTemperature::WrapAsUnsigned;
+#endif
 
 // The ring lives for the boot. Cold allocation can be retried after failure.
 RainEntry *rainStorage()
@@ -44,82 +57,133 @@ int dayKey(time_t now)
     return (utc.tm_year + 1900) * 1000 + utc.tm_yday;
 }
 
-Binding binding(size_t index, bool average)
-{
-    return {config.wx_sensor_enable[index] ? config.wx_sensor_ch[index] : uint8_t{0}, average};
-}
+// The legacy facades below need only the bindings and the inputs version.
+struct FieldPlan {
+    fw::wx::Plan fields;
+    uint32_t inputsVersion;
+};
 
-uint16_t capture(Binding (&fields)[WX_SENSOR_NUM])
+bool captureFields(FieldPlan &plan)
 {
-    // Preserve the persisted all-fields flag while capturing one routing table.
-    // No settings lock is held across time conversion, allocation or formatting.
-    fw::settings::Edit edit;
-    for (size_t i = 0; i < WX_SENSOR_NUM; ++i)
-        fields[i] = binding(i, config.wx_sensor_avg[i]);
-    if (edit)
-        config.wx_flage = UINT32_MAX;
-    return config.wx_interval;
-}
-
-time_t collectReport(Report report)
-{
-    Binding fields[WX_SENSOR_NUM];
-    const uint16_t interval = capture(fields);
-    const time_t now = time(nullptr);
-    fw::wx::RainInput rain{now, -1, interval, nullptr};
-    if (report == Report::Aprs)
+    bool stale;
     {
-        rain.entries = rainStorage();
-        if (rain.entries)
-            rain.utcDay = dayKey(now);
+        const fw::settings::Read read;
+        if (!read && fw::settings::editsAvailable())
+            return false;
+        fw::wx::readBindings(plan.fields);
+        plan.inputsVersion = fw::sensor::requestedInputsVersion();
+        stale = fw::wx::reportFlagsStale(false);
     }
-    const fw::wx::Source source{fields, WX_SENSOR_NUM, sen, SENSOR_NUMBER};
-    fw::wx::collect(weather, history, source, report, rain);
-    return now;
+    if (stale)
+        fw::wx::forceReportFlags(false);
+    return true;
 }
 
-// The original getSensor overloads also update the requested visibility bit.
-template <class T>
-void readField(uint32_t flag, T *out, int index, bool average)
+// Project-only legacy read: the latest snapshot with the last cycle summary.
+// Gust and rain appear only if that summary was taken from the same revision.
+bool readLatest(Report report, WeatherData &view)
 {
-    double value;
-    if (out && index >= 0 && index < WX_SENSOR_NUM &&
-        fw::wx::readValue(sen, SENSOR_NUMBER, binding(index, average), value) &&
-        fw::wx::detail::assign(*out, value))
-        weather.visable |= flag;
-    else
-        weather.visable &= ~flag;
+    FieldPlan plan;
+    if (!captureFields(plan))
+        return false;
+    fw::sensor::SensorSnapshot input;
+    if (fw::sensor::copyLatest(input, plan.inputsVersion) != ReadStatus::Ok)
+        return false;
+    fw::wx::project(view, summary, plan.fields, input, report);
+    return true;
+}
+
+void emptyOutput(char *out, size_t capacity)
+{
+    if (out && capacity)
+        out[0] = '\0';
 }
 
 } // namespace
 
-void getSensor(uint32_t flag, float *out, int index, bool average)
+namespace fw::wx {
+
+ReportFrame *reportFrame()
 {
-    readField(flag, out, index, average);
+    static ReportFrame *frame = nullptr;
+    if (!frame)
+        frame = new (std::nothrow) ReportFrame{};
+    return frame;
 }
 
-void getSensor(uint32_t flag, uint16_t *out, int index, bool average)
+void readBindings(Plan &plan)
 {
-    readField(flag, out, index, average);
+    for (size_t i = 0; i < fieldCount; ++i)
+        plan.fields[i] = {config.wx_sensor_enable[i] ? config.wx_sensor_ch[i] : uint8_t{0},
+                     config.wx_sensor_avg[i]};
 }
 
-void getSensor(uint32_t flag, uint32_t *out, int index, bool average)
+bool reportFlagsStale(bool objectReport)
 {
-    readField(flag, out, index, average);
+    return config.wx_flage != UINT32_MAX || (objectReport && !config.wx_timestamp);
 }
+
+void forceReportFlags(bool objectReport)
+{
+    // Persisted for the settings pages; the report itself uses its plan.
+    fw::settings::Edit edit;
+    if (!edit)
+        return;
+    config.wx_flage = UINT32_MAX;
+    if (objectReport)
+        config.wx_timestamp = true;
+}
+
+ReadStatus readSensors(ReportFrame &frame)
+{
+    return fw::sensor::copyLatest(frame.sensors, frame.plan.inputsVersion);
+}
+
+bool advanceCycle(const ReportFrame &frame)
+{
+    const time_t now = time(nullptr);
+    RainEntry *entries = rainStorage();
+    uint32_t id = cycleId + 1;
+    if (id == 0)
+        id = 1;
+    const Cycle cycle{id, static_cast<int64_t>(now), entries ? dayKey(now) : -1, entries};
+    if (!advance(history, summary, frame.plan.bindings, frame.sensors, cycle))
+        return false;
+    cycleId = id;
+    return true;
+}
+
+uint32_t lastCycle()
+{
+    return cycleId;
+}
+
+size_t renderAprs(ReportFrame &frame, char *out, size_t capacity)
+{
+    project(frame.view, summary, frame.plan.bindings, frame.sensors, Report::Aprs);
+    return formatAprs(frame.view, mslAltitude, out, capacity, negativeTemperature);
+}
+
+size_t renderJson(ReportFrame &frame, bool average, char *out, size_t capacity)
+{
+    project(frame.view, summary, frame.plan.bindings, frame.sensors, average ? Report::JsonAverage : Report::JsonSample);
+    const time_t now = time(nullptr);
+    return formatJson(frame.view, mslAltitude, static_cast<int64_t>(now), out, capacity);
+}
+
+} // namespace fw::wx
 
 int getRawWx(char *out, size_t capacity)
 {
     if (!out || !capacity)
         return 0;
-    collectReport(Report::Aprs);
-    // Legacy t-field conversion differs between the two ESP32 architectures.
-#ifdef __riscv
-    constexpr auto negative = fw::wx::NegativeTemperature::ClampToZero;
-#else
-    constexpr auto negative = fw::wx::NegativeTemperature::WrapAsUnsigned;
-#endif
-    return static_cast<int>(fw::wx::formatAprs(weather, mslAltitude, out, capacity, negative));
+    WeatherData view;
+    if (!readLatest(Report::Aprs, view))
+    {
+        emptyOutput(out, capacity);
+        return 0;
+    }
+    return static_cast<int>(fw::wx::formatAprs(view, mslAltitude, out, capacity, negativeTemperature));
 }
 
 int getRawWx(char *out)
@@ -131,8 +195,14 @@ int getWxJson(char *out, size_t capacity, bool average)
 {
     if (!out || !capacity)
         return 0;
-    const time_t now = collectReport(average ? Report::JsonAverage : Report::JsonSample);
-    return static_cast<int>(fw::wx::formatJson(weather, mslAltitude, now, out, capacity));
+    WeatherData view;
+    if (!readLatest(average ? Report::JsonAverage : Report::JsonSample, view))
+    {
+        emptyOutput(out, capacity);
+        return 0;
+    }
+    const time_t now = time(nullptr);
+    return static_cast<int>(fw::wx::formatJson(view, mslAltitude, static_cast<int64_t>(now), out, capacity));
 }
 
 int getWxJson(char *out, bool average)

@@ -1,5 +1,6 @@
 #include "core.h"
 #include "format.h"
+#include "legacy.h"
 #include "weather/logger.h"
 
 #include <cassert>
@@ -27,15 +28,15 @@ void readPolicy()
     rows[0].average = 9.75;
 
     double value = 17.5;
-    assert(!readValue(rows, 2, {0, true}, value));
-    assert(!readValue(rows, 2, {3, false}, value));
-    assert(!readValue(rows, 2, {2, false}, value));
-    assert(!readValue(nullptr, 2, {1, true}, value));
+    assert(!legacy::readValue(rows, 2, {0, true}, value));
+    assert(!legacy::readValue(rows, 2, {3, false}, value));
+    assert(!legacy::readValue(rows, 2, {2, false}, value));
+    assert(!legacy::readValue(nullptr, 2, {1, true}, value));
     assert(value == 17.5);
-    assert(readValue(rows, 2, {1, true}, value) && value == -4.25);
+    assert(legacy::readValue(rows, 2, {1, true}, value) && value == -4.25);
     rows[0].timeAvg = 1;
-    assert(readValue(rows, 2, {1, false}, value) && value == -4.25);
-    assert(readValue(rows, 2, {1, true}, value) && value == 9.75);
+    assert(legacy::readValue(rows, 2, {1, false}, value) && value == -4.25);
+    assert(legacy::readValue(rows, 2, {1, true}, value) && value == 9.75);
 }
 
 void everyFlag()
@@ -49,16 +50,16 @@ void everyFlag()
         row.average = 19.25;
         row.timeAvg = 1;
         bindings[index] = {1, true};
-        const Source source{bindings, fieldCount, &row, 1};
-        const RainInput rain{1000, 2026000, 3600, nullptr};
+        const legacy::Source source{bindings, fieldCount, &row, 1};
+        const legacy::RainInput rain{1000, 2026000, 3600, nullptr};
         const uint32_t flag = uint32_t{1} << index;
 
         for (Report report : {Report::Aprs, Report::JsonSample, Report::JsonAverage})
         {
             WeatherData data{};
-            History history{};
+            legacy::History history{};
             data.visable = ~uint32_t{0};
-            collect(data, history, source, report, rain);
+            legacy::collect(data, history, source, report, rain);
             const uint32_t expectedMask = report == Report::Aprs ? nonDerived : nonRain;
             assert(data.visable == (expectedMask & flag));
             // APRS advances history even if gust and rain have no visible row.
@@ -91,12 +92,12 @@ struct ProjectionFixture
         rows[21].average = 0x1425 + 0.5;
     }
 
-    Source source() const
+    legacy::Source source() const
     {
         return {bindings, fieldCount, rows, fieldCount};
     }
 
-    RainInput rain()
+    legacy::RainInput rain()
     {
         return {1000, 2026000, 3600, entries};
     }
@@ -138,17 +139,17 @@ void allProjectedValues()
 {
     ProjectionFixture fixture;
     WeatherData data{};
-    History history{};
+    legacy::History history{};
     data.pbat = 73;
     data.timeStamp = 42;
-    collect(data, history, fixture.source(), Report::Aprs, fixture.rain());
+    legacy::collect(data, history, fixture.source(), Report::Aprs, fixture.rain());
     projectedValues(data, false, true);
     assert(data.rain == 14.75F);
     assert(data.rain24hr == 14.75F);
     assert(data.rainmidnight == 14.75F);
 
     // JSON ignores per-field average policy and does not advance history.
-    collect(data, history, fixture.source(), Report::JsonAverage, fixture.rain());
+    legacy::collect(data, history, fixture.source(), Report::JsonAverage, fixture.rain());
     projectedValues(data, true, false);
     assert(history.nextGust == 1);
     assert(history.count == 1);
@@ -159,10 +160,10 @@ void allProjectedValues()
 
     for (Binding &field : fixture.bindings)
         field.average = true;
-    collect(data, history, fixture.source(), Report::JsonSample, fixture.rain());
+    legacy::collect(data, history, fixture.source(), Report::JsonSample, fixture.rain());
     projectedValues(data, false, false);
 
-    collect(data, history, fixture.source(), Report::Aprs, fixture.rain());
+    legacy::collect(data, history, fixture.source(), Report::Aprs, fixture.rain());
     projectedValues(data, true, true);
     assert(data.rain == 24.5F);
     assert(data.rain24hr == 24.5F);
@@ -171,9 +172,9 @@ void allProjectedValues()
 
     // Unavailable average falls back to a sample despite the APRS binding.
     fixture.rows[3].timeAvg = 0;
-    collect(data, history, fixture.source(), Report::Aprs, fixture.rain());
+    legacy::collect(data, history, fixture.source(), Report::Aprs, fixture.rain());
     assert(data.temperature == 13.75F);
-    collect(data, history, fixture.source(), Report::JsonAverage, fixture.rain());
+    legacy::collect(data, history, fixture.source(), Report::JsonAverage, fixture.rain());
     assert(data.temperature == 13.75F);
 }
 
@@ -188,21 +189,21 @@ void partialSourcesAndGust()
     bindings[0] = {3, false};
     bindings[1] = {1, false};
     bindings[2] = {2, false};
-    Source source{bindings, 3, rows, 2};
+    legacy::Source source{bindings, 3, rows, 2};
 
     WeatherData data{};
-    History history{};
-    RainInput rain{1000, 2026000, 0, nullptr};
+    legacy::History history{};
+    legacy::RainInput rain{1000, 2026000, 0, nullptr};
     data.winddirection = 77;
     data.humidity = 85.0F;
-    collect(data, history, source, Report::Aprs, rain);
+    legacy::collect(data, history, source, Report::Aprs, rain);
     assert(data.visable == (WX_WIND_SPD | WX_WIND_GUST));
     assert(data.winddirection == 77);
     assert(data.humidity == 85.0F);
     assert(data.windgust == 30.0F);
 
     rows[1].sample = 2;
-    collect(data, history, source, Report::JsonSample, rain);
+    legacy::collect(data, history, source, Report::JsonSample, rain);
     assert(data.windgust == 2);
     assert(history.nextGust == 1);
     assert(history.gust[0] == 30);
@@ -210,29 +211,29 @@ void partialSourcesAndGust()
     rows[1].visable = false;
     for (size_t i = 0; i < 4; ++i)
     {
-        collect(data, history, source, Report::Aprs, rain);
+        legacy::collect(data, history, source, Report::Aprs, rain);
         assert(data.visable == WX_WIND_SPD);
         assert(data.windgust == 30.0F);
     }
     assert(history.nextGust == 5);
-    collect(data, history, source, Report::Aprs, rain);
+    legacy::collect(data, history, source, Report::Aprs, rain);
     assert(data.windgust == 0);
     assert(history.nextGust == 1);
 
     rows[1].visable = true;
     rows[1].sample = -5;
-    collect(data, history, source, Report::Aprs, rain);
+    legacy::collect(data, history, source, Report::Aprs, rain);
     assert(data.visable == (WX_WIND_SPD | WX_WIND_GUST));
     assert(data.windgust == 0);
 
     // Missing humidity is still clamped on a raw report, as before.
     data.humidity = 100.0F;
     source.fieldCount = 0;
-    collect(data, history, source, Report::Aprs, rain);
+    legacy::collect(data, history, source, Report::Aprs, rain);
     assert(data.visable == 0 && data.humidity == 99.0F);
     source.fields = nullptr;
     source.fieldCount = fieldCount;
-    collect(data, history, source, Report::JsonAverage, rain);
+    legacy::collect(data, history, source, Report::JsonAverage, rain);
     assert(data.visable == 0);
 }
 
@@ -243,23 +244,23 @@ void conversions()
     SensorData row{};
     row.visable = true;
     bindings[0] = bindings[18] = bindings[21] = {1, false};
-    const Source source{bindings, fieldCount, &row, 1};
+    const legacy::Source source{bindings, fieldCount, &row, 1};
     WeatherData data{};
-    History history{};
-    const RainInput rain{0, -1, 0, nullptr};
+    legacy::History history{};
+    const legacy::RainInput rain{0, -1, 0, nullptr};
 
     row.sample = 65535.9;
-    collect(data, history, source, Report::JsonSample, rain);
+    legacy::collect(data, history, source, Report::JsonSample, rain);
     assert(data.visable == (WX_WIND_DIR | WX_CO2 | WX_UV));
     assert(data.winddirection == 65535 && data.co2 == 65535 && data.uv == 255);
 
     row.sample = -0.9;
-    collect(data, history, source, Report::JsonSample, rain);
+    legacy::collect(data, history, source, Report::JsonSample, rain);
     assert(data.visable == (WX_WIND_DIR | WX_CO2 | WX_UV));
     assert(data.winddirection == 0 && data.co2 == 0 && data.uv == 0);
 
     row.sample = 4294967295.9;
-    collect(data, history, source, Report::JsonSample, rain);
+    legacy::collect(data, history, source, Report::JsonSample, rain);
     assert(data.visable == WX_CO2);
     assert(data.co2 == UINT32_MAX && data.winddirection == 0 && data.uv == 0);
 
@@ -267,17 +268,17 @@ void conversions()
                            std::numeric_limits<double>::quiet_NaN()})
     {
         row.sample = invalid;
-        collect(data, history, source, Report::JsonSample, rain);
+        legacy::collect(data, history, source, Report::JsonSample, rain);
         assert(data.visable == 0 && data.co2 == UINT32_MAX);
     }
 
     bindings[23] = bindings[24] = bindings[25] = {1, false};
     row.sample = std::numeric_limits<double>::quiet_NaN();
-    collect(data, history, source, Report::JsonSample, rain);
+    legacy::collect(data, history, source, Report::JsonSample, rain);
     assert(data.visable == (WX_VBAT | WX_IBAT | WX_VSOLAR));
     assert(std::isnan(data.vbat) && std::isnan(data.ibat) && std::isnan(data.vsolar));
     row.sample = -std::numeric_limits<double>::max();
-    collect(data, history, source, Report::JsonSample, rain);
+    legacy::collect(data, history, source, Report::JsonSample, rain);
     assert(data.visable == (WX_VBAT | WX_IBAT | WX_VSOLAR));
     assert(std::isinf(data.vbat) && data.vbat < 0);
 }
@@ -285,54 +286,54 @@ void conversions()
 void rainDayAndInterval()
 {
     WeatherData data{};
-    History history{};
+    legacy::History history{};
     RainEntry entries[rainCapacity]{};
 
     const int64_t start = 1700006400 - 120;
     const int day = 2023317;
-    accumulate(data, history, 2, {start, day, 100, entries});
+    legacy::accumulate(data, history, 2, {start, day, 100, entries});
     assert(data.rain == 2 && data.rain24hr == 2 && data.rainmidnight == 2);
-    accumulate(data, history, 5, {start + 80, day, 100, entries});
+    legacy::accumulate(data, history, 5, {start + 80, day, 100, entries});
     assert(data.rain == 5 && data.rain24hr == 5 && data.rainmidnight == 5);
-    accumulate(data, history, 5, {start + 100, day, 100, entries});
+    legacy::accumulate(data, history, 5, {start + 100, day, 100, entries});
     assert(data.rain == 5 && data.rain24hr == 10 && data.rainmidnight == 10);
-    accumulate(data, history, 8, {start + 120, day + 1, 100, entries});
+    legacy::accumulate(data, history, 8, {start + 120, day + 1, 100, entries});
     assert(data.rain == 8 && data.rain24hr == 13 && data.rainmidnight == 3);
-    accumulate(data, history, 1, {start + 150, day + 1, 100, entries});
+    legacy::accumulate(data, history, 1, {start + 150, day + 1, 100, entries});
     assert(data.rain == 1 && data.rain24hr == 14 && data.rainmidnight == 4);
-    accumulate(data, history, 1, {start + 86400 + 150, day + 2, 100, entries});
+    legacy::accumulate(data, history, 1, {start + 86400 + 150, day + 2, 100, entries});
     assert(data.rain == 1 && data.rain24hr == 1 && data.rainmidnight == 1);
     assert(history.count == 1 && history.head == 5);
 
     // Invalid calendar conversion leaves the current midnight key unchanged.
-    accumulate(data, history, 2, {start + 86400 + 151, -1, 100, entries});
+    legacy::accumulate(data, history, 2, {start + 86400 + 151, -1, 100, entries});
     assert(data.rainmidnight == 2 && history.midnightDay == day + 2);
 }
 
 void rainWithoutStorageAndMissingRow()
 {
     WeatherData data{};
-    History history{};
+    legacy::History history{};
     RainEntry entries[rainCapacity]{};
     data.rain24hr = 10;
     data.rainmidnight = 20;
-    accumulate(data, history, 2, {1000, 2026000, 0, nullptr});
-    accumulate(data, history, 3, {1001, 2026000, 0, nullptr});
+    legacy::accumulate(data, history, 2, {1000, 2026000, 0, nullptr});
+    legacy::accumulate(data, history, 3, {1001, 2026000, 0, nullptr});
     assert(data.rain == 3 && data.rain24hr == 10 && data.rainmidnight == 20);
     assert(history.count == 0 && history.midnightDay == -1 && history.lastRain == 3);
-    accumulate(data, history, 4, {1002, 2026000, 0, entries});
+    legacy::accumulate(data, history, 4, {1002, 2026000, 0, entries});
     assert(data.rain24hr == 1 && data.rainmidnight == 1);
     assert(history.count == 1 && history.lastRain == 4);
 
     // A missing APRS rain row still accumulates the last stored rain value.
-    const Source source{nullptr, 0, nullptr, 0};
-    collect(data, history, source, Report::Aprs, {1003, 2026000, 0, entries});
+    const legacy::Source source{nullptr, 0, nullptr, 0};
+    legacy::collect(data, history, source, Report::Aprs, {1003, 2026000, 0, entries});
     assert(data.visable == 0 && data.rain == 4 && data.rain24hr == 1);
     assert(history.count == 2 && history.lastRain == 4);
-    collect(data, history, source, Report::Aprs, {1004, 2026000, 1, entries});
+    legacy::collect(data, history, source, Report::Aprs, {1004, 2026000, 1, entries});
     assert(data.visable == 0 && data.rain == 4 && data.rain24hr == 5);
     assert(history.count == 3 && history.lastRain == 4);
-    collect(data, history, source, Report::JsonAverage, {1005, 2026001, 1, entries});
+    legacy::collect(data, history, source, Report::JsonAverage, {1005, 2026001, 1, entries});
     assert(data.visable == 0 && data.rain == 4 && data.rain24hr == 5);
     assert(history.count == 3 && history.midnightDay == 2026000);
 }
@@ -340,30 +341,30 @@ void rainWithoutStorageAndMissingRow()
 void rainCapacityAndWrap()
 {
     WeatherData data{};
-    History history{};
+    legacy::History history{};
     RainEntry entries[rainCapacity]{};
     const int64_t start = 100000;
     for (size_t index = 0; index < rainCapacity + 3; ++index)
     {
-        accumulate(data, history, float(index + 1) / 4, {start + int64_t(index) * 30, 1, 0, entries});
+        legacy::accumulate(data, history, float(index + 1) / 4, {start + int64_t(index) * 30, 1, 0, entries});
         assert(history.count <= rainCapacity);
     }
     assert(history.count == rainCapacity && history.head == 3);
     assert(data.rain24hr == 360.0F);
     // Exactly 86400 seconds old expires; younger entries are retained.
-    accumulate(data, history, 360.75F, {start + 90 + 86400, 2, 0, entries});
+    legacy::accumulate(data, history, 360.75F, {start + 90 + 86400, 2, 0, entries});
     assert(history.count == rainCapacity && history.head == 4 && data.rain24hr == 359.75F);
-    accumulate(data, history, 361, {start + 90 + 86400 + 43200, 3, 0, entries});
+    legacy::accumulate(data, history, 361, {start + 90 + 86400 + 43200, 3, 0, entries});
     assert(history.count == 2 && data.rain24hr == 0.25F);
 
-    History wrapped{};
+    legacy::History wrapped{};
     WeatherData other{};
     RainEntry wrapEntries[rainCapacity]{};
     const int64_t nearWrap = int64_t{UINT32_MAX} - 30;
-    accumulate(other, wrapped, 2, {nearWrap, 1, 0, wrapEntries});
-    accumulate(other, wrapped, 5, {nearWrap + 60, 2, 0, wrapEntries});
+    legacy::accumulate(other, wrapped, 2, {nearWrap, 1, 0, wrapEntries});
+    legacy::accumulate(other, wrapped, 5, {nearWrap + 60, 2, 0, wrapEntries});
     assert(other.rain24hr == 5 && wrapped.count == 2);
-    accumulate(other, wrapped, 5, {nearWrap + 86400, 3, 0, wrapEntries});
+    legacy::accumulate(other, wrapped, 5, {nearWrap + 86400, 3, 0, wrapEntries});
     assert(other.rain24hr == 3 && wrapped.count == 2 && wrapped.head == 1);
     // The second independent instance cannot change the first.
     assert(history.count == 2 && data.rain24hr == 0.25F);
@@ -372,16 +373,16 @@ void rainCapacityAndWrap()
 void rainClockRollback()
 {
     WeatherData data{};
-    History history{};
+    legacy::History history{};
     RainEntry entries[rainCapacity]{};
-    accumulate(data, history, 2, {1000, 5, 500, entries});
-    accumulate(data, history, 5, {1100, 5, 500, entries});
+    legacy::accumulate(data, history, 2, {1000, 5, 500, entries});
+    legacy::accumulate(data, history, 5, {1100, 5, 500, entries});
     // Legacy unsigned timestamp expiry removes entries now in the future.
-    accumulate(data, history, 6, {950, 4, 500, entries});
+    legacy::accumulate(data, history, 6, {950, 4, 500, entries});
     assert(history.intervalStart == 1000);
     assert(history.count == 1 && history.head == 2);
     assert(data.rain24hr == 1 && data.rainmidnight == 1);
-    accumulate(data, history, 6, {1500, 5, 500, entries});
+    legacy::accumulate(data, history, 6, {1500, 5, 500, entries});
     assert(history.intervalStart == 1500);
     assert(data.rain24hr == 7 && data.rainmidnight == 6);
 }
@@ -429,7 +430,7 @@ Plan planFor(const Binding (&fields)[fieldCount])
 bool sameHistory(const History &a, const History &b)
 {
     return std::memcmp(a.gust, b.gust, sizeof(a.gust)) == 0 && a.nextGust == b.nextGust &&
-           a.intervalStart == b.intervalStart && a.midnightDay == b.midnightDay &&
+           a.midnightDay == b.midnightDay &&
            a.head == b.head && a.count == b.count && a.total == b.total &&
            a.lastRain == b.lastRain && a.midnightTotal == b.midnightTotal &&
            a.rainEpoch == b.rainEpoch && a.rainChannel == b.rainChannel && a.cycle == b.cycle;
@@ -483,10 +484,10 @@ void snapshotReadEquivalence()
                     }
                     const SensorSnapshot input = toSnapshot(rows, 1);
                     const Binding field{channel, average != 0};
-                    double legacy = 17.5, current = 17.5;
-                    const bool legacyOk = readValue(rows, SENSOR_NUMBER, field, legacy);
+                    double reference = 17.5, current = 17.5;
+                    const bool legacyOk = legacy::readValue(rows, SENSOR_NUMBER, field, reference);
                     const bool currentOk = readValue(input.value, field, current);
-                    assert(legacyOk == currentOk && legacy == current);
+                    assert(legacyOk == currentOk && reference == current);
                 }
 
     // Not equivalent: an average stored at millis() == 0 has timeAvg == 0 but
@@ -529,7 +530,7 @@ void legacyByteIdentity()
 {
     Station station;
     WeatherData shared{};
-    History legacy{};
+    legacy::History legacyHistory{};
     History history{};
     Summary summary{};
     const Plan plan = planFor(station.fields);
@@ -547,9 +548,9 @@ void legacyByteIdentity()
         const int64_t now = 1700000000 + int64_t(cycle) * 600;
         const int day = 2023000 + int(cycle / 10);
         const SensorSnapshot input = toSnapshot(rows, cycle);
-        const Source source{station.fields, fieldCount, rows, SENSOR_NUMBER};
+        const legacy::Source source{station.fields, fieldCount, rows, SENSOR_NUMBER};
 
-        collect(shared, legacy, source, Report::Aprs, {now, day, 0, station.legacyEntries});
+        legacy::collect(shared, legacyHistory, source, Report::Aprs, {now, day, 0, station.legacyEntries});
         const Rendered before = renderAprs(shared);
         assert(advance(history, summary, plan, input, {cycle, now, day, station.entries}));
         WeatherData view{};
@@ -567,12 +568,12 @@ void legacyByteIdentity()
 
         for (Report report : {Report::JsonSample, Report::JsonAverage})
         {
-            collect(shared, legacy, source, report, {now, day, 0, nullptr});
+            legacy::collect(shared, legacyHistory, source, report, {now, day, 0, nullptr});
             project(view, summary, plan, input, report);
             assert(sameText(renderJson(shared, now), renderJson(view, now)));
         }
     }
-    assert(legacy.count == history.count && legacy.total == history.total);
+    assert(legacyHistory.count == history.count && legacyHistory.total == history.total);
 }
 
 void advanceOnceRenderTwice()
@@ -762,12 +763,12 @@ void intervalBoundaryDoesNotDuplicate()
 {
     // Legacy: an interval boundary zeroes the baseline and recounts.
     WeatherData data{};
-    History legacy{};
+    legacy::History legacyHistory{};
     RainEntry legacyEntries[rainCapacity]{};
     const int64_t start = 1700006400 - 120;
-    accumulate(data, legacy, 5, {start, 1, 100, legacyEntries});
-    accumulate(data, legacy, 5, {start + 100, 1, 100, legacyEntries});
-    accumulate(data, legacy, 5, {start + 200, 1, 100, legacyEntries});
+    legacy::accumulate(data, legacyHistory, 5, {start, 1, 100, legacyEntries});
+    legacy::accumulate(data, legacyHistory, 5, {start + 100, 1, 100, legacyEntries});
+    legacy::accumulate(data, legacyHistory, 5, {start + 200, 1, 100, legacyEntries});
     assert(data.rain24hr == 15);
 
     RainStation station;

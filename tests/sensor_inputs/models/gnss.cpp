@@ -22,6 +22,22 @@ bool testGnss(const std::string &test)
         return !sampleRow(0) && snapshots == 0 && !sen[0].visable &&
                sen[0].timeTick == millis() + 30000;
 
+    status = fw::data::ReadStatus::Ok;
+    if (test == "gnss_busy" || test == "gnss_empty") {
+        // Busy or no publication yet: a failed read, never a zero sample.
+        current = {8, 90};
+        if (!sampleRow(0) || sen[0].sample != 8 || sen[1].sample != 0.9)
+            return false;
+        status = test == "gnss_busy" ? fw::data::ReadStatus::Busy : fw::data::ReadStatus::Empty;
+        current = {12, 432};
+        const bool sampled = sampleRow(0);
+        const bool kept = !sampled && snapshots == 2 && sen[0].visable && sen[1].visable &&
+                          sen[0].sample == 8 && sen[1].sample == 0.9 &&
+                          sen[0].timeTick == millis() + 30000;
+        status = fw::data::ReadStatus::Ok;
+        return kept;
+    }
+
     if (test == "gnss_before_fix") {
         if (!sampleRow(0) || snapshots != 1 || !sen[0].visable ||
             !sen[1].visable || sen[0].sample != 0 || sen[1].sample != 0)

@@ -2,14 +2,13 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
+#include <utility>
 
-class String {
+class String : public std::string {
 public:
-    explicit String(const char *value) : text_(value) {}
-    const char *c_str() const { return text_; }
-
-private:
-    const char *text_;
+    using std::string::string;
+    String(std::string value) : std::string(std::move(value)) {}
 };
 
 void *ps_calloc(size_t count, size_t size);
