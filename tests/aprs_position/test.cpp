@@ -528,6 +528,44 @@ static void emptyMatchesNoFix()
 #endif
 
 #ifndef LEGACY_POSITION
+// Run one SmartBeacon tick with a due beacon, then IGate and Digi, from one
+// publication. Returns everything that reaches the wire or the log.
+struct WireResult {
+    decltype(packets) sent;
+    size_t logRows;
+    TrackerState state;
+};
+
+template <class Mutate>
+static WireResult runWire(Mutate mutate)
+{
+    reset();
+    config.trk_smartbeacon = true;
+    auto fix = publication.value;
+    mutate(fix);
+    publishFix(fix);
+    tickInterval = nowMs - 1;
+    EVENT_TX_POSITION = 1;
+    trackerTick();
+    igateTick();
+    digiTick();
+    return {packets, logs.size(), TrackerState::now()};
+}
+
+static bool sameWire(const WireResult &a, const WireResult &b)
+{
+    return a.sent == b.sent && a.logRows == b.logRows && a.state == b.state;
+}
+
+// The SAT/HDOP and speed/course bits are for display only: APRS output,
+// logs and SmartBeacon state do not depend on them.
+static void validityBitsKeepWire()
+{
+    const auto current = runWire([](auto &fix) { fix.qualityValid = fix.motionValid = true; });
+    const auto placeholders = runWire([](auto &fix) { fix.qualityValid = fix.motionValid = false; });
+    assert(!current.sent.empty() && sameWire(current, placeholders));
+}
+
 static void coherentReports()
 {
     for (auto tick : {trackerTick, igateTick, digiTick})
@@ -578,6 +616,7 @@ static void coherentReports()
 
     busyDefers();
     emptyMatchesNoFix();
+    validityBitsKeepWire();
 
     // Fixed IGate and Digi beacons never read GNSS. The fixed tracker reads
     // it once for the Mic-E altitude.

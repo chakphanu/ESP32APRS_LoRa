@@ -100,6 +100,7 @@ bool sameValue(const PositionData &a, const PositionData &b, bool compareSeq = t
         && a.date == b.date && a.time == b.time && a.source == b.source
         && a.valid == b.valid && a.timeValid == b.timeValid
         && a.altitudeValid == b.altitudeValid && a.dateValid == b.dateValid
+        && a.qualityValid == b.qualityValid && a.motionValid == b.motionValid
         && a.locationUpdated == b.locationUpdated && (!compareSeq || a.locationSeq == b.locationSeq);
 }
 
@@ -352,6 +353,8 @@ void checkFixed()
     assert(fixed.speedKmh() == 0 && fixed.courseDeg == 0 && matches(fixed.quality, 0, 0));
     assert(!fixed.timeValid && !fixed.dateValid && fixed.date == 0 && fixed.time == 0);
     assert(!fixed.locationUpdated && fixed.altitudeCm == 2000 && fixed.speedCentiKnots == 0);
+    // A fixed position carries no receiver SAT, HDOP, speed or course.
+    assert(!fixed.qualityValid && !fixed.motionValid);
     assert(latest().value.source == Source::Gnss);
 }
 
@@ -378,6 +381,20 @@ void checkParserReset()
     std::puts("Location sequence across a parser reset passed");
 }
 
+// An RMC-only receiver never sends GGA: speed and course are readings, the
+// zero satellites and HDOP are placeholders.
+void checkRmcOnlyReceiver()
+{
+    TinyGPSPlus fresh;
+    for (char c : sentence("GPRMC,123530,A,1350.000,S,10030.000,W,0.00,0.00,211226,,,A"))
+        if (fresh.encode(c))
+            updatePosition(fresh);
+    const auto value = latest().value;
+    assert(value.valid && value.motionValid && value.speedCentiKnots == 0 && value.courseDeg == 0);
+    assert(!value.qualityValid && matches(value.quality, 0, 0));
+    std::puts("RMC-only receiver validity passed");
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -401,12 +418,16 @@ int main(int argc, char **argv)
     assert(!first.value.valid && !first.value.altitudeValid && first.value.timeValid && !first.value.dateValid);
     assert(first.value.date == 0 && first.value.time == 12351800 && !first.value.locationUpdated);
     assert(first.value.locationSeq == 0);
+    // A no-fix GGA reports satellites and HDOP, but no speed or course.
+    assert(first.value.qualityValid && !first.value.motionValid);
     assert(first.value.year() == 2000 && first.value.month() == 0 && first.value.day() == 0);
 
     const auto ggaPosition = checkPublication(gga("GP", 8, "0.90"), true, {8, 90});
     assert(ggaPosition.value.valid && ggaPosition.value.altitudeValid && ggaPosition.value.timeValid);
     assert(ggaPosition.value.locationUpdated && ggaPosition.value.altitudeCm == 54540);
     assert(ggaPosition.value.locationSeq == 1);
+    // GGA never carries speed or course: their zeros are placeholders.
+    assert(ggaPosition.value.qualityValid && !ggaPosition.value.motionValid);
     assert(ggaPosition.value.latitude == 48.1173 && ggaPosition.value.altitudeM() == 545.4);
     assert(!ggaPosition.value.dateValid && ggaPosition.value.speedKmh() == 0 && ggaPosition.value.courseDeg == 0);
     assert(legacyFlags() == (1u | 2u | 32u));
@@ -420,6 +441,7 @@ int main(int argc, char **argv)
     assert(rmcPosition.value.dateValid && rmcPosition.value.date == 211226 && rmcPosition.value.time == 12352045);
     assert(legacyFlags() == 63u && rmcPosition.value.locationUpdated);
     assert(rmcPosition.value.locationSeq == 2);
+    assert(rmcPosition.value.qualityValid && rmcPosition.value.motionValid);
     assert(rmcPosition.value.year() == 2026 && rmcPosition.value.month() == 12 && rmcPosition.value.day() == 21);
     assert(rmcPosition.value.hour() == 12 && rmcPosition.value.minute() == 35 && rmcPosition.value.second() == 20);
 
@@ -461,5 +483,6 @@ int main(int argc, char **argv)
     checkBusyAndRetry();
     checkConcurrentSnapshots();
     checkParserReset();
+    checkRmcOnlyReceiver();
     std::puts("GNSS position and quality checks passed");
 }

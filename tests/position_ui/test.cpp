@@ -116,14 +116,16 @@ static void testFieldsNeedOkRead()
 {
     PositionData all = fix(1, 2);
     all.altitudeValid = all.dateValid = all.timeValid = true;
+    all.qualityValid = all.motionValid = true;
     for (ReadStatus status : {ReadStatus::Busy, ReadStatus::Empty, ReadStatus::ConfigChanged})
     {
         const auto shown = fw::position::uiFields(status, all);
-        assert(!shown.location && !shown.altitude && !shown.quality && !shown.date && !shown.time);
+        assert(!shown.location && !shown.altitude && !shown.quality && !shown.motion);
+        assert(!shown.date && !shown.time);
     }
 
     const auto shown = fw::position::uiFields(ReadStatus::Ok, all);
-    assert(shown.location && shown.altitude && shown.quality && shown.date && shown.time);
+    assert(shown.location && shown.altitude && shown.quality && shown.motion && shown.date && shown.time);
 }
 
 static void testFieldsFollowValidBits()
@@ -133,8 +135,27 @@ static void testFieldsFollowValidBits()
     value.timeValid = true;
     auto shown = fw::position::uiFields(ReadStatus::Ok, value);
     assert(!shown.location && !shown.altitude && !shown.date && shown.time);
-    // SAT and HDOP have no valid bit; an Ok read shows them as published.
-    assert(shown.quality);
+    // Zero SAT, HDOP, speed and course before their first commit are
+    // placeholders, so an Ok read must not show them.
+    assert(!shown.quality && !shown.motion);
+
+    // A GGA-only receiver: fix, altitude, SAT and HDOP, never speed or course.
+    value = PositionData{};
+    value.valid = value.altitudeValid = value.qualityValid = true;
+    shown = fw::position::uiFields(ReadStatus::Ok, value);
+    assert(shown.location && shown.altitude && shown.quality && !shown.motion);
+
+    // No fix yet, but a no-fix GGA reported satellites and HDOP.
+    value = PositionData{};
+    value.qualityValid = true;
+    shown = fw::position::uiFields(ReadStatus::Ok, value);
+    assert(!shown.location && shown.quality && !shown.motion);
+
+    // RMC with fix: motion follows its own bit, not the location bit.
+    value = PositionData{};
+    value.motionValid = true;
+    shown = fw::position::uiFields(ReadStatus::Ok, value);
+    assert(!shown.location && shown.motion && !shown.quality);
 
     value = PositionData{};
     value.dateValid = true;

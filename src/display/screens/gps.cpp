@@ -125,14 +125,14 @@ bool gpsDisp()
 
         display.setCursor(3, 44);
         display.print("SPD:");
-        str = uiValue(shown.location, gnss.speedKmh(), 1, "kph");
+        str = uiValue(shown.motion, gnss.speedKmh(), 1, "kph");
         x = str.length() * 6;
         display.setCursor(80 - x, 44);
         display.print(str);
 
         display.setCursor(90, 44);
         display.print("CST:");
-        str = uiValue(shown.location, gnss.courseDeg, 0);
+        str = uiValue(shown.motion, gnss.courseDeg, 0);
         x = str.length() * 6;
         display.setCursor(126 - x, 44);
         display.print(str);
@@ -243,7 +243,7 @@ bool gpsDisp()
 
         display.setCursor(3, 38);
         display.print("SPD:");
-        str = uiValue(shown.location, gnss.speedKmh(), 1, "kph");
+        str = uiValue(shown.motion, gnss.speedKmh(), 1, "kph");
         x = str.length() * 6;
         display.setCursor(90 - x, 38);
         display.print(str);

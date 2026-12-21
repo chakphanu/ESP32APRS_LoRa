@@ -17,6 +17,9 @@ struct PositionData {
     fw::gnss::FixQuality quality;
     uint32_t date; // DDMMYY
     uint32_t time; // HHMMSScc
+    // Counts TinyGPS++ location commits (GGA or RMC carrying a fix). Written
+    // only by the GNSS producer. It wraps, so compare with != only.
+    uint32_t locationSeq;
     Source source;
     bool valid;
     bool timeValid;
@@ -24,12 +27,15 @@ struct PositionData {
     bool dateValid;
     // Deprecated sticky parser flag: stays true on every later sentence after
     // the first location commit (GSV, no-fix GGA) until taskGPS reads the
-    // parser location. Production code must use locationSeq instead. Kept only
-    // because tests/settings_writers still asserts it; remove with that test.
+    // parser location. Production code must use locationSeq instead.
     bool locationUpdated;
-    // Counts TinyGPS++ location commits (GGA or RMC carrying a fix). Written
-    // only by the GNSS producer. It wraps, so compare with != only.
-    uint32_t locationSeq;
+    // Satellites and HDOP. TinyGPS++ commits both on every GGA, with or
+    // without a fix, so one bit covers the pair. False until the first GGA:
+    // the zeros in `quality` are then placeholders, not a reading.
+    bool qualityValid;
+    // Speed and course. TinyGPS++ commits both only on an RMC with a fix, so
+    // a GGA-only receiver never sets this bit and the zeros are placeholders.
+    bool motionValid;
 
     double altitudeM() const { return altitudeCm / 100.0; }
     double altitudeFeet() const { return 3.2808399 * altitudeCm / 100.0; }
@@ -43,6 +49,9 @@ struct PositionData {
     int minute() const { return time / 10000 % 100; }
     int second() const { return time / 100 % 100; }
 };
+
+// Every reader copies the whole value; keep it within one 64-byte block.
+static_assert(sizeof(PositionData) <= 64, "PositionData grew past 64 bytes");
 
 using PositionSnapshot = fw::data::Snapshot<PositionData>;
 

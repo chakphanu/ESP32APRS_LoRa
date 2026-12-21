@@ -10,25 +10,25 @@ namespace fw::position {
 inline constexpr char kUiUnavailable[] = "--";
 
 // Which GNSS values one UI read may show. A false member renders
-// kUiUnavailable. TinyGPS++ commits speed and course only together with a
-// fix, so they share the location flag.
+// kUiUnavailable.
 struct UiFields
 {
-    bool location; // latitude, longitude, speed and course
+    bool location; // latitude and longitude
     bool altitude;
     bool quality; // satellites and HDOP
+    bool motion;  // speed and course
     bool date;
     bool time;
 };
 
 // Busy and Empty show nothing. Ok shows each value only if its valid bit is
-// set. Satellites and HDOP have no valid bit in PositionData, so an Ok read
-// shows them as published.
+// set, so a placeholder zero is never shown as a reading.
 constexpr UiFields uiFields(fw::data::ReadStatus status, const PositionData &value)
 {
     if (status != fw::data::ReadStatus::Ok)
-        return UiFields{false, false, false, false, false};
-    return UiFields{value.valid, value.altitudeValid, true, value.dateValid, value.timeValid};
+        return UiFields{false, false, false, false, false, false};
+    return UiFields{value.valid, value.altitudeValid, value.qualityValid, value.motionValid,
+                    value.dateValid, value.timeValid};
 }
 
 // Reference point for distance and bearing to a received station.

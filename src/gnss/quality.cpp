@@ -67,6 +67,9 @@ fw::position::PositionData readParser(TinyGPSPlus &gps)
     position.timeValid = gps.time.isValid();
     position.altitudeValid = gps.altitude.isValid();
     position.dateValid = gps.date.isValid();
+    // isValid() is const and leaves the parser update flags alone.
+    position.qualityValid = gps.satellites.isValid() && gps.hdop.isValid();
+    position.motionValid = gps.speed.isValid() && gps.course.isValid();
     position.locationSeq = nextLocationSeq(gps);
     return position;
 }
