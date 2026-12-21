@@ -9,11 +9,10 @@
 */
 
 #include "addressed.h"
+#include "bme280.h"
+#include "bmp280.h"
+#include "ccs811.h"
 #include <Arduino.h>
-#include <Adafruit_BME280.h>
-#include <Adafruit_BMP280.h>
-#include <Adafruit_CCS811.h>
-#include <new>
 
 namespace fw::sensor {
 namespace {
@@ -46,9 +45,9 @@ Slot slots[SENSOR_NUMBER];
 void release(Slot &slot)
 {
     switch (slot.driver) {
-    case I2cDriver::Bme: delete slot.bme; break;
-    case I2cDriver::Bmp: delete slot.bmp; break;
-    case I2cDriver::Ccs: delete slot.ccs; break;
+    case I2cDriver::Bme: bme280::destroy(slot.bme); break;
+    case I2cDriver::Bmp: bmp280::destroy(slot.bmp); break;
+    case I2cDriver::Ccs: ccs811::destroy(slot.ccs); break;
     default: break;
     }
     slot = {};
@@ -70,15 +69,15 @@ Slot *findOrAllocate(I2cSensorSource source, const I2cVendorLease &lease)
 
     switch (source.driver) {
     case I2cDriver::Bme:
-        empty->bme = new (std::nothrow) Adafruit_BME280();
+        empty->bme = bme280::create();
         if (!empty->bme) return nullptr;
         break;
     case I2cDriver::Bmp:
-        empty->bmp = new (std::nothrow) Adafruit_BMP280(lease.wire());
+        empty->bmp = bmp280::create(lease);
         if (!empty->bmp) return nullptr;
         break;
     case I2cDriver::Ccs:
-        empty->ccs = new (std::nothrow) Adafruit_CCS811();
+        empty->ccs = ccs811::create();
         if (!empty->ccs) return nullptr;
         break;
     default:
@@ -99,15 +98,13 @@ InitOutcome ensureReady(Slot &slot, const I2cVendorLease &lease, uint32_t genera
     bool ready = false;
     switch (slot.driver) {
     case I2cDriver::Bme:
-        ready = slot.bme->begin(lease.address(), lease.wire());
+        ready = bme280::begin(*slot.bme, lease);
         break;
     case I2cDriver::Bmp:
-        ready = slot.bmp->begin(lease.address());
+        ready = bmp280::begin(*slot.bmp, lease);
         break;
     case I2cDriver::Ccs:
-        ready = slot.ccs->begin(lease.address(), lease.wire());
-        if (ready)
-            slot.ccs->setTempOffset(0);
+        ready = ccs811::begin(*slot.ccs, lease);
         break;
     default:
         return InitOutcome::Attempted;
@@ -119,125 +116,6 @@ InitOutcome ensureReady(Slot &slot, const I2cVendorLease &lease, uint32_t genera
     }
     slot.generation = generation;
     return InitOutcome::Succeeded;
-}
-
-static bool getBME_I2C(const Reading &reading, Adafruit_BME280 &node)
-{
-    bool result;
-    node.setSampling(Adafruit_BME280::MODE_FORCED,
-                     Adafruit_BME280::SAMPLING_X2, // temperature
-                     Adafruit_BME280::SAMPLING_X4, // pressure
-                     Adafruit_BME280::SAMPLING_X2, // humidity
-                     Adafruit_BME280::FILTER_X16);
-    result = node.takeForcedMeasurement(); // has no effect in normal mode
-    if (result)
-    {
-        for (int i = 0; i < SENSOR_NUMBER; i++)
-        {
-            if (!reading.accepts(i)) continue;
-            if (reading.inputs.sensor[i].type == SENSOR_TEMPERATURE)
-            {
-                reading.sample(i, node.readTemperature()); // Temperature
-            }
-            else if (reading.inputs.sensor[i].type == SENSOR_HUMIDITY)
-            {
-                reading.sample(i, node.readHumidity()); // Humidity
-            }
-            else if (reading.inputs.sensor[i].type == SENSOR_PRESSURE)
-            {
-                reading.sample(i, node.readPressure() / 100.0F); // Pressure
-            }
-        }
-        return true;
-    }
-    return false;
-}
-
-static bool getBMP_I2C(const Reading &reading, Adafruit_BMP280 &node)
-{
-    bool dataUpdated = false;
-
-    // Check sensor ID to verify BMP280 is connected
-    // uint8_t sensorID = node.sensorID();
-    // if (sensorID == 0 || sensorID == 0xFF) {
-    //     log_e("BMP280: Invalid sensor ID 0x%02X - sensor not connected!", sensorID);
-    //     return false;
-    // }
-
-    /* Default settings from datasheet. */
-    node.setSampling(Adafruit_BMP280::MODE_FORCED,
-                     Adafruit_BMP280::SAMPLING_X16,
-                     Adafruit_BMP280::SAMPLING_X16,
-                     Adafruit_BMP280::FILTER_OFF,
-                     Adafruit_BMP280::STANDBY_MS_1);
-
-    if (!node.takeForcedMeasurement()) {
-        log_e("BMP280: Failed to take forced measurement");
-        return false;
-    }
-
-    float pressure = node.readPressure();
-    float temperature = node.readTemperature();
-
-    // Validate readings
-    if (isnan(pressure) || isnan(temperature)) {
-        log_e("BMP280: Invalid readings - Pressure: %.2f, Temperature: %.2f", pressure, temperature);
-        return false;
-    }
-
-    // Check for reasonable value ranges
-    if (temperature < -40 || temperature > 85) {
-        log_e("BMP280: Temperature out of range: %.2f\xC2\xB0" "C (valid: -40 to +85\xC2\xB0" "C)", temperature);
-        return false;
-    }
-
-    if (pressure < 30000 || pressure > 110000) {
-        log_e("BMP280: Pressure out of range: %.2f Pa (valid: 30000 to 110000 Pa)", pressure);
-        return false;
-    }
-
-    // Update all enabled sensors for this port
-    for (int i = 0; i < SENSOR_NUMBER; i++)
-    {
-        if (!reading.accepts(i)) continue;
-
-        if (reading.inputs.sensor[i].type == SENSOR_TEMPERATURE)
-        {
-            reading.sample(i, temperature);
-            dataUpdated = true;
-            log_d("BMP280: Temperature = %.2f\xC2\xB0" "C", temperature);
-        }
-        else if (reading.inputs.sensor[i].type == SENSOR_PRESSURE)
-        {
-            reading.sample(i, pressure / 100.0F);
-            dataUpdated = true;
-            log_d("BMP280: Pressure = %.2f hPa", pressure / 100.0F);
-        }
-    }
-
-    return dataUpdated;
-}
-
-static bool getCCS_I2C(const Reading &reading, Adafruit_CCS811 &node)
-{
-    if (!node.readData())
-    {
-        for (int i = 0; i < SENSOR_NUMBER; i++)
-        {
-            if (!reading.accepts(i)) continue;
-            if (reading.inputs.sensor[i].type == SENSOR_CO2)
-            {
-                reading.sample(i, (double)node.geteCO2()); // Co2
-                log_d("CCS811 Co2 %d PPM",node.geteCO2());
-            }
-            else if (reading.inputs.sensor[i].type == SENSOR_TVOC)
-            {
-                reading.sample(i, (double)node.getTVOC()); // TVOC
-            }
-        }
-        return true;
-    }
-    return false;
 }
 
 } // namespace
@@ -266,18 +144,18 @@ bool readAddressedI2c(const Reading &reading, I2cSensorSource source)
 
     switch (slot->driver) {
     case I2cDriver::Bme:
-        return getBME_I2C(reading, *slot->bme);
+        return bme280::read(reading, *slot->bme);
     case I2cDriver::Bmp:
-        return getBMP_I2C(reading, *slot->bmp);
-    case I2cDriver::Ccs:
-        if (slot->ccs->available())
-            return getCCS_I2C(reading, *slot->ccs);
-        if (source.controller == 0 && slot->ccs->checkError()) {
+        return bmp280::read(reading, *slot->bmp);
+    case I2cDriver::Ccs: {
+        const auto result = ccs811::read(reading, *slot->ccs, source.controller);
+        if (result == ccs811::ReadOutcome::Restart) {
             slot->generation = 0;
             ensureReady(*slot, lease, generation);
             log_d("CCS811 Restart boot");
         }
-        return false;
+        return result == ccs811::ReadOutcome::Succeeded;
+    }
     default:
         return false;
     }
