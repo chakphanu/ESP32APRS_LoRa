@@ -1,0 +1,106 @@
+#pragma once
+#include <stdint.h>
+#include <stddef.h>
+#include <cmath>
+#include <vector>
+using std::isnan;
+using std::log;
+using std::pow;
+#define RTC_DATA_ATTR
+#define ARDUINO_ISR_ATTR
+#define log_d(...) ((void)0)
+#define log_e(...) ((void)0)
+#define pdMS_TO_TICKS(ms) (ms)
+#define pdTRUE 1
+#define portTICK_PERIOD_MS 1
+#define portMUX_INITIALIZER_UNLOCKED 0
+using portMUX_TYPE = int;
+inline void portENTER_CRITICAL(portMUX_TYPE *) {}
+extern void (*critical_exit_hook)();
+inline void portEXIT_CRITICAL(portMUX_TYPE *) {
+    if (critical_exit_hook) critical_exit_hook();
+}
+inline void portENTER_CRITICAL_ISR(portMUX_TYPE *) {}
+inline void portEXIT_CRITICAL_ISR(portMUX_TYPE *) {}
+enum { INPUT, OUTPUT, INPUT_PULLUP, ANALOG, RISING, HIGH, LOW, ADC_11db };
+struct Event {
+    const char *kind;
+    int bus;
+    int value;
+    bool locked;
+    unsigned long time;
+};
+extern std::vector<Event> events;
+extern unsigned long now_ms, stop_ms;
+extern void (*delay_hook)();
+extern void (*io_hook)(const char *, int);
+extern bool settingsHeld;
+extern bool simulatedExternalWriter;
+extern bool ioUnderSettings;
+inline void ioPoint(const char *name, int argument) {
+    if (settingsHeld && !simulatedExternalWriter) ioUnderSettings = true;
+    if (io_hook) io_hook(name, argument);
+}
+struct StopTask {};
+inline unsigned long millis() { return now_ms; }
+inline void delay(unsigned long ms) {
+    if (settingsHeld && !simulatedExternalWriter) ioUnderSettings = true;
+    now_ms += ms;
+}
+inline void vTaskDelay(unsigned long ms) {
+    delay(ms);
+    if (delay_hook) delay_hook();
+    if (stop_ms && now_ms >= stop_ms) throw StopTask{};
+}
+struct Semaphore {
+    int bus;
+    bool held = false;
+    bool available = true;
+};
+using SemaphoreHandle_t = Semaphore *;
+inline int xSemaphoreTake(SemaphoreHandle_t sem, unsigned long timeout) {
+    if (settingsHeld && !simulatedExternalWriter) ioUnderSettings = true;
+    events.push_back({"take", sem->bus, static_cast<int>(timeout), sem->held, millis()});
+    if (sem->held || !sem->available) return 0;
+    sem->held = true;
+    return pdTRUE;
+}
+inline void xSemaphoreGive(SemaphoreHandle_t sem) {
+    events.push_back({"give", sem->bus, 0, sem->held, millis()});
+    sem->held = false;
+}
+inline void pinMode(int pin, int mode) {
+    if (settingsHeld && !simulatedExternalWriter) ioUnderSettings = true;
+    events.push_back({"pin.mode", pin, mode, false, millis()});
+}
+inline void digitalWrite(int pin, int level) {
+    if (settingsHeld && !simulatedExternalWriter) ioUnderSettings = true;
+    events.push_back({"write", pin, level, false, millis()});
+}
+inline bool digitalRead(int) { return true; }
+inline void analogReadResolution(int) {}
+inline void analogSetAttenuation(int) {}
+inline int analogReadMilliVolts(int pin) {
+    events.push_back({"adc", pin, 0, false, millis()});
+    ioPoint("adc", pin);
+    return 1600 + pin;
+}
+inline void ledcAttach(int pin, int, int) {
+    if (settingsHeld && !simulatedExternalWriter) ioUnderSettings = true;
+    events.push_back({"ledcAttach", pin, 0, false, millis()});
+}
+inline void ledcWrite(int pin, int duty) {
+    if (settingsHeld && !simulatedExternalWriter) ioUnderSettings = true;
+    events.push_back({"ledcWrite", pin, duty, false, millis()});
+}
+extern void (*interrupts[64])();
+inline void attachInterrupt(int pin, void (*callback)(), int) {
+    if (pin >= 0 && pin < 64) interrupts[pin] = callback;
+    events.push_back({"attachInterrupt", pin, 0, false, millis()});
+}
+inline void detachInterrupt(int pin) {
+    if (pin >= 0 && pin < 64) interrupts[pin] = nullptr;
+    events.push_back({"detachInterrupt", pin, 0, false, millis()});
+}
+struct HardwareSerial { int channel = 0; };
+extern HardwareSerial Serial, Serial0, Serial1, Serial2;

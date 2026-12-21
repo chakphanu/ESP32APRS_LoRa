@@ -95,15 +95,19 @@ static void handoff()
     stopped();
 
     bool reset = false;
+    const auto take = [&] {
+        const fw::settings::Read read;
+        return takeReset(read, reset);
+    };
     writer = true;
     requestReset();
-    assert(!takeReset(reset));
+    assert(!take());
     requestReset();
     writer = false;
-    assert(takeReset(reset) && reset);
-    assert(takeReset(reset) && !reset);
+    assert(take() && reset);
+    assert(take() && !reset);
     mutexAvailable = false;
-    assert(takeReset(reset) && !reset);
+    assert(take() && !reset);
     mutexAvailable = true;
 }
 

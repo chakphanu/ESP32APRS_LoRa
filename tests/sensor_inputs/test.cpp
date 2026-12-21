@@ -1,0 +1,841 @@
+#include "sensor.h"
+#include "sensors/lifecycle.h"
+#include "config_persistence.h"
+#include "config.h"
+#include "board/i2c.h"
+#include "board/power_state.h"
+#include "drivers.h"
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <ctime>
+#include "weather.h"
+#include "wx.inc"
+#include <string>
+
+std::vector<Event> events;
+unsigned long now_ms = 0, stop_ms = 0;
+void (*delay_hook)() = nullptr;
+Semaphore lock0{0}, lock1{1};
+SemaphoreHandle_t i2c0_mutex = &lock0, i2c1_mutex = &lock1;
+TwoWire Wire{0, lock0}, Wire1{1, lock1};
+bool pwr_status = true, ads_present[2] = {true, true};
+float VBat = 0, TempNTC = 0;
+XPowersAXP2101 PMU;
+Configuration config{};
+HardwareSerial Serial{10}, Serial0{1}, Serial1{2}, Serial2{3};
+ModbusMaster modbus;
+TinyGPSPlus gps;
+bool settingsHeld = false;
+bool simulatedExternalWriter = false;
+bool settingsAvailable = true;
+bool ioUnderSettings = false;
+void (*io_hook)(const char *, int) = nullptr;
+void (*critical_exit_hook)() = nullptr;
+void (*interrupts[64])() = {};
+unsigned int editGeneration = 0;
+Configuration reloadConfig{};
+
+namespace fw::settings {
+Edit::Edit() : Edit(true) {}
+Edit::Edit(bool wait) {
+    locked_ = settingsAvailable && !settingsHeld;
+    if (locked_) {
+        settingsHeld = true;
+        if (wait) ++editGeneration;
+    }
+}
+Edit::~Edit() { unlock(); }
+void Edit::unlock() {
+    if (locked_) {
+        settingsHeld = false;
+        locked_ = false;
+    }
+}
+bool Edit::save() {
+    const bool ownership = locked_;
+    unlock();
+    return ownership;
+}
+bool editsAvailable() { return settingsAvailable; }
+ReloadResult reload() {
+    Edit edit;
+    if (!edit) return ReloadResult::Busy;
+    config = reloadConfig;
+    return ReloadResult::Loaded;
+}
+} // namespace fw::settings
+
+
+// Establish the worker's inputs before invoking private driver entry points
+// in the two controls that isolate I2C lock behavior.
+bool loadInputs() {
+    bool reset = false, changed = false;
+    SensorRowChanges rowChanges{};
+    if (!refreshInputs(reset, rowChanges, changed)) return false;
+    resetChangedRows(rowChanges);
+    return true;
+}
+void initialize(bool reset) {
+    if (!loadInputs()) throw StopTask{};
+    SensorInitProgress progress;
+    if (!sensorInit(activeInputs, reset, progress)) throw StopTask{};
+}
+bool sampleRow(int row) {
+    return loadInputs() && getSensor(activeInputs, row);
+}
+
+void setupRow(int row, uint8_t port, int address, int seconds) {
+    SensorInfo entry{};
+    entry.enable = true;
+    entry.port = port;
+    entry.type = SENSOR_VOLTAGE;
+    entry.address = address;
+    entry.samplerate = seconds;
+    entry.averagerate = 60;
+    entry.eqns[1] = 1.0f;
+    config.sensor[row] = entry;
+}
+int count(const char *kind, int bus = -2, int value = -2) {
+    return std::count_if(events.begin(), events.end(), [&](const Event &e) {
+        return std::strcmp(e.kind, kind) == 0 &&
+            (bus == -2 || e.bus == bus) && (value == -2 || e.value == value);
+    });
+}
+int unlocked(const char *kind) {
+    return std::count_if(events.begin(), events.end(), [&](const Event &e) {
+        return std::strcmp(e.kind, kind) == 0 && !e.locked;
+    });
+}
+bool workerFor(unsigned long duration) {
+    fw::sensor::prepareStart();
+    stop_ms = millis() + duration;
+    try {
+        taskSensor(nullptr);
+        return false;
+    } catch (const StopTask &) {
+        fw::sensor::stopped();
+        stop_ms = 0;
+        return true;
+    }
+}
+void pulsePin(int pin, int number) {
+    if (!interrupts[pin]) return;
+    for (int i = 0; i < number; ++i) interrupts[pin]();
+}
+bool sameRuntime(const SensorData &a, const SensorData &b) {
+    return a.visable == b.visable && a.sample == b.sample &&
+        a.average == b.average && a.sum == b.sum && a.counter == b.counter &&
+        a.timeSample == b.timeSample && a.timeAvg == b.timeAvg && a.timeTick == b.timeTick;
+}
+bool mutated = false;
+bool mutationSucceeded = false;
+SensorData atBoundary[SENSOR_NUMBER]{};
+bool boundaryCaptured = false;
+void captureBoundary() {
+    if (mutated && !boundaryCaptured) {
+        std::copy(sen, sen + SENSOR_NUMBER, atBoundary);
+        boundaryCaptured = true;
+    }
+}
+void setupModbus(int dePin = 20, bool transportEnabled = true) {
+    config.modbus_enable = transportEnabled;
+    config.modbus_channel = 2;
+    config.modbus_address = 5;
+    config.modbus_de_gpio = dePin;
+    setupRow(0, PORT_M702, 5, 1);
+    setupRow(1, PORT_M702, 5, 2);
+    config.sensor[0].type = SENSOR_TVOC;
+    config.sensor[1].type = SENSOR_PM25;
+    initModbus(); // Boot entry, before launching taskSensor.
+}
+bool sameSample(const SensorData &row, double sample, unsigned long period) {
+    return row.visable && row.sample == sample &&
+           row.timeTick == row.timeSample + period * 1000 && row.counter == 1;
+}
+bool deReleasedOnSamePin(int pin) {
+    bool high = false;
+    for (const Event &event : events) {
+        if (std::strcmp(event.kind, "write") != 0) continue;
+        if (event.bus == pin && event.value == 1) high = true;
+        else if (high) return event.bus == pin && event.value == 0;
+    }
+    return false;
+}
+void showBoundary() {
+    for (int i = 0; i < 3; ++i)
+        std::printf("boundary row=%d visible=%d sample=%.2f sum=%.2f counter=%u at=%lu tick=%lu\n",
+                    i, atBoundary[i].visable, atBoundary[i].sample, atBoundary[i].sum,
+                    atBoundary[i].counter, atBoundary[i].timeSample, atBoundary[i].timeTick);
+}
+int main(int argc, char **argv) {
+    if (argc != 2) return 2;
+    std::string test = argv[1];
+    config.i2c_enable = true;
+    config.i2c1_enable = true;
+    bool ok = false;
+    if (test == "ads0") {
+        setupRow(0, PORT_ADS1115_I2C0, 3, 1);
+        initialize(true);
+        bool sampled = sampleRow(0);
+        ok = count("ads.begin", 0, 0x48) == 1 && count("ads.gain", 0, GAIN_TWO) == 1 &&
+            count("ads.read", 0, 3) == 1 && sampled && sen[0].visable;
+    } else if (test == "ads0_busy") {
+        setupRow(0, PORT_ADS1115_I2C0, 3, 1);
+        initialize(true);
+        lock0.available = false;
+        bool refused = !sampleRow(0);
+        lock0.available = true;
+        bool sampled = sampleRow(0);
+        ok = refused && sampled && count("ads.read", 0, 3) == 1 &&
+            count("take", 0, 500) == 3;
+    } else if (test == "startup") {
+        bool stopped = workerFor(1300);
+        ok = stopped && count("wire.begin", 0) == 1 &&
+            count("wire.begin", 1) == (SOC_I2C_NUM > 1 ? 1 : 0) &&
+            unlocked("wire.begin") == 0;
+    } else if (test == "startup_wait_power") {
+        pwr_status = false;
+        delay_hook = [] {
+            if (millis() >= 300) pwr_status = true;
+        };
+        bool stopped = workerFor(1500);
+        bool initializedAfterDelay = true;
+        for (const Event &e : events) {
+            if (std::strcmp(e.kind, "wire.begin") == 0 && e.time < 1300)
+                initializedAfterDelay = false;
+        }
+        ok = stopped && initializedAfterDelay && count("wire.begin", 0) == 1;
+    } else if (test == "restart") {
+        setupRow(0, PORT_ADS1115_I2C0, 1, 1);
+        bool first = workerFor(1300);
+        bool second = workerFor(1300);
+        ok = first && second && count("ads.new") == 1 &&
+            count("wire.begin",0) == 2 &&
+            sen[0].timeTick == 12400;
+        std::printf("timeTick=%lu\n", sen[0].timeTick);
+    } else if (test == "mb_commit" || test == "mb_disable_de" || test == "mb_post_response" || test == "mb_commit_next" || test == "mb_disable_de_next") {
+        setupModbus();
+        const bool noDe = test == "mb_disable_de" || test == "mb_disable_de_next";
+        const bool postResponse = test == "mb_post_response";
+        static bool disableDe = noDe, changeResponse = postResponse;
+        io_hook = [](const char *point, int arg) {
+            if (mutated || std::strcmp(point, changeResponse ? "mb.buffer" : "mb.flush") ||
+                arg != (changeResponse ? 0 : 5)) return;
+            fw::settings::Edit edit;
+            mutated = true;
+            if (!edit) return;
+            mutationSucceeded = true;
+            config.modbus_de_gpio = disableDe ? -1 : 21;
+            config.modbus_channel = 1;
+            config.sensor[0].address = 6;
+            config.sensor[0].eqns[1] = 3;
+            config.sensor[0].samplerate = 5;
+            config.sensor[1].enable = false;
+            config.sensor[1].eqns[1] = 4;
+        };
+        delay_hook = captureBoundary;
+        const bool next = test == "mb_commit_next" || test == "mb_disable_de_next";
+        bool stopped = workerFor(next ? 24500 : 11800);
+        showBoundary();
+        ok = stopped && mutationSucceeded && boundaryCaptured && !ioUnderSettings &&
+            count("write", 20, 1) == 1 && deReleasedOnSamePin(20) &&
+            count("write", 21, 0) == 0 && count("write", -1, 0) == 0 && count("write", 255) == 0 &&
+            count("mb.read", 5, 6) == 1 &&
+            sameSample(atBoundary[0], 100, 1) && sameSample(atBoundary[1], 101, 2);
+        if (next) {
+            ok = stopped && mutationSucceeded && !ioUnderSettings &&
+                deReleasedOnSamePin(20) &&
+                count("mb.read", 5, 6) == 1 && count("mb.read", 6, 6) >= 1 &&
+                count("mb.begin", 10, 6) == count("mb.read", 6, 6) &&
+                sen[0].visable && sen[0].sample == 600 &&
+                sen[0].counter > 0 && sen[0].sum == 600 * sen[0].counter &&
+                !sen[1].visable && count("write", -1, 0) == 0 && count("write", 255) == 0 &&
+                count("write", -1, 1) == 0 &&
+                count("write", 21, 1) == (noDe ? 0 : count("mb.read", 6, 6));
+            if (!noDe) ok = ok && deReleasedOnSamePin(21);
+        }
+    } else if (test == "mb_control") {
+        setupModbus();
+        bool stopped = workerFor(11800);
+        ok = stopped && !ioUnderSettings && deReleasedOnSamePin(20) &&
+            count("mb.read", 5, 6) == 1 &&
+            sameSample(sen[0], 100, 1) && sameSample(sen[1], 101, 2);
+    } else if (test == "adc_commit" || test == "adc_post_reset" || test == "adc_post_next" || test == "adc_commit_next" || test == "adc_reload_next") {
+        setupRow(0, PORT_ADC, 4, 1);
+        setupRow(1, PORT_ADC, 5, 5);
+        setupRow(2, PORT_ADC, 6, 2);
+        config.sensor[2].enable = false;
+        static bool postReset = test == "adc_post_reset" || test == "adc_post_next";
+        static bool reload = test == "adc_reload_next";
+        io_hook = [](const char *point, int arg) {
+            if (mutated || std::strcmp(point, "adc") || arg != 4) return;
+            mutated = true;
+            const auto changeRows = [](Configuration &settings) {
+                settings.sensor[0].address = 7;
+                settings.sensor[0].eqns[1] = 2;
+                settings.sensor[0].samplerate = 3;
+                settings.sensor[1].enable = false;
+                settings.sensor[2].enable = true;
+            };
+            if (reload) {
+                reloadConfig = config;
+                changeRows(reloadConfig);
+                mutationSucceeded = fw::settings::reload() == fw::settings::ReloadResult::Loaded;
+                return;
+            }
+            fw::settings::Edit edit;
+            if (!edit) return;
+            mutationSucceeded = true;
+            changeRows(config);
+            if (postReset) {
+                fw::sensor::requestReset();
+                edit.save();
+            }
+        };
+        delay_hook = captureBoundary;
+        bool stopped = workerFor(test == "adc_post_next" || test == "adc_commit_next" || test == "adc_reload_next" ? 21800 : 11800);
+        showBoundary();
+        ok = stopped && mutationSucceeded && boundaryCaptured && !ioUnderSettings &&
+            count("adc", 4) == 1 && count("adc", 5) == 1 && count("adc", 6) == 0 &&
+            sameSample(atBoundary[0], 1604, 1) && sameSample(atBoundary[1], 1605, 5) &&
+            !atBoundary[2].visable;
+        if (test == "adc_commit_next" || test == "adc_reload_next") {
+            ok = stopped && mutationSucceeded && !ioUnderSettings &&
+                sen[0].visable && sen[0].sample == 3214 && sen[0].counter > 0 &&
+                sen[0].sum == 3214 * sen[0].counter &&
+                sen[2].visable && sen[2].sample == 1606 && !sen[1].visable;
+        } else if (test == "adc_post_next") {
+            ok = stopped && mutationSucceeded && !ioUnderSettings &&
+                sameSample(sen[0], 3214, 3) && sameSample(sen[2], 1606, 2) &&
+                sen[0].sum == 3214 && sen[2].sum == 1606 && !sen[1].visable &&
+                count("adc", 7) == 1;
+        } else if (postReset) {
+            ok = ok && !sen[0].visable && !sen[1].visable && !sen[2].visable &&
+                sen[0].counter == 0 && sen[0].sum == 0 && sen[0].timeSample == 0;
+        }
+    } else if (test == "reset_during_ads") {
+        setupRow(0, PORT_ADS1115_I2C0, 1, 1);
+        setupRow(1, PORT_ADC, 4, 1);
+        io_hook = [](const char *point, int arg) {
+            if (mutated || std::strcmp(point, "ads.read") || arg != 1) return;
+            mutated = true;
+            fw::settings::Edit edit;
+            if (!edit) return;
+            mutationSucceeded = true;
+            fw::sensor::requestReset();
+            edit.save();
+        };
+        delay_hook = captureBoundary;
+        bool stopped = workerFor(11800);
+        showBoundary();
+        ok = stopped && mutationSucceeded && count("ads.read", 0, 1) == 1 &&
+            count("adc", 4) == 0 && !sen[0].visable && !sen[1].visable &&
+            sen[0].sum == 0 && sen[0].counter == 0 && !ioUnderSettings;
+    } else if (test == "mb_aba" || test == "mb_aba_cycles") {
+        setupModbus();
+        static Configuration initial = config;
+        static int stage = 0;
+        static int cycles = 0;
+        io_hook = [](const char *point, int arg) {
+            if (arg != 5) return;
+            if (!stage && !std::strcmp(point, "mb.flush")) {
+                fw::settings::Edit edit;
+                if (!edit) return;
+                config.modbus_de_gpio = 21;
+                config.modbus_channel = 1;
+                config.sensor[0].eqns[1] = 3;
+                config.sensor[0].address = 6;
+                ++stage;
+            } else if (stage == 1 && !std::strcmp(point, "mb.response")) {
+                fw::settings::Edit edit;
+                if (!edit) return;
+                config = initial;
+                stage = 0;
+                ++cycles;
+            }
+        };
+        bool many = test == "mb_aba_cycles";
+        bool stopped = workerFor(many ? 25000 : 11800);
+        ok = stopped && stage == 0 && cycles >= (many ? 12 : 1) &&
+            count("mb.read", 5, 6) == cycles &&
+            count("write", 20, 1) == cycles && count("write", 20, 0) >= cycles &&
+            deReleasedOnSamePin(20) && count("write", 21, 0) == 0 &&
+            sen[0].visable && sen[0].sample == 100 &&
+            sen[0].sum == cycles * 100 && sen[0].counter == cycles &&
+            sen[1].visable && sen[1].sample == 101 &&
+            sen[1].sum == cycles * 101 && sen[1].counter == cycles;
+    } else if (test == "mb_alternating") {
+        setupModbus();
+        config.sensor[1].enable = false;
+        config.sensor[0].averagerate = 600;
+        static int rounds = 0;
+        static bool allSamples = true;
+        static unsigned long lastSample = 0;
+        delay_hook = [] {
+            if (!sen[0].visable || rounds == 12 || sen[0].timeSample == lastSample) return;
+            lastSample = sen[0].timeSample;
+            const bool usingA = rounds % 2 == 0;
+            const double expected = usingA ? 100 : 600;
+            allSamples = allSamples && sameSample(sen[0], expected, 1) && sen[0].sum == expected;
+            ++rounds;
+            fw::settings::Edit edit;
+            if (!edit) { allSamples = false; return; }
+            config.modbus_de_gpio = usingA ? 21 : 20;
+            config.modbus_channel = usingA ? 1 : 2;
+            config.sensor[0].eqns[1] = usingA ? 3 : 1;
+            config.sensor[0].address = usingA ? 6 : 5;
+        };
+        bool stopped = workerFor(124000);
+        ok = stopped && rounds == 12 && allSamples && !ioUnderSettings &&
+            count("mb.read", 5, 6) == 6 && count("mb.read", 6, 6) == 6 &&
+            count("write", 20, 1) == 6 && count("write", 20, 0) == 6 &&
+            count("write", 21, 1) == 6 && count("write", 21, 0) == 6;
+    } else if (test == "mb_de_transport_off" || test == "mb_de_transport_disable" ||
+               test == "mb_de_transport_enable") {
+        const bool initiallyEnabled = test == "mb_de_transport_disable";
+        const bool toggles = test != "mb_de_transport_off";
+        setupModbus(20, initiallyEnabled);
+        static bool nextEnabled = !initiallyEnabled;
+        if (toggles) {
+            io_hook = [](const char *point, int arg) {
+                if (mutated || std::strcmp(point, "mb.flush") || arg != 5) return;
+                fw::settings::Edit edit;
+                mutated = true;
+                if (!edit) return;
+                mutationSucceeded = true;
+                config.modbus_enable = nextEnabled;
+            };
+            delay_hook = captureBoundary;
+        }
+        bool stopped = workerFor(toggles ? 23500 : 13500);
+        // The query policy is still the legacy one. Every query must keep
+        // the DE decision that was active when it started.
+        int reads = 0, high = 0, low = 0, modes = 0;
+        bool valid = true;
+        const auto checkTransaction = [&] {
+            const bool deEnabled = reads == 1 ? initiallyEnabled : toggles && nextEnabled;
+            return !reads || (high == int(deEnabled) && low == int(deEnabled) && modes == 2 * int(deEnabled));
+        };
+        for (const Event &event : events) {
+            if (!std::strcmp(event.kind, "mb.read")) {
+                valid = valid && checkTransaction();
+                ++reads;
+                high = low = modes = 0;
+            } else if (event.bus == 20 && !std::strcmp(event.kind, "write")) {
+                if (event.value == 1) {
+                    valid = valid && reads > 0 && high == 0 && low == 0;
+                    ++high;
+                } else {
+                    valid = valid && high == 1 && low == 0;
+                    ++low;
+                }
+            } else if (event.bus == 20 && !std::strcmp(event.kind, "pin.mode")) {
+                valid = valid && (reads > 0 || initiallyEnabled);
+                ++modes;
+            }
+        }
+        ok = stopped && valid && checkTransaction() && reads >= 2 && !ioUnderSettings &&
+            count("write", -1) == 0 && count("write", 255) == 0;
+        if (toggles) {
+            ok = ok && mutationSucceeded && boundaryCaptured && sameSample(atBoundary[0], 100, 1) &&
+                sameSample(atBoundary[1], 101, 2) && sen[0].visable && sen[0].sample == 100;
+        }
+    } else if (test == "mb_enable_de") {
+        setupModbus(-1);
+        io_hook = [](const char *point, int arg) {
+            if (mutated || std::strcmp(point, "mb.flush") || arg != 5) return;
+            fw::settings::Edit edit;
+            mutated = true;
+            if (!edit) return;
+            mutationSucceeded = true;
+            config.modbus_de_gpio = 21;
+        };
+        bool stopped = workerFor(24500);
+        ok = stopped && mutationSucceeded && count("mb.read", 5, 6) >= 2 &&
+            count("write", 21, 1) >= 1 && deReleasedOnSamePin(21) &&
+            count("write", 20, 1) == 0 && count("write", -1, 1) == 0;
+    } else if (test == "name_only" || test == "unit_only" || test == "unrelated_edit" ||
+               test == "row_identity" || test == "row_coeff" || test == "rate_only" ||
+               test == "label_padding") {
+        setupRow(0, PORT_ADS1115_I2C0, 1, 3);
+        config.sensor[0].averagerate = 1;
+        std::strcpy(config.sensor[0].parm, "Input");
+        std::strcpy(config.sensor[0].unit, "mV");
+        setupRow(1, PORT_CNT_1, 8, 3);
+        config.sensor[1].type = SENSOR_CURRENT;
+        static std::string operation = test;
+        delay_hook = [] {
+            if (!mutated && sen[0].visable && sen[1].visable) {
+                for (int i = 0; i < SENSOR_NUMBER; ++i) atBoundary[i] = sen[i];
+                boundaryCaptured = true;
+                mutated = true;
+                fw::settings::Edit edit;
+                if (!edit) return;
+                mutationSucceeded = true;
+                if (operation == "name_only") std::strcpy(config.sensor[0].parm, "Backup");
+                else if (operation == "unit_only") std::strcpy(config.sensor[0].unit, "V");
+                else if (operation == "rate_only") config.sensor[0].samplerate = 8;
+                else if (operation == "label_padding") {
+                    config.sensor[0].parm[14] = 'Q';
+                    config.sensor[0].unit[9] = 'R';
+                }
+                else if (operation == "unrelated_edit") config.wx_flage ^= 1;
+                else if (operation == "row_identity") config.sensor[0].address = 2;
+                else config.sensor[0].eqns[1] = 3;
+            }
+            if (millis() == 1200) pulsePin(8, 5);
+        };
+        bool stopped = workerFor(11800);
+        ok = stopped && mutationSucceeded && boundaryCaptured && sameRuntime(atBoundary[1], sen[1]) &&
+            atBoundary[0].average > 0;
+        if (test == "row_identity" || test == "row_coeff" || test == "unit_only") {
+            ok = ok && !sen[0].visable && sen[0].sample == 0 && sen[0].average == 0 &&
+                sen[0].sum == 0 && sen[0].counter == 0 && sen[0].timeAvg == 0 && sen[0].timeSample == 0;
+        } else {
+            ok = ok && sameRuntime(atBoundary[0], sen[0]);
+        }
+    } else if (test == "settings_contention") {
+        setupRow(0, PORT_ADC, 4, 1);
+        static bool held = false, released = false;
+        static fw::settings::Edit *writer = nullptr;
+        delay_hook = [] {
+            if (!held && millis() >= 11000) {
+                held = true;
+                writer = new fw::settings::Edit;
+                if (!*writer) return;
+                simulatedExternalWriter = true;
+            } else if (held && !released && millis() >= 11500) {
+                released = true;
+                delete writer;
+                writer = nullptr;
+                simulatedExternalWriter = false;
+            }
+        };
+        bool stopped = workerFor(11900);
+        ok = stopped && released && count("adc", 4) == 1 &&
+            sen[0].visable && sen[0].timeSample >= 11500 && !ioUnderSettings;
+    } else if (test == "post_during_init") {
+        setupRow(0, PORT_ADS1115_I2C0, 1, 1);
+        setupRow(1, PORT_CNT_0, 8, 1);
+        io_hook = [](const char *point, int arg) {
+            if (mutated || std::strcmp(point, "ads.begin") || arg != 0) return;
+            mutated = true;
+            {
+                fw::settings::Edit edit;
+                if (!edit) return;
+                config.sensor[1].address = 9;
+                fw::sensor::requestReset();
+                edit.save();
+            }
+            {
+                fw::settings::Edit edit;
+                if (!edit) return;
+                config.sensor[1].address = 10;
+                fw::sensor::requestReset();
+                edit.save();
+                mutationSucceeded = true;
+            }
+        };
+        bool stopped = workerFor(1500);
+        ok = stopped && mutationSucceeded && count("attachInterrupt", 8) == 0 &&
+            count("attachInterrupt", 9) == 0 && count("attachInterrupt", 10) == 1 &&
+            sen[0].timeTick > 11100 && sen[1].timeTick == sen[0].timeTick &&
+            !sen[0].visable && !sen[1].visable;
+    } else if (test == "post_during_init_pulse" || test == "failed_post_during_init") {
+        ads_present[0] = test != "failed_post_during_init";
+        setupRow(0, PORT_ADS1115_I2C0, 1, 1);
+        setupRow(1, PORT_CNT_0, 8, 1);
+        config.sensor[1].type = SENSOR_RAIN;
+        io_hook = [](const char *point, int arg) {
+            if (mutated || std::strcmp(point, "ads.begin") || arg != 0) return;
+            mutated = true;
+            fw::settings::Edit edit;
+            if (!edit) return;
+            config.sensor[1].address = 10;
+            fw::sensor::requestReset();
+            mutationSucceeded = edit.save();
+        };
+        delay_hook = [] {
+            if (millis() == 1800) {
+                pulsePin(8, 3);
+                pulsePin(10, 2);
+            }
+        };
+        bool stopped = workerFor(11800);
+        ok = stopped && mutationSucceeded && count("attachInterrupt", 8) == 0 &&
+            count("ads.new") == 1 && count("ads.begin", 0) == 1 &&
+            count("attachInterrupt", 10) == 1 && sen[1].visable && sen[1].sample == 2;
+    } else if (test == "post_during_init_si") {
+        setupRow(0, PORT_ADS1115_I2C0, 1, 1);
+        setupRow(1, PORT_SI7021_I2C0, 0x40, 1);
+        config.sensor[1].type = SENSOR_TEMPERATURE;
+        io_hook = [](const char *point, int arg) {
+            if (mutated || std::strcmp(point, "ads.begin") || arg != 0) return;
+            mutated = true;
+            fw::settings::Edit edit;
+            if (!edit) return;
+            config.sensor[1].port = PORT_SI7021_I2C1;
+            fw::sensor::requestReset();
+            mutationSucceeded = edit.save();
+        };
+        bool stopped = workerFor(11800);
+        ok = stopped && mutationSucceeded && count("si.begin", 0) == 0 && count("si.begin", 1) == 1 &&
+            Si7021 && Si7021->wire == &Wire1 && sen[1].visable && sen[1].sample == 25;
+    } else if (test == "edit_during_init_pulse" || test == "reload_during_init_pulse" ||
+               test == "writer_during_init_pulse" || test == "writer_post_during_init" ||
+               test == "unrelated_during_init") {
+        setupRow(0, PORT_ADS1115_I2C0, 1, 1);
+        setupRow(1, PORT_CNT_0, 8, 1);
+        config.sensor[1].type = SENSOR_RAIN;
+        static const bool reload = test == "reload_during_init_pulse";
+        static const bool post = test == "writer_post_during_init";
+        static const bool hold = test == "writer_during_init_pulse" || post;
+        static const bool unrelated = test == "unrelated_during_init";
+        static fw::settings::Edit *writer = nullptr;
+        static bool released = false;
+        io_hook = [](const char *point, int arg) {
+            if (mutated || std::strcmp(point, "ads.begin") || arg != 0) return;
+            mutated = true;
+            if (reload) {
+                reloadConfig = config;
+                reloadConfig.sensor[1].address = 10;
+                mutationSucceeded = fw::settings::reload() == fw::settings::ReloadResult::Loaded;
+            } else if (hold) {
+                writer = new fw::settings::Edit;
+                if (!*writer) return;
+                config.sensor[1].address = 10;
+                if (post) fw::sensor::requestReset();
+                simulatedExternalWriter = true;
+                mutationSucceeded = true;
+            } else {
+                fw::settings::Edit edit;
+                if (!edit) return;
+                if (unrelated) config.wx_flage ^= 1;
+                else config.sensor[1].address = 10;
+                mutationSucceeded = edit.save();
+            }
+        };
+        delay_hook = [] {
+            if (writer && millis() >= 1400) {
+                delete writer;
+                writer = nullptr;
+                simulatedExternalWriter = false;
+                released = true;
+            }
+            if (millis() == 1800) {
+                pulsePin(8, 3);
+                pulsePin(10, 2);
+            }
+        };
+        bool stopped = workerFor(11800);
+        ok = stopped && mutationSucceeded && !ioUnderSettings && !writer && (!hold || released) &&
+            count("ads.new") == 1 && count("ads.begin", 0) == 1 && sen[1].visable &&
+            count("attachInterrupt", 8) == int(unrelated) && count("attachInterrupt", 10) == int(!unrelated) &&
+            sen[1].sample == (unrelated ? 3 : 2);
+        if (hold) {
+            for (const Event &event : events) {
+                if (!std::strcmp(event.kind, "attachInterrupt") && event.bus == 10)
+                    ok = ok && event.time >= 1400;
+            }
+        }
+        // The unchanged ADS row keeps the original full-init deadline while
+        // the pending row waits for settings. Only a new POST resets it.
+        ok = ok && sen[0].timeSample == (post ? 11500 : 11200);
+    } else if (test == "edit_during_init_si" || test == "reload_during_init_si") {
+        setupRow(0, PORT_ADS1115_I2C0, 1, 1);
+        setupRow(1, PORT_SI7021_I2C0, 0x40, 1);
+        config.sensor[1].type = SENSOR_TEMPERATURE;
+        static const bool reload = test == "reload_during_init_si";
+        io_hook = [](const char *point, int arg) {
+            if (mutated || std::strcmp(point, "ads.begin") || arg != 0) return;
+            mutated = true;
+            if (reload) {
+                reloadConfig = config;
+                reloadConfig.sensor[1].port = PORT_SI7021_I2C1;
+                mutationSucceeded = fw::settings::reload() == fw::settings::ReloadResult::Loaded;
+            } else {
+                fw::settings::Edit edit;
+                if (!edit) return;
+                config.sensor[1].port = PORT_SI7021_I2C1;
+                mutationSucceeded = edit.save();
+            }
+        };
+        bool stopped = workerFor(11800);
+        ok = stopped && mutationSucceeded && !ioUnderSettings && count("ads.new") == 1 &&
+            count("si.begin", 0) == 0 && count("si.begin", 1) == 1 &&
+            Si7021 && Si7021->wire == &Wire1 && sen[1].visable && sen[1].sample == 25;
+    } else if (test == "enable_earlier_row_init") {
+        setupRow(0, PORT_CNT_0, 8, 1);
+        config.sensor[0].type = SENSOR_RAIN;
+        config.sensor[0].enable = false;
+        setupRow(1, PORT_ADS1115_I2C0, 1, 1);
+        io_hook = [](const char *point, int arg) {
+            if (mutated || std::strcmp(point, "ads.begin") || arg != 0) return;
+            mutated = true;
+            fw::settings::Edit edit;
+            if (!edit) return;
+            config.sensor[0].enable = true;
+            mutationSucceeded = edit.save();
+        };
+        delay_hook = [] {
+            if (millis() == 1800) pulsePin(8, 3);
+        };
+        bool stopped = workerFor(11800);
+        ok = stopped && mutationSucceeded && !ioUnderSettings && count("ads.new") == 1 &&
+            count("ads.begin", 0) == 1 && count("attachInterrupt", 8) == 1 &&
+            sen[0].visable && sen[0].sample == 3;
+    } else if (test == "warm_due") {
+        setupRow(0, PORT_ADC, 4, 1);
+        delay_hook = [] {
+            if (millis() == 10800) mutationSucceeded = fw::sensor::requestPark();
+            if (millis() == 11500 && fw::sensor::parked()) {
+                sensorInvalidate();
+                fw::sensor::wake();
+            }
+        };
+        bool stopped = workerFor(11800);
+        ok = stopped && mutationSucceeded && sameSample(sen[0], 1604, 1) &&
+            sen[0].timeSample == 11500 && sen[0].timeTick == 12500;
+    } else if (test == "rain_wx_cal_post_ch0" || test == "rain_wx_cal_post_ch1") {
+        static int pin = test == "rain_wx_cal_post_ch0" ? 8 : 9;
+        setupRow(0, pin == 8 ? PORT_CNT_0 : PORT_CNT_1, pin, 1);
+        config.sensor[0].type = SENSOR_RAIN;
+        config.sensor[0].averagerate = 1;
+        config.sensor[0].eqns[1] = 2;
+        std::strcpy(config.sensor[0].unit, "mm");
+        config.wx_sensor_enable[4] = true;
+        config.wx_sensor_ch[4] = 1;
+        config.wx_interval = 0;
+        static int stage = 0;
+        static bool recordedFirst = false;
+        delay_hook = [] {
+            if (stage == 0 && interrupts[pin]) {
+                pulsePin(pin, 3);
+                stage = 1;
+            }
+            if (stage == 1 && sen[0].visable) {
+                getSensor(WX_RAIN, &weather.rain, 4, false);
+                updateRainAccumulator(weather.rain, 1700000000);
+                recordedFirst = sen[0].sample == 6 && weather.rain24hr == 6 && weather.rainmidnight == 6;
+                fw::settings::Edit edit;
+                if (!edit) return;
+                config.sensor[0].eqns[1] = 3;
+                fw::sensor::requestReset();
+                mutationSucceeded = edit.save();
+                pulsePin(pin, 2);
+                stage = 2;
+            }
+        };
+        bool stopped = workerFor(21800);
+        getSensor(WX_RAIN, &weather.rain, 4, false);
+        updateRainAccumulator(weather.rain, 1700000011);
+        ok = stopped && mutationSucceeded && stage == 2 && recordedFirst && sen[0].visable &&
+            sen[0].sample == 12 && sen[0].average == 12 && weather.rain == 12 &&
+            weather.rain24hr == 12 && weather.rainmidnight == 12 && cnt0 == 0 && cnt1 == 0;
+    } else if (test == "rain_cal_ch0" || test == "rain_cal_ch1") {
+        static int pin = test == "rain_cal_ch0" ? 8 : 9;
+        setupRow(0, pin == 8 ? PORT_CNT_0 : PORT_CNT_1, pin, 1);
+        config.sensor[0].type = SENSOR_RAIN;
+        config.sensor[0].averagerate = 1;
+        config.sensor[0].eqns[1] = 2;
+        static bool primed = false;
+        delay_hook = [] {
+            if (!primed && interrupts[pin]) {
+                primed = true;
+                pulsePin(pin, 3);
+            }
+            captureBoundary();
+        };
+        critical_exit_hook = [] {
+            if (mutated) return;
+            mutated = true;
+            fw::settings::Edit edit;
+            if (!edit) return;
+            config.sensor[0].eqns[1] = 3;
+            mutationSucceeded = true;
+            pulsePin(pin, 2);
+        };
+        bool stopped = workerFor(24500);
+        showBoundary();
+        ok = stopped && mutationSucceeded && boundaryCaptured &&
+            atBoundary[0].sample == 6 && atBoundary[0].average == 6 &&
+            atBoundary[0].timeTick == atBoundary[0].timeSample + 1000 &&
+            sen[0].visable && sen[0].sample == 12 && sen[0].average == 12 &&
+            cnt0 == 0 && cnt1 == 0;
+    } else if (test == "rain_a_ch0" || test == "rain_a_ch1" || test == "rain_post_same") {
+        static int pin = test == "rain_a_ch1" ? 9 : 8;
+        static bool postSame = test == "rain_post_same";
+        setupRow(0, pin == 8 ? PORT_CNT_0 : PORT_CNT_1, pin, 1);
+        config.sensor[0].type = SENSOR_RAIN;
+        config.sensor[0].averagerate = 1;
+        config.sensor[0].eqns[1] = 2;
+        static bool primed = false;
+        static int stage = 0;
+        delay_hook = [] {
+            if (!primed && interrupts[pin]) {
+                primed = true;
+                pulsePin(pin, 3);
+            }
+            if (stage == 0 && sen[0].visable) {
+                atBoundary[0] = sen[0];
+                boundaryCaptured = true;
+                if (postSame) {
+                    fw::settings::Edit edit;
+                    if (!edit) return;
+                    fw::sensor::requestReset();
+                    edit.save();
+                    pulsePin(pin, 5);
+                    stage = 2;
+                } else if (fw::sensor::requestPark()) stage = 1;
+            } else if (stage == 1 && fw::sensor::parked()) {
+                sensorInvalidate();
+                pulsePin(pin, 5);
+                fw::sensor::wake();
+                stage = 2;
+            }
+        };
+        bool stopped = workerFor(postSame ? 21800 : 12600);
+        ok = stopped && stage == 2 && boundaryCaptured &&
+            atBoundary[0].sample == 6 && atBoundary[0].average == 6 &&
+            sen[0].visable && sen[0].sample == 16 && sen[0].average == 16 &&
+            (!postSame ? sen[0].timeSample == atBoundary[0].timeTick + 100 :
+                         sen[0].timeSample >= atBoundary[0].timeSample + 10000) &&
+            cnt0 == 0 && cnt1 == 0;
+    } else if (test == "rain_b_ch0" || test == "rain_b_ch1") {
+        static int pin = test == "rain_b_ch0" ? 8 : 9;
+        setupRow(0, pin == 8 ? PORT_CNT_0 : PORT_CNT_1, pin, 1);
+        config.sensor[0].type = SENSOR_RAIN;
+        config.sensor[0].averagerate = 1;
+        config.sensor[0].eqns[1] = 2;
+        static bool primed = false;
+        delay_hook = [] {
+            if (!primed && interrupts[pin]) {
+                primed = true;
+                pulsePin(pin, 3);
+            }
+        };
+        bool first = workerFor(11800);
+        bool retained = sen[0].visable && sen[0].sample == 6 && sen[0].average == 6;
+        sensorInvalidate();
+        pulsePin(pin, 5);
+        bool second = workerFor(11800);
+        ok = first && retained && second &&
+            sen[0].visable && sen[0].sample == 16 && sen[0].average == 16 &&
+            cnt0 == 0 && cnt1 == 0;
+    } else {
+        return 2;
+    }
+    if (boundaryCaptured) {
+        for (int i = 0; i < 3; ++i)
+            std::printf("final row=%d visible=%d sample=%.2f sum=%.2f counter=%u at=%lu tick=%lu\n",
+                        i, sen[i].visable, sen[i].sample, sen[i].sum, sen[i].counter,
+                        sen[i].timeSample, sen[i].timeTick);
+    }
+    for (const auto &e : events) {
+        std::printf("%lu %s bus/pin=%d val=%d locked=%d\n", e.time, e.kind,
+                    e.bus, e.value, e.locked);
+    }
+    std::printf("%s %s\n", test.c_str(), ok && !lock0.held && !lock1.held && !settingsHeld ? "PASS" : "FAIL");
+    return ok && !lock0.held && !lock1.held && !settingsHeld ? 0 : 1;
+}

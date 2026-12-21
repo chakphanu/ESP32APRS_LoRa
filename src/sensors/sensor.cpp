@@ -11,6 +11,8 @@
 #include "sensor.h"
 #include "sensors/lifecycle.h"
 #include "config.h"
+#include "config_persistence.h"
+#include "inputs.h"
 #include "board/i2c.h"
 #include "board/power_state.h"
 #include <Arduino.h>
@@ -38,49 +40,149 @@
 
 extern ModbusMaster modbus;
 
-void preTransmission()
+// The worker keeps this snapshot across park and worker recreation so that
+// unchanged rain accumulators survive both warm and full initialization.
+static SensorInputs activeInputs;
+static bool inputsReceived = false;
+
+static bool refreshInputs(bool &reset, SensorRowChanges &rowChanges, bool &changed, bool acceptReset = true)
 {
-    pinMode(config.modbus_de_gpio, OUTPUT);
-    digitalWrite(config.modbus_de_gpio, 1);
+    const fw::settings::Read read;
+    if (!acceptReset && fw::sensor::resetRequested())
+        return false;
+    if (!fw::sensor::takeReset(read, reset))
+        return false;
+    rowChanges = {};
+    changed = false;
+    if (!read && inputsReceived)
+    {
+        // No settings mutex was created at boot, so the boot values are
+        // immutable. Reuse their snapshot even across worker recreation.
+        return true;
+    }
+
+    const bool bus0Changed = activeInputs.i2c_enable != config.i2c_enable ||
+        activeInputs.i2c_sda_pin != config.i2c_sda_pin || activeInputs.i2c_sck_pin != config.i2c_sck_pin ||
+        activeInputs.i2c_freq != config.i2c_freq;
+    const bool bus1Changed = activeInputs.i2c1_enable != config.i2c1_enable ||
+        activeInputs.i2c1_sda_pin != config.i2c1_sda_pin || activeInputs.i2c1_sck_pin != config.i2c1_sck_pin ||
+        activeInputs.i2c1_freq != config.i2c1_freq;
+    const bool modbusChanged = activeInputs.modbus_enable != config.modbus_enable ||
+        activeInputs.modbus_channel != config.modbus_channel || activeInputs.modbus_de_gpio != config.modbus_de_gpio;
+    const bool gnssChanged = activeInputs.gnss_enable != config.gnss_enable;
+    const bool onewireChanged = activeInputs.onewire_enable != config.onewire_enable;
+    changed = !inputsReceived || bus0Changed || bus1Changed || modbusChanged || gnssChanged || onewireChanged ||
+        activeInputs.modbus_address != config.modbus_address;
+    for (int i = 0; i < SENSOR_NUMBER; ++i)
+    {
+        const SensorInfo &next = config.sensor[i];
+        SensorInfo &previous = activeInputs.sensor[i];
+        const bool rowChanged = !sameSensorIdentity(previous, next);
+        const bool transportChanged = (bus0Changed && usesSensorBus0(next.port)) ||
+            (bus1Changed && usesSensorBus1(next.port)) || (modbusChanged && usesSensorModbus(next.port)) ||
+            (gnssChanged && (next.port == PORT_SAT_NUM || next.port == PORT_SAT_HDOP)) ||
+            (onewireChanged && next.port == PORT_DS1820);
+        if (inputsReceived && (rowChanged || transportChanged))
+        {
+            const uint16_t bit = uint16_t(1) << i;
+            rowChanges.identity |= bit;
+            // Changing the pulse calibration changes future rainfall, while
+            // the measured cumulative rainfall is still in the same unit.
+            if (!transportChanged && next.type == SENSOR_RAIN &&
+                (next.port == PORT_CNT_0 || next.port == PORT_CNT_1) && sameSensorSource(previous, next))
+                rowChanges.preserveRain |= bit;
+        }
+        if (!inputsReceived || rowChanged || !sameSensorTimingAndName(previous, next))
+        {
+            previous = next;
+            changed = true;
+        }
+    }
+    if (changed)
+    {
+        activeInputs.i2c_enable = config.i2c_enable;
+        activeInputs.i2c_sda_pin = config.i2c_sda_pin;
+        activeInputs.i2c_sck_pin = config.i2c_sck_pin;
+        activeInputs.i2c_freq = config.i2c_freq;
+        activeInputs.i2c1_enable = config.i2c1_enable;
+        activeInputs.i2c1_sda_pin = config.i2c1_sda_pin;
+        activeInputs.i2c1_sck_pin = config.i2c1_sck_pin;
+        activeInputs.i2c1_freq = config.i2c1_freq;
+        activeInputs.modbus_enable = config.modbus_enable;
+        activeInputs.modbus_channel = config.modbus_channel;
+        activeInputs.modbus_de_gpio = config.modbus_de_gpio;
+        activeInputs.modbus_address = config.modbus_address;
+        activeInputs.gnss_enable = config.gnss_enable;
+        activeInputs.onewire_enable = config.onewire_enable;
+    }
+    inputsReceived = true;
+    return true;
 }
 
-void postTransmission()
+// ModbusMaster invokes both callbacks synchronously from the worker. The pin
+// is fixed by bindModbus until the response has been processed.
+static int8_t modbusDePin = -1;
+
+static void preTransmission()
 {
-    pinMode(config.modbus_de_gpio, OUTPUT);
-    digitalWrite(config.modbus_de_gpio, 0);
+    pinMode(modbusDePin, OUTPUT);
+    digitalWrite(modbusDePin, 1);
+}
+
+static void postTransmission()
+{
+    pinMode(modbusDePin, OUTPUT);
+    digitalWrite(modbusDePin, 0);
+}
+
+static void bindModbusDe(int8_t pin)
+{
+    modbusDePin = pin;
+    modbus.preTransmission(pin >= 0 ? preTransmission : nullptr);
+    modbus.postTransmission(pin >= 0 ? postTransmission : nullptr);
 }
 
 void initModbus()
 {
+    // Boot calls this before the sensor task and settings writers start.
+    bool reset = false, changed = false;
+    SensorRowChanges rowChanges{};
+    if (!refreshInputs(reset, rowChanges, changed))
+        return;
+    const SensorInputs &inputs = activeInputs;
     log_d("MODBUS config");
-    if (config.modbus_enable)
+    if (inputs.modbus_enable)
     {
-        if (config.modbus_channel == 1)
-        {
-            modbus.begin(config.modbus_address, Serial0);
-        }
-        else if (config.modbus_channel == 2)
-        {
-            modbus.begin(config.modbus_address, Serial1);
-        }
+        if (inputs.modbus_channel == 1)
+            modbus.begin(inputs.modbus_address, Serial0);
+        else if (inputs.modbus_channel == 2)
+            modbus.begin(inputs.modbus_address, Serial1);
 #ifdef __XTENSA__
-        else if (config.modbus_channel == 3)
-        {
-            modbus.begin(config.modbus_address, Serial2);
-        }
+        else if (inputs.modbus_channel == 3)
+            modbus.begin(inputs.modbus_address, Serial2);
 #endif
-        if (config.modbus_channel > 0 && config.modbus_channel < 4)
-        {
-            // Modbus slave ID 1
-            if (config.modbus_de_gpio > -1)
-            {
-                pinMode(config.modbus_de_gpio, OUTPUT);
-                // Callbacks allow us to configure the RS485 transceiver correctly
-                modbus.preTransmission(preTransmission);
-                modbus.postTransmission(postTransmission);
-            }
-        }
+        else
+            return;
+        bindModbusDe(inputs.modbus_de_gpio);
+        if (modbusDePin >= 0)
+            pinMode(modbusDePin, OUTPUT);
     }
+}
+
+static bool bindModbus(const SensorInputs &inputs, uint8_t slave)
+{
+    if (inputs.modbus_channel == 1)
+        modbus.begin(slave, Serial);
+    else if (inputs.modbus_channel == 2)
+        modbus.begin(slave, Serial1);
+#if !defined(CONFIG_IDF_TARGET_ESP32C3) && !defined(CONFIG_IDF_TARGET_ESP32C6)
+    else if (inputs.modbus_channel == 3)
+        modbus.begin(slave, Serial2);
+#endif
+    else
+        return false;
+    bindModbusDe(inputs.modbus_enable ? inputs.modbus_de_gpio : -1);
+    return true;
 }
 
 static inline bool i2c0_lock()  { return i2c0_mutex && xSemaphoreTake(i2c0_mutex, pdMS_TO_TICKS(500)) == pdTRUE; }
@@ -299,14 +401,14 @@ int countRPM(int firstTime, int lastTime, int pulseTotal, int pulsePerRev)
     return ((60000 * (pulseTotal / pulsePerRev)) / timeDelta);
 }
 
-void dispSensor()
+static void dispSensor(const SensorInputs &inputs)
 {
     for (int i = 0; i < SENSOR_NUMBER; i++)
     {
-        if (config.sensor[i].enable && sen[i].visable)
+        if (inputs.sensor[i].enable && sen[i].visable)
         {
-            log_d("SENSOR#%d %s: %.1f %s\tAvg: %.1f %s", i+1, config.sensor[i].parm, sen[i].sample, config.sensor[i].unit, sen[i].average, config.sensor[i].unit);
-            // switch (config.sensor[i].type)
+            log_d("SENSOR#%d %s: %.1f %s\tAvg: %.1f %s", i+1, inputs.sensor[i].parm, sen[i].sample, inputs.sensor[i].unit, sen[i].average, inputs.sensor[i].unit);
+            // switch (inputs.sensor[i].type)
             // {
             // case SENSOR_TEMPERATURE:
             //     log_d("Temperature: %.1f \tAvg: %.1f C", sen[i].sample, sen[i].average);
@@ -336,27 +438,19 @@ void dispSensor()
     }
 }
 
-void dispSensor(int i)
-{
-    if (config.sensor[i].enable && sen[i].visable)
-    {
-        log_d("SENSOR#%d %s: %.1f %s\tAvg: %.1f %s", i+1, config.sensor[i].parm, sen[i].sample, config.sensor[i].unit, sen[i].average, config.sensor[i].unit);
-    }
-}
-
-bool sensorUpdateSum(int i, double val)
+static bool sensorUpdateSum(const SensorInputs &inputs, int i, double val)
 {
     double sample;
     if (i >= SENSOR_NUMBER)
         return false;
     sen[i].visable = true;
-    sample = (config.sensor[i].eqns[0] * pow(val, 2)) + (config.sensor[i].eqns[1] * val) + config.sensor[i].eqns[2];
+    sample = (inputs.sensor[i].eqns[0] * pow(val, 2)) + (inputs.sensor[i].eqns[1] * val) + inputs.sensor[i].eqns[2];
     sen[i].sample += sample;
     sen[i].sum += sample;
     sen[i].counter++;
     sen[i].timeSample = millis();
-    sen[i].timeTick = millis() + ((unsigned long)config.sensor[i].samplerate * 1000);
-    if ((millis() - sen[i].timeAvg) > (config.sensor[i].averagerate * 1000))
+    sen[i].timeTick = millis() + ((unsigned long)inputs.sensor[i].samplerate * 1000);
+    if ((millis() - sen[i].timeAvg) > (inputs.sensor[i].averagerate * 1000))
     {
         if (sen[i].counter > 0)
             sen[i].average += sen[i].sum / sen[i].counter;
@@ -369,18 +463,18 @@ bool sensorUpdateSum(int i, double val)
     return true;
 }
 
-bool sensorUpdate(int i, double val)
+static bool sensorUpdate(const SensorInputs &inputs, int i, double val)
 {
     if (i >= SENSOR_NUMBER)
         return false;
     sen[i].visable = true;
     sen[i].sample = val;
-    sen[i].sample = (config.sensor[i].eqns[0] * pow(sen[i].sample, 2)) + (config.sensor[i].eqns[1] * sen[i].sample) + config.sensor[i].eqns[2];
+    sen[i].sample = (inputs.sensor[i].eqns[0] * pow(sen[i].sample, 2)) + (inputs.sensor[i].eqns[1] * sen[i].sample) + inputs.sensor[i].eqns[2];
     sen[i].sum += sen[i].sample;
     sen[i].counter++;
     sen[i].timeSample = millis();
-    sen[i].timeTick = millis() + ((unsigned long)config.sensor[i].samplerate * 1000);
-    if ((millis() - sen[i].timeAvg) > (config.sensor[i].averagerate * 1000))
+    sen[i].timeTick = millis() + ((unsigned long)inputs.sensor[i].samplerate * 1000);
+    if ((millis() - sen[i].timeAvg) > (inputs.sensor[i].averagerate * 1000))
     {
         if (sen[i].counter > 0)
             sen[i].average = sen[i].sum / sen[i].counter;
@@ -393,20 +487,20 @@ bool sensorUpdate(int i, double val)
     return true;
 }
 
-bool getCPU_TEMP(uint8_t port)
+static bool getCPU_TEMP(const SensorInputs &inputs, uint8_t port)
 {
     ESPCPUTemp tempSensor;
 
     for (int i = 0; i < SENSOR_NUMBER; i++)
     {
-        if (config.sensor[i].type == SENSOR_TEMPERATURE)
+        if (inputs.sensor[i].type == SENSOR_TEMPERATURE)
         {
-            if(!config.sensor[i].enable) continue;
-            if (config.sensor[i].port == port){
+            if(!inputs.sensor[i].enable) continue;
+            if (inputs.sensor[i].port == port){
                 if (tempSensor.begin())
                 {
                     float temperature = tempSensor.getTemp();
-                    sensorUpdate(i, (double)temperature);
+                    sensorUpdate(inputs, i, (double)temperature);
                 }
                 else
                 {
@@ -418,26 +512,26 @@ bool getCPU_TEMP(uint8_t port)
     }
     return true;
 }
-bool getBAT(uint8_t port)
+static bool getBAT(const SensorInputs &inputs, uint8_t port)
 {
     // analogReadResolution(12);
     // analogSetAttenuation(ADC_11db);
     // double val=(double)analogReadMilliVolts(port);
     for (int i = 0; i < SENSOR_NUMBER; i++)
     {
-        if (config.sensor[i].type == SENSOR_BAT_VOLTAGE)
+        if (inputs.sensor[i].type == SENSOR_BAT_VOLTAGE)
         {
-            if (config.sensor[i].port == port){
+            if (inputs.sensor[i].port == port){
 #ifdef TTGO_T_Beam_S3_SUPREME_V3
             VBat = (double)PMU.getBattVoltage() / 1000;
-            sensorUpdate(i, VBat);
+            sensorUpdate(inputs, i, VBat);
 #elif defined(HELTEC_HTIT_TRACKER)
             analogReadResolution(12);
             analogSetAttenuation(ADC_11db);
             digitalWrite(2, HIGH);
             delay(10);
             VBat = (double)analogReadMilliVolts(1) / 204.08F;  //390k/100k Voltage divider
-            sensorUpdate(i, VBat + 0.285F); //Add offset 0.285V
+            sensorUpdate(inputs, i, VBat + 0.285F); //Add offset 0.285V
             digitalWrite(2, LOW);
 #elif defined(HELTEC_V3_GPS)
             analogReadResolution(12);
@@ -445,54 +539,54 @@ bool getBAT(uint8_t port)
             digitalWrite(37, HIGH);
             delay(10);
             VBat = (double)analogReadMilliVolts(1) / 204.08F;  //390k/100k Voltage divider
-            sensorUpdate(i, VBat + 0.285F); //Add offset 0.285V
+            sensorUpdate(inputs, i, VBat + 0.285F); //Add offset 0.285V
             digitalWrite(37, LOW);
 #elif defined(APRS_LORA_HT)
             VBat = (double)analogReadMilliVolts(3) / 595.24F;
-            sensorUpdate(i, VBat);
+            sensorUpdate(inputs, i, VBat);
 #elif defined(T_BEAM_S3_1W)
             // if(!VBat_Flag){
             //     analogReadResolution(12);
             //     analogSetAttenuation(ADC_11db);
             //     VBat = (double)analogReadMilliVolts(4) / 333.289F;    
             // }
-            sensorUpdate(i, VBat);        
+            sensorUpdate(inputs, i, VBat);
 #elif defined(BUOY)
             analogReadResolution(12);
             analogSetAttenuation(ADC_11db);
             VBat = (double)analogReadMilliVolts(0) / 595.24F;
-            sensorUpdate(i, VBat);
+            sensorUpdate(inputs, i, VBat);
 #endif
             }
         }
-        else if (config.sensor[i].type == SENSOR_BAT_PERCENT)
+        else if (inputs.sensor[i].type == SENSOR_BAT_PERCENT)
         {
 #ifdef TTGO_T_Beam_S3_SUPREME_V3
-            sensorUpdate(i, (double)PMU.getBatteryPercent());
+            sensorUpdate(inputs, i, (double)PMU.getBatteryPercent());
 #endif
         }
     }
     return true;
 }
 
-bool getLOGIC(uint8_t port)
+static bool getLOGIC(const SensorInputs &inputs, uint8_t port)
 {
 
     for (int i = 0; i < SENSOR_NUMBER; i++)
     {
-        if(!config.sensor[i].enable) continue;
-        if (config.sensor[i].port == port)
+        if(!inputs.sensor[i].enable) continue;
+        if (inputs.sensor[i].port == port)
         {
             double val=0;
-            if(digitalRead((uint8_t)config.sensor[i].address)) val=1;
-            sensorUpdate(i, (double)val);
+            if(digitalRead((uint8_t)inputs.sensor[i].address)) val=1;
+            sensorUpdate(inputs, i, (double)val);
             break;
         }
     }
     return true;
 }
 
-bool getDS1820(uint8_t port)
+static bool getDS1820(const SensorInputs &inputs, uint8_t port)
 {    
     // oneWire->attach(ds18b20);
     // //if(ds1820==NULL) return false;
@@ -500,24 +594,24 @@ bool getDS1820(uint8_t port)
     // ds18b20.setTemperature(int8_t(85));
     // for (int i = 0; i < SENSOR_NUMBER; i++)
     // {
-    //     if(!config.sensor[i].enable) continue;
-    //     if (config.sensor[i].port == port)
+    //     if(!inputs.sensor[i].enable) continue;
+    //     if (inputs.sensor[i].port == port)
     //     {
     //         float val=0;
-    //         //val=ds1820->getTempCByIndex(config.sensor[i].address);
+    //         //val=ds1820->getTempCByIndex(inputs.sensor[i].address);
     //         val=ds18b20.getTemperature();
-    //         sensorUpdate(i, (double)val);
+    //         sensorUpdate(inputs, i, (double)val);
     //         break;
     //     }
     // }
     return true;
 }
 
-static void sampleCounter(uint8_t port, volatile unsigned long &counter)
+static void sampleCounter(const SensorInputs &inputs, uint8_t port, volatile unsigned long &counter)
 {
     for (int i = 0; i < SENSOR_NUMBER; i++)
     {
-        if (!config.sensor[i].enable || config.sensor[i].port != port)
+        if (!inputs.sensor[i].enable || inputs.sensor[i].port != port)
             continue;
 
         // Pulses arriving during calibration belong to the next sample.
@@ -526,15 +620,15 @@ static void sampleCounter(uint8_t port, volatile unsigned long &counter)
         counter = 0;
         portEXIT_CRITICAL(&pulseMux);
 
-        if (config.sensor[i].type == SENSOR_RAIN)
-            sensorUpdateSum(i, pulses);
+        if (inputs.sensor[i].type == SENSOR_RAIN)
+            sensorUpdateSum(inputs, i, pulses);
         else
-            sensorUpdate(i, pulses);
+            sensorUpdate(inputs, i, pulses);
         break;
     }
 }
 
-bool getADC(uint8_t pin)
+static bool getADC(const SensorInputs &inputs, uint8_t pin)
 {
     double val = 0;
     //set the resolution to 12 bits (0-4095)
@@ -543,33 +637,33 @@ bool getADC(uint8_t pin)
     analogSetAttenuation(ADC_11db);
     for (int i = 0; i < SENSOR_NUMBER; i++)
     {
-        if(!config.sensor[i].enable) continue;     
-        if (((config.sensor[i].type == SENSOR_VOLTAGE)||(config.sensor[i].type == SENSOR_BAT_VOLTAGE)) && (config.sensor[i].port == PORT_ADC))
+        if(!inputs.sensor[i].enable) continue;
+        if (((inputs.sensor[i].type == SENSOR_VOLTAGE)||(inputs.sensor[i].type == SENSOR_BAT_VOLTAGE)) && (inputs.sensor[i].port == PORT_ADC))
         {
-            val = (double)analogReadMilliVolts(config.sensor[i].address);
-            sensorUpdate(i, (double)val); // mV /595.24F; 4.2V=>> *0.0016799946
+            val = (double)analogReadMilliVolts(inputs.sensor[i].address);
+            sensorUpdate(inputs, i, (double)val); // mV /595.24F; 4.2V=>> *0.0016799946
         }
-        else if (config.sensor[i].type == SENSOR_CURRENT && config.sensor[i].port == PORT_ADC)
+        else if (inputs.sensor[i].type == SENSOR_CURRENT && inputs.sensor[i].port == PORT_ADC)
         {
-            val = (double)analogReadMilliVolts(config.sensor[i].address);
-            sensorUpdate(i, (double)val); // mA
+            val = (double)analogReadMilliVolts(inputs.sensor[i].address);
+            sensorUpdate(inputs, i, (double)val); // mA
         }
-        else if (config.sensor[i].type == SENSOR_POWER && config.sensor[i].port == PORT_ADC)
+        else if (inputs.sensor[i].type == SENSOR_POWER && inputs.sensor[i].port == PORT_ADC)
         {
-            val = (double)analogReadMilliVolts(config.sensor[i].address);
-            sensorUpdate(i, (double)val); // mW
+            val = (double)analogReadMilliVolts(inputs.sensor[i].address);
+            sensorUpdate(inputs, i, (double)val); // mW
         }
-        else if (((config.sensor[i].type == SENSOR_TEMPERATURE)||(config.sensor[i].type == SENSOR_WATER_TEMPERATURE)) && (config.sensor[i].port == PORT_ADC))
+        else if (((inputs.sensor[i].type == SENSOR_TEMPERATURE)||(inputs.sensor[i].type == SENSOR_WATER_TEMPERATURE)) && (inputs.sensor[i].port == PORT_ADC))
         {
-            val = (double)analogReadMilliVolts(config.sensor[i].address);
+            val = (double)analogReadMilliVolts(inputs.sensor[i].address);
             TempNTC = (double)getTempNTC(val);
-            sensorUpdate(i, TempNTC); // NTC 10K
+            sensorUpdate(inputs, i, TempNTC); // NTC 10K
         }
     }
     return true;
 }
 
-bool getBME_I2C(Adafruit_BME280 &node, uint8_t port)
+static bool getBME_I2C(const SensorInputs &inputs, Adafruit_BME280 &node, uint8_t port)
 {
     bool result;
     node.setSampling(Adafruit_BME280::MODE_FORCED,
@@ -582,22 +676,22 @@ bool getBME_I2C(Adafruit_BME280 &node, uint8_t port)
     {
         for (int i = 0; i < SENSOR_NUMBER; i++)
         {
-            if(!config.sensor[i].enable) continue;
-            if (config.sensor[i].type == SENSOR_TEMPERATURE && config.sensor[i].port == port)
+            if(!inputs.sensor[i].enable) continue;
+            if (inputs.sensor[i].type == SENSOR_TEMPERATURE && inputs.sensor[i].port == port)
             {
-                sensorUpdate(i, node.readTemperature()); // Temperature
+                sensorUpdate(inputs, i, node.readTemperature()); // Temperature
             }
-            else if (config.sensor[i].type == SENSOR_HUMIDITY && config.sensor[i].port == port)
+            else if (inputs.sensor[i].type == SENSOR_HUMIDITY && inputs.sensor[i].port == port)
             {
-                sensorUpdate(i, node.readHumidity()); // Humidity
+                sensorUpdate(inputs, i, node.readHumidity()); // Humidity
             }
-            else if (config.sensor[i].type == SENSOR_PRESSURE && config.sensor[i].port == port)
+            else if (inputs.sensor[i].type == SENSOR_PRESSURE && inputs.sensor[i].port == port)
             {
-                sensorUpdate(i, node.readPressure() / 100.0F); // Pressure
+                sensorUpdate(inputs, i, node.readPressure() / 100.0F); // Pressure
             }
-            // else if (config.sensor[i].type == SENSOR_ALTITUDE && config.sensor[i].port == port)
+            // else if (inputs.sensor[i].type == SENSOR_ALTITUDE && inputs.sensor[i].port == port)
             // {
-            //     sensorUpdate(i, node.readAltitude(1013.25)); // Altutude
+            //     sensorUpdate(inputs, i, node.readAltitude(1013.25)); // Altutude
             // }
         }
         return true;
@@ -617,17 +711,17 @@ bool getBME_I2C(Adafruit_BME280 &node, uint8_t port)
 //     {
 //         for (int i = 0; i < SENSOR_NUMBER; i++)
 //         {
-//             if (config.sensor[i].type == SENSOR_TEMPERATURE && config.sensor[i].port == PORT_BME280_I2C1)
+//             if (inputs.sensor[i].type == SENSOR_TEMPERATURE && inputs.sensor[i].port == PORT_BME280_I2C1)
 //             {
-//                 sensorUpdate(i, node.readTemperature()); // Temperature
+//                 sensorUpdate(inputs, i, node.readTemperature()); // Temperature
 //             }
-//             else if (config.sensor[i].type == SENSOR_HUMIDITY && config.sensor[i].port == PORT_BME280_I2C1)
+//             else if (inputs.sensor[i].type == SENSOR_HUMIDITY && inputs.sensor[i].port == PORT_BME280_I2C1)
 //             {
-//                 sensorUpdate(i, node.readHumidity()); // Humidity
+//                 sensorUpdate(inputs, i, node.readHumidity()); // Humidity
 //             }
-//             else if (config.sensor[i].type == SENSOR_PRESSURE && config.sensor[i].port == PORT_BME280_I2C1)
+//             else if (inputs.sensor[i].type == SENSOR_PRESSURE && inputs.sensor[i].port == PORT_BME280_I2C1)
 //             {
-//                 sensorUpdate(i, node.readPressure() / 100.0F); // Pressure
+//                 sensorUpdate(inputs, i, node.readPressure() / 100.0F); // Pressure
 //             }
 //         }
 //         return true;
@@ -635,7 +729,7 @@ bool getBME_I2C(Adafruit_BME280 &node, uint8_t port)
 //     return false;
 // }
 
-bool getBMP_I2C(Adafruit_BMP280 &node, uint8_t port)
+static bool getBMP_I2C(const SensorInputs &inputs, Adafruit_BMP280 &node, uint8_t port)
 {
     bool dataUpdated = false;
 
@@ -681,17 +775,17 @@ bool getBMP_I2C(Adafruit_BMP280 &node, uint8_t port)
     // ✅ Update all enabled sensors for this port
     for (int i = 0; i < SENSOR_NUMBER; i++)
     {
-        if(!config.sensor[i].enable) continue;
+        if(!inputs.sensor[i].enable) continue;
 
-        if (config.sensor[i].type == SENSOR_TEMPERATURE && config.sensor[i].port == port)
+        if (inputs.sensor[i].type == SENSOR_TEMPERATURE && inputs.sensor[i].port == port)
         {
-            sensorUpdate(i, temperature);
+            sensorUpdate(inputs, i, temperature);
             dataUpdated = true;
             log_d("BMP280: Temperature = %.2f°C", temperature);
         }
-        else if (config.sensor[i].type == SENSOR_PRESSURE && config.sensor[i].port == port)
+        else if (inputs.sensor[i].type == SENSOR_PRESSURE && inputs.sensor[i].port == port)
         {
-            sensorUpdate(i, pressure / 100.0F);
+            sensorUpdate(inputs, i, pressure / 100.0F);
             dataUpdated = true;
             log_d("BMP280: Pressure = %.2f hPa", pressure / 100.0F);
         }
@@ -700,38 +794,38 @@ bool getBMP_I2C(Adafruit_BMP280 &node, uint8_t port)
     return dataUpdated;
 }
 
-bool getSI7021_I2C(Adafruit_Si7021 &node, uint8_t port)
+static bool getSI7021_I2C(const SensorInputs &inputs, Adafruit_Si7021 &node, uint8_t port)
 {
     for (int i = 0; i < SENSOR_NUMBER; i++)
     {
-        if(!config.sensor[i].enable) continue;
-        if (config.sensor[i].type == SENSOR_TEMPERATURE && config.sensor[i].port == port)
+        if(!inputs.sensor[i].enable) continue;
+        if (inputs.sensor[i].type == SENSOR_TEMPERATURE && inputs.sensor[i].port == port)
         {
-            sensorUpdate(i, node.readTemperature()); // Temperature
+            sensorUpdate(inputs, i, node.readTemperature()); // Temperature
         }
-        else if (config.sensor[i].type == SENSOR_HUMIDITY && config.sensor[i].port == port)
+        else if (inputs.sensor[i].type == SENSOR_HUMIDITY && inputs.sensor[i].port == port)
         {
-            sensorUpdate(i, node.readHumidity()); // Humidity
+            sensorUpdate(inputs, i, node.readHumidity()); // Humidity
         }
     }
     return true;
 }
 
-bool getSHT_I2C(SHTSensor &node, uint8_t port)
+static bool getSHT_I2C(const SensorInputs &inputs, SHTSensor &node, uint8_t port)
 {
     node.setAccuracy(SHTSensor::SHT_ACCURACY_MEDIUM); // only supported by SHT3x
     if (node.readSample())
     {
         for (int i = 0; i < SENSOR_NUMBER; i++)
         {
-            if(!config.sensor[i].enable) continue;
-            if (config.sensor[i].type == SENSOR_TEMPERATURE && config.sensor[i].port == port)
+            if(!inputs.sensor[i].enable) continue;
+            if (inputs.sensor[i].type == SENSOR_TEMPERATURE && inputs.sensor[i].port == port)
             {
-                sensorUpdate(i, node.getTemperature()); // Temperature
+                sensorUpdate(inputs, i, node.getTemperature()); // Temperature
             }
-            else if (config.sensor[i].type == SENSOR_HUMIDITY && config.sensor[i].port == port)
+            else if (inputs.sensor[i].type == SENSOR_HUMIDITY && inputs.sensor[i].port == port)
             {
-                sensorUpdate(i, node.getHumidity()); // Humidity
+                sensorUpdate(inputs, i, node.getHumidity()); // Humidity
             }
         }
         return true;
@@ -739,28 +833,28 @@ bool getSHT_I2C(SHTSensor &node, uint8_t port)
     return false;
 }
 
-bool getAHT20_I2C(Adafruit_AHTX0 &node, uint8_t port)
+static bool getAHT20_I2C(const SensorInputs &inputs, Adafruit_AHTX0 &node, uint8_t port)
 {
      sensors_event_t humidity, temp;
      node.getEvent(&humidity, &temp);// populate temp and humidity objects with fresh data
     for (int i = 0; i < SENSOR_NUMBER; i++)
     {
-        if(!config.sensor[i].enable) continue;
-        if (config.sensor[i].type == SENSOR_TEMPERATURE && config.sensor[i].port == port)
+        if(!inputs.sensor[i].enable) continue;
+        if (inputs.sensor[i].type == SENSOR_TEMPERATURE && inputs.sensor[i].port == port)
         {
-            sensorUpdate(i, temp.temperature); // Temperature
+            sensorUpdate(inputs, i, temp.temperature); // Temperature
         }
-        else if (config.sensor[i].type == SENSOR_HUMIDITY && config.sensor[i].port == port)
+        else if (inputs.sensor[i].type == SENSOR_HUMIDITY && inputs.sensor[i].port == port)
         {
-            sensorUpdate(i, humidity.relative_humidity); // Humidity
+            sensorUpdate(inputs, i, humidity.relative_humidity); // Humidity
         }
     }
     return true;
 }
 
-bool getMCP342x_I2C(MCP342x &node, int idx)
+static bool getMCP342x_I2C(const SensorInputs &inputs, MCP342x &node, int idx)
 {
-    uint8_t port = config.sensor[idx].address;
+    uint8_t port = inputs.sensor[idx].address;
     long value = 0;
     MCP342x::Channel channel = MCP342x::channel1;
     MCP342x::Config status;
@@ -786,25 +880,25 @@ bool getMCP342x_I2C(MCP342x &node, int idx)
     //log_d("MCP342x idx: %i port: %i value: %d",idx,port, value);
     if (!err)
     {
-        if(!config.sensor[idx].enable) return false;
-        sensorUpdate(idx, (double)value); //update sensor value
+        if(!inputs.sensor[idx].enable) return false;
+        sensorUpdate(inputs, idx, (double)value); //update sensor value
         return true;
     }
     return false;
 }
 
-bool getADS1115_I2C(Adafruit_ADS1115 &node, int idx)
+static bool getADS1115_I2C(const SensorInputs &inputs, Adafruit_ADS1115 &node, int idx)
 {
     int16_t adc=0;
-    uint8_t port = config.sensor[idx].address;
+    uint8_t port = inputs.sensor[idx].address;
     long value = 0;
     adc = node.readADC_SingleEnded(port);
     if(adc>0){
-        if (config.sensor[idx].type == SENSOR_VOLTAGE)
+        if (inputs.sensor[idx].type == SENSOR_VOLTAGE)
         {
-            sensorUpdate(idx, node.computeVolts(adc)); // Voltage
+            sensorUpdate(inputs, idx, node.computeVolts(adc)); // Voltage
         }else{
-            sensorUpdate(idx, (double)adc); //update sensor value
+            sensorUpdate(inputs, idx, (double)adc); //update sensor value
         }
         return true;
     }
@@ -812,21 +906,21 @@ bool getADS1115_I2C(Adafruit_ADS1115 &node, int idx)
     return false;
 }
 
-bool getCCS_I2C(Adafruit_CCS811 &node, uint8_t port)
+static bool getCCS_I2C(const SensorInputs &inputs, Adafruit_CCS811 &node, uint8_t port)
 {
     if (!node.readData())
     {
         for (int i = 0; i < SENSOR_NUMBER; i++)
         {
-            if(!config.sensor[i].enable) continue;
-            if (config.sensor[i].type == SENSOR_CO2 && config.sensor[i].port == port)
+            if(!inputs.sensor[i].enable) continue;
+            if (inputs.sensor[i].type == SENSOR_CO2 && inputs.sensor[i].port == port)
             {
-                sensorUpdate(i, (double)node.geteCO2()); // Co2
+                sensorUpdate(inputs, i, (double)node.geteCO2()); // Co2
                 log_d("CCS811 Co2 %d PPM",node.geteCO2());
             }
-            else if (config.sensor[i].type == SENSOR_TVOC && config.sensor[i].port == port)
+            else if (inputs.sensor[i].type == SENSOR_TVOC && inputs.sensor[i].port == port)
             {
-                sensorUpdate(i, (double)node.getTVOC()); // TVOC
+                sensorUpdate(inputs, i, (double)node.getTVOC()); // TVOC
             }
         }
         return true;
@@ -834,24 +928,24 @@ bool getCCS_I2C(Adafruit_CCS811 &node, uint8_t port)
     return false;
 }
 
-bool getINA219_I2C(Adafruit_INA219 &node, uint8_t port)
+static bool getINA219_I2C(const SensorInputs &inputs, Adafruit_INA219 &node, uint8_t port)
 {
     if (node.success())
     {
         for (int i = 0; i < SENSOR_NUMBER; i++)
         {
-            if(!config.sensor[i].enable) continue;
-            if (config.sensor[i].type == SENSOR_VOLTAGE && config.sensor[i].port == port)
+            if(!inputs.sensor[i].enable) continue;
+            if (inputs.sensor[i].type == SENSOR_VOLTAGE && inputs.sensor[i].port == port)
             {
-                sensorUpdate(i, node.getBusVoltage_V()); // Voltage
+                sensorUpdate(inputs, i, node.getBusVoltage_V()); // Voltage
             }
-            else if (config.sensor[i].type == SENSOR_CURRENT && config.sensor[i].port == port)
+            else if (inputs.sensor[i].type == SENSOR_CURRENT && inputs.sensor[i].port == port)
             {
-                sensorUpdate(i, node.getCurrent_mA()); // Current
+                sensorUpdate(inputs, i, node.getCurrent_mA()); // Current
             }
-            else if (config.sensor[i].type == SENSOR_POWER && config.sensor[i].port == port)
+            else if (inputs.sensor[i].type == SENSOR_POWER && inputs.sensor[i].port == port)
             {
-                sensorUpdate(i, node.getPower_mW()); // Power
+                sensorUpdate(inputs, i, node.getPower_mW()); // Power
             }
         }
         return true;
@@ -859,20 +953,20 @@ bool getINA219_I2C(Adafruit_INA219 &node, uint8_t port)
     return false;
 }
 
-bool getSAT()
+static bool getSAT(const SensorInputs &inputs)
 {
-    if (config.gnss_enable)
+    if (inputs.gnss_enable)
     {
         for (int i = 0; i < SENSOR_NUMBER; i++)
         {
-            if(!config.sensor[i].enable) continue;
-            if (config.sensor[i].type == SENSOR_SAT_NUM)
+            if(!inputs.sensor[i].enable) continue;
+            if (inputs.sensor[i].type == SENSOR_SAT_NUM)
             {
-                sensorUpdate(i, (double)gps.satellites.value()); // gps num
+                sensorUpdate(inputs, i, (double)gps.satellites.value()); // gps num
             }
-            else if (config.sensor[i].type == SENSOR_SAT_HDOP)
+            else if (inputs.sensor[i].type == SENSOR_SAT_HDOP)
             {
-                sensorUpdate(i, (double)gps.hdop.hdop()); // HDOP
+                sensorUpdate(inputs, i, (double)gps.hdop.hdop()); // HDOP
             }
         }
         return true;
@@ -880,7 +974,7 @@ bool getSAT()
     return false;
 }
 
-bool getM701Modbus(ModbusMaster &node)
+static bool getM701Modbus(const SensorInputs &inputs, ModbusMaster &node)
 {
     uint8_t result;
 
@@ -889,34 +983,34 @@ bool getM701Modbus(ModbusMaster &node)
     {
         for (int i = 0; i < SENSOR_NUMBER; i++)
         {
-            if(!config.sensor[i].enable) continue;
-            if (config.sensor[i].type == SENSOR_CO2 && config.sensor[i].port == PORT_M701)
+            if(!inputs.sensor[i].enable) continue;
+            if (inputs.sensor[i].type == SENSOR_CO2 && inputs.sensor[i].port == PORT_M701)
             {
-                sensorUpdate(i, node.getResponseBuffer(0)); // Co2
+                sensorUpdate(inputs, i, node.getResponseBuffer(0)); // Co2
             }
-            else if (config.sensor[i].type == SENSOR_CH2O && config.sensor[i].port == PORT_M701)
+            else if (inputs.sensor[i].type == SENSOR_CH2O && inputs.sensor[i].port == PORT_M701)
             {
-                sensorUpdate(i, node.getResponseBuffer(1)); // CH2O
+                sensorUpdate(inputs, i, node.getResponseBuffer(1)); // CH2O
             }
-            else if (config.sensor[i].type == SENSOR_TVOC && config.sensor[i].port == PORT_M701)
+            else if (inputs.sensor[i].type == SENSOR_TVOC && inputs.sensor[i].port == PORT_M701)
             {
-                sensorUpdate(i, node.getResponseBuffer(2)); // TVOC
+                sensorUpdate(inputs, i, node.getResponseBuffer(2)); // TVOC
             }
-            else if (config.sensor[i].type == SENSOR_PM25 && config.sensor[i].port == PORT_M701)
+            else if (inputs.sensor[i].type == SENSOR_PM25 && inputs.sensor[i].port == PORT_M701)
             {
-                sensorUpdate(i, node.getResponseBuffer(3)); // PM 2.5
+                sensorUpdate(inputs, i, node.getResponseBuffer(3)); // PM 2.5
             }
-            else if (config.sensor[i].type == SENSOR_PM100 && config.sensor[i].port == PORT_M701)
+            else if (inputs.sensor[i].type == SENSOR_PM100 && inputs.sensor[i].port == PORT_M701)
             {
-                sensorUpdate(i, node.getResponseBuffer(4)); // PM 10.0
+                sensorUpdate(inputs, i, node.getResponseBuffer(4)); // PM 10.0
             }
-            else if (config.sensor[i].type == SENSOR_TEMPERATURE && config.sensor[i].port == PORT_M701)
+            else if (inputs.sensor[i].type == SENSOR_TEMPERATURE && inputs.sensor[i].port == PORT_M701)
             {
-                sensorUpdate(i, node.getResponseBuffer(5)); // Temperature
+                sensorUpdate(inputs, i, node.getResponseBuffer(5)); // Temperature
             }
-            else if (config.sensor[i].type == SENSOR_HUMIDITY && config.sensor[i].port == PORT_M701)
+            else if (inputs.sensor[i].type == SENSOR_HUMIDITY && inputs.sensor[i].port == PORT_M701)
             {
-                sensorUpdate(i, node.getResponseBuffer(6)); // Humidity
+                sensorUpdate(inputs, i, node.getResponseBuffer(6)); // Humidity
             }
         }
         // co2 = (uint32_t)node.getResponseBuffer(0);                        // Co2 PPM
@@ -932,14 +1026,14 @@ bool getM701Modbus(ModbusMaster &node)
     {
         // for (int i = 0; i < SENSOR_NUMBER; i++)
         // {
-        //     if(config.sensor[i].type == SENSOR_CO2 | )
+        //     if(inputs.sensor[i].type == SENSOR_CO2 | )
         //     sen[i].visable = false;
         // }
     }
     return false;
 }
 
-bool getM702Modbus(ModbusMaster &node)
+static bool getM702Modbus(const SensorInputs &inputs, ModbusMaster &node)
 {
     uint8_t result;
 
@@ -948,17 +1042,17 @@ bool getM702Modbus(ModbusMaster &node)
     {
         for (int i = 0; i < SENSOR_NUMBER; i++)
         {
-            if(!config.sensor[i].enable) continue;
-            if (config.sensor[i].type == SENSOR_TVOC && config.sensor[i].port == PORT_M702)
+            if(!inputs.sensor[i].enable) continue;
+            if (inputs.sensor[i].type == SENSOR_TVOC && inputs.sensor[i].port == PORT_M702)
             {
                 sen[i].visable = true;
                 sen[i].sample = (double)node.getResponseBuffer(0); // ug
-                sen[i].sample = (config.sensor[i].eqns[0] * pow(sen[i].sample, 2)) + (config.sensor[i].eqns[1] * sen[i].sample) + config.sensor[i].eqns[2];
+                sen[i].sample = (inputs.sensor[i].eqns[0] * pow(sen[i].sample, 2)) + (inputs.sensor[i].eqns[1] * sen[i].sample) + inputs.sensor[i].eqns[2];
                 sen[i].sum += sen[i].sample;
                 sen[i].counter++;
                 sen[i].timeSample = millis();
-                sen[i].timeTick = millis() + ((unsigned long)config.sensor[i].samplerate * 1000);
-                if ((millis() - sen[i].timeAvg) > ((unsigned long)config.sensor[i].averagerate * 1000))
+                sen[i].timeTick = millis() + ((unsigned long)inputs.sensor[i].samplerate * 1000);
+                if ((millis() - sen[i].timeAvg) > ((unsigned long)inputs.sensor[i].averagerate * 1000))
                 {
                     if (sen[i].counter > 0)
                         sen[i].average = sen[i].sum / sen[i].counter;
@@ -969,16 +1063,16 @@ bool getM702Modbus(ModbusMaster &node)
                     sen[i].timeAvg = millis();
                 }
             }
-            else if (config.sensor[i].type == SENSOR_PM25 && config.sensor[i].port == PORT_M702)
+            else if (inputs.sensor[i].type == SENSOR_PM25 && inputs.sensor[i].port == PORT_M702)
             {
                 sen[i].visable = true;
                 sen[i].sample = (double)node.getResponseBuffer(1); // PM2.5ug
-                sen[i].sample = (config.sensor[i].eqns[0] * pow(sen[i].sample, 2)) + (config.sensor[i].eqns[1] * sen[i].sample) + config.sensor[i].eqns[2];
+                sen[i].sample = (inputs.sensor[i].eqns[0] * pow(sen[i].sample, 2)) + (inputs.sensor[i].eqns[1] * sen[i].sample) + inputs.sensor[i].eqns[2];
                 sen[i].sum += sen[i].sample;
                 sen[i].counter++;
                 sen[i].timeSample = millis();
-                sen[i].timeTick = millis() + ((unsigned long)config.sensor[i].samplerate * 1000);
-                if ((millis() - sen[i].timeAvg) > ((unsigned long)config.sensor[i].averagerate * 1000))
+                sen[i].timeTick = millis() + ((unsigned long)inputs.sensor[i].samplerate * 1000);
+                if ((millis() - sen[i].timeAvg) > ((unsigned long)inputs.sensor[i].averagerate * 1000))
                 {
                     if (sen[i].counter > 0)
                         sen[i].average = sen[i].sum / sen[i].counter;
@@ -989,16 +1083,16 @@ bool getM702Modbus(ModbusMaster &node)
                     sen[i].timeAvg = millis();
                 }
             }
-            else if (config.sensor[i].type == SENSOR_PM100 && config.sensor[i].port == PORT_M702)
+            else if (inputs.sensor[i].type == SENSOR_PM100 && inputs.sensor[i].port == PORT_M702)
             {
                 sen[i].visable = true;
                 sen[i].sample = (double)node.getResponseBuffer(2); // PM10 ug
-                sen[i].sample = (config.sensor[i].eqns[0] * pow(sen[i].sample, 2)) + (config.sensor[i].eqns[1] * sen[i].sample) + config.sensor[i].eqns[2];
+                sen[i].sample = (inputs.sensor[i].eqns[0] * pow(sen[i].sample, 2)) + (inputs.sensor[i].eqns[1] * sen[i].sample) + inputs.sensor[i].eqns[2];
                 sen[i].sum += sen[i].sample;
                 sen[i].counter++;
                 sen[i].timeSample = millis();
-                sen[i].timeTick = millis() + ((unsigned long)config.sensor[i].samplerate * 1000);
-                if ((millis() - sen[i].timeAvg) > ((unsigned long)config.sensor[i].averagerate * 1000))
+                sen[i].timeTick = millis() + ((unsigned long)inputs.sensor[i].samplerate * 1000);
+                if ((millis() - sen[i].timeAvg) > ((unsigned long)inputs.sensor[i].averagerate * 1000))
                 {
                     if (sen[i].counter > 0)
                         sen[i].average = sen[i].sum / sen[i].counter;
@@ -1009,16 +1103,16 @@ bool getM702Modbus(ModbusMaster &node)
                     sen[i].timeAvg = millis();
                 }
             }
-            else if (config.sensor[i].type == SENSOR_TEMPERATURE && config.sensor[i].port == PORT_M702)
+            else if (inputs.sensor[i].type == SENSOR_TEMPERATURE && inputs.sensor[i].port == PORT_M702)
             {
                 sen[i].visable = true;
                 sen[i].sample = (double)node.getResponseBuffer(3) / 10.0f; // C
-                sen[i].sample = (config.sensor[i].eqns[0] * pow(sen[i].sample, 2)) + (config.sensor[i].eqns[1] * sen[i].sample) + config.sensor[i].eqns[2];
+                sen[i].sample = (inputs.sensor[i].eqns[0] * pow(sen[i].sample, 2)) + (inputs.sensor[i].eqns[1] * sen[i].sample) + inputs.sensor[i].eqns[2];
                 sen[i].sum += sen[i].sample;
                 sen[i].counter++;
                 sen[i].timeSample = millis();
-                sen[i].timeTick = millis() + ((unsigned long)config.sensor[i].samplerate * 1000);
-                if ((millis() - sen[i].timeAvg) > ((unsigned long)config.sensor[i].averagerate * 1000))
+                sen[i].timeTick = millis() + ((unsigned long)inputs.sensor[i].samplerate * 1000);
+                if ((millis() - sen[i].timeAvg) > ((unsigned long)inputs.sensor[i].averagerate * 1000))
                 {
                     if (sen[i].counter > 0)
                         sen[i].average = sen[i].sum / sen[i].counter;
@@ -1029,16 +1123,16 @@ bool getM702Modbus(ModbusMaster &node)
                     sen[i].timeAvg = millis();
                 }
             }
-            else if (config.sensor[i].type == SENSOR_HUMIDITY && config.sensor[i].port == PORT_M702)
+            else if (inputs.sensor[i].type == SENSOR_HUMIDITY && inputs.sensor[i].port == PORT_M702)
             {
                 sen[i].visable = true;
                 sen[i].sample = (double)node.getResponseBuffer(4) / 10.0f; //%RH
-                sen[i].sample = (config.sensor[i].eqns[0] * pow(sen[i].sample, 2)) + (config.sensor[i].eqns[1] * sen[i].sample) + config.sensor[i].eqns[2];
+                sen[i].sample = (inputs.sensor[i].eqns[0] * pow(sen[i].sample, 2)) + (inputs.sensor[i].eqns[1] * sen[i].sample) + inputs.sensor[i].eqns[2];
                 sen[i].sum += sen[i].sample;
                 sen[i].counter++;
                 sen[i].timeSample = millis();
-                sen[i].timeTick = millis() + ((unsigned long)config.sensor[i].samplerate * 1000);
-                if ((millis() - sen[i].timeAvg) > ((unsigned long)config.sensor[i].averagerate * 1000))
+                sen[i].timeTick = millis() + ((unsigned long)inputs.sensor[i].samplerate * 1000);
+                if ((millis() - sen[i].timeAvg) > ((unsigned long)inputs.sensor[i].averagerate * 1000))
                 {
                     if (sen[i].counter > 0)
                         sen[i].average = sen[i].sum / sen[i].counter;
@@ -1060,7 +1154,7 @@ bool getM702Modbus(ModbusMaster &node)
     return false;
 }
 
-bool getPZEMModbus(ModbusMaster &node)
+static bool getPZEMModbus(const SensorInputs &inputs, ModbusMaster &node)
 {
     uint8_t result;
 
@@ -1069,48 +1163,48 @@ bool getPZEMModbus(ModbusMaster &node)
     {
         for (int i = 0; i < SENSOR_NUMBER; i++)
         {
-            if(!config.sensor[i].enable) continue;
-            if (config.sensor[i].type == SENSOR_VOLTAGE && config.sensor[i].port == PORT_PZEM)
+            if(!inputs.sensor[i].enable) continue;
+            if (inputs.sensor[i].type == SENSOR_VOLTAGE && inputs.sensor[i].port == PORT_PZEM)
             {
                 double val = (double)node.getResponseBuffer(0); // Voltage 0x0000
                 val *= 0.1F; //to value 0.1V
-                sensorUpdate(i, val);
+                sensorUpdate(inputs, i, val);
             }
-            else if (config.sensor[i].type == SENSOR_CURRENT && config.sensor[i].port == PORT_PZEM)
+            else if (inputs.sensor[i].type == SENSOR_CURRENT && inputs.sensor[i].port == PORT_PZEM)
             {
                 uint32_t val32 = (uint32_t)node.getResponseBuffer(2); // Current 0x0002 MSB
                 val32 <<= 16;
                 val32 |= (uint32_t)node.getResponseBuffer(1); // Current 0x000 LSB
                 double val = (double)val32*0.001F; //to value 0.001A
-                sensorUpdate(i, val);
+                sensorUpdate(inputs, i, val);
             }
-            else if (config.sensor[i].type == SENSOR_POWER && config.sensor[i].port == PORT_PZEM)
+            else if (inputs.sensor[i].type == SENSOR_POWER && inputs.sensor[i].port == PORT_PZEM)
             {
                 uint32_t val32 = (uint32_t)node.getResponseBuffer(4); // Power 0x0004 MSB
                 val32 <<= 16;
                 val32 |= (uint32_t)node.getResponseBuffer(3); // Power 0x0003 LSB
                 double val = (double)val32*0.1F; //to value 0.1W
-                sensorUpdate(i, val);
+                sensorUpdate(inputs, i, val);
             }
-            else if (config.sensor[i].type == SENSOR_ENERGY && config.sensor[i].port == PORT_PZEM)
+            else if (inputs.sensor[i].type == SENSOR_ENERGY && inputs.sensor[i].port == PORT_PZEM)
             {
                 uint32_t val32 = (uint32_t)node.getResponseBuffer(6); // Energy 0x0006 MSB
                 val32 <<= 16;
                 val32 |= (uint32_t)node.getResponseBuffer(5); // Energy 0x0005 LSB
                 double val = (double)val32; //to value 1W
-                sensorUpdate(i, val);
+                sensorUpdate(inputs, i, val);
             }
-            else if (config.sensor[i].type == SENSOR_FREQ && config.sensor[i].port == PORT_PZEM)
+            else if (inputs.sensor[i].type == SENSOR_FREQ && inputs.sensor[i].port == PORT_PZEM)
             {
                 double val = (double)node.getResponseBuffer(7); // Frequency 0x0007
                 val *= 0.1F; //to value 0.1Hz
-                sensorUpdate(i, val);
+                sensorUpdate(inputs, i, val);
             }
-            else if (config.sensor[i].type == SENSOR_PF && config.sensor[i].port == PORT_PZEM)
+            else if (inputs.sensor[i].type == SENSOR_PF && inputs.sensor[i].port == PORT_PZEM)
             {
                 double val = (double)node.getResponseBuffer(8); // Frequency 0x0008
                 val *= 0.01F; //to value 0.01
-                sensorUpdate(i, val);
+                sensorUpdate(inputs, i, val);
             }            
         }
         return true;
@@ -1118,226 +1212,146 @@ bool getPZEMModbus(ModbusMaster &node)
     return false;
 }
 
-bool getModbus16Bit(ModbusMaster &node, int i)
+static bool getModbus16Bit(const SensorInputs &inputs, ModbusMaster &node, int i)
 {
     uint8_t result;
-    uint16_t addr = config.sensor[i].address % 1000;
+    uint16_t addr = inputs.sensor[i].address % 1000;
 log_d("Modbus Reg=%d",addr);
     result = node.readHoldingRegisters(addr, 1);
     if (result == node.ku8MBSuccess)
     {
-        if (config.sensor[i].port == PORT_MODBUS_16)
+        if (inputs.sensor[i].port == PORT_MODBUS_16)
         {
             double val = (double)node.getResponseBuffer(0); // 0x0000
-            sensorUpdate(i, val);
+            sensorUpdate(inputs, i, val);
             return true;
         }
     }
     return false;
 }
 
-bool getModbus32Bit(ModbusMaster &node, int i)
+static bool getModbus32Bit(const SensorInputs &inputs, ModbusMaster &node, int i)
 {
     uint8_t result;
-    uint16_t addr = config.sensor[i].address % 1000;
+    uint16_t addr = inputs.sensor[i].address % 1000;
 
     result = node.readHoldingRegisters(addr, 2);
     if (result == node.ku8MBSuccess)
     {
-        if (config.sensor[i].port == PORT_MODBUS_32)
+        if (inputs.sensor[i].port == PORT_MODBUS_32)
         {
             uint32_t val32 = (uint32_t)node.getResponseBuffer(0); // MSB
             val32 <<= 16;
             val32 |= (uint32_t)node.getResponseBuffer(1); // LSB
             double val = (double)val32;                   // to value double
-            sensorUpdate(i, val);
+            sensorUpdate(inputs, i, val);
             return true;
         }
     }
     return false;
 }
 
-bool getSensor(int cfgIdx)
+static bool getSensor(const SensorInputs &inputs, int cfgIdx)
 {
     bool status;
-    // log_d("Sensor Port %d", config.sensor[cfgIdx].port);
-    uint8_t port = config.sensor[cfgIdx].port;
+    // log_d("Sensor Port %d", inputs.sensor[cfgIdx].port);
+    uint8_t port = inputs.sensor[cfgIdx].port;
     switch (port)
     {
     case PORT_ADC:
-        if(getADC(config.sensor[cfgIdx].address)){
+        if(getADC(inputs, inputs.sensor[cfgIdx].address)){
             return true;
         }
         break;
     case PORT_M701:
-        if (config.modbus_channel == 1)
-        {
-            modbus.begin(config.sensor[cfgIdx].address, Serial);
-        }
-        else if (config.modbus_channel == 2)
-        {
-            modbus.begin(config.sensor[cfgIdx].address, Serial1);
-        }
-#if !defined(CONFIG_IDF_TARGET_ESP32C3) && !defined(CONFIG_IDF_TARGET_ESP32C6)
-        else if (config.modbus_channel == 3)
-        {
-            modbus.begin(config.sensor[cfgIdx].address, Serial2);
-        }
-#endif
-        else
-        {
+        if (!bindModbus(inputs, inputs.sensor[cfgIdx].address))
             return false;
-        }
-        if (getM701Modbus(modbus))
+        if (getM701Modbus(inputs, modbus))
             return true;
         break;
     case PORT_M702:
-        if (config.modbus_channel == 1)
-        {
-            modbus.begin(config.sensor[cfgIdx].address, Serial);
-        }
-        else if (config.modbus_channel == 2)
-        {
-            modbus.begin(config.sensor[cfgIdx].address, Serial1);
-        }
-#if !defined(CONFIG_IDF_TARGET_ESP32C3) && !defined(CONFIG_IDF_TARGET_ESP32C6)
-        else if (config.modbus_channel == 3)
-        {
-            modbus.begin(config.sensor[cfgIdx].address, Serial2);
-        }
-#endif
-        else
-        {
+        if (!bindModbus(inputs, inputs.sensor[cfgIdx].address))
             return false;
-        }
-        if (getM702Modbus(modbus))
+        if (getM702Modbus(inputs, modbus))
             return true;
         break;
     case PORT_PZEM:
-        if (config.modbus_channel == 1)
-        {
-            modbus.begin(config.sensor[cfgIdx].address, Serial);
-        }
-        else if (config.modbus_channel == 2)
-        {
-            modbus.begin(config.sensor[cfgIdx].address, Serial1);
-        }
-#if !defined(CONFIG_IDF_TARGET_ESP32C3) && !defined(CONFIG_IDF_TARGET_ESP32C6)
-        else if (config.modbus_channel == 3)
-        {
-            modbus.begin(config.sensor[cfgIdx].address, Serial2);
-        }
-#endif
-        else
-        {
+        if (!bindModbus(inputs, inputs.sensor[cfgIdx].address))
             return false;
-        }
-        if (getPZEMModbus(modbus))
+        if (getPZEMModbus(inputs, modbus))
             return true;
         break;
     case PORT_MODBUS_16:
-        if (config.modbus_channel == 1)
-        {
-            modbus.begin(config.sensor[cfgIdx].address/1000, Serial);
-        }
-        else if (config.modbus_channel == 2)
-        {
-            modbus.begin(config.sensor[cfgIdx].address/1000, Serial1);
-        }
-#if !defined(CONFIG_IDF_TARGET_ESP32C3) && !defined(CONFIG_IDF_TARGET_ESP32C6)
-        else if (config.modbus_channel == 3)
-        {
-            modbus.begin(config.sensor[cfgIdx].address/1000, Serial2);
-        }
-#endif
-        else
-        {
+        if (!bindModbus(inputs, inputs.sensor[cfgIdx].address/1000))
             return false;
-        }
-        if (getModbus16Bit(modbus,cfgIdx))
+        if (getModbus16Bit(inputs, modbus,cfgIdx))
             return true;
         break;
     case PORT_MODBUS_32:
-        if (config.modbus_channel == 1)
-        {
-            modbus.begin(config.sensor[cfgIdx].address/1000, Serial);
-        }
-        else if (config.modbus_channel == 2)
-        {
-            modbus.begin(config.sensor[cfgIdx].address/1000, Serial1);
-        }
-#if !defined(CONFIG_IDF_TARGET_ESP32C3) && !defined(CONFIG_IDF_TARGET_ESP32C6)
-        else if (config.modbus_channel == 3)
-        {
-            modbus.begin(config.sensor[cfgIdx].address/1000, Serial2);
-        }
-#endif
-        else
-        {
+        if (!bindModbus(inputs, inputs.sensor[cfgIdx].address/1000))
             return false;
-        }
-        if (getModbus32Bit(modbus,cfgIdx))
+        if (getModbus32Bit(inputs, modbus,cfgIdx))
             return true;
         break;
     case PORT_BME280_I2C0:
-        if (config.i2c_enable && i2c0_lock())
+        if (inputs.i2c_enable && i2c0_lock())
         {
-            bool r = bme != NULL && getBME_I2C(*bme, PORT_BME280_I2C0);
+            bool r = bme != NULL && getBME_I2C(inputs, *bme, PORT_BME280_I2C0);
             i2c0_unlock();
             if (r) return true;
         }
         break;
     case PORT_BME280_I2C1:
-        if (config.i2c1_enable && i2c1_lock())
+        if (inputs.i2c1_enable && i2c1_lock())
         {
-            bool r = bme != NULL && getBME_I2C(*bme, PORT_BME280_I2C1);
+            bool r = bme != NULL && getBME_I2C(inputs, *bme, PORT_BME280_I2C1);
             i2c1_unlock();
             if (r) return true;
         }
         break;
     case PORT_BMP280_I2C0:
-        if (config.i2c_enable && i2c0_lock())
+        if (inputs.i2c_enable && i2c0_lock())
         {
-            bool r = bmp280 != NULL && getBMP_I2C(*bmp280, port);
+            bool r = bmp280 != NULL && getBMP_I2C(inputs, *bmp280, port);
             i2c0_unlock();
             if (r) return true;
         }
         break;
     case PORT_BMP280_I2C1:
-        if (config.i2c1_enable && i2c1_lock())
+        if (inputs.i2c1_enable && i2c1_lock())
         {
-            bool r = bmp280 != NULL && getBMP_I2C(*bmp280, port);
+            bool r = bmp280 != NULL && getBMP_I2C(inputs, *bmp280, port);
             i2c1_unlock();
             if (r) return true;
         }
         break;
     case PORT_SI7021_I2C0:
-        if (config.i2c_enable && i2c0_lock())
+        if (inputs.i2c_enable && i2c0_lock())
         {
-            bool r = Si7021 != NULL && getSI7021_I2C(*Si7021, port);
+            bool r = Si7021 != NULL && getSI7021_I2C(inputs, *Si7021, port);
             i2c0_unlock();
             if (r) return true;
         }
         break;
     case PORT_SI7021_I2C1:
-        if (config.i2c1_enable && i2c1_lock())
+        if (inputs.i2c1_enable && i2c1_lock())
         {
-            bool r = Si7021 != NULL && getSI7021_I2C(*Si7021, port);
+            bool r = Si7021 != NULL && getSI7021_I2C(inputs, *Si7021, port);
             i2c1_unlock();
             if (r) return true;
         }
         break;
     case PORT_CCS811_I2C0:
-        if (config.i2c_enable && ccs != NULL && i2c0_lock())
+        if (inputs.i2c_enable && ccs != NULL && i2c0_lock())
         {
             bool r = false;
             if (ccs->available())
             {
-                r = getCCS_I2C(*ccs, port);
+                r = getCCS_I2C(inputs, *ccs, port);
             }
             else if (ccs->checkError())
             {
-                ccs->begin(config.sensor[cfgIdx].address, &Wire);
+                ccs->begin(inputs.sensor[cfgIdx].address, &Wire);
                 log_d("CCS811 Restart boot");
             }
             i2c0_unlock();
@@ -1345,19 +1359,19 @@ bool getSensor(int cfgIdx)
         }
         break;
     case PORT_CCS811_I2C1:
-        if (config.i2c1_enable && ccs != NULL && i2c1_lock())
+        if (inputs.i2c1_enable && ccs != NULL && i2c1_lock())
         {
-            bool r = ccs->available() && getCCS_I2C(*ccs, port);
+            bool r = ccs->available() && getCCS_I2C(inputs, *ccs, port);
             i2c1_unlock();
             if (r) return true;
         }
         break;
         case PORT_INA219_I2C0:
-        if (config.i2c_enable && ina219 != NULL && i2c0_lock())
+        if (inputs.i2c_enable && ina219 != NULL && i2c0_lock())
         {
             bool r = false;
             if (ina219->success())
-                r = getINA219_I2C(*ina219, port);
+                r = getINA219_I2C(inputs, *ina219, port);
             else
             {
                 ina219->begin(&Wire);
@@ -1369,11 +1383,11 @@ bool getSensor(int cfgIdx)
         break;
         #if SOC_I2C_NUM > 1
         case PORT_INA219_I2C1:
-        if (config.i2c1_enable && ina219 != NULL && i2c1_lock())
+        if (inputs.i2c1_enable && ina219 != NULL && i2c1_lock())
         {
             bool r = false;
             if (ina219->success())
-                r = getINA219_I2C(*ina219, port);
+                r = getINA219_I2C(inputs, *ina219, port);
             else
             {
                 ina219->begin(&Wire1);
@@ -1385,9 +1399,9 @@ bool getSensor(int cfgIdx)
         break;
         #endif     
     case PORT_SAT_NUM:
-        if (config.gnss_enable)
+        if (inputs.gnss_enable)
         {
-            getSAT();
+            getSAT(inputs);
             return true;
         }
         else
@@ -1396,9 +1410,9 @@ bool getSensor(int cfgIdx)
         }
         break;
     case PORT_SAT_HDOP:
-        if (config.gnss_enable)
+        if (inputs.gnss_enable)
         {
-            getSAT();
+            getSAT(inputs);
             return true;
         }
         else
@@ -1407,54 +1421,54 @@ bool getSensor(int cfgIdx)
         }
         break;
     case PORT_SHT_I2C0:
-        if (config.i2c_enable && i2c0_lock())
+        if (inputs.i2c_enable && i2c0_lock())
         {
-            bool r = sht != NULL && getSHT_I2C(*sht, port);
+            bool r = sht != NULL && getSHT_I2C(inputs, *sht, port);
             i2c0_unlock();
             if (r) return true;
         }
         break;
         #if SOC_I2C_NUM > 1
     case PORT_SHT_I2C1:
-        if (config.i2c1_enable && i2c1_lock())
+        if (inputs.i2c1_enable && i2c1_lock())
         {
-            bool r = sht != NULL && getSHT_I2C(*sht, port);
+            bool r = sht != NULL && getSHT_I2C(inputs, *sht, port);
             i2c1_unlock();
             if (r) return true;
         }
         break;
         #endif
     case PORT_AHT20_I2C0:
-        if (config.i2c_enable && i2c0_lock())
+        if (inputs.i2c_enable && i2c0_lock())
         {
-            bool r = aht != NULL && getAHT20_I2C(*aht, port);
+            bool r = aht != NULL && getAHT20_I2C(inputs, *aht, port);
             i2c0_unlock();
             if (r) return true;
         }
         break;
         #if SOC_I2C_NUM > 1
     case PORT_AHT20_I2C1:
-        if (config.i2c1_enable && i2c1_lock())
+        if (inputs.i2c1_enable && i2c1_lock())
         {
-            bool r = aht != NULL && getAHT20_I2C(*aht, port);
+            bool r = aht != NULL && getAHT20_I2C(inputs, *aht, port);
             i2c1_unlock();
             if (r) return true;
         }
         break;
         #endif 
     case PORT_MCP342x_I2C0:
-        if (config.i2c_enable && i2c0_lock())
+        if (inputs.i2c_enable && i2c0_lock())
         {
-            bool r = mcp342x != NULL && getMCP342x_I2C(*mcp342x, cfgIdx);
+            bool r = mcp342x != NULL && getMCP342x_I2C(inputs, *mcp342x, cfgIdx);
             i2c0_unlock();
             if (r) return true;
         }
         break;
 
     case PORT_ADS1115_I2C0:
-        if (config.i2c_enable && i2c0_lock())
+        if (inputs.i2c_enable && i2c0_lock())
         {
-            bool r = ads != NULL && getADS1115_I2C(*ads, cfgIdx);
+            bool r = ads != NULL && getADS1115_I2C(inputs, *ads, cfgIdx);
             i2c0_unlock();
             if (r) return true;
         }
@@ -1462,36 +1476,36 @@ bool getSensor(int cfgIdx)
 
         // #if SOC_I2C_NUM > 1
         // case PORT_MCP342x_I2C1:
-        // if (config.i2c1_enable)
+        // if (inputs.i2c1_enable)
         // {
 
-        //     if (getMCP342x_I2C(*mcp342x, port))
+        //     if (getMCP342x_I2C(inputs, *mcp342x, port))
         //         return true;
         // }
         // break;  
         // #endif
     case PORT_BATTERY:
-        getBAT(port);
+        getBAT(inputs, port);
         return true;
         break;
     case PORT_CPU_TEMP:
-        getCPU_TEMP(port);
+        getCPU_TEMP(inputs, port);
         break;
     case PORT_CNT_0:
-        sampleCounter(port, cnt0);
+        sampleCounter(inputs, port, cnt0);
         return true;
         break;
     case PORT_CNT_1:
-        sampleCounter(port, cnt1);
+        sampleCounter(inputs, port, cnt1);
         return true;
         break;
     case PORT_LOGIC:
-        getLOGIC(port);
+        getLOGIC(inputs, port);
         return true;
         break; 
     case PORT_DS1820:
-        if(config.onewire_enable){
-            getDS1820(port);
+        if(inputs.onewire_enable){
+            getDS1820(inputs, port);
             return true;
         }
         break; 
@@ -1537,21 +1551,63 @@ void sensorInvalidate()
     }
 }
 
-static void sensorInit(bool resetAll)
+static void resetChangedRows(const SensorRowChanges &changes)
 {
-    // Clear visibility before starting any driver initialization.
-    sensorInvalidate();
-    for (int i = 0; i < SENSOR_NUMBER; i++)
+    if (!changes.identity)
+        return;
+    const unsigned long nextTick = millis() + 10000UL;
+    for (int i = 0; i < SENSOR_NUMBER; ++i)
     {
-        if(resetAll){
+        const uint16_t bit = uint16_t(1) << i;
+        if (!(changes.identity & bit))
+            continue;
+        SensorData &row = sen[i];
+        if (!(changes.preserveRain & bit))
+            row = SensorData{};
+        else
+        {
+            row.visable = false;
+            row.timeSample = 0;
+            row.timeAvg = 0;
+            row.sum = 0;
+            row.counter = 0;
+        }
+        row.timeTick = nextTick;
+    }
+}
+
+static void resetRuntime(bool resetAll)
+{
+    sensorInvalidate();
+    if (resetAll)
+    {
+        for (int i = 0; i < SENSOR_NUMBER; ++i)
+        {
             sen[i].counter = 0;
             sen[i].sum = 0;
             sen[i].timeAvg = 0;
             sen[i].timeTick = millis() + (10 * 1000);
         }
-        if (!config.sensor[i].enable) continue;
+    }
+}
 
-        uint8_t port = config.sensor[i].port;
+static bool sensorInit(const SensorInputs &inputs, bool resetAll, SensorInitProgress &progress)
+{
+    if (!progress.pending || resetAll)
+    {
+        // Reset runtime only when starting a new full or warm initialization.
+        resetRuntime(resetAll);
+        progress = {0, true, resetAll};
+    }
+    for (int i = 0; i < SENSOR_NUMBER; i++)
+    {
+        if (fw::sensor::resetRequested())
+            return false;
+        const uint16_t bit = uint16_t(1) << i;
+        if ((progress.attemptedRows & bit) || !inputs.sensor[i].enable)
+            continue;
+
+        uint8_t port = inputs.sensor[i].port;
         switch (port)
         {
         case PORT_ADC:
@@ -1559,19 +1615,19 @@ static void sensorInit(bool resetAll)
             analogSetAttenuation(ADC_11db);
             break;
         case PORT_CNT_0:
-            pinMode(config.sensor[i].address, INPUT);
-            attachInterrupt(config.sensor[i].address, pulse_ch0, RISING);
+            pinMode(inputs.sensor[i].address, INPUT);
+            attachInterrupt(inputs.sensor[i].address, pulse_ch0, RISING);
             break;
         case PORT_CNT_1:
-            pinMode(config.sensor[i].address, INPUT);
-            attachInterrupt(config.sensor[i].address, pulse_ch1, RISING);
+            pinMode(inputs.sensor[i].address, INPUT);
+            attachInterrupt(inputs.sensor[i].address, pulse_ch1, RISING);
             break;
         case PORT_BME280_I2C0:
-            if (config.i2c_enable && i2c0_lock())
+            if (inputs.i2c_enable && i2c0_lock())
             {
                 if (bme == NULL) {
                     bme = new Adafruit_BME280();
-                    if (!bme->begin(config.sensor[i].address, &Wire)) // 0x76=118,0x77=119
+                    if (!bme->begin(inputs.sensor[i].address, &Wire)) // 0x76=118,0x77=119
                     {
                         log_d("Could not find a valid BME280 sensor, check wiring, address, sensor ID!");
                         log_d("SensorID was: 0x%0X", bme->sensorID());
@@ -1586,11 +1642,11 @@ static void sensorInit(bool resetAll)
             break;
             #if SOC_I2C_NUM > 1
         case PORT_BME280_I2C1:
-            if (config.i2c1_enable && i2c1_lock())
+            if (inputs.i2c1_enable && i2c1_lock())
             {
                 if (bme == NULL) {
                     bme = new Adafruit_BME280();
-                    if (!bme->begin(config.sensor[i].address, &Wire1))
+                    if (!bme->begin(inputs.sensor[i].address, &Wire1))
                     {
                         log_d("Could not find a valid BME280 sensor, check wiring, address, sensor ID!");
                         log_d("SensorID was: 0x%0X", bme->sensorID());
@@ -1605,11 +1661,11 @@ static void sensorInit(bool resetAll)
             break;
             #endif
         case PORT_BMP280_I2C0:
-            if (config.i2c_enable && i2c0_lock())
+            if (inputs.i2c_enable && i2c0_lock())
             {
                 if (bmp280 == NULL) {
                     bmp280 = new Adafruit_BMP280(&Wire);
-                    if (!bmp280->begin(config.sensor[i].address))
+                    if (!bmp280->begin(inputs.sensor[i].address))
                     {
                         log_d("Could not find a valid BMP280 sensor, check wiring, address, sensor ID!");
                         log_d("SensorID was: 0x%0X", bmp280->sensorID());
@@ -1624,11 +1680,11 @@ static void sensorInit(bool resetAll)
             break;
             #if SOC_I2C_NUM > 1
         case PORT_BMP280_I2C1:
-            if (config.i2c1_enable && i2c1_lock())
+            if (inputs.i2c1_enable && i2c1_lock())
             {
                 if (bmp280 == NULL) {
                     bmp280 = new Adafruit_BMP280(&Wire1);
-                    if (!bmp280->begin(config.sensor[i].address))
+                    if (!bmp280->begin(inputs.sensor[i].address))
                     {
                         log_d("Could not find a valid BMP280 sensor, check wiring, address, sensor ID!");
                         log_d("SensorID was: 0x%0X", bmp280->sensorID());
@@ -1643,7 +1699,7 @@ static void sensorInit(bool resetAll)
             break;
             #endif
         case PORT_SI7021_I2C0:
-            if (config.i2c_enable && i2c0_lock())
+            if (inputs.i2c_enable && i2c0_lock())
             {
                 if (Si7021 == NULL) {
                     Si7021 = new Adafruit_Si7021(&Wire);
@@ -1655,7 +1711,7 @@ static void sensorInit(bool resetAll)
             break;
             #if SOC_I2C_NUM > 1
         case PORT_SI7021_I2C1:
-            if (config.i2c1_enable)
+            if (inputs.i2c1_enable)
             {
                 if (Si7021 != NULL)
                     break;
@@ -1672,11 +1728,11 @@ static void sensorInit(bool resetAll)
             break;
             #endif
         case PORT_CCS811_I2C0:
-            if (config.i2c_enable && i2c0_lock())
+            if (inputs.i2c_enable && i2c0_lock())
             {
                 if (ccs == NULL) {
                     ccs = new Adafruit_CCS811();
-                    if (ccs->begin(config.sensor[i].address, &Wire))
+                    if (ccs->begin(inputs.sensor[i].address, &Wire))
                         ccs->setTempOffset(0);
                     else
                         log_d("Could not find a valid CCS811 sensor, check wiring, address, sensor ID!");
@@ -1686,11 +1742,11 @@ static void sensorInit(bool resetAll)
             break;
             #if SOC_I2C_NUM > 1
         case PORT_CCS811_I2C1:
-            if (config.i2c1_enable && i2c1_lock())
+            if (inputs.i2c1_enable && i2c1_lock())
             {
                 if (ccs == NULL) {
                     ccs = new Adafruit_CCS811();
-                    if (ccs->begin(config.sensor[i].address, &Wire1))
+                    if (ccs->begin(inputs.sensor[i].address, &Wire1))
                         ccs->setTempOffset(0);
                     else
                         log_d("Could not find a valid CCS811 sensor, check wiring 1, address, sensor ID!");
@@ -1700,7 +1756,7 @@ static void sensorInit(bool resetAll)
             break;
             #endif
             case PORT_INA219_I2C0:
-            if (config.i2c_enable && i2c0_lock())
+            if (inputs.i2c_enable && i2c0_lock())
             {
                 if (ina219 == NULL) {
                     ina219 = new Adafruit_INA219();
@@ -1714,7 +1770,7 @@ static void sensorInit(bool resetAll)
             break;
             #if SOC_I2C_NUM > 1
         case PORT_INA219_I2C1:
-            if (config.i2c1_enable && i2c1_lock())
+            if (inputs.i2c1_enable && i2c1_lock())
             {
                 if (ina219 == NULL) {
                     ina219 = new Adafruit_INA219();
@@ -1728,7 +1784,7 @@ static void sensorInit(bool resetAll)
             break;
             #endif
         case PORT_SHT_I2C0:
-            if (config.i2c_enable && i2c0_lock())
+            if (inputs.i2c_enable && i2c0_lock())
             {
                 if (sht == NULL) {
                     sht = new SHTSensor();
@@ -1740,7 +1796,7 @@ static void sensorInit(bool resetAll)
             break;
             #if SOC_I2C_NUM > 1
         case PORT_SHT_I2C1:
-            if (config.i2c1_enable && i2c1_lock())
+            if (inputs.i2c1_enable && i2c1_lock())
             {
                 if (sht == NULL) {
                     sht = new SHTSensor();
@@ -1752,7 +1808,7 @@ static void sensorInit(bool resetAll)
             break;
             #endif
         case PORT_AHT20_I2C0:
-            if (config.i2c_enable && i2c0_lock())
+            if (inputs.i2c_enable && i2c0_lock())
             {
                 if (aht == NULL) {
                     aht = new Adafruit_AHTX0();
@@ -1764,7 +1820,7 @@ static void sensorInit(bool resetAll)
             break;
             #if SOC_I2C_NUM > 1
         case PORT_AHT20_I2C1:
-            if (config.i2c1_enable && i2c1_lock())
+            if (inputs.i2c1_enable && i2c1_lock())
             {
                 if (aht == NULL) {
                     aht = new Adafruit_AHTX0();
@@ -1776,7 +1832,7 @@ static void sensorInit(bool resetAll)
             break;
             #endif
         case PORT_MCP342x_I2C0:
-            if (config.i2c_enable && i2c0_lock())
+            if (inputs.i2c_enable && i2c0_lock())
             {
                 if (mcp342x == NULL) {
                     mcp342x = new MCP342x(0x68); // 0x68=104,0x69=105
@@ -1790,7 +1846,7 @@ static void sensorInit(bool resetAll)
             }
             break;
         case PORT_ADS1115_I2C0:
-            if (config.i2c_enable && i2c0_lock())
+            if (inputs.i2c_enable && i2c0_lock())
             {
                 if (ads == NULL) {
                     ads = new Adafruit_ADS1115();
@@ -1802,7 +1858,7 @@ static void sensorInit(bool resetAll)
             break;
          #if SOC_I2C_NUM > 1
          case PORT_ADS1115_I2C1:
-            if (config.i2c1_enable && i2c1_lock())
+            if (inputs.i2c1_enable && i2c1_lock())
             {
                 if (ads == NULL) {
                     ads = new Adafruit_ADS1115();
@@ -1815,7 +1871,7 @@ static void sensorInit(bool resetAll)
          #endif
         //     #if SOC_I2C_NUM > 1
         // case PORT_MCP342x_I2C1:
-        //     if (config.i2c1_enable)
+        //     if (inputs.i2c1_enable)
         //     {
         //         mcp342x = new MCP342x(0x68); // 0x68=104,0x69=105
         //           // Reset devices
@@ -1844,8 +1900,21 @@ static void sensorInit(bool resetAll)
             // }
             break;
         }
-                    
+        progress.attemptedRows |= bit;
+
+        // The driver transaction has returned all of its resources. An edit
+        // may have changed the next row or enabled one earlier in the scan.
+        // Resume with the published settings; a POST still owes a full init.
+        bool reset = false, changed = false;
+        SensorRowChanges rowChanges{};
+        if (!refreshInputs(reset, rowChanges, changed, false))
+            return false;
+        resetChangedRows(rowChanges);
+        if (changed)
+            i = -1;
     }
+    progress.pending = false;
+    return true;
 }
 
 void taskSensor(void *pvParameters)
@@ -1854,6 +1923,7 @@ void taskSensor(void *pvParameters)
     bool startupReady = false;
     bool hardwareReady = false;
     bool warm = false;
+    SensorInitProgress initProgress;
     int dp = 0;
     log_d("Sensor Task Init");
 
@@ -1865,11 +1935,15 @@ void taskSensor(void *pvParameters)
             warm = started;
             startupReady = false;
             hardwareReady = false;
+            initProgress.pending = false;
         }
         if (!pwr_status)
             continue;
 
         bool reset = false;
+        SensorRowChanges rowChanges{};
+        bool changed = false;
+        const SensorInputs &inputs = activeInputs;
         if (!started)
         {
             if (!startupReady)
@@ -1898,14 +1972,13 @@ void taskSensor(void *pvParameters)
                 startupReady = true;
             }
 
-            // The fixed board hardware and fan can operate independently of
-            // the configuration. Wait for a published edit before using it.
-            if (!hardwareReady && fw::sensor::takeReset(reset))
+            if (!hardwareReady && refreshInputs(reset, rowChanges, changed))
             {
-                if (config.i2c_enable)
+                resetChangedRows(rowChanges);
+                if (inputs.i2c_enable)
                 {
                     if (i2c0_lock()) {
-                        Wire.begin(config.i2c_sda_pin, config.i2c_sck_pin, config.i2c_freq);
+                        Wire.begin(inputs.i2c_sda_pin, inputs.i2c_sck_pin, inputs.i2c_freq);
                         i2c0_unlock();
                     }
                 }
@@ -1915,9 +1988,9 @@ void taskSensor(void *pvParameters)
                     continue;
                 }
 #if SOC_I2C_NUM > 1
-                if (config.i2c1_enable)
+                if (inputs.i2c1_enable)
                 {
-                    Wire1.begin(config.i2c1_sda_pin, config.i2c1_sck_pin, config.i2c1_freq);
+                    Wire1.begin(inputs.i2c1_sda_pin, inputs.i2c1_sck_pin, inputs.i2c1_freq);
                 }
                 if (fw::sensor::waitAtBoundary())
                 {
@@ -1925,30 +1998,29 @@ void taskSensor(void *pvParameters)
                     continue;
                 }
 #endif
-
                 hardwareReady = true;
             }
 
-            if (hardwareReady && fw::sensor::takeReset(reset))
+            // Wire setup may outlive an edit. Capture the inputs again before
+            // binding drivers.
+            if (hardwareReady && refreshInputs(reset, rowChanges, changed))
             {
-                sensorInit(true);
-                started = true;
-                log_d("Sensor Initialize successfully");
+                resetChangedRows(rowChanges);
+                if (sensorInit(inputs, !initProgress.pending || reset, initProgress))
+                {
+                    started = true;
+                    log_d("Sensor Initialize successfully");
+                }
                 if (fw::sensor::waitAtBoundary())
-                    warm = true;
-                continue;
-            }
-        }
-
-        const bool settingsReady = started && fw::sensor::takeReset(reset);
-        if (settingsReady && (warm || reset))
-        {
-            sensorInit(reset);
-            warm = false;
-            if (fw::sensor::waitAtBoundary())
-            {
-                warm = true;
-                continue;
+                {
+                    warm = started;
+                    startupReady = false;
+                    hardwareReady = false;
+                    initProgress.pending = false;
+                    continue;
+                }
+                if (started)
+                    continue;
             }
         }
 
@@ -1959,28 +2031,85 @@ void taskSensor(void *pvParameters)
             warm = started;
             startupReady = false;
             hardwareReady = false;
+            initProgress.pending = false;
             continue;
         }
 #endif
-        if (!settingsReady || fw::sensor::resetRequested() || !fw::sensor::settingsReadable())
+        // Even a busy writer must not prevent fixed board setup, fan work or
+        // parking. No new sensor transaction starts until a Read succeeds.
+        if (!started || !refreshInputs(reset, rowChanges, changed))
             continue;
+        resetChangedRows(rowChanges);
+        if (warm || reset || initProgress.pending)
+        {
+            if (warm)
+                initProgress.pending = false;
+            const bool initialized = sensorInit(inputs, reset, initProgress);
+            warm = false;
+            if (fw::sensor::waitAtBoundary())
+            {
+                warm = true;
+                initProgress.pending = false;
+                continue;
+            }
+            if (!initialized || initProgress.full || fw::sensor::resetRequested())
+                continue;
+            // Warm initialization preserves the schedule. Check the inputs
+            // again after the driver calls and read any already due row.
+            if (!refreshInputs(reset, rowChanges, changed))
+                continue;
+            resetChangedRows(rowChanges);
+            if (reset)
+            {
+                sensorInit(inputs, true, initProgress);
+                if (fw::sensor::waitAtBoundary())
+                {
+                    warm = true;
+                    initProgress.pending = false;
+                }
+                continue;
+            }
+            if (changed)
+                continue;
+        }
 
         const unsigned long tick = millis();
+        bool completedTransaction = false;
         for (int i = 0; i < SENSOR_NUMBER; i++)
         {
             if (fw::sensor::resetRequested())
                 break;
-            if (config.sensor[i].enable && tick > sen[i].timeTick)
+            if (inputs.sensor[i].enable && tick > sen[i].timeTick)
             {
-                // Fan/driver calls can outlive a settings edit. Avoid starting
-                // another due transaction while the writer still owns it.
-                if (!fw::sensor::settingsReadable() || fw::sensor::resetRequested())
-                    break;
-                if (getSensor(i))
-                    sen[i].timeTick = millis() + ((unsigned long)config.sensor[i].samplerate * 1000);
+                // The previous read may have run for seconds. Check before
+                // selecting another due transaction, and restart the scan
+                // if its configuration has changed.
+                if (completedTransaction)
+                {
+                    if (!refreshInputs(reset, rowChanges, changed))
+                        break;
+                    resetChangedRows(rowChanges);
+                    if (reset)
+                    {
+                        // This request was consumed together with its inputs.
+                        // Complete the full initialization before another read.
+                        sensorInit(inputs, true, initProgress);
+                        if (fw::sensor::waitAtBoundary())
+                        {
+                            warm = true;
+                            initProgress.pending = false;
+                        }
+                        break;
+                    }
+                    if (changed)
+                        break;
+                }
+                if (getSensor(inputs, i))
+                    sen[i].timeTick = millis() + ((unsigned long)inputs.sensor[i].samplerate * 1000);
                 else
                     sen[i].timeTick = millis() + (30 * 1000);
-                log_d("Request getSensor [%d] for %s timeTick=%d/%d", i, config.sensor[i].parm,tick,sen[i].timeTick);
+                log_d("Request getSensor [%d] for %s timeTick=%d/%d", i, inputs.sensor[i].parm,tick,sen[i].timeTick);
+                completedTransaction = true;
             }
             // The driver, any gates, and the runtime update have finished.
             // A wake invalidates the old batch and its timestamp.
@@ -1995,7 +2124,7 @@ void taskSensor(void *pvParameters)
         if (++dp > 100)
         {
             dp = 0;
-            dispSensor();
+            dispSensor(inputs);
         }
         if (fw::sensor::waitAtBoundary())
             warm = true;

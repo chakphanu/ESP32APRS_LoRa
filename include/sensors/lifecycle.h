@@ -1,5 +1,7 @@
 #pragma once
 
+namespace fw::settings { class Read; }
+
 namespace fw::sensor {
 
 // Loop owns worker creation, deletion and power admission.
@@ -34,7 +36,6 @@ bool waitAtBoundary();
 // Publish under the settings Edit guard, consume under settings Read.
 void requestReset();
 bool resetRequested();
-bool settingsReadable();
-bool takeReset(bool &reset);
+bool takeReset(const fw::settings::Read &read, bool &reset);
 
 } // namespace fw::sensor

@@ -8,27 +8,18 @@
 #include "config_persistence.h"
 #include "sensors/lifecycle.h"
 
-constexpr int SENSOR_NUMBER = 2;
-struct SensorConfig { bool enable = true; unsigned samplerate = 1; const char *parm = "test"; };
-struct Settings
-{
-    SensorConfig sensor[SENSOR_NUMBER];
-    bool i2c_enable = true, i2c1_enable = true;
-    int i2c_sda_pin = 1, i2c_sck_pin = 2, i2c_freq = 100000;
-    int i2c1_sda_pin = 3, i2c1_sck_pin = 4, i2c1_freq = 100000;
-} config;
-struct Runtime
-{
-    unsigned counter = 0, sum = 0, timeAvg = 0;
-    unsigned long timeTick = 0, timeSample = 0;
-    bool visable = false;
-} sen[SENSOR_NUMBER];
+#include "../../include/sensor.h"
+#include "../../src/sensors/inputs.h"
+
+static SensorInputs config{}, activeInputs{};
+static bool inputsReceived = false;
+SensorData sen[SENSOR_NUMBER];
 
 enum class Stage { Delay, FanInit, Wire0, Wire1, Init, Fan, Row0, Row1 };
 enum class Action { Busy, Cancel, Wake, FullReset, Post, Writer, NoMutex };
 static Stage target;
 static Action action;
-static bool active, targeted, handled, writer, lock0, mutexAvailable;
+static bool active, targeted, handled, writer, lock0, mutexAvailable, reader;
 static unsigned initializations, fullInitializations, row1Calls, row0Calls;
 static unsigned delayCalls, snapshotSum, snapshotTick, saves, writerTicks, wire0Calls, wire1Calls, fanWhileBusy;
 static bool saved, pwr_status = true;
@@ -36,8 +27,11 @@ uint32_t now;
 struct End {};
 
 bool fw::settings::editsAvailable() { return mutexAvailable; }
-fw::settings::Read::Read() : held(mutexAvailable && !writer) {}
-fw::settings::Read::~Read() {}
+fw::settings::Read::Read() : held(mutexAvailable && !writer && !reader)
+{
+    if (held) reader = true;
+}
+fw::settings::Read::~Read() { if (held) reader = false; }
 
 namespace fw::settings {
 class Edit
@@ -47,13 +41,14 @@ public:
     bool save()
     {
         bool reset = false;
-        assert(writer && !takeReset(reset));
+        {
+            const Read read;
+            assert(writer && !fw::sensor::takeReset(read, reset));
+        }
         writer = false;
         ++saves;
         return false;
     }
-private:
-    static bool takeReset(bool &reset) { return fw::sensor::takeReset(reset); }
 };
 }
 
@@ -69,7 +64,7 @@ void postReset()
 
 void barrier(Stage stage)
 {
-    assert(!active && !fw::sensor::parked() && pwr_status);
+    assert(!active && !reader && !fw::sensor::parked() && pwr_status);
     active = true;
     if (!targeted && target == stage)
     {
@@ -166,7 +161,7 @@ void fanTask()
     if (writer) ++fanWhileBusy;
     barrier(Stage::Fan);
 }
-void sensorInit(bool reset)
+bool sensorInit(const SensorInputs &, bool reset, SensorInitProgress &progress)
 {
     barrier(Stage::Init);
     ++initializations;
@@ -176,8 +171,10 @@ void sensorInit(bool reset)
         assert(!reset && sen[0].sum == snapshotSum && sen[0].timeTick == snapshotTick);
     if (handled && target == Stage::Row0 && action == Action::FullReset)
         assert(reset && sen[0].sum == 0 && sen[0].counter == 0);
+    progress = {0, false, reset};
+    return true;
 }
-bool getSensor(int i)
+bool getSensor(const SensorInputs &, int i)
 {
     assert(!writer);
     if (action == Action::Post && handled)
@@ -193,7 +190,7 @@ bool getSensor(int i)
     sen[i].timeSample = now;
     return true;
 }
-void dispSensor() {}
+void dispSensor(const SensorInputs &) {}
 
 #include "worker.inc"
 
@@ -205,8 +202,16 @@ void run(Stage stage, Action mode)
     mutexAvailable = mode != Action::NoMutex;
     initializations = fullInitializations = row1Calls = row0Calls = delayCalls = saves = now = 0;
     writerTicks = wire0Calls = wire1Calls = fanWhileBusy = 0;
-    sen[0] = Runtime{};
-    sen[1] = Runtime{};
+    config = SensorInputs{};
+    config.i2c_enable = true;
+    config.i2c1_enable = true;
+    for (int i = 0; i < 2; ++i)
+    {
+        config.sensor[i].enable = true;
+        config.sensor[i].samplerate = 1;
+    }
+    for (auto &row : sen) row = SensorData{};
+    inputsReceived = false;
     fw::sensor::prepareStart();
     try { taskSensor(nullptr); }
     catch (const End &) {}

@@ -1,0 +1,33 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+root=$(realpath ../..)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+# Exercise the production rain accumulator with the worker's actual samples.
+sed -n '/^WeatherData weather;/,/^float wgArray/p; /^void getSensor(uint32_t type, float /,/^}/p' "$root/src/sensors/weather.cpp" > "$tmp/wx.inc"
+printf '#include "%s/src/sensors/sensor.cpp"\n#include "%s/test.cpp"\n' "$root" "$PWD" > "$tmp/combined.cpp"
+for board in xtensa one_watt supreme c3; do
+    case "$board" in
+        xtensa) flags="-D__XTENSA__ -DSOC_I2C_NUM=2" ;;
+        one_watt) flags="-D__XTENSA__ -DSOC_I2C_NUM=2 -DT_BEAM_S3_1W" ;;
+        supreme) flags="-D__XTENSA__ -DSOC_I2C_NUM=2 -DTTGO_T_Beam_S3_SUPREME_V3" ;;
+        c3) flags="-DCONFIG_IDF_TARGET_ESP32C3 -DSOC_I2C_NUM=1" ;;
+    esac
+    echo "BOARD $board"
+    "${CXX:-c++}" -std=c++17 -Os $flags -Imock -I"$tmp" -I"$root/include" \
+        "$tmp/combined.cpp" "$root/src/sensors/lifecycle.cpp" -o "$tmp/test"
+    cases="ads0 ads0_busy startup_wait_power restart mb_commit mb_disable_de mb_post_response mb_commit_next mb_disable_de_next adc_commit adc_post_reset adc_commit_next adc_reload_next mb_control adc_post_next reset_during_ads mb_aba mb_aba_cycles mb_alternating mb_enable_de mb_de_transport_off mb_de_transport_disable mb_de_transport_enable row_identity row_coeff unit_only post_during_init post_during_init_pulse failed_post_during_init edit_during_init_pulse reload_during_init_pulse writer_during_init_pulse writer_post_during_init unrelated_during_init enable_earlier_row_init warm_due rain_wx_cal_post_ch0 rain_wx_cal_post_ch1 rain_cal_ch0 rain_cal_ch1 name_only unrelated_edit rain_b_ch0 rain_b_ch1 rate_only label_padding settings_contention rain_a_ch0 rain_a_ch1 rain_post_same"
+    if [ "$board" = c3 ]; then
+        cases="$cases startup"
+    else
+        cases="$cases post_during_init_si edit_during_init_si reload_during_init_si"
+    fi
+    for test in $cases; do
+        if ! timeout 5s "$tmp/test" "$test" > "$tmp/result" 2>&1; then
+            cat "$tmp/result"
+            exit 1
+        fi
+        echo "PASS $test"
+    done
+done

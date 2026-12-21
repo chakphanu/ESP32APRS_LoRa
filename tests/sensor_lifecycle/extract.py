@@ -47,9 +47,10 @@ outdir = Path(sys.argv[1]).parent
 worker = re.search(r"^void taskSensor\(void \*pvParameters\)\n\{.*?^\}", sensor, re.M | re.S).group()
 (outdir / "worker.inc").write_text(worker + "\n")
 reset = re.search(r"^void sensorInvalidate\(\)\n\{.*?^\}", sensor, re.M | re.S).group()
-prefix = sensor.split("static void sensorInit(bool resetAll)\n{", 1)[1]
-prefix = prefix.split("        if (!config.sensor[i].enable) continue;", 1)[0]
-(outdir / "runtime.inc").write_text(reset + "\nstatic void resetRuntime(bool resetAll)\n{" + prefix + "    }\n}\n")
+helpers = []
+for name in ["resetChangedRows", "resetRuntime", "refreshInputs"]:
+    helpers.append(re.search(r"^static (?:void|bool) " + name + r"\([^\n]*\)\n\{.*?^\}", sensor, re.M | re.S).group())
+(outdir / "runtime.inc").write_text(reset + "\n" + "\n".join(helpers) + "\n")
 web = (project / "src/web/webservice.cpp").read_text()
 post = web.split("void handle_sensor(AsyncWebServerRequest *request)", 1)[1].split("void handle_", 1)[0]
 assert "sensorInit(" not in post

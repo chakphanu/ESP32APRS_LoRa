@@ -111,8 +111,6 @@ typedef struct SensorData_Struct
 
 extern SensorData sen[SENSOR_NUMBER];
 
-void dispSensor();
-void dispSensor(int i);
 void taskSensor(void *pvParameters);
 void sensorInvalidate();
 void initModbus();

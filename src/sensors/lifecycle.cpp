@@ -108,15 +108,8 @@ bool resetRequested()
     return resetPending.load();
 }
 
-bool settingsReadable()
+bool takeReset(const fw::settings::Read &read, bool &reset)
 {
-    const fw::settings::Read read;
-    return read || !fw::settings::editsAvailable();
-}
-
-bool takeReset(bool &reset)
-{
-    const fw::settings::Read read;
     if (!read && fw::settings::editsAvailable())
         return false;
     reset = resetPending.exchange(false);
