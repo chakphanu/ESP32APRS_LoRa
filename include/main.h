@@ -43,6 +43,7 @@
 #include "gnss/task.h"
 #include "radio/power.h"
 #include "display/queue.h"
+#include "display/pins.h"
 // #if defined(TTGO_T_Beam_S3_SUPREME_V3)  || defined(HELTEC_V3_GPS) || defined(HELTEC_HTIT_TRACKER) || defined(APRS_LORA_HT) || defined(APRS_LORA_DONGLE) || defined(HT_CT62)|| defined(NAWS4)
 // #else
 // #include "soc/rtc_wdt.h"
@@ -100,12 +101,6 @@
 #define TXCH_RF 1
 #define TXCH_DIGI 2
 #define TXCH_3PTY 3
-
-#if defined(HELTEC_HTIT_TRACKER)
-#define ST7735_LED_K_Pin 21
-#elif defined(APRS_LORA_DONGLE)
-#define ST7735_LED_K_Pin 16
-#endif
 
 // APRS data type identifiers
 #define RADIOLIB_APRS_DATA_TYPE_POSITION_NO_TIME_NO_MSG "!"

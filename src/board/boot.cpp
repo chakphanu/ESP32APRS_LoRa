@@ -11,15 +11,6 @@
 #include "pmu_pins.h"
 #endif
 
-#ifdef BV5DJ_BOARD
-#define BUTTON_LEFT 27
-#define BUTTON_RIGHT 32
-#define BUTTON_UP 34
-#define BUTTON_DOWN 35
-#define KEEP_ALIVE 25 // Trigger -pad in PCB
-#define GPS_PPS 26    // GPS PPS pin
-#endif
-
 void initEarlyHardware()
 {
     // pinMode(9, INPUT_PULLUP); // BOOT Button
@@ -41,9 +32,9 @@ void initEarlyHardware()
 #endif
 
 #ifdef APRS_LORA_HT
-    pinMode(0, INPUT);
-    pinMode(1, INPUT);
-    pinMode(2, INPUT);
+    pinMode(ROTARY_ENCODER_BUTTON_PIN, INPUT);
+    pinMode(ROTARY_ENCODER_A_PIN, INPUT);
+    pinMode(ROTARY_ENCODER_B_PIN, INPUT);
     pinMode(38, INPUT);
     pinMode(40, INPUT);
     pinMode(48, INPUT);

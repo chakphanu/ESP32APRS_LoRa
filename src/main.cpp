@@ -24,6 +24,7 @@
 #include "board/battery.h"
 #include "board/i2c.h"
 #include "board/boot.h"
+#include "board/boot_pin.h"
 #include "bus/uart.h"
 #include "aprs/history_storage.h"
 #include "aprs/tx_internal.h"
@@ -59,9 +60,6 @@ NetworkUDP aprsUDP;
 
 #ifdef APRS_LORA_HT
 // #include "AiEsp32RotaryEncoder.h"
-#define ROTARY_ENCODER_A_PIN 1
-#define ROTARY_ENCODER_B_PIN 2
-#define ROTARY_ENCODER_BUTTON_PIN 0
 
 // #define ROTARY_ENCODER_STEPS 4
 // AiEsp32RotaryEncoder rotaryEncoder = AiEsp32RotaryEncoder(ROTARY_ENCODER_A_PIN, ROTARY_ENCODER_B_PIN, ROTARY_ENCODER_BUTTON_PIN, -1, ROTARY_ENCODER_STEPS);
@@ -133,12 +131,6 @@ XPowersAXP2101 PMU;
 #endif
 
 // #define EEPROM_SIZE 4096
-
-#ifdef APRS_LORA_DONGLE
-#define PIXELS_PIN 45
-#elif BV5DJ_BOARD
-#define PIXELS_PIN 12
-#endif
 
 #include "board/led_pins.h"
 
@@ -241,8 +233,6 @@ ModbusMaster modbus;
 #define PPP_APN "internet"
 #define PPP_USER ""
 #define PPP_PASS ""
-
-#include "board/boot_pin.h"
 
 const char *str_status[] = {
     "IDLE_STATUS",

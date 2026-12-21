@@ -19,3 +19,9 @@
 #else
 #define LED_RX -1
 #endif
+
+#ifdef APRS_LORA_DONGLE
+#define PIXELS_PIN 45
+#elif BV5DJ_BOARD
+#define PIXELS_PIN 12
+#endif

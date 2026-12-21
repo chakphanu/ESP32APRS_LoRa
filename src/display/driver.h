@@ -1,4 +1,5 @@
 #pragma once
+#include "display/pins.h"
 
 #ifdef OLED
 #include <Adafruit_GFX.h>
@@ -15,18 +16,10 @@
 // Declaration for an SSD1306 display connected to I2C (SDA, SCL pins)
 #ifdef SH1106
 #include <Adafruit_SH1106.h>
-#define OLED_RESET -1
 #define SCREEN_ADDRESS 0x3C ///< See datasheet for Address; 0x3D for 128x64, 0x3C for 128x32
 extern Adafruit_SH1106 display;
 #else
 #include <Adafruit_SSD1306.h>
-#if defined(TTGO_LORA32_V1)
-#define OLED_RESET 16 // Reset pin # (or -1 if sharing Arduino reset pin)
-#elif defined(HELTEC_V3_GPS)
-#define OLED_RESET 21
-#else
-#define OLED_RESET -1
-#endif
 #ifdef SSD1306_72x40
 #define SSD1306_NO_SPLASH
 #define SCREEN_ADDRESS 0x3C
@@ -59,17 +52,6 @@ bool sendOledCommand(uint8_t command);
 #define BLACK ST77XX_BLACK
 #define WHITE ST77XX_WHITE
 
-/* Heltec Wireless Tracker V1.1 */
-
-//
-// TFT data from HT_st7735.h
-//
-#define ST7735_CS_Pin 38
-#define ST7735_REST_Pin 39
-#define ST7735_DC_Pin 40
-#define ST7735_SCLK_Pin 41
-#define ST7735_MOSI_Pin 42
-#define ST7735_VTFT_CTRL_Pin 3
 #define ST7735_WIDTH SCREEN_WIDTH
 #define ST7735_HEIGHT SCREEN_HEIGHT
 #ifdef NV3022B3

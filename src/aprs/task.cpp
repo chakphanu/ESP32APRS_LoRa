@@ -3,6 +3,7 @@
 #include "aprs/beacon.h"
 #include "aprs/telemetry.h"
 #include "board/power_state.h"
+#include "board/boot_pin.h"
 #include "app/power_activity.h"
 #include "commands/bt.h"
 #include "display/queue.h"
@@ -62,8 +63,8 @@ void taskAPRS(void *pvParameters)
     log_d("Task APRS has been start");
 
 #ifdef T_BEAM_S3_BPF
-    pinMode(16, OUTPUT);
-    digitalWrite(16, HIGH);
+    pinMode(fw::board::bpfTaskOutputPin, OUTPUT);
+    digitalWrite(fw::board::bpfTaskOutputPin, HIGH);
 #endif
     APRS_init(&config);
 #ifdef RF2
