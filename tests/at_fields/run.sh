@@ -6,6 +6,8 @@ core=${1:-"${PLATFORMIO_CORE_DIR:-$HOME/.platformio}/packages/framework-arduinoe
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 python3 generate.py "$tmp/fields.inc"
+mkdir "$tmp/sensors"
+cp ../../include/sensors/data.h "$tmp/sensors/"
 cp ../../include/config.h ../../include/sensor.h "$core/WString.cpp" "$core/WString.h" "$core/stdlib_noniso.h" "$tmp/"
 touch "$tmp/main.h"
 printf '#include <stdint.h>\n' > "$tmp/Arduino.h"

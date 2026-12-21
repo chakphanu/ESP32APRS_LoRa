@@ -13,6 +13,7 @@
 #include "config.h"
 #include "config_persistence.h"
 #include "inputs.h"
+#include "rows.h"
 #include "bus/uart.h"
 #include "i2c_binding.h"
 #include <new>
@@ -432,50 +433,21 @@ static void dispSensor(const SensorInputs &inputs)
 
 static bool sensorUpdateSum(const SensorInputs &inputs, int i, double val)
 {
-    double sample;
-    if (i >= SENSOR_NUMBER)
+    if (i < 0 || i >= SENSOR_NUMBER)
         return false;
-    sen[i].visable = true;
-    sample = (inputs.sensor[i].eqns[0] * pow(val, 2)) + (inputs.sensor[i].eqns[1] * val) + inputs.sensor[i].eqns[2];
-    sen[i].sample += sample;
-    sen[i].sum += sample;
-    sen[i].counter++;
-    sen[i].timeSample = millis();
-    sen[i].timeTick = millis() + ((unsigned long)inputs.sensor[i].samplerate * 1000);
-    if ((millis() - sen[i].timeAvg) > (inputs.sensor[i].averagerate * 1000))
-    {
-        if (sen[i].counter > 0)
-            sen[i].average += sen[i].sum / sen[i].counter;
-        else
-            sen[i].average += sen[i].sum;
-        sen[i].sum = 0;
-        sen[i].counter = 0;
-        sen[i].timeAvg = millis();
-    }
+    const SensorInfo &policy = inputs.sensor[i];
+    fw::sensor::applyReading(sen[i], policy.samplerate, policy.averagerate,
+                             policy.eqns, fw::sensor::ReadingMode::Accumulate, val, millis());
     return true;
 }
 
 static bool sensorUpdate(const SensorInputs &inputs, int i, double val)
 {
-    if (i >= SENSOR_NUMBER)
+    if (i < 0 || i >= SENSOR_NUMBER)
         return false;
-    sen[i].visable = true;
-    sen[i].sample = val;
-    sen[i].sample = (inputs.sensor[i].eqns[0] * pow(sen[i].sample, 2)) + (inputs.sensor[i].eqns[1] * sen[i].sample) + inputs.sensor[i].eqns[2];
-    sen[i].sum += sen[i].sample;
-    sen[i].counter++;
-    sen[i].timeSample = millis();
-    sen[i].timeTick = millis() + ((unsigned long)inputs.sensor[i].samplerate * 1000);
-    if ((millis() - sen[i].timeAvg) > (inputs.sensor[i].averagerate * 1000))
-    {
-        if (sen[i].counter > 0)
-            sen[i].average = sen[i].sum / sen[i].counter;
-        else
-            sen[i].average = sen[i].sum;
-        sen[i].sum = 0;
-        sen[i].counter = 0;
-        sen[i].timeAvg = millis();
-    }
+    const SensorInfo &policy = inputs.sensor[i];
+    fw::sensor::applyReading(sen[i], policy.samplerate, policy.averagerate,
+                             policy.eqns, fw::sensor::ReadingMode::Replace, val, millis());
     return true;
 }
 
@@ -1038,113 +1010,19 @@ static bool getM702Modbus(const SensorInputs &inputs, ModbusMaster &node)
     {
         for (int i = 0; i < SENSOR_NUMBER; i++)
         {
-            if(!inputs.sensor[i].enable) continue;
-            if (inputs.sensor[i].type == SENSOR_TVOC && inputs.sensor[i].port == PORT_M702)
-            {
-                sen[i].visable = true;
-                sen[i].sample = (double)node.getResponseBuffer(0); // ug
-                sen[i].sample = (inputs.sensor[i].eqns[0] * pow(sen[i].sample, 2)) + (inputs.sensor[i].eqns[1] * sen[i].sample) + inputs.sensor[i].eqns[2];
-                sen[i].sum += sen[i].sample;
-                sen[i].counter++;
-                sen[i].timeSample = millis();
-                sen[i].timeTick = millis() + ((unsigned long)inputs.sensor[i].samplerate * 1000);
-                if ((millis() - sen[i].timeAvg) > ((unsigned long)inputs.sensor[i].averagerate * 1000))
-                {
-                    if (sen[i].counter > 0)
-                        sen[i].average = sen[i].sum / sen[i].counter;
-                    else
-                        sen[i].average = sen[i].sum;
-                    sen[i].sum = 0;
-                    sen[i].counter = 0;
-                    sen[i].timeAvg = millis();
-                }
-            }
-            else if (inputs.sensor[i].type == SENSOR_PM25 && inputs.sensor[i].port == PORT_M702)
-            {
-                sen[i].visable = true;
-                sen[i].sample = (double)node.getResponseBuffer(1); // PM2.5ug
-                sen[i].sample = (inputs.sensor[i].eqns[0] * pow(sen[i].sample, 2)) + (inputs.sensor[i].eqns[1] * sen[i].sample) + inputs.sensor[i].eqns[2];
-                sen[i].sum += sen[i].sample;
-                sen[i].counter++;
-                sen[i].timeSample = millis();
-                sen[i].timeTick = millis() + ((unsigned long)inputs.sensor[i].samplerate * 1000);
-                if ((millis() - sen[i].timeAvg) > ((unsigned long)inputs.sensor[i].averagerate * 1000))
-                {
-                    if (sen[i].counter > 0)
-                        sen[i].average = sen[i].sum / sen[i].counter;
-                    else
-                        sen[i].average = sen[i].sum;
-                    sen[i].sum = 0;
-                    sen[i].counter = 0;
-                    sen[i].timeAvg = millis();
-                }
-            }
-            else if (inputs.sensor[i].type == SENSOR_PM100 && inputs.sensor[i].port == PORT_M702)
-            {
-                sen[i].visable = true;
-                sen[i].sample = (double)node.getResponseBuffer(2); // PM10 ug
-                sen[i].sample = (inputs.sensor[i].eqns[0] * pow(sen[i].sample, 2)) + (inputs.sensor[i].eqns[1] * sen[i].sample) + inputs.sensor[i].eqns[2];
-                sen[i].sum += sen[i].sample;
-                sen[i].counter++;
-                sen[i].timeSample = millis();
-                sen[i].timeTick = millis() + ((unsigned long)inputs.sensor[i].samplerate * 1000);
-                if ((millis() - sen[i].timeAvg) > ((unsigned long)inputs.sensor[i].averagerate * 1000))
-                {
-                    if (sen[i].counter > 0)
-                        sen[i].average = sen[i].sum / sen[i].counter;
-                    else
-                        sen[i].average = sen[i].sum;
-                    sen[i].sum = 0;
-                    sen[i].counter = 0;
-                    sen[i].timeAvg = millis();
-                }
-            }
-            else if (inputs.sensor[i].type == SENSOR_TEMPERATURE && inputs.sensor[i].port == PORT_M702)
-            {
-                sen[i].visable = true;
-                sen[i].sample = (double)node.getResponseBuffer(3) / 10.0f; // C
-                sen[i].sample = (inputs.sensor[i].eqns[0] * pow(sen[i].sample, 2)) + (inputs.sensor[i].eqns[1] * sen[i].sample) + inputs.sensor[i].eqns[2];
-                sen[i].sum += sen[i].sample;
-                sen[i].counter++;
-                sen[i].timeSample = millis();
-                sen[i].timeTick = millis() + ((unsigned long)inputs.sensor[i].samplerate * 1000);
-                if ((millis() - sen[i].timeAvg) > ((unsigned long)inputs.sensor[i].averagerate * 1000))
-                {
-                    if (sen[i].counter > 0)
-                        sen[i].average = sen[i].sum / sen[i].counter;
-                    else
-                        sen[i].average = sen[i].sum;
-                    sen[i].sum = 0;
-                    sen[i].counter = 0;
-                    sen[i].timeAvg = millis();
-                }
-            }
-            else if (inputs.sensor[i].type == SENSOR_HUMIDITY && inputs.sensor[i].port == PORT_M702)
-            {
-                sen[i].visable = true;
-                sen[i].sample = (double)node.getResponseBuffer(4) / 10.0f; //%RH
-                sen[i].sample = (inputs.sensor[i].eqns[0] * pow(sen[i].sample, 2)) + (inputs.sensor[i].eqns[1] * sen[i].sample) + inputs.sensor[i].eqns[2];
-                sen[i].sum += sen[i].sample;
-                sen[i].counter++;
-                sen[i].timeSample = millis();
-                sen[i].timeTick = millis() + ((unsigned long)inputs.sensor[i].samplerate * 1000);
-                if ((millis() - sen[i].timeAvg) > ((unsigned long)inputs.sensor[i].averagerate * 1000))
-                {
-                    if (sen[i].counter > 0)
-                        sen[i].average = sen[i].sum / sen[i].counter;
-                    else
-                        sen[i].average = sen[i].sum;
-                    sen[i].sum = 0;
-                    sen[i].counter = 0;
-                    sen[i].timeAvg = millis();
-                }
-            }
+            if (!inputs.sensor[i].enable || inputs.sensor[i].port != PORT_M702)
+                continue;
+            if (inputs.sensor[i].type == SENSOR_TVOC)
+                sensorUpdate(inputs, i, (double)node.getResponseBuffer(0)); // ug
+            else if (inputs.sensor[i].type == SENSOR_PM25)
+                sensorUpdate(inputs, i, (double)node.getResponseBuffer(1)); // PM2.5 ug
+            else if (inputs.sensor[i].type == SENSOR_PM100)
+                sensorUpdate(inputs, i, (double)node.getResponseBuffer(2)); // PM10 ug
+            else if (inputs.sensor[i].type == SENSOR_TEMPERATURE)
+                sensorUpdate(inputs, i, (double)node.getResponseBuffer(3) / 10.0f); // C
+            else if (inputs.sensor[i].type == SENSOR_HUMIDITY)
+                sensorUpdate(inputs, i, (double)node.getResponseBuffer(4) / 10.0f); // %RH
         }
-        // tvoc = node.getResponseBuffer(2);                       // ug
-        // pm25 = node.getResponseBuffer(3);                       // PM2.5ug
-        // pm100 = node.getResponseBuffer(4);                      // PM10 ug
-        // &temperature = (double)node.getResponseBuffer(5) / 10.0f; // C
-        // humidity = (double)node.getResponseBuffer(6) / 10.0f;    //%RH
         return true;
     }
     return false;
@@ -1571,36 +1449,14 @@ static void ARDUINO_ISR_ATTR pulse_ch1()
 void sensorInvalidate()
 {
     // The loop may touch runtime data only while owning a parked/stopped worker.
-    for (int i = 0; i < SENSOR_NUMBER; ++i)
-    {
-        sen[i].visable = false;
-        sen[i].timeSample = 0;
-    }
+    fw::sensor::invalidateRows(sen);
 }
 
 static void resetChangedRows(const SensorRowChanges &changes)
 {
     if (!changes.identity)
         return;
-    const unsigned long nextTick = millis() + 10000UL;
-    for (int i = 0; i < SENSOR_NUMBER; ++i)
-    {
-        const uint16_t bit = uint16_t(1) << i;
-        if (!(changes.identity & bit))
-            continue;
-        SensorData &row = sen[i];
-        if (!(changes.preserveRain & bit))
-            row = SensorData{};
-        else
-        {
-            row.visable = false;
-            row.timeSample = 0;
-            row.timeAvg = 0;
-            row.sum = 0;
-            row.counter = 0;
-        }
-        row.timeTick = nextTick;
-    }
+    fw::sensor::resetChangedRows(sen, changes.identity, changes.preserveRain, millis());
 }
 
 static void resetRuntime(bool resetAll)
@@ -1608,13 +1464,8 @@ static void resetRuntime(bool resetAll)
     sensorInvalidate();
     if (resetAll)
     {
-        for (int i = 0; i < SENSOR_NUMBER; ++i)
-        {
-            sen[i].counter = 0;
-            sen[i].sum = 0;
-            sen[i].timeAvg = 0;
-            sen[i].timeTick = millis() + (10 * 1000);
-        }
+        for (auto &row : sen)
+            fw::sensor::resetRow(row, true, millis());
     }
 }
 
@@ -1825,7 +1676,7 @@ void taskSensor(void *pvParameters)
         {
             if (fw::sensor::resetRequested())
                 break;
-            if (inputs.sensor[i].enable && tick > sen[i].timeTick)
+            if (inputs.sensor[i].enable && fw::sensor::isDue(sen[i], tick))
             {
                 // The previous read may have run for seconds. Check before
                 // selecting another due transaction, and restart the scan
@@ -1850,10 +1701,8 @@ void taskSensor(void *pvParameters)
                     if (changed)
                         break;
                 }
-                if (getSensor(inputs, i))
-                    sen[i].timeTick = millis() + ((unsigned long)inputs.sensor[i].samplerate * 1000);
-                else
-                    sen[i].timeTick = millis() + (30 * 1000);
+                const bool success = getSensor(inputs, i);
+                fw::sensor::finishRead(sen[i], inputs.sensor[i].samplerate, success, millis());
                 log_d("Request getSensor [%d] for %s timeTick=%d/%d", i, inputs.sensor[i].parm,tick,sen[i].timeTick);
                 completedTransaction = true;
             }

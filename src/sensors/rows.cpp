@@ -1,0 +1,96 @@
+#include "rows.h"
+
+#include <cmath>
+
+namespace fw::sensor {
+
+namespace {
+
+constexpr uint32_t initialDelayMs = 10000;
+constexpr uint32_t retryDelayMs = 30000;
+
+uint32_t periodMs(uint16_t seconds)
+{
+    return uint32_t(seconds) * 1000;
+}
+
+void invalidateRow(SensorData &row)
+{
+    row.visable = false;
+    row.timeSample = 0;
+}
+
+} // namespace
+
+void applyReading(SensorData &row, uint16_t sampleSeconds, uint16_t averageSeconds,
+                  const float (&coefficients)[3], ReadingMode mode, double raw,
+                  uint32_t nowMs)
+{
+    const double sample = (coefficients[0] * std::pow(raw, 2)) +
+                          (coefficients[1] * raw) + coefficients[2];
+    row.visable = true;
+    if (mode == ReadingMode::Accumulate)
+        row.sample += sample;
+    else
+        row.sample = sample;
+    row.sum += sample;
+    ++row.counter;
+    row.timeSample = nowMs;
+    row.timeTick = nowMs + periodMs(sampleSeconds);
+    if (nowMs - uint32_t(row.timeAvg) > periodMs(averageSeconds))
+    {
+        const double average = row.counter > 0 ? row.sum / row.counter : row.sum;
+        if (mode == ReadingMode::Accumulate)
+            row.average += average;
+        else
+            row.average = average;
+        row.sum = 0;
+        row.counter = 0;
+        row.timeAvg = nowMs;
+    }
+}
+
+bool isDue(const SensorData &row, uint32_t scanMs)
+{
+    // Preserve the direct unsigned deadline comparison used by the worker.
+    return scanMs > uint32_t(row.timeTick);
+}
+
+void finishRead(SensorData &row, uint16_t sampleSeconds, bool success, uint32_t nowMs)
+{
+    row.timeTick = nowMs + (success ? periodMs(sampleSeconds) : retryDelayMs);
+}
+
+void invalidateRows(SensorData (&rows)[SENSOR_NUMBER])
+{
+    for (auto &row : rows)
+        invalidateRow(row);
+}
+
+void resetRow(SensorData &row, bool preserveMeasurement, uint32_t nowMs)
+{
+    if (!preserveMeasurement)
+        row = {};
+    else
+    {
+        invalidateRow(row);
+        row.timeAvg = 0;
+        row.sum = 0;
+        row.counter = 0;
+    }
+    row.timeTick = nowMs + initialDelayMs;
+}
+
+void resetChangedRows(SensorData (&rows)[SENSOR_NUMBER], uint16_t identityMask,
+                      uint16_t preserveRainMask, uint32_t nowMs)
+{
+    static_assert(SENSOR_NUMBER <= 16, "Row masks must cover every sensor");
+    for (int i = 0; i < SENSOR_NUMBER; ++i)
+    {
+        const uint16_t bit = uint16_t(1) << i;
+        if (identityMask & bit)
+            resetRow(rows[i], (preserveRainMask & bit) != 0, nowMs);
+    }
+}
+
+} // namespace fw::sensor

@@ -2,8 +2,8 @@
 #define SENSOR_H
 
 #include <stdint.h>
+#include "sensors/data.h"
 
-#define SENSOR_NUMBER   10
 #define SENSOR_NONE     0
 //Module
 // #define SENSOR_BAT      1
@@ -96,18 +96,6 @@ typedef struct SensorInfo_Struct
     char unit[10];           // Unit text of sensor
     char parm[15];          // Parameter/name text of sensor
 } SensorInfo;
-
-typedef struct SensorData_Struct
-{
-    bool visable;
-    double sample;      //Value of sample
-    double average;     //Value of average
-    double sum;
-    uint16_t counter;
-    unsigned long int timeSample;
-    unsigned long int timeAvg;
-    unsigned long int timeTick;
-} SensorData;
 
 extern SensorData sen[SENSOR_NUMBER];
 
