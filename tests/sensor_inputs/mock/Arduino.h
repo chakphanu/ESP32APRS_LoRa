@@ -106,13 +106,47 @@ inline int analogReadMilliVolts(int pin) {
     ioPoint("adc", pin);
     return 1600 + pin;
 }
-inline void ledcAttach(int pin, int, int) {
+#ifdef T_BEAM_S3_1W
+#include "esp32-hal-periman.h"
+#endif
+inline bool ledcAttach(uint8_t pin, uint32_t freq, uint8_t bits) {
     if (settingsHeld && !simulatedExternalWriter) ioUnderSettings = true;
     events.push_back({"ledcAttach", pin, 0, false, millis()});
+#ifdef T_BEAM_S3_1W
+    ++fanMock::attachCalls;
+    if (fanMock::failAttach || fanMock::type == ESP32_BUS_TYPE_LEDC)
+        return false;
+    fanMock::replace(ESP32_BUS_TYPE_LEDC);
+    fanMock::frequency = freq;
+    fanMock::resolution = bits;
+#else
+    (void)freq;
+    (void)bits;
+#endif
+    return true;
 }
-inline void ledcWrite(int pin, int duty) {
+inline bool ledcWrite(uint8_t pin, uint32_t duty) {
     if (settingsHeld && !simulatedExternalWriter) ioUnderSettings = true;
-    events.push_back({"ledcWrite", pin, duty, false, millis()});
+    events.push_back({"ledcWrite", pin, static_cast<int>(duty), false, millis()});
+#ifdef T_BEAM_S3_1W
+    ++fanMock::writeCalls;
+    if (fanMock::type != ESP32_BUS_TYPE_LEDC ||
+        fanMock::writeCalls == fanMock::failWriteCall)
+        return false;
+    fanMock::duty = duty;
+#endif
+    return true;
+}
+inline bool ledcDetach(uint8_t pin) {
+    if (settingsHeld && !simulatedExternalWriter) ioUnderSettings = true;
+    events.push_back({"ledcDetach", pin, 0, false, millis()});
+#ifdef T_BEAM_S3_1W
+    ++fanMock::detachCalls;
+    if (fanMock::type != ESP32_BUS_TYPE_LEDC)
+        return false;
+    fanMock::replace(ESP32_BUS_TYPE_INIT);
+#endif
+    return true;
 }
 extern void (*interrupts[64])();
 inline void attachInterrupt(int pin, void (*callback)(), int) {

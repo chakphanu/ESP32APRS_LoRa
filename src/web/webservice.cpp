@@ -18,6 +18,7 @@
 #include "app/power_activity.h"
 #include "config_persistence.h"
 #include "sensors/lifecycle.h"
+#include "sensors/fan.h"
 #include "gnss/quality.h"
 #include "config_files.h"
 #include "network/ntp.h"
@@ -626,12 +627,13 @@ void handle_dashboard(AsyncWebServerRequest *request)
 	strcat(webString, "</tr>\n");
 #if defined(T_BEAM_S3_1W)
 	// Cooling fan: NTC temperature and the applied PWM duty.
+	const auto fan = fw::sensor::fanSnapshot();
 	strcat(webString,
 		"<tr>\n"
 		"<td>Fan</td>\n");
 	snprintf(temp_buffer, sizeof(temp_buffer),
 			 "<td style=\"background: #ffffff;\">%.1f&deg;C/%u%%</td>\n",
-			 getFanTemperature(), (unsigned)getFanDuty());
+			 fan.temperature, (unsigned)fan.duty);
 	strcat(webString, temp_buffer);
 	strcat(webString, "</tr>\n");
 #endif

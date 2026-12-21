@@ -9,13 +9,14 @@
 */
 
 #if defined(T_BEAM_S3_1W)
-#include "sensor.h"
-#include "local_inputs.h"
+#include "sensors/fan.h"
+#include "board/fan_pwm.h"
 #include "ntc.h"
 #include "board/battery_state.h"
 #include "board/adc.h"
 #include "board/analog_pins.h"
 #include <Arduino.h>
+#include <freertos/FreeRTOS.h>
 
 /*
  * Cooling fan control (T-Beam-1W only).
@@ -25,103 +26,167 @@
  * 3V3 and GPIO14 with a 10k pull-down, so the ADC voltage rises with the
  * temperature.
  */
-#define FAN_PWM_PIN 41
-#define FAN_PWM_FREQ 1000 // above the audible range
-#define FAN_PWM_BITS 8     // 0..255 duty
-#define FAN_TEMP_START_C 40.0F // start blowing above this temperature
-#define FAN_TEMP_STOP_C 35.0F  // hysteresis: keep running until it cools below
-#define FAN_TEMP_FULL_C 60.0F  // full speed at this temperature
-#define FAN_DUTY_IDLE 25       // % kept while cooling down (most fans stall below)
+namespace {
 
-static bool fanRunning = false;
-static uint8_t fanDutyPct = 0; // last applied duty in percent (0..100)
-static float fanTempC = 0.0F;
-static unsigned long fanNextRead = 0;
+constexpr float fanTempStart = 40.0F;
+constexpr float fanTempStop = 35.0F;
+constexpr float fanTempFull = 60.0F;
+constexpr uint8_t fanDutyIdle = 25;
+constexpr uint32_t fanPeriodMs = 1000;
+
+portMUX_TYPE fanMux = portMUX_INITIALIZER_UNLOCKED;
+fw::sensor::FanSnapshot snapshot{};
+// These fields belong to the worker, or the loop after park acknowledgement.
+bool pwmKnown = false;
+bool sampled = false;
+uint32_t lastRead = 0;
+
+class FanGuard
+{
+public:
+    FanGuard() { portENTER_CRITICAL(&fanMux); }
+    ~FanGuard() { portEXIT_CRITICAL(&fanMux); }
+    FanGuard(const FanGuard &) = delete;
+    FanGuard &operator=(const FanGuard &) = delete;
+};
+
+void publish(const fw::sensor::FanSnapshot &value)
+{
+    const FanGuard guard;
+    snapshot = value;
+}
+
+uint8_t requestedDuty(float temperature, bool running)
+{
+    if (temperature >= fanTempFull)
+        return 100;
+    if (temperature >= fanTempStart)
+    {
+        const float ratio = (temperature - fanTempStart) / (fanTempFull - fanTempStart);
+        return static_cast<uint8_t>(fanDutyIdle + ratio * (100 - fanDutyIdle));
+    }
+    if (running && temperature > fanTempStop)
+        return fanDutyIdle;
+    return 0;
+}
+
+bool applyDuty(fw::sensor::FanSnapshot &value, uint8_t pct)
+{
+    pwmKnown = fw::board::writeFanPwm(pct);
+    if (pwmKnown)
+        value.duty = pct;
+    return pwmKnown;
+}
+
+} // namespace
+
+fw::sensor::FanSnapshot fw::sensor::fanSnapshot()
+{
+    const FanGuard guard;
+    return snapshot;
+}
 
 float getFanTemperature()
 {
-    return fanTempC;
+    return fw::sensor::fanSnapshot().temperature;
 }
 
 uint8_t getFanDuty()
 {
-    return fanDutyPct;
+    return fw::sensor::fanSnapshot().duty;
 }
 
-static void fanSetDutyPct(uint8_t pct)
-{
-    const uint32_t duty = ((uint32_t)pct * ((1U << FAN_PWM_BITS) - 1)) / 100U;
-    ledcWrite(FAN_PWM_PIN, duty);
-    //log_d("Fan duty: %u%% -> %u/%u", (unsigned)pct, (unsigned)duty, (1U << FAN_PWM_BITS) - 1);
-}
-
-// Stops the fan (power save / sleep).
+// The loop calls this only after the worker has relinquished control.
 void fanStop()
 {
-    fanRunning = false;
-    fanDutyPct = 0;
-    ledcWrite(FAN_PWM_PIN, 0);
-    //log_d("Fan stopped.");
+    auto state = fw::sensor::fanSnapshot();
+    state.ready = false;
+    publish(state);
+    applyDuty(state, 0);
+    publish(state);
 }
 
-// Reads the NTC and updates the fan speed; call it from taskSensor().
 void fanTask()
 {
-    if (millis() < fanNextRead)
-        return;
-    fanNextRead = millis() + 1000;
+    // A lost binding invalidates the previous PWM command even between reads.
+    if (pwmKnown && !fw::board::fanPwmOwned())
+    {
+        pwmKnown = false;
+        auto state = fw::sensor::fanSnapshot();
+        state.ready = false;
+        publish(state);
+    }
 
+    const uint32_t now = millis();
+    if (sampled && uint32_t(now - lastRead) < fanPeriodMs)
+        return;
+    sampled = true;
+    lastRead = now;
+
+    auto state = fw::sensor::fanSnapshot();
     uint32_t mv;
-    if (!fw::board::readAdcMillivolts(fw::board::fanAdcPin, mv))
+    if (!fw::board::readAdcMillivolts(fw::board::fanAdcPin, mv) ||
+        mv < 50 || mv > 3250)
+    {
+        // Preserve the last valid temperature and the last applied duty.
+        state.ready = false;
+        publish(state);
         return;
-    /* An open (3V3) or shorted (0V) probe would read like an extreme
-       temperature - keep the fan off instead of running it flat out. */
-    if (mv < 50 || mv > 3250)
+    }
+
+    state.temperature = static_cast<float>(getTempNTC(mv));
+    fw::board::publishNtcTemperature(state.temperature);
+    state.ready = false;
+
+    if (!fw::board::fanPwmOwned())
+        pwmKnown = false;
+    if (!fw::board::ensureFanPwm())
+    {
+        publish(state);
         return;
-
-    fanTempC = (float)getTempNTC(mv); // offset to match the module temperature
-    fw::board::publishNtcTemperature(fanTempC);
-
-    uint8_t pct = 0;
-    if (fanTempC >= FAN_TEMP_FULL_C)
-    {
-        pct = 100;
-    }
-    else if (fanTempC >= FAN_TEMP_START_C)
-    {
-        const float ratio = (fanTempC - FAN_TEMP_START_C) / (FAN_TEMP_FULL_C - FAN_TEMP_START_C);
-        pct = (uint8_t)(FAN_DUTY_IDLE + ratio * (100 - FAN_DUTY_IDLE));
-    }
-    else if (fanRunning && fanTempC > FAN_TEMP_STOP_C)
-    {
-        pct = FAN_DUTY_IDLE; // hysteresis: gentle airflow until the module cools down
     }
 
-    if (pct != fanDutyPct)
+    const bool running = pwmKnown && state.duty > fanDutyIdle;
+    const uint8_t requested = requestedDuty(state.temperature, running);
+    if (!pwmKnown || requested != state.duty)
     {
-        fanDutyPct = pct;
-        if(pct < 50 && !fanRunning)
+        // Preserve the existing output policy: a request of 25% or less
+        // stops the fan, even in the hysteresis range.
+        if (requested > fanDutyIdle && requested < 50 && !running)
         {
-            if(pct > FAN_DUTY_IDLE){
-                fanSetDutyPct(100);
-                delay(500); // give the fan a moment to start spinning before setting the actual duty
-                fanRunning = true;
+            if (!applyDuty(state, 100))
+            {
+                publish(state);
+                return;
             }
+            publish(state);
+            delay(500);
         }
-        if(pct <= FAN_DUTY_IDLE){
-            fanStop();
-        }else{
-            fanRunning = true;
-            fanSetDutyPct(pct);
-            log_d("Fan: %.1fC -> %u%%", fanTempC, (unsigned)pct);
+
+        const uint8_t duty = requested <= fanDutyIdle ? 0 : requested;
+        if (!applyDuty(state, duty))
+        {
+            publish(state);
+            return;
         }
+        if (duty > 0)
+            log_d("Fan: %.1fC -> %u%%", state.temperature, (unsigned)duty);
     }
+
+    pwmKnown = pwmKnown && fw::board::fanPwmOwned();
+    state.ready = pwmKnown;
+    publish(state);
 }
 
 void fw::sensor::fanInit()
 {
-    ledcAttach(FAN_PWM_PIN, FAN_PWM_FREQ, FAN_PWM_BITS);
-    ledcWrite(FAN_PWM_PIN, 0);
-    fanNextRead = 0;
+    auto state = fanSnapshot();
+    state.ready = false;
+    publish(state);
+    pwmKnown = false;
+    if (fw::board::ensureFanPwm())
+        applyDuty(state, 0);
+    publish(state);
+    sampled = false;
 }
 #endif

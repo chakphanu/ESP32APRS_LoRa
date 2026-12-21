@@ -7,7 +7,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 # Use the real config headers with the host Arduino stub.
 mkdir "$tmp/sensors"
-cp ../../include/sensors/data.h "$tmp/sensors/"
+cp ../../include/sensors/data.h ../../include/sensors/fan.h "$tmp/sensors/"
 cp ../../include/config.h ../../include/sensor.h ../../include/handleATCommand.h \
     "$core/WString.cpp" "$core/WString.h" "$core/stdlib_noniso.h" "$core/stdlib_noniso.c" "$tmp/"
 printf '#define memcpy_P memcpy\n#define PSTR(x) x\n' > "$tmp/pgmspace.h"

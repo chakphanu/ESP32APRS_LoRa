@@ -2081,6 +2081,201 @@ int main(int argc, char **argv) {
 #endif
 #endif
 #ifdef T_BEAM_S3_1W
+    } else if (test == "startup_fan") {
+        const bool first = workerFor(1300);
+        const bool second = workerFor(1300);
+        ok = first && second && count("ledcAttach", 41) == 1 &&
+            fanMock::frequency == 1000 && fanMock::resolution == 8 &&
+            count("ledcWrite", 41, 0) == 2;
+    } else if (test == "fan_policy") {
+        static uint32_t mv = 1650;
+        static unsigned reads;
+        fw::board::adcReadHook = [](uint16_t pin, uint32_t &value) {
+            value = mv;
+            ++reads;
+            return pin == 14;
+        };
+        fw::sensor::fanInit();
+        ok = !fw::sensor::fanSnapshot().ready && fanMock::duty == 0;
+        fanTask();
+        ok &= fw::sensor::fanSnapshot().ready && reads == 1 && count("ledcWrite") == 1;
+        now_ms = 999;
+        fanTask();
+        ok &= reads == 1;
+        // Raw PWM and timestamps are the original policy, including 25% requests.
+        const uint32_t samples[] = {2150, 2200, 2050, 2090, 2300, 2600, 1650};
+        for (uint32_t i = 0; i < sizeof(samples) / sizeof(samples[0]); ++i) {
+            now_ms = (i + 1) * 1000;
+            mv = samples[i];
+            fanTask();
+            const auto fan = fw::sensor::fanSnapshot();
+            ok &= fan.ready && fan.temperature == float(getTempNTC(mv)) &&
+                fan.temperature == getFanTemperature() && fan.duty == getFanDuty() &&
+                fan.temperature == TempNTC;
+        }
+        const std::vector<std::pair<unsigned long, int>> expected = {
+            {0, 0}, {1000, 255}, {1500, 86}, {2000, 104}, {3000, 0},
+            {4000, 0}, {5000, 145}, {6000, 255}, {7000, 0}
+        };
+        std::vector<std::pair<unsigned long, int>> actual;
+        for (const auto &event : events)
+            if (std::strcmp(event.kind, "ledcWrite") == 0)
+                actual.emplace_back(event.time, event.value);
+        ok &= actual == expected && reads == 8 && fanMock::attachCalls == 1 && !ioUnderSettings;
+    } else if (test == "fan_failures") {
+        static uint32_t mv = 2150;
+        static unsigned reads;
+        fw::board::adcReadHook = [](uint16_t pin, uint32_t &value) {
+            value = mv;
+            ++reads;
+            return pin == 14;
+        };
+        fanMock::failAttach = true;
+        fw::sensor::fanInit();
+        ok = !fw::sensor::fanSnapshot().ready && !fanMock::writeCalls;
+        fanTask();
+        ok &= fanMock::attachCalls == 2 && !fw::sensor::fanSnapshot().ready;
+        fanMock::failAttach = false;
+        now_ms = 999;
+        fanTask();
+        ok &= reads == 1 && fanMock::attachCalls == 2;
+        now_ms = 1000;
+        fanMock::failWriteCall = 1;
+        fanTask(); // A failed spin-up must not delay or report duty.
+        ok &= millis() == 1000 && !fw::sensor::fanSnapshot().ready &&
+            fw::sensor::fanSnapshot().duty == 0 && fanMock::attachCalls == 3;
+        now_ms = 2000;
+        fanMock::failWriteCall = 3;
+        fanTask(); // Spin-up succeeded, final duty command failed.
+        ok &= millis() == 2500 && !fw::sensor::fanSnapshot().ready &&
+            fw::sensor::fanSnapshot().duty == 100 && fanMock::duty == 255;
+        now_ms = 2999;
+        fanTask();
+        ok &= fanMock::writeCalls == 3 && reads == 3;
+        now_ms = 3000;
+        fanTask();
+        auto fan = fw::sensor::fanSnapshot();
+        ok &= fan.ready && fan.duty == 34 && fanMock::duty == 86 && fanMock::attachCalls == 3;
+        // Invalid input preserves the last good temperature and duty.
+        now_ms = 4000;
+        const unsigned writes = fanMock::writeCalls;
+        mv = 0;
+        fanTask();
+        auto invalid = fw::sensor::fanSnapshot();
+        ok &= !invalid.ready && invalid.duty == fan.duty &&
+            invalid.temperature == fan.temperature && fanMock::writeCalls == writes;
+        now_ms = 5000;
+        mv = 3300;
+        fanTask();
+        invalid = fw::sensor::fanSnapshot();
+        ok &= !invalid.ready && invalid.temperature == fan.temperature &&
+            fanMock::writeCalls == writes;
+        now_ms = 6000;
+        mv = 1650;
+        fanTask();
+        fan = fw::sensor::fanSnapshot();
+        ok &= fan.ready && fan.duty == 0 && fan.temperature == float(getTempNTC(mv));
+        // Re-init after a failed zero must verify the output at the next sample.
+        fanMock::failWriteCall = fanMock::writeCalls + 1;
+        fw::sensor::fanInit();
+        ok &= !fw::sensor::fanSnapshot().ready && fanMock::attachCalls == 3;
+        now_ms = 6100;
+        fanTask();
+        ok &= fw::sensor::fanSnapshot().ready && fanMock::duty == 0 && !ioUnderSettings;
+    } else if (test == "fan_ownership") {
+        static uint32_t mv = 2600;
+        fw::board::adcReadHook = [](uint16_t pin, uint32_t &value) {
+            value = mv;
+            return pin == 14;
+        };
+        fanMock::replace(ESP32_BUS_TYPE_GPIO, "Other");
+        fw::sensor::fanInit();
+        fanTask();
+        ok = !fw::sensor::fanSnapshot().ready && !fanMock::attachCalls && !fanMock::writeCalls;
+        fanMock::replace(ESP32_BUS_TYPE_INIT);
+        now_ms = 1000;
+        fanMock::failTag = true;
+        fanTask();
+        ok &= !fw::sensor::fanSnapshot().ready && fanMock::detachCalls == 1 &&
+            fanMock::type == ESP32_BUS_TYPE_INIT && !fanMock::writeCalls;
+        fanMock::failTag = false;
+        now_ms = 2000;
+        fanTask();
+        ok &= fw::sensor::fanSnapshot().ready && fw::sensor::fanSnapshot().duty == 100 &&
+            fanMock::attachCalls == 2;
+        // Foreign LEDC can reuse the same Arduino bus address.
+        fanMock::replace(ESP32_BUS_TYPE_LEDC, "Other PWM");
+        now_ms = 2100;
+        fanTask();
+        ok &= !fw::sensor::fanSnapshot().ready && fw::sensor::fanSnapshot().duty == 100;
+        fanStop();
+        now_ms = 3000;
+        fanTask();
+        ok &= !fw::sensor::fanSnapshot().ready && fanMock::attachCalls == 2 &&
+            fanMock::writeCalls == 1 && fanMock::detachCalls == 1;
+        fanMock::replace(ESP32_BUS_TYPE_INIT);
+        mv = 1650;
+        now_ms = 4000;
+        fanTask();
+        ok &= fw::sensor::fanSnapshot().ready && fw::sensor::fanSnapshot().duty == 0 &&
+            fanMock::attachCalls == 3 && fanMock::writeCalls == 2;
+        fanStop();
+        ok &= !fw::sensor::fanSnapshot().ready && fanMock::writeCalls == 3;
+    } else if (test == "fan_wrap") {
+        static unsigned reads;
+        fw::board::adcReadHook = [](uint16_t pin, uint32_t &value) {
+            ++reads;
+            value = 1650;
+            return pin == 14;
+        };
+        now_ms = UINT32_MAX - 500;
+        fw::sensor::fanInit();
+        fanTask();
+        now_ms = UINT32_MAX - 1;
+        fanTask();
+        now_ms = 0;
+        fanTask();
+        now_ms = 498;
+        fanTask();
+        ok = reads == 1;
+        now_ms = 499;
+        fanTask();
+        ok &= reads == 2 && fw::sensor::fanSnapshot().ready;
+    } else if (test == "fan_handoff") {
+        static bool requested, stoppedFan, woke, consistent = true;
+        static unsigned stopWrites;
+        static uint32_t stopTime;
+        fw::board::adcReadHook = [](uint16_t pin, uint32_t &value) {
+            value = 2200;
+            return pin == 14;
+        };
+        delay_hook = [] {
+            if (!requested && fw::sensor::fanSnapshot().ready)
+                requested = fw::sensor::requestPark();
+            if (fw::sensor::parked()) {
+                if (!stoppedFan) {
+                    fanStop();
+                    stoppedFan = true;
+                    stopTime = millis();
+                    stopWrites = fanMock::writeCalls;
+                }
+                consistent &= !fw::sensor::fanSnapshot().ready &&
+                    fw::sensor::fanSnapshot().duty == 0 && fanMock::writeCalls == stopWrites;
+                if (millis() - stopTime >= 500) {
+                    fw::sensor::wake();
+                    woke = true;
+                }
+            }
+        };
+        ok = workerFor(5000) && requested && stoppedFan && woke && consistent &&
+            fw::sensor::fanSnapshot().ready && fw::sensor::fanSnapshot().duty == 41 &&
+            fanMock::attachCalls == 1 && fanMock::duty == 104;
+        fanMock::failWriteCall = fanMock::writeCalls + 1;
+        fanStop();
+        ok &= !fw::sensor::fanSnapshot().ready && fw::sensor::fanSnapshot().duty == 41;
+        fw::sensor::fanInit();
+        ok &= !fw::sensor::fanSnapshot().ready && fw::sensor::fanSnapshot().duty == 0 &&
+            fanMock::attachCalls == 1;
     } else if (test == "analog_fan") {
         static unsigned calls;
         fw::board::adcReadHook = [](uint16_t pin, uint32_t &raw) {
