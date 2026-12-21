@@ -186,6 +186,9 @@ bool readPmuBattery(uint16_t *millivolts, int *percent) {
 esp_err_t i2cWrite(uint8_t, uint16_t, const uint8_t *, size_t, uint32_t) {
     return ESP_FAIL;
 }
+esp_err_t i2cRead(uint8_t, uint16_t, uint8_t *, size_t, uint32_t, size_t *) {
+    return ESP_FAIL;
+}
 esp_err_t i2cWriteReadNonStop(uint8_t, uint16_t, const uint8_t *, size_t,
                             uint8_t *, size_t, uint32_t, size_t *) {
     return ESP_FAIL;

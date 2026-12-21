@@ -31,6 +31,7 @@ struct Bus {
     uint32_t clock = 0;
     uint16_t timeout = 50;
     uint8_t registers[128][256]{};
+    uint8_t replies[128][8]{};
 };
 struct Transfer {
     bool repeatedStart;
@@ -41,7 +42,7 @@ struct Transfer {
     size_t readSize;
     uint32_t timeout;
 };
-enum class Result { Success, Nack, Timeout, ShortRead, ErrorAfterRead };
+enum class Result { Success, Nack, Timeout, ShortRead, ErrorAfterRead, Error, ZeroRead, NoReadCount };
 
 Pin pins[40];
 Bus buses[TEST_CONTROLLERS];
@@ -75,7 +76,8 @@ void expectTransfer(bool repeated, int controller, int address,
     assert(last.repeatedStart == repeated);
     assert(last.controller == controller && last.address == address);
     assert(last.writeSize == data.size() && last.readSize == readSize);
-    assert(std::memcmp(last.writeData, data.begin(), data.size()) == 0);
+    if (data.size() != 0)
+        assert(std::memcmp(last.writeData, data.begin(), data.size()) == 0);
     assert(last.timeout == buses[controller].timeout);
 }
 
@@ -89,6 +91,9 @@ void expectRejected(I2cDevice device, I2cStatus status)
         assert(tx.generation() == 0);
         assert(!tx.readRegs(0, &value, 1));
         assert(!tx.writeRegs(0, &value, 1));
+        assert(!tx.probe());
+        assert(!tx.send(&value, 1));
+        assert(!tx.receive(&value, 1));
         assert(value == 0xCD);
     }
     {
@@ -178,6 +183,8 @@ void registers()
         // A transaction cannot be used by another task.
         const unsigned before = transfers;
         assert(!tx && !tx.writeRegs(0, &control, 1) && !tx.readRegs(0, &control, 1));
+        assert(!tx.probe() && !tx.send(&control, 1) && !tx.receive(&control, 1));
+        assert(control == 0x15);
         assert(tx.generation() == 0);
         assert(transfers == before);
         task = &taskOne;
@@ -339,6 +346,8 @@ void readinessLoss()
         assert(!tx && tx.status() == I2cStatus::BusLost);
         assert(tx.generation() == 0);
         assert(!tx.readRegs(0, &value, 1) && value == 0xCD);
+        assert(!tx.probe() && !tx.send(&value, 1) && !tx.receive(&value, 1));
+        assert(value == 0xCD);
     }
     expectRejected(rtc, I2cStatus::RecoveryRequired);
     assert(transfers == before && buses[0].begins == 1);
@@ -348,6 +357,9 @@ void readinessLoss()
         assert(retry.generation() == 2);
         uint8_t value = 0;
         assert(retry.readRegs(0, &value, 1) && value == 0x15);
+        assert(retry.probe());
+        expectTransfer(false, 0, 0x51, {}, 0);
+        assert(retry.generation() == 2);
     }
     {
         I2cVendorLease vendor(rtc, 200);
@@ -360,6 +372,124 @@ void readinessLoss()
     }
 #endif
     checkClean();
+}
+
+void commandStops(int controller)
+{
+    constexpr int address = 0x38;
+    static_assert(I2cTransaction::maxTransferBytes == 8);
+    const auto device = I2cDevice::approved(controller, address);
+    auto &bus = buses[controller];
+    const unsigned begins = bus.begins;
+    bus.timeout = static_cast<uint16_t>(73 + controller);
+    const uint8_t command[8] = {0xAC, 0x33, 0x00, 0x15, 0x26, 0x37, 0x48, 0xFF};
+    const uint8_t reply[8] = {0x18, 0x2E, 0x34, 0x45, 0x56, 0x6A, 0x7B, 0x80};
+    std::memcpy(bus.replies[address], reply, sizeof(reply));
+    const unsigned acquired = takes;
+    const unsigned released = gives;
+    {
+        I2cTransaction tx(device, 200);
+        assert(tx && tx.generation() == 1 && lastWait == 20);
+        const unsigned before = transfers;
+        assert(tx.probe());
+        expectTransfer(false, controller, address, {}, 0);
+        assert(transfers == before + 1);
+        for (size_t length = 1; length <= sizeof(command); ++length) {
+            assert(tx.send(command, length));
+            assert(!last.repeatedStart && last.controller == controller && last.address == address);
+            assert(last.writeSize == length && last.readSize == 0);
+            assert(last.timeout == bus.timeout);
+            assert(std::memcmp(last.writeData, command, length) == 0);
+            assert(transfers == before + 1 + length);
+        }
+        assert(takes == acquired + 1 && gives == released);
+        assert(tx.generation() == 1);
+    }
+    checkClean();
+    // A conversion wait can occur between independent STOP-terminated operations.
+    {
+        I2cTransaction tx(device, 200);
+        assert(tx && tx.generation() == 1);
+        const unsigned before = transfers;
+        uint8_t output[10];
+        for (size_t length = sizeof(reply); length > 0; --length) {
+            std::memset(output, 0xCD, sizeof(output));
+            assert(tx.receive(output + 1, length));
+            expectTransfer(false, controller, address, {}, length);
+            assert(std::memcmp(output + 1, reply, length) == 0);
+            assert(output[0] == 0xCD);
+            for (size_t index = length + 1; index < sizeof(output); ++index)
+                assert(output[index] == 0xCD);
+            assert(transfers == before + sizeof(reply) + 1 - length);
+        }
+        assert(takes == acquired + 2 && gives == released + 1);
+        assert(tx.generation() == 1);
+    }
+    checkClean();
+    assert(takes == acquired + 2 && gives == released + 2);
+    assert(bus.begins == begins);
+
+    {
+        I2cTransaction tx(device, 200);
+        const unsigned before = transfers;
+        uint8_t value = 0xCD;
+        for (size_t length : {size_t(0), size_t(9), std::numeric_limits<size_t>::max()}) {
+            assert(!tx.send(&value, length));
+            assert(!tx.receive(&value, length));
+        }
+        assert(!tx.send(nullptr, 1));
+        assert(!tx.receive(nullptr, 1));
+        assert(value == 0xCD && transfers == before);
+    }
+    checkClean();
+
+    for (Result result : {Result::Nack, Result::Timeout, Result::Error}) {
+        {
+            I2cTransaction tx(device, 200);
+            const unsigned before = transfers;
+            nextResult = result;
+            assert(!tx.probe());
+            expectTransfer(false, controller, address, {}, 0);
+            assert(transfers == before + 1 && nextResult == Result::Success);
+            nextResult = result;
+            assert(!tx.send(command, 3));
+            expectTransfer(false, controller, address, {0xAC, 0x33, 0x00}, 0);
+            assert(transfers == before + 2 && nextResult == Result::Success);
+            assert(tx.generation() == 1);
+        }
+        checkClean();
+        {
+            I2cTransaction retry(device, 200);
+            assert(retry.probe());
+            assert(retry.send(command, 3));
+        }
+        checkClean();
+    }
+    for (Result result : {Result::Nack, Result::Timeout, Result::Error, Result::ShortRead,
+                          Result::ZeroRead, Result::NoReadCount, Result::ErrorAfterRead}) {
+        {
+            I2cTransaction tx(device, 200);
+            uint8_t output[10];
+            std::memset(output, 0xCD, sizeof(output));
+            const unsigned before = transfers;
+            nextResult = result;
+            assert(!tx.receive(output + 1, sizeof(reply)));
+            expectTransfer(false, controller, address, {}, sizeof(reply));
+            assert(transfers == before + 1 && nextResult == Result::Success);
+            for (auto byte : output)
+                assert(byte == 0xCD);
+            assert(tx.generation() == 1);
+        }
+        checkClean();
+        {
+            I2cTransaction retry(device, 200);
+            uint8_t output[8]{};
+            assert(retry.receive(output, sizeof(output)));
+            assert(std::memcmp(output, reply, sizeof(reply)) == 0);
+        }
+        checkClean();
+    }
+    assert(bus.begins == begins);
 }
 
 void powerAdmission()
@@ -404,6 +534,8 @@ void powerAdmission()
             assert(tx && tx.writeRegs(0, &value, 1));
             value = 0;
             assert(tx.readRegs(0, &value, 1) && value == 0xC5);
+            assert(tx.probe() && tx.send(&value, 1));
+            assert(tx.receive(&value, 1));
         }
         checkClean();
         pause.commit();
@@ -463,13 +595,14 @@ esp_err_t i2cWrite(uint8_t controller, uint16_t address, const uint8_t *data,
 {
     checkHeld(controller);
     assert(buses[controller].running && address >= 0x08 && address <= 0x77);
-    assert(data && size >= 2 && size <= sizeof(last.writeData));
+    assert((size == 0 && !data) || (data && size >= 1 && size <= sizeof(last.writeData)));
     last = {false, controller, address, size, {}, 0, timeout};
-    std::memcpy(last.writeData, data, size);
+    if (size != 0)
+        std::memcpy(last.writeData, data, size);
     ++transfers;
     const auto result = nextResult;
     nextResult = Result::Success;
-    if (result == Result::Nack)
+    if (result == Result::Nack || result == Result::Error)
         return ESP_FAIL;
     if (result == Result::Timeout)
         return ESP_ERR_TIMEOUT;
@@ -477,6 +610,33 @@ esp_err_t i2cWrite(uint8_t controller, uint16_t address, const uint8_t *data,
     for (size_t i = 1; i < size; ++i)
         buses[controller].registers[address][static_cast<uint8_t>(data[0] + i - 1)] = data[i];
     return ESP_OK;
+}
+esp_err_t i2cRead(uint8_t controller, uint16_t address, uint8_t *data,
+                  size_t size, uint32_t timeout, size_t *readCount)
+{
+    checkHeld(controller);
+    assert(buses[controller].running && address >= 0x08 && address <= 0x77);
+    assert(data && readCount && size >= 1 && size <= 8);
+    last = {false, controller, address, 0, {}, size, timeout};
+    ++transfers;
+    const auto result = nextResult;
+    nextResult = Result::Success;
+    if (result == Result::Nack || result == Result::Error)
+        return ESP_FAIL;
+    if (result == Result::Timeout) {
+        data[0] = 0xFF;
+        return ESP_ERR_TIMEOUT;
+    }
+    if (result == Result::NoReadCount)
+        return ESP_OK;
+    if (result == Result::ZeroRead) {
+        *readCount = 0;
+        return ESP_OK;
+    }
+    const size_t completed = result == Result::ShortRead ? size - 1 : size;
+    std::memcpy(data, buses[controller].replies[address], completed);
+    *readCount = completed;
+    return result == Result::ErrorAfterRead ? ESP_FAIL : ESP_OK;
 }
 esp_err_t i2cWriteReadNonStop(uint8_t controller, uint16_t address,
                               const uint8_t *writeData, size_t writeSize,
@@ -551,6 +711,8 @@ int main()
     registers();
     readFailures();
     vendorAndAddressIsolation();
+    for (int controller = 0; controller < TEST_CONTROLLERS; ++controller)
+        commandStops(controller);
     readinessLoss();
     powerAdmission();
     assert(takes == gives);

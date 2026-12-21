@@ -1099,6 +1099,11 @@ esp_err_t i2cWrite(uint8_t controller, uint16_t address, const uint8_t *data,
     std::memcpy(buses[controller].registers[address] + data[0], data + 1, size - 1);
     return ESP_OK;
 }
+esp_err_t i2cRead(uint8_t, uint16_t, uint8_t *, size_t, uint32_t, size_t *)
+{
+    assert(false);
+    return ESP_FAIL;
+}
 esp_err_t i2cWriteReadNonStop(uint8_t controller, uint16_t address,
                               const uint8_t *data, size_t size,
                               uint8_t *output, size_t requested,

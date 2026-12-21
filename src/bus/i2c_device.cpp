@@ -52,6 +52,40 @@ bool I2cTransaction::writeRegs(uint8_t reg, const uint8_t *data, size_t length)
     return i2cWrite(controller_, address_, buffer, length + 1, wire->getTimeOut()) == ESP_OK;
 }
 
+bool I2cTransaction::probe()
+{
+    auto *wire = lease_.wire();
+    return wire && i2cWrite(controller_, address_, nullptr, 0, wire->getTimeOut()) == ESP_OK;
+}
+
+bool I2cTransaction::send(const uint8_t *data, size_t length)
+{
+    if (!data || length == 0 || length > maxTransferBytes)
+        return false;
+    auto *wire = lease_.wire();
+    if (!wire)
+        return false;
+
+    return i2cWrite(controller_, address_, data, length, wire->getTimeOut()) == ESP_OK;
+}
+
+bool I2cTransaction::receive(uint8_t *data, size_t length)
+{
+    if (!data || length == 0 || length > maxTransferBytes)
+        return false;
+    auto *wire = lease_.wire();
+    if (!wire)
+        return false;
+
+    uint8_t buffer[maxTransferBytes];
+    size_t received = 0;
+    const auto result = i2cRead(controller_, address_, buffer, length, wire->getTimeOut(), &received);
+    if (result != ESP_OK || received != length)
+        return false;
+    std::memcpy(data, buffer, length);
+    return true;
+}
+
 I2cVendorLease::I2cVendorLease(I2cDevice device, uint32_t timeoutMs)
     : lease_(device.acquire(timeoutMs)), address_(device.address_)
 {

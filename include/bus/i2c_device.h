@@ -71,11 +71,12 @@ private:
     int8_t scl_ = -1;
 };
 
-// Task-local register access. Hold one transaction through a complete
-// read-modify-write operation, and release it before unrelated work.
+// Task-local device access. Hold one transaction through a complete
+// read-modify-write operation, and release it before unrelated work or waits.
 class I2cTransaction {
 public:
     static constexpr size_t maxRegisterBytes = 7;
+    static constexpr size_t maxTransferBytes = maxRegisterBytes + 1;
 
     I2cTransaction(I2cDevice device, uint32_t timeoutMs);
 
@@ -90,6 +91,13 @@ public:
     bool readRegs(uint8_t reg, uint8_t *data, size_t length);
     // Write the register pointer and payload followed by STOP.
     bool writeRegs(uint8_t reg, const uint8_t *data, size_t length);
+
+    // Address-only write followed by STOP.
+    bool probe();
+    // Separate transfers followed by STOP. Each accepts 1..8 data bytes.
+    bool send(const uint8_t *data, size_t length);
+    // On failure the caller's buffer is unchanged.
+    bool receive(uint8_t *data, size_t length);
 
 private:
     I2cLease lease_;
