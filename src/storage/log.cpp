@@ -121,8 +121,7 @@ TelemetryPlan digiPlan{};
 void logTelemetry(TelemetryPlan &plan, const char *prefix,
                   const uint8_t (&channels)[5], const bool (&averages)[5],
                   const char (&parameters)[5][10], const char (&units)[5][8],
-                  double lat, double lon, double speed, double course,
-                  const PositionData *fix = nullptr)
+                  const PositionData &row)
 {
     {
         // While the settings are being edited the row is still written with
@@ -148,7 +147,8 @@ void logTelemetry(TelemetryPlan &plan, const char *prefix,
     const bool available = fw::sensor::copyLatest(snapshot, plan.inputsVersion) == ReadStatus::Ok;
     fw::position::PositionSnapshot gnss{};
     auto gnssStatus = ReadStatus::Ok;
-    if (!fix)
+    const PositionData *fix = &row;
+    if (row.source != fw::position::Source::Gnss)
     {
         gnssStatus = fw::gnss::copyLatest(gnss);
         fix = &gnss.value;
@@ -162,6 +162,8 @@ void logTelemetry(TelemetryPlan &plan, const char *prefix,
 
     // Before the first GNSS publication the parser's committed values are zero.
     // A contended read, however, must not overwrite an existing motion history.
+    double speed = row.speedKmh();
+    double course = row.courseDeg;
     if (gnssStatus == ReadStatus::Ok || gnssStatus == ReadStatus::Empty)
         updateMotion(*fix, nowTime, speed, course);
 
@@ -191,7 +193,7 @@ void logTelemetry(TelemetryPlan &plan, const char *prefix,
     }
 
     char data[200];
-    formatRow(data, tmstruct, lat, lon, speed, course);
+    formatRow(data, tmstruct, row.latitude, row.longitude, speed, course);
     for (int i = 0; i < 5; i++)
     {
         if (columns.channels[i] == 0)
@@ -219,43 +221,22 @@ void logTelemetry(TelemetryPlan &plan, const char *prefix,
 
 } // namespace
 
-void logTracker(double lat, double lon, double speed, double course)
+void logTracker(const fw::position::PositionData &row)
 {
     logTelemetry(trackerPlan, "trk", config.trk_tlm_sensor, config.trk_tlm_avg,
-                 config.trk_tlm_PARM, config.trk_tlm_UNIT, lat, lon, speed, course);
+                 config.trk_tlm_PARM, config.trk_tlm_UNIT, row);
 }
 
-void logTracker(const fw::position::PositionData &fix)
-{
-    logTelemetry(trackerPlan, "trk", config.trk_tlm_sensor, config.trk_tlm_avg,
-                 config.trk_tlm_PARM, config.trk_tlm_UNIT,
-                 fix.latitude, fix.longitude, fix.speedKmh(), fix.courseDeg, &fix);
-}
-
-void logIGate(double lat, double lon, double speed, double course)
+void logIGate(const fw::position::PositionData &row)
 {
     logTelemetry(igatePlan, "igate", config.igate_tlm_sensor, config.igate_tlm_avg,
-                 config.igate_tlm_PARM, config.igate_tlm_UNIT, lat, lon, speed, course);
+                 config.igate_tlm_PARM, config.igate_tlm_UNIT, row);
 }
 
-void logIGate(const fw::position::PositionData &fix)
-{
-    logTelemetry(igatePlan, "igate", config.igate_tlm_sensor, config.igate_tlm_avg,
-                 config.igate_tlm_PARM, config.igate_tlm_UNIT,
-                 fix.latitude, fix.longitude, fix.speedKmh(), fix.courseDeg, &fix);
-}
-
-void logDigi(double lat, double lon, double speed, double course)
+void logDigi(const fw::position::PositionData &row)
 {
     logTelemetry(digiPlan, "digi", config.digi_tlm_sensor, config.digi_tlm_avg,
-                 config.digi_tlm_PARM, config.digi_tlm_UNIT, lat, lon, speed, course);
-}
-
-void logDigi(const fw::position::PositionData &fix)
-{
-    logTelemetry(digiPlan, "digi", config.digi_tlm_sensor, config.digi_tlm_avg,
-                 config.digi_tlm_PARM, config.digi_tlm_UNIT,
-                 fix.latitude, fix.longitude, fix.speedKmh(), fix.courseDeg, &fix);
+                 config.digi_tlm_PARM, config.digi_tlm_UNIT, row);
 }
 
 void logWeather(const fw::storage::WeatherLog &report)

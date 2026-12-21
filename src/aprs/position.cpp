@@ -3,8 +3,6 @@
 #include "aprs/beacon.h"
 #include "aprs/position.h"
 #include "aprs/path.h"
-#include "gnss/quality.h"
-#include <TinyGPS++.h>
 #include <parse_aprs.h>
 
 String getTimeStamp()
@@ -342,7 +340,7 @@ String compressMicE(char *destCallsign, float lat, float lon, uint16_t heading, 
     return strRet;
 }
 
-String trk_gps_postion(String comment)
+String trk_gps_postion(const fw::position::PositionData &fix, String comment)
 {
     String rawData = "";
     String lat, lon;
@@ -358,7 +356,6 @@ String trk_gps_postion(String comment)
     // getLocalTime(&tmstruct, 5000);
     // sprintf(timestamp, "%02d%02d%02d%02d", (tmstruct.tm_mon + 1), tmstruct.tm_mday, tmstruct.tm_hour, tmstruct.tm_min);
     time(&nowTime);
-    // nowTime = gps.time.value();
     if (lastTimeStamp == 0)
         lastTimeStamp = nowTime;
 
@@ -388,16 +385,16 @@ String trk_gps_postion(String comment)
         aprs_symbol = config.trk_symbol[1];
     }
 
-    if (gps.location.isValid()) // && (gps.hdop.hdop() < 10.0))
+    if (fix.valid)
     {
-        nowLat = gps.location.lat();
-        nowLng = gps.location.lng();
+        nowLat = fix.latitude;
+        nowLng = fix.longitude;
 
         uint16_t spdKnot;
         if (LastLng == 0 || LastLat == 0)
         {
-            course = gps.course.deg();
-            spdKnot = (uint16_t)gps.speed.knots();
+            course = fix.courseDeg;
+            spdKnot = (uint16_t)fix.speedKnots();
         }
         else
         {
@@ -425,11 +422,10 @@ String trk_gps_postion(String comment)
         if (config.trk_compress)
         { // Compress DATA
 
-            // String compPosition = compress_position(nowLat, nowLng, gps.altitude.feet(), course, spdKnot, aprs_table, aprs_symbol, (gps.satellites.value() > 3));
             //  ESP_LOGE("GPS", "Compress=%s", aprs_position);
             if ((strlen(config.trk_item) >= 3) || (config.trk_timestamp) || (config.trk_mice_type == 8))
             {
-                String compPosition = compress_position(nowLat, nowLng, gps.altitude.feet(), course, spdKnot, aprs_table, aprs_symbol, (fw::gnss::fixQuality().satellites > 3));
+                String compPosition = compress_position(nowLat, nowLng, fix.altitudeFeet(), course, spdKnot, aprs_table, aprs_symbol, (fix.quality.satellites > 3));
                 char object[10];
                 memset(object, 0x20, 10);
                 memcpy(object, config.trk_item, strlen(config.trk_item));
@@ -450,7 +446,7 @@ String trk_gps_postion(String comment)
             else
             {
                 char destCallsign[8];
-                String compPosition = compressMicE(destCallsign, nowLat, nowLng, (uint16_t)course, spdKnot, config.trk_mice_type, NULL, 0, NULL, NULL, (int32_t)gps.altitude.meters(), aprs_table, aprs_symbol);
+                String compPosition = compressMicE(destCallsign, nowLat, nowLng, (uint16_t)course, spdKnot, config.trk_mice_type, NULL, 0, NULL, NULL, (int32_t)fix.altitudeM(), aprs_table, aprs_symbol);
                 String tnc2Raw = "";
                 char *strtmp = (char *)calloc(300, sizeof(char));
                 if (strtmp)
@@ -492,7 +488,7 @@ String trk_gps_postion(String comment)
             DD_DDDDDtoDDMMSS(nowLng, &lon_dd, &lon_mm, &lon_ss);
             char csd_spd[8];
             memset(csd_spd, 0, sizeof(csd_spd));
-            sprintf(csd_spd, "%03d/%03d", (int)gps.course.deg(), (int)gps.speed.knots());
+            sprintf(csd_spd, "%03d/%03d", (int)fix.courseDeg, (int)fix.speedKnots());
             if (strlen(config.trk_item) >= 3)
             {
                 char object[10];
@@ -524,11 +520,11 @@ String trk_gps_postion(String comment)
             if (config.trk_altitude)
             {
 
-                if (gps.altitude.isValid())
+                if (fix.altitudeValid)
                 {
                     char strAltitude[10];
                     memset(strAltitude, 0, sizeof(strAltitude));
-                    sprintf(strAltitude, "/A=%06d", (int)gps.altitude.feet());
+                    sprintf(strAltitude, "/A=%06d", (int)fix.altitudeFeet());
                     strcat(rawTNC, strAltitude);
                 }
             }
@@ -567,7 +563,7 @@ String trk_gps_postion(String comment)
     return tnc2Raw;
 }
 
-String trk_fix_position(String comment)
+String trk_fix_position(const fw::position::PositionData &gnss, String comment)
 {
     char loc[100];
     String tnc2Raw = "";
@@ -600,7 +596,7 @@ String trk_fix_position(String comment)
             else
             {
                 char destCallsign[8];
-                String compPosition = compressMicE(destCallsign, config.trk_lat, config.trk_lon, 0, 0, config.trk_mice_type, NULL, 0, NULL, NULL, (int32_t)gps.altitude.meters(), config.trk_symbol[0], config.trk_symbol[1]);
+                String compPosition = compressMicE(destCallsign, config.trk_lat, config.trk_lon, 0, 0, config.trk_mice_type, NULL, 0, NULL, NULL, (int32_t)gnss.altitudeM(), config.trk_symbol[0], config.trk_symbol[1]);
                 String tnc2Raw = "";
                 char *strtmp = (char *)calloc(300, sizeof(char));
                 if (strtmp)

@@ -123,12 +123,10 @@ void mutateMetadata()
 
 constexpr const char *header = "dd/mm/yyyy h:m:s,Latitude,Longitude,Speed(kph),Course(\302\260)";
 constexpr const char *rowPrefix = "2023-11-14 22:13:20,13.25000,100.50000,";
-using Logger = void (*)(double, double, double, double);
 using PositionLogger = void (*)(const PositionData &);
 
 struct Role {
     const char *filename;
-    Logger log;
     PositionLogger logPosition;
     uint8_t (&channels)[5];
     bool (&averages)[5];
@@ -137,17 +135,18 @@ struct Role {
 };
 
 Role roles[] = {
-    {"/trk_112023.csv", logTracker, logTracker, config.trk_tlm_sensor, config.trk_tlm_avg,
+    {"/trk_112023.csv", logTracker, config.trk_tlm_sensor, config.trk_tlm_avg,
      config.trk_tlm_PARM, config.trk_tlm_UNIT},
-    {"/igate_112023.csv", logIGate, logIGate, config.igate_tlm_sensor, config.igate_tlm_avg,
+    {"/igate_112023.csv", logIGate, config.igate_tlm_sensor, config.igate_tlm_avg,
      config.igate_tlm_PARM, config.igate_tlm_UNIT},
-    {"/digi_112023.csv", logDigi, logDigi, config.digi_tlm_sensor, config.digi_tlm_avg,
+    {"/digi_112023.csv", logDigi, config.digi_tlm_sensor, config.digi_tlm_avg,
      config.digi_tlm_PARM, config.digi_tlm_UNIT}
 };
 
 void call(const Role &entry)
 {
-    entry.log(13.25, 100.5, 7.75, 82.9);
+    // A fixed row: the logger reads the GNSS publication for clock and motion.
+    entry.logPosition(fw::position::fixed(13.25, 100.5, 42.5));
     assert(!locked);
 }
 
@@ -174,7 +173,7 @@ void checkTelemetry(const Role &entry)
     assert(filename == entry.filename);
     assert(lines.size() == 2 && closed);
     assert(lines[0] == std::string(header) + ",C1(U1),C2(U2),C3(U3),C4(U4)");
-    checkRow("7.75,82,10.25,101.25,12.25,0.00");
+    checkRow("0.00,0,10.25,101.25,12.25,0.00");
     assert(LastLat == 13.1 && LastLng == 100.2 && lastTimeStamp == fakeNow);
     assert(requested == 1 && sensorCopies == 1 && gnssCopies == 1);
 
@@ -186,7 +185,7 @@ void checkTelemetry(const Role &entry)
         call(entry);
         assert(lines.size() == 2 && closed);
         // Unavailable readings keep the legacy 0.00 cells.
-        checkRow("7.75,82,0.00,0.00,0.00,0.00");
+        checkRow("0.00,0,0.00,0.00,0.00,0.00");
         assert(requested == 1 && sensorCopies == 1 && gnssCopies == 1);
     }
 
@@ -194,19 +193,19 @@ void checkTelemetry(const Role &entry)
     role(entry.channels, entry.averages, entry.parameters, entry.units);
     expectedVersion = 3;
     call(entry);
-    checkRow("7.75,82,0.00,0.00,0.00,0.00");
+    checkRow("0.00,0,0.00,0.00,0.00,0.00");
 
     // Settings busy after a capture: the row uses the last captured plan
     // (version 3 from the previous call), not the live settings.
     reset();
     role(entry.channels, entry.averages, entry.parameters, entry.units);
     call(entry);
-    checkRow("7.75,82,10.25,101.25,12.25,0.00");
+    checkRow("0.00,0,10.25,101.25,12.25,0.00");
     reset();
     settingsBusy = true;
     call(entry);
     assert(lines.size() == 2 && lines[0] == std::string(header) + ",C1(U1),C2(U2),C3(U3),C4(U4)");
-    checkRow("7.75,82,10.25,101.25,12.25,0.00");
+    checkRow("0.00,0,10.25,101.25,12.25,0.00");
     assert(requested == 0 && sensorCopies == 1 && gnssCopies == 1);
     reset();
     role(entry.channels, entry.averages, entry.parameters, entry.units);
@@ -215,21 +214,21 @@ void checkTelemetry(const Role &entry)
     reset();
     settingsBusy = true;
     call(entry);
-    checkRow("7.75,82,0.00,0.00,0.00,0.00");
+    checkRow("0.00,0,0.00,0.00,0.00,0.00");
     assert(requested == 0 && sensorCopies == 1);
 
     reset();
     mutexAvailable = false;
     role(entry.channels, entry.averages, entry.parameters, entry.units);
     call(entry);
-    checkRow("7.75,82,10.25,101.25,12.25,0.00");
+    checkRow("0.00,0,10.25,101.25,12.25,0.00");
 
     reset();
     role(entry.channels, entry.averages, entry.parameters, entry.units);
     existing = true;
     call(entry);
     assert(lines.size() == 1 && closed);
-    checkRow("7.75,82,10.25,101.25,12.25,0.00");
+    checkRow("0.00,0,10.25,101.25,12.25,0.00");
 
     reset();
     failOpen = true;
@@ -239,7 +238,7 @@ void checkTelemetry(const Role &entry)
     reset();
     call(entry);
     assert(lines[0] == header);
-    checkRow("7.75,82");
+    checkRow("0.00,0");
 
     reset();
     gnssStatus = ReadStatus::Busy;
@@ -247,7 +246,7 @@ void checkTelemetry(const Role &entry)
     LastLng = 2;
     lastTimeStamp = 3;
     call(entry);
-    checkRow("7.75,82");
+    checkRow("0.00,0");
     assert(LastLat == 1 && LastLng == 2 && lastTimeStamp == 3);
 }
 

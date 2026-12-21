@@ -2,10 +2,13 @@
 
 #include <Arduino.h>
 #include "core/snapshot.h"
+#include "position/data.h"
 
 String getTimeStamp();
-String trk_gps_postion(String comment);
-String trk_fix_position(String comment);
+// Both read only the given GNSS publication. trk_fix_position uses it for the
+// Mic-E altitude, which the fixed beacon has always taken from the receiver.
+String trk_gps_postion(const fw::position::PositionData &fix, String comment);
+String trk_fix_position(const fw::position::PositionData &gnss, String comment);
 String igate_position(double lat, double lon, double alt, String comment);
 String digi_position(double lat, double lon, double alt, String comment);
 

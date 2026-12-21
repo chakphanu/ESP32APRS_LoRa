@@ -5,7 +5,6 @@
 #include "board/power_state.h"
 #include "board/boot_pin.h"
 #include "app/power_activity.h"
-#include "gnss/quality.h"
 #include "commands/bt.h"
 #include "display/queue.h"
 #include "digirepeater.h"
@@ -14,6 +13,7 @@
 #include "message.h"
 #include "network/aprs_is.h"
 #include "network/mqtt.h"
+#include "position_read.h"
 #include "reports.h"
 #include "rx_internal.h"
 #include "serial_mirror.h"
@@ -26,7 +26,6 @@
 #include "web/events.h"
 #include <KISS.h>
 #include <LibAPRSesp.h>
-#include <TinyGPS++.h>
 
 #ifdef BLUETOOTH
 #if !defined(CONFIG_IDF_TARGET_ESP32)
@@ -294,6 +293,8 @@ void taskAPRS(void *pvParameters)
 
         if (config.trk_en)
         { // TRACKER MODE
+            const bool trackerGps = config.trk_gps;
+            fw::aprs::PassPosition position;
             if (config.trk_sts_interval > 10)
             {
                 if (millis() > trkSTSInterval)
@@ -302,16 +303,19 @@ void taskAPRS(void *pvParameters)
                     tracker_status(config.trk_status);
                 }
             }
-            if (millis() > tickInterval)
+            // A busy GNSS read defers the whole tick to the next pass:
+            // tickInterval, tx_counter and the SmartBeacon state stay as they
+            // are, as if the tick had not come due yet.
+            if (millis() > tickInterval && (!trackerGps || position.get()))
             {
                 tickInterval = millis() + 1000;
 
                 tx_counter++;
                 // log_d("TRACKER tx_counter=%d\t INTERVAL=%d\n", tx_counter, tx_interval);
                 //   Check interval timeout
-                if (config.trk_smartbeacon && config.trk_gps)
+                if (config.trk_smartbeacon && trackerGps)
                 {
-                    const auto quality = fw::gnss::fixQuality();
+                    const auto &quality = position.get()->quality;
                     if ((quality.satellites > 3) && (quality.hdop() < 10))
                     {
                         if (tx_counter > tx_interval)
@@ -337,18 +341,15 @@ void taskAPRS(void *pvParameters)
                     //}
                 }
 
-                // if (config.trk_gps && gps.speed.isValid() && gps.location.isValid() && gps.course.isValid() && (gps.hdop.hdop() < 10.0) && (gps.satellites.value() > 3))
-                // if (config.trk_gps && gps.speed.isValid() && gps.location.isValid() && gps.course.isValid())
-                if (config.trk_gps)
+                if (trackerGps)
                 {
+                    const auto &fix = *position.get();
                     SB_SPEED_OLD = SB_SPEED;
-                    const auto quality = fw::gnss::fixQuality();
-                    if (quality.satellites > 3 && quality.hdop() < 10)
+                    if (fix.quality.satellites > 3 && fix.quality.hdop() < 10)
                     {
-                        SB_SPEED = (unsigned char)gps.speed.kmph();
-                        // if (gps.course.isUpdated())
-                        if (gps.speed.kmph() > config.trk_lspeed)
-                            SB_HEADING = (int16_t)gps.course.deg();
+                        SB_SPEED = (unsigned char)fix.speedKmh();
+                        if (fix.speedKmh() > config.trk_lspeed)
+                            SB_HEADING = (int16_t)fix.courseDeg;
                     }
                     else
                     {
@@ -373,7 +374,7 @@ void taskAPRS(void *pvParameters)
                     }
                     else if (tx_counter > tx_interval)
                     { // send gps location
-                        if (gps.location.isValid() && fw::gnss::fixQuality().hdop() < 10)
+                        if (fix.valid && fix.quality.hdop() < 10)
                         {
                             EVENT_TX_POSITION = 8;
                             tx_interval = config.trk_interval;
@@ -382,8 +383,12 @@ void taskAPRS(void *pvParameters)
                 }
             }
 
-            if (EVENT_TX_POSITION > 0)
+            // Both beacon forms read GNSS: the fixed Mic-E form carries the
+            // receiver altitude. A busy read keeps EVENT_TX_POSITION set and
+            // retries on the next pass before any counter or state changes.
+            if (EVENT_TX_POSITION > 0 && position.get())
             {
+                const auto &fix = *position.get();
                 String rawData;
                 String cmn = "";
                 Sleep_Activate &= ~ACTIVATE_TRACKER;
@@ -427,23 +432,23 @@ void taskAPRS(void *pvParameters)
                     }
                 }
 
-                if (config.trk_gps) // TRACKER by GPS
+                if (trackerGps) // TRACKER by GPS
                 {
-                    rawData = trk_gps_postion(cmn);
+                    rawData = trk_gps_postion(fix, cmn);
 #ifdef LOG_FILE
                     if (config.log & LOG_TRACKER)
                     {
-                        logTracker(gps.location.lat(), gps.location.lng(), gps.speed.kmph(), gps.course.deg());
+                        logTracker(fix);
                     }
 #endif
                 }
                 else // TRACKER by FIX position
                 {
-                    rawData = trk_fix_position(cmn);
+                    rawData = trk_fix_position(fix, cmn);
 #ifdef LOG_FILE
                     if (config.log & LOG_TRACKER)
                     {
-                        logTracker(config.trk_lat, config.trk_lon, 0, 0);
+                        logTracker(fw::position::fixed(config.trk_lat, config.trk_lon, config.trk_alt));
                     }
 #endif
                 }
@@ -454,9 +459,8 @@ void taskAPRS(void *pvParameters)
                 EVENT_TX_POSITION = 0;
                 last_heading = SB_HEADING;
 #if defined OLED || defined ST7735_160x80
-                if (config.trk_gps)
+                if (trackerGps)
                 {
-                    // if (gps.location.isValid() && (gps.hdop.hdop() < 10.0))
                     sprintf(sts, "POSITION GPS\nSPD %dkPh/%d\nINTERVAL %ds", SB_SPEED, SB_HEADING, tx_interval);
                     // else
                     //     sprintf(sts, "POSITION GPS\nGPS INVALID\nINTERVAL %ds", tx_interval);
@@ -595,13 +599,16 @@ void taskAPRS(void *pvParameters)
                     String rawData = "";
                     if (config.igate_gps)
                     { // IGATE Send GPS position
-                        if (gps.location.isValid())
+                        // Busy leaves rawData empty, so the beacon retries on
+                        // the next pass like a missing fix.
+                        fw::position::PositionData fix;
+                        if (fw::aprs::readGnss(fix) && fix.valid)
                         {
-                            rawData = igate_position(gps.location.lat(), gps.location.lng(), gps.altitude.meters(), "");
+                            rawData = igate_position(fix.latitude, fix.longitude, fix.altitudeM(), "");
 #ifdef LOG_FILE
                             if (config.log & LOG_IGATE)
                             {
-                                logIGate(gps.location.lat(), gps.location.lng(), gps.speed.kmph(), gps.course.deg());
+                                logIGate(fix);
                             }
 #endif
                         }
@@ -612,7 +619,7 @@ void taskAPRS(void *pvParameters)
 #ifdef LOG_FILE
                         if (config.log & LOG_TRACKER)
                         {
-                            logIGate(config.igate_lat, config.igate_lon, 0, 0);
+                            logIGate(fw::position::fixed(config.igate_lat, config.igate_lon, config.igate_alt));
                         }
 #endif
                     }
@@ -710,19 +717,22 @@ void taskAPRS(void *pvParameters)
             // DIGI Position
             if (config.digi_bcn)
             {
-                if (millis() > DiGiInterval)
+                // A missing fix still spends the interval; a busy GNSS read
+                // does not and retries on the next pass.
+                fw::position::PositionData fix{};
+                if (millis() > DiGiInterval && (!config.digi_gps || fw::aprs::readGnss(fix)))
                 {
                     DiGiInterval = millis() + (config.digi_interval * 1000);
                     String rawData;
                     if (config.digi_gps)
                     { // DIGI Send GPS position
-                        if (gps.location.isValid())
+                        if (fix.valid)
                         {
-                            rawData = digi_position(gps.location.lat(), gps.location.lng(), gps.altitude.meters(), "");
+                            rawData = digi_position(fix.latitude, fix.longitude, fix.altitudeM(), "");
 #ifdef LOG_FILE
                             if (config.log & LOG_DIGI)
                             {
-                                logDigi(gps.location.lat(), gps.location.lng(), gps.speed.kmph(), gps.course.deg());
+                                logDigi(fix);
                             }
 #endif
                         }
@@ -733,7 +743,7 @@ void taskAPRS(void *pvParameters)
 #ifdef LOG_FILE
                         if (config.log & LOG_DIGI)
                         {
-                            logDigi(config.digi_lat, config.digi_lon, 0, 0);
+                            logDigi(fw::position::fixed(config.digi_lat, config.digi_lon, config.digi_alt));
                         }
 #endif
                     }

@@ -1,0 +1,605 @@
+#include <cassert>
+#include <cstdio>
+#include <cstring>
+#include <vector>
+#include "main.h"
+#include "aprs/beacon.h"
+#include "aprs/position.h"
+#include "aprs/reports.h"
+#include "aprs/telemetry.h"
+#include "aprs/telemetry_internal.h"
+#include "aprs/tx.h"
+#include "app/power_activity.h"
+#include "parse_aprs.h"
+#include "position/gnss.h"
+
+#ifdef LEGACY_POSITION
+#include "TinyGPS++.h"
+TinyGPSPlus gps;
+#else
+#include "aprs/position_read.h"
+#endif
+
+Configuration config;
+ParseAPRS aprsParse;
+double LastLat, LastLng;
+time_t lastTimeStamp;
+uint16_t tx_interval, TLM_SEQ, IGATE_TLM_SEQ, DIGI_TLM_SEQ;
+unsigned int tx_counter;
+unsigned char SB_SPEED, SB_SPEED_OLD;
+int16_t SB_HEADING, last_heading;
+char EVENT_TX_POSITION;
+unsigned long iGatetickInterval;
+int trkTlmInvCount, igateTlmInvCount, digiTlmInvCount;
+uint8_t Sleep_Activate;
+static unsigned long tickInterval, trkSTSInterval, DiGiInterval;
+static uint32_t nowMs;
+static time_t nowSec;
+static char sts[80];
+static unsigned copies, activities;
+static fw::data::ReadStatus positionStatus;
+static fw::position::PositionSnapshot publication;
+static bool mutateAfterCopy;
+static std::vector<String> packets;
+static std::vector<fw::position::PositionData> logs;
+
+extern "C" time_t __wrap_time(time_t *value)
+{
+    if (value)
+        *value = nowSec;
+    return nowSec;
+}
+
+uint32_t millis() { return nowMs; }
+
+#ifdef LEGACY_POSITION
+fw::gnss::FixQuality fw::gnss::fixQuality() { return publication.value.quality; }
+#endif
+
+// The bounded consumer read. Busy and Empty leave `out` untouched.
+fw::data::ReadStatus fw::gnss::capturePosition(fw::position::PositionSnapshot &out)
+{
+    ++copies;
+    if (positionStatus != fw::data::ReadStatus::Ok)
+        return positionStatus;
+    out = publication;
+    if (mutateAfterCopy)
+    {
+        mutateAfterCopy = false;
+        publication.value.latitude = -1.5;
+        publication.value.longitude = -2.5;
+        publication.value.altitudeCm = 99900;
+        publication.value.speedCentiKnots = 100;
+        publication.value.courseDeg = 220;
+        publication.value.quality = {0, 9999};
+        publication.value.valid = false;
+        ++publication.revision;
+    }
+    return fw::data::ReadStatus::Ok;
+}
+
+void fw::power::noteStandbyActivity(unsigned long ms)
+{
+    assert(ms == 5000);
+    ++activities;
+}
+
+bool pkgTxPush(const char *info, size_t len, int delay, uint8_t mode, const DigiKey *)
+{
+    assert(delay == 0 && mode == RF_CHANNEL);
+    packets.emplace_back(info, len);
+    return true;
+}
+
+#ifdef LEGACY_POSITION
+fw::data::ReadStatus fw::gnss::copyLatest(fw::position::PositionSnapshot &out)
+{
+    return fw::gnss::capturePosition(out);
+}
+
+static void recordLog(double latitude, double longitude, double speed, double course)
+{
+    fw::position::PositionData record{};
+    record.latitude = latitude;
+    record.longitude = longitude;
+    record.speedCentiKnots = static_cast<int32_t>(std::round(speed * 100.0 / 1.852));
+    record.courseDeg = course;
+    logs.push_back(record);
+}
+
+void logTracker(double lat, double lon, double speed, double course) { recordLog(lat, lon, speed, course); }
+void logIGate(double lat, double lon, double speed, double course) { recordLog(lat, lon, speed, course); }
+void logDigi(double lat, double lon, double speed, double course) { recordLog(lat, lon, speed, course); }
+#endif
+void logTracker(const fw::position::PositionData &fix) { logs.push_back(fix); }
+void logIGate(const fw::position::PositionData &fix) { logs.push_back(fix); }
+void logDigi(const fw::position::PositionData &fix) { logs.push_back(fix); }
+
+void tracker_status(char *) { assert(false); }
+void sendTelemetry_trk_metadata(const fw::aprs::PositionTelemetryChannels &) { assert(false); }
+void sendTelemetry_igate_metadata(const fw::aprs::PositionTelemetryChannels &) { assert(false); }
+void sendTelemetry_digi_metadata(const fw::aprs::PositionTelemetryChannels &) { assert(false); }
+bool fw::aprs::capturePositionTelemetryPlan(PositionTelemetryPlan &, const uint8_t (&)[5],
+                                          const uint8_t (&)[5], const float (&)[5])
+{
+    assert(false);
+    return false;
+}
+void fw::aprs::appendPositionTelemetry(String &, uint16_t, const PositionTelemetryPlan &) { assert(false); }
+
+static void trackerTick()
+{
+#include "tracker.inc"
+}
+
+static void igateTick()
+{
+#include "igate.inc"
+}
+
+static void digiTick()
+{
+#include "digi.inc"
+}
+
+static void publishFix(const fw::position::PositionData &fix)
+{
+    publication.value = fix;
+    ++publication.revision;
+#ifdef LEGACY_POSITION
+    gps.location = {fix.valid, fix.latitude, fix.longitude};
+    gps.altitude = {fix.altitudeValid, fix.altitudeCm};
+    gps.speed = {fix.speedCentiKnots};
+    gps.course = {fix.courseDeg};
+#endif
+}
+
+static void reset()
+{
+    config = {};
+    config.trk_en = config.trk_gps = config.trk_loc2rf = true;
+    config.igate_bcn = config.igate_gps = config.igate_loc2rf = true;
+    config.digi_bcn = config.digi_gps = config.digi_loc2rf = true;
+    config.trk_interval = 60;
+    config.trk_slowinterval = 120;
+    config.trk_maxinterval = 90;
+    config.trk_mininterval = 10;
+    config.trk_lspeed = 5;
+    config.trk_hspeed = 100;
+    config.trk_minangle = 25;
+    config.igate_interval = 30;
+    config.digi_interval = 40;
+    config.trk_mice_type = 8;
+    config.trk_altitude = true;
+    config.log = LOG_TRACKER | LOG_IGATE | LOG_DIGI;
+    strcpy(config.trk_mycall, "N0TRK");
+    strcpy(config.igate_mycall, "N0IG");
+    strcpy(config.digi_mycall, "N0DIG");
+    strcpy(config.trk_comment, "Track");
+    strcpy(config.igate_comment, "Igate");
+    strcpy(config.digi_comment, "Digi");
+    strcpy(config.trk_symbol, "/>");
+    strcpy(config.trk_symstop, "/-");
+    strcpy(config.trk_symmove, "/>");
+    strcpy(config.igate_symbol, "/&");
+    strcpy(config.digi_symbol, "/#");
+    config.trk_lat = config.igate_lat = config.digi_lat = -13.25;
+    config.trk_lon = config.igate_lon = config.digi_lon = 100.50;
+    config.trk_alt = config.igate_alt = config.digi_alt = 42.5;
+    LastLat = LastLng = 0;
+    lastTimeStamp = 0;
+    tx_counter = 0;
+    tx_interval = config.trk_interval;
+    EVENT_TX_POSITION = 0;
+    SB_SPEED = SB_SPEED_OLD = 0;
+    SB_HEADING = last_heading = 0;
+    nowMs = 1000;
+    nowSec = 1700000000;
+    tickInterval = nowMs;
+    trkSTSInterval = iGatetickInterval = DiGiInterval = 0;
+    trkTlmInvCount = igateTlmInvCount = digiTlmInvCount = 0;
+    TLM_SEQ = IGATE_TLM_SEQ = DIGI_TLM_SEQ = 0;
+    copies = activities = 0;
+    packets.clear();
+    logs.clear();
+    Sleep_Activate = 255;
+    positionStatus = fw::data::ReadStatus::Ok;
+    mutateAfterCopy = false;
+    publication = {};
+    fw::position::PositionData fix{};
+    fix.source = fw::position::Source::Gnss;
+    fix.valid = fix.altitudeValid = true;
+    fix.latitude = 13.123456;
+    fix.longitude = 100.123456;
+    fix.altitudeCm = 4234;
+    fix.speedCentiKnots = 2500;
+    fix.courseDeg = 91.75;
+    fix.quality = {6, 90};
+    publishFix(fix);
+}
+
+static void emit(const char *name)
+{
+    printf("%s:%lu:%lu:%lu:%u:%u:%u:%d:%u:%u\n", name, tickInterval,
+           iGatetickInterval, DiGiInterval, tx_counter, tx_interval,
+           unsigned(SB_SPEED), SB_HEADING, unsigned(EVENT_TX_POSITION), activities);
+    for (const auto &packet : packets)
+    {
+        for (unsigned char byte : packet)
+            printf("%02x", byte);
+        puts("");
+    }
+    for (const auto &record : logs)
+        printf("log:%.9f,%.9f,%.6f,%.6f\n", record.latitude, record.longitude,
+               record.speedKmh(), record.courseDeg);
+}
+
+static void stableReports()
+{
+    reset();
+    EVENT_TX_POSITION = 1;
+    trackerTick();
+    assert(packets.size() == 1 && packets[0].find("091/025") != String::npos);
+    emit("tracker-25-knots");
+
+    reset();
+    config.trk_compress = true;
+    LastLat = 13.123;
+    LastLng = 100.123;
+    lastTimeStamp = nowSec - 20;
+    EVENT_TX_POSITION = 1;
+    trackerTick();
+    assert(LastLat == publication.value.latitude && LastLng == publication.value.longitude);
+    assert(lastTimeStamp == nowSec && packets.size() == 1);
+    emit("tracker-retained-position");
+
+    reset();
+    config.trk_compress = true;
+    strcpy(config.trk_item, "OBJ");
+    auto fix = publication.value;
+    fix.speedCentiKnots = 499;
+    publishFix(fix);
+    EVENT_TX_POSITION = 1;
+    trackerTick();
+    emit("tracker-compressed-altitude");
+
+    reset();
+    config.trk_compress = true;
+    config.trk_mice_type = 1;
+    EVENT_TX_POSITION = 1;
+    trackerTick();
+    emit("tracker-mice");
+
+    reset();
+    config.trk_gps = false;
+    config.trk_compress = true;
+    config.trk_mice_type = 1;
+    EVENT_TX_POSITION = 1;
+    trackerTick();
+    emit("fixed-tracker-mice");
+
+    reset();
+    config.trk_gps = false;
+    EVENT_TX_POSITION = 1;
+    trackerTick();
+    emit("fixed-tracker");
+
+    reset();
+    config.trk_smartbeacon = true;
+    tickInterval = nowMs - 1;
+    tx_counter = 61;
+    trackerTick();
+    emit("tracker-smartbeacon-due");
+
+    for (auto quality : {fw::gnss::FixQuality{3, 999}, fw::gnss::FixQuality{4, 1000},
+                         fw::gnss::FixQuality{4, 999}})
+    {
+        reset();
+        config.trk_smartbeacon = true;
+        tickInterval = nowMs - 1;
+        fix = publication.value;
+        fix.quality = quality;
+        publishFix(fix);
+        SB_SPEED = 8;
+        trackerTick();
+        const bool passes = quality.satellites > 3 && quality.hdop() < 10;
+        assert(SB_SPEED == (passes ? 46 : 7));
+        assert(SB_HEADING == (passes ? 91 : 0));
+        printf("quality:%u:%d\n", quality.satellites, quality.hdopHundredths);
+        emit("tracker-quality-boundary");
+    }
+
+    reset();
+    config.igate_timestamp = true;
+    strcpy(config.igate_object, "IGATE");
+    igateTick();
+    assert(iGatetickInterval == nowMs + 30000);
+    assert(packets.size() == 1 && logs.size() == 1);
+    emit("igate-timestamp");
+
+    reset();
+    config.digi_timestamp = true;
+    digiTick();
+    assert(DiGiInterval == nowMs + 40000);
+    assert(packets.size() == 1 && logs.size() == 1);
+    emit("digi-timestamp");
+
+    reset();
+    config.igate_gps = config.digi_gps = false;
+    igateTick();
+    digiTick();
+    emit("fixed-igate-digi");
+
+    reset();
+    fix = publication.value;
+    fix.valid = false;
+    publishFix(fix);
+    igateTick();
+    digiTick();
+    assert(iGatetickInterval == 0 && DiGiInterval == nowMs + 40000);
+    assert(packets.empty() && logs.empty());
+    emit("invalid-igate-digi");
+
+    reset();
+    config.log = 0;
+    fix = publication.value;
+    fix.valid = false;
+    publishFix(fix);
+    EVENT_TX_POSITION = 1;
+    trackerTick();
+    emit("invalid-tracker-status");
+}
+
+#ifndef LEGACY_POSITION
+struct TrackerState {
+    unsigned long tick, igate, digi;
+    unsigned counter;
+    uint16_t interval;
+    unsigned char speed, speedOld;
+    int16_t heading, lastHeading;
+    char event;
+    double lastLat, lastLng;
+    time_t lastStamp;
+    int tlmCount;
+    uint16_t tlmSeq;
+    uint8_t sleep;
+    unsigned activityCount;
+
+    static TrackerState now()
+    {
+        return {tickInterval, iGatetickInterval, DiGiInterval, tx_counter, tx_interval,
+                SB_SPEED, SB_SPEED_OLD, SB_HEADING, last_heading, EVENT_TX_POSITION,
+                LastLat, LastLng, lastTimeStamp, trkTlmInvCount, TLM_SEQ, Sleep_Activate,
+                ::activities};
+    }
+    bool operator==(const TrackerState &o) const
+    {
+        return tick == o.tick && igate == o.igate && digi == o.digi && counter == o.counter &&
+               interval == o.interval && speed == o.speed && speedOld == o.speedOld &&
+               heading == o.heading && lastHeading == o.lastHeading && event == o.event &&
+               lastLat == o.lastLat && lastLng == o.lastLng && lastStamp == o.lastStamp &&
+               tlmCount == o.tlmCount && tlmSeq == o.tlmSeq && sleep == o.sleep &&
+               activityCount == o.activityCount;
+    }
+};
+
+// Busy defers: no packet, no log, no counter or SmartBeacon change, and the
+// next pass with a publication proceeds as if the busy pass never happened.
+static void busyDefers()
+{
+    for (bool smart : {false, true})
+        for (bool gpsMode : {true, false})
+        {
+            reset();
+            config.trk_smartbeacon = smart;
+            config.trk_gps = gpsMode;
+            config.trk_compress = !gpsMode;
+            config.trk_mice_type = gpsMode ? 8 : 1;
+            // A fixed tracker tick needs no GNSS; keep it idle so only the
+            // beacon waits on the read.
+            tickInterval = gpsMode ? nowMs - 1 : nowMs;
+            tx_counter = 70;
+            SB_SPEED = SB_SPEED_OLD = 40;
+            SB_HEADING = last_heading = 10;
+            EVENT_TX_POSITION = 2;
+            LastLat = 13.0;
+            LastLng = 100.0;
+            lastTimeStamp = nowSec - 30;
+            const auto before = TrackerState::now();
+            positionStatus = fw::data::ReadStatus::Busy;
+            trackerTick();
+            assert(copies == 1 && packets.empty() && logs.empty());
+            assert(TrackerState::now() == before);
+            // A second busy pass changes nothing either.
+            trackerTick();
+            assert(copies == 2 && packets.empty() && TrackerState::now() == before);
+
+            positionStatus = fw::data::ReadStatus::Ok;
+            trackerTick();
+            assert(copies == 3 && packets.size() == 1 && logs.size() == 1);
+            assert(EVENT_TX_POSITION == 0 && tx_counter == 0);
+            assert(tickInterval == (gpsMode ? nowMs + 1000 : nowMs));
+            if (!gpsMode)
+            {
+                // Mic-E altitude 42 m from the publication (base 91 of
+                // 10042), never the 0 m form "3r}.
+                assert(packets[0].find("\"4A}") != String::npos);
+            }
+            // The same pass sequence with no busy read gives the same packet.
+            const auto expected = packets;
+            reset();
+            config.trk_smartbeacon = smart;
+            config.trk_gps = gpsMode;
+            config.trk_compress = !gpsMode;
+            config.trk_mice_type = gpsMode ? 8 : 1;
+            // A fixed tracker tick needs no GNSS; keep it idle so only the
+            // beacon waits on the read.
+            tickInterval = gpsMode ? nowMs - 1 : nowMs;
+            tx_counter = 70;
+            SB_SPEED = SB_SPEED_OLD = 40;
+            SB_HEADING = last_heading = 10;
+            EVENT_TX_POSITION = 2;
+            LastLat = 13.0;
+            LastLng = 100.0;
+            lastTimeStamp = nowSec - 30;
+            trackerTick();
+            assert(packets == expected);
+        }
+
+    // A busy read on a due tick with no pending beacon: the tick waits.
+    reset();
+    config.trk_smartbeacon = true;
+    tickInterval = nowMs - 1;
+    SB_SPEED = 8;
+    positionStatus = fw::data::ReadStatus::Busy;
+    trackerTick();
+    assert(copies == 1 && SB_SPEED == 8 && tx_counter == 0 && tickInterval == nowMs - 1);
+    positionStatus = fw::data::ReadStatus::Ok;
+    trackerTick();
+    assert(copies == 2 && SB_SPEED == 46 && tx_counter == 1 && tickInterval == nowMs + 1000);
+
+    // IGate: no beacon and no interval while busy, then a normal beacon.
+    reset();
+    positionStatus = fw::data::ReadStatus::Busy;
+    igateTick();
+    assert(copies == 1 && packets.empty() && logs.empty() && iGatetickInterval == 0);
+    positionStatus = fw::data::ReadStatus::Ok;
+    igateTick();
+    assert(copies == 2 && packets.size() == 1 && logs.size() == 1);
+    assert(iGatetickInterval == nowMs + 30000);
+
+    // Digi: a busy read does not spend the interval, unlike a missing fix.
+    reset();
+    positionStatus = fw::data::ReadStatus::Busy;
+    digiTick();
+    assert(copies == 1 && packets.empty() && logs.empty() && DiGiInterval == 0);
+    positionStatus = fw::data::ReadStatus::Ok;
+    digiTick();
+    assert(copies == 2 && packets.size() == 1 && logs.size() == 1);
+    assert(DiGiInterval == nowMs + 40000);
+}
+
+// Empty (no publication yet) behaves like the receiver before its first fix,
+// exactly as the parser-backed code did.
+static void emptyMatchesNoFix()
+{
+    reset();
+    positionStatus = fw::data::ReadStatus::Empty;
+    EVENT_TX_POSITION = 1;
+    trackerTick();
+    // Status-only report and an unconditional log row, as before.
+    assert(copies == 1 && packets.size() == 1 && packets[0].find(":>") != String::npos);
+    assert(logs.size() == 1 && logs[0].latitude == 0 && logs[0].longitude == 0 &&
+           logs[0].source == fw::position::Source::Gnss);
+    igateTick();
+    digiTick();
+    assert(copies == 3 && packets.size() == 1 && logs.size() == 1);
+    assert(iGatetickInterval == 0 && DiGiInterval == nowMs + 40000);
+
+    reset();
+    positionStatus = fw::data::ReadStatus::Empty;
+    config.trk_smartbeacon = true;
+    tickInterval = nowMs - 1;
+    SB_SPEED = 8;
+    trackerTick();
+    assert(copies == 1 && SB_SPEED == 7 && tx_counter == 1 && packets.empty());
+
+    // Fixed Mic-E before any publication carries altitude 0, as the parser did.
+    reset();
+    positionStatus = fw::data::ReadStatus::Empty;
+    config.trk_gps = false;
+    config.trk_compress = true;
+    config.trk_mice_type = 1;
+    EVENT_TX_POSITION = 1;
+    trackerTick();
+    const auto empty = packets;
+    reset();
+    config.trk_gps = false;
+    config.trk_compress = true;
+    config.trk_mice_type = 1;
+    auto fix = publication.value;
+    fix.altitudeCm = 0;
+    fix.altitudeValid = false;
+    publishFix(fix);
+    EVENT_TX_POSITION = 1;
+    trackerTick();
+    assert(packets == empty && empty.size() == 1 && empty[0].find("\"3r}") != String::npos);
+}
+#endif
+
+#ifndef LEGACY_POSITION
+static void coherentReports()
+{
+    for (auto tick : {trackerTick, igateTick, digiTick})
+    {
+        reset();
+        const auto fix = publication.value;
+        EVENT_TX_POSITION = 1;
+        if (tick == trackerTick)
+        {
+            tickInterval = nowMs - 1;
+            config.trk_smartbeacon = true;
+        }
+        tick();
+        const auto expected = packets;
+        assert(expected.size() == 1);
+        assert(copies == 1 && logs.size() == 1);
+        reset();
+        EVENT_TX_POSITION = 1;
+        if (tick == trackerTick)
+        {
+            tickInterval = nowMs - 1;
+            config.trk_smartbeacon = true;
+        }
+        mutateAfterCopy = true;
+        tick();
+        assert(!mutateAfterCopy && publication.value.latitude != fix.latitude);
+        assert(packets == expected && copies == 1 && logs.size() == 1);
+        const auto &log = logs.front();
+        assert(log.latitude == fix.latitude && log.longitude == fix.longitude &&
+               log.altitudeCm == fix.altitudeCm && log.courseDeg == fix.courseDeg &&
+               log.speedCentiKnots == fix.speedCentiKnots &&
+               log.quality.satellites == fix.quality.satellites);
+    }
+
+    // One read per pass: a tick that is not due reads nothing, and the beacon
+    // reuses the read of the tick in the same pass.
+    reset();
+    trackerTick();
+    assert(copies == 0 && packets.empty());
+    ++nowMs;
+    trackerTick();
+    assert(copies == 1 && packets.empty());
+    trackerTick();
+    assert(copies == 1 && packets.empty());
+    EVENT_TX_POSITION = 1;
+    trackerTick();
+    assert(copies == 2 && packets.size() == 1 && logs.size() == 1);
+
+    busyDefers();
+    emptyMatchesNoFix();
+
+    // Fixed IGate and Digi beacons never read GNSS. The fixed tracker reads
+    // it once for the Mic-E altitude.
+    reset();
+    config.trk_gps = config.igate_gps = config.digi_gps = false;
+    positionStatus = fw::data::ReadStatus::Empty;
+    EVENT_TX_POSITION = 1;
+    trackerTick();
+    igateTick();
+    digiTick();
+    assert(copies == 1 && packets.size() == 3 && logs.size() == 3);
+    for (const auto &row : logs)
+        assert(row.source == fw::position::Source::Fixed && row.speedCentiKnots == 0 &&
+               row.courseDeg == 0 && row.latitude == config.trk_lat);
+    fprintf(stderr, "APRS position snapshot and deadline checks passed\n");
+}
+#endif
+
+int main()
+{
+    stableReports();
+#ifndef LEGACY_POSITION
+    coherentReports();
+#endif
+}

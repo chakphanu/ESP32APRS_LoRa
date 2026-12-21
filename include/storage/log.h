@@ -2,11 +2,11 @@
 
 #ifdef LOG_FILE
 #include "storage/weather_log.h"
-void logTracker(double lat, double lon, double speed, double course);
-void logTracker(const fw::position::PositionData &fix);
-void logIGate(double lat, double lon, double speed, double course);
-void logIGate(const fw::position::PositionData &fix);
-void logDigi(double lat, double lon, double speed, double course);
-void logDigi(const fw::position::PositionData &fix);
+// Each row records the given position. A GNSS row also drives the clock sync
+// and the motion estimate. A fixed row (fw::position::fixed) takes both from
+// the latest GNSS publication instead, as the legacy logger did.
+void logTracker(const fw::position::PositionData &row);
+void logIGate(const fw::position::PositionData &row);
+void logDigi(const fw::position::PositionData &row);
 void logWeather(const fw::storage::WeatherLog &report);
 #endif
