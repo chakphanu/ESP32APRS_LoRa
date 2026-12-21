@@ -36,6 +36,7 @@ Owner owners[] = {
 constexpr int controllerCount = sizeof(owners) / sizeof(owners[0]);
 portMUX_TYPE ownerMux = portMUX_INITIALIZER_UNLOCKED;
 uint64_t fixedPins = 0;
+uint64_t temporaryPins = 0; // Guarded by ownerMux.
 // Immutable once setup publishes the UART reservations.
 bool atTaskAtBoot = false;
 bool uart0TransferAllowed = false;
@@ -109,10 +110,26 @@ uint64_t pinMask(int pin)
     return pin >= 0 && pin < 64 ? uint64_t{1} << pin : 0;
 }
 
+uint64_t pinMask(UartPins pins)
+{
+    return pinMask(pins.rx) | pinMask(pins.tx) | pinMask(pins.aux);
+}
+
 bool validPin(int pin, bool output)
 {
     return pin == -1 || (pin >= 0 && pin < 64 && pin < SOC_GPIO_PIN_COUNT &&
         GPIO_IS_VALID_GPIO(pin) && (!output || GPIO_IS_VALID_OUTPUT_GPIO(pin)));
+}
+
+bool validPinMask(uint64_t pins)
+{
+    if (pins == 0)
+        return false;
+    for (int pin = 0; pins; ++pin, pins >>= 1) {
+        if ((pins & 1) && !validPin(pin, false))
+            return false;
+    }
+    return true;
 }
 
 bool boardUseAllowed(UartUse use, UartPins pins)
@@ -154,7 +171,7 @@ bool validWiring(int controller, const UartReservation &request)
 
 bool fixedOverlap(UartPins p)
 {
-    return fixedPins & (pinMask(p.rx) | pinMask(p.tx) | pinMask(p.aux));
+    return fixedPins & pinMask(p);
 }
 
 // Disabled UARTs with a terminal or Modbus setting cannot start on demand.
@@ -163,25 +180,34 @@ bool requestedController(const settings::SerialSettings &s, int controller, Uart
     return s.uart[controller].enabled || (controller > 0 && use == UartUse::Gnss);
 }
 
-// Called under the metadata lock. Established reservations include failed
-// starts and take precedence over live requests to change their profile.
-// For new on-demand starts and DE claims, also check requests that could not
-// be reserved at boot or arrived after boot on a still unclaimed controller.
+// Called under the metadata lock. Only actual claims are considered here.
+bool claimedOverlap(int controller, uint64_t pins)
+{
+    if (pins & (temporaryPins | pinMask(modbusDe)))
+        return true;
+    for (int i = 0; i < controllerCount; ++i) {
+        if (i != controller && owners[i].policy.state() != UartState::Closed &&
+            (pins & pinMask(owners[i].policy.snapshot().reservation.profile.pins)))
+            return true;
+    }
+    return false;
+}
+
+// Established reservations include failed starts and take precedence over
+// live requests to change their profile. For new on-demand starts and DE
+// claims, also consider requests for still unclaimed controllers.
 bool overlapsOther(int controller, UartPins pins, const settings::SerialSettings *current = nullptr)
 {
-    if (fixedOverlap(pins) || pinOverlaps(modbusDe, pins))
+    if (fixedOverlap(pins) || claimedOverlap(controller, pinMask(pins)))
         return true;
-    const auto selected = current ? routes(*current) : RequestedSerialRoutes{};
+    if (!current)
+        return false;
+    const auto selected = routes(*current);
     for (int i = 0; i < controllerCount; ++i) {
-        if (i == controller)
-            continue;
-        if (owners[i].policy.state() != UartState::Closed) {
-            if (pinsOverlap(pins, owners[i].policy.snapshot().reservation.profile.pins))
-                return true;
-        } else if (current && requestedController(*current, i, requestedUse(endpointOf(i), selected)) &&
-                   pinsOverlap(pins, profileOf(current->uart[i]).pins)) {
+        if (i != controller && owners[i].policy.state() == UartState::Closed &&
+            requestedController(*current, i, requestedUse(endpointOf(i), selected)) &&
+            pinsOverlap(pins, profileOf(current->uart[i]).pins))
             return true;
-        }
     }
     return false;
 }
@@ -481,6 +507,25 @@ void releaseDe()
 
 } // namespace
 
+UartPinExclusion::UartPinExclusion(uint64_t pins)
+{
+    if (!validPinMask(pins))
+        return;
+    Guard lock;
+    if (claimedOverlap(-1, pins))
+        return;
+    temporaryPins |= pins;
+    pins_ = pins;
+}
+
+UartPinExclusion::~UartPinExclusion()
+{
+    if (!pins_)
+        return;
+    Guard lock;
+    temporaryPins &= ~pins_;
+}
+
 void initializeUarts(const settings::SerialSettings &s, uint64_t reservedPins, PppWiring ppp)
 {
     fixedPins = reservedPins;
@@ -494,11 +539,17 @@ void initializeUarts(const settings::SerialSettings &s, uint64_t reservedPins, P
 #ifdef PPPOS
     if (pppController >= 0) {
         const UartReservation r{UartUse::Ppp, profileOf(ppp)};
-        if (validWiring(pppController, r) && !fixedOverlap(r.profile.pins) &&
-            pppPinsAdmitted(pppController, r.profile.pins, true)) {
-            Guard lock;
-            owners[pppController].policy.reserve(r, now);
-        } else {
+        bool reserved = false;
+        if (validWiring(pppController, r) && !fixedOverlap(r.profile.pins)) {
+            UartPinExclusion claim(pinMask(r.profile.pins));
+            if (claim && pppPinsAdmitted(pppController, r.profile.pins, true)) {
+                // Keep the temporary claim until the permanent reservation
+                // is published. Admission above runs without ownerMux held.
+                Guard lock;
+                reserved = owners[pppController].policy.reserve(r, now) == fsm::Outcome::Changed;
+            }
+        }
+        if (!reserved) {
             log_e("PPP UART%d wiring unavailable", pppController);
         }
     }

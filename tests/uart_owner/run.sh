@@ -23,7 +23,9 @@ for cxx in "${CXX:-g++}" "${CLANGXX:-clang++}"; do
                         board_guard alias_timeout conflict_admission inactive_at inactive_modbus future_gnss_peer \
                         prospective_de dedicated_boot dedicated_late dedicated_partial_rx dedicated_partial_tx \
                         ht_disabled ht_terminal ht_disabled_terminal ht_late ht_late_prebound ht_boot_legacy \
-                        ht_uart0_enabled ht_ppp_invalid ht_driver_active ht_ppp_owner ht_ppp_invalid_boot; do
+                        ht_uart0_enabled ht_ppp_invalid ht_driver_active ht_ppp_owner ht_ppp_invalid_boot \
+                        exclusion_mask exclusion_reservations exclusion_failed exclusion_unverified \
+                        exclusion_demand exclusion_modbus exclusion_ppp exclusion_boot exclusion_ppp_failure; do
                         "$tmp/test" "$scenario"
                     done
                     printf '%s %s %s MODE=%s CDC=%s passed\n' "$cxx" "$std" "$target" "$mode" "$cdc"

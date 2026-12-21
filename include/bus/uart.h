@@ -45,6 +45,23 @@ SerialPort prepareGnssUart(const settings::SerialSettings &);
 Stream *consoleStream();
 void initializeTerminalTimeout(const settings::SerialSettings &);
 
+// Temporary non-UART pin use. Hold through admission, I/O and cleanup.
+// The caller is responsible for board restrictions and actual pin ownership.
+class UartPinExclusion {
+public:
+    explicit UartPinExclusion(uint64_t pins);
+    ~UartPinExclusion();
+    UartPinExclusion(const UartPinExclusion &) = delete;
+    UartPinExclusion &operator=(const UartPinExclusion &) = delete;
+    UartPinExclusion(UartPinExclusion &&) = delete;
+    UartPinExclusion &operator=(UartPinExclusion &&) = delete;
+
+    explicit operator bool() const { return pins_ != 0; }
+
+private:
+    uint64_t pins_ = 0;
+};
+
 // One ModbusMaster, one transaction. Hold through response and result copy.
 class ModbusLease {
 public:

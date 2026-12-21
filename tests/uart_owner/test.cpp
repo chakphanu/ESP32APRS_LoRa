@@ -21,6 +21,7 @@ PPPClass PPP;
 thread_local bool locked = false;
 int debugPort = -1;
 unsigned pinWrites = 0;
+unsigned pinAccesses = 0;
 struct Pins {
     peripheral_bus_type_t type = ESP32_BUS_TYPE_INIT;
     int8_t owner = -1;
@@ -40,8 +41,17 @@ bool failBegin = false;
 bool partialBegin = false;
 void (*whileBegin)() = nullptr;
 void (*whileObserve)() = nullptr;
+void (*whilePinAccess)() = nullptr;
 SerialSettings reentrantSettings{};
-void checkPin(int pin) { assert(!locked && pin >= 0 && pin < 49); }
+void checkPin(int pin) {
+    assert(!locked && pin >= 0 && pin < 49);
+    ++pinAccesses;
+    if (whilePinAccess) {
+        const auto call = whilePinAccess;
+        whilePinAccess = nullptr;
+        call();
+    }
+}
 void clearPin(int pin)
 {
     checkPin(pin);
@@ -745,6 +755,231 @@ void htPppOwner() {
 #endif
 }
 
+constexpr uint64_t gpioMask(int pin) {
+    return uint64_t{1} << pin;
+}
+
+void exclusionMask() {
+    static_assert(!std::is_copy_constructible_v<UartPinExclusion>);
+    static_assert(!std::is_copy_assignable_v<UartPinExclusion>);
+    static_assert(!std::is_move_constructible_v<UartPinExclusion>);
+    static_assert(!std::is_move_assignable_v<UartPinExclusion>);
+    initializeUarts(defaults(), gpioMask(4) | gpioMask(14));
+    const auto accesses = pinAccesses;
+    // A failed multi-pin request must leave every valid bit available.
+    for (const uint64_t mask : {uint64_t{0}, gpioMask(24), gpioMask(49),
+                                gpioMask(63), gpioMask(24) | gpioMask(14)}) {
+        UartPinExclusion invalid(mask);
+        assert(!invalid);
+    }
+    {
+        UartPinExclusion first(gpioMask(4) | gpioMask(14));
+        assert(first);
+        {
+            UartPinExclusion overlap(gpioMask(14) | gpioMask(0));
+            assert(!overlap);
+        }
+        UartPinExclusion independent(gpioMask(0) | gpioMask(34));
+        assert(independent);
+        std::thread concurrent([] {
+            UartPinExclusion blocked(gpioMask(4));
+            assert(!blocked);
+            UartPinExclusion free(gpioMask(12));
+            assert(free);
+        });
+        concurrent.join();
+        UartPinExclusion stillHeld(gpioMask(14));
+        assert(!stillHeld);
+    }
+    UartPinExclusion again(gpioMask(4) | gpioMask(14) | gpioMask(0) | gpioMask(34));
+    assert(again && pinAccesses == accesses);
+}
+
+void exclusionReservations() {
+    auto s = defaults();
+    s.uart[0] = {9600, SOC_RX0, SOC_TX0, true};
+    s.uart[1] = {9600, 16, 17, false};
+    s.gnssChannel = 2;
+#if SOC_UART_HP_NUM == 2 && SOC_UART_NUM == 3
+    s.uart[2] = {9600, LP_RX0, LP_TX0, true};
+#else
+    s.uart[2] = {9600, 11, 12, true};
+#endif
+    initializeUarts(s, 0);
+    assert(Serial0.begins == 1 && Serial1.begins == 0);
+    const auto accesses = pinAccesses;
+    // A desired remap cannot release either pin of the original reservation.
+    s.uart[1].rx = 18;
+    for (int pin : {SOC_RX0, SOC_TX0, 16, 17}) {
+        UartPinExclusion blocked(gpioMask(pin));
+        assert(!blocked);
+    }
+    UartPinExclusion desired(gpioMask(18));
+    assert(desired);
+    UartPinExclusion thirdPins(gpioMask(s.uart[2].rx) | gpioMask(s.uart[2].tx));
+#if SOC_UART_NUM == 3 && (SOC_UART_HP_NUM == 3 || ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(3,3,6))
+    assert(!thirdPins && Serial2.begins == 1);
+#else
+    assert(thirdPins && Serial2.begins == 0);
+#endif
+    assert(pinAccesses == accesses);
+    s.uart[1].rx = 16;
+    assert(prepareGnssUart(s) && Serial1.begins == 1);
+}
+
+void exclusionFailed(bool partial) {
+    auto s = defaults();
+    s.uart[1] = {9600, 16, 17, true};
+    s.gnssChannel = 2;
+    failBegin = !partial;
+    partialBegin = partial;
+    whileBegin = [] {
+        const auto accesses = pinAccesses;
+        UartPinExclusion rx(gpioMask(16));
+        UartPinExclusion tx(gpioMask(17));
+        UartPinExclusion other(gpioMask(18));
+        assert(!rx && !tx && other && pinAccesses == accesses);
+    };
+    initializeUarts(s, 0);
+    assert(Serial1.begins == 1 && !serialPort(s, SerialRole::Gnss, UartDirection::Rx));
+    clearPin(16);
+    clearPin(17);
+    assert(pins[16].type == ESP32_BUS_TYPE_INIT && pins[17].type == ESP32_BUS_TYPE_INIT);
+    // The reservation outlives both failed verification and pin detachment.
+    const auto accesses = pinAccesses;
+    UartPinExclusion rx(gpioMask(16));
+    UartPinExclusion tx(gpioMask(17));
+    assert(!rx && !tx && pinAccesses == accesses);
+}
+
+void exclusionDemand() {
+    auto s = defaults();
+    s.uart[1] = {9600, 16, 17, false};
+    initializeUarts(s, 0);
+    s.gnssChannel = 2;
+    const auto writes = pinWrites;
+    const auto accesses = pinAccesses;
+    for (int pin : {16, 17}) {
+        UartPinExclusion held(gpioMask(pin) | gpioMask(18));
+        assert(held);
+        assert(prepareGnssUart(s).status == SerialStatus::Conflict);
+        assert(!Serial1.begins && pinWrites == writes && pinAccesses == accesses);
+    }
+    assert(prepareGnssUart(s) && Serial1.begins == 1);
+    UartPinExclusion rx(gpioMask(16));
+    UartPinExclusion tx(gpioMask(17));
+    assert(!rx && !tx);
+}
+
+void exclusionModbus() {
+    auto s = defaults();
+    s.uart[1] = {9600, 16, 17, true};
+    s.modbusChannel = 2;
+    initializeUarts(s, 0);
+    {
+        UartPinExclusion held(gpioMask(14) | gpioMask(15));
+        assert(held);
+        const auto accesses = pinAccesses;
+        ModbusLease blocked(s, 15);
+        assert(!blocked && pinAccesses == accesses);
+        ModbusLease noDe(s, -1);
+        assert(noDe);
+    }
+    // DE is reserved before the serial observation or the output setup.
+    whileObserve = [] {
+        assert(pins[15].type == ESP32_BUS_TYPE_INIT);
+        UartPinExclusion blocked(gpioMask(15));
+        assert(!blocked);
+    };
+    {
+        ModbusLease lease(s, 15);
+        assert(lease);
+        lease.setTransmit(true);
+        const auto accesses = pinAccesses;
+        {
+            UartPinExclusion busy(gpioMask(15) | gpioMask(14));
+            assert(!busy);
+        }
+        UartPinExclusion free(gpioMask(14));
+        UartPinExclusion stillHeld(gpioMask(15));
+        assert(free && !stillHeld && pinAccesses == accesses && pins[15].level == HIGH);
+    }
+    assert(pins[15].type == ESP32_BUS_TYPE_INIT);
+    { UartPinExclusion available(gpioMask(15)); assert(available); }
+    // A DE request rejected during hardware admission must release its claim.
+    pins[15].type = ESP32_BUS_TYPE_GPIO;
+    { ModbusLease lease(s, 15); assert(!lease); }
+    UartPinExclusion released(gpioMask(15));
+    assert(released);
+}
+
+void exclusionPpp() {
+    auto s = defaults();
+    s.pppUart = 1;
+    const PppWiring wiring{11, 12, 13, 921600};
+    // The boot admission checks must run with PPP already holding the pins.
+    whilePinAccess = [] {
+        const auto accesses = pinAccesses;
+        UartPinExclusion rx(gpioMask(11));
+        UartPinExclusion tx(gpioMask(12));
+        UartPinExclusion reset(gpioMask(13));
+        UartPinExclusion other(gpioMask(14));
+        assert(!rx && !tx && !reset && other && pinAccesses == accesses);
+    };
+    initializeUarts(s, 0, wiring);
+    assert(!whilePinAccess);
+    assert(pppWiringApproved(1, wiring, true));
+    for (int pin : {11, 12, 13}) {
+        const auto accesses = pinAccesses;
+        UartPinExclusion blocked(gpioMask(pin));
+        assert(!blocked && pinAccesses == accesses);
+    }
+    UartPinExclusion free(gpioMask(14));
+    assert(free);
+    attach(11, ESP32_BUS_TYPE_PPP_RX, -1);
+    attach(12, ESP32_BUS_TYPE_PPP_TX, -1);
+    driver[1].installed = true;
+    assert(pppWiringApproved(1, wiring));
+    UartPinExclusion active(gpioMask(11) | gpioMask(12) | gpioMask(13));
+    assert(!active);
+}
+
+void exclusionBoot() {
+    auto s = defaults();
+    s.pppUart = 1;
+    s.uart[0] = {9600, SOC_RX0, SOC_TX0, true};
+    const PppWiring wiring{11, 12, 13, 921600};
+    {
+        UartPinExclusion held(gpioMask(13) | gpioMask(SOC_RX0));
+        assert(held);
+        const auto accesses = pinAccesses;
+        initializeUarts(s, 0, wiring);
+        assert(pinAccesses == accesses);
+        assert(!pppWiringApproved(1, wiring) && !Serial0.begins && !pinWrites);
+        UartPinExclusion stillHeld(gpioMask(13));
+        assert(!stillHeld);
+    }
+    UartPinExclusion released(gpioMask(11) | gpioMask(12) | gpioMask(13) |
+                              gpioMask(SOC_RX0) | gpioMask(SOC_TX0));
+    assert(released);
+}
+
+void exclusionPppFailure() {
+    auto s = defaults();
+    s.pppUart = 1;
+    const PppWiring wiring{11, 12, 13, 921600};
+    pins[11].type = ESP32_BUS_TYPE_GPIO;
+    whilePinAccess = [] {
+        UartPinExclusion busy(gpioMask(12) | gpioMask(13));
+        assert(!busy);
+    };
+    initializeUarts(s, 0, wiring);
+    assert(!whilePinAccess && !pppWiringApproved(1, wiring));
+    assert(pins[11].type == ESP32_BUS_TYPE_GPIO && !pinWrites && !Serial1.begins);
+    UartPinExclusion released(gpioMask(11) | gpioMask(12) | gpioMask(13));
+    assert(released);
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
     const char *name = argv[1];
@@ -792,5 +1027,14 @@ int main(int argc, char **argv) {
     else if (!strcmp(name, "ht_driver_active")) htBlock(false, false, true);
     else if (!strcmp(name, "ht_ppp_owner")) htPppOwner();
     else if (!strcmp(name, "ht_ppp_invalid_boot")) htInvalidPppBoot();
+    else if (!strcmp(name, "exclusion_mask")) exclusionMask();
+    else if (!strcmp(name, "exclusion_reservations")) exclusionReservations();
+    else if (!strcmp(name, "exclusion_failed")) exclusionFailed(false);
+    else if (!strcmp(name, "exclusion_unverified")) exclusionFailed(true);
+    else if (!strcmp(name, "exclusion_demand")) exclusionDemand();
+    else if (!strcmp(name, "exclusion_modbus")) exclusionModbus();
+    else if (!strcmp(name, "exclusion_ppp")) exclusionPpp();
+    else if (!strcmp(name, "exclusion_boot")) exclusionBoot();
+    else if (!strcmp(name, "exclusion_ppp_failure")) exclusionPppFailure();
     else assert(false);
 }
