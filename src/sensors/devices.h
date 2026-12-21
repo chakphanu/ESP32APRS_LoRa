@@ -44,6 +44,8 @@ bool syncAdcInputs(const SensorInputs &inputs);
 void setupFixedSensors();
 void prepareModbus(const SensorInputs &inputs);
 bool readModbusSensor(const Reading &reading);
+InitOutcome initializeI2cSensor(const SensorInputs &inputs, int row);
+bool readI2cSensor(const Reading &reading);
 InitOutcome initializeDevice(const SensorInputs &inputs, int row);
 bool readDevice(const Reading &reading);
 void dumpSensorData(const SensorInputs &inputs);

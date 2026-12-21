@@ -1793,7 +1793,9 @@ int main(int argc, char **argv) {
         };
         bool stopped = workerFor(11800);
         ok = stopped && mutationSucceeded && count("si.begin", 0) == 0 && count("si.begin", 1) == 1 &&
-            Si7021 && Si7021->wire == &Wire1 && sen[1].visable && sen[1].sample == 25;
+            count("si.read", 0) == 0 && count("si.read", 1) == 1 &&
+            unlocked("si.begin") == 0 && unlocked("si.read") == 0 &&
+            sameSample(sen[1], 25, 1) && sen[1].timeSample == 11300;
     } else if (test == "edit_during_init_pulse" || test == "reload_during_init_pulse" ||
                test == "writer_during_init_pulse" || test == "writer_post_during_init" ||
                test == "unrelated_during_init") {
@@ -1876,7 +1878,9 @@ int main(int argc, char **argv) {
         bool stopped = workerFor(11800);
         ok = stopped && mutationSucceeded && !ioUnderSettings && count("ads.new") == 1 &&
             count("si.begin", 0) == 0 && count("si.begin", 1) == 1 &&
-            Si7021 && Si7021->wire == &Wire1 && sen[1].visable && sen[1].sample == 25;
+            count("si.read", 0) == 0 && count("si.read", 1) == 1 &&
+            unlocked("si.begin") == 0 && unlocked("si.read") == 0 &&
+            sameSample(sen[1], 25, 1) && sen[1].timeSample == 11200;
     } else if (test == "enable_earlier_row_init") {
         setupRow(0, PORT_CNT_0, 8, 1);
         config.sensor[0].type = SENSOR_RAIN;

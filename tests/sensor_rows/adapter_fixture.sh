@@ -10,7 +10,7 @@ trap 'rm -rf "$tmp"' EXIT
     -DSENSOR_TEST_ADAPTER_CLOCK -DSENSOR_TEST_PULSE_LOCK \
     -I../sensor_inputs/mock -I../i2c_device/mock -I"$root/include" -pthread \
     -ffunction-sections -fdata-sections -Wl,--gc-sections \
-    "$root/src/sensors/sensor.cpp" "$root/src/sensors/adc.cpp" "$root/src/sensors/modbus.cpp" "$root/src/sensors/binding.cpp" \
+    "$root/src/sensors/sensor.cpp" "$root/src/sensors/adc.cpp" "$root/src/sensors/modbus.cpp" "$root/src/sensors/i2c/"*.cpp "$root/src/sensors/binding.cpp" \
     "$root/src/sensors/core.cpp" "$root/src/sensors/rows.cpp" \
     "$root/src/bus/i2c_device.cpp" hal.cpp "$test_source" -o "$tmp/test"
 "$tmp/test" "$@"
