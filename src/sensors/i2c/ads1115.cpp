@@ -51,7 +51,7 @@ bool validController(int controller)
 bool validSource(I2cSensorSource source)
 {
     return validController(source.controller) && source.driver == I2cDriver::Ads &&
-           source.address == ads1115Address(source.controller);
+           source.address == ads1115Address;
 }
 
 InitOutcome ensureReady(I2cTransaction &transaction, DeviceState &device)
@@ -146,6 +146,8 @@ bool read(const Reading &reading, I2cSensorSource source)
     if (!validSource(source))
         return false;
     const int idx = reading.trigger();
+    if (!reading.accepts(idx))
+        return false;
     const auto channel = reading.inputs.sensor[idx].address;
     if (!validExternalAdcChannel(channel))
         return false;
@@ -172,10 +174,8 @@ bool read(const Reading &reading, I2cSensorSource source)
     if (counts <= 0)
         return false;
     if (reading.inputs.sensor[idx].type == SENSOR_VOLTAGE)
-        reading.sample(idx, computeVolts(counts, gain));
-    else
-        reading.sample(idx, double(counts));
-    return true;
+        return reading.sample(idx, computeVolts(counts, gain));
+    return reading.sample(idx, double(counts));
 }
 
 void invalidate(int controller)

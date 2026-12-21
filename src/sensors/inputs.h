@@ -58,29 +58,22 @@ inline bool sameSensorTimingAndName(const SensorInfo &a, const SensorInfo &b)
            std::strncmp(a.parm, b.parm, sizeof(a.parm)) == 0;
 }
 
-inline bool usesSensorBus0(uint8_t port)
+// Classify configured sensor ports independently of controller availability.
+// The bus owner decides whether this target can service the request.
+inline constexpr int sensorI2cController(uint8_t port)
 {
     switch (port)
     {
     case PORT_BME280_I2C0: case PORT_BMP280_I2C0: case PORT_SI7021_I2C0:
     case PORT_CCS811_I2C0: case PORT_SHT_I2C0: case PORT_INA219_I2C0:
     case PORT_MCP342x_I2C0: case PORT_ADS1115_I2C0: case PORT_AHT20_I2C0:
-        return true;
-    default:
-        return false;
-    }
-}
-
-inline bool usesSensorBus1(uint8_t port)
-{
-    switch (port)
-    {
+        return 0;
     case PORT_BME280_I2C1: case PORT_BMP280_I2C1: case PORT_SI7021_I2C1:
     case PORT_CCS811_I2C1: case PORT_SHT_I2C1: case PORT_INA219_I2C1:
     case PORT_ADS1115_I2C1: case PORT_AHT20_I2C1:
-        return true;
+        return 1;
     default:
-        return false;
+        return -1;
     }
 }
 

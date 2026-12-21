@@ -447,22 +447,62 @@ bool testAds(const std::string &test)
                countEvent("ads.preflight") == 1 && traceClean();
     }
 
-    if (test == "ads_dual_init") {
+    if (test == "ads_dual_init" || test == "ads_dual_read") {
         setupRow(1, PORT_ADS1115_I2C1, 2, 1);
-        // This fixture reproduces the legacy address until the mapping fix.
-        adsMock[1].address = 0x72;
+        adsMock[1].samples[2] = 8192;
         initialize(true);
         if (countEvent("ads.begin", 0, 0x48) != 1 ||
-            countEvent("ads.begin", 1, 0x72) != (SOC_I2C_NUM > 1 ? 1 : 0) ||
+            countEvent("ads.begin", 1, 0x48) != (SOC_I2C_NUM > 1 ? 1 : 0) ||
             !sampleRow(0) || !traceClean())
             return false;
 #if SOC_I2C_NUM > 1
+        if (test == "ads_dual_read") {
+            const auto local = sen[0];
+            for (int channel = 0; channel < 4; ++channel) {
+                config.sensor[1].address = channel;
+                const auto counts = adsMock[1].samples[channel];
+                if (!sampleRow(1) || !sen[1].visable ||
+                    sen[1].sample != counts * (4.096f / 32768.0f) ||
+                    countEvent("ads.config", 1, 0xc380 | (channel << 12)) != 1 ||
+                    !sameRuntime(sen[0], local)) return false;
+            }
+            config.sensor[1].type = SENSOR_CURRENT;
+            return sampleRow(1) && sen[1].sample == adsMock[1].samples[3] &&
+                   countEvent("ads.read", 0) == 1 && countEvent("ads.read", 1) == 5 &&
+                   countEvent("ads.begin", 1) == 1 && countEvent("ads.begin", 1, 0x72) == 0 &&
+                   traceClean();
+        }
         recoverController(1);
         initialize(true);
-        return countEvent("ads.begin", 0) == 1 && countEvent("ads.begin", 1, 0x72) == 2;
+        return countEvent("ads.begin", 0) == 1 && countEvent("ads.begin", 1, 0x48) == 2;
 #else
-        return countEvent("ads.begin", 1) == 0;
+        return !sampleRow(1) && !sen[1].visable &&
+               countEvent("ads.begin", 1) == 0 && countEvent("ads.send", 1) == 0;
 #endif
+    }
+    if (test == "ads1_address") {
+        setupRow(0, PORT_ADS1115_I2C1, 0, 1);
+        // Only a different slave responds. Never select it in place of the ADC.
+        adsMock[1].address = 0x72;
+        initialize(true);
+        return !sampleRow(0) && !sen[0].visable && traceClean() &&
+               countEvent("ads.begin", 1, 0x48) == (SOC_I2C_NUM > 1 ? 2 : 0) &&
+               countEvent("ads.begin", 1, 0x72) == 0 && countEvent("ads.read") == 0;
+    }
+    if (test == "ads_bus_edit") {
+        initialize(true);
+        if (!sampleRow(0) || sen[0].sample != volts(16000)) return false;
+        config.sensor[0].port = PORT_ADS1115_I2C1;
+        adsMock[1].samples[1] = 10000;
+#if SOC_I2C_NUM > 1
+        if (!sampleRow(0) || sen[0].sample != 10000 * (4.096f / 32768.0f) ||
+            countEvent("ads.config", 1, 0xd380) != 1) return false;
+#else
+        if (sampleRow(0) || sen[0].visable || countEvent("ads.begin", 1)) return false;
+#endif
+        config.sensor[0].port = PORT_ADS1115_I2C0;
+        return sampleRow(0) && sen[0].sample == volts(16000) &&
+               countEvent("ads.begin", 0, 0x48) == 2 && traceClean();
     }
 
     if (test == "ads_poll" || test == "ads_poll_wrap") {

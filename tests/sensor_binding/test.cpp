@@ -1,4 +1,5 @@
 #include "devices.h"
+#include "i2c_binding.h"
 
 #include <climits>
 #include <cstdio>
@@ -157,6 +158,29 @@ void sourceGroups()
     }
 }
 
+void i2cRouting()
+{
+    // The persisted port table is shared by dispatch, binding and reload.
+    for (unsigned port = 0; port <= UINT8_MAX; ++port) {
+        SensorInfo row{};
+        row.port = static_cast<uint8_t>(port);
+        int expected = -1;
+        for (const auto p : {PORT_BME280_I2C0, PORT_BMP280_I2C0, PORT_SI7021_I2C0,
+                             PORT_CCS811_I2C0, PORT_SHT_I2C0, PORT_INA219_I2C0,
+                             PORT_AHT20_I2C0, PORT_MCP342x_I2C0, PORT_ADS1115_I2C0})
+            if (int(port) == p) expected = 0;
+        for (const auto p : {PORT_BME280_I2C1, PORT_BMP280_I2C1, PORT_SI7021_I2C1,
+                             PORT_CCS811_I2C1, PORT_SHT_I2C1, PORT_INA219_I2C1,
+                             PORT_AHT20_I2C1, PORT_ADS1115_I2C1})
+            if (int(port) == p) expected = 1;
+        const auto source = fw::sensor::i2cSensorSource(row);
+        if (sensorI2cController(row.port) != expected || source.controller != expected ||
+            (source.driver == fw::sensor::I2cDriver::Count) != (expected < 0))
+            std::exit(1);
+        ++checks;
+    }
+}
+
 void firstAndSingle()
 {
     for (uint8_t port : {PORT_CNT_0, PORT_CNT_1, PORT_LOGIC}) {
@@ -170,11 +194,12 @@ void firstAndSingle()
         inputs.sensor[7].port = PORT_ADC;
         expect(inputs, 9, 0x100);
     }
-    for (uint8_t port : {PORT_MODBUS_16, PORT_MODBUS_32, PORT_MCP342x_I2C0, PORT_ADS1115_I2C0}) {
+    for (uint8_t port : {PORT_MODBUS_16, PORT_MODBUS_32, PORT_MCP342x_I2C0,
+                         PORT_ADS1115_I2C0, PORT_ADS1115_I2C1}) {
         auto inputs = uniform(port, UINT16_MAX, 0x102);
         for (int trigger = 0; trigger < SENSOR_NUMBER; ++trigger)
             expect(inputs, trigger, uint16_t{1} << trigger);
-        // Invalid channels are rejected during device I/O, after selection.
+        // The I2C adapter rejects invalid channels before touching the bus.
         inputs.sensor[9].address = 4;
         expect(inputs, 9, 0x200);
     }
@@ -246,7 +271,7 @@ void invalidInputs()
     for (int trigger : {INT_MIN, -1, SENSOR_NUMBER, 16, INT_MAX})
         expect(inputs, trigger, 0);
     for (uint8_t port : {PORT_UART0, PORT_UART1, PORT_I2C0, PORT_I2C1,
-                         PORT_DS1820, PORT_ADS1115_I2C1, 35, 255}) {
+                         PORT_DS1820, 35, 255}) {
         inputs.sensor[0].port = port;
         expect(inputs, 0, 0);
     }
@@ -282,6 +307,7 @@ int main()
 {
     typeGroups();
     sourceGroups();
+    i2cRouting();
     firstAndSingle();
     satelliteGroups();
     batteryGroups();

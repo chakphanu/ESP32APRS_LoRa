@@ -58,15 +58,6 @@ bool fw::sensor::readDevice(const Reading &reading)
     case PORT_M701: case PORT_M702: case PORT_PZEM:
     case PORT_MODBUS_16: case PORT_MODBUS_32:
         return readModbusSensor(reading);
-    case PORT_BME280_I2C0: case PORT_BME280_I2C1:
-    case PORT_BMP280_I2C0: case PORT_BMP280_I2C1:
-    case PORT_SI7021_I2C0: case PORT_SI7021_I2C1:
-    case PORT_CCS811_I2C0: case PORT_CCS811_I2C1:
-    case PORT_INA219_I2C0: case PORT_INA219_I2C1:
-    case PORT_SHT_I2C0: case PORT_SHT_I2C1:
-    case PORT_AHT20_I2C0: case PORT_AHT20_I2C1:
-    case PORT_MCP342x_I2C0: case PORT_ADS1115_I2C0:
-        return readI2cSensor(reading);
     case PORT_SAT_NUM:
     case PORT_SAT_HDOP:
         return readGnss(reading);
@@ -85,6 +76,8 @@ bool fw::sensor::readDevice(const Reading &reading)
         return inputs.onewire_enable;
 
     default:
+        if (sensorI2cController(port) >= 0)
+            return readI2cSensor(reading);
         log_d("Sensor Not config");
         break;
     }
@@ -97,21 +90,10 @@ InitOutcome fw::sensor::initializeDevice(const SensorInputs &inputs, int row)
     if (row < 0 || row >= SENSOR_NUMBER)
         return InitOutcome::Attempted;
     const auto &sensor = inputs.sensor[row];
-    switch (sensor.port)
-    {
-    case PORT_CNT_0:
-    case PORT_CNT_1:
+    if (sensor.port == PORT_CNT_0 || sensor.port == PORT_CNT_1)
         return initializePulse(sensor);
-    case PORT_BME280_I2C0: case PORT_BME280_I2C1:
-    case PORT_BMP280_I2C0: case PORT_BMP280_I2C1:
-    case PORT_SI7021_I2C0: case PORT_SI7021_I2C1:
-    case PORT_CCS811_I2C0: case PORT_CCS811_I2C1:
-    case PORT_INA219_I2C0: case PORT_INA219_I2C1:
-    case PORT_SHT_I2C0: case PORT_SHT_I2C1:
-    case PORT_AHT20_I2C0: case PORT_AHT20_I2C1:
-    case PORT_MCP342x_I2C0: case PORT_ADS1115_I2C0: case PORT_ADS1115_I2C1:
+    if (sensorI2cController(sensor.port) >= 0)
         return initializeI2cSensor(inputs, row);
-    }
     return InitOutcome::Attempted;
 }
 

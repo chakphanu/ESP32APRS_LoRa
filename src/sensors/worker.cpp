@@ -60,8 +60,8 @@ bool refreshInputs(bool &reset, SensorRowChanges &rowChanges, bool &changed,
         if (next.enable)
             enabled |= uint16_t{1} << i;
         const bool rowChanged = !sameSensorIdentity(previous, next);
-        const bool transportChanged = (bus0Changed && usesSensorBus0(next.port)) ||
-            (bus1Changed && usesSensorBus1(next.port)) || (modbusChanged && usesSensorModbus(next.port)) ||
+        const bool transportChanged = (bus0Changed && sensorI2cController(next.port) == 0) ||
+            (bus1Changed && sensorI2cController(next.port) == 1) || (modbusChanged && usesSensorModbus(next.port)) ||
             (gnssChanged && (next.port == PORT_SAT_NUM || next.port == PORT_SAT_HDOP)) ||
             (onewireChanged && next.port == PORT_DS1820);
         if (inputsReceived && (rowChanged || transportChanged))

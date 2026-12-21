@@ -82,7 +82,7 @@ uint16_t measurementTargets(const SensorInputs &inputs, int trigger)
     const auto &source = inputs.sensor[trigger];
     switch (source.port) {
     case PORT_MODBUS_16: case PORT_MODBUS_32:
-    case PORT_MCP342x_I2C0: case PORT_ADS1115_I2C0:
+    case PORT_MCP342x_I2C0: case PORT_ADS1115_I2C0: case PORT_ADS1115_I2C1:
         return uint16_t{1} << trigger;
     case PORT_CNT_0: case PORT_CNT_1: case PORT_LOGIC:
         for (int row = 0; row < SENSOR_NUMBER; ++row) {

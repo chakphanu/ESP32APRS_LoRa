@@ -9,10 +9,8 @@ inline constexpr uint32_t sensorI2cTimeoutMs = 500;
 inline constexpr uint8_t aht20Address = 0x38;
 inline constexpr uint8_t mcp342xAddress = 0x68;
 
-inline constexpr uint8_t ads1115Address(int controller)
-{
-    return controller == 0 ? 0x48 : 0x72;
-}
+// ADDR tied to ground on either controller. The configured value is a channel.
+inline constexpr uint8_t ads1115Address = 0x48;
 
 enum class I2cDriver : uint8_t {
     Bme, Bmp, Si, Ccs, Ina, Sht, Aht, Mcp, Ads, Count
@@ -45,7 +43,7 @@ inline constexpr bool validExternalAdcChannel(uint16_t channel)
 
 inline I2cSensorSource i2cSensorSource(const SensorInfo &row)
 {
-    const int controller = usesSensorBus1(row.port) ? 1 : 0;
+    const int controller = sensorI2cController(row.port);
     switch (row.port) {
     case PORT_BME280_I2C0: case PORT_BME280_I2C1:
         return {I2cDriver::Bme, controller, row.address};
@@ -63,10 +61,10 @@ inline I2cSensorSource i2cSensorSource(const SensorInfo &row)
         return {I2cDriver::Aht, controller, aht20Address};
     case PORT_MCP342x_I2C0:
         if (!validExternalAdcChannel(row.address)) return {};
-        return {I2cDriver::Mcp, 0, mcp342xAddress};
+        return {I2cDriver::Mcp, controller, mcp342xAddress};
     case PORT_ADS1115_I2C0: case PORT_ADS1115_I2C1:
         if (!validExternalAdcChannel(row.address)) return {};
-        return {I2cDriver::Ads, controller, ads1115Address(controller)};
+        return {I2cDriver::Ads, controller, ads1115Address};
     default:
         return {};
     }

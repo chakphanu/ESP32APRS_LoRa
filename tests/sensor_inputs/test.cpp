@@ -1565,7 +1565,8 @@ int main(int argc, char **argv) {
             addressedMock.live == 2 && addressedMock.allocations[0] == 2;
     } else if (test == "ads_channels" || test == "ads_faults" || test == "ads_numeric" ||
                test == "ads_poll" || test == "ads_poll_wrap" || test == "ads_generation" ||
-               test == "ads_reactivate" || test == "ads_dual_init" || test == "ads_removed" ||
+               test == "ads_reactivate" || test == "ads_dual_init" || test == "ads_dual_read" ||
+               test == "ads1_address" || test == "ads_bus_edit" || test == "ads_removed" ||
                test == "ads_adjacent" || test == "ads_adjacent_stuck") {
         ok = sensor_test::testAds(test);
     } else if (test == "ads_init_fail") {
