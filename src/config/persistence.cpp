@@ -2,6 +2,7 @@
 
 #include "config.h"
 #include "config/standby_delay.h"
+#include "config/serial_settings.h"
 #include "config_paths.h"
 #include "save_slot.h"
 #include <esp_heap_caps.h>
@@ -85,7 +86,7 @@ Edit::Edit() : Edit(true)
     if (locked_)
     {
         ++editGeneration;
-        publishesStandby_ = true;
+        publishesSettings_ = true;
         initialStandbySeconds_ = config.pwr_stanby_delay;
     }
 }
@@ -104,8 +105,12 @@ void Edit::unlock()
 {
     if (locked_)
     {
-        if (publishesStandby_ && config.pwr_stanby_delay != initialStandbySeconds_)
-            publishStandbyDelay(config.pwr_stanby_delay);
+        if (publishesSettings_)
+        {
+            if (config.pwr_stanby_delay != initialStandbySeconds_)
+                publishStandbyDelay(config.pwr_stanby_delay);
+            publishSerialSettings();
+        }
         if (xSemaphoreGive(dataMutex) != pdTRUE)
             std::abort();
         locked_ = false;
@@ -208,6 +213,7 @@ ReloadResult reload()
         config = *candidate;
         if (standbyChanged)
             publishStandbyDelay(config.pwr_stanby_delay);
+        publishSerialSettings();
         ++editGeneration;
     }
     return ReloadResult::Loaded;

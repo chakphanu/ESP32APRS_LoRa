@@ -39,6 +39,7 @@
 #include <ModbusMaster.h>
 
 #include "config_persistence.h"
+#include "config/serial_settings.h"
 #include "network/link.h"
 #include "network/wifi.h"
 #include "network/ppp.h"
@@ -449,9 +450,6 @@ void setup()
 #endif
     pinMode(BOOT_PIN, INPUT_PULLUP);
 
-#ifdef PPPOS
-    reservePppUart();
-#endif
 #ifdef STRIP_PIN
     LED_Status(0, 0, 0);
 #endif
@@ -462,6 +460,10 @@ void setup()
 
     initBootDisplay(BootReason);
     checkFactoryResetButton(BootReason);
+#ifdef PPPOS
+    reservePppUart();
+#endif
+    fw::settings::publishSerialSettings();
     initUarts();
     initModbus();
     log_d("Free heap: %d", ESP.getHeapSize());

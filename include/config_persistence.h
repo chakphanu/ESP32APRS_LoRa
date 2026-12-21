@@ -47,7 +47,7 @@ private:
     friend ReloadResult reload();
     friend class Read;
     bool locked_ = false;
-    bool publishesStandby_ = false;
+    bool publishesSettings_ = false;
     uint16_t initialStandbySeconds_ = 0;
 };
 

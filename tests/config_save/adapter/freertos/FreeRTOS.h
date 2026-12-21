@@ -6,6 +6,9 @@
 #include <mutex>
 #include <thread>
 
+using portMUX_TYPE = std::mutex;
+#define portMUX_INITIALIZER_UNLOCKED {}
+
 using BaseType_t = int;
 using TickType_t = uint32_t;
 using TaskHandle_t = std::thread::id;
@@ -41,6 +44,7 @@ inline SemaphoreHandle_t completion = nullptr;
 inline SemaphoreHandle_t dataMutex = nullptr;
 inline SemaphoreHandle_t secondaryMutex = nullptr;
 inline thread_local bool ownsDataLock = false;
+inline thread_local unsigned criticalEntries = 0;
 
 inline void waitFor(bool StaticSemaphore_t::*state)
 {
@@ -69,3 +73,14 @@ inline void expire(bool deferReturn = false)
 }
 
 } // namespace mock
+
+inline void portENTER_CRITICAL(portMUX_TYPE *mux)
+{
+    mux->lock();
+    ++mock::criticalEntries;
+}
+
+inline void portEXIT_CRITICAL(portMUX_TYPE *mux)
+{
+    mux->unlock();
+}

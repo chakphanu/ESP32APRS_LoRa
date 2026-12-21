@@ -60,7 +60,7 @@ for uart in 2 3; do
         -I../config_save/adapter -I"$tmp" -I../../include -I../../src/config \
         -DRF2 -DST7735_LED_K_Pin=1 -DST7735_160x80 \
         -DSOC_UART_NUM=$uart -DSOC_I2C_NUM=2 -DPPPOS $psram \
-        ../../src/config/persistence.cpp ../../src/network/ntp.cpp test.cpp -o "$tmp/test"
+        ../../src/config/persistence.cpp ../../src/config/serial_settings.cpp ../../src/network/ntp.cpp test.cpp -o "$tmp/test"
     for mode in success no_mutex no_slot; do
         timeout 10s "$tmp/test" "$mode"
     done

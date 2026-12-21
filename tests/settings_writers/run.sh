@@ -30,7 +30,7 @@ for uart in 2 3; do
     "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -pthread \
         -I../config_save/adapter -I"$tmp" -I../../include -I../../src/config \
         -DSOC_UART_NUM=$uart -DSOC_I2C_NUM=2 $ppp \
-        ../../src/config/persistence.cpp test.cpp -o "$tmp/test"
+        ../../src/config/persistence.cpp ../../src/config/serial_settings.cpp test.cpp -o "$tmp/test"
     for mode in "$@"; do
         timeout 10s "$tmp/test" "$mode"
     done
