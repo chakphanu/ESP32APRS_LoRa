@@ -124,11 +124,11 @@ typedef struct
 {
 	uint32_t flags;		/* bitmask: one or more of W_* */
 
-	/// Wind gust in m/s.
+	/// Wind gust in km/h.
 	double wind_gust;
 	/// Wind direction in degrees.
 	unsigned int wind_dir;
-	/// Wind speed in m/s.
+	/// Wind speed in km/h.
 	double wind_speed;
 
 	/// Temperature in degrees Celcius.

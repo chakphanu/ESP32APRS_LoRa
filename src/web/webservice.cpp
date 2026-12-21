@@ -24,6 +24,7 @@
 #include "wireguard_vpn.h"
 #include <LibAPRSesp.h>
 #include <parse_aprs.h>
+#include "aprs/symbol.h"
 #include "jquery_min_js.h"
 #include <ESPCPUTemp.h>
 #include "esp_wifi.h"
@@ -1243,6 +1244,26 @@ void handle_sysinfo(AsyncWebServerRequest *request)
 	request->send(response);
 }
 
+static void formatAprsSymbolIcon(const char *symbol, char *filename, size_t capacity)
+{
+	const uint8_t code = static_cast<uint8_t>(symbol[1]);
+	const char table = symbol[0];
+	if (code > 31 && code < 127)
+	{
+		if (table == '/')
+		{
+			snprintf(filename, capacity, "%d-1.png", code);
+			return;
+		}
+		if (table == '\\' || fw::aprs::isSymbolOverlay(table))
+		{
+			snprintf(filename, capacity, "%d-2.png", code);
+			return;
+		}
+	}
+	snprintf(filename, capacity, "dot.png");
+}
+
 void event_lastHeard(bool gethtml)
 {
 	// log_d("Event count: %d",lastheard_events.count());
@@ -1349,52 +1370,11 @@ void event_lastHeard(bool gethtml)
 					// "idx" lets the browser open /aprsinfo?idx=N for that row
 					snprintf(temp_html, sizeof(temp_html), "{\"time\":\"%s\",\"idx\":%d,", strTime, i);
 					strcat(html, temp_html);
-					char fileImg[64] = "";
+					char fileImg[64];
 					bool pkgINET = false;
-					uint8_t sym = (uint8_t)aprs.symbol[1];
-					if (sym > 31 && sym < 127)
-					{
-						if (aprs.symbol[0] > 64 && aprs.symbol[0] < 91) // table A-Z
-						{
-							snprintf(fileImg, sizeof(fileImg), "%d", sym);
-							// if (aprs.symbol[0] == 92)
-							// {
-							// 	strcat(fileImg, "-2.png");
-							// }
-							// else if (aprs.symbol[0] == 47)
-							// {
-							strcat(fileImg, "-1.png");
-							//}
-
-							// snprintf(temp_html, sizeof(temp_html), "<td><b>%c</b></td>", aprs.symbol[0]);
-							snprintf(temp_html, sizeof(temp_html), "\"icon\":\"%s\",", fileImg);
-							strcat(html, temp_html);
-						}
-						else
-						{
-							snprintf(fileImg, sizeof(fileImg), "%d", sym);
-							if (aprs.symbol[0] == 92)
-							{
-								strcat(fileImg, "-2.png");
-							}
-							else if (aprs.symbol[0] == 47)
-							{
-								strcat(fileImg, "-1.png");
-							}
-							else
-							{
-								strcpy(fileImg, "dot.png");
-							}
-							// snprintf(temp_html, sizeof(temp_html), "<td><img src=\"http://aprs.nakhonthai.net/symbols/icons/%s\"></td>", fileImg);
-							snprintf(temp_html, sizeof(temp_html), "\"icon\":\"%s\",", fileImg);
-							strcat(html, temp_html);
-						}
-					}
-					else
-					{
-						// strcat(html, "<td><img src=\"http://aprs.nakhonthai.net/symbols/icons/dot.png\"></td>");
-						strcat(html, "\"icon\":\"dot.png\",");
-					}
+					formatAprsSymbolIcon(aprs.symbol, fileImg, sizeof(fileImg));
+					snprintf(temp_html, sizeof(temp_html), "\"icon\":\"%s\",", fileImg);
+					strcat(html, temp_html);
 
 					if (aprs.srcname_len > 0 && aprs.srcname_len < 10) // Get Item/Object
 					{
@@ -13816,17 +13796,7 @@ void handle_aprsinfo(AsyncWebServerRequest *request)
 
 	// Symbol icon, same file naming as the icons used by the LAST HEARD table.
 	char iconFile[24];
-	strcpy(iconFile, "dot.png");
-	uint8_t symCode = (uint8_t)aprs.symbol[1];
-	if (symCode > 31 && symCode < 127)
-	{
-		if (aprs.symbol[0] > 64 && aprs.symbol[0] < 91) // overlay A-Z uses the primary table
-			snprintf(iconFile, sizeof(iconFile), "%d-1.png", symCode);
-		else if (aprs.symbol[0] == '\\')
-			snprintf(iconFile, sizeof(iconFile), "%d-2.png", symCode);
-		else if (aprs.symbol[0] == '/')
-			snprintf(iconFile, sizeof(iconFile), "%d-1.png", symCode);
-	}
+	formatAprsSymbolIcon(aprs.symbol, iconFile, sizeof(iconFile));
 	buf[0] = '\0';
 	if (objName[0] != '\0')
 	{
@@ -13975,10 +13945,10 @@ void handle_aprsinfo(AsyncWebServerRequest *request)
 			snprintf(buf + strlen(buf), sizeof(buf) - strlen(buf), "temp %.1fC ", aprs.wx_report.temp);
 		if (aprs.wx_report.flags & W_HUM)
 			snprintf(buf + strlen(buf), sizeof(buf) - strlen(buf), "hum %.0f%% ", aprs.wx_report.humidity);
-		if (aprs.wx_report.flags & W_PAR)
+		if (aprs.wx_report.flags & W_BAR)
 			snprintf(buf + strlen(buf), sizeof(buf) - strlen(buf), "baro %.1fmb ", aprs.wx_report.pressure);
 		if (aprs.wx_report.flags & W_WS)
-			snprintf(buf + strlen(buf), sizeof(buf) - strlen(buf), "wind %.1fm/s ", aprs.wx_report.wind_speed);
+			snprintf(buf + strlen(buf), sizeof(buf) - strlen(buf), "wind %.1fkm/h ", aprs.wx_report.wind_speed);
 		if (aprs.wx_report.flags & W_WD)
 			snprintf(buf + strlen(buf), sizeof(buf) - strlen(buf), "dir %u ", aprs.wx_report.wind_dir);
 		if (aprs.wx_report.flags & W_R1H)

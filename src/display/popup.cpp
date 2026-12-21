@@ -6,6 +6,7 @@
 #include "ui.h"
 #include "parse_aprs.h"
 #include "aprs/beacon.h"
+#include "aprs/symbol.h"
 #include <TinyGPS++.h>
 
 unsigned long disp_delay = 0;
@@ -213,6 +214,27 @@ void dispTxWindow(txDisp txs)
 const char *directions[] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
 bool dispPush = 0;
 
+static void drawPopupSymbol(const char *symbol, uint16_t color)
+{
+    char table = symbol[0];
+    uint8_t symIdx = symbol[1] - '!';
+    if (symIdx > 95)
+        symIdx = 0;
+    if (table != '/' && table != '\\' && !fw::aprs::isSymbolOverlay(table))
+    {
+        table = 'N';
+        symIdx = '&' - '!';
+    }
+
+    const uint8_t *bitmap = table == '/' ? Icon_TableA[symIdx] : Icon_TableB[symIdx];
+    display.drawYBitmap(0, 0, bitmap, 16, 16, color);
+    if (fw::aprs::isSymbolOverlay(table))
+    {
+        display.drawChar(5, 4, table, BLACK, WHITE, 1);
+        display.drawChar(6, 5, table, BLACK, WHITE, 1);
+    }
+}
+
 void dispWindow(String line, uint8_t mode, bool filter)
 {
     if (config.rx_display == false)
@@ -413,34 +435,7 @@ void dispWindow(String line, uint8_t mode, bool filter)
             }
             timeHalfSec = millis() + disp_delay;
             // display.fillRect(0, 0, 128, 16, WHITE);
-            const uint8_t *ptrSymbol;
-            uint8_t symIdx = aprs.symbol[1] - 0x21;
-            if (symIdx > 95)
-                symIdx = 0;
-            if (aprs.symbol[0] == '/')
-            {
-                ptrSymbol = &Icon_TableA[symIdx][0];
-            }
-            else if (aprs.symbol[0] == '\\')
-            {
-                ptrSymbol = &Icon_TableB[symIdx][0];
-            }
-            else
-            {
-                if (aprs.symbol[0] < 'A' || aprs.symbol[0] > 'Z')
-                {
-                    aprs.symbol[0] = 'N';
-                    aprs.symbol[1] = '&';
-                    symIdx = 5; // &
-                }
-                ptrSymbol = &Icon_TableB[symIdx][0];
-            }
-            display.drawYBitmap(0, 0, ptrSymbol, 16, 16, WHITE);
-            if (!(aprs.symbol[0] == '/' || aprs.symbol[0] == '\\'))
-            {
-                display.drawChar(5, 4, aprs.symbol[0], BLACK, WHITE, 1);
-                display.drawChar(6, 5, aprs.symbol[0], BLACK, WHITE, 1);
-            }
+            drawPopupSymbol(aprs.symbol, WHITE);
 #ifdef SSD1306_72x40
             display.setFont();
             display.setTextColor(BLACK);
@@ -1379,34 +1374,7 @@ void dispWindow(String line, uint8_t mode, bool filter)
             }
             timeHalfSec = millis() + disp_delay;
 
-            const uint8_t *ptrSymbol;
-            uint8_t symIdx = aprs.symbol[1] - 0x21;
-            if (symIdx > 95)
-                symIdx = 0;
-            if (aprs.symbol[0] == '/')
-            {
-                ptrSymbol = &Icon_TableA[symIdx][0];
-            }
-            else if (aprs.symbol[0] == '\\')
-            {
-                ptrSymbol = &Icon_TableB[symIdx][0];
-            }
-            else
-            {
-                if (aprs.symbol[0] < 'A' || aprs.symbol[0] > 'Z')
-                {
-                    aprs.symbol[0] = 'N';
-                    aprs.symbol[1] = '&';
-                    symIdx = 5; // &
-                }
-                ptrSymbol = &Icon_TableB[symIdx][0];
-            }
-            display.drawYBitmap(0, 0, ptrSymbol, 16, 16, ST77XX_BLUE);
-            if (!(aprs.symbol[0] == '/' || aprs.symbol[0] == '\\'))
-            {
-                display.drawChar(5, 4, aprs.symbol[0], BLACK, WHITE, 1);
-                display.drawChar(6, 5, aprs.symbol[0], BLACK, WHITE, 1);
-            }
+            drawPopupSymbol(aprs.symbol, ST77XX_BLUE);
             display.setCursor(20, 7);
             display.setTextSize(1);
             display.setTextColor(ST77XX_RED);
