@@ -1340,6 +1340,27 @@ int ParseAPRS::parse_aprs_compressed(struct pbuf_t *pb, const char *body, const 
  *
  */
 
+static unsigned int base91BlockLength(const char *text, unsigned int len);
+static int decimalField(const char *text, unsigned int len);
+static bool unknownThreeDigitField(const char *text);
+
+// Weather fields must precede comment telemetry.
+static bool hasWeatherGustAndTemperature(const char *text, unsigned int len)
+{
+	for (unsigned int i = 0; i + 4 < len; ++i)
+	{
+		if (text[i] == '|' && base91BlockLength(text + i, len - i))
+			return false;
+		if (text[i] == 'g')
+		{
+			const char *gust = text + i + 1;
+			return text[i + 4] == 't' &&
+				(decimalField(gust, 3) >= 0 || unknownThreeDigitField(gust));
+		}
+	}
+	return false;
+}
+
 int ParseAPRS::parse_aprs_uncompressed(struct pbuf_t *pb, const char *body, const char *body_end)
 {
 	char posbuf[20];
@@ -1424,20 +1445,17 @@ int ParseAPRS::parse_aprs_uncompressed(struct pbuf_t *pb, const char *body, cons
 	// 	lat_deg, lat_min, lat_min_frag, (int)lat_hemi, lat,
 	// 	lng_deg, lng_min, lng_min_frag, (int)lng_hemi, lng);
 	// fprintf(stderr, "\tsym '%c' '%c'\n", sym_table, sym_code);
-	char *rest = (char *)body + 19;
+	const char *rest = body + 19;
+	const unsigned int rest_len = body_end - rest;
+	if (rest_len == 0)
+		return pbuf_fill_pos(pb, lat, lng, sym_table, sym_code);
 	// if (sym_code == '_') {
-	if (((rest[3] == '/') || (rest[0] == 'c')))
+	if ((rest_len >= 4 && rest[3] == '/') || rest[0] == 'c')
 	{
-		char *wx = strchr(rest, 'g');
-		if (wx)
+		if (hasWeatherGustAndTemperature(rest, rest_len))
 		{
-			wx += 4;
-			if (*wx == 't')
-			{
-				// pb->packettype |= T_WX;
-				parse_aprs_wx(pb, body + 19, (unsigned int)(body_end - body - 19));
-				return pbuf_fill_pos(pb, lat, lng, sym_table, sym_code);
-			}
+			parse_aprs_wx(pb, rest, rest_len);
+			return pbuf_fill_pos(pb, lat, lng, sym_table, sym_code);
 		}
 		parse_aprs_comment(pb, body + 19, (unsigned int)(body_end - body - 19));
 	}
@@ -1614,6 +1632,19 @@ int parse_aprs_txgate(struct pbuf_t *pb, int look_inside_3rd_party, historydb_t 
  *	Return 0 for parse failures, 1 for OK.
  */
 
+static unsigned int commentTextLength(const char *text, unsigned int length)
+{
+	if (length && text[length - 1] == '\0')
+		--length;
+	return length;
+}
+
+static void setComment(pbuf_t *pb, const char *text, unsigned int length)
+{
+	pb->comment = length ? const_cast<char *>(text) : NULL;
+	pb->comment_len = length;
+}
+
 int ParseAPRS::parse_aprs(struct pbuf_t *pb)
 {
 	char packettype, poschar;
@@ -1628,6 +1659,7 @@ int ParseAPRS::parse_aprs(struct pbuf_t *pb)
 
 	pb->packettype = T_ALL;
 	pb->flags = 0;
+	setComment(pb, NULL, 0);
 
 	if (!pb->info_start)
 		return 0;
@@ -1780,7 +1812,7 @@ int ParseAPRS::parse_aprs(struct pbuf_t *pb)
 		{
 			// Is it OK to declare it as position packet ?
 			rc = parse_aprs_nmea(pb, body, body_end);
-			parse_aprs_comment(pb, body + 10, (unsigned int)(body_end - body - 10));
+			parse_aprs_comment(pb, body + 10, (unsigned int)(body_end - body - 10), pb->packettype & T_POSITION);
 			log_d("\n");
 			return rc;
 		}
@@ -1865,15 +1897,9 @@ int ParseAPRS::parse_aprs(struct pbuf_t *pb)
 			// #endif
 		}
 		parse_aprs_message(pb);
-		if (pb->packettype & T_TELEMETRY)
-		{
-			// Definitions are literal message text, including their recipient.
-			// Position/comment extensions do not apply to labels or bit titles.
-			pb->comment = const_cast<char *>(body);
-			pb->comment_len = message_end - body;
-		}
-		else
-			parse_aprs_comment(pb, body, (unsigned int)(body_end - body));
+		// Messages, definitions and directed queries are literal text,
+		// including the recipient. Their pointers refer to the same bytes.
+		setComment(pb, body, message_end - body);
 		return 1;
 	}
 
@@ -1891,7 +1917,7 @@ int ParseAPRS::parse_aprs(struct pbuf_t *pb)
 		pb->symbol[1] = 'B';
 		pb->symbol[2] = 0;
 		pb->packettype |= T_STATUS;
-		parse_aprs_comment(pb, body, (unsigned int)(body_end - body));
+		parse_aprs_comment(pb, body, (unsigned int)(body_end - body), false);
 		return 1; // ok
 
 	case '<':
@@ -1903,11 +1929,12 @@ int ParseAPRS::parse_aprs(struct pbuf_t *pb)
 		pb->symbol[1] = '?';
 		pb->symbol[2] = 0;
 		pb->packettype |= T_QUERY;
-		parse_aprs_comment(pb, body, (unsigned int)(body_end - body));
+		setComment(pb, body, commentTextLength(body, body_end - body));
 		return 1; // ok at igate/digi
 
 	case ')':
-		if (body_end - body > 18)
+		// Three name characters, a delimiter and 13 compressed position bytes.
+		if (body_end - body >= 17)
 		{
 			rc = parse_aprs_item(pb, body, body_end);
 			log_d("\n");
@@ -1925,7 +1952,7 @@ int ParseAPRS::parse_aprs(struct pbuf_t *pb)
 			rc = parse_aprs_telem(pb, body, body_end);
 			// log_d("\n");
 			if (!(pb->flags & F_TLM))
-				parse_aprs_comment(pb, body, (unsigned int)(body_end - body));
+				parse_aprs_comment(pb, body, (unsigned int)(body_end - body), false);
 			return rc;
 		}
 		return 0; // too short
@@ -2066,40 +2093,17 @@ int ParseAPRS::parse_aprs_message(struct pbuf_t *pb)
 
 char *ParseAPRS::parse_remove_part(char const *input, unsigned int const input_len, unsigned int const part_so, unsigned int const part_eo, unsigned int *result_len)
 {
-	unsigned int i, part_i;
-	char *result;
-
-	/* Check params. */
 	if (!input || !input_len || part_so >= input_len || part_eo > input_len || part_so >= part_eo)
 	{
 		*result_len = 0;
 		return NULL;
 	}
 
-	/* Calculate size of result. */
+	char *result = const_cast<char *>(input);
 	*result_len = input_len - (part_eo - part_so);
-	if (*result_len == 0)
-	{
-		return NULL;
-	}
-
-	/* Copy input into result. */
-	result = (char *)input;
-	part_i = 0;
-	for (i = 0; i < input_len; ++i)
-	{
-		/* Skip given part. */
-		if (i < part_so || i >= part_eo)
-		{
-			result[part_i] = input[i];
-			++part_i;
-		}
-	}
-
-	///* Add 0 to the end. */
-	result[part_i] = 0;
-
-	return result;
+	memmove(result + part_so, input + part_eo, input_len - part_eo);
+	result[*result_len] = '\0';
+	return *result_len ? result : NULL;
 }
 
 int ParseAPRS::parse_aprs_wave(struct pbuf_t *pb, char const *input, unsigned int const input_len)
@@ -2124,11 +2128,11 @@ int ParseAPRS::parse_aprs_wave(struct pbuf_t *pb, char const *input, unsigned in
 
 	/* Look for wind and temperature. Remaining bytes are copied to report var. */
 	rest = (char *)input;
-	rest_len = input_len;
+	rest_len = commentTextLength(input, input_len);
 	if (rest_len >= 3)
 	{
 		/* Look for data. */
-		if (tmp_str = strchr(rest, 'T'))
+		if (rest_len && (tmp_str = strchr(rest, 'T')))
 		{
 			int l = getNumberUntil(tmp_str + 1, &TEMP[0], rest_len);
 			// memcpy(temperature, tmp_str + 1, l);
@@ -2136,28 +2140,28 @@ int ParseAPRS::parse_aprs_wave(struct pbuf_t *pb, char const *input, unsigned in
 			rest = tmp_str;
 			rest_len = tmp_us;
 		}
-		if (tmp_str = strchr(rest, 'W'))
+		if (rest_len && (tmp_str = strchr(rest, 'W')))
 		{
 			int l = getNumberUntil(tmp_str + 1, &HS[0], rest_len);
 			tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + l + 1, &tmp_us);
 			rest = tmp_str;
 			rest_len = tmp_us;
 		}
-		if (tmp_str = strchr(rest, 'Z'))
+		if (rest_len && (tmp_str = strchr(rest, 'Z')))
 		{
 			int l = getNumberUntil(tmp_str + 1, &TZ[0], rest_len);
 			tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + l + 1, &tmp_us);
 			rest = tmp_str;
 			rest_len = tmp_us;
 		}
-		if (tmp_str = strchr(rest, 'C'))
+		if (rest_len && (tmp_str = strchr(rest, 'C')))
 		{
 			int l = getNumberUntil(tmp_str + 1, &TC[0], rest_len);
 			tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + l + 1, &tmp_us);
 			rest = tmp_str;
 			rest_len = tmp_us;
 		}
-		if (tmp_str = strchr(rest, 'B'))
+		if (rest_len && (tmp_str = strchr(rest, 'B')))
 		{
 			int l = getNumberUntil(tmp_str + 1, &BAT[0], rest_len);
 			tmp_str = parse_remove_part(rest, rest_len, tmp_str - rest, tmp_str - rest + l + 1, &tmp_us);
@@ -2231,7 +2235,7 @@ int ParseAPRS::parse_aprs_wx(struct pbuf_t *pb, char const *input, unsigned int 
 
 	/* Look for wind and temperature. Remaining bytes are copied to report var. */
 	rest = (char *)input;
-	rest_len = input_len;
+	rest_len = commentTextLength(input, input_len);
 	// Serial.print(rest);
 	if (rest_len >= 7 && rest[3] == '/')
 	{
@@ -2245,8 +2249,7 @@ int ParseAPRS::parse_aprs_wx(struct pbuf_t *pb, char const *input, unsigned int 
 	}
 	else
 	{
-		if(rest_len>3){
-		if (tmp_str = strchr(rest, 'c'))
+		if ((rest_len >= 4) && (tmp_str = strchr(rest, 'c')))
 		{
 			if (strlen(tmp_str) > 3)
 			{
@@ -2258,7 +2261,7 @@ int ParseAPRS::parse_aprs_wx(struct pbuf_t *pb, char const *input, unsigned int 
 				flage++;
 			}
 		}
-		if (tmp_str = strchr(rest, 's'))
+		if ((rest_len >= 4) && (tmp_str = strchr(rest, 's')))
 		{
 			if (strlen(tmp_str) > 3)
 			{
@@ -2268,7 +2271,6 @@ int ParseAPRS::parse_aprs_wx(struct pbuf_t *pb, char const *input, unsigned int 
 				rest = tmp_str;
 				rest_len = tmp_us;
 			}
-		}
 		}
 	}
 
@@ -2573,7 +2575,7 @@ int ParseAPRS::parse_aprs_wx(struct pbuf_t *pb, char const *input, unsigned int 
 		}
 	}
 
-	if ((rest_len>3) && (tmp_str = strchr(rest, 'u')))
+	if ((rest_len >= 3) && (tmp_str = strchr(rest, 'u')))
 	{
 		if (strlen(tmp_str) > 2)
 		{
@@ -2762,59 +2764,24 @@ static int aprsBase91Pair(const char *p)
 }
 
 /*
- *	Find a Base-91 comment telemetry block: '|' followed by 2 to 7 base-91
- *	pairs and a closing '|' (e.g. |ss112233|). Returns a pointer to the
- *	leading '|' and stores the block length including both pipes, or NULL
- *	when the comment does not contain one.
+ * Length of a Base-91 comment telemetry block beginning with a pipe.
+ * The payload contains 2 to 7 pairs of printable Base-91 characters.
  */
-static const char *aprsFindBase91Telemetry(const char *text, unsigned int len, unsigned int *blockLen)
+static unsigned int base91BlockLength(const char *text, unsigned int len)
 {
-	for (unsigned int i = 0; i + 5 <= len; i++)
+	for (unsigned int i = 1; i < len && i <= 15; ++i)
 	{
-		if (text[i] != '|')
-			continue;
-		unsigned int n = 0;
-		while ((i + 1 + n) < len)
-		{
-			const char c = text[i + 1 + n];
-			if (c == '|')
-			{
-				if (n >= 4 && (n & 1) == 0)
-				{
-					*blockLen = n + 2;
-					return &text[i];
-				}
-				break;
-			}
-			if (c < '!' || c > '{')
-				break;
-			if (++n > 14)
-				break;
-		}
+		const char c = text[i];
+		if (c == '|')
+			return i >= 5 && (i & 1) ? i + 1 : 0;
+		if (c < '!' || c > '{')
+			break;
 	}
-	return NULL;
+	return 0;
 }
 
-/*
- *	Extract the Base-91 comment telemetry extension from a comment text,
- *	store the values in the telemetry report and remove the extension from
- *	the text (in place). Returns the new comment length.
- */
-unsigned int ParseAPRS::parse_aprs_comment_telemetry(struct pbuf_t *pb, char *comment, unsigned int comment_len)
+static void decodeCommentTelemetry(pbuf_t *pb, const char *block, unsigned int block_len)
 {
-	if (pb == NULL || comment == NULL || comment_len == 0)
-		return comment_len;
-
-	/* Callers may pass a buffer length that is longer than the text. */
-	unsigned int text_len = strlen(comment);
-	if (text_len > comment_len)
-		text_len = comment_len;
-
-	unsigned int block_len = 0;
-	const char *block = aprsFindBase91Telemetry(comment, text_len, &block_len);
-	if (block == NULL)
-		return comment_len;
-
 	const char *p = block + 1;
 	const int fields = (int)((block_len - 2) / 2);
 	pb->telemetry.seq = (unsigned int)aprsBase91Pair(p);
@@ -2833,193 +2800,178 @@ unsigned int ParseAPRS::parse_aprs_comment_telemetry(struct pbuf_t *pb, char *co
 	pb->flags |= F_B91TLM;
 	log_d("Base-91 telemetry: seq=%u, %u channel(s)%s", pb->telemetry.seq, (unsigned)pb->b91_ch,
 		  pb->b91_bits ? ", bits" : "");
-
-	/* Drop the extension from the comment text. Whatever follows it (a DAO
-	 * group, the Mic-E type code, a trailing CR/LF, ...) is shifted over the
-	 * block in place, so the text never keeps the "|...|" string. */
-	const unsigned int off = (unsigned int)(block - comment);
-	unsigned int new_len = 0;
-	if (parse_remove_part(comment, text_len, off, off + block_len, &new_len) == NULL)
-		return 0;
-	return new_len;
 }
 
-int ParseAPRS::parse_aprs_comment(struct pbuf_t *pb, char const *input, unsigned int const input_len)
+/*
+ * Extract the first Base-91 telemetry block from a comment.
+ * WX and wave callers can pass a buffer length longer than the text.
+ */
+unsigned int ParseAPRS::parse_aprs_comment_telemetry(struct pbuf_t *pb, char *comment, unsigned int comment_len)
 {
-	char course[4], speed[4], range[5], altitude[7], dao[3];
-	int i, tmp_s;
-	char *tmp_str, *rest = NULL;
-	unsigned int rest_len = 0, tmp_us;
-	const char *res;
+	if (pb == NULL || comment == NULL || comment_len == 0)
+		return comment_len;
 
-	if (input_len < 1)
-		return 0;
-	// log_d("COMMENT DATA[%d]: %s", input_len, input);
-
-	if (input_len >= 7)
+	const unsigned int text_len = strnlen(comment, comment_len);
+	for (unsigned int i = 0; i + 6 <= text_len; ++i)
 	{
-		/* Look for data. */
-		if (input[3] == '/')
+		if (comment[i] != '|')
+			continue;
+		const unsigned int block_len = base91BlockLength(comment + i, text_len - i);
+		if (!block_len)
+			continue;
+		decodeCommentTelemetry(pb, comment + i, block_len);
+		unsigned int rest_len;
+		parse_remove_part(comment, text_len, i, i + block_len, &rest_len);
+		return rest_len;
+	}
+	return comment_len;
+}
+
+static bool decimalDigit(char c)
+{
+	return c >= '0' && c <= '9';
+}
+
+// Read a fixed-width decimal field without looking beyond its span.
+static int decimalField(const char *text, unsigned int len)
+{
+	int value = 0;
+	for (unsigned int i = 0; i < len; ++i)
+	{
+		if (!decimalDigit(text[i]))
+			return -1;
+		value = value * 10 + text[i] - '0';
+	}
+	return value;
+}
+
+static bool unknownThreeDigitField(const char *text)
+{
+	return !memcmp(text, "...", 3) || !memcmp(text, "   ", 3) || !memcmp(text, "VVV", 3);
+}
+
+int ParseAPRS::parse_aprs_comment(struct pbuf_t *pb, char const *input, unsigned int const input_len, bool positionExtensions)
+{
+	unsigned int rest_len = commentTextLength(input, input_len);
+	char *rest = const_cast<char *>(input);
+
+	if (!positionExtensions)
+	{
+		rest_len = parse_aprs_comment_telemetry(pb, rest, rest_len);
+		setComment(pb, rest, rest_len);
+		return rest_len;
+	}
+
+	// Course and speed are extensions only at the start of the comment.
+	if (rest_len >= 7 && rest[3] == '/')
+	{
+		const int course = decimalField(rest, 3);
+		const int speed = decimalField(rest + 4, 3);
+		if (((course >= 0 && course <= 360) || unknownThreeDigitField(rest)) &&
+			(speed >= 0 || unknownThreeDigitField(rest + 4)))
 		{
 			pb->flags |= F_CSRSPD;
-			/* Get and validate course, if not already available. 0 stands for invalid. */
-			if (!pb->course)
-			{
-				memcpy(course, input, 3);
-				course[3] = 0;
-				pb->course = 0;
-				// Serial.println(course);
-				if (isdigit(course[0]) && isdigit(course[1]) && isdigit(course[2]))
-				{
-					tmp_s = atoi(course);
-					if (tmp_s >= 1 && tmp_s <= 360)
-					{
-						/* It's valid, let's save it. */
-						pb->course = tmp_s;
-					}
-				}
-			}
-
-			/* Get and validate speed, if not available already. */
-			if (!pb->speed)
-			{
-				/* There's no speed value for invalid, so we leave it unallocated by default. */
-				memcpy(speed, input + 4, 3);
-				speed[3] = 0;
-				// Serial.println(speed);
-				if (isdigit(speed[0]) && isdigit(speed[1]) && isdigit(speed[2]))
-				{
-					tmp_s = atoi(&speed[0]);
-					pb->speed = (double)(tmp_s * KNOT_TO_KMH);
-				}
-			}
-
-			/* Save the rest. */
-			// rest = parse_remove_part(input, input_len, res - input, res - input + 7, &rest_len);
-			tmp_str = parse_remove_part(input, input_len, 0, 7, &tmp_us);
-			rest = tmp_str;
-			rest_len = tmp_us;
-			// Serial.println(rest);
-			// skip = 7;
+			if (!pb->course && course >= 1)
+				pb->course = course;
+			if (!pb->speed && speed >= 0)
+				pb->speed = speed * KNOT_TO_KMH;
+			parse_remove_part(rest, rest_len, 0, 7, &rest_len);
 		}
-		/* Look for PHGR. */
-		// else if (strstr(input,"PHG") == 0 && (input[4] >= 0x30 && input[4] <= 0x7e))
-		//{
-		//	/* Save PHGR. */
-		//	memcpy(pb->phg, input + 3, 5);
-		//	pb->phg[5] = 0;
+	}
 
-		//	/* Save the rest. */
-		//	rest = parse_remove_part(input, input_len, 0, 8, &rest_len);
-		//	//skip = 8;
-		//}
-		/* Look for PHG. */
-		// else if (strstr(input, "PHG") == 0 && (input[3] >= 0x30 && input[3] <= 0x39))
-		if (res = strstr(input, "PHG"))
+	// Recognize fields in the current text before moving bytes. A valid
+	// Base-91 block may itself contain other extension markers.
+	const char *phg = NULL, *rng = NULL, *altitude = NULL, *block = NULL;
+	unsigned int block_len = 0;
+	for (unsigned int i = 0; i < rest_len; ++i)
+	{
+		const char *p = rest + i;
+		const unsigned int remaining = rest_len - i;
+		switch (*p)
 		{
-			pb->flags |= F_PHG;
-			/* Save PHG. */
-			memcpy(pb->phg, res + 3, 4);
-			pb->phg[4] = 0;
-			// Serial.println(pb->phg);
-			/* Save the rest. */
-			// skip = 7;
-			// rest = parse_remove_part(input, input_len, 0, 7, &rest_len);
-			rest = parse_remove_part(input, input_len, res - input, res - input + 7, &rest_len);
-		}
-		/* Look for RNG. */
-		else if (res = strstr(input, "RNG"))
+		case '|':
 		{
-			pb->flags |= F_RNG;
-			/* Save and validate range. There's no invalid range value. */
-			memcpy(range, res + 3, 4);
-			range[4] = 0;
-			tmp_s = atoi(range);
-			pb->radio_range = (double)(tmp_s * MPH_TO_KMH);
-
-			/* Save the rest. */
-			// skip = 7;
-			rest = parse_remove_part(input, input_len, res - input, res - input + 7, &rest_len);
+			const unsigned int len = base91BlockLength(p, remaining);
+			if (len)
+			{
+				if (!block)
+				{
+					block = p;
+					block_len = len;
+				}
+				i += len - 1;
+			}
+			break;
 		}
+		case 'P':
+			if (!phg && remaining >= 7 && !memcmp(p, "PHG", 3) &&
+				decimalDigit(p[3]) && p[4] >= '0' && p[4] <= '~' &&
+				decimalDigit(p[5]) && decimalDigit(p[6]) &&
+				(p[4] != '|' || !base91BlockLength(p + 4, remaining - 4)))
+				phg = p;
+			break;
+		case 'R':
+			if (!rng && !phg && remaining >= 7 && !memcmp(p, "RNG", 3) && decimalField(p + 3, 4) >= 0)
+				rng = p;
+			break;
+		case '/':
+			if (!altitude && remaining >= 9 && !memcmp(p, "/A=", 3) &&
+				(p[3] == '-' ? decimalField(p + 4, 5) : decimalField(p + 3, 6)) >= 0)
+				altitude = p;
+			break;
+		}
+	}
+
+	// Preserve the historical preference for PHG over RNG, including
+	// complete fields found after free-form text.
+	if (phg)
+	{
+		pb->flags |= F_PHG;
+		memcpy(pb->phg, phg + 3, 4);
+		pb->phg[4] = 0;
+	}
+	else if (rng)
+	{
+		pb->flags |= F_RNG;
+		pb->radio_range = decimalField(rng + 3, 4) * MPH_TO_KMH;
+	}
+	if (altitude)
+	{
+		const int feet = altitude[3] == '-' ? -decimalField(altitude + 4, 5) : decimalField(altitude + 3, 6);
+		pb->altitude = feet * FT_TO_M;
+		pb->flags |= F_ALT;
+	}
+	if (block)
+		decodeCommentTelemetry(pb, block, block_len);
+
+	// Remove from the end towards the beginning, keeping earlier offsets
+	// valid and never recognizing a new extension across a removed field.
+	const char *radio = phg ? phg : rng;
+	while (radio || altitude || block)
+	{
+		const char *last = radio;
+		unsigned int length = 7;
+		if (altitude && (!last || altitude > last))
+		{
+			last = altitude;
+			length = 9;
+		}
+		if (block && (!last || block > last))
+		{
+			last = block;
+			length = block_len;
+		}
+		const unsigned int offset = last - rest;
+		parse_remove_part(rest, rest_len, offset, offset + length, &rest_len);
+		if (last == radio)
+			radio = NULL;
+		else if (last == altitude)
+			altitude = NULL;
 		else
-		{
-			rest = (char *)input;
-			// rest_len = strlen(rest);
-			rest_len = input_len;
-			// rest[rest_len] = 0;
-		}
-	}
-	else if (input_len > 0)
-	{
-		rest = (char *)input;
-		// rest_len = strlen(rest);
-		rest_len = input_len;
-		// rest[rest_len] = 0;
+			block = NULL;
 	}
 
-	/* Check if we still have something left. */
-	if (rest_len >= 9)
-	{
-		// char* res;
-		/* Check for optional altitude anywhere in the comment, take the first occurrence. */
-		if (res = strstr(rest, "/A="))
-		{
-			// log_d("Found Alt : %s", res);
-			/* Save altitude, if not already there. */
-			memcpy(altitude, res + 3, 6);
-			altitude[6] = 0;
-			tmp_s = atoi(altitude);
-			pb->altitude = (double)(tmp_s * FT_TO_M);
-			pb->flags |= F_ALT;
-
-			/* Remove altitude. */
-			rest = (char *)res + 9;
-			rest_len = rest_len - 9;
-		}
-	}
-
-	/* If we still hafe stuff left, check for !DAO!, take the last occurrence (per recommendation). */
-	// if (rest_len > 0)
-	//{
-	//	for (i = rest_len - 1; i >= 0; --i)
-	//	{
-	//		if (i + 4 < rest_len && rest[i] == '!' &&
-	//			0x21 <= rest[i + 1] && rest[i + 1] <= 0x7b &&
-	//			0x20 <= rest[i + 2] && rest[i + 2] <= 0x7b &&
-	//			0x20 <= rest[i + 3] && rest[i + 3] <= 0x7b &&
-	//			rest[i + 4] == '!')
-	//		{
-	//			memcpy(dao, rest + i + 1, 3);
-	//			/* Validate and save dao. */
-	//			//if (fapint_parse_dao(packet, dao))
-	//			//{
-	//				/* Remove !DAO!. */
-	//				tmp_str = parse_remove_part(rest, rest_len, i, i + 5, &tmp_us);
-	//				//free(rest);
-	//				rest = tmp_str;
-	//				rest_len = tmp_us;
-	//				break;
-	//			//}
-	//		}
-	//	}
-	// }
-
-	/* If there's something left, save it as a comment. */
-	if (rest == NULL)
-		return 0;
-	//rest_len = strlen(rest);
-	rest_len = &input[input_len]-rest;
-
-	/* Base-91 comment telemetry: decode it and strip it from the text. */
-	rest_len = parse_aprs_comment_telemetry(pb, rest, rest_len);
-
-	if (rest_len > 0)
-	{
-		pb->comment = rest;
-		pb->comment_len = rest_len;
-		// pb->comment[rest_len] = 0;
-		// log_d("Comment: %s", rest);
-	}
+	setComment(pb, rest, rest_len);
 	return rest_len;
 }
 

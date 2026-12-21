@@ -1283,7 +1283,7 @@ void event_lastHeard(bool gethtml)
 				src_call[start_val] = '\0';
 
 				aprs.buf_len = sizeof(aprs.data);
-				const size_t copy_len = pkg.length < sizeof(aprs.data) ? pkg.length : sizeof(aprs.data) - 1;
+				const size_t copy_len = pkg.length - 1;
 				aprs.packet_len = (int)copy_len;
 
 				char *pos_colon = strchr(pkg.raw, ':');
@@ -13657,7 +13657,7 @@ static bool aprsDecodePkg(const pkgListType &pkg, struct pbuf_t &aprs, ParseAPRS
 		return false;
 
 	memset(&aprs, 0, sizeof(pbuf_t));
-	size_t len = pkg.length;
+	size_t len = pkg.length - 1;
 	if (len > sizeof(aprs.data) - 1)
 		len = sizeof(aprs.data) - 1;
 	aprs.buf_len = sizeof(aprs.data);

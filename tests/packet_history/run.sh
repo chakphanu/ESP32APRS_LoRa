@@ -20,6 +20,14 @@ for path, predicate, name, expected in [
     assert len(matches) == expected
     for i, match in enumerate(matches):
         (out / f'{name}_{i}.inc').write_text(match.group() + '\n')
+# Compile both real Web decode paths with the normal parser and history.
+web = Path('../../src/web/webservice.cpp').read_text()
+match = re.search(r'^static bool aprsDecodePkg\(.*?^}', web, re.M | re.S)
+(out / 'web_decode.inc').write_text(match.group() + '\n')
+list_source = web[web.index('void event_lastHeard('):]
+match = re.search(r'^[ \t]*aprs\.buf_len = .*?if \(aprsParse\.parse_aprs\(&aprs\)\)', list_source, re.M | re.S)
+decode = match.group().rsplit('if (aprsParse.parse_aprs(&aprs))', 1)[0]
+(out / 'web_list_decode.inc').write_text(decode + 'return aprsParse.parse_aprs(&aprs);\n')
 PY
 # Link the real AX.25 validator using the AX.25 host test flags.
 "${CXX:-c++}" -std=gnu++17 -Os -funsigned-char -I../ax25/host -I"$lib" \
@@ -36,7 +44,7 @@ for sizes in 1:5 30:5 30:100; do
     telemetry=${sizes#*:}
     "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -Os -pthread -I. -I../ax25/host \
         -funsigned-char -DPKGLISTSIZE=$slots -DTLMLISTSIZE=$telemetry -I../realtime -I../../include \
-        -I../../src/aprs -I"$lib" -I"$tmp" test.cpp telemetry_fields.cpp ../../src/aprs/history.cpp \
+        -I../../src/aprs -I"$lib" -I"$tmp" test.cpp telemetry_fields.cpp comments.cpp ../../src/aprs/history.cpp \
         ../../src/aprs/packet_type.cpp ../../src/aprs/telemetry_owner.cpp "$tmp/parser.o" "$tmp/ax25.o" "$tmp/crc.o" \
         -Wl,--gc-sections -Wl,--wrap=malloc -o "$tmp/test"
     "$tmp/test"

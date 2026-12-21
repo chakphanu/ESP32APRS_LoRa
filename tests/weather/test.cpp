@@ -22,6 +22,22 @@ static void readWeather(const char *fields)
     assert(packet.wx_report.wind_dir == 180);
 }
 
+
+static void readWindOnly(const char *info, unsigned flags)
+{
+    memset(&packet, 0, sizeof(packet));
+    packet.buf_len = sizeof(packet.data);
+    packet.packet_len = snprintf(packet.data, packet.buf_len, "W1AW>APRS:%s", info);
+    packet.srccall_end = strchr(packet.data, '>');
+    packet.dstcall_end = packet.dstcall_end_or_ssid = strchr(packet.data, ':');
+    packet.info_start = packet.dstcall_end + 1;
+    assert(parser.parse_aprs(&packet) && (packet.packettype & T_WX));
+    assert(packet.wx_report.flags == flags);
+    if (flags & W_WD)
+        assert(packet.wx_report.wind_dir == 180);
+    assert(packet.comment == nullptr && packet.comment_len == 0);
+}
+
 static void runWeather()
 {
     const auto &wx = packet.wx_report;
@@ -52,6 +68,9 @@ static void runWeather()
         readWeather("L000");
         assert((wx.flags & W_PAR) && wx.luminosity == 0 && !(wx.flags & W_CO2));
     }
+    readWindOnly("_c180", W_WD);
+    readWindOnly("_s005", W_WS);
+    readWindOnly("_c180s005", W_WD | W_WS);
     puts("Weather field isolation passed");
 }
 #ifdef ESP_PLATFORM
