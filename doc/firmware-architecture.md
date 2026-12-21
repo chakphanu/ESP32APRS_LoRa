@@ -29,7 +29,11 @@ header ภายในโมดูลอยู่ข้างไฟล์ที�
 | Network | `network/wifi.cpp`, `network/link.cpp`, `network/send.cpp`, `network/mqtt.cpp`, `network/ppp.cpp`, `network/ntp.cpp`, `network/wireguard_vpn.cpp` | `taskNetwork` และ Wi-Fi events อยู่ใน wifi.cpp เจ้าของ APRS-IS session อยู่ใน link.cpp ใช้ `include/network/aprs_is.h` เมื่อส่งบรรทัดจาก domain อื่น |
 | ขาและบัสร่วม | `board/bus_pins.cpp`, `bus/i2c.cpp`, `bus/i2c_device.cpp`, `bus/uart.cpp`, `board/adc.cpp` | แยกค่าที่ต้องการจากสิทธิ์ที่ได้จริง ผู้ใช้ต้องคืน lease ก่อนส่ง ACK พักงาน ดู[กติกาของบัส](firmware-bus-sensor.md) |
 | Sensor worker | `sensors/worker.cpp`, `sensors/lifecycle.cpp`, `sensors/core.cpp`, `sensors/rows.cpp` | worker ถือ settings snapshot และออก ticket ทีละใบ core รับเวลาและผลเป็นข้อมูล ตรวจ generation ก่อนแก้แถว ดู[ผลทดสอบ](benchmarks/phase4-sensor-core.md) |
-| Sensor adapter และสภาพอากาศ | `sensors/binding.cpp`, `sensors/adc.cpp`, `sensors/modbus.cpp`, `sensors/i2c/adapter.cpp`, `sensors/sensor.cpp`, `sensors/weather.cpp` | ตรวจกลุ่มผู้รับก่อนอ่าน ใช้ [ADC owner](benchmarks/phase4-sensor-adc.md) ร่วมกับแบตเตอรี่และพัดลม จัดการ register ใน [Modbus adapter](benchmarks/phase4-sensor-modbus.md) และแยกข้อมูลสภาพอากาศจากการจัดรูป APRS |
+| Sensor dispatch | `sensors/sensor.cpp`, `sensors/binding.cpp` | เลือกแหล่งอ่าน ใช้ ticket ที่ worker ออกให้ ส่งค่าหรือผลล้มเหลวให้ core และเก็บแถวที่เผยแพร่ |
+| I2C และ Modbus | `sensors/i2c/`, `sensors/modbus/`, `sensors/modbus.cpp` | [Driver ตามรุ่น](firmware-bus-sensor.md#แบ่ง-driver-ตามชื่อ-sensor-หรือรุ่น) เป็นเจ้าของคำสั่งและ register map ของตัวเอง ใช้สิทธิ์จาก owner ของบัส |
+| Sensor ในเครื่อง | `sensors/battery.cpp`, `cpu_temperature.cpp`, `gnss.cpp`, `logic.cpp`, `pulse.cpp` | อ่านแบตเตอรี่ อุณหภูมิชิป ดาวเทียม ขาดิจิทัล และตัวนับ pulse แยกตามแหล่งข้อมูล |
+| ADC และพัดลม | `sensors/adc.cpp`, `ntc.cpp`, `fan.cpp` | รวมการอ่านขา ใช้ [ADC owner](benchmarks/phase4-sensor-adc.md) ร่วมกับแบตเตอรี่และพัดลม ใช้สมการ NTC เดียวกัน |
+| สภาพอากาศ | `sensors/weather.cpp` | สะสมฝนและสร้างรายงานสภาพอากาศจากข้อมูลที่เผยแพร่แล้ว |
 | Display | `display/boot.cpp`, `display/queue.cpp`, `display/popup.cpp`, `display/compass.cpp`, `display/screens/` | คิวเป็นเจ้าของสำเนา แต่ละหน้าคอมไพล์แยกกัน ใช้ font และ bitmap ร่วมจาก `display/fonts.cpp` และ `display/icons.cpp` |
 
 ### สามเส้นทางที่ควรตามเมื่อเปลี่ยนโค้ด

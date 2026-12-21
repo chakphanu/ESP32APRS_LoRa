@@ -156,6 +156,25 @@ repeated START ผ่าน endpoint ของอุปกรณ์ ส่วน
 ถ้ามีเพียงข้อมูลคงที่กับการถอด register ใช้ไฟล์ตามชื่อรุ่นที่คำนวณได้โดยไม่พึ่ง HAL
 ไม่จำเป็นต้องสร้าง class หรือ task สำหรับทุกอุปกรณ์
 
+### เลือกไฟล์ที่ต้องแก้
+
+ชื่อไฟล์ต่อไปนี้อ้างอิงจาก `src/sensors/`
+
+| เมื่อเปลี่ยน | ไปที่ | ขอบเขต |
+|---|---|---|
+| คำสั่งหรือการแปลงค่าของชิป I2C | `i2c/<รุ่น>.cpp` | ดู [การตรวจ I2C](benchmarks/phase4-i2c-sensors.md) แบ่ง driver ตามชื่อชิป ใช้ instance ตามแหล่งจริง |
+| การอ่าน register ของ M701, M702 หรือ PZEM | `modbus/m701.cpp`, `modbus/m702.cpp`, `modbus/pzem.cpp` | แต่ละรุ่นเลือก block, word order และ scale ส่วน `modbus.cpp` ถือ lease, DE และ ModbusMaster ดู [ผลทดสอบ](benchmarks/phase4-sensor-modbus.md) |
+| การแปลงอุณหภูมิ NTC | `ntc.cpp` | สมการล้วน ใช้จาก `adc.cpp` และ `fan.cpp` ตามวงจรของบอร์ด |
+| การใช้ ADC และควบคุมพัดลม | `adc.cpp`, `fan.cpp` | การรวมช่องตามขาแยกจากการตัดสิน duty และการตั้ง LEDC บน 1W |
+| การอ่านจากบอร์ด | `battery.cpp`, `cpu_temperature.cpp`, `gnss.cpp`, `logic.cpp` | ใช้แหล่งข้อมูลของแต่ละบอร์ด มีเพียงคำประกาศที่แชร์ผ่าน `local_inputs.h` |
+| การนับ pulse | `pulse.cpp` | ตัวนับใน RTC, mux, ISR และการอ่านแล้วล้างอยู่ที่เดียวกัน ดู [ผลเทียบ ISR](benchmarks/phase4-sensor-models.md) |
+| การตัดสินว่าแถวใดรับผล | `binding.cpp` | เลือก mask ก่อนเปิด transaction, driver ลงผลได้เฉพาะแถวที่ ticket อนุญาต |
+| การเริ่มและอ่านผ่าน port | `sensor.cpp` | dispatch, fixed setup, การส่งผลเข้าสู่ core และการแสดงค่าตรวจสอบ |
+| กำหนดเวลาและการเผยแพร่ผล | `worker.cpp`, `core.cpp`, `rows.cpp` | จัดลำดับงานจริงที่ worker ส่งเวลาเข้า core แล้วคำนวณ sample, ค่าเฉลี่ยและ deadline |
+
+`PORT_DS1820` ยังคงพฤติกรรมเดิมเมื่อเปิด OneWire คือคืนสถานะสำเร็จโดยไม่มีการอ่าน
+ยังไม่มี driver ที่ติดต่อ DS1820 จริง จึงไม่สร้างไฟล์ที่มีแต่ตัวแทนว่าง
+
 ## การแยก I2C adapter ใน 4.7a-3.2
 
 เริ่มจาก `src/sensors/i2c/adapter.cpp` ที่ติดต่อกับ worker ผ่าน

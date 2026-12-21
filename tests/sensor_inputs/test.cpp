@@ -1,4 +1,7 @@
 #include "sensor.h"
+#include "../../src/sensors/ntc.h"
+#include "board/analog_pins.h"
+#include <TinyGPS++.h>
 #include "sensors/lifecycle.h"
 #include "config_persistence.h"
 #include "config.h"
@@ -42,7 +45,7 @@ bool settingsAvailable = true;
 bool ioUnderSettings = false;
 void (*io_hook)(const char *, int) = nullptr;
 void (*critical_exit_hook)() = nullptr;
-portMUX_TYPE *pulseHookMux = &pulseMux;
+portMUX_TYPE *pulseHookMux = nullptr;
 void (*interrupts[64])() = {};
 unsigned int editGeneration = 0;
 Configuration reloadConfig{};
@@ -289,6 +292,43 @@ bool workerFor(unsigned long duration) {
 void pulsePin(int pin, int number) {
     if (!interrupts[pin]) return;
     for (int i = 0; i < number; ++i) interrupts[pin]();
+}
+// Inspect both channels through the real adapter after the worker has
+// stopped. The terminal reads consume any remaining pulses, so use
+// isolated rows and leave the worker measurements untouched.
+bool countersDrained() {
+    using namespace fw::sensor;
+    SensorInputs inputs{};
+    SensorData rows[SENSOR_NUMBER]{};
+    SensorCore core(rows);
+    const uint32_t now = millis();
+    if (!core.start(now) || !core.fixedSetupComplete(now) ||
+        core.acceptInputs(3, true, false, 0, 0, now) != InputsOutcome::BeginInit)
+        return false;
+    for (int i = 0; i < 2; ++i) {
+        auto &row = inputs.sensor[i];
+        row.enable = true;
+        row.port = i == 0 ? PORT_CNT_0 : PORT_CNT_1;
+        row.address = 8 + i;
+        row.type = SENSOR_RAIN;
+        row.samplerate = 1;
+        row.averagerate = 60;
+        row.eqns[1] = 1;
+        Ticket init;
+        if (!core.issueInit(i, now, init) ||
+            !core.finishInit(init, InitOutcome::Attempted, now)) return false;
+    }
+    if (!core.completeInit(now)) return false;
+    critical_exit_hook = nullptr;
+    for (int i = 0; i < 2; ++i) {
+        Ticket ticket;
+        if (!core.issueRead(i, now + 1, measurementTargets(inputs, i), now, ticket))
+            return false;
+        const Reading reading(inputs, core, ticket);
+        if (!readDevice(reading) || !core.finishRead(ticket, 1, true, now) ||
+            !rows[i].visable || rows[i].sample != 0) return false;
+    }
+    return true;
 }
 bool sameRuntime(const SensorData &a, const SensorData &b) {
     return a.visable == b.visable && a.sample == b.sample &&
@@ -2774,7 +2814,7 @@ int main(int argc, char **argv) {
         updateRainAccumulator(weather.rain, 1700000011);
         ok = stopped && mutationSucceeded && stage == 2 && recordedFirst && sen[0].visable &&
             sen[0].sample == 12 && sen[0].average == 12 && weather.rain == 12 &&
-            weather.rain24hr == 12 && weather.rainmidnight == 12 && cnt0 == 0 && cnt1 == 0;
+            weather.rain24hr == 12 && weather.rainmidnight == 12 && countersDrained();
     } else if (test == "rain_cal_ch0" || test == "rain_cal_ch1") {
         static int pin = test == "rain_cal_ch0" ? 8 : 9;
         setupRow(0, pin == 8 ? PORT_CNT_0 : PORT_CNT_1, pin, 1);
@@ -2804,7 +2844,7 @@ int main(int argc, char **argv) {
             atBoundary[0].sample == 6 && atBoundary[0].average == 6 &&
             atBoundary[0].timeTick == atBoundary[0].timeSample + 1000 &&
             sen[0].visable && sen[0].sample == 12 && sen[0].average == 12 &&
-            cnt0 == 0 && cnt1 == 0;
+            countersDrained();
     } else if (test == "rain_a_ch0" || test == "rain_a_ch1" || test == "rain_post_same") {
         static int pin = test == "rain_a_ch1" ? 9 : 8;
         static bool postSame = test == "rain_post_same";
@@ -2843,7 +2883,7 @@ int main(int argc, char **argv) {
             sen[0].visable && sen[0].sample == 16 && sen[0].average == 16 &&
             (!postSame ? sen[0].timeSample == atBoundary[0].timeTick + 100 :
                          sen[0].timeSample >= atBoundary[0].timeSample + 10000) &&
-            cnt0 == 0 && cnt1 == 0;
+            countersDrained();
     } else if (test == "rain_b_ch0" || test == "rain_b_ch1") {
         static int pin = test == "rain_b_ch0" ? 8 : 9;
         setupRow(0, pin == 8 ? PORT_CNT_0 : PORT_CNT_1, pin, 1);
@@ -2864,7 +2904,7 @@ int main(int argc, char **argv) {
         bool second = workerFor(11800);
         ok = first && retained && second &&
             sen[0].visable && sen[0].sample == 16 && sen[0].average == 16 &&
-            cnt0 == 0 && cnt1 == 0;
+            countersDrained();
     } else {
         return 2;
     }

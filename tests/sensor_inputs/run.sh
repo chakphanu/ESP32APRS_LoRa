@@ -6,7 +6,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 # Exercise the production rain accumulator with the worker's actual samples.
 sed -n '/^WeatherData weather;/,/^float wgArray/p; /^void getSensor(uint32_t type, float /,/^}/p' "$root/src/sensors/weather.cpp" > "$tmp/wx.inc"
-printf '#include "%s/src/sensors/sensor.cpp"\n#include "%s/src/sensors/worker.cpp"\n#include "%s/test.cpp"\n' "$root" "$root" "$PWD" > "$tmp/combined.cpp"
+printf '#include "%s/src/sensors/worker.cpp"\n#include "%s/test.cpp"\n' "$root" "$PWD" > "$tmp/combined.cpp"
 for board in ${SENSOR_BOARDS:-xtensa xtensa_cdc one_watt supreme c3 tracker heltec ht buoy}; do
     case "$board" in
         xtensa) flags="-D__XTENSA__ -DSOC_I2C_NUM=2 -DARDUINO_USB_CDC_ON_BOOT=0" ;;
@@ -21,7 +21,10 @@ for board in ${SENSOR_BOARDS:-xtensa xtensa_cdc one_watt supreme c3 tracker helt
     esac
     echo "BOARD $board"
     "${CXX:-c++}" -std=c++17 -Os $flags -Imock -I../i2c_device/mock -I"$tmp" -I"$root/include" \
-        "$tmp/combined.cpp" "$root/src/sensors/adc.cpp" "$root/src/sensors/modbus.cpp" "$root/src/sensors/modbus/"*.cpp "$root/src/sensors/i2c/"*.cpp \
+        "$tmp/combined.cpp" "$root/src/sensors/sensor.cpp" "$root/src/sensors/adc.cpp" \
+        "$root/src/sensors/battery.cpp" "$root/src/sensors/cpu_temperature.cpp" "$root/src/sensors/gnss.cpp" \
+        "$root/src/sensors/logic.cpp" "$root/src/sensors/fan.cpp" "$root/src/sensors/pulse.cpp" "$root/src/sensors/ntc.cpp" \
+        "$root/src/sensors/modbus.cpp" "$root/src/sensors/modbus/"*.cpp "$root/src/sensors/i2c/"*.cpp \
         "$root/src/sensors/lifecycle.cpp" "$root/src/sensors/core.cpp" "$root/src/sensors/binding.cpp" "$root/src/sensors/rows.cpp" "$root/src/bus/i2c_device.cpp" "$root/src/config/serial_settings.cpp" -o "$tmp/test"
     cases="startup sht_busy_between_probes mcp_busy_after_reset si_ready_reload other_i2c_drivers sht_probe mcp_probe mcp_missing i2c_disabled i2c_unready i2c_init_busy bme_address_group ads_init_fail i2c_nested i2c_pin_conflict i2c_missing ads0 ads0_busy startup_wait_power restart mb_commit mb_disable_de mb_post_response mb_commit_next mb_disable_de_next adc_same_pin adc_cadence adc_same_pin_cadence adc_group_rows adc_max_rows adc_scan_wrap adc_commit adc_post_reset adc_commit_next adc_reload_next mb_control mb_disabled_guard mb_physical mb_rx_only mb_conflict mb_de_conflict mb_invalid mb_invalid_negative mb_profile_edit mb_route_edit mb_nested mb_nested_no_de mb_timeout_loss mb_park mb_slave_ids adc_post_next reset_during_ads mb_aba mb_aba_cycles mb_alternating mb_enable_de mb_de_transport_off mb_de_transport_disable mb_de_transport_enable row_identity row_coeff unit_only post_during_init post_during_init_pulse failed_post_during_init edit_during_init_pulse reload_during_init_pulse writer_during_init_pulse writer_post_during_init unrelated_during_init enable_earlier_row_init warm_due rain_wx_cal_post_ch0 rain_wx_cal_post_ch1 rain_cal_ch0 rain_cal_ch1 name_only unrelated_edit rain_b_ch0 rain_b_ch1 rate_only label_padding settings_contention rain_a_ch0 rain_a_ch1 rain_post_same cold_writer cancel_after_ack completed_transaction_tick empty_read_refresh stale_reading"
     cases="$cases mb_wrong_slave mb_wrong_slave_m701 mb_wrong_slave_pzem mb_address_guards mb_address_guards_disabled mb_query_boundaries mb_source_edit mb_response_values mb_group_retry mb_unsupported_trigger mb_generic_targets"

@@ -23,17 +23,19 @@ inline void portEXIT_CRITICAL_ISR(portMUX_TYPE *mux) { mux->unlock(); }
 #else
 #define portMUX_INITIALIZER_UNLOCKED 0
 using portMUX_TYPE = int;
+extern portMUX_TYPE *pulseHookMux;
 inline void portENTER_CRITICAL(portMUX_TYPE *) {}
-inline void portENTER_CRITICAL_ISR(portMUX_TYPE *) {}
+// In single-threaded worker tests, capture the lock used by the real ISR.
+inline void portENTER_CRITICAL_ISR(portMUX_TYPE *mux) { pulseHookMux = mux; }
 inline void portEXIT_CRITICAL_ISR(portMUX_TYPE *) {}
 #endif
 extern void (*critical_exit_hook)();
-extern portMUX_TYPE *pulseHookMux;
 inline void portEXIT_CRITICAL(portMUX_TYPE *mux) {
 #ifdef SENSOR_TEST_PULSE_LOCK
     mux->unlock();
-#endif
+#else
     if (mux == pulseHookMux && critical_exit_hook) critical_exit_hook();
+#endif
 }
 enum { INPUT, OUTPUT, INPUT_PULLUP, ANALOG, RISING, HIGH, LOW, ADC_11db };
 struct Event {
