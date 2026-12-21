@@ -18,6 +18,7 @@
 #include "app/power_activity.h"
 #include "config_persistence.h"
 #include "sensors/lifecycle.h"
+#include "sensors/monitor.h"
 #include "sensors/fan.h"
 #include "gnss/quality.h"
 #include "config_files.h"
@@ -10653,6 +10654,52 @@ void handle_tlm(AsyncWebServerRequest *request)
 	}
 }
 
+// Release the monitor workspace before the request enters the response path.
+[[gnu::noinline]]
+static void appendSensorMonitor(char *html, char (&temp_buffer)[512])
+{
+	fw::sensor::Monitor monitor;
+	fw::sensor::captureMonitor(monitor);
+	strcat(html,
+	"<table>\n"
+	"<th colspan=\"5\"><span><b>Sensor Monitor</b></span></th>\n");
+	int ax = 0;
+	for (int r = 0; r < 3; r++)
+	{
+		strcat(html, "<tr>\n");
+		for (int c = 0; c < 5; c++)
+		{
+			strcat(html, "<td align=\"center\">\n");
+			if (monitor.labels[ax].enabled)
+			{
+				snprintf(temp_buffer, sizeof(temp_buffer), "<fieldset id=\"SenGrp%d\">\n", ax + 1);
+				strcat(html, temp_buffer);
+			}
+			else
+			{
+				snprintf(temp_buffer, sizeof(temp_buffer), "<fieldset id=\"SenGrp%d\" disabled>\n", ax + 1);
+				strcat(html, temp_buffer);
+			}
+
+			snprintf(temp_buffer, sizeof(temp_buffer), "<legend>SEN#%d-%s</legend>\n", ax + 1, monitor.labels[ax].parm);
+			strcat(html, temp_buffer);
+			if (monitor.sampleValid(ax))
+				snprintf(temp_buffer, sizeof(temp_buffer), "<input id=\"sVal%d\" style=\"text-align:right;\" size=\"5\" type=\"text\" value=\"%.2f\" readonly/> %s\n", ax, monitor.snapshot.value.sample[ax], monitor.labels[ax].unit);
+			else
+				snprintf(temp_buffer, sizeof(temp_buffer), "<input id=\"sVal%d\" style=\"text-align:right;\" size=\"5\" type=\"text\" value=\"--\" readonly/> %s\n", ax, monitor.labels[ax].unit);
+			strcat(html, temp_buffer);
+			strcat(html, "</td>\n");
+			ax++;
+			if (ax >= SENSOR_NUMBER)
+				break;
+		}
+		strcat(html, "</tr>\n");
+		if (ax >= SENSOR_NUMBER)
+			break;
+	}
+	strcat(html, "</table>< /br>\n");
+}
+
 void handle_sensor(AsyncWebServerRequest *request)
 {
 	if (!request->authenticate(config.http_username, config.http_password))
@@ -10897,42 +10944,7 @@ void handle_sensor(AsyncWebServerRequest *request)
 		"</script>\n");
 
 		/************************ Sensor Monitor **************************/
-		// strcat(html, "<form id='formSENSOR' method=\"POST\" action='#' enctype='multipart/form-data'>\n");
-		strcat(html,
-		"<table>\n"
-		"<th colspan=\"5\"><span><b>Sensor Monitor</b></span></th>\n");
-		int ax = 0;
-		for (int r = 0; r < 3; r++)
-		{
-			strcat(html, "<tr>\n");
-			for (int c = 0; c < 5; c++)
-			{
-				strcat(html, "<td align=\"center\">\n");
-				if (config.sensor[ax].enable)
-				{
-					snprintf(temp_buffer, sizeof(temp_buffer), "<fieldset id=\"SenGrp%d\">\n", ax + 1);
-					strcat(html, temp_buffer);
-				}
-				else
-				{
-					snprintf(temp_buffer, sizeof(temp_buffer), "<fieldset id=\"SenGrp%d\" disabled>\n", ax + 1);
-					strcat(html, temp_buffer);
-				}
-
-				snprintf(temp_buffer, sizeof(temp_buffer), "<legend>SEN#%d-%s</legend>\n", ax + 1, config.sensor[ax].parm);
-				strcat(html, temp_buffer);
-				snprintf(temp_buffer, sizeof(temp_buffer), "<input id=\"sVal%d\" style=\"text-align:right;\" size=\"5\" type=\"text\" value=\"%.2f\" readonly/> %s\n", ax, sen[ax].sample, config.sensor[ax].unit);
-				strcat(html, temp_buffer);
-				strcat(html, "</td>\n");
-				ax++;
-				if (ax >= SENSOR_NUMBER)
-					break;
-			}
-			strcat(html, "</tr>\n");
-			if (ax >= SENSOR_NUMBER)
-				break;
-		}
-		strcat(html, "</table>< /br>\n");
+		appendSensorMonitor(html, temp_buffer);
 
 		/************************ Sensor Config Mode **************************/
 		strcat(html,

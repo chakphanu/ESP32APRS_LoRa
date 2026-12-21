@@ -1,6 +1,6 @@
 #if defined OLED || defined ST7735_160x80
 #include "main.h"
-#include "sensor.h"
+#include "sensors/monitor.h"
 #include "../driver.h"
 #include "../fonts.h"
 #include "../ui.h"
@@ -8,7 +8,8 @@
 bool sensorDisp()
 {
 
-    // uint8 wifi = 0, k = 0, l;
+    fw::sensor::Monitor monitor;
+    fw::sensor::captureMonitor(monitor);
     uint k = 0;
     int i;
     // char list[4];
@@ -24,9 +25,9 @@ bool sensorDisp()
     display.setCursor(18, 1);
     display.print("SENSOR");
     display.setTextColor(WHITE);
-    for (i = 0; i < 10; i++)
+    for (i = 0; i < SENSOR_NUMBER; i++)
     {
-        if (config.sensor[i].enable)
+        if (monitor.labels[i].enabled || (!monitor.labelsAvailable && i == 0))
         {
             y = 12 + (k * 9);
             if (++k > 5)
@@ -34,8 +35,10 @@ bool sensorDisp()
             display.setTextColor(WHITE);
             display.setCursor(0, y);
             display.printf("%i:", i + 1);
-            // display.print(String(config.sensor[i].parm).substring(0, 12));
-            str = String(sen[i].sample, 2) + String(config.sensor[i].unit);
+            if (monitor.sampleValid(i))
+                str = String(monitor.snapshot.value.sample[i], 2) + String(monitor.labels[i].unit);
+            else
+                str = "--";
             x = str.length() * 6;
             display.setCursor(71 - x, y);
             display.print(str);
@@ -56,17 +59,20 @@ bool sensorDisp()
     display.print("7");
     display.setTextColor(WHITE);
 
-    for (i = 0; i < 10; i++)
+    for (i = 0; i < SENSOR_NUMBER; i++)
     {
-        if (config.sensor[i].enable)
+        if (monitor.labels[i].enabled || (!monitor.labelsAvailable && i == 0))
         {
             y = 18 + (k * 9);
             if (++k > 5)
                 break;
             display.setTextColor(WHITE);
             display.setCursor(2, y);
-            display.print(String(config.sensor[i].parm).substring(0, 12));
-            str = String(sen[i].sample, 2) + String(config.sensor[i].unit);
+            display.print(String(monitor.labels[i].parm).substring(0, 12));
+            if (monitor.sampleValid(i))
+                str = String(monitor.snapshot.value.sample[i], 2) + String(monitor.labels[i].unit);
+            else
+                str = "--";
             x = str.length() * 6;
             display.setCursor(126 - x, y);
             display.print(str);
@@ -89,17 +95,20 @@ bool sensorDisp()
     display.print("7");
     display.setTextColor(WHITE);
 
-    for (i = 0; i < 10; i++)
+    for (i = 0; i < SENSOR_NUMBER; i++)
     {
-        if (config.sensor[i].enable)
+        if (monitor.labels[i].enabled || (!monitor.labelsAvailable && i == 0))
         {
             y = 18 + (k * 9);
             if (++k > 6)
                 break;
             display.setTextColor(WHITE);
             display.setCursor(2, y);
-            display.print(String(config.sensor[i].parm).substring(0, 15));
-            str = String(sen[i].sample, 2) + String(config.sensor[i].unit);
+            display.print(String(monitor.labels[i].parm).substring(0, 15));
+            if (monitor.sampleValid(i))
+                str = String(monitor.snapshot.value.sample[i], 2) + String(monitor.labels[i].unit);
+            else
+                str = "--";
             x = str.length() * 6;
             display.setCursor(158 - x, y);
             display.print(str);
