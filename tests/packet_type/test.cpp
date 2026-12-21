@@ -124,6 +124,12 @@ int main()
     checkReuse("}W1AW>APRS:!4903.50N/07201.75W_c180s005g010t050",
                FILTER_THIRDPARTY | positionWx,
                "}W1AW>APRS:!4903.50N/07201.75W", FILTER_THIRDPARTY | FILTER_POSITION);
+    checkReuse("}W1AW>APRS,TCPIP,W2AW*::W2AW     :PARM.RxTraffic",
+               FILTER_THIRDPARTY | FILTER_TELEMETRY,
+               "}W1AW>APRS,TCPIP,W2AW*::W2AW     :Hi", FILTER_THIRDPARTY | FILTER_MESSAGE);
+    checkReuse("}W1AW>APRS,TCPIP,W2AW*:;HOME     *201208z4903.50N/07201.75W_c180s005g010t050",
+               FILTER_THIRDPARTY | objectWx,
+               "}W1AW>APRS,TCPIP,W2AW*:;HOME     *201208z/5L!!<*e7", FILTER_THIRDPARTY | FILTER_OBJECT);
 
     // Complete APRS information fields and the established firmware flags.
     const struct
@@ -170,6 +176,17 @@ int main()
          FILTER_THIRDPARTY | FILTER_TELEMETRY},
         {"}W1AW>APRS:}W2AW>APRS:=/5L!!<*e7_7P[g005t077",
          FILTER_THIRDPARTY | positionWx},
+        // APRS-IS downlink fields include the original source and path.
+        {"}W1AW-9>APRS,TCPIP,W2AW*:>Portable station", FILTER_THIRDPARTY | FILTER_STATUS},
+        {"}W1AW-9>APRS,TCPIP,W2AW*::W2AW     :Hi", FILTER_THIRDPARTY | FILTER_MESSAGE},
+        {"}W1AW-9>APRS,TCPIP,W2AW*:!4903.50N/07201.75W>", FILTER_THIRDPARTY | FILTER_POSITION},
+        {"}W1AW-9>APRS,TCPIP,W2AW*:T#001,042,000,000,000,000,00000000",
+         FILTER_THIRDPARTY | FILTER_TELEMETRY},
+        {"}W1AW-9>APRS,TCPIP,W2AW*:;HOME     *201208z4903.50N/07201.75W_",
+         FILTER_THIRDPARTY | objectWx},
+        {"}W1AW>APRS", FILTER_THIRDPARTY},
+        {"}W1AW>APRS:", FILTER_THIRDPARTY},
+        {"}W1AW>APRS:Invalid", FILTER_THIRDPARTY},
         {"#Peet Bros", FILTER_WX},
         {"*Peet Bros", FILTER_WX},
         {"Invalid", 0},
@@ -189,6 +206,11 @@ int main()
     checkBoth(std::string("\0!rgPt", 6), 0);
     checkBoth(std::string("}W1AW\0>APRS:!rgPt", 17), FILTER_THIRDPARTY);
     checkBoth(std::string("}W1AW>APRS:\0!rgPt", 17), FILTER_THIRDPARTY);
+    // The length-aware receive path (including KISS) still stops at NUL.
+    checkBoth("}W1AW-9>APRS,TCPIP,W2AW*:" + std::string("!rg\0Pt", 6),
+              FILTER_THIRDPARTY | FILTER_POSITION);
+    checkBoth("}W1AW-9>APRS,TCPIP,W2AW*:" + std::string("\0>Portable station", 18),
+              FILTER_THIRDPARTY);
 
     for (const char *prefix : {"PARM", "UNIT", "EQNS", "BITS"})
     {

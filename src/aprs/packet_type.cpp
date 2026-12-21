@@ -38,11 +38,23 @@ uint16_t pkgType(const char *raw, size_t length) noexcept
 {
     uint16_t type = 0;
 
-    if (*raw == 0)
-        return 0;
+    // Retain the outer flag while advancing to the inner information field.
+    // Searching for the separator stops at NUL in both overloads.
+    while (*raw == '}')
+    {
+        type |= FILTER_THIRDPARTY;
+        const char *payload = strchr(raw, ':');
+        if (payload == NULL)
+            return type;
+
+        ++payload;
+        if (length != unknownLength)
+            length -= payload - raw;
+        raw = payload;
+    }
 
     const char packettype = raw[0];
-    const char *body = &raw[1];
+    const char *body = raw + 1;
 
     switch (packettype)
     {
@@ -112,17 +124,6 @@ uint16_t pkgType(const char *raw, size_t length) noexcept
     case ')':
         type |= FILTER_ITEM;
         break;
-    case '}':
-    {
-        type |= FILTER_THIRDPARTY;
-        const char *ptr = strchr(raw, ':');
-        if (ptr != NULL)
-        {
-            ptr++;
-            type |= pkgType(ptr, length == unknownLength ? unknownLength : length - (ptr - raw));
-        }
-        break;
-    }
     case 'T':
         type |= FILTER_TELEMETRY;
         break;
@@ -132,7 +133,6 @@ uint16_t pkgType(const char *raw, size_t length) noexcept
         type |= FILTER_WX;
         break;
     default:
-        type = 0;
         break;
     }
     return type;
