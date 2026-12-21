@@ -10,67 +10,178 @@
 
 #include "ads1115.h"
 #include <Arduino.h>
-#include <Adafruit_ADS1X15.h>
-#include <new>
 
 namespace fw::sensor::ads1115 {
 namespace {
 
-using fw::bus::I2cVendorLease;
+using fw::bus::I2cTransaction;
 
-Adafruit_ADS1115 *ads = nullptr;
-I2cSensorBinding binding;
+enum class Register : uint8_t {
+    Conversion = 0x00,
+    Config = 0x01,
+    LowThreshold = 0x02,
+    HighThreshold = 0x03
+};
 
-bool readSample(const Reading &reading, Adafruit_ADS1115 &node, int idx)
+constexpr uint16_t readyBit = 0x8000;
+constexpr uint32_t conversionTimeoutMs = 20;
+constexpr unsigned maxPolls = conversionTimeoutMs + 1;
+struct DeviceState {
+    uint32_t generation = 0;
+    bool idleVerified = false;
+};
+DeviceState devices[SOC_I2C_NUM]{};
+
+struct Gain {
+    uint16_t pgaBits;
+    float fullScaleV;
+};
+
+constexpr Gain gainFor(int controller)
 {
-    int16_t adc=0;
-    uint8_t port = reading.inputs.sensor[idx].address;
-    adc = node.readADC_SingleEnded(port);
-    if(adc>0){
-        if (reading.inputs.sensor[idx].type == SENSOR_VOLTAGE)
-        {
-            reading.sample(idx, node.computeVolts(adc)); // Voltage
-        }else{
-            reading.sample(idx, (double)adc); //update sensor value
-        }
-        return true;
-    }
+    // Wire0 uses GAIN_TWO, Wire1 uses GAIN_ONE.
+    return controller == 0 ? Gain{0x0400, 2.048f} : Gain{0x0200, 4.096f};
+}
 
+bool validController(int controller)
+{
+    return controller >= 0 && controller < SOC_I2C_NUM;
+}
+
+bool validSource(I2cSensorSource source)
+{
+    return validController(source.controller) && source.driver == I2cDriver::Ads &&
+           source.address == ads1115Address(source.controller);
+}
+
+InitOutcome ensureReady(I2cTransaction &transaction, DeviceState &device)
+{
+    const uint32_t current = transaction.generation();
+    if (!transaction || !current)
+        return InitOutcome::Attempted;
+    if (device.generation == current)
+        return InitOutcome::Succeeded;
+    device = {};
+    if (!transaction.probe())
+        return InitOutcome::Failed;
+    device.generation = current;
+    return InitOutcome::Succeeded;
+}
+
+bool writeRegister(I2cTransaction &transaction, Register reg, uint16_t value)
+{
+    const uint8_t command[] = {uint8_t(reg), uint8_t(uint32_t(value) >> 8), uint8_t(value)};
+    return transaction.send(command, sizeof(command));
+}
+
+bool readRegister(I2cTransaction &transaction, Register reg, uint16_t &value)
+{
+    const uint8_t pointer = uint8_t(reg);
+    uint8_t data[2];
+    // Preserve a STOP between the register pointer and the read.
+    if (!transaction.send(&pointer, 1) || !transaction.receive(data, sizeof(data)))
+        return false;
+    value = (uint32_t(data[0]) << 8) | data[1];
+    return true;
+}
+
+bool waitReady(I2cTransaction &transaction, uint32_t start)
+{
+    // Always attempt the first status read. Bound busy polling by elapsed
+    // time and by the number of attempts, even if the clock stalls.
+    for (unsigned poll = 0; poll < maxPolls; ++poll) {
+        if (poll != 0 && uint32_t(millis()) - start >= conversionTimeoutMs)
+            break;
+        uint16_t status;
+        if (!readRegister(transaction, Register::Config, status))
+            return false;
+        if (status & readyBit)
+            return true;
+        if (uint32_t(millis()) - start >= conversionTimeoutMs || poll + 1 == maxPolls)
+            break;
+        delay(1);
+    }
     return false;
+}
+
+bool readConversion(I2cTransaction &transaction, Gain gain, uint8_t channel, uint16_t &raw)
+{
+    // Single-ended MUX, single-shot mode, 128 SPS, ALERT/RDY mode.
+    const uint16_t config = 0xc180 | gain.pgaBits | (uint32_t(channel) << 12);
+    if (!writeRegister(transaction, Register::Config, config))
+        return false;
+    const uint32_t start = millis();
+    return writeRegister(transaction, Register::HighThreshold, 0x8000) &&
+           writeRegister(transaction, Register::LowThreshold, 0x0000) &&
+           waitReady(transaction, start) &&
+           readRegister(transaction, Register::Conversion, raw);
+}
+
+int32_t decodeCounts(uint16_t raw)
+{
+    return raw & 0x8000 ? int32_t(raw) - 65536 : int32_t(raw);
+}
+
+float computeVolts(int32_t counts, Gain gain)
+{
+    return counts * (gain.fullScaleV / 32768.0f);
 }
 
 } // namespace
 
 InitOutcome initialize(const SensorInputs &inputs, I2cSensorSource source)
 {
-    if (binding.occupied())
+    if (!validSource(source))
         return InitOutcome::Attempted;
-    I2cVendorLease lease(source.device(inputs), sensorI2cTimeoutMs);
-    if (!lease)
-        return InitOutcome::Attempted;
-    ads = new (std::nothrow) Adafruit_ADS1115();
-    if (!ads) return InitOutcome::Attempted;
-    binding.bind(source);
-    binding.ready = ads->begin(lease.address(), lease.wire());
-    ads->setGain(source.controller == 0 ? GAIN_TWO : GAIN_ONE);
-    if (!binding.ready)
+    I2cTransaction transaction(source.device(inputs), sensorI2cTimeoutMs);
+    const auto outcome = ensureReady(transaction, devices[source.controller]);
+    if (outcome == InitOutcome::Failed)
         log_d("Could not initialize I2C sensor on controller %d at 0x%02x",
               source.controller, source.address);
-    return binding.ready ? InitOutcome::Succeeded : InitOutcome::Failed;
+    return outcome;
 }
 
 bool read(const Reading &reading, I2cSensorSource source)
 {
-    if (!binding.occupied())
+    if (!validSource(source))
         return false;
-    if (!binding.matches(source))
+    const int idx = reading.trigger();
+    const uint8_t channel = reading.inputs.sensor[idx].address;
+    if (channel > 3)
         return false;
-    if (!binding.ready)
+
+    const Gain gain = gainFor(source.controller);
+    uint16_t raw;
+    {
+        I2cTransaction transaction(source.device(reading.inputs), sensorI2cTimeoutMs);
+        auto &device = devices[source.controller];
+        if (ensureReady(transaction, device) != InitOutcome::Succeeded)
+            return false;
+        // An OS write during an active conversion cannot start a new one.
+        // After probing or a failed transfer, wait for idle before selecting
+        // the new channel. Never publish a conversion from a prior request.
+        if ((!device.idleVerified && !waitReady(transaction, millis())) ||
+            !readConversion(transaction, gain, channel, raw)) {
+            device = {};
+            return false;
+        }
+        device.idleVerified = true;
+    }
+
+    const int32_t counts = decodeCounts(raw);
+    if (counts <= 0)
         return false;
-    I2cVendorLease lease(source.device(reading.inputs), sensorI2cTimeoutMs);
-    if (!lease)
-        return false;
-    return readSample(reading, *ads, reading.trigger());
+    if (reading.inputs.sensor[idx].type == SENSOR_VOLTAGE)
+        reading.sample(idx, computeVolts(counts, gain));
+    else
+        reading.sample(idx, double(counts));
+    return true;
+}
+
+void invalidate(int controller)
+{
+    if (validController(controller))
+        devices[controller] = {};
 }
 
 } // namespace fw::sensor::ads1115

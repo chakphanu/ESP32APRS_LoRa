@@ -246,35 +246,6 @@ struct MCP342x {
         return 0;
     }
 };
-enum adsGain_t { GAIN_ONE, GAIN_TWO };
-extern bool ads_present[2];
-struct Adafruit_ADS1115 {
-    TwoWire *wire = nullptr;
-    bool ready = false;
-    adsGain_t gain = GAIN_ONE;
-    Adafruit_ADS1115() { events.push_back({"ads.new", -1, 0, false, millis()}); }
-    ~Adafruit_ADS1115() { events.push_back({"ads.delete", -1, 0, false, millis()}); }
-    bool begin(uint8_t addr = 0x48, TwoWire *w = &Wire) {
-        wire = w;
-        events.push_back({"ads.begin", wire->bus, addr, wire->mutex.held, millis()});
-        ioPoint("ads.begin", wire->bus);
-        ready = ads_present[wire->bus] && addr == 0x48;
-        return ready;
-    }
-    void setGain(adsGain_t value) {
-        gain = value;
-        events.push_back({"ads.gain", wire->bus, value, wire->mutex.held, millis()});
-    }
-    int16_t readADC_SingleEnded(uint8_t ch) {
-        events.push_back({ready ? "ads.read" : "ads.unready", wire->bus,
-                          ch, wire->mutex.held, millis()});
-        ioPoint("ads.read", ch);
-        return ready && ch <= 3 ? 16000 : 0;
-    }
-    float computeVolts(int16_t counts) {
-        return counts * (gain == GAIN_TWO ? 2.048f : 4.096f) / 32768;
-    }
-};
 struct ModbusMaster {
     static constexpr int ku8MBSuccess = 0;
     uint8_t result = ku8MBSuccess;

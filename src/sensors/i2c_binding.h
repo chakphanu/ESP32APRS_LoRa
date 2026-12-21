@@ -7,6 +7,10 @@ namespace fw::sensor {
 
 inline constexpr uint32_t sensorI2cTimeoutMs = 500;
 inline constexpr uint8_t aht20Address = 0x38;
+inline constexpr uint8_t ads1115Address(int controller)
+{
+    return controller == 0 ? 0x48 : 0x72;
+}
 
 enum class I2cDriver : uint8_t {
     Bme, Bmp, Si, Ccs, Ina, Sht, Aht, Mcp, Ads, Count
@@ -51,10 +55,8 @@ inline I2cSensorSource i2cSensorSource(const SensorInfo &row)
         return {I2cDriver::Aht, controller, aht20Address};
     case PORT_MCP342x_I2C0:
         return {I2cDriver::Mcp, 0, 0x68};
-    case PORT_ADS1115_I2C0:
-        return {I2cDriver::Ads, 0, 0x48};
-    case PORT_ADS1115_I2C1:
-        return {I2cDriver::Ads, 1, 0x72};
+    case PORT_ADS1115_I2C0: case PORT_ADS1115_I2C1:
+        return {I2cDriver::Ads, controller, ads1115Address(controller)};
     default:
         return {};
     }

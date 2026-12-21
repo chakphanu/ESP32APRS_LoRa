@@ -12,6 +12,7 @@
 #include "board/power_state.h"
 #include "drivers.h"
 #include "models/commands.h"
+#include "models/ads1115.h"
 #include <esp32-hal-i2c.h>
 #include <algorithm>
 #include <cstdio>
@@ -27,7 +28,7 @@ void (*delay_hook)() = nullptr;
 Semaphore lock0{0}, lock1{1};
 SemaphoreHandle_t testMutex0 = &lock0, testMutex1 = &lock1;
 TwoWire Wire{0, lock0}, Wire1{1, lock1};
-bool pwr_status = true, ads_present[2] = {true, true};
+bool pwr_status = true;
 bool mcpPresent = true, ccsError = false, inaError = false;
 float VBat = 0, TempNTC = 0;
 
@@ -1576,12 +1577,20 @@ int main(int argc, char **argv) {
             count("bme.begin", 0, 0x77) == 1 && count("bme.read", 0, 0x76) == 1 &&
             count("bme.read", 0, 0x77) == 1 && unlocked("bme.read") == 0 &&
             addressedMock.live == 2 && addressedMock.allocations[0] == 2;
+    } else if (test == "ads_channels" || test == "ads_faults" || test == "ads_numeric" ||
+               test == "ads_poll" || test == "ads_poll_wrap" || test == "ads_generation" ||
+               test == "ads_reactivate" || test == "ads_dual_init" || test == "ads_removed" ||
+               test == "ads_adjacent" || test == "ads_adjacent_stuck") {
+        ok = sensor_test::testAds(test);
     } else if (test == "ads_init_fail") {
-        ads_present[0] = false;
+        sensor_test::adsMock[0].present = false;
         setupRow(0, PORT_ADS1115_I2C0, 1, 1);
         initialize(true);
-        ok = !sampleRow(0) && !sen[0].visable && count("ads.begin", 0) == 1 &&
-            count("ads.unready", 0) == 0;
+        ok = !sampleRow(0) && !sen[0].visable && count("ads.begin", 0) == 2 && count("ads.read", 0) == 0 &&
+            count("ads.send", 0) == 0;
+        sensor_test::adsMock[0].present = true;
+        ok &= sampleRow(0) && sen[0].visable && count("ads.begin", 0) == 3 &&
+            count("ads.read", 0, 1) == 1;
     } else if (test == "i2c_nested") {
         setupRow(0, PORT_SI7021_I2C0, 0, 1);
         config.sensor[0].type = SENSOR_TEMPERATURE;
@@ -1606,7 +1615,7 @@ int main(int argc, char **argv) {
         setupRow(0, PORT_ADS1115_I2C0, 3, 1);
         initialize(true);
         bool sampled = sampleRow(0);
-        ok = count("ads.begin", 0, 0x48) == 1 && count("ads.gain", 0, GAIN_TWO) == 1 &&
+        ok = count("ads.begin", 0, 0x48) == 1 && count("ads.config", 0, 0xf580) == 1 &&
             count("ads.read", 0, 3) == 1 && sampled && sen[0].visable;
     } else if (test == "ads0_busy") {
         setupRow(0, PORT_ADS1115_I2C0, 3, 1);
@@ -1616,7 +1625,7 @@ int main(int argc, char **argv) {
         lock0.available = true;
         bool sampled = sampleRow(0);
         ok = refused && sampled && count("ads.read", 0, 3) == 1 &&
-            count("take", 0, 500) == 3;
+            count("ads.begin", 0, 0x48) == 1 && count("take", 0, 500) == 3;
     } else if (test == "startup") {
         setupRow(0, PORT_ADS1115_I2C0, 1, 1);
         bool stopped = workerFor(1300);
@@ -1639,7 +1648,7 @@ int main(int argc, char **argv) {
         setupRow(0, PORT_ADS1115_I2C0, 1, 1);
         bool first = workerFor(1300);
         bool second = workerFor(1300);
-        ok = first && second && count("ads.new") == 1 &&
+        ok = first && second && count("ads.begin", 0) == 2 &&
             count("wire.begin") == 0 &&
             sen[0].timeTick == 12400;
         std::printf("timeTick=%lu\n", sen[0].timeTick);
@@ -2607,7 +2616,7 @@ int main(int argc, char **argv) {
             sen[0].timeTick > 11100 && sen[1].timeTick == sen[0].timeTick &&
             !sen[0].visable && !sen[1].visable;
     } else if (test == "post_during_init_pulse" || test == "failed_post_during_init") {
-        ads_present[0] = test != "failed_post_during_init";
+        sensor_test::adsMock[0].present = test != "failed_post_during_init";
         setupRow(0, PORT_ADS1115_I2C0, 1, 1);
         setupRow(1, PORT_CNT_0, 8, 1);
         config.sensor[1].type = SENSOR_RAIN;
@@ -2628,8 +2637,10 @@ int main(int argc, char **argv) {
         };
         bool stopped = workerFor(11800);
         ok = stopped && mutationSucceeded && count("attachInterrupt", 8) == 0 &&
-            count("ads.new") == 1 && count("ads.begin", 0) == 1 &&
-            count("attachInterrupt", 10) == 1 && sen[1].visable && sen[1].sample == 2;
+            count("ads.begin", 0) == (test == "failed_post_during_init" ? 3 : 1) &&
+            count("attachInterrupt", 10) == 1 && sen[1].visable && sen[1].sample == 2 &&
+            sen[0].visable == (test != "failed_post_during_init") &&
+            count("ads.read", 0) == (test != "failed_post_during_init");
     } else if (test == "post_during_init_si") {
         setupRow(0, PORT_ADS1115_I2C0, 1, 1);
         setupRow(1, PORT_SI7021_I2C0, 0x40, 1);
@@ -2696,7 +2707,7 @@ int main(int argc, char **argv) {
         };
         bool stopped = workerFor(11800);
         ok = stopped && mutationSucceeded && !ioUnderSettings && !writer && (!hold || released) &&
-            count("ads.new") == 1 && count("ads.begin", 0) == 1 && sen[1].visable &&
+            count("ads.begin", 0) == 1 && sen[1].visable &&
             count("attachInterrupt", 8) == int(unrelated) && count("attachInterrupt", 10) == int(!unrelated) &&
             sen[1].sample == (unrelated ? 3 : 2);
         if (hold) {
@@ -2728,7 +2739,7 @@ int main(int argc, char **argv) {
             }
         };
         bool stopped = workerFor(11800);
-        ok = stopped && mutationSucceeded && !ioUnderSettings && count("ads.new") == 1 &&
+        ok = stopped && mutationSucceeded && !ioUnderSettings && count("ads.begin", 0) == 1 &&
             count("si.begin", 0) == 0 && count("si.begin", 1) == 1 &&
             count("si.read", 0) == 0 && count("si.read", 1) == 1 &&
             unlocked("si.begin") == 0 && unlocked("si.read") == 0 &&
@@ -2750,9 +2761,21 @@ int main(int argc, char **argv) {
             if (millis() == 1800) pulsePin(8, 3);
         };
         bool stopped = workerFor(11800);
-        ok = stopped && mutationSucceeded && !ioUnderSettings && count("ads.new") == 1 &&
-            count("ads.begin", 0) == 1 && count("attachInterrupt", 8) == 1 &&
+        ok = stopped && mutationSucceeded && !ioUnderSettings && count("ads.begin", 0) == 1 && count("attachInterrupt", 8) == 1 &&
             sen[0].visable && sen[0].sample == 3;
+    } else if (test == "ads_wake") {
+        setupRow(0, PORT_ADS1115_I2C0, 1, 1);
+        delay_hook = [] {
+            if (millis() == 10800) mutationSucceeded = fw::sensor::requestPark();
+            if (millis() == 11500 && fw::sensor::parked()) {
+                sensorInvalidate();
+                fw::sensor::wake();
+            }
+        };
+        const bool stopped = workerFor(11800);
+        ok = stopped && mutationSucceeded && count("ads.begin", 0, 0x48) == 2 &&
+            count("ads.preflight", 0) == 1 && count("ads.read", 0, 1) == 1 && sen[0].visable &&
+            sen[0].timeSample == 11500 && sen[0].timeTick == 12500;
     } else if (test == "warm_due") {
         setupRow(0, PORT_ADC, 4, 1);
         delay_hook = [] {
