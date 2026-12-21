@@ -18,6 +18,7 @@ using fw::gnss::capturePosition;
 using fw::gnss::copyLatest;
 using fw::gnss::fixQuality;
 using fw::gnss::initializePositions;
+using fw::gnss::refreshPositionAge;
 using fw::gnss::updatePosition;
 using fw::position::PositionData;
 using fw::position::PositionSnapshot;
@@ -229,6 +230,9 @@ void checkConcurrentSnapshots()
 {
     const auto a = gga("GP", 8, "0.90");
     const auto b = sentence("GNGGA,123520,1350.000,S,10030.000,W,1,14,34.56,123.4,M,46.9,M,,");
+    // Both frames are GGA. Let the last RMC's speed and course age out first,
+    // so every publication below carries the same motionValid bit.
+    nowMs += fw::gnss::kFixMaxAgeMs + 1;
     const auto first = checkPublication(a, true, {8, 90});
     const auto second = checkPublication(b, true, {14, 3456});
     const auto third = checkPublication(a, true, {8, 90});
@@ -395,6 +399,114 @@ void checkRmcOnlyReceiver()
     std::puts("RMC-only receiver validity passed");
 }
 
+// Feed one frame to a parser without advancing the clock per byte.
+unsigned feed(TinyGPSPlus &parser, const std::string &frame)
+{
+    unsigned accepted = 0;
+    for (char c : frame)
+        if (parser.encode(c))
+        {
+            ++accepted;
+            updatePosition(parser);
+        }
+    return accepted;
+}
+
+void checkFixAge()
+{
+    constexpr uint32_t maxAge = fw::gnss::kFixMaxAgeMs;
+    static_assert(maxAge == 10000);
+    TinyGPSPlus rx;
+    const auto fixGga = sentence("GPGGA,123600,1350.000,S,10030.000,W,1,09,0.80,12.5,M,46.9,M,,");
+    const auto fixRmc = sentence("GPRMC,123600,A,1350.000,S,10030.000,W,10.00,90.00,221226,,,A");
+    const auto lostGga = sentence("GPGGA,123601,,,,,0,03,9.99,,,,,,");
+    const auto lostRmc = sentence("GPRMC,123601,V,,,,,,,221226,,,N");
+    fw::position::LocationCursor cursor;
+
+    // 1. Fix with everything current.
+    assert(feed(rx, fixGga) == 1 && feed(rx, fixRmc) == 1);
+    auto value = latest().value;
+    assert(value.valid && value.altitudeValid && value.qualityValid && value.motionValid);
+    assert(cursor.advance(ReadStatus::Ok, value));
+    const uint32_t fixSeq = value.locationSeq;
+    const unsigned long committed = nowMs;
+
+    // 2. Signal lost while the receiver keeps talking: no-fix GGA and RMC V
+    // every second. The fix stays current up to the limit, then ages out.
+    for (uint32_t elapsed = 1000; elapsed <= maxAge + 2000; elapsed += 1000)
+    {
+        nowMs = committed + elapsed;
+        assert(feed(rx, lostGga) == 1 && feed(rx, lostRmc) == 1);
+        value = latest().value;
+        const bool current = elapsed <= maxAge;
+        assert(value.valid == current && value.altitudeValid == current);
+        assert(value.motionValid == current);
+        // A no-fix GGA still reports satellites and HDOP.
+        assert(value.qualityValid && value.quality.satellites == 3);
+        assert(value.timeValid && value.dateValid && value.locationSeq == fixSeq);
+        assert(!cursor.advance(ReadStatus::Ok, value));
+        // The last fix stays in the value fields for diagnostics only.
+        assert(value.latitude < -13.83 && value.latitude > -13.84);
+    }
+
+    // 3. Re-acquire: one new commit makes the fix current again and the
+    // BUOY cursor fires once for it.
+    nowMs += 1000;
+    assert(feed(rx, fixGga) == 1 && feed(rx, fixRmc) == 1);
+    value = latest().value;
+    assert(value.valid && value.altitudeValid && value.qualityValid && value.motionValid);
+    assert(value.locationSeq == fixSeq + 2);
+    assert(cursor.advance(ReadStatus::Ok, value) && !cursor.advance(ReadStatus::Ok, value));
+
+    // 4. The receiver goes silent: no sentence at all. Only the task-loop
+    // refresh can age the publication.
+    const auto silentFrom = latest();
+    const unsigned long lastCommit = nowMs;
+    nowMs = lastCommit + maxAge;
+    refreshPositionAge(rx);
+    assert(latest().revision == silentFrom.revision);
+    nowMs = lastCommit + maxAge + 1;
+    refreshPositionAge(rx);
+    const auto silent = latest();
+    assert(silent.revision == silentFrom.revision + 1 && silent.publishedMs == nowMs);
+    assert(!silent.value.valid && !silent.value.altitudeValid);
+    assert(!silent.value.qualityValid && !silent.value.motionValid);
+    assert(silent.value.timeValid && silent.value.locationSeq == silentFrom.value.locationSeq);
+    assert(!cursor.advance(ReadStatus::Ok, silent.value));
+    // Repeated passes publish nothing new.
+    for (int pass = 0; pass < 100; ++pass)
+    {
+        nowMs += 10;
+        refreshPositionAge(rx);
+    }
+    assert(latest().revision == silent.revision);
+
+    // 5. A re-acquire whose publish times out is retried by the refresh.
+    std::atomic<bool> held{false};
+    std::atomic<bool> release{false};
+    std::thread holder([&] {
+        assert(xSemaphoreTake(mock::positionMutex, portMAX_DELAY) == pdTRUE);
+        held = true;
+        while (!release.load())
+            std::this_thread::yield();
+        assert(xSemaphoreGive(mock::positionMutex) == pdTRUE);
+    });
+    while (!held.load())
+        std::this_thread::yield();
+    nowMs += 1000;
+    assert(feed(rx, fixGga) == 1);
+    release = true;
+    holder.join();
+    assert(latest().revision == silent.revision && !latest().value.valid);
+    refreshPositionAge(rx);
+    value = latest().value;
+    assert(latest().revision == silent.revision + 1 && value.valid && value.qualityValid);
+    // The RMC speed and course are older than the limit: still not current.
+    assert(!value.motionValid);
+    assert(cursor.advance(ReadStatus::Ok, value));
+    std::puts("Fix age: lost signal, silent receiver, re-acquire and retry passed");
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -484,5 +596,6 @@ int main(int argc, char **argv)
     checkConcurrentSnapshots();
     checkParserReset();
     checkRmcOnlyReceiver();
+    checkFixAge();
     std::puts("GNSS position and quality checks passed");
 }

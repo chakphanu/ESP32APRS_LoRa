@@ -378,6 +378,10 @@ void taskGPS(void *pvParameters)
                 }
             }
         }
+
+        // Age the published fix even when no sentence arrives: a silent
+        // receiver, a disabled channel or a lost TCP stream.
+        fw::gnss::refreshPositionAge(gps);
     }
 }
 

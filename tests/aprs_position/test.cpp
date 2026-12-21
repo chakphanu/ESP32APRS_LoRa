@@ -558,12 +558,21 @@ static bool sameWire(const WireResult &a, const WireResult &b)
 }
 
 // The SAT/HDOP and speed/course bits are for display only: APRS output,
-// logs and SmartBeacon state do not depend on them.
+// logs and SmartBeacon state do not depend on them. An aged-out fix is
+// published as valid = false with the receiver values kept, which APRS
+// handles like a lost fix did before the age rule.
 static void validityBitsKeepWire()
 {
     const auto current = runWire([](auto &fix) { fix.qualityValid = fix.motionValid = true; });
     const auto placeholders = runWire([](auto &fix) { fix.qualityValid = fix.motionValid = false; });
     assert(!current.sent.empty() && sameWire(current, placeholders));
+
+    const auto lost = runWire([](auto &fix) { fix.valid = false; });
+    const auto aged = runWire([](auto &fix) {
+        fix.valid = fix.altitudeValid = fix.qualityValid = fix.motionValid = false;
+    });
+    assert(sameWire(lost, aged));
+    assert(!sameWire(current, aged));
 }
 
 static void coherentReports()

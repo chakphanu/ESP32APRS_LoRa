@@ -204,6 +204,8 @@ void fw::gnss::updatePosition(TinyGPSPlus &parser)
 {
     gpsQuality = {parser.satellites.value(), parser.hdop.value()};
 }
+static unsigned positionAgeRefreshes = 0;
+void fw::gnss::refreshPositionAge(TinyGPSPlus &) { ++positionAgeRefreshes; }
 #endif
 static struct
 {
@@ -840,6 +842,35 @@ static void testGnssQuality()
         }
     }
     assert(gps.location.isUpdated() && gps.date.isUpdated() && gps.time.isUpdated());
+
+    // The receiver goes silent. taskGPS still ages the published fix on its
+    // regular loop passes, without any new sentence.
+    const auto copyPosition = [] {
+        fw::position::PositionSnapshot snapshot{};
+        assert(fw::gnss::copyLatest(snapshot) == fw::data::ReadStatus::Ok);
+        return snapshot;
+    };
+    const auto last = copyPosition();
+    assert(last.revision == 4 && last.value.valid && last.value.motionValid);
+    const unsigned long committed = currentMillis;
+    currentMillis = committed + fw::gnss::kFixMaxAgeMs;
+    runGps(2);
+    // Exactly at the limit the fix is still current: nothing republished.
+    assert(copyPosition().revision == 4);
+    currentMillis = committed + fw::gnss::kFixMaxAgeMs + 1;
+    runGps(2);
+    const auto aged = copyPosition();
+    assert(aged.revision == 5 && aged.publishedMs == currentMillis);
+    assert(!aged.value.valid && !aged.value.altitudeValid);
+    assert(!aged.value.qualityValid && !aged.value.motionValid);
+    // Date and time keep their own validity; the values themselves stay.
+    assert(aged.value.timeValid && aged.value.dateValid && aged.value.latitude == 48.1173);
+    assert(aged.value.locationSeq == last.value.locationSeq);
+    // Further passes do not republish the same aged state.
+    currentMillis += 60000;
+    runGps(3);
+    assert(copyPosition().revision == 5);
+    assert(nmeaLines.size() == 5);
 }
 #endif
 

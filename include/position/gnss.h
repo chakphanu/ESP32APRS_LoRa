@@ -11,6 +11,15 @@ namespace fw::gnss {
 // "use the previous value". Never wait without a bound here.
 inline constexpr uint32_t kPositionReadWaitTicks = 2;
 
+// Oldest receiver commit the producer still publishes as current. TinyGPS++
+// keeps isValid() true forever after the first commit, so without an age a
+// lost fix stays "valid". Receivers report at 1 Hz by default, so 10 s is ten
+// missed epochs: short dropouts (bridges, a parked car) keep the fix, while
+// the tracker (SmartBeacon minimum 5 s, maximum 30 s by default) stops using a
+// stale fix after at most two minimum intervals. Applies to location, altitude,
+// SAT/HDOP and speed/course. Date and time keep their own TinyGPS++ validity.
+inline constexpr uint32_t kFixMaxAgeMs = 10000;
+
 bool initializePositions();
 
 // Try once without waiting, for render paths that can skip a frame.

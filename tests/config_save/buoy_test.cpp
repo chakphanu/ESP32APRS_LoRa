@@ -196,6 +196,14 @@ static void testHeartbeat()
     // A changed sequence without a valid fix does not fire.
     heartbeat(4.1001F, ReadStatus::Ok, false, 12, "A ");
     heartbeat(4.1001F, ReadStatus::Ok, true, 12, "A ");
+    // Fix age: the producer withdraws an old fix by republishing it with
+    // valid = false and the same sequence. That reads as no GPS and does not
+    // consume anything; the first commit after re-acquisition fires once.
+    heartbeat(4.1001F, ReadStatus::Ok, true, 20, "U ");
+    heartbeat(4.1001F, ReadStatus::Ok, false, 20, "A ");
+    heartbeat(4.1F, ReadStatus::Ok, false, 20, "E ");
+    heartbeat(4.1001F, ReadStatus::Ok, true, 21, "U ");
+    heartbeat(4.1001F, ReadStatus::Ok, true, 21, "A ");
     // Wrap-around: the sequence is compared with != only.
     heartbeat(4.1F, ReadStatus::Ok, true, UINT32_MAX, "I ");
     heartbeat(4.1F, ReadStatus::Ok, true, 0, "I ");
