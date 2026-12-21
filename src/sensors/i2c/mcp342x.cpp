@@ -10,50 +10,128 @@
 
 #include "mcp342x.h"
 #include <Arduino.h>
-#include <Wire.h>
 #include <MCP342x.h>
-#include <new>
 
 namespace fw::sensor::mcp342x {
 namespace {
 
+using fw::bus::I2cDevice;
+using fw::bus::I2cTransaction;
 using fw::bus::I2cVendorLease;
 
-MCP342x *mcp342x = nullptr;
-I2cSensorBinding binding;
+constexpr uint8_t startBit = 0x80;
+constexpr uint8_t oneShot18BitGain1 = 0x0c;
+constexpr uint32_t conversionDelayMs = 266;
+constexpr uint32_t conversionTimeoutUs = 1000000;
+// Bound the loop even if the microsecond clock stops advancing.
+constexpr unsigned maxPolls = conversionTimeoutUs / 1000 + 1;
 
-bool readSample(const Reading &reading, MCP342x &node, int idx)
+// Only the sensor worker accesses these fields. Once the first access is
+// granted, no subsequent init or read may broadcast a general call.
+bool accessed = false;
+uint32_t readyGeneration = 0;
+
+bool validSource(I2cSensorSource source)
 {
-    uint8_t port = reading.inputs.sensor[idx].address;
-    long value = 0;
-    MCP342x::Channel channel = MCP342x::channel1;
-    MCP342x::Config status;
-    if(port == 0){
-        channel = MCP342x::channel1; // Channel 1
-    }
-    else if(port == 1){
-        channel = MCP342x::channel2; // Channel 2
-    }
-    else if(port == 2){
-        channel = MCP342x::channel3; // Channel 3
-    }
-    else if(port == 3){
-        channel = MCP342x::channel4; // Channel 4
-    }
-    else{
-        log_e("MCP342x Invalid idx %d ,port %d",idx, port);
+    return source.controller == 0 && source.controller < SOC_I2C_NUM &&
+           source.driver == I2cDriver::Mcp && source.address == mcp342xAddress;
+}
+
+// The vendor's general call uses the global primary controller internally.
+// The owner maps controller zero to that controller; all other I/O uses
+// the device handle directly.
+bool resetOnFirstInit(I2cDevice device)
+{
+    I2cVendorLease lease(device, sensorI2cTimeoutMs);
+    if (!lease.generation())
         return false;
-    }
-    uint8_t err = node.convertAndRead(channel, MCP342x::oneShot,
-        MCP342x::resolution18, MCP342x::gain1,
-        1000000, value, status);
-    //log_d("MCP342x idx: %i port: %i value: %d",idx,port, value);
-    if (!err)
+
+    accessed = true;
+    MCP342x::generalCallReset();
+    return true;
+}
+
+InitOutcome ensureReady(I2cTransaction &transaction)
+{
+    const auto generation = transaction.generation();
+    if (!generation)
+        return InitOutcome::Attempted;
+    accessed = true;
+    if (readyGeneration == generation)
+        return InitOutcome::Succeeded;
+
+    readyGeneration = 0;
+    uint8_t data;
+    if (!transaction.receive(&data, 1))
+        return InitOutcome::Failed;
+
+    readyGeneration = generation;
+    return InitOutcome::Succeeded;
+}
+
+int32_t decode(const uint8_t (&data)[4])
+{
+    // In 18-bit mode, the six high bits duplicate the sign bit.
+    const int32_t raw = (int32_t(data[0] & 0x03) << 16) |
+                        (int32_t(data[1]) << 8) | data[2];
+    return (raw & 0x20000) ? raw - 0x40000 : raw;
+}
+
+bool convertAndRead(I2cDevice device, uint8_t config, int32_t &value)
+{
+    uint32_t start;
+    uint32_t generation;
     {
-        if (!reading.accepts(idx)) return false;
-        reading.sample(idx, (double)value); //update sensor value
-        return true;
+        I2cTransaction transaction(device, sensorI2cTimeoutMs);
+        if (ensureReady(transaction) != InitOutcome::Succeeded)
+            return false;
+
+        generation = transaction.generation();
+        const uint8_t command = config | startBit;
+        if (!transaction.send(&command, 1)) {
+            readyGeneration = 0;
+            return false;
+        }
+        start = micros();
     }
+
+    // Keep the vendor's conversion delay, but release the bus while the
+    // device is converting. Each poll verifies the original generation.
+    delay(conversionDelayMs);
+    for (unsigned poll = 0; poll < maxPolls; ++poll) {
+        const uint32_t elapsed = uint32_t(micros()) - start;
+        if (elapsed >= conversionTimeoutUs)
+            break;
+        const uint32_t remainingMs = (conversionTimeoutUs - elapsed) / 1000;
+        const uint32_t timeoutMs = remainingMs < sensorI2cTimeoutMs ?
+                                   remainingMs : sensorI2cTimeoutMs;
+
+        uint8_t data[4];
+        {
+            I2cTransaction transaction(device, timeoutMs);
+            const auto current = transaction.generation();
+            if (!current)
+                return false;
+            if (current != generation) {
+                readyGeneration = 0;
+                return false;
+            }
+            if (uint32_t(micros()) - start >= conversionTimeoutUs)
+                break;
+            if (transaction.receive(data, sizeof(data)) && data[3] == config) {
+                value = decode(data);
+                return true;
+            }
+        }
+
+        // The vendor checks for a successful result before the deadline.
+        if (uint32_t(micros()) - start >= conversionTimeoutUs)
+            break;
+        if (poll + 1 < maxPolls)
+            delay(1);
+    }
+
+    readyGeneration = 0;
     return false;
 }
 
@@ -61,44 +139,45 @@ bool readSample(const Reading &reading, MCP342x &node, int idx)
 
 InitOutcome initialize(const SensorInputs &inputs, I2cSensorSource source)
 {
-    if (binding.occupied())
+    if (!validSource(source))
         return InitOutcome::Attempted;
-    // MCP342x uses the global Wire controller internally, including reset.
-    {
-        I2cVendorLease lease(source.device(inputs), sensorI2cTimeoutMs);
-        if (!lease || lease.wire() != &Wire)
+    const auto device = source.device(inputs);
+    if (!accessed) {
+        if (!resetOnFirstInit(device))
             return InitOutcome::Attempted;
-        MCP342x::generalCallReset();
+        delay(1); // MCP342x needs 300 us to settle.
     }
-    delay(1); // MCP342x needs 300 us to settle.
-    I2cVendorLease lease(source.device(inputs), sensorI2cTimeoutMs);
-    if (!lease || lease.wire() != &Wire)
-        return InitOutcome::Attempted;
-    mcp342x = new (std::nothrow) MCP342x(lease.address());
-    if (!mcp342x)
-        return InitOutcome::Attempted;
-    binding.bind(source);
-    auto *wire = lease.wire();
-    const auto received = wire->requestFrom(lease.address(), static_cast<uint8_t>(1));
-    const bool validByte = wire->available() > 0 && wire->read() >= 0;
-    while (wire->available())
-        wire->read();
-    binding.ready = received == 1 && validByte;
-    return binding.ready ? InitOutcome::Succeeded : InitOutcome::Failed;
+
+    I2cTransaction transaction(device, sensorI2cTimeoutMs);
+    return ensureReady(transaction);
 }
 
 bool read(const Reading &reading, I2cSensorSource source)
 {
-    if (!binding.occupied())
+    if (!validSource(source))
         return false;
-    if (!binding.matches(source))
+    const int idx = reading.trigger();
+    if (!reading.accepts(idx))
         return false;
-    if (!binding.ready)
+    const uint8_t port = reading.inputs.sensor[idx].address;
+    if (port > 3) {
+        log_e("MCP342x Invalid idx %d ,port %d", idx, port);
         return false;
-    I2cVendorLease lease(source.device(reading.inputs), sensorI2cTimeoutMs);
-    if (!lease)
+    }
+
+    int32_t value;
+    const uint8_t config = oneShot18BitGain1 | (port << 5);
+    if (!convertAndRead(source.device(reading.inputs), config, value))
         return false;
-    return lease.wire() == &Wire && readSample(reading, *mcp342x, reading.trigger());
+
+    reading.sample(idx, double(value));
+    return true;
+}
+
+void invalidate(int controller)
+{
+    if (controller == 0)
+        readyGeneration = 0;
 }
 
 } // namespace fw::sensor::mcp342x

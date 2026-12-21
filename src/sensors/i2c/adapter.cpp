@@ -77,6 +77,8 @@ void fw::sensor::syncI2cInputs(const SensorInputs &inputs)
     syncAddressedI2c(inputs);
     syncFixedI2c(inputs);
     for (int controller = 0; controller < SOC_I2C_NUM; ++controller) {
+        if (controller == 0 && !hasI2cRows(inputs, I2cDriver::Mcp, controller))
+            mcp342x::invalidate(controller);
         if (!hasI2cRows(inputs, I2cDriver::Aht, controller))
             aht20::invalidate(controller);
         if (!hasI2cRows(inputs, I2cDriver::Ads, controller))
@@ -90,6 +92,7 @@ void fw::sensor::invalidateI2cDevices()
 {
     invalidateAddressedI2c();
     invalidateFixedI2c();
+    mcp342x::invalidate(0);
     for (int controller = 0; controller < SOC_I2C_NUM; ++controller) {
         aht20::invalidate(controller);
         ads1115::invalidate(controller);

@@ -45,6 +45,7 @@ inline bool complete() { return completed == expected.size(); }
 void ahtStartup(int bus);
 void ahtSample(int bus);
 bool testSht(const std::string &test);
+bool testMcp(const std::string &test);
 bool testAht(const std::string &test);
 
 } // namespace sensor_test

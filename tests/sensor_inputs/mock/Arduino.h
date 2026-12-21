@@ -63,6 +63,7 @@ inline unsigned long millis() { return adapterClock(); }
 #else
 inline unsigned long millis() { return now_ms; }
 #endif
+inline unsigned long micros() { return static_cast<uint32_t>(millis() * 1000UL); }
 inline void delay(unsigned long ms) {
     if (settingsHeld && !simulatedExternalWriter) ioUnderSettings = true;
     now_ms += ms;

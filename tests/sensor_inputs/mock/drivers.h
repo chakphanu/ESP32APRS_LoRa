@@ -228,24 +228,6 @@ struct Adafruit_INA219 : FixedAllocation {
     float getCurrent_mA() { return measure(1, 0); }
     float getPower_mW() { return measure(2, 0); }
 };
-struct MCP342x {
-    enum Channel { channel1, channel2, channel3, channel4 };
-    enum { oneShot, resolution18, gain1 };
-    struct Config {};
-    MCP342x(int address) {
-        events.push_back({"mcp.new", 0, address, Wire.mutex.held, millis()});
-    }
-    static uint8_t generalCallReset() {
-        events.push_back({"mcp.reset", 0, 0, Wire.mutex.held, millis()});
-        ioPoint("mcp.reset", 0);
-        return 0;
-    }
-    uint8_t convertAndRead(Channel ch, int, int, int, int, long &result, Config &) {
-        events.push_back({"mcp.read", 0, ch, Wire.mutex.held, millis()});
-        result = 123;
-        return 0;
-    }
-};
 struct ModbusMaster {
     static constexpr int ku8MBSuccess = 0;
     uint8_t result = ku8MBSuccess;

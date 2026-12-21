@@ -7,6 +7,8 @@ namespace fw::sensor {
 
 inline constexpr uint32_t sensorI2cTimeoutMs = 500;
 inline constexpr uint8_t aht20Address = 0x38;
+inline constexpr uint8_t mcp342xAddress = 0x68;
+
 inline constexpr uint8_t ads1115Address(int controller)
 {
     return controller == 0 ? 0x48 : 0x72;
@@ -54,7 +56,7 @@ inline I2cSensorSource i2cSensorSource(const SensorInfo &row)
     case PORT_AHT20_I2C0: case PORT_AHT20_I2C1:
         return {I2cDriver::Aht, controller, aht20Address};
     case PORT_MCP342x_I2C0:
-        return {I2cDriver::Mcp, 0, 0x68};
+        return {I2cDriver::Mcp, 0, mcp342xAddress};
     case PORT_ADS1115_I2C0: case PORT_ADS1115_I2C1:
         return {I2cDriver::Ads, controller, ads1115Address(controller)};
     default:
@@ -74,25 +76,5 @@ inline bool hasI2cRows(const SensorInputs &inputs, I2cDriver driver, int control
     }
     return false;
 }
-
-// Legacy single-slot drivers keep the first physical source they bind.
-struct I2cSensorBinding {
-    int8_t controller = -1;
-    uint8_t address = 0;
-    bool ready = false;
-
-    bool occupied() const { return controller >= 0; }
-    bool matches(const I2cSensorSource &source) const
-    {
-        return controller == source.controller && address == source.address;
-    }
-
-    void bind(const I2cSensorSource &source)
-    {
-        controller = static_cast<int8_t>(source.controller);
-        address = static_cast<uint8_t>(source.address);
-        ready = false;
-    }
-};
 
 } // namespace fw::sensor

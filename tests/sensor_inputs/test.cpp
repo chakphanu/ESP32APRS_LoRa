@@ -29,7 +29,7 @@ Semaphore lock0{0}, lock1{1};
 SemaphoreHandle_t testMutex0 = &lock0, testMutex1 = &lock1;
 TwoWire Wire{0, lock0}, Wire1{1, lock1};
 bool pwr_status = true;
-bool mcpPresent = true, ccsError = false, inaError = false;
+bool ccsError = false, inaError = false;
 float VBat = 0, TempNTC = 0;
 
 Configuration config{};
@@ -1461,37 +1461,8 @@ int main(int argc, char **argv) {
             unlocked("i2c.receive") == 0;
     } else if (test.rfind("sht_", 0) == 0) {
         ok = sensor_test::testSht(test);
-    } else if (test == "mcp_probe" || test == "mcp_missing") {
-        mcpPresent = test == "mcp_probe";
-        setupRow(0, PORT_MCP342x_I2C0, 2, 1);
-        initialize(true);
-        ok = sampleRow(0) == mcpPresent && sen[0].visable == mcpPresent &&
-            count("mcp.new", 0, 0x68) == 1 && count("mcp.reset", 0) == 1 &&
-            count("wire.request", 0, 0x68) == 1 &&
-            count("wire.read", 0) == (mcpPresent ? 1 : 0) &&
-            count("mcp.read", 0, MCP342x::channel3) == (mcpPresent ? 1 : 0) &&
-            unlocked("mcp.reset") == 0 && unlocked("wire.request") == 0 &&
-            unlocked("wire.read") == 0 && unlocked("mcp.read") == 0 &&
-            Wire.rxRemaining == 0;
-        unsigned long resetGive = 0;
-        for (const auto &event : events) {
-            if (!std::strcmp(event.kind, "give") && event.time == 0)
-                resetGive = event.time;
-            if (!std::strcmp(event.kind, "wire.request"))
-                ok &= event.time == resetGive + 1;
-        }
-    } else if (test == "mcp_busy_after_reset") {
-        setupRow(0, PORT_MCP342x_I2C0, 0, 1);
-        io_hook = [](const char *point, int) {
-            if (!std::strcmp(point, "mcp.reset")) lock0.available = false;
-        };
-        initialize(true);
-        bool refused = !sampleRow(0) && !sen[0].visable;
-        io_hook = nullptr;
-        lock0.available = true;
-        initialize(true);
-        ok = refused && sampleRow(0) && sen[0].visable &&
-            count("mcp.reset", 0) == 2 && count("mcp.new") == 1;
+    } else if (test.rfind("mcp_", 0) == 0) {
+        ok = sensor_test::testMcp(test);
     } else if (test == "i2c_disabled" || test == "i2c_unready" || test == "i2c_init_busy") {
         setupRow(0, PORT_SI7021_I2C0, 0, 1);
         config.sensor[0].type = SENSOR_TEMPERATURE;
