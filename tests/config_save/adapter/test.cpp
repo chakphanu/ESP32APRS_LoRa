@@ -15,6 +15,10 @@ static_assert(!std::is_copy_constructible<Edit>::value);
 static_assert(!std::is_copy_assignable<Edit>::value);
 static_assert(!std::is_move_constructible<Edit>::value);
 static_assert(!std::is_move_assignable<Edit>::value);
+static_assert(!std::is_copy_constructible<Read>::value);
+static_assert(!std::is_copy_assignable<Read>::value);
+static_assert(!std::is_move_constructible<Read>::value);
+static_assert(!std::is_move_assignable<Read>::value);
 static_assert(!std::is_copy_constructible<Pause>::value);
 static_assert(!std::is_copy_assignable<Pause>::value);
 static_assert(!std::is_move_constructible<Pause>::value);
@@ -25,6 +29,7 @@ Configuration config;
 static std::thread::id loopTask;
 static unsigned writes = 0;
 static std::function<bool(const Configuration &)> writeBackend;
+static std::function<bool(Configuration &)> readBackend;
 
 bool saveConfiguration(const char *filename, const Configuration &snapshot)
 {
@@ -37,10 +42,12 @@ bool saveConfiguration(const char *filename, const Configuration &snapshot)
     return writeBackend(snapshot);
 }
 
-bool loadConfiguration(const char *, Configuration &)
+bool loadConfiguration(const char *filename, Configuration &candidate)
 {
-    // The reload request must be rejected while a save is owed.
-    std::abort();
+    assert(strcmp(filename, "/default.cfg") == 0);
+    assert(&candidate != &config && !mock::ownsDataLock);
+    assert(readBackend);
+    return readBackend(candidate);
 }
 
 static void setRevision(unsigned revision)
@@ -165,8 +172,47 @@ static void testIdleContention()
     const unsigned before = writes;
     EditHolder holder;
     service();
+    {
+        const Read read;
+        assert(!read);
+    }
     assert(writes == before);
     holder.join();
+}
+
+static void testReadGeneration()
+{
+    {
+        Edit edit;
+        assert(edit);
+        config.tx_timeslot = 800;
+    }
+    readBackend = [](Configuration &candidate) {
+        const Read read;
+        assert(read && config.tx_timeslot == 800);
+        candidate.tx_timeslot = 801;
+        return true;
+    };
+    assert(reload() == ReloadResult::Loaded);
+    {
+        const Read read;
+        assert(read && config.tx_timeslot == 801);
+    }
+
+    // A genuine concurrent edit must still reject publication.
+    readBackend = [](Configuration &candidate) {
+        Edit edit;
+        assert(edit);
+        config.tx_timeslot = 802;
+        candidate.tx_timeslot = 803;
+        return true;
+    };
+    assert(reload() == ReloadResult::Busy);
+    {
+        const Read read;
+        assert(read && config.tx_timeslot == 802);
+    }
+    readBackend = {};
 }
 
 static void testPendingContention()
@@ -471,6 +517,10 @@ int main(int argc, char **argv)
         assert(!save());
         service();
     }
+    {
+        const Read read;
+        assert(!read);
+    }
     failPsram = strcmp(mode, "fallback") == 0 || strcmp(mode, "no_slot") == 0;
     failInternal = strcmp(mode, "no_slot") == 0;
     mock::failMutex = strcmp(mode, "no_mutex") == 0;
@@ -486,6 +536,10 @@ int main(int argc, char **argv)
 
     if (unavailable)
     {
+        {
+            const Read read;
+            assert(static_cast<bool>(read) == !mock::failMutex);
+        }
         {
             Edit edit;
             assert(static_cast<bool>(edit) == !mock::failMutex);
@@ -525,6 +579,10 @@ int main(int argc, char **argv)
         testRestartWhilePending(false);
         testRestartWhilePaused();
         assert(psramAllocations + internalAllocations == allocations);
+        testReadGeneration();
+        // Each reload allocates one candidate using the same allocator as
+        // the initial slot (including the failed PSRAM attempt, if any).
+        assert(psramAllocations + internalAllocations == 3 * allocations);
     }
 
     printf("Configuration persistence adapter tests passed, SOC_UART_NUM=%d, %s, config=%zu bytes\n",

@@ -44,13 +44,8 @@ assert button_off.index("fw::settings::pauseForShutdown()") < button_off.index("
 button_wifi = inputs.split("else if (curTab == 6)", 1)[1].split("else if (curTab == 1)", 1)[0]
 assert button_wifi.index("fw::settings::Pause") < button_wifi.index("networkIdle.exchange(false)")
 assert button_wifi.index("networkIdle.exchange(false)") < button_wifi.index("vTaskSuspend(taskNetworkHandle)")
-power = Path("../../src/app/power_lifecycle.cpp").read_text()
-mode_b = power.split("else if (config.pwr_mode == MODE_B)", 1)[1].split("else if (config.pwr_mode == MODE_C)", 1)[0]
-assert mode_b.index("fw::settings::Pause") < mode_b.index("networkIdle.exchange(false)")
-assert mode_b.index("networkIdle.exchange(false)") < mode_b.index("aprsClient.stopNetworkTask")
-assert mode_b.index("aprsClient.stopNetworkTask") < mode_b.index("esp_light_sleep_start()")
-mode_c = power.split("else if (config.pwr_mode == MODE_C)", 1)[1]
-assert mode_c.index("fw::settings::Pause") < mode_c.index("PowerOff()") < mode_c.index("esp_deep_sleep_start()")
+# The coordinator's Pause ownership and rollback are exercised dynamically
+# by tests/power_lifecycle/run.sh.
 PY
 "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -I"$tmp" buoy_test.cpp -o "$tmp/buoy"
 "$tmp/buoy"
@@ -66,3 +61,4 @@ for uart in 2 3; do
         timeout 10s "$tmp/test" "$mode"
     done
 done
+../power_lifecycle/run.sh

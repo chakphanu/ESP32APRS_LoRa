@@ -8,6 +8,8 @@
 #include "sensor.h"
 
 #ifdef NAWS4
+static bool pmuReady = false;
+
 bool setupPower()
 {
     Wire.begin(PMU_I2C_SDA, PMU_I2C_SCL, 100000);
@@ -64,6 +66,7 @@ bool setupPower()
     // AXP152_SLAVE_ADDRESS is the I2C address for the AXP152 PMU
     // PMU_I2C_SDA and PMU_I2C_SCL are the GPIO pins used for I2C communication
     bool result = PMU.begin(Wire, AXP152_SLAVE_ADDRESS, PMU_I2C_SDA, PMU_I2C_SCL);
+    pmuReady = result;
     if (result == false)
     {
         // while (1)
@@ -799,38 +802,81 @@ void setupPower()
 }
 #endif
 
-void PowerOn()
+namespace {
+
+#ifdef NAWS4
+constexpr bool (XPowersAXP152::*powerRails[])() = {
+    &XPowersAXP152::enableLDO0,  // RS485 power
+    &XPowersAXP152::enableDLDO2, // RS485 module
+    &XPowersAXP152::enableDLDO1, // Gyro sensor
+    &XPowersAXP152::enableALDO1, // Pyranometer sensor
+    &XPowersAXP152::enableALDO2  // Anemometer sensor
+};
+#endif
+
+} // namespace
+
+void PowerOnDisplay(uint8_t brightness)
 {
     log_d("PowerOn");
 #ifdef ST7735_LED_K_Pin
-    ledcWrite(ST7735_LED_K_Pin, (uint32_t)config.disp_brightness);
+    ledcWrite(ST7735_LED_K_Pin, (uint32_t)brightness);
+#else
+    (void)brightness;
 #endif
+}
 
-#ifdef NAWS4
-    PMU.enableLDO0(); //RS485 Power
-    PMU.enableDLDO2(); //RS485 Module
-    PMU.enableDLDO1(); //Gygro Sensor
-    PMU.enableALDO1(); //Pyranometer Sensor
-    PMU.enableALDO2(); //Anemometer Sensor
-#endif
-
+void PowerOnGPIO(const PowerControl &control)
+{
     // Power ON
-    if (config.pwr_active)
+    if (control.gpio >= 0)
     {
-        pinMode(config.pwr_gpio, OUTPUT);
-        digitalWrite(config.pwr_gpio, HIGH);
-        log_d("Power GPIO %d set HIGH", config.pwr_gpio);
-    }
-    else
-    {
-        pinMode(config.pwr_gpio, OUTPUT_OPEN_DRAIN);
-        digitalWrite(config.pwr_gpio, LOW);
-        log_d("Power GPIO %d set LOW", config.pwr_gpio);
+        pinMode(control.gpio, control.active ? OUTPUT : OUTPUT_OPEN_DRAIN);
+        digitalWrite(control.gpio, control.active ? HIGH : LOW);
     }
     pwr_status = true;
 }
 
+void PowerOn()
+{
+    PowerOnDisplay(config.disp_brightness);
+#ifdef NAWS4
+    if (pmuReady)
+    {
+        for (auto rail : powerRails)
+            (PMU.*rail)();
+    }
+#endif
+    const PowerControl control{config.pwr_gpio, config.pwr_active};
+    PowerOnGPIO(control);
+    if (control.gpio >= 0)
+        log_d("Power GPIO %d set %s", control.gpio, control.active ? "HIGH" : "LOW");
+}
+
+bool RestoreBoardRails(uint8_t &nextRail)
+{
+#ifdef NAWS4
+    if (pmuReady)
+    {
+        while (nextRail < sizeof(powerRails) / sizeof(powerRails[0]))
+        {
+            if (!(PMU.*powerRails[nextRail])())
+                return false;
+            ++nextRail;
+        }
+    }
+#else
+    (void)nextRail;
+#endif
+    return true;
+}
+
 void PowerOff()
+{
+    PowerOff({config.pwr_gpio, config.pwr_active});
+}
+
+void PowerOff(const PowerControl &control)
 {
     log_d("PowerOff");
 #if defined(T_BEAM_S3_1W)
@@ -840,22 +886,20 @@ void PowerOff()
     ledcWrite(ST7735_LED_K_Pin, 0);
 #endif
 #ifdef NAWS4
-    PMU.disableLDO0(); //RS485 Power
-    PMU.disableDLDO2(); //RS485 Module
-    PMU.disableDLDO1(); //Gygro Sensor
-    PMU.disableALDO1(); //Pyranometer Sensor
-    PMU.disableALDO2(); //Anemometer Sensor
+    if (pmuReady)
+    {
+        PMU.disableLDO0(); // RS485 power
+        PMU.disableDLDO2(); // RS485 module
+        PMU.disableDLDO1(); // Gyro sensor
+        PMU.disableALDO1(); // Pyranometer sensor
+        PMU.disableALDO2(); // Anemometer sensor
+    }
 #endif
     // Power OFF
-    if (config.pwr_active)
+    if (control.gpio >= 0)
     {
-        pinMode(config.pwr_gpio, OUTPUT);
-        digitalWrite(config.pwr_gpio, LOW);
-    }
-    else
-    {
-        pinMode(config.pwr_gpio, OUTPUT_OPEN_DRAIN);
-        digitalWrite(config.pwr_gpio, HIGH);
+        pinMode(control.gpio, control.active ? OUTPUT : OUTPUT_OPEN_DRAIN);
+        digitalWrite(control.gpio, control.active ? LOW : HIGH);
     }
     pwr_status = false;
 }

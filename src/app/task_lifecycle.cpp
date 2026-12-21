@@ -7,25 +7,20 @@
 // Boot and Mode B wake use the same network task settings.
 void startNetworkTask()
 {
+    if (taskNetworkHandle)
+        return;
+    networkIdle = false;
 #ifdef __XTENSA__
-    xTaskCreatePinnedToCore(
-        taskNetwork,        /* Function to implement the task */
-        "taskNetwork",      /* Name of the task */
-        STACK_TASK_NETWORK, /* Stack size in byte (ESP-IDF) */
-        NULL,               /* Task input parameter */
-        0,                  /* Priority of the task */
-        &taskNetworkHandle, /* Task handle. */
-        1);                 /* Core where the task should run */
+    constexpr int priority = 0, core = 1;
 #else
-    xTaskCreatePinnedToCore(
-        taskNetwork,        /* Function to implement the task */
-        "taskNetwork",      /* Name of the task */
-        STACK_TASK_NETWORK, /* Stack size in byte (ESP-IDF) */
-        NULL,               /* Task input parameter */
-        1,                  /* Priority of the task */
-        &taskNetworkHandle, /* Task handle. */
-        0);                 /* Core where the task should run */
+    constexpr int priority = 1, core = 0;
 #endif
+    if (xTaskCreatePinnedToCore(taskNetwork, "taskNetwork", STACK_TASK_NETWORK, nullptr,
+                                priority, &taskNetworkHandle, core) != pdPASS)
+    {
+        taskNetworkHandle = nullptr;
+        log_e("Failed to create network task");
+    }
 }
 
 // Boot and Mode B wake use the same stack, priority and core.

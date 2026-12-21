@@ -39,7 +39,19 @@ private:
     friend bool pauseIfIdle();
     friend bool resume();
     friend ReloadResult reload();
+    friend class Read;
     bool locked_ = false;
+};
+
+// Try to read a coherent subset of config without publishing an edit.
+// Release the guard before performing I/O or calling another settings API.
+class Read
+{
+public:
+    explicit operator bool() const { return static_cast<bool>(lock_); }
+
+private:
+    Edit lock_{false};
 };
 
 // Save the current configuration to /default.cfg.

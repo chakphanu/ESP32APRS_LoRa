@@ -8,3 +8,4 @@ for arch in -D__XTENSA__ -U__XTENSA__; do
     "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror "$arch" -I"$tmp" test.cpp -o "$tmp/test"
     "$tmp/test"
 done
+../power_lifecycle/run.sh

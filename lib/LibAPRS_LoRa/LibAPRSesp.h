@@ -34,6 +34,22 @@ public:
 };
 
 RadioLock APRS_tryRadioConfig();
+
+// Try to exclude radio transactions during a power or clock restoration.
+// Pending frames do not prevent restoration. Release before settling rails.
+class RadioRestoreGuard
+{
+public:
+    RadioRestoreGuard();
+    ~RadioRestoreGuard();
+    RadioRestoreGuard(const RadioRestoreGuard &) = delete;
+    RadioRestoreGuard &operator=(const RadioRestoreGuard &) = delete;
+    explicit operator bool() const { return locked_; }
+
+private:
+    bool locked_ = false;
+};
+
 bool APRS_init(Configuration *cfg);
 #ifdef RF2
 bool APRS_init2(Configuration *cfg);

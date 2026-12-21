@@ -207,6 +207,39 @@ bool APRS_rf2TxBusy(void)
 }
 #endif
 
+RadioRestoreGuard::RadioRestoreGuard()
+{
+    if (!radioMutex || xSemaphoreTakeRecursive(radioMutex, 0) != pdTRUE)
+        return;
+
+#ifdef RF2
+    // RF2 can stay on air after APRS_poll releases radioMutex, even when
+    // the live enable setting changes. Only the active handoff matters.
+    if (rf2TxActive)
+    {
+        xSemaphoreGiveRecursive(radioMutex);
+        return;
+    }
+#endif
+
+    // Match APRS_init's acquisition order without waiting on a FIFO worker.
+    if (!fifoMutex || xSemaphoreTakeRecursive(fifoMutex, 0) != pdTRUE)
+    {
+        xSemaphoreGiveRecursive(radioMutex);
+        return;
+    }
+    locked_ = true;
+}
+
+RadioRestoreGuard::~RadioRestoreGuard()
+{
+    if (locked_)
+    {
+        xSemaphoreGiveRecursive(fifoMutex);
+        xSemaphoreGiveRecursive(radioMutex);
+    }
+}
+
 // CAD (Channel Activity Detection) listen-before-talk settings
 #define CAD_BACKOFF_MIN_MS 200
 #define CAD_BACKOFF_MAX_MS 800
