@@ -3,6 +3,7 @@
 #include "config_persistence.h"
 #include "config.h"
 #include "bus/i2c_device.h"
+#include "bus/uart.h"
 #include "board/pmu_bus.h"
 #include "board/adc.h"
 #include "board/power_state.h"

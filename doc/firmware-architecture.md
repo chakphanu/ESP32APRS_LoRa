@@ -27,7 +27,9 @@ header ภายในโมดูลอยู่ข้างไฟล์ที�
 | สร้างรายงาน | `aprs/beacon.cpp`, `aprs/encoding.cpp`, `aprs/position.cpp`, `aprs/status.cpp`, `aprs/path.cpp`, `aprs/weather_report.cpp`, `aprs/telemetry.cpp`, `aprs/telemetry_frame.cpp` | รวม helper บีบอัดพิกัดกับตัวสร้าง position ใน translation unit เดียว อ้างอิง implementation ที่ส่งจริงเมื่อตรวจ wire format |
 | iGate และข้อความ | `aprs/igate.cpp`, `aprs/digirepeater.cpp`, `messaging/message.cpp`, `messaging/history.cpp` | ตรวจ policy การส่งต่อ packet แยกจากการเปิด socket และการจัดการ ACK/retry |
 | Network | `network/wifi.cpp`, `network/link.cpp`, `network/send.cpp`, `network/mqtt.cpp`, `network/ppp.cpp`, `network/ntp.cpp`, `network/wireguard_vpn.cpp` | `taskNetwork` และ Wi-Fi events อยู่ใน wifi.cpp เจ้าของ APRS-IS session อยู่ใน link.cpp ใช้ `include/network/aprs_is.h` เมื่อส่งบรรทัดจาก domain อื่น |
-| Sensor | `sensors/sensor.cpp`, `sensors/weather.cpp` | แยกตัวอ่าน driver และข้อมูลสภาพอากาศจากการจัดรูป APRS ตรวจการรีเซ็ตและใช้ bus ร่วมกับงานพลังงาน |
+| ขาและบัสร่วม | `board/bus_pins.cpp`, `bus/i2c.cpp`, `bus/i2c_device.cpp`, `bus/uart.cpp`, `board/adc.cpp` | แยกค่าที่ต้องการจากสิทธิ์ที่ได้จริง ผู้ใช้ต้องคืน lease ก่อนส่ง ACK พักงาน ดู[กติกาของบัส](firmware-bus-sensor.md) |
+| Sensor worker | `sensors/worker.cpp`, `sensors/lifecycle.cpp`, `sensors/core.cpp`, `sensors/rows.cpp` | worker ถือ settings snapshot และออก ticket ทีละใบ core รับเวลาและผลเป็นข้อมูล ตรวจ generation ก่อนแก้แถว ดู[ผลทดสอบ](benchmarks/phase4-sensor-core.md) |
+| Sensor adapter และสภาพอากาศ | `sensors/binding.cpp`, `sensors/adc.cpp`, `sensors/modbus.cpp`, `sensors/sensor.cpp`, `sensors/weather.cpp` | ตรวจกลุ่มผู้รับก่อนอ่าน ใช้ [ADC owner](benchmarks/phase4-sensor-adc.md) ร่วมกับแบตเตอรี่และพัดลม จัดการ register ใน [Modbus adapter](benchmarks/phase4-sensor-modbus.md) และแยกข้อมูลสภาพอากาศจากการจัดรูป APRS |
 | Display | `display/boot.cpp`, `display/queue.cpp`, `display/popup.cpp`, `display/compass.cpp`, `display/screens/` | คิวเป็นเจ้าของสำเนา แต่ละหน้าคอมไพล์แยกกัน ใช้ font และ bitmap ร่วมจาก `display/fonts.cpp` และ `display/icons.cpp` |
 
 ### สามเส้นทางที่ควรตามเมื่อเปลี่ยนโค้ด
@@ -35,6 +37,7 @@ header ภายในโมดูลอยู่ข้างไฟล์ที�
 1. **เริ่มระบบ** ตาม `setup()` จากการจองคิวรับและทรัพยากร I2C ไปที่
    `allocatePacketStorage()` ใน `app/packet_storage.cpp` แล้วจึงเริ่ม hardware และโหลด config
    การตั้งค่า AP ชั่วคราวขึ้นกับเหตุผลที่ reset จากนั้นเริ่ม bus, power, จอ และ UART ตามรุ่น
+   ตั้ง ADC owner หลังอนุมัติ UART และก่อนเตรียม Modbus
    ก่อนถึง `startBootTasks()` และ `initMaintenanceTimers()`
 2. **รับ packet** ทั้ง callback จากวิทยุและจาก KISS นำข้อมูลเข้าคิวเดียวกัน
    `taskAPRS` รับข้อมูลของตัวเองแล้วจึงสร้าง TNC2 ประวัติและจอรับสำเนาที่แยกอายุจาก buffer ของ task
