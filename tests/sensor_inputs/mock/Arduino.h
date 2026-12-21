@@ -13,16 +13,28 @@ using std::pow;
 #define pdMS_TO_TICKS(ms) (ms)
 #define pdTRUE 1
 #define portTICK_PERIOD_MS 1
+#ifdef SENSOR_TEST_PULSE_LOCK
+#include <mutex>
+#define portMUX_INITIALIZER_UNLOCKED {}
+using portMUX_TYPE = std::mutex;
+inline void portENTER_CRITICAL(portMUX_TYPE *mux) { mux->lock(); }
+inline void portENTER_CRITICAL_ISR(portMUX_TYPE *mux) { mux->lock(); }
+inline void portEXIT_CRITICAL_ISR(portMUX_TYPE *mux) { mux->unlock(); }
+#else
 #define portMUX_INITIALIZER_UNLOCKED 0
 using portMUX_TYPE = int;
 inline void portENTER_CRITICAL(portMUX_TYPE *) {}
+inline void portENTER_CRITICAL_ISR(portMUX_TYPE *) {}
+inline void portEXIT_CRITICAL_ISR(portMUX_TYPE *) {}
+#endif
 extern void (*critical_exit_hook)();
 extern portMUX_TYPE *pulseHookMux;
 inline void portEXIT_CRITICAL(portMUX_TYPE *mux) {
+#ifdef SENSOR_TEST_PULSE_LOCK
+    mux->unlock();
+#endif
     if (mux == pulseHookMux && critical_exit_hook) critical_exit_hook();
 }
-inline void portENTER_CRITICAL_ISR(portMUX_TYPE *) {}
-inline void portEXIT_CRITICAL_ISR(portMUX_TYPE *) {}
 enum { INPUT, OUTPUT, INPUT_PULLUP, ANALOG, RISING, HIGH, LOW, ADC_11db };
 struct Event {
     const char *kind;
@@ -43,7 +55,12 @@ inline void ioPoint(const char *name, int argument) {
     if (io_hook) io_hook(name, argument);
 }
 struct StopTask {};
+#ifdef SENSOR_TEST_ADAPTER_CLOCK
+unsigned long adapterClock();
+inline unsigned long millis() { return adapterClock(); }
+#else
 inline unsigned long millis() { return now_ms; }
+#endif
 inline void delay(unsigned long ms) {
     if (settingsHeld && !simulatedExternalWriter) ioUnderSettings = true;
     now_ms += ms;

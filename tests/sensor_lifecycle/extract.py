@@ -40,17 +40,8 @@ with Path(sys.argv[1]).open('w') as out:
     for action in ['startSensorTask', 'stopSensorTask']:
         print(re.search(r'^(?:void|bool) ' + action + r'\(\)\n\{.*?^\}', lifecycle, re.M | re.S).group(), file=out)
 
-# Run the real worker control flow and the actual runtime reset fields with
-# deterministic driver barriers. Keep the production POST handoff unchanged.
-sensor = (project / "src/sensors/sensor.cpp").read_text()
+# Keep the production POST handoff unchanged.
 outdir = Path(sys.argv[1]).parent
-worker = re.search(r"^void taskSensor\(void \*pvParameters\)\n\{.*?^\}", sensor, re.M | re.S).group()
-(outdir / "worker.inc").write_text(worker + "\n")
-reset = re.search(r"^void sensorInvalidate\(\)\n\{.*?^\}", sensor, re.M | re.S).group()
-helpers = []
-for name in ["resetChangedRows", "resetRuntime", "refreshInputs"]:
-    helpers.append(re.search(r"^static (?:void|bool) " + name + r"\([^\n]*\)\n\{.*?^\}", sensor, re.M | re.S).group())
-(outdir / "runtime.inc").write_text(reset + "\n" + "\n".join(helpers) + "\n")
 web = (project / "src/web/webservice.cpp").read_text()
 post = web.split("void handle_sensor(AsyncWebServerRequest *request)", 1)[1].split("void handle_", 1)[0]
 assert "sensorInit(" not in post

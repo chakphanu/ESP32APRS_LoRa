@@ -12,8 +12,9 @@ for arch in -D__XTENSA__ -U__XTENSA__; do
         flags="-DSOC_I2C_NUM=2 -DT_BEAM_S3_1W"
     fi
     "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -Wno-unused-parameter "$arch" $flags \
-        -I"$tmp" -I../power_lifecycle/mock -I../../include -include ../../src/sensors/rows.h \
-        ../../src/sensors/lifecycle.cpp ../../src/sensors/rows.cpp worker_test.cpp -o "$tmp/worker"
+        -I"$tmp" -Imock -I../power_lifecycle/mock -I../../include \
+        ../../src/sensors/lifecycle.cpp ../../src/sensors/rows.cpp ../../src/sensors/core.cpp \
+        ../../src/sensors/worker.cpp worker_test.cpp -o "$tmp/worker"
     "$tmp/worker"
 done
 ../power_lifecycle/run.sh

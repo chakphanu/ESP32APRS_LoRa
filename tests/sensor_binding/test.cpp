@@ -1,0 +1,273 @@
+#include "devices.h"
+
+#include <climits>
+#include <cstdio>
+#include <cstdlib>
+#include <initializer_list>
+
+using fw::sensor::measurementTargets;
+using fw::sensor::modbusResponseRegister;
+
+namespace {
+
+unsigned checks = 0;
+
+void expect(const SensorInputs &inputs, int trigger, uint16_t expected)
+{
+    ++checks;
+    const uint16_t actual = measurementTargets(inputs, trigger);
+    if (actual != expected) {
+        const int port = trigger >= 0 && trigger < SENSOR_NUMBER ? inputs.sensor[trigger].port : -1;
+        const int type = trigger >= 0 && trigger < SENSOR_NUMBER ? inputs.sensor[trigger].type : -1;
+        std::fprintf(stderr, "port=%d type=%d trigger=%d: expected %03x, got %03x\n",
+                     port, type, trigger, unsigned(expected), unsigned(actual));
+        std::exit(1);
+    }
+}
+
+SensorInputs uniform(uint8_t port, uint16_t type, uint16_t address = 5)
+{
+    SensorInputs inputs{};
+    for (auto &row : inputs.sensor) {
+        row.enable = true;
+        row.port = port;
+        row.type = type;
+        row.address = address;
+    }
+    return inputs;
+}
+
+bool contains(std::initializer_list<uint16_t> types, uint16_t type)
+{
+    for (const auto allowed : types) {
+        if (type == allowed)
+            return true;
+    }
+    return false;
+}
+
+void typeGroups()
+{
+    // Independent channel lists from the legacy driver dispatch.
+    struct Group {
+        uint8_t port;
+        std::initializer_list<uint16_t> types;
+    };
+    const Group groups[] = {
+        {PORT_ADC, {SENSOR_VOLTAGE, SENSOR_BAT_VOLTAGE, SENSOR_CURRENT, SENSOR_POWER,
+                    SENSOR_TEMPERATURE, SENSOR_WATER_TEMPERATURE}},
+        {PORT_M701, {SENSOR_CO2, SENSOR_CH2O, SENSOR_TVOC, SENSOR_PM25, SENSOR_PM100,
+                     SENSOR_TEMPERATURE, SENSOR_HUMIDITY}},
+        {PORT_M702, {SENSOR_TVOC, SENSOR_PM25, SENSOR_PM100, SENSOR_TEMPERATURE, SENSOR_HUMIDITY}},
+        {PORT_BME280_I2C0, {SENSOR_TEMPERATURE, SENSOR_HUMIDITY, SENSOR_PRESSURE}},
+        {PORT_BME280_I2C1, {SENSOR_TEMPERATURE, SENSOR_HUMIDITY, SENSOR_PRESSURE}},
+        {PORT_BMP280_I2C0, {SENSOR_TEMPERATURE, SENSOR_PRESSURE}},
+        {PORT_BMP280_I2C1, {SENSOR_TEMPERATURE, SENSOR_PRESSURE}},
+        {PORT_SI7021_I2C0, {SENSOR_TEMPERATURE, SENSOR_HUMIDITY}},
+        {PORT_SI7021_I2C1, {SENSOR_TEMPERATURE, SENSOR_HUMIDITY}},
+        {PORT_CCS811_I2C0, {SENSOR_CO2, SENSOR_TVOC}},
+        {PORT_CCS811_I2C1, {SENSOR_CO2, SENSOR_TVOC}},
+        {PORT_SAT_NUM, {SENSOR_SAT_NUM, SENSOR_SAT_HDOP}},
+        {PORT_SAT_HDOP, {SENSOR_SAT_NUM, SENSOR_SAT_HDOP}},
+        {PORT_SHT_I2C0, {SENSOR_TEMPERATURE, SENSOR_HUMIDITY}},
+        {PORT_SHT_I2C1, {SENSOR_TEMPERATURE, SENSOR_HUMIDITY}},
+        {PORT_PZEM, {SENSOR_VOLTAGE, SENSOR_CURRENT, SENSOR_POWER, SENSOR_ENERGY, SENSOR_FREQ, SENSOR_PF}},
+        {PORT_INA219_I2C0, {SENSOR_VOLTAGE, SENSOR_CURRENT, SENSOR_POWER}},
+        {PORT_INA219_I2C1, {SENSOR_VOLTAGE, SENSOR_CURRENT, SENSOR_POWER}},
+        {PORT_CPU_TEMP, {SENSOR_TEMPERATURE}},
+        {PORT_AHT20_I2C0, {SENSOR_TEMPERATURE, SENSOR_HUMIDITY}},
+        {PORT_AHT20_I2C1, {SENSOR_TEMPERATURE, SENSOR_HUMIDITY}},
+    };
+    for (const auto &group : groups) {
+        for (uint16_t type = SENSOR_NONE; type <= SENSOR_BAT_PERCENT; ++type) {
+            const bool supported = contains(group.types, type);
+            auto inputs = uniform(group.port, type);
+            expect(inputs, 0, supported ? 0x3ff : 0);
+            inputs.sensor[1].enable = false;
+            inputs.sensor[9].enable = false;
+            inputs.sensor[5].type = UINT16_MAX;
+            expect(inputs, 0, supported ? 0x1dd : 0);
+        }
+        expect(uniform(group.port, UINT16_MAX), 9, 0);
+    }
+}
+
+void sourceGroups()
+{
+    // ADC and predefined Modbus maps retain fanout across channels and slaves.
+    const struct {
+        uint8_t port;
+        uint16_t type;
+    } groups[] = {
+        {PORT_ADC, SENSOR_VOLTAGE}, {PORT_M701, SENSOR_CO2},
+        {PORT_M702, SENSOR_TVOC}, {PORT_PZEM, SENSOR_POWER},
+        {PORT_SI7021_I2C0, SENSOR_HUMIDITY}, {PORT_SI7021_I2C1, SENSOR_TEMPERATURE},
+        {PORT_SHT_I2C0, SENSOR_HUMIDITY}, {PORT_SHT_I2C1, SENSOR_TEMPERATURE},
+        {PORT_AHT20_I2C0, SENSOR_HUMIDITY}, {PORT_AHT20_I2C1, SENSOR_TEMPERATURE},
+        {PORT_INA219_I2C0, SENSOR_CURRENT}, {PORT_INA219_I2C1, SENSOR_VOLTAGE},
+        {PORT_CPU_TEMP, SENSOR_TEMPERATURE},
+    };
+    for (const auto &group : groups) {
+        auto inputs = uniform(group.port, group.type);
+        inputs.sensor[0].type = UINT16_MAX;
+        inputs.sensor[1].port = PORT_UART0;
+        inputs.sensor[2].enable = false;
+        inputs.sensor[3].address = 6;
+        inputs.sensor[4].address = 0x106;
+        expect(inputs, 0, 0x3f8);
+    }
+
+    const struct {
+        uint8_t port;
+        uint16_t type;
+    } addressed[] = {
+        {PORT_BME280_I2C0, SENSOR_TEMPERATURE}, {PORT_BME280_I2C1, SENSOR_HUMIDITY},
+        {PORT_BMP280_I2C0, SENSOR_PRESSURE}, {PORT_BMP280_I2C1, SENSOR_TEMPERATURE},
+        {PORT_CCS811_I2C0, SENSOR_CO2}, {PORT_CCS811_I2C1, SENSOR_TVOC},
+    };
+    for (const auto &group : addressed) {
+        auto inputs = uniform(group.port, group.type, 0x76);
+        inputs.sensor[1].enable = false;
+        inputs.sensor[2].address = 0x77;
+        inputs.sensor[3].port = PORT_UART1;
+        inputs.sensor[4].address = 0x176;
+        inputs.sensor[5].type = SENSOR_NONE;
+        inputs.sensor[6].type = UINT16_MAX;
+        expect(inputs, 0, 0x381);
+        // The driver may reject a binding for the trigger address later.
+        expect(inputs, 2, 0x004);
+        expect(inputs, 4, 0x010);
+        // An unsupported trigger type still permits other recipients.
+        expect(inputs, 5, 0x381);
+    }
+}
+
+void firstAndSingle()
+{
+    for (uint8_t port : {PORT_CNT_0, PORT_CNT_1, PORT_LOGIC}) {
+        auto inputs = uniform(port, UINT16_MAX);
+        expect(inputs, 9, 0x001);
+        for (int row = 0; row < 7; ++row)
+            inputs.sensor[row].enable = false;
+        inputs.sensor[7].address = 21;
+        inputs.sensor[8].type = SENSOR_RAIN;
+        expect(inputs, 9, 0x080);
+        inputs.sensor[7].port = PORT_ADC;
+        expect(inputs, 9, 0x100);
+    }
+    for (uint8_t port : {PORT_MODBUS_16, PORT_MODBUS_32, PORT_MCP342x_I2C0, PORT_ADS1115_I2C0}) {
+        auto inputs = uniform(port, UINT16_MAX, 0x102);
+        for (int trigger = 0; trigger < SENSOR_NUMBER; ++trigger)
+            expect(inputs, trigger, uint16_t{1} << trigger);
+        // Invalid channels are rejected during device I/O, after selection.
+        inputs.sensor[9].address = 4;
+        expect(inputs, 9, 0x200);
+    }
+}
+
+void satelliteGroups()
+{
+    for (uint8_t port : {PORT_SAT_NUM, PORT_SAT_HDOP}) {
+        auto inputs = uniform(port, SENSOR_NONE);
+        inputs.sensor[1].type = SENSOR_SAT_NUM;
+        inputs.sensor[1].port = PORT_ADC;
+        inputs.sensor[2].type = SENSOR_SAT_HDOP;
+        inputs.sensor[2].port = PORT_LOGIC;
+        inputs.sensor[3].type = SENSOR_SAT_HDOP;
+        inputs.sensor[3].enable = false;
+        inputs.sensor[4].type = SENSOR_SAT_NUM;
+        inputs.sensor[4].address = 0xffff;
+        inputs.gnss_enable = false;
+        expect(inputs, 0, 0x016);
+        inputs.gnss_enable = true;
+        expect(inputs, 0, 0x016);
+    }
+}
+
+void batteryGroups()
+{
+    auto inputs = uniform(PORT_BATTERY, SENSOR_BAT_VOLTAGE);
+    inputs.sensor[0].type = SENSOR_NONE;
+    for (int row = 1; row < SENSOR_NUMBER; ++row)
+        inputs.sensor[row].enable = false;
+#if defined(TTGO_T_Beam_S3_SUPREME_V3) || defined(HELTEC_HTIT_TRACKER) || \
+    defined(HELTEC_V3_GPS) || defined(APRS_LORA_HT) || defined(T_BEAM_S3_1W) || defined(BUOY)
+    expect(inputs, 0, 0x3fe);
+#else
+    expect(inputs, 0, 0);
+#endif
+    auto percent = uniform(PORT_ADC, SENSOR_BAT_PERCENT);
+    percent.sensor[0].port = PORT_BATTERY;
+    percent.sensor[1].port = PORT_UART0;
+    percent.sensor[1].enable = false;
+    percent.sensor[2].port = PORT_UART1;
+    percent.sensor[3].type = SENSOR_BAT_VOLTAGE;
+    percent.sensor[3].port = PORT_UART0;
+    for (int row = 4; row < SENSOR_NUMBER; ++row)
+        percent.sensor[row].enable = false;
+#ifdef TTGO_T_Beam_S3_SUPREME_V3
+    expect(percent, 0, 0x3f7);
+#else
+    expect(percent, 0, 0);
+#endif
+    for (uint16_t type = SENSOR_NONE; type <= SENSOR_BAT_PERCENT; ++type) {
+        uint16_t expected = 0;
+#if defined(TTGO_T_Beam_S3_SUPREME_V3) || defined(HELTEC_HTIT_TRACKER) || \
+    defined(HELTEC_V3_GPS) || defined(APRS_LORA_HT) || defined(T_BEAM_S3_1W) || defined(BUOY)
+        if (type == SENSOR_BAT_VOLTAGE)
+            expected = 0x3ff;
+#endif
+#ifdef TTGO_T_Beam_S3_SUPREME_V3
+        if (type == SENSOR_BAT_PERCENT)
+            expected = 0x3ff;
+#endif
+        expect(uniform(PORT_BATTERY, type), 9, expected);
+    }
+}
+
+void invalidInputs()
+{
+    auto inputs = uniform(PORT_ADC, SENSOR_VOLTAGE);
+    for (int trigger : {INT_MIN, -1, SENSOR_NUMBER, 16, INT_MAX})
+        expect(inputs, trigger, 0);
+    for (uint8_t port : {PORT_UART0, PORT_UART1, PORT_I2C0, PORT_I2C1,
+                         PORT_DS1820, PORT_ADS1115_I2C1, 35, 255}) {
+        inputs.sensor[0].port = port;
+        expect(inputs, 0, 0);
+    }
+}
+
+void responseRegisters()
+{
+    const int m701[] = {-1, 0, 1, 2, 3, 4, 5, 6};
+    const int m702[] = {-1, -1, -1, 0, 1, 2, 3, 4};
+    for (uint16_t type = SENSOR_NONE; type <= SENSOR_BAT_PERCENT; ++type) {
+        const int expected701 = type < 8 ? m701[type] : -1;
+        const int expected702 = type < 8 ? m702[type] : -1;
+        if (modbusResponseRegister(PORT_M701, type) != expected701 ||
+            modbusResponseRegister(PORT_M702, type) != expected702) {
+            std::fprintf(stderr, "incorrect response register for type %u\n", unsigned(type));
+            std::exit(1);
+        }
+        checks += 2;
+    }
+    if (modbusResponseRegister(PORT_M701, UINT16_MAX) != -1 ||
+        modbusResponseRegister(PORT_M702, UINT16_MAX) != -1 ||
+        modbusResponseRegister(PORT_PZEM, SENSOR_TVOC) != -1)
+        std::exit(1);
+    checks += 3;
+}
+
+} // namespace
+
+int main()
+{
+    typeGroups();
+    sourceGroups();
+    firstAndSingle();
+    satelliteGroups();
+    batteryGroups();
+    invalidInputs();
+    responseRegisters();
+    std::printf("%u recipient/register checks passed\n", checks);
+}

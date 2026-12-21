@@ -33,6 +33,11 @@ bool requestPark()
     return change(Handoff::Running, Handoff::Requested);
 }
 
+bool parkRequested()
+{
+    return state.load() == Handoff::Requested;
+}
+
 bool parked()
 {
     return state.load() == Handoff::Parked;

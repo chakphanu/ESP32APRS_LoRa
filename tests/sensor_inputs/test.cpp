@@ -208,22 +208,33 @@ ReloadResult reload() {
 } // namespace fw::settings
 
 
-// Establish the worker's inputs before invoking private driver entry points
-// in the two controls that isolate I2C lock behavior.
+// Drive the real owner and device adapter at a chosen due time. The isolated
+// driver controls omit the task delay loop but still require valid requests.
 bool loadInputs() {
-    bool reset = false, changed = false;
-    SensorRowChanges rowChanges{};
-    if (!refreshInputs(reset, rowChanges, changed)) return false;
-    resetChangedRows(rowChanges);
-    return true;
+    using namespace fw::sensor;
+    if (workerCore.phase() == WorkerPhase::Boot &&
+        (!workerCore.start(millis()) || !workerCore.fixedSetupComplete(millis()))) return false;
+    bool changed = false;
+    if (!acceptInputs(changed)) return false;
+    if (workerCore.phase() == WorkerPhase::Initializing && !initializeRows()) return false;
+    return workerCore.phase() == WorkerPhase::Ready;
 }
 void initialize(bool reset) {
+    if (reset) fw::sensor::requestReset();
     if (!loadInputs()) throw StopTask{};
-    SensorInitProgress progress;
-    if (!sensorInit(activeInputs, reset, progress)) throw StopTask{};
 }
 bool sampleRow(int row) {
-    return loadInputs() && getSensor(activeInputs, row);
+    using namespace fw::sensor;
+    if (!loadInputs()) return false;
+    now_ms = std::max(now_ms, sen[row].timeTick + 1);
+    Ticket ticket{};
+    if (!workerCore.issueRead(row, millis(), measurementTargets(activeInputs, row), millis(), ticket))
+        return false;
+    const Reading reading(activeInputs, workerCore, ticket);
+    const bool success = readDevice(reading);
+    if (!workerCore.finishRead(ticket, activeInputs.sensor[row].samplerate, success, millis()))
+        throw StopTask{};
+    return success;
 }
 
 void setupRow(int row, uint8_t port, int address, int seconds) {
@@ -674,7 +685,13 @@ int main(int argc, char **argv) {
             mutated = true;
             const auto pre = modbus.pre;
             const auto post = modbus.post;
-            nestedRejected = !getSensor(activeInputs, 1);
+            const auto eventCount = events.size();
+            const auto before = workerCore.snapshot();
+            fw::sensor::Ticket nested{};
+            nestedRejected = !workerCore.issueRead(1, sen[1].timeTick + 1,
+                fw::sensor::measurementTargets(activeInputs, 1), millis(), nested) &&
+                nested.sequence == 0 && workerCore.phase() == fw::sensor::WorkerPhase::ReadPending &&
+                workerCore.snapshot().generation == before.generation && events.size() == eventCount;
             leaseIntact = fw::bus::modbusActive && modbus.pre == pre && modbus.post == post;
         };
         ok = sampleRow(0) && nestedRejected && leaseIntact && count("mb.read", 5, 6) == 1 &&
@@ -966,6 +983,129 @@ int main(int argc, char **argv) {
         } else {
             ok = ok && sameRuntime(atBoundary[0], sen[0]);
         }
+    } else if (test == "cold_writer") {
+        setupRow(0, PORT_ADS1115_I2C0, 1, 1);
+        static fw::settings::Edit *writer = new fw::settings::Edit;
+        if (!*writer) return 2;
+        simulatedExternalWriter = true;
+        static bool blocked = false;
+        delay_hook = [] {
+            if (millis() == 1500) {
+                blocked = count("ads.begin") == 0 && !sen[0].visable;
+#if defined(T_BEAM_S3_1W)
+                blocked = blocked && count("ledcAttach", 41) == 1 &&
+                    count("adc", 14) >= 1;
+#endif
+                delete writer;
+                writer = nullptr;
+                simulatedExternalWriter = false;
+            }
+        };
+        const bool stopped = workerFor(11800);
+        ok = stopped && blocked && !writer && count("ads.begin", 0) == 1 &&
+            count("ads.read", 0, 1) == 1 && sen[0].visable &&
+            sen[0].timeSample == 11600 && !ioUnderSettings;
+        for (const Event &event : events)
+            if (!std::strcmp(event.kind, "ads.begin")) ok &= event.time == 1500;
+    } else if (test == "cancel_after_ack") {
+        setupModbus();
+        setupRow(2, PORT_CNT_0, 8, 1);
+        static bool safe = false, cancelled = false;
+        io_hook = [](const char *point, int arg) {
+            if (!mutated && !std::strcmp(point, "mb.flush") && arg == 5)
+                mutated = fw::sensor::requestPark();
+        };
+        delay_hook = [] {
+            if (fw::sensor::parked()) {
+                safe = workerCore.phase() == fw::sensor::WorkerPhase::Parked &&
+                    !fw::bus::modbusActive && !modbus.pre && !modbus.post &&
+                    deReleasedOnSamePin(20) && sen[0].timeSample == 11200 &&
+                    sen[0].timeTick == 12200 && sen[1].timeTick == 13200;
+                fw::sensor::cancelPark();
+                cancelled = !fw::sensor::parked();
+            }
+        };
+        const bool stopped = workerFor(12400);
+        ok = stopped && mutated && safe && cancelled &&
+            workerCore.phase() == fw::sensor::WorkerPhase::Ready &&
+            count("attachInterrupt", 8) == 1 && count("mb.read", 5, 6) == 2 &&
+            count("write", 20, 1) == 2 && sen[0].timeSample == 12300 &&
+            sen[1].timeSample == 12300 && sen[2].timeSample == 11300 &&
+            sen[2].timeTick == 12300;
+    } else if (test == "completed_transaction_tick") {
+        setupRow(0, PORT_ADS1115_I2C0, 1, 1);
+        setupRow(1, PORT_LOGIC, 8, 1);
+        delay_hook = [] {
+            if (millis() == 11200) sen[1].timeTick = millis();
+        };
+        io_hook = [](const char *point, int) {
+            if (!mutated && !std::strcmp(point, "ads.read")) {
+                mutated = true;
+                now_ms += 50;
+            }
+        };
+        const bool stopped = workerFor(11500);
+        ok = stopped && mutated && count("ads.read", 0, 1) == 1 &&
+            sen[0].visable && sen[0].timeSample == 11250 && sen[0].timeTick == 12250 &&
+            sen[1].visable && sen[1].timeSample == 11350 && sen[1].timeTick == 12350;
+    } else if (test == "empty_read_refresh") {
+        setupModbus();
+        config.sensor[0].type = SENSOR_VOLTAGE;
+        setupRow(1, PORT_ADC, 4, 1);
+        static fw::settings::Edit *writer = nullptr;
+        io_hook = [](const char *point, int arg) {
+            if (!mutated && !std::strcmp(point, "mb.flush") && arg == 5) {
+                mutated = true;
+                writer = new fw::settings::Edit;
+                mutationSucceeded = bool(*writer);
+                simulatedExternalWriter = mutationSucceeded;
+            }
+        };
+        delay_hook = [] {
+            if (writer && millis() == 11400) {
+                delete writer;
+                writer = nullptr;
+                simulatedExternalWriter = false;
+            }
+        };
+        const bool stopped = workerFor(11500);
+        ok = stopped && mutated && mutationSucceeded && !writer && !ioUnderSettings &&
+            count("mb.read", 5, 6) == 1 && deReleasedOnSamePin(20) &&
+            !sen[0].visable && sen[0].timeTick == 12200 &&
+            count("adc", 4) == 1 && sen[1].visable && sen[1].timeSample == 11400;
+    } else if (test == "stale_reading") {
+        using namespace fw::sensor;
+        setupRow(0, PORT_ADS1115_I2C0, 1, 1);
+        initialize(true);
+        now_ms = sen[0].timeTick + 1;
+        const SensorInputs inputs = activeInputs;
+        Ticket first{};
+        ok = workerCore.issueRead(0, millis(), measurementTargets(inputs, 0), millis(), first);
+        const Reading firstReading(inputs, workerCore, first);
+        ok &= readDevice(firstReading);
+        const SensorData measured = sen[0];
+        ok &= !firstReading.sample(0, 9) && !firstReading.sample(-1, 9) &&
+            !firstReading.sample(SENSOR_NUMBER, 9) && !firstReading.sample(1, 9) &&
+            sameRuntime(measured, sen[0]) && !sen[1].visable;
+        ok &= workerCore.finishRead(first, inputs.sensor[0].samplerate, true, millis());
+        ok &= !firstReading.sample(0, 9);
+        {
+            fw::settings::Edit edit;
+            config.sensor[0].eqns[1] = 2;
+        }
+        ok &= loadInputs();
+        now_ms = sen[0].timeTick + 1;
+        Ticket second{};
+        ok &= workerCore.issueRead(0, millis(), measurementTargets(activeInputs, 0), millis(), second) &&
+            second.sequence != first.sequence && second.generation != first.generation;
+        const SensorData pending = sen[0];
+        ok &= !firstReading.sample(0, 9) &&
+            !workerCore.finishRead(first, inputs.sensor[0].samplerate, false, millis()) &&
+            workerCore.phase() == WorkerPhase::ReadPending && sameRuntime(pending, sen[0]);
+        const Reading secondReading(activeInputs, workerCore, second);
+        ok &= readDevice(secondReading);
+        ok &= workerCore.finishRead(second, activeInputs.sensor[0].samplerate, true, millis()) &&
+            count("ads.read", 0, 1) == 2 && sen[0].sample == measured.sample * 2;
     } else if (test == "settings_contention") {
         setupRow(0, PORT_ADC, 4, 1);
         static bool held = false, released = false;

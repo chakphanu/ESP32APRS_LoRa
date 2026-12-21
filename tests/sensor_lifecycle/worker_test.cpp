@@ -9,20 +9,31 @@
 #include "sensors/lifecycle.h"
 
 #include "../../include/sensor.h"
-#include "../../src/sensors/inputs.h"
+#include "../../src/sensors/devices.h"
+#include "config.h"
 
-static SensorInputs config{}, activeInputs{};
-static bool inputsReceived = false;
+SensorInputs config{};
 SensorData sen[SENSOR_NUMBER];
 
 enum class Stage { Delay, FanInit, Driver0, Driver1, Init, Fan, Row0, Row1 };
-enum class Action { Busy, Cancel, Wake, FullReset, Post, Writer, NoMutex };
+enum class Action {
+    Busy, Cancel, Wake, FullReset, Post, Writer, NoMutex,
+    Shared, Empty, Partial, EmptyEdit, BootPost, PowerWait
+};
 static Stage target;
 static Action action;
 static bool active, targeted, handled, writer, lock0, mutexAvailable, reader;
 static unsigned initializations, fullInitializations, row1Calls, row0Calls;
+static unsigned setupCalls, prepareCalls, sampleTime;
 static unsigned delayCalls, snapshotSum, snapshotTick, saves, writerTicks, driver0Calls, driver1Calls, fanWhileBusy;
-static bool saved, pwr_status = true;
+static bool saved;
+bool pwr_status = true;
+
+bool scheduleAction()
+{
+    return action == Action::Shared || action == Action::Empty ||
+           action == Action::Partial || action == Action::EmptyEdit;
+}
 uint32_t now;
 struct End {};
 
@@ -62,8 +73,6 @@ void postReset()
 #include "post.inc"
 }
 
-#include "runtime.inc"
-
 void barrier(Stage stage)
 {
     assert(!active && !reader && !fw::sensor::parked() && pwr_status);
@@ -91,7 +100,8 @@ void barrier(Stage stage)
             writerTicks = 3;
             handled = true;
         }
-        else if (action == Action::NoMutex)
+        else if (action == Action::NoMutex || action == Action::BootPost ||
+                 action == Action::PowerWait || scheduleAction())
             handled = true;
         else
             assert(fw::sensor::requestPark());
@@ -134,6 +144,14 @@ void vTaskDelay(unsigned long ticks)
         }
         return;
     }
+    if (!pwr_status)
+    {
+        assert(action == Action::PowerWait && setupCalls == 0 && initializations == 0);
+        if (now >= 300)
+            pwr_status = true;
+    }
+    if (handled && scheduleAction())
+        throw End{};
     if (writer && writerTicks && --writerTicks == 0)
         writer = false;
     if (ticks == 1000)
@@ -156,54 +174,108 @@ void driverInit(Stage stage)
     lock0 = false;
 }
 
-void fanInit() { barrier(Stage::FanInit); }
-void fanTask()
+namespace fw::sensor {
+
+void setupFixedSensors()
 {
-    if (writer) ++fanWhileBusy;
-    barrier(Stage::Fan);
-}
-bool sensorInit(const SensorInputs &, bool reset, SensorInitProgress &progress)
-{
-    barrier(Stage::Init);
-    driverInit(Stage::Driver0);
-#if SOC_I2C_NUM > 1
-    driverInit(Stage::Driver1);
+    ++setupCalls;
+    if (action == Action::PowerWait)
+        assert(now >= 1300 && pwr_status);
+#ifdef T_BEAM_S3_1W
+    barrier(Stage::FanInit);
 #endif
-    ++initializations;
-    fullInitializations += reset;
-    resetRuntime(reset);
-    if (handled && target == Stage::Row0 && action == Action::Wake)
-        assert(!reset && sen[0].sum == snapshotSum && sen[0].timeTick == snapshotTick);
-    if (handled && target == Stage::Row0 && action == Action::FullReset)
-        assert(reset && sen[0].sum == 0 && sen[0].counter == 0);
-    progress = {0, false, reset};
-    return true;
 }
-bool getSensor(const SensorInputs &, int i)
+
+void prepareModbus(const SensorInputs &) { ++prepareCalls; }
+
+InitOutcome initializeDevice(const SensorInputs &, int row)
+{
+    if (row == 0)
+    {
+        if (action == Action::BootPost)
+            assert(!resetRequested());
+        ++initializations;
+        const bool fullReset = sen[0].timeTick == now + 10000;
+        fullInitializations += fullReset;
+        if (handled && target == Stage::Row0 && action == Action::Wake)
+            assert(!fullReset && sen[0].sum == snapshotSum && sen[0].timeTick == snapshotTick);
+        if (handled && target == Stage::Row0 && action == Action::FullReset)
+            assert(fullReset && sen[0].sum == 0 && sen[0].counter == 0);
+        barrier(Stage::Init);
+        driverInit(Stage::Driver0);
+    }
+#if SOC_I2C_NUM > 1
+    else
+        driverInit(Stage::Driver1);
+#endif
+    return InitOutcome::Succeeded;
+}
+
+uint16_t measurementTargets(const SensorInputs &, int row)
+{
+    if (row == 0 && action == Action::Shared)
+        return 3;
+    return uint16_t{1} << row;
+}
+
+bool Reading::sample(int row, double raw, ReadingMode mode) const
+{
+    if (!accepts(row))
+        return false;
+    const auto &entry = inputs.sensor[row];
+    return core_.apply(ticket_, row, entry.samplerate, entry.averagerate,
+                       entry.eqns, mode, raw, millis());
+}
+
+bool readDevice(const Reading &reading)
 {
     assert(!writer);
     if (action == Action::Post && handled)
         assert(fullInitializations == 2);
+    const int i = reading.trigger();
     if (i == 0)
         ++row0Calls;
     else
         ++row1Calls;
     barrier(i == 0 ? Stage::Row0 : Stage::Row1);
-    ++sen[i].sum;
-    ++sen[i].counter;
-    sen[i].visable = true;
-    sen[i].timeSample = now;
+    if (i == 0 && scheduleAction())
+    {
+        sampleTime = millis();
+        if (action == Action::EmptyEdit)
+        {
+            fw::settings::Edit edit;
+            ++config.sensor[1].address;
+            edit.save();
+            return true;
+        }
+        if (action == Action::Empty)
+            return true;
+        assert(reading.sample(i, 1));
+        if (action == Action::Shared)
+            assert(reading.sample(1, 2));
+        return action != Action::Partial;
+    }
+    assert(reading.sample(i, 1));
     return true;
 }
-void dispSensor(const SensorInputs &) {}
 
-#include "worker.inc"
+void dumpSensorData(const SensorInputs &) {}
+
+} // namespace fw::sensor
+
+void fanTask()
+{
+    if (writer) ++fanWhileBusy;
+    barrier(Stage::Fan);
+}
 
 void run(Stage stage, Action mode)
 {
     target = stage;
     action = mode;
     active = targeted = handled = writer = lock0 = false;
+    setupCalls = prepareCalls = sampleTime = 0;
+    pwr_status = mode != Action::PowerWait;
     mutexAvailable = mode != Action::NoMutex;
     initializations = fullInitializations = row1Calls = row0Calls = delayCalls = saves = now = 0;
     writerTicks = driver0Calls = driver1Calls = fanWhileBusy = 0;
@@ -214,14 +286,44 @@ void run(Stage stage, Action mode)
     {
         config.sensor[i].enable = true;
         config.sensor[i].samplerate = 1;
+        config.sensor[i].averagerate = 60;
+        config.sensor[i].eqns[1] = 1;
     }
     for (auto &row : sen) row = SensorData{};
-    inputsReceived = false;
+    if (mode == Action::BootPost)
+    {
+        postReset();
+        initModbus();
+        assert(fw::sensor::resetRequested() && prepareCalls == 0);
+    }
     fw::sensor::prepareStart();
     try { taskSensor(nullptr); }
     catch (const End &) {}
     assert(targeted && handled && !active && !lock0 && !fw::sensor::parked());
-    assert(row0Calls && row1Calls);
+    assert(row0Calls);
+    if (mode == Action::Shared || mode == Action::EmptyEdit)
+        assert(row1Calls == 0);
+    else
+        assert(row1Calls);
+    if (scheduleAction())
+    {
+        assert(row0Calls == 1 && initializations == 1);
+        const auto &first = sen[0];
+        const auto &second = sen[1];
+        const bool empty = mode == Action::Empty || mode == Action::EmptyEdit;
+        assert(first.visable == !empty);
+        assert(first.timeTick == sampleTime + (mode == Action::Partial ? 30000 : 1000));
+        if (!empty)
+            assert(first.sample == 1 && first.counter == 1 && first.timeSample == sampleTime);
+        if (mode == Action::Shared)
+            assert(second.sample == 2 && second.visable && second.timeTick == sampleTime + 1000);
+        if (mode == Action::EmptyEdit)
+            assert(!second.visable && second.timeTick == sampleTime + 10000);
+    }
+    if (mode == Action::BootPost)
+        assert(!fw::sensor::resetRequested() && initializations == 1);
+    if (mode == Action::PowerWait)
+        assert(setupCalls == 1 && initializations == 1);
     assert(fullInitializations >= 1);
     if (mode == Action::Busy || mode == Action::Cancel)
         assert(initializations == 1 && fullInitializations == 1);
@@ -271,5 +373,11 @@ int main()
 #endif
     run(SOC_I2C_NUM > 1 ? Stage::Driver1 : Stage::Driver0, Action::Writer);
     run(Stage::Init, Action::NoMutex);
-    printf("Sensor worker boundaries passed: %u cases incl. POST reset, warm runtime and full reset\n", cases + 6);
+    run(Stage::Row0, Action::Shared);
+    run(Stage::Row0, Action::Empty);
+    run(Stage::Row0, Action::Partial);
+    run(Stage::Row0, Action::EmptyEdit);
+    run(Stage::Init, Action::BootPost);
+    run(Stage::Delay, Action::PowerWait);
+    printf("Sensor worker boundaries passed: %u cases incl. reset, warm runtime, schedule and boot\n", cases + 12);
 }

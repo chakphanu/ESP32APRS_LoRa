@@ -30,6 +30,7 @@ private:
 
 // Worker calls only at a safe point, after returning all resources.
 // A true result requires reinitialization before further driver work.
+bool parkRequested();
 bool acknowledgePark();
 bool waitAtBoundary();
 

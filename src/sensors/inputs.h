@@ -40,13 +40,6 @@ struct SensorRowChanges
     uint16_t preserveRain;
 };
 
-struct SensorInitProgress
-{
-    uint16_t attemptedRows = 0;
-    bool pending = false;
-    bool full = false;
-};
-
 inline bool sameSensorSource(const SensorInfo &a, const SensorInfo &b)
 {
     return a.enable == b.enable && a.port == b.port && a.type == b.type &&

@@ -1,0 +1,42 @@
+#pragma once
+
+#include "core.h"
+#include "inputs.h"
+
+namespace fw::sensor {
+
+// A synchronous measurement uses one immutable settings snapshot and ticket.
+// Only the worker can issue or finish the request. Drivers may submit a
+// measured value, but cannot select another request or change its deadline.
+class Reading {
+public:
+    Reading(const SensorInputs &inputs, SensorCore &core, const Ticket &ticket)
+        : inputs(inputs), core_(core), ticket_(ticket) {}
+    Reading(const Reading &) = delete;
+    Reading &operator=(const Reading &) = delete;
+
+    const SensorInputs &inputs;
+    int trigger() const { return ticket_.trigger; }
+    bool accepts(int row) const
+    {
+        return row >= 0 && row < SENSOR_NUMBER &&
+               (ticket_.targets & (uint16_t{1} << row)) != 0;
+    }
+    bool sample(int row, double raw, ReadingMode mode = ReadingMode::Replace) const;
+
+private:
+    SensorCore &core_;
+    const Ticket &ticket_;
+};
+
+// The adapter maps physical channels to logical row indices before each read.
+uint16_t measurementTargets(const SensorInputs &inputs, int trigger);
+// Offset in an M701 or M702 response, or -1 for an unsupported measurement.
+int modbusResponseRegister(uint8_t port, uint16_t type);
+void setupFixedSensors();
+void prepareModbus(const SensorInputs &inputs);
+InitOutcome initializeDevice(const SensorInputs &inputs, int row);
+bool readDevice(const Reading &reading);
+void dumpSensorData(const SensorInputs &inputs);
+
+} // namespace fw::sensor

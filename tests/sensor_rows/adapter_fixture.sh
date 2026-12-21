@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+test_source=$(realpath "$1")
+shift
+root=$(realpath ../..)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+"${CXX:-c++}" -std=c++17 -Os -D__XTENSA__ -DSOC_I2C_NUM=2 \
+    -DSENSOR_TEST_ADAPTER_CLOCK -DSENSOR_TEST_PULSE_LOCK \
+    -I../sensor_inputs/mock -I../i2c_device/mock -I"$root/include" -pthread \
+    -ffunction-sections -fdata-sections -Wl,--gc-sections \
+    "$root/src/sensors/sensor.cpp" "$root/src/sensors/binding.cpp" \
+    "$root/src/sensors/core.cpp" "$root/src/sensors/rows.cpp" \
+    "$root/src/bus/i2c_device.cpp" hal.cpp "$test_source" -o "$tmp/test"
+"$tmp/test" "$@"

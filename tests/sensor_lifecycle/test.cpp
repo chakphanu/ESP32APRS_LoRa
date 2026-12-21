@@ -63,9 +63,10 @@ static void handoff()
 {
     using namespace fw::sensor;
     prepareStart();
-    assert(requestPark());
+    assert(!parkRequested());
+    assert(requestPark() && parkRequested());
     cancelPark();
-    assert(!acknowledgePark() && !parked());
+    assert(!parkRequested() && !acknowledgePark() && !parked());
     assert(requestPark() && acknowledgePark());
     cancelPark();
     assert(!parked() && !waitAtBoundary());
