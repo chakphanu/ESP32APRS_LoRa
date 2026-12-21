@@ -21,6 +21,7 @@
 #include "aprs/tx.h"
 #include "aprs/beacon.h"
 #include "config_persistence.h"
+#include "gnss/quality.h"
 #include "network/link.h"
 #include "network/wifi.h"
 #include "sensor.h"
@@ -37,7 +38,8 @@ void updatePowerActivity()
 
     if ((config.pwr_mode == MODE_B) && config.gnss_enable) // expand sleep delay from GPS moving
     {
-        if ((gps.satellites.value() > 3) && (gps.hdop.hdop() < 5) && (gps.speed.kmph() > 10))
+        const auto quality = fw::gnss::fixQuality();
+        if ((quality.satellites > 3) && (quality.hdop() < 5) && (gps.speed.kmph() > 10))
         {
             if (config.trk_en)
             {

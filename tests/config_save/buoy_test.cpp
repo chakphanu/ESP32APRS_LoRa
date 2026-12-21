@@ -1,6 +1,7 @@
 #include "board/adc.h"
 #include "board/battery.h"
 #include "board/power_state.h"
+#include "gnss/quality.h"
 #include <TinyGPS++.h>
 
 #include <cassert>
@@ -22,6 +23,7 @@ bool VBat_Flag;
 float VBat;
 float TempNTC = 25;
 TinyGPSPlus gps;
+fw::gnss::FixQuality fw::gnss::fixQuality() { return {5, 0}; }
 extern uint8_t morseState;
 static uint32_t batteryMillivolts;
 static bool readOk;

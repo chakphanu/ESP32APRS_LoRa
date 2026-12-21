@@ -17,6 +17,7 @@
 #include "app/power_activity.h"
 #include "config_persistence.h"
 #include "sensors/lifecycle.h"
+#include "gnss/quality.h"
 #include "config_files.h"
 #include "network/ntp.h"
 #include "network/wifi.h"
@@ -1050,7 +1051,7 @@ void handle_sidebar(AsyncWebServerRequest *request)
 		"<tr>\n"
 		"<td>SAT:</td>\n");
 
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;text-align: left;\">%d</td>\n", gps.satellites.value());
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;text-align: left;\">%d</td>\n", static_cast<int>(fw::gnss::fixQuality().satellites));
 		strcat(html, temp_buffer);
 
 		strcat(html,

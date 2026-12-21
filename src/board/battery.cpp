@@ -9,6 +9,7 @@
 #include "board/power.h"
 #include "board/power_state.h"
 #include "config_persistence.h"
+#include "gnss/quality.h"
 
 char morse[50];
 uint8_t morseState = 0;
@@ -74,7 +75,7 @@ void serviceBattery()
     }
     else if (morseState == 3)
     {
-        sprintf(morse, "S%d", gps.satellites.value());
+        sprintf(morse, "S%d", static_cast<int>(fw::gnss::fixQuality().satellites));
     }
     else if (morseState > 5)
     {

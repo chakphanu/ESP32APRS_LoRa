@@ -10,27 +10,24 @@
 
 #include "local_inputs.h"
 #include <Arduino.h>
-#include "gnss/task.h"
-#include <TinyGPS++.h>
+#include "gnss/quality.h"
 
 bool fw::sensor::readGnss(const Reading &reading)
 {
-    if (reading.inputs.gnss_enable)
-    {
-        for (int i = 0; i < SENSOR_NUMBER; i++)
-        {
-            if (!reading.accepts(i)) continue;
-            if (reading.inputs.sensor[i].type == SENSOR_SAT_NUM)
-            {
-                reading.sample(i, (double)gps.satellites.value()); // gps num
-            }
-            else if (reading.inputs.sensor[i].type == SENSOR_SAT_HDOP)
-            {
-                reading.sample(i, (double)gps.hdop.hdop()); // HDOP
-            }
-        }
-        return true;
+    if (!reading.inputs.gnss_enable) {
+        log_d("Not enable GNSS");
+        return false;
     }
-    log_d("Not enable GNSS");
-    return false;
+
+    const auto quality = fw::gnss::fixQuality();
+    for (int i = 0; i < SENSOR_NUMBER; ++i) {
+        if (!reading.accepts(i))
+            continue;
+        const auto type = reading.inputs.sensor[i].type;
+        if (type == SENSOR_SAT_NUM)
+            reading.sample(i, quality.satellites);
+        else if (type == SENSOR_SAT_HDOP)
+            reading.sample(i, quality.hdop());
+    }
+    return true;
 }

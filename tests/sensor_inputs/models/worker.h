@@ -13,6 +13,7 @@ void pulsePin(int pin, int number);
 
 namespace sensor_test {
 bool testCpuTemperature(const std::string &test);
+bool testGnss(const std::string &test);
 bool testLogic(const std::string &test);
 bool testPulse(const std::string &test);
 }

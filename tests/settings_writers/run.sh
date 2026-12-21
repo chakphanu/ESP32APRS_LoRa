@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-tmp=$(mktemp -d /tmp/settings_writers.XXXXXX)
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/settings_writers.XXXXXX")
 trap 'rm -r "$tmp"' EXIT
 python3 - "$tmp" <<'PY'
 from pathlib import Path
@@ -25,15 +25,32 @@ if [ "$#" -eq 0 ]; then
         gnss_start_begin_race gnss_start_no_mutex_race gnss_start_channel_begin \
         gnss_start_channel_create gnss_start_channel_command gnss_start_continuous
 fi
+if [ "$1" = gnss_quality ]; then
+    lib=${2:-../../.pio/libdeps/t_beam_s3_1w/TinyGPSPlus/src}
+    set -- gnss_quality
+    # The settings mock defines portMUX in FreeRTOS.h.
+    mkdir "$tmp/freertos"
+    printf '#include "freertos/FreeRTOS.h"\n' > "$tmp/freertos/portmacro.h"
+    "${CXX:-c++}" -std=c++17 -Os -DARDUINO -I../gnss_quality/mock -I"$lib" \
+        -c "$lib/TinyGPS++.cpp" -o "$tmp/tinygps.o"
+fi
+build() {
+    "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -pthread \
+        -I../config_save/adapter -I"$tmp" -I../../include -I../../src/config -I../../src/gnss \
+        -DSOC_UART_NUM=$uart -DSOC_I2C_NUM=2 $ppp \
+        ../../src/config/persistence.cpp ../../src/config/serial_settings.cpp test.cpp "$@" -o "$tmp/test"
+}
 for uart in 2 3; do
     ppp=""
     if [ "$uart" = 3 ]; then
         ppp="-DPPPOS"
     fi
-    "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -pthread \
-        -I../config_save/adapter -I"$tmp" -I../../include -I../../src/config \
-        -DSOC_UART_NUM=$uart -DSOC_I2C_NUM=2 $ppp \
-        ../../src/config/persistence.cpp ../../src/config/serial_settings.cpp test.cpp -o "$tmp/test"
+    if [ "$1" = gnss_quality ]; then
+        build -DGNSS_QUALITY_TEST -include ../gnss_quality/mock/Arduino.h -I"$lib" \
+            ../../src/gnss/quality.cpp "$tmp/tinygps.o"
+    else
+        build
+    fi
     for mode in "$@"; do
         timeout 10s "$tmp/test" "$mode"
     done

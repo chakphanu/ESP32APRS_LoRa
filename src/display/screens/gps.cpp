@@ -1,6 +1,7 @@
 #if defined OLED || defined ST7735_160x80
 #include <Arduino.h>
 #include "gnss/task.h"
+#include "gnss/quality.h"
 #include <TinyGPS++.h>
 #include "aprs/beacon.h"
 #include "parse_aprs.h"
@@ -73,7 +74,7 @@ bool gpsDisp()
 
         display.drawYBitmap(90, 19, &Icon_TableB[50][0], 16, 16, WHITE);
         display.setCursor(110, 25);
-        display.print(gps.satellites.value());
+        display.print(fw::gnss::fixQuality().satellites);
 
         display.setCursor(3, 35);
         display.print("ALT:");
@@ -114,7 +115,7 @@ bool gpsDisp()
         display.setCursor(107, 7);
         display.setTextSize(1);
         display.setFont(&FreeSansBold9pt7b);
-        display.print(gps.satellites.value());
+        display.print(fw::gnss::fixQuality().satellites);
 
         struct tm tmstruct;
         char strTime[10];
@@ -198,7 +199,8 @@ bool gpsDisp()
 
         display.drawYBitmap(120, 20, &Icon_TableB[50][0], 16, 16, ST77XX_BLUE);
         display.setCursor(140, 27);
-        display.print(gps.satellites.value());
+        const auto quality = fw::gnss::fixQuality();
+        display.print(quality.satellites);
 
         display.setCursor(3, 38);
         display.print("SPD:");
@@ -216,7 +218,7 @@ bool gpsDisp()
 
         display.setCursor(3, 58);
         display.print("HDOP:");
-        str = String(gps.hdop.hdop(), 2);
+        str = String(quality.hdop(), 2);
         x = str.length() * 6;
         display.setCursor(90 - x, 58);
         display.print(str);
@@ -238,7 +240,7 @@ bool gpsDisp()
         display.setTextColor(ST77XX_CYAN);
         display.drawYBitmap(120, 0, &Icon_TableB[50][0], 16, 16, ST77XX_BLUE);
         display.setCursor(140, 7);
-        display.print(gps.satellites.value());
+        display.print(fw::gnss::fixQuality().satellites);
         display.setTextSize(1);
         display.setFont(&FreeSansBold9pt7b);
 

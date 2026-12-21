@@ -1,4 +1,6 @@
 #include "gnss/task.h"
+#include "gnss/quality.h"
+#include "quality_internal.h"
 
 #include "app/tasks.h"
 #include "bus/uart.h"
@@ -158,6 +160,14 @@ bool advanceGnssStartup(bool &commandSent)
     return pending;
 }
 
+// At -Os both ESP32 targets otherwise add a call for every NMEA byte.
+[[gnu::always_inline]]
+inline void encodeGnssByte(char c)
+{
+    if (gps.encode(c))
+        fw::gnss::updateFixQuality(gps);
+}
+
 // A sentence already in progress belongs to its original source. Skip a new
 // source's partial sentence before feeding TinyGPS++ or the NMEA terminal.
 int firstGnssByte(Stream &stream, bool &awaitSentenceStart)
@@ -227,7 +237,7 @@ void taskGPS(void *pvParameters)
                 for (c = firstGnssByte(stream, awaitSentenceStart);
                      c >= 0; c = stream.available() ? stream.read() : -1)
                 {
-                    gps.encode((char)c);
+                    encodeGnssByte((char)c);
                     // Only build/forward NMEA lines while somebody is
                     // watching the GNSS terminal. The old webServiceBegin
                     // gate kept the terminal empty whenever the web service
@@ -275,7 +285,7 @@ void taskGPS(void *pvParameters)
                         for (c = firstGnssByte(gnssClient, awaitSentenceStart);
                              c >= 0; c = gnssClient.available() ? gnssClient.read() : -1)
                         {
-                            gps.encode(c);
+                            encodeGnssByte(c);
                             if (ws_gnss.enabled() && !ws_gnss.getClients().isEmpty())
                             {
                                 if (nmea_idx >= static_cast<int>(sizeof(nmea) - 1))
@@ -346,7 +356,7 @@ void taskGPS(void *pvParameters)
                 log_d("GNSS %s ch=%d chars=%lu sentences=%lu fix=%lu bad=%lu sat=%d sent=%lu lat=%.5f lon=%.5f",
                       gnssName, channel, (unsigned long)gps.charsProcessed(),
                       (unsigned long)gps.passedChecksum(), (unsigned long)gps.sentencesWithFix(),
-                      (unsigned long)gps.failedChecksum(), (int)gps.satellites.value(),
+                      (unsigned long)gps.failedChecksum(), (int)fw::gnss::fixQuality().satellites,
                       gnssNmeaSent, gps.location.lat(), gps.location.lng());
                 if (gps.charsProcessed() == 0)
                     log_e("GNSS: no data on %s (RX GPIO %d, %lu bps) - check the module TX wire, the baud rate and that this UART is enabled",

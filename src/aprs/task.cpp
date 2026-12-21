@@ -5,6 +5,7 @@
 #include "board/power_state.h"
 #include "board/boot_pin.h"
 #include "app/power_activity.h"
+#include "gnss/quality.h"
 #include "commands/bt.h"
 #include "display/queue.h"
 #include "digirepeater.h"
@@ -230,7 +231,8 @@ void taskAPRS(void *pvParameters)
                 //   Check interval timeout
                 if (config.trk_smartbeacon && config.trk_gps)
                 {
-                    if ((gps.satellites.value() > 3) && (gps.hdop.hdop() < 10))
+                    const auto quality = fw::gnss::fixQuality();
+                    if ((quality.satellites > 3) && (quality.hdop() < 10))
                     {
                         if (tx_counter > tx_interval)
                         {
@@ -260,7 +262,8 @@ void taskAPRS(void *pvParameters)
                 if (config.trk_gps)
                 {
                     SB_SPEED_OLD = SB_SPEED;
-                    if (gps.satellites.value() > 3 && gps.hdop.hdop() < 10)
+                    const auto quality = fw::gnss::fixQuality();
+                    if (quality.satellites > 3 && quality.hdop() < 10)
                     {
                         SB_SPEED = (unsigned char)gps.speed.kmph();
                         // if (gps.course.isUpdated())
@@ -290,7 +293,7 @@ void taskAPRS(void *pvParameters)
                     }
                     else if (tx_counter > tx_interval)
                     { // send gps location
-                        if (gps.location.isValid() && gps.hdop.hdop() < 10)
+                        if (gps.location.isValid() && fw::gnss::fixQuality().hdop() < 10)
                         {
                             EVENT_TX_POSITION = 8;
                             tx_interval = config.trk_interval;

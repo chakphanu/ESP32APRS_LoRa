@@ -1367,7 +1367,9 @@ int main(int argc, char **argv) {
     config.i2c1_sda_pin = 16;
     config.i2c1_sck_pin = 17;
     bool ok = false;
-    if (test == "cpu_canceled" || test == "cpu_resolved") {
+    if (test.rfind("gnss_", 0) == 0) {
+        ok = sensor_test::testGnss(test);
+    } else if (test == "cpu_canceled" || test == "cpu_resolved") {
         using namespace fw::sensor;
         setupRow(0, PORT_CPU_TEMP, 0, 5);
         config.sensor[0].type = SENSOR_TEMPERATURE;

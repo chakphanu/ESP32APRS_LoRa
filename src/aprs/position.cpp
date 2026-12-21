@@ -3,6 +3,7 @@
 #include "aprs/beacon.h"
 #include "aprs/position.h"
 #include "aprs/path.h"
+#include "gnss/quality.h"
 #include <TinyGPS++.h>
 #include <parse_aprs.h>
 
@@ -428,7 +429,7 @@ String trk_gps_postion(String comment)
             //  ESP_LOGE("GPS", "Compress=%s", aprs_position);
             if ((strlen(config.trk_item) >= 3) || (config.trk_timestamp) || (config.trk_mice_type == 8))
             {
-                String compPosition = compress_position(nowLat, nowLng, gps.altitude.feet(), course, spdKnot, aprs_table, aprs_symbol, (gps.satellites.value() > 3));
+                String compPosition = compress_position(nowLat, nowLng, gps.altitude.feet(), course, spdKnot, aprs_table, aprs_symbol, (fw::gnss::fixQuality().satellites > 3));
                 char object[10];
                 memset(object, 0x20, 10);
                 memcpy(object, config.trk_item, strlen(config.trk_item));

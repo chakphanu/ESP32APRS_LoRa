@@ -418,8 +418,7 @@ void gnssActivity()
     parkA();
     config.pwr_mode = MODE_B;
     config.gnss_enable = true;
-    gps.satellites.count = 4;
-    gps.hdop.dilution = 4;
+    gpsQuality = {4, 400};
     gps.speed.speed = 11;
     config.trk_en = true;
     config.trk_gps = true;
@@ -429,6 +428,13 @@ void gnssActivity()
     updatePowerActivity();
     check(fw::power::standbyDeadline() == oldDeadline, "Slow tracker changed standby");
     SB_SPEED = 11;
+    gpsQuality = {3, 400};
+    updatePowerActivity();
+    check(fw::power::standbyDeadline() == oldDeadline, "Satellite threshold changed standby");
+    gpsQuality = {4, 500};
+    updatePowerActivity();
+    check(fw::power::standbyDeadline() == oldDeadline, "HDOP threshold changed standby");
+    gpsQuality = {4, 400};
     updatePowerActivity();
     check(fw::power::standbyDeadline() == now + 19000 && !fw::power::activityPending(),
           "GNSS slow tracker branch changed wake policy");

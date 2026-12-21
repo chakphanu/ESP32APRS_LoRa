@@ -4,8 +4,7 @@
 #include "config_persistence.h"
 #include "aprs/position.h"
 #include "aprs/path.h"
-#include "gnss/task.h"
-#include <TinyGPS++.h>
+#include "gnss/quality.h"
 
 String wx_report(double lat, double lon, double alt, String comment)
 {
@@ -29,7 +28,8 @@ String wx_report(double lat, double lon, double alt, String comment)
     // }
     if (config.wx_gps)
     {
-        if (gps.satellites.value() > 5 && gps.hdop.hdop() < 5)
+        const auto quality = fw::gnss::fixQuality();
+        if (quality.satellites > 5 && quality.hdop() < 5)
             mslAltitude = alt;
     }
     else

@@ -1,6 +1,8 @@
 #include "config.h"
 #include "config_persistence.h"
 #include "bus/uart.h"
+#include "gnss/quality.h"
+#include "quality_internal.h"
 #include "freertos/FreeRTOS.h"
 
 #include <cmath>
@@ -8,12 +10,14 @@
 #include <ctime>
 #include <sys/time.h>
 #include <functional>
+#include <iterator>
 #include <string>
 #include <utility>
 #include <vector>
 
 using fw::settings::Edit;
 using std::isfinite;
+using std::abs;
 
 class String : public std::string
 {
@@ -150,19 +154,41 @@ static std::function<void()> onTxBorrow;
 static std::function<void()> onPrepare;
 static SerialRole owner[3]{SerialRole::Gnss, SerialRole::Gnss, SerialRole::Gnss};
 static std::vector<std::string> nmeaLines;
-static struct
+static fw::gnss::FixQuality gpsQuality{};
+#ifdef GNSS_QUALITY_TEST
+#include <TinyGPS++.h>
+static struct : TinyGPSPlus
 {
     std::string encoded;
-    void encode(char byte) { encoded += byte; }
+    bool encode(char c)
+    {
+        encoded += c;
+        return TinyGPSPlus::encode(c);
+    }
+} gps;
+static std::vector<fw::gnss::FixQuality> forwardedQuality;
+#else
+class TinyGPSPlus
+{
+public:
+    std::string encoded;
+    bool encode(char byte) { encoded += byte; return false; }
     unsigned long charsProcessed() const { return encoded.size(); }
     unsigned long passedChecksum() const { return 0; }
     unsigned long sentencesWithFix() const { return 0; }
     unsigned long failedChecksum() const { return 0; }
     struct { unsigned value() { return 0; } } satellites;
-    struct { float hdop() { return 0; } } hdop;
+    struct { int32_t value() { return 0; } } hdop;
     struct { bool isValid() { return false; } bool isUpdated() { return false; } } time;
     struct { double lat() { return 0; } double lng() { return 0; } } location;
-} gps;
+};
+static TinyGPSPlus gps;
+fw::gnss::FixQuality fw::gnss::fixQuality() { return gpsQuality; }
+void fw::gnss::updateFixQuality(TinyGPSPlus &parser)
+{
+    gpsQuality = {parser.satellites.value(), parser.hdop.value()};
+}
+#endif
 static struct
 {
     bool enabled() { return true; }
@@ -174,6 +200,10 @@ static void handle_ws_gnss(char *line, int size)
     // WebSocket textAll consumes a C string, even though the adapter takes size.
     assert(size <= 200 && line[size] == '\0');
     nmeaLines.emplace_back(line);
+#ifdef GNSS_QUALITY_TEST
+    forwardedQuality.push_back(fw::gnss::fixQuality());
+    assert(!gps.satellites.isUpdated() && !gps.hdop.isUpdated());
+#endif
 }
 static struct { bool isConnected() { return true; } } WiFi;
 struct IPAddress { void fromString(const char *) {} };
@@ -188,7 +218,7 @@ static void setTime(time_t) { assert(false); }
 constexpr int SECS_PER_HOUR = 3600;
 static unsigned long micros() { return 0; }
 static unsigned long currentMillis = 0;
-static unsigned long millis() { return currentMillis; }
+unsigned long millis() { return currentMillis; }
 static void delay(unsigned) { assert(false); }
 constexpr int portTICK_PERIOD_MS = 1;
 struct StopTask {};
@@ -310,7 +340,9 @@ static void *checkedCalloc(size_t count, size_t size)
 #pragma GCC diagnostic push
 // Existing formatter warnings unrelated to settings ownership.
 #pragma GCC diagnostic ignored "-Wsign-compare"
+#if defined(__GNUC__) && !defined(__clang__)
 #pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#endif
 #include "weather.inc"
 #pragma GCC diagnostic pop
 #undef time
@@ -697,6 +729,40 @@ static void testGnssTcpTransition()
     assert(nmeaLines.size() == 1 && nmeaLines[0] == "$TCP,0123456789\r");
 }
 
+#ifdef GNSS_QUALITY_TEST
+static void testGnssQuality()
+{
+    configureUarts();
+    config.uart1_enable = true;
+    publish();
+    markActive(1);
+    const std::string uart = "$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.90,545.4,M,46.9,M,,*77\r";
+    const std::string bad = "$GPGGA,123522,,,,,0,17,09.17,,,,,,*45\r";
+    const std::string rmc = "$GPRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,230394,003.1,W*6A\r";
+    const std::string tcp = "$GNGGA,123520,4807.038,N,01131.000,E,1,14,2.34,545.4,M,46.9,M,,*62\r";
+    const std::string noFix = "$GPGGA,123521,,,,,0,00,99.99,,,,,,*4E\r";
+    Serial1.input = uart + "\n";
+    gnssClient.input = "partial,0123456789\r\n" + bad + "\n" + rmc + "\n" + tcp + "\n" + noFix + "\n";
+    Serial1.nextRead = [] {
+        Edit edit;
+        assert(edit);
+        config.gnss_channel = 4;
+    };
+    runGps(2);
+    // UART yields at CR. TCP skips the partial line and drains the burst.
+    assert(gps.encoded == uart + bad + "\n" + rmc + "\n" + tcp + "\n" + noFix + "\n");
+    assert(gps.passedChecksum() == 4 && gps.failedChecksum() == 1);
+    assert((nmeaLines == std::vector<std::string>{uart, bad, rmc, tcp, noFix}));
+    const fw::gnss::FixQuality expected[] = {{8, 90}, {8, 90}, {8, 90}, {14, 234}, {0, 9999}};
+    assert(forwardedQuality.size() == std::size(expected));
+    for (size_t i = 0; i < forwardedQuality.size(); ++i)
+    {
+        assert(forwardedQuality[i].satellites == expected[i].satellites);
+        assert(forwardedQuality[i].hdopHundredths == expected[i].hdopHundredths);
+    }
+}
+#endif
+
 static void testGnssFullLine()
 {
     configureUarts();
@@ -826,6 +892,27 @@ static void testWeatherWire()
     config.wx_object[0] = 0;
     report = wx_report(13.0, 100.0, 0.0, "");
     assert(report == std::string("N0CALL>APE32L:@201122z1300.00N/10000.00E_") + expectedRaw + "WX");
+
+    config.wx_gps = true;
+    gpsQuality = {0, 0};
+    wx_report(13.0, 100.0, 40.0, "");
+    assert(mslAltitude == 0.0F);
+    gpsQuality = {5, 499};
+    wx_report(13.0, 100.0, 40.0, "");
+    assert(mslAltitude == 0.0F);
+    gpsQuality = {6, 500};
+    wx_report(13.0, 100.0, 40.0, "");
+    assert(mslAltitude == 0.0F);
+    gpsQuality = {6, 499};
+    wx_report(13.0, 100.0, 40.0, "");
+    assert(mslAltitude == 40.0F);
+    gpsQuality = {0, 9999};
+    wx_report(13.0, 100.0, 60.0, "");
+    assert(mslAltitude == 40.0F);
+    config.wx_gps = false;
+    wx_report(13.0, 100.0, 60.0, "");
+    assert(mslAltitude == 60.0F);
+    gpsQuality = {};
 }
 
 static void whileEditing(const std::function<void()> &work,
@@ -1001,6 +1088,10 @@ int main(int argc, char **argv)
         testGnssContinuousStartRequests();
     else if (mode == "gnss_tcp_transition")
         testGnssTcpTransition();
+#ifdef GNSS_QUALITY_TEST
+    else if (mode == "gnss_quality")
+        testGnssQuality();
+#endif
     else if (mode == "gnss_full_line")
         testGnssFullLine();
     else if (mode == "gnss_effective_baud")

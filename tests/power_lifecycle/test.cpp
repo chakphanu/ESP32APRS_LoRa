@@ -31,6 +31,7 @@
 #include "LibAPRSesp.h"
 #include "WiFi.h"
 #include "TinyGPS++.h"
+#include "gnss/quality.h"
 #include "esp_sleep.h"
 #include "driver/gpio.h"
 #include "aprs/tx.h"
@@ -68,6 +69,8 @@ int buttonReadsRemaining = 0;
 
 FakeWiFi WiFi;
 FakeGPS gps;
+static fw::gnss::FixQuality gpsQuality{};
+fw::gnss::FixQuality fw::gnss::fixQuality() { return gpsQuality; }
 FakePMU PMU;
 ParseAPRS aprsParse;
 fw::network::AprsIsLink fw::network::aprsClient;
