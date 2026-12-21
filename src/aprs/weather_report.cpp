@@ -97,8 +97,8 @@ String wx_report(double lat, double lon, double alt, String comment)
     tnc2Raw += ":";
     tnc2Raw += String(loc);
     char WxRaw[500];
-    memset(WxRaw, 0, 500);
-    getRawWx(&WxRaw[0]);
+    if (!getRawWx(WxRaw, sizeof(WxRaw)))
+        return String();
     tnc2Raw += String(WxRaw);
     tnc2Raw += comment + String(config.wx_comment);
     return tnc2Raw;

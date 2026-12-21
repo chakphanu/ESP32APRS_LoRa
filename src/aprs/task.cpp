@@ -825,9 +825,11 @@ void taskAPRS(void *pvParameters)
                         sprintf(topic, "/%s/WEATHER/sample", config.wx_mycall);
                     else
                         sprintf(topic, "/%s/WEATHER/sample", config.wx_object);
-                    getWxJson(&payload[0], false);
-                    log_d("Publish MQTT Topic: %s Payload: %s", config.mqtt_topic, payload);
-                    clientMQTT.publish(config.mqtt_topic, payload);
+                    if (getWxJson(payload, sizeof(payload), false))
+                    {
+                        log_d("Publish MQTT Topic: %s Payload: %s", config.mqtt_topic, payload);
+                        clientMQTT.publish(config.mqtt_topic, payload);
+                    }
                 }
 #endif
             }
@@ -843,9 +845,11 @@ void taskAPRS(void *pvParameters)
                         sprintf(topic, "/%s/WEATHER/average", config.wx_mycall);
                     else
                         sprintf(topic, "/%s/WEATHER/average", config.wx_object);
-                    getWxJson(&payload[0], true);
-                    log_d("Publish MQTT Topic: %s Payload: %s", topic, payload);
-                    clientMQTT.publish(topic, payload);
+                    if (getWxJson(payload, sizeof(payload), true))
+                    {
+                        log_d("Publish MQTT Topic: %s Payload: %s", topic, payload);
+                        clientMQTT.publish(topic, payload);
+                    }
                 }
             }
 #endif

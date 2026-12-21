@@ -10,11 +10,6 @@ import sys
 out = Path(sys.argv[1])
 gnss = Path("../../src/gnss/task.cpp").read_text()
 (out / "gnss.inc").write_text(gnss[gnss.index("unsigned long gnssTimeInterval"):])
-weather = Path("../../src/sensors/weather.cpp").read_text()
-# Keep all formatter helpers and shared state; omit the unrelated CSV ingress.
-(out / "weather.inc").write_text(weather[weather.index("WeatherData weather;"):
-                                          weather.index("bool getCSV2Wx(")] +
-                                weather[weather.index("void getSensor("):])
 report = Path("../../src/aprs/weather_report.cpp").read_text()
 (out / "weather_report.inc").write_text(report[report.index("String wx_report("):])
 PY
@@ -38,6 +33,9 @@ build() {
     "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -pthread \
         -I../config_save/adapter -I"$tmp" -I../../include -I../../src/config -I../../src/gnss \
         -DSOC_UART_NUM=$uart -DSOC_I2C_NUM=2 $ppp \
+        -Wl,--wrap=time,--wrap=calloc,--wrap=vsnprintf,--wrap=__vsnprintf_chk \
+        ../../src/weather/adapter.cpp ../../src/weather/fields.cpp ../../src/weather/rain.cpp \
+        ../../src/weather/aprs.cpp ../../src/weather/json.cpp \
         ../../src/config/persistence.cpp ../../src/config/serial_settings.cpp test.cpp "$@" -o "$tmp/test"
 }
 for uart in 2 3; do

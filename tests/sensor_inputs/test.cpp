@@ -20,8 +20,7 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
-#include "weather.h"
-#include "wx.inc"
+#include "../../src/weather/core.h"
 #include <string>
 
 std::vector<Event> events;
@@ -3097,6 +3096,16 @@ int main(int argc, char **argv) {
         config.wx_sensor_enable[4] = true;
         config.wx_sensor_ch[4] = 1;
         config.wx_interval = 0;
+        static fw::wx::History history{};
+        static fw::wx::RainEntry entries[fw::wx::rainCapacity]{};
+        static WeatherData weather{};
+        static const auto collectRain = [](int64_t seconds) {
+            fw::wx::Binding fields[WX_SENSOR_NUM]{};
+            fields[4] = {config.wx_sensor_ch[4], false};
+            const fw::wx::Source source{fields, WX_SENSOR_NUM, sen, SENSOR_NUMBER};
+            fw::wx::collect(weather, history, source, fw::wx::Report::Aprs,
+                            {seconds, 2023317, config.wx_interval, entries});
+        };
         static int stage = 0;
         static bool recordedFirst = false;
         delay_hook = [] {
@@ -3105,8 +3114,7 @@ int main(int argc, char **argv) {
                 stage = 1;
             }
             if (stage == 1 && sen[0].visable) {
-                getSensor(WX_RAIN, &weather.rain, 4, false);
-                updateRainAccumulator(weather.rain, 1700000000);
+                collectRain(1700000000);
                 recordedFirst = sen[0].sample == 6 && weather.rain24hr == 6 && weather.rainmidnight == 6;
                 fw::settings::Edit edit;
                 if (!edit) return;
@@ -3118,8 +3126,7 @@ int main(int argc, char **argv) {
             }
         };
         bool stopped = workerFor(21800);
-        getSensor(WX_RAIN, &weather.rain, 4, false);
-        updateRainAccumulator(weather.rain, 1700000011);
+        collectRain(1700000011);
         ok = stopped && mutationSucceeded && stage == 2 && recordedFirst && sen[0].visable &&
             sen[0].sample == 12 && sen[0].average == 12 && weather.rain == 12 &&
             weather.rain24hr == 12 && weather.rainmidnight == 12 && countersDrained();

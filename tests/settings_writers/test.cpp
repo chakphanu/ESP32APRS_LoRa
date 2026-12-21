@@ -304,7 +304,8 @@ SerialPort prepareGnssUart(const settings::SerialSettings &s)
 #undef timezone
 #pragma GCC diagnostic pop
 
-static int formatMessage(char *dest, const char *format, ...)
+// Observe the linked formatter with either libc entry point.
+static void beforeFormat()
 {
     assert(!mock::ownsDataLock);
     if (nextFormat)
@@ -312,6 +313,28 @@ static int formatMessage(char *dest, const char *format, ...)
         auto hook = std::exchange(nextFormat, {});
         hook();
     }
+}
+
+extern "C" int __real_vsnprintf(char *, size_t, const char *, va_list);
+extern "C" int __wrap_vsnprintf(char *dest, size_t capacity, const char *format, va_list args)
+{
+    beforeFormat();
+    return __real_vsnprintf(dest, capacity, format, args);
+}
+
+#ifdef __GLIBC__
+extern "C" int __real___vsnprintf_chk(char *, size_t, int, size_t, const char *, va_list);
+extern "C" int __wrap___vsnprintf_chk(char *dest, size_t capacity, int flags, size_t room,
+                                      const char *format, va_list args)
+{
+    beforeFormat();
+    return __real___vsnprintf_chk(dest, capacity, flags, room, format, args);
+}
+#endif
+
+static int formatMessage(char *dest, const char *format, ...)
+{
+    beforeFormat();
     va_list args;
     va_start(args, format);
     int length = vsprintf(dest, format, args);
@@ -319,7 +342,7 @@ static int formatMessage(char *dest, const char *format, ...)
     return length;
 }
 
-static time_t reportTime(time_t *dest)
+extern "C" time_t __wrap_time(time_t *dest)
 {
     assert(!mock::ownsDataLock);
     constexpr time_t now = 1700000000;
@@ -328,24 +351,14 @@ static time_t reportTime(time_t *dest)
     return now;
 }
 
-static void *checkedCalloc(size_t count, size_t size)
+extern "C" void *__real_calloc(size_t, size_t);
+extern "C" void *__wrap_calloc(size_t count, size_t size)
 {
     assert(!mock::ownsDataLock);
-    return calloc(count, size);
+    return __real_calloc(count, size);
 }
 
 #define sprintf formatMessage
-#define time reportTime
-#define calloc checkedCalloc
-#pragma GCC diagnostic push
-// Existing formatter warnings unrelated to settings ownership.
-#pragma GCC diagnostic ignored "-Wsign-compare"
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
-#endif
-#include "weather.inc"
-#pragma GCC diagnostic pop
-#undef time
 
 static void DD_DDDDDtoDDMMSS(double degrees, int *dd, int *mm, int *ss)
 {
@@ -369,7 +382,6 @@ static String getPath(uint8_t)
 
 #include "weather_report.inc"
 #undef sprintf
-#undef calloc
 
 static std::function<void(const Configuration &)> inspectSnapshot;
 

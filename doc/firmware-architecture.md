@@ -33,7 +33,7 @@ header ภายในโมดูลอยู่ข้างไฟล์ที�
 | I2C และ Modbus | `sensors/i2c/`, `sensors/modbus/`, `sensors/modbus.cpp` | [Driver ตามรุ่น](firmware-bus-sensor.md#แบ่ง-driver-ตามชื่อ-sensor-หรือรุ่น) เป็นเจ้าของคำสั่งและ register map ของตัวเอง ใช้สิทธิ์จาก owner ของบัส |
 | Sensor ในเครื่อง | `sensors/battery.cpp`, `cpu_temperature.cpp`, `gnss.cpp`, `logic.cpp`, `pulse.cpp` | อ่านแบตเตอรี่ อุณหภูมิชิป ดาวเทียม ขาดิจิทัล และตัวนับ pulse แยกตามแหล่งข้อมูล |
 | ADC และพัดลม | `sensors/adc.cpp`, `ntc.cpp`, `fan.cpp` | รวมการอ่านขา ใช้ [ADC owner](benchmarks/phase4-sensor-adc.md) ร่วมกับแบตเตอรี่และพัดลม ใช้สมการ NTC เดียวกัน |
-| สภาพอากาศ | `sensors/weather.cpp` | สะสมฝนและสร้างรายงานสภาพอากาศจากข้อมูลที่เผยแพร่แล้ว |
+| สภาพอากาศ | `weather/adapter.cpp`, `weather/fields.cpp`, `weather/rain.cpp`, `weather/aprs.cpp`, `weather/json.cpp`, `weather/csv.cpp`, `weather/csv_adapter.cpp` | [ส่วนรับข้อมูลและ Sans-I/O](firmware-weather.md) แยกจากการสร้าง TNC2 ใน APRS |
 | Display | `display/boot.cpp`, `display/queue.cpp`, `display/popup.cpp`, `display/compass.cpp`, `display/screens/` | คิวเป็นเจ้าของสำเนา แต่ละหน้าคอมไพล์แยกกัน ใช้ font และ bitmap ร่วมจาก `display/fonts.cpp` และ `display/icons.cpp` |
 
 ### สามเส้นทางที่ควรตามเมื่อเปลี่ยนโค้ด
