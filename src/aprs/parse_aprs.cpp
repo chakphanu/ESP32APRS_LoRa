@@ -766,66 +766,93 @@ static bool parseTelemetryBits(const char *bits, const char *end, uint8_t &value
 	return true;
 }
 
+// Old position telemetry added an extra leading comma when sensor slot 1
+// was disabled. Only normalize the full legacy field count and padding.
+static const char *telemetryMetadataStart(const char *body, const char *&end, bool equations)
+{
+	const char *start = body + 5;
+	while (end > start && (end[-1] == ' ' || end[-1] == '\r' || end[-1] == '\n' || end[-1] == '\0'))
+		--end;
+	if (start == end || *start != ',')
+		return start;
+
+	// At least one disabled analog slot plus eight empty digital labels,
+	// or the final identity equation for a disabled analog slot.
+	const char *padding = equations ? ",0,1,0" : ",,,,,,,,,";
+	const size_t paddingLen = strlen(padding);
+	if (static_cast<size_t>(end - start) < paddingLen || memcmp(end - paddingLen, padding, paddingLen) != 0)
+		return start;
+
+	int commas = 0;
+	for (const char *p = start; p < end; ++p)
+	{
+		if (*p == ',')
+		{
+			// The old equation formatter emitted every coefficient.
+			if (equations && p != start && p[-1] == ',')
+				return start;
+			++commas;
+		}
+	}
+	return commas == (equations ? 15 : 13) ? start + 1 : start;
+}
+
+// An empty or missing field has length zero. Advance past just one comma.
+static size_t nextTelemetryField(const char *&cursor, const char *end, const char *&field)
+{
+	field = cursor;
+	const char *comma = static_cast<const char *>(memchr(cursor, ',', end - cursor));
+	cursor = comma ? comma + 1 : end;
+	return (comma ? comma : end) - field;
+}
+
+static void parseTelemetryLabels(const char *body, const char *end, char (&labels)[5][10])
+{
+	const char *cursor = telemetryMetadataStart(body, end, false);
+	memset(labels, 0, sizeof(labels));
+	for (auto &label : labels)
+	{
+		const char *field;
+		size_t len = nextTelemetryField(cursor, end, field);
+		if (len >= sizeof(label))
+			len = sizeof(label) - 1;
+		memcpy(label, field, len);
+	}
+}
+
+static void parseTelemetryEquations(const char *body, const char *end, float (&coefficients)[15])
+{
+	const char *cursor = telemetryMetadataStart(body, end, true);
+	// Preserve atof conversion while bounding its input by the actual field.
+	// A field cannot exceed the packet buffer that contains it.
+	char number[sizeof(pbuf_t::data)];
+	for (auto &coefficient : coefficients)
+	{
+		const char *field;
+		const size_t len = nextTelemetryField(cursor, end, field);
+		memcpy(number, field, len);
+		number[len] = '\0';
+		coefficient = len ? atof(number) : 0;
+	}
+}
+
 int ParseAPRS::parse_aprs_telem(struct pbuf_t *pb, const char *body, const char *body_end)
 {
 	char *p;
-	int i = 0;
-	char *token;
-	char *cursor = NULL;
-	// const char s[2] = ",";
-	//  float lat = 0.0, lng = 0.0;
 	if (memcmp(body, "UNIT.", 5) == 0)
 	{
-		p = (char *)body + 5;
 		pb->flags |= F_UNIT;
-		/* get the first token */
-		token = strtok_r(p, ",", &cursor);
-		/* walk through other tokens */
-		i = 0;
-		while (token != NULL)
-		{
-			// printf(" %s\n", token);
-			strlcpy(pb->tlm_unit.val[i], token, sizeof(pb->tlm_unit.val[i]));
-			i++;
-			if (i >= 5)
-				break;
-			token = strtok_r(NULL, ",", &cursor);
-		}
+		parseTelemetryLabels(body, body_end, pb->tlm_unit.val);
 	}
 	else if (memcmp(body, "PARM.", 5) == 0)
 	{
-		p = (char *)body + 5;
 		pb->flags |= F_PARM;
-		/* get the first token */
-		token = strtok_r(p, ",", &cursor);
-		/* walk through other tokens */
-		i = 0;
-		while (token != NULL)
-		{
-			// printf(" %s\n", token);
-			strlcpy(pb->tlm_parm.val[i], token, sizeof(pb->tlm_parm.val[i]));
-			i++;
-			if (i >= 5)
-				break;
-			token = strtok_r(NULL, ",", &cursor);
-		}
+		parseTelemetryLabels(body, body_end, pb->tlm_parm.val);
 	}
 	else if (memcmp(body, "EQNS.", 5) == 0)
 	{
-		p = (char *)body + 5;
 		pb->flags |= F_EQNS;
-		/* get the first token */
-		token = strtok_r(p, ",", &cursor);
-		/* walk through other tokens */
-		i = 0;
-		while (token != NULL)
-		{
-			// printf(" %s\n", token);
-			pb->tlm_eqns.val[i] = atof(token);
-			if (++i >= 15)
-				break;
-			token = strtok_r(NULL, ",", &cursor);
-		}
+		parseTelemetryEquations(body, body_end, pb->tlm_eqns.val);
 	}
 	else if (memcmp(body, "BITS.", 5) == 0)
 	{
@@ -1760,6 +1787,10 @@ int ParseAPRS::parse_aprs(struct pbuf_t *pb)
 		return 0;
 
 	case ':':
+	{
+		const char *message_end = body_end;
+		if (message_end > body && message_end[-1] == '\0')
+			--message_end;
 		pb->symbol[0] = '/';
 		pb->symbol[1] = ']';
 		pb->symbol[2] = 0;
@@ -1775,7 +1806,7 @@ int ParseAPRS::parse_aprs(struct pbuf_t *pb)
 			pb->packettype |= T_NWS;
 
 		// Is it perhaps TELEMETRY related "message" ?
-		if (body[9] == ':' &&
+		if (message_end - body >= 15 && body[9] == ':' &&
 			(memcmp(body + 9, ":PARM.", 6) == 0 ||
 			 memcmp(body + 9, ":UNIT.", 6) == 0 ||
 			 memcmp(body + 9, ":EQNS.", 6) == 0 ||
@@ -1787,7 +1818,7 @@ int ParseAPRS::parse_aprs(struct pbuf_t *pb)
 			pb->symbol[0] = '/';
 			pb->symbol[1] = 't';
 			pb->symbol[2] = 0;
-			parse_aprs_telem(pb, body + 10, body_end);
+			parse_aprs_telem(pb, body + 10, message_end);
 		}
 
 		// Or perhaps a DIRECTED QUERY ?
@@ -1834,8 +1865,17 @@ int ParseAPRS::parse_aprs(struct pbuf_t *pb)
 			// #endif
 		}
 		parse_aprs_message(pb);
-		parse_aprs_comment(pb, body, (unsigned int)(body_end - body));
+		if (pb->packettype & T_TELEMETRY)
+		{
+			// Definitions are literal message text, including their recipient.
+			// Position/comment extensions do not apply to labels or bit titles.
+			pb->comment = const_cast<char *>(body);
+			pb->comment_len = message_end - body;
+		}
+		else
+			parse_aprs_comment(pb, body, (unsigned int)(body_end - body));
 		return 1;
+	}
 
 	case ';':
 		if (body_end - body > 29)

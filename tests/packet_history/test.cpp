@@ -805,6 +805,8 @@ static void testConcurrentPublishers()
     resetTables();
 }
 
+void testTelemetryMetadataFields();
+
 int main()
 {
     const rfRxInfoType info{1, -90, 5, 30};
@@ -932,5 +934,7 @@ int main()
     testDigitalFields();
     testParserPointers();
     testConcurrentPublishers();
+    testTelemetryMetadataFields();
+    resetTables();
     puts("History ownership, reuse and failed resize recovery passed");
 }

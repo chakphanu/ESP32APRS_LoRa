@@ -36,7 +36,7 @@ for sizes in 1:5 30:5 30:100; do
     telemetry=${sizes#*:}
     "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -Os -pthread -I. -I../ax25/host \
         -funsigned-char -DPKGLISTSIZE=$slots -DTLMLISTSIZE=$telemetry -I../realtime -I../../include \
-        -I../../src/aprs -I"$lib" -I"$tmp" test.cpp ../../src/aprs/history.cpp \
+        -I../../src/aprs -I"$lib" -I"$tmp" test.cpp telemetry_fields.cpp ../../src/aprs/history.cpp \
         ../../src/aprs/packet_type.cpp ../../src/aprs/telemetry_owner.cpp "$tmp/parser.o" "$tmp/ax25.o" "$tmp/crc.o" \
         -Wl,--gc-sections -Wl,--wrap=malloc -o "$tmp/test"
     "$tmp/test"
