@@ -2,6 +2,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <vector>
 #include "aprs/history.h"
 #include "aprs/packet_type.h"
 #include "parse_aprs.h"
@@ -74,82 +75,118 @@ void checkWebRow(const Message &c, const pbuf_t &aprs, const std::string &label)
     check(rows == (c.type == T_MESSAGE ? 1u : 0u), label + " detail row count");
 }
 
-struct PopupOutput
+struct PopupTextRun
 {
     std::string printed;
+    int x;
+    int y;
+    int endX;
+    int endY;
+};
+
+struct PopupOutput
+{
+    std::vector<PopupTextRun> runs;
     int width = 0;
-    int cursorX = 0;
-    int cursorY = 0;
-    int firstCursorX = -1;
-    bool wrapped = false;
-    bool overlap = false;
+    unsigned updates = 0;
 
     void setCursor(int x, int y)
     {
-        if (firstCursorX < 0)
-            firstCursorX = x;
-        if (width && y == cursorY && x < cursorX)
-            overlap = true;
-        cursorX = x;
-        cursorY = y;
+        runs.push_back({{}, x, y, x, y});
     }
     void print(const char *text)
     {
-        printed += text;
+        auto &run = runs.back();
+        run.printed += text;
         // Adafruit_GFX classic font, text size 1, with wrapping enabled.
-        if (width)
+        for (const char *p = text; *p; ++p)
         {
-            for (const char *p = text; *p; ++p)
+            if (run.endX + 6 > width)
             {
-                if (cursorX + 6 > width)
-                {
-                    wrapped = true;
-                    cursorX = 0;
-                    cursorY += 8;
-                }
-                cursorX += 6;
+                run.endX = 0;
+                run.endY += 8;
             }
+            run.endX += 6;
         }
     }
     void println(const char *text) { print(text); }
-    void printf(const char *, const char *text) { print(text); }
+    void printf(const char *format, const char *text)
+    {
+        assert(!strcmp(format, "%s"));
+        print(text);
+    }
+    void fillRect(int, int, int, int, int) {}
+    void drawRoundRect(int, int, int, int, int, int) {}
+    void fillRoundRect(int, int, int, int, int, int) {}
+    void setTextColor(int) {}
+    void setFont() {}
+    void display() { ++updates; }
 };
+
+void renderPopup(PopupOutput &display, const pbuf_t &aprs)
+{
+    constexpr int BLACK = 0;
+    constexpr int WHITE = 1;
+    char text[300];
+    memset(text, 'X', sizeof(text));
+    switch (display.width)
+    {
+    case 72:
+    {
+#include "popup_message_0.inc"
+    }
+    case 128:
+    {
+#include "popup_message_1.inc"
+    }
+    case 160:
+    {
+#include "popup_message_2.inc"
+    }
+    }
+}
 
 void checkPopupCopies(const Message &c, const pbuf_t &aprs, const std::string &label)
 {
-    if (c.type != T_MESSAGE || c.ack || c.rej)
+    if (c.type != T_MESSAGE)
         return;
-    PopupOutput display;
-    char text[300];
-    const auto expected = std::string("Msg: ") + c.body;
-    memset(text, 'X', sizeof(text));
-#include "popup_message_body_0.inc"
-    check(display.printed == expected, label + " popup 72 body");
-    display.printed.clear();
-#include "popup_message_body_1.inc"
-    check(display.printed == expected, label + " popup 128 body");
-    display.printed.clear();
-#include "popup_message_body_2.inc"
-    check(display.printed == expected, label + " popup 160 body");
-    const auto expectedHeader = std::string("MESSAGE{") + c.id + "}";
-    display = {};
-    display.width = 128;
+    for (int width : {72, 128, 160})
     {
-#include "popup_message_header_1.inc"
+        PopupOutput display;
+        display.width = width;
+        renderPopup(display, aprs);
+        const auto screenLabel = label + " popup " + std::to_string(width);
+        if (c.ack || c.rej)
+        {
+            check(display.runs.empty() && display.updates == 0, screenLabel + " ack/rej");
+            continue;
+        }
+        const size_t expectedRuns = width == 72 ? 3 : 4;
+        check(display.runs.size() == expectedRuns && display.updates == 1, screenLabel + " text runs");
+        if (display.runs.size() != expectedRuns)
+            continue;
+        const auto &title = display.runs[0];
+        const auto &id = display.runs[1];
+        const auto &body = display.runs.back();
+        check(body.printed == std::string("Msg: ") + c.body &&
+            body.x == 2 && body.y == (width == 72 ? 10 : 40), screenLabel + " body");
+        if (width == 72)
+        {
+            check(title.printed == "MESSAGE" && title.x == 10 && title.y == 1 &&
+                id.printed == "{" && id.x == 0 && id.y == 10, screenLabel + " header");
+            continue;
+        }
+        const auto &recipient = display.runs[2];
+        check(recipient.printed == std::string("To: ") + c.to &&
+            recipient.x == 2 && recipient.y == 30, screenLabel + " recipient");
+        const int titleX = width == 128 ? 36 : 58;
+        const int idX = width == 128 ? 84 : 100;
+        check(title.printed == "MESSAGE" && title.x == titleX && title.y == 18 &&
+            title.endX <= idX && title.endY == 18 &&
+            id.printed == std::string("{") + c.id + "}" && id.x == idX && id.y == 18 &&
+            id.endX == idX + 6 * (2 + static_cast<int>(strlen(c.id))) &&
+            id.endY == 18 && id.endX <= (width == 128 ? 126 : 158), screenLabel + " header");
     }
-    check(display.printed == expectedHeader && !display.wrapped && !display.overlap &&
-        display.firstCursorX == 36 && display.cursorY == 18 &&
-        display.cursorX == 84 + 6 * (2 + static_cast<int>(strlen(c.id))) &&
-        display.cursorX <= 126, label + " popup 128 header");
-    display = {};
-    display.width = 160;
-    {
-#include "popup_message_header_2.inc"
-    }
-    check(display.printed == expectedHeader && !display.wrapped && !display.overlap &&
-        display.firstCursorX == 58 && display.cursorY == 18 &&
-        display.cursorX == 100 + 6 * (2 + static_cast<int>(strlen(c.id))) &&
-        display.cursorX <= 158, label + " popup 160 header");
 }
 
 void checkCase(pbuf_t &aprs, const Message &c, bool wrapped, const char *terminator)

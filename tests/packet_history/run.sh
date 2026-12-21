@@ -26,16 +26,12 @@ match = re.search(r'^static bool aprsDecodePkg\(.*?^}', web, re.M | re.S)
 (out / 'web_decode.inc').write_text(match.group() + '\n')
 message = re.search(r'^([ \t]*)if \(\(aprs.packettype & T_MESSAGE\) && aprs.msg.body != NULL\)\n\1\{\n.*?^\1\}', web, re.M | re.S)
 (out / 'web_message.inc').write_text(message.group() + '\n')
-# Exercise the production message copy and print statements for each screen.
+# Compile each complete production message branch against the display mock.
 popup = Path('../../src/display/popup.cpp').read_text()
 branches = re.findall(r'^([ \t]*)else if \(aprs.packettype & T_MESSAGE\)\n\1\{\n(.*?)^\1\}', popup, re.M | re.S)
 assert len(branches) == 3
 for i, (_, branch) in enumerate(branches):
-    body = re.search(r"^[ \t]*text\[0\] = .*?display.println\(text\);", branch, re.M | re.S)
-    (out / f'popup_message_body_{i}.inc').write_text(body.group() + '\n')
-    if i > 0:
-        header = re.search(r'^[ \t]*display.setCursor\([^\n]+\);\n[ \t]*display.print\("MESSAGE"\);.*?display.print\("}"\);', branch, re.M | re.S)
-        (out / f'popup_message_header_{i}.inc').write_text(header.group() + '\n')
+    (out / f'popup_message_{i}.inc').write_text(branch + '\n')
 list_source = web[web.index('void event_lastHeard('):]
 match = re.search(r'^[ \t]*aprs\.buf_len = .*?if \(aprsParse\.parse_aprs\(&aprs\)\)', list_source, re.M | re.S)
 decode = match.group().rsplit('if (aprsParse.parse_aprs(&aprs))', 1)[0]

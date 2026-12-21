@@ -602,33 +602,6 @@ void dispWindow(String line, uint8_t mode, bool filter)
                     // memset(text, 0, sizeof(text));
                     // strncpy(&text[0], aprs.dstname, aprs.dstname_len);
                     // display.print(text);
-                    // String mycall = "";
-                    // if (config.igate_ssid > 0)
-                    //     mycall = String(config.igate_mycall) + String("-") + String(config.igate_ssid, DEC);
-                    // else
-                    //     mycall = String(config.igate_mycall);
-                    // if (strcmp(mycall.c_str(), text) == 0)
-                    // {
-                    //     display.setCursor(2, 54);
-                    //     display.print("ACK:");
-                    //     display.println(msgid);
-                    //     String rawData = sendIsAckMsg(src_call, txtID);
-                    //     log_d("IGATE_MSG: %s", rawData.c_str());
-                    //     //if (config.igate_loc2rf)
-                    //     { // IGATE SEND POSITION TO RF
-                    //         char *rawP = (char *)malloc(rawData.length());
-                    //         memcpy(rawP, rawData.c_str(), rawData.length());
-                    //         pkgTxPush(rawP, rawData.length(), 0);
-                    //         free(rawP);
-                    //     }
-                    //     // if (config.igate_loc2inet)
-                    //     // { // IGATE SEND TO APRS-IS
-                    //     //     if (aprsClient.connected())
-                    //     //     {
-                    //     //         aprsClient.println(rawData); // Send packet to Inet
-                    //     //     }
-                    //     // }
-                    // }
                     text[0] = '\0';
                     if (aprs.msg.body)
                     {
@@ -1111,33 +1084,6 @@ void dispWindow(String line, uint8_t mode, bool filter)
                     memset(text, 0, sizeof(text));
                     strncpy(&text[0], aprs.dstname, aprs.dstname_len);
                     display.print(text);
-                    String mycall = "";
-                    if (config.igate_ssid > 0)
-                        mycall = String(config.igate_mycall) + String("-") + String(config.igate_ssid, DEC);
-                    else
-                        mycall = String(config.igate_mycall);
-                    // if (strcmp(mycall.c_str(), text) == 0)
-                    // {
-                    //     display.setCursor(2, 54);
-                    //     display.print("ACK:");
-                    //     display.println(msgid);
-                    //     String rawData = sendIsAckMsg(src_call, txtID);
-                    //     log_d("IGATE_MSG: %s", rawData.c_str());
-                    //     //if (config.igate_loc2rf)
-                    //     { // IGATE SEND POSITION TO RF
-                    //         char *rawP = (char *)malloc(rawData.length());
-                    //         memcpy(rawP, rawData.c_str(), rawData.length());
-                    //         pkgTxPush(rawP, rawData.length(), 0);
-                    //         free(rawP);
-                    //     }
-                    //     // if (config.igate_loc2inet)
-                    //     // { // IGATE SEND TO APRS-IS
-                    //     //     if (aprsClient.connected())
-                    //     //     {
-                    //     //         aprsClient.println(rawData); // Send packet to Inet
-                    //     //     }
-                    //     // }
-                    // }
                     text[0] = '\0';
                     if (aprs.msg.body)
                     {
@@ -1640,11 +1586,6 @@ void dispWindow(String line, uint8_t mode, bool filter)
                     memset(text, 0, sizeof(text));
                     strncpy(&text[0], aprs.dstname, aprs.dstname_len);
                     display.print(text);
-                    String mycall = "";
-                    if (config.igate_ssid > 0)
-                        mycall = String(config.igate_mycall) + String("-") + String(config.igate_ssid, DEC);
-                    else
-                        mycall = String(config.igate_mycall);
                     text[0] = '\0';
                     if (aprs.msg.body)
                     {
