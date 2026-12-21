@@ -2,7 +2,8 @@
 #include "board/battery.h"
 #include "board/battery_state.h"
 #include "gnss/quality.h"
-#include <TinyGPS++.h>
+#include "position/gnss.h"
+#include <freertos/FreeRTOS.h>
 
 #include <cassert>
 #include <cstdint>
@@ -22,8 +23,18 @@ bool VbatRead;
 bool VBat_Flag;
 float VBat;
 float TempNTC = 25;
-TinyGPSPlus gps;
 fw::gnss::FixQuality fw::gnss::fixQuality() { return {5, 0}; }
+static fw::position::PositionSnapshot gpsSnapshot{};
+static fw::data::ReadStatus gpsStatus = fw::data::ReadStatus::Empty;
+static unsigned positionCopies = 0;
+fw::data::ReadStatus fw::gnss::capturePosition(fw::position::PositionSnapshot &out)
+{
+    assert(!activityLocked);
+    ++positionCopies;
+    if (gpsStatus == fw::data::ReadStatus::Ok)
+        out = gpsSnapshot;
+    return gpsStatus;
+}
 extern uint8_t morseState;
 static uint32_t batteryMillivolts;
 static bool readOk;
@@ -33,7 +44,11 @@ static std::optional<float> voltageDuringMorse;
 
 namespace fw::settings
 {
-void service() { operations.push_back(Operation::Save); }
+void service()
+{
+    assert(!activityLocked);
+    operations.push_back(Operation::Save);
+}
 }
 
 namespace fw::board
@@ -62,7 +77,7 @@ uint32_t analogReadMilliVolts(int pin)
 
 void flash_morse_text(char *text, size_t length)
 {
-    assert(text && length > 0);
+    assert(!activityLocked && text && length > 0);
     morseText.assign(text, length);
     operations.push_back(Operation::Morse);
     if (voltageDuringMorse)
@@ -119,6 +134,96 @@ static void expect(std::optional<uint32_t> sample, float previousVoltage, uint8_
     assert(morseState == (state == 5 ? 0 : state + 1));
 }
 
+static void heartbeat(float voltage, fw::data::ReadStatus status, bool valid, uint32_t seq,
+                      const char *expectedMorse)
+{
+    operations.clear();
+    morseText.clear();
+    VBat = voltage;
+    VBat_Flag = false;
+    VbatRead = false;
+    voltageDuringMorse.reset();
+    gpsStatus = status;
+    gpsSnapshot.value.source = fw::position::Source::Gnss;
+    gpsSnapshot.value.valid = valid;
+    gpsSnapshot.value.locationSeq = seq;
+    // The deprecated sticky flag must not drive the heartbeat any more.
+    gpsSnapshot.value.locationUpdated = true;
+    const unsigned copies = positionCopies;
+    adcCalls = 0;
+    directCalls = 0;
+    const uint8_t state = morseState;
+
+    serviceBuoyHeartbeat();
+
+    using Op = Operation;
+    assert((operations == std::vector<Op>{Op::Save, Op::Morse, Op::Save}));
+    if (morseText != expectedMorse)
+    {
+        std::fprintf(stderr, "BUOY heartbeat: got '%s' expected '%s' (seq %u)\n",
+                     morseText.c_str(), expectedMorse, static_cast<unsigned>(seq));
+        std::abort();
+    }
+    assert(positionCopies == copies + 1);
+    assert(VBat == voltage && !VBat_Flag && !VbatRead);
+    assert(adcCalls == 0 && directCalls == 0 && morseState == state);
+}
+
+static void testHeartbeat()
+{
+    using fw::data::ReadStatus;
+    gpsSnapshot.value.quality = {5, 100};
+    // Empty at boot never fires.
+    heartbeat(4.1001F, ReadStatus::Empty, true, 0, "A ");
+    heartbeat(4.1F, ReadStatus::Empty, true, 7, "E ");
+    // A boot publication without a location commit does not fire.
+    heartbeat(4.1001F, ReadStatus::Ok, false, 0, "A ");
+    // One new sequence fires exactly once.
+    heartbeat(4.1001F, ReadStatus::Ok, true, 1, "U ");
+    heartbeat(4.1001F, ReadStatus::Ok, true, 1, "A ");
+    heartbeat(4.1F, ReadStatus::Ok, true, 2, "I ");
+    heartbeat(4.1F, ReadStatus::Ok, true, 2, "E ");
+    // Several commits between heartbeats count as one update.
+    heartbeat(4.1F, ReadStatus::Ok, true, 9, "I ");
+    // Busy defers: no update now, and the pending update is not lost.
+    heartbeat(4.1001F, ReadStatus::Busy, true, 10, "A ");
+    heartbeat(4.1F, ReadStatus::Busy, true, 10, "E ");
+    heartbeat(4.1001F, ReadStatus::Ok, true, 10, "U ");
+    heartbeat(4.1001F, ReadStatus::Ok, true, 10, "A ");
+    // Empty after a withdrawal neither fires nor consumes the next update.
+    heartbeat(4.1001F, ReadStatus::Empty, true, 11, "A ");
+    heartbeat(4.1001F, ReadStatus::Ok, true, 11, "U ");
+    // A changed sequence without a valid fix does not fire.
+    heartbeat(4.1001F, ReadStatus::Ok, false, 12, "A ");
+    heartbeat(4.1001F, ReadStatus::Ok, true, 12, "A ");
+    // Wrap-around: the sequence is compared with != only.
+    heartbeat(4.1F, ReadStatus::Ok, true, UINT32_MAX, "I ");
+    heartbeat(4.1F, ReadStatus::Ok, true, 0, "I ");
+    heartbeat(4.1F, ReadStatus::Ok, true, 0, "E ");
+    heartbeat(4.1F, ReadStatus::Ok, true, 1, "I ");
+}
+
+// Each consumer owns its cursor. Reading through one cursor never hides an
+// update from another, whatever the order of their reads.
+static void testIndependentCursors()
+{
+    using fw::data::ReadStatus;
+    fw::position::PositionData fix{};
+    fix.valid = true;
+    fw::position::LocationCursor buoy;
+    fw::position::LocationCursor other;
+    fix.locationSeq = 1;
+    assert(buoy.advance(ReadStatus::Ok, fix));
+    assert(!buoy.advance(ReadStatus::Ok, fix));
+    assert(other.advance(ReadStatus::Ok, fix));
+    assert(!other.advance(ReadStatus::Ok, fix));
+    fix.locationSeq = 2;
+    assert(!other.advance(ReadStatus::Busy, fix));
+    assert(buoy.advance(ReadStatus::Ok, fix));
+    assert(other.advance(ReadStatus::Ok, fix));
+    assert(!buoy.advance(ReadStatus::Empty, fix) && !other.advance(ReadStatus::Ok, fix));
+}
+
 int main(int argc, char **argv)
 {
     using Op = Operation;
@@ -156,5 +261,7 @@ int main(int argc, char **argv)
     // A successful zero reading is valid and triggers the low-voltage path.
     expect(0, 5.0F, 0, {Op::Morse, Op::PowerOff, Op::WakeTimer, Op::DeepSleep}, "B0");
     expect(1035, 5.0F, 0, {Op::Morse, Op::PowerOff, Op::WakeTimer, Op::DeepSleep}, "B289");
-    std::puts("BUOY maintenance: battery samples, Morse cadence, save order and emergency shutdown passed");
+    testHeartbeat();
+    testIndependentCursors();
+    std::puts("BUOY maintenance: battery samples, Morse cadence, heartbeat, save order and emergency shutdown passed");
 }

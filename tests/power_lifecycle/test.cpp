@@ -30,8 +30,7 @@
 #include "config/standby_delay.h"
 #include "LibAPRSesp.h"
 #include "WiFi.h"
-#include "TinyGPS++.h"
-#include "gnss/quality.h"
+#include "position/gnss.h"
 #include "esp_sleep.h"
 #include "driver/gpio.h"
 #include "aprs/tx.h"
@@ -69,9 +68,17 @@ uint16_t tx_interval = 0;
 int buttonReadsRemaining = 0;
 
 FakeWiFi WiFi;
-FakeGPS gps;
-static fw::gnss::FixQuality gpsQuality{};
-fw::gnss::FixQuality fw::gnss::fixQuality() { return gpsQuality; }
+static fw::position::PositionSnapshot gpsSnapshot{};
+static fw::data::ReadStatus gpsStatus = fw::data::ReadStatus::Empty;
+static unsigned gpsCopies = 0;
+fw::data::ReadStatus fw::gnss::capturePosition(fw::position::PositionSnapshot &out)
+{
+    assert(!readHeld && !activityLocked);
+    ++gpsCopies;
+    if (gpsStatus == fw::data::ReadStatus::Ok)
+        out = gpsSnapshot;
+    return gpsStatus;
+}
 FakePMU PMU;
 ParseAPRS aprsParse;
 fw::network::AprsIsLink fw::network::aprsClient;

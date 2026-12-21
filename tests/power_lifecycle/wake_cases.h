@@ -418,42 +418,79 @@ void gnssActivity()
     parkA();
     config.pwr_mode = MODE_B;
     config.gnss_enable = true;
-    gpsQuality = {4, 400};
-    gps.speed.speed = 11;
+    gpsStatus = fw::data::ReadStatus::Ok;
+    gpsSnapshot.value.source = fw::position::Source::Gnss;
+    gpsSnapshot.value.valid = true;
+    gpsSnapshot.value.quality = {4, 400};
+    gpsSnapshot.value.speedCentiKnots = 594;
     config.trk_en = true;
     config.trk_gps = true;
     config.trk_slowinterval = 19;
+    const auto update = [] {
+        const unsigned copies = gpsCopies;
+        updatePowerActivity();
+        check(gpsCopies == copies + 1, "GNSS power decision did not acquire one snapshot");
+    };
+    const auto oldDeadline = fw::power::standbyDeadline();
+
     SB_SPEED = 10;
-    auto oldDeadline = fw::power::standbyDeadline();
-    updatePowerActivity();
+    update();
     check(fw::power::standbyDeadline() == oldDeadline, "Slow tracker changed standby");
     SB_SPEED = 11;
-    gpsQuality = {3, 400};
+
+    config.gnss_enable = false;
+    const unsigned copies = gpsCopies;
     updatePowerActivity();
+    check(gpsCopies == copies && fw::power::standbyDeadline() == oldDeadline,
+          "Disabled GNSS changed standby or acquired a snapshot");
+    config.gnss_enable = true;
+
+    for (auto status : {fw::data::ReadStatus::Busy, fw::data::ReadStatus::Empty})
+    {
+        gpsStatus = status;
+        update();
+        check(fw::power::standbyDeadline() == oldDeadline && !fw::power::activityPending(),
+              "Unavailable GNSS changed standby or requested wake");
+    }
+    gpsStatus = fw::data::ReadStatus::Ok;
+    gpsSnapshot.value.quality = {0, 9999};
+    update();
+    check(fw::power::standbyDeadline() == oldDeadline, "No-fix quality changed standby");
+
+    gpsSnapshot.value.quality = {3, 400};
+    update();
     check(fw::power::standbyDeadline() == oldDeadline, "Satellite threshold changed standby");
-    gpsQuality = {4, 500};
-    updatePowerActivity();
+    gpsSnapshot.value.quality = {4, 500};
+    update();
     check(fw::power::standbyDeadline() == oldDeadline, "HDOP threshold changed standby");
-    gpsQuality = {4, 400};
-    updatePowerActivity();
+    gpsSnapshot.value.quality = {4, 400};
+    gpsSnapshot.value.speedCentiKnots = 539;
+    update();
+    check(fw::power::standbyDeadline() == oldDeadline, "GPS speed threshold changed standby");
+    gpsSnapshot.value.speedCentiKnots = 540;
+    update();
     check(fw::power::standbyDeadline() == now + 19000 && !fw::power::activityPending(),
           "GNSS slow tracker branch changed wake policy");
     config.trk_gps = false;
     config.trk_interval = 7;
-    updatePowerActivity();
+    update();
     check(fw::power::standbyDeadline() == now + 8000 && fw::power::activityPending(),
           "GNSS tracker did not replace deadline and request wake");
     config.trk_en = false;
     config.igate_gps = true;
     config.igate_interval = 9;
-    updatePowerActivity();
+    update();
     check(fw::power::standbyDeadline() == now + 10000, "GNSS igate deadline changed");
     config.igate_en = false;
     config.digi_en = config.digi_gps = true;
     config.digi_interval = 12;
-    updatePowerActivity();
+    update();
     check(fw::power::standbyDeadline() == now + 13000, "GNSS digi deadline changed");
     config.pwr_mode = MODE_A;
+    const unsigned beforeModeA = gpsCopies;
+    updatePowerActivity();
+    check(gpsCopies == beforeModeA && fw::power::standbyDeadline() == now + 13000,
+          "Mode A applied GNSS standby policy");
     advance(1001);
     checkWake(MODE_A);
     expectStayAwake();

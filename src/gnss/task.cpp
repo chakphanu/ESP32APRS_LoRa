@@ -165,7 +165,7 @@ bool advanceGnssStartup(bool &commandSent)
 inline void encodeGnssByte(char c)
 {
     if (gps.encode(c))
-        fw::gnss::updateFixQuality(gps);
+        fw::gnss::updatePosition(gps);
 }
 
 // A sentence already in progress belongs to its original source. Skip a new

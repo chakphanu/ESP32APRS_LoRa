@@ -29,11 +29,19 @@ inline BaseType_t xSemaphoreTake(SemaphoreHandle_t semaphore, TickType_t timeout
     std::unique_lock<std::mutex> lock(semaphore->mutex);
     if (!semaphore->binary)
     {
-        assert(!mock::ownsDataLock);
+        assert(!mock::ownsDataLock && !mock::ownsSecondaryLock);
         if (timeout == 0 && !semaphore->available)
             return pdFALSE;
-        assert(timeout == 0 || timeout == portMAX_DELAY);
-        if (!semaphore->available)
+        // Data locks use a try, a short bounded wait (publish: 1 tick, GNSS
+        // consumers: 2 ticks) or an unbounded wait. Anything else is a bug.
+        assert(timeout <= 2 || timeout == portMAX_DELAY);
+        if (!semaphore->available && timeout != portMAX_DELAY)
+        {
+            if (!semaphore->changed.wait_for(lock, std::chrono::milliseconds(10 * timeout),
+                                               [&] { return semaphore->available; }))
+                return pdFALSE;
+        }
+        else if (!semaphore->available)
         {
             semaphore->infiniteWaiting = true;
             semaphore->changed.notify_all();
@@ -43,10 +51,11 @@ inline BaseType_t xSemaphoreTake(SemaphoreHandle_t semaphore, TickType_t timeout
         semaphore->available = false;
         semaphore->owner = std::this_thread::get_id();
         mock::ownsDataLock = semaphore == mock::dataMutex;
+        mock::ownsSecondaryLock = semaphore == mock::trackedSecondaryMutex;
         return pdTRUE;
     }
 
-    assert(!mock::ownsDataLock);
+    assert(!mock::ownsDataLock && !mock::ownsSecondaryLock);
     if (!semaphore->available)
     {
         if (timeout == 0)
@@ -97,6 +106,11 @@ inline BaseType_t xSemaphoreGive(SemaphoreHandle_t semaphore)
         {
             assert(mock::ownsDataLock);
             mock::ownsDataLock = false;
+        }
+        else if (semaphore == mock::trackedSecondaryMutex)
+        {
+            assert(mock::ownsSecondaryLock);
+            mock::ownsSecondaryLock = false;
         }
     }
     if (semaphore->available)

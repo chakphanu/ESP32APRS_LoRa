@@ -2,7 +2,6 @@
 #include <WiFi.h>
 #include <LibAPRSesp.h>
 #include <esp_sleep.h>
-#include <TinyGPS++.h>
 #include <driver/gpio.h>
 #include <freertos/FreeRTOS.h>
 #include "main.h"
@@ -22,7 +21,7 @@
 #include "aprs/tx.h"
 #include "aprs/beacon.h"
 #include "config_persistence.h"
-#include "gnss/quality.h"
+#include "position/gnss.h"
 #include "network/link.h"
 #include "network/wifi.h"
 #include "sensor.h"
@@ -39,8 +38,11 @@ void updatePowerActivity()
 
     if ((config.pwr_mode == MODE_B) && config.gnss_enable) // expand sleep delay from GPS moving
     {
-        const auto quality = fw::gnss::fixQuality();
-        if ((quality.satellites > 3) && (quality.hdop() < 5) && (gps.speed.kmph() > 10))
+        fw::position::PositionSnapshot position{};
+        // Busy defers this activity decision to the next service pass.
+        if (fw::gnss::capturePosition(position) == fw::data::ReadStatus::Ok &&
+            position.value.quality.satellites > 3 && position.value.quality.hdop() < 5 &&
+            position.value.speedKmh() > 10)
         {
             if (config.trk_en)
             {

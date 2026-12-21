@@ -2,6 +2,7 @@
 
 #include <cassert>
 #include <condition_variable>
+#include <chrono>
 #include <cstdint>
 #include <mutex>
 #include <thread>
@@ -43,7 +44,10 @@ inline bool failCompletion = false;
 inline SemaphoreHandle_t completion = nullptr;
 inline SemaphoreHandle_t dataMutex = nullptr;
 inline SemaphoreHandle_t secondaryMutex = nullptr;
+// Only the GNSS fixture opts into snapshot-lock ownership checks.
+inline SemaphoreHandle_t trackedSecondaryMutex = nullptr;
 inline thread_local bool ownsDataLock = false;
+inline thread_local bool ownsSecondaryLock = false;
 inline thread_local unsigned criticalEntries = 0;
 
 inline void waitFor(bool StaticSemaphore_t::*state)

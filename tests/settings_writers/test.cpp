@@ -2,6 +2,7 @@
 #include "config_persistence.h"
 #include "bus/uart.h"
 #include "gnss/quality.h"
+#include "position/gnss.h"
 #include "quality_internal.h"
 #include "freertos/FreeRTOS.h"
 
@@ -43,7 +44,7 @@ static std::function<void()> nextFormat;
 
 static void logMessage(const char *format, ...)
 {
-    assert(!mock::ownsDataLock);
+    assert(!mock::ownsDataLock && !mock::ownsSecondaryLock);
     char message[256];
     va_list args;
     va_start(args, format);
@@ -66,7 +67,7 @@ public:
     int available() const { return input.size() - offset; }
     int read()
     {
-        assert(!mock::ownsDataLock && available());
+        assert(!mock::ownsDataLock && !mock::ownsSecondaryLock && available());
         const int value = input[offset++];
         if (nextRead)
         {
@@ -77,7 +78,7 @@ public:
     }
     void println(const char *command)
     {
-        assert(!mock::ownsDataLock);
+        assert(!mock::ownsDataLock && !mock::ownsSecondaryLock);
         output += command;
         output += "\r\n";
     }
@@ -95,7 +96,7 @@ struct HardwareSerial : Stream
 
     void begin(unsigned long speed, unsigned mode, int8_t receive, int8_t transmit)
     {
-        assert(!mock::ownsDataLock);
+        assert(!mock::ownsDataLock && !mock::ownsSecondaryLock);
         assert(mode == SERIAL_8N1);
         ++begins;
         baud = speed;
@@ -125,7 +126,7 @@ constexpr int pdPASS = 1;
 static int xTaskCreatePinnedToCore(void (*entry)(void *), const char *, unsigned,
                                     void *, unsigned, void **handle, unsigned)
 {
-    assert(!mock::ownsDataLock && entry == taskGPS);
+    assert(!mock::ownsDataLock && !mock::ownsSecondaryLock && entry == taskGPS);
     ++taskStarts;
     if (failTaskCreate)
         return pdFALSE;
@@ -166,7 +167,7 @@ static struct : TinyGPSPlus
         return TinyGPSPlus::encode(c);
     }
 } gps;
-static std::vector<fw::gnss::FixQuality> forwardedQuality;
+static std::vector<fw::position::PositionSnapshot> forwardedPositions;
 #else
 class TinyGPSPlus
 {
@@ -184,7 +185,7 @@ public:
 };
 static TinyGPSPlus gps;
 fw::gnss::FixQuality fw::gnss::fixQuality() { return gpsQuality; }
-void fw::gnss::updateFixQuality(TinyGPSPlus &parser)
+void fw::gnss::updatePosition(TinyGPSPlus &parser)
 {
     gpsQuality = {parser.satellites.value(), parser.hdop.value()};
 }
@@ -201,7 +202,13 @@ static void handle_ws_gnss(char *line, int size)
     assert(size <= 200 && line[size] == '\0');
     nmeaLines.emplace_back(line);
 #ifdef GNSS_QUALITY_TEST
-    forwardedQuality.push_back(fw::gnss::fixQuality());
+    assert(!mock::ownsDataLock && !mock::ownsSecondaryLock);
+    fw::position::PositionSnapshot snapshot{};
+    assert(fw::gnss::copyLatest(snapshot) == fw::data::ReadStatus::Ok);
+    const auto quality = fw::gnss::fixQuality();
+    assert(quality.satellites == snapshot.value.quality.satellites);
+    assert(quality.hdopHundredths == snapshot.value.quality.hdopHundredths);
+    forwardedPositions.push_back(snapshot);
     assert(!gps.satellites.isUpdated() && !gps.hdop.isUpdated());
 #endif
 }
@@ -218,7 +225,11 @@ static void setTime(time_t) { assert(false); }
 constexpr int SECS_PER_HOUR = 3600;
 static unsigned long micros() { return 0; }
 static unsigned long currentMillis = 0;
-unsigned long millis() { return currentMillis; }
+unsigned long millis()
+{
+    assert(!mock::ownsDataLock && !mock::ownsSecondaryLock);
+    return currentMillis;
+}
 static void delay(unsigned) { assert(false); }
 constexpr int portTICK_PERIOD_MS = 1;
 struct StopTask {};
@@ -241,7 +252,7 @@ static bool gnssConflict(const fw::settings::SerialSettings &s)
 static SerialPort mockGnssPort(const fw::settings::SerialSettings &s, UartDirection direction,
                                bool allowDisabled)
 {
-    assert(!mock::ownsDataLock);
+    assert(!mock::ownsDataLock && !mock::ownsSecondaryLock);
     const int i = s.gnssChannel - 1;
     if (i < 0 || i >= 3 || !ports[i])
         return {nullptr, SerialEndpoint::Unsupported, SerialStatus::Unsupported};
@@ -307,7 +318,7 @@ SerialPort prepareGnssUart(const settings::SerialSettings &s)
 // Observe the linked formatter with either libc entry point.
 static void beforeFormat()
 {
-    assert(!mock::ownsDataLock);
+    assert(!mock::ownsDataLock && !mock::ownsSecondaryLock);
     if (nextFormat)
     {
         auto hook = std::exchange(nextFormat, {});
@@ -344,7 +355,7 @@ static int formatMessage(char *dest, const char *format, ...)
 
 extern "C" time_t __wrap_time(time_t *dest)
 {
-    assert(!mock::ownsDataLock);
+    assert(!mock::ownsDataLock && !mock::ownsSecondaryLock);
     constexpr time_t now = 1700000000;
     if (dest)
         *dest = now;
@@ -354,7 +365,7 @@ extern "C" time_t __wrap_time(time_t *dest)
 extern "C" void *__real_calloc(size_t, size_t);
 extern "C" void *__wrap_calloc(size_t count, size_t size)
 {
-    assert(!mock::ownsDataLock);
+    assert(!mock::ownsDataLock && !mock::ownsSecondaryLock);
     return __real_calloc(count, size);
 }
 
@@ -362,7 +373,7 @@ extern "C" void *__wrap_calloc(size_t count, size_t size)
 
 static void DD_DDDDDtoDDMMSS(double degrees, int *dd, int *mm, int *ss)
 {
-    assert(!mock::ownsDataLock);
+    assert(!mock::ownsDataLock && !mock::ownsSecondaryLock);
     *dd = static_cast<int>(std::abs(degrees));
     *mm = 0;
     *ss = 0;
@@ -370,13 +381,13 @@ static void DD_DDDDDtoDDMMSS(double degrees, int *dd, int *mm, int *ss)
 
 static String getTimeStamp()
 {
-    assert(!mock::ownsDataLock);
+    assert(!mock::ownsDataLock && !mock::ownsSecondaryLock);
     return "201122z";
 }
 
 static String getPath(uint8_t)
 {
-    assert(!mock::ownsDataLock);
+    assert(!mock::ownsDataLock && !mock::ownsSecondaryLock);
     return "WIDE1-1";
 }
 
@@ -387,7 +398,7 @@ static std::function<void(const Configuration &)> inspectSnapshot;
 
 bool saveConfiguration(const char *filename, const Configuration &snapshot)
 {
-    assert(!mock::ownsDataLock);
+    assert(!mock::ownsDataLock && !mock::ownsSecondaryLock);
     assert(strcmp(filename, "/default.cfg") == 0 && &snapshot != &config);
     assert(inspectSnapshot);
     inspectSnapshot(snapshot);
@@ -766,12 +777,28 @@ static void testGnssQuality()
     assert(gps.passedChecksum() == 4 && gps.failedChecksum() == 1);
     assert((nmeaLines == std::vector<std::string>{uart, bad, rmc, tcp, noFix}));
     const fw::gnss::FixQuality expected[] = {{8, 90}, {8, 90}, {8, 90}, {14, 234}, {0, 9999}};
-    assert(forwardedQuality.size() == std::size(expected));
-    for (size_t i = 0; i < forwardedQuality.size(); ++i)
+    const uint32_t revisions[] = {1, 1, 2, 3, 4};
+    assert(forwardedPositions.size() == std::size(expected));
+    for (size_t i = 0; i < forwardedPositions.size(); ++i)
     {
-        assert(forwardedQuality[i].satellites == expected[i].satellites);
-        assert(forwardedQuality[i].hdopHundredths == expected[i].hdopHundredths);
+        const auto &snapshot = forwardedPositions[i];
+        assert(snapshot.revision == revisions[i]);
+        assert(snapshot.value.source == fw::position::Source::Gnss);
+        assert(snapshot.value.quality.satellites == expected[i].satellites);
+        assert(snapshot.value.quality.hdopHundredths == expected[i].hdopHundredths);
+        assert(snapshot.value.valid && snapshot.value.altitudeValid && snapshot.value.timeValid);
+        assert(snapshot.value.locationUpdated && snapshot.value.altitudeCm == 54540);
+        assert(snapshot.value.latitude == 48.1173 && snapshot.value.altitudeM() == 545.4);
+        assert(snapshot.value.dateValid == (i >= 2));
+        if (i >= 2)
+        {
+            assert(snapshot.value.date == 230394);
+            assert(snapshot.value.speedKmh() == _GPS_KMPH_PER_KNOT * 2240 / 100.0);
+            assert(snapshot.value.speedCentiKnots == 2240 && snapshot.value.speedKnots() == 22.4);
+            assert(snapshot.value.courseDeg == 84.4);
+        }
     }
+    assert(gps.location.isUpdated() && gps.date.isUpdated() && gps.time.isUpdated());
 }
 #endif
 
@@ -1102,7 +1129,12 @@ int main(int argc, char **argv)
         testGnssTcpTransition();
 #ifdef GNSS_QUALITY_TEST
     else if (mode == "gnss_quality")
+    {
+        assert(fw::gnss::initializePositions());
+        mock::trackedSecondaryMutex = mock::secondaryMutex;
+        assert(mock::trackedSecondaryMutex);
         testGnssQuality();
+    }
 #endif
     else if (mode == "gnss_full_line")
         testGnssFullLine();

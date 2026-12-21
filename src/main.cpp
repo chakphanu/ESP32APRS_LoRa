@@ -54,6 +54,7 @@
 
 #include "sensor.h"
 #include "sensors/snapshot.h"
+#include "position/gnss.h"
 #include "storage/sd.h"
 #include "board/power.h"
 #include "board/led.h"
@@ -471,6 +472,8 @@ void setup()
         log_e("CPU temperature owner initialization failed");
     if (!fw::sensor::initializeSnapshots())
         log_e("Sensor publication initialization failed");
+    if (!fw::gnss::initializePositions())
+        log_e("Position publication initialization failed");
     initModbus();
     log_d("Free heap: %d", ESP.getHeapSize());
     finishBootDisplay();

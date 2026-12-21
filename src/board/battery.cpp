@@ -1,6 +1,5 @@
 #include <Arduino.h>
 #include <esp_sleep.h>
-#include <TinyGPS++.h>
 #include "main.h"
 #include "board/battery.h"
 #include "board/adc.h"
@@ -11,6 +10,7 @@
 #include "battery_state_internal.h"
 #include "config_persistence.h"
 #include "gnss/quality.h"
+#include "position/gnss.h"
 
 char morse[50];
 uint8_t morseState = 0;
@@ -101,8 +101,14 @@ void serviceBattery()
 #ifdef BUOY
 void serviceBuoyHeartbeat()
 {
+    // Owned by this heartbeat only. Another reader cannot consume its update.
+    static fw::position::LocationCursor locationCursor;
     const auto battery = fw::board::batterySnapshot();
-    if (gps.location.isValid() && gps.location.isUpdated())
+    fw::position::PositionSnapshot position{};
+    const auto status = fw::gnss::capturePosition(position);
+    // "GPS" means a new location commit since the previous heartbeat. A Busy
+    // or Empty read reports no GPS this time and keeps the pending update.
+    if (locationCursor.advance(status, position.value))
     {
         if (battery.voltage > 4.1F)
             sprintf(morse, "U "); // Bat Full & GPS

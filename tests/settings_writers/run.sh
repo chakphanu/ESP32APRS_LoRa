@@ -23,9 +23,6 @@ fi
 if [ "$1" = gnss_quality ]; then
     lib=${2:-../../.pio/libdeps/t_beam_s3_1w/TinyGPSPlus/src}
     set -- gnss_quality
-    # The settings mock defines portMUX in FreeRTOS.h.
-    mkdir "$tmp/freertos"
-    printf '#include "freertos/FreeRTOS.h"\n' > "$tmp/freertos/portmacro.h"
     "${CXX:-c++}" -std=c++17 -Os -DARDUINO -I../gnss_quality/mock -I"$lib" \
         -c "$lib/TinyGPS++.cpp" -o "$tmp/tinygps.o"
 fi
