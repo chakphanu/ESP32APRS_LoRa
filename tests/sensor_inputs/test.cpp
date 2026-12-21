@@ -1461,6 +1461,21 @@ int main(int argc, char **argv) {
             unlocked("i2c.receive") == 0;
     } else if (test.rfind("sht_", 0) == 0) {
         ok = sensor_test::testSht(test);
+    } else if (test == "ads_channel_width" || test == "ads1_channel_width" ||
+               test == "mcp_channel_width") {
+        const uint8_t port = test == "mcp_channel_width" ? PORT_MCP342x_I2C0 :
+            test == "ads1_channel_width" ? PORT_ADS1115_I2C1 : PORT_ADS1115_I2C0;
+        const uint16_t invalid[] = {4, 255, 256, 257, 258, 259, UINT16_MAX};
+        for (unsigned i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i)
+            setupRow(i, port, invalid[i], 1);
+        initialize(true);
+        // Invalid channels must not start a device or reach I2C, even on init.
+        ok = count("take") == 0 && count("mcp.reset") == 0 && count("ads.begin") == 0;
+        for (unsigned i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i)
+            ok &= !sampleRow(i) && !sen[i].visable && sen[i].counter == 0 &&
+                  sen[i].timeTick == millis() + 30000;
+        ok &= count("take") == 0 && count("i2c.send") == 0 && count("i2c.receive") == 0 &&
+              count("ads.read") == 0;
     } else if (test.rfind("mcp_", 0) == 0) {
         ok = sensor_test::testMcp(test);
     } else if (test == "i2c_disabled" || test == "i2c_unready" || test == "i2c_init_busy") {

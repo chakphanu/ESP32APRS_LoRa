@@ -146,8 +146,8 @@ bool read(const Reading &reading, I2cSensorSource source)
     if (!validSource(source))
         return false;
     const int idx = reading.trigger();
-    const uint8_t channel = reading.inputs.sensor[idx].address;
-    if (channel > 3)
+    const auto channel = reading.inputs.sensor[idx].address;
+    if (!validExternalAdcChannel(channel))
         return false;
 
     const Gain gain = gainFor(source.controller);
@@ -161,7 +161,7 @@ bool read(const Reading &reading, I2cSensorSource source)
         // After probing or a failed transfer, wait for idle before selecting
         // the new channel. Never publish a conversion from a prior request.
         if ((!device.idleVerified && !waitReady(transaction, millis())) ||
-            !readConversion(transaction, gain, channel, raw)) {
+            !readConversion(transaction, gain, static_cast<uint8_t>(channel), raw)) {
             device = {};
             return false;
         }

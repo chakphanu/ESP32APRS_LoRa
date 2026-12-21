@@ -37,6 +37,12 @@ struct I2cSensorSource {
     }
 };
 
+// External ADCs store their channel in the full 16-bit address field.
+inline constexpr bool validExternalAdcChannel(uint16_t channel)
+{
+    return channel < 4;
+}
+
 inline I2cSensorSource i2cSensorSource(const SensorInfo &row)
 {
     const int controller = usesSensorBus1(row.port) ? 1 : 0;
@@ -56,8 +62,10 @@ inline I2cSensorSource i2cSensorSource(const SensorInfo &row)
     case PORT_AHT20_I2C0: case PORT_AHT20_I2C1:
         return {I2cDriver::Aht, controller, aht20Address};
     case PORT_MCP342x_I2C0:
+        if (!validExternalAdcChannel(row.address)) return {};
         return {I2cDriver::Mcp, 0, mcp342xAddress};
     case PORT_ADS1115_I2C0: case PORT_ADS1115_I2C1:
+        if (!validExternalAdcChannel(row.address)) return {};
         return {I2cDriver::Ads, controller, ads1115Address(controller)};
     default:
         return {};

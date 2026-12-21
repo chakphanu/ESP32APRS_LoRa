@@ -159,14 +159,14 @@ bool read(const Reading &reading, I2cSensorSource source)
     const int idx = reading.trigger();
     if (!reading.accepts(idx))
         return false;
-    const uint8_t port = reading.inputs.sensor[idx].address;
-    if (port > 3) {
-        log_e("MCP342x Invalid idx %d ,port %d", idx, port);
+    const auto channel = reading.inputs.sensor[idx].address;
+    if (!validExternalAdcChannel(channel)) {
+        log_e("MCP342x invalid channel %u on row %d", unsigned(channel), idx);
         return false;
     }
 
     int32_t value;
-    const uint8_t config = oneShot18BitGain1 | (port << 5);
+    const uint8_t config = oneShot18BitGain1 | (channel << 5);
     if (!convertAndRead(source.device(reading.inputs), config, value))
         return false;
 
