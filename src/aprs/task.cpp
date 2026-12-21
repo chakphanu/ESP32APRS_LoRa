@@ -313,17 +313,20 @@ void taskAPRS(void *pvParameters)
                     trkTlmInvCount++;
                     if ((trkTlmInvCount >= config.trk_tlm_interval) || (TLM_SEQ == 0) || (config.trk_smartbeacon && (tx_interval == config.trk_slowinterval)))
                     {
-                        trkTlmInvCount = 0;
-                        const auto channels = fw::aprs::selectPositionTelemetryChannels(config.trk_tlm_sensor);
-                        if (channels.count)
+                        fw::aprs::PositionTelemetryPlan plan;
+                        if (fw::aprs::capturePositionTelemetryPlan(
+                                plan, config.trk_tlm_sensor, config.trk_tlm_precision, config.trk_tlm_offset))
+                            trkTlmInvCount = 0;
+                        else
+                            --trkTlmInvCount;
+                        if (plan.channels.count)
                         {
                             if ((TLM_SEQ % 100) == 0)
-                                sendTelemetry_trk_metadata(channels);
+                                sendTelemetry_trk_metadata(plan.channels);
 
                             if (++TLM_SEQ > 8279)
                                 TLM_SEQ = 0;
-                            fw::aprs::appendPositionTelemetry(cmn, TLM_SEQ, channels,
-                                                              config.trk_tlm_precision, config.trk_tlm_offset);
+                            fw::aprs::appendPositionTelemetry(cmn, TLM_SEQ, plan);
                         }
                     }
                 }
@@ -543,17 +546,20 @@ void taskAPRS(void *pvParameters)
                             igateTlmInvCount++;
                             if ((igateTlmInvCount >= config.igate_tlm_interval) || (IGATE_TLM_SEQ == 0))
                             {
-                                igateTlmInvCount = 0;
-                                const auto channels = fw::aprs::selectPositionTelemetryChannels(config.igate_tlm_sensor);
-                                if (channels.count)
+                                fw::aprs::PositionTelemetryPlan plan;
+                                if (fw::aprs::capturePositionTelemetryPlan(
+                                        plan, config.igate_tlm_sensor, config.igate_tlm_precision, config.igate_tlm_offset))
+                                    igateTlmInvCount = 0;
+                                else
+                                    --igateTlmInvCount;
+                                if (plan.channels.count)
                                 {
                                     if ((IGATE_TLM_SEQ % 100) == 0)
-                                        sendTelemetry_igate_metadata(channels);
+                                        sendTelemetry_igate_metadata(plan.channels);
 
                                     if (++IGATE_TLM_SEQ > 8279)
                                         IGATE_TLM_SEQ = 0;
-                                    fw::aprs::appendPositionTelemetry(rawData, IGATE_TLM_SEQ, channels,
-                                                                      config.igate_tlm_precision, config.igate_tlm_offset);
+                                    fw::aprs::appendPositionTelemetry(rawData, IGATE_TLM_SEQ, plan);
                                 }
                             }
                         }
@@ -660,17 +666,20 @@ void taskAPRS(void *pvParameters)
                             digiTlmInvCount++;
                             if ((digiTlmInvCount >= config.digi_tlm_interval) || (DIGI_TLM_SEQ == 0))
                             {
-                                digiTlmInvCount = 0;
-                                const auto channels = fw::aprs::selectPositionTelemetryChannels(config.digi_tlm_sensor);
-                                if (channels.count)
+                                fw::aprs::PositionTelemetryPlan plan;
+                                if (fw::aprs::capturePositionTelemetryPlan(
+                                        plan, config.digi_tlm_sensor, config.digi_tlm_precision, config.digi_tlm_offset))
+                                    digiTlmInvCount = 0;
+                                else
+                                    --digiTlmInvCount;
+                                if (plan.channels.count)
                                 {
                                     if ((DIGI_TLM_SEQ % 100) == 0)
-                                        sendTelemetry_digi_metadata(channels);
+                                        sendTelemetry_digi_metadata(plan.channels);
 
                                     if (++DIGI_TLM_SEQ > 8279)
                                         DIGI_TLM_SEQ = 0;
-                                    fw::aprs::appendPositionTelemetry(rawData, DIGI_TLM_SEQ, channels,
-                                                                      config.digi_tlm_precision, config.digi_tlm_offset);
+                                    fw::aprs::appendPositionTelemetry(rawData, DIGI_TLM_SEQ, plan);
                                 }
                             }
                         }

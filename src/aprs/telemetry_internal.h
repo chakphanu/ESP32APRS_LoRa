@@ -17,8 +17,21 @@ namespace fw::aprs {
 
 // Preserve the configured slot order, including invalid nonzero sensor IDs.
 PositionTelemetryChannels selectPositionTelemetryChannels(const uint8_t (&selectors)[telemetryBase91Channels]);
-void appendPositionTelemetry(String &comment, uint16_t sequence, const PositionTelemetryChannels &channels,
-                             const uint8_t (&precision)[telemetryBase91Channels],
-                             const float (&offset)[telemetryBase91Channels]);
+struct PositionTelemetryPlan
+{
+    PositionTelemetryChannels channels;
+    uint8_t precision[telemetryBase91Channels];
+    float offset[telemetryBase91Channels];
+    uint32_t inputsVersion;
+};
+
+// Capture sensor selection and scaling together with the requested input version.
+// Returns false and clears the plan if the settings guard is unavailable.
+bool capturePositionTelemetryPlan(
+    PositionTelemetryPlan &plan,
+    const uint8_t (&selectors)[telemetryBase91Channels],
+    const uint8_t (&precision)[telemetryBase91Channels],
+    const float (&offset)[telemetryBase91Channels]);
+void appendPositionTelemetry(String &comment, uint16_t sequence, const PositionTelemetryPlan &plan);
 
 } // namespace fw::aprs

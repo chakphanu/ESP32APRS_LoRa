@@ -11,6 +11,8 @@
 #define PI 3.14159265358979323846
 inline bool isDigit(char c) { return std::isdigit(static_cast<unsigned char>(c)); }
 
+void checkTelemetryLocksReleased();
+
 class String : public std::string
 {
 public:
@@ -20,6 +22,7 @@ public:
     inline static bool failConcat = false;
     bool concat(const char *text, unsigned int length)
     {
+        checkTelemetryLocksReleased();
         if (!text || failConcat)
             return false;
         append(text, length);

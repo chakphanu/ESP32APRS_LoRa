@@ -4,6 +4,8 @@
 #include "app/statistics.h"
 #include "board/battery_state.h"
 #include "board/tsens.h"
+#include "config_persistence.h"
+#include "sensors/snapshot.h"
 #include "network/aprs_is.h"
 #include "network/mqtt.h"
 #include <WiFi.h>
@@ -159,11 +161,35 @@ fw::aprs::PositionTelemetryChannels fw::aprs::selectPositionTelemetryChannels(
     return channels;
 }
 
-void fw::aprs::appendPositionTelemetry(String &comment, uint16_t sequence, const PositionTelemetryChannels &channels,
-                                       const uint8_t (&precision)[telemetryBase91Channels],
-                                       const float (&offset)[telemetryBase91Channels])
+bool fw::aprs::capturePositionTelemetryPlan(
+    PositionTelemetryPlan &plan,
+    const uint8_t (&selectors)[telemetryBase91Channels],
+    const uint8_t (&precision)[telemetryBase91Channels],
+    const float (&offset)[telemetryBase91Channels])
 {
+    plan = {};
+    const fw::settings::Read read;
+    if (!read && fw::settings::editsAvailable())
+        return false;
+
+    plan.channels = selectPositionTelemetryChannels(selectors);
+    if (plan.channels.count)
+    {
+        memcpy(plan.precision, precision, sizeof(plan.precision));
+        memcpy(plan.offset, offset, sizeof(plan.offset));
+        plan.inputsVersion = fw::sensor::requestedInputsVersion();
+    }
+    return true;
+}
+
+void fw::aprs::appendPositionTelemetry(String &comment, uint16_t sequence, const PositionTelemetryPlan &plan)
+{
+    const auto &channels = plan.channels;
     if (channels.count == 0 || channels.count > telemetryBase91Channels)
+        return;
+
+    fw::sensor::SampleSnapshot snapshot;
+    if (fw::sensor::copySamples(snapshot, plan.inputsVersion) != fw::data::ReadStatus::Ok)
         return;
 
     uint16_t values[telemetryBase91Channels];
@@ -172,13 +198,13 @@ void fw::aprs::appendPositionTelemetry(String &comment, uint16_t sequence, const
         const auto &channel = channels.entries[i];
         if (channel.slot >= telemetryBase91Channels || channel.sensorId == 0 || channel.sensorId > SENSOR_NUMBER)
             return;
-        const auto &sensor = sen[channel.sensorId - 1];
-        if (!sensor.visable)
+        const unsigned row = channel.sensorId - 1;
+        if (!snapshot.value.valid(row))
             return;
 
-        const double data = sensor.sample;
-        const double scale = pow(10.0, static_cast<double>(precision[channel.slot]));
-        double value = (data + offset[channel.slot]) * scale;
+        const double data = snapshot.value.sample[row];
+        const double scale = pow(10.0, static_cast<double>(plan.precision[channel.slot]));
+        double value = (data + plan.offset[channel.slot]) * scale;
         if (!std::isfinite(value))
             return;
         if (value < 0)

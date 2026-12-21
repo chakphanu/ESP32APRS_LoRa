@@ -20,7 +20,8 @@
 #include "network/aprs_is.h"
 #include "NetworkUdp.h"
 #include "LibAPRSesp.h"
-#include "sensor.h"
+#include "config_persistence.h"
+#include "sensors/snapshot.h"
 
 using Lines = std::vector<std::string>;
 static uint32_t nowMs = 3000;
@@ -33,7 +34,83 @@ dataTLMType systemTLM;
 uint16_t TLM_SEQ, IGATE_TLM_SEQ, DIGI_TLM_SEQ;
 uint16_t tx_interval;
 int trkTlmInvCount, igateTlmInvCount, digiTlmInvCount;
-SensorData sen[SENSOR_NUMBER];
+static fw::sensor::SensorSnapshot publication{};
+static bool settingsAvailable = true;
+static bool settingsHeld = false;
+static bool settingsBusy = false;
+static uint32_t requestedVersion = 5;
+static unsigned settingsReads, versionReads, snapshotCopies;
+static uint32_t copiedVersion;
+static bool snapshotBusy = false;
+static void (*afterSettingsRead)() = nullptr;
+static void (*afterSnapshotCopy)() = nullptr;
+
+namespace fw::settings {
+Edit::Edit(bool wait)
+{
+    assert(!wait);
+    ++settingsReads;
+    locked_ = settingsAvailable && !settingsBusy && !settingsHeld;
+    if (locked_)
+        settingsHeld = true;
+}
+Edit::~Edit() { unlock(); }
+void Edit::unlock()
+{
+    if (locked_)
+    {
+        assert(settingsHeld);
+        settingsHeld = false;
+        locked_ = false;
+        if (afterSettingsRead)
+        {
+            const auto callback = afterSettingsRead;
+            afterSettingsRead = nullptr;
+            callback();
+        }
+    }
+}
+bool editsAvailable() { return settingsAvailable; }
+} // namespace fw::settings
+
+uint32_t fw::sensor::requestedInputsVersion()
+{
+    assert(settingsHeld || !settingsAvailable);
+    ++versionReads;
+    return settingsAvailable ? requestedVersion : 1;
+}
+
+fw::data::ReadStatus fw::sensor::copySamples(SampleSnapshot &out, uint32_t expectedInputsVersion)
+{
+    assert(!settingsHeld);
+    ++snapshotCopies;
+    copiedVersion = expectedInputsVersion;
+    using fw::data::ReadStatus;
+    if (snapshotBusy)
+        return ReadStatus::Busy;
+    if (!publication.revision)
+        return ReadStatus::Empty;
+    if (!expectedInputsVersion || publication.value.inputsVersion != expectedInputsVersion)
+        return ReadStatus::ConfigChanged;
+    for (unsigned row = 0; row < SENSOR_NUMBER; ++row)
+        out.value.sample[row] = publication.value.rows[row].sample;
+    out.value.inputsVersion = publication.value.inputsVersion;
+    out.value.visible = publication.value.visible;
+    out.revision = publication.revision;
+    out.publishedMs = publication.publishedMs;
+    if (afterSnapshotCopy)
+    {
+        const auto callback = afterSnapshotCopy;
+        afterSnapshotCopy = nullptr;
+        callback();
+    }
+    return ReadStatus::Ok;
+}
+
+static void setVisible(unsigned row)
+{
+    publication.value.visible |= uint16_t{1} << row;
+}
 uint8_t Sleep_Activate;
 std::atomic<uint32_t> timeSleep{0};
 float VBat, TempNTC;
@@ -66,7 +143,8 @@ static void finishCase()
     errors = 0;
 }
 
-uint32_t millis() { return nowMs; }
+void checkTelemetryLocksReleased() { assert(!settingsHeld); }
+uint32_t millis() { checkTelemetryLocksReleased(); return nowMs; }
 static float chipTemperature = 0;
 static bool temperatureAvailable = true;
 static unsigned temperatureReads = 0;
@@ -82,6 +160,7 @@ bool fw::board::readChipTemperature(float &celsius, TemperatureUse use)
 }
 void warn(const char *fmt, ...)
 {
+    checkTelemetryLocksReleased();
     if (!strcmp(fmt, "TX queue full"))
         ++fullWarnings;
     else
@@ -1280,10 +1359,20 @@ static void resetRoles()
         role.sensors[0] = 1;
         role.sensors[1] = 2;
     }
-    memset(sen, 0, sizeof(sen));
-    sen[0].visable = sen[1].visable = true;
-    sen[0].sample = -10;
-    sen[1].sample = 8300;
+    settingsAvailable = true;
+    settingsHeld = settingsBusy = false;
+    requestedVersion = 5;
+    settingsReads = versionReads = snapshotCopies = 0;
+    copiedVersion = 0;
+    snapshotBusy = false;
+    afterSettingsRead = afterSnapshotCopy = nullptr;
+    publication = {};
+    publication.revision = 1;
+    publication.value.inputsVersion = requestedVersion;
+    setVisible(0);
+    setVisible(1);
+    publication.value.rows[0].sample = -10;
+    publication.value.rows[1].sample = 8300;
 }
 
 static String expectRoleTick(const RoleFixture &role, const char *comment,
@@ -1292,6 +1381,7 @@ static String expectRoleTick(const RoleFixture &role, const char *comment,
     const std::array<uint16_t, 3> before = {TLM_SEQ, IGATE_TLM_SEQ, DIGI_TLM_SEQ};
     const String actual = role.tick();
     CHECK(actual == std::string(role.prefix) + comment);
+    CHECK(!settingsHeld);
     CHECK(role.sequence == sequence);
     CHECK(role.intervalCount == intervalCount);
     for (size_t i = 0; i < std::size(roles); ++i)
@@ -1369,8 +1459,8 @@ static void testRoleMetadataOrder(const RoleFixture &role)
             strcpy(role.unit[i], units[i]);
             memcpy(role.eqns[i], coeff[i], sizeof(coeff[i]));
             role.sensors[i] = (mask & (1u << i)) ? selectors[i] : 0;
-            sen[selectors[i] - 1].sample = samples[i];
-            sen[selectors[i] - 1].visable = true;
+            publication.value.rows[selectors[i] - 1].sample = samples[i];
+            setVisible(selectors[i] - 1);
             if (!role.sensors[i]) continue;
             if (count)
             {
@@ -1437,8 +1527,8 @@ static void testTrackerPresets()
         role.precision[1] = buoy ? 2 : 0;
         role.eqns[0][1] = 0.01f;
         role.eqns[1][1] = buoy ? 0.01f : 1;
-        sen[0].sample = buoy ? 23.5 : 4.125;
-        sen[1].sample = buoy ? 4.125 : 7;
+        publication.value.rows[0].sample = buoy ? 23.5 : 4.125;
+        publication.value.rows[1].sample = buoy ? 4.125 : 7;
         const std::string prefix = buoy ? "CBBT0-11>APE32L-2::CBBT0-11 :" : "0ABC>APE32L::0ABC     :";
         const Lines expected = {
             prefix + (buoy ? "PARM.TEMP,BAT,,,,,,,,,,, " : "PARM.BAT,SAT,,,,,,,,,,, "),
@@ -1518,6 +1608,7 @@ static void testRoleSequence(const RoleFixture &role)
     role.intervalCount = 2;
     role.interval = 0;
     expectRoleTick(role, "", 0, 2);
+    CHECK(settingsReads == 0 && versionReads == 0 && snapshotCopies == 0);
     CHECK(txIdle());
     finishCase();
 
@@ -1533,7 +1624,7 @@ static void testRoleSequence(const RoleFixture &role)
     resetRoles();
     role.sequence = 7;
     role.intervalCount = 2;
-    sen[1].visable = false;
+    publication.value.visible &= ~(uint16_t{1} << 1);
     expectRoleTick(role, "", 8, 0);
     CHECK(txIdle());
     finishCase();
@@ -1589,9 +1680,10 @@ static void testRolePairs(const RoleFixture &role)
         for (size_t i = 0; i < 5; ++i)
         {
             role.sensors[i] = (mask & (1u << i)) ? selectors[i] : 0;
-            sen[selectors[i] - 1].visable = true;
-            sen[selectors[i] - 1].sample = samples[i];
-            sen[selectors[i] - 1].average = 753;
+            setVisible(selectors[i] - 1);
+            publication.value.rows[selectors[i] - 1].sample = samples[i];
+            publication.value.rows[selectors[i] - 1].average = 753;
+            publication.value.averaged |= uint16_t{1} << (selectors[i] - 1);
             role.average[i] = true;
             if (role.sensors[i]) expected += pairs[i];
         }
@@ -1611,7 +1703,7 @@ static void testRolePairs(const RoleFixture &role)
         role.precision[i] = i + 1;
         role.offset[i] = -0.5f;
     }
-    sen[0].sample = 0.625;
+    publication.value.rows[0].sample = 0.625;
     expectRoleTick(role, "|!)!\"!-\"C.d{{|", 8, 0);
     CHECK(txIdle());
     finishCase();
@@ -1620,9 +1712,9 @@ static void testRolePairs(const RoleFixture &role)
     resetRoles();
     role.sequence = 7;
     role.intervalCount = 2;
-    sen[0].sample = 0;
+    publication.value.rows[0].sample = 0;
     role.offset[0] = -1.5f;
-    sen[1].sample = 50000;
+    publication.value.rows[1].sample = 50000;
     role.precision[1] = 5;
     expectRoleTick(role, "|!)!!{{|", 8, 0);
     CHECK(txIdle());
@@ -1632,7 +1724,7 @@ static void testRolePairs(const RoleFixture &role)
     resetRoles();
     role.sequence = 100;
     role.intervalCount = 2;
-    sen[1].sample = std::numeric_limits<double>::quiet_NaN();
+    publication.value.rows[1].sample = std::numeric_limits<double>::quiet_NaN();
     expectRoleTick(role, "", 101, 0);
     expectRoleMetadata(role);
     finishCase();
@@ -1668,6 +1760,182 @@ static void testRolePairs(const RoleFixture &role)
     role.intervalCount = 2;
     role.sensors[1] = 0;
     expectRoleTick(role, "|!*!!|", 9, 0);
+    CHECK(txIdle());
+    finishCase();
+}
+
+static const RoleFixture *mutatingRole = nullptr;
+
+static void mutateMapping()
+{
+    assert(!settingsHeld);
+    auto &role = *mutatingRole;
+    memset(role.sensors, 0, sizeof(role.sensors));
+    role.sensors[3] = 1;
+    role.precision[0] = 2;
+    role.precision[1] = 3;
+    role.offset[0] = 75;
+    role.offset[1] = -80;
+}
+
+static void mutatePublication()
+{
+    assert(!settingsHeld);
+    ++publication.revision;
+    publication.value.rows[0].sample = 11;
+    publication.value.rows[1].sample = 22;
+    publication.value.visible = 1;
+}
+
+static void changeInputs()
+{
+    assert(!settingsHeld);
+    ++requestedVersion;
+    ++publication.revision;
+    publication.value.inputsVersion = requestedVersion;
+}
+
+static void testRoleSnapshots(const RoleFixture &role)
+{
+    caseName = std::string(role.name) + " one settings read and one snapshot copy";
+    resetRoles();
+    role.sequence = 7;
+    role.intervalCount = 2;
+    publication.value.rows[0].sample = 2.5;
+    publication.value.rows[1].sample = 3.5;
+    role.precision[0] = 1;
+    role.offset[0] = role.offset[1] = 1.5f;
+    mutatingRole = &role;
+    afterSettingsRead = mutateMapping;
+    afterSnapshotCopy = mutatePublication;
+    expectRoleTick(role, "|!)!I!&|", 8, 0);
+    CHECK(!afterSettingsRead && !afterSnapshotCopy);
+    CHECK(role.sensors[3] == 1 && role.sensors[0] == 0);
+    CHECK(publication.revision == 2 && publication.value.rows[0].sample == 11);
+    CHECK(settingsReads == 1 && versionReads == 1 && snapshotCopies == 1);
+    CHECK(copiedVersion == requestedVersion);
+    role.intervalCount = 2;
+    expectRoleTick(role, "|!*!,|", 9, 0);
+    CHECK(settingsReads == 2 && versionReads == 2 && snapshotCopies == 2);
+    CHECK(txIdle());
+    finishCase();
+
+    caseName = std::string(role.name) + " inputs republished after capture";
+    resetRoles();
+    role.sequence = 100;
+    role.intervalCount = 2;
+    afterSettingsRead = changeInputs;
+    expectRoleTick(role, "", 101, 0);
+    CHECK(!afterSettingsRead && copiedVersion == requestedVersion - 1);
+    CHECK(settingsReads == 1 && versionReads == 1 && snapshotCopies == 1);
+    expectRoleMetadata(role);
+    role.intervalCount = 2;
+    expectRoleTick(role, "|\",!!{{|", 102, 0);
+    CHECK(copiedVersion == requestedVersion);
+    finishCase();
+
+    caseName = std::string(role.name) + " settings busy";
+    resetRoles();
+    role.sequence = 100;
+    role.intervalCount = 2;
+    settingsBusy = true;
+    expectRoleTick(role, "", 100, 2);
+    expectRoleTick(role, "", 100, 2);
+    CHECK(settingsReads == 2 && versionReads == 0 && snapshotCopies == 0);
+    CHECK(txIdle());
+    settingsBusy = false;
+    expectRoleTick(role, "|\"+!!{{|", 101, 0);
+    expectRoleMetadata(role);
+    finishCase();
+
+    caseName = std::string(role.name) + " settings busy on retained sequence zero";
+    resetRoles();
+    role.sequence = 0;
+    role.intervalCount = 0;
+    settingsBusy = true;
+    expectRoleTick(role, "", 0, 0);
+    CHECK(settingsReads == 1 && versionReads == 0 && snapshotCopies == 0);
+    CHECK(txIdle());
+    settingsBusy = false;
+    expectRoleTick(role, "|!\"!!{{|", 1, 0);
+    expectRoleMetadata(role);
+    finishCase();
+
+    caseName = std::string(role.name) + " immutable boot settings";
+    resetRoles();
+    role.sequence = 7;
+    role.intervalCount = 2;
+    settingsAvailable = false;
+    publication.value.inputsVersion = 1;
+    expectRoleTick(role, "|!)!!{{|", 8, 0);
+    CHECK(settingsReads == 1 && versionReads == 1 && snapshotCopies == 1);
+    CHECK(copiedVersion == 1 && txIdle());
+    publication.revision = 0;
+    role.intervalCount = 2;
+    expectRoleTick(role, "", 9, 0);
+    CHECK(settingsReads == 2 && versionReads == 2 && snapshotCopies == 2);
+    CHECK(copiedVersion == 1 && txIdle());
+    finishCase();
+
+    for (auto readStatus : {fw::data::ReadStatus::Busy, fw::data::ReadStatus::Empty,
+                        fw::data::ReadStatus::ConfigChanged})
+    {
+        caseName = std::string(role.name) + " unavailable publication " +
+                   std::to_string(static_cast<int>(readStatus));
+        resetRoles();
+        role.sequence = 100;
+        role.intervalCount = 2;
+        snapshotBusy = readStatus == fw::data::ReadStatus::Busy;
+        if (readStatus == fw::data::ReadStatus::Empty)
+            publication.revision = 0;
+        if (readStatus == fw::data::ReadStatus::ConfigChanged)
+            ++publication.value.inputsVersion;
+        expectRoleTick(role, "", 101, 0);
+        CHECK(settingsReads == 1 && versionReads == 1 && snapshotCopies == 1);
+        expectRoleMetadata(role);
+        CHECK(status.dropCount == 7);
+        snapshotBusy = false;
+        publication.revision = 1;
+        publication.value.inputsVersion = requestedVersion;
+        role.intervalCount = 2;
+        expectRoleTick(role, "|\",!!{{|", 102, 0);
+        CHECK(settingsReads == 2 && versionReads == 2 && snapshotCopies == 2);
+        expectRoleMetadata(role);
+        finishCase();
+    }
+
+    caseName = std::string(role.name) + " no accepted input version";
+    resetRoles();
+    role.sequence = 100;
+    role.intervalCount = 2;
+    requestedVersion = 0;
+    expectRoleTick(role, "", 101, 0);
+    CHECK(settingsReads == 1 && versionReads == 1 && snapshotCopies == 1);
+    CHECK(copiedVersion == 0);
+    expectRoleMetadata(role);
+    finishCase();
+
+    caseName = std::string(role.name) + " metadata queue full with valid publication";
+    resetRoles();
+    role.sequence = 100;
+    role.intervalCount = 2;
+    for (unsigned i = 0; i < PKGTXSIZE; ++i)
+        assert(pkgTxPush(filler.c_str(), filler.size(), 0, INET_CHANNEL));
+    expectRoleTick(role, "|\"+!!{{|", 101, 0);
+    CHECK(settingsReads == 1 && versionReads == 1 && snapshotCopies == 1);
+    CHECK(fullWarnings == 3 && formatWarnings == 0 && status.dropCount == 7);
+    CHECK(writeAttempts == 0);
+    for (const auto &entry : slots)
+        CHECK(entry.Channel == INET_CHANNEL && entry.Info == filler);
+    finishCase();
+
+    caseName = std::string(role.name) + " no configured channels avoids publication";
+    resetRoles();
+    role.sequence = 7;
+    role.intervalCount = 2;
+    memset(role.sensors, 0, sizeof(role.sensors));
+    expectRoleTick(role, "", 7, 0);
+    CHECK(settingsReads == 1 && versionReads == 0 && snapshotCopies == 0);
     CHECK(txIdle());
     finishCase();
 }
@@ -1723,6 +1991,8 @@ int main()
     testTrackerPresets();
     for (const auto &role : roles)
         testRolePairs(role);
+    for (const auto &role : roles)
+        testRoleSnapshots(role);
 #ifdef RF2
     constexpr unsigned radios = 2;
 #else
