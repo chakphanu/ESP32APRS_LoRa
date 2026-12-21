@@ -86,6 +86,7 @@ void expectRejected(I2cDevice device, I2cStatus status)
     {
         I2cTransaction tx(device, 500);
         assert(!tx && tx.status() == status);
+        assert(tx.generation() == 0);
         assert(!tx.readRegs(0, &value, 1));
         assert(!tx.writeRegs(0, &value, 1));
         assert(value == 0xCD);
@@ -94,6 +95,7 @@ void expectRejected(I2cDevice device, I2cStatus status)
         I2cVendorLease vendor(device, 500);
         assert(!vendor && vendor.status() == status);
         assert(vendor.wire() == nullptr && vendor.address() == 0);
+        assert(vendor.generation() == 0);
     }
     assert(transfers == before);
 }
@@ -149,6 +151,7 @@ void registers()
     {
         I2cTransaction tx(rtc, 200);
         assert(tx && tx.status() == I2cStatus::Ready && lastWait == 20);
+        assert(tx.generation() == 1);
         const uint8_t written[7] = {0x59, 0x58, 0x12, 0x03, 0x31, 0x01, 0x26};
         assert(tx.writeRegs(0x02, written, 7));
         expectTransfer(false, 0, 0x51, {0x02, 0x59, 0x58, 0x12, 0x03, 0x31, 0x01, 0x26}, 0);
@@ -175,8 +178,10 @@ void registers()
         // A transaction cannot be used by another task.
         const unsigned before = transfers;
         assert(!tx && !tx.writeRegs(0, &control, 1) && !tx.readRegs(0, &control, 1));
+        assert(tx.generation() == 0);
         assert(transfers == before);
         task = &taskOne;
+        assert(tx.generation() == 1);
     }
     checkClean();
 
@@ -211,6 +216,7 @@ void readFailures()
             std::memset(output, 0xCD, sizeof(output));
             nextResult = result;
             assert(!tx.readRegs(2, output, sizeof(output)));
+            assert(tx.generation() == 1);
             for (auto byte : output)
                 assert(byte == 0xCD);
             assert(nextResult == Result::Success);
@@ -230,6 +236,7 @@ void readFailures()
             nextResult = result;
             uint8_t value = 0xAA;
             assert(!tx.writeRegs(0, &value, 1));
+            assert(tx.generation() == 1);
             assert(nextResult == Result::Success);
         }
         checkClean();
@@ -262,11 +269,14 @@ void vendorAndAddressIsolation()
         I2cVendorLease vendor(I2cDevice::requested(0, 0x76, true, 8, 9), 200);
         assert(vendor && vendor.status() == I2cStatus::Ready);
         assert(vendor.wire() == &Wire && vendor.address() == 0x76);
+        assert(vendor.generation() == 1);
         expectRejected(I2cDevice::approved(0, 0x77), I2cStatus::NestedLease);
         task = &taskTwo;
         assert(!vendor && vendor.wire() == nullptr && vendor.address() == 0);
+        assert(vendor.generation() == 0);
         task = &taskOne;
         assert(vendor && vendor.wire() == &Wire && vendor.address() == 0x76);
+        assert(vendor.generation() == 1);
     }
     checkClean();
     for (int address : {0x08, 0x76, 0x77}) {
@@ -286,10 +296,12 @@ void vendorAndAddressIsolation()
     {
         I2cTransaction first(I2cDevice::approved(0, 0x76), 200);
         assert(first);
+        assert(first.generation() == 1);
         expectRejected(I2cDevice::approved(1, 0x76), I2cStatus::NestedLease);
         task = &taskTwo;
         {
             I2cTransaction second(I2cDevice::requested(1, 0x76, true, 6, 7), 200);
+            assert(second.generation() == 1);
             uint8_t value = 0x99;
             assert(second.writeRegs(0, &value, 1));
             expectTransfer(false, 1, 0x76, {0, 0x99}, 0);
@@ -305,6 +317,7 @@ void vendorAndAddressIsolation()
     {
         I2cVendorLease second(I2cDevice::approved(1, 0x76), 200);
         assert(second && second.wire() == &Wire1 && second.address() == 0x76);
+        assert(second.generation() == 1);
     }
 #else
     expectRejected(I2cDevice::requested(1, 0x76, true, 6, 7), I2cStatus::Unsupported);
@@ -324,6 +337,7 @@ void readinessLoss()
         I2cTransaction tx(rtc, 200);
         uint8_t value = 0xCD;
         assert(!tx && tx.status() == I2cStatus::BusLost);
+        assert(tx.generation() == 0);
         assert(!tx.readRegs(0, &value, 1) && value == 0xCD);
     }
     expectRejected(rtc, I2cStatus::RecoveryRequired);
@@ -331,9 +345,20 @@ void readinessLoss()
     assert(recoverI2c(0, 200) == I2cStatus::Ready);
     {
         I2cTransaction retry(rtc, 200);
+        assert(retry.generation() == 2);
         uint8_t value = 0;
         assert(retry.readRegs(0, &value, 1) && value == 0x15);
     }
+    {
+        I2cVendorLease vendor(rtc, 200);
+        assert(vendor.generation() == 2);
+    }
+#if TEST_CONTROLLERS == 2
+    {
+        I2cVendorLease second(I2cDevice::approved(1, 0x76), 200);
+        assert(second.generation() == 1);
+    }
+#endif
     checkClean();
 }
 
@@ -364,11 +389,14 @@ void powerAdmission()
         {
             I2cVendorLease vendor(pmu, 200);
             assert(vendor && vendor.address() == 0x34);
+            assert(vendor.generation() == 2);
             expectRejected(pmu, I2cStatus::NestedLease);
             task = &taskTwo;
             assert(!vendor && vendor.address() == 0);
+            assert(vendor.generation() == 0);
             expectRejected(pmu, I2cStatus::Paused);
             task = &taskOne;
+            assert(vendor.generation() == 2);
         }
         {
             I2cTransaction tx(pmu, 0);
@@ -384,12 +412,14 @@ void powerAdmission()
     {
         I2cVendorLease vendor(pmu, 0);
         assert(vendor);
+        assert(vendor.generation() == 2);
     }
     assert(resumeI2c());
     task = &taskTwo;
     {
         I2cVendorLease vendor(pmu, 0);
         assert(vendor);
+        assert(vendor.generation() == 2);
     }
     task = &taskOne;
     checkClean();

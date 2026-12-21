@@ -388,6 +388,11 @@ uint32_t I2cLease::startupClockHz() const
     return wire() ? owner_->lifecycle.snapshot().active.clockHz : 0;
 }
 
+uint32_t I2cLease::generation() const
+{
+    return wire() ? owner_->lifecycle.generation() : 0;
+}
+
 void I2cLease::release()
 {
     if (!owner_)

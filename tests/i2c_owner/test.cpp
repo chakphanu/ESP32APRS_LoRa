@@ -80,6 +80,7 @@ void expectLease(int controller, uint32_t waitMs, I2cStatus status)
     assert(lease.status() == status);
     assert(static_cast<bool>(lease) == (status == I2cStatus::Ready));
     assert((lease.wire() != nullptr) == (status == I2cStatus::Ready));
+    assert((lease.generation() != 0) == (status == I2cStatus::Ready));
     if (status != I2cStatus::Ready)
         assert(lease.startupClockHz() == 0);
 }
@@ -89,6 +90,23 @@ void expectRequest(int controller, bool enabled, int sda, int scl, I2cStatus sta
     I2cLease lease(controller, 500, enabled, sda, scl);
     assert(lease.status() == status);
     assert(static_cast<bool>(lease) == (status == I2cStatus::Ready));
+    assert((lease.generation() != 0) == (status == I2cStatus::Ready));
+}
+
+void expectGeneration(int controller, uint32_t generation)
+{
+    I2cLease lease(controller, 0);
+    assert(lease);
+    const auto before = buses[controller];
+    const auto time = now;
+    const auto acquireCount = takes;
+    const auto releaseCount = gives;
+    assert(lease.generation() == generation);
+    assert(lease.generation() == generation);
+    assert(buses[controller].observations == before.observations);
+    assert(buses[controller].clockReads == before.clockReads);
+    assert(buses[controller].begins == before.begins);
+    assert(now == time && takes == acquireCount && gives == releaseCount);
 }
 
 void normal()
@@ -125,6 +143,7 @@ void normal()
     assert(approveI2c(0, true, 8, 9, 100000) == I2cStatus::Ready);
     expectApprovedPins(primaryPins);
     assert(buses[0].begins == 1 && buses[0].clockHz == 100000);
+    expectGeneration(0, 1);
     const auto afterStart = now;
     assert(approveI2c(0, true, 8, 9, 400000) == I2cStatus::Ready);
     assert(recoverI2c(0, 200) == I2cStatus::Ready);
@@ -136,10 +155,12 @@ void normal()
     buses[0].clockHz = 400000;
     expectRequest(0, true, 8, 9, I2cStatus::Ready);
     assert(buses[0].begins == 1 && buses[0].clockHz == 400000);
+    expectGeneration(0, 1);
     {
         I2cLease owner(0, 200);
         assert(owner && owner.wire() == &Wire && held == 1 && lastWait == 20);
         assert(owner.startupClockHz() == 100000);
+        assert(owner.generation() == 1);
         expectLease(0, 0, I2cStatus::NestedLease);
         assert(recoverI2c(0, 0) == I2cStatus::NestedLease);
         if (TEST_CONTROLLERS == 2) {
@@ -149,12 +170,14 @@ void normal()
         task = &taskTwo;
         expectLease(0, 500, I2cStatus::Busy);
         assert(lastWait == 50 && owner.wire() == nullptr && held == 1);
+        assert(owner.generation() == 0);
         assert(recoverI2c(0, 200) == I2cStatus::Busy);
         assert(lastWait == 20 && held == 1);
         expectLease(0, 0, I2cStatus::Busy);
         assert(lastWait == 0);
         task = &taskOne;
         assert(owner.wire() == &Wire);
+        assert(owner.generation() == 1);
     }
     checkClean();
     expectLease(0, 0, I2cStatus::Ready);
@@ -187,6 +210,7 @@ void pauseAdmission()
     }
     expectLease(0, 0, I2cStatus::Ready);
     assert(buses[0].begins == 1);
+    expectGeneration(0, 1);
     checkClean();
 }
 
@@ -272,6 +296,7 @@ void pauseCommit()
     assert(resumeI2c());
     assert(!resumeI2c());
     expectLease(0, 0, I2cStatus::Ready);
+    expectGeneration(0, 1);
 }
 
 void pauseRace()
@@ -297,6 +322,7 @@ void pauseRace()
     checkClean();
     task = &taskTwo;
     assert(resumeI2c());
+    expectGeneration(0, 1);
     task = &taskOne;
     expectLease(0, 0, I2cStatus::Ready);
 
@@ -382,6 +408,7 @@ void pauseRecovery()
     expectLease(0, 0, I2cStatus::BusLost);
     assert(i2cRecoveryStatus(0) == I2cStatus::RecoveryRequired);
     assert(recoverI2c(0, 0) == I2cStatus::Ready);
+    expectGeneration(0, 2);
     {
         I2cLease heldLease(0, 0);
         assert(heldLease);
@@ -476,6 +503,7 @@ void failure()
     assert(recoverI2c(0, 0) == I2cStatus::Ready);
     expectRequest(0, true, 8, 9, I2cStatus::Ready);
     assert(buses[0].begins == 3 && buses[0].clockHz == 100000);
+    expectGeneration(0, 1);
     checkClean();
 }
 
@@ -510,6 +538,12 @@ void external()
     expectLease(0, 0, I2cStatus::HardwareUnverified);
     assert(buses[0].begins == 2);
     checkClean();
+    buses[0].running = false;
+    pins[8] = {};
+    pins[9] = {};
+    buses[0].result = BeginResult::Success;
+    assert(recoverI2c(0, 0) == I2cStatus::Ready);
+    expectGeneration(0, 1);
 }
 
 void lost()
@@ -530,6 +564,7 @@ void lost()
     assert(recoverI2c(0, 0) == I2cStatus::Ready);
     expectLease(0, 0, I2cStatus::Ready);
     assert(buses[0].begins == 2);
+    expectGeneration(0, 2);
     buses[0].running = false;
     pins[8] = {ESP32_BUS_TYPE_GPIO, -1};
     pins[9] = {};
@@ -539,13 +574,18 @@ void lost()
     assert(buses[0].begins == 2);
     pins[8] = {};
     buses[0].clockHz = 400000;
+    buses[0].result = BeginResult::Failed;
+    assert(recoverI2c(0, 0) == I2cStatus::BeginFailed);
+    expectLease(0, 0, I2cStatus::RecoveryRequired);
+    buses[0].result = BeginResult::Success;
     assert(recoverI2c(0, 0) == I2cStatus::Ready);
     {
         I2cLease retry(0, 0);
         assert(retry && retry.startupClockHz() == 100000);
         assert(buses[0].clockHz == 100000);
+        assert(retry.generation() == 3);
     }
-    assert(buses[0].begins == 3);
+    assert(buses[0].begins == 4);
     checkClean();
     // Recovery can discover the bus loss itself, but cannot run while a lease
     // is outstanding. The failed attempt must not release that lease.
@@ -558,7 +598,7 @@ void lost()
         assert(recoverI2c(0, 200) == I2cStatus::NestedLease);
         task = &taskTwo;
         assert(recoverI2c(0, 500) == I2cStatus::Busy);
-        assert(lastWait == 50 && held == 1 && buses[0].begins == 3);
+        assert(lastWait == 50 && held == 1 && buses[0].begins == 4);
         task = &taskOne;
     }
     // An unavailable clock readback does not invalidate a verified binding.
@@ -567,8 +607,9 @@ void lost()
     {
         I2cLease retry(0, 0);
         assert(retry && retry.startupClockHz() == 0);
+        assert(retry.generation() == 4);
     }
-    assert(buses[0].begins == 4);
+    assert(buses[0].begins == 5);
     // Direct recovery must also revoke a lost mapping before rejecting a pin
     // claim, without starting or reclaiming the pin.
     buses[0].running = false;
@@ -576,7 +617,7 @@ void lost()
     pins[9] = {};
     assert(recoverI2c(0, 200) == I2cStatus::PinConflict);
     expectLease(0, 0, I2cStatus::RecoveryRequired);
-    assert(buses[0].begins == 4 && pins[8].type == ESP32_BUS_TYPE_GPIO);
+    assert(buses[0].begins == 5 && pins[8].type == ESP32_BUS_TYPE_GPIO);
     checkClean();
 }
 
@@ -601,17 +642,25 @@ void disjoint()
     {
         I2cLease first(0, 0);
         assert(first && first.startupClockHz() == 1000000);
+        assert(first.generation() == 1);
         task = &taskTwo;
         assert(recoverI2c(1, 0) == I2cStatus::Ready);
         {
             I2cLease second(1, 0);
             assert(second && second.wire() == &Wire1 && held == 2);
             assert(second.startupClockHz() == 100000);
+            assert(second.generation() == 1);
             expectLease(0, 500, I2cStatus::NestedLease);
         }
         task = &taskOne;
     }
     assert(buses[0].begins == 1 && buses[1].begins == 2);
+    buses[1].running = false;
+    pins[6] = {};
+    pins[7] = {};
+    assert(recoverI2c(1, 0) == I2cStatus::Ready);
+    expectGeneration(0, 1);
+    expectGeneration(1, 2);
 #endif
     checkClean();
 }

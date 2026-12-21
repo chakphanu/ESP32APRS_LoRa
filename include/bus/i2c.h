@@ -87,6 +87,9 @@ public:
     TwoWire *wire() const;
     // Report the HAL clock observed at startup (zero if unavailable).
     uint32_t startupClockHz() const;
+    // Verified controller start generation (zero if this lease cannot be
+    // used). Changes only after a successful new master start.
+    uint32_t generation() const;
 
 private:
     friend class I2cPause;

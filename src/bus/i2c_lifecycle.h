@@ -35,6 +35,8 @@ public:
         : machine_(I2cState::Closed, I2cEvent::Initial, I2cReason::Initial, nowMs) {}
 
     constexpr I2cState state() const noexcept { return machine_.state(); }
+    // Retain the count of verified starts through losses and failed retries.
+    constexpr uint32_t generation() const noexcept { return generation_; }
     constexpr I2cSnapshot snapshot() const noexcept
     {
         return {machine_.snapshot(), state() == I2cState::Ready ? profile_ : I2cProfile{}};
@@ -60,6 +62,7 @@ private:
     fsm::Machine<I2cState, I2cEvent, I2cReason> machine_;
     // Pending request while Starting; observed startup profile while Ready.
     I2cProfile profile_;
+    uint32_t generation_ = 0;
 };
 
 } // namespace fw::bus

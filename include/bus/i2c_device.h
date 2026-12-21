@@ -83,6 +83,7 @@ public:
     // device. Check each transfer's return value independently.
     I2cStatus status() const { return lease_.status(); }
     explicit operator bool() const { return static_cast<bool>(lease_); }
+    uint32_t generation() const { return lease_.generation(); }
 
     // Combined register pointer write, repeated START and read. On failure the
     // caller's buffer is unchanged. Both operations accept 1..7 data bytes.
@@ -104,6 +105,7 @@ public:
 
     I2cStatus status() const { return lease_.status(); }
     explicit operator bool() const { return static_cast<bool>(lease_); }
+    uint32_t generation() const { return lease_.generation(); }
     TwoWire *wire() const { return lease_.wire(); }
     uint8_t address() const { return wire() ? address_ : 0; }
 

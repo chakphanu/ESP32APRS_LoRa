@@ -31,16 +31,20 @@ void expectActive(const I2cLifecycle &bus, I2cProfile profile)
 
 void start(I2cLifecycle &bus, I2cProfile request, uint32_t clockHz, uint32_t now)
 {
+    const auto generation = bus.generation();
     assert(bus.requestStart(request, stopped, now) == Outcome::Changed);
     expectInactive(bus, I2cState::Starting);
+    assert(bus.generation() == generation);
     assert(bus.finishStart(true, running, clockHz, now + 1) == Outcome::Changed);
     expectActive(bus, {request.sda, request.scl, clockHz});
+    assert(bus.generation() == generation + 1);
 }
 
 void testFailureRetry()
 {
     I2cLifecycle bus(10);
     expectInactive(bus, I2cState::Closed);
+    assert(bus.generation() == 0);
     assert(bus.snapshot().lifecycle.sinceMs == 10);
     assert(bus.eligibility(true, pmu) == I2cEligibility::NeedsStart);
     assert(bus.requestStart(pmu, stopped, 11) == Outcome::Changed);
@@ -48,6 +52,7 @@ void testFailureRetry()
     assert(bus.eligibility(true, pmu) == I2cEligibility::Starting);
     assert(bus.finishStart(false, stopped, 100000, 12) == Outcome::Changed);
     expectInactive(bus, I2cState::Failed);
+    assert(bus.generation() == 0);
     assert(bus.snapshot().lifecycle.sinceMs == 12);
     assert(bus.eligibility(true, pmu) == I2cEligibility::NeedsStart);
     start(bus, pmu, 100000, 13);
@@ -63,6 +68,7 @@ void testDuplicateStart()
     assert(bus.requestStart(other, running, 24) == Outcome::Rejected);
     expectActive(bus, pmu);
     assert(bus.eligibility(true, other) == I2cEligibility::PinConflict);
+    assert(bus.generation() == 1);
 }
 
 void testEarlyPmuConsumerChange()
@@ -80,6 +86,7 @@ void testEarlyPmuConsumerChange()
     assert(before.lastEvent == after.lastEvent && before.retryCount == after.retryCount);
     assert(bus.requestStart(sensor, running, 40) == Outcome::Unchanged);
     expectActive(bus, pmu);
+    assert(bus.generation() == 1);
 }
 
 void testUnverifiedHardware()
@@ -92,11 +99,13 @@ void testUnverifiedHardware()
     assert(bus.requestStart(pmu, running, 43) == Outcome::Rejected);
     assert(bus.requestStart(pmu, unknown, 44) == Outcome::Rejected);
     expectInactive(bus, I2cState::Unverified);
+    assert(bus.generation() == 0);
     start(bus, pmu, 100000, 45);
 
     I2cLifecycle otherBus;
     assert(otherBus.requestStart(pmu, unknown, 50) == Outcome::Changed);
     expectInactive(otherBus, I2cState::Unverified);
+    assert(otherBus.generation() == 0);
     start(otherBus, other, 80000, 51);
 }
 
@@ -106,12 +115,15 @@ void testOutcomeVerification()
     assert(bus.requestStart(pmu, stopped, 100) == Outcome::Changed);
     assert(bus.finishStart(false, running, 100000, 101) == Outcome::Changed);
     expectInactive(bus, I2cState::Unverified);
+    assert(bus.generation() == 0);
     assert(bus.requestStart(pmu, stopped, 102) == Outcome::Changed);
     assert(bus.finishStart(true, stopped, 100000, 103) == Outcome::Changed);
     expectInactive(bus, I2cState::Failed);
+    assert(bus.generation() == 0);
     assert(bus.requestStart(pmu, stopped, 104) == Outcome::Changed);
     assert(bus.finishStart(true, unknown, 100000, 105) == Outcome::Changed);
     expectInactive(bus, I2cState::Unverified);
+    assert(bus.generation() == 0);
     start(bus, pmu, 0, 106); // Unknown clock does not make verified pins unknown.
 }
 
@@ -134,6 +146,9 @@ void testInvalidRequests()
     assert(bus.finishStart(true, running, 100000, 6) == Outcome::Changed);
     assert(bus.finishStart(false, stopped, 0, 7) == Outcome::Rejected);
     expectActive(bus, pmu);
+    assert(bus.generation() == 1);
+    assert(bus.finishStart(true, running, 100000, 8) == Outcome::Rejected);
+    assert(bus.generation() == 1);
 }
 
 void testObservedBusLoss()
@@ -142,11 +157,17 @@ void testObservedBusLoss()
     start(bus, pmu, 100000, 120);
     assert(bus.requestStart(pmu, stopped, 122) == Outcome::Changed);
     expectInactive(bus, I2cState::Failed);
+    assert(bus.generation() == 1);
     assert(bus.eligibility(true, pmu) == I2cEligibility::NeedsStart);
-    start(bus, pmu, 100000, 123);
-    assert(bus.requestStart(pmu, unknown, 125) == Outcome::Changed);
+    assert(bus.requestStart(pmu, stopped, 123) == Outcome::Changed);
+    assert(bus.finishStart(false, stopped, 0, 124) == Outcome::Changed);
+    assert(bus.generation() == 1);
+    start(bus, pmu, 100000, 125);
+    assert(bus.requestStart(pmu, unknown, 127) == Outcome::Changed);
     expectInactive(bus, I2cState::Unverified);
-    start(bus, pmu, 100000, 126);
+    assert(bus.generation() == 2);
+    start(bus, pmu, 100000, 128);
+    assert(bus.generation() == 3);
 }
 
 void testIndependentBuses()
@@ -156,12 +177,17 @@ void testIndependentBuses()
     start(primary, pmu, 100000, 200);
     assert(secondary.requestStart(other, stopped, 201) == Outcome::Changed);
     expectInactive(secondary, I2cState::Starting);
+    assert(primary.generation() == 1 && secondary.generation() == 0);
     assert(primary.eligibility(true, sensor) == I2cEligibility::Ready);
     assert(secondary.finishStart(false, stopped, 0, 202) == Outcome::Changed);
     expectInactive(secondary, I2cState::Failed);
     expectActive(primary, pmu);
     start(secondary, other, 400000, 203);
     expectActive(primary, pmu);
+    assert(primary.generation() == 1 && secondary.generation() == 1);
+    assert(secondary.requestStart(other, stopped, 205) == Outcome::Changed);
+    start(secondary, other, 400000, 206);
+    assert(primary.generation() == 1 && secondary.generation() == 2);
 }
 
 } // namespace

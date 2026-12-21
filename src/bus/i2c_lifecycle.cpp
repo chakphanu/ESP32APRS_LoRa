@@ -85,10 +85,13 @@ fsm::Outcome I2cLifecycle::finishStart(bool beginOk, I2cHardwareState observed,
             return Decision::transition(I2cState::Unverified, I2cReason::HardwareUnverified);
         }, fsm::NoHook{},
         [&](I2cState, I2cState next, I2cEvent) {
-            if (next == I2cState::Ready)
+            if (next == I2cState::Ready) {
                 profile_.clockHz = startupClockHz;
-            else
+                if (++generation_ == 0)
+                    ++generation_; // Reserve zero for an unavailable generation.
+            } else {
                 profile_ = {};
+            }
         });
 }
 
