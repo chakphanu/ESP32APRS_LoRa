@@ -9,7 +9,7 @@
 */
 
 #if defined(T_BEAM_S3_1W)
-#include "sensors/fan.h"
+#include "fan_fsm.h"
 #include "board/fan_pwm.h"
 #include "ntc.h"
 #include "board/battery_state.h"
@@ -28,18 +28,11 @@
  */
 namespace {
 
-constexpr float fanTempStart = 40.0F;
-constexpr float fanTempStop = 35.0F;
-constexpr float fanTempFull = 60.0F;
-constexpr uint8_t fanDutyIdle = 25;
-constexpr uint32_t fanPeriodMs = 1000;
+using fw::sensor::FanAction;
+using fw::sensor::planFanOutput;
 
 portMUX_TYPE fanMux = portMUX_INITIALIZER_UNLOCKED;
-fw::sensor::FanSnapshot snapshot{};
-// These fields belong to the worker, or the loop after park acknowledgement.
-bool pwmKnown = false;
-bool sampled = false;
-uint32_t lastRead = 0;
+fw::sensor::FanCore controller;
 
 class FanGuard
 {
@@ -50,32 +43,11 @@ public:
     FanGuard &operator=(const FanGuard &) = delete;
 };
 
-void publish(const fw::sensor::FanSnapshot &value)
+void bindingLost()
 {
+    const uint32_t now = millis();
     const FanGuard guard;
-    snapshot = value;
-}
-
-uint8_t requestedDuty(float temperature, bool running)
-{
-    if (temperature >= fanTempFull)
-        return 100;
-    if (temperature >= fanTempStart)
-    {
-        const float ratio = (temperature - fanTempStart) / (fanTempFull - fanTempStart);
-        return static_cast<uint8_t>(fanDutyIdle + ratio * (100 - fanDutyIdle));
-    }
-    if (running && temperature > fanTempStop)
-        return fanDutyIdle;
-    return 0;
-}
-
-bool applyDuty(fw::sensor::FanSnapshot &value, uint8_t pct)
-{
-    pwmKnown = fw::board::writeFanPwm(pct);
-    if (pwmKnown)
-        value.duty = pct;
-    return pwmKnown;
+    controller.bindingLost(now);
 }
 
 } // namespace
@@ -83,7 +55,7 @@ bool applyDuty(fw::sensor::FanSnapshot &value, uint8_t pct)
 fw::sensor::FanSnapshot fw::sensor::fanSnapshot()
 {
     const FanGuard guard;
-    return snapshot;
+    return controller.snapshot();
 }
 
 float getFanTemperature()
@@ -99,94 +71,101 @@ uint8_t getFanDuty()
 // The loop calls this only after the worker has relinquished control.
 void fanStop()
 {
-    auto state = fw::sensor::fanSnapshot();
-    state.ready = false;
-    publish(state);
-    applyDuty(state, 0);
-    publish(state);
+    const uint32_t now = millis();
+    {
+        const FanGuard guard;
+        if (!controller.beginStop(now))
+            return;
+    }
+
+    const bool success = fw::board::writeFanPwm(0);
+    const uint32_t finished = millis();
+    const FanGuard guard;
+    controller.finishStop(success, finished);
 }
 
 void fanTask()
 {
-    // A lost binding invalidates the previous PWM command even between reads.
-    if (pwmKnown && !fw::board::fanPwmOwned())
-    {
-        pwmKnown = false;
-        auto state = fw::sensor::fanSnapshot();
-        state.ready = false;
-        publish(state);
-    }
+    // Detect a lost binding even between reads.
+    // The worker is the only active owner. The loop must acquire a park
+    // acknowledgement before writing, and Web only reads the output record.
+    if (controller.output().known() && !fw::board::fanPwmOwned())
+        bindingLost();
 
     const uint32_t now = millis();
-    if (sampled && uint32_t(now - lastRead) < fanPeriodMs)
+    if (!controller.sampleDue(now))
         return;
-    sampled = true;
-    lastRead = now;
+    {
+        const FanGuard guard;
+        if (!controller.beginSample(now))
+            return;
+    }
 
-    auto state = fw::sensor::fanSnapshot();
     uint32_t mv;
     if (!fw::board::readAdcMillivolts(fw::board::fanAdcPin, mv) ||
         mv < 50 || mv > 3250)
     {
-        // Preserve the last valid temperature and the last applied duty.
-        state.ready = false;
-        publish(state);
+        const uint32_t failedAt = millis();
+        const FanGuard guard;
+        controller.invalidSample(failedAt);
         return;
     }
 
-    state.temperature = static_cast<float>(getTempNTC(mv));
-    fw::board::publishNtcTemperature(state.temperature);
-    state.ready = false;
+    const float temperature = static_cast<float>(getTempNTC(mv));
+    fw::board::publishNtcTemperature(temperature);
 
     if (!fw::board::fanPwmOwned())
-        pwmKnown = false;
+        bindingLost();
     if (!fw::board::ensureFanPwm())
     {
-        publish(state);
+        const uint32_t failedAt = millis();
+        const FanGuard guard;
+        controller.unavailableSample(temperature, failedAt);
         return;
     }
 
-    const bool running = pwmKnown && state.duty > fanDutyIdle;
-    const uint8_t requested = requestedDuty(state.temperature, running);
-    if (!pwmKnown || requested != state.duty)
+    const auto command = planFanOutput(temperature, controller.output());
+    const uint32_t preparedAt = millis();
     {
-        // Preserve the existing output policy: a request of 25% or less
-        // stops the fan, even in the hysteresis range.
-        if (requested > fanDutyIdle && requested < 50 && !running)
-        {
-            if (!applyDuty(state, 100))
-            {
-                publish(state);
-                return;
-            }
-            publish(state);
-            delay(500);
-        }
-
-        const uint8_t duty = requested <= fanDutyIdle ? 0 : requested;
-        if (!applyDuty(state, duty))
-        {
-            publish(state);
+        const FanGuard guard;
+        if (!controller.beginOutput(command, preparedAt))
             return;
+    }
+    if (command.action == FanAction::Kick)
+    {
+        const bool kicked = fw::board::writeFanPwm(100);
+        const uint32_t kickedAt = millis();
+        {
+            const FanGuard guard;
+            if (!controller.finishKick(kicked, kickedAt) || !kicked)
+                return;
         }
-        if (duty > 0)
-            log_d("Fan: %.1fC -> %u%%", state.temperature, (unsigned)duty);
+        delay(500);
     }
 
-    pwmKnown = pwmKnown && fw::board::fanPwmOwned();
-    state.ready = pwmKnown;
-    publish(state);
+    const bool changed = command.action != FanAction::Keep;
+    const bool applied = !changed || fw::board::writeFanPwm(command.duty);
+    if (applied && changed && command.duty > 0)
+        log_d("Fan: %.1fC -> %u%%", temperature, (unsigned)command.duty);
+
+    const bool owned = applied && fw::board::fanPwmOwned();
+    const uint32_t finishedAt = millis();
+    const FanGuard guard;
+    controller.finishSample(applied, owned, finishedAt);
 }
 
 void fw::sensor::fanInit()
 {
-    auto state = fanSnapshot();
-    state.ready = false;
-    publish(state);
-    pwmKnown = false;
-    if (fw::board::ensureFanPwm())
-        applyDuty(state, 0);
-    publish(state);
-    sampled = false;
+    const uint32_t now = millis();
+    {
+        const FanGuard guard;
+        if (!controller.beginInit(now))
+            return;
+    }
+
+    const bool success = fw::board::ensureFanPwm() && fw::board::writeFanPwm(0);
+    const uint32_t finished = millis();
+    const FanGuard guard;
+    controller.finishInit(success, finished);
 }
 #endif

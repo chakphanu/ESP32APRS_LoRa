@@ -36,6 +36,11 @@ header ภายในโมดูลอยู่ข้างไฟล์ที�
 | สภาพอากาศ | `weather/adapter.cpp`, `weather/fields.cpp`, `weather/rain.cpp`, `weather/aprs.cpp`, `weather/json.cpp`, `weather/csv.cpp`, `weather/csv_adapter.cpp` | [ส่วนรับข้อมูลและ Sans-I/O](firmware-weather.md) แยกจากการสร้าง TNC2 ใน APRS |
 | Display | `display/boot.cpp`, `display/queue.cpp`, `display/popup.cpp`, `display/compass.cpp`, `display/screens/` | คิวเป็นเจ้าของสำเนา แต่ละหน้าคอมไพล์แยกกัน ใช้ font และ bitmap ร่วมจาก `display/fonts.cpp` และ `display/icons.cpp` |
 
+บน 1W [Fan FSM](benchmarks/phase4-fan.md) อยู่ใน `src/sensors/fan_fsm.h`
+ใช้ helper กลางของโครงการ `fan.cpp` เป็น adapter ที่อ่าน NTC และสั่ง PWM
+โดย sensor worker ถือสิทธิ์ขณะทำงานและ loop สั่งหยุดหลังได้รับการยืนยันการพัก
+สถานะพัดลมเป็นอิสระจากการอนุญาตใช้ PA และ TX
+
 ### สามเส้นทางที่ควรตามเมื่อเปลี่ยนโค้ด
 
 1. **เริ่มระบบ** ตาม `setup()` จากการจองคิวรับและทรัพยากร I2C ไปที่

@@ -8,7 +8,7 @@ namespace fw::sensor {
 struct FanSnapshot {
     float temperature;
     uint8_t duty; // Last successfully applied percent (0..100).
-    bool ready;   // Valid NTC and verified PWM since the last init or stop.
+    bool ready;   // Latest valid NTC and verified PWM since init or stop.
 };
 
 FanSnapshot fanSnapshot();
