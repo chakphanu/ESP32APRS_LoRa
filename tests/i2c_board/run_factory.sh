@@ -5,6 +5,18 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 ulimit -c 0
 
+check_factory() {
+    scenario=$1
+    shift
+    actual=$("$tmp/check" "$scenario" "$@")
+    expected=$(awk -v board="$profile" -v mode="$scenario" \
+        '$1 == board && $2 == mode { print $3, $4, $5 }' factory_masks.txt)
+    if [ "$actual" != "$expected" ]; then
+        printf '%s %s: expected %s, got %s\n' "$profile" "$scenario" "$expected" "$actual" >&2
+        exit 1
+    fi
+}
+
 run_profile() {
     profile=$1
     core=$2
@@ -22,14 +34,14 @@ run_profile() {
     "${CXX:-g++}" $common $core $flags $includes -Wall -Wextra \
         -c ../../src/config/init.cpp -o "$tmp/factory.o"
     "${CXX:-g++}" $common $core $flags $includes -Wall -Wextra -Werror \
-        test.cpp ../../src/board/i2c.cpp ../../src/board/boot.cpp \
+        test.cpp ../../src/board/bus_pins.cpp ../../src/board/i2c.cpp ../../src/board/boot.cpp \
         ../../src/drivers/pcf85063.cpp ../../src/drivers/ip5306.cpp \
         ../../src/bus/i2c.cpp ../../src/bus/i2c_lifecycle.cpp ../../src/bus/i2c_device.cpp \
         ../../lib/TimeLib/TimeLib.cpp "$tmp/factory.o" -o "$tmp/check"
-    "$tmp/check" factory "$@"
-    "$tmp/check" factory_radio_off "$@"
+    check_factory factory "$@"
+    check_factory factory_radio_off "$@"
     if [ "$profile" = naws4-esp32s3 ]; then
-        "$tmp/check" factory_rf1_only "$@"
+        check_factory factory_rf1_only "$@"
     fi
     case "$profile" in
         t-beam-s3-1w) fixed="4 14" ;;

@@ -16,6 +16,9 @@
 #include "TimeLib.h"
 
 #include <cassert>
+#include <cstdarg>
+#include <cstdio>
+#include <cinttypes>
 #include <cstring>
 #include <cstdlib>
 #include <initializer_list>
@@ -67,6 +70,7 @@ int taskOne;
 TaskHandle_t task = &taskOne;
 Transfer trace[32]{};
 unsigned transfers = 0;
+I2cStatus primaryBootError = I2cStatus::Ready;
 unsigned failTransfer = 0;
 Result result = Result::Success;
 void (*duringRead)() = nullptr;
@@ -603,6 +607,113 @@ void radio2SpiAlias()
 }
 #endif
 
+void invalidConfiguredPin()
+{
+    config.oled_enable = false;
+    config.i2c_enable = true;
+    config.i2c_sda_pin = 65;
+    config.i2c_sck_pin = 31;
+    config.rf_en = true;
+    config.rf_tx_gpio = 65;
+    initBuses();
+    assert(!buses[0].running && buses[0].begins == 0);
+    assert(primaryBootError == I2cStatus::PinConflict);
+}
+
+void configuredControls()
+{
+    factorySettings();
+    config.pwr_gpio = 46;
+    config.rf_en = false;
+    config.rf_nss_gpio = 45;
+    config.rf_sclk_gpio = 25;
+    config.rf_mosi_gpio = 26;
+    config.rf_miso_gpio = 27;
+    initBuses();
+
+    const uint64_t spi = pinBit(25) | pinBit(26) | pinBit(27);
+#ifdef SDCARD
+    const uint64_t sd = spi;
+    // SD-only SPI is an ADC conflict, but was not reserved for serial.
+    assert((adcPins() & spi) == spi);
+    assert((serialPins() & spi) == 0);
+#else
+    const uint64_t sd = 0;
+#endif
+    assert(fw::board::configuredControlPins() == (pinBit(46) | sd));
+
+    config.pwr_gpio = 36;
+    config.rf_en = true;
+    config.rf_tx_gpio = 30;
+    config.rf_rx_gpio = 31;
+    config.rf_nss_gpio = 32;
+    config.rf_reset_gpio = 33;
+    config.rf_dio0_gpio = 34;
+    config.rf_dio1_gpio = 35;
+    config.rf_dio2_gpio = 28;
+    constexpr uint64_t radio1 = uint64_t{0x3f} << 30;
+    const uint64_t power = pinBit(36);
+    assert(fw::board::configuredControlPins() == (radio1 | spi | power));
+
+#ifdef RF2
+    config.rf1_en = true;
+    config.rf1_tx_gpio = 20;
+    config.rf1_rx_gpio = 22;
+    config.rf1_nss_gpio = 23;
+    config.rf1_reset_gpio = 24;
+    config.rf1_dio0_gpio = 29;
+    config.rf1_dio1_gpio = 37;
+    config.rf1_dio2_gpio = 44;
+    config.rf1_sclk_gpio = 39;
+    config.rf1_mosi_gpio = 42;
+    config.rf1_miso_gpio = 43;
+    const uint64_t radio2 = pinBit(20) | pinBit(22) | pinBit(23) |
+                           pinBit(24) | pinBit(29) | pinBit(37);
+    assert(fw::board::configuredControlPins() == (radio1 | radio2 | spi | power));
+    config.rf_en = false;
+    assert(fw::board::configuredControlPins() == (radio2 | spi | power));
+    config.rf1_en = false;
+#endif
+
+    config.rf_en = false;
+    assert(fw::board::configuredControlPins() == (power | sd));
+
+    config.rf_en = true;
+    config.pwr_gpio = 65;
+    config.rf_tx_gpio = -1;
+    config.rf_rx_gpio = 65;
+    config.rf_sclk_gpio = -1;
+    config.rf_mosi_gpio = 65;
+    config.rf_miso_gpio = 49; // Outside the mocked SoC range.
+    assert(fw::board::configuredControlPins() ==
+           (pinBit(32) | pinBit(33) | pinBit(34) | pinBit(35)));
+
+    // Only the boot wiring, not the current configured pin set, remembers
+    // the original power connection.
+    assert((adcPins() & pinBit(46)) != 0);
+    assert((fw::board::configuredControlPins() & pinBit(46)) == 0);
+}
+
+#ifdef SDCARD
+void sdOnlyI2c()
+{
+    config.oled_enable = false;
+    config.i2c_enable = true;
+    config.i2c_sda_pin = 30;
+    config.i2c_sck_pin = 31;
+    config.rf_en = false;
+    config.rf_sclk_gpio = 30;
+    config.rf_mosi_gpio = 32;
+    config.rf_miso_gpio = 33;
+    initBuses();
+    assert(buses[0].running);
+    const uint64_t sd = pinBit(30) | pinBit(32) | pinBit(33);
+    assert(fw::board::configuredControlPins() == sd);
+    assert((serialPins() & sd) == pinBit(30));
+    assert((adcPins() & sd) == sd);
+}
+#endif
+
 void bootPowerAndI2c()
 {
     factorySettings();
@@ -904,6 +1015,7 @@ void factoryProfile(char **argv)
     const auto mask = serialPins();
     expectPmuPins(mask);
     expectAdcProfile(mask);
+    std::printf("%013" PRIx64 " %013" PRIx64 " %d\n", mask, adcPins(), int(fw::board::batteryGateAvailable()));
     assert(!(mask & pinBit(config.gnss_pps_gpio)) || !config.gnss_enable);
     bool enabled[] = {config.uart0_enable, config.uart1_enable, config.uart2_enable};
 #ifdef PPPOS
@@ -1045,7 +1157,19 @@ void analogReadResolution(int) {}
 void analogSetAttenuation(int) {}
 void setCpuFrequencyMhz(int) {}
 uint32_t millis() { return 0; }
-void testLog(const char *, ...) { clean(); }
+void testLog(const char *format, ...)
+{
+    clean();
+    if (std::strcmp(format, "I2C%d unavailable at boot (status %u)") == 0) {
+        va_list args;
+        va_start(args, format);
+        const int controller = va_arg(args, int);
+        const auto status = static_cast<I2cStatus>(va_arg(args, unsigned));
+        va_end(args);
+        if (controller == 0)
+            primaryBootError = status;
+    }
+}
 bool getLocalTime(struct tm *out, uint32_t) { clean(); return gmtime_r(&wallClock, out) != nullptr; }
 extern "C" int settimeofday(const timeval *tv, const struct timezone *) noexcept
 {
@@ -1091,6 +1215,11 @@ int main(int argc, char **argv)
     else if (std::strcmp(scenario, "pin_claim") == 0) pinClaim();
     else if (std::strcmp(scenario, "radio_enabled") == 0) radioPins(true);
     else if (std::strcmp(scenario, "radio_disabled") == 0) radioPins(false);
+    else if (std::strcmp(scenario, "invalid_configured_pin") == 0) invalidConfiguredPin();
+    else if (std::strcmp(scenario, "configured_controls") == 0) configuredControls();
+#ifdef SDCARD
+    else if (std::strcmp(scenario, "sd_only_i2c") == 0) sdOnlyI2c();
+#endif
     else if (std::strcmp(scenario, "boot_power_and_i2c") == 0) bootPowerAndI2c();
     else if (std::strcmp(scenario, "gate_conflict") == 0) {
         assert(argc == 3);
