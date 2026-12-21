@@ -6,6 +6,7 @@
 #include "aprs/history.h"
 #include "aprs/packet_type.h"
 #include "parse_aprs.h"
+#include "../../src/display/ui.h"
 
 namespace
 {
@@ -123,10 +124,16 @@ struct PopupOutput
     void display() { ++updates; }
 };
 
-void renderPopup(PopupOutput &display, const pbuf_t &aprs)
+PopupResult renderPopup(PopupOutput &display, const pbuf_t &aprs, bool allowFlush = true)
 {
     constexpr int BLACK = 0;
     constexpr int WHITE = 1;
+    auto flushPopup = [&display, allowFlush]() {
+        if (!allowFlush)
+            return PopupResult::Deferred;
+        display.display();
+        return PopupResult::Rendered;
+    };
     char text[300];
     memset(text, 'X', sizeof(text));
     switch (display.width)
@@ -144,6 +151,7 @@ void renderPopup(PopupOutput &display, const pbuf_t &aprs)
 #include "popup_message_2.inc"
     }
     }
+    return PopupResult::Deferred;
 }
 
 void checkPopupCopies(const Message &c, const pbuf_t &aprs, const std::string &label)
@@ -154,13 +162,18 @@ void checkPopupCopies(const Message &c, const pbuf_t &aprs, const std::string &l
     {
         PopupOutput display;
         display.width = width;
-        renderPopup(display, aprs);
+        const PopupResult result = renderPopup(display, aprs);
         const auto screenLabel = label + " popup " + std::to_string(width);
         if (c.ack || c.rej)
         {
+            check(result == PopupResult::Skipped, screenLabel + " skipped");
             check(display.runs.empty() && display.updates == 0, screenLabel + " ack/rej");
             continue;
         }
+        check(result == PopupResult::Rendered, screenLabel + " rendered");
+        PopupOutput refused;
+        refused.width = width;
+        check(renderPopup(refused, aprs, false) == PopupResult::Deferred && refused.updates == 0, screenLabel + " refused flush");
         const size_t expectedRuns = width == 72 ? 3 : 4;
         check(display.runs.size() == expectedRuns && display.updates == 1, screenLabel + " text runs");
         if (display.runs.size() != expectedRuns)

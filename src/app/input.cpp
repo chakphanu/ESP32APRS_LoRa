@@ -34,6 +34,7 @@ void checkFactoryResetButton(int BootReason)
 #include <WiFi.h>
 #include <esp_sleep.h>
 #include "app/tasks.h"
+#include "power_lifecycle.h"
 #include "aprs/beacon.h"
 #include "board/power.h"
 #include "board/power_state.h"
@@ -56,8 +57,7 @@ void serviceInput()
         }
         curTab = (uint8_t)encoder0Pos; // Set current tab
         encoder0PosPrev = encoder0Pos;
-        showDisp = true;
-        timeSec = timeHalfSec = millis();
+        requestDisplayPage();
     }
 #endif
     if (digitalRead(BOOT_PIN) == LOW)
@@ -68,8 +68,7 @@ void serviceInput()
             btn_count = 0;
             if (curTab == 0)
             {
-                showDisp = true;
-                timeSec = timeHalfSec = millis();
+                requestDisplayPage();
                 if (gps_mode)
                     gps_mode = false;
                 else
@@ -89,9 +88,8 @@ void serviceInput()
                     fw::settings::service();
                     delay(100);
                 }
-                fw::settings::pauseForShutdown();
-                PowerOff();
-                esp_deep_sleep_start();
+                if (!shutdownFromButton())
+                    msgBox("POWER BUSY");
             }
             else if (curTab == 6) // Wifi display
             {
@@ -155,8 +153,7 @@ void serviceInput()
             else
             {
                 fw::power::noteActivity();
-                showDisp = true;
-                timeSec = timeHalfSec = millis();
+                requestDisplayPage();
 #ifdef ST7735_LED_K_Pin
                 ledcWrite(ST7735_LED_K_Pin, (uint32_t)config.disp_brightness);
 #endif

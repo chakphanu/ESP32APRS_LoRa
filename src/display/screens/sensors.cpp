@@ -5,7 +5,7 @@
 #include "../fonts.h"
 #include "../ui.h"
 
-void sensorDisp()
+bool sensorDisp()
 {
 
     // uint8 wifi = 0, k = 0, l;
@@ -73,7 +73,7 @@ void sensorDisp()
         }
     }
 #endif
-    display.display();
+    return flushDisplay();
 #elif defined(ST7735_160x80)
     display.fillRect(0, 0, 160, 15, WHITE);
     // display.drawRect(0, 16, 160, 64, WHITE);
@@ -105,7 +105,7 @@ void sensorDisp()
             display.print(str);
         }
     }
-    display.display();
+    return flushDisplay();
 #endif
 }
 

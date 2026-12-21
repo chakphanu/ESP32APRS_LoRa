@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 source=${SOURCE_ROOT:-../..}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-passes="sensor_busy_a sensor_busy_b sensor_late_a sensor_late_b sensor_tx_a sensor_tx_b sensor_mode_a sensor_mode_b sensor_read_a sensor_read_b sensor_control_a sensor_control_b sensor_activity_a sensor_activity_b sensor_tick_a sensor_tick_b tick_claim_a tick_claim_b normal_a normal_b normal_c pause network socket manual_a manual_b b_wifi_disabled manual_retry boot_retry pins_a pins_b pin_undefined force_pending wake_pending busy_read retry_admission buoy_low buoy_low_c buoy_low_c_missing buoy_low_retry buoy_low_b_return buoy_low_c_starting light_error strict_timers retry_b_activity revalidate_read revalidate_tx revalidate_mode revalidate_off"
+passes="sensor_busy_a sensor_busy_b sensor_late_a sensor_late_b sensor_tx_a sensor_tx_b sensor_mode_a sensor_mode_b sensor_read_a sensor_read_b sensor_control_a sensor_control_b sensor_activity_a sensor_activity_b sensor_tick_a sensor_tick_b tick_claim_a tick_claim_b normal_a normal_b normal_c pause network socket manual_a manual_b b_wifi_disabled manual_retry boot_retry pins_a pins_b pin_undefined force_pending wake_pending busy_read retry_admission buoy_low buoy_low_c buoy_low_c_missing buoy_low_retry buoy_low_b_return buoy_low_c_starting light_error strict_timers retry_b_activity revalidate_read revalidate_tx revalidate_mode revalidate_off gate_a gate_b gate_c gate_pmu gate_pmu_b gate_pmu_c gate_pmu_read gate_pmu_wake cut_a cut_b cut_board_a cut_board_b cut_board_c cut_c cut_display gate_resume gate_callbacks shutdown_activity gate_activity_a gate_activity_b gate_activity_c gate_late_config_a gate_late_config_b gate_late_config_c gate_network_config button_shutdown button_gate button_config button_parked button_cut button_cut_parked button_pmu button_late_config button_wake_pending button_wake_pause"
 regressions="a_to_b a_to_c a_to_off b_to_a b_to_c b_to_off inet charging time_sleep restart_network restart_sensor restart_both rail_a rail_b rail_fail_a rail_fail_b radio_a_hal radio_b_hal radio_a_fifo radio_b_fifo_error radio_b_rf2_disabled radio_rail_retry board_rail_contention board_rail_failure"
 wakecases="late late_forced serialized serialized_forced awake_radio awake_button normal_tx button_tx before_commit after_commit empty_poll retry_radio retry_button retry_idle retry_network retry_socket retry_manual pause_radio pause_button pause_plain pause_tick network_claim network_tick socket_rollback c_radio c_plain c_mode c_off c_read c_tx c_activate c_tick cross_task cached raise_a raise_b raise_c lower_a lower_b lower_c gnss restore_a restore_b live_restore_a live_restore_b"
 for test in $wakecases charging_awake charging_parked retry_charge pause_charge live_charge_a live_charge_b; do
@@ -25,12 +25,19 @@ if [ -f "$source/include/app/power_status.h" ]; then
         -I"$source/include" status_test.cpp "$source/src/app/power_status.cpp" -o "$tmp/status"
     "$tmp/status"
 fi
-for board in supreme one_watt c3 buoy; do
+naws_cases=""
+for readiness in online gpio incomplete busy; do
+    for mode in a b c button; do
+        naws_cases="$naws_cases naws_${readiness}_$mode"
+    done
+done
+for board in supreme one_watt c3 buoy naws; do
     case "$board" in
         supreme) flags="-D__XTENSA__ -DT_BEAM_S3_SUPREME -DSOC_PM_SUPPORT_RTC_SLOW_MEM_PD=1" ;;
         one_watt) flags="-D__XTENSA__ -DT_BEAM_S3_1W -DSOC_PM_SUPPORT_RTC_SLOW_MEM_PD=1" ;;
         c3) flags="-U__XTENSA__" ;;
         buoy) flags="-U__XTENSA__ -DBUOY" ;;
+        naws) flags="-D__XTENSA__ -DNAWS4 -DPOWER_LIFECYCLE_APP_TEST -DSOC_PM_SUPPORT_RTC_SLOW_MEM_PD=1" ;;
     esac
     echo "BOARD $board"
     "${CXX:-c++}" -std=c++17 -Os -pthread -Wall -Wextra -Werror $flags $fsm_flags \
@@ -40,12 +47,14 @@ for board in supreme one_watt c3 buoy; do
         "$source/src/radio/poll.cpp" "$source/src/app/task_lifecycle.cpp" \
         "$source/src/sensors/lifecycle.cpp" \
         "$source/src/network/link.cpp" "$source/src/app/input.cpp" test.cpp -o "$tmp/test"
-    for test in $passes $regressions; do
+    for test in $passes $regressions $naws_cases; do
         case "$test:$board" in
+            naws_*:naws) ;;
+            *:naws|naws_*:*) continue ;;
             buoy_low*:buoy) ;;
             *:buoy) continue ;;
             wakecase_charging_*:c3|wakecase_charging_*:one_watt|wakecase_retry_charge:c3|wakecase_retry_charge:one_watt|wakecase_pause_charge:c3|wakecase_pause_charge:one_watt|wakecase_live_charge_*:c3|wakecase_live_charge_*:one_watt) continue ;;
-            charging:c3|charging:one_watt|rail_*:c3|rail_*:one_watt|radio_rail_retry:c3|radio_rail_retry:one_watt|board_rail_*:supreme|board_rail_*:one_watt|buoy_low*:supreme|buoy_low*:one_watt|buoy_low*:c3) continue ;;
+            gate_pmu*:c3|gate_pmu*:one_watt|button_pmu:c3|button_pmu:one_watt|cut_a:c3|cut_a:one_watt|cut_b:c3|cut_b:one_watt|cut_c:c3|cut_c:one_watt|cut_display:c3|cut_display:one_watt|charging:c3|charging:one_watt|rail_*:c3|rail_*:one_watt|radio_rail_retry:c3|radio_rail_retry:one_watt|board_rail_*:supreme|board_rail_*:one_watt|buoy_low*:supreme|buoy_low*:one_watt|buoy_low*:c3) continue ;;
         esac
         status=0
         timeout 10s "$tmp/test" "$test" || status=$?
@@ -56,12 +65,13 @@ for board in supreme one_watt c3 buoy; do
         fi
     done
 done
-for flags in "-D__XTENSA__ -DT_BEAM_S3_1W" "-U__XTENSA__ -DST7735_LED_K_Pin=8" "-D__XTENSA__ -DNAWS4 -DST7735_LED_K_Pin=8"; do
+for flags in "-D__XTENSA__ -DT_BEAM_S3_1W" "-U__XTENSA__ -DST7735_LED_K_Pin=8"; do
     "${CXX:-c++}" -std=c++17 -Os -pthread -Wall -Wextra -Werror $flags -DPOWER_TEST_LOG \
         -Imock -I"$source/include" -I"$source/src" \
         "$source/src/board/power.cpp" board_test.cpp -o "$tmp/board"
     "$tmp/board"
 done
+SOURCE_ROOT="$source" ../i2c_pmu/run.sh
 python3 - "$source" "$tmp/radio_guard.inc" <<'PY'
 from pathlib import Path
 import re

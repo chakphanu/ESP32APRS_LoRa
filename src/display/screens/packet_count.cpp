@@ -6,7 +6,7 @@
 #include "../fonts.h"
 #include "../ui.h"
 
-void pkgCountDisp()
+bool pkgCountDisp()
 {
 
     // uint8 wifi = 0, k = 0, l;
@@ -121,7 +121,7 @@ void pkgCountDisp()
         }
     }
 #endif
-    display.display();
+    return flushDisplay();
 #elif defined(ST7735_160x80)
     display.fillRect(0, 0, 160, 15, WHITE);
     // display.drawRect(0, 16, 160, 64, WHITE);
@@ -187,7 +187,7 @@ void pkgCountDisp()
                 break;
         }
     }
-    display.display();
+    return flushDisplay();
 #endif
 }
 

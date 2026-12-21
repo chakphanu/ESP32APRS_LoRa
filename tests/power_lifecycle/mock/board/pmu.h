@@ -1,7 +1,7 @@
 #pragma once
 #include <cstdint>
 
-#ifdef NAWS4
+#if defined(NAWS4) && !defined(POWER_LIFECYCLE_APP_TEST)
 #include "Wire.h"
 
 constexpr int AXP152_SLAVE_ADDRESS = 0x30;
@@ -39,9 +39,11 @@ struct XPowersAXP152
 extern XPowersAXP152 PMU;
 #else
 inline void (*onChargingRead)() = nullptr;
+constexpr uint8_t XPOWERS_AXP2101_STATUS2 = 0x01;
 struct FakePMU
 {
     bool charging = false;
+    bool statusReadFailed = false;
     uint8_t rails = 0xff;
     bool isCharging() const
     {
@@ -53,9 +55,13 @@ struct FakePMU
         }
         return charging;
     }
+    int readRegister(uint8_t reg) const;
     void setRail(unsigned, bool);
     int failedRail = -1;
+    int failedDisable = -1;
+    bool failedDisableAfterWrite = false;
     bool enableRail(unsigned);
+    bool disableRail(unsigned);
     bool enableDC5() { return enableRail(0); }
     bool enableALDO1() { return enableRail(1); }
     bool enableALDO3() { return enableRail(2); }
@@ -64,14 +70,14 @@ struct FakePMU
     bool enableALDO4() { return enableRail(5); }
     bool enableBLDO1() { return enableRail(6); }
     bool enableDC3() { return enableRail(7); }
-    void disableDC5() { setRail(0, false); }
-    void disableALDO1() { setRail(1, false); }
-    void disableALDO3() { setRail(2, false); }
-    void disableBLDO2() { setRail(3, false); }
-    void disableALDO2() { setRail(4, false); }
-    void disableALDO4() { setRail(5, false); }
-    void disableBLDO1() { setRail(6, false); }
-    void disableDC3() { setRail(7, false); }
+    bool disableDC5() { return disableRail(0); }
+    bool disableALDO1() { return disableRail(1); }
+    bool disableALDO3() { return disableRail(2); }
+    bool disableBLDO2() { return disableRail(3); }
+    bool disableALDO2() { return disableRail(4); }
+    bool disableALDO4() { return disableRail(5); }
+    bool disableBLDO1() { return disableRail(6); }
+    bool disableDC3() { return disableRail(7); }
 };
 extern FakePMU PMU;
 #endif

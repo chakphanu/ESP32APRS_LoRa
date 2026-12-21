@@ -22,6 +22,9 @@ void transitions()
         {State::Starting, Event::EnterB, State::SleepingB},
         {State::Awake, Event::EnterC, State::Awake, Outcome::Unchanged},
         {State::Starting, Event::EnterC, State::Starting, Outcome::Unchanged},
+        {State::Awake, Event::Shutdown, State::Awake, Outcome::Unchanged},
+        {State::Starting, Event::Shutdown, State::Starting, Outcome::Unchanged},
+        {State::ParkedA, Event::Shutdown, State::ParkedA, Outcome::Unchanged},
         {State::ParkedA, Event::WakeCheckA, State::RestoreA},
         {State::ParkedA, Event::ForceA, State::RestoreA},
         {State::SleepingB, Event::WakeB, State::RestoreB},
@@ -35,7 +38,7 @@ void transitions()
                             State::RestoreB, State::Starting};
     const Event events[] = {Event::Init, Event::SleepCheck, Event::EnterA, Event::EnterB,
                             Event::EnterC, Event::WakeCheckA, Event::ForceA, Event::WakeB,
-                            Event::RestoreResult, Event::WorkersMissing, Event::WorkerStartResult};
+                            Event::RestoreResult, Event::WorkersMissing, Event::WorkerStartResult, Event::Shutdown};
     for (State state : states) {
         for (Event event : events) {
             Machine machine(state, Event::Init, Reason::None, 5);
@@ -80,6 +83,8 @@ void guards()
             blocked(state, event, Reason::TxBusy, Outcome::Deferred);
             blocked(state, event, Reason::Activity, Outcome::Deferred);
             blocked(state, event, Reason::SensorBusy, Outcome::Deferred);
+            blocked(state, event, Reason::I2cBusy, Outcome::Deferred);
+            blocked(state, event, Reason::PmuUnavailable, Outcome::Deferred);
         }
         blocked(state, Event::EnterA, Reason::SettingsBusy, Outcome::Deferred);
         blocked(state, Event::EnterA, Reason::ConfigChanged, Outcome::Rejected);
@@ -87,17 +92,22 @@ void guards()
         blocked(state, Event::EnterB, Reason::ConfigChanged, Outcome::Rejected);
         for (Reason reason : {Reason::PauseBusy, Reason::SettingsBusy, Reason::NetworkBusy, Reason::SocketBusy})
             blocked(state, Event::EnterB, reason, Outcome::Retry);
-        blocked(state, Event::EnterC, Reason::TxBusy, Outcome::Deferred);
-        blocked(state, Event::EnterC, Reason::PauseBusy, Outcome::Retry);
-        blocked(state, Event::EnterC, Reason::SettingsBusy, Outcome::Retry);
-        blocked(state, Event::EnterC, Reason::Activity, Outcome::Deferred);
-        blocked(state, Event::EnterC, Reason::ConfigChanged, Outcome::Rejected);
+        for (Event event : {Event::EnterC, Event::Shutdown}) {
+            blocked(state, event, Reason::TxBusy, Outcome::Deferred);
+            blocked(state, event, Reason::PauseBusy, Outcome::Retry);
+            blocked(state, event, Reason::SettingsBusy, Outcome::Retry);
+            blocked(state, event, Reason::Activity, Outcome::Deferred);
+            blocked(state, event, Reason::SensorBusy, Outcome::Deferred);
+            blocked(state, event, Reason::I2cBusy, Outcome::Deferred);
+            blocked(state, event, Reason::PmuUnavailable, Outcome::Deferred);
+            blocked(state, event, Reason::ConfigChanged, Outcome::Rejected);
+        }
     }
     blocked(State::ParkedA, Event::WakeCheckA, Reason::BatteryCut, Outcome::Deferred);
     blocked(State::ParkedA, Event::WakeCheckA, Reason::TxBusy, Outcome::Deferred);
     for (State state : {State::RestoreA, State::RestoreB}) {
         blocked(state, Event::RestoreResult, Reason::BatteryCut, Outcome::Deferred);
-        for (Reason reason : {Reason::ClockBusy, Reason::BoardRailFailed, Reason::GpioBusy, Reason::PmuRailFailed})
+        for (Reason reason : {Reason::ClockBusy, Reason::BoardRailFailed, Reason::GpioBusy, Reason::PmuRailFailed, Reason::I2cResumeFailed})
             blocked(state, Event::RestoreResult, reason, Outcome::Retry);
     }
     blocked(State::Starting, Event::WorkerStartResult, Reason::CreateFailed, Outcome::Retry);
@@ -124,6 +134,26 @@ void invalidAdmission()
             }
         }
     }
+}
+
+void partialPowerCut()
+{
+    for (Reason reason : {Reason::BoardRailFailed, Reason::PmuRailFailed}) {
+        Machine a(State::ParkedA, Event::EnterA, Reason::None, 0);
+        Machine b(State::SleepingB, Event::EnterB, Reason::None, 0);
+        assert(a.dispatch(Event::ForceA, 10, Rule{reason}) == Outcome::Changed);
+        assert(a.state() == State::RestoreA && a.snapshot().reason == reason);
+        assert(b.dispatch(Event::WakeB, 10, Rule{reason}) == Outcome::Changed);
+        assert(b.state() == State::RestoreB && b.snapshot().reason == reason);
+    }
+    for (Event event : {Event::EnterC, Event::Shutdown}) {
+        Machine c(State::Awake, Event::Init, Reason::None, 0);
+        assert(c.dispatch(event, 10, Rule{Reason::BoardRailFailed}) == Outcome::Changed);
+        assert(c.state() == State::RestoreA);
+    }
+    Machine c(State::Awake, Event::EnterC, Reason::None, 0);
+    assert(c.dispatch(Event::EnterC, 10, Rule{Reason::PmuRailFailed}) == Outcome::Unchanged);
+    assert(c.snapshot().reason == Reason::PmuRailFailed);
 }
 
 void retrySequence()
@@ -156,6 +186,7 @@ int main()
     transitions();
     guards();
     invalidAdmission();
+    partialPowerCut();
     retrySequence();
     std::puts("Power FSM transitions, guards, retries and independent instances passed");
 }

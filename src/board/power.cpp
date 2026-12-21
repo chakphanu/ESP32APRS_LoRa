@@ -3,19 +3,132 @@
 #include "board/power.h"
 #include "board/power_state.h"
 #include "board/pmu.h"
+#include "board/pmu_bus.h"
 #include "pmu_pins.h"
 #include <Wire.h>
 #include "sensor.h"
 
+#if defined(NAWS4) || defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
+namespace {
+
+enum class PmuAvailability : uint8_t {
+    Unknown, UnavailableAtBoot, Missing, Incomplete, Prepared, Online
+};
+PmuAvailability pmuAvailability = PmuAvailability::Unknown;
+
+fw::bus::I2cStatus approvePmuBus()
+{
+    pmuAvailability = PmuAvailability::Unknown;
+    const auto status = fw::bus::approveI2c(PMU_I2C_CONTROLLER, true, PMU_I2C_SDA, PMU_I2C_SCL, 100000);
+    if (status != fw::bus::I2cStatus::Ready)
+        log_e("PMU I2C approval failed (%d)", static_cast<int>(status));
+    return status;
+}
+
 #ifdef NAWS4
-static bool pmuReady = false;
+bool recoverPmuAtBoot(fw::bus::I2cStatus status, bool &retryAvailable)
+{
+    using fw::bus::I2cStatus;
+    if (!retryAvailable ||
+        (status != I2cStatus::BeginFailed && status != I2cStatus::BusLost &&
+         status != I2cStatus::RecoveryRequired))
+        return false;
+
+    retryAvailable = false;
+    const auto recovered = fw::bus::recoverI2c(PMU_I2C_CONTROLLER, 500);
+    if (recovered != I2cStatus::Ready)
+        log_e("PMU boot I2C recovery failed (%d)", static_cast<int>(recovered));
+    return recovered == I2cStatus::Ready;
+}
+
+// At most one controller restart in setup, and one in the first PowerOn.
+// A successful lease spans the full driver operation, with no software delay.
+template<class Operation>
+bool withPmuLease(bool &retryAvailable, Operation operation)
+{
+    fw::bus::I2cStatus status;
+    {
+        const fw::bus::I2cVendorLease lease(fw::board::pmuDevice(), 500);
+        if (lease)
+            return operation(lease);
+        status = lease.status();
+    }
+    if (!recoverPmuAtBoot(status, retryAvailable))
+        return false;
+
+    const fw::bus::I2cVendorLease lease(fw::board::pmuDevice(), 500);
+    return lease && operation(lease);
+}
+
+bool failNaws4Setup(PmuAvailability failure, const char *stage)
+{
+    pmuAvailability = failure;
+    pwr_status = false;
+    if (failure == PmuAvailability::UnavailableAtBoot)
+        log_e("PMU unavailable before probe at %s; using GPIO-only power this boot", stage);
+    else
+        log_e("PMU setup incomplete at %s; power state not ready", stage);
+    return false;
+}
+#else
+bool beginPmu()
+{
+    const fw::bus::I2cVendorLease lease(fw::board::pmuDevice(), 500);
+    if (!lease)
+    {
+        log_e("PMU I2C lease unavailable");
+        pmuAvailability = PmuAvailability::Unknown;
+        return false;
+    }
+    const bool result = PMU.begin(*lease.wire(), lease.address(), PMU_I2C_SDA, PMU_I2C_SCL);
+    pmuAvailability = result ? PmuAvailability::Incomplete : PmuAvailability::Missing;
+    return result;
+}
+
+[[noreturn]] void awaitMissingPmu()
+{
+    while (1)
+    {
+        log_d("PMU is not online...");
+        delay(500);
+    }
+}
+#endif
+
+} // namespace
+
+bool fw::board::pmuOnline()
+{
+    return pmuAvailability == PmuAvailability::Prepared ||
+           pmuAvailability == PmuAvailability::Online;
+}
+#endif
+
+#ifdef NAWS4
+bool fw::board::powerControlReady()
+{
+    return pmuOnline() ||
+           pmuAvailability == PmuAvailability::Missing ||
+           pmuAvailability == PmuAvailability::UnavailableAtBoot;
+}
 
 bool setupPower()
 {
-    Wire.begin(PMU_I2C_SDA, PMU_I2C_SCL, 100000);
+    bool retryAvailable = true;
+    const auto status = approvePmuBus();
+    if (status != fw::bus::I2cStatus::Ready && !recoverPmuAtBoot(status, retryAvailable))
+        return failNaws4Setup(PmuAvailability::UnavailableAtBoot, "approval");
+
     delay(10);
-    Wire.beginTransmission(0x30);
-    byte error = Wire.endTransmission();
+    byte error = 0;
+    if (!withPmuLease(retryAvailable, [&](const fw::bus::I2cVendorLease &lease) {
+        lease.wire()->beginTransmission(lease.address());
+        error = lease.wire()->endTransmission();
+        return true;
+    }))
+        return failNaws4Setup(PmuAvailability::UnavailableAtBoot, "probe lease");
+
+    pmuAvailability = PmuAvailability::Incomplete;
     if (error != 0)
     {
         pinMode(3, OUTPUT);
@@ -29,92 +142,60 @@ bool setupPower()
         delay(1000);
         digitalWrite(3, HIGH);
     }
-    //     log_d("Scanning...");
-    //     byte error, address;
-    //     int nDevices = 0;
-    //     Wire.begin(PMU_I2C_SDA, PMU_I2C_SCL,100000);
-    // for (address = 1; address < 127; address++) {
-    // Wire.beginTransmission(address);
-    // error = Wire.endTransmission();
 
-    // if (error == 0) {
-    //     log_d("I2C device found at address 0x");
-    // //if (address < 16) Serial.print("0");
-    // switch(address) {
-    //     case 0x30:
-    //         log_d("30 (AXP152 PMU)");
-    //         break;
-    //     case 0x40:
-    //         log_d("40 (INA219 Power Monitor)");
-    //         break;
-    //     case 0x68:
-    //         log_d("68 (MCP3424 ADC)");
-    //         break;
-    //     default:
-    //         log_d("Found=%02X", address);
-    //         break;
-    // }
-    // nDevices++;
-    // } else if (error == 4) {
-    //     log_d("Unknown error at address 0x");
-    // if (address < 16) Serial.print("0");
-    // log_d("Found=%0X", address);
-    // }
-    // }
-    // delay(1000);
-    // Initialize the PMU with I2C communication
-    // AXP152_SLAVE_ADDRESS is the I2C address for the AXP152 PMU
-    // PMU_I2C_SDA and PMU_I2C_SCL are the GPIO pins used for I2C communication
-    bool result = PMU.begin(Wire, AXP152_SLAVE_ADDRESS, PMU_I2C_SDA, PMU_I2C_SCL);
-    pmuReady = result;
-    if (result == false)
+    bool chipInitialized = false;
+    if (!withPmuLease(retryAvailable, [&](const fw::bus::I2cVendorLease &lease) {
+        chipInitialized = PMU.begin(*lease.wire(), lease.address(), PMU_I2C_SDA, PMU_I2C_SCL);
+        return true;
+    }))
+        return failNaws4Setup(PmuAvailability::Incomplete, "chip initialization lease");
+    if (!chipInitialized)
     {
-        // while (1)
-        //{
-        log_d("PMU is not online...");
-        // delay(500);
-        // }
+        pmuAvailability = PmuAvailability::Missing;
+        pwr_status = false;
+        log_d("PMU is not online; using GPIO-only power this boot");
         return false;
     }
-    else
-    {
-        delay(1000);
-        log_d("PMU is online");
-        PMU.writeRegister(0x32, 0b00000100); // Power off
-        PMU.writeRegister(0x36, 0);          // PEK parameter
-        PMU.writeRegister(0x93, 0b00001001); // GPIO3
-        // PMU.disablePwrOk();               // Disable PWR_OK pin, not used
-        PMU.setSysPowerDownVoltage(2600); // Set VSYS off voltage as 2800mV, Adjustment range 2600mV ~ 3300mV
-        // PMU.setPowerKeyPressOnTime(0b10010101);
-        PMU.setDC1Voltage(3300); // Set DC1 voltage to 3300mV
-        PMU.enableDC1();         // Enable DC1
-        PMU.setDC3Voltage(3500); // Set DC3 voltage to 3500mV ,VRF_V
-        PMU.enableDC3();         // Enable DC3
-        PMU.setDC4Voltage(3500); // Set DC4 voltage to 3500mV ,VRF_U
-        PMU.enableDC4();         // Enable DC4
-        PMU.setALDO1Voltage(3000); // Set ALDO1 voltage to 3000mV
-        PMU.enableALDO1();         // Enable ALDO1
-        PMU.setALDO2Voltage(3300); // Set ALDO2 voltage to 3300mV
-        PMU.enableALDO2();         // Enable ALDO2
-        PMU.setDLDO1Voltage(3300);           // Set DLDO1 voltage to 3300mV
-        PMU.enableDLDO1();         // Enable DLDO1
-        PMU.setDLDO2Voltage(3300);           // Set DLDO2 voltage to 3300mV
-        PMU.enableDLDO2();         // Enable DLDO2
-        PMU.writeRegister(0x90, 0b00000001); // GPIO0 GSM_PWR
-        PMU.writeRegister(0x91, 0b00000011); // GPIO1
-        PMU.writeRegister(0x92, 0b00000011); // GPIO2
-        // PMU.writeRegister(0x93, 0b00001000); // GPIO3
-        PMU.writeRegister(0x81, 0);
-        PMU.writeRegister(0x36, 0b00001000); // PEK parameter
-        PMU.writeRegister(0x28, 0xFF);
-        PMU.setLDO0Voltage(5000); // Set LDO0 voltage to 5000mV
-        PMU.enableLDO0();         // Enable LDO0
-        //PMU.writeRegister(0x12, 0xBF);
 
-        delay(200);
+    delay(1000);
+    if (!withPmuLease(retryAvailable, [](const fw::bus::I2cVendorLease &) {
+        if (PMU.writeRegister(0x32, 0b00000100) != 0 || // Power off
+            PMU.writeRegister(0x36, 0) != 0 ||          // PEK parameter
+            PMU.writeRegister(0x93, 0b00001001) != 0 || // GPIO3
+            !PMU.setSysPowerDownVoltage(2600) ||
+            !PMU.setDC1Voltage(3300) ||
+            !PMU.enableDC1() ||
+            !PMU.setDC3Voltage(3500) || // VRF_V
+            !PMU.enableDC3() ||
+            !PMU.setDC4Voltage(3500) || // VRF_U
+            !PMU.enableDC4() ||
+            !PMU.setALDO1Voltage(3000) ||
+            !PMU.enableALDO1() ||
+            !PMU.setALDO2Voltage(3300) ||
+            !PMU.enableALDO2() ||
+            !PMU.setDLDO1Voltage(3300) ||
+            !PMU.enableDLDO1() ||
+            !PMU.setDLDO2Voltage(3300) ||
+            !PMU.enableDLDO2() ||
+            PMU.writeRegister(0x90, 0b00000001) != 0 || // GPIO0 GSM_PWR
+            PMU.writeRegister(0x91, 0b00000011) != 0 || // GPIO1
+            PMU.writeRegister(0x92, 0b00000011) != 0 || // GPIO2
+            PMU.writeRegister(0x81, 0) != 0 ||
+            PMU.writeRegister(0x36, 0b00001000) != 0 || // PEK parameter
+            PMU.writeRegister(0x28, 0xFF) != 0)
+            return false;
+
+        // Keep the legacy request. XPowers rejects 5000 mV for LDO0
+        // before I2C, so its known return value is not a bus failure.
+        (void)PMU.setLDO0Voltage(5000);
+        return PMU.enableLDO0();
+    }))
+        return failNaws4Setup(PmuAvailability::Incomplete, "rail configuration");
+
+    delay(200);
+    if (!withPmuLease(retryAvailable, [](const fw::bus::I2cVendorLease &) {
         log_d("DCDC=======================================================================");
         log_d("DC1  : %s   Voltage:%u mV \n", PMU.isEnableDC1() ? "+" : "-", PMU.getDC1Voltage());
-        // log_d("DC2  : %s   Voltage:%u mV \n", PMU.isEnableDC2() ? "+" : "-", PMU.getDC2Voltage());
         log_d("DC3  : %s   Voltage:%u mV \n", PMU.isEnableDC3() ? "+" : "-", PMU.getDC3Voltage());
         log_d("DC4  : %s   Voltage:%u mV \n", PMU.isEnableDC4() ? "+" : "-", PMU.getDC4Voltage());
         log_d("ALDO=======================================================================");
@@ -126,23 +207,24 @@ bool setupPower()
         log_d("BLDO2: %s   Voltage:%u mV\n", PMU.isEnableDLDO2() ? "+" : "-", PMU.getDLDO2Voltage());
         log_d("===========================================================================");
         return true;
-    }
-    return false;
+    }))
+        return failNaws4Setup(PmuAvailability::Incomplete, "diagnostics lease");
+
+    pmuAvailability = PmuAvailability::Prepared;
+    log_d("PMU is online");
+    return true;
 }
 #endif
 
 #ifdef T_BEAM_S3_SUPREME
 void setupPower()
 {
-    bool result = PMU.begin(Wire1, AXP2101_SLAVE_ADDRESS, PMU_I2C_SDA, PMU_I2C_SCL);
-    if (result == false)
-    {
-        while (1)
-        {
-            log_d("PMU is not online...");
-            delay(500);
-        }
-    }
+    if (approvePmuBus() != fw::bus::I2cStatus::Ready || !beginPmu())
+        awaitMissingPmu();
+
+    const fw::bus::I2cVendorLease lease(fw::board::pmuDevice(), 500);
+    if (!lease)
+        awaitMissingPmu();
 
     // Set the minimum common working voltage of the PMU VBUS input,
     // below this value will turn off the PMU
@@ -351,21 +433,19 @@ void setupPower()
         0, 4000, 4100, 4200, 4350, 4400, 255};
     val = PMU.getChargeTargetVoltage();
     log_d("Setting Charge Target Voltage : %d", tableVoltage[val]);
+    pmuAvailability = PmuAvailability::Online;
 }
 #endif
 
 #if defined(T_BEAM_S3_BPF)
 void setupPower()
 {
-    bool result = PMU.begin(Wire, AXP2101_SLAVE_ADDRESS, PMU_I2C_SDA, PMU_I2C_SCL);
-    if (result == false)
-    {
-        while (1)
-        {
-            log_d("PMU is not online...");
-            delay(500);
-        }
-    }
+    if (approvePmuBus() != fw::bus::I2cStatus::Ready || !beginPmu())
+        awaitMissingPmu();
+
+    const fw::bus::I2cVendorLease lease(fw::board::pmuDevice(), 500);
+    if (!lease)
+        awaitMissingPmu();
 
     // Set the minimum common working voltage of the PMU VBUS input,
     // below this value will turn off the PMU
@@ -574,21 +654,19 @@ void setupPower()
         0, 4000, 4100, 4200, 4350, 4400, 255};
     val = PMU.getChargeTargetVoltage();
     log_d("Setting Charge Target Voltage : %d", tableVoltage[val]);
+    pmuAvailability = PmuAvailability::Online;
 }
 #endif
 
 #ifdef TTGO_T_Beam_V1_2
 void setupPower()
 {
-    bool result = PMU.begin(Wire1, AXP2101_SLAVE_ADDRESS, PMU_I2C_SDA, PMU_I2C_SCL);
-    if (result == false)
-    {
-        while (1)
-        {
-            log_d("PMU is not online...");
-            delay(500);
-        }
-    }
+    if (approvePmuBus() != fw::bus::I2cStatus::Ready || !beginPmu())
+        awaitMissingPmu();
+
+    const fw::bus::I2cVendorLease lease(fw::board::pmuDevice(), 500);
+    if (!lease)
+        awaitMissingPmu();
 
     // Set the minimum common working voltage of the PMU VBUS input,
     // below this value will turn off the PMU
@@ -799,6 +877,7 @@ void setupPower()
         0, 4000, 4100, 4200, 4350, 4400, 255};
     val = PMU.getChargeTargetVoltage();
     log_d("Setting Charge Target Voltage : %d", tableVoltage[val]);
+    pmuAvailability = PmuAvailability::Online;
 }
 #endif
 
@@ -839,14 +918,34 @@ void PowerOnGPIO(const PowerControl &control)
 
 void PowerOn()
 {
-    PowerOnDisplay(config.disp_brightness);
 #ifdef NAWS4
-    if (pmuReady)
+    if (fw::board::pmuOnline())
     {
-        for (auto rail : powerRails)
-            (PMU.*rail)();
+        bool retryAvailable = pmuAvailability == PmuAvailability::Prepared;
+        pmuAvailability = PmuAvailability::Online; // Consume the boot-only recovery opportunity.
+        if (!withPmuLease(retryAvailable, [](const fw::bus::I2cVendorLease &) {
+            PowerOnDisplay(config.disp_brightness);
+            for (auto rail : powerRails)
+                if (!(PMU.*rail)())
+                    return false;
+            return true;
+        }))
+        {
+            pwr_status = false;
+            log_e("PowerOn PMU operation failed");
+            return;
+        }
     }
+    else if (!fw::board::powerControlReady())
+    {
+        pwr_status = false;
+        log_e("PowerOn PMU setup incomplete");
+        return;
+    }
+    else
 #endif
+        PowerOnDisplay(config.disp_brightness);
+
     const PowerControl control{config.pwr_gpio, config.pwr_active};
     PowerOnGPIO(control);
     if (control.gpio >= 0)
@@ -856,8 +955,13 @@ void PowerOn()
 bool RestoreBoardRails(uint8_t &nextRail)
 {
 #ifdef NAWS4
-    if (pmuReady)
+    if (!fw::board::powerControlReady())
+        return false;
+    if (fw::board::pmuOnline() && nextRail < sizeof(powerRails) / sizeof(powerRails[0]))
     {
+        const fw::bus::I2cVendorLease lease(fw::board::pmuDevice(), 500);
+        if (!lease)
+            return false;
         while (nextRail < sizeof(powerRails) / sizeof(powerRails[0]))
         {
             if (!(PMU.*powerRails[nextRail])())
@@ -871,6 +975,57 @@ bool RestoreBoardRails(uint8_t &nextRail)
     return true;
 }
 
+namespace {
+
+void powerOffDisplayAndFan()
+{
+#if defined(T_BEAM_S3_1W)
+    fanStop(); // external cooling fan off while the system sleeps
+#endif
+#ifdef ST7735_LED_K_Pin
+    ledcWrite(ST7735_LED_K_Pin, 0);
+#endif
+}
+
+bool powerOffRails()
+{
+#ifdef NAWS4
+    if (!fw::board::powerControlReady())
+        return false;
+    if (fw::board::pmuOnline())
+    {
+        const fw::bus::I2cVendorLease lease(fw::board::pmuDevice(), 500);
+        if (!lease)
+            return false;
+        powerOffDisplayAndFan();
+        return PMU.disableLDO0() &&  // RS485 power
+               PMU.disableDLDO2() && // RS485 module
+               PMU.disableDLDO1() && // Gyro sensor
+               PMU.disableALDO1() && // Pyranometer sensor
+               PMU.disableALDO2();   // Anemometer sensor
+    }
+#endif
+    powerOffDisplayAndFan();
+    return true;
+}
+
+} // namespace
+
+bool fw::board::tryPowerOff(const PowerControl &control)
+{
+    log_d("PowerOff");
+    if (!powerOffRails())
+        return false;
+
+    if (control.gpio >= 0)
+    {
+        pinMode(control.gpio, control.active ? OUTPUT : OUTPUT_OPEN_DRAIN);
+        digitalWrite(control.gpio, control.active ? LOW : HIGH);
+    }
+    pwr_status = false;
+    return true;
+}
+
 void PowerOff()
 {
     PowerOff({config.pwr_gpio, config.pwr_active});
@@ -878,28 +1033,6 @@ void PowerOff()
 
 void PowerOff(const PowerControl &control)
 {
-    log_d("PowerOff");
-#if defined(T_BEAM_S3_1W)
-    fanStop(); // external cooling fan off while the system sleeps
-#endif
-#ifdef ST7735_LED_K_Pin
-    ledcWrite(ST7735_LED_K_Pin, 0);
-#endif
-#ifdef NAWS4
-    if (pmuReady)
-    {
-        PMU.disableLDO0(); // RS485 power
-        PMU.disableDLDO2(); // RS485 module
-        PMU.disableDLDO1(); // Gyro sensor
-        PMU.disableALDO1(); // Pyranometer sensor
-        PMU.disableALDO2(); // Anemometer sensor
-    }
-#endif
-    // Power OFF
-    if (control.gpio >= 0)
-    {
-        pinMode(control.gpio, control.active ? OUTPUT : OUTPUT_OPEN_DRAIN);
-        digitalWrite(control.gpio, control.active ? LOW : HIGH);
-    }
-    pwr_status = false;
+    if (!fw::board::tryPowerOff(control))
+        log_e("PowerOff PMU operation failed");
 }

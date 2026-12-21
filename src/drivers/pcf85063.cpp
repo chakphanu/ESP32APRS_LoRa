@@ -1,12 +1,12 @@
 /*
-  Minimal PCF85063 / PCF85063A RTC driver using the Arduino Wire library.
+  Minimal PCF85063 / PCF85063A RTC driver using the approved I2C device.
 */
 
 #include "pcf85063.h"
 
 #ifdef PCF85063
 
-#include "board/i2c.h"
+#include <Arduino.h>
 #include <sys/time.h>
 #include <TimeLib.h>
 
@@ -24,7 +24,13 @@
 #define PCF85063_HOUR_12H 0x40
 #define PCF85063_HOUR_PM 0x20
 
-static TwoWire *rtcWire = &Wire;
+namespace {
+
+using fw::bus::I2cDevice;
+using fw::bus::I2cTransaction;
+
+I2cDevice rtcDevice;
+constexpr uint32_t busTimeoutMs = 200;
 
 static inline uint8_t dec2bcd(uint8_t v)
 {
@@ -36,56 +42,23 @@ static inline uint8_t bcd2dec(uint8_t v)
     return (uint8_t)(((v >> 4) * 10) + (v & 0x0F));
 }
 
-// The RTC shares the PMU/sensor I2C bus, so serialize access with i2c0_mutex
-static bool busLock()
-{
-    if (i2c0_mutex == NULL)
-        return true;
-    return xSemaphoreTake(i2c0_mutex, pdMS_TO_TICKS(200)) == pdTRUE;
-}
+} // namespace
 
-static void busUnlock()
+bool pcf85063Begin(I2cDevice device)
 {
-    if (i2c0_mutex != NULL)
-        xSemaphoreGive(i2c0_mutex);
-}
-
-static bool writeRegs(uint8_t reg, const uint8_t *data, size_t len)
-{
-    rtcWire->beginTransmission(PCF85063_I2C_ADDRESS);
-    rtcWire->write(reg);
-    for (size_t i = 0; i < len; i++)
-        rtcWire->write(data[i]);
-    return rtcWire->endTransmission() == 0;
-}
-
-static bool readRegs(uint8_t reg, uint8_t *data, size_t len)
-{
-    rtcWire->beginTransmission(PCF85063_I2C_ADDRESS);
-    rtcWire->write(reg);
-    if (rtcWire->endTransmission(false) != 0)
-        return false;
-    if (rtcWire->requestFrom((uint8_t)PCF85063_I2C_ADDRESS, (uint8_t)len) != len)
-        return false;
-    for (size_t i = 0; i < len; i++)
-        data[i] = rtcWire->read();
-    return true;
-}
-
-bool pcf85063Begin(TwoWire &wire)
-{
-    rtcWire = &wire;
+    rtcDevice = device;
 
     uint8_t ctrl1 = 0;
-    if (!busLock())
-        return false;
-    bool ok = readRegs(PCF85063_REG_CONTROL1, &ctrl1, 1);
-    if (ok && (ctrl1 & PCF85063_CTRL1_STOP))
+    bool ok;
     {
-        ctrl1 &= ~PCF85063_CTRL1_STOP;
-        ok = writeRegs(PCF85063_REG_CONTROL1, &ctrl1, 1);
+        I2cTransaction transaction(rtcDevice, busTimeoutMs);
+        ok = transaction.readRegs(PCF85063_REG_CONTROL1, &ctrl1, 1);
+        if (ok && (ctrl1 & PCF85063_CTRL1_STOP))
+        {
+            ctrl1 &= ~PCF85063_CTRL1_STOP;
+            ok = transaction.writeRegs(PCF85063_REG_CONTROL1, &ctrl1, 1);
+        }
     }
-    busUnlock();
 
     if (!ok)
         log_e("PCF85063 not found on I2C bus");
@@ -95,12 +68,11 @@ bool pcf85063Begin(TwoWire &wire)
 bool pcf85063ReadTime(time_t &utc)
 {
     uint8_t b[7];
-    if (!busLock())
-        return false;
-    bool ok = readRegs(PCF85063_REG_SECONDS, b, 7);
-    busUnlock();
-    if (!ok)
-        return false;
+    {
+        I2cTransaction transaction(rtcDevice, busTimeoutMs);
+        if (!transaction.readRegs(PCF85063_REG_SECONDS, b, sizeof(b)))
+            return false;
+    }
 
     // Bit 7 of the seconds register is set when the oscillator has stopped,
     // which means the stored time is no longer valid.
@@ -153,11 +125,8 @@ bool pcf85063WriteTime(time_t utc)
     b[5] = dec2bcd(tm.Month);
     b[6] = dec2bcd(year % 100);
 
-    if (!busLock())
-        return false;
-    bool ok = writeRegs(PCF85063_REG_SECONDS, b, 7);
-    busUnlock();
-    return ok;
+    I2cTransaction transaction(rtcDevice, busTimeoutMs);
+    return transaction.writeRegs(PCF85063_REG_SECONDS, b, sizeof(b));
 }
 
 bool pcf85063LoadSystemTime()

@@ -6,7 +6,7 @@
 #include "../fonts.h"
 #include "../ui.h"
 
-void pkgLastDisp()
+bool pkgLastDisp()
 {
 
     uint8_t k = 0;
@@ -124,7 +124,7 @@ void pkgLastDisp()
         }
     }
 #endif
-    display.display();
+    return flushDisplay();
 #elif defined(ST7735_160x80)
     display.fillRect(0, 0, 160, 15, WHITE);
     // display.drawRect(0, 16, 160, 64, WHITE);
@@ -193,7 +193,7 @@ void pkgLastDisp()
                 break;
         }
     }
-    display.display();
+    return flushDisplay();
 #endif
 }
 

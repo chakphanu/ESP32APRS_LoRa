@@ -196,8 +196,6 @@ void LED_Status(uint8_t r, uint8_t g, uint8_t b)
 }
 #endif
 
-SemaphoreHandle_t i2c0_mutex = NULL;
-SemaphoreHandle_t i2c1_mutex = NULL;
 #include <Wire.h>
 
 #include "display/driver.h"
@@ -415,8 +413,8 @@ void setup()
 {
     initRxQueue();
 
-    i2c0_mutex = xSemaphoreCreateMutex();
-    i2c1_mutex = xSemaphoreCreateMutex();
+    if (!fw::bus::initializeI2cOwners())
+        log_e("I2C owner initialization failed");
 #if defined OLED || defined ST7735_160x80
     initDisplayQueue();
 #endif

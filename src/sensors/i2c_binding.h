@@ -1,0 +1,81 @@
+#pragma once
+
+#include "inputs.h"
+#include "bus/i2c_device.h"
+
+namespace fw::sensor {
+
+enum class I2cDriver : uint8_t {
+    Bme, Bmp, Si, Ccs, Ina, Sht, Aht, Mcp, Ads, Count
+};
+
+// The persisted address is a device address only for these three families.
+// ADS and MCP use that field as a channel; SHT selects its address by probe.
+struct I2cSensorSource {
+    I2cDriver driver = I2cDriver::Count;
+    int controller = -1;
+    int address = 0;
+
+    fw::bus::I2cDevice device(const SensorInputs &inputs) const
+    {
+        if (controller == 0)
+            return fw::bus::I2cDevice::requested(0, address, inputs.i2c_enable,
+                                               inputs.i2c_sda_pin, inputs.i2c_sck_pin);
+        if (controller == 1)
+            return fw::bus::I2cDevice::requested(1, address, inputs.i2c1_enable,
+                                               inputs.i2c1_sda_pin, inputs.i2c1_sck_pin);
+        return {};
+    }
+};
+
+inline I2cSensorSource i2cSensorSource(const SensorInfo &row)
+{
+    const int controller = usesSensorBus1(row.port) ? 1 : 0;
+    switch (row.port) {
+    case PORT_BME280_I2C0: case PORT_BME280_I2C1:
+        return {I2cDriver::Bme, controller, row.address};
+    case PORT_BMP280_I2C0: case PORT_BMP280_I2C1:
+        return {I2cDriver::Bmp, controller, row.address};
+    case PORT_SI7021_I2C0: case PORT_SI7021_I2C1:
+        return {I2cDriver::Si, controller, 0x40};
+    case PORT_CCS811_I2C0: case PORT_CCS811_I2C1:
+        return {I2cDriver::Ccs, controller, row.address};
+    case PORT_INA219_I2C0: case PORT_INA219_I2C1:
+        return {I2cDriver::Ina, controller, 0x40};
+    case PORT_SHT_I2C0: case PORT_SHT_I2C1:
+        return {I2cDriver::Sht, controller, 0};
+    case PORT_AHT20_I2C0: case PORT_AHT20_I2C1:
+        return {I2cDriver::Aht, controller, 0x38};
+    case PORT_MCP342x_I2C0:
+        return {I2cDriver::Mcp, 0, 0x68};
+    case PORT_ADS1115_I2C0:
+        return {I2cDriver::Ads, 0, 0x48};
+    case PORT_ADS1115_I2C1:
+        return {I2cDriver::Ads, 1, 0x72};
+    default:
+        return {};
+    }
+}
+
+// A family currently owns one driver slot for the lifetime of the boot.
+// Reject mismatched sources until the adapter has independent slots.
+struct I2cSensorBinding {
+    int8_t controller = -1;
+    uint8_t address = 0;
+    bool ready = false;
+
+    bool occupied() const { return controller >= 0; }
+    bool matches(const I2cSensorSource &source) const
+    {
+        return controller == source.controller && address == source.address;
+    }
+
+    void bind(const I2cSensorSource &source)
+    {
+        controller = static_cast<int8_t>(source.controller);
+        address = static_cast<uint8_t>(source.address);
+        ready = false;
+    }
+};
+
+} // namespace fw::sensor

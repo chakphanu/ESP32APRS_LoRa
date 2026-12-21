@@ -8,10 +8,11 @@ int main()
     using namespace fw::power;
     const char *states[] = {"Awake", "ParkedA", "SleepingB", "RestoreA", "RestoreB", "Starting"};
     const char *events[] = {"Init", "SleepCheck", "EnterA", "EnterB", "EnterC", "WakeCheckA", "ForceA",
-                            "WakeB", "RestoreResult", "WorkersMissing", "WorkerStartResult"};
+                            "WakeB", "RestoreResult", "WorkersMissing", "WorkerStartResult", "Shutdown"};
     const char *reasons[] = {"None", "InvalidTransition", "BatteryCut", "SettingsBusy", "TxBusy", "PauseBusy",
                              "ConfigChanged", "NetworkBusy", "ManualSuspend", "SocketBusy", "ClockBusy",
-                             "BoardRailFailed", "GpioBusy", "PmuRailFailed", "CreateFailed", "Activity"};
+                             "BoardRailFailed", "GpioBusy", "PmuRailFailed", "CreateFailed", "Activity", "SensorBusy",
+                             "I2cBusy", "PmuUnavailable", "I2cResumeFailed"};
     const char *outcomes[] = {"Changed", "Unchanged", "Rejected", "Deferred", "Retry", "Reentrant"};
     char text[kPowerStatusCapacity];
     size_t longest = 0;

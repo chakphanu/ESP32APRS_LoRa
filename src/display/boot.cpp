@@ -1,6 +1,5 @@
 #include <Arduino.h>
 #include "main.h"
-#include "board/i2c.h"
 #include "display/runtime.h"
 #include "driver.h"
 #include "fonts.h"
@@ -11,18 +10,20 @@ void initBootDisplay(int BootReason)
     {
 #ifdef OLED
 
-        // I2C0 was started right after the configuration was loaded so the
-        // OLED and the IP5306 PMU share the same bus.
-        // pinMode(OLED_RESET,OUTPUT);
-        // digitalWrite(OLED_RESET,HIGH);
-        // delay(300);
-
-// by default, we'll generate the high voltage from the 3.3v line internally! (neat!)
-#ifdef SH1106
-        display.begin(SH1106_SWITCHCAPVCC, SCREEN_ADDRESS, OLED_RESET > -1);
-#else
-        display.begin(SSD1306_SWITCHCAPVCC, SCREEN_ADDRESS, OLED_RESET > -1, false);
-#endif
+        if (!initializeOled(BootReason != ESP_RST_DEEPSLEEP && config.disp_flip ? 2 : 0))
+        {
+            // Keep the boot button countdown even when the display is unavailable.
+            if (BootReason != ESP_RST_DEEPSLEEP)
+            {
+                delay(1000);
+                LED_Status(255, 0, 0);
+                delay(1000);
+                LED_Status(0, 255, 0);
+                delay(2000);
+            }
+            LED_Status(0, 0, 0);
+            return;
+        }
 
         // Initialising the UI will init the display too.
         if (BootReason != ESP_RST_DEEPSLEEP)
@@ -44,18 +45,18 @@ void initBootDisplay(int BootReason)
                 display.setRotation(0);
             display.clearDisplay();
             display.drawYBitmap(0, -4, LOGO, 48, 48, WHITE);
-            display.display();
+            flushDisplay();
             delay(1000);
             LED_Status(255, 0, 0);
             display.fillRect(50, 28, 20, 10, WHITE);
-            display.display();
+            flushDisplay();
             delay(1000);
             LED_Status(0, 255, 0);
             display.fillRect(50, 16, 20, 10, WHITE);
-            display.display();
+            flushDisplay();
             delay(1000);
             display.fillRect(50, 4, 20, 10, WHITE);
-            display.display();
+            flushDisplay();
             delay(1000);
             // display.clearDisplay();
             // display.setCursor(3, 19);
@@ -82,7 +83,7 @@ void initBootDisplay(int BootReason)
             display.printf("FW Ver %s%s", VERSION, VERSION_BUILD);
             display.setCursor(52, 42);
             display.print("BOOT Wait");
-            display.display();
+            flushDisplay();
             // display.setCursor(60, 40);
             // display.printf("FW Ver %s%c", VERSION, VERSION_BUILD);
             // display.setCursor(65, 5);
@@ -94,18 +95,18 @@ void initBootDisplay(int BootReason)
             display.fillRect(49, 49, 78, 8, 0);
             display.setCursor(70, 52);
             display.print("After 3");
-            display.display();
+            flushDisplay();
             delay(1000);
             LED_Status(0, 255, 0);
             display.fillRect(49, 49, 78, 8, 0);
             display.setCursor(70, 52);
             display.print("After 2");
-            display.display();
+            flushDisplay();
             delay(1000);
             display.fillRect(49, 49, 78, 8, 0);
             display.setCursor(70, 52);
             display.print("After 1");
-            display.display();
+            flushDisplay();
             delay(1000);
 #endif
 
@@ -256,6 +257,8 @@ void initBootDisplay(int BootReason)
 #ifdef OLED
 void showFactoryResetMessage()
 {
+    if (!oledInitialized())
+        return;
     display.clearDisplay();
 #ifdef SSD1306_72x40
     display.setCursor(5, 25);
@@ -264,7 +267,7 @@ void showFactoryResetMessage()
     display.setCursor(10, 22);
     display.print("Factory Reset!");
 #endif
-    display.display();
+    flushDisplay();
 }
 #endif
 
@@ -273,12 +276,11 @@ void finishBootDisplay()
     if (config.oled_enable)
     {
 #ifdef OLED
-        if (xSemaphoreTake(i2c0_mutex, pdMS_TO_TICKS(200)) == pdTRUE)
+        if (oledInitialized())
         {
             display.clearDisplay();
             display.setTextSize(1);
-            display.display();
-            xSemaphoreGive(i2c0_mutex);
+            flushDisplay();
         }
 #elif defined(ST7735_160x80)
         display.fillScreen(ST77XX_BLACK);

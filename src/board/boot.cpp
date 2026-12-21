@@ -8,6 +8,7 @@
 
 #ifdef PCF85063
 #include "pcf85063.h"
+#include "pmu_pins.h"
 #endif
 
 #ifdef BV5DJ_BOARD
@@ -69,7 +70,11 @@ void initEarlyHardware()
 void restoreRtcClock()
 {
     // PCF85063 RTC shares the PMU I2C bus (Wire) and restores the clock at boot
-    if (pcf85063Begin(Wire))
+    fw::bus::I2cDevice device;
+#ifdef NAWS4
+    device = fw::bus::I2cDevice::approved(PMU_I2C_CONTROLLER, PCF85063_I2C_ADDRESS);
+#endif
+    if (pcf85063Begin(device))
     {
         if (pcf85063LoadSystemTime())
         {

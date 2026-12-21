@@ -8,6 +8,22 @@
 
 static QueueHandle_t dispBuffer = nullptr;
 
+namespace {
+portMUX_TYPE txQueueMux = portMUX_INITIALIZER_UNLOCKED;
+
+// The original FIFO never overwrites a full head. Serialize its bounded
+// copy/index updates, then release the lock before rendering or I/O.
+class TxQueueGuard
+{
+public:
+    TxQueueGuard() { portENTER_CRITICAL(&txQueueMux); }
+    ~TxQueueGuard() { portEXIT_CRITICAL(&txQueueMux); }
+    TxQueueGuard(const TxQueueGuard &) = delete;
+    TxQueueGuard &operator=(const TxQueueGuard &) = delete;
+};
+} // namespace
+
+
 void initDisplayQueue()
 {
     static constexpr UBaseType_t displayDepth = 3;
@@ -23,6 +39,13 @@ bool hasRxDisplayPacket()
     return dispBuffer && uxQueueMessagesWaiting(dispBuffer) > 0;
 }
 
+// The display loop is the sole consumer. Producers drop the newest item on
+// overflow, so a peeked head stays queued until the loop commits its render.
+bool peekDisplayPacket(DisplayPacket &packet)
+{
+    return dispBuffer && xQueuePeek(dispBuffer, &packet, 0) == pdPASS;
+}
+
 bool receiveDisplayPacket(DisplayPacket &packet)
 {
     return xQueueReceive(dispBuffer, &packet, 0) == pdPASS;
@@ -30,11 +53,19 @@ bool receiveDisplayPacket(DisplayPacket &packet)
 
 bool hasTxDisplayPacket()
 {
+    const TxQueueGuard guard;
     return queTxDisp.getCount() > 0;
+}
+
+bool peekTxDisplayPacket(txDisp &packet)
+{
+    const TxQueueGuard guard;
+    return queTxDisp.peek(&packet);
 }
 
 bool receiveTxDisplayPacket(txDisp &packet)
 {
+    const TxQueueGuard guard;
     return queTxDisp.pop(&packet);
 }
 
@@ -68,6 +99,7 @@ void pushTxDisp(uint8_t ch, const char *name, char *info)
         memset(pkg.info, 0, 50);
         strncpy(pkg.name, name, name_len);
         strncpy(pkg.info, info, info_len);
+        const TxQueueGuard guard;
         queTxDisp.push(&pkg); // Queue a copy for the display.
     }
 }

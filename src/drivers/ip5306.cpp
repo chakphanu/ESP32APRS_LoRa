@@ -1,60 +1,46 @@
 /*
-  Minimal IP5306 power management IC driver using the Arduino Wire library.
+  Minimal IP5306 power management IC driver using the approved I2C device.
 */
 
 #include "ip5306.h"
 
 #ifdef IP5306
 
-#include "board/i2c.h"
+#include <Arduino.h>
 
-static TwoWire *pmuWire = &Wire;
+namespace {
 
-// The IP5306 shares I2C0 with the OLED and the sensors, so serialize access
-static bool busLock()
+using fw::bus::I2cDevice;
+using fw::bus::I2cTransaction;
+
+I2cDevice pmuDevice;
+constexpr uint32_t busTimeoutMs = 200;
+
+bool setBoostOutputEnable(I2cTransaction &transaction, bool en)
 {
-    if (i2c0_mutex == NULL)
+    uint8_t value = 0;
+    if (!transaction.readRegs(IP5306_REG_SYS_CTL0, &value, 1))
+        return false;
+
+    uint8_t out = en ? (value | IP5306_SYS_CTL0_BOOST_OUTPUT_EN)
+                     : (value & ~IP5306_SYS_CTL0_BOOST_OUTPUT_EN);
+    if (out == value)
         return true;
-    return xSemaphoreTake(i2c0_mutex, pdMS_TO_TICKS(200)) == pdTRUE;
+    return transaction.writeRegs(IP5306_REG_SYS_CTL0, &out, 1);
 }
 
-static void busUnlock()
-{
-    if (i2c0_mutex != NULL)
-        xSemaphoreGive(i2c0_mutex);
-}
+} // namespace
 
 bool ip5306ReadRegister(uint8_t reg, uint8_t &value)
 {
-    bool ok = false;
-    if (!busLock())
-        return false;
-
-    pmuWire->beginTransmission(IP5306_I2C_ADDRESS);
-    pmuWire->write(reg);
-    if (pmuWire->endTransmission(false) == 0 &&
-        pmuWire->requestFrom((uint8_t)IP5306_I2C_ADDRESS, (uint8_t)1) == 1)
-    {
-        value = pmuWire->read();
-        ok = true;
-    }
-
-    busUnlock();
-    return ok;
+    I2cTransaction transaction(pmuDevice, busTimeoutMs);
+    return transaction.readRegs(reg, &value, 1);
 }
 
 bool ip5306WriteRegister(uint8_t reg, uint8_t value)
 {
-    if (!busLock())
-        return false;
-
-    pmuWire->beginTransmission(IP5306_I2C_ADDRESS);
-    pmuWire->write(reg);
-    pmuWire->write(value);
-    bool ok = pmuWire->endTransmission() == 0;
-
-    busUnlock();
-    return ok;
+    I2cTransaction transaction(pmuDevice, busTimeoutMs);
+    return transaction.writeRegs(reg, &value, 1);
 }
 
 bool ip5306IsPresent()
@@ -65,29 +51,31 @@ bool ip5306IsPresent()
 
 bool ip5306SetBoostOutputEnable(bool en)
 {
-    uint8_t value = 0;
-    if (!ip5306ReadRegister(IP5306_REG_SYS_CTL0, value))
-        return false;
-
-    uint8_t out = en ? (value | IP5306_SYS_CTL0_BOOST_OUTPUT_EN)
-                     : (value & ~IP5306_SYS_CTL0_BOOST_OUTPUT_EN);
-    if (out == value)
-        return true;
-    return ip5306WriteRegister(IP5306_REG_SYS_CTL0, out);
+    I2cTransaction transaction(pmuDevice, busTimeoutMs);
+    return setBoostOutputEnable(transaction, en);
 }
 
-bool ip5306Begin(TwoWire &wire)
+bool ip5306Begin(I2cDevice device)
 {
-    pmuWire = &wire;
+    pmuDevice = device;
 
-    if (!ip5306IsPresent())
+    bool found = false;
+    bool ready = false;
+    {
+        I2cTransaction transaction(pmuDevice, busTimeoutMs);
+        uint8_t value = 0;
+        found = transaction.readRegs(IP5306_REG_SYS_CTL0, &value, 1);
+        if (found)
+            ready = setBoostOutputEnable(transaction, true);
+    }
+
+    if (!found)
     {
         log_e("IP5306 not found on I2C bus");
         return false;
     }
 
-    // SYS_CTL0 bit1 disables the light-load auto shutdown
-    if (!ip5306SetBoostOutputEnable(true))
+    if (!ready)
     {
         log_e("IP5306 boost output enable failed");
         return false;

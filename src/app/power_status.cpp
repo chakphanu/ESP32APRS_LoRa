@@ -35,6 +35,7 @@ const char *name(Event value)
     case Event::RestoreResult: return "RestoreResult";
     case Event::WorkersMissing: return "WorkersMissing";
     case Event::WorkerStartResult: return "WorkerStartResult";
+    case Event::Shutdown: return "Shutdown";
     }
     return "Unknown";
 }
@@ -60,6 +61,9 @@ const char *name(Reason value)
     case Reason::CreateFailed: return "CreateFailed";
     case Reason::Activity: return "Activity";
     case Reason::SensorBusy: return "SensorBusy";
+    case Reason::I2cBusy: return "I2cBusy";
+    case Reason::PmuUnavailable: return "PmuUnavailable";
+    case Reason::I2cResumeFailed: return "I2cResumeFailed";
     }
     return "Unknown";
 }

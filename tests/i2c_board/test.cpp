@@ -1,0 +1,752 @@
+#include "Arduino.h"
+#include "board/boot.h"
+#include "board/i2c.h"
+#include "board/power.h"
+#include "bus/i2c_device.h"
+#include "config.h"
+#include "ip5306.h"
+#include "pcf85063.h"
+#include "Wire.h"
+#include "esp32-hal-i2c.h"
+#include "esp32-hal-periman.h"
+#include "freertos/semphr.h"
+#include "TimeLib.h"
+
+#include <cassert>
+#include <cstring>
+#include <cstdlib>
+#include <initializer_list>
+#include <sys/time.h>
+
+using namespace fw::bus;
+
+BoardConfig config;
+time_t systemUptime = 0;
+#ifdef BUOY
+unsigned long timeLEDoff = 0, timeLEDon = 0;
+#endif
+#ifdef TEST_FACTORY_CONFIG
+void defaultConfig();
+#endif
+
+namespace {
+struct Pin {
+    peripheral_bus_type_t type = ESP32_BUS_TYPE_INIT;
+    int8_t controller = -1;
+};
+struct Bus {
+    bool running = false;
+    bool beginOk = true;
+    unsigned begins = 0;
+    int sda = -1;
+    int scl = -1;
+    uint32_t clock = 0;
+    uint8_t registers[128][256]{};
+};
+struct Transfer {
+    uint8_t controller;
+    uint16_t address;
+    uint8_t reg;
+    bool read;
+    size_t size;
+};
+enum class Result { Success, Nack, Timeout, ShortRead };
+Pin pins[SOC_GPIO_PIN_COUNT];
+Bus buses[TEST_CONTROLLERS];
+StaticSemaphore_t *mutexes[TEST_CONTROLLERS]{};
+unsigned mutexCreates = 0;
+bool failCreate = false;
+unsigned takes = 0;
+unsigned gives = 0;
+TickType_t lastWait = 0;
+int taskOne;
+[[maybe_unused]] int taskTwo;
+TaskHandle_t task = &taskOne;
+Transfer trace[32]{};
+unsigned transfers = 0;
+unsigned failTransfer = 0;
+Result result = Result::Success;
+void (*duringRead)() = nullptr;
+time_t wallClock = 0;
+#ifdef PCF85063
+constexpr time_t knownUtc = 1709249696;
+constexpr uint8_t clockBytes[7] = {0x56, 0x34, 0x23, 4, 0x29, 0x02, 0x24};
+#endif
+
+#if defined(NAWS4)
+constexpr int pmuBus = 0, pmuSda = 13, pmuScl = 14;
+#elif defined(T_BEAM_S3_BPF)
+constexpr int pmuBus = 0, pmuSda = 8, pmuScl = 9;
+#elif defined(T_BEAM_S3_SUPREME)
+constexpr int pmuBus = 1, pmuSda = 42, pmuScl = 41;
+#elif defined(TTGO_T_Beam_V1_2)
+constexpr int pmuBus = 1, pmuSda = 21, pmuScl = 22;
+#else
+constexpr int pmuBus = -1;
+#endif
+
+void clean()
+{
+    for (auto mutex : mutexes)
+        assert(!mutex || !mutex->holder);
+    assert(takes == gives);
+}
+
+void held(int controller)
+{
+    assert(controller >= 0 && controller < TEST_CONTROLLERS);
+    assert(mutexes[controller] && mutexes[controller]->holder == task);
+}
+
+void expectDisplay(bool bound, bool ready)
+{
+    auto endpoint = fw::board::displayDevice(0x3C);
+    assert(endpoint.isBound() == bound);
+    {
+        I2cVendorLease lease(endpoint, 200);
+        assert(static_cast<bool>(lease) == ready);
+        if (ready)
+            assert(lease.wire() == &Wire && lease.address() == 0x3C);
+    }
+    assert(!fw::board::displayDevice(0x78).isBound());
+    clean();
+}
+
+void factorySettings()
+{
+#if defined(NAWS4)
+    config.i2c_sda_pin = 13;
+    config.i2c_sck_pin = 14;
+    config.oled_enable = false;
+    config.i2c1_enable = true;
+    config.i2c1_sda_pin = 21;
+    config.i2c1_sck_pin = 47;
+#elif defined(T_BEAM_S3_SUPREME)
+    config.i2c_sda_pin = 17;
+    config.i2c_sck_pin = 18;
+    config.i2c1_enable = true;
+    config.i2c1_sda_pin = 42;
+    config.i2c1_sck_pin = 41;
+#elif defined(TTGO_T_Beam_V1_2)
+    config.i2c_sda_pin = 13;
+    config.i2c_sck_pin = 14;
+    config.i2c1_enable = true;
+    config.i2c1_sda_pin = 21;
+    config.i2c1_sck_pin = 22;
+#elif defined(APRS_LORA_HT)
+    config.i2c_sda_pin = 21;
+    config.i2c_sck_pin = 47;
+#elif defined(BV5DJ_BOARD)
+    config.i2c_enable = false;
+    config.i2c_sda_pin = -1;
+    config.i2c_sck_pin = -1;
+#elif defined(CONFIG_IDF_TARGET_ESP32C6)
+    config.i2c1_enable = true;
+    config.i2c1_sda_pin = 6;
+    config.i2c1_sck_pin = 7;
+#endif
+}
+
+void initBuses()
+{
+    initPrimaryI2c();
+    initSecondaryI2c();
+    clean();
+}
+
+#ifdef PCF85063
+void rtcChecks()
+{
+    auto *regs = buses[0].registers[PCF85063_I2C_ADDRESS];
+    regs[0] = 0x35;
+    std::memcpy(regs + 2, clockBytes, sizeof(clockBytes));
+    unsigned before = transfers;
+    // The STOP bit is cleared without touching the other control bits.
+    restoreRtcClock();
+    assert(regs[0] == 0x15);
+    assert(transfers == before + 3);
+    assert(trace[before].read && trace[before].reg == 0 && trace[before].size == 1);
+    assert(!trace[before + 1].read && trace[before + 1].reg == 0);
+    assert(trace[before + 2].read && trace[before + 2].reg == 2 && trace[before + 2].size == 7);
+    for (unsigned i = before; i < transfers; ++i)
+        assert(trace[i].controller == 0 && trace[i].address == 0x51);
+    assert(wallClock == knownUtc && now() == knownUtc && systemUptime == knownUtc);
+    clean();
+
+    time_t utc = -1;
+    assert(pcf85063ReadTime(utc) && utc == knownUtc && lastWait == 20);
+    regs[2] |= 0x80;
+    utc = -1;
+    assert(!pcf85063ReadTime(utc) && utc == -1);
+    assert(pcf85063WriteTime(knownUtc));
+    assert(std::memcmp(regs + 2, clockBytes, sizeof(clockBytes)) == 0);
+    regs[4] = 0x52;
+    assert(pcf85063ReadTime(utc) && utc == 1709166896);
+    regs[4] = 0x72;
+    assert(pcf85063ReadTime(utc) && utc == 1709210096);
+
+    const auto originalTakes = takes;
+    for (Result failure : {Result::Nack, Result::Timeout, Result::ShortRead}) {
+        result = failure;
+        failTransfer = transfers + 1;
+        utc = -1;
+        assert(!pcf85063ReadTime(utc) && utc == -1);
+        clean();
+    }
+    assert(takes == originalTakes + 3);
+    regs[0] = 0x35;
+    before = takes;
+    failTransfer = transfers + 2;
+    result = Result::Nack;
+    assert(!pcf85063Begin(I2cDevice::approved(0, PCF85063_I2C_ADDRESS)));
+    assert(regs[0] == 0x35 && takes == before + 1);
+    clean();
+
+    before = takes;
+    duringRead = [] {
+        task = &taskTwo;
+        time_t value = -1;
+        assert(!pcf85063ReadTime(value) && value == -1);
+        task = &taskOne;
+    };
+    assert(pcf85063Begin(I2cDevice::approved(0, PCF85063_I2C_ADDRESS)));
+    assert(regs[0] == 0x15 && takes == before + 1);
+    clean();
+    before = transfers;
+    assert(!pcf85063WriteTime(1577836799));
+    assert(transfers == before);
+    wallClock = knownUtc;
+    assert(pcf85063SaveSystemTime());
+    assert(std::memcmp(regs + 2, clockBytes, sizeof(clockBytes)) == 0);
+    clean();
+}
+#endif
+
+#ifdef IP5306
+void ipChecks()
+{
+    auto *regs = buses[0].registers[IP5306_I2C_ADDRESS];
+    assert(regs[0] == 0xB3);
+    assert(transfers == 3);
+    assert(trace[0].read && trace[1].read && !trace[2].read);
+    for (unsigned i = 0; i < transfers; ++i)
+        assert(trace[i].reg == 0 && trace[i].controller == 0 && trace[i].address == 0x75);
+
+    const auto before = takes;
+    duringRead = [] {
+        task = &taskTwo;
+        assert(!ip5306WriteRegister(IP5306_REG_SYS_CTL0, 0));
+        task = &taskOne;
+    };
+    assert(ip5306SetBoostOutputEnable(false));
+    assert(regs[0] == 0xB1 && takes == before + 1 && lastWait == 20);
+    clean();
+    assert(ip5306SetBoostOutputEnable(true) && regs[0] == 0xB3);
+    const auto after = transfers;
+    assert(ip5306SetBoostOutputEnable(true) && transfers == after + 1);
+    for (Result failure : {Result::Nack, Result::ShortRead, Result::Timeout}) {
+        failTransfer = transfers + 1;
+        result = failure;
+        uint8_t value = 0xCD;
+        assert(!ip5306ReadRegister(0, value) && value == 0xCD);
+        clean();
+    }
+    failTransfer = transfers + 2;
+    result = Result::Timeout;
+    assert(!ip5306SetBoostOutputEnable(false) && regs[0] == 0xB3);
+    assert(ip5306IsPresent());
+    clean();
+}
+#endif
+
+void normal()
+{
+    factorySettings();
+#ifdef IP5306
+    buses[0].registers[IP5306_I2C_ADDRESS][0] = 0xB1;
+    config.i2c_enable = false;
+#endif
+    initBuses();
+#ifdef OLED
+    assert(config.i2c_enable);
+    expectDisplay(true, true);
+    // Runtime edits must not rebind the boot display.
+    config.i2c_enable = false;
+    config.oled_enable = false;
+    config.i2c_sda_pin = 30;
+    expectDisplay(true, true);
+#else
+    expectDisplay(false, false);
+#endif
+    assert(buses[0].begins == 1);
+    if (pmuBus >= 0)
+        assert(buses[pmuBus].begins == 1 && buses[pmuBus].clock == 100000);
+    if (config.i2c1_enable) {
+        if (TEST_CONTROLLERS == 2)
+            assert(buses[1].begins == 1 && buses[1].sda == config.i2c1_sda_pin);
+    }
+#ifdef BV5DJ_BOARD
+    assert(buses[0].sda == 21 && buses[0].scl == 22);
+    assert(config.i2c_sck_pin == -1);
+#endif
+#ifdef PCF85063
+    rtcChecks();
+#endif
+#ifdef IP5306
+    ipChecks();
+#endif
+}
+
+void disabled()
+{
+    factorySettings();
+    config.oled_enable = false;
+    config.i2c_enable = false;
+    config.i2c1_enable = false;
+    initBuses();
+    expectDisplay(false, false);
+#ifdef IP5306
+    assert(config.i2c_enable && buses[0].running);
+#else
+    assert(!config.i2c_enable);
+    assert(buses[0].running == (pmuBus == 0));
+#endif
+    if (pmuBus >= 0) {
+        I2cLease power(pmuBus, 200);
+        assert(power);
+    }
+#ifdef PCF85063
+    rtcChecks();
+#endif
+}
+
+void conflict()
+{
+    factorySettings();
+    if (pmuBus == 1) {
+        config.i2c1_sda_pin = 26;
+        config.i2c1_sck_pin = 27;
+    } else if (pmuBus == 0) {
+        config.i2c_sda_pin = 26;
+        config.i2c_sck_pin = 27;
+    } else {
+        config.i2c_sda_pin = 22;
+        config.i2c_sck_pin = 23;
+        config.i2c1_enable = true;
+        config.i2c1_sda_pin = 22;
+        config.i2c1_sck_pin = 23;
+    }
+    initBuses();
+    if (pmuBus >= 0) {
+        assert(buses[pmuBus].begins == 1 && buses[pmuBus].clock == 100000);
+        I2cLease pmu(pmuBus, 200);
+        assert(pmu);
+    }
+#if defined(T_BEAM_S3_BPF) || defined(NAWS4)
+    expectDisplay(false, false);
+#endif
+#ifdef PCF85063
+    rtcChecks();
+#endif
+#ifdef IP5306
+    assert(transfers == 0);
+    assert(!ip5306IsPresent());
+    assert(transfers == 0);
+#endif
+    if (pmuBus < 0 && TEST_CONTROLLERS == 2)
+        assert(buses[1].begins == 0);
+}
+
+void beginFailure()
+{
+    factorySettings();
+    initBuses();
+    const int failedBus = pmuBus == 1 ? 1 : 0;
+    assert(buses[failedBus].begins == 1 && !buses[failedBus].running);
+#if defined(OLED) && !defined(T_BEAM_S3_SUPREME) && !defined(TTGO_T_Beam_V1_2)
+    expectDisplay(true, false);
+#endif
+    buses[failedBus].beginOk = true;
+    assert(recoverI2c(failedBus, 200) == I2cStatus::Ready);
+#if defined(OLED) && !defined(T_BEAM_S3_SUPREME) && !defined(TTGO_T_Beam_V1_2)
+    expectDisplay(true, true);
+#endif
+#ifdef IP5306
+    assert(ip5306IsPresent());
+#endif
+#ifdef PCF85063
+    rtcChecks();
+#endif
+}
+
+void noMutex()
+{
+    factorySettings();
+    initBuses();
+    expectDisplay(false, false);
+    assert(buses[0].begins == 0 && transfers == 0);
+#ifdef IP5306
+    assert(!ip5306IsPresent());
+#endif
+#ifdef PCF85063
+    restoreRtcClock();
+    assert(!pcf85063SaveSystemTime());
+#endif
+    assert(transfers == 0);
+}
+
+void reserved()
+{
+    factorySettings();
+    if (pmuBus == 0) {
+        config.i2c1_enable = true;
+        config.i2c1_sda_pin = 30;
+        config.i2c1_sck_pin = 31;
+        config.pwr_gpio = 30;
+    } else {
+        config.i2c_sda_pin = 30;
+        config.i2c_sck_pin = 31;
+        config.pwr_gpio = 30;
+    }
+#ifdef T_BEAM_S3_1W
+    config.pwr_gpio = -1;
+    config.i2c_sda_pin = 40;
+    config.i2c_sck_pin = 41;
+#endif
+    initBuses();
+    if (pmuBus == 0)
+        assert(!buses[1].running);
+    else {
+        assert(!buses[0].running);
+        expectDisplay(false, false);
+    }
+}
+
+void negative()
+{
+    factorySettings();
+    config.i2c_enable = true;
+    config.i2c_sda_pin = -1;
+    config.i2c_sck_pin = -1;
+    initBuses();
+#ifdef BV5DJ_BOARD
+    expectDisplay(true, true);
+    assert(buses[0].sda == 21 && buses[0].scl == 22);
+#else
+    expectDisplay(false, false);
+    assert(buses[0].running == (pmuBus == 0));
+#endif
+}
+
+void pinClaim()
+{
+    factorySettings();
+    const int pin = config.i2c_sda_pin < 0 ? 21 : config.i2c_sda_pin;
+    pins[pin] = {ESP32_BUS_TYPE_GPIO, -1};
+    initBuses();
+    assert(!buses[0].running);
+#ifdef OLED
+    expectDisplay(true, false);
+#endif
+    pins[pin] = {};
+    assert(recoverI2c(0, 200) == I2cStatus::Ready);
+#ifdef OLED
+    expectDisplay(true, true);
+#endif
+#ifdef IP5306
+    assert(ip5306IsPresent());
+#endif
+}
+
+void radioPins(bool radioEnabled)
+{
+    factorySettings();
+    int controller = pmuBus == 0 ? 1 : 0;
+    if (controller == 1) {
+        config.i2c1_enable = true;
+        config.i2c1_sda_pin = 30;
+        config.i2c1_sck_pin = 31;
+    } else {
+        config.i2c_sda_pin = 30;
+        config.i2c_sck_pin = 31;
+    }
+    config.rf_en = radioEnabled;
+    config.rf_nss_gpio = 30;
+    initBuses();
+    assert(buses[controller].running == !radioEnabled);
+}
+
+#ifdef RF2
+void radio2SpiAlias()
+{
+    factorySettings();
+    config.i2c1_enable = true;
+    config.i2c1_sda_pin = 30;
+    config.i2c1_sck_pin = 31;
+    config.rf_en = false;
+    config.rf1_en = true;
+    config.rf_sclk_gpio = 30;
+    config.rf1_sclk_gpio = 32;
+    initBuses();
+    assert(!buses[1].running);
+}
+#endif
+
+#ifdef T_BEAM_S3_1W
+void oneWRadioPin(int controller, int pin, bool rfEnabled)
+{
+    factorySettings();
+    config.rf_en = rfEnabled;
+    config.pwr_gpio = 40;
+    // The RF-enabled case deliberately moves the mutable pin settings away
+    // from the physical module pins. The disabled case keeps factory pins.
+    config.rf_dio1_gpio = rfEnabled ? 17 : 1;
+    config.rf_reset_gpio = rfEnabled ? 18 : 3;
+    config.rf_mosi_gpio = rfEnabled ? 25 : 11;
+    config.rf_miso_gpio = rfEnabled ? 26 : 12;
+    config.rf_sclk_gpio = rfEnabled ? 27 : 13;
+    config.rf_nss_gpio = rfEnabled ? 28 : 15;
+    config.rf_rx_gpio = rfEnabled ? 29 : 21;
+    config.rf_dio0_gpio = rfEnabled ? 31 : 38;
+    if (controller == 0) {
+        config.i2c_sda_pin = pin;
+        config.i2c_sck_pin = 30;
+    } else {
+        config.i2c1_enable = true;
+        config.i2c1_sda_pin = 30;
+        config.i2c1_sck_pin = pin;
+    }
+    initBuses();
+    assert(!buses[controller].running && buses[controller].begins == 0);
+    expectDisplay(controller == 1, controller == 1);
+}
+#endif
+
+#ifdef TEST_FACTORY_CONFIG
+void factoryProfile(char **argv)
+{
+    defaultConfig();
+    if (std::strcmp(argv[1], "factory_radio_off") == 0) {
+        config.rf_en = false;
+#ifdef RF2
+        config.rf1_en = false;
+#endif
+    }
+#ifdef RF2
+    if (std::strcmp(argv[1], "factory_rf1_only") == 0) {
+        assert(config.rf1_en);
+        config.rf_en = false;
+    }
+#endif
+    const int primarySda = std::atoi(argv[2]);
+    const int primaryScl = std::atoi(argv[3]);
+    const int secondarySda = std::atoi(argv[4]);
+    const int secondaryScl = std::atoi(argv[5]);
+    initBuses();
+
+    assert(buses[0].running == (primarySda >= 0));
+    assert(buses[0].sda == primarySda && buses[0].scl == primaryScl);
+    assert(buses[0].begins == (primarySda >= 0 ? 1U : 0U));
+    if (TEST_CONTROLLERS == 2) {
+        assert(buses[1].running == (secondarySda >= 0));
+        assert(buses[1].sda == secondarySda && buses[1].scl == secondaryScl);
+        assert(buses[1].begins == (secondarySda >= 0 ? 1U : 0U));
+    } else {
+        assert(secondarySda < 0 && secondaryScl < 0);
+    }
+#ifdef OLED
+    expectDisplay(config.oled_enable && primarySda >= 0, config.oled_enable && primarySda >= 0);
+#else
+    expectDisplay(false, false);
+#endif
+    if (pmuBus >= 0)
+        assert(buses[pmuBus].clock == 100000);
+#ifdef IP5306
+    assert(buses[0].registers[IP5306_I2C_ADDRESS][0] & IP5306_SYS_CTL0_BOOST_OUTPUT_EN);
+#endif
+}
+#endif
+
+Result currentResult()
+{
+    ++transfers;
+    if (transfers != failTransfer)
+        return Result::Success;
+    return result;
+}
+} // namespace
+
+TwoWire Wire(0);
+#if TEST_CONTROLLERS == 2
+TwoWire Wire1(1);
+#endif
+
+bool TwoWire::begin(int sda, int scl, uint32_t clockHz)
+{
+    held(controller_);
+    auto &bus = buses[controller_];
+    ++bus.begins;
+    if (!bus.beginOk)
+        return false;
+    bus.running = true;
+    bus.sda = sda;
+    bus.scl = scl;
+    bus.clock = clockHz;
+    pins[sda] = {ESP32_BUS_TYPE_I2C_MASTER_SDA, static_cast<int8_t>(controller_)};
+    pins[scl] = {ESP32_BUS_TYPE_I2C_MASTER_SCL, static_cast<int8_t>(controller_)};
+    return true;
+}
+uint32_t TwoWire::getClock()
+{
+    held(controller_);
+    return buses[controller_].clock;
+}
+uint16_t TwoWire::getTimeOut()
+{
+    held(controller_);
+    return 50;
+}
+
+bool i2cIsInit(uint8_t controller)
+{
+    held(controller);
+    return buses[controller].running;
+}
+
+esp_err_t i2cWrite(uint8_t controller, uint16_t address, const uint8_t *data,
+                   size_t size, uint32_t timeout)
+{
+    held(controller);
+    assert(buses[controller].running && timeout == 50 && size >= 2 && size <= 8);
+    assert(transfers < sizeof(trace) / sizeof(trace[0]));
+    trace[transfers] = {controller, address, data[0], false, size - 1};
+    const auto status = currentResult();
+    if (status != Result::Success)
+        return status == Result::Timeout ? ESP_ERR_TIMEOUT : ESP_FAIL;
+    std::memcpy(buses[controller].registers[address] + data[0], data + 1, size - 1);
+    return ESP_OK;
+}
+esp_err_t i2cWriteReadNonStop(uint8_t controller, uint16_t address,
+                              const uint8_t *data, size_t size,
+                              uint8_t *output, size_t requested,
+                              uint32_t timeout, size_t *count)
+{
+    held(controller);
+    assert(buses[controller].running && timeout == 50 && size == 1 && requested <= 7);
+    assert(transfers < sizeof(trace) / sizeof(trace[0]));
+    trace[transfers] = {controller, address, data[0], true, requested};
+    const auto status = currentResult();
+    if (duringRead) {
+        auto callback = duringRead;
+        duringRead = nullptr;
+        callback();
+        held(controller);
+    }
+    if (status == Result::Nack || status == Result::Timeout)
+        return status == Result::Timeout ? ESP_ERR_TIMEOUT : ESP_FAIL;
+    *count = status == Result::ShortRead ? requested - 1 : requested;
+    std::memcpy(output, buses[controller].registers[address] + data[0], *count);
+    return ESP_OK;
+}
+
+peripheral_bus_type_t perimanGetPinBusType(uint8_t pin) { return pins[pin].type; }
+int8_t perimanGetPinBusNum(uint8_t pin) { return pins[pin].controller; }
+SemaphoreHandle_t xSemaphoreCreateMutexStatic(StaticSemaphore_t *storage)
+{
+    if (failCreate)
+        return nullptr;
+    assert(mutexCreates < TEST_CONTROLLERS);
+    mutexes[mutexCreates++] = storage;
+    return storage;
+}
+BaseType_t xSemaphoreTake(SemaphoreHandle_t mutex, TickType_t wait)
+{
+    assert(mutex);
+    lastWait = wait;
+    if (mutex->holder)
+        return pdFALSE;
+    mutex->holder = task;
+    ++takes;
+    return pdTRUE;
+}
+BaseType_t xSemaphoreGive(SemaphoreHandle_t mutex)
+{
+    assert(mutex && mutex->holder == task);
+    mutex->holder = nullptr;
+    ++gives;
+    return pdTRUE;
+}
+TaskHandle_t xSemaphoreGetMutexHolder(SemaphoreHandle_t mutex) { return mutex->holder; }
+TaskHandle_t xTaskGetCurrentTaskHandle() { return task; }
+void pinMode(int pin, int) { pins[pin] = {ESP32_BUS_TYPE_GPIO, -1}; }
+void digitalWrite(int, int) {}
+void analogReadResolution(int) {}
+void analogSetAttenuation(int) {}
+void setCpuFrequencyMhz(int) {}
+uint32_t millis() { return 0; }
+void testLog(const char *, ...) { clean(); }
+bool getLocalTime(struct tm *out, uint32_t) { clean(); return gmtime_r(&wallClock, out) != nullptr; }
+extern "C" int settimeofday(const timeval *tv, const struct timezone *) noexcept
+{
+    clean();
+    wallClock = tv->tv_sec;
+    return 0;
+}
+extern "C" time_t time(time_t *result) noexcept
+{
+    if (result)
+        *result = wallClock;
+    return wallClock;
+}
+
+#ifdef NAWS4
+bool setupPower() { return approveI2c(pmuBus, true, pmuSda, pmuScl, 100000) == I2cStatus::Ready; }
+#elif defined(T_BEAM_S3_BPF) || defined(T_BEAM_S3_SUPREME) || defined(TTGO_T_Beam_V1_2)
+void setupPower() { approveI2c(pmuBus, true, pmuSda, pmuScl, 100000); }
+#endif
+
+int main(int argc, char **argv)
+{
+    assert(argc >= 2);
+    assert(!fw::board::displayDevice(0x3C).isBound());
+    const char *scenario = argv[1];
+    failCreate = std::strcmp(scenario, "no_mutex") == 0;
+    assert(initializeI2cOwners() != failCreate);
+    if (std::strcmp(scenario, "begin_failure") == 0)
+        buses[pmuBus == 1 ? 1 : 0].beginOk = false;
+    if (std::strcmp(scenario, "pin_claim") == 0 && pmuBus == 0) {
+#if defined(NAWS4) || defined(T_BEAM_S3_BPF)
+        pins[pmuSda] = {ESP32_BUS_TYPE_GPIO, -1};
+#endif
+    }
+    initEarlyHardware();
+    if (std::strcmp(scenario, "normal") == 0) normal();
+    else if (std::strcmp(scenario, "disabled") == 0) disabled();
+    else if (std::strcmp(scenario, "conflict") == 0) conflict();
+    else if (std::strcmp(scenario, "begin_failure") == 0) beginFailure();
+    else if (std::strcmp(scenario, "no_mutex") == 0) noMutex();
+    else if (std::strcmp(scenario, "reserved") == 0) reserved();
+    else if (std::strcmp(scenario, "negative") == 0) negative();
+    else if (std::strcmp(scenario, "pin_claim") == 0) pinClaim();
+    else if (std::strcmp(scenario, "radio_enabled") == 0) radioPins(true);
+    else if (std::strcmp(scenario, "radio_disabled") == 0) radioPins(false);
+#ifdef RF2
+    else if (std::strcmp(scenario, "radio2_spi") == 0) radio2SpiAlias();
+#endif
+#ifdef T_BEAM_S3_1W
+    else if (std::strcmp(scenario, "one_w_radio_pin") == 0) {
+        assert(argc == 5);
+        oneWRadioPin(std::atoi(argv[2]), std::atoi(argv[3]), std::atoi(argv[4]) != 0);
+    }
+#endif
+#ifdef TEST_FACTORY_CONFIG
+    else if (std::strcmp(scenario, "factory") == 0 ||
+             std::strcmp(scenario, "factory_radio_off") == 0 ||
+             std::strcmp(scenario, "factory_rf1_only") == 0) {
+        assert(argc == 6);
+        factoryProfile(argv);
+    }
+#endif
+    else assert(false);
+    clean();
+}

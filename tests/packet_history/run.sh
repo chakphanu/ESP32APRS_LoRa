@@ -45,7 +45,7 @@ detail_symbol = re.search(r'^\s*char sym\[8\];.*?row\("Symbol", sym\);', web, re
 (out / 'web_detail_symbol.inc').write_text(detail_symbol.group() + '\n')
 weather = re.search(r'^([ \t]*)if \(aprs.packettype & T_WX\)\n\1\{\n.*?^\1\}', web, re.M | re.S)
 (out / 'web_weather.inc').write_text(weather.group() + '\n')
-popup_window = popup[popup.index('void dispWindow('):]
+popup_window = popup[popup.index('PopupResult dispWindow('):]
 symbols = re.findall(r'^ +timeHalfSec = millis\(\) \+ disp_delay;\n(.*?)(?=^#ifdef SSD1306_72x40|^ +display.setCursor\(20, 7\);)', popup_window, re.M | re.S)
 assert len(symbols) == 2
 for i, symbol in enumerate(symbols):

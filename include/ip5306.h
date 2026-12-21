@@ -1,5 +1,5 @@
 /*
-  Minimal IP5306 power management IC driver using the Arduino Wire library.
+  Minimal IP5306 power management IC driver using the approved I2C device.
 
   The IP5306 shuts the boost converter down when the load current stays below
   its light-load threshold for a while. SYS_CTL0 bit1 keeps the boost output
@@ -10,8 +10,7 @@
 #ifndef IP5306_H
 #define IP5306_H
 
-#include <Arduino.h>
-#include <Wire.h>
+#include "bus/i2c_device.h"
 
 #define IP5306_I2C_ADDRESS 0x75
 
@@ -26,7 +25,8 @@
 #define IP5306_SYS_CTL0_CHARGER_EN 0x10
 #define IP5306_SYS_CTL0_BOOST_EN 0x20
 
-bool ip5306Begin(TwoWire &wire = Wire);
+// Bind once during boot, before starting any runtime users.
+bool ip5306Begin(fw::bus::I2cDevice device);
 bool ip5306IsPresent();
 bool ip5306ReadRegister(uint8_t reg, uint8_t &value);
 bool ip5306WriteRegister(uint8_t reg, uint8_t value);

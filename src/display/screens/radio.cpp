@@ -5,7 +5,7 @@
 #include "../fonts.h"
 #include "../ui.h"
 
-void radioDisp()
+bool radioDisp()
 {
 
     // uint8 wifi = 0, k = 0, l;
@@ -98,7 +98,7 @@ void radioDisp()
     display.setCursor(126 - x, 53);
     display.print(str);
 #endif
-    display.display();
+    return flushDisplay();
 #elif defined(ST7735_160x80)
     display.fillRect(0, 0, 160, 15, WHITE);
     // display.drawRect(0, 16, 160, 64, WHITE);
@@ -157,7 +157,7 @@ void radioDisp()
     x = str.length() * 6;
     display.setCursor(158 - x, 58);
     display.print(str);
-    display.display();
+    return flushDisplay();
 #endif
 }
 

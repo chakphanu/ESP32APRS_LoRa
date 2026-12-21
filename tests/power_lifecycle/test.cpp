@@ -16,6 +16,7 @@
 #include "app/tasks.h"
 #include "app/power_lifecycle.h"
 #include "app/power_activity.h"
+#include "app/power_activity_internal.h"
 #ifdef POWER_FSM_TEST
 #include "app/power_fsm.h"
 #endif
@@ -23,6 +24,7 @@
 #include "board/power_state.h"
 #include "board/power.h"
 #include "board/pmu.h"
+#include "board/pmu_bus.h"
 #include "config_persistence.h"
 #include "config/standby_delay.h"
 #include "LibAPRSesp.h"
@@ -80,7 +82,8 @@ enum class Event
     SensorPark, SensorResume, Init, UnpoweredSensor,
     PowerOn, PowerOff, Cpu, Pause, PauseDenied, Unpause, WiFiOff,
     Rail, RailAttempt, ControlOn, ControlOff, LightSleep, DeepSleep, RadioSleep, TimerWake, GpioWake,
-    RestoreGuardTry, RestoreGuardAcquire, RestoreGuardRelease, DisplayOn, BoardRailAttempt, SensorInvalidate
+    RestoreGuardTry, RestoreGuardAcquire, RestoreGuardRelease, DisplayOn, BoardRailAttempt, SensorInvalidate,
+    GateClose, GateOpen, GateDenied, PmuLease, PmuRelease, PmuDenied, VerifyBus, VerifySettledBus, RestoreDevices, DisplayRailOff
 };
 struct Entry { Event event; unsigned value; uint32_t at; };
 std::vector<Entry> trace;
@@ -151,7 +154,101 @@ TaskHandle_t taskAPRSHandle, taskNetworkHandle, taskSensorHandle, taskGPSHandle;
 TaskHandle_t taskAPRSPollHandle, taskSerialHandle;
 Worker failedWorker{false};
 bool failSensor = false, failNetwork = false;
-bool pauseAllowed = true, pauseHeld = false;
+bool pauseAllowed = true, pauseHeld = false, shutdownPause = false;
+bool gateAllowed = true, gateHeld = false, gateCommitted = false;
+bool pmuAllowed = true, pmuHeld = false;
+bool pmuOnline = true, boardOffAllowed = true, resumeAllowed = true;
+bool powerControlReady = true;
+void (*onGateClose)() = nullptr;
+
+class TwoWire {};
+TwoWire fakeWire;
+namespace fw::bus {
+I2cPause::I2cPause()
+{
+    assert(!pmuHeld && !readHeld && !restoreGuardHeld);
+    if (!gateAllowed || gateHeld)
+    {
+        status_ = I2cStatus::Busy;
+        record(::Event::GateDenied);
+        return;
+    }
+    status_ = I2cStatus::Ready;
+    rollback_ = gateHeld = true;
+    record(::Event::GateClose);
+    if (onGateClose)
+        onGateClose();
+}
+I2cPause::~I2cPause()
+{
+    if (rollback_)
+    {
+        assert(gateHeld && !gateCommitted && !pmuHeld);
+        gateHeld = false;
+        record(::Event::GateOpen);
+    }
+}
+void I2cPause::commit()
+{
+    assert(gateHeld && rollback_);
+    gateCommitted = true;
+    rollback_ = false;
+}
+bool resumeI2c()
+{
+    assert(gateHeld && gateCommitted && !pmuHeld && !restoreGuardHeld);
+    if (!resumeAllowed)
+        return false;
+    gateCommitted = gateHeld = false;
+    record(::Event::GateOpen);
+    return true;
+}
+I2cLease::I2cLease(int, uint32_t, Access access)
+{
+    assert(!pmuHeld && !restoreGuardHeld && !readHeld);
+    if (!pmuAllowed || (gateHeld && access != Access::Power))
+    {
+        status_ = I2cStatus::Busy;
+        record(::Event::PmuDenied);
+        return;
+    }
+    status_ = I2cStatus::Ready;
+    pmuHeld = true;
+    record(::Event::PmuLease);
+}
+I2cLease::~I2cLease()
+{
+    if (status_ == I2cStatus::Ready)
+    {
+        assert(pmuHeld);
+        pmuHeld = false;
+        record(::Event::PmuRelease);
+    }
+}
+TwoWire *I2cLease::wire() const { return status_ == I2cStatus::Ready ? &fakeWire : nullptr; }
+I2cLease I2cDevice::acquire(uint32_t ms) const
+{
+    return I2cLease(controller_, ms, mapping_ == Mapping::Power
+        ? I2cLease::Access::Power : I2cLease::Access::Ordinary);
+}
+I2cVendorLease::I2cVendorLease(I2cDevice device, uint32_t ms)
+    : lease_(device.acquire(ms)), address_(device.address_) {}
+}
+#if defined(T_BEAM_S3_SUPREME)
+fw::bus::I2cDevice fw::board::pmuDevice() { return fw::bus::I2cDevice::power(1, 0x34); }
+bool fw::board::pmuOnline() { return ::pmuOnline; }
+#elif defined(NAWS4)
+fw::bus::I2cDevice fw::board::pmuDevice() { return fw::bus::I2cDevice::power(0, 0x30); }
+bool fw::board::pmuOnline() { return ::pmuOnline; }
+bool fw::board::powerControlReady() { return ::powerControlReady; }
+#endif
+namespace fw::board {
+void verifyI2cAfterWake() { assert(gateHeld && !pmuHeld && !pauseHeld && !restoreGuardHeld); record(::Event::VerifyBus); }
+void verifyI2cAfterSettle() { assert(gateHeld && !pmuHeld && !restoreGuardHeld); record(::Event::VerifySettledBus); }
+void noteDisplayRailOff() { assert(gateHeld && pmuHeld); record(::Event::DisplayRailOff); }
+void restoreI2cDevices() { assert(!gateHeld && !pmuHeld && !restoreGuardHeld); record(::Event::RestoreDevices); }
+}
+
 bool pendingInet = false;
 int lightResult = 0;
 unsigned cpu = 160;
@@ -193,7 +290,7 @@ void vTaskDelay(unsigned long ticks)
     }
 
     // Execute the production worker's ACK at the simulated safe point.
-    assert(!readHeld && !pauseHeld && !restoreGuardHeld);
+    assert(!readHeld && (!pauseHeld || shutdownPause) && !restoreGuardHeld && !pmuHeld);
     now += ticks;
     if (onParkWait)
     {
@@ -240,9 +337,24 @@ int digitalRead(int)
     return HIGH;
 }
 void msgBox(String) {}
+void requestDisplayPage() { showDisp = true; timeSec = timeHalfSec = millis(); }
 bool fw::settings::editsAvailable() { return true; }
 void fw::settings::service() {}
-void fw::settings::pauseForShutdown() { assert(false); }
+void fw::settings::pauseForShutdown()
+{
+    assert(!pauseHeld && !readHeld && !pmuHeld);
+    pauseHeld = shutdownPause = true;
+    record(Event::Pause);
+    if (onPause)
+        onPause();
+}
+bool fw::settings::resume()
+{
+    assert(pauseHeld && shutdownPause);
+    pauseHeld = shutdownPause = false;
+    record(Event::Unpause);
+    return true;
+}
 
 void pressButton(int reads)
 {
@@ -266,7 +378,7 @@ bool railsReady() { return pwr_status && PMU.rails == 0xff; }
 int xTaskCreatePinnedToCore(void (*fn)(void *), const char *, int stack, void *arg,
                            int priority, TaskHandle_t *out, int core)
 {
-    assert(!restoreGuardHeld);
+    assert(!restoreGuardHeld && !gateHeld && !pmuHeld);
     const bool sensor = fn == taskSensor;
     assert(sensor || fn == taskNetwork);
     assert(!arg && stack == (sensor ? STACK_TASK_SENSOR : STACK_TASK_NETWORK));
@@ -325,7 +437,7 @@ eTaskState eTaskGetState(TaskHandle_t h)
 }
 void sensorInvalidate()
 {
-    assert(!taskSensorHandle || fw::sensor::parked());
+    assert(!gateHeld && !pmuHeld && (!taskSensorHandle || fw::sensor::parked()));
     record(Event::SensorInvalidate);
 }
 
@@ -347,7 +459,7 @@ void servicePower()
 }
 void delay(unsigned long ms)
 {
-    assert(!restoreGuardHeld && !activityLocked);
+    assert(!restoreGuardHeld && !activityLocked && !pmuHeld);
     now += ms;
     if (onDelay)
     {
@@ -369,7 +481,17 @@ unsigned powerControlValue(const PowerControl &control)
 }
 bool RestoreBoardRails(uint8_t &nextRail)
 {
-    assert(!readHeld && !pauseHeld && !restoreGuardHeld);
+    assert(!readHeld && !pauseHeld && !restoreGuardHeld && gateHeld && !pmuHeld);
+#ifdef NAWS4
+    if (!powerControlReady)
+        return false;
+    if (pmuOnline)
+    {
+        const fw::bus::I2cVendorLease lease(fw::board::pmuDevice(), 0);
+        if (!lease)
+            return false;
+    }
+#endif
     if (simulateBoardRails)
     {
         while (nextRail < 5)
@@ -387,7 +509,7 @@ bool RestoreBoardRails(uint8_t &nextRail)
 
 void PowerOnGPIO(const PowerControl &control)
 {
-    assert(!readHeld && restoreGuardHeld && !radioHalBusy && !fifoBusy && !rf2Active);
+    assert(!readHeld && restoreGuardHeld && gateHeld && !pmuHeld && !radioHalBusy && !fifoBusy && !rf2Active);
     pwr_status = true;
     record(Event::ControlOn, powerControlValue(control));
     record(Event::PowerOn);
@@ -400,22 +522,40 @@ void PowerOnDisplay(uint8_t brightness)
 void PowerOff(const PowerControl &control)
 {
     assert(!readHeld);
-    if (config.pwr_mode == MODE_A)
+    if (config.pwr_mode == MODE_A && !shutdownPause)
     {
         assert(taskSensorHandle && fw::sensor::parked());
         if (onSensorPark)
             onSensorPark();
     }
-    if (config.pwr_mode == MODE_B)
+    if (config.pwr_mode == MODE_B && !shutdownPause)
         assert(!taskSensorHandle);
     pwr_status = false;
     record(Event::ControlOff, powerControlValue(control));
     record(Event::PowerOff);
 }
 void PowerOff() { PowerOff({config.pwr_gpio, config.pwr_active}); }
+bool fw::board::tryPowerOff(const PowerControl &control)
+{
+    assert(gateHeld && !pmuHeld && !restoreGuardHeld);
+#ifdef NAWS4
+    if (!::powerControlReady)
+        return false;
+    if (::pmuOnline)
+    {
+        const fw::bus::I2cVendorLease lease(pmuDevice(), 0);
+        if (!lease)
+            return false;
+    }
+#endif
+    if (!boardOffAllowed)
+        return false;
+    PowerOff(control);
+    return true;
+}
 bool txIdle()
 {
-    assert(!activityLocked);
+    assert(!activityLocked && !readHeld && !pmuHeld && !restoreGuardHeld);
     if (onTxIdle)
     {
         const auto hook = onTxIdle;
@@ -447,7 +587,7 @@ RadioRestoreGuard::~RadioRestoreGuard()
 
 bool FakePMU::enableRail(unsigned bit)
 {
-    assert(!restoreGuardHeld);
+    assert(!restoreGuardHeld && gateHeld && pmuHeld);
     record(Event::RailAttempt, bit);
     if (static_cast<int>(bit) == failedRail)
         return false;
@@ -457,6 +597,25 @@ bool FakePMU::enableRail(unsigned bit)
     return true;
 }
 
+bool FakePMU::disableRail(unsigned bit)
+{
+    assert(gateHeld && pmuHeld);
+    if (static_cast<int>(bit) == failedDisable)
+    {
+        if (failedDisableAfterWrite)
+            setRail(bit, false);
+        return false;
+    }
+    setRail(bit, false);
+    return true;
+}
+int FakePMU::readRegister(uint8_t reg) const
+{
+    assert(pmuHeld && reg == XPOWERS_AXP2101_STATUS2);
+    if (statusReadFailed)
+        return -1;
+    return isCharging() ? 0x20 : 0x40;
+}
 void FakePMU::setRail(unsigned bit, bool enabled)
 {
     if (enabled) rails |= 1u << bit;
@@ -503,7 +662,7 @@ void esp_sleep_enable_gpio_wakeup() {}
 int esp_light_sleep_start()
 {
     CHECK_POWER(SleepingB, EnterB, None, Changed, 0);
-    check(pauseHeld, "Settings save pause not held in light sleep");
+    check(pauseHeld && gateHeld && !pmuHeld, "Admission not held in light sleep");
     check(!pwr_status, "Light sleep entered without power off");
     check(live(true) == 0 && live(false) == 0, "Workers still alive during light sleep");
     record(Event::LightSleep);
@@ -514,7 +673,7 @@ int esp_light_sleep_start()
 struct DeepSleep {};
 void esp_deep_sleep_start()
 {
-    check(pauseHeld, "Settings save pause not held in deep sleep");
+    check(pauseHeld && gateHeld && !pmuHeld, "Admission not held in deep sleep");
     record(Event::DeepSleep);
     throw DeepSleep{};
 }
@@ -1322,7 +1481,8 @@ const char *const eventNames[] = {
     "sensor_park", "sensor_resume", "sensor_init", "unpowered_sensor",
     "power_on", "power_off", "cpu_mhz", "pause", "pause_denied", "unpause", "wifi_off",
     "rail_mask", "rail_attempt", "control_on", "control_off", "light_sleep", "deep_sleep", "radio_sleep", "timer_wake", "gpio_wake",
-    "restore_guard_try", "restore_guard_acquire", "restore_guard_release", "display_on", "board_rail_attempt", "sensor_invalidate"
+    "restore_guard_try", "restore_guard_acquire", "restore_guard_release", "display_on", "board_rail_attempt", "sensor_invalidate",
+    "gate_close", "gate_open", "gate_denied", "pmu_lease", "pmu_release", "pmu_denied", "verify_bus", "verify_settled_bus", "restore_devices", "display_rail_off"
 };
 void dumpTrace()
 {
@@ -1332,6 +1492,352 @@ void dumpTrace()
                 now, cpu, pwr_status, fw::power::isPowerSaving(), live(false), live(true),
                 taskSensorHandle && taskSensorHandle->parked, pauseHeld);
 }
+void gateDenied(int mode)
+{
+    begin(mode);
+    gateAllowed = false;
+    servicePower();
+    check(awake() && !gateHeld && !fw::sensor::parked() && !pauseHeld &&
+          !count(Event::PowerOff) && !count(Event::SensorDelete) && !count(Event::NetworkDelete),
+          "Denied I2C gate changed power or leaked a claim");
+    gateAllowed = true;
+    advance();
+    if (mode == MODE_A)
+    {
+        check(gateHeld && !pwr_status, "A did not retain a committed I2C gate");
+        advance();
+    }
+    checkWake(mode);
+    ordered({Event::GateClose, Event::PowerOff, Event::VerifyBus, Event::PowerOn,
+             Event::VerifySettledBus, Event::GateOpen, Event::RestoreDevices, Event::SensorInvalidate, Event::Init});
+    check(!gateHeld && !pmuHeld, "Committed gate leaked after recovery");
+}
+void pmuDenied(int mode, bool afterGate, bool failedRead)
+{
+    begin(mode);
+    if (failedRead)
+        PMU.statusReadFailed = true;
+    else if (afterGate)
+        onGateClose = [] { pmuAllowed = false; };
+    else
+        pmuAllowed = false;
+    servicePower();
+    check(awake() && !gateHeld && !pauseHeld && !fw::sensor::parked() &&
+          !count(Event::PowerOff) && !count(Event::NetworkDelete) && !count(Event::SensorDelete),
+          "PMU lease or register failure admitted sleep");
+}
+
+void gateDeniedC()
+{
+    begin(MODE_C);
+    gateAllowed = false;
+    servicePower();
+    check(awake() && !gateHeld && !pauseHeld && !count(Event::PowerOff) &&
+          !count(Event::DeepSleep), "C cut power or leaked a denied admission");
+}
+
+void pmuBusyWake()
+{
+    begin(MODE_A);
+    servicePower();
+    pmuAllowed = false;
+    advance();
+    CHECK_POWER(RestoreA, RestoreResult, PmuRailFailed, Retry, 1);
+    check(gateHeld && fw::sensor::parked() && !count(Event::SensorResume),
+          "PMU busy during wake released the sensor");
+    pmuAllowed = true;
+    advance(1001);
+    checkWake(MODE_A);
+    check(count(Event::VerifyBus) == 1, "Wake verification repeated");
+}
+
+void cutFailed(int mode, bool boardFailure)
+{
+    begin(mode);
+    if (boardFailure)
+        boardOffAllowed = false;
+    else
+    {
+        PMU.failedDisable = 3;
+        PMU.failedRail = 3;
+    }
+    servicePower();
+    check(!count(Event::LightSleep) && !count(Event::DeepSleep), "Cut failure entered sleep");
+    if (!boardFailure)
+    {
+        check(gateHeld && !count(Event::SensorResume) && !count(Event::SensorCreate),
+              "Partial cut released a worker before rail recovery");
+        PMU.failedRail = -1;
+        advance(1001);
+    }
+    check(awake() && !gateHeld && !pauseHeld && count(Event::VerifyBus) == 1 &&
+          count(Event::RestoreDevices) == 1 && !count(Event::UnpoweredSensor),
+          "Cut failure did not restore a ready system");
+}
+
+void resumeFailed()
+{
+    begin(MODE_B);
+    resumeAllowed = false;
+    servicePower();
+    CHECK_POWER(RestoreB, RestoreResult, I2cResumeFailed, Retry, 1);
+    check(gateHeld && !count(Event::RestoreDevices) && !count(Event::SensorCreate) &&
+          !count(Event::NetworkCreate), "Failed admission resume released hardware consumers");
+    resumeAllowed = true;
+    advance(1001);
+    checkWake(MODE_B);
+    check(count(Event::VerifyBus) == 1 && count(Event::RestoreDevices) == 1, "Resume retry repeated one-time recovery");
+}
+
+void peripheralCallbacks()
+{
+    begin(MODE_A);
+    servicePower();
+    const auto device = fw::bus::I2cDevice::approved(0, 0x3c);
+    {
+        const fw::bus::I2cVendorLease lease(device, 0);
+        check(!lease, "Ordinary device bypassed the parked gate");
+    }
+    onDelay = [] {
+        const fw::bus::I2cVendorLease lease(fw::bus::I2cDevice::approved(0, 0x3c), 0);
+        check(!lease, "Ordinary device acquired the bus during rail settling");
+    };
+    advance();
+    checkWake(MODE_A);
+    const fw::bus::I2cVendorLease lease(device, 0);
+    check(static_cast<bool>(lease), "Ordinary device could not acquire the bus after restore");
+}
+
+void displayDisableFailed()
+{
+    begin(MODE_A);
+    PMU.failedDisable = 1;
+    PMU.failedDisableAfterWrite = true;
+    servicePower();
+    checkWake(MODE_A);
+    check(count(Event::DisplayRailOff) == 1,
+          "An attempted ALDO1 disable did not mark possible display power loss");
+    ordered({Event::DisplayRailOff, Event::VerifyBus, Event::GateOpen, Event::RestoreDevices});
+}
+
+void deepCutFailed()
+{
+    begin(MODE_C);
+    PMU.failedDisable = 3;
+    try { servicePower(); } catch (const DeepSleep &) {}
+    CHECK_POWER(Awake, EnterC, PmuRailFailed, Unchanged, 0);
+    check(count(Event::DeepSleep) == 1 && PMU.rails == (1u << 3) && gateHeld,
+          "Irreversible C did not attempt later rails or retain gate");
+    ordered({Event::RadioSleep, Event::Rail, Event::DeepSleep});
+}
+
+void shutdownActivityAdmission()
+{
+    begin(MODE_A);
+    servicePower();
+    const auto deadline = fw::power::standbyDeadline();
+    check(fw::power::shutdownActivityUnchanged(deadline), "Stable activity was rejected");
+    beforeActivityLock = [] { fw::power::noteStandbyActivity(60000); };
+    check(!fw::power::shutdownActivityUnchanged(deadline),
+          "Activity serialized before the admission check was missed");
+    fw::power::setStandbyDeadline(deadline);
+    beforeActivityLock = [] {
+        fw::power::noteWakeActivity(fw::power::standbyDeadline() - now);
+    };
+    check(!fw::power::shutdownActivityUnchanged(deadline) &&
+          fw::power::standbyDeadline() == deadline && fw::power::activityPending(),
+          "Pending wake with unchanged deadline was missed at admission");
+}
+
+void activityAfterGate(int mode)
+{
+    begin(mode);
+    onGateClose = [] { fw::power::noteStandbyActivity(60000); };
+    servicePower();
+    check(awake() && !gateHeld && !pauseHeld && !count(Event::PowerOff) &&
+          !count(Event::DeepSleep) && !count(Event::SensorDelete) &&
+          !count(Event::NetworkDelete), "Activity after gate closure did not cancel admission");
+}
+
+void lateSettingsEdit(int mode, bool networkClaim)
+{
+    begin(mode);
+    if (networkClaim)
+        onNetworkState = [] { ++config.pwr_gpio; config.pwr_en = false; };
+    else
+        onGateClose = [] {
+            onTxIdle = [] { ++config.pwr_gpio; config.pwr_en = false; };
+        };
+    try { servicePower(); } catch (const DeepSleep &) {}
+    check(awake() && !gateHeld && !pauseHeld && networkIdle && !count(Event::PowerOff) &&
+          !count(Event::NetworkDelete) && !count(Event::SensorDelete) && !count(Event::DeepSleep),
+          "Late settings edit admitted a stale power control");
+    const auto snap = powerSnapshotForTest();
+    check(snap.reason == fw::power::Reason::ConfigChanged && snap.lastOutcome == fw::fsm::Outcome::Rejected,
+          "Late settings change reason was lost");
+}
+
+#ifndef BUOY
+void buttonLateEdit()
+{
+    begin(MODE_A);
+    curTab = 4;
+    onTxIdle = [] { ++config.pwr_gpio; };
+    try { pressButton(201); } catch (const DeepSleep &) {}
+    check(!count(Event::DeepSleep) && !count(Event::PowerOff) && !gateHeld && !pauseHeld &&
+          !fw::sensor::parked(), "Button accepted a GPIO change during the last TX check");
+    CHECK_POWER(Awake, Shutdown, ConfigChanged, Rejected, 0);
+}
+
+void buttonPendingWake(bool duringPause)
+{
+    begin(MODE_A);
+    servicePower();
+    curTab = 4;
+    if (duringPause)
+    {
+        fw::power::noteStandbyActivity();
+        onPause = [] { receiveRadio(); };
+    }
+    else
+        receiveRadio();
+    const auto deadline = fw::power::standbyDeadline();
+    trace.clear();
+    try { pressButton(201); } catch (const DeepSleep &) {}
+    check(fw::power::activityPending() && fw::power::standbyDeadline() == deadline &&
+          !count(Event::DeepSleep) && !count(Event::PowerOff) && gateCommitted && !pauseHeld,
+          "Button shut down despite a pending wake request");
+    CHECK_POWER(ParkedA, Shutdown, Activity, Deferred, 0);
+    advance(1001);
+    checkWake(MODE_A);
+}
+
+void buttonCutFailure(bool parked)
+{
+    begin(MODE_A);
+    if (parked)
+        servicePower();
+    trace.clear();
+    boardOffAllowed = false;
+    curTab = 4;
+    pressButton(201);
+    servicePower();
+    check(awake() && !gateHeld && !pauseHeld && !count(Event::DeepSleep) &&
+          count(Event::VerifyBus) == 1 && count(Event::RestoreDevices) == 1,
+          "Button power failure did not complete a reversible restoration");
+}
+
+void buttonPmuDenied()
+{
+    begin(MODE_A);
+    pmuAllowed = false;
+    curTab = 4;
+    pressButton(201);
+    servicePower();
+    check(awake() && !gateHeld && !pauseHeld && !count(Event::PowerOff) &&
+          !count(Event::DeepSleep), "Button accepted PMU busy");
+}
+
+void buttonShutdown(bool parked, bool denied, bool change)
+{
+    begin(MODE_A);
+    if (parked)
+        servicePower();
+    trace.clear();
+    gateAllowed = !denied;
+    if (change)
+        onPause = [] { ++config.pwr_gpio; };
+    curTab = 4;
+    try { pressButton(201); } catch (const DeepSleep &) {}
+    if (denied || change)
+    {
+        check(!count(Event::DeepSleep) && !count(Event::PowerOff) && !pauseHeld &&
+              gateHeld == parked, "Button failed admission changed power or leaked claims");
+        if (!parked)
+            check(!fw::sensor::parked(), "Button left the sensor parked");
+    }
+    else
+    {
+        check(count(Event::DeepSleep) == 1 && gateHeld && !pwr_status,
+              "Button did not power off with admission closed");
+        check(count(Event::GateClose) == (parked ? 0 : 1), "Button nested an existing park");
+    }
+}
+#endif
+
+#ifdef NAWS4
+enum class NawsReadiness { Online, GpioFallback, Incomplete, Busy };
+
+void nawsAdmission(int mode, bool manual, NawsReadiness readiness)
+{
+    begin(mode);
+    const auto network = taskNetworkHandle;
+    const auto sensor = taskSensorHandle;
+    pmuOnline = readiness == NawsReadiness::Online || readiness == NawsReadiness::Busy;
+    powerControlReady = readiness != NawsReadiness::Incomplete;
+    pmuAllowed = readiness == NawsReadiness::Online;
+    pwr_status = powerControlReady;
+    const bool powered = pwr_status;
+    try
+    {
+        if (manual)
+        {
+            curTab = 4;
+            pressButton(201);
+        }
+        else
+            servicePower();
+    }
+    catch (const DeepSleep &) {}
+
+    if (readiness == NawsReadiness::Incomplete || readiness == NawsReadiness::Busy)
+    {
+        check(pwr_status == powered && !fw::power::isPowerSaving() && !gateHeld && !pauseHeld &&
+              !fw::sensor::parked() && !count(Event::PowerOff) && !count(Event::DeepSleep) &&
+              !count(Event::LightSleep) && !count(Event::NetworkDelete) && !count(Event::SensorDelete) &&
+              network == taskNetworkHandle && sensor == taskSensorHandle,
+              "NAWS4 rejected readiness changed power or lost workers");
+        const auto snap = powerSnapshotForTest();
+        check(snap.reason == fw::power::Reason::PmuUnavailable &&
+              snap.lastOutcome == fw::fsm::Outcome::Deferred, "NAWS4 unavailable reason missing");
+        return;
+    }
+
+    if (manual || mode == MODE_C)
+        check(count(Event::DeepSleep) == 1 && gateCommitted && !pwr_status,
+              "NAWS4 did not enter deep sleep with ready power control");
+    else
+    {
+        if (mode == MODE_A)
+            advance();
+        checkWake(mode);
+    }
+    if (readiness == NawsReadiness::GpioFallback)
+        check(!count(Event::PmuLease) && !count(Event::PmuDenied),
+              "NAWS4 GPIO-only fallback tried to access the unavailable PMU");
+    else
+        check(count(Event::PmuLease) > 0, "NAWS4 online path skipped PMU admission check");
+}
+
+bool nawsCase(const std::string &test)
+{
+    const bool manual = test.find("_button") != std::string::npos;
+    const int mode = test.back() == 'a' ? MODE_A : test.back() == 'c' ? MODE_C : MODE_B;
+    NawsReadiness readiness;
+    if (test.rfind("naws_gpio_", 0) == 0)
+        readiness = NawsReadiness::GpioFallback;
+    else if (test.rfind("naws_online_", 0) == 0)
+        readiness = NawsReadiness::Online;
+    else if (test.rfind("naws_incomplete_", 0) == 0)
+        readiness = NawsReadiness::Incomplete;
+    else if (test.rfind("naws_busy_", 0) == 0)
+        readiness = NawsReadiness::Busy;
+    else
+        return false;
+    nawsAdmission(mode, manual, readiness);
+    return true;
+}
+#endif
 #include "wake_cases.h"
 
 #ifdef POWER_STATUS_TEST
@@ -1352,6 +1858,43 @@ int main(int argc, char **argv)
         else if (test == "tick_claim_a") tickClaimRace(MODE_A);
         else if (test == "tick_claim_b") tickClaimRace(MODE_B);
         else if (test == "normal_a") normal(MODE_A);
+        else if (test == "gate_a") gateDenied(MODE_A);
+        else if (test == "gate_b") gateDenied(MODE_B);
+        else if (test == "gate_c") gateDeniedC();
+        else if (test == "gate_pmu") pmuDenied(MODE_A, false, false);
+        else if (test == "gate_pmu_b") pmuDenied(MODE_B, true, false);
+        else if (test == "gate_pmu_c") pmuDenied(MODE_C, true, false);
+        else if (test == "gate_pmu_read") pmuDenied(MODE_A, false, true);
+        else if (test == "gate_pmu_wake") pmuBusyWake();
+        else if (test == "cut_a") cutFailed(MODE_A, false);
+        else if (test == "cut_b") cutFailed(MODE_B, false);
+        else if (test == "cut_board_a") cutFailed(MODE_A, true);
+        else if (test == "cut_board_b") cutFailed(MODE_B, true);
+        else if (test == "cut_board_c") cutFailed(MODE_C, true);
+        else if (test == "cut_c") deepCutFailed();
+        else if (test == "cut_display") displayDisableFailed();
+        else if (test == "gate_resume") resumeFailed();
+        else if (test == "gate_callbacks") peripheralCallbacks();
+        else if (test == "shutdown_activity") shutdownActivityAdmission();
+        else if (test == "gate_activity_a") activityAfterGate(MODE_A);
+        else if (test == "gate_activity_b") activityAfterGate(MODE_B);
+        else if (test == "gate_activity_c") activityAfterGate(MODE_C);
+        else if (test == "gate_late_config_a") lateSettingsEdit(MODE_A, false);
+        else if (test == "gate_late_config_b") lateSettingsEdit(MODE_B, false);
+        else if (test == "gate_late_config_c") lateSettingsEdit(MODE_C, false);
+        else if (test == "gate_network_config") lateSettingsEdit(MODE_B, true);
+#ifndef BUOY
+        else if (test == "button_shutdown") buttonShutdown(false, false, false);
+        else if (test == "button_gate") buttonShutdown(false, true, false);
+        else if (test == "button_config") buttonShutdown(false, false, true);
+        else if (test == "button_parked") buttonShutdown(true, false, false);
+        else if (test == "button_cut") buttonCutFailure(false);
+        else if (test == "button_cut_parked") buttonCutFailure(true);
+        else if (test == "button_pmu") buttonPmuDenied();
+        else if (test == "button_late_config") buttonLateEdit();
+        else if (test == "button_wake_pending") buttonPendingWake(false);
+        else if (test == "button_wake_pause") buttonPendingWake(true);
+#endif
 #ifdef POWER_STATUS_TEST
         else if (test == "snapshot_interleave") snapshotInterleave();
         else if (test == "snapshot_restore") snapshotRestore();
@@ -1406,6 +1949,13 @@ int main(int argc, char **argv)
         else if (test == "radio_rail_retry") radioGuardRailRetry();
         else if (test == "board_rail_contention") boardRailContention();
         else if (test == "board_rail_failure") boardRailFailure();
+#ifdef NAWS4
+        else if (test.rfind("naws_", 0) == 0)
+        {
+            if (!nawsCase(test))
+                return 2;
+        }
+#endif
         else if (test.rfind("wakecase_", 0) != 0 || !wakeCase(test.substr(9))) return 2;
         if (fullTrace)
             dumpTrace();

@@ -10,16 +10,26 @@
 #include <TinyGPS++.h>
 
 unsigned long disp_delay = 0;
-void dispTxWindow(txDisp txs)
+
+static PopupResult flushPopup()
+{
+    return flushDisplay() ? PopupResult::Rendered : PopupResult::Deferred;
+}
+
+PopupResult dispTxWindow(txDisp txs)
 {
     if (config.tx_display == false)
-        return;
+        return PopupResult::Skipped;
+#ifdef OLED
+    if (!oledInitialized())
+        return PopupResult::Deferred;
+#endif
 
 #ifdef OLED
     display.clearDisplay();
 
     disp_delay = config.dispDelay * 1000;
-    timeHalfSec = millis() + disp_delay;
+    const unsigned long deadline = millis() + disp_delay;
 
 #ifdef SSD1306_72x40
     display.fillRect(0, 0, 72, 9, WHITE);
@@ -135,13 +145,12 @@ void dispTxWindow(txDisp txs)
         y += 9;
     }
 #endif
-    display.display();
 #elif defined(ST7735_160x80)
     display.fillScreen(ST77XX_BLACK);
     display.setTextColor(ST77XX_BLUE);
     ledcWrite(ST7735_LED_K_Pin, config.disp_brightness);
     disp_delay = config.dispDelay * 1000;
-    timeHalfSec = millis() + disp_delay;
+    const unsigned long deadline = millis() + disp_delay;
 
     display.setFont(&FreeSansBold9pt7b);
     display.setCursor(0, 14);
@@ -207,8 +216,11 @@ void dispTxWindow(txDisp txs)
         pch = strtok(NULL, "\n");
         y += 10;
     }
-    display.display();
 #endif
+    const PopupResult result = flushPopup();
+    if (result == PopupResult::Rendered)
+        timeHalfSec = deadline;
+    return result;
 }
 
 const char *directions[] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
@@ -235,10 +247,14 @@ static void drawPopupSymbol(const char *symbol, uint16_t color)
     }
 }
 
-void dispWindow(String line, uint8_t mode, bool filter)
+PopupResult dispWindow(String line, uint8_t mode, bool filter)
 {
     if (config.rx_display == false)
-        return;
+        return PopupResult::Skipped;
+#ifdef OLED
+    if (!oledInitialized())
+        return PopupResult::Deferred;
+#endif
 
     struct pbuf_t aprs;
     bool Monitor = false;
@@ -409,18 +425,15 @@ void dispWindow(String line, uint8_t mode, bool filter)
         else
         {
             log_d("APRS PARSE FAIL!");
-            return;
+            return PopupResult::Skipped;
         }
 
         if (Monitor)
         {
 
 #ifdef OLED
-#ifdef SH1106
-            display.SH1106_command(0xE4);
-#else
-            display.ssd1306_command(0xE4);
-#endif
+            if (!sendOledCommand(0xE4))
+                return PopupResult::Deferred;
             delay(10);
             display.clearDisplay();
 
@@ -536,9 +549,9 @@ void dispWindow(String line, uint8_t mode, bool filter)
                     //     }
                     //     bit <<= 1;
                     // }
-                    display.display();
+                    return flushPopup();
                 }
-                return;
+                return PopupResult::Skipped;
             }
             else if (aprs.packettype & T_STATUS)
             {
@@ -553,8 +566,7 @@ void dispWindow(String line, uint8_t mode, bool filter)
                 // memcpy(&text[0], aprs.comment, aprs.comment_len);
                 display.setTextColor(WHITE);
                 display.print(aprs.comment);
-                display.display();
-                return;
+                return flushPopup();
             }
             else if (aprs.packettype & T_QUERY)
             {
@@ -568,8 +580,7 @@ void dispWindow(String line, uint8_t mode, bool filter)
                 display.setTextColor(WHITE);
                 display.setCursor(2, 10);
                 display.print(aprs.comment);
-                display.display();
-                return;
+                return flushPopup();
             }
             else if (aprs.packettype & T_MESSAGE)
             {
@@ -606,9 +617,9 @@ void dispWindow(String line, uint8_t mode, bool filter)
                     display.setCursor(2, 10);
                     display.print("Msg: ");
                     display.println(text);
-                    display.display();
+                    return flushPopup();
                 }
-                return;
+                return PopupResult::Skipped;
             }
             display.setFont();
             display.drawFastHLine(0, 16, 70, WHITE);
@@ -933,8 +944,7 @@ void dispWindow(String line, uint8_t mode, bool filter)
                 display.setCursor(2, 30);
                 display.setTextColor(WHITE);
                 display.print(line);
-                display.display();
-                return;
+                return flushPopup();
             }
 
             if (aprs.packettype & T_TELEMETRY)
@@ -1011,9 +1021,9 @@ void dispWindow(String line, uint8_t mode, bool filter)
                             }
                         }
                     }
-                    display.display();
+                    return flushPopup();
                 }
-                return;
+                return PopupResult::Skipped;
             }
             else if (aprs.packettype & T_STATUS)
             {
@@ -1029,8 +1039,7 @@ void dispWindow(String line, uint8_t mode, bool filter)
                 // memcpy(&text[0], aprs.comment, aprs.comment_len);
                 display.setTextColor(WHITE);
                 display.print(aprs.comment);
-                display.display();
-                return;
+                return flushPopup();
             }
             else if (aprs.packettype & T_QUERY)
             {
@@ -1045,8 +1054,7 @@ void dispWindow(String line, uint8_t mode, bool filter)
                 display.setTextColor(WHITE);
                 display.setCursor(2, 30);
                 display.print(aprs.comment);
-                display.display();
-                return;
+                return flushPopup();
             }
             else if (aprs.packettype & T_MESSAGE)
             {
@@ -1088,9 +1096,9 @@ void dispWindow(String line, uint8_t mode, bool filter)
                     display.setCursor(2, 40);
                     display.print("Msg: ");
                     display.println(text);
-                    display.display();
+                    return flushPopup();
                 }
-                return;
+                return PopupResult::Skipped;
             }
             display.setFont();
             display.drawFastHLine(0, 16, 128, WHITE);
@@ -1359,7 +1367,7 @@ void dispWindow(String line, uint8_t mode, bool filter)
                 }*/
             }
 #endif
-            display.display();
+            return flushPopup();
 #elif defined(ST7735_160x80)
             display.fillScreen(ST77XX_BLACK);
             ledcWrite(ST7735_LED_K_Pin, config.disp_brightness);
@@ -1407,8 +1415,7 @@ void dispWindow(String line, uint8_t mode, bool filter)
                 display.setCursor(2, 30);
                 display.setTextColor(WHITE);
                 display.print(line);
-                display.display();
-                return;
+                return flushPopup();
             }
 
             if (aprs.packettype & T_TELEMETRY)
@@ -1485,9 +1492,9 @@ void dispWindow(String line, uint8_t mode, bool filter)
                             }
                         }
                     }
-                    display.display();
+                    return flushPopup();
                 }
-                return;
+                return PopupResult::Skipped;
             }
             else if (aprs.packettype & T_STATUS)
             {
@@ -1503,8 +1510,7 @@ void dispWindow(String line, uint8_t mode, bool filter)
                 // memcpy(&text[0], aprs.comment, aprs.comment_len);
                 display.setTextColor(WHITE);
                 display.print(aprs.comment);
-                display.display();
-                return;
+                return flushPopup();
             }
             else if (aprs.packettype & T_QUERY)
             {
@@ -1519,8 +1525,7 @@ void dispWindow(String line, uint8_t mode, bool filter)
                 display.setTextColor(WHITE);
                 display.setCursor(2, 30);
                 display.print(aprs.comment);
-                display.display();
-                return;
+                return flushPopup();
             }
             else if (aprs.packettype & T_MESSAGE)
             {
@@ -1563,9 +1568,9 @@ void dispWindow(String line, uint8_t mode, bool filter)
                     display.setCursor(2, 40);
                     display.print("Msg: ");
                     display.println(text);
-                    display.display();
+                    return flushPopup();
                 }
-                return;
+                return PopupResult::Skipped;
             }
             display.setFont();
             display.drawFastHLine(0, 16, 160, WHITE);
@@ -1890,9 +1895,10 @@ void dispWindow(String line, uint8_t mode, bool filter)
                     display.print(aprs.comment);
                 }*/
             }
-            display.display();
+            return flushPopup();
 #endif
         }
     }
+    return PopupResult::Skipped;
 }
 #endif

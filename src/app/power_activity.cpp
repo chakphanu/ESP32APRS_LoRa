@@ -118,4 +118,10 @@ bool closeWakeA(unsigned long now, bool forced)
     return true;
 }
 
+bool shutdownActivityUnchanged(unsigned long expectedDeadline)
+{
+    const ActivityGuard guard;
+    return deadline == expectedDeadline && wakeInbox != WakeInbox::Pending;
+}
+
 } // namespace fw::power

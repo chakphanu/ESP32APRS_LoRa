@@ -4,7 +4,7 @@
 #include "main.h"
 #include "board/battery.h"
 #include "board/led.h"
-#include "board/pmu.h"
+#include "board/pmu_bus.h"
 #include "board/power.h"
 #include "board/power_state.h"
 #include "config_persistence.h"
@@ -20,8 +20,12 @@ void serviceBattery()
     if (VbatRead)
     {
         VbatRead = false;
-        VBat = (double)PMU.getBattVoltage() / 1000;
-        VBat_Flag=true;
+        uint16_t millivolts;
+        if (fw::board::readPmuBattery(&millivolts, nullptr))
+        {
+            VBat = (double)millivolts / 1000;
+            VBat_Flag=true;
+        }
     }
 #elif defined(HELTEC_HTIT_TRACKER)
     if (VbatRead)

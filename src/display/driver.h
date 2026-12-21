@@ -37,6 +37,14 @@ extern Adafruit_SSD1306 display;
 
 #endif
 
+// Owned by setup and the display loop; the buffer must exist before drawing.
+bool initializeOled(uint8_t rotation);
+bool oledInitialized();
+// A true result means the vendor call ran under an accepted lease. These
+// void vendor transfers do not report whether the panel acknowledged it.
+bool flushDisplay();
+bool sendOledCommand(uint8_t command);
+
 #endif
 
 #if defined(ST7735_160x80) || defined(NV3022B3)
@@ -75,5 +83,11 @@ typedef Adafruit_ST7735 display_t;
 typedef Adafruit_GFX_Buffer<display_t> GFXBuffer_t;
 extern GFXBuffer_t display;
 extern SPIClass TFT_SPI;
+
+inline bool flushDisplay()
+{
+    display.display();
+    return true;
+}
 
 #endif

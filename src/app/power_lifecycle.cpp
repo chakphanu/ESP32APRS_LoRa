@@ -14,6 +14,8 @@
 #include "board/power.h"
 #include "board/power_state.h"
 #include "board/pmu.h"
+#include "board/pmu_bus.h"
+#include "board/i2c_recovery.h"
 #include "board/pmu_pins.h"
 #include "aprs/tx.h"
 #include "aprs/beacon.h"
@@ -172,19 +174,40 @@ void startMissingTasks()
                tasksMissing() ? Reason::CreateFailed : Reason::None);
 }
 
-void disablePmuRails(bool disableGnss)
+bool disablePmuRails(bool disableGnss, bool deepSleep = false)
 {
 #if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
-    PMU.disableDC5();
-    PMU.disableALDO1(); // QMC6310, BME280, OLED
-    PMU.disableBLDO2();
-    PMU.disableALDO2();
-    if (disableGnss)
-        PMU.disableALDO4(); // GNSS
-    PMU.disableBLDO1(); // TF card
-    PMU.disableDC3();
+    const fw::bus::I2cVendorLease lease(fw::board::pmuDevice(), 0);
+    if (!lease)
+        return false;
+    using Pmu = decltype(PMU);
+    static constexpr bool (Pmu::*rails[])() = {
+        &Pmu::disableDC5, &Pmu::disableALDO1, &Pmu::disableALDO3, &Pmu::disableBLDO2,
+        &Pmu::disableALDO2, &Pmu::disableALDO4, &Pmu::disableBLDO1, &Pmu::disableDC3
+    };
+    bool success = true;
+    for (auto rail : rails)
+    {
+        if ((rail == &Pmu::disableALDO3 && !deepSleep) ||
+            (rail == &Pmu::disableALDO4 && !disableGnss))
+            continue;
+        const bool disabled = (PMU.*rail)();
+        // A failed write may still have reached the chip.
+        if (rail == &Pmu::disableALDO1)
+            fw::board::noteDisplayRailOff();
+        if (!disabled)
+        {
+            success = false;
+            // Once radioSleep has run, finish every remaining rail attempt.
+            if (!deepSleep)
+                break;
+        }
+    }
+    return success;
 #else
     (void)disableGnss;
+    (void)deepSleep;
+    return true;
 #endif
 }
 
@@ -196,6 +219,11 @@ bool enablePmuRails()
         &Pmu::enableDC5, &Pmu::enableALDO1, &Pmu::enableALDO3, &Pmu::enableBLDO2,
         &Pmu::enableALDO2, &Pmu::enableALDO4, &Pmu::enableBLDO1, &Pmu::enableDC3
     };
+    if (nextPmuRail == sizeof(rails) / sizeof(rails[0]))
+        return true;
+    const fw::bus::I2cVendorLease lease(fw::board::pmuDevice(), 0);
+    if (!lease)
+        return false;
     while (nextPmuRail < sizeof(rails) / sizeof(rails[0]))
     {
         if (!(PMU.*rails[nextPmuRail])())
@@ -263,6 +291,14 @@ void restorePower(const PowerSettings &current)
         return;
     }
     delay(100);
+    fw::board::verifyI2cAfterSettle();
+    if (!fw::bus::resumeI2c())
+    {
+        lastRetryAttempt = millis();
+        dispatchAt(Event::RestoreResult, lastRetryAttempt, Reason::I2cResumeFailed);
+        return;
+    }
+    fw::board::restoreI2cDevices();
     // Preserve cached samples throughout the parked interval. Invalidate
     // before allowing either the old or a replacement worker to access them.
     sensorInvalidate();
@@ -274,33 +310,64 @@ void restorePower(const PowerSettings &current)
         startMissingTasks();
 }
 
-void beginRestore(Event event, const PowerSettings &current)
+void beginRestore(Event event, const PowerSettings &current, Reason reason = Reason::None)
 {
     if ((event == Event::ForceA || event == Event::WakeCheckA) &&
         !fw::power::closeWakeA(millis(), event == Event::ForceA))
         return;
-    if (dispatch(event) != Outcome::Changed)
+    if (dispatch(event, reason) != Outcome::Changed)
         return;
-    restoreClockPending = true;
+    if (reason != Reason::None)
+        log_e("Power cut failed, restoring rails");
     boardPowered = false;
     nextBoardRail = 0;
     nextPmuRail = 0;
+    fw::board::verifyI2cAfterWake();
     restorePower(current);
 }
 
-void deferWhileCharging()
+Reason checkPmu(bool checkCharging)
 {
 #if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
-    if (PMU.isCharging())
+    bool charging = false;
+    {
+        if (!fw::board::pmuOnline())
+            return Reason::PmuUnavailable;
+        const fw::bus::I2cVendorLease lease(fw::board::pmuDevice(), 0);
+        if (!lease)
+            return Reason::PmuUnavailable;
+        // isCharging() collapses a failed STATUS2 read to false.
+        // Only a valid register value can authorize a power transition.
+        const int status = PMU.readRegister(XPOWERS_AXP2101_STATUS2);
+        if (status < 0)
+            return Reason::PmuUnavailable;
+        charging = checkCharging && (status >> 5) == 0x01;
+    }
+    if (charging)
+    {
         fw::power::noteStandbyActivity();
+        return Reason::Activity;
+    }
+#elif defined(NAWS4)
+    // Only an explicit GPIO-only boot fallback or a prepared PMU can
+    // admit a rail transition.
+    if (!fw::board::powerControlReady())
+        return Reason::PmuUnavailable;
+    if (fw::board::pmuOnline())
+    {
+        const fw::bus::I2cVendorLease lease(fw::board::pmuDevice(), 0);
+        if (!lease)
+            return Reason::PmuUnavailable;
+    }
+    (void)checkCharging;
+#else
+    (void)checkCharging;
 #endif
+    return Reason::None;
 }
 
-Reason revalidatePark(const PowerSettings &expected, uint32_t nextCheck)
+Reason revalidatePowerSettings(const PowerSettings &expected)
 {
-    if (lowBatteryCut())
-        return Reason::BatteryCut;
-    deferWhileCharging();
     PowerSettings current;
     if (!readPowerSettings(current))
         return Reason::SettingsBusy;
@@ -310,8 +377,22 @@ Reason revalidatePark(const PowerSettings &expected, uint32_t nextCheck)
         current.radioWakePin != expected.radioWakePin ||
         current.brightness != expected.brightness)
         return Reason::ConfigChanged;
+    return Reason::None;
+}
+
+Reason revalidatePark(const PowerSettings &expected, uint32_t nextCheck)
+{
+    if (lowBatteryCut())
+        return Reason::BatteryCut;
+    const Reason pmu = checkPmu(true);
+    if (pmu != Reason::None)
+        return pmu;
+    // The TX queue lock can wait. Snapshot settings only after returning it.
     if (!txIdle())
         return Reason::TxBusy;
+    const Reason settings = revalidatePowerSettings(expected);
+    if (settings != Reason::None)
+        return settings;
     // A completed tracker TX may have postponed the next sleep check even
     // when the queue is already empty by the time the worker acknowledges.
     if (timeSleep.load() != nextCheck || !fw::power::standbyDue(millis()))
@@ -321,6 +402,9 @@ Reason revalidatePark(const PowerSettings &expected, uint32_t nextCheck)
 
 Reason enterA(const PowerSettings &settings, fw::sensor::ParkClaim &claim, uint32_t nextCheck)
 {
+    fw::bus::I2cPause pause;
+    if (!pause)
+        return Reason::I2cBusy;
     const Reason reason = revalidatePark(settings, nextCheck);
     if (reason != Reason::None)
         return reason;
@@ -329,11 +413,15 @@ Reason enterA(const PowerSettings &settings, fw::sensor::ParkClaim &claim, uint3
     // From the admission point onward, activity can wake this park.
     dispatch(Event::EnterA);
     claim.commit();
+    pause.commit();
     parkedSettings = settings;
     log_d("System to save mode A %d Sec", settings.sleepSeconds);
-    PowerOff(settings.control);
-    disablePmuRails(false);
+    if (!fw::board::tryPowerOff(settings.control))
+        return Reason::BoardRailFailed;
+    if (!disablePmuRails(false))
+        return Reason::PmuRailFailed;
     setCpuFrequencyMhz(80);
+    restoreClockPending = true;
     delay(100);
     return Reason::None;
 }
@@ -346,9 +434,9 @@ Reason sleepB(const PowerSettings &settings, fw::sensor::ParkClaim &claim,
     if (!pause)
         return Reason::PauseBusy;
     // Pause can wait for a writer. Recheck before stopping either task.
-    const Reason reason = revalidatePark(settings, nextCheck);
-    if (reason != Reason::None)
-        return reason;
+    fw::bus::I2cPause i2cPause;
+    if (!i2cPause)
+        return Reason::I2cBusy;
     if (taskNetworkHandle && !networkIdle.exchange(false))
         return Reason::NetworkBusy;
     // The manual Wi-Fi button owns a suspended task. The idle claim also
@@ -358,21 +446,21 @@ Reason sleepB(const PowerSettings &settings, fw::sensor::ParkClaim &claim,
         networkIdle = true;
         return Reason::ManualSuspend;
     }
-    // Final admission point: activity serialized before this check can
-    // defer B. If the socket claim fails, the deadline and phase stay
-    // intact, including updates that arrived during the attempt.
-    if (timeSleep.load() != nextCheck || !fw::power::standbyDue(millis()))
-    {
-        networkIdle = taskNetworkHandle != nullptr;
-        return Reason::Activity;
-    }
     if (!parkedSensor || taskSensorHandle != parkedSensor || !fw::sensor::parked())
     {
         networkIdle = taskNetworkHandle != nullptr;
         return Reason::SensorBusy;
     }
-    // Only this loop changes the handle and releases the park. Thus the
-    // checked worker cannot leave its safe point while the network stops.
+    // Final admission check follows the network claim and TX wait.
+    // Only this loop changes the handles or releases their safe points.
+    const Reason reason = revalidatePark(settings, nextCheck);
+    if (reason != Reason::None)
+    {
+        networkIdle = taskNetworkHandle != nullptr;
+        return reason;
+    }
+    // A successful socket claim commits the stop. A failed claim preserves
+    // the existing phase and deadline, including newer activity.
     if (!aprsClient.stopNetworkTask(taskNetworkHandle))
     {
         networkIdle = taskNetworkHandle != nullptr;
@@ -384,13 +472,16 @@ Reason sleepB(const PowerSettings &settings, fw::sensor::ParkClaim &claim,
     log_d("System to light sleep Mode B %d Sec", settings.sleepSeconds);
     fw::power::noteStandbyActivity(settings.sleepSeconds * 1000UL);
     claim.commit();
+    i2cPause.commit();
     stopSensorTask(); // The admission check above guarantees deletion of the acknowledged handle.
 
-    PowerOff(settings.control);
+    if (!fw::board::tryPowerOff(settings.control))
+        return Reason::BoardRailFailed;
     WiFi.disconnect(true);
     WiFi.persistent(false);
     WiFi.mode(WIFI_OFF);
     setCpuFrequencyMhz(80);
+    restoreClockPending = true;
 #ifdef __XTENSA__
 #if SOC_PM_SUPPORT_RTC_SLOW_MEM_PD
     esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_SLOW_MEM, ESP_PD_OPTION_ON);
@@ -398,7 +489,8 @@ Reason sleepB(const PowerSettings &settings, fw::sensor::ParkClaim &claim,
     esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
 #endif
 #if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
-    disablePmuRails(true);
+    if (!disablePmuRails(true))
+        return Reason::PmuRailFailed;
     gpio_wakeup_enable((gpio_num_t)PMU_IRQ, GPIO_INTR_LOW_LEVEL);
 #elif defined(__XTENSA__)
     esp_sleep_enable_ext0_wakeup((gpio_num_t)settings.radioWakePin, HIGH);
@@ -417,49 +509,42 @@ Reason sleepB(const PowerSettings &settings, fw::sensor::ParkClaim &claim,
     return Reason::None;
 }
 
-void sleepC(PowerSettings &settings, uint32_t nextCheck)
+Reason sleepC(const PowerSettings &settings, uint32_t nextCheck)
 {
+    fw::sensor::ParkClaim claim;
+    if (taskSensorHandle && !claim)
+        return Reason::SensorBusy;
     const fw::settings::Pause pause;
     if (!pause)
-    {
-        dispatch(Event::EnterC, Reason::PauseBusy);
-        return;
-    }
-    if (!readPowerSettings(settings))
-    {
-        dispatch(Event::EnterC, Reason::SettingsBusy);
-        return;
-    }
-    if (!settings.enabled || settings.mode != MODE_C)
-    {
-        dispatch(Event::EnterC, Reason::ConfigChanged);
-        return;
-    }
+        return Reason::PauseBusy;
+    fw::bus::I2cPause i2cPause;
+    if (!i2cPause)
+        return Reason::I2cBusy;
+    const Reason pmu = checkPmu(false);
+    if (pmu != Reason::None)
+        return pmu;
     if (!txIdle())
-    {
-        dispatch(Event::EnterC, Reason::TxBusy);
-        return;
-    }
+        return Reason::TxBusy;
+    const Reason current = revalidatePowerSettings(settings);
+    if (current != Reason::None)
+        return current;
     if (Sleep_Activate != ACTIVATE_OFF || timeSleep.load() != nextCheck ||
         !fw::power::standbyDue(millis()))
-    {
-        dispatch(Event::EnterC, Reason::Activity);
-        return;
-    }
-    dispatch(Event::EnterC);
+        return Reason::Activity;
+
+    claim.commit();
+    i2cPause.commit();
+    parkedSettings = settings;
     log_d("System to SLEEP Mode %d Sec", settings.sleepSeconds);
-    PowerOff(settings.control);
+    if (!fw::board::tryPowerOff(settings.control))
+        return Reason::BoardRailFailed;
+    dispatch(Event::EnterC);
     radioSleep();
-#if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
-    PMU.disableDC5();
-    PMU.disableALDO1();
-    PMU.disableALDO3();
-    PMU.disableBLDO2();
-    PMU.disableALDO2();
-    PMU.disableALDO4();
-    PMU.disableBLDO1();
-    PMU.disableDC3();
-#endif
+    if (!disablePmuRails(true, true))
+    {
+        log_e("Deep sleep PMU rail operation failed");
+        dispatch(Event::EnterC, Reason::PmuRailFailed);
+    }
     delay(100);
 #ifdef __XTENSA__
     esp_sleep_enable_ext1_wakeup(0x1, ESP_EXT1_WAKEUP_ALL_LOW);
@@ -468,7 +553,76 @@ void sleepC(PowerSettings &settings, uint32_t nextCheck)
 #endif
     esp_sleep_enable_timer_wakeup((uint64_t)settings.sleepSeconds * uS_TO_S_FACTOR);
     esp_deep_sleep_start();
+    return Reason::None;
 }
+
+#ifndef BUOY
+class ShutdownPause
+{
+public:
+    ShutdownPause() { fw::settings::pauseForShutdown(); }
+    ~ShutdownPause() { fw::settings::resume(); }
+    ShutdownPause(const ShutdownPause &) = delete;
+    ShutdownPause &operator=(const ShutdownPause &) = delete;
+};
+
+Reason revalidateShutdown(const PowerSettings &expected, unsigned long deadline, uint32_t nextCheck)
+{
+    const Reason pmu = checkPmu(false);
+    if (pmu != Reason::None)
+        return pmu;
+    if (!txIdle())
+        return Reason::TxBusy;
+    PowerSettings current;
+    if (!readPowerSettings(current))
+        return Reason::SettingsBusy;
+    if (controlChanged(current.control, expected.control) || current.mode != expected.mode ||
+        current.enabled != expected.enabled)
+        return Reason::ConfigChanged;
+    if (timeSleep.load() != nextCheck || !fw::power::shutdownActivityUnchanged(deadline))
+        return Reason::Activity;
+    return Reason::None;
+}
+
+Reason finishShutdown(const PowerSettings &settings)
+{
+    if (!fw::board::tryPowerOff(settings.control))
+        return Reason::BoardRailFailed;
+    dispatch(Event::Shutdown);
+    esp_deep_sleep_start();
+    return Reason::None;
+}
+
+Reason shutdownButton(const PowerSettings &settings, unsigned long deadline, uint32_t nextCheck)
+{
+    // Preserve the button's existing wait for saves before closing admission.
+    const ShutdownPause pause;
+    if (machine.state() == State::ParkedA)
+    {
+        // The same loop already owns the gate and the acknowledged sensor.
+        if (controlChanged(settings.control, parkedSettings.control))
+            return Reason::ConfigChanged;
+        const Reason reason = revalidateShutdown(settings, deadline, nextCheck);
+        if (reason != Reason::None)
+            return reason;
+        return finishShutdown(settings);
+    }
+
+    fw::sensor::ParkClaim claim;
+    if (taskSensorHandle && !claim)
+        return Reason::SensorBusy;
+    fw::bus::I2cPause i2cPause;
+    if (!i2cPause)
+        return Reason::I2cBusy;
+    const Reason reason = revalidateShutdown(settings, deadline, nextCheck);
+    if (reason != Reason::None)
+        return reason;
+    claim.commit();
+    i2cPause.commit();
+    parkedSettings = settings;
+    return finishShutdown(settings);
+}
+#endif
 
 } // namespace
 
@@ -491,6 +645,32 @@ bool fw::power::isPowerSaving()
         return false;
     }
 }
+
+#ifndef BUOY
+bool shutdownFromButton()
+{
+    if (machine.state() != State::Awake && machine.state() != State::Starting &&
+        machine.state() != State::ParkedA)
+        return false;
+    PowerSettings settings;
+    if (!readPowerSettings(settings))
+    {
+        dispatch(Event::Shutdown, Reason::SettingsBusy);
+        fw::power::noteActivity();
+        return false;
+    }
+
+    const Reason reason = shutdownButton(settings, fw::power::standbyDeadline(), timeSleep.load());
+    if (reason == Reason::BoardRailFailed)
+        beginRestore(machine.state() == State::ParkedA ? Event::ForceA : Event::Shutdown, settings, reason);
+    else if (reason != Reason::None)
+    {
+        dispatch(Event::Shutdown, reason);
+        fw::power::noteActivity();
+    }
+    return reason == Reason::None;
+}
+#endif
 
 void servicePowerLifecycle()
 {
@@ -516,7 +696,7 @@ void servicePowerLifecycle()
         if (claimSleepCheck(nextCheck))
         {
             if (read)
-                deferWhileCharging();
+                checkPmu(true);
             if (fw::power::wakeDueA(millis()))
             {
                 if (txIdle())
@@ -577,7 +757,13 @@ void servicePowerLifecycle()
             dispatch(entry, Reason::BatteryCut);
             return;
         }
-        deferWhileCharging();
+        const Reason pmu = checkPmu(true);
+        if (pmu != Reason::None)
+        {
+            if (pmu != Reason::Activity)
+                dispatch(entry, pmu);
+            return;
+        }
         if (!fw::power::standbyDue(millis()))
             return;
         if (!txIdle())
@@ -596,24 +782,28 @@ void servicePowerLifecycle()
         const Reason reason = settings.mode == MODE_A
                                   ? enterA(settings, claim, nextCheck)
                                   : sleepB(settings, claim, sensor, nextCheck);
-        if (reason != Reason::None)
-        {
-            dispatch(entry, reason);
-            return;
-        }
-        if (settings.mode == MODE_B)
+        if (machine.state() == State::SleepingB ||
+            (machine.state() == State::ParkedA && reason != Reason::None))
         {
             PowerSettings current = settings;
             readPowerSettings(current);
-            beginRestore(Event::WakeB, current);
+            beginRestore(settings.mode == MODE_B ? Event::WakeB : Event::ForceA, current, reason);
         }
+        else if (reason != Reason::None)
+            dispatch(entry, reason);
     }
     else if (settings.mode == MODE_C)
     {
         if ((Sleep_Activate == ACTIVATE_OFF) && fw::power::standbyDue(millis()))
         {
             if (txIdle())
-                sleepC(settings, nextCheck);
+            {
+                const Reason reason = sleepC(settings, nextCheck);
+                if (reason == Reason::BoardRailFailed)
+                    beginRestore(Event::EnterC, settings, reason);
+                else if (reason != Reason::None)
+                    dispatch(Event::EnterC, reason);
+            }
             else
                 dispatch(Event::EnterC, Reason::TxBusy);
         }

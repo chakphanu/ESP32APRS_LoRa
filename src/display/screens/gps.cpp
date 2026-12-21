@@ -9,7 +9,7 @@
 #include "../fonts.h"
 #include "../ui.h"
 
-void gpsDisp()
+bool gpsDisp()
 {
     int x;
     String str;
@@ -164,7 +164,7 @@ void gpsDisp()
         display.setFont();
     }
 #endif
-    display.display();
+    return flushDisplay();
 #elif defined(ST7735_160x80)
     if (gps_mode == 0)
     {
@@ -267,7 +267,7 @@ void gpsDisp()
         display.drawLine(70, 29, 159, 29, WHITE);
         display.setFont();
     }
-    display.display();
+    return flushDisplay();
 #endif
 }
 

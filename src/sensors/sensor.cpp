@@ -13,7 +13,8 @@
 #include "config.h"
 #include "config_persistence.h"
 #include "inputs.h"
-#include "board/i2c.h"
+#include "i2c_binding.h"
+#include <new>
 #include "board/power_state.h"
 #include <Arduino.h>
 #include <Wire.h>
@@ -185,25 +186,27 @@ static bool bindModbus(const SensorInputs &inputs, uint8_t slave)
     return true;
 }
 
-static inline bool i2c0_lock()  { return i2c0_mutex && xSemaphoreTake(i2c0_mutex, pdMS_TO_TICKS(500)) == pdTRUE; }
-static inline void i2c0_unlock(){ if (i2c0_mutex) xSemaphoreGive(i2c0_mutex); }
-static inline bool i2c1_lock()  { return i2c1_mutex && xSemaphoreTake(i2c1_mutex, pdMS_TO_TICKS(500)) == pdTRUE; }
-static inline void i2c1_unlock(){ if (i2c1_mutex) xSemaphoreGive(i2c1_mutex); }
 extern RTC_DATA_ATTR bool pwr_status;
 #ifdef TTGO_T_Beam_S3_SUPREME_V3
-#include <XPowersLib.h>
-extern XPowersAXP2101 PMU;
+#include "board/pmu_bus.h"
 #endif
 
-Adafruit_BME280 *bme=NULL;    // I2C
-Adafruit_BMP280 *bmp280=NULL; // I2C
-Adafruit_Si7021 *Si7021=NULL;
-Adafruit_CCS811 *ccs=NULL;
-Adafruit_INA219 *ina219=NULL;
-SHTSensor *sht=NULL; // Supported sensors:SHTC1, SHTC3, SHTW1, SHTW2, SHT3x-DIS (I2C), SHT2x, SHT85, SHT3x-ARP, SHT4x
-MCP342x *mcp342x=NULL; // Supported MCP3421, MCP3422, MCP3424, MCP3425, MCP3426, MCP3427
-Adafruit_ADS1115 *ads=NULL;  /* Use this for the 16-bit version */
-Adafruit_AHTX0 *aht=NULL;    // I2C
+static Adafruit_BME280 *bme=NULL;    // I2C
+static Adafruit_BMP280 *bmp280=NULL; // I2C
+static Adafruit_Si7021 *Si7021=NULL;
+static Adafruit_CCS811 *ccs=NULL;
+static Adafruit_INA219 *ina219=NULL;
+static SHTSensor *sht=NULL; // Supported sensors:SHTC1, SHTC3, SHTW1, SHTW2, SHT3x-DIS (I2C), SHT2x, SHT85, SHT3x-ARP, SHT4x
+static MCP342x *mcp342x=NULL; // Supported MCP3421, MCP3422, MCP3424, MCP3425, MCP3426, MCP3427
+static Adafruit_ADS1115 *ads=NULL;  /* Use this for the 16-bit version */
+static Adafruit_AHTX0 *aht=NULL;    // I2C
+using fw::sensor::I2cDriver;
+using fw::sensor::I2cSensorSource;
+using fw::sensor::I2cSensorBinding;
+using fw::bus::I2cVendorLease;
+static I2cSensorBinding i2cBindings[static_cast<size_t>(I2cDriver::Count)];
+static constexpr uint32_t sensorI2cTimeoutMs = 500;
+
 //OneWire *oneWire=NULL;
 //DallasTemperature *ds1820;
 
@@ -523,7 +526,9 @@ static bool getBAT(const SensorInputs &inputs, uint8_t port)
         {
             if (inputs.sensor[i].port == port){
 #ifdef TTGO_T_Beam_S3_SUPREME_V3
-            VBat = (double)PMU.getBattVoltage() / 1000;
+            uint16_t millivolts;
+            if (!fw::board::readPmuBattery(&millivolts, nullptr)) return false;
+            VBat = (double)millivolts / 1000;
             sensorUpdate(inputs, i, VBat);
 #elif defined(HELTEC_HTIT_TRACKER)
             analogReadResolution(12);
@@ -562,7 +567,9 @@ static bool getBAT(const SensorInputs &inputs, uint8_t port)
         else if (inputs.sensor[i].type == SENSOR_BAT_PERCENT)
         {
 #ifdef TTGO_T_Beam_S3_SUPREME_V3
-            sensorUpdate(inputs, i, (double)PMU.getBatteryPercent());
+            int percent;
+            if (!fw::board::readPmuBattery(nullptr, &percent)) return false;
+            sensorUpdate(inputs, i, (double)percent);
 #endif
         }
     }
@@ -663,7 +670,7 @@ static bool getADC(const SensorInputs &inputs, uint8_t pin)
     return true;
 }
 
-static bool getBME_I2C(const SensorInputs &inputs, Adafruit_BME280 &node, uint8_t port)
+static bool getBME_I2C(const SensorInputs &inputs, Adafruit_BME280 &node, uint8_t port, uint8_t address)
 {
     bool result;
     node.setSampling(Adafruit_BME280::MODE_FORCED,
@@ -676,7 +683,7 @@ static bool getBME_I2C(const SensorInputs &inputs, Adafruit_BME280 &node, uint8_
     {
         for (int i = 0; i < SENSOR_NUMBER; i++)
         {
-            if(!inputs.sensor[i].enable) continue;
+            if(!inputs.sensor[i].enable || inputs.sensor[i].address != address) continue;
             if (inputs.sensor[i].type == SENSOR_TEMPERATURE && inputs.sensor[i].port == port)
             {
                 sensorUpdate(inputs, i, node.readTemperature()); // Temperature
@@ -729,7 +736,7 @@ static bool getBME_I2C(const SensorInputs &inputs, Adafruit_BME280 &node, uint8_
 //     return false;
 // }
 
-static bool getBMP_I2C(const SensorInputs &inputs, Adafruit_BMP280 &node, uint8_t port)
+static bool getBMP_I2C(const SensorInputs &inputs, Adafruit_BMP280 &node, uint8_t port, uint8_t address)
 {
     bool dataUpdated = false;
 
@@ -775,7 +782,7 @@ static bool getBMP_I2C(const SensorInputs &inputs, Adafruit_BMP280 &node, uint8_
     // ✅ Update all enabled sensors for this port
     for (int i = 0; i < SENSOR_NUMBER; i++)
     {
-        if(!inputs.sensor[i].enable) continue;
+        if(!inputs.sensor[i].enable || inputs.sensor[i].address != address) continue;
 
         if (inputs.sensor[i].type == SENSOR_TEMPERATURE && inputs.sensor[i].port == port)
         {
@@ -836,7 +843,7 @@ static bool getSHT_I2C(const SensorInputs &inputs, SHTSensor &node, uint8_t port
 static bool getAHT20_I2C(const SensorInputs &inputs, Adafruit_AHTX0 &node, uint8_t port)
 {
      sensors_event_t humidity, temp;
-     node.getEvent(&humidity, &temp);// populate temp and humidity objects with fresh data
+     if (!node.getEvent(&humidity, &temp)) return false;
     for (int i = 0; i < SENSOR_NUMBER; i++)
     {
         if(!inputs.sensor[i].enable) continue;
@@ -906,13 +913,13 @@ static bool getADS1115_I2C(const SensorInputs &inputs, Adafruit_ADS1115 &node, i
     return false;
 }
 
-static bool getCCS_I2C(const SensorInputs &inputs, Adafruit_CCS811 &node, uint8_t port)
+static bool getCCS_I2C(const SensorInputs &inputs, Adafruit_CCS811 &node, uint8_t port, uint8_t address)
 {
     if (!node.readData())
     {
         for (int i = 0; i < SENSOR_NUMBER; i++)
         {
-            if(!inputs.sensor[i].enable) continue;
+            if(!inputs.sensor[i].enable || inputs.sensor[i].address != address) continue;
             if (inputs.sensor[i].type == SENSOR_CO2 && inputs.sensor[i].port == port)
             {
                 sensorUpdate(inputs, i, (double)node.geteCO2()); // Co2
@@ -1251,6 +1258,207 @@ static bool getModbus32Bit(const SensorInputs &inputs, ModbusMaster &node, int i
     return false;
 }
 
+static void initializeSht(const SensorInputs &inputs, I2cSensorSource source,
+                          I2cSensorBinding &binding)
+{
+    // Match arduino-sht's AUTO_DETECT_SENSORS order. Each explicit type fixes
+    // the library's actual address, so the lease describes every probe.
+    static constexpr struct {
+        SHTSensor::SHTSensorType type;
+        uint8_t address;
+    } candidates[] = {
+        {SHTSensor::SHT4X, 0x44},
+        {SHTSensor::SHT2X, 0x40},
+        {SHTSensor::SHT3X, 0x44},
+        {SHTSensor::SHT3X_ALT, 0x45},
+        {SHTSensor::SHTC1, 0x70}
+    };
+    for (const auto &candidate : candidates) {
+        source.address = candidate.address;
+        // The autodetect library waits before each probe. Do not hold a
+        // controller lock while settling.
+        delay(40);
+        I2cVendorLease lease(source.device(inputs), sensorI2cTimeoutMs);
+        if (!lease) {
+            // Discovery did not complete. Leave the slot free for an explicit
+            // initialization retry instead of retaining a partial binding.
+            delete sht;
+            sht = nullptr;
+            binding = {};
+            return;
+        }
+        if (!sht) {
+            sht = new (std::nothrow) SHTSensor(candidate.type);
+            if (!sht)
+                return;
+        }
+        binding.bind(source);
+        sht->mSensorType = candidate.type;
+        if (sht->init(*lease.wire())) {
+            // AUTO_DETECT also confirms the selected type with a second read.
+            binding.ready = sht->readSample();
+            return;
+        }
+    }
+}
+
+static void initializeMcp(const SensorInputs &inputs, I2cSensorSource source,
+                          I2cSensorBinding &binding)
+{
+    // MCP342x uses the global Wire controller internally, including reset.
+    {
+        I2cVendorLease lease(source.device(inputs), sensorI2cTimeoutMs);
+        if (!lease || lease.wire() != &Wire)
+            return;
+        MCP342x::generalCallReset();
+    }
+    delay(1); // MCP342x needs 300 us to settle.
+    I2cVendorLease lease(source.device(inputs), sensorI2cTimeoutMs);
+    if (!lease || lease.wire() != &Wire)
+        return;
+    mcp342x = new (std::nothrow) MCP342x(lease.address());
+    if (!mcp342x)
+        return;
+    binding.bind(source);
+    auto *wire = lease.wire();
+    const auto received = wire->requestFrom(lease.address(), static_cast<uint8_t>(1));
+    const bool validByte = wire->available() > 0 && wire->read() >= 0;
+    while (wire->available())
+        wire->read();
+    binding.ready = received == 1 && validByte;
+}
+
+static void initializeI2cSensor(const SensorInputs &inputs, int row)
+{
+    const auto source = fw::sensor::i2cSensorSource(inputs.sensor[row]);
+    if (source.driver == I2cDriver::Count || source.controller >= SOC_I2C_NUM)
+        return;
+    if (!(source.controller == 0 ? inputs.i2c_enable : inputs.i2c1_enable))
+        return;
+    auto &binding = i2cBindings[static_cast<size_t>(source.driver)];
+    if (binding.occupied())
+        return;
+    if (source.driver == I2cDriver::Sht) {
+        initializeSht(inputs, source, binding);
+        return;
+    }
+    if (source.driver == I2cDriver::Mcp) {
+        initializeMcp(inputs, source, binding);
+        return;
+    }
+    I2cVendorLease lease(source.device(inputs), sensorI2cTimeoutMs);
+    if (!lease)
+        return;
+    switch (source.driver) {
+    case I2cDriver::Bme:
+        bme = new (std::nothrow) Adafruit_BME280();
+        if (!bme) return;
+        binding.bind(source);
+        binding.ready = bme->begin(lease.address(), lease.wire());
+        break;
+    case I2cDriver::Bmp:
+        bmp280 = new (std::nothrow) Adafruit_BMP280(lease.wire());
+        if (!bmp280) return;
+        binding.bind(source);
+        binding.ready = bmp280->begin(lease.address());
+        break;
+    case I2cDriver::Si:
+        Si7021 = new (std::nothrow) Adafruit_Si7021(lease.wire());
+        if (!Si7021) return;
+        binding.bind(source);
+        binding.ready = Si7021->begin();
+        break;
+    case I2cDriver::Ccs:
+        ccs = new (std::nothrow) Adafruit_CCS811();
+        if (!ccs) return;
+        binding.bind(source);
+        binding.ready = ccs->begin(lease.address(), lease.wire());
+        if (binding.ready)
+            ccs->setTempOffset(0);
+        break;
+    case I2cDriver::Ina:
+        ina219 = new (std::nothrow) Adafruit_INA219();
+        if (!ina219) return;
+        binding.bind(source);
+        binding.ready = ina219->begin(lease.wire());
+        if (binding.ready)
+            ina219->setCalibration_32V_2A();
+        break;
+    case I2cDriver::Aht:
+        aht = new (std::nothrow) Adafruit_AHTX0();
+        if (!aht) return;
+        binding.bind(source);
+        binding.ready = aht->begin(lease.wire());
+        break;
+    case I2cDriver::Ads:
+        ads = new (std::nothrow) Adafruit_ADS1115();
+        if (!ads) return;
+        binding.bind(source);
+        binding.ready = ads->begin(lease.address(), lease.wire());
+        ads->setGain(source.controller == 0 ? GAIN_TWO : GAIN_ONE);
+        break;
+    default:
+        return;
+    }
+    if (!binding.ready)
+        log_d("Could not initialize I2C sensor on controller %d at 0x%02x",
+              source.controller, source.address);
+}
+
+static bool readI2cSensor(const SensorInputs &inputs, int row)
+{
+    auto source = fw::sensor::i2cSensorSource(inputs.sensor[row]);
+    if (source.driver == I2cDriver::Count || source.controller >= SOC_I2C_NUM)
+        return false;
+    auto &binding = i2cBindings[static_cast<size_t>(source.driver)];
+    if (!binding.occupied())
+        return false;
+    if (source.driver == I2cDriver::Sht)
+        source.address = binding.address;
+    if (!binding.matches(source))
+        return false;
+    // CCS811 and INA219 have existing reinitialization paths. They may
+    // recover their original binding but must not publish an unready sample.
+    if (!binding.ready && source.driver != I2cDriver::Ccs && source.driver != I2cDriver::Ina)
+        return false;
+    I2cVendorLease lease(source.device(inputs), sensorI2cTimeoutMs);
+    if (!lease)
+        return false;
+    const uint8_t port = inputs.sensor[row].port;
+    switch (source.driver) {
+    case I2cDriver::Bme:
+        return getBME_I2C(inputs, *bme, port, lease.address());
+    case I2cDriver::Bmp:
+        return getBMP_I2C(inputs, *bmp280, port, lease.address());
+    case I2cDriver::Si:
+        return getSI7021_I2C(inputs, *Si7021, port);
+    case I2cDriver::Ccs:
+        if (binding.ready && ccs->available())
+            return getCCS_I2C(inputs, *ccs, port, lease.address());
+        if (source.controller == 0 && ccs->checkError()) {
+            binding.ready = ccs->begin(lease.address(), lease.wire());
+            log_d("CCS811 Restart boot");
+        }
+        return false;
+    case I2cDriver::Ina:
+        if (binding.ready && ina219->success())
+            return getINA219_I2C(inputs, *ina219, port);
+        binding.ready = ina219->begin(lease.wire());
+        log_d("INA219 Restart boot");
+        return false;
+    case I2cDriver::Sht:
+        return getSHT_I2C(inputs, *sht, port);
+    case I2cDriver::Aht:
+        return getAHT20_I2C(inputs, *aht, port);
+    case I2cDriver::Mcp:
+        return lease.wire() == &Wire && getMCP342x_I2C(inputs, *mcp342x, row);
+    case I2cDriver::Ads:
+        return getADS1115_I2C(inputs, *ads, row);
+    default:
+        return false;
+    }
+}
+
 static bool getSensor(const SensorInputs &inputs, int cfgIdx)
 {
     bool status;
@@ -1293,111 +1501,15 @@ static bool getSensor(const SensorInputs &inputs, int cfgIdx)
         if (getModbus32Bit(inputs, modbus,cfgIdx))
             return true;
         break;
-    case PORT_BME280_I2C0:
-        if (inputs.i2c_enable && i2c0_lock())
-        {
-            bool r = bme != NULL && getBME_I2C(inputs, *bme, PORT_BME280_I2C0);
-            i2c0_unlock();
-            if (r) return true;
-        }
-        break;
-    case PORT_BME280_I2C1:
-        if (inputs.i2c1_enable && i2c1_lock())
-        {
-            bool r = bme != NULL && getBME_I2C(inputs, *bme, PORT_BME280_I2C1);
-            i2c1_unlock();
-            if (r) return true;
-        }
-        break;
-    case PORT_BMP280_I2C0:
-        if (inputs.i2c_enable && i2c0_lock())
-        {
-            bool r = bmp280 != NULL && getBMP_I2C(inputs, *bmp280, port);
-            i2c0_unlock();
-            if (r) return true;
-        }
-        break;
-    case PORT_BMP280_I2C1:
-        if (inputs.i2c1_enable && i2c1_lock())
-        {
-            bool r = bmp280 != NULL && getBMP_I2C(inputs, *bmp280, port);
-            i2c1_unlock();
-            if (r) return true;
-        }
-        break;
-    case PORT_SI7021_I2C0:
-        if (inputs.i2c_enable && i2c0_lock())
-        {
-            bool r = Si7021 != NULL && getSI7021_I2C(inputs, *Si7021, port);
-            i2c0_unlock();
-            if (r) return true;
-        }
-        break;
-    case PORT_SI7021_I2C1:
-        if (inputs.i2c1_enable && i2c1_lock())
-        {
-            bool r = Si7021 != NULL && getSI7021_I2C(inputs, *Si7021, port);
-            i2c1_unlock();
-            if (r) return true;
-        }
-        break;
-    case PORT_CCS811_I2C0:
-        if (inputs.i2c_enable && ccs != NULL && i2c0_lock())
-        {
-            bool r = false;
-            if (ccs->available())
-            {
-                r = getCCS_I2C(inputs, *ccs, port);
-            }
-            else if (ccs->checkError())
-            {
-                ccs->begin(inputs.sensor[cfgIdx].address, &Wire);
-                log_d("CCS811 Restart boot");
-            }
-            i2c0_unlock();
-            if (r) return true;
-        }
-        break;
-    case PORT_CCS811_I2C1:
-        if (inputs.i2c1_enable && ccs != NULL && i2c1_lock())
-        {
-            bool r = ccs->available() && getCCS_I2C(inputs, *ccs, port);
-            i2c1_unlock();
-            if (r) return true;
-        }
-        break;
-        case PORT_INA219_I2C0:
-        if (inputs.i2c_enable && ina219 != NULL && i2c0_lock())
-        {
-            bool r = false;
-            if (ina219->success())
-                r = getINA219_I2C(inputs, *ina219, port);
-            else
-            {
-                ina219->begin(&Wire);
-                log_d("INA219 Restart boot");
-            }
-            i2c0_unlock();
-            if (r) return true;
-        }
-        break;
-        #if SOC_I2C_NUM > 1
-        case PORT_INA219_I2C1:
-        if (inputs.i2c1_enable && ina219 != NULL && i2c1_lock())
-        {
-            bool r = false;
-            if (ina219->success())
-                r = getINA219_I2C(inputs, *ina219, port);
-            else
-            {
-                ina219->begin(&Wire1);
-                log_d("INA219 Restart boot");
-            }
-            i2c1_unlock();
-            if (r) return true;
-        }
-        break;
-        #endif     
+    case PORT_BME280_I2C0: case PORT_BME280_I2C1:
+    case PORT_BMP280_I2C0: case PORT_BMP280_I2C1:
+    case PORT_SI7021_I2C0: case PORT_SI7021_I2C1:
+    case PORT_CCS811_I2C0: case PORT_CCS811_I2C1:
+    case PORT_INA219_I2C0: case PORT_INA219_I2C1:
+    case PORT_SHT_I2C0: case PORT_SHT_I2C1:
+    case PORT_AHT20_I2C0: case PORT_AHT20_I2C1:
+    case PORT_MCP342x_I2C0: case PORT_ADS1115_I2C0:
+        return readI2cSensor(inputs, cfgIdx);
     case PORT_SAT_NUM:
         if (inputs.gnss_enable)
         {
@@ -1420,73 +1532,8 @@ static bool getSensor(const SensorInputs &inputs, int cfgIdx)
             log_d("Not enable GNSS");
         }
         break;
-    case PORT_SHT_I2C0:
-        if (inputs.i2c_enable && i2c0_lock())
-        {
-            bool r = sht != NULL && getSHT_I2C(inputs, *sht, port);
-            i2c0_unlock();
-            if (r) return true;
-        }
-        break;
-        #if SOC_I2C_NUM > 1
-    case PORT_SHT_I2C1:
-        if (inputs.i2c1_enable && i2c1_lock())
-        {
-            bool r = sht != NULL && getSHT_I2C(inputs, *sht, port);
-            i2c1_unlock();
-            if (r) return true;
-        }
-        break;
-        #endif
-    case PORT_AHT20_I2C0:
-        if (inputs.i2c_enable && i2c0_lock())
-        {
-            bool r = aht != NULL && getAHT20_I2C(inputs, *aht, port);
-            i2c0_unlock();
-            if (r) return true;
-        }
-        break;
-        #if SOC_I2C_NUM > 1
-    case PORT_AHT20_I2C1:
-        if (inputs.i2c1_enable && i2c1_lock())
-        {
-            bool r = aht != NULL && getAHT20_I2C(inputs, *aht, port);
-            i2c1_unlock();
-            if (r) return true;
-        }
-        break;
-        #endif 
-    case PORT_MCP342x_I2C0:
-        if (inputs.i2c_enable && i2c0_lock())
-        {
-            bool r = mcp342x != NULL && getMCP342x_I2C(inputs, *mcp342x, cfgIdx);
-            i2c0_unlock();
-            if (r) return true;
-        }
-        break;
-
-    case PORT_ADS1115_I2C0:
-        if (inputs.i2c_enable && i2c0_lock())
-        {
-            bool r = ads != NULL && getADS1115_I2C(inputs, *ads, cfgIdx);
-            i2c0_unlock();
-            if (r) return true;
-        }
-        break;
-
-        // #if SOC_I2C_NUM > 1
-        // case PORT_MCP342x_I2C1:
-        // if (inputs.i2c1_enable)
-        // {
-
-        //     if (getMCP342x_I2C(inputs, *mcp342x, port))
-        //         return true;
-        // }
-        // break;  
-        // #endif
     case PORT_BATTERY:
-        getBAT(inputs, port);
-        return true;
+        return getBAT(inputs, port);
         break;
     case PORT_CPU_TEMP:
         getCPU_TEMP(inputs, port);
@@ -1622,274 +1669,16 @@ static bool sensorInit(const SensorInputs &inputs, bool resetAll, SensorInitProg
             pinMode(inputs.sensor[i].address, INPUT);
             attachInterrupt(inputs.sensor[i].address, pulse_ch1, RISING);
             break;
-        case PORT_BME280_I2C0:
-            if (inputs.i2c_enable && i2c0_lock())
-            {
-                if (bme == NULL) {
-                    bme = new Adafruit_BME280();
-                    if (!bme->begin(inputs.sensor[i].address, &Wire)) // 0x76=118,0x77=119
-                    {
-                        log_d("Could not find a valid BME280 sensor, check wiring, address, sensor ID!");
-                        log_d("SensorID was: 0x%0X", bme->sensorID());
-                        log_d("ID of 0xFF probably means a bad address, a BMP 180 or BMP 085");
-                        log_d("ID of 0x56-0x58 represents a BMP 280,");
-                        log_d("ID of 0x60 represents a BME 280.");
-                        log_d("ID of 0x61 represents a BME 680.");
-                    }
-                }
-                i2c0_unlock();
-            }
+        case PORT_BME280_I2C0: case PORT_BME280_I2C1:
+        case PORT_BMP280_I2C0: case PORT_BMP280_I2C1:
+        case PORT_SI7021_I2C0: case PORT_SI7021_I2C1:
+        case PORT_CCS811_I2C0: case PORT_CCS811_I2C1:
+        case PORT_INA219_I2C0: case PORT_INA219_I2C1:
+        case PORT_SHT_I2C0: case PORT_SHT_I2C1:
+        case PORT_AHT20_I2C0: case PORT_AHT20_I2C1:
+        case PORT_MCP342x_I2C0: case PORT_ADS1115_I2C0: case PORT_ADS1115_I2C1:
+            initializeI2cSensor(inputs, i);
             break;
-            #if SOC_I2C_NUM > 1
-        case PORT_BME280_I2C1:
-            if (inputs.i2c1_enable && i2c1_lock())
-            {
-                if (bme == NULL) {
-                    bme = new Adafruit_BME280();
-                    if (!bme->begin(inputs.sensor[i].address, &Wire1))
-                    {
-                        log_d("Could not find a valid BME280 sensor, check wiring, address, sensor ID!");
-                        log_d("SensorID was: 0x%0X", bme->sensorID());
-                        log_d("ID of 0xFF probably means a bad address, a BMP 180 or BMP 085");
-                        log_d("ID of 0x56-0x58 represents a BMP 280,");
-                        log_d("ID of 0x60 represents a BME 280.");
-                        log_d("ID of 0x61 represents a BME 680.");
-                    }
-                }
-                i2c1_unlock();
-            }
-            break;
-            #endif
-        case PORT_BMP280_I2C0:
-            if (inputs.i2c_enable && i2c0_lock())
-            {
-                if (bmp280 == NULL) {
-                    bmp280 = new Adafruit_BMP280(&Wire);
-                    if (!bmp280->begin(inputs.sensor[i].address))
-                    {
-                        log_d("Could not find a valid BMP280 sensor, check wiring, address, sensor ID!");
-                        log_d("SensorID was: 0x%0X", bmp280->sensorID());
-                        log_d("ID of 0xFF probably means a bad address, a BMP 180 or BMP 085");
-                        log_d("ID of 0x56-0x58 represents a BMP 280,");
-                        log_d("ID of 0x60 represents a BME 280.");
-                        log_d("ID of 0x61 represents a BME 680.");
-                    }
-                }
-                i2c0_unlock();
-            }
-            break;
-            #if SOC_I2C_NUM > 1
-        case PORT_BMP280_I2C1:
-            if (inputs.i2c1_enable && i2c1_lock())
-            {
-                if (bmp280 == NULL) {
-                    bmp280 = new Adafruit_BMP280(&Wire1);
-                    if (!bmp280->begin(inputs.sensor[i].address))
-                    {
-                        log_d("Could not find a valid BMP280 sensor, check wiring, address, sensor ID!");
-                        log_d("SensorID was: 0x%0X", bmp280->sensorID());
-                        log_d("ID of 0xFF probably means a bad address, a BMP 180 or BMP 085");
-                        log_d("ID of 0x56-0x58 represents a BMP 280,");
-                        log_d("ID of 0x60 represents a BME 280.");
-                        log_d("ID of 0x61 represents a BME 680.");
-                    }
-                }
-                i2c1_unlock();
-            }
-            break;
-            #endif
-        case PORT_SI7021_I2C0:
-            if (inputs.i2c_enable && i2c0_lock())
-            {
-                if (Si7021 == NULL) {
-                    Si7021 = new Adafruit_Si7021(&Wire);
-                    if (!Si7021->begin())
-                        log_d("Could not find a valid SI7021 sensor, check wiring, address, sensor ID!");
-                }
-                i2c0_unlock();
-            }
-            break;
-            #if SOC_I2C_NUM > 1
-        case PORT_SI7021_I2C1:
-            if (inputs.i2c1_enable)
-            {
-                if (Si7021 != NULL)
-                    break;
-                Si7021 = new Adafruit_Si7021(&Wire1);
-                if (!Si7021->begin())
-                {
-                    log_d("Could not find a valid SI7021 sensor, check wiring, address, sensor ID!");
-                }
-            }
-            else
-            {
-                log_d("Not enable I2C1 port");
-            }
-            break;
-            #endif
-        case PORT_CCS811_I2C0:
-            if (inputs.i2c_enable && i2c0_lock())
-            {
-                if (ccs == NULL) {
-                    ccs = new Adafruit_CCS811();
-                    if (ccs->begin(inputs.sensor[i].address, &Wire))
-                        ccs->setTempOffset(0);
-                    else
-                        log_d("Could not find a valid CCS811 sensor, check wiring, address, sensor ID!");
-                }
-                i2c0_unlock();
-            }
-            break;
-            #if SOC_I2C_NUM > 1
-        case PORT_CCS811_I2C1:
-            if (inputs.i2c1_enable && i2c1_lock())
-            {
-                if (ccs == NULL) {
-                    ccs = new Adafruit_CCS811();
-                    if (ccs->begin(inputs.sensor[i].address, &Wire1))
-                        ccs->setTempOffset(0);
-                    else
-                        log_d("Could not find a valid CCS811 sensor, check wiring 1, address, sensor ID!");
-                }
-                i2c1_unlock();
-            }
-            break;
-            #endif
-            case PORT_INA219_I2C0:
-            if (inputs.i2c_enable && i2c0_lock())
-            {
-                if (ina219 == NULL) {
-                    ina219 = new Adafruit_INA219();
-                    if (ina219->begin(&Wire))
-                        ina219->setCalibration_32V_2A();
-                    else
-                        log_d("Could not find a valid INA219 sensor, check wiring, address, sensor ID!");
-                }
-                i2c0_unlock();
-            }
-            break;
-            #if SOC_I2C_NUM > 1
-        case PORT_INA219_I2C1:
-            if (inputs.i2c1_enable && i2c1_lock())
-            {
-                if (ina219 == NULL) {
-                    ina219 = new Adafruit_INA219();
-                    if (ina219->begin(&Wire1))
-                        ina219->setCalibration_32V_2A();
-                    else
-                        log_d("Could not find a valid INA219 sensor, check wiring, address, sensor ID!");
-                }
-                i2c1_unlock();
-            }
-            break;
-            #endif
-        case PORT_SHT_I2C0:
-            if (inputs.i2c_enable && i2c0_lock())
-            {
-                if (sht == NULL) {
-                    sht = new SHTSensor();
-                    if (!sht->init(Wire))
-                        log_d("Could not find a valid SHTxx sensor, check wiring, address, sensor ID!");
-                }
-                i2c0_unlock();
-            }
-            break;
-            #if SOC_I2C_NUM > 1
-        case PORT_SHT_I2C1:
-            if (inputs.i2c1_enable && i2c1_lock())
-            {
-                if (sht == NULL) {
-                    sht = new SHTSensor();
-                    if (!sht->init(Wire1))
-                        log_d("Could not find a valid SHTxx sensor, check wiring, address, sensor ID!");
-                }
-                i2c1_unlock();
-            }
-            break;
-            #endif
-        case PORT_AHT20_I2C0:
-            if (inputs.i2c_enable && i2c0_lock())
-            {
-                if (aht == NULL) {
-                    aht = new Adafruit_AHTX0();
-                    if (!aht->begin(&Wire))
-                        log_d("Could not find a valid AHT20 sensor, check wiring, address, sensor ID!");
-                }
-                i2c0_unlock();
-            }
-            break;
-            #if SOC_I2C_NUM > 1
-        case PORT_AHT20_I2C1:
-            if (inputs.i2c1_enable && i2c1_lock())
-            {
-                if (aht == NULL) {
-                    aht = new Adafruit_AHTX0();
-                    if (!aht->begin(&Wire1))
-                        log_d("Could not find a valid AHT20 sensor, check wiring, address, sensor ID!");
-                }
-                i2c1_unlock();
-            }
-            break;
-            #endif
-        case PORT_MCP342x_I2C0:
-            if (inputs.i2c_enable && i2c0_lock())
-            {
-                if (mcp342x == NULL) {
-                    mcp342x = new MCP342x(0x68); // 0x68=104,0x69=105
-                    MCP342x::generalCallReset();
-                    delay(1); // MC342x needs 300us to settle, wait 1ms
-                    Wire.requestFrom(0x68, (uint8_t)1);
-                    if (!Wire.available())
-                        log_d("Could not find a valid MCP342x sensor, check wiring, address 0x68, sensor ID!");
-                }
-                i2c0_unlock();
-            }
-            break;
-        case PORT_ADS1115_I2C0:
-            if (inputs.i2c_enable && i2c0_lock())
-            {
-                if (ads == NULL) {
-                    ads = new Adafruit_ADS1115();
-                    ads->begin(72, &Wire); // 0x48=72,0x49=73,0x4A=74,0x4B=75
-                    ads->setGain(GAIN_TWO);
-                }
-                i2c0_unlock();
-            }
-            break;
-         #if SOC_I2C_NUM > 1
-         case PORT_ADS1115_I2C1:
-            if (inputs.i2c1_enable && i2c1_lock())
-            {
-                if (ads == NULL) {
-                    ads = new Adafruit_ADS1115();
-                    ads->begin(0x72, &Wire1); // 0x48=72,0x49=73,0x4A=74,0x4B=75
-                    ads->setGain(GAIN_ONE);
-                }
-                i2c1_unlock();
-            }
-            break;
-         #endif
-        //     #if SOC_I2C_NUM > 1
-        // case PORT_MCP342x_I2C1:
-        //     if (inputs.i2c1_enable)
-        //     {
-        //         mcp342x = new MCP342x(0x68); // 0x68=104,0x69=105
-        //           // Reset devices
-        //         MCP342x::generalCallReset();
-        //         delay(1); // MC342x needs 300us to settle, wait 1ms
-        //         // Check device present
-        //         Wire1.requestFrom(0x68, (uint8_t)1);
-        //         if (!Wire1.available()) {
-        //         {
-        //             log_d("Could not find a valid MCP342x sensor, check wiring, address 0x68, sensor ID!");
-        //         }
-        //     }
-        //     else
-        //     {
-        //         log_d("Not enable I2C1 port");
-        //     }
-        //     break;
-        //     #endif
         case PORT_DS1820:
             // if(oneWire!=NULL)
             // {
@@ -1975,34 +1764,11 @@ void taskSensor(void *pvParameters)
             if (!hardwareReady && refreshInputs(reset, rowChanges, changed))
             {
                 resetChangedRows(rowChanges);
-                if (inputs.i2c_enable)
-                {
-                    if (i2c0_lock()) {
-                        Wire.begin(inputs.i2c_sda_pin, inputs.i2c_sck_pin, inputs.i2c_freq);
-                        i2c0_unlock();
-                    }
-                }
-                if (fw::sensor::waitAtBoundary())
-                {
-                    startupReady = false;
-                    continue;
-                }
-#if SOC_I2C_NUM > 1
-                if (inputs.i2c1_enable)
-                {
-                    Wire1.begin(inputs.i2c1_sda_pin, inputs.i2c1_sck_pin, inputs.i2c1_freq);
-                }
-                if (fw::sensor::waitAtBoundary())
-                {
-                    startupReady = false;
-                    continue;
-                }
-#endif
                 hardwareReady = true;
             }
 
-            // Wire setup may outlive an edit. Capture the inputs again before
-            // binding drivers.
+            // The board owns controller startup. Capture the current settings
+            // before binding devices to its approved mapping.
             if (hardwareReady && refreshInputs(reset, rowChanges, changed))
             {
                 resetChangedRows(rowChanges);

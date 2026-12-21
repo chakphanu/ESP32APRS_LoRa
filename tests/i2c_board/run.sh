@@ -1,0 +1,57 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+ulimit -c 0
+for cxx in "${CXX:-g++}" "${CLANGXX:-clang++}"; do
+    for target in generic bpf supreme ttgo naws ht one_w bv5dj c3 old_c6 new_c6; do
+        case "$target" in
+            generic) board="-DOLED" ;;
+            bpf) board="-DT_BEAM_S3_BPF -DOLED" ;;
+            supreme) board="-DT_BEAM_S3_SUPREME -DOLED" ;;
+            ttgo) board="-DTTGO_T_Beam_V1_2 -DOLED" ;;
+            naws) board="-DNAWS4 -DRF2 -DPCF85063" ;;
+            ht) board="-DAPRS_LORA_HT -DIP5306 -DOLED" ;;
+            one_w) board="-DT_BEAM_S3_1W -DOLED" ;;
+            bv5dj) board="-DBV5DJ_BOARD -DOLED" ;;
+            c3) board="-DOLED" ;;
+            old_c6|new_c6) board="-DHT_CT62 -DOLED -DCONFIG_IDF_TARGET_ESP32C6=1" ;;
+        esac
+        case "$target" in
+            c3) core="-DESP_IDF_VERSION=50302 -DSOC_I2C_NUM=1 -DSOC_HP_I2C_NUM=1 -DTEST_CONTROLLERS=1" ;;
+            old_c6) core="-DESP_IDF_VERSION=50302 -DSOC_I2C_NUM=2 -DSOC_HP_I2C_NUM=1 -DTEST_CONTROLLERS=1" ;;
+            new_c6) core="-DESP_IDF_VERSION=50500 -DSOC_I2C_NUM=2 -DSOC_HP_I2C_NUM=1 -DTEST_CONTROLLERS=2" ;;
+            *) core="-DESP_IDF_VERSION=50500 -DSOC_I2C_NUM=2 -DSOC_HP_I2C_NUM=2 -DTEST_CONTROLLERS=2" ;;
+        esac
+        "$cxx" -std=c++17 -Os -fno-exceptions -fno-rtti -Wall -Wextra -Werror \
+            -DARDUINO=10819 -DSOC_I2C_SUPPORTED=1 $board $core \
+            -Imock -I../i2c_device/mock -I../i2c_owner/mock -I../../include -I../../lib/TimeLib \
+            test.cpp ../../src/board/i2c.cpp ../../src/board/boot.cpp \
+            ../../src/drivers/pcf85063.cpp ../../src/drivers/ip5306.cpp \
+            ../../src/bus/i2c.cpp ../../src/bus/i2c_lifecycle.cpp ../../src/bus/i2c_device.cpp \
+            ../../lib/TimeLib/TimeLib.cpp -o "$tmp/check"
+        "$tmp/check" normal
+        "$tmp/check" disabled
+        "$tmp/check" conflict
+        "$tmp/check" begin_failure
+        "$tmp/check" no_mutex
+        "$tmp/check" reserved
+        "$tmp/check" negative
+        "$tmp/check" pin_claim
+        "$tmp/check" radio_enabled
+        "$tmp/check" radio_disabled
+        if [ "$target" = naws ]; then
+            "$tmp/check" radio2_spi
+        fi
+        if [ "$target" = one_w ]; then
+            for controller in 0 1; do
+                for pin in 1 3 11 12 13 15 21 38 40 41; do
+                    "$tmp/check" one_w_radio_pin "$controller" "$pin" 0
+                    "$tmp/check" one_w_radio_pin "$controller" "$pin" 1
+                done
+            done
+        fi
+        printf '%s %s: passed\n' "$cxx" "$target"
+    done
+done

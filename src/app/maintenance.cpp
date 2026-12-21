@@ -7,6 +7,7 @@
 #include "app/statistics.h"
 #include "aprs/task.h"
 #include "board/battery.h"
+#include "board/i2c_recovery.h"
 #include "commands/serial.h"
 #include "config.h"
 #include "gnss/task.h"
@@ -37,6 +38,7 @@ void serviceMaintenance()
             logTaskStacks();
         }
         serviceBattery();
+        fw::board::serviceI2cRecovery();
         log_d("Task process APRS=%iuS\t NETWORK=%iuS\t GPS=%iuS\t SERIAL=%iuS\t \n", timerAPRS, timerNetwork, timerGPS, timerSerial);
         log_d("Free heap: %s KB \tMin Heap: %s KB \tWiFi:%s ,RSSI:%s dBm", String((float)ESP.getFreeHeap() / 1000, 1).c_str(), String((float)ESP.getMinFreeHeap() / 1000, 1).c_str(), String(WiFi.SSID()).c_str(), String(WiFi.RSSI()).c_str());
         // log_d("Free Heap: %s KB \tMin Heap: %s KB \tWiFi:%s ,RSSI:%s dBm ,BAT: %0.3fV ,Temp: %0.2fC", String((float)ESP.getFreeHeap() / 1000, 1).c_str(), String(WiFi.SSID()).c_str(), String(WiFi.RSSI()).c_str(), VBat, TempNTC);

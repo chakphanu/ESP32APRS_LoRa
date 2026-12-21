@@ -8,12 +8,13 @@ namespace fw::power {
 enum class State : uint8_t { Awake, ParkedA, SleepingB, RestoreA, RestoreB, Starting };
 enum class Event : uint8_t {
     Init, SleepCheck, EnterA, EnterB, EnterC, WakeCheckA, ForceA, WakeB,
-    RestoreResult, WorkersMissing, WorkerStartResult
+    RestoreResult, WorkersMissing, WorkerStartResult, Shutdown
 };
 enum class Reason : uint8_t {
     None, InvalidTransition, BatteryCut, SettingsBusy, TxBusy, PauseBusy,
     ConfigChanged, NetworkBusy, ManualSuspend, SocketBusy, ClockBusy,
-    BoardRailFailed, GpioBusy, PmuRailFailed, CreateFailed, Activity, SensorBusy
+    BoardRailFailed, GpioBusy, PmuRailFailed, CreateFailed, Activity, SensorBusy,
+    I2cBusy, PmuUnavailable, I2cResumeFailed
 };
 
 using Snapshot = fsm::Snapshot<State, Event, Reason>;

@@ -15,13 +15,13 @@ static SensorInputs config{}, activeInputs{};
 static bool inputsReceived = false;
 SensorData sen[SENSOR_NUMBER];
 
-enum class Stage { Delay, FanInit, Wire0, Wire1, Init, Fan, Row0, Row1 };
+enum class Stage { Delay, FanInit, Driver0, Driver1, Init, Fan, Row0, Row1 };
 enum class Action { Busy, Cancel, Wake, FullReset, Post, Writer, NoMutex };
 static Stage target;
 static Action action;
 static bool active, targeted, handled, writer, lock0, mutexAvailable, reader;
 static unsigned initializations, fullInitializations, row1Calls, row0Calls;
-static unsigned delayCalls, snapshotSum, snapshotTick, saves, writerTicks, wire0Calls, wire1Calls, fanWhileBusy;
+static unsigned delayCalls, snapshotSum, snapshotTick, saves, writerTicks, driver0Calls, driver1Calls, fanWhileBusy;
 static bool saved, pwr_status = true;
 uint32_t now;
 struct End {};
@@ -142,18 +142,17 @@ void vTaskDelay(unsigned long ticks)
         throw End{};
 }
 
-bool i2c0_lock() { assert(!lock0); lock0 = true; return true; }
-void i2c0_unlock() { assert(lock0); lock0 = false; }
-struct Bus
+void driverInit(Stage stage)
 {
-    Stage stage;
-    void begin(int, int, int)
-    {
-        if (stage == Stage::Wire0) ++wire0Calls;
-        else ++wire1Calls;
-        barrier(stage);
-    }
-} Wire{Stage::Wire0}, Wire1{Stage::Wire1};
+    // The board now starts controllers before the worker. An initialization
+    // barrier represents a complete vendor transaction under its lease.
+    assert(!lock0);
+    lock0 = true;
+    if (stage == Stage::Driver0) ++driver0Calls;
+    else ++driver1Calls;
+    barrier(stage);
+    lock0 = false;
+}
 
 void fanInit() { barrier(Stage::FanInit); }
 void fanTask()
@@ -164,6 +163,10 @@ void fanTask()
 bool sensorInit(const SensorInputs &, bool reset, SensorInitProgress &progress)
 {
     barrier(Stage::Init);
+    driverInit(Stage::Driver0);
+#if SOC_I2C_NUM > 1
+    driverInit(Stage::Driver1);
+#endif
     ++initializations;
     fullInitializations += reset;
     resetRuntime(reset);
@@ -201,7 +204,7 @@ void run(Stage stage, Action mode)
     active = targeted = handled = writer = lock0 = false;
     mutexAvailable = mode != Action::NoMutex;
     initializations = fullInitializations = row1Calls = row0Calls = delayCalls = saves = now = 0;
-    writerTicks = wire0Calls = wire1Calls = fanWhileBusy = 0;
+    writerTicks = driver0Calls = driver1Calls = fanWhileBusy = 0;
     config = SensorInputs{};
     config.i2c_enable = true;
     config.i2c1_enable = true;
@@ -228,7 +231,7 @@ void run(Stage stage, Action mode)
         assert(initializations == 2 && fullInitializations == 2);
     if (mode == Action::Writer)
     {
-        assert(wire0Calls == 1 && wire1Calls == (SOC_I2C_NUM > 1 ? 1u : 0u));
+        assert(driver0Calls == 1 && driver1Calls == (SOC_I2C_NUM > 1 ? 1u : 0u));
 #ifdef T_BEAM_S3_1W
         assert(fanWhileBusy > 0);
 #endif
@@ -240,9 +243,9 @@ void run(Stage stage, Action mode)
 
 int main()
 {
-    const Stage stages[] = {Stage::Delay, Stage::Wire0, Stage::Init, Stage::Row0, Stage::Row1,
+    const Stage stages[] = {Stage::Delay, Stage::Driver0, Stage::Init, Stage::Row0, Stage::Row1,
 #if SOC_I2C_NUM > 1
-                            Stage::Wire1,
+                            Stage::Driver1,
 #endif
 #if defined(T_BEAM_S3_1W)
                             Stage::FanInit, Stage::Fan,
@@ -264,7 +267,7 @@ int main()
     run(Stage::Fan, Action::Writer);
     cases += 2;
 #endif
-    run(SOC_I2C_NUM > 1 ? Stage::Wire1 : Stage::Wire0, Action::Writer);
+    run(SOC_I2C_NUM > 1 ? Stage::Driver1 : Stage::Driver0, Action::Writer);
     run(Stage::Init, Action::NoMutex);
     printf("Sensor worker boundaries passed: %u cases incl. POST reset, warm runtime and full reset\n", cases + 6);
 }

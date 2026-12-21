@@ -1,14 +1,14 @@
 #if defined OLED || defined ST7735_160x80
 #include <Arduino.h>
 #include "app/statistics.h"
-#include "board/pmu.h"
+#include "board/pmu_bus.h"
 #include <TimeLib.h>
 #include <LITTLEFS.h>
 #include "../driver.h"
 #include "../fonts.h"
 #include "../ui.h"
 
-void systemDisp()
+bool systemDisp()
 {
 
     // uint8 wifi = 0, k = 0, l;
@@ -115,13 +115,18 @@ void systemDisp()
 #if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
     display.setCursor(3, 53);
     display.print("BAT:");
-    str = String((float)PMU.getBattVoltage() / 1000, 2) + "V" + "(" + String(PMU.getBatteryPercent()) + "%)";
+    uint16_t millivolts;
+    int percent;
+    if (fw::board::readPmuBattery(&millivolts, &percent))
+        str = String((float)millivolts / 1000, 2) + "V" + "(" + String(percent) + "%)";
+    else
+        str = "--";
     x = str.length() * 6;
     display.setCursor(126 - x, 53);
     display.print(str);
 #endif
 #endif
-    display.display();
+    return flushDisplay();
 #elif defined(ST7735_160x80)
     display.fillRect(0, 0, 160, 15, WHITE);
     // display.drawRect(0, 16, 160, 64, WHITE);
@@ -174,12 +179,17 @@ void systemDisp()
 #if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
     display.setCursor(3, 68);
     display.print("BAT:");
-    str = String((float)PMU.getBattVoltage() / 1024, 2) + "V" + "(" + String(PMU.getBatteryPercent()) + "%)";
+    uint16_t millivolts;
+    int percent;
+    if (fw::board::readPmuBattery(&millivolts, &percent))
+        str = String((float)millivolts / 1024, 2) + "V" + "(" + String(percent) + "%)";
+    else
+        str = "--";
     x = str.length() * 6;
     display.setCursor(126 - x, 68);
     display.print(str);
 #endif
-    display.display();
+    return flushDisplay();
 #endif
 }
 

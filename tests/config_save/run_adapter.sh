@@ -40,7 +40,17 @@ buoy = battery.split("#elif defined(BUOY)", 1)[1].split("#endif", 1)[0]
 Path(sys.argv[2]).write_text(buoy)
 inputs = Path("../../src/app/input.cpp").read_text()
 button_off = inputs.split("else if (curTab == 4)", 1)[1].split("else if (curTab == 6)", 1)[0]
-assert button_off.index("fw::settings::pauseForShutdown()") < button_off.index("esp_deep_sleep_start()")
+assert "shutdownFromButton()" in button_off
+power_lifecycle = Path("../../src/app/power_lifecycle.cpp").read_text()
+button_entry = re.search(r"^bool shutdownFromButton\(\)\n\{.*?^\}", power_lifecycle, re.M | re.S).group()
+assert "shutdownButton(settings," in button_entry
+shutdown_pause = re.search(r"^class ShutdownPause\n\{.*?^\};", power_lifecycle, re.M | re.S).group()
+assert "ShutdownPause() { fw::settings::pauseForShutdown(); }" in shutdown_pause
+assert "~ShutdownPause() { fw::settings::resume(); }" in shutdown_pause
+shutdown_button = re.search(r"^Reason shutdownButton\(.*?^\}", power_lifecycle, re.M | re.S).group()
+assert shutdown_button.index("const ShutdownPause pause;") < shutdown_button.index("return finishShutdown(settings);")
+finish_shutdown = re.search(r"^Reason finishShutdown\(.*?^\}", power_lifecycle, re.M | re.S).group()
+assert finish_shutdown.index("fw::board::tryPowerOff(settings.control)") < finish_shutdown.index("esp_deep_sleep_start()")
 button_wifi = inputs.split("else if (curTab == 6)", 1)[1].split("else if (curTab == 1)", 1)[0]
 assert button_wifi.index("fw::settings::Pause") < button_wifi.index("networkIdle.exchange(false)")
 assert button_wifi.index("networkIdle.exchange(false)") < button_wifi.index("vTaskSuspend(taskNetworkHandle)")

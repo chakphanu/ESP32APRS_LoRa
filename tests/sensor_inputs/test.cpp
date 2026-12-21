@@ -2,9 +2,11 @@
 #include "sensors/lifecycle.h"
 #include "config_persistence.h"
 #include "config.h"
-#include "board/i2c.h"
+#include "bus/i2c_device.h"
+#include "board/pmu_bus.h"
 #include "board/power_state.h"
 #include "drivers.h"
+#include <esp32-hal-i2c.h>
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -17,11 +19,12 @@ std::vector<Event> events;
 unsigned long now_ms = 0, stop_ms = 0;
 void (*delay_hook)() = nullptr;
 Semaphore lock0{0}, lock1{1};
-SemaphoreHandle_t i2c0_mutex = &lock0, i2c1_mutex = &lock1;
+SemaphoreHandle_t testMutex0 = &lock0, testMutex1 = &lock1;
 TwoWire Wire{0, lock0}, Wire1{1, lock1};
 bool pwr_status = true, ads_present[2] = {true, true};
+bool mcpPresent = true, ccsError = false, inaError = false;
 float VBat = 0, TempNTC = 0;
-XPowersAXP2101 PMU;
+
 Configuration config{};
 HardwareSerial Serial{10}, Serial0{1}, Serial1{2}, Serial2{3};
 ModbusMaster modbus;
@@ -35,6 +38,82 @@ void (*critical_exit_hook)() = nullptr;
 void (*interrupts[64])() = {};
 unsigned int editGeneration = 0;
 Configuration reloadConfig{};
+
+// Stand-in for the board-owned controller API. The device handle and
+// vendor lease are linked from production. Board boot approval is already
+// complete when the worker is started.
+namespace fw::bus {
+struct I2cOwner {
+    TwoWire *wire;
+    SemaphoreHandle_t &mutex;
+    int sda, scl;
+    bool ready;
+};
+static I2cOwner owners[] = {{&Wire, testMutex0, 5, 6, true},
+                           {&Wire1, testMutex1, 16, 17, true}};
+I2cStatus I2cLease::take(int controller, uint32_t timeoutMs, Access) {
+    if (controller < 0 || controller >= SOC_I2C_NUM)
+        return I2cStatus::Unsupported;
+    auto &owner = owners[controller];
+    if (!owner.mutex)
+        return I2cStatus::MutexUnavailable;
+    if (lock0.held || lock1.held)
+        return I2cStatus::NestedLease;
+    if (!xSemaphoreTake(owner.mutex, timeoutMs))
+        return I2cStatus::Busy;
+    owner_ = &owner;
+    return I2cStatus::Ready;
+}
+void I2cLease::acquire(int controller, uint32_t timeoutMs, bool checkPins, int sda, int scl, Access access) {
+    status_ = take(controller, timeoutMs, access);
+    if (status_ != I2cStatus::Ready)
+        return;
+    if (checkPins && (owner_->sda != sda || owner_->scl != scl))
+        status_ = I2cStatus::PinConflict;
+    else if (!owner_->ready)
+        status_ = I2cStatus::RecoveryRequired;
+    if (status_ != I2cStatus::Ready)
+        release();
+}
+I2cLease::I2cLease(int controller, uint32_t timeoutMs) {
+    acquire(controller, timeoutMs, false, 0, 0);
+}
+I2cLease::I2cLease(int controller, uint32_t timeoutMs, Access access) {
+    acquire(controller, timeoutMs, false, 0, 0, access);
+}
+I2cLease::I2cLease(int controller, uint32_t timeoutMs, bool enabled, int sda, int scl) {
+    if (enabled)
+        acquire(controller, timeoutMs, true, sda, scl);
+    else
+        status_ = I2cStatus::Disabled;
+}
+TwoWire *I2cLease::wire() const {
+    return owner_ && status_ == I2cStatus::Ready && owner_->mutex->held ? owner_->wire : nullptr;
+}
+void I2cLease::release() {
+    if (owner_) {
+        xSemaphoreGive(owner_->mutex);
+        owner_ = nullptr;
+    }
+}
+I2cLease::~I2cLease() { release(); }
+}
+namespace fw::board {
+bool readPmuBattery(uint16_t *millivolts, int *percent) {
+    fw::bus::I2cVendorLease lease(fw::bus::I2cDevice::approved(1, 0x34), 500);
+    if (!lease) return false;
+    if (millivolts) *millivolts = 4000;
+    if (percent) *percent = 80;
+    return true;
+}
+}
+esp_err_t i2cWrite(uint8_t, uint16_t, const uint8_t *, size_t, uint32_t) {
+    return ESP_FAIL;
+}
+esp_err_t i2cWriteReadNonStop(uint8_t, uint16_t, const uint8_t *, size_t,
+                            uint8_t *, size_t, uint32_t, size_t *) {
+    return ESP_FAIL;
+}
 
 namespace fw::settings {
 Edit::Edit() : Edit(true) {}
@@ -173,8 +252,185 @@ int main(int argc, char **argv) {
     std::string test = argv[1];
     config.i2c_enable = true;
     config.i2c1_enable = true;
+    config.i2c_sda_pin = 5;
+    config.i2c_sck_pin = 6;
+    config.i2c1_sda_pin = 16;
+    config.i2c1_sck_pin = 17;
     bool ok = false;
-    if (test == "ads0") {
+    if (test == "other_i2c_drivers") {
+        setupRow(0, PORT_BMP280_I2C0, 0x76, 1);
+        setupRow(1, PORT_CCS811_I2C0, 0x5a, 1);
+        setupRow(2, PORT_INA219_I2C0, 0, 1);
+        setupRow(3, PORT_AHT20_I2C0, 0, 1);
+        config.sensor[0].type = config.sensor[3].type = SENSOR_TEMPERATURE;
+        config.sensor[1].type = SENSOR_CO2;
+        initialize(true);
+        ok = true;
+        for (int i = 0; i < 4; ++i)
+            ok &= sampleRow(i) && sen[i].visable;
+        ccsError = inaError = true;
+        ok &= !sampleRow(1) && !sampleRow(2) && sampleRow(1) && sampleRow(2);
+        ok &= count("bmp.begin", 0, 0x76) == 1 && count("ccs.begin", 0, 0x5a) == 2 &&
+            count("ina.begin", 0, 0x40) == 2 && count("aht.begin", 0, 0x38) == 1 &&
+            unlocked("bmp.begin") == 0 && unlocked("ccs.begin") == 0 && unlocked("ina.begin") == 0 &&
+            unlocked("aht.begin") == 0 && unlocked("bmp.read") == 0 && unlocked("ccs.read") == 0 &&
+            unlocked("ina.read") == 0 && unlocked("aht.read") == 0;
+    } else if (test == "sht_probe") {
+        setupRow(0, PORT_SHT_I2C0, 0, 1);
+        config.sensor[0].type = SENSOR_TEMPERATURE;
+        initialize(true);
+        ok = sampleRow(0) && sen[0].visable && count("sht.probe") == 4 &&
+             count("sht.probe", 0, SHTSensor::SHT4X) == 1 &&
+             count("sht.probe", 0, SHTSensor::SHT2X) == 1 &&
+             count("sht.probe", 0, SHTSensor::SHT3X) == 1 &&
+             count("sht.probe", 0, SHTSensor::SHT3X_ALT) == 1 &&
+             count("sht.read", 0, SHTSensor::SHT3X_ALT) == 3 &&
+             unlocked("sht.probe") == 0 && unlocked("sht.read") == 0;
+        unsigned long lastGive = 0;
+        int acquisitions = 0;
+        for (const auto &event : events) {
+            if (!std::strcmp(event.kind, "give")) lastGive = event.time;
+            if (!std::strcmp(event.kind, "take") && acquisitions++ < 4)
+                ok &= event.time == lastGive + 40;
+        }
+        ok &= acquisitions == 5;
+    } else if (test == "mcp_probe" || test == "mcp_missing") {
+        mcpPresent = test == "mcp_probe";
+        setupRow(0, PORT_MCP342x_I2C0, 2, 1);
+        initialize(true);
+        ok = sampleRow(0) == mcpPresent && sen[0].visable == mcpPresent &&
+            count("mcp.new", 0, 0x68) == 1 && count("mcp.reset", 0) == 1 &&
+            count("wire.request", 0, 0x68) == 1 &&
+            count("wire.read", 0) == (mcpPresent ? 1 : 0) &&
+            count("mcp.read", 0, MCP342x::channel3) == (mcpPresent ? 1 : 0) &&
+            unlocked("mcp.reset") == 0 && unlocked("wire.request") == 0 &&
+            unlocked("wire.read") == 0 && unlocked("mcp.read") == 0 &&
+            Wire.rxRemaining == 0;
+        unsigned long resetGive = 0;
+        for (const auto &event : events) {
+            if (!std::strcmp(event.kind, "give") && event.time == 0)
+                resetGive = event.time;
+            if (!std::strcmp(event.kind, "wire.request"))
+                ok &= event.time == resetGive + 1;
+        }
+    } else if (test == "sht_busy_between_probes" || test == "mcp_busy_after_reset") {
+        bool shtCase = test == "sht_busy_between_probes";
+        setupRow(0, shtCase ? PORT_SHT_I2C0 : PORT_MCP342x_I2C0, 0, 1);
+        if (shtCase) config.sensor[0].type = SENSOR_TEMPERATURE;
+        io_hook = [](const char *point, int) {
+            if (!std::strcmp(point, "sht.probe") || !std::strcmp(point, "mcp.reset"))
+                lock0.available = false;
+        };
+        initialize(true);
+        bool refused = !sampleRow(0) && !sen[0].visable;
+        io_hook = nullptr;
+        lock0.available = true;
+        initialize(true);
+        ok = refused && sampleRow(0) && sen[0].visable &&
+            count(shtCase ? "sht.probe" : "mcp.reset", 0) == (shtCase ? 5 : 2);
+        if (shtCase) ok &= count("sht.new") == 2 && count("sht.delete") == 1;
+        else ok &= count("mcp.new") == 1;
+    } else if (test == "i2c_disabled" || test == "i2c_unready" || test == "i2c_init_busy") {
+        setupRow(0, PORT_SI7021_I2C0, 0, 1);
+        config.sensor[0].type = SENSOR_TEMPERATURE;
+        if (test == "i2c_disabled") config.i2c_enable = false;
+        else if (test == "i2c_unready") fw::bus::owners[0].ready = false;
+        else lock0.available = false;
+        initialize(true);
+        ok = !sampleRow(0) && !sen[0].visable && count("si.begin") == 0 && count("si.read") == 0;
+    } else if (test == "i2c_missing_controller") {
+        setupRow(0, PORT_SI7021_I2C1, 0, 1);
+        config.sensor[0].type = SENSOR_TEMPERATURE;
+        initialize(true);
+        ok = !sampleRow(0) && count("si.begin") == 0 && count("si.read") == 0;
+    } else if (test == "pmu_busy") {
+        setupRow(0, PORT_BATTERY, 0, 1);
+        config.sensor[0].type = SENSOR_BAT_VOLTAGE;
+        lock1.available = false;
+        bool refused = !sampleRow(0) && !sen[0].visable;
+        lock1.available = true;
+        ok = refused && sampleRow(0) && sen[0].visable && sen[0].sample == 4;
+    } else if (test == "si_dual_lock") {
+        setupRow(0, PORT_SI7021_I2C1, 0, 1);
+        config.sensor[0].type = SENSOR_TEMPERATURE;
+        initialize(true);
+        ok = sampleRow(0) && count("si.begin", 1) == 1 &&
+            count("si.read", 1) == 1 && unlocked("si.begin") == 0 &&
+            unlocked("si.read") == 0;
+    } else if (test == "si_conflict") {
+        setupRow(0, PORT_SI7021_I2C0, 0, 1);
+        setupRow(1, PORT_SI7021_I2C1, 0, 1);
+        config.sensor[0].type = config.sensor[1].type = SENSOR_TEMPERATURE;
+        initialize(true);
+        ok = !sampleRow(1) && sampleRow(0) && !sen[1].visable &&
+            count("si.begin", 0) == 1 && count("si.begin", 1) == 0 &&
+            count("si.read", 0) == 1 && unlocked("si.read") == 0;
+    } else if (test == "si_changed_binding") {
+        setupRow(0, PORT_SI7021_I2C0, 0, 1);
+        config.sensor[0].type = SENSOR_TEMPERATURE;
+        initialize(true);
+        config.sensor[0].port = PORT_SI7021_I2C1;
+        ok = !sampleRow(0) && !sen[0].visable && count("si.read") == 0;
+    } else if (test == "si_reload_during_init") {
+        setupRow(0, PORT_SI7021_I2C0, 0, 1);
+        config.sensor[0].type = SENSOR_TEMPERATURE;
+        setupRow(1, PORT_ADS1115_I2C0, 1, 1);
+        io_hook = [](const char *point, int arg) {
+            if (mutated || std::strcmp(point, "ads.begin") || arg != 0) return;
+            mutated = true;
+            reloadConfig = config;
+            reloadConfig.sensor[0].port = PORT_SI7021_I2C1;
+            mutationSucceeded = fw::settings::reload() == fw::settings::ReloadResult::Loaded;
+        };
+        ok = workerFor(12000) && mutationSucceeded && count("si.begin", 0) == 1 &&
+            count("si.begin", 1) == 0 && count("si.read") == 0 &&
+            !sen[0].visable && sen[1].visable;
+    } else if (test == "si_ready_reload") {
+        setupRow(0, PORT_SI7021_I2C0, 0x40, 1);
+        config.sensor[0].type = SENSOR_TEMPERATURE;
+        initialize(true);
+        setupRow(1, PORT_SI7021_I2C0, 0, 1);
+        config.sensor[1].type = SENSOR_HUMIDITY;
+        ok = sampleRow(1) && sen[0].visable && sen[1].visable &&
+             sen[0].sample == 25 && sen[1].sample == 50 &&
+             count("si.begin", 0) == 1 && count("si.read", 0) == 2 &&
+             unlocked("si.read") == 0;
+    } else if (test == "bme_address_group") {
+        setupRow(0, PORT_BME280_I2C0, 0x76, 1);
+        setupRow(1, PORT_BME280_I2C0, 0x77, 1);
+        setupRow(2, PORT_BME280_I2C0, 0x76, 1);
+        config.sensor[0].type = config.sensor[1].type = config.sensor[2].type = SENSOR_TEMPERATURE;
+        initialize(true);
+        ok = sampleRow(0) && !sampleRow(1) && sen[0].visable && !sen[1].visable &&
+            sen[2].visable && count("bme.begin", 0, 0x76) == 1 &&
+            count("bme.read", 0) == 1 && unlocked("bme.read") == 0;
+    } else if (test == "ads_init_fail") {
+        ads_present[0] = false;
+        setupRow(0, PORT_ADS1115_I2C0, 1, 1);
+        initialize(true);
+        ok = !sampleRow(0) && !sen[0].visable && count("ads.begin", 0) == 1 &&
+            count("ads.unready", 0) == 0;
+    } else if (test == "i2c_nested") {
+        setupRow(0, PORT_SI7021_I2C0, 0, 1);
+        config.sensor[0].type = SENSOR_TEMPERATURE;
+        initialize(true);
+        lock1.held = true;
+        bool rejected = !sampleRow(0);
+        lock1.held = false;
+        ok = rejected && sampleRow(0) && count("si.read", 0) == 1;
+    } else if (test == "i2c_pin_conflict") {
+        setupRow(0, PORT_SI7021_I2C0, 0, 1);
+        config.sensor[0].type = SENSOR_TEMPERATURE;
+        initialize(true);
+        config.i2c_sda_pin = 7;
+        ok = !sampleRow(0) && !sen[0].visable && count("si.read") == 0;
+    } else if (test == "i2c_missing") {
+        setupRow(0, PORT_SI7021_I2C0, 0, 1);
+        config.sensor[0].type = SENSOR_TEMPERATURE;
+        initialize(true);
+        testMutex0 = nullptr;
+        ok = !sampleRow(0) && !sen[0].visable && count("si.read") == 0;
+    } else if (test == "ads0") {
         setupRow(0, PORT_ADS1115_I2C0, 3, 1);
         initialize(true);
         bool sampled = sampleRow(0);
@@ -190,11 +446,12 @@ int main(int argc, char **argv) {
         ok = refused && sampled && count("ads.read", 0, 3) == 1 &&
             count("take", 0, 500) == 3;
     } else if (test == "startup") {
+        setupRow(0, PORT_ADS1115_I2C0, 1, 1);
         bool stopped = workerFor(1300);
-        ok = stopped && count("wire.begin", 0) == 1 &&
-            count("wire.begin", 1) == (SOC_I2C_NUM > 1 ? 1 : 0) &&
-            unlocked("wire.begin") == 0;
+        ok = stopped && count("wire.begin") == 0 &&
+            count("ads.begin", 0, 0x48) == 1 && unlocked("ads.begin") == 0;
     } else if (test == "startup_wait_power") {
+        setupRow(0, PORT_ADS1115_I2C0, 1, 1);
         pwr_status = false;
         delay_hook = [] {
             if (millis() >= 300) pwr_status = true;
@@ -202,16 +459,16 @@ int main(int argc, char **argv) {
         bool stopped = workerFor(1500);
         bool initializedAfterDelay = true;
         for (const Event &e : events) {
-            if (std::strcmp(e.kind, "wire.begin") == 0 && e.time < 1300)
+            if (std::strcmp(e.kind, "ads.begin") == 0 && e.time < 1300)
                 initializedAfterDelay = false;
         }
-        ok = stopped && initializedAfterDelay && count("wire.begin", 0) == 1;
+        ok = stopped && initializedAfterDelay && count("wire.begin") == 0 && count("ads.begin", 0) == 1;
     } else if (test == "restart") {
         setupRow(0, PORT_ADS1115_I2C0, 1, 1);
         bool first = workerFor(1300);
         bool second = workerFor(1300);
         ok = first && second && count("ads.new") == 1 &&
-            count("wire.begin",0) == 2 &&
+            count("wire.begin") == 0 &&
             sen[0].timeTick == 12400;
         std::printf("timeTick=%lu\n", sen[0].timeTick);
     } else if (test == "mb_commit" || test == "mb_disable_de" || test == "mb_post_response" || test == "mb_commit_next" || test == "mb_disable_de_next") {

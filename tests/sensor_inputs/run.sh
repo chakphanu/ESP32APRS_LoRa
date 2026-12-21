@@ -15,15 +15,18 @@ for board in xtensa one_watt supreme c3; do
         c3) flags="-DCONFIG_IDF_TARGET_ESP32C3 -DSOC_I2C_NUM=1" ;;
     esac
     echo "BOARD $board"
-    "${CXX:-c++}" -std=c++17 -Os $flags -Imock -I"$tmp" -I"$root/include" \
-        "$tmp/combined.cpp" "$root/src/sensors/lifecycle.cpp" -o "$tmp/test"
-    cases="ads0 ads0_busy startup_wait_power restart mb_commit mb_disable_de mb_post_response mb_commit_next mb_disable_de_next adc_commit adc_post_reset adc_commit_next adc_reload_next mb_control adc_post_next reset_during_ads mb_aba mb_aba_cycles mb_alternating mb_enable_de mb_de_transport_off mb_de_transport_disable mb_de_transport_enable row_identity row_coeff unit_only post_during_init post_during_init_pulse failed_post_during_init edit_during_init_pulse reload_during_init_pulse writer_during_init_pulse writer_post_during_init unrelated_during_init enable_earlier_row_init warm_due rain_wx_cal_post_ch0 rain_wx_cal_post_ch1 rain_cal_ch0 rain_cal_ch1 name_only unrelated_edit rain_b_ch0 rain_b_ch1 rate_only label_padding settings_contention rain_a_ch0 rain_a_ch1 rain_post_same"
-    if [ "$board" = c3 ]; then
-        cases="$cases startup"
+    "${CXX:-c++}" -std=c++17 -Os $flags -Imock -I../i2c_device/mock -I"$tmp" -I"$root/include" \
+        "$tmp/combined.cpp" "$root/src/sensors/lifecycle.cpp" "$root/src/bus/i2c_device.cpp" -o "$tmp/test"
+    cases="startup sht_busy_between_probes mcp_busy_after_reset si_ready_reload other_i2c_drivers sht_probe mcp_probe mcp_missing i2c_disabled i2c_unready i2c_init_busy bme_address_group ads_init_fail i2c_nested i2c_pin_conflict i2c_missing ads0 ads0_busy startup_wait_power restart mb_commit mb_disable_de mb_post_response mb_commit_next mb_disable_de_next adc_commit adc_post_reset adc_commit_next adc_reload_next mb_control adc_post_next reset_during_ads mb_aba mb_aba_cycles mb_alternating mb_enable_de mb_de_transport_off mb_de_transport_disable mb_de_transport_enable row_identity row_coeff unit_only post_during_init post_during_init_pulse failed_post_during_init edit_during_init_pulse reload_during_init_pulse writer_during_init_pulse writer_post_during_init unrelated_during_init enable_earlier_row_init warm_due rain_wx_cal_post_ch0 rain_wx_cal_post_ch1 rain_cal_ch0 rain_cal_ch1 name_only unrelated_edit rain_b_ch0 rain_b_ch1 rate_only label_padding settings_contention rain_a_ch0 rain_a_ch1 rain_post_same"
+    if [ "$board" != c3 ]; then
+        cases="$cases si_dual_lock si_conflict si_changed_binding si_reload_during_init post_during_init_si edit_during_init_si reload_during_init_si"
     else
-        cases="$cases post_during_init_si edit_during_init_si reload_during_init_si"
+        cases="$cases i2c_missing_controller"
     fi
-    for test in $cases; do
+    if [ "$board" = supreme ]; then
+        cases="$cases pmu_busy"
+    fi
+    for test in ${SELECT_TESTS:-$cases}; do
         if ! timeout 5s "$tmp/test" "$test" > "$tmp/result" 2>&1; then
             cat "$tmp/result"
             exit 1

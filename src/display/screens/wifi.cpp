@@ -7,7 +7,7 @@
 #include "../fonts.h"
 #include "../ui.h"
 
-void wifiDisp()
+bool wifiDisp()
 {
 
     // uint8 wifi = 0, k = 0, l;
@@ -35,7 +35,7 @@ void wifiDisp()
     // display.setCursor(126 - x, 44);
     display.setCursor(0, 20);
     display.print(str);
-    display.display();
+    return flushDisplay();
 #else
     display.fillRect(0, 0, 128, 15, WHITE);
     display.drawRect(0, 16, 128, 48, WHITE);
@@ -97,7 +97,7 @@ void wifiDisp()
     x = str.length() * 6;
     display.setCursor(126 - x, 53);
     display.print(str);
-    display.display();
+    return flushDisplay();
 #endif
 #elif defined(ST7735_160x80)
     display.fillRect(0, 0, 160, 15, WHITE);
@@ -170,7 +170,7 @@ void wifiDisp()
     x = str.length() * 6;
     display.setCursor(158 - x, 68);
     display.print(str);
-    display.display();
+    return flushDisplay();
 #endif
 }
 

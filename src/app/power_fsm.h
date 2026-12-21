@@ -28,7 +28,7 @@ struct Rule {
             if (reason == Reason::None)
                 return Decision::transition(event == Event::EnterA ? State::ParkedA : State::SleepingB, reason);
             if (reason == Reason::BatteryCut || reason == Reason::TxBusy || reason == Reason::Activity ||
-                reason == Reason::SensorBusy)
+                reason == Reason::SensorBusy || reason == Reason::I2cBusy || reason == Reason::PmuUnavailable)
                 return Decision::defer(reason);
             if (reason == Reason::SettingsBusy && event == Event::EnterA)
                 return Decision::defer(reason);
@@ -49,14 +49,19 @@ struct Rule {
             }
             break;
         case Event::EnterC:
-            if (!active)
+        case Event::Shutdown:
+            if (!active && !(event == Event::Shutdown && state == State::ParkedA))
                 break;
-            // Deep sleep does not return on hardware.
-            if (reason == Reason::None)
+            // Deep sleep does not return on hardware. A board rail failure
+            // before radio shutdown can restore the parked sensor.
+            if (reason == Reason::BoardRailFailed && active)
+                return Decision::transition(State::RestoreA, reason);
+            if (reason == Reason::None || reason == Reason::PmuRailFailed)
                 return Decision::unchanged(reason);
             if (reason == Reason::PauseBusy || reason == Reason::SettingsBusy)
                 return Decision::retry(reason);
-            if (reason == Reason::TxBusy || reason == Reason::Activity)
+            if (reason == Reason::TxBusy || reason == Reason::Activity || reason == Reason::SensorBusy ||
+                reason == Reason::I2cBusy || reason == Reason::PmuUnavailable)
                 return Decision::defer(reason);
             if (reason == Reason::ConfigChanged)
                 return Decision::reject(reason);
@@ -70,11 +75,13 @@ struct Rule {
                 return Decision::defer(reason);
             break;
         case Event::ForceA:
-            if (state == State::ParkedA && reason == Reason::None)
+            if (state == State::ParkedA &&
+                (reason == Reason::None || reason == Reason::BoardRailFailed || reason == Reason::PmuRailFailed))
                 return Decision::transition(State::RestoreA, reason);
             break;
         case Event::WakeB:
-            if (state == State::SleepingB && reason == Reason::None)
+            if (state == State::SleepingB &&
+                (reason == Reason::None || reason == Reason::BoardRailFailed || reason == Reason::PmuRailFailed))
                 return Decision::transition(State::RestoreB, reason);
             break;
         case Event::RestoreResult:
@@ -89,6 +96,7 @@ struct Rule {
             case Reason::BoardRailFailed:
             case Reason::GpioBusy:
             case Reason::PmuRailFailed:
+            case Reason::I2cResumeFailed:
                 return Decision::retry(reason);
             default:
                 break;
