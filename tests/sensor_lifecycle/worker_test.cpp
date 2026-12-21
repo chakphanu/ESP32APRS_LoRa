@@ -218,6 +218,12 @@ uint16_t measurementTargets(const SensorInputs &, int row)
     return uint16_t{1} << row;
 }
 
+uint16_t measurementTargets(const SensorInputs &inputs, int row, const SensorCore &,
+                            uint32_t, uint16_t &)
+{
+    return measurementTargets(inputs, row);
+}
+
 bool Reading::sample(int row, double raw, ReadingMode mode) const
 {
     if (!accepts(row))

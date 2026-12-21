@@ -258,11 +258,12 @@ void taskSensor(void *pvParameters)
 
         const uint32_t tick = millis();
         bool completedTransaction = false;
+        uint16_t coveredRows = 0;
         for (int i = 0; i < SENSOR_NUMBER; ++i)
         {
             if (fw::sensor::resetRequested())
                 break;
-            if (workerCore.due(i, tick))
+            if (!(coveredRows & (uint16_t{1} << i)) && workerCore.due(i, tick))
             {
                 // A driver may run for seconds. Check the inputs again
                 // before issuing another transaction from this scan.
@@ -280,7 +281,7 @@ void taskSensor(void *pvParameters)
                         break;
                 }
 
-                const auto targets = measurementTargets(activeInputs, i);
+                const auto targets = measurementTargets(activeInputs, i, workerCore, tick, coveredRows);
                 Ticket ticket;
                 if (!workerCore.issueRead(i, tick, targets, millis(), ticket))
                     break;

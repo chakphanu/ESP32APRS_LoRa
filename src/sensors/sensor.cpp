@@ -10,6 +10,7 @@
 
 #include "sensor.h"
 #include "devices.h"
+#include "adc.h"
 #include "bus/uart.h"
 #include "i2c_binding.h"
 #include <new>
@@ -125,64 +126,6 @@ SensorData sen[SENSOR_NUMBER];
 
 static portMUX_TYPE pulseMux = portMUX_INITIALIZER_UNLOCKED;
 static RTC_DATA_ATTR volatile unsigned long cnt0, cnt1;
-
-// Series resistor value
-#define SERIESRESISTOR 10000
-
-// Nominal resistance at 25C
-#define THERMISTORNOMINAL 10000
-
-// Nominal temperature in degrees
-#define TEMPERATURENOMINAL 25
-
-// Beta coefficient
-#define BCOEFFICIENT 3950
-
-double getTempNTC(double Vout)
-{
-    double average, kelvin, resistance, celsius;
-    int i;
-#if defined(T_BEAM_S3_1W) //R2 to gnd
-    resistance = SERIESRESISTOR * (3300 - Vout) / Vout;
-#else
-    //NTC to gnd
-    resistance = SERIESRESISTOR * Vout / (3300 - Vout);
-#endif
-    //log_d("ADC=%0.fmV R=%0.1f", Vout, resistance);
-    // Convert to resistanceresistance = 4095 / average - 1;resistance = SERIESRESISTOR/resistance;
-    /*
-     * Use Steinhart equation (simplified B parameter equation) to convert resistance to kelvin
-     * B param eq: T = 1/( 1/To + 1/B * ln(R/Ro) )
-     * T = Temperature in Kelvin
-     * R = Resistance measured
-     * Ro = Resistance at nominal temperature
-     * B = Coefficent of the thermistor
-     * To = Nominal temperature in kelvin
-     */
-    double R1 = 10000.0;  // voltage divider resistor value
-#if defined(T_BEAM_S3_1W)
-    double Beta = 3380.0; // NCP18XH103F03RB (10k, B25/50 = 3380 K)
-#else
-    double Beta = 3950.0; // Beta value
-#endif
-    double To = 298.15;   // Temperature in Kelvin for 25 degree Celsius
-    double Ro = 10000.0;  // Resistance of Thermistor at 25 degree Celsius
-
-    double T = 1 / (1 / To + log(resistance / Ro) / Beta); // Temperature in Kelvin
-    celsius = T - 273.15F;                                 // Celsius
-
-    // kelvin = resistance / THERMISTORNOMINAL;               // R/Ro
-    // kelvin = log(kelvin);                                  // ln(R/Ro)
-    // kelvin = (1 / BCOEFFICIENT) * kelvin;                  // 1/B * ln(R/Ro)
-    // kelvin = (1 / (TEMPERATURENOMINAL + 273.15)) + kelvin; // 1/To + 1/B * ln(R/Ro)
-    // kelvin = 1 / kelvin;                                   // 1/( 1/To + 1/B * ln(R/Ro) )
-
-    // // Convert Kelvin to Celsius
-    // celsius = kelvin - 273.15;
-
-    // Send the value back to be displayed
-    return celsius;
-}
 
 #if defined(T_BEAM_S3_1W)
 /*
@@ -447,29 +390,6 @@ static void sampleCounter(const Reading &reading, volatile unsigned long &counte
             reading.sample(i, pulses);
         break;
     }
-}
-
-static bool getADC(const Reading &reading)
-{
-    analogReadResolution(12);
-    analogSetAttenuation(ADC_11db);
-    for (int i = 0; i < SENSOR_NUMBER; ++i)
-    {
-        if (!reading.accepts(i))
-            continue;
-        const auto &sensor = reading.inputs.sensor[i];
-        double val = (double)analogReadMilliVolts(sensor.address);
-        if (sensor.type == SENSOR_TEMPERATURE || sensor.type == SENSOR_WATER_TEMPERATURE)
-        {
-            TempNTC = (double)getTempNTC(val);
-            reading.sample(i, TempNTC); // NTC 10K
-        }
-        else
-        {
-            reading.sample(i, val);
-        }
-    }
-    return true;
 }
 
 static bool getBME_I2C(const Reading &reading, Adafruit_BME280 &node)
@@ -1119,10 +1039,7 @@ bool fw::sensor::readDevice(const Reading &reading)
     switch (port)
     {
     case PORT_ADC:
-        if(getADC(reading)){
-            return true;
-        }
-        break;
+        return readAdc(reading);
     case PORT_M701: case PORT_M702: case PORT_PZEM:
     case PORT_MODBUS_16: case PORT_MODBUS_32:
         return readModbusSensor(reading);

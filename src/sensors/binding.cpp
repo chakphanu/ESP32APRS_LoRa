@@ -115,4 +115,22 @@ uint16_t measurementTargets(const SensorInputs &inputs, int trigger)
     return targets;
 }
 
+uint16_t measurementTargets(const SensorInputs &inputs, int trigger, const SensorCore &core,
+                            uint32_t scanMs, uint16_t &coveredRows)
+{
+    uint16_t targets = measurementTargets(inputs, trigger);
+    if (trigger < 0 || trigger >= SENSOR_NUMBER || inputs.sensor[trigger].port != PORT_ADC)
+        return targets;
+
+    targets &= ~coveredRows;
+    for (int row = 0; row < SENSOR_NUMBER; ++row)
+    {
+        const uint16_t bit = uint16_t{1} << row;
+        if ((targets & bit) && !core.due(row, scanMs))
+            targets &= ~bit;
+    }
+    coveredRows |= targets;
+    return targets;
+}
+
 } // namespace fw::sensor

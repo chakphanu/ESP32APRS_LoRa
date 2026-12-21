@@ -31,6 +31,10 @@ private:
 
 // The adapter maps physical channels to logical row indices before each read.
 uint16_t measurementTargets(const SensorInputs &inputs, int trigger);
+// Narrow ADC recipients to due rows and remember them for this scan, even
+// when a new deadline wraps. Other device families retain their fanout.
+uint16_t measurementTargets(const SensorInputs &inputs, int trigger, const SensorCore &core,
+                            uint32_t scanMs, uint16_t &coveredRows);
 // Offset in an M701 or M702 response, or -1 for an unsupported measurement.
 int modbusResponseRegister(uint8_t port, uint16_t type);
 void setupFixedSensors();

@@ -228,7 +228,9 @@ bool sampleRow(int row) {
     if (!loadInputs()) return false;
     now_ms = std::max(now_ms, sen[row].timeTick + 1);
     Ticket ticket{};
-    if (!workerCore.issueRead(row, millis(), measurementTargets(activeInputs, row), millis(), ticket))
+    uint16_t coveredRows = 0;
+    const auto targets = measurementTargets(activeInputs, row, workerCore, millis(), coveredRows);
+    if (!workerCore.issueRead(row, millis(), targets, millis(), ticket))
         return false;
     const Reading reading(activeInputs, workerCore, ticket);
     const bool success = readDevice(reading);
@@ -315,6 +317,21 @@ void setupModbus(int dePin = 20, bool transportEnabled = true, int channel = 2,
 bool sameSample(const SensorData &row, double sample, unsigned long period) {
     return row.visable && row.sample == sample &&
            row.timeTick == row.timeSample + period * 1000 && row.counter == 1;
+}
+// The fixed 1W fan reads GPIO14 independently of configurable sensor rows.
+std::vector<int> adcSensorReads() {
+    std::vector<int> pins;
+    for (const Event &event : events)
+        if (!std::strcmp(event.kind, "adc") && event.bus != 14)
+            pins.push_back(event.bus);
+    return pins;
+}
+bool adcRuntime(const SensorData &row, double sample, unsigned long time,
+                unsigned long period, uint16_t counter, double sum,
+                double average = 0, unsigned long averageTime = 0) {
+    return row.visable && row.sample == sample && row.timeSample == time &&
+        row.timeTick == uint32_t(time + period * 1000) && row.counter == counter &&
+        row.sum == sum && row.average == average && row.timeAvg == averageTime;
 }
 bool deReleasedOnSamePin(int pin) {
     bool high = false;
@@ -758,6 +775,88 @@ int main(int argc, char **argv) {
         ok = stopped && !ioUnderSettings && deReleasedOnSamePin(20) &&
             count("mb.read", 5, 6) == 1 &&
             sameSample(sen[0], 100, 1) && sameSample(sen[1], 101, 2);
+    } else if (test == "adc_same_pin") {
+        setupRow(0, PORT_ADC, 4, 1);
+        setupRow(1, PORT_ADC, 4, 1);
+        config.sensor[1].eqns[1] = 2;
+        bool stopped = workerFor(11800);
+        ok = stopped && adcSensorReads() == std::vector<int>{4} &&
+            adcRuntime(sen[0], 1604, 11200, 1, 1, 1604) &&
+            adcRuntime(sen[1], 3208, 11200, 1, 1, 3208);
+    } else if (test == "adc_cadence") {
+        setupRow(0, PORT_ADC, 4, 1);
+        setupRow(1, PORT_ADC, 5, 5);
+        bool stopped = workerFor(16100);
+        ok = stopped && adcSensorReads() == std::vector<int>{4, 5, 4, 4, 4, 4} &&
+            adcRuntime(sen[0], 1604, 15600, 1, 5, 8020) &&
+            adcRuntime(sen[1], 1605, 11200, 5, 1, 1605);
+    } else if (test == "adc_same_pin_cadence") {
+        setupRow(0, PORT_ADC, 4, 5);
+        setupRow(1, PORT_ADC, 4, 1);
+        setupRow(2, PORT_ADC, 5, 2);
+        config.sensor[0].eqns[1] = 2;
+        config.sensor[1].averagerate = 2;
+        bool stopped = workerFor(16100);
+        ok = stopped && adcSensorReads() == std::vector<int>{4, 5, 4, 5, 4, 4, 5, 4} &&
+            adcRuntime(sen[0], 3208, 11200, 5, 1, 3208) &&
+            adcRuntime(sen[1], 1604, 15600, 1, 0, 0, 1604, 15600) &&
+            adcRuntime(sen[2], 1605, 15400, 2, 3, 4815);
+    } else if (test == "adc_group_rows") {
+        const int pins[] = {4, 5, 6, 5, 7, 8, 9, 6, 10, 11};
+        for (int i = 0; i < SENSOR_NUMBER; ++i)
+            setupRow(i, PORT_ADC, pins[i], i + 1);
+        config.sensor[3].type = SENSOR_WATER_TEMPERATURE;
+        config.sensor[3].eqns[1] = 2;
+        config.sensor[4].enable = false;
+        config.sensor[5].type = SENSOR_HUMIDITY;
+        delay_hook = [] {
+            if (millis() == 11200)
+                sen[0].timeTick = 18000;
+        };
+        bool stopped = workerFor(11800);
+#if defined(T_BEAM_S3_1W)
+        constexpr double beta = 3380;
+        const double resistance = 10000.0 * (3300 - 1605) / 1605;
+#else
+        constexpr double beta = 3950;
+        const double resistance = 10000.0 * 1605 / (3300 - 1605);
+#endif
+        const float ntc = 1 / (1 / 298.15 + std::log(resistance / 10000.0) / beta) - 273.15F;
+        ok = stopped && adcSensorReads() == std::vector<int>{5, 6, 9, 10, 11} &&
+            !sen[0].visable && sen[0].timeTick == 18000 &&
+            !sen[4].visable && sen[4].timeTick == 11100 &&
+            !sen[5].visable && sen[5].timeTick == 17200;
+        for (int i : {1, 2, 3, 6, 7, 8, 9}) {
+            const double sample = i == 3 ? 2.0 * ntc : 1600 + pins[i];
+            ok &= adcRuntime(sen[i], sample, 11200, i + 1, 1, sample);
+        }
+        ok &= TempNTC == ntc;
+    } else if (test == "adc_max_rows") {
+        std::vector<int> expected;
+        for (int i = 0; i < SENSOR_NUMBER; ++i) {
+            setupRow(i, PORT_ADC, i + 4, i + 1);
+            expected.push_back(i + 4);
+        }
+        bool stopped = workerFor(11800);
+        ok = stopped && adcSensorReads() == expected;
+        for (int i = 0; i < SENSOR_NUMBER; ++i)
+            ok &= adcRuntime(sen[i], 1604 + i, 11200, i + 1, 1, 1604 + i);
+    } else if (test == "adc_scan_wrap") {
+        setupRow(0, PORT_ADC, 4, 1);
+        setupRow(1, PORT_ADC, 5, 1);
+        setupRow(2, PORT_ADC, 4, 1);
+        delay_hook = [] {
+            if (millis() == 11200) {
+                now_ms = UINT32_MAX - 500;
+                stop_ms = UINT32_MAX - 400;
+            }
+        };
+        bool stopped = workerFor(11800);
+        ok = stopped && adcSensorReads() == std::vector<int>{4, 5};
+        for (int i = 0; i < 3; ++i) {
+            const double sample = i == 1 ? 1605 : 1604;
+            ok &= adcRuntime(sen[i], sample, UINT32_MAX - 500, 1, 0, 0, sample, UINT32_MAX - 500);
+        }
     } else if (test == "adc_commit" || test == "adc_post_reset" || test == "adc_post_next" || test == "adc_commit_next" || test == "adc_reload_next") {
         setupRow(0, PORT_ADC, 4, 1);
         setupRow(1, PORT_ADC, 5, 5);
