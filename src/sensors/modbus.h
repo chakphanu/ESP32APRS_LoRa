@@ -18,20 +18,6 @@ struct ModbusQuery
     }
 };
 
-inline ModbusQuery modbusQuery(uint8_t port, uint16_t address)
-{
-    switch (port)
-    {
-    case PORT_M701: return {address, 2, 7};
-    case PORT_M702: return {address, 6, 5};
-    case PORT_PZEM: return {address, 0, 9};
-    case PORT_MODBUS_16: case PORT_MODBUS_32:
-        return {uint16_t(address / 1000), uint16_t(address % 1000),
-                uint16_t(port == PORT_MODBUS_16 ? 1 : 2)};
-    default: return {};
-    }
-}
-
 enum class ModbusScale
 {
     Unit,
@@ -64,28 +50,42 @@ struct ModbusMeasurement
     }
 };
 
+namespace m701 {
+ModbusQuery query(uint16_t address);
+ModbusMeasurement measurement(uint16_t type);
+}
+
+namespace m702 {
+ModbusQuery query(uint16_t address);
+ModbusMeasurement measurement(uint16_t type);
+}
+
+namespace pzem {
+ModbusQuery query(uint16_t address);
+ModbusMeasurement measurement(uint16_t type);
+}
+
+inline ModbusQuery modbusQuery(uint8_t port, uint16_t address)
+{
+    switch (port)
+    {
+    case PORT_M701: return m701::query(address);
+    case PORT_M702: return m702::query(address);
+    case PORT_PZEM: return pzem::query(address);
+    case PORT_MODBUS_16: case PORT_MODBUS_32:
+        return {uint16_t(address / 1000), uint16_t(address % 1000),
+                uint16_t(port == PORT_MODBUS_16 ? 1 : 2)};
+    default: return {};
+    }
+}
+
 inline ModbusMeasurement modbusMeasurement(uint8_t port, uint16_t type)
 {
     switch (port)
     {
-    case PORT_M701:
-        return {modbusResponseRegister(port, type)};
-    case PORT_M702:
-    {
-        const int index = modbusResponseRegister(port, type);
-        return {index, -1, index >= 3 ? ModbusScale::DivideTen : ModbusScale::Unit};
-    }
-    case PORT_PZEM:
-        switch (type)
-        {
-        case SENSOR_VOLTAGE: return {0, -1, ModbusScale::Tenth};
-        case SENSOR_CURRENT: return {2, 1, ModbusScale::Thousandth};
-        case SENSOR_POWER: return {4, 3, ModbusScale::Tenth};
-        case SENSOR_ENERGY: return {6, 5};
-        case SENSOR_FREQ: return {7, -1, ModbusScale::Tenth};
-        case SENSOR_PF: return {8, -1, ModbusScale::Hundredth};
-        default: return {-1};
-        }
+    case PORT_M701: return m701::measurement(type);
+    case PORT_M702: return m702::measurement(type);
+    case PORT_PZEM: return pzem::measurement(type);
     case PORT_MODBUS_16: return {0};
     case PORT_MODBUS_32: return {0, 1};
     default: return {-1};

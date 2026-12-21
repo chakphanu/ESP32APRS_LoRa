@@ -268,9 +268,12 @@ void responseRegisters()
     }
     if (modbusResponseRegister(PORT_M701, UINT16_MAX) != -1 ||
         modbusResponseRegister(PORT_M702, UINT16_MAX) != -1 ||
-        modbusResponseRegister(PORT_PZEM, SENSOR_TVOC) != -1)
+        modbusResponseRegister(PORT_PZEM, SENSOR_TVOC) != -1 ||
+        modbusResponseRegister(PORT_PZEM, SENSOR_VOLTAGE) != -1 ||
+        modbusResponseRegister(PORT_MODBUS_16, SENSOR_VOLTAGE) != -1 ||
+        modbusResponseRegister(PORT_MODBUS_32, SENSOR_VOLTAGE) != -1)
         std::exit(1);
-    checks += 3;
+    checks += 6;
 }
 
 } // namespace

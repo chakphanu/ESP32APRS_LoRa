@@ -8,17 +8,7 @@ int modbusResponseRegister(uint8_t port, uint16_t type)
     if (port != PORT_M701 && port != PORT_M702)
         return -1;
 
-    const int offset = port == PORT_M701 ? 2 : 0;
-    switch (type) {
-    case SENSOR_CO2: return port == PORT_M701 ? 0 : -1;
-    case SENSOR_CH2O: return port == PORT_M701 ? 1 : -1;
-    case SENSOR_TVOC: return offset;
-    case SENSOR_PM25: return offset + 1;
-    case SENSOR_PM100: return offset + 2;
-    case SENSOR_TEMPERATURE: return offset + 3;
-    case SENSOR_HUMIDITY: return offset + 4;
-    default: return -1;
-    }
+    return modbusMeasurement(port, type).firstRegister;
 }
 
 namespace {

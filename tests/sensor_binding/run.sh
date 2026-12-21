@@ -16,7 +16,7 @@ for board in generic c3 supreme one_watt tracker v3gps aprs_ht buoy; do
         buoy) set -- -DBUOY ;;
     esac
     "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror "$@" \
-        -I../../include -I../../src/sensors ../../src/sensors/binding.cpp ../../src/sensors/core.cpp ../../src/sensors/rows.cpp test.cpp -o "$tmp/test"
+        -I../../include -I../../src/sensors ../../src/sensors/binding.cpp ../../src/sensors/modbus/*.cpp ../../src/sensors/core.cpp ../../src/sensors/rows.cpp test.cpp -o "$tmp/test"
     printf '%s: ' "$board"
     "$tmp/test"
 done
