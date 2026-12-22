@@ -79,6 +79,10 @@ stack frame บน S3 1W: `logTelemetry` 896 เป็น 544 ไบต์, `log
 ผล 60,000 แถวสุ่มตรงกับ `8762a0d` ทุกไบต์ ผู้อ่านหนึ่งบรรทัดใน ring ที่เต็มใช้ p50 30 ns
 จากเดิมที่ต้องไล่ข้ามแถวของชนิดอื่น 2,410 ns
 
-**REQUIRES HARDWARE MEASUREMENT**: เวลา push กับการรอ lock ใน taskAPRS ขณะดาวน์โหลดผ่านเว็บ,
-stack high-water ของ taskAPRS, AsyncTCP และ task ที่รับ AT, largest free block ของบอร์ดไม่มี PSRAM
-หลังจอง 8 KiB และการดาวน์โหลดผ่านเบราว์เซอร์จริง
+**MEASURED** บน T-Beam 1W ที่ `b1a234d` ปิด RF และเครือข่าย: เวลาก่อนถึง `pkgTxPush` ของ WX และ tracker
+มี p50 ราว 2 ms จากเดิมราว 30 ms และไม่มีการเขียน flash
+ดู[ผลวัดและข้อจำกัด](benchmarks/phase5-ram-log.md)
+
+**REQUIRES HARDWARE MEASUREMENT**: เวลารอ lock เมื่อผู้อ่านชนกับ push พอดี, push ขณะดาวน์โหลดผ่านเว็บ,
+stack high-water ของ AsyncTCP, ring ที่เต็ม, largest free block ของบอร์ดไม่มี PSRAM หลังจอง 8 KiB
+และการดาวน์โหลดผ่านเบราว์เซอร์จริง
