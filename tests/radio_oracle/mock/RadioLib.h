@@ -21,6 +21,14 @@ struct FakeRadio {
     bool edgeDuringRead=false;
     unsigned fifoAdds=0,receives=0,scans=0,begins=0;
     bool absent=false,busy=false; // How the chip answers a probe.
+    // The chip on the board, 0 for whatever begin() expects. An SX1272 or SX1273
+    // is in reset while the pin is high, every other chip while it is low.
+    int fitted=0;
+    int resetPin=-1; // Last level, -1 before the first write.
+    static bool resetHigh(int model){return model==1272 || model==1273;}
+    bool inReset() const{return fitted && resetPin==(resetHigh(fitted)?1:0);}
+    // begin() of a driver ends its reset at the level that suits its own model.
+    int begin(int model){++begins;resetPin=resetHigh(model)?0:1;return fitted && fitted!=model?RADIOLIB_ERR_CHIP_NOT_FOUND:beginResult;}
     Action onReceive=nullptr; // Runs inside startReceive().
     float currentLimit=0;
     int fixedLength=-1;
@@ -37,6 +45,7 @@ struct Module {
 };
 template<int Model>
 struct Chip {
+    static constexpr int model=Model;
     Module *mod;
     explicit Chip(Module *m):mod(m){printf("RF%d chip(%d,%d,%d,%d)\n",channel(),Model,m->irq,m->reset,m->gpio);f().dio=f().fifo=nullptr;}
     ~Chip(){printf("RF%d destroy\n",channel());}

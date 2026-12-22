@@ -40,36 +40,31 @@ bool chipUsable(const RadioPort &port, int16_t code)
     return true;
 }
 
-// Asks a chip that failed for a sign of life. RadioLib would search a silent
-// SX126x for 10 s or more, which stops the poll and the other radio. Like
+// Asks an SX126x or SX128x that failed for a sign of life. RadioLib would search
+// a silent one for 10 s or more, which stops the poll and the other radio. Like
 // RadioLib this takes a constant 0x00 or 0xFF for a missing chip.
-static bool chipAnswers(uint8_t type, const RadioSetup &s)
+static bool chipAnswers(const RadioSetup &s)
 {
     constexpr uint32_t limitMs = 20;
-    const bool sx127x = RadioSlot::isSX127x(type);
-    // SX127x: read RegVersion. Others: GetStatus, once BUSY (DIO0) is low.
-    const uint8_t command = sx127x ? 0x42 : 0xC0;
+    constexpr uint8_t getStatus = 0xC0;
     digitalWrite(s.nss, HIGH);
-    if (!sx127x)
+    if (s.dio0 >= 0)
+        pinMode(s.dio0, INPUT);
+    if (s.reset >= 0)
     {
-        if (s.dio0 >= 0)
-            pinMode(s.dio0, INPUT);
-        if (s.reset >= 0)
-        {
-            pinMode(s.reset, OUTPUT);
-            digitalWrite(s.reset, LOW);
-            delay(1);
-            digitalWrite(s.reset, HIGH);
-        }
+        pinMode(s.reset, OUTPUT);
+        digitalWrite(s.reset, LOW);
+        delay(1);
+        digitalWrite(s.reset, HIGH);
     }
     const uint32_t start = millis();
     do
     {
-        if (sx127x || s.dio0 < 0 || !digitalRead(s.dio0))
+        if (s.dio0 < 0 || !digitalRead(s.dio0)) // BUSY is low.
         {
             spi.beginTransaction(SPISettings(2000000, MSBFIRST, SPI_MODE0));
             digitalWrite(s.nss, LOW);
-            spi.transfer(command);
+            spi.transfer(getStatus);
             const uint8_t answer = spi.transfer(0);
             digitalWrite(s.nss, HIGH);
             spi.endTransaction();
@@ -85,7 +80,9 @@ static bool chipAnswers(uint8_t type, const RadioSetup &s)
 static bool initRadio(const RadioPort &port, const RadioSetup &s, const Configuration *cfg)
 {
     const fw::radio::RadioSettings &settings = port.settings;
-    const bool failedBefore = port.link.state() == fw::radio::LinkState::Failed;
+    // RadioLib searches a silent SX127x for only about 160 ms, and it alone knows
+    // the reset level of each model, so those are not asked first.
+    const bool askFirst = port.link.state() == fw::radio::LinkState::Failed && !RadioSlot::isSX127x(settings.type);
     int16_t state = RADIOLIB_ERR_NONE;
 
     port.stop();
@@ -116,7 +113,7 @@ static bool initRadio(const RadioPort &port, const RadioSetup &s, const Configur
     }
 
     log_d("[%d] Begin... ", settings.type);
-    if (failedBefore && !chipAnswers(settings.type, s))
+    if (askFirst && !chipAnswers(s))
         state = RADIOLIB_ERR_CHIP_NOT_FOUND;
     else if ((settings.type == RF_SX1231) || (settings.type == RF_SX1233) || (settings.mode == RF_MODE_G3RUH) || (settings.mode == RF_MODE_AIS) || (settings.mode == RF_MODE_GFSK))
     {

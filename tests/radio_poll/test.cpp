@@ -440,6 +440,8 @@ static bool txBusy(int channel)
     return ax25_stateTx;
 }
 
+static void worksOn(int channel, bool fsk);
+
 static void failurePass(const char *label)
 {
     tick(10);
@@ -489,7 +491,8 @@ static void failedInitRetries()
 }
 
 // RadioLib searches a silent SX126x for 10 s or more. A retry asks the chip
-// first, so the pass stays short, and finds it when it answers again.
+// first, so the pass stays short, and finds it when it answers again. The
+// search for an SX127x is short and resets the chip, so it is always made.
 static void silentChipRetry()
 {
     failuresExpected = true;
@@ -505,12 +508,13 @@ static void silentChipRetry()
                 radio.beginResult = -2;
                 assert(!initChannel(channel));
                 (busy ? radio.busy : radio.absent) = true;
-                const unsigned begins = radio.begins;
+                unsigned begins = radio.begins;
                 for (int retry = 0; retry < 3; retry++)
                 {
                     tick(30000);
                     const uint32_t start = clockMs;
                     poll("no answer");
+                    begins += type == RF_SX1278;
                     assert(radio.begins == begins && clockMs - start <= 25);
                 }
                 radio.busy = radio.absent = false;
@@ -522,6 +526,47 @@ static void silentChipRetry()
                 inject(channel, prefixPacket(secondPacket), false);
                 poll("receives again");
                 assert(rxCallbacks == before + 1);
+            }
+}
+
+// The wrong type fails and leaves a chip of the other reset level in reset. The
+// right type then finds it, at once from the Web page or at the next retry.
+static void correctedType()
+{
+    failuresExpected = true;
+    struct Pair { int fitted, model, wrong; };
+    for (const Pair &pair : {Pair{RF_SX1272, 1272, RF_SX1278}, Pair{RF_SX1272, 1272, RF_SX1262},
+                             Pair{RF_SX1278, 1278, RF_SX1272}, Pair{RF_SX1278, 1278, RF_SX1262},
+                             Pair{RF_SX1262, 1262, RF_SX1272}, Pair{RF_SX1262, 1262, RF_SX1278}})
+        for (int channel = 1; channel <= radioCount; channel++)
+            for (const bool web : {false, true})
+            {
+                auto &radio = radios[channel - 1];
+                configure(RF_MODE_LoRa, pair.fitted, false, true);
+                init();
+                radio.fitted = pair.model;
+                const auto setType = [&](int type) {
+#ifdef RF2
+                    if (channel == 2)
+                        config.rf1_type = type;
+                    else
+#endif
+                        config.rf_type = type;
+                };
+                setType(pair.wrong);
+                assert(!initChannel(channel));
+                tick(30000);
+                poll("the wrong type fails again");
+                setType(pair.fitted);
+                if (web)
+                    assert(initChannel(channel));
+                else
+                {
+                    tick(30000);
+                    poll("the right type");
+                }
+                worksOn(channel, false);
+                radio.fitted = 0;
             }
 }
 
@@ -1002,6 +1047,7 @@ static const std::map<std::string, void (*)()> cases{
     {"claim-while-fifo-busy", claimWhileFifoBusy},
     {"failed-init-retries", failedInitRetries},
     {"silent-chip-retry", silentChipRetry},
+    {"corrected-type", correctedType},
     {"failed-radio-drops-frame", failedRadioDropsFrame},
     {"failed-rearm", failedRearm},
     {"failed-restore", failedRestore},

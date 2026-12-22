@@ -2,11 +2,11 @@
 
 bool IRadioHal::fifoGet(volatile uint8_t*,int,volatile int*){return false;}
 template<class T> int16_t RadioHal<T>::begin(float freq,float bw,uint8_t sf,uint8_t cr,uint8_t sync,int8_t power,uint16_t preamble,uint8_t gain,float tcxo){
-    printf("RF%d begin %.6f %.2f %u %u %u %d %u %u %.2f\n",radio->channel(),freq,bw,sf,cr,sync,power,preamble,gain,tcxo);++radio->f().begins;return radio->f().beginResult;
+    printf("RF%d begin %.6f %.2f %u %u %u %d %u %u %.2f\n",radio->channel(),freq,bw,sf,cr,sync,power,preamble,gain,tcxo);return radio->f().begin(T::model);
 }
 template<class T> int16_t RadioHal<T>::begin(){return begin(0,0,0,0,0,0,0,0,0);}
 template<class T> int16_t RadioHal<T>::beginFSK(float freq,float br,float dev,float bw,int8_t power,uint16_t preamble,bool ook,float tcxo,bool ldo){
-    printf("RF%d beginFSK %.6f %.2f %.2f %.2f %d %u %d %.2f %d\n",radio->channel(),freq,br,dev,bw,power,preamble,ook,tcxo,ldo);++radio->f().begins;return radio->f().beginResult;
+    printf("RF%d beginFSK %.6f %.2f %.2f %.2f %d %u %d %.2f %d\n",radio->channel(),freq,br,dev,bw,power,preamble,ook,tcxo,ldo);return radio->f().begin(T::model);
 }
 template<class T> int16_t RadioHal<T>::autoLDRO(){printf("RF%d autoLDRO\n",radio->channel());return 0;}
 template<class T> int16_t RadioHal<T>::forceLDRO(bool e){printf("RF%d forceLDRO %d\n",radio->channel(),e);return 0;}

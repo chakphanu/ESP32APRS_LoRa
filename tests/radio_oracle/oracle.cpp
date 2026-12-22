@@ -35,6 +35,8 @@ static int selectedCs=-1;
 void digitalWrite(int pin,int level){
     if(pin==15 || pin==25)selectedCs=level==LOW?pin:-1;
     else printf("pin %d level %d\n",pin,level);
+    if(pin==3)radios[0].resetPin=level;
+    if(pin==23)radios[1].resetPin=level;
 }
 int digitalRead(int pin){
 #ifdef RF2
@@ -45,7 +47,8 @@ int digitalRead(int pin){
 uint8_t spiTransfer(uint8_t out){
     assert(selectedCs>=0);
     printf("RF%d probe %02x\n",selectedCs==15?1:2,out);
-    return byCs(selectedCs).absent?0:0x22;
+    const FakeRadio &chip=byCs(selectedCs);
+    return chip.absent || chip.inReset()?0:0x22;
 }
 void detachInterrupt(int pin){printf("detach %d\n",pin);}
 int xTaskCreatePinnedToCore(void (*fn)(void *),const char *name,unsigned stack,void *arg,int priority,TaskHandle_t *out,int core){
