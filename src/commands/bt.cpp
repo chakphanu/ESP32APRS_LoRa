@@ -23,7 +23,7 @@ void bluetooth_init()
             NimBLEDevice::setSecurityAuth(true, true, true); /** bonding, MITM, BLE secure connections */
             NimBLEDevice::setSecurityPasskey(config.bt_pin);
             NimBLEDevice::setSecurityIOCap(BLE_HS_IO_DISPLAY_ONLY); /** Display only passkey */
-            log_d("Bluetooth Security: Passkey %d", config.bt_pin);
+            log_d("Bluetooth asks for the passkey");
         }
         NuSerial.begin_uuid(config.bt_uuid, config.bt_uuid_tx, config.bt_uuid_rx, 115200);
 #else

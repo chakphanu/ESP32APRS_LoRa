@@ -29,6 +29,7 @@
 #include "html_escape.h"
 #include "login.h"
 #include "chat.h"
+#include "secret_field.h"
 #ifdef LOG_FILE
 #include "log_page.h"
 #include "storage/log_store.h"
@@ -2231,14 +2232,6 @@ void handle_vpn(AsyncWebServerRequest *request)
 				}
 			}
 
-			if (request->argName(i) == "wg_private_key")
-			{
-				if (request->arg(i) != "")
-				{
-					strlcpy(config.wg_private_key, request->arg(i).c_str(), sizeof(config.wg_private_key));
-					config.wg_private_key[44] = 0;
-				}
-			}
 
 			if (request->argName(i) == "wg_peer_address")
 			{
@@ -2273,6 +2266,7 @@ void handle_vpn(AsyncWebServerRequest *request)
 			}
 		}
 
+		fw::web::takeSecret(request, "wg_private_key", config.wg_private_key, sizeof(config.wg_private_key));
 		config.vpn = vpnEn;
 		sendSaveResult(request, edit.save());
 	}
@@ -2424,8 +2418,9 @@ void handle_vpn(AsyncWebServerRequest *request)
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>Private Client Key</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input size=\"50\" maxlength=\"44\" id=\"wg_private_key\" name=\"wg_private_key\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.wg_private_key).text);
-		strcat(html, temp_buffer);
+		strcat(html, "<td style=\"text-align: left;\">");
+		strcat(html, fw::web::secretInput("wg_private_key", config.wg_private_key[0], 44).text);
+		strcat(html, "</td>\n");
 		strcat(html, "</tr>\n");
 
 		strcat(html,
@@ -2524,13 +2519,6 @@ void handle_mqtt(AsyncWebServerRequest *request)
 					strlcpy(config.mqtt_user, request->arg(i).c_str(), sizeof(config.mqtt_user));
 				}
 			}
-			if (request->argName(i) == "pass")
-			{
-				if (request->arg(i) != "")
-				{
-					strlcpy(config.mqtt_pass, request->arg(i).c_str(), sizeof(config.mqtt_pass));
-				}
-			}
 			if (request->argName(i) == "topic")
 			{
 				if (request->arg(i) != "")
@@ -2613,6 +2601,7 @@ void handle_mqtt(AsyncWebServerRequest *request)
 			}
 		}
 
+		fw::web::takeSecret(request, "pass", config.mqtt_pass, sizeof(config.mqtt_pass));
 		config.en_mqtt = mqttEn;
 		edit.unlock();
 		clientMQTT.disconnect();
@@ -2697,8 +2686,9 @@ void handle_mqtt(AsyncWebServerRequest *request)
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>Password:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input size=\"40\" maxlength=\"63\" name=\"pass\" type=\"password\" value=\"%s\" /></td>\n", fw::web::escaped(config.mqtt_pass).text);
-		strcat(html, temp_buffer);
+		strcat(html, "<td style=\"text-align: left;\">");
+		strcat(html, fw::web::secretInput("pass", config.mqtt_pass[0], sizeof(config.mqtt_pass) - 1).text);
+		strcat(html, "</td>\n");
 		strcat(html, "</tr>\n");
 
 		strcat(html,
@@ -2913,14 +2903,6 @@ void handle_msg(AsyncWebServerRequest *request)
 				}
 			}
 
-			if (request->argName(i) == "key")
-			{
-				if (request->arg(i) != "")
-				{
-					strlcpy(config.msg_key, request->arg(i).c_str(), sizeof(config.msg_key));
-					config.msg_key[32] = 0;
-				}
-			}
 
 			if (request->argName(i) == "retry")
 			{
@@ -2951,6 +2933,7 @@ void handle_msg(AsyncWebServerRequest *request)
 #ifdef RF2
 		config.msg_rf2 = msgRf2;
 #endif
+		fw::web::takeSecret(request, "key", config.msg_key, sizeof(config.msg_key));
 		config.msg_encrypt = msgEncrypt;
 
 		sendSaveResult(request, edit.save());
@@ -3067,8 +3050,9 @@ void handle_msg(AsyncWebServerRequest *request)
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>AES Key:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input  size=\"40\" maxlength=\"33\" name=\"key\" type=\"text\" value=\"%s\" /> *<i>ASCII HEX 16Byte</i></td>\n", fw::web::escaped(config.msg_key).text);
-		strcat(html, temp_buffer);
+		strcat(html, "<td style=\"text-align: left;\">");
+		strcat(html, fw::web::secretInput("key", config.msg_key[0], 32, "pattern=\"[0-9A-Fa-f]{32}\" title=\"32 characters 0-9 and A-F\"").text);
+		strcat(html, " *<i>32 characters 0-9 and A-F (16 bytes)</i></td>\n");
 		strcat(html, "</tr>\n");
 
 		strcat(html,
@@ -3939,13 +3923,6 @@ void handle_mod(AsyncWebServerRequest *request)
 				}
 			}
 
-			if (request->argName(i) == "pppPin")
-			{
-				if (request->arg(i) != "")
-				{
-					strlcpy(config.ppp_pin, request->arg(i).c_str(), sizeof(config.ppp_pin));
-				}
-			}
 
 			if (request->argName(i) == "rstDly")
 			{
@@ -4009,6 +3986,7 @@ void handle_mod(AsyncWebServerRequest *request)
 			// 	}
 			// }
 		}
+		fw::web::takeSecret(request, "pppPin", config.ppp_pin, sizeof(config.ppp_pin));
 		config.ppp_enable = pppEn;
 		config.ppp_gnss = pppGnss;
 		config.ppp_napt = pppNapt;
@@ -5110,8 +5088,9 @@ void handle_mod(AsyncWebServerRequest *request)
 		"<tr>\n");
 
 		strcat(html, "<td align=\"right\"><b>PIN:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"0\" max=\"999999\" name=\"pppPin\" type=\"number\" value=\"%s\" /> <i>*PIN of SIM</i></td>\n", fw::web::escaped(config.ppp_pin).text);
-		strcat(html, temp_buffer);
+		strcat(html, "<td style=\"text-align: left;\">");
+		strcat(html, fw::web::secretInput("pppPin", config.ppp_pin[0], sizeof(config.ppp_pin) - 1, "inputmode=\"numeric\"").text);
+		strcat(html, " <i>*PIN of SIM</i></td>\n");
 		strcat(html,
 		"</tr>\n"
 		"<tr>\n");
@@ -5411,14 +5390,8 @@ void handle_system(AsyncWebServerRequest *request)
 					strlcpy(config.http_username, request->arg(i).c_str(), sizeof(config.http_username));
 				}
 			}
-			if (request->argName(i) == "webauth_pass")
-			{
-				if (request->arg(i) != "")
-				{
-					strlcpy(config.http_password, request->arg(i).c_str(), sizeof(config.http_password));
-				}
-			}
 		}
+		fw::web::takeSecret(request, "webauth_pass", config.http_password, sizeof(config.http_password));
 		sendSaveResult(request, edit.save());
 	}
 	else if (request->hasArg("commitPath"))
@@ -6049,8 +6022,9 @@ void handle_system(AsyncWebServerRequest *request)
 		"<tr>\n"
 		"<td align=\"right\"><b>Web PASSWORD:</b></td>\n");
 
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input size=\"63\" maxlength=\"63\" class=\"form-control\" name=\"webauth_pass\" type=\"password\" value=\"%s\" /></td>\n", fw::web::escaped(config.http_password).text);
-		strcat(html, temp_buffer);
+		strcat(html, "<td style=\"text-align: left;\">");
+		strcat(html, fw::web::secretInput("webauth_pass", config.http_password[0], sizeof(config.http_password) - 1, "", false).text);
+		strcat(html, "</td>\n");
 		strcat(html,
 		"</tr>\n"
 		"<tr><td colspan=\"2\" align=\"right\">\n"
@@ -9683,14 +9657,8 @@ void handle_wireless(AsyncWebServerRequest *request)
 					strlcpy(config.wifi_ap_ssid, request->arg(i).c_str(), sizeof(config.wifi_ap_ssid));
 				}
 			}
-			if (request->argName(i) == "wifi_passAP")
-			{
-				if (request->arg(i) != "")
-				{
-					strlcpy(config.wifi_ap_pass, request->arg(i).c_str(), sizeof(config.wifi_ap_pass));
-				}
-			}
 		}
+		fw::web::takeSecret(request, "wifi_passAP", config.wifi_ap_pass, sizeof(config.wifi_ap_pass));
 		if (wifiAP)
 		{
 			config.wifi_mode |= WIFI_AP_FIX;
@@ -9745,14 +9713,6 @@ void handle_wireless(AsyncWebServerRequest *request)
 						strlcpy(config.wifi_sta[n].wifi_ssid, request->arg(i).c_str(), sizeof(config.wifi_sta[n].wifi_ssid));
 					}
 				}
-				String namePASS = "wifi_pass" + String(n);
-				if (request->argName(i) == namePASS)
-				{
-					if (request->arg(i) != "")
-					{
-						strlcpy(config.wifi_sta[n].wifi_pass, request->arg(i).c_str(), sizeof(config.wifi_sta[n].wifi_pass));
-					}
-				}
 			}
 
 			if (request->argName(i) == "wifi_pwr")
@@ -9767,6 +9727,12 @@ void handle_wireless(AsyncWebServerRequest *request)
 					}
 				}
 			}
+		}
+		for (int n = 0; n < 5; n++)
+		{
+			char name[16];
+			snprintf(name, sizeof(name), "wifi_pass%d", n);
+			fw::web::takeSecret(request, name, config.wifi_sta[n].wifi_pass, sizeof(config.wifi_sta[n].wifi_pass));
 		}
 		if (wifiSTA)
 		{
@@ -9925,15 +9891,9 @@ void handle_wireless(AsyncWebServerRequest *request)
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>WiFi AP PASSWORD:</b></td>\n");
-		{
-			char *temp_pass = allocateStringMemory(512);
-			if (temp_pass)
-			{
-				snprintf(temp_pass, 512, "<td style=\"text-align: left;\"><input size=\"63\" maxlength=\"63\" class=\"form-control\" id=\"wifi_passAP\" name=\"wifi_passAP\" type=\"password\" value=\"%s\" /></td>\n", fw::web::escaped(config.wifi_ap_pass).text);
-				strcat(html, temp_pass);
-				free(temp_pass);
-			}
-		}
+		strcat(html, "<td style=\"text-align: left;\">");
+		strcat(html, fw::web::secretInput("wifi_passAP", config.wifi_ap_pass[0], sizeof(config.wifi_ap_pass) - 1).text);
+		strcat(html, "</td>\n");
 		strcat(html,
 		"</tr>\n"
 		"<tr><td colspan=\"2\" align=\"right\">\n"
@@ -10003,8 +9963,10 @@ void handle_wireless(AsyncWebServerRequest *request)
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>WiFi PASSWORD:</b></td>\n");
-			snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input size=\"63\" maxlength=\"63\" name=\"wifi_pass%d\" type=\"password\" value=\"%s\" /></td>\n", n, fw::web::escaped(config.wifi_sta[n].wifi_pass).text);
-			strcat(html, tempHtml);
+			strcat(html, "<td style=\"text-align: left;\">");
+			snprintf(tempHtml, sizeof(tempHtml), "wifi_pass%d", n);
+			strcat(html, fw::web::secretInput(tempHtml, config.wifi_sta[n].wifi_pass[0], sizeof(config.wifi_sta[n].wifi_pass) - 1).text);
+			strcat(html, "</td>\n");
 			strcat(html,
 		"</tr>\n"
 		"</tr></table></fieldset>\n"
@@ -10049,8 +10011,9 @@ void handle_wireless(AsyncWebServerRequest *request)
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>PIN:</b></td>\n");
-		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input min=\"0\" max=\"999999\" id=\"bt_pin\" name=\"bt_pin\" type=\"number\" value=\"%d\" /></td> <i>*Value 0 is no auth.</i>\n", config.bt_pin);
-		strcat(html, tempHtml);
+		strcat(html, "<td style=\"text-align: left;\">");
+		strcat(html, fw::web::secretInput("bt_pin", config.bt_pin > 0, 6, "inputmode=\"numeric\"", false).text);
+		strcat(html, " <i>*Value 0 is no auth.</i></td>\n");
 		strcat(html, "</tr>\n");
 		#if !defined(CONFIG_IDF_TARGET_ESP32)
 		strcat(html,
