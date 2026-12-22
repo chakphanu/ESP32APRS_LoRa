@@ -16,6 +16,7 @@ typedef struct txDispStruct
 } txDisp;
 
 #if defined OLED || defined ST7735_160x80
-void pushRxDisp(const char *line, size_t length);
+// Queue a received TNC2 line of the given pkgType() if the display filter wants it.
+void pushRxDisp(const char *line, size_t length, uint16_t type);
 void pushTxDisp(uint8_t ch, const char *name, char *info);
 #endif

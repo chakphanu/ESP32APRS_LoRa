@@ -806,6 +806,29 @@ rendered 5d1bf1c4
   0,70 small fc00 "DX:6.8Km"
 N0CALL1234567>APRS:!4903.50N/07201.75W-long call
 skipped
+BFLD>APRS:BFLD!4903.50N/07201.75Wn
+rendered a6d12474
+  20,13 bold f800 "BFLD"
+  60,18 small 7ff "LAT:"
+  85,18 small 7ff "49.05833"
+  60,27 small 7ff "LON:"
+  85,27 small 7ff "-72.02917"
+  0,70 small fc00 "DX:6.8Km"
+BFLD-1>ID:TheNet X1J4 (BFLD)!4903.50N/07201.75Wn
+rendered 08447474
+  20,13 bold f800 "BFLD-1"
+  60,18 small 7ff "LAT:"
+  85,18 small 7ff "49.05833"
+  60,27 small 7ff "LON:"
+  85,27 small 7ff "-72.02917"
+  0,70 small fc00 "DX:6.8Km"
+N0CALL-7>APRS:Testing text without a type
+rendered 20877530
+  20,13 bold f800 "N0CALL-7"
+  58,18 small 0 "STATUS"
+  2,30 small ffff "Testing text without a type"
+N0CALL-7>APRS:Short text
+skipped
 N0:CALL>APRS:!4903.50N/07201.75W-colon in the call
 rendered bf2639c4
   20,13 bold f800 "N0:CALL"

@@ -4,6 +4,8 @@
 #include <Arduino.h>
 #include <freertos/queue.h>
 #include <string.h>
+#include "aprs/packet_type.h"
+#include "aprs/telemetry_owner.h"
 #include "config.h"
 
 static QueueHandle_t dispBuffer = nullptr;
@@ -69,11 +71,27 @@ bool receiveTxDisplayPacket(txDisp &packet)
     return queTxDisp.pop(&packet);
 }
 
+// A text without a data type can hold a position, as that of an X1J digipeater, or
+// a status (APRS101 pages 18 and 89). pkgType() has no kind for it, or takes a T for
+// telemetry. That stays so, because it also decides what is forwarded.
+static bool filterWants(const char *line, size_t length, uint16_t type)
+{
+    if (type & FILTER_TELEMETRY)
+    {
+        const auto payload = fw::aprs::tnc2Payload(line, length);
+        if (payload.info && payload.info[0] == 'T' && payload.info + 1 < payload.end && payload.info[1] != '#')
+            type &= ~FILTER_TELEMETRY;
+    }
+    if (!(type & ~FILTER_THIRDPARTY))
+        type |= FILTER_POSITION | FILTER_STATUS;
+    return type & config.dispFilter;
+}
+
 // RF and APRS-IS can run on different cores. Queue an owned, terminated copy
 // and drop the newest popup without blocking either producer when full.
-void pushRxDisp(const char *line, size_t length)
+void pushRxDisp(const char *line, size_t length, uint16_t type)
 {
-    if (!dispBuffer)
+    if (!dispBuffer || !config.rx_display || !filterWants(line, length, type))
         return;
 
     DisplayPacket packet = {};

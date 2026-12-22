@@ -612,8 +612,8 @@ void taskAPRS(void *pvParameters)
 
                 const int idx = pkgListUpdate(rxHistory, call, tnc2.c_str(), rxType, 0, &rxInfo);
 #if defined OLED || defined ST7735_160x80
-                if (idx >= 0 && config.rx_display && config.dispRF && (rxType & config.dispFilter))
-                    pushRxDisp(tnc2.c_str(), tnc2.length());
+                if (idx >= 0 && config.dispRF)
+                    pushRxDisp(tnc2.c_str(), tnc2.length(), rxType);
 #endif
                 if (config.msg_enable && (rxType & FILTER_MESSAGE))
                     handleIncomingAPRS(tnc2.c_str());

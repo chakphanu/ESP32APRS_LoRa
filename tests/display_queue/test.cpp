@@ -7,6 +7,7 @@
 #include <Arduino.h>
 
 #include "display/queue_internal.h"
+#include "aprs/packet_type.h"
 #include "config.h"
 #include <freertos/queue.h>
 
@@ -120,9 +121,37 @@ static void testTxQueue()
     assert(!received.empty() && !hasTxDisplayPacket() && !txGuardHeld);
 }
 
+static void testFilter()
+{
+    const auto shown = [](uint16_t filter, const char *line) {
+        config.dispFilter = filter;
+        count = 0;
+        const char *info = strchr(line, ':') + 1;
+        pushRxDisp(line, strlen(line), pkgType(info));
+        return count == 1;
+    };
+    const char *const x1j = "BFLD>APRS:BFLD!4903.50N/07201.75Wn", *const theNet = "BFLD>ID:TheNet X1J4 (BFLD)!4903.50N/07201.75Wn";
+    const char *const values = "N0CALL>APRS:T#005,199,000,255,073,123,01101001";
+    for (const char *const text : {x1j, theNet, "N0CALL>APRS:Testing text without a type",
+                                   "N0CALL>APRS:}BFLD>APRS,TCPIP,N0CALL*:TheNet X1J4 (BFLD)!4903.50N/07201.75Wn"})
+    {
+        assert(shown(FILTER_POSITION, text) && shown(FILTER_STATUS, text) && shown(0xffff, text));
+        assert(!shown(FILTER_TELEMETRY | FILTER_MESSAGE | FILTER_WX, text) && !shown(0, text));
+    }
+    assert(shown(FILTER_TELEMETRY, values) && !shown(FILTER_POSITION | FILTER_STATUS, values));
+    assert(shown(FILTER_POSITION, "N0CALL>APRS:!4903.50N/07201.75W-") && !shown(FILTER_STATUS, "N0CALL>APRS:!4903.50N/07201.75W-"));
+    assert(shown(FILTER_THIRDPARTY, "N0CALL>APRS:}BFLD>APRS:>text") && shown(FILTER_THIRDPARTY, "N0CALL>APRS:}BFLD>APRS:text"));
+    config.rx_display = false;
+    assert(!shown(0xffff, values));
+    config.rx_display = true;
+    count = 0;
+}
+
 int main()
 {
-    pushRxDisp("offline", 7);
+    config.rx_display = true;
+    config.dispFilter = 0xffff;
+    pushRxDisp("offline", 7, FILTER_STATUS);
     assert(!count);
     assert(!hasRxDisplayPacket());
     initDisplayQueue();
@@ -131,11 +160,11 @@ int main()
         count = 0;
         std::string rf(n, 'R');
         const std::string expected = rf.substr(0, 299);
-        pushRxDisp(rf.data(), n);
+        pushRxDisp(rf.data(), n, FILTER_STATUS);
         rf.assign(n, 'X');
-        pushRxDisp("INET", 4);
-        pushRxDisp("next", 4);
-        pushRxDisp("full", 4);
+        pushRxDisp("INET", 4, FILTER_STATUS);
+        pushRxDisp("next", 4, FILTER_STATUS);
+        pushRxDisp("full", 4, FILTER_STATUS);
         assert(count == 3 && !queue[0].text[expected.size()]);
         assert(queue[0].text == expected);
         assert(!strcmp(queue[1].text, "INET"));
@@ -143,7 +172,7 @@ int main()
         DisplayPacket packet;
         assert(hasRxDisplayPacket());
         assert(peekDisplayPacket(packet) && packet.text == expected);
-        pushRxDisp("retry-full", 10);
+        pushRxDisp("retry-full", 10, FILTER_STATUS);
         assert(peekDisplayPacket(packet) && packet.text == expected);
         assert(count == 3);
         assert(receiveDisplayPacket(packet) && packet.text == expected);
@@ -151,6 +180,7 @@ int main()
         assert(receiveDisplayPacket(packet) && !strcmp(packet.text, "next"));
         assert(!hasRxDisplayPacket());
     }
+    testFilter();
     testTxQueue();
     puts("Display queue passed: 314 lengths, owned copies, zero wait, full queue and guarded TX traffic");
 }

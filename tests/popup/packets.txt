@@ -119,6 +119,11 @@ N0CALL-7>APRS:}WU2Z-1>APRS,TCPIP,N0CALL-7*:!4903.50N/07201.75W-Third party
 K1>APRS:!4903.50N/07201.75W-no call
 K1A>APRS:!4903.50N/07201.75W-short call
 N0CALL1234567>APRS:!4903.50N/07201.75W-long call
+# Text without a data type: X1J digipeaters, and a status
+BFLD>APRS:BFLD!4903.50N/07201.75Wn
+BFLD-1>ID:TheNet X1J4 (BFLD)!4903.50N/07201.75Wn
+N0CALL-7>APRS:Testing text without a type
+N0CALL-7>APRS:Short text
 # Malformed lines
 N0:CALL>APRS:!4903.50N/07201.75W-colon in the call
 N0CALL-7>APRS

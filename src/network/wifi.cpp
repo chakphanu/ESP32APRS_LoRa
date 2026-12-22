@@ -589,8 +589,8 @@ void taskNetwork(void *pvParameters)
                             }
                             int idx = pkgListUpdate(isHistory, srcCall, raw, type, 1);
 #if defined OLED || defined ST7735_160x80
-                            if (idx >= 0 && config.rx_display && config.dispINET && (type & config.dispFilter))
-                                pushRxDisp(raw, rawSize);
+                            if (idx >= 0 && config.dispINET)
+                                pushRxDisp(raw, rawSize, type);
 #endif
                             // Keep the operator's packet filter and the primary RF route.
                             if (config.inet2rf && (type & config.inet2rfFilter) && config.rf.en &&
