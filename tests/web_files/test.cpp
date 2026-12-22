@@ -38,7 +38,7 @@ FileResult beginFormat()
 }
 void endFormat() { formats = false; }
 bool storageFormats() { return formats; }
-const char *reasonOf(FileResult) { return "the reason"; }
+Problem problemOf(FileResult) { return {"why", "the reason"}; }
 int statusOf(FileResult result) { return result == FileResult::Ok ? 200 : result == FileResult::OnTrial ? 409 : 503; }
 } // namespace fw::web
 
@@ -161,9 +161,9 @@ static void testChange()
     assert(post("{\"delete\":\"a \\\"b\\\".csv\"}") == "200 {}" && calls == "remove a \"b\".csv\n");
     calls.clear();
     result = FileResult::OnTrial;
-    assert(post("{\"delete\":\"default.cfg\"}") == "409 {\"error\":\"the reason\"}");
+    assert(post("{\"delete\":\"default.cfg\"}") == "409 {\"error\":\"the reason\",\"code\":\"why\"}");
     result = FileResult::Busy;
-    assert(post("{\"format\":true}") == "503 {\"error\":\"the reason\"}" && calls == "remove default.cfg\nformat\n");
+    assert(post("{\"format\":true}") == "503 {\"error\":\"the reason\",\"code\":\"why\"}" && calls == "remove default.cfg\nformat\n");
     result = FileResult::Ok;
     calls.clear();
     // It takes long, so it runs in a task of its own. Meanwhile nobody opens a file.
@@ -179,7 +179,7 @@ static void testChange()
             assert(answer(start).substr(0, 3) == "503");
         task(taskParameter);
         assert(LITTLEFS.files.empty() == good && !fw::web::storageFormats() && answer("GET /api/v1/files").substr(0, 3) == "200");
-        assert(has(answer("GET /api/v1/device/job"), good ? "\"running\":false}" : "\"running\":false,\"failed\":\"the reason\"}"));
+        assert(has(answer("GET /api/v1/device/job"), good ? "\"running\":false}" : "\"running\":false,\"failed\":\"the reason\",\"code\":\"why\"}"));
     }
     calls.clear();
     // The longest name, in the longest form.

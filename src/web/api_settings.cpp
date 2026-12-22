@@ -112,7 +112,7 @@ struct Reply
     alignas(8) uint8_t draft[maxDraft] = {}, before[maxDraft]; // what is wanted, and what was read
     Issue issues[maxFields] = {};
     uint32_t tag = 0;
-    const char *error = nullptr;
+    Problem problem;
     const char *used = nullptr; // what uses it while it is off
     bool stored = false, saved = false, changed = false;
 
@@ -202,8 +202,11 @@ void Reply::nextLine()
         char text[9];
         snprintf(text, sizeof(text), "%08x", static_cast<unsigned>(tag));
         json.text("tag", text);
-        if (error)
-            json.text("error", error);
+        if (problem)
+        {
+            json.text("error", problem.text);
+            json.text("code", problem.code);
+        }
         if (stored)
         {
             json.flag("saved", saved);
@@ -335,7 +338,7 @@ void sendChanged(AsyncWebServerRequest *request, const std::shared_ptr<Reply> &r
 {
     if (!load(*reply))
         return sendBusy(request);
-    reply->error = "The settings were changed elsewhere";
+    reply->problem = {"changed_elsewhere", "The settings were changed elsewhere"};
     sendReply(request, reply, 412);
 }
 
@@ -362,7 +365,7 @@ void edit(AsyncWebServerRequest *request, const std::shared_ptr<Reply> &reply, c
     {
         const AsyncWebHeader *match = request->getHeader("If-Match");
         if (!match)
-            return sendError(request, 428, "{\"error\":\"Send the tag of the settings in If-Match\"}");
+            return sendProblem(request, 428, {"no_tag", "Send the tag of the settings in If-Match"});
         char present[11];
         snprintf(present, sizeof(present), "\"%08x\"", static_cast<unsigned>(reply->tag));
         if (match->value() != present)
@@ -370,11 +373,11 @@ void edit(AsyncWebServerRequest *request, const std::shared_ptr<Reply> &reply, c
     }
     switch (applyBody(body.get(), *reply))
     {
-    case Edits::Malformed: return sendError(request, 400, "{\"error\":\"Not JSON, or no such setting\"}");
+    case Edits::Malformed: return sendProblem(request, 400, {"unknown_setting", "Not JSON, or no such setting"});
     case Edits::Refused:
         if (!store)
             break;
-        reply->error = "A value was refused. Nothing was stored";
+        reply->problem = {"value_refused", "A value was refused. Nothing was stored"};
         return sendReply(request, reply, 422);
     case Edits::Good:
         if (!store)
@@ -409,9 +412,9 @@ void handleSettings(AsyncWebServerRequest *request)
     }
     const bool checkOnly = !std::strcmp(rest, "/check");
     if (!in || (rest[0] && !checkOnly))
-        return sendError(request, 404, "{\"error\":\"No such settings\"}");
+        return sendProblem(request, 404, {"no_settings", "No such settings"});
     if (request->method() != (checkOnly ? HTTP_POST : HTTP_GET) && (checkOnly || request->method() != HTTP_PATCH))
-        return sendError(request, 405, "{\"error\":\"Use GET, PATCH, or POST to /check\"}");
+        return sendProblem(request, 405, {"wrong_method", "Use GET, PATCH, or POST to /check"});
 
     // Before load(), which would read what a stranger has on trial.
     std::optional<signed_at::OwnerActs> owner;

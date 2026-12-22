@@ -13,7 +13,7 @@ globalThis.fetch = async (url, { method, body }) => {
     files: [{ name, time: 1798000000, size: 12 }, { name: "default.cfg", time: 20, size: 3000 }, { name: "logs", time: 1798000000, directory: true }] }));
 };
 const sent = [];
-let status = 200, reply = "File uploaded successfully!";
+let status = 200, reply = '{"done":"File uploaded successfully!","code":"uploaded"}';
 globalThis.XMLHttpRequest = class extends EventTarget {
   upload = new EventTarget();
   open(...how) { this.how = how; }
@@ -89,8 +89,8 @@ form.dispatchEvent(new Event("submit"));
 await settle();
 assert.deepEqual(sent[0].slice(0, 2), ["POST", "/upload"]);
 assert.equal(sent[0][2].get("data").name, "default.cfg");
-assert.equal(last(), reply);
-for (const [code, words, shown] of [[409, "New settings are on trial.", /on trial/], [0, "", /connection was lost/]]) {
+assert.equal(last(), "File uploaded successfully!");
+for (const [code, words, shown] of [[409, '{"error":"on trial","code":"of_later"}', /^on trial$/], [401, "", /not logged in/], [0, "", /connection was lost/]]) {
   [status, reply] = [code, words];
   form.dispatchEvent(new Event("submit"));
   await settle();

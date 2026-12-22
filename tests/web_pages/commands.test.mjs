@@ -9,7 +9,7 @@ let posts = [], problem = "";
 globalThis.fetch = async (url, { method, body }) => {
   if (method === "POST") {
     posts.push([url.replace("/api/v1/commands/", ""), JSON.parse(body)]);
-    return new Response(JSON.stringify(problem ? { error: problem } : {}), { status: problem ? 422 : 200 });
+    return new Response(JSON.stringify(problem ? { error: problem, code: problem.split(" ")[0], ...(problem.includes(" ") && { line: +problem.split(" ")[1] }) } : {}), { status: problem ? 422 : 200 });
   }
   return new Response(JSON.stringify(url.endsWith("sending") ? sending : device));
 };

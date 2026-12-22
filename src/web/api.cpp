@@ -261,7 +261,7 @@ void sendAnswer(AsyncWebServerRequest *request, const Route &route)
         return sendBusy(request);
     const size_t length = json.finish();
     if (!length)
-        return sendError(request, 500, "{\"error\":\"The answer is too long\"}");
+        return sendProblem(request, 500, problems::answerTooLong);
 
     sendText(request, text, length);
 }

@@ -1,7 +1,9 @@
 #include "firmware_upload.h"
 #include "app/firmware_update.h"
 #include "app/restart.h"
+#include "api_reply.h"
 #include "login.h"
+#include "update_problem.h"
 #include "messaging/owner_acts.h"
 #include <ESPAsyncWebServer.h>
 #include <Update.h>
@@ -12,16 +14,16 @@ namespace {
 // All callbacks run in the AsyncTCP task, so these need no lock.
 AsyncWebServerRequest *updateOwner = nullptr;
 bool updateDone = false;
-// The last request that was refused or failed, until its answer, and a fixed text.
+// The last request that was refused or failed, until its answer, and why.
 AsyncWebServerRequest *refusedRequest = nullptr;
-const char *refusal = nullptr;
+Problem refusal;
 int refusalStatus = 0;
 
-void refuse(AsyncWebServerRequest *request, int status, const char *reason)
+void refuse(AsyncWebServerRequest *request, int status, const Problem &problem)
 {
-    log_e("Update refused: %s", reason);
+    log_e("Update refused: %s", problem.text);
     refusedRequest = request;
-    refusal = reason;
+    refusal = problem;
     refusalStatus = status;
     request->onDisconnect([request] {
         if (refusedRequest == request)
@@ -65,11 +67,11 @@ void handleFirmware(AsyncWebServerRequest *request, const String &filename,
             return beginUpdate();
         }();
         if (start != UpdateStart::Ok)
-            return refuse(request, 409, reasonOf(start));
+            return refuse(request, 409, problemOf(start));
         if (!Update.begin((ESP.getFreeSketchSpace() - 0x1000) & 0xFFFFF000))
         {
             endUpdate();
-            return refuse(request, 500, Update.errorString());
+            return refuse(request, 500, {"update_failed", Update.errorString()});
         }
         updateOwner = request;
         updateDone = false;
@@ -86,7 +88,7 @@ void handleFirmware(AsyncWebServerRequest *request, const String &filename,
     {
         updateOwner = nullptr;
         endUpdate();
-        return refuse(request, 500, Update.errorString());
+        return refuse(request, 500, {"update_failed", Update.errorString()});
     }
     log_d("Update Success: %uByte\n", unsigned(index + len));
 }
@@ -98,14 +100,12 @@ void finishFirmware(AsyncWebServerRequest *request)
     if (refusedRequest == request)
     {
         refusedRequest = nullptr;
-        return request->send(refusalStatus, "text/plain", refusal);
+        return sendProblem(request, refusalStatus, refusal);
     }
-    const bool done = updateOwner == request && updateDone;
-    if (!done)
-        release(request);
-    AsyncWebServerResponse *response = request->beginResponse(done ? 200 : 500, "text/plain", done ? "The firmware is installed. The device restarts" : "No firmware was sent");
-    response->addHeader("Connection", "close");
-    request->send(response);
+    if (updateOwner == request && updateDone)
+        return sendDone(request, "installed", "The firmware is installed. The device restarts");
+    release(request);
+    sendProblem(request, 500, {"no_firmware", "No firmware was sent"});
 }
 
 } // namespace fw::web

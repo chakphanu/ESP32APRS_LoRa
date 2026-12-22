@@ -1,5 +1,6 @@
 #pragma once
 
+#include "problem.h"
 #include <Arduino.h>
 
 class AsyncWebServerRequest;
@@ -14,8 +15,8 @@ FileResult removeStorageFile(const String &name);
 FileResult beginFormat();
 void endFormat();
 bool storageFormats();
-// The words and the HTTP status of a result other than Ok.
-const char *reasonOf(FileResult result);
+// The problem and the HTTP status of a result other than Ok.
+Problem problemOf(FileResult result);
 int statusOf(FileResult result);
 void handleUpload(AsyncWebServerRequest *request, const String &filename,
                   size_t index, uint8_t *data, size_t len, bool final);

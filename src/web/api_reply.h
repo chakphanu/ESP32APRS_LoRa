@@ -1,13 +1,14 @@
 #pragma once
 
+#include "json_object.h"
+#include "problem.h"
 #include <ESPAsyncWebServer.h>
 #include <cstring>
 #include <memory>
 
 namespace fw::web {
 
-// A fixed text of this file or its caller, never a text from the client.
-inline void sendError(AsyncWebServerRequest *request, int status, const char *json)
+inline void sendJson(AsyncWebServerRequest *request, int status, const char *json)
 {
     AsyncWebServerResponse *response = request->beginResponse(status, "application/json", json);
     if (status == 503)
@@ -15,10 +16,28 @@ inline void sendError(AsyncWebServerRequest *request, int status, const char *js
     request->send(response);
 }
 
-inline void sendBusy(AsyncWebServerRequest *request)
+inline void sendProblem(AsyncWebServerRequest *request, int status, const Problem &problem)
 {
-    sendError(request, 503, "{\"error\":\"Device busy, please retry\"}");
+    char text[256];
+    JsonObject json(text);
+    json.text("error", problem.text);
+    json.text("code", problem.code);
+    json.finish();
+    sendJson(request, status, text);
 }
+
+// The same for work that went well: {"done":"File uploaded successfully!","code":"uploaded"}.
+inline void sendDone(AsyncWebServerRequest *request, const char *code, const char *words)
+{
+    char text[256];
+    JsonObject json(text);
+    json.text("done", words);
+    json.text("code", code);
+    json.finish();
+    sendJson(request, 200, text);
+}
+
+inline void sendBusy(AsyncWebServerRequest *request) { sendProblem(request, 503, problems::busy); }
 
 // The text lives until the response has sent its last byte.
 inline void sendText(AsyncWebServerRequest *request, const std::shared_ptr<char[]> &text, size_t length)

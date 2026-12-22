@@ -1,5 +1,5 @@
 // The settings and the state of each radio.
-import { h, api, get, pill, poll } from "./core.js";
+import { h, api, get, pill, poll, words } from "./core.js";
 import { text, radioStates, presets as names } from "./text.js";
 import { help } from "./help.js";
 import { sheet } from "./form.js";
@@ -93,7 +93,7 @@ function aisCard() {
       const answer = await api("PATCH", "settings/server", { values: aisServer }, tag);
       draw(answer);
       message.className = answer.saved ? "dim" : "error";
-      message.textContent = answer.error || (answer.saved ? text.saved : help.notSaved);
+      message.textContent = words(answer) || (answer.saved ? text.saved : help.notSaved);
     } catch (e) {
       fail(e);
     }

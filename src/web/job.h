@@ -1,5 +1,6 @@
 #pragma once
 
+#include "problem.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -12,14 +13,14 @@ class AsyncWebServerRequest;
 // asks GET /api/v1/device/job until it has ended:
 //
 //   {"job":3,"running":true}
-//   {"job":3,"running":false,"result":{...}} or {"job":3,"running":false,"failed":"..."}
+//   {"job":3,"running":false,"result":{...}} or {"job":3,"running":false,"failed":"...","code":"..."}
 namespace fw::web {
 
 struct Job
 {
-    // Runs in the task. Gives the reason when it failed, a fixed text, else nullptr. It may
-    // write a JSON object into result, or leave it empty.
-    const char *(*run)(void *argument, char *result, size_t capacity);
+    // Runs in the task. Gives the problem when it failed. It may write a JSON object into
+    // result, or leave it empty.
+    Problem (*run)(void *argument, char *result, size_t capacity);
     void *argument = nullptr;
     // After this time in milliseconds the page hears that the work has failed, even if it
     // still hangs. 0 for no limit.

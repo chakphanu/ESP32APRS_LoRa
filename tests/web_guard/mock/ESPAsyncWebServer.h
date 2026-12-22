@@ -47,6 +47,10 @@ struct AsyncWebServerRequest
     {
         return new AsyncWebServerResponse{status, text, {}};
     }
+    AsyncWebServerResponse *beginResponse(const char *, size_t, std::function<size_t(uint8_t *, size_t, size_t)>)
+    {
+        return new AsyncWebServerResponse{200, "", {}};
+    }
     void send(AsyncWebServerResponse *response) { sent.emplace_back(response); }
     void send(int status, const char *type, const char *text) { send(beginResponse(status, type, text)); }
 };

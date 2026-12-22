@@ -6,13 +6,6 @@ import { help } from "./help.js";
 const button = (words, onclick, props) => h("button", { type: "button", onclick, ...props }, words);
 const field = (label, control, hint) => h("div", { className: "field" }, h("label", { htmlFor: control.id }, label), h("div", null, control, hint && h("small", null, hint)));
 
-// The device names a problem by a word, and the wrong line of a batch after it.
-function explain(error) {
-  const [word, line] = error.message.split(" ");
-  const known = Object.hasOwn(help.problems, word) && help.problems[word];
-  return known ? (line ? text.line + " " + line + ": " : "") + known : error.message;
-}
-
 // The key file of signed_at.py, or the seed out of it. The connection is not encrypted.
 const isPrivate = (words) => /"seed"|(^|[^0-9a-f])[0-9a-f]{48}([^0-9a-f]|$)/i.test(words);
 
@@ -35,7 +28,7 @@ function changer() {
       return true;
     } catch (e) {
       result.className = "error";
-      result.textContent = explain(e);
+      result.textContent = e.message;
       return false;
     }
   };

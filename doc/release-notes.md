@@ -21,7 +21,9 @@ keeps the pages, so they open faster, and they no longer ask for the login to lo
 - The MSG page warns while Encryption is on with the key of a new device. That key is public. The
   device does not change it by itself.
 - `/update` now answers with status 500 and the reason if it refuses a firmware file, and
-  with 200 as plain text before the restart if it installs one.
+  with 200 before the restart if it installs one. `/upload` and `/update` answer in JSON like
+  `/api/v1`: `{"done":"..."}` or `{"error":"..."}`, each with a `code` that stays the same when
+  the words change.
 
 ### AT commands by APRS message: Off, signed or insecure
 

@@ -11,7 +11,5 @@ enum class UpdateStart { Ok, Busy, OnTrial };
 UpdateStart beginUpdate();
 void endUpdate();
 bool updateRuns();
-// The reason for a refused update, for the user.
-const char *reasonOf(UpdateStart refused);
 
 } // namespace fw

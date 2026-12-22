@@ -71,7 +71,7 @@ for name, source in text.items():
     assert name == "login.cpp" or "http_username" not in source, name
 
 # The update from an address takes its place before it answers, and gives it back.
-start, task = body("startUpdate"), re.search(r"^const char \*updateFrom\(.*?^\}", code, re.M | re.S)[0]
+start, task = body("startUpdate"), re.search(r"^Problem updateFrom\(.*?^\}", code, re.M | re.S)[0]
 assert start.index("fw::beginUpdate()") < start.index("409") < start.index("startJob(request, {updateFrom,")
 assert start.count("fw::endUpdate()") == 1 and task.index("systemRestart(") < task.index("fw::endUpdate()")
 assert code.count("Update.begin(") == 2 and code.count("{updateFrom,") == 1 and code.count("install(") == 2

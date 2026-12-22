@@ -124,16 +124,16 @@ static void testTable()
 static void testSend()
 {
     const std::string good = "{\"to\":\"N0CALL-10\",\"text\":\"Hello \\\"you\\\"\"}";
-    const auto refused = [](const char *why) { return std::string("422 {\"error\":\"Not sent: ") + why + "\"}"; };
+    const auto refused = [](const char *why, const char *code) { return std::string("422 {\"error\":\"Not sent: ") + why + "\",\"code\":\"message_" + code + "\"}"; };
     const auto message = [](const std::string &text) { return "{\"to\":\"N0CALL\",\"text\":\"" + text + "\"}"; };
     assert(post(good) == "200 {}" && calls == "N0CALL-10|Hello \"you\"|0\n");
     calls.clear();
     for (const char *form : {"{", "{}", "[]", "{\"to\":\"A\"}", "{\"to\":1,\"text\":\"a\"}", "{\"to\":\"A\",\"text\":{\"a\":1}}"})
         assert(post(form).substr(0, 3) == "400");
-    assert(post("{\"to\":\"\",\"text\":\"x\"}") == refused("enter a call sign and a message.") && post(message("")) == refused("enter a call sign and a message."));
+    assert(post("{\"to\":\"\",\"text\":\"x\"}") == refused("enter a call sign and a message.", "empty") && post(message("")) == refused("enter a call sign and a message.", "empty"));
     // A call sign that is cut would be the one of another station.
-    assert(post("{\"to\":\"N0CALL-101\",\"text\":\"x\"}") == refused("the call sign has more than 9 characters."));
-    assert(post(message(std::string(256, 'x'))) == refused("the message is too long."));
+    assert(post("{\"to\":\"N0CALL-101\",\"text\":\"x\"}") == refused("the call sign has more than 9 characters.", "call"));
+    assert(post(message(std::string(256, 'x'))) == refused("the message is too long.", "too_long"));
     assert(post(message(std::string(3000, 'x'))).substr(0, 3) == "413");
     assert(calls.empty());
     // The longest one, in the longest form.
@@ -143,15 +143,15 @@ static void testSend()
     assert(post(message(escaped)) == "200 {}" && calls == "N0CALL|" + std::string(255, 'A') + "|0\n");
 
     sends = false;
-    assert(post(good) == refused("the message is too long."));
+    assert(post(good) == refused("the message is too long.", "too_long"));
     // APRS keeps these characters for itself. Encrypted text does not show them.
     for (const char *text : {"a{b", "a|b", "a~b"})
-        assert(post(message(text)) == refused("a message cannot contain {, | or ~ without encryption."));
+        assert(post(message(text)) == refused("a message cannot contain {, | or ~ without encryption.", "signs"));
     config.msg_encrypt = true;
     std::strcpy(config.msg_key, "0123456789ABCDEF");
-    assert(post(good) == refused("the encryption key needs 32 characters."));
+    assert(post(good) == refused("the encryption key needs 32 characters.", "key"));
     std::strcpy(config.msg_key, "0123456789ABCDEF0123456789ABCDEF");
-    assert(post(message("a{b")) == refused("the message is too long."));
+    assert(post(message("a{b")) == refused("the message is too long.", "too_long"));
 }
 
 int main()

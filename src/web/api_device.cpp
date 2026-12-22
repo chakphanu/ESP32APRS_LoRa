@@ -44,13 +44,13 @@ void sendNetwork(AsyncWebServerRequest *request)
     JsonObject json(text);
     json.text("ssid", WiFi.isConnected() ? WiFi.SSID().c_str() : "");
     if (!json.finish())
-        return sendError(request, 500, "{\"error\":\"The answer is too long\"}");
+        return sendProblem(request, 500, problems::answerTooLong);
     AsyncWebServerResponse *response = request->beginResponse(200, "application/json", text);
     response->addHeader("Cache-Control", "no-store");
     request->send(response);
 }
 
-void sendDone(AsyncWebServerRequest *request) { sendError(request, 200, "{}"); }
+void sendDone(AsyncWebServerRequest *request) { sendJson(request, 200, "{}"); }
 
 // The library closes the connection after the answer, or when the browser is gone.
 void restartAfterAnswer(AsyncWebServerRequest *request)
@@ -67,7 +67,7 @@ void resetToFactory(AsyncWebServerRequest *request)
 {
     const signed_at::OwnerActs owner;
     if (settings::savesLocked())
-        return sendError(request, 409, "{\"error\":\"New settings are on trial. Confirm them, or restart the device to get the old ones back\"}");
+        return sendProblem(request, 409, problems::onTrial);
     {
         // Other tasks read the settings without the lock, so they must not see them half done.
         const std::unique_ptr<Configuration> fresh(new (std::nothrow) Configuration);
@@ -81,9 +81,9 @@ void resetToFactory(AsyncWebServerRequest *request)
     }
     const bool forgotten = signed_at::forgetKey();
     if (!settings::save())
-        return sendError(request, 500, "{\"error\":\"The factory settings are in use now, but could not be saved\"}");
+        return sendProblem(request, 500, {"factory_not_saved", "The factory settings are in use now, but could not be saved"});
     if (!forgotten)
-        return sendError(request, 500, "{\"error\":\"The settings are the factory ones, but the key of the signed commands could not be removed\"}");
+        return sendProblem(request, 500, {"key_not_removed", "The settings are the factory ones, but the key of the signed commands could not be removed"});
     restartAfterAnswer(request);
 }
 
@@ -96,7 +96,7 @@ void reloadSettings(AsyncWebServerRequest *request)
     case settings::ReloadResult::Busy: return sendBusy(request);
     case settings::ReloadResult::Failed: break;
     }
-    sendError(request, 500, "{\"error\":\"The file could not be read. Nothing was changed\"}");
+    sendProblem(request, 500, {"file_unreadable", "The file could not be read. Nothing was changed"});
 }
 
 constexpr size_t maxBody = 64;
@@ -114,10 +114,10 @@ void setTime(AsyncWebServerRequest *request)
     const bool good = !deserializeJson(document, body.get(), DeserializationOption::NestingLimit(1));
     const uint32_t utc = good ? document["utc"] | uint32_t{0} : 0;
     if (utc < firstTime)
-        return sendError(request, 400, "{\"error\":\"Send the seconds since 1970 as utc\"}");
+        return sendProblem(request, 400, {"no_time", "Send the seconds since 1970 as utc"});
     const timeval now{static_cast<time_t>(utc), 0};
     if (settimeofday(&now, nullptr))
-        return sendError(request, 500, "{\"error\":\"The clock could not be set\"}");
+        return sendProblem(request, 500, {"clock_failed", "The clock could not be set"});
     sendDone(request);
 }
 

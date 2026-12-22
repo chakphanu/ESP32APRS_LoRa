@@ -31,6 +31,17 @@ assert told == shown, told ^ shown
 defined = set(re.findall(r"\b(\w+): [\"\[]", texts.split("// The columns of the heard")[0]))
 used = set(re.findall(r"(?<!/)\btext\.(\w+)", code))
 
+# Each problem of the device has a code of its own beside its words. Only the login writes
+# its answer by hand, and the signed commands have their words on the page alone.
+device = {p.name: p.read_text(encoding="utf-8", errors="replace") for p in Path("../../src/web").iterdir() if p.suffix in (".cpp", ".h")}
+named = re.findall(r'(?:\{|sendDone\(request, )"([a-z_]+)", (?:"([A-Z](?:[^"\\]|\\.)*)"|(Update\.errorString\(\)))\s*[})]', "\n".join(device.values()))
+problems = {code: words or error for code, words, error in named}
+assert len(set(named)) == len(problems) >= 45, [n for n in set(named) if [m[0] for m in set(named)].count(n[0]) > 1]
+# The buffer of sendProblem() and sendDone() has 256 bytes.
+assert all(len(code + words) < 256 - len('{"error":"","code":""}') for code, words in problems.items())
+assert [name for name, source in device.items() if '\\"error\\"' in source] == ["login.cpp"]
+assert len(re.findall(r"\bProblem\{\"|\bsendProblem\(request, \d+, \{", "\n".join(device.values()))) <= len(named)
+
 # A sentence with places for values gets them.
 for key in re.findall(r'\b(\w+): "[^"]*\{\w+\}', plain):
     uses = re.findall(r"(.{7})\bhelp\." + key + r"\b", code)

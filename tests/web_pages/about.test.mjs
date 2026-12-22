@@ -17,7 +17,7 @@ globalThis.fetch = async (url, { method, body }) => {
   const [status, content] = Array.isArray(answer) ? answer : [200, answer];
   return new Response(JSON.stringify(content), { status });
 };
-let result = [200, "The firmware is installed. The device restarts"], sent = [];
+let result = [200, '{"done":"The firmware is installed. The device restarts","code":"installed"}'], sent = [];
 globalThis.XMLHttpRequest = class extends EventTarget {
   upload = new EventTarget();
   open(...how) { this.how = how; }
@@ -114,13 +114,13 @@ send();
 await settle();
 assert.equal(sent.length, 0);
 yes = true;
-result = [500, "Bad file"];
+result = [500, '{"error":"Bad file","code":"update_failed"}'];
 send();
 await settle();
 assert.deepEqual(sent, [["POST", "/update", "f.bin"]]);
 shown(/Bad file/);
 assert.equal(waits.length, 0);
-result = [200, "The firmware is installed. The device restarts"];
+result = [200, '{"done":"The firmware is installed. The device restarts","code":"installed"}'];
 send();
 await settle();
 shown(/The device restarts/);

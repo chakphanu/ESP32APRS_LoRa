@@ -93,7 +93,7 @@ void sendFiles(AsyncWebServerRequest *request)
         else
             json.flag("missing", true);
 #else
-        return sendError(request, 404, "{\"error\":\"This board has no SD card\"}");
+        return sendProblem(request, 404, {"no_card", "This board has no SD card"});
 #endif
     }
     else
@@ -110,7 +110,7 @@ void sendFiles(AsyncWebServerRequest *request)
         list->directory = LITTLEFS.open("/");
     }
     if (!list->begin(json))
-        return sendError(request, 500, "{\"error\":\"The answer is too long\"}");
+        return sendProblem(request, 500, problems::answerTooLong);
     sendList(request, list);
 }
 
@@ -126,11 +126,11 @@ FileResult removeFile(const char *name, bool card)
     return card ? FileResult::Failed : removeStorageFile(name);
 }
 
-const char *format(void *, char *, size_t)
+Problem format(void *, char *, size_t)
 {
     const bool good = LITTLEFS.format();
     endFormat();
-    return good ? nullptr : reasonOf(FileResult::Failed);
+    return good ? Problem{} : problemOf(FileResult::Failed);
 }
 
 void changeFiles(AsyncWebServerRequest *request, const Body &body)
@@ -157,12 +157,11 @@ void changeFiles(AsyncWebServerRequest *request, const Body &body)
         fw::storage::logStore().clear();
 #endif
     else
-        return sendError(request, 400, "{\"error\":\"Send the values as JSON\"}");
+        return sendProblem(request, 400, problems::notJson);
 
-    char json[128] = "{}";
     if (result != FileResult::Ok)
-        snprintf(json, sizeof(json), "{\"error\":\"%s\"}", reasonOf(result));
-    sendError(request, statusOf(result), json);
+        return sendProblem(request, statusOf(result), problemOf(result));
+    sendJson(request, 200, "{}");
 }
 
 void handleFiles(AsyncWebServerRequest *request)

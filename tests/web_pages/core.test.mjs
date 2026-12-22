@@ -44,6 +44,11 @@ answers.set("c", [500, "not JSON"]);
 await assert.rejects(get("c"), /HTTP 500/);
 answers.set("c", [401, ""]);
 await assert.rejects(get("c"), /not logged in/);
+// The page has words for a code; for one that it does not know the device has some.
+answers.set("c", [422, '{"error":"not_a_part","code":"not_a_part","line":3}']);
+await assert.rejects(get("c"), /^Error: Line 3: This is not a line/);
+answers.set("c", [409, '{"error":"Of a newer device.","code":"constructor"}']);
+await assert.rejects(get("c"), /^Error: Of a newer device\.$/);
 answers.set("c", [429, '{"error":"Try again in 4 s"}']);
 await assert.rejects(get("c"), /in 4 s/);
 

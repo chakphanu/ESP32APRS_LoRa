@@ -1,4 +1,5 @@
 // DOM helper, API client and live streams.
+import { text } from "./text.js";
 import { help } from "./help.js";
 
 export function h(tag, props, ...children) {
@@ -18,6 +19,13 @@ export function h(tag, props, ...children) {
 // have them in another order. pieces() gives a list for h(), so that a value can be a link.
 export const pieces = (words, values) => words.split(/\{(\w+)\}/).map((piece, i) => (i % 2 ? values[piece] : piece));
 export const fill = (words, values) => pieces(words, values).join("");
+
+// The words for an answer with a code, a refusal or the good end of an upload. A device
+// that is newer than the words sends its own text.
+export function words(answer) {
+  const known = Object.hasOwn(help.problems, answer.code || "") ? help.problems[answer.code] : answer.error || answer.failed || answer.done;
+  return known && (answer.line ? text.line + " " + answer.line + ": " : "") + fill(known, answer);
+}
 
 // The parts of the present page with changes that are not saved: leaving loses them.
 const unsaved = new Set();
@@ -52,7 +60,7 @@ export function api(method, path, body, tag) {
         continue;
       }
       const answer = await response.json().catch(() => ({}));
-      if (!response.ok && !answer.fields) throw new Error(answer.error || (response.status === 401 ? help.notLoggedIn : "HTTP " + response.status));
+      if (!response.ok && !answer.fields) throw new Error(words(answer) || (response.status === 401 ? help.notLoggedIn : "HTTP " + response.status));
       return answer;
     }
   };
@@ -77,7 +85,7 @@ export async function job(path, body, restarts) {
       if (restarts) return;
       throw new Error(help.jobLost);
     }
-    if (now.failed) throw new Error(now.failed);
+    if (now.failed) throw new Error(words(now));
     if (!now.running) return now.result;
   }
 }

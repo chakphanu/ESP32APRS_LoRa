@@ -37,13 +37,13 @@ Body takeBody(AsyncWebServerRequest *request)
 bool refuseBody(AsyncWebServerRequest *request, const Body &body, size_t limit)
 {
     if (request->contentLength() > limit)
-        sendError(request, 413, "{\"error\":\"The request is too long\"}");
+        sendProblem(request, 413, {"body_too_long", "The request is too long"});
     else if (body)
         return false;
     else if (owner)
         sendBusy(request);
     else
-        sendError(request, 400, "{\"error\":\"Send the values as JSON\"}");
+        sendProblem(request, 400, problems::notJson);
     return true;
 }
 

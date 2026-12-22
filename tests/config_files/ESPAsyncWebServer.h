@@ -5,6 +5,13 @@
 #include <utility>
 #include <vector>
 
+struct AsyncWebServerResponse
+{
+    int status;
+    String text;
+    void addHeader(const char *, const char *) {}
+};
+
 struct AsyncWebServerRequest
 {
     File _tempFile;
@@ -45,6 +52,16 @@ struct AsyncWebServerRequest
     {
         responses.push_back(status);
         responseText = body;
+    }
+    AsyncWebServerResponse *beginResponse(int status, const char *, const char *text) { return new AsyncWebServerResponse{status, text}; }
+    AsyncWebServerResponse *beginResponse(const char *, size_t, std::function<size_t(uint8_t *, size_t, size_t)>)
+    {
+        return new AsyncWebServerResponse{200, ""};
+    }
+    void send(AsyncWebServerResponse *response)
+    {
+        send(response->status, "", response->text);
+        delete response;
     }
     void redirect(const String &) { responses.push_back(302); }
 };

@@ -90,7 +90,11 @@ struct Answer
     int status;
     std::string head;
     JsonDocument json;
-    std::string error() const { return json["error"] | ""; }
+    std::string error() const
+    {
+        assert(json["error"] == json["code"]);
+        return std::string(json["error"] | "") + (json["line"].is<int>() ? " line " + std::to_string(json["line"].as<int>()) : "");
+    }
 };
 
 static Answer talk(const std::string &method, const std::string &path, const std::string &body = "",
@@ -207,10 +211,10 @@ static void testSending()
     assert(talk("GET", "commands/sending").json["state"] == "empty");
     assert(talk("POST", "commands/confirm", json({{"line", trialConfirm}})).error() == "no_parts");
     // The whole paste arrives, with every quote and backslash of the signature.
-    assert(talk("POST", "commands/send", json({{"batch", trialPackets}, {"to", "K1ABC"}})).error() == "wrong_target 1");
+    assert(talk("POST", "commands/send", json({{"batch", trialPackets}, {"to", "K1ABC"}})).error() == "wrong_target line 1");
     std::string cut = lossyPackets;
     cut.insert(cut.find('\n') + 1, "hello\n");
-    assert(talk("POST", "commands/send", json({{"batch", cut}})).error() == "not_a_part 2");
+    assert(talk("POST", "commands/send", json({{"batch", cut}})).error() == "not_a_part line 2");
     assert(talk("POST", "commands/send", json({{"batch", trialPackets}})).status == 200 && pace == defaultPace);
     assert(talk("POST", "commands/send", "{\"batch\":\"#\",\"pace\":2500}").error() == "busy_sending" && pace == 2500);
     Answer now = talk("GET", "commands/sending");
@@ -226,7 +230,7 @@ static void testSending()
     assert(now.json["answer"] == wild && now.json["may_confirm"] == true && now.json["state"] == "answered");
     assert(talk("POST", "commands/confirm", json({{"line", "#001"}})).error() == "not_a_part");
     // A damaged paste, perhaps from another browser, does not take the trial away.
-    assert(talk("POST", "commands/send", json({{"batch", cut}})).error() == "not_a_part 2");
+    assert(talk("POST", "commands/send", json({{"batch", cut}})).error() == "not_a_part line 2");
     now = talk("GET", "commands/sending");
     assert(now.json["may_confirm"] == true && now.json["batch"] == "001" && now.json["answer"] == wild);
     assert(talk("POST", "commands/confirm", json({{"line", trialConfirmPacket}})).status == 200);

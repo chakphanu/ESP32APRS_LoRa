@@ -1,4 +1,5 @@
 #include "config_files.h"
+#include "api_reply.h"
 #include "config.h"
 #include "config_paths.h"
 #include "config_persistence.h"
@@ -180,13 +181,13 @@ void endFormat()
 
 bool storageFormats() { return formatting; }
 
-const char *reasonOf(FileResult result)
+Problem problemOf(FileResult result)
 {
     switch (result)
     {
-    case FileResult::Busy: return "Configuration busy, please retry";
-    case FileResult::OnTrial: return "New settings are on trial. Confirm them, or restart the device to get the old ones back";
-    default: return "The device could not do it";
+    case FileResult::Busy: return {"settings_busy", "Configuration busy, please retry"};
+    case FileResult::OnTrial: return problems::onTrial;
+    default: return {"storage_failed", "The device could not do it"};
     }
 }
 
@@ -278,20 +279,23 @@ void finishUpload(AsyncWebServerRequest *request)
         cleanupUpload(request);
 
     if (state && state->status == UploadStatus::Done)
-        request->send(200, "text/plain", state->switchedOff
-            ? "File uploaded successfully! Commands by APRS message are off now, in the file and in the device. Load the new settings first, and then switch them on again on the page Signed commands."
-            : "File uploaded successfully!");
+    {
+        if (state->switchedOff)
+            sendDone(request, "uploaded_commands_off", "File uploaded successfully! Commands by APRS message are off now, in the file and in the device. Load the new settings first, and then switch them on again on the page Signed commands.");
+        else
+            sendDone(request, "uploaded", "File uploaded successfully!");
+    }
     else if (state && (state->status == UploadStatus::Busy || state->status == UploadStatus::OnTrial))
     {
         const FileResult result = state->status == UploadStatus::Busy ? FileResult::Busy : FileResult::OnTrial;
-        request->send(statusOf(result), "text/plain", reasonOf(result));
+        sendProblem(request, statusOf(result), problemOf(result));
     }
     else if (state && state->status == UploadStatus::Reserved)
-        request->send(409, "text/plain", "File reserved for configuration staging");
+        sendProblem(request, 409, {"file_reserved", "File reserved for configuration staging"});
     else if (state && state->status == UploadStatus::NotSettings)
-        request->send(400, "text/plain", "This is not a settings file of this device. Nothing has changed");
+        sendProblem(request, 400, {"not_settings", "This is not a settings file of this device. Nothing has changed"});
     else
-        request->send(500, "text/plain", "File upload failed");
+        sendProblem(request, 500, {"upload_failed", "File upload failed"});
 }
 
 } // namespace fw::web

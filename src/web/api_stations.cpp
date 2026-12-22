@@ -62,7 +62,7 @@ void sendStation(AsyncWebServerRequest *request)
     const int row = request->hasArg("row") ? request->arg("row").toInt() : -1;
     const size_t length = writeStationDetail(*work, row, view, text.get(), stationDetailCapacity);
     if (!length)
-        return sendError(request, 404, "{\"error\":\"This packet is no longer there\"}");
+        return sendProblem(request, 404, {"packet_gone", "This packet is no longer there"});
     sendText(request, text, length);
 }
 

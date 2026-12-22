@@ -192,7 +192,7 @@ static void testFirmware()
         Update.room = false;
         Upload large;
         large.chunk(0, "ab", true);
-        assert(failed(large.finish()) && large.sent[0]->text == "Bad file" && !fw::updateRuns());
+        assert(failed(large.finish()) && large.sent[0]->text == R"({"error":"Bad file","code":"update_failed"})" && !fw::updateRuns());
         Update.room = true;
     }
     {
@@ -203,7 +203,7 @@ static void testFirmware()
     {
         Upload bad;
         bad.chunk(0, "ab", true);
-        assert(!Update.running && failed(bad.finish()) && bad.sent[0]->text == "Bad file" && Update.aborted == 1 && !fw::updateRuns());
+        assert(!Update.running && failed(bad.finish()) && bad.sent[0]->text == R"({"error":"Bad file","code":"update_failed"})" && Update.aborted == 1 && !fw::updateRuns());
     }
     Update.broken = false;
     {

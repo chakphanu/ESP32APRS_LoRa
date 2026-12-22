@@ -137,15 +137,15 @@ static void testRelease()
     // A text of the server stays a text.
     assert(release("{\"version\":\"1\\\",\\\"x\\\":\\\"\",\"build\":\"a\"}") == end + "\"result\":{\"version\":\"1\\\",\\\"x\\\":\\\"\",\"build\":\"a\",\"date\":\"\",\"newer\":true}}");
     for (const std::string &bad : {std::string("no"), std::string("{}"), "{\"version\":\"" + std::string(300, 'x') + "\"}", "{\"version\":\"" + std::string(5000, 'x') + "\"}"})
-        assert(release(bad) == failed + "sent no version\"}");
+        assert(release(bad) == failed + "sent no version\",\"code\":\"no_version\"}");
     // The next one has nothing of the last one.
-    const auto fails = [&](const char *reason) {
+    const auto fails = [&](const std::string &reason) {
         const unsigned long before = testTime;
         assert(started(check()));
         // One at a time, and an update waits as well.
         assert(check().substr(0, 3) == "409" && update("http://a/b").substr(0, 3) == "409" && !fw::updateRuns());
         runTask();
-        assert(progress() == failed + reason + "\"}");
+        assert(progress() == failed + reason + "\",\"code\":\"" + (reason == "sent no version" ? "no_version" : "release_silent") + "\"}");
         return testTime - before;
     };
     WiFiClient::answer = "HTTP/1.1 404 Not Found\r\n\r\n";
@@ -170,7 +170,7 @@ static void testRelease()
     testTime += 15999;
     assert(progress() == "\"running\":true}");
     testTime += 1;
-    assert(progress() == end + "\"failed\":\"It took too long\"}" && check().substr(0, 3) == "409");
+    assert(progress() == end + "\"failed\":\"It took too long\",\"code\":\"job_limit\"}" && check().substr(0, 3) == "409");
     runTask();
     taskFits = false;
     assert(check().substr(0, 3) == "503" && progress() == "\"running\":false}");
@@ -225,30 +225,30 @@ static void testUpdate()
     taskFits = true;
     assert(!plainTrial && !ownerActs);
 
-    const auto fails = [](const char *reason) {
+    const auto fails = [](const char *reason, const char *code) {
         assert(started(update("http://a:8080/b.bin")) && progress() == "\"running\":true}" && fw::updateRuns());
         assert(has(update("http://a/b"), "Another update") && check().substr(0, 3) == "409");
         runTask();
-        assert(progress() == std::string("\"running\":false,\"failed\":\"") + reason + "\"}" && !restarts && !fw::updateRuns());
+        assert(progress() == std::string("\"running\":false,\"failed\":\"") + reason + "\",\"code\":\"" + code + "\"}" && !restarts && !fw::updateRuns());
     };
     WiFiClient::reachable = false;
-    fails("The server does not answer");
+    fails("The server does not answer", "server_silent");
     WiFiClient::reachable = true;
     WiFiClient::answer = "HTTP/1.1 404 Not Found\r\n\r\n";
-    fails("The server does not have this file");
+    fails("The server does not have this file", "no_file");
     assert(WiFiClient::port == 8080 && has(WiFiClient::request, "GET /b.bin HTTP/1.1\r\nHost: a:8080\r\n"));
     WiFiClient::answer = "HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nabcd";
     Update.room = false;
-    fails("No room");
+    fails("No room", "update_failed");
     Update.room = true;
     Update.good = false;
-    fails("Bad file");
+    fails("Bad file", "update_failed");
     Update.good = true;
     // A part of an image is never installed.
     for (const char *cut : {"HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nabcd", "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4\r\nabcd\r\n"})
     {
         WiFiClient::answer = cut;
-        fails("The download broke off");
+        fails("The download broke off", "download_broken");
         assert(Update.image == "aborted");
     }
     WiFiClient::answer = "HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nabcd";

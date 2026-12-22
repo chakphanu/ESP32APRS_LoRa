@@ -79,8 +79,8 @@ void askLogin(AsyncWebServerRequest *request)
     if (!wait)
         return request->requestAuthentication();
     const unsigned seconds = (wait + 999) / 1000;
-    char text[80];
-    snprintf(text, sizeof(text), "{\"error\":\"Too many wrong passwords. Try again in %u s\"}", seconds);
+    char text[112];
+    snprintf(text, sizeof(text), "{\"error\":\"Too many wrong passwords. Try again in %u s\",\"code\":\"login_wait\",\"seconds\":%u}", seconds, seconds);
     AsyncWebServerResponse *response = request->beginResponse(429, "application/json", text);
     snprintf(text, sizeof(text), "%u", seconds);
     response->addHeader("Retry-After", text);

@@ -12,7 +12,7 @@ namespace {
 // result after its end. In between it belongs to the job.
 Job present;
 char result[320];
-const char *failure = nullptr;
+Problem failure;
 unsigned number = 0;
 uint32_t startedAt = 0;
 std::atomic<bool> running{false};
@@ -34,14 +34,17 @@ void sendJob(AsyncWebServerRequest *request)
     JsonObject json(text);
     json.number("job", number);
     json.flag("running", runs && !late);
-    if (late)
-        json.text("failed", "It took too long");
-    else if (!runs && failure)
-        json.text("failed", failure);
+    if (const Problem problem = late ? Problem{"job_limit", "It took too long"} : runs ? Problem{} : failure)
+    {
+        json.text("failed", problem.text);
+        json.text("code", problem.code);
+    }
     size_t length = json.finish();
     if (length && !runs && !failure && *result)
         snprintf(text + length - 1, sizeof(text) - length + 1, ",\"result\":%s}", result);
-    sendError(request, length ? 200 : 500, length ? text : "{\"error\":\"The answer is too long\"}");
+    if (!length)
+        return sendProblem(request, 500, problems::answerTooLong);
+    sendJson(request, 200, text);
 }
 
 } // namespace
@@ -50,12 +53,12 @@ bool startJob(AsyncWebServerRequest *request, const Job &job)
 {
     if (running.load(std::memory_order_acquire))
     {
-        sendError(request, 409, "{\"error\":\"The device is still busy with something else. Try again in a minute\"}");
+        sendProblem(request, 409, {"job_busy", "The device is still busy with something else. Try again in a minute"});
         return false;
     }
     present = job;
     *result = 0;
-    failure = nullptr;
+    failure = {};
     startedAt = millis();
     running.store(true, std::memory_order_relaxed);
     if (xTaskCreate(runJob, "web_job", 8192, nullptr, 5, nullptr) != pdPASS)
@@ -66,7 +69,7 @@ bool startJob(AsyncWebServerRequest *request, const Job &job)
     }
     char text[32];
     snprintf(text, sizeof(text), "{\"job\":%u}", ++number);
-    sendError(request, 200, text);
+    sendJson(request, 200, text);
     return true;
 }
 

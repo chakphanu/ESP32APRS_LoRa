@@ -132,7 +132,7 @@ static void testServer()
         assert(status(1, wrong, i % 2 ? "POST" : "GET") == 401);
     assert(checks == 4);
     const Answer fifth = talk(1, wrong);
-    assert(fifth.status == 429 && fifth.has("Retry-After: 2\r\n") && fifth.has("{\"error\":\"Too many wrong passwords. Try again in 2 s\"}"));
+    assert(fifth.status == 429 && fifth.has("Retry-After: 2\r\n") && fifth.has("{\"error\":\"Too many wrong passwords. Try again in 2 s\",\"code\":\"login_wait\",\"seconds\":2}"));
     // Now not even the right one is looked at, so nobody learns that it is right.
     assert(status(1, good) == 429 && status(1, good, "POST") == 429 && checks == 5);
     assert(status(1, "") == 401 && status(2, good) == 200);

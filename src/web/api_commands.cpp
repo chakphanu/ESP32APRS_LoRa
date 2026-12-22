@@ -41,22 +41,28 @@ template <typename Word, size_t count> const char *wordOf(const char *const (&wo
     return words[static_cast<size_t>(word)];
 }
 
-void sendJson(AsyncWebServerRequest *request, int status, const char *json)
+void sendFresh(AsyncWebServerRequest *request, int status, const char *json)
 {
     AsyncWebServerResponse *response = request->beginResponse(status, "application/json", json);
     response->addHeader("Cache-Control", "no-store");
     request->send(response);
 }
 
-// An empty word means that it worked.
+// An empty word means that it worked. The words for it are only on the page, in
+// web/help.en.js.
 void sendResult(AsyncWebServerRequest *request, const char *problem, unsigned line = 0)
 {
-    char json[48] = "{}";
-    if (*problem && line)
-        snprintf(json, sizeof(json), "{\"error\":\"%s %u\"}", problem, line);
-    else if (*problem)
-        snprintf(json, sizeof(json), "{\"error\":\"%s\"}", problem);
-    sendJson(request, *problem ? 422 : 200, json);
+    char text[80];
+    JsonObject json(text);
+    if (*problem)
+    {
+        json.text("error", problem);
+        json.text("code", problem);
+    }
+    if (line)
+        json.number("line", line);
+    json.finish();
+    sendFresh(request, *problem ? 422 : 200, text);
 }
 
 void sendDevice(AsyncWebServerRequest *request)
@@ -81,7 +87,7 @@ void sendDevice(AsyncWebServerRequest *request)
     json.text("trial_batch", trial);
     json.number("seconds_left", now.trial.secondsLeft);
     json.finish();
-    sendJson(request, 200, text);
+    sendFresh(request, 200, text);
 }
 
 void sendProgress(AsyncWebServerRequest *request)
@@ -102,7 +108,7 @@ void sendProgress(AsyncWebServerRequest *request)
     json.text("answer", now.answer);
     json.flag("may_confirm", now.progress.mayConfirm);
     json.finish();
-    sendJson(request, 200, text);
+    sendFresh(request, 200, text);
 }
 
 void run(AsyncWebServerRequest *request, const char *command, const JsonDocument &body)
@@ -130,7 +136,7 @@ void run(AsyncWebServerRequest *request, const char *command, const JsonDocument
         cancelSending();
         return sendResult(request, "");
     }
-    sendError(request, 400, "{\"error\":\"Send the values as JSON\"}");
+    sendProblem(request, 400, problems::notJson);
 }
 
 void handleCommands(AsyncWebServerRequest *request)
@@ -145,12 +151,12 @@ void handleCommands(AsyncWebServerRequest *request)
     if (request->method() == HTTP_GET && !std::strcmp(command, "/sending"))
         return sendProgress(request);
     if (request->method() != HTTP_POST)
-        return sendError(request, 404, "{\"error\":\"No such command\"}");
+        return sendProblem(request, 404, {"no_command", "No such command"});
     if (refuseBody(request, body, maxBody))
         return;
     JsonDocument document;
     if (deserializeJson(document, body.get(), DeserializationOption::NestingLimit(1)))
-        return sendError(request, 400, "{\"error\":\"Send the values as JSON\"}");
+        return sendProblem(request, 400, problems::notJson);
     run(request, command, document);
 }
 
