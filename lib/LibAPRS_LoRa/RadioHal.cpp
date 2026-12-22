@@ -1484,7 +1484,9 @@ int16_t RadioHal<T>::transmit(uint8_t *data, size_t len, uint8_t addr)
             return finishTransmit();
         if (late)
             return RADIOLIB_ERR_TX_TIMEOUT;
-        yield();
+        // A frame can take seconds. yield() does not let the idle task run, whose
+        // watchdog then restarts the board with the PA on.
+        delay(1);
     }
 }
 

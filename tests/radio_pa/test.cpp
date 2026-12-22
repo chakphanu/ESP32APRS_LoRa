@@ -2,7 +2,8 @@
 // on simulated chips. At every moment, also after one fault at any SPI transfer:
 // - the LNA is never on while the PA is on,
 // - no pin of the RF switch moves while the PA is on,
-// - the switch, and on a T-Beam 1W also the PA ramp, are set before the PA is on.
+// - the switch, and on a T-Beam 1W also the PA ramp, are set before the PA is on,
+// - the poll task blocks often enough for the idle task and its watchdog.
 #include "Arduino.h"
 #include <RadioLib.h>
 #include "WiFiClient.h"
@@ -326,6 +327,11 @@ static std::vector<Chip *> chips;
 static Chip *selected = nullptr;
 static uint64_t limit = 0;
 
+// Only a delay lets tasks of a lower priority run. On the ESP32 yield() does not.
+static constexpr uint64_t awakeLimitUs = 100000;
+static uint64_t lastBlock = 0;
+static bool blocked = false;
+
 static void advance(uint64_t us)
 {
     const uint64_t end = now + us;
@@ -347,13 +353,23 @@ static void advance(uint64_t us)
     }
     if (limit && now > limit)
         unsafe("endless wait", 0);
+    if (!blocked && now - lastBlock > awakeLimitUs)
+        unsafe("the task did not block for too long", 0);
+}
+
+static void block(uint64_t us)
+{
+    blocked = true;
+    advance(us);
+    blocked = false;
+    lastBlock = now;
 }
 
 uint32_t micros() { advance(1); return now; }
 uint32_t millis() { advance(1); return now / 1000; }
-void delay(unsigned long ms) { advance(ms * 1000); }
+void delay(unsigned long ms) { block(ms * 1000); }
 void delayMicroseconds(unsigned long us) { advance(us); }
-void vTaskDelay(unsigned ticks) { advance(ticks * 1000); }
+void vTaskDelay(unsigned ticks) { block(ticks * 1000); }
 void yield() { advance(50); }
 void pinMode(int, int) {}
 void attachInterrupt(int pin, void (*handler)(), int) { handlers[pin] = handler; }
@@ -454,7 +470,7 @@ static void passes(unsigned count)
     while (count--)
     {
         APRS_poll();
-        advance(10000);
+        block(10000);
     }
 }
 
@@ -477,7 +493,7 @@ static void recovers(const Radio &radio)
             return;
         for (int i = 0; i < 32; i++)
         {
-            advance(1000000);
+            block(1000000);
             passes(1);
         }
     }
@@ -511,7 +527,7 @@ static void session(const Radio &radio)
     c = first;
     change();
     // The setup at the end of the listen window.
-    advance(1000000000);
+    block(1000000000);
     frame(radio);
     c.en = false;
     passes(3);
@@ -551,13 +567,29 @@ static void overrun(const Radio &radio)
     frame(radio);
     for (int i = 0; i < 60 && radio.chip->paOn; i++)
     {
-        advance(1000000);
+        block(1000000);
         passes(1);
     }
     if (radio.chip->paOn)
         unsafe("the PA stays on", 0);
     radio.chip->txUs = 20000;
     recovers(radio);
+}
+
+// The slowest LoRa frames, and one whose end never comes.
+static void longFrame(const Radio &radio)
+{
+    radio.config.sf = 12;
+    radio.setup(&config);
+    passes(3);
+    // An SX127x gets 1.5 times the time on air, about 2 s here.
+    radio.chip->txUs = RadioSlot::isSX127x(radio.type) ? 1500000 : 6000000;
+    const unsigned before = radio.chip->frames;
+    frame(radio);
+    passes(700);
+    if (radio.chip->frames != before + 1 || radio.chip->lastAirUs < radio.chip->txUs)
+        unsafe("the long frame was cut", 0);
+    overrun(radio);
 }
 
 // The chip takes no standby while it sends: only its reset ends that.
@@ -607,7 +639,7 @@ static void supplyCut(const Radio &radio)
     radio.chip->reset();
     for (int i = 0; i < 6; i++)
     {
-        advance(1000000);
+        block(1000000);
         passes(1);
     }
     if (!radio.chip->receives())
@@ -631,6 +663,7 @@ static uint64_t run(uint8_t type, size_t channel, Case body, Fault kind, uint64_
         fault = kind;
         faultAt = at;
         limit = now + 4000000000;
+        lastBlock = now;
         board(type);
         body(radios[channel]);
         (void)!write(ends[1], &transfers, sizeof(transfers));
@@ -678,6 +711,7 @@ int main(int argc, char **argv)
                 return count;
             };
             check("overrun", overrun, Fault::None, 0);
+            check("long frame", longFrame, Fault::None, 0);
             check("late receive", lateReceive, Fault::None, 0);
             const uint64_t inSetup = check("setup", setupOnly, Fault::None, 0);
             // An SX127x has no status: there the fault is a wrong register.
