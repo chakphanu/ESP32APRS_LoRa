@@ -17,7 +17,6 @@
 #include <ESPAsyncWebServer.h>
 #include <time.h>
 #include <TimeLib.h>
-#include <TinyGPSPlus.h>
 #include "LITTLEFS.h"
 #include "message.h"
 #include "network/aprs_is.h"
