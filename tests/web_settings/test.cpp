@@ -26,7 +26,8 @@
 Configuration config;
 bool settingsHeld = false;
 static bool settingsBusy = false, saveWorks = true;
-SecretLive secretLive{};
+// In place of the last own path, because a group is a part of the configuration.
+SecretLive &secretLive = reinterpret_cast<SecretLive &>(config.path[3]);
 static unsigned saves = 0, sensorResets = 0;
 static int32_t typeAtReset = -1;
 static uint8_t asked = 0; // of the reports

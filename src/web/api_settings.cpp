@@ -6,6 +6,7 @@
 #include "app/power_activity.h"
 #include "aprs/task.h"
 #include "config.h"
+#include "config/groups.h"
 #include "config_persistence.h"
 #include "display/pins.h"
 #include "gnss/task.h"
@@ -14,8 +15,6 @@
 #include "network/ntp.h"
 #include "network/wifi.h"
 #include "sensors/lifecycle.h"
-#include "settings/groups.h"
-#include "settings/ports.h"
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <ESPAsyncWebServer.h>
@@ -32,22 +31,6 @@ using namespace fw::settings;
 
 constexpr char prefix[] = "/api/v1/settings/";
 constexpr size_t maxBody = 2048;
-
-struct Binding
-{
-    const char *key;
-    const Group &group;
-    void *live; // where the draft of the group is in the configuration
-    uint8_t reports; // what goes out again soon, as bits of Reports
-    // A new sensor starts with its new settings. Radios and the APRS-IS link find a change
-    // by themselves.
-    bool sensors = false;
-    // A list has a path for each row, such as sensor/1 to sensor/10. Without a
-    // size of the rows the group knows where each one is.
-    uint8_t rows = 0;
-    uint16_t rowSize = 0;
-    void (*apply)() = nullptr; // brings a change into use, after it was saved
-};
 
 // The task runs on when the receiver goes off, and reads no port then.
 void startGnss()
@@ -68,78 +51,61 @@ void applyBrightness() { ledcWrite(ST7735_LED_K_Pin, config.disp_brightness); }
 constexpr void (*applyBrightness)() = nullptr;
 #endif
 
-const Binding bindings[] = {
-    {"radio", radioGroup, &config.rf, 0},
-#ifdef RF2
-    {"radio2", radioGroup, &config.rf1, 0},
-#endif
-    {"transmit", transmitGroup, &config.tx_timeslot, 0},
-    {"server", serverGroup, &config.aprs_port, 0},
-    {"weather", weatherGroup, &config.wx_en, WeatherReport},
-    {"weather_sources", weatherSourcesGroup, &config, WeatherReport},
-    {"sensor", sensorGroup, config.sensor, 0, true, SENSOR_NUMBER, sizeof(SensorInfo)},
-    {"igate", igateGroup, &config, IgateReports},
-    {"igate_beacon", igateBeaconGroup, &config, IgateReports},
-    {"igate_channel", channelGroup, config.igate_tlm_avg, IgateNames, false, channelCount},
-    {"rf_to_inet", uplinkFilterGroup, &config.rf2inetFilter, 0},
-    {"inet_to_rf", filterGroup, &config.inet2rfFilter, 0},
-    {"digi", digiGroup, &config, DigiReports},
-    {"digi_beacon", digiBeaconGroup, &config, DigiReports},
-    {"digi_channel", channelGroup, config.digi_tlm_avg, DigiNames, false, channelCount},
-    {"digi_filter", filterGroup, &config.digiFilter, 0},
-    {"tracker", trackerGroup, &config, TrackerReports},
-    {"tracker_position", trackerPositionGroup, &config, TrackerReports},
-    {"tracker_channel", channelGroup, config.trk_tlm_avg, TrackerNames, false, channelCount},
-    {"telemetry", telemetryGroup, &config, SystemTelemetry},
-    {"telemetry_number", telemetryNumberGroup, &config, SystemTelemetry, false, telemetryNumbers},
-    {"telemetry_bit", telemetryBitGroup, &config, SystemTelemetry, false, telemetryBits},
-    {"wifi", wifiGroup, &config, 0, false, 0, 0, wifiConfigApplyRequest},
-    {"wifi_station", wifiStationGroup, config.wifi_sta, 0, false, 5, sizeof(wifiSTA), wifiConfigApplyRequest},
-    {"wifi_own", wifiOwnGroup, &config, 0, false, 0, 0, wifiConfigApplyRequest},
-#ifndef NO_WIREGUARD
-    {"vpn", vpnGroup, &config, 0},
-#endif
+// What follows a change of a group. Radios, the APRS-IS link and all groups that are not
+// here find it by themselves. config/groups.cpp has the groups and their places.
+struct Effect
+{
+    const char *key;
+    uint8_t reports;           // what goes out again soon, as bits of Reports
+    void (*apply)() = nullptr; // brings the change into use, after it was saved
+    bool sensors = false;      // a new sensor starts with its new settings
+};
+
+constexpr Effect effects[] = {
+    {"weather", WeatherReport},
+    {"weather_sources", WeatherReport},
+    {"sensor", 0, nullptr, true},
+    {"igate", IgateReports},
+    {"igate_beacon", IgateReports},
+    {"igate_channel", IgateNames},
+    {"digi", DigiReports},
+    {"digi_beacon", DigiReports},
+    {"digi_channel", DigiNames},
+    {"tracker", TrackerReports},
+    {"tracker_position", TrackerReports},
+    {"tracker_channel", TrackerNames},
+    {"telemetry", SystemTelemetry},
+    {"telemetry_number", SystemTelemetry},
+    {"telemetry_bit", SystemTelemetry},
+    {"wifi", 0, wifiConfigApplyRequest},
+    {"wifi_station", 0, wifiConfigApplyRequest},
+    {"wifi_own", 0, wifiConfigApplyRequest},
 #ifdef MQTT
-    {"mqtt", mqttGroup, &config, 0, false, 0, 0, network::mqttReconnect},
-    {"mqtt_topics", mqttTopicsGroup, &config, 0, false, 0, 0, network::mqttReconnect},
+    {"mqtt", 0, network::mqttReconnect},
+    {"mqtt_topics", 0, network::mqttReconnect},
 #endif
-#ifdef BLUETOOTH
-    {"bluetooth", bluetoothGroup, &config, 0},
-#endif
-    {"gnss", gnssGroup, &config, 0, false, 0, 0, startGnss},
-    {"radio_pins", radioPinsGroup, &config.rf, 0},
-#ifdef RF2
-    {"radio2_pins", radio2PinsGroup, &config.rf1, 0},
-#endif
-    {"uart", uartGroup, &config, 0, false, uartCount},
-    {"i2c", i2cGroup, &config, 0, false, i2cCount},
-    {"commands", commandsGroup, &config, 0},
-    {"message", messageGroup, &config, 0},
-    {"tnc", tncGroup, &config, 0},
-    {"modbus", modbusGroup, &config, 0},
-#ifdef PPPOS
-    {"modem", modemGroup, &config, 0},
-#endif
-    {"device", deviceGroup, &config, 0},
-    {"web_login", loginGroup, &config, 0},
-    {"clock", clockGroup, &config, 0, false, 0, 0, applyClock},
-    {"own_path", ownPathGroup, config.path, 0, false, ownPaths, sizeof(config.path[0])},
-    {"power", powerGroup, &config, 0},
-    {"wait", waitGroup, &config.pwr_sleep_activate, 0},
-#ifdef LOG_FILE
-    {"log", logGroup, &config.log, 0},
-#endif
+    {"gnss", 0, startGnss},
+    {"clock", 0, applyClock},
 #if defined OLED || defined ST7735_160x80
-    {"display", displayGroup, &config, 0, false, 0, 0, applyBrightness},
-    {"display_filter", filterGroup, &config.dispFilter, 0},
+    {"display", 0, applyBrightness},
 #endif
 };
+constexpr Effect noEffect = {"", 0};
+
+const Effect &effectOf(const char *key)
+{
+    for (const Effect &effect : effects)
+        if (!std::strcmp(effect.key, key))
+            return effect;
+    return noEffect;
+}
 
 // Holds one answer until the response has sent its last byte. It formats one
 // field at a time from its own copy of the settings.
 struct Reply
 {
-    const Binding &binding;
+    const LiveGroup &in;
+    const Effect &effect;
     const unsigned row;
     void *const live; // read and written only under the settings lock
     alignas(8) uint8_t draft[maxDraft] = {}, before[maxDraft]; // what is wanted, and what was read
@@ -148,8 +114,9 @@ struct Reply
     const char *error = nullptr;
     bool stored = false, saved = false, changed = false;
 
-    Reply(const Binding &of, unsigned number)
-        : binding(of), row(number), live(static_cast<char *>(of.live) + number * of.rowSize) {}
+    Reply(const LiveGroup &of, unsigned number)
+        : in(of), effect(effectOf(of.key)), row(number),
+          live(reinterpret_cast<char *>(&config) + of.offset + number * of.rowSize) {}
     size_t fill(uint8_t *out, size_t capacity);
 
 private:
@@ -162,8 +129,8 @@ private:
 
 size_t Reply::describe(unsigned index)
 {
-    const Field &field = binding.group.fields[index];
-    const Limits limits = limitsOf(binding.group, index, draft);
+    const Field &field = in.group.fields[index];
+    const Limits limits = limitsOf(in.group, index, draft);
     // Room for the characters that nextLine() adds.
     JsonObject json(line_, sizeof(line_) - 16);
     json.text("key", field.key);
@@ -221,7 +188,7 @@ size_t Reply::describe(unsigned index)
 
 void Reply::nextLine()
 {
-    const unsigned count = binding.group.count;
+    const unsigned count = in.group.count;
     used_ = length_ = 0;
     if (next_ > count)
         return;
@@ -294,7 +261,7 @@ enum class Edits { Malformed, Refused, Good };
 // Applies the values of the client to the draft of the reply.
 Edits applyBody(const char *body, Reply &reply)
 {
-    const Group &group = reply.binding.group;
+    const Group &group = reply.in.group;
     JsonDocument document;
     if (deserializeJson(document, body, DeserializationOption::NestingLimit(2)))
         return Edits::Malformed;
@@ -317,21 +284,21 @@ enum class Stored { Busy, Changed, Done };
 
 Stored store(Reply &reply)
 {
-    const Binding &binding = reply.binding;
+    const Group &group = reply.in.group;
     Edit edit;
     if (!edit)
         return Stored::Busy;
     alignas(8) uint8_t present[maxDraft];
-    readLive(binding.group, reply.live, present, reply.row);
-    if (!sameValues(binding.group, present, reply.before))
+    readLive(group, reply.live, present, reply.row);
+    if (!sameValues(group, present, reply.before))
         return Stored::Changed;
     // Before the first change: the worker looks at it when this lock is free.
-    if (binding.sensors)
+    if (reply.effect.sensors)
         fw::sensor::requestReset();
-    writeLive(binding.group, reply.live, reply.draft, reply.row);
-    reply.changed = !sameValues(binding.group, reply.draft, reply.before);
+    writeLive(group, reply.live, reply.draft, reply.row);
+    reply.changed = !sameValues(group, reply.draft, reply.before);
     if (reply.changed)
-        reportAgain(binding.reports);
+        reportAgain(reply.effect.reports);
     return Stored::Done;
 }
 
@@ -341,7 +308,7 @@ bool copyLive(Reply &reply)
     const Read read;
     if (!read)
         return false;
-    readLive(reply.binding.group, reply.live, reply.draft, reply.row);
+    readLive(reply.in.group, reply.live, reply.draft, reply.row);
     return true;
 }
 
@@ -349,7 +316,7 @@ bool load(Reply &reply)
 {
     if (!copyLive(reply))
         return false;
-    const Group &group = reply.binding.group;
+    const Group &group = reply.in.group;
     std::memcpy(reply.before, reply.draft, sizeof(reply.before));
     reply.tag = tagOf(group, reply.draft);
     for (unsigned i = 0; i < group.count; ++i)
@@ -375,9 +342,9 @@ void save(AsyncWebServerRequest *request, const std::shared_ptr<Reply> &reply)
         return sendChanged(request, reply);
     reply->saved = fw::settings::save();
     reply->stored = true;
-    if (reply->changed && reply->binding.apply)
-        reply->binding.apply();
-    reply->tag = tagOf(reply->binding.group, reply->draft);
+    if (reply->changed && reply->effect.apply)
+        reply->effect.apply();
+    reply->tag = tagOf(reply->in.group, reply->draft);
     sendReply(request, reply, 200);
 }
 
@@ -420,22 +387,22 @@ void handleSettings(AsyncWebServerRequest *request)
     const char *name = request->url().c_str() + sizeof(prefix) - 1;
     const size_t length = std::strcspn(name, "/");
     const char *rest = name + length;
-    const Binding *binding = nullptr;
-    for (const Binding &known : bindings)
+    const LiveGroup *in = nullptr;
+    for (const LiveGroup &known : liveGroups())
         if (std::strlen(known.key) == length && !std::strncmp(known.key, name, length))
-            binding = &known;
+            in = &known;
     unsigned long row = 0;
-    if (binding && binding->rows)
+    if (in && in->rows)
     {
         // From 1, as on the page. Zero and a missing number are refused below.
         char *end = nullptr;
-        row = rest[0] && rest[1] >= '0' && rest[1] <= '9' ? std::strtoul(rest + 1, &end, 10) - 1 : binding->rows;
+        row = rest[0] && rest[1] >= '0' && rest[1] <= '9' ? std::strtoul(rest + 1, &end, 10) - 1 : in->rows;
         rest = end ? end : rest;
-        if (row >= binding->rows)
-            binding = nullptr;
+        if (row >= in->rows)
+            in = nullptr;
     }
     const bool checkOnly = !std::strcmp(rest, "/check");
-    if (!binding || (rest[0] && !checkOnly))
+    if (!in || (rest[0] && !checkOnly))
         return sendError(request, 404, "{\"error\":\"No such settings\"}");
     if (request->method() != (checkOnly ? HTTP_POST : HTTP_GET) && (checkOnly || request->method() != HTTP_PATCH))
         return sendError(request, 405, "{\"error\":\"Use GET, PATCH, or POST to /check\"}");
@@ -444,7 +411,7 @@ void handleSettings(AsyncWebServerRequest *request)
     std::optional<signed_at::OwnerActs> owner;
     if (request->method() == HTTP_PATCH)
         owner.emplace();
-    std::shared_ptr<Reply> reply(new (std::nothrow) Reply(*binding, row));
+    std::shared_ptr<Reply> reply(new (std::nothrow) Reply(*in, row));
     if (!reply || !load(*reply))
         return sendBusy(request);
     if (request->method() == HTTP_GET)

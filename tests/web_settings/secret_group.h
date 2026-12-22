@@ -7,5 +7,4 @@ struct SecretLive
     char password[16];
     char name[16];
 };
-extern SecretLive secretLive;
 extern const fw::settings::Group secretGroup;

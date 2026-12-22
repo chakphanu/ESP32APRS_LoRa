@@ -14,20 +14,25 @@ for source in WebServer WebRequest WebResponses WebHandlers; do
 done
 wait
 # No group has a secret yet, so the test adds one to the table.
-python3 - "$tmp/api_settings.cpp" <<'PY'
+python3 - "$tmp/groups.cpp" <<'PY'
 import re
 import sys
-source = open("../../src/web/api_settings.cpp").read()
-table = "const Binding bindings[] = {\n"
+source = open("../../src/config/groups.cpp").read()
+table = "const LiveGroup groups[] = {\n"
 assert source.count(table) == 1
 members = open("members.h").read()
-for key in re.findall(r'^    \{"(\w+)", ', source.split(table)[1].split("};")[0], re.M):
+keys = re.findall(r'^    \{"(\w+)", ', source.split(table)[1].split("};")[0], re.M)
+for key in keys:
     assert f'"{key}"' in members or f'"{key}/' in members, key
-source = source.replace(table, table + '    {"secret", secretGroup, &secretLive, 0},\n')
-open(sys.argv[1], "w").write(source.replace("namespace fw::web {\n", '#include "secret_group.h"\nnamespace fw::web {\n', 1))
+# What follows a change is known by the name of the group.
+effects = open("../../src/web/api_settings.cpp").read().split("constexpr Effect effects[] = {\n")[1].split("};")[0]
+effects = re.findall(r'^    \{"(\w+)", ', effects, re.M)
+assert effects and len(set(effects)) == len(effects) and set(effects) <= set(keys), set(effects) - set(keys)
+source = source.replace(table, table + '    {"secret", secretGroup, AT(path[3])},\n')
+open(sys.argv[1], "w").write(source.replace("namespace fw::settings {\n", '#include "secret_group.h"\nnamespace fw::settings {\n', 1))
 PY
 "${CXX:-c++}" $flags -I. -Wall -Wextra -Werror -Wno-overloaded-virtual -Wno-unused-parameter -Wno-maybe-uninitialized \
-    test.cpp "$tmp/api_settings.cpp" ../../src/web/api_device.cpp ../../src/web/json_body.cpp ../../src/web/request_guard.cpp ../../src/web/login.cpp ../../src/settings/*.cpp "$tmp"/*.o -o "$tmp/test"
+    test.cpp "$tmp/groups.cpp" ../../src/web/api_settings.cpp ../../src/web/api_device.cpp ../../src/web/json_body.cpp ../../src/web/request_guard.cpp ../../src/web/login.cpp ../../src/settings/*.cpp "$tmp"/*.o -o "$tmp/test"
 "$tmp/test" > "$tmp/answers"
 "$tmp/test" limits > "$tmp/limits"
 python3 limits.py "$tmp/limits"
