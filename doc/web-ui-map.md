@@ -405,3 +405,21 @@ The switch, the sensor channel and Sample or Average of a field are one choice n
 | Parameter |  | `telemetry_bit.name` |
 | Unit |  | `telemetry_bit.unit` |
 | Active: LOW, HIGH | Active | `telemetry_bit.active_high` |
+
+## SENSOR
+
+### Sensor Config: SENSOR#1 to #10
+
+| Old label | Now | Setting |
+|---|---|---|
+| SENSOR#n: switch | Enable | `sensor.enable` |
+| Type |  | `sensor.type` |
+| Name |  | `sensor.name` |
+| Unit |  | `sensor.unit` |
+| PORT |  | `sensor.input` |
+| Addr/Reg/GPIO |  | `sensor.address` |
+| Sample | Read every | `sensor.sample_time` |
+| Average |  | `sensor.average_time` |
+| EQNS a | a | `sensor.factor_a` |
+| EQNS b | b | `sensor.factor_b` |
+| EQNS c | c | `sensor.factor_c` |

@@ -1,7 +1,8 @@
 // The readings of the sensors, and the settings of each.
 import { h, card, get, later, poll } from "./core.js";
 import { text } from "./text.js";
-import { settingsForm } from "./form.js";
+import { sheet } from "./form.js";
+import { factors } from "./station.js";
 
 // The usual name and unit by the number of the type. The device stores both.
 const dust = "\u00b5g/m\u00b3", degrees = "\u00b0C";
@@ -20,25 +21,34 @@ export default async function sensors(page) {
   const rows = h("tbody"), none = h("p", { className: "dim", hidden: true }, text.noSensors);
   const table = h("table", null, h("thead", null, h("tr", null,
     [text.oneSensor, text.now, text.averageColumn, text.age].map((name) => h("th", null, name)))), rows);
-  page.append(card(text.sensorsNow, table, none, h("p", { className: "dim" }, text.oldHelp)));
+  const readings = card(text.sensorsNow, table, none, h("p", { className: "dim" }, text.oldHelp));
+  page.append(readings);
   const first = await get("sensors");
   const onEdit = (key, now) => {
     if (key === "type" && usual[now]) return { name: usual[now][0], unit: usual[now][1] };
     if (key === "input") return { address: now >= 10 && now <= 13 ? first.bme_address : addresses[now] || 0 };
   };
-  const parts = first.sensors.map((sensor, i) => later("", () =>
-    h("div", null, settingsForm("sensor/" + (i + 1), null, { onEdit }).node, h("p", { className: "dim" }, text.sensorHelp))));
-  page.append(...parts);
+  const parts = first.sensors.map((sensor, i) => later("", () => {
+    const path = "sensor/" + (i + 1), at = (...keys) => keys.map((key) => path + "." + key);
+    const place = h("div", null, [...at("enable", "type", "name", "unit", "input", "address"),
+      { label: text.sampling, cells: at("sample_time", "average_time"), help: text.samplingHelp }, factors(path)].map(main.build));
+    place.prepend(main.add(path, { onEdit }).node);
+    return place;
+  }));
+  const main = sheet(text.sensorTitle, parts);
+  // The sensors in use are open, like all of them on the old page.
+  first.sensors.forEach((sensor, i) => { parts[i].open = sensor.enabled; });
+  readings.before(main.node);
 
   poll(page, "sensors", 5, (now) => {
-    const title = (sensor, i) => i + 1 + " " + sensor.name;
+    const title = (sensor, i) => "SENSOR#" + (i + 1) + " " + sensor.name;
     const shown = now.sensors.map((sensor, i) => sensor.enabled && h("tr", { className: sensor.old ? "old" : "" },
       [title(sensor, i), reading(sensor.value, sensor), reading(sensor.average, sensor), ago(sensor)]
         .map((words) => h("td", null, words)))).filter(Boolean);
     rows.replaceChildren(...shown);
     table.hidden = !(none.hidden = shown.length > 0);
     now.sensors.forEach((sensor, i) => {
-      parts[i].firstChild.textContent = text.oneSensor + " " + title(sensor, i) + (sensor.enabled ? "" : " (" + text.off + ")");
+      parts[i].firstChild.textContent = title(sensor, i) + (sensor.enabled ? "" : " (" + text.off + ")");
     });
   });
 }

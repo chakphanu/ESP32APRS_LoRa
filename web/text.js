@@ -35,8 +35,7 @@ export const text = {
   old: "old", oldHelp: "Old means that the sensor should have given a newer value by now. Reports leave it out.",
   weatherHelp: "The values as the next report sends them. It leaves out the old ones. The gust is the highest of the last five reports.",
   sourcesHelp: "Each field takes the newest value of a sensor or its average.",
-  sensorsNow: "Readings", oneSensor: "Sensor", noSensors: "No sensor is on yet. Turn one on below.", unknown: "--",
-  sensorHelp: "Each reading v becomes a * v * v + b * v + c.",
+  sensorsNow: "Readings", oneSensor: "Sensor", noSensors: "No sensor is on yet. Turn one on above.", unknown: "--",
 
   igateTitle: "[IGATE] Internet Gateway Mode", igateFilter: "[IGATE] Filter", positionPart: "POSITION", txChannel: "TX Channel", factorsHelp: "a * v * v + b * v + c", showUnused: "Show unused", telemetryPart: "Telemetry (v=0->8280)",
   phg: "PHG", usualSymbols: "Usual symbols",
@@ -103,7 +102,8 @@ export const text = {
   pinsHelp: "-1 stands for no pin. The pins of the flash memory are refused.", neverUsed: "Not set",
   digiTitle: "[DIGI] Digital Repeater Mode", digiFilter: "Filter repeater", trackerTitle: "[TRACKER] Tracker Position Mode",
   option: "Option", optionHelp: "Altitude sends the height. Another station of this kind answers a request with what it measured.",
-  smartPart: "Smart beacon configuration", tlmTitle: "System Telemetry",
+  smartPart: "Smart beacon configuration", tlmTitle: "System Telemetry", sensorTitle: "Sensor Config", sampling: "Sample",
+  samplingHelp: "0 reads as often as possible.",
 };
 
 // Why the IGate has no connection, or only half of one.
@@ -149,8 +149,8 @@ export const labels = {
   callsign: "Station Callsign", ssid: "Station SSID", object: "Item/Obj Name", comment: "Text Comment", path: "PATH", interval: "Interval",
   timestamp: "Time Stamp", via_rf: "RF1", via_rf2: "RF2", via_inet: "Internet",
   use_gnss: "Location", latitude: "Latitude", longitude: "Longitude", altitude: "Altitude",
-  type: "Type", name: "Name", unit: "Unit", input: "Input", address: "Address, register or pin", sample_time: "Read every",
-  average_time: "Average over", factor_a: "a", factor_b: "b", factor_c: "c",
+  type: "Type", name: "Name", unit: "Unit", input: "PORT", address: "Addr/Reg/GPIO", sample_time: "Read every",
+  average_time: "Average", factor_a: "a", factor_b: "b", factor_c: "c",
   wind_dir: "Wind Course", wind_speed: "Wind Speed", wind_gust: "Wind Gust", temperature: "Temperature", rain: "Rain 1hr",
   rain_24h: "Rain 24hr", rain_midnight: "Rain Midnight", humidity: "Humidity", pressure: "Barometric",
   luminosity: "Luminosity", snow: "Snow", soil_temp: "Soil Temperature", soil_moisture: "Soil Humidity",
@@ -209,7 +209,7 @@ export const helps = {
   object: "3 to 9 characters. Empty to report as the station itself.", interval: "Between two reports.",
   latitude: "Positive for north, negative for south.", longitude: "Positive for east, negative for west.",
   altitude: "Above sea level. The weather station also turns its pressure into that at sea level.",
-  type: "Fills in the usual name and unit.", input: "Fills in the usual address.", sample_time: "0 reads as often as possible.",
+  type: "Fills in the usual name and unit.", input: "Fills in the usual address.", 
   server_filter: "What the server sends besides the messages, such as m/10 for 10 km around the station.",
   counter: "Fills in the usual name, unit and factor. The packets are counted since the last report.",
   names_interval: "The names, units and factors of the values below.",
