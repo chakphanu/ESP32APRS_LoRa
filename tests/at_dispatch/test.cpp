@@ -24,14 +24,14 @@ static Configuration beforeTrial;
 static bool trialRuns = false, ownerActs = false;
 fw::signed_at::OwnerActs::OwnerActs()
 {
-    assert(!editLocked && !ownerActs);
+    assert(!fw::settings::editLocked && !ownerActs);
     ownerActs = true;
     if (std::exchange(trialRuns, false))
         config = beforeTrial;
 }
 fw::signed_at::OwnerActs::~OwnerActs()
 {
-    assert(!editLocked);
+    assert(!fw::settings::editLocked);
     ownerActs = false;
 }
 

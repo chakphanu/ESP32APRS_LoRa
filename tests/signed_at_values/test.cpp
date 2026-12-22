@@ -3,6 +3,7 @@
 #include "config/groups.h"
 #include "handleATCommand.h"
 #include "main.h"
+#include "messaging/owner_acts.h"
 #include "signed_commands.h"
 #include "stdlib_noniso.h"
 #include <string>
@@ -23,6 +24,10 @@ bool fw::settings::save()
     flash = config;
     return true;
 }
+
+// Only orders that do not come by message need it.
+fw::signed_at::OwnerActs::OwnerActs() { std::abort(); }
+fw::signed_at::OwnerActs::~OwnerActs() {}
 
 // As in src/messaging/signed_at.cpp.
 struct Handler final : Executor
