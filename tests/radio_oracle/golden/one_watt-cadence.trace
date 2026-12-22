@@ -98,6 +98,7 @@ RF1 receive 0 0
 POLL result 1 txState 0 rxCb 2 txCb 3 counts 3 0
 advance 900001 -> 904402
 POLL RF1 receive timeout reinitialize at 904402
+RF1 release 1
 pin 15 mode 1
 SPI 13 12 11
 detach 1

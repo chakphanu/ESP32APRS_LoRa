@@ -95,6 +95,7 @@ LED 200 0 0
 RF1 transmit 36 7e82a0a4a64040609c62a88aa6a86103f03ec240e6d0dee4e840e4cae0dee4e842f6f9f9
 RF1 IRQ packet
 RF1 tx result -7 addr 0
+RF1 finishTransmit
 LED 0 0 0
 RF1 callback tx 0
 RF1 receive 0 0
@@ -107,6 +108,7 @@ POLL result 0 txState 0 rxCb 2 txCb 2 counts 2 1
 RF1 sleep
 POLL sleep no rx at 1000
 POLL result 0 txState 0 rxCb 2 txCb 2 counts 2 1
+RF1 release 1
 RF1 sleep
 detach 4
 RF1 destroy

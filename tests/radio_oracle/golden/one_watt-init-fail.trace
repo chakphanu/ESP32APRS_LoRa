@@ -7,6 +7,7 @@ RF1 beginFSK 433.776184 9.60 2.40 125.00 10 8 0 3.00 0
 RF1 init 0
 advance 60000 -> 61000
 POLL FSK receive timeout reinitialize at 61000
+RF1 release 0
 pin 15 mode 1
 SPI 13 12 11
 detach 1
@@ -27,6 +28,7 @@ RF1 sync 1 d9
 RF1 receive 0 0
 RF1 boost 1
 POLL result 0 txState 0 rxCb 0 txCb 0 counts 0 0
+RF1 release 1
 task delete RF1
 pin 15 mode 1
 SPI 13 12 11

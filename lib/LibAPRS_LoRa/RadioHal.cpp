@@ -1415,3 +1415,95 @@ int16_t RadioHal<SX1282>::setRxBoostedGainMode(bool rxbgm)
 {
     return 0;
 }
+
+template <typename T>
+int16_t RadioHal<T>::stopPa()
+{
+    int16_t state = RADIOLIB_ERR_NONE;
+    for (int tries = 0; tries < 2; tries++)
+    {
+        if constexpr (sx127x)
+        {
+            // Let the last bit go out, as finishTransmit() of RadioLib does.
+            delayMicroseconds(1000000 / 1200);
+            state = module.SPIsetRegValue(RADIOLIB_SX127X_REG_OP_MODE, RADIOLIB_SX127X_STANDBY, 2, 0, 5);
+        }
+        else
+        {
+            // The same command and modes in both families, but another place in the status.
+            uint8_t mode = RADIOLIB_SX126X_STANDBY_RC, status = 0;
+            module.SPIwriteStream(RADIOLIB_SX126X_CMD_SET_STANDBY, &mode, 1);
+            if (pinHigh(module.getGpio()))
+                return RADIOLIB_ERR_SPI_CMD_TIMEOUT; // BUSY for a second.
+            module.SPIreadStream(RADIOLIB_SX126X_CMD_GET_STATUS, &status, 1);
+            const uint8_t now = std::is_base_of_v<SX128x, T> ? status >> 5 : (status >> 4) & 7;
+            state = now == 2 || now == 3 ? RADIOLIB_ERR_NONE : RADIOLIB_ERR_SPI_CMD_FAILED;
+        }
+        if (state == RADIOLIB_ERR_NONE)
+            break;
+    }
+    return state;
+}
+
+// The transmit() of RadioLib moves the RF switch before it turns the PA off.
+template <typename T>
+int16_t RadioHal<T>::transmit(uint8_t *data, size_t len, uint8_t addr)
+{
+    int16_t state = radio->standby();
+    if (state != RADIOLIB_ERR_NONE)
+        return state;
+    // The limits of RadioLib.
+    const uint32_t onAirMs = radio->getTimeOnAir(len) / 1000;
+    uint32_t limitMs = onAirMs * 5;
+    if constexpr (sx127x)
+    {
+        const bool lora = module.SPIgetRegValue(RADIOLIB_SX127X_REG_OP_MODE, 7, 7) == RADIOLIB_SX127X_LORA;
+        limitMs = lora ? onAirMs * 3 / 2 : 5 + limitMs;
+    }
+    state = radio->startTransmit(data, len, addr);
+    if (state != RADIOLIB_ERR_NONE)
+        return state;
+    const uint32_t start = millis();
+    for (;;)
+    {
+        const bool late = millis() - start > limitMs;
+        if (pinHigh(module.getIrq()))
+            return finishTransmit();
+        if (late)
+            return RADIOLIB_ERR_TX_TIMEOUT;
+        yield();
+    }
+}
+
+template <typename T>
+int16_t RadioHal<T>::finishTransmit()
+{
+    const int16_t state = stopPa();
+    if (state == RADIOLIB_ERR_NONE)
+        radio->finishTransmit(); // Clears the interrupt and moves the switch.
+    return state;
+}
+
+template <typename T>
+void RadioHal<T>::release(bool responds)
+{
+    if (responds && finishTransmit() == RADIOLIB_ERR_NONE)
+        return;
+    if constexpr (sx127x)
+        radio->reset();
+    else
+        radio->reset(false);
+    module.setRfSwitchState(Module::MODE_IDLE);
+}
+
+// The bodies above are only in this file.
+template class RadioHal<SX1272>;
+template class RadioHal<SX1273>;
+template class RadioHal<SX1276>;
+template class RadioHal<SX1278>;
+template class RadioHal<SX1279>;
+template class RadioHal<SX1262>;
+template class RadioHal<SX1268>;
+template class RadioHal<SX1280>;
+template class RadioHal<SX1281>;
+template class RadioHal<SX1282>;

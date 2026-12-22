@@ -100,6 +100,7 @@ POLL result 1 txState 0 rxCb 1 txCb 1 counts 5 2 rf2Busy 1
 RF2 IRQ packet
 POLL finish TX while disabled at 31001
 RF2 finishTransmit
+RF2 release 1
 RF2 sleep
 detach 22
 RF2 destroy
@@ -117,6 +118,7 @@ RF2 boost 0
 SEND RF2 47
 queued busy 1
 POLL drop pending on disable at 31001
+RF2 release 1
 RF2 sleep
 detach 22
 RF2 destroy

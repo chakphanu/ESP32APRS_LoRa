@@ -227,13 +227,22 @@ static bool setForTx(Call call)
     return code == RADIOLIB_ERR_NONE;
 }
 
+// Sends the workspace. ended: an error when the PA may still be on.
+static bool transmitFrame(size_t length, int16_t &ended)
+{
+    if (radioHal->transmit(pollWork.frame, length) == RADIOLIB_ERR_NONE)
+        return true;
+    ended = radioHal->finishTransmit();
+    return false;
+}
+
 // Sends a fixed-length FSK frame and keeps the channel for the frame tail.
-static bool transmitFixed(size_t length, uint8_t *syncWord, uint8_t syncLength)
+static bool transmitFixed(size_t length, uint8_t *syncWord, uint8_t syncLength, int16_t &ended)
 {
     TxFifoLoan loan(pollWork.frame, length);
     if (!setForTx([&] { return radioHal->setSyncWord(syncWord, syncLength); }))
         return false;
-    const bool sent = radioHal->transmit(pollWork.frame, length) == RADIOLIB_ERR_NONE;
+    const bool sent = transmitFrame(length, ended);
     delay(fw::radio::txHoldMs);
     return sent;
 }
@@ -263,28 +272,32 @@ static int16_t restoreFskRx()
     return state;
 }
 
-static bool transmitG3ruh(size_t length, int16_t &restored)
+// Both leave in ended why the receiver cannot be started again, or 0.
+static bool transmitG3ruh(size_t length, int16_t &ended)
 {
     fw::radio::encodeG3ruh(pollWork.frame, length); // Send LSB first
     const bool ready = setForTx([] { return radioHal->setCRC(0); }) &&
                        setForTx([&] { return radioHal->fixedPacketLengthMode(length); });
     // The 0x7E flags after NRZI, scrambling and bit reversal.
     uint8_t syncWordTX[] = {0xf5, 0xd4, 0xd9, 0x59, 0x7, 0xc2, 0x1, 0x3f};
-    const bool sent = ready && transmitFixed(length, syncWordTX, 8);
+    const bool sent = ready && transmitFixed(length, syncWordTX, 8, ended);
+    if (ended != RADIOLIB_ERR_NONE)
+        return sent;
     syncWordTX[0] = 0xd9;
     radioHal->setSyncWord(syncWordTX, 1);
-    restored = confirmed(restoreFskRx);
+    ended = confirmed(restoreFskRx);
     return sent;
 }
 
-static bool transmitGfsk(size_t length, int16_t &restored)
+static bool transmitGfsk(size_t length, int16_t &ended)
 {
     fw::radio::encodeGfsk(pollWork.frame, length); // Send LSB first
     const bool ready = setForTx([&] { return radioHal->fixedPacketLengthMode(length); }) &&
                        setForTx([] { return radioHal->setCRC(1); });
     uint8_t syncWordTX[] = {0x84, 0xB5, 0x12, 0xAD};
-    const bool sent = ready && transmitFixed(length, syncWordTX, 4);
-    restored = confirmed(restoreFskRx);
+    const bool sent = ready && transmitFixed(length, syncWordTX, 4, ended);
+    if (ended == RADIOLIB_ERR_NONE)
+        ended = confirmed(restoreFskRx);
     return sent;
 }
 
@@ -304,19 +317,19 @@ static bool transmitRf1(bool useCad)
     LED_Status(200, 0, 0);
     const size_t length = loadTxFrame(rf1Settings.mode);
     rf1Link.startTx(millis());
-    int16_t restored = RADIOLIB_ERR_NONE;
+    int16_t ended = RADIOLIB_ERR_NONE;
     bool txSuccess;
     if (rf1Settings.mode == RF_MODE_G3RUH)
-        txSuccess = transmitG3ruh(length, restored);
+        txSuccess = transmitG3ruh(length, ended);
     else if (rf1Settings.mode == RF_MODE_GFSK)
-        txSuccess = transmitGfsk(length, restored);
+        txSuccess = transmitGfsk(length, ended);
     else
-        txSuccess = length > 0 && radioHal->transmit(pollWork.frame, length) == RADIOLIB_ERR_NONE;
+        txSuccess = length > 0 && transmitFrame(length, ended);
     rf1Link.endTx(millis());
     LED_Status(0, 0, 0);
     aprs_tx_callback(txSuccess);
     ax25_stateTx = false;
-    if (chipUsable(rf1Port, restored))
+    if (chipUsable(rf1Port, ended))
         startRx();
     return true;
 }

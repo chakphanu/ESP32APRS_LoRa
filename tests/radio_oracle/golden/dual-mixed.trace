@@ -114,6 +114,7 @@ RF2 callback body 31 82a0a4a64040609c62a88aa6a86103f03e612073686f7274207265706f7
 RF2 callback rpt 0 signal -74.000 -5.500 -913.000
 LED 0 0 0
 POLL result 1 txState 0 rxCb 3 txCb 1 counts 2 0 rf2Busy 0
+RF1 release 1
 task delete RF1
 pin 15 mode 1
 SPI 13 12 11
@@ -128,6 +129,7 @@ RF1 power 10
 RF1 receive 0 0
 RF1 boost 1
 RF1 init 1
+RF2 release 1
 pin 25 mode 1
 SPI 13 12 11
 detach 22

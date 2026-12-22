@@ -16,9 +16,16 @@ public:
   virtual int16_t setDataShaping(uint8_t sh) = 0;
   virtual void setDio0Action(void (*func)(void)) = 0;
   virtual int16_t startReceive(uint8_t len = 0, uint8_t mode = RADIOLIB_SX127X_RXCONTINUOUS) = 0;
+  // After an error of these two the PA may still be on. Call finishTransmit()
+  // before anything that moves the RF switch, such as a receiver start.
   virtual int16_t transmit(uint8_t* data, size_t len, uint8_t addr = 0) = 0;
   virtual int16_t startTransmit(uint8_t* data, size_t len, uint8_t addr = 0) = 0;
+  // Turns the PA off and then the RF switch to idle. After an error the PA may
+  // still be on and the switch has not moved: only release() is allowed then.
   virtual int16_t finishTransmit() = 0;
+  // Before the driver is replaced: PA off, by a reset when the chip does not obey,
+  // and the pins of the RF switch low. responds: false saves the wait for a dead chip.
+  virtual void release(bool responds) = 0;
   virtual int16_t sleep() = 0;
   virtual size_t getPacketLength(bool update = true) = 0;
   virtual int16_t readData(uint8_t* data, size_t len) = 0;
@@ -71,20 +78,15 @@ public:
 
   int16_t startReceive(uint8_t len = 0, uint8_t mode = RADIOLIB_SX127X_RXCONTINUOUS);
 
-  int16_t transmit(uint8_t* data, size_t len, uint8_t addr = 0)
-  {    
-    return radio->transmit(data, len, addr);
-  }
+  int16_t transmit(uint8_t* data, size_t len, uint8_t addr = 0);
 
   int16_t startTransmit(uint8_t* data, size_t len, uint8_t addr = 0)
   {
     return radio->startTransmit(data, len, addr);
   }
 
-  int16_t finishTransmit()
-  {
-    return radio->finishTransmit();
-  }
+  int16_t finishTransmit();
+  void release(bool responds);
 
   bool fifoAdd(uint8_t* data, int totalLen, int* remLen);
   bool fifoGet(volatile uint8_t* data, int totalLen, volatile int* rcvLen);
@@ -105,7 +107,6 @@ public:
   // The scanChannel() of RadioLib, which waits for the interrupt without a limit.
   int16_t scanChannel(uint32_t limitMs)
   {
-    constexpr bool sx127x = std::is_base_of_v<SX127x, T>;
     const int16_t state = radio->startChannelScan();
     if (state != RADIOLIB_ERR_NONE)
       return state;
@@ -174,6 +175,11 @@ public:
 
 
 private:
+  static constexpr bool sx127x = std::is_base_of_v<SX127x, T>;
+
+  // Standby without a move of the RF switch. The chip has to confirm it.
+  int16_t stopPa();
+
   static bool pinHigh(uint32_t pin)
   {
     return pin != RADIOLIB_NC && digitalRead(pin);

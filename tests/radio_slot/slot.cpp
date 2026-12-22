@@ -31,6 +31,9 @@ template<class T> int16_t RadioHal<T>::setRxBoostedGainMode(bool) { return 0; }
 template<class T> float RadioHal<T>::getRSSI(bool,bool) { return radio->mod->irq; }
 template<class T> float RadioHal<T>::getFrequencyError(bool) { return radio->mod->gpio; }
 template<class T> int16_t RadioHal<T>::fixedPacketLengthMode(uint8_t) { return 0; }
+template<class T> int16_t RadioHal<T>::transmit(uint8_t*,size_t,uint8_t) { return 0; }
+template<class T> int16_t RadioHal<T>::finishTransmit() { return 0; }
+template<class T> void RadioHal<T>::release(bool) {}
 template<class T> int16_t RadioHal<T>::setEncoding(uint8_t) { return 0; }
 
 void checkLive(int n) {

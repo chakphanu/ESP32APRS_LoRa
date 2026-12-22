@@ -1,0 +1,620 @@
+// PA safety at the level of pins and SPI: the real RadioLib and the real driver
+// on simulated chips. At every moment, also after one fault at any SPI transfer:
+// - the LNA is never on while the PA is on,
+// - no pin of the RF switch moves while the PA is on,
+// - the switch, and on a T-Beam 1W also the PA ramp, are set before the PA is on.
+#include "Arduino.h"
+#include <RadioLib.h>
+#include "WiFiClient.h"
+#include "LibAPRSesp.h"
+#include "radio/rx_info.h"
+#include "app/statistics.h"
+#include <map>
+#include <set>
+#include <sys/wait.h>
+#include <unistd.h>
+#include "LibAPRS.cpp"
+#include "RadioReceive.cpp"
+#include "RadioRf1.cpp"
+#include "RadioRf2.cpp"
+#include "RadioInit.cpp"
+
+// Declared but never defined in production; the host linker needs it.
+bool IRadioHal::fifoGet(volatile uint8_t *, int, volatile int *) { return false; }
+
+Configuration config;
+statusType status{};
+WiFiClient aprsClient;
+int taskId = 0;
+SPIClass SPI;
+
+static uint64_t now = 1000000; // us
+static std::map<int, int> level;
+static std::map<int, void (*)()> handlers;
+static bool trace = false;
+#define TRACE(...) (trace ? (printf("%11.3f ", now / 1000.0), printf(__VA_ARGS__), puts("")) : 0)
+
+[[noreturn]] static void unsafe(const char *what, int pin)
+{
+    printf("  %s (pin %d) at %.3f ms\n", what, pin, now / 1000.0);
+    fflush(stdout);
+    _Exit(1);
+}
+
+// The wiring of one radio does not change with the configuration.
+struct Wiring
+{
+    int cs, irq, busy, reset, lna, txen;
+};
+
+// One fault at one transfer on the bus, counted over both chips.
+enum class Fault { None, BadStatus, NoAnswer, Ignored, SlowBusy };
+static const char *const faultNames[] = {"none", "failed status", "status 0x00", "command ignored", "BUSY for 1.2 s"};
+static Fault fault = Fault::None;
+static uint64_t faultAt = 0, transfers = 0;
+
+struct Chip
+{
+    const Wiring wiring;
+    bool paOn = false;
+    uint64_t txUs = 20000, doneAt = 0;
+    unsigned frames = 0;
+    Fault current = Fault::None;
+    std::vector<uint8_t> in;
+
+    explicit Chip(const Wiring &w) : wiring(w) {}
+    virtual ~Chip() = default;
+    virtual void reset() = 0;
+    virtual void finished() = 0; // The chip has sent the frame.
+    virtual uint8_t answer(uint8_t value) = 0;
+    virtual void execute() = 0;
+    virtual bool busy() const { return false; }
+
+    void setPa(bool on)
+    {
+        if (on == paOn)
+            return;
+        TRACE("cs %d PA %s", wiring.cs, on ? "on" : "off");
+        paOn = on;
+        if (!on)
+            return;
+        ++frames;
+        if (wiring.lna >= 0 && level[wiring.lna])
+            unsafe("PA on while the LNA is on", wiring.lna);
+        if (wiring.txen >= 0 && !level[wiring.txen])
+            unsafe("PA on before the switch is at TX", wiring.txen);
+    }
+    void setIrq(bool on)
+    {
+        const int before = std::exchange(level[wiring.irq], on);
+        if (on && !before && handlers[wiring.irq])
+            handlers[wiring.irq]();
+    }
+    void select()
+    {
+        in.clear();
+        current = ++transfers == faultAt ? fault : Fault::None;
+        if (current != Fault::None)
+            TRACE("fault");
+    }
+    void release()
+    {
+        if (!in.empty())
+            execute();
+        in.clear();
+    }
+};
+
+struct Sx126x : Chip
+{
+    enum Mode { Sleep = 0, Rc = 2, Rx = 5, Tx = 6, Cad = 7 } mode = Rc;
+    std::vector<uint8_t> registers = std::vector<uint8_t>(65536);
+    uint8_t packetType = 0, commandStatus = 1, ramp = 0;
+    uint16_t irq = 0, irqMask = 0, dioMask = 0;
+    bool dio2 = false, refusesStandby = false;
+    uint64_t busyUntil = 0;
+
+    const char *const version;
+
+    Sx126x(const Wiring &w, uint8_t type) : Chip(w), version(type == RF_SX1268 ? "SX1268 V2D 2D02" : "SX1261 V2D 2D02") { reset(); }
+    void enter(Mode next)
+    {
+        mode = next;
+        if (next != Tx)
+            doneAt = 0;
+        setPa(next == Tx);
+    }
+    void reset() override
+    {
+        enter(Rc);
+        std::fill(registers.begin(), registers.end(), 0);
+        memcpy(&registers[0x320], version, 16);
+        registers[0x8e7] = 0x38;
+        packetType = ramp = 0;
+        commandStatus = 1;
+        irq = irqMask = dioMask = 0;
+        dio2 = false;
+        level[wiring.irq] = 0;
+        busyUntil = now + 100;
+    }
+    void raise(uint16_t flags)
+    {
+        irq |= flags & irqMask;
+        setIrq(irq & dioMask);
+    }
+    void finished() override
+    {
+        const bool sent = mode == Tx;
+        enter(Rc);
+        raise(sent ? 0x01 : 0x80);
+    }
+    bool busy() const override { return mode == Sleep || now < busyUntil; }
+    uint8_t answer(uint8_t value) override
+    {
+        in.push_back(value);
+        const size_t i = in.size() - 1;
+        const uint8_t command = in[0];
+        if (i == 1 || command == 0xC0)
+        {
+            if (current == Fault::BadStatus)
+                return mode << 4 | 5 << 1;
+            if (current == Fault::NoAnswer)
+                return 0;
+        }
+        if (i > 1 && command == 0x11)
+            return packetType;
+        if (i > 1 && command == 0x12)
+            return i == 2 ? irq >> 8 : irq;
+        if (i > 1 && (command == 0x13 || command == 0x17))
+            return 0;
+        if (i > 3 && command == 0x1D)
+            return registers[((in[1] << 8 | in[2]) + i - 4) & 0xFFFF];
+        return mode << 4 | commandStatus << 1;
+    }
+    void execute() override
+    {
+        const auto &a = in;
+        busyUntil = now + (current == Fault::SlowBusy ? 1200000 : 20);
+        // A chip that sleeps wakes up and does nothing else.
+        if (mode == Sleep)
+            return enter(Rc);
+        if (current == Fault::Ignored || (refusesStandby && a[0] == 0x80 && mode == Tx))
+        {
+            commandStatus = 5;
+            return;
+        }
+        if (a[0] != 0xC0)
+            commandStatus = 1;
+        switch (a[0])
+        {
+        case 0x80: return enter(Rc);
+        case 0x82: return enter(Rx);
+        case 0x84: return enter(Sleep);
+        case 0x83:
+#if defined(T_BEAM_S3_1W)
+            if (ramp != RADIOLIB_SX126X_PA_RAMP_1700U)
+                unsafe("PA on with a short ramp", ramp);
+#endif
+            if (!dio2)
+                unsafe("PA on without the switch of DIO2", 0);
+            enter(Tx);
+            doneAt = now + txUs;
+            busyUntil = std::max(busyUntil, now + 3400);
+            return;
+        case 0xC5:
+            enter(Cad);
+            doneAt = now + 8000;
+            return;
+        case 0x8E: ramp = a[2]; return;
+        case 0x9D: dio2 = a[1]; return;
+        case 0x8A: packetType = a[1]; return;
+        case 0x08:
+            irqMask = a[1] << 8 | a[2];
+            dioMask = a[3] << 8 | a[4];
+            return;
+        case 0x02:
+            irq &= ~(a[1] << 8 | a[2]);
+            return setIrq(irq & dioMask);
+        case 0x0D:
+            for (size_t i = 3; i < a.size(); i++)
+                registers[((a[1] << 8 | a[2]) + i - 3) & 0xFFFF] = a[i];
+            return;
+        }
+    }
+};
+
+struct Sx1278 : Chip
+{
+    uint8_t registers[128] = {};
+
+    explicit Sx1278(const Wiring &w) : Chip(w) { reset(); }
+    bool lora() const { return registers[1] & 0x80; }
+    void setMode(uint8_t mode)
+    {
+        const bool starts = mode == 3 && (registers[1] & 7) != 3;
+        registers[1] = (registers[1] & ~7) | mode;
+        if (starts)
+            doneAt = now + txUs;
+        else if (mode != 3)
+        {
+            doneAt = 0;
+            registers[0x3F] &= ~8; // PacketSent ends with the TX mode.
+        }
+        setPa(mode == 3);
+        showIrq();
+    }
+    void showIrq()
+    {
+        const uint8_t mapping = registers[0x40] >> 6;
+        setIrq(lora() ? mapping == 1 && (registers[0x12] & 8) : mapping == 0 && (registers[0x3F] & 8));
+    }
+    void reset() override
+    {
+        memset(registers, 0, sizeof(registers));
+        registers[0x42] = 0x12;
+        setMode(1);
+    }
+    void finished() override
+    {
+        if (lora())
+        {
+            registers[0x12] |= 8;
+            return setMode(1);
+        }
+        registers[0x3F] |= 8; // The carrier stays until the next mode.
+        showIrq();
+    }
+    uint8_t answer(uint8_t value) override
+    {
+        in.push_back(value);
+        const size_t i = in.size() - 1;
+        if (i == 0 || current == Fault::NoAnswer)
+            return 0;
+        if (current == Fault::BadStatus)
+            return 0xFF;
+        const uint8_t first = in[0] & 0x7F;
+        return registers[first ? (first + i - 1) & 0x7F : 0];
+    }
+    void execute() override
+    {
+        if (!(in[0] & 0x80) || current == Fault::Ignored)
+            return;
+        const uint8_t first = in[0] & 0x7F;
+        for (size_t i = 1; i < in.size(); i++)
+        {
+            const uint8_t address = first ? (first + i - 1) & 0x7F : 0;
+            if (address == 0x12 || (address == 0x3F && !lora()))
+                registers[address] &= ~in[i];
+            else if (address == 1)
+            {
+                registers[1] = (registers[1] & 7) | (in[i] & ~7);
+                setMode(in[i] & 7);
+            }
+            else if (address != 0x42)
+                registers[address] = in[i];
+        }
+        showIrq();
+    }
+};
+
+static constexpr int sparePin = 40; // Free on every board of this test.
+static std::vector<Chip *> chips;
+static Chip *selected = nullptr;
+static uint64_t limit = 0;
+
+static void advance(uint64_t us)
+{
+    const uint64_t end = now + us;
+    for (;;)
+    {
+        uint64_t next = end;
+        for (const Chip *chip : chips)
+            if (chip->doneAt)
+                next = std::min(next, std::max(now, chip->doneAt));
+        now = next;
+        for (Chip *chip : chips)
+            if (chip->doneAt && now >= chip->doneAt)
+            {
+                chip->doneAt = 0;
+                chip->finished();
+            }
+        if (now >= end)
+            break;
+    }
+    if (limit && now > limit)
+        unsafe("endless wait", 0);
+}
+
+uint32_t micros() { advance(1); return now; }
+uint32_t millis() { advance(1); return now / 1000; }
+void delay(unsigned long ms) { advance(ms * 1000); }
+void delayMicroseconds(unsigned long us) { advance(us); }
+void vTaskDelay(unsigned ticks) { advance(ticks * 1000); }
+void yield() { advance(50); }
+void pinMode(int, int) {}
+void attachInterrupt(int pin, void (*handler)(), int) { handlers[pin] = handler; }
+void detachInterrupt(int pin) { handlers[pin] = nullptr; }
+uint8_t spiTransfer(uint8_t value)
+{
+    advance(4);
+    return selected ? selected->answer(value) : 0;
+}
+int digitalRead(int pin)
+{
+    advance(1);
+    for (const Chip *chip : chips)
+        if (pin == chip->wiring.busy)
+            return chip->busy();
+    return level[pin];
+}
+void digitalWrite(int pin, int value)
+{
+    advance(1);
+    const int before = std::exchange(level[pin], value);
+    for (Chip *chip : chips)
+    {
+        const Wiring &w = chip->wiring;
+        if (pin == w.cs && before != value)
+        {
+            if (value)
+                chip->release();
+            else
+                chip->select();
+            selected = value ? nullptr : chip;
+        }
+        if (pin == w.reset && !value)
+            chip->reset();
+        if ((pin == w.lna || pin == w.txen) && before != value)
+        {
+            TRACE("pin %d to %d", pin, value);
+            if (chip->paOn)
+                unsafe(pin == w.lna ? "LNA switched while the PA is on" : "TXEN switched while the PA is on", pin);
+        }
+    }
+}
+int xTaskCreatePinnedToCore(void (*)(void *), const char *, unsigned, void *, int, TaskHandle_t *, int) { return -1; }
+void vTaskDelete(TaskHandle_t) {}
+void LED_Status(uint8_t, uint8_t, uint8_t) {}
+void aprs_rf_callback(const AX25FrameView &) {}
+void aprs_tx_callback(bool) {}
+void radioNoteTxQueued(bool) {}
+bool radioReadSettings(uint32_t *seen, void (*apply)(const Config_Struct &))
+{
+    apply(config);
+    ++*seen;
+    return true;
+}
+
+static void configure(RadioConfig &c, const Chip &chip, uint8_t type, uint8_t mode)
+{
+    const Wiring &w = chip.wiring;
+    const bool sx127x = RadioSlot::isSX127x(type);
+    c.en = true;
+    c.type = type;
+    c.mode = mode;
+    c.ax25 = mode != RF_MODE_LoRa;
+    c.nss_gpio = w.cs;
+    c.dio0_gpio = sx127x ? w.irq : w.busy;
+    c.dio1_gpio = sx127x ? -1 : w.irq;
+    c.reset_gpio = w.reset;
+    c.rx_gpio = w.lna;
+    c.tx_gpio = w.txen;
+    c.freq = 433.775;
+    c.freq_offset = 0;
+    c.bw = mode == RF_MODE_LoRa ? 125 : 39;
+    c.sf = 7;
+    c.cr = 5;
+    c.sync = 0x12;
+    c.power = 10;
+    c.preamble = 8;
+    c.br = 9.6;
+    c.encoding = 0;
+    c.shaping = 1;
+    c.rx_boost = true;
+    c.cad = mode == RF_MODE_LoRa && !sx127x;
+}
+
+struct Radio
+{
+    Chip *chip;
+    RadioConfig &config;
+    bool (*setup)(Configuration *);
+    void (*send)(uint8_t *, size_t);
+    const RadioPort &port;
+    uint8_t type;
+};
+static std::vector<Radio> radios;
+
+static void passes(unsigned count)
+{
+    while (count--)
+    {
+        APRS_poll();
+        advance(10000);
+    }
+}
+
+static void frame(const Radio &radio)
+{
+    char text[] = "N0CALL>APE32L:>test";
+    radio.send(reinterpret_cast<uint8_t *>(text), strlen(text));
+    passes(12);
+}
+
+// The fault may hit one frame and the setup after it. Then a radio that failed is
+// set up again within 30 s.
+static void recovers(const Radio &radio)
+{
+    for (int tries = 0; tries < 3; tries++)
+    {
+        const unsigned before = radio.chip->frames;
+        frame(radio);
+        if (radio.chip->frames == before + 1 && radio.port.link.state() == fw::radio::LinkState::Listening)
+            return;
+        for (int i = 0; i < 32; i++)
+        {
+            advance(1000000);
+            passes(1);
+        }
+    }
+    unsafe("the radio did not recover", 0);
+}
+
+// Every kind of setup a running radio can get, each with a frame after it.
+static void session(const Radio &radio)
+{
+    RadioConfig &c = radio.config;
+    const RadioConfig first = c;
+    const auto change = [&] {
+        radio.setup(&config);
+        frame(radio);
+    };
+    change();
+    c.mode = RF_MODE_G3RUH;
+    c.ax25 = true;
+    c.bw = 39;
+    change();
+    c.mode = RF_MODE_GFSK;
+    change();
+    // The pins of the switch move to others and back.
+    c = first;
+    c.rx_gpio = sparePin;
+    c.tx_gpio = -1;
+    if (radio.chip->wiring.txen < 0)
+        change(); // Without its TXEN a board with one must not transmit.
+    else
+        radio.setup(&config);
+    c = first;
+    change();
+    // The setup at the end of the listen window.
+    advance(1000000000);
+    frame(radio);
+    c.en = false;
+    passes(3);
+    c.en = true;
+    passes(3);
+    frame(radio);
+    recovers(radio);
+}
+
+static void board(uint8_t type)
+{
+    // pin 21 is the LNA of a T-Beam 1W. The other boards have a switch with two pins.
+#if defined(T_BEAM_S3_1W)
+    const Wiring first{15, 1, 38, 3, 21, -1};
+#else
+    const Wiring first{15, 1, 38, 3, 21, 22};
+#endif
+    static const Wiring second{25, 5, 6, 7, 26, 27};
+    level[first.cs] = level[second.cs] = 1;
+    Chip *chip = RadioSlot::isSX127x(type) ? static_cast<Chip *>(new Sx1278(first)) : new Sx126x(first, type);
+    chips.push_back(chip);
+    configure(config.rf, *chip, type, RF_MODE_LoRa);
+    radios.push_back({chip, config.rf, APRS_init, APRS_sendTNC2Pkt, rf1Port, type});
+#ifdef RF2
+    chips.push_back(new Sx126x(second, RF_SX1268));
+    configure(config.rf1, *chips[1], RF_SX1268, RF_MODE_LoRa);
+    radios.push_back({chips[1], config.rf1, APRS_init2, APRS_sendTNC2Pkt2, rf2Port, RF_SX1268});
+#endif
+    for (const Radio &radio : radios)
+        radio.setup(&config);
+}
+
+// The chip is still on air when the driver gives up.
+static void overrun(const Radio &radio)
+{
+    radio.chip->txUs = 100000000;
+    frame(radio);
+    for (int i = 0; i < 60 && radio.chip->paOn; i++)
+    {
+        advance(1000000);
+        passes(1);
+    }
+    if (radio.chip->paOn)
+        unsafe("the PA stays on", 0);
+    radio.chip->txUs = 20000;
+    recovers(radio);
+}
+
+// The chip takes no standby while it sends: only its reset ends that.
+static void deafWhileSending(const Radio &radio)
+{
+    auto *chip = dynamic_cast<Sx126x *>(radio.chip);
+    if (!chip)
+        return;
+    chip->refusesStandby = true;
+    overrun(radio);
+}
+
+using Case = void (*)(const Radio &);
+
+// Runs one case in a process of its own, since the driver keeps its state in statics.
+// Returns the number of transfers, or 0 when it was unsafe.
+static uint64_t run(uint8_t type, size_t channel, Case body, Fault kind, uint64_t at)
+{
+    int ends[2];
+    if (pipe(ends))
+        abort();
+    fflush(stdout);
+    const pid_t child = fork();
+    if (child == 0)
+    {
+        fault = kind;
+        faultAt = at;
+        limit = now + 4000000000;
+        board(type);
+        body(radios[channel]);
+        (void)!write(ends[1], &transfers, sizeof(transfers));
+        _Exit(0);
+    }
+    close(ends[1]);
+    uint64_t count = 0;
+    (void)!read(ends[0], &count, sizeof(count));
+    close(ends[0]);
+    int result = 0;
+    waitpid(child, &result, 0);
+    return result == 0 ? count : 0;
+}
+
+int main(int argc, char **argv)
+{
+#if defined(T_BEAM_S3_1W)
+    const std::vector<uint8_t> types{RF_SX1262};
+#elif defined(RF2)
+    const std::vector<uint8_t> types{RF_SX1262};
+#else
+    const std::vector<uint8_t> types{RF_SX1262, RF_SX1268, RF_SX1278};
+#endif
+#ifdef RF2
+    const size_t channels = 2;
+#else
+    const size_t channels = 1;
+#endif
+    if (argc == 5) // type, channel, fault, transfer: one run with a trace
+    {
+        trace = true;
+        run(types[atoi(argv[1])], atoi(argv[2]), session, static_cast<Fault>(atoi(argv[3])), atoll(argv[4]));
+        return 0;
+    }
+    unsigned runs = 0, failures = 0;
+    for (size_t type = 0; type < types.size(); type++)
+        for (size_t channel = 0; channel < channels; channel++)
+        {
+            const auto check = [&](const char *name, Case body, Fault kind, uint64_t at) {
+                const uint64_t count = run(types[type], channel, body, kind, at);
+                ++runs;
+                if (count == 0 && ++failures <= 40)
+                    printf("  FAIL %s: type %zu, RF%zu, fault %d (%s) at transfer %llu\n", name, type, channel + 1,
+                           static_cast<int>(kind), faultNames[static_cast<int>(kind)], static_cast<unsigned long long>(at));
+                return count;
+            };
+            check("overrun", overrun, Fault::None, 0);
+            check("deaf while sending", deafWhileSending, Fault::None, 0);
+            const uint64_t count = check("session", session, Fault::None, 0);
+            for (const Fault kind : {Fault::BadStatus, Fault::NoAnswer, Fault::Ignored, Fault::SlowBusy})
+                for (uint64_t at = 1; at <= count; at++)
+                    check("session", session, kind, at);
+        }
+    printf("%u runs, %u unsafe\n", runs, failures);
+    return failures != 0;
+}

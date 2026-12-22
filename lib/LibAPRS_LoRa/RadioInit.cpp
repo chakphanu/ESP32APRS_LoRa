@@ -92,9 +92,13 @@ static bool initRadio(const RadioPort &port, const RadioSetup &s, const Configur
     const fw::radio::RadioSettings &settings = port.settings;
     // RadioLib searches a silent SX127x for only about 160 ms, and it alone knows
     // the reset level of each model, so those are not asked first.
-    const bool askFirst = port.link.state() == fw::radio::LinkState::Failed && !RadioSlot::isSX127x(settings.type);
+    const bool failed = port.link.state() == fw::radio::LinkState::Failed;
+    const bool askFirst = failed && !RadioSlot::isSX127x(settings.type);
 
     port.stop();
+    // With the pins of the old driver, before new ones are configured.
+    if (port.hal)
+        port.hal->release(!failed);
     const bool useFifo = settings.enabled && RadioSlot::usesFifo(settings.type, settings.mode, settings.dio1);
     if (!useFifo && port.fifoTask != nullptr)
     {

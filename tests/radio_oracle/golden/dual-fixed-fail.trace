@@ -36,7 +36,9 @@ SEND RF2 27
 queued busy 1
 POLL fixed length mode fails TX and rearm at 1000
 RF2 fixed 36
+RF2 finishTransmit
 RF2 fixed 0
+RF2 release 1
 pin 25 mode 1
 SPI 13 12 11
 detach 22
@@ -67,6 +69,7 @@ RF2 IRQ packet
 POLL rearm fixed mode failure after TX done at 1000
 RF2 finishTransmit
 RF2 fixed 0
+RF2 release 1
 pin 25 mode 1
 SPI 13 12 11
 detach 22

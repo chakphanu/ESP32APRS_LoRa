@@ -126,6 +126,7 @@ RF1 sync 4 84b512ad
 RF1 transmit 27 728c2aa2ca2a7c820a4aca5c7c8604ce16f64e2e044ea60ef64e2e
 RF1 IRQ packet
 RF1 tx result -7 addr 0
+RF1 finishTransmit
 delay 100
 RF1 fixed 255
 RF1 attach packet
@@ -180,10 +181,12 @@ POLL result 0 txState 0 rxCb 6 txCb 3 counts 3 3 rf2Busy 0
 RF1 sleep
 POLL sleep no rx at 1300
 POLL result 0 txState 0 rxCb 6 txCb 3 counts 3 3 rf2Busy 0
+RF1 release 1
 RF1 sleep
 detach 1
 RF1 destroy
 RF1 init 1
+RF2 release 1
 RF2 sleep
 detach 22
 RF2 destroy

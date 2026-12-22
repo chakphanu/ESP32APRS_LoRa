@@ -223,6 +223,19 @@ constexpr RadioPort rf2Port{
     fifoTaskHandle1, taskADDFifo1, "taskADDFifo1", setFlag1, fifoGet1, setFifoTxDone1,
     stopRf2, startRx1, radioRecvStatus1, 120};
 
+// Ends a transmit, sent or not. The receiver starts only when the PA is off.
+static void endRf2Tx()
+{
+    const int16_t ended = radioHal1->finishTransmit();
+    rf2TxActive = false;
+    rf2Link.endTx(millis());
+    // An AT command can disable RF2 between startTransmit and TX done.
+    if (!rf2Settings.enabled)
+        APRS_init2(&config);
+    else if (chipUsable(rf2Port, ended))
+        resumeRf2Rx();
+}
+
 // Starts the queued RF2 frame; a later pass finishes it, so waiting for the
 // radio never blocks the poll task long enough to trip the task watchdog.
 static bool startRf2Frame(bool useCad)
@@ -247,24 +260,15 @@ static bool startRf2Frame(bool useCad)
     free(frame);
     if (state == RADIOLIB_ERR_NONE)
         return true;
-    rf2TxActive = false;
-    rf2Link.endTx(millis());
     log_d("[RF2] TX failed, code %d", state);
-    resumeRf2Rx();
+    endRf2Tx();
     return false;
 }
 
 static bool finishRf2Frame(bool done)
 {
-    radioHal1->finishTransmit();
-    rf2TxActive = false;
     log_d("[RF2] TX %s in %lums", done ? "done" : "timeout", millis() - rf2Link.snapshot().sinceMs);
-    rf2Link.endTx(millis());
-    // An AT command can disable RF2 between startTransmit and TX done.
-    if (rf2Settings.enabled)
-        resumeRf2Rx();
-    else
-        APRS_init2(&config);
+    endRf2Tx();
     return done;
 }
 

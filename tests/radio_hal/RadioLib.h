@@ -69,7 +69,7 @@ struct Chip : std::conditional_t<Model / 10 == 127, SX127x, NoBase> {
     FAKE(setEncoding) FAKE(setFifoEmptyAction) FAKE(setFifoFullAction) FAKE(setFrequency)
     FAKE(setGain) FAKE(setOOK) FAKE(setPacketReceivedAction)
     FAKE(setRfSwitchPins) FAKE(setRSSIThreshold) FAKE(setRxBoostedGainMode) FAKE(setSyncWord)
-    FAKE(sleep) FAKE(startTransmit) FAKE(standby) FAKE(getTimeOnAir) FAKE(reset) FAKE(transmit)
+    FAKE(sleep) FAKE(startTransmit) FAKE(standby) FAKE(getTimeOnAir) FAKE(reset)
     int startChannelScan() { ++scans; return scanStart; }
     int getChannelScanResult() { return scanResult; }
     int setOutputPower(int dBm) { sentPower = dBm; return 0; }

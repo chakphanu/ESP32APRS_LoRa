@@ -177,6 +177,7 @@ RF2 receive 0 0
 POLL result 1 txState 0 rxCb 4 txCb 3 counts 6 1 rf2Busy 0
 advance 900001 -> 904402
 POLL RF1 receive timeout reinitialize at 904402
+RF1 release 1
 pin 15 mode 1
 SPI 13 12 11
 detach 1
@@ -189,6 +190,7 @@ RF1 limit 120.00
 RF1 power 10
 RF1 receive 0 0
 RF1 boost 1
+RF2 release 1
 pin 25 mode 1
 SPI 13 12 11
 detach 22
