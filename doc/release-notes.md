@@ -78,6 +78,11 @@ The PZEM-004T v3 is now read with Modbus function 0x04, as its data sheet says. 
 refuses it is read with 0x03, as before. If a PZEM stops working with this version, please
 report it. This is not yet tested with a real module.
 
+### ADS1115 shows 0 V
+
+An input at 0 V gave no reading, and the old value stayed. It reads 0 now. A few millivolts
+below 0 also read 0, because the inputs measure against ground.
+
 ### Position telemetry is rounded
 
 A value is rounded to the nearest step. It used to be cut, so it can now be one step higher.

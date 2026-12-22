@@ -1,6 +1,7 @@
 #include "ads1115.h"
 #include "commands.h"
 #include "devices.h"
+#include <cmath>
 #include <Wire.h>
 #include <algorithm>
 #include <cassert>
@@ -518,13 +519,26 @@ bool testAds(const std::string &test)
     if (test == "ads_faults") {
         return faultTests();
     } else if (test == "ads_numeric") {
-        for (int16_t sample : {int16_t(0), int16_t(-1), int16_t(INT16_MIN)}) {
+        // Below the rated input range: nothing a single-ended input can have.
+        for (int16_t sample : {int16_t(-10000), int16_t(INT16_MIN)}) {
             const auto before = sen[0];
             device.samples[1] = sample;
             if (sampleRow(0) || !unchangedAfterFailure(before) ||
                 countEvent("ads.begin") != 1 || !traceClean())
                 return false;
         }
+        // An input at ground reads 0, or a little less for the offset of the chip.
+        for (const uint8_t type : {SENSOR_VOLTAGE, SENSOR_CURRENT}) {
+            config.sensor[0].type = type;
+            for (int16_t sample : {int16_t(0), int16_t(-1), int16_t(-20)}) {
+                sen[0].sample = 7;
+                device.samples[1] = sample;
+                if (!sampleRow(0) || sen[0].sample != 0 || std::signbit(sen[0].sample) ||
+                    countEvent("ads.begin") != 1 || !traceClean())
+                    return false;
+            }
+        }
+        config.sensor[0].type = SENSOR_VOLTAGE;
         device.samples[1] = 12345;
         return sampleRow(0) && sen[0].sample == volts(12345) && countEvent("ads.begin") == 1;
     } else if (test == "ads_removed") {

@@ -127,6 +127,9 @@ float computeVolts(int32_t counts, Gain gain)
     return counts * (gain.fullScaleV / 32768.0f);
 }
 
+// The lowest voltage that the data sheet allows at an input.
+constexpr float minInputV = -0.3f;
+
 } // namespace
 
 InitOutcome initialize(const SensorInputs &inputs, I2cSensorSource source)
@@ -170,9 +173,12 @@ bool read(const Reading &reading, I2cSensorSource source)
         device.idleVerified = true;
     }
 
-    const int32_t counts = decodeCounts(raw);
-    if (counts <= 0)
+    int32_t counts = decodeCounts(raw);
+    if (computeVolts(counts, gain) < minInputV)
         return false;
+    // An input at ground can read a little below 0 for the offset of the chip.
+    if (counts < 0)
+        counts = 0;
     if (reading.inputs.sensor[idx].type == SENSOR_VOLTAGE)
         return reading.sample(idx, computeVolts(counts, gain));
     return reading.sample(idx, double(counts));
