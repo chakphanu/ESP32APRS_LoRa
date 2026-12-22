@@ -9,10 +9,8 @@ Step RadioMachine::next(const LinkFacts &facts, uint32_t nowMs)
                    ? Step::None : Step::FinishTx;
     if (!facts.enabled)
     {
-        if (!rules_.dropWhenOff)
-            return Step::None;
         gate_.reset();
-        return Step::DropFrame;
+        return facts.txQueued ? Step::DropFrame : Step::None;
     }
     if (!facts.present)
         return Step::Init;

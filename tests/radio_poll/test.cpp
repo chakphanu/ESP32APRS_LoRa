@@ -508,13 +508,18 @@ static void enableCreatesRadio()
 #endif
 }
 
-// While disabled, RF1 keeps its queued frame and the CAD wait, RF2 drops both.
+// Disabling a radio drops its queued frame and the CAD wait. Nothing old is
+// sent after it is enabled again, and a later save finds the radio free.
 static void disableDuringCadWait()
 {
     configureLora(true);
+    init();
+    sendFresh(1, secondPacket);
+    poll("reference");
+    const Bytes expected = radios[0].tx;
+    txCallbacks = 0;
     for (auto &radio : radios)
         radio.cadResult = RADIOLIB_LORA_DETECTED;
-    init();
     sendFresh(1, shortPacket);
 #ifdef RF2
     sendFresh(2, shortPacket);
@@ -522,20 +527,30 @@ static void disableDuringCadWait()
     poll("channel busy");
     enable(false);
     poll("disabled");
-    assert(ax25_stateTx && !sentOn(1));
+    assert(!ax25_stateTx && !sentOn(1));
+    assert(txCallbacks == 1 && !lastTxSuccess && txStateInCallback);
+    assert(tx_getchar() == -1);
 #ifdef RF2
     assert(!APRS_rf2TxBusy());
 #endif
+    poll("still disabled");
+    assert(txCallbacks == 1); // One result per frame.
     tick(5000);
     enable(true);
-#ifdef RF2
-    sendFresh(2, secondPacket);
-#endif
     poll("enabled again");
-    assert(!ax25_stateTx && sentOn(1));
+    assert(!sentOn(1) && txCallbacks == 1);
+    for (int channel = 1; channel <= radioCount; channel++)
+        sendFresh(channel, secondPacket);
+    poll("a new frame gets a full wait");
+    assert(ax25_stateTx && !sentOn(1));
 #ifdef RF2
-    assert(!sentOn(2) && APRS_rf2TxBusy()); // A full wait for the new frame.
+    assert(!sentOn(2) && APRS_rf2TxBusy());
 #endif
+    for (auto &radio : radios)
+        radio.cadResult = RADIOLIB_CHANNEL_FREE;
+    tick(3000);
+    poll("only the new frame is sent");
+    assert(sentOn(1) && radios[0].tx == expected);
 }
 
 static void cadIsLoraOnly()

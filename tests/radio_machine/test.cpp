@@ -5,9 +5,6 @@
 
 using namespace fw::radio;
 
-// The rules LibAPRS uses for the two radios.
-static constexpr LinkRules rf1{false};
-static constexpr LinkRules rf2{true};
 static constexpr uint32_t window = 60000;
 
 static LinkFacts idle()
@@ -94,52 +91,49 @@ static void checkRuleMatrix()
         /* Paused */ {Off, Lst, R, Air, R},
         /* On air */ {Off, R, R, R, Psd},
     };
-    for (const LinkRules rules : {rf1, rf2})
-        for (int s = 0; s < 4; s++)
-            for (int e = 0; e < 5; e++)
-            {
-                RadioMachine link(rules);
-                bring(link, states[s], 1000);
-                const uint32_t since = link.snapshot().sinceMs;
-                const bool accepted = send(link, events[e], 2000);
-                assert(accepted == (expected[s][e] != R));
-                const Refusals &refusals = link.refusals();
-                assert(refusals.count == (accepted ? 0 : 1));
-                assert(accepted || (refusals.event == events[e] && refusals.state == states[s]));
-                assert(link.state() == (accepted ? states[expected[s][e]] : states[s]));
-                assert(link.snapshot().sinceMs == (link.state() == states[s] ? since : 2000));
-            }
+    for (int s = 0; s < 4; s++)
+        for (int e = 0; e < 5; e++)
+        {
+            RadioMachine link;
+            bring(link, states[s], 1000);
+            const uint32_t since = link.snapshot().sinceMs;
+            const bool accepted = send(link, events[e], 2000);
+            assert(accepted == (expected[s][e] != R));
+            const Refusals &refusals = link.refusals();
+            assert(refusals.count == (accepted ? 0 : 1));
+            assert(accepted || (refusals.event == events[e] && refusals.state == states[s]));
+            assert(link.state() == (accepted ? states[expected[s][e]] : states[s]));
+            assert(link.snapshot().sinceMs == (link.state() == states[s] ? since : 2000));
+        }
 }
 
 static void checkStepOrder()
 {
-    for (const LinkRules rules : {rf1, rf2})
-    {
-        RadioMachine link(rules);
-        assert(link.next(missing(idle()), 0) == Step::Init);
-        assert(link.next(missing(queued()), 0) == Step::Init);
-        const Step whenOff = rules.dropWhenOff ? Step::DropFrame : Step::None;
-        assert(link.next(disabled(missing(queued())), 0) == whenOff);
+    RadioMachine link;
+    assert(link.next(missing(idle()), 0) == Step::Init);
+    assert(link.next(missing(queued()), 0) == Step::Init);
+    assert(link.next(disabled(missing(queued())), 0) == Step::DropFrame);
+    assert(link.next(disabled(missing(idle())), 0) == Step::None);
 
-        link.arm(0, window);
-        assert(link.next(disabled(ready(true)), 1) == whenOff);
-        assert(link.next(ready(true), 1) == Step::Receive);
-        assert(link.next(ready(), 1) == Step::Receive);
-        assert(link.next(queued(), 1) == Step::Transmit);
-        assert(link.next(idle(), window - 1) == Step::None);
-        // At the deadline a received or a queued frame comes before the setup.
-        assert(link.next(idle(), window) == Step::Init);
-        assert(link.next(queued(), window) == Step::Transmit);
-        assert(link.next(ready(), window) == Step::Receive);
-        assert(link.next(ready(true), window) == Step::Receive);
-        // next() decides and never moves the machine.
-        assert(link.state() == LinkState::Listening && link.snapshot().sinceMs == 0);
-    }
+    link.arm(0, window);
+    assert(link.next(disabled(ready(true)), 1) == Step::DropFrame);
+    assert(link.next(disabled(ready()), 1) == Step::None);
+    assert(link.next(ready(true), 1) == Step::Receive);
+    assert(link.next(ready(), 1) == Step::Receive);
+    assert(link.next(queued(), 1) == Step::Transmit);
+    assert(link.next(idle(), window - 1) == Step::None);
+    // At the deadline a received or a queued frame comes before the setup.
+    assert(link.next(idle(), window) == Step::Init);
+    assert(link.next(queued(), window) == Step::Transmit);
+    assert(link.next(ready(), window) == Step::Receive);
+    assert(link.next(ready(true), window) == Step::Receive);
+    // next() decides and never moves the machine.
+    assert(link.state() == LinkState::Listening && link.snapshot().sinceMs == 0);
 }
 
 static void checkDeadlineAcrossWrap()
 {
-    RadioMachine link(rf1);
+    RadioMachine link;
     link.arm(UINT32_MAX - 9, window);
     assert(link.next(idle(), UINT32_MAX) == Step::None);
     assert(link.next(idle(), window - 11) == Step::None);
@@ -157,7 +151,7 @@ static void checkOnAir()
     done.txDone = true;
     for (const uint32_t start : {1000u, UINT32_MAX - 100})
     {
-        RadioMachine link(rf2);
+        RadioMachine link;
         bring(link, LinkState::Transmitting, start);
         // Nothing else happens on air, whatever else is due.
         assert(link.next(ready(true), start) == Step::None);
@@ -174,45 +168,39 @@ static void checkOnAir()
 
 static void checkCadWait()
 {
-    for (const LinkRules rules : {rf1, rf2})
-    {
-        RadioMachine link(rules);
-        bringBusy(link, 1000);
-        // The radio keeps listening during the backoff.
-        assert(link.next(queued(true), 1199) == Step::None);
-        assert(link.next(queued(true), 1200) == Step::Transmit);
-        // A received frame in between does not end the wait.
-        assert(link.next(ready(true), 1100) == Step::Receive);
-        assert(link.pause(1100) && link.arm(1101, window) && link.cadGate().deferred(1199));
-        assert(link.pause(3999) && link.cadGate().beforeScan(3999) == CadStep::Scan);
-        assert(!link.cadGate().afterScan(CadScan::Busy, 3999, 1) && link.arm(3999, window));
-        assert(link.pause(4000) && link.cadGate().beforeScan(4000) == CadStep::GiveUp);
-        assert(link.startTx(4000) && link.endTx(4100) && link.arm(4100, window));
-        assert(link.state() == LinkState::Listening && link.refusals().count == 0);
-    }
+    RadioMachine link;
+    bringBusy(link, 1000);
+    // The radio keeps listening during the backoff.
+    assert(link.next(queued(true), 1199) == Step::None);
+    assert(link.next(queued(true), 1200) == Step::Transmit);
+    // A received frame in between does not end the wait.
+    assert(link.next(ready(true), 1100) == Step::Receive);
+    assert(link.pause(1100) && link.arm(1101, window) && link.cadGate().deferred(1199));
+    assert(link.pause(3999) && link.cadGate().beforeScan(3999) == CadStep::Scan);
+    assert(!link.cadGate().afterScan(CadScan::Busy, 3999, 1) && link.arm(3999, window));
+    assert(link.pause(4000) && link.cadGate().beforeScan(4000) == CadStep::GiveUp);
+    assert(link.startTx(4000) && link.endTx(4100) && link.arm(4100, window));
+    assert(link.state() == LinkState::Listening && link.refusals().count == 0);
 }
 
-// CAD switched off ends the wait on both radios, a disable only on RF2.
+// CAD switched off ends the wait, and so does a disabled radio.
 static void checkCadCancel()
 {
-    for (const LinkRules rules : {rf1, rf2})
-    {
-        RadioMachine link(rules);
-        bringBusy(link, 1000);
-        assert(link.next(queued(false), 1001) == Step::Transmit);
-        assert(!link.cadGate().deferred(1001));
+    RadioMachine link;
+    bringBusy(link, 1000);
+    assert(link.next(queued(false), 1001) == Step::Transmit);
+    assert(!link.cadGate().deferred(1001));
 
-        RadioMachine off(rules);
-        bringBusy(off, 1000);
-        off.next(disabled(queued(true)), 1001);
-        assert(off.cadGate().deferred(1001) == !rules.dropWhenOff);
-    }
+    RadioMachine off;
+    bringBusy(off, 1000);
+    off.next(disabled(queued(true)), 1001);
+    assert(!off.cadGate().deferred(1001));
 }
 
 // A fault that repeats on every pass gives one report per minute.
 static void checkRefusalReports()
 {
-    RadioMachine link(rf1);
+    RadioMachine link;
     assert(link.takeRefusals(0).count == 0);
     const uint32_t start = UINT32_MAX - 100;
     link.pause(start);
@@ -234,7 +222,7 @@ static void checkRefusalReports()
 
 static void checkIndependentRadios()
 {
-    RadioMachine first(rf1), second(rf2);
+    RadioMachine first, second;
     bringBusy(first, 10);
     bring(second, LinkState::Transmitting, 20);
     assert(second.endTx(30) && second.arm(30, window));

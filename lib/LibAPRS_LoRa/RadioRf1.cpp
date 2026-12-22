@@ -8,7 +8,7 @@ static fw::radio::RadioSettings rf1Settings;
 TaskHandle_t fifoTaskHandle;
 static IRadioHal *radioHal = nullptr;
 static RadioRx rxState;
-static fw::radio::RadioMachine rf1Link{{false}};
+static fw::radio::RadioMachine rf1Link;
 
 static uint8_t rxBuff[MAX_RFBUFF];
 static int rxBuffLen = 0;
@@ -303,6 +303,15 @@ static bool transmitRf1(bool useCad)
     return true;
 }
 
+// Reports the queued frame as not sent and frees the transmit slot.
+static void dropRf1Frame()
+{
+    while (tx_getchar() != -1)
+        ;
+    aprs_tx_callback(false);
+    ax25_stateTx = false;
+}
+
 static fw::radio::LinkFacts rf1Facts()
 {
     return {rf1Settings.enabled, radioHal != nullptr, rxState.ready(), ax25_stateTx, false,
@@ -322,9 +331,16 @@ bool pollRf1()
         facts = rf1Facts();
         step = rf1Link.next(facts, millis());
     }
-    if (step == Step::Receive)
+    switch (step)
+    {
+    case Step::Receive:
         return receive(rf1Port);
-    if (step == Step::Transmit)
+    case Step::Transmit:
         return transmitRf1(facts.useCad);
-    return false;
+    case Step::DropFrame:
+        dropRf1Frame();
+        return false;
+    default:
+        return false;
+    }
 }

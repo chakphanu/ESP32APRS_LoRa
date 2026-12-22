@@ -17,11 +17,6 @@ enum class LinkReason : uint8_t { Initial, Accepted, Refused };
 
 enum class Step : uint8_t { None, Init, Receive, Transmit, FinishTx, DropFrame };
 
-// Differences between RF1 and RF2 that exist today.
-struct LinkRules {
-    bool dropWhenOff;    // Discard the queued frame while disabled.
-};
-
 // Observed by the adapter at the start of a pass.
 struct LinkFacts {
     bool enabled;
@@ -43,8 +38,6 @@ inline constexpr uint32_t refusalReportMs = 60000;
 
 class RadioMachine {
 public:
-    constexpr explicit RadioMachine(LinkRules rules) : rules_(rules) {}
-
     LinkState state() const { return machine_.state(); }
     auto snapshot() const { return machine_.snapshot(); }
 
@@ -75,7 +68,6 @@ private:
     fw::fsm::Machine<LinkState, LinkEvent, LinkReason> machine_{LinkState::Off, LinkEvent::Close, LinkReason::Initial, 0};
     CadGate gate_;
     uint32_t listenUntil_ = 0;
-    LinkRules rules_;
     Refusals refusals_{};
     uint32_t reportedMs_ = 0;
     bool reported_ = false;
