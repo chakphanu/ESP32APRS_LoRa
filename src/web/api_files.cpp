@@ -1,5 +1,6 @@
 #include "api_files.h"
 #include "config_files.h"
+#include "job.h"
 #include "json_body.h"
 #include "json_list.h"
 #include "json_object.h"
@@ -76,6 +77,8 @@ void sendFiles(AsyncWebServerRequest *request)
     if (!list)
         return sendBusy(request);
     JsonObject json(list->text);
+    if (!card && storageFormats())
+        return sendBusy(request);
     if (card)
     {
 #ifdef SDCARD
@@ -119,6 +122,13 @@ FileResult removeFile(const char *name, bool card)
     return card ? FileResult::Failed : removeStorageFile(name);
 }
 
+const char *format(void *, char *, size_t)
+{
+    const bool good = LITTLEFS.format();
+    endFormat();
+    return good ? nullptr : reasonOf(FileResult::Failed);
+}
+
 void changeFiles(AsyncWebServerRequest *request, const Body &body)
 {
     if (refuseBody(request, body, maxBody))
@@ -129,7 +139,15 @@ void changeFiles(AsyncWebServerRequest *request, const Body &body)
     if (good && document["delete"].is<const char *>())
         result = removeFile(document["delete"], document["card"] | false);
     else if (good && (document["format"] | false))
-        result = formatStorage();
+    {
+        result = beginFormat();
+        if (result == FileResult::Ok)
+        {
+            if (!startJob(request, {format}))
+                endFormat();
+            return;
+        }
+    }
 #ifdef LOG_FILE
     else if (good && (document["clear_log"] | false))
         fw::storage::logStore().clear();
@@ -171,7 +189,7 @@ void handleDownload(AsyncWebServerRequest *request)
         return askLogin(request);
     fw::power::noteStandbyActivity();
     if (!request->hasArg("card"))
-        return sendFile(request, LITTLEFS);
+        return storageFormats() ? sendBusy(request) : sendFile(request, LITTLEFS);
 #ifdef SDCARD
     if (sdCardMounted)
         return sendFile(request, SD);

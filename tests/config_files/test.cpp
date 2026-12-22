@@ -47,10 +47,21 @@ bool fw::web::loggedIn(AsyncWebServerRequest *request) { return request->authent
 void fw::web::askLogin(AsyncWebServerRequest *request) { request->requestAuthentication(); }
 
 using fw::web::FileResult;
-using fw::web::formatStorage;
 using fw::web::removeStorageFile;
 
 static MockServer async_server;
+
+// As the job of the files API does it.
+static FileResult formatStorage()
+{
+    const FileResult begun = fw::web::beginFormat();
+    if (begun != FileResult::Ok)
+        return begun;
+    assert(fw::web::storageFormats() && !ownerActs);
+    const bool good = LITTLEFS.format();
+    fw::web::endFormat();
+    return good ? FileResult::Ok : FileResult::Failed;
+}
 static const String primary = "/default.cfg";
 static const String backup = "/last.cfg";
 static const String stage = "/last.tmp";
@@ -260,6 +271,40 @@ static void busyDeleteAndFormat()
     oldFilesIntact();
     assert(slot.pauseIfIdle());
     assert(slot.resume());
+}
+
+// A format and an open file keep each other out.
+static void formatAndUploads()
+{
+    reset();
+    auto slow = std::make_unique<AsyncWebServerRequest>();
+    chunk(*slow, "note.txt", 0, "ab", false);
+    assert(fw::web::beginFormat() == FileResult::Busy);
+    slow.reset(); // The browser is gone.
+    assert(fw::web::beginFormat() == FileResult::Ok && fw::web::beginFormat() == FileResult::Busy);
+    for (const char *name : {"note.txt", "default.cfg"})
+    {
+        AsyncWebServerRequest late;
+        chunk(late, name, 0, newValue, true);
+        reply(late, 503);
+        assert(removeStorageFile(name) == FileResult::Busy);
+    }
+    assert(!slot.pauseIfIdle());
+    fw::web::endFormat();
+    assert(slot.pauseIfIdle() && slot.resume());
+    // Every way out of an upload gives its place back.
+    for (int way = 0; way < 4; ++way)
+    {
+        AsyncWebServerRequest upload;
+        if (way == 1)
+            LITTLEFS.writeLimit = 1;
+        chunk(upload, way == 2 ? "default.cfg" : "note.txt", 0, newValue, way != 3);
+        if (way == 3)
+            chunk(upload, "note.txt", 99, "out of order", true);
+        async_server.complete(&upload);
+        LITTLEFS.writeLimit = std::string::npos;
+        assert(formatStorage() == FileResult::Ok);
+    }
 }
 
 // The old settings must stay in flash during a trial of new ones.
@@ -479,7 +524,7 @@ int main(int argc, char **argv)
         {"ordinary", ordinaryUpload}, {"ordinary_failure", ordinaryFailure},
         {"reserved", reservedStagingFiles}, {"invalid_names", invalidFileNames},
         {"refused", refusedUpload}, {"trial", trialRunning}, {"switch", switchInBackup},
-        {"other_file", otherFileAsSettings},
+        {"other_file", otherFileAsSettings}, {"format", formatAndUploads},
     };
     for (const auto &test : tests)
     {

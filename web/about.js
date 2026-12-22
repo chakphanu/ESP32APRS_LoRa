@@ -1,7 +1,7 @@
 // What the device is, who made it, and the update of the firmware.
-import { h, api, card, facts, get } from "./core.js";
+import { h, card, facts, get, job } from "./core.js";
 import { text, aboutRows, wifiModes, author } from "./text.js";
-import { wait, waitForStart } from "./reach.js";
+import { waitForStart } from "./reach.js";
 import { upload } from "./upload.js";
 
 const server = "http://fw.nakhonthai.net/LoRa/";
@@ -61,7 +61,7 @@ export default async function about(page) {
   choose(now.version, now.build);
   const check = button({ type: "button", onclick: () => run(say, async () => {
     say(text.checking);
-    const latest = await get("device/release");
+    const latest = await job("device/release");
     if (!latest.newer) return say(text.isLatest);
     choose(latest.version, latest.build);
     say(`${text.newVersion} V${latest.version}${latest.build} (${latest.date})`);
@@ -69,16 +69,8 @@ export default async function about(page) {
   const update = button({ type: "button", className: "primary", onclick: () => {
     if (!confirm(`${text.installQuestion}\n${address}\n\n${text.installHelp}`)) return;
     run(say, async () => {
-      await api("POST", "device/update", { url: address });
       say(text.downloading);
-      for (;;) {
-        await wait(3000);
-        let answer;
-        // It no longer answers when it restarts.
-        try { answer = await get("device/update"); } catch (e) { break; }
-        if (answer.failed) throw new Error(answer.failed);
-        if (!answer.running) break;
-      }
+      await job("device/update", { url: address }, true);
       say(text.restarting);
       await waitForStart(say);
     });

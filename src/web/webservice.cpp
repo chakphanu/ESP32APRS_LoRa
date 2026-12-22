@@ -20,6 +20,7 @@
 #include "assets.h"
 #include "config_files.h"
 #include "firmware_online.h"
+#include "job.h"
 #include "firmware_upload.h"
 #include "live_clients.h"
 #ifdef LOG_FILE
@@ -195,6 +196,7 @@ void webService()
 	fw::web::registerMessagesApi(async_server);
 	fw::web::registerDeviceApi(async_server);
 	fw::web::registerAboutApi(async_server);
+	fw::web::registerJobs(async_server);
 	fw::web::registerOnlineUpdate(async_server);
 	fw::web::registerFilesApi(async_server);
 	async_server.on("/storage", HTTP_GET, [](AsyncWebServerRequest *request)

@@ -9,7 +9,11 @@ namespace fw::web {
 enum class FileResult { Ok, Busy, OnTrial, Failed };
 
 FileResult removeStorageFile(const String &name);
-FileResult formatStorage();
+// Before a format: takes the place of the uploads and the saves of the settings.
+// endFormat() gives it back, from any task. All others are for the task of the web server.
+FileResult beginFormat();
+void endFormat();
+bool storageFormats();
 // The words and the HTTP status of a result other than Ok.
 const char *reasonOf(FileResult result);
 int statusOf(FileResult result);

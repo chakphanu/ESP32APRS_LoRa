@@ -232,7 +232,7 @@ async function save(node) { submit(node); await settle(); }
   globalThis.fetch = async () => { throw new Error("no network"); };
   await save(at("preamble"));
   globalThis.fetch = answers;
-  assert.equal(status(), "no network");
+  assert.match(status(), /The device does not answer/);
   assert.equal(at("preamble").value, "9");
   await save(at("preamble"));
   assert.equal(stored.preamble, 9);

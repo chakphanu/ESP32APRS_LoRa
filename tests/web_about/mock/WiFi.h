@@ -14,6 +14,7 @@ struct WiFiMock
     IPAddress localIP() const { return {}; }
     IPAddress gatewayIP() const { return {}; }
     IPAddress dnsIP() const { return {}; }
+    int hostByName(const char *name, IPAddress &address);
 };
 extern WiFiMock WiFi;
 
@@ -22,14 +23,20 @@ struct WiFiClient
     static std::string answer, request, host;
     static int port;
     static bool reachable;
+    static bool open;          // The server keeps the connection after its answer.
+    static unsigned pace;      // Milliseconds from one character of the answer to the next.
+    static int32_t patience;   // How long connect() may take.
     size_t at = 0;
+    unsigned long since = millis();
 
-    void setTimeout(uint32_t) {}
-    int connect(const char *to, uint16_t on, int32_t)
+    int connect(IPAddress, uint16_t on, int32_t timeout)
     {
-        host = to;
         port = on;
+        patience = timeout;
         request.clear();
+        since = millis();
+        if (!reachable)
+            testTime += timeout;
         return reachable;
     }
     template <class... Values> void printf(const char *format, Values... values)
@@ -38,21 +45,24 @@ struct WiFiClient
         snprintf(text, sizeof(text), format, values...);
         request += text;
     }
-    int available() const { return answer.size() - at; }
-    bool connected() const { return available(); }
-    String readStringUntil(char end)
+    int available() const
     {
-        const size_t stop = std::min(answer.find(end, at), answer.size());
-        const std::string line = answer.substr(at, stop - at);
-        at = std::min(stop + 1, answer.size());
-        return line.c_str();
+        const size_t arrived = pace ? std::min<size_t>((millis() - since) / pace, answer.size()) : answer.size();
+        return arrived - at;
     }
-    int readBytes(uint8_t *out, size_t size)
+    bool connected() const { return open || at < answer.size(); }
+    int read(uint8_t *out, size_t size)
     {
-        size = std::min(size, answer.size() - at);
+        assert(size <= size_t(available()));
         std::memcpy(out, answer.data() + at, size);
         at += size;
         return size;
     }
     void stop() {}
 };
+inline int WiFiMock::hostByName(const char *name, IPAddress &address)
+{
+    WiFiClient::host = name;
+    address = IPAddress(1);
+    return 1;
+}

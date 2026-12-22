@@ -36,10 +36,10 @@ struct Stream : Print
 };
 struct Chip { unsigned getFreeSketchSpace() { return 0x1e0000; } };
 inline Chip ESP;
-inline void delay(unsigned) {}
 void ledcWrite(int pin, uint32_t duty); // only for a display with a light
 inline unsigned long testTime = 0;
 inline unsigned long millis() { return testTime; }
+inline void delay(unsigned ms) { testTime += ms; }
 #define ets_printf(...) (void)snprintf(nullptr, 0, __VA_ARGS__)
 
 // The tests have one task.
@@ -52,5 +52,19 @@ inline void xSemaphoreGive(SemaphoreHandle_t) {}
 inline void xSemaphoreTake(SemaphoreHandle_t, int) {}
 inline void vSemaphoreDelete(SemaphoreHandle_t) {}
 inline void *xTaskGetCurrentTaskHandle() { return nullptr; }
+// A task runs when the test says so.
+constexpr int pdPASS = 1;
+inline void (*task)(void *) = nullptr;
+inline void *taskParameter = nullptr;
+inline bool taskFits = true;
+inline int xTaskCreate(void (*run)(void *), const char *, unsigned, void *parameter, int, void *)
+{
+    if (!taskFits)
+        return 0;
+    task = run;
+    taskParameter = parameter;
+    return pdPASS;
+}
+inline void vTaskDelete(void *) {}
 inline const char *pcTaskGetTaskName(void *) { return ""; }
 inline const char *pcTaskGetName(void *) { return ""; }

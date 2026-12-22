@@ -2,6 +2,7 @@
 #include "app/power_activity.h"
 #include "config.h"
 #include "config_files.h"
+#include "job.h"
 #include "request_guard.h"
 #include "storage/log_store.h"
 #include <ESPAsyncWebServer.h>
@@ -28,11 +29,15 @@ FileResult removeStorageFile(const String &name)
     calls += "remove " + std::string(name.c_str()) + "\n";
     return result;
 }
-FileResult formatStorage()
+static bool formats = false;
+FileResult beginFormat()
 {
     calls += "format\n";
+    formats = result == FileResult::Ok;
     return result;
 }
+void endFormat() { formats = false; }
+bool storageFormats() { return formats; }
 const char *reasonOf(FileResult) { return "the reason"; }
 int statusOf(FileResult result) { return result == FileResult::Ok ? 200 : result == FileResult::OnTrial ? 409 : 503; }
 } // namespace fw::web
@@ -160,6 +165,22 @@ static void testChange()
     assert(post("{\"format\":true}") == "503 {\"error\":\"the reason\"}" && calls == "remove default.cfg\nformat\n");
     result = FileResult::Ok;
     calls.clear();
+    // It takes long, so it runs in a task of its own. Meanwhile nobody opens a file.
+    taskFits = false;
+    assert(post("{\"format\":true}").substr(0, 3) == "503" && !fw::web::storageFormats());
+    taskFits = true;
+    LITTLEFS.files = {{"/a", {"x"}}};
+    for (const bool good : {false, true})
+    {
+        LITTLEFS.formats = good;
+        assert(has(post("{\"format\":true}"), "200 {\"job\":") && LITTLEFS.files.size() == 1);
+        for (const char *start : {"GET /api/v1/files", "GET /download?FILE=a"})
+            assert(answer(start).substr(0, 3) == "503");
+        task(taskParameter);
+        assert(LITTLEFS.files.empty() == good && !fw::web::storageFormats() && answer("GET /api/v1/files").substr(0, 3) == "200");
+        assert(has(answer("GET /api/v1/device/job"), good ? "\"running\":false}" : "\"running\":false,\"failed\":\"the reason\"}"));
+    }
+    calls.clear();
     // The longest name, in the longest form.
     std::string escaped;
     for (int i = 0; i < 255; ++i)
@@ -213,6 +234,7 @@ int main()
     std::strcpy(config.http_password, "pw");
     fw::web::guardRequests(server);
     fw::web::registerFilesApi(server);
+    fw::web::registerJobs(server);
     server.begin();
     testLogin();
     testList();

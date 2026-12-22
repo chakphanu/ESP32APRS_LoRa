@@ -6,6 +6,7 @@
 #include "messaging/owner_acts.h"
 #include <ESPAsyncWebServer.h>
 #include <LITTLEFS.h>
+#include <atomic>
 #include <cstdlib>
 #include <cstring>
 #include <initializer_list>
@@ -22,12 +23,17 @@ constexpr char uploadStageFile[] = "/cfg-upload.tmp";
 // The upload, request completion, disconnect, delete and format callbacks
 // all run in the AsyncTCP service task. Only that task accesses this owner.
 AsyncWebServerRequest *configUploadOwner = nullptr;
+// Uploads with an open file. A format must not take it away from them.
+unsigned openUploads = 0;
+// Set by the same task. The job of the format ends it.
+std::atomic<bool> formatting{false};
 
 enum class UploadStatus { Idle, Receiving, Ready, Done, Busy, OnTrial, Failed, Reserved, NotSettings };
 struct UploadState
 {
     const char *target = nullptr;
     size_t size = 0;
+    bool open = false; // Counted in openUploads.
     UploadStatus status = UploadStatus::Idle;
     bool switchedOff = false; // The commands of messages, which the file had switched on.
 };
@@ -57,9 +63,26 @@ String storagePath(const String &name)
     return name[0] == '/' ? name : "/" + name;
 }
 
-void cleanupUpload(AsyncWebServerRequest *request)
+// A request has this state only after its login was accepted.
+UploadState *uploadState(AsyncWebServerRequest *request)
+{
+    return static_cast<UploadState *>(request->_tempObject);
+}
+
+void closeUpload(AsyncWebServerRequest *request)
 {
     request->_tempFile.close();
+    UploadState *const state = uploadState(request);
+    if (state && state->open)
+    {
+        state->open = false;
+        --openUploads;
+    }
+}
+
+void cleanupUpload(AsyncWebServerRequest *request)
+{
+    closeUpload(request);
     if (configUploadOwner == request)
     {
         LITTLEFS.remove(uploadStageFile);
@@ -71,12 +94,6 @@ void failUpload(AsyncWebServerRequest *request, UploadState &state, UploadStatus
 {
     state.status = status;
     cleanupUpload(request);
-}
-
-// A request has this state only after its login was accepted.
-UploadState *uploadState(AsyncWebServerRequest *request)
-{
-    return static_cast<UploadState *>(request->_tempObject);
 }
 
 // A start uses the backup when the main file is missing or damaged, and an upload may be
@@ -124,6 +141,8 @@ FileResult removeStorageFile(const String &name)
 {
     if (!validFileName(name))
         return FileResult::Failed;
+    if (formatting)
+        return FileResult::Busy;
     const char *path = configPath(name);
     if (!path)
         return LITTLEFS.remove(storagePath(name)) ? FileResult::Ok : FileResult::Failed;
@@ -138,18 +157,29 @@ FileResult removeStorageFile(const String &name)
     return LITTLEFS.remove(path) ? FileResult::Ok : FileResult::Failed;
 }
 
-FileResult formatStorage()
+FileResult beginFormat()
 {
-    if (configUploadOwner)
+    if (configUploadOwner || openUploads || formatting)
         return FileResult::Busy;
     const signed_at::OwnerActs owner;
-    const settings::Pause pause;
-    if (!pause)
+    if (!settings::pauseIfIdle())
         return FileResult::Busy;
     if (settings::savesLocked())
+    {
+        settings::resume();
         return FileResult::OnTrial;
-    return LITTLEFS.format() ? FileResult::Ok : FileResult::Failed;
+    }
+    formatting = true;
+    return FileResult::Ok;
 }
+
+void endFormat()
+{
+    formatting = false;
+    settings::resume();
+}
+
+bool storageFormats() { return formatting; }
 
 const char *reasonOf(FileResult result)
 {
@@ -191,6 +221,8 @@ void handleUpload(AsyncWebServerRequest *request, const String &filename,
 
     if (index == 0)
     {
+        if (formatting)
+            return failUpload(request, *state, UploadStatus::Busy);
         if (state->status != UploadStatus::Idle && state->status != UploadStatus::Done)
             return failUpload(request, *state, UploadStatus::Failed);
         state->target = configPath(filename);
@@ -208,6 +240,8 @@ void handleUpload(AsyncWebServerRequest *request, const String &filename,
             request->_tempFile = LITTLEFS.open(storagePath(filename), FILE_WRITE);
         if (!request->_tempFile)
             return failUpload(request, *state, UploadStatus::Failed);
+        state->open = true;
+        ++openUploads;
         state->status = UploadStatus::Receiving;
         state->size = 0;
     }
@@ -228,7 +262,7 @@ void handleUpload(AsyncWebServerRequest *request, const String &filename,
     if (final)
     {
         request->_tempFile.flush();
-        request->_tempFile.close();
+        closeUpload(request);
         state->status = state->target ? UploadStatus::Ready : UploadStatus::Done;
     }
 }

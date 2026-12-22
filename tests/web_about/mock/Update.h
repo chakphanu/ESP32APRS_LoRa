@@ -17,27 +17,9 @@ struct UpdateMock
         image.append(reinterpret_cast<const char *>(data), count);
         return count;
     }
-    size_t writeStream(WiFiClient &client)
-    {
-        image = client.answer.substr(client.at);
-        return image.size();
-    }
+    bool hasError() const { return false; }
+    void abort() { image = "aborted"; }
     bool end(bool) { return good; }
     const char *errorString() { return room ? "Bad file" : "No room"; }
 };
 inline UpdateMock Update;
-
-// A task runs when the test says so.
-constexpr int pdPASS = 1;
-inline void (*task)(void *) = nullptr;
-inline void *taskParameter = nullptr;
-inline bool taskFits = true;
-inline int xTaskCreate(void (*run)(void *), const char *, unsigned, void *parameter, int, void *)
-{
-    if (!taskFits)
-        return 0;
-    task = run;
-    taskParameter = parameter;
-    return pdPASS;
-}
-inline void vTaskDelete(void *) {}

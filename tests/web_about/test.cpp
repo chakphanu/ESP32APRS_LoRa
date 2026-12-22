@@ -6,6 +6,8 @@
 #include "config_persistence.h"
 #include "messaging/owner_acts.h"
 #include "firmware_online.h"
+#include "http_get.h"
+#include "job.h"
 #include "network/ppp.h"
 #include "request_guard.h"
 #include <ESPAsyncWebServer.h>
@@ -19,7 +21,9 @@ WiFiMock WiFi;
 pppType pppStatus;
 std::string WiFiClient::answer, WiFiClient::request, WiFiClient::host;
 int WiFiClient::port = 0;
-bool WiFiClient::reachable = true;
+bool WiFiClient::reachable = true, WiFiClient::open = false;
+unsigned WiFiClient::pace = 0;
+int32_t WiFiClient::patience = 0;
 static AsyncWebServer &server = *new AsyncWebServer(80);
 static const std::string login = "Authorization: Basic good\r\n";
 static bool onTrial = false;
@@ -61,7 +65,17 @@ static std::string talk(const std::string &start, const std::string &body = "", 
     return all.substr(9, 3) + " " + content;
 }
 static std::string update(const std::string &url) { return talk("POST /api/v1/device/update", "{\"url\":\"" + url + "\"}"); }
-static std::string progress() { return talk("GET /api/v1/device/update"); }
+// The state of the job without its number, which only grows.
+static unsigned lastJob = 0;
+static std::string progress()
+{
+    const std::string all = talk("GET /api/v1/device/job");
+    unsigned job;
+    assert(all.substr(0, 11) == "200 {\"job\":" && sscanf(all.c_str() + 11, "%u", &job) == 1 && job == lastJob);
+    return all.substr(all.find(',') + 1);
+}
+static bool started(const std::string &answer) { return answer == "200 {\"job\":" + std::to_string(++lastJob) + "}"; }
+static std::string check() { return talk("POST /api/v1/device/release"); }
 static bool has(const std::string &text, const std::string &part) { return text.find(part) != std::string::npos; }
 static void runTask()
 {
@@ -74,13 +88,17 @@ static void testLogin()
 {
     WiFi.name = "secret net";
     std::strcpy(pppStatus.imei, "secret");
-    for (const char *path : {"about", "release", "update"})
+    for (const char *path : {"about", "job"})
     {
         const std::string answer = talk(std::string("GET /api/v1/device/") + path, "", "");
         assert(answer.substr(0, 3) == "401" && !has(answer, "secret"));
     }
     assert(talk("POST /api/v1/device/update", "{\"url\":\"http://a/b\"}", "").substr(0, 3) == "401");
     assert(talk("POST /api/v1/device/update", "{\"url\":\"http://a/b\"}", login + "Origin: http://b\r\n").substr(0, 3) == "403");
+    assert(talk("POST /api/v1/device/release", "", "").substr(0, 3) == "401");
+    assert(talk("POST /api/v1/device/release", "", login + "Origin: http://b\r\n").substr(0, 3) == "403");
+    // A picture on another site cannot start it.
+    assert(talk("GET /api/v1/device/release").substr(0, 3) != "200");
     assert(!task && WiFiClient::request.empty());
 }
 
@@ -107,20 +125,86 @@ static void testAbout()
 
 static void testRelease()
 {
+    const std::string end = "\"running\":false,", failed = end + "\"failed\":\"The server of the firmware ";
     const auto release = [](const std::string &json) {
         WiFiClient::answer = "HTTP/1.1 200 OK\r\nContent-Length: " + std::to_string(json.size()) + "\r\n\r\n" + json;
-        return talk("GET /api/v1/device/release");
+        assert(started(check()) && progress() == "\"running\":true}");
+        runTask();
+        return progress();
     };
-    assert(release("{\"version\":\"0.9\",\"build\":\"e\",\"date\":\"d\"}") == "200 {\"version\":\"0.9\",\"build\":\"e\",\"date\":\"d\",\"newer\":false}");
-    assert(WiFiClient::host == "fw.nakhonthai.net" && WiFiClient::port == 80 && has(WiFiClient::request, "GET /LoRa/version.json HTTP/1.1\r\n"));
+    assert(release("{\"version\":\"0.9\",\"build\":\"e\",\"date\":\"d\"}") == end + "\"result\":{\"version\":\"0.9\",\"build\":\"e\",\"date\":\"d\",\"newer\":false}}");
+    assert(WiFiClient::host == "fw.nakhonthai.net" && WiFiClient::port == 80 && has(WiFiClient::request, "GET /LoRa/version.json HTTP/1.1\r\nHost: fw.nakhonthai.net\r\n"));
     // A text of the server stays a text.
-    assert(release("{\"version\":\"1\\\",\\\"x\\\":\\\"\",\"build\":\"a\"}") == "200 {\"version\":\"1\\\",\\\"x\\\":\\\"\",\"build\":\"a\",\"date\":\"\",\"newer\":true}");
-    assert(release("no").substr(0, 3) == "502" && release("{\"version\":\"" + std::string(500, 'x') + "\"}").substr(0, 3) == "502");
+    assert(release("{\"version\":\"1\\\",\\\"x\\\":\\\"\",\"build\":\"a\"}") == end + "\"result\":{\"version\":\"1\\\",\\\"x\\\":\\\"\",\"build\":\"a\",\"date\":\"\",\"newer\":true}}");
+    for (const std::string &bad : {std::string("no"), std::string("{}"), "{\"version\":\"" + std::string(300, 'x') + "\"}", "{\"version\":\"" + std::string(5000, 'x') + "\"}"})
+        assert(release(bad) == failed + "sent no version\"}");
+    // The next one has nothing of the last one.
+    const auto fails = [&](const char *reason) {
+        const unsigned long before = testTime;
+        assert(started(check()));
+        // One at a time, and an update waits as well.
+        assert(check().substr(0, 3) == "409" && update("http://a/b").substr(0, 3) == "409" && !fw::updateRuns());
+        runTask();
+        assert(progress() == failed + reason + "\"}");
+        return testTime - before;
+    };
     WiFiClient::answer = "HTTP/1.1 404 Not Found\r\n\r\n";
-    assert(talk("GET /api/v1/device/release").substr(0, 3) == "502");
+    fails("does not answer");
     WiFiClient::reachable = false;
-    assert(talk("GET /api/v1/device/release").substr(0, 3) == "502");
+    assert(fails("does not answer") == 15000 && WiFiClient::patience == 15000);
     WiFiClient::reachable = true;
+    // A server that is silent, and ones that send a character every four seconds, in the head and in the text.
+    WiFiClient::open = true;
+    WiFiClient::answer.clear();
+    assert(fails("does not answer") <= 15002);
+    WiFiClient::answer = "HTTP/1.1 200 OK\r\n\r\n{}";
+    WiFiClient::pace = 4000;
+    assert(fails("does not answer") <= 15002);
+    WiFiClient::pace = 300;
+    WiFiClient::answer = "HTTP/1.1 200 OK\r\nContent-Length: 90\r\n\r\n" + std::string(90, ' ');
+    assert(fails("sent no version") <= 15002);
+    WiFiClient::pace = 0;
+    WiFiClient::open = false;
+    // The question for the address may hang longer. The page hears of it in time.
+    assert(started(check()));
+    testTime += 15999;
+    assert(progress() == "\"running\":true}");
+    testTime += 1;
+    assert(progress() == end + "\"failed\":\"It took too long\"}" && check().substr(0, 3) == "409");
+    runTask();
+    taskFits = false;
+    assert(check().substr(0, 3) == "503" && progress() == "\"running\":false}");
+    taskFits = true;
+}
+
+// Whatever the pieces are, the content is whole or known not to be.
+static void testContent()
+{
+    const auto get = [](const std::string &answer, bool &complete) {
+        WiFiClient::answer = answer;
+        fw::web::HttpGet http(1000, 1000);
+        std::string all;
+        uint8_t part[3];
+        if (!http.begin("http://a:81/b"))
+            return std::string("none");
+        while (const size_t size = http.read(part, sizeof(part)))
+            all.append(reinterpret_cast<char *>(part), size);
+        complete = http.complete();
+        return all;
+    };
+    bool complete;
+    const std::string ok = "HTTP/1.1 200 OK\r\n", chunks = ok + "transfer-encoding: Chunked\r\n\r\n";
+    assert(get(ok + "CONTENT-LENGTH: 7\r\nX: " + std::string(600, 'y') + "\r\n\r\nabcdefgh", complete) == "abcdefg" && complete);
+    assert(get(ok + "Content-Length: 7\r\n\r\nabc", complete) == "abc" && !complete);
+    assert(get(ok + "Content-Length: 0\r\n\r\nabc", complete).empty() && complete);
+    assert(get(ok + "\r\nabcd", complete) == "abcd" && complete);
+    assert(get(chunks + "5;x=1\r\nabcde\r\nA\r\n0123456789\r\n0\r\n\r\n", complete) == "abcde0123456789" && complete);
+    for (const char *cut : {"", "5\r\nabc", "5\r\nabcde", "5\r\nabcde\r\n", "5\r\nabcde\r\n3", "-5\r\nabc", "x\r\n"})
+        assert(get(chunks + cut, complete).size() <= 5 && !complete);
+    for (const char *head : {"", "HTTP/1.1 200 OK", "HTTP/1.1 200 OK\r\nA: b\r\n", "FTP\r\n\r\n"})
+        assert(get(head, complete) == "none");
+    for (const std::string &url : {std::string("https://a/"), std::string("http:///a"), "http://" + std::string(128, 'a')})
+        assert(!fw::web::HttpGet(1000, 1000).begin(url.c_str()));
 }
 
 static void testUpdate()
@@ -131,8 +215,7 @@ static void testUpdate()
         assert(talk("POST /api/v1/device/update", form).substr(0, 3) == "400");
     assert(update("http://a/" + std::string(400, 'x')).substr(0, 3) == "413");
     assert(!task && !fw::updateRuns());
-    assert(progress() == "200 {\"running\":false}");
-
+    
     onTrial = true;
     assert(update("http://a/b").substr(0, 3) == "409" && has(update("http://a/b"), "on trial") && !fw::updateRuns());
     onTrial = false;
@@ -143,10 +226,10 @@ static void testUpdate()
     assert(!plainTrial && !ownerActs);
 
     const auto fails = [](const char *reason) {
-        assert(update("http://a:8080/b.bin") == "200 {}" && progress() == "200 {\"running\":true}");
-        assert(has(update("http://a/b"), "Another update"));
+        assert(started(update("http://a:8080/b.bin")) && progress() == "\"running\":true}" && fw::updateRuns());
+        assert(has(update("http://a/b"), "Another update") && check().substr(0, 3) == "409");
         runTask();
-        assert(progress() == std::string("200 {\"running\":false,\"failed\":\"") + reason + "\"}" && !restarts);
+        assert(progress() == std::string("\"running\":false,\"failed\":\"") + reason + "\"}" && !restarts && !fw::updateRuns());
     };
     WiFiClient::reachable = false;
     fails("The server does not answer");
@@ -161,12 +244,20 @@ static void testUpdate()
     Update.good = false;
     fails("Bad file");
     Update.good = true;
+    // A part of an image is never installed.
+    for (const char *cut : {"HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nabcd", "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4\r\nabcd\r\n"})
+    {
+        WiFiClient::answer = cut;
+        fails("The download broke off");
+        assert(Update.image == "aborted");
+    }
+    WiFiClient::answer = "HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nabcd";
 
-    assert(update("http://a/b") == "200 {}");
+    assert(started(update("http://a/b")));
     runTask();
     assert(restarts == 1 && Update.image == "abcd" && Update.size == 4);
     WiFiClient::answer = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n2\r\nde\r\n0\r\n\r\n";
-    assert(update("http://a/b") == "200 {}");
+    assert(started(update("http://a/b")));
     runTask();
     assert(restarts == 2 && Update.image == "abcde" && Update.size == UPDATE_SIZE_UNKNOWN);
 }
@@ -177,10 +268,12 @@ int main()
     std::strcpy(config.http_password, "pw");
     fw::web::guardRequests(server);
     fw::web::registerAboutApi(server);
+    fw::web::registerJobs(server);
     fw::web::registerOnlineUpdate(server);
     server.begin();
     testLogin();
     testAbout();
     testRelease();
+    testContent();
     testUpdate();
 }

@@ -1,4 +1,6 @@
 // DOM helper, API client and live streams.
+import { text } from "./text.js";
+
 export function h(tag, props, ...children) {
   const node = document.createElement(tag);
   for (const name in props || {}) {
@@ -25,6 +27,8 @@ export function api(method, path, body, tag) {
           // The user may have to log in first.
           signal: AbortSignal.timeout(/^(settings|commands|device|messages|files)/.test(path) ? 120000 : 10000),
         });
+      } catch (e) {
+        throw Object.assign(new Error(text.notReached), { lost: true });
       } finally {
         // Any answer shows that the device is there, a refusal too.
         document.body.classList.toggle("offline", !response);
@@ -43,6 +47,26 @@ export function api(method, path, body, tag) {
   return result;
 }
 export const get = (path) => api("GET", path);
+
+// Work that takes the device longer than an answer: start it, and ask until it has ended.
+// The good end of one that restarts the device is that it no longer answers.
+export async function job(path, body, restarts) {
+  const { job: mine } = await api("POST", path, body);
+  for (;;) {
+    await new Promise((done) => setTimeout(done, 2000));
+    let now;
+    try { now = await get("device/job"); } catch (e) {
+      if (restarts && e.lost) return;
+      throw e;
+    }
+    if (now.job !== mine) {
+      if (restarts) return;
+      throw new Error(text.jobLost);
+    }
+    if (now.failed) throw new Error(now.failed);
+    if (!now.running) return now.result;
+  }
+}
 
 // "2026-12-22T21:04:00.000Z", but on the clock of a device with this time zone.
 export const deviceTime = (seconds, zone) => new Date((seconds + zone * 3600) * 1000).toISOString();

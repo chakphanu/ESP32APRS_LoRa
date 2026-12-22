@@ -14,8 +14,8 @@ using fw::web::Live;
 using fw::web::showLive;
 using fw::web::someoneWatches;
 
-static int task;
-void *pxCurrentTCB = &task;
+static int webTask;
+void *pxCurrentTCB = &webTask;
 bool checkBasicAuthentication(const char *, const char *, const char *) { return false; }
 bool checkDigestAuthentication(const char *, const char *, const char *, const char *, const char *, bool,
                                const char *, const char *, const char *) { return false; }
