@@ -315,6 +315,13 @@ export const helps = {
   retries: "How often a message goes out again without an answer. 0 sends it once and waits for no answer.",
   ack_timeout: "Between two tries.",
 };
+// What uses a port, a bus or a network that is off.
+export const usedBy = {
+  modem: "Off here, but the modem uses this port with its own pins and speed.", gnss: "Off here, but the GNSS receiver uses this port with these pins.",
+  display: "Off here, but the display uses this bus.", power_chip: "Off here, but the power chip of this board needs this bus.",
+  power_on: "Off here, but open since the power came on. It closes after one minute if nobody has joined it.",
+  always: "Off here, but always open on this board.",
+};
 export const issues = {
   wrong_type: "This is not a valid value.", out_of_range: "Outside the possible range.",
   not_an_option: "Not possible with the present settings.", too_long: "Too long.", bad_text: "Contains a character that is not allowed here.", missing: "Must not be empty.", too_short: "Too short.", bad_address: "This is not an address like 192.168.1.2.", bad_key: "This is not a key. It has 44 characters and ends with =.", bad_pin: "The chip has no such pin, or its memory is on it.",
@@ -342,7 +349,7 @@ export const choices = {
   type: ["None", "CO2", "Formaldehyde", "TVOC", "PM 2.5", "PM 10", "Temperature", "Humidity", "Pressure", "Wind speed",
     "Wind direction", "Rain", "Solar radiation", "Soil temperature", "Soil moisture", "Water temperature",
     "Dissolved solids in water", "Water level", "Water flow", "Voltage", "Current", "Power", "Energy", "Frequency",
-    "Power factor", "Satellites", "HDOP", "Battery voltage", "Battery level"],
+    "Power factor", "Satellites", "HDOP", "Battery voltage", "Battery level", "UV index", "Sound level", "Snow", "Other"],
   input: ["UART 0, CSV", "UART 1, CSV", "Analog pin", "I2C 0", "I2C 1", "Counter 0", "Counter 1", "Digital pin", "M701, Modbus",
     "M702, Modbus", "BME280, I2C 0", "BME280, I2C 1", "BMP280, I2C 0", "BMP280, I2C 1", "Si7021, I2C 0", "Si7021, I2C 1",
     "CCS811, I2C 0", "CCS811, I2C 1", "GNSS satellites", "GNSS HDOP", "SHTxx, I2C 0", "SHTxx, I2C 1", "Battery of the device",

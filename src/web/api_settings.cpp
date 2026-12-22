@@ -3,6 +3,7 @@
 #include "json_body.h"
 #include "json_object.h"
 #include "login.h"
+#include "used_anyway.h"
 #include "app/power_activity.h"
 #include "aprs/task.h"
 #include "config.h"
@@ -112,6 +113,7 @@ struct Reply
     Issue issues[maxFields] = {};
     uint32_t tag = 0;
     const char *error = nullptr;
+    const char *used = nullptr; // what uses it while it is off
     bool stored = false, saved = false, changed = false;
 
     Reply(const LiveGroup &of, unsigned number)
@@ -168,6 +170,8 @@ size_t Reply::describe(unsigned index)
     if (field.kind == Kind::Flag)
     {
         json.flag("value", value != 0);
+        if (used && value == 0 && !std::strcmp(field.key, "enable"))
+            json.text("used", used);
         return json.finish();
     }
     json.real("value", static_cast<float>(value));
@@ -309,6 +313,7 @@ bool copyLive(Reply &reply)
     if (!read)
         return false;
     readLive(reply.in.group, reply.live, reply.draft, reply.row);
+    reply.used = usedAnyway(reply.in.key, reply.row);
     return true;
 }
 

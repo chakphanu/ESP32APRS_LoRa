@@ -49,6 +49,9 @@ assert shown == {key: re.sub("^%.*", "%", unit[name]) for name, keys in quantity
 assert table["labels"] == settings and table["helps"] <= settings, table["labels"] ^ settings
 names = re.search(r"issueNames\[\] = \{\"\", (.*?)\};", schema, re.S)[1]
 assert table["issues"] == set(re.findall(r'"(\w+)"', names))
+# So have the words for what uses a thing that is off.
+users = re.findall(r'"(\w+)"', "".join(re.findall(r"return (.*?);", Path("../../src/web/used_anyway.cpp").read_text(encoding="ascii"), re.S)))
+assert set(users) == set(re.findall(r'(\w+): "', re.search(r"export const usedBy = \{(.*?)\n\};", texts, re.S)[1])), users
 # The words for the numbers of an option, which the firmware only counts.
 choices = {name: len(re.findall(r'"[^"]*"', body))
            for name, body in re.findall(r"^  (\w+): \[(.*?)\]", texts.split("export const choices")[1], re.M | re.S)}

@@ -39,6 +39,8 @@ void wifiConfigApplyRequest()
     assert(!settingsHeld && saves);
     ++wifiChanges;
 }
+bool wifiForceAP = false;
+uint8_t wifiModeEffective() { return config.wifi_mode | (wifiForceAP ? WIFI_AP_FIX : 0); }
 static unsigned mqttChanges = 0;
 void fw::network::mqttReconnect()
 {
@@ -796,6 +798,12 @@ static void testWifi()
     assert(patch("wifi", get("wifi").tag(), "{\"wifi_power\":77}").status == 422 && wifiChanges == 1);
     assert(patch("wifi_own", get("wifi_own").tag(), "{\"enable\":false}").status == 200 && config.wifi_mode == WIFI_STA_FIX && wifiChanges == 2);
     assert(!std::strcmp(config.wifi_ap_pass, "hunter22") && !std::strcmp(config.wifi_ap_ssid, "Own"));
+    // Open although it is off: said only while the value in the answer is off.
+    assert(!get("wifi_own").has("\"used\""));
+    wifiForceAP = true;
+    assert(get("wifi_own").field("enable") == "{\"key\":\"enable\",\"value\":false,\"used\":\"power_on\"}");
+    assert(!check("wifi_own", "{\"enable\":true}").has("\"used\"") && !get("wifi").has("\"used\""));
+    wifiForceAP = false;
     // The driver would not start a network like these.
     assert(patch("wifi_own", get("wifi_own").tag(), "{\"wifi_password\":\"short\"}").has("\"issue\":\"too_short\""));
     assert(patch("wifi_own", get("wifi_own").tag(), "{\"network\":\"\"}").has("\"issue\":\"missing\""));
