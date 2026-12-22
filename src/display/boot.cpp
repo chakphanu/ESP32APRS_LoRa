@@ -275,6 +275,9 @@ void finishBootDisplay()
 {
     if (config.oled_enable)
     {
+        // Only now, as the button for the factory settings may have changed the mode.
+        if (esp_reset_reason() != ESP_RST_DEEPSLEEP)
+            showStartWarning();
 #ifdef OLED
         if (oledInitialized())
         {

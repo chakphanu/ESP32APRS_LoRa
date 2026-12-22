@@ -1,3 +1,4 @@
+#include "bus/uart.h"
 #include "config.h"
 #include "config_persistence.h"
 #include "esp_random.h"
@@ -100,6 +101,12 @@ bool stopWrites() { return !writing; }
 
 static bool updating = false;
 bool fw::updateRuns() { return updating; }
+
+static Stream console;
+static bool consoleFree = true;
+Stream *fw::bus::consoleStream() { return consoleFree ? &console : nullptr; }
+static std::vector<std::string> logLines;
+void logged(const char *line) { logLines.push_back(line); }
 
 static std::vector<uint8_t> stored;
 static bool readable = true;
@@ -417,6 +424,52 @@ static void testInsecure()
     assert(commandsRun.size() == before + taken);
 }
 
+// As long as the mode is on, and in no other one.
+static void testWarnings()
+{
+    const std::string warning = "WARNING: INSECURE, any station can change and restart this device by APRS message";
+    assert(uploadKey(smallKey) == Upload::Ok);
+    for (const CommandMode mode : {CommandMode::Off, CommandMode::Signed})
+    {
+        assert(setMode(mode) == Switched::Ok);
+        offer("N0CALL-7", "AT+DIGI_EN=1", "1");
+        pass(1300);
+        assert(console.lines.empty() && logLines.empty());
+    }
+    offerAll(one.parts);
+    pass(20);
+    assert(commandsRun.size() == 1 && console.lines.empty()); // A signed one needs no warning.
+    assert(setMode(CommandMode::Insecure, true) == Switched::Ok);
+    pass(1);
+    assert(console.lines == std::vector<std::string>{warning});
+    pass(598);
+    assert(console.lines.size() == 1);
+    pass(2);
+    assert(console.lines.size() == 2);
+    pass(24 * 3600);
+    assert(console.lines.size() == 2 + 144);
+    // Every command with its sender. Text from the air cannot control a terminal.
+    console.lines.clear();
+    assert(offer("N0CALL-7", "AT+TITLE=\x1b[2J^AT", "2") == Taken::Yes);
+    pass(1);
+    assert((console.lines == std::vector<std::string>{"INSECURE command from N0CALL-7: AT+TITLE=.[2J -> OK", "INSECURE command from N0CALL-7: AT -> OK"}));
+    // Another use has the port.
+    consoleFree = false;
+    assert(offer("N0CALL-7", "AT", "3") == Taken::Yes);
+    pass(1);
+    assert(logLines == std::vector<std::string>{"INSECURE command from N0CALL-7: AT -> OK"} && console.lines.size() == 2);
+    // Nothing of it goes out on the air.
+    for (const std::string &text : sent)
+        assert(text.find("INSECURE") == std::string::npos);
+    consoleFree = true;
+    assert(setMode(CommandMode::Off) == Switched::Ok);
+    pass(1300);
+    assert(console.lines.size() == 2);
+    assert(setMode(CommandMode::Insecure, true) == Switched::Ok);
+    pass(1);
+    assert(console.lines.size() == 3 && console.lines.back() == warning);
+}
+
 // Without this limit, each restart that a stranger causes would allow the next one.
 static void testRestarted()
 {
@@ -452,6 +505,8 @@ int main(int argc, char **argv)
         testInsecure();
     else if (argc > 1 && !strcmp(argv[1], "restarted"))
         testRestarted();
+    else if (argc > 1 && !strcmp(argv[1], "warnings"))
+        testWarnings();
     else if (argc > 1)
         testConfirmed();
     else

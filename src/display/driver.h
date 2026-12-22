@@ -1,5 +1,6 @@
 #pragma once
 #include "display/pins.h"
+#include "warning.h"
 
 #ifdef OLED
 #include <Adafruit_GFX.h>
@@ -35,6 +36,7 @@ bool initializeOled(uint8_t rotation);
 bool oledInitialized();
 // A true result means the vendor call ran under an accepted lease. These
 // void vendor transfers do not report whether the panel acknowledged it.
+// Everything that is shown goes through here, with the mark of warning.h on top.
 bool flushDisplay();
 bool sendOledCommand(uint8_t command);
 
@@ -68,6 +70,7 @@ extern SPIClass TFT_SPI;
 
 inline bool flushDisplay()
 {
+    drawWarningMark();
     display.display();
     return true;
 }

@@ -52,6 +52,33 @@ Decision decide(Phase phase, Signal signal)
     }
     return Decision::reject(Cause::NotPossible);
 }
+
+// Tells the board about each plain command.
+class Reporter final : public Executor
+{
+public:
+    Reporter(Board &board, const char *sender) : board(board), sender(sender) {}
+    void run(const char *command, char *reply, size_t size) override
+    {
+        board.run(command, reply, size);
+        board.ranPlain(sender, command, reply);
+    }
+
+private:
+    Board &board;
+    const char *const sender;
+};
+
+Outcome runAll(Board &board, const char *sender, uint32_t index, const char *commands, Source source)
+{
+    if (source == Source::Signed)
+        return runCommands(index, commands, board, source);
+    Reporter reporter(board, sender);
+    const Outcome outcome = runCommands(index, commands, reporter, source);
+    if (outcome.restart)
+        board.ranPlain(sender, "AT+RESET", "RESTART"); // It runs later.
+    return outcome;
+}
 } // namespace
 
 void Session::send(Signal signal, uint32_t now)
@@ -173,7 +200,7 @@ void Session::run(const Event &event, uint32_t now)
     if (trialAsked)
         return start(event, now);
 
-    const Outcome outcome = runCommands(event.index, event.text, board, event.source);
+    const Outcome outcome = runAll(board, event.sender, event.index, event.text, event.source);
     board.reply(event.sender, outcome.reply, event.source == Source::Signed);
     if (outcome.restart)
     {
@@ -272,7 +299,7 @@ void Session::change(uint32_t now)
         board.endChange(false);
         return giveUp(Signal::Edited, notSaved, now);
     }
-    const Outcome outcome = runCommands(trial.index, commands, board, trialSource);
+    const Outcome outcome = runAll(board, sender, trial.index, commands, trialSource);
     const bool captured = outcome.complete && board.captureSettings();
     const bool works = board.endChange(captured);
     // With the new settings this shows that they work.

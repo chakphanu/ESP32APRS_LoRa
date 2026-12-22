@@ -4,6 +4,7 @@
 #include "app/restart.h"
 #include "app/task_mutex.h"
 #include "aprs/tx.h"
+#include "bus/uart.h"
 #include "config/factory_login.h"
 #include "config_persistence.h"
 #include "handleATCommand.h"
@@ -25,6 +26,7 @@
 namespace fw::signed_at {
 namespace {
 constexpr char space[] = "signed-at", entry[] = "book";
+constexpr uint32_t warnEvery = 10 * 60000;
 // Guards everything below except the session, which only taskAPRS uses. RF
 // and APRS-IS messages and web requests arrive in other tasks.
 fw::TaskMutex guard;
@@ -125,6 +127,37 @@ private:
     unsigned waits = 0;
 };
 
+// For the owner at the serial port. The build decides whether a log exists at all, so
+// the line goes to the console, if no other use has its port.
+void tell(char *line)
+{
+    // Text from the air must not control a terminal.
+    for (char *c = line; *c; ++c)
+        if (*c < ' ' || *c > '~')
+            *c = '.';
+    if (auto *console = fw::bus::consoleStream())
+        console->println(line);
+    else
+        log_e("%s", line);
+}
+
+// While any station may command the device: at the start of the mode or of the
+// device, and then all the time.
+void warnOften(uint32_t now)
+{
+    static bool warned = false;
+    static uint32_t last = 0;
+    if (config.message_commands != CommandMode::Insecure)
+        warned = false;
+    else if (!warned || now - last >= warnEvery)
+    {
+        char line[] = "WARNING: INSECURE, any station can change and restart this device by APRS message";
+        tell(line);
+        warned = true;
+        last = now;
+    }
+}
+
 struct Device final : Board
 {
     HangTimer hang;
@@ -177,6 +210,12 @@ struct Device final : Board
     }
     void restart() override { systemRestart("signed AT command"); }
     bool restartAfter(uint32_t ms) override { return hang.set(ms); }
+    void ranPlain(const char *from, const char *command, const char *answer) override
+    {
+        char line[2 * replyChars + callSize + 40];
+        snprintf(line, sizeof(line), "INSECURE command from %s: %s -> %s", from, command, answer);
+        tell(line);
+    }
 } device;
 
 std::unique_ptr<Receiver> receiver; // Exists while the feature is on and has a key.
@@ -350,6 +389,7 @@ void service()
         session.begin(now, reason != ESP_RST_POWERON && reason != ESP_RST_EXT, esp_random());
         begun = true;
     }
+    warnOften(now);
     char text[replyChars + 1], to[callSize] = "";
     const bool idle = ::txIdle();
     const Event event = nextEvent(now);

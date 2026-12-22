@@ -13,7 +13,8 @@ the new setting "Commands by APRS message":
 - Off: every message is only text. This is the default.
 - Require signed: only commands with your signature run. See [signed-at-howto.md](signed-at-howto.md).
 - Insecure (no identity check): commands of every station run, as before but with a list of allowed
-  commands and with limits. Call signs can be faked, so use it only for a short test.
+  commands and with limits. Call signs can be faked, so use it only for a short test. The web pages,
+  the display and the serial port warn as long as it is on.
 
 Insecure and Require signed need a web password of your own. Loading a settings file and a
 factory reset set it to Off. `AT+AT_CMD_MSG=` is gone; `AT+AT_CMD_MSG?` answers 0, 1 or 2.

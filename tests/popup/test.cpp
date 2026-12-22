@@ -34,6 +34,8 @@ bool flushDisplay()
     display.flushes += busFree;
     return busFree;
 }
+#else
+void drawWarningMark() {} // See ../display_warning.
 #endif
 
 bool fw::position::captureUiBasePosition(double &latitude, double &longitude)

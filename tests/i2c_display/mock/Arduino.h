@@ -24,6 +24,7 @@ struct MockEsp {
 };
 extern MockEsp ESP;
 constexpr int ESP_RST_DEEPSLEEP = 8;
+int esp_reset_reason();
 extern unsigned long clockMs;
 extern bool leased;
 unsigned long millis();

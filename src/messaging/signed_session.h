@@ -58,6 +58,8 @@ public:
     // Restart after this time, even if the calling task hangs by then. This
     // replaces an earlier time, and 0 ends it. False if that is not possible.
     virtual bool restartAfter(uint32_t ms) = 0;
+    // A plain command has run. command and answer are text from the air.
+    virtual void ranPlain(const char *sender, const char *command, const char *answer) = 0;
 
 protected:
     ~Board() = default;

@@ -30,6 +30,7 @@
 #include "app/firmware_update.h"
 #include "firmware_upload.h"
 #include "html_escape.h"
+#include "insecure_bar.h"
 #include "login.h"
 #include "chat.h"
 #include "messaging/signed_at.h"
@@ -301,8 +302,9 @@ void setMainPage(AsyncWebServerRequest *request)
 	// strcat(webString, "\n");
 	strcat(webString,
 		// The new pages link to a tab by its name, such as /#IGATE.
-		"<body onload=\"location.hash ? selectTab(null, location.hash.slice(1)) : location.replace('/app')\">\n"
-		"\n"
+		"<body onload=\"location.hash ? selectTab(null, location.hash.slice(1)) : location.replace('/app')\">\n");
+	fw::web::appendInsecureBar(webString);
+	strcat(webString,
 		"<div class=\"container\">\n"
 		"<div class=\"header\">\n");
 	// strcat(webString, "<div style=\"font-size: 8px; text-align: right; padding-right: 8px;\">ESP32IGate Firmware V" + String(VERSION) + "</div>\n");

@@ -16,6 +16,9 @@ bool leased = false;
 bool allowLease = true;
 bool beginSuccess = true;
 bool framebuffer = false;
+int marks = 0;
+int resetReason = 1;
+int esp_reset_reason() { return resetReason; }
 int beginCalls = 0, flushCalls = 0, commandCalls = 0, drawCalls = 0, unauthorized = 0;
 int acquisitions = 0;
 MockEsp ESP;
@@ -421,6 +424,40 @@ int main(int argc, char **argv) {
         clockMs += 100000;
         serviceDisplay();
         assert(queued.empty() && oledSleepTimeout == 0 && !showDisp && flushCalls == flushed + 2);
+    } else if (scenario == "insecure") {
+        // Every picture has the mark: pages, popups, a box, and the blank display that saves the panel.
+        config.message_commands = fw::CommandMode::Insecure;
+        initBootDisplay(0);
+        const unsigned long before = millis();
+        printed.clear();
+        finishBootDisplay();
+        assert(millis() - before == 5000 && flushCalls == 6 && marks == flushCalls); // The text of the warning first.
+        curTab = 4;
+        serviceDisplay();
+        queued.push_back({"RX1"});
+        clockMs += 4000;
+        serviceDisplay();
+        msgBox("TEST");
+        assert(flushCalls == 9);
+        clockMs += 4000;
+        oledSleepTimeout = millis() - 1;
+        timeSec = millis() + 1000;
+        showDisp = false;
+        serviceDisplay();
+        assert(oledSleepTimeout == 0 && flushCalls == 10 && marks == flushCalls);
+        // Not again after each deep sleep, but the mark stays.
+        resetReason = ESP_RST_DEEPSLEEP;
+        const unsigned long woken = millis();
+        finishBootDisplay();
+        assert(millis() == woken && marks == flushCalls);
+        for (const auto mode : {fw::CommandMode::Off, fw::CommandMode::Signed}) {
+            config.message_commands = mode;
+            resetReason = 1;
+            const int shown = marks;
+            finishBootDisplay();
+            msgBox("TEST");
+            assert(millis() == woken && marks == shown);
+        }
     } else if (scenario == "traffic") {
         initBootDisplay(ESP_RST_DEEPSLEEP);
         finishBootDisplay();
@@ -498,6 +535,14 @@ int main(int argc, char **argv) {
     requestDisplayPage();
     serviceDisplay();
     assert(queued.size() == 1 && flushCalls == 10 && !showDisp);
+    assert(!marks);
+    config.message_commands = fw::CommandMode::Insecure;
+    const int before = flushCalls;
+    finishBootDisplay();
+    msgBox("TEST");
+    requestDisplayPage();
+    serviceDisplay();
+    assert(marks == flushCalls - before - 1); // The last clearing of the start does not go through flushDisplay().
 #endif
     assert(!leased && unauthorized == 0);
     printf("PASS %s\n", scenario.c_str());

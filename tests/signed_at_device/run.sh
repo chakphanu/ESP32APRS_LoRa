@@ -18,3 +18,4 @@ src=../../src/messaging
 "$tmp/test" modes
 "$tmp/test" insecure
 "$tmp/test" restarted
+"$tmp/test" warnings

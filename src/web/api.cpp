@@ -32,7 +32,7 @@ namespace {
 struct Shown
 {
     char host[sizeof(config.host_name)];
-    bool igate, digi, tracker, weather, gnss;
+    bool igate, digi, tracker, weather, gnss, insecure;
 };
 
 bool copyShown(Shown &out)
@@ -47,6 +47,7 @@ bool copyShown(Shown &out)
     out.tracker = config.trk_en;
     out.weather = config.wx_en;
     out.gnss = config.gnss_enable;
+    out.insecure = config.message_commands == CommandMode::Insecure;
     return true;
 }
 
@@ -96,6 +97,8 @@ bool describeSystem(JsonObject &json, const Shown &shown)
 
 bool describeState(JsonObject &json, const Shown &shown)
 {
+    // Every page warns while any station may command this device.
+    json.flag("commands_insecure", shown.insecure);
     json.flag("igate", shown.igate);
     json.flag("digi", shown.digi);
     json.flag("wx", shown.weather);

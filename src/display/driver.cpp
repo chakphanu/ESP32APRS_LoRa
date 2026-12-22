@@ -87,6 +87,7 @@ bool flushDisplay()
 {
     if (!initialized)
         return false;
+    drawWarningMark();
     fw::bus::I2cVendorLease lease(fw::board::displayDevice(SCREEN_ADDRESS), displayTimeoutMs);
     if (lease.wire() != &Wire)
         return false;

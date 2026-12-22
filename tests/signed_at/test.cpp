@@ -738,6 +738,11 @@ struct FakeBoard final : Board
         order += apply ? "a" : "";
         return radioWorks;
     }
+    std::vector<std::string> reported;
+    void ranPlain(const char *from, const char *command, const char *answer) override
+    {
+        reported.push_back(std::string(from) + " " + command + " " + answer);
+    }
     bool restartAfter(uint32_t ms) override
     {
         if (ms && !timerWorks)
@@ -1134,11 +1139,16 @@ static void testPlainSession()
         FakeBoard board;
         assert(board.ask("AT+DIGI_EN=1^AT+DIGI_EN?") == "2/2 OK^OK" && board.ram["DIGI_EN"] == "1" && board.flash == old);
         assert(board.ask("AT+SAVECONFIG") == "1/1 Configuration Saved" && board.flash["DIGI_EN"] == "1");
+        assert((board.reported == std::vector<std::string>{"N0CALL-7 AT+DIGI_EN=1 OK", "N0CALL-7 AT+DIGI_EN? OK", "N0CALL-7 AT+SAVECONFIG Configuration Saved"}));
+        board.batch(1, "AT+DIGI_EN=1");
+        assert(board.reported.size() == 3); // Only what nobody has signed.
         // The same list as for signed ones, and never a part of a message with something else in it.
         for (const char *bad : {"AT+HTTP_PASSWORD=x", "AT+WIFI_SSID=x", "AT+DIGI_MYCALL=x", "AT+AT_CMD_MSG=0", "AT+DIGI_EN=0^AT+HTTP_PASSWORD=x",
                                 "AT+RESET^AT", "AT+RF_FREQ=433.775^AT+SAVECONFIG", "AT+SAVECONFIG^AT+SAVECONFIG", "AT^", "AT+TRIAL=1^AT+RF_FREQ=433.775"})
             assert(board.ask(bad).find(" NOT ALLOWED") != std::string::npos && board.ram == board.flash && board.flash["DIGI_EN"] == "1");
         assert(board.ask(("AT+TRIAL=" HASH "^AT+RF_FREQ=1")).find("NOT ALLOWED") != std::string::npos && phase(board) == Phase::Idle);
+        assert(board.reported.size() == 3);
+        assert(board.ask("AT+RESET") == "1/1 RESTART" && board.reported.back() == "N0CALL-7 AT+RESET RESTART");
     }
     {
         // A trial. The number in the answer keeps it, and only while the new settings are in use.
@@ -1150,6 +1160,7 @@ static void testPlainSession()
         board.pass(20);
         assert(board.sent.back() == "CONFIRM WITH AT!7: 1/1 OK" && phase(board) == Phase::OnTrial && board.radio["RF_FREQ"] == "433.775");
         assert(board.flash == old && board.locked && !board.session->confirmable());
+        assert(board.reported == std::vector<std::string>{"N0CALL-7 AT+RF_FREQ=433.775 OK"});
         assert(board.session->status(board.now).source == Source::Plain && board.session->status(board.now).index == 7);
         assert(board.ask("AT!8") == "NOT CONFIRMED" && phase(board) == Phase::OnTrial);
         assert(board.confirm("#007!" + std::string(secretChars, '0')) == Taken::Dropped && phase(board) == Phase::OnTrial);

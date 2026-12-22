@@ -6,6 +6,7 @@ constexpr int SSD1306_SWITCHCAPVCC = 2;
 extern bool beginSuccess;
 extern int beginCalls, flushCalls, commandCalls, drawCalls, unauthorized;
 extern bool framebuffer;
+extern int marks;
 extern std::vector<std::string> printed;
 inline void draw() {
     assert(framebuffer && !leased);
@@ -22,6 +23,7 @@ struct MockOled {
     void clearDisplay() { draw(); }
     template<class... T> void drawYBitmap(T...) { draw(); }
     template<class... T> void fillRect(T...) { draw(); }
+    template<class... T> void drawBitmap(T...) { draw(); ++marks; }
     template<class... T> void drawRect(T...) { draw(); }
     template<class... T> void drawLine(T...) { draw(); }
     template<class... T> void drawRoundRect(T...) { draw(); }

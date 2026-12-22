@@ -126,6 +126,10 @@ The answer comes only once. If you miss it, send the command again as a new mess
 every 2 minutes; it ignores the others. It saves 3 times and restarts once, and after that it answers
 `NOT DONE, TRY AGAIN IN ... MIN`. Signed commands and the web page have no such limit.
 
+The device warns as long as this mode is on: a red bar on the web pages, `AT!` in the top right corner of the display
+(`!` on a very small one), the full text at start, and a line at the serial port every 10 minutes. The serial port also
+shows each command that ran, with its sender. The warnings end when you choose another mode.
+
 ## Other commands
 
 A command that cannot cut the connection runs at once and needs no confirmation. It is lost after a restart unless you
