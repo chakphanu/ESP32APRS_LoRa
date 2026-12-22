@@ -13,6 +13,12 @@
 #include <string>
 #include <vector>
 #include "parse_aprs.h"
+#ifdef __SANITIZE_ADDRESS__
+#include <sanitizer/asan_interface.h>
+#else
+#define ASAN_POISON_MEMORY_REGION(start, size) ((void)(start), (void)(size))
+#define ASAN_UNPOISON_MEMORY_REGION(start, size) ((void)(start), (void)(size))
+#endif
 
 namespace {
 
@@ -222,7 +228,12 @@ void parse(const std::string &raw)
     }
     const auto before = std::make_unique<pbuf_t>(*frame);
     ParseAPRS parser;
+    // The bytes after the terminator belong to an earlier, longer packet.
+    char *stale = frame->data + raw.size() + 1;
+    const size_t staleSize = reinterpret_cast<char *>(frame.get() + 1) - stale;
+    ASAN_POISON_MEMORY_REGION(stale, staleSize);
     const int result = parser.parse_aprs(frame.get());
+    ASAN_UNPOISON_MEMORY_REGION(stale, staleSize);
     report(*frame, *before, result);
 }
 

@@ -228,6 +228,24 @@ static int get_symbol_from_dstcall(pbuf_t *pb, char *sym_table, char *sym_code)
 	return 0;
 }
 
+// Step over one part of a sentence and stay at the end of a short one.
+static const char *skipField(const char *p, const char *end)
+{
+	while (p < end && *p != ',')
+		++p;
+	return p;
+}
+
+static const char *skipComma(const char *p, const char *end)
+{
+	return p < end && *p == ',' ? p + 1 : p;
+}
+
+static const char *skipLetter(const char *p, const char *end)
+{
+	return p < end && *p != ',' ? p + 1 : p;
+}
+
 /*
  *	Parse NMEA position packets.
  */
@@ -278,19 +296,13 @@ int parse_aprs_nmea(pbuf_t *pb, const char *body, const char *body_end)
 		*/
 
 		latp = body + 6; // over the keyword
-		while (latp < body_end && *latp != ',')
-			latp++; // scan over the timestamp
-		if (*latp == ',')
-			latp++; // .. and into latitude.
+		latp = skipField(latp, body_end); // scan over the timestamp
+		latp = skipComma(latp, body_end); // .. and into latitude.
 		lngp = latp;
-		while (lngp < body_end && *lngp != ',')
-			lngp++;
-		if (*lngp == ',')
-			lngp++;
-		if (*lngp != ',')
-			lngp++;
-		if (*lngp == ',')
-			lngp++;
+		lngp = skipField(lngp, body_end);
+		lngp = skipComma(lngp, body_end);
+		lngp = skipLetter(lngp, body_end);
+		lngp = skipComma(lngp, body_end);
 
 		/* latp, and lngp  point to start of latitude and longitude substrings
 		// respectively.
@@ -301,14 +313,10 @@ int parse_aprs_nmea(pbuf_t *pb, const char *body, const char *body_end)
 		/* $GPGLL,xxmm.dddd,<N|S>,yyymm.dddd,<E|W>,hhmmss.dd,S,M*hh<CR><LF>  */
 		latp = body + 6; // over the keyword
 		lngp = latp;
-		while (lngp < body_end && *lngp != ',') // over latitude
-			lngp++;
-		if (*lngp == ',')
-			lngp++; // and lat designator
-		if (*lngp != ',')
-			lngp++; // and lat designator
-		if (*lngp == ',')
-			lngp++;
+		lngp = skipField(lngp, body_end); // over latitude
+		lngp = skipComma(lngp, body_end); // and lat designator
+		lngp = skipLetter(lngp, body_end); // and lat designator
+		lngp = skipComma(lngp, body_end);
 		/* latp, and lngp  point to start of latitude and longitude substrings
 		// respectively
 		*/
@@ -327,28 +335,20 @@ int parse_aprs_nmea(pbuf_t *pb, const char *body, const char *body_end)
 		*/
 
 		latp = body + 6; // over the keyword
-		while (latp < body_end && *latp != ',')
-			latp++; // scan over the timestamp
-		if (*latp == ',')
-			latp++; // .. and into VALIDITY
+		latp = skipField(latp, body_end); // scan over the timestamp
+		latp = skipComma(latp, body_end); // .. and into VALIDITY
 		if (*latp != 'A' && *latp != 'V')
 			return 0; // INVALID !
-		if (*latp != ',')
-			latp++;
-		if (*latp == ',')
-			latp++;
+		latp = skipLetter(latp, body_end);
+		latp = skipComma(latp, body_end);
 
 		/* now it points to latitude substring */
 		lngp = latp;
-		while (lngp < body_end && *lngp != ',')
-			lngp++;
+		lngp = skipField(lngp, body_end);
 
-		if (*lngp == ',')
-			lngp++;
-		if (*lngp != ',')
-			lngp++;
-		if (*lngp == ',')
-			lngp++;
+		lngp = skipComma(lngp, body_end);
+		lngp = skipLetter(lngp, body_end);
+		lngp = skipComma(lngp, body_end);
 
 		/* latp, and lngp  point to start of latitude and longitude substrings
 		// respectively.
@@ -410,33 +410,21 @@ int parse_aprs_nmea(pbuf_t *pb, const char *body, const char *body_end)
 		if (*latp++ != ',')
 			return 0;
 		/* Scan over date+time info */
-		while (*latp != ',' && latp <= body_end)
-			++latp;
-		if (*latp == ',')
-			++latp;
-		while (*latp != ',' && latp <= body_end)
-			++latp;
-		if (*latp == ',')
-			++latp;
-		while (*latp != ',' && latp <= body_end)
-			++latp;
-		if (*latp == ',')
-			++latp;
-		while (*latp != ',' && latp <= body_end)
-			++latp;
-		if (*latp == ',')
-			++latp;
+		latp = skipField(latp, body_end);
+		latp = skipComma(latp, body_end);
+		latp = skipField(latp, body_end);
+		latp = skipComma(latp, body_end);
+		latp = skipField(latp, body_end);
+		latp = skipComma(latp, body_end);
+		latp = skipField(latp, body_end);
+		latp = skipComma(latp, body_end);
 		/* now it points to latitude substring */
 		lngp = latp;
-		while (lngp < body_end && *lngp != ',')
-			lngp++;
+		lngp = skipField(lngp, body_end);
 
-		if (*lngp == ',')
-			lngp++;
-		if (*lngp != ',')
-			lngp++;
-		if (*lngp == ',')
-			lngp++;
+		lngp = skipComma(lngp, body_end);
+		lngp = skipLetter(lngp, body_end);
+		lngp = skipComma(lngp, body_end);
 
 			/* latp, and lngp  point to start of latitude and longitude substrings
 			// respectively.
