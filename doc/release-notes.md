@@ -10,6 +10,8 @@ The pages have the same tabs, names and order as before, in softer colors, with 
 a layout for phones. [web-ui-map.md](web-ui-map.md) says where each old field is now. The browser
 keeps the pages, so they open faster, and they no longer ask for the login to look at the dashboard.
 
+- The button TH/EN beside Theme shows explanations, warnings and errors in Thai. The names of
+  settings, pages and buttons stay English. The first choice is the language of the browser.
 - A field with a wrong value is marked and explained, and nothing of that section is saved.
 - The addresses of the old pages lead to the new ones. `/delete`, `/format`, `/ota_url` and
   `/check_version` are gone; scripts use `POST /api/v1/files` and `/api/v1/device/update`,

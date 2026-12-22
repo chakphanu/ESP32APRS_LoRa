@@ -16,6 +16,7 @@ back what is stored. A field that the device refuses is marked and explained.
 | All | TX Channel, Location and similar groups of switches stand in one row | Shorter, and they belong together |
 | All | A line at the bottom says when the device does not answer | The values on the page may be old then |
 | All | LOG OUT opens the login window of the browser. Cancel it to stay logged out | Only this makes the browser forget the login |
+| All | TH/EN beside Theme: explanations, warnings and errors in Thai. The names stay English | The names are those of the manuals and of other users |
 | All | A question before a page with unsaved changes is left | One tab too early lost the entries |
 | MOD, WiFi | A line below Enable names what uses the port, bus or network although it is off | GNSS, the modem, the display and the start with power do not ask this switch |
 | DashBoard | On a phone LAST HEARD has five columns; the rest opens with the call sign | More does not fit |

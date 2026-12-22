@@ -42,6 +42,29 @@ assert all(len(code + words) < 256 - len('{"error":"","code":""}') for code, wor
 assert [name for name, source in device.items() if '\\"error\\"' in source] == ["login.cpp"]
 assert len(re.findall(r"\bProblem\{\"|\bsendProblem\(request, \d+, \{", "\n".join(device.values()))) <= len(named)
 
+# The Thai explanations have every key of the English ones and every code of the device, and
+# no other. The places for values and the numbers are the same.
+def explanations(source):
+    found, table = {}, ""
+    for line in source.splitlines():
+        if start := re.match(r"  (\w+): \{$", line):
+            table = start[1] + "."
+        elif line == "  },":
+            table = ""
+        elif not line.lstrip().startswith("//"):
+            found |= {table + key: words for key, words in re.findall(r'(?:\b|")([\w-]+)"?: "((?:[^"\\]|\\.)*)"', line)}
+    return found
+english = explanations(helps)
+thai = explanations((web / "help.th.js").read_text(encoding="utf-8"))
+wanted = {"problems." + code: words for code, words in problems.items()} | {"problems.login_wait": "{seconds}"} | english
+wanted["problems.update_failed"] = "{error}"
+assert set(thai) == set(wanted), "help.th.js misses %s, left over are %s" % (sorted(set(wanted) - set(thai)), sorted(set(thai) - set(wanted)))
+for key, words in thai.items():
+    assert re.search("[\u0e01-\u0e2e]", words), (key, "is not in Thai")
+    assert sorted(re.findall(r"\{\w+\}", words)) == sorted(re.findall(r"\{\w+\}", wanted[key])), (key, "has other places")
+    numbers = set(re.findall(r"\d+(?:\.\d+)?", wanted[key])) - set(re.findall(r"\d+(?:\.\d+)?", words))
+    assert not numbers, (key, "lost the numbers", numbers)
+
 # A sentence with places for values gets them.
 for key in re.findall(r'\b(\w+): "[^"]*\{\w+\}', plain):
     uses = re.findall(r"(.{7})\bhelp\." + key + r"\b", code)
