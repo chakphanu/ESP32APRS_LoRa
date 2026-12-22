@@ -293,7 +293,7 @@ page shows them with the packets sent, on the card INET2RF.
 
 A connection to APRS-IS that broke without a word could stay "connected" for good. Now it is closed after two minutes
 without a line from the server, and the device connects again. With a server that never sends its regular comment
-line this takes 30 minutes. A server that takes no more data loses the connection after 1.5 seconds. Before, it could
+line this takes 30 minutes. A server that takes no more data loses the connection after about 10 seconds; until then nothing waits for it. Before, it could
 hold up the reception and the sending of packets for ten seconds.
 
 A packet heard on RF while there is no login waits for it, 25 seconds at most, and the waiting packets take no more

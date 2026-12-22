@@ -8,8 +8,27 @@
 
 namespace fw::network {
 
+// lwIP calls a socket writable when more than two segments fit into its send buffer and
+// fewer than eight writes wait for their ACK. A line then goes in at once, while
+// NetworkClient::write() alone would try for ten seconds.
+static bool hasRoom(int socket)
+{
+    if (socket < 0)
+        return false;
+    fd_set set;
+    FD_ZERO(&set);
+    FD_SET(socket, &set);
+    timeval wait{0, 0};
+    return select(socket + 1, nullptr, &set, nullptr, &wait) > 0;
+}
+
+// A mobile link that stalls for a moment is full too, so only a long time without room
+// tells that the server takes nothing any more.
+static constexpr uint32_t fullLimitMs = 10000;
+
 void AprsIsLink::close(AprsIsState why)
 {
+    full = false;
     active = Event::None;
     reason = why;
     socket.stop();
@@ -65,6 +84,16 @@ AprsIsLink::Event AprsIsLink::service()
     }
 
     const uint32_t now = millis();
+    if (full)
+    {
+        if (hasRoom(socket.fd()))
+            full = false;
+        else if (now - fullSince >= fullLimitMs)
+        {
+            close(AprsIsState::Lost);
+            return Event::None;
+        }
+    }
     // At most one wire line per tick. Never block waiting for a newline.
     int available = socket.available();
     for (int i = 0; i < available && i < 512; ++i)
@@ -150,23 +179,11 @@ AprsIsLink::Event AprsIsLink::poll(char (&raw)[300])
     return event;
 }
 
-// lwIP calls a socket writable when more than two segments fit into its send buffer. A line
-// then goes in at once. NetworkClient::write() alone would try for ten seconds.
-static bool hasRoom(int socket)
-{
-    constexpr long waitMs = 1500;
-    if (socket < 0)
-        return false;
-    fd_set set;
-    FD_ZERO(&set);
-    FD_SET(socket, &set);
-    timeval wait{waitMs / 1000, waitMs % 1000 * 1000};
-    return select(socket + 1, nullptr, &set, nullptr, &wait) > 0;
-}
-
 // The age limit of a packet ends here: TCP repeats a line until it is acknowledged, and the
 // socket does not say how long one has waited. A line written before the link goes silent can
 // thus arrive as late as the silence lasts, up to the two minutes after which it is closed.
+// While the send buffer is full nothing is written and nothing waits here: the caller keeps
+// the line or counts it as dropped, and poll() ends a link that stays full.
 bool AprsIsLink::writeLine(const char *data, size_t len)
 {
     if (!len || len > 510 || memchr(data, '\r', len) || memchr(data, '\n', len) ||
@@ -177,10 +194,19 @@ bool AprsIsLink::writeLine(const char *data, size_t len)
     {
         memcpy(wire, data, len);
         memcpy(wire + len, "\r\n", 2);
-        // One write: after the first of two the socket may not be writable any more.
-        sent = hasRoom(socket.fd()) && socket.write((const uint8_t *)wire, len + 2) == len + 2;
-        if (!sent)
-            stop();
+        if (hasRoom(socket.fd()))
+        {
+            full = false;
+            // One write: after the first of two the socket may not be writable any more.
+            sent = socket.write((const uint8_t *)wire, len + 2) == len + 2;
+            if (!sent)
+                stop();
+        }
+        else if (!full)
+        {
+            full = true;
+            fullSince = millis();
+        }
     }
     xSemaphoreGive(mutex);
     return sent;

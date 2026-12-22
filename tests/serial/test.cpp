@@ -90,6 +90,8 @@ unsigned timeoutCalls;
 bool settingsAvailable = true;
 unsigned settingsReads;
 unsigned snapshotReads;
+bool uplinkActive = true;
+unsigned refusedLines;
 
 MockSerial *portFor(int channel)
 {
@@ -148,6 +150,8 @@ void run(int mode, int channel, const std::vector<Step> &input,
     onLineEnd = nullptr;
     assert(!settingsHeld);
     status.rf2inet = 7;
+    status.dropCount = 3;
+    refusedLines = 0;
     nmea_idx = 123;
     try
     {
@@ -161,6 +165,8 @@ void run(int mode, int channel, const std::vector<Step> &input,
     assert(nmea_idx == 123);
     assert(timeoutCalls == 1);
     assert(status.rf2inet == 7 + sent);
+    // A line that a working link did not take is counted, one without a link is not.
+    assert(status.dropCount == 3 + (uplinkActive ? refusedLines : 0));
     if (events != expected)
     {
         std::fprintf(stderr, "mode %d channel %d mismatch\n", mode, channel);
@@ -232,8 +238,11 @@ int pkgListUpdate(fw::aprs::HistoryWorkspace &, const char *call, const char *ra
 bool aprsWriteLine(const char *text)
 {
     events.push_back("write:" + std::string(text));
+    refusedLines += !(*steps)[iteration - 1].writeResult;
     return (*steps)[iteration - 1].writeResult;
 }
+
+bool aprsUplinkActive() { return uplinkActive; }
 
 // Keep the explicit-length overload distinguishable from the C-string API.
 bool aprsWriteLine(const char *data, size_t len)
@@ -883,6 +892,12 @@ int main()
             {"history:TN0XYZ:" + std::to_string(FILTER_TELEMETRY) +
                  ":TN0XYZ>APRS:T#001,1,2,3,4,5,00000000",
              "write:TN0XYZ>APRS:T#001,1,2,3,4,5,00000000"}, 1);
+
+        uplinkActive = false;
+        run(2, channel, {{"TN0XYZ>APRS:T#001,1,2,3,4,5,00000000\r"}},
+            {"history:TN0XYZ:" + std::to_string(FILTER_TELEMETRY) +
+                 ":TN0XYZ>APRS:T#001,1,2,3,4,5,00000000"}, 0);
+        uplinkActive = true;
 
         const std::string frame("\xc0\0\xdb\xdc\xc0", 5);
         run(1, channel, {{frame}}, {}, 0);

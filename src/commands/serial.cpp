@@ -30,8 +30,9 @@ static void acceptExternalTncPacket(const char *call, const char *line, size_t l
     // Only taskSerial calls this function.
     static fw::aprs::HistoryWorkspace history;
     pkgListUpdate(history, call, line, type, 1);
-    if (config.rf2inet && aprsWriteLine(line))
-        status.rf2inet++;
+    // A full send buffer refuses the line, and nothing here keeps it for later.
+    if (config.rf2inet && aprsUplinkActive())
+        ++(aprsWriteLine(line) ? status.rf2inet : status.dropCount);
 }
 
 enum class PowerQueryRoute { Drop, LegacyAt, Local };

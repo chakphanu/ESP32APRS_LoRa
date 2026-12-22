@@ -25,6 +25,8 @@ class AprsIsLink
     char host[sizeof(config.igate_host)] = {};
     char filter[sizeof(config.igate_filter)] = {};
     char wire[512]; // The line on its way out with its CRLF, under the mutex.
+    bool full = false; // The send buffer had no room at fullSince and was not seen with room since.
+    uint32_t fullSince = 0;
     StaticSemaphore_t storage;
     const SemaphoreHandle_t mutex = xSemaphoreCreateMutexStatic(&storage);
 

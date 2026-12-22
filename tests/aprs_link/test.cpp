@@ -183,8 +183,8 @@ static void checkSilence()
     puts("A silent connection ends, and one with lines to read does not");
 }
 
-// A server that takes nothing any more holds the writer up for a moment only, once. No part
-// of the line is on the way, so it can go whole over the next connection.
+// A full send buffer holds nobody up and keeps the link: lwIP calls it full also while a
+// few lines wait for their ACK. Only a buffer that stays full ends the connection.
 static void checkFullBuffer(int fullPipe)
 {
     using Event = AprsIsSession::Event;
@@ -198,17 +198,51 @@ static void checkFullBuffer(int fullPipe)
     assert(link.poll(raw) == Event::Verified && link.writeLine("line"));
     output.clear();
     const int writable = socketFd;
+    const auto refused = [&] {
+        const auto start = Clock::now();
+        assert(!link.writeLine("line") && output.empty());
+        assert(Clock::now() - start < std::chrono::milliseconds(100));
+        assert(online && link.connected());
+    };
+    const auto pass = [&](uint32_t ms) {
+        now += ms;
+        link.poll(raw);
+    };
+    // A stall that ends in time costs nothing, and the next one counts from its own start.
+    for (int stall = 0; stall < 2; ++stall)
+    {
+        socketFd = fullPipe;
+        refused();
+        pass(9999);
+        assert(online && link.connected());
+        refused();
+        socketFd = writable;
+        pass(1);
+        assert(link.writeLine("line") && output == "line\r\n");
+        output.clear();
+        now += 20000;
+    }
+    // Room that only poll() saw ends the stall too.
     socketFd = fullPipe;
-    auto start = Clock::now();
-    assert(!link.writeLine("line") && output.empty() && !link.connected());
-    const auto waited = Clock::now() - start;
-    assert(waited >= std::chrono::milliseconds(1400) && waited < std::chrono::milliseconds(2000));
-    start = Clock::now();
-    assert(!link.writeLine("line") && Clock::now() - start < std::chrono::milliseconds(100));
+    refused();
     socketFd = writable;
+    pass(1);
+    socketFd = fullPipe;
+    pass(10000);
+    assert(online);
+    refused();
+    pass(9999);
+    assert(online && link.connected());
+    pass(1);
+    assert(!online && !link.connected() && link.state() == AprsIsState::Lost);
+    // The next connection starts with no stall.
+    socketFd = writable;
+    pass(5000);
+    input = "# aprsc 2.1\r\n";
     link.poll(raw);
-    assert(!online);
-    puts("A full send buffer ends the connection after 1.5 seconds");
+    input = "# logresp HS5TQA-10 verified, server T2TEST\r\n";
+    assert(link.poll(raw) == Event::Verified && link.writeLine("line"));
+    puts("A full send buffer ends the connection after 10 seconds, and not before");
 }
 
 int main()
