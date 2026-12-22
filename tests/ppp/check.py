@@ -37,7 +37,7 @@ def check_build(folder, expected):
     # Inspect the compiler dependencies and the linked application instead.
     if not (folder / "firmware.elf").is_file():
         raise SystemExit(f"Build {folder.name} first (missing firmware.elf in {folder})")
-    for unit in ("aprs/telemetry", "network/wifi", "network/ppp", "web/webservice"):
+    for unit in ("aprs/telemetry", "network/wifi", "network/ppp", "web/api"):
         dep = (folder / "src" / f"{unit}.cpp.d").read_text().replace("\\", "/")
         if expected:
             if f"{expected}/src/PPP.h" not in dep:
