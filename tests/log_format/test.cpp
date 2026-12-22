@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include "log_format.h"
+#include "log_ring.h"
 #include "main.h"
 #include <cfloat>
 #include <functional>
@@ -8,6 +9,9 @@
 using namespace fw::storage;
 using fw::position::PositionData;
 using fw::sensor::Readings;
+
+static_assert(logHeaderCapacity <= logHeaderLimit(LogKind::Weather) && logRowCapacity <= logLineCapacity,
+              "The ring must accept every line the formatter can produce");
 
 namespace {
 
@@ -102,7 +106,7 @@ void telemetryHeaders()
     for (int i = 0; i < 5; ++i)
         expected += ",PPPPPPPPPP(UUUUUUUU)";
     assert(format(write) == expected + "\r\n");
-    assert(expected.size() + 3 <= logHeaderCapacity);
+    assert(expected.size() + 3 <= logHeaderLimit(LogKind::Tracker));
 }
 
 void numbers()
