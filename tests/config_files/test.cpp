@@ -16,6 +16,8 @@ static fw::settings::SaveSlot<int> slot;
 namespace fw::settings {
 bool pauseIfIdle() { return slot.pauseIfIdle(); }
 bool resume() { return slot.resume(); }
+static bool locked = false;
+bool savesLocked() { return locked; }
 }
 
 #include "config_files.h"
@@ -261,6 +263,38 @@ static void busyDeleteAndFormat()
     assert(slot.resume());
 }
 
+// The old settings must stay in flash during a trial of new ones.
+static void trialRunning()
+{
+    reset();
+    fw::settings::locked = true;
+    AsyncWebServerRequest request, storage, format, upload;
+    request.arguments = {{"FILE", "default.cfg"}};
+    handle_delete(&request);
+    storage.arguments = {{"delete", ""}, {"FILE", "last.cfg"}};
+    storageDelete(&storage);
+    format.arguments = {{"commit", "FORMAT"}};
+    handle_format(&format);
+    chunk(upload, "default.cfg", 0, newValue, true);
+    async_server.complete(&upload);
+    for (const auto *refused : {&request, &storage, &format, &upload})
+        assert(refused->responses == std::vector<int>{409} && refused->responseText.find("trial") != std::string::npos);
+    oldFilesIntact();
+    assert(slot.pauseIfIdle() && slot.resume());
+
+    // Other files are free, and so is everything after the trial.
+    AsyncWebServerRequest other, later;
+    chunk(other, "note.txt", 0, newValue, true);
+    reply(other, 200);
+    AsyncWebServerRequest otherDelete;
+    otherDelete.arguments = {{"FILE", "note.txt"}};
+    handle_delete(&otherDelete);
+    assert(otherDelete.responses == std::vector<int>{200} && !LITTLEFS.exists("/note.txt"));
+    fw::settings::locked = false;
+    chunk(later, "default.cfg", 0, newValue, true);
+    reply(later, 200);
+}
+
 static void ordinaryUpload()
 {
     reset();
@@ -397,7 +431,7 @@ int main(int argc, char **argv)
         {"failure", failedImport}, {"delete_format", busyDeleteAndFormat},
         {"ordinary", ordinaryUpload}, {"ordinary_failure", ordinaryFailure},
         {"reserved", reservedStagingFiles}, {"invalid_names", invalidFileNames},
-        {"refused", refusedUpload},
+        {"refused", refusedUpload}, {"trial", trialRunning},
 #ifdef SDCARD
         {"sd", sdDeletion},
 #endif

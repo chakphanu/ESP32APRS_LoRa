@@ -89,6 +89,8 @@ bool resume();
 // does a pause for a restart or for sleep.
 bool lockIfSaved();
 void unlockSaves();
+// Tells whether saves are refused. While a Pause holds, this cannot begin.
+bool savesLocked();
 // Save the live settings and unlock. They stay locked if that fails.
 bool saveAndUnlock();
 

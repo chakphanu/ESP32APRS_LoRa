@@ -31,7 +31,7 @@ Slot *slot = nullptr;
 // Written only under dataMutex. Every target loads 32 bits without a lock.
 std::atomic<uint32_t> editGeneration{0};
 
-std::atomic<bool> savesLocked{false};
+std::atomic<bool> locked{false};
 // Tells whether the live settings are the ones that a restart loads. Bytes that
 // no field uses count too, so it can only err to the safe side. Used under
 // dataMutex.
@@ -155,7 +155,7 @@ bool Edit::save()
     if (!locked_)
         return false;
 
-    const Slot::Ticket ticket = slot && !savesLocked ? slot->submit(config) : 0;
+    const Slot::Ticket ticket = slot && !locked ? slot->submit(config) : 0;
     if (!ticket)
     {
         unlock();
@@ -297,21 +297,26 @@ bool lockIfSaved()
     slot->resume();
     if (markOf(config) != savedMark)
         return false;
-    savesLocked = true;
+    locked = true;
     return true;
+}
+
+bool savesLocked()
+{
+    return locked;
 }
 
 void unlockSaves()
 {
-    savesLocked = false;
+    locked = false;
 }
 
 bool saveAndUnlock()
 {
-    savesLocked = false;
+    locked = false;
     if (save())
         return true;
-    savesLocked = true;
+    locked = true;
     return false;
 }
 

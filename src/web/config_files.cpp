@@ -22,7 +22,7 @@ constexpr char uploadStageFile[] = "/cfg-upload.tmp";
 // all run in the AsyncTCP service task. Only that task accesses this owner.
 AsyncWebServerRequest *configUploadOwner = nullptr;
 
-enum class UploadStatus { Idle, Receiving, Ready, Done, Busy, Failed, Reserved };
+enum class UploadStatus { Idle, Receiving, Ready, Done, Busy, OnTrial, Failed, Reserved };
 struct UploadState
 {
     const char *target = nullptr;
@@ -91,6 +91,8 @@ void publishUpload(AsyncWebServerRequest *request, UploadState &state)
         const settings::Pause pause;
         if (!pause)
             state.status = UploadStatus::Busy;
+        else if (settings::savesLocked())
+            state.status = UploadStatus::OnTrial;
         else if (LITTLEFS.rename(uploadStageFile, state.target))
         {
             state.status = UploadStatus::Done;
@@ -117,6 +119,8 @@ FileResult removeStorageFile(const String &name)
     const settings::Pause pause;
     if (!pause)
         return FileResult::Busy;
+    if (settings::savesLocked())
+        return FileResult::OnTrial;
     return LITTLEFS.remove(path) ? FileResult::Ok : FileResult::Failed;
 }
 
@@ -127,7 +131,20 @@ FileResult formatStorage()
     const settings::Pause pause;
     if (!pause)
         return FileResult::Busy;
+    if (settings::savesLocked())
+        return FileResult::OnTrial;
     return LITTLEFS.format() ? FileResult::Ok : FileResult::Failed;
+}
+
+bool answerRefused(AsyncWebServerRequest *request, FileResult result)
+{
+    if (result == FileResult::Busy)
+        request->send(503, "text/plain", "Configuration busy, please retry");
+    else if (result == FileResult::OnTrial)
+        request->send(409, "text/plain", "New settings are on trial. Confirm them, or restart the device to get the old ones back");
+    else
+        return false;
+    return true;
 }
 
 void handleUpload(AsyncWebServerRequest *request, const String &filename,
@@ -147,7 +164,7 @@ void handleUpload(AsyncWebServerRequest *request, const String &filename,
         request->onDisconnect([request] { cleanupUpload(request); });
     }
 
-    if (state->status == UploadStatus::Busy || state->status == UploadStatus::Failed ||
+    if (state->status == UploadStatus::Busy || state->status == UploadStatus::OnTrial || state->status == UploadStatus::Failed ||
         state->status == UploadStatus::Reserved)
         return;
     if (!validFileName(filename))
@@ -210,7 +227,9 @@ void finishUpload(AsyncWebServerRequest *request)
     if (state && state->status == UploadStatus::Done)
         request->send(200, "text/plain", "File uploaded successfully!");
     else if (state && state->status == UploadStatus::Busy)
-        request->send(503, "text/plain", "Configuration busy, please retry");
+        answerRefused(request, FileResult::Busy);
+    else if (state && state->status == UploadStatus::OnTrial)
+        answerRefused(request, FileResult::OnTrial);
     else if (state && state->status == UploadStatus::Reserved)
         request->send(409, "text/plain", "File reserved for configuration staging");
     else

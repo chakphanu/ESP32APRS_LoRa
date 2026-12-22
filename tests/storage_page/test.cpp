@@ -44,7 +44,8 @@ struct {
 Configuration config{};
 void fw::power::noteStandbyActivity() {}
 namespace fw::web {
-enum class FileResult { Ok, Busy, Failed };
+enum class FileResult { Ok, Busy, OnTrial, Failed };
+bool answerRefused(AsyncWebServerRequest *, FileResult) { return false; }
 FileResult removeStorageFile(const String &) { return FileResult::Ok; }
 }
 

@@ -1591,11 +1591,8 @@ void handle_storage(AsyncWebServerRequest *request)
 					console->println("Deleting file: " + path);
 #endif
 				const auto result = fw::web::removeStorageFile(path);
-				if (result == fw::web::FileResult::Busy)
-				{
-					request->send(503, "text/plain", "Configuration busy, please retry");
+				if (fw::web::answerRefused(request, result))
 					return;
-				}
 				if (result == fw::web::FileResult::Ok)
 				{
 					// html = "File deleted";
@@ -2024,11 +2021,8 @@ void handle_delete(AsyncWebServerRequest *request)
 					console->println("Deleting file: " + path);
 #endif
 				const auto result = fw::web::removeStorageFile(path);
-				if (result == fw::web::FileResult::Busy)
-				{
-					request->send(503, "text/plain", "Configuration busy, please retry");
+				if (fw::web::answerRefused(request, result))
 					return;
-				}
 				if (result == fw::web::FileResult::Ok)
 				{
 					html = "File deleted";
@@ -2068,11 +2062,8 @@ void handle_format(AsyncWebServerRequest *request)
 				if (request->arg(i) == "FORMAT")
 				{
 					const auto result = fw::web::formatStorage();
-					if (result == fw::web::FileResult::Busy)
-					{
-						request->send(503, "text/plain", "Configuration busy, please retry");
+					if (fw::web::answerRefused(request, result))
 						return;
-					}
 					if (result == fw::web::FileResult::Ok)
 						html = "OK";
 					break;

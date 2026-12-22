@@ -565,7 +565,12 @@ static void testLockedSaves()
         assert(edit.save());
     }
     unsigned before = writes;
-    assert(lockIfSaved());
+    assert(!savesLocked());
+    {
+        const Pause pause; // As for a delete of the saved file.
+        assert(pause && !lockIfSaved() && !savesLocked());
+    }
+    assert(lockIfSaved() && savesLocked());
     assert(!save() && writes == before);
     // An edit works, stays out of flash, and is kept by saveAndUnlock().
     {
@@ -578,7 +583,7 @@ static void testLockedSaves()
     assert(!saveAndUnlock() && writes == before + 1);
     assert(!save() && writes == before + 1);
     setWrite(202, true);
-    assert(saveAndUnlock() && writes == before + 2);
+    assert(savesLocked() && saveAndUnlock() && !savesLocked() && writes == before + 2);
     assert(save() && lockIfSaved());
     unlockSaves();
     assert(save());
