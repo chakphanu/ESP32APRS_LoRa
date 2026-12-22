@@ -237,8 +237,20 @@ void testLive(bool reported)
     assert(!known(live, 5) && !known(live, 25) && !known(live, 20));
     assert(known(live, 2) == reported && (!reported || live.values[2] == 20));
 
+    // Late by more than the retry of the sensor: the report still sends it.
+    const auto rowOf = [&](unsigned field) { return config.wx_sensor_ch[field] - 1u; };
+    for (auto &sensor : config.sensor)
+        sensor.samplerate = 10;
+    for (auto &row : published.value.rows)
+        row.sampledMs = millis() - 40000;
+    published.value.rows[rowOf(3)].sampledMs = millis() - 40001;
+    assert(fw::wx::captureLive(live) && live.old == 1u << 3 && known(live, 3));
+    config.sensor[rowOf(3)].samplerate = 11;
+    assert(fw::wx::captureLive(live) && !live.old);
+    config.sensor[rowOf(3)].samplerate = 10;
+
     published.value.rows[3].sample = NAN;
-    assert(fw::wx::captureLive(live) && !known(live, 3) && known(live, 0));
+    assert(fw::wx::captureLive(live) && !known(live, 3) && known(live, 0) && !live.old);
     for (const auto status : {ReadStatus::Empty, ReadStatus::Busy, ReadStatus::ConfigChanged})
     {
         nextStatus = status;

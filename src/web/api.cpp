@@ -131,7 +131,8 @@ bool describeRadio(JsonObject &json, const Shown &)
     return true;
 }
 
-// A bound field without a value is null. A field without a sensor is absent.
+// A bound field without a value is null. A field without a sensor is absent. The
+// list names the values that are older than they should be.
 bool describeWeather(JsonObject &json, const Shown &shown)
 {
     wx::Live live;
@@ -144,6 +145,11 @@ bool describeWeather(JsonObject &json, const Shown &shown)
             const bool known = live.valid & (uint32_t{1} << i);
             json.real(settings::weatherSourcesGroup.fields[i].key, known ? live.values[i] : NAN);
         }
+    json.beginList("old");
+    for (unsigned i = 0; i < wx::fieldCount; ++i)
+        if (live.old & (uint32_t{1} << i))
+            json.item(settings::weatherSourcesGroup.fields[i].key);
+    json.endList();
     return true;
 }
 
@@ -172,6 +178,7 @@ bool describeSensors(JsonObject &json, const Shown &)
         json.real("value", known, row.sample);
         json.real("average", monitor.averageValid(i), row.average);
         json.real("age", known, (now - row.sampledMs) / 1000, 0);
+        json.flag("old", monitor.sampleOld(i, now));
         json.endItem();
     }
     json.endList();
@@ -190,7 +197,7 @@ constexpr Route routes[] = {
     {"/api/v1/state", 384, describeState},
     {"/api/v1/gnss", 384, describeGnss},
     {"/api/v1/radio", 384, describeRadio},
-    {"/api/v1/weather", 1024, describeWeather},
+    {"/api/v1/weather", 1536, describeWeather},
     {"/api/v1/sensors", 3072, describeSensors},
 };
 

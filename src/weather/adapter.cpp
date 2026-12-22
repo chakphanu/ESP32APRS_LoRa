@@ -171,12 +171,15 @@ bool captureLive(Live &out)
 {
     out = {};
     FieldPlan plan;
+    uint16_t sampleSeconds[SENSOR_NUMBER];
     {
         const fw::settings::Read read;
         if (!read && fw::settings::editsAvailable())
             return false;
         readBindings(plan.fields);
         plan.inputsVersion = fw::sensor::requestedInputsVersion();
+        for (unsigned row = 0; row < SENSOR_NUMBER; ++row)
+            sampleSeconds[row] = config.sensor[row].samplerate;
     }
     for (size_t i = 0; i < fieldCount; ++i)
         if (plan.fields.fields[i].channel)
@@ -190,9 +193,17 @@ bool captureLive(Live &out)
     portEXIT_CRITICAL(&publishedMux);
     WeatherData view;
     project(view, last, plan.fields, input, Report::Live);
+    const uint32_t now = millis();
     for (size_t i = 0; i < fieldCount; ++i)
-        if (fieldValue(view, uint32_t{1} << i, out.values[i]) && std::isfinite(out.values[i]))
-            out.valid |= uint32_t{1} << i;
+    {
+        if (!fieldValue(view, uint32_t{1} << i, out.values[i]) || !std::isfinite(out.values[i]))
+            continue;
+        out.valid |= uint32_t{1} << i;
+        // A value is visible only with a sensor that exists.
+        const unsigned row = plan.fields.fields[i].channel - 1u;
+        if (fw::sensor::sampleOverdue(now - input.value.rows[row].sampledMs, sampleSeconds[row]))
+            out.old |= uint32_t{1} << i;
+    }
     return true;
 }
 

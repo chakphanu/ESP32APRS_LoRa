@@ -14,13 +14,13 @@ const usual = [null, ["Co2", "ppm"], ["CH2O", dust], ["TVOC", dust], ["PM2.5", d
 const addresses = { 16: 90, 17: 90, 23: 1, 24: 1000, 25: 1000 };
 
 const reading = (value, unit) => (value === null ? text.unknown : value.toFixed(2) + " " + unit);
-const ago = (s) => (s === null ? text.unknown : s < 120 ? s + " s" : Math.round(s / 60) + " min");
+const ago = ({ age: s, old }) => (s === null ? text.unknown : (s < 120 ? s + " s" : Math.round(s / 60) + " min") + (old ? ", " + text.old : ""));
 
 export default async function sensors(page) {
   const rows = h("tbody"), none = h("p", { className: "dim", hidden: true }, text.noSensors);
   const table = h("table", null, h("thead", null, h("tr", null,
     [text.oneSensor, text.now, text.averageColumn, text.age].map((name) => h("th", null, name)))), rows);
-  page.append(card(text.sensorsNow, table, none));
+  page.append(card(text.sensorsNow, table, none, h("p", { className: "dim" }, text.oldHelp)));
   const first = await get("sensors");
   const onEdit = (key, now) => {
     if (key === "type" && usual[now]) return { name: usual[now][0], unit: usual[now][1] };
@@ -32,8 +32,8 @@ export default async function sensors(page) {
 
   poll(page, "sensors", 5, (now) => {
     const title = (sensor, i) => i + 1 + " " + sensor.name;
-    const shown = now.sensors.map((sensor, i) => sensor.enabled && h("tr", null,
-      [title(sensor, i), reading(sensor.value, sensor.unit), reading(sensor.average, sensor.unit), ago(sensor.age)]
+    const shown = now.sensors.map((sensor, i) => sensor.enabled && h("tr", { className: sensor.old ? "old" : "" },
+      [title(sensor, i), reading(sensor.value, sensor.unit), reading(sensor.average, sensor.unit), ago(sensor)]
         .map((words) => h("td", null, words)))).filter(Boolean);
     rows.replaceChildren(...shown);
     table.hidden = !(none.hidden = shown.length > 0);

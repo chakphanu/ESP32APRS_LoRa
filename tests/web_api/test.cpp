@@ -149,16 +149,18 @@ static void testRadio()
 
 static void testWeather()
 {
-    assert(get("/api/v1/weather") == "{\"enabled\":false}");
+    assert(get("/api/v1/weather") == "{\"enabled\":false,\"old\":[]}");
     live.bound = 1u << 3 | 1u << 4 | 1u << 8;
     live.valid = 1u << 3 | 1u << 4 | 1u << 9;
     live.values[3] = -2.25F;
     live.values[8] = live.values[9] = 5; // not valid, and not bound
-    assert(get("/api/v1/weather") == "{\"enabled\":false,\"temperature\":-2.25,\"rain\":0,\"pressure\":null}");
+    assert(get("/api/v1/weather") == "{\"enabled\":false,\"temperature\":-2.25,\"rain\":0,\"pressure\":null,\"old\":[]}");
+    live.old = 1u << 3 | 1u << 4;
+    assert(has(get("/api/v1/weather"), ",\"old\":[\"temperature\",\"rain\"]}"));
     liveBusy = true;
     get("/api/v1/weather", 503);
     liveBusy = false;
-    live.bound = live.valid = (1u << fw::wx::fieldCount) - 1;
+    live.bound = live.valid = live.old = (1u << fw::wx::fieldCount) - 1;
     for (float &value : live.values)
         value = -1.17549435e-38F;
     get("/api/v1/weather"); // the longest answer
@@ -171,20 +173,21 @@ static void testSensors()
     config.sensor[0].enable = config.sensor[1].enable = config.sensor[2].enable = true;
     readings.value.visible = 0x0b;  // row 3 has a reading and is off
     readings.value.averaged = 0x02;
-    readings.value.rows[0] = {0, 9, 2000, 0, 1, 1};
+    config.sensor[0].samplerate = 10;
+    readings.value.rows[0] = {0, 9, 5000u - 40001u, 0, 1, 1}; // the clock wrapped in between
     readings.value.rows[1] = {101325.125, 101300.5, 4999, 0, 1, 1};
     readings.value.rows[3] = {77, 77, 1, 1, 1, 1};
     const std::string text = get("/api/v1/sensors");
-    assert(has(text, "{\"bme_address\":118,\"sensors\":[{\"enabled\":true,\"name\":\"Temp <b>\",\"unit\":\"C\",\"value\":0,\"average\":null,\"age\":3},"
-                     "{\"enabled\":true,\"name\":\"\",\"unit\":\"\",\"value\":101325.125,\"average\":101300.5,\"age\":0},"
-                     "{\"enabled\":true,\"name\":\"\",\"unit\":\"\",\"value\":null,\"average\":null,\"age\":null},"
+    assert(has(text, "{\"bme_address\":118,\"sensors\":[{\"enabled\":true,\"name\":\"Temp <b>\",\"unit\":\"C\",\"value\":0,\"average\":null,\"age\":40,\"old\":true},"
+                     "{\"enabled\":true,\"name\":\"\",\"unit\":\"\",\"value\":101325.125,\"average\":101300.5,\"age\":0,\"old\":false},"
+                     "{\"enabled\":true,\"name\":\"\",\"unit\":\"\",\"value\":null,\"average\":null,\"age\":null,\"old\":false},"
                      "{\"enabled\":false,\"name\":\"\",\"unit\":\"\",\"value\":null,"));
     assert(!has(text, "77"));
     for (const auto status : {fw::data::ReadStatus::Empty, fw::data::ReadStatus::Busy, fw::data::ReadStatus::ConfigChanged})
     {
         sensorStatus = status;
         const std::string none = get("/api/v1/sensors");
-        assert(has(none, "Temp") && !has(none, "\"value\":0") && !has(none, "\"age\":3"));
+        assert(has(none, "Temp") && !has(none, "\"value\":0") && !has(none, "\"age\":40"));
     }
     sensorStatus = fw::data::ReadStatus::Ok;
     // The longest answer.

@@ -7,7 +7,6 @@ namespace fw::sensor {
 namespace {
 
 constexpr uint32_t initialDelayMs = 10000;
-constexpr uint32_t retryDelayMs = 30000;
 
 uint32_t periodMs(uint16_t seconds)
 {
@@ -58,7 +57,7 @@ bool isDue(const SensorData &row, uint32_t scanMs)
 
 void finishRead(SensorData &row, uint16_t sampleSeconds, bool success, uint32_t nowMs)
 {
-    row.timeTick = nowMs + (success ? periodMs(sampleSeconds) : retryDelayMs);
+    row.timeTick = nowMs + (success ? periodMs(sampleSeconds) : readRetryMs);
 }
 
 void invalidateRows(SensorData (&rows)[SENSOR_NUMBER])

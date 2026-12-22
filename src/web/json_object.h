@@ -82,6 +82,12 @@ public:
         }
         print("]");
     }
+    void item(const char *text)
+    {
+        print(first_ ? "" : ",");
+        first_ = false;
+        quote(text, std::strlen(text));
+    }
     // An object of a list. The calls up to endItem() write into it.
     void beginItem()
     {

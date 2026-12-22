@@ -22,10 +22,11 @@ export default function weather(page) {
   page.append(card(text.weatherNow, values, hint, h("p", { className: "dim" }, text.weatherHelp)),
     later(text.station, () => settingsForm("weather", null).node), sources);
 
-  poll(page, "weather", 5, ({ enabled, ...fields }) => {
+  poll(page, "weather", 5, ({ enabled, old, ...fields }) => {
     const keys = Object.keys(fields);
     values.replaceChildren(...keys.flatMap((key) => [h("dt", null, labels[key]),
-      h("dd", null, fields[key] === null ? text.unknown : Number(fields[key].toFixed(2)) + " " + weatherUnits[key])]));
+      h("dd", { className: old.includes(key) ? "old" : "" }, fields[key] === null ? text.unknown
+        : Number(fields[key].toFixed(2)) + " " + weatherUnits[key] + (old.includes(key) ? ", " + text.old : ""))]));
     hint.textContent = keys.length ? (enabled ? "" : text.weatherOff) : text.noFields;
   });
 }

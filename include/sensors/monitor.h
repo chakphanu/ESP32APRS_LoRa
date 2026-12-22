@@ -24,12 +24,15 @@ struct Monitor {
 // The same view with averages and times. It is larger, for the Web API.
 struct DetailedMonitor {
     MonitorLabel labels[SENSOR_NUMBER];
+    uint16_t sampleSeconds[SENSOR_NUMBER];
     SensorSnapshot snapshot;
     bool labelsAvailable;
     bool readingsAvailable;
 
     bool sampleValid(unsigned row) const;
     bool averageValid(unsigned row) const;
+    // A valid sample that the worker should have replaced by now.
+    bool sampleOld(unsigned row, uint32_t nowMs) const;
 };
 
 // Capture labels and input version together, then copy the published readings

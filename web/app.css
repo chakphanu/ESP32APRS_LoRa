@@ -112,3 +112,4 @@ code, pre { font: .85rem/1.5 ui-monospace, Consolas, monospace; word-break: brea
   table { font-size: .9rem; }
   th, td { padding: .3rem .25rem; }
 }
+.old { color: var(--bad); }

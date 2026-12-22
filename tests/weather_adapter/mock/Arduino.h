@@ -12,3 +12,4 @@ public:
 };
 
 void *ps_calloc(size_t count, size_t size);
+inline unsigned long millis() { return 100000; }

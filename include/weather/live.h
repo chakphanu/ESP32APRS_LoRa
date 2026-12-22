@@ -10,6 +10,7 @@ namespace fw::wx {
 struct Live {
     uint32_t bound; // The field has a sensor.
     uint32_t valid; // Its value is known now.
+    uint32_t old;   // It is valid, but its sensor should have given a newer one.
     float values[fieldCount];
 };
 

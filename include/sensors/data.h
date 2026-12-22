@@ -15,3 +15,17 @@ typedef struct SensorData_Struct
     unsigned long int timeAvg;
     unsigned long int timeTick;
 } SensorData;
+
+namespace fw::sensor {
+
+// The worker tries again this long after a read that failed.
+constexpr uint32_t readRetryMs = 30000;
+
+// True when a new sample was due and the first retry has not brought one either.
+// The row still counts as valid: a report goes on with its last sample.
+constexpr bool sampleOverdue(uint32_t ageMs, uint16_t sampleSeconds)
+{
+    return ageMs > uint32_t(sampleSeconds) * 1000 + readRetryMs;
+}
+
+} // namespace fw::sensor
