@@ -250,4 +250,29 @@ int parse_aprs_mice(pbuf_t *pb, const unsigned char *body, const unsigned char *
 	return pbuf_fill_pos(pb, lat, lng, sym_table, sym_code);
 }
 
+// The status text after the symbol (pages 54 to 56). A radio puts its type code
+// before it: '>' and ']' for Kenwood. The other three mark telemetry, which is
+// not decoded, and later radios use them as a type code as well.
+void parseMiceStatus(pbuf_t *pb, const char *text, const char *end)
+{
+	if (memchr(">]`'\x1d", *text, 5))
+		++text;
+
+	// "xxx}" is the altitude in base 91, in meters above 10 km below the sea.
+	if (end - text >= 4 && text[3] == '}')
+	{
+		int value = 0;
+		for (int i = 0; i < 3 && value >= 0; ++i)
+			value = text[i] >= '!' && text[i] <= '{' ? value * 91 + text[i] - '!' : -1;
+		if (value >= 0)
+		{
+			pb->altitude = value - 10000;
+			pb->flags |= F_ALT;
+			text += 4;
+		}
+	}
+	if (text < end)
+		parse_aprs_comment(pb, text, end - text);
+}
+
 } // namespace fw::aprs

@@ -333,9 +333,8 @@ int parsePacket(pbuf_t *pb)
 		{
 			pb->packettype |= T_POSITION;
 			rc = parse_aprs_mice(pb, (const unsigned char *)body, (const unsigned char *)body_end);
-			int len = (int)(body_end - body - 9);
-			if (len > 0)
-				parse_aprs_comment(pb, body + 9, (unsigned int)len);
+			if (body_end - body > 8)
+				parseMiceStatus(pb, body + 8, body_end);
 			return rc;
 		}
 		return 0; // bad

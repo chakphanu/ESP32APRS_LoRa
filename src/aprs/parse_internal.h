@@ -66,6 +66,7 @@ int parse_aprs_uncompressed(pbuf_t *pb, const char *body, const char *body_end);
 // parse_nmea.cpp and parse_mice.cpp
 int parse_aprs_nmea(pbuf_t *pb, const char *body, const char *body_end);
 int parse_aprs_mice(pbuf_t *pb, const unsigned char *body, const unsigned char *body_end);
+void parseMiceStatus(pbuf_t *pb, const char *text, const char *end);
 
 // parse_weather.cpp
 int parse_aprs_wx(pbuf_t *pb, const char *input, unsigned int input_len, bool compressedPosition = false);

@@ -69,6 +69,13 @@ N0CALL-7>APRS:!/5L!!<*e7\xff\x80\xfe\xffx
 # Mic-E (chapter 10)
 N0CALL-7>S32U6T:`(_fn"Oj/
 N0CALL-7>S32U6T:`(_fn"Oj/>
+N0CALL-7>S32U6T:`(_fn"Oj/"4T}
+N0CALL-7>S32U6T:`(_fn"Oj/>"4T}
+N0CALL-7>S32U6T:`(_fn"Oj/]"4T}
+N0CALL-7>S32U6T:`(_fn"Oj/Hello
+N0CALL-7>S32U6T:`(_fn"Oj/]Hello
+N0CALL-7>S32U6T:`(_fn"Oj/! },text
+N0CALL-7>S32U6T:`(_fn"Oj/>IO91SX/G Hello world
 N0CALL-7>T7SVVQ,WIDE1-1:'(_fn"Oj/]"3v}QTH text
 N0CALL-7>S32U6T:`(_fn"Oj/`"3v}_%|ss11|
 N0CALL-7>S32U6L:`(_fn"Oj/
