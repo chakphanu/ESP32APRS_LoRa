@@ -15,6 +15,7 @@ typedef struct statisticStruct
 	uint32_t dropCount;
 	uint32_t rf2inet;
 	uint32_t inet2rf;
+	uint32_t inet2rfOwn;      // Messages from APRS-IS for this device.
 	uint32_t inet2rfNotHeard; // Messages from APRS-IS whose addressee was not heard on RF.
 	uint32_t txCount;
 	uint32_t rxCount;

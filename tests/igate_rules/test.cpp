@@ -88,7 +88,7 @@ static void testAddressee()
 
     HeardStations heard;
     heard.add("HS1ABC-7", 0);
-    const auto judge = [&](const char *info) { return judgeMessage(info, heard, 60); };
+    const auto judge = [&](const char *info) { return judgeMessage(info, {}, heard, 60); };
     for (const char *info : {":HS1ABC-7 :hello", ":HS1ABC-7 :hello{1}", ":HS1ABC-7 :ack1", ":HS1ABC-7 :rej1", ":HS1ABC-7 :?APRSP",
                              ":BLN1     :Meeting", ":BLNA     :Net", ":BLN4WX   :Rain", ":NWS-WARN :Storm"})
         assert(judge(info) == Downlink::Send);
@@ -148,10 +148,50 @@ static void testGate()
     assert(send("K1ABC-3>APRS::HS1ABC-7 :full"));
 }
 
+// A message for this device stays off RF, whoever was heard with its call.
+static void testOwnCalls()
+{
+    OwnCalls own;
+    own.add("HS5TQA", 12);
+    own.add("HS5TQA-9");
+    own.add("");
+    own.add("HS5TQA-150");
+    own.add("HS", 1);
+    assert(own.count == 2 && own.has("hs5tqa-9") && own.has("HS5TQA-12") && !own.has("HS5TQA") && !own.has(""));
+    for (int i = 0; i < 9; ++i)
+        own.add("HS5TQB", i);
+    assert(own.count == OwnCalls::capacity);
+    HeardStations heard;
+    heard.add("HS5TQA-9", 0);
+    assert(judgeMessage(":HS5TQA-9 :ack1", own, heard, 1) == Downlink::OwnCall);
+    assert(judgeMessage(":BLN1     :hello", own, heard, 1) == Downlink::Send);
+
+    status = {};
+    const auto to = [](const char *call) {
+        char line[64];
+        snprintf(line, sizeof(line), "K1ABC-3>APRS::%-9s:hello", call);
+        return send(line);
+    };
+    for (uint8_t ssid : {0, 3, 7, 9, 12, 13})
+        noteHeard(packet("HS5TQA", ssid)); // Through a digipeater, or another device of the owner.
+    assert(!to("HS5TQA-9") && !to("HS5TQA-12") && status.inet2rfOwn == 2 && status.inet2rfNotHeard == 0);
+    // Only what is switched on belongs to this device.
+    for (const char *call : {"HS5TQA", "HS5TQA-3", "HS5TQA-7", "HS5TQA-13"})
+        assert(to(call));
+    config.digi_en = config.trk_en = config.wx_en = config.tlm0_en = true;
+    for (const char *call : {"HS5TQA", "HS5TQA-3", "HS5TQA-7", "HS5TQA-13"})
+        assert(!to(call));
+    assert(status.inet2rfOwn == 6);
+    config.msg_enable = config.digi_en = config.trk_en = config.wx_en = config.tlm0_en = false;
+    assert(to("HS5TQA-9"));
+    config.msg_enable = true;
+}
+
 int main()
 {
     testHeardStations();
     testAddressee();
     testGate();
+    testOwnCalls();
     printf("Rules from APRS-IS to RF passed, %zu stations in %zu bytes\n", HeardStations::capacity, sizeof(HeardStations));
 }

@@ -7,6 +7,7 @@
 #include "config.h"
 #include "igate_downlink.h"
 #include <esp_timer.h>
+#include <cstring>
 #include <mutex>
 
 namespace fw::aprs {
@@ -24,13 +25,33 @@ bool transmits(const RadioConfig &radio)
     return radio.en && (radio.mode == RF_MODE_LoRa || radio.mode == RF_MODE_G3RUH || radio.mode == RF_MODE_GFSK);
 }
 
+// What this device answers to, and sends as. The other calls in the settings may be those of
+// another device of the owner, which is on RF.
+OwnCalls ownCalls()
+{
+    OwnCalls own;
+    own.add(config.igate_mycall, config.igate_ssid);
+    if (config.msg_enable)
+        own.add({config.msg_mycall, strnlen(config.msg_mycall, sizeof(config.msg_mycall))});
+    if (config.digi_en)
+        own.add(config.digi_mycall, config.digi_ssid);
+    if (config.trk_en)
+        own.add(config.trk_mycall, config.trk_ssid);
+    if (config.wx_en)
+        own.add(config.wx_mycall, config.wx_ssid);
+    if (config.tlm0_en)
+        own.add(config.tlm0_mycall, config.tlm0_ssid);
+    return own;
+}
+
 Downlink judge(std::string_view line, uint16_t type)
 {
     if (!(type & FILTER_MESSAGE))
         return Downlink::Send;
     const std::string_view info = line.substr(std::min(line.find(':'), line.size() - 1) + 1);
+    const OwnCalls own = ownCalls();
     const std::lock_guard<TaskMutex> guard(heardMutex);
-    return judgeMessage(info, heardStations, uptimeS());
+    return judgeMessage(info, own, heardStations, uptimeS());
 }
 
 } // namespace
@@ -52,6 +73,9 @@ bool sendDownlink(char (&line)[300], size_t length, uint16_t type)
         return false;
     switch (judge({line, length}, type))
     {
+    case Downlink::OwnCall:
+        ++status.inet2rfOwn;
+        return false;
     case Downlink::NotHeard:
         ++status.inet2rfNotHeard;
         return false;

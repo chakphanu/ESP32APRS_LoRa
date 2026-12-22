@@ -12,6 +12,7 @@ namespace fw::aprs {
 enum class Downlink : uint8_t
 {
     Send,
+    OwnCall,  // The message is for this device, which has taken it already.
     NotHeard, // The addressee of a message was not heard on RF.
 };
 
@@ -43,6 +44,18 @@ std::string_view heardStation(const AX25Msg &packet, char (&call)[10]);
 // the information field holds none.
 std::string_view addresseeOf(std::string_view info);
 
-Downlink judgeMessage(std::string_view info, const HeardStations &heard, uint32_t now);
+// The call signs of this device, each with its SSID.
+struct OwnCalls
+{
+    static constexpr size_t capacity = 6; // Messages, IGate, digipeater, tracker, weather, telemetry.
+    char calls[capacity][10]{};
+    size_t count = 0;
+
+    void add(std::string_view callAndSsid);
+    void add(const char *call, unsigned ssid);
+    bool has(std::string_view call) const;
+};
+
+Downlink judgeMessage(std::string_view info, const OwnCalls &own, const HeardStations &heard, uint32_t now);
 
 } // namespace fw::aprs

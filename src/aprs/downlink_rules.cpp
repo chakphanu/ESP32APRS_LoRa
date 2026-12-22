@@ -51,6 +51,25 @@ bool HeardStations::has(std::string_view call, uint32_t now) const
     });
 }
 
+void OwnCalls::add(std::string_view callAndSsid)
+{
+    if (count == capacity || callAndSsid.empty() || callAndSsid.size() >= sizeof(calls[0]))
+        return;
+    std::memcpy(calls[count], callAndSsid.data(), callAndSsid.size());
+    calls[count++][callAndSsid.size()] = 0;
+}
+
+void OwnCalls::add(const char *call, unsigned ssid)
+{
+    if (count < capacity && formatIgateCall(calls[count], call, ssid))
+        ++count;
+}
+
+bool OwnCalls::has(std::string_view call) const
+{
+    return std::any_of(calls, calls + count, [&](const char *own) { return sameCall(own, call); });
+}
+
 std::string_view heardStation(const AX25Msg &packet, char (&call)[10])
 {
     if (fromInternet(packet.src) || std::any_of(packet.rpt_list, packet.rpt_list + packet.rpt_count, fromInternet) ||
@@ -70,9 +89,11 @@ std::string_view addresseeOf(std::string_view info)
     return name;
 }
 
-Downlink judgeMessage(std::string_view info, const HeardStations &heard, uint32_t now)
+Downlink judgeMessage(std::string_view info, const OwnCalls &own, const HeardStations &heard, uint32_t now)
 {
     const std::string_view addressee = addresseeOf(info);
+    if (own.has(addressee))
+        return Downlink::OwnCall;
     return toEverybody(addressee) || heard.has(addressee, now) ? Downlink::Send : Downlink::NotHeard;
 }
 
