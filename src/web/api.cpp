@@ -87,8 +87,7 @@ bool describeState(JsonObject &json, const Shown &shown)
     json.flag("ppp", PPP.connected());
 #endif
 #ifdef MQTT
-    // connected() may close the socket, which belongs to another task.
-    json.flag("mqtt", clientMQTT.state() == MQTT_CONNECTED);
+    json.flag("mqtt", network::mqttConnected());
 #endif
     return true;
 }

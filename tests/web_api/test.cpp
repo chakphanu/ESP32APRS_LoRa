@@ -16,7 +16,8 @@
 #include <iostream>
 
 Configuration config;
-PubSubClient clientMQTT;
+static bool broker = false;
+bool fw::network::mqttConnected() { return broker; }
 static bool busy = false, held = false, uplink = false, feed = false, tunnel = false;
 static fw::data::ReadStatus positionStatus = fw::data::ReadStatus::Empty;
 static fw::position::PositionData current{};
@@ -243,7 +244,7 @@ int main()
                                    "\"aprs_is_rx\":false,\"vpn\":false,\"ppp\":false,\"mqtt\":false}");
     config.igate_en = config.digi_en = config.wx_en = config.trk_en = config.gnss_enable = true;
     feed = tunnel = PPP.up = true;
-    clientMQTT.now = MQTT_CONNECTED;
+    broker = true;
     assert(has(get("/api/v1/state"), "\"tracker\":true,\"aprs_is\":false,\"aprs_is_rx\":true,\"vpn\":true,\"ppp\":true,\"mqtt\":true}"));
     uplink = true;
     assert(has(get("/api/v1/state"), "\"aprs_is\":true,\"aprs_is_rx\":false"));

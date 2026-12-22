@@ -937,7 +937,7 @@ void handle_sidebar(AsyncWebServerRequest *request)
 #endif
 		strcat(html, "<th style=\"background:#606060; color:#b0b0b0;border-radius: 10px;border: 2px solid white;\" aria-disabled=\"true\">PPPoS</th>\n");
 #ifdef MQTT
-	if (clientMQTT.connected())
+	if (fw::network::mqttConnected())
 		strcat(html, "<th style=\"background:#0b0; color:#030; width:50%;border-radius: 10px;border: 2px solid white;\">MQTT</th>\n");
 	else
 		strcat(html, "<th style=\"background:#606060; color:#b0b0b0;border-radius: 10px;border: 2px solid white;\" aria-disabled=\"true\">MQTT</th>\n");
@@ -2604,7 +2604,7 @@ void handle_mqtt(AsyncWebServerRequest *request)
 		fw::web::takeSecret(request, "pass", config.mqtt_pass, sizeof(config.mqtt_pass));
 		config.en_mqtt = mqttEn;
 		edit.unlock();
-		clientMQTT.disconnect();
+		fw::network::mqttReconnect(); // taskNetwork does it
 		sendSaveResult(request, fw::settings::save());
 	}
 	else
