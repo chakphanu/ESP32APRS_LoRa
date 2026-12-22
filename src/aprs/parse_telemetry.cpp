@@ -1,4 +1,5 @@
 #include "parse_internal.h"
+#include <algorithm>
 
 namespace fw::aprs {
 
@@ -137,7 +138,9 @@ int parse_aprs_telem(pbuf_t *pb, const char *body, const char *body_end)
 		}
 		else
 		{
-			pb->telemetry.seq = atoi(p);
+			// atoi() has no defined result for a number that does not fit.
+			const long sequence = strtol(p, NULL, 10);
+			pb->telemetry.seq = std::min(std::max(sequence, long(INT32_MIN)), long(INT32_MAX));
 			p = (char *)memchr(p, ',', body_end - p);
 			if (!p)
 				return 1;
