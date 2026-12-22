@@ -14,6 +14,8 @@ struct KeptRails
 // For setupPower(), which holds the lease of the PMU. A rail whose voltage the PMU does not
 // take is not switched on.
 void setUpPmuRails();
+// The outputs that feed nothing on this board. The same holds for the lease.
+void cutUnusedPmuRails();
 // Off for a sleep. The first failure ends it, but before a deep sleep, which cannot be
 // called off any more, every rail gets its attempt. Does not wait for the bus.
 bool cutPmuRails(KeptRails kept, bool deepSleep);

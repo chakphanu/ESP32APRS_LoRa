@@ -66,6 +66,13 @@ struct I2c {
 struct Pmu {
     int8_t bus = -1; // 0: on i2c, 1: on i2c1
     int8_t irq = -1;
+    // From here on only for an AXP2101, as its boards have always been set up.
+    uint16_t offBelow = 2600;    // mV of the system voltage
+    uint16_t prechargeMa = 200;  // Or 150
+    int8_t irqLevel = -1;        // -1: as the chip has it
+    bool irqPullUp = false;
+    bool ledBlinks = false;      // Else the PMU shows the charging with it.
+    bool setsDc1 = false;        // To 3.3 V. The others leave it as the chip starts.
 };
 
 // The outputs of an AXP2101 that a board may use. DC1 is not among them: it feeds the ESP32.

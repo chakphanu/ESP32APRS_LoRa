@@ -44,6 +44,7 @@ constexpr Rail railOf(PmuRail wanted)
 }
 
 constexpr uint8_t railCount = profile.railCount;
+constexpr uint8_t outputCount = static_cast<uint8_t>(PmuOutput::BLDO2) + 1;
 constexpr uint16_t railMillivolts = 3300;
 
 // The rails of the profile, in its order, with the functions of the driver.
@@ -92,6 +93,28 @@ void setUpPmuRails()
     }
 }
 
+template <uint8_t output>
+void cutIfUnused()
+{
+    if constexpr (output < outputCount)
+    {
+        constexpr bool used = [] {
+            for (uint8_t i = 0; i < railCount; ++i)
+                if (profile.rails[i].output == static_cast<PmuOutput>(output))
+                    return true;
+            return false;
+        }();
+        if constexpr (!used)
+        {
+            constexpr Rail rail = railOf({static_cast<PmuOutput>(output)});
+            (PMU.*rail.disable)();
+        }
+        cutIfUnused<output + 1>();
+    }
+}
+
+void cutUnusedPmuRails() { cutIfUnused<0>(); }
+
 bool cutPmuRails(KeptRails kept, bool deepSleep)
 {
     const bus::I2cVendorLease lease(pmuDevice(), 0);
@@ -138,6 +161,7 @@ bool restorePmuRails(uint8_t &nextRail)
 }
 #else
 void setUpPmuRails() {}
+void cutUnusedPmuRails() {}
 bool cutPmuRails(KeptRails, bool) { return true; }
 bool restorePmuRails(uint8_t &) { return true; }
 #endif
