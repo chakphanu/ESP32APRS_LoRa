@@ -132,10 +132,11 @@ export function sheet(title, items) {
 // nameOf(option) gives the words for an option that has none in choices. Without a title there is no card.
 // warn(value) gives what the user must know before saving the present changes.
 // note(key, words) replaces the words for a refused value that is stored.
+// nameOfRow is the label of the only setting of a group with rows.
 // bar and place come from a sheet, which shows every setting where the user looks for it.
-export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {}, nameOf = String, warn = () => "", bar, place } = {}) {
+export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {}, nameOf = String, warn = () => "", nameOfRow, bar, place } = {}) {
   const path = "settings/" + group;
-  const labelOf = (key) => ownLabels[group.split("/")[0] + "." + key] || labels[key];
+  const labelOf = (key) => nameOfRow || ownLabels[group.split("/")[0] + "." + key] || labels[key];
   const rows = new Map(), edits = new Map(), entered = new Set();
   let tag;
   const list = h("div", null, text.loading), more = h("div");

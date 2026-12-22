@@ -1,7 +1,6 @@
 // What the pages of the IGate, the digipeater, the tracker and the weather have in common.
 import { h, get, later } from "./core.js";
 import { text, directions } from "./text.js";
-import { settingsForm, sheet } from "./form.js";
 
 const average = 1000; // 3 is the newest value of sensor 3 and 1003 its average
 
@@ -39,10 +38,6 @@ export function phgPart(group, fill) {
   return { show, items: { title: text.phg, items: [line(0), line(2), line(1), line(3), group + ".phg"] } };
 }
 
-// A list of settings with a path for each row. draw(row) gives the form of one.
-export const rowsCard = (title, help, count, draw, name = text.channel) => later(title, () => h("div", null, h("p", { className: "dim" }, help),
-  Array.from({ length: count }, (_, i) => later(name + " " + (i + 1), () => draw(i + 1)))));
-
 // The five channels of the telemetry in a position report. A receiver turns the
 // number back with the factors, so they follow the precision and the offset.
 const onEdit = (key, now) => {
@@ -60,9 +55,6 @@ const channelItems = (group, page) => Array.from({ length: 5 }, (_, i) => later(
 // The telemetry in the reports of a station: how often, and the channels.
 export const telemetryItems = (group, channels, page) => ({ title: text.telemetryPart,
   items: [group + ".telemetry_every", h("p", { className: "dim" }, text.channelsHelp), ...channelItems(channels, page)] });
-
-export const filterCard = (group, title, help) =>
-  later(title, () => h("div", null, h("p", { className: "dim" }, help), settingsForm(group, null).node));
 
 // The kinds of packets that a filter lets pass, as part of a sheet.
 export const filterItems = (group, title) => ({ title, className: "many",

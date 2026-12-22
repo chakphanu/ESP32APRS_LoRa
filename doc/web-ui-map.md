@@ -609,3 +609,89 @@ The switch, the sensor channel and Sample or Average of a field are one choice n
 | RESET DELAY |  | `modem.reset_time` |
 | PORT |  | `modem.modem_uart` |
 | Baudrate |  | `modem.baud_rate` |
+
+## System
+
+### System Setting
+
+| Old label | Now | Setting |
+|---|---|---|
+| Host Name |  | `device.host_name` |
+| LOCAL DATE/TIME, Time Update | The button sets the clock to the time of the browser, so the time need not be typed | - |
+| NTP Host |  | `clock.ntp_server` |
+| Auto REBOOT |  | `device.restart_every` |
+| Time Zone |  | `clock.time_zone` |
+| SYSTEM CONTROL: REBOOT, Factory Reset, Load Default | The same buttons. Factory Reset now also saves and restarts | - |
+
+### Web Authentication
+
+| Old label | Now | Setting |
+|---|---|---|
+| Web USER |  | `web_login.web_user` |
+| Web PASSWORD |  | `web_login.web_password` |
+
+### Power Save Mode
+
+| Old label | Now | Setting |
+|---|---|---|
+| Enable |  | `power.enable` |
+| PWR GPIO |  | `power.power_pin` |
+| Output Active: LOW, HIGH | Output Active | `power.power_high` |
+| Sleep Interval |  | `power.sleep_time` |
+| StandBy Delay |  | `power.standby_delay` |
+| Power Mode |  | `power.power_mode` |
+| Event Activate: Tracker | Tracker | `wait.wait_tracker` |
+| Telemetry |  | `wait.wait_telemetry` |
+| Weather |  | `wait.wait_weather` |
+| IGate |  | `wait.wait_igate` |
+| Digi |  | `wait.wait_digi` |
+| WiFi |  | `wait.wait_wifi` |
+| Status, Query | Removed: nothing ends these two, so the device would never sleep | - |
+
+### Log File
+
+| Old label | Now | Setting |
+|---|---|---|
+| Activate: Tracker | Tracker | `log.log_tracker` |
+| IGate |  | `log.log_igate` |
+| DIGI |  | `log.log_digi` |
+| Weather |  | `log.log_weather` |
+| Save to flash |  | `log.log_flash` |
+
+### PATH USER Define
+
+| Old label | Now | Setting |
+|---|---|---|
+| PATH_1 to PATH_4 |  | `own_path.own_path` |
+
+### Display Setting
+
+| Old label | Now | Setting |
+|---|---|---|
+| OLED/TFT Enable |  | `display.enable` |
+| Flip Rotate |  | `display.flip` |
+| TX Display |  | `display.show_sent` |
+| RX Display |  | `display.show_heard` |
+| Head Up |  | `display.head_up` |
+| TFT Brightness |  | `display.brightness` |
+| Popup Delay |  | `display.popup_time` |
+| OLED/TFT Sleep |  | `display.off_after` |
+| RX Channel: RF | RF | `display.show_radio` |
+| RX Channel: Internet | Internet | `display.show_inet` |
+| Filter DX | Removed: nothing reads it | - |
+
+### Display Setting: Filter popup display
+
+| Old label | Now | Setting |
+|---|---|---|
+| Message |  | `display_filter.pass_message` |
+| Status |  | `display_filter.pass_status` |
+| Telemetry |  | `display_filter.pass_telemetry` |
+| Weather |  | `display_filter.pass_weather` |
+| Object |  | `display_filter.pass_object` |
+| Item |  | `display_filter.pass_item` |
+| Query |  | `display_filter.pass_query` |
+| Buoy |  | `display_filter.pass_buoy` |
+| Position |  | `display_filter.pass_position` |
+| (new) | Mic-E | `display_filter.pass_mice` |
+| (new) | Third party | `display_filter.pass_thirdparty` |

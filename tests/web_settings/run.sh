@@ -62,6 +62,6 @@ for old, now, name in found:
     assert name in settings, name
     label = own.get(name) or labels[name.split(".")[1]]
     assert (now or old) == label, (name, old, now, label)
-assert len({name for _, _, name in found}) == len(found), "a setting is there twice"
-print("The map has %d of %d settings" % (len(found), len(settings)))
+names = [name for _, _, name in found]
+assert sorted(names) == sorted(settings), "missing or there twice"
 PY
