@@ -172,10 +172,12 @@ bool fw::aprs::selectWeatherPosition(fw::wx::ReportFrame &frame)
         return false;
     frame.station = position.value;
     frame.gnss = position.value;
-    // SAT and HDOP come from the same publication as the coordinates.
-    const auto &quality = position.value.quality;
-    if (quality.satellites > 5 && quality.hdop() < 5)
-        mslAltitude = position.value.altitudeM();
+    // SAT and HDOP come from the same publication as the coordinates. A
+    // placeholder or aged reading keeps the previous altitude.
+    const auto &value = position.value;
+    if (value.qualityValid && value.altitudeValid && value.quality.satellites > 5 &&
+        value.quality.hdop() < 5)
+        mslAltitude = value.altitudeM();
     return true;
 }
 

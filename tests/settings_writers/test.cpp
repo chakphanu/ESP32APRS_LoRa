@@ -1017,6 +1017,10 @@ static void testWeatherWire()
     config.wx_gps = true;
     weatherFix = {};
     weatherFix.value = fw::position::fixed(13.0, 100.0, 40.0);
+    weatherFix.value.quality = {6, 499};
+    runReport();
+    assert(mslAltitude == 0.0F); // placeholder SAT/HDOP is not a reading
+    weatherFix.value.qualityValid = true;
     weatherFix.value.quality = {0, 0};
     runReport();
     assert(mslAltitude == 0.0F);

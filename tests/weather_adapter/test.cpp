@@ -337,6 +337,7 @@ void testGnss()
     gnssFix.revision = 3;
     gnssFix.value = fw::position::fixed(-13.25, -100.5, 40.0);
     gnssFix.value.source = fw::position::Source::Gnss;
+    gnssFix.value.qualityValid = true;
     mslAltitude = 0;
 
     // Busy, Empty and no fix: no report and no advance; never an older fix.
@@ -369,6 +370,18 @@ void testGnss()
     gnssFix.value.altitudeCm = 6000;
     fw::aprs::prepareWeatherReport();
     assert(mslAltitude == 40.0F);
+    // Kept values that would pass are not a reading once a bit is withdrawn.
+    gnssFix.value.quality = {6, 499};
+    gnssFix.value.qualityValid = false;
+    fw::aprs::prepareWeatherReport();
+    assert(mslAltitude == 40.0F);
+    gnssFix.value.qualityValid = true;
+    gnssFix.value.altitudeValid = false;
+    fw::aprs::prepareWeatherReport();
+    assert(mslAltitude == 40.0F);
+    gnssFix.value.altitudeValid = true;
+    fw::aprs::prepareWeatherReport();
+    assert(mslAltitude == 60.0F);
 
     // Fixed position: the log still reads the receiver, Busy is flagged.
     config.wx_gps = false;
