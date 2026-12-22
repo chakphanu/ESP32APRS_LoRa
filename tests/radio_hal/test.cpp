@@ -84,6 +84,16 @@ static void checkScan(SPIClass &spi, bool sx127x)
     assert(single.scanChannel(100) == RADIOLIB_CHANNEL_FREE && clockMs == 1068);
 }
 
+// The driver sets the power it is given. It must not choose a higher one.
+template<typename Chip>
+static void checkPower(SPIClass &spi)
+{
+    RadioHal<Chip> hal(spi, 1, 2, 3, 4);
+    for (int dBm = 2; dBm <= 20; dBm++) {
+        assert(hal.setOutputPower(dBm) == RADIOLIB_ERR_NONE && sentPower == dBm);
+    }
+}
+
 int main()
 {
     SPIClass spi;
@@ -97,6 +107,11 @@ int main()
     checkScan<SX1280>(spi, false);
     checkScan<SX1281>(spi, false);
     checkScan<SX1282>(spi, false);
+    checkPower<SX1272>(spi);
+    checkPower<SX1273>(spi);
+    checkPower<SX1276>(spi);
+    checkPower<SX1278>(spi);
+    checkPower<SX1279>(spi);
     checkReceive<SX1272>(spi, false);
     checkReceive<SX1273>(spi, false);
     checkReceive<SX1276>(spi, false);

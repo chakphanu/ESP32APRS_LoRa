@@ -28,8 +28,8 @@ template<class T> bool RadioHal<T>::fifoGet(volatile uint8_t *p,int total,volati
 template<class T> int16_t RadioHal<T>::setCurrentLimit(float n){radio->f().currentLimit=n;printf("RF%d limit %.2f\n",radio->channel(),n);return 0;}
 template<class T> int16_t RadioHal<T>::setOutputPower(int8_t n){
     printf("RF%d power %d\n",radio->channel(),n);
-    // Production sets only an SX127x here and takes 20 dBm for all above 17.
-    return T::model>=1272 && T::model<=1279?radio->f().setPower(T::model,n>17?20:n):0;
+    // Production sets only an SX127x here; begin() has set the others.
+    return T::model>=1272 && T::model<=1279?radio->f().setPower(T::model,n):0;
 }
 template<class T> void RadioHal<T>::setFifoEmptyAction(void (*fn)()){radio->f().fifo=fn;printf("RF%d attach fifo empty\n",radio->channel());}
 template<class T> void RadioHal<T>::setFifoFullAction(void (*fn)()){radio->f().fifo=fn;printf("RF%d attach fifo full\n",radio->channel());}

@@ -1281,35 +1281,30 @@ int16_t RadioHal<SX1282>::setCurrentLimit(float currentLimit)
 template<>
 int16_t RadioHal<SX1272>::setOutputPower(int8_t power)
 {
-    if(power>17) power=20;
     return radio->setOutputPower(power);
 }
 
 template<>
 int16_t RadioHal<SX1273>::setOutputPower(int8_t power)
 {
-    if(power>17) power=20;
     return radio->setOutputPower(power);
 }
 
 template<>
 int16_t RadioHal<SX1276>::setOutputPower(int8_t power)
 {
-    if(power>17) power=20;
     return radio->setOutputPower(power);
 }
 
 template<>
 int16_t RadioHal<SX1278>::setOutputPower(int8_t power)
 {
-    if(power>17) power=20;
     return radio->setOutputPower(power);
 }
 
 template<>
 int16_t RadioHal<SX1279>::setOutputPower(int8_t power)
 {
-    if(power>17) power=20;
     return radio->setOutputPower(power);
 }
 

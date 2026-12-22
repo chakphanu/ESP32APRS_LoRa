@@ -31,6 +31,7 @@ inline int beginResult = RADIOLIB_ERR_NONE;
 inline int receiveResult = RADIOLIB_ERR_NONE;
 
 #define FAKE(name) template<class... A> int name(A...) { return 0; }
+inline int sentPower;
 inline int scans, scanStart, scanResult;
 struct SX127x {};
 struct NoBase {};
@@ -47,11 +48,12 @@ struct Chip : std::conditional_t<Model / 10 == 127, SX127x, NoBase> {
     FAKE(getFrequencyError) FAKE(getPacketLength) FAKE(getRSSI) FAKE(getSNR) FAKE(readData)
     FAKE(setCRC) FAKE(setCurrentLimit) FAKE(setDataShaping) FAKE(setDIOMapping)
     FAKE(setEncoding) FAKE(setFifoEmptyAction) FAKE(setFifoFullAction) FAKE(setFrequency)
-    FAKE(setGain) FAKE(setOOK) FAKE(setOutputPower) FAKE(setPacketReceivedAction)
+    FAKE(setGain) FAKE(setOOK) FAKE(setPacketReceivedAction)
     FAKE(setRfSwitchPins) FAKE(setRSSIThreshold) FAKE(setRxBoostedGainMode) FAKE(setSyncWord)
     FAKE(sleep) FAKE(startTransmit) FAKE(transmit)
     int startChannelScan() { ++scans; return scanStart; }
     int getChannelScanResult() { return scanResult; }
+    int setOutputPower(int dBm) { sentPower = dBm; return 0; }
     template<class... A> int startReceive(A...) { return receiveResult; }
 private:
     int started(Call call) {

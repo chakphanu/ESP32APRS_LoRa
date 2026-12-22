@@ -145,11 +145,12 @@ static bool initRadio(const RadioPort &port, const RadioSetup &s, const Configur
     if (powerRefused)
     {
         port.link.note(state);
-        // An SX127x gives at most 20 dBm, which is less than was asked for. Any
+        // Go down to the next power that the chip has, never up. An SX127x gives at
+        // most 20 dBm, and an SX1276 to SX1279 has nothing between 17 and 20. Any
         // other power would be one that nobody chose: do not transmit.
-        const bool capped = RadioSlot::isSX127x(settings.type) && s.power > 20;
-        power = capped ? 20 : 10;
-        receiveOnly = !capped;
+        const bool lower = RadioSlot::isSX127x(settings.type) && s.power > 17;
+        power = !lower ? 10 : s.power > 20 ? 20 : 17;
+        receiveOnly = !lower;
         state = begin(power);
     }
     if (state != RADIOLIB_ERR_NONE)

@@ -447,6 +447,12 @@ static bool triedTwice(int code)
     return code == RADIOLIB_ERR_SPI_WRITE_FAILED || (code <= -705 && code >= -707);
 }
 
+static bool shows(int channel, fw::radio::LinkState state, bool receiveOnly, int code)
+{
+    const fw::radio::RadioStatus shown = APRS_radioStatus(channel);
+    return shown.state == state && shown.receiveOnly == receiveOnly && shown.code == code;
+}
+
 static void worksOn(int channel, bool fsk);
 
 static void failurePass(const char *label)
@@ -770,7 +776,8 @@ static void refusedPower()
                     tick(60000);
                     errorLogs = 0;
                     const bool taken = FakeRadio::takesPower(models[i], asked);
-                    const bool sx127x = i < 5;
+                    // An SX127x has a lower power for these. Never a higher one.
+                    const int lower = i < 5 && asked > 20 ? 20 : i < 5 && asked > 17 ? 17 : 0;
                     const unsigned begins = radio.begins;
                     assert(initChannel(channel) == taken);
                     assert(radio.begins == begins + (taken ? 1 : 2) && radio.complete);
@@ -786,11 +793,13 @@ static void refusedPower()
                     const int reported = txCallbacks;
                     sendFresh(channel, shortPacket);
                     poll("transmits or drops");
-                    assert(sentOn(channel) == (taken || (sx127x && asked > 20)));
+                    assert(sentOn(channel) == (taken || lower != 0));
                     if (channel == 1)
                         assert(txCallbacks == reported + 1 && lastTxSuccess == sentOn(1));
-                    if (!taken)
-                        assert(radio.power == (sentOn(channel) ? 20 : 10));
+                    assert(radio.power == (taken ? asked : lower ? lower : 10));
+                    assert(shows(channel, sentOn(channel) && channel == 2 ? fw::radio::LinkState::Transmitting
+                                                                          : fw::radio::LinkState::Listening,
+                                 !taken && !lower, taken || lower ? 0 : RADIOLIB_ERR_INVALID_OUTPUT_POWER));
 #ifdef RF2
                     if (channel == 2 && sentOn(2) && radio.dio)
                         finishRf2();
@@ -1239,12 +1248,6 @@ static void silentScan()
             radio.silentCad = false;
             radio.txResult = radio.receiveResult = 0;
         }
-}
-
-static bool shows(int channel, fw::radio::LinkState state, bool receiveOnly, int code)
-{
-    const fw::radio::RadioStatus shown = APRS_radioStatus(channel);
-    return shown.state == state && shown.receiveOnly == receiveOnly && shown.code == code;
 }
 
 // What the web page reads. It never takes a lock, so it answers during a setup too.
