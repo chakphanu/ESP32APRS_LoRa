@@ -60,14 +60,6 @@ void fw::network::applyConfiguredNtp(bool fallback)
     assert(!settingsHeld && saves && !fallback);
     ++clockChanges;
 }
-static int brightnessPin = -1;
-static uint32_t brightness = 0;
-void ledcWrite(int pin, uint32_t value)
-{
-    assert(!settingsHeld);
-    brightnessPin = pin;
-    brightness = value;
-}
 uint16_t TLM_SEQ, IGATE_TLM_SEQ, DIGI_TLM_SEQ;
 static unsigned restarts = 0;
 static bool answered = false;
@@ -1025,7 +1017,7 @@ static void testSystem()
     assert(set("wait", "{\"wait_tracker\":true}").status == 200 && config.pwr_sleep_activate == (ACTIVATE_WX | ACTIVATE_TRACKER));
     config.log = 1 << 9 | LOG_STATUS | LOG_FLASH;
     assert(set("log", "{\"log_flash\":false,\"log_weather\":true}").status == 200 && config.log == (1 << 9 | LOG_STATUS | LOG_WX));
-    assert(set("display", "{\"brightness\":128,\"head_up\":false}").status == 200 && brightnessPin == 21 && brightness == 128 && !config.h_up);
+    assert(set("display", "{\"brightness\":128,\"head_up\":false}").status == 200 && config.disp_brightness == 128 && !config.h_up);
     reset();
 }
 

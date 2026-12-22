@@ -9,7 +9,6 @@
 #include "config.h"
 #include "config/groups.h"
 #include "config_persistence.h"
-#include "display/pins.h"
 #include "gnss/task.h"
 #include "messaging/owner_acts.h"
 #include "network/mqtt.h"
@@ -46,12 +45,6 @@ void startGnss()
 
 void applyClock() { network::applyConfiguredNtp(false); }
 
-#ifdef ST7735_LED_K_Pin
-void applyBrightness() { ledcWrite(ST7735_LED_K_Pin, config.disp_brightness); }
-#else
-constexpr void (*applyBrightness)() = nullptr;
-#endif
-
 // What follows a change of a group. Radios, the APRS-IS link and all groups that are not
 // here find it by themselves. config/groups.cpp has the groups and their places.
 struct Effect
@@ -87,9 +80,6 @@ constexpr Effect effects[] = {
 #endif
     {"gnss", 0, startGnss},
     {"clock", 0, applyClock},
-#if defined OLED || defined ST7735_160x80
-    {"display", 0, applyBrightness},
-#endif
 };
 constexpr Effect noEffect = {"", 0};
 
