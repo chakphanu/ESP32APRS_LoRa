@@ -20,7 +20,7 @@ static std::atomic<uint32_t> flagAddFifo{0};
 
 void captureRf1Settings(const Configuration &c)
 {
-    rf1Settings = settingsOf(c.rf);
+    rf1Settings = settingsOf(c.rf, c.rf);
 }
 
 IRAM_ATTR void fifoAdd(void)
@@ -361,7 +361,7 @@ bool pollRf1()
     // here missed it, so set the radio up again.
     if (step == Step::Init || step == Step::FinishTx)
     {
-        APRS_init(&config);
+        setUpRf1();
         facts = rf1Facts();
         step = rf1Link.next(facts, millis());
     }

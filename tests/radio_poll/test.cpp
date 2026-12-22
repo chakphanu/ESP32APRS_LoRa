@@ -617,6 +617,54 @@ static void failedRadioDropsFrame()
     }
 }
 
+// An AT session writes one value after the other. A radio that fails meanwhile is
+// set up again with the settings of its last setup, not with half of the new ones.
+static void retryDuringChange()
+{
+    failuresExpected = true;
+    for (int channel = 1; channel <= radioCount; channel++)
+        for (const bool worked : {false, true})
+        {
+            auto &radio = radios[channel - 1];
+#ifdef RF2
+            RadioConfig &stored = channel == 1 ? config.rf : config.rf1;
+#else
+            RadioConfig &stored = config.rf;
+#endif
+            configureLora(false);
+            stored.power = 10;
+            init();
+            if (!worked)
+            {
+                radio.beginResult = -2;
+                assert(!initChannel(channel));
+                radio.beginResult = 0;
+            }
+            const RadioConfig bus = config.rf;
+            settingsChange = true;
+            stored.power = 12;
+            stored.type = RF_SX1278;
+            stored.nss_gpio = 99;
+            stored.en = false;
+            config.rf.sclk_gpio++;
+            if (worked)
+            {
+                inject(channel, prefixPacket(secondPacket), false);
+                radio.receiveResult = RADIOLIB_ERR_CHIP_NOT_FOUND;
+                poll("frame delivered, rearm fails");
+                radio.receiveResult = 0;
+            }
+            else
+                tick(30000);
+            const unsigned begins = radio.begins;
+            poll("set up again");
+            assert(radio.begins == begins + 1 && radio.power == 10);
+            assert(APRS_radioStatus(channel).state == fw::radio::LinkState::Listening);
+            assert(spiPins[0] == bus.sclk_gpio && spiPins[1] == bus.miso_gpio && spiPins[2] == bus.mosi_gpio);
+            settingsChange = false;
+        }
+}
+
 // startReceive() loses a chip that worked: the next pass sets it up.
 static void failedRearm()
 {
@@ -1631,6 +1679,7 @@ static const std::map<std::string, void (*)()> cases{
     {"silent-chip-retry", silentChipRetry},
     {"corrected-type", correctedType},
     {"failed-radio-drops-frame", failedRadioDropsFrame},
+    {"retry-during-change", retryDuringChange},
     {"failed-rearm", failedRearm},
     {"failed-restore", failedRestore},
     {"refused-setting", refusedSetting},

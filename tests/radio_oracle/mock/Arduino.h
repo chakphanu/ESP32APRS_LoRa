@@ -40,9 +40,10 @@ public:
 };
 struct SPISettings {SPISettings(int hz,int o,int m){assert(hz==2000000 && o==MSBFIRST && m==SPI_MODE0);}};
 uint8_t spiTransfer(uint8_t);
+inline int spiPins[3]; // Of the last begin().
 struct SPIClass {
     explicit SPIClass(int){}
-    void begin(int sclk,int miso,int mosi){printf("SPI %d %d %d\n",sclk,miso,mosi);}
+    void begin(int sclk,int miso,int mosi){spiPins[0]=sclk;spiPins[1]=miso;spiPins[2]=mosi;printf("SPI %d %d %d\n",sclk,miso,mosi);}
     void beginTransaction(const SPISettings &){}
     void endTransaction(){}
     uint8_t transfer(uint8_t out){return spiTransfer(out);}

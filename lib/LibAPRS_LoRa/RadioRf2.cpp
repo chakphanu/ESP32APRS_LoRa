@@ -98,7 +98,7 @@ bool APRS_rf2TxBusy(void)
 
 void captureRf2Settings(const Configuration &c)
 {
-    rf2Settings = settingsOf(c.rf1);
+    rf2Settings = settingsOf(c.rf1, c.rf);
 }
 
 IRAM_ATTR void fifoGet1(void)
@@ -176,7 +176,7 @@ static void resumeRf2Rx()
         const uint8_t length = rf2Settings.dio1 >= 0 ? 0 : RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK;
         if (radioHal1->fixedPacketLengthMode(length) != RADIOLIB_ERR_NONE)
         {
-            APRS_init2(&config);
+            setUpRf2();
             return;
         }
     }
@@ -231,7 +231,7 @@ static void endRf2Tx()
     rf2Link.endTx(millis());
     // An AT command can disable RF2 between startTransmit and TX done.
     if (!rf2Settings.enabled)
-        APRS_init2(&config);
+        setUpRf2();
     else if (chipUsable(rf2Port, ended))
         resumeRf2Rx();
 }
@@ -296,7 +296,7 @@ bool pollRf2()
         step = rf2Link.next(facts, millis());
     if (step == Step::Init)
     {
-        APRS_init2(&config);
+        setUpRf2();
         facts = rf2Facts();
         step = rf2Link.next(facts, millis());
     }

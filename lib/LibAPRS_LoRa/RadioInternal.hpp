@@ -59,10 +59,14 @@ extern const SemaphoreHandle_t fifoMutex;
 extern RadioSlot radioSlot;
 bool cadChannelReady(IRadioHal *hal, fw::radio::CadGate &gate);
 
-inline fw::radio::RadioSettings settingsOf(const RadioConfig &c)
+inline fw::radio::RadioSettings settingsOf(const RadioConfig &c, const RadioConfig &bus)
 {
     return {c.en, c.type, c.mode, c.ax25, c.cad, c.dio1_gpio,
-            static_cast<float>(c.lna_ext), c.rx_boost, c.bw};
+            static_cast<float>(c.lna_ext), c.rx_boost, c.bw,
+            bus.sclk_gpio, bus.miso_gpio, bus.mosi_gpio,
+            c.nss_gpio, c.dio0_gpio, c.reset_gpio, c.rx_gpio, c.tx_gpio,
+            c.freq, c.freq_offset, c.br, c.sf, c.cr, c.sync, c.power,
+            c.preamble, c.shaping, c.encoding};
 }
 
 // RadioReceive.cpp
@@ -105,6 +109,11 @@ int16_t confirmed(Call call)
 // lost: the radio is then Failed and its receiver must be off. Any other error
 // is only reported and the radio goes on.
 bool chipUsable(const RadioPort &port, int16_t code);
+// Set a radio up with the captured settings. RF2 refuses while it transmits.
+bool setUpRf1();
+#ifdef RF2
+bool setUpRf2();
+#endif
 
 // RadioRf1.cpp
 extern TaskHandle_t fifoTaskHandle;
