@@ -7016,7 +7016,12 @@ void handle_system(AsyncWebServerRequest *request)
 		if (!edit)
 			return sendSaveResult(request, false);
 		bool PwrEn = false;
+#ifdef LOG_FILE
+		// Keep the bits that the form does not show.
+		config.log &= ~(LOG_TRACKER | LOG_IGATE | LOG_DIGI | LOG_WX | LOG_FLASH);
+#else
 		config.log = 0;
+#endif
 
 		for (size_t i = 0; i < request->args(); i++)
 		{
@@ -7064,6 +7069,14 @@ void handle_system(AsyncWebServerRequest *request)
 						config.log |= LOG_DIGI;
 				}
 			}
+#ifdef LOG_FILE
+
+			if (request->argName(i) == "logFlash")
+			{
+				if (strcmp(request->arg(i).c_str(), "OK") == 0)
+					config.log |= LOG_FLASH;
+			}
+#endif
 		}
 		sendSaveResult(request, edit.save());
 	}
@@ -7672,6 +7685,13 @@ void handle_system(AsyncWebServerRequest *request)
 		"<td style=\"border:unset;\"></td>\n"
 		"</tr></table></fieldset>\n"
 		"</td>\n"
+		"</tr>\n"
+		"<tr>\n"
+		"<td align=\"right\"><b>Save to flash:</b></td>\n");
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input class=\"field_checkbox\" name=\"logFlash\" type=\"checkbox\" value=\"OK\" %s/>", (config.log & LOG_FLASH) ? "checked" : "");
+		strcat(html, temp_buffer);
+		strcat(html,
+		" <i>Off: logs stay in RAM and are lost on reboot, deep sleep or power loss. On: rows are also added to the monthly CSV files, which wears the flash and can delay packets.</i></td>\n"
 		"</tr>\n"
 		"<tr><td colspan=\"2\" align=\"right\">\n"
 		"<div><button class=\"button\" type='submit' id='submitLOG'  name=\"commitLOG\"> Apply Change </button></div>\n"

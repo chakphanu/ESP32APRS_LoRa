@@ -30,10 +30,7 @@ public:
 
     enum class Result : uint8_t { Stored, Rejected, NoMemory };
 
-    // Allocate now, for a boot with logging enabled. push() does it otherwise.
-    // After a failure the next attempt is retryMs later.
-    bool prepare(uint32_t nowMs);
-
+    // After a failed allocation the next attempt is retryMs later.
     Result push(LogKind kind, const char *header, size_t headerLength,
                 const char *row, size_t rowLength, uint32_t nowMs);
 
@@ -45,6 +42,8 @@ public:
     LogStats stats();
 
 private:
+    bool prepare(uint32_t nowMs);
+
     TaskMutex mutex;
     LogRing ring;
     bool failed = false;
@@ -53,5 +52,8 @@ private:
     uint32_t unallocated = 0;
     uint32_t gaps = 0;
 };
+
+// The store of this firmware. taskAPRS pushes, other tasks read.
+LogStore &logStore();
 
 } // namespace fw::storage

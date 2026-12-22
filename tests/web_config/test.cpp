@@ -274,6 +274,14 @@ static void display(AsyncWebServerRequest *request)
 #pragma GCC diagnostic pop
 }
 
+static void logging(AsyncWebServerRequest *request)
+{
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-variable"
+#include "commitLOG.inc"
+#pragma GCC diagnostic pop
+}
+
 static void gnss(AsyncWebServerRequest *request)
 {
 #include "commitGNSS.inc"
@@ -482,6 +490,22 @@ static void testWifiClientAndDisplay()
     AsyncWebServerRequest omitted{{"commitDISP", ""}};
     display(&omitted);
     expect(omitted, 200, "Setup completed successfully");
+}
+
+static void testLogBits()
+{
+    writeBackend = [](const Configuration &) { return true; };
+    // An omitted checkbox clears its bit; a bit without one is kept.
+    config.log = LOG_STATUS | LOG_IGATE | LOG_FLASH | 1 << 9;
+    AsyncWebServerRequest off{{"commitLOG", ""}, {"logTracker", "OK"}};
+    logging(&off);
+    expect(off, 200, "Setup completed successfully");
+    assert(config.log == (LOG_STATUS | LOG_TRACKER | 1 << 9));
+
+    AsyncWebServerRequest on{{"commitLOG", ""}, {"logWeather", "OK"}, {"logFlash", "OK"}};
+    logging(&on);
+    expect(on, 200, "Setup completed successfully");
+    assert(config.log == (LOG_STATUS | LOG_WX | LOG_FLASH | 1 << 9));
 }
 
 static void testResponseAfterWorkerSave()
@@ -778,6 +802,7 @@ int main(int argc, char **argv)
         testRadio();
         testWifiAP();
         testWifiClientAndDisplay();
+        testLogBits();
         testResponseAfterWorkerSave();
         testGnss();
         testDigiTelemetry();

@@ -336,6 +336,12 @@ static void testFeatureCommands()
 #else
     expect("AT+MQTT_PORT?", "ERR");
 #endif
+#ifdef LOG_FILE
+    setting("AT+LOG", "0", "0", config.log, 0);
+    setting("AT+LOG", "33", "33", config.log, 33); // Tracker rows, also to flash.
+#else
+    expect("AT+LOG?", "ERR");
+#endif
 }
 
 int main()

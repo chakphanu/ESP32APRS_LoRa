@@ -14,7 +14,7 @@ source = Path("../../src/web/webservice.cpp").read_text()
 out = Path(sys.argv[1])
 # Compile the actual submit paths without the unrelated large GET renderers.
 for arg in ("commitRadio", "commitRadio1", "commitWiFiAP", "commitWiFiClient",
-            "commitDISP", "commitGNSS", "updateTimeZone", "updateTimeNtp",
+            "commitLOG", "commitDISP", "commitGNSS", "updateTimeZone", "updateTimeNtp",
             "Factory", "LoadCFG"):
     branch = re.search(r'^\t(?:else )?if \(request->hasArg\("' + arg +
                        r'"\)\)\n\t\{.*?^\t\}', source, re.M | re.S)
@@ -47,7 +47,7 @@ number = re.search(r'^boolean isValidNumber\(.*?^\}', text_source, re.M | re.S)
 assert number
 (out / "isValidNumber.inc").write_text(number.group())
 main = Path("../../include/main.h").read_text()
-definitions = re.findall(r'^#define (?:WIFI_AP_FIX|WIFI_STA_FIX) [^\n]+',
+definitions = re.findall(r'^#define (?:WIFI_AP_FIX|WIFI_STA_FIX|LOG_[A-Z]+) [^\n]+',
                          main, re.M)
 (out / "main.h").write_text('#include "aprs/packet_type.h"\n' + "\n".join(definitions) + "\n")
 PY
@@ -58,7 +58,7 @@ for uart in 2 3; do
     fi
     "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -pthread \
         -I../config_save/adapter -I"$tmp" -I../../include -I../../src/config \
-        -DRF2 -DST7735_LED_K_Pin=1 -DST7735_160x80 \
+        -DRF2 -DLOG_FILE -DST7735_LED_K_Pin=1 -DST7735_160x80 \
         -DSOC_UART_NUM=$uart -DSOC_I2C_NUM=2 -DPPPOS $psram \
         ../../src/config/persistence.cpp ../../src/config/serial_settings.cpp ../../src/network/ntp.cpp test.cpp -o "$tmp/test"
     for mode in success no_mutex no_slot; do

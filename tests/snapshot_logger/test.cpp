@@ -1,7 +1,9 @@
 #include <Arduino.h>
-#include "config.h"
+#include "main.h"
 #include "config_persistence.h"
 #include "storage/log.h"
+#include "storage/log_store.h"
+#include <esp_heap_caps.h>
 #include "position/gnss.h"
 #include "aprs/position.h"
 #include "TinyGPS++.h"
@@ -24,7 +26,7 @@ time_t lastTimeStamp = 0;
 
 namespace {
 
-bool locked = false;
+bool settingsLocked = false;
 bool mutexAvailable = true;
 bool settingsBusy = false;
 unsigned requested = 0;
@@ -41,6 +43,8 @@ bool existing = false;
 bool failOpen = false;
 bool headerMutation = false;
 bool closed = false;
+unsigned fileCalls = 0;
+unsigned long fakeMillis = 0;
 double distanceResult = 0;
 time_t fakeNow = 1700000000;
 time_t synced = 0;
@@ -52,7 +56,9 @@ tmElements_t decoded{};
 void reset()
 {
     config = {};
-    locked = false;
+    config.log = LOG_FLASH;
+    fileCalls = 0;
+    settingsLocked = false;
     mutexAvailable = true;
     settingsBusy = false;
     requested = sensorCopies = gnssCopies = 0;
@@ -148,7 +154,7 @@ void call(const Role &entry)
 {
     // A fixed row: the logger reads the GNSS publication for clock and motion.
     entry.logPosition(fw::position::fixed(13.25, 100.5, 42.5));
-    assert(!locked);
+    assert(!settingsLocked);
 }
 
 void checkRow(const char *values)
@@ -435,30 +441,117 @@ void checkWeather()
 #endif
 }
 
+void simpleWeather()
+{
+    const fw::wx::Binding fields[WX_SENSOR_NUM] = {{1, false}, {2, true}};
+    const fw::storage::WeatherColumns columns{};
+    const auto station = fw::position::fixed(13.25, 100.5, 0);
+    logWeather({published, station, positionSource.value, fields, WX_SENSOR_NUM, columns});
+}
+
+// Without LOG_FLASH, the default, the same lines go to the RAM store only.
+void checkRamOnly()
+{
+    using fw::storage::LogKind;
+    auto &store = fw::storage::logStore();
+    const auto stored = [&](LogKind kind) {
+        std::vector<std::string> out;
+        char line[fw::storage::logLineCapacity];
+        auto cursor = store.open(kind);
+        while (const size_t length = store.next(cursor, line))
+        {
+            assert(length > 2 && !std::strcmp(line + length - 2, "\r\n"));
+            out.emplace_back(line, length - 2);
+        }
+        return out;
+    };
+
+    for (unsigned kind = 0; kind < fw::storage::logKindCount; ++kind)
+    {
+        const auto write = [&] {
+            if (LogKind(kind) == LogKind::Weather)
+                return simpleWeather();
+            const Role &entry = roles[kind];
+            role(entry.channels, entry.averages, entry.parameters, entry.units);
+            call(entry);
+        };
+        store.clear();
+        reset();
+        write();
+        assert(lines.size() == 2 && stored(LogKind(kind)) == lines);
+        const auto expected = lines;
+
+        // Every other bit set, as an AT command may do.
+        store.clear();
+        reset();
+        config.log = uint16_t(~LOG_FLASH);
+        write();
+        assert(fileCalls == 0 && lines.empty() && !closed);
+        assert(stored(LogKind(kind)) == expected);
+
+        // A settings edit in progress keeps the last choice.
+        reset();
+        settingsBusy = true;
+        write();
+        assert(fileCalls == 0 && store.stats().rows[kind] == 2);
+    }
+    // The store holds the rows even when the file cannot be opened.
+    store.clear();
+    reset();
+    failOpen = true;
+    simpleWeather();
+    assert(fileCalls == 2 && lines.empty() && stored(LogKind::Weather).size() == 2);
+    assert(logErrors == 0);
+}
+
+// No memory for the store: the call returns as usual, reports it once, keeps
+// the motion history and still writes a selected file.
+void checkNoMemory()
+{
+    heapMock.psram = heapMock.internal = false;
+    for (int i = 0; i < 3; ++i)
+    {
+        reset();
+        if (i)
+            config.log = 0;
+        simpleWeather();
+        assert(lines.size() == (i ? 0 : 2) && logErrors == 1);
+        assert(LastLat == 13.1 && lastTimeStamp == fakeNow);
+    }
+    assert(heapMock.internalCalls == 1 && fw::storage::logStore().stats().unallocated == 3);
+
+    fakeMillis += fw::storage::LogStore::retryMs;
+    heapMock.internal = true;
+    simpleWeather();
+    assert(fw::storage::logStore().stats().rows[size_t(fw::storage::LogKind::Weather)] == 1 && logErrors == 1);
+    logErrors = 0;
+    fw::storage::logStore().clear();
+}
+
 } // namespace
 
 fw::settings::Edit::Edit(bool)
 {
     locked_ = mutexAvailable && !settingsBusy;
-    assert(!locked);
-    locked = locked_;
+    assert(!settingsLocked);
+    settingsLocked = locked_;
 }
 fw::settings::Edit::~Edit()
 {
-    locked = false;
+    settingsLocked = false;
 }
 bool fw::settings::editsAvailable() { return mutexAvailable; }
 
 uint32_t fw::sensor::requestedInputsVersion()
 {
-    assert(locked || !mutexAvailable);
+    assert(settingsLocked || !mutexAvailable);
     ++requested;
     return expectedVersion;
 }
 
 ReadStatus fw::sensor::copyLatest(SensorSnapshot &out, uint32_t version)
 {
-    assert(!locked);
+    assert(!settingsLocked);
     ++sensorCopies;
     if (sensorStatus != ReadStatus::Ok)
         return sensorStatus;
@@ -470,7 +563,7 @@ ReadStatus fw::sensor::copyLatest(SensorSnapshot &out, uint32_t version)
 
 ReadStatus fw::gnss::copyLatest(PositionSnapshot &out)
 {
-    assert(!locked);
+    assert(!settingsLocked);
     ++gnssCopies;
     if (gnssStatus == ReadStatus::Ok)
         out = positionSource;
@@ -479,7 +572,7 @@ ReadStatus fw::gnss::copyLatest(PositionSnapshot &out)
 
 extern "C" time_t __wrap_time(time_t *out)
 {
-    assert(!locked);
+    assert(!settingsLocked);
     if (out)
         *out = fakeNow;
     return fakeNow;
@@ -487,7 +580,7 @@ extern "C" time_t __wrap_time(time_t *out)
 
 extern "C" int __wrap_settimeofday(const struct timeval *tv, const timezone *tz)
 {
-    assert(!locked);
+    assert(!settingsLocked);
     fakeNow = tv->tv_sec;
     zone = tz->tz_minuteswest;
     return 0;
@@ -495,13 +588,13 @@ extern "C" int __wrap_settimeofday(const struct timeval *tv, const timezone *tz)
 
 bool getLocalTime(struct tm *out, unsigned wait)
 {
-    assert(!locked && wait == 100);
+    assert(!settingsLocked && wait == 100);
     return gmtime_r(&fakeNow, out) != nullptr;
 }
 
 time_t makeTime(tmElements_t &value)
 {
-    assert(!locked);
+    assert(!settingsLocked);
     ++makeTimeCalls;
     decoded.Year = value.Year;
     decoded.Month = value.Month;
@@ -521,46 +614,50 @@ time_t makeTime(tmElements_t &value)
 
 void setTime(time_t value)
 {
-    assert(!locked);
+    assert(!settingsLocked);
     synced = value;
 }
 
 bool pcf85063SaveSystemTime()
 {
-    assert(!locked);
+    assert(!settingsLocked);
     ++rtcWrites;
     return true;
 }
 
 double TinyGPSPlus::distanceBetween(double, double, double longitude, double latitude)
 {
-    assert(!locked && longitude == 100.2 && latitude == 13.1);
+    assert(!settingsLocked && longitude == 100.2 && latitude == 13.1);
     return distanceResult;
 }
 
 double ParseAPRS::direction(double, double, double longitude, double latitude)
 {
-    assert(!locked && longitude == 100.2 && latitude == 13.1);
+    assert(!settingsLocked && longitude == 100.2 && latitude == 13.1);
     return 33;
 }
 
+unsigned long millis() { return fakeMillis; }
+
 bool MockFS::exists(const char *path)
 {
-    assert(!locked);
+    ++fileCalls;
+    assert(!settingsLocked);
     filename = path;
     return existing;
 }
 
 File MockFS::open(const char *path, const char *mode)
 {
-    assert(!locked && filename == path && !std::strcmp(mode, "a"));
+    ++fileCalls;
+    assert(!settingsLocked && filename == path && !std::strcmp(mode, "a"));
     return {!failOpen};
 }
 
 // Every write is one complete line.
 size_t File::write(const uint8_t *data, size_t size)
 {
-    assert(!locked && size > 2);
+    assert(!settingsLocked && size > 2);
     const std::string text(reinterpret_cast<const char *>(data), size);
     assert(text.find("\r\n") == size - 2 && text.find('\0') == std::string::npos);
     lines.push_back(text.substr(0, size - 2));
@@ -574,17 +671,19 @@ size_t File::write(const uint8_t *data, size_t size)
 
 void File::close()
 {
-    assert(!locked);
+    assert(!settingsLocked);
     closed = true;
 }
 
 int main()
 {
+    checkNoMemory();
     for (const auto &entry : roles)
     {
         checkTelemetry(entry);
         checkPositionLog(entry);
     }
     checkWeather();
+    checkRamOnly();
     std::puts("snapshot logger passed");
 }

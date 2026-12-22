@@ -53,7 +53,7 @@ void allocation()
 
     resetHeap(false, true);
     LogStore internal;
-    assert(internal.prepare(5) && internal.prepare(5));
+    assert(push(internal, LogKind::Digi, "head", "row") == Result::Stored);
     assert(push(internal, LogKind::Digi, "head", "row") == Result::Stored);
     assert(heapMock.psramCalls == 1 && heapMock.internalCalls == 1 && heapMock.live == 1);
     assert(internal.stats().capacity == LogStore::internalBytes);

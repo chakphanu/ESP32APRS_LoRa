@@ -8,6 +8,7 @@
 #include "log_format.h"
 #include "parse_aprs.h"
 #include "position/gnss.h"
+#include "storage/log_store.h"
 #include <TinyGPS++.h>
 #include <TimeLib.h>
 #include <sys/time.h>
@@ -23,6 +24,7 @@ namespace {
 using fw::data::ReadStatus;
 using fw::position::PositionData;
 using fw::sensor::SensorSnapshot;
+using fw::storage::LogKind;
 using fw::storage::TelemetryColumns;
 
 time_t syncClock(const PositionData &gnss, float timeZone)
@@ -105,6 +107,10 @@ TelemetryPlan trackerPlan{};
 TelemetryPlan igatePlan{};
 TelemetryPlan digiPlan{};
 
+static_assert(fw::storage::logHeaderCapacity <= fw::storage::logHeaderLimit(LogKind::Weather) &&
+                  fw::storage::logRowCapacity <= fw::storage::logLineCapacity,
+              "The store must take every formatted line");
+
 // One header and one row, written by taskAPRS only and reused by every log.
 struct Workspace {
     char header[fw::storage::logHeaderCapacity];
@@ -121,13 +127,18 @@ Workspace *workspace()
     return lines;
 }
 
+// LOG_FLASH as last read outside a settings edit.
+bool flashSelected()
+{
+    static bool selected = false;
+    const fw::settings::Read read;
+    if (read || !fw::settings::editsAvailable())
+        selected = (config.log & LOG_FLASH) != 0;
+    return selected;
+}
+
 void appendFile(const char *name, const Workspace &lines, size_t headerLength, size_t rowLength)
 {
-    if (!headerLength || !rowLength)
-    {
-        log_e("Log row for %s does not fit", name);
-        return;
-    }
     const bool header = !LITTLEFS.exists(name);
     File f = LITTLEFS.open(name, "a");
 #ifdef DEBUG
@@ -150,7 +161,33 @@ void appendFile(const char *name, const Workspace &lines, size_t headerLength, s
 #endif
 }
 
-void logTelemetry(TelemetryPlan &plan, const char *prefix,
+// Without memory for the store the row is dropped there, and the caller goes
+// on as usual. The file does not depend on the store.
+void keepRow(LogKind kind, const struct tm &time, const Workspace &lines,
+             size_t headerLength, size_t rowLength)
+{
+    const char *name = fw::storage::logName(kind);
+    if (!headerLength || !rowLength)
+    {
+        log_e("Log row for %s does not fit", name);
+        return;
+    }
+    static bool reported = false;
+    const auto result = fw::storage::logStore().push(kind, lines.header, headerLength,
+                                                     lines.row, rowLength, millis());
+    const bool missing = result == fw::storage::LogStore::Result::NoMemory;
+    if (missing && !reported)
+        log_e("No memory for the RAM log");
+    reported = missing;
+
+    if (!flashSelected())
+        return;
+    char fileName[32];
+    if (fw::storage::formatFileName(fileName, sizeof(fileName), name, time))
+        appendFile(fileName, lines, headerLength, rowLength);
+}
+
+void logTelemetry(TelemetryPlan &plan, LogKind kind,
                   const uint8_t (&channels)[5], const bool (&averages)[5],
                   const char (&parameters)[5][10], const char (&units)[5][8],
                   const PositionData &row)
@@ -200,33 +237,31 @@ void logTelemetry(TelemetryPlan &plan, const char *prefix,
     Workspace *lines = workspace();
     if (!lines)
         return;
-    char fileName[32];
-    fw::storage::formatFileName(fileName, sizeof(fileName), prefix, tmstruct);
     const size_t headerLength =
         fw::storage::formatTelemetryHeader(lines->header, sizeof(lines->header), columns);
     const size_t rowLength = fw::storage::formatTelemetryRow(
         lines->row, sizeof(lines->row), {tmstruct, row, speed, course}, columns,
         available ? &snapshot.value : nullptr);
-    appendFile(fileName, *lines, headerLength, rowLength);
+    keepRow(kind, tmstruct, *lines, headerLength, rowLength);
 }
 
 } // namespace
 
 void logTracker(const fw::position::PositionData &row)
 {
-    logTelemetry(trackerPlan, "trk", config.trk_tlm_sensor, config.trk_tlm_avg,
+    logTelemetry(trackerPlan, LogKind::Tracker, config.trk_tlm_sensor, config.trk_tlm_avg,
                  config.trk_tlm_PARM, config.trk_tlm_UNIT, row);
 }
 
 void logIGate(const fw::position::PositionData &row)
 {
-    logTelemetry(igatePlan, "igate", config.igate_tlm_sensor, config.igate_tlm_avg,
+    logTelemetry(igatePlan, LogKind::IGate, config.igate_tlm_sensor, config.igate_tlm_avg,
                  config.igate_tlm_PARM, config.igate_tlm_UNIT, row);
 }
 
 void logDigi(const fw::position::PositionData &row)
 {
-    logTelemetry(digiPlan, "digi", config.digi_tlm_sensor, config.digi_tlm_avg,
+    logTelemetry(digiPlan, LogKind::Digi, config.digi_tlm_sensor, config.digi_tlm_avg,
                  config.digi_tlm_PARM, config.digi_tlm_UNIT, row);
 }
 
@@ -248,12 +283,10 @@ void logWeather(const fw::storage::WeatherLog &report)
     Workspace *lines = workspace();
     if (!lines)
         return;
-    char fileName[32];
-    fw::storage::formatFileName(fileName, sizeof(fileName), "wx", tmstruct);
     const size_t headerLength =
         fw::storage::formatWeatherHeader(lines->header, sizeof(lines->header), report);
     const size_t rowLength = fw::storage::formatWeatherRow(
         lines->row, sizeof(lines->row), {tmstruct, report.station, speed, course}, report);
-    appendFile(fileName, *lines, headerLength, rowLength);
+    keepRow(LogKind::Weather, tmstruct, *lines, headerLength, rowLength);
 }
 #endif // LOG_FILE

@@ -8,6 +8,13 @@ namespace fw::storage {
 enum class LogKind : uint8_t { Tracker, IGate, Digi, Weather };
 constexpr size_t logKindCount = 4;
 
+// Name of a kind in file names, web requests and AT commands.
+constexpr const char *logName(LogKind kind)
+{
+    constexpr const char *names[logKindCount] = {"trk", "igate", "digi", "wx"};
+    return names[size_t(kind)];
+}
+
 // Every size below includes a terminator.
 constexpr size_t logLineCapacity = 640;
 constexpr size_t logTelemetryHeaderCapacity = 168;

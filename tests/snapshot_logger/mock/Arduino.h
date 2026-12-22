@@ -12,7 +12,9 @@
 
 #define timezone struct timezone
 
-// The File mock checks what the logger writes; errors are not expected.
-#define log_e(...) assert(!"unexpected log_e")
+// Tests that expect errors count them.
+inline unsigned logErrors = 0;
+#define log_e(...) (++logErrors)
 
+unsigned long millis();
 bool getLocalTime(struct tm *out, unsigned wait);

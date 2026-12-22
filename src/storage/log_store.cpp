@@ -4,6 +4,11 @@
 #include <mutex>
 
 namespace fw::storage {
+namespace {
+LogStore store;
+}
+
+LogStore &logStore() { return store; }
 
 bool LogStore::prepare(uint32_t nowMs)
 {

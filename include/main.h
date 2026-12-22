@@ -72,6 +72,7 @@
 #define LOG_DIGI (1 << 2)
 #define LOG_WX (1 << 3)
 #define LOG_STATUS (1 << 4)
+#define LOG_FLASH (1 << 5) // Also append the rows to monthly files in LittleFS.
 
 #define RF_NONE 0
 
