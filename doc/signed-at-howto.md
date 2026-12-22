@@ -81,8 +81,8 @@ restarts with the old settings.
 **If you do not hear the device, do not confirm.** Wait 10 minutes and set `N0CALL-7` back to the old frequency.
 
 If the device answers `NOT STARTED, SAVE THE SETTINGS IN USE FIRST`, somebody has changed a setting without a save. In the mode
-"Insecure" that can be a stranger. Sign and send `AT+RESET` to drop these changes, or `AT+SAVECONFIG` to keep all of them. Then sign
-the trial again.
+"Insecure" that can be a stranger. Sign and send `AT+RESET`: it drops these changes. Then sign the trial again. Do not send
+`AT+SAVECONFIG` for this, because it would keep the settings of the stranger.
 
 If you heard the device but missed the answer, the page does not offer the confirmation. Then run `confirm` without
 `--tnc2` and send its line to `N0CALL-10` as a normal message without encryption.
@@ -113,7 +113,8 @@ signs can be faked, so nobody can tell who sent a command. Anybody can read and 
 of allowed commands, and restart the device. That includes cutting it off for good, with a radio that is off or on
 another frequency or mode (`RF_...`, `RF1_...`), without APRS-IS (`IGATE_EN`) or with a long wait before each
 transmission (`TX_TIMESLOT`): a device without Wi-Fi then needs somebody at the device.
-These need a signature: Wi-Fi, the brightness of the display, the power of the radio and its LNA, and what makes the device send more, such as every
+These need a signature: Wi-Fi, the brightness of the display, the power of the radio and its LNA, and what makes the
+device send more, such as every
 `..._INTERVAL`, `INET2RF`, `TRK_EN`, `WX_EN` and `TLM0_EN`.
 Wi-Fi names, user names, servers and keys stay hidden. Use it for a short test, and set it back to "Off" or "Require signed" after that.
 
@@ -141,14 +142,16 @@ If one command of a message fails or sets a value which the web page would refus
 answer names it. `AT+SAVECONFIG` comes last. Only `AT+RESET` may follow it. Both are the same for signed commands.
 
 When you leave this mode, the device saves all settings in use. Other stations may have changed some of them without a
-save, so look through the pages, or load a settings file that you trust.
+save, so look through the pages, or load a settings file that you trust. If you restart the device before you leave the mode, only
+what they have saved is left.
 
 The answer comes only once. If you miss it, send the command again as a new message. The device takes 6 messages at once and then one
 every 2 minutes; it ignores the others. It saves 3 times and restarts once, and after that it answers
 `NOT DONE, TRY AGAIN IN ... MIN`. After a restart by such a message, a crash, low power or deep sleep these waits begin at once,
 but not after a restart that you order on the web page or an update. Signed commands and the web page have no such limit.
 After a restart the device sends all its reports once more. If you have IGate, digipeater, weather and telemetry on, that is about
-30 frames in ten minutes instead of 15. If that is too much for your channel, use "Require signed".
+30 frames in ten minutes instead of 15. With SF12 and 125 kHz a frame of 60 to 100 bytes takes 2.6 to 3.9 seconds, so 30 frames
+take 79 to 118 seconds of the ten minutes. If that is too much for your channel, use "Require signed".
 
 The device warns as long as this mode is on: a red bar on the web pages, `AT!` in the top right corner of the display
 (`!` on a very small one), the full text at start, and a line at the serial port every 10 minutes. The serial port also
