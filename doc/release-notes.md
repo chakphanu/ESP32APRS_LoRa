@@ -262,7 +262,8 @@ than half of the queue. Before, it was lost. Two counters mean something else no
 
 - RF2INET counts a packet when it is written to the server, not when it is queued.
 - DROP also counts the packets heard on RF that found no connection in time, no room in the queue, or a server that
-  refuses the passcode. An IGate that is often without a network shows more of them than before.
+  refuses the passcode. An IGate that is often without a network shows more of them than before. After a sleep in
+  Mode C it starts with the packets that still waited when the device went to sleep.
 
 ### Packets of stations with letters in the SSID are read
 
