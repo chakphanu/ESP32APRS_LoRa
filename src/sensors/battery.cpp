@@ -40,7 +40,6 @@ bool fw::sensor::readBattery(const Reading &reading)
             const float voltage = (double)millivolts / 1000;
             if (!reading.publish(i, Measured::volt(voltage)))
                 return false;
-            fw::board::publishSensorVoltage(voltage);
 #elif defined(T_BEAM_S3_1W)
             if (!reading.publish(i, Measured::volt(battery.voltage)))
                 return false;
@@ -52,12 +51,10 @@ bool fw::sensor::readBattery(const Reading &reading)
             const float voltage = double(millivolts) / 204.08F;
             if (!reading.publish(i, Measured::volt(voltage + 0.285F)))
                 return false;
-            fw::board::publishSensorVoltage(voltage);
 #else
             const float voltage = double(millivolts) / 595.24F;
             if (!reading.publish(i, Measured::volt(voltage)))
                 return false;
-            fw::board::publishSensorVoltage(voltage);
 #endif
 #endif
         }

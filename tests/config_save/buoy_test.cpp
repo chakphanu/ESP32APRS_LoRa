@@ -87,7 +87,7 @@ void flash_morse_text(char *text, size_t length)
     morseText.assign(text, length);
     operations.push_back(Operation::Morse);
     if (voltageDuringMorse)
-        fw::board::publishSensorVoltage(*voltageDuringMorse);
+        VBat = *voltageDuringMorse;
 }
 
 void PowerOff() { operations.push_back(Operation::PowerOff); }

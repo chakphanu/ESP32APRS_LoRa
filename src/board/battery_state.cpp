@@ -45,12 +45,6 @@ void publishMaintenanceVoltage(float voltage)
     VBat_Flag = true;
 }
 
-void publishSensorVoltage(float voltage)
-{
-    const BatteryGuard guard;
-    VBat = voltage;
-}
-
 float ntcTemperature()
 {
     const BatteryGuard guard;

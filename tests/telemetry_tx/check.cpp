@@ -1131,7 +1131,7 @@ static void testBatteryVoltage()
     {
         drain();
         VBat_Flag = visible;
-        fw::board::publishSensorVoltage(4.19F);
+        VBat = 4.19F;
         getTelemetry_0();
         CHECK(systemTLM.A1 == 41 && VBat_Flag == visible);
         sendTelemetry_0_data();

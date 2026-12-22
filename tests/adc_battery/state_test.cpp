@@ -28,23 +28,22 @@ static void checkSnapshots()
     insideCriticalLock = checkOwner;
     // Replace the live values immediately after the read releases its lock.
     afterActivityLock = [] {
+        publishMaintenanceVoltage(3.25F);
         beginBatteryMaintenance(true);
-        publishSensorVoltage(3.25F);
     };
     const auto retained = batterySnapshot();
     assert(owner && !activityLocked && !afterActivityLock);
     assert(retained.voltage == 3.75F && retained.maintenanceValid);
     const auto reading = batterySnapshot();
     assert(reading.voltage == 3.25F && !reading.maintenanceValid && !VbatRead);
-    publishMaintenanceVoltage(4.0F);
-    publishSensorVoltage(3.5F);
+    publishMaintenanceVoltage(3.5F);
     const auto updated = batterySnapshot();
     assert(updated.voltage == 3.5F && updated.maintenanceValid);
     beginBatteryMaintenance(false);
     assert(VbatRead && !batterySnapshot().maintenanceValid);
     afterActivityLock = [] { publishNtcTemperature(35.0F); };
     assert(ntcTemperature() == 25.0F && ntcTemperature() == 35.0F);
-    assert(!activityLocked && entries == 12);
+    assert(!activityLocked && entries == 11);
 }
 
 static void checkConcurrentReaders()
@@ -59,9 +58,7 @@ static void checkConcurrentReaders()
             std::this_thread::yield();
         for (unsigned i = 0; i < iterations; ++i) {
             const auto battery = batterySnapshot();
-            // A low sensor value is only published during invalidation.
             assert(battery.voltage == 3.5F || battery.voltage == 4.0F);
-            assert(!battery.maintenanceValid || battery.voltage == 4.0F);
             const float ntc = ntcTemperature();
             assert(ntc == 25.0F || ntc == 35.0F);
         }
@@ -75,11 +72,10 @@ static void checkConcurrentReaders()
     start = true;
     for (unsigned i = 0; i < iterations; ++i) {
         beginBatteryMaintenance(true);
-        publishSensorVoltage(3.5F);
         publishNtcTemperature(i % 2 ? 25.0F : 35.0F);
-        publishMaintenanceVoltage(4.0F);
+        publishMaintenanceVoltage(i % 2 ? 3.5F : 4.0F);
     }
-    assert(entries - before == iterations * 4 && !activityLocked);
+    assert(entries - before == iterations * 3 && !activityLocked);
     web.join();
     telemetry.join();
     assert(batterySnapshot().maintenanceValid && !VbatRead);

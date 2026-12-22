@@ -193,6 +193,12 @@ telemetry get the larger number. If the row already has a factor for this, set i
 The sensor page says when an input can give no reading for a sensor, for example an ADC pin with the type Co2.
 It showed two dashes before, the same as for a sensor that does not answer.
 
+### A BUOY stays on with a battery sensor
+
+A BUOY with a sensor on the battery input could switch off with a full battery, since the reading of that
+sensor was too low and replaced the voltage that decides. A sensor no longer changes this voltage. This is
+not yet tested on a board.
+
 ### Position telemetry is rounded
 
 A value is rounded to the nearest step. It used to be cut, so it can now be one step higher.

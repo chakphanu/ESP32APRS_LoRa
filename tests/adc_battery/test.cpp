@@ -31,7 +31,7 @@ bool readBatteryMillivolts(BatteryUse use, uint32_t &out)
     assert(!VbatRead && !VBat_Flag);
     assert(!batterySnapshot().maintenanceValid);
     if (publishDuringRead)
-        publishSensorVoltage(3.5F);
+        VBat = 3.5F;
     ++adcCalls;
     if (!readOk)
         return false;

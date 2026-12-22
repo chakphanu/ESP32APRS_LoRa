@@ -215,7 +215,17 @@ int main(int argc, char **argv)
     const Reading reading(fixture.inputs, fixture.core, ticket);
     const uint16_t targets = ticket.targets;
 
-    if (std::strcmp(mode, "canceled") == 0) {
+    if (std::strcmp(mode, "full_battery") == 0) {
+        // 4.2 V at the pin of a BUOY. The cut-off is below 3.3 V, whatever the row makes of it.
+        fw::board::adcReadHook = [](uint16_t, uint32_t &millivolts) {
+            ++adcReads;
+            millivolts = 1500;
+            return true;
+        };
+        fixture.inputs.sensor[0].eqns[1] = 0.1F;
+        assert(invoke(reading, mode));
+        assert(fw::board::batterySnapshot().voltage >= 3.3F);
+    } else if (std::strcmp(mode, "canceled") == 0) {
         assert(fixture.core.cancel(ticket, now_ms));
         assert(!invoke(reading, mode));
         fixture.checkRows();
@@ -237,7 +247,7 @@ int main(int argc, char **argv)
         const uint16_t remaining = targets & ~(legacy ? 9 : 1);
         assert(invoke(reading, mode));
         fixture.checkRows(remaining);
-        checkRetained(cached ? 3.75F : rawVoltage(2));
+        checkRetained(3.75F);
     } else if (std::strcmp(mode, "inflight") == 0) {
         cancelCore = &fixture.core;
         cancelTicket = &ticket;
@@ -254,7 +264,7 @@ int main(int argc, char **argv)
     } else {
         assert(invoke(reading, mode));
         fixture.checkRows(targets);
-        checkRetained(cached || empty ? 3.75F : rawVoltage(3));
+        checkRetained(3.75F);
         if (std::strcmp(mode, "duplicate") == 0) {
             fixture.rememberRows();
             VBat = 3.25F;

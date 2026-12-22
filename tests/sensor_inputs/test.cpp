@@ -2599,12 +2599,12 @@ int main(int argc, char **argv) {
         const double mv = 1600 + fw::board::batteryAdcPin;
 #if defined(HELTEC_V3_GPS) || defined(HELTEC_HTIT_TRACKER)
         const float measured = mv / 204.08F;
-        ok &= VBat == measured && sen[0].sample == measured + 0.285F;
+        ok &= VBat == 3.75F && sen[0].sample == measured + 0.285F;
         ok &= count("write", fw::board::batteryGatePin, HIGH) == 2 &&
             count("write", fw::board::batteryGatePin, LOW) == 2;
 #else
         const float measured = mv / 595.24F;
-        ok &= VBat == measured && sen[0].sample == measured;
+        ok &= VBat == 3.75F && sen[0].sample == measured;
 #endif
 #endif
 #ifdef T_BEAM_S3_1W
