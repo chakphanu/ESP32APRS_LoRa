@@ -22,7 +22,7 @@ export function beaconCard(group) {
   return later(text.beacon, () => {
     const digits = steps.map((names, i) => h("select", { ariaLabel: text.phgParts[i] }, names.map((name, value) => h("option", { value }, name))));
     const form = settingsForm(group, null);
-    return h("div", null, form.node, h("div", { className: "presets" }, text.phg, digits,
+    return h("div", null, form.node, h("div", { className: "presets below" }, text.phg, digits,
       h("button", { type: "button", onclick: () => form.fill({ phg: "PHG" + digits.map((digit) => digit.value).join("") }) }, text.use)));
   });
 }

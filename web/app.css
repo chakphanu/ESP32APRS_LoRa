@@ -78,6 +78,8 @@ summary { padding: .5rem 0; cursor: pointer; border-top: 1px solid var(--line); 
 .unit { margin-left: .5rem; color: var(--dim); }
 details.card > summary { padding: 0; border: 0; }
 .card + details.card { margin-top: -.5rem; }
+.card details.card { margin-top: .5rem; }
+.below { margin-top: 1rem; padding-top: .75rem; border-top: 1px solid var(--line); }
 table { width: 100%; border-collapse: collapse; }
 th { color: var(--dim); font-weight: 400; }
 th, td { padding: .3rem .5rem; border-top: 1px solid var(--line); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
