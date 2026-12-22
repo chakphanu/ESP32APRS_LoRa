@@ -10,6 +10,8 @@
 namespace fw::wx {
 namespace {
 
+constexpr double mphPerKmh = 1 / 1.609344;
+
 // Keep the legacy integer field widths while avoiding undefined conversions.
 uint32_t unsignedField(float value)
 {
@@ -105,9 +107,9 @@ size_t formatAprs(const WeatherData &data, float altitude, char *out, size_t cap
     else
         writer.append(".../");
 
-    appendField(writer, "", 3, active & WX_WIND_SPD, unsignedField(std::round(data.windspeed * 0.621)));
+    appendField(writer, "", 3, active & WX_WIND_SPD, unsignedField(std::round(data.windspeed * mphPerKmh)));
     appendField(writer, "g", 3, (active & (WX_WIND_SPD | WX_WIND_GUST)) == (WX_WIND_SPD | WX_WIND_GUST),
-                unsignedField(std::round(data.windgust * 0.621)));
+                unsignedField(std::round(data.windgust * mphPerKmh)));
 
     if ((active & WX_TEMP) && data.temperature < 537.0F)
     {

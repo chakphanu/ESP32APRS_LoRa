@@ -224,12 +224,16 @@ void edges()
            "{\"timeStamp\":\"1700000000\",\"Rain\":\"253.7\",\"Rain24h\":\"253.9\",\"RainGMT\":\"300.0\",\"solarRad\":\"1999\"}");
     data.visable = WX_LUMINOSITY | WX_WIND_SPD | WX_WIND_GUST;
     data.solar = 2000;
-    data.windspeed = 1609;
+    data.windspeed = 1608;
     data.windgust = std::numeric_limits<float>::quiet_NaN();
     char text[256];
     assert(formatAprs(data, 0, text, sizeof(text)) && !std::strcmp(text, ".../999g...t...r...p...P...h..b....."));
-    data.windspeed = 1611;
+    data.windspeed = 1609;
     assert(formatAprs(data, 0, text, sizeof(text)) && !std::strcmp(text, ".../...g...t...r...p...P...h..b....."));
+
+    data.windspeed = 132.8F; // 82.52 mph
+    data.windgust = 133;
+    assert(formatAprs(data, 0, text, sizeof(text)) && !std::strncmp(text, ".../083g083", 11));
 
     // The highest value of each field of our own. One more has no field.
     const struct { uint32_t field; float highest, more; const char *text; } own[] = {
