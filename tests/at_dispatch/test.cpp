@@ -533,7 +533,8 @@ static void testValues()
         assert(ask("WIFI_MODE=3", source) == "OK" && config.wifi_mode == 3);
         // Bits that nothing uses. A sleep would wait for a query or a status for ever.
         for (const char *command : {"PWR_SLEEP_ACTIVATE=255", "PWR_SLEEP_ACTIVATE=32", "PWR_SLEEP_ACTIVATE=64", "RF2INETFILTER=2048", "RF2INETFILTER=65535", "INET2RFFILTER=32768",
-                                    "INET2RFFILTER=2048", "DIGIFILTER=32768", "DISPFILTER=4096", "WIFI_AP_CH=0", "WIFI_AP_CH=14", "RF_LNA=7"})
+                                    "INET2RFFILTER=2048", "DIGIFILTER=32768", "DISPFILTER=4096", "WIFI_AP_CH=0", "WIFI_AP_CH=14", "RF_LNA=7",
+                                    "RF_FREQ= 433.775", "TX_TIMESLOT=60001", "I2C_FREQ=800001", "WIFI_AP_PASS=1234567"})
             refuse(command, source);
         assert(ask("PWR_SLEEP_ACTIVATE=159", source) == "OK" && config.pwr_sleep_activate == 159 && ask("PWR_SLEEP_ACTIVATE=0", source) == "OK");
         assert(ask("RF2INETFILTER=34815", source) == "OK" && config.rf2inetFilter == 34815 && ask("DIGIFILTER=2047", source) == "OK" && ask("DISPFILTER=0", source) == "OK");
