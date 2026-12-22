@@ -39,16 +39,6 @@ export function phgPart(group, fill) {
   return { show, items: { title: text.phg, items: [line(0), line(2), line(1), line(3), group + ".phg"] } };
 }
 
-// The position and the status that a station sends on its own.
-export function beaconCard(group) {
-  return later(text.beacon, () => {
-    const phg = phgPart(group, (wanted) => form.fill(wanted));
-    const page = sheet(null, [phg.items]);
-    const form = page.add(group, { onDraw: phg.show });
-    return page.node;
-  });
-}
-
 // A list of settings with a path for each row. draw(row) gives the form of one.
 export const rowsCard = (title, help, count, draw, name = text.channel) => later(title, () => h("div", null, h("p", { className: "dim" }, help),
   Array.from({ length: count }, (_, i) => later(name + " " + (i + 1), () => draw(i + 1)))));
@@ -72,6 +62,10 @@ export const channelItems = (group, page) => Array.from({ length: 5 }, (_, i) =>
   sensorNames().then((nameOf) => place.prepend(page().add(path, { nameOf, onEdit }).node));
   return place;
 }));
+
+// The telemetry in the reports of a station: how often, and the channels.
+export const telemetryItems = (group, channels, page) => ({ title: text.telemetryPart,
+  items: [group + ".telemetry_every", h("p", { className: "dim" }, text.channelsHelp), ...channelItems(channels, page)] });
 
 export const filterCard = (group, title, help) =>
   later(title, () => h("div", null, h("p", { className: "dim" }, help), settingsForm(group, null).node));

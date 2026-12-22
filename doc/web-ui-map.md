@@ -234,3 +234,72 @@ The switch, the sensor channel and Sample or Average of a field are one choice n
 | VBAT |  | `weather_sources.battery_volt` |
 | IBAT |  | `weather_sources.battery_current` |
 | VSOLAR |  | `weather_sources.solar_volt` |
+
+## DIGI
+
+### [DIGI] Digital Repeater Mode
+
+| Old label | Now | Setting |
+|---|---|---|
+| Enable |  | `digi.enable` |
+| Auto Enable |  | `digi.backup` |
+| Station Callsign |  | `digi.callsign` |
+| Station SSID |  | `digi.ssid` |
+| Station Symbol: Table, Symbol | Station Symbol | `digi_beacon.symbol` |
+| PATH |  | `digi_beacon.path` |
+| Text Comment |  | `digi_beacon.comment` |
+| Text Status |  | `digi_beacon.status` |
+| Text Status: Interval | Text Status Interval | `digi_beacon.status_interval` |
+| Repeat Delay |  | `digi.repeat_delay` |
+| Time Stamp |  | `digi_beacon.timestamp` |
+
+### POSITION
+
+| Old label | Now | Setting |
+|---|---|---|
+| Beacon |  | `digi_beacon.beacon` |
+| Interval |  | `digi_beacon.interval` |
+| Location: Fix, GPS | Location | `digi_beacon.use_gnss` |
+| TX Channel: RF, RF1 | RF1 | `digi_beacon.via_rf` |
+| TX Channel: RF2 | RF2 | `digi_beacon.via_rf2` |
+| TX Channel: Internet | Internet | `digi_beacon.via_inet` |
+| Latitude |  | `digi_beacon.latitude` |
+| Longitude |  | `digi_beacon.longitude` |
+| Altitude |  | `digi_beacon.altitude` |
+
+### PHG
+
+| Old label | Now | Setting |
+|---|---|---|
+| Radio TX Power, Antenna Gain, Height, Antenna/Direction | The same choices; they fill in PHG Text | - |
+| PHG Text |  | `digi_beacon.phg` |
+
+### Filter repeater
+
+| Old label | Now | Setting |
+|---|---|---|
+| Message |  | `digi_filter.pass_message` |
+| Status |  | `digi_filter.pass_status` |
+| Telemetry |  | `digi_filter.pass_telemetry` |
+| Weather |  | `digi_filter.pass_weather` |
+| Object |  | `digi_filter.pass_object` |
+| Item |  | `digi_filter.pass_item` |
+| Query |  | `digi_filter.pass_query` |
+| Buoy |  | `digi_filter.pass_buoy` |
+| Position |  | `digi_filter.pass_position` |
+| (new) | Mic-E | `digi_filter.pass_mice` |
+| (new) | Third party | `digi_filter.pass_thirdparty` |
+
+### Telemetry (v=0->8280)
+
+| Old label | Now | Setting |
+|---|---|---|
+| Interval |  | `digi_beacon.telemetry_every` |
+| CH A1 to A5: Sensor | Sensor | `digi_channel.sensor` |
+| Name |  | `digi_channel.name` |
+| Unit |  | `digi_channel.unit` |
+| Precision |  | `digi_channel.precision` |
+| EQNS a | a | `digi_channel.factor_a` |
+| EQNS b | b | `digi_channel.factor_b` |
+| EQNS c | c | `digi_channel.factor_c` |
+| Offset |  | `digi_channel.offset` |

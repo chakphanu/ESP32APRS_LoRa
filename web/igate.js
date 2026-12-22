@@ -2,7 +2,7 @@
 import { h, pill, poll } from "./core.js";
 import { text, linkStates } from "./text.js";
 import { sheet } from "./form.js";
-import { channelItems, filterItems, phgPart, positionItems } from "./station.js";
+import { filterItems, phgPart, positionItems, telemetryItems } from "./station.js";
 
 export default function igate(page) {
   const state = pill(h("span"), false, "-"), reason = h("span");
@@ -17,7 +17,7 @@ export default function igate(page) {
     "igate.enable", "igate.callsign", "igate.ssid", "igate_beacon.symbol", "igate_beacon.object", "igate_beacon.path",
     "server.server", "server.port", "igate.server_filter", "igate_beacon.comment", "igate_beacon.status", "igate_beacon.status_interval",
     "igate.rf_to_inet", "igate.inet_to_rf", "igate_beacon.timestamp", positionItems("igate_beacon"), phg.items,
-    { title: text.telemetryPart, items: ["igate_beacon.telemetry_every", h("p", { className: "dim" }, text.channelsHelp), ...channelItems("igate_channel", () => main)] },
+    telemetryItems("igate_beacon", "igate_channel", () => main),
   ]);
   main.add("igate");
   main.add("server");

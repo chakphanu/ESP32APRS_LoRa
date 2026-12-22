@@ -39,13 +39,12 @@ export const text = {
   sensorHelp: "Each reading v becomes a * v * v + b * v + c.",
 
   igateTitle: "[IGATE] Internet Gateway Mode", igateFilter: "[IGATE] Filter", positionPart: "POSITION", txChannel: "TX Channel", factorsHelp: "a * v * v + b * v + c", showUnused: "Show unused", telemetryPart: "Telemetry (v=0->8280)",
-  beacon: "Position and status", phg: "PHG", usualSymbols: "Usual symbols",
+  phg: "PHG", usualSymbols: "Usual symbols",
   phgParts: ["Radio TX Power", "Height", "Antenna Gain", "Antenna/Direction"],
   toInet: "Filter RF to Internet", toRf: "Filter Internet to RF",
   numbers: "Numbers", numbersHelp: "The device sends a whole number v from 0 to 255. A receiver shows a * v * v + b * v + c.",
   bits: "Bits", bitsHelp: "A receiver shows the unit for a bit that is active.",
   whereWhen: "Position and time of the reports",
-  repeated: "Packets that are repeated",
   filterHelp: "A packet passes when one of its kinds is on.",
   channels: "Telemetry in the position", channel: "Channel",
   channelsHelp: "The station sends (reading + offset) * 10 ^ precision as a whole number v from 0 to 8280. A receiver shows a * v * v + b * v + c.",
@@ -103,6 +102,7 @@ export const text = {
   gnssPort: "GNSS receiver", radioPins: "Pins of the radio", radio2Pins: "Pins of radio 2",
   uarts: "Serial ports", i2cBuses: "I2C buses", commandPorts: "AT commands", tnc: "TNC for another program", modbus: "Modbus", modem: "Mobile modem",
   pinsHelp: "-1 stands for no pin. The pins of the flash memory are refused.", neverUsed: "Not set",
+  digiTitle: "[DIGI] Digital Repeater Mode", digiFilter: "Filter repeater",
 };
 
 // Why the IGate has no connection, or only half of one.
@@ -163,7 +163,7 @@ export const labels = {
   smart: "SmartBeacon", symbol_moving: "Symbol while moving", symbol_standing: "Symbol while standing", slow_speed: "Standing up to",
   fast_speed: "Full rate from", standing_interval: "Interval while standing", moving_interval: "Longest interval while moving",
   turn_interval: "Shortest interval at a turn", turn_angle: "Turn",
-  backup: "On without the Internet", repeat_delay: "Longest delay",
+  backup: "Auto Enable", repeat_delay: "Repeat Delay",
   beacon: "Beacon", symbol: "Station Symbol", phg: "PHG Text", status: "Text Status", status_interval: "Text Status Interval",
   telemetry_every: "Interval", pass_message: "Message", pass_position: "Position", pass_object: "Object", pass_item: "Item",
   pass_weather: "Weather", pass_telemetry: "Telemetry", pass_status: "Status", pass_query: "Query", pass_buoy: "Buoy", pass_mice: "Mic-E", pass_thirdparty: "Third party", pass_all: "ALL",
