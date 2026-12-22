@@ -82,7 +82,6 @@ void putToSleep(const RadioPort &port)
     if (port.hal && !port.hal->release(!failed) && !failed)
         port.link.note(RADIOLIB_ERR_SPI_CMD_TIMEOUT);
     removeDriver(port);
-    port.link.doubt();
 }
 
 static bool initRadio(const RadioPort &port)
@@ -91,11 +90,8 @@ static bool initRadio(const RadioPort &port)
     const bool failed = port.link.state() == fw::radio::LinkState::Failed;
     port.stop();
     // With the pins of the old driver, before new ones are configured.
-    if (port.hal && !port.hal->release(!failed))
-        port.link.doubt();
-    // RadioLib searches a silent SX127x for only about 160 ms, and it alone knows
-    // the reset level of each model, so those are not asked first.
-    const bool askFirst = port.link.doubted() && !RadioSlot::isSX127x(settings.type);
+    if (port.hal)
+        port.hal->release(!failed);
     const bool useFifo = settings.enabled && RadioSlot::usesFifo(settings.type, settings.mode, settings.dio1);
     if (!useFifo && port.fifoTask != nullptr)
     {
@@ -121,7 +117,10 @@ static bool initRadio(const RadioPort &port)
     }
 
     log_d("[%d] Begin... ", settings.type);
-    if (askFirst && !chipAnswers(settings))
+    // A chip that is slow to start is found by the next setups. RadioLib searches a
+    // silent SX127x for only about 160 ms, and it alone knows the reset level of each
+    // model, so those are not asked first.
+    if (!RadioSlot::isSX127x(settings.type) && !chipAnswers(settings))
         return setupFailed(port, RADIOLIB_ERR_CHIP_NOT_FOUND);
     const bool fsk = (settings.type == RF_SX1231) || (settings.type == RF_SX1233) || (settings.mode == RF_MODE_G3RUH) || (settings.mode == RF_MODE_AIS) || (settings.mode == RF_MODE_GFSK);
     // AIS is only received, which does not use this length.

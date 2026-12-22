@@ -36,6 +36,13 @@ detach 1
 RF1 destroy
 RF1 chip(1262,1,3,4)
 RF1 pins 21 4294967295
+pin 4 mode 0
+pin 3 mode 1
+pin 3 level 0
+delay 1
+pin 3 level 1
+RF1 probe c0
+RF1 probe 00
 RF1 begin 433.776184 125.00 12 5 18 10 8 1 1.60
 RF1 attach packet
 RF1 limit 120.00
@@ -45,7 +52,7 @@ RF1 boost 1
 RF1 init 1
 RF1 inject 30 3cff014e31544553543e415052533a3e612073686f7274207265706f7274
 RF1 IRQ packet
-POLL rx both at 61000
+POLL rx both at 61001
 LED 0 200 0
 RF1 length 1 30
 RF1 read 30 3cff014e31544553543e415052533a3e612073686f7274207265706f7274

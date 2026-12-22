@@ -3,6 +3,13 @@ pin 15 mode 1
 SPI 13 12 11
 RF1 chip(1262,1,3,4)
 RF1 pins 21 4294967295
+pin 4 mode 0
+pin 3 mode 1
+pin 3 level 0
+delay 1
+pin 3 level 1
+RF1 probe c0
+RF1 probe 00
 RF1 begin 433.776184 125.00 12 5 18 10 8 1 1.60
 RF1 attach packet
 RF1 limit 120.00
@@ -14,6 +21,13 @@ pin 25 mode 1
 SPI 13 12 11
 RF2 chip(1262,22,23,24)
 RF2 pins 26 27
+pin 24 mode 0
+pin 23 mode 1
+pin 23 level 0
+delay 1
+pin 23 level 1
+RF2 probe c0
+RF2 probe 00
 RF2 begin 434.124786 62.50 10 6 52 5 12 1 1.60
 RF2 attach packet
 RF2 limit 120.00
@@ -26,7 +40,7 @@ queued busy 1
 SEND RF2 27
 queued busy 1
 restore guard 1
-POLL start async at 1000
+POLL start async at 1002
 RF2 startTransmit 50 3cff014e3043414c4c2d313e41504533324c2c57494445312d313a21313330302e30304e2f31303030302e3030453e616263
 RF2 tx result 0 addr 0
 POLL result 1 txState 0 rxCb 0 txCb 0 counts 1 1 rf2Busy 1
@@ -37,7 +51,7 @@ queued busy 1
 SEND RF2 47
 queued busy 1
 SEND RF1 47
-POLL RF1 TX while RF2 active at 1000
+POLL RF1 TX while RF2 active at 1002
 LED 200 0 0
 RF1 transmit 50 3cff014e3043414c4c2d313e41504533324c2c57494445312d313a21313330302e30304e2f31303030302e3030453e616263
 RF1 IRQ packet
@@ -48,7 +62,7 @@ RF1 receive 0 0
 POLL result 1 txState 0 rxCb 0 txCb 1 counts 3 2 rf2Busy 1
 RF1 inject 36 7e82a0a4a64040609c62a88aa6a86103f03ec240e6d0dee4e840e4cae0dee4e842f6f9f9
 RF1 IRQ packet
-POLL RF1 RX while RF2 active at 1000
+POLL RF1 RX while RF2 active at 1002
 LED 0 200 0
 RF1 length 1 36
 RF1 read 36 7e82a0a4a64040609c62a88aa6a86103f03ec240e6d0dee4e840e4cae0dee4e842f6f9f9
@@ -61,44 +75,44 @@ RF1 callback body 31 82a0a4a64040609c62a88aa6a86103f03e612073686f7274207265706f7
 RF1 callback rpt 0 signal -118.781 3.250 124.500
 LED 0 0 0
 POLL result 1 txState 0 rxCb 1 txCb 1 counts 3 2 rf2Busy 1
-advance 1824 -> 2824
-POLL RF2 timeout boundary at 2824
+advance 1824 -> 2826
+POLL RF2 timeout boundary at 2826
 POLL result 0 txState 0 rxCb 1 txCb 1 counts 3 2 rf2Busy 1
-advance 1 -> 2825
-POLL RF2 timed out at 2825
+advance 1 -> 2827
+POLL RF2 timed out at 2827
 RF2 finishTransmit
 RF2 receive 0 0
 POLL result 0 txState 0 rxCb 1 txCb 1 counts 3 2 rf2Busy 1
 restore guard 1
-POLL start pending frame at 2825
+POLL start pending frame at 2827
 RF2 startTransmit 30 3cff014e31544553543e415052533a3e612073686f7274207265706f7274
 RF2 tx result 0 addr 0
 POLL result 1 txState 0 rxCb 1 txCb 1 counts 3 2 rf2Busy 1
 restore guard 0
 RF2 IRQ packet
-POLL finish second at 2825
+POLL finish second at 2827
 RF2 finishTransmit
 RF2 receive 0 0
 POLL result 1 txState 0 rxCb 1 txCb 1 counts 3 2 rf2Busy 0
 SEND RF2 27
 queued busy 1
-POLL synchronous TX done during start at 2825
+POLL synchronous TX done during start at 2827
 RF2 startTransmit 30 3cff014e31544553543e415052533a3e612073686f7274207265706f7274
 RF2 tx result 0 addr 0
 RF2 IRQ packet
 POLL result 1 txState 0 rxCb 1 txCb 1 counts 4 2 rf2Busy 1
-POLL finish synchronous IRQ at 2825
+POLL finish synchronous IRQ at 2827
 RF2 finishTransmit
 RF2 receive 0 0
 POLL result 1 txState 0 rxCb 1 txCb 1 counts 4 2 rf2Busy 0
 SEND RF2 47
 queued busy 1
-POLL start before disable at 2825
+POLL start before disable at 2827
 RF2 startTransmit 50 3cff014e3043414c4c2d313e41504533324c2c57494445312d313a21313330302e30304e2f31303030302e3030453e616263
 RF2 tx result 0 addr 0
 POLL result 1 txState 0 rxCb 1 txCb 1 counts 5 2 rf2Busy 1
 RF2 IRQ packet
-POLL finish TX while disabled at 2825
+POLL finish TX while disabled at 2827
 RF2 finishTransmit
 RF2 release 1
 RF2 sleep
@@ -109,6 +123,13 @@ pin 25 mode 1
 SPI 13 12 11
 RF2 chip(1262,22,23,24)
 RF2 pins 26 27
+pin 24 mode 0
+pin 23 mode 1
+pin 23 level 0
+delay 1
+pin 23 level 1
+RF2 probe c0
+RF2 probe 00
 RF2 begin 434.124786 62.50 10 6 52 5 12 1 1.60
 RF2 attach packet
 RF2 limit 120.00
@@ -117,7 +138,7 @@ RF2 receive 0 0
 RF2 boost 0
 SEND RF2 47
 queued busy 1
-POLL drop pending on disable at 2825
+POLL drop pending on disable at 2828
 RF2 release 1
 RF2 sleep
 detach 22

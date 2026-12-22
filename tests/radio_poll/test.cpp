@@ -479,25 +479,17 @@ static void failedInitRetries()
             configure(fsk ? RF_MODE_G3RUH : RF_MODE_LoRa, fsk ? RF_SX1278 : RF_SX1262, false, true);
             init();
             radio.beginResult = fsk ? RADIOLIB_ERR_SPI_WRITE_FAILED : RADIOLIB_ERR_CHIP_NOT_FOUND;
-            // A begin() that finds no chip took 10 s, as the first one after the start may.
-            // The chip is asked before the next.
-            storedOf(channel).en = false;
-            assert(initChannel(channel));
-            storedOf(channel).en = true;
-            radio.absent = !fsk;
             const unsigned receives = radio.receives, begins = radio.begins;
             assert(!initChannel(channel));
-            radio.absent = false;
-            const unsigned tries = fsk ? 2 : 1; // SPI_WRITE_FAILED is checked once more.
-            assert(radio.receives == receives && radio.begins == begins + tries);
-            unsigned tried = begins + tries;
+            // The chip answers, so its begin() is tried twice in both modes.
+            unsigned tried = begins + 2;
+            assert(radio.receives == receives && radio.begins == tried);
             for (const uint32_t wait : {1000u, 2000u, 5000u, 10000u})
             {
                 const uint32_t failedAt = clockMs;
                 while (clockMs - failedAt < wait - 10)
                     failurePass("waiting for the retry");
                 assert(radio.begins == tried);
-                // The chip answers now, so its begin() is tried twice in both modes.
                 failurePass("retry fails");
                 tried += 2;
                 assert(radio.begins == tried && radio.receives == receives);
@@ -523,9 +515,9 @@ static void failedInitRetries()
         }
 }
 
-// RadioLib searches a silent SX126x for 10 s or more. A retry asks the chip
-// first, so the pass stays short, and finds it when it answers again. The
-// search for an SX127x is short and resets the chip, so it is always made.
+// RadioLib searches a silent SX126x for 10 s or more. Every setup asks the chip
+// first, the one at the start too, so it stays short, and a retry finds the chip when
+// it answers. The search for an SX127x is short and resets the chip, so it is always made.
 static void silentChipRetry()
 {
     failuresExpected = true;
@@ -537,11 +529,13 @@ static void silentChipRetry()
                     continue; // No BUSY pin.
                 auto &radio = radios[channel - 1];
                 configure(RF_MODE_LoRa, type, false, true);
-                init();
                 radio.beginResult = -2;
-                assert(!initChannel(channel));
                 (busy ? radio.busy : radio.absent) = true;
                 unsigned begins = radio.begins;
+                const uint32_t start = clockMs;
+                assert(!initChannel(channel));
+                begins += type == RF_SX1278;
+                assert(radio.begins == begins && clockMs - start <= 25);
                 for (int retry = 0; retry < 3; retry++)
                 {
                     tick(30000);
@@ -1551,22 +1545,22 @@ static void failureLogs()
 static void receiveDeadline()
 {
     for (const int mode : {RF_MODE_LoRa, RF_MODE_G3RUH})
-    {
-        clockMs = UINT32_MAX - 1000;
-        configure(mode, RF_SX1262, false, true);
-        init();
-        unsigned before[radioCount];
-        for (int i = 0; i < radioCount; i++)
-            before[i] = radios[i].receives;
-        tick(mode == RF_MODE_G3RUH ? 59999 : 899999);
-        poll("before the deadline");
-        for (int i = 0; i < radioCount; i++)
-            assert(radios[i].receives == before[i]);
-        tick(1);
-        poll("at the deadline");
-        for (int i = 0; i < radioCount; i++)
-            assert(radios[i].receives == before[i] + 1);
-    }
+        for (int channel = 1; channel <= radioCount; channel++)
+        {
+            clockMs = UINT32_MAX - 1000;
+            configure(mode, RF_SX1262, false, true);
+            if (radioCount == 2)
+                storedOf(3 - channel).en = false; // Its setup takes time, too.
+            init();
+            const auto &radio = radios[channel - 1];
+            const unsigned before = radio.receives;
+            tick(mode == RF_MODE_G3RUH ? 59999 : 899999);
+            poll("before the deadline");
+            assert(radio.receives == before);
+            tick(1);
+            poll("at the deadline");
+            assert(radio.receives == before + 1);
+        }
 }
 
 // A queued frame is sent at the deadline, not delayed by a new setup.

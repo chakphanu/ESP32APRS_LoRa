@@ -3,6 +3,13 @@ pin 15 mode 1
 SPI 13 12 11
 RF1 chip(1262,1,3,4)
 RF1 pins 21 4294967295
+pin 4 mode 0
+pin 3 mode 1
+pin 3 level 0
+delay 1
+pin 3 level 1
+RF1 probe c0
+RF1 probe 00
 RF1 begin 433.776184 125.00 12 5 18 10 8 1 1.60
 RF1 attach packet
 RF1 limit 120.00
@@ -14,6 +21,13 @@ pin 25 mode 1
 SPI 13 12 11
 RF2 chip(1262,22,23,24)
 RF2 pins 26 27
+pin 24 mode 0
+pin 23 mode 1
+pin 23 level 0
+delay 1
+pin 23 level 1
+RF2 probe c0
+RF2 probe 00
 RF2 begin 434.124786 62.50 10 6 52 5 12 1 1.60
 RF2 attach packet
 RF2 limit 120.00
@@ -30,7 +44,7 @@ RF1 inject 30 3cff014e31544553543e415052533a3e612073686f7274207265706f7274
 RF1 IRQ packet
 RF2 inject 30 3cff014e31544553543e415052533a3e612073686f7274207265706f7274
 RF2 IRQ packet
-POLL IRQ takes priority before CAD at 1000
+POLL IRQ takes priority before CAD at 1002
 LED 0 200 0
 RF1 length 1 30
 RF1 read 30 3cff014e31544553543e415052533a3e612073686f7274207265706f7274
@@ -54,7 +68,7 @@ RF2 callback body 31 82a0a4a64040609c62a88aa6a86103f03e612073686f7274207265706f7
 RF2 callback rpt 0 signal -74.000 -5.500 -913.000
 LED 0 0 0
 POLL result 1 txState 1 rxCb 2 txCb 0 counts 2 1 rf2Busy 1
-POLL CAD busy at 1000
+POLL CAD busy at 1002
 RF1 CAD 3
 random 200 800 -> 200
 RF1 receive 0 0
@@ -63,14 +77,14 @@ random 200 800 -> 200
 RF2 receive 0 0
 POLL result 0 txState 1 rxCb 2 txCb 0 counts 2 1 rf2Busy 1
 restore guard 1
-advance 100 -> 1100
-POLL CAD backoff no scan at 1100
+advance 100 -> 1102
+POLL CAD backoff no scan at 1102
 POLL result 0 txState 1 rxCb 2 txCb 0 counts 2 1 rf2Busy 1
 RF1 inject 36 7e82a0a4a64040609c62a88aa6a86103f03ec240e6d0dee4e840e4cae0dee4e842f6f9f9
 RF1 IRQ packet
 RF2 inject 36 7e82a0a4a64040609c62a88aa6a86103f03ec240e6d0dee4e840e4cae0dee4e842f6f9f9
 RF2 IRQ packet
-POLL RX during CAD backoff at 1100
+POLL RX during CAD backoff at 1102
 LED 0 200 0
 RF1 length 1 36
 RF1 read 36 7e82a0a4a64040609c62a88aa6a86103f03ec240e6d0dee4e840e4cae0dee4e842f6f9f9
@@ -94,8 +108,8 @@ RF2 callback body 31 82a0a4a64040609c62a88aa6a86103f03e612073686f7274207265706f7
 RF2 callback rpt 0 signal -74.000 -5.500 -913.000
 LED 0 0 0
 POLL result 1 txState 1 rxCb 4 txCb 0 counts 2 1 rf2Busy 1
-advance 101 -> 1201
-POLL CAD free IRQ ignored during claim at 1201
+advance 101 -> 1203
+POLL CAD free IRQ ignored during claim at 1203
 RF1 CAD 1
 RF1 IRQ packet
 LED 200 0 0
@@ -112,7 +126,7 @@ RF2 tx result 0 addr 0
 POLL result 1 txState 0 rxCb 4 txCb 1 counts 2 1 rf2Busy 1
 restore guard 0
 RF2 IRQ packet
-POLL complete CAD TX at 1201
+POLL complete CAD TX at 1203
 RF2 finishTransmit
 RF2 receive 0 0
 POLL result 1 txState 0 rxCb 4 txCb 1 counts 2 1 rf2Busy 0
@@ -120,7 +134,7 @@ restore guard 1
 SEND RF1 27
 SEND RF2 27
 queued busy 1
-POLL CAD busy again at 1201
+POLL CAD busy again at 1203
 RF1 CAD 3
 random 200 800 -> 200
 RF1 receive 0 0
@@ -128,8 +142,8 @@ RF2 CAD 2
 random 200 800 -> 200
 RF2 receive 0 0
 POLL result 0 txState 1 rxCb 4 txCb 1 counts 4 1 rf2Busy 1
-advance 2999 -> 4200
-POLL CAD pretimeout at 4200
+advance 2999 -> 4202
+POLL CAD pretimeout at 4202
 RF1 CAD 3
 random 200 800 -> 200
 RF1 receive 0 0
@@ -137,8 +151,8 @@ RF2 CAD 2
 random 200 800 -> 200
 RF2 receive 0 0
 POLL result 0 txState 1 rxCb 4 txCb 1 counts 4 1 rf2Busy 1
-advance 201 -> 4401
-POLL CAD wait timeout transmits at 4401
+advance 201 -> 4403
+POLL CAD wait timeout transmits at 4403
 LED 200 0 0
 RF1 transmit 36 7e82a0a4a64040609c62a88aa6a86103f03ec240e6d0dee4e840e4cae0dee4e842f6f9f9
 RF1 IRQ packet
@@ -150,14 +164,14 @@ RF2 startTransmit 36 7e82a0a4a64040609c62a88aa6a86103f03ec240e6d0dee4e840e4cae0d
 RF2 tx result 0 addr 0
 POLL result 1 txState 0 rxCb 4 txCb 2 counts 4 1 rf2Busy 1
 RF2 IRQ packet
-POLL complete timeout CAD TX at 4401
+POLL complete timeout CAD TX at 4403
 RF2 finishTransmit
 RF2 receive 0 0
 POLL result 1 txState 0 rxCb 4 txCb 2 counts 4 1 rf2Busy 0
 SEND RF1 27
 SEND RF2 27
 queued busy 1
-POLL CAD unsupported sends at 4401
+POLL CAD unsupported sends at 4403
 RF1 CAD -8
 LED 200 0 0
 RF1 transmit 36 7e82a0a4a64040609c62a88aa6a86103f03ec240e6d0dee4e840e4cae0dee4e842f6f9f9
@@ -171,12 +185,12 @@ RF2 startTransmit 36 7e82a0a4a64040609c62a88aa6a86103f03ec240e6d0dee4e840e4cae0d
 RF2 tx result 0 addr 0
 POLL result 1 txState 0 rxCb 4 txCb 3 counts 6 1 rf2Busy 1
 RF2 IRQ packet
-POLL complete unsupported CAD TX at 4401
+POLL complete unsupported CAD TX at 4403
 RF2 finishTransmit
 RF2 receive 0 0
 POLL result 1 txState 0 rxCb 4 txCb 3 counts 6 1 rf2Busy 0
-advance 900001 -> 904402
-POLL RF1 receive timeout reinitialize at 904402
+advance 900001 -> 904404
+POLL RF1 receive timeout reinitialize at 904404
 RF1 release 1
 pin 15 mode 1
 SPI 13 12 11
@@ -184,6 +198,13 @@ detach 1
 RF1 destroy
 RF1 chip(1262,1,3,4)
 RF1 pins 21 4294967295
+pin 4 mode 0
+pin 3 mode 1
+pin 3 level 0
+delay 1
+pin 3 level 1
+RF1 probe c0
+RF1 probe 00
 RF1 begin 433.776184 125.00 12 5 18 10 8 1 1.60
 RF1 attach packet
 RF1 limit 120.00
@@ -197,6 +218,13 @@ detach 22
 RF2 destroy
 RF2 chip(1262,22,23,24)
 RF2 pins 26 27
+pin 24 mode 0
+pin 23 mode 1
+pin 23 level 0
+delay 1
+pin 23 level 1
+RF2 probe c0
+RF2 probe 00
 RF2 begin 434.124786 62.50 10 6 52 5 12 1 1.60
 RF2 attach packet
 RF2 limit 120.00

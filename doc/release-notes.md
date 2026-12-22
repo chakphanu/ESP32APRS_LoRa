@@ -247,6 +247,9 @@ itself. If the chip refuses three times, the supply stays as it is and the log n
 
 A radio that lost its supply for a moment is back within seconds. It used to take up to 30 seconds.
 
+A chip of the SX126x or SX128x family that does not answer no longer holds up the start or a change of the settings for
+10 to 20 seconds. It is tried again after 1, 2, 5 and 10 seconds, then every 30 seconds.
+
 ### A restart lets the radio finish
 
 A restart from the web pages, by AT command or after an update waits for the frame on air, 10 seconds at most.

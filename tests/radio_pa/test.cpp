@@ -157,7 +157,7 @@ struct StreamChip : Chip
     uint8_t buffer[256] = {}, writeAt = 0, rxLength = 0, rxStart = 0;
     bool waking = false; // By the falling edge of NSS. It misses the command that follows.
     bool lateFrame = false; // RX_DONE comes with the next packet parameters.
-    uint64_t busyUntil = 0;
+    uint64_t busyUntil = 0, startsAt = 0; // After power-on BUSY is high for some ms.
 
     const char *const version;
 
@@ -239,7 +239,7 @@ struct StreamChip : Chip
     bool receives() const override { return mode == Rx && frequency; }
     bool asleep() const override { return mode == Sleep; }
     bool hasFrequency() const override { return frequency; }
-    bool busy() const override { return stuck || mode == Sleep || now < busyUntil; }
+    bool busy() const override { return stuck || mode == Sleep || now < busyUntil || now < startsAt; }
     uint8_t answer(uint8_t value) override
     {
         in.push_back(value);
@@ -269,7 +269,7 @@ struct StreamChip : Chip
     void execute() override
     {
         const auto &a = in;
-        if (stuck)
+        if (stuck || now < startsAt)
             return; // It reads nothing while it is busy.
         // A chip that slept woke up and does nothing else.
         if (std::exchange(waking, false))
@@ -656,6 +656,10 @@ static void session(const Radio &radio)
     recovers(radio);
 }
 
+// The chips get their supply this long after the first setup begins, or never.
+static uint64_t startsAfterUs = 0;
+constexpr uint64_t never = 1ull << 60;
+static uint64_t setupsUs = 0; // How long the setups at the start took.
 static void board(uint8_t type)
 {
     // pin 21 is the LNA of a T-Beam 1W. The other boards have a switch with two pins.
@@ -675,8 +679,49 @@ static void board(uint8_t type)
     configure(config.rf1, *chips[1], RF_SX1268, RF_MODE_LoRa);
     radios.push_back({chips[1], config.rf1, APRS_init2, APRS_sendTNC2Pkt2, rf2Port, RF_SX1268});
 #endif
+    if (startsAfterUs)
+        for (Chip *each : chips)
+        {
+            each->offUntil = now + startsAfterUs;
+            if (auto *stream = dynamic_cast<StreamChip *>(each))
+                stream->startsAt = each->offUntil + 3500;
+        }
+    const uint64_t start = now;
     for (const Radio &radio : radios)
         radio.setup(&config);
+    setupsUs = now - start;
+}
+
+// A chip that is slow to start at power-on is found by one of the first retries. One that
+// never answers does not hold up the start, the poll or the other radio.
+static void slowStart(const Radio &radio)
+{
+    const uint64_t supplied = radio.chip->offUntil;
+    const uint64_t most = 200000 * chips.size(); // RadioLib alone searches an SX127x, for 160 ms.
+    if (setupsUs > most)
+        unsafe("the setup of a silent chip took too long", setupsUs / 1000);
+    const uint64_t end = now + 60000000;
+    while (now < end && radio.port.link.state() != fw::radio::LinkState::Listening)
+    {
+        const uint64_t start = now;
+        APRS_poll();
+        if (now - start > most)
+            unsafe("a retry of a silent chip took too long", (now - start) / 1000);
+        block(10000);
+    }
+    if (startsAfterUs == never)
+    {
+        if (radio.port.link.state() == fw::radio::LinkState::Listening)
+            unsafe("a chip without a supply receives", 0);
+        return;
+    }
+    // The gaps between the first five setups are 1, 2, 5 and 10 s.
+    if (now > supplied + 10500000)
+        unsafe("the radio was found late", (now - supplied) / 1000);
+    const unsigned sent = radio.chip->sent;
+    frame(radio);
+    if (!radio.chip->receives() || radio.chip->sent != sent + 1)
+        unsafe("a radio that started late does not work", 0);
 }
 
 // The chip is still on air when the driver gives up.
@@ -1193,6 +1238,13 @@ int main(int argc, char **argv)
             for (const Fault kind : {Fault::BadStatus, Fault::NoAnswer})
                 for (uint64_t at = 1; at <= inSetup && !RadioSlot::isSX127x(types[type]); at++)
                     check("setup", setupOnly, kind, at);
+            for (const uint64_t after : {uint64_t(1000), uint64_t(5000), uint64_t(18000), uint64_t(100000), uint64_t(990000),
+                                         uint64_t(2500000), uint64_t(7000000), uint64_t(17000000), never})
+            {
+                startsAfterUs = after;
+                check("slow start", slowStart, Fault::None, 0);
+            }
+            startsAfterUs = 0;
             check("supply cut", supplyCut, Fault::None, 0);
             for (cutAfterUs = 100; cutAfterUs < 60000; cutAfterUs += 97)
                 check("cut in a frame", cutInFrame, Fault::None, 0);

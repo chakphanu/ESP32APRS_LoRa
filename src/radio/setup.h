@@ -6,8 +6,8 @@
 // Keeps the radio chips at the stored settings, whoever wrote them: AT, a web page,
 // a loaded file or the factory settings. A writer only needs a settings::Edit.
 // taskAPRSPoll sees the new generation, waits until the values stay the same for a
-// moment and sets the chip up. That can take 20 s when the chip does not answer.
-// Channel 1 or 2.
+// moment and sets the chip up. A chip that does not answer is tried again after 1, 2, 5
+// and 10 s, then every 30 s. Channel 1 or 2.
 namespace fw::radio {
 
 // The first setup of each radio, before taskAPRSPoll uses them. What cannot be done

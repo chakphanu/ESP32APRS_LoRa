@@ -75,10 +75,6 @@ public:
     void retryNow(uint32_t nowMs);
     // The last setup or use failed and the receiver has not run since, whatever the state.
     bool lost() const { return failure_ != 0; }
-    // The next setup asks the chip for a sign of life first: after a failure, and when the
-    // chip did not obey or its supply may have been off.
-    bool doubted() const { return doubted_ || lost(); }
-    void doubt() { doubted_ = true; }
     // The chip has just shown that it receives.
     void checked(uint32_t nowMs) { checkDue_ = nowMs + rxCheckMs; }
     // Only reports an error of the driver: the radio goes on.
@@ -115,7 +111,6 @@ private:
     CadGate gate_;
     int16_t powerRefusal_ = 0;
     int16_t failure_ = 0; // Of the last fail(), until the receiver runs again.
-    bool doubted_ = false; // Until the receiver runs again.
     std::atomic<uint32_t> published_{0}; // For status() alone. Zero is Off without a code.
     uint32_t txDue_ = 0; // Only while Transmitting.
     uint32_t checkDue_ = 0;
