@@ -140,6 +140,15 @@ static void testHead()
     assert(talk(request("POST /save", login + form, "name=" + std::string(20000, 'x'))).status == 200);
 }
 
+// A 304 has no body, and its length would be that of the 200 (RFC 9110, 8.6).
+static void testNotModified()
+{
+    const Answer same = talk(request("GET /same", ""));
+    assert(same.status == 304 && same.has("ETag: \"1\"\r\n") && !same.has("Content-Length"));
+    assert(same.text.substr(same.text.size() - 4) == "\r\n\r\n");
+    assert(talk(request("GET /none", "")).has("Content-Length: 0\r\n"));
+}
+
 int main()
 {
     fw::web::guardRequests(server);
@@ -150,10 +159,16 @@ int main()
     }, [](AsyncWebServerRequest *, const String &, size_t, uint8_t *data, size_t size, bool) {
         uploaded.append(reinterpret_cast<const char *>(data), size);
     });
+    server.on("/same", HTTP_GET, [](AsyncWebServerRequest *request) {
+        AsyncWebServerResponse *response = request->beginResponse(304);
+        response->addHeader("ETag", "\"1\"");
+        request->send(response);
+    });
     server.onNotFound([](AsyncWebServerRequest *request) { request->send(404); });
     server.begin();
     testForms();
     testBodyWithoutLogin();
     testHead();
+    testNotModified();
     std::puts("Web server requests passed");
 }

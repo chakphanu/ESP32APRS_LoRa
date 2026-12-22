@@ -137,7 +137,8 @@ String AsyncWebServerResponse::_assembleHead(uint8_t version){
   snprintf(buf, bufSize, "HTTP/1.%d %d %s\r\n", version, _code, _responseCodeToString(_code));
   out.concat(buf);
 
-  if(_sendContentLength) {
+  // The length in a 304 would be that of the 200, which is not known here.
+  if(_sendContentLength && _code != 304) {
     snprintf(buf, bufSize, "Content-Length: %d\r\n", _contentLength);
     out.concat(buf);
   }
