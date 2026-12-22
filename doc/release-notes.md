@@ -171,6 +171,13 @@ On a buoy, and after a power-on reset, the access point is on whatever the setti
 On NAWS4, GPIO 33 to 37 can be used again if the module has no octal PSRAM. An ESP32 with the flash inside, such as the PICO-D4
 of some LoRa32 boards, now refuses GPIO 16 and 17, which stop the device.
 
+### The radio waits for settings that fit together
+
+After `AT+RF_TYPE` or `AT+RF_MODE` the other radio settings may not fit yet. The radio then keeps
+its old settings, sends nothing and is shown as pending, until all of them fit. The serial log names
+the first setting that does not. Before, the radio was set up with the mix. This does not cover a
+restart: saved settings are used at the start as they are.
+
 ### AT+WIFI? names the right mode
 
 It used to answer `Mode:STA` for the own network of the device and `Mode:AP` for a client.

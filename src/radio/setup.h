@@ -20,8 +20,12 @@ void startRadios();
 void followSettings();
 
 // True from a change of the settings until the result is in APRS_radioStatus().
-// Also for a moment after any other edit, until the poll has looked at it.
+// Also for a moment after any other edit, until the poll has looked at it, and as long as
+// the new settings do not fit together.
 bool setupPending(uint8_t channel);
+
+// The new settings do not fit together. That can stay so for good: nothing may wait for it.
+bool setupHeld(uint8_t channel);
 
 // Every chip has the stored settings. Call it under the settings lock.
 bool chipsFollow();

@@ -45,11 +45,11 @@ bool suppressDigi(const AX25Msg &packet, const DigiKey &key)
     return suppress;
 }
 
-// The channels whose radio has failed. It keeps one frame until it is set up again,
-// which can take the whole age limit of a packet, or never happen.
+// The channels whose radio has failed, or waits for settings that fit. It keeps one frame
+// until it is set up again, which can take the whole age limit of a packet, or never happen.
 static uint8_t failedChannels()
 {
-    const auto failed = [](uint8_t radio) { return APRS_radioStatus(radio).lost; };
+    const auto failed = [](uint8_t radio) { return APRS_radioStatus(radio).lost || fw::radio::setupHeld(radio); };
     uint8_t channels = failed(1) ? RF_CHANNEL : 0;
 #ifdef RF2
     if (failed(2))

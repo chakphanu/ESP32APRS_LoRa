@@ -48,7 +48,8 @@ A command that sets a value answers `ERR` and changes nothing if the web page wo
   two characters. A WiFi password has 8 or more characters, or none.
 - A pin is -1 for none, or one that the chip has and does not need for its memory.
 - The bandwidth, the frequency and the power must be possible with the chip and the mode of the radio.
-  So set `AT+RF_TYPE` and `AT+RF_MODE` first and then the others.
+  So set `AT+RF_TYPE` and `AT+RF_MODE` first and then the others. Until they fit, the radio keeps
+  its old settings and sends nothing.
 - A command must not make another setting wrong. For example, set the interval before you switch
   SmartBeacon off, and the server before you switch MQTT on.
 

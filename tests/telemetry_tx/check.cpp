@@ -78,6 +78,7 @@ void Edit::unlock()
 bool editsAvailable() { return settingsAvailable; }
 } // namespace fw::settings
 fw::radio::SameSettings::SameSettings(uint8_t) : same_(read_) {}
+bool fw::radio::setupHeld(uint8_t) { return false; }
 
 uint32_t fw::sensor::requestedInputsVersion()
 {

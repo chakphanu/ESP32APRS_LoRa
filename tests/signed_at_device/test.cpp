@@ -9,6 +9,7 @@
 #include "handleATCommand.h"
 #include "nvs.h"
 #include "radio/setup.h"
+#include "settings/groups.h"
 #include "owner_acts.h"
 #include "signed_at.h"
 
@@ -39,6 +40,9 @@ Configuration config;
 // The chips, and what the poll task finds out about them.
 static RadioConfig chips[2] = {{true, 0}, {true, 0}};
 static unsigned setups = 0;
+// The rules of the radio page have their own tests; tests/radio_setup has a mix that waits.
+extern const fw::settings::Group fw::settings::radioGroup{nullptr, 0, 0};
+fw::settings::Issue fw::settings::check(const Group &, unsigned, const void *) { return Issue::None; }
 static bool chipWorks = true, onAir = false, pollRuns = true;
 static bool setUpChip(int i, const RadioConfig &wanted)
 {

@@ -25,6 +25,8 @@ DigiHistory digiHistory;
 // The settings of a radio are on their way into its chip.
 static bool settingUp[2] = {};
 static bool settingsHeld = false;
+static bool misfit = false; // RF1 waits for settings that fit.
+bool fw::radio::setupHeld(uint8_t channel) { return channel == 1 && misfit; }
 fw::settings::Edit::Edit(bool) : locked_(!settingsHeld) { settingsHeld = true; }
 fw::settings::Edit::~Edit() { settingsHeld = false; }
 fw::radio::SameSettings::SameSettings(uint8_t channel) : same_(read_ && !settingUp[channel - 1]) {}
@@ -340,7 +342,11 @@ static void testSettingUp()
     pollAfter();
     assert(!settingsHeld && !txIdle() && rf.empty() && aprsClient.output.empty());
     config.rf.en = true;
-    settingUp[0] = false;
+    // Settings that do not fit can stay for good: the Internet and the sleep do not wait.
+    misfit = true;
+    pollAfter();
+    assert(rf.empty() && aprsClient.output == line + "\r\n" && txIdle());
+    misfit = settingUp[0] = false;
     pollAfter();
     assert(rf.size() == 1 && rf.front() == line);
     finish();

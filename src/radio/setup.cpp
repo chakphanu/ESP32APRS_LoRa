@@ -1,5 +1,6 @@
 #include "setup.h"
 #include "main.h"
+#include "settings/groups.h"
 #include <LibAPRSesp.h>
 #include <atomic>
 #include <cstring>
@@ -21,6 +22,7 @@ struct Channel
     RadioConfig chip{}, seen{};
     bool known = false; // chip and seen hold something
     uint32_t changedMs = 0, sinceMs = 0;
+    std::atomic<bool> misfit{false}; // Only while waiting. Reported once.
     std::atomic<bool> changing{false}, waiting{true}, running{false};
 };
 
@@ -68,6 +70,23 @@ void look(uint32_t now)
     looked = settings::generation();
 }
 
+// AT sets the chip and the mode before the values that go with them. RadioLib refuses most
+// of such a mix, but takes some with another bandwidth or encoding. The chip keeps its old
+// settings and sends nothing until the new ones fit. What it had before counts as good:
+// older firmware took more, and such a station must go on.
+bool fits(Channel &c)
+{
+    using namespace settings;
+    const char *bad = nullptr;
+    for (unsigned i = 0; c.seen.en && !bad && i < radioGroup.count; ++i)
+        if (check(radioGroup, i, &c.seen) != Issue::None && (!c.chip.en || check(radioGroup, i, &c.chip) == Issue::None))
+            bad = radioGroup.fields[i].key;
+    if (bad && !c.misfit)
+        log_e("RF%u waits: %s does not fit the other settings", c.number, bad);
+    c.misfit = bad != nullptr;
+    return !bad;
+}
+
 void setUp(Channel &c)
 {
     if (APRS_txUnderWay(c.number))
@@ -111,8 +130,10 @@ void followSettings()
             c.changing = false;
             // Changed and changed back.
             c.waiting = !c.known || !same(c.seen, c.chip);
+            if (!c.waiting)
+                c.misfit = false;
         }
-        if (c.waiting && (!c.changing || now - c.sinceMs >= longestMs))
+        if (c.waiting && (!c.changing || now - c.sinceMs >= longestMs) && fits(c))
             setUp(c);
     }
 }
@@ -122,6 +143,8 @@ bool setupPending(uint8_t channel)
     const Channel &c = channels[channel - 1];
     return settings::generation() != looked || c.waiting || c.running;
 }
+
+bool setupHeld(uint8_t channel) { return channels[channel - 1].misfit; }
 
 bool chipsFollow()
 {

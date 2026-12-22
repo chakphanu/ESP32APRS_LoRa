@@ -145,8 +145,8 @@ static void power(int8_t value)
 // Serial, Bluetooth, MQTT and messages share one AT handler.
 static void testAt()
 {
-    // Three commands with 50 ms between them are one setup.
-    for (const char *command : {"AT+RF_MODE=2", "AT+RF_BR=9.6", "AT+RF_AX25=1"})
+    // Four commands with 50 ms between them are one setup.
+    for (const char *command : {"AT+RF_MODE=2", "AT+RF_BW=12.5", "AT+RF_BR=9.6", "AT+RF_AX25=1"})
     {
         assert(at(command) == "OK" && setupPending(1) && !ready(1));
         run(50);
@@ -168,6 +168,48 @@ static void testAt()
     assert(setupPending(1));
     run(400);
     assert(!setups[0] && !setupPending(1) && ready(1));
+
+    // A mode whose other settings are still missing: the chip keeps the old ones and no
+    // frame goes out, until they fit.
+    const RadioConfig fsk = chip.rf;
+    assert(at("AT+RF_MODE=1") == "OK");
+    run(5000);
+    assert(!setups[0] && setupPending(1) && setupHeld(1) && !ready(1) && !std::memcmp(&chip.rf, &fsk, sizeof(fsk)));
+    // Back to the old mode.
+    assert(at("AT+RF_MODE=2") == "OK");
+    run(400);
+    assert(!setups[0] && !setupHeld(1) && !setupPending(1) && ready(1));
+    assert(at("AT+RF_MODE=1") == "OK");
+    run(400);
+    assert(!setups[0] && setupHeld(1));
+    assert(at("AT+RF_BW=500") == "OK");
+    run(400);
+    assert(setups[0] == 1 && chip.rf.mode == 1 && chip.rf.bw == 500 && ready(1) && !setupHeld(1));
+    settle();
+    // A radio that is off needs nothing, and comes on only with settings that fit.
+    at("AT+RF_MODE=2");
+    at("AT+RF_EN=0");
+    run(400);
+    assert(setups[0] == 1 && !chip.rf.en && !setupPending(1));
+    at("AT+RF_EN=1");
+    run(2000);
+    assert(setups[0] == 1 && setupPending(1) && !ready(1));
+    at(("AT+RF_BW=" + std::to_string(fsk.bw)).c_str());
+    settle();
+    // What the chip already had goes on: old firmware took more.
+    {
+        fw::settings::Edit edit;
+        config.rf.bw = 11;
+    }
+    startRadios();
+    power(fsk.power + 1);
+    run(2000);
+    assert(chip.rf.bw == 11 && chip.rf.power == fsk.power + 1 && ready(1));
+    {
+        fw::settings::Edit edit;
+        config.rf = fsk;
+    }
+    settle();
 
     // A writer that does not stop delays the setup for a second, and no frame gets out.
     for (int i = 0; i < 25; ++i)
