@@ -122,5 +122,5 @@ RF2 release 1
 RF2 sleep
 detach 22
 RF2 destroy
-POLL result 0 txState 0 rxCb 1 txCb 1 counts 6 2 rf2Busy 0
+POLL result 0 txState 0 rxCb 1 txCb 1 counts 6 3 rf2Busy 0
 RF1 destroy

@@ -137,22 +137,33 @@ RestAnswer APRS_rest(RadioRest level)
     RadioLock fifoGuard(fifoMutex, 0);
     if (!fifoGuard)
         return RestAnswer::Busy;
-    if (level <= restLevel)
+    const RadioRest before = restLevel;
+    if (level <= before)
         return RestAnswer::Resting;
-    RestAnswer answer = rf1MayRest();
+    // First, so that taskAPRS keeps its packets from here on. A frame that it was handing
+    // over just now is not among those that wait below, and is sent after the rest.
+    restLevel = level;
+    bool rf1Waits = false, rf2Waits = false;
+    RestAnswer answer = rf1MayRest(rf1Waits);
 #ifdef RF2
     if (answer == RestAnswer::Resting)
-        answer = rf2MayRest();
+        answer = rf2MayRest(rf2Waits);
 #endif
     if (answer != RestAnswer::Resting)
+    {
+        restLevel = before;
         return answer;
-    restLevel = level;
+    }
     if (level == RadioRest::Asleep)
     {
-        dropRf1Frame();
+        if (rf1Waits)
+            dropRf1Frame();
+#ifdef RF2
+        if (rf2Waits)
+            dropRf2Frame();
+#endif
         putToSleep(rf1Port);
 #ifdef RF2
-        dropRf2Frame();
         putToSleep(rf2Port);
 #endif
     }

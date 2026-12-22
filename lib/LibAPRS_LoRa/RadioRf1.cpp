@@ -36,6 +36,7 @@ void dropRf1Frame()
         return;
     while (tx_getchar() != -1)
         ;
+    radioNoteTxQueued(false);
     endRf1Frame(false);
 }
 
@@ -378,7 +379,12 @@ static fw::radio::LinkFacts rf1Facts()
             rf1Settings.cad && rf1Settings.mode == RF_MODE_LoRa, rf1QueuedMs};
 }
 
-RestAnswer rf1MayRest() { return mayRest(rf1Port, rf1Facts()); }
+RestAnswer rf1MayRest(bool &frameWaits)
+{
+    const fw::radio::LinkFacts facts = rf1Facts();
+    frameWaits = facts.txQueued;
+    return mayRest(rf1Port, facts);
+}
 
 bool pollRf1()
 {

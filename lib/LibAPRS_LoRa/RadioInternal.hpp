@@ -133,7 +133,7 @@ extern std::atomic<fw::radio::FrameFormat> rf1Format; // Of the captured setting
 extern uint32_t rf1QueuedMs; // Of the frame in the FIFO. Read it while ax25_stateTx is set.
 void captureRf1Settings(const Configuration &c); // Also needs fifoMutex.
 bool pollRf1();
-RestAnswer rf1MayRest(); // Both locks are held.
+RestAnswer rf1MayRest(bool &frameWaits); // Both locks are held.
 void dropRf1Frame();
 
 #ifdef RF2
@@ -144,7 +144,7 @@ extern std::atomic<bool> rf2TxActive; // Set until the poll has finished the tra
 extern std::atomic<fw::radio::FrameFormat> rf2Format;
 void captureRf2Settings(const Configuration &c); // Also needs fifoMutex.
 bool pollRf2();
-RestAnswer rf2MayRest(); // Both locks are held.
+RestAnswer rf2MayRest(bool &frameWaits); // Both locks are held.
 void dropRf2Frame();
 bool tx2Enqueue(uint8_t *data, size_t len, uint32_t queuedMs); // Any task, no lock needed.
 #endif

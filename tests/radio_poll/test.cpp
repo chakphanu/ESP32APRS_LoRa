@@ -2159,6 +2159,78 @@ static void restWhileFailed()
         }
 }
 
+// taskAPRS may have looked at the rest just before it began, and hand its frame over at
+// any moment of the question. That frame is not lost: it goes out after the rest.
+static int lateChannel = 0;
+static unsigned lateAfter = 0;
+static void frameEntersRest()
+{
+    unsigned rested = 0;
+    for (const RadioRest level : {RadioRest::Hold, RadioRest::Asleep})
+        for (int channel = 1; channel <= radioCount; channel++)
+            for (unsigned look = 0; look < 12; look++)
+            {
+                configureLora(false);
+                init();
+                lateChannel = channel;
+                lateAfter = look;
+                onMillis = [] {
+                    if (lateAfter-- == 0)
+                    {
+                        onMillis = nullptr;
+                        sendFresh(lateChannel, shortPacket);
+                    }
+                };
+                const RestAnswer answer = APRS_rest(level);
+                const bool entered = !onMillis;
+                onMillis = nullptr;
+                assert(!entered || txBusy(channel));
+                rested += entered && answer == RestAnswer::Resting;
+                resumeWith(false);
+                poll("after the rest");
+                assert(sentOn(channel) == entered);
+                if (entered)
+                    finishIfRf2(channel);
+                radios[channel - 1].tx.clear();
+            }
+    assert(rested > 0);
+#ifdef RF2
+    // A producer that holds the slot of RF2 may be about to fill it.
+    configureLora(false);
+    init();
+    sendFresh(2, shortPacket);
+    poll("sends");
+    finishRf2();
+    heldElsewhere = [] { return true; };
+    assert(APRS_rest(RadioRest::Hold) == RestAnswer::Busy && !APRS_radioResting());
+    heldElsewhere = nullptr;
+    assert(APRS_rest(RadioRest::Hold) == RestAnswer::Resting);
+    resumeWith(false);
+#endif
+}
+
+// The frame of a radio that failed is given up for a sleep, and counted on either radio.
+static void restReportsDrop()
+{
+    failuresExpected = true;
+    for (int channel = 1; channel <= radioCount; channel++)
+    {
+        configureLora(false);
+        init();
+        failForLong(channel);
+        const Outcome waiting{channel};
+        sendQueuedAt(channel, clockMs);
+        const auto dropped = status.dropCount;
+        assert(APRS_rest(RadioRest::Hold) == RestAnswer::Resting && waiting.waits() && status.dropCount == dropped);
+        assert(APRS_rest(RadioRest::Asleep) == RestAnswer::Resting);
+        assert(waiting.ended(false) && status.dropCount == dropped + 1);
+        radios[channel - 1].beginResult = 0;
+        resumeWith(false);
+        poll("goes on");
+        assert(!sentOn(channel) && status.dropCount == dropped + 1);
+    }
+}
+
 // A frame that is queued in a short rest goes out after it.
 static void sendAfterRest()
 {
@@ -2337,6 +2409,8 @@ static const std::map<std::string, void (*)()> cases{
     {"rest-with-fifo-worker", restWithFifoWorker},
     {"rest-finds-missed-frame", restFindsMissedFrame},
     {"rest-while-failed", restWhileFailed},
+    {"frame-enters-rest", frameEntersRest},
+    {"rest-reports-drop", restReportsDrop},
     {"listens-during-cad-wait", listensDuringCadWait},
 #ifdef RF2
     {"rf2-missed-dequeue", rf2MissedDequeue},

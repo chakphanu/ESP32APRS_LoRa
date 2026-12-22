@@ -87,18 +87,20 @@ static bool tx2PutBack(uint8_t *data, size_t len)
     return empty;
 }
 
-static bool tx2IsPending(void)
+enum class Tx2Slot : uint8_t { Empty, Full, InUse }; // InUse: another task may be filling it.
+
+static Tx2Slot tx2Slot()
 {
-    bool pending = false;
     if (tx2Mutex == NULL)
-        return false;
-    if (xSemaphoreTake(tx2Mutex, 0) == pdTRUE)
-    {
-        pending = (tx2Pending != NULL);
-        xSemaphoreGive(tx2Mutex);
-    }
-    return pending;
+        return Tx2Slot::Empty;
+    if (xSemaphoreTake(tx2Mutex, 0) != pdTRUE)
+        return Tx2Slot::InUse;
+    const Tx2Slot slot = tx2Pending ? Tx2Slot::Full : Tx2Slot::Empty;
+    xSemaphoreGive(tx2Mutex);
+    return slot;
 }
+
+static bool tx2IsPending(void) { return tx2Slot() == Tx2Slot::Full; }
 
 // True while a frame is queued or on air on the second radio.
 bool APRS_rf2TxBusy(void)
@@ -120,12 +122,21 @@ static uint8_t *rf2Frame = nullptr;
 static size_t rf2FrameLen = 0;
 static bool rf2Repeats = false; // The queued frame has failed once.
 
-// The frame must be gone afterwards. The others hold the mutex only for a copy.
-void dropRf2Frame()
+// The frame must be gone afterwards. The others hold the mutex only for a copy. False
+// when there was none.
+static bool clearRf2Frame()
 {
     size_t length = 0;
-    free(tx2Dequeue(&length, false, portMAX_DELAY));
+    uint8_t *frame = tx2Dequeue(&length, false, portMAX_DELAY);
+    free(frame);
     rf2Repeats = false;
+    return frame != nullptr;
+}
+
+void dropRf2Frame()
+{
+    if (clearRf2Frame())
+        radioNoteTxQueued(false);
 }
 
 void captureRf2Settings(const Configuration &c)
@@ -281,7 +292,7 @@ static void endRf2Tx(bool sent)
     // Once more after the next setup, as on RF1.
     rf2Repeats = kept && rf2Link.state() == fw::radio::LinkState::Failed;
     if (kept && !rf2Repeats)
-        dropRf2Frame();
+        clearRf2Frame();
 }
 
 // Starts the queued RF2 frame; a later pass finishes it, so waiting for the
@@ -338,10 +349,17 @@ static fw::radio::LinkFacts rf2Facts()
             rf2Settings.cad && rf2Settings.mode == RF_MODE_LoRa, tx2QueuedMs};
 }
 
-RestAnswer rf2MayRest()
+RestAnswer rf2MayRest(bool &frameWaits)
 {
     // The facts of a transmit take its end from the ISR, which only the poll may do.
-    return rf2TxActive ? RestAnswer::OnAir : mayRest(rf2Port, rf2Facts());
+    if (rf2TxActive)
+        return RestAnswer::OnAir;
+    const Tx2Slot slot = tx2Slot();
+    if (slot == Tx2Slot::InUse)
+        return RestAnswer::Busy;
+    fw::radio::LinkFacts facts = rf2Facts();
+    facts.txQueued = frameWaits = slot == Tx2Slot::Full;
+    return mayRest(rf2Port, facts);
 }
 
 bool pollRf2()

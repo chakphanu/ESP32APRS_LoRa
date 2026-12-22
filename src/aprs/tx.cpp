@@ -163,9 +163,12 @@ static bool refusesPackets(uint8_t channel, const RadioConfig &radio)
 }
 
 // The library encodes with the settings of the last setup. While the stored ones are
-// others, the packet waits for the next setup: false leaves it for a later pass.
+// others, the packet waits for the next setup, and in a rest for its end: false leaves it
+// for a later pass.
 static bool handToRadio(uint8_t channel, const RadioConfig &radio, txQueueType &entry)
 {
+    if (APRS_radioResting())
+        return false;
     const fw::radio::SameSettings same(channel);
     if (!same || !transmits(radio))
         return false;

@@ -365,22 +365,40 @@ static void testRest()
 {
     rf.clear();
     aprsClient = Socket{};
-    resting = ax25_stateTx = true; // The library has a frame, so no other can follow.
+    resting = true;
     const uint32_t made = millis();
     assert(push(line, RF_CHANNEL | INET_CHANNEL));
-    pollAfter(100);
-    assert(aprsClient.output == line + "\r\n" && rf.empty() && !txIdle());
+#ifdef RF2
+    assert(push(line, RF2_CHANNEL));
+#endif
+    pollAfter(4000); // The time slot is free.
+    assert(aprsClient.output == line + "\r\n" && rf.empty() && !ax25_stateTx && !txIdle());
+#ifdef RF2
+    assert(!tx2IsPending());
+#endif
     // A full queue gives nothing up for a rest, which may be short.
     while (push(line + "x", RF_CHANNEL))
         ;
     pollAfter(100);
     assert(!push(line, RF_CHANNEL));
     radioFailed[0] = true;
-    ax25_stateTx = false; // The library has dropped it.
-    assert(txIdle());
+#ifdef RF2
+    radioFailed[1] = true;
+#endif
+    assert(txIdle()); // The queue alone decides: no packet entered a radio meanwhile.
     radioFailed[0] = false;
+#ifdef RF2
+    radioFailed[1] = false;
+#endif
     assert(!txIdle());
     resting = false;
+#ifdef RF2
+    pollAfter();
+    dequeueSecondRadio(false);
+    constexpr size_t others = 1;
+#else
+    constexpr size_t others = 0;
+#endif
     while (!txIdle())
     {
         const size_t before = rf.size();
@@ -389,7 +407,7 @@ static void testRest()
         if (ax25_stateTx)
             finish();
     }
-    assert(rf.size() == PKGTXSIZE && std::count(rf.begin(), rf.end(), line) == 1);
+    assert(rf.size() == PKGTXSIZE - others && std::count(rf.begin(), rf.end(), line) == 1);
 }
 
 // A failed radio keeps one frame. That stops neither the Internet nor other packets,
