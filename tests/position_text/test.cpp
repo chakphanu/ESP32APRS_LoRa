@@ -70,6 +70,11 @@ int main()
     assert(!strcmp(mice.destination, "S32UVT") && !strncmp(mice.info, "`(_fn\"Oj/", 9));
     assert(!strcmp(mice.info + 9, "\"4T}"));
 
+    // The tens of a speed are the letters from 'l' on, and from 200 the digits from '0'.
+    const auto fast = [](uint16_t knots) { return MiceText({33, -112, knots, 88, 0, 7, {'/', 'j'}}); };
+    assert(!strncmp(fast(199).info + 4, "\x7fzt", 3));
+    assert(!strncmp(fast(200).info + 4, "0 t", 3));
+
     // 180 degrees would read as 100. 179 59.99 is the nearest.
     const MiceText dateLine({0, 180, 0, 0, 0, 7, {'/', 'j'}});
     assert(!strncmp(dateLine.info, "`kW\x7f", 4));

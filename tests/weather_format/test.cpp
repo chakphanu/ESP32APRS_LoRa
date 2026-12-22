@@ -169,6 +169,16 @@ void cold()
                          "\"Rain\":\"0.0\",\"Barometric\":\"1023.32\"}";
     expect(data, ".../...g...t-04r000p...P...h..b10253m-04w-04u02T-200",
            json2, 125.0F);
+
+    // t ends at -99 F, which is -72.8 C.
+    data = {};
+    data.visable = WX_TEMP | WX_SOIL_TEMP;
+    for (const float celsius : {-72.7F, -73.4F, -80.0F})
+    {
+        data.temperature = data.soil_temp = celsius;
+        char text[128];
+        assert(formatAprs(data, 0, text, sizeof(text)) && std::strstr(text, "t-99r") && std::strstr(text, "m-99T-"));
+    }
 }
 
 void rain()

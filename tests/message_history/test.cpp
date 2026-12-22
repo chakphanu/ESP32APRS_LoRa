@@ -329,21 +329,21 @@ static void checkUnnumbered()
     const unsigned before = sends;
     for (const char *line : {"HS5TQA-1>APRS::W1AW     :Testing", "HS5TQA-1>APRS::W1AW     :Another",
                              "HS5TQA-1>APRS::W1AW     :Testing", "HS5TQA-1>APRS::W1AW     :a {b c}",
-                             "HS5TQA-1>APRS::W1AW     :long{123456"})
+                             "HS5TQA-1>APRS::W1AW     :long{123456", "HS5TQA-1>APRS::W1AW     :short{1}"})
         handleIncomingAPRS(line);
     assert(sends == before);
-    const char *const texts[] = {"Testing", "Another", "a {b c}", "long{123456"};
-    for (int i = 0; i < 4; ++i)
+    const char *const texts[] = {"Testing", "Another", "a {b c}", "long{123456", "short{1}"};
+    for (int i = 0; i < 5; ++i)
         assert(slots[i].rxtx && slots[i].ack == -1 && !strcmp(slots[i].text, texts[i]));
-    assert(!slots[4].text);
+    assert(!slots[5].text);
     // The examples of the standard, with and without a number.
     handleIncomingAPRS("HS5TQA-1>APRS::W1AW     :Testing{003");
-    assert(sends == before + 1 && sent == "W1AW>APE32L,WIDE1-1::HS5TQA-1 :ack003" && slots[4].msgID == 3);
+    assert(sends == before + 1 && sent == "W1AW>APE32L,WIDE1-1::HS5TQA-1 :ack003" && slots[5].msgID == 3);
     // Letters are a number too. Two of them are two messages.
     handleIncomingAPRS("HS5TQA-1>APRS::W1AW     :one{AB");
     handleIncomingAPRS("HS5TQA-1>APRS::W1AW     :two{CD");
     assert(sent == "W1AW>APE32L,WIDE1-1::HS5TQA-1 :ackCD");
-    assert(!strcmp(slots[5].text, "one") && !strcmp(slots[6].text, "two"));
+    assert(!strcmp(slots[6].text, "one") && !strcmp(slots[7].text, "two"));
     clearHistory();
 }
 
