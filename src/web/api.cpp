@@ -215,6 +215,21 @@ bool describeSensors(JsonObject &json, const Shown &)
     return true;
 }
 
+// The usual name and the unit by the number of the type, for a row that gets another one.
+bool describeSensorTypes(JsonObject &json, const Shown &)
+{
+    json.beginList("types");
+    for (const auto &quantity : sensor::quantities)
+    {
+        json.beginItem();
+        json.text("name", quantity.name);
+        json.text("unit", sensor::unitText(quantity.unit));
+        json.endItem();
+    }
+    json.endList();
+    return true;
+}
+
 struct Route
 {
     const char *path;
@@ -229,6 +244,7 @@ constexpr Route routes[] = {
     {"/api/v1/radio", 384, describeRadio},
     {"/api/v1/weather", 1536, describeWeather},
     {"/api/v1/sensors", 3072, describeSensors},
+    {"/api/v1/sensor_types", 1280, describeSensorTypes},
     {"/api/v1/dashboard", 1280, [](JsonObject &json, const Shown &) { return describeDevice(json); }},
     {"/api/v1/statistics", 384, [](JsonObject &json, const Shown &) { return describeStatistics(json); }},
 };

@@ -51,7 +51,7 @@ bool captureLabels(MonitorLabel (&labels)[SENSOR_NUMBER], uint32_t &version)
         static_assert(sizeof(label.parm) == sizeof(settings.parm) + 1);
         static_assert(sizeof(label.unit) == sizeof(settings.unit) + 1);
         label.enabled = settings.enable;
-        label.digits = readingDigits(settings.type);
+        label.digits = quantityOf(settings.type).digits;
         std::memcpy(label.parm, settings.parm, sizeof(settings.parm));
         std::memcpy(label.unit, settings.unit, sizeof(settings.unit));
         label.parm[sizeof(settings.parm)] = '\0';

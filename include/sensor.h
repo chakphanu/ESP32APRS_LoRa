@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include "sensors/data.h"
+#include "sensors/quantity.h"
 
 // web/text.js has the words for the numbers of the types and the inputs.
 #define SENSOR_NONE     0
@@ -98,19 +99,15 @@ typedef struct SensorInfo_Struct
 
 namespace fw::sensor {
 
-// Digits after the point of a reading for people. Current is in A and power in W,
-// so a small load needs the thousandths.
-constexpr int readingDigits(uint16_t type)
-{
-    return type == SENSOR_CURRENT || type == SENSOR_POWER ? 3 : 2;
-}
+static_assert(quantityCount == SENSOR_NAME_NUM);
 
-// One bit for each row that is shown with thousandths.
+// One bit for each row that a log shows with thousandths. The others have two digits after
+// the point there, also where people see fewer, so that an average keeps them.
 inline uint16_t thousandthRows(const SensorInfo (&rows)[SENSOR_NUMBER])
 {
     uint16_t mask = 0;
     for (unsigned row = 0; row < SENSOR_NUMBER; ++row)
-        if (readingDigits(rows[row].type) == 3)
+        if (quantityOf(rows[row].type).digits == 3)
             mask |= uint16_t{1} << row;
     return mask;
 }

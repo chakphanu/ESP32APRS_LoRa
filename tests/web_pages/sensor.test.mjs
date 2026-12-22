@@ -6,6 +6,7 @@ import { document, byId, type, leave, pick, settle, submit } from "./dom.mjs";
 globalThis.location = { hostname: "device" };
 const sensor = { enabled: true, name: "<b>", unit: "C", digits: 2, value: 21.5, average: null, age: 9, old: false };
 const answers = {
+  sensor_types: { types: [{ name: "", unit: "" }, { name: "Co2", unit: "ppm" }] },
   sensors: { bme_address: 118, sensors: [sensor, { ...sensor, age: 900, old: true }, { ...sensor, enabled: false },
     { ...sensor, unit: "A", digits: 3, value: 0.15 }] },
   weather: { enabled: true, temperature: 21.5, humidity: 40, pressure: null, old: ["humidity"] },
@@ -24,6 +25,7 @@ globalThis.fetch = async (url, { method, body }) => {
   const now = { ...stored, ...(body ? JSON.parse(body).values : {}) };
   const number = (key, max, more) => ({ key, value: now[key], ...more, min: 0, max, step: 1 });
   return new Response(JSON.stringify(answers[url.split("/api/v1/")[1]] || { tag: "1", fields: [
+    { key: "name", value: now.name, max: 14 }, { key: "unit", value: now.unit, max: 9 },
     number("type", 28), number("input", 34, { drives: true }),
     number("address", 65535, now.input >= 10 && now.input <= 13 ? { hex: true } : {})] }));
 };
@@ -55,6 +57,9 @@ async function open(name) {
   pick(at("input"), 7); // a pin again; the user's own number stays
   await settle();
   assert.deepEqual([at("address").type, at("address").value, unit()], ["number", "119", ""]);
+  pick(at("type"), 1);
+  await settle();
+  assert.deepEqual([at("name").value, at("unit").value], ["Co2", "ppm"], "from the table of the device");
 }
 {
   const values = (await open("wx")).filter((n) => n.tagName === "DD").map((n) => [n.className, n.textContent]);

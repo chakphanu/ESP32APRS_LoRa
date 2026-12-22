@@ -202,6 +202,10 @@ static void testSensors()
         readings.value.rows[i] = {-1.23456789e-300, -1.23456789e-300, 5001, 0, 1, 1, 10};
     }
     get("/api/v1/sensors");
+
+    const std::string types = get("/api/v1/sensor_types");
+    assert(types.rfind("{\"types\":[{\"name\":\"\",\"unit\":\"\"},{\"name\":\"Co2\",\"unit\":\"ppm\"},{\"name\":\"CH2O\",\"unit\":\"\u00b5g/m\u00b3\"},", 0) == 0);
+    assert(has(types, "{\"name\":\"BattLevel\",\"unit\":\"%\"}]}"));
 }
 
 void testDashboard(std::string (*get)(const std::string &path)); // in dashboard.cpp
@@ -221,7 +225,7 @@ int main()
     std::string known;
     for (const auto &route : server.routes)
         known += route.first + " ";
-    assert(known == "/api/v1/dashboard /api/v1/gnss /api/v1/radio /api/v1/sensors /api/v1/state /api/v1/statistics /api/v1/system /api/v1/weather ");
+    assert(known == "/api/v1/dashboard /api/v1/gnss /api/v1/radio /api/v1/sensor_types /api/v1/sensors /api/v1/state /api/v1/statistics /api/v1/system /api/v1/weather ");
 
     for (auto &station : config.wifi_sta)
     {

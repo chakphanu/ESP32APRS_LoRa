@@ -4,13 +4,6 @@ import { text } from "./text.js";
 import { sheet } from "./form.js";
 import { factors } from "./station.js";
 
-// The usual name and unit by the number of the type. The device stores both.
-const dust = "\u00b5g/m\u00b3", degrees = "\u00b0C";
-const usual = [null, ["Co2", "ppm"], ["CH2O", dust], ["TVOC", dust], ["PM2.5", dust], ["PM10.0", dust], ["Temperature", degrees],
-  ["Humidity", "%RH"], ["Pressure", "hPa"], ["WindSpeed", "km/h"], ["WindCourse", "\u00b0"], ["Rain", "mm"],
-  ["Luminosity", "W/m\u00b2"], ["SoilTemp", degrees], ["SoilMoisture", "%VWC"], ["WaterTemp", degrees], ["WaterTDS", "ppm"],
-  ["WaterLevel", "mm"], ["WaterFlow", "L/min"], ["Voltage", "V"], ["Current", "A"], ["Power", "W"], ["Energy", "Wh"],
-  ["Frequency", "Hz"], ["PF", ""], ["Satellite", ""], ["HDOP", ""], ["Battery", "V"], ["BattLevel", "%"]];
 // The usual address by the number of the input: CCS811, PZEM and Modbus.
 const addresses = { 16: 90, 17: 90, 23: 1, 24: 1000, 25: 1000 };
 
@@ -23,9 +16,9 @@ export default async function sensors(page) {
     [text.oneSensor, text.now, text.averageColumn, text.age].map((name) => h("th", null, name)))), rows);
   const readings = card(text.sensorsNow, table, none, h("p", { className: "dim" }, text.oldHelp));
   page.append(readings);
-  const first = await get("sensors");
+  const first = await get("sensors"), { types } = await get("sensor_types");
   const onEdit = (key, now) => {
-    if (key === "type" && usual[now]) return { name: usual[now][0], unit: usual[now][1] };
+    if (key === "type" && types[now]?.name) return types[now];
     if (key === "input") return { address: now >= 10 && now <= 13 ? first.bme_address : addresses[now] || 0 };
   };
   const parts = first.sensors.map((sensor, i) => later("", () => {

@@ -116,6 +116,11 @@ has. It used to name the unit of the telemetry channel. If names or units change
 a month, the file gets a new header line before the next row, so a program that reads the
 file has to expect more than one.
 
+### Digits of the readings
+
+The screen and the sensor page show each reading with the digits that suit it, for example CO2 and dust
+as whole numbers and humidity with one digit after the point. The logs keep two or three digits.
+
 ### Position telemetry is rounded
 
 A value is rounded to the nearest step. It used to be cut, so it can now be one step higher.
