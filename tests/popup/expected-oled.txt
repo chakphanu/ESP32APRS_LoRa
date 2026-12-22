@@ -152,8 +152,8 @@ rendered e1030406
   51,54 small 1 "ALT 30480.0M"
   4,57 small 1 "0.1Km"
 WWWWWW-15>APRS:!4903.50S/17201.75W>360/999/A=199999 wide
-rendered e537ee08
-  20,13 bold 1 "WWWWWW-15" CUT
+rendered f6a86c74
+  20,0 double 1 "WWWWWW-15"
   50,18 small 1 "LAT:-49.05833"
   50,27 small 1 "LON-172.02916"
   51,36 small 1 "SPD 1850.1kPh"
@@ -724,9 +724,9 @@ rendered b11528ff
   40,18 small 0 "TX STATUS"
   50,30 small 1 "unknown"
 @tx 1 LEADER789012 A line that is too long for the column
-rendered 2e4f32e4
-  0,14 bold 1 "LEADER789012" CUT
+rendered d3f0cf62
+  0,8 small 1 "LEADER789012"
   40,18 small 0 "TX STATUS"
-  50,30 small 1 "A line that is too long for the column" CUT
+  50,30 small 1 "A line that i"
   3,42 italic 1 "SEND"
   15,57 italic 1 "RF"

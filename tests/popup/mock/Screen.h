@@ -16,6 +16,7 @@ struct Text
 {
     int x, y;
     const GFXfont *font;
+    int size;
     unsigned color;
     std::string text;
     bool overlaps; // A character takes space of an earlier text.
@@ -37,9 +38,9 @@ public:
     // Characters that follow each other in one style make one text.
     size_t write(uint8_t c) override
     {
-        if (texts.empty() || getCursorX() != nextX || getCursorY() != nextY || texts.back().font != gfxFont ||
+        if (texts.empty() || getCursorX() != nextX || getCursorY() != nextY || texts.back().font != gfxFont || texts.back().size != textsize_x ||
             texts.back().color != textcolor)
-            texts.push_back({getCursorX(), getCursorY(), gfxFont, textcolor, "", false, false});
+            texts.push_back({getCursorX(), getCursorY(), gfxFont, textsize_x, textcolor, "", false, false});
         texts.back().text += char(c);
         const size_t n = Adafruit_GFX::write(c);
         nextX = getCursorX();
@@ -69,7 +70,7 @@ private:
     // Called after the character, as it may have gone to the next line.
     void place(uint8_t c)
     {
-        Cell cell{nextX - 6, nextY, 5, 8, texts.size() - 1};
+        Cell cell{nextX - 6 * textsize_x, nextY, 5 * textsize_x, 8 * textsize_y, texts.size() - 1};
         if (gfxFont)
         {
             const GFXglyph &glyph = gfxFont->glyph[c - gfxFont->first];

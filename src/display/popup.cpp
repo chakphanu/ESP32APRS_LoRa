@@ -62,6 +62,28 @@ void printAt(At at, std::string_view text)
     print(text);
 }
 
+// A name in the bold font with the baseline at the given place, or in a narrow
+// one if it is too long for that.
+void printName(At at, std::string_view name)
+{
+    if (smallPanel)
+        return printAt(at, name);
+    int width = 0;
+    for (const unsigned char c : name)
+        if (c >= FreeSansBold9pt7b.first && c <= FreeSansBold9pt7b.last)
+            width += FreeSansBold9pt7b.glyph[c - FreeSansBold9pt7b.first].xAdvance;
+    if (at.x + width <= SCREEN_WIDTH)
+    {
+        display.setFont(&FreeSansBold9pt7b);
+        printAt(at, name);
+        return display.setFont();
+    }
+    const int size = at.x + 2 * charWidth * int(name.size()) <= SCREEN_WIDTH ? 2 : 1;
+    display.setTextSize(size);
+    printAt({at.x, int16_t(at.y + 1 - 7 * size)}, name);
+    display.setTextSize(1);
+}
+
 // The outline with a white bar for the heading, which is black.
 void drawFrame(const Box &frame, const Box &bar)
 {
@@ -100,9 +122,7 @@ void drawTitle()
 {
     display.setTextSize(1);
     display.setTextColor(layout.colour.title);
-    display.setFont(smallPanel ? nullptr : &FreeSansBold9pt7b);
-    printAt(layout.title, view.title);
-    display.setFont();
+    printName(layout.title, view.title);
 }
 
 void drawTelemetry()
@@ -328,10 +348,8 @@ PopupResult dispTxWindow(txDisp txs)
     clearPanel();
     if (smallPanel)
         drawFrame(tx.frame, tx.bar);
-    else
-        display.setFont(&FreeSansBold9pt7b);
     display.setTextColor(tx.name);
-    printAt(tx.title, {txs.name, strnlen(txs.name, sizeof(txs.name) - 1)});
+    printName(tx.title, {txs.name, strnlen(txs.name, sizeof(txs.name) - 1)});
 
     display.setTextColor(tx.action);
     display.setFont(&FreeSerifItalic9pt7b);
@@ -350,7 +368,7 @@ PopupResult dispTxWindow(txDisp txs)
         display.setTextColor(WHITE);
         std::string_view rest(txs.info, strnlen(txs.info, sizeof(txs.info))), line;
         for (At at = tx.lines; nextPopupLine(rest, line); at.y += tx.lineHeight)
-            printAt(at, line);
+            printAt(at, line.substr(0, (SCREEN_WIDTH + 1 - at.x) / charWidth)); // Whole characters only.
     }
     const PopupResult result = flushPopup();
     if (result == PopupResult::Rendered)

@@ -753,9 +753,9 @@ rendered f254c1eb
   50,22 small 0 "TX STATUS"
   60,35 small ffff "unknown"
 @tx 1 LEADER789012 A line that is too long for the column
-rendered 85fff9cb
+rendered 0bcff00c
   0,14 bold 1f "LEADER789012"
   50,22 small 0 "TX STATUS"
-  60,35 small ffff "A line that is too long for the column" CUT
+  60,35 small ffff "A line that is t"
   3,52 italic f800 "SEND"
   15,67 italic f800 "RF"

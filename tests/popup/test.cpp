@@ -123,7 +123,7 @@ static void report(PopupResult result)
         while (!text.text.empty() && strchr("\r\n", text.text.back()))
             text.text.pop_back();
         printf("  %d,%d %s %x \"", text.x, text.y,
-               text.font == &FreeSansBold9pt7b ? "bold" : text.font ? "italic" : "small", text.color);
+               text.font == &FreeSansBold9pt7b ? "bold" : text.font ? "italic" : text.size > 1 ? "double" : "small", text.color);
         for (const unsigned char c : text.text)
             if (c < ' ' || c > '~')
                 printf("\\x%02x", c);
