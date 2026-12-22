@@ -1,5 +1,6 @@
 #include "history.h"
 #include "app/task_mutex.h"
+#include "html_escape.h"
 #include "stdlib_noniso.h"
 #include <atomic>
 #include <cassert>
@@ -218,6 +219,12 @@ static void checkWeb()
     event_chatMessage(false);
     assert(message_events.last == table.c_str());
     message_events.subscribed = false;
+    // A received message and its sender are text, never markup.
+    assert(pkgMsgUpdate("<b>\"&'", "<img src=x onerror=\"a('b')\">\r\n\t&\\", 78, -1, true) >= 0);
+    table = event_chatMessage(true);
+    assert(strstr(table.c_str(), "<td>&lt;b&gt;&#34;&amp;&#39;</td>"));
+    assert(strstr(table.c_str(), ">&lt;img src=x onerror=&#34;a(&#39;b&#39;)&#34;&gt;&#9;&amp;&#92;</td>"));
+    assert(!strstr(table.c_str(), "<img") && !strstr(table.c_str(), "<b>\""));
     Request request;
     pageTest(&request);
     assert(request.status == 200);

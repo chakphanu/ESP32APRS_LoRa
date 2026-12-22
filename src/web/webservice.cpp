@@ -23,6 +23,7 @@
 #include "position/gnss.h"
 #include "position/ui.h"
 #include "config_files.h"
+#include "html_escape.h"
 #ifdef LOG_FILE
 #include "log_page.h"
 #include "storage/log_store.h"
@@ -1308,11 +1309,20 @@ void event_lastHeard(bool gethtml)
 
 	// Using dynamic memory allocation instead of String
 	char temp_html[100];
-	char *html = allocateStringMemory(16384); // Initial buffer size, adjust as needed
+	// The longest row: 175 fixed characters, 19 of a name and callsign with up
+	// to five characters each after escaping, and the path.
+	constexpr size_t capacity = 16384, pathLimit = 240;
+	static_assert(PKGLISTSIZE * (175 + 19 * 5 + pathLimit) + 2 < capacity);
+	char *html = allocateStringMemory(capacity);
 	if (html==nullptr)
 	{
 		return; // Memory allocation failed
 	}
+	// The page puts the received text into its table as HTML.
+	const auto appendReceived = [html](const char *text, size_t limit)
+	{
+		fw::web::escapeHtml(text, strlen(text), html + strlen(html), limit + 1);
+	};
 	time_t timeNow = time(NULL);
 
 	// log_d("Create html last heard");
@@ -1416,13 +1426,17 @@ void event_lastHeard(bool gethtml)
 						char itemname[10];
 						memset(&itemname, 0, 10);
 						memcpy(&itemname, aprs.srcname, aprs.srcname_len);
-						snprintf(temp_html, sizeof(temp_html), "\"callsign\":\"%s(%s)\",", itemname, src_call);
-						strcat(html, temp_html);
+						strcat(html, "\"callsign\":\"");
+						appendReceived(itemname, 9 * 5);
+						strcat(html, "(");
+						appendReceived(src_call, 10 * 5);
+						strcat(html, ")\",");
 					}
 					else
 					{
-						snprintf(temp_html, sizeof(temp_html), "\"callsign\":\"%s\",", src_call);
-						strcat(html, temp_html);
+						strcat(html, "\"callsign\":\"");
+						appendReceived(src_call, 10 * 5);
+						strcat(html, "\",");
 					}
 					// strcat(html, "</td>");
 					// rfch: 1 = received on RF1, 2 = received on RF2, 0 = INET/TNC
@@ -1436,38 +1450,28 @@ void event_lastHeard(bool gethtml)
 					{
 						// Find last occurrence of ','
 						char *last_comma = strrchr(path, ',');
-						char LPath[256] = "";
-						if (last_comma != NULL)
-						{
-							strncpy(LPath, last_comma + 1, sizeof(LPath) - 1);
-							LPath[sizeof(LPath) - 1] = '\0';
-						}
-						else
-						{
-							strncpy(LPath, path, sizeof(LPath) - 1);
-							LPath[sizeof(LPath) - 1] = '\0';
-						}
 						// if(path.indexOf("qAR")>=0 || path.indexOf("qAS")>=0 || path.indexOf("qAC")>=0){ //Via from Internet Server
 						pkgINET = false;
 						if (strstr(path, "qA") != NULL || strstr(path, "TCPIP") != NULL)
 						{
-							snprintf(temp_html, sizeof(temp_html), "\"path\":\"INET:%s\",", LPath);
-							strcat(html, temp_html);
+							strcat(html, "\"path\":\"INET:");
+							appendReceived(last_comma ? last_comma + 1 : path, pathLimit);
 							pkgINET = true;
 						}
 						else
 						{
 							if (strchr(path, '*') != NULL)
 							{
-								snprintf(temp_html, sizeof(temp_html), "\"path\":\"DIGI(%s): %s\",", rfSrc, path);
-								strcat(html, temp_html);
+								snprintf(temp_html, sizeof(temp_html), "\"path\":\"DIGI(%s): ", rfSrc);
 							}
 							else
 							{
-								snprintf(temp_html, sizeof(temp_html), "\"path\":\"%s: %s\",", rfSrc, path);
-								strcat(html, temp_html);
+								snprintf(temp_html, sizeof(temp_html), "\"path\":\"%s: ", rfSrc);
 							}
+							strcat(html, temp_html);
+							appendReceived(path, pathLimit);
 						}
+						strcat(html, "\",");
 					}
 					// html += "<td>" + path + "</td>";
 					if ((aprs.flags & F_HASPOS) && !baseAvailable)
@@ -1554,10 +1558,24 @@ String event_chatMessage(bool gethtml)
 	if (!snapshotMessages(snapshot))
 		return String();
 
+	// Received text must not add markup to the page. Visit each piece of it.
+	const auto escaped = [](const char *text, size_t length, auto &&visit)
+	{
+		for (size_t i = 0; i < length && text[i]; ++i)
+		{
+			const char *entity = fw::web::htmlEntity(text[i]);
+			visit(entity ? entity : text + i, entity ? strlen(entity) : 1);
+		}
+	};
 	// Reserve once for the table heading, fixed cells and actual message bytes.
+	size_t textBytes = 0;
+	for (size_t i = 0; i < snapshot.count; ++i)
+		escaped(snapshot.rows[i].text, snapshot.rows[i].length,
+				[&](const char *, size_t size) { textBytes += size; });
 	String html;
-	if (!html.reserve(256 + snapshot.count * 192 + snapshot.textBytes))
+	if (!html.reserve(256 + snapshot.count * 192 + textBytes))
 		return String();
+	const auto append = [&](const char *part, size_t size) { html.concat(part, size); };
 
 	struct tm tmstruct, tmNow;
 	time_t timen = time(NULL);
@@ -1602,9 +1620,9 @@ String event_chatMessage(bool gethtml)
 		html.concat(";\">\n<td>");
 		html.concat(temp_buffer);
 		html.concat("</td><td>");
-		html.concat(pkg.callsign);
+		escaped(pkg.callsign, sizeof(pkg.callsign), append);
 		html.concat("</td><td style=\"text-align: left;\">");
-		html.concat(pkg.text, pkg.length - 1);
+		escaped(pkg.text, pkg.length, append);
 		html.concat("</td>");
 		if (pkg.ack > 0)
 		{
@@ -13180,7 +13198,10 @@ void handle_about(AsyncWebServerRequest *request)
 		snprintf(temp_str2, 512, "<tr><td align=\"right\"><b>IMSI:</b></td>\n<td align=\"left\">%s</td></tr>\n", pppStatus.imsi);
 		strcat(webString, temp_str2);
 
-		snprintf(temp_str2, 512, "<tr><td align=\"right\"><b>Operator:</b></td>\n<td align=\"left\">%s</td></tr>\n", pppStatus.oper);
+		// The mobile network sends this name.
+		char oper[sizeof(pppStatus.oper) * 5];
+		fw::web::escapeHtml(pppStatus.oper, sizeof(pppStatus.oper), oper, sizeof(oper));
+		snprintf(temp_str2, 512, "<tr><td align=\"right\"><b>Operator:</b></td>\n<td align=\"left\">%s</td></tr>\n", oper);
 		strcat(webString, temp_str2);
 
 		if (pppStatus.rssi <= -127)
@@ -13328,9 +13349,9 @@ void handle_about(AsyncWebServerRequest *request)
 					  "var newUrl = 'http://fw.nakhonthai.net/LoRa/' + newFile;"
 					  "var fwLink = document.getElementById('fw_file_link');"
 					  "fwLink.href = newUrl;"
-					  "fwLink.innerHTML = newFile;"
+					  "fwLink.textContent = newFile;"
 					  "document.getElementById('ota_url').value = newUrl;"
-					  "document.getElementById('ota_prg').innerHTML = 'New version available: V' + d.latest_version + d.latest_build + ' (' + d.latest_date + ') - firmware link updated.';"
+					  "document.getElementById('ota_prg').textContent = 'New version available: V' + d.latest_version + d.latest_build + ' (' + d.latest_date + ') - firmware link updated.';"
 					  "} else {"
 					  "document.getElementById('ota_prg').innerHTML = 'You are using the latest version.';"
 					  "}"
@@ -13665,46 +13686,6 @@ void handle_gnss(AsyncWebServerRequest *request)
 	request->send(response);
 }
 
-// Escapes the characters that would break the APRS info markup.
-static void aprsHtmlEscape(const char *in, size_t inLen, char *out, size_t outSize)
-{
-	size_t o = 0;
-	if (outSize == 0)
-		return;
-	for (size_t i = 0; i < inLen && in[i] != '\0' && o + 6 < outSize; i++)
-	{
-		const char *rep = NULL;
-		switch (in[i])
-		{
-		case '<':
-			rep = "&lt;";
-			break;
-		case '>':
-			rep = "&gt;";
-			break;
-		case '&':
-			rep = "&amp;";
-			break;
-		case '"':
-			rep = "&quot;";
-			break;
-		default:
-			break;
-		}
-		if (rep != NULL)
-		{
-			size_t n = strlen(rep);
-			memcpy(out + o, rep, n);
-			o += n;
-		}
-		else if ((unsigned char)in[i] >= 32 || in[i] == '\t')
-		{
-			out[o++] = in[i];
-		}
-	}
-	out[o] = '\0';
-}
-
 // Splits a stored TNC2 packet (src>dst,path:info) and runs the APRS parser on
 // it, so the popup shows exactly what the LAST HEARD table received.
 static bool aprsDecodePkg(const pkgListType &pkg, struct pbuf_t &aprs, ParseAPRS &aprsParse,
@@ -13873,7 +13854,7 @@ void handle_aprsinfo(AsyncWebServerRequest *request)
 	const char *viaCall = (pkg.calsign[0] != '\0') ? pkg.calsign : src;
 
 	snprintf(title, sizeof(title), "%s", (objName[0] != '\0') ? objName : viaCall);
-	aprsHtmlEscape(title, strlen(title), esc, sizeof(esc));
+	fw::web::escapeHtml(title, strlen(title), esc, sizeof(esc));
 
 	// Symbol icon, same file naming as the icons used by the LAST HEARD table.
 	char iconFile[24];
@@ -13883,7 +13864,7 @@ void handle_aprsinfo(AsyncWebServerRequest *request)
 	{
 		char viaTxt[24];
 		snprintf(viaTxt, sizeof(viaTxt), "VIA %s", viaCall);
-		aprsHtmlEscape(viaTxt, strlen(viaTxt), buf, sizeof(buf));
+		fw::web::escapeHtml(viaTxt, strlen(viaTxt), buf, sizeof(buf));
 	}
 	addf("<h1><img class='ico' src='http://aprs.nakhonthai.net/symbols/icons/%s' alt=''>%s</h1>"
 		 "<p class='sub'>%s%s%s</p>",
@@ -13891,8 +13872,11 @@ void handle_aprsinfo(AsyncWebServerRequest *request)
 	add("<table>");
 	auto row = [&](const char *k, const char *v)
 	{
-		aprsHtmlEscape(v, strlen(v), esc, sizeof(esc));
-		addf("<tr><td class='k'>%s</td><td class='v'>%s</td></tr>", k, esc);
+		// A name can hold received text too, such as a telemetry label.
+		fw::web::escapeHtml(k, strlen(k), esc, sizeof(esc));
+		addf("<tr><td class='k'>%s</td>", esc);
+		fw::web::escapeHtml(v, strlen(v), esc, sizeof(esc));
+		addf("<td class='v'>%s</td></tr>", esc);
 	};
 
 	// packet type
@@ -13958,8 +13942,8 @@ void handle_aprsinfo(AsyncWebServerRequest *request)
 			char stationUrl[96], linkTxt[80];
 			snprintf(stationUrl, sizeof(stationUrl), "http://aprs.nakhonthai.net/station/%s/", src);
 			snprintf(linkTxt, sizeof(linkTxt), "aprs.nakhonthai.net/station/%s/", src);
-			aprsHtmlEscape(stationUrl, strlen(stationUrl), esc, sizeof(esc));
-			aprsHtmlEscape(linkTxt, strlen(linkTxt), buf, sizeof(buf));
+			fw::web::escapeHtml(stationUrl, strlen(stationUrl), esc, sizeof(esc));
+			fw::web::escapeHtml(linkTxt, strlen(linkTxt), buf, sizeof(buf));
 			addf("<tr><td class='k'>Map</td><td class='v'><a target='_blank' rel='noopener' "
 				 "href='%s'>%s</a></td></tr>", esc, buf);
 
@@ -14144,7 +14128,7 @@ void handle_aprsinfo(AsyncWebServerRequest *request)
 	row("Length", buf);
 	add("</table>");
 
-	aprsHtmlEscape(pkg.raw, pkg.length, esc, sizeof(esc));
+	fw::web::escapeHtml(pkg.raw, pkg.length, esc, sizeof(esc));
 	addf("<pre>%s</pre>", esc);
 	add("<p class='sub'>Parsed from the stored TNC2 packet. Reload to refresh.</p>"
 		"</body></html>");

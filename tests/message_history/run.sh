@@ -20,7 +20,7 @@ sed -n '/static constexpr char chatFooter\[\] =/,/memcpy(html + prefix + chat.le
 for board in '-DPKGLISTSIZE=20' '-DPKGLISTSIZE=30 -DBOARD_HAS_PSRAM -DRF2'; do
     "${CXX:-c++}" -std=gnu++17 -Os -Wall -Wextra -Werror -pthread -funsigned-char \
         -ffunction-sections -fdata-sections -Wl,--gc-sections $board \
-        -I"$tmp" -I../realtime -I../../src/messaging -I../../include \
+        -I"$tmp" -I../realtime -I../../src/messaging -I../../src/web -I../../include \
         test.cpp ../../src/messaging/history.cpp "$tmp/WString.o" -o "$tmp/test"
     "$tmp/test"
 done
