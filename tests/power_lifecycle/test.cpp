@@ -94,7 +94,7 @@ enum class Event
     NetworkCreate, SensorCreate, NetworkFail, SensorFail, NetworkDelete, SensorDelete,
     SensorPark, SensorResume, Init, UnpoweredSensor,
     PowerOn, PowerOff, Cpu, Pause, PauseDenied, Unpause, WiFiOff,
-    Rail, RailAttempt, ControlOn, ControlOff, LightSleep, DeepSleep, RadioRests, RadioGoesOn, TimerWake, GpioWake,
+    Rail, RailAttempt, ControlOn, ControlOff, LightSleep, DeepSleep, RadioRests, RadioGoesOn, TimerWake, GpioWake, RadioWake, PinBack,
     RestoreGuardTry, RestoreGuardAcquire, RestoreGuardRelease, DisplayDark, DisplayDarkForGood, BoardRailAttempt, SensorInvalidate,
     GateClose, GateOpen, GateDenied, PmuLease, PmuRelease, PmuDenied, VerifyBus, VerifySettledBus, RestoreDevices, DisplayRailOff
 };
@@ -268,6 +268,7 @@ void restoreI2cDevices() { assert(!gateHeld && !pmuHeld && !restoreGuardHeld); r
 bool pendingInet = false;
 RestAnswer radioAnswer = RestAnswer::Resting;
 bool radioRests = false, radioInUse = false;
+RadioRest restLevel = RadioRest::None; // Of the last rest.
 unsigned errorLogs = 0;
 void countError() { ++errorLogs; }
 bool controlOff = false; // GPIO40, which is the supply of the radio on the T-Beam 1W only.
@@ -699,13 +700,14 @@ bool APRS_radioInUse() { return radioInUse; }
 static bool supplyStaysOff = false;
 RestAnswer APRS_rest(RadioRest level, bool *began)
 {
-    assert(!activityLocked && !readHeld && !pmuHeld && !restoreGuardHeld && level == RadioRest::Asleep);
+    assert(!activityLocked && !readHeld && !pmuHeld && !restoreGuardHeld && level != RadioRest::None);
     if (radioAnswer != RestAnswer::Resting)
         return radioAnswer;
     if (std::exchange(radioRests, true))
         return RestAnswer::Resting;
     if (began)
         *began = true;
+    restLevel = level;
     record(Event::RadioRests, pwr_status);
     if (onRadioRest)
         std::exchange(onRadioRest, nullptr)();
@@ -717,7 +719,9 @@ void APRS_resume()
     if (!radioRests)
         return;
     const bool parked = powerSnapshotForTest().state == fw::power::State::ParkedA;
-    check(supplyStaysOff || ((pwr_status || parked) && radioSupplied()), "The radio goes on without its supply");
+    const bool held = restLevel == RadioRest::Hold && standbyCutsRadio;
+    check(supplyStaysOff || ((pwr_status || parked || held) && radioSupplied()), "The radio goes on without its supply");
+    check(count(Event::RadioWake) == 0 || count(Event::PinBack) > 0, "The radio goes on without its interrupt");
     radioRests = false;
     record(Event::RadioGoesOn);
 }
@@ -747,7 +751,18 @@ fw::settings::Pause::~Pause()
 }
 
 void esp_sleep_pd_config(int, int) {}
-void esp_sleep_enable_ext0_wakeup(int, int) { record(Event::GpioWake); }
+int esp_sleep_enable_ext0_wakeup(int pin, int)
+{
+    assert(pin >= 0);
+    record(Event::RadioWake, pin);
+    return ESP_OK;
+}
+int rtc_gpio_deinit(gpio_num_t pin)
+{
+    check(count(Event::LightSleep) > 0, "A pin was given back before the sleep");
+    record(Event::PinBack, pin);
+    return ESP_OK;
+}
 void esp_sleep_enable_ext1_wakeup(int, int) { record(Event::GpioWake); }
 void esp_deep_sleep_enable_gpio_wakeup(int, int) { record(Event::GpioWake); }
 void gpio_wakeup_enable(gpio_num_t, int) { record(Event::GpioWake); }
@@ -759,6 +774,9 @@ int esp_light_sleep_start()
     check(pauseHeld && gateHeld && !pmuHeld, "Admission not held in light sleep");
     check(!pwr_status, "Light sleep entered without power off");
     check(live(true) == 0 && live(false) == 0, "Workers still alive during light sleep");
+    check(radioRests, "The CPU stops while a radio works");
+    check(!radioInUse || (restLevel == RadioRest::Hold && radioSupplied()), "A radio in use was stopped in Mode B");
+    check(radioInUse || radioSupplied() == (restLevel == RadioRest::Hold), "Wrong supply of a radio without a use");
     record(Event::LightSleep);
     if (!lightResult) now += wakeUs / 1000;
     if (onLightReturn) onLightReturn();
@@ -1586,7 +1604,7 @@ const char *const eventNames[] = {
     "network_create", "sensor_create", "network_fail", "sensor_fail", "network_delete", "sensor_delete",
     "sensor_park", "sensor_resume", "sensor_init", "unpowered_sensor",
     "power_on", "power_off", "cpu_mhz", "pause", "pause_denied", "unpause", "wifi_off",
-    "rail_mask", "rail_attempt", "control_on", "control_off", "light_sleep", "deep_sleep", "radio_sleep", "timer_wake", "gpio_wake",
+    "rail_mask", "rail_attempt", "control_on", "control_off", "light_sleep", "deep_sleep", "radio_rests", "radio_goes_on", "timer_wake", "gpio_wake", "radio_wake", "pin_back",
     "restore_guard_try", "restore_guard_acquire", "restore_guard_release", "display_on", "board_rail_attempt", "sensor_invalidate",
     "gate_close", "gate_open", "gate_denied", "pmu_lease", "pmu_release", "pmu_denied", "verify_bus", "verify_settled_bus", "restore_devices", "display_rail_off"
 };
@@ -1679,7 +1697,7 @@ void cutFailed(int mode, bool boardFailure)
     check(awake() && !gateHeld && !pauseHeld && count(Event::VerifyBus) == 1 &&
           count(Event::RestoreDevices) == 1 && !count(Event::UnpoweredSensor),
           "Cut failure did not restore a ready system");
-    check(!radioRests && count(Event::RadioGoesOn) == (mode == MODE_C || (mode == MODE_A && standbyCutsRadio)), "Cut failure left the radio at rest");
+    check(!radioRests && count(Event::RadioGoesOn) == (mode != MODE_A || standbyCutsRadio), "Cut failure left the radio at rest");
 }
 
 // A cut that fails has not touched the supply of the radios. They go on at once, however
@@ -1713,8 +1731,6 @@ void cutFailedStuckRail(bool button)
 void restoreFailsForLong(int mode)
 {
     begin(mode);
-    if (mode == MODE_B)
-        onLightReturn = [] { radioRests = true; };
     PMU.failedRail = anyRail;
     supplyStaysOff = true;
     servicePower();
@@ -1866,8 +1882,91 @@ void radioKeptA()
     check(!count(Event::RadioRests) && !count(Event::RadioGoesOn) && !controlOff, "The radio was disturbed");
 }
 
-// Which rails are on in each mode, without a radio in use. Mode B does not ask the radio
-// yet, so it keeps the rail.
+// Mode B stops the CPU, so a radio in use is held but keeps its supply. What it has
+// received goes first after the wake, as soon as its interrupt pin is back.
+void radioKeptB()
+{
+    begin(MODE_B);
+    radioInUse = true;
+    const auto refused = [](fw::power::Reason reason) {
+        const auto snap = powerSnapshotForTest();
+        check(awake() && !gateHeld && !pauseHeld && networkIdle && !radioRests && !count(Event::PowerOff) &&
+              !count(Event::DisplayDark) && !count(Event::NetworkDelete) && !count(Event::SensorDelete),
+              "A refused rest changed something");
+        check(snap.lastEvent == fw::power::Event::EnterB && snap.reason == reason &&
+              snap.lastOutcome == fw::fsm::Outcome::Deferred, "The reason is not shown");
+    };
+    for (const RestAnswer answer : {RestAnswer::OnAir, RestAnswer::Receiving, RestAnswer::Busy})
+    {
+        radioAnswer = answer;
+        advance(1001);
+        refused(fw::power::Reason::RadioBusy);
+    }
+    radioAnswer = RestAnswer::Resting;
+    onRadioRest = [] { pendingInet = true; }; // The last look, after which none can start.
+    advance(1001);
+    refused(fw::power::Reason::TxBusy);
+    check(count(Event::RadioGoesOn) == 1, "The rest did not end");
+    pendingInet = false;
+    trace.clear();
+#if FW_BOARD_HAS_AXP2101
+    onLightReturn = [] { check(PMU.rails == (idleRails | radioRail), "Wrong rails in Mode B"); };
+#endif
+    advance(1001);
+    checkWake(MODE_B);
+    check(!radioRests && count(Event::RadioGoesOn) == 1, "The radio did not go on");
+    ordered({Event::RadioRests, Event::PowerOff, Event::LightSleep, Event::RadioGoesOn});
+    if (standbyCutsRadio)
+        ordered({Event::LightSleep, Event::RadioGoesOn, Event::PowerOn});
+    else
+        ordered({Event::LightSleep, Event::PowerOn, Event::RadioGoesOn});
+#ifdef __XTENSA__
+    const auto back = [](unsigned pin) {
+        return std::count_if(trace.begin(), trace.end(),
+                             [&](const Entry &e) { return e.event == Event::PinBack && e.value == pin; });
+    };
+    check(back(0) == 1, "The button stays with the RTC");
+#if !FW_BOARD_HAS_AXP2101
+    check(count(Event::RadioWake) == 1 && back(14) == 1, "The radio pin stays with the RTC");
+#endif
+#endif
+    // A factory setting of some boards. There is no pin that could wake.
+    config.rf.dio1_gpio = -1;
+    trace.clear();
+    fw::power::initActivity(now, 0);
+    advance(1001);
+    checkWake(MODE_B);
+    check(!count(Event::RadioWake), "A pin that does not exist was armed");
+}
+
+// A supply that goes needs a radio that sleeps, and the pin of such a radio wakes nobody.
+void radioUnusedB()
+{
+    begin(MODE_B);
+    servicePower();
+    checkWake(MODE_B);
+    check(restLevel == (standbyCutsRadio ? RadioRest::Asleep : RadioRest::Hold) && !count(Event::RadioWake) &&
+          count(Event::RadioGoesOn) == 1, "Wrong rest in Mode B");
+    ordered({Event::RadioRests, Event::PowerOff, Event::LightSleep, Event::PowerOn, Event::RadioGoesOn});
+}
+
+// A rail that stays off after the sleep is no reason to keep a radio waiting that never
+// lost its supply.
+void radioKeptRailFail()
+{
+    begin(MODE_B);
+    radioInUse = true;
+    PMU.failedRail = anyRail;
+    servicePower();
+    check(powerSnapshotForTest().state == fw::power::State::RestoreB && radioRests == !standbyCutsRadio,
+          "The radio waits for a rail that is not its own");
+    PMU.failedRail = -1;
+    advance(1001);
+    checkWake(MODE_B);
+    check(!radioRests && count(Event::RadioGoesOn) == 1, "The radio did not go on");
+}
+
+// Which rails are on in each mode, without a radio in use.
 void railsPerMode()
 {
     begin(MODE_A);
@@ -1879,7 +1978,7 @@ void railsPerMode()
     trace.clear();
     config.pwr_mode = MODE_B;
     fw::power::initActivity(now, 0);
-    onLightReturn = [] { check(PMU.rails == (idleRails | radioRail), "Wrong rails in Mode B"); };
+    onLightReturn = [] { check(PMU.rails == idleRails, "Wrong rails in Mode B"); };
     advance(1001);
     check(count(Event::LightSleep) == 1 && PMU.rails == 0xff, "Wrong rails after Mode B");
     onLightReturn = nullptr;
@@ -2249,6 +2348,9 @@ int main(int argc, char **argv)
         else if (test == "normal_b") normal(MODE_B);
         else if (test == "normal_c") normalC();
         else if (test == "radio_kept_a") radioKeptA();
+        else if (test == "radio_kept_b") radioKeptB();
+        else if (test == "radio_unused_b") radioUnusedB();
+        else if (test == "rail_radio_kept") radioKeptRailFail();
         else if (test == "rails_per_mode") railsPerMode();
         else if (test == "radio_other_pin_a") otherPinA();
         else if (test == "radio_unused_a") radioUnusedA(false);

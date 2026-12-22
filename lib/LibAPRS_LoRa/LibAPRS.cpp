@@ -1,4 +1,7 @@
 #include "RadioInternal.hpp"
+#if CONFIG_ESP_SLEEP_GPIO_RESET_WORKAROUND
+#include <driver/gpio.h>
+#endif
 
 // A poll can re-enter APRS_init on timeout. FIFO workers must still be
 // able to refill SX127x during a blocking transmit in the poll task.
@@ -139,6 +142,18 @@ RestAnswer mayRest(const RadioPort &port, const fw::radio::LinkFacts &facts)
     return port.rx.ready() || port.rx.pending() ? RestAnswer::Receiving : RestAnswer::Resting;
 }
 
+// The ESP-IDF lets every pin of a C3 or C6 float in a light sleep. These keep their level,
+// so that the chip is not selected or reset and the antenna switch stays where it is.
+static void keepPins([[maybe_unused]] const RadioPort &port)
+{
+#if CONFIG_ESP_SLEEP_GPIO_RESET_WORKAROUND
+    const fw::radio::RadioSettings &s = port.settings;
+    for (const int8_t pin : {s.nss, s.reset, s.rxEn, s.txEn})
+        if (pin >= 0)
+            gpio_sleep_sel_dis(static_cast<gpio_num_t>(pin));
+#endif
+}
+
 RestAnswer APRS_rest(RadioRest level, bool *began)
 {
     RadioLock lock(radioMutex, 0);
@@ -179,6 +194,10 @@ RestAnswer APRS_rest(RadioRest level, bool *began)
         putToSleep(rf2Port);
 #endif
     }
+    keepPins(rf1Port);
+#ifdef RF2
+    keepPins(rf2Port);
+#endif
     return answer;
 }
 

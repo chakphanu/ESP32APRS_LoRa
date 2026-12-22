@@ -3,6 +3,9 @@
 #include <LibAPRSesp.h>
 #include <esp_sleep.h>
 #include <driver/gpio.h>
+#ifdef __XTENSA__
+#include <driver/rtc_io.h>
+#endif
 #include <freertos/FreeRTOS.h>
 #include "main.h"
 #include "app/tasks.h"
@@ -371,19 +374,43 @@ Reason restRadio(RestClaim &rest)
     return txIdle() ? Reason::None : Reason::TxBusy;
 }
 
+// What Mode A and Mode B do with the radios. One in use keeps its supply and goes on
+// receiving. The others lose it, if it is known what feeds them.
+class StandbyRadio
+{
+public:
+    explicit StandbyRadio(const PowerControl &control)
+        : supply_(fw::board::radioSupply(control.gpio)), control_(control)
+    {
+        if (supply_ == RadioSupply::ControlPin && inUse)
+            control_.gpio = -1;
+    }
+    bool cut() const { return supply_ != RadioSupply::None && !inUse; }
+    // If the supply is not known, it may hang on the control pin.
+    bool mayLoseSupply() const { return cut() || (supply_ == RadioSupply::None && control_.gpio >= 0); }
+    bool powerOff(const RestClaim &rest) const
+    {
+        return cut() ? fw::board::tryPowerOff(control_, rest)
+                     : fw::board::tryPowerOff(control_, RestClaim::unasked());
+    }
+
+    const bool inUse = APRS_radioInUse();
+
+private:
+    using RadioSupply = fw::board::RadioSupply;
+    RadioSupply supply_;
+    PowerControl control_;
+};
+
 Reason enterA(const PowerSettings &settings, fw::sensor::ParkClaim &claim, uint32_t nextCheck)
 {
     fw::bus::I2cPause pause;
     if (!pause)
         return Reason::I2cBusy;
-    // A radio in use keeps its supply and goes on: it receives, and a packet is sent at
-    // once. Both wake the system.
-    using fw::board::RadioSupply;
-    const RadioSupply supply = fw::board::radioSupply(settings.control.gpio);
-    const bool keepRadio = APRS_radioInUse();
-    const bool cutRadio = supply != RadioSupply::None && !keepRadio;
+    // A radio in use also sends a packet at once. That wakes the system, as a received one.
+    const StandbyRadio radio(settings.control);
     RestClaim rest;
-    if (cutRadio && !rest.ask(RadioRest::Asleep))
+    if (radio.cut() && !rest.ask(RadioRest::Asleep))
         return Reason::RadioBusy;
     const Reason reason = revalidatePark(settings, nextCheck);
     if (reason != Reason::None)
@@ -397,14 +424,10 @@ Reason enterA(const PowerSettings &settings, fw::sensor::ParkClaim &claim, uint3
     parkedSettings = settings;
     log_d("System to save mode A %d Sec", settings.sleepSeconds);
     darkenDisplay();
-    PowerControl control = settings.control;
-    if (supply == RadioSupply::ControlPin && keepRadio)
-        control.gpio = -1;
-    if (!(cutRadio ? fw::board::tryPowerOff(control, rest)
-                   : fw::board::tryPowerOff(control, RestClaim::unasked())))
+    if (!radio.powerOff(rest))
         return Reason::BoardRailFailed;
     rest.commit();
-    if (!fw::board::cutPmuRails({keepRadio, true}, false))
+    if (!fw::board::cutPmuRails({radio.inUse, true}, false))
         return Reason::PmuRailFailed;
     setCpuFrequencyMhz(80);
     restoreClockPending = true;
@@ -437,6 +460,14 @@ Reason sleepB(const PowerSettings &settings, fw::sensor::ParkClaim &claim,
         networkIdle = taskNetworkHandle != nullptr;
         return Reason::SensorBusy;
     }
+    // The CPU must not stop while it talks to a chip or a frame is on the air.
+    const StandbyRadio radio(settings.control);
+    RestClaim rest;
+    if (!rest.ask(radio.cut() ? RadioRest::Asleep : RadioRest::Hold))
+    {
+        networkIdle = taskNetworkHandle != nullptr;
+        return Reason::RadioBusy;
+    }
     // Final admission check follows the network claim and TX wait.
     // Only this loop changes the handles or releases their safe points.
     const Reason reason = revalidatePark(settings, nextCheck);
@@ -465,8 +496,12 @@ Reason sleepB(const PowerSettings &settings, fw::sensor::ParkClaim &claim,
     darkenDisplay();
     stopSensorTask(); // The admission check above guarantees deletion of the acknowledged handle.
 
-    if (!fw::board::tryPowerOff(settings.control, RestClaim::unasked()))
+    if (!radio.powerOff(rest))
         return Reason::BoardRailFailed;
+    // Else the radios go on when this function ends, so that the frame that woke the
+    // device does not wait for the restore.
+    if (radio.mayLoseSupply())
+        rest.commit();
     WiFi.disconnect(true);
     WiFi.persistent(false);
     WiFi.mode(WIFI_OFF);
@@ -479,13 +514,16 @@ Reason sleepB(const PowerSettings &settings, fw::sensor::ParkClaim &claim,
     esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
 #endif
 #if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
-    if (!fw::board::cutPmuRails({true, false}, false))
+    if (!fw::board::cutPmuRails({radio.inUse, false}, false))
         return Reason::PmuRailFailed;
     gpio_wakeup_enable((gpio_num_t)PMU_IRQ, GPIO_INTR_LOW_LEVEL);
 #elif defined(__XTENSA__)
-    esp_sleep_enable_ext0_wakeup((gpio_num_t)settings.radioWakePin, HIGH);
+    const gpio_num_t radioPin = (gpio_num_t)settings.radioWakePin;
+    const bool radioWakes = radio.inUse && radioPin >= 0 &&
+                            esp_sleep_enable_ext0_wakeup(radioPin, HIGH) == ESP_OK;
 #else
-    esp_deep_sleep_enable_gpio_wakeup((1 << settings.radioWakePin), ESP_GPIO_WAKEUP_GPIO_HIGH);
+    if (radio.inUse && settings.radioWakePin >= 0)
+        esp_deep_sleep_enable_gpio_wakeup((1 << settings.radioWakePin), ESP_GPIO_WAKEUP_GPIO_HIGH);
 #endif
     delay(100);
 #ifdef __XTENSA__
@@ -498,6 +536,15 @@ Reason sleepB(const PowerSettings &settings, fw::sensor::ParkClaim &claim,
     esp_light_sleep_start();
     // Maintenance can read the battery before the sensor task is recreated.
     fw::board::invalidateAdcAfterSleep();
+#ifdef __XTENSA__
+    // The sleep leaves these pins with the RTC, where neither digitalRead() nor an
+    // interrupt sees them.
+#if !FW_BOARD_HAS_AXP2101
+    if (radioWakes)
+        rtc_gpio_deinit(radioPin);
+#endif
+    rtc_gpio_deinit(GPIO_NUM_0);
+#endif
     return Reason::None;
 }
 

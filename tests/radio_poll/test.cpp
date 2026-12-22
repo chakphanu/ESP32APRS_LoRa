@@ -6,6 +6,9 @@
 #include <map>
 #include "RadioPolicy.hpp"
 #include "radio/rest_claim.h"
+#if CONFIG_ESP_SLEEP_GPIO_RESET_WORKAROUND
+#include <driver/gpio.h>
+#endif
 
 void fifoAdd(); // ISR of the RF1 transmit FIFO
 extern const SemaphoreHandle_t radioMutex, fifoMutex;
@@ -1901,6 +1904,32 @@ static void resumeWith(bool rf1Pin, bool rf2Pin = false)
 
 static bool isState(int channel, fw::radio::LinkState state) { return APRS_radioStatus(channel).state == state; }
 
+#if CONFIG_ESP_SLEEP_GPIO_RESET_WORKAROUND
+static std::vector<int> keptPins;
+int gpio_sleep_sel_dis(gpio_num_t pin)
+{
+    keptPins.push_back(pin);
+    return 0;
+}
+
+// A C3 or C6 lets its pins float in a light sleep, but not those that a chip obeys.
+static void restKeepsPins()
+{
+    for (const RadioRest level : {RadioRest::Hold, RadioRest::Asleep})
+    {
+        configureLora(false);
+        init();
+        assert(keptPins.empty());
+        assert(APRS_rest(level) == RestAnswer::Resting);
+        std::sort(keptPins.begin(), keptPins.end());
+        assert((keptPins == std::vector<int>{3, 15, 21, 23, 25, 26, 27}));
+        keptPins.clear();
+        resumeWith(false);
+        poll("goes on");
+    }
+}
+#endif
+
 // Nothing reaches a chip in a rest, whoever calls.
 static void restKeepsQuiet()
 {
@@ -2553,6 +2582,9 @@ static const std::map<std::string, void (*)()> cases{
     {"tx-state-during-callback", txStateDuringCallback},
     {"send-after-rest", sendAfterRest},
     {"rest-keeps-quiet", restKeepsQuiet},
+#if CONFIG_ESP_SLEEP_GPIO_RESET_WORKAROUND
+    {"rest-keeps-pins", restKeepsPins},
+#endif
     {"rest-takes-settings", restTakesSettings},
     {"rest-refused", restRefused},
     {"rest-with-fifo-worker", restWithFifoWorker},

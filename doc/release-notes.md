@@ -213,10 +213,20 @@ nothing until it woke up. A radio that is enabled keeps its supply now. It recei
 both wake the device. This takes more current in Mode A, which is not yet measured. For the old saving disable the
 radio or use Mode C.
 
+### The radio goes on in Mode B
+
+A radio that is enabled keeps its supply in Mode B as well, on the T-Beam 1W and the T-Beam V1.2. On the 1W a packet
+can now wake the device, as the settings page says, and that packet is read. The V1.2, the Supreme and the BPF still
+wake only by time, by the button and by the PMU. A packet that came during their sleep is read after it.
+
+On every board the sleep now waits for the end of a transmit and of a packet that is being read. None of this is
+measured on a board yet, and it was not tried on an ESP32-C3 or ESP32-C6, where the pins of the radio need a special
+setting to keep their level in this sleep.
+
 ### The T-Beam V1.2 switches the right parts off
 
-The sleep used the supplies of the T-Beam Supreme on the V1.2 as well. Mode B switched its radio off, so that no packet
-could wake it, and left the GNSS on. Now it is the other way round. On the Supreme Mode A now switches off a radio that
+The sleep used the supplies of the T-Beam Supreme on the V1.2 as well. Mode B switched its radio off and left the GNSS
+on. Now it is the other way round. On the Supreme Mode A now switches off a radio that
 is disabled. Both follow the schematics of LilyGO. They are not measured on a board.
 
 ### A radio is back sooner
