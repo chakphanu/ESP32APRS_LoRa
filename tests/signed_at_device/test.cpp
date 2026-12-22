@@ -468,6 +468,12 @@ static void testWarnings()
     assert(setMode(CommandMode::Insecure, true) == Switched::Ok);
     pass(1);
     assert(console.lines.size() == 3 && console.lines.back() == warning);
+    // Off for a moment only: it warns again at once.
+    assert(setMode(CommandMode::Off) == Switched::Ok);
+    pass(5);
+    assert(setMode(CommandMode::Insecure, true) == Switched::Ok);
+    pass(1);
+    assert(console.lines.size() == 4);
 }
 
 // Without this limit, each restart that a stranger causes would allow the next one.
