@@ -115,7 +115,7 @@ static void testChips()
         for (uint8_t type : {RF_SX1272, RF_SX1273, RF_SX1276, RF_SX1278, RF_SX1279})
         {
             radio.type = type;
-            assert((issueOf(radio, "power") == Issue::None) == ((power >= 2 && power <= 17) || power == 20));
+            assert((issueOf(radio, "power") == Issue::None) == (power >= 2 && power <= 20 && (type <= RF_SX1273 || (power != 18 && power != 19))));
         }
         radio.type = RF_SX1262;
         assert((issueOf(radio, "power") == Issue::None) == (power >= -9 && power <= 22));

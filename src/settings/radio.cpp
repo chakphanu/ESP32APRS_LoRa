@@ -69,8 +69,12 @@ constexpr Option modes[] = {
 constexpr Option shapings[] = {{0, "None"}, {1, "BT 0.3"}, {2, "BT 0.5"}, {4, "BT 1.0"}, {3, "BT 0.7"}};
 constexpr Option encodings[] = {{0, "NRZ"}, {2, "Whitening"}, {1, "Manchester"}};
 
-// The driver sends 18 and 19 dBm of an SX127x as 20 dBm, see RadioHal.
-constexpr Option powers127x[] = {
+constexpr Option powers1272[] = {
+    {2, nullptr}, {3, nullptr}, {4, nullptr}, {5, nullptr}, {6, nullptr}, {7, nullptr}, {8, nullptr}, {9, nullptr},
+    {10, nullptr}, {11, nullptr}, {12, nullptr}, {13, nullptr}, {14, nullptr}, {15, nullptr}, {16, nullptr},
+    {17, nullptr}, {18, nullptr}, {19, nullptr}, {20, nullptr}};
+// These chips have nothing between 17 and 20 dBm.
+constexpr Option powers1276[] = {
     {2, nullptr}, {3, nullptr}, {4, nullptr}, {5, nullptr}, {6, nullptr}, {7, nullptr}, {8, nullptr}, {9, nullptr},
     {10, nullptr}, {11, nullptr}, {12, nullptr}, {13, nullptr}, {14, nullptr}, {15, nullptr}, {16, nullptr},
     {17, nullptr}, {20, nullptr}};
@@ -128,7 +132,7 @@ void narrow(unsigned index, const void *draft, Limits &limits)
         break;
     case Power:
         if (sx127x)
-            limits.options = all(powers127x);
+            limits.options = radio.type <= RF_SX1273 ? all(powers1272) : all(powers1276);
         limits.min = sx126x ? -9 : -18;
         limits.max = sx126x ? 22 : 13;
         break;

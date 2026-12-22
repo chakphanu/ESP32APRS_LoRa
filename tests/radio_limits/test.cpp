@@ -158,11 +158,7 @@ int main()
             for (int power = -30; power <= 40; ++power)
             {
                 radio.power = power;
-                // Taken by some chips, but the driver then sends 20 dBm.
-                if (type >= RF_SX1272 && type <= RF_SX1279 && (power == 18 || power == 19))
-                    assert(!tableTakes(radio));
-                else
-                    compare(radio, "power", power);
+                compare(radio, "power", power);
             }
             radio = good;
             for (float freq = 100; freq <= 2600; freq += 2.5F)
