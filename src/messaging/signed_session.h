@@ -55,7 +55,12 @@ public:
     // accept() and undo. False without memory.
     virtual bool beginBatch() = 0;
     virtual void undoBatch() = 0;
-    virtual void endBatch() = 0;
+    // onTrial: keep the copy for undoTrial(), until unlockSettings().
+    virtual void endBatch(bool onTrial) = 0;
+    // Bring the settings from before the trial back, if it has changed them, and unlock.
+    // The radios follow by themselves, and a plain trial cannot change Wi-Fi.
+    // inFlash: a save of the trial was tried, so flash needs them too.
+    virtual void undoTrial(bool inFlash) = 0;
     // Untouched: nobody has edited the settings since lockSettings(). Capture: copy
     // them, into the room of an earlier copy if there is one, so only the first can fail.
     virtual bool settingsUntouched() = 0;
@@ -83,8 +88,8 @@ protected:
 };
 
 enum class Phase : uint8_t { Idle, Announced, Applying, OnTrial, Saving, Restarting };
-enum class Signal : uint8_t { Init, Restart, Trial, Busy, GiveUp, Edited, NoMemory, Undone, Changed, Applied, Failed, Confirm, Saved, NotSaved, Timeout };
-enum class Cause : uint8_t { Initial, Requested, ReplySent, RadioBusy, SettingsEdited, SettingsFailed, Confirmed, SaveFailed, NoConfirmation, NotPossible };
+enum class Signal : uint8_t { Init, Restart, Trial, Busy, GiveUp, Edited, NoMemory, Undone, Changed, Applied, Failed, Confirm, Saved, NotSaved, Timeout, Owner };
+enum class Cause : uint8_t { Initial, Requested, ReplySent, RadioBusy, SettingsEdited, SettingsFailed, Confirmed, SaveFailed, NoConfirmation, EndedByOwner, NotPossible };
 
 class Session
 {
@@ -101,6 +106,10 @@ public:
     void begin(uint32_t now, bool restarted, uint32_t seed);
     // Call at least once per second, also while the feature is switched off.
     void poll(uint32_t now);
+    // The owner wants to save or to update: a plain trial ends at once, with the old
+    // settings. A restart that a command has ordered still comes. A signed trial is the
+    // owner's own and goes on. Not from another task during the calls above.
+    void endPlainTrial(uint32_t now);
 
     struct Status
     {
@@ -142,6 +151,7 @@ private:
     // The batch on trial.
     Trial trial;
     Source trialSource = Source::Signed;
+    bool trialOpen = false; // It keeps the settings locked.
     uint32_t applied = 0, tried = 0; // When the radios worked, and the last try to save.
     uint32_t looked = 0, waited = 0; // For the radios. The time asleep does not count.
     char result[replyChars + 1] = {}; // Of the commands, until the radios work.

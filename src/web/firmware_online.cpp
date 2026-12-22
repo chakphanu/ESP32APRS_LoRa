@@ -6,6 +6,7 @@
 #include "app/firmware_update.h"
 #include "app/power_activity.h"
 #include "app/restart.h"
+#include "messaging/owner_acts.h"
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <Update.h>
@@ -214,7 +215,10 @@ void startUpdate(AsyncWebServerRequest *request)
     char *const copy = strdup(url);
     if (!copy)
         return sendBusy(request);
-    const fw::UpdateStart start = fw::beginUpdate();
+    const fw::UpdateStart start = [] {
+        const signed_at::OwnerActs owner;
+        return fw::beginUpdate();
+    }();
     if (start != fw::UpdateStart::Ok)
     {
         free(copy);

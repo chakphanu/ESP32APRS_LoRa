@@ -10,6 +10,7 @@
 #include "config_persistence.h"
 #include "handleATCommand.h"
 #include "message.h"
+#include "owner_acts.h"
 #include "network/wifi.h"
 #include "radio/setup.h"
 #include <LibAPRSesp.h>
@@ -34,8 +35,11 @@ constexpr uint8_t radioCount = 2;
 constexpr uint8_t radioCount = 1;
 #endif
 constexpr uint32_t warnEvery = 10 * 60000;
-// Guards everything below except the session, which only taskAPRS uses. RF
-// and APRS-IS messages and web requests arrive in other tasks.
+// Guards the session and what its commands do. taskAPRS holds it while it works, and
+// the owner while a web page saves or updates. Take it before the other one.
+fw::TaskMutex turn;
+// Guards everything else below. RF and APRS-IS messages and web requests arrive in
+// other tasks.
 fw::TaskMutex guard;
 
 // An empty store is not an error. Everything else must not look empty.
@@ -257,7 +261,20 @@ struct Device final : Board
         return fw::settings::keepOrRestore(fw::settings::Copy::Batch, noProblem, &first);
     }
     void undoBatch() override { fw::settings::restoreSettings(fw::settings::Copy::Batch); }
-    void endBatch() override { fw::settings::dropCopy(fw::settings::Copy::Batch); }
+    void endBatch(bool onTrial) override
+    {
+        if (onTrial)
+            fw::settings::moveCopy(fw::settings::Copy::Batch, fw::settings::Copy::Old);
+        else
+            fw::settings::dropCopy(fw::settings::Copy::Batch);
+    }
+    void undoTrial(bool inFlash) override
+    {
+        fw::settings::restoreSettings(fw::settings::Copy::Old);
+        fw::settings::unlockSaves();
+        if (inFlash && !fw::settings::save())
+            log_e("%s", "The settings of an unsigned trial may still be stored");
+    }
     bool captureSettings() override { return fw::settings::copySettings(fw::settings::Copy::Trial); }
     bool keepSettings() override { return fw::settings::saveAndUnlock(); }
     bool radiosFree() override
@@ -334,12 +351,23 @@ const char *deviceId()
 }
 } // namespace
 
+OwnerActs::OwnerActs()
+{
+    turn.lock();
+    const uint32_t now = millis();
+    session.endPlainTrial(now);
+    std::lock_guard<fw::TaskMutex> lock(guard);
+    shown = session.status(now);
+}
+OwnerActs::~OwnerActs() { turn.unlock(); }
+
 bool mayAllow() { return !fw::settings::strangersCanLogIn(); }
 
 Switched setMode(CommandMode mode, bool agreed)
 {
     if (mode == CommandMode::Insecure && !agreed)
         return Switched::NotAgreed;
+    const OwnerActs owner;
     fw::settings::Edit edit;
     if (!edit)
         return Switched::NotSaved;
@@ -473,6 +501,10 @@ void service()
     if (now - last < 250)
         return;
     last = now;
+    // Before nextEvent(), so that no command waits outside of the receivers.
+    const std::unique_lock<fw::TaskMutex> mine(turn, std::try_to_lock);
+    if (!mine)
+        return; // The owner is at work.
     static bool begun = false;
     if (!begun)
     {

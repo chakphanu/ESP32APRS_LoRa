@@ -2,6 +2,7 @@
 #include "app/firmware_update.h"
 #include "app/restart.h"
 #include "login.h"
+#include "messaging/owner_acts.h"
 #include <ESPAsyncWebServer.h>
 #include <Update.h>
 
@@ -59,7 +60,10 @@ void handleFirmware(AsyncWebServerRequest *request, const String &filename,
         }
         if (updateOwner == request)
             return;
-        const UpdateStart start = beginUpdate();
+        const UpdateStart start = [] {
+            const signed_at::OwnerActs owner;
+            return beginUpdate();
+        }();
         if (start != UpdateStart::Ok)
             return refuse(request, 409, reasonOf(start));
         if (!Update.begin((ESP.getFreeSketchSpace() - 0x1000) & 0xFFFFF000))

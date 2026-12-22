@@ -38,7 +38,7 @@ enum class Switched : uint8_t
 {
     Ok,
     FactoryPassword,
-    OnTrial,  // Another mode would end the trial, and nothing can be saved now.
+    OnTrial,  // A signed one, which another mode would end. An unsigned one ends at once.
     NotSaved, // In use, but only until the next restart.
     NotAgreed,
 };

@@ -10,6 +10,7 @@
 #include "config.h"
 #include "config_persistence.h"
 #include "members.h"
+#include "messaging/owner_acts.h"
 #include "messaging/signed_at.h"
 #include "network/mqtt.h"
 #include "network/ntp.h"
@@ -74,11 +75,26 @@ void systemRestart(const char *)
     ++restarts;
 }
 static bool onTrial = false;
-bool fw::settings::savesLocked() { return onTrial; }
+// An unsigned trial has changed the settings, and locks the saves until the owner acts.
+static bool plainTrial = false, ownerActs = false;
+fw::signed_at::OwnerActs::OwnerActs()
+{
+    assert(!ownerActs && !settingsHeld);
+    ownerActs = true;
+    if (std::exchange(plainTrial, false))
+        config.rf.power = 5;
+}
+fw::signed_at::OwnerActs::~OwnerActs() { ownerActs = false; }
+static void startTrial()
+{
+    config.rf.power = 9;
+    plainTrial = true;
+}
+bool fw::settings::savesLocked() { return onTrial || plainTrial; }
 static fw::settings::ReloadResult reloadResult = fw::settings::ReloadResult::Loaded;
 fw::settings::ReloadResult fw::settings::reload()
 {
-    assert(!settingsHeld);
+    assert(!settingsHeld && ownerActs && !savesLocked());
     return reloadResult;
 }
 void defaultConfig(Configuration &fresh)
@@ -708,6 +724,25 @@ static const fw::settings::Field secretFields[] = {
 const fw::settings::Group secretGroup = {secretFields, 2, sizeof(SecretLive)};
 
 // A secret goes only into the device. The page learns whether there is one.
+// A stranger has settings on trial. The owner saves all the same, and never what is on trial.
+static void testOwner()
+{
+    reset();
+    config.rf.power = 5;
+    startTrial();
+    const unsigned before = saves;
+    const Answer beacon = get("digi_beacon");
+    assert(plainTrial && check("digi_beacon", "{}").status == 200 && plainTrial); // To read ends nothing.
+    assert(patch("digi_beacon", beacon.tag(), "{\"interval\":700}").status == 200);
+    assert(!plainTrial && !ownerActs && saves == before + 1 && config.digi_interval == 700 && config.rf.power == 5);
+    // The page shows the values of the stranger: it gets the old ones, and stores nothing.
+    startTrial();
+    const Answer radio = get("radio"), answer = patch("radio", radio.tag(), "{\"sf\":9}");
+    assert(answer.status == 412 && answer.field("power").find("\"value\":5") != std::string::npos && !plainTrial && saves == before + 1);
+    assert(patch("radio", answer.tag(), "{}").status == 200 && saves == before + 2 && config.rf.power == 5);
+    reset();
+}
+
 static void testSecretField()
 {
     const std::string set = "{\"key\":\"password\",\"set\":true,\"max\":15}", none = "{\"key\":\"password\",\"set\":false,\"max\":15}";
@@ -970,8 +1005,9 @@ static void testDevice()
     keyStored = true;
     assert(act("factory").status == 409 && config.tx_timeslot == 2000);
     onTrial = false;
+    startTrial();
     settingsBusy = true;
-    assert(act("factory").status == 503 && config.tx_timeslot == 2000 && keyStored);
+    assert(act("factory").status == 503 && !plainTrial && !ownerActs && config.tx_timeslot == 2000 && keyStored);
     settingsBusy = false;
     saveWorks = false;
     assert(act("factory").status == 500 && restarts == 1);
@@ -1046,6 +1082,7 @@ int main(int argc, char **)
     testMembers();
     testOneBody();
     testChangedMeanwhile();
+    testOwner();
     testSecretField();
     testWifi();
     testVpn();

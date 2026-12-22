@@ -23,7 +23,7 @@ bool updateRuns() { return running; }
 const char *reasonOf(UpdateStart refused)
 {
     return refused == UpdateStart::OnTrial
-        ? "New settings are on trial, and the device may restart. Confirm them or wait for the end of the trial"
+        ? "New settings are on trial, and the device may restart. Confirm them, or restart the device to get the old ones back"
         : "Another update is running, or the device is about to restart";
 }
 

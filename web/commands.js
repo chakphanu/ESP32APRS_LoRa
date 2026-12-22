@@ -70,7 +70,8 @@ function deviceCard() {
     used = now.mode;
     if (document.activeElement !== mode) mode.value = used;
     trial.hidden = now.trial === "idle";
-    trial.textContent = trial.hidden ? "" : `${now.trial_batch.startsWith("AT!") ? "" : text.batch + " "}${now.trial_batch}: ${trialStates[now.trial]}` +
+    const plain = now.trial_batch.startsWith("AT!"); // What confirms it.
+    trial.textContent = trial.hidden ? "" : `${plain ? "" : text.batch + " "}${now.trial_batch}: ${plain && now.trial !== "restarting" ? text.plainTrial : trialStates[now.trial]}` +
       (now.seconds_left ? ` ${text.oldReturn} ${Math.ceil(now.seconds_left / 60)} min.` : "");
   };
   return values;

@@ -8,6 +8,7 @@
 #include "aprs/telemetry.h"
 #include "config.h"
 #include "config_persistence.h"
+#include "messaging/owner_acts.h"
 #include "messaging/signed_at.h"
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -64,8 +65,9 @@ void restartAfterAnswer(AsyncWebServerRequest *request)
 
 void resetToFactory(AsyncWebServerRequest *request)
 {
+    const signed_at::OwnerActs owner;
     if (settings::savesLocked())
-        return sendError(request, 409, "{\"error\":\"New settings are on trial. Wait for the end of it\"}");
+        return sendError(request, 409, "{\"error\":\"New settings are on trial. Confirm them, or restart the device to get the old ones back\"}");
     {
         // Other tasks read the settings without the lock, so they must not see them half done.
         const std::unique_ptr<Configuration> fresh(new (std::nothrow) Configuration);
@@ -87,6 +89,7 @@ void resetToFactory(AsyncWebServerRequest *request)
 
 void reloadSettings(AsyncWebServerRequest *request)
 {
+    const signed_at::OwnerActs owner;
     switch (settings::reload())
     {
     case settings::ReloadResult::Loaded: return sendDone(request);

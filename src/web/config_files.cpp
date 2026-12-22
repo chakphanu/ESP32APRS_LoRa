@@ -3,6 +3,7 @@
 #include "config_paths.h"
 #include "config_persistence.h"
 #include "login.h"
+#include "messaging/owner_acts.h"
 #include <ESPAsyncWebServer.h>
 #include <LITTLEFS.h>
 #include <cstdlib>
@@ -89,6 +90,7 @@ void publishUpload(AsyncWebServerRequest *request, UploadState &state)
         return failUpload(request, state, UploadStatus::Failed);
 
     {
+        const signed_at::OwnerActs owner;
         const settings::Pause pause;
         if (!pause)
             state.status = UploadStatus::Busy;
@@ -117,6 +119,7 @@ FileResult removeStorageFile(const String &name)
         return LITTLEFS.remove(storagePath(name)) ? FileResult::Ok : FileResult::Failed;
     if (configUploadOwner)
         return FileResult::Busy;
+    const signed_at::OwnerActs owner;
     const settings::Pause pause;
     if (!pause)
         return FileResult::Busy;
@@ -129,6 +132,7 @@ FileResult formatStorage()
 {
     if (configUploadOwner)
         return FileResult::Busy;
+    const signed_at::OwnerActs owner;
     const settings::Pause pause;
     if (!pause)
         return FileResult::Busy;

@@ -9,9 +9,11 @@
 #include "handleATCommand.h"
 #include "nvs.h"
 #include "radio/setup.h"
+#include "owner_acts.h"
 #include "signed_at.h"
 
 #include <LibAPRSesp.h>
+#include <algorithm>
 #include <atomic>
 #include <cassert>
 #include <cstdlib>
@@ -119,7 +121,7 @@ bool Edit::save()
 }
 bool lockIfSaved() { return locked = !memcmp(&flash, &config, sizeof(config)); }
 bool savesLocked() { return locked; }
-void unlockSaves() { locked = false; }
+void unlockSaves() { locked = copied[1] = copied[2] = false; }
 bool settingsUntouched() { return !memcmp(&flash, &config, sizeof(config)); }
 bool copySettings(Copy to)
 {
@@ -491,6 +493,49 @@ static void testRadio()
     assert(restarts);
 }
 
+static void startPlainTrial(const char *number)
+{
+    assert(offer("K1ABC", "AT+RF_FREQ=433.775", number) == Taken::Yes);
+    pass(10);
+    assert(info().trial.phase == Phase::OnTrial && info().trial.source == Source::Plain && config.rf.freq == 433775 && fw::settings::locked);
+}
+
+// A stranger cannot keep the owner from a save or an update, and Off is Off at once.
+static void testOwner(const char *how)
+{
+    assert(setMode(CommandMode::Insecure, true) == Switched::Ok);
+    startPlainTrial("1");
+    commandsRun.clear();
+    const bool off = !strcmp(how, "off"), update = !strcmp(how, "update");
+    if (off)
+        assert(setMode(CommandMode::Off) == Switched::Ok && fw::settings::flash.message_commands == CommandMode::Off);
+    else
+    {
+        const OwnerActs owner;
+        assert(!fw::settings::savesLocked() && !fw::settings::copied[1] && info().trial.phase == Phase::Idle);
+        if (update)
+            assert(fw::beginUpdate() == fw::UpdateStart::Ok);
+        else
+        {
+            fw::settings::Edit edit;
+            config.digi_interval = 700;
+            assert(edit.save());
+        }
+        // Nothing runs in between, not even what has arrived.
+        offer("K1ABC", "AT+DIGI_EN=1", "2");
+        pass(5);
+        assert(commandsRun.empty());
+    }
+    assert(config.rf.freq == 0 && fw::settings::flash.rf.freq == 0 && !timer.runs && ordered == 0);
+    assert(off || update || fw::settings::flash.digi_interval == 700);
+    pass(1); // Runs what has arrived meanwhile.
+    sent.clear();
+    offer("K1ABC", "AT!1", "3");
+    pass(700);
+    assert(commandsRun.size() == !off && !restarts && chips[0].freq == 0 && fw::settings::flash.rf.freq == 0);
+    assert(std::count(sent.begin(), sent.end(), "K1ABC NOT CONFIRMED") == !off && (!off || sent.empty()));
+}
+
 // Every mode against signed, damaged, foreign and plain messages.
 static void testModes()
 {
@@ -577,8 +622,6 @@ static void testInsecure()
     pass(10);
     assert(sent[2] == "N0CALL-7 TRIAL, CONFIRM WITH AT!1 WITHIN 10 MIN" && sent[3] == "N0CALL-7 CONFIRM WITH AT!1: 1/1 OK");
     assert(config.rf.freq == 433775 && fw::settings::flash.rf.freq == 0 && timer.runs);
-    for (const CommandMode mode : {CommandMode::Off, CommandMode::Signed})
-        assert(setMode(mode) == Switched::OnTrial);
     assert(offer("K1ABC", "AT!2", "1") == Taken::Yes);
     pass(1);
     assert(sent.back() == "K1ABC NOT CONFIRMED" && fw::settings::flash.rf.freq == 0);
@@ -746,6 +789,8 @@ int main(int argc, char **argv)
         testRestarted();
     else if (argc > 1 && !strcmp(argv[1], "warnings"))
         testWarnings();
+    else if (argc > 1 && (!strcmp(argv[1], "off") || !strcmp(argv[1], "save") || !strcmp(argv[1], "update-first")))
+        testOwner(strcmp(argv[1], "update-first") ? argv[1] : "update");
     else if (argc > 1 && !strcmp(argv[1], "radio"))
         testRadio();
     else if (argc > 1)

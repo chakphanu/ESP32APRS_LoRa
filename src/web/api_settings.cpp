@@ -9,6 +9,7 @@
 #include "config_persistence.h"
 #include "display/pins.h"
 #include "gnss/task.h"
+#include "messaging/owner_acts.h"
 #include "network/mqtt.h"
 #include "network/ntp.h"
 #include "network/wifi.h"
@@ -22,6 +23,7 @@
 #include <cstring>
 #include <memory>
 #include <new>
+#include <optional>
 
 namespace fw::web {
 namespace {
@@ -438,6 +440,10 @@ void handleSettings(AsyncWebServerRequest *request)
     if (request->method() != (checkOnly ? HTTP_POST : HTTP_GET) && (checkOnly || request->method() != HTTP_PATCH))
         return sendError(request, 405, "{\"error\":\"Use GET, PATCH, or POST to /check\"}");
 
+    // Before load(), which would read what a stranger has on trial.
+    std::optional<signed_at::OwnerActs> owner;
+    if (request->method() == HTTP_PATCH)
+        owner.emplace();
     std::shared_ptr<Reply> reply(new (std::nothrow) Reply(*binding, row));
     if (!reply || !load(*reply))
         return sendBusy(request);

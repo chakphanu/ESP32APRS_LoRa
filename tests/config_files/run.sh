@@ -16,5 +16,5 @@ assert match
 (out / 'route.inc').write_text(match.group())
 PY
 "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -g -O1 \
-    -I. -I../../include -I../../src/web -I"$tmp" test.cpp ../../src/web/config_files.cpp -o "$tmp/test"
+    -I. -I../../include -I../../src/web -I../../src -I"$tmp" test.cpp ../../src/web/config_files.cpp -o "$tmp/test"
 "$tmp/test" "$@"

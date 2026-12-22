@@ -737,6 +737,7 @@ struct FakeBoard final : Board
     bool lockSettings() override
     {
         assert(!locked);
+        before.clear();
         return locked = flash == ram;
     }
     void unlockSettings() override { locked = false; }
@@ -790,8 +791,23 @@ struct FakeBoard final : Board
         return false;
     }
     void undoBatch() override { ram = undo; }
-    void endBatch() override { undo.clear(); }
-    Settings captured, undo;
+    void endBatch(bool onTrial) override
+    {
+        if (onTrial)
+            before = undo;
+        undo.clear();
+    }
+    void undoTrial(bool inFlash) override
+    {
+        assert(locked);
+        if (!before.empty())
+            ram = before;
+        before.clear();
+        locked = false;
+        if (inFlash)
+            save();
+    }
+    Settings captured, undo, before;
     bool memoryLeft = true, batchFits = true;
     // The poll task sets the chip up within a second of a change.
     bool setupEnds = true;
@@ -1375,6 +1391,98 @@ static void testPlainSession()
     }
 }
 
+// Off, a save or an update on the web page: the owner does not wait for a stranger.
+static void testOwner()
+{
+    const FakeBoard::Settings old = FakeBoard().flash;
+    const auto phase = [](const FakeBoard &board) { return board.session->status(board.now).phase; };
+    const auto ended = [&](FakeBoard &board) {
+        board.session->endPlainTrial(board.now);
+        assert(phase(board) == Phase::Idle && board.session->status(board.now).cause == Cause::EndedByOwner);
+        assert(board.ram == old && board.flash == old && !board.locked && !board.timer && !board.marked && board.session->ready());
+        const size_t sent = board.sent.size();
+        board.pass(700);
+        assert(board.radio == old && board.sent.size() == sent && board.order.find('R') == std::string::npos);
+        assert(board.ask("AT!1") == "NOT CONFIRMED" && board.flash == old);
+        // The stranger has used up the trial.
+        assert(board.ask("AT+RF_FREQ=433.5").find("NOT DONE, TRY AGAIN IN ") == 0);
+        assert(board.save() && board.flash == old);
+    };
+    // Announced, on trial, and at the last moment.
+    for (const uint32_t passed : {0u, 3u, 20u, 600u})
+    {
+        FakeBoard board;
+        board.session->begin(board.now, false, 0);
+        assert(board.ask("AT+RF_FREQ=433.775").find("TRIAL") == 0);
+        board.pass(passed);
+        assert(phase(board) == (passed < 10 ? Phase::Announced : Phase::OnTrial) && board.locked && (board.ram == old) == (passed < 10));
+        ended(board);
+    }
+    {
+        // The chip is not set up yet. Then it refuses, and the restart waits for the answer.
+        FakeBoard board;
+        board.setupEnds = false;
+        board.ask("AT+RF_FREQ=433.775");
+        board.pass(10);
+        assert(phase(board) == Phase::Applying);
+        board.setupEnds = true;
+        ended(board);
+        FakeBoard other;
+        other.radioWorks = false;
+        other.ask("AT+RF_FREQ=433.775");
+        other.pass(8);
+        assert(phase(other) == Phase::Restarting);
+        other.radioWorks = true;
+        ended(other);
+    }
+    {
+        // Confirmed by a stranger, but the flash fails: it may have the new settings.
+        FakeBoard board;
+        board.session->begin(board.now, false, 0);
+        board.ask("AT+RF_FREQ=433.775");
+        board.pass(20);
+        board.flashWorks = false;
+        board.plain("AT!1");
+        assert(phase(board) == Phase::Saving);
+        board.flash["RF_FREQ"] = "damaged";
+        board.flashWorks = true;
+        ended(board);
+    }
+    {
+        // A restart in the trial is still due, and nothing may update before it.
+        FakeBoard board;
+        board.ask("AT+RF_FREQ=433.775");
+        board.pass(300);
+        assert(board.ask("AT+RESET").find("NOT DONE, TRY AGAIN") == 0);
+        board.batch(6, "AT+RESET");
+        assert(phase(board) == Phase::Restarting);
+        board.session->endPlainTrial(board.now);
+        assert(phase(board) == Phase::Restarting && board.held && board.marked && board.ram == old && !board.locked);
+        board.pass(10);
+        assert(board.order.back() == 'R' && board.radio == old);
+    }
+    {
+        // Not without a trial, and not a signed one, which is the owner's own.
+        FakeBoard board;
+        board.session->endPlainTrial(board.now);
+        assert(phase(board) == Phase::Idle && board.session->status(board.now).cause == Cause::Initial && board.order.empty());
+        board.ask("AT+RF_FREQ=433.775");
+        board.pass(20);
+        board.session->endPlainTrial(board.now);
+        const std::string secret(secretChars, '7');
+        board.batch(5, trialOf(secret).c_str());
+        for (const uint32_t passed : {0u, 20u})
+        {
+            board.pass(passed);
+            board.session->endPlainTrial(board.now);
+            assert(board.locked && board.timer && phase(board) == (passed ? Phase::OnTrial : Phase::Announced));
+        }
+        assert(board.confirm("#005!" + secret) == Taken::Yes && board.sent.back() == "#005 CONFIRMED" && board.flash["RF_FREQ"] == "433.775");
+        board.session->endPlainTrial(board.now);
+        assert(board.ram == board.flash && board.flash["RF_FREQ"] == "433.775");
+    }
+}
+
 // The script and the device must agree about the secret of a real batch.
 // What somebody else changes in RAM meanwhile is not signed, so it is not saved.
 static void testForeignEdits()
@@ -1815,6 +1923,7 @@ int main()
     testAllowance();
     testPlainReceiver();
     testPlainSession();
+    testOwner();
     testHangingTask();
     testForeignEdits();
     testConfirmation();

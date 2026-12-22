@@ -4,6 +4,7 @@
 #include "app/restart.h"
 #include "config.h"
 #include "config_persistence.h"
+#include "messaging/owner_acts.h"
 #include "firmware_online.h"
 #include "network/ppp.h"
 #include "request_guard.h"
@@ -23,7 +24,16 @@ static AsyncWebServer &server = *new AsyncWebServer(80);
 static const std::string login = "Authorization: Basic good\r\n";
 static bool onTrial = false;
 
-bool fw::settings::savesLocked() { return onTrial; }
+// An unsigned trial locks the saves until the owner acts.
+static bool plainTrial = false, ownerActs = false;
+fw::signed_at::OwnerActs::OwnerActs()
+{
+    assert(!ownerActs);
+    ownerActs = true;
+    plainTrial = false;
+}
+fw::signed_at::OwnerActs::~OwnerActs() { ownerActs = false; }
+bool fw::settings::savesLocked() { return onTrial || plainTrial; }
 uint8_t wifiModeEffective() { return 3; }
 void fw::power::noteStandbyActivity() {}
 bool checkBasicAuthentication(const char *hash, const char *, const char *) { return !std::strcmp(hash, "good"); }
@@ -126,9 +136,11 @@ static void testUpdate()
     onTrial = true;
     assert(update("http://a/b").substr(0, 3) == "409" && has(update("http://a/b"), "on trial") && !fw::updateRuns());
     onTrial = false;
+    plainTrial = true; // An unsigned one ends for the update.
     taskFits = false;
     assert(update("http://a/b").substr(0, 3) == "503" && !fw::updateRuns());
     taskFits = true;
+    assert(!plainTrial && !ownerActs);
 
     const auto fails = [](const char *reason) {
         assert(update("http://a:8080/b.bin") == "200 {}" && progress() == "200 {\"running\":true}");

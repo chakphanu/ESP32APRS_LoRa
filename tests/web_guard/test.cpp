@@ -1,6 +1,7 @@
 #include "firmware_upload.h"
 #include "app/firmware_update.h"
 #include "config_persistence.h"
+#include "messaging/owner_acts.h"
 #include "login.h"
 #include "request_guard.h"
 #include <ESPAsyncWebServer.h>
@@ -17,7 +18,16 @@ void fw::web::newRequest(AsyncWebServerRequest *) {}
 
 static AsyncWebServer server;
 static bool onTrial = false;
-bool fw::settings::savesLocked() { return onTrial; }
+// An unsigned trial locks the saves until the owner acts.
+static bool plainTrial = false, ownerActs = false;
+fw::signed_at::OwnerActs::OwnerActs()
+{
+    assert(!ownerActs);
+    ownerActs = true;
+    plainTrial = false;
+}
+fw::signed_at::OwnerActs::~OwnerActs() { ownerActs = false; }
+bool fw::settings::savesLocked() { return onTrial || plainTrial; }
 
 // The status of the refusal, or 0 when the request goes on to the routes.
 static int refused(AsyncWebServerRequest &request)
@@ -203,6 +213,14 @@ static void testFirmware()
     }
     assert(Update.image == "ok" && restarts == 2 && fw::updateRuns());
     fw::endUpdate();
+    {
+        // An unsigned trial ends for the update.
+        plainTrial = true;
+        Upload owner;
+        owner.chunk(0, "ab");
+        assert(Update.running && fw::updateRuns() && !plainTrial && !ownerActs);
+    }
+    assert(!Update.running && !fw::updateRuns());
 }
 
 // Empty credentials are a login like any other. They open nothing by themselves.

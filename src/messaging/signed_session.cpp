@@ -61,6 +61,8 @@ Decision decide(Phase phase, Signal signal)
     case Phase::Restarting:
         break;
     }
+    if (signal == Signal::Owner && phase != Phase::Idle)
+        return Decision::transition(Phase::Idle, Cause::EndedByOwner);
     return Decision::reject(Cause::NotPossible);
 }
 
@@ -240,7 +242,7 @@ void Session::run(const Event &event, uint32_t now)
     }
     const Outcome outcome = runAll(board, event.sender, event.index, event.text, event.source);
     if (changes)
-        board.endBatch();
+        board.endBatch(false);
     if (restarts && !outcome.restart)
         cancelRestart(event.source); // A command before it failed, or a value was refused.
     if (outcome.refused && event.source == Source::Plain)
@@ -306,6 +308,7 @@ void Session::start(const Event &event, uint32_t now)
         memcpy(trial.hash, trialHash(event.text), trialHashChars);
         snprintf(text, sizeof(text), "TRIAL, CONFIRM WITHIN %u MIN", static_cast<unsigned>(trialTime / 60000));
     }
+    trialOpen = true;
     strcpy(sender, event.sender);
     strcpy(commands, event.text);
     answerTrial(text);
@@ -320,6 +323,7 @@ void Session::keep(uint32_t now)
     const bool first = machine.snapshot().retryCount == 0;
     if (board.keepSettings())
     {
+        trialOpen = false;
         board.restartAfter(0);
         send(Signal::Saved, now);
         if (trialSource == Source::Plain)
@@ -338,6 +342,7 @@ void Session::keep(uint32_t now)
 void Session::endUnchanged(Signal signal, uint32_t now)
 {
     send(signal, now);
+    trialOpen = false;
     board.restartAfter(0);
     board.unlockSettings();
     if (trialSource == Source::Plain)
@@ -367,13 +372,13 @@ void Session::change(uint32_t now)
     // The second one only takes the room for later.
     if (!board.beginBatch() || !board.captureSettings())
     {
-        board.endBatch();
+        board.endBatch(false);
         return giveUp(Signal::NoMemory, noMemory, now);
     }
     const Outcome outcome = runAll(board, sender, trial.index, commands, trialSource);
     if (!outcome.complete)
         board.undoBatch(); // At once, so that the radio keeps the old settings.
-    board.endBatch();
+    board.endBatch(outcome.complete && trialSource == Source::Plain);
     if (!outcome.complete)
     {
         endUnchanged(Signal::Undone, now);
@@ -386,6 +391,21 @@ void Session::change(uint32_t now)
     waited = 0;
     board.restartAfter(setupLimit + hangLimit);
     send(Signal::Changed, now);
+}
+
+// Strangers get no answer and no tokens back: the owner has stopped them.
+void Session::endPlainTrial(uint32_t now)
+{
+    if (!trialOpen || trialSource != Source::Plain)
+        return;
+    const auto snapshot = machine.snapshot();
+    trialOpen = false;
+    board.undoTrial(snapshot.state == Phase::Saving || snapshot.reason == Cause::SaveFailed);
+    if (snapshot.state == Phase::Restarting && snapshot.reason == Cause::Requested)
+        return;
+    board.restartAfter(0);
+    board.unmarkRestart();
+    send(Signal::Owner, now);
 }
 
 // The restart brings the old settings back.

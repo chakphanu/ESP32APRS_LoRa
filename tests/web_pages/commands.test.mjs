@@ -86,6 +86,15 @@ device = { ...device, factory_password: false };
 device = { ...device, trial: "on_trial", trial_batch: "009", seconds_left: 541 };
 await wait();
 assert.ok(seen(/Batch 009: .*Nothing can be saved.* 10 min/));
+// The owner does not have to wait for one of a stranger.
+device = { ...device, trial_batch: "AT!3" };
+await wait();
+assert.ok(seen(/^AT!3: .*Choose Off, or save anything.*at once.* 10 min/) && !seen(/Nothing can be saved/));
+device = { ...device, trial: "restarting", seconds_left: 0 };
+await wait();
+assert.ok(seen(/^AT!3: The device restarts/));
+device = { ...device, trial: "on_trial", trial_batch: "009", seconds_left: 541 };
+await wait();
 
 // A batch goes out as it was pasted.
 const pasted = 'N0CALL-7>APE32L::N0CALL-10:#00Aa"\\<b>\nnext';

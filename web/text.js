@@ -81,6 +81,7 @@ export const text = {
   pace: "Time between messages", paces: ["10 s, for SF12", "5 s", "2 s, for SF9 and faster"], paceHelp: "A digipeater repeats every message and needs the time.",
   send: "Send", stop: "Stop", messagesSent: "messages sent", partsAsked: "requests for missing parts", lastAnswer: "Last answer:",
   confirmTrial: "Keep the new settings",
+  plainTrial: "A command without a signature tries new settings. Choose Off, or save anything, and the old ones come back at once.",
   confirmWarning: "Anybody can fake the answer above. Keep the new settings only after you have heard the device itself with them. If you do not hear it, do nothing: the old settings return 10 minutes after the change.",
   heardDevice: "I have heard the device", heardHelp: "For example its beacon, with the new settings.",
   confirmLine: "Confirmation", confirmLineHelp: "The line that signed_at.py confirm prints for this batch.",
@@ -373,7 +374,7 @@ export const weatherUnits = {
 export const commandProblems = {
   bad_key: "This is not the line that signed_at.py export prints.", keys_full: "This device has had 16 keys and takes no more.",
   flash_failed: "The memory cannot be read or written. The present key stays in use.", factory_password: "Set a web password of your own first.",
-  on_trial: "New settings are on trial. Wait for the end of it.", not_saved: "In use now, but not saved: it is lost after a restart.",
+  on_trial: "New settings are on trial. Confirm them, or restart the device to get the old ones back.", not_saved: "In use now, but not saved: it is lost after a restart.",
   busy_sending: "A batch is still being sent.", no_memory: "Not enough memory. Try again.", too_long: "Longer than 4096 characters.",
   no_parts: "There is no batch here, or none was sent since the start.", not_a_part: "This is not a line that signed_at.py prints.",
   two_batches: "This belongs to another batch.", two_versions: "This part is there twice, with a difference.",
@@ -387,6 +388,6 @@ export const sendStates = {
   cancelled: "Stopped", confirming: "Sending the confirmation",
 };
 export const trialStates = {
-  announced: "New settings follow.", on_trial: "New settings are on trial. Nothing can be saved until the trial ends.",
+  announced: "New settings follow.", on_trial: "New settings are on trial. Nothing can be saved until you confirm them or restart the device.",
   saving: "Confirmed. The device saves the new settings.", restarting: "The device restarts with the old settings.",
 };

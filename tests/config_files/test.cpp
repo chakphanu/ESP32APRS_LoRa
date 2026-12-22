@@ -1,6 +1,7 @@
 #include "ESPAsyncWebServer.h"
 #include "config.h"
 #include "config_persistence.h"
+#include "../../src/messaging/owner_acts.h"
 #include "../../src/config/save_slot.h"
 #include <cassert>
 #include <cstdio>
@@ -24,8 +25,17 @@ namespace fw::settings {
 bool pauseIfIdle() { return slot.pauseIfIdle(); }
 bool resume() { return slot.resume(); }
 static bool locked = false;
-bool savesLocked() { return locked; }
+static bool plainTrial = false; // Ends when the owner acts.
+bool savesLocked() { return locked || plainTrial; }
 }
+static bool ownerActs = false;
+fw::signed_at::OwnerActs::OwnerActs()
+{
+    assert(!ownerActs);
+    ownerActs = true;
+    fw::settings::plainTrial = false;
+}
+fw::signed_at::OwnerActs::~OwnerActs() { ownerActs = false; }
 
 #include "config_files.h"
 #include "login.h"
@@ -264,6 +274,20 @@ static void trialRunning()
     assert(upload.responseText.find("trial") != std::string::npos);
     oldFilesIntact();
     assert(slot.pauseIfIdle() && slot.resume());
+
+    // An unsigned trial does not keep the owner from it.
+    reset();
+    fw::settings::locked = false;
+    AsyncWebServerRequest own;
+    fw::settings::plainTrial = true;
+    chunk(own, "default.cfg", 0, newValue, true);
+    reply(own, 200);
+    assert(LITTLEFS.files.at(primary) == newValue && !fw::settings::plainTrial);
+    fw::settings::plainTrial = true;
+    assert(removeStorageFile("last.cfg") == FileResult::Ok);
+    fw::settings::plainTrial = true;
+    assert(formatStorage() == FileResult::Ok && !ownerActs);
+    fw::settings::locked = true;
 
     // Other files are free, and so is everything after the trial.
     AsyncWebServerRequest other, later;

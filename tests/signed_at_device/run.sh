@@ -20,3 +20,4 @@ src=../../src/messaging
 "$tmp/test" restarted
 "$tmp/test" warnings
 "$tmp/test" radio
+for how in off save update-first; do "$tmp/test" "$how"; done
