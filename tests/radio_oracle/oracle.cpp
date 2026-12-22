@@ -16,6 +16,7 @@ static uint32_t clockMs=1000;
 static int rxCallbacks=0,txCallbacks=0;
 static std::array<int,2> channelCallbacks{};
 static bool lastTxSuccess=false;
+static Bytes lastBody;
 
 struct Worker {void (*fn)(void *)=nullptr; void *arg=nullptr; int channel=0;};
 static Worker workers[2];
@@ -46,7 +47,7 @@ void fire(int channel,bool viaFifo){
 void emitBytes(int channel,const char *label,const uint8_t *p,size_t n){printf("RF%d %s %zu ",channel,label,n);for(size_t i=0;i<n;i++)printf("%02x",p[i]);puts("");}
 void LED_Status(uint8_t r,uint8_t g,uint8_t b){printf("LED %u %u %u\n",r,g,b);}
 void aprs_rf_callback(const AX25FrameView &frame){
-    ++rxCallbacks;++channelCallbacks.at(pollRx.rfch-1);
+    ++rxCallbacks;++channelCallbacks.at(pollRx.rfch-1);lastBody.assign(frame.data,frame.data+frame.length);
     emitBytes(pollRx.rfch,"callback body",frame.data,frame.length);
     printf("RF%u callback rpt %u signal %.3f %.3f %.3f\n",pollRx.rfch,frame.rptCount,pollRx.rssi,pollRx.snr,pollRx.freqErr);
 }

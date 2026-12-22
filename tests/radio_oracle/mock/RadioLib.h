@@ -10,6 +10,7 @@ using Bytes=std::vector<uint8_t>;
 using Action=void (*)();
 struct FakeRadio {
     Bytes rx,tx;
+    Bytes rxNext; // Completes between the length query and the data read.
     Action dio=nullptr,fifo=nullptr;
     int readResult=0,txResult=0,beginResult=0,fixedResult=0,cadResult=RADIOLIB_CHANNEL_FREE;
     float rssi=-100,snr=3.25,freqError=124.5;
@@ -37,8 +38,9 @@ struct Chip {
     FakeRadio &f(){return byCs(mod->cs);}
     int channel() const{return mod->cs==15 ? 1 : 2;}
     int sleep(){printf("RF%d sleep\n",channel());return 0;}
-    size_t getPacketLength(bool update){printf("RF%d length %d %zu\n",channel(),update,f().rx.size());return f().rx.size();}
-    int readData(uint8_t *p,size_t n){assert(n==f().rx.size());std::copy(f().rx.begin(),f().rx.end(),p);emitBytes(channel(),"read",p,n);printf("RF%d read result %d\n",channel(),f().readResult);return f().readResult;}
+    size_t getPacketLength(bool update){size_t n=f().rx.size();printf("RF%d length %d %zu\n",channel(),update,n);if(!f().rxNext.empty())f().rx=f().rxNext;return n;}
+    // RadioLib copies the smaller of the requested and the current length.
+    int readData(uint8_t *p,size_t n){if(f().rxNext.empty())assert(n==f().rx.size());f().rxNext.clear();n=std::min(n,f().rx.size());std::copy_n(f().rx.begin(),n,p);emitBytes(channel(),"read",p,n);printf("RF%d read result %d\n",channel(),f().readResult);return f().readResult;}
     int setDataShaping(uint8_t n){printf("RF%d shaping %u\n",channel(),n);return 0;}
     int setSyncWord(uint8_t *p,uint8_t n){emitBytes(channel(),"sync",p,n);return 0;}
     int setFrequency(float n){printf("RF%d frequency %.6f\n",channel(),n);return 0;}

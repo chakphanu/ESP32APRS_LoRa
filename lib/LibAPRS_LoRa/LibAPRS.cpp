@@ -935,6 +935,15 @@ void APRS_getHDLC(uint8_t *raw, size_t len)
 static fw::radio::PollWorkspace pollWork;
 static AisWorkspace aisWork;
 
+// The chip reports the length and the data in separate transfers and returns
+// the shorter packet when a new one lands in between. Clear the workspace so
+// the rest never comes from an earlier frame.
+static int16_t readPacket(IRadioHal &hal, int length)
+{
+    memset(pollWork.frame, 0, sizeof(pollWork.frame));
+    return hal.readData(pollWork.frame, length);
+}
+
 static void deliverAx25(const uint8_t *frame, size_t length)
 {
     ax25_init(&AX25, aprs_rf_callback);
@@ -1030,7 +1039,7 @@ static void receiveAis(const RxSlot &slot)
     if (numBytes <= 0)
         return;
     pollRx = slot.status();
-    if (slot.hal->readData(pollWork.frame, numBytes) != RADIOLIB_ERR_NONE)
+    if (readPacket(*slot.hal, numBytes) != RADIOLIB_ERR_NONE)
         return;
     LED_Status(0, 200, 0);
     fw::radio::prepareAis(pollWork.frame, numBytes);
@@ -1078,7 +1087,7 @@ static bool receiveFrame(const RxSlot &slot)
     {
         LED_Status(0, 200, 0);
         const int numBytes = slot.hal->getPacketLength();
-        const int state = slot.hal->readData(pollWork.frame, numBytes);
+        const int state = readPacket(*slot.hal, numBytes);
         pollRx = slot.status();
         slot.rearm();
         if (state == RADIOLIB_ERR_NONE)
