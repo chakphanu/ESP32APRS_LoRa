@@ -19,10 +19,10 @@ struct SensorInputs
     bool gnss_enable, onewire_enable;
 };
 
-inline int firstEnabledSensor(const SensorInputs &inputs, uint8_t port)
+inline int firstEnabledSensor(const SensorInfo (&rows)[SENSOR_NUMBER], uint8_t port)
 {
     for (int row = 0; row < SENSOR_NUMBER; ++row)
-        if (inputs.sensor[row].enable && inputs.sensor[row].port == port)
+        if (rows[row].enable && rows[row].port == port)
             return row;
     return -1;
 }

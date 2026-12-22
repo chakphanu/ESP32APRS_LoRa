@@ -293,6 +293,8 @@ bool editsAvailable()
 
 namespace fw::sensor {
 
+uint16_t servedRows(const SensorInfo (&)[SENSOR_NUMBER]) { return 0x3ff; }
+
 uint32_t requestedInputsVersion()
 {
     assert(settingsHeld || !mutexCreated);

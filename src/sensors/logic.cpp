@@ -43,14 +43,14 @@ bool releaseUnusedLogicInput(const SensorInputs &inputs)
 {
     if (heldPin == noPin)
         return true;
-    if (!releasePending && heldPin == selectedPin(inputs, firstEnabledSensor(inputs, PORT_LOGIC)))
+    if (!releasePending && heldPin == selectedPin(inputs, firstEnabledSensor(inputs.sensor, PORT_LOGIC)))
         return true;
     return release();
 }
 
 bool readLogic(const Reading &reading)
 {
-    const int row = firstEnabledSensor(reading.inputs, PORT_LOGIC);
+    const int row = firstEnabledSensor(reading.inputs.sensor, PORT_LOGIC);
     if (!reading.canSample(row))
         return false;
 

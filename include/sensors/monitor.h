@@ -1,8 +1,13 @@
 #pragma once
 
+#include "sensor.h"
 #include "sensors/snapshot.h"
 
 namespace fw::sensor {
+
+// One bit for each row that some enabled input can give a reading. The types that an
+// input measures decide, not whether a device answers.
+uint16_t servedRows(const SensorInfo (&rows)[SENSOR_NUMBER]);
 
 // A private view for one render on the screen, without overdue readings. Labels are
 // terminated even if settings contain a full-width field without a terminator.
@@ -11,6 +16,7 @@ struct MonitorLabel {
     char unit[11];
     unsigned int digits; // After the point, for the screen and the web page.
     bool enabled;
+    bool served; // One of servedRows().
 };
 
 struct Monitor {

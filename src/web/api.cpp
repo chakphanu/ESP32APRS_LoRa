@@ -209,6 +209,7 @@ bool describeSensors(JsonObject &json, const Shown &)
         json.real("average", monitor.averageValid(i), row.average);
         json.real("age", known, (now - row.sampledMs) / 1000, 0);
         json.flag("old", monitor.sampleOld(i, now));
+        json.flag("served", monitor.labels[i].served);
         json.endItem();
     }
     json.endList();

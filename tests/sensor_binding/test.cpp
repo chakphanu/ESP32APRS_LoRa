@@ -1,5 +1,6 @@
 #include "devices.h"
 #include "i2c_binding.h"
+#include "sensors/monitor.h"
 
 #include <climits>
 #include <cstdio>
@@ -322,10 +323,35 @@ void responseRegisters()
     checks += 6;
 }
 
+void served()
+{
+    const auto check = [](const SensorInputs &inputs, uint16_t expected) {
+        ++checks;
+        const uint16_t actual = fw::sensor::servedRows(inputs.sensor);
+        if (actual != expected) {
+            std::fprintf(stderr, "served rows: expected %03x, got %03x\n", unsigned(expected), unsigned(actual));
+            std::exit(1);
+        }
+    };
+    check(uniform(PORT_ADC, SENSOR_VOLTAGE), 0x3ff);
+    check(uniform(PORT_ADC, SENSOR_CO2), 0);
+    check(uniform(PORT_DS1820, SENSOR_TEMPERATURE), 0);
+    check(uniform(PORT_CNT_0, SENSOR_RAIN), 1); // One row has the counter.
+    check(uniform(PORT_MODBUS_16, SENSOR_CO2), 0x3ff);
+    auto mixed = uniform(PORT_ADC, SENSOR_VOLTAGE);
+    mixed.sensor[4].enable = false;
+    mixed.sensor[9].port = PORT_SAT_NUM; // A satellite row fills rows on any input.
+    mixed.sensor[2].type = SENSOR_SAT_HDOP;
+    check(mixed, 0x1ef);
+    mixed.sensor[9].enable = false;
+    check(mixed, 0x1eb);
+}
+
 } // namespace
 
 int main()
 {
+    served();
     typeGroups();
     sourceGroups();
     i2cRouting();

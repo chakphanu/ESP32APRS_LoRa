@@ -44,6 +44,7 @@ bool captureLabels(MonitorLabel (&labels)[SENSOR_NUMBER], uint32_t &version)
         return false;
     }
 
+    const uint16_t served = servedRows(config.sensor);
     for (unsigned row = 0; row < SENSOR_NUMBER; ++row)
     {
         const auto &settings = config.sensor[row];
@@ -51,6 +52,7 @@ bool captureLabels(MonitorLabel (&labels)[SENSOR_NUMBER], uint32_t &version)
         static_assert(sizeof(label.parm) == sizeof(settings.parm) + 1);
         static_assert(sizeof(label.unit) == sizeof(settings.unit) + 1);
         label.enabled = settings.enable;
+        label.served = served & (1u << row);
         label.digits = quantityOf(settings.type).digits;
         std::memcpy(label.parm, settings.parm, sizeof(settings.parm));
         std::memcpy(label.unit, settings.unit, sizeof(settings.unit));

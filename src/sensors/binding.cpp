@@ -1,6 +1,7 @@
 #include "devices.h"
 #include "modbus.h"
 #include "i2c/axp2101.h"
+#include "sensors/monitor.h"
 
 namespace fw::sensor {
 
@@ -81,7 +82,39 @@ bool groupedTarget(const SensorInfo &trigger, const SensorInfo &row)
     }
 }
 
+uint16_t rowTargets(const SensorInfo (&rows)[SENSOR_NUMBER], int trigger)
+{
+    const auto &source = rows[trigger];
+    switch (source.port) {
+    case PORT_MODBUS_16: case PORT_MODBUS_32:
+    case PORT_MCP342x_I2C0: case PORT_ADS1115_I2C0: case PORT_ADS1115_I2C1:
+        return uint16_t{1} << trigger;
+    case PORT_CNT_0: case PORT_CNT_1: case PORT_LOGIC: {
+        const int row = firstEnabledSensor(rows, source.port);
+        return row < 0 ? 0 : uint16_t{1} << row;
+    }
+    default:
+        break;
+    }
+
+    uint16_t targets = 0;
+    for (int row = 0; row < SENSOR_NUMBER; ++row) {
+        if (groupedTarget(source, rows[row]))
+            targets |= uint16_t{1} << row;
+    }
+    return targets;
+}
+
 } // namespace
+
+uint16_t servedRows(const SensorInfo (&rows)[SENSOR_NUMBER])
+{
+    uint16_t served = 0;
+    for (int trigger = 0; trigger < SENSOR_NUMBER; ++trigger)
+        if (rows[trigger].enable)
+            served |= rowTargets(rows, trigger);
+    return served;
+}
 
 uint16_t sharedRetryTriggers(const SensorInputs &inputs, int trigger)
 {
@@ -105,26 +138,8 @@ uint16_t measurementTargets(const SensorInputs &inputs, int trigger)
     if (trigger < 0 || trigger >= SENSOR_NUMBER)
         return 0;
 
-    const auto &source = inputs.sensor[trigger];
-    switch (source.port) {
-    case PORT_MODBUS_16: case PORT_MODBUS_32:
-    case PORT_MCP342x_I2C0: case PORT_ADS1115_I2C0: case PORT_ADS1115_I2C1:
-        return uint16_t{1} << trigger;
-    case PORT_CNT_0: case PORT_CNT_1: case PORT_LOGIC: {
-        const int row = firstEnabledSensor(inputs, source.port);
-        return row < 0 ? 0 : uint16_t{1} << row;
-    }
-    default:
-        break;
-    }
-
     // This mask is independent of deadlines, bus readiness and read success.
-    uint16_t targets = 0;
-    for (int row = 0; row < SENSOR_NUMBER; ++row) {
-        if (groupedTarget(source, inputs.sensor[row]))
-            targets |= uint16_t{1} << row;
-    }
-    return targets;
+    return rowTargets(inputs.sensor, trigger);
 }
 
 uint16_t measurementTargets(const SensorInputs &inputs, int trigger, const SensorCore &core,

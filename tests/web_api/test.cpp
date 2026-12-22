@@ -7,6 +7,7 @@
 #include "position/gnss.h"
 #include "RadioStatus.hpp"
 #include "radio/setup.h"
+#include "sensors/monitor.h"
 #include "sensors/snapshot.h"
 #include "weather/live.h"
 #include "wireguard_vpn.h"
@@ -59,6 +60,7 @@ bool fw::wx::captureLive(Live &out)
 static fw::data::ReadStatus sensorStatus = fw::data::ReadStatus::Ok;
 static fw::sensor::SensorSnapshot readings{};
 uint32_t fw::sensor::requestedInputsVersion() { return 1; }
+uint16_t fw::sensor::servedRows(const SensorInfo (&)[SENSOR_NUMBER]) { return 0x3fb; }
 fw::data::ReadStatus fw::sensor::copyCurrent(SampleSnapshot &, uint32_t) { return sensorStatus; }
 fw::data::ReadStatus fw::sensor::copyLatest(SensorSnapshot &out, uint32_t)
 {
@@ -180,9 +182,9 @@ static void testSensors()
     readings.value.rows[1] = {101325.125, 101300.5, 4999, 0, 1, 1, 10};
     readings.value.rows[3] = {77, 77, 1, 1, 1, 1, 10};
     const std::string text = get("/api/v1/sensors");
-    assert(has(text, "{\"bme_address\":118,\"sensors\":[{\"enabled\":true,\"name\":\"Temp <b>\",\"unit\":\"C\",\"digits\":2,\"value\":0,\"average\":null,\"age\":40,\"old\":true},"
-                     "{\"enabled\":true,\"name\":\"\",\"unit\":\"\",\"digits\":3,\"value\":101325.125,\"average\":101300.5,\"age\":0,\"old\":false},"
-                     "{\"enabled\":true,\"name\":\"\",\"unit\":\"\",\"digits\":2,\"value\":null,\"average\":null,\"age\":null,\"old\":false},"
+    assert(has(text, "{\"bme_address\":118,\"sensors\":[{\"enabled\":true,\"name\":\"Temp <b>\",\"unit\":\"C\",\"digits\":2,\"value\":0,\"average\":null,\"age\":40,\"old\":true,\"served\":true},"
+                     "{\"enabled\":true,\"name\":\"\",\"unit\":\"\",\"digits\":3,\"value\":101325.125,\"average\":101300.5,\"age\":0,\"old\":false,\"served\":true},"
+                     "{\"enabled\":true,\"name\":\"\",\"unit\":\"\",\"digits\":2,\"value\":null,\"average\":null,\"age\":null,\"old\":false,\"served\":false},"
                      "{\"enabled\":false,\"name\":\"\",\"unit\":\"\",\"digits\":2,\"value\":null,"));
     assert(!has(text, "77"));
     for (const auto status : {fw::data::ReadStatus::Empty, fw::data::ReadStatus::Busy, fw::data::ReadStatus::ConfigChanged})

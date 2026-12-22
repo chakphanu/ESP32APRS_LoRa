@@ -35,7 +35,7 @@ export const text = {
   old: "old", oldHelp: "Old means that the sensor should have given a newer value by now. Reports leave it out.",
   weatherHelp: "The values as the next report sends them. It leaves out the old ones. The gust is the highest of the last five reports.",
   sourcesHelp: "Each field takes the newest value of a sensor or its average.",
-  sensorsNow: "Readings", oneSensor: "Sensor", noSensors: "No sensor is on yet. Turn one on above.", unknown: "--",
+  sensorsNow: "Readings", oneSensor: "Sensor", noSensors: "No sensor is on yet. Turn one on above.", notServed: "This input has no reading for this sensor.", unknown: "--",
 
   igateTitle: "[IGATE] Internet Gateway Mode", igateFilter: "[IGATE] Filter", positionPart: "POSITION", txChannel: "TX Channel", factorsHelp: "a * v * v + b * v + c", showUnused: "Show unused", telemetryPart: "Telemetry (v=0->8280)",
   phg: "PHG", usualSymbols: "Usual symbols",

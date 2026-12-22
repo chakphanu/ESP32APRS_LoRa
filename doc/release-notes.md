@@ -184,6 +184,11 @@ The chip gives ppb, and this number was sent and shown as ug/m3. It is multiplie
 is an approximation, since the right factor depends on the gas. The row, weather field `o` and position
 telemetry get the larger number. If the row already has a factor for this, set it back to 1.
 
+### Inputs that do not fit the type
+
+The sensor page says when an input can give no reading for a sensor, for example an ADC pin with the type Co2.
+It showed two dashes before, the same as for a sensor that does not answer.
+
 ### Position telemetry is rounded
 
 A value is rounded to the nearest step. It used to be cut, so it can now be one step higher.
