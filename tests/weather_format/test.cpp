@@ -203,6 +203,25 @@ void edges()
     data.winddirection = 0;
     expect(data, "360/...g...t...r...p...P...h..b.....", "{\"timeStamp\":\"1700000000\",\"windCourse\":\"0\"}");
 
+    // Three digits hold 9.99 inches of rain and 1999 W/m2.
+    data = sample();
+    data.visable = WX_RAIN | WX_RAIN24HR | WX_RAIN_GMT | WX_LUMINOSITY;
+    data.rain = 253.7F;
+    data.rain24hr = 253.9F;
+    data.rainmidnight = 300;
+    data.solar = 1999;
+    expect(data, ".../...g...t...r999p...P...h..b.....l999",
+           "{\"timeStamp\":\"1700000000\",\"Rain\":\"253.7\",\"Rain24h\":\"253.9\",\"RainGMT\":\"300.0\",\"solarRad\":\"1999\"}");
+    data.visable = WX_LUMINOSITY | WX_WIND_SPD | WX_WIND_GUST;
+    data.solar = 2000;
+    data.windspeed = 1609;
+    data.windgust = std::numeric_limits<float>::quiet_NaN();
+    char text[256];
+    assert(formatAprs(data, 0, text, sizeof(text)) && !std::strcmp(text, ".../999g...t...r...p...P...h..b....."));
+    data.windspeed = 1611;
+    assert(formatAprs(data, 0, text, sizeof(text)) && !std::strcmp(text, ".../...g...t...r...p...P...h..b....."));
+
+    data = {};
     data.visable = WX_HUMIDITY;
     data.humidity = 0.4F;
     expect(data, ".../...g...t...r...p...P...h01b.....H004", "{\"timeStamp\":\"1700000000\",\"Humidity\":\"0.4\"}");

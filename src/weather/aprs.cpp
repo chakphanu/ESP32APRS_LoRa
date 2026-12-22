@@ -44,6 +44,17 @@ int32_t fahrenheitField(float celsius)
     return field < -99 ? -99 : field;
 }
 
+// One tag and a fixed number of digits. A value that needs more is left out like
+// a missing one, or it would push all following fields out of place.
+void appendField(Writer &writer, const char *tag, int digits, bool visible, uint32_t value)
+{
+    const uint32_t limit = digits == 5 ? 100000 : 1000;
+    if (visible && value < limit)
+        writer.appendFormat("%s%0*" PRIu32, tag, digits, value);
+    else
+        writer.appendFormat("%s%.*s", tag, digits, ".....");
+}
+
 unsigned int voltageField(float voltage)
 {
     if (!std::isfinite(voltage) || voltage < 0.0F)
@@ -66,15 +77,9 @@ size_t formatAprs(const WeatherData &data, float altitude, char *out, size_t cap
     else
         writer.append(".../");
 
-    if (active & WX_WIND_SPD)
-        writer.appendFormat("%03" PRIu32, unsignedField(std::round(data.windspeed * 0.621)));
-    else
-        writer.append("...");
-
-    if ((active & (WX_WIND_SPD | WX_WIND_GUST)) == (WX_WIND_SPD | WX_WIND_GUST))
-        writer.appendFormat("g%03" PRIu32, unsignedField(std::round(data.windgust * 0.621)));
-    else
-        writer.append("g...");
+    appendField(writer, "", 3, active & WX_WIND_SPD, unsignedField(std::round(data.windspeed * 0.621)));
+    appendField(writer, "g", 3, (active & (WX_WIND_SPD | WX_WIND_GUST)) == (WX_WIND_SPD | WX_WIND_GUST),
+                unsignedField(std::round(data.windgust * 0.621)));
 
     if ((active & WX_TEMP) && data.temperature < 537.0F)
     {
@@ -83,20 +88,9 @@ size_t formatAprs(const WeatherData &data, float altitude, char *out, size_t cap
     else
         writer.append("t...");
 
-    if (active & WX_RAIN)
-        writer.appendFormat("r%03" PRIu32, unsignedField(std::round((data.rain * 100.0F) / 25.4F)));
-    else
-        writer.append("r...");
-
-    if (active & WX_RAIN24HR)
-        writer.appendFormat("p%03" PRIu32, unsignedField(std::round((data.rain24hr * 100.0F) / 25.4F)));
-    else
-        writer.append("p...");
-
-    if (active & WX_RAIN_GMT)
-        writer.appendFormat("P%03" PRIu32, unsignedField(std::round((data.rainmidnight * 100.0F) / 25.4F)));
-    else
-        writer.append("P...");
+    appendField(writer, "r", 3, active & WX_RAIN, unsignedField(std::round((data.rain * 100.0F) / 25.4F)));
+    appendField(writer, "p", 3, active & WX_RAIN24HR, unsignedField(std::round((data.rain24hr * 100.0F) / 25.4F)));
+    appendField(writer, "P", 3, active & WX_RAIN_GMT, unsignedField(std::round((data.rainmidnight * 100.0F) / 25.4F)));
 
     // h has two digits and 00 is 100 percent, so the lowest is 01. H has three,
     // in tenths.
@@ -106,29 +100,25 @@ size_t formatAprs(const WeatherData &data, float altitude, char *out, size_t cap
     else
         writer.append("h..");
 
+    double pressure = 0;
     if (active & WX_BARO)
     {
         if ((active & WX_TEMP) && data.temperature > -273.15F && data.temperature < 537.0F)
         {
             const float lapse = 0.0065f * altitude;
             const float mslPressure = data.barometric * std::pow(1.0f - lapse / (data.temperature + lapse + 273.15f), -5.257f);
-            writer.appendFormat("b%05" PRIu32, unsignedField(mslPressure * 10.0f));
+            pressure = mslPressure * 10.0f;
         }
         else
         {
-            writer.appendFormat("b%05" PRIu32, unsignedField(standardMslPressurePa(data.barometric, altitude) / 10.0));
+            pressure = standardMslPressurePa(data.barometric, altitude) / 10.0;
         }
     }
-    else
-        writer.append("b.....");
+    appendField(writer, "b", 5, active & WX_BARO, unsignedField(pressure));
 
-    if (active & WX_LUMINOSITY)
-    {
-        if (data.solar < 1000)
-            writer.appendFormat("L%03u", static_cast<unsigned int>(data.solar));
-        else
-            writer.appendFormat("l%03u", static_cast<unsigned int>(data.solar) - 1000);
-    }
+    // L up to 999, l from 1000 to 1999. More has no field.
+    if ((active & WX_LUMINOSITY) && data.solar < 2000)
+        appendField(writer, data.solar < 1000 ? "L" : "l", 3, true, data.solar % 1000);
 
     // The field of the standard is in inches, S is our own in millimetres.
     if (active & WX_SNOW)
