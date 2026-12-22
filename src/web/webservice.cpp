@@ -24,6 +24,7 @@
 #include "position/ui.h"
 #include "assets.h"
 #include "config_files.h"
+#include "firmware_upload.h"
 #include "html_escape.h"
 #ifdef LOG_FILE
 #include "log_page.h"
@@ -34,6 +35,7 @@
 #include "network/mqtt.h"
 #include "network/ppp.h"
 #include "realtime.h"
+#include "request_guard.h"
 #include "base64.hpp"
 #include "wireguard_vpn.h"
 #include <LibAPRSesp.h>
@@ -14170,6 +14172,9 @@ void webService()
 	}
 	ws.onEvent(onWsEvent);
 
+	// The first handler, so it sees every request before a route does.
+	fw::web::guardRequests(async_server);
+
 	// web client handlers
 	async_server.on("/", HTTP_GET, [](AsyncWebServerRequest *request)
 					{ setMainPage(request); });
@@ -14246,73 +14251,7 @@ void webService()
 	// Route to handle the file upload
 	async_server.on("/upload", HTTP_POST, fw::web::finishUpload, fw::web::handleUpload);
 
-	async_server.on(
-		"/update", HTTP_POST, [](AsyncWebServerRequest *request)
-		{
-  		bool espShouldReboot = !Update.hasError();
-  		AsyncWebServerResponse *response = request->beginResponse(200, "text/html", espShouldReboot ? "<h1><strong>Update DONE</strong></h1><br><a href='/'>Return Home</a>" : "<h1><strong>Update FAILED</strong></h1><br><a href='/updt'>Retry?</a>");
-  		response->addHeader("Connection", "close");
-  		request->send(response); },
-		[](AsyncWebServerRequest *request, String filename, size_t index, uint8_t *data, size_t len, bool final)
-		{
-			if (!index)
-			{
-				String clientIP = request->client() ? request->client()->remoteIP().toString() : String("-");
-				log_d("Update Start: %s from %s\n", filename.c_str(), clientIP.c_str());
-
-				// The upload endpoint used to be open to anyone who could reach
-				// the device: refuse firmware from unauthenticated clients.
-				if (config.http_username[0] != 0 && !request->authenticate(config.http_username, config.http_password))
-				{
-					log_e("Update rejected: client %s is not authenticated", clientIP.c_str());
-					Update.abort();
-					request->requestAuthentication();
-					return;
-				}
-
-				if (!Update.begin((ESP.getFreeSketchSpace() - 0x1000) & 0xFFFFF000))
-				{
-					if (auto *console = fw::bus::consoleStream())
-						Update.printError(*console);
-				}
-				else
-				{
-					//disableLoopWDT();
-					//disableCore0WDT();
-					// disableCore1WDT();
-					// esp_task_wdt_delete(taskAPRSPollHandle); // Delete watchdog task
-					// disableCore1WDT();
-					// vTaskSuspend(taskAPRSPollHandle);
-					// vTaskSuspend(taskAPRSHandle);
-					// vTaskSuspend(taskSensorHandle);
-					// vTaskSuspend(taskSerialHandle);
-					// vTaskSuspend(taskGPSHandle);
-				}
-			}
-			if (!Update.hasError())
-			{
-				if (Update.write(data, len) != len)
-				{
-					if (auto *console = fw::bus::consoleStream())
-						Update.printError(*console);
-				}
-			}
-			if (final)
-			{
-				if (Update.end(true))
-				{
-					String clientIP = request->client() ? request->client()->remoteIP().toString() : String("-");
-					log_d("Update Success: %uByte from %s\n", index + len, clientIP.c_str());
-					delay(1000);
-					systemRestart("OTA upload complete");
-				}
-				else
-				{
-					if (auto *console = fw::bus::consoleStream())
-						Update.printError(*console);
-				}
-			}
-		});
+	async_server.on("/update", HTTP_POST, fw::web::finishFirmware, fw::web::handleFirmware);
 
 	async_server.on("/ota_url", HTTP_POST, [](AsyncWebServerRequest *request)
 					{ handle_ota_url(request); });

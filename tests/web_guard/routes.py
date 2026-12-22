@@ -1,0 +1,46 @@
+"""Check the login of every route in the sources.
+
+A route is public only when it is listed here. Every other handler has to refuse
+a request without login before it does anything else.
+"""
+from pathlib import Path
+import re
+
+SOURCES = sorted(Path("../../src/web").glob("*.cpp"))
+PUBLIC = {"/symbol", "/logout", "/tnc2", "/gnss", "/aprsinfo", "/realtime", "/sysinfo"}
+LOGIN = re.compile(r"\{\s*(?:if \(!(?:request->authenticate\(config\.http_username, config\.http_password\)"
+                   r"|loggedIn\(request\))\)\s*\{?\s*return request->requestAuthentication\(\);)")
+SECRETS = ("wifi_ap_pass", "wifi_ap_ssid", "wifi_pass", "wifi_ssid", "wifi_sta", "bt_pin", "http_password", "http_username",
+           "wg_private_key", "ppp_pin", "ppp_user", "ppp_pass", "mqtt_pass", "mqtt_user", "msg_key", "SSID()", "psk(")
+
+text = {path.name: path.read_text(encoding="utf-8", errors="replace") for path in SOURCES}
+code = "\n".join(re.sub(r"^\s*//.*$", "", source, flags=re.M) for source in text.values())
+
+
+def body(name):
+    found = re.search(r"^(?:static )?void " + name + r"\(AsyncWebServerRequest \*request\)\n(\{.*?^\})",
+                      code, re.M | re.S)
+    assert found, name
+    return found[1]
+
+
+routes = re.findall(r'^\s*async_server\.on\("([^"]+)", ([A-Z_| ]+), (.*?)\);$', code, re.M | re.S)
+assert len(routes) == code.count("async_server.on("), "a route is written in another way"
+paths = {path for path, _, _ in routes}
+assert PUBLIC <= paths, PUBLIC - paths
+for path, method, handler in routes:
+    named = re.match(r"fw::web::(\w+)", handler) or re.search(r"\{\s*(\w+)\(request\);", handler)
+    assert named, path
+    content = body(named[1])
+    if path in PUBLIC:
+        assert method == "HTTP_GET", path
+        assert not LOGIN.match(content), path
+        for secret in SECRETS:
+            assert secret not in content, (path, secret)
+    else:
+        assert LOGIN.match(content) or named[1] == "finishUpload", (path, "needs login")
+
+# The guard sees a request before any route does.
+start = code.index("void webService()")
+assert code.index("guardRequests(async_server)", start) < code.index("async_server.on(", start)
+print("Web route login passed, %d routes, %d public" % (len(routes), len(PUBLIC)))
