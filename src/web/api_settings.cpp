@@ -275,7 +275,7 @@ Edits applyBody(const char *body, Reply &reply)
         changed |= 1u << index;
         reply.issues[index] = assign(group.fields[index], reply.draft, valueOf(pair.value()));
     }
-    if (group.settle)
+    if (changed && group.settle) // A request without values changes nothing.
         group.settle(reply.draft);
     return accept(group, reply.before, reply.draft, changed, reply.issues) ? Edits::Good : Edits::Refused;
 }

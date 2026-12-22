@@ -312,6 +312,14 @@ static void testRows()
     assert(check("sensor/10", "{}").status == 200 && config.sensor_notes[9] == 4);
     assert(patch("sensor/10", get("sensor/10").tag(), "{}").has("\"saved\":true"));
     assert(!config.sensor_notes[9] && config.sensor_notes[8] == 4 && sensorResets == resets);
+    // Also of a row that has kept a text that does not fit its type.
+    std::strcpy(config.sensor[9].unit, "C");
+    config.sensor[9].type = SENSOR_VOLTAGE;
+    config.sensor_notes[9] = 4;
+    const SensorInfo kept = config.sensor[9];
+    const std::string tag = get("sensor/10").tag();
+    assert(patch("sensor/10", tag, "{}").has("\"saved\":true") && !config.sensor_notes[9] && sensorResets == resets);
+    assert(!std::memcmp(&kept, &config.sensor[9], sizeof(kept)) && get("sensor/10").tag() == tag);
     config.sensor_notes[8] = 0;
     config.sensor[9].type = 8;
     sensorResets = 1;
