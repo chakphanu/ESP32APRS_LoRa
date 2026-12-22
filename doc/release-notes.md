@@ -101,7 +101,8 @@ Such a reading is still sent and logged.
 A sensor on a counter, such as wind speed or water flow, gives pulses per second now. It used to give the pulses since
 the last reading, so its value changed with the sample time, and a late reading showed more wind. The equation of such
 a row is converted with its sample time: 0.24 with a sample time of 10 s becomes 2.4. A row with the sample time 0 cannot be converted; check its
-factor. It gives about one value a second now. The first value after a sleep has only the pulses since the device woke up. Rain is still the
+factor. It gives about one value a second now. The first value after a sleep has only the pulses since the device
+woke up, and comes after ten seconds, or after the sample time if that is shorter. Rain is still the
 sum of all pulses.
 
 ### Old sensor readings are left out

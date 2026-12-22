@@ -475,13 +475,13 @@ bool sleepAndWake(bool deep, bool rain)
         awake = now_ms += 600000;
         ok &= workerFor(12000);
     } else
-        ok = workerFor(602500 + 12500) && parked;
+        ok = workerFor(602500 + 22500) && parked;
     const unsigned long read = sen[0].timeSample - awake;
     std::printf("deep=%d rain=%d sample=%g at %lu ms\n", deep, rain, sen[0].sample, read);
-    // Awake again, the rain is read at once and the wind after the second that a rate needs.
-    // A cold start waits ten seconds for both.
+    // Awake again, the rain is read at once and the wind after the ten seconds that the first
+    // rate needs. A cold start waits as long for both.
     if (rain) return ok && sen[0].visable && sen[0].sample == (deep ? 507 : 504);
-    return ok && sen[0].visable && read >= 1000 && read < (deep ? 11500 : 2500) && isRate(sen[0].sample, 3);
+    return ok && sen[0].visable && read >= 10000 && read < 11500 && isRate(sen[0].sample, 3);
 }
 
 } // namespace

@@ -130,6 +130,22 @@ int main()
     sampleRow(0);
     assert(pulses0() == 0);
 
+    // The first rate stands for a whole period, so it takes the period or ten seconds.
+    restartPulseTimes();
+    read0 = now_ms;
+    interrupts[3]();
+    SensorInfo wind = inputs.sensor[0];
+    const auto shortest = [&](uint16_t seconds, uint32_t wanted) {
+        wind.samplerate = seconds;
+        return tooEarlyForRate(wind, now_ms + wanted - 1) && !tooEarlyForRate(wind, now_ms + wanted);
+    };
+    assert(shortest(0, 1000) && shortest(1, 1000) && shortest(5, 5000) && shortest(60, 10000) && shortest(65535, 10000));
+    assert(!tooEarlyForRate(inputs.sensor[1], now_ms)); // The rain has no rate.
+    sampleRow(0);
+    assert(pulses0() == 1 && shortest(0, 1000) && shortest(60, 1000) && shortest(65535, 1000));
+    sampleRow(1);
+    sampleRow(0);
+
     // The same pin for the rain and then for the wind: the time goes on from the last read.
     inputs.sensor[1].type = SENSOR_WIND_SPD;
     interrupts[4]();

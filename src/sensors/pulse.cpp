@@ -12,6 +12,7 @@
 #include "pulse.h"
 #include "board/digital_input.h"
 #include <Arduino.h>
+#include <algorithm>
 
 using fw::sensor::Reading;
 using fw::sensor::ReadingMode;
@@ -57,11 +58,14 @@ struct Channel {
     // survives a deep sleep, and nobody knows how long they took.
     uint32_t sinceMs = 0;
     unsigned long older = 0;
+    bool restarted = true; // No read since the last start.
     bool retiring = false;
     bool failed = false;
 };
 
-constexpr uint32_t shortestRateMs = 1000;
+// One pulse more or less must not matter much. The first rate stands for a whole period, so
+// it takes longer, as after a cold start. A whole period can be longer than the device is awake.
+constexpr uint32_t shortestRateMs = 1000, shortestFirstRateMs = 10000;
 
 Channel channels[2];
 bool configured = false;
@@ -75,6 +79,7 @@ void restartTime(unsigned channel)
 {
     channels[channel].older = pendingPulses(channel);
     channels[channel].sinceMs = millis();
+    channels[channel].restarted = true;
 }
 
 uint16_t firstPin(uint64_t mask)
@@ -158,8 +163,13 @@ void restartPulseTimes()
 
 bool tooEarlyForRate(const SensorInfo &sensor, uint32_t nowMs)
 {
-    return (sensor.port == PORT_CNT_0 || sensor.port == PORT_CNT_1) && sensor.type != SENSOR_RAIN &&
-           nowMs - channels[sensor.port == PORT_CNT_0 ? 0 : 1].sinceMs < shortestRateMs;
+    if ((sensor.port != PORT_CNT_0 && sensor.port != PORT_CNT_1) || sensor.type == SENSOR_RAIN)
+        return false;
+    const Channel &channel = channels[sensor.port == PORT_CNT_0 ? 0 : 1];
+    uint32_t shortest = shortestRateMs;
+    if (channel.restarted)
+        shortest = std::clamp(uint32_t(sensor.samplerate) * 1000, shortestRateMs, shortestFirstRateMs);
+    return nowMs - channel.sinceMs < shortest;
 }
 
 uint16_t changedPulseRows(const PulsePlan &next)
@@ -263,6 +273,7 @@ bool readPulse(const Reading &reading, uint8_t port)
         }
         state.sinceMs = nowMs;
         state.older = 0;
+        state.restarted = false;
         if (pulses) {
             portENTER_CRITICAL(&pulseMux);
             auto &count = counter(channel);
