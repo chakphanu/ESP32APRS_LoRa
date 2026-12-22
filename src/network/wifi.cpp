@@ -19,6 +19,7 @@
 #include "webservice.h"
 #include <ESP32Ping.h>
 #include <TimeLib.h>
+#include <atomic>
 #include <WiFi.h>
 #include <lwip/netif.h>
 #include "wireguard_vpn.h"
@@ -53,8 +54,8 @@ int8_t currentAPIndex = -1;
 unsigned long lastAPCheck = 0;
 
 // Set when the web UI saves new WiFi station settings, applied by taskNetwork
-volatile bool wifiConfigChanged = false;
-volatile unsigned long wifiConfigChangedTime = 0;
+static std::atomic<uint32_t> wifiConfigChangedTime{0};
+static std::atomic<bool> wifiConfigChanged{false};
 
 // Runtime-only flag: a hardware reset from the EN pin (reported as a power-on
 // reset) forces the soft-AP on for this boot. It is deliberately kept outside
