@@ -19,7 +19,10 @@ globalThis.fetch = async (url, options) => {
 };
 const count = (path) => asked.filter((a) => a[1] === path).length;
 
-const { h, api, get, poll, later } = await import(process.env.WEB + "/core.js");
+const { h, api, get, poll, later, fill, pieces } = await import(process.env.WEB + "/core.js");
+// The values of a sentence, in the order of the language. A link stays a link.
+assert.equal(fill("{b} after {a}, {b}.", { a: "one", b: 0 }), "0 after one, 0.");
+assert.equal(h("p", null, pieces("See {link}!", { link: h("a", null, "MOD") })).textContent, "See MOD!");
 
 // Text never becomes markup, and a missing child is left out.
 assert.deepEqual(h("p", null, "<b>", null, ["x", [undefined, 1]]).nodes, ["<b>", "x", "1"]);

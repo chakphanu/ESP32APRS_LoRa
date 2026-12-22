@@ -26,6 +26,11 @@ for name, content in [*modules.items(), ("app.html", (web / "app.html").read_tex
 defined = set(re.findall(r"\b(\w+): [\"\[]", texts.split("export const linkStates")[0]))
 used = set(re.findall(r"(?<!/)\btext\.(\w+)", code))
 
+# A sentence with places for values gets them.
+for key in re.findall(r'\b(\w+): "[^"]*\{\w+\}', texts):
+    uses = re.findall(r"(.{7})\btext\." + key + r"\b", code)
+    assert uses and all(re.search(r"(fill|pieces|\? text\.\w+ : )\(?$", before) for before in uses) or key in ("reachOwn", "reachJoined"), (key, uses)
+
 # Every setting has a label, every issue its words, and none is left over.
 schema = "\n".join(p.read_text(encoding="ascii") for p in Path("../../src/settings").glob("*.cpp"))
 table = {name: set(re.findall(r"\b(\w+): \"", body))

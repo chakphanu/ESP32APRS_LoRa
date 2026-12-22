@@ -1,5 +1,5 @@
 // The WireGuard VPN, and the free service that gives a device its keys.
-import { h, card, get } from "./core.js";
+import { h, card, get, pieces } from "./core.js";
 import { text } from "./text.js";
 import { settingsForm } from "./form.js";
 
@@ -11,7 +11,7 @@ function publicLinks(address) {
   const [, , a, b] = /^10\.44\.\d+\.\d+$/.test(address) ? address.split(".").map(Number) : [];
   if (b === undefined) return [];
   const port = a * 10000 + 8000 + b;
-  return [text.vpnPublic, " ", link(`http://hs${a}.hs5tqa.ampr.org:${port}`), " ", link(`http://vpn.nakhonthai.net:${port}`)];
+  return pieces(text.vpnPublic, { first: link(`http://hs${a}.hs5tqa.ampr.org:${port}`), second: link(`http://vpn.nakhonthai.net:${port}`) });
 }
 
 export default function vpn(page) {

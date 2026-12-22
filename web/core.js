@@ -14,6 +14,11 @@ export function h(tag, props, ...children) {
   return node;
 }
 
+// A sentence with values in it, such as "Delete the file {name}?". Another language may
+// have them in another order. pieces() gives a list for h(), so that a value can be a link.
+export const pieces = (words, values) => words.split(/\{(\w+)\}/).map((piece, i) => (i % 2 ? values[piece] : piece));
+export const fill = (words, values) => pieces(words, values).join("");
+
 // The parts of the present page with changes that are not saved: leaving loses them.
 const unsaved = new Set();
 export const keep = (node, changed) => { changed ? unsaved.add(node) : unsaved.delete(node); };

@@ -1,10 +1,10 @@
 // The ports, the buses and the pins, and what is connected to them.
-import { h, get } from "./core.js";
+import { h, get, fill } from "./core.js";
 import { text } from "./text.js";
 import { sheet } from "./form.js";
 import { ownAddress } from "./reach.js";
 
-const warn = () => text.hardwareWarning + " http://" + ownAddress;
+const warn = () => fill(text.hardwareWarning, { address: "http://" + ownAddress });
 const nameOf = (option) => option || text.neverUsed;
 const pins = ["rx_switch_pin", "tx_switch_pin", "reset_pin", "cs_pin", "irq_pin", "busy_pin", "sclk_pin", "miso_pin", "mosi_pin"];
 const bus = ["enable", "sda_pin", "scl_pin", "clock"];

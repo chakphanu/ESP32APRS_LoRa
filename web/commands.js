@@ -1,5 +1,5 @@
 // Signed AT commands: the key of this device, and a sender for signed batches.
-import { h, api, card, facts, poll, pill } from "./core.js";
+import { h, api, card, facts, poll, pill, fill } from "./core.js";
 import { text, commandModes, commandProblems, sendStates, trialStates } from "./text.js";
 
 const button = (words, onclick, props) => h("button", { type: "button", onclick, ...props }, words);
@@ -14,7 +14,6 @@ function explain(error) {
 
 // The key file of signed_at.py, or the seed out of it. The connection is not encrypted.
 const isPrivate = (words) => /"seed"|(^|[^0-9a-f])[0-9a-f]{48}([^0-9a-f]|$)/i.test(words);
-const privateKey = "This is a private key. It was not sent. Keep it off every web page. If you have ever sent it, make a new key and store the new public key in every device.";
 
 // Runs one change at a time and says how it ended. The fields are those of the body.
 function changer() {
@@ -24,7 +23,7 @@ function changer() {
     if (wrong.length || (path === "key" && !/^SAT1:\S+$/.test(body.key))) {
       for (const input of wrong) input.value = "";
       result.className = "error";
-      result.textContent = wrong.length ? privateKey : commandProblems.bad_key;
+      result.textContent = wrong.length ? text.privateKey : commandProblems.bad_key;
       return false;
     }
     result.className = "";
@@ -74,7 +73,7 @@ function deviceCard() {
     trial.hidden = now.trial === "idle";
     const plain = now.trial_batch.startsWith("AT!"); // What confirms it.
     trial.textContent = trial.hidden ? "" : `${plain ? "" : text.batch + " "}${now.trial_batch}: ${plain && now.trial !== "restarting" ? text.plainTrial : trialStates[now.trial]}` +
-      (now.seconds_left ? ` ${text.oldReturn} ${Math.ceil(now.seconds_left / 60)} min.` : "");
+      (now.seconds_left ? " " + fill(text.oldReturn, { minutes: Math.ceil(now.seconds_left / 60) }) : "");
   };
   return values;
 }

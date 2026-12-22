@@ -3,7 +3,7 @@ import { h, api, get, poll } from "./core.js";
 import { text } from "./text.js";
 import { sheet } from "./form.js";
 import { filterItems } from "./station.js";
-import { recover, waitForStart } from "./reach.js";
+import { reachHelp, waitForStart } from "./reach.js";
 
 // The buttons say below them how it went.
 function actions() {
@@ -44,7 +44,7 @@ export default async function system(page) {
     h("p", { className: "dim" }, text.powerHelp),
     { title: text.events, className: "many", items: own("wait", "wait_tracker", "wait_telemetry", "wait_weather", "wait_igate", "wait_digi", "wait_wifi") },
     h("p", { className: "dim" }, text.eventsHelp)]);
-  power.add("power", { warn: (value) => (value("enable") ? text.powerWarning + recover : "") });
+  power.add("power", { warn: (value) => (value("enable") ? text.powerWarning + " " + reachHelp : "") });
   power.add("wait");
   page.append(main.node, login.node, power.node);
 

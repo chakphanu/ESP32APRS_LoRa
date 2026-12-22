@@ -1,5 +1,5 @@
 // The files in flash and on the SD card, and the log in RAM.
-import { h, api, card, deviceTime, get } from "./core.js";
+import { h, api, card, deviceTime, fill, get } from "./core.js";
 import { text, fileColumns, logColumns } from "./text.js";
 import { upload } from "./upload.js";
 
@@ -30,7 +30,7 @@ export default async function files(page) {
       return f.directory ? h("tr", null, h("td", null, f.name + "/"), h("td"), h("td", null, time), h("td"), h("td"))
         : h("tr", null, h("td", null, link(f.name)), h("td", null, f.size), h("td", null, time),
           h("td", null, h("button", { type: "button", className: "delete", ariaLabel: text.deleteFile + " " + f.name,
-            onclick: () => change({ delete: f.name, ...mark }, `${text.deleteFile} ${f.name}?` + (!onCard && f.name === "default.cfg" ? "\n\n" + text.deleteSettings : "")) }, "X")),
+            onclick: () => change({ delete: f.name, ...mark }, fill(text.deleteQuestion, f) + (!onCard && f.name === "default.cfg" ? "\n\n" + text.deleteSettings : "")) }, "X")),
           h("td", null, link(text.download)));
     })));
   }
@@ -41,7 +41,7 @@ export default async function files(page) {
       return h("tr", null, h("td", null, l.name), h("td", null, l.rows), h("td", null, l.oldest || text.unknown), h("td", null, l.newest || text.unknown),
         h("td", null, h("a", { href: link, target: "_blank" }, text.view)), h("td", null, h("a", { href: link + "&download=1" }, text.download)));
     });
-    return card(text.ramLog, h("p", { className: "dim" }, `${size(now.log_used)} ${text.of} ${size(now.log_size)} ${text.ramLogHelp}`),
+    return card(text.ramLog, h("p", { className: "dim" }, fill(text.ramLogHelp, { used: size(now.log_used), total: size(now.log_size) })),
       h("table", { className: "files times" }, heads(logColumns), h("tbody", null, rows)),
       h("div", { className: "actions" }, h("button", { type: "button", className: "delete", onclick: () => change({ clear_log: true }, text.clearLog + "?") }, text.clearLog)));
   }

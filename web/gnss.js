@@ -1,4 +1,4 @@
-import { h, card, facts, pill, poll, stream } from "./core.js";
+import { h, card, facts, pieces, pill, poll, stream } from "./core.js";
 import { text } from "./text.js";
 import { receiver, feed, hasFix, satellites, compass, dms } from "./nmea.js";
 
@@ -8,7 +8,7 @@ const clock = (v) => v && v.slice(0, 2) + ":" + v.slice(2, 4) + ":" + v.slice(4,
 
 export default function gnss(page) {
   let r = receiver(), changed = true, paused = false, lines = [];
-  const off = h("p", { className: "card", hidden: true }, text.gnssOff, " ", h("a", { href: "#/mod" }, text.mod));
+  const off = h("p", { className: "card", hidden: true }, pieces(text.gnssOff, { link: h("a", { href: "#/mod" }, text.mod) }));
   const status = pill(h("span"), false, text.disconnected), fix = pill(h("span"), false, text.noFix);
   const position = facts(text.position, [text.latitude, "", text.longitude, "", text.altitude, "", text.geoid, text.map]);
   const motion = facts(text.motion, [text.speed, "", text.course]);
