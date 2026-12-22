@@ -115,6 +115,13 @@ export const text = {
   telemetry: "Telemetry", sentAs: "sent as", packetLength: "Length", bytes: "bytes", unparsed: "Not readable", approximate: "(approximate)",
   close: "Close",
   messageTitle: "Message Configuration", chatTitle: "CHAT MESSAGE", chatTo: "TO:", chatText: "MSG:", mayBeCut: "Other radios may cut this text",
+
+  totalSpace: "Total space:", usedSpace: "Used space:", of: "of", download: "DOWNLOAD", view: "VIEW",
+  deleteFile: "Delete the file", deleteSettings: "It holds the settings. The device saves them again with the next change, but has the factory settings if it restarts before that.",
+  ramLog: "RAM LOG", ramLogHelp: "used. Its rows are lost on reboot, deep sleep or power loss.", clearLog: "CLEAR RAM LOG",
+  sdCard: "SD Card", noCard: "Not detected / Not mounted",
+  uploadTitle: "UPLOAD FILE", upload: "UPLOAD", file: "File:", uploadFailed: "The connection was lost during the upload.",
+  uploadHelp: "The settings are in default.cfg. After an upload of this file, press Load Default on the page System.",
 };
 
 // Why the IGate has no connection, or only half of one.
@@ -135,6 +142,9 @@ export const packetTypes = { position: "Position", object: "Object", item: "Item
 export const chatColumns = ["Time", "Callsign", "Message", "ACK", "msgID"];
 // What the ACK column shows for a state, and what it means.
 export const chatStates = { waiting: ["2/3", "tries left"], received: ["RX", "received"], sent: ["TX", "sent"], failed: ["TF", "failed"] };
+
+export const fileColumns = ["FILE NAME", "SIZE(Byte)", "DATE TIME", "DELETE", "DOWNLOAD"];
+export const logColumns = ["RAM LOG", "ROWS", "OLDEST", "NEWEST", "VIEW", "DOWNLOAD"];
 
 export const commandModes = { off: "Off", signed: "Require signed", insecure: "Insecure (no identity check)" };
 

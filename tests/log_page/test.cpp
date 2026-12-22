@@ -2,6 +2,7 @@
 #include "log_page.h"
 #include "app/power_activity.h"
 #include "config.h"
+#include "json_object.h"
 #include "storage/log_store.h"
 #include <ESPAsyncWebServer.h>
 #include <cassert>
@@ -119,22 +120,17 @@ void overtaken()
 
 void table()
 {
-    std::vector<char> html(16384);
-    std::strcpy(html.data(), "before");
     push(LogKind::Weather, "wx\r\n", rowText(61));
     push(LogKind::Weather, "wx\r\n", rowText(62));
-    fw::web::appendRamLogTable(html.data());
-    const std::string text = html.data();
-    assert(text.compare(0, 10, "before<br>") == 0 && text.size() < 2500);
-    assert(text.find("<td>wx</td><td align=\"right\">2</td><td align=\"center\">2026-12-22 10:01:01</td>"
-                     "<td align=\"center\">2026-12-22 10:01:02</td>") != std::string::npos);
-    assert(text.find("<td>digi</td><td align=\"right\">0</td><td align=\"center\"></td>") != std::string::npos);
-    assert(text.find("/logram?kind=igate&amp;download=1") != std::string::npos);
-
-    // The room it asks for is enough, with some left for longer numbers.
-    std::vector<char> tight(fw::web::ramLogTableCapacity);
-    fw::web::appendRamLogTable(tight.data());
-    assert(std::strlen(tight.data()) < tight.size() - 100 && std::strstr(tight.data(), "</form><br>\n"));
+    char text[600];
+    fw::web::JsonObject json(text);
+    fw::web::describeRamLog(json);
+    // It fits, with some left for longer numbers.
+    const size_t length = json.finish();
+    assert(length && length < sizeof(text) - 50);
+    assert(std::strstr(text, "{\"name\":\"wx\",\"rows\":2,\"oldest\":\"2026-12-22 10:01:01\",\"newest\":\"2026-12-22 10:01:02\"}"));
+    assert(std::strstr(text, "{\"name\":\"digi\",\"rows\":0,\"oldest\":\"\",\"newest\":\"\"}"));
+    assert(std::strstr(text, "\"log_size\":65536"));
 }
 
 } // namespace

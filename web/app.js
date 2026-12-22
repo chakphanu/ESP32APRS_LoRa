@@ -5,7 +5,7 @@ import { text } from "./text.js";
 // with a second name is still an old page; the others are modules of the same name.
 const pages = [
   ["dashboard"], ["radio"], ["igate"], ["digi"], ["tracker"], ["wx"], ["tlm"], ["sensor"],
-  ["vpn"], ["mqtt"], ["messages"], ["wifi"], ["mod"], ["system"], ["files", "File"], ["about", "About"],
+  ["vpn"], ["mqtt"], ["messages"], ["wifi"], ["mod"], ["system"], ["files"], ["about", "About"],
 ];
 // Pages without a tab of their own, and the tab from which they open.
 const inside = { packets: "dashboard", gnss: "dashboard", commands: "system" };

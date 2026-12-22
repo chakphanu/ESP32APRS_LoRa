@@ -137,15 +137,19 @@ FileResult formatStorage()
     return LITTLEFS.format() ? FileResult::Ok : FileResult::Failed;
 }
 
-bool answerRefused(AsyncWebServerRequest *request, FileResult result)
+const char *reasonOf(FileResult result)
 {
-    if (result == FileResult::Busy)
-        request->send(503, "text/plain", "Configuration busy, please retry");
-    else if (result == FileResult::OnTrial)
-        request->send(409, "text/plain", "New settings are on trial. Confirm them, or restart the device to get the old ones back");
-    else
-        return false;
-    return true;
+    switch (result)
+    {
+    case FileResult::Busy: return "Configuration busy, please retry";
+    case FileResult::OnTrial: return "New settings are on trial. Confirm them, or restart the device to get the old ones back";
+    default: return "The device could not do it";
+    }
+}
+
+int statusOf(FileResult result)
+{
+    return result == FileResult::Ok ? 200 : result == FileResult::Busy ? 503 : result == FileResult::OnTrial ? 409 : 500;
 }
 
 void handleUpload(AsyncWebServerRequest *request, const String &filename,
@@ -229,10 +233,11 @@ void finishUpload(AsyncWebServerRequest *request)
         request->send(200, "text/plain", state->switchedOff
             ? "File uploaded successfully! It had commands by APRS message switched on. They are off in it now. Switch them on again on the page Signed commands."
             : "File uploaded successfully!");
-    else if (state && state->status == UploadStatus::Busy)
-        answerRefused(request, FileResult::Busy);
-    else if (state && state->status == UploadStatus::OnTrial)
-        answerRefused(request, FileResult::OnTrial);
+    else if (state && (state->status == UploadStatus::Busy || state->status == UploadStatus::OnTrial))
+    {
+        const FileResult result = state->status == UploadStatus::Busy ? FileResult::Busy : FileResult::OnTrial;
+        request->send(statusOf(result), "text/plain", reasonOf(result));
+    }
     else if (state && state->status == UploadStatus::Reserved)
         request->send(409, "text/plain", "File reserved for configuration staging");
     else

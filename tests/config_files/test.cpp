@@ -7,9 +7,6 @@
 #include <memory>
 
 fs::LITTLEFSFS LITTLEFS;
-#ifdef SDCARD
-fs::LITTLEFSFS SD;
-#endif
 Configuration config{"user", "password"};
 static bool checkWorks = true;
 bool switchOffMessageCommands(const char *path, bool &wasOn)
@@ -32,9 +29,10 @@ bool savesLocked() { return locked; }
 
 #include "config_files.h"
 #include "login.h"
-#include "handle_delete.inc"
-#include "handle_format.inc"
-#include "storage.inc"
+
+using fw::web::FileResult;
+using fw::web::formatStorage;
+using fw::web::removeStorageFile;
 
 static MockServer async_server;
 static const String primary = "/default.cfg";
@@ -221,53 +219,28 @@ static void busyDeleteAndFormat()
 {
     reset();
     assert(slot.pauseIfIdle());
-    AsyncWebServerRequest deletion;
-    deletion.arguments = {{"FILE", "default.cfg"}};
-    handle_delete(&deletion);
-    assert(deletion.responses == std::vector<int>{503});
-    AsyncWebServerRequest storage;
-    storage.arguments = {{"delete", ""}, {"FILE", "last.cfg"}};
-    storageDelete(&storage);
-    assert(storage.responses == std::vector<int>{503});
-    AsyncWebServerRequest format;
-    format.arguments = {{"commit", "FORMAT"}};
-    handle_format(&format);
-    assert(format.responses == std::vector<int>{503});
+    assert(removeStorageFile("default.cfg") == FileResult::Busy);
+    assert(removeStorageFile("/last.cfg") == FileResult::Busy);
+    assert(formatStorage() == FileResult::Busy);
     oldFilesIntact();
     assert(slot.resume());
 
     AsyncWebServerRequest upload;
     chunk(upload, "default.cfg", 0, newValue.substr(0, 4), false);
-    handle_delete(&deletion);
-    handle_format(&format);
-    assert(deletion.responses == (std::vector<int>{503, 503}));
-    assert(format.responses == (std::vector<int>{503, 503}));
+    assert(removeStorageFile("default.cfg") == FileResult::Busy && formatStorage() == FileResult::Busy);
     chunk(upload, "default.cfg", 4, newValue.substr(4), true);
     reply(upload, 200);
 
-    AsyncWebServerRequest allowedDelete;
-    allowedDelete.arguments = {{"FILE", "/last.cfg"}};
     LITTLEFS.onRemove = [] { assert(!slot.pauseIfIdle()); };
-    handle_delete(&allowedDelete);
-    assert(allowedDelete.responses == std::vector<int>{200});
-    assert(!LITTLEFS.exists(backup));
-    AsyncWebServerRequest allowedFormat;
-    allowedFormat.arguments = {{"commit", "FORMAT"}};
+    assert(removeStorageFile("/last.cfg") == FileResult::Ok && !LITTLEFS.exists(backup));
     LITTLEFS.onFormat = [] { assert(!slot.pauseIfIdle()); };
-    handle_format(&allowedFormat);
-    assert(allowedFormat.responses == std::vector<int>{200});
-    assert(allowedFormat.responseText == "OK");
-    assert(LITTLEFS.files.empty());
+    assert(formatStorage() == FileResult::Ok && LITTLEFS.files.empty());
     assert(slot.pauseIfIdle());
     assert(slot.resume());
 
     reset();
     LITTLEFS.failFormat = true;
-    AsyncWebServerRequest failedFormat;
-    failedFormat.arguments = {{"commit", "FORMAT"}};
-    handle_format(&failedFormat);
-    assert(failedFormat.responses == std::vector<int>{200});
-    assert(failedFormat.responseText == "FAIL");
+    assert(formatStorage() == FileResult::Failed);
     oldFilesIntact();
     assert(slot.pauseIfIdle());
     assert(slot.resume());
@@ -278,17 +251,13 @@ static void trialRunning()
 {
     reset();
     fw::settings::locked = true;
-    AsyncWebServerRequest request, storage, format, upload;
-    request.arguments = {{"FILE", "default.cfg"}};
-    handle_delete(&request);
-    storage.arguments = {{"delete", ""}, {"FILE", "last.cfg"}};
-    storageDelete(&storage);
-    format.arguments = {{"commit", "FORMAT"}};
-    handle_format(&format);
+    AsyncWebServerRequest upload;
+    for (const char *name : {"default.cfg", "last.cfg"})
+        assert(removeStorageFile(name) == FileResult::OnTrial);
+    assert(formatStorage() == FileResult::OnTrial);
     chunk(upload, "default.cfg", 0, newValue, true);
-    async_server.complete(&upload);
-    for (const auto *refused : {&request, &storage, &format, &upload})
-        assert(refused->responses == std::vector<int>{409} && refused->responseText.find("trial") != std::string::npos);
+    reply(upload, 409);
+    assert(upload.responseText.find("trial") != std::string::npos);
     oldFilesIntact();
     assert(slot.pauseIfIdle() && slot.resume());
 
@@ -296,10 +265,7 @@ static void trialRunning()
     AsyncWebServerRequest other, later;
     chunk(other, "note.txt", 0, newValue, true);
     reply(other, 200);
-    AsyncWebServerRequest otherDelete;
-    otherDelete.arguments = {{"FILE", "note.txt"}};
-    handle_delete(&otherDelete);
-    assert(otherDelete.responses == std::vector<int>{200} && !LITTLEFS.exists("/note.txt"));
+    assert(removeStorageFile("note.txt") == FileResult::Ok && !LITTLEFS.exists("/note.txt"));
     fw::settings::locked = false;
     chunk(later, "default.cfg", 0, newValue, true);
     reply(later, 200);
@@ -376,15 +342,7 @@ static void invalidFileNames()
         AsyncWebServerRequest upload;
         chunk(upload, name, 0, newValue, true);
         reply(upload, 500);
-        AsyncWebServerRequest deletion;
-        deletion.arguments = {{"FILE", name}};
-        handle_delete(&deletion);
-        assert(deletion.responses == std::vector<int>{200});
-        assert(deletion.responseText == "Delete failed");
-        AsyncWebServerRequest storage;
-        storage.arguments = {{"delete", ""}, {"FILE", name}};
-        storageDelete(&storage);
-        assert(storage.responses.empty());
+        assert(removeStorageFile(name) == FileResult::Failed);
         oldFilesIntact();
     }
 }
@@ -401,10 +359,7 @@ static void reservedStagingFiles()
     }
     AsyncWebServerRequest first;
     chunk(first, "default.cfg", 0, newValue, true);
-    AsyncWebServerRequest deleteStage;
-    deleteStage.arguments = {{"FILE", "cfg-upload.tmp"}};
-    handle_delete(&deleteStage);
-    assert(deleteStage.responses == std::vector<int>{503});
+    assert(removeStorageFile("cfg-upload.tmp") == FileResult::Busy);
     reply(first, 200);
     assert(LITTLEFS.files.at(primary) == newValue);
 }
@@ -445,22 +400,6 @@ static void refusedUpload()
     oldFilesIntact();
 }
 
-#ifdef SDCARD
-static void sdDeletion()
-{
-    reset();
-    SD = {};
-    SD.files[primary] = "SD file";
-    AsyncWebServerRequest req;
-    req.arguments = {{"sddelete", ""}, {"FILE", "default.cfg"}};
-    assert(slot.pauseIfIdle());
-    storageDelete(&req);
-    assert(!SD.exists(primary));
-    oldFilesIntact();
-    assert(slot.resume());
-}
-#endif
-
 int main(int argc, char **argv)
 {
     const std::pair<const char *, void (*)()> tests[] = {
@@ -470,9 +409,6 @@ int main(int argc, char **argv)
         {"ordinary", ordinaryUpload}, {"ordinary_failure", ordinaryFailure},
         {"reserved", reservedStagingFiles}, {"invalid_names", invalidFileNames},
         {"refused", refusedUpload}, {"trial", trialRunning}, {"switch", switchInBackup},
-#ifdef SDCARD
-        {"sd", sdDeletion},
-#endif
     };
     for (const auto &test : tests)
     {

@@ -1,5 +1,6 @@
 #ifdef LOG_FILE
 #include "log_page.h"
+#include "json_object.h"
 #include "app/power_activity.h"
 #include "login.h"
 #include "storage/log_store.h"
@@ -138,39 +139,26 @@ void handleRamLog(AsyncWebServerRequest *request)
     request->send(response);
 }
 
-void appendRamLogTable(char *html)
+void describeRamLog(JsonObject &json)
 {
-    size_t used = std::strlen(html);
-    const size_t capacity = used + ramLogTableCapacity;
-    const auto append = [&](const char *format, auto... values) {
-        const int length = snprintf(html + used, capacity - used, format, values...);
-        if (length > 0)
-            used += size_t(length) < capacity - used ? size_t(length) : capacity - used - 1;
-    };
     const auto stats = logStore().stats();
-    append("<br><div style=\"font-size: 8pt;text-align:left;\"><b>RAM log: </b>%u of %u KByte used. "
-           "Its rows are lost on reboot, deep sleep or power loss.</div>\n"
-           "<table border=\"1\"><tr align=\"center\" bgcolor=\"#03DDFC\"><th width=\"100\"><b>RAM LOG</b></th>"
-           "<th><b>ROWS</b></th><th width=\"170\"><b>OLDEST</b></th><th width=\"170\"><b>NEWEST</b></th>"
-           "<th width=\"50\"><b>VIEW</b></th><th width=\"100\"><b>DOWNLOAD</b></th></tr>\n",
-           unsigned((stats.bytesUsed + 1023) / 1024), unsigned(stats.capacity / 1024));
+    json.number("log_used", stats.bytesUsed);
+    json.number("log_size", stats.capacity);
+    json.beginList("log");
     for (size_t i = 0; i < logKindCount; ++i)
     {
         const LogKind kind = LogKind(i);
-        const char *name = logName(kind);
         char oldest[20], newest[20];
         rowTime(kind, UINT32_MAX, oldest);
         rowTime(kind, 1, newest);
-        append("<tr><td>%s</td><td align=\"right\">%u</td><td align=\"center\">%s</td><td align=\"center\">%s</td>",
-               name, unsigned(stats.rows[i]), oldest, newest);
-        append("<td align=\"center\"><a href=\"/logram?kind=%s\" target=\"_blank\">VIEW</a></td>"
-               "<td align=\"center\"><a href=\"/logram?kind=%s&amp;download=1\">DOWNLOAD</a></td></tr>\n",
-               name, name);
+        json.beginItem();
+        json.text("name", logName(kind));
+        json.number("rows", stats.rows[i]);
+        json.text("oldest", oldest);
+        json.text("newest", newest);
+        json.endItem();
     }
-    append("%s", "</table>\n<form accept-charset=\"UTF-8\" action=\"#\" enctype='multipart/form-data' "
-                 "id=\"formDelete\" method=\"post\"><input name=\"ramclear\" type=\"hidden\" />"
-                 "<button name=\"commit\" type=\"submit\" style=\"background-color:red;color:white\">"
-                 "CLEAR RAM LOG</button></form><br>\n");
+    json.endList();
 }
 
 } // namespace fw::web

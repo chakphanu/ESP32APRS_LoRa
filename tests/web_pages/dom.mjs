@@ -86,6 +86,7 @@ class Element extends EventTarget {
     this.focus();
     this.dispatchEvent(new Event("click"));
   }
+  scrollIntoView() {}
   * all() { for (const n of this.children) { yield n; yield* n.all(); } }
 }
 

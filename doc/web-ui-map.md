@@ -836,3 +836,45 @@ The same table and colours, with the oldest message first. A received message sh
 sender wrote it, also with letters. TO, MSG and Send are below it. A hint appears when the text has more
 than 67 bytes in the air, because other radios may cut it. The device still sends up to 255.
 
+
+## File
+
+### Total space, Used space, Listing directory
+
+The space is above the list of the files.
+
+### RAM LOG
+
+| Old label | Now | Setting |
+|---|---|---|
+| RAM LOG, ROWS, OLDEST, NEWEST |  | - |
+| VIEW |  | - |
+| DOWNLOAD |  | - |
+| CLEAR RAM LOG |  | - |
+
+### SD Card (boards with a slot)
+
+| Old label | Now | Setting |
+|---|---|---|
+| Type, Size |  | - |
+| SD FILE NAME, SIZE(Byte), DATE TIME | The same table as the files in flash | - |
+| DELETE |  | - |
+| DOWNLOAD | Works again: the old button had no address in the device | - |
+
+### Files
+
+| Old label | Now | Setting |
+|---|---|---|
+| DIRECTORY | The name of a directory ends with /. Every file is in the first one | - |
+| FILE NAME |  | - |
+| SIZE(Byte) |  | - |
+| DATE TIME |  | - |
+| DELETE | Asks before | - |
+| DOWNLOAD | On a phone: press the name | - |
+
+### UPLOAD FILE
+
+| Old label | Now | Setting |
+|---|---|---|
+| File |  | - |
+| UPLOAD |  | - |
