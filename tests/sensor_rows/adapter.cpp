@@ -164,7 +164,7 @@ int main(int argc, char **argv)
     const auto time = now_ms;
     assert(Reading(inputs, core, rain).publishRaw(8, -2.0, ReadingMode::Accumulate));
     assert(clockReads == before + 1);
-    assert(sen[8].sample == 18.0 && sen[8].average == 18.0 && sen[8].sum == 0);
+    assert(sen[8].sample == 13.0 && sen[8].average == 13.0 && sen[8].sum == 0);
     assert(sen[8].counter == 0 && sen[8].timeSample == time);
     assert(sen[8].timeTick == time + 3000);
     assert(core.finishRead(rain, 3, true, now_ms));

@@ -76,6 +76,12 @@ static void checkRain()
     resetRow(row, false, 15000);
     applyReading(row, 1, 2, scaleThree, ReadingMode::Accumulate, 2, 25001);
     assert(row.sample == 6 && row.average == 6);
+    // A constant would be rain that never fell, once for each read. Only the factor counts.
+    const float whole[3] = {7, 0.5f, 9};
+    resetRow(row, false, 30000);
+    applyReading(row, 1, 2, whole, ReadingMode::Accumulate, 4, 40001);
+    applyReading(row, 1, 2, whole, ReadingMode::Accumulate, 0, 41001);
+    assert(row.sample == 2);
 }
 
 // Samples from before a gap that is longer than the window are not in the average.

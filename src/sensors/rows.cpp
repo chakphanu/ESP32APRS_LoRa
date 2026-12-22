@@ -28,7 +28,8 @@ void applyReading(SensorData &row, uint16_t sampleSeconds, uint16_t averageSecon
                   const float (&coefficients)[3], ReadingMode mode, double raw,
                   uint32_t nowMs)
 {
-    const double sample = applyEquation(coefficients, raw);
+    // A sum over the reads takes only the factor: a constant would grow with every read.
+    const double sample = mode == ReadingMode::Accumulate ? coefficients[1] * raw : applyEquation(coefficients, raw);
     // After a gap longer than the window, every sample in the sum is too old for
     // the average. Rain keeps its sum: the pulses of the gap are in this sample.
     if (mode == ReadingMode::Replace && row.visable &&
