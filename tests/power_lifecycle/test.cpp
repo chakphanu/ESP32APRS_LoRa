@@ -341,6 +341,7 @@ void receiveRadio()
 void taskSerial(void *) {}
 void gnssStartTask() {}
 void defaultConfig() {}
+namespace fw::signed_at { bool forgetKey() { return true; } }
 void LED_Status(uint8_t, uint8_t, uint8_t) {}
 void pinMode(int, int) {}
 void ledcWrite(int, uint32_t) {}

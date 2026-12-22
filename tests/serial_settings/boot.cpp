@@ -22,6 +22,15 @@ int digitalRead(int)
 void delay(unsigned) {}
 void LED_Status(int, int, int) {}
 void log_d(const char *) {}
+void log_e(const char *) {}
+static unsigned keysForgotten = 0;
+namespace fw::signed_at {
+bool forgetKey()
+{
+    ++keysForgotten;
+    return true;
+}
+} // namespace fw::signed_at
 
 #include "factory_reset.inc"
 
@@ -50,11 +59,14 @@ int main()
     assert(config.ppp_enable && config.uart2_enable);
     boot(0);
 
+    assert(!keysForgotten);
+
     // The loaded configuration already reserves UART2 for PPP. A pressed
     // reset button restores the actual board defaults (UART2 enabled).
     assert(!config.uart2_enable);
     buttonPressed = true;
     boot(0);
     assert(!buttonPressed);
+    assert(keysForgotten == 1); // The next owner does not take commands of this one.
     puts("NAWS4 factory reset and PPP UART2 reservation passed");
 }

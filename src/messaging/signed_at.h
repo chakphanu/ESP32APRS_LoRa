@@ -24,6 +24,11 @@ enum class Upload : uint8_t
 };
 Upload uploadKey(const char *line);
 
+// For a return to the factory settings: the key of the former owner must not work
+// for the next one. The numbers of its used signatures stay, so an old batch does
+// not run when the key comes back. False if the flash fails.
+bool forgetKey();
+
 // False while the web password is the factory one or empty. Then anybody in the
 // network could store a key or switch the feature on.
 bool mayEnable();

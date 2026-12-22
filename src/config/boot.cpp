@@ -1,6 +1,7 @@
 #include "main.h"
 #include "config_paths.h"
 #include "config_persistence.h"
+#include "messaging/signed_at.h"
 #include <LITTLEFS.h>
 
 #define FORMAT_LITTLEFS_IF_FAILED true
@@ -32,6 +33,9 @@ void loadBootConfiguration()
     {
         log_d("Factory Default");
         defaultConfig();
+        // Also after a format of the file system.
+        if (!fw::signed_at::forgetKey())
+            log_e("The key of the signed commands is still stored");
         saveConfiguration(fw::config_paths::primaryFile, config);
     }
     if (!fw::settings::initialize(converted))

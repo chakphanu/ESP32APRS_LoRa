@@ -65,7 +65,7 @@ struct KeyBook
     uint8_t version = currentVersion;
     uint8_t count = 0;
     uint8_t reserved[2] = {};
-    uint8_t lms[lms::publicKeySize] = {}; // The key in use, if count is not 0.
+    uint8_t lms[lms::publicKeySize] = {}; // The key in use, or zeros for none.
     struct Entry
     {
         uint8_t id[lms::keyIdSize];
@@ -77,7 +77,10 @@ struct KeyBook
     bool valid() const;
     // Use an uploaded key. False if the book is full: nothing is forgotten.
     bool install(const Key &uploaded);
+    // Use no key. The next index of each key stays.
+    void retire();
     bool current(Key &out) const;
+    bool inUse() const;
     // Every index of the key in use below next is used up.
     void advance(uint32_t next);
 

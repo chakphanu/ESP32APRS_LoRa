@@ -8,6 +8,7 @@
 #include "aprs/telemetry.h"
 #include "config.h"
 #include "config_persistence.h"
+#include "messaging/signed_at.h"
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <ESPAsyncWebServer.h>
@@ -56,8 +57,11 @@ void resetToFactory(AsyncWebServerRequest *request)
             return sendBusy(request);
         defaultConfig();
     }
+    const bool forgotten = signed_at::forgetKey();
     if (!settings::save())
         return sendError(request, 500, "{\"error\":\"The factory settings are in use now, but could not be saved\"}");
+    if (!forgotten)
+        return sendError(request, 500, "{\"error\":\"The settings are the factory ones, but the key of the signed commands could not be removed\"}");
     restartAfterAnswer(request);
 }
 

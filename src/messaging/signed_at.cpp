@@ -238,6 +238,21 @@ Upload uploadKey(const char *line)
     return Upload::Ok;
 }
 
+bool forgetKey()
+{
+    std::lock_guard<fw::TaskMutex> lock(guard);
+    KeyBook book;
+    const Info::Store store = readBook(book);
+    if (store == Info::Store::Ready && book.inUse())
+    {
+        book.retire();
+        if (!writeBook(book))
+            return false;
+    }
+    receiver.reset();
+    return store != Info::Store::Failed;
+}
+
 Info info()
 {
     std::lock_guard<fw::TaskMutex> lock(guard);
@@ -253,6 +268,8 @@ Info info()
         out.next = key.next;
         out.total = 1u << lms::height(key.lms);
     }
+    else if (out.store == Info::Store::Ready)
+        out.store = Info::Store::Empty;
     out.trial = shown;
     return out;
 }

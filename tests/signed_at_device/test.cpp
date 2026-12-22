@@ -247,6 +247,30 @@ static void testTrial()
     assert(restarts == 1);
 }
 
+// The next owner of the device stores no key. The one of the former owner must not work.
+static void testForget()
+{
+    assert(forgetKey() && stored.empty()); // Nothing to forget, and nothing is written.
+    assert(uploadKey(lossKey) == Upload::Ok && enable(true) == Switched::Ok);
+    readable = false;
+    assert(!forgetKey() && info().store == Info::Store::Failed);
+    readable = true;
+    assert(forgetKey() && info().store == Info::Store::Empty && !info().total);
+    assert(offerAll(messagesOf(trialPackets)) == Taken::Chat);
+    pass(20);
+    assert(commandsRun.empty() && sent.empty());
+
+    // Used signatures stay used when the key comes back.
+    assert(uploadKey(smallKey) == Upload::Ok && offerAll(one.parts) == Taken::Yes);
+    pass(20);
+    assert(commandsRun.size() == 1 && info().next == 1);
+    assert(forgetKey() && forgetKey() && offerAll(one.parts) == Taken::Chat);
+    assert(uploadKey(smallKey) == Upload::Ok && info().next == 1);
+    assert(offerAll(one.parts) == Taken::Chat);
+    pass(20);
+    assert(commandsRun.size() == 1);
+}
+
 // Everything in RAM is new after a restart, so this runs in a second process.
 static void testConfirmed()
 {
@@ -266,12 +290,14 @@ static void testConfirmed()
     assert(!restarts && !timer.runs && info().trial.phase == Phase::Idle);
 }
 
-int main(int argc, char **)
+int main(int argc, char **argv)
 {
     // The batches have an expiry.
     assert(time(nullptr) > 1700000000);
     strcpy(config.http_password, "secret");
-    if (argc > 1)
+    if (argc > 1 && !strcmp(argv[1], "forget"))
+        testForget();
+    else if (argc > 1)
         testConfirmed();
     else
     {

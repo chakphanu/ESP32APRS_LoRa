@@ -9,6 +9,7 @@
 #include "config.h"
 #include "config_persistence.h"
 #include "members.h"
+#include "messaging/signed_at.h"
 #include "network/mqtt.h"
 #include "network/ntp.h"
 #include "request_guard.h"
@@ -83,6 +84,13 @@ void defaultConfig()
 {
     assert(settingsHeld);
     config.tx_timeslot = 25;
+}
+static bool keyStored = false, keyStuck = false;
+bool fw::signed_at::forgetKey()
+{
+    assert(!settingsHeld && config.tx_timeslot == 25);
+    keyStored = keyStored && keyStuck;
+    return !keyStuck;
 }
 // In place of the function of the C library.
 static long clockSetTo = 0;
@@ -896,16 +904,21 @@ static void testDevice()
     TLM_SEQ = 7;
     assert(act("restart").body == "{}" && restarts == 1 && answered && !TLM_SEQ && !saves);
     onTrial = true;
+    keyStored = true;
     assert(act("factory").status == 409 && config.tx_timeslot == 2000);
     onTrial = false;
     settingsBusy = true;
-    assert(act("factory").status == 503 && config.tx_timeslot == 2000);
+    assert(act("factory").status == 503 && config.tx_timeslot == 2000 && keyStored);
     settingsBusy = false;
     saveWorks = false;
     assert(act("factory").status == 500 && restarts == 1);
     saveWorks = true;
+    // The user has to know that the former owner may still send commands.
+    keyStored = keyStuck = true;
+    assert(act("factory").has("could not be removed") && restarts == 1);
+    keyStuck = false;
     saves = 0;
-    assert(act("factory").status == 200 && config.tx_timeslot == 25 && saves == 1 && restarts == 2 && answered);
+    assert(act("factory").status == 200 && config.tx_timeslot == 25 && saves == 1 && restarts == 2 && answered && !keyStored);
     assert(act("reload").status == 200);
     reloadResult = fw::settings::ReloadResult::Busy;
     assert(act("reload").status == 503);

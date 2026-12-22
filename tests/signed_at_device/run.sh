@@ -13,3 +13,4 @@ src=../../src/messaging
     test.cpp ../signed_at/sha256.cpp "$src"/signed_*.cpp "$src/lms.cpp" "$src/batch_sender.cpp" -o "$tmp/test"
 "$tmp/test"
 "$tmp/test" confirmed
+"$tmp/test" forget

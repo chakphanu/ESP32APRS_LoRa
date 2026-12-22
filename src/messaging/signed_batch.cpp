@@ -141,7 +141,17 @@ bool readKey(const char *line, Key &out)
 bool KeyBook::valid() const
 {
     Key key;
-    return version == currentVersion && count <= capacity && (!count || current(key));
+    return version == currentVersion && count <= capacity && (!inUse() || current(key));
+}
+
+bool KeyBook::inUse() const
+{
+    return std::any_of(lms, lms + sizeof(lms), [](uint8_t byte) { return byte; });
+}
+
+void KeyBook::retire()
+{
+    memset(lms, 0, sizeof(lms));
 }
 
 KeyBook::Entry *KeyBook::entryOf(const uint8_t *key)
