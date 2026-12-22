@@ -472,7 +472,7 @@ int ais_parse(char *sentence, int quiet, char *descr, int descr_size, char *mssi
 
 	// Verify number of filler bits.
 
-	int nfill = atoi(fill_bits);
+	int nfill = fill_bits ? atoi(fill_bits) : 0;
 	int nbytes = (plen * 6) / 8;
 
 	if (nfill != plen * 6 - nbytes * 8)
@@ -754,6 +754,19 @@ String getTimeStampAIS()
 	return String(strtmp);
 }
 
+// Writes the APRS101 chapter 7 course/speed extension, always seven
+// characters, or nothing when the speed is not available or does not fit
+// three digits (a SAR aircraft reports 1022 for 1022 knots or more).
+// Course 000 means unknown; AIS values from 360 up are not a direction.
+static void format_course_speed(char *out, size_t size, float course, float knots)
+{
+	out[0] = '\0';
+	if (knots < 0 || knots >= 1000)
+		return;
+	const int degrees = (course >= 0 && course < 360) ? (int)course : 0;
+	snprintf(out, size, "%03d/%03d", degrees, (int)knots);
+}
+
 String ais2aprs(char *info)
 {
 	String tnc2Raw = "";
@@ -766,6 +779,7 @@ String ais2aprs(char *info)
 	char g_comment[200];
 
 	memset(g_comment,0,sizeof(g_comment));
+	g_data_type_desc[0] = '\0';
 	int type=ais_parse(info, 0, g_data_type_desc, sizeof(g_data_type_desc), mssi, sizeof(mssi),
 			  &lat, &lon, &knots, &course, &alt_meters, &(g_symbol_table), &(g_symbol_code),
 			  g_comment, sizeof(g_comment));
@@ -792,8 +806,7 @@ String ais2aprs(char *info)
 	DD_DDDDDtoDDMMSS_AIS(lon, &lon_dd, &lon_mm, &lon_ss);
 
 	char csd_spd[8];
-	memset(csd_spd, 0, sizeof(csd_spd));
-	sprintf(csd_spd, "%03d/%03d", (int)course, (int)knots);
+	format_course_speed(csd_spd, sizeof(csd_spd), course, knots);
 
 	//log_d("lat: %.5f lon: %.5f",lat,lon);
 
@@ -802,16 +815,7 @@ String ais2aprs(char *info)
 	memcpy(object, mssi, strlen(mssi));
 	object[9] = 0;
 	String timeStamp = getTimeStampAIS();
-	memset(strtmp, 0, sizeof(strtmp));
-	if(course!=G_UNKNOWN)
-		sprintf(strtmp, "APAIS>APE32L:;%s*%s%02d%02d.%02d%c%c%03d%02d.%02d%c%c%s", object, timeStamp, lat_dd, lat_mm, lat_ss, lat_ns, g_symbol_table, lon_dd, lon_mm, lon_ss, lon_ew, g_symbol_code, csd_spd);
-	else
-		sprintf(strtmp, "APAIS>APE32L:;%s*%s%02d%02d.%02d%c%c%03d%02d.%02d%c%c", object, timeStamp, lat_dd, lat_mm, lat_ss, lat_ns, g_symbol_table, lon_dd, lon_mm, lon_ss, lon_ew, g_symbol_code);
-
-	if(strlen(g_comment)>0)
-	{
-		strcat(strtmp,g_comment);
-	}
+	snprintf(strtmp, sizeof(strtmp), "APAIS>APE32L:;%s*%s%02d%02d.%02d%c%c%03d%02d.%02d%c%c%s%s", object, timeStamp.c_str(), lat_dd, lat_mm, lat_ss, lat_ns, g_symbol_table, lon_dd, lon_mm, lon_ss, lon_ew, g_symbol_code, csd_spd, g_comment);
 	tnc2Raw = String(strtmp);
 	return tnc2Raw;
 }
