@@ -73,7 +73,10 @@ void appendHeader(LineWriter &line, const Route &route, std::string_view destina
     appendStation(line, route);
     line.append('>').append(destination);
     if (route.pathIndex >= 5)
-        line.append(',').append(route.path);
+    {
+        if (!route.path.empty())
+            line.append(',').append(route.path);
+    }
     else if (route.pathIndex)
         line.append('-').append(char('0' + route.pathIndex));
     line.append(':');

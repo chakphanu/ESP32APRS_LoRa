@@ -57,6 +57,7 @@ int main()
     assert(header({"N0CALL", 0, 0, "WIDE1-1"}, 40) == "N0CALL>APE32L:");
     assert(header({"N0CALL", 7, 4, "WIDE1-1"}, 40) == "N0CALL-7>APE32L-4:");
     assert(header({"N0CALL", 255, 5, "WIDE1-1"}, 40) == "N0CALL-255>APE32L,WIDE1-1:");
+    assert(header({"N0CALL", 7, 13, ""}, 40) == "N0CALL-7>APE32L:");
     const std::string full = header({"N0CALL", 15, 8, "WIDE1-1,WIDE2-1"}, 40);
     for (size_t capacity = 1; capacity <= full.size() + 1; ++capacity)
         assert(header({"N0CALL", 15, 8, "WIDE1-1,WIDE2-1"}, capacity) == (capacity > full.size() ? full : ""));

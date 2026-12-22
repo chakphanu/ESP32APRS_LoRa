@@ -101,7 +101,7 @@ static void emptyPath()
 {
     setup();
     config.trk_path = 13;
-    check(report(36), "N0CALL-9>APE32A,:!1345.00N/10030.00E>088/036Test");
+    check(report(36), "N0CALL-9>APE32A:!1345.00N/10030.00E>088/036Test");
     LastLat = LastLng = 0;
     strcpy(config.path[0], "WIDE1-1,WIDE2-1");
     check(report(36), "N0CALL-9>APE32A,WIDE1-1,WIDE2-1:!1345.00N/10030.00E>088/036Test");
