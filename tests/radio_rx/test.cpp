@@ -8,6 +8,7 @@
 #define ICACHE_RAM_ATTR
 #define log_d(...) ((void)0)
 #include "RadioRx.hpp"
+#include "RadioPolicy.hpp"
 #include "types.h"
 #include "radio/rx_info.h"
 

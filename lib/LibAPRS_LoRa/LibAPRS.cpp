@@ -8,6 +8,7 @@
 #include "RadioRx.hpp"
 #include "ModemBits.hpp"
 #include "RadioPayload.hpp"
+#include "RadioPolicy.hpp"
 #include "../../include/radio/rx_info.h"
 #include "../../include/app/statistics.h"
 #include "../../include/board/led.h"
@@ -242,63 +243,36 @@ RadioRestoreGuard::~RadioRestoreGuard()
     }
 }
 
-// CAD (Channel Activity Detection) listen-before-talk settings
-#define CAD_BACKOFF_MIN_MS 200
-#define CAD_BACKOFF_MAX_MS 800
-#define CAD_WAIT_TIMEOUT_MS 3000
-
-static unsigned long cadDeferUntil = 0;
-static unsigned long cadWaitSince = 0;
+// LoRa CAD gates, one per radio, owned by the poll under radioMutex.
+static fw::radio::CadGate cadGate;
 #ifdef RF2
-static unsigned long cadDeferUntil1 = 0;
-static unsigned long cadWaitSince1 = 0;
+static fw::radio::CadGate cadGate1;
 #endif
 
-// Backoff is at most 800 ms. Zero denotes no outstanding delay.
-static bool cadDeferred(uint32_t now, uint32_t until)
+// Performs a single CAD scan when the gate allows one. Returns false while
+// the frame has to wait for a free channel.
+static bool cadChannelReady(IRadioHal *hal, fw::radio::CadGate &gate)
 {
-    return until != 0 && static_cast<int32_t>(now - until) < 0;
-}
-
-// Performs a single CAD scan. Returns false while the frame has to wait for a
-// free channel; after CAD_WAIT_TIMEOUT_MS it stops holding the frame back.
-static bool cadChannelReady(IRadioHal *hal, unsigned long *deferUntil, unsigned long *waitSince)
-{
-    unsigned long now = millis();
-    if (cadDeferred(now, *deferUntil))
+    using fw::radio::CadScan;
+    using fw::radio::CadStep;
+    const CadStep step = gate.beforeScan(millis());
+    if (step == CadStep::Wait)
         return false;
-
-    if (*waitSince == 0)
-    {
-        *waitSince = now;
-    }
-    else if (static_cast<uint32_t>(now - *waitSince) >= CAD_WAIT_TIMEOUT_MS)
+    if (step == CadStep::GiveUp)
     {
         log_d("[CAD] Channel still busy, sending anyway");
-        *waitSince = 0;
-        *deferUntil = 0;
         return true;
     }
 
-    int16_t state = hal->scanChannel();
+    const int16_t state = hal->scanChannel();
     if (state == RADIOLIB_CHANNEL_FREE)
-    {
-        *waitSince = 0;
-        *deferUntil = 0;
-        return true;
-    }
+        return gate.afterScan(CadScan::Free, 0, 0);
     if (state != RADIOLIB_PREAMBLE_DETECTED && state != RADIOLIB_LORA_DETECTED)
-    {
-        // CAD not supported/failed: do not block the transmission
-        *waitSince = 0;
-        *deferUntil = 0;
-        return true;
-    }
+        return gate.afterScan(CadScan::Failed, 0, 0); // CAD not supported/failed: do not block the transmission
 
     log_d("[CAD] Channel busy(%d), TX deferred", state);
-    const uint32_t deadline = millis() + random(CAD_BACKOFF_MIN_MS, CAD_BACKOFF_MAX_MS);
-    *deferUntil = deadline ? deadline : 1;
-    return false;
+    const uint32_t now = millis();
+    return gate.afterScan(CadScan::Busy, now, random(fw::radio::cadBackoffMinMs, fw::radio::cadBackoffMaxMs));
 }
 
 
@@ -351,7 +325,6 @@ void startRx()
         // uint8_t syncWord[] = {0x4, 0x1, 0x43};
         uint8_t syncWord[] = {0xd9};
         radioHal->setSyncWord(syncWord, sizeof(syncWord));
-        rxTimeout = millis() + 60000;
         // if (config.rf_type == RF_SX1272 || config.rf_type == RF_SX1273 || config.rf_type == RF_SX1276 || config.rf_type == RF_SX1278 || config.rf_type == RF_SX1279)
         //{
 
@@ -363,10 +336,7 @@ void startRx()
         //      radioHal->fixedPacketLengthMode(RADIOLIB_SX126X_MAX_PACKET_LENGTH);
         //}
     }
-    else
-    {
-        rxTimeout = millis() + 900000;
-    }
+    rxTimeout = millis() + fw::radio::listenWindowMs(config.rf_mode == RF_MODE_G3RUH);
     // else if (config.rf_mode == RF_MODE_AIS)
     //{
     //  uint8_t syncWord[] = {0xcc, 0xcc, 0xcc};
@@ -470,12 +440,8 @@ void startRx1()
     {
         uint8_t syncWord[] = {0xd9};
         radioHal1->setSyncWord(syncWord, sizeof(syncWord));
-        rxTimeout1 = millis() + 60000;
     }
-    else
-    {
-        rxTimeout1 = millis() + 900000;
-    }
+    rxTimeout1 = millis() + fw::radio::listenWindowMs(config.rf1_mode == RF_MODE_G3RUH);
 
     rxState1.arm();
     // put module back to listen mode
@@ -1110,7 +1076,6 @@ struct RxSlot
     uint8_t *fifoBuff;
     const int *fifoLen;
     const float *fifoRssi;
-    unsigned long *timeout;
     uint8_t type;
     uint8_t mode;
     int8_t dio1;
@@ -1121,7 +1086,7 @@ struct RxSlot
 
 static RxSlot rf1RxSlot()
 {
-    return {1, radioHal, &rxState, rxBuff, &rxBuffLen, &fifoRssi, &rxTimeout,
+    return {1, radioHal, &rxState, rxBuff, &rxBuffLen, &fifoRssi,
             config.rf_type, config.rf_mode, config.rf_dio1_gpio, config.rf_ax25,
             radioRecvStatus, startRx};
 }
@@ -1129,7 +1094,7 @@ static RxSlot rf1RxSlot()
 #ifdef RF2
 static RxSlot rf2RxSlot()
 {
-    return {2, radioHal1, &rxState1, rx1Buff, &rx1BuffLen, &fifoRssi1, &rxTimeout1,
+    return {2, radioHal1, &rxState1, rx1Buff, &rx1BuffLen, &fifoRssi1,
             config.rf1_type, config.rf1_mode, config.rf1_dio1_gpio, config.rf1_ax25,
             radioRecvStatus1, startRx1};
 }
@@ -1208,13 +1173,11 @@ static bool receiveFrame(const RxSlot &slot)
     bool received = false;
     if (slot.mode == RF_MODE_G3RUH)
     {
-        *slot.timeout = millis() + 30000;
         const size_t length = readFskFrame(slot);
         deliverPayload(fw::radio::decodeG3ruh(pollWork, length));
     }
     else if (slot.mode == RF_MODE_AIS)
     {
-        *slot.timeout = millis() + 300000;
         receiveAis(slot);
         slot.rearm();
     }
@@ -1280,7 +1243,7 @@ public:
         {
             publishTxFifo(frame, length);
             radioHal->setFifoFullAction(fifoAdd);
-            delay(10);
+            delay(fw::radio::txFifoPrimeMs);
         }
     }
     ~TxFifoLoan()
@@ -1298,7 +1261,7 @@ static bool transmitFixed(size_t length, uint8_t *syncWord, uint8_t syncLength)
     TxFifoLoan loan(pollWork.frame, length);
     radioHal->setSyncWord(syncWord, syncLength);
     const bool sent = radioHal->transmit(pollWork.frame, length) == RADIOLIB_ERR_NONE;
-    delay(100);
+    delay(fw::radio::txHoldMs);
     return sent;
 }
 
@@ -1354,10 +1317,9 @@ static bool transmitGfsk(size_t length)
 // without a transmit in progress.
 static void checkRf1Receiver()
 {
-    // Signed difference keeps short receive deadlines valid across millis() wrap.
-    if (config.rf_en && (!radioHal || (!ax25_stateTx && (int32_t)(millis() - rxTimeout) >= 0)))
+    if (config.rf_en && (!radioHal || (!ax25_stateTx && fw::radio::deadlinePassed(millis(), rxTimeout))))
     {
-        rxTimeout = millis() + 600000;
+        rxTimeout = millis() + fw::radio::rxInitRetryMs;
         APRS_init(&config);
     }
 }
@@ -1369,7 +1331,7 @@ static bool transmitRf1()
     if (config.rf_cad && config.rf_mode == RF_MODE_LoRa && radioHal != NULL)
     {
         disableInterrupt();
-        if (!cadChannelReady(radioHal, &cadDeferUntil, &cadWaitSince))
+        if (!cadChannelReady(radioHal, cadGate))
         {
             // Keep the frame queued and stay in RX until the channel clears
             startRx();
@@ -1378,8 +1340,7 @@ static bool transmitRf1()
     }
     else
     {
-        cadWaitSince = 0;
-        cadDeferUntil = 0;
+        cadGate.reset();
     }
 
     disableInterrupt();
@@ -1406,7 +1367,6 @@ static bool pollRf1()
         return false;
     if (rxState.takeReady())
     {
-        rxTimeout = millis() + 900000;
         const bool received = receiveFrame(rf1RxSlot());
         LED_Status(0, 0, 0);
         return received;
@@ -1447,18 +1407,15 @@ static bool pollRf2Tx()
         {
             const bool useCad = config.rf1_cad && config.rf1_mode == RF_MODE_LoRa;
             if (!useCad)
-            {
-                cadWaitSince1 = 0;
-                cadDeferUntil1 = 0;
-            }
+                cadGate1.reset();
 
             // Keep RX armed during backoff. Do not dequeue on a missed
             // queue lock, a busy channel, or an RX event waiting below.
-            if ((!useCad || !cadDeferred(millis(), cadDeferUntil1)) && tryClaimRf2Tx())
+            if ((!useCad || !cadGate1.deferred(millis())) && tryClaimRf2Tx())
             {
                 size_t tx2Len = 0;
                 uint8_t *tx2 = nullptr;
-                if (!useCad || cadChannelReady(radioHal1, &cadDeferUntil1, &cadWaitSince1))
+                if (!useCad || cadChannelReady(radioHal1, cadGate1))
                     tx2 = tx2Dequeue(&tx2Len, true);
                 if (!tx2)
                     startRx1();
@@ -1485,8 +1442,7 @@ static bool pollRf2Tx()
     }
     else
     {
-        cadWaitSince1 = 0;
-        cadDeferUntil1 = 0;
+        cadGate1.reset();
         // RF2 disabled: drop any queued frame so it cannot block the queue
         size_t dropLen = 0;
         uint8_t *drop = tx2Dequeue(&dropLen, false);
@@ -1500,7 +1456,6 @@ static bool pollRf2Rx()
 {
     if (!config.rf1_en || !radioHal1 || rf2TxActive || !rxState1.takeReady())
         return false;
-    rxTimeout1 = millis() + 900000;
     log_d("RF2 Received");
     const bool received = receiveFrame(rf2RxSlot());
     LED_Status(0, 0, 0);

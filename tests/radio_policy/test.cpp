@@ -1,0 +1,83 @@
+#include "RadioPolicy.hpp"
+#include <cassert>
+#include <cstdio>
+
+using namespace fw::radio;
+
+static void checkFreeAndFailedScans()
+{
+    CadGate gate;
+    assert(!gate.deferred(0) && !gate.deferred(UINT32_MAX));
+    assert(gate.beforeScan(1000) == CadStep::Scan);
+    assert(gate.afterScan(CadScan::Free, 0, 0));
+    // A free scan clears the wait, so the next frame starts a new 3 s window.
+    assert(gate.beforeScan(9000) == CadStep::Scan);
+    assert(gate.afterScan(CadScan::Failed, 0, 0));
+    assert(!gate.deferred(9000));
+}
+
+static void checkBusyBackoffAndGiveUp()
+{
+    CadGate gate;
+    assert(gate.beforeScan(1000) == CadStep::Scan);
+    assert(!gate.afterScan(CadScan::Busy, 1001, 200));
+    assert(gate.deferred(1001) && gate.deferred(1200));
+    assert(gate.beforeScan(1200) == CadStep::Wait);
+    assert(!gate.deferred(1201));
+    assert(gate.beforeScan(1201) == CadStep::Scan);
+    assert(!gate.afterScan(CadScan::Busy, 1201, 800));
+    assert(gate.beforeScan(2001) == CadStep::Scan);
+    assert(!gate.afterScan(CadScan::Busy, 2001, 800));
+    assert(gate.beforeScan(2801) == CadStep::Scan);
+    assert(!gate.afterScan(CadScan::Busy, 2801, 400));
+    // 3,999 - 1,000 is still inside the window; 4,000 is not.
+    assert(gate.beforeScan(3201) == CadStep::Scan);
+    assert(!gate.afterScan(CadScan::Busy, 3201, 798));
+    assert(gate.beforeScan(3999) == CadStep::Scan);
+    assert(!gate.afterScan(CadScan::Busy, 3999, 1));
+    assert(gate.beforeScan(4000) == CadStep::GiveUp);
+    assert(!gate.deferred(4000) && gate.beforeScan(4000) == CadStep::Scan);
+}
+
+static void checkWrap()
+{
+    CadGate gate;
+    const uint32_t start = UINT32_MAX - 100;
+    assert(gate.beforeScan(start) == CadStep::Scan);
+    assert(!gate.afterScan(CadScan::Busy, start, 300));
+    assert(gate.deferred(start + 299u) && !gate.deferred(start + 300u));
+    // A deadline that lands on zero is stored as one: zero means no backoff.
+    CadGate zero;
+    assert(zero.beforeScan(5) == CadStep::Scan);
+    assert(!zero.afterScan(CadScan::Busy, UINT32_MAX - 199, 200));
+    assert(zero.deferred(UINT32_MAX) && !zero.deferred(1));
+    // The wait window also spans the wrap.
+    CadGate wait;
+    assert(wait.beforeScan(UINT32_MAX - 1000) == CadStep::Scan);
+    assert(!wait.afterScan(CadScan::Busy, UINT32_MAX - 1000, 1));
+    assert(wait.beforeScan(1998) == CadStep::Scan);
+    assert(!wait.afterScan(CadScan::Busy, 1998, 1));
+    assert(wait.beforeScan(1999) == CadStep::GiveUp);
+    wait.reset();
+    assert(!wait.deferred(0));
+}
+
+static void checkDeadlines()
+{
+    assert(deadlinePassed(100, 100) && !deadlinePassed(99, 100));
+    assert(deadlinePassed(5, UINT32_MAX - 5) && !deadlinePassed(UINT32_MAX - 6, UINT32_MAX - 5));
+    assert(!deadlinePassed(UINT32_MAX - 5, 5));
+    assert(listenWindowMs(true) == 60000 && listenWindowMs(false) == 900000);
+    assert(rxInitRetryMs == 600000 && txHoldMs == 100 && txFifoPrimeMs == 10);
+    assert(cadBackoffMinMs == 200 && cadBackoffMaxMs == 800 && cadWaitTimeoutMs == 3000);
+}
+
+int main()
+{
+    checkFreeAndFailedScans();
+    checkBusyBackoffAndGiveUp();
+    checkWrap();
+    checkDeadlines();
+    puts("Radio policy passed");
+    return 0;
+}

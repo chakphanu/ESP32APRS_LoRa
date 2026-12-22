@@ -3,6 +3,7 @@
 #include <initializer_list>
 #include <cstdlib>
 #include "RadioRx.hpp"
+#include "RadioPolicy.hpp"
 #include "modes.inc"
 
 #ifndef IRAM_ATTR
@@ -19,7 +20,8 @@ static Config config;
 static RadioRx rxState1;
 static std::atomic<bool> rf2TxActive{false};
 static std::atomic<uint32_t> rf2TxDone{0};
-static unsigned long nowMs, rf2TxStart, cadWaitSince1, cadDeferUntil1;
+static unsigned long nowMs, rf2TxStart;
+static fw::radio::CadGate cadGate1;
 constexpr unsigned long rf2TxTimeoutMs = 30000;
 static unsigned long millis() { return nowMs; }
 static bool fifoMutex, fifoTaskHandle1 = true;

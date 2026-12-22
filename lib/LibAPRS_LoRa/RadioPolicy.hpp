@@ -1,0 +1,57 @@
+#pragma once
+
+#include <stdint.h>
+
+// Timing rules of the radio poll. They take the time and the observed radio
+// facts as arguments and leave every HAL call to the LibAPRS adapter.
+namespace fw::radio {
+
+// Listen-before-talk with LoRa CAD. Each radio owns one gate, written only
+// by the poll task under radioMutex.
+inline constexpr uint32_t cadBackoffMinMs = 200;
+inline constexpr uint32_t cadBackoffMaxMs = 800;
+inline constexpr uint32_t cadWaitTimeoutMs = 3000;
+
+enum class CadScan : uint8_t { Free, Busy, Failed };
+enum class CadStep : uint8_t { Wait, Scan, GiveUp };
+
+class CadGate {
+public:
+    // True while a backoff after a busy scan is still running.
+    bool deferred(uint32_t nowMs) const;
+    // Decides whether to scan now. After cadWaitTimeoutMs of waiting it gives
+    // up holding the frame back and clears the gate.
+    CadStep beforeScan(uint32_t nowMs);
+    // Returns true when the frame may be sent. A busy channel starts a
+    // backoff of backoffMs from nowMs; a failed scan never blocks.
+    bool afterScan(CadScan scan, uint32_t nowMs, uint32_t backoffMs);
+    void reset();
+
+private:
+    uint32_t deferUntil_ = 0; // Zero denotes no outstanding backoff.
+    uint32_t waitSince_ = 0;  // Zero denotes no wait in progress.
+};
+
+// Receive watchdog. Arming a receiver restarts its window; when RF1 sees no
+// frame before the deadline and has nothing to send, the poll re-creates it.
+inline constexpr uint32_t rxInitRetryMs = 600000;
+inline constexpr uint32_t rxListenWindowMs = 900000;
+inline constexpr uint32_t rxG3ruhWindowMs = 60000;
+
+// Signed difference keeps deadlines valid across a millis() wrap.
+constexpr bool deadlinePassed(uint32_t nowMs, uint32_t deadlineMs)
+{
+    return static_cast<int32_t>(nowMs - deadlineMs) >= 0;
+}
+
+constexpr uint32_t listenWindowMs(bool g3ruh)
+{
+    return g3ruh ? rxG3ruhWindowMs : rxListenWindowMs;
+}
+
+// Fixed-length FSK transmit on RF1: time for the FIFO worker to prime a long
+// SX127x frame, and the hold after transmit() before the receiver returns.
+inline constexpr uint32_t txFifoPrimeMs = 10;
+inline constexpr uint32_t txHoldMs = 100;
+
+} // namespace fw::radio

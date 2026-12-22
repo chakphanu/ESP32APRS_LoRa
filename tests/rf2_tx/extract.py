@@ -21,7 +21,7 @@ if extra:
     slot_methods += extra.group(0)
 (out / 'slot.inc').write_text(slot_methods + '\n')
 defs_cad = re.findall(r'^#define CAD_.*', src, re.M)
-handlers = defs_cad + re.findall(r'^(?:static bool (?:cadDeferred|cadChannelReady)|IRAM_ATTR void (?:setFlag1|fifoGet1|setFifoTxDone1)|static (?:void|int16_t|bool) (?:resumeRf2Rx|startRf2Tx|tryClaimRf2Tx))\(.*?^}', src, re.M | re.S)
+handlers = defs_cad + re.findall(r'^(?:static bool cadChannelReady|IRAM_ATTR void (?:setFlag1|fifoGet1|setFifoTxDone1)|static (?:void|int16_t|bool) (?:resumeRf2Rx|startRf2Tx|tryClaimRf2Tx))\(.*?^}', src, re.M | re.S)
 (out / 'handlers.inc').write_text('\n'.join(handlers) + '\n')
 start = src.index('                    radioHal1->setFifoFullAction(fifoGet1);')
 stop = src.index('\n                }', start)
