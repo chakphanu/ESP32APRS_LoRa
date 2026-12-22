@@ -27,6 +27,7 @@ function read(node, field) {
 }
 
 // onDraw(value) runs after each change; value(key) gives what the form shows.
+// note(key, words) replaces the words for a refused value that is stored.
 export function settingsForm(group, title, onDraw = () => {}) {
   const path = "settings/" + group;
   const rows = new Map(), edits = new Map();
@@ -135,5 +136,7 @@ export function settingsForm(group, title, onDraw = () => {}) {
     }
   }
   load();
-  return { node, form, fill, value };
+  const stored = (key) => (edits.has(key) ? undefined : rows.get(key)?.field);
+  const note = (key, words) => { rows.get(key).error.textContent = words; };
+  return { node, form, fill, value, stored, note };
 }

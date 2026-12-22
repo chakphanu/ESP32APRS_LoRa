@@ -13,8 +13,8 @@ const presets = {
   ais: { mode: aisMode, freq: 161.975, ...fsk },
 };
 
-function output(value) {
-  const dBm = Math.min(value("power") + value("pa_gain"), value("max_power"));
+function output(value, power) {
+  const dBm = Math.min(power + value("pa_gain"), value("max_power"));
   const mW = 10 ** (dBm / 10);
   return text.output + " " + dBm + " dBm, " + (mW < 1000 ? mW.toPrecision(3) + " mW" : (mW / 1000).toPrecision(3) + " W");
 }
@@ -22,9 +22,20 @@ function output(value) {
 function radioCard(group, title, onMode) {
   const state = pill(h("span"), false, "-"), reason = h("p", { className: "error" });
   const hint = h("p", { className: "dim" }), power = h("p", { className: "dim" });
+  let transmits = false;
+  // For a stored power that the chip refuses, the driver takes the next lower
+  // one. Its state tells when there is none and the radio only receives.
+  function showPower() {
+    const wanted = form.value("power"), field = form.stored("power");
+    if (wanted === undefined) return;
+    const lower = field?.issue && transmits ? (field.options || []).map(([dBm]) => dBm).filter((dBm) => dBm < wanted) : [];
+    const sent = lower.length ? Math.max(...lower) : wanted;
+    if (sent !== wanted) form.note("power", text.stored + " " + wanted + " dBm, " + text.chipSends + " " + sent + " dBm.");
+    power.textContent = output(form.value, sent);
+  }
   const form = settingsForm(group, title, (value) => {
     hint.textContent = modeHints[value("mode")] || "";
-    power.textContent = output(value);
+    showPower();
     onMode();
   });
   form.form.before(h("div", { className: "state" }, state), reason, h("div", { className: "presets" }, text.presets,
@@ -36,6 +47,8 @@ function radioCard(group, title, onMode) {
     state.classList.toggle("bad", failed || only);
     reason.textContent = failed || only ? (only && !failed ? text.rxOnlyReason + " " : "") +
       (radioReasons[code] || text.radioError) + " (" + code + ")" : "";
+    transmits = !only && (name === "listening" || name === "paused" || name === "transmitting");
+    showPower();
   };
   return form;
 }

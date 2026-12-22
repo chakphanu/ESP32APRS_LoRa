@@ -26,6 +26,7 @@ export const text = {
   notSaved: "In use now, but not saved: it is lost after a restart. Save again.",
   notApplied: "Saved, but the radio did not start with it. Its state above tells why.",
   radio1: "Radio 1", radio2: "Radio 2", transmit: "Transmission", presets: "Fill in:", output: "Output with the amplifier:",
+  stored: "Stored", chipSends: "the chip sends",
   starting: "Starting", rxOnly: "Receiving only", rxOnlyReason: "Nothing is transmitted.", radioError: "The radio reported an error.",
   aisServer: "Server for AIS", aisHelp: "Ships are sent to an APRS-IS server of their own. It replaces the server of the IGate.",
   presentServer: "Present server:", useAisServer: "Use",
