@@ -17,6 +17,7 @@ export default {
   weatherOff: "The weather report is off. The values are shown all the same.",
   noFields: "No field has a sensor yet. Choose them above.",
   oldHelp: "Old means that the sensor should have given a newer value by now. Reports leave it out.",
+  unlikelyHelp: "Out of range means that the value cannot be true, or that the chip can measure no more. It is sent all the same.",
   weatherHelp: "The values as the next report sends them. It leaves out the old ones. The gust is the highest of the last five reports.",
   sourcesHelp: "Each field takes the newest value of a sensor or its average.",
   noSensors: "No sensor is on yet. Turn one on above.", notServed: "This input has no reading for this sensor.",

@@ -162,6 +162,7 @@ void testIna219()
     chip.bus = 6000;
     assert(chip.reg(3) == 36000 && read());
     fixture.expect({24, 3, 72});
+    assert(!fixture.rows[1].atLimit);
     chip.bus = 6250;
     chip.shunt = 32000;
     assert(read());
@@ -176,9 +177,11 @@ void testIna219()
     chip.bus = 5000;
     assert(read());
     fixture.expect({20, 3.2, 64});
+    assert(!fixture.rows[0].atLimit && fixture.rows[1].atLimit && fixture.rows[2].atLimit); // The current can be larger.
     chip.shunt = -32000;
     assert(read());
     fixture.expect({20, -3.2, -64});
+    assert(fixture.rows[1].atLimit);
 
     // A chip that lost its supply has no calibration and no reading for about a millisecond.
     // It must not give 0 V and 0 A.

@@ -9,13 +9,14 @@ import { factors } from "./station.js";
 const addresses = { 16: 90, 17: 90, 23: 1, 24: 1000, 25: 1000 };
 
 const reading = (value, { digits, unit }, none = text.unknown) => (value === null ? none : value.toFixed(digits) + " " + unit);
+const now = (sensor) => reading(sensor.value, sensor, sensor.served ? text.unknown : help.notServed) + (sensor.unlikely ? ", " + text.unlikely : "");
 const ago = ({ age: s, old }) => (s === null ? text.unknown : (s < 120 ? s + " s" : Math.round(s / 60) + " min") + (old ? ", " + text.old : ""));
 
 export default async function sensors(page) {
   const rows = h("tbody"), none = h("p", { className: "dim", hidden: true }, help.noSensors);
   const table = h("table", { className: "readings" }, h("thead", null, h("tr", null,
     [text.oneSensor, text.now, text.averageColumn, text.age].map((name) => h("th", null, name)))), rows);
-  const readings = card(text.sensorsNow, table, none, h("p", { className: "dim" }, help.oldHelp));
+  const readings = card(text.sensorsNow, table, none, h("p", { className: "dim" }, help.oldHelp + " " + help.unlikelyHelp));
   page.append(readings);
   const first = await get("sensors"), { types } = await get("sensor_types");
   const onEdit = (key, now) => {
@@ -34,14 +35,14 @@ export default async function sensors(page) {
   first.sensors.forEach((sensor, i) => { parts[i].open = sensor.enabled; });
   readings.before(main.node);
 
-  poll(page, "sensors", 5, (now) => {
+  poll(page, "sensors", 5, ({ sensors }) => {
     const title = (sensor, i) => "SENSOR#" + (i + 1) + " " + sensor.name;
-    const shown = now.sensors.map((sensor, i) => sensor.enabled && h("tr", { className: sensor.old ? "old" : "" },
-      [title(sensor, i), reading(sensor.value, sensor, sensor.served ? text.unknown : help.notServed), reading(sensor.average, sensor), ago(sensor)]
+    const shown = sensors.map((sensor, i) => sensor.enabled && h("tr", { className: sensor.old ? "old" : "" },
+      [title(sensor, i), now(sensor), reading(sensor.average, sensor), ago(sensor)]
         .map((words) => h("td", null, words)))).filter(Boolean);
     rows.replaceChildren(...shown);
     table.hidden = !(none.hidden = shown.length > 0);
-    now.sensors.forEach((sensor, i) => {
+    sensors.forEach((sensor, i) => {
       parts[i].firstChild.textContent = title(sensor, i) + (sensor.enabled ? "" : " (" + text.off + ")");
     });
   });

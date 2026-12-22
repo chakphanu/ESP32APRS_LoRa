@@ -17,6 +17,7 @@ struct MonitorLabel {
     unsigned int digits; // After the point, for the screen and the web page.
     bool enabled;
     bool served; // One of servedRows().
+    uint8_t type;
 };
 
 struct Monitor {
@@ -39,6 +40,8 @@ struct DetailedMonitor {
     bool averageValid(unsigned row) const;
     // A valid sample that the worker should have replaced by now.
     bool sampleOld(unsigned row, uint32_t nowMs) const;
+    // Outside of what the quantity can have, or at the end of what the chip can measure.
+    bool sampleUnlikely(unsigned row) const;
 };
 
 // Capture labels and input version together, then copy the published readings

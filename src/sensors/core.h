@@ -82,7 +82,7 @@ public:
     // Check the active request and resolution before a driver changes ownership.
     bool canApply(const Ticket &ticket, int row) const;
     bool apply(const Ticket &ticket, int row, uint16_t sampleSeconds, uint16_t averageSeconds,
-               const float (&coefficients)[3], ReadingMode mode, double raw, uint32_t nowMs);
+               const float (&coefficients)[3], ReadingMode mode, double raw, uint32_t nowMs, bool atLimit = false);
     // Schedule a recipient retry without changing its last measurement.
     // The trigger's final deadline is still set at transaction completion.
     // Defer other due triggers of the same unavailable source without

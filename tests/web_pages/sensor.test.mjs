@@ -4,11 +4,12 @@ import assert from "node:assert/strict";
 import { document, byId, type, leave, pick, settle, submit } from "./dom.mjs";
 
 globalThis.location = { hostname: "device" };
-const sensor = { enabled: true, name: "<b>", unit: "C", digits: 2, value: 21.5, average: null, age: 9, old: false, served: true };
+const sensor = { enabled: true, name: "<b>", unit: "C", digits: 2, value: 21.5, average: null, age: 9, old: false, unlikely: false, served: true, type: 6 };
 const answers = {
-  sensor_types: { types: [{ name: "", unit: "" }, { name: "Co2", unit: "ppm" }] },
-  sensors: { bme_address: 118, sensors: [sensor, { ...sensor, age: 900, old: true }, { ...sensor, enabled: false },
-    { ...sensor, unit: "A", digits: 3, value: 0.15 }, { ...sensor, value: null, age: null, served: false }, { ...sensor, value: null, age: null }] },
+  sensor_types: { types: [{ name: "", unit: "" }, { name: "Co2", unit: "ppm" }, ...Array(4).fill({ name: "", unit: "" }), { name: "Temperature", unit: "\u00b0C" },
+    { name: "Humidity", unit: "%RH" }, { name: "Rain", unit: "mm" }, { name: "Other", unit: "" }] },
+  sensors: { bme_address: 118, sensors: [sensor, { ...sensor, age: 900, old: true }, { ...sensor, enabled: false, type: 8 },
+    { ...sensor, unit: "A", digits: 3, value: 0.15, type: 9, unlikely: true }, { ...sensor, value: null, age: null, served: false }, { ...sensor, value: null, age: null, type: 0 }] },
   weather: { enabled: true, temperature: 21.5, humidity: 40, pressure: null, battery_current: 0.0124, old: ["humidity"] },
 };
 const stored = { type: 6, name: "", unit: "", input: 7, address: 4 };
@@ -40,7 +41,7 @@ async function open(name) {
 {
   const all = await open("sensor"), rows = all.filter((n) => n.tagName === "TR").slice(1);
   assert.deepEqual(rows.map((n) => [n.className, n.children.at(-1).textContent]), [["", "9 s"], ["old", "15 min, old"], ["", "9 s"], ["", "--"], ["", "--"]]);
-  assert.deepEqual(rows.map((n) => n.children[1].textContent), ["21.50 C", "21.50 C", "0.150 A", "This input has no reading for this sensor.", "--"]);
+  assert.deepEqual(rows.map((n) => n.children[1].textContent), ["21.50 C", "21.50 C", "0.150 A, out of range", "This input has no reading for this sensor.", "--"]);
   const first = all.find((n) => n.tagName === "DETAILS");
   first.open = true;
   first.dispatchEvent(new Event("toggle"));

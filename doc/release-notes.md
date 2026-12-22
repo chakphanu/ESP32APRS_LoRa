@@ -80,6 +80,12 @@ show as -59 W. A reading right after the sensor lost its supply is left out inst
 not tested on hardware with this version, only with the register values of its data sheet. It has to have the
 address 0x40 and the usual shunt of 0.1 ohm; for another shunt use the equation of the sensor.
 
+### A reading that cannot be true is marked
+
+The sensor page writes "out of range" after a reading that its quantity cannot have, such as a humidity of 130 %. The
+same goes for an INA219 at the end of its range, 3.2 A in either direction: the true current and power can be larger.
+Such a reading is still sent and logged.
+
 ### Counters measure per second
 
 A sensor on a counter, such as wind speed or water flow, gives pulses per second now. It used to give the pulses since

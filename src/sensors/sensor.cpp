@@ -42,10 +42,15 @@ bool fw::sensor::Reading::publish(int row, Measured value) const
         fail(row);
         return false;
     }
-    return publishRaw(row, value.value());
+    return apply(row, value.value(), ReadingMode::Replace, value.atLimit());
 }
 
 bool fw::sensor::Reading::publishRaw(int row, double raw, ReadingMode mode) const
+{
+    return apply(row, raw, mode, false);
+}
+
+bool fw::sensor::Reading::apply(int row, double raw, ReadingMode mode, bool atLimit) const
 {
     if (!accepts(row))
         return false;
@@ -56,7 +61,7 @@ bool fw::sensor::Reading::publishRaw(int row, double raw, ReadingMode mode) cons
         return false;
     }
     return core_.apply(ticket_, row, policy.samplerate, policy.averagerate,
-                       policy.eqns, mode, raw, millis());
+                       policy.eqns, mode, raw, millis(), atLimit);
 }
 
 bool fw::sensor::Reading::fail(int row) const

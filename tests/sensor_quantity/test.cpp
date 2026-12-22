@@ -29,6 +29,9 @@ int main()
         assert(std::strlen(quantity.name) < sizeof(SensorInfo::parm) && std::strlen(unitText(quantity.unit)) <= 7);
         assert(quantity.digits <= 3);
     }
+    assert(quantityOf(SENSOR_HUMIDITY).likely(100.3) && !quantityOf(SENSOR_HUMIDITY).likely(-0.1));
+    assert(!quantityOf(SENSOR_PRESSURE).likely(101325) && quantityOf(SENSOR_PRESSURE).likely(1013.25));
+    assert(quantityOf(SENSOR_RAIN).likely(1e9) && !quantityOf(SENSOR_RAIN).likely(-1) && quantityOf(SENSOR_OTHER).likely(-1e30));
     SensorInfo rows[SENSOR_NUMBER]{};
     rows[1].type = SENSOR_CURRENT;
     rows[2].type = SENSOR_ENERGY;

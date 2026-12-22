@@ -37,8 +37,8 @@ PY
 "${CXX:-c++}" $flags -I. -Wall -Wextra -Werror -Wno-overloaded-virtual -Wno-unused-parameter -Wno-maybe-uninitialized \
     test.cpp "$tmp/groups.cpp" ../../src/web/api_settings.cpp ../../src/web/api_device.cpp ../../src/web/json_body.cpp ../../src/web/request_guard.cpp ../../src/web/login.cpp ../../src/web/used_anyway.cpp ../../src/config/serial_settings.cpp ../../src/settings/*.cpp "$tmp"/*.o -o "$tmp/test"
 "$tmp/test" > "$tmp/answers"
-"$tmp/test" limits > "$tmp/limits"
-python3 limits.py "$tmp/limits"
+"$tmp/test" limits > "$tmp/limits.now"
+python3 limits.py "$tmp/limits.now"
 for board in "" -DOLED "-DOLED -DIP5306"; do
     "${CXX:-c++}" $flags $board -Wall -Wextra -Werror used.cpp ../../src/web/used_anyway.cpp ../../src/config/serial_settings.cpp -o "$tmp/used"
     "$tmp/used"

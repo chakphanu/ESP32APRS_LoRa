@@ -209,7 +209,9 @@ bool describeSensors(JsonObject &json, const Shown &)
         json.real("average", monitor.averageValid(i), row.average);
         json.real("age", known, (now - row.sampledMs) / 1000, 0);
         json.flag("old", monitor.sampleOld(i, now));
+        json.flag("unlikely", monitor.sampleUnlikely(i));
         json.flag("served", monitor.labels[i].served);
+        json.number("type", monitor.labels[i].type);
         json.endItem();
     }
     json.endList();
@@ -244,7 +246,7 @@ constexpr Route routes[] = {
     {"/api/v1/gnss", 384, describeGnss},
     {"/api/v1/radio", 384, describeRadio},
     {"/api/v1/weather", 1536, describeWeather},
-    {"/api/v1/sensors", 3072, describeSensors},
+    {"/api/v1/sensors", 3584, describeSensors},
     {"/api/v1/sensor_types", 1280, describeSensorTypes},
     {"/api/v1/dashboard", 1280, [](JsonObject &json, const Shown &) { return describeDevice(json); }},
     {"/api/v1/statistics", 384, [](JsonObject &json, const Shown &) { return describeStatistics(json); }},

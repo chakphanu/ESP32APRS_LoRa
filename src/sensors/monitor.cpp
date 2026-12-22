@@ -31,6 +31,12 @@ bool DetailedMonitor::sampleOld(unsigned row, uint32_t nowMs) const
     return sampleValid(row) && snapshot.value.rows[row].overdue(nowMs);
 }
 
+bool DetailedMonitor::sampleUnlikely(unsigned row) const
+{
+    return sampleValid(row) && (snapshot.value.rows[row].atLimit ||
+                                !quantityOf(labels[row].type).likely(snapshot.value.rows[row].sample));
+}
+
 namespace {
 
 // Returns false with empty labels while the settings are being edited.
@@ -53,6 +59,7 @@ bool captureLabels(MonitorLabel (&labels)[SENSOR_NUMBER], uint32_t &version)
         static_assert(sizeof(label.unit) == sizeof(settings.unit) + 1);
         label.enabled = settings.enable;
         label.served = served & (1u << row);
+        label.type = settings.type;
         label.digits = quantityOf(settings.type).digits;
         std::memcpy(label.parm, settings.parm, sizeof(settings.parm));
         std::memcpy(label.unit, settings.unit, sizeof(settings.unit));

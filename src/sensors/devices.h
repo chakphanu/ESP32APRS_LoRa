@@ -37,6 +37,8 @@ public:
     bool invalidate(int row) const;
 
 private:
+    bool apply(int row, double raw, ReadingMode mode, bool atLimit) const;
+
     SensorCore &core_;
     const Ticket &ticket_;
 };

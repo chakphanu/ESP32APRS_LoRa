@@ -24,12 +24,21 @@ public:
 
     constexpr Unit unit() const { return unit_; }
     constexpr double value() const { return value_; }
+    // At the end of what the chip can measure, so the true value can be larger.
+    constexpr Measured orMore(bool atLimit) const
+    {
+        Measured out = *this;
+        out.atLimit_ = atLimit;
+        return out;
+    }
+    constexpr bool atLimit() const { return atLimit_; }
 
 private:
     constexpr Measured(Unit unit, double value) : value_(value), unit_(unit) {}
 
     double value_;
     Unit unit_;
+    bool atLimit_ = false;
 };
 
 } // namespace fw::sensor

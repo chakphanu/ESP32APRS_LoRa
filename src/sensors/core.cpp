@@ -239,7 +239,7 @@ bool SensorCore::canApply(const Ticket &ticket, int row) const
 }
 
 bool SensorCore::apply(const Ticket &ticket, int row, uint16_t sampleSeconds, uint16_t averageSeconds,
-                       const float (&coefficients)[3], ReadingMode mode, double raw, uint32_t nowMs)
+                       const float (&coefficients)[3], ReadingMode mode, double raw, uint32_t nowMs, bool atLimit)
 {
     if (!canApply(ticket, row))
         return false;
@@ -248,6 +248,7 @@ bool SensorCore::apply(const Ticket &ticket, int row, uint16_t sampleSeconds, ui
     const auto bit = rowBit(row);
     const uint32_t previousAverage = rows_[row].timeAvg;
     applyReading(rows_[row], sampleSeconds, averageSeconds, coefficients, mode, raw, nowMs);
+    rows_[row].atLimit = atLimit;
     if (uint32_t(rows_[row].timeAvg) != previousAverage)
         averaged_ |= bit;
     applied_ |= bit;

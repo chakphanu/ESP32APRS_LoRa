@@ -2,6 +2,7 @@
 #include <Arduino.h>
 #include <Adafruit_INA219.h>
 #include <Wire.h>
+#include <cstdlib>
 #include <new>
 
 namespace fw::sensor {
@@ -86,6 +87,7 @@ bool Ina219Driver::read(const Reading &reading, const bus::I2cVendorLease &lease
         generation_ = 0; // Set the chip up again before the next read.
     const double volts = (bus >> 3) * 4 / 1000.0;
     const double amperes = int16_t(shunt) / 10000.0; // 10 uV a step at 0.1 ohm.
+    const bool full = std::abs(int16_t(shunt)) >= 32000; // 320 mV, so 3.2 A.
 
     bool triggerSucceeded = !reading.accepts(reading.trigger());
     for (int i = 0; i < SENSOR_NUMBER; ++i) {
@@ -96,8 +98,8 @@ bool Ina219Driver::read(const Reading &reading, const bus::I2cVendorLease &lease
             continue;
         }
         const bool applied = reading.publish(i, type == SENSOR_VOLTAGE   ? Measured::volt(volts)
-                                                : type == SENSOR_CURRENT ? Measured::ampere(amperes)
-                                                                         : Measured::watt(volts * amperes));
+                                                : type == SENSOR_CURRENT ? Measured::ampere(amperes).orMore(full)
+                                                                         : Measured::watt(volts * amperes).orMore(full));
         if (i == reading.trigger()) triggerSucceeded = applied;
     }
     return triggerSucceeded;

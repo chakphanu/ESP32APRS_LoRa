@@ -114,6 +114,7 @@ void flushSnapshots()
                 dest.sampledMs = source.timeSample;
                 dest.averagedMs = source.timeAvg;
                 dest.sampleSeconds = source.sampleSeconds;
+                dest.atLimit = source.atLimit;
                 dest.sampleSeq = identities[row].sampleSeq;
                 dest.sourceEpoch = identities[row].sourceEpoch;
                 if (source.visable)
