@@ -10,6 +10,7 @@
 #include "gnss/quality.h"
 #include "position/gnss.h"
 #include "radio/rest_claim.h"
+#include <esp_sleep.h>
 #include <freertos/FreeRTOS.h>
 
 #include <cassert>
@@ -22,7 +23,7 @@
 #include <string>
 #include <vector>
 
-enum class Operation { Save, Morse, RadioRests, PanelDark, PanelOff, PowerOff, RadioGoesOn, WakeTimer, DeepSleep };
+enum class Operation { Save, Morse, RadioRests, PanelDark, PanelOff, PowerOff, RadioGoesOn, NoWake, WakeTimer, DeepSleep };
 static std::vector<Operation> operations;
 static std::string morseText;
 
@@ -115,6 +116,12 @@ bool fw::board::tryPowerOff(const PowerControl &control, const fw::radio::RestCl
     return true;
 }
 
+int esp_sleep_disable_wakeup_source(int source)
+{
+    assert(source == ESP_SLEEP_WAKEUP_ALL);
+    operations.push_back(Operation::NoWake);
+    return 0;
+}
 void esp_sleep_enable_timer_wakeup(uint64_t duration)
 {
     assert(duration == 600000000);
@@ -273,7 +280,7 @@ int main(int argc, char **argv)
     }
     if (argc > 1 && std::strcmp(argv[1], "interleave") == 0)
     {
-        expect(1035, 5.0F, 0, {Op::Morse, Op::RadioRests, Op::PanelOff, Op::PowerOff, Op::WakeTimer, Op::DeepSleep}, "B289", 3.3F);
+        expect(1035, 5.0F, 0, {Op::Morse, Op::RadioRests, Op::PanelOff, Op::PowerOff, Op::NoWake, Op::WakeTimer, Op::DeepSleep}, "B289", 3.3F);
         return 0;
     }
 
@@ -284,7 +291,7 @@ int main(int argc, char **argv)
         expect(1179, 2.9F, state, {Op::Morse, Op::Save}, state == 0 ? "B330" : state == 1 ? "T2500" : "S5", 2.9F);
         expect(1178, 4.2F, state, {Op::Morse, Op::RadioRests, Op::PanelDark, Op::PowerOff, Op::RadioGoesOn, Op::Save}, state == 0 ? "B329" : state == 1 ? "T2500" : "S5", 2.9F);
         expect(1072, 4.2F, state, {Op::Morse, Op::RadioRests, Op::PanelDark, Op::PowerOff, Op::RadioGoesOn, Op::Save}, state == 0 ? "B300" : state == 1 ? "T2500" : "S5", 4.2F);
-        expect(1071, 4.2F, state, {Op::Morse, Op::RadioRests, Op::PanelOff, Op::PowerOff, Op::WakeTimer, Op::DeepSleep}, state == 0 ? "B299" : state == 1 ? "T2500" : "S5", 4.2F);
+        expect(1071, 4.2F, state, {Op::Morse, Op::RadioRests, Op::PanelOff, Op::PowerOff, Op::NoWake, Op::WakeTimer, Op::DeepSleep}, state == 0 ? "B299" : state == 1 ? "T2500" : "S5", 4.2F);
     }
     expect({}, 2.9F, 0, {Op::Save}, "");
     expect({}, 2.9F, 1, {Op::Morse, Op::Save}, "T2500", 0.0F);
@@ -294,7 +301,7 @@ int main(int argc, char **argv)
     {
         qualityStatus = status;
         expect(1179, 2.9F, 2, {Op::Save}, "");
-        expect(1071, 4.2F, 2, {Op::RadioRests, Op::PanelOff, Op::PowerOff, Op::WakeTimer, Op::DeepSleep}, "");
+        expect(1071, 4.2F, 2, {Op::RadioRests, Op::PanelOff, Op::PowerOff, Op::NoWake, Op::WakeTimer, Op::DeepSleep}, "");
     }
     qualityStatus = fw::data::ReadStatus::Ok;
     for (uint8_t state = 3; state <= 5; ++state)
@@ -302,14 +309,14 @@ int main(int argc, char **argv)
         expect({}, 2.9F, state, {Op::Save}, "");
         expect(1179, 2.9F, state, {Op::Save}, "");
         expect(1178, 4.2F, state, {Op::RadioRests, Op::PanelDark, Op::PowerOff, Op::RadioGoesOn, Op::Save}, "");
-        expect(1071, 4.2F, state, {Op::RadioRests, Op::PanelOff, Op::PowerOff, Op::WakeTimer, Op::DeepSleep}, "");
+        expect(1071, 4.2F, state, {Op::RadioRests, Op::PanelOff, Op::PowerOff, Op::NoWake, Op::WakeTimer, Op::DeepSleep}, "");
     }
     // A successful zero reading is valid and triggers the low-voltage path.
-    expect(0, 5.0F, 0, {Op::Morse, Op::RadioRests, Op::PanelOff, Op::PowerOff, Op::WakeTimer, Op::DeepSleep}, "B0");
-    expect(1035, 5.0F, 0, {Op::Morse, Op::RadioRests, Op::PanelOff, Op::PowerOff, Op::WakeTimer, Op::DeepSleep}, "B289");
+    expect(0, 5.0F, 0, {Op::Morse, Op::RadioRests, Op::PanelOff, Op::PowerOff, Op::NoWake, Op::WakeTimer, Op::DeepSleep}, "B0");
+    expect(1035, 5.0F, 0, {Op::Morse, Op::RadioRests, Op::PanelOff, Op::PowerOff, Op::NoWake, Op::WakeTimer, Op::DeepSleep}, "B289");
     // Cut before: the radios are not disturbed every 10 s, but the deep sleep still comes.
     expect(1178, 4.2F, 0, {Op::Morse, Op::Save}, "B329", {}, false);
-    expect(1071, 4.2F, 0, {Op::Morse, Op::RadioRests, Op::PanelOff, Op::PowerOff, Op::WakeTimer, Op::DeepSleep}, "B299", {}, false);
+    expect(1071, 4.2F, 0, {Op::Morse, Op::RadioRests, Op::PanelOff, Op::PowerOff, Op::NoWake, Op::WakeTimer, Op::DeepSleep}, "B299", {}, false);
     testHeartbeat();
     testIndependentCursors();
     std::puts("BUOY maintenance: battery samples, Morse cadence, heartbeat, save order and emergency shutdown passed");

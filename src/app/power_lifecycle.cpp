@@ -513,6 +513,7 @@ Reason sleepB(const PowerSettings &settings, fw::sensor::ParkClaim &claim,
 #endif
     esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
 #endif
+    esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL); // They stay armed from sleep to sleep.
 #if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
     if (!fw::board::cutPmuRails({radio.inUse, false}, false))
         return Reason::PmuRailFailed;
@@ -596,6 +597,7 @@ Reason sleepC(const PowerSettings &settings, uint32_t nextCheck)
         dispatch(Event::EnterC, Reason::PmuRailFailed);
     }
     delay(100);
+    esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
 #ifdef __XTENSA__
     esp_sleep_enable_ext1_wakeup(0x1, ESP_EXT1_WAKEUP_ALL_LOW);
 #else
@@ -650,6 +652,7 @@ Reason finishShutdown(const PowerSettings &settings, RestClaim &rest)
         return Reason::BoardRailFailed; // The radios still have their supply and go on.
     rest.commit();
     dispatch(Event::Shutdown);
+    esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL); // The timer of an earlier Mode B, too.
     esp_deep_sleep_start();
     return Reason::None;
 }

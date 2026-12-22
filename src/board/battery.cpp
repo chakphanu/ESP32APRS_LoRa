@@ -53,6 +53,7 @@ void cutPower(BatteryShutdown shutdown)
         log_e("PowerOff PMU operation failed");
     if (deepSleep)
     {
+        esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL); // No packet and no button: the battery is empty.
         esp_sleep_enable_timer_wakeup(600 * uS_TO_S_FACTOR);
         esp_deep_sleep_start();
     }

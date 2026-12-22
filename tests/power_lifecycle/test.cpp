@@ -755,9 +755,19 @@ fw::settings::Pause::~Pause()
 }
 
 void esp_sleep_pd_config(int, int) {}
+// A source stays armed until it is disabled, also over a light sleep.
+enum WakeSource : unsigned { ByRadio = 1, ByButton = 2, ByTimer = 4, ByGpio = 8 };
+unsigned armed = 0;
+int esp_sleep_disable_wakeup_source(int source)
+{
+    assert(source == ESP_SLEEP_WAKEUP_ALL);
+    armed = 0;
+    return ESP_OK;
+}
 int esp_sleep_enable_ext0_wakeup(int pin, int)
 {
     assert(pin >= 0);
+    armed |= ByRadio;
     record(Event::RadioWake, pin);
     return ESP_OK;
 }
@@ -767,11 +777,11 @@ int rtc_gpio_deinit(gpio_num_t pin)
     record(Event::PinBack, pin);
     return ESP_OK;
 }
-void esp_sleep_enable_ext1_wakeup(int, int) { record(Event::GpioWake); }
-void esp_deep_sleep_enable_gpio_wakeup(int, int) { record(Event::GpioWake); }
+void esp_sleep_enable_ext1_wakeup(int, int) { armed |= ByButton; record(Event::GpioWake); }
+void esp_deep_sleep_enable_gpio_wakeup(int, int) { armed |= ByGpio; record(Event::GpioWake); }
 void gpio_wakeup_enable(gpio_num_t, int) { record(Event::GpioWake); }
-void esp_sleep_enable_timer_wakeup(uint64_t value) { wakeUs = value; record(Event::TimerWake); }
-void esp_sleep_enable_gpio_wakeup() {}
+void esp_sleep_enable_timer_wakeup(uint64_t value) { armed |= ByTimer; wakeUs = value; record(Event::TimerWake); }
+void esp_sleep_enable_gpio_wakeup() { armed |= ByGpio; }
 int esp_light_sleep_start()
 {
     CHECK_POWER(SleepingB, EnterB, None, Changed, 0);
@@ -781,6 +791,7 @@ int esp_light_sleep_start()
     check(radioRests, "The CPU stops while a radio works");
     check(!radioInUse || (restLevel == RadioRest::Hold && radioSupplied()), "A radio in use was stopped in Mode B");
     check(radioInUse || radioSupplied() == (restLevel == RadioRest::Hold), "Wrong supply of a radio without a use");
+    check((armed & ByTimer) && (radioInUse || !(armed & ByRadio)), "Wrong wake sources in Mode B");
     record(Event::LightSleep);
     if (!lightResult) now += wakeUs / 1000;
     if (onLightReturn) onLightReturn();
@@ -1943,6 +1954,27 @@ void radioKeptB()
     check(!count(Event::RadioWake), "A pin that does not exist was armed");
 }
 
+// What Mode B has armed is not left for a later sleep: a device that was switched off stays
+// off, and a radio that was disabled since wakes nobody.
+void wakeSourcesOver()
+{
+    begin(MODE_B);
+    radioInUse = true;
+    servicePower();
+    checkWake(MODE_B);
+    radioInUse = false;
+    trace.clear();
+    fw::power::initActivity(now, 0);
+    advance(1001);
+    checkWake(MODE_B);
+    check(count(Event::LightSleep) == 1, "No second sleep");
+#ifndef BUOY
+    trace.clear();
+    try { shutdownFromButton(); } catch (const DeepSleep &) {}
+    check(count(Event::DeepSleep) == 1 && !armed, "Something wakes a device that was switched off");
+#endif
+}
+
 // A supply that goes needs a radio that sleeps, and the pin of such a radio wakes nobody.
 void radioUnusedB()
 {
@@ -2354,6 +2386,7 @@ int main(int argc, char **argv)
         else if (test == "radio_kept_a") radioKeptA();
         else if (test == "radio_kept_b") radioKeptB();
         else if (test == "radio_unused_b") radioUnusedB();
+        else if (test == "wake_sources_over") wakeSourcesOver();
         else if (test == "rail_radio_kept") radioKeptRailFail();
         else if (test == "rails_per_mode") railsPerMode();
         else if (test == "radio_other_pin_a") otherPinA();

@@ -237,6 +237,11 @@ The sleep used the supplies of the T-Beam Supreme on the V1.2 as well. Mode B sw
 on. Now it is the other way round. On the Supreme Mode A now switches off a radio that
 is disabled. Both follow the schematics of LilyGO. They are not measured on a board.
 
+### A device that was switched off stays off
+
+After a sleep in Mode B the button that switches the device off left the timer of that sleep running, so the device
+started again by itself. Not measured on a board.
+
 ### A supply comes on only with the right voltage
 
 On the T-Beam V1.2, the Supreme and the BPF the program checks the voltage of each supply before it switches it on, at
