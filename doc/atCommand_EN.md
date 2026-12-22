@@ -188,7 +188,7 @@ The commands in one APRS message are checked together, so there the order does n
 | AT+RF_PREAMABLE? | `AT+RF_PREAMABLE?` | None | Get Preamble Length | `AT+RF_PREAMABLE?` | `8` |
 | AT+RF_PREAMABLE= | `AT+RF_PREAMABLE=<value>` | value: length | Set Preamble | `AT+RF_PREAMABLE=8` | `OK` |
 | AT+RF_LNA? | `AT+RF_LNA?` | None | Get LNA Gain | `AT+RF_LNA?` | `0` |
-| AT+RF_LNA= | `AT+RF_LNA=<value>` | value: gain | Set LNA Gain | `AT+RF_LNA=0` | `OK` |
+| AT+RF_LNA= | `AT+RF_LNA=<value>` | 0-6: 0 is automatic (SX127x) | Set LNA Gain | `AT+RF_LNA=0` | `OK` |
 | AT+RF_AX25? | `AT+RF_AX25?` | None | Get AX.25 mode | `AT+RF_AX25?` | `1` or `0` |
 | AT+RF_AX25= | `AT+RF_AX25=<0\|1>` | 0/1: disable/enable | Enable/disable AX.25 | `AT+RF_AX25=1` | `OK` |
 | AT+RF_SHAPING? | `AT+RF_SHAPING?` | None | Get Shaping | `AT+RF_SHAPING?` | `0` |
@@ -340,7 +340,7 @@ The commands in one APRS message are checked together, so there the order does n
 | Command | Syntax | Parameters | Description | Example | Response |
 |---------|--------|------------|-------------|---------|----------|
 | AT+DIGIFILTER? | `AT+DIGIFILTER?` | None | Get Filter | `AT+DIGIFILTER?` | `0` |
-| AT+DIGIFILTER= | `AT+DIGIFILTER=<value>` | value: type | Set Filter | `AT+DIGIFILTER=0` | `OK` |
+| AT+DIGIFILTER= | `AT+DIGIFILTER=<value>` | sum: 1 object, 2 item, 4 message, 8 weather, 16 telemetry, 32 query, 64 status, 128 position, 256 buoy, 512 Mic-E, 1024 third-party | Set Filter | `AT+DIGIFILTER=0` | `OK` |
 | AT+DIGI_BCN? | `AT+DIGI_BCN?` | None | Get Beacon | `AT+DIGI_BCN?` | `1` or `0` |
 | AT+DIGI_BCN= | `AT+DIGI_BCN=<0\|1>` | 0/1: disable/enable | Enable/disable Beacon | `AT+DIGI_BCN=1` | `OK` |
 | AT+DIGI_GPS? | `AT+DIGI_GPS?` | None | Get GPS | `AT+DIGI_GPS?` | `1` or `0` |
@@ -507,7 +507,7 @@ The commands in one APRS message are checked together, so there the order does n
 | AT+RX_DISPLAY? | `AT+RX_DISPLAY?` | None | Get RX Display | `AT+RX_DISPLAY?` | `1` or `0` |
 | AT+RX_DISPLAY= | `AT+RX_DISPLAY=<0\|1>` | 0/1: disable/enable | Enable/disable RX Display | `AT+RX_DISPLAY=1` | `OK` |
 | AT+DISPFILTER? | `AT+DISPFILTER?` | None | Get Display Filter | `AT+DISPFILTER?` | `0` |
-| AT+DISPFILTER= | `AT+DISPFILTER=<value>` | value: type | Set Filter | `AT+DISPFILTER=0` | `OK` |
+| AT+DISPFILTER= | `AT+DISPFILTER=<value>` | sum, as `AT+DIGIFILTER` | Set Filter | `AT+DISPFILTER=0` | `OK` |
 | AT+DISPRF? | `AT+DISPRF?` | None | Get RF Display | `AT+DISPRF?` | `1` or `0` |
 | AT+DISPRF= | `AT+DISPRF=<0\|1>` | 0/1: disable/enable | Enable/disable RF Display | `AT+DISPRF=1` | `OK` |
 | AT+DISPINET? | `AT+DISPINET?` | None | Get INET Display | `AT+DISPINET?` | `1` or `0` |
@@ -682,7 +682,7 @@ The reply holds whole lines only. Its first line is `ROWS:<sent>/<found>`: if th
 | AT+PWR_STANBY_DELAY? | `AT+PWR_STANBY_DELAY?` | None | Get Standby Delay | `AT+PWR_STANBY_DELAY?` | `0` (seconds) |
 | AT+PWR_STANBY_DELAY= | `AT+PWR_STANBY_DELAY=<value>` | value: seconds | Set Standby Delay | `AT+PWR_STANBY_DELAY=0` | `OK` |
 | AT+PWR_SLEEP_ACTIVATE? | `AT+PWR_SLEEP_ACTIVATE?` | None | Get Sleep Activate | `AT+PWR_SLEEP_ACTIVATE?` | `0` |
-| AT+PWR_SLEEP_ACTIVATE= | `AT+PWR_SLEEP_ACTIVATE=<value>` | value: activate | Set Sleep Activate | `AT+PWR_SLEEP_ACTIVATE=0` | `OK` |
+| AT+PWR_SLEEP_ACTIVATE= | `AT+PWR_SLEEP_ACTIVATE=<value>` | sum of what a sleep waits for: 1 tracker, 2 IGate, 4 digipeater, 8 weather, 16 telemetry, 128 WiFi | Set Sleep Activate | `AT+PWR_SLEEP_ACTIVATE=0` | `OK` |
 | AT+PWR_GPIO? | `AT+PWR_GPIO?` | None | Get Power GPIO | `AT+PWR_GPIO?` | `0` |
 | AT+PWR_GPIO= | `AT+PWR_GPIO=<value>` | value: GPIO | Set Power GPIO | `AT+PWR_GPIO=0` | `OK` |
 | AT+PWR_ACTIVE? | `AT+PWR_ACTIVE?` | None | Get Power Active | `AT+PWR_ACTIVE?` | `1` or `0` |
@@ -711,7 +711,7 @@ The reply holds whole lines only. Its first line is `ROWS:<sent>/<found>`: if th
 | AT+MQTT_PORT? | `AT+MQTT_PORT?` | None | Get Port | `AT+MQTT_PORT?` | `1883` |
 | AT+MQTT_PORT= | `AT+MQTT_PORT=<value>` | value: port | Set Port | `AT+MQTT_PORT=1883` | `OK` |
 | AT+MQTT_TOPIC_FLAG? | `AT+MQTT_TOPIC_FLAG?` | None | Get Topic Flag | `AT+MQTT_TOPIC_FLAG?` | `0` |
-| AT+MQTT_TOPIC_FLAG= | `AT+MQTT_TOPIC_FLAG=<value>` | value: flag | Set Topic Flag | `AT+MQTT_TOPIC_FLAG=0` | `OK` |
+| AT+MQTT_TOPIC_FLAG= | `AT+MQTT_TOPIC_FLAG=<value>` | sum: 1 packets, 2 weather | Set Topic Flag | `AT+MQTT_TOPIC_FLAG=0` | `OK` |
 | AT+MQTT_SUBSCRIBE_FLAG? | `AT+MQTT_SUBSCRIBE_FLAG?` | None | Get Subscribe Flag | `AT+MQTT_SUBSCRIBE_FLAG?` | `0` |
 | AT+MQTT_SUBSCRIBE_FLAG= | `AT+MQTT_SUBSCRIBE_FLAG=<value>` | value: flag | Set Subscribe Flag | `AT+MQTT_SUBSCRIBE_FLAG=0` | `OK` |
 

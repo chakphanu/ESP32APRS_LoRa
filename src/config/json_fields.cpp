@@ -726,6 +726,7 @@ bool fromJson(const JsonDocument &doc, Configuration &config, uint8_t *loweredDr
         log_w("Setting pwrSleep set to %d", factory::sleep); // The device would wake up at once, again and again.
         config.pwr_sleep_interval = factory::sleep;
     }
+    config.pwr_sleep_activate &= ACTIVATE_WAITS; // With another bit mode C would never sleep.
     config.message_commands = commandModeOf(doc);
     limitRadio(config.rf, doc["rfOffset"], doc["rfPA"], doc["rfMaxPwr"], doc["rfLNAExt"]);
 #ifdef RF2

@@ -185,7 +185,7 @@
 | AT+RF_PREAMABLE? | `AT+RF_PREAMABLE?` | ไม่มี | อ่าน Preamble Length | `AT+RF_PREAMABLE?` | `8` |
 | AT+RF_PREAMABLE= | `AT+RF_PREAMABLE=<ค่า>` | ค่า: ความยาว | ตั้ง Preamble | `AT+RF_PREAMABLE=8` | `OK` |
 | AT+RF_LNA? | `AT+RF_LNA?` | ไม่มี | อ่าน LNA Gain | `AT+RF_LNA?` | `0` |
-| AT+RF_LNA= | `AT+RF_LNA=<ค่า>` | ค่า: Gain | ตั้ง LNA Gain | `AT+RF_LNA=0` | `OK` |
+| AT+RF_LNA= | `AT+RF_LNA=<ค่า>` | 0-6: 0 คืออัตโนมัติ (SX127x) | ตั้ง LNA Gain | `AT+RF_LNA=0` | `OK` |
 | AT+RF_AX25? | `AT+RF_AX25?` | ไม่มี | อ่านโหมด AX.25 | `AT+RF_AX25?` | `1` หรือ `0` |
 | AT+RF_AX25= | `AT+RF_AX25=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด AX.25 | `AT+RF_AX25=1` | `OK` |
 | AT+RF_SHAPING? | `AT+RF_SHAPING?` | ไม่มี | อ่าน Shaping | `AT+RF_SHAPING?` | `0` |
@@ -337,7 +337,7 @@
 | คำสั่ง | ไวยากรณ์ | พารามิเตอร์ | คำอธิบาย | ตัวอย่าง | การตอบกลับ |
 |--------|----------|------------|----------|----------|-----------|
 | AT+DIGIFILTER? | `AT+DIGIFILTER?` | ไม่มี | อ่าน Filter | `AT+DIGIFILTER?` | `0` |
-| AT+DIGIFILTER= | `AT+DIGIFILTER=<ค่า>` | ค่า: ประเภท | ตั้ง Filter | `AT+DIGIFILTER=0` | `OK` |
+| AT+DIGIFILTER= | `AT+DIGIFILTER=<ค่า>` | ผลบวก: 1 object, 2 item, 4 message, 8 weather, 16 telemetry, 32 query, 64 status, 128 position, 256 buoy, 512 Mic-E, 1024 third-party | ตั้ง Filter | `AT+DIGIFILTER=0` | `OK` |
 | AT+DIGI_BCN? | `AT+DIGI_BCN?` | ไม่มี | อ่าน Beacon | `AT+DIGI_BCN?` | `1` หรือ `0` |
 | AT+DIGI_BCN= | `AT+DIGI_BCN=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด Beacon | `AT+DIGI_BCN=1` | `OK` |
 | AT+DIGI_GPS? | `AT+DIGI_GPS?` | ไม่มี | อ่าน GPS | `AT+DIGI_GPS?` | `1` หรือ `0` |
@@ -504,7 +504,7 @@
 | AT+RX_DISPLAY? | `AT+RX_DISPLAY?` | ไม่มี | อ่าน RX Display | `AT+RX_DISPLAY?` | `1` หรือ `0` |
 | AT+RX_DISPLAY= | `AT+RX_DISPLAY=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด RX Display | `AT+RX_DISPLAY=1` | `OK` |
 | AT+DISPFILTER? | `AT+DISPFILTER?` | ไม่มี | อ่าน Display Filter | `AT+DISPFILTER?` | `0` |
-| AT+DISPFILTER= | `AT+DISPFILTER=<ค่า>` | ค่า: ประเภท | ตั้ง Filter | `AT+DISPFILTER=0` | `OK` |
+| AT+DISPFILTER= | `AT+DISPFILTER=<ค่า>` | ผลบวกแบบเดียวกับ `AT+DIGIFILTER` | ตั้ง Filter | `AT+DISPFILTER=0` | `OK` |
 | AT+DISPRF? | `AT+DISPRF?` | ไม่มี | อ่าน RF Display | `AT+DISPRF?` | `1` หรือ `0` |
 | AT+DISPRF= | `AT+DISPRF=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด RF Display | `AT+DISPRF=1` | `OK` |
 | AT+DISPINET? | `AT+DISPINET?` | ไม่มี | อ่าน INET Display | `AT+DISPINET?` | `1` หรือ `0` |
@@ -679,7 +679,7 @@
 | AT+PWR_STANBY_DELAY? | `AT+PWR_STANBY_DELAY?` | ไม่มี | อ่าน Delay Standby | `AT+PWR_STANBY_DELAY?` | `0` (วินาที) |
 | AT+PWR_STANBY_DELAY= | `AT+PWR_STANBY_DELAY=<ค่า>` | ค่า: วินาที | ตั้ง Delay Standby | `AT+PWR_STANBY_DELAY=0` | `OK` |
 | AT+PWR_SLEEP_ACTIVATE? | `AT+PWR_SLEEP_ACTIVATE?` | ไม่มี | อ่าน Sleep Activate | `AT+PWR_SLEEP_ACTIVATE?` | `0` |
-| AT+PWR_SLEEP_ACTIVATE= | `AT+PWR_SLEEP_ACTIVATE=<ค่า>` | ค่า: activate | ตั้ง Sleep Activate | `AT+PWR_SLEEP_ACTIVATE=0` | `OK` |
+| AT+PWR_SLEEP_ACTIVATE= | `AT+PWR_SLEEP_ACTIVATE=<ค่า>` | ผลบวกของสิ่งที่ต้องรอก่อนหลับ: 1 tracker, 2 IGate, 4 digipeater, 8 weather, 16 telemetry, 128 WiFi | ตั้ง Sleep Activate | `AT+PWR_SLEEP_ACTIVATE=0` | `OK` |
 | AT+PWR_GPIO? | `AT+PWR_GPIO?` | ไม่มี | อ่าน Power GPIO | `AT+PWR_GPIO?` | `0` |
 | AT+PWR_GPIO= | `AT+PWR_GPIO=<ค่า>` | ค่า: GPIO | ตั้ง Power GPIO | `AT+PWR_GPIO=0` | `OK` |
 | AT+PWR_ACTIVE? | `AT+PWR_ACTIVE?` | ไม่มี | อ่าน Power Active | `AT+PWR_ACTIVE?` | `1` หรือ `0` |
@@ -708,7 +708,7 @@
 | AT+MQTT_PORT? | `AT+MQTT_PORT?` | ไม่มี | อ่าน Port | `AT+MQTT_PORT?` | `1883` |
 | AT+MQTT_PORT= | `AT+MQTT_PORT=<ค่า>` | ค่า: port | ตั้ง Port | `AT+MQTT_PORT=1883` | `OK` |
 | AT+MQTT_TOPIC_FLAG? | `AT+MQTT_TOPIC_FLAG?` | ไม่มี | อ่าน Topic Flag | `AT+MQTT_TOPIC_FLAG?` | `0` |
-| AT+MQTT_TOPIC_FLAG= | `AT+MQTT_TOPIC_FLAG=<ค่า>` | ค่า: flag | ตั้ง Topic Flag | `AT+MQTT_TOPIC_FLAG=0` | `OK` |
+| AT+MQTT_TOPIC_FLAG= | `AT+MQTT_TOPIC_FLAG=<ค่า>` | ผลบวก: 1 packet, 2 weather | ตั้ง Topic Flag | `AT+MQTT_TOPIC_FLAG=0` | `OK` |
 | AT+MQTT_SUBSCRIBE_FLAG? | `AT+MQTT_SUBSCRIBE_FLAG?` | ไม่มี | อ่าน Subscribe Flag | `AT+MQTT_SUBSCRIBE_FLAG?` | `0` |
 | AT+MQTT_SUBSCRIBE_FLAG= | `AT+MQTT_SUBSCRIBE_FLAG=<ค่า>` | ค่า: flag | ตั้ง Subscribe Flag | `AT+MQTT_SUBSCRIBE_FLAG=0` | `OK` |
 

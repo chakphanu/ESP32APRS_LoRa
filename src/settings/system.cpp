@@ -49,8 +49,7 @@ void narrowPower(unsigned index, const void *draft, Limits &limits)
         limits.min = 1;
 }
 
-// What mode C waits for before it sleeps. The other two bits of the byte, for queries
-// and the status, are never cleared by anything, so the device would not sleep at all.
+// What mode C waits for before it sleeps: ACTIVATE_WAITS.
 constexpr Field waitFields[] = {
     {"wait_tracker", nullptr, Kind::Flag, 0, 1, Whole, Store::Bool, 0, 1},
     {"wait_igate", nullptr, Kind::Flag, 0, 1, Whole, Store::Bool, 1, 1},
@@ -62,6 +61,8 @@ constexpr Field waitFields[] = {
 constexpr uint8_t waitBits[] = {ACTIVATE_TRACKER, ACTIVATE_IGATE, ACTIVATE_DIGI, ACTIVATE_WX, ACTIVATE_TELEMETRY, ACTIVATE_WIFI};
 constexpr unsigned waitCount = sizeof(waitBits);
 static_assert(waitCount == sizeof(waitFields) / sizeof(waitFields[0]));
+constexpr uint8_t bitsOf(unsigned n) { return n ? waitBits[n - 1] | bitsOf(n - 1) : 0; }
+static_assert(bitsOf(waitCount) == ACTIVATE_WAITS, "AT takes the bits that the page has");
 
 void readWaits(const void *live, void *draft, unsigned)
 {

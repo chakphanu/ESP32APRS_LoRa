@@ -171,6 +171,9 @@ static void testMadeSafe()
     assert(config.igate_interval == 11 && config.trk_mininterval == 2 && config.pwr_sleep_interval == 1);
     load("{\"pwrSleep\":0}");
     assert(config.pwr_sleep_interval == factory.pwr_sleep_interval);
+    // Nothing ever clears the bits 32 and 64, so mode C would not sleep.
+    load("{\"pwrSleepAct\":255}");
+    assert(config.pwr_sleep_activate == 159);
 
     // A load leaves the pins that the web pages take.
     for (int pin = -1; pin < 49; ++pin)

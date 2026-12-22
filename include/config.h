@@ -29,6 +29,8 @@
 #define ACTIVATE_QUERY (1 << 5)		// packet is a query
 #define ACTIVATE_STATUS (1 << 6)	// packet is status
 #define ACTIVATE_WIFI (1 << 7)		// packet is wifi
+// What clears its bit when it is done. A sleep would wait for a query or a status for ever.
+#define ACTIVATE_WAITS (ACTIVATE_TRACKER | ACTIVATE_IGATE | ACTIVATE_DIGI | ACTIVATE_WX | ACTIVATE_TELEMETRY | ACTIVATE_WIFI)
 
 
 // #include <FS.h>
@@ -516,10 +518,11 @@ typedef struct Config_Struct
 	#endif
 
 	// MQTT Config
-#ifdef MQTT	
 // The bits of mqtt_topic_flag that something reads.
 #define MQTT_TOPIC_TNC (1 << 0)
 #define MQTT_TOPIC_WX (1 << 1)
+#define MQTT_TOPIC_ALL (MQTT_TOPIC_TNC | MQTT_TOPIC_WX)
+#ifdef MQTT	
 	bool en_mqtt;
 	char mqtt_host[63];
 	char mqtt_topic[63];

@@ -316,6 +316,14 @@ with a time. Now it is right to the second. `AT+TIME=` had the same error.
 `AT+TIME=` took every text and set the clock to it. Now it needs an existing date from 2024 to 2099 and an existing time,
 else it answers `ERR` and the clock stays as it is.
 
+### Mode C sleeps also after an old AT command
+
+`AT+PWR_SLEEP_ACTIVATE=255` made the device wait for two things that never happen, so mode C never slept.
+Now the command refuses such a number, and a settings file that has one is put right at the start.
+`AT+RF2INETFILTER`, `AT+INET2RFFILTER`, `AT+DIGIFILTER`, `AT+DISPFILTER`, `AT+MQTT_TOPIC_FLAG`,
+`AT+WIFI_AP_CH`, `AT+RF_LNA` and `AT+PPP_MODEL` also take only numbers that mean something. For every packet toward the
+Internet send 32768 or 34815, no longer 65535.
+
 ### AT+WIFI? names the right mode
 
 It used to answer `Mode:STA` for the own network of the device and `Mode:AP` for a client.

@@ -23,6 +23,8 @@ constexpr uint16_t bits[] = {FILTER_MESSAGE, FILTER_POSITION, FILTER_OBJECT, FIL
                              FILTER_ENABLE_ALL};
 constexpr unsigned count = sizeof(fields) / sizeof(fields[0]), all = count - 1;
 static_assert(count == sizeof(bits) / sizeof(bits[0]));
+constexpr uint16_t bitsOf(unsigned n) { return n ? bits[n - 1] | bitsOf(n - 1) : 0; }
+static_assert(bitsOf(all) == FILTER_KINDS, "AT takes the bits that the page has");
 
 template <unsigned N> void read(const void *live, void *draft, unsigned)
 {

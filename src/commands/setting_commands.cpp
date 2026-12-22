@@ -1,5 +1,6 @@
 #include "setting_commands.h"
 
+#include "aprs/packet_type.h"
 #include "config/groups.h"
 #include "settings/groups.h"
 #include "settings/pins.h"
@@ -15,7 +16,7 @@ namespace {
 
 using settings::Store;
 
-enum class Is : uint8_t { Plain, Secret, Pin, WifiMode };
+enum class Is : uint8_t { Plain, Secret, Pin, WifiMode, WifiChannel, Lna, Modem, Filter, UplinkFilter, Waits, Topics };
 
 struct Setting
 {
@@ -31,11 +32,16 @@ template <typename T> constexpr Setting setting(const char *name, size_t offset,
     return {name, settings::StoreOf<T>::value, static_cast<uint16_t>(offset), sizeof(T), is, digits};
 }
 
+template <typename T> constexpr Setting radioSetting(const char *name, size_t offset, uint8_t digits = 6, Is is = Is::Plain)
+{
+    return setting<T>(name, offset, is, digits);
+}
+
 #define ROW(name, member, is) setting<decltype(Configuration::member)>(name, offsetof(Configuration, member), is)
 #define SETTING(name, member) ROW(name, member, Is::Plain)
 #define SECRET(name, member) ROW(name, member, Is::Secret)
 #define PIN(name, member) ROW(name, member, Is::Pin)
-#define RADIO(name, member, ...) setting<decltype(RadioConfig::member)>(name, offsetof(RadioConfig, member), Is::Plain, ##__VA_ARGS__)
+#define RADIO(name, member, ...) radioSetting<decltype(RadioConfig::member)>(name, offsetof(RadioConfig, member), ##__VA_ARGS__)
 #define RADIO_PIN(name, member) setting<decltype(RadioConfig::member)>(name, offsetof(RadioConfig, member), Is::Pin)
 
 // After "RF_", and "RF1_" for the second radio. PREAMABLE is the spelling on the wire.
@@ -52,7 +58,7 @@ constexpr Setting radio[] = {
     RADIO("SYNC", sync),
     RADIO("POWER", power),
     RADIO("PREAMABLE", preamble),
-    RADIO("LNA", lna),
+    RADIO("LNA", lna, 0, Is::Lna),
     RADIO("AX25", ax25),
     RADIO("SHAPING", shaping),
     RADIO("ENCODING", encoding),
@@ -94,7 +100,7 @@ constexpr Setting others[] = {
     SETTING("WIFI4EN", wifi_sta[4].enable),
     SETTING("WIFI4SSID", wifi_sta[4].wifi_ssid),
     SECRET("WIFI4PASS", wifi_sta[4].wifi_pass),
-    SETTING("WIFI_AP_CH", wifi_ap_ch),
+    ROW("WIFI_AP_CH", wifi_ap_ch, Is::WifiChannel),
     SETTING("WIFI_AP_SSID", wifi_ap_ssid),
     SECRET("WIFI_AP_PASS", wifi_ap_pass),
 #ifdef BLUETOOTH
@@ -115,8 +121,8 @@ constexpr Setting others[] = {
     SETTING("INET2RF", inet2rf),
     SETTING("IGATE_LOC2RF", igate_loc2rf),
     SETTING("IGATE_LOC2INET", igate_loc2inet),
-    SETTING("RF2INETFILTER", rf2inetFilter),
-    SETTING("INET2RFFILTER", inet2rfFilter),
+    ROW("RF2INETFILTER", rf2inetFilter, Is::UplinkFilter),
+    ROW("INET2RFFILTER", inet2rfFilter, Is::Filter),
     SETTING("IGATE_SSID", igate_ssid),
     SETTING("APRS_PORT", aprs_port),
     SETTING("IGATE_MYCALL", igate_mycall),
@@ -145,7 +151,7 @@ constexpr Setting others[] = {
     SETTING("DIGI_MYCALL", digi_mycall),
     SETTING("DIGI_PATH", digi_path),
     SETTING("DIGI_DELAY", digi_delay),
-    SETTING("DIGIFILTER", digiFilter),
+    ROW("DIGIFILTER", digiFilter, Is::Filter),
     SETTING("DIGI_BCN", digi_bcn),
     SETTING("DIGI_GPS", digi_gps),
     SETTING("DIGI_LAT", digi_lat),
@@ -220,7 +226,7 @@ constexpr Setting others[] = {
     SETTING("H_UP", h_up),
     SETTING("TX_DISPLAY", tx_display),
     SETTING("RX_DISPLAY", rx_display),
-    SETTING("DISPFILTER", dispFilter),
+    ROW("DISPFILTER", dispFilter, Is::Filter),
     SETTING("DISPRF", dispRF),
     SETTING("DISPINET", dispINET),
     SETTING("TX_TIMESLOT", tx_timeslot),
@@ -280,7 +286,7 @@ constexpr Setting others[] = {
     SETTING("PWR_MODE", pwr_mode),
     SETTING("PWR_SLEEP_INTERVAL", pwr_sleep_interval),
     SETTING("PWR_STANBY_DELAY", pwr_stanby_delay),
-    SETTING("PWR_SLEEP_ACTIVATE", pwr_sleep_activate),
+    ROW("PWR_SLEEP_ACTIVATE", pwr_sleep_activate, Is::Waits),
     PIN("PWR_GPIO", pwr_gpio),
     SETTING("PWR_ACTIVE", pwr_active),
     SETTING("DISP_FLIP", disp_flip),
@@ -304,7 +310,7 @@ constexpr Setting others[] = {
     PIN("PPP_PWR_GPIO", ppp_pwr_gpio),
     SETTING("PPP_PWR_ACTIVE", ppp_pwr_active),
     SETTING("PPP_SERIAL", ppp_serial),
-    SETTING("PPP_MODEL", ppp_model),
+    ROW("PPP_MODEL", ppp_model, Is::Modem),
     SETTING("PPP_FLOW_CTRL", ppp_flow_ctrl),
     SETTING("PPP_GNSS", ppp_gnss),
     SETTING("PPP_NAPT", ppp_napt),
@@ -317,7 +323,7 @@ constexpr Setting others[] = {
     SETTING("MQTT_USER", mqtt_user),
     SECRET("MQTT_PASS", mqtt_pass),
     SETTING("MQTT_PORT", mqtt_port),
-    SETTING("MQTT_TOPIC_FLAG", mqtt_topic_flag),
+    ROW("MQTT_TOPIC_FLAG", mqtt_topic_flag, Is::Topics),
     SETTING("MQTT_SUBSCRIBE_FLAG", mqtt_subscribe_flag),
 #endif
     SETTING("TRK_MICE_TYPE", trk_mice_type),
@@ -450,12 +456,27 @@ bool write(const Setting &setting, char *at, const char *value)
 // What no page checks, because the page does not have the setting or shows only a part of it.
 bool possible(const Setting &setting, const char *at)
 {
-    if (setting.is == Is::Pin)
+    const uint8_t byte = *reinterpret_cast<const uint8_t *>(at);
+    const auto onlyBits = [&](unsigned known) { return !(*reinterpret_cast<const uint16_t *>(at) & ~known); };
+    switch (setting.is)
+    {
+    case Is::Plain:
+    case Is::Secret: return true;
+    case Is::Pin:
     {
         const int pin = *reinterpret_cast<const int8_t *>(at);
         return pin == -1 || (pin >= 0 && settings::usablePin(pin));
     }
-    return setting.is != Is::WifiMode || *reinterpret_cast<const uint8_t *>(at) <= WIFI_AP_STA_FIX;
+    case Is::WifiMode: return byte <= WIFI_AP_STA_FIX;
+    case Is::WifiChannel: return byte >= 1 && byte <= 13;
+    case Is::Lna: return byte <= 6; // SX127x: 0 is automatic, 1 the highest gain
+    case Is::Modem: return byte <= 6; // ppp_modem_model_t, up to the SIM800
+    case Is::Filter: return onlyBits(FILTER_KINDS);
+    case Is::UplinkFilter: return onlyBits(FILTER_KINDS | FILTER_ENABLE_ALL);
+    case Is::Waits: return !(byte & ~ACTIVATE_WAITS);
+    case Is::Topics: return onlyBits(MQTT_TOPIC_ALL);
+    }
+    return false;
 }
 
 // The rules of the web pages for the values together. A change of the chip or the mode of

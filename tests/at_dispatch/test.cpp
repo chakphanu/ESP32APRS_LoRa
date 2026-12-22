@@ -471,7 +471,21 @@ static void testValues()
         assert(ask("RF_FREQ_OFFSET=+125", source) == "OK" && config.rf.freq_offset == 125);
         assert(ask("I2C_RST_PIN=-1", source) == "OK" && config.i2c_rst_pin == -1);
         assert(ask("WIFI_MODE=3", source) == "OK" && config.wifi_mode == 3);
-        assert(ask("PWR_SLEEP_ACTIVATE=255", source) == "OK" && config.pwr_sleep_activate == 255);
+        // Bits that nothing uses. A sleep would wait for a query or a status for ever.
+        for (const char *command : {"PWR_SLEEP_ACTIVATE=255", "PWR_SLEEP_ACTIVATE=32", "PWR_SLEEP_ACTIVATE=64", "RF2INETFILTER=2048", "RF2INETFILTER=65535", "INET2RFFILTER=32768",
+                                    "INET2RFFILTER=2048", "DIGIFILTER=32768", "DISPFILTER=4096", "WIFI_AP_CH=0", "WIFI_AP_CH=14", "RF_LNA=7"})
+            refuse(command, source);
+        assert(ask("PWR_SLEEP_ACTIVATE=159", source) == "OK" && config.pwr_sleep_activate == 159 && ask("PWR_SLEEP_ACTIVATE=0", source) == "OK");
+        assert(ask("RF2INETFILTER=34815", source) == "OK" && config.rf2inetFilter == 34815 && ask("DIGIFILTER=2047", source) == "OK" && ask("DISPFILTER=0", source) == "OK");
+        assert(ask("WIFI_AP_CH=1", source) == "OK" && ask("WIFI_AP_CH=13", source) == "OK" && ask("RF_LNA=0", source) == "OK" && ask("RF_LNA=6", source) == "OK");
+#ifdef MQTT
+        refuse("MQTT_TOPIC_FLAG=4", source);
+        assert(ask("MQTT_TOPIC_FLAG=3", source) == "OK" && config.mqtt_topic_flag == 3);
+#endif
+#ifdef PPPOS
+        refuse("PPP_MODEL=7", source);
+        assert(ask("PPP_MODEL=6", source) == "OK");
+#endif
         config = start;
     }
     for (const AtSource source : {AtSource::Serial, AtSource::Bluetooth, AtSource::Mqtt})

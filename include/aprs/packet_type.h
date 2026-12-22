@@ -15,6 +15,7 @@
 #define FILTER_BUOY (1 << 8)		// packet is buoy
 #define FILTER_MICE (1 << 9)		// packet is MIC-E
 #define FILTER_THIRDPARTY (1 << 10) // packet is 3rd-party packet from INET2RF
+#define FILTER_KINDS 0x7ff			// every kind above
 #define FILTER_ENABLE_ALL (1 << 15)			// Packet is enable all packet
 
 // Classify the APRS information field using the firmware FILTER_* flags.
