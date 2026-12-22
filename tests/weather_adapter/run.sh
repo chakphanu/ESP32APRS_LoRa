@@ -12,7 +12,7 @@ for profile in internal psram_dual; do
     "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -Os $flags \
         -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 -Imock -I../../include -I../../src/weather -I../../src/aprs \
         -Wl,--wrap=time,--wrap=calloc test.cpp ../../src/weather/*.cpp \
-        ../../src/aprs/weather_report.cpp ../../src/aprs/path.cpp ../../src/aprs/line.cpp -o "$tmp/test"
+        ../../src/aprs/weather_report.cpp ../../src/aprs/path.cpp ../../src/aprs/line.cpp ../../src/aprs/position_text.cpp -o "$tmp/test"
     "$tmp/test"
     echo "Weather adapter $profile passed"
 done

@@ -1,6 +1,7 @@
 #include "aprs/task.h"
 #include "main.h"
 #include "aprs/beacon.h"
+#include "aprs/station.h"
 #include "aprs/telemetry.h"
 #include "board/power_state.h"
 #include "board/boot_pin.h"
@@ -126,6 +127,28 @@ bool publishWeatherAverage()
     return true;
 }
 #endif
+
+// Format and queue one position report. The line lives on the stack of these
+// leaf calls, not in the frame of the task.
+__attribute__((noinline)) void queueTrackerReport(size_t (*format)(const fw::position::PositionData &, std::string_view, char *, size_t),
+                                                  const fw::position::PositionData &fix, std::string_view extra)
+{
+    char line[sizeof(txQueueType::Info)];
+    const size_t length = format(fix, extra, line, sizeof(line));
+    log_d("TRACKER RAW: %s\n", line);
+    if (length)
+        pkgTxPush(line, length, 0, fw::aprs::trackerChannels());
+}
+
+__attribute__((noinline)) void queueStationReport(size_t (*format)(const StationPosition &, std::string_view, char *, size_t),
+                                                  const StationPosition &position, std::string_view telemetry, uint8_t channels)
+{
+    char line[sizeof(txQueueType::Info)];
+    const size_t length = format(position, telemetry, line, sizeof(line));
+    log_d("%s_POSITION: %s", format == igateReport ? "IGATE" : "DIGI", line);
+    if (length)
+        pkgTxPush(line, length, 0, channels);
+}
 
 } // namespace
 
@@ -407,8 +430,8 @@ void taskAPRS(void *pvParameters)
             if (EVENT_TX_POSITION > 0 && position.get())
             {
                 const auto &fix = *position.get();
-                String rawData;
-                String cmn = "";
+                char extraText[fw::aprs::telemetryBase91Capacity + sizeof(" ?RSSI ?SNR ?FREQ")];
+                fw::aprs::LineWriter extra(extraText, sizeof(extraText));
                 Sleep_Activate &= ~ACTIVATE_TRACKER;
                 fw::power::noteStandbyActivity(5000);
                 if (config.trk_tlm_interval > 0)
@@ -429,7 +452,7 @@ void taskAPRS(void *pvParameters)
 
                             if (++TLM_SEQ > 8279)
                                 TLM_SEQ = 0;
-                            fw::aprs::appendPositionTelemetry(cmn, TLM_SEQ, plan);
+                            fw::aprs::appendPositionTelemetry(extra, TLM_SEQ, plan);
                         }
                     }
                 }
@@ -438,21 +461,21 @@ void taskAPRS(void *pvParameters)
                 {
                     if (config.trk_rssi)
                     {
-                        cmn += " ?RSSI";
+                        extra.append(" ?RSSI");
                     }
                     if (config.trk_snr)
                     {
-                        cmn += " ?SNR";
+                        extra.append(" ?SNR");
                     }
                     if (config.trk_freqerr)
                     {
-                        cmn += " ?FREQ";
+                        extra.append(" ?FREQ");
                     }
                 }
 
                 if (trackerGps) // TRACKER by GPS
                 {
-                    rawData = trk_gps_postion(fix, cmn);
+                    queueTrackerReport(trackerReport, fix, extraText);
 #ifdef LOG_FILE
                     if (config.log & LOG_TRACKER)
                     {
@@ -462,7 +485,7 @@ void taskAPRS(void *pvParameters)
                 }
                 else // TRACKER by FIX position
                 {
-                    rawData = trk_fix_position(fix, cmn);
+                    queueTrackerReport(fixedTrackerReport, fix, extraText);
 #ifdef LOG_FILE
                     if (config.log & LOG_TRACKER)
                     {
@@ -471,7 +494,6 @@ void taskAPRS(void *pvParameters)
 #endif
                 }
 
-                log_d("TRACKER RAW: %s\n", rawData.c_str());
                 log_d("TRACKER EVENT_TX_POSITION=%d\t INTERVAL=%d\n", EVENT_TX_POSITION, tx_interval);
                 tx_counter = 0;
                 EVENT_TX_POSITION = 0;
@@ -499,23 +521,8 @@ void taskAPRS(void *pvParameters)
                     else
                         sprintf(name, "%s", config.trk_mycall);
                 }
-#endif
-                uint8_t SendMode = 0;
-                if (config.trk_loc2rf)
-                    SendMode |= RF_CHANNEL;
-                if (config.trk_loc2inet)
-                    SendMode |= INET_CHANNEL;
-#ifdef RF2
-                if (config.trk_loc2rf2)
-                    SendMode |= RF2_CHANNEL;
-#endif
-                pkgTxPush(rawData.c_str(), rawData.length(), 0, SendMode);
-
-#if defined OLED || defined ST7735_160x80
                 pushTxDisp(TXCH_RF, name, sts);
 #endif
-                rawData.clear();
-                cmn.clear();
             }
         }
 
@@ -613,16 +620,17 @@ void taskAPRS(void *pvParameters)
             {
                 if (millis() > iGatetickInterval)
                 {
-
-                    String rawData = "";
+                    StationPosition position{};
+                    bool positioned = false;
                     if (config.igate_gps)
                     { // IGATE Send GPS position
-                        // Busy leaves rawData empty, so the beacon retries on
+                        // Busy leaves no position, so the beacon retries on
                         // the next pass like a missing fix.
                         fw::position::PositionData fix;
                         if (fw::aprs::readGnss(fix) && fix.valid)
                         {
-                            rawData = igate_position(fix.latitude, fix.longitude, fix.altitudeM(), "");
+                            position = {fix.latitude, fix.longitude, fix.altitudeM()};
+                            positioned = true;
 #ifdef LOG_FILE
                             if (config.log & LOG_IGATE)
                             {
@@ -633,7 +641,8 @@ void taskAPRS(void *pvParameters)
                     }
                     else
                     { // IGATE Send fix position
-                        rawData = igate_position(config.igate_lat, config.igate_lon, config.igate_alt, "");
+                        position = {config.igate_lat, config.igate_lon, config.igate_alt};
+                        positioned = true;
 #ifdef LOG_FILE
                         if (config.log & LOG_IGATE)
                         {
@@ -641,8 +650,10 @@ void taskAPRS(void *pvParameters)
                         }
 #endif
                     }
-                    if (rawData != "")
+                    if (positioned)
                     {
+                        char telemetryText[fw::aprs::telemetryBase91Capacity];
+                        fw::aprs::LineWriter telemetry(telemetryText, sizeof(telemetryText));
                         iGatetickInterval = millis() + (config.igate_interval * 1000);
                         Sleep_Activate &= ~ACTIVATE_IGATE;
                         fw::power::noteStandbyActivity(5000);
@@ -664,32 +675,16 @@ void taskAPRS(void *pvParameters)
 
                                     if (++IGATE_TLM_SEQ > 8279)
                                         IGATE_TLM_SEQ = 0;
-                                    fw::aprs::appendPositionTelemetry(rawData, IGATE_TLM_SEQ, plan);
+                                    fw::aprs::appendPositionTelemetry(telemetry, IGATE_TLM_SEQ, plan);
                                 }
                             }
                         }
-                        if (strlen(config.igate_comment) > 0)
-                        {
-                            rawData += String(config.igate_comment);
-                        }
-
-                        log_d("IGATE_POSITION: %s", rawData.c_str());
-
                         if (config.igate_gps)
                             sprintf(sts, "POSITION GPS\nINTERVAL %ds", tx_interval);
                         else
                             sprintf(sts, "POSITION FIX\nINTERVAL %ds", tx_interval);
 
-                        uint8_t SendMode = 0;
-                        if (config.igate_loc2rf)
-                            SendMode |= RF_CHANNEL;
-                        if (config.igate_loc2inet)
-                            SendMode |= INET_CHANNEL;
-#ifdef RF2
-                        if (config.igate_loc2rf2)
-                            SendMode |= RF2_CHANNEL;
-#endif
-                        pkgTxPush(rawData.c_str(), rawData.length(), 0, SendMode);
+                        queueStationReport(igateReport, position, telemetryText, fw::aprs::igateChannels());
 #if defined OLED || defined ST7735_160x80
                         pushTxDisp(TXCH_RF, "TX IGATE", sts);
 #endif
@@ -741,12 +736,14 @@ void taskAPRS(void *pvParameters)
                 if (millis() > DiGiInterval && (!config.digi_gps || fw::aprs::readGnss(fix)))
                 {
                     DiGiInterval = millis() + (config.digi_interval * 1000);
-                    String rawData;
+                    StationPosition position{};
+                    bool positioned = false;
                     if (config.digi_gps)
                     { // DIGI Send GPS position
                         if (fix.valid)
                         {
-                            rawData = digi_position(fix.latitude, fix.longitude, fix.altitudeM(), "");
+                            position = {fix.latitude, fix.longitude, fix.altitudeM()};
+                            positioned = true;
 #ifdef LOG_FILE
                             if (config.log & LOG_DIGI)
                             {
@@ -757,7 +754,8 @@ void taskAPRS(void *pvParameters)
                     }
                     else
                     { // DIGI Send fix position
-                        rawData = digi_position(config.digi_lat, config.digi_lon, config.digi_alt, "");
+                        position = {config.digi_lat, config.digi_lon, config.digi_alt};
+                        positioned = true;
 #ifdef LOG_FILE
                         if (config.log & LOG_DIGI)
                         {
@@ -765,8 +763,10 @@ void taskAPRS(void *pvParameters)
                         }
 #endif
                     }
-                    if (rawData != "")
+                    if (positioned)
                     {
+                        char telemetryText[fw::aprs::telemetryBase91Capacity];
+                        fw::aprs::LineWriter telemetry(telemetryText, sizeof(telemetryText));
                         Sleep_Activate &= ~ACTIVATE_DIGI;
                         fw::power::noteStandbyActivity(5000);
                         if (config.digi_tlm_interval > 0)
@@ -787,37 +787,20 @@ void taskAPRS(void *pvParameters)
 
                                     if (++DIGI_TLM_SEQ > 8279)
                                         DIGI_TLM_SEQ = 0;
-                                    fw::aprs::appendPositionTelemetry(rawData, DIGI_TLM_SEQ, plan);
+                                    fw::aprs::appendPositionTelemetry(telemetry, DIGI_TLM_SEQ, plan);
                                 }
                             }
                         }
-                        if (strlen(config.digi_comment) > 0)
-                        {
-                            rawData += String(config.digi_comment);
-                        }
-
-                        log_d("DIGI_POSITION: %s", rawData.c_str());
-
                         if (config.digi_gps)
                             sprintf(sts, "POSITION GPS\nINTERVAL %ds", tx_interval);
                         else
                             sprintf(sts, "POSITION FIX\nINTERVAL %ds", tx_interval);
 
-                        uint8_t SendMode = 0;
-                        if (config.digi_loc2rf)
-                            SendMode |= RF_CHANNEL;
-                        if (config.digi_loc2inet)
-                            SendMode |= INET_CHANNEL;
-#ifdef RF2
-                        if (config.digi_loc2rf2)
-                            SendMode |= RF2_CHANNEL;
-#endif
-                        pkgTxPush(rawData.c_str(), rawData.length(), 0, SendMode);
+                        queueStationReport(digiReport, position, telemetryText, fw::aprs::digiChannels());
 #if defined OLED || defined ST7735_160x80
                         pushTxDisp(TXCH_RF, "TX DIGI POS", sts);
 #endif
                     }
-                    rawData.clear();
                 }
             }
 

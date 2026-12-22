@@ -212,23 +212,26 @@ static void tick()
 // These blocks run only after a role has a position report to send.
 static String tickTracker()
 {
-    String cmn;
+    char text[fw::aprs::telemetryBase91Capacity];
+    fw::aprs::LineWriter extra(text, sizeof(text));
 #include "trk_tick.inc"
-    return cmn;
+    return text;
 }
 
 static String tickIGate()
 {
-    String rawData = "POS";
+    char text[fw::aprs::telemetryBase91Capacity];
+    fw::aprs::LineWriter telemetry(text, sizeof(text));
 #include "igate_tick.inc"
-    return rawData;
+    return std::string("POS") + text;
 }
 
 static String tickDigi()
 {
-    String rawData = "POS";
+    char text[fw::aprs::telemetryBase91Capacity];
+    fw::aprs::LineWriter telemetry(text, sizeof(text));
 #include "digi_tick.inc"
-    return rawData;
+    return std::string("POS") + text;
 }
 
 static void reset(uint8_t mask, unsigned occupied = 0)
@@ -1750,13 +1753,9 @@ static void testRolePairs(const RoleFixture &role)
     CHECK(txIdle());
     finishCase();
 
-    caseName = std::string(role.name) + " append failure and next report";
+    caseName = std::string(role.name) + " next report after a missing value";
     resetRoles();
-    role.sequence = 7;
-    role.intervalCount = 2;
-    String::failConcat = true;
-    expectRoleTick(role, "", 8, 0);
-    String::failConcat = false;
+    role.sequence = 8;
     role.intervalCount = 2;
     role.sensors[1] = 0;
     expectRoleTick(role, "|!*!!|", 9, 0);

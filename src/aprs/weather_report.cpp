@@ -1,10 +1,10 @@
 #include "reports.h"
+#include "position_text.h"
 #include "weather.h"
 #include "weather/report.h"
 #include "config.h"
 #include "config_persistence.h"
 #include "aprs/line.h"
-#include "aprs/position.h"
 #include "aprs/path.h"
 #include "aprs/tx.h"
 #include "main.h"
@@ -136,14 +136,6 @@ bool fw::aprs::selectWeatherPosition(fw::wx::ReportFrame &frame)
 size_t fw::aprs::formatWeatherReport(fw::wx::ReportFrame &frame)
 {
     const auto &plan = frame.plan;
-    const double lat = frame.station.latitude;
-    const double lon = frame.station.longitude;
-    int lat_dd, lat_mm, lat_ss, lon_dd, lon_mm, lon_ss;
-    const char lat_ns = lat < 0 ? 'S' : 'N';
-    const char lon_ew = lon < 0 ? 'W' : 'E';
-    DD_DDDDDtoDDMMSS(lat, &lat_dd, &lat_mm, &lat_ss);
-    DD_DDDDDtoDDMMSS(lon, &lon_dd, &lon_mm, &lon_ss);
-
     LineWriter text(frame.text, sizeof(frame.text));
     // The plan holds its own copy of a user path.
     const bool userPath = plan.path >= 13 && plan.path <= 16;
@@ -151,18 +143,17 @@ size_t fw::aprs::formatWeatherReport(fw::wx::ReportFrame &frame)
 
     if (plan.objectReport || plan.timestamp)
     {
-        const String stamp = getTimeStamp();
+        const Timestamp stamp(time(nullptr));
         if (plan.objectReport)
-            text.format(";%s*%s", plan.object, stamp.c_str());
+            appendObject(text, plan.object, stamp);
         else
-            text.format("@%s", stamp.c_str());
+            text.append('@').append(stamp.text);
     }
     else
     {
-        text.append("!");
+        text.append('!');
     }
-    text.format("%02d%02d.%02d%c/%03d%02d.%02d%c_", lat_dd, lat_mm, lat_ss, lat_ns,
-                lon_dd, lon_mm, lon_ss, lon_ew);
+    appendCoordinates(text, frame.station.latitude, frame.station.longitude, {'/', '_'});
 
     // The payload is written in place after the header.
     const size_t length = text.ok() ? fw::wx::renderAprs(frame, text.tail(), text.space()) : 0;

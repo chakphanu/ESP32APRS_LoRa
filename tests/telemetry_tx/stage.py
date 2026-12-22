@@ -20,8 +20,8 @@ assert tick.count("sendTelemetry_0_data()") == 1
 # Compile the original telemetry blocks with their complete interval guards.
 for role, indent, following in (
     ("trk", 16, "if (config.trk_loc2rf)"),
-    ("igate", 24, "if (strlen(config.igate_comment)"),
-    ("digi", 24, "if (strlen(config.digi_comment)"),
+    ("igate", 24, "if (config.igate_gps)"),
+    ("digi", 24, "if (config.digi_gps)"),
 ):
     start = " " * indent + f"if (config.{role}_tlm_interval > 0)\n"
     end = "\n" + " " * indent + following

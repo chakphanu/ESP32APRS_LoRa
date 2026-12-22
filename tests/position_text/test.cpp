@@ -1,0 +1,68 @@
+// Known answers for the parts of a position report, from APRS101 1.0.1.
+#include "position_text.h"
+
+#include <cassert>
+#include <cstdio>
+#include <cstring>
+#include <string>
+
+using namespace fw::aprs;
+
+template <typename Append>
+static std::string text(Append append, size_t capacity = 80)
+{
+    char out[80];
+    LineWriter line(out, capacity);
+    append(line);
+    return out;
+}
+
+static std::string coordinates(double lat, double lon, const char *extension = "")
+{
+    return text([&](LineWriter &line) { appendCoordinates(line, lat, lon, {'/', '-'}, extension); });
+}
+
+static std::string compressed(double lat, double lon, CompressedData data)
+{
+    return text([&](LineWriter &line) { appendCompressed(line, lat, lon, {'/', '>'}, data); });
+}
+
+int main()
+{
+    // Chapters 6 and 7.
+    assert(coordinates(49.0583333, -72.0291667) == "4903.50N/07201.75W-");
+    assert(coordinates(-0.5, 0.5, "088/036") == "0030.00S/00030.00E-088/036");
+    // A minute that rounds to 60 carries into the degrees.
+    assert(coordinates(13.99999, 99.99999) == "1400.00N/10000.00E-");
+    assert(text([](LineWriter &line) { appendAltitude(line, 1234); }) == "/A=001234");
+    assert(text([](LineWriter &line) { appendAltitude(line, -12); }) == "/A=-00012");
+
+    // Chapter 9: 49 30 N, 72 45 W, course 88, speed 36 knots.
+    const CompressedData moving = compressedMotion(88, 36, true);
+    assert(moving.c == '7' && moving.s == 'O');
+    // The example cuts the longitude to "<*e7"; this encoder rounds it.
+    assert(compressed(49.5, -72.75, moving) == "/5L!!<*e8>7O_");
+    // "S]" means 10004.52 feet, and the encoder rounds down.
+    const CompressedData high = compressedAltitude(10005);
+    assert(high.c == 'S' && high.s == ']' && ((high.type - '!') & 0x18) == 0x10);
+    assert(compressedNothing(false).c == ' ');
+    assert(compressedRange(30).c == '{');
+    assert(compressed(91, -181, moving).substr(1, 8) == "!!!!!!!!" && compressed(-91, 181, moving).substr(1, 8) == "{{{{{{{{");
+
+    // Chapter 10: 33 25.64 N, 112 07.74 W, Returning, 20 knots, 251 degrees.
+    const MiceText mice({33.4273333f, -112.129f, 20, 251, 61, 4, {'/', 'j'}});
+    assert(!strcmp(mice.destination, "S32UVT") && !strncmp(mice.info, "`(_fn\"Oj/", 9));
+    assert(!strcmp(mice.info + 9, "\"4T}"));
+
+    // Chapter 11, and the time of a tracker in UTC.
+    const Timestamp stamp(1700000000);
+    assert(!strcmp(stamp.text, "142213z"));
+    assert(text([&](LineWriter &line) { appendObject(line, "LEADER", stamp); }) == ";LEADER   *142213z");
+    assert(text([&](LineWriter &line) { appendObject(line, "NINECHARS", stamp); }) == ";NINECHARS*142213z");
+    assert(text([](LineWriter &line) { appendItem(line, "AID #2"); }) == ")AID #2!");
+
+    // A part that does not fit leaves nothing.
+    assert(text([](LineWriter &line) { appendCoordinates(line, 1, 1, {'/', '-'}); }, 19).empty());
+    assert(text([&](LineWriter &line) { appendCompressed(line, 1, 1, {'/', '-'}, moving); }, 13).empty());
+    puts("Position text passed");
+}

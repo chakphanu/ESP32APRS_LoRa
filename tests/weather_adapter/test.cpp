@@ -127,20 +127,6 @@ void *ps_calloc(size_t count, size_t size)
     return nullptr; // Exercise the internal-RAM fallback.
 }
 
-String getTimeStamp()
-{
-    assert(!locked);
-    return "201122z";
-}
-
-void DD_DDDDDtoDDMMSS(float degrees, int *dd, int *mm, int *ss)
-{
-    const int32_t total = int32_t(std::fabs(degrees) * 6000.0f + 0.5f);
-    *dd = total / 6000;
-    *mm = (total % 6000) / 100;
-    *ss = total % 100;
-}
-
 namespace {
 
 constexpr char expectedRaw[] = "180/010g012t068r000p...P...h60b10130T3400H600";
@@ -419,14 +405,14 @@ void testPlan()
     assert(plan.objectReport && plan.objectLength == 6 && std::strcmp(plan.object, "WX-OBJ   ") == 0);
     assert(std::strcmp(plan.columns.units[1], "0123456789") == 0);
     assert((plan.columns.shortAverage & 3) == 1);
-    const std::string object = "N0CALL>APE32L,WIDE2-2:;WX-OBJ   *201122z1300.00N/10000.00E_";
+    const std::string object = "N0CALL>APE32L,WIDE2-2:;WX-OBJ   *142213z1300.00N/10000.00E_";
     assert(attempt.frame->text == object + expectedRaw + "WX");
     config.wx_object[0] = 0;
     config.wx_path = 1;
     config.wx_ssid = 9;
     attempt = fw::aprs::prepareWeatherReport();
     assert(tryLocks == 2 && waitEdits == 1);
-    assert(attempt.frame->text == std::string("N0CALL-9>APE32L-1:@201122z1300.00N/10000.00E_") +
+    assert(attempt.frame->text == std::string("N0CALL-9>APE32L-1:@142213z1300.00N/10000.00E_") +
                                       expectedRaw + "WX");
     assert(std::strlen(attempt.frame->text) == attempt.length);
 
@@ -441,7 +427,7 @@ void testPlan()
     const std::string fullPath(sizeof(config.path[1]), 'P');
     assert(fullPath.size() == 72);
     assert(attempt.frame->text == std::string("AB1CDEFGHI>APE32L,") + fullPath +
-                                      ":@201122z1300.00N/10000.00E_" + expectedRaw + "WX");
+                                      ":@142213z1300.00N/10000.00E_" + expectedRaw + "WX");
     assert(std::strlen(attempt.frame->text) == attempt.length);
     std::strcpy(config.wx_mycall, "N0CALL");
 
@@ -460,7 +446,7 @@ void testPlan()
     std::strcpy(config.wx_object, "OBJ");
     attempt = fw::aprs::prepareWeatherReport();
     assert(attempt.length && config.wx_flage == 0 && !config.wx_timestamp);
-    assert(std::strstr(attempt.frame->text, ";OBJ      *201122z"));
+    assert(std::strstr(attempt.frame->text, ";OBJ      *142213z"));
     mutexAvailable = true;
 }
 

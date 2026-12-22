@@ -28,7 +28,7 @@ public:
     explicit String(int value) : std::string(std::to_string(value)) {}
 };
 
-#include "aprs/line.h"
+#include "../../src/aprs/position_text.h"
 #include "weather.h"
 #include "weather/report.h"
 #include <string_view>
@@ -377,20 +377,6 @@ extern "C" void *__wrap_calloc(size_t count, size_t size)
     return __real_calloc(count, size);
 }
 
-
-void DD_DDDDDtoDDMMSS(float degrees, int *dd, int *mm, int *ss)
-{
-    assert(!mock::ownsDataLock && !mock::ownsSecondaryLock);
-    *dd = static_cast<int>(std::abs(degrees));
-    *mm = 0;
-    *ss = 0;
-}
-
-String getTimeStamp()
-{
-    assert(!mock::ownsDataLock && !mock::ownsSecondaryLock);
-    return "201122z";
-}
 
 namespace fw::aprs {
 std::string_view getPathView(int)
@@ -994,7 +980,7 @@ static void checkJson()
 
 static void checkObject()
 {
-    assert(runReport() == std::string("N0CALL>APE32L:;WX-OBJ   *201122z1300.00N/10000.00E_") + expectedRaw + "WX");
+    assert(runReport() == std::string("N0CALL>APE32L:;WX-OBJ   *142213z1300.00N/10000.00E_") + expectedRaw + "WX");
 }
 
 static void testWeatherWire()
@@ -1012,7 +998,7 @@ static void testWeatherWire()
     checkObject();
     assert(config.wx_timestamp);
     config.wx_object[0] = 0;
-    assert(runReport() == std::string("N0CALL>APE32L:@201122z1300.00N/10000.00E_") + expectedRaw + "WX");
+    assert(runReport() == std::string("N0CALL>APE32L:@142213z1300.00N/10000.00E_") + expectedRaw + "WX");
 
     // SAT and HDOP come from the same GNSS publication as the position.
     config.wx_gps = true;

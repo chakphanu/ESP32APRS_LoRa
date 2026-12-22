@@ -3,32 +3,38 @@
 // The only part of this test that knows the formatter interfaces. The recorded
 // lines stay the same when these calls change.
 #include "aprs/reports.h"
+#include <cassert>
 #include "message.h"
+
+template <typename Position>
+static String reportLine(size_t (*format)(const Position &, std::string_view, char *, size_t),
+                         const Position &position, const char *extra)
+{
+    char line[sizeof(txQueueType::Info)];
+    memset(line, '#', sizeof(line));
+    const size_t length = format(position, extra, line, sizeof(line));
+    assert(length && length == strlen(line));
+    return line;
+}
 
 static String trackerLine(const fw::position::PositionData &fix, const char *extra)
 {
-    return trk_gps_postion(fix, extra);
+    return reportLine(trackerReport, fix, extra);
 }
 
 static String fixedTrackerLine(const fw::position::PositionData &fix, const char *extra)
 {
-    return trk_fix_position(fix, extra);
+    return reportLine(fixedTrackerReport, fix, extra);
 }
 
 static String igateLine(double lat, double lon, double alt, const char *extra)
 {
-    String line = igate_position(lat, lon, alt, "");
-    line += extra;
-    line += String(config.igate_comment);
-    return line;
+    return reportLine(igateReport, {lat, lon, alt}, extra);
 }
 
 static String digiLine(double lat, double lon, double alt, const char *extra)
 {
-    String line = digi_position(lat, lon, alt, "");
-    line += extra;
-    line += String(config.digi_comment);
-    return line;
+    return reportLine(digiReport, {lat, lon, alt}, extra);
 }
 
 static String encrypted(const char *text, const uint8_t (&key)[16], uint16_t id)

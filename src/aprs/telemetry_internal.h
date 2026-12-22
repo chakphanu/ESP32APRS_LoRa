@@ -1,6 +1,7 @@
 #pragma once
 
 #include "main.h"
+#include "aprs/line.h"
 #include "telemetry_frame.h"
 
 // Preserve retained storage in the application.
@@ -32,6 +33,7 @@ bool capturePositionTelemetryPlan(
     const uint8_t (&selectors)[telemetryBase91Channels],
     const uint8_t (&precision)[telemetryBase91Channels],
     const float (&offset)[telemetryBase91Channels]);
-void appendPositionTelemetry(String &comment, uint16_t sequence, const PositionTelemetryPlan &plan);
+// Leaves the line as it is when a value is missing.
+void appendPositionTelemetry(LineWriter &line, uint16_t sequence, const PositionTelemetryPlan &plan);
 
 } // namespace fw::aprs

@@ -1,16 +1,28 @@
 #pragma once
 
-#include <Arduino.h>
+#include <cstddef>
+#include <string_view>
 #include "core/snapshot.h"
 #include "position/data.h"
 
-String getTimeStamp();
-// Both read only the given GNSS publication. trk_fix_position uses it for the
-// Mic-E altitude, which the fixed beacon has always taken from the receiver.
-String trk_gps_postion(const fw::position::PositionData &fix, String comment);
-String trk_fix_position(const fw::position::PositionData &gnss, String comment);
-String igate_position(double lat, double lon, double alt, String comment);
-String digi_position(double lat, double lon, double alt, String comment);
+// Position reports of the three roles, ready for the TX queue. They write into
+// storage of the caller and return the length, or zero with an empty text when
+// the line does not fit. taskAPRS only. `extra` and `telemetry` go before the
+// configured comment.
+//
+// Both tracker reports read only the given GNSS publication. The fixed one uses
+// it for the Mic-E altitude, which has always come from the receiver.
+size_t trackerReport(const fw::position::PositionData &fix, std::string_view extra, char *out, size_t capacity);
+size_t fixedTrackerReport(const fw::position::PositionData &gnss, std::string_view extra, char *out, size_t capacity);
+
+struct StationPosition
+{
+    double latitude;
+    double longitude;
+    double altitudeM;
+};
+size_t igateReport(const StationPosition &position, std::string_view telemetry, char *out, size_t capacity);
+size_t digiReport(const StationPosition &position, std::string_view telemetry, char *out, size_t capacity);
 
 void tracker_status(const char *text);
 void igate_status(const char *text);

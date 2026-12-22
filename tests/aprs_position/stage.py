@@ -13,6 +13,7 @@ def block(start, end, name):
     (build / name).write_text(start + text)
 
 
+block("// Format and queue one position report.", "} // namespace", "queue.inc")
 block("        if (config.trk_en)\n", "        // LOAD DATA incomming", "tracker.inc")
 block("            if (config.igate_bcn)\n", "            // IGATE send to inet", "igate.inc")
 block("            if (config.digi_bcn)\n", "            // Repeater packet", "digi.inc")

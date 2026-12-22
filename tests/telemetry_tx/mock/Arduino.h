@@ -19,15 +19,6 @@ public:
     using std::string::string;
     String(const std::string &text) : std::string(text) {}
     explicit String(int value) : std::string(std::to_string(value)) {}
-    inline static bool failConcat = false;
-    bool concat(const char *text, unsigned int length)
-    {
-        checkTelemetryLocksReleased();
-        if (!text || failConcat)
-            return false;
-        append(text, length);
-        return true;
-    }
 };
 
 uint32_t millis();

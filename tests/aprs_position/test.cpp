@@ -6,6 +6,7 @@
 #include "aprs/beacon.h"
 #include "aprs/position.h"
 #include "aprs/reports.h"
+#include "aprs/station.h"
 #include "aprs/telemetry.h"
 #include "aprs/telemetry_internal.h"
 #include "aprs/tx.h"
@@ -13,12 +14,7 @@
 #include "parse_aprs.h"
 #include "position/gnss.h"
 
-#ifdef LEGACY_POSITION
-#include "TinyGPS++.h"
-TinyGPSPlus gps;
-#else
 #include "aprs/position_read.h"
-#endif
 
 Configuration config;
 ParseAPRS aprsParse;
@@ -52,9 +48,6 @@ extern "C" time_t __wrap_time(time_t *value)
 
 uint32_t millis() { return nowMs; }
 
-#ifdef LEGACY_POSITION
-fw::gnss::FixQuality fw::gnss::fixQuality() { return publication.value.quality; }
-#endif
 
 // The bounded consumer read. Busy and Empty leave `out` untouched.
 fw::data::ReadStatus fw::gnss::capturePosition(fw::position::PositionSnapshot &out)
@@ -91,26 +84,6 @@ bool pkgTxPush(const char *info, size_t len, int delay, uint8_t mode, const Digi
     return true;
 }
 
-#ifdef LEGACY_POSITION
-fw::data::ReadStatus fw::gnss::copyLatest(fw::position::PositionSnapshot &out)
-{
-    return fw::gnss::capturePosition(out);
-}
-
-static void recordLog(double latitude, double longitude, double speed, double course)
-{
-    fw::position::PositionData record{};
-    record.latitude = latitude;
-    record.longitude = longitude;
-    record.speedCentiKnots = static_cast<int32_t>(std::round(speed * 100.0 / 1.852));
-    record.courseDeg = course;
-    logs.push_back(record);
-}
-
-void logTracker(double lat, double lon, double speed, double course) { recordLog(lat, lon, speed, course); }
-void logIGate(double lat, double lon, double speed, double course) { recordLog(lat, lon, speed, course); }
-void logDigi(double lat, double lon, double speed, double course) { recordLog(lat, lon, speed, course); }
-#endif
 void logTracker(const fw::position::PositionData &fix) { logs.push_back(fix); }
 void logIGate(const fw::position::PositionData &fix) { logs.push_back(fix); }
 void logDigi(const fw::position::PositionData &fix) { logs.push_back(fix); }
@@ -125,7 +98,9 @@ bool fw::aprs::capturePositionTelemetryPlan(PositionTelemetryPlan &, const uint8
     assert(false);
     return false;
 }
-void fw::aprs::appendPositionTelemetry(String &, uint16_t, const PositionTelemetryPlan &) { assert(false); }
+void fw::aprs::appendPositionTelemetry(LineWriter &, uint16_t, const PositionTelemetryPlan &) { assert(false); }
+
+#include "queue.inc"
 
 static void trackerTick()
 {
@@ -146,12 +121,6 @@ static void publishFix(const fw::position::PositionData &fix)
 {
     publication.value = fix;
     ++publication.revision;
-#ifdef LEGACY_POSITION
-    gps.location = {fix.valid, fix.latitude, fix.longitude};
-    gps.altitude = {fix.altitudeValid, fix.altitudeCm};
-    gps.speed = {fix.speedCentiKnots};
-    gps.course = {fix.courseDeg};
-#endif
 }
 
 static void reset()
@@ -352,7 +321,6 @@ static void stableReports()
     emit("invalid-tracker-status");
 }
 
-#ifndef LEGACY_POSITION
 struct TrackerState {
     unsigned long tick, igate, digi;
     unsigned counter;
@@ -530,9 +498,7 @@ static void emptyMatchesNoFix()
     trackerTick();
     assert(packets == empty && empty.size() == 1 && empty[0].find("\"3r}") != String::npos);
 }
-#endif
 
-#ifndef LEGACY_POSITION
 // Run one SmartBeacon tick with a due beacon, then IGate and Digi, from one
 // publication. Returns everything that reaches the wire or the log.
 struct WireResult {
@@ -755,12 +721,9 @@ static void coherentReports()
            logs[0].source == fw::position::Source::Fixed);
     fprintf(stderr, "APRS position snapshot and deadline checks passed\n");
 }
-#endif
 
 int main()
 {
     stableReports();
-#ifndef LEGACY_POSITION
     coherentReports();
-#endif
 }

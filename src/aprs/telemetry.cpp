@@ -182,7 +182,7 @@ bool fw::aprs::capturePositionTelemetryPlan(
     return true;
 }
 
-void fw::aprs::appendPositionTelemetry(String &comment, uint16_t sequence, const PositionTelemetryPlan &plan)
+void fw::aprs::appendPositionTelemetry(LineWriter &line, uint16_t sequence, const PositionTelemetryPlan &plan)
 {
     const auto &channels = plan.channels;
     if (channels.count == 0 || channels.count > telemetryBase91Channels)
@@ -216,9 +216,7 @@ void fw::aprs::appendPositionTelemetry(String &comment, uint16_t sequence, const
 
     char encoded[telemetryBase91Capacity];
     const size_t length = encodeTelemetryBase91(sequence, values, channels.count, encoded, sizeof(encoded));
-    // String::concat preserves the existing comment if reserve fails.
-    if (length)
-        comment.concat(encoded, length);
+    line.append(std::string_view(encoded, length));
 }
 
 void sendTelemetry_0_metadata()
