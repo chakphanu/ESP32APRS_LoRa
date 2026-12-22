@@ -55,6 +55,25 @@ void appendField(Writer &writer, const char *tag, int digits, bool visible, uint
         writer.appendFormat("%s%.*s", tag, digits, ".....");
 }
 
+// One of our own fields, after those of the standard. These have no fixed place,
+// so without a value, or with one that needs more digits, the whole field is left out.
+void appendOwn(Writer &writer, const char *tag, int digits, bool visible, uint32_t value)
+{
+    const uint32_t limit = digits == 2 ? 100 : digits == 3 ? 1000 : 10000;
+    if (visible && value < limit)
+        writer.appendFormat("%s%0*" PRIu32, tag, digits, value);
+}
+
+// Three characters, down to -99.
+void appendOwnFahrenheit(Writer &writer, const char *tag, bool visible, float celsius)
+{
+    const int32_t field = visible ? fahrenheitField(celsius) : 0;
+    if (field < 0)
+        writer.appendFormat("%s%03" PRId32, tag, field);
+    else
+        appendOwn(writer, tag, 3, visible, field);
+}
+
 unsigned int voltageField(float voltage)
 {
     if (!std::isfinite(voltage) || voltage < 0.0F)
@@ -121,59 +140,33 @@ size_t formatAprs(const WeatherData &data, float altitude, char *out, size_t cap
         appendField(writer, data.solar < 1000 ? "L" : "l", 3, true, data.solar % 1000);
 
     // Our own field in millimetres. The one of the standard is the last of all.
-    if (active & WX_SNOW)
-        writer.appendFormat("S%03u", static_cast<unsigned int>(data.snow));
-
-    if (active & WX_SOIL_TEMP)
-        writer.appendFormat("m%03" PRId32, fahrenheitField(data.soil_temp));
-
-    if (active & WX_SOIL_MOISTURE)
-        writer.appendFormat("M%03" PRIu32, unsignedField(std::round(data.soil_moisture * 10)));
-
-    if (active & WX_WATER_TEMP)
-        writer.appendFormat("w%03" PRId32, fahrenheitField(data.water_temp));
-
-    if (active & WX_WATER_TDS)
-        writer.appendFormat("W%03u", static_cast<unsigned int>(data.water_tds));
-
-    if (active & WX_WATER_LEVEL)
-        writer.appendFormat("v%03u", static_cast<unsigned int>(data.water_level));
-
-    if (active & WX_PM25)
-        writer.appendFormat("d%03u", static_cast<unsigned int>(data.pm25));
-
-    if (active & WX_PM100)
-        writer.appendFormat("D%03u", static_cast<unsigned int>(data.pm100));
-
-    if (active & WX_CO2)
-    {
-        if (data.co2 < 10000)
-            writer.appendFormat("x%04" PRIu32, data.co2);
-        else
-            writer.appendFormat("X%04" PRIu32, data.co2 / 10);
-    }
-
-    if (active & WX_CH2O)
-        writer.appendFormat("F%04u", static_cast<unsigned int>(data.ch2o));
-
-    if (active & WX_TVOC)
-        writer.appendFormat("o%04u", static_cast<unsigned int>(data.tvoc));
-
-    if (active & WX_UV)
-        writer.appendFormat("u%02u", static_cast<unsigned int>(data.uv));
-
-    if (active & WX_SOUND)
-        writer.appendFormat("n%03" PRIu32, unsignedField(std::round(data.sound)));
+    appendOwn(writer, "S", 3, active & WX_SNOW, data.snow);
+    appendOwnFahrenheit(writer, "m", active & WX_SOIL_TEMP, data.soil_temp);
+    // Tenths, and 999 is also 100 percent.
+    const uint32_t moisture = unsignedField(std::round(std::min(data.soil_moisture, 100.0F) * 10));
+    appendOwn(writer, "M", 3, active & WX_SOIL_MOISTURE, moisture == 1000 ? 999 : moisture);
+    appendOwnFahrenheit(writer, "w", active & WX_WATER_TEMP, data.water_temp);
+    // Usually three digits. The reader looks whether a fourth follows.
+    appendOwn(writer, "W", data.water_tds < 1000 ? 3 : 4, active & WX_WATER_TDS, data.water_tds);
+    appendOwn(writer, "v", 3, active & WX_WATER_LEVEL, data.water_level);
+    appendOwn(writer, "d", 3, active & WX_PM25, data.pm25);
+    appendOwn(writer, "D", 3, active & WX_PM100, data.pm100);
+    appendOwn(writer, data.co2 < 10000 ? "x" : "X", 4, active & WX_CO2, data.co2 < 10000 ? data.co2 : data.co2 / 10);
+    appendOwn(writer, "F", 4, active & WX_CH2O, data.ch2o);
+    appendOwn(writer, "o", 4, active & WX_TVOC, data.tvoc);
+    appendOwn(writer, "u", 2, active & WX_UV, data.uv);
+    appendOwn(writer, "n", 3, active & WX_SOUND, unsignedField(std::round(data.sound)));
 
     if (active & WX_TEMP)
     {
         double scaled = (data.temperature * 9.0F / 5.0F) + 32.0F;
         scaled *= 50.0F;
         const int32_t tempF = signedField(std::round(scaled));
-        if (tempF < 0)
+        // -199.98 to 199.98 F. Beyond, only t has the temperature.
+        if (tempF < 0 && tempF > -10000)
             writer.appendFormat("T-%03" PRIu32, 0u - static_cast<uint32_t>(tempF));
         else
-            writer.appendFormat("T%04" PRId32, tempF);
+            appendOwn(writer, "T", 4, tempF >= 0, tempF);
     }
 
     if (active & WX_HUMIDITY)
@@ -202,8 +195,7 @@ size_t formatAprs(const WeatherData &data, float altitude, char *out, size_t cap
 
     // Snow in inches. Our older firmware takes a second s for the end of the
     // report and would lose every field behind it.
-    if (active & WX_SNOW)
-        writer.appendFormat("s%03" PRIu32, unsignedField(std::round(data.snow / 25.4F)));
+    appendOwn(writer, "s", 3, active & WX_SNOW, unsignedField(std::round(data.snow / 25.4F)));
 
     return writer.size();
 }

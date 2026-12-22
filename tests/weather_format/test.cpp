@@ -221,6 +221,47 @@ void edges()
     data.windspeed = 1611;
     assert(formatAprs(data, 0, text, sizeof(text)) && !std::strcmp(text, ".../...g...t...r...p...P...h..b....."));
 
+    // The highest value of each field of our own. One more has no field.
+    const struct { uint32_t field; float highest, more; const char *text; } own[] = {
+        {WX_SNOW, 999, 1000, "S999s039"}, {WX_SOIL_TEMP, 537, 538, "m999"}, {WX_WATER_TEMP, 537, 538, "w999"},
+        {WX_WATER_TDS, 9999, 10000, "W9999"}, {WX_WATER_LEVEL, 999, 1000, "v999"}, {WX_PM25, 999, 1000, "d999"},
+        {WX_PM100, 999, 1000, "D999"}, {WX_CO2, 99999, 100000, "X9999"}, {WX_CH2O, 9999, 10000, "F9999"},
+        {WX_TVOC, 9999, 10000, "o9999"}, {WX_UV, 99, 100, "u99"}, {WX_SOUND, 999, 1000, "n999"},
+    };
+    for (const auto &c : own)
+        for (const float value : {c.highest, c.more})
+        {
+            data = {};
+            data.visable = c.field;
+            data.snow = data.water_tds = data.water_level = data.pm25 = data.pm100 = data.ch2o = data.tvoc = uint16_t(value);
+            data.soil_temp = data.water_temp = data.sound = value;
+            data.co2 = uint32_t(value);
+            data.uv = uint8_t(value);
+            const std::string field = value == c.highest ? c.text : c.field == WX_SNOW ? "s039" : "";
+            assert(formatAprs(data, 0, text, sizeof(text)));
+            if (text != emptyAprs + field)
+                std::fprintf(stderr, "%f: %s\n", value, text);
+            assert(text == emptyAprs + field);
+        }
+    // A full field of soil moisture stands for 100 percent, as with H.
+    data = {};
+    data.visable = WX_SOIL_MOISTURE | WX_WATER_TEMP;
+    data.water_temp = 14.4F;
+    for (const float percent : {99.9F, 99.96F, 100.0F, 120.0F})
+    {
+        data.soil_moisture = percent;
+        assert(formatAprs(data, 0, text, sizeof(text)) && text == emptyAprs + std::string("M999w058"));
+    }
+    data.soil_moisture = std::numeric_limits<float>::quiet_NaN();
+    assert(formatAprs(data, 0, text, sizeof(text)) && text == emptyAprs + std::string("w058"));
+
+    data = {};
+    data.visable = WX_TEMP;
+    data.temperature = 93.3F;
+    assert(formatAprs(data, 0, text, sizeof(text)) && std::strstr(text, "t200") && std::strstr(text, "T9997"));
+    data.temperature = 93.4F;
+    assert(formatAprs(data, 0, text, sizeof(text)) && std::strstr(text, "t200") && !std::strchr(text, 'T'));
+
     data = {};
     data.visable = WX_HUMIDITY;
     data.humidity = 0.4F;
@@ -232,7 +273,7 @@ void edges()
            "{\"timeStamp\":\"1700000000\",\"Barometric\":\"1023.32\"}", 125.0F);
     data.visable |= WX_TEMP;
     data.temperature = 537.0F;
-    expect(data, ".../...g...t...r...p...P...h..b10233T49930",
+    expect(data, ".../...g...t...r...p...P...h..b10233",
            "{\"timeStamp\":\"1700000000\",\"Temperature\":\"537.00\",\"Barometric\":\"1023.32\"}", 125.0F);
 
     data.visable = WX_VBAT | WX_IBAT | WX_VSOLAR;
