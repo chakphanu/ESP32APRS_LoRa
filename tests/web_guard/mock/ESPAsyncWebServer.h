@@ -22,7 +22,7 @@ struct AsyncWebServerRequest
 {
     int verb = HTTP_GET;
     String path = "/", to = "192.168.1.5", login;
-    size_t arguments = 0;
+    size_t arguments = 0, body = 0;
     std::map<String, AsyncWebHeader> headers;
     std::vector<std::unique_ptr<AsyncWebServerResponse>> sent;
     std::function<void()> gone;
@@ -32,6 +32,7 @@ struct AsyncWebServerRequest
     const String &url() const { return path; }
     const String &host() const { return to; }
     size_t args() const { return arguments; }
+    size_t contentLength() const { return body; }
     AsyncClient *client() { return &peer; }
     void addInterestingHeader(const char *) {}
     const AsyncWebHeader *getHeader(const String &name) const

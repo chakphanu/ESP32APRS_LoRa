@@ -20,9 +20,11 @@ static int refused(AsyncWebServerRequest &request)
     return request.sent[0]->status;
 }
 
-static int post(std::map<String, AsyncWebHeader> headers, String host = "192.168.1.5", int method = HTTP_POST)
+static int post(std::map<String, AsyncWebHeader> headers, String host = "192.168.1.5", int method = HTTP_POST,
+                const char *login = "admin:pw")
 {
     AsyncWebServerRequest request;
+    request.login = login;
     request.verb = method;
     request.path = "/system";
     request.to = host;
@@ -31,9 +33,10 @@ static int post(std::map<String, AsyncWebHeader> headers, String host = "192.168
     return refused(request);
 }
 
-static int get(String path, size_t arguments, std::map<String, AsyncWebHeader> headers = {})
+static int get(String path, size_t arguments, std::map<String, AsyncWebHeader> headers = {}, size_t body = 0)
 {
     AsyncWebServerRequest request;
+    request.body = body;
     request.path = path;
     request.arguments = arguments;
     request.headers = std::move(headers);
@@ -63,8 +66,21 @@ static void testSource()
     assert(post({{"Referer", {"http://evil.example/http://192.168.1.5/"}}}) == 403);
 }
 
+// Refused before the body arrives. Another site gets no login window.
+static void testLogin()
+{
+    for (int method : {HTTP_POST, HTTP_DELETE, HTTP_ANY})
+        for (const char *login : {"", "admin:no"})
+        {
+            assert(post({}, "192.168.1.5", method, login) == 401);
+            assert(post({{"Origin", {"http://evil.example"}}}, "192.168.1.5", method, login) == 403);
+        }
+}
+
 static void testGet()
 {
+    for (const char *path : {"/", "/app", "/system", "/api/v1/status"})
+        assert(get(path, 0, {}, 1) == 405);
     for (const char *path : {"/", "/system", "/format", "/unknown"})
         assert(get(path, 0, {{"Origin", {"http://evil.example"}}}) == 0);
     for (const char *path : {"/", "/app", "/aprsinfo", "/symbol", "/download", "/logram", "/api/v1/status"})
@@ -171,6 +187,7 @@ int main()
     guardRequests(server);
     assert(server.handlers.size() == 1);
     testSource();
+    testLogin();
     testGet();
     testFirmware();
     testEmptyCredentials();
