@@ -124,6 +124,11 @@ void stationRows(const pbuf_t &packet, const PopupView &view, Rows &rows)
         rows.add(PopupItem::Detail, "RNG %uKm", packet.radio_range);
 }
 
+double distanceTo(const pbuf_t &packet, const PopupBase &base)
+{
+    return ParseAPRS::distance(base.longitude, base.latitude, packet.lng, packet.lat);
+}
+
 void setBearing(const PopupInput &input, PopupView &view)
 {
     const pbuf_t &packet = input.packet;
@@ -133,7 +138,7 @@ void setBearing(const PopupInput &input, PopupView &view)
         copy(view.distance, fw::position::kUiUnavailable);
         return;
     }
-    const double km = ParseAPRS::distance(input.base->longitude, input.base->latitude, packet.lng, packet.lat);
+    const double km = distanceTo(packet, *input.base);
     // With ambiguity the station is somewhere in an area (APRS101 page 24): 185 m
     // for one digit, 1.85 km for two.
     const bool wide = packet.pos_ambiguity > 1 || km >= 99.95;
@@ -203,6 +208,12 @@ bool popupWanted(const pbuf_t &packet)
 }
 
 bool popupNeedsTelemetry(const pbuf_t &packet) { return bodyOf(packet) == PopupView::Body::Telemetry; }
+
+bool popupInRange(const pbuf_t &packet, const PopupBase *base, uint32_t limit)
+{
+    // The far side of the earth can give no number, which is not in range.
+    return !limit || !base || !(packet.flags & F_HASPOS) || distanceTo(packet, *base) <= limit;
+}
 
 void formatPopup(const PopupInput &input, PopupView &view)
 {

@@ -215,6 +215,8 @@ int main(int, char **argv)
             haveBase = true;
         else if (line == "@base none")
             haveBase = false;
+        else if (sscanf(line.c_str(), "@limit %u", &config.filterDistant) == 1)
+            continue;
         else if (sscanf(line.c_str(), "@eqns %f %f %f", equation, equation + 1, equation + 2) == 3)
             haveEquation = true;
         else if (line == "@eqns none")

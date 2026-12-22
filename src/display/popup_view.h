@@ -95,6 +95,9 @@ struct PopupInput
 // 57), and for ACK and REJ.
 bool popupWanted(const pbuf_t &packet);
 bool popupNeedsTelemetry(const pbuf_t &packet);
+// False if the packet has a position that is more than limit km away. A limit of 0 is
+// none, and a distance that is not known is in range.
+bool popupInRange(const pbuf_t &packet, const PopupBase *base, uint32_t limit);
 // The view borrows text from the packet.
 void formatPopup(const PopupInput &input, PopupView &view);
 

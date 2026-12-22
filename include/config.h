@@ -358,7 +358,7 @@ typedef struct Config_Struct
 
 	// Display
 	uint32_t dispDelay;
-	unsigned int filterDistant;
+	uint32_t filterDistant; // km. Farther stations open no popup. 0 is no limit.
 	bool h_up = true;
 	bool tx_display = true;
 	bool rx_display = true;

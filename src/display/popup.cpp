@@ -393,6 +393,8 @@ PopupResult dispWindow(const char *line)
     PopupBase base;
     const bool haveBase = (packet.flags & F_HASPOS) &&
                           fw::position::captureUiBasePosition(base.latitude, base.longitude);
+    if (!popupInRange(packet, haveBase ? &base : nullptr, config.filterDistant))
+        return PopupResult::Skipped;
     if (popupNeedsTelemetry(packet))
         displayTelemetry(telemetry, line, strlen(line), packet);
     const bool headingUp = config.h_up;

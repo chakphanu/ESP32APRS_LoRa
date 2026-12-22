@@ -1,6 +1,6 @@
 # TNC2 packets with \xNN and \\ escapes, "@tx channel name info", and the
-# settings "@base" (reference position), "@heading" (heading up) and "@eqns"
-# (telemetry equation).
+# settings "@base" (reference position), "@heading" (heading up), "@eqns"
+# (telemetry equation) and "@limit" (km of the distance filter).
 # "@symbols" draws every symbol.
 @base 49.0 -72.0
 # Positions
@@ -144,6 +144,24 @@ N0CALL-7>APRS:@092345z4903.50N/07201.75W_220/004g005t077h50b09900
 @heading 45
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036
 @heading none
+# The limit of the distance: this station is 6.8 km away
+@base 49.0 -72.0
+@limit 7
+N0CALL-7>APRS:!4903.50N/07201.75W>
+@limit 6
+N0CALL-7>APRS:!4903.50N/07201.75W>
+N0CALL-7>APRS:@092345z4903.50N/07201.75W_220/004g005t077h50b09900
+N0CALL-7>APRS:;LEADER   *092345z4903.50N/07201.75W>088/036
+N0CALL-7>APRS:!4900.00S/10800.00E>
+N0CALL-7>APRS:!4900.00N/07200.00W>
+# Without a distance
+N0CALL-7>APRS:_10090556c220s004g005t077h50b09900
+N0CALL-7>APRS:>Net Control Center
+N0CALL-7>APRS::WU2Z     :Testing{003
+N0CALL-7>APRS:T#005,199,000,255,073,123,01101001
+@base none
+N0CALL-7>APRS:!4903.50N/07201.75W>
+@limit 0
 # Transmitted packets
 @tx 0 N0CALL-7 POSITION\nIGATE
 @tx 1 N0CALL-7 POSITION GPS\nSPD 12kPh/45\nINTERVAL 30s

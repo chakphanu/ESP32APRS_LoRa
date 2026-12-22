@@ -925,6 +925,72 @@ rendered 1f0500fd
   61,45 small ffff "CSD 88(E)"
   0,70 small fc00 "DX:--"
 @heading none
+@base 49.0 -72.0
+@limit 7
+N0CALL-7>APRS:!4903.50N/07201.75W>
+rendered f0b05e58
+  20,13 bold f800 "N0CALL-7"
+  60,18 small 7ff "LAT:"
+  85,18 small 7ff "49.05833"
+  60,27 small 7ff "LON:"
+  85,27 small 7ff "-72.02917"
+  0,70 small fc00 "DX:6.8Km"
+@limit 6
+N0CALL-7>APRS:!4903.50N/07201.75W>
+skipped
+N0CALL-7>APRS:@092345z4903.50N/07201.75W_220/004g005t077h50b09900
+skipped
+N0CALL-7>APRS:;LEADER   *092345z4903.50N/07201.75W>088/036
+skipped
+N0CALL-7>APRS:!4900.00S/10800.00E>
+skipped
+N0CALL-7>APRS:!4900.00N/07200.00W>
+rendered 6c0285ff
+  20,13 bold f800 "N0CALL-7"
+  60,18 small 7ff "LAT:"
+  85,18 small 7ff "49.00000"
+  60,27 small 7ff "LON:"
+  85,27 small 7ff "-72.00000"
+  0,70 small fc00 "DX:0.0Km"
+N0CALL-7>APRS:_10090556c220s004g005t077h50b09900
+rendered f7771197
+  20,13 bold f800 "N0CALL-7"
+  68,18 small ffff "25.0C"
+  122,18 small ffff "50%"
+  68,27 small ffff "990.0hPa"
+  20,30 small ffff "NO\x0aPOSITION"
+  68,36 small ffff "6.4kPh(SW)"
+N0CALL-7>APRS:>Net Control Center
+rendered bfb54473
+  20,13 bold f800 "N0CALL-7"
+  58,18 small 0 "STATUS"
+  2,30 small ffff "Net Control Center"
+N0CALL-7>APRS::WU2Z     :Testing{003
+rendered ecd08a92
+  20,13 bold f800 "N0CALL-7"
+  58,18 small 0 "MESSAGE{003}"
+  2,30 small ffff "To: WU2Z"
+  2,40 small ffff "Msg: Testing"
+N0CALL-7>APRS:T#005,199,000,255,073,123,01101001
+rendered ca6f933c
+  20,13 bold f800 "N0CALL-7"
+  50,18 small 0 "TELEMETRY"
+  2,28 small ffff "Batt:199Volt"
+  81,28 small ffff "CH2:0"
+  2,37 small ffff "CH3:255"
+  81,37 small ffff "CH4:73"
+  2,46 small ffff "CH5:123"
+  4,55 small ffff "BIT"
+@base none
+N0CALL-7>APRS:!4903.50N/07201.75W>
+rendered 88359598
+  20,13 bold f800 "N0CALL-7"
+  60,18 small 7ff "LAT:"
+  85,18 small 7ff "49.05833"
+  60,27 small 7ff "LON:"
+  85,27 small 7ff "-72.02917"
+  0,70 small fc00 "DX:--"
+@limit 0
 @tx 0 N0CALL-7 POSITION\nIGATE
 rendered 663e44d8
   0,14 bold 1f "N0CALL-7"

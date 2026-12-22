@@ -42,6 +42,16 @@ position telemetry and MQTT, and its cell in the logs is empty. The screen of th
 device shows `--`, and the sensor page still shows the reading and marks it as old. It comes
 back by itself with the next good reading.
 
+### Filter DX works
+
+The setting was on the display part of the old web page, but nothing read it. Now a station that is
+farther away than this many km opens no popup. 0 shows all, and so does a station whose
+distance is not known. The distance starts at the GNSS position, or else at the
+position of the IGate. Only popups change, not what is forwarded or listed.
+
+A value that was set before now has an effect. If popups are missing, check this
+setting.
+
 ### Position telemetry is rounded
 
 A value is rounded to the nearest step. It used to be cut, so it can now be one step higher.

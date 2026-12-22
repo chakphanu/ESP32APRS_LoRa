@@ -796,6 +796,63 @@ rendered b027d72a
   0,41 small 1 "SPD 66.7kPh"
   0,49 small 1 "CSD 88(E)"
 @heading none
+@base 49.0 -72.0
+@limit 7
+N0CALL-7>APRS:!4903.50N/07201.75W>
+rendered acd4f8a8
+  16,4 small 1 "N0CALL-7"
+  0,17 small 1 "LAT:49.05833"
+  0,25 small 1 "LON-72.02917"
+  0,33 small 1 "DX: "
+  42,33 small 1 "6.8Km"
+@limit 6
+N0CALL-7>APRS:!4903.50N/07201.75W>
+skipped
+N0CALL-7>APRS:@092345z4903.50N/07201.75W_220/004g005t077h50b09900
+skipped
+N0CALL-7>APRS:;LEADER   *092345z4903.50N/07201.75W>088/036
+skipped
+N0CALL-7>APRS:!4900.00S/10800.00E>
+skipped
+N0CALL-7>APRS:!4900.00N/07200.00W>
+rendered 1bd99592
+  16,4 small 1 "N0CALL-7"
+  0,17 small 1 "LAT:49.00000"
+  0,25 small 1 "LON-72.00000"
+  0,33 small 1 "DX: "
+  42,33 small 1 "0.0Km"
+N0CALL-7>APRS:_10090556c220s004g005t077h50b09900
+rendered f43a6d49
+  16,4 small 1 "N0CALL-7"
+  8,17 small 1 "25.0C"
+  8,25 small 1 "50%"
+  8,33 small 1 "990.0hPa"
+  7,41 small 1 "6.4kPh(SW)"
+N0CALL-7>APRS:>Net Control Center
+rendered f0e68aa5
+  10,1 small 0 "STATUS"
+  0,10 small 1 "Net Control Center"
+N0CALL-7>APRS::WU2Z     :Testing{003
+rendered a59347aa
+  10,1 small 0 "MESSAGE"
+  2,10 small 1 "Msg: Testing"
+N0CALL-7>APRS:T#005,199,000,255,073,123,01101001
+rendered 729cc85b
+  10,1 small 0 "TELEMETRY"
+  0,12 small 1 "199"
+  36,12 small 1 "0"
+  0,22 small 1 "255"
+  36,22 small 1 "73"
+  0,32 small 1 "123"
+@base none
+N0CALL-7>APRS:!4903.50N/07201.75W>
+rendered b027d72a
+  16,4 small 1 "N0CALL-7"
+  0,17 small 1 "LAT:49.05833"
+  0,25 small 1 "LON-72.02917"
+  0,33 small 1 "DX: "
+  60,33 small 1 "--"
+@limit 0
 @tx 0 N0CALL-7 POSITION\nIGATE
 rendered 6b5984ef
   0,1 small 0 "N0CALL-7"
