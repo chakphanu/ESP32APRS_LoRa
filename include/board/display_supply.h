@@ -18,8 +18,7 @@ constexpr DisplaySupply displaySupply([[maybe_unused]] int8_t controlPin)
 #elif defined(HELTEC_HTIT_TRACKER)
     return controlPin == 3 ? DisplaySupply::ControlPin : DisplaySupply::None; // Also the GNSS.
 #elif defined(HELTEC_V3_GPS)
-    // Pin 36 switches a supply, but it is not confirmed that the panel hangs on it. To set
-    // it up once more does no harm.
+    // Vext in the schematic HTIT-WB32LA(F)_V3.1. The pull-ups of the panel's bus hang on it, too.
     return controlPin == 36 ? DisplaySupply::ControlPin : DisplaySupply::None;
 #else
     return DisplaySupply::None;
