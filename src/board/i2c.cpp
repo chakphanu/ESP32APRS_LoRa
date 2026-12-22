@@ -123,7 +123,8 @@ void initSecondaryI2c()
 fw::bus::I2cDevice fw::board::displayDevice(int address)
 {
 #ifdef OLED
-    return I2cDevice::requested(0, address, true, displaySda, displayScl);
+    // As for the PMU, loopTask may switch the panel off after it has paused the bus.
+    return displaySda >= 0 ? I2cDevice::power(0, address) : I2cDevice{};
 #else
     (void)address;
     return {};

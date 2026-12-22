@@ -15,18 +15,46 @@ using namespace fw::display;
 namespace {
 Panel panel; // Only for loopTask, and for setup() before it.
 
+#ifndef OLED
+bool started = false;
+#endif
+
 // A display disabled or unavailable at boot has no usable framebuffer.
-bool panelUsable()
+bool panelReady()
 {
 #ifdef OLED
-    if (!oledInitialized())
-        return false;
+    return oledInitialized();
+#else
+    return started;
 #endif
-    return config.oled_enable;
 }
+bool panelUsable() { return panelReady() && config.oled_enable; }
+
+// The panel is off, unless it has a warning to show.
+bool drawDark(bool marked)
+{
+#ifdef OLED
+    display.clearDisplay();
+    return flushDisplay() && (marked || switchOledOff());
+#else
+    display.fillScreen(BLACK);
+    flushDisplay();
+    ledcWrite(ST7735_LED_K_Pin, marked ? 5 : 0);
+    return true;
+#endif
+}
+
+// Only the owner switches the display off, so there it needs no warning.
+bool darkIsMarked() { return displayWarns() && config.oled_enable; }
 } // namespace
 
-void startDisplay() { panel.start(millis()); }
+void startDisplay()
+{
+#ifndef OLED
+    started = config.oled_enable;
+#endif
+    panel.start(millis());
+}
 void selectDisplayPage() { panel.select(millis()); }
 void displayContentLost() { panel.contentLost(); }
 
@@ -35,15 +63,26 @@ bool pressDisplayButton()
     // Without a panel the button still counts through the pages, for the long press.
     return panel.button(millis()) || (!panelUsable() && !fw::power::isPowerSaving());
 }
+
+void darkenDisplay(bool forGood)
+{
+    if (!panelReady())
+        return;
+    if (forGood)
+        panel.contentLost(); // It may be dark with the mark already.
+    if (panel.next(PopupKind::None, {}, true, millis()) == Draw::Black)
+        panel.drawn(Draw::Black, drawDark(darkIsMarked() && !forGood) ? Drawn::Done : Drawn::Refused, PopupKind::None, millis());
+}
 #else
 void selectDisplayPage() {}
 bool pressDisplayButton() { return true; }
+void darkenDisplay(bool) {}
 #endif
 
 void msgBox(String msg)
 {
 #ifdef OLED
-    if (!oledInitialized())
+    if (!panelUsable() || fw::power::isPowerSaving())
         return;
     int x = msg.length() * 6;
     int x1 = (SCREEN_WIDTH / 2) - (x / 2);
@@ -71,20 +110,6 @@ static bool drawPage()
     return shown;
 }
 
-// The panel is off, unless it has a warning to show.
-static bool drawDark()
-{
-#ifdef OLED
-    display.clearDisplay();
-    return flushDisplay() && (displayWarns() || switchOledOff());
-#else
-    display.fillScreen(BLACK);
-    flushDisplay();
-    ledcWrite(ST7735_LED_K_Pin, displayWarns() ? 5 : 0);
-    return true;
-#endif
-}
-
 static Drawn drawnAs(PopupResult result)
 {
     return result == PopupResult::Rendered ? Drawn::Done : result == PopupResult::Skipped ? Drawn::Skipped : Drawn::Refused;
@@ -92,14 +117,19 @@ static Drawn drawnAs(PopupResult result)
 
 void serviceDisplay()
 {
-    static bool warned = false;
-    if (warned != displayWarns())
+    static bool warned = false, enabled = true;
+    if (warned != displayWarns() || enabled != config.oled_enable)
     {
-        warned = !warned;
+        if (!enabled && config.oled_enable)
+            panel.start(millis()); // The owner wants to see something.
+        warned = displayWarns();
+        enabled = config.oled_enable;
         panel.contentLost(); // The mark comes or goes, also on a dark panel.
     }
+    if (!panelReady())
+        return;
 
-    const bool resting = !panelUsable() || fw::power::isPowerSaving();
+    const bool resting = !config.oled_enable || fw::power::isPowerSaving();
     // A popup must be long enough to be seen.
     const PanelTimes times{std::max<uint32_t>(config.dispDelay, 1) * 1000u, config.oled_timeout * 1000u, curTab ? 10000u : 1000u};
 
@@ -123,7 +153,7 @@ void serviceDisplay()
         result = drawPage() ? Drawn::Done : Drawn::Refused;
         break;
     case Draw::Black:
-        result = drawDark() ? Drawn::Done : Drawn::Refused;
+        result = drawDark(darkIsMarked()) ? Drawn::Done : Drawn::Refused;
         break;
     case Draw::Popup:
         result = drawnAs(waiting == PopupKind::Sent ? dispTxWindow(sent) : dispWindow(heard.text));

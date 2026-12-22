@@ -21,8 +21,8 @@ public:
         return {Mapping::Board, controller, address, -1, -1};
     }
 
-    // Board power device on a rail that remains powered during sleep.
-    // Admission during a pause is reserved for the task that owns the gate.
+    // Board device that is needed on the way into sleep and back: the PMU, and the panel
+    // that is switched off. Admission during a pause is reserved for the task that owns the gate.
     static constexpr I2cDevice power(int controller, int address)
     {
         if (!validIdentity(controller, address))

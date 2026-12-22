@@ -685,7 +685,7 @@ static void testCommands()
     // Only the owner may change what leads to the web pages and to the warning on the display,
     // and how much and how strongly this station sends.
     for (const std::string name : {"WIFI_MODE", "WIFI_POWER", "WIFI0EN", "WIFI1EN", "WIFI2EN", "WIFI3EN", "WIFI4EN",
-                                   "CONTRAST", "DIM", "DISP_BRIGHTNESS", "OLED_TIMEOUT", "INET2RF", "INET2RFFILTER", "IGATE_FILTER",
+                                   "CONTRAST", "DIM", "DISP_BRIGHTNESS", "OLED_ENABLE", "OLED_TIMEOUT", "INET2RF", "INET2RFFILTER", "IGATE_FILTER",
                                    "IGATE_INTERVAL", "DIGI_STS_INTERVAL", "TRK_SLOWINTERVAL", "WX_INTERVAL", "TLM0_INFO_INTERVAL", "TLM0_DATA_INTERVAL",
                                    "TRK_EN", "TRK_GPS", "TRK_SMARTBEACON", "TRK_HSPEED", "TRK_LSPEED", "TRK_MINANGLE", "WX_EN", "TLM0_EN",
                                    "IGATE_LOC2RF", "DIGI_LOC2RF", "TRK_LOC2RF", "WX_2RF", "TLM0_2RF",

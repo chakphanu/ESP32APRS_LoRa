@@ -459,11 +459,16 @@ int main(int argc, char **argv) {
         fwPowerSaving = true;
         const int before = flushCalls;
         run(100000);
-        assert(flushCalls == before && queued.size() == 1);
+        assert(flushCalls == before + 1 && queued.size() == 1 && !display.panelOn);
+        msgBox("TEST"); // The button works, but shows nothing here.
+        assert(flushCalls == before + 1 && !display.panelOn);
+        // No power for the panel, as long as the rest lasts.
         invalidateOledPower();
+        run(1000);
+        assert(flushCalls == before + 1);
         assert(restoreOled());
         fwPowerSaving = false;
-        assert(untilDrawn() == 20 && queued.empty());
+        assert(untilDrawn() == 20 && queued.empty() && display.panelOn);
         // The panel lost its power within one pass: the popup is over, the page is back.
         invalidateOledPower();
         assert(restoreOled());
@@ -474,6 +479,91 @@ int main(int argc, char **argv) {
         assert(restoreOled());
         toDark();
         assert(flushCalls == dark + 1);
+    } else if (scenario == "darken") {
+        // The way into a sleep. It may end at once, without a pass in between, as mode B does.
+        boot();
+        serviceDisplay();
+        for (const bool insecure : {false, true}) {
+            config.message_commands = insecure ? fw::CommandMode::Insecure : fw::CommandMode::Off;
+            pressDisplayButton();
+            run(20000);
+            const int shown = flushCalls, drawnMarks = marks;
+            darkenDisplay();
+            assert(flushCalls == shown + 1 && display.panelOn == insecure && marks == drawnMarks + insecure);
+            darkenDisplay();
+            assert(flushCalls == shown + 1);
+            serviceDisplay();
+            assert(flushCalls == shown + 2 && display.panelOn); // The page of before, for the time that it had left.
+            run(35000);
+            assert(display.panelOn);
+            toDark();
+            // A dark one stays dark. A shutdown takes the mark away, too, also out of a rest.
+            darkenDisplay();
+            run(1000);
+            assert(display.panelOn == insecure);
+            fwPowerSaving = true;
+            run(1000);
+            assert(display.panelOn == insecure);
+            darkenDisplay(true);
+            assert(!display.panelOn);
+            fwPowerSaving = false;
+            toDark();
+        }
+        // A busy bus holds nobody up.
+        allowLease = false;
+        const unsigned long before = clockMs;
+        darkenDisplay();
+        assert(clockMs == before && display.panelOn);
+        allowLease = true;
+        invalidateOledPower();
+        darkenDisplay(true);
+        assert(!oledInitialized());
+    } else if (scenario == "switched_by_owner") {
+        // The setting switches the panel off in every mode, and nothing switches it on again.
+        boot();
+        for (const auto mode : {fw::CommandMode::Off, fw::CommandMode::Insecure}) {
+            config.message_commands = mode;
+            curTab = 1;
+            pressDisplayButton();
+            run(1000);
+            assert(display.panelOn);
+            config.oled_enable = false;
+            allowLease = false;
+            run(1000);
+            allowLease = true;
+            run(200);
+            assert(!display.panelOn);
+            const int dark = flushCalls;
+            msgBox("TEST");
+            queued.push_back({"RX1", true});
+            assert(pressDisplayButton());
+            selectDisplayPage();
+            run(100000);
+            assert(flushCalls == dark && !display.panelOn);
+            // A sleep and a change of the mode change nothing.
+            darkenDisplay();
+            fwPowerSaving = true;
+            run(1000);
+            fwPowerSaving = false;
+            config.message_commands = fw::CommandMode::Insecure;
+            run(100000);
+            assert(!display.panelOn);
+            queued.clear();
+            config.oled_enable = true;
+            run(20);
+            assert(display.panelOn);
+            run(59000);
+            assert(flushCalls > dark + 5);
+            toDark();
+        }
+        // From a dark panel the page comes as well.
+        config.message_commands = fw::CommandMode::Off;
+        toDark();
+        config.oled_enable = false;
+        run(1000);
+        config.oled_enable = true;
+        run(20);
+        assert(display.panelOn);
     } else if (scenario == "switched_off") {
         // Whatever is drawn switches the panel on again.
         boot();
@@ -608,6 +698,23 @@ int main(int argc, char **argv) {
     const int shown = marks;
     toDark();
     assert(marks == shown + 1);
+    darkenDisplay();
+    assert(backlight == 5);
+    darkenDisplay(true);
+    assert(backlight == 0);
+    pressDisplayButton();
+    serviceDisplay();
+    assert(backlight == config.disp_brightness);
+    config.oled_enable = false;
+    serviceDisplay();
+    assert(backlight == 0);
+    // One that was disabled at the start was never set up, so it is left alone.
+    finishBootDisplay();
+    config.oled_enable = true;
+    const int unprepared = flushCalls;
+    run(1000);
+    darkenDisplay();
+    assert(flushCalls == unprepared && backlight == 0);
 #endif
     assert(!leased && unauthorized == 0);
     printf("PASS %s\n", scenario.c_str());

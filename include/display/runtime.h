@@ -12,6 +12,10 @@ void msgBox(String msg);
 void selectDisplayPage();
 // The same for a short press. True if it means the next page, because one was in view.
 bool pressDisplayButton();
+// loopTask only, before it cuts the power or sleeps, also while it holds the I2C bus paused.
+// The panel gets black and is switched off. In CommandMode::Insecure it stays on for the mark,
+// unless this is for good.
+void darkenDisplay(bool forGood = false);
 
 #if defined OLED || defined ST7735_160x80
 void startDisplay();

@@ -37,7 +37,7 @@ struct Loop
         now += 10;
         const Kind kind = queue.empty() ? Kind::None : queue.front().kind;
         const Draw what = panel.next(kind, times, resting, now);
-        assert(!resting || what == Draw::Nothing);
+        assert(!resting || what == Draw::Nothing || what == Draw::Black);
         if (what == Draw::Nothing)
             return;
         ++tries;
@@ -57,7 +57,7 @@ struct Loop
         }
         ++drawings;
         const char next = what == Draw::Page ? 'p' : what == Draw::Popup ? 'd' : 'b';
-        assert(state() == (what == Draw::Page ? State::Page : what == Draw::Popup ? State::Popup : State::Dark));
+        assert(state() == (what == Draw::Page ? State::Page : what == Draw::Popup ? State::Popup : resting ? State::Parked : State::Dark));
         if (next != picture || next == 'd')
             log += (log.empty() ? "" : " ") + std::string(1, next) + std::to_string(now - begin);
         picture = next;
@@ -302,20 +302,20 @@ static void testBox()
     assert(other.state() == State::Parked);
     other.resting = false;
     other.run(100000);
-    expect(other.changes(), "b61010");
+    expect(other.changes(), "b1010 p2010 b61010");
 }
 
 static void testParked()
 {
-    // The time of the page stops. Nothing is drawn, and packets wait.
+    // The time of the page stops. The panel gets black once, and packets wait.
     Loop loop;
     loop.run(20000);
     loop.resting = true;
     loop.add(Kind::Heard);
     const unsigned drawings = loop.drawings;
     loop.run(600000);
-    assert(loop.drawings == drawings && loop.state() == State::Parked && loop.queue.size() == 1);
-    loop.changes();
+    assert(loop.drawings == drawings + 1 && loop.state() == State::Parked && loop.queue.size() == 1);
+    expect(loop.changes(), "p10 b20010");
     loop.resting = false;
     loop.run(100000);
     expect(loop.changes(), "d620010 p623010 b663010");
@@ -334,14 +334,14 @@ static void testParked()
     loop.run(1000);
     loop.resting = false;
     loop.run(100000);
-    expect(loop.changes(), "d821010 b823010");
+    expect(loop.changes(), "d821010 b822010");
     loop.add(Kind::Message);
     loop.run(1000);
     loop.resting = true;
     loop.run(1000);
     loop.resting = false;
     loop.run(100000);
-    expect(loop.changes(), "d923010 p925010 b985010");
+    expect(loop.changes(), "d923010 b924010 p925010 b985010");
     // The button in a rest shows the page afterwards.
     loop.resting = true;
     loop.run(1000);
@@ -367,6 +367,16 @@ static void testParked()
     loop.panel.contentLost();
     loop.pass();
     assert(loop.drawings > page + 1 && loop.state() == State::Dark);
+    // The bus is busy at the start of a rest, or the dark panel should look different.
+    loop.resting = loop.busy = true;
+    loop.run(1000);
+    loop.busy = false;
+    const unsigned rested = loop.drawings;
+    loop.run(1000);
+    assert(loop.drawings == rested + 1);
+    loop.panel.contentLost();
+    loop.run(1000);
+    assert(loop.drawings == rested + 2 && loop.state() == State::Parked);
 }
 
 // Anything in any order, also when millis() starts again. Afterwards the panel is dark in time.

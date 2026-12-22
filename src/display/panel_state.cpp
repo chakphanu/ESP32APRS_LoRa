@@ -84,8 +84,9 @@ Draw Panel::next(PopupKind waiting, const PanelTimes &times, bool resting, uint3
         {
             stopPageTime(now);
             send(PanelEvent::Rest, now);
+            stale = true;
         }
-        return Draw::Nothing;
+        return stale && mayTry(Draw::Black, now) ? Draw::Black : Draw::Nothing;
     }
     if (machine.state() == PanelState::Parked)
     {
@@ -138,7 +139,8 @@ void Panel::drawn(Draw what, Drawn result, PopupKind kind, uint32_t now)
         }
         break;
     case Draw::Black:
-        send(PanelEvent::BlackDrawn, now);
+        if (machine.state() != PanelState::Parked)
+            send(PanelEvent::BlackDrawn, now);
         break;
     }
     stale = false;

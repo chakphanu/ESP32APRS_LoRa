@@ -42,10 +42,11 @@ public:
     void select(uint32_t now) { ask(true, now); }
     // A box was drawn over the panel, outside of next(). It stays as long as a popup.
     void covered(uint32_t now);
-    // The panel had no power. A popup on it is over.
+    // The panel had no power, or a dark one should look different. A popup on it is over.
     void contentLost() { stale = true; }
 
-    // Call in every pass. resting: nothing may be drawn, and the time of the page stops.
+    // Call in every pass. resting: the panel gets black and stays so, and the time of the
+    // page stops.
     Draw next(PopupKind waiting, const PanelTimes &times, bool resting, uint32_t now);
     // After every drawing that next() has asked for. kind is that of the popup.
     void drawn(Draw what, Drawn result, PopupKind kind, uint32_t now);
