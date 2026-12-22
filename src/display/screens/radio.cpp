@@ -3,7 +3,13 @@
 #include <TimeLib.h>
 #include "../driver.h"
 #include "../fonts.h"
+#include "../power_text.h"
 #include "../ui.h"
+
+static fw::display::PowerText transmitPower()
+{
+    return fw::display::powerText(1, config.rf.power, config.rf.pa, config.rf.max_power);
+}
 
 bool radioDisp()
 {
@@ -31,13 +37,7 @@ bool radioDisp()
     display.printf("%.3f Mhz", config.rf.freq);
     display.setCursor(0, 22);
     display.printf("BW: %.1fKhz", config.rf.bw);
-    int txPwr = config.rf.power + config.rf.pa;
-    if (txPwr > config.rf.max_power)
-        txPwr = config.rf.max_power;
-    if (txPwr >= 0)
-        str = "Pwr:+" + String(txPwr) + " dBm";
-    else
-        str = "Pwr:" + String(txPwr) + " dBm";
+    str = "Pwr:" + String(transmitPower().power);
     x = str.length() * 6;
     display.setCursor(0, 32);
     display.print(str);
@@ -85,15 +85,9 @@ bool radioDisp()
     display.print(str);
 
     display.setCursor(3, 53);
-    display.print("TX Power");
-    // str = "V" + String(VERSION);
-    int txPwr = config.rf.power + config.rf.pa;
-    if (txPwr > config.rf.max_power)
-        txPwr = config.rf.max_power;
-    if (txPwr >= 0)
-        str = "+" + String(txPwr) + " dBm";
-    else
-        str = String(txPwr) + " dBm";
+    const auto txPower = transmitPower();
+    display.print(txPower.label);
+    str = txPower.power;
     x = str.length() * 6;
     display.setCursor(126 - x, 53);
     display.print(str);
@@ -146,14 +140,9 @@ bool radioDisp()
     display.print(str);
 
     display.setCursor(3, 58);
-    display.print("TX Power");
-    int txPwr = config.rf.power + config.rf.pa;
-    if (txPwr > config.rf.max_power)
-        txPwr = config.rf.max_power;
-    if (txPwr >= 0)
-        str = "+" + String(txPwr) + " dBm";
-    else
-        str = String(txPwr) + " dBm";
+    const auto txPower = transmitPower();
+    display.print(txPower.label);
+    str = txPower.power;
     x = str.length() * 6;
     display.setCursor(158 - x, 58);
     display.print(str);

@@ -206,6 +206,13 @@ This board has a power amplifier that takes 10 dBm, and 12 at most. The firmware
 device now starts with 10. A stored power above 12 becomes 12 at the first start, with a line in the
 log, and the web page and `AT+RF_POWER` refuse more. The other boards keep their power.
 
+### Boards with a power amplifier show two powers
+
+On the T-Beam 1W, the T-Beam BPF and the LoRa HT the radio page of the display shows the power of the
+radio chip, which is the setting, and after a `>` about what the amplifier makes of it. A `?` stands
+for an output that nobody has published. The T-Beam 1W used to show 3 to 7 dB too much. The power
+that is sent does not change.
+
 ### AT+WIFI? names the right mode
 
 It used to answer `Mode:STA` for the own network of the device and `Mode:AP` for a client.

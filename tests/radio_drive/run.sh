@@ -26,3 +26,9 @@ highest 12 RF_SX1262 -DT_BEAM_S3_BPF
 highest 22 RF_SX1262 -DT_BEAM_S3_1W
 highest 20 RF_SX1278 -DTTGO_T_Beam_V1_2
 highest 22 RF_SX1262 -DHELTEC_V3_GPS
+
+for board in -DT_BEAM_S3_1W -DT_BEAM_S3_BPF -DAPRS_LORA_HT -DESP32_DIY_LoRa_GPS -DTTGO_T_Beam_V1_2; do
+    "${CXX:-c++}" -std=c++17 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined $board -I../../include -I../../src \
+        ../../src/display/power_text.cpp output.cpp -o "$tmp/output"
+    "$tmp/output"
+done
