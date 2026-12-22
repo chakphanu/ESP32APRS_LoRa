@@ -10,7 +10,7 @@ constexpr uint32_t displayTimeoutMs = 200;
 bool initialized = false;
 bool bootRequested = false;
 uint8_t savedRotation = 0;
-bool switchedOff = false;
+bool switchedOff = false; // And no order to switch it on has reached it since.
 
 void sendCommand(uint8_t command)
 {
@@ -19,6 +19,15 @@ void sendCommand(uint8_t command)
 #else
     display.ssd1306_command(command);
 #endif
+}
+
+// The vendor function does not tell whether the panel has answered.
+bool switchOn(TwoWire &wire)
+{
+    wire.beginTransmission(static_cast<uint8_t>(SCREEN_ADDRESS));
+    wire.write(static_cast<uint8_t>(0)); // A command follows.
+    wire.write(static_cast<uint8_t>(0xAF));
+    return wire.endTransmission(true) == 0;
 }
 
 bool beginWithLease(bool probe)
@@ -102,15 +111,16 @@ bool flushDisplay()
     if (lease.wire() != &Wire)
         return false;
     display.display();
-    if (switchedOff)
-        sendCommand(0xAF);
-    switchedOff = false;
+    switchedOff = switchedOff && !switchOn(Wire);
     return true;
 }
 
 bool switchOledOff()
 {
-    return switchedOff = switchedOff || sendOledCommand(0xAE);
+    if (!sendOledCommand(0xAE))
+        return false;
+    switchedOff = true;
+    return true;
 }
 
 bool sendOledCommand(uint8_t command)

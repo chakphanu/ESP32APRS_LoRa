@@ -32,6 +32,7 @@ bool bindingPresent = true;
 uint8_t probeResult = 0;
 int probes = 0;
 bool probeActive = false;
+std::string wireBytes;
 
 TwoWire Wire, otherWire;
 uint8_t curTab = 0;
@@ -64,11 +65,23 @@ TwoWire *fw::bus::I2cVendorLease::wire() const { return granted ? (wrongWire ? &
 void TwoWire::beginTransmission(uint8_t address) {
     assert(leased && this == &Wire && address == 0x3C && !probeActive);
     probeActive = true;
+    wireBytes.clear();
+}
+size_t TwoWire::write(uint8_t value) {
+    assert(leased && probeActive);
+    wireBytes += char(value);
+    return 1;
 }
 uint8_t TwoWire::endTransmission(bool stop) {
     assert(leased && this == &Wire && probeActive && stop);
     probeActive = false;
     ++probes;
+#ifdef OLED
+    if (!wireBytes.empty()) {
+        assert(wireBytes == std::string("\0\xAF", 2));
+        display.panelOn |= probeResult == 0;
+    }
+#endif
     return probeResult;
 }
 
@@ -478,6 +491,21 @@ int main(int argc, char **argv) {
         curTab = 1;
         serviceDisplay();
         assert(display.panelOn);
+        // The panel does not answer to the order: it comes with the next picture again.
+        toDark();
+        probeResult = 2;
+        pressDisplayButton();
+        run(2000);
+        assert(!display.panelOn);
+        probeResult = 0;
+        untilDrawn();
+        assert(display.panelOn);
+        const int sent = probes;
+        run(20000);
+        assert(probes == sent);
+        toDark();
+        pressDisplayButton();
+        serviceDisplay();
         // The bus is busy between the black picture and the switch: both again.
         run(59000);
         for (const int page = flushCalls; flushCalls == page; clockMs += 10) {
