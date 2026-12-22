@@ -126,7 +126,7 @@ export const logColumns = ["RAM LOG", "ROWS", "OLDEST", "NEWEST", "VIEW", "DOWNL
 export const commandModes = { off: "Off", signed: "Require signed", insecure: "Insecure (no identity check)" };
 
 export const radioStates = {
-  off: "Off", listening: "Receiving", paused: "Changing over", transmitting: "Transmitting", failed: "Failed",
+  off: "Off", listening: "Receiving", paused: "Changing over", transmitting: "Transmitting", failed: "Failed", held: "Waiting",
 };
 
 export const presets = { uhf: "UHF", vhf: "VHF", cb: "AS923", g3ruh: "G3RUH", ais: "AIS" };

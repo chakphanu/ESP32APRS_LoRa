@@ -9,7 +9,7 @@ let stored, state = { radio: "off", radio_code: 0, radio_rx_only: false, radio_p
 let board = { pa: "none", output_curve: [] };
 const describe = (now) => Object.keys(start).map((key) => ({ key, value: now[key], ...(key === "mode"
   ? { drives: true, options: [[1, "LoRa"], [2, "G3RUH"], [3, "AIS"], [4, "GFSK"]] }
-  : key === "bandwidth" ? { options: now.mode === 1 ? lora : fsk } : key === "ax25" ? {} : { min: -1000, max: 1000 }) }));
+  : key === "bandwidth" ? { options: now.mode === 1 ? lora : fsk } : key === "ax25" ? {} : { min: -1000, max: 1000 }), ...(now[key] === -999 && { issue: "out_of_range" }) }));
 globalThis.fetch = async (url, { method, body }) => {
   const path = url.split("/api/v1/")[1], sent = body ? JSON.parse(body).values : {};
   if (method === "PATCH") Object.assign(stored, sent);
@@ -81,7 +81,7 @@ const says = (wanted, none = []) => {
   for (const words of none) assert.ok(!all.includes(words), words);
 };
 const power = async (dBm) => { type(at("power"), String(dBm)); leave(at("power")); await settle(); };
-const hidden = (key) => [...document.body.all()].find((n) => n.className === "field" && [...n.all()].includes(at(key))).hidden;
+const hidden = (key) => [...document.body.all()].find((n) => n.className.split(" ")[0] === "field" && [...n.all()].includes(at(key))).hidden;
 await open();
 says(["TX Power (internal PA)"], ["Output after", "first number", "own PA", "1 % of it", "lowered"]);
 type(at("pa_gain"), "20"); // an amplifier of the user
@@ -99,13 +99,29 @@ says(["about 3 dBm (2 mW)"]);
 await power(-10);
 says(["Output after external PA: not known"]);
 assert.ok(hidden("pa_gain"));
+start.max_power = -999; // refused, so the user has to see it
+await open();
+assert.ok(hidden("pa_gain") && !hidden("max_power"));
+start.max_power = 22;
 board = { pa: "fitted", output_curve: [] };
 state = { ...state, radio_power_lowered: true };
 await open();
 says(["Output after external PA: not known", "lowered"], ["maker's table"]);
 assert.ok(!hidden("pa_gain"));
 board = { pa: "own", output_curve: [] };
-state = { ...state, radio_power_lowered: false };
+state = { ...state, radio_power_lowered: false, radio_pending: true, radio_held: true, radio_unfit: "bandwidth" };
+await open(); // The change waits, so it is pending as long.
+assert.equal(label(), "Waiting");
+says(["do not fit together: BW.", "sends nothing until"], ["all the same"]);
+state = { ...state, radio_held: false };
+await open(); // just saved
+assert.equal(label(), "Starting");
+says([], ["do not fit"]);
+state = { ...state, radio_pending: false };
+await open();
+assert.equal(label(), "Receiving");
+says(["do not fit together: BW.", "all the same"], ["sends nothing until"]);
+state = { ...state, radio_unfit: null };
 start.chip = 4;
 await open();
 says(["3 to 8 dBm"], ["Output after", "lowered", "1 % of it"]);

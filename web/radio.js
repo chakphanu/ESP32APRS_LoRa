@@ -1,6 +1,6 @@
 // The settings and the state of each radio.
-import { h, about, api, get, pill, poll, words } from "./core.js";
-import { text, radioStates, presets as names } from "./text.js";
+import { h, about, api, fill, get, pill, poll, words } from "./core.js";
+import { text, labels, ownLabels, radioStates, presets as names } from "./text.js";
 import { help } from "./help.js";
 import { sheet } from "./form.js";
 
@@ -32,12 +32,12 @@ function behindPa(curve, power, value) {
 // SX1272 to SX1279 by their numbers. They stand their highest power only for a short time.
 const shortOnly = (chip, power) => chip >= 6 && chip <= 10 && power > 17;
 
-const fill = (keys, form) => h("div", { className: "presets" }, text.presets,
+const presetButtons = (keys, form) => h("div", { className: "presets" }, text.presets,
   keys.map((key) => h("button", { type: "button", onclick: () => form().fill(presets[key]) }, names[key])));
 
 // Radio 1 also shows the pause between transmissions, which counts for both.
 function radioCard(group, title, { pa, output_curve: curve }, onMode, first) {
-  const state = pill(h("span"), false, "-"), reason = h("p", { className: "error" });
+  const state = pill(h("span"), false, "-"), reason = h("p", { className: "error" }), unfit = h("p", { className: "warning", hidden: true });
   const hint = h("p", { className: "hint dim" }), power = h("p", { className: "hint" });
   const explained = h("p", { className: "hint dim" }), care = h("p", { className: "hint warning", hidden: true });
   let transmits = false, lowered = false;
@@ -55,15 +55,15 @@ function radioCard(group, title, { pa, output_curve: curve }, onMode, first) {
     const cares = [lowered && help.powerLowered, pa === "own" && help.ownPa, shortOnly(form.value("chip"), sent) && help.shortOnly].filter(Boolean).join(" ");
     if (care.textContent !== cares) care.textContent = cares;
     care.hidden = !cares;
-    // The points of the board take the place of these two.
-    if (curve.length) for (const key of ["pa_gain", "max_power"]) form.line(key).hidden = true;
+    // The points of the board take the place of these two, but a refused value must be seen.
+    if (curve.length) for (const key of ["pa_gain", "max_power"]) form.line(key).hidden = !form.refused(key);
   }
   const own = (...keys) => keys.map((key) => group + "." + key), theForm = () => form;
-  const page = sheet(title, [h("p", { className: "state" }, state), reason,
+  const page = sheet(title, [h("p", { className: "state" }, state), reason, unfit,
     ...own("enable", "chip", "mode"), hint, ...own("freq", "freq_offset", "pa_gain", "max_power", "power"), power, explained, care,
     ...own("lna_gain", "rx_boost", "cad", "preamble", "bandwidth", "ax25"), "transmit.tx_timeslot",
-    { title: text.loraPart, items: [...own("sf", "sync", "cr"), fill(["vhf", "uhf", "cb"], theForm)] },
-    { title: text.fskPart, items: [...own("bitrate", "shaping", "encoding"), fill(["g3ruh", "ais"], theForm)] },
+    { title: text.loraPart, items: [...own("sf", "sync", "cr"), presetButtons(["vhf", "uhf", "cb"], theForm)] },
+    { title: text.fskPart, items: [...own("bitrate", "shaping", "encoding"), presetButtons(["g3ruh", "ais"], theForm)] },
   ]);
   const form = page.add(group, { onEdit: (key, now) => key === "mode" ? usual[now] : null, onDraw: (value) => {
     hint.textContent = help.modeHints[value("mode")] || "";
@@ -75,14 +75,20 @@ function radioCard(group, title, { pa, output_curve: curve }, onMode, first) {
   form.show = (now) => {
     // The device sets the chip up after it has stored the settings. Off with a
     // code is a new start after a failure. The result is not known in both cases.
-    const starting = now[group + "_pending"] || (now[group] === "off" && now[group + "_code"]);
+    const key = now[group + "_unfit"], held = Boolean(now[group + "_held"] && key);
+    const starting = !held && (now[group + "_pending"] || (now[group] === "off" && now[group + "_code"]));
     const name = starting ? "off" : now[group], failed = name === "failed", code = now[group + "_code"];
-    const only = !starting && now[group + "_rx_only"];
-    pill(state, name !== "off" && !failed, starting ? text.starting : only && !failed ? text.rxOnly : radioStates[name]);
-    state.classList.toggle("bad", failed || only);
+    const only = !starting && !held && now[group + "_rx_only"];
+    pill(state, name !== "off" && !failed && !held, held ? radioStates.held : starting ? text.starting : only && !failed ? text.rxOnly : radioStates[name]);
+    state.classList.toggle("bad", failed || only || held);
+    // Right after a save the device may not have looked at the new settings yet.
+    unfit.hidden = !key || starting;
+    unfit.classList.toggle("error", held);
+    const which = { name: ownLabels[group + "." + key] || labels[key] };
+    unfit.textContent = unfit.hidden ? "" : held ? fill(help.unfitHeld, which) : fill(help.unfitUsed, which);
     reason.textContent = failed || only ? (only && !failed ? help.rxOnlyReason + " " : "") +
       (help.radioReasons[code] || help.radioError) + " (" + code + ")" : "";
-    transmits = !only && (name === "listening" || name === "paused" || name === "transmitting");
+    transmits = !only && !held && (name === "listening" || name === "paused" || name === "transmitting");
     lowered = now[group + "_power_lowered"];
     showPower();
   };

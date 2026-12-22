@@ -18,9 +18,13 @@ public:
     explicit JsonObject(char (&out)[N]) : JsonObject(out, N) {}
     JsonObject(char *out, size_t capacity) : out_(out), capacity_(capacity) { print("{"); }
 
+    // Null without a value.
     void text(const char *key, const char *value)
     {
-        text(key, value, std::strlen(value));
+        if (value)
+            return text(key, value, std::strlen(value));
+        name(key);
+        print("null");
     }
     void text(const char *key, const char *value, size_t length)
     {

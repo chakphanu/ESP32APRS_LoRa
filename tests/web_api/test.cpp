@@ -43,6 +43,9 @@ fw::data::ReadStatus fw::gnss::copyLatest(fw::position::PositionSnapshot &out)
 static fw::radio::RadioStatus radioMock[2] = {};
 static bool pendingMock[2] = {};
 bool fw::radio::setupPending(uint8_t channel) { return pendingMock[channel - 1]; }
+static const char *unfitMock[2] = {};
+bool fw::radio::setupHeld(uint8_t channel) { return channel == 2 && unfitMock[1]; }
+const char *fw::radio::unfitSetting(uint8_t channel) { return unfitMock[channel - 1]; }
 fw::radio::RadioStatus APRS_radioStatus(uint8_t channel)
 {
     assert(!held && (channel == 1 || channel == 2));
@@ -137,7 +140,7 @@ static void testRadio()
     const std::string system = get("/api/v1/system");
     assert(has(both, "{\"radio\":\"failed\",\"radio_code\":-2,\"radio_rx_only\":false,\"radio_pending\":true"));
 #ifdef RF2
-    assert(has(both, ",\"radio2\":\"listening\",\"radio2_code\":-13,\"radio2_rx_only\":true,\"radio2_pending\":false,\"radio2_power_lowered\":false}"));
+    assert(has(both, ",\"radio2\":\"listening\",\"radio2_code\":-13,\"radio2_rx_only\":true,\"radio2_pending\":false,\"radio2_power_lowered\":false,\"radio2_held\":false,\"radio2_unfit\":null}"));
     assert(has(system, "\"radio2\":true,\"radios\":[{\"pa\":\"unknown\",\"output_curve\":[]},{\"pa\":\"unknown\",\"output_curve\":[]}],"));
 #else
     assert(!has(both, "radio2") && has(system, "\"radio2\":false") && has(system, "\"bluetooth\":true"));
@@ -147,6 +150,12 @@ static void testRadio()
     assert(has(system, "\"radios\":[{\"pa\":\"none\",\"output_curve\":[]}],"));
 #endif
 #endif
+    unfitMock[0] = "bandwidth";
+    unfitMock[1] = "freq_offset";
+    const std::string unfit = get("/api/v1/radio");
+    assert(has(unfit, "\"radio_held\":false,\"radio_unfit\":\"bandwidth\""));
+    assert(has(unfit, "\"radio2_held\":true,\"radio2_unfit\":\"freq_offset\"}") == has(system, "\"radio2\":true"));
+    unfitMock[0] = unfitMock[1] = nullptr;
     // One bit for each radio.
     for (const unsigned lowered : {1, 2})
     {

@@ -159,8 +159,8 @@ bool describeGnss(JsonObject &json, const Shown &shown)
 bool describeRadio(JsonObject &json, const Shown &)
 {
     constexpr const char *states[] = {"off", "listening", "paused", "transmitting", "failed"};
-    constexpr const char *names[][5] = {{"radio", "radio_code", "radio_rx_only", "radio_pending", "radio_power_lowered"},
-                                        {"radio2", "radio2_code", "radio2_rx_only", "radio2_pending", "radio2_power_lowered"}};
+    constexpr const char *names[][7] = {{"radio", "radio_code", "radio_rx_only", "radio_pending", "radio_power_lowered", "radio_held", "radio_unfit"},
+                                        {"radio2", "radio2_code", "radio2_rx_only", "radio2_pending", "radio2_power_lowered", "radio2_held", "radio2_unfit"}};
     for (uint8_t i = 0; i < radios; ++i)
     {
         // Before the state: a setup that ends in between shows as pending once more.
@@ -171,6 +171,9 @@ bool describeRadio(JsonObject &json, const Shown &)
         json.flag(names[i][2], now.receiveOnly);
         json.flag(names[i][3], pending);
         json.flag(names[i][4], settings::loweredDrives >> i & 1);
+        // The key of a setting that does not fit the others. Held: the radio waits for it.
+        json.flag(names[i][5], radio::setupHeld(i + 1));
+        json.text(names[i][6], radio::unfitSetting(i + 1));
     }
     return true;
 }
@@ -260,7 +263,7 @@ constexpr Route routes[] = {
     {"/api/v1/system", 640, describeSystem},
     {"/api/v1/state", 384, describeState},
     {"/api/v1/gnss", 384, describeGnss},
-    {"/api/v1/radio", 384, describeRadio},
+    {"/api/v1/radio", 512, describeRadio},
     {"/api/v1/weather", 1536, describeWeather},
     {"/api/v1/sensors", 3584, describeSensors},
     {"/api/v1/sensor_types", 1280, describeSensorTypes},

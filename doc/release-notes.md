@@ -207,6 +207,7 @@ its old settings, sends nothing and is shown as pending, until all of them fit. 
 the first setting that does not. Before, the radio was set up with the mix. This does not cover a
 restart: saved settings are used at the start as they are.
 
+The page Radio names that setting too, and says whether the radio waits or sends all the same.
 ### The radio goes on in Mode A
 
 On the T-Beam 1W and the T-Beam V1.2 Mode A switched the radio off with the other parts, so the device heard
