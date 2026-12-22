@@ -75,7 +75,7 @@ static void digitOverlay()
 {
     setup(true);
     strcpy(config.trk_symbol, "3>");
-    check(report(36), "N0CALL-9>APE32A:!3GRNOgrNO>7O_Test");
+    check(report(36), "N0CALL-9>APE32A:!dGRNOgrNO>7O_Test");
     setup();
     strcpy(config.trk_symbol, "3>");
     check(report(36), "N0CALL-9>APE32A:!1345.00N310030.00E>088/036Test");

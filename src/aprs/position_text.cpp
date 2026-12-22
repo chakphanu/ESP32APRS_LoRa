@@ -109,8 +109,10 @@ void appendCompressed(LineWriter &line, double latitude, double longitude, Symbo
     text[10] = data.s;
     text[11] = data.type;
     text[12] = '\0';
+    // Only in this format a digit as overlay travels as a letter, a to j.
+    const bool digit = symbol.table >= '0' && symbol.table <= '9';
     if (symbol.table)
-        line.append(symbol.table);
+        line.append(digit ? char(symbol.table - '0' + 'a') : symbol.table);
     line.append(static_cast<const char *>(text));
 }
 
