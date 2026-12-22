@@ -39,10 +39,12 @@ void updatePowerActivity()
     if ((config.pwr_mode == MODE_B) && config.gnss_enable) // expand sleep delay from GPS moving
     {
         fw::position::PositionSnapshot position{};
-        // Busy defers this activity decision to the next service pass.
+        // Busy defers this activity decision to the next service pass. A
+        // placeholder or aged SAT/HDOP or speed is no reading: not moving.
+        const auto &fix = position.value;
         if (fw::gnss::capturePosition(position) == fw::data::ReadStatus::Ok &&
-            position.value.quality.satellites > 3 && position.value.quality.hdop() < 5 &&
-            position.value.speedKmh() > 10)
+            fix.qualityValid && fix.quality.satellites > 3 && fix.quality.hdop() < 5 &&
+            fix.motionValid && fix.speedKmh() > 10)
         {
             if (config.trk_en)
             {

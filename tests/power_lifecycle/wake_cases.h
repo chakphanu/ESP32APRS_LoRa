@@ -423,6 +423,7 @@ void gnssActivity()
     gpsSnapshot.value.valid = true;
     gpsSnapshot.value.quality = {4, 400};
     gpsSnapshot.value.speedCentiKnots = 594;
+    gpsSnapshot.value.qualityValid = gpsSnapshot.value.motionValid = true;
     config.trk_en = true;
     config.trk_gps = true;
     config.trk_slowinterval = 19;
@@ -468,6 +469,15 @@ void gnssActivity()
     update();
     check(fw::power::standbyDeadline() == oldDeadline, "GPS speed threshold changed standby");
     gpsSnapshot.value.speedCentiKnots = 540;
+    // Kept values that would pass are no reading once a bit is withdrawn.
+    gpsSnapshot.value.qualityValid = false;
+    update();
+    check(fw::power::standbyDeadline() == oldDeadline, "Placeholder SAT/HDOP changed standby");
+    gpsSnapshot.value.qualityValid = true;
+    gpsSnapshot.value.motionValid = false;
+    update();
+    check(fw::power::standbyDeadline() == oldDeadline, "Placeholder speed changed standby");
+    gpsSnapshot.value.motionValid = true;
     update();
     check(fw::power::standbyDeadline() == now + 19000 && !fw::power::activityPending(),
           "GNSS slow tracker branch changed wake policy");
