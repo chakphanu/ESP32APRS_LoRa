@@ -667,6 +667,11 @@ static void validityBitsShapeWire()
     // speed 0 "l \x1c".
     assert(firstBeacon(true, 1, keep) == "N0TRK>13PPP0:`lX\x1cnRw>/\"4A}Track");
     assert(firstBeacon(true, 1, noMotion) == "N0TRK>13PPP0:`lX\x1cl \x1c>/\"4A}Track");
+
+    // Uncompressed: the CSE/SPD extension "091/025" is omitted without a
+    // motion reading; the altitude extension follows the symbol directly.
+    assert(firstBeacon(false, 8, keep) == "N0TRK>APE32A:!1307.41N/10007.41E>091/025/A=000138Track");
+    assert(firstBeacon(false, 8, noMotion) == "N0TRK>APE32A:!1307.41N/10007.41E>/A=000138Track");
 }
 
 static void coherentReports()

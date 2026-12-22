@@ -503,7 +503,9 @@ String trk_gps_postion(const fw::position::PositionData &fix, String comment)
             DD_DDDDDtoDDMMSS(nowLng, &lon_dd, &lon_mm, &lon_ss);
             char csd_spd[8];
             memset(csd_spd, 0, sizeof(csd_spd));
-            sprintf(csd_spd, "%03d/%03d", (int)fix.courseDeg, (int)fix.speedKnots());
+            // Without a speed/course reading the CSE/SPD extension is omitted.
+            if (fix.motionValid)
+                sprintf(csd_spd, "%03d/%03d", (int)fix.courseDeg, (int)fix.speedKnots());
             if (strlen(config.trk_item) >= 3)
             {
                 char object[10];
