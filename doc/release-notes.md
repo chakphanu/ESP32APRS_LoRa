@@ -259,6 +259,11 @@ than half of the queue. Before, it was lost. Two counters mean something else no
 - DROP also counts the packets heard on RF that found no connection in time, no room in the queue, or a server that
   refuses the passcode. An IGate that is often without a network shows more of them than before.
 
+### A line with a very long SSID no longer overwrites memory
+
+A line of text from APRS-IS, or from LoRa in the text format, with more than four digits after the `-` of a call sign
+wrote past the end of a buffer. That could restart the device. The rest of the digits is ignored now.
+
 ### T-Beam BPF: at most 12 dBm from the radio chip
 
 This board has a power amplifier that takes 10 dBm, and 12 at most. The firmware set 20 dBm. A new

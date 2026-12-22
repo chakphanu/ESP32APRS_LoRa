@@ -95,6 +95,17 @@ bool runAx25Tests()
     CHECK(ctx.frame_len == AX25_MIN_FRAME_LEN + AX25_MAX_INFO_LEN);
     CHECK(frame.data[AX25_MAX_INFO_LEN] == 0);
 
+    // An SSID of any length, as a line from outside can have it.
+    char digits[201];
+    memset(digits, '1', sizeof(digits) - 1);
+    digits[sizeof(digits) - 1] = 0;
+    const char *const forms[] = {"W1AW-%s>APRS:>On air", "W1AW>APRS-%s:>On air", "W1AW>APRS,W1BC-%s:>On air"};
+    for (const char *form : forms)
+    {
+        CHECK(ax25_encode(frame, line, snprintf(line, sizeof(line), form, digits)));
+        CHECK(!strcmp(frame.header[1].addr, "W1AW") && !strcmp(frame.data, ">On air"));
+    }
+
     const char *fullPath = "W1AW>APRS,W1BC,W2BC,W3BC,W4BC,W5BC,W6BC,W7BC,W8BC:>On air";
     CHECK(ax25_encode(frame, fullPath, strlen(fullPath)));
     CHECK(ax25_build_frame(ctx, frame));

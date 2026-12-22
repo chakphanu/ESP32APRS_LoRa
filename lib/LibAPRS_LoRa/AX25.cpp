@@ -764,6 +764,8 @@ void convPath(ax25header *hdr, char *txt, unsigned int size)
                 break;
             if (txt[i] > 0x39)
                 break;
+            if (j == sizeof(num) - 1)
+                break; // The line comes from the air or the network.
             num[j++] = txt[i];
         }
         if (j > 0)
