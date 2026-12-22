@@ -64,7 +64,8 @@ bool parseMessage(std::string_view line, Incoming &out)
 
     out.text = trim(body.substr(colon + 1));
     out.number = {};
-    const size_t brace = out.text.find('{');
+    // The last one starts the number. Other stations may send more in the text.
+    const size_t brace = out.text.rfind('{');
     if (brace != std::string_view::npos && brace + 1 < out.text.size())
     {
         out.number = out.text.substr(brace + 1);

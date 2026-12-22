@@ -260,6 +260,10 @@ static void checkReservedSent()
 
 static void checkReservedReceived()
 {
+    handleIncomingAPRS("HS5TQA-1>APRS::W1AW     :a{b{12");
+    assert(sent == "W1AW>APE32L,WIDE1-1::HS5TQA-1 :ack12");
+    assert(slots[0].rxtx && slots[0].msgID == 12 && !strcmp(slots[0].text, "a{b"));
+    clearHistory();
 }
 
 static void checkRejected()
