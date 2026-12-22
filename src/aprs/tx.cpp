@@ -206,6 +206,15 @@ static bool handToRadio(uint8_t channel, const RadioConfig &radio, txQueueType &
     return true;
 }
 
+// The servers of APRS-IS filter copies of a packet for 30 s. A packet heard on RF that
+// reached them later would come out once more after the copy of another IGate.
+static constexpr uint32_t heardAgeLimitMs = 25000;
+
+static bool tooOld(const txQueueType &entry, uint32_t now)
+{
+    return entry.heard ? now - entry.timeStamp > heardAgeLimitMs : fw::radio::txExpired(now, entry.timeStamp);
+}
+
 // The packets for a failed radio wait in the queue as long as there is a free slot. In
 // a full queue the oldest of them gives up that radio, so the others go on.
 static void makeRoom(uint8_t failed)
@@ -256,7 +265,7 @@ void pkgTxSend()
         uint8_t pending = original;
         bool uplinked = false;
         const uint32_t now = millis();
-        if (fw::radio::txExpired(now, entry.timeStamp))
+        if (tooOld(entry, now))
             pending = 0;
         else if (now - entry.timeStamp <= entry.Delay)
             continue;

@@ -566,11 +566,29 @@ static void testHeard()
         assert(heard(0));
         pollAfter(100);
         assert(!aprsClient.up && status.dropCount == 0);
-        pollAfter(59900);
+        pollAfter(24900);
         assert(status.dropCount == 0);
         aprsClient = Socket{};
         pollAfter(1);
         assert(aprsClient.output.empty() && status.dropCount == 1 && status.rf2inet == half);
+        // At the limit it still goes, and our own packets have more time.
+        aprsClient.up = false;
+        assert(heard(0) && push(line, INET_CHANNEL));
+        pollAfter(24999);
+        aprsClient.up = true;
+        pollAfter(1);
+        assert(aprsClient.output == line + "0\r\n" + line + "\r\n" || aprsClient.output == line + "\r\n" + line + "0\r\n");
+        assert(status.dropCount == 1 && status.rf2inet == half + 1);
+        aprsClient = Socket{};
+        aprsClient.up = false;
+        assert(heard(0) && push(line, INET_CHANNEL));
+        pollAfter(25001);
+        assert(status.dropCount == 2 && !txIdle());
+        aprsClient.up = true;
+        pollAfter(34999);
+        assert(aprsClient.output == line + "\r\n" && txIdle());
+        status.dropCount = 1;
+        status.rf2inet = half;
         // The IGate is switched off meanwhile.
         aprsClient.up = false;
         assert(heard(0));

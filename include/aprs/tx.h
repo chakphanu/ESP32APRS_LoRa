@@ -24,8 +24,8 @@ typedef struct txQueue_struct
 #define RF2_CHANNEL (1 << 2)
 
 bool pkgTxPush(const char *info, size_t len, int dly, uint8_t Ch, const DigiKey *digi = nullptr);
-// A packet from RF for APRS-IS. It waits for a login that is not finished, within the age
-// limit, but takes no more than half of the queue meanwhile. The queue counts what became of it.
+// A packet from RF for APRS-IS. It waits for a login that is not finished, but only 25 s, and
+// takes no more than half of the queue meanwhile. The queue counts what became of it.
 bool pkgTxPushHeard(const char *info, size_t len);
 bool txIdle();
 void aprs_tx_callback(bool success);
