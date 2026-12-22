@@ -7,6 +7,7 @@
 #include <string.h>
 #include <stdbool.h>
 #include "FIFO.h"
+#include "HdlcDecode.hpp"
 
 #define AX25_MIN_FRAME_LEN 18
 #define AX25_MAX_INFO_LEN 255
@@ -133,8 +134,6 @@ int hdlcFrame(uint8_t *outbuf, size_t outbuf_len, AX25Ctx *ctx, ax25frame *pkg);
 uint8_t *ax25_putRaw(uint8_t *raw,AX25Ctx *ctx, uint8_t c);
 void ax25_sendBuf(uint8_t *_buf, size_t len);
 bool hdlcParse(Hdlc *hdlc, bool bit, FIFOBuffer *fifo);
-int hdlcDecode(uint8_t *frame_buf, size_t &frame_len, uint8_t *raw, size_t len);
-int hdlcDecodeAX25(uint8_t *frame_buf, size_t &frame_len, uint8_t *raw, size_t len);
 int unbit_stuffing(uint8_t *outbuf, size_t outbuf_size, uint8_t *inbuf, size_t inbuf_size);
 bool isValidToken(const char *s, bool allowEmpty = true);
 unsigned int strpos(char *txt, char chk);
