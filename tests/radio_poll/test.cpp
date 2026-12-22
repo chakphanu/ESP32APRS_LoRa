@@ -1927,6 +1927,42 @@ static void rf2ReceiveAfterTx()
     assert(rxCallbacks == 1);
 }
 
+// Another task holds the mutex of the waiting frame for a moment just when the frame
+// must go. It may not be sent later for that.
+static void rf2DropWhileHeld()
+{
+    failuresExpected = true;
+    configureLora(false);
+    init();
+    failRadio(2);
+    const Outcome changed{2};
+    sendQueuedAt(2, clockMs);
+    poll("waits");
+    assert(changed.waits());
+    radios[1].beginResult = 0;
+    config.rf1.ax25 = !config.rf1.ax25;
+    heldElsewhere = [] { return true; };
+    assert(initChannel(2));
+    heldElsewhere = nullptr;
+    poll("another format");
+    assert(!sentOn(2) && changed.ended(false));
+
+    // The end is not reported, but the chip works.
+    const Outcome late{2};
+    sendQueuedAt(2, clockMs);
+    poll("starts");
+    assert(sentOn(2));
+    radios[1].tx.clear();
+    tick(10000);
+    // The frame is back in its place before the receiver starts.
+    radios[1].onReceive = [] { heldElsewhere = [] { return true; }; };
+    poll("times out");
+    heldElsewhere = nullptr;
+    radios[1].onReceive = nullptr;
+    failurePass("not again");
+    assert(!sentOn(2) && late.ended(false));
+}
+
 // TX done of one frame must not end the next one.
 static void rf2StaleTxDone()
 {
@@ -2002,6 +2038,7 @@ static const std::map<std::string, void (*)()> cases{
     {"rf2-missed-dequeue", rf2MissedDequeue},
     {"rf2-receive-after-tx", rf2ReceiveAfterTx},
     {"rf2-disable-on-air", rf2DisableOnAir},
+    {"rf2-drop-while-held", rf2DropWhileHeld},
     {"rf2-stale-tx-done", rf2StaleTxDone},
 #endif
 };

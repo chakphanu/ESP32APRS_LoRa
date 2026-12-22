@@ -52,13 +52,13 @@ bool tx2Enqueue(uint8_t *data, size_t len, uint32_t queuedMs)
     return queued;
 }
 
-static uint8_t *tx2Dequeue(size_t *len, bool startTx)
+static uint8_t *tx2Dequeue(size_t *len, bool startTx, TickType_t wait = 0)
 {
     uint8_t *data = NULL;
     *len = 0;
     if (tx2Mutex == NULL)
         return NULL;
-    if (xSemaphoreTake(tx2Mutex, 0) == pdTRUE)
+    if (xSemaphoreTake(tx2Mutex, wait) == pdTRUE)
     {
         data = tx2Pending;
         // Publish the handoff before making the pending slot look empty.
@@ -120,10 +120,11 @@ static uint8_t *rf2Frame = nullptr;
 static size_t rf2FrameLen = 0;
 static bool rf2Repeats = false; // The queued frame has failed once.
 
+// The frame must be gone afterwards. The others hold the mutex only for a copy.
 static void dropRf2Frame()
 {
     size_t length = 0;
-    free(tx2Dequeue(&length, false));
+    free(tx2Dequeue(&length, false, portMAX_DELAY));
     rf2Repeats = false;
 }
 
@@ -132,7 +133,7 @@ void captureRf2Settings(const Configuration &c)
     rf2Settings = settingsOf(c.rf1, c.rf);
     const fw::radio::FrameFormat format(rf2Settings);
     // A frame that waits for this radio was encoded for the settings before.
-    if (tx2IsPending() && !format.encodesLike(rf2Format))
+    if (!format.encodesLike(rf2Format))
         dropRf2Frame();
     rf2Format = format;
 }
