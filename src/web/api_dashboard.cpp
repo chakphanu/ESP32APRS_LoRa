@@ -11,7 +11,6 @@
 #include "sensors/fan.h"
 #include <Arduino.h>
 #include <WiFi.h>
-#include <algorithm>
 #include <cstring>
 #ifdef SDCARD
 #include "storage/sd.h"
@@ -71,7 +70,7 @@ bool copySetup(Setup &out)
     return true;
 }
 
-void describeRadio(JsonObject &json, const RadioConfig &radio)
+void describeRadio(JsonObject &json, unsigned number, const RadioConfig &radio)
 {
     json.flag("on", radio.en);
     json.number("mode", radio.mode);
@@ -80,12 +79,31 @@ void describeRadio(JsonObject &json, const RadioConfig &radio)
     json.number("sf", radio.sf);
     json.number("cr", radio.cr);
     json.real("bitrate", radio.br);
-    json.number("power", std::min(radio.power + radio.pa, int(radio.max_power)));
+    // The power of the chip, and what comes out behind a PA. Where nobody knows whether
+    // there is one, the output is null.
+    const board::Pa pa = board::radioDrive(number).pa;
+    const board::RadioOutput output = board::radioOutput(number, radio.power, radio.pa, radio.max_power);
+    json.number("power", radio.power);
+    json.text("pa", paName(pa));
+    json.real("output", output.known || pa == board::Pa::None, output.known ? output.dBm : radio.power, 1);
+    json.flag("output_estimate", output.known);
     const bool boosted = radio.rx_boost && (radio.type == RF_SX1261 || radio.type == RF_SX1262 || radio.type == RF_SX1268 || radio.type == RF_SX126x);
     json.real("gain", radio.lna_ext + (boosted ? RF_RX_BOOST_GAIN_DB : 0));
 }
 
 } // namespace
+
+const char *paName(board::Pa pa)
+{
+    switch (pa)
+    {
+    case board::Pa::None: return "none";
+    case board::Pa::Fitted: return "fitted";
+    case board::Pa::Own: return "own";
+    case board::Pa::Unknown: break;
+    }
+    return "unknown";
+}
 
 bool describeDevice(JsonObject &json)
 {
@@ -129,10 +147,11 @@ bool describeDevice(JsonObject &json)
     json.number("bluetooth_mode", setup.bluetoothMode);
 #endif
     json.beginList("radios");
+    unsigned number = 0;
     for (const RadioConfig &radio : setup.radio)
     {
         json.beginItem();
-        describeRadio(json, radio);
+        describeRadio(json, ++number, radio);
         json.endItem();
     }
     json.endList();

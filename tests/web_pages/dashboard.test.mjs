@@ -6,7 +6,7 @@ let system = { vpn: true, mqtt: false, modem: false };
 const state = { igate: true, digi: false, wx: false, tracker: true, aprs_is: false, aprs_is_rx: true, vpn: true };
 const statistics = { radio_rx: 1, packet_rx: 2, packet_tx: 3, rf2inet: 4, inet2rf: 5, digi: 6, drop: 7, error: 8, wifi_rssi: null, heard: 1 };
 const device = { uptime: 90061, ram: 100000, ram_size: 300000, files: 1024, files_size: 2048, cpu: 160, cpu_temperature: null, time_zone: -3.5, wifi: 1,
-  radios: [{ on: true, mode: 1, frequency: 433.775, bandwidth: 125, sf: 12, cr: 5, bitrate: 9.6, power: 30, gain: 2 }] };
+  radios: [{ on: true, mode: 1, frequency: 433.775, bandwidth: 125, sf: 12, cr: 5, bitrate: 9.6, power: 30, pa: "none", output: 30, output_estimate: false, gain: 2 }] };
 const base = { killed: false, symbol: "/>", path: "", radio: 1, position: true, ambiguity: 0, distance: 5.04, bearing: 90, count: 1, rssi: -90.5, freq_error: 0 };
 let stations = [
   { ...base, row: 0, time: 86400, call: "A" },
@@ -96,6 +96,18 @@ assert.ok(!all("DIALOG").length);
 detail = null;
 await showStation(page, { ...base, row: 9, call: "A" }, String);
 assert.ok(all("DIALOG")[0].textContent.includes("gone"));
+// Watts only of what comes out toward the antenna, and that is an estimate behind a PA.
+for (const [change, wanted] of [
+  [{ pa: "fitted", output: 22.4, output_estimate: true }, ["+10dBm", "about 22 dBm (160 mW)"]], [{ pa: "fitted", output: null }, ["+10dBm", "not known"]],
+  [{ pa: "own", output: 33, output_estimate: true }, ["+10dBm", "about 33 dBm (2 W)"]], [{ pa: "own", output: null }, ["+10dBm"]],
+  [{ pa: "none", output: 10 }, ["+10dBm(10mW)"]]]) {
+  device.radios = [{ ...device.radios[0], power: 10, output_estimate: false, ...change }];
+  page.replaceChildren();
+  await (await import(process.env.WEB + "/dashboard.js")).default(page);
+  await wait();
+  assert.deepEqual(values("Radio Info").slice(4, -1), wanted);
+  assert.equal(card("Radio Info").textContent.includes("Output after external PA"), wanted.length > 1);
+}
 // During a format nobody knows the room of the files.
 Object.assign(device, { files: null, files_size: null });
 page.replaceChildren();

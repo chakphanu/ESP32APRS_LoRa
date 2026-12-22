@@ -286,6 +286,12 @@ log, and the web page and `AT+RF_POWER` refuse more. The other boards keep their
 
 On the T-Beam 1W, the T-Beam BPF and the LoRa HT the radio page of the display shows the power of the
 radio chip, which is the setting, and after a `>` about what the amplifier makes of it. A `?` stands
+### The web pages tell the power of the chip from that of an external PA
+
+"TX Power (internal PA)" is what the radio chip gives, as before. The shown output was the sum of it and the
+setting PA, up to 7 dB too much on the T-Beam 1W. Now "Output after external PA" comes from the table of the
+maker, or is "not known". No setting has changed.
+
 for an output that nobody has published. The T-Beam 1W used to show 3 to 7 dB too much. The power
 that is sent does not change.
 

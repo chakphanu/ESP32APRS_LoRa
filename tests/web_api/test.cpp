@@ -134,13 +134,27 @@ static void testRadio()
     radioMock[0] = {LinkState::Failed, false, -2};
     radioMock[1] = {LinkState::Listening, true, -13};
     const std::string both = get("/api/v1/radio");
+    const std::string system = get("/api/v1/system");
     assert(has(both, "{\"radio\":\"failed\",\"radio_code\":-2,\"radio_rx_only\":false,\"radio_pending\":true"));
 #ifdef RF2
-    assert(has(both, ",\"radio2\":\"listening\",\"radio2_code\":-13,\"radio2_rx_only\":true,\"radio2_pending\":false}"));
-    assert(has(get("/api/v1/system"), "\"radio2\":true"));
+    assert(has(both, ",\"radio2\":\"listening\",\"radio2_code\":-13,\"radio2_rx_only\":true,\"radio2_pending\":false,\"radio2_power_lowered\":false}"));
+    assert(has(system, "\"radio2\":true,\"radios\":[{\"pa\":\"unknown\",\"output_curve\":[]},{\"pa\":\"unknown\",\"output_curve\":[]}],"));
 #else
-    assert(!has(both, "radio2") && has(get("/api/v1/system"), "\"radio2\":false") && has(get("/api/v1/system"), "\"bluetooth\":true"));
+    assert(!has(both, "radio2") && has(system, "\"radio2\":false") && has(system, "\"bluetooth\":true"));
+#ifdef T_BEAM_S3_1W
+    assert(has(system, "\"radios\":[{\"pa\":\"fitted\",\"output_curve\":[[-9,3],[-6,8.6],[-5,10],[0,14],[5,18],[22,33]]}],"));
+#else
+    assert(has(system, "\"radios\":[{\"pa\":\"none\",\"output_curve\":[]}],"));
 #endif
+#endif
+    // One bit for each radio.
+    for (const unsigned lowered : {1, 2})
+    {
+        fw::settings::loweredDrives = lowered;
+        assert(has(get("/api/v1/radio"), "\"radio_power_lowered\":true") == (lowered == 1));
+        assert(has(get("/api/v1/radio"), "\"radio2_power_lowered\":true") == (lowered == 2 && has(system, "\"radio2\":true")));
+    }
+    fw::settings::loweredDrives = 0;
     // The page has words for each of these names.
     const char *names[] = {"off", "listening", "paused", "transmitting", "failed"};
     for (unsigned i = 0; i < 5; ++i)

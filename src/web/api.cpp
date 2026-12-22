@@ -51,6 +51,12 @@ bool copyShown(Shown &out)
     return true;
 }
 
+#ifdef RF2
+constexpr uint8_t radios = 2;
+#else
+constexpr uint8_t radios = 1;
+#endif
+
 bool describeSystem(JsonObject &json, const Shown &shown)
 {
     json.text("host", shown.host[0] ? shown.host : "ESP32APRS_LoRa");
@@ -75,6 +81,20 @@ bool describeSystem(JsonObject &json, const Shown &shown)
 #else
     json.flag("radio2", false);
 #endif
+    json.beginList("radios");
+    for (uint8_t i = 1; i <= radios; ++i)
+    {
+        const board::RadioDrive &drive = board::radioDrive(i);
+        json.beginItem();
+        json.text("pa", paName(drive.pa));
+        // From the power of the chip to that behind the PA, both in dBm.
+        json.beginList("output_curve");
+        for (uint8_t point = 0; point < drive.points; ++point)
+            json.item(drive.curve[point].chip, drive.curve[point].output);
+        json.endList();
+        json.endItem();
+    }
+    json.endList();
 #ifdef PPPOS
     json.flag("modem", true);
 #else
@@ -136,17 +156,11 @@ bool describeGnss(JsonObject &json, const Shown &shown)
     return true;
 }
 
-#ifdef RF2
-constexpr uint8_t radios = 2;
-#else
-constexpr uint8_t radios = 1;
-#endif
-
 bool describeRadio(JsonObject &json, const Shown &)
 {
     constexpr const char *states[] = {"off", "listening", "paused", "transmitting", "failed"};
-    constexpr const char *names[][4] = {{"radio", "radio_code", "radio_rx_only", "radio_pending"},
-                                        {"radio2", "radio2_code", "radio2_rx_only", "radio2_pending"}};
+    constexpr const char *names[][5] = {{"radio", "radio_code", "radio_rx_only", "radio_pending", "radio_power_lowered"},
+                                        {"radio2", "radio2_code", "radio2_rx_only", "radio2_pending", "radio2_power_lowered"}};
     for (uint8_t i = 0; i < radios; ++i)
     {
         // Before the state: a setup that ends in between shows as pending once more.
@@ -156,6 +170,7 @@ bool describeRadio(JsonObject &json, const Shown &)
         json.number(names[i][1], now.code);
         json.flag(names[i][2], now.receiveOnly);
         json.flag(names[i][3], pending);
+        json.flag(names[i][4], settings::loweredDrives >> i & 1);
     }
     return true;
 }
@@ -242,7 +257,7 @@ struct Route
 };
 
 constexpr Route routes[] = {
-    {"/api/v1/system", 384, describeSystem},
+    {"/api/v1/system", 640, describeSystem},
     {"/api/v1/state", 384, describeState},
     {"/api/v1/gnss", 384, describeGnss},
     {"/api/v1/radio", 384, describeRadio},

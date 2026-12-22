@@ -1,5 +1,5 @@
 // The settings and the state of each radio.
-import { h, api, get, pill, poll, words } from "./core.js";
+import { h, about, api, get, pill, poll, words } from "./core.js";
 import { text, radioStates, presets as names } from "./text.js";
 import { help } from "./help.js";
 import { sheet } from "./form.js";
@@ -19,20 +19,28 @@ const presets = {
 const { mode: _, ax25: __, ...lora } = presets.uhf;
 const usual = { 1: lora, 2: { freq: 433.275, ...fsk, ax25: true }, 3: { freq: 161.975, ...fsk }, 4: { freq: 433.275, ...fsk } };
 
-function output(value, power) {
-  const dBm = Math.min(power + value("pa_gain"), value("max_power"));
-  const mW = 10 ** (dBm / 10);
-  return text.output + " " + dBm + " dBm, " + (mW < 1000 ? mW.toPrecision(3) + " mW" : (mW / 1000).toPrecision(3) + " W");
+// What comes out of a PA behind the chip, or null: from the points of the board, with
+// straight lines between them, or from the gain that the user has entered.
+function behindPa(curve, power, value) {
+  for (let i = 1; i < curve.length; i++) {
+    const [[from, low], [to, high]] = curve.slice(i - 1);
+    if (power >= from && power <= to) return low + (power - from) * (high - low) / (to - from);
+  }
+  return curve.length || !(value("pa_gain") > 0) ? null : Math.min(power + value("pa_gain"), value("max_power"));
 }
+
+// SX1272 to SX1279 by their numbers. They stand their highest power only for a short time.
+const shortOnly = (chip, power) => chip >= 6 && chip <= 10 && power > 17;
 
 const fill = (keys, form) => h("div", { className: "presets" }, text.presets,
   keys.map((key) => h("button", { type: "button", onclick: () => form().fill(presets[key]) }, names[key])));
 
 // Radio 1 also shows the pause between transmissions, which counts for both.
-function radioCard(group, title, onMode, first) {
+function radioCard(group, title, { pa, output_curve: curve }, onMode, first) {
   const state = pill(h("span"), false, "-"), reason = h("p", { className: "error" });
-  const hint = h("p", { className: "hint dim" }), power = h("p", { className: "hint dim" });
-  let transmits = false;
+  const hint = h("p", { className: "hint dim" }), power = h("p", { className: "hint" });
+  const explained = h("p", { className: "hint dim" }), care = h("p", { className: "hint warning", hidden: true });
+  let transmits = false, lowered = false;
   // For a stored power that the chip refuses, the driver takes the next lower
   // one. Its state tells when there is none and the radio only receives.
   function showPower() {
@@ -41,11 +49,18 @@ function radioCard(group, title, onMode, first) {
     const lower = field?.issue && transmits ? (field.options || []).map(([dBm]) => dBm).filter((dBm) => dBm < wanted) : [];
     const sent = lower.length ? Math.max(...lower) : wanted;
     if (sent !== wanted) form.note("power", text.stored + " " + wanted + " dBm, " + text.chipSends + " " + sent + " dBm.");
-    power.textContent = output(form.value, sent);
+    const output = behindPa(curve, sent, form.value), behind = pa === "fitted" || output !== null;
+    power.textContent = behind ? text.output + ": " + (output === null ? text.notKnown : about(output)) : "";
+    explained.textContent = behind ? help.externalPa + (curve.length ? " " + help.paTable : "") : "";
+    const cares = [lowered && help.powerLowered, pa === "own" && help.ownPa, shortOnly(form.value("chip"), sent) && help.shortOnly].filter(Boolean).join(" ");
+    if (care.textContent !== cares) care.textContent = cares;
+    care.hidden = !cares;
+    // The points of the board take the place of these two.
+    if (curve.length) for (const key of ["pa_gain", "max_power"]) form.line(key).hidden = true;
   }
   const own = (...keys) => keys.map((key) => group + "." + key), theForm = () => form;
   const page = sheet(title, [h("p", { className: "state" }, state), reason,
-    ...own("enable", "chip", "mode"), hint, ...own("freq", "freq_offset", "pa_gain", "max_power", "power"), power,
+    ...own("enable", "chip", "mode"), hint, ...own("freq", "freq_offset", "pa_gain", "max_power", "power"), power, explained, care,
     ...own("lna_gain", "rx_boost", "cad", "preamble", "bandwidth", "ax25"), "transmit.tx_timeslot",
     { title: text.loraPart, items: [...own("sf", "sync", "cr"), fill(["vhf", "uhf", "cb"], theForm)] },
     { title: text.fskPart, items: [...own("bitrate", "shaping", "encoding"), fill(["g3ruh", "ais"], theForm)] },
@@ -68,6 +83,7 @@ function radioCard(group, title, onMode, first) {
     reason.textContent = failed || only ? (only && !failed ? help.rxOnlyReason + " " : "") +
       (help.radioReasons[code] || help.radioError) + " (" + code + ")" : "";
     transmits = !only && (name === "listening" || name === "paused" || name === "transmitting");
+    lowered = now[group + "_power_lowered"];
     showPower();
   };
   return form;
@@ -110,11 +126,11 @@ function aisCard() {
 }
 
 export default async function radio(page) {
-  const { radio2 } = await get("system");
+  const { radios } = await get("system");
   const ais = aisCard(), forms = [];
   const onMode = () => ais.show(forms.some((form) => form.value("mode") === aisMode));
-  forms.push(radioCard("radio", text.radio1, onMode, true));
-  if (radio2) forms.push(radioCard("radio2", text.radio2, onMode));
+  forms.push(radioCard("radio", text.radio1, radios[0], onMode, true));
+  if (radios[1]) forms.push(radioCard("radio2", text.radio2, radios[1], onMode));
   page.append(...forms.map((form) => form.card), ais);
   poll(page, "radio", 3, (now) => forms.forEach((form) => form.show(now)));
 }

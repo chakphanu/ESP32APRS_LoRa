@@ -1,11 +1,15 @@
 #pragma once
 
+#include "board/radio_drive.h"
+
 class AsyncWebServer;
 
 namespace fw::web {
 
 class JsonObject;
 
+// Whether a power amplifier is behind the radio chip.
+const char *paName(board::Pa pa);
 // How the device is and how it is set up. For the dashboard, once a minute.
 bool describeDevice(JsonObject &json);
 // The counters that change with every packet.

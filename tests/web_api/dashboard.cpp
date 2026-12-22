@@ -26,6 +26,9 @@ bool fw::board::readChipTemperature(float &celsius, TemperatureUse)
 }
 #ifdef T_BEAM_S3_1W
 fw::sensor::FanSnapshot fw::sensor::fanSnapshot() { return {38.5F, 40, true}; }
+#define FAN "\"fan_temperature\":38.5,\"fan\":40,"
+#else
+#define FAN ""
 #endif
 uint8_t wifiModeEffective() { return 3; }
 uint32_t packetHistoryVersion() { return 77; }
@@ -60,8 +63,17 @@ void testDashboard(std::string (*get)(const std::string &path))
     std::memset(config.igate_host, 'h', sizeof(config.igate_host)); // without an end
     std::string text = get("/api/v1/dashboard");
     assert(has(text, "{\"uptime\":3,\"ram\":100500,\"ram_size\":300000,\"psram\":7000000,\"psram_size\":8000000,\"files\":65536,\"files_size\":131072,"
-                     "\"cpu\":240,\"cpu_temperature\":null,\"fan_temperature\":38.5,\"fan\":40,\"time_zone\":5.5,\"wifi\":3,\"bluetooth\":false,"));
-    assert(has(text, "\"radios\":[{\"on\":true,\"mode\":1,\"frequency\":433.775,\"bandwidth\":125,\"sf\":12,\"cr\":5,\"bitrate\":9.6,\"power\":30,\"gain\":18}"));
+                     "\"cpu\":240,\"cpu_temperature\":null," FAN "\"time_zone\":5.5,\"wifi\":3,\"bluetooth\":false,"));
+    // The curve of the board counts, and else the gain that the user has entered.
+#if defined(RF2)
+    const char *const output = "\"pa\":\"unknown\",\"output\":30.0,\"output_estimate\":true", *const without = "null";
+#elif defined(T_BEAM_S3_1W)
+    const char *const output = "\"pa\":\"fitted\",\"output\":33.0,\"output_estimate\":true", *const without = "null";
+#else
+    const char *const output = "\"pa\":\"none\",\"output\":30.0,\"output_estimate\":true", *const without = "-10.0";
+#endif
+    assert(has(text, "\"radios\":[{\"on\":true,\"mode\":1,\"frequency\":433.775,\"bandwidth\":125,\"sf\":12,\"cr\":5,\"bitrate\":9.6,\"power\":22,"));
+    assert(has(text, output));
 #ifdef RF2
     assert(has(text, "\"gain\":18},{\"on\":false,"));
 #else
@@ -72,11 +84,12 @@ void testDashboard(std::string (*get)(const std::string &path))
     formats = false;
     battery = {3.987F, true};
     warm = config.igate_en = true;
-    config.rf.max_power = 40;
+    config.rf.pa = 0;
+    config.rf.power = -10; // below the curve
     config.rf.type = RF_SX1276; // without a boosted receiver
     text = get("/api/v1/dashboard");
     assert(has(text, "\"battery\":3.99,\"cpu\":240,\"cpu_temperature\":41.3,") && has(text, "\"server\":\"hhhhhhhhhhhhhhhhhhhh\",\"port\":14580,"));
-    assert(has(text, "\"power\":32,\"gain\":16}"));
+    assert(has(text, "\"power\":-10,\"pa\":") && has(text, ("\"output\":" + std::string(without) + ",\"output_estimate\":false,\"gain\":16}").c_str()));
     config.igate_en = false;
 
     status.rxCount = 1;

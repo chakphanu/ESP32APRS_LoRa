@@ -82,6 +82,15 @@ public:
         }
         print("]");
     }
+    void item(float x, float y)
+    {
+        print(first_ ? "[" : ",[");
+        first_ = false;
+        shortest(x);
+        print(",");
+        shortest(y);
+        print("]");
+    }
     void item(const char *text)
     {
         print(first_ ? "" : ",");

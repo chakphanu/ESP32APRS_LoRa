@@ -24,7 +24,7 @@ export const text = {
   qualities: ["No fix", "GPS", "DGPS", "PPS", "RTK fixed", "RTK float", "Estimated", "Manual", "Simulation"],
 
   save: "Apply Change", undo: "Undo", again: "Try again", saving: "Saving...", saved: "Saved", unchanged: "(unchanged)", notSet: "(none)", removed: "(removed)", remove: "Remove", advanced: "Advanced",
-  radio1: "Radio Module", radio2: "Radio Module 2", loraPart: "LoRa Modem Configuration", fskPart: "GFSK Modem Configuration", presets: "Fill in:", output: "Output with the amplifier:",
+  radio1: "Radio Module", radio2: "Radio Module 2", loraPart: "LoRa Modem Configuration", fskPart: "GFSK Modem Configuration", presets: "Fill in:", output: "Output after external PA", nearly: "about", notKnown: "not known",
   stored: "Stored", chipSends: "the chip sends",
   starting: "Starting", rxOnly: "Receiving only",
   off: "Off", none: "NONE", average: "average", now: "Now", averageColumn: "Average", age: "Age",
@@ -133,7 +133,7 @@ export const presets = { uhf: "UHF", vhf: "VHF", cb: "AS923", g3ruh: "G3RUH", ai
 
 // By the key of a setting.
 export const labels = {
-  enable: "Enable", chip: "Chip Type", mode: "Modem", freq: "Frequency", freq_offset: "Offset Freq", power: "TX Power",
+  enable: "Enable", chip: "Chip Type", mode: "Modem", freq: "Frequency", freq_offset: "Offset Freq", power: "TX Power (internal PA)",
   pa_gain: "PA", max_power: "Max Power", lna_gain: "LNA", rx_boost: "RX Boost",
   bandwidth: "BW", preamble: "Preamble Length", sf: "Spread Factor", cr: "Coding Rate", sync: "Sync Word",
   ax25: "AX.25 Protocol", cad: "CAD", bitrate: "Baud Rate", shaping: "Shaping", encoding: "Encoding",

@@ -1,5 +1,5 @@
 // The state of the device and the stations that it heard, arranged like the old page.
-import { h, card, deviceTime, facts, get, pill, poll, shortTime } from "./core.js";
+import { h, about, card, deviceTime, facts, get, pill, poll, shortTime } from "./core.js";
 import { text, labels, choices, heardColumns, radioModes, wifiModes } from "./text.js";
 import { help } from "./help.js";
 import { showStation, stationName, symbolIcon } from "./heard.js";
@@ -16,11 +16,13 @@ function watts(dbm) {
 }
 
 function radioFacts(radio, first) {
-  const lora = radio.mode === 1;
+  // Watts only of what comes out toward the antenna.
+  const lora = radio.mode === 1, behind = radio.pa === "fitted" || radio.output_estimate;
   const node = facts(first ? text.radioInfo : text.radio2Info,
-    [text.frequency, text.modem, "BW", lora ? "SF/CR" : labels.bitrate, labels.power, text.rxGain]);
+    [text.frequency, text.modem, "BW", lora ? "SF/CR" : labels.bitrate, labels.power, ...(behind ? [text.output] : []), text.rxGain]);
   node.set(radio.frequency.toFixed(3) + " MHz", radioModes[radio.mode] || radio.mode, radio.bandwidth + " kHz",
-    lora ? radio.sf + "/" + radio.cr : radio.bitrate + " kbps", watts(radio.power), radio.gain + " dB");
+    lora ? radio.sf + "/" + radio.cr : radio.bitrate + " kbps", behind || radio.output == null ? signed(radio.power) + "dBm" : watts(radio.power),
+    ...(behind ? [radio.output == null ? text.notKnown : about(radio.output)] : []), radio.gain + " dB");
   return node;
 }
 

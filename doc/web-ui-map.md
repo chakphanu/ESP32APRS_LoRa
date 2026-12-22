@@ -23,6 +23,8 @@ back what is stored. A field that the device refuses is marked and explained.
 | DashBoard | LAST HEARD shows the day only if it is not today, and the units are in the heading | One line for each station |
 | DashBoard | Both radios have the same labels: Modem and BW, not Modem Mode and Band Width | One word for one thing |
 | Radio | Only the fields of the chosen modem are shown | The others are not in use |
+| Radio, DashBoard | TX Power is that of the radio chip. "Output after external PA" stands below it where the board has one | The old number was the sum of both, with a wrong gain on some boards |
+| Radio | PA and Max Power are not shown where the output of the board is known | The table of the maker takes their place |
 | WX | "Weather now" is below the settings | New: shows what a report would carry |
 | WX | Sensors that are not in use are under "Show unused" | 26 rows, of which a station uses a few |
 | IGATE, DIGI, TRACKER, TLM | The channels of the telemetry, CH A1 to A5 and B1 to B8, are closed at first | Long, and seldom changed |
@@ -44,7 +46,7 @@ back what is stored. A field that the device refuses is marked and explained.
 | Offset Freq |  | `radio.freq_offset` |
 | PA |  | `radio.pa_gain` |
 | Max Power |  | `radio.max_power` |
-| TX Power |  | `radio.power` |
+| TX Power | TX Power (internal PA) | `radio.power` |
 | LNA |  | `radio.lna_gain` |
 | RX Boost |  | `radio.rx_boost` |
 | CAD |  | `radio.cad` |
@@ -81,7 +83,7 @@ back what is stored. A field that the device refuses is marked and explained.
 | Offset Freq |  | `radio2.freq_offset` |
 | PA |  | `radio2.pa_gain` |
 | Max Power |  | `radio2.max_power` |
-| TX Power |  | `radio2.power` |
+| TX Power | TX Power (internal PA) | `radio2.power` |
 | LNA |  | `radio2.lna_gain` |
 | RX Boost |  | `radio2.rx_boost` |
 | CAD |  | `radio2.cad` |
@@ -799,7 +801,7 @@ of the network under WiFi, which is a secret, only after login.
 | BW, Band Width | BW | - |
 | SF/CR |  | - |
 | Baud Rate |  | - |
-| TX Power |  | - |
+| TX Power | TX Power (internal PA) | - |
 | RX Gain |  | - |
 | Fan |  | - |
 

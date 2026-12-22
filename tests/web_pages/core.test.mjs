@@ -94,7 +94,7 @@ assert.equal(count("p"), total, "a page that was left asks no more");
 
 // The whole page. The radio page needs the system first: a device that stays
 // busy gives a message and a button, not an empty page.
-answers.set("system", [200, '{"host":"<b>","version":"1","radio2":false,"mqtt":false}']);
+answers.set("system", [200, '{"host":"<b>","version":"1","radio2":false,"radios":[{"pa":"none","output_curve":[]}],"mqtt":false}']);
 answers.set("state", [200, '{"igate":true,"aprs_is":false,"commands_insecure":true}']);
 answers.set("radio", [200, '{"radio":"listening","radio_code":0,"radio_rx_only":false}']);
 answers.set("settings/radio", [200, '{"tag":"1","fields":[]}']);
@@ -116,7 +116,7 @@ for (let i = 0; i < 8; i++) await settle();
 const main = [...document.body.all()].find((n) => n.tagName === "MAIN");
 assert.equal(document.title, "<b>");
 assert.ok(main.textContent.includes("The page could not be loaded."), main.textContent);
-answers.set("system", [200, '{"host":"x","version":"1","radio2":false}']);
+answers.set("system", [200, '{"host":"x","version":"1","radio2":false,"radios":[{"pa":"none","output_curve":[]}]}']);
 button("Try again").click();
 for (let i = 0; i < 8; i++) await settle();
 assert.ok(!main.textContent.includes("could not") && main.textContent.includes("Receiving"), main.textContent);

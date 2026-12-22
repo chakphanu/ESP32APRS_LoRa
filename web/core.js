@@ -135,6 +135,12 @@ export function stream(page, name, onData, onState) {
   setTimeout(open);
 }
 
+// The power behind a PA is never more than an estimate, so it has no decimals.
+export function about(dBm) {
+  const whole = Math.round(dBm), mW = 10 ** (whole / 10), two = (n) => Number(n.toPrecision(2));
+  return `${text.nearly} ${whole} dBm (${mW < 1000 ? two(mW) + " mW" : two(mW / 1000) + " W"})`;
+}
+
 export const card = (title, ...children) => h("section", { className: "card" }, h("h2", null, title), children);
 
 // A card with names and values. set() shows "-" for a value that is not known.

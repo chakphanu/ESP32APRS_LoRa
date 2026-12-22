@@ -5,9 +5,10 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cp ../../include/config.h ../../include/sensor.h "$tmp/"
 touch "$tmp/main.h"
-for radios in "" -DRF2; do
+# A PA with a known curve, none, and two radios of which nobody knows it.
+for board in -DT_BEAM_S3_1W -DTTGO_T_Beam_V1_2 "-DNAWS4 -DRF2"; do
     "${CXX:-c++}" -std=c++17 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
-        -DBOARD_HAS_PSRAM -DT_BEAM_S3_1W -DPPPOS -DMQTT -DBLUETOOTH -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 $radios -DVERSION='"0.9"' -DVERSION_BUILD='"e"' \
+        -DBOARD_HAS_PSRAM $board -DPPPOS -DMQTT -DBLUETOOTH -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 -DVERSION='"0.9"' -DVERSION_BUILD='"e"' \
         -Imock -I../config_save/adapter -I"$tmp" -I../../include -I../../src -I../../src/web -I../../lib/LibAPRS_LoRa \
         test.cpp dashboard.cpp ../../src/web/api.cpp ../../src/web/api_dashboard.cpp ../../src/settings/weather.cpp ../../src/settings/schema.cpp ../../src/sensors/monitor.cpp -o "$tmp/test"
     "$tmp/test" >> "$tmp/answers"
