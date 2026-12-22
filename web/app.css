@@ -1,0 +1,76 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f4f6f8;
+  --card: #ffffff;
+  --line: #d8dee4;
+  --text: #1b2430;
+  --dim: #5b6875;
+  --accent: #0a63b0;
+  --on-accent: #ffffff;
+  --good: #1a7f45;
+  --bad: #b3261e;
+}
+/* An older browser keeps the light colors. */
+@supports (color: light-dark(red, red)) {
+  :root {
+    --bg: light-dark(#f4f6f8, #12161b);
+    --card: light-dark(#ffffff, #1b2128);
+    --line: light-dark(#d8dee4, #313a44);
+    --text: light-dark(#1b2430, #e4e9ef);
+    --dim: light-dark(#5b6875, #97a4b1);
+    --accent: light-dark(#0a63b0, #5cb0ff);
+    --on-accent: light-dark(#ffffff, #0b1620);
+    --good: light-dark(#1a7f45, #4fce86);
+    --bad: light-dark(#b3261e, #ff8a80);
+  }
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  display: grid;
+  grid-template: "head head" auto "nav main" 1fr / 13rem minmax(0, 1fr);
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  /* Thai vowels and tone marks need the tall lines. */
+  font: 16px/1.6 system-ui, "Noto Sans Thai", "Leelawadee UI", Thonburi, sans-serif;
+}
+header { grid-area: head; display: flex; gap: .75rem; align-items: center; padding: .5rem 1rem; background: var(--card); border-bottom: 1px solid var(--line); }
+header strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+header span { flex: 1; color: var(--dim); font-size: .85rem; }
+.burger { display: none; }
+nav { grid-area: nav; padding: .75rem; border-right: 1px solid var(--line); background: var(--card); }
+nav a { display: block; padding: .4rem .75rem; border-radius: .5rem; color: var(--text); text-decoration: none; }
+nav a:hover { background: var(--bg); }
+nav a[aria-current] { background: var(--accent); color: var(--on-accent); }
+.state { display: flex; flex-wrap: wrap; gap: .3rem; margin-bottom: .75rem; }
+.pill { padding: 0 .5rem; border: 1px solid var(--line); border-radius: 1rem; font-size: .75rem; color: var(--dim); }
+.pill.on { border-color: var(--good); color: var(--good); }
+main { grid-area: main; padding: 1rem; }
+.page { display: grid; gap: 1rem; max-width: 68rem; }
+.card { padding: 1rem; background: var(--card); border: 1px solid var(--line); border-radius: .75rem; }
+h2 { margin: 0 0 .75rem; font-size: 1.1rem; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: .2rem 1rem; margin: 0; }
+dt { color: var(--dim); }
+dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button { font: inherit; color: inherit; min-height: 2.5rem; padding: .3rem .7rem; background: var(--bg); border: 1px solid var(--line); border-radius: .5rem; cursor: pointer; }
+a { color: var(--accent); }
+.dim { color: var(--dim); }
+.bar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: .75rem; }
+.bar .pill { margin-right: auto; }
+.meter { height: .6rem; margin-top: .75rem; border-radius: .3rem; background: var(--bg); overflow: hidden; }
+.meter i { display: block; width: 0; height: 100%; background: var(--accent); }
+.log article { padding: .4rem 0; border-top: 1px solid var(--line); }
+.log small { display: block; color: var(--dim); white-space: pre-wrap; }
+code { font: .85rem/1.5 ui-monospace, Consolas, monospace; word-break: break-all; white-space: pre-wrap; }
+.error { color: var(--bad) !important; }
+.offline main { opacity: .6; }
+@media (max-width: 48rem) {
+  body { grid-template: "head" auto "main" 1fr / minmax(0, 1fr); }
+  .burger { display: block; }
+  nav { display: none; position: fixed; inset: 3.6rem 0 0; z-index: 1; overflow: auto; }
+  .open nav { display: block; }
+}

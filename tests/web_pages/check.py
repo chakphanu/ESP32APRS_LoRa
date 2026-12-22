@@ -1,0 +1,37 @@
+"""Rules for the pages in web/ that a browser would not report."""
+from pathlib import Path
+import re
+
+web = Path("../../web")
+modules = {p.name: p.read_text(encoding="ascii") for p in web.glob("*.js") if not p.name.startswith("jquery")}
+texts = modules.pop("text.js")
+code = "\n".join(modules.values())
+app = modules["app.js"]
+
+# Text from the air reaches the page only through text nodes.
+for unsafe in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function", "srcdoc",
+               "createContextualFragment", "DOMParser"):
+    assert unsafe not in code, unsafe
+
+# The pages work without the Internet. A link that the user follows is fine.
+linked = {"https://www.openstreetmap.org/"}
+for name, content in [*modules.items(), ("app.html", (web / "app.html").read_text()), ("app.css", (web / "app.css").read_text())]:
+    for address in re.findall(r"(?:https?:)?//[\w.-]+\.\w+/?", content):
+        assert address in linked, (name, address)
+
+# Every text is in text.js, and none is left over.
+defined = set(re.findall(r"\b(\w+): \"", texts.split("export const states")[0]))
+used = set(re.findall(r"(?<!/)\btext\.(\w+)", code))
+entries = dict(re.findall(r'\["(\w+)"(?:, "(\w+)")?\]', app))
+assert len(entries) > 10
+assert used | set(entries) == defined, (used | set(entries)) ^ defined
+
+# A page is either a module here or a tab of the old pages, never both.
+old = Path("../../src/web/webservice.cpp").read_text(encoding="utf-8", errors="replace")
+tabs = set(re.findall(r"tabName == '(\w+)'", old))
+for name, tab in entries.items():
+    assert (tab in tabs) if tab else (name + ".js" in modules), name
+assert tabs == set(entries.values()) - {""}, "a page is reachable from only one menu"
+for file in re.findall(r'from "\./([\w.]+)"', code) + re.findall(r'(?:src|href)="/([\w.]+)"', (web / "app.html").read_text()):
+    assert (web / file).is_file(), file
+print("Web page rules passed, %d pages, %d of them new" % (len(entries), list(entries.values()).count("")))

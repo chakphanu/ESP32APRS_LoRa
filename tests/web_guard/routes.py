@@ -7,7 +7,9 @@ from pathlib import Path
 import re
 
 SOURCES = sorted(Path("../../src/web").glob("*.cpp"))
-PUBLIC = {"/symbol", "/logout", "/tnc2", "/gnss", "/aprsinfo", "/realtime", "/sysinfo"}
+PUBLIC = {"/symbol", "/logout", "/gnss", "/aprsinfo", "/realtime", "/sysinfo"}
+# Old addresses that only name the new page.
+MOVED = {"/tnc2": "/app#/packets"}
 LOGIN = re.compile(r"\{\s*(?:if \(!(?:request->authenticate\(config\.http_username, config\.http_password\)"
                    r"|loggedIn\(request\))\)\s*\{?\s*return request->requestAuthentication\(\);)")
 SECRETS = ("wifi_ap_pass", "wifi_ap_ssid", "wifi_pass", "wifi_ssid", "wifi_sta", "bt_pin", "http_password", "http_username",
@@ -27,8 +29,11 @@ def body(name):
 routes = re.findall(r'^\s*async_server\.on\("([^"]+)", ([A-Z_| ]+), (.*?)\);$', code, re.M | re.S)
 assert len(routes) == code.count("async_server.on("), "a route is written in another way"
 paths = {path for path, _, _ in routes}
-assert PUBLIC <= paths, PUBLIC - paths
+assert PUBLIC | set(MOVED) <= paths
 for path, method, handler in routes:
+    if path in MOVED:
+        assert method == "HTTP_GET" and '{ request->redirect("%s"); }' % MOVED[path] in handler, path
+        continue
     named = re.match(r"fw::web::(\w+)", handler) or re.search(r"\{\s*(\w+)\(request\);", handler)
     assert named, path
     content = body(named[1])

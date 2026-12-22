@@ -22,6 +22,7 @@
 #include "sensors/fan.h"
 #include "position/gnss.h"
 #include "position/ui.h"
+#include "api.h"
 #include "assets.h"
 #include "config_files.h"
 #include "firmware_upload.h"
@@ -438,7 +439,8 @@ void setMainPage(AsyncWebServerRequest *request)
 		"</head>\n");
 	// strcat(webString, "\n");
 	strcat(webString,
-		"<body onload=\"selectTab(event, 'DashBoard')\">\n"
+		// The new pages link to a tab by its name, such as /#Radio.
+		"<body onload=\"selectTab(null, location.hash.slice(1) || 'DashBoard')\">\n"
 		"\n"
 		"<div class=\"container\">\n"
 		"<div class=\"header\">\n");
@@ -454,7 +456,7 @@ void setMainPage(AsyncWebServerRequest *request)
 		strcat(webString, "<h1>ESP32APRS_LoRa</h1>\n");
 	}
 	strcat(webString,
-		"<div style=\"font-size: 8px; text-align: right; padding-right: 8px;\"><a href=\"/logout\">[LOG OUT]</a></div>\n"
+		"<div style=\"font-size: 8px; text-align: right; padding-right: 8px;\"><a href=\"/app\">[NEW PAGES]</a> <a href=\"/logout\">[LOG OUT]</a></div>\n"
 		"<div class=\"row\">\n"
 		"<ul class=\"nav nav-tabs\" style=\"margin: 5px;\">\n"
 		"<button class=\"nav-tabs\" onclick=\"selectTab(event, 'DashBoard')\">DashBoard</button>\n"
@@ -831,7 +833,7 @@ void handle_dashboard(AsyncWebServerRequest *request)
 		"<div class=\"content\">\n"
 		"<div id=\"lastHeard\">\n"
 		"<table id=\"aprsTable\">\n<thread>\n"
-		"<th colspan=\"8\" style=\"background-color: #070ac2;\">LAST HEARD <a href=\"/tnc2\" target=\"_tnc2\" style=\"color: yellow;font-size:8pt\">[RAW]</a></th>\n"
+		"<th colspan=\"8\" style=\"background-color: #070ac2;\">LAST HEARD <a href=\"/app#/packets\" target=\"_tnc2\" style=\"color: yellow;font-size:8pt\">[RAW]</a></th>\n"
 		"<tr>\n"
 		"<th data-sort=\"time\" style=\"min-width:10ch\"><span><b>Time (");
 	if (config.timeZone >= 0)
@@ -12552,106 +12554,6 @@ void handle_ws_gnss(char *nmea, size_t size)
 	// free(jsonMsg);
 }
 
-void handle_test(AsyncWebServerRequest *request)
-{
-	// if (request->hasArg("sendBeacon"))
-	// {
-	// 	String tnc2Raw = send_fix_location();
-	// 	if (config.rf.en)
-	// 		pkgTxPush(tnc2Raw.c_str(), tnc2Raw.length(), 0);
-	// 	// APRS_sendTNC2Pkt(tnc2Raw); // Send packet to RF
-	// }
-	// else if (request->hasArg("sendRaw"))
-	// {
-	// 	for (uint8_t i = 0; i < request->args(); i++)
-	// 	{
-	// 		if (request->argName(i) == "raw")
-	// 		{
-	// 			if (request->arg(i) != "")
-	// 			{
-	// 				String tnc2Raw = request->arg(i);
-	// 				if (config.rf.en)
-	// 				{
-	// 					pkgTxPush(tnc2Raw.c_str(), tnc2Raw.length(), 0);
-	// 					// APRS_sendTNC2Pkt(request->arg(i)); // Send packet to RF
-	// 					// Serial.println("Send RAW: " + tnc2Raw);
-	// 				}
-	// 			}
-	// 			break;
-	// 		}
-	// 	}
-	// }
-	// setHTML(6);
-
-	String webString = "<html>\n<head>\n";
-	webString +=
-		"<script src=\"https://apps.bdimg.com/libs/jquery/2.1.4/jquery.min.js\"></script>\n"
-		"<script src=\"https://code.highcharts.com/highcharts.js\"></script>\n"
-		"<script src=\"https://code.highcharts.com/highcharts-more.js\"></script>\n"
-		"<script language=\"JavaScript\">"
-		"$(document).ready(function() {\nvar chart = {\ntype: 'gauge',plotBorderWidth: 1,plotBackgroundColor: {linearGradient: { x1: 0, y1: 0, x2: 0, y2: 1 },stops: [[0, '#FFFFC6'],[0.3, '#FFFFFF'],[1, '#FFF4C6']]},plotBackgroundImage: null,height: 200};\n"
-		"var credits = {enabled: false};\n"
-		"var title = {text: 'RX Meter'};\n"
-		"var pane = [{startAngle: -45,endAngle: 45,background: null,center: ['50%', '145%'],size: 300}];\n"
-		"var yAxis = [{min: -140,max: 1,minorTickPosition: 'outside',tickPosition: 'outside',labels: {rotation: 'auto',distance: 20},\n"
-		"plotBands: [{from: -60,to: 0,color: '#C02316',innerRadius: '100%',outerRadius: '105%'},{from: -90,to: -60,color: '#00C000',innerRadius: '100%',outerRadius: '105%'},{from: -120,to: -90,color: '#AFFF0F',innerRadius: '100%',outerRadius: '105%'},{from: -140,to: -120,color: '#C0A316',innerRadius: '100%',outerRadius: '105%'}],\n"
-		"pane: 0,title: {text: '<span style=\"font-size:14px\">dBm</span>',y: -40}}];\n"
-		"var plotOptions = {gauge: {dataLabels: {enabled: false},dial: {radius: '100%'}}};\n"
-		"var series= [{data: [-140],yAxis: 0}];\n"
-		"var json = {};\n json.chart = chart;\n json.credits = credits;\n json.title = title;\n json.pane = pane;\n json.yAxis = yAxis;\n json.plotOptions = plotOptions;\n json.series = series;\n";
-	// Add some life
-	webString +=
-		"var chartFunction = function (chart) { \n"
-		"var rssi=-140;\nvar snr=0;\nvar freqErr=0;\nvar rfch=0;\nvar active=0;var raw=\"\";var timeStamp;\n"
-		"if (chart.series) {\n"
-		"var left = chart.series[0].points[0];\n"
-		"var host='ws://'+location.hostname+':81/ws'\n"
-		"const ws = new WebSocket(host);\n"
-		"ws.onopen = function() { console.log('Connection opened');};\n ws.onclose = function() { console.log('Connection closed');};\n"
-		"ws.onmessage = function(event) {\n  console.log(event.data);\n"
-		"const jsonR=JSON.parse(event.data);\n"
-		"active=parseInt(jsonR.Active);\n"
-		"rssi=parseFloat(jsonR.rssi);\n"
-		"snr=parseFloat(jsonR.snr);\n"
-		"freqErr=parseFloat(jsonR.freqErr);\n"
-		"rfch=parseInt(jsonR.rfch);\n"
-		"if(isNaN(rfch)) rfch=0;\n"
-		"if(rssi<-140) rssi=-140;\n"
-		"raw=jsonR.RAW;\n"
-		"timeStamp=Number(jsonR.timeStamp);\n"
-		"if(active==1){\nleft.update(rssi,false);\nchart.redraw();\n"
-		"var d=new Date(timeStamp * 1000);\n"
-		"var rfName=(rfch==2)?\"RF2\":((rfch==1)?\"RF1\":\"RF?\");\n"
-		"var head=d.getFullYear()+\"-\"+(d.getMonth()+1)+\"-\"+d.getDate()+\",\"+d.getHours()+\":\"+d.getMinutes()+\":\"+d.getSeconds()+\" [\"+rfName+\" RSSI:\"+rssi.toFixed(0)+\"dBm,SNR:\"+snr.toFixed(0)+\"dB,FreqErr:\"+freqErr.toFixed(0)+\"Hz]\\n\";\n";
-	// webString += "document.getElementById(\"raw_txt\").value+=head+atob(raw)+\"\\n\";\n";
-	webString +=
-		"var textArea=document.getElementById(\"raw_txt\");\n"
-		"textArea.value+=head+atob(raw)+\"\\n\";\n"
-		"textArea.scrollTop = textArea.scrollHeight;\n"
-		"}\n"
-		"}\n"
-		"}};\n"
-		"$('#vumeter').highcharts(json, chartFunction);\n"
-		"});\n</script>\n"
-		"</head><body>\n<table>\n";
-	// webString += "<tr><td><form accept-charset=\"UTF-8\" action=\"/test\" class=\"form-horizontal\" id=\"test_form\" method=\"post\">\n";
-	// webString += "<div style=\"margin-left: 20px;\"><input type='submit' class=\"btn btn-danger\" name=\"sendBeacon\" value='SEND BEACON'></div><br />\n";
-	// webString += "<div style=\"margin-left: 20px;\">TNC2 RAW: <input id=\"raw\" name=\"raw\" type=\"text\" size=\"60\" value=\"" + String(config.igate_mycall) + ">APE32I,WIDE1-1:>Test Status\"/></div>\n";
-	// webString += "<div style=\"margin-left: 20px;\"><input type='submit' class=\"button\" name=\"sendRaw\" value='SEND RAW'></div> <br />\n";
-	// webString += "</form></td></tr>\n";
-	// webString += "<tr><td><hr width=\"80%\" /></td></tr>\n";
-	webString +=
-		"<tr><td><div id=\"vumeter\" style=\"width: 300px; height: 200px; margin: 10px;\"></div></td>\n"
-		"<tr><td><div style=\"margin: 15px;\">Terminal<br /><textarea id=\"raw_txt\" name=\"raw_txt\" rows=\"50\" cols=\"80\" /></textarea></div></td></tr>\n"
-		"</table>\n";
-
-	webString += "</body></html>\n";
-	request->send(200, "text/html", webString); // send to someones browser when asked
-
-	delay(100);
-	webString.clear();
-}
-
 // ---------------------------------------------------------------------------
 // Minimal HTTP/1.1 GET client (plain http:// only).
 // Replaces HTTPClient, which always links NetworkClientSecure + mbedTLS
@@ -14217,8 +14119,9 @@ void webService()
 					{ handle_system(request); });
 	async_server.on("/wireless", HTTP_GET | HTTP_POST, [](AsyncWebServerRequest *request)
 					{ handle_wireless(request); });
+	// Kept for bookmarks of the page that moved to web/packets.js.
 	async_server.on("/tnc2", HTTP_GET, [](AsyncWebServerRequest *request)
-					{ handle_test(request); });
+					{ request->redirect("/app#/packets"); });
 	async_server.on("/gnss", HTTP_GET, [](AsyncWebServerRequest *request)
 					{ handle_gnss(request); });
 	async_server.on("/aprsinfo", HTTP_GET, [](AsyncWebServerRequest *request)
@@ -14236,6 +14139,7 @@ void webService()
 	// async_server.on("/lastHeard", HTTP_GET, [](AsyncWebServerRequest *request)
 	// 				{ handle_lastHeard(request); });
 	fw::web::registerAssets(async_server);
+	fw::web::registerApi(async_server);
 	async_server.on("/storage", HTTP_GET | HTTP_POST, [](AsyncWebServerRequest *request)
 					{ handle_storage(request); });
 #ifdef LOG_FILE

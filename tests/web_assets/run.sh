@@ -19,16 +19,18 @@ import web_assets
 
 tmp = Path(sys.argv[1])
 web = Path('../../web')
-types = {'.css': 'text/css', '.js': 'application/javascript'}
+types = {'.css': 'text/css', '.html': 'text/html', '.js': 'application/javascript'}
 
 # Every file arrives as it is in web/, with its type and the tag of its content.
 sources = {p.name: p.read_bytes() for p in web.iterdir() if not p.name.startswith('.')}
 served = {p.name for p in (tmp / 'served').iterdir() if p.suffix != '.headers'}
-assert sources and served == set(sources)
+# A page is served without its suffix, web/app.html as /app.
+address = {name: name.removesuffix('.html') for name in sources}
+assert 'app' in served and served == set(address.values())
 for name, content in sources.items():
-    data = (tmp / 'served' / name).read_bytes()
+    data = (tmp / 'served' / address[name]).read_bytes()
     assert gzip.decompress(data) == content and data[4:10] == b'\0\0\0\0\x02\xff'
-    kind, etag = (tmp / 'served' / (name + '.headers')).read_text().split('\n')[:2]
+    kind, etag = (tmp / 'served' / (address[name] + '.headers')).read_text().split('\n')[:2]
     assert kind == types[Path(name).suffix]
     assert etag == 'W/"%s"' % hashlib.sha256(content).hexdigest()[:16]
 
