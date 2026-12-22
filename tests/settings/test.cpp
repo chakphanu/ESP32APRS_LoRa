@@ -74,7 +74,7 @@ static Issue at(const Result &result, const char *key) { return result.issues[fi
 static void testTable()
 {
     for (const Group *group : {&radioGroup, &transmitGroup, &serverGroup, &weatherGroup, &weatherSourcesGroup, &sensorGroup,
-                               &igateGroup, &igateBeaconGroup, &filterGroup, &uplinkFilterGroup, &channelGroup})
+                               &igateGroup, &igateBeaconGroup, &digiGroup, &digiBeaconGroup, &filterGroup, &uplinkFilterGroup, &channelGroup})
     {
         assert(group->count <= maxFields && group->size <= maxDraft);
         for (unsigned i = 0; i < group->count; ++i)
@@ -282,7 +282,7 @@ static void testPlaces()
     static Configuration from, to;
     for (unsigned i = 0; i < sizeof(from); ++i)
         reinterpret_cast<uint8_t *>(&from)[i] = i * 7 + i / 256;
-    for (const Group *group : {&igateGroup, &igateBeaconGroup})
+    for (const Group *group : {&igateGroup, &igateBeaconGroup, &digiGroup, &digiBeaconGroup})
     {
         alignas(8) uint8_t draft[maxDraft] = {}, again[maxDraft] = {};
         std::memset(static_cast<void *>(&to), 0, sizeof(to));

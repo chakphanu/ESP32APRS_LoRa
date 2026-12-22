@@ -56,6 +56,10 @@ const Binding bindings[] = {
     {"igate_channel", channelGroup, config.igate_tlm_avg, Restart::Nothing, channelCount},
     {"rf_to_inet", uplinkFilterGroup, &config.rf2inetFilter, Restart::Nothing},
     {"inet_to_rf", filterGroup, &config.inet2rfFilter, Restart::Nothing},
+    {"digi", digiGroup, &config, Restart::Reports},
+    {"digi_beacon", digiBeaconGroup, &config, Restart::Reports},
+    {"digi_channel", channelGroup, config.digi_tlm_avg, Restart::Nothing, channelCount},
+    {"digi_filter", filterGroup, &config.digiFilter, Restart::Nothing},
 };
 
 // Tags of an earlier boot are not valid, and a tag tells nothing about a secret.

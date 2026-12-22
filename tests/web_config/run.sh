@@ -30,13 +30,6 @@ assert factory
 route = re.search(r'^\tasync_server\.on\("/default",.*?\}\);', source, re.M | re.S)
 assert route
 (out / "defaultRoute.inc").write_text(route.group())
-digi = re.search(r'^\tif \(request->hasArg\("commitDIGI"\)\)\n\t\{.*?^\t\}',
-                 source, re.M | re.S)
-assert digi
-telemetry = re.search(r'^\t{3}for \(int x = 0; x < 5; x\+\+\)\n'
-                      r'\t{3}\{.*?^\t{3}\}', digi.group(), re.M | re.S)
-assert telemetry
-(out / "digiTelemetry.inc").write_text(telemetry.group())
 indices = []
 for branch in re.finditer(r'^\t(?:else )?if \(request->hasArg\("([^"]+)"\)\)\n'
                           r'\t\{.*?^\t\}', source, re.M | re.S):

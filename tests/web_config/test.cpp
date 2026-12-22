@@ -301,26 +301,6 @@ static void reload(AsyncWebServerRequest *request)
     return static_cast<char *>(std::malloc(size));
 }
 
-static void testDigiTelemetry()
-{
-    AsyncWebServerRequest args{{"sensorCH2", "4"}, {"param2", "Voltage"},
-                               {"unit2", "V"}, {"precision2", "3"},
-                               {"offset2", "1.5"}, {"eqns2b", "-2.25"}};
-    auto *request = &args;
-    fw::settings::Edit edit;
-    assert(edit);
-    for (size_t i = 0; i < request->args(); ++i)
-    {
-#include "digiTelemetry.inc"
-    }
-    assert(config.digi_tlm_sensor[2] == 4);
-    assert(!strcmp(config.digi_tlm_PARM[2], "Voltage"));
-    assert(!strcmp(config.digi_tlm_UNIT[2], "V"));
-    assert(config.digi_tlm_precision[2] == 3);
-    assert(config.digi_tlm_offset[2] == 1.5f);
-    assert(config.digi_tlm_EQNS[2][1] == -2.25f);
-}
-
 static void expect(const AsyncWebServerRequest &request, int status, const char *body)
 {
     if (request.status != status || request.body != body)
@@ -729,7 +709,6 @@ int main(int argc, char **argv)
         testLogBits();
         testResponseAfterWorkerSave();
         testGnss();
-        testDigiTelemetry();
         testTime();
         testQueuedNtpUsesLatestSettings();
         testReload();
