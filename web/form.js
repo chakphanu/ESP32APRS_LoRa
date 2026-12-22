@@ -2,7 +2,7 @@
 // saves the changed values. The rules live in the device: this file only shows
 // its limits and asks it again when a value changes them.
 import { h, api } from "./core.js";
-import { text, labels, helps, issues, choices } from "./text.js";
+import { text, labels, helps, issues, choices, suggestions } from "./text.js";
 
 // 0x12 and 18 are the same number. Anything else goes to the device as it is,
 // and comes back refused.
@@ -104,6 +104,7 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
       });
       old.replaceWith(row.node);
     }
+    if (suggestions[field.key]) row.node.setAttribute("list", row.id + "-list");
     put(row.node, field, now, nameOf);
     row.node.ariaInvalid = field.issue ? "true" : null;
     row.node.setAttribute("aria-describedby", (helps[field.key] ? row.id + "-help " : "") + row.id + "-error");
@@ -115,7 +116,8 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
     const id = group.replace("/", "-") + "-" + field.key;
     const row = { id, node: h("span"), unit: h("span", { className: "unit" }), error: h("small", { id: id + "-error", className: "error" }) };
     row.line = h("div", { className: "field" }, h("label", { htmlFor: id }, labels[field.key]),
-      h("div", null, row.node, row.unit, helps[field.key] && h("small", { id: id + "-help" }, helps[field.key]), row.error));
+      h("div", null, row.node, row.unit, helps[field.key] && h("small", { id: id + "-help" }, helps[field.key]), row.error),
+      suggestions[field.key] && h("datalist", { id: id + "-list" }, Object.entries(suggestions[field.key]).map(([value, name]) => h("option", { value }, name))));
     (field.advanced ? more : list).append(row.line);
     if (field.advanced) advanced.hidden = false;
     rows.set(field.key, row);

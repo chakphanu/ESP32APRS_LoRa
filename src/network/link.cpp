@@ -45,7 +45,7 @@ AprsIsLink::Event AprsIsLink::service()
         }
         return Event::None;
     }
-    // AT commands can also change login settings without a web reset.
+    // Nobody tells of a change of these settings.
     if (!valid || !session.matches(call) || port != config.aprs_port ||
         strncmp(host, config.igate_host, sizeof(host)) ||
         strncmp(filter, config.igate_filter, sizeof(filter)) ||
@@ -156,6 +156,5 @@ using fw::network::aprsClient;
 
 bool aprsFeedActive() { return aprsClient.receiving(); }
 bool aprsUplinkActive() { return aprsClient.connected(); }
-void aprsDisconnect() { aprsClient.stop(); }
 bool aprsWriteLine(const char *text) { return aprsClient.writeLine(text); }
 bool aprsWriteLine(const char *data, size_t len) { return aprsClient.writeLine(data, len); }

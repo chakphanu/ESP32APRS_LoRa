@@ -37,6 +37,13 @@ export const text = {
   sensorsNow: "Readings", oneSensor: "Sensor", noSensors: "No sensor is on yet. Turn one on below.", unknown: "--",
   sensorHelp: "Each reading v becomes a * v * v + b * v + c.",
 
+  aprsServer: "APRS-IS server", beacon: "Position and status", phg: "Fill in PHG:", use: "Use",
+  phgParts: ["Power", "Antenna height above the surroundings", "Antenna gain", "Direction"],
+  toInet: "Packets from the radio to the Internet", toRf: "Packets from the Internet to the radio",
+  filterHelp: "A packet passes when one of its kinds is on.",
+  channels: "Telemetry in the position", channel: "Channel",
+  channelsHelp: "The station sends (reading + offset) * 10 ^ precision as a whole number v from 0 to 8280. A receiver shows a * v * v + b * v + c.",
+
   aisServer: "Server for AIS", aisHelp: "Ships are sent to an APRS-IS server of their own. It replaces the server of the IGate.",
   presentServer: "Present server:", useAisServer: "Use",
 };
@@ -90,6 +97,11 @@ export const labels = {
   water_temp: "Water temperature", water_tds: "Dissolved solids in water", water_level: "Water level", pm25: "PM 2.5",
   pm10: "PM 10", co2: "CO2", ch2o: "Formaldehyde", tvoc: "TVOC", uv: "UV index", sound: "Sound", battery_volt: "Battery voltage",
   battery_current: "Battery current", solar_volt: "Solar cell voltage",
+  rf_to_inet: "Radio to Internet", inet_to_rf: "Internet to radio", server_filter: "Filter at the server",
+  beacon: "Send the position", symbol: "Symbol", phg: "Power, height, gain", status: "Status text", status_interval: "Status interval",
+  telemetry_every: "Telemetry", pass_message: "Messages", pass_position: "Positions", pass_object: "Objects", pass_item: "Items",
+  pass_weather: "Weather", pass_telemetry: "Telemetry", pass_status: "Status", pass_query: "Queries", pass_buoy: "Buoys", pass_all: "Everything",
+  sensor: "Sensor", precision: "Precision", offset: "Offset",
   tx_timeslot: "Pause between transmissions", server: "Server", port: "Port",
 };
 export const helps = {
@@ -105,9 +117,14 @@ export const helps = {
   cad: "Waits while another LoRa station is on the channel.",
   bitrate: "9.6 for G3RUH and AIS.",
   object: "3 to 9 characters. Empty to report as the station itself.", interval: "Between two reports.",
-  timestamp: "An object always has one.", latitude: "Negative in the south.", longitude: "Negative in the west.",
-  altitude: "Above sea level. It also turns the pressure into that at sea level.",
+  timestamp: "The object of the weather station always has one.", latitude: "Negative in the south.", longitude: "Negative in the west.",
+  altitude: "Above sea level. The weather station also turns its pressure into that at sea level.",
   type: "Fills in the usual name and unit.", input: "Fills in the usual address.", sample_time: "0 reads as often as possible.",
+  server_filter: "What the server sends besides the messages, such as m/10 for 10 km around the station.",
+  symbol: "The table / or \\ or an overlay letter, then the code. Clear the field to see the usual ones.",
+  phg: "Such as PHG5130. Empty sends none.", status_interval: "10 or less sends none.",
+  telemetry_every: "0 sends none, 1 with every position, 5 with every fifth.", precision: "Digits after the point.",
+  offset: "Added to the reading, so that it is not below zero.",
   rain_24h: "Only for the log. A report does not carry it.", rain_midnight: "Only for the log. A report does not carry it.",
 };
 export const issues = {
@@ -129,6 +146,16 @@ export const choices = {
     "PZEM", "Modbus, 16 bit", "Modbus, 32 bit", "DS18x20, 1-Wire", "INA219, I2C 0", "INA219, I2C 1", "MCP342x, I2C 0",
     "CPU temperature", "ADS1115, I2C 0", "ADS1115, I2C 1", "AHT20, I2C 0", "AHT20, I2C 1"],
 };
+
+// Usual values of a text that has a fixed form.
+export const suggestions = {
+  symbol: { "L&": "LoRa IGate", "L#": "LoRa digipeater", "/&": "Gateway", "/#": "Digipeater", "/r": "Antenna", "/-": "House", "/_": "Weather station",
+    "/>": "Car", "/[": "Person", "/b": "Bicycle", "/<": "Motorcycle", "/v": "Van", "/k": "Truck", "/u": "Large truck", "/j": "Jeep",
+    "/f": "Fire engine", "/a": "Ambulance", "/;": "Camp", "/s": "Ship", "/Y": "Sailing boat", "/'": "Small aircraft", "/X": "Helicopter", "/O": "Balloon" },
+};
+
+// By the first digit from the end of a PHG text.
+export const directions = ["All directions", "North-east", "East", "South-east", "South", "South-west", "West", "North-west", "North"];
 
 // By the key of a weather field.
 export const weatherUnits = {

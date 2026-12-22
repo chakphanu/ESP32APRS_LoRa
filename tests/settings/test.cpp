@@ -2,6 +2,7 @@
 #include "config.h"
 #include "LITTLEFS.h"
 #include "settings/groups.h"
+#include "aprs/packet_type.h"
 #include <ArduinoJson.h>
 #include <cassert>
 #include <cmath>
@@ -72,12 +73,21 @@ static Issue at(const Result &result, const char *key) { return result.issues[fi
 
 static void testTable()
 {
-    for (const Group *group : {&radioGroup, &transmitGroup, &serverGroup, &weatherGroup, &weatherSourcesGroup, &sensorGroup})
+    for (const Group *group : {&radioGroup, &transmitGroup, &serverGroup, &weatherGroup, &weatherSourcesGroup, &sensorGroup,
+                               &igateGroup, &igateBeaconGroup, &filterGroup, &uplinkFilterGroup, &channelGroup})
+    {
+        assert(group->count <= maxFields && group->size <= maxDraft);
         for (unsigned i = 0; i < group->count; ++i)
         {
-            assert(find(*group, group->fields[i].key) == i);
-            assert(group->fields[i].offset + group->fields[i].size <= group->size);
+            const Field &field = group->fields[i];
+            assert(find(*group, field.key) == i);
+            assert(field.offset + field.size <= group->size);
+            const bool wide = field.store == Store::F32 || field.store == Store::I32;
+            assert(field.offset % (wide ? 4 : field.store == Store::U16 ? 2 : 1) == 0);
+            for (unsigned n = 0; group->places && n < i; ++n)
+                assert(group->fields[n].offset + group->fields[n].size <= field.offset);
         }
+    }
     assert(find(radioGroup, "none") == radioGroup.count);
 
     RadioConfig radio = lora(RF_SX1262);
@@ -170,17 +180,17 @@ static void testChanges()
 }
 
 // Every field of a group, written with one value and read back.
-static Issue set(const Group &group, void *live, const char *key, const Value &value)
+static Issue set(const Group &group, void *live, const char *key, const Value &value, unsigned row = 0)
 {
     alignas(8) unsigned char draft[maxDraft] = {}, before[maxDraft];
-    readLive(group, live, draft);
+    readLive(group, live, draft, row);
     std::memcpy(before, draft, sizeof(before));
     const unsigned index = find(group, key);
     assert(index < group.count);
     Issue issues[maxFields] = {};
     issues[index] = assign(group.fields[index], draft, value);
     if (accept(group, before, draft, 1u << index, issues))
-        writeLive(group, live, draft);
+        writeLive(group, live, draft, row);
     return issues[index];
 }
 
@@ -266,6 +276,105 @@ static void testSensor()
     assert(!std::strcmp(sensor.unit, "\xc2\xb5g/m\xc2\xb3") && !std::strcmp(sensor.parm, "SoilMoisture"));
 }
 
+// Every byte of a packed group comes from its own setting and goes back there.
+static void testPlaces()
+{
+    static Configuration from, to;
+    for (unsigned i = 0; i < sizeof(from); ++i)
+        reinterpret_cast<uint8_t *>(&from)[i] = i * 7 + i / 256;
+    for (const Group *group : {&igateGroup, &igateBeaconGroup})
+    {
+        alignas(8) uint8_t draft[maxDraft] = {}, again[maxDraft] = {};
+        std::memset(static_cast<void *>(&to), 0, sizeof(to));
+        readLive(*group, &from, draft);
+        writeLive(*group, &to, draft);
+        readLive(*group, &to, again);
+        assert(!std::memcmp(draft, again, group->size));
+        unsigned copied = 0, wanted = 0;
+        for (unsigned i = 0; i < sizeof(to); ++i)
+            if (const uint8_t byte = reinterpret_cast<uint8_t *>(&to)[i])
+                ++copied, assert(byte == reinterpret_cast<uint8_t *>(&from)[i]);
+        for (unsigned i = 0; i < group->count; ++i)
+            for (unsigned n = 0; n < group->fields[i].size; ++n)
+                wanted += draft[group->fields[i].offset + n] != 0;
+        assert(copied == wanted);
+    }
+
+    Configuration config{};
+    alignas(8) uint8_t draft[maxDraft] = {};
+    std::strcpy(config.igate_mycall, "N0CALL");
+    assert(set(igateGroup, &config, "callsign", text("e0abc")) == Issue::None && set(igateGroup, &config, "rf_to_inet", flag(true)) == Issue::None);
+    assert(set(igateGroup, &config, "server_filter", text("m/10")) == Issue::None);
+    assert(!std::strcmp(config.igate_mycall, "E0ABC") && config.rf2inet && !config.inet2rf && !std::strcmp(config.igate_filter, "m/10"));
+
+    const auto put = [&](const char *key, const Value &value) { return set(igateBeaconGroup, &config, key, value); };
+    for (const char *good : {"L&", "/>", "\\>", "9#", "/~"})
+        assert(put("symbol", text(good)) == Issue::None);
+    for (const char *bad : {"/", "l&", "/ ", "->", "/\x7f"})
+        assert(put("symbol", text(bad)) == Issue::BadText);
+    assert(put("symbol", text("")) == Issue::Missing && put("symbol", text("/>>")) == Issue::TooLong);
+    assert(put("interval", number(9)) == Issue::OutOfRange && put("telemetry_every", number(256)) == Issue::OutOfRange);
+    assert(put("status", text("on air")) == Issue::None && put("latitude", number(-13.5)) == Issue::None && put("via_rf2", flag(true)) == Issue::None);
+    const auto active = [&](const char *key) { readLive(igateBeaconGroup, &config, draft); return limitsOf(igateBeaconGroup, find(igateBeaconGroup, key), draft).active; };
+    assert(active("latitude") && active("altitude") && put("use_gnss", flag(true)) == Issue::None);
+    assert(!active("latitude") && !active("longitude") && !active("altitude") && active("use_gnss") && active("via_rf"));
+    assert(!std::strcmp(config.igate_status, "on air") && !config.igate_comment[0] && config.igate_lat == -13.5F);
+    assert(!std::strcmp(config.igate_symbol, "/~") && config.igate_loc2rf2 && config.igate_gps && !config.digi_loc2rf2);
+}
+
+static void testFilters()
+{
+    uint16_t live = FILTER_MESSAGE | FILTER_MICE | FILTER_THIRDPARTY | FILTER_ENABLE_ALL;
+    alignas(8) uint8_t draft[maxDraft] = {};
+    readLive(uplinkFilterGroup, &live, draft);
+    assert(numberOf(uplinkFilterGroup.fields[find(uplinkFilterGroup, "pass_all")], draft) == 1);
+    assert(!limitsOf(uplinkFilterGroup, 0, draft).active && limitsOf(uplinkFilterGroup, uplinkFilterGroup.count - 1, draft).active);
+    assert(set(uplinkFilterGroup, &live, "pass_all", flag(false)) == Issue::None && live == FILTER_MESSAGE);
+    readLive(uplinkFilterGroup, &live, draft);
+    assert(limitsOf(uplinkFilterGroup, 0, draft).active);
+    assert(set(uplinkFilterGroup, &live, "pass_weather", flag(true)) == Issue::None);
+    assert(live == (FILTER_MESSAGE | FILTER_WX));
+    // The other way has no switch for all packets, so it does not keep one either.
+    assert(find(filterGroup, "pass_all") == filterGroup.count);
+    live = FILTER_ENABLE_ALL | FILTER_BUOY | FILTER_POSITION;
+    readLive(filterGroup, &live, draft);
+    writeLive(filterGroup, &live, draft);
+    assert(live == (FILTER_BUOY | FILTER_POSITION));
+}
+
+// Each row of a channel table has its own values, for each of the stations.
+static void testChannels()
+{
+    static Configuration config;
+    const auto run = [](void *live, uint8_t (&sensor)[5], uint8_t (&precision)[5], float (&offset)[5], char (&name)[5][10],
+                        char (&unit)[5][8], float (&factors)[5][3], bool (&average)[5]) {
+        for (unsigned row = 0; row < channelCount; ++row)
+        {
+            average[row] = true;
+            const auto put = [&](const char *key, const Value &value) { assert(set(channelGroup, live, key, value, row) == Issue::None); };
+            const std::string words = "Name" + std::to_string(row);
+            put("sensor", number(row + 1)), put("name", text(words.c_str())), put("unit", text("mA")), put("precision", number(row));
+            put("offset", number(row + .5)), put("factor_a", number(row)), put("factor_b", number(-1. * row)), put("factor_c", number(100));
+            assert(set(channelGroup, live, "sensor", number(11), row) == Issue::OutOfRange);
+            assert(limitsOf(channelGroup, 0, live).options.count == 11);
+        }
+        for (unsigned row = 0; row < channelCount; ++row)
+        {
+            assert(sensor[row] == row + 1 && precision[row] == row && offset[row] == row + .5F && average[row]);
+            assert(name[row] == "Name" + std::to_string(row) && !std::strcmp(unit[row], "mA"));
+            assert(factors[row][0] == row && factors[row][1] == -1.F * row && factors[row][2] == 100);
+        }
+    };
+#define RUN(station) run(config.station##_tlm_avg, config.station##_tlm_sensor, config.station##_tlm_precision, \
+                         config.station##_tlm_offset, config.station##_tlm_PARM, config.station##_tlm_UNIT, \
+                         config.station##_tlm_EQNS, config.station##_tlm_avg)
+    RUN(igate);
+    assert(!config.digi_tlm_sensor[0] && !config.trk_tlm_sensor[4]);
+    RUN(digi);
+    RUN(trk);
+#undef RUN
+}
+
 // Values that the old page or an AT command could store.
 static void testOldFiles()
 {
@@ -329,6 +438,9 @@ int main()
     testWeather();
     testSources();
     testSensor();
+    testPlaces();
+    testFilters();
+    testChannels();
     testOldFiles();
     std::puts("Settings rules and old settings files passed");
 }

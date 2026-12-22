@@ -31,6 +31,7 @@ enum Trait : uint8_t
     Advanced = 4, // seldom changed, so a page shows it apart from the others
     Hex = 8,      // shown in hexadecimal; narrow() may choose it too
     Call = 16,    // a call sign: letters and digits, stored in upper case, not empty
+    Symbol = 32,  // an APRS symbol: the table or an overlay, then the code
 };
 
 struct Field
@@ -54,6 +55,13 @@ struct Limits
     bool hex = false;   // people know the number in hexadecimal
 };
 
+// Where a field is in the live side.
+struct Place
+{
+    uint16_t offset;
+    uint16_t stride; // to the same field of the next row of a list
+};
+
 struct Group
 {
     const Field *fields;
@@ -63,8 +71,9 @@ struct Group
     // For a draft that is not laid out like the configuration.
     void (*read)(const void *live, void *draft) = nullptr;
     void (*write)(void *live, const void *draft) = nullptr;
+    const Place *places = nullptr; // one for each field, when the draft is packed
 };
-inline constexpr unsigned maxFields = 32, maxDraft = 128;
+inline constexpr unsigned maxFields = 32, maxDraft = 160;
 
 // A value that a client sent. Null clears a text.
 struct Value
@@ -95,8 +104,9 @@ Issue check(const Group &group, unsigned index, const void *draft);
 bool accept(const Group &group, const void *before, const void *draft, uint32_t changed, Issue *issues);
 
 // Copy only the fields of the group. Other members of the same struct stay.
-void readLive(const Group &group, const void *live, void *draft);
-void writeLive(const Group &group, void *live, const void *draft);
+// Only a group with places uses the row.
+void readLive(const Group &group, const void *live, void *draft, unsigned row = 0);
+void writeLive(const Group &group, void *live, const void *draft, unsigned row = 0);
 // Changes when a value of the group changes. It covers secrets, so salt it with
 // a random number of this boot.
 uint32_t tagOf(const Group &group, const void *draft, uint32_t salt);

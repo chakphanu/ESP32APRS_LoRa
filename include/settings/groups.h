@@ -21,4 +21,16 @@ extern const Group weatherSourcesGroup;
 // One row of the sensors; the draft is a SensorInfo.
 extern const Group sensorGroup;
 
+// The IGate and its own reports. The live side of both is the whole Configuration.
+extern const Group igateGroup;
+extern const Group igateBeaconGroup;
+// Which packets pass. The live side is the 16 bits of a filter. Only the way to the
+// Internet can pass all.
+extern const Group filterGroup;
+extern const Group uplinkFilterGroup;
+// One of five telemetry channels in a position report. The live side starts at
+// igate_tlm_avg, digi_tlm_avg or trk_tlm_avg.
+extern const Group channelGroup;
+inline constexpr uint8_t channelCount = 5;
+
 } // namespace fw::settings

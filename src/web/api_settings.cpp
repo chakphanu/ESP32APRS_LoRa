@@ -35,7 +35,8 @@ struct Binding
     const Group &group;
     void *live; // where the draft of the group is in the configuration
     Restart restart;
-    // A list has a path for each row, such as sensor/1 to sensor/10.
+    // A list has a path for each row, such as sensor/1 to sensor/10. Without a
+    // size of the rows the group knows where each one is.
     uint8_t rows = 0;
     uint16_t rowSize = 0;
 };
@@ -50,6 +51,11 @@ const Binding bindings[] = {
     {"weather", weatherGroup, &config.wx_en, Restart::Reports},
     {"weather_sources", weatherSourcesGroup, &config, Restart::Reports},
     {"sensor", sensorGroup, config.sensor, Restart::Sensors, SENSOR_NUMBER, sizeof(SensorInfo)},
+    {"igate", igateGroup, &config, Restart::Reports},
+    {"igate_beacon", igateBeaconGroup, &config, Restart::Reports},
+    {"igate_channel", channelGroup, config.igate_tlm_avg, Restart::Nothing, channelCount},
+    {"rf_to_inet", uplinkFilterGroup, &config.rf2inetFilter, Restart::Nothing},
+    {"inet_to_rf", filterGroup, &config.inet2rfFilter, Restart::Nothing},
 };
 
 // Tags of an earlier boot are not valid, and a tag tells nothing about a secret.
@@ -60,6 +66,7 @@ uint32_t salt;
 struct Reply
 {
     const Binding &binding;
+    const unsigned row;
     void *const live; // read and written only under the settings lock
     alignas(8) uint8_t draft[maxDraft] = {};
     Issue issues[maxFields] = {};
@@ -67,7 +74,8 @@ struct Reply
     const char *error = nullptr;
     bool stored = false, saved = false;
 
-    Reply(const Binding &of, unsigned row) : binding(of), live(static_cast<char *>(of.live) + row * of.rowSize) {}
+    Reply(const Binding &of, unsigned number)
+        : binding(of), row(number), live(static_cast<char *>(of.live) + number * of.rowSize) {}
     size_t fill(uint8_t *out, size_t capacity);
 
 private:
@@ -268,13 +276,13 @@ Stored store(const Reply &reply)
     if (!edit)
         return Stored::Busy;
     alignas(8) uint8_t present[maxDraft];
-    readLive(binding.group, reply.live, present);
+    readLive(binding.group, reply.live, present, reply.row);
     if (tagOf(binding.group, present, salt) != reply.tag)
         return Stored::Changed;
     // Before the first change: the worker looks at it when this lock is free.
     if (binding.restart == Restart::Sensors)
         fw::sensor::requestReset();
-    writeLive(binding.group, reply.live, reply.draft);
+    writeLive(binding.group, reply.live, reply.draft, reply.row);
     if (binding.restart == Restart::Radio1 || binding.restart == Restart::Radio2)
         fw::radio::requestSetup(binding.restart == Restart::Radio1 ? 1 : 2);
     if (binding.restart == Restart::Reports)
@@ -288,7 +296,7 @@ bool copyLive(Reply &reply)
     const Read read;
     if (!read)
         return false;
-    readLive(reply.binding.group, reply.live, reply.draft);
+    readLive(reply.binding.group, reply.live, reply.draft, reply.row);
     return true;
 }
 

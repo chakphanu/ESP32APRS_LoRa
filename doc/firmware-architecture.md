@@ -319,6 +319,8 @@ loop ต่อ byte หลังตรวจ assembly แล้ว รักษ�
   ห้ามเขียนช่วงหรือตัวเลือกซ้ำใน JavaScript `web/form.js` วาดฟอร์มจากคำตอบของอุปกรณ์
 - รายการที่มีหลายแถวใช้หนึ่งเส้นทางต่อแถว เช่น `sensor/1` ถึง `sensor/10` แต่ละแถวมี tag ของตัวเอง
   หน้าเว็บโหลด settings เมื่อผู้ใช้เปิดส่วนนั้น การดูค่าสดจึงไม่ถาม login
+- ค่าที่กระจายอยู่หลายตำแหน่งใน `Configuration` ใช้ `place()` ใน `src/settings/placed.h` จัดลง draft เดียว
+  ส่วนที่ IGate, Digi และ Tracker ใช้ร่วมกันอยู่ที่ `web/station.js`
 - ค่าสดของ sensor และสภาพอากาศอ่านจาก snapshot ผ่าน `fw::sensor::captureMonitor()` และ `fw::wx::captureLive()`
   ค่าที่ไม่มีหรือใช้ไม่ได้ส่งเป็น `null` และแสดง `--` ห้ามแทนด้วย 0
 - `/api/v1/settings` ต้อง login ทุกเส้นทางรวมการอ่าน ค่าลับใช้ `Kind::Secret` ซึ่งส่งเฉพาะว่าตั้งไว้หรือไม่
@@ -330,7 +332,7 @@ loop ต่อ byte หลังตรวจ assembly แล้ว รักษ�
 - `include/config.h` ประกาศ instance ร่วมของ application ไว้จุดเดียว นิยาม `Configuration config`
   ยังคงอยู่ใน `main.cpp` เพราะการย้ายไป `config.cpp` ทำให้เกิด global constructor แยกอีกตัว
   การประกาศร่วมไม่ได้เปลี่ยนสิทธิ์การเขียนหรือเพิ่มการล็อกค่าขณะรัน
-- `include/network/aprs_is.h` เป็น API สำหรับอ่านสถานะและขอหยุด session ส่วน socket อยู่ภายใน
+- `include/network/aprs_is.h` เป็น API สำหรับอ่านสถานะและเขียนบรรทัด ส่วน socket อยู่ภายใน
   `network/link.inc` เก็บ handshake และการรับข้อมูลใน network task ตามเดิม
 - `include/commands/text.h` และ `include/radio/power.h` ให้ส่วนอื่นใช้ฟังก์ชันข้อความและกำลังส่ง
   โดยไม่ต้องดึง application ทั้งหมดเข้ามา header เดิมยังส่งต่อคำประกาศเพื่อรักษาความเข้ากันได้

@@ -34,6 +34,12 @@ void storeNumber(const Field &field, void *draft, double value)
 
 bool isLetter(char c) { return (c | 0x20) >= 'a' && (c | 0x20) <= 'z'; }
 
+bool isSymbol(const char *text, size_t length)
+{
+    const bool overlay = (text[0] >= 'A' && text[0] <= 'Z') || (text[0] >= '0' && text[0] <= '9');
+    return length == 2 && (overlay || text[0] == '/' || text[0] == '\\') && text[1] > ' ' && text[1] < 0x7f;
+}
+
 Issue assignText(const Field &field, void *draft, const Value &value)
 {
     const char *text = value.type == Value::Type::Null ? "" : value.text;
@@ -42,9 +48,11 @@ Issue assignText(const Field &field, void *draft, const Value &value)
     const size_t length = std::strlen(text);
     if (length >= field.size)
         return Issue::TooLong;
-    const bool call = field.traits & Call;
-    if (call && !length)
+    const bool call = field.traits & Call, symbol = field.traits & Symbol;
+    if ((call || symbol) && !length)
         return Issue::Missing;
+    if (symbol && !isSymbol(text, length))
+        return Issue::BadText;
     for (const char *c = text; *c; ++c)
         if (call ? !isLetter(*c) && !(*c >= '0' && *c <= '9') : static_cast<unsigned char>(*c) < 0x20 || *c == 0x7f)
             return Issue::BadText;
@@ -153,23 +161,29 @@ bool accept(const Group &group, const void *before, const void *draft, uint32_t 
     return good;
 }
 
-static void copyFields(const Group &group, void *to, const void *from)
+static size_t liveOffset(const Group &group, unsigned index, unsigned row)
 {
+    if (!group.places)
+        return group.fields[index].offset;
+    return group.places[index].offset + row * group.places[index].stride;
+}
+
+void readLive(const Group &group, const void *live, void *draft, unsigned row)
+{
+    if (group.read)
+        return group.read(live, draft);
     for (unsigned i = 0; i < group.count; ++i)
-    {
-        const Field &field = group.fields[i];
-        std::memcpy(static_cast<char *>(to) + field.offset, static_cast<const char *>(from) + field.offset, field.size);
-    }
+        std::memcpy(static_cast<char *>(draft) + group.fields[i].offset,
+                    static_cast<const char *>(live) + liveOffset(group, i, row), group.fields[i].size);
 }
 
-void readLive(const Group &group, const void *live, void *draft)
+void writeLive(const Group &group, void *live, const void *draft, unsigned row)
 {
-    group.read ? group.read(live, draft) : copyFields(group, draft, live);
-}
-
-void writeLive(const Group &group, void *live, const void *draft)
-{
-    group.write ? group.write(live, draft) : copyFields(group, live, draft);
+    if (group.write)
+        return group.write(live, draft);
+    for (unsigned i = 0; i < group.count; ++i)
+        std::memcpy(static_cast<char *>(live) + liveOffset(group, i, row),
+                    static_cast<const char *>(draft) + group.fields[i].offset, group.fields[i].size);
 }
 
 uint32_t tagOf(const Group &group, const void *draft, uint32_t salt)

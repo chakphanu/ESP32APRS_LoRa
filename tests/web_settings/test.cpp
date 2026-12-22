@@ -221,12 +221,43 @@ static void testRows()
     // The longest answers.
     std::memset(config.sensor[0].parm, 1, sizeof(config.sensor[0].parm));
     std::memset(config.wx_comment, 1, sizeof(config.wx_comment));
-    for (const char *group : {"sensor/1", "weather", "weather_sources"})
+    std::memset(config.igate_comment, 1, sizeof(config.igate_comment));
+    std::memset(config.igate_status, 1, sizeof(config.igate_status));
+    for (const char *group : {"sensor/1", "weather", "weather_sources", "igate_beacon"})
     {
         const std::string body = get(group).body;
         assert(body.substr(body.size() - 3) == "}]}");
     }
-    config.sensor[0].parm[0] = config.wx_comment[0] = 0;
+    config.sensor[0].parm[0] = config.wx_comment[0] = config.igate_comment[0] = config.igate_status[0] = 0;
+    reset();
+}
+
+// Settings that are spread over the configuration, and lists of them.
+static void testStations()
+{
+    std::strcpy(config.igate_symbol, "L&");
+    config.igate_interval = 600;
+    initInterval = false;
+    const Answer beacon = get("igate_beacon");
+    assert(beacon.field("symbol") == "{\"key\":\"symbol\",\"value\":\"L&\",\"max\":2}");
+    assert(patch("igate_beacon", beacon.tag(), "{\"symbol\":\"/>\",\"status\":\"hello\",\"via_rf2\":true}").status == 200);
+    assert(!std::strcmp(config.igate_symbol, "/>") && !std::strcmp(config.igate_status, "hello") && config.igate_loc2rf2 && initInterval);
+    assert(patch("igate_beacon", beacon.tag(), "{}").status == 412);
+    assert(check("igate_beacon", "{\"use_gnss\":true}").field("latitude").find("\"active\":false") != std::string::npos);
+
+    initInterval = false;
+    const Answer third = get("igate_channel/3");
+    assert(third.field("sensor").find("\"options\":[[0],[1],") != std::string::npos);
+    assert(patch("igate_channel/3", third.tag(), "{\"name\":\"Volt\",\"sensor\":7,\"factor_c\":-2.5}").status == 200);
+    assert(!std::strcmp(config.igate_tlm_PARM[2], "Volt") && config.igate_tlm_sensor[2] == 7 && config.igate_tlm_EQNS[2][2] == -2.5F);
+    assert(!config.igate_tlm_sensor[1] && !config.igate_tlm_sensor[3] && !config.igate_tlm_EQNS[3][0] && !initInterval);
+    assert(!get("igate_channel/2").has("Volt") && get("igate_channel/3").has("Volt"));
+    assert(get("igate_channel/6").status == 404 && get("igate_channel").status == 404 && get("igate/1").status == 404);
+
+    config.rf2inetFilter = config.inet2rfFilter = 0;
+    assert(patch("rf_to_inet", get("rf_to_inet").tag(), "{\"pass_all\":true}").status == 200 && config.rf2inetFilter == 0x8000);
+    assert(patch("inet_to_rf", get("inet_to_rf").tag(), "{\"pass_message\":true}").status == 200 && config.inet2rfFilter == 4);
+    assert(patch("inet_to_rf", get("inet_to_rf").tag(), "{\"pass_all\":true}").status == 400);
     reset();
 }
 
@@ -234,7 +265,8 @@ static void testRows()
 static void testLogin()
 {
     const std::string body = "{\"values\":{\"power\":5}}", tag = get("radio").tag(), match = "If-Match: \"" + tag + "\"\r\n";
-    for (const char *group : {"radio", "radio2", "transmit", "server", "weather", "weather_sources", "sensor/1", "none"})
+    for (const char *group : {"radio", "radio2", "transmit", "server", "weather", "weather_sources", "sensor/1", "igate", "igate_beacon",
+                              "igate_channel/1", "rf_to_inet", "inet_to_rf", "none"})
         for (const std::string &headers : {std::string(), std::string("Authorization: Basic admin:no\r\n")})
         {
             assert(talk(request("GET " + api + group, headers)).status == 401);
@@ -260,6 +292,9 @@ static void testRead()
     assert(second.field("chip").find("\"drives\":true") != std::string::npos && second.has("[9,\"SX1278\"]"));
     assert(get("server").field("server") == "{\"key\":\"server\",\"value\":\"a.example\",\"max\":19}");
     assert(get("transmit").has("\"value\":2000"));
+    // Every group, for the check of the keys.
+    for (const char *group : {"weather", "weather_sources", "sensor/1", "igate", "igate_beacon", "igate_channel/1", "rf_to_inet"})
+        assert(get(group).status == 200);
     for (const char *path : {"none", "radio/none", "radio/check/more", "", "radi", "radio2x"})
         assert(get(path).status == 404);
     assert(get("radio/check").status == 405);
@@ -476,7 +511,8 @@ static void testSecrets()
     mark(config.mqtt_pass);
     mark(config.msg_key);
     mark(config.igate_mycall);
-    for (const char *group : {"radio", "radio2", "transmit", "server", "weather", "weather_sources", "sensor/3"})
+    for (const char *group : {"radio", "radio2", "transmit", "server", "weather", "weather_sources", "sensor/3", "igate_beacon", "igate_channel/5",
+                              "rf_to_inet"})
     {
         const std::string tag = get(group).tag();
         for (const Answer &answer : {get(group), check(group, "{}"), patch(group, tag, "{}"), patch(group, "0", "{}")})
@@ -499,6 +535,7 @@ int main()
     testStore();
     testRefused();
     testRows();
+    testStations();
     testOneBody();
     testChangedMeanwhile();
     testSecretField();

@@ -27,6 +27,7 @@ PY
 "$tmp/test" > "$tmp/answers"
 python3 - "$tmp/answers" <<'PY'
 import json
+import re
 import sys
 
 keys = set()
@@ -38,5 +39,7 @@ for line in open(sys.argv[1]):
     for field in answer["fields"]:
         keys.add(field["key"])
         assert "options" in field or "min" in field or "max" in field or field["value"] in (True, False), field
-assert {"power", "bandwidth", "tx_timeslot", "server", "callsign", "co2", "factor_c"} <= keys and len(keys) == 73, keys
+labels = re.search(r"export const labels = \{(.*?)\};", open("../../web/text.js").read(), re.S)[1]
+labels = set(re.findall(r'\b(\w+): "', labels))
+assert keys == labels and len(keys) > 90, keys ^ labels
 PY
