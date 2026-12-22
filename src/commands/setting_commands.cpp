@@ -501,6 +501,16 @@ bool fits(const Setting &setting, const Configuration &before, const Configurati
 
 } // namespace
 
+const char *radioSettingName(const char *key)
+{
+    const unsigned index = settings::find(settings::radioGroup, key);
+    if (index < settings::radioGroup.count)
+        for (const Setting &setting : radio)
+            if (setting.offset == settings::radioGroup.fields[index].offset)
+                return setting.name;
+    return key;
+}
+
 std::optional<String> settingCommand(const Request &request, Configuration &config, AtSource source)
 {
     if (request.form != Form::Query && request.form != Form::Set)

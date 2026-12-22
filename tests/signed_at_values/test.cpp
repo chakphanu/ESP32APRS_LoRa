@@ -3,6 +3,7 @@
 #include "config/groups.h"
 #include "handleATCommand.h"
 #include "main.h"
+#include "radio_state.h"
 #include "messaging/owner_acts.h"
 #include "signed_commands.h"
 #include "stdlib_noniso.h"

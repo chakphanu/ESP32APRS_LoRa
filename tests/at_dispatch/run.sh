@@ -23,8 +23,8 @@ test "$(wc -l < "$tmp/queries.inc")" -gt 250
 for features in '' '-DRF2 -DBLUETOOTH -DPPPOS -DMQTT -DLOG_FILE -DCONFIG_IDF_TARGET_ESP32S3' '-DBLUETOOTH -DCONFIG_IDF_TARGET_ESP32'; do
     "${CXX:-c++}" -std=gnu++17 -Os $features -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 -DARDUINO=10819 \
         -DESP_IDF_VERSION=50302 -I. -I"$tmp" -I../../src/commands \
-        -I../log_store/mock -I../realtime -I../../src -idirafter ../../include \
-        test.cpp ../../src/commands/handleATCommand.cpp ../../src/commands/setting_commands.cpp \
+        -I../log_store/mock -I../realtime -I../../src -idirafter ../../include -idirafter ../../lib/LibAPRS_LoRa \
+        test.cpp ../../src/commands/handleATCommand.cpp ../../src/commands/setting_commands.cpp ../../src/commands/radio_commands.cpp \
         ../../src/config/groups.cpp ../../src/settings/*.cpp \
         ../../src/commands/log_commands.cpp ../../src/storage/log_store.cpp ../../src/storage/log_ring.cpp \
         "$tmp/WString.cpp" "$tmp/noniso.o" -o "$tmp/check"

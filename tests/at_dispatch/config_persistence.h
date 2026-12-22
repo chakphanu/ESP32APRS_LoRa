@@ -38,6 +38,12 @@ private:
     bool locked_;
 };
 
+class Read
+{
+public:
+    explicit operator bool() const { return editAvailable; }
+};
+
 bool save();
 
 } // namespace fw::settings

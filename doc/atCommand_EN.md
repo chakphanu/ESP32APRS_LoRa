@@ -174,6 +174,7 @@ The commands in one APRS message are checked together, so there the order does n
 | AT+RF_FREQ_OFFSET= | `AT+RF_FREQ_OFFSET=<value>` | value: Hz | Set frequency offset | `AT+RF_FREQ_OFFSET=0` | `OK` |
 | AT+RF_BW? | `AT+RF_BW?` | None | Get Bandwidth (kHz) | `AT+RF_BW?` | `125.00` |
 | AT+RF_BW= | `AT+RF_BW=<value>` | value: kHz | Set Bandwidth | `AT+RF_BW=125.0` | `OK` |
+| AT+RF_STATUS? | `AT+RF_STATUS?` | None | What the radio does with the settings, see below | `AT+RF_STATUS?` | `in use` |
 | AT+RF_BR? | `AT+RF_BR?` | None | Get Bit Rate | `AT+RF_BR?` | `1.20` |
 | AT+RF_BR= | `AT+RF_BR=<value>` | kbps, for example 1.2 | Set Bit Rate | `AT+RF_BR=1.2` | `OK` |
 | AT+RF_SF? | `AT+RF_SF?` | None | Get Spreading Factor | `AT+RF_SF?` | `7` |
@@ -198,6 +199,21 @@ The commands in one APRS message are checked together, so there the order does n
 | AT+RF_RX_BOOST= | `AT+RF_RX_BOOST=<0\|1>` | 0/1: disable/enable | Enable/disable RX Boost | `AT+RF_RX_BOOST=1` | `OK` |
 | AT+RF_CAD? | `AT+RF_CAD?` | None | Get CAD status | `AT+RF_CAD?` | `1` or `0` |
 | AT+RF_CAD= | `AT+RF_CAD=<0\|1>` | 0/1: disable/enable | Enable/disable channel activity detection before TX (LoRa) | `AT+RF_CAD=1` | `OK` |
+
+`AT+RF_STATUS?`, and `AT+RF1_STATUS?` for the second radio, answer with one of these:
+
+| Answer | Meaning |
+|--------|---------|
+| `in use` | The radio works with the stored settings |
+| `in use, but RF_BW does not fit` | The same, although older firmware has stored a mix that this one refuses |
+| `in use, only receiving, code -13` | The chip has refused the power. The code is from RadioLib |
+| `changing` | Settings have just changed. Ask again after a second |
+| `waiting for RF_BW` | `AT+RF_BW` does not fit the other settings. The radio keeps the old ones and sends nothing |
+| `failed, code -2` | The chip does not answer or has refused the settings |
+| `off` | The radio is off |
+
+A command that sets a value answers `OK` also while the radio waits, and `AT+SAVECONFIG` saves all the same. So ask
+at the end of a script that changes the radio.
 
 ### RF GPIO Pins
 

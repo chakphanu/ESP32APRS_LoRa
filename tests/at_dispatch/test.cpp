@@ -4,6 +4,8 @@
 #include "WiFi.h"
 #include "main.h"
 #include "messaging/owner_acts.h"
+#include "radio_state.h"
+#include "settings/groups.h"
 #include "stdlib_noniso.h"
 #include <cstring>
 #include <string>
@@ -391,6 +393,54 @@ static void testDispatch()
     assert(loadCalls == 0);
 }
 
+// The sender of a command sees that a radio waits, and for what.
+static void testRadioStatus()
+{
+    using fw::radio::LinkState;
+    static constexpr const char *names[] = {"RF_",
+#ifdef RF2
+                                            "RF1_"
+#endif
+    };
+    for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); ++i)
+    {
+        const std::string prefix = names[i];
+        const String query = ("AT+" + prefix + "STATUS?").c_str();
+        RadioState &radio = radioState[i];
+        expect(query, "in use");
+        radio.unfit = "bandwidth";
+        expect(query, ("in use, but " + prefix + "BW does not fit").c_str());
+        radio.held = radio.pending = true;
+        expect(query, ("waiting for " + prefix + "BW").c_str());
+        // Every setting that can stop a radio has a command to put it right.
+        for (unsigned field = 0; field < fw::settings::radioGroup.count; ++field)
+        {
+            radio.unfit = fw::settings::radioGroup.fields[field].key;
+            const std::string answer = handleATCommand(query, AtSource::Mqtt).c_str(), name = answer.substr(strlen("waiting for "));
+            const bool none = !strcmp(radio.unfit, "pa_gain") || !strcmp(radio.unfit, "max_power") || !strcmp(radio.unfit, "lna_gain");
+            assert((handleATCommand(("AT+" + name + "?").c_str(), AtSource::Serial) != "ERR") == !none);
+        }
+        radio = {nullptr, false, true, {LinkState::Off, false, 0}};
+        expect(query, "changing");
+        radio.pending = false;
+        expect(query, "off");
+        radio.status = {LinkState::Failed, false, -2};
+        expect(query, "failed, code -2");
+        radio.status = {LinkState::Transmitting, true, -13};
+        expect(query, "in use, only receiving, code -13");
+        radio = {};
+    }
+    // The question is no edit, else it would answer "changing" to itself.
+    const unsigned before = fw::settings::editAcquisitions;
+    handleATCommand("AT+RF_STATUS?", AtSource::Serial);
+    assert(fw::settings::editAcquisitions == before);
+    expect("AT+RF_STATUS", "ERR");
+    expect("AT+RF_STATUS=1", "ERR");
+#ifndef RF2
+    expect("AT+RF1_STATUS?", "ERR");
+#endif
+}
+
 static void testTexts()
 {
     // Without quotes too. They used to cost the first letter here.
@@ -747,6 +797,7 @@ int main()
     testFeatureCommands();
     testSecrets();
     testMessageCommandMode();
+    testRadioStatus();
     testTexts();
     testOwnerWins();
     testValues();

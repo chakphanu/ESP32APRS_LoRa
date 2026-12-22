@@ -11,4 +11,7 @@ namespace fw::at {
 // A value that the web pages would refuse gives ERR and changes nothing. Call it under an Edit.
 std::optional<String> settingCommand(const Request &request, Configuration &config, AtSource source);
 
+// "BW" for the key "bandwidth" of settings::radioGroup. The key itself if no command has it.
+const char *radioSettingName(const char *key);
+
 } // namespace fw::at

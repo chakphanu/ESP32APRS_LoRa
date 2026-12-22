@@ -171,6 +171,7 @@
 | AT+RF_FREQ_OFFSET= | `AT+RF_FREQ_OFFSET=<ค่า>` | ค่า: offset Hz | ตั้ง offset | `AT+RF_FREQ_OFFSET=0` | `OK` |
 | AT+RF_BW? | `AT+RF_BW?` | ไม่มี | อ่าน Bandwidth (kHz) | `AT+RF_BW?` | `125.00` |
 | AT+RF_BW= | `AT+RF_BW=<ค่า>` | ค่า: BW kHz | ตั้ง Bandwidth | `AT+RF_BW=125.0` | `OK` |
+| AT+RF_STATUS? | `AT+RF_STATUS?` | ไม่มี | วิทยุกำลังทำอะไรกับค่าที่ตั้งไว้ ดูด้านล่าง | `AT+RF_STATUS?` | `in use` |
 | AT+RF_BR? | `AT+RF_BR?` | ไม่มี | อ่าน Bit Rate | `AT+RF_BR?` | `1.20` |
 | AT+RF_BR= | `AT+RF_BR=<ค่า>` | kbps เช่น 1.2 | ตั้ง Bit Rate | `AT+RF_BR=1.2` | `OK` |
 | AT+RF_SF? | `AT+RF_SF?` | ไม่มี | อ่าน Spreading Factor | `AT+RF_SF?` | `7` |
@@ -195,6 +196,21 @@
 | AT+RF_RX_BOOST= | `AT+RF_RX_BOOST=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด RX Boost | `AT+RF_RX_BOOST=1` | `OK` |
 | AT+RF_CAD? | `AT+RF_CAD?` | ไม่มี | อ่านสถานะ CAD | `AT+RF_CAD?` | `1` หรือ `0` |
 | AT+RF_CAD= | `AT+RF_CAD=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด Channel Activity Detection ก่อนส่ง (LoRa) | `AT+RF_CAD=1` | `OK` |
+
+`AT+RF_STATUS?` และ `AT+RF1_STATUS?` ของวิทยุตัวที่สอง ตอบค่าใดค่าหนึ่งต่อไปนี้
+
+| คำตอบ | ความหมาย |
+|-------|----------|
+| `in use` | วิทยุทำงานด้วยค่าที่บันทึกไว้ |
+| `in use, but RF_BW does not fit` | ทำงานเหมือนกัน แต่เฟิร์มแวร์รุ่นเก่าเก็บชุดค่าที่รุ่นนี้ไม่รับไว้ |
+| `in use, only receiving, code -13` | ชิปไม่รับค่ากำลังส่ง ตัวเลขเป็นรหัสของ RadioLib |
+| `changing` | เพิ่งเปลี่ยนค่า ให้ถามใหม่หลังจากหนึ่งวินาที |
+| `waiting for RF_BW` | `AT+RF_BW` ไม่เข้ากับค่าอื่น วิทยุใช้ค่าเดิมต่อไปและไม่ส่งสัญญาณ |
+| `failed, code -2` | ชิปไม่ตอบ หรือไม่รับค่าที่ตั้ง |
+| `off` | วิทยุปิดอยู่ |
+
+คำสั่งตั้งค่ายังตอบ `OK` แม้วิทยุรออยู่ และ `AT+SAVECONFIG` ก็บันทึกให้ตามปกติ จึงควรถามสถานะ
+ท้ายสคริปต์ที่เปลี่ยนค่าวิทยุ
 
 ### RF GPIO Pins
 

@@ -204,9 +204,9 @@ of some LoRa32 boards, now refuses GPIO 16 and 17, which stop the device.
 ### The radio waits for settings that fit together
 
 After `AT+RF_TYPE` or `AT+RF_MODE` the other radio settings may not fit yet. The radio then keeps
-its old settings, sends nothing and is shown as pending, until all of them fit. The serial log names
-the first setting that does not. Before, the radio was set up with the mix. This does not cover a
-restart: saved settings are used at the start as they are.
+its old settings, sends nothing and is shown as pending, until all of them fit. Before, the radio was set up with the mix. This does not cover a
+restart: saved settings are used at the start as they are. Nor does it cover a radio that you switch off and on again.
+To see what a radio waits for, ask `AT+RF_STATUS?` or `AT+RF1_STATUS?`. The answer is for example `waiting for RF_BW`.
 
 The page Radio names that setting too, and says whether the radio waits or sends all the same.
 ### The radio goes on in Mode A
