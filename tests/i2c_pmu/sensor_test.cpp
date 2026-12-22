@@ -122,7 +122,7 @@ void testGuards(unsigned controller)
     disabled.sensor[0].enable = false;
     assert(!readAxp2101Battery(Reading(disabled, fixture.core, active)));
     const Reading resolved(fixture.inputs, fixture.core, active);
-    assert(resolved.sample(0, 1.25));
+    assert(resolved.publish(0, Measured::volt(1.25)));
     assert(!readAxp2101Battery(resolved)); // Trigger resolved, another recipient pending.
     assert(!fixture.rows[1].visable);
     assert(fixture.core.finishRead(active, 5, true, test::nowMs));
@@ -190,7 +190,7 @@ void checkSensor(unsigned controller)
     const BusCounts initial;
     assert(fixture.sample(0, 7));
     initial.expect(controller, 1, 1, 1);
-    const double volts = static_cast<float>(3950.0 / 1000);
+    const double volts = 3950.0 / 1000;
     assert(fixture.rows[0].sample == volts * 2 + 0.5);
     assert(fixture.rows[1].sample == 72 && fixture.rows[2].sample == volts);
     assert(fixture.rows[0].timeTick == test::nowMs + 5000);
@@ -208,7 +208,7 @@ void checkSensor(unsigned controller)
     assert(fixture.sample(0, 5));
     fast.expect(controller, 1, 1, 0);
     expectRetained(fixture.rows[1], previousPercent, previousPercent.timeTick);
-    assert(fixture.rows[2].sample == static_cast<float>(4150.0 / 1000));
+    assert(fixture.rows[2].sample == 4150.0 / 1000);
 
     test::nowMs = fixture.rows[1].timeTick + 1;
     PMU.batteryMillivolts = 0;
@@ -230,7 +230,7 @@ void checkSensor(unsigned controller)
     assert(fixture.sample(0, 7)); // Successful trigger despite a failed recipient.
     partialPercent.expect(controller, 1, 1, 1);
     expectRetained(fixture.rows[1], goodPercent, test::nowMs + 30000);
-    assert(fixture.rows[2].sample == static_cast<float>(3981.0 / 1000));
+    assert(fixture.rows[2].sample == 3981.0 / 1000);
 
     // Reverse trigger order: valid voltage recipients still publish.
     for (int invalid : {-1, 101, 255}) {

@@ -70,7 +70,7 @@ bool readLogic(const Reading &reading)
         reading.fail(row);
         return false;
     }
-    return reading.sample(row, high ? 1.0 : 0.0);
+    return reading.publishRaw(row, high);
 }
 
 } // namespace fw::sensor

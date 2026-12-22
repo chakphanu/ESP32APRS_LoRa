@@ -36,9 +36,9 @@ bool fw::sensor::readGnss(const Reading &reading)
         if (!current)
             reading.invalidate(i);
         else if (type == SENSOR_SAT_NUM)
-            reading.sample(i, quality.satellites);
+            reading.publish(i, Measured::count(quality.satellites));
         else
-            reading.sample(i, quality.hdop());
+            reading.publish(i, Measured::count(quality.hdop()));
     }
     return current;
 }

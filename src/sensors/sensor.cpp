@@ -16,6 +16,7 @@
 #include "i2c/axp2101.h"
 #include "board/adc.h"
 #include <Arduino.h>
+#include <cmath>
 
 using fw::sensor::InitOutcome;
 
@@ -32,11 +33,28 @@ void fw::sensor::dumpSensorData(const SensorInputs &inputs)
     }
 }
 
-bool fw::sensor::Reading::sample(int row, double raw, ReadingMode mode) const
+bool fw::sensor::Reading::publish(int row, Measured value) const
+{
+    if (!accepts(row))
+        return false;
+    if (value.unit() != quantityOf(inputs.sensor[row].type).unit)
+    {
+        fail(row);
+        return false;
+    }
+    return publishRaw(row, value.value());
+}
+
+bool fw::sensor::Reading::publishRaw(int row, double raw, ReadingMode mode) const
 {
     if (!accepts(row))
         return false;
     const auto &policy = inputs.sensor[row];
+    if (!std::isfinite(applyEquation(policy.eqns, raw)))
+    {
+        fail(row);
+        return false;
+    }
     return core_.apply(ticket_, row, policy.samplerate, policy.averagerate,
                        policy.eqns, mode, raw, millis());
 }

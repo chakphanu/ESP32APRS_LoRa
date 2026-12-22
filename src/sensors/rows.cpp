@@ -1,7 +1,5 @@
 #include "rows.h"
 
-#include <cmath>
-
 namespace fw::sensor {
 
 namespace {
@@ -21,12 +19,16 @@ void invalidateRow(SensorData &row)
 
 } // namespace
 
+double applyEquation(const float (&coefficients)[3], double raw)
+{
+    return coefficients[0] * raw * raw + coefficients[1] * raw + coefficients[2];
+}
+
 void applyReading(SensorData &row, uint16_t sampleSeconds, uint16_t averageSeconds,
                   const float (&coefficients)[3], ReadingMode mode, double raw,
                   uint32_t nowMs)
 {
-    const double sample = (coefficients[0] * std::pow(raw, 2)) +
-                          (coefficients[1] * raw) + coefficients[2];
+    const double sample = applyEquation(coefficients, raw);
     // After a gap longer than the window, every sample in the sum is too old for
     // the average. Rain keeps its sum: the pulses of the gap are in this sample.
     if (mode == ReadingMode::Replace && row.visable &&

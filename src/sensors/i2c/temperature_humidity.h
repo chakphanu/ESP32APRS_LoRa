@@ -12,9 +12,9 @@ inline void publishTemperatureHumidity(const Reading &reading, float temperature
             continue;
         const auto type = reading.inputs.sensor[row].type;
         if (type == SENSOR_TEMPERATURE)
-            reading.sample(row, temperature);
+            reading.publish(row, Measured::celsius(temperature));
         else if (type == SENSOR_HUMIDITY)
-            reading.sample(row, humidity);
+            reading.publish(row, Measured::relativeHumidity(humidity));
     }
 }
 

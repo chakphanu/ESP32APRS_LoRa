@@ -74,12 +74,12 @@ bool readAdc(const Reading &reading)
         else if (thermistor)
         {
             const float temperature = getTempNTC(entry.millivolts);
-            if (reading.sample(i, temperature))
+            if (reading.publish(i, Measured::celsius(temperature)))
                 board::publishNtcTemperature(temperature);
         }
         else
         {
-            reading.sample(i, entry.millivolts);
+            reading.publishRaw(i, entry.millivolts);
         }
     }
     return triggerSucceeded;

@@ -32,7 +32,7 @@ bool fw::sensor::readCpuTemperature(const Reading &reading)
             continue;
         }
 
-        const bool sampled = reading.sample(i, temperature);
+        const bool sampled = reading.publish(i, Measured::celsius(temperature));
         if (i == reading.trigger())
             triggerSucceeded = sampled;
     }

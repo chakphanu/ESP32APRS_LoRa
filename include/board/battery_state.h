@@ -10,10 +10,12 @@ struct BatterySnapshot {
 };
 
 BatterySnapshot batterySnapshot();
+// In V, for the display and the web. The equation of the sensor row does not apply to it.
 void publishSensorVoltage(float voltage);
 
 // Thermistor readings have their own sampling times.
 float ntcTemperature();
+// For the fan and the beacon. The equation of the sensor row does not apply to it.
 void publishNtcTemperature(float celsius);
 
 } // namespace fw::board

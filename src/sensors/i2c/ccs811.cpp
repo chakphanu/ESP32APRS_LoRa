@@ -56,12 +56,14 @@ ReadOutcome read(const Reading &reading, Device &node, int controller)
             if (!reading.accepts(i)) continue;
             if (reading.inputs.sensor[i].type == SENSOR_CO2)
             {
-                reading.sample(i, (double)node.geteCO2()); // Co2
+                reading.publish(i, Measured::ppm(node.geteCO2()));
                 log_d("CCS811 Co2 %d PPM",node.geteCO2());
             }
             else if (reading.inputs.sensor[i].type == SENSOR_TVOC)
             {
-                reading.sample(i, (double)node.getTVOC()); // TVOC
+                // The chip gives ppb. The number goes out as it is, as before, although the
+                // unit of the row is a mass: the factor depends on the gas.
+                reading.publish(i, Measured::in(Unit::MicrogramPerM3, node.getTVOC()));
             }
         }
         return ReadOutcome::Succeeded;

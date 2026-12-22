@@ -286,6 +286,9 @@ bool SensorCore::finishRead(const Ticket &ticket, uint16_t sampleSeconds, bool s
 {
     if (!matches(ticket, RequestKind::Read))
         return false;
+    // Several drivers report the transfer. A trigger that failed is retried like any failed read.
+    if (resolved_ & ~applied_ & rowBit(ticket.trigger))
+        success = false;
     if (!dispatch(WorkerEvent::FinishRead, nowMs, success ? WorkerReason::ReadSucceeded : WorkerReason::ReadFailed))
         return false;
     fw::sensor::finishRead(rows_[ticket.trigger], sampleSeconds, success, nowMs);

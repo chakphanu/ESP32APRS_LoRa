@@ -5,6 +5,7 @@
 struct AddressedDriverMock {
     bool distinctValues = false;
     bool beginSucceeds = true;
+    float temperature = 25; // Of a BME280.
     bool failAllocation = false;
     int allocations[3]{};
     int releases[3]{};
@@ -65,7 +66,7 @@ struct Adafruit_BME280 : AddressedAllocation {
         ioPoint("bme.read", address);
         return ready;
     }
-    float readTemperature() { return 25 + addressedMock.offset(address, 0x76, wire); }
+    float readTemperature() { return addressedMock.temperature + addressedMock.offset(address, 0x76, wire); }
     float readHumidity() { return 0; }
     float readPressure() { return 0; }
 };

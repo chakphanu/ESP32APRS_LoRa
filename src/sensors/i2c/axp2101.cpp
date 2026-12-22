@@ -33,7 +33,6 @@ bool readAxp2101Battery(const Reading &reading)
     int percent = -1;
     const bool measured = board::readPmuBattery(wantVoltage ? &millivolts : nullptr,
                                                 wantPercent ? &percent : nullptr);
-    const float voltage = double(millivolts) / 1000;
     bool triggerSucceeded = false;
     for (int i = 0; i < SENSOR_NUMBER; ++i)
     {
@@ -48,7 +47,7 @@ bool readAxp2101Battery(const Reading &reading)
             continue;
         }
 
-        const bool sampled = reading.sample(i, isVoltage ? double(voltage) : double(percent));
+        const bool sampled = reading.publish(i, isVoltage ? Measured::millivolt(millivolts) : Measured::percent(percent));
         if (i == trigger)
             triggerSucceeded = sampled;
     }

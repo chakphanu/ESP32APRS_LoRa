@@ -35,12 +35,13 @@ enum class ModbusScale
     Hundredth
 };
 
+// The generic ports give the register, whatever it measures. A model knows the unit.
 struct ModbusMeasurement
 {
     // Read the high word first for a two-word measurement.
     int firstRegister;
     int lowRegister = -1;
-    ModbusScale scale = ModbusScale::Unit;
+    ModbusScale scale = ModbusScale::Unit; // To the unit of the type.
 
     double decode(uint16_t first, uint16_t low) const
     {

@@ -82,13 +82,13 @@ bool read(const Reading &reading, Adafruit_BMP280 &node)
 
         if (reading.inputs.sensor[i].type == SENSOR_TEMPERATURE)
         {
-            reading.sample(i, temperature);
+            reading.publish(i, Measured::celsius(temperature));
             dataUpdated = true;
             log_d("BMP280: Temperature = %.2f\xC2\xB0" "C", temperature);
         }
         else if (reading.inputs.sensor[i].type == SENSOR_PRESSURE)
         {
-            reading.sample(i, pressure / 100.0F);
+            reading.publish(i, Measured::pascal(pressure));
             dataUpdated = true;
             log_d("BMP280: Pressure = %.2f hPa", pressure / 100.0F);
         }

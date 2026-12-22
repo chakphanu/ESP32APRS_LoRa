@@ -2,6 +2,7 @@
 
 #include "core.h"
 #include "inputs.h"
+#include "measured.h"
 
 namespace fw::sensor {
 
@@ -24,7 +25,13 @@ public:
                (ticket_.targets & (uint16_t{1} << row)) != 0;
     }
     bool canSample(int row) const { return core_.canApply(ticket_, row); }
-    bool sample(int row, double raw, ReadingMode mode = ReadingMode::Replace) const;
+    // A value from a source that knows its unit. The equation of the row is a calibration.
+    // A row of a type with another unit fails.
+    bool publish(int row, Measured value) const;
+    // A number from an input that measures anything. The equation of the row is the scale
+    // to the unit of its type.
+    // Both refuse a value that is not finite, before or after the equation, as a failed read.
+    bool publishRaw(int row, double raw, ReadingMode mode = ReadingMode::Replace) const;
     bool fail(int row) const;
     // The source has no current value: withdraw the row instead of keeping it.
     bool invalidate(int row) const;

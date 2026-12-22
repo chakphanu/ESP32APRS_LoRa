@@ -648,6 +648,56 @@ bool modbusPzemFunction() {
     return ok;
 }
 
+bool stageRead(int trigger, uint16_t targets, fw::sensor::Ticket &ticket)
+{
+    now_ms = std::max(now_ms, sen[trigger].timeTick + 1);
+    return workerCore.issueRead(trigger, millis(), targets, millis(), ticket);
+}
+
+// What a driver may hand over: the unit of the row, and a number.
+bool readingBoundary() {
+    using namespace fw::sensor;
+    setupRow(0, PORT_BME280_I2C0, 0x76, 5);
+    setupRow(1, PORT_BME280_I2C0, 0x76, 5);
+    config.sensor[0].type = SENSOR_TEMPERATURE;
+    config.sensor[1].type = SENSOR_PRESSURE;
+    config.sensor[1].eqns[0] = 1e30f;
+    initialize(true);
+    bool ok = sampleRow(0) && sen[0].visable && sen[1].visable;
+    const SensorData before[] = {sen[0], sen[1]};
+    const auto offer = [&](int row, bool accepted, auto give) {
+        Ticket ticket;
+        ok &= stageRead(row, 3, ticket);
+        const Reading reading(activeInputs, workerCore, ticket);
+        ok &= give(reading) == accepted;
+        // The driver may report success, since the transfer was right.
+        ok &= finishMeasurement(ticket, 5, true);
+        ok &= accepted ? sen[row].timeTick == millis() + 5000
+                       : sen[row].timeTick == millis() + 30000 && sen[row].sample == before[row].sample &&
+                             sen[row].timeSample == before[row].timeSample;
+        if (!ok) std::printf("row %d accepted %d\n", row, accepted);
+    };
+    for (const double value : {double(NAN), double(INFINITY), -double(INFINITY)}) {
+        offer(0, false, [&](const Reading &reading) { return reading.publish(0, Measured::celsius(value)); });
+        offer(0, false, [&](const Reading &reading) { return reading.publishRaw(0, value); });
+    }
+    offer(1, false, [](const Reading &reading) { return reading.publish(1, Measured::pascal(1e300)); }); // Too large after the equation.
+    offer(0, false, [](const Reading &reading) { return reading.publish(0, Measured::pascal(101325)); });
+    offer(0, false, [](const Reading &reading) { return reading.publish(0, Measured::volt(3)); });
+    offer(0, true, [](const Reading &reading) { return reading.publish(0, Measured::celsius(-7.5)); });
+    ok &= sen[0].sample == -7.5;
+    // A chip that fails gives NaN and calls it a measurement.
+    addressedMock.temperature = NAN;
+    sampleRow(0);
+    ok &= sen[0].sample == -7.5 && sen[0].timeTick == millis() + 30000;
+    addressedMock.temperature = 25;
+    ok &= sampleRow(0) && sen[0].sample == 25;
+    // Every temperature is one, wherever it is measured.
+    for (const uint16_t type : {SENSOR_SOIL_TEMPERATURE, SENSOR_WATER_TEMPERATURE})
+        ok &= quantityOf(type).unit == Measured::celsius(0).unit();
+    return ok;
+}
+
 bool modbusUnsupportedTrigger() {
     setupModbus();
     config.sensor[0].type = SENSOR_NONE;
@@ -1461,12 +1511,6 @@ SnapshotStatus copyCurrent(SensorSnapshot &snapshot)
     return fw::sensor::copyLatest(snapshot, captureVersion());
 }
 
-bool stageRead(int trigger, uint16_t targets, fw::sensor::Ticket &ticket)
-{
-    now_ms = std::max(now_ms, sen[trigger].timeTick + 1);
-    return workerCore.issueRead(trigger, millis(), targets, millis(), ticket);
-}
-
 bool snapshotTransaction()
 {
     using namespace fw::sensor;
@@ -1482,7 +1526,7 @@ bool snapshotTransaction()
     Ticket ticket;
     ok &= stageRead(0, 3, ticket);
     const Reading reading(activeInputs, workerCore, ticket);
-    ok &= reading.fail(0) && reading.sample(1, 7);
+    ok &= reading.fail(0) && reading.publishRaw(1, 7);
     ok &= copyCurrent(after) == SnapshotStatus::Ok && after.revision == before.revision &&
         !after.value.visible;
     ok &= finishMeasurement(ticket, 1, false);
@@ -1502,7 +1546,7 @@ bool snapshotTransaction()
         after.value.rows[1].sampleSeq == before.value.rows[1].sampleSeq;
     ok &= stageRead(0, 1, ticket);
     const Reading next(activeInputs, workerCore, ticket);
-    ok &= next.sample(0, 9) && finishMeasurement(ticket, 1, true);
+    ok &= next.publishRaw(0, 9) && finishMeasurement(ticket, 1, true);
     ok &= copyCurrent(after) == SnapshotStatus::Ok && after.revision != before.revision &&
         after.value.valid(0) && after.value.valid(1) && after.value.rows[0].sampleSeq == 1 &&
         after.value.rows[1].sampleSeq == 1 && after.value.rows[1].sample == 7 &&
@@ -1521,7 +1565,7 @@ bool snapshotVersions()
     Ticket ticket;
     bool ok = stageRead(0, 1, ticket);
     const Reading firstRain(activeInputs, workerCore, ticket);
-    ok &= firstRain.sample(0, 6, ReadingMode::Accumulate) && finishMeasurement(ticket, 1, true);
+    ok &= firstRain.publishRaw(0, 6, ReadingMode::Accumulate) && finishMeasurement(ticket, 1, true);
     ok &= sampleRow(1);
     SensorSnapshot initial{}, snapshot{};
     ok &= copyCurrent(initial) == SnapshotStatus::Ok;
@@ -1560,7 +1604,7 @@ bool snapshotVersions()
         snapshot.value.valid(1) && snapshot.value.rows[1].sampleSeq == initial.value.rows[1].sampleSeq;
     ok &= stageRead(0, 1, ticket);
     const Reading recalibrated(activeInputs, workerCore, ticket);
-    ok &= recalibrated.sample(0, 2, ReadingMode::Accumulate) && finishMeasurement(ticket, 3, true);
+    ok &= recalibrated.publishRaw(0, 2, ReadingMode::Accumulate) && finishMeasurement(ticket, 3, true);
     ok &= copyCurrent(snapshot) == SnapshotStatus::Ok && snapshot.value.rows[0].sample == 10 &&
         snapshot.value.rows[0].sourceEpoch == epoch && snapshot.value.rows[0].sampleSeq == sequence + 1;
     {
@@ -1593,7 +1637,7 @@ bool snapshotContention()
         Ticket ticket;
         ok &= stageRead(row, uint16_t{1} << row, ticket);
         const Reading reading(activeInputs, workerCore, ticket);
-        ok &= reading.sample(row, row + 5) && finishMeasurement(ticket, 1, true);
+        ok &= reading.publishRaw(row, row + 5) && finishMeasurement(ticket, 1, true);
     }
     ok &= copyCurrent(snapshot) == SnapshotStatus::Busy;
     snapshotTestMutex->available = true;
@@ -2377,6 +2421,8 @@ int main(int argc, char **argv) {
         ok = modbusUnsupportedTrigger();
     } else if (test == "mb_pzem_function") {
         ok = modbusPzemFunction();
+    } else if (test == "reading_boundary") {
+        ok = readingBoundary();
     } else if (test == "mb_generic_targets") {
         ok = modbusGenericTargets();
     } else if (test == "mb_slave_ids") {
@@ -3272,13 +3318,13 @@ int main(int argc, char **argv) {
         const Reading firstReading(inputs, workerCore, first);
         ok &= readDevice(firstReading);
         const SensorData measured = sen[0];
-        ok &= !firstReading.sample(0, 9) && !firstReading.sample(-1, 9) &&
-            !firstReading.sample(SENSOR_NUMBER, 9) && !firstReading.sample(1, 9) &&
+        ok &= !firstReading.publishRaw(0, 9) && !firstReading.publishRaw(-1, 9) &&
+            !firstReading.publishRaw(SENSOR_NUMBER, 9) && !firstReading.publishRaw(1, 9) &&
             !firstReading.fail(0) && !firstReading.fail(-1) &&
             !firstReading.fail(SENSOR_NUMBER) && !firstReading.fail(1) &&
             sameRuntime(measured, sen[0]) && !sen[1].visable;
         ok &= workerCore.finishRead(first, inputs.sensor[0].samplerate, true, millis());
-        ok &= !firstReading.sample(0, 9) && !firstReading.fail(0);
+        ok &= !firstReading.publishRaw(0, 9) && !firstReading.fail(0);
         {
             fw::settings::Edit edit;
             config.sensor[0].eqns[1] = 2;
@@ -3289,7 +3335,7 @@ int main(int argc, char **argv) {
         ok &= workerCore.issueRead(0, millis(), measurementTargets(activeInputs, 0), millis(), second) &&
             second.sequence != first.sequence && second.generation != first.generation;
         const SensorData pending = sen[0];
-        ok &= !firstReading.sample(0, 9) && !firstReading.fail(0) &&
+        ok &= !firstReading.publishRaw(0, 9) && !firstReading.fail(0) &&
             !workerCore.finishRead(first, inputs.sensor[0].samplerate, false, millis()) &&
             workerCore.phase() == WorkerPhase::ReadPending && sameRuntime(pending, sen[0]);
         const Reading secondReading(activeInputs, workerCore, second);

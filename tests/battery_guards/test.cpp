@@ -223,16 +223,16 @@ int main(int argc, char **argv)
     } else if (std::strcmp(mode, "resolved") == 0) {
         for (int i = 0; i < SENSOR_NUMBER; ++i)
             if (reading.accepts(i))
-                assert(reading.sample(i, 42));
+                assert(reading.publishRaw(i, 42));
         fixture.rememberRows();
         assert(!invoke(reading, mode));
         fixture.checkRows();
         checkRetained(3.75F);
     } else if (std::strcmp(mode, "partial") == 0) {
-        assert(reading.sample(0, 42));
+        assert(reading.publishRaw(0, 42));
         // Skip a resolved percentage row as well on the legacy PMU.
         if (legacy)
-            assert(reading.sample(3, 42));
+            assert(reading.publishRaw(3, 42));
         fixture.rememberRows();
         const uint16_t remaining = targets & ~(legacy ? 9 : 1);
         assert(invoke(reading, mode));

@@ -1,7 +1,6 @@
 #include "ina219.h"
 #include <Arduino.h>
 #include <Adafruit_INA219.h>
-#include <cmath>
 #include <new>
 
 namespace fw::sensor {
@@ -43,20 +42,20 @@ bool Ina219Driver::read(const Reading &reading, const bus::I2cVendorLease &lease
     bool triggerSucceeded = !reading.accepts(reading.trigger());
     for (int i = 0; i < SENSOR_NUMBER; ++i) {
         if (!reading.accepts(i)) continue;
-        double value;
+        Measured value = Measured::count(0);
         switch (reading.inputs.sensor[i].type) {
-        case SENSOR_VOLTAGE: value = node_->getBusVoltage_V(); break;
-        case SENSOR_CURRENT: value = node_->getCurrent_mA() / 1000.0; break; // A
-        case SENSOR_POWER: value = node_->getPower_mW() / 1000.0; break;     // W
+        case SENSOR_VOLTAGE: value = Measured::volt(node_->getBusVoltage_V()); break;
+        case SENSOR_CURRENT: value = Measured::milliampere(node_->getCurrent_mA()); break;
+        case SENSOR_POWER: value = Measured::milliwatt(node_->getPower_mW()); break;
         default: continue;
         }
         // Vendor success() describes the last operation. Check it before
         // consuming the return value or issuing a different getter.
-        if (!node_->success() || !std::isfinite(value)) {
+        if (!node_->success()) {
             reading.fail(i);
             continue;
         }
-        const bool applied = reading.sample(i, value);
+        const bool applied = reading.publish(i, value);
         if (i == reading.trigger()) triggerSucceeded = applied;
     }
     // A failed final getter has already been handled per row. Require a

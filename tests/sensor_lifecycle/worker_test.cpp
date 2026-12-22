@@ -277,7 +277,7 @@ uint16_t measurementTargets(const SensorInputs &inputs, int row, const SensorCor
     return measurementTargets(inputs, row);
 }
 
-bool Reading::sample(int row, double raw, ReadingMode mode) const
+bool Reading::publishRaw(int row, double raw, ReadingMode mode) const
 {
     if (!accepts(row))
         return false;
@@ -309,12 +309,12 @@ bool readDevice(const Reading &reading)
         }
         if (action == Action::Empty)
             return true;
-        assert(reading.sample(i, 1));
+        assert(reading.publishRaw(i, 1));
         if (action == Action::Shared)
-            assert(reading.sample(1, 2));
+            assert(reading.publishRaw(1, 2));
         return action != Action::Partial;
     }
-    assert(reading.sample(i, 1));
+    assert(reading.publishRaw(i, 1));
     return true;
 }
 

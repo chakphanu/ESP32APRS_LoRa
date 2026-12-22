@@ -129,6 +129,12 @@ file has to expect more than one.
 The screen and the sensor page show each reading with the digits that suit it, for example CO2 and dust
 as whole numbers and humidity with one digit after the point. The logs keep two or three digits.
 
+### A failed chip gives no reading
+
+A chip that answers with something that is not a number, or an equation whose result is too large,
+now counts as a failed read. The last good reading stays until it is old, and the next try is
+after 30 seconds.
+
 ### Position telemetry is rounded
 
 A value is rounded to the nearest step. It used to be cut, so it can now be one step higher.

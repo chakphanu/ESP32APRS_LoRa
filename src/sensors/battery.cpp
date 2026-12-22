@@ -38,11 +38,11 @@ bool fw::sensor::readBattery(const Reading &reading)
             uint16_t millivolts;
             if (!fw::board::readPmuBattery(&millivolts, nullptr)) return false;
             const float voltage = (double)millivolts / 1000;
-            if (!reading.sample(i, voltage))
+            if (!reading.publish(i, Measured::volt(voltage)))
                 return false;
             fw::board::publishSensorVoltage(voltage);
 #elif defined(T_BEAM_S3_1W)
-            if (!reading.sample(i, battery.voltage))
+            if (!reading.publish(i, Measured::volt(battery.voltage)))
                 return false;
 #elif defined(HELTEC_HTIT_TRACKER) || defined(HELTEC_V3_GPS) || defined(APRS_LORA_HT) || defined(BUOY)
             uint32_t millivolts;
@@ -50,12 +50,12 @@ bool fw::sensor::readBattery(const Reading &reading)
                 return false;
 #if defined(HELTEC_HTIT_TRACKER) || defined(HELTEC_V3_GPS)
             const float voltage = double(millivolts) / 204.08F;
-            if (!reading.sample(i, voltage + 0.285F))
+            if (!reading.publish(i, Measured::volt(voltage + 0.285F)))
                 return false;
             fw::board::publishSensorVoltage(voltage);
 #else
             const float voltage = double(millivolts) / 595.24F;
-            if (!reading.sample(i, voltage))
+            if (!reading.publish(i, Measured::volt(voltage)))
                 return false;
             fw::board::publishSensorVoltage(voltage);
 #endif
@@ -66,7 +66,7 @@ bool fw::sensor::readBattery(const Reading &reading)
 #ifdef TTGO_T_Beam_S3_SUPREME_V3
             int percent;
             if (!fw::board::readPmuBattery(nullptr, &percent)) return false;
-            if (!reading.sample(i, (double)percent))
+            if (!reading.publish(i, Measured::percent(percent)))
                 return false;
 #endif
         }

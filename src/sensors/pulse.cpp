@@ -224,7 +224,7 @@ bool readPulse(const Reading &reading, uint8_t port)
         // accepted, keeping interrupts during calibration for the next read.
         const unsigned long pulses = pendingPulses(channel);
         const auto mode = sensor.type == SENSOR_RAIN ? ReadingMode::Accumulate : ReadingMode::Replace;
-        if (!reading.sample(i, pulses, mode))
+        if (!reading.publishRaw(i, pulses, mode))
             return false;
         if (pulses) {
             portENTER_CRITICAL(&pulseMux);

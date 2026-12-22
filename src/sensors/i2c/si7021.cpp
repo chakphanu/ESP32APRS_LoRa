@@ -1,7 +1,6 @@
 #include "si7021.h"
 #include <Arduino.h>
 #include <Adafruit_Si7021.h>
-#include <cmath>
 #include <new>
 
 namespace fw::sensor {
@@ -34,17 +33,12 @@ bool Si7021Driver::read(const Reading &reading, const bus::I2cVendorLease &lease
     bool triggerSucceeded = !reading.accepts(reading.trigger());
     for (int i = 0; i < SENSOR_NUMBER; ++i) {
         if (!reading.accepts(i)) continue;
-        float value;
+        bool applied;
         switch (reading.inputs.sensor[i].type) {
-        case SENSOR_TEMPERATURE: value = node_->readTemperature(); break;
-        case SENSOR_HUMIDITY: value = node_->readHumidity(); break;
+        case SENSOR_TEMPERATURE: applied = reading.publish(i, Measured::celsius(node_->readTemperature())); break;
+        case SENSOR_HUMIDITY: applied = reading.publish(i, Measured::relativeHumidity(node_->readHumidity())); break;
         default: continue;
         }
-        if (!std::isfinite(value)) {
-            reading.fail(i);
-            continue;
-        }
-        const bool applied = reading.sample(i, value);
         if (i == reading.trigger()) triggerSucceeded = applied;
     }
     return triggerSucceeded;

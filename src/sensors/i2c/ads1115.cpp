@@ -180,8 +180,8 @@ bool read(const Reading &reading, I2cSensorSource source)
     if (counts < 0)
         counts = 0;
     if (reading.inputs.sensor[idx].type == SENSOR_VOLTAGE)
-        return reading.sample(idx, computeVolts(counts, gain));
-    return reading.sample(idx, double(counts));
+        return reading.publishRaw(idx, computeVolts(counts, gain));
+    return reading.publishRaw(idx, counts);
 }
 
 void invalidate(int controller)

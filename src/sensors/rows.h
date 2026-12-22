@@ -6,7 +6,10 @@ namespace fw::sensor {
 
 enum class ReadingMode { Replace, Accumulate };
 
-// The adapter supplies one sample timestamp and the measurement in driver units.
+// The equation of a row: a * x * x + b * x + c.
+double applyEquation(const float (&coefficients)[3], double raw);
+
+// The adapter supplies one sample timestamp and the measurement before the equation.
 void applyReading(SensorData &row, uint16_t sampleSeconds, uint16_t averageSeconds,
                   const float (&coefficients)[3], ReadingMode mode, double raw,
                   uint32_t nowMs);

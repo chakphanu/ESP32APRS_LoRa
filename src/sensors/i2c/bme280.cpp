@@ -48,15 +48,15 @@ bool read(const Reading &reading, Adafruit_BME280 &node)
             if (!reading.accepts(i)) continue;
             if (reading.inputs.sensor[i].type == SENSOR_TEMPERATURE)
             {
-                reading.sample(i, node.readTemperature()); // Temperature
+                reading.publish(i, Measured::celsius(node.readTemperature()));
             }
             else if (reading.inputs.sensor[i].type == SENSOR_HUMIDITY)
             {
-                reading.sample(i, node.readHumidity()); // Humidity
+                reading.publish(i, Measured::relativeHumidity(node.readHumidity()));
             }
             else if (reading.inputs.sensor[i].type == SENSOR_PRESSURE)
             {
-                reading.sample(i, node.readPressure() / 100.0F); // Pressure
+                reading.publish(i, Measured::pascal(node.readPressure()));
             }
         }
         return true;

@@ -170,7 +170,7 @@ bool read(const Reading &reading, I2cSensorSource source)
     if (!convertAndRead(source.device(reading.inputs), config, value))
         return false;
 
-    reading.sample(idx, double(value));
+    reading.publishRaw(idx, value);
     return true;
 }
 
