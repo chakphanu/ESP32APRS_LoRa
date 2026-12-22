@@ -563,6 +563,11 @@ bool saveConfiguration(const char *filename, const Configuration &config);
 // converted tells whether the settings are now different from the file, because an older
 // version has written it. Save them once after the start.
 bool loadConfiguration(const char *filename, Configuration &config, bool *converted = nullptr);
+// For a settings file from outside. It must not let a device take commands: only its
+// owner switches them on, on the web page. wasOn tells that the file is changed now.
+// False if it could not be read or written. A file that is no JSON is left alone,
+// because loadConfiguration() does not take it either.
+bool switchOffSignedCommands(const char *filename, bool &wasOn);
 void loadBootConfiguration();
 // Fills in the settings of a new device. It saves nothing.
 void defaultConfig();

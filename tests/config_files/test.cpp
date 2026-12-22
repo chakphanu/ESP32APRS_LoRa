@@ -11,6 +11,16 @@ fs::LITTLEFSFS LITTLEFS;
 fs::LITTLEFSFS SD;
 #endif
 Configuration config{"user", "password"};
+static bool checkWorks = true;
+bool switchOffSignedCommands(const char *path, bool &wasOn)
+{
+    String &file = LITTLEFS.files.at(path);
+    const size_t at = file.find("true");
+    wasOn = at != String::npos;
+    if (wasOn)
+        file.replace(at, 4, "false");
+    return checkWorks;
+}
 
 static fw::settings::SaveSlot<int> slot;
 namespace fw::settings {
@@ -295,6 +305,34 @@ static void trialRunning()
     reply(later, 200);
 }
 
+// A backup never switches the signed commands on, and the user hears about it.
+static void switchInBackup()
+{
+    for (const char *name : {"default.cfg", "last.cfg"})
+    {
+        reset();
+        AsyncWebServerRequest on, off, unchecked;
+        chunk(on, name, 0, "{\"on\":true}", true);
+        LITTLEFS.onRename = [] { assert(LITTLEFS.files.at("/cfg-upload.tmp") == "{\"on\":false}"); };
+        reply(on, 200);
+        LITTLEFS.onRename = nullptr;
+        assert(LITTLEFS.files.at("/" + String(name)) == "{\"on\":false}");
+        assert(on.responseText.find("Switch them on again") != String::npos);
+        chunk(off, name, 0, newValue, true);
+        reply(off, 200);
+        assert(off.responseText.find("Switch") == String::npos);
+        checkWorks = false;
+        chunk(unchecked, name, 0, "{\"on\":true}", true);
+        reply(unchecked, 500);
+        checkWorks = true;
+        assert(LITTLEFS.files.at("/" + String(name)) == newValue && LITTLEFS.files.size() == 3);
+    }
+    AsyncWebServerRequest other;
+    chunk(other, "note.txt", 0, "true", true);
+    reply(other, 200);
+    assert(LITTLEFS.files.at("/note.txt") == "true");
+}
+
 static void ordinaryUpload()
 {
     reset();
@@ -431,7 +469,7 @@ int main(int argc, char **argv)
         {"failure", failedImport}, {"delete_format", busyDeleteAndFormat},
         {"ordinary", ordinaryUpload}, {"ordinary_failure", ordinaryFailure},
         {"reserved", reservedStagingFiles}, {"invalid_names", invalidFileNames},
-        {"refused", refusedUpload}, {"trial", trialRunning},
+        {"refused", refusedUpload}, {"trial", trialRunning}, {"switch", switchInBackup},
 #ifdef SDCARD
         {"sd", sdDeletion},
 #endif

@@ -755,6 +755,33 @@ bool saveConfiguration(const char *filename, const Configuration &config)
     return false;
 }
 
+bool switchOffSignedCommands(const char *filename, bool &wasOn)
+{
+    wasOn = false;
+    File file = LITTLEFS.open(filename, FILE_READ);
+    if (!file)
+        return false;
+    JsonDocument doc;
+    const DeserializationError error = deserializeJson(doc, file);
+    file.close();
+    if (error)
+        return error != DeserializationError::NoMemory;
+    const bool on = doc["cmdOnMsgSigned"];
+    if (!on)
+        return true;
+    doc["cmdOnMsgSigned"] = false;
+    file = LITTLEFS.open(filename, FILE_WRITE);
+    if (!file)
+        return false;
+    ConfigStageWriter writer(file);
+    serializeJson(doc, writer);
+    const bool drained = writer.drain();
+    file.flush();
+    file.close();
+    wasOn = true;
+    return drained && verifyConfigFile(filename, measureJson(doc));
+}
+
 // Loads the configuration from a file
 static bool loadConfigFile(const char *filename, Configuration &config, size_t &fileSize, bool &converted)
 {

@@ -28,6 +28,7 @@ struct UploadState
     const char *target = nullptr;
     size_t size = 0;
     UploadStatus status = UploadStatus::Idle;
+    bool switchedOff = false; // The signed commands, which the file had switched on.
 };
 static_assert(std::is_trivially_destructible<UploadState>::value,
               "The request frees its temporary object without calling a destructor");
@@ -84,7 +85,7 @@ void publishUpload(AsyncWebServerRequest *request, UploadState &state)
     File staged = LITTLEFS.open(uploadStageFile, FILE_READ);
     const bool complete = staged && state.size != 0 && staged.size() == state.size;
     staged.close();
-    if (!complete)
+    if (!complete || !switchOffSignedCommands(uploadStageFile, state.switchedOff))
         return failUpload(request, state, UploadStatus::Failed);
 
     {
@@ -225,7 +226,9 @@ void finishUpload(AsyncWebServerRequest *request)
         cleanupUpload(request);
 
     if (state && state->status == UploadStatus::Done)
-        request->send(200, "text/plain", "File uploaded successfully!");
+        request->send(200, "text/plain", state->switchedOff
+            ? "File uploaded successfully! It had signed commands switched on. They are off in it now. Switch them on again on the page Signed commands."
+            : "File uploaded successfully!");
     else if (state && state->status == UploadStatus::Busy)
         answerRefused(request, FileResult::Busy);
     else if (state && state->status == UploadStatus::OnTrial)

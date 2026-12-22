@@ -307,9 +307,41 @@ static void testMessageCommandsStayOff()
     assert(doc["cmdOnMsg"].isNull() && doc["cmdOnMsgSigned"] == false);
 }
 
+// A backup, also one of this device, keeps everything but this switch.
+static void testBackupSwitchesOff()
+{
+    LITTLEFS = {};
+    Configuration in{}, out{};
+    in.at_cmd_msg = in.at_cmd_mqtt = true;
+    std::strcpy(in.msg_mycall, "N0CALL-7");
+    assert(saveConfiguration(primary, in));
+    std::string &file = LITTLEFS.files.at(primary);
+    const std::string saved = file;
+    bool wasOn = false;
+    assert(switchOffSignedCommands(primary, wasOn) && wasOn && file.size() == saved.size() + 1);
+    assert(loadConfiguration(primary, out) && !out.at_cmd_msg && out.at_cmd_mqtt && !std::strcmp(out.msg_mycall, "N0CALL-7"));
+    const std::string off = file;
+    assert(switchOffSignedCommands(primary, wasOn) && !wasOn && file == off);
+    // Other ways to write the same.
+    for (const char *on : {"{ \"cmdOnMsgSigned\" : 1 }", "{\"cmdOnMsgSi\\u0067ned\":true}", "{\"cmdOnMsgSigned\":false,\"cmdOnMsgSigned\":true}"})
+    {
+        file = on;
+        assert(switchOffSignedCommands(primary, wasOn) && wasOn);
+        assert(loadConfiguration(primary, out) && !out.at_cmd_msg);
+    }
+    file = "{\"cmdOnMsgSigned\":true"; // loadConfiguration() refuses it too.
+    assert(switchOffSignedCommands(primary, wasOn) && !wasOn && file.back() == 'e');
+    assert(!switchOffSignedCommands("/none.cfg", wasOn));
+    file = saved;
+    LITTLEFS.limit = 100;
+    assert(!switchOffSignedCommands(primary, wasOn));
+    LITTLEFS = {};
+}
+
 int main()
 {
     testMessageCommandsStayOff();
+    testBackupSwitchesOff();
     testLegacyAndRecovery();
     const auto first = makeRevision(false);
     const auto second = makeRevision(true);

@@ -1715,7 +1715,7 @@ void handle_storage(AsyncWebServerRequest *request)
 					  "return xhr;"
 					  "},"
 					  "success:function(d, s) {"
-					  "alert('Upload Success');"
+					  "alert(d);"
 					  "loadTab(\"/storage\");\n"
 					  "},"
 					  "error: function (a, b, c) {"
