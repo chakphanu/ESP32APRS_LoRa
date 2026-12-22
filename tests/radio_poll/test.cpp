@@ -281,6 +281,227 @@ static void cadOffEndsWait()
     }
 }
 
+static void configureLora(bool cad)
+{
+    configure(RF_MODE_LoRa, RF_SX1262, false, true);
+    config.rf_cad = cad;
+#ifdef RF2
+    config.rf1_cad = cad;
+#endif
+}
+
+static void enable(bool on)
+{
+    config.rf_en = on;
+#ifdef RF2
+    config.rf1_en = on;
+#endif
+}
+
+// Sends `text` on one radio with an empty channel buffer beforehand.
+static void sendFresh(int channel, const std::string &text)
+{
+    radios[channel - 1].tx.clear();
+    send(channel, text);
+}
+
+static bool sentOn(int channel)
+{
+    return !radios[channel - 1].tx.empty();
+}
+
+#ifdef RF2
+static void finishRf2()
+{
+    fire(2, false);
+    poll("RF2 done");
+    assert(!APRS_rf2TxBusy());
+}
+#endif
+
+// RF1 is set up again after 900 s (60 s in G3RUH mode) without a frame. The
+// deadline is inclusive and holds across the wrap of the clock.
+static void receiveDeadline()
+{
+    for (const int mode : {RF_MODE_LoRa, RF_MODE_G3RUH})
+    {
+        clockMs = UINT32_MAX - 1000;
+        configure(mode, RF_SX1262, false, true);
+        init();
+        const unsigned before = radios[0].receives;
+        tick(mode == RF_MODE_G3RUH ? 59999 : 899999);
+        poll("before the deadline");
+        assert(radios[0].receives == before);
+        tick(1);
+        poll("at the deadline");
+        assert(radios[0].receives == before + 1);
+    }
+}
+
+// A queued frame is sent at the deadline, not delayed by a new setup.
+static void queuedFrameAtDeadline()
+{
+    configureLora(false);
+    init();
+    tick(900001);
+    sendFresh(1, shortPacket);
+    const unsigned before = radios[0].receives;
+    poll("queued at the deadline");
+    assert(sentOn(1) && txCallbacks == 1);
+    assert(radios[0].receives == before + 1); // Only the rearm after the transmit.
+}
+
+// The deadline is checked before the received frame, so the setup drops a
+// frame that completed in the same pass.
+static void readyFrameAtDeadline()
+{
+    configureLora(false);
+    init();
+    tick(900001);
+    inject(1, prefixPacket(secondPacket), false);
+    poll("ready at the deadline");
+    poll("next pass");
+    assert(rxCallbacks == 0);
+}
+
+// A radio that does not exist yet is set up by the poll, which then sends the
+// queued RF1 frame in the same pass. RF2 accepts no frame while disabled.
+static void enableCreatesRadio()
+{
+    configureLora(false);
+    enable(false);
+    init();
+    sendFresh(1, shortPacket);
+    enable(true);
+    poll("create and send");
+    assert(sentOn(1) && txCallbacks == 1);
+#ifdef RF2
+    sendFresh(2, secondPacket);
+    poll("RF2 sends");
+    assert(sentOn(2));
+    finishRf2();
+#endif
+}
+
+// While disabled, RF1 keeps its queued frame and the CAD wait, RF2 drops both.
+static void disableDuringCadWait()
+{
+    configureLora(true);
+    for (auto &radio : radios)
+        radio.cadResult = RADIOLIB_LORA_DETECTED;
+    init();
+    sendFresh(1, shortPacket);
+#ifdef RF2
+    sendFresh(2, shortPacket);
+#endif
+    poll("channel busy");
+    enable(false);
+    poll("disabled");
+    assert(ax25_stateTx && !sentOn(1));
+#ifdef RF2
+    assert(!APRS_rf2TxBusy());
+#endif
+    tick(5000);
+    enable(true);
+#ifdef RF2
+    sendFresh(2, secondPacket);
+#endif
+    poll("enabled again");
+    assert(!ax25_stateTx && sentOn(1));
+#ifdef RF2
+    assert(!sentOn(2) && APRS_rf2TxBusy()); // A full wait for the new frame.
+#endif
+}
+
+static void cadIsLoraOnly()
+{
+    configureLora(true);
+    config.rf_mode = RF_MODE_G3RUH;
+#ifdef RF2
+    config.rf1_mode = RF_MODE_G3RUH;
+#endif
+    for (auto &radio : radios)
+        radio.cadResult = RADIOLIB_LORA_DETECTED;
+    init();
+    for (int channel = 1; channel <= radioCount; channel++)
+    {
+        sendFresh(channel, shortPacket);
+        poll("no scan in FSK mode");
+        assert(sentOn(channel));
+    }
+}
+
+// taskAPRS reads ax25_stateTx to see whether RF1 is free. It must stay set
+// until the callback has seen the result.
+static void txStateDuringCallback()
+{
+    configureLora(false);
+    init();
+    for (const int result : {0, -7})
+    {
+        radios[0].txResult = result;
+        send(1, shortPacket);
+        poll("transmit");
+        assert(txStateInCallback && !ax25_stateTx);
+    }
+}
+
+// The radio stays usable for a frame that is queued after radioSleep().
+static void sendAfterSleep()
+{
+    configureLora(false);
+    init();
+    radioSleep();
+    sendFresh(1, shortPacket);
+    poll("queued after sleep");
+    assert(sentOn(1));
+    inject(1, prefixPacket(secondPacket), false);
+    poll("receives again");
+    assert(rxCallbacks == 1);
+}
+
+#ifdef RF2
+// A producer takes the queue lock after the poll saw the frame and before it
+// can remove it. RX was already paused for the transmit and must run again.
+static void rf2MissedDequeue()
+{
+    for (const bool cad : {false, true})
+    {
+        configureLora(cad);
+        init();
+        sendFresh(2, shortPacket);
+        static unsigned takes;
+        takes = 0;
+        heldElsewhere = [] { return ++takes > 1; };
+        poll("queue held by a producer");
+        heldElsewhere = nullptr;
+        assert(!sentOn(2) && APRS_rf2TxBusy());
+        const int before = rxCallbacks;
+        inject(2, prefixPacket(secondPacket), false);
+        poll("RF2 still receives");
+        assert(rxCallbacks == before + 1);
+        poll("RF2 sends");
+        assert(sentOn(2));
+        finishRf2();
+    }
+}
+
+// TX done of one frame must not end the next one.
+static void rf2StaleTxDone()
+{
+    configureLora(false);
+    init();
+    send(2, shortPacket);
+    poll("start");
+    finishRf2();
+    send(2, secondPacket);
+    poll("start the next frame");
+    poll("still on air");
+    assert(APRS_rf2TxBusy());
+    finishRf2();
+}
+#endif
+
 static const std::map<std::string, void (*)()> cases{
     {"ais-read-error", aisReadError},
     {"cad-off-ends-wait", cadOffEndsWait},
@@ -294,6 +515,18 @@ static const std::map<std::string, void (*)()> cases{
     {"unknown-mode-rearms", unknownModeRearms},
     {"lora-stale-tail", loraStaleTail},
     {"ais-stale-tail", aisStaleTail},
+    {"receive-deadline", receiveDeadline},
+    {"queued-frame-at-deadline", queuedFrameAtDeadline},
+    {"ready-frame-at-deadline", readyFrameAtDeadline},
+    {"enable-creates-radio", enableCreatesRadio},
+    {"disable-during-cad-wait", disableDuringCadWait},
+    {"cad-is-lora-only", cadIsLoraOnly},
+    {"tx-state-during-callback", txStateDuringCallback},
+    {"send-after-sleep", sendAfterSleep},
+#ifdef RF2
+    {"rf2-missed-dequeue", rf2MissedDequeue},
+    {"rf2-stale-tx-done", rf2StaleTxDone},
+#endif
 };
 
 int main(int argc, char **argv)

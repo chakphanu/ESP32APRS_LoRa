@@ -15,7 +15,7 @@ int taskId=0;
 static uint32_t clockMs=1000;
 static int rxCallbacks=0,txCallbacks=0;
 static std::array<int,2> channelCallbacks{};
-static bool lastTxSuccess=false;
+static bool lastTxSuccess=false,txStateInCallback=false;
 static unsigned settingsReads=0;
 static Bytes lastBody;
 
@@ -55,7 +55,7 @@ void aprs_rf_callback(const AX25FrameView &frame){
 }
 bool radioReadSettings(uint32_t *seen,void (*apply)(const Config_Struct &)){++settingsReads;apply(config);++*seen;return true;}
 void radioNoteTxQueued(bool queued){if(queued)status.txCount++;else status.dropCount++;}
-void aprs_tx_callback(bool success){++txCallbacks;lastTxSuccess=success;printf("RF1 callback tx %d\n",success);}
+void aprs_tx_callback(bool success){++txCallbacks;lastTxSuccess=success;txStateInCallback=ax25_stateTx;printf("RF1 callback tx %d\n",success);}
 static const std::string shortPacket="N0CALL-1>APE32L,WIDE1-1:!1300.00N/10000.00E>abc";
 static const std::string longPacket=shortPacket+std::string(90,'X');
 static const std::string secondPacket="N1TEST>APRS:>a short report";
