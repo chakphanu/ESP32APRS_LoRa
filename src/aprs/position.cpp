@@ -57,12 +57,10 @@ Motion trackerMotion(const fw::position::PositionData &fix, time_t now)
         if (distance > 50.0F)
             distance = 0;
         const time_t elapsed = now - lastTimeStamp;
-        double speed = elapsed > 10 ? distance / ((double)elapsed / 3600) : 0.0F;
-        if (speed > 999)
-            speed = 999.0F;
-        motion.knots = (uint16_t)(speed * 0.53996F);
-        if (motion.knots > 94)
-            motion.knots = 0;
+        // At most 50 km in 11 seconds, about 8,800 knots. The formats leave out
+        // what they cannot carry.
+        if (elapsed > 10)
+            motion.knots = (uint16_t)(distance / ((double)elapsed / 3600) * 0.53996);
     }
     LastLat = fix.latitude;
     LastLng = fix.longitude;

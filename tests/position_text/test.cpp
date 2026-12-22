@@ -56,6 +56,8 @@ int main()
     // Compressed, north is zero. '{' would announce a range.
     assert(compressedMotion(360, 36, true).c == '!' && compressedMotion(359, 36, true).c == 'z');
 
+    assert(compressedMotion(88, 1018, true).s == '{' && compressedMotion(88, 1100, true).c == ' ');
+
     // Chapter 10: 33 25.64 N, 112 07.74 W, Returning, 20 knots, 251 degrees.
     const MiceText mice({33.4273333f, -112.129f, 20, 251, 61, 4, {'/', 'j'}});
     assert(!strcmp(mice.destination, "S32UVT") && !strncmp(mice.info, "`(_fn\"Oj/", 9));

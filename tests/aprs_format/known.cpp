@@ -91,6 +91,18 @@ static void highSpeed()
     check(report(799), "N0CALL-9>QSTUP0:`l:\x1c\x6bzt>/\"3r}Test");
     setup(true, 7);
     check(report(800), "N0CALL-9>QSTUP0:`l:\x1cl \x1c>/\"3r}Test");
+    // A later report takes the speed from the way since the last one: 0.02
+    // degrees north in 20 s are 2.22 km and 216 knots. 0.1 degrees are 1,080.
+    setup(true, 7);
+    LastLat = 13.73;
+    LastLng = 100.5;
+    lastTimeStamp = 1766400000 - 20;
+    check(report(0), "N0CALL-9>QSTUP0:`l:\x1c\x31_X>/\"3r}Test");
+    setup(true, 7);
+    LastLat = 13.65;
+    LastLng = 100.5;
+    lastTimeStamp = 1766400000 - 20;
+    check(report(0), "N0CALL-9>QSTUP0:`l:\x1cl \x1c>/\"3r}Test");
     setup();
     check(report(999), "N0CALL-9>APE32A:!1345.00N/10030.00E>088/999Test");
     setup();

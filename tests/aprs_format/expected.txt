@@ -22,22 +22,22 @@ line 5D>APE32A,TRACE2-2:!3510.74N\5c00501.11E]164/542/A=000000|!!!!!!!!!!!!| ?RS
 last 35.179051333 5.018574083 1613821247 0
 line -2>APE32A-1:;A\81",}"   *132031z4151.53S/04222.47EQ087/000|!!!!!!!!!!!!| ?RSSI ?SNR ?FREQ#%$`>{<A~$2 0\b8^'
 last -41.858891342 42.374459356 1739478698 8
-tracker 0 e298b599d563abe0
+tracker 0 e35984fb4897d8ce
 tracker 1 fb8f87adaeef6b54
-tracker 2 98c709a4e2678a9d
-tracker 3 0c53b5a300dcff1b
-tracker 4 51037ef9e9900d14
-tracker 5 51e9f83ac7f44e5e
-tracker 6 bc107ef77c5d434f
-tracker 7 cabbc2134d2d578f
-tracker 8 ae48dbf5479ee2a2
-tracker 9 058f0131503fac78
-tracker 10 ca5dc807881b6598
-tracker 11 aa0d421d661c39d7
-tracker 12 8ae99a1dea5c0694
-tracker 13 92195fd41ac96237
-tracker 14 62932897ad56b8f8
-tracker 15 886538821759489b
+tracker 2 2886b0b5ac748100
+tracker 3 3b642cdbdf6ba3c8
+tracker 4 8dd764a35094e283
+tracker 5 00c9d4d2cf8d771a
+tracker 6 04978adc4b67154b
+tracker 7 3e5d8ff33a625ac2
+tracker 8 1acaaf76f1096978
+tracker 9 f0aa23be50241af6
+tracker 10 eb85a84947450b65
+tracker 11 693bce60d50b99d0
+tracker 12 642aba2b1a1d3b60
+tracker 13 fd0c09a437af5308
+tracker 14 581112d5d2eb9509
+tracker 15 0de5c4b540b7d103
 line KJSA>APE32A,GATE:/211941zj84_9:6gdD!!_
 line KV-12>APE32A,RFONLY:;<`;;?%)!!*270946z4113.11N/00702.97EP^,.%5<]|9]^4#=9
 line -12>APE32A,WIDE1-1:)A%*!/Kesa&d4uiLcQ ?RSSI ?SNR ?FREQ#

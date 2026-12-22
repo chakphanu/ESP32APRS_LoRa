@@ -41,7 +41,7 @@ struct CompressedData
 {
     char c, s, type;
 };
-// Course as from courseDegrees().
+// Course as from courseDegrees(). Nothing for a speed above the format.
 CompressedData compressedMotion(unsigned course, unsigned knots, bool currentFix);
 // Blank c and s: neither course nor speed is known.
 CompressedData compressedNothing(bool currentFix);
