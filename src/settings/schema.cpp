@@ -263,7 +263,7 @@ void writeLive(const Group &group, void *live, const void *draft, unsigned row)
                     static_cast<const char *>(draft) + group.fields[i].offset, group.fields[i].size);
 }
 
-uint32_t tagOf(const Group &group, const void *draft)
+uint32_t tagOf(const Group &group, const void *draft, uint64_t salt)
 {
     // FNV-1a
     uint32_t hash = 2166136261u;
@@ -277,12 +277,20 @@ uint32_t tagOf(const Group &group, const void *draft)
             bytes = textOf(field, draft, length);
         else if (field.store == Store::F32)
         {
-            // The settings file may give back the float next to the stored one.
-            length = std::snprintf(number, sizeof(number), "%.6g", numberOf(field, draft));
+            // Nine digits tell each float from the next one, and the settings file keeps them.
+            length = std::snprintf(number, sizeof(number), "%.9g", numberOf(field, draft));
             bytes = number;
         }
         if (field.kind == Kind::Secret)
-            length = length ? 1 : 0, bytes = "*";
+        {
+            uint64_t mixed = salt;
+            for (size_t n = 0; n < length; ++n)
+                mixed = (mixed ^ uint8_t(bytes[n])) * 1099511628211u;
+            mixed ^= mixed >> 32;
+            length = length ? 4 : 0;
+            std::memcpy(number, &mixed, 4);
+            bytes = number;
+        }
         for (size_t n = 0; n < length; ++n)
             hash = (hash ^ uint8_t(bytes[n])) * 16777619u;
         hash = (hash ^ 0xffu) * 16777619u; // the end of a text

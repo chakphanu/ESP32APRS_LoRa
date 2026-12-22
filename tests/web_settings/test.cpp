@@ -785,11 +785,13 @@ static void testSecretField()
     // Another field leaves it alone, and only an empty text clears it.
     hidden(patch("secret", tag, "{\"name\":\"x\"}"), 200, set);
     assert(!std::strcmp(secretLive.password, "hunter2"));
-    // The tag tells nothing about it. A save by a page that is open keeps a new one.
+    // The tag says when somebody else has changed it, and an open page does not replace that.
     const std::string open = get("secret").tag();
     std::strcpy(secretLive.password, "hunter9");
-    assert(get("secret").tag() == open);
-    hidden(patch("secret", open, "{\"name\":\"y\"}"), 200, set);
+    assert(get("secret").tag() != open);
+    hidden(patch("secret", open, "{\"password\":\"hunter5\"}"), 412, set);
+    assert(!std::strcmp(secretLive.password, "hunter9"));
+    hidden(patch("secret", get("secret").tag(), "{\"name\":\"y\"}"), 200, set);
     assert(!std::strcmp(secretLive.password, "hunter9") && !std::strcmp(secretLive.name, "y"));
     hidden(patch("secret", get("secret").tag(), "{\"password\":\"hunter3\"}"), 200, set);
     assert(!std::strcmp(secretLive.password, "hunter3"));

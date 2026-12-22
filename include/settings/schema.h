@@ -123,8 +123,9 @@ bool accept(const Group &group, const void *before, const void *draft, uint32_t 
 void readLive(const Group &group, const void *live, void *draft, unsigned row = 0);
 void writeLive(const Group &group, void *live, const void *draft, unsigned row = 0);
 // A number for the values, for a client that wants to know whether they are still the
-// same. It is the same after a restart. Of a secret it tells only whether one is set.
-uint32_t tagOf(const Group &group, const void *draft);
+// same. A secret counts mixed with salt, a random number of this start that nobody is told, so
+// the tag says that it was changed but does not help to guess it.
+uint32_t tagOf(const Group &group, const void *draft, uint64_t salt);
 // Every byte of every value, secrets too.
 bool sameValues(const Group &group, const void *one, const void *other);
 

@@ -20,6 +20,7 @@
 #include <ESPAsyncWebServer.h>
 #include <cstdlib>
 #include <cstring>
+#include <esp_random.h>
 #include <memory>
 #include <new>
 #include <optional>
@@ -306,6 +307,12 @@ Stored store(Reply &reply)
     return Stored::Done;
 }
 
+uint32_t tagNow(const Reply &reply)
+{
+    static const uint64_t salt = uint64_t(esp_random()) << 32 | esp_random();
+    return tagOf(reply.in.group, reply.draft, salt);
+}
+
 // Reads the group and sets the tag. No lock is held afterwards.
 bool copyLive(Reply &reply)
 {
@@ -323,7 +330,7 @@ bool load(Reply &reply)
         return false;
     const Group &group = reply.in.group;
     std::memcpy(reply.before, reply.draft, sizeof(reply.before));
-    reply.tag = tagOf(group, reply.draft);
+    reply.tag = tagNow(reply);
     for (unsigned i = 0; i < group.count; ++i)
         reply.issues[i] = check(group, i, reply.draft);
     return true;
@@ -349,7 +356,7 @@ void save(AsyncWebServerRequest *request, const std::shared_ptr<Reply> &reply)
     reply->stored = true;
     if (reply->changed && reply->effect.apply)
         reply->effect.apply();
-    reply->tag = tagOf(reply->in.group, reply->draft);
+    reply->tag = tagNow(*reply);
     sendReply(request, reply, 200);
 }
 

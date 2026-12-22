@@ -208,16 +208,15 @@ static void testChanges()
     writeLive(radioGroup, &live, &radio);
     assert(live.power == 17 && live.nss_gpio == 33);
 
-    const uint32_t tag = tagOf(radioGroup, &radio);
+    const uint32_t tag = tagOf(radioGroup, &radio, 1);
     RadioConfig other = radio;
     assert(sameValues(radioGroup, &radio, &other));
-    // The settings file gives back 433.775 as the float next to it.
+    assert(tag == tagOf(radioGroup, &other, 2)); // The group has no secret.
+    // The smallest change of a float is one.
     other.freq = std::nextafter(radio.freq, 1000.0f);
-    assert(tag == tagOf(radioGroup, &other) && !sameValues(radioGroup, &radio, &other));
-    other.freq = radio.freq + 0.001f;
-    assert(tag != tagOf(radioGroup, &other));
+    assert(tag != tagOf(radioGroup, &other, 1) && !sameValues(radioGroup, &radio, &other));
     radio.cad = !radio.cad;
-    assert(tag != tagOf(radioGroup, &radio));
+    assert(tag != tagOf(radioGroup, &radio, 1));
 }
 
 // Every field of a group, written with one value and read back.
