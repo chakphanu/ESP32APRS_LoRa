@@ -19,6 +19,8 @@ struct Incoming
     bool ack;
     bool rejected; // The addressee cannot accept the message.
 
+    bool isTo(std::string_view call) const;
+
     // Reads leading digits only. The line must end with a NUL.
     uint16_t id() const;
 };

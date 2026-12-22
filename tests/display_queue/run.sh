@@ -34,6 +34,7 @@ struct Configuration
 {
     bool tx_display, rx_display;
     unsigned short dispFilter;
+    char msg_mycall[10];
 };
 extern Configuration config;
 HEADER
@@ -54,5 +55,5 @@ int xQueueReceive(QueueHandle_t handle, DisplayPacket *item, unsigned wait);
 UBaseType_t uxQueueMessagesWaiting(QueueHandle_t handle);
 HEADER
 "${CXX:-c++}" -std=c++17 -pthread -Wall -Wextra -Werror -Os -DOLED -I"$tmp" -I../../include -I../../src -I../../lib/Queue/src \
-    test.cpp ../../src/display/queue.cpp ../../src/aprs/packet_type.cpp ../../src/aprs/telemetry_owner.cpp ../../lib/Queue/src/cppQueue.cpp -o "$tmp/test"
+    test.cpp ../../src/display/queue.cpp ../../src/aprs/packet_type.cpp ../../src/aprs/telemetry_owner.cpp ../../src/messaging/message_text.cpp ../../src/aprs/line.cpp ../../lib/Queue/src/cppQueue.cpp -o "$tmp/test"
 "$tmp/test"

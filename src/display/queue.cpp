@@ -7,6 +7,7 @@
 #include "aprs/packet_type.h"
 #include "aprs/telemetry_owner.h"
 #include "config.h"
+#include "messaging/message_text.h"
 
 static QueueHandle_t dispBuffer = nullptr;
 
@@ -87,6 +88,13 @@ static bool filterWants(const char *line, size_t length, uint16_t type)
     return type & config.dispFilter;
 }
 
+// An answer to a message of ours is nothing to read.
+static bool isMessageToUs(std::string_view line)
+{
+    fw::messages::Incoming message;
+    return fw::messages::parseMessage(line, message) && message.isTo(config.msg_mycall) && !message.ack && !message.rejected;
+}
+
 // RF and APRS-IS can run on different cores. Queue an owned, terminated copy
 // and drop the newest popup without blocking either producer when full.
 void pushRxDisp(const char *line, size_t length, uint16_t type)
@@ -95,6 +103,7 @@ void pushRxDisp(const char *line, size_t length, uint16_t type)
         return;
 
     DisplayPacket packet = {};
+    packet.toUs = isMessageToUs({line, length});
     if (length >= sizeof(packet.text))
         length = sizeof(packet.text) - 1;
     memcpy(packet.text, line, length);

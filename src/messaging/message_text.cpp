@@ -108,6 +108,7 @@ bool ownId(std::string_view number, uint16_t &id)
     return read.ec == std::errc() && read.ptr == end && (number[0] != '0' || number.size() == 1);
 }
 
+bool Incoming::isTo(std::string_view call) const { return sameCall(to, call); }
 uint16_t Incoming::id() const { return number.empty() ? 0 : atol(number.data()); }
 
 } // namespace fw::messages

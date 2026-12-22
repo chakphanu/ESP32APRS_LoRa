@@ -8,6 +8,7 @@
 struct DisplayPacket
 {
     char text[300];
+    bool toUs = false; // A message to this station.
 };
 
 // Defined at the original constructor position in main.cpp.

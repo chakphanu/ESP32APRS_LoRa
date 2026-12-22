@@ -134,10 +134,6 @@ void initBootDisplay(int BootReason)
             //                 }
             //             }
         }
-        else
-        {
-            showDisp = true;
-        }
         display.setFont();
         display.setTextColor(WHITE);
 #else
@@ -230,10 +226,6 @@ void initBootDisplay(int BootReason)
             //                 }
             //             }
         }
-        else
-        {
-            showDisp = true;
-        }
         LED_Status(0, 0, 0);
 #endif
 
@@ -294,6 +286,7 @@ void finishBootDisplay()
 #endif
     }
 
-    showDisp = true;
-    oledSleepTimeout = millis() + (config.oled_timeout * 1000);
+#if defined(OLED) || defined(ST7735_160x80)
+    startDisplay();
+#endif
 }

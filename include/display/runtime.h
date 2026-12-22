@@ -4,19 +4,20 @@
 
 class String;
 
-extern int timeHalfSec;
-extern unsigned long timeSec;
 extern bool gps_mode;
-extern long oledSleepTimeout;
-extern bool showDisp;
 extern uint8_t curTab;
 
 void msgBox(String msg);
-// An explicit button or encoder request interrupts the current popup.
-void requestDisplayPage();
+// Show the page curTab, for the full time and also over a popup. loopTask only.
+void selectDisplayPage();
+// The same for a short press. True if it means the next page, because one was in view.
+bool pressDisplayButton();
 
 #if defined OLED || defined ST7735_160x80
+void startDisplay();
 void serviceDisplay();
+// The panel had no power. What it should show is drawn again.
+void displayContentLost();
 #endif
 
 void initBootDisplay(int BootReason);

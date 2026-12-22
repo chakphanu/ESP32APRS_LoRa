@@ -74,7 +74,7 @@ bool restoreOled()
     display.setTextSize(1);
     display.setCursor(0, 0);
     initialized = true;
-    showDisp = true;
+    displayContentLost();
     return true;
 }
 

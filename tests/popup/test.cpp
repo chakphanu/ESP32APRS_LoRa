@@ -16,7 +16,6 @@
 
 Configuration config;
 int16_t SB_HEADING;
-int timeHalfSec;
 ParseAPRS aprsParse;
 Screen display(SCREEN_WIDTH, SCREEN_HEIGHT);
 
@@ -99,7 +98,6 @@ static void leftovers()
     display.clearTexts();
     display.flushes = 0;
     now += 1000;
-    timeHalfSec = 0;
     backlight = 0;
 }
 
@@ -119,7 +117,6 @@ static void report(PopupResult result)
         puts(names[int(result)]);
         return;
     }
-    assert(timeHalfSec == int(now) + config.dispDelay * 1000);
     assert(display.wraps());
 #ifdef ST7735_160x80
     assert(backlight == config.disp_brightness);
@@ -197,7 +194,6 @@ static void refusals()
     panelReady = true;
     busFree = false;
     assert(receive(packet) == PopupResult::Deferred && transmit(TXCH_RF, "N0CALL", "x") == PopupResult::Deferred);
-    assert(!timeHalfSec);
     busFree = true;
 #endif
 }

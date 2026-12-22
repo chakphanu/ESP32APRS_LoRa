@@ -67,7 +67,7 @@ void serviceInput()
         }
         curTab = (uint8_t)encoder0Pos; // Set current tab
         encoder0PosPrev = encoder0Pos;
-        requestDisplayPage();
+        selectDisplayPage();
     }
 #endif
     if (digitalRead(BOOT_PIN) == LOW)
@@ -78,7 +78,7 @@ void serviceInput()
             btn_count = 0;
             if (curTab == 0)
             {
-                requestDisplayPage();
+                selectDisplayPage();
                 if (gps_mode)
                     gps_mode = false;
                 else
@@ -166,18 +166,10 @@ void serviceInput()
             else
             {
                 fw::power::noteActivity();
-                requestDisplayPage();
-#ifdef ST7735_LED_K_Pin
-                ledcWrite(ST7735_LED_K_Pin, (uint32_t)config.disp_brightness);
-#endif
-
+                [[maybe_unused]] const bool nextPage = pressDisplayButton();
 #ifndef APRS_LORA_HT
-                // if (oledSleepTimeout > 0)
-                //{
-                curTab++;
-                if (curTab > 7)
+                if (nextPage && ++curTab > 7)
                     curTab = 0;
-                //}
                 log_d("curTab=%d", curTab);
 #endif
             }

@@ -393,8 +393,6 @@ void printTime()
     console->print("]");
 }
 
-long oledSleepTimeout = 0;
-bool showDisp = false;
 RTC_DATA_ATTR uint8_t curTab;
 
 // 3 seconds WDT
@@ -480,7 +478,6 @@ void setup()
     //     esp_task_wdt_init(&twdt_config); // enable panic so ESP32 restarts
     // #endif
 
-    oledSleepTimeout = millis() + (config.oled_timeout * 1000);
     AFSKInitAct = false;
     sendGnssBootCommand();
     fw::power::initActivity(millis(), config.pwr_stanby_delay);
@@ -514,10 +511,6 @@ int pkgCount = 0;
 WiFiClient espClient;
 PubSubClient clientMQTT(espClient);
 #endif
-
-int timeHalfSec = 0;
-
-unsigned long timeSec;
 
 long int sleep_timer = 0;
 std::atomic<bool> manualWiFi{false};

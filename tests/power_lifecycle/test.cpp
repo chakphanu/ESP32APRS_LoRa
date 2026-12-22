@@ -62,9 +62,7 @@ int failedBoardRail = -1;
 unsigned SB_SPEED = 0;
 std::atomic<bool> networkIdle{false};
 std::atomic<bool> manualWiFi{true};
-unsigned long timeSec = 0;
-int timeHalfSec = 0;
-bool showDisp = false, gps_mode = false;
+bool pageWanted = false, gps_mode = false;
 uint8_t curTab = 0;
 char EVENT_TX_POSITION = 0;
 uint16_t tx_interval = 0;
@@ -360,7 +358,8 @@ int digitalRead(int)
     return HIGH;
 }
 void msgBox(String) {}
-void requestDisplayPage() { showDisp = true; timeSec = timeHalfSec = millis(); }
+void selectDisplayPage() { pageWanted = true; }
+bool pressDisplayButton() { return std::exchange(pageWanted, true); }
 bool fw::settings::editsAvailable() { return true; }
 void fw::settings::service() {}
 void fw::settings::pauseForShutdown()
@@ -1189,7 +1188,7 @@ void wakePending()
     begin(MODE_A);
     servicePower();
     pressButton(1);
-    check(fw::power::activityPending() && showDisp, "Short button did not request wake");
+    check(fw::power::activityPending() && pageWanted && !curTab, "Short button did not request wake");
     pendingInet = true;
     advance(1001);
     CHECK_POWER(ParkedA, WakeCheckA, TxBusy, Deferred, 0);

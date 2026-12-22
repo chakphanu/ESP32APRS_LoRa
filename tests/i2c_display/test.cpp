@@ -34,10 +34,6 @@ int probes = 0;
 bool probeActive = false;
 
 TwoWire Wire, otherWire;
-int timeHalfSec = 0;
-unsigned long timeSec = 0;
-long oledSleepTimeout = 0;
-bool showDisp = false;
 uint8_t curTab = 0;
 Configuration config;
 const GFXfont FreeSansBold9pt7b{}, FreeSerifItalic9pt7b{}, Seven_Segment24pt7b{};
@@ -89,7 +85,6 @@ bool fw::board::readPmuBattery(uint16_t *mv, int *percent)
 
 bool fwPowerSaving = false;
 namespace fw::power { bool isPowerSaving() { return fwPowerSaving; } }
-namespace fw::settings { void service() { assert(!leased); } }
 
 std::deque<DisplayPacket> queued;
 std::deque<txDisp> txQueued;
@@ -129,11 +124,8 @@ PopupResult dispWindow(const char *line) {
 }
 PopupResult dispTxWindow(txDisp packet) {
     if (!strcmp(packet.name, "SKIP")) return PopupResult::Skipped;
-    const auto deadline = millis() + config.dispDelay * 1000;
     display.clearDisplay();
-    if (!flushDisplay()) return PopupResult::Deferred;
-    timeHalfSec = deadline;
-    return PopupResult::Rendered;
+    return flushDisplay() ? PopupResult::Rendered : PopupResult::Deferred;
 }
 bool gpsDisp() { display.clearDisplay(); return flushDisplay(); }
 bool radioDisp() { return gpsDisp(); }
@@ -143,6 +135,32 @@ bool pkgLastDisp() { return gpsDisp(); }
 bool pkgCountDisp() { return gpsDisp(); }
 bool sensorDisp() { return gpsDisp(); }
 bool wifiDisp() { return gpsDisp(); }
+
+// The loop for some time, one pass every 10 ms.
+static void run(unsigned long ms) {
+    for (const unsigned long until = clockMs + ms; clockMs < until; clockMs += 10)
+        serviceDisplay();
+}
+// How long until the next picture.
+static unsigned long untilDrawn() {
+    const unsigned long begin = clockMs;
+    for (const int before = flushCalls; flushCalls == before; clockMs += 10) {
+        assert(clockMs - begin < 200000);
+        serviceDisplay();
+    }
+    return clockMs - begin;
+}
+[[maybe_unused]] static void boot() {
+    initBootDisplay(ESP_RST_DEEPSLEEP);
+    finishBootDisplay();
+}
+// Dark, with nothing more to draw.
+static void toDark() {
+    run(70000);
+    const int before = flushCalls;
+    run(70000);
+    assert(flushCalls == before);
+}
 
 int main(int argc, char **argv) {
     assert(argc == 2);
@@ -229,7 +247,6 @@ int main(int argc, char **argv) {
         const int previousBegins = beginCalls;
         assert(restoreOled() && oledInitialized() && beginCalls == previousBegins + 1);
         assert(display.getRotation() == 2 && flushCalls == 0);
-        assert(showDisp);
         const int before = acquisitions;
         allowLease = false;
         assert(restoreOled() && acquisitions == before);
@@ -257,173 +274,186 @@ int main(int argc, char **argv) {
         assert(display.getRotation() == 0 && flushCalls == previousFlushes);
         assert(restoreOled() && probes == 2 && beginCalls == 2);
     } else if (scenario == "page_retry") {
-        initBootDisplay(ESP_RST_DEEPSLEEP);
-        finishBootDisplay();
+        boot();
         allowLease = false;
-        serviceDisplay();
-        assert(showDisp && flushCalls == 1);
+        run(1000);
+        assert(flushCalls == 1);
         allowLease = true;
-        serviceDisplay();
-        assert(!showDisp && flushCalls == 2);
+        assert(untilDrawn() <= 110 && flushCalls == 2);
         // A valid lease for a different Wire controller cannot authorize this driver.
         wrongWire = true;
         assert(!sendOledCommand(0xE4) && !flushDisplay());
         assert(commandCalls == 0 && flushCalls == 2);
     } else if (scenario == "system_page") {
-        initBootDisplay(ESP_RST_DEEPSLEEP);
-        finishBootDisplay();
+        boot();
         curTab = 4;
         serviceDisplay();
-        assert(flushCalls == 2 && !showDisp);
+        assert(flushCalls == 2);
 #ifndef SSD1306_72x40
         assert(pmuReads == 1);
         assert(std::find(printed.begin(), printed.end(), "4.00V(75%)") != printed.end());
         printed.clear();
         deniedAt = acquisitions + 1;
-        showDisp = true;
+        selectDisplayPage();
         serviceDisplay();
         assert(pmuReads == 1 && flushCalls == 3);
         assert(std::find(printed.begin(), printed.end(), "--") != printed.end());
 #else
         assert(pmuReads == 0);
 #endif
-    } else if (scenario == "popup_page") {
-        initBootDisplay(ESP_RST_DEEPSLEEP);
-        finishBootDisplay();
-        allowLease = false;
-        serviceDisplay();
-        assert(showDisp && flushCalls == 1);
+    } else if (scenario == "popups") {
+        // A page every second, two popups after each other, and the page for the rest of its time.
+        boot();
+        assert(untilDrawn() == 10);
+        run(10000);
+        assert(flushCalls == 12);
         queued.push_back({"RX1"});
-        queued.push_back({"RX2"});
-        allowLease = true;
-        clockMs += 10;
-        serviceDisplay();
-        assert(queued.size() == 1 && commandCalls == 1 && flushCalls == 2);
-        assert(showDisp && timeHalfSec == static_cast<int>(clockMs + 3000));
-        clockMs += 10;
-        serviceDisplay();
-        assert(queued.size() == 1 && flushCalls == 2);
-        clockMs += 3000;
-        serviceDisplay();
-        assert(queued.empty() && flushCalls == 3 && showDisp);
-        clockMs += 10;
-        serviceDisplay();
-        assert(flushCalls == 3 && showDisp);
-        clockMs += 3000;
-        serviceDisplay();
-        assert(flushCalls == 4 && !showDisp);
-    } else if (scenario == "popup_restore") {
-        initBootDisplay(ESP_RST_DEEPSLEEP);
-        finishBootDisplay();
-        invalidateOledPower();
-        assert(restoreOled() && showDisp && flushCalls == 1);
-        queued.push_back({"RX1"});
-        queued.push_back({"RX2"});
-        serviceDisplay();
-        assert(queued.size() == 1 && commandCalls == 1 && flushCalls == 2);
-        assert(showDisp && timeHalfSec == static_cast<int>(clockMs + 3000));
-        clockMs += 10;
-        serviceDisplay();
-        assert(queued.size() == 1 && flushCalls == 2);
-    } else if (scenario == "popup_denied") {
-        initBootDisplay(ESP_RST_DEEPSLEEP);
-        finishBootDisplay();
-        queued.push_back({"RX1"});
-        allowLease = false;
-        serviceDisplay();
-        assert(queued.size() == 1 && showDisp && flushCalls == 1);
-        const int deadline = timeHalfSec;
-        allowLease = true;
-        clockMs += 10;
-        serviceDisplay();
-        assert(queued.size() == 1 && flushCalls == 1 && timeHalfSec == deadline);
-        clockMs += 3000;
-        deniedAt = acquisitions + 2; // Command runs, flush is refused.
-        serviceDisplay();
-        assert(queued.size() == 1 && commandCalls == 1 && flushCalls == 1 && showDisp);
-        const int flushDeadline = timeHalfSec;
-        clockMs += 10;
-        serviceDisplay();
-        assert(queued.size() == 1 && flushCalls == 1 && timeHalfSec == flushDeadline);
-        clockMs += 3000;
-        serviceDisplay();
-        assert(queued.empty() && commandCalls == 2 && flushCalls == 2 && showDisp);
-    } else if (scenario == "popup_skipped") {
-        initBootDisplay(ESP_RST_DEEPSLEEP);
-        finishBootDisplay();
-        queued.push_back({"SKIP"});
-        serviceDisplay();
-        assert(queued.empty() && commandCalls == 0 && flushCalls == 2 && !showDisp);
-    } else if (scenario == "popup_manual") {
-        initBootDisplay(ESP_RST_DEEPSLEEP);
-        finishBootDisplay();
-        queued.push_back({"RX1"});
-        queued.push_back({"RX2"});
-        serviceDisplay();
-        assert(queued.size() == 1 && flushCalls == 2 && showDisp);
-        clockMs += 10;
-        requestDisplayPage();
-        assert(timeHalfSec == static_cast<int>(clockMs));
-        allowLease = false;
-        serviceDisplay();
-        assert(queued.size() == 1 && showDisp && flushCalls == 2);
-        allowLease = true;
-        clockMs += 10;
-        serviceDisplay();
-        assert(queued.size() == 1 && !showDisp && flushCalls == 3);
-        clockMs += 10;
-        serviceDisplay();
-        assert(queued.empty() && flushCalls == 4);
-    } else if (scenario == "popup_tx") {
-        initBootDisplay(ESP_RST_DEEPSLEEP);
-        finishBootDisplay();
         txQueued.push_back({});
+        assert(untilDrawn() <= 20 && queued.empty() && txQueued.size() == 1 && commandCalls == 1);
+        const unsigned long shown = clockMs;
+        assert(untilDrawn() >= 2990 && clockMs - shown <= 3020 && txQueued.empty());
+        assert(untilDrawn() >= 2990 && flushCalls == 15);
+        toDark();
+        // On a dark panel nothing but the popup.
+        const int before = flushCalls;
+        queued.push_back({"RX2"});
+        run(100000);
+        assert(queued.empty() && flushCalls == before + 2);
+        txQueued.push_back({});
+        run(100000);
+        assert(txQueued.empty() && flushCalls == before + 4);
+        // A message to this station shows the page as well.
+        queued.push_back({"RX3", true});
+        run(20000);
+        assert(queued.empty() && flushCalls > before + 6);
+        toDark();
+    } else if (scenario == "popup_denied") {
+        boot();
         serviceDisplay();
-        assert(txQueued.empty() && flushCalls == 2 && showDisp);
-        assert(timeHalfSec > static_cast<int>(clockMs));
-        clockMs += 10;
+        toDark();
+        const int before = flushCalls;
+        queued.push_back({"RX1"});
+        queued.push_back({"RX2"});
+        allowLease = false;
+        run(1000);
+        assert(queued.size() == 2 && !commandCalls);
+        allowLease = true;
+        deniedAt = acquisitions + 2; // Command runs, flush is refused.
+        while (!commandCalls)
+            run(10);
+        assert(queued.size() == 2 && flushCalls == before);
+        assert(untilDrawn() <= 110 && queued.size() == 1 && commandCalls == 2);
+        assert(untilDrawn() >= 2980 && queued.empty() && commandCalls == 3);
+        // The same for a sent one, and for the black panel after it.
+        txQueued.push_back({});
+        run(2000);
+        allowLease = false;
+        run(5000);
+        assert(txQueued.size() == 1 && flushCalls == before + 2);
+        allowLease = true;
+        run(210);
+        assert(txQueued.empty());
+        run(1000);
+        const int shown = flushCalls;
+        allowLease = false;
+        run(5000);
+        assert(flushCalls == shown);
+        allowLease = true;
+        assert(untilDrawn() <= 110);
+        toDark();
+        assert(flushCalls == shown + 1);
+    } else if (scenario == "popup_skipped") {
+        // Packets without a popup neither hold back the next one nor wake the panel.
+        boot();
         serviceDisplay();
-        assert(flushCalls == 2 && showDisp);
-        clockMs += 3000;
-        serviceDisplay();
-        assert(flushCalls == 3 && !showDisp);
-        showDisp = true;
+        toDark();
+        const int before = flushCalls;
         txDisp skipped = {};
         strcpy(skipped.name, "SKIP");
         txQueued.push_back(skipped);
-        serviceDisplay();
-        assert(txQueued.empty() && flushCalls == 4 && !showDisp);
-    } else if (scenario == "popup_filtered") {
-        initBootDisplay(ESP_RST_DEEPSLEEP);
-        finishBootDisplay();
-        showDisp = false;
-        timeSec = millis() + 100000;
-        // Packets without a popup do not hold back the next one.
         queued.push_back({"SKIP"});
+        queued.push_back({"SKIP", true});
+        run(100);
+        assert(queued.empty() && txQueued.empty() && flushCalls == before);
         queued.push_back({"SKIP"});
         queued.push_back({"RX1"});
-        const int flushed = flushCalls;
-        for (int i = 0; i < 3; ++i) {
-            clockMs += 10;
-            serviceDisplay();
-        }
-        assert(queued.empty() && flushCalls == flushed + 1);
-        assert(timeHalfSec == static_cast<int>(clockMs + 3000));
-        // They do not keep the panel on either, nor wake it.
-        clockMs += 4000;
-        oledSleepTimeout = millis() + 5;
-        const long sleepAt = oledSleepTimeout;
-        queued.push_back({"SKIP"});
+        assert(untilDrawn() <= 30 && queued.empty());
+        toDark();
+        assert(flushCalls == before + 2);
+    } else if (scenario == "button") {
+        boot();
         serviceDisplay();
-        assert(queued.empty() && oledSleepTimeout == sleepAt);
-        clockMs += 10;
+        assert(pressDisplayButton());
         serviceDisplay();
-        assert(oledSleepTimeout == 0 && flushCalls == flushed + 2);
-        queued.push_back({"SKIP"});
+        assert(flushCalls == 3);
+        // It ends a popup, also when the bus is busy, and the next popup follows.
+        queued.push_back({"RX1"});
+        queued.push_back({"RX2"});
+        run(100);
+        assert(queued.size() == 1 && flushCalls == 4);
+        assert(!pressDisplayButton());
+        allowLease = false;
+        run(100);
+        allowLease = true;
+        assert(untilDrawn() <= 110 && queued.size() == 1 && flushCalls == 5);
+        run(20);
+        assert(queued.empty() && flushCalls == 6);
+        toDark();
+        // On a dark panel it shows the page for the full time.
+        const int before = flushCalls;
+        assert(!pressDisplayButton());
+        curTab = 1;
+        run(59000);
+        assert(flushCalls == before + 6);
+        toDark();
+        assert(flushCalls == before + 7);
+        // Without a panel it always means the next page.
+        config.oled_enable = false;
         serviceDisplay();
-        clockMs += 100000;
+        assert(pressDisplayButton() && pressDisplayButton());
+        config.oled_enable = true;
+        invalidateOledPower();
+        assert(pressDisplayButton());
+        fwPowerSaving = true;
+        assert(!pressDisplayButton());
+    } else if (scenario == "box") {
+        // It goes away again, also from a dark panel.
+        boot();
         serviceDisplay();
-        assert(queued.empty() && oledSleepTimeout == 0 && !showDisp && flushCalls == flushed + 2);
+        toDark();
+        const int before = flushCalls;
+        msgBox("TEST");
+        run(2900);
+        assert(flushCalls == before + 1);
+        toDark();
+        assert(flushCalls == before + 2);
+        allowLease = false;
+        msgBox("TEST");
+        allowLease = true;
+        toDark();
+        assert(flushCalls == before + 2);
+    } else if (scenario == "rest") {
+        boot();
+        serviceDisplay();
+        queued.push_back({"RX1"});
+        fwPowerSaving = true;
+        const int before = flushCalls;
+        run(100000);
+        assert(flushCalls == before && queued.size() == 1);
+        invalidateOledPower();
+        assert(restoreOled());
+        fwPowerSaving = false;
+        assert(untilDrawn() == 20 && queued.empty());
+        // The panel lost its power within one pass: the popup is over, the page is back.
+        invalidateOledPower();
+        assert(restoreOled());
+        assert(untilDrawn() == 10 && untilDrawn() >= 990);
+        toDark();
+        const int dark = flushCalls;
+        invalidateOledPower();
+        assert(restoreOled());
+        toDark();
+        assert(flushCalls == dark + 1);
     } else if (scenario == "insecure") {
         // Every picture has the mark: pages, popups, a box, and the blank display that saves the panel.
         config.message_commands = fw::CommandMode::Insecure;
@@ -435,16 +465,11 @@ int main(int argc, char **argv) {
         curTab = 4;
         serviceDisplay();
         queued.push_back({"RX1"});
-        clockMs += 4000;
-        serviceDisplay();
+        run(4000);
+        assert(flushCalls == 9); // The page, the popup and the page again.
         msgBox("TEST");
-        assert(flushCalls == 9);
-        clockMs += 4000;
-        oledSleepTimeout = millis() - 1;
-        timeSec = millis() + 1000;
-        showDisp = false;
-        serviceDisplay();
-        assert(oledSleepTimeout == 0 && flushCalls == 10 && marks == flushCalls);
+        toDark();
+        assert(marks == flushCalls);
         // Not again after each deep sleep, but the mark stays.
         resetReason = ESP_RST_DEEPSLEEP;
         const unsigned long woken = millis();
@@ -458,89 +483,39 @@ int main(int argc, char **argv) {
             msgBox("TEST");
             assert(millis() == woken && marks == shown);
         }
-    } else if (scenario == "traffic") {
-        initBootDisplay(ESP_RST_DEEPSLEEP);
-        finishBootDisplay();
-        showDisp = false;
-        queued.push_back({"RX1"});
-        queued.push_back({"RX2"});
-        allowLease = false;
-        serviceDisplay();
-        assert(queued.size() == 2 && commandCalls == 0);
-        assert(timeHalfSec == static_cast<int>(clockMs + 3000));
-        assert(oledSleepTimeout == static_cast<long>(clockMs + 60000));
-        serviceDisplay();
-        assert(queued.size() == 2 && commandCalls == 0);
-        allowLease = true;
-        clockMs += 4000;
-        // Command granted, frame transfer denied.
-        deniedAt = acquisitions + 2;
-        serviceDisplay();
-        assert(queued.size() == 2 && commandCalls == 1 && flushCalls == 1);
-        clockMs += 4000;
-        serviceDisplay();
-        assert(queued.size() == 1 && commandCalls == 2 && flushCalls == 2);
-        clockMs += 4000;
-        serviceDisplay();
-        assert(queued.empty() && commandCalls == 3 && flushCalls == 3);
-        txQueued.push_back({});
-        allowLease = false;
-        const int previousDeadline = timeHalfSec;
-        serviceDisplay();
-        assert(txQueued.size() == 1 && flushCalls == 3 && timeHalfSec == previousDeadline);
-        allowLease = true;
-        serviceDisplay();
-        assert(txQueued.empty() && flushCalls == 4);
-        clockMs += 4000;
-        oledSleepTimeout = millis() - 1;
-        timeSec = millis() + 1000;
-        allowLease = false;
-        serviceDisplay();
-        assert(oledSleepTimeout > 0 && flushCalls == 4);
-        allowLease = true;
-        serviceDisplay();
-        assert(oledSleepTimeout == 0 && flushCalls == 5);
     }
 #else
     allowLease = false;
     initBootDisplay(0);
     finishBootDisplay();
     assert(beginCalls == 1 && flushCalls == 5);
-    showDisp = false;
+    serviceDisplay();
     queued.push_back({"RX1"});
-    serviceDisplay();
-    assert(queued.empty() && flushCalls == 6);
     txQueued.push_back({});
-    clockMs += 4000;
-    serviceDisplay();
-    assert(txQueued.empty() && flushCalls == 7);
+    assert(untilDrawn() == 10 && queued.empty());
+    assert(untilDrawn() >= 2990 && txQueued.empty() && flushCalls == 8);
     assert(acquisitions == 0 && commandCalls == 0);
     allowLease = true;
     curTab = 4;
-    requestDisplayPage();
+    selectDisplayPage();
     serviceDisplay();
-    assert(pmuReads == 1 && flushCalls == 8);
+    assert(pmuReads == 1 && flushCalls == 9);
     assert(std::find(printed.begin(), printed.end(), "3.91V(75%)") != printed.end());
+    // Dark is the light behind the panel. A page raises it again as a popup does.
+    assert(backlight == config.disp_brightness);
+    toDark();
+    assert(backlight == 5);
     curTab = 0;
-    clockMs += 10;
-    showDisp = true;
-    queued.push_back({"RX2"});
-    queued.push_back({"RX3"});
+    assert(!pressDisplayButton());
     serviceDisplay();
-    assert(queued.size() == 1 && flushCalls == 9 && showDisp);
-    assert(timeHalfSec == static_cast<int>(clockMs + 3000));
-    clockMs += 10;
-    serviceDisplay();
-    assert(queued.size() == 1 && flushCalls == 9);
-    requestDisplayPage();
-    serviceDisplay();
-    assert(queued.size() == 1 && flushCalls == 10 && !showDisp);
+    assert(backlight == config.disp_brightness);
+    toDark();
     assert(!marks);
     config.message_commands = fw::CommandMode::Insecure;
     const int before = flushCalls;
     finishBootDisplay();
     msgBox("TEST");
-    requestDisplayPage();
+    selectDisplayPage();
     serviceDisplay();
     assert(marks == flushCalls - before - 1); // The last clearing of the start does not go through flushDisplay().
 #endif

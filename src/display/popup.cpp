@@ -344,7 +344,6 @@ PopupResult dispTxWindow(txDisp txs)
         return PopupResult::Skipped;
     if (!panelReady())
         return PopupResult::Deferred;
-    const unsigned long deadline = millis() + config.dispDelay * 1000;
     const TxPopupWords words = txPopupWords(txs.tx_ch);
     const auto &tx = layout.tx;
 
@@ -373,10 +372,7 @@ PopupResult dispTxWindow(txDisp txs)
         for (At at = tx.lines; nextPopupLine(rest, line); at.y += tx.lineHeight)
             printAt(at, line.substr(0, (SCREEN_WIDTH + 1 - at.x) / charWidth)); // Whole characters only.
     }
-    const PopupResult result = flushPopup();
-    if (result == PopupResult::Rendered)
-        timeHalfSec = deadline;
-    return result;
+    return flushPopup();
 }
 
 PopupResult dispWindow(const char *line)
@@ -407,7 +403,6 @@ PopupResult dispWindow(const char *line)
     delay(10);
 #endif
     clearPanel();
-    timeHalfSec = millis() + config.dispDelay * 1000;
     // On the small panel a text needs the place of the symbol and the title.
     if (!smallPanel || view.body == PopupView::Body::Weather || view.body == PopupView::Body::Station)
     {

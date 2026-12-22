@@ -2,26 +2,42 @@
 #include "main.h"
 #include "board/power_state.h"
 #include "app/power_activity.h"
-#include "config_persistence.h"
 #include "driver.h"
+#include "panel_state.h"
 #include "queue_internal.h"
 #include "ui.h"
+#include <iterator>
 
 #if defined OLED || defined ST7735_160x80
+using namespace fw::display;
+
 namespace {
-bool holdPageUntilPopupDeadline = false;
-bool manualPageRequested = false;
-}
-#endif
+Panel panel; // Only for loopTask, and for setup() before it.
 
-void requestDisplayPage()
+// A display disabled or unavailable at boot has no usable framebuffer.
+bool panelUsable()
 {
-    showDisp = true;
-    timeSec = timeHalfSec = millis();
-#if defined OLED || defined ST7735_160x80
-    manualPageRequested = true;
+#ifdef OLED
+    if (!oledInitialized())
+        return false;
 #endif
+    return config.oled_enable;
 }
+} // namespace
+
+void startDisplay() { panel.start(millis()); }
+void selectDisplayPage() { panel.select(millis()); }
+void displayContentLost() { panel.contentLost(); }
+
+bool pressDisplayButton()
+{
+    // Without a panel the button still counts through the pages, for the long press.
+    return panel.button(millis()) || (!panelUsable() && !fw::power::isPowerSaving());
+}
+#else
+void selectDisplayPage() {}
+bool pressDisplayButton() { return true; }
+#endif
 
 void msgBox(String msg)
 {
@@ -38,170 +54,74 @@ void msgBox(String msg)
     display.drawLine(x1 + (x + 10) - 4, y1 - 2, x1 + (x + 10) - 4, y1 + 21, WHITE);
     display.setCursor(x1, y1 + 5);
     display.print(msg);
-    flushDisplay();
+    if (flushDisplay())
+        panel.covered(millis());
 #endif
 }
 
 #if defined OLED || defined ST7735_160x80
-static void renderPage()
+static bool drawPage()
 {
-    showDisp = false;
-    timeHalfSec = millis();
-    // oledSleepTimeout = millis() + (config.oled_timeout * 1000);
-    switch (curTab)
-    {
-    case 1:
-        showDisp = !statisticsDisp();
-        timeSec = millis() + 10000;
-        break;
-    case 2:
-        showDisp = !pkgLastDisp();
-        timeSec = millis() + 10000;
-        break;
-    case 3:
-        showDisp = !pkgCountDisp();
-        timeSec = millis() + 10000;
-        break;
-    case 4:
-        showDisp = !systemDisp();
-        timeSec = millis() + 10000;
-        break;
-    case 5:
-        showDisp = !radioDisp();
-        timeSec = millis() + 10000;
-        break;
-    case 6:
-        showDisp = !wifiDisp();
-        timeSec = millis() + 10000;
-        break;
-    case 7:
-        showDisp = !sensorDisp();
-        timeSec = millis() + 10000;
-        break;
-    case 0:
-        showDisp = !gpsDisp();
-        timeSec = millis() + 1000;
-    }
+    static bool (*const pages[])() = {gpsDisp, statisticsDisp, pkgLastDisp, pkgCountDisp, systemDisp, radioDisp, wifiDisp, sensorDisp};
+    const bool shown = pages[curTab < std::size(pages) ? curTab : 0]();
+#ifndef OLED
+    ledcWrite(ST7735_LED_K_Pin, config.disp_brightness);
+#endif
+    return shown;
+}
+
+static bool drawBlack()
+{
+#ifdef OLED
+    display.clearDisplay();
+    return flushDisplay();
+#else
+    ledcWrite(ST7735_LED_K_Pin, 5);
+    return true;
+#endif
+}
+
+static Drawn drawnAs(PopupResult result)
+{
+    return result == PopupResult::Rendered ? Drawn::Done : result == PopupResult::Skipped ? Drawn::Skipped : Drawn::Refused;
 }
 
 void serviceDisplay()
 {
-#ifdef OLED
-    // A display disabled or unavailable at boot has no usable framebuffer.
-    if (!oledInitialized())
-        return;
-#endif
-    // Popup Display
-    if ((config.oled_enable == true) && !fw::power::isPowerSaving())
+    const bool resting = !panelUsable() || fw::power::isPowerSaving();
+    const PanelTimes times{config.dispDelay * 1000u, config.oled_timeout * 1000u, curTab ? 10000u : 1000u};
+
+    // The heads stay in their queues until they are drawn or need no popup.
+    DisplayPacket heard;
+    txDisp sent;
+    PopupKind waiting = PopupKind::None;
+    if (!resting && peekDisplayPacket(heard))
+        waiting = heard.toUs ? PopupKind::Message : PopupKind::Heard;
+    else if (!resting && peekTxDisplayPacket(sent))
+        waiting = PopupKind::Sent;
+
+    const Draw due = panel.next(waiting, times, resting, millis());
+    Drawn result = Drawn::Done;
+    switch (due)
     {
-        if (manualPageRequested)
-        {
-            // A button or encoder action explicitly interrupts a popup.
-            holdPageUntilPopupDeadline = false;
-            renderPage();
-            manualPageRequested = showDisp;
-            return;
-        }
-        if (millis() >= timeHalfSec)
-            holdPageUntilPopupDeadline = false;
-
-        if (hasRxDisplayPacket())
-        {
-            if (millis() > timeHalfSec)
-            {
-                DisplayPacket packet;
-                PopupResult result = PopupResult::Skipped;
-                if (peekDisplayPacket(packet))
-                {
-                    result = dispWindow(packet.text);
-                    if (result != PopupResult::Deferred)
-                        receiveDisplayPacket(packet);
-                }
-                // Preserve a rendered popup's lifetime and a refused head's retry
-                // deadline. A skipped record needs no time on the panel: it neither
-                // delays the next one nor keeps the panel on.
-                if (result != PopupResult::Skipped)
-                {
-                    timeHalfSec = millis() + (config.dispDelay * 1000);
-                    oledSleepTimeout = millis() + (config.oled_timeout * 1000);
-                    holdPageUntilPopupDeadline = true;
-                    return;
-                }
-            }
-        }
+    case Draw::Nothing:
+        return;
+    case Draw::Page:
+        result = drawPage() ? Drawn::Done : Drawn::Refused;
+        break;
+    case Draw::Black:
+        result = drawBlack() ? Drawn::Done : Drawn::Refused;
+        break;
+    case Draw::Popup:
+        result = drawnAs(waiting == PopupKind::Sent ? dispTxWindow(sent) : dispWindow(heard.text));
+        if (result == Drawn::Refused)
+            break;
+        if (waiting == PopupKind::Sent)
+            receiveTxDisplayPacket(sent);
         else
-        {
-            // if (!getTransmit())
-            // {
-            if (hasTxDisplayPacket())
-            { // have tx info display
-                txDisp txs;
-                if (peekTxDisplayPacket(txs))
-                {
-                    const PopupResult result = dispTxWindow(txs);
-                    if (result == PopupResult::Deferred)
-                        return;
-                    if (result == PopupResult::Rendered)
-                        holdPageUntilPopupDeadline = true;
-                    receiveTxDisplayPacket(txs);
-                    const unsigned long displayStart = millis();
-                    while (millis() - displayStart < 1000)
-                    {
-                        fw::settings::service();
-                        delay(100);
-                    }
-                    // if (menuSel == 0)
-                    //     curTabOld = curTab + 1;
-                }
-            }
-            // }
-
-            // TX's settings service may have occupied the entire popup interval.
-            if (millis() >= timeHalfSec)
-                holdPageUntilPopupDeadline = false;
-
-            // Sleep display
-            if (millis() > timeHalfSec)
-            {
-                if (millis() > timeSec && timeHalfSec > 0)
-                {
-                    timeSec = millis() + 10000;
-                    showDisp = true;
-                    // if(curTab<4)
-                    //  curTab++;
-                    //  if (curTab > 4)
-                    //      curTab = 0;
-                    //  timeHalfSec = 0;
-                    //  oledSleepTimeout = millis() + (config.oled_timeout * 1000);
-                }
-                else
-                {
-                    if (config.oled_enable)
-                    {
-                        if (millis() > oledSleepTimeout && oledSleepTimeout > 0)
-                        {
-#ifdef OLED
-                            display.clearDisplay();
-                            if (!flushDisplay())
-                                return;
-#elif defined(ST7735_160x80)
-                            ledcWrite(ST7735_LED_K_Pin, 5);
-#endif
-                            showDisp = false;
-                            timeHalfSec = 0;
-                            oledSleepTimeout = 0;
-                        }
-                    }
-                    else
-                    {
-                        showDisp = false;
-                    }
-                }
-            }
-        }
-
-        if (showDisp && !holdPageUntilPopupDeadline)
-            renderPage();
+            receiveDisplayPacket(heard);
+        break;
     }
+    panel.drawn(due, result, waiting, millis());
 }
 #endif

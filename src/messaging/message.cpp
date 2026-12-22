@@ -127,8 +127,7 @@ void handleIncomingAPRS(const char *line)
     log_d("Message from %.*s to %.*s : %.*s", int(message.from.size()), message.from.data(),
           int(message.to.size()), message.to.data(), int(message.text.size()), message.text.data());
 
-    if (message.to.size() != strlen(config.msg_mycall) ||
-        strncasecmp(message.to.data(), config.msg_mycall, message.to.size()))
+    if (!message.isTo(config.msg_mycall))
         return;
     const auto taken = fw::signed_at::offer(message.from, message.text, fw::messages::messageNumber(message.number));
     if (taken == fw::signed_at::Receiver::Taken::Yes && !message.number.empty())

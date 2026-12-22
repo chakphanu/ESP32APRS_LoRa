@@ -20,4 +20,5 @@ struct SPIClass {
     void setFrequency(int) { assert(!leased); }
 };
 inline void ledcAttach(int, int, int) { assert(!leased); }
-inline void ledcWrite(int, int) { assert(!leased); }
+inline int backlight;
+inline void ledcWrite(int, int level) { assert(!leased); backlight = level; }

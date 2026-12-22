@@ -147,6 +147,32 @@ static void testFilter()
     count = 0;
 }
 
+static void testToUs()
+{
+    config.dispFilter = 0xffff;
+    strcpy(config.msg_mycall, "N0CALL-7");
+    const auto toUs = [](const char *line) {
+        count = 0;
+        pushRxDisp(line, strlen(line), pkgType(strchr(line, ':') + 1));
+        assert(count == 1);
+        return queue[0].toUs;
+    };
+    assert(toUs("W1AW>APRS::N0CALL-7 :Hello{12") && toUs("W1AW>APRS::n0call-7 :Hello"));
+    assert(toUs("IGATE>APRS:}W1AW>APRS,TCPIP,IGATE*::N0CALL-7 :Hello"));
+    assert(!toUs("W1AW>APRS::N0CALL   :Hello") && !toUs("W1AW>APRS::N0CALL-7 :ack12") && !toUs("W1AW>APRS::N0CALL-7 :rej12"));
+    assert(!toUs("N0CALL-7>APRS::N0CALL-7 :Hello") && !toUs("W1AW>APRS:>N0CALL-7") && !toUs("W1AW>APRS:!4903.50N/07201.75W-"));
+    // The filter comes first. A full line is as good as a cut one.
+    config.dispFilter = FILTER_POSITION;
+    count = 0;
+    const char *const line = "W1AW>APRS::N0CALL-7 :Hello";
+    pushRxDisp(line, strlen(line), pkgType(strchr(line, ':') + 1));
+    assert(!count);
+    config.dispFilter = 0xffff;
+    pushRxDisp((line + std::string(400, 'x')).c_str(), strlen(line) + 400, FILTER_MESSAGE);
+    assert(queue[0].toUs);
+    count = 0;
+}
+
 int main()
 {
     config.rx_display = true;
@@ -181,6 +207,7 @@ int main()
         assert(!hasRxDisplayPacket());
     }
     testFilter();
+    testToUs();
     testTxQueue();
     puts("Display queue passed: 314 lengths, owned copies, zero wait, full queue and guarded TX traffic");
 }
