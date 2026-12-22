@@ -263,6 +263,8 @@ def write_durably(path, text):
             out.write(text)
             out.flush()
             os.fsync(out.fileno())
+            if hasattr(fcntl, "F_FULLFSYNC"):  # On macOS fsync() stops at the cache of the drive.
+                fcntl.fcntl(out.fileno(), fcntl.F_FULLFSYNC)
         os.replace(temporary, path)
     except BaseException:
         with contextlib.suppress(FileNotFoundError):
