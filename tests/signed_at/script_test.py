@@ -137,12 +137,14 @@ with tempfile.TemporaryDirectory() as folder:
 
     # Bad input does not use up an index.
     for text, command in (("does not take", 'AT+HTTP_PASSWORD="x"'), ("does not take", "AT+LOGREAD=trk,1"),
-                          ("does not take", "AT+AT_CMD_MSG=1"), ("cut the connection", "AT+RF_FREQ=433.775"),
+                          ("does not take", "AT+AT_CMD_MSG=1"), ("does not take", "AT+CONFIRM=1"), ("does not exist yet", "AT+CONFIRM=00V"),
                           ("cannot carry", "AT+TITLE=a{b"), ("cannot carry", "AT+TITLE=a^b"), ("start with AT", "hello"),
                           ("plain ASCII", "AT+TITLE=\u0e01"), ("holds 238", "AT+TITLE=" + "x" * 240),
                           ("spaces", "AT+TITLE=" + " " * 150 + "x")):
         stopped(text, *sign, command)
     stopped("last command", *sign, "AT+RESET", "AT")
+    stopped("on trial", *sign, "AT+RF_FREQ=433.775", "AT+SAVECONFIG")
+    stopped("only command", *sign, "AT+CONFIRM=000", "AT")
     stopped("not a callsign", "sign", "--yes", "--key", key, "--from", "n0call", "--to", "N0CALL-100", "AT")
     assert run("status", "--key", key)[1] == before
 
@@ -168,6 +170,11 @@ with tempfile.TemporaryDirectory() as folder:
     os.environ["XDG_STATE_HOME"] = folder + "/third"
     stopped("Not enough", "takeover", "--key", second_copy, "--last", "00O", "--yes")
     os.environ["XDG_STATE_HOME"] = here
+
+    # A trial names the command that confirms it.
+    trial = run(*sign, "AT+RF_FREQ=433.775")
+    assert "10 minutes" in trial[2] and f'"AT+CONFIRM={trial[1][1:4]}"' in trial[2]
+    assert run(*sign, f"AT+CONFIRM={trial[1][1:4]}")[0] == 0
 
     # The last signature of the key.
     assert run("skip", "--key", key, 31)[0] == 0

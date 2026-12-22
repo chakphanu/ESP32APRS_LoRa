@@ -47,7 +47,7 @@ constexpr struct Group
     // These can cut the connection to the device.
     {"RF_", "EN MODE FREQ FREQ_OFFSET BW BR SF CR SYNC POWER PREAMABLE LNA AX25 SHAPING ENCODING RX_BOOST CAD", Rule::Trial},
     {"RF1_", "EN MODE FREQ FREQ_OFFSET BW BR SF CR SYNC POWER PREAMABLE LNA AX25 SHAPING ENCODING RX_BOOST CAD", Rule::Trial},
-    {"", "IGATE_EN TX_TIMESLOT WIFI_MODE WIFI_POWER WIFI_AP_CH WIFI0EN WIFI1EN WIFI2EN WIFI3EN WIFI4EN", Rule::Trial},
+    {"", "IGATE_EN TX_TIMESLOT WIFI_MODE WIFI_POWER WIFI0EN WIFI1EN WIFI2EN WIFI3EN WIFI4EN", Rule::Trial},
 };
 
 bool listed(const char *names, const char *name, size_t size)
@@ -102,21 +102,40 @@ Rule ruleOf(const char *command)
     return Rule::Refused;
 }
 
+Plan planOf(const char *commands, uint32_t &confirms)
+{
+    constexpr char confirm[] = "AT+CONFIRM=";
+    constexpr size_t start = sizeof(confirm) - 1;
+    if (!strncmp(commands, confirm, start))
+        return readIndex(commands + start, confirms) && !commands[start + 3] ? Plan::Confirm : Plan::Refused;
+
+    char command[commandChars + 1];
+    bool trial = false, restart = false, ends = false, any = false;
+    for (const char *rest = commands; nextCommand(rest, command); any = true)
+    {
+        const Rule rule = ruleOf(command);
+        if (rule == Rule::Refused || restart)
+            return Plan::Refused;
+        restart = isRestart(command);
+        ends = ends || restart || !strcmp(command, "AT+SAVECONFIG");
+        trial = trial || rule == Rule::Trial;
+    }
+    return !any || (trial && ends) ? Plan::Refused : trial ? Plan::Trial : Plan::Run;
+}
+
 Outcome runCommands(uint32_t index, const char *commands, Executor &executor)
 {
     char command[commandChars + 1], answer[replyChars + 1];
     unsigned count = 0, done = 0;
-    bool valid = true, restart = false;
-    for (const char *rest = commands; nextCommand(rest, command); ++count)
-    {
-        valid = valid && ruleOf(command) == Rule::Run && !restart; // Nothing can follow a restart.
-        restart = isRestart(command);
-    }
+    for (const char *rest = commands; nextCommand(rest, command);)
+        ++count;
 
     Outcome outcome{};
     char number[4], replies[replyChars + 1] = "";
     writeIndex(index, number);
-    if (valid)
+    uint32_t confirms;
+    const Plan plan = planOf(commands, confirms);
+    if (plan == Plan::Run || plan == Plan::Trial)
     {
         for (const char *rest = commands; nextCommand(rest, command); ++done)
         {
@@ -131,6 +150,7 @@ Outcome runCommands(uint32_t index, const char *commands, Executor &executor)
             if (!strcmp(answer, "ERR") || !strncmp(answer, "Failed", 6))
                 break; // For example AT+SAVECONFIG. A restart would lose the change.
         }
+        outcome.complete = done == count;
     }
     else
         append(replies, " NOT ALLOWED");

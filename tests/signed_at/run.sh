@@ -10,7 +10,8 @@ python3 cases.py "$tmp"
 src=../../src/messaging
 # The core must compile without Arduino, FreeRTOS or mbedtls.
 for flags in '-O2' '-O1 -g -funsigned-char -fsanitize=address,undefined -fno-sanitize-recover=all'; do
-    "${CXX:-c++}" -std=gnu++17 $flags -Wall -Wextra -Werror -I"$src" -I"$tmp" test.cpp sha256.cpp \
-        "$src/lms.cpp" "$src/signed_batch.cpp" "$src/signed_commands.cpp" -o "$tmp/check"
+    "${CXX:-c++}" -std=gnu++17 $flags -Wall -Wextra -Werror -I"$src" -I../../include -I"$tmp" test.cpp sha256.cpp \
+        "$src/lms.cpp" "$src/signed_batch.cpp" "$src/signed_commands.cpp" \
+        "$src/signed_session.cpp" -o "$tmp/check"
     "$tmp/check"
 done

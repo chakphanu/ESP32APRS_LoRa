@@ -1,10 +1,12 @@
 #include "signed_batch.h"
 #include "signed_commands.h"
+#include "signed_session.h"
 #include <algorithm>
 #include <cassert>
 #include <cstdio>
 #include <cstring>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -586,6 +588,7 @@ static void testCommands()
         const Outcome outcome = runCommands(10, commands, fake);
         if (reply != outcome.reply)
             printf("%s: %s\n", commands, outcome.reply);
+        assert(outcome.complete == (!strstr(outcome.reply, "ERR") && !strstr(outcome.reply, "Failed")));
         assert(reply == outcome.reply && fake.ran.size() == ran && outcome.restart == restart);
     };
     check("AT+DIGI_EN=1", "#00A 1/1 OK", 1);
@@ -596,7 +599,7 @@ static void testCommands()
     check("AT+SAVECONFIG^AT+RESET", "#00A 2/2 OK^RESTART", 1, true);
     check("AT+RESTART", "#00A 1/1 RESTART", 0, true);
     // Nothing of a batch runs if one command is not allowed.
-    for (const char *bad : {"AT+DIGI_EN=1^AT+HTTP_PASSWORD=\"x\"", "AT+RESET^AT", "AT^hello", "AT^", "AT^ATX", "^AT", "", "AT+RESET ^AT", "AT^AT+RF_FREQ=433.775", "AT+NEW_SECRET=x"})
+    for (const char *bad : {"AT+DIGI_EN=1^AT+HTTP_PASSWORD=\"x\"", "AT+RESET^AT", "AT^hello", "AT^", "AT^ATX", "^AT", "", "AT+RESET ^AT", "AT+RF_FREQ=433.775^AT+SAVECONFIG", "AT+RF_FREQ=433.775^AT+RESET", "AT^AT+CONFIRM=001", "AT+CONFIRM=001^AT", "AT+CONFIRM=1", "AT+NEW_SECRET=x"})
     {
         Fake fake;
         const Outcome outcome = runCommands(1, bad, fake);
@@ -614,6 +617,201 @@ static void testCommands()
     assert(ruleOf("AT+DIGI_EN=1") == Rule::Run && ruleOf("AT+RF_FREQ=433.775") == Rule::Trial);
 }
 
+// A device with settings in RAM and flash.
+struct FakeBoard final : Board
+{
+    using Settings = std::map<std::string, std::string>;
+    Settings flash{{"RF_FREQ", "433.0"}, {"DIGI_EN", "0"}}, ram = flash, radio = flash;
+    std::vector<std::string> sent;
+    std::string order; // r reply, w write flash, a apply, R restart.
+    bool busy = false, radioFree = true, radioWorks = true, flashWorks = true, held = false, changing = false;
+
+    void run(const char *command, char *reply, size_t size) override
+    {
+        const std::string text = command;
+        const size_t equals = text.find('=');
+        if (text == "AT+SAVECONFIG")
+            return (void)snprintf(reply, size, held || !saveSettings() ? "Failed to Save Configuration" : "Configuration Saved");
+        const bool bad = text == "AT+RF_BW=9";
+        if (equals != std::string::npos && !bad)
+            ram[text.substr(3, equals - 3)] = text.substr(equals + 1);
+        snprintf(reply, size, bad ? "ERR" : "OK");
+    }
+    void reply(const char *to, const char *text, bool repeat) override
+    {
+        assert(strlen(text) <= replyChars && std::string(to) == "N0CALL-7");
+        assert(repeat == !(strchr(text, '?') || strstr(text, "WRONG")));
+        sent.push_back(text);
+        order += 'r';
+        busy = true;
+    }
+    bool txIdle() override { return !busy; }
+    bool saveSettings() override
+    {
+        assert(!held);
+        if (flashWorks)
+            flash = ram;
+        order += 'w';
+        return flashWorks;
+    }
+    void holdSaves(bool hold) override { held = hold; }
+    bool beginChange() override { return !changing && (changing = radioFree); }
+    bool endChange(bool apply) override
+    {
+        assert(changing);
+        changing = false;
+        if (apply)
+            radio = ram;
+        order += apply ? "a" : "";
+        return radioWorks;
+    }
+    void restart() override
+    {
+        ram = radio = flash;
+        held = changing = busy = false;
+        order += 'R';
+        session = std::make_unique<Session>(*this);
+    }
+    void batch(uint32_t index, const char *commands, Kind kind = Kind::Run)
+    {
+        Event event;
+        event.kind = kind;
+        event.index = index;
+        strcpy(event.sender, "N0CALL-7");
+        strcpy(event.text, commands);
+        assert(session->ready());
+        session->handle(event, now);
+    }
+    // The transmitter sends what waits after 5 seconds.
+    void pass(uint32_t seconds, bool transmit = true)
+    {
+        for (uint32_t i = 1; i <= seconds; ++i)
+        {
+            busy = busy && !(transmit && i >= 5);
+            session->poll(now += 1000);
+        }
+    }
+    std::unique_ptr<Session> session = std::make_unique<Session>(*this);
+    uint32_t now = UINT32_MAX - 300000;
+};
+
+static void testSession()
+{
+    const FakeBoard::Settings old = FakeBoard().flash;
+    FakeBoard::Settings changed = old;
+    changed["RF_FREQ"] = "433.775";
+    const char *const trial = "AT+RF_FREQ=433.775";
+    {
+        // Simple answers and a normal batch.
+        FakeBoard board;
+        board.batch(1, "zBR", Kind::Ask);
+        board.batch(1, "", Kind::WrongSignature);
+        board.batch(1, "", Kind::NotStored);
+        board.batch(1, "", Kind::Expired);
+        board.batch(2, "AT+DIGI_EN=1^AT+SAVECONFIG");
+        board.batch(3, "AT+HTTP_PASSWORD=x");
+        board.batch(4, "AT+CONFIRM=003");
+        assert((board.sent == std::vector<std::string>{"#001?zBR", "#001 WRONG SIGNATURE", "#001 NOT STORED", "#001 EXPIRED",
+                                                       "#002 2/2 OK^Configuration Saved", "#003 0/1 NOT ALLOWED", "#004 NO SUCH TRIAL"}));
+        assert(board.flash["DIGI_EN"] == "1" && board.session->ready());
+    }
+    {
+        // A restart waits until the answer has left, and not for ever.
+        FakeBoard board;
+        board.batch(1, "AT+RESET");
+        board.pass(4);
+        assert(board.order == "r" && !board.session->ready());
+        board.pass(8);
+        assert(board.order == "rR" && board.session->ready());
+        board.batch(2, "AT+RESET");
+        board.pass(replyLimit / 1000 - 1, false);
+        assert(board.order == "rRr");
+        board.pass(1, false);
+        assert(board.order == "rRrR");
+    }
+    {
+        // Confirmed. The answers go out before and after the change. Flash changes last.
+        FakeBoard board;
+        board.ram["DIGI_EN"] = "1"; // Not saved by the user, but in use: this is an old value too.
+        board.batch(5, trial);
+        assert(board.sent.back() == "#005 TRIAL, NEEDS AT+CONFIRM=005 IN 10 MIN");
+        assert(board.radio == old && board.flash["DIGI_EN"] == "1" && board.held);
+        board.pass(4);
+        assert(board.ram["RF_FREQ"] == "433.0"); // Not before the answer has left.
+        board.pass(8);
+        assert(board.radio["RF_FREQ"] == "433.775" && board.flash["RF_FREQ"] == "433.0" && board.order == "wrar");
+        assert(board.sent.back() == "#005 1/1 OK" && board.session->status(board.now).phase == Phase::OnTrial);
+        board.batch(6, "AT+SAVECONFIG");
+        assert(board.sent.back() == "#006 0/1 Failed to Save Configuration" && board.flash["RF_FREQ"] == "433.0");
+        board.batch(7, trial);
+        assert(board.sent.back() == "#007 ANOTHER TRIAL IS RUNNING");
+        board.batch(8, "AT+CONFIRM=007");
+        assert(board.sent.back() == "#008 NO SUCH TRIAL");
+        board.pass(300);
+        const uint32_t left = board.session->status(board.now).secondsLeft;
+        assert(left > 290 && left < 300);
+        board.flashWorks = false;
+        board.batch(9, "AT+CONFIRM=005");
+        assert(board.sent.back() == "#009 NOT SAVED" && board.held && board.session->status(board.now).secondsLeft == left);
+        board.flashWorks = true;
+        board.batch(10, "AT+CONFIRM=005");
+        assert(board.sent.back() == "#00A CONFIRMED" && !board.held && board.flash["RF_FREQ"] == "433.775");
+        board.pass(1000);
+        assert(board.order.find('R') == std::string::npos && board.session->status(board.now).phase == Phase::Idle);
+        board.batch(11, "AT+CONFIRM=005");
+        assert(board.sent.back() == "#00B NO SUCH TRIAL");
+    }
+    // Without a confirmation the old values return after 10 minutes, and after a power cut at any time.
+    for (uint32_t cut = 0; cut <= 700; ++cut)
+    {
+        FakeBoard board;
+        board.batch(5, trial);
+        board.pass(cut);
+        const bool returned = board.order.back() == 'R';
+        assert(board.flash == old && returned == (cut >= 608) && (returned || cut < 7 || board.radio == changed));
+        board.restart();
+        assert(board.radio == old && board.ram == old && !board.held);
+    }
+    {
+        // It does not start if the old values are not safe.
+        FakeBoard board;
+        board.flashWorks = false;
+        board.batch(5, trial);
+        board.pass(100);
+        assert(board.sent.back() == "#005 OLD SETTINGS NOT SAVED" && board.radio == old && !board.held && board.session->ready());
+    }
+    for (const bool works : {false, true})
+    {
+        // A command that fails, or a radio that refuses the settings: straight back.
+        FakeBoard board;
+        board.radioWorks = works;
+        board.batch(5, works ? "AT+RF_FREQ=433.775^AT+RF_BW=9^AT" : trial);
+        board.pass(8);
+        assert(board.sent.back() == (works ? "#005 1/3 OK^ERR" : "#005 RADIO REFUSED THE SETTINGS"));
+        assert(!board.session->ready() && board.order.back() == 'r');
+        board.pass(10);
+        assert(board.order.back() == 'R' && board.radio == old && board.ram == old);
+    }
+    {
+        // The radio stays busy: a retry, and then nothing changes.
+        FakeBoard board;
+        board.radioFree = false;
+        board.batch(5, trial);
+        board.pass(60);
+        assert(board.session->status(board.now).phase == Phase::Announced && board.ram == old);
+        board.pass(60);
+        assert(board.sent.back() == "#005 RADIO BUSY" && board.session->ready() && !board.held && board.ram == old);
+        board.radioFree = true;
+        board.batch(6, trial);
+        board.pass(20);
+        assert(board.radio == changed);
+        // A restart during a trial ends it.
+        board.batch(7, "AT+RESET");
+        board.pass(20);
+        assert(board.order.back() == 'R' && board.radio == old);
+    }
+}
+
 int main()
 {
     testVectors();
@@ -629,5 +827,6 @@ int main()
     testForgedParts();
     testRandomInput();
     testCommands();
+    testSession();
     printf("Signed commands passed, %zu bytes for a receiver\n", sizeof(Receiver));
 }

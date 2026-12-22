@@ -98,6 +98,11 @@ void writeIndex(uint32_t index, char out[4])
     out[3] = 0;
 }
 
+bool readIndex(const char *text, uint32_t &out)
+{
+    return readNumber(text, 3, out);
+}
+
 bool readKey(const char *line, Key &out)
 {
     // SAT1:<public key in hex>:<next index>:<first 8 hex digits of SHA-256 of the text before>

@@ -179,6 +179,7 @@ bool readCall(const char *text, char out[callSize]);
 // It is unique and no setting changes it.
 void writeDeviceId(uint64_t mac, char out[deviceIdSize]);
 
-// The 3 digits of an index, with a terminator.
+// The 3 digits of an index. Write adds a terminator, read ignores what follows.
 void writeIndex(uint32_t index, char out[4]);
+bool readIndex(const char *text, uint32_t &out);
 } // namespace fw::signed_at

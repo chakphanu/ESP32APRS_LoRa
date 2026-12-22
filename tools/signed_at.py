@@ -62,7 +62,7 @@ SETTINGS = {prefix + name for prefix, names in (
          "DISPRF H_UP OLED_TIMEOUT RX_DISPLAY TX_DISPLAY TITLE TIMEZONE")) for name in names.split()}
 TRIAL_SETTINGS = {prefix + name for prefix, names in (
     ("RF_", RADIO), ("RF1_", RADIO),
-    ("", "IGATE_EN TX_TIMESLOT WIFI_MODE WIFI_POWER WIFI_AP_CH WIFI0EN WIFI1EN WIFI2EN WIFI3EN WIFI4EN")) for name in names.split()}
+    ("", "IGATE_EN TX_TIMESLOT WIFI_MODE WIFI_POWER WIFI0EN WIFI1EN WIFI2EN WIFI3EN WIFI4EN")) for name in names.split()}
 
 
 class Stop(Exception):
@@ -174,6 +174,11 @@ def callsign(text):
     return call
 
 
+def confirmed_index(command):
+    match = re.fullmatch(r"AT\+CONFIRM=([0-9A-V]{3})", command)
+    return index_value(match[1]) if match else None
+
+
 def rule_of(command):
     if command in ("AT", "AT+SAVECONFIG", "AT+RESET", "AT+RESTART") or re.fullmatch(r"AT\+[A-Z0-9_]+\?", command):
         return "run"
@@ -190,6 +195,10 @@ def device_id(text):
     return value
 
 
+def is_trial(commands):
+    return any(rule_of(command) == "trial" for command in commands)
+
+
 def join_commands(commands):
     cleaned = [c.strip() for c in commands]
     for command in cleaned:
@@ -197,12 +206,16 @@ def join_commands(commands):
             raise Stop(f"'{command}' does not start with AT or is not plain ASCII")
         if re.search(r"[{|~^]", command):
             raise Stop(f"'{command}' has one of {{ | ~ ^, which these messages cannot carry")
-        if rule_of(command) == "refused":
+        if confirmed_index(command) is not None:
+            if len(cleaned) > 1:
+                raise Stop("AT+CONFIRM must be the only command")
+        elif rule_of(command) == "refused":
             raise Stop(f"The device does not take '{command}' this way. See doc/firmware-signed-at.md for the list")
-        if rule_of(command) == "trial":
-            raise Stop(f"'{command}' can cut the connection to the device, so it is not possible yet")
     if any(c in ("AT+RESET", "AT+RESTART") for c in cleaned[:-1]):
         raise Stop("AT+RESET must be the last command")
+    if is_trial(cleaned) and {"AT+SAVECONFIG", "AT+RESET", "AT+RESTART"} & set(cleaned):
+        raise Stop("A setting that can cut the connection is on trial first. Leave out AT+SAVECONFIG and AT+RESET, "
+                   "and confirm it with AT+CONFIRM")
     text = SEPARATOR.join(cleaned)
     if len(text) > COMMAND_CHARS:
         raise Stop(f"{len(text)} characters of commands: one batch holds {COMMAND_CHARS}")
@@ -428,6 +441,13 @@ def sign(args):
               file=sys.stderr)
         for command in commands.split(SEPARATOR):
             print(f"    {command}", file=sys.stderr)
+        trial = is_trial(commands.split(SEPARATOR))
+        if trial:
+            print("This can cut the connection. The device takes the old settings back after 10 minutes, unless you confirm.",
+                  file=sys.stderr)
+        confirms = confirmed_index(commands)
+        if confirms is not None and confirms >= key.next:
+            raise Stop(f"Batch {index_text(confirms)} does not exist yet")
         confirm(f"This uses 1 of {key.total - key.next} signatures. Sign? [y/N] ", "y", args.yes)
         key.data["devices"][args.to] = device
         q = key.take_index()  # On disk before the signature exists.
@@ -444,6 +464,8 @@ def sign(args):
         key.save()
         print(f"Batch {index_text(q)} from {args.source} to {args.to} (device {device}): {len(parts)} messages. {left(key)}",
               file=sys.stderr)
+        if trial:
+            print(f'When the device answers with the new settings, sign this next: "AT+CONFIRM={index_text(q)}"', file=sys.stderr)
         show(parts, parts, args)
 
 
