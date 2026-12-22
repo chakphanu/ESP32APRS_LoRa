@@ -48,6 +48,8 @@ public:
     // Serialized with disable() by fifoMutex. Ignore surplus edges at completion.
     void finishFifo() { phase.store(Ready, std::memory_order_release); }
 
+    bool ready() const { return phase.load(std::memory_order_relaxed) == Ready; }
+
     bool takeReady()
     {
         if (phase.load(std::memory_order_relaxed) != Ready)

@@ -26,6 +26,8 @@ public:
     // backoff of backoffMs from nowMs; a failed scan never blocks.
     bool afterScan(CadScan scan, uint32_t nowMs, uint32_t backoffMs);
     void reset();
+    // True after a busy scan until the frame is sent or dropped.
+    bool waiting() const { return deferUntil_ != 0; }
 
 private:
     uint32_t deferUntil_ = 0; // Zero denotes no outstanding backoff.
