@@ -44,14 +44,14 @@ assert.deepEqual([r.mode, r.pdop, r.vdop, r.error], ["3D", 1.42, 1.14, 5]);
 // Two signals of the same satellites count once, with the stronger value.
 r = receiver();
 say("GPGSV,2,1,05,05,45,123,42,13,60,045,38,15,30,210,33,18,22,310,,1");
-assert.deepEqual(satellites(r), { view: 5, rows: [] }); // the series is not complete
+assert.deepEqual(satellites(r), { view: 5, rows: [], best: null, average: null }); // the series is not complete
 say("GPGSV,2,2,05,20,12,080,18,1");
 say("GPGSV,1,1,01,13,60,045,44,6");
 say("GLGSV,1,1,01,68,50,010,35");
-assert.deepEqual(satellites(r), { view: 6, rows: [["G13", 44], ["G05", 42], ["R68", 35], ["G15", 33], ["G20", 18], ["G18", 0]] });
+assert.deepEqual(satellites(r), { view: 6, rows: [["G13", 44], ["G05", 42], ["R68", 35], ["G15", 33], ["G20", 18], ["G18", 0]], best: 44, average: 34 });
 say("GPGSV,1,1,00,1");
 say("GPGSV,1,1,00,6");
-assert.deepEqual(satellites(r), { view: 1, rows: [["R68", 35]] });
+assert.deepEqual(satellites(r), { view: 1, rows: [["R68", 35]], best: 35, average: 35 });
 say("GAGSV,2,2,05,01,,,30"); // the first half was lost
 assert.equal(satellites(r).rows.length, 1);
 

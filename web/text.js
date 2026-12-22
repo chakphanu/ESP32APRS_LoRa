@@ -18,7 +18,7 @@ export const text = {
   quality: "Quality", fix: "Fix type", satellites: "Satellites used", inView: "Satellites in view", error: "Position error",
   lastFix: "Age of the last fix", time: "Time", utc: "UTC", date: "Date", deviceClock: "Device clock, local time",
   usedByDevice: "Used by the device", sentences: "NMEA sentences", checksum: "Checksum good / bad", talker: "Talker", note: "Receiver text",
-  signals: "Satellite signals, dB-Hz", noSignals: "Waiting for GSV sentences.", terminal: "NMEA terminal",
+  signals: "Satellite signals, dB-Hz", noSignals: "Waiting for GSV sentences.", strongest: "Strongest", terminal: "NMEA terminal",
   // By the quality number of the GGA sentence.
   qualities: ["No fix", "GPS", "DGPS", "PPS", "RTK fixed", "RTK float", "Estimated", "Manual", "Simulation"],
 

@@ -1,4 +1,4 @@
-// web/packets.js with the messages of the device.
+// web/packets.js and web/gnss.js with the messages of the device.
 import assert from "node:assert/strict";
 import { document, settle } from "./dom.mjs";
 
@@ -31,5 +31,14 @@ const facts = (page) => {
   assert.deepEqual(facts(page), { RSSI: "-91 dBm", SNR: "-", "Frequency error": "-", "Received by": "RF2" });
   assert.ok(!newest().includes("SNR") && !newest().includes("Hz") && !newest().includes("null"));
 }
-console.log("Packet page passed");
+{
+  const page = await open("gnss");
+  const sentence = (body) => "$" + body + "*" + [...body].reduce((a, c) => a ^ c.charCodeAt(0), 0).toString(16).padStart(2, "0") + "\r\n";
+  sockets.at(-1).onmessage({ data: sentence("GPGGA,120000,1345.0,N,10030.0,E,1,08,0.9,100.0,M,-27.0,M,,") + sentence("GPGSV,1,1,03,05,10,100,42,07,10,100,30,09,10,100,") });
+  await new Promise((done) => setTimeout(done, 300));
+  assert.equal(facts(page).Altitude, "100.0 m");
+  assert.equal(facts(page)["after Altitude"], "328 ft");
+  assert.ok(page.textContent.includes("Strongest 42 dB-Hz, average 36 dB-Hz"), page.textContent);
+}
+console.log("Packet and GNSS pages passed");
 process.exit(0);

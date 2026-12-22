@@ -100,7 +100,13 @@ export function satellites(r) {
       best.set(name, Math.max(best.get(name) || 0, snr || 0));
     }
   }
-  return { view: [...view.values()].reduce((a, b) => a + b, 0), rows: [...best].sort((a, b) => b[1] - a[1]) };
+  const rows = [...best].sort((a, b) => b[1] - a[1]);
+  // A satellite in view without a signal does not count for the average.
+  const heard = rows.map((row) => row[1]).filter(Boolean);
+  return {
+    view: [...view.values()].reduce((a, b) => a + b, 0), rows, best: heard[0] ?? null,
+    average: heard.length ? Math.round(heard.reduce((a, b) => a + b) / heard.length) : null,
+  };
 }
 
 export const compass = (course) =>

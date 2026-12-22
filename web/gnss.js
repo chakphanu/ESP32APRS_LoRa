@@ -10,12 +10,12 @@ export default function gnss(page) {
   let r = receiver(), changed = true, paused = false, lines = [];
   const off = h("p", { className: "card", hidden: true }, text.gnssOff, " ", h("a", { href: "/#MOD" }, text.mod));
   const status = pill(h("span"), false, text.disconnected), fix = pill(h("span"), false, text.noFix);
-  const position = facts(text.position, [text.latitude, "", text.longitude, "", text.altitude, text.geoid, text.map]);
+  const position = facts(text.position, [text.latitude, "", text.longitude, "", text.altitude, "", text.geoid, text.map]);
   const motion = facts(text.motion, [text.speed, "", text.course]);
   const quality = facts(text.quality, [text.fix, text.satellites, text.inView, "HDOP / VDOP / PDOP", text.error, text.lastFix]);
   const time = facts(text.time, [text.utc, text.date, text.deviceClock]);
   const device = facts(text.usedByDevice, [text.latitude, text.longitude, text.altitude, text.satellites, "HDOP"]);
-  const bars = h("div", { className: "bars" }), kinds = h("div", { className: "state" });
+  const bars = h("div", { className: "bars" }), level = h("p", { className: "dim" }), kinds = h("div", { className: "state" });
   const sentences = facts(text.sentences, [text.checksum, text.talker, text.note]);
   sentences.append(kinds);
   const log = h("pre", { className: "terminal" });
@@ -23,7 +23,7 @@ export default function gnss(page) {
   const clear = h("button", { onclick: () => { r = receiver(); lines = []; changed = true; } }, text.clear);
   page.append(off, h("div", { className: "state" }, status, fix),
     h("div", { className: "grid" }, position, motion, quality, time, device, sentences),
-    card(text.signals, bars), card(text.terminal, h("div", { className: "bar" }, pause, clear), log));
+    card(text.signals, bars, level), card(text.terminal, h("div", { className: "bar" }, pause, clear), log));
 
   function draw(now) {
     const live = hasFix(r, now), when = (value) => (live ? value : null);
@@ -31,7 +31,7 @@ export default function gnss(page) {
     const lat = when(r.lat), lon = when(r.lon), knots = when(r.knots), course = when(r.course);
     const at = lat !== null && lon !== null && [lat.toFixed(5), lon.toFixed(5)];
     position.set(at ? at[0] : null, at ? dms(lat, "N", "S") : "", at ? at[1] : null, at ? dms(lon, "E", "W") : "",
-      show(when(r.alt), 1, "m"), show(when(r.geoid), 1, "m"),
+      show(when(r.alt), 1, "m"), show(when(r.alt) === null ? null : r.alt * 3.28084, 0, "ft") ?? "", show(when(r.geoid), 1, "m"),
       at ? h("a", { target: "_blank", rel: "noreferrer", href: `https://www.openstreetmap.org/?mlat=${at[0]}&mlon=${at[1]}#map=16/${at.join("/")}` }, text.openMap) : null);
     motion.set(knots === null ? null : show(knots * 1.852, 1, "km/h"),
       knots === null ? "" : show(knots, 1, "kn") + " / " + show(knots * 1.150779, 1, "mph"),
@@ -44,10 +44,11 @@ export default function gnss(page) {
     sentences.set(r.good + " / " + r.bad, r.talker, r.note);
     kinds.replaceChildren(...[...r.kinds].sort().map(([kind, count]) => h("span", { className: "pill" }, kind + " " + count)));
     bars.replaceChildren(...sats.rows.slice(0, maxBars).map(([name, snr]) => {
-      const level = h("i");
-      level.style.height = Math.min(100, snr * 2) + "%";
-      return h("div", null, h("small", null, snr || "-"), h("span", { className: snr >= 30 ? "good" : "" }, level), h("small", null, name));
+      const bar = h("i");
+      bar.style.height = Math.min(100, snr * 2) + "%";
+      return h("div", null, h("small", null, snr || "-"), h("span", { className: snr >= 30 ? "good" : "" }, bar), h("small", null, name));
     }));
+    level.textContent = sats.best ? text.strongest + " " + sats.best + " dB-Hz, " + text.average + " " + sats.average + " dB-Hz" : "";
     if (!sats.rows.length) bars.replaceChildren(h("p", { className: "dim" }, text.noSignals));
     if (!paused) {
       log.textContent = lines.join("\n");
