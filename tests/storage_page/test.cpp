@@ -83,6 +83,8 @@ int main()
             assert(logStore().push(LogKind(kind), "h\r\n", 3, row, sizeof(row) - 1, 0) ==
                    LogStore::Result::Stored);
     render(HTTP_GET, nullptr);
+    render(HTTP_GET, "ramclear");
+    assert(logStore().stats().rows[0] == 300);
     render(HTTP_POST, "ramclear");
     assert(logStore().stats().rows[0] == 0);
 #endif

@@ -1644,7 +1644,8 @@ void handle_storage(AsyncWebServerRequest *request)
 // render:
 // #endif
 #ifdef LOG_FILE
-	if (request->hasArg("ramclear"))
+	// Not by GET, so no link or image on another page can do it.
+	if (request->method() == HTTP_POST && request->hasArg("ramclear"))
 		fw::storage::logStore().clear();
 #endif
 	if (request->hasArg("delete")
