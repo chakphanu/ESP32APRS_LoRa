@@ -58,6 +58,21 @@ static int16_t marked(int16_t state, Chip &radio, Module &module, float freq)
     return state;
 }
 
+// The receiver of an SX126x or SX128x stops after each frame, so that the next one
+// cannot land in the buffer before the poll has read this one: RadioLib reads the
+// length of the last frame but always from the start of the buffer. A LoRa header
+// error stops it too and must be told, or the radio stays deaf.
+template <typename Chip>
+static int16_t listenOnce(Chip &radio)
+{
+    if constexpr (isSX128x<Chip>)
+        return radio.startReceive(RADIOLIB_SX128X_RX_TIMEOUT_NONE, RADIOLIB_SX128X_IRQ_RX_DEFAULT,
+                                  RADIOLIB_SX128X_IRQ_RX_DONE | RADIOLIB_SX128X_IRQ_HEADER_ERROR);
+    else
+        return radio.startReceive(RADIOLIB_SX126X_RX_TIMEOUT_NONE, RADIOLIB_SX126X_IRQ_RX_DEFAULT,
+                                  RADIOLIB_SX126X_IRQ_RX_DONE | RADIOLIB_SX126X_IRQ_HEADER_ERR);
+}
+
 // Ends every receiver start: the chip receives, and with its settings. An SX127x
 // reads its mode back itself.
 template <typename Chip>
@@ -581,13 +596,13 @@ int16_t RadioHal<SX1272>::startReceive(uint8_t len, uint8_t mode)
 template<>
 int16_t RadioHal<SX1268>::startReceive(uint8_t len, uint8_t mode)
 {
-    return started<SX1268>(radio->startReceive(len), module);
+    return started<SX1268>(listenOnce(*radio), module);
 }
 
 template<>
 int16_t RadioHal<SX1262>::startReceive(uint8_t len, uint8_t mode)
 {
-    return started<SX1262>(radio->startReceive(len), module);
+    return started<SX1262>(listenOnce(*radio), module);
 }
 
 // template<>
@@ -611,7 +626,7 @@ int16_t RadioHal<SX1262>::startReceive(uint8_t len, uint8_t mode)
 template<>
 int16_t RadioHal<SX1280>::startReceive(uint8_t len, uint8_t mode)
 {
-    return started<SX1280>(radio->startReceive(len), module);
+    return started<SX1280>(listenOnce(*radio), module);
 }
 
 template<>
@@ -623,7 +638,7 @@ int16_t RadioHal<SX1280>::autoLDRO()
 template<>
 int16_t RadioHal<SX1281>::startReceive(uint8_t len, uint8_t mode)
 {
-    return started<SX1281>(radio->startReceive(len), module);
+    return started<SX1281>(listenOnce(*radio), module);
 }
 
 template<>
@@ -635,7 +650,7 @@ int16_t RadioHal<SX1281>::autoLDRO()
 template<>
 int16_t RadioHal<SX1282>::startReceive(uint8_t len, uint8_t mode)
 {
-    return started<SX1282>(radio->startReceive(len), module);
+    return started<SX1282>(listenOnce(*radio), module);
 }
 
 template<>

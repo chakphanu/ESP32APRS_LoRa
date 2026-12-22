@@ -61,6 +61,8 @@ struct Chip
     bool paOn = false;
     uint64_t resetAt = 0;    // The supply fails at this moment.
     uint64_t lostAt = 0, bareAt = 0;
+    uint64_t arrivesAt = 0; // The end of a frame from another station.
+    unsigned resets = 0;
     uint64_t txUs = 20000, doneAt = 0;
     uint64_t onSince = 0, lastAirUs = 0;
     unsigned frames = 0;
@@ -74,6 +76,7 @@ struct Chip
     virtual uint8_t answer(uint8_t value) = 0;
     virtual void execute() = 0;
     virtual bool busy() const { return false; }
+    virtual void arrives() {}
     virtual bool receives() const = 0;
     virtual bool hasFrequency() const = 0; // Of a setup since the last reset.
 
@@ -136,6 +139,10 @@ struct StreamChip : Chip
     uint8_t packetType = 0, commandStatus = 1, ramp = 0;
     uint16_t irq = 0, irqMask = 0, dioMask = 0;
     bool dio2 = false, refusesStandby = false, frequency = false;
+    // The receiver goes to standby after a frame or a header error, except in
+    // continuous mode: then the next frame follows the last one in the buffer.
+    bool continuous = false;
+    uint8_t buffer[256] = {}, writeAt = 0, rxLength = 0, rxStart = 0;
     bool lateFrame = false; // RX_DONE comes with the next packet parameters.
     uint64_t busyUntil = 0;
 
@@ -147,7 +154,8 @@ struct StreamChip : Chip
     uint8_t command() const
     {
         static const std::map<uint8_t, uint8_t> numbers{{0x8D, 0x08}, {0x97, 0x02}, {0x15, 0x12}, {0x03, 0x11},
-                                                        {0x19, 0x1D}, {0x18, 0x0D}, {0x1D, 0x14}, {0x9D, 0x00}};
+                                                        {0x19, 0x1D}, {0x18, 0x0D}, {0x1D, 0x14}, {0x9D, 0x00},
+                                                        {0x17, 0x13}, {0x1B, 0x1E}};
         const auto found = numbers.find(in[0]);
         return sx128x && found != numbers.end() ? found->second : in[0];
     }
@@ -172,6 +180,28 @@ struct StreamChip : Chip
         level[wiring.irq] = 0;
         busyUntil = now + 100;
     }
+    void received(const std::string &text)
+    {
+        if (mode != Rx)
+            return;
+        rxStart = writeAt;
+        rxLength = text.size();
+        for (const char c : text)
+            buffer[writeAt++] = c;
+        endReceive(0x02);
+    }
+    void headerError()
+    {
+        if (mode == Rx)
+            endReceive(0x20);
+    }
+    void endReceive(uint16_t flag)
+    {
+        if (!continuous)
+            enter(Rc);
+        raise(flag);
+    }
+    void arrives() override;
     void raise(uint16_t flags)
     {
         irq |= flags & irqMask;
@@ -204,8 +234,10 @@ struct StreamChip : Chip
             return packetType;
         if (i > 1 && command == 0x12)
             return i == 2 ? irq >> 8 : irq;
-        if (i > 1 && (command == 0x13 || command == 0x17))
-            return 0;
+        if (i > 1 && command == 0x13)
+            return i == 2 ? rxLength : rxStart;
+        if (i > 2 && command == 0x1E)
+            return buffer[(in[1] + i - 3) & 0xFF];
         if (i > 3 && command == 0x1D)
             return registers[((in[1] << 8 | in[2]) + i - 4) & 0xFFFF];
         return statusByte(commandStatus);
@@ -227,7 +259,10 @@ struct StreamChip : Chip
         switch (command())
         {
         case 0x80: return enter(Rc);
-        case 0x82: return enter(Rx);
+        case 0x82:
+            continuous = a[1] == 0xFF && a[2] == 0xFF;
+            return enter(Rx);
+        case 0x8F: writeAt = a[2]; return;
         case 0x84: return enter(Sleep);
         case 0x83:
 #if defined(T_BEAM_S3_1W)
@@ -346,6 +381,9 @@ struct Sx1278 : Chip
     }
 };
 
+static const std::string otherFrames[] = {"\x3C\xFF\x01N1TEST>APRS:>first", "\x3C\xFF\x01N2TEST-9>APRS,WIDE1-1:>a longer second one"};
+void StreamChip::arrives() { received(otherFrames[0]); }
+
 static constexpr int sparePin = 40; // Free on every board of this test.
 static std::vector<Chip *> chips;
 static Chip *selected = nullptr;
@@ -363,7 +401,7 @@ static void advance(uint64_t us)
     {
         uint64_t next = end;
         for (const Chip *chip : chips)
-            for (const uint64_t at : {chip->doneAt, chip->resetAt})
+            for (const uint64_t at : {chip->doneAt, chip->resetAt, chip->arrivesAt})
                 if (at)
                     next = std::min(next, std::max(now, at));
         now = next;
@@ -374,6 +412,11 @@ static void advance(uint64_t us)
                 chip->resetAt = 0;
                 chip->lostAt = now;
                 chip->reset();
+            }
+            if (chip->arrivesAt && now >= chip->arrivesAt)
+            {
+                chip->arrivesAt = 0;
+                chip->arrives();
             }
             if (chip->doneAt && now >= chip->doneAt)
             {
@@ -436,7 +479,10 @@ void digitalWrite(int pin, int value)
             selected = value ? nullptr : chip;
         }
         if (pin == w.reset && !value)
+        {
+            ++chip->resets;
             chip->reset();
+        }
         if ((pin == w.lna || pin == w.txen) && before != value)
         {
             TRACE("pin %d to %d", pin, value);
@@ -448,7 +494,8 @@ void digitalWrite(int pin, int value)
 int xTaskCreatePinnedToCore(void (*)(void *), const char *, unsigned, void *, int, TaskHandle_t *, int) { return -1; }
 void vTaskDelete(TaskHandle_t) {}
 void LED_Status(uint8_t, uint8_t, uint8_t) {}
-void aprs_rf_callback(const AX25FrameView &) {}
+static std::vector<std::vector<uint8_t>> heard;
+void aprs_rf_callback(const AX25FrameView &frame) { heard.emplace_back(frame.data, frame.data + frame.length); }
 void aprs_tx_callback(bool) {}
 void radioNoteTxQueued(bool) {}
 bool radioReadSettings(uint32_t *seen, void (*apply)(const Config_Struct &))
@@ -698,6 +745,89 @@ static void cutInFrame(const Radio &radio)
     recovers(radio);
 }
 
+// What the station of a frame hears of it, or nothing after an error.
+static std::vector<uint8_t> hear(StreamChip &chip, const std::string &text)
+{
+    const size_t before = heard.size();
+    chip.received(text);
+    passes(3);
+    return heard.size() == before + 1 ? heard.back() : std::vector<uint8_t>{};
+}
+
+// A header error ends the receiver of these chips like a frame does. It is no fault
+// of the chip: the driver only starts the receiver again, and at once.
+static void headerError(const Radio &radio)
+{
+    auto *chip = dynamic_cast<StreamChip *>(radio.chip);
+    if (!chip)
+        return;
+    passes(3);
+    const unsigned resets = chip->resets;
+    const size_t before = heard.size();
+    chip->headerError();
+    passes(2);
+    if (!chip->receives())
+        unsafe("deaf after a header error", 0);
+    if (heard.size() != before || hear(*chip, otherFrames[0]).empty())
+        unsafe("a frame is missing after a header error", 0);
+    for (int i = 0; i < 6; i++)
+    {
+        block(1000000);
+        passes(1);
+    }
+    if (chip->resets != resets)
+        unsafe("set up again for a header error", 0);
+}
+
+// Two frames before the poll reads, as on RF2 while RF1 transmits. One may be lost,
+// but none may be a mixture.
+static void twoFrames(const Radio &radio)
+{
+    auto *chip = dynamic_cast<StreamChip *>(radio.chip);
+    if (!chip)
+        return;
+    passes(3);
+    const auto first = hear(*chip, otherFrames[0]), second = hear(*chip, otherFrames[1]);
+    if (first.empty() || second.empty() || first == second)
+        unsafe("a frame was not heard", 0);
+    const size_t before = heard.size();
+    chip->received(otherFrames[0]);
+    chip->received(otherFrames[1]);
+    passes(3);
+    if (heard.size() == before)
+        unsafe("both frames were lost", 0);
+    for (size_t i = before; i < heard.size(); i++)
+        if (heard[i] != first && heard[i] != second)
+            unsafe("a mixture of two frames", 0);
+}
+
+// A frame ends while the poll asks the chip whether it receives, for the check of
+// every 5 s and before a transmit. That is no fault, and the frame is not lost.
+static uint64_t arrivesAfterUs = 0;
+static void arrivesInCheck(const Radio &radio)
+{
+    if (!dynamic_cast<StreamChip *>(radio.chip))
+        return;
+    passes(3);
+    for (const bool sends : {false, true})
+    {
+        const unsigned resets = radio.chip->resets, frames = radio.chip->frames;
+        const size_t before = heard.size();
+        block(5000000);
+        radio.chip->arrivesAt = now + arrivesAfterUs;
+        if (sends)
+            frame(radio);
+        passes(3);
+        if (radio.chip->resets != resets)
+            unsafe("set up again for a frame", 0);
+        // One that ends after the receiver was turned off for the transmit is lost.
+        if (heard.size() != before + 1 && !sends)
+            unsafe("the frame was lost", 0);
+        if (radio.chip->frames != frames + sends)
+            unsafe("the own frame was not sent", 0);
+    }
+}
+
 using Case = void (*)(const Radio &);
 
 // Runs one case in a process of its own, since the driver keeps its state in statics.
@@ -772,6 +902,10 @@ int main(int argc, char **argv)
             check("supply cut", supplyCut, Fault::None, 0);
             for (cutAfterUs = 100; cutAfterUs < 60000; cutAfterUs += 97)
                 check("cut in a frame", cutInFrame, Fault::None, 0);
+            check("header error", headerError, Fault::None, 0);
+            check("two frames", twoFrames, Fault::None, 0);
+            for (arrivesAfterUs = 1; arrivesAfterUs < 12000; arrivesAfterUs += 13)
+                check("frame in a check", arrivesInCheck, Fault::None, 0);
             check("deaf while sending", deafWhileSending, Fault::None, 0);
             const uint64_t count = check("session", session, Fault::None, 0);
             for (const Fault kind : {Fault::BadStatus, Fault::NoAnswer, Fault::Ignored, Fault::SlowBusy, Fault::WrongData})

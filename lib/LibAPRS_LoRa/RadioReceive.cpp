@@ -177,6 +177,9 @@ bool receiverRuns(const RadioPort &port)
         port.link.checked(millis());
         return true;
     }
+    // A frame that ended while the chip was asked stops its receiver.
+    if (!port.rx.listening())
+        return true;
     port.rx.disable();
     port.link.fail(millis(), code);
     return false;
