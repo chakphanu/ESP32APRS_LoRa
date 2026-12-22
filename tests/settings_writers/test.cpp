@@ -237,7 +237,6 @@ static struct : Stream
 static time_t getGpsTime() { return 0; }
 static void setTime(time_t) { assert(false); }
 [[maybe_unused]] static int year() { return 2026; }
-constexpr int SECS_PER_HOUR = 3600;
 static unsigned long micros() { return 0; }
 static unsigned long currentMillis = 0;
 unsigned long millis()
