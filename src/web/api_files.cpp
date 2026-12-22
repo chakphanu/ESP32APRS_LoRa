@@ -1,5 +1,6 @@
 #include "api_files.h"
 #include "config_files.h"
+#include "file_name.h"
 #include "job.h"
 #include "json_body.h"
 #include "json_list.h"
@@ -117,7 +118,10 @@ FileResult removeFile(const char *name, bool card)
 {
 #ifdef SDCARD
     if (card)
-        return *name && sdCardMounted && SD.remove(*name == '/' ? String(name) : "/" + String(name)) ? FileResult::Ok : FileResult::Failed;
+    {
+        const String file = storagePath(name);
+        return file.length() && sdCardMounted && SD.remove(file) ? FileResult::Ok : FileResult::Failed;
+    }
 #endif
     return card ? FileResult::Failed : removeStorageFile(name);
 }
@@ -175,12 +179,12 @@ void handleFiles(AsyncWebServerRequest *request)
 
 void sendFile(AsyncWebServerRequest *request, fs::FS &files)
 {
-    const String name = request->arg("FILE");
-    if (!name.length())
+    const String file = storagePath(request->arg("FILE"));
+    if (!file.length())
         return request->send(404, "text/plain", "File not found");
     // Always as a download, so a file never runs as a page of this device. The
     // library answers 404 for a missing one.
-    request->send(files, name[0] == '/' ? name : "/" + name, "application/octet-stream", true);
+    request->send(files, file, "application/octet-stream", true);
 }
 
 void handleDownload(AsyncWebServerRequest *request)

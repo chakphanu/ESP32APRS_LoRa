@@ -147,7 +147,8 @@ static void testDownload()
         assert(has(file, "attachment; filename=\"a b.x\""));
     }
     assert(has(talk("GET /download?FILE=page.htm"), "Content-Type: application/octet-stream\r\n"));
-    for (const char *name : {"", "?FILE=", "?FILE=none"})
+    LITTLEFS.files["/./a b.x"] = LITTLEFS.files["//a b.x"] = {"found"};
+    for (const char *name : {"", "?FILE=", "?FILE=none", "?FILE=./a%20b.x", "?FILE=//a%20b.x"})
         assert(talk(std::string("GET /download") + name).substr(9, 3) == "404");
 }
 
@@ -211,7 +212,10 @@ static void testCard()
            "200 {\"type\":\"SDHC/SDXC\",\"total\":32000000000,\"files\":[{\"name\":\"x.csv\",\"time\":9,\"size\":1},{\"name\":\"y.csv\",\"time\":9,\"size\":2}]}");
     const std::string file = talk("GET /download?FILE=x.csv&card=1");
     assert(file.substr(file.size() - 5) == "\r\n\r\n1");
-    assert(post("{\"delete\":\"\",\"card\":true}").substr(0, 3) == "503");
+    SD.files["/./x.csv"] = {"1", 9};
+    for (const char *name : {"", "./x.csv", "a/../x.csv"})
+        assert(post(std::string("{\"delete\":\"") + name + "\",\"card\":true}").substr(0, 3) == "503" && SD.files.size() == 3);
+    SD.files.erase("/./x.csv");
     assert(post("{\"delete\":\"x.csv\",\"card\":true}") == "200 {}" && SD.files.size() == 1 && LITTLEFS.files.size() == 1);
     // Pulled out while the list is on its way: the answer still ends well.
     for (int i = 0; i < 60; ++i)

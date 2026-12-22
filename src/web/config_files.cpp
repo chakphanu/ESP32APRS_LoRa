@@ -2,6 +2,7 @@
 #include "config.h"
 #include "config_paths.h"
 #include "config_persistence.h"
+#include "file_name.h"
 #include "login.h"
 #include "messaging/owner_acts.h"
 #include <ESPAsyncWebServer.h>
@@ -40,27 +41,13 @@ struct UploadState
 static_assert(std::is_trivially_destructible<UploadState>::value,
               "The request frees its temporary object without calling a destructor");
 
-bool validFileName(const String &name)
+const char *configPath(const String &file)
 {
-    const char *filename = name.c_str();
-    return filename && filename[0] != '\0';
-}
-
-const char *configPath(const String &name)
-{
-    const char *filename = name.c_str();
-    while (*filename == '/')
-        ++filename;
     for (const char *path : {config_paths::primaryFile, config_paths::backupFile,
                              config_paths::saveStageFile, uploadStageFile})
-        if (std::strcmp(filename, path + 1) == 0)
+        if (file == path)
             return path;
     return nullptr;
-}
-
-String storagePath(const String &name)
-{
-    return name[0] == '/' ? name : "/" + name;
 }
 
 // A request has this state only after its login was accepted.
@@ -139,13 +126,14 @@ void publishUpload(AsyncWebServerRequest *request, UploadState &state)
 
 FileResult removeStorageFile(const String &name)
 {
-    if (!validFileName(name))
+    const String file = storagePath(name);
+    if (!file.length())
         return FileResult::Failed;
     if (formatting)
         return FileResult::Busy;
-    const char *path = configPath(name);
+    const char *path = configPath(file);
     if (!path)
-        return LITTLEFS.remove(storagePath(name)) ? FileResult::Ok : FileResult::Failed;
+        return LITTLEFS.remove(file) ? FileResult::Ok : FileResult::Failed;
     if (configUploadOwner)
         return FileResult::Busy;
     const signed_at::OwnerActs owner;
@@ -216,7 +204,8 @@ void handleUpload(AsyncWebServerRequest *request, const String &filename,
     if (state->status == UploadStatus::Busy || state->status == UploadStatus::OnTrial || state->status == UploadStatus::Failed ||
         state->status == UploadStatus::Reserved)
         return;
-    if (!validFileName(filename))
+    const String file = storagePath(filename);
+    if (!file.length())
         return failUpload(request, *state, UploadStatus::Failed);
 
     if (index == 0)
@@ -225,7 +214,7 @@ void handleUpload(AsyncWebServerRequest *request, const String &filename,
             return failUpload(request, *state, UploadStatus::Busy);
         if (state->status != UploadStatus::Idle && state->status != UploadStatus::Done)
             return failUpload(request, *state, UploadStatus::Failed);
-        state->target = configPath(filename);
+        state->target = configPath(file);
         if (state->target == config_paths::saveStageFile || state->target == uploadStageFile)
             return failUpload(request, *state, UploadStatus::Reserved);
 
@@ -237,7 +226,7 @@ void handleUpload(AsyncWebServerRequest *request, const String &filename,
             request->_tempFile = LITTLEFS.open(uploadStageFile, FILE_WRITE);
         }
         else
-            request->_tempFile = LITTLEFS.open(storagePath(filename), FILE_WRITE);
+            request->_tempFile = LITTLEFS.open(file, FILE_WRITE);
         if (!request->_tempFile)
             return failUpload(request, *state, UploadStatus::Failed);
         state->open = true;
@@ -255,7 +244,7 @@ void handleUpload(AsyncWebServerRequest *request, const String &filename,
     {
         failUpload(request, *state, UploadStatus::Failed);
         if (!state->target)
-            LITTLEFS.remove(storagePath(filename));
+            LITTLEFS.remove(file);
         return;
     }
     state->size += len;

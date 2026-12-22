@@ -449,8 +449,10 @@ static void ordinaryFailure()
 
 static void invalidFileNames()
 {
-    for (const String &name : {String(nullptr), String("")})
+    // The file system would find default.cfg by some of them, past its protection.
+    for (const char *text : {(const char *)nullptr, "", "./default.cfg", "/./default.cfg", "x/../default.cfg", "//default.cfg", ".//default.cfg", "..", ".", "/", "a/", "a/..", "../a"})
     {
+        const String name(text);
         reset();
         LITTLEFS.onOpen = [] { assert(false && "Invalid name reached file open"); };
         LITTLEFS.onRemove = [] { assert(false && "Invalid name reached file remove"); };
