@@ -59,7 +59,7 @@ bool fw::wx::captureLive(Live &out)
 static fw::data::ReadStatus sensorStatus = fw::data::ReadStatus::Ok;
 static fw::sensor::SensorSnapshot readings{};
 uint32_t fw::sensor::requestedInputsVersion() { return 1; }
-fw::data::ReadStatus fw::sensor::copySamples(SampleSnapshot &, uint32_t) { return sensorStatus; }
+fw::data::ReadStatus fw::sensor::copyCurrent(SampleSnapshot &, uint32_t) { return sensorStatus; }
 fw::data::ReadStatus fw::sensor::copyLatest(SensorSnapshot &out, uint32_t)
 {
     assert(!held);

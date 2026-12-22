@@ -172,11 +172,6 @@ fw::data::ReadStatus copyLatest(SensorSnapshot &out, uint32_t expectedInputsVers
     return copyPublished(out, expectedInputsVersion, Rows::Visible);
 }
 
-fw::data::ReadStatus copySamples(SampleSnapshot &out, uint32_t expectedInputsVersion)
-{
-    return copyPublished(out, expectedInputsVersion, Rows::Visible);
-}
-
 fw::data::ReadStatus copyCurrent(SensorSnapshot &out, uint32_t expectedInputsVersion)
 {
     return copyPublished(out, expectedInputsVersion, Rows::Current);

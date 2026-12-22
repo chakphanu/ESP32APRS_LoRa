@@ -1632,7 +1632,7 @@ bool snapshotPhysical()
         return false;
 
     fw::sensor::SampleSnapshot compact{};
-    if (fw::sensor::copySamples(compact, captureVersion()) != SnapshotStatus::Ok ||
+    if (fw::sensor::copyCurrent(compact, captureVersion()) != SnapshotStatus::Ok ||
         compact.publishedMs != current.publishedMs || compact.revision != current.revision ||
         compact.value.visible != current.value.visible || !compact.value.valid(0) ||
         compact.value.sample[0] != 9 || compact.value.valid(SENSOR_NUMBER))
@@ -1644,7 +1644,7 @@ bool snapshotPhysical()
     }
     if (!loadInputs() || copyCurrent(current) != SnapshotStatus::Ok ||
         current.value.rows[0].sourceEpoch != second ||
-        fw::sensor::copySamples(compact, previousVersion) != SnapshotStatus::ConfigChanged ||
+        fw::sensor::copyCurrent(compact, previousVersion) != SnapshotStatus::ConfigChanged ||
         compact.value.sample[0] != 9 || compact.value.inputsVersion != previousVersion)
         return false;
     {
@@ -1656,8 +1656,8 @@ bool snapshotPhysical()
            current.value.rows[0].sourceEpoch != second;
 }
 
-// The copy for reports hides a row whose sample is overdue. It is back with the
-// next sample, and the copy for the screen never lost it.
+// The copy for reports and the screen hides a row whose sample is overdue. It is back
+// with the next sample, and the copy for the web page never lost it.
 bool snapshotCurrent()
 {
     using fw::sensor::SampleSnapshot;
@@ -1665,15 +1665,14 @@ bool snapshotCurrent()
     setupRow(1, PORT_ADC, 5, 600);
     initialize(false);
     SensorSnapshot sent{}, shown{};
-    SampleSnapshot numbers{}, screen{};
+    SampleSnapshot numbers{};
     const auto visible = [&](uint16_t rows) {
         const auto version = captureVersion();
         return fw::sensor::copyCurrent(sent, version) == SnapshotStatus::Ok &&
                fw::sensor::copyCurrent(numbers, version) == SnapshotStatus::Ok &&
                copyLatest(shown, version) == SnapshotStatus::Ok &&
-               fw::sensor::copySamples(screen, version) == SnapshotStatus::Ok &&
                sent.value.visible == rows && numbers.value.visible == rows &&
-               shown.value.visible == 3 && screen.value.visible == 3 &&
+               shown.value.visible == 3 &&
                sent.value.rows[0].sample == shown.value.rows[0].sample;
     };
     if (!sampleRow(0) || !sampleRow(1))

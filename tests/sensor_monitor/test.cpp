@@ -25,6 +25,7 @@ int copies = 0;
 int readAttempts = 0;
 uint32_t requestedVersion = 5;
 fw::sensor::SampleSnapshot published{};
+uint16_t overdueRows = 0;
 ReadStatus status = ReadStatus::Ok;
 std::string trace;
 int cursorX = 0;
@@ -62,6 +63,7 @@ void reset()
     mutation = Mutation::None;
     mutated = false;
     published = {};
+    overdueRows = 0;
     published.value.inputsVersion = requestedVersion;
     published.value.visible = 0xffff & ~(1u << 3);
     published.revision = 1;
@@ -313,9 +315,12 @@ ReadStatus copyPublished(uint32_t version, Copy copy)
     return ReadStatus::Ok;
 }
 
-ReadStatus copySamples(SampleSnapshot &out, uint32_t version)
+ReadStatus copyCurrent(SampleSnapshot &out, uint32_t version)
 {
-    return copyPublished(version, [&] { out = published; });
+    return copyPublished(version, [&] {
+        out = published;
+        out.value.visible &= ~overdueRows;
+    });
 }
 
 ReadStatus copyLatest(SensorSnapshot &out, uint32_t version)
@@ -366,6 +371,16 @@ int main()
 {
     checkRender(renderDisplay, false, expectedDisplay);
     checkRender(renderWeb, true, expectedWeb());
+
+    // An overdue reading is a missing one on the screen. The web page shows it and its age.
+    reset();
+    overdueRows = 1;
+    const std::string screen = renderDisplay();
+    assert(count(screen, "[--]") == 2 && screen.find("10.25u0") == std::string::npos);
+    assert(renderWeb() == expectedWeb());
+    overdueRows = 0;
+    trace.clear();
+    assert(renderDisplay() == expectedDisplay);
 
     reset();
     fw::sensor::Monitor monitor;

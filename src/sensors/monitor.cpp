@@ -68,7 +68,7 @@ void captureMonitor(Monitor &out)
     uint32_t version;
     out.labelsAvailable = captureLabels(out.labels, version);
     out.readingsAvailable = out.labelsAvailable &&
-                            copySamples(out.snapshot, version) == fw::data::ReadStatus::Ok;
+                            copyCurrent(out.snapshot, version) == fw::data::ReadStatus::Ok;
 }
 
 void captureMonitor(DetailedMonitor &out)

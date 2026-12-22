@@ -4,8 +4,8 @@
 
 namespace fw::sensor {
 
-// A private view for one render. Labels are terminated even if settings contain
-// a full-width field without a terminator.
+// A private view for one render on the screen, without overdue readings. Labels are
+// terminated even if settings contain a full-width field without a terminator.
 struct MonitorLabel {
     char parm[16];
     char unit[11];
@@ -22,7 +22,7 @@ struct Monitor {
     bool sampleValid(unsigned row) const;
 };
 
-// The same view with averages and times. It is larger, for the Web API.
+// The same view with averages, times and overdue readings. It is larger, for the Web API.
 struct DetailedMonitor {
     MonitorLabel labels[SENSOR_NUMBER];
     SensorSnapshot snapshot;

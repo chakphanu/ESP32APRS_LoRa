@@ -38,8 +38,9 @@ Please check:
 ### Old sensor readings are left out
 
 A reading that is older than its interval plus 30 seconds is no longer sent in APRS weather,
-position telemetry and MQTT, and its cell in the logs is empty. The screen and the
-sensor page still show it. It comes back by itself with the next good reading.
+position telemetry and MQTT, and its cell in the logs is empty. The screen of the
+device shows `--`, and the sensor page still shows the reading and marks it as old. It comes
+back by itself with the next good reading.
 
 ### Position telemetry is rounded
 

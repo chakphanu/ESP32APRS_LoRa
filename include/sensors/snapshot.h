@@ -70,10 +70,8 @@ uint32_t requestedInputsVersion();
 // Call after releasing the settings guard. Never returns a borrowed pointer.
 fw::data::ReadStatus copyLatest(SensorSnapshot &out, uint32_t expectedInputsVersion);
 
-fw::data::ReadStatus copySamples(SampleSnapshot &out, uint32_t expectedInputsVersion);
-
-// The same for everything that the device sends or logs: a row whose sample is
-// overdue is not visible in the copy.
+// The same for the screen and everything that the device sends or logs: a row whose
+// sample is overdue is not visible in the copy.
 fw::data::ReadStatus copyCurrent(SensorSnapshot &out, uint32_t expectedInputsVersion);
 fw::data::ReadStatus copyCurrent(SampleSnapshot &out, uint32_t expectedInputsVersion);
 

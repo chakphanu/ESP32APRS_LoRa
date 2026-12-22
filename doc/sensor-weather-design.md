@@ -79,7 +79,7 @@ revision เดียวกันแปลว่าเป็นภาพที�
 |---|---|---|
 | `Latest<T>` | `include/rtos/latest.h` | static FreeRTOS mutex หนึ่งตัวต่อเจ้าของ ช่องเดียว ผู้อ่านเลือกเวลารอได้ |
 | `ReadStatus { Ok, Empty, Busy, ConfigChanged }`, `Snapshot<T>` | `include/core/snapshot.h` | ค่าพร้อม revision และ `publishedMs` |
-| `copyLatest`, `copySamples`, `requestedInputsVersion` | `include/sensors/snapshot.h` | สำเนาทั้งชุดหรือแบบย่อ ตรวจ `inputsVersion` ใช้กับจอและหน้าเว็บ |
+| `copyLatest`, `requestedInputsVersion` | `include/sensors/snapshot.h` | สำเนาทั้งชุด ตรวจ `inputsVersion` ใช้กับหน้าเว็บ |
 | `copyCurrent` | `include/sensors/snapshot.h` | สำเนาเดียวกันโดยไม่มีแถวที่เกินกำหนด ใช้กับทุกอย่างที่ส่งออกหรือลง log |
 | `capturePosition`, `captureFixQuality`, `kPositionReadWaitTicks = 2` | `include/position/gnss.h` | รอไม่เกินสอง tick แล้วคืน Busy |
 | `LocationCursor` | `include/position/data.h` | ผู้อ่านถือ `locationSeq` ที่เห็นล่าสุดเอง |
@@ -121,7 +121,7 @@ revision เดียวกันแปลว่าเป็นภาพที�
 | GNSS `Busy`, `Empty` หรือไม่มี fix | ไม่ส่ง APRS ไม่บันทึก ไม่เลื่อนประวัติ ลองใหม่ใน 10 s ไม่ใช้พิกัดเก่า |
 | แถว SAT/HDOP เมื่อ `captureFixQuality` คืน `Empty` | แถวเป็น invalid และล้าง sample, average กับหน้าต่างเฉลี่ย ลองใหม่ใน 30 s ค่าแรกหลังกลับมาเริ่ม average ใหม่ |
 | แถว SAT/HDOP เมื่อ `Busy` หรือ sensor อื่นอ่านไม่สำเร็จ | คงค่าเดิมไว้และลองใหม่ใน 30 s |
-| ค่าอายุเกินคาบอ่านบวก 30 s (`sampleOverdue`) | จอและหน้าเว็บยังแสดง หน้าเว็บบอกว่าเก่า ส่วน APRS, position telemetry, MQTT และ log ถือว่าแถวไม่ valid ถ้าไม่เหลือค่าเลย รายงานออกเหมือนไม่มี sensor ที่ valid ค่าใหม่ทำให้แถวกลับมาเอง คาบที่ใช้คือคาบตอนอ่านค่านั้น ถ้าขาดช่วงนานกว่าหน้าต่างเฉลี่ย ค่าก่อนหน้าไม่ร่วมใน average ส่วนฝนคงยอดสะสมไว้ |
+| ค่าอายุเกินคาบอ่านบวก 30 s (`sampleOverdue`) | หน้าเว็บยังแสดงและบอกว่าเก่า จอแสดง `--` ส่วน APRS, position telemetry, MQTT และ log ถือว่าแถวไม่ valid ถ้าไม่เหลือค่าเลย รายงานออกเหมือนไม่มี sensor ที่ valid ค่าใหม่ทำให้แถวกลับมาเอง คาบที่ใช้คือคาบตอนอ่านค่านั้น ถ้าขาดช่วงนานกว่าหน้าต่างเฉลี่ย ค่าก่อนหน้าไม่ร่วมใน average ส่วนฝนคงยอดสะสมไว้ |
 | จองประวัติฝนไม่ได้ | ไม่นับฝนรอบนั้น แล้วลองจองใหม่ |
 
 การอ่านที่ถูกปฏิเสธไม่แตะ frame เดิม ทุกครั้งที่ลองใหม่เป็นรอบใหม่ที่จับ plan และ snapshot ใหม่
