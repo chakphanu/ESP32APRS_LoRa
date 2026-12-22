@@ -130,12 +130,11 @@ N0CALL-7>APRS:!0000.00N/00000.00E-null
 rendered 5855ce79
   20,13 bold 1 "N0CALL-7"
 N0CALL-7>APRS:$GPRMC,063909,A,3349.4302,N,11700.3721,W,43.022,89.3,291099,13.6,E*52
-rendered eb170a6f
+rendered a924cf23
   20,13 bold 1 "N0CALL-7"
   50,18 small 1 "LAT:"
   80,18 small 1 "33.82384"
-  50,27 small 1 "LON:"
-  68,27 small 1 "-117.00620" OVERLAPS
+  50,27 small 1 "LON-117.00620"
   51,36 small 1 "SPD 79.7kPh"
   51,45 small 1 "CSD 89(E)"
   4,57 small 1 "4039Km"
@@ -153,11 +152,10 @@ rendered e1030406
   51,54 small 1 "ALT 30480.0M"
   4,57 small 1 "0.1Km"
 WWWWWW-15>APRS:!4903.50S/17201.75W>360/999/A=199999 wide
-rendered 0c17b014
+rendered e537ee08
   20,13 bold 1 "WWWWWW-15" CUT
   50,18 small 1 "LAT:-49.05833"
-  50,27 small 1 "LON:"
-  68,27 small 1 "-172.02916" OVERLAPS
+  50,27 small 1 "LON-172.02916"
   51,36 small 1 "SPD 1850.1kPh"
   51,45 small 1 "CSD 360(N)"
   51,54 small 1 "ALT 60959.7M"

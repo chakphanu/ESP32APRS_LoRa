@@ -16,6 +16,7 @@ namespace {
 
 constexpr const PopupLayout &layout = popupLayout;
 constexpr bool smallPanel = SCREEN_HEIGHT < 64;
+constexpr int charWidth = 6; // Of the small font, with the gap to the next.
 
 // Only the display loop uses these. The view borrows text from the packet.
 pbuf_t packet{};
@@ -192,9 +193,10 @@ void drawRow(const PopupRow &row, int y, bool beside)
     case PopupItem::Place:
     case PopupItem::Distance:
     {
-        printAt({layout.place, int16_t(y)}, row.label);
-        const int width = layout.placeValueEndsThere ? 6 * strlen(row.text) : 0;
-        return printAt({int16_t(layout.placeValue - width), int16_t(y)}, row.text);
+        // A long value takes the space of the end of its label.
+        const int value = layout.placeValue - (layout.placeValueEndsThere ? charWidth * strlen(row.text) : 0);
+        printAt({layout.place, int16_t(y)}, std::string_view(row.label).substr(0, (value - layout.place) / charWidth));
+        return printAt({int16_t(value), int16_t(y)}, row.text);
     }
     case PopupItem::Detail:
         display.setTextColor(WHITE);
