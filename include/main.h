@@ -252,11 +252,13 @@ typedef struct dataTLM_struct
 //
 // Two sets are used because the Xtensa windowed register ABI spills much more
 // than RISC-V:  task size used-Xtensa used-RISC-V
-//   taskAPRS     6656/5632   4936      2812
+//   taskAPRS     6656/6144   4936      2812
 //     (APRS messages can request a save. The loop owns file operations.)
 //     Xtensa peak measured on T-Beam S3 1W at 2310bef with WX and tracker
 //     logging on: a tracker beacon whose LittleFS log append took 72 ms. See
 //     doc/benchmarks/phase5-snapshot-publication.md.
+//     The RISC-V value is older than the message lines on the stack. Static
+//     frame sums put a message retry at 4,320 to 4,672 bytes there.
 //   taskNetwork  6144/5632   4512      4424
 //   taskSensor   3584/3072   2260      1976
 //   taskAPRSPoll 3584/3328   2568      2248
@@ -278,7 +280,7 @@ typedef struct dataTLM_struct
 #define STACK_TASK_APRSPOLL 3584
 #define STACK_TASK_GPS 4096    // NMEA/JSON building pulls in newlib dtoa
 #else
-#define STACK_TASK_APRS 5632
+#define STACK_TASK_APRS 6144
 #define STACK_TASK_NETWORK 5632
 #define STACK_TASK_SENSOR 3072
 #define STACK_TASK_APRSPOLL 3328
