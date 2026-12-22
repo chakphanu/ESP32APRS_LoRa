@@ -1113,6 +1113,95 @@ static void disableDuringCadWait()
     assert(sentOn(1) && radios[0].tx == expected);
 }
 
+// Disabling a radio, for example by AT+RF_EN=0, puts its chip to sleep in the
+// next pass and only once. Enabling it sets it up again.
+static void disableSleeps()
+{
+    for (int channel = 1; channel <= radioCount; channel++)
+        for (const bool fifo : {false, true})
+        {
+            auto &radio = radios[channel - 1];
+            configure(fifo ? RF_MODE_G3RUH : RF_MODE_LoRa, RF_SX1278, fifo, true);
+            init();
+            const auto setEnabled = [&](bool on) {
+#ifdef RF2
+                if (channel == 2)
+                    config.rf1.en = on;
+                else
+#endif
+                    config.rf.en = on;
+            };
+            const unsigned sleeps = radio.sleeps, begins = radio.begins;
+            const unsigned other = radios[2 - channel].sleeps;
+            inject(channel, fifo ? fixtureG3ruh(secondPacket) : prefixPacket(secondPacket), fifo);
+            const int before = rxCallbacks;
+            setEnabled(false);
+            poll("disabled");
+            assert(radio.sleeps == sleeps + 1 && rxCallbacks == before);
+            for (int pass = 0; pass < 10; pass++)
+                failurePass("still disabled");
+            assert(radio.sleeps == sleeps + 1 && radio.begins == begins);
+            assert(radios[2 - channel].sleeps == other);
+            setEnabled(true);
+            poll("enabled again");
+            assert(radio.begins == begins + 1);
+            radio.fifoOffset = 0;
+            inject(channel, fifo ? fixtureG3ruh(secondPacket) : prefixPacket(secondPacket), fifo);
+            poll("receives again");
+            assert(rxCallbacks == before + 1);
+        }
+    assert(errorLogs == 0);
+}
+
+// A failed radio is put to sleep too, and not tried again.
+static void disableEndsRetries()
+{
+    failuresExpected = true;
+    for (int channel = 1; channel <= radioCount; channel++)
+    {
+        auto &radio = radios[channel - 1];
+        configureLora(false);
+        init();
+        radio.beginResult = -2;
+        assert(!initChannel(channel));
+        const unsigned begins = radio.begins;
+        enable(false);
+        poll("disabled");
+        tick(30000);
+        poll("no retry");
+        assert(radio.begins == begins);
+        radio.beginResult = 0;
+    }
+}
+
+#ifdef RF2
+// RF2 is asleep only after the frame on air has ended, by TX done or by time.
+static void rf2DisableOnAir()
+{
+    for (const bool done : {true, false})
+    {
+        configureLora(false);
+        init();
+        sendFresh(2, shortPacket);
+        poll("start");
+        assert(sentOn(2));
+        const unsigned sleeps = radios[1].sleeps;
+        config.rf1.en = false;
+        for (int pass = 0; pass < 10; pass++)
+            failurePass("on air");
+        assert(radios[1].sleeps == sleeps && APRS_rf2TxBusy());
+        if (done)
+            fire(2, false);
+        else
+            tick(30001);
+        poll("the frame ends");
+        assert(radios[1].sleeps == sleeps + 1 && !APRS_rf2TxBusy());
+        poll("asleep");
+        assert(radios[1].sleeps == sleeps + 1);
+    }
+}
+#endif
+
 static void cadIsLoraOnly()
 {
     configureLora(true);
@@ -1255,6 +1344,8 @@ static const std::map<std::string, void (*)()> cases{
     {"failure-logs", failureLogs},
     {"enable-creates-radio", enableCreatesRadio},
     {"disable-during-cad-wait", disableDuringCadWait},
+    {"disable-sleeps", disableSleeps},
+    {"disable-ends-retries", disableEndsRetries},
     {"cad-is-lora-only", cadIsLoraOnly},
     {"tx-state-during-callback", txStateDuringCallback},
     {"send-after-sleep", sendAfterSleep},
@@ -1262,6 +1353,7 @@ static const std::map<std::string, void (*)()> cases{
 #ifdef RF2
     {"rf2-missed-dequeue", rf2MissedDequeue},
     {"rf2-receive-after-tx", rf2ReceiveAfterTx},
+    {"rf2-disable-on-air", rf2DisableOnAir},
     {"rf2-stale-tx-done", rf2StaleTxDone},
 #endif
 };

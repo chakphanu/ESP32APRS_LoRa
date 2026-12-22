@@ -28,7 +28,7 @@ struct FakeRadio {
     size_t fifoChunk=19;
     Action onFifoRead=nullptr;
     bool edgeDuringRead=false;
-    unsigned fifoAdds=0,receives=0,scans=0,begins=0;
+    unsigned fifoAdds=0,receives=0,scans=0,begins=0,sleeps=0;
     bool absent=false,busy=false; // How the chip answers a probe.
     // The chip on the board, 0 for whatever begin() expects. An SX1272 or SX1273
     // is in reset while the pin is high, every other chip while it is low.
@@ -78,7 +78,7 @@ struct Chip {
     ~Chip(){printf("RF%d destroy\n",channel());}
     FakeRadio &f(){return byCs(mod->cs);}
     int channel() const{return mod->cs==15 ? 1 : 2;}
-    int sleep(){printf("RF%d sleep\n",channel());return 0;}
+    int sleep(){++f().sleeps;printf("RF%d sleep\n",channel());return 0;}
     size_t getPacketLength(bool update){size_t n=f().rx.size();printf("RF%d length %d %zu\n",channel(),update,n);if(!f().rxNext.empty())f().rx=f().rxNext;return n;}
     // RadioLib copies the smaller of the requested and the current length.
     int readData(uint8_t *p,size_t n){if(f().rxNext.empty())assert(n==f().rx.size());f().rxNext.clear();n=std::min(n,f().rx.size());std::copy_n(f().rx.begin(),n,p);emitBytes(channel(),"read",p,n);printf("RF%d read result %d\n",channel(),f().readResult);return f().readResult;}

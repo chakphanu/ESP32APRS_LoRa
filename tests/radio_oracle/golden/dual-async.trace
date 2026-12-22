@@ -117,6 +117,8 @@ RF2 boost 0
 SEND RF2 47
 queued busy 1
 POLL drop pending on disable at 31001
-POLL result 0 txState 0 rxCb 1 txCb 1 counts 6 2 rf2Busy 0
+RF2 sleep
+detach 22
 RF2 destroy
+POLL result 0 txState 0 rxCb 1 txCb 1 counts 6 2 rf2Busy 0
 RF1 destroy

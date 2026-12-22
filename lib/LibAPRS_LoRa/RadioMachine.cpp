@@ -23,6 +23,12 @@ Step RadioMachine::next(const LinkFacts &facts, uint32_t nowMs)
     if (state() == LinkState::Transmitting)
         return asyncTxProgress(facts.txDone, nowMs, machine_.snapshot().sinceMs) == TxProgress::Sending
                    ? Step::None : Step::FinishTx;
+    // The setup of a disabled radio puts its chip to sleep and removes the driver.
+    if (!facts.enabled && facts.present)
+    {
+        gate_.reset();
+        return Step::Init;
+    }
     const bool failed = state() == LinkState::Failed;
     if (!facts.enabled || (failed && !deadlinePassed(nowMs, setupDue_)))
     {

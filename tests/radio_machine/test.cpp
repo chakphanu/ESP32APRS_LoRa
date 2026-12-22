@@ -123,8 +123,9 @@ static void checkStepOrder()
     assert(link.next(disabled(missing(idle())), 0) == Step::None);
 
     link.arm(0, window);
-    assert(link.next(disabled(ready(true)), 1) == Step::DropFrame);
-    assert(link.next(disabled(ready()), 1) == Step::None);
+    // The setup of a disabled radio puts its chip to sleep and removes the driver.
+    assert(link.next(disabled(ready(true)), 1) == Step::Init);
+    assert(link.next(disabled(ready()), 1) == Step::Init);
     assert(link.next(ready(true), 1) == Step::Receive);
     assert(link.next(ready(), 1) == Step::Receive);
     assert(link.next(queued(), 1) == Step::Transmit);
@@ -235,7 +236,8 @@ static void checkFailed()
         // The setup comes first; it may still send the frame.
         assert(link.next(queued(), start + initRetryMs) == Step::Init);
         assert(link.next(idle(), start + initRetryMs) == Step::Init);
-        assert(link.next(disabled(queued()), start + initRetryMs) == Step::DropFrame);
+        assert(link.next(disabled(queued()), start) == Step::Init);
+        assert(link.next(disabled(missing(queued())), start + initRetryMs) == Step::DropFrame);
         assert(link.close(start) && link.arm(start, window));
         assert(link.next(idle(), start + initRetryMs) == Step::None);
 
