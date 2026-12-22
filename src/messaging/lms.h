@@ -10,6 +10,8 @@ constexpr size_t hashSize = 24;
 constexpr size_t chains = 26; // 24 for the message hash, 2 for its checksum.
 constexpr unsigned maxHeight = 10;
 constexpr size_t publicKeySize = 48;
+constexpr size_t keyIdAt = 8; // In the public key, after the two types.
+constexpr size_t keyIdSize = 16;
 
 // The signature without the index and the two type fields. The index is sent
 // apart from it, and the public key already fixes both types.

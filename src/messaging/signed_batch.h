@@ -53,9 +53,36 @@ struct Key
 // Read the line that "signed_at.py export" prints.
 bool readKey(const char *line, Key &out);
 
-// The key to keep when the owner uploads one. Uploading the same key again
-// must never make used signatures valid again.
-Key replaceKey(const Key &current, const Key &uploaded);
+// What a device keeps in flash, as one record: the key in use, and the next
+// index of every key it ever had. A key that comes back, from an old export
+// or after another key, must not make used signatures valid again.
+struct KeyBook
+{
+    static constexpr uint8_t currentVersion = 1;
+    static constexpr size_t capacity = 16;
+
+    uint8_t version = currentVersion;
+    uint8_t count = 0;
+    uint8_t reserved[2] = {};
+    uint8_t lms[lms::publicKeySize] = {}; // The key in use, if count is not 0.
+    struct Entry
+    {
+        uint8_t id[lms::keyIdSize];
+        uint32_t next;
+    } entries[capacity] = {};
+
+    // False for a record that is damaged or from another version. Refuse to
+    // work with it. It must not count as an empty one.
+    bool valid() const;
+    // Use an uploaded key. False if the book is full: nothing is forgotten.
+    bool install(const Key &uploaded);
+    bool current(Key &out) const;
+    // Every index of the key in use below next is used up.
+    void advance(uint32_t next);
+
+private:
+    Entry *entryOf(const uint8_t *key);
+};
 
 // Saves the next index where it survives a power cut. False if not certain.
 class IndexStore

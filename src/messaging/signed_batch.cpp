@@ -134,12 +134,51 @@ bool readKey(const char *line, Key &out)
     return true;
 }
 
-Key replaceKey(const Key &current, const Key &uploaded)
+bool KeyBook::valid() const
 {
-    Key result = uploaded;
-    if (!memcmp(current.lms, uploaded.lms, sizeof(current.lms)) && current.next > uploaded.next)
-        result.next = current.next;
-    return result;
+    Key key;
+    return version == currentVersion && count <= capacity && (!count || current(key));
+}
+
+KeyBook::Entry *KeyBook::entryOf(const uint8_t *key)
+{
+    Entry *entry = entries;
+    while (entry != entries + count && memcmp(entry->id, key + lms::keyIdAt, sizeof(entry->id)))
+        ++entry;
+    return entry;
+}
+
+bool KeyBook::install(const Key &uploaded)
+{
+    Entry *const entry = entryOf(uploaded.lms);
+    if (entry == entries + capacity)
+        return false;
+    if (entry == entries + count)
+    {
+        ++count;
+        memcpy(entry->id, uploaded.lms + lms::keyIdAt, sizeof(entry->id));
+        entry->next = 0;
+    }
+    entry->next = std::max(entry->next, uploaded.next);
+    memcpy(lms, uploaded.lms, sizeof(lms));
+    return true;
+}
+
+bool KeyBook::current(Key &out) const
+{
+    const Entry *const entry = const_cast<KeyBook *>(this)->entryOf(lms);
+    if (entry == entries + count || !lms::height(lms))
+        return false;
+    memcpy(out.lms, lms, sizeof(lms));
+    out.next = entry->next;
+    return true;
+}
+
+void KeyBook::advance(uint32_t next)
+{
+    Entry *const entry = entryOf(lms);
+    if (entry != entries + count)
+        entry->next = std::max(entry->next, next);
 }
 
 bool Receiver::readPart(const char *text, uint32_t &index, Part &out)

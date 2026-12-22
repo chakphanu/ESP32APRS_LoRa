@@ -142,11 +142,38 @@ static void testKeys()
     }
     assert(!readKey((std::string(smallKey) + "0").c_str(), key));
     assert(readKey((std::string(smallKey) + "\r\n").c_str(), key) && key.next == 0);
-    // Uploading a key again never brings used signatures back.
-    Key later, big;
+    // Uploading a key again never brings used signatures back, also not after another key.
+    Key later, big, now;
     assert(readKey(smallKeyLater, later) && later.next == 5 && readKey(bigKey, big));
-    assert(replaceKey(later, key).next == 5 && replaceKey(key, later).next == 5);
-    assert(replaceKey(later, big).next == 0 && !memcmp(replaceKey(later, big).lms, big.lms, sizeof(big.lms)));
+    KeyBook book;
+    assert(book.valid() && !book.current(now));
+    assert(book.install(key) && book.current(now) && now.next == 0);
+    assert(book.install(later) && book.install(key) && book.current(now) && now.next == 5);
+    book.advance(9);
+    book.advance(7);
+    assert(book.install(big) && book.current(now) && now.next == 0 && !memcmp(now.lms, big.lms, sizeof(big.lms)));
+    book.advance(1);
+    assert(book.install(key) && book.current(now) && now.next == 9 && !memcmp(now.lms, key.lms, sizeof(key.lms)));
+    // A full book refuses a new key and keeps the present one. Known keys still work.
+    for (uint8_t i = 2; i < KeyBook::capacity; ++i)
+    {
+        Key more = big;
+        more.lms[lms::keyIdAt] ^= i;
+        assert(book.install(more));
+    }
+    Key extra = big;
+    extra.lms[lms::keyIdAt] ^= 99;
+    assert(book.install(big) && !book.install(extra) && book.valid() && book.current(now) && now.next == 1);
+    assert(book.install(later) && book.current(now) && now.next == 9);
+    KeyBook damaged = book;
+    damaged.count = KeyBook::capacity + 1;
+    assert(!damaged.valid());
+    damaged = book;
+    damaged.version = 0xff;
+    assert(!damaged.valid());
+    damaged = book;
+    damaged.lms[lms::keyIdAt] ^= 1; // The key in use must be in the book.
+    assert(!damaged.valid());
 
     char call[callSize];
     assert(readCall(" n0call-0 ", call) && !strcmp(call, "N0CALL"));
