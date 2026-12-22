@@ -33,15 +33,6 @@
 #include <LibAPRSesp.h>
 #include <atomic>
 
-#ifdef BLUETOOTH
-#if !defined(CONFIG_IDF_TARGET_ESP32)
-#include <NuSerial.hpp>
-#include <NimBLEDevice.h>
-#else
-#include <BluetoothSerial.h>
-#endif
-#endif
-
 AX25Msg incomingPacket;
 // Only taskAPRS adds received packets to the history with this one.
 static fw::aprs::HistoryWorkspace rxHistory;
@@ -163,9 +154,6 @@ void reportAgain(uint8_t reports) { reportRequests |= reports; }
 
 void taskAPRS(void *pvParameters)
 {
-#ifdef BLUETOOTH
-    static KissParser bluetoothKiss;
-#endif
     char sts[50];
     unsigned long tickInterval = 0;
     unsigned long DiGiInterval = 0;
@@ -256,86 +244,7 @@ void taskAPRS(void *pvParameters)
         }
         fw::signed_at::service();
 
-#ifdef BLUETOOTH
-#if !defined(CONFIG_IDF_TARGET_ESP32) || defined(CONFIG_IDF_TARGET_ESP32C6)
-        if (NuSerial.isConnected())
-        {
-            if (NuSerial.available())
-            {
-                log_d("Bluetooth RX Data: %d Byte", NuSerial.available());
-                if (config.bt_mode == 1)
-                { // TNC2RAW MODE
-                    String rxValue = NuSerial.readString();
-                    uint8_t SendMode = 0;
-                    if (config.igate_loc2rf)
-                        SendMode |= RF_CHANNEL;
-                    if (config.igate_loc2inet)
-                        SendMode |= INET_CHANNEL;
-#ifdef RF2
-                    if (config.igate_loc2rf2)
-                        SendMode |= RF2_CHANNEL;
-#endif
-                    pkgTxPush(rxValue.c_str(), rxValue.length(), 1, SendMode);
-                }
-                else if (config.bt_mode == 2)
-                {
-                    // KISS MODE
-                    size_t num = NuSerial.available();
-                    for (int i = 0; i < num; i++)
-                    {
-                        bluetoothKiss.feed((uint8_t)NuSerial.read());
-                    }
-                }
-                else if (config.bt_mode == 3)
-                { // AT COMMAND
-                    String cmd = NuSerial.readStringUntil('\n');
-                    cmd.trim();
-                    String ret = handleATCommand(String((char *)cmd.c_str()), AtSource::Bluetooth, bleReplyLimit());
-                    if (ret != "")
-                        NuSerial.println(ret);
-                    log_d("AT-Command response: %s", ret.c_str());
-                }
-            }
-        }
-#else
-        if (SerialBT.available())
-        {
-            log_d("Bluetooth RX Data: %d Byte", SerialBT.available());
-            if (config.bt_mode == 1)
-            { // TNC2RAW MODE
-                String rxValue = SerialBT.readString();
-                uint8_t SendMode = 0;
-                if (config.igate_loc2rf)
-                    SendMode |= RF_CHANNEL;
-                if (config.igate_loc2inet)
-                    SendMode |= INET_CHANNEL;
-#ifdef RF2
-                if (config.igate_loc2rf2)
-                    SendMode |= RF2_CHANNEL;
-#endif
-                pkgTxPush(rxValue.c_str(), rxValue.length(), 1, SendMode);
-            }
-            else if (config.bt_mode == 2)
-            {
-                // KISS MODE
-                size_t num = SerialBT.available();
-                for (int i = 0; i < num; i++)
-                {
-                    bluetoothKiss.feed((uint8_t)SerialBT.read());
-                }
-            }
-            else if (config.bt_mode == 3)
-            { // AT COMMAND
-                String cmd = SerialBT.readStringUntil('\n');
-                cmd.trim();
-                String ret = handleATCommand(String((char *)cmd.c_str()), AtSource::Bluetooth);
-                if (ret != "")
-                    SerialBT.println(ret);
-                log_d("AT-Command response: %s", ret.c_str());
-            }
-        }
-#endif
-#endif
+        serviceBluetooth();
 
         if ((int32_t)(millis() - timeSlot) >= 0)
         {
@@ -563,36 +472,7 @@ void taskAPRS(void *pvParameters)
             {
                 uint8_t pkg[KISS_MAX_PACKET_LEN];
                 mirrorExternalTnc(pkg, inPkg.body, tnc2, hasTnc2);
-#ifdef BLUETOOTH
-                if (config.bt_master)
-                { // Output TNC2RAW to BT Serial
-                  // SerialBT.println(tnc2);
-                    if (hasTnc2 && (config.bt_mode == 1 || config.bt_mode == 3))
-                    {
-                        const auto *bytes = reinterpret_cast<const uint8_t *>(tnc2.c_str());
-#if defined(CONFIG_IDF_TARGET_ESP32) && !defined(CONFIG_IDF_TARGET_ESP32C6)
-                        SerialBT.write(bytes, tnc2.length());
-#else
-                        if (NuSerial.isConnected())
-                        {
-                            NuSerial.write(bytes, tnc2.length());
-                        }
-#endif
-                    }
-                    else if (config.bt_mode == 2)
-                    { // KISS
-                        const size_t sz = kiss_wrapper(pkg, inPkg.body);
-#if defined(CONFIG_IDF_TARGET_ESP32) && !defined(CONFIG_IDF_TARGET_ESP32C6)
-                        SerialBT.write(pkg, sz);
-#else
-                        if (NuSerial.isConnected())
-                        {
-                            NuSerial.write(pkg, sz);
-                        }
-#endif
-                    }
-                }
-#endif
+                mirrorToBluetooth(pkg, inPkg.body, tnc2, hasTnc2);
             }
 
 #ifdef MQTT
