@@ -47,25 +47,28 @@ function deviceCard() {
   const [result, change] = changer();
   const factory = h("p", { className: "warning", hidden: true }, text.factoryPassword);
   const trial = h("p", { className: "warning", role: "status", hidden: true });
-  const on = h("input", { type: "checkbox", className: "switch", id: "commands-on", onchange: async () => {
-    const wanted = on.checked;
-    if (!await change("switch", { on: wanted }, text.saved)) on.checked = !wanted;
-  } });
+  let used = "off"; // The mode of the device.
+  const mode = h("select", { id: "commands-mode", onchange: async () => {
+    const wanted = mode.value, insecure = wanted === "insecure";
+    if ((insecure && !confirm(text.insecureQuestion)) || !await change("mode", insecure ? { mode: wanted, agreed: true } : { mode: wanted }, text.saved)) mode.value = used;
+    else used = wanted;
+  } }, ...Object.entries(text.modes).map(([value, words]) => h("option", { value }, words)));
   const key = h("input", { id: "commands-key", autocomplete: "off", spellcheck: false, placeholder: "SAT1:..." });
   const store = button(text.storeKey, async () => {
     if (await change("key", { key: key.value.trim() }, text.keyStored, key)) key.value = "";
   });
   values.append(factory, trial, h("p", { className: "dim" }, text.commandsHelp),
-    field(text.runCommands, on, text.runCommandsHelp), field(text.newKey, key, text.newKeyHelp), h("div", { className: "actions" }, result, store));
+    field(text.runCommands, mode, text.runCommandsHelp), field(text.newKey, key, text.newKeyHelp), h("div", { className: "actions" }, result, store));
   values.draw = (now) => {
-    const used = now.key === "ready";
-    values.set(h("code", null, now.device), used ? h("code", null, now.key_id) : now.key === "none" ? text.noKey : h("span", { className: "error" }, text.keyFailed),
-      used ? now.used + " / " + now.total : null, used ? h("code", null, now.next_batch) : null);
+    const ready = now.key === "ready";
+    values.set(h("code", null, now.device), ready ? h("code", null, now.key_id) : now.key === "none" ? text.noKey : h("span", { className: "error" }, text.keyFailed),
+      ready ? now.used + " / " + now.total : null, ready ? h("code", null, now.next_batch) : null);
     factory.hidden = !now.factory_password;
     store.disabled = now.factory_password;
     // It can always be switched off.
-    on.disabled = now.factory_password && !now.on;
-    if (document.activeElement !== on) on.checked = now.on;
+    mode.disabled = now.factory_password && now.mode === "off";
+    used = now.mode;
+    if (document.activeElement !== mode) mode.value = used;
     trial.hidden = now.trial === "idle";
     trial.textContent = trial.hidden ? "" : `${text.batch} ${now.trial_batch}: ${trialStates[now.trial]}` +
       (now.seconds_left ? ` ${text.oldReturn} ${Math.ceil(now.seconds_left / 60)} min.` : "");

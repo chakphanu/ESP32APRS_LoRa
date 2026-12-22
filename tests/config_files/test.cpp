@@ -12,7 +12,7 @@ fs::LITTLEFSFS SD;
 #endif
 Configuration config{"user", "password"};
 static bool checkWorks = true;
-bool switchOffSignedCommands(const char *path, bool &wasOn)
+bool switchOffMessageCommands(const char *path, bool &wasOn)
 {
     String &file = LITTLEFS.files.at(path);
     const size_t at = file.find("true");

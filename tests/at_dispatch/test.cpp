@@ -502,18 +502,18 @@ static void testSecrets()
     assert(handleATCommand("AT+HTTP_PASSWORD?", AtSource::Mqtt) == "***");
 }
 
-// Commands from messages: any channel may switch them off, none may switch them on.
-static void testMessageCommandSwitch()
+// No channel for commands decides which ones run from messages, not even to switch them off.
+static void testMessageCommandMode()
 {
     for (const AtSource source : {AtSource::Serial, AtSource::Bluetooth, AtSource::Mqtt, AtSource::Message})
     {
-        config.at_cmd_msg = false;
-        assert(handleATCommand("AT+AT_CMD_MSG=1", source) == "ERR" && !config.at_cmd_msg);
-        assert(handleATCommand("AT+AT_CMD_MSG?", source) == "0");
-        config.at_cmd_msg = true;
-        assert(handleATCommand("AT+AT_CMD_MSG=1", source) == "ERR" && config.at_cmd_msg);
-        assert(handleATCommand("AT+AT_CMD_MSG?", source) == "1");
-        assert(handleATCommand("AT+AT_CMD_MSG=0", source) == "OK" && !config.at_cmd_msg);
+        for (const fw::CommandMode mode : {fw::CommandMode::Off, fw::CommandMode::Signed, fw::CommandMode::Insecure})
+        {
+            config.message_commands = mode;
+            for (const char *command : {"AT+AT_CMD_MSG=0", "AT+AT_CMD_MSG=1", "AT+AT_CMD_MSG=2", "AT+AT_CMD_MSG=insecure"})
+                assert(handleATCommand(command, source) == "ERR" && config.message_commands == mode);
+            assert(handleATCommand("AT+AT_CMD_MSG?", source) == String(static_cast<int>(mode)));
+        }
     }
 }
 
@@ -523,7 +523,7 @@ int main()
     testDispatch();
     testFeatureCommands();
     testSecrets();
-    testMessageCommandSwitch();
+    testMessageCommandMode();
     testEditFailure();
     printf("AT dispatch passed: %u commands\n", checks);
 }

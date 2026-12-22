@@ -68,8 +68,10 @@ export const text = {
   commands: "Signed commands", thisDevice: "This device", deviceId: "Device ID", key: "Key", signatures: "Signatures used", nextBatch: "Next batch",
   noKey: "None yet", keyFailed: "The memory cannot be read. Do not store a key now.",
   factoryPassword: "Set a web password of your own first, on the page System. With the factory password anybody in the network could store a key.",
-  commandsHelp: "This device runs AT commands from APRS messages if they are signed with your key. Everybody can read them, but nobody can change them. It takes the place of the old MESSAGE switch under AT-COMMAND CHANNEL. Make the key and sign with tools/signed_at.py. The private key never belongs on a web page.",
-  runCommands: "Run signed commands", runCommandsHelp: "Off, every message is only text.",
+  commandsHelp: "This device can run AT commands from APRS messages. Everybody can read a command that is signed with your key, but nobody can change it. This page takes the place of the old MESSAGE switch under AT-COMMAND CHANNEL. Make the key and sign with tools/signed_at.py. The private key never belongs on a web page.",
+  runCommands: "Commands by APRS message", modes: { off: "Off", signed: "Require signed", insecure: "Insecure (no identity check)" },
+  runCommandsHelp: "Off: every message is only text. Require signed: only commands with your signature run. Insecure: commands of every station run.",
+  insecureQuestion: "Let every station command this device?\n\nAny station, by RF or through APRS-IS, can then change and restart this device. Nobody checks who sends a command, and call signs can be faked.",
   newKey: "New public key", newKeyHelp: "The line that signed_at.py export prints. It replaces the present key.", storeKey: "Store the key", keyStored: "The key is stored.",
   batch: "Batch", line: "Line", oldReturn: "The old settings return by themselves in about",
   sendBatch: "Send a batch to another device", sendHelp: "This device sends the messages one by one and repeats what the other device asks for. It needs no key.",
@@ -324,6 +326,7 @@ export const commandProblems = {
   two_batches: "This belongs to another batch.", two_versions: "This part is there twice, with a difference.",
   missing_part: "A part is missing. Copy everything that signed_at.py prints.", wrong_checksum: "A character was changed. Copy the batch again.",
   wrong_sender: "Signed for another sender than the message call sign of this device.", wrong_target: "Enter the call sign of the other device, as it is in the batch.",
+  not_agreed: "Not changed. Insecure needs your agreement on this page.",
   too_early: "The device has not answered with the new settings yet.",
 };
 export const sendStates = {

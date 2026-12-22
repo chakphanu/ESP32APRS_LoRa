@@ -2786,14 +2786,7 @@ String handleATCommand(String cmd, AtSource source, size_t replyLimit)
     }
 
     if (cmd == "AT+AT_CMD_MSG?")
-        return String(config.at_cmd_msg ? "1" : "0");
-    else if (cmd == "AT+AT_CMD_MSG=1")
-        return "ERR"; // Only the web settings can switch it on.
-    else if (cmd == "AT+AT_CMD_MSG=0")
-    {
-        config.at_cmd_msg = false;
-        return "OK";
-    }
+        return String(static_cast<int>(config.message_commands)); // Only the web page changes it.
 
     if (cmd == "AT+AT_CMD_BLUETOOTH?")
         return String(config.at_cmd_bluetooth ? "1" : "0");

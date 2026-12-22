@@ -51,7 +51,7 @@ extern "C" char *itoa(int n, char *s, int base)
 struct {
     float timeZone = 7;
     bool msg_enable = true, msg_rf = true, msg_inet = true, msg_rf2 = true;
-    bool msg_encrypt = false, at_cmd_msg = true; // As saved by older firmware.
+    bool msg_encrypt = false;
     uint8_t msg_retry = 2, msg_path = 5;
     uint16_t msg_interval = 30;
     const char *msg_mycall = "W1AW";

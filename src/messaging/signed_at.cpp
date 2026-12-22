@@ -202,24 +202,26 @@ const char *deviceId()
 }
 } // namespace
 
-bool mayEnable() { return !fw::settings::strangersCanLogIn(); }
+bool mayAllow() { return !fw::settings::strangersCanLogIn(); }
 
-Switched enable(bool on)
+Switched setMode(CommandMode mode, bool agreed)
 {
+    if (mode == CommandMode::Insecure && !agreed)
+        return Switched::NotAgreed;
     fw::settings::Edit edit;
     if (!edit)
         return Switched::NotSaved;
-    if (on && !mayEnable())
+    if (mode != CommandMode::Off && !mayAllow())
         return Switched::FactoryPassword;
     if (fw::settings::savesLocked())
         return Switched::OnTrial;
-    config.at_cmd_msg = on;
+    config.message_commands = mode;
     return edit.save() ? Switched::Ok : Switched::NotSaved;
 }
 
 Upload uploadKey(const char *line)
 {
-    if (!mayEnable())
+    if (!mayAllow())
         return Upload::FactoryPassword;
     Key key;
     if (!readKey(line, key))
@@ -286,7 +288,7 @@ Receiver::Taken offer(std::string_view sentBy, std::string_view content)
     std::lock_guard<fw::TaskMutex> lock(guard);
     if (sender)
         sender->receive(from, text, millis()); // An answer is shown as chat too.
-    if (!config.at_cmd_msg)
+    if (config.message_commands == CommandMode::Off)
         return Receiver::Taken::Chat;
     const Receiver::Taken confirmed = confirmation.receive(from, text, millis());
     if (confirmed != Receiver::Taken::Chat || unusable)
@@ -308,7 +310,7 @@ Receiver::Taken offer(std::string_view sentBy, std::string_view content)
 __attribute__((noinline)) static Event nextEvent(uint32_t now)
 {
     std::lock_guard<fw::TaskMutex> lock(guard);
-    if (!config.at_cmd_msg)
+    if (config.message_commands == CommandMode::Off)
         receiver.reset();
     Event event = confirmation.poll();
     if (event.kind == Event::Kind::None && receiver && session.ready())

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "batch_sender.h"
+#include "command_mode.h"
 #include "signed_session.h"
 #include <string_view>
 
@@ -20,7 +21,7 @@ enum class Upload : uint8_t
     BadLine,     // Not the line that "signed_at.py export" prints.
     Full,        // This device has had 16 keys. Only erasing NVS makes room.
     FlashFailed, // Not read or not written. The present key stays in use.
-    FactoryPassword, // See mayEnable().
+    FactoryPassword, // See mayAllow().
 };
 Upload uploadKey(const char *line);
 
@@ -30,16 +31,19 @@ Upload uploadKey(const char *line);
 bool forgetKey();
 
 // False while the web password is the factory one or empty. Then anybody in the
-// network could store a key or switch the feature on.
-bool mayEnable();
+// network could store a key or let commands run.
+bool mayAllow();
 enum class Switched : uint8_t
 {
     Ok,
     FactoryPassword,
-    OnTrial,  // Off would end the trial, and nothing can be saved now.
+    OnTrial,  // Another mode would end the trial, and nothing can be saved now.
     NotSaved, // In use, but only until the next restart.
+    NotAgreed,
 };
-Switched enable(bool on);
+// agreed: the user was told that any station can command the device, and wants
+// it. Only Insecure needs that.
+Switched setMode(CommandMode mode, bool agreed = false);
 
 struct Info
 {

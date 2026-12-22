@@ -13,6 +13,7 @@
 #include <vector>
 
 using namespace fw::signed_at;
+using fw::CommandMode;
 using Taken = Receiver::Taken;
 
 struct Signed
@@ -182,8 +183,9 @@ static void testPassword()
     {
         strcpy(config.http_password, password);
         assert(uploadKey(smallKey) == Upload::FactoryPassword && stored.empty());
-        assert(enable(true) == Switched::FactoryPassword && !config.at_cmd_msg && !mayEnable());
-        assert(enable(false) == Switched::Ok);
+        for (const CommandMode mode : {CommandMode::Signed, CommandMode::Insecure})
+            assert(setMode(mode, true) == Switched::FactoryPassword && config.message_commands == CommandMode::Off && !mayAllow());
+        assert(setMode(CommandMode::Off) == Switched::Ok);
     }
     strcpy(config.http_password, "Admin");
     assert(uploadKey("SAT1:nonsense") == Upload::BadLine && stored.empty());
@@ -202,10 +204,11 @@ static void testSwitch()
     pass(20);
     assert(commandsRun.empty() && sent.empty());
 
+    assert(setMode(CommandMode::Insecure) == Switched::NotAgreed && config.message_commands == CommandMode::Off);
     fw::settings::writable = false;
-    assert(enable(true) == Switched::NotSaved);
+    assert(setMode(CommandMode::Signed) == Switched::NotSaved);
     fw::settings::writable = true;
-    assert(enable(true) == Switched::Ok && config.at_cmd_msg && fw::settings::flash.at_cmd_msg);
+    assert(setMode(CommandMode::Signed) == Switched::Ok && fw::settings::flash.message_commands == CommandMode::Signed);
     assert(offerAll(one.parts) == Taken::Yes);
     pass(20);
     assert(commandsRun == std::vector<std::string>{"AT+DIGI_EN=1"} && sent == std::vector<std::string>{"N0CALL-7 #000 1/1 OK"});
@@ -226,7 +229,7 @@ static void startTrial()
 // The end of a trial restarts the device, which would break a firmware update.
 static void testUpdate()
 {
-    assert(uploadKey(lossKey) == Upload::Ok && enable(true) == Switched::Ok);
+    assert(uploadKey(lossKey) == Upload::Ok && setMode(CommandMode::Signed) == Switched::Ok);
     updating = true;
     assert(offerAll(messagesOf(trialPackets)) == Taken::Yes);
     pass(10);
@@ -238,8 +241,9 @@ static void testTrial()
 {
     assert(uploadKey(lossKey) == Upload::Ok);
     startTrial();
-    // Switching off would end what the owner still has to confirm.
-    assert(enable(false) == Switched::OnTrial && config.at_cmd_msg);
+    // Another mode would end what the owner still has to confirm.
+    for (const CommandMode mode : {CommandMode::Off, CommandMode::Insecure})
+        assert(setMode(mode, true) == Switched::OnTrial && config.message_commands == CommandMode::Signed);
 
     // The task hangs. The timer lets a write end, and a restart follows.
     fw::settings::writing = true;
@@ -266,7 +270,7 @@ static void testTrial()
 static void testForget()
 {
     assert(forgetKey() && stored.empty()); // Nothing to forget, and nothing is written.
-    assert(uploadKey(lossKey) == Upload::Ok && enable(true) == Switched::Ok);
+    assert(uploadKey(lossKey) == Upload::Ok && setMode(CommandMode::Signed) == Switched::Ok);
     readable = false;
     assert(!forgetKey() && info().store == Info::Store::Failed);
     readable = true;
@@ -289,7 +293,7 @@ static void testForget()
 // Everything in RAM is new after a restart, so this runs in a second process.
 static void testConfirmed()
 {
-    assert(uploadKey(lossKey) == Upload::Ok && enable(true) == Switched::Ok);
+    assert(uploadKey(lossKey) == Upload::Ok && setMode(CommandMode::Signed) == Switched::Ok);
     startTrial();
     // The device slept past the time. The task has its turn first.
     const uint32_t before = now;

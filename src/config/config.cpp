@@ -23,6 +23,9 @@ extern fs::LITTLEFSFS LITTLEFS;
 // can be in mA and mW, see convertSensorUnits().
 static constexpr const char *sensorUnitsKey = "sensorUnits";
 
+// Which commands of messages run. The second one is a switch that came before the modes.
+static constexpr const char *commandModeKey = "cmdByMessage", *signedSwitchKey = "cmdOnMsgSigned";
+
 // Serialize reads, writes and repairs on the same pair of files.
 static SemaphoreHandle_t configMutex()
 {
@@ -679,7 +682,7 @@ bool saveConfiguration(const char *filename, const Configuration &config)
         doc["resetTimeout"] = config.reset_timeout;
 
         doc["cmdOnMqtt"] = config.at_cmd_mqtt;
-        doc["cmdOnMsgSigned"] = config.at_cmd_msg;
+        doc[commandModeKey] = fw::wordOf(config.message_commands);
         doc["cmdOnBluetooth"] = config.at_cmd_bluetooth;
         doc["cmdOnUart"] = config.at_cmd_uart;
 
@@ -755,7 +758,19 @@ bool saveConfiguration(const char *filename, const Configuration &config)
     return false;
 }
 
-bool switchOffSignedCommands(const char *filename, bool &wasOn)
+// "cmdOnMsg" of older firmware was on by default and let any station run commands. A
+// saved true there says nothing about what the owner wants, so it is not read.
+static fw::CommandMode commandModeOf(const JsonDocument &doc)
+{
+    const JsonVariantConst saved = doc[commandModeKey];
+    if (saved.isNull())
+        return doc[signedSwitchKey] ? fw::CommandMode::Signed : fw::CommandMode::Off;
+    fw::CommandMode mode;
+    fw::readCommandMode(saved | "", mode);
+    return mode;
+}
+
+bool switchOffMessageCommands(const char *filename, bool &wasOn)
 {
     wasOn = false;
     File file = LITTLEFS.open(filename, FILE_READ);
@@ -766,10 +781,9 @@ bool switchOffSignedCommands(const char *filename, bool &wasOn)
     file.close();
     if (error)
         return error != DeserializationError::NoMemory;
-    const bool on = doc["cmdOnMsgSigned"];
-    if (!on)
+    if (commandModeOf(doc) == fw::CommandMode::Off)
         return true;
-    doc["cmdOnMsgSigned"] = false;
+    doc[commandModeKey] = fw::wordOf(fw::CommandMode::Off);
     file = LITTLEFS.open(filename, FILE_WRITE);
     if (!file)
         return false;
@@ -1320,9 +1334,7 @@ static bool loadConfigFile(const char *filename, Configuration &config, size_t &
         strlcpy(config.host_name, doc["hostName"] | "", sizeof(config.host_name));
         config.reset_timeout = doc["resetTimeout"];
         config.at_cmd_mqtt = doc["cmdOnMqtt"];
-        // "cmdOnMsg" was on by default and let any station run commands. A saved
-        // true there says nothing about what the owner wants, so it is not read.
-        config.at_cmd_msg = doc["cmdOnMsgSigned"];
+        config.message_commands = commandModeOf(doc);
         config.at_cmd_bluetooth = doc["cmdOnBluetooth"];
         config.at_cmd_uart = doc["cmdOnUart"];
 

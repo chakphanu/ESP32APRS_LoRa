@@ -2,6 +2,8 @@
 #include "LITTLEFS.h"
 #include <ArduinoJson.h>
 #include <utility>
+
+using fw::CommandMode;
 fs::LITTLEFSFS LITTLEFS;
 
 static constexpr const char *primary = "/default.cfg";
@@ -287,54 +289,77 @@ static void testMessageCommandsStayOff()
 {
     LITTLEFS = {};
     Configuration in{}, out{};
-    in.at_cmd_msg = true;
-    assert(saveConfiguration(primary, in));
-    assert(loadConfiguration(primary, out) && out.at_cmd_msg);
+    std::string &file = LITTLEFS.files[primary];
+    for (const CommandMode mode : {CommandMode::Off, CommandMode::Signed, CommandMode::Insecure})
+    {
+        in.message_commands = mode;
+        out.message_commands = mode == CommandMode::Off ? CommandMode::Insecure : CommandMode::Off;
+        assert(saveConfiguration(primary, in));
+        assert(loadConfiguration(primary, out) && out.message_commands == mode);
+    }
 
-    JsonDocument doc;
-    assert(!deserializeJson(doc, LITTLEFS.files.at(primary)));
-    assert(doc["cmdOnMsg"].isNull()); // Older firmware reads this file as off.
-    doc.remove("cmdOnMsgSigned");
-    doc["cmdOnMsg"] = true;
-    LITTLEFS.files.at(primary).clear();
-    serializeJson(doc, LITTLEFS.files.at(primary));
-    assert(loadConfiguration(primary, out) && !out.at_cmd_msg);
+    // Files of other versions, and damaged ones. Nothing but its own word gives Insecure.
+    const std::pair<const char *, CommandMode> files[] = {
+        {"{}", CommandMode::Off},
+        {"{\"cmdOnMsg\":true}", CommandMode::Off},
+        {"{\"cmdOnMsg\":true,\"cmdOnMsgSigned\":false}", CommandMode::Off},
+        {"{\"cmdOnMsg\":true,\"cmdOnMsgSigned\":true}", CommandMode::Signed},
+        {"{\"cmdOnMsgSigned\":true}", CommandMode::Signed},
+        {"{\"cmdOnMsgSigned\":true,\"cmdByMessage\":\"off\"}", CommandMode::Off},
+        {"{\"cmdOnMsgSigned\":true,\"cmdByMessage\":\"other\"}", CommandMode::Off},
+        {"{\"cmdByMessage\":\"insecure\"}", CommandMode::Insecure},
+        {"{\"cmdByMessage\":\"Insecure\"}", CommandMode::Off},
+        {"{\"cmdByMessage\":\"insecure \"}", CommandMode::Off},
+        {"{\"cmdByMessage\":\"\"}", CommandMode::Off},
+        {"{\"cmdByMessage\":2}", CommandMode::Off},
+        {"{\"cmdByMessage\":true}", CommandMode::Off},
+        {"{\"cmdByMessage\":[\"insecure\"]}", CommandMode::Off},
+    };
+    for (const auto &[text, mode] : files)
+    {
+        file = text;
+        out.message_commands = CommandMode::Insecure;
+        assert(loadConfiguration(primary, out) && out.message_commands == mode);
+    }
 
-    // Saving what was loaded keeps it off and drops the old key.
+    // Saving what was loaded drops the old keys. Older firmware reads the file as off.
     assert(saveConfiguration(primary, out));
-    doc.clear();
-    assert(!deserializeJson(doc, LITTLEFS.files.at(primary)));
-    assert(doc["cmdOnMsg"].isNull() && doc["cmdOnMsgSigned"] == false);
+    JsonDocument doc;
+    assert(!deserializeJson(doc, file));
+    assert(doc["cmdOnMsg"].isNull() && doc["cmdOnMsgSigned"].isNull() && doc["cmdByMessage"] == "off");
 }
 
-// A backup, also one of this device, keeps everything but this switch.
+// A backup, also one of this device, keeps everything but this mode.
 static void testBackupSwitchesOff()
 {
     LITTLEFS = {};
     Configuration in{}, out{};
-    in.at_cmd_msg = in.at_cmd_mqtt = true;
+    in.message_commands = CommandMode::Signed;
+    in.at_cmd_mqtt = true;
     std::strcpy(in.msg_mycall, "N0CALL-7");
     assert(saveConfiguration(primary, in));
     std::string &file = LITTLEFS.files.at(primary);
     const std::string saved = file;
     bool wasOn = false;
-    assert(switchOffSignedCommands(primary, wasOn) && wasOn && file.size() == saved.size() + 1);
-    assert(loadConfiguration(primary, out) && !out.at_cmd_msg && out.at_cmd_mqtt && !std::strcmp(out.msg_mycall, "N0CALL-7"));
+    assert(switchOffMessageCommands(primary, wasOn) && wasOn && file.size() == saved.size() - 3);
+    assert(loadConfiguration(primary, out) && out.message_commands == CommandMode::Off && out.at_cmd_mqtt && !std::strcmp(out.msg_mycall, "N0CALL-7"));
     const std::string off = file;
-    assert(switchOffSignedCommands(primary, wasOn) && !wasOn && file == off);
+    assert(switchOffMessageCommands(primary, wasOn) && !wasOn && file == off);
     // Other ways to write the same.
-    for (const char *on : {"{ \"cmdOnMsgSigned\" : 1 }", "{\"cmdOnMsgSi\\u0067ned\":true}", "{\"cmdOnMsgSigned\":false,\"cmdOnMsgSigned\":true}"})
+    for (const char *on : {"{ \"cmdOnMsgSigned\" : 1 }", "{\"cmdOnMsgSi\\u0067ned\":true}", "{\"cmdOnMsgSigned\":false,\"cmdOnMsgSigned\":true}",
+                           "{\"cmdByMessage\":\"insecure\"}", "{\"cmdByMessage\":\"off\",\"cmdByMessage\":\"insecure\"}",
+                           "{\"cmdOnMsgSigned\":true,\"cmdByMessage\":\"signed\"}", "{\"cmdOnMsgSigned\":true,\"cmdByMessage\":null}"})
     {
         file = on;
-        assert(switchOffSignedCommands(primary, wasOn) && wasOn);
-        assert(loadConfiguration(primary, out) && !out.at_cmd_msg);
+        assert(switchOffMessageCommands(primary, wasOn) && wasOn);
+        assert(loadConfiguration(primary, out) && out.message_commands == CommandMode::Off);
     }
     file = "{\"cmdOnMsgSigned\":true"; // loadConfiguration() refuses it too.
-    assert(switchOffSignedCommands(primary, wasOn) && !wasOn && file.back() == 'e');
-    assert(!switchOffSignedCommands("/none.cfg", wasOn));
+    assert(switchOffMessageCommands(primary, wasOn) && !wasOn && file.back() == 'e');
+    assert(!switchOffMessageCommands("/none.cfg", wasOn));
     file = saved;
     LITTLEFS.limit = 100;
-    assert(!switchOffSignedCommands(primary, wasOn));
+    assert(!switchOffMessageCommands(primary, wasOn));
     LITTLEFS = {};
 }
 

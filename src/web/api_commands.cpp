@@ -26,14 +26,14 @@ const char *const phases[] = {"idle", "announced", "on_trial", "saving", "restar
 const char *const states[] = {"empty", "loaded", "sending", "waiting", "answered", "refused", "no_answer", "cancelled", "confirming"};
 const char *const stores[] = {"none", "ready", "failed"};
 const char *const uploads[] = {"", "bad_key", "keys_full", "flash_failed", "factory_password"};
-const char *const switches[] = {"", "factory_password", "on_trial", "not_saved"};
+const char *const switches[] = {"", "factory_password", "on_trial", "not_saved", "not_agreed"};
 const char *const pastes[] = {"", "busy_sending", "no_memory", "too_long", "no_parts", "not_a_part", "two_batches", "two_versions",
                               "missing_part", "wrong_checksum", "wrong_sender", "wrong_target", "too_early"};
 static_assert(sizeof(phases) / sizeof(*phases) == size_t(Phase::Restarting) + 1);
 static_assert(sizeof(states) / sizeof(*states) == size_t(BatchSender::State::Confirming) + 1);
 static_assert(sizeof(stores) / sizeof(*stores) == size_t(Info::Store::Failed) + 1);
 static_assert(sizeof(uploads) / sizeof(*uploads) == size_t(Upload::FactoryPassword) + 1);
-static_assert(sizeof(switches) / sizeof(*switches) == size_t(Switched::NotSaved) + 1);
+static_assert(sizeof(switches) / sizeof(*switches) == size_t(Switched::NotAgreed) + 1);
 static_assert(sizeof(pastes) / sizeof(*pastes) == size_t(PasteError::TooEarly) + 1);
 
 template <typename Word, size_t count> const char *wordOf(const char *const (&words)[count], Word word)
@@ -67,8 +67,8 @@ void sendDevice(AsyncWebServerRequest *request)
     writeIndex(now.trial.index, trial);
     JsonObject json(text);
     json.text("device", now.device);
-    json.flag("on", config.at_cmd_msg);
-    json.flag("factory_password", !mayEnable());
+    json.text("mode", wordOf(config.message_commands));
+    json.flag("factory_password", !mayAllow());
     json.text("key", wordOf(stores, now.store));
     json.text("key_id", now.keyId);
     json.number("used", now.next);
@@ -105,8 +105,9 @@ void sendProgress(AsyncWebServerRequest *request)
 void run(AsyncWebServerRequest *request, const char *command, const JsonDocument &body)
 {
     const auto text = [&](const char *key) { return body[key] | ""; };
-    if (!std::strcmp(command, "/switch") && body["on"].is<bool>())
-        return sendResult(request, wordOf(switches, enable(body["on"])));
+    CommandMode mode;
+    if (!std::strcmp(command, "/mode") && readCommandMode(text("mode"), mode))
+        return sendResult(request, wordOf(switches, setMode(mode, body["agreed"].is<bool>() && body["agreed"])));
     if (!std::strcmp(command, "/key") && *text("key"))
         return sendResult(request, wordOf(uploads, uploadKey(text("key"))));
     if (!std::strcmp(command, "/send") && *text("batch"))

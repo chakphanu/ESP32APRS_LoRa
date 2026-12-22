@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { document, byId, button, type, pick, settle } from "./dom.mjs";
 
-let device = { device: "0000A1B2C3D4", on: false, factory_password: true, key: "none", key_id: "", used: 0, total: 0, next_batch: "000",
+let device = { device: "0000A1B2C3D4", mode: "off", factory_password: true, key: "none", key_id: "", used: 0, total: 0, next_batch: "000",
   trial: "idle", trial_batch: "000", seconds_left: 0 };
 let sending = { state: "empty", batch: "000", to: "", parts: 0, left: 0, requests: 0, sent: 0, seconds: 0, answer: "", may_confirm: false };
 let posts = [], problem = "";
@@ -25,9 +25,9 @@ await wait();
 const hiddenAbove = (node) => { for (; node; node = node.parent) if (node.hidden) return true; return false; };
 const seen = (words) => [...page.all()].some((n) => !n.children.length && words.test(n.textContent) && !hiddenAbove(n));
 
-// The factory password: neither a key nor the switch.
+// The factory password: neither a key nor another mode.
 assert.ok(seen(/0000A1B2C3D4/) && seen(/None yet/) && seen(/web password of your own/));
-assert.ok(button("Store the key").disabled && byId("commands-on").disabled);
+assert.ok(button("Store the key").disabled && byId("commands-mode").disabled);
 device = { ...device, factory_password: false, key: "ready", key_id: "0a1b2c3d", used: 10, total: 1024, next_batch: "00A" };
 await wait();
 assert.ok(seen(/0a1b2c3d/) && seen(/^10 \/ 1024$/) && seen(/^00A$/) && !seen(/web password of your own/));
@@ -50,14 +50,39 @@ type(byId("commands-key"), "abc");
 button("Store the key").click();
 await wait();
 assert.ok(!posts.length && seen(/not the line that signed_at.py export prints/));
-// A refusal leaves the switch as it was and says why.
+// A refusal leaves the mode as it was and says why.
+const mode = byId("commands-mode");
+assert.deepEqual([...mode.options].map((o) => o.textContent), ["Off", "Require signed", "Insecure (no identity check)"]);
 problem = "on_trial";
-pick(byId("commands-on"), true);
+pick(mode, "signed");
 document.body.focus();
 await wait();
-assert.deepEqual(posts.pop(), ["switch", { on: true }]);
-assert.ok(!byId("commands-on").checked && seen(/New settings are on trial/));
+assert.deepEqual(posts.pop(), ["mode", { mode: "signed" }]);
+assert.ok(mode.value === "off" && seen(/New settings are on trial/));
 problem = "";
+// Insecure says first what it means. Without a yes nothing is sent.
+let asked = [], yes = false;
+globalThis.confirm = (words) => { asked.push(words); return yes; };
+device = { ...device, mode: "signed" };
+pick(mode, "signed");
+await wait();
+assert.deepEqual([posts.pop(), asked], [["mode", { mode: "signed" }], []]);
+pick(mode, "insecure");
+await wait();
+assert.ok(!posts.length && mode.value === "signed" && asked.length === 1);
+assert.match(asked[0], /Any station, by RF or through APRS-IS, can then change and restart this device.*call signs can be faked/s);
+yes = true;
+device = { ...device, mode: "insecure" };
+pick(mode, "insecure");
+await wait();
+assert.deepEqual(posts.pop(), ["mode", { mode: "insecure", agreed: true }]);
+assert.ok(mode.value === "insecure" && asked.length === 2);
+// With the factory password it can still be switched off.
+device = { ...device, factory_password: true };
+document.body.focus();
+await wait();
+assert.ok(!mode.disabled && mode.value === "insecure");
+device = { ...device, factory_password: false };
 device = { ...device, trial: "on_trial", trial_batch: "009", seconds_left: 541 };
 await wait();
 assert.ok(seen(/Batch 009: .*Nothing can be saved.* 10 min/));

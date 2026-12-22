@@ -34,12 +34,14 @@ Upload uploadKey(const char *line)
     lastKey = line;
     return uploadResult;
 }
-bool mayEnable() { return strcmp(config.http_password, "admin"); }
-Switched enable(bool on)
+bool mayAllow() { return strcmp(config.http_password, "admin"); }
+Switched setMode(CommandMode mode, bool agreed)
 {
+    if (mode == CommandMode::Insecure && !agreed)
+        return Switched::NotAgreed;
     ++calls;
     if (switchResult == Switched::Ok)
-        config.at_cmd_msg = on;
+        config.message_commands = mode;
     return switchResult;
 }
 Info info() { return device; }
@@ -72,6 +74,7 @@ void sending(Sending &out)
 }
 } // namespace fw::signed_at
 using namespace fw::signed_at;
+using fw::CommandMode;
 
 bool checkBasicAuthentication(const char *hash, const char *name, const char *password)
 {
@@ -137,7 +140,7 @@ static void testLogin()
         assert(talk("GET", path, "", "").status == 401 && talk("GET", path).status == 200);
         assert(talk("GET", path).head.find("Cache-Control: no-store") != std::string::npos);
     }
-    for (const char *path : {"switch", "key", "send", "confirm", "cancel"})
+    for (const char *path : {"mode", "key", "send", "confirm", "cancel"})
     {
         const std::string body = json({{"key", "x"}, {"batch", "x"}, {"line", "x"}});
         assert(talk("POST", std::string("commands/") + path, body, "").status == 401);
@@ -150,7 +153,7 @@ static void testLogin()
 static void testDevice()
 {
     Answer answer = talk("GET", "commands");
-    assert(answer.json["key"] == "none" && answer.json["on"] == false && answer.json["factory_password"] == false);
+    assert(answer.json["key"] == "none" && answer.json["mode"] == "off" && answer.json["factory_password"] == false);
     // The longest answer.
     strcpy(device.device, "0000A1B2C3D4");
     strcpy(device.keyId, "0a1b2c3d");
@@ -158,28 +161,35 @@ static void testDevice()
     device.next = 1023;
     device.total = 1024;
     device.trial = {Phase::Restarting, Cause::NoConfirmation, 1023, UINT32_MAX};
-    config.at_cmd_msg = true;
+    config.message_commands = CommandMode::Insecure;
     answer = talk("GET", "commands");
     assert(answer.json["device"] == "0000A1B2C3D4" && answer.json["key"] == "ready" && answer.json["key_id"] == "0a1b2c3d");
     assert(answer.json["used"] == 1023 && answer.json["total"] == 1024 && answer.json["next_batch"] == "0VV");
     assert(answer.json["trial"] == "restarting" && answer.json["trial_batch"] == "0VV" && answer.json["seconds_left"] == UINT32_MAX);
-    assert(answer.json["on"] == true);
-    config.at_cmd_msg = false;
+    assert(answer.json["mode"] == "insecure");
+    config.message_commands = CommandMode::Off;
 }
 
 static void testSettings()
 {
-    assert(talk("POST", "commands/switch", "{\"on\":true}").status == 200 && config.at_cmd_msg);
-    for (const char *bad : {"{\"on\":1}", "{\"on\":\"true\"}", "{}", "[]", "{\"on\":true", "x", "{\"on\":{\"on\":true}}"})
-        assert(talk("POST", "commands/switch", bad).status == 400);
-    assert(talk("POST", "commands/switch").status == 400);
+    assert(talk("POST", "commands/mode", "{\"mode\":\"signed\"}").status == 200 && config.message_commands == CommandMode::Signed);
+    const unsigned before = calls;
+    for (const char *bad : {"{\"mode\":1}", "{\"mode\":true}", "{\"mode\":\"\"}", "{\"mode\":\"on\"}", "{\"mode\":\"Insecure\",\"agreed\":true}", "{\"on\":true}", "{}",
+                            "[]", "{\"mode\":\"off\"", "x", "{\"mode\":{\"mode\":\"off\"}}"})
+        assert(talk("POST", "commands/mode", bad).status == 400);
+    assert(talk("POST", "commands/mode").status == 400 && talk("POST", "commands/switch", "{\"on\":false}").status == 400);
+    // Insecure needs the agreement as well.
+    for (const char *bad : {"{\"mode\":\"insecure\"}", "{\"mode\":\"insecure\",\"agreed\":false}", "{\"mode\":\"insecure\",\"agreed\":\"no\"}"})
+        assert(talk("POST", "commands/mode", bad).error() == "not_agreed");
+    assert(calls == before && config.message_commands == CommandMode::Signed);
+    assert(talk("POST", "commands/mode", "{\"mode\":\"insecure\",\"agreed\":true}").status == 200 && config.message_commands == CommandMode::Insecure);
     const std::pair<Switched, const char *> refusals[] = {
         {Switched::FactoryPassword, "factory_password"}, {Switched::OnTrial, "on_trial"}, {Switched::NotSaved, "not_saved"}};
     for (const auto &[result, word] : refusals)
     {
         switchResult = result;
-        const Answer answer = talk("POST", "commands/switch", "{\"on\":false}");
-        assert(answer.status == 422 && answer.error() == word && config.at_cmd_msg);
+        const Answer answer = talk("POST", "commands/mode", "{\"mode\":\"off\"}");
+        assert(answer.status == 422 && answer.error() == word && config.message_commands == CommandMode::Insecure);
     }
     assert(talk("POST", "commands/key", json({{"key", smallKey}})).status == 200 && lastKey == smallKey);
     const std::pair<Upload, const char *> uploads[] = {{Upload::BadLine, "bad_key"}, {Upload::Full, "keys_full"},

@@ -334,7 +334,7 @@ void defaultConfig()
 
     config.reset_timeout = 0;
     config.at_cmd_mqtt = true;
-    config.at_cmd_msg = false;
+    config.message_commands = fw::CommandMode::Off;
     config.at_cmd_bluetooth = true;
     config.at_cmd_uart = 4;
 
@@ -580,7 +580,7 @@ void defaultConfig()
 #else
     config.at_cmd_mqtt = false;
 #endif
-    config.at_cmd_msg = false;
+    config.message_commands = fw::CommandMode::Off;
     config.at_cmd_uart = 0;
 
     config.msg_enable = true;
