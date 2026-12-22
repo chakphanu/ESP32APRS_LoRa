@@ -34,8 +34,6 @@ public:
     }
 };
 
-RadioLock APRS_tryRadioConfig();
-
 // Try to exclude radio transactions during a power or clock restoration.
 // Pending frames do not prevent restoration. Release before settling rails.
 class RadioRestoreGuard

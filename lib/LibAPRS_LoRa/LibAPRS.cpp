@@ -6,11 +6,6 @@ static StaticSemaphore_t radioLockStorage, fifoLockStorage;
 const SemaphoreHandle_t radioMutex = xSemaphoreCreateRecursiveMutexStatic(&radioLockStorage);
 const SemaphoreHandle_t fifoMutex = xSemaphoreCreateRecursiveMutexStatic(&fifoLockStorage);
 
-RadioLock APRS_tryRadioConfig()
-{
-    return RadioLock(radioMutex, 0);
-}
-
 RadioSlot radioSlot;
 #ifdef RF2
 RadioSlot radioSlot1;
