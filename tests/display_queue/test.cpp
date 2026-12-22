@@ -77,6 +77,13 @@ static void testTxQueue()
     }
     assert(!hasTxDisplayPacket());
 
+    // The longest station name fits, a longer one is not shown.
+    txDisp named;
+    pushTxDisp(1, "W1ABCDEFG-15", info);
+    assert(receiveTxDisplayPacket(named) && !strcmp(named.name, "W1ABCDEFG-15") && !strcmp(named.info, info));
+    pushTxDisp(1, "W1ABCDEFG-150", info);
+    assert(!hasTxDisplayPacket());
+
     // Two producers race the sole consumer. The head cannot be overwritten
     // between peek and pop. Accepted records must be complete and unique.
     std::atomic<unsigned> finished{0};

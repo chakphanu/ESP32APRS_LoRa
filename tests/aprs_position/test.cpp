@@ -1,6 +1,8 @@
+#define OLED
 #include <cassert>
 #include <cstdio>
 #include <cstring>
+#include <string>
 #include <vector>
 #include "main.h"
 #include "aprs/beacon.h"
@@ -11,6 +13,7 @@
 #include "aprs/telemetry_internal.h"
 #include "aprs/tx.h"
 #include "app/power_activity.h"
+#include "display/queue.h"
 #include "parse_aprs.h"
 #include "position/gnss.h"
 
@@ -37,6 +40,7 @@ static fw::data::ReadStatus positionStatus;
 static fw::position::PositionSnapshot publication;
 static bool mutateAfterCopy;
 static std::vector<String> packets;
+static std::string popupName, popupText;
 static std::vector<fw::position::PositionData> logs;
 
 extern "C" time_t __wrap_time(time_t *value)
@@ -87,6 +91,13 @@ bool pkgTxPush(const char *info, size_t len, int delay, uint8_t mode, const Digi
 void logTracker(const fw::position::PositionData &fix) { logs.push_back(fix); }
 void logIGate(const fw::position::PositionData &fix) { logs.push_back(fix); }
 void logDigi(const fw::position::PositionData &fix) { logs.push_back(fix); }
+
+void pushTxDisp(uint8_t channel, const char *name, char *info)
+{
+    assert(channel == TXCH_RF);
+    popupName = name;
+    popupText = info;
+}
 
 void tracker_status(const char *) { assert(false); }
 void sendTelemetry_trk_metadata(const fw::aprs::PositionTelemetryChannels &) { assert(false); }
@@ -722,8 +733,25 @@ static void coherentReports()
     fprintf(stderr, "APRS position snapshot and deadline checks passed\n");
 }
 
+// The popup shows the whole station name.
+static void popups()
+{
+    reset();
+    EVENT_TX_POSITION = 1;
+    strcpy(config.trk_mycall, "W1ABCDEFG");
+    config.trk_ssid = 15;
+    trackerTick();
+    assert(popupName == "W1ABCDEFG-15" && popupName.size() < sizeof(txDisp::name));
+    reset();
+    EVENT_TX_POSITION = 1;
+    strcpy(config.trk_item, "BALLOON 1");
+    trackerTick();
+    assert(popupName == "BALLOON 1");
+}
+
 int main()
 {
     stableReports();
     coherentReports();
+    popups();
 }

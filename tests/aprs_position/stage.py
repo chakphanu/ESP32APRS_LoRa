@@ -19,7 +19,7 @@ block("            if (config.igate_bcn)\n", "            // IGATE send to inet"
 block("            if (config.digi_bcn)\n", "            // Repeater packet", "digi.inc")
 
 constants = [line for line in main.splitlines()
-             if line.startswith(("#define RADIOLIB_APRS_MIC_E_", "#define LOG_"))]
+             if line.startswith(("#define RADIOLIB_APRS_MIC_E_", "#define LOG_", "#define TXCH_"))]
 decl = main.split("typedef struct dataTLM_struct\n")[1].split("} dataTLMType;")[0]
 (build / "main.h").write_text(
     '#pragma once\n#include "Arduino.h"\n#include "config.h"\n' +

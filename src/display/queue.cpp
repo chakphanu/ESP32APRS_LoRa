@@ -91,14 +91,12 @@ void pushTxDisp(uint8_t ch, const char *name, char *info)
 
     size_t name_len = strlen(name);
     size_t info_len = strlen(info);
-    if ((name_len > 1 && name_len < 12) && (info_len > 1 && info_len < 50))
+    if ((name_len > 1 && name_len < sizeof(txDisp::name)) && (info_len > 1 && info_len < sizeof(txDisp::info)))
     {
-        txDisp pkg;
+        txDisp pkg = {};
         pkg.tx_ch = ch;
-        memset(pkg.name, 0, 12);
-        memset(pkg.info, 0, 50);
-        strncpy(pkg.name, name, name_len);
-        strncpy(pkg.info, info, info_len);
+        memcpy(pkg.name, name, name_len);
+        memcpy(pkg.info, info, info_len);
         const TxQueueGuard guard;
         queTxDisp.push(&pkg); // Queue a copy for the display.
     }

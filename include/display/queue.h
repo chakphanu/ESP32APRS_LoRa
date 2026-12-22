@@ -6,7 +6,7 @@
 typedef struct txDispStruct
 {
 	uint8_t tx_ch;
-	char name[12];
+	char name[13]; // "CALLSIGN9-15"
 	char info[50];
 } txDisp;
 

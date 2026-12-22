@@ -509,18 +509,12 @@ void taskAPRS(void *pvParameters)
                 {
                     sprintf(sts, "POSITION FIX\nINTERVAL %ds", tx_interval);
                 }
-                char name[12];
+                char name[sizeof(txDisp::name)];
+                fw::aprs::LineWriter label(name, sizeof(name));
                 if (strlen(config.trk_item) > 3)
-                {
-                    sprintf(name, "%s", config.trk_item);
-                }
+                    label.append(config.trk_item);
                 else
-                {
-                    if (config.trk_ssid > 0)
-                        sprintf(name, "%s-%d", config.trk_mycall, config.trk_ssid);
-                    else
-                        sprintf(name, "%s", config.trk_mycall);
-                }
+                    appendStation(label, fw::aprs::trackerRoute());
                 pushTxDisp(TXCH_RF, name, sts);
 #endif
             }
