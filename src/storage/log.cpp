@@ -5,9 +5,9 @@
 #include "main.h"
 #include "aprs/position.h"
 #include "config_persistence.h"
+#include "log_format.h"
 #include "parse_aprs.h"
 #include "position/gnss.h"
-#include "weather/logger.h"
 #include <TinyGPS++.h>
 #include <TimeLib.h>
 #include <sys/time.h>
@@ -22,6 +22,7 @@ namespace {
 using fw::data::ReadStatus;
 using fw::position::PositionData;
 using fw::sensor::SensorSnapshot;
+using fw::storage::TelemetryColumns;
 
 time_t syncClock(const PositionData &gnss, float timeZone)
 {
@@ -91,45 +92,6 @@ void updateMotion(const PositionData &gnss, time_t nowTime,
     lastTimeStamp = nowTime;
 }
 
-constexpr char commonHeader[] = "dd/mm/yyyy h:m:s,Latitude,Longitude,Speed(kph),Course(\302\260)";
-
-// A fixed station does not move. A receiver row has motion only while its
-// speed/course is a current reading.
-bool motionKnown(const PositionData &row)
-{
-    return row.source == fw::position::Source::Fixed || row.motionValid;
-}
-
-// Unknown motion leaves the speed and course cells empty; the column count
-// stays the same.
-void formatRow(char *data, const struct tm &tmstruct,
-               double lat, double lon, bool known, double speed, double course)
-{
-    char datetime[30];
-    sprintf(datetime, "%d-%02d-%02d %02d:%02d:%02d", (tmstruct.tm_year) + 1900, (tmstruct.tm_mon) + 1, tmstruct.tm_mday, tmstruct.tm_hour, tmstruct.tm_min, tmstruct.tm_sec);
-    if (known)
-        sprintf(data, "%s,%0.5f,%0.5f,%0.2f,%d", datetime, lat, lon, speed, (int)course);
-    else
-        sprintf(data, "%s,%0.5f,%0.5f,,", datetime, lat, lon);
-}
-
-// One sensor column. A row without a valid value leaves the cell empty, never
-// 0 or a stale value; the column count stays the same.
-void appendCell(char *data, bool valid, double value)
-{
-    strcat(data, ",");
-    if (valid)
-        strcat(data, String(value, 2).c_str());
-}
-
-struct TelemetryColumns {
-    uint8_t channels[5];
-    bool averages[5];
-    char parameters[5][10];
-    char units[5][8];
-    float timeZone;
-};
-
 // The last column plan captured for one log file. Each role owns one; all
 // writers run in taskAPRS.
 struct TelemetryPlan {
@@ -182,7 +144,7 @@ void logTelemetry(TelemetryPlan &plan, const char *prefix,
     struct tm tmstruct;
     getLocalTime(&tmstruct, 100);
     char dfName[30];
-    sprintf(dfName, "/%s_%02d%d.csv", prefix, (tmstruct.tm_mon) + 1, (tmstruct.tm_year) + 1900);
+    fw::storage::formatFileName(dfName, prefix, tmstruct);
 
     // Before the first GNSS publication the parser's committed values are zero.
     // A contended read, however, must not overwrite an existing motion history.
@@ -206,33 +168,11 @@ void logTelemetry(TelemetryPlan &plan, const char *prefix,
     }
 
     if (header)
-    {
-        String col = commonHeader;
-        for (int i = 0; i < 5; i++)
-        {
-            if (columns.channels[i] > 0)
-                col += "," + String(columns.parameters[i]) + "(" + String(columns.units[i]) + ")";
-        }
-        f.println(col);
-    }
+        f.println(fw::storage::telemetryHeader(columns));
 
     char data[200];
-    formatRow(data, tmstruct, row.latitude, row.longitude, motionKnown(row), speed, course);
-    for (int i = 0; i < 5; i++)
-    {
-        if (columns.channels[i] == 0)
-            continue;
-        const unsigned row = columns.channels[i] - 1;
-        const bool valid = available && snapshot.value.valid(row);
-        double val = 0;
-        if (valid)
-        {
-            const auto &observation = snapshot.value.rows[row];
-            val = columns.averages[i] && observation.averagedMs > 0
-                ? observation.average : observation.sample;
-        }
-        appendCell(data, valid, val);
-    }
+    fw::storage::formatTelemetryRow(data, {tmstruct, row, speed, course}, columns,
+                                    available ? &snapshot.value : nullptr);
     f.println(data);
     f.close();
 #ifdef DEBUG
@@ -270,7 +210,7 @@ void logWeather(const fw::storage::WeatherLog &report)
     struct tm tmstruct;
     getLocalTime(&tmstruct, 100);
     char dfName[30];
-    sprintf(dfName, "/wx_%02d%d.csv", (tmstruct.tm_mon) + 1, (tmstruct.tm_year) + 1900);
+    fw::storage::formatFileName(dfName, "wx", tmstruct);
 
     double speed = report.station.speedKmh();
     double course = report.station.courseDeg;
@@ -291,33 +231,11 @@ void logWeather(const fw::storage::WeatherLog &report)
         return;
     }
 
-    const size_t count = report.fieldCount < WX_SENSOR_NUM ? report.fieldCount : WX_SENSOR_NUM;
     if (header)
-    {
-        String col = commonHeader;
-        for (size_t i = 0; i < count; i++)
-        {
-            unsigned channel = report.fields[i].channel;
-            if (channel > 0 && channel <= SENSOR_NUMBER)
-                col += "," + String(WX_SENSOR[i]) + "(" + String(report.columns.units[channel - 1]) + ")";
-        }
-        f.println(col);
-    }
+        f.println(fw::storage::weatherHeader(report));
 
     char data[500];
-    formatRow(data, tmstruct, report.station.latitude, report.station.longitude,
-              motionKnown(report.station), speed, course);
-    for (size_t i = 0; i < count; i++)
-    {
-        const auto &field = report.fields[i];
-        if (field.channel == 0 || field.channel > SENSOR_NUMBER)
-            continue;
-        double val = 0;
-        const bool valid = report.sensors.revision != 0 &&
-            fw::wx::logValue(report.sensors.value, field, report.columns.shortAverage, val) ==
-                fw::wx::LogCell::Value;
-        appendCell(data, valid, val);
-    }
+    fw::storage::formatWeatherRow(data, {tmstruct, report.station, speed, course}, report);
     f.println(data);
     f.close();
 #ifdef DEBUG

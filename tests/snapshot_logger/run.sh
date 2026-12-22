@@ -11,7 +11,8 @@ for rtc in internal external; do
     fi
     "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -DLOG_FILE $flags \
         -Imock -I../../include -I../../src/weather -I../../lib/TimeLib \
-        test.cpp ../../src/storage/log.cpp ../../src/weather/fields.cpp ../../src/weather/rain.cpp -Wl,--wrap=time,--wrap=settimeofday \
+        test.cpp ../../src/storage/log.cpp ../../src/storage/log_format.cpp \
+        ../../src/weather/fields.cpp ../../src/weather/rain.cpp -Wl,--wrap=time,--wrap=settimeofday \
         -o "$tmp/test"
     "$tmp/test"
 done
