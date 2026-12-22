@@ -51,6 +51,9 @@ public:
     // After every drawing that next() has asked for. kind is that of the popup.
     void drawn(Draw what, Drawn result, PopupKind kind, uint32_t now);
 
+    // There is no later: next() asks for a refused black picture without the pause.
+    void retryBlack() { refusals[static_cast<unsigned>(Draw::Black)] = {}; }
+
     fsm::Snapshot<PanelState, PanelEvent, PanelReason> snapshot() const { return machine.snapshot(); }
 
 private:

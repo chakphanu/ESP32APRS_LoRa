@@ -243,6 +243,14 @@ static void testRefused()
     loop.times.off = 60000;
     loop.run(200);
     assert(loop.picture == 'b');
+    // Before a sleep there is no time for the pause.
+    Loop hurry;
+    hurry.run(100);
+    hurry.resting = hurry.busy = true;
+    hurry.pass();
+    assert(hurry.panel.next(Kind::None, hurry.times, true, hurry.now) == Draw::Nothing);
+    hurry.panel.retryBlack();
+    assert(hurry.panel.next(Kind::None, hurry.times, true, hurry.now) == Draw::Black);
     // The button is not lost either, and its time counts from the picture on.
     loop.changes();
     loop.busy = true;

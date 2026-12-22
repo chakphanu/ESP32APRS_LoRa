@@ -509,6 +509,26 @@ int main(int argc, char **argv) {
             fwPowerSaving = false;
             toDark();
         }
+        // The black picture was refused a moment ago, or only now and then: there is no later pass.
+        for (const bool before : {true, false}) {
+            pressDisplayButton();
+            serviceDisplay();
+            assert(display.panelOn);
+            config.message_commands = fw::CommandMode::Off;
+            fwPowerSaving = before;
+            allowLease = !before;
+            if (before)
+                serviceDisplay();
+            allowLease = true;
+            clockMs += 20;
+            deniedAt = acquisitions + (before ? 2 : 1);
+            darkenDisplay(true);
+            assert(!display.panelOn);
+            fwPowerSaving = false;
+        }
+        config.message_commands = fw::CommandMode::Insecure;
+        pressDisplayButton();
+        run(1000);
         // A busy bus holds nobody up.
         allowLease = false;
         const unsigned long before = clockMs;
@@ -739,6 +759,16 @@ int main(int argc, char **argv) {
     pressDisplayButton();
     serviceDisplay();
     assert(backlight == config.disp_brightness);
+    // The light of the mark goes with the supply, and comes with it.
+    fwPowerSaving = true;
+    darkenDisplay();
+    assert(backlight == 5);
+    invalidateTftPower();
+    run(1000);
+    assert(backlight == 0);
+    fwPowerSaving = false;
+    toDark();
+    assert(backlight == 5);
     // A sleep that cuts its supply: it is set up again when it has something to show, which
     // takes a second, and not while the supply is off.
     int setups = beginCalls;

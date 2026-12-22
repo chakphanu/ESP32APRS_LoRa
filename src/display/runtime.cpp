@@ -74,7 +74,14 @@ bool darkIsMarked() { return displayWarns() && config.oled_enable; }
 } // namespace
 
 #ifndef OLED
-void invalidateTftPower() { unpowered = started; }
+void invalidateTftPower()
+{
+    if (!started)
+        return;
+    unpowered = true;
+    fullLight = false;
+    setLight(0); // Also that of the mark.
+}
 void lightDisplay()
 {
     fullLight = true;
@@ -104,8 +111,14 @@ void darkenDisplay(bool forGood)
         return;
     if (forGood)
         panel.contentLost(); // It may be dark with the mark already.
-    if (panel.next(PopupKind::None, {}, true, millis()) == Draw::Black)
+    // There may be no later pass before the sleep.
+    for (int tries = 0; tries < 3; ++tries)
+    {
+        panel.retryBlack();
+        if (panel.next(PopupKind::None, {}, true, millis()) != Draw::Black)
+            return;
         panel.drawn(Draw::Black, drawDark(darkIsMarked() && !forGood) ? Drawn::Done : Drawn::Refused, PopupKind::None, millis());
+    }
 }
 #else
 void selectDisplayPage() {}
