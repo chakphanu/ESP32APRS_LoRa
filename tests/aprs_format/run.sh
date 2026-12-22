@@ -25,11 +25,17 @@ flags=(-std=gnu++17 -O1 -g -funsigned-char -fsanitize=address,undefined -fno-san
        -I"$root/include" -I"$root/src" -I"$root/lib/LibAPRS_LoRa" -DBOARD_HAS_PSRAM -DRF2)
 "${CXX:-g++}" "${flags[@]}" -w -c "$build/WString.cpp" -o "$build/WString.o"
 sources=(src/aprs/{position,position_text,path,line,station,status,igate,igate_uplink}.cpp src/messaging/{message,message_text,message_cipher,history}.cpp)
-"${CXX:-g++}" "${flags[@]}" -Wl,--gc-sections -Wl,--wrap=time,--wrap=malloc,--wrap=realloc,--wrap=calloc \
-    "$here/test.cpp" "${sources[@]/#/$root/}" "$root"/src/aprs/parse_*.cpp "$build/WString.o" -o "$build/check"
+link() # test, sources...
+{
+    "${CXX:-g++}" "${flags[@]}" -Wl,--gc-sections -Wl,--wrap=time,--wrap=malloc,--wrap=realloc,--wrap=calloc \
+        "$here/$1.cpp" "${@:2}" "$root"/src/aprs/parse_*.cpp "$build/WString.o" -o "$build/$1"
+}
+link test "${sources[@]/#/$root/}"
 if [[ $# -gt 1 ]]; then
-    "$build/check" "${@:2}"
+    "$build/test" "${@:2}"
 else
-    "$build/check" > "$build/lines"
+    link known "$root"/src/aprs/{position,position_text,path,line,station}.cpp
+    "$build/known" >&2
+    "$build/test" > "$build/lines"
     diff -u "$here/expected.txt" "$build/lines"
 fi
