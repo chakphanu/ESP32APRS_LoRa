@@ -17,7 +17,7 @@ void checkLinks()
     assert(rf2 != LinkState::Paused);
     assert((rf2 == LinkState::Off) == (radioHal1 == nullptr));
     assert((rf2 == LinkState::Transmitting) == rf2TxActive);
-    if (rf2 == LinkState::Listening || rf2 == LinkState::Waiting)
+    if (rf2 == LinkState::Listening)
         assert(!rxState1.disabled());
 #endif
 }

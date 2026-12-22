@@ -10,9 +10,10 @@ namespace fw::radio {
 
 // Paused: the receiver is disarmed and the poll owns the chip. A pass must
 // not end in Paused; every path leaves it by arming, transmitting or closing.
-enum class LinkState : uint8_t { Off, Listening, Waiting, Paused, Transmitting };
+// A frame held back by a CAD backoff is not a state: cadGate() knows it.
+enum class LinkState : uint8_t { Off, Listening, Paused, Transmitting };
 enum class LinkEvent : uint8_t { Close, Arm, Pause, TxStart, TxEnd };
-enum class LinkReason : uint8_t { Initial, Accepted, ChannelBusy, TxDone, TxFailed, TxTimeout, OnAir, WrongState };
+enum class LinkReason : uint8_t { Initial, Accepted, Refused };
 
 enum class Step : uint8_t { None, Init, Receive, Transmit, FinishTx, DropFrame };
 
@@ -58,10 +59,10 @@ public:
     // startTx() is then valid too. Otherwise rearm: that repairs the state from
     // Off and Paused. Transmitting ends only by endTx() or close().
     bool pause(uint32_t nowMs) { return dispatch(LinkEvent::Pause, nowMs); }
-    // For the scan itself, while Paused. arm() reads the result.
+    // For the scan itself, while Paused.
     CadGate &cadGate() { return gate_; }
     bool startTx(uint32_t nowMs) { return dispatch(LinkEvent::TxStart, nowMs); }
-    bool endTx(LinkReason result, uint32_t nowMs) { return dispatch(LinkEvent::TxEnd, nowMs, result); }
+    bool endTx(uint32_t nowMs) { return dispatch(LinkEvent::TxEnd, nowMs); }
 
     // Refusals not reported yet.
     const Refusals &refusals() const { return refusals_; }
@@ -70,8 +71,8 @@ public:
 
 private:
     using Decision = fw::fsm::Decision<LinkState, LinkReason>;
-    Decision rule(LinkState state, LinkEvent event, LinkReason reason) const;
-    bool dispatch(LinkEvent event, uint32_t nowMs, LinkReason reason = LinkReason::Accepted);
+    static Decision rule(LinkState state, LinkEvent event);
+    bool dispatch(LinkEvent event, uint32_t nowMs);
 
     fw::fsm::Machine<LinkState, LinkEvent, LinkReason> machine_{LinkState::Off, LinkEvent::Close, LinkReason::Initial, 0};
     CadGate gate_;

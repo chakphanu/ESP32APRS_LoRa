@@ -31,46 +31,43 @@ Step RadioMachine::next(const LinkFacts &facts, uint32_t nowMs)
 
 bool RadioMachine::arm(uint32_t nowMs, uint32_t windowMs)
 {
-    if (!dispatch(LinkEvent::Arm, nowMs, gate_.waiting() ? LinkReason::ChannelBusy : LinkReason::Accepted))
+    if (!dispatch(LinkEvent::Arm, nowMs))
         return false;
     listenUntil_ = nowMs + windowMs;
     return true;
 }
 
-RadioMachine::Decision RadioMachine::rule(LinkState state, LinkEvent event, LinkReason reason) const
+RadioMachine::Decision RadioMachine::rule(LinkState state, LinkEvent event)
 {
-    // A new setup ends any state, also a transmit whose end was never reported.
-    if (state == LinkState::Transmitting && event != LinkEvent::TxEnd && event != LinkEvent::Close)
-        return Decision::reject(LinkReason::OnAir);
+    const auto to = [](LinkState next) { return Decision::transition(next, LinkReason::Accepted); };
     switch (event)
     {
     case LinkEvent::Close:
-        return Decision::transition(LinkState::Off, reason);
+        // A new setup ends any state, also a transmit whose end was never reported.
+        return to(LinkState::Off);
     case LinkEvent::Arm:
-        if (state == LinkState::Paused || state == LinkState::Off)
-            return Decision::transition(gate_.waiting() ? LinkState::Waiting : LinkState::Listening, reason);
+        if (state == LinkState::Off || state == LinkState::Paused)
+            return to(LinkState::Listening);
         break;
     case LinkEvent::Pause:
-        if (state == LinkState::Listening || state == LinkState::Waiting)
-            return Decision::transition(LinkState::Paused, reason);
+        if (state == LinkState::Listening)
+            return to(LinkState::Paused);
         break;
     case LinkEvent::TxStart:
         if (state == LinkState::Paused)
-            return Decision::transition(LinkState::Transmitting, reason);
+            return to(LinkState::Transmitting);
         break;
     case LinkEvent::TxEnd:
         if (state == LinkState::Transmitting)
-            return Decision::transition(LinkState::Paused, reason);
+            return to(LinkState::Paused);
         break;
     }
-    return Decision::reject(LinkReason::WrongState);
+    return Decision::reject(LinkReason::Refused);
 }
 
-bool RadioMachine::dispatch(LinkEvent event, uint32_t nowMs, LinkReason reason)
+bool RadioMachine::dispatch(LinkEvent event, uint32_t nowMs)
 {
-    const auto outcome = machine_.dispatch(event, nowMs, [this, reason](LinkState state, LinkEvent input) {
-        return rule(state, input, reason);
-    });
+    const auto outcome = machine_.dispatch(event, nowMs, rule);
     if (outcome != fw::fsm::Outcome::Rejected)
         return true;
     const uint16_t count = refusals_.count < UINT16_MAX ? refusals_.count + 1 : UINT16_MAX;

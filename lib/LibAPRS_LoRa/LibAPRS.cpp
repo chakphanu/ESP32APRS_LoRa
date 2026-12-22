@@ -1245,7 +1245,7 @@ static bool transmitRf1(bool useCad)
         txSuccess = transmitGfsk(length);
     else
         txSuccess = length > 0 && radioHal->transmit(pollWork.frame, length) == RADIOLIB_ERR_NONE;
-    rf1Link.endTx(txSuccess ? fw::radio::LinkReason::TxDone : fw::radio::LinkReason::TxFailed, millis());
+    rf1Link.endTx(millis());
     LED_Status(0, 0, 0);
     aprs_tx_callback(txSuccess);
     ax25_stateTx = false;
@@ -1305,7 +1305,7 @@ static bool startRf2Frame(bool useCad)
     if (state == RADIOLIB_ERR_NONE)
         return true;
     rf2TxActive = false;
-    rf2Link.endTx(fw::radio::LinkReason::TxFailed, millis());
+    rf2Link.endTx(millis());
     log_d("[RF2] TX failed, code %d", state);
     resumeRf2Rx();
     return false;
@@ -1316,7 +1316,7 @@ static bool finishRf2Frame(bool done)
     radioHal1->finishTransmit();
     rf2TxActive = false;
     log_d("[RF2] TX %s in %lums", done ? "done" : "timeout", millis() - rf2Link.snapshot().sinceMs);
-    rf2Link.endTx(done ? fw::radio::LinkReason::TxDone : fw::radio::LinkReason::TxTimeout, millis());
+    rf2Link.endTx(millis());
     // An AT command can disable RF2 between startTransmit and TX done.
     if (rf2Settings.enabled)
         resumeRf2Rx();
