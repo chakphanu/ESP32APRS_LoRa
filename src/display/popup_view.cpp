@@ -83,7 +83,7 @@ void weatherRows(const fap_wx_report_t &wx, Rows &rows)
     if (wx.flags & W_TEMP)
         rows.add(PopupItem::Temperature, "%.1fC", wx.temp);
     if (wx.flags & W_HUM)
-        rows.add(PopupItem::Humidity, "%.1f%%", wx.humidity);
+        rows.add(PopupItem::Humidity, "%.0f%%", wx.humidity);
     if (wx.flags & W_BAR)
         rows.add(PopupItem::Pressure, "%.1fhPa", wx.pressure);
     if (wx.flags & W_R24H)

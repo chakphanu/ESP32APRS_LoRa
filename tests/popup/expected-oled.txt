@@ -176,28 +176,28 @@ rendered 0d4ecc46
   50,36 small 1 "LON:-72.02917"
   4,57 small 1 "6.8Km"
 N0CALL-15>APRS:;LEADER   *092345z4903.50N/07201.75W_220/004g005t077h50b09900
-rendered e8867e54
+rendered 8f96d1da
   20,13 bold 1 "LEADER"
   53,17 small 0 "By N0CALL-15"
   58,27 small 1 "25.0C"
-  102,27 small 1 "50.0%"
+  102,27 small 1 "50%"
   58,36 small 1 "990.0hPa"
   58,45 small 1 "6.4kPh(SW)"
   4,55 small 1 "6.8Km"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_220/004g005t077r000p001P000h50b09900wRSW
-rendered 517fcfd7
+rendered a51f0f45
   20,13 bold 1 "N0CALL-7"
   58,18 small 1 "25.0C"
-  102,18 small 1 "50.0%"
+  102,18 small 1 "50%"
   58,27 small 1 "990.0hPa"
   58,36 small 1 "0.3mm."
   58,45 small 1 "6.4kPh(SW)"
   4,55 small 1 "6.8Km"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_360/120g005t-05p999h00b10325L012
-rendered d8f26e5b
+rendered 6221c15c
   20,13 bold 1 "N0CALL-7"
   58,18 small 1 "-20.6C"
-  102,18 small 1 "100.0%"
+  102,18 small 1 "100%"
   58,27 small 1 "1032.5hPa"
   58,36 small 1 "253.7mm."
   51,45 small 1 "\x0f"
@@ -205,9 +205,9 @@ rendered d8f26e5b
   58,54 small 1 "193.1kPh(N)"
   4,55 small 1 "6.8Km"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_.../...g005h50
-rendered 70d8f050
+rendered 074dbf01
   20,13 bold 1 "N0CALL-7"
-  58,18 small 1 "50.0%"
+  58,18 small 1 "50%"
   4,55 small 1 "6.8Km"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_090/000g...t...b09900
 rendered d44c612e
@@ -216,10 +216,10 @@ rendered d44c612e
   58,27 small 1 "0.0kPh(E)"
   4,55 small 1 "6.8Km"
 N0CALL-7>APRS:_10090556c220s004g005t077r000p000P000h50b09900wRSW
-rendered 91c86574
+rendered fbfe4206
   20,13 bold 1 "N0CALL-7"
   58,18 small 1 "25.0C"
-  102,18 small 1 "50.0%"
+  102,18 small 1 "50%"
   58,27 small 1 "990.0hPa"
   20,30 small 1 "NO\x0aPOSITION"
   58,36 small 1 "0.0mm."
@@ -237,19 +237,19 @@ rendered 4ea3d3b5
   50,27 small 1 "LON:-72.02917"
   4,57 small 1 "6.8Km"
 N0CALL-7>APRS:!4903.50N/07201.75W_220/004g005t077h50L045
-rendered 7cfbe9ef
+rendered d09b295d
   20,13 bold 1 "N0CALL-7"
   58,18 small 1 "25.0C"
-  102,18 small 1 "50.0%"
+  102,18 small 1 "50%"
   51,27 small 1 "\x0f"
   58,27 small 1 "45W/m"
   58,36 small 1 "6.4kPh(SW)"
   4,55 small 1 "6.8Km"
 N0CALL-7>APRS:!4903.50N/07201.75W_220/004g005t-01h00
-rendered 4caad125
+rendered 0b69ef86
   20,13 bold 1 "N0CALL-7"
   58,18 small 1 "-18.3C"
-  102,18 small 1 "100.0%"
+  102,18 small 1 "100%"
   58,27 small 1 "6.4kPh(SW)"
   4,55 small 1 "6.8Km"
 N0CALL-7>APRS:!4903.50N/07201.75W_.../...g...t...L045
@@ -265,10 +265,10 @@ rendered 684bb55e
   58,18 small 1 "45W/m"
   20,30 small 1 "NO\x0aPOSITION"
 N0CALL-7>APRS:!/5L!!<*e7_7P[g005t077h50b09900
-rendered a8bf1de3
+rendered fc5e5d51
   20,13 bold 1 "N0CALL-7"
   58,18 small 1 "25.0C"
-  102,18 small 1 "50.0%"
+  102,18 small 1 "50%"
   58,27 small 1 "990.0hPa"
   58,36 small 1 "67.1kPh(E)"
   4,55 small 1 "77.8Km"
@@ -567,11 +567,11 @@ rendered 6f9c4a8f
   51,45 small 1 "CSD 88(E)"
   4,57 small 1 "6.8Km"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_220/004g005t077h50b09900
-rendered fc9a251a
+rendered a136e034
   20,13 bold 1 "N0CALL-7"
   0,17 small 1 "H"
   58,18 small 1 "25.0C"
-  102,18 small 1 "50.0%"
+  102,18 small 1 "50%"
   58,27 small 1 "990.0hPa"
   58,36 small 1 "6.4kPh(SW)"
   4,55 small 1 "6.8Km"
@@ -614,10 +614,10 @@ rendered d295c5ef
   51,45 small 1 "CSD 88(E)"
   4,57 small 1 "--"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_220/004g005t077h50b09900
-rendered 9be36ca5
+rendered ef82ac13
   20,13 bold 1 "N0CALL-7"
   58,18 small 1 "25.0C"
-  102,18 small 1 "50.0%"
+  102,18 small 1 "50%"
   58,27 small 1 "990.0hPa"
   58,36 small 1 "6.4kPh(SW)"
   4,55 small 1 "--"
