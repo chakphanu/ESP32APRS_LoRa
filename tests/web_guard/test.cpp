@@ -1,4 +1,6 @@
 #include "firmware_upload.h"
+#include "app/firmware_update.h"
+#include "config_persistence.h"
 #include "request_guard.h"
 #include <ESPAsyncWebServer.h>
 #include <Update.h>
@@ -8,6 +10,8 @@
 using namespace fw::web;
 
 static AsyncWebServer server;
+static bool onTrial = false;
+bool fw::settings::savesLocked() { return onTrial; }
 
 // The status of the refusal, or 0 when the request goes on to the routes.
 static int refused(AsyncWebServerRequest &request)
@@ -128,25 +132,50 @@ static void testFirmware()
             Upload other(user);
             other.chunk(0, "xx");
             other.chunk(2, "yy", true);
-            assert(user[0] ? failed(other.finish()) : other.finish().status == 401);
+            assert(other.finish().status == (user[0] ? 409 : 401));
         }
         assert(Update.running && !Update.aborted && !restarts);
+        assert(fw::updateRuns());
         owner.chunk(2, "cd", true);
         assert(Update.image == "abcd" && restarts == 1 && waited == 1000);
         assert(owner.finish().text.find("DONE") != String::npos && !Update.aborted);
+        fw::endUpdate(); // The restart did this.
     }
     {
         Upload lost;
         lost.chunk(0, "ab");
     }
     assert(!Update.running && Update.aborted == 1);
+    assert(!fw::updateRuns());
     {
         // The other update, from an address, is not ours to stop.
+        assert(fw::beginUpdate() == fw::UpdateStart::Ok);
         Update.running = true;
         Upload late;
         late.chunk(0, "ab", true);
-        assert(failed(late.finish()) && Update.running && Update.aborted == 1);
+        const auto &answer = late.finish();
+        assert(answer.status == 409 && answer.text.find("Another update") != String::npos);
+        assert(Update.running && Update.aborted == 1 && fw::updateRuns());
         Update.running = false;
+        fw::endUpdate();
+    }
+    {
+        // The end of a trial restarts the device.
+        onTrial = true;
+        Upload early;
+        early.chunk(0, "ab");
+        early.chunk(2, "cd", true);
+        const auto &answer = early.finish();
+        assert(answer.status == 409 && answer.text.find("on trial") != String::npos);
+        assert(!Update.running && !fw::updateRuns() && restarts == 1);
+        onTrial = false;
+    }
+    {
+        Update.room = false;
+        Upload large;
+        large.chunk(0, "ab", true);
+        assert(failed(large.finish()) && !fw::updateRuns());
+        Update.room = true;
     }
     {
         Upload empty;
@@ -156,12 +185,14 @@ static void testFirmware()
     {
         Upload bad;
         bad.chunk(0, "ab", true);
-        assert(!Update.running && failed(bad.finish()) && Update.aborted == 1);
+        assert(!Update.running && failed(bad.finish()) && Update.aborted == 1 && !fw::updateRuns());
     }
     Update.broken = false;
     Upload again;
     again.chunk(0, "ok", true);
-    assert(Update.image == "ok" && restarts == 2);
+    // Nothing else may restart the device before this one does.
+    assert(Update.image == "ok" && restarts == 2 && fw::updateRuns());
+    fw::endUpdate();
 }
 
 // Empty credentials are a login like any other. They open nothing by themselves.

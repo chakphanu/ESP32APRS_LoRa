@@ -36,6 +36,8 @@ public:
     // A restart must still be possible.
     virtual bool lockSettings() = 0;
     virtual void unlockSettings() = 0;
+    // A firmware update, which a restart would break. None starts while locked.
+    virtual bool updateRuns() = 0;
     // Between beginChange() and endChange(). Untouched: nobody has edited the
     // settings since lockSettings(). Capture: copy them for keepSettings().
     virtual bool settingsUntouched() = 0;

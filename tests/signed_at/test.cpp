@@ -697,6 +697,12 @@ struct FakeBoard final : Board
         return locked = flash == ram;
     }
     void unlockSettings() override { locked = false; }
+    bool update = false;
+    bool updateRuns() override
+    {
+        assert(locked); // Asked before, an update could still begin in between.
+        return update;
+    }
     bool keepSettings() override
     {
         assert(locked && !captured.empty());

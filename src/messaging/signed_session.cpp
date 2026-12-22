@@ -155,6 +155,11 @@ void Session::run(const Event &event, uint32_t now)
         // Saving them here would keep what somebody has only tried out so far.
         if (!board.lockSettings())
             return answer(event.sender, event.index, notSaved);
+        if (board.updateRuns())
+        {
+            board.unlockSettings();
+            return answer(event.sender, event.index, "NOT STARTED, FIRMWARE UPDATE RUNS");
+        }
         if (!board.restartAfter(changeLimit + hangLimit))
         {
             board.unlockSettings();

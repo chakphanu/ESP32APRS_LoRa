@@ -27,6 +27,7 @@
 #include "file_table.h"
 #include "assets.h"
 #include "config_files.h"
+#include "app/firmware_update.h"
 #include "firmware_upload.h"
 #include "html_escape.h"
 #include "login.h"
@@ -2548,6 +2549,7 @@ private:
 	long chunkRemaining = -1;
 };
 
+// handle_ota_url() has called beginUpdate().
 static void ota_url_task(void *pvParameters)
 {
 	char *url = (char *)pvParameters;
@@ -2593,6 +2595,7 @@ static void ota_url_task(void *pvParameters)
 	}
 	http.end();
 	free(url);
+	fw::endUpdate();
 	vTaskDelete(NULL);
 }
 
@@ -2622,8 +2625,17 @@ void handle_ota_url(AsyncWebServerRequest *request)
 		return;
 	}
 	strcpy(urlBuf, urlStr.c_str());
+	const fw::UpdateStart start = fw::beginUpdate();
+	if (start != fw::UpdateStart::Ok) {
+		free(urlBuf);
+		return request->send(409, "text/plain", fw::reasonOf(start));
+	}
+	if (xTaskCreate(ota_url_task, "ota_url_task", 8192, urlBuf, 5, NULL) != pdPASS) {
+		fw::endUpdate();
+		free(urlBuf);
+		return request->send(500, "text/plain", "Out of memory");
+	}
 	request->send(200, "text/plain", "OTA update started");
-	xTaskCreate(ota_url_task, "ota_url_task", 8192, urlBuf, 5, NULL);
 }
 
 // Remote version file published by copy_firmware.py, checked against the
@@ -3028,6 +3040,8 @@ void handle_about(AsyncWebServerRequest *request)
 					  "alert('Wait for system reboot 10sec');"
 					  "},"
 					  "error: function (a, b, c) {"
+					  "alert(a.responseText || 'Update failed');"
+					  "document.getElementById('update_sumbit').disabled = false;"
 					  "}"
 					  "});"
 					  "});"
@@ -3134,9 +3148,9 @@ void handle_about(AsyncWebServerRequest *request)
 					  "alert('OTA update started. Wait for system reboot (~30sec).');"
 					  "},"
 					  "error: function(a, b, c) {"
-					  "document.getElementById('ota_prg').innerHTML = 'Error: ' + c;"
+					  "document.getElementById('ota_prg').textContent = 'Error: ' + (a.responseText || c);"
 					  "document.getElementById('ota_sumbit').disabled = false;"
-					  "alert('OTA update failed: ' + c);"
+					  "alert('OTA update failed: ' + (a.responseText || c));"
 					  "}"
 					  "});"
 					  "});"

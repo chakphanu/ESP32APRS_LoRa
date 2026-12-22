@@ -1,6 +1,7 @@
 #include "config.h"
 #include "config_persistence.h"
 #include "esp_timer.h"
+#include "app/firmware_update.h"
 #include "handleATCommand.h"
 #include "nvs.h"
 #include "signed_at.h"
@@ -85,6 +86,9 @@ bool saveAndUnlock()
 }
 bool stopWrites() { return !writing; }
 } // namespace fw::settings
+
+static bool updating = false;
+bool fw::updateRuns() { return updating; }
 
 static std::vector<uint8_t> stored;
 static bool readable = true;
@@ -219,6 +223,17 @@ static void startTrial()
     assert(info().trial.phase == Phase::OnTrial && fw::settings::locked && timer.runs);
 }
 
+// The end of a trial restarts the device, which would break a firmware update.
+static void testUpdate()
+{
+    assert(uploadKey(lossKey) == Upload::Ok && enable(true) == Switched::Ok);
+    updating = true;
+    assert(offerAll(messagesOf(trialPackets)) == Taken::Yes);
+    pass(10);
+    assert(sent == std::vector<std::string>{"N0CALL-7 #001 NOT STARTED, FIRMWARE UPDATE RUNS"});
+    assert(!fw::settings::locked && !timer.runs && commandsRun.empty() && info().trial.phase == Phase::Idle);
+}
+
 static void testTrial()
 {
     assert(uploadKey(lossKey) == Upload::Ok);
@@ -297,6 +312,8 @@ int main(int argc, char **argv)
     strcpy(config.http_password, "secret");
     if (argc > 1 && !strcmp(argv[1], "forget"))
         testForget();
+    else if (argc > 1 && !strcmp(argv[1], "update"))
+        testUpdate();
     else if (argc > 1)
         testConfirmed();
     else

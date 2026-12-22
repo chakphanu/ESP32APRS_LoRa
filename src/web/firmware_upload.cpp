@@ -1,4 +1,5 @@
 #include "firmware_upload.h"
+#include "app/firmware_update.h"
 #include "app/restart.h"
 #include "bus/uart.h"
 #include "login.h"
@@ -11,6 +12,9 @@ namespace {
 // All callbacks run in the AsyncTCP task, so these need no lock.
 AsyncWebServerRequest *updateOwner = nullptr;
 bool updateDone = false;
+// The last request that was refused, until its answer, and why.
+AsyncWebServerRequest *refusedRequest = nullptr;
+UpdateStart refusal = UpdateStart::Ok;
 
 void printError()
 {
@@ -23,7 +27,10 @@ void release(AsyncWebServerRequest *request)
     if (updateOwner != request)
         return;
     if (!updateDone)
+    {
         Update.abort();
+        endUpdate();
+    }
     updateOwner = nullptr;
 }
 
@@ -34,6 +41,8 @@ void handleFirmware(AsyncWebServerRequest *request, const String &filename,
 {
     if (!index)
     {
+        if (refusedRequest == request)
+            refusedRequest = nullptr;
         const String client = request->client() ? request->client()->remoteIP().toString() : String("-");
         log_d("Update Start: %s from %s\n", filename.c_str(), client.c_str());
         if (!loggedIn(request))
@@ -41,10 +50,23 @@ void handleFirmware(AsyncWebServerRequest *request, const String &filename,
             log_e("Update rejected: client %s is not authenticated", client.c_str());
             return;
         }
-        if (updateOwner)
+        if (updateOwner == request)
             return;
+        refusal = beginUpdate();
+        if (refusal != UpdateStart::Ok)
+        {
+            refusedRequest = request;
+            request->onDisconnect([request] {
+                if (refusedRequest == request)
+                    refusedRequest = nullptr;
+            });
+            return;
+        }
         if (!Update.begin((ESP.getFreeSketchSpace() - 0x1000) & 0xFFFFF000))
+        {
+            endUpdate();
             return printError();
+        }
         updateOwner = request;
         updateDone = false;
         request->onDisconnect([request] { release(request); });
@@ -59,6 +81,7 @@ void handleFirmware(AsyncWebServerRequest *request, const String &filename,
     if (!updateDone)
     {
         updateOwner = nullptr;
+        endUpdate();
         return printError();
     }
     log_d("Update Success: %uByte\n", unsigned(index + len));
@@ -70,6 +93,11 @@ void finishFirmware(AsyncWebServerRequest *request)
 {
     if (!loggedIn(request))
         return request->requestAuthentication();
+    if (refusedRequest == request)
+    {
+        refusedRequest = nullptr;
+        return request->send(409, "text/plain", reasonOf(refusal));
+    }
     const bool done = updateOwner == request && updateDone;
     release(request);
     AsyncWebServerResponse *response = request->beginResponse(200, "text/html", done

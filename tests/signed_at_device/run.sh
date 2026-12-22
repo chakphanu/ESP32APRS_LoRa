@@ -14,3 +14,4 @@ src=../../src/messaging
 "$tmp/test"
 "$tmp/test" confirmed
 "$tmp/test" forget
+"$tmp/test" update

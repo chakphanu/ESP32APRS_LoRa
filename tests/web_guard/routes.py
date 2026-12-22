@@ -51,6 +51,12 @@ for name, source in text.items():
     assert "authenticate(" not in source, (name, "use loggedIn()")
     assert name == "webservice.cpp" or "http_username" not in source, name
 
+# The update from an address takes its place before it answers, and gives it back.
+start, task = body("handle_ota_url"), re.search(r"^static void ota_url_task\(.*?^\}", code, re.M | re.S)[0]
+assert start.index("fw::beginUpdate()") < start.index("send(409") < start.index("xTaskCreate(ota_url_task") < start.index("send(200")
+assert start.count("fw::endUpdate()") == 1 and task.index("systemRestart(") < task.index("fw::endUpdate()") < task.index("vTaskDelete(")
+assert code.count("Update.begin(") == 3 and code.count("xTaskCreate(ota_url_task") == 1
+
 # An event stream has no handler of its own. The guard asks for the login of all
 # but the list of heard stations.
 streams = set(re.findall(r'\{"([^"]+)"\}', "".join(re.findall(r"^\s*AsyncEventSource (.*);$", code, re.M))))

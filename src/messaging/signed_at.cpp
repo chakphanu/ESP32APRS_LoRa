@@ -1,5 +1,6 @@
 #include "signed_at.h"
 
+#include "app/firmware_update.h"
 #include "app/restart.h"
 #include "app/task_mutex.h"
 #include "aprs/tx.h"
@@ -143,6 +144,7 @@ struct Device final : Board
     bool txIdle() override { return ::txIdle(); }
     bool lockSettings() override { return fw::settings::lockIfSaved(); }
     void unlockSettings() override { fw::settings::unlockSaves(); }
+    bool updateRuns() override { return fw::updateRuns(); }
     bool settingsUntouched() override { return fw::settings::settingsUntouched(); }
     bool captureSettings() override { return fw::settings::captureSettings(); }
     bool keepSettings() override { return fw::settings::saveAndUnlock(); }
