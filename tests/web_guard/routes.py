@@ -10,7 +10,7 @@ SOURCES = sorted(Path("../../src/web").glob("*.cpp"))
 PUBLIC = {"/logout", "/aprsinfo", "/realtime", "/sysinfo"}
 # Old addresses that only name the new page.
 MOVED = {"/tnc2": "/app#/packets", "/gnss": "/app#/gnss", "/radio": "/app#/radio",
-         "/wx": "/app#/wx", "/sensor": "/app#/sensor", "/igate": "/app#/igate", "/wireless": "/app#/wifi", "/vpn": "/app#/vpn", "/mqtt": "/app#/mqtt",
+         "/wx": "/app#/wx", "/sensor": "/app#/sensor", "/igate": "/app#/igate", "/wireless": "/app#/wifi", "/vpn": "/app#/vpn", "/mqtt": "/app#/mqtt", "/mod": "/app#/mod",
          "/digi": "/app#/digi", "/tracker": "/app#/tracker", "/tlm": "/app#/tlm"}
 LOGIN = re.compile(r"\{\s*if \(!(?:fw::web::)?loggedIn\(request\)\)\s*\{?\s*return request->requestAuthentication\(\);")
 SECRETS = ("wifi_ap_pass", "wifi_ap_ssid", "wifi_pass", "wifi_ssid", "wifi_sta", "bt_pin", "http_password", "http_username",

@@ -32,7 +32,7 @@ function put(node, field, value, nameOf) {
   }
   const options = optionsOf(field);
   if (options) {
-    const all = options.map(([option, name]) => [option, name || nameOf(option)]);
+    const all = options.map(([option, name]) => [option, name || choices[field.key]?.[option] || nameOf(option)]);
     // A refused value stays visible instead of changing to another one.
     if (!options.some(([option]) => option === value)) all.unshift([value, value + " (!)"]);
     const shown = JSON.stringify(all);
@@ -53,7 +53,7 @@ function read(node, field) {
 // onDraw(value) runs after each change; value(key) gives what the form shows.
 // onEdit(key, now) may give other values that fit to the one the user entered. They
 // do not replace what the user has entered too.
-// nameOf(option) gives the words for an option. Without a title there is no card.
+// nameOf(option) gives the words for an option that has none in choices. Without a title there is no card.
 // warn(value) gives what the user must know before saving the present changes.
 // note(key, words) replaces the words for a refused value that is stored.
 export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {}, nameOf = String, warn = () => "" } = {}) {

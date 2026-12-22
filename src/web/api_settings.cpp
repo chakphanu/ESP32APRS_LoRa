@@ -7,10 +7,12 @@
 #include "aprs/task.h"
 #include "config.h"
 #include "config_persistence.h"
+#include "gnss/task.h"
 #include "network/mqtt.h"
 #include "network/wifi.h"
 #include "sensors/lifecycle.h"
 #include "settings/groups.h"
+#include "settings/ports.h"
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <ESPAsyncWebServer.h>
@@ -43,6 +45,17 @@ struct Binding
     uint16_t rowSize = 0;
     void (*apply)() = nullptr; // brings a change into use, after it was saved
 };
+
+// The task runs on when the receiver goes off, and reads no port then.
+void startGnss()
+{
+    {
+        const Read read;
+        if (!read || !config.gnss_enable)
+            return;
+    }
+    gnssStartTask();
+}
 
 const Binding bindings[] = {
     {"radio", radioGroup, &config.rf, 0},
@@ -81,6 +94,19 @@ const Binding bindings[] = {
 #endif
 #ifdef BLUETOOTH
     {"bluetooth", bluetoothGroup, &config, 0},
+#endif
+    {"gnss", gnssGroup, &config, 0, false, 0, 0, startGnss},
+    {"radio_pins", radioPinsGroup, &config.rf, 0},
+#ifdef RF2
+    {"radio2_pins", radio2PinsGroup, &config.rf1, 0},
+#endif
+    {"uart", uartGroup, &config, 0, false, uartCount},
+    {"i2c", i2cGroup, &config, 0, false, i2cCount},
+    {"commands", commandsGroup, &config, 0},
+    {"tnc", tncGroup, &config, 0},
+    {"modbus", modbusGroup, &config, 0},
+#ifdef PPPOS
+    {"modem", modemGroup, &config, 0},
 #endif
 };
 

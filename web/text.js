@@ -66,6 +66,10 @@ export const text = {
   vpnPublic: "This address can be reached from everywhere at",
   broker: "Broker", topics: "Topics",
   afterRestart: "Bluetooth uses the change after a restart.",
+  hardwareWarning: "Restart the device after the save. Until then it may use only a part of the change. If you cannot reach it afterwards, press its reset button or switch it off and on. Its own network is then on for at least a minute. Join it and open",
+  gnssPort: "GNSS receiver", radioPins: "Pins of the radio", radio2Pins: "Pins of radio 2",
+  uarts: "Serial ports", i2cBuses: "I2C buses", commandPorts: "AT commands", tnc: "TNC for another program", modbus: "Modbus", modem: "Mobile modem",
+  pinsHelp: "-1 stands for no pin. The pins of the flash memory are refused.", neverUsed: "Not set",
 };
 
 // The short labels of the state at the top of the menu.
@@ -141,6 +145,12 @@ export const labels = {
   user: "User", password: "Password", topic: "Send to", subscribe: "Listen to", mqtt_packets: "Send heard packets", mqtt_weather: "Send the weather",
   wifi_power: "WiFi power", network: "Name of the network", wifi_password: "Password",
   bt_mode: "Data", bt_name: "Name of the device", bt_pin: "PIN", bt_service: "UUID of the service", bt_receive: "UUID for receiving", bt_send: "UUID for sending",
+  baud_rate: "Baud rate", rx_pin: "RX pin", tx_pin: "TX pin", sda_pin: "SDA pin", scl_pin: "SCL pin", clock: "Clock",
+  uart: "Serial port", modbus_address: "Address of the sensor", de_pin: "DE pin", uart_or_usb: "Serial port", protocol: "Protocol", by_mqtt: "Commands by MQTT",
+  gnss_port: "Connected to", gnss_command: "Command at the start", cs_pin: "CS pin", reset_pin: "Reset pin", irq_pin: "Interrupt pin, DIO1", busy_pin: "BUSY pin, or DIO0",
+  rx_switch_pin: "Pin that is on while receiving", tx_switch_pin: "Pin that is on while transmitting", sclk_pin: "SCLK pin", miso_pin: "MISO pin", mosi_pin: "MOSI pin",
+  apn: "APN", sim_pin: "PIN of the SIM card", modem_uart: "Serial port", reset_high: "Reset with a high level", reset_time: "Length of the reset",
+  modem_gnss: "GNSS receiver of the modem", share: "Share the connection by WiFi",
   tx_timeslot: "Pause between transmissions", server: "Server", port: "Port",
 };
 export const helps = {
@@ -176,13 +186,16 @@ export const helps = {
   pass_mice: "Short reports of trackers. They also pass as positions.", pass_thirdparty: "Packets that a gateway has packed into its own.",
   wifi_password: "8 to 62 characters. An empty one means a network without a password.",
   user: "Empty when the broker asks for none.",
-  subscribe: "The radio sends what arrives here. A text that starts with AT is a command, and runs only when commands by MQTT are on. Empty listens to nothing.",
+  subscribe: "The radio sends what arrives here. A text that starts with AT is a command, and runs only when commands by MQTT are on under Hardware. Empty listens to nothing.",
   bt_pin: "6 digits. Without one everybody can connect.",
+  de_pin: "Switches the RS-485 driver to sending. -1 without one.", modem_uart: "The modem has it for itself, whatever is set for the port.",
+  sim_pin: "4 to 7 digits. Empty for a card without one.", gnss_command: "Sent to the receiver when the device starts.",
+  rx_switch_pin: "For the antenna switch or a receive amplifier.", tx_switch_pin: "For the antenna switch or a transmit amplifier.",
   rain_24h: "Only for the log. A report does not carry it.", rain_midnight: "Only for the log. A report does not carry it.",
 };
 export const issues = {
   wrong_type: "This is not a valid value.", out_of_range: "Outside the possible range.",
-  not_an_option: "Not possible with the present settings.", too_long: "Too long.", bad_text: "Contains a character that is not allowed here.", missing: "Must not be empty.", too_short: "Too short.", bad_address: "This is not an address like 192.168.1.2.", bad_key: "This is not a key. It has 44 characters and ends with =.",
+  not_an_option: "Not possible with the present settings.", too_long: "Too long.", bad_text: "Contains a character that is not allowed here.", missing: "Must not be empty.", too_short: "Too short.", bad_address: "This is not an address like 192.168.1.2.", bad_key: "This is not a key. It has 44 characters and ends with =.", bad_pin: "The chip has no such pin, or its flash memory is on it.",
 };
 
 // By the number of the option.
@@ -191,6 +204,11 @@ export const choices = {
     "Battery voltage", "CPU temperature", "WiFi signal", "Modem signal"],
   state: ["None", "IGate on", "Digipeater on", "Weather station on", "Not used", "Connected to APRS-IS", "VPN connected", "Modem connected", "MQTT connected"],
   bt_mode: ["None", "TNC2", "KISS"],
+  uart: ["None", "UART 0", "UART 1", "UART 2"],
+  uart_or_usb: ["None", "UART 0", "UART 1", "UART 2", "USB"],
+  gnss_port: ["None", "UART 0", "UART 1", "UART 2", "Server"],
+  modem_uart: ["UART 0", "UART 1", "UART 2"],
+  protocol: ["None", "KISS", "TNC2", "Yaesu"],
   mice_type: ["Emergency", "Priority", "Special", "Committed", "Returning", "In service", "En route", "Off duty", "Off, no Mic-E"],
   path: ["Off", "DST-TRACE 1", "DST-TRACE 2", "DST-TRACE 3", "DST-TRACE 4", "TRACE1-1", "TRACE2-2", "TRACE3-3", "WIDE1-1",
     "RFONLY", "RELAY", "GATE", "ECHO", "User defined 1", "User defined 2", "User defined 3", "User defined 4"],

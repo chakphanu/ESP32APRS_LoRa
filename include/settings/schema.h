@@ -8,8 +8,8 @@
 namespace fw::settings {
 
 enum class Kind : uint8_t { Flag, Number, Text, Secret };
-enum class Store : uint8_t { Bool, U8, I8, U16, I32, F32, Chars };
-enum class Issue : uint8_t { None, WrongType, OutOfRange, NotAnOption, TooLong, BadText, Missing, TooShort, BadAddress, BadKey };
+enum class Store : uint8_t { Bool, U8, I8, U16, I32, U32, F32, Chars };
+enum class Issue : uint8_t { None, WrongType, OutOfRange, NotAnOption, TooLong, BadText, Missing, TooShort, BadAddress, BadKey, BadPin };
 
 struct Option
 {
@@ -37,6 +37,7 @@ enum Trait : uint16_t
     Digits = 256, // a text of digits only
     Ip = 512,     // an IPv4 address
     Key = 1024,   // a WireGuard key: 32 bytes in base64
+    Pin = 2048,   // a pin of the chip, or -1 for none
 };
 
 struct Field
@@ -128,6 +129,7 @@ template <> struct StoreOf<uint8_t> { static constexpr Store value = Store::U8; 
 template <> struct StoreOf<int8_t> { static constexpr Store value = Store::I8; };
 template <> struct StoreOf<uint16_t> { static constexpr Store value = Store::U16; };
 template <> struct StoreOf<int32_t> { static constexpr Store value = Store::I32; };
+template <> struct StoreOf<uint32_t> { static constexpr Store value = Store::U32; };
 template <> struct StoreOf<float> { static constexpr Store value = Store::F32; };
 
 // Type, offset and size of a member, so a table row cannot disagree with it.

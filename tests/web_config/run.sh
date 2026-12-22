@@ -14,7 +14,7 @@ import sys
 source = Path("../../src/web/webservice.cpp").read_text()
 out = Path(sys.argv[1])
 # Compile the actual submit paths without the unrelated large GET renderers.
-for arg in ("commitLOG", "commitDISP", "commitGNSS", "updateTimeZone", "updateTimeNtp",
+for arg in ("commitLOG", "commitDISP", "updateTimeZone", "updateTimeNtp",
             "Factory", "LoadCFG"):
     branch = re.search(r'^\t(?:else )?if \(request->hasArg\("' + arg +
                        r'"\)\)\n\t\{.*?^\t\}', source, re.M | re.S)

@@ -404,21 +404,22 @@ typedef struct Config_Struct
 	bool onewire_enable = false;
 	int8_t onewire_gpio = -1;
 
+	// The speed comes first, so that the ports lie at even distances (settings/hardware.cpp).
+	uint32_t uart0_baudrate;
 	bool uart0_enable = false;
-	unsigned long uart0_baudrate;
 	int8_t uart0_tx_gpio = -1;
 	int8_t uart0_rx_gpio = -1;
 	int8_t uart0_rts_gpio = -1;
 
+	uint32_t uart1_baudrate;
 	bool uart1_enable = false;
-	unsigned long uart1_baudrate;
 	int8_t uart1_tx_gpio = -1;
 	int8_t uart1_rx_gpio = -1;
 	int8_t uart1_rts_gpio = -1;
 
 	// #if SOC_UART_NUM > 2
+	uint32_t uart2_baudrate;
 	bool uart2_enable = false;
-	unsigned long uart2_baudrate;
 	int8_t uart2_tx_gpio = -1;
 	int8_t uart2_rx_gpio = -1;
 	// #endif
@@ -499,7 +500,7 @@ typedef struct Config_Struct
 	int8_t ppp_pwr_gpio = -1;
 	bool ppp_pwr_active = 0;
 	uint8_t ppp_serial = 1;
-	unsigned long ppp_serial_baudrate = 115200;
+	uint32_t ppp_serial_baudrate = 115200;
 	uint8_t ppp_model = 0;
 	uint8_t ppp_flow_ctrl = 0;
 	bool ppp_gnss = false;

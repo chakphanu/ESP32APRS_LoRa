@@ -1,4 +1,5 @@
 #include "settings/schema.h"
+#include "pins.h"
 #include <cmath>
 #include <cstring>
 
@@ -27,6 +28,7 @@ void storeNumber(const Field &field, void *draft, double value)
     case Store::I8: return store<int8_t>(draft, field, value);
     case Store::U16: return store<uint16_t>(draft, field, value);
     case Store::I32: return store<int32_t>(draft, field, value);
+    case Store::U32: return store<uint32_t>(draft, field, value);
     case Store::F32: return store<float>(draft, field, value);
     case Store::Chars: break;
     }
@@ -71,7 +73,7 @@ Issue assignText(const Field &field, void *draft, const Value &value)
     return Issue::None;
 }
 
-constexpr const char *issueNames[] = {"", "wrong_type", "out_of_range", "not_an_option", "too_long", "bad_text", "missing", "too_short", "bad_address", "bad_key"};
+constexpr const char *issueNames[] = {"", "wrong_type", "out_of_range", "not_an_option", "too_long", "bad_text", "missing", "too_short", "bad_address", "bad_key", "bad_pin"};
 
 // Four decimal numbers up to 255. The network library reads 010 as 8.
 bool isAddress(const char *text, size_t length)
@@ -136,6 +138,7 @@ double numberOf(const Field &field, const void *draft)
     case Store::I8: return load<int8_t>(draft, field);
     case Store::U16: return load<uint16_t>(draft, field);
     case Store::I32: return load<int32_t>(draft, field);
+    case Store::U32: return load<uint32_t>(draft, field);
     case Store::F32: return load<float>(draft, field);
     case Store::Chars: break;
     }
@@ -181,6 +184,8 @@ Issue check(const Group &group, unsigned index, const void *draft)
         return field.traits & Key && !isKey(text, length) ? Issue::BadKey : Issue::None;
     }
     const double value = numberOf(field, draft);
+    if (field.traits & Pin && value >= 0 && !usablePin(static_cast<int>(value)))
+        return Issue::BadPin;
     if (!limits.options.count)
     {
         if (!(value >= limits.min && value <= limits.max))

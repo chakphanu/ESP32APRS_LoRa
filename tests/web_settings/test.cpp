@@ -37,6 +37,13 @@ void fw::network::mqttReconnect()
     assert(!settingsHeld && saves);
     ++mqttChanges;
 }
+static unsigned gnssStarts = 0;
+void gnssStartTask()
+{
+    // It edits the settings on its own when the receiver needs an UART that is off.
+    assert(!settingsHeld && saves && config.gnss_enable);
+    ++gnssStarts;
+}
 static AsyncWebServer &server = *new AsyncWebServer(80);
 
 void fw::power::noteStandbyActivity() {}
@@ -308,7 +315,7 @@ static std::string another(JsonObjectConst field, unsigned n)
     const std::string key = field["key"];
     const JsonVariantConst value = field["value"];
     if (field["set"].is<bool>())
-        return n ? "" : key == "bt_pin" ? "\"012345\"" : key == "private_key" ? goodKey : "\"Z9Z9Z9Z9\"";
+        return n ? "" : key == "bt_pin" || key == "sim_pin" ? "\"012345\"" : key == "private_key" ? goodKey : "\"Z9Z9Z9Z9\"";
     if (key == "public_key")
         return n ? "" : goodKey;
     if (key == "vpn_address" || key == "netmask" || key == "gateway")
@@ -318,7 +325,7 @@ static std::string another(JsonObjectConst field, unsigned n)
     if (value.is<bool>())
         return n ? "" : value.as<bool>() ? "false" : "true";
     if (value.is<const char *>())
-        return n ? "" : key.find("symbol") == 0 ? "\"/Z\"" : "\"Z9Z\"";
+        return n ? n == 1 && key == "server" ? "\"10.44.1.2\"" : "" : key.find("symbol") == 0 ? "\"/Z\"" : "\"Z9Z\"";
     std::vector<double> numbers;
     for (const JsonVariantConst option : field["options"].as<JsonArrayConst>())
         numbers.push_back(option[0]);
@@ -348,6 +355,11 @@ static void testMembers()
     std::strcpy(config.wg_peer_address, "vpn");
     config.en_mqtt = true;
     std::strcpy(config.mqtt_host, "broker");
+    config.gnss_channel = 4;
+    std::strcpy(config.gnss_tcp_host, "10.0.0.2");
+    config.gnss_tcp_port = 1;
+    for (auto *baud : {&config.uart0_baudrate, &config.uart1_baudrate, &config.uart2_baudrate, &config.ppp_serial_baudrate})
+        *baud = 9600;
     for (auto *key : {config.wg_public_key, config.wg_private_key})
         std::memset(key, 'a', 43), std::strcpy(key + 43, "=");
     // From one FSK mode to the other every other value stays good.
@@ -424,7 +436,8 @@ static void testLogin()
     for (const char *group : {"radio", "radio2", "transmit", "server", "weather", "weather_sources", "sensor/1", "igate", "igate_beacon",
                               "igate_channel/1", "rf_to_inet", "inet_to_rf", "digi", "digi_beacon", "digi_channel/1",
                               "digi_filter", "tracker", "tracker_position", "tracker_channel/1", "telemetry",
-                              "telemetry_number/1", "telemetry_bit/8", "wifi", "wifi_station/1", "wifi_own", "bluetooth", "vpn", "mqtt", "mqtt_topics", "none"})
+                              "telemetry_number/1", "telemetry_bit/8", "wifi", "wifi_station/1", "wifi_own", "bluetooth", "vpn", "mqtt", "mqtt_topics",
+                              "gnss", "radio_pins", "radio2_pins", "uart/3", "i2c/2", "commands", "tnc", "modbus", "modem", "none"})
         for (const std::string &headers : {std::string(), std::string("Authorization: Basic admin:no\r\n")})
         {
             assert(talk(request("GET " + api + group, headers)).status == 401);
@@ -452,7 +465,8 @@ static void testRead()
     assert(get("transmit").has("\"value\":2000"));
     // Every group, for the check of the keys.
     for (const char *group : {"weather", "weather_sources", "sensor/1", "igate", "igate_beacon", "igate_channel/1", "rf_to_inet", "digi", "digi_beacon", "tracker",
-                              "tracker_position", "telemetry", "telemetry_number/5", "telemetry_bit/1", "wifi", "wifi_station/5", "wifi_own", "bluetooth", "vpn", "mqtt", "mqtt_topics"})
+                              "tracker_position", "telemetry", "telemetry_number/5", "telemetry_bit/1", "wifi", "wifi_station/5", "wifi_own", "bluetooth", "vpn", "mqtt", "mqtt_topics",
+                              "gnss", "radio_pins", "radio2_pins", "uart/3", "i2c/2", "commands", "tnc", "modbus", "modem"})
         assert(get(group).status == 200);
     for (const char *path : {"none", "radio/none", "radio/check/more", "", "radi", "radio2x"})
         assert(get(path).status == 404);
@@ -744,6 +758,44 @@ static void testMqtt()
     reset();
 }
 
+static void testHardware()
+{
+    reset();
+    const auto set = [](const char *group, const char *values) { return patch(group, get(group).tag(), values); };
+    // A pin that does not exist, one of the flash memory, and none.
+    assert(set("radio_pins", "{\"cs_pin\":24}").field("cs_pin").find("\"issue\":\"bad_pin\"") != std::string::npos);
+    assert(set("i2c/2", "{\"sda_pin\":6}").status == 422 && set("i2c/2", "{\"sda_pin\":40}").status == 422 && !saves);
+    assert(set("i2c/2", "{\"sda_pin\":-1,\"scl_pin\":39}").status == 200 && config.i2c1_sda_pin == -1 && config.i2c1_sck_pin == 39);
+    // Both radios share the bus.
+    assert(get("radio_pins").has("mosi_pin") && !get("radio2_pins").has("mosi_pin"));
+    // A port that is on needs a speed. One that is off may have none.
+    config.uart1_enable = false;
+    config.uart1_baudrate = 0;
+    assert(set("uart/2", "{\"tx_pin\":17}").status == 200 && config.uart1_tx_gpio == 17);
+    assert(set("uart/2", "{\"enable\":true}").status == 422 && !config.uart1_enable);
+    assert(set("uart/2", "{\"enable\":true,\"baud_rate\":921600}").status == 200 && config.uart1_baudrate == 921600);
+    assert(get("uart/4").status == 404 && get("i2c/3").status == 404);
+    // The server counts only when the receiver is there, and is an address.
+    config.gnss_enable = false;
+    config.gnss_channel = 2;
+    config.gnss_tcp_host[0] = 0;
+    config.gnss_tcp_port = 2947;
+    gnssStarts = 0;
+    assert(set("gnss", "{\"gnss_command\":\"$PMTK\"}").status == 200 && !gnssStarts);
+    assert(set("gnss", "{\"gnss_port\":4}").field("server").find("\"issue\":\"missing\"") != std::string::npos);
+    assert(set("gnss", "{\"gnss_port\":4,\"server\":\"host.example\"}").has("bad_address"));
+    assert(set("gnss", "{\"gnss_port\":4,\"server\":\"10.0.0.2\",\"enable\":true}").status == 200 && gnssStarts == 1);
+    assert(set("gnss", "{\"enable\":false}").status == 200 && gnssStarts == 1);
+    std::strcpy(config.ppp_pin, "1234");
+    config.ppp_enable = true;
+    config.ppp_serial_baudrate = 115200;
+    assert(get("modem").field("sim_pin").find("\"set\":true") != std::string::npos && !get("modem").has("1234"));
+    assert(set("modem", "{\"sim_pin\":\"12\"}").status == 422 && set("modem", "{\"sim_pin\":\"12a4\"}").status == 422);
+    assert(set("modem", "{\"modem_uart\":3}").status == 422 && set("modem", "{\"baud_rate\":0}").status == 422);
+    assert(!std::strcmp(config.ppp_pin, "1234"));
+    reset();
+}
+
 // Nothing of the other settings gets into an answer.
 static void testSecrets()
 {
@@ -760,7 +812,8 @@ static void testSecrets()
     mark(config.mqtt_pass);
     mark(config.msg_key);
     mark(config.igate_mycall);
-    for (const char *group : {"radio", "radio2", "transmit", "server", "weather", "weather_sources", "sensor/3", "igate_beacon", "igate_channel/5",
+    for (const char *group : {"gnss", "radio_pins", "uart/1", "i2c/1", "commands", "tnc", "modbus", "modem",
+                              "radio", "radio2", "transmit", "server", "weather", "weather_sources", "sensor/3", "igate_beacon", "igate_channel/5",
                               "rf_to_inet"})
     {
         const std::string tag = get(group).tag();
@@ -793,6 +846,7 @@ int main()
     testWifi();
     testVpn();
     testMqtt();
+    testHardware();
     testSecrets();
     std::cerr << "Settings API passed\n";
 }

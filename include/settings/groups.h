@@ -64,4 +64,18 @@ extern const Group mqttTopicsGroup;
 extern const Group bluetoothGroup;
 #endif
 
+// The hardware. The UARTs and the I2C buses are lists. The live side is the whole
+// Configuration, and a RadioConfig for the pins of a radio.
+extern const Group uartGroup;
+extern const Group i2cGroup;
+extern const Group gnssGroup;
+extern const Group modbusGroup;
+extern const Group tncGroup;
+extern const Group commandsGroup;
+extern const Group radioPinsGroup;
+extern const Group radio2PinsGroup;
+#ifdef PPPOS
+extern const Group modemGroup;
+#endif
+
 } // namespace fw::settings

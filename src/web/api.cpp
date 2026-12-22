@@ -10,6 +10,7 @@
 #include "radio/setup.h"
 #include "sensors/monitor.h"
 #include "settings/groups.h"
+#include "settings/ports.h"
 #include "weather/live.h"
 #include "wireguard_vpn.h"
 #include <Arduino.h>
@@ -72,6 +73,13 @@ bool describeSystem(JsonObject &json, const Shown &shown)
 #else
     json.flag("radio2", false);
 #endif
+#ifdef PPPOS
+    json.flag("modem", true);
+#else
+    json.flag("modem", false);
+#endif
+    json.number("uarts", settings::uartCount);
+    json.number("i2c_buses", settings::i2cCount);
     return true;
 }
 

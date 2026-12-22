@@ -36,7 +36,7 @@ template <size_t N> constexpr Placed<N> place(const Field (&rows)[N], const uint
     for (size_t i = 0; i < N; ++i)
     {
         const Store store = rows[i].store;
-        const unsigned align = store == Store::F32 || store == Store::I32 ? 4 : store == Store::U16 ? 2 : 1;
+        const unsigned align = store == Store::F32 || store == Store::I32 || store == Store::U32 ? 4 : store == Store::U16 ? 2 : 1;
         const unsigned offset = (out.size + align - 1) / align * align;
         out.fields[i] = rows[i];
         out.fields[i].offset = offset;

@@ -17,7 +17,6 @@
 Configuration config;
 static bool enforceEdit = false;
 static unsigned writes = 0;
-static unsigned gnssStarts = 0;
 static unsigned loads = 0;
 static std::function<bool(const Configuration &)> writeBackend;
 static std::function<bool(Configuration &)> loadBackend;
@@ -130,16 +129,6 @@ bool loadConfiguration(const char *filename, Configuration &target)
     return loadBackend(target);
 }
 
-static void gnssStartTask()
-{
-    assert(!mock::ownsDataLock);
-    ++gnssStarts;
-    // Simulate the on-demand UART enable writer.
-    fw::settings::Edit edit;
-    assert(edit);
-    config.uart1_enable = true;
-}
-
 static unsigned brightnessCalls = 0;
 static uint32_t appliedBrightness = 0;
 static void ledcWrite(int channel, uint32_t brightness)
@@ -249,11 +238,6 @@ static void logging(AsyncWebServerRequest *request)
 #pragma GCC diagnostic ignored "-Wunused-variable"
 #include "commitLOG.inc"
 #pragma GCC diagnostic pop
-}
-
-static void gnss(AsyncWebServerRequest *request)
-{
-#include "commitGNSS.inc"
 }
 
 static void timeZone(AsyncWebServerRequest *request)
@@ -404,20 +388,6 @@ static void testSaveResult()
     slotForm(&paused);
     expect(paused, 501, "Save config failed.");
     assert(config.tx_timeslot == 13 && writes == before + 1);
-}
-
-static void testGnss()
-{
-    const unsigned before = writes;
-    config.uart1_enable = false;
-    writeBackend = [](const Configuration &snapshot) {
-        assert(snapshot.gnss_enable && snapshot.uart1_enable);
-        return true;
-    };
-    AsyncWebServerRequest request{{"commitGNSS", ""}, {"Enable", "OK"}};
-    gnss(&request);
-    expect(request, 200, "Setup completed successfully");
-    assert(writes == before + 1 && gnssStarts == 1);
 }
 
 static void testTime()
@@ -641,7 +611,6 @@ int main(int argc, char **argv)
         testDisplay();
         testLogBits();
         testResponseAfterWorkerSave();
-        testGnss();
         testTime();
         testQueuedNtpUsesLatestSettings();
         testReload();

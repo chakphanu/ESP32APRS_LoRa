@@ -154,5 +154,37 @@ inline std::vector<Member> membersOf(Configuration &c)
     path = "bluetooth";
     add("enable", c.bt_master), add("bt_mode", c.bt_mode), add("bt_name", c.bt_name), add("bt_pin", c.bt_pin);
     add("bt_service", c.bt_uuid), add("bt_receive", c.bt_uuid_rx), add("bt_send", c.bt_uuid_tx);
+    path = "gnss";
+    add("enable", c.gnss_enable), add("gnss_port", c.gnss_channel), add("server", c.gnss_tcp_host), add("port", c.gnss_tcp_port);
+    add("gnss_command", c.gnss_at_command);
+    for (RadioConfig *radio : {&c.rf, &c.rf1})
+    {
+        path = radio == &c.rf ? "radio_pins" : "radio2_pins";
+        add("cs_pin", radio->nss_gpio), add("reset_pin", radio->reset_gpio), add("irq_pin", radio->dio1_gpio);
+        add("busy_pin", radio->dio0_gpio), add("rx_switch_pin", radio->rx_gpio), add("tx_switch_pin", radio->tx_gpio);
+        if (radio == &c.rf)
+            add("sclk_pin", radio->sclk_gpio), add("miso_pin", radio->miso_gpio), add("mosi_pin", radio->mosi_gpio);
+    }
+#define UART(row, member)                                                                                           \
+    path = "uart/" row;                                                                                             \
+    add("enable", c.member##_enable), add("baud_rate", c.member##_baudrate), add("rx_pin", c.member##_rx_gpio), add("tx_pin", c.member##_tx_gpio);
+    UART("1", uart0)
+    UART("2", uart1)
+    UART("3", uart2)
+#undef UART
+    path = "i2c/1";
+    add("enable", c.i2c_enable), add("sda_pin", c.i2c_sda_pin), add("scl_pin", c.i2c_sck_pin), add("clock", c.i2c_freq);
+    path = "i2c/2";
+    add("enable", c.i2c1_enable), add("sda_pin", c.i2c1_sda_pin), add("scl_pin", c.i2c1_sck_pin), add("clock", c.i2c1_freq);
+    path = "commands";
+    add("uart_or_usb", c.at_cmd_uart), add("by_mqtt", c.at_cmd_mqtt);
+    path = "tnc";
+    add("enable", c.ext_tnc_enable), add("uart_or_usb", c.ext_tnc_channel), add("protocol", c.ext_tnc_mode);
+    path = "modbus";
+    add("enable", c.modbus_enable), add("uart", c.modbus_channel), add("modbus_address", c.modbus_address), add("de_pin", c.modbus_de_gpio);
+    path = "modem";
+    add("enable", c.ppp_enable), add("apn", c.ppp_apn), add("sim_pin", c.ppp_pin), add("modem_uart", c.ppp_serial);
+    add("baud_rate", c.ppp_serial_baudrate), add("rx_pin", c.ppp_rx_gpio), add("tx_pin", c.ppp_tx_gpio), add("reset_pin", c.ppp_rst_gpio);
+    add("reset_high", c.ppp_rst_active), add("reset_time", c.ppp_rst_delay), add("modem_gnss", c.ppp_gnss), add("share", c.ppp_napt);
     return all;
 }
