@@ -63,7 +63,6 @@ export const text = {
   vpnFreeHelp: "The service at hs5tqa.ampr.org gives the device a VPN address. It gets the hardware address of the device as its name and knows the private key. The browser needs the Internet for it. Check the values above, save them and restart the device.",
   vpnAsking: "Asking...", vpnFilled: "The values are filled in above. They are not saved yet.", vpnFailed: "The service did not give the values.",
   vpnPublic: "This address can be reached from everywhere at",
-  broker: "Broker", topics: "Topics",
   afterRestart: "Bluetooth uses the change after a restart.",
 
   commands: "Signed commands", thisDevice: "This device", deviceId: "Device ID", key: "Key", signatures: "Signatures used", nextBatch: "Next batch",
@@ -103,7 +102,8 @@ export const text = {
   digiTitle: "[DIGI] Digital Repeater Mode", digiFilter: "Filter repeater", trackerTitle: "[TRACKER] Tracker Position Mode",
   option: "Option", optionHelp: "Altitude sends the height. Another station of this kind answers a request with what it measured.",
   smartPart: "Smart beacon configuration", tlmTitle: "System Telemetry", sensorTitle: "Sensor Config", sampling: "Sample",
-  samplingHelp: "0 reads as often as possible.", vpnTitle: "Wireguard Configuration",
+  samplingHelp: "0 reads as often as possible.", vpnTitle: "Wireguard Configuration", mqttTitle: "MQTT Configuration",
+  topicFlag: "Topic Flag", topicFlagHelp: "What goes to the topic: heard packets, and the weather of this station.",
 };
 
 // Why the IGate has no connection, or only half of one.
@@ -170,7 +170,7 @@ export const labels = {
   pass_weather: "Weather", pass_telemetry: "Telemetry", pass_status: "Status", pass_query: "Query", pass_buoy: "Buoy", pass_mice: "Mic-E", pass_thirdparty: "Third party", pass_all: "ALL",
   sensor: "Sensor", precision: "Precision", offset: "Offset",
   vpn_address: "Local Address", netmask: "Netmask", gateway: "Gateway", public_key: "Public Server Key", private_key: "Private Client Key",
-  user: "User", password: "Password", topic: "Send to", subscribe: "Listen to", mqtt_packets: "Send heard packets", mqtt_weather: "Send the weather",
+  user: "User", password: "Password", topic: "Topic", subscribe: "Subscription", mqtt_packets: "TNC", mqtt_weather: "Weather",
   wifi_power: "WiFi power", network: "Name of the network", wifi_password: "Password",
   bt_mode: "Data", bt_name: "Name of the device", bt_pin: "PIN", bt_service: "UUID of the service", bt_receive: "UUID for receiving", bt_send: "UUID for sending",
   baud_rate: "Baud rate", rx_pin: "RX pin", tx_pin: "TX pin", sda_pin: "SDA pin", scl_pin: "SCL pin", clock: "Clock",
@@ -191,7 +191,7 @@ export const labels = {
 export const ownLabels = {
   "weather.object": "Object Name", "radio2.mode": "Modem Mode", "radio2.bandwidth": "Band Width", "tracker_position.symbol": "Symbol Icon",
   "telemetry.interval": "Data Interval", "telemetry_number.name": "Parameter", "telemetry_bit.name": "Parameter",
-  "vpn.server": "Server Address",
+  "vpn.server": "Server Address", "mqtt.server": "Server Address",
 };
 export const helps = {
   freq_offset: "Corrects the crystal. The radio uses the sum of both.",
@@ -225,7 +225,7 @@ export const helps = {
   pass_mice: "Short reports of trackers. They also pass with Position.", pass_thirdparty: "Packets that a gateway has packed into its own.",
   wifi_password: "8 to 62 characters. An empty one means a network without a password.",
   user: "Empty when the broker asks for none.",
-  subscribe: "The radio sends what arrives here. A text that starts with AT is a command, and runs only when commands by MQTT are on under Hardware. Empty listens to nothing.",
+  subscribe: "A topic. The radio sends what arrives there. A text that starts with AT is a command, and runs only when MQTT is on under AT-COMMAND CHANNEL on the page MOD. Empty listens to nothing.",
   bt_pin: "6 digits. Without one everybody can connect.",
   de_pin: "Switches the RS-485 driver to sending. -1 without one.", modem_uart: "The modem has it for itself, whatever is set for the port.",
   sim_pin: "4 to 7 digits. Empty for a card without one.", gnss_command: "Sent to the receiver when the device starts.",

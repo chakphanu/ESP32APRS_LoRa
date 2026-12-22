@@ -445,3 +445,21 @@ The switch, the sensor channel and Sample or Average of a field are one choice n
 |---|---|---|
 | New Register | The same button | - |
 | Your External by AMPR URL, Fast Direct URL | Both links stand above the button | - |
+
+## MQTT
+
+### MQTT Configuration
+
+| Old label | Now | Setting |
+|---|---|---|
+| Enable |  | `mqtt.enable` |
+| Server Address |  | `mqtt.server` |
+| Server Port |  | `mqtt.port` |
+| User |  | `mqtt.user` |
+| Password |  | `mqtt.password` |
+| Topic |  | `mqtt_topics.topic` |
+| Topic Flag: TNC | TNC | `mqtt_topics.mqtt_packets` |
+| Topic Flag: Weather | Weather | `mqtt_topics.mqtt_weather` |
+| Topic Flag: Status, Telemetry, Sensor | Removed: nothing read it | - |
+| Subscription |  | `mqtt_topics.subscribe` |
+| Subscription Flag: AT-Command, TNC, Message | Removed: nothing read it | - |
