@@ -60,8 +60,9 @@ size_t formatAprs(const WeatherData &data, float altitude, char *out, size_t cap
     Writer writer(out, capacity);
     const uint32_t active = data.visable;
 
+    // 001 to 360 clockwise from north. 000 would mean an unknown direction.
     if ((active & WX_WIND_DIR) && data.winddirection < 361)
-        writer.appendFormat("%03u/", static_cast<unsigned int>(data.winddirection));
+        writer.appendFormat("%03u/", data.winddirection ? static_cast<unsigned int>(data.winddirection) : 360u);
     else
         writer.append(".../");
 
