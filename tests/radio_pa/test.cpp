@@ -145,6 +145,9 @@ struct StreamChip : Chip
     uint16_t irq = 0, irqMask = 0, dioMask = 0;
     bool dio2 = false, refusesStandby = false, frequency = false;
     bool hangsAfterTx = false, hangs = false; // Only answers again after a reset.
+    // BUSY stays high after this many further commands, until a reset or for good.
+    int stuckAfter = -1;
+    bool stuck = false, stuckForGood = false;
     // The receiver goes to standby after a frame or a header error, except in
     // continuous mode: then the next frame follows the last one in the buffer.
     bool continuous = false;
@@ -183,6 +186,7 @@ struct StreamChip : Chip
         commandStatus = 1;
         irq = irqMask = dioMask = 0;
         dio2 = frequency = hangs = false;
+        stuck = stuck && stuckForGood;
         level[wiring.irq] = 0;
         busyUntil = now + 100;
     }
@@ -223,7 +227,7 @@ struct StreamChip : Chip
     bool receives() const override { return mode == Rx && frequency; }
     bool asleep() const override { return mode == Sleep; }
     bool hasFrequency() const override { return frequency; }
-    bool busy() const override { return mode == Sleep || now < busyUntil; }
+    bool busy() const override { return stuck || mode == Sleep || now < busyUntil; }
     uint8_t answer(uint8_t value) override
     {
         in.push_back(value);
@@ -253,7 +257,11 @@ struct StreamChip : Chip
     void execute() override
     {
         const auto &a = in;
+        if (stuck)
+            return; // It reads nothing while it is busy.
         busyUntil = now + (current == Fault::SlowBusy ? 1200000 : 20);
+        if (stuckAfter > 0 && --stuckAfter == 0)
+            stuck = true;
         // A chip that sleeps wakes up and does nothing else.
         if (mode == Sleep)
             return enter(Rc);
@@ -903,6 +911,63 @@ static void restSession(const Radio &radio)
     recovers(radio);
 }
 
+// BUSY of one chip stays high from some command of the rest on. The rest holds the poll and
+// the loop task, so it must be short, and so must the setups after it: the other radio
+// goes on meanwhile.
+static int stuckAfter = 0;
+static bool stuckForGood = false;
+static void stuckInRest(const Radio &radio)
+{
+    auto *chip = dynamic_cast<StreamChip *>(radio.chip);
+    if (!chip)
+        return;
+    frame(radio);
+    chip->stuckForGood = stuckForGood;
+    if (stuckAfter)
+        chip->stuckAfter = stuckAfter;
+    else
+        chip->stuck = true;
+    const uint64_t start = now;
+    if (APRS_rest(RadioRest::Asleep) != RestAnswer::Resting)
+        unsafe("the radio does not come to rest", 0);
+    if (now - start > 100000)
+        unsafe("the rest took too long", now - start);
+    for (const Radio &each : radios)
+    {
+        if (each.chip->paOn)
+            unsafe("the PA is on in a rest", 0);
+        for (const int pin : {each.chip->wiring.lna, each.chip->wiring.txen})
+            if (pin >= 0 && level[pin])
+                unsafe("the switch is not idle in a rest", pin);
+        if (&each != &radio && !each.chip->asleep())
+            unsafe("the other chip does not sleep", 0);
+    }
+    if (!stuckForGood && !chip->asleep())
+        unsafe("the chip does not sleep after its reset", 0);
+    const bool lost = chip->stuck; // Otherwise the rest had fewer commands.
+    chip->stuckAfter = -1;
+    APRS_resume();
+    for (int i = 0; i < 6000; i++)
+    {
+        const uint64_t before = now;
+        passes(1);
+        if (now - before > 200000)
+            unsafe("a setup holds the poll", now - before);
+        for (const Radio &each : radios)
+            if (i > 0 && &each != &radio && !each.chip->receives())
+                unsafe("the other radio is deaf", 0);
+    }
+    if (!lost || !stuckForGood)
+        return recovers(radio);
+    if (radio.port.link.state() != fw::radio::LinkState::Failed)
+        unsafe("nobody noticed the lost chip", 0);
+    for (const Radio &each : radios)
+        if (&each != &radio)
+            recovers(each);
+    chip->stuck = false;
+    recovers(radio);
+}
+
 // What the station of a frame hears of it, or nothing after an error.
 static std::vector<uint8_t> hear(StreamChip &chip, const std::string &text)
 {
@@ -1075,6 +1140,12 @@ int main(int argc, char **argv)
             for (const Fault kind : {Fault::BadStatus, Fault::NoAnswer, Fault::Ignored, Fault::SlowBusy, Fault::WrongData})
                 for (uint64_t at = 1; at <= inRest; at++)
                     check("rest", restSession, kind, at);
+            for (const bool forGood : {false, true})
+            {
+                stuckForGood = forGood;
+                for (stuckAfter = 0; stuckAfter < 8; stuckAfter++)
+                    check("BUSY stuck in a rest", stuckInRest, Fault::None, 0);
+            }
             check("header error", headerError, Fault::None, 0);
             check("two frames", twoFrames, Fault::None, 0);
             for (arrivesAfterUs = 1; arrivesAfterUs < 12000; arrivesAfterUs += 13)

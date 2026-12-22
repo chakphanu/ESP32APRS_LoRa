@@ -63,7 +63,7 @@ enum class RestAnswer : uint8_t {
 };
 // Rests both radios or none, and never waits for a lock or a frame. Any other answer
 // than Resting ends within the limits of a transmit or of the age of a packet: ask again
-// later. A chip that does not answer can hold Asleep up for some seconds.
+// later. A chip that does not answer holds Asleep up for less than 100 ms.
 // Until APRS_resume() the poll does nothing and a setup only takes the settings over.
 // Asleep drops the frame that waits for a radio that has failed, Hold keeps it. One that
 // another task hands over at the same moment stays for the time after the rest: look at

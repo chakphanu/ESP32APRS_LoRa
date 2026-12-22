@@ -1586,15 +1586,19 @@ int16_t RadioHal<T>::finishTransmit()
 }
 
 template <typename T>
-void RadioHal<T>::release(bool responds)
+bool RadioHal<T>::release(bool responds)
 {
-    if (responds && finishTransmit() == RADIOLIB_ERR_NONE)
-        return;
+    // An SX127x has no BUSY pin. RadioLib would wait for a second in each command.
+    const auto stuck = [&] { return !sx127x && pinHigh(module.getGpio()); };
+    module.spiConfig.timeout = releaseBusyMs;
+    if (responds && !stuck() && finishTransmit() == RADIOLIB_ERR_NONE && !stuck())
+        return true;
     if constexpr (sx127x)
         radio->reset();
     else
         radio->reset(false);
     module.setRfSwitchState(Module::MODE_IDLE);
+    return false;
 }
 
 template <typename T>

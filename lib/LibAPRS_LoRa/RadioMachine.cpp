@@ -90,6 +90,7 @@ bool RadioMachine::arm(uint32_t nowMs, uint32_t windowMs)
     if (!dispatch(LinkEvent::Arm, nowMs))
         return false;
     failedSetups_ = 0;
+    doubted_ = false;
     setupDue_ = nowMs + windowMs;
     checked(nowMs);
     return true;

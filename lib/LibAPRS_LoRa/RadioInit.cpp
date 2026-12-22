@@ -22,7 +22,7 @@ static bool setupFailed(const RadioPort &port, int16_t code)
     return false;
 }
 
-// Asks an SX126x or SX128x that failed for a sign of life. RadioLib would search
+// Asks an SX126x or SX128x for a sign of life. RadioLib would search
 // a silent one for 10 s or more, which stops the poll and the other radio. Like
 // RadioLib this takes a constant 0x00 or 0xFF for a missing chip.
 static bool chipAnswers(const fw::radio::RadioSettings &s)
@@ -70,23 +70,23 @@ void putToSleep(const RadioPort &port)
 {
     const bool failed = port.link.state() == fw::radio::LinkState::Failed;
     port.stop();
-    if (port.hal)
-        port.hal->release(!failed);
+    if (port.hal && !port.hal->release(!failed) && !failed)
+        port.link.note(RADIOLIB_ERR_SPI_CMD_TIMEOUT);
     removeDriver(port);
+    port.link.doubt();
 }
 
 static bool initRadio(const RadioPort &port)
 {
     const fw::radio::RadioSettings &settings = port.settings;
-    // RadioLib searches a silent SX127x for only about 160 ms, and it alone knows
-    // the reset level of each model, so those are not asked first.
     const bool failed = port.link.state() == fw::radio::LinkState::Failed;
-    const bool askFirst = port.link.lost() && !RadioSlot::isSX127x(settings.type);
-
     port.stop();
     // With the pins of the old driver, before new ones are configured.
-    if (port.hal)
-        port.hal->release(!failed);
+    if (port.hal && !port.hal->release(!failed))
+        port.link.doubt();
+    // RadioLib searches a silent SX127x for only about 160 ms, and it alone knows
+    // the reset level of each model, so those are not asked first.
+    const bool askFirst = port.link.doubted() && !RadioSlot::isSX127x(settings.type);
     const bool useFifo = settings.enabled && RadioSlot::usesFifo(settings.type, settings.mode, settings.dio1);
     if (!useFifo && port.fifoTask != nullptr)
     {

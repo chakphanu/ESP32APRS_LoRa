@@ -36,6 +36,7 @@
 struct ArduinoHal { ArduinoHal(SPIClass &, SPISettings) {} };
 inline int streamResult = RADIOLIB_ERR_NONE;
 struct Module {
+    struct { uint32_t timeout = 1000; } spiConfig;
     int irq, gpio;
     Module(ArduinoHal *, int, int i, int, int g) : irq(i), gpio(g) {}
     uint32_t getIrq() const { return irq; }

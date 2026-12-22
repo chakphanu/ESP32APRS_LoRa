@@ -31,7 +31,10 @@ public:
   virtual int16_t finishTransmit() = 0;
   // Before the driver is replaced: PA off, by a reset when the chip does not obey,
   // and the pins of the RF switch low. responds: false saves the wait for a dead chip.
-  virtual void release(bool responds) = 0;
+  // From here on the driver waits for BUSY only releaseBusyMs, so with sleep() it takes
+  // less than 100 ms whatever the chip does. False when the chip did not obey.
+  static constexpr uint32_t releaseBusyMs = 20;
+  virtual bool release(bool responds) = 0;
   // Asks the chip whether it is in receive mode, without a change of anything.
   virtual int16_t checkReceiver() = 0;
   virtual int16_t sleep() = 0;
@@ -92,7 +95,7 @@ public:
 
   bool transmitDone();
   int16_t finishTransmit();
-  void release(bool responds);
+  bool release(bool responds);
   int16_t checkReceiver();
 
   bool fifoAdd(uint8_t* data, int totalLen, int* remLen);

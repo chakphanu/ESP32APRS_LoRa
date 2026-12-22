@@ -456,6 +456,7 @@ static bool shows(int channel, fw::radio::LinkState state, bool receiveOnly, int
 }
 
 static void worksOn(int channel, bool fsk);
+static RadioConfig &storedOf(int channel);
 
 static void failurePass(const char *label)
 {
@@ -475,7 +476,11 @@ static void failedInitRetries()
             configure(fsk ? RF_MODE_G3RUH : RF_MODE_LoRa, fsk ? RF_SX1278 : RF_SX1262, false, true);
             init();
             radio.beginResult = fsk ? RADIOLIB_ERR_SPI_WRITE_FAILED : RADIOLIB_ERR_CHIP_NOT_FOUND;
-            // A begin() that finds no chip took 10 s. The chip is asked before the next.
+            // A begin() that finds no chip took 10 s, as the first one after the start may.
+            // The chip is asked before the next.
+            storedOf(channel).en = false;
+            assert(initChannel(channel));
+            storedOf(channel).en = true;
             radio.absent = !fsk;
             const unsigned receives = radio.receives, begins = radio.begins;
             assert(!initChannel(channel));
@@ -1977,6 +1982,55 @@ static void restTakesSettings()
             }
 }
 
+// A chip that does not obey on the way to sleep, or that has lost its supply in a rest,
+// is asked before a search of 10 s and more. The other radio does not wait for it.
+static void restLosesChip()
+{
+    failuresExpected = true;
+    for (int channel = 1; channel <= radioCount; channel++)
+        for (const bool before : {false, true})
+        {
+            auto &radio = radios[channel - 1];
+            configureLora(false);
+            init();
+            tick(60000);
+            poll("reports of the case before");
+            tick(60000);
+            init();
+            errorLogs = 0;
+            radio.absent = before;
+            assert(APRS_rest(RadioRest::Asleep) == RestAnswer::Resting);
+            radio.absent = true;
+            resumeWith(false);
+            const unsigned begins = radio.begins;
+            const uint32_t start = clockMs;
+            poll("asks");
+            assert(radio.begins == begins && clockMs - start <= 25 && isState(channel, fw::radio::LinkState::Failed));
+            assert(errorLogs == 1);
+            if (radioCount == 2)
+                worksOn(3 - channel, false);
+            radio.absent = false;
+            tick(1000);
+            poll("back");
+            worksOn(channel, false);
+            // It did not obey, but it is there again after the rest: only reported.
+            tick(60000);
+            poll("reports before");
+            errorLogs = 0;
+            radio.absent = true;
+            assert(APRS_rest(RadioRest::Asleep) == RestAnswer::Resting);
+            radio.absent = false;
+            resumeWith(false);
+            poll("goes on");
+            assert(errorLogs == 1 && isState(channel, fw::radio::LinkState::Listening));
+            // Settings for a chip that is gone: asked as well.
+            radio.absent = true;
+            const unsigned tried = radio.begins;
+            assert(!initChannel(channel) && radio.begins == tried);
+            radio.absent = false;
+        }
+}
+
 // Each refusal leaves both radios as they were.
 static void restRefused()
 {
@@ -2149,12 +2203,12 @@ static void restWhileFailed()
             const unsigned tried = radio.begins;
             poll("still dead");
             assert(radio.begins == tried && isState(channel, fw::radio::LinkState::Failed));
-            tick(29999);
+            tick(29990); // The setup of the other radio took some ms, too.
             poll("before the next retry");
             assert(radio.begins == tried);
             radio.absent = false;
             radio.beginResult = 0;
-            tick(1);
+            tick(10);
             poll("back");
             assert(isState(channel, fw::radio::LinkState::Listening));
         }
@@ -2464,6 +2518,7 @@ static const std::map<std::string, void (*)()> cases{
     {"frame-enters-rest", frameEntersRest},
     {"rest-reports-drop", restReportsDrop},
     {"rest-claims", restClaims},
+    {"rest-loses-chip", restLosesChip},
     {"listens-during-cad-wait", listensDuringCadWait},
 #ifdef RF2
     {"rf2-missed-dequeue", rf2MissedDequeue},

@@ -313,6 +313,18 @@ static void checkFailed()
     }
 }
 
+// A chip is asked before a setup when it failed or may have lost its supply.
+static void checkDoubt()
+{
+    RadioMachine link;
+    assert(!link.doubted() && link.arm(1000, window) && !link.doubted());
+    link.doubt();
+    assert(link.doubted() && !link.lost());
+    assert(link.close(1000) && link.doubted());
+    assert(link.arm(1000, window) && !link.doubted());
+    assert(link.fail(1000, -2) && link.doubted());
+}
+
 // Fails its setups until only the long wait is left. The last one fails at now.
 static void bringDead(RadioMachine &link, uint32_t now)
 {
@@ -612,6 +624,7 @@ int main()
     checkReceiveOnly();
     checkFailed();
     checkRetryPace();
+    checkDoubt();
     checkFrameAge();
     checkFailureReports();
     checkRefusalReports();
