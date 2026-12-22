@@ -106,7 +106,9 @@ If you only change to another computer, keep the key and use `takeover`, see [fi
 
 The mode "Insecure (no identity check)" runs the commands of **every** station, by radio and through APRS-IS. Call
 signs can be faked, so nobody can tell who sent a command. Anybody can read and change the settings of the list
-of allowed commands, and restart the device. Wi-Fi names, user names, servers and keys stay hidden. Use it for a short test, and set it back to "Off" or "Require signed" after that.
+of allowed commands, and restart the device. That includes switching the radio off for good: a device without Wi-Fi
+then needs somebody at the device. Wi-Fi and the brightness of the display need a signature.
+Wi-Fi names, user names, servers and keys stay hidden. Use it for a short test, and set it back to "Off" or "Require signed" after that.
 
 1. Set a web password of your own, as in step 2 above.
 2. Set "Commands by APRS message" to "Insecure (no identity check)" and read the question before you agree.

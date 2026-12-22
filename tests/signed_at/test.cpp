@@ -671,11 +671,25 @@ static void testCommands()
                             "AT+digi_en=1", "AT+DIGI_EN", "AT+DIGI_EN =1", "AT+EN=1", "AT+DIGI_EN AUTO=1", "AT+DIGI_EN? ", "AT+WIFI_SCAN"})
         assert(ruleOf(bad) == Rule::Refused);
     // Nobody has checked who asks: only what that one may also change, and the time.
-    for (const char *open : {"AT", "AT+TIME?", "AT+DIGI_EN?", "AT+RF_FREQ?", "AT+RF1_POWER?", "AT+WIFI_MODE?", "AT+WIFI0EN?", "AT+IGATE_LAT?", "AT+SAVECONFIG", "AT+RESET"})
+    for (const char *open : {"AT", "AT+TIME?", "AT+DIGI_EN?", "AT+RF_FREQ?", "AT+RF1_POWER?", "AT+DISP_FLIP=1", "AT+TX_DISPLAY=0", "AT+IGATE_LAT?", "AT+SAVECONFIG", "AT+RESET"})
         assert(ruleOf(open, Source::Plain) == Rule::Run);
     for (const char *closed : {"AT+WIFI0SSID?", "AT+WIFI_AP_SSID?", "AT+HTTP_USERNAME?", "AT+HTTP_PASSWORD?", "AT+MQTT_HOST?", "AT+MQTT_USER?", "AT+WG_PEER_ADDRESS?",
                                "AT+WG_PRIVATE_KEY?", "AT+PPP_APN?", "AT+PPP_PIN?", "AT+BT_PIN?", "AT+WIFI_STATUS?", "AT+HOST_NAME?", "AT+GNSS_TCP_HOST?", "AT+NEW_SECRET?"})
         assert(ruleOf(closed, Source::Plain) == Rule::Refused && ruleOf(closed) == Rule::Run);
+    // Only the owner may change what leads to the web pages and to the warning on the display.
+    for (const std::string name : {"WIFI_MODE", "WIFI_POWER", "WIFI0EN", "WIFI1EN", "WIFI2EN", "WIFI3EN", "WIFI4EN",
+                                   "CONTRAST", "DIM", "DISP_BRIGHTNESS", "OLED_TIMEOUT"})
+        for (const char *end : {"=0", "=1", "=255", "=", "?"})
+        {
+            const std::string command = "AT+" + name + end;
+            assert(ruleOf(command.c_str(), Source::Plain) == Rule::Refused && ruleOf(command.c_str()) != Rule::Refused);
+            assert(planOf(("AT+DIGI_EN=1^" + command).c_str(), Source::Plain) == Plan::Refused);
+        }
+    // No other command of strangers leads there. A new one has to be looked at.
+    for (const auto &[command, rule] : scriptRules)
+        if (ruleOf(command, Source::Plain) != Rule::Refused)
+            for (const char *part : {"WIFI", "OLED", "BRIGHT", "CONTRAST", "DIM", "PWR", "HTTP", "PASS", "AP_"})
+                assert(!strstr(command, part));
     assert(ruleOf("AT+TIME=1", Source::Plain) == Rule::Refused && ruleOf("AT+RF_FREQ=1", Source::Plain) == Rule::Trial);
     assert(ruleOf("AT+DIGI_EN=1") == Rule::Run && ruleOf("AT+RF_FREQ=433.775") == Rule::Trial);
 }

@@ -26,10 +26,13 @@ bool nextCommand(const char *&text, char (&out)[commandChars + 1])
 // Settings that a signed command may change. Everything else is refused, so a
 // new command stays out until somebody adds it here. The reasons are in
 // doc/firmware-signed-at.md. tools/signed_at.py has the same list.
+// signedOnly: not without a signature, because a stranger must neither lock the owner
+// out of the web pages nor hide the warning on the display.
 constexpr struct Group
 {
     const char *prefix, *names;
     Rule rule;
+    bool signedOnly = false;
 } groups[] = {
     {"IGATE_", "ALT BCN COMMENT FILTER GPS INTERVAL LAT LOC2INET LOC2RF LON OBJECT PATH PHG STATUS STS_INTERVAL SYMBOL "
                "TIMESTAMP TLM_AVG TLM_INTERVAL TLM_OFFSET TLM_PRECISION TLM_SENSOR", Rule::Run},
@@ -41,12 +44,14 @@ constexpr struct Group
     {"WX_", "2INET 2RF ALT COMMENT EN FLAGE GPS INTERVAL LAT LON OBJECT PATH SENSOR_AVG SENSOR_CH SENSOR_ENABLE TIMESTAMP "
             "TLM_INTERVAL", Rule::Run},
     {"TLM0_", "2INET 2RF COMMENT DATA_INTERVAL EN INFO_INTERVAL PATH", Rule::Run},
-    {"", "RF2INET INET2RF RF2INETFILTER INET2RFFILTER DIGIFILTER CONTRAST DIM DISP_BRIGHTNESS DISPFILTER DISP_FLIP DISPINET "
-         "DISPRF H_UP OLED_TIMEOUT RX_DISPLAY TX_DISPLAY TITLE TIMEZONE", Rule::Run},
+    {"", "RF2INET INET2RF RF2INETFILTER INET2RFFILTER DIGIFILTER DISPFILTER DISP_FLIP DISPINET DISPRF H_UP RX_DISPLAY TX_DISPLAY "
+         "TITLE TIMEZONE", Rule::Run},
+    {"", "CONTRAST DIM DISP_BRIGHTNESS OLED_TIMEOUT", Rule::Run, true},
     // These can cut the connection to the device.
     {"RF_", "EN MODE FREQ FREQ_OFFSET BW BR SF CR SYNC POWER PREAMABLE LNA AX25 SHAPING ENCODING RX_BOOST CAD", Rule::Trial},
     {"RF1_", "EN MODE FREQ FREQ_OFFSET BW BR SF CR SYNC POWER PREAMABLE LNA AX25 SHAPING ENCODING RX_BOOST CAD", Rule::Trial},
-    {"", "IGATE_EN TX_TIMESLOT WIFI_MODE WIFI_POWER WIFI0EN WIFI1EN WIFI2EN WIFI3EN WIFI4EN", Rule::Trial},
+    {"", "IGATE_EN TX_TIMESLOT", Rule::Trial},
+    {"WIFI", "_MODE _POWER 0EN 1EN 2EN 3EN 4EN", Rule::Trial, true},
 };
 
 constexpr char plainState[] = "TIME"; // What plain commands may read besides these settings.
@@ -64,14 +69,14 @@ bool listed(const char *names, const char *name, size_t size)
     }
 }
 
-// The group of a setting, or nullptr if commands may not change it.
-const Group *groupOf(const char *name, size_t size)
+// The group of a setting, or nullptr if such a command may not change it.
+const Group *groupOf(const char *name, size_t size, Source source)
 {
     for (const Group &group : groups)
     {
         const size_t prefix = strlen(group.prefix);
         if (size > prefix && !memcmp(name, group.prefix, prefix) && listed(group.names, name + prefix, size - prefix))
-            return &group;
+            return source == Source::Signed || !group.signedOnly ? &group : nullptr;
     }
     return nullptr;
 }
@@ -123,7 +128,7 @@ Rule ruleOf(const char *command, Source source)
         return Rule::Refused;
     const char *const name = command + 3;
     const size_t size = strspn(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_");
-    const Group *const group = groupOf(name, size);
+    const Group *const group = groupOf(name, size, source);
     if (size && name[size] == '?' && !name[size + 1]) // Passwords and keys answer "***".
         return source == Source::Signed || group || listed(plainState, name, size) ? Rule::Run : Rule::Refused;
     return group && name[size] == '=' ? group->rule : Rule::Refused;

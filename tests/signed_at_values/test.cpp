@@ -90,6 +90,20 @@ static void checkIntervals()
     assert(send("AT+TRK_GPS=0", Source::Plain) == "NOT DONE, tracker_position interval out_of_range" && unchanged(old));
 }
 
+// The way to the web pages and the brightness of the warning are for the owner only.
+static void checkOwnersSettings()
+{
+    config.wifi_mode = 3;
+    config.disp_brightness = 200;
+    config.oled_timeout = 60;
+    static Configuration old;
+    old = flash = config;
+    for (const char *command : {"AT+WIFI_MODE=0", "AT+WIFI_POWER=8", "AT+WIFI0EN=0", "AT+WIFI4EN=0", "AT+DISP_BRIGHTNESS=0", "AT+DIM=0", "AT+CONTRAST=0", "AT+OLED_TIMEOUT=1"})
+        assert(send(std::string("AT+DIGI_EN=1^") + command, Source::Plain) == "0/2 NOT ALLOWED" && unchanged(old));
+    assert(send("AT+DISP_BRIGHTNESS=100", Source::Signed) == "#001 1/1 OK" && config.disp_brightness == 100);
+    assert(send(std::string("AT+TRIAL=") + std::string(trialHashChars, '0') + "^AT+WIFI_MODE=1", Source::Signed) == "#001 1/1 OK" && config.wifi_mode == 1);
+}
+
 int main()
 {
     // Only a few settings matter here, so there is no need for the factory settings of a board.
@@ -102,5 +116,6 @@ int main()
     config.trk_hspeed = 80;
     config.trk_minangle = 25;
     checkIntervals();
+    checkOwnersSettings();
     puts("Commands of messages keep the rules of the settings");
 }
