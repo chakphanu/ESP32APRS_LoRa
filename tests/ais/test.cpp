@@ -24,12 +24,20 @@ static void expect(const char *name, const std::string &got, const std::string &
     failures++;
 }
 
-// Heap copies of the exact size let the sanitizer see any overrun.
+// One workspace for every message, as in the poll task: a result must not
+// depend on what an earlier message left behind.
+static AisWorkspace work;
+
+static std::string result()
+{
+    const size_t length = ais2aprs(work);
+    return std::string(work.packet, length);
+}
+
 static std::string convert(const std::string &sentence)
 {
-    std::unique_ptr<char[]> copy(new char[sentence.size() + 1]);
-    strcpy(copy.get(), sentence.c_str());
-    return ais2aprs(copy.get()).c_str();
+    snprintf(work.nmea, sizeof(work.nmea), "%s", sentence.c_str());
+    return result();
 }
 
 static std::string convertBits(const Bytes &message)
@@ -37,9 +45,8 @@ static std::string convertBits(const Bytes &message)
     // The radio leaves the two FCS bytes behind the payload.
     std::unique_ptr<uint8_t[]> copy(new uint8_t[message.size() + 2]());
     std::copy(message.begin(), message.end(), copy.get());
-    std::unique_ptr<char[]> nmea(new char[256]);
-    ais_to_nmea(copy.get(), message.size(), nmea.get(), 256);
-    return ais2aprs(nmea.get()).c_str();
+    ais_to_nmea(copy.get(), message.size(), work.nmea, sizeof(work.nmea));
+    return result();
 }
 
 static int sextet(char c)

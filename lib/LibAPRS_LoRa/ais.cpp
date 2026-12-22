@@ -354,7 +354,9 @@ void ais_to_nmea(unsigned char *ais, int ais_len, char *nmea, int nmea_size)
  *
  * Purpose:    	Parse AIS sentence and extract interesting parts.
  *
- * Inputs:	sentence	NMEA sentence.
+ * Inputs:	work		Buffers for the copied fields and the payload bits.
+ *
+ *		sentence	NMEA sentence.
  *
  *		quiet		Suppress printing of error messages.
  *
@@ -372,14 +374,12 @@ void ais_to_nmea(unsigned char *ais, int ais_len, char *nmea, int nmea_size)
  *
  *--------------------------------------------------------------------*/
 
-// Maximum NMEA sentence length is 82, including CR/LF.
-// Make buffer considerably larger to be safe.
-#define NMEA_MAX_LEN 240
-
-int ais_parse(char *sentence, int quiet, char *descr, int descr_size, char *mssi, int mssi_size, double *odlat, double *odlon,
+int ais_parse(AisWorkspace &work, char *sentence, int quiet, char *descr, int descr_size, char *mssi, int mssi_size, double *odlat, double *odlon,
 			  float *ofknots, float *ofcourse, float *ofalt_m, char *symtab, char *symbol, char *comment, int comment_size)
 {
-	char stemp[NMEA_MAX_LEN]; /* Make copy because parsing is destructive. */
+	// Maximum NMEA sentence length is 82, including CR/LF.
+	// The buffer is considerably larger to be safe.
+	char *const stemp = work.fields; /* Make copy because parsing is destructive. */
 
 	strlcpy(mssi, "?", mssi_size);
 	*odlat = G_UNKNOWN;
@@ -388,7 +388,7 @@ int ais_parse(char *sentence, int quiet, char *descr, int descr_size, char *mssi
 	*ofcourse = G_UNKNOWN;
 	*ofalt_m = G_UNKNOWN;
 
-	strlcpy(stemp, sentence, sizeof(stemp));
+	strlcpy(stemp, sentence, sizeof(work.fields));
 
 	// Verify and remove checksum.
 
@@ -460,8 +460,8 @@ int ais_parse(char *sentence, int quiet, char *descr, int descr_size, char *mssi
 
 	// Convert character representation to bit vector.
 
-	unsigned char ais[256];
-	memset(ais, 0, sizeof(ais));
+	unsigned char *const ais = work.bits;
+	memset(work.bits, 0, sizeof(work.bits));
 
 	int plen = strlen(payload);
 
@@ -767,34 +767,30 @@ static void format_course_speed(char *out, size_t size, float course, float knot
 	snprintf(out, size, "%03d/%03d", degrees, (int)knots);
 }
 
-String ais2aprs(char *info)
+size_t ais2aprs(AisWorkspace &work)
 {
-	String tnc2Raw = "";
 	double lat, lon;
 	float knots, course;
 	float alt_meters;
-	char g_data_type_desc[100];
 	char mssi[12];
 	char g_symbol_table, g_symbol_code;
-	char g_comment[200];
 
-	memset(g_comment,0,sizeof(g_comment));
-	g_data_type_desc[0] = '\0';
-	int type=ais_parse(info, 0, g_data_type_desc, sizeof(g_data_type_desc), mssi, sizeof(mssi),
+	work.comment[0] = '\0';
+	work.description[0] = '\0';
+	int type=ais_parse(work, work.nmea, 0, work.description, sizeof(work.description), mssi, sizeof(mssi),
 			  &lat, &lon, &knots, &course, &alt_meters, &(g_symbol_table), &(g_symbol_code),
-			  g_comment, sizeof(g_comment));
-	log_d("%s",g_data_type_desc);
-	if(strlen(g_comment)>0) log_d("Comment: %s",g_comment);
+			  work.comment, sizeof(work.comment));
+	log_d("%s",work.description);
+	if(strlen(work.comment)>0) log_d("Comment: %s",work.comment);
 	
 	if(!((type==1)||(type==2)||(type==3)||(type==4)||(type==9)||(type==18)||(type==19)||(type==27)))
 	{
-		return tnc2Raw;
+		return 0;
 	}
 
-	if((lat==G_UNKNOWN)||(lon==G_UNKNOWN)) return tnc2Raw;
+	if((lat==G_UNKNOWN)||(lon==G_UNKNOWN)) return 0;
 	
 	int lat_dd, lat_mm, lat_ss, lon_dd, lon_mm, lon_ss;
-	char strtmp[300];
 	char lon_ew = 'E';
 	char lat_ns = 'N';
 	if (lat < 0)
@@ -815,8 +811,7 @@ String ais2aprs(char *info)
 	memcpy(object, mssi, strlen(mssi));
 	object[9] = 0;
 	String timeStamp = getTimeStampAIS();
-	snprintf(strtmp, sizeof(strtmp), "APAIS>APE32L:;%s*%s%02d%02d.%02d%c%c%03d%02d.%02d%c%c%s%s", object, timeStamp.c_str(), lat_dd, lat_mm, lat_ss, lat_ns, g_symbol_table, lon_dd, lon_mm, lon_ss, lon_ew, g_symbol_code, csd_spd, g_comment);
-	tnc2Raw = String(strtmp);
-	return tnc2Raw;
+	snprintf(work.packet, sizeof(work.packet), "APAIS>APE32L:;%s*%s%02d%02d.%02d%c%c%03d%02d.%02d%c%c%s%s", object, timeStamp.c_str(), lat_dd, lat_mm, lat_ss, lat_ns, g_symbol_table, lon_dd, lon_mm, lon_ss, lon_ew, g_symbol_code, csd_spd, work.comment);
+	return strlen(work.packet);
 }
 // end ais.c

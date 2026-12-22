@@ -259,6 +259,10 @@ typedef struct dataTLM_struct
 //   taskNetwork  6144/5632   4512      4424
 //   taskSensor   3584/3072   2260      1976
 //   taskAPRSPoll 3584/2816   2568      2248
+//     (Measured at 75091e6, before the radio split; not measured since.
+//     Static sums from the ELFs, not high-water marks: receiving AIS needs
+//     about 1.8 KB on both architectures with its buffers in AisWorkspace.
+//     On the stack they made it 3.2 KB, more than the RISC-V task has.)
 //   taskGPS      4096/2816   2456      2176
 // RISC-V values target the ESP32-C3 (measured on lora-tracker) and keep
 // ~20-30% headroom plus room for the OLED variants (esp32c3-mini). C5/C6 are

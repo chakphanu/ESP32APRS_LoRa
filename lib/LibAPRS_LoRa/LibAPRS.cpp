@@ -929,9 +929,11 @@ void APRS_getHDLC(uint8_t *raw, size_t len)
     ax25_decode(&AX25);
 }
 
-// One RX workspace serves both radios because APRS_poll handles them in turn
-// under radioMutex. Decode results borrow it only until the frame is delivered.
+// One set of RX buffers serves both radios because APRS_poll handles them in
+// turn under radioMutex. Decode results borrow it only until the frame is
+// delivered. The AIS buffers do not fit on the poll task stack.
 static fw::radio::PollWorkspace pollWork;
+static AisWorkspace aisWork;
 
 static void deliverAx25(const uint8_t *frame, size_t length)
 {
@@ -1039,12 +1041,11 @@ static void receiveAis(const RxSlot &slot)
         const fw::radio::AisFrame ais = fw::radio::nextAis(pollWork.frame + offset, remaining);
         if (ais.bytes)
         {
-            char nmea[256];
-            ais_to_nmea(ais.bytes, ais.size, nmea, sizeof(nmea));
-            log_d("AIS NMEA: %s", nmea);
-            String aisRaw = ais2aprs(nmea);
-            if (aisRaw.length() > 0)
-                deliverTnc2(aisRaw.c_str(), aisRaw.length());
+            ais_to_nmea(ais.bytes, ais.size, aisWork.nmea, sizeof(aisWork.nmea));
+            log_d("AIS NMEA: %s", aisWork.nmea);
+            const size_t length = ais2aprs(aisWork);
+            if (length > 0)
+                deliverTnc2(aisWork.packet, length);
         }
         if (!ais.consumed || ais.consumed > remaining)
             break;
