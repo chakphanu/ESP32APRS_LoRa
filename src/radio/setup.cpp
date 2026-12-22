@@ -21,6 +21,7 @@ struct Channel
     const uint8_t number;
     // Written by the poll task under the settings lock.
     RadioConfig chip{}, seen{};
+    RadioConfig used{}; // The last ones with the radio on. Off until there are some.
     bool known = false; // chip and seen hold something
     uint32_t changedMs = 0, sinceMs = 0;
     std::atomic<bool> misfit{false}; // Only while waiting. Reported once.
@@ -90,7 +91,7 @@ void look(uint32_t now)
 // older firmware took more, and such a station must go on.
 bool fits(Channel &c)
 {
-    const char *const unfit = findUnfit(c.seen, c.chip.en ? &c.chip : nullptr);
+    const char *const unfit = findUnfit(c.seen, c.used.en ? &c.used : nullptr);
     if (unfit)
     {
         if (!c.misfit)
@@ -115,6 +116,8 @@ void setUp(Channel &c)
         int8_t &power = (setupCopy.*c.stored).power;
         power = board::safeDrive(c.number, power);
         std::memcpy(&c.chip, &c.seen, sizeof(c.chip));
+        if (c.chip.en)
+            c.used = c.chip;
         c.known = true;
         // In this order for setupPending().
         c.running = true;

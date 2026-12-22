@@ -211,6 +211,19 @@ static void testAt()
     run(2000);
     assert(chip.rf.bw == 11 && chip.rf.power == fsk.power + 1 && ready(1));
     assert(unfitSetting(1) == std::string("bandwidth") && !setupHeld(1));
+    // Also after it was off for a while, and after changes in the meantime.
+    for (const bool changed : {false, true})
+    {
+        at("AT+RF_EN=0");
+        run(2000);
+        assert(!chip.rf.en && !setupHeld(1) && !unfitSetting(1));
+        if (changed)
+            power(fsk.power);
+        run(2000);
+        at("AT+RF_EN=1");
+        run(2000);
+        assert(chip.rf.en && chip.rf.bw == 11 && ready(1) && !setupHeld(1) && unfitSetting(1) == std::string("bandwidth"));
+    }
     // One more that does not fit is what the radio waits for, so that one is named.
     {
         fw::settings::Edit edit;
