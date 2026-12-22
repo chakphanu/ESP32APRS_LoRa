@@ -1,5 +1,5 @@
 // The state of the device and the stations that it heard, arranged like the old page.
-import { h, card, deviceTime, facts, get, pill, poll } from "./core.js";
+import { h, card, deviceTime, facts, get, pill, poll, shortTime } from "./core.js";
 import { text, labels, choices, heardColumns, radioModes, wifiModes } from "./text.js";
 import { showStation, stationName, symbolIcon } from "./heard.js";
 
@@ -17,7 +17,7 @@ function watts(dbm) {
 function radioFacts(radio, first) {
   const lora = radio.mode === 1;
   const node = facts(first ? text.radioInfo : text.radio2Info,
-    [text.frequency, first ? text.modem : text.modemMode, first ? "BW" : text.bandWidth, lora ? "SF/CR" : labels.bitrate, labels.power, text.rxGain]);
+    [text.frequency, text.modem, "BW", lora ? "SF/CR" : labels.bitrate, labels.power, text.rxGain]);
   node.set(radio.frequency.toFixed(3) + " MHz", radioModes[radio.mode] || radio.mode, radio.bandwidth + " kHz",
     lora ? radio.sf + "/" + radio.cr : radio.bitrate + " kbps", watts(radio.power), radio.gain + " dB");
   return node;
@@ -51,10 +51,9 @@ function heardTable(page) {
   const none = h("p", { className: "dim" }, text.noPackets);
   const heads = columns.map(([name, value], i) => h("th", { className: name },
     value ? h("button", { type: "button", onclick: () => { down = by === i ? !down : i === 0; by = i; draw(); } }, heardColumns[i]) : heardColumns[i]));
-  const local = (time) => {
-    const at = deviceTime(time, zone);
-    return at.slice(8, 10) + " " + at.slice(11, 19);
-  };
+  const whole = (time) => deviceTime(time, zone).slice(0, 19).replace("T", " ");
+  // A narrow column may break before the bracket, but not inside a call sign.
+  const name = (s) => stationName(s).split(/(?=\()/).map((part, i) => [i > 0 && h("wbr"), h("span", null, part)].filter(Boolean));
   const cell = (name, ...value) => h("td", { className: name }, value);
 
   // The last way of the packet. The name of a radio is its number.
@@ -80,10 +79,10 @@ function heardTable(page) {
     };
     heads.forEach((head, i) => { head.ariaSort = i === by ? (down ? "descending" : "ascending") : null; });
     body.replaceChildren(...[...list].sort(rank).map((s) => h("tr", null,
-      cell("time", local(s.time)), cell("icon", symbolIcon(s.symbol)),
-      cell("station", h("button", { type: "button", className: s.killed ? "link killed" : "link", title: s.killed ? text.killed : text.details, onclick: () => showStation(page, s, local) }, stationName(s))),
+      cell("time", shortTime(s.time, zone)), cell("icon", symbolIcon(s.symbol)),
+      cell("station", h("button", { type: "button", className: s.killed ? "link killed" : "link", title: s.killed ? text.killed : text.details, onclick: () => showStation(page, s, whole) }, name(s))),
       cell("path", way(s)), cell("dx", distance(s)), cell("packet", s.count),
-      cell("rssi", s.rssi == null ? "-" : s.rssi + "dBm"), cell("freqErr", s.freq_error ? s.freq_error + "Hz" : "-"))));
+      cell("rssi", s.rssi ?? "-"), cell("freqErr", s.freq_error || "-"))));
     none.hidden = list.length > 0;
   }
   const node = card([text.lastHeard + " ", h("a", { href: "#/packets" }, "[RAW]")], h("table", null, h("thead", null, h("tr", null, heads)), body), none);

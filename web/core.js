@@ -18,11 +18,17 @@ let queue = Promise.resolve();
 export function api(method, path, body, tag) {
   const run = async () => {
     for (let tries = 1; ; tries++) {
-      const response = await fetch("/api/v1/" + path, {
-        method, headers: tag ? { "If-Match": '"' + tag + '"' } : {}, body: body && JSON.stringify(body),
-        // The user may have to log in first.
-        signal: AbortSignal.timeout(/^(settings|commands|device|messages|files)/.test(path) ? 120000 : 10000),
-      });
+      let response;
+      try {
+        response = await fetch("/api/v1/" + path, {
+          method, headers: tag ? { "If-Match": '"' + tag + '"' } : {}, body: body && JSON.stringify(body),
+          // The user may have to log in first.
+          signal: AbortSignal.timeout(/^(settings|commands|device|messages|files)/.test(path) ? 120000 : 10000),
+        });
+      } finally {
+        // Any answer shows that the device is there, a refusal too.
+        document.body.classList.toggle("offline", !response);
+      }
       if (response.status === 503 && tries < 4) {
         await new Promise((done) => setTimeout(done, 1000));
         continue;
@@ -40,6 +46,11 @@ export const get = (path) => api("GET", path);
 
 // "2026-12-22T21:04:00.000Z", but on the clock of a device with this time zone.
 export const deviceTime = (seconds, zone) => new Date((seconds + zone * 3600) * 1000).toISOString();
+// For a table: "21:04:00" today, and "21d 21:04" on another day.
+export function shortTime(seconds, zone) {
+  const at = deviceTime(seconds, zone), today = deviceTime(Date.now() / 1000, zone);
+  return at.slice(0, 10) === today.slice(0, 10) ? at.slice(11, 19) : at.slice(8, 10) + "d " + at.slice(11, 16);
+}
 
 // Ask again while the page is shown and visible. The next request starts after
 // the answer to the last one, so a slow device never gets a backlog. The path may
@@ -51,10 +62,7 @@ export function poll(page, path, seconds, draw) {
       try {
         const data = await get(path.call ? path() : path);
         if (page.isConnected) draw(data);
-        document.body.classList.remove("offline");
-      } catch (e) {
-        document.body.classList.add("offline");
-      }
+      } catch (e) { /* The next answer may be better. */ }
     setTimeout(step, seconds * 1000);
   };
   setTimeout(step);

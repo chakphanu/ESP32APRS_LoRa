@@ -42,7 +42,7 @@ assert.deepEqual(rows().map((row) => [row.className, ...row.children.map((cell) 
   ["received", iso(at).slice(11, 19), "N0CALL-2", "four", "RX", "1aB"]]);
 
 const type = (id, value) => { byId(id).value = value; byId(id).dispatchEvent(new Event("input")); };
-const note = () => [...page.all()].filter((n) => n.tagName === "P").at(-1);
+const note = () => [...page.children[0].all()].filter((n) => n.tagName === "P").at(-1);
 type("chat-to", "n0call-3 ");
 type("chat-text", "x".repeat(67));
 assert.equal(note().textContent, "");

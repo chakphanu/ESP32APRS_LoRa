@@ -61,7 +61,7 @@ function drawMenu(system) {
 if (localStorage.theme) root.dataset.theme = localStorage.theme;
 document.body.append(
   h("header", null, h("h1", null, product, " ", host), h("p", null, h("button", { type: "button", onclick: toggleTheme }, text.theme), h("a", { href: "/logout" }, text.logout))),
-  insecure, tabs, main, h("footer", null, product + " Web Configuration ", version));
+  insecure, tabs, main, h("p", { className: "lost" }, text.offline), h("footer", null, product + " Web Configuration ", version));
 
 // The device may be busy for a moment, so ask until it answers.
 (async () => {

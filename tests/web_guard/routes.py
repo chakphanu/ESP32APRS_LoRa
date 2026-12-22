@@ -20,8 +20,8 @@ text = {path.name: path.read_text(encoding="utf-8", errors="replace") for path i
 code = "\n".join(re.sub(r"^\s*//.*$", "", source, flags=re.M) for source in text.values())
 
 
-def body(name):
-    found = re.search(r"^(?:static )?void " + name + r"\(AsyncWebServerRequest \*request\)\n(\{.*?^\})",
+def body(name, code=code):
+    found = re.search(r"^(?:static |template <.*> )?void " + name + r"\(AsyncWebServerRequest \*request\)\n(\{.*?^\})",
                       code, re.M | re.S)
     assert found, name
     return found[1]
@@ -45,6 +45,25 @@ for path, method, handler in routes:
             assert secret not in content, (path, secret)
     else:
         assert LOGIN.match(content) or named[1] == "finishUpload", (path, "needs login")
+
+# The routes of the modules. Some have to take the body of the request first.
+OPEN = {"api.cpp", "assets.cpp", "api_stations.cpp"}
+guarded = 0
+for name, source in text.items():
+    for call in re.findall(r"^\s*server\.on\((.*)\);$", source, re.M):
+        if name in OPEN:
+            assert "HTTP_GET" in call and "HTTP_POST" not in call and "HTTP_PATCH" not in call, (name, call)
+            continue
+        handler = re.match(r"[^,]+, [A-Z_| ]+, (\w+)", call)[1]
+        content = re.sub(r"^\s*const Body body = takeBody\(request\);\n", "", body(handler, source)[1:].lstrip("\n"), flags=re.M)
+        assert LOGIN.match("{" + content), (name, call, "needs login")
+        guarded += 1
+assert guarded == sum(len(re.findall(r"\bserver\.on\(", source)) for name, source in text.items() if name not in OPEN) >= 15
+
+# Addresses, networks and the numbers of the modem leave the device only after login.
+for name, source in text.items():
+    if name not in {"api_about.cpp", "api_device.cpp"}:
+        assert not re.search(r"localIP|softAPIP|gatewayIP|dnsIP|macAddress|SSID\(\)|\bim[es]i\b|pppStatus\.ip\b", source), (name, "is open to all")
 
 # One check for all, so one behavior for an empty name or password.
 for name, source in text.items():

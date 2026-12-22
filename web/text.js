@@ -1,6 +1,6 @@
 // Every text the new pages show. A translation needs to change only this file.
 export const text = {
-  menu: "Pages", logout: "[LOG OUT]", theme: "Theme", loading: "Loading...",
+  menu: "Pages", logout: "[LOG OUT]", theme: "Theme", loading: "Loading...", offline: "The device does not answer. The page shows the last values.",
   pageFailed: "The page could not be loaded.",
 
   // The names of the tabs.
@@ -110,7 +110,7 @@ export const text = {
   eventsHelp: "Mode C sleeps when all of these are done and the StandBy Delay is over. Used after the next start.", activate: "Activate",
   rxChannel: "RX Channel", modesEnabled: "Modes Enabled", networkStatus: "Network Status", statistics: "STATISTICS", gpsInfo: "GPS Info",
   radioInfo: "Radio Info", radio2Info: "Radio#2 Info", bluetoothInfo: "Bluetooth", lastHeard: "LAST HEARD", frequency: "Frequency",
-  modem: "Modem", modemMode: "Modem Mode", bandWidth: "Band Width", rxGain: "RX Gain", fan: "Fan", enabled: "Enabled", disabled: "Disabled",
+  modem: "Modem", rxGain: "RX Gain", fan: "Fan", enabled: "Enabled", disabled: "Disabled",
   show: "Show", details: "Show the last packet", killed: "no longer in use", packetType: "Type", packetSource: "Source",
   destination: "Destination", packetPath: "Path", symbol: "Symbol", distance: "Distance", comment: "Comment", messageTo: "To",
   telemetry: "Telemetry", sentAs: "sent as", packetLength: "Length", bytes: "bytes", unparsed: "Not readable", approximate: "(approximate)",
@@ -140,7 +140,7 @@ export const linkStates = {
 };
 
 // The columns of the heard stations. The first one gets the time zone.
-export const heardColumns = ["Time", "ICON", "Callsign", "VIA LAST PATH", "DX", "PACKET", "RSSI", "FreqErr"];
+export const heardColumns = ["Time", "ICON", "Callsign", "VIA LAST PATH", "DX", "PACKET", "RSSI (dBm)", "FreqErr (Hz)"];
 // By the number of the setting.
 export const radioModes = ["NONE", "LoRa", "GFSK_G3RUH", "AIS", "(G)FSK"];
 export const wifiModes = ["OFF", "AP", "STA", "AP+STA"];
@@ -303,7 +303,7 @@ export const helps = {
   popup_distance: "No popup for a station farther away than this. 0 shows all.",
   off_after: "The display goes dark after this time.", show_sent: "Shows sent packets that pass the filter.",
   show_heard: "Shows heard packets that pass the filter.", head_up: "The compass turns with the direction of movement.",
-  wait_wifi: "Nobody uses WiFi any more.",
+  wait_wifi: "Waits until nobody is connected by WiFi.",
   message_call: "Callsign with SSID, such as HS5TQA-12.", aes_key: "32 characters 0-9 and A-F (16 bytes). Both stations need the same.",
   retries: "How often a message goes out again without an answer. 0 sends it once and waits for no answer.",
   ack_timeout: "Between two tries.",

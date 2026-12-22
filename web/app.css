@@ -186,8 +186,11 @@ h2 a { color: #ffe27a; font-size: .8rem; }
 .heard th button { min-height: 0; padding: 0; border: 0; background: none; font-weight: 600; }
 .heard th[aria-sort]::after { content: "\25bc"; font-size: .6rem; }
 .heard th[aria-sort=ascending]::after { content: "\25b2"; }
+.heard :is(.time, .dx, .station span) { white-space: nowrap; }
 .heard .path { text-align: left; overflow-wrap: anywhere; }
 .heard img { vertical-align: middle; }
+/* The rows stay as high when the pictures fail. */
+.heard td.icon { height: 2rem; }
 .link { min-height: 0; padding: 0; border: 0; background: none; color: var(--link); text-decoration: underline dotted; }
 .killed { text-decoration: line-through; }
 dialog { width: min(34rem, calc(100vw - 1rem)); color: var(--text); }
@@ -196,6 +199,7 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 dialog pre { margin: .75rem 0 0; padding: .5rem; background: var(--zebra); }
 .chat { font-size: .9rem; }
 .chat th, .chat td { padding: .25rem .3rem; text-align: center; white-space: normal; overflow-wrap: normal; }
+.chat td:nth-child(-n+2) { white-space: nowrap; }
 .chat td:nth-child(3) { width: 100%; text-align: left; white-space: normal; overflow-wrap: anywhere; }
 .chat .waiting td { background: color-mix(in srgb, var(--part) 20%, var(--card)); }
 .chat .received td { background: color-mix(in srgb, var(--good) 20%, var(--card)); }
@@ -219,6 +223,8 @@ dialog pre { margin: .75rem 0 0; padding: .5rem; background: var(--zebra); }
 .terminal { height: 16rem; margin: 0; overflow: auto; }
 code, pre { font: .85rem/1.5 ui-monospace, Consolas, monospace; word-break: break-all; white-space: pre-wrap; }
 .error { color: var(--bad) !important; }
+.lost { display: none; position: fixed; inset: auto 0 0; margin: 0; padding: .5rem 1rem; background: var(--off); color: #fff; text-align: center; }
+.offline .lost { display: block; }
 .offline main { opacity: .6; }
 .old { color: var(--bad); }
 @media (max-width: 48rem) {
@@ -253,7 +259,19 @@ code, pre { font: .85rem/1.5 ui-monospace, Consolas, monospace; word-break: brea
   /* What is hidden here is in the details of the station. */
   .heard .path, .heard .packet, .heard .freqErr { display: none; }
   .heard th, .heard td { padding: .3rem .1rem; }
-  .heard .station { overflow-wrap: anywhere; }
+  /* Seven values fill the rows evenly. */
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; }
+  .tiles div:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+  /* A message is a block: time, call sign, state and number, and the text below. */
+  .chat, .chat tbody { display: block; }
+  .chat thead { display: none; }
+  .chat tr { display: grid; grid-template-columns: auto 1fr auto auto; margin-bottom: .5rem; border: 1px solid var(--line); }
+  .chat td { border: 0; text-align: left; }
+  .chat td:nth-child(2) { font-weight: 600; }
+  .chat td:nth-child(3) { grid-area: 2 / 1 / auto / -1; }
+  .chat td:nth-child(5)::before { content: "#"; }
+  .talk { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
+  #chat-to { grid-column: 2 / -1; }
   /* The name of a file is a download link as well. */
   .files:not(.times) :is(th, td):nth-child(5), .times :is(th, td):nth-child(3) { display: none; }
   .times :is(th, td):first-child { overflow-wrap: normal; }

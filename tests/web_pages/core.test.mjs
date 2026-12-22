@@ -68,7 +68,14 @@ poll(page, "p", 1, (now) => {
   if (now.n === 2) page.remove();
 });
 await settle(); await settle(); await settle();
-assert.deepEqual(drawn, [1, false, 2, true]);
+assert.deepEqual(drawn, [1, false, 2, false]);
+// Only a device that does not answer at all is away. It may refuse a question.
+const away = () => document.body.classList.contains("offline");
+for (const [answer, gone] of [[[0], true], [[500, "{}"], false], [[0], true], [[200, "{}"], false]]) {
+  answers.set("q", answer);
+  await get("q").catch(() => {});
+  assert.equal(away(), gone, answer);
+}
 const total = count("p");
 await settle();
 assert.equal(count("p"), total, "a page that was left asks no more");

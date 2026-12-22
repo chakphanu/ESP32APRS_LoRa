@@ -9,6 +9,23 @@ labels with `web/text.js`.
 On every page: "Apply Change" saves a section and says so beside the button, "Undo" brings
 back what is stored. A field that the device refuses is marked and explained.
 
+## Other than before on purpose
+
+| Page | What | Why |
+|---|---|---|
+| All | TX Channel, Location and similar groups of switches stand in one row | Shorter, and they belong together |
+| All | A line at the bottom says when the device does not answer | The values on the page may be old then |
+| DashBoard | On a phone LAST HEARD has five columns; the rest opens with the call sign | More does not fit |
+| DashBoard | LAST HEARD shows the day only if it is not today, and the units are in the heading | One line for each station |
+| DashBoard | Both radios have the same labels: Modem and BW, not Modem Mode and Band Width | One word for one thing |
+| Radio | Only the fields of the chosen modem are shown | The others are not in use |
+| WX | "Weather now" is below the settings | New: shows what a report would carry |
+| WX | Sensors that are not in use are under "Show unused" | 26 rows, of which a station uses a few |
+| IGATE, DIGI, TRACKER, TLM | The channels of the telemetry, CH A1 to A5 and B1 to B8, are closed at first | Long, and seldom changed |
+| SENSOR | Sensors that are off are closed; a table of the values stands above | Ten long groups, of which a station uses a few |
+| MSG | CHAT MESSAGE is above Message Configuration | People open the page to read and write |
+| MSG | On a phone each message is a block with the text below the call sign | The text had one word in a line |
+
 ## Radio
 
 ### Radio Module
@@ -768,8 +785,8 @@ of the network under WiFi, which is a secret, only after login.
 | Old label | Now | Setting |
 |---|---|---|
 | Frequency |  | - |
-| Modem, Modem Mode |  | - |
-| BW, Band Width |  | - |
+| Modem, Modem Mode | Modem | - |
+| BW, Band Width | BW | - |
 | SF/CR |  | - |
 | Baud Rate |  | - |
 | TX Power |  | - |
@@ -809,8 +826,8 @@ of the network under WiFi, which is a secret, only after login.
 | VIA LAST PATH |  | - |
 | DX |  | - |
 | PACKET |  | - |
-| RSSI |  | - |
-| FreqErr |  | - |
+| RSSI | RSSI (dBm) | - |
+| FreqErr | FreqErr (Hz) | - |
 | Page of a station (opened by Callsign) | A window on the same page. On a phone it also has the path, the packets and the frequency error | - |
 
 ## MSG
@@ -832,7 +849,7 @@ of the network under WiFi, which is a secret, only after login.
 
 ### CHAT MESSAGE
 
-The same table and colours, with the oldest message first. A received message shows its number as the
+The same table and colours, with the oldest message first. It stands above the settings. A received message shows its number as the
 sender wrote it, also with letters. TO, MSG and Send are below it. A hint appears when the text has more
 than 67 bytes in the air, because other radios may cut it. The device still sends up to 255.
 

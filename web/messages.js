@@ -1,5 +1,5 @@
 // The settings of the messages, and the chat.
-import { h, api, card, deviceTime, poll } from "./core.js";
+import { h, api, card, poll, shortTime } from "./core.js";
 import { text, chatColumns, chatStates } from "./text.js";
 import { settingsForm, sheet } from "./form.js";
 import { own, txChannel } from "./station.js";
@@ -25,11 +25,9 @@ export default function messages(page) {
     seen = now.version;
     if (!now.messages) return;
     head.textContent = `${chatColumns[0]} (${now.time_zone < 0 ? "" : "+"}${now.time_zone})`;
-    const today = deviceTime(Date.now() / 1000, now.time_zone).slice(0, 10);
     body.replaceChildren(...now.messages.map((m) => {
-      const at = deviceTime(m.time, now.time_zone);
       const [word, meaning] = chatStates[m.state];
-      return h("tr", { className: m.state }, h("td", null, at.slice(0, 10) === today ? at.slice(11, 19) : at.slice(8, 10) + "d " + at.slice(11, 16)),
+      return h("tr", { className: m.state }, h("td", null, shortTime(m.time, now.time_zone)),
         h("td", null, m.call), h("td", null, m.text), h("td", { title: meaning }, m.state === "waiting" ? m.left + "/" + now.retries : word), h("td", null, m.number));
     }));
   });
@@ -42,7 +40,7 @@ export default function messages(page) {
     note.className = "dim";
     note.textContent = words.value && bytes > longest ? `${text.mayBeCut} (${bytes}/${longest})` : "";
   }
-  const form = h("form", { className: "chatbar", noValidate: true, onsubmit: async (event) => {
+  const form = h("form", { className: "chatbar talk", noValidate: true, onsubmit: async (event) => {
     event.preventDefault();
     if (send.disabled) return;
     send.disabled = true;
@@ -56,5 +54,5 @@ export default function messages(page) {
     }
     send.disabled = false;
   } }, h("label", { htmlFor: "chat-to" }, text.chatTo), to, h("label", { htmlFor: "chat-text" }, text.chatText), words, send);
-  page.append(setup.node, card(text.chatTitle, table, h("p", { className: "dim" }, Object.values(chatStates).map(([word, meaning]) => word + " " + meaning).join(", ")), form, note));
+  page.append(card(text.chatTitle, table, h("p", { className: "dim" }, Object.values(chatStates).map(([word, meaning]) => word + " " + meaning).join(", ")), form, note), setup.node);
 }

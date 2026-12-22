@@ -43,9 +43,9 @@ assert.deepEqual(all("DD").slice(0, 5).map((n) => n.textContent), ["1D 01:01:01"
 // The newest first, at the time of the device.
 assert.equal(all("TH")[0].textContent, "Time (-3.5)");
 assert.deepEqual(table(), [
-  ["01 21:30:01", "/>".length && "", "B", "INET:T2", "-", "1", "-", "-"],
-  ["01 21:30:00", "-", "<b>O(C)", "DIGI(RF1): X*,WIDE1", "~13km/90\u00b0", "1", "-90.5dBm", "-20Hz"],
-  ["01 20:30:00", "", "A", "RF1: DIRECT", "5.0km/90\u00b0", "1", "-90.5dBm", "-"]]);
+  ["01d 21:30", "/>".length && "", "B", "INET:T2", "-", "1", "-", "-"],
+  ["01d 21:30", "-", "<b>O(C)", "DIGI(RF1): X*,WIDE1", "~13km/90\u00b0", "1", "-90.5", "-20"],
+  ["01d 20:30", "", "A", "RF1: DIRECT", "5.0km/90\u00b0", "1", "-90.5", "-"]]);
 const image = all("IMG")[0];
 assert.equal(image.src, "http://aprs.nakhonthai.net/symbols/icons/62-1.png");
 image.dispatchEvent(new Event("error"));
