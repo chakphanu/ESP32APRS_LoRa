@@ -224,6 +224,23 @@ It used to answer `Mode:STA` for the own network of the device and `Mode:AP` for
 The environment `BV5DJ-board` did not build before and does not build now: the pin that detects its SD
 card is not known, and neither are the pins of its radio.
 
+### The display goes dark in time
+
+The time after which the display goes off counted from the last heard packet, so on a busy channel it stayed lit. Now
+only the button and a message to your own call sign start it again. A packet shows its popup and then the page for the
+rest of its time, or the dark panel. **A tracker or an IGate that was always lit now goes dark after the time in the
+settings.** Set a longer time if you want to see the page.
+
+- The first press on a dark panel shows the page that was there. Only the next press goes on to the next page.
+- A popup of the device's own packets goes away again, also on a dark panel. Of several of one kind only the newest is
+  shown. Each popup stays for at least a second.
+- A message to your own call sign is always shown, also when other packets wait.
+- A dark panel is switched off. A TFT used to show the last page with little light; it is quite dark now.
+- The panel also goes off when you switch the display off in the settings, and while the device saves power.
+- With "Insecure" commands a dark panel stays on for the mark of the warning, but not if you switch the display off.
+
+None of this has been tried on a panel yet, only in tests on a computer.
+
 ### Filter DX works
 
 The setting was on the display part of the old web page, but nothing read it. Now a station that is
