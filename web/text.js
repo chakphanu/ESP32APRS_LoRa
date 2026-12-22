@@ -59,7 +59,7 @@ export const text = {
   ownWarning: "Used at once. You are in this network and lose the connection. Join it again and open the page:",
   ownOffWarning: "Used at once. You are in this network and lose the connection. The device can then only be reached in a network that it has joined.",
   vpnWarning: "The VPN uses the change after a restart. If this browser reaches the device through the VPN and a value is wrong, the device can then only be reached in its WiFi network.",
-  vpnFree: "Free VPN service", vpnRegister: "Get the values",
+  vpnFree: "Helper: Free VPN Wireguard for Web Service", vpnRegister: "New Register",
   vpnFreeHelp: "The service at hs5tqa.ampr.org gives the device a VPN address. It gets the hardware address of the device as its name and knows the private key. The browser needs the Internet for it. Check the values above, save them and restart the device.",
   vpnAsking: "Asking...", vpnFilled: "The values are filled in above. They are not saved yet.", vpnFailed: "The service did not give the values.",
   vpnPublic: "This address can be reached from everywhere at",
@@ -103,7 +103,7 @@ export const text = {
   digiTitle: "[DIGI] Digital Repeater Mode", digiFilter: "Filter repeater", trackerTitle: "[TRACKER] Tracker Position Mode",
   option: "Option", optionHelp: "Altitude sends the height. Another station of this kind answers a request with what it measured.",
   smartPart: "Smart beacon configuration", tlmTitle: "System Telemetry", sensorTitle: "Sensor Config", sampling: "Sample",
-  samplingHelp: "0 reads as often as possible.",
+  samplingHelp: "0 reads as often as possible.", vpnTitle: "Wireguard Configuration",
 };
 
 // Why the IGate has no connection, or only half of one.
@@ -169,7 +169,7 @@ export const labels = {
   telemetry_every: "Interval", pass_message: "Message", pass_position: "Position", pass_object: "Object", pass_item: "Item",
   pass_weather: "Weather", pass_telemetry: "Telemetry", pass_status: "Status", pass_query: "Query", pass_buoy: "Buoy", pass_mice: "Mic-E", pass_thirdparty: "Third party", pass_all: "ALL",
   sensor: "Sensor", precision: "Precision", offset: "Offset",
-  vpn_address: "Address in the VPN", netmask: "Netmask", gateway: "Gateway", public_key: "Public key of the server", private_key: "Private key of the device",
+  vpn_address: "Local Address", netmask: "Netmask", gateway: "Gateway", public_key: "Public Server Key", private_key: "Private Client Key",
   user: "User", password: "Password", topic: "Send to", subscribe: "Listen to", mqtt_packets: "Send heard packets", mqtt_weather: "Send the weather",
   wifi_power: "WiFi power", network: "Name of the network", wifi_password: "Password",
   bt_mode: "Data", bt_name: "Name of the device", bt_pin: "PIN", bt_service: "UUID of the service", bt_receive: "UUID for receiving", bt_send: "UUID for sending",
@@ -191,6 +191,7 @@ export const labels = {
 export const ownLabels = {
   "weather.object": "Object Name", "radio2.mode": "Modem Mode", "radio2.bandwidth": "Band Width", "tracker_position.symbol": "Symbol Icon",
   "telemetry.interval": "Data Interval", "telemetry_number.name": "Parameter", "telemetry_bit.name": "Parameter",
+  "vpn.server": "Server Address",
 };
 export const helps = {
   freq_offset: "Corrects the crystal. The radio uses the sum of both.",

@@ -423,3 +423,25 @@ The switch, the sensor channel and Sample or Average of a field are one choice n
 | EQNS a | a | `sensor.factor_a` |
 | EQNS b | b | `sensor.factor_b` |
 | EQNS c | c | `sensor.factor_c` |
+
+## VPN
+
+### Wireguard Configuration
+
+| Old label | Now | Setting |
+|---|---|---|
+| Enable |  | `vpn.enable` |
+| Server Address |  | `vpn.server` |
+| Server Port |  | `vpn.port` |
+| Local Address |  | `vpn.vpn_address` |
+| Netmask |  | `vpn.netmask` |
+| Gateway |  | `vpn.gateway` |
+| Public Server Key |  | `vpn.public_key` |
+| Private Client Key |  | `vpn.private_key` |
+
+### Helper: Free VPN Wireguard for Web Service
+
+| Old label | Now | Setting |
+|---|---|---|
+| New Register | The same button | - |
+| Your External by AMPR URL, Fast Direct URL | Both links stand above the button | - |

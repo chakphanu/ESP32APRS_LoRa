@@ -16,7 +16,7 @@ function publicLinks(address) {
 
 export default function vpn(page) {
   const links = h("p"), result = h("span", { role: "status" });
-  const form = settingsForm("vpn", text.vpn, { warn: () => text.vpnWarning, onDraw: (value) => links.replaceChildren(...publicLinks(value("vpn_address") || "")) });
+  const form = settingsForm("vpn", text.vpnTitle, { warn: () => text.vpnWarning, onDraw: (value) => links.replaceChildren(...publicLinks(value("vpn_address") || "")) });
   async function register() {
     result.textContent = text.vpnAsking;
     try {
