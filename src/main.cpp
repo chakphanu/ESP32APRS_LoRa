@@ -65,7 +65,7 @@
 
 NetworkUDP aprsUDP;
 
-#ifdef APRS_LORA_HT
+#if FW_HAS_ENCODER
 // #include "AiEsp32RotaryEncoder.h"
 
 // #define ROTARY_ENCODER_STEPS 4
@@ -139,34 +139,16 @@ XPowersAXP2101 PMU;
 
 // #define EEPROM_SIZE 4096
 
+#if defined(STRIP_PIN) || FW_HAS_PIXELS
+#include <Adafruit_NeoPixel.h>
 #ifdef STRIP_PIN
-#include <Adafruit_NeoPixel.h>
-Adafruit_NeoPixel strip = Adafruit_NeoPixel(1, STRIP_PIN, NEO_GRB + NEO_KHZ800);
+constexpr fw::board::Pixels pixels = {STRIP_PIN};
+#else
+constexpr fw::board::Pixels pixels = fw::board::profile.pixels;
+#endif
+Adafruit_NeoPixel strip = Adafruit_NeoPixel(pixels.count, pixels.pin, NEO_GRB + NEO_KHZ800);
 // portMUX_TYPE ledMux = portMUX_INITIALIZER_UNLOCKED;
 void IRAM_ATTR LED_Status(uint8_t r, uint8_t g, uint8_t b)
-{
-    // portENTER_CRITICAL_ISR(&ledMux);          // ISR start
-    strip.setPixelColor(0, strip.Color(r, g, b));
-    strip.show();
-    // portEXIT_CRITICAL_ISR(&ledMux);
-}
-#elif defined(APRS_LORA_DONGLE)
-#include <Adafruit_NeoPixel.h>
-Adafruit_NeoPixel strip = Adafruit_NeoPixel(fw::board::profile.pixels.count, fw::board::profile.pixels.pin, NEO_GRB + NEO_KHZ800);
-// portMUX_TYPE ledMux = portMUX_INITIALIZER_UNLOCKED;
-void IRAM_ATTR LED_Status(uint8_t r, uint8_t g, uint8_t b)
-{
-    // portENTER_CRITICAL_ISR(&ledMux);          // ISR start
-    strip.setPixelColor(0, strip.Color(r, g, b));
-    strip.show();
-    // portEXIT_CRITICAL_ISR(&ledMux);
-}
-#elif defined(BV5DJ_BOARD)
-#include <Adafruit_NeoPixel.h>
-Adafruit_NeoPixel strip = Adafruit_NeoPixel(fw::board::profile.pixels.count, fw::board::profile.pixels.pin, NEO_GRB + NEO_KHZ800);
-
-// portMUX_TYPE ledMux = portMUX_INITIALIZER_UNLOCKED;
-void LED_Status(uint8_t r, uint8_t g, uint8_t b)
 {
     // portENTER_CRITICAL_ISR(&ledMux);          // ISR start
     strip.setPixelColor(0, strip.Color(r, g, b));
@@ -228,12 +210,6 @@ TinyGPSPlus gps;
 
 // instantiate ModbusMaster object
 ModbusMaster modbus;
-
-#ifndef BV5DJ_BOARD
-#define VBAT_PIN 35
-#else
-#define VBAT_PIN 36
-#endif
 
 #define PPP_APN "internet"
 #define PPP_USER ""
@@ -435,9 +411,7 @@ void setup()
 #ifdef STRIP_PIN
     LED_Status(0, 0, 0);
 #endif
-#if defined(BUOY) || defined(BV5DJ_BOARD)
     initBoardPins();
-#endif
     initSecondaryI2c();
 
     initBootDisplay(BootReason);
@@ -481,7 +455,7 @@ void setup()
     // esp_task_wdt_add(taskAPRSPollHandle);
     //  esp_task_wdt_add(NULL);
     //  esp_task_wdt_status(NULL);
-#ifdef APRS_LORA_HT
+#if FW_HAS_ENCODER
     attachInterrupt(fw::board::profile.encoder.a, doEncoder, CHANGE);
     attachInterrupt(fw::board::profile.encoder.b, doEncoder, CHANGE);
 #endif
@@ -492,7 +466,7 @@ void setup()
         curTab = 0;
     else
         curTab = 6;
-#ifdef APRS_LORA_HT
+#if FW_HAS_ENCODER
     encoder0PosPrev = encoder0Pos = curTab;
 #endif
 }

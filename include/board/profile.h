@@ -83,8 +83,8 @@ inline constexpr const Profile &profile = ownProfile;
 #ifndef FW_HAS_ENCODER
 #define FW_HAS_ENCODER 0
 #endif
-#ifndef FW_HAS_BUTTONS
-#define FW_HAS_BUTTONS 0
+#ifndef FW_HAS_PIXELS
+#define FW_HAS_PIXELS 0
 #endif
 #ifndef FW_IS_BUOY
 #define FW_IS_BUOY 0

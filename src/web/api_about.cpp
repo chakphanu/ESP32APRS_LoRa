@@ -4,6 +4,7 @@
 #include "login.h"
 #include "storage_room.h"
 #include "app/power_activity.h"
+#include "board/profile.h"
 #include "main.h"
 #include "network/ppp.h"
 #include "network/wifi.h"
@@ -15,58 +16,13 @@
 namespace fw::web {
 namespace {
 
-// The name of the board, and that of its files on the server of the author. A board
-// without files there has none.
-struct Board
-{
-    const char *name, *file;
-};
-constexpr Board board =
-#ifdef HT_CT62
-    {"HT-CT62,ESP32-C3 DIY", "HTCT62"};
-#elif LORA_TRACKER
-    {"APRS LoRa Tracker Rev.1", "LoRaTracker"};
-#elif ESP32C3_MINI
-    {"ESP32-C3-Mini,ESP32-C3 DIY", "ESP32C3mini"};
-#elif defined(TTGO_LORA32_V1)
-    {"TTGO LORA32 V1,ESP32 DIY", "TTGO_LoRa32V1"};
-#elif defined(TTGO_LORA32_V1_6)
-    {"TTGO LORA32(T3) V1.6,ESP32 DIY", "TTGO_LoRa32_V16"};
-#elif defined(TTGO_T_Beam_V1_2)
-    {"TTGO_T_Beam_V1.2,ESP32 DIY", "TTGO_TBeam_V12"};
-#elif defined(TTGO_LORA32_V21)
-    {"TTGO_T_LORA32_V2.1-GPS,ESP32 DIY", "TTGO_LoRa32_V21"};
-#elif defined(T_BEAM_S3_SUPREME)
-    {"T_BEAM_S3_SUPREME", "TBEAM_S3_SUPREME"};
-#elif defined(T_BEAM_S3_BPF)
-    {"LilyGo T-Beam-BPF", "TBEAM_S3_BPF"};
-#elif defined(T_BEAM_S3_1W)
-    {"LilyGo T-Beam-1W", "TBEAM_S3_1W"};
-#elif defined(HELTEC_HTIT_TRACKER)
-    {"HELTEC HTIT-TRACKER,ESP32-S3 DIY", "HTITTracker"};
-#elif defined(HELTEC_V3_GPS)
-    {"HELTEC WiFi LoRa32 V3,ESP32-S3 DIY", "HELTEC_LoRa32_V3"};
-#elif defined(APRS_LORA_HT)
-    {"APRS LoRa HT,ESP32-S3 DIY", "LoRaHT"};
-#elif defined(NAWS4)
-    {"NAWS4,ESP32-S3 DIY", "NAWS4"};
-#elif defined(APRS_LORA_DONGLE)
-    {"APRS LoRa Dongle,ESP32-S3 DIY", "LoRaDongle"};
-#elif defined(TTGO_T_Beam_V1_2_SX1262) || defined(TTGO_T_Beam_V1_2_SX1268)
-    {"TTGO_T_Beam_V1_2_SX1262,TTGO_T_Beam_V1_2_SX1268", ""};
-#elif defined(BV5DJ_BOARD)
-    {"BV5DJ BOARD", ""};
-#else
-    {"UNKNOWN BOARD", ""};
-#endif
-
 void describeChip(JsonObject &json)
 {
     const uint64_t id = ESP.getEfuseMac();
     char text[16];
     snprintf(text, sizeof(text), "%04X%08X", unsigned(uint16_t(id >> 32)), unsigned(uint32_t(id)));
-    json.text("board", board.name);
-    json.text("file", board.file);
+    json.text("board", board::profile.name);
+    json.text("file", board::profile.file); // Empty: the author has no files for this board.
     json.text("version", VERSION);
     json.text("build", VERSION_BUILD);
     json.text("rf", RF_TYPE[config.rf.type < sizeof(RF_TYPE) / sizeof(RF_TYPE[0]) ? config.rf.type : 0]);

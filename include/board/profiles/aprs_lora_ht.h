@@ -22,6 +22,9 @@ inline constexpr Profile ownProfile = {
     .atPort = 4,
     .battery = {3, -1, 595.24F, true},
     .encoder = {1, 2, 0},
+    // The encoder, and pins of which nobody has told what is on them.
+    .inputs = pinMask(0, 1, 2, 38, 40, 48, 45, 12),
+    .low = pinMask(13, 39),
 };
 
 } // namespace fw::board

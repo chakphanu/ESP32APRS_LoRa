@@ -11,6 +11,18 @@
 #include "pmu_pins.h"
 #endif
 
+namespace {
+
+template <typename Action>
+void forEachPin(fw::board::PinMask pins, Action action)
+{
+    for (int pin = 0; pins; ++pin, pins >>= 1)
+        if (pins & 1)
+            action(pin);
+}
+
+} // namespace
+
 void initEarlyHardware()
 {
     // pinMode(9, INPUT_PULLUP); // BOOT Button
@@ -32,24 +44,13 @@ void initEarlyHardware()
     setupPower();
 #endif
 
-#ifdef APRS_LORA_HT
-    pinMode(board.encoder.button, INPUT);
-    pinMode(board.encoder.a, INPUT);
-    pinMode(board.encoder.b, INPUT);
-    pinMode(38, INPUT);
-    pinMode(40, INPUT);
-    pinMode(48, INPUT);
-    pinMode(45, INPUT);
+    forEachPin(board.inputs, [](int pin) { pinMode(pin, INPUT); });
     if (!fw::board::prepareAnalogPins())
-        log_e("Could not prepare battery ADC pin");
-    pinMode(12, INPUT);
-    pinMode(13, OUTPUT);
-    pinMode(39, OUTPUT);
-    digitalWrite(39, LOW);
-#elif defined(HELTEC_HTIT_TRACKER) || defined(HELTEC_V3_GPS)
-    if (!fw::board::prepareAnalogPins())
-        log_e("Could not prepare battery gate");
-#endif
+        log_e("Could not prepare the battery input");
+    forEachPin(board.low, [](int pin) {
+        pinMode(pin, OUTPUT);
+        digitalWrite(pin, LOW);
+    });
 }
 
 #ifdef PCF85063
@@ -81,7 +82,6 @@ void restoreRtcClock()
 }
 #endif
 
-#if defined(BUOY) || defined(BV5DJ_BOARD)
 void initBoardPins()
 {
 #ifdef BUOY
@@ -89,14 +89,6 @@ void initBoardPins()
     digitalWrite(BOOT_PIN, LOW);
     timeLEDoff = 500;
     timeLEDon = 10;
-#else
-
-#ifdef BV5DJ_BOARD
-    for (int pin = 0; pin < 64; ++pin)
-        if (fw::board::profile.pullUps >> pin & 1)
-            pinMode(pin, INPUT_PULLUP);
-    pinMode(fw::board::profile.sd.cs, OUTPUT);
 #endif
-#endif
+    forEachPin(fw::board::profile.pullUps, [](int pin) { pinMode(pin, INPUT_PULLUP); });
 }
-#endif

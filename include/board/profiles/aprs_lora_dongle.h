@@ -2,6 +2,8 @@
 
 // APRS LoRa Dongle. No public schematic. Build with -DVHF for the one for 2 m.
 
+#define FW_HAS_PIXELS 1
+
 namespace fw::board {
 
 inline constexpr Profile ownProfile = {

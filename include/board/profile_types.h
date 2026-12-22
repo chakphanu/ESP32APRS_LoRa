@@ -125,7 +125,10 @@ struct Profile {
     Encoder encoder = {};
     int8_t radioEnable = -1; // Supply of the radio, high from its start on
     int8_t pmuReset = -1;
-    PinMask pullUps = 0; // Buttons and other inputs that only need a pull-up at the start
+    // What happens to other pins at the start.
+    PinMask pullUps = 0; // Buttons and other inputs
+    PinMask inputs = 0;
+    PinMask low = 0;
     // Pins with a part on them that no user may take. The parts above are held back anyway.
     PinMask taken = 0;     // For nothing: no I2C, UART or analog input
     PinMask notSerial = 0; // Only for I2C

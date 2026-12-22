@@ -29,8 +29,8 @@ EXPECTED = {
     "heltec_V3_GPS": "heltec_v3 BATTERY_ADC",
     "heltec_htit_tracker": "heltec_tracker BATTERY_ADC",
     "aprs-lora-ht": "aprs_lora_ht IP5306 BATTERY_ADC ENCODER",
-    "aprs-lora-dongle": "aprs_lora_dongle",
-    "BV5DJ-board": "bv5dj BUTTONS",
+    "aprs-lora-dongle": "aprs_lora_dongle PIXELS",
+    "BV5DJ-board": "bv5dj PIXELS",
     "NAWS4-ESP32S3": "naws4 AXP152",
 }
 # Builds that a user makes, with the flags of an env and more.
@@ -45,7 +45,7 @@ OWN = {
     "-DHT_CT62": "ht_ct62",
     "-DTTGO_LORA32_V1": "ttgo_lora32_v1",
 }
-FLAGS = ["HAS_AXP2101", "HAS_AXP152", "HAS_IP5306", "HAS_BATTERY_ADC", "HAS_FAN", "HAS_ENCODER", "HAS_BUTTONS", "IS_BUOY"]
+FLAGS = ["HAS_AXP2101", "HAS_AXP152", "HAS_IP5306", "HAS_BATTERY_ADC", "HAS_FAN", "HAS_ENCODER", "HAS_PIXELS", "IS_BUOY"]
 PROGRAM = '#include "board/profile.h"\n' + "".join(
     f"#if FW_{flag}\nconst char *{flag} = fw::board::profile.name;\n#endif\n" for flag in FLAGS) + """
 static_assert(fw::board::profile.name[0] != 0);
@@ -86,6 +86,12 @@ def main():
         headers, features = found(tmp, flags)
         assert " ".join(headers + features) == wanted, f"{name}: {headers} {features}, not {wanted}"
         used |= set(headers)
+    # Without the header an #if of FW_HAS_... is 0 on every board, and no compiler tells.
+    for folder in ("include", "src"):
+        for path in (ROOT / folder).rglob("*.[ch]*"):
+            text = path.read_text(errors="replace")
+            if "board/profile" not in str(path) and re.search(r"\bFW_(HAS|IS)_", text):
+                assert '#include "board/profile.h"' in text, f"{path} asks for a part of the board without board/profile.h"
     files = {path.stem for path in (ROOT / "include/board/profiles").iterdir()}
     assert used == files, f"profiles that no build selects: {files - used}"
     # Whoever builds for another board has to read where a profile goes.

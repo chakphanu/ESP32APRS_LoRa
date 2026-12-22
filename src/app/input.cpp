@@ -49,6 +49,7 @@ void checkFactoryResetButton(int BootReason)
 #include "aprs/intervals.h"
 #include "board/power.h"
 #include "board/power_state.h"
+#include "board/profile.h"
 #include "app/power_activity.h"
 #include "config_persistence.h"
 #include "network/mqtt_link.h"
@@ -56,7 +57,7 @@ void checkFactoryResetButton(int BootReason)
 
 void serviceInput()
 {
-#ifdef APRS_LORA_HT
+#if FW_HAS_ENCODER
     if (encoder0PosPrev != encoder0Pos)
     {
         if (encoder0Pos > 7)
@@ -169,7 +170,7 @@ void serviceInput()
             {
                 fw::power::noteActivity();
                 [[maybe_unused]] const bool nextPage = pressDisplayButton();
-#ifndef APRS_LORA_HT
+#if !FW_HAS_ENCODER
                 if (nextPage && ++curTab > 7)
                     curTab = 0;
                 log_d("curTab=%d", curTab);
