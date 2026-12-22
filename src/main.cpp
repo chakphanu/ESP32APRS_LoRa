@@ -49,7 +49,9 @@
 #include "network/wifi.h"
 #include "network/ppp.h"
 #include "network/wifi_state.h"
-#include "network/mqtt.h"
+#ifdef MQTT
+#include <PubSubClient.h>
+#endif
 #include "aprs/beacon.h"
 
 #include "sensor.h"

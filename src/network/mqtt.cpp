@@ -5,6 +5,8 @@
 #include "config_persistence.h"
 #include "handleATCommand.h"
 
+extern PubSubClient clientMQTT; // Defined in main.cpp for its constructor order.
+
 namespace fw::network {
 
 MqttLink mqttLink(clientMQTT);

@@ -3,6 +3,7 @@
 #include "network/mqtt.h"
 
 #ifdef MQTT
+#include <PubSubClient.h>
 #include <atomic>
 #include <freertos/FreeRTOS.h>
 #include <string_view>

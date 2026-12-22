@@ -1,12 +1,9 @@
 #pragma once
 
 #ifdef MQTT
-#include <PubSubClient.h>
 #include <string_view>
 
-// taskNetwork owns this client. Use the functions below from other tasks.
-extern PubSubClient clientMQTT;
-
+// For every task. The client itself belongs to taskNetwork (src/network/mqtt.cpp).
 namespace fw::network {
 
 // Hand a message to the network task. Never waits. False if it is dropped.
