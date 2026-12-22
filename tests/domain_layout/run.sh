@@ -24,7 +24,19 @@ production_reference = re.compile(
     r'(?:src|include)/[\w./-]+\.inc(?![\w.-])'
 )
 
-inc_files = implementation_includes = stale_references = 0
+# ESP-IDF defines these two as macros and the host does not, so a function with such a name
+# passes every host test and breaks every board.
+sdk_macro = re.compile(r'\b(?:un)?likely[ \t]*\(')
+
+inc_files = implementation_includes = stale_references = sdk_names = 0
+for directory in ("src", "include", "lib/LibAPRS_LoRa"):
+    for path in sorted((root / directory).rglob("*")):
+        if path.suffix not in (".c", ".cpp", ".h", ".hpp"):
+            continue
+        for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            if sdk_macro.search(line):
+                print(f"{path.relative_to(root)}:{number}: a macro of ESP-IDF: {line.strip()}")
+                sdk_names += 1
 for directory in ("src", "include"):
     for path in sorted((root / directory).rglob("*")):
         if not path.is_file():
@@ -50,6 +62,6 @@ for path in sorted((root / "tests").rglob("*")):
 
 print(f"Domain layout: {inc_files} production .inc files, "
       f"{implementation_includes} implementation includes, "
-      f"{stale_references} stale test references")
-sys.exit(bool(inc_files or implementation_includes or stale_references))
+      f"{stale_references} stale test references, {sdk_names} names of ESP-IDF macros")
+sys.exit(bool(inc_files or implementation_includes or stale_references or sdk_names))
 PY
