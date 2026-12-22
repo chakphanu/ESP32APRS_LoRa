@@ -9,7 +9,7 @@ tree=$(realpath "${1:-../..}")
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 lib="$tree/lib/LibAPRS_LoRa"
-mapfile -d '' sources < <(find "$lib" -maxdepth 1 -type f -name '*.cpp' ! -name LibAPRS.cpp ! -name RadioHal.cpp ! -name KISS.cpp -print0 | sort -z)
+. "$oracle/sources.sh"
 failed=0
 for variant in single dual one_watt; do
     flags=

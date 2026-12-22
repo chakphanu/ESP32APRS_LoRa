@@ -8,7 +8,7 @@ here=$PWD
 tree=$(realpath "${1:-../..}")
 if [ -n "${2:-}" ]; then mkdir -p "$2"; out=$(realpath "$2"); else out=$(mktemp -d); trap 'rm -rf "$out"' EXIT; fi
 lib="$tree/lib/LibAPRS_LoRa"
-mapfile -d '' sources < <(find "$lib" -maxdepth 1 -type f -name '*.cpp' ! -name LibAPRS.cpp ! -name RadioHal.cpp ! -name KISS.cpp -print0 | sort -z)
+. ./sources.sh
 cases="lora-ax25 lora-text lora-fixed g3ruh-fixed g3ruh-fifo g3ruh-sx126x gfsk-fixed gfsk-fifo gfsk-sx126x gfsk-text-fixed gfsk-text-fifo gfsk-text-sx126x ais ais-fixed cadence init-fail"
 for variant in single dual one_watt; do
     flags=

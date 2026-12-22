@@ -1,5 +1,10 @@
-// The whole LibAPRS.cpp, with a check of its state machines.
+// The files that drive the radios as one unit, so the tests reach their
+// statics, with a check of the state machines. Keep in step with sources.sh.
 #include "LibAPRS.cpp"
+#include "RadioReceive.cpp"
+#include "RadioRf1.cpp"
+#include "RadioRf2.cpp"
+#include "RadioInit.cpp"
 
 // Holds after every poll pass. A machine that disagrees with the driver or
 // refused an event has lost track of the radio.

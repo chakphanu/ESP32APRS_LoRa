@@ -1,0 +1,83 @@
+#pragma once
+
+#include <RadioLib.h>
+#include <Arduino.h>
+#include "AX25.h"
+#include "LibAPRSesp.h"
+#include "RadioSlot.hpp"
+#include "RadioRx.hpp"
+#include "RadioPayload.hpp"
+#include "RadioPolicy.hpp"
+#include "RadioMachine.hpp"
+#include "RadioSettings.hpp"
+#include "../../include/radio/rx_info.h"
+#include "RadioHooks.h"
+
+// Shared by the files that drive the radios. Nothing outside this library
+// includes it. Unless noted, callers hold radioMutex.
+
+#define MAX_RFBUFF 255
+
+// RF1 prepends these flags in APRS_poll before NRZI and scrambling.
+// RF2 passes the complete packet directly to startTransmit.
+static constexpr size_t G3RUH_TX_FLAGS = 7;
+
+// The state and callbacks of one radio. Setup and the receive path are shared
+// and reach either radio only through this.
+struct RadioPort
+{
+    uint8_t channel;
+    RadioSlot &slot;
+    IRadioHal *&hal;
+    RadioRx &rx;
+    fw::radio::RadioMachine &link;
+    const fw::radio::RadioSettings &settings;
+    uint8_t *fifoBuff;
+    const int &fifoLen;
+    const float &fifoRssi;
+    TaskHandle_t &fifoTask;
+    void (*fifoWorker)(void *);
+    const char *fifoTaskName;
+    void (*onPacket)();
+    void (*onFifo)();
+    void (*onFifoTxDone)(); // RF2 only: TX done arrives on DIO0 in FIFO mode
+    void (*stop)(); // Ends interrupts before the driver is replaced.
+    void (*rearm)();
+    rfRxInfoType (*status)();
+    float sx126xCurrentLimit;
+};
+
+extern Configuration config;
+extern SPIClass spi;
+extern AX25Ctx AX25;
+extern rfRxInfoType pollRx;
+
+// LibAPRS.cpp. Take radioMutex before fifoMutex. The slots stay next to the
+// locks because their constructors must keep their order.
+extern const SemaphoreHandle_t radioMutex;
+extern const SemaphoreHandle_t fifoMutex;
+extern RadioSlot radioSlot;
+bool cadChannelReady(IRadioHal *hal, fw::radio::CadGate &gate);
+
+// RadioReceive.cpp
+extern fw::radio::PollWorkspace pollWork;
+rfRxInfoType readSignal(IRadioHal *hal, uint8_t channel, uint8_t type,
+                        uint8_t mode, float gainDb, bool boost, float bandwidth);
+int deliverTnc2(const char *text, size_t length);
+bool receive(const RadioPort &port);
+
+// RadioRf1.cpp
+extern TaskHandle_t fifoTaskHandle;
+extern const RadioPort rf1Port;
+void captureRf1Settings(const Configuration &c); // Also needs fifoMutex.
+bool pollRf1();
+
+#ifdef RF2
+// RadioRf2.cpp
+extern RadioSlot radioSlot1; // In LibAPRS.cpp, like radioSlot.
+extern const RadioPort rf2Port;
+extern std::atomic<bool> rf2TxActive; // Set until the poll has finished the transmit.
+void captureRf2Settings(const Configuration &c); // Also needs fifoMutex.
+bool pollRf2();
+bool tx2Enqueue(uint8_t *data, size_t len); // Any task, no lock needed.
+#endif

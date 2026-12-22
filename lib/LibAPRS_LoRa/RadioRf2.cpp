@@ -1,0 +1,317 @@
+#include "RadioInternal.hpp"
+
+#ifdef RF2
+// The second radio: its state, interrupts, FIFO worker, frame queue,
+// asynchronous transmit and poll step. Other files reach it through rf2Port.
+
+// Poll-side copy of the radio settings; see RadioSettings.hpp.
+static fw::radio::RadioSettings rf2Settings;
+TaskHandle_t fifoTaskHandle1;
+static IRadioHal *radioHal1 = nullptr;
+static RadioRx rxState1;
+static uint8_t rx1Buff[MAX_RFBUFF];
+static int rx1BuffLen = 0;
+static float fifoRssi1;
+static fw::radio::RadioMachine rf2Link{{false, false, true}};
+
+// Pending frame for the second radio. It is transmitted from APRS_poll() so
+// that all radioHal1 and SPI accesses stay in the poll task.
+static SemaphoreHandle_t tx2Mutex = NULL;
+static uint8_t *tx2Pending = NULL;
+static size_t tx2PendingLen = 0;
+
+// Non-blocking RF2 transmit state; the TX is started and finished from
+// APRS_poll() so the poll task is never stuck waiting for the radio.
+std::atomic<bool> rf2TxActive{false};
+static std::atomic<uint32_t> rf2TxDone{0};
+
+bool tx2Enqueue(uint8_t *data, size_t len)
+{
+    if (tx2Mutex == NULL)
+        tx2Mutex = xSemaphoreCreateMutex();
+    if (tx2Mutex == NULL)
+        return false;
+
+    bool queued = false;
+    if (xSemaphoreTake(tx2Mutex, pdMS_TO_TICKS(100)) == pdTRUE)
+    {
+        if (tx2Pending == NULL)
+        {
+            tx2Pending = (uint8_t *)malloc(len);
+            if (tx2Pending != NULL)
+            {
+                memcpy(tx2Pending, data, len);
+                tx2PendingLen = len;
+                queued = true;
+            }
+        }
+        xSemaphoreGive(tx2Mutex);
+    }
+    return queued;
+}
+
+static uint8_t *tx2Dequeue(size_t *len, bool startTx)
+{
+    uint8_t *data = NULL;
+    *len = 0;
+    if (tx2Mutex == NULL)
+        return NULL;
+    if (xSemaphoreTake(tx2Mutex, 0) == pdTRUE)
+    {
+        data = tx2Pending;
+        // Publish the handoff before making the pending slot look empty.
+        if (startTx && data)
+            rf2TxActive = true;
+        *len = tx2PendingLen;
+        tx2Pending = NULL;
+        tx2PendingLen = 0;
+        xSemaphoreGive(tx2Mutex);
+    }
+    return data;
+}
+
+static bool tx2IsPending(void)
+{
+    bool pending = false;
+    if (tx2Mutex == NULL)
+        return false;
+    if (xSemaphoreTake(tx2Mutex, 0) == pdTRUE)
+    {
+        pending = (tx2Pending != NULL);
+        xSemaphoreGive(tx2Mutex);
+    }
+    return pending;
+}
+
+// True while a frame is queued or on air on the second radio.
+bool APRS_rf2TxBusy(void)
+{
+    if (!tx2Mutex)
+        return false;
+    // A producer or consumer holding the mutex is not idle.
+    if (xSemaphoreTake(tx2Mutex, 0) != pdTRUE)
+        return true;
+    const bool busy = rf2TxActive || tx2Pending != nullptr;
+    xSemaphoreGive(tx2Mutex);
+    return busy;
+}
+
+void captureRf2Settings(const Configuration &c)
+{
+    rf2Settings = {c.rf1_en, c.rf1_type, c.rf1_mode, c.rf1_ax25, c.rf1_cad,
+                   c.rf1_dio1_gpio, static_cast<float>(c.rf1_lna_ext), c.rf1_rx_boost, c.rf1_bw};
+}
+
+IRAM_ATTR void fifoGet1(void)
+{
+    rxState1.onFifo();
+}
+
+IRAM_ATTR void setFlag1()
+{
+    if (rf2TxActive.load(std::memory_order_relaxed))
+        rf2TxDone.store(1, std::memory_order_release);
+    else
+        rxState1.onDone();
+}
+
+// DIO0 also rises on PayloadReady. In FIFO mode only the worker owns RX.
+IRAM_ATTR void setFifoTxDone1()
+{
+    if (rf2TxActive.load(std::memory_order_relaxed))
+        rf2TxDone.store(1, std::memory_order_release);
+}
+
+static void disableInterrupt1()
+{
+    if (fifoTaskHandle1)
+    {
+        RadioLock guard(fifoMutex);
+        rxState1.disable();
+    }
+    else
+        rxState1.disable();
+}
+
+void startRx1()
+{
+    rx1BuffLen = 0;
+    // LoRa and AIS read into a separate packet buffer.
+    if (rf2Settings.mode == RF_MODE_G3RUH || rf2Settings.mode == RF_MODE_GFSK)
+        memset(rx1Buff, 0, sizeof(rx1Buff));
+
+    if (rf2Settings.mode == RF_MODE_G3RUH)
+    {
+        uint8_t syncWord[] = {0xd9};
+        radioHal1->setSyncWord(syncWord, sizeof(syncWord));
+    }
+    rf2Link.arm(millis(), fw::radio::listenWindowMs(rf2Settings.mode == RF_MODE_G3RUH));
+
+    rxState1.arm();
+    // put module back to listen mode
+    radioHal1->startReceive();
+}
+
+static bool tryClaimRf2Tx()
+{
+    // takeFifo() returns the state to Listening while the worker uses SPI.
+    // Wait for the next poll if the worker is still in that interval.
+    if (fifoTaskHandle1)
+    {
+        RadioLock guard(fifoMutex, 0);
+        return guard && rxState1.tryPause();
+    }
+    return rxState1.tryPause();
+}
+
+static int16_t startRf2Tx(uint8_t *packet, size_t len)
+{
+    // SX127x startTransmit does not set the payload length in fixed mode.
+    if (RadioSlot::usesFixedFsk(rf2Settings.type, rf2Settings.mode))
+    {
+        if (len > RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK)
+            return RADIOLIB_ERR_PACKET_TOO_LONG;
+        const int16_t state = radioHal1->fixedPacketLengthMode(static_cast<uint8_t>(len));
+        if (state != RADIOLIB_ERR_NONE)
+            return state;
+    }
+    return radioHal1->startTransmit(packet, len);
+}
+
+static void resumeRf2Rx()
+{
+    if (RadioSlot::usesFixedFsk(rf2Settings.type, rf2Settings.mode))
+    {
+        const uint8_t length = rf2Settings.dio1 >= 0 ? 0 : RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK;
+        if (radioHal1->fixedPacketLengthMode(length) != RADIOLIB_ERR_NONE)
+        {
+            APRS_init2(&config);
+            return;
+        }
+    }
+    startRx1();
+}
+
+static rfRxInfoType radioRecvStatus1()
+{
+    return readSignal(radioHal1, 2, rf2Settings.type, rf2Settings.mode,
+                      rf2Settings.lnaExtDb, rf2Settings.rxBoost, rf2Settings.bandwidthKhz);
+}
+
+static void serviceRxFifo1()
+{
+    RadioLock guard(fifoMutex);
+    if (!rxState1.takeFifo() || !radioHal1)
+        return;
+    if (rx1BuffLen == 0)
+        fifoRssi1 = radioRecvStatus1().rssi;
+    if (radioHal1->fifoGet(rx1Buff, MAX_RFBUFF, &rx1BuffLen))
+        rxState1.finishFifo();
+}
+
+// RF2 has its own nonblocking transmitter and never refills RF1's TX buffer.
+void taskADDFifo1(void *pvParameters)
+{
+    for (;;)
+    {
+        if (rxState1.pending())
+            serviceRxFifo1();
+        else
+            vTaskDelay(1);
+    }
+}
+
+static void stopRf2()
+{
+    disableInterrupt1();
+    rf2Link.close(millis());
+}
+
+constexpr RadioPort rf2Port{
+    2, radioSlot1, radioHal1, rxState1, rf2Link, rf2Settings, rx1Buff, rx1BuffLen, fifoRssi1,
+    fifoTaskHandle1, taskADDFifo1, "taskADDFifo1", setFlag1, fifoGet1, setFifoTxDone1,
+    stopRf2, startRx1, radioRecvStatus1, 120};
+
+// Starts the queued RF2 frame; a later pass finishes it, so waiting for the
+// radio never blocks the poll task long enough to trip the task watchdog.
+static bool startRf2Frame(bool useCad)
+{
+    // An RX event or a busy FIFO worker keeps the frame queued.
+    if (!tryClaimRf2Tx())
+        return false;
+    size_t length = 0;
+    uint8_t *frame = nullptr;
+    if (rf2Link.pause(millis()) && (!useCad || cadChannelReady(radioHal1, rf2Link.cadGate())))
+        frame = tx2Dequeue(&length, true);
+    if (!frame)
+    {
+        // The channel is busy or a producer holds the queue: listen again.
+        startRx1();
+        return false;
+    }
+    rf2TxDone = false;
+    rf2Link.startTx(millis());
+    log_d("[RF2] TX %u Byte", (unsigned int)length);
+    const int state = startRf2Tx(frame, length);
+    free(frame);
+    if (state == RADIOLIB_ERR_NONE)
+        return true;
+    rf2TxActive = false;
+    rf2Link.endTx(millis());
+    log_d("[RF2] TX failed, code %d", state);
+    resumeRf2Rx();
+    return false;
+}
+
+static bool finishRf2Frame(bool done)
+{
+    radioHal1->finishTransmit();
+    rf2TxActive = false;
+    log_d("[RF2] TX %s in %lums", done ? "done" : "timeout", millis() - rf2Link.snapshot().sinceMs);
+    rf2Link.endTx(millis());
+    // An AT command can disable RF2 between startTransmit and TX done.
+    if (rf2Settings.enabled)
+        resumeRf2Rx();
+    else
+        APRS_init2(&config);
+    return done;
+}
+
+static fw::radio::LinkFacts rf2Facts()
+{
+    return {rf2Settings.enabled, radioHal1 != nullptr, rxState1.ready(), tx2IsPending(), rf2TxDone != 0,
+            rf2Settings.cad && rf2Settings.mode == RF_MODE_LoRa};
+}
+
+bool pollRf2()
+{
+    using fw::radio::Step;
+    fw::radio::LinkFacts facts = rf2Facts();
+    Step step = rf2Link.next(facts, millis());
+    if (step == Step::Init)
+    {
+        APRS_init2(&config);
+        facts = rf2Facts();
+        step = rf2Link.next(facts, millis());
+    }
+    switch (step)
+    {
+    case Step::Receive:
+        log_d("RF2 Received");
+        return receive(rf2Port);
+    case Step::Transmit:
+        return startRf2Frame(facts.useCad);
+    case Step::FinishTx:
+        return finishRf2Frame(facts.txDone);
+    case Step::DropFrame:
+    {
+        // A queued frame must not block the queue while RF2 is disabled.
+        size_t length = 0;
+        free(tx2Dequeue(&length, false));
+        return false;
+    }
+    default:
+        return false;
+    }
+}
+#endif

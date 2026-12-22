@@ -84,7 +84,7 @@ header = (lib / "LibAPRSesp.h").read_text()
 source = (lib / "LibAPRS.cpp").read_text()
 declaration = re.search(r"^class RadioRestoreGuard\n\{.*?^\};", header, re.M | re.S).group()
 definitions = re.findall(r"^RadioRestoreGuard::~?RadioRestoreGuard\(\)\n\{.*?^\}", source, re.M | re.S)
-active = re.search(r"^static std::atomic<bool> rf2TxActive.*?;", source, re.M).group()
+active = re.search(r"^std::atomic<bool> rf2TxActive.*?;", (lib / "RadioRf2.cpp").read_text(), re.M).group()
 assert len(definitions) == 2
 Path(sys.argv[2]).write_text(declaration + "\n#ifdef RF2\n" + active + "\n#endif\n" +
                              "\n".join(definitions) + "\n")
