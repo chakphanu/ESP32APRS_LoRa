@@ -365,7 +365,7 @@ static void readyFrameAtDeadline()
 }
 
 // A radio that does not exist yet is set up by the poll, which then sends the
-// queued RF1 frame in the same pass. RF2 accepts no frame while disabled.
+// queued frame in the same pass. RF2 accepts a frame only once it is enabled.
 static void enableCreatesRadio()
 {
     configureLora(false);
@@ -373,11 +373,12 @@ static void enableCreatesRadio()
     init();
     sendFresh(1, shortPacket);
     enable(true);
+#ifdef RF2
+    sendFresh(2, secondPacket);
+#endif
     poll("create and send");
     assert(sentOn(1) && txCallbacks == 1);
 #ifdef RF2
-    sendFresh(2, secondPacket);
-    poll("RF2 sends");
     assert(sentOn(2));
     finishRf2();
 #endif
