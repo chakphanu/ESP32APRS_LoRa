@@ -514,6 +514,8 @@ int parsePacket(pbuf_t *pb)
 		return 0; // too short
 
 	case 'T':
+		if (body == body_end || *body != '#')
+			break;
 		pb->symbol[0] = '/';
 		pb->symbol[1] = '?';
 		pb->symbol[2] = 0;
@@ -546,7 +548,19 @@ int parsePacket(pbuf_t *pb)
 		break;
 	}
 
-	return parseEmbeddedPosition(pb, info_start, body_end);
+	if (const int parsed = parseEmbeddedPosition(pb, info_start, body_end))
+		return parsed;
+	if (packettype == 'T' && body_end - body > 18)
+	{
+		// Text without a data type may be read as a status (page 89). Other
+		// first letters have never been shown.
+		pb->symbol[0] = '/';
+		pb->symbol[1] = 'B';
+		pb->packettype |= T_STATUS;
+		parse_aprs_comment(pb, info_start, body_end - info_start, CommentMode::Text);
+		return 1;
+	}
+	return 0;
 }
 
 } // namespace fw::aprs
