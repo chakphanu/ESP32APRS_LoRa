@@ -32,8 +32,11 @@ def key(name, height):
     return path
 
 
+ids = {"N0CALL-10": "0000A1B2C3D4", "N0CALL-11": "0000A1B2C3D5"}
+
+
 def batch(name, path, sender, to, *commands):
-    lines = run("sign", "--key", path, "--from", sender, "--to", to, "--", *commands).splitlines()
+    lines = run("sign", "--key", path, "--from", sender, "--to", to, "--device", ids[to], "--", *commands).splitlines()
     out.append(f"static const Signed {name} = {{{text(sender)}, {text(to)}, {text('^'.join(commands))}, "
                f"{{{', '.join(map(text, lines))}}}}};")
 

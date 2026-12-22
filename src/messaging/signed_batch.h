@@ -17,6 +17,7 @@ constexpr size_t commandChars = partChars * commandParts;
 constexpr size_t signatureChars = lms::signatureSize(lms::maxHeight) / 4 * 5;
 constexpr size_t signatureParts = (signatureChars + partChars - 1) / partChars;
 constexpr size_t callSize = 10;
+constexpr size_t deviceIdSize = 13;
 constexpr char separator = '^'; // Between commands. No command may contain it.
 
 constexpr uint32_t askAfter = 90000;          // Silence before asking for missing parts, doubled each time.
@@ -61,12 +62,14 @@ struct Event
 class Receiver
 {
 public:
-    // device is the message callsign of this device.
+    // device is the identity from writeDeviceId(). A signature is valid for
+    // one device, also after a change of its callsign.
     Receiver(const Key &key, const char *device, IndexStore &store);
 
-    // Offer the text of a message to this device, without its number. False if
-    // it is not part of a batch that can still run, so it is ordinary chat.
-    bool receive(const char *sender, const char *text, uint32_t now);
+    // Offer the text of a message to station, the present callsign of this
+    // device, without its number. False if it is not part of a batch that can
+    // still run, so it is ordinary chat.
+    bool receive(const char *station, const char *sender, const char *text, uint32_t now);
 
     // Call after receive() and every few seconds. Checks at most one signature.
     Event poll(uint32_t now);
@@ -91,12 +94,12 @@ private:
         void missing(uint32_t signatureAll, char *out) const;
     };
 
-    Batch *batchFor(const char *sender, uint32_t index, uint32_t now);
+    Batch *batchFor(bool own, const char *sender, uint32_t index, uint32_t now);
     bool mostlyHere(const Batch &batch) const;
     bool verify(const Batch &batch, char *commands);
 
     Key key;
-    char device[callSize];
+    char device[deviceIdSize];
     IndexStore &store;
     unsigned height;
     size_t signatureLength; // Characters.
@@ -111,6 +114,10 @@ private:
 
 // The canonical form: upper case, no spaces around it, no "-0".
 bool readCall(const char *text, char out[callSize]);
+
+// The public identity of a device: its factory MAC address in 12 hex digits.
+// It is unique and no setting changes it.
+void writeDeviceId(uint64_t mac, char out[deviceIdSize]);
 
 // The 3 digits of an index, with a terminator.
 void writeIndex(uint32_t index, char out[4]);

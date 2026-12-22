@@ -6,7 +6,7 @@
 
 namespace fw::signed_at {
 namespace {
-constexpr char label[] = "ESP32APRS signed AT 1";
+constexpr char label[] = "ESP32APRS signed AT 2";
 constexpr char keyStart[] = "SAT1:";
 constexpr uint32_t bit(unsigned n) { return uint32_t{1} << n; }
 
@@ -106,6 +106,13 @@ bool readCall(const char *text, char out[callSize])
     return true;
 }
 
+void writeDeviceId(uint64_t mac, char out[deviceIdSize])
+{
+    for (int shift = 44; shift >= 0; shift -= 4)
+        *out++ = "0123456789ABCDEF"[mac >> shift & 15];
+    *out = 0;
+}
+
 void writeIndex(uint32_t index, char out[4])
 {
     static constexpr char digits[] = "0123456789ABCDEFGHIJKLMNOPQRSTUV";
@@ -177,18 +184,19 @@ void Receiver::Batch::missing(uint32_t signatureAll, char *out) const
     *out = 0;
 }
 
-Receiver::Receiver(const Key &trusted, const char *mycall, IndexStore &indexStore)
+Receiver::Receiver(const Key &trusted, const char *deviceId, IndexStore &indexStore)
     : key(trusted), store(indexStore), height(lms::height(trusted.lms)),
       signatureLength(height ? lms::signatureSize(height) / 4 * 5 : 0),
       signatureAll(bit((signatureLength + partChars - 1) / partChars) - 1)
 {
-    if (!readCall(mycall, device))
-        height = 0; // Accept nothing without a callsign to check against.
+    snprintf(device, sizeof(device), "%s", deviceId);
+    if (strlen(device) != deviceIdSize - 1)
+        height = 0; // Accept nothing without an identity to check against.
 }
 
-Receiver::Batch *Receiver::batchFor(const char *sender, uint32_t index, uint32_t now)
+Receiver::Batch *Receiver::batchFor(bool own, const char *sender, uint32_t index, uint32_t now)
 {
-    Batch &batch = batches[sameStation(sender, device) ? 0 : 1];
+    Batch &batch = batches[own ? 0 : 1];
     const bool sameSender = batch.used && !strcmp(batch.sender, sender);
     if (sameSender && batch.index == index)
         return &batch;
@@ -213,11 +221,11 @@ bool Receiver::mostlyHere(const Batch &batch) const
     return 2 * __builtin_popcount(batch.signatureMask) >= __builtin_popcount(signatureAll);
 }
 
-bool Receiver::receive(const char *from, const char *text, uint32_t now)
+bool Receiver::receive(const char *station, const char *from, const char *text, uint32_t now)
 {
     Part part;
-    char sender[callSize];
-    if (!height || !readPart(text, part) || part.index < key.next || part.index >> height || !readCall(from, sender))
+    char sender[callSize], mycall[callSize];
+    if (!height || !readCall(station, mycall) || !readPart(text, part) || part.index < key.next || part.index >> height || !readCall(from, sender))
         return false;
     if (part.signature)
     {
@@ -229,7 +237,7 @@ bool Receiver::receive(const char *from, const char *text, uint32_t now)
             return false;
     }
 
-    Batch *const batch = batchFor(sender, part.index, now);
+    Batch *const batch = batchFor(sameStation(sender, mycall), sender, part.index, now);
     if (!batch)
         return true;
     const uint32_t mine = bit(part.number);
@@ -276,7 +284,7 @@ bool Receiver::receive(const char *from, const char *text, uint32_t now)
 bool Receiver::verify(const Batch &batch, char *commands)
 {
     // What was signed: label, device, sender, index and commands, one per line.
-    char message[sizeof(label) + 2 * callSize + 12 + commandChars];
+    char message[sizeof(label) + deviceIdSize + callSize + 12 + commandChars];
     const size_t head = snprintf(message, sizeof(message), "%s\n%s\n%s\n%u\n", label, device, batch.sender,
                                  static_cast<unsigned>(batch.index));
     const size_t size = (batch.commandCount - 1) * partChars + batch.length[batch.commandCount - 1];

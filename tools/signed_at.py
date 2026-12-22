@@ -7,7 +7,7 @@ SP 800-208). It stays safe against a quantum computer and needs only Python 3.
     signed_at.py keygen --key my.key
     signed_at.py export --key my.key > device-key.txt     (upload this file)
     signed_at.py sign --key my.key --from N0CALL --to N0CALL-10 \\
-        "AT+IGATE_EN=1" "AT+SAVECONFIG"
+        --device A1B2C3D4E5F6 "AT+DIGI_EN=1" "AT+SAVECONFIG"
     signed_at.py resend --key my.key 004 BDz              (parts the device misses)
     signed_at.py status --key my.key
 
@@ -37,7 +37,7 @@ OTS_TYPE = 8  # LMOTS_SHA256_N24_W8
 LMS_TYPES = {5: 0x0A, 10: 0x0B}  # Tree height: LMS_SHA256_M24_H5 and _H10
 
 # These must match src/messaging/signed_batch.h and signed_commands.cpp. A test compares them.
-LABEL = "ESP32APRS signed AT 1"
+LABEL = "ESP32APRS signed AT 2"
 PART_CHARS = 62
 COMMAND_PARTS = 4
 SEPARATOR = "^"
@@ -175,6 +175,13 @@ def rule_of(command):
     return "trial" if name and name[1] in TRIAL_SETTINGS else "refused"
 
 
+def device_id(text):
+    value = text.strip().upper()
+    if not re.fullmatch(r"[0-9A-F]{12}", value):
+        raise argparse.ArgumentTypeError(f"'{text}' is not a device ID: use the 12 characters that its web page shows")
+    return value
+
+
 def join_commands(commands):
     cleaned = [c.strip() for c in commands]
     for command in cleaned:
@@ -196,8 +203,8 @@ def join_commands(commands):
     return text
 
 
-def signed_text(to, sender, q, commands):
-    return "\n".join((LABEL, to, sender, str(q), commands)).encode("ascii")
+def signed_text(device, sender, q, commands):
+    return "\n".join((LABEL, device, sender, str(q), commands)).encode("ascii")
 
 
 def encode(data):
@@ -382,7 +389,7 @@ def keygen(args):
     data = {
         "warning": "Private key. It signs only on the computer that made it. Do not copy it to sign on two.",
         "height": args.height, "id": key_id.hex(), "seed": seed.hex(), "next": 0,
-        "leaves": base64.b64encode(b"".join(leaves)).decode(), "batches": {}}
+        "leaves": base64.b64encode(b"".join(leaves)).decode(), "batches": {}, "devices": {}}
     path.parent.mkdir(parents=True, exist_ok=True)
     os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
     key = KeyFile(path, data)
@@ -400,8 +407,13 @@ def sign(args):
     args.to, args.source = callsign(args.to), callsign(args.source)
     commands = join_commands(args.commands)
     with open_key(args.key) as key:
+        # The callsign only addresses the messages. The ID is what is signed.
+        device = args.device or key.data["devices"].get(args.to)
+        if not device:
+            raise Stop(f"Give the ID of {args.to} once with --device. The web page of the device shows it")
+        key.data["devices"][args.to] = device
         q = key.take_index()  # On disk before the signature exists.
-        message = signed_text(args.to, args.source, q, commands)
+        message = signed_text(device, args.source, q, commands)
         short = sign_message(key.key_id, key.seed, key.nodes, q, secrets.token_bytes(N), message)
         if not verify_message(key.public(), q, short, message):
             raise Stop(f"The new signature is wrong, so it is not shown. Is {key.path} damaged?")
@@ -412,7 +424,7 @@ def sign(args):
         while len(batches) > 8:
             del batches[next(iter(batches))]
         key.save()
-        print(f"Batch {index_text(q)} from {args.source} to {args.to}: {len(parts)} messages. {left(key)}",
+        print(f"Batch {index_text(q)} from {args.source} to {args.to} (device {device}): {len(parts)} messages. {left(key)}",
               file=sys.stderr)
         show(parts, parts, args)
 
@@ -495,6 +507,8 @@ def main(argv=None):
     entry = action(sign, "sign commands and print the messages")
     entry.add_argument("--from", dest="source", required=True, help="callsign that will send the messages")
     entry.add_argument("--to", required=True, help="message callsign of the device")
+    entry.add_argument("--device", type=device_id, metavar="ID",
+                       help="12 characters that identify the device. Needed once for each callsign")
     entry.add_argument("commands", nargs="+", metavar="COMMAND")
     entry.add_argument("--tnc2", action="store_true", help="print whole packets, not only the message text")
     entry = action(resend, "print messages of a batch again, without a new signature")

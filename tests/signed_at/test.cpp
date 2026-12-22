@@ -38,7 +38,7 @@ struct Flash final : IndexStore
 // A device that keeps its flash over a restart.
 struct Device
 {
-    explicit Device(const char *line, const char *call = "N0CALL-10") : name(call)
+    explicit Device(const char *line, const char *device = "0000A1B2C3D4") : id(device)
     {
         assert(readKey(line, key));
         flash.next = key.next;
@@ -47,9 +47,9 @@ struct Device
     void restart()
     {
         key.next = flash.next;
-        receiver = std::make_unique<Receiver>(key, name.c_str(), flash);
+        receiver = std::make_unique<Receiver>(key, id.c_str(), flash);
     }
-    bool offer(const std::string &sender, const std::string &text) { return receiver->receive(sender.c_str(), text.c_str(), now); }
+    bool offer(const std::string &sender, const std::string &text) { return receiver->receive(call.c_str(), sender.c_str(), text.c_str(), now); }
     Event send(const std::string &sender, const std::vector<std::string> &parts)
     {
         Event result;
@@ -80,7 +80,7 @@ struct Device
 
     Key key;
     Flash flash;
-    std::string name;
+    std::string id, call = "N0CALL-10";
     std::unique_ptr<Receiver> receiver;
     uint32_t now = UINT32_MAX - 60000; // The clock wraps around during the tests.
 };
@@ -148,7 +148,8 @@ static void testGoodBatches()
         twice.insert(twice.end(), batch->parts.begin(), batch->parts.end());
         for (const auto &parts : {batch->parts, back, twice})
         {
-            Device device(line, "n0call-10 ");
+            Device device(line);
+            device.call = "n0call-10 ";
             const Event event = device.send(batch->sender, parts);
             assert(event.kind == Kind::Run && batch->commands == event.text && batch->sender == event.sender);
             assert(device.flash.saves == 1 && device.flash.next == event.index + 1 && device.receiver->next() == event.index + 1);
@@ -180,9 +181,15 @@ static void testChangedFields()
     assert(refused > 1000);
 
     // Another device with the same key, another sender, another index.
-    Device wrong(smallKey, "N0CALL-11");
+    Device wrong(smallKey, "0000A1B2C3D5");
     assert(wrong.send(one).kind == Kind::WrongSignature && !wrong.flash.saves);
     assert(wrong.send(elsewhere).kind == Kind::Run);
+    // The identity counts, not the callsign: taking the callsign of the other device opens nothing.
+    Device renamed(smallKey);
+    renamed.call = "N0CALL-11";
+    assert(renamed.send(elsewhere).kind == Kind::WrongSignature);
+    renamed.now += verifyGap;
+    assert(renamed.send(one).kind == Kind::Run);
     Device right(smallKey);
     assert(right.send(elsewhere).kind == Kind::WrongSignature);
     assert(right.send("N0CALL-8", one.parts).kind == Kind::WrongSignature);
@@ -285,9 +292,15 @@ static void testOversizeAndChat()
     auto parts = one.parts;
     parts[1].replace(5, 62, 62, 'u');
     assert(small.send(one.sender, parts).kind == Kind::WrongSignature);
-    // Nothing is accepted without a callsign of its own.
-    Device nameless(smallKey, "");
+    // Nothing is accepted without an identity and a callsign of its own.
+    for (const char *shortId : {"", "0000A1B2C3D"})
+        assert(!Device(smallKey, shortId).offer(one.sender, one.parts[0]));
+    Device nameless(smallKey);
+    nameless.call = "";
     assert(!nameless.offer(one.sender, one.parts[0]));
+    char id[deviceIdSize];
+    writeDeviceId(0x0a01b2c3d4e5, id);
+    assert(!strcmp(id, "0A01B2C3D4E5"));
 }
 
 static void testFlood()

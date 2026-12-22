@@ -30,12 +30,17 @@ with tempfile.TemporaryDirectory() as folder:
     os.environ["XDG_STATE_HOME"] = folder + "/state"
     key = Path(folder) / "my.key"
     sign = ["sign", "--key", key, "--from", "n0call", "--to", "N0CALL-10"]
+    device = ["--device", "a1b2c3d4e5f6"]
     os.umask(0)  # The mode must not depend on it.
     assert run("keygen", "--key", key, "--height", 5)[0] == 0
     assert key.stat().st_mode & 0o777 == 0o600
     stopped("never overwritten", "keygen", "--key", key)
     backup = Path(folder) / "backup"
     shutil.copy2(key, backup)
+
+    # The device must be known by its ID. The script remembers it for the callsign.
+    stopped("--device", *sign, "AT")
+    assert json.loads(key.read_text())["next"] == 0
 
     # The new index is on disk before the signature is made.
     order = []
@@ -51,7 +56,7 @@ with tempfile.TemporaryDirectory() as folder:
         real_write(path, text)
 
     with mock.patch.object(tool, "sign_message", spy_sign), mock.patch.object(tool, "write_durably", spy_write):
-        code, first, note = run(*sign, "AT")
+        code, first, note = run(*sign, *device, "AT")
     assert code == 0 and order == ["write", "write", "sign", "write"] and "31 of 32" in note
     assert key.stat().st_mode & 0o777 == 0o600 and len(first.splitlines()) == 17
     assert first.startswith("#0000AT\n")
@@ -75,12 +80,12 @@ with tempfile.TemporaryDirectory() as folder:
     used = int(second[1:4], 32) + 1
     current = key.read_bytes()
     shutil.copy2(backup, key)
-    stopped("backup", *sign, "AT")
+    stopped("backup", *sign, *device, "AT")
     assert "WARNING" in run("status", "--key", key)[1]
     assert f":{used}:" in run("export", "--key", key)[1]  # A device must not accept the old ones either.
     stopped("only go up", "skip", "--key", key, used - 1)
     assert run("skip", "--key", key, used)[0] == 0
-    assert run(*sign, "AT")[1].startswith("#" + tool.index_text(used))
+    assert run(*sign, *device, "AT")[1].startswith("#" + tool.index_text(used))
     key.write_bytes(current)
     key.chmod(0o600)
     assert run("skip", "--key", key, used + 1)[0] == 0
