@@ -73,6 +73,8 @@ N0CALL-7>S32U6T:`(_fn"Oj/"4T}
 N0CALL-7>S32U6T:`(_fn"Oj/>"4T}
 N0CALL-7>S32U6T:`(_fn"Oj/]"4T}
 N0CALL-7>S32U6T:`(_fn"Oj/Hello
+N0CALL-7>S32U6T:`(_fn"Oj/123/045 text
+N0CALL-7>S32U6T:`(_f\x1c\x1c\x1cj/123/045 text
 N0CALL-7>S32U6T:`(_fn"Oj/]Hello
 N0CALL-7>S32U6T:`(_fn"Oj/! },text
 N0CALL-7>S32U6T:`(_fn"Oj/>IO91SX/G Hello world

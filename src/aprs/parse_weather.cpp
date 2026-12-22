@@ -460,7 +460,7 @@ int parse_aprs_wx(pbuf_t *pb, char const *input, unsigned int const input_len, b
 	// Decode the original comment suffix before joining it to any preserved
 	// fields. Only compressed weather also carries position extensions here.
 	const unsigned int suffix_len = compressedPosition
-		? parse_aprs_comment(pb, rest + read, rest_len - read, CommentMode::CompressedWeather)
+		? parse_aprs_comment(pb, rest + read, rest_len - read, CommentMode::NoExtension)
 		: parse_aprs_comment_telemetry(pb, rest + read, rest_len - read);
 	if (written != read && suffix_len)
 		memmove(rest + written, rest + read, suffix_len);

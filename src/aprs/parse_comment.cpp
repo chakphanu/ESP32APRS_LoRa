@@ -46,7 +46,7 @@ int parse_aprs_comment(pbuf_t *pb, char const *input, unsigned int const input_l
 	}
 
 	// Course and speed are extensions only at the start of the comment.
-	if (mode == CommentMode::Position && rest_len >= 7 && rest[3] == '/')
+	if (mode == CommentMode::Extension && rest_len >= 7 && rest[3] == '/')
 	{
 		const int course = decimalField(rest, 3);
 		const int speed = decimalField(rest + 4, 3);

@@ -399,7 +399,7 @@ int parsePacket(pbuf_t *pb)
 			// Is it OK to declare it as position packet ?
 			rc = parse_aprs_nmea(pb, body, body_end);
 			parse_aprs_comment(pb, body + 10, (unsigned int)(body_end - body - 10),
-							   (pb->packettype & T_POSITION) ? CommentMode::Position : CommentMode::Text);
+							   (pb->packettype & T_POSITION) ? CommentMode::NoExtension : CommentMode::Text);
 			return rc;
 		}
 		return 0;

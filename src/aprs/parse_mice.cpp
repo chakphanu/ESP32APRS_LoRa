@@ -272,7 +272,7 @@ void parseMiceStatus(pbuf_t *pb, const char *text, const char *end)
 		}
 	}
 	if (text < end)
-		parse_aprs_comment(pb, text, end - text);
+		parse_aprs_comment(pb, text, end - text, CommentMode::NoExtension);
 }
 
 } // namespace fw::aprs

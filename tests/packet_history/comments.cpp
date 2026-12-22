@@ -191,8 +191,8 @@ void compressed(pbuf_t &frame, bool wrapped)
     const double speed = frame.speed;
     assert(frame.course == 88 && speed > 0 && (frame.flags & F_CSRSPD));
     load(frame, line(wrapped, "!/5L!!<*e7>7P[123/456Home"));
-    check(frame.course == 88 && frame.speed == speed && commentMatches(frame, "Home"),
-          "Compressed movement precedence");
+    check(frame.course == 88 && frame.speed == speed && commentMatches(frame, "123/456Home"),
+          "Compressed movement and text");
     load(frame, line(wrapped, "!/5L!!<*e7>!!1/A=001234"));
     check((frame.flags & F_ALT) && fabs(frame.altitude - 376.1232) < 0.001 &&
           commentMatches(frame, ""), "Compressed altitude compatibility");

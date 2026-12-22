@@ -175,7 +175,7 @@ int parse_aprs_compressed(pbuf_t *pb, const char *body, const char *body_end)
 		return pbuf_fill_pos(pb, lat, lng, sym_table, sym_code);
 	}
 	if (cmnLen > 0)
-		parse_aprs_comment(pb, body + 13, cmnLen);
+		parse_aprs_comment(pb, body + 13, cmnLen, CommentMode::NoExtension);
 	return pbuf_fill_pos(pb, lat, lng, sym_table, sym_code);
 }
 
@@ -283,7 +283,7 @@ int parse_aprs_uncompressed(pbuf_t *pb, const char *body, const char *body_end)
 			parse_aprs_wx(pb, rest, rest_len);
 			return pbuf_fill_pos(pb, lat, lng, sym_table, sym_code);
 		}
-		parse_aprs_comment(pb, body + 19, (unsigned int)(body_end - body - 19));
+		parse_aprs_comment(pb, body + 19, (unsigned int)(body_end - body - 19), CommentMode::Extension);
 	}
 	else if (waveSymbol)
 	{
@@ -292,7 +292,7 @@ int parse_aprs_uncompressed(pbuf_t *pb, const char *body, const char *body_end)
 	}
 	else
 	{
-		parse_aprs_comment(pb, body + 19, (unsigned int)(body_end - body - 19));
+		parse_aprs_comment(pb, body + 19, (unsigned int)(body_end - body - 19), CommentMode::Extension);
 	}
 
 	return pbuf_fill_pos(pb, lat, lng, sym_table, sym_code);

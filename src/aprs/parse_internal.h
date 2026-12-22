@@ -82,9 +82,11 @@ unsigned int base91BlockLength(const char *text, unsigned int len);
 void decodeCommentTelemetry(pbuf_t *pb, const char *block, unsigned int block_len);
 
 // parse_comment.cpp
-enum class CommentMode { Position, CompressedWeather, Text };
+// Only an uncompressed position has a data extension after it. The others carry
+// their course and speed or wind themselves (APRS101 pages 27, 36 and 49).
+enum class CommentMode { Extension, NoExtension, Text };
 int parse_aprs_comment(pbuf_t *pb, const char *input, unsigned int input_len,
-					   CommentMode mode = CommentMode::Position);
+					   CommentMode mode);
 char *parse_remove_part(const char *input, unsigned int input_len, unsigned int part_so,
 						unsigned int part_eo, unsigned int *result_len);
 int decimalField(const char *text, unsigned int len);
