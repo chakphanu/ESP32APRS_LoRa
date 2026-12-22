@@ -1249,6 +1249,107 @@ static bool receiveFrame(const RxSlot &slot)
     return received;
 }
 
+// Copies the queued RF1 frame from the software FIFO into the workspace,
+// after the G3RUH sync flags when needed. Bytes beyond the workspace stay
+// queued, as before.
+static size_t loadTxFrame(uint8_t mode)
+{
+    uint8_t *frame = pollWork.frame;
+    size_t length = 0;
+    if (mode == RF_MODE_G3RUH)
+        while (length < G3RUH_TX_FLAGS)
+            frame[length++] = 0x7E;
+    while (length < sizeof(pollWork.frame))
+    {
+        const int c = tx_getchar();
+        if (c == -1)
+            break;
+        frame[length++] = (uint8_t)c;
+    }
+    return length;
+}
+
+// Lends a long SX127x frame to the FIFO worker for the duration of one
+// blocking transmit and takes it back before the workspace is reused.
+class TxFifoLoan
+{
+public:
+    TxFifoLoan(uint8_t *frame, size_t length)
+    {
+        if (RadioSlot::isSX127x(config.rf_type) && fifoTaskHandle && length > RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK)
+        {
+            publishTxFifo(frame, length);
+            radioHal->setFifoFullAction(fifoAdd);
+            delay(10);
+        }
+    }
+    ~TxFifoLoan()
+    {
+        if (fifoTaskHandle)
+            publishTxFifo(nullptr, 0);
+    }
+    TxFifoLoan(const TxFifoLoan &) = delete;
+    TxFifoLoan &operator=(const TxFifoLoan &) = delete;
+};
+
+// Sends a fixed-length FSK frame and keeps the channel for the frame tail.
+static bool transmitFixed(size_t length, uint8_t *syncWord, uint8_t syncLength)
+{
+    TxFifoLoan loan(pollWork.frame, length);
+    radioHal->setSyncWord(syncWord, syncLength);
+    const bool sent = radioHal->transmit(pollWork.frame, length) == RADIOLIB_ERR_NONE;
+    delay(100);
+    return sent;
+}
+
+// Returns the RF1 FSK receiver to its variable or FIFO length setup.
+static void restoreFskRx()
+{
+    if (RadioSlot::isSX127x(config.rf_type))
+    {
+        if (config.rf_dio1_gpio > -1)
+        { // Use DIO1 for fifo interrupt
+            radioHal->setFifoFullAction(fifoGet);
+            radioHal->fixedPacketLengthMode(0);
+        }
+        else
+        {
+            radioHal->fixedPacketLengthMode(RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK);
+            radioHal->setDio0Action(setFlag);
+        }
+    }
+    else if (RadioSlot::isSX126x(config.rf_type))
+    {
+        radioHal->fixedPacketLengthMode(RADIOLIB_SX126X_MAX_PACKET_LENGTH);
+        radioHal->setDio0Action(setFlag);
+    }
+}
+
+static bool transmitG3ruh(size_t length)
+{
+    fw::radio::encodeG3ruh(pollWork.frame, length); // Send LSB first
+    radioHal->setCRC(0);
+    radioHal->fixedPacketLengthMode(length);
+    // The 0x7E flags after NRZI, scrambling and bit reversal.
+    uint8_t syncWordTX[] = {0xf5, 0xd4, 0xd9, 0x59, 0x7, 0xc2, 0x1, 0x3f};
+    const bool sent = transmitFixed(length, syncWordTX, 8);
+    syncWordTX[0] = 0xd9;
+    radioHal->setSyncWord(syncWordTX, 1);
+    restoreFskRx();
+    return sent;
+}
+
+static bool transmitGfsk(size_t length)
+{
+    fw::radio::encodeGfsk(pollWork.frame, length); // Send LSB first
+    radioHal->fixedPacketLengthMode(length);
+    radioHal->setCRC(1);
+    uint8_t syncWordTX[] = {0x84, 0xB5, 0x12, 0xAD};
+    const bool sent = transmitFixed(length, syncWordTX, 4);
+    restoreFskRx();
+    return sent;
+}
+
 bool APRS_poll(void)
 {
     RadioLock lock(radioMutex);
@@ -1305,159 +1406,15 @@ bool APRS_poll(void)
                     //     radioHal->setCurrentLimit(140);
                     // }
 
-                    bool txSuccess = false;
-                    int byteArrLen = 300;
-                    uint8_t *byteArr = (uint8_t *)calloc(byteArrLen, sizeof(uint8_t));
-                    if (byteArr)
-                    {
-                        // Serial.print("TX HEX: ");
-                        int i;
-                        memset(byteArr, 0, byteArrLen);
-                        for (i = 0; i < byteArrLen; i++)
-                        {
-                            if (config.rf_mode == RF_MODE_G3RUH)
-                            {
-                                if (i < G3RUH_TX_FLAGS)
-                                {
-                                    byteArr[i] = 0x7E;
-                                    continue;
-                                }
-                            }
-
-                            int c = tx_getchar();
-                            if (c == -1)
-                            {
-                                break;
-                            }
-                            else
-                            {
-                                byteArr[i] = (uint8_t)c;
-                            }
-
-                            // Serial.printf("%0X ",byteArr[i]);
-                        }
-
-                        if (config.rf_mode == RF_MODE_G3RUH)
-                        {
-                            if (i > byteArrLen)
-                                i = byteArrLen;
-                            int sizeBuff = i;
-                            uint8_t *rawBuff = (uint8_t *)calloc(sizeBuff, sizeof(uint8_t));
-                            if (rawBuff)
-                            {
-
-                                memset(rawBuff, 0, sizeBuff);
-                                NRZIEncode(byteArr, rawBuff, i);
-                                memset(byteArr, 0, byteArrLen);
-                                lfsr_scramble(rawBuff, byteArr, i);
-                                free(rawBuff);
-
-                                uint8_t *txData = (uint8_t *)calloc(i, sizeof(uint8_t));
-                                if (txData)
-                                {
-                                    memset(txData, 0, i);
-                                    flipBit(byteArr, txData, i); // Flip bit send LSB->MSB
-                                    radioHal->setCRC(0);
-                                    radioHal->fixedPacketLengthMode(i);
-                                    if (config.rf_type == RF_SX1272 || config.rf_type == RF_SX1273 || config.rf_type == RF_SX1276 || config.rf_type == RF_SX1278 || config.rf_type == RF_SX1279)
-                                    {
-                                        if (fifoTaskHandle && i > RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK)
-                                        {
-                                            publishTxFifo(txData, i);
-                                            radioHal->setFifoFullAction(fifoAdd);
-                                            // radioHal->setFifoEmptyAction(fifoAdd);
-                                            delay(10);
-                                        }
-                                    }
-                                    // printHex(txBuff, i);
-                                    //  Send 7E flag after nrzi->scramble->flipLSB 0xc2,0x80,0x20,0x0,0x52,0xd6,0xdf,0xd5
-                                    // uint8_t syncWord[] = {0xab, 0xfb, 0x6b, 0x4a, 0x0, 0x4, 0x1, 0x43};
-                                    // uint8_t syncWordTX[] = {0x1, 0xe, 0x91, 0x6f, 0x5f, 0x43, 0x5a, 0x95};
-                                    uint8_t syncWordTX[] = {0xf5, 0xd4, 0xd9, 0x59, 0x7, 0xc2, 0x1, 0x3f};
-                                    radioHal->setSyncWord(syncWordTX, 8);
-                                    txSuccess = radioHal->transmit(txData, i) == RADIOLIB_ERR_NONE;
-                                    delay(100);
-                                    if (fifoTaskHandle)
-                                        publishTxFifo(nullptr, 0);
-                                    free(txData);
-
-                                    syncWordTX[0] = 0xd9;
-                                    radioHal->setSyncWord(syncWordTX, 1);
-                                    if (config.rf_type == RF_SX1272 || config.rf_type == RF_SX1273 || config.rf_type == RF_SX1276 || config.rf_type == RF_SX1278 || config.rf_type == RF_SX1279)
-                                    {
-                                        if (config.rf_dio1_gpio > -1)
-                                        { // Use DIO1 for fifo interrupt
-                                            radioHal->setFifoFullAction(fifoGet);
-                                            radioHal->fixedPacketLengthMode(0);
-                                        }
-                                        else
-                                        {
-                                            radioHal->fixedPacketLengthMode(RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK);
-                                            radioHal->setDio0Action(setFlag);
-                                        }
-                                    }
-                                    else if (config.rf_type == RF_SX1261 || config.rf_type == RF_SX1262 || config.rf_type == RF_SX1268 || config.rf_type == RF_SX126x)
-                                    {
-                                        radioHal->fixedPacketLengthMode(RADIOLIB_SX126X_MAX_PACKET_LENGTH);
-                                        radioHal->setDio0Action(setFlag);
-                                    }
-                                    // log_d("FiFo Timer = %i,%i,%i",fifoTimer[1]-fifoTimer[0],fifoTimer[2]-fifoTimer[1],fifoTimer[3]-fifoTimer[2]);
-                                }
-                            }
-                        }
-                        else if (config.rf_mode == RF_MODE_GFSK)
-                        {
-                            uint8_t *txData = (uint8_t *)calloc(i, sizeof(uint8_t));
-                            if (txData)
-                            {
-                                memset(txData, 0, i);
-                                flipBit(byteArr, txData, i); // Flip bit send LSB->MSB
-                                radioHal->fixedPacketLengthMode(i);
-                                radioHal->setCRC(1);
-                                if (config.rf_type == RF_SX1272 || config.rf_type == RF_SX1273 || config.rf_type == RF_SX1276 || config.rf_type == RF_SX1278 || config.rf_type == RF_SX1279)
-                                {
-                                    if (fifoTaskHandle && i > RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK)
-                                    {
-                                        publishTxFifo(txData, i);
-                                        radioHal->setFifoFullAction(fifoAdd);
-                                        delay(10);
-                                    }
-                                }
-                                uint8_t syncWordTX[] = {0x84, 0xB5, 0x12, 0xAD};
-                                radioHal->setSyncWord(syncWordTX, 4);
-                                txSuccess = radioHal->transmit(txData, i) == RADIOLIB_ERR_NONE;
-                                delay(100);
-                                if (fifoTaskHandle)
-                                    publishTxFifo(nullptr, 0);
-                                free(txData);
-
-                                if (config.rf_type == RF_SX1272 || config.rf_type == RF_SX1273 || config.rf_type == RF_SX1276 || config.rf_type == RF_SX1278 || config.rf_type == RF_SX1279)
-                                {
-                                    if (config.rf_dio1_gpio > -1)
-                                    { // Use DIO1 for fifo interrupt
-                                        radioHal->setFifoFullAction(fifoGet);
-                                        radioHal->fixedPacketLengthMode(0);
-                                    }
-                                    else
-                                    {
-                                        radioHal->fixedPacketLengthMode(RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK);
-                                        radioHal->setDio0Action(setFlag);
-                                    }
-                                }
-                                else if (config.rf_type == RF_SX1261 || config.rf_type == RF_SX1262 || config.rf_type == RF_SX1268 || config.rf_type == RF_SX126x)
-                                {
-                                    radioHal->fixedPacketLengthMode(RADIOLIB_SX126X_MAX_PACKET_LENGTH);
-                                    radioHal->setDio0Action(setFlag);
-                                }
-                            }
-                        }
-                        else
-                        {                        
-                            txSuccess = i > 0 && radioHal->transmit(byteArr, i) == RADIOLIB_ERR_NONE;
-                        }
-                        free(byteArr);
-                        ret = true;
-                    }
+                    const size_t length = loadTxFrame(config.rf_mode);
+                    bool txSuccess;
+                    if (config.rf_mode == RF_MODE_G3RUH)
+                        txSuccess = transmitG3ruh(length);
+                    else if (config.rf_mode == RF_MODE_GFSK)
+                        txSuccess = transmitGfsk(length);
+                    else
+                        txSuccess = length > 0 && radioHal->transmit(pollWork.frame, length) == RADIOLIB_ERR_NONE;
+                    ret = true;
                     LED_Status(0, 0, 0);
                     aprs_tx_callback(txSuccess);
                     ax25_stateTx = false;

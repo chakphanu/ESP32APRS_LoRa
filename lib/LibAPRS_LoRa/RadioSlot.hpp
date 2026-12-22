@@ -15,12 +15,17 @@ class RadioSlot {
     int8_t interruptPin = 0;
     int8_t txDonePin = 0;
 
+public:
     static bool isSX127x(uint8_t type)
     {
         return type >= RF_SX1272 && type <= RF_SX1279;
     }
 
-public:
+    static bool isSX126x(uint8_t type)
+    {
+        return type == RF_SX1261 || type == RF_SX1262 || type == RF_SX1268 || type == RF_SX126x;
+    }
+
     static bool usesFixedFsk(uint8_t type, uint8_t mode)
     {
         return isSX127x(type) && (mode == RF_MODE_G3RUH || mode == RF_MODE_GFSK);
