@@ -2,14 +2,22 @@
 
 #if FW_HAS_DISPLAY
 #include <Arduino.h>
-#include "app/statistics.h"
 #include "board/pmu_bus.h"
 #include "board/profile.h"
-#include <TimeLib.h>
 #include <LITTLEFS.h>
+#include <esp_timer.h>
 #include "../driver.h"
 #include "../fonts.h"
 #include "../ui.h"
+
+// Since the start, so it needs no clock that is right.
+static String upTime()
+{
+    const uint32_t seconds = esp_timer_get_time() / 1000000;
+    char text[24];
+    snprintf(text, sizeof(text), "%uD %u:%u:%u", unsigned(seconds / 86400), unsigned(seconds / 3600 % 24), unsigned(seconds / 60 % 60), unsigned(seconds % 60));
+    return text;
+}
 
 bool systemDisp()
 {
@@ -19,7 +27,6 @@ bool systemDisp()
     // char list[4];
     int x;
     String str;
-    time_t upTime = now() - systemUptime;
     // String times;
     // pkgListType *ptr[100];
 #ifdef OLED
@@ -32,7 +39,7 @@ bool systemDisp()
     display.setTextColor(WHITE);
     display.setCursor(0, 12);
     display.print("UP:");
-    str = String(day(upTime) - 1, DEC) + "D " + String(hour(upTime), DEC) + ":" + String(minute(upTime), DEC) + ":" + String(second(upTime), DEC);
+    str = upTime();
     x = str.length() * 6;
     display.setCursor(71 - x, 12);
     display.print(str);
@@ -84,7 +91,7 @@ bool systemDisp()
 
     display.setCursor(3, 18);
     display.print("UPTIME:");
-    str = String(day(upTime) - 1, DEC) + "D " + String(hour(upTime), DEC) + ":" + String(minute(upTime), DEC) + ":" + String(second(upTime), DEC);
+    str = upTime();
     x = str.length() * 6;
     display.setCursor(126 - x, 18);
     display.print(str);
@@ -147,7 +154,7 @@ bool systemDisp()
 
     display.setCursor(3, 18);
     display.print("UPTIME:");
-    str = String(day(upTime) - 1, DEC) + "D " + String(hour(upTime), DEC) + ":" + String(minute(upTime), DEC) + ":" + String(second(upTime), DEC);
+    str = upTime();
     x = str.length() * 6;
     display.setCursor(158 - x, 18);
     display.print(str);

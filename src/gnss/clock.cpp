@@ -13,7 +13,7 @@ bool fw::gnss::syncClock(const tmElements_t &utc)
     const time_t receiver = makeTime(fields);
     if (receiver <= 1700000000) // It does not know the date yet.
         return false;
-    setTime(receiver); // The display counts the uptime with this clock.
+    setTime(receiver);
     if (std::llabs(static_cast<long long>(receiver) - time(nullptr)) <= 2)
         return false;
     const timeval now{receiver, 0};

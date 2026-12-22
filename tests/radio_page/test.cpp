@@ -12,7 +12,6 @@ bool leased = false, beginSuccess = true, framebuffer = true;
 int marks, beginCalls, flushCalls, commandCalls, drawCalls, unauthorized;
 std::vector<std::string> printed;
 Configuration config;
-time_t systemUptime = 0;
 const GFXfont FreeSansBold9pt7b{};
 #ifdef OLED
 Adafruit_SSD1306 display;

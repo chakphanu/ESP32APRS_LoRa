@@ -55,9 +55,6 @@ void restoreRtcClock()
     {
         if (pcf85063LoadSystemTime())
         {
-            // now() is valid from boot, so start the uptime reference here
-            if (systemUptime == 0)
-                systemUptime = time(NULL);
             struct tm tmstruct;
             getLocalTime(&tmstruct, 100);
             log_d("PCF85063 RTC time loaded: %04d-%02d-%02d %02d:%02d:%02d UTC",

@@ -11,7 +11,6 @@ bool leased = false, beginSuccess = true, framebuffer = false;
 int marks, beginCalls, flushCalls, commandCalls, drawCalls, unauthorized;
 std::vector<std::string> printed;
 MockEsp ESP;
-time_t systemUptime = 0;
 Configuration config;
 const GFXfont FreeSansBold9pt7b{}, FreeSerifItalic9pt7b{}, Seven_Segment24pt7b{};
 const uint8_t LOGO[] = {0};

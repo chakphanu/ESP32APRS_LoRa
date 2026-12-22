@@ -2,7 +2,6 @@
 
 #if FW_HAS_DISPLAY
 #include "main.h"
-#include <TimeLib.h>
 #include "commands/setting_commands.h"
 #include "radio/setup.h"
 #include "../driver.h"
@@ -37,7 +36,6 @@ bool radioDisp()
     // char list[4];
     int x;
     String str;
-    time_t upTime = now() - systemUptime;
     // String times;
     // pkgListType *ptr[100];
 #ifdef OLED

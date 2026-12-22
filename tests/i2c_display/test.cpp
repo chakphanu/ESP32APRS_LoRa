@@ -23,7 +23,6 @@ int beginCalls = 0, flushCalls = 0, commandCalls = 0, drawCalls = 0, unauthorize
 int acquisitions = 0;
 MockEsp ESP;
 MockFS LITTLEFS;
-time_t systemUptime = 0;
 std::vector<std::string> printed;
 int pmuReads = 0;
 int deniedAt = 0;
@@ -139,6 +138,7 @@ PopupResult dispTxWindow(txDisp packet) {
     display.clearDisplay();
     return flushDisplay() ? PopupResult::Rendered : PopupResult::Deferred;
 }
+int64_t esp_timer_get_time() { return ((50 * 24 + 3) * 3600 + 4 * 60 + 5) * 1000000LL; }
 bool gpsDisp() { display.clearDisplay(); return flushDisplay(); }
 bool radioDisp() { return gpsDisp(); }
 
@@ -307,6 +307,8 @@ int main(int argc, char **argv) {
         curTab = 4;
         serviceDisplay();
         assert(flushCalls == 2);
+        // Longer than millis() and a month last.
+        assert(std::find(printed.begin(), printed.end(), "50D 3:4:5") != printed.end());
 #ifndef SSD1306_72x40
         assert(pmuReads == 1);
         assert(std::find(printed.begin(), printed.end(), "4.00V(75%)") != printed.end());

@@ -13,7 +13,6 @@
 
 fs::LITTLEFSFS LITTLEFS;
 Configuration config;
-time_t systemUptime = 0;
 #ifdef BUOY
 unsigned long timeLEDoff = 0, timeLEDon = 0;
 #endif

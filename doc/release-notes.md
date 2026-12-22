@@ -350,7 +350,8 @@ The mode AT of Bluetooth can be chosen on the page WiFi, too. Before, only `AT+B
 ### AT+TIME refuses a wrong time
 
 Outside UTC the clock was also set again every ten seconds, because the time of the receiver was compared in local
-time. Now it is set only if it is more than two seconds wrong. The uptime on the display no longer jumps by the time zone.
+time. Now it is set only if it is more than two seconds wrong. The uptime on the display
+now counts from the start: with time from GNSS only it was counted from 1970, and after 31 days it began again.
 
 `AT+TIME=` took every text and set the clock to it. Now it needs an existing date from 2024 to 2099 and an existing time,
 else it answers `ERR` and the clock stays as it is.

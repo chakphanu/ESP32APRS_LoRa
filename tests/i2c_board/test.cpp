@@ -27,7 +27,6 @@
 using namespace fw::bus;
 
 BoardConfig config;
-time_t systemUptime = 0;
 #ifdef BUOY
 unsigned long timeLEDoff = 0, timeLEDon = 0;
 #endif
@@ -236,7 +235,7 @@ void rtcChecks()
     assert(trace[before + 2].read && trace[before + 2].reg == 2 && trace[before + 2].size == 7);
     for (unsigned i = before; i < transfers; ++i)
         assert(trace[i].controller == 0 && trace[i].address == 0x51);
-    assert(wallClock == knownUtc && now() == knownUtc && systemUptime == knownUtc);
+    assert(wallClock == knownUtc && now() == knownUtc);
     clean();
 
     time_t utc = -1;

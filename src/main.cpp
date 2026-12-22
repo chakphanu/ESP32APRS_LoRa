@@ -195,7 +195,6 @@ const char *str_status[] = {
 
 WiFiMulti wifiMulti;
 
-time_t systemUptime = 0;
 time_t wifiUptime = 0;
 
 uint8_t Sleep_Activate = 0;

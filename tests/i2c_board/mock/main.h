@@ -1,7 +1,6 @@
 #pragma once
 #include "config.h"
 #include <ctime>
-extern time_t systemUptime;
 
 
 #ifdef TEST_FACTORY_CONFIG

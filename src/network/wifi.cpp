@@ -502,10 +502,6 @@ void taskNetwork(void *pvParameters)
 #ifdef PCF85063
                     pcf85063SaveSystemTime();
 #endif
-                    if (systemUptime == 0)
-                    {
-                        systemUptime = time(NULL);
-                    }
                     pingTimer.restart(millis(), 2000);
                     if (config.vpn)
                     {
