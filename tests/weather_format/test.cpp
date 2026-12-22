@@ -16,7 +16,7 @@ constexpr int64_t epoch = 1700000000;
 constexpr char emptyAprs[] = ".../...g...t...r...p...P...h..b.....";
 constexpr char emptyJson[] = "{\"timeStamp\":\"1700000000\"}";
 constexpr char allAprs[] =
-    "180/010g012t068r010p020P024h00b10132l200S042m066M345w065W340v056d025D090"
+    "180/010g012t068r010p020P024h00b10132l200s002S042m066M345w065W340v056d025D090"
     "X1234F1234o2345u05n046T3422H999B0412I-0124V1512";
 constexpr char allJson[] =
     "{\"timeStamp\":\"1700000000\",\"windCourse\":\"180\",\"windSpeed\":\"16.1\","
@@ -103,7 +103,7 @@ void masks()
         ".../...g...t...r...p...P...h00b.....H999",
         ".../...g...t...r...p...P...h..b10132",
         ".../...g...t...r...p...P...h..b.....l200",
-        ".../...g...t...r...p...P...h..b.....S042",
+        ".../...g...t...r...p...P...h..b.....s002S042",
         ".../...g...t...r...p...P...h..b.....m066",
         ".../...g...t...r...p...P...h..b.....M345",
         ".../...g...t...r...p...P...h..b.....w065",

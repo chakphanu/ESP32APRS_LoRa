@@ -130,8 +130,10 @@ size_t formatAprs(const WeatherData &data, float altitude, char *out, size_t cap
             writer.appendFormat("l%03u", static_cast<unsigned int>(data.solar) - 1000);
     }
 
+    // The field of the standard is in inches, S is our own in millimetres.
     if (active & WX_SNOW)
-        writer.appendFormat("S%03u", static_cast<unsigned int>(data.snow));
+        writer.appendFormat("s%03" PRIu32 "S%03u", unsignedField(std::round(data.snow / 25.4F)),
+                            static_cast<unsigned int>(data.snow));
 
     if (active & WX_SOIL_TEMP)
         writer.appendFormat("m%03" PRId32, fahrenheitField(data.soil_temp));
