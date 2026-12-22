@@ -3,6 +3,7 @@
 #include "app/restart.h"
 #include "app/task_mutex.h"
 #include "aprs/tx.h"
+#include "config/factory_login.h"
 #include "config_persistence.h"
 #include "handleATCommand.h"
 #include "message.h"
@@ -199,8 +200,25 @@ const char *deviceId()
 }
 } // namespace
 
+bool mayEnable() { return !fw::settings::strangersCanLogIn(); }
+
+Switched enable(bool on)
+{
+    fw::settings::Edit edit;
+    if (!edit)
+        return Switched::NotSaved;
+    if (on && !mayEnable())
+        return Switched::FactoryPassword;
+    if (fw::settings::savesLocked())
+        return Switched::OnTrial;
+    config.at_cmd_msg = on;
+    return edit.save() ? Switched::Ok : Switched::NotSaved;
+}
+
 Upload uploadKey(const char *line)
 {
+    if (!mayEnable())
+        return Upload::FactoryPassword;
     Key key;
     if (!readKey(line, key))
         return Upload::BadLine;

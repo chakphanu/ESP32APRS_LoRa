@@ -20,8 +20,21 @@ enum class Upload : uint8_t
     BadLine,     // Not the line that "signed_at.py export" prints.
     Full,        // This device has had 16 keys. Only erasing NVS makes room.
     FlashFailed, // Not read or not written. The present key stays in use.
+    FactoryPassword, // See mayEnable().
 };
 Upload uploadKey(const char *line);
+
+// False while the web password is the factory one or empty. Then anybody in the
+// network could store a key or switch the feature on.
+bool mayEnable();
+enum class Switched : uint8_t
+{
+    Ok,
+    FactoryPassword,
+    OnTrial,  // Off would end the trial, and nothing can be saved now.
+    NotSaved, // In use, but only until the next restart.
+};
+Switched enable(bool on);
 
 struct Info
 {

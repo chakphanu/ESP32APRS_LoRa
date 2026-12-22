@@ -30,6 +30,7 @@
 #include "html_escape.h"
 #include "login.h"
 #include "chat.h"
+#include "messaging/signed_at.h"
 #include "live_clients.h"
 #include "secret_field.h"
 #ifdef LOG_FILE
@@ -3041,6 +3042,8 @@ void handle_mod(AsyncWebServerRequest *request)
 	}
 	else if (request->hasArg("commitCMD"))
 	{
+		if (request->hasArg("msg") && !fw::signed_at::mayEnable())
+			return request->send(409, "text/plain", "Not saved: set a web password of your own first. Everybody knows the factory one.");
 		fw::settings::Edit edit;
 		if (!edit)
 			return sendSaveResult(request, false);

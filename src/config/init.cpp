@@ -1,6 +1,7 @@
 #include "main.h"
 #include "board/pmu_pins.h"
 #include "board/t_beam_1w_pins.h"
+#include "config/factory_login.h"
 
 
 // Non-ASCII unit labels below are UTF-8 bytes, as stored in the configuration.
@@ -320,7 +321,7 @@ void defaultConfig()
     sprintf(config.wg_private_key, "");
 
     sprintf(config.http_username, "admin");
-    sprintf(config.http_password, "admin");
+    strcpy(config.http_password, fw::settings::factoryPassword);
 
     // config.gnss_baudrate = 9600;
     config.gnss_enable = false;

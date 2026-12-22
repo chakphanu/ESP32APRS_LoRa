@@ -135,8 +135,8 @@ public:
     Taken receive(const char *station, const char *sender, const char *text, uint32_t now);
 
     // Call after receive() and every second. Checks at most one signature.
-    // unixTime is 0 while the clock of the device is not set. Batches do not
-    // expire then.
+    // unixTime is 0 while the clock of the device is not set. Only batches
+    // without an expiry run then.
     Event poll(uint32_t now, uint32_t unixTime);
 
     uint32_t next() const { return key.next; }
