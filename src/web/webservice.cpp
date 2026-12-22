@@ -10066,6 +10066,16 @@ void handle_wireless(AsyncWebServerRequest *request)
 
 static fw::web::RealtimeMailbox realtimeInbox;
 
+// The modem of the radio that has received the packet.
+static bool isLora(const rfRxInfoType &rf)
+{
+#ifdef RF2
+	if (rf.rfch == 2)
+		return config.rf1.mode == RF_MODE_LoRa;
+#endif
+	return config.rf.mode == RF_MODE_LoRa;
+}
+
 void handle_realtime(AsyncWebServerRequest *request)
 {
 	fw::web::RealtimeFrame frame;
@@ -10078,7 +10088,7 @@ void handle_realtime(AsyncWebServerRequest *request)
 		return;
 	}
 	const size_t length = fw::web::formatRealtime(json.get(), capacity, frame.raw, frame.length,
-	                                             frame.rf, active, time(nullptr));
+	                                             frame.rf, isLora(frame.rf), active, time(nullptr));
 	if (!length)
 	{
 		request->send(500, "text/plain", "Unable to format packet");
@@ -10109,7 +10119,7 @@ void handle_ws(const String &tnc2, const rfRxInfoType &rf, bool active)
 		return;
 
 	const size_t length = fw::web::formatRealtime(json.get(), capacity, tnc2.c_str(), tnc2.length(),
-	                                             rf, active, time(nullptr));
+	                                             rf, isLora(rf), active, time(nullptr));
 	if (length)
 		ws.textAll(json.get(), length);
 }

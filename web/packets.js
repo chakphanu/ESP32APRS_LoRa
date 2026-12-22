@@ -26,7 +26,9 @@ export default function packets(page) {
   stream(page, "ws", (data) => {
     const p = JSON.parse(data);
     if (p.Active !== "1") return;
-    const by = "RF" + p.rfch, rssi = p.rssi + " dBm", snr = p.snr + " dB", error = p.freqErr + " Hz";
+    // Only LoRa measures the last two.
+    const by = "RF" + p.rfch, rssi = p.rssi + " dBm";
+    const snr = p.snr && p.snr + " dB", error = p.freqErr && p.freqErr + " Hz";
     signal.set(rssi, snr, error, by);
     meter.ariaValueNow = p.rssi;
     bar.style.width = Math.min(100, Math.max(0, 100 * (p.rssi - weakest) / (strongest - weakest))) + "%";
@@ -34,7 +36,7 @@ export default function packets(page) {
     if (empty) list.replaceChildren();
     empty = false;
     list.prepend(h("article", null,
-      h("small", null, [new Date(p.timeStamp * 1000).toLocaleString(), by, rssi, "SNR " + snr, error].join("  ")),
+      h("small", null, [new Date(p.timeStamp * 1000).toLocaleString(), by, rssi, snr && "SNR " + snr, error].filter(Boolean).join("  ")),
       h("code", null, readable(p.RAW))));
     if (list.childElementCount > maxRows) list.lastChild.remove();
   }, (up) => pill(status, up, up ? text.connected : text.disconnected));

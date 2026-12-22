@@ -7,7 +7,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 sed -n '/^static fw::web::RealtimeMailbox realtimeInbox;/,/^void handle_ws_gnss(/{ /^void handle_ws_gnss(/!p; }' \
     ../../src/web/webservice.cpp > "$tmp/handlers.inc"
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -Os -pthread -I"$tmp" -I. -I../ax25/host \
+"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -Os -pthread -DRF2 -I"$tmp" -I. -I../ax25/host \
     -I../../include -I../../src/web -I../../lib/LibAPRS_LoRa -isystem "$base64" \
     test.cpp -o "$tmp/test"
 "$tmp/test"

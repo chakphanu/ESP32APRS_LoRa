@@ -40,6 +40,8 @@ static char *beginHtmlResponse(AsyncWebServerRequest *, char *owned, size_t leng
 
 static long long fakeTime() { assert(!locked); return 4294967299LL; }
 #define time(unused) fakeTime()
+#define RF_MODE_LoRa 1
+static struct { struct { uint8_t mode; } rf, rf1; } config{{RF_MODE_LoRa}, {RF_MODE_LoRa}};
 #include "handlers.inc"
 #undef time
 
@@ -87,7 +89,19 @@ static void checkHandlers()
     handle_realtime(&a);
     assert(a.pending.get() == idle);
     char small[10];
-    assert(!fw::web::formatRealtime(small, sizeof(small), "RawOne", 6, first, true, 123));
+    assert(!fw::web::formatRealtime(small, sizeof(small), "RawOne", 6, first, true, true, 123));
+
+    // Nothing measures the SNR of an FSK or AIS packet: never 0. Each radio has
+    // its own modem.
+    config.rf1.mode = 3;
+    handle_ws(binary, next, true);
+    assert(ws.sent == R"({"Active":"1","rssi":"-64","snr":null,"freqErr":null,"rfch":"2","RAW":"VzFBVz5BUFJTOj5BAEI=","timeStamp":"4294967299"})");
+    handle_realtime(&a);
+    assert(a.pending.get() == ws.sent);
+    handle_ws("HS5TQA>APRS:>Hello", first, true);
+    assert(ws.sent == firstJson);
+    handle_ws(binary, next, false);
+    assert(ws.sent == idle);
 }
 
 static void checkMailbox()
