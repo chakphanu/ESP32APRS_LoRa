@@ -342,7 +342,7 @@ void webBoundaries(bool wrapped)
             frame.telemetry.seq == 6389 && frame.telemetry.val[0] == 1472 &&
             (frame.flags & F_B91TLM) && commentMatches(frame, "");
     });
-    checkWebBoundary(wrapped, "!4903.50N/07201.75W>180/004g010t077", [](const pbuf_t &frame) {
+    checkWebBoundary(wrapped, "!4903.50N/07201.75W_180/004g010t077", [](const pbuf_t &frame) {
         return (frame.packettype & T_WX) && frame.wx_report.flags == (W_WD | W_WS | W_WG | W_TEMP) &&
             frame.wx_report.wind_dir == 180 && fabs(frame.wx_report.temp - 25) < 0.001 &&
             commentMatches(frame, "");
@@ -494,7 +494,7 @@ void waves(pbuf_t &frame, bool wrapped)
                     !parsed.course && !parsed.speed && commentMatches(parsed, "");
             });
         for (const char *tail : {"180/004g010t077", "c180s004g010t077"})
-            checkTail(tail, [](const pbuf_t &parsed) {
+            checkWebBoundary(wrapped, (std::string("!4903.50N/07201.75W_") + tail).c_str(), [](const pbuf_t &parsed) {
                 return !(parsed.packettype & T_WAVE) && (parsed.packettype & T_WX) &&
                     parsed.wx_report.flags == (W_WD | W_WS | W_WG | W_TEMP) &&
                     parsed.wx_report.wind_dir == 180 && fabs(parsed.wx_report.temp - 25) < 0.001 &&

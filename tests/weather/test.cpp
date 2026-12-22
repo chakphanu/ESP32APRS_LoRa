@@ -469,16 +469,17 @@ static void testCompressedWeatherExtensions()
             read("7P[|gt11||ss11|", F_B91TLM, windFlags, "|ss11|");
             assert(packet.telemetry.seq == 6453);
         }
-        // Other weather forms retain their established comment handling.
+        // The same after an uncompressed position. A report without one has
+        // no altitude or height to add to.
         char info[128];
-        for (const char *body : {"!4903.50N/07201.75W_220/004g005t077PHG5130/A=001234",
-                                 "_c220s004g005t077PHG5130/A=001234"})
-        {
-            snprintf(info, sizeof(info), "%s%s", wrapper, body);
-            readFields(info);
-            assert(!(packet.flags & extensionFlags));
-            checkComment("PHG5130/A=001234");
-        }
+        snprintf(info, sizeof(info), "%s!4903.50N/07201.75W_220/004g005t077PHG5130/A=001234", wrapper);
+        readFields(info);
+        assert((packet.flags & extensionFlags) == (F_PHG | F_ALT));
+        checkComment("");
+        snprintf(info, sizeof(info), "%s_c220s004g005t077PHG5130/A=001234", wrapper);
+        readFields(info);
+        assert(!(packet.flags & extensionFlags));
+        checkComment("PHG5130/A=001234");
     }
 }
 

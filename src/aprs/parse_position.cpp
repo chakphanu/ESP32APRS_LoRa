@@ -157,7 +157,7 @@ int parse_aprs_compressed(pbuf_t *pb, const char *body, const char *body_end)
 	if (weather)
 	{
 		// The WX tail may override altitude and range from csT.
-		parse_aprs_wx(pb, body + 13, cmnLen, true);
+		parse_aprs_wx(pb, body + 13, cmnLen, WeatherForm::CompressedPosition);
 		pb->packettype |= T_WX;
 		if (hasCompressedWind)
 		{
@@ -270,6 +270,12 @@ int parse_aprs_uncompressed(pbuf_t *pb, const char *body, const char *body_end)
 	const unsigned int rest_len = body_end - rest;
 	if (rest_len == 0)
 		return pbuf_fill_pos(pb, lat, lng, sym_table, sym_code);
+	// The symbol tells wind from course and speed (page 65).
+	if (sym_code == '_' && weatherStart(rest, rest_len))
+	{
+		parse_aprs_wx(pb, rest, rest_len, WeatherForm::Position);
+		return pbuf_fill_pos(pb, lat, lng, sym_table, sym_code);
+	}
 	const bool waveSymbol = sym_table == '\\' && sym_code == 'N';
 	const bool slashAt3 = rest_len >= 4 && rest[3] == '/';
 	// Preserve the position extensions after Base91 unless a wave field follows it.
@@ -278,11 +284,6 @@ int parse_aprs_uncompressed(pbuf_t *pb, const char *body, const char *body_end)
 		 (waveFieldStart(rest, rest_len) && decimalDigit(rest[2])));
 	if ((slashAt3 && !wavePrefix) || rest[0] == 'c')
 	{
-		if (hasWeatherGustAndTemperature(rest, rest_len))
-		{
-			parse_aprs_wx(pb, rest, rest_len);
-			return pbuf_fill_pos(pb, lat, lng, sym_table, sym_code);
-		}
 		parse_aprs_comment(pb, body + 19, (unsigned int)(body_end - body - 19), CommentMode::Extension);
 	}
 	else if (waveSymbol)

@@ -346,7 +346,7 @@ int parsePacket(pbuf_t *pb)
 			pb->symbol[1] = '_';
 			pb->symbol[2] = 0;
 			pb->packettype |= T_WX;
-			parse_aprs_wx(pb, body, (unsigned int)(body_end - body));
+			parse_aprs_wx(pb, body, (unsigned int)(body_end - body), WeatherForm::NoPosition);
 			return 1; // Known Ultimeter format
 		}
 		[[fallthrough]];
@@ -536,7 +536,7 @@ int parsePacket(pbuf_t *pb)
 		pb->symbol[1] = '_';
 		pb->symbol[2] = 0;
 		// pb->packettype |= T_WX;
-		parse_aprs_wx(pb, body, (unsigned int)(body_end - body));
+		parse_aprs_wx(pb, body, (unsigned int)(body_end - body), WeatherForm::NoPosition);
 		return 1; // good
 
 	case '{':

@@ -29,23 +29,6 @@ bool waveFieldAfterBase91(const char *text, unsigned int len)
 	return start < len && decodeWaveField(nullptr, text + start, len - start, start == block);
 }
 
-// Weather fields must precede comment telemetry.
-bool hasWeatherGustAndTemperature(const char *text, unsigned int len)
-{
-	for (unsigned int i = 0; i + 4 < len; ++i)
-	{
-		if (text[i] == '|' && base91BlockLength(text + i, len - i))
-			return false;
-		if (text[i] == 'g')
-		{
-			const char *gust = text + i + 1;
-			return text[i + 4] == 't' &&
-				(decimalField(gust, 3) >= 0 || unknownThreeDigitField(gust));
-		}
-	}
-	return false;
-}
-
 // Return the length of a recognized wave field. A null report only validates the field.
 static unsigned int decodeWaveField(fap_wave_report_t *report, const char *text,
 									 unsigned int len, bool fieldRun)
@@ -194,6 +177,16 @@ static bool readWeatherValue(const char *text, unsigned int len, unsigned int wi
 	return true;
 }
 
+// A weather report begins with the wind: the data extension of a position, or
+// the c field that some stations send in its place.
+bool weatherStart(const char *text, unsigned int len)
+{
+	int value;
+	if (len >= 7 && text[3] == '/')
+		return readWeatherValue(text, 3, 3, false, value) && readWeatherValue(text + 4, 3, 3, false, value);
+	return len >= 4 && text[0] == 'c' && readWeatherValue(text + 1, 3, 3, false, value);
+}
+
 // Most wire fields have their own report flag. Reserve the remaining bits
 // for alternate encodings and retained fields so every tag is tracked separately.
 enum : uint32_t
@@ -263,7 +256,7 @@ static WeatherFieldFormat weatherFieldFormat(const char *text, unsigned int len)
 	}
 }
 
-int parse_aprs_wx(pbuf_t *pb, char const *input, unsigned int const input_len, bool compressedPosition)
+int parse_aprs_wx(pbuf_t *pb, char const *input, unsigned int const input_len, WeatherForm form)
 {
 	if (!pb)
 		return 0;
@@ -278,6 +271,7 @@ int parse_aprs_wx(pbuf_t *pb, char const *input, unsigned int const input_len, b
 	const unsigned int rest_len = strnlen(input, input_len);
 	unsigned int read = 0, written = 0;
 	// A compressed position carries wind in csT; preserve wind-like suffixes.
+	const bool compressedPosition = form == WeatherForm::CompressedPosition;
 	uint32_t seenFields = compressedPosition ? W_WD | W_WS : 0;
 	bool preciseTemperature = false, preciseHumidity = false;
 	bool highLuminosity = false, highCO2 = false;
@@ -458,8 +452,8 @@ int parse_aprs_wx(pbuf_t *pb, char const *input, unsigned int const input_len, b
 	}
 
 	// Decode the original comment suffix before joining it to any preserved
-	// fields. Only compressed weather also carries position extensions here.
-	const unsigned int suffix_len = compressedPosition
+	// fields. After a position it can hold an altitude as any other comment.
+	const unsigned int suffix_len = form != WeatherForm::NoPosition
 		? parse_aprs_comment(pb, rest + read, rest_len - read, CommentMode::NoExtension)
 		: parse_aprs_comment_telemetry(pb, rest + read, rest_len - read);
 	if (written != read && suffix_len)

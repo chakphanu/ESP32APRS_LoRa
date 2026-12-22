@@ -69,9 +69,10 @@ int parse_aprs_mice(pbuf_t *pb, const unsigned char *body, const unsigned char *
 void parseMiceStatus(pbuf_t *pb, const char *text, const char *end);
 
 // parse_weather.cpp
-int parse_aprs_wx(pbuf_t *pb, const char *input, unsigned int input_len, bool compressedPosition = false);
+enum class WeatherForm { NoPosition, Position, CompressedPosition };
+int parse_aprs_wx(pbuf_t *pb, const char *input, unsigned int input_len, WeatherForm form);
 int parse_aprs_wave(pbuf_t *pb, const char *input, unsigned int input_len);
-bool hasWeatherGustAndTemperature(const char *text, unsigned int len);
+bool weatherStart(const char *text, unsigned int len);
 bool waveFieldStart(const char *text, unsigned int len);
 bool waveFieldAfterBase91(const char *text, unsigned int len);
 
