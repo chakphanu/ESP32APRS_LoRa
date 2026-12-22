@@ -49,7 +49,7 @@ struct Quantity {
     // What can be true. A value outside is still sent, but the page marks it.
     float min = -std::numeric_limits<float>::infinity(), max = std::numeric_limits<float>::infinity();
 
-    constexpr bool likely(double value) const { return value >= min && value <= max; }
+    constexpr bool inRange(double value) const { return value >= min && value <= max; }
 };
 
 // By the number of the type in the settings, the SENSOR_ values of sensor.h.

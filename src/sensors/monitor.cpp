@@ -34,7 +34,7 @@ bool DetailedMonitor::sampleOld(unsigned row, uint32_t nowMs) const
 bool DetailedMonitor::sampleUnlikely(unsigned row) const
 {
     return sampleValid(row) && (snapshot.value.rows[row].atLimit ||
-                                !quantityOf(labels[row].type).likely(snapshot.value.rows[row].sample));
+                                !quantityOf(labels[row].type).inRange(snapshot.value.rows[row].sample));
 }
 
 namespace {
