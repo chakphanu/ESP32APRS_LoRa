@@ -5030,6 +5030,7 @@ void handle_system(AsyncWebServerRequest *request)
 
 			if (request->argName(i) == "dispDelay")
 			{
+	fw::web::registerDeviceApi(async_server);
 				if (request->arg(i) != "")
 				{
 					if (isValidNumber(request->arg(i)))
@@ -7086,7 +7087,6 @@ void webService()
 	async_server.on("/storage", HTTP_GET | HTTP_POST, [](AsyncWebServerRequest *request)
 					{ handle_storage(request); });
 #ifdef LOG_FILE
-	fw::web::registerDeviceApi(async_server);
 	async_server.on("/logram", HTTP_GET, fw::web::handleRamLog);
 #endif
 	async_server.on("/download", HTTP_GET | HTTP_POST, [](AsyncWebServerRequest *request)
