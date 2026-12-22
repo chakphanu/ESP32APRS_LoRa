@@ -136,7 +136,6 @@ static size_t tx2PendingLen = 0;
 static std::atomic<bool> rf2TxActive{false};
 static std::atomic<uint32_t> rf2TxDone{0};
 static unsigned long rf2TxStart = 0;
-static unsigned long rf2TxTimeoutMs = 30000;
 
 static bool tx2Enqueue(uint8_t *data, size_t len)
 {
@@ -1391,7 +1390,7 @@ static bool pollRf2Tx()
         if (rf2TxActive)
         {
             const bool done = rf2TxDone;
-            if (done || (millis() - rf2TxStart) > rf2TxTimeoutMs)
+            if (fw::radio::asyncTxProgress(done, millis(), rf2TxStart) != fw::radio::TxProgress::Sending)
             {
                 radioHal1->finishTransmit();
                 rf2TxActive = false;

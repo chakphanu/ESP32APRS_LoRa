@@ -54,4 +54,17 @@ constexpr uint32_t listenWindowMs(bool g3ruh)
 inline constexpr uint32_t txFifoPrimeMs = 10;
 inline constexpr uint32_t txHoldMs = 100;
 
+// Asynchronous RF2 transmit. The DIO ISR reports completion; the poll stops
+// waiting once more than rf2TxTimeoutMs passed since the start.
+inline constexpr uint32_t rf2TxTimeoutMs = 30000;
+
+enum class TxProgress : uint8_t { Sending, Done, TimedOut };
+
+constexpr TxProgress asyncTxProgress(bool done, uint32_t nowMs, uint32_t startMs)
+{
+    if (done)
+        return TxProgress::Done;
+    return nowMs - startMs > rf2TxTimeoutMs ? TxProgress::TimedOut : TxProgress::Sending;
+}
+
 } // namespace fw::radio

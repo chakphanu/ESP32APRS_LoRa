@@ -72,12 +72,23 @@ static void checkDeadlines()
     assert(cadBackoffMinMs == 200 && cadBackoffMaxMs == 800 && cadWaitTimeoutMs == 3000);
 }
 
+static void checkAsyncTx()
+{
+    assert(asyncTxProgress(true, 0, 0) == TxProgress::Done);
+    assert(asyncTxProgress(true, 99999, 0) == TxProgress::Done);
+    assert(asyncTxProgress(false, 30000, 0) == TxProgress::Sending);
+    assert(asyncTxProgress(false, 30001, 0) == TxProgress::TimedOut);
+    assert(asyncTxProgress(false, 29999, UINT32_MAX) == TxProgress::Sending);
+    assert(asyncTxProgress(false, 30000, UINT32_MAX) == TxProgress::TimedOut);
+}
+
 int main()
 {
     checkFreeAndFailedScans();
     checkBusyBackoffAndGiveUp();
     checkWrap();
     checkDeadlines();
+    checkAsyncTx();
     puts("Radio policy passed");
     return 0;
 }
