@@ -114,20 +114,23 @@ of allowed commands, and restart the device. That includes cutting it off for go
 frequency or sync word (`RF_...`, `RF1_...`), without APRS-IS (`IGATE_EN`) or with a long wait before each
 transmission (`TX_TIMESLOT`): a device without Wi-Fi then needs somebody at the device.
 These need a signature: Wi-Fi, the display switch, its brightness and its time, the radios (on or off, mode, power and
-LNA), and what makes the device send more, such as every `..._INTERVAL`, `INET2RF`, `TRK_EN`, `WX_EN` and `TLM0_EN`.
+LNA), and what makes the device send more, such as every `..._INTERVAL`, `INET2RF`, `TRK_EN`, `DIGI_EN`,
+`DIGI_AUTO`, `WX_EN` and `TLM0_EN`. A stranger can still make a digipeater that is on repeat more (`DIGIFILTER`), and
+start a radio that is on but waits because its settings do not fit together.
 Wi-Fi names, user names, servers and keys stay hidden. Use it for a short test, and set it back to "Off" or "Require signed" after that.
 
 1. Set a web password of your own, as in step 2 above.
 2. Save your settings first, also those that you have changed at the serial port. What is not saved is lost when a
-   stranger restarts the device, for example a radio that you switched off or a lower power. So is what you change at the
-   serial port, by Bluetooth or MQTT while a trial of a stranger runs. And a stranger can save what you only wanted to try.
+   stranger restarts the device, for example a radio that you switched off or a lower power. And
+   a stranger can save what you only wanted to try. A setting that you change on the web pages, at the serial port, by
+   Bluetooth or MQTT ends a trial of a stranger first, so it is not undone with it.
 3. Set "Commands by APRS message" to "Insecure (no identity check)" and read the question before you agree.
 4. Send a normal message without encryption to the message call sign of the device. The examples show message and answer:
 
    | You send | The device answers |
    |---|---|
-   | `AT+DIGI_EN=1` | `1/1 OK` |
-   | `AT+DIGI_EN=1^AT+SAVECONFIG` | `2/2 OK^Configuration Saved` |
+   | `AT+DIGI_BCN=1` | `1/1 OK` |
+   | `AT+DIGI_BCN=1^AT+SAVECONFIG` | `2/2 OK^Configuration Saved` |
    | `AT+HTTP_PASSWORD=x` or `AT+WIFI0SSID?` | `0/1 NOT ALLOWED` |
    | `AT+DIGI_INTERVAL=60` | `0/1 NOT ALLOWED` |
    | `AT+DIGI_PATH=99^AT+SAVECONFIG` | `NOT DONE, ERR: AT+DIGI_PATH=99` |

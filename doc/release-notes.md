@@ -43,6 +43,7 @@ the new setting "Commands by APRS message":
   APRS-IS for good, and a device without Wi-Fi then needs somebody at the device. What makes the
   device send more, such as the intervals, or switches a radio on or off or to another mode needs a signature.
   Save your own settings before you switch it on: a restart by a stranger drops what is not saved.
+  A setting that you change yourself ends a trial of a stranger first, so it stays.
 
 Insecure and Require signed need a web password of your own. Loading a settings file and a
 factory reset set it to Off. `AT+AT_CMD_MSG=` is gone; `AT+AT_CMD_MSG?` answers 0, 1 or 2.

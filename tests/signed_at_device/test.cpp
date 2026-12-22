@@ -102,7 +102,7 @@ std::string handleATCommand(std::string command, AtSource source, size_t)
         fw::settings::Edit edit;
         config.digi_delay = atoi(command.c_str() + 14);
     }
-    if (command == "AT+DIGI_EN=9")
+    if (command == "AT+DIGI_BCN=9")
         return "ERR";
     if (command == "AT+SAVECONFIG" && !fw::settings::save())
         return "Failed to Save Configuration";
@@ -362,7 +362,7 @@ static void testUpdate()
         assert(sent.back() == "N0CALL-7 NOT DONE, FIRMWARE UPDATE RUNS" && commandsRun.empty());
     }
     // Everything else runs, and the refused restarts did not count.
-    assert(offer("N0CALL-7", "AT+DIGI_EN=1", "9") == Taken::Yes);
+    assert(offer("N0CALL-7", "AT+DIGI_BCN=1", "9") == Taken::Yes);
     pass(120);
     assert(commandsRun.size() == 1 && !restarts && fw::updateRuns());
     fw::endUpdate();
@@ -455,9 +455,9 @@ static void testRadio()
     assert(setups == 2);
     // Half of a batch never reaches a chip.
     config.message_commands = fw::settings::flash.message_commands = CommandMode::Insecure;
-    assert(offer("K1ABC", "AT+RF_FREQ=433.775^AT+DIGI_EN=9", "1") == Taken::Yes);
+    assert(offer("K1ABC", "AT+RF_FREQ=433.775^AT+DIGI_BCN=9", "1") == Taken::Yes);
     pass(20);
-    assert(sent.back() == "K1ABC NOT DONE, ERR: AT+DIGI_EN=9" && commandsRun.size() == 2);
+    assert(sent.back() == "K1ABC NOT DONE, ERR: AT+DIGI_BCN=9" && commandsRun.size() == 2);
     assert(setups == 2 && config.rf.freq == 0 && chips[0].freq == 0 && !fw::settings::locked && !timer.runs && !fw::settings::copied[0]);
     config.message_commands = fw::settings::flash.message_commands = CommandMode::Signed;
     sent.clear();
@@ -537,7 +537,7 @@ static void testOwner(const char *how)
             assert(edit.save());
         }
         // Nothing runs in between, not even what has arrived.
-        offer("K1ABC", "AT+DIGI_EN=1", "2");
+        offer("K1ABC", "AT+DIGI_BCN=1", "2");
         pass(5);
         assert(commandsRun.empty());
     }
@@ -567,9 +567,9 @@ static void testModes()
         sent.clear();
         const bool insecure = mode == CommandMode::Insecure;
         // Plain ones: with a number, without one, a command that is not allowed, and chat.
-        assert(offer("K1ABC", "AT+DIGI_EN=1", std::to_string(++number)) == (insecure ? Taken::Yes : Taken::Chat));
+        assert(offer("K1ABC", "AT+DIGI_BCN=1", std::to_string(++number)) == (insecure ? Taken::Yes : Taken::Chat));
         pass(1);
-        assert(offer("K1ABC", "AT+DIGI_EN?^AT", "") == (insecure ? Taken::Yes : Taken::Chat));
+        assert(offer("K1ABC", "AT+DIGI_BCN?^AT", "") == (insecure ? Taken::Yes : Taken::Chat));
         pass(1);
         assert(offer("K1ABC", "AT+HTTP_PASSWORD=x", std::to_string(++number)) == (insecure ? Taken::Yes : Taken::Chat));
         pass(1);
@@ -577,7 +577,7 @@ static void testModes()
         assert(offer("K1ABC", "ATTENTION please", std::to_string(++number)) == Taken::Chat);
         assert(offer("K1ABC", "Hello", "") == Taken::Chat);
         pass(20);
-        assert(commandsRun == (insecure ? std::vector<std::string>{"AT+DIGI_EN=1", "AT+DIGI_EN?", "AT"} : std::vector<std::string>{}));
+        assert(commandsRun == (insecure ? std::vector<std::string>{"AT+DIGI_BCN=1", "AT+DIGI_BCN?", "AT"} : std::vector<std::string>{}));
         assert(sent == (insecure ? std::vector<std::string>{"K1ABC 1/1 OK", "K1ABC 2/2 OK^OK", "K1ABC 0/1 NOT ALLOWED", "K1ABC NOT CONFIRMED"}
                                  : std::vector<std::string>{}));
         // A damaged batch and one of another station run in no mode.
@@ -633,7 +633,7 @@ static void testInsecure()
     // The same message from a digipeater, from APRS-IS and as a retry.
     for (const char *number : {"7", "7", "7", "8"})
     {
-        assert(offer("N0CALL-7", "AT+DIGI_EN=1", number) == Taken::Yes);
+        assert(offer("N0CALL-7", "AT+DIGI_BCN=1", number) == Taken::Yes);
         pass(1);
     }
     assert(commandsRun.size() == 2 && sent.size() == 2);
@@ -660,7 +660,7 @@ static void testInsecure()
     assert(taken == commandsRun.size() - before && taken <= 1);
     // What still waits when the mode changes does not run.
     pass(600);
-    assert(offer("N0CALL-7", "AT+DIGI_EN=1", "200") == Taken::Yes && setMode(CommandMode::Signed) == Switched::Ok);
+    assert(offer("N0CALL-7", "AT+DIGI_BCN=1", "200") == Taken::Yes && setMode(CommandMode::Signed) == Switched::Ok);
     pass(10);
     assert(setMode(CommandMode::Insecure, true) == Switched::Ok);
     pass(10);
@@ -675,7 +675,7 @@ static void testWarnings()
     for (const CommandMode mode : {CommandMode::Off, CommandMode::Signed})
     {
         assert(setMode(mode) == Switched::Ok);
-        offer("N0CALL-7", "AT+DIGI_EN=1", "1");
+        offer("N0CALL-7", "AT+DIGI_BCN=1", "1");
         pass(1300);
         assert(console.lines.empty() && logLines.empty());
     }

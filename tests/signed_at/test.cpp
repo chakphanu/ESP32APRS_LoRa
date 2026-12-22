@@ -640,8 +640,8 @@ static void testCommands()
         assert(!refused.complete && !refused.restart && fake.ran.back() == "?" && fake.asked == 1);
         assert(!std::count(fake.ran.begin(), fake.ran.end(), "AT+SAVECONFIG"));
     };
-    check("AT+DIGI_EN=1", "#00A 1/1 OK", 1);
-    check("AT+DIGI_EN=1^AT+DIGI_EN?^AT", "#00A 3/3 OK^1^OK", 3);
+    check("AT+TRK_LOG=1", "#00A 1/1 OK", 1);
+    check("AT+TRK_LOG=1^AT+TRK_LOG?^AT", "#00A 3/3 OK^1^OK", 3);
     check("AT+LONG?^AT", "#00A 2/2 " + std::string(58, 'L'), 2);
     check("AT+ODD?", "#00A 1/1 a.b.c.d..", 1);
     check("AT+SAVECONFIG^AT+RESET", "#00A 2/2 OK^RESTART", 1, true);
@@ -650,15 +650,15 @@ static void testCommands()
     {
         // A value that the command itself does not take. Its text may be long.
         Fake fake;
-        const Outcome outcome = runCommands(10, "AT+DIGI_EN=1^AT+DIM=9^AT+SAVECONFIG", fake);
+        const Outcome outcome = runCommands(10, "AT+TRK_LOG=1^AT+DIM=9^AT+SAVECONFIG", fake);
         assert(std::string(outcome.reply) == "#00A NOT DONE, ERR: AT+DIM=9" && outcome.refused && !outcome.complete && !outcome.restart);
-        assert((fake.ran == std::vector<std::string>{"AT+DIGI_EN=1", "AT+DIM=9"}) && !fake.asked && !outcome.wrote);
+        assert((fake.ran == std::vector<std::string>{"AT+TRK_LOG=1", "AT+DIM=9"}) && !fake.asked && !outcome.wrote);
     }
     // Nothing of a batch runs if one command is not allowed.
-    for (const char *bad : {"AT+SAVECONFIG^AT+DIGI_EN=1", "AT+DIGI_EN=1^AT+SAVECONFIG^AT+DIGI_EN?", "AT+SAVECONFIG^AT", "AT+SAVECONFIG^AT+SAVECONFIG",
-                            "AT+DIGI_EN=1^AT+HTTP_PASSWORD=\"x\"", "AT+RESET^AT", "AT^hello", "AT^", "AT^ATX", "^AT", "", "AT+RESET ^AT", "AT+RF_FREQ=433.775", "AT+CONFIRM=001", "AT+NEW_SECRET=x",
+    for (const char *bad : {"AT+SAVECONFIG^AT+TRK_LOG=1", "AT+TRK_LOG=1^AT+SAVECONFIG^AT+TRK_LOG?", "AT+SAVECONFIG^AT", "AT+SAVECONFIG^AT+SAVECONFIG",
+                            "AT+TRK_LOG=1^AT+HTTP_PASSWORD=\"x\"", "AT+RESET^AT", "AT^hello", "AT^", "AT^ATX", "^AT", "", "AT+RESET ^AT", "AT+RF_FREQ=433.775", "AT+CONFIRM=001", "AT+NEW_SECRET=x",
                             // The start of a trial: with a command that needs none or ends it, too short, too long, not first, twice, alone.
-                            "AT+TRIAL=" HASH "^AT+DIGI_EN=1", "AT+TRIAL=" HASH "^AT+RF_FREQ=433.775^AT+SAVECONFIG",
+                            "AT+TRIAL=" HASH "^AT+TRK_LOG=1", "AT+TRIAL=" HASH "^AT+RF_FREQ=433.775^AT+SAVECONFIG",
                             "AT+TRIAL=" HASH "^AT+RF_FREQ=433.775^AT+RESET", "AT+TRIAL=" HASH "0^AT+RF_FREQ=433.775",
                             "AT+TRIAL=000^AT+RF_FREQ=433.775", "AT+RF_FREQ=433.775^AT+TRIAL=" HASH, "AT+TRIAL=" HASH, "AT+TRIAL=" HASH "^",
                             "AT+TRIAL=" HASH "^AT+TRIAL=" HASH "^AT+RF_FREQ=433.775"})
@@ -677,7 +677,7 @@ static void testCommands()
                             "AT+digi_en=1", "AT+DIGI_EN", "AT+DIGI_EN =1", "AT+EN=1", "AT+DIGI_EN AUTO=1", "AT+DIGI_EN? ", "AT+WIFI_SCAN"})
         assert(ruleOf(bad) == Rule::Refused);
     // Nobody has checked who asks: only what that one may also change, and the time.
-    for (const char *open : {"AT", "AT+TIME?", "AT+DIGI_EN?", "AT+RF_FREQ?", "AT+RF1_FREQ?", "AT+RF_MODE?", "AT+RF1_MODE?", "AT+DISP_FLIP=1", "AT+TX_DISPLAY=0", "AT+IGATE_LAT?", "AT+SAVECONFIG", "AT+RESET"})
+    for (const char *open : {"AT", "AT+TIME?", "AT+DIGI_EN?", "AT+RF_FREQ?", "AT+RF1_FREQ?", "AT+RF_MODE?", "AT+RF1_MODE?", "AT+DIGI_AUTO?", "AT+DISP_FLIP=1", "AT+TX_DISPLAY=0", "AT+IGATE_LAT?", "AT+SAVECONFIG", "AT+RESET"})
         assert(ruleOf(open, Source::Plain) == Rule::Run);
     for (const char *closed : {"AT+WIFI0SSID?", "AT+WIFI_AP_SSID?", "AT+HTTP_USERNAME?", "AT+HTTP_PASSWORD?", "AT+MQTT_HOST?", "AT+MQTT_USER?", "AT+WG_PEER_ADDRESS?",
                                "AT+WG_PRIVATE_KEY?", "AT+PPP_APN?", "AT+PPP_PIN?", "AT+BT_PIN?", "AT+WIFI_STATUS?", "AT+HOST_NAME?", "AT+GNSS_TCP_HOST?", "AT+NEW_SECRET?"})
@@ -694,9 +694,11 @@ static void testCommands()
         {
             const std::string command = "AT+" + name + end;
             assert(ruleOf(command.c_str(), Source::Plain) == Rule::Refused && ruleOf(command.c_str()) != Rule::Refused);
-            assert(planOf(("AT+DIGI_EN=1^" + command).c_str(), Source::Plain) == Plan::Refused);
+            assert(planOf(("AT+TRK_LOG=1^" + command).c_str(), Source::Plain) == Plan::Refused);
         }
-    // A radio that receives AIS only would transmit in another mode.
+    // A radio that receives AIS only would transmit in another mode, and a digipeater repeats.
+    for (const char *command : {"AT+DIGI_EN=1", "AT+DIGI_AUTO=1", "AT+DIGI_EN=0^AT+SAVECONFIG"})
+        assert(planOf(command, Source::Plain) == Plan::Refused && planOf(command) == Plan::Run);
     for (const char *command : {"AT+RF_MODE=1", "AT+RF1_MODE=1", "AT+RF_MODE=1^AT+RF_BW=125^AT+RF_FREQ=433.775"})
         assert(planOf(command, Source::Plain) == Plan::Refused && planOf((std::string("AT+TRIAL=" HASH "^") + command).c_str()) == Plan::Trial);
     // Control characters in no setting. A message may have other languages.
@@ -716,14 +718,14 @@ static void testCommands()
             for (const char *part : {"WIFI", "OLED", "BRIGHT", "CONTRAST", "DIM", "PWR", "HTTP", "PASS", "AP_", "INTERVAL", "2RF", "RF_EN=", "RF1_EN=", "POWER", "LNA", "PA_"})
                 assert(!strstr(command, part));
     assert(ruleOf("AT+TIME=1", Source::Plain) == Rule::Refused && ruleOf("AT+RF_FREQ=1", Source::Plain) == Rule::Trial);
-    assert(ruleOf("AT+DIGI_EN=1") == Rule::Run && ruleOf("AT+RF_FREQ=433.775") == Rule::Trial);
+    assert(ruleOf("AT+TRK_LOG=1") == Rule::Run && ruleOf("AT+RF_FREQ=433.775") == Rule::Trial);
 }
 
 // A device with settings in RAM and flash.
 struct FakeBoard final : Board
 {
     using Settings = std::map<std::string, std::string>;
-    Settings flash{{"RF_FREQ", "433.0"}, {"DIGI_EN", "0"}}, ram = flash, radio = flash;
+    Settings flash{{"RF_FREQ", "433.0"}, {"TRK_LOG", "0"}}, ram = flash, radio = flash;
     std::vector<std::string> sent;
     std::string order; // r reply, w write flash, a apply, R restart.
     bool busy = false, radioFree = true, radioWorks = true, flashWorks = true, locked = false;
@@ -966,12 +968,12 @@ static void testSession()
         board.batch(1, "", Kind::WrongSignature);
         board.batch(1, "", Kind::NotStored);
         board.batch(1, "", Kind::Expired);
-        board.batch(2, "AT+DIGI_EN=1^AT+SAVECONFIG");
+        board.batch(2, "AT+TRK_LOG=1^AT+SAVECONFIG");
         board.batch(3, "AT+HTTP_PASSWORD=x");
         board.batch(4, "AT+CONFIRM=003");
         assert((board.sent == std::vector<std::string>{"#001?zBR", "#001 WRONG SIGNATURE", "#001 NOT STORED", "#001 EXPIRED",
                                                        "#002 2/2 OK^Configuration Saved", "#003 0/1 NOT ALLOWED", "#004 0/1 NOT ALLOWED"}));
-        assert(board.flash["DIGI_EN"] == "1" && board.session->ready());
+        assert(board.flash["TRK_LOG"] == "1" && board.session->ready());
     }
     {
         // A restart waits until the answer has left, and not for ever.
@@ -991,9 +993,9 @@ static void testSession()
         // Not during a firmware update, nor may one begin before the restart.
         FakeBoard board;
         board.update = true;
-        board.batch(1, "AT+DIGI_EN=1^AT+RESET");
+        board.batch(1, "AT+TRK_LOG=1^AT+RESET");
         assert(board.sent.back() == "#001 NOT DONE, FIRMWARE UPDATE RUNS" && board.ram == old && board.session->ready() && !board.held);
-        board.batch(2, "AT+DIGI_EN=1^AT+SAVECONFIG");
+        board.batch(2, "AT+TRK_LOG=1^AT+SAVECONFIG");
         assert(board.sent.back() == "#002 2/2 OK^Configuration Saved" && !board.held);
         board.update = board.flashWorks = false;
         board.batch(3, "AT+SAVECONFIG^AT+RESTART");
@@ -1031,7 +1033,7 @@ static void testSession()
         assert(!board.locked && board.flash == changed && board.order.back() == 'r' && phase(board) == Phase::Idle);
         // Any number of repeats changes nothing. The answer comes again, but not without end.
         const size_t before = board.sent.size(), writes = std::count(board.order.begin(), board.order.end(), 'w');
-        board.ram["DIGI_EN"] = "1"; // Somebody tries something out later. A repeat must not keep it.
+        board.ram["TRK_LOG"] = "1"; // Somebody tries something out later. A repeat must not keep it.
         for (int i = 0; i < 1000; ++i)
             assert(board.confirm(right) == Taken::Yes);
         assert(board.sent.back() == "#005 CONFIRMED" && board.sent.size() - before <= answerLimit);
@@ -1106,8 +1108,8 @@ static void testSession()
         FakeBoard board;
         board.ram["DIGI_DELAY"] = board.flash["DIGI_DELAY"] = "3";
         const FakeBoard::Settings before = board.flash;
-        for (const char *bad : {"AT+DIGI_EN=1^AT+DIGI_DELAY=0^AT+SAVECONFIG", "AT+DIGI_DELAY=0", "AT+DIGI_DELAY=9^AT+SAVECONFIG^AT+RESET",
-                                "AT+DIGI_DELAY=0^AT+RESET", "AT+DIGI_DELAY=0^AT+DIGI_EN=1^AT+RF_BW=9"})
+        for (const char *bad : {"AT+TRK_LOG=1^AT+DIGI_DELAY=0^AT+SAVECONFIG", "AT+DIGI_DELAY=0", "AT+DIGI_DELAY=9^AT+SAVECONFIG^AT+RESET",
+                                "AT+DIGI_DELAY=0^AT+RESET", "AT+DIGI_DELAY=0^AT+TRK_LOG=1^AT+RF_BW=9"})
         {
             if (strstr(bad, "RF_BW")) // It needs a trial.
                 board.batch(6, trialOf(secret, bad).c_str());
@@ -1118,14 +1120,14 @@ static void testSession()
             assert(board.ram == before && board.flash == before && board.session->ready() && !board.held && !board.locked && !board.timer);
         }
         assert(board.order.find_first_of("wRa") == std::string::npos);
-        board.batch(6, "AT+DIGI_EN=1^AT+SAVECONFIG");
-        assert(board.sent.back() == "#006 2/2 OK^Configuration Saved" && board.flash["DIGI_EN"] == "1" && board.flash["DIGI_DELAY"] == "3");
+        board.batch(6, "AT+TRK_LOG=1^AT+SAVECONFIG");
+        assert(board.sent.back() == "#006 2/2 OK^Configuration Saved" && board.flash["TRK_LOG"] == "1" && board.flash["DIGI_DELAY"] == "3");
         board.batch(6, "AT+DIGI_DELAY=10^AT+SAVECONFIG");
         assert(board.flash["DIGI_DELAY"] == "10");
         // Without the copy nothing could be undone.
         board.batchFits = false;
-        board.batch(6, "AT+DIGI_EN=0^AT+SAVECONFIG^AT+RESET");
-        assert(board.sent.back() == "#006 NOT DONE, NO MEMORY" && board.flash["DIGI_EN"] == "1" && !board.held && board.session->ready());
+        board.batch(6, "AT+TRK_LOG=0^AT+SAVECONFIG^AT+RESET");
+        assert(board.sent.back() == "#006 NOT DONE, NO MEMORY" && board.flash["TRK_LOG"] == "1" && !board.held && board.session->ready());
     }
     // Without a confirmation the old values return after 10 minutes, and after a power cut at any time.
     for (uint32_t cut = 0; cut <= 700; ++cut)
@@ -1141,11 +1143,11 @@ static void testSession()
     {
         // Something is only in RAM. A trial would lose it or keep it, so it does not start.
         FakeBoard board;
-        board.ram["DIGI_EN"] = "1";
+        board.ram["TRK_LOG"] = "1";
         board.batch(5, trial);
         board.pass(100);
         assert(board.sent.back() == "#005 NOT STARTED, UNSAVED SETTINGS, SEND AT+RESET" && board.sent.size() == 1);
-        assert(board.flash == old && board.ram["DIGI_EN"] == "1" && board.radio == old && !board.locked && board.session->ready());
+        assert(board.flash == old && board.ram["TRK_LOG"] == "1" && board.radio == old && !board.locked && board.session->ready());
         board.batch(6, "AT+SAVECONFIG");
         board.batch(7, trial);
         assert(board.sent.back() == "#007 TRIAL, CONFIRM WITHIN 10 MIN");
@@ -1323,15 +1325,15 @@ static void testPlainSession()
     const auto count = [](const FakeBoard &board, char what) { return std::count(board.order.begin(), board.order.end(), what); };
     {
         FakeBoard board;
-        assert(board.ask("AT+DIGI_EN=1^AT+DIGI_EN?") == "2/2 OK^OK" && board.ram["DIGI_EN"] == "1" && board.flash == old);
-        assert(board.ask("AT+SAVECONFIG") == "1/1 Configuration Saved" && board.flash["DIGI_EN"] == "1");
-        assert((board.reported == std::vector<std::string>{"N0CALL-7 AT+DIGI_EN=1 OK", "N0CALL-7 AT+DIGI_EN? OK", "N0CALL-7 AT+SAVECONFIG Configuration Saved"}));
-        board.batch(1, "AT+DIGI_EN=1");
+        assert(board.ask("AT+TRK_LOG=1^AT+TRK_LOG?") == "2/2 OK^OK" && board.ram["TRK_LOG"] == "1" && board.flash == old);
+        assert(board.ask("AT+SAVECONFIG") == "1/1 Configuration Saved" && board.flash["TRK_LOG"] == "1");
+        assert((board.reported == std::vector<std::string>{"N0CALL-7 AT+TRK_LOG=1 OK", "N0CALL-7 AT+TRK_LOG? OK", "N0CALL-7 AT+SAVECONFIG Configuration Saved"}));
+        board.batch(1, "AT+TRK_LOG=1");
         assert(board.reported.size() == 3); // Only what nobody has signed.
         // The same list as for signed ones, and never a part of a message with something else in it.
-        for (const char *bad : {"AT+MQTT_USER?", "AT+DIGI_EN=0^AT+WIFI0SSID?", "AT+HTTP_PASSWORD=x", "AT+WIFI_SSID=x", "AT+DIGI_MYCALL=x", "AT+AT_CMD_MSG=0", "AT+DIGI_EN=0^AT+HTTP_PASSWORD=x",
+        for (const char *bad : {"AT+MQTT_USER?", "AT+TRK_LOG=0^AT+WIFI0SSID?", "AT+HTTP_PASSWORD=x", "AT+WIFI_SSID=x", "AT+DIGI_MYCALL=x", "AT+AT_CMD_MSG=0", "AT+TRK_LOG=0^AT+HTTP_PASSWORD=x",
                                 "AT+RESET^AT", "AT+RF_FREQ=433.775^AT+SAVECONFIG", "AT+SAVECONFIG^AT+SAVECONFIG", "AT^", "AT+TRIAL=1^AT+RF_FREQ=433.775"})
-            assert(board.ask(bad).find(" NOT ALLOWED") != std::string::npos && board.ram == board.flash && board.flash["DIGI_EN"] == "1");
+            assert(board.ask(bad).find(" NOT ALLOWED") != std::string::npos && board.ram == board.flash && board.flash["TRK_LOG"] == "1");
         assert(board.ask(("AT+TRIAL=" HASH "^AT+RF_FREQ=1")).find("NOT ALLOWED") != std::string::npos && phase(board) == Phase::Idle);
         assert(board.reported.size() == 3);
         assert(board.ask("AT+RESET") == "1/1 RESTART" && board.reported.back() == "N0CALL-7 AT+RESET RESTART");
@@ -1371,7 +1373,7 @@ static void testPlainSession()
         assert(board.ask("AT+RF_FREQ=1") == "ANOTHER TRIAL IS RUNNING");
         // Nor does a restart without a signature end it. That uses up no restart and runs nothing.
         const auto before = board.ram;
-        for (const char *restart : {"AT+RESET", "AT+DIGI_EN=1^AT+RESTART"})
+        for (const char *restart : {"AT+RESET", "AT+TRK_LOG=1^AT+RESTART"})
             assert(board.ask(restart) == "ANOTHER TRIAL IS RUNNING" && phase(board) == Phase::OnTrial && board.ram == before && !board.marked && !board.held);
         assert(board.confirm("#005!" + secret) == Taken::Yes && board.sent.back() == "#005 CONFIRMED");
         assert(board.ask("AT+RESET") == "1/1 RESTART");
@@ -1388,18 +1390,18 @@ static void testPlainSession()
         FakeBoard board;
         for (int i = 0; i < 8; ++i)
         {
-            assert(board.ask("AT+DIGI_EN=1^AT+DIGI_BCN=1^AT+DIGI_DELAY=0^AT+SAVECONFIG") == "NOT DONE, digipeater delay out_of_range");
+            assert(board.ask("AT+TRK_LOG=1^AT+DIGI_BCN=1^AT+DIGI_DELAY=0^AT+SAVECONFIG") == "NOT DONE, digipeater delay out_of_range");
             assert(board.reported.back() == "N0CALL-7 all of them UNDONE" && board.ram == old && board.flash == old);
             assert(board.ask("AT+DIGI_DELAY=0^AT+RESET") == "NOT DONE, digipeater delay out_of_range" && !board.marked && !board.held);
         }
-        for (const char *bad : {"AT+DIGI_EN=1^AT+RF_BW=9", "AT+RF_FREQ=433.5^AT+RF_BW=9"})
+        for (const char *bad : {"AT+TRK_LOG=1^AT+RF_BW=9", "AT+RF_FREQ=433.5^AT+RF_BW=9"})
         {
             board.ask(bad);
             board.pass(20);
             assert(board.sent.back() == "NOT DONE, ERR: AT+RF_BW=9" && board.reported.back() == "N0CALL-7 all of them UNDONE");
             assert(board.ram == old && board.flash == old && board.radio == old && phase(board) == Phase::Idle);
         }
-        board.batch(9, "AT+DIGI_EN=1^AT+DIGI_PATH=9^AT+SAVECONFIG");
+        board.batch(9, "AT+TRK_LOG=1^AT+DIGI_PATH=9^AT+SAVECONFIG");
         assert(board.sent.back() == "#009 NOT DONE, ERR: AT+DIGI_PATH=9" && board.ram == old && board.flash == old);
         board.update = true;
         for (int i = 0; i < 5; ++i)
@@ -1423,7 +1425,7 @@ static void testPlainSession()
         long restarts = 0;
         for (unsigned i = 0; board.now - start < days * 24 * 3600000; ++i)
         {
-            board.plain(std::vector<std::string>{"AT+SAVECONFIG", "AT+RESET", "AT+RF_FREQ=433." + std::to_string(i), "AT+DIGI_EN=1^AT+SAVECONFIG^AT+RESET", "AT!1", "AT!2"}[i % 6]);
+            board.plain(std::vector<std::string>{"AT+SAVECONFIG", "AT+RESET", "AT+RF_FREQ=433." + std::to_string(i), "AT+TRK_LOG=1^AT+SAVECONFIG^AT+RESET", "AT!1", "AT!2"}[i % 6]);
             board.pass(30);
             if (count(board, 'R') != restarts)
             {
@@ -1470,29 +1472,29 @@ static void testFailedCommand()
                 board.pass(20);
                 assert(board.ram == ram && board.order.find_first_of("aR") == std::string::npos);
             };
-            for (const char *bad : {"AT+DIGI_PATH=9^AT+DIGI_EN=1^AT+SAVECONFIG^AT+RESET", "AT+DIGI_EN=1^AT+DIGI_PATH=9^AT+DIGI_BCN=1^AT+SAVECONFIG^AT+RESET", "AT+DIGI_EN=1^AT+DIGI_PATH=9"})
+            for (const char *bad : {"AT+DIGI_PATH=9^AT+TRK_LOG=1^AT+SAVECONFIG^AT+RESET", "AT+TRK_LOG=1^AT+DIGI_PATH=9^AT+DIGI_BCN=1^AT+SAVECONFIG^AT+RESET", "AT+TRK_LOG=1^AT+DIGI_PATH=9"})
                 fails(bad, "ERR: AT+DIGI_PATH=9");
-            fails("AT+DIGI_EN=1^AT+DIGI_PATH?^AT+DIGI_BCN=1^AT+SAVECONFIG", "ERR: AT+DIGI_PATH?");
+            fails("AT+TRK_LOG=1^AT+DIGI_PATH?^AT+DIGI_BCN=1^AT+SAVECONFIG", "ERR: AT+DIGI_PATH?");
             // The save itself, with everything before it done.
             board.flashWorks = false;
-            for (const char *bad : {"AT+DIGI_EN=1^AT+SAVECONFIG", "AT+DIGI_EN=1^AT+SAVECONFIG^AT+RESET"})
+            for (const char *bad : {"AT+TRK_LOG=1^AT+SAVECONFIG", "AT+TRK_LOG=1^AT+SAVECONFIG^AT+RESET"})
                 fails(bad, "Failed to Save Configuration");
             // It may have written, so it counts for a stranger.
             if (source == Source::Plain)
             {
-                board.ask("AT+DIGI_EN=1^AT+SAVECONFIG");
-                assert(board.ask("AT+DIGI_EN=1^AT+SAVECONFIG").find("NOT DONE, TRY AGAIN IN ") == 0);
+                board.ask("AT+TRK_LOG=1^AT+SAVECONFIG");
+                assert(board.ask("AT+TRK_LOG=1^AT+SAVECONFIG").find("NOT DONE, TRY AGAIN IN ") == 0);
             }
             board.flashWorks = true;
             if (onTrial)
             {
                 assert(board.confirm("#005!" + secret) == Taken::Yes);
-                assert(board.sent.back() == "#005 CONFIRMED" && board.flash["RF_FREQ"] == "433.775" && board.flash["DIGI_EN"] == "0");
+                assert(board.sent.back() == "#005 CONFIRMED" && board.flash["RF_FREQ"] == "433.775" && board.flash["TRK_LOG"] == "0");
             }
         }
     // A question alone has changed nothing.
     FakeBoard board;
-    board.batch(6, "AT+DIGI_EN?^AT+DIGI_PATH?^AT");
+    board.batch(6, "AT+TRK_LOG?^AT+DIGI_PATH?^AT");
     assert(board.sent.back() == "#006 1/3 OK^ERR");
 }
 
@@ -1573,8 +1575,8 @@ static void testOwner()
     // running, saving, and before its restart. Neither waits, nor is a signature lost.
     const std::string secret(secretChars, '7'), trial = trialOf(secret);
     for (const Phase when : {Phase::Announced, Phase::Applying, Phase::OnTrial, Phase::Saving, Phase::Restarting})
-        for (const std::string &commands : {trial, std::string("AT+DIGI_EN=1"), std::string("AT+DIGI_EN=1^AT+SAVECONFIG"), std::string("AT+SAVECONFIG"),
-                                            std::string("AT+RESET"), std::string("AT+DIGI_EN?"), std::string("AT+HTTP_PASSWORD=x")})
+        for (const std::string &commands : {trial, std::string("AT+TRK_LOG=1"), std::string("AT+TRK_LOG=1^AT+SAVECONFIG"), std::string("AT+SAVECONFIG"),
+                                            std::string("AT+RESET"), std::string("AT+TRK_LOG?"), std::string("AT+HTTP_PASSWORD=x")})
         {
             FakeBoard board;
             board.session->begin(board.now, false, 0);
@@ -1599,14 +1601,14 @@ static void testOwner()
                 assert(board.confirm("#005!" + secret) == Taken::Yes && board.sent.back() == "#005 CONFIRMED");
                 assert(board.flash["RF_FREQ"] == "433.775" && board.ram == board.flash && !board.locked && !board.timer);
             }
-            else if (commands == "AT+DIGI_EN?" || commands == "AT+HTTP_PASSWORD=x")
+            else if (commands == "AT+TRK_LOG?" || commands == "AT+HTTP_PASSWORD=x")
                 assert(phase(board) == when && board.marked && board.locked && board.sent.back().find("#005 ") == 0);
             else
             {
                 FakeBoard::Settings now = old;
-                now["DIGI_EN"] = commands[3] == 'D' ? "1" : "0";
+                now["TRK_LOG"] = commands[3] == 'T' ? "1" : "0";
                 assert(board.ram == now && !board.locked && !board.timer && !board.marked && board.sent.back().find("#005 NOT") == std::string::npos);
-                assert(board.flash == (commands == "AT+DIGI_EN=1" ? old : now));
+                assert(board.flash == (commands == "AT+TRK_LOG=1" ? old : now));
                 assert(phase(board) == (commands == "AT+RESET" ? Phase::Restarting : Phase::Idle));
                 board.pass(700);
                 assert((board.order.find('R') != std::string::npos) == (commands == "AT+RESET"));
@@ -1643,16 +1645,16 @@ static void testForeignEdits()
         FakeBoard board;
         board.batch(5, start.c_str());
         board.pass(20);
-        board.ram["DIGI_EN"] = "1";
+        board.ram["TRK_LOG"] = "1";
         assert(board.confirm(right) == Taken::Yes && board.sent.back() == "#005 CONFIRMED");
-        assert(board.flash["RF_FREQ"] == "433.775" && board.flash["DIGI_EN"] == "0" && board.ram["DIGI_EN"] == "1");
+        assert(board.flash["RF_FREQ"] == "433.775" && board.flash["TRK_LOG"] == "0" && board.ram["TRK_LOG"] == "1");
     }
     {
         // Between the announcement and the change: there is no way to tell them apart.
         FakeBoard board;
         board.batch(5, start.c_str());
         board.pass(3);
-        board.ram["DIGI_EN"] = "1";
+        board.ram["TRK_LOG"] = "1";
         board.pass(10);
         assert(board.sent.back() == "#005 NOT STARTED, UNSAVED SETTINGS, SEND AT+RESET");
         assert(board.flash == old && board.radio == old && !board.locked && !board.timer && board.session->ready());
@@ -1698,7 +1700,7 @@ static void testHangingTask()
         board.batch(6, start.c_str());
         board.pass(120);
         assert(board.sent.back() == "#006 RADIO BUSY" && !board.timer);
-        board.ram["DIGI_EN"] = "1";
+        board.ram["TRK_LOG"] = "1";
         board.batch(7, start.c_str());
         assert(board.sent.back().find("#007 NOT STARTED") == 0 && !board.timer);
         board.batch(8, "AT+RESET");
