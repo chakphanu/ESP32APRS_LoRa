@@ -373,6 +373,12 @@ The environment `BV5DJ-board` did not build, because the pin that detects its SD
 without that switch now: a card has to be in at the start, and is not noticed later. The pins of its radio are
 not known either and have to be set. Nobody has tried it on hardware.
 
+### A buoy has an environment of its own
+
+`ht-ct62-buoy` builds the firmware for a buoy on the HT-CT62. Before, `-DBUOY` had to be added by hand. The page
+About offers a buoy no update from the server any more, because that would put the normal firmware of the HT-CT62
+on it. Upload a file that you have built instead. It builds, but nobody has tried it on hardware.
+
 ### The display goes dark in time
 
 The time after which the display goes off counted from the last heard packet, so on a busy channel it stayed lit. Now

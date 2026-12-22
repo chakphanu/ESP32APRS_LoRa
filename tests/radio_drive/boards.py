@@ -16,6 +16,7 @@ ONE_WATT = "-9:3 -6:8.6 -5:10 0:14 5:18 22:33"
 EXPECTED = {
     "lora-tracker": ["Unknown 10 127"],
     "ht-ct62": ["None 10 127"],
+    "ht-ct62-buoy": ["Unknown 22 127"],
     "esp32c3-mini": ["Own 10 127"],
     "esp32_c6_devkit": ["Own 10 127"],
     "ttgo-t1": ["Own 10 127"],
@@ -39,7 +40,6 @@ EXPECTED = {
 # Boards that are built with a flag of their own.
 MORE = {
     "aprs-lora-dongle -DVHF": ["Unknown 20 127"],
-    "ht-ct62 -DBUOY": ["Unknown 22 127"],
 }
 PROGRAM = """
 #include "board/radio_drive.h"

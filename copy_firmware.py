@@ -3,6 +3,7 @@ import os, re, shutil, json, datetime
 
 FIRMWARE_NAMES = {
     "ht-ct62":            "HTCT62",
+    "ht-ct62-buoy":       "HTCT62_BUOY",
     "esp32c3-mini":       "ESP32C3mini",
     "esp32-sh1106_8MB":   "ESP32SH1106_8B",
     "ttgo-lora32-v1":     "TTGO_LoRa32V1",

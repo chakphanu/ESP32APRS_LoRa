@@ -13,6 +13,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 EXPECTED = {
     "lora-tracker": "lora_tracker",
     "ht-ct62": "ht_ct62",
+    "ht-ct62-buoy": "ht_ct62 buoy BATTERY_ADC BUOY",
     "esp32c3-mini": "esp32c3_mini",
     "esp32_c6_devkit": "esp32_c6_devkit",
     "ttgo-t1": "ttgo_t1",
@@ -35,7 +36,6 @@ EXPECTED = {
 }
 # Builds that a user makes, with the flags of an env and more.
 MORE = {
-    "ht-ct62 -DBUOY": "ht_ct62 buoy BATTERY_ADC BUOY",
     "esp32c3-mini -DBUOY": "esp32c3_mini buoy BATTERY_ADC BUOY",
     "lora-tracker -DBUOY": "lora_tracker buoy BATTERY_ADC BUOY",
 }
@@ -49,6 +49,7 @@ FLAGS = ["HAS_AXP2101", "HAS_AXP152", "HAS_IP5306", "HAS_BATTERY_ADC", "HAS_FAN"
 PROGRAM = '#include "board/profile.h"\n' + "".join(
     f"#if FW_{flag}\nconst char *{flag} = fw::board::profile.name;\n#endif\n" for flag in FLAGS) + """
 static_assert(fw::board::profile.name[0] != 0);
+static_assert(!FW_IS_BUOY || fw::board::profile.file[0] == 0);
 """
 
 

@@ -11,6 +11,7 @@ namespace fw::board {
 
 constexpr Profile asBuoy(Profile board)
 {
+    board.file = ""; // An update from the server would put the firmware without the buoy on it.
     board.radio[0].on = true;
     board.radio[0].drive = {Pa::Unknown, 22};
     board.uart1 = {19, 18, true};
