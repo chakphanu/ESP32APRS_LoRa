@@ -26,6 +26,9 @@ bool setupPending(uint8_t channel);
 
 // The new settings do not fit together. That can stay so for good: nothing may wait for it.
 bool setupHeld(uint8_t channel);
+// The key of the first stored setting that does not fit the others, or null. Also if the
+// radio works with it, because it had it at the start. While held, the one it waits for.
+const char *unfitSetting(uint8_t channel);
 
 // Every chip has the stored settings. Call it under the settings lock.
 bool chipsFollow();

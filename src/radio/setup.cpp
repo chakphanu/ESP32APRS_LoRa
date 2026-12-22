@@ -24,6 +24,7 @@ struct Channel
     bool known = false; // chip and seen hold something
     uint32_t changedMs = 0, sinceMs = 0;
     std::atomic<bool> misfit{false}; // Only while waiting. Reported once.
+    std::atomic<const char *> unfit{nullptr};
     std::atomic<bool> changing{false}, waiting{true}, running{false};
 };
 
@@ -47,6 +48,17 @@ std::atomic<uint32_t> looked{UINT32_MAX};
 static_assert(std::is_trivially_copyable<RadioConfig>::value, "Compared as bytes");
 bool same(const RadioConfig &a, const RadioConfig &b) { return !std::memcmp(&a, &b, sizeof(a)); }
 
+// The first setting of the radio that does not fit the others, except those that a radio
+// with the settings working has as well.
+const char *findUnfit(const RadioConfig &radio, const RadioConfig *working)
+{
+    using namespace settings;
+    for (unsigned i = 0; radio.en && i < radioGroup.count; ++i)
+        if (check(radioGroup, i, &radio) != Issue::None && (!working || check(radioGroup, i, working) == Issue::None))
+            return radioGroup.fields[i].key;
+    return nullptr;
+}
+
 void look(uint32_t now)
 {
     if (settings::generation() == looked)
@@ -60,6 +72,7 @@ void look(uint32_t now)
         if (same(c.seen, stored))
             continue;
         std::memcpy(&c.seen, &stored, sizeof(stored));
+        c.unfit = findUnfit(c.seen, nullptr);
         c.waiting = true;
         if (!c.known)
             continue; // The first setup waits for nothing.
@@ -77,15 +90,15 @@ void look(uint32_t now)
 // older firmware took more, and such a station must go on.
 bool fits(Channel &c)
 {
-    using namespace settings;
-    const char *bad = nullptr;
-    for (unsigned i = 0; c.seen.en && !bad && i < radioGroup.count; ++i)
-        if (check(radioGroup, i, &c.seen) != Issue::None && (!c.chip.en || check(radioGroup, i, &c.chip) == Issue::None))
-            bad = radioGroup.fields[i].key;
-    if (bad && !c.misfit)
-        log_e("RF%u waits: %s does not fit the other settings", c.number, bad);
-    c.misfit = bad != nullptr;
-    return !bad;
+    const char *const unfit = findUnfit(c.seen, c.chip.en ? &c.chip : nullptr);
+    if (unfit)
+    {
+        if (!c.misfit)
+            log_e("RF%u waits: %s does not fit the other settings", c.number, unfit);
+        c.unfit = unfit;
+    }
+    c.misfit = unfit != nullptr;
+    return !unfit;
 }
 
 void setUp(Channel &c)
@@ -118,7 +131,11 @@ void startRadios()
 {
     look(millis());
     for (Channel &c : channels)
+    {
+        if (const char *const unfit = c.unfit)
+            log_e("RF%u: %s does not fit the other settings", c.number, unfit);
         setUp(c);
+    }
 }
 
 void followSettings()
@@ -149,6 +166,7 @@ bool setupPending(uint8_t channel)
 }
 
 bool setupHeld(uint8_t channel) { return channels[channel - 1].misfit; }
+const char *unfitSetting(uint8_t channel) { return channels[channel - 1].unfit; }
 
 bool chipsFollow()
 {

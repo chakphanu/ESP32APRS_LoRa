@@ -175,22 +175,23 @@ static void testAt()
     assert(at("AT+RF_MODE=1") == "OK");
     run(5000);
     assert(!setups[0] && setupPending(1) && setupHeld(1) && !ready(1) && !std::memcmp(&chip.rf, &fsk, sizeof(fsk)));
+    assert(unfitSetting(1) == std::string("bandwidth"));
     // Back to the old mode.
     assert(at("AT+RF_MODE=2") == "OK");
     run(400);
-    assert(!setups[0] && !setupHeld(1) && !setupPending(1) && ready(1));
+    assert(!setups[0] && !setupHeld(1) && !setupPending(1) && ready(1) && !unfitSetting(1));
     assert(at("AT+RF_MODE=1") == "OK");
     run(400);
     assert(!setups[0] && setupHeld(1));
     assert(at("AT+RF_BW=500") == "OK");
     run(400);
-    assert(setups[0] == 1 && chip.rf.mode == 1 && chip.rf.bw == 500 && ready(1) && !setupHeld(1));
+    assert(setups[0] == 1 && chip.rf.mode == 1 && chip.rf.bw == 500 && ready(1) && !setupHeld(1) && !unfitSetting(1));
     settle();
     // A radio that is off needs nothing, and comes on only with settings that fit.
     at("AT+RF_MODE=2");
     at("AT+RF_EN=0");
     run(400);
-    assert(setups[0] == 1 && !chip.rf.en && !setupPending(1));
+    assert(setups[0] == 1 && !chip.rf.en && !setupPending(1) && !unfitSetting(1));
     at("AT+RF_EN=1");
     run(2000);
     assert(setups[0] == 1 && setupPending(1) && !ready(1));
@@ -201,10 +202,23 @@ static void testAt()
         fw::settings::Edit edit;
         config.rf.bw = 11;
     }
+    // The owner is told, but the radio sends: at the start, and after another change.
     startRadios();
+    assert(chip.rf.bw == 11 && unfitSetting(1) == std::string("bandwidth") && !setupHeld(1));
+    run(2000);
+    assert(ready(1) && !setupPending(1));
     power(fsk.power + 1);
     run(2000);
     assert(chip.rf.bw == 11 && chip.rf.power == fsk.power + 1 && ready(1));
+    assert(unfitSetting(1) == std::string("bandwidth") && !setupHeld(1));
+    // One more that does not fit is what the radio waits for, so that one is named.
+    {
+        fw::settings::Edit edit;
+        config.rf.power = 25;
+        config.rf.cr = 12;
+    }
+    run(2000);
+    assert(setupHeld(1) && unfitSetting(1) == std::string("power"));
     {
         fw::settings::Edit edit;
         config.rf = fsk;
@@ -360,7 +374,7 @@ int main()
     run(50);
     assert(!setups[0]);
     startRadios();
-    assert(setups[0] == 1 && chipHasAll() && !setupPending(1) && ready(1));
+    assert(setups[0] == 1 && chipHasAll() && !setupPending(1) && ready(1) && !unfitSetting(1));
     AFSKInitAct = true;
     run(1000);
     assert(setups[0] == 1 && polled.power == 2);
