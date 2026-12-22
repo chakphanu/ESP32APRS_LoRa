@@ -10,8 +10,10 @@
 #include "config_persistence.h"
 #include "radio/setup.h"
 #include <cassert>
+#include <cstdlib>
 #include <functional>
 #include <iostream>
+#include <new>
 #include <string>
 #include <thread>
 #include <utility>
@@ -33,11 +35,28 @@ void fw::power::noteActivity() {}
 
 bool saveConfiguration(const char *, const Configuration &) { return true; }
 static float freqInFile = 0;
-bool loadConfiguration(const char *, Configuration &loaded)
+bool loadConfiguration(const char *, Configuration &loaded, bool *)
 {
     loaded.rf.freq = freqInFile;
     return true;
 }
+
+// Low heap: nothing as large as the settings can be allocated.
+static std::atomic<bool> lowHeap{false};
+void *operator new(size_t size, const std::nothrow_t &) noexcept
+{
+    return lowHeap && size >= sizeof(Configuration) ? nullptr : std::malloc(size);
+}
+void *operator new(size_t size)
+{
+    void *const memory = operator new(size, std::nothrow);
+    if (!memory)
+        throw std::bad_alloc();
+    return memory;
+}
+void operator delete(void *memory) noexcept { std::free(memory); }
+void operator delete(void *memory, size_t) noexcept { std::free(memory); }
+void operator delete(void *memory, const std::nothrow_t &) noexcept { std::free(memory); }
 
 static unsigned setups[2] = {};
 static RadioConfig polled; // what the poll works with; a setup refreshes it, too
@@ -234,6 +253,17 @@ static void testFrames()
     settle();
 }
 
+// The transmit queue waits for the setup, so it must not need memory that may be gone.
+static void testLowHeap()
+{
+    lowHeap = true;
+    power(5);
+    run(400);
+    assert(setups[0] == 1 && chip.rf.power == 5 && ready(1));
+    lowHeap = false;
+    settle();
+}
+
 #ifdef RF2
 static void testSecond()
 {
@@ -281,6 +311,7 @@ int main()
     testAt();
     testOthers();
     testFrames();
+    testLowHeap();
 #ifdef RF2
     testSecond();
 #endif

@@ -3,8 +3,6 @@
 #include <LibAPRSesp.h>
 #include <atomic>
 #include <cstring>
-#include <memory>
-#include <new>
 #include <type_traits>
 
 namespace fw::radio {
@@ -34,6 +32,12 @@ Channel channels[] = {
     {APRS_init2, &Configuration::rf1, APRS_rf2TxBusy},
 #endif
 };
+
+// What a setup reads, so that no other task writes it meanwhile. It has a fixed place
+// because the transmit queue waits for the setup, which so cannot fail for want of
+// heap. One is enough: the poll starts after startRadios() and sets up one radio
+// after the other.
+Configuration setupCopy;
 
 // The generation of the values in Channel::seen.
 std::atomic<uint32_t> looked{UINT32_MAX};
@@ -70,23 +74,19 @@ void setUp(Channel &c)
 {
     if (c.busy())
         return;
-    // The setup must not read values that another task is just writing.
-    const std::unique_ptr<Configuration> copy(new (std::nothrow) Configuration);
-    if (!copy)
-        return;
     {
         const settings::Read read;
         // Under the lock no SameSettings can queue a frame.
         if (!read || settings::generation() != looked || c.busy())
             return;
-        *copy = config;
+        setupCopy = config;
         std::memcpy(&c.chip, &c.seen, sizeof(c.chip));
         c.known = true;
         // In this order for setupPending().
         c.running = true;
         c.waiting = c.changing.load();
     }
-    c.setUp(copy.get()); // APRS_radioStatus() tells how it went.
+    c.setUp(&setupCopy); // APRS_radioStatus() tells how it went.
     c.sinceMs = millis();
     c.running = false;
 }
