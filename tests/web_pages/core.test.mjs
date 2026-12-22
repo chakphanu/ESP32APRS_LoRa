@@ -1,0 +1,101 @@
+// web/core.js and web/app.js with a device that is busy, silent or restarts.
+import assert from "node:assert/strict";
+import { document, button, settle } from "./dom.mjs";
+
+// Waits of the pages take no time here, and the test counts them.
+let waits = [], running = 0, most = 0;
+const realTimeout = globalThis.setTimeout;
+globalThis.setTimeout = (run, ms = 0) => { waits.push(ms); return realTimeout(run, Math.min(ms, 1)); };
+const answers = new Map(), asked = [];
+globalThis.fetch = async (url, options) => {
+  const path = url.replace("/api/v1/", "");
+  asked.push([options.method, path, options.headers["If-Match"], options.body]);
+  most = Math.max(most, ++running);
+  await new Promise((done) => setImmediate(done));
+  running--;
+  const next = answers.get(path), [status, body] = (Array.isArray(next[0]) ? (next.length > 1 ? next.shift() : next[0]) : next);
+  if (status === 0) throw new Error("no network");
+  return new Response(body, { status });
+};
+const count = (path) => asked.filter((a) => a[1] === path).length;
+
+const { h, api, get, poll, later } = await import(process.env.WEB + "/core.js");
+
+// Text never becomes markup, and a missing child is left out.
+assert.deepEqual(h("p", null, "<b>", null, ["x", [undefined, 1]]).nodes, ["<b>", "x", "1"]);
+
+// A busy device is asked again, up to four times.
+answers.set("a", [[503, "{}"], [503, "{}"], [200, '{"x":1}']]);
+assert.deepEqual(await get("a"), { x: 1 });
+assert.equal(count("a"), 3);
+assert.deepEqual(waits.filter((ms) => ms >= 100), [1000, 1000]);
+answers.set("b", [503, '{"error":"busy"}']);
+await assert.rejects(get("b"), /busy/);
+assert.equal(count("b"), 4);
+
+// The tag goes with the change. A refusal with fields is an answer, another one is not.
+answers.set("settings/x", [412, '{"error":"changed","fields":[]}']);
+assert.equal((await api("PATCH", "settings/x", { values: { k: 1 } }, "0a")).error, "changed");
+assert.deepEqual(asked.at(-1), ["PATCH", "settings/x", '"0a"', '{"values":{"k":1}}']);
+answers.set("c", [500, "not JSON"]);
+await assert.rejects(get("c"), /HTTP 500/);
+
+// One request at a time, also after a failed one.
+answers.set("d", [0]);
+answers.set("e", [200, "{}"]);
+most = 0;
+const results = await Promise.allSettled([get("d"), get("e"), get("e")]);
+assert.deepEqual(results.map((r) => r.status), ["rejected", "fulfilled", "fulfilled"]);
+assert.equal(most, 1);
+
+// A closed part builds its content once, when it is opened.
+let built = 0;
+const part = later("More", () => { built++; return h("p", null, "content"); });
+part.dispatchEvent(new Event("toggle"));
+assert.equal(built, 0);
+part.open = true;
+part.dispatchEvent(new Event("toggle"));
+part.dispatchEvent(new Event("toggle"));
+assert.equal(built, 1);
+
+// A page asks as long as it is shown.
+const page = h("div");
+document.body.append(page);
+answers.set("p", [[200, '{"n":1}'], [0], [200, '{"n":2}']]);
+const drawn = [];
+poll(page, "p", 1, (now) => {
+  drawn.push(now.n, document.body.classList.contains("offline"));
+  if (now.n === 2) page.remove();
+});
+await settle(); await settle(); await settle();
+assert.deepEqual(drawn, [1, false, 2, true]);
+const total = count("p");
+await settle();
+assert.equal(count("p"), total, "a page that was left asks no more");
+
+// The whole page. The radio page needs the system first: a device that stays
+// busy gives a message and a button, not an empty page.
+answers.set("system", [200, '{"host":"<b>","version":"1","radio2":false,"mqtt":false}']);
+answers.set("state", [200, '{"igate":true,"aprs_is":false}']);
+answers.set("radio", [200, '{"radio":"listening","radio_code":0,"radio_rx_only":false}']);
+answers.set("settings/radio", [200, '{"tag":"1","fields":[]}']);
+answers.set("settings/transmit", [200, '{"tag":"1","fields":[]}']);
+globalThis.location = { hash: "#/radio", hostname: "device" };
+globalThis.localStorage = {};
+globalThis.matchMedia = () => ({ matches: false });
+globalThis.addEventListener = () => {};
+globalThis.WebSocket = class { close() {} };
+await import(process.env.WEB + "/app.js");
+// The menu is there with the first answer; after that the device gets busy.
+while (!document.title) await new Promise((done) => setImmediate(done));
+answers.set("system", [503, "{}"]);
+for (let i = 0; i < 8; i++) await settle();
+const main = [...document.body.all()].find((n) => n.tagName === "MAIN");
+assert.equal(document.title, "<b>");
+assert.ok(main.textContent.includes("The page could not be loaded."), main.textContent);
+answers.set("system", [200, '{"host":"x","version":"1","radio2":false}']);
+button("Try again").click();
+for (let i = 0; i < 8; i++) await settle();
+assert.ok(!main.textContent.includes("could not") && main.textContent.includes("Receiving"), main.textContent);
+console.log("API client and page loader passed");
+process.exit(0);

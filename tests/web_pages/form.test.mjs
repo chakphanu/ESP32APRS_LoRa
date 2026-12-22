@@ -141,6 +141,27 @@ async function save(node) { submit(node); await settle(); }
   assert.equal(at("sync").value, "0x12");
   assert.ok(button("Save").disabled && button("Undo").disabled && !row("preamble").classList.contains("refused"));
 }
+// A refusal belongs to the value that was sent, not to the one typed since.
+{
+  await open();
+  type(at("preamble"), "2");
+  leave(at("preamble"));
+  await save(at("preamble"));
+  assert.ok(row("preamble").classList.contains("refused"));
+  type(at("preamble"), "9");
+  leave(at("preamble"));
+  await settle();
+  assert.ok(!row("preamble").classList.contains("refused"));
+  stored.power = 19;
+  button("Undo").click();
+  await settle();
+  pick(at("chip"), 9);
+  const answer = slow();
+  await settle();
+  pick(at("power"), 17);
+  await answer();
+  assert.ok(!row("power").classList.contains("refused"));
+}
 // Somebody else saved first: nothing is lost on either side.
 {
   await open();

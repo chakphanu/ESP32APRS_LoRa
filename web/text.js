@@ -1,7 +1,7 @@
 // Every text the new pages show. A translation needs to change only this file.
 export const text = {
   menu: "Menu", theme: "Theme", oldPage: "Opens the present settings page", loading: "Loading...",
-  pageFailed: "The page could not be loaded. Reload to try again.",
+  pageFailed: "The page could not be loaded.",
 
   dashboard: "Dashboard", messages: "Messages", packets: "Packets", gnss: "GNSS", radio: "Radio", igate: "IGate",
   digi: "Digipeater", tracker: "Tracker", wx: "Weather", tlm: "Telemetry", sensor: "Sensors", vpn: "VPN",

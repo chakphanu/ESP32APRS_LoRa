@@ -36,7 +36,8 @@ async function show() {
     page.replaceChildren();
     if (page.isConnected) await module.default(page);
   } catch (e) {
-    page.replaceChildren(h("p", { className: "card error" }, text.pageFailed));
+    page.replaceChildren(h("div", { className: "card" }, h("p", { className: "error" }, text.pageFailed),
+      h("button", { type: "button", onclick: show }, text.again)));
   }
 }
 
