@@ -44,8 +44,9 @@ struct FrameFormat {
     explicit FrameFormat(const RadioSettings &s)
         : type(s.type), mode(s.mode), ax25(s.ax25), enabled(s.enabled), fifoRefill(s.dio1 > -1) {}
 };
-// Not is_always_lock_free: the ESP32 builds deny it for want of a compare-exchange,
-// but load and store of an aligned word are one instruction.
+// Not is_always_lock_free: the ESP32 builds deny it for want of a compare-exchange.
+// In the firmware load and store are one plain l32i and s32i on Xtensa, lw and sw on
+// RISC-V, with barriers and without a call of __atomic_load_4 that takes a lock.
 static_assert(sizeof(std::atomic<FrameFormat>) == 4 && alignof(std::atomic<FrameFormat>) == 4, "One word");
 
 } // namespace fw::radio
