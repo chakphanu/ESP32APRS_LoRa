@@ -144,7 +144,7 @@ async function save(node) { submit(node); await settle(); }
   await settle();
   assert.equal(at("preamble").value, "8");
   assert.equal(at("sync").value, "0x12");
-  assert.ok(button("Save").disabled && button("Undo").disabled && !row("preamble").classList.contains("refused"));
+  assert.ok(button("Apply Change").disabled && button("Undo").disabled && !row("preamble").classList.contains("refused"));
 }
 // A refusal belongs to the value that was sent, not to the one typed since.
 {
@@ -179,7 +179,7 @@ async function save(node) { submit(node); await settle(); }
   assert.equal(status(), "changed elsewhere");
   assert.equal(at("sf").value, "9");
   assert.equal(at("preamble").value, "10");
-  assert.ok(!button("Save").disabled);
+  assert.ok(!button("Apply Change").disabled);
   await save(at("preamble"));
   assert.deepEqual([stored.sf, stored.preamble], [9, 10]);
 }
@@ -194,7 +194,7 @@ async function save(node) { submit(node); await settle(); }
   type(at("sync"), "0x34");
   leave(at("sync"));
   type(at("power"), "99");
-  assert.ok(button("Save").disabled && button("Undo").disabled);
+  assert.ok(button("Apply Change").disabled && button("Undo").disabled);
   submit(at("sync"));
   await answer();
   assert.equal(sent.filter(([method]) => method === "PATCH").length, 1);
@@ -202,11 +202,11 @@ async function save(node) { submit(node); await settle(); }
   assert.equal(at("sync").value, "0x34");
   assert.equal(at("power").value, "99");
   assert.equal(status(), "Saved, except what you changed meanwhile.");
-  assert.ok(!button("Save").disabled);
+  assert.ok(!button("Apply Change").disabled);
   await save(at("sync"));
   assert.deepEqual(sent.at(-1), ["PATCH", "radio", { sync: 52 }, '"2"']);
   assert.equal(status(), "Saved");
-  assert.ok(button("Save").disabled);
+  assert.ok(button("Apply Change").disabled);
 }
 // The same field again during its own save.
 {

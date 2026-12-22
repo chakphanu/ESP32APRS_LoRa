@@ -68,7 +68,7 @@ leave(password);
 type(password, "");
 leave(password);
 await settle();
-assert.ok([...formOf(password).all()].filter((n) => n.tagName === "BUTTON" && !n.hidden && n.textContent === "Save")[0].disabled, "no change is left");
+assert.ok([...formOf(password).all()].filter((n) => n.tagName === "BUTTON" && !n.hidden && n.textContent === "Apply Change")[0].disabled, "no change is left");
 const remove = [...formOf(password).all()].find((n) => n.classList.contains("remove"));
 remove.click();
 await settle();

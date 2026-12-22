@@ -83,7 +83,8 @@ answers.set("settings/transmit", [200, '{"tag":"1","fields":[]}']);
 globalThis.location = { hash: "#/radio", hostname: "device" };
 globalThis.localStorage = {};
 globalThis.matchMedia = () => ({ matches: false });
-globalThis.addEventListener = () => {};
+let moved;
+globalThis.addEventListener = (name, run) => { moved = run; };
 globalThis.WebSocket = class { close() {} };
 await import(process.env.WEB + "/app.js");
 // The menu is there with the first answer; after that the device gets busy.
@@ -97,11 +98,16 @@ answers.set("system", [200, '{"host":"x","version":"1","radio2":false}']);
 button("Try again").click();
 for (let i = 0; i < 8; i++) await settle();
 assert.ok(!main.textContent.includes("could not") && main.textContent.includes("Receiving"), main.textContent);
-const burger = [...document.body.all()].find((n) => n.className === "burger");
-for (const open of ["false", "true", "false"]) {
-  assert.equal(burger.ariaExpanded, open);
-  assert.equal(document.body.classList.contains("open"), open === "true");
-  burger.click();
-}
+// The tabs keep the old names and order. A page without a tab leaves that of its
+// parent active and links back to it.
+const nav = [...document.body.all()].find((n) => n.tagName === "NAV"), active = () => nav.children.filter((n) => n.ariaCurrent).map((n) => n.textContent);
+assert.equal(nav.textContent, "DashBoardRadioIGATEDIGITRACKERWXTLMSENSORVPNMSGWiFiMODSystemFileAbout", "without MQTT");
+assert.deepEqual(active(), ["Radio"]);
+globalThis.location.hash = "#/packets";
+moved();
+await settle();
+assert.deepEqual(active(), ["DashBoard"]);
+assert.match(main.textContent, /^DashBoard . Packets/);
+assert.equal(main.children[0].children[0].href, "/#DashBoard");
 console.log("API client and page loader passed");
 process.exit(0);

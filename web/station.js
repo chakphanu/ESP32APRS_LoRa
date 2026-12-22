@@ -1,15 +1,19 @@
-// What the pages of the IGate, the digipeater and the tracker have in common.
+// What the pages of the IGate, the digipeater, the tracker and the weather have in common.
 import { h, get, later } from "./core.js";
 import { text, directions } from "./text.js";
-import { settingsForm } from "./form.js";
+import { settingsForm, sheet } from "./form.js";
 
 const average = 1000; // 3 is the newest value of sensor 3 and 1003 its average
 
 // Names the options of a choice of sensors. It works without the names as well.
 export const sensorNames = () => get("sensors").catch(() => ({ sensors: [] })).then(({ sensors }) => (value) => {
   const sensor = value % average;
-  return value ? [sensor, sensors[sensor - 1]?.name, value > average && "(" + text.average + ")"].filter(Boolean).join(" ") : text.off;
+  return value ? ["SENSOR#" + sensor, sensors[sensor - 1]?.name, value > average && "(" + text.average + ")"].filter(Boolean).join(" ") : text.none;
 });
+
+// The settings of the position that a station sends, for a sheet.
+export const positionItems = (group) => ({ title: text.positionPart,
+  items: ["beacon", "interval", "use_gnss", "via_rf", "via_rf2", "via_inet", "latitude", "longitude", "altitude"].map((key) => group + "." + key) });
 
 // The four digits of a PHG text stand for steps of power, height, gain and direction.
 const steps = [
@@ -17,13 +21,27 @@ const steps = [
   [...Array(10).keys()].map((dB) => dB + " dB"), directions,
 ];
 
+// A choice for each digit, and the text itself. fill() of the form gets the text.
+export function phgPart(group, fill) {
+  const digits = steps.map((names, i) => h("select", { id: group + "-phg-" + i, onchange: () =>
+    fill({ phg: "PHG" + digits.map((digit) => digit.value || 0).join("") }) },
+  h("option", { value: "" }, "--"), names.map((name, value) => h("option", { value }, name))));
+  const line = (i) => h("div", { className: "field" }, h("label", { htmlFor: digits[i].id }, text.phgParts[i]), h("div", null, digits[i]));
+  const show = (value) => {
+    const now = /^PHG(\d)(\d)(\d)([0-8])/.exec(value("phg")) || [];
+    digits.forEach((digit, i) => { digit.value = now[i + 1] ?? ""; });
+  };
+  // The order of the choices is not that of the digits.
+  return { show, items: { title: text.phg, items: [line(0), line(2), line(1), line(3), group + ".phg"] } };
+}
+
 // The position and the status that a station sends on its own.
 export function beaconCard(group) {
   return later(text.beacon, () => {
-    const digits = steps.map((names, i) => h("select", { ariaLabel: text.phgParts[i] }, names.map((name, value) => h("option", { value }, name))));
-    const form = settingsForm(group, null);
-    return h("div", null, form.node, h("div", { className: "presets below" }, text.phg, digits,
-      h("button", { type: "button", onclick: () => form.fill({ phg: "PHG" + digits.map((digit) => digit.value).join("") }) }, text.use)));
+    const phg = phgPart(group, (wanted) => form.fill(wanted));
+    const page = sheet(null, [phg.items]);
+    const form = page.add(group, { onDraw: phg.show });
+    return page.node;
   });
 }
 
@@ -33,17 +51,27 @@ export const rowsCard = (title, help, count, draw, name = text.channel) => later
 
 // The five channels of the telemetry in a position report. A receiver turns the
 // number back with the factors, so they follow the precision and the offset.
-export function channelsCard(group) {
-  const onEdit = (key, now) => {
-    if (key === "precision") return { factor_b: Number((10 ** -now).toFixed(5)) };
-    if (key === "offset") return { factor_c: 0 - now };
-  };
-  return rowsCard(text.channels, text.channelsHelp, 5, (row) => {
-    const place = h("div");
-    sensorNames().then((nameOf) => place.append(settingsForm(group + "/" + row, null, { nameOf, onEdit }).node));
-    return place;
-  });
-}
+const onEdit = (key, now) => {
+  if (key === "precision") return { factor_b: Number((10 ** -now).toFixed(5)) };
+  if (key === "offset") return { factor_c: 0 - now };
+};
+export const channelsCard = (group) => rowsCard(text.channels, text.channelsHelp, 5, (row) => {
+  const place = h("div");
+  sensorNames().then((nameOf) => place.append(settingsForm(group + "/" + row, null, { nameOf, onEdit }).node));
+  return place;
+});
+
+// The same channels as part of a sheet. page() gives the sheet.
+export const channelItems = (group, page) => Array.from({ length: 5 }, (_, i) => later("CH A" + (i + 1), () => {
+  const path = group + "/" + (i + 1);
+  const place = h("div", null, ["sensor", "name", "unit", "precision", "factor_a", "factor_b", "factor_c", "offset"].map((key) => page().build(path + "." + key)));
+  sensorNames().then((nameOf) => place.prepend(page().add(path, { nameOf, onEdit }).node));
+  return place;
+}));
 
 export const filterCard = (group, title, help) =>
   later(title, () => h("div", null, h("p", { className: "dim" }, help), settingsForm(group, null).node));
+
+// The kinds of packets that a filter lets pass, as part of a sheet.
+export const filterItems = (group, title) => ({ title, className: "many",
+  items: ["message", "status", "telemetry", "weather", "object", "item", "query", "buoy", "position", "mice", "thirdparty", "all"].map((kind) => group + ".pass_" + kind) });

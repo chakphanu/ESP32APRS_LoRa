@@ -1,20 +1,20 @@
-import { h, get, poll, pill } from "./core.js";
-import { text, states } from "./text.js";
+import { h, get } from "./core.js";
+import { text } from "./text.js";
 
-// The pages in the order of the menu. A page with a tab name is still one of
-// the old pages; the others are modules of the same name.
+// The tabs, with the names and the order that users know from the old pages. One
+// with a second name is still an old page; the others are modules of the same name.
 const pages = [
-  ["dashboard", "DashBoard"], ["messages", "MSG"], ["commands"], ["packets"], ["gnss"], ["radio"], ["igate"], ["digi"],
-  ["tracker"], ["wx"], ["tlm"], ["sensor"], ["vpn"], ["mqtt"],
-  ["wifi"], ["mod"], ["system"], ["files", "File"], ["about", "About"],
+  ["dashboard", "DashBoard"], ["radio"], ["igate"], ["digi"], ["tracker"], ["wx"], ["tlm"], ["sensor"],
+  ["vpn"], ["mqtt"], ["messages", "MSG"], ["wifi"], ["mod"], ["system"], ["files", "File"], ["about", "About"],
 ];
+// Pages without a tab of their own, and the tab from which they open.
+const inside = { packets: "dashboard", gnss: "dashboard", commands: "system" };
 const start = "packets";
 
 const root = document.documentElement;
 const main = h("main");
-const state = h("div", { className: "state" });
-const links = h("div");
-const host = h("strong");
+const tabs = h("nav", { ariaLabel: text.menu });
+const host = h("h1");
 const version = h("span");
 
 function toggleTheme() {
@@ -22,22 +22,22 @@ function toggleTheme() {
   root.dataset.theme = localStorage.theme = (root.dataset.theme || dark) === "dark" ? "light" : "dark";
 }
 
-const burger = h("button", { className: "burger", ariaLabel: text.menu, ariaExpanded: "false",
-  onclick: () => openMenu(!document.body.classList.contains("open")) }, "\u2261");
-function openMenu(open) {
-  document.body.classList.toggle("open", open);
-  burger.ariaExpanded = String(open);
-}
+const address = ([name, old]) => (old ? "/#" + old : "#/" + name);
+let last;
 
 async function show() {
   const wanted = location.hash.slice(2);
-  const name = pages.some((p) => p[0] === wanted && !p[1]) ? wanted : start;
-  openMenu(false);
-  for (const link of links.children) link.ariaCurrent = link.hash === "#/" + name ? "page" : null;
-  const last = main.firstChild;
+  const name = inside[wanted] || pages.some((p) => p[0] === wanted && !p[1]) ? wanted : start;
+  const tab = pages.find((p) => p[0] === (inside[name] || name));
+  for (const link of tabs.children) {
+    link.ariaCurrent = link.id === "tab-" + tab[0] ? "page" : null;
+    // On a phone the row of tabs is wider than the display.
+    if (link.ariaCurrent) tabs.scrollLeft = link.offsetLeft - (tabs.clientWidth - link.offsetWidth) / 2;
+  }
   const page = h("div", { className: "page" }, text.loading);
-  main.replaceChildren(page);
+  main.replaceChildren(...(inside[name] ? [h("p", { className: "way" }, h("a", { href: address(tab) }, text[tab[0]]), " \u203a " + text[name])] : []), page);
   if (last) last.dispatchEvent(new Event("leave"));
+  last = page;
   try {
     const module = await import("./" + name + ".js");
     page.replaceChildren();
@@ -50,30 +50,20 @@ async function show() {
 
 function drawMenu(system) {
   document.title = host.textContent = system.host;
-  version.textContent = system.version;
-  links.replaceChildren(...pages.filter((p) => system[p[0]] !== false).map(([name, tab]) =>
-    h("a", tab ? { href: "/#" + tab, title: text.oldPage } : { href: "#/" + name }, text[name])));
+  version.textContent = "V" + system.version;
+  tabs.replaceChildren(...pages.filter((p) => system[p[0]] !== false).map((p) => h("a", { id: "tab-" + p[0], href: address(p) }, text[p[0]])));
   addEventListener("hashchange", show);
   show();
 }
 
-function drawState(now) {
-  // Receive only replaces the plain label of the same connection.
-  const shown = Object.keys(states).filter((k) => k in now && k !== (now.aprs_is_rx ? "aprs_is" : "aprs_is_rx"));
-  state.replaceChildren(...shown.map((k) => pill(h("span"), now[k], states[k])));
-}
-
 if (localStorage.theme) root.dataset.theme = localStorage.theme;
 document.body.append(
-  h("header", null,
-    burger,
-    host, version, h("button", { onclick: toggleTheme }, text.theme)),
-  h("nav", null, state, links), main);
+  h("header", null, host, h("p", null, h("button", { type: "button", onclick: toggleTheme }, text.theme), h("a", { href: "/logout" }, text.logout))),
+  tabs, main, h("footer", null, "ESP32APRS_LoRa Web Configuration ", version));
 
 // The device may be busy for a moment, so ask until it answers.
 (async () => {
   for (;;) {
     try { drawMenu(await get("system")); break; } catch (e) { await new Promise((done) => setTimeout(done, 2000)); }
   }
-  poll(state, "state", 10, drawState);
 })();

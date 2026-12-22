@@ -50,42 +50,95 @@ function read(node, field) {
   return field.hex ? fromHex(node.value) : node.value;
 }
 
+// The buttons, the message and the warning of one or more groups of settings. Each
+// of the groups is saved by its own request, one after the other.
+function saveBar(title, ...content) {
+  const parts = [];
+  let busy = false;
+  const save = h("button", { className: "primary", disabled: true }, text.save);
+  const undo = h("button", { type: "button", disabled: true, onclick: () => parts.forEach((part) => part.undo()) }, text.undo);
+  const message = h("span", { role: "status" });
+  const warning = h("p", { className: "warning", role: "alert", hidden: true });
+  // The device checks the values. The browser would refuse to send any change
+  // while the form shows a stored value that is out of range.
+  const form = h("form", { noValidate: true, onsubmit: submit }, content, warning, h("div", { className: "actions" }, message, undo, save));
+  const node = h("section", { className: title ? "card" : "" }, title && h("h2", null, title), form);
+
+  function say(words, bad) {
+    message.textContent = words;
+    message.className = bad ? "error" : "dim";
+  }
+
+  function update() {
+    const changed = parts.filter((part) => part.changed());
+    save.disabled = undo.disabled = busy || !changed.length;
+    const words = changed.map((part) => part.warning()).filter(Boolean).join(" ");
+    if (warning.textContent !== words) warning.textContent = words;
+    warning.hidden = !words;
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    const changed = parts.filter((part) => part.changed());
+    if (busy || !changed.length) return;
+    busy = true;
+    update();
+    say(text.saving);
+    const problems = [];
+    for (const part of changed) problems.push(await part.send());
+    busy = false;
+    update();
+    const failed = new Set(problems.filter(Boolean));
+    if (failed.size) say([...failed, ...(problems.includes("") ? [text.savedRest] : [])].join(" "), true);
+    else say(parts.some((part) => part.changed()) ? text.savedPart : text.saved);
+  }
+  return { node, form, parts, say, update };
+}
+
+// One section for several groups, in the order of the list. "group.key" stands for
+// a setting, { title, items } for a part with a heading and a node for itself.
+// add() returns the form of a group; what has no place in the list is in its node.
+export function sheet(title, items) {
+  const slots = new Map(), top = h("div");
+  const build = (item) => {
+    if (item.items) return h("fieldset", { className: item.className || "" }, h("legend", null, item.title), item.items.map(build));
+    if (typeof item !== "string") return item;
+    const slot = h("div", { hidden: true });
+    slots.set(item, slot);
+    return slot;
+  };
+  const bar = saveBar(title, top, items.map(build));
+  const place = (name, line) => {
+    slots.get(name)?.replaceWith(line);
+    return slots.has(name) && slots.set(name, line);
+  };
+  const add = (group, options) => {
+    const part = settingsForm(group, null, { ...options, bar, place });
+    top.append(part.node);
+    return part;
+  };
+  return { node: bar.node, build, add };
+}
+
 // onDraw(value) runs after each change; value(key) gives what the form shows.
 // onEdit(key, now) may give other values that fit to the one the user entered. They
 // do not replace what the user has entered too.
 // nameOf(option) gives the words for an option that has none in choices. Without a title there is no card.
 // warn(value) gives what the user must know before saving the present changes.
 // note(key, words) replaces the words for a refused value that is stored.
-export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {}, nameOf = String, warn = () => "" } = {}) {
+// bar and place come from a sheet, which shows every setting where the user looks for it.
+export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {}, nameOf = String, warn = () => "", bar, place } = {}) {
   const path = "settings/" + group;
   const rows = new Map(), edits = new Map(), entered = new Set();
-  let tag, busy = false;
-  const save = h("button", { className: "primary", disabled: true }, text.save);
-  const undo = h("button", { type: "button", disabled: true, onclick: () => { edits.clear(); entered.clear(); load(); } }, text.undo);
-  const message = h("span", { role: "status" });
-  const warning = h("p", { className: "warning", role: "alert", hidden: true });
+  let tag;
   const list = h("div", null, text.loading), more = h("div");
   const advanced = h("details", { hidden: true }, h("summary", null, text.advanced), more);
-  // The device checks the values. The browser would refuse to send any change
-  // while the form shows a stored value that is out of range.
-  const form = h("form", { noValidate: true, onsubmit: submit }, list, advanced, warning, h("div", { className: "actions" }, message, undo, save));
-  const node = h("section", { className: title ? "card" : "" }, title && h("h2", null, title), form);
+  const inSheet = Boolean(bar);
+  bar ||= saveBar(title, list, advanced);
+  const node = inSheet ? list : bar.node;
 
   const value = (key) => (edits.has(key) ? edits.get(key) : rows.get(key)?.field.value);
   const values = () => ({ values: Object.fromEntries(edits) });
-
-  // The tag is known again when the answer to a save is here.
-  const buttons = () => {
-    save.disabled = undo.disabled = busy || !edits.size;
-    const words = edits.size ? warn(value) : "";
-    if (warning.textContent !== words) warning.textContent = words;
-    warning.hidden = !words;
-  };
-
-  function say(words, bad) {
-    message.textContent = words;
-    message.className = bad ? "error" : "dim";
-  }
 
   // What the device says of a field. The control itself is not touched while the
   // user is in it or has typed something that is not a change yet: the answer to
@@ -102,6 +155,7 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
       const old = row.node;
       row.node = control(kind, row.id, field);
       row.kind = kind;
+      row.line.classList.toggle("flag", kind === "checkbox");
       row.node.addEventListener("input", () => { row.typing = true; });
       row.node.addEventListener("change", () => { row.typing = false; change(field.key); });
       row.node.addEventListener("blur", () => {
@@ -141,7 +195,7 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
     row.remove = "set" in field && !field.needed && removeButton(field.key);
     row.line = h("div", { className: "field" }, h("label", { htmlFor: id }, labels[field.key]),
       h("div", null, row.node, row.unit, row.remove || null, symbolList(field.key), helps[field.key] && h("small", { id: id + "-help" }, helps[field.key]), row.error));
-    (field.advanced ? more : list).append(row.line);
+    if (!place?.(group + "." + field.key, row.line)) (field.advanced && !inSheet ? more : list).append(row.line);
     if (field.advanced) advanced.hidden = false;
     rows.set(field.key, row);
     return row;
@@ -162,7 +216,7 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
       show(row);
       if (field.advanced && field.issue) advanced.open = true;
     }
-    buttons();
+    bar.update();
     onDraw(value);
   }
 
@@ -172,7 +226,7 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
     try {
       draw(await api("POST", path + "/check", values()), sent);
     } catch (e) {
-      say(e.message, true);
+      bar.say(e.message, true);
     }
   }
 
@@ -191,8 +245,8 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
     row.node.ariaInvalid = null;
     row.error.textContent = "";
     row.line.classList.remove("refused");
-    say("");
-    buttons();
+    bar.say("");
+    bar.update();
     onDraw(value);
     const more = Object.entries(onEdit(key, now) || {}).filter(([other]) => !entered.has(other));
     if (more.length) await fill(Object.fromEntries(more));
@@ -202,7 +256,7 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
   // Fills in several values for the user to look at and save. A width that the
   // chip does not have becomes the nearest one.
   async function fill(wanted) {
-    say("");
+    bar.say("");
     for (const key in wanted) {
       edits.set(key, wanted[key]);
       entered.delete(key);
@@ -219,44 +273,38 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
     if (moved) await check();
   }
 
-  async function submit(event) {
-    event.preventDefault();
-    if (busy) return;
-    busy = true;
-    buttons();
-    say(text.saving);
+  // Stores the changes. The answer is what went wrong, or nothing.
+  async function send() {
     const sent = new Map(edits);
     try {
       const answer = await api("PATCH", path, values(), tag);
-      busy = false;
       // What the user changed during the save is still to be saved.
       if (!answer.error) for (const [key, now] of sent) if (edits.get(key) === now) {
         edits.delete(key);
         entered.delete(key);
       }
       draw(answer, sent);
-      if (answer.error) say(answer.error, true);
-      else if (!answer.saved) say(text.notSaved, true);
-      else say(edits.size ? text.savedPart : text.saved);
+      return answer.error || (answer.saved ? "" : text.notSaved);
     } catch (e) {
-      busy = false;
-      buttons();
-      say(e.message, true);
+      return e.message;
     }
   }
 
   async function load() {
-    say("");
+    bar.say("");
     try {
       draw(await api("GET", path));
     } catch (e) {
       list.replaceChildren(h("p", { className: "error" }, e.message), h("button", { type: "button", onclick: load }, text.again));
+      for (const row of rows.values()) row.line.hidden = true;
       rows.clear();
       advanced.hidden = true;
     }
   }
+  const undo = () => { edits.clear(); entered.clear(); return load(); };
+  bar.parts.push({ changed: () => edits.size > 0, warning: () => warn(value), send, undo });
   load();
   const stored = (key) => (edits.has(key) ? undefined : rows.get(key)?.field);
   const note = (key, words) => { rows.get(key).error.textContent = words; };
-  return { node, form, fill, value, stored, note };
+  return { node, form: bar.form, fill, value, stored, note };
 }

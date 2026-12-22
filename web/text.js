@@ -1,11 +1,12 @@
 // Every text the new pages show. A translation needs to change only this file.
 export const text = {
-  menu: "Menu", theme: "Theme", oldPage: "Opens the present settings page", loading: "Loading...",
+  menu: "Pages", logout: "[LOG OUT]", theme: "Theme", loading: "Loading...",
   pageFailed: "The page could not be loaded.",
 
-  dashboard: "Dashboard", messages: "Messages", packets: "Packets", gnss: "GNSS", radio: "Radio", igate: "IGate",
-  digi: "Digipeater", tracker: "Tracker", wx: "Weather", tlm: "Telemetry", sensor: "Sensors", vpn: "VPN",
-  mqtt: "MQTT", wifi: "WiFi", mod: "Hardware", system: "System", files: "Files", about: "About",
+  // The names of the tabs.
+  dashboard: "DashBoard", messages: "MSG", radio: "Radio", igate: "IGATE", digi: "DIGI", tracker: "TRACKER", wx: "WX", tlm: "TLM",
+  sensor: "SENSOR", vpn: "VPN", mqtt: "MQTT", wifi: "WiFi", mod: "MOD", system: "System", files: "File", about: "About",
+  packets: "Packets", gnss: "GNSS",
 
   connected: "Connected", notConnected: "Not connected", disconnected: "Not connected, trying again", pause: "Pause", resume: "Resume", clear: "Clear",
 
@@ -22,24 +23,25 @@ export const text = {
   // By the quality number of the GGA sentence.
   qualities: ["No fix", "GPS", "DGPS", "PPS", "RTK fixed", "RTK float", "Estimated", "Manual", "Simulation"],
 
-  save: "Save", undo: "Undo", again: "Try again", saving: "Saving...", saved: "Saved", unchanged: "(unchanged)", notSet: "(none)", removed: "(removed)", remove: "Remove", advanced: "Advanced",
+  save: "Apply Change", undo: "Undo", again: "Try again", saving: "Saving...", saved: "Saved", unchanged: "(unchanged)", notSet: "(none)", removed: "(removed)", remove: "Remove", advanced: "Advanced",
   notSaved: "In use now, but not saved: it is lost after a restart. Save again.",
-  savedPart: "Saved, except what you changed meanwhile.",
-  radio1: "Radio 1", radio2: "Radio 2", transmit: "Transmission", presets: "Fill in:", output: "Output with the amplifier:",
+  savedPart: "Saved, except what you changed meanwhile.", savedRest: "The other changes are saved.",
+  radio1: "Radio Module", radio2: "Radio Module 2", loraPart: "LoRa Modem Configuration", fskPart: "GFSK Modem Configuration", presets: "Fill in:", output: "Output with the amplifier:",
   stored: "Stored", chipSends: "the chip sends",
   starting: "Starting", rxOnly: "Receiving only", rxOnlyReason: "Nothing is transmitted.", radioError: "The radio reported an error.",
-  off: "Off", average: "average", now: "Now", averageColumn: "Average", age: "Age",
+  off: "Off", none: "NONE", average: "average", now: "Now", averageColumn: "Average", age: "Age",
   weatherNow: "Weather now", weatherOff: "The weather report is off. The values are shown all the same.",
-  noFields: "No field has a sensor yet. Choose them below.", station: "Station and report", sources: "Sensors of the fields",
+  noFields: "No field has a sensor yet. Choose them above.", wxTitle: "[WX] Weather Station", sources: "SENSOR: Selection",
   old: "old", oldHelp: "Old means that the sensor should have given a newer value by now. Reports leave it out.",
   weatherHelp: "The values as the next report sends them. It leaves out the old ones. The gust is the highest of the last five reports.",
   sourcesHelp: "Each field takes the newest value of a sensor or its average.",
   sensorsNow: "Readings", oneSensor: "Sensor", noSensors: "No sensor is on yet. Turn one on below.", unknown: "--",
   sensorHelp: "Each reading v becomes a * v * v + b * v + c.",
 
-  aprsServer: "APRS-IS server", beacon: "Position and status", phg: "Fill in PHG:", use: "Use", usualSymbols: "Usual symbols",
-  phgParts: ["Power", "Antenna height above the surroundings", "Antenna gain", "Direction"],
-  toInet: "Packets from the radio to the Internet", toRf: "Packets from the Internet to the radio",
+  igateTitle: "[IGATE] Internet Gateway Mode", igateFilter: "[IGATE] Filter", positionPart: "POSITION", telemetryPart: "Telemetry (v=0->8280)",
+  beacon: "Position and status", phg: "PHG", usualSymbols: "Usual symbols",
+  phgParts: ["Radio TX Power", "Height", "Antenna Gain", "Antenna/Direction"],
+  toInet: "Filter RF to Internet", toRf: "Filter Internet to RF",
   numbers: "Numbers", numbersHelp: "The device sends a whole number v from 0 to 255. A receiver shows a * v * v + b * v + c.",
   bits: "Bits", bitsHelp: "A receiver shows the unit for a bit that is active.",
   whereWhen: "Position and time of the reports",
@@ -103,12 +105,6 @@ export const text = {
   pinsHelp: "-1 stands for no pin. The pins of the flash memory are refused.", neverUsed: "Not set",
 };
 
-// The short labels of the state at the top of the menu.
-export const states = {
-  igate: "IGATE", digi: "DIGI", wx: "WX", tracker: "TRACKER", aprs_is: "APRS-IS", aprs_is_rx: "APRS-IS (RX only)",
-  vpn: "VPN", ppp: "PPPoS", mqtt: "MQTT",
-};
-
 // Why the IGate has no connection, or only half of one.
 export const linkStates = {
   bad_call: "The call sign and its SSID cannot be used on APRS-IS.", connecting: "Connecting.",
@@ -141,26 +137,26 @@ export const modeHints = {
   4: "For your own (G)FSK links.",
 };
 
-export const presets = { uhf: "LoRa UHF", vhf: "LoRa VHF", cb: "LoRa 923", g3ruh: "G3RUH", ais: "AIS" };
+export const presets = { uhf: "UHF", vhf: "VHF", cb: "AS923", g3ruh: "G3RUH", ais: "AIS" };
 
 // Labels and helps by the key of a setting, issues by the name the device gives.
 export const labels = {
-  enable: "Enable", chip: "Chip", mode: "Modem", freq: "Frequency", freq_offset: "Frequency offset", power: "Transmit power",
-  pa_gain: "Amplifier gain", max_power: "Amplifier limit", lna_gain: "Receive amplifier gain", rx_boost: "Receive boost",
-  bandwidth: "Bandwidth", preamble: "Preamble", sf: "Spreading factor", cr: "Coding rate", sync: "Sync word",
-  ax25: "AX.25 frames", cad: "Listen before transmit", bitrate: "Bit rate", shaping: "Shaping", encoding: "Encoding",
-  callsign: "Call sign", ssid: "SSID", object: "Object name", comment: "Comment", path: "Path", interval: "Interval",
-  timestamp: "Time stamp", via_rf: "Send by radio 1", via_rf2: "Send by radio 2", via_inet: "Send to the Internet",
-  use_gnss: "Position of the GNSS receiver", latitude: "Latitude", longitude: "Longitude", altitude: "Altitude",
+  enable: "Enable", chip: "Chip Type", mode: "Modem", freq: "Frequency", freq_offset: "Offset Freq", power: "TX Power",
+  pa_gain: "PA", max_power: "Max Power", lna_gain: "LNA", rx_boost: "RX Boost",
+  bandwidth: "BW", preamble: "Preamble Length", sf: "Spread Factor", cr: "Coding Rate", sync: "Sync Word",
+  ax25: "AX.25 Protocol", cad: "CAD", bitrate: "Baud Rate", shaping: "Shaping", encoding: "Encoding",
+  callsign: "Station Callsign", ssid: "Station SSID", object: "Item/Obj Name", comment: "Text Comment", path: "PATH", interval: "Interval",
+  timestamp: "Time Stamp", via_rf: "TX Channel: RF1", via_rf2: "TX Channel: RF2", via_inet: "TX Channel: Internet",
+  use_gnss: "Location: GPS", latitude: "Latitude", longitude: "Longitude", altitude: "Altitude",
   type: "Type", name: "Name", unit: "Unit", input: "Input", address: "Address, register or pin", sample_time: "Read every",
-  average_time: "Average over", factor_a: "Factor a", factor_b: "Factor b", factor_c: "Factor c",
-  wind_dir: "Wind direction", wind_speed: "Wind speed", wind_gust: "Wind gust", temperature: "Temperature", rain: "Rain",
-  rain_24h: "Rain in 24 hours", rain_midnight: "Rain since midnight", humidity: "Humidity", pressure: "Pressure at the station",
-  luminosity: "Solar radiation", snow: "Snow", soil_temp: "Soil temperature", soil_moisture: "Soil moisture",
-  water_temp: "Water temperature", water_tds: "Dissolved solids in water", water_level: "Water level", pm25: "PM 2.5",
-  pm10: "PM 10", co2: "CO2", ch2o: "Formaldehyde", tvoc: "TVOC", uv: "UV index", sound: "Sound", battery_volt: "Battery voltage",
-  battery_current: "Battery current", solar_volt: "Solar cell voltage",
-  rf_to_inet: "Radio to Internet", inet_to_rf: "Internet to radio", server_filter: "Filter at the server",
+  average_time: "Average over", factor_a: "EQNS a", factor_b: "EQNS b", factor_c: "EQNS c",
+  wind_dir: "Wind Course", wind_speed: "Wind Speed", wind_gust: "Wind Gust", temperature: "Temperature", rain: "Rain 1hr",
+  rain_24h: "Rain 24hr", rain_midnight: "Rain Midnight", humidity: "Humidity", pressure: "Barometric",
+  luminosity: "Luminosity", snow: "Snow", soil_temp: "Soil Temperature", soil_moisture: "Soil Humidity",
+  water_temp: "Water Temperature", water_tds: "Water TDS", water_level: "Water Level", pm25: "PM 2.5",
+  pm10: "PM 10", co2: "Co2", ch2o: "CH2O", tvoc: "TVOC", uv: "UV", sound: "SOUND", battery_volt: "VBAT",
+  battery_current: "IBAT", solar_volt: "VSOLAR",
+  rf_to_inet: "RF2INET", inet_to_rf: "INET2RF", server_filter: "Server Filter",
   names_interval: "Send the names every", counter: "Number", state: "State", active_high: "Active when on",
   compress: "Compressed position", mice_type: "Mic-E message", send_altitude: "Send the altitude", ask_rssi: "Ask for the RSSI",
   ask_snr: "Ask for the SNR", ask_freq_error: "Ask for the frequency error",
@@ -168,9 +164,9 @@ export const labels = {
   fast_speed: "Full rate from", standing_interval: "Interval while standing", moving_interval: "Longest interval while moving",
   turn_interval: "Shortest interval at a turn", turn_angle: "Turn",
   backup: "On without the Internet", repeat_delay: "Longest delay",
-  beacon: "Send the position", symbol: "Symbol", phg: "Power, height, gain", status: "Status text", status_interval: "Status interval",
-  telemetry_every: "Send telemetry", pass_message: "Messages", pass_position: "Positions", pass_object: "Objects", pass_item: "Items",
-  pass_weather: "Weather", pass_telemetry: "Telemetry", pass_status: "Status", pass_query: "Queries", pass_buoy: "Buoys", pass_mice: "Mic-E positions", pass_thirdparty: "Packets of another network", pass_all: "Everything",
+  beacon: "Beacon", symbol: "Station Symbol", phg: "PHG Text", status: "Text Status", status_interval: "Text Status Interval",
+  telemetry_every: "Interval", pass_message: "Message", pass_position: "Position", pass_object: "Object", pass_item: "Item",
+  pass_weather: "Weather", pass_telemetry: "Telemetry", pass_status: "Status", pass_query: "Query", pass_buoy: "Buoy", pass_mice: "Mic-E", pass_thirdparty: "Third party", pass_all: "ALL",
   sensor: "Sensor", precision: "Precision", offset: "Offset",
   vpn_address: "Address in the VPN", netmask: "Netmask", gateway: "Gateway", public_key: "Public key of the server", private_key: "Private key of the device",
   user: "User", password: "Password", topic: "Send to", subscribe: "Listen to", mqtt_packets: "Send heard packets", mqtt_weather: "Send the weather",
@@ -188,24 +184,24 @@ export const labels = {
   log_tracker: "Tracker", log_igate: "IGate", log_digi: "Digipeater", log_weather: "Weather", log_flash: "Keep in the flash memory",
   flip: "Turn the picture around", brightness: "Brightness", off_after: "Off after", popup_time: "Show a packet for", show_sent: "Show sent packets", show_heard: "Show heard packets",
   show_radio: "From the radio", show_inet: "From the Internet", head_up: "Direction as seen from the course",
-  tx_timeslot: "Pause between transmissions", server: "Server", port: "Port",
+  tx_timeslot: "TX Time Slot", server: "Server Host", port: "Server Port",
 };
 export const helps = {
   freq_offset: "Corrects the crystal. The radio uses the sum of both.",
-  power: "Of the radio chip, without the amplifier.",
-  pa_gain: "Only for the shown power. 0 without an amplifier.",
-  max_power: "Only for the shown power. Must be above the gain.",
-  lna_gain: "Of an external amplifier. It is taken off the shown RSSI.",
+  power: "Of the radio chip, without the amplifier (PA).",
+  pa_gain: "Gain of the RF power amplifier, only for the shown power. 0 without one.",
+  max_power: "Maximum PA output, only for the shown power. Must be above PA.",
+  lna_gain: "Gain of an external receive amplifier. It is taken off the shown RSSI.",
   rx_boost: "About 2 dB more sensitivity for a little more current.",
-  bandwidth: "In the FSK modems the width of the receiver.",
+  bandwidth: "Bandwidth. With GFSK that of the receiver.",
   preamble: "Symbols with LoRa. Bits with FSK, and at least 32 are sent.",
   cr: "5 means 4/5 and 8 means 4/8.", sync: "0x12 for LoRa APRS. 18 is the same number and works too.",
-  ax25: "On for the FSK modems. Off for the LoRa APRS trackers and IGates of CA2RXU.",
-  cad: "Waits while another LoRa station is on the channel.",
+  ax25: "On for the FSK modems. Off for the LoRa_APRS projects of CA2RXU (richonguzman).",
+  cad: "Channel activity detection: waits while another LoRa station is on the channel.",
   bitrate: "9.6 for G3RUH and AIS.",
   ssid: "Call sign and SSID have at most 9 characters together, such as HS5TQA-15.",
   object: "3 to 9 characters. Empty to report as the station itself.", interval: "Between two reports.",
-  latitude: "Negative in the south.", longitude: "Negative in the west.",
+  latitude: "Positive for north, negative for south.", longitude: "Positive for east, negative for west.",
   altitude: "Above sea level. The weather station also turns its pressure into that at sea level.",
   type: "Fills in the usual name and unit.", input: "Fills in the usual address.", sample_time: "0 reads as often as possible.",
   server_filter: "What the server sends besides the messages, such as m/10 for 10 km around the station.",
@@ -218,9 +214,9 @@ export const helps = {
   repeat_delay: "A random wait before a packet is repeated. 0 waits up to 100 ms.",
   symbol: "The table / or \\ or an overlay letter, then the code.",
   phg: "Such as PHG5130. Empty sends none.", status_interval: "10 or less sends none.",
-  telemetry_every: "0 sends none, 1 with every position, 5 with every fifth.", precision: "Digits after the point.",
+  telemetry_every: "In reports of the position: 0 sends none, 1 with every report, 5 with every fifth.", precision: "Digits after the point.",
   offset: "Added to the reading, so that it is not below zero.",
-  pass_mice: "Short reports of trackers. They also pass as positions.", pass_thirdparty: "Packets that a gateway has packed into its own.",
+  pass_mice: "Short reports of trackers. They also pass with Position.", pass_thirdparty: "Packets that a gateway has packed into its own.",
   wifi_password: "8 to 62 characters. An empty one means a network without a password.",
   user: "Empty when the broker asks for none.",
   subscribe: "The radio sends what arrives here. A text that starts with AT is a command, and runs only when commands by MQTT are on under Hardware. Empty listens to nothing.",
@@ -231,6 +227,8 @@ export const helps = {
   host_name: "Used in the network after a restart.", restart_every: "0 never restarts by itself.", time_zone: "Difference to UTC, such as 7 or 5.5.",
   standby_delay: "How long it stays awake after a start, a packet or the use of a page.",
   rain_24h: "Only for the log. A report does not carry it.", rain_midnight: "Only for the log. A report does not carry it.",
+  callsign: "Call sign without the SSID.", beacon: "Sends the position by itself.", use_gnss: "On, the position of the GNSS receiver. Off, the fixed one (Fix) below.", rf_to_inet: "Switch RF to Internet gateway.", inet_to_rf: "Switch Internet to RF gateway.",
+  tx_timeslot: "Delay between consecutive RF transmissions, for all radios.", timestamp: "Sends the time with the position.", via_rf: "Sends by radio 1.", via_rf2: "Sends by radio 2.", via_inet: "Sends to APRS-IS.",
 };
 export const issues = {
   wrong_type: "This is not a valid value.", out_of_range: "Outside the possible range.",
@@ -277,7 +275,7 @@ export const usualSymbols = (group, key) => {
 };
 
 // By the first digit from the end of a PHG text.
-export const directions = ["All directions", "North-east", "East", "South-east", "South", "South-west", "West", "North-west", "North"];
+export const directions = ["Omni", "NE", "E", "SE", "S", "SW", "W", "NW", "N"];
 
 // By the key of a weather field.
 export const weatherUnits = {

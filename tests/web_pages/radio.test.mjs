@@ -48,7 +48,7 @@ leave(at("bitrate"));
 await choose(2);
 shows({ freq: "434.525", bitrate: "4.8" });
 // A preset is asked for by name, so it replaces everything it knows.
-[...document.body.all()].find((n) => n.className === "presets").children[4].click();
+button("AIS").click();
 await settle();
 shows({ mode: "3", freq: "161.975", bitrate: "9.6" });
 await choose(2);

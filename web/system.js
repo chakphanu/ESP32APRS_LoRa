@@ -33,7 +33,8 @@ function actions() {
     button(text.restart, "restart", { question: text.restartQuestion, done: text.restarting, after: waitForStart }),
     button(text.browserTime, "time", { body: () => ({ utc: Math.round(Date.now() / 1000) }) }),
     button(text.reload, "reload", { done: text.reloaded }),
-    button(text.factory, "factory", { question: text.factoryQuestion, done: text.factoryDone })), result);
+    button(text.factory, "factory", { question: text.factoryQuestion, done: text.factoryDone })), result,
+    h("p", null, h("a", { href: "#/commands" }, text.commands)));
 }
 
 export default async function system(page) {

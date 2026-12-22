@@ -1,7 +1,7 @@
 // The settings and the state of each radio.
 import { h, api, get, pill, poll } from "./core.js";
 import { text, radioStates, radioReasons, modeHints, presets as names } from "./text.js";
-import { settingsForm } from "./form.js";
+import { sheet } from "./form.js";
 
 const aisMode = 3, aisServer = { server: "aprs.nakhonthai.net", port: 24580 };
 const fsk = { bitrate: 9.6, bandwidth: 15.6, shaping: 2, encoding: 0 };
@@ -24,9 +24,13 @@ function output(value, power) {
   return text.output + " " + dBm + " dBm, " + (mW < 1000 ? mW.toPrecision(3) + " mW" : (mW / 1000).toPrecision(3) + " W");
 }
 
-function radioCard(group, title, onMode) {
+const fill = (keys, form) => h("div", { className: "presets" }, text.presets,
+  keys.map((key) => h("button", { type: "button", onclick: () => form().fill(presets[key]) }, names[key])));
+
+// Radio 1 also shows the pause between transmissions, which counts for both.
+function radioCard(group, title, onMode, first) {
   const state = pill(h("span"), false, "-"), reason = h("p", { className: "error" });
-  const hint = h("p", { className: "dim" }), power = h("p", { className: "dim" });
+  const hint = h("p", { className: "hint dim" }), power = h("p", { className: "hint dim" });
   let transmits = false;
   // For a stored power that the chip refuses, the driver takes the next lower
   // one. Its state tells when there is none and the radio only receives.
@@ -38,13 +42,20 @@ function radioCard(group, title, onMode) {
     if (sent !== wanted) form.note("power", text.stored + " " + wanted + " dBm, " + text.chipSends + " " + sent + " dBm.");
     power.textContent = output(form.value, sent);
   }
-  const form = settingsForm(group, title, { onEdit: (key, now) => key === "mode" ? usual[now] : null, onDraw: (value) => {
+  const own = (...keys) => keys.map((key) => group + "." + key), theForm = () => form;
+  const page = sheet(title, [h("p", { className: "state" }, state), reason,
+    ...own("enable", "chip", "mode"), hint, ...own("freq", "freq_offset", "pa_gain", "max_power", "power"), power,
+    ...own("lna_gain", "rx_boost", "cad", "preamble", "bandwidth", "ax25"), "transmit.tx_timeslot",
+    { title: text.loraPart, items: [...own("sf", "sync", "cr"), fill(["vhf", "uhf", "cb"], theForm)] },
+    { title: text.fskPart, items: [...own("bitrate", "shaping", "encoding"), fill(["g3ruh", "ais"], theForm)] },
+  ]);
+  const form = page.add(group, { onEdit: (key, now) => key === "mode" ? usual[now] : null, onDraw: (value) => {
     hint.textContent = modeHints[value("mode")] || "";
     showPower();
     onMode();
   } });
-  form.form.before(h("div", { className: "state" }, state), reason, h("div", { className: "presets" }, text.presets,
-    Object.keys(presets).map((key) => h("button", { type: "button", onclick: () => form.fill(presets[key]) }, names[key]))), hint, power);
+  if (first) page.add("transmit");
+  form.card = page.node;
   form.show = (now) => {
     // The device sets the chip up after it has stored the settings. Off with a
     // code is a new start after a failure. The result is not known in both cases.
@@ -101,8 +112,8 @@ export default async function radio(page) {
   const { radio2 } = await get("system");
   const ais = aisCard(), forms = [];
   const onMode = () => ais.show(forms.some((form) => form.value("mode") === aisMode));
-  forms.push(radioCard("radio", radio2 ? text.radio1 : text.radio, onMode));
+  forms.push(radioCard("radio", text.radio1, onMode, true));
   if (radio2) forms.push(radioCard("radio2", text.radio2, onMode));
-  page.append(ais, ...forms.map((form) => form.node), settingsForm("transmit", text.transmit).node);
+  page.append(...forms.map((form) => form.card), ais);
   poll(page, "radio", 3, (now) => forms.forEach((form) => form.show(now)));
 }

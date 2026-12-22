@@ -21,7 +21,7 @@ for name, content in [*modules.items(), ("app.html", (web / "app.html").read_tex
         assert address in linked, (name, address)
 
 # Every text is in text.js, and none is left over.
-defined = set(re.findall(r"\b(\w+): [\"\[]", texts.split("export const states")[0]))
+defined = set(re.findall(r"\b(\w+): [\"\[]", texts.split("export const linkStates")[0]))
 used = set(re.findall(r"(?<!/)\btext\.(\w+)", code))
 
 # Every setting has a label, every issue its words, and none is left over.
@@ -47,16 +47,24 @@ assert ports == list(range(len(ports))) and types == list(range(len(types)))
 assert choices == {"counter": 11, "state": 9, "bt_mode": 3, "power_mode": 3, "uart": 4, "uart_or_usb": 5, "gnss_port": 5, "modem_uart": 3, "protocol": 4, "mice_type": 9, "path": int(paths), "type": len(types), "input": len(ports)}, choices
 assert modules["sensor.js"].count("[\"") == len(types) - 1
 entries = dict(re.findall(r'\["(\w+)"(?:, "(\w+)")?\]', app))
-assert len(entries) > 10
-assert used | set(entries) == defined, (used | set(entries)) ^ defined
+inside = dict(re.findall(r'(\w+): "(\w+)"', re.search(r"const inside = \{(.*?)\};", app)[1]))
+assert set(inside.values()) <= set(entries) and not set(inside) & set(entries)
+# The names and the order that users know from the old pages.
+words = dict(re.findall(r'(\w+): "([^"]*)"', texts.split("export const")[1]))
+assert [words[name] for name in entries] == ["DashBoard", "Radio", "IGATE", "DIGI", "TRACKER", "WX", "TLM", "SENSOR", "VPN", "MQTT",
+                                             "MSG", "WiFi", "MOD", "System", "File", "About"]
+assert used | set(entries) | set(inside) == defined, (used | set(entries) | set(inside)) ^ defined
 
 # A page is either a module here or a tab of the old pages, never both.
 old = Path("../../src/web/webservice.cpp").read_text(encoding="utf-8", errors="replace")
 tabs = set(re.findall(r"tabName == '(\w+)'", old))
-for name, tab in entries.items():
+for name, tab in [*entries.items(), *((name, "") for name in inside)]:
     assert (tab in tabs) if tab else (name + ".js" in modules), name
 own = re.search(r"IPAddress ap_ip\((.*?)\);", Path("../../src/main.cpp").read_text(encoding="utf-8", errors="replace"))[1]
 assert '"%s"' % own.replace(", ", ".") in modules["reach.js"], own
+# A sheet names its settings by group and key.
+for key in re.findall(r'"(?:igate|igate_beacon|server|weather|transmit)\.(\w+)"', code):
+    assert key in settings, key
 assert tabs == set(entries.values()) - {""}, "a page is reachable from only one menu"
 for file in re.findall(r'from "\./([\w.]+)"', code) + re.findall(r'(?:src|href)="/([\w.]+)"', (web / "app.html").read_text()):
     assert (web / file).is_file(), file
