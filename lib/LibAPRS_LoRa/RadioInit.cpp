@@ -39,6 +39,15 @@ static bool chipAnswers(const fw::radio::RadioSettings &s)
         delay(1);
         digitalWrite(s.reset, HIGH);
     }
+    else
+    {
+        // A chip that sleeps holds BUSY high until NSS falls.
+        spi.beginTransaction(SPISettings(2000000, MSBFIRST, SPI_MODE0));
+        digitalWrite(s.nss, LOW);
+        delay(1);
+        digitalWrite(s.nss, HIGH);
+        spi.endTransaction();
+    }
     const uint32_t start = millis();
     do
     {

@@ -80,6 +80,7 @@ struct Chip
     virtual void execute() = 0;
     virtual bool busy() const { return false; }
     virtual void arrives() {}
+    virtual void wake() {}
     virtual bool receives() const = 0;
     virtual bool asleep() const = 0;
     virtual bool hasFrequency() const = 0; // Of a setup since the last reset.
@@ -124,6 +125,8 @@ struct Chip
         current = ++transfers == faultAt ? fault : Fault::None;
         if (current != Fault::None)
             TRACE("fault");
+        if (powered())
+            wake();
     }
     bool powered() const { return now >= offUntil; }
     void release()
@@ -152,6 +155,7 @@ struct StreamChip : Chip
     // continuous mode: then the next frame follows the last one in the buffer.
     bool continuous = false;
     uint8_t buffer[256] = {}, writeAt = 0, rxLength = 0, rxStart = 0;
+    bool waking = false; // By the falling edge of NSS. It misses the command that follows.
     bool lateFrame = false; // RX_DONE comes with the next packet parameters.
     uint64_t busyUntil = 0;
 
@@ -212,6 +216,14 @@ struct StreamChip : Chip
         raise(flag);
     }
     void arrives() override;
+    void wake() override
+    {
+        waking = mode == Sleep && !stuck;
+        if (!waking)
+            return;
+        enter(Rc);
+        busyUntil = now + 3500;
+    }
     void raise(uint16_t flags)
     {
         irq |= flags & irqMask;
@@ -259,12 +271,12 @@ struct StreamChip : Chip
         const auto &a = in;
         if (stuck)
             return; // It reads nothing while it is busy.
+        // A chip that slept woke up and does nothing else.
+        if (std::exchange(waking, false))
+            return;
         busyUntil = now + (current == Fault::SlowBusy ? 1200000 : 20);
         if (stuckAfter > 0 && --stuckAfter == 0)
             stuck = true;
-        // A chip that sleeps wakes up and does nothing else.
-        if (mode == Sleep)
-            return enter(Rc);
         if (current == Fault::Ignored || (refusesStandby && a[0] == 0x80 && mode == Tx))
         {
             commandStatus = 5;
@@ -911,6 +923,45 @@ static void restSession(const Radio &radio)
     recovers(radio);
 }
 
+static void rest()
+{
+    for (int i = 0; APRS_rest(RadioRest::Asleep) != RestAnswer::Resting; i++)
+    {
+        if (i == 100)
+            unsafe("the radio does not come to rest", 0);
+        passes(1);
+    }
+}
+
+// The rest is called off with the supply still on. Without a reset pin only NSS wakes a chip.
+static bool resetPins = false;
+static void restCalledOff(const Radio &radio)
+{
+    for (const Radio &each : radios)
+    {
+        if (!resetPins)
+            each.config.reset_gpio = -1;
+        each.setup(&config);
+    }
+    frame(radio);
+    for (int i = 0; i < 3; i++)
+    {
+        rest();
+        for (const Radio &each : radios)
+            if (!each.chip->asleep())
+                unsafe("the chip does not sleep", 0);
+        APRS_resume();
+        passes(3);
+        for (const Radio &each : radios)
+            if (each.port.link.state() != fw::radio::LinkState::Listening || !each.chip->receives())
+                unsafe("the radio is deaf after the rest", 0);
+        const unsigned sent = radio.chip->sent;
+        frame(radio);
+        if (radio.chip->sent != sent + 1)
+            unsafe("the frame after the rest was not sent", 0);
+    }
+}
+
 // BUSY of one chip stays high from some command of the rest on. The rest holds the poll and
 // the loop task, so it must be short, and so must the setups after it: the other radio
 // goes on meanwhile.
@@ -1140,6 +1191,11 @@ int main(int argc, char **argv)
             for (const Fault kind : {Fault::BadStatus, Fault::NoAnswer, Fault::Ignored, Fault::SlowBusy, Fault::WrongData})
                 for (uint64_t at = 1; at <= inRest; at++)
                     check("rest", restSession, kind, at);
+            for (const bool with : {true, false})
+            {
+                resetPins = with;
+                check("rest called off", restCalledOff, Fault::None, 0);
+            }
             for (const bool forGood : {false, true})
             {
                 stuckForGood = forGood;
