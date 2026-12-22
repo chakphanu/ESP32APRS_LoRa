@@ -609,11 +609,15 @@ static void failedRearm()
             auto &radio = radios[channel - 1];
             configureLora(false);
             init();
+            tick(60000);
+            poll("reports of the pass before");
+            tick(60000); // Both kinds of report are allowed again.
             const int before = rxCallbacks;
             inject(channel, prefixPacket(secondPacket), false);
             radio.receiveResult = lost;
-            const unsigned begins = radio.begins, receives = radio.receives;
+            const unsigned begins = radio.begins, receives = radio.receives, logs = errorLogs;
             poll("frame delivered, rearm fails");
+            assert(errorLogs == logs + 1); // No refused event next to it.
             assert(rxCallbacks == before + 1 && radio.begins == begins && radio.receives == receives + 1);
             sendFresh(channel, shortPacket); // Kept: the retry is due at once.
             radio.receiveResult = 0;

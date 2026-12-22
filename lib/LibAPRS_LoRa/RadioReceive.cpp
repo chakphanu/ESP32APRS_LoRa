@@ -146,8 +146,8 @@ static bool receiveFrame(const RadioPort &port)
             log_d("[LoRa%u] Receive failed, code %d", port.channel, state);
         }
     }
-    if (port.rx.disabled() && port.link.state() != fw::radio::LinkState::Failed)
-        port.rearm(); // An unknown mode left the receiver disabled.
+    if (port.link.state() == fw::radio::LinkState::Paused)
+        port.rearm(); // An unknown mode left the receiver off.
     return received;
 }
 
