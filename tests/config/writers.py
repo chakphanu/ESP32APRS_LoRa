@@ -10,7 +10,8 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 WRITERS = ("src/commands/", "src/config/", "src/settings/", "src/web/api_settings.cpp", "src/web/api_device.cpp",
-           "src/messaging/signed_at.cpp")  # Ends a mode that has no key any more.
+           "src/messaging/signed_at.cpp",  # Ends a mode that has no key any more.
+           "src/web/config_files.cpp")  # The upload of a settings file ends the mode too.
 MEMBER = r"(?<![\w.>])config\.(\w+)(?:\.\w+|\[[^\]]*\])*"
 WRITE = re.compile(rf"{MEMBER}\s*(?:[-+|&^*/%]|<<|>>)?=(?!=)|{MEMBER}\s*(?:\+\+|--)|(?:\+\+|--){MEMBER}|"
                    rf"\b(?:strn?cpy|strlcpy|strn?cat|strlcat|v?sn?printf|mem(?:cpy|set|move))\(\s*&?{MEMBER}|"
