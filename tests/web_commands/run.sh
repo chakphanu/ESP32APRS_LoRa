@@ -25,12 +25,12 @@ wait
 python3 - <<'PY'
 import re
 source = open("../../src/web/api_commands.cpp").read()
-texts = open("../../web/text.js").read()
+texts = open("../../web/text.js").read() + open("../../web/help.en.js").read()
 def words(*tables):
     return {w for t in tables for w in re.findall(r'"(\w+)"', re.search(r"const " + t + r"\[\] = \{(.*?)\};", source, re.S)[1])}
 def table(name):
-    return set(re.findall(r'\b(\w+): "', re.search(r"export const " + name + r" = \{(.*?)\};", texts, re.S)[1]))
-assert table("commandProblems") == words("uploads", "switches", "pastes"), table("commandProblems") ^ words("uploads", "switches", "pastes")
+    return set(re.findall(r'\b(\w+): "', re.search(r"\b" + name + r"(?: =|:) \{(.*?)\n *\}", texts, re.S)[1]))
+assert table("problems") == words("uploads", "switches", "pastes"), table("problems") ^ words("uploads", "switches", "pastes")
 assert table("sendStates") == words("states") - {"empty", "loaded"}, table("sendStates") ^ words("states")
 assert table("trialStates") == words("phases") - {"idle"}, table("trialStates") ^ words("phases")
 PY

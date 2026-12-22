@@ -1,5 +1,6 @@
 import { h, card, facts, pieces, pill, poll, stream } from "./core.js";
 import { text } from "./text.js";
+import { help } from "./help.js";
 import { receiver, feed, hasFix, satellites, compass, dms } from "./nmea.js";
 
 const maxLines = 200, maxBars = 24;
@@ -8,7 +9,7 @@ const clock = (v) => v && v.slice(0, 2) + ":" + v.slice(2, 4) + ":" + v.slice(4,
 
 export default function gnss(page) {
   let r = receiver(), changed = true, paused = false, lines = [];
-  const off = h("p", { className: "card", hidden: true }, pieces(text.gnssOff, { link: h("a", { href: "#/mod" }, text.mod) }));
+  const off = h("p", { className: "card", hidden: true }, pieces(help.gnssOff, { link: h("a", { href: "#/mod" }, text.mod) }));
   const status = pill(h("span"), false, text.disconnected), fix = pill(h("span"), false, text.noFix);
   const position = facts(text.position, [text.latitude, "", text.longitude, "", text.altitude, "", text.geoid, text.map]);
   const motion = facts(text.motion, [text.speed, "", text.course]);
@@ -49,7 +50,7 @@ export default function gnss(page) {
       return h("div", null, h("small", null, snr || "-"), h("span", { className: snr >= 30 ? "good" : "" }, bar), h("small", null, name));
     }));
     level.textContent = sats.best ? text.strongest + " " + sats.best + " dB-Hz, " + text.average + " " + sats.average + " dB-Hz" : "";
-    if (!sats.rows.length) bars.replaceChildren(h("p", { className: "dim" }, text.noSignals));
+    if (!sats.rows.length) bars.replaceChildren(h("p", { className: "dim" }, help.noSignals));
     if (!paused) {
       log.textContent = lines.join("\n");
       log.scrollTop = log.scrollHeight;
@@ -69,7 +70,7 @@ export default function gnss(page) {
     }
     if (lines.length > maxLines) lines = lines.slice(-maxLines);
     changed = true;
-  }, (up, full) => pill(status, up, up ? text.connected : full ? text.streamFull : text.disconnected));
+  }, (up, full) => pill(status, up, up ? text.connected : full ? help.streamFull : text.disconnected));
 
   // The receiver sends many sentences in a second, so draw them together.
   let beat = 0;

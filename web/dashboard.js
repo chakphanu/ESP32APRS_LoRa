@@ -1,6 +1,7 @@
 // The state of the device and the stations that it heard, arranged like the old page.
 import { h, card, deviceTime, facts, get, pill, poll, shortTime } from "./core.js";
 import { text, labels, choices, heardColumns, radioModes, wifiModes } from "./text.js";
+import { help } from "./help.js";
 import { showStation, stationName, symbolIcon } from "./heard.js";
 
 const kilo = (bytes, by = 1000) => (bytes / by).toFixed(1);
@@ -48,7 +49,7 @@ const columns = [
 function heardTable(page) {
   let list = [], zone = 0, by = 0, down = true, seen;
   const body = h("tbody");
-  const none = h("p", { className: "dim" }, text.noPackets);
+  const none = h("p", { className: "dim" }, help.noPackets);
   const heads = columns.map(([name, value], i) => h("th", { className: name },
     value ? h("button", { type: "button", onclick: () => { down = by === i ? !down : i === 0; by = i; draw(); } }, heardColumns[i]) : heardColumns[i]));
   const whole = (time) => deviceTime(time, zone).slice(0, 19).replace("T", " ");

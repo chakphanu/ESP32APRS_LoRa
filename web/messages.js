@@ -1,6 +1,7 @@
 // The settings of the messages, and the chat.
 import { h, api, card, fill, poll, shortTime } from "./core.js";
 import { text, chatColumns, chatStates } from "./text.js";
+import { help } from "./help.js";
 import { settingsForm, sheet } from "./form.js";
 import { own, txChannel } from "./station.js";
 
@@ -15,7 +16,7 @@ export function sentBytes(words, encrypted) {
 
 export default function messages(page) {
   let seen = "", encrypted = false;
-  const factoryKey = h("p", { className: "warning", role: "alert", hidden: true }, text.factoryKey);
+  const factoryKey = h("p", { className: "warning", role: "alert", hidden: true }, help.factoryKey);
   const setup = sheet(text.messageTitle, [...own("message", "enable", "message_call"), txChannel("message"),
     ...own("message", "encrypt", "aes_key"), factoryKey, ...own("message", "retries", "ack_timeout", "path")]);
   const settings = setup.add("message", { onDraw: (value) => {
@@ -44,7 +45,7 @@ export default function messages(page) {
   function hint() {
     const bytes = sentBytes(words.value, encrypted);
     note.className = "dim";
-    note.textContent = words.value && bytes > longest ? fill(text.mayBeCut, { bytes, limit: longest }) : "";
+    note.textContent = words.value && bytes > longest ? fill(help.mayBeCut, { bytes, limit: longest }) : "";
   }
   const form = h("form", { className: "chatbar talk", noValidate: true, onsubmit: async (event) => {
     event.preventDefault();

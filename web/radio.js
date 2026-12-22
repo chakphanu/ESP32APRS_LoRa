@@ -1,6 +1,7 @@
 // The settings and the state of each radio.
 import { h, api, get, pill, poll } from "./core.js";
-import { text, radioStates, radioReasons, modeHints, presets as names } from "./text.js";
+import { text, radioStates, presets as names } from "./text.js";
+import { help } from "./help.js";
 import { sheet } from "./form.js";
 
 const aisMode = 3, aisServer = { server: "aprs.nakhonthai.net", port: 24580 };
@@ -50,7 +51,7 @@ function radioCard(group, title, onMode, first) {
     { title: text.fskPart, items: [...own("bitrate", "shaping", "encoding"), fill(["g3ruh", "ais"], theForm)] },
   ]);
   const form = page.add(group, { onEdit: (key, now) => key === "mode" ? usual[now] : null, onDraw: (value) => {
-    hint.textContent = modeHints[value("mode")] || "";
+    hint.textContent = help.modeHints[value("mode")] || "";
     showPower();
     onMode();
   } });
@@ -64,8 +65,8 @@ function radioCard(group, title, onMode, first) {
     const only = !starting && now[group + "_rx_only"];
     pill(state, name !== "off" && !failed, starting ? text.starting : only && !failed ? text.rxOnly : radioStates[name]);
     state.classList.toggle("bad", failed || only);
-    reason.textContent = failed || only ? (only && !failed ? text.rxOnlyReason + " " : "") +
-      (radioReasons[code] || text.radioError) + " (" + code + ")" : "";
+    reason.textContent = failed || only ? (only && !failed ? help.rxOnlyReason + " " : "") +
+      (help.radioReasons[code] || help.radioError) + " (" + code + ")" : "";
     transmits = !only && (name === "listening" || name === "paused" || name === "transmitting");
     showPower();
   };
@@ -77,7 +78,7 @@ function aisCard() {
   const now = h("p"), message = h("p", { role: "status" });
   const address = aisServer.server + ":" + aisServer.port;
   const use = h("button", { type: "button", onclick: change }, text.useAisServer + " " + address);
-  const node = h("section", { className: "card", hidden: true }, h("h2", null, text.aisServer), h("p", { className: "dim" }, text.aisHelp), now, use, message);
+  const node = h("section", { className: "card", hidden: true }, h("h2", null, text.aisServer), h("p", { className: "dim" }, help.aisHelp), now, use, message);
   let tag, loaded = false;
   function draw(answer) {
     const [server, port] = ["server", "port"].map((key) => answer.fields.find((field) => field.key === key).value);
@@ -92,7 +93,7 @@ function aisCard() {
       const answer = await api("PATCH", "settings/server", { values: aisServer }, tag);
       draw(answer);
       message.className = answer.saved ? "dim" : "error";
-      message.textContent = answer.error || (answer.saved ? text.saved : text.notSaved);
+      message.textContent = answer.error || (answer.saved ? text.saved : help.notSaved);
     } catch (e) {
       fail(e);
     }

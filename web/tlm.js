@@ -1,6 +1,7 @@
 // The telemetry of the device itself.
 import { h, later } from "./core.js";
 import { text } from "./text.js";
+import { help } from "./help.js";
 import { sheet } from "./form.js";
 import { factors, txChannel } from "./station.js";
 
@@ -22,9 +23,9 @@ export default function telemetry(page) {
   }));
   const main = sheet(text.tlmTitle, [
     ...["enable", "callsign", "ssid", "path", "comment", "names_interval", "interval"].map((key) => "telemetry." + key), txChannel("telemetry"),
-    { title: text.numbers, items: [h("p", { className: "dim" }, text.numbersHelp),
+    { title: text.numbers, items: [h("p", { className: "dim" }, help.numbersHelp),
       ...channels(5, "A", "telemetry_number", (path) => [path + ".counter", path + ".name", path + ".unit", factors(path)], { onEdit })] },
-    { title: text.bits, items: [h("p", { className: "dim" }, text.bitsHelp),
+    { title: text.bits, items: [h("p", { className: "dim" }, help.bitsHelp),
       ...channels(8, "B", "telemetry_bit", (path) => ["state", "name", "unit", "active_high"].map((key) => path + "." + key))] },
   ]);
   main.add("telemetry");

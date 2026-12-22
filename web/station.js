@@ -1,6 +1,7 @@
 // What the pages of the IGate, the digipeater, the tracker and the weather have in common.
 import { h, get, later } from "./core.js";
 import { text, directions } from "./text.js";
+import { help } from "./help.js";
 
 const average = 1000; // 3 is the newest value of sensor 3 and 1003 its average
 
@@ -54,7 +55,7 @@ const channelItems = (group, page) => Array.from({ length: 5 }, (_, i) => later(
 
 // The telemetry in the reports of a station: how often, and the channels.
 export const telemetryItems = (group, channels, page) => ({ title: text.telemetryPart,
-  items: [group + ".telemetry_every", h("p", { className: "dim" }, text.channelsHelp), ...channelItems(channels, page)] });
+  items: [group + ".telemetry_every", h("p", { className: "dim" }, help.channelsHelp), ...channelItems(channels, page)] });
 
 // The kinds of packets that a filter lets pass, as part of a sheet.
 export const filterItems = (group, title) => ({ title, className: "many",

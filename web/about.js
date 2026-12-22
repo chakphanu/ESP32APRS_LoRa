@@ -1,6 +1,7 @@
 // What the device is, who made it, and the update of the firmware.
 import { h, card, facts, get, job } from "./core.js";
 import { text, aboutRows, wifiModes, author } from "./text.js";
+import { help } from "./help.js";
 import { waitForStart } from "./reach.js";
 import { upload } from "./upload.js";
 
@@ -25,7 +26,7 @@ export default async function about(page) {
   // One update at a time, and none while the device restarts.
   const run = async (say, job) => {
     buttons.forEach((b) => { b.disabled = true; });
-    try { await job(); } catch (e) { say(e.message || text.uploadFailed, true); }
+    try { await job(); } catch (e) { say(e.message || help.uploadFailed, true); }
     buttons.forEach((b) => { b.disabled = false; });
   };
   const status = () => {
@@ -38,7 +39,7 @@ export default async function about(page) {
   const manual = h("form", { className: "chatbar", onsubmit: (event) => {
     event.preventDefault();
     if (!file.files.length || buttons[0].disabled) return;
-    if (!confirm(`${text.installQuestion}\n${file.files[0].name}\n\n${text.installHelp}`)) return;
+    if (!confirm(`${help.installQuestion}\n${file.files[0].name}\n\n${help.installHelp}`)) return;
     run(saySent, async () => {
       saySent(text.sending);
       saySent(await upload("/update", "update", file.files[0], (part) => { bar.style.width = part + "%"; }));
@@ -62,14 +63,14 @@ export default async function about(page) {
   const check = button({ type: "button", onclick: () => run(say, async () => {
     say(text.checking);
     const latest = await job("device/release");
-    if (!latest.newer) return say(text.isLatest);
+    if (!latest.newer) return say(help.isLatest);
     choose(latest.version, latest.build);
     say(`${text.newVersion} V${latest.version}${latest.build} (${latest.date})`);
   }) }, text.checkVersion);
   const update = button({ type: "button", className: "primary", onclick: () => {
-    if (!confirm(`${text.installQuestion}\n${address}\n\n${text.installHelp}`)) return;
+    if (!confirm(`${help.installQuestion}\n${address}\n\n${help.installHelp}`)) return;
     run(say, async () => {
-      say(text.downloading);
+      say(help.downloading);
       await job("device/update", { url: address }, true);
       say(text.restarting);
       await waitForStart(say);

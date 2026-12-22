@@ -4,7 +4,7 @@ import re
 
 web = Path("../../web")
 modules = {p.name: p.read_text(encoding="ascii") for p in web.glob("*.js") }
-texts = modules.pop("text.js")
+texts, helps = modules.pop("text.js"), modules.pop("help.en.js")
 code = "\n".join(modules.values())
 app = modules["app.js"]
 
@@ -22,19 +22,24 @@ for name, content in [*modules.items(), ("app.html", (web / "app.html").read_tex
     for address in re.findall(r"(?:https?:)?//[\w.-]+\.\w+/?", content):
         assert address in linked, (name, address)
 
-# Every text is in text.js, and none is left over.
-defined = set(re.findall(r"\b(\w+): [\"\[]", texts.split("export const linkStates")[0]))
+# Every explanation is in help.en.js, and none is left over. The tables come after the texts.
+plain, tables = re.split(r"\n(?=  // Why)", helps, maxsplit=1)
+told = set(re.findall(r'\b(\w+): "', plain)) | set(re.findall(r"^  (\w+): \{", tables, re.M))
+shown = set(re.findall(r"(?<!/)\bhelp\.(\w+)", code))
+assert told == shown, told ^ shown
+# Every name is in text.js, and none is left over.
+defined = set(re.findall(r"\b(\w+): [\"\[]", texts.split("// The columns of the heard")[0]))
 used = set(re.findall(r"(?<!/)\btext\.(\w+)", code))
 
 # A sentence with places for values gets them.
-for key in re.findall(r'\b(\w+): "[^"]*\{\w+\}', texts):
-    uses = re.findall(r"(.{7})\btext\." + key + r"\b", code)
-    assert uses and all(re.search(r"(fill|pieces|\? text\.\w+ : )\(?$", before) for before in uses) or key in ("reachOwn", "reachJoined"), (key, uses)
+for key in re.findall(r'\b(\w+): "[^"]*\{\w+\}', plain):
+    uses = re.findall(r"(.{7})\bhelp\." + key + r"\b", code)
+    assert uses and all(re.search(r"(fill|pieces|\? help\.\w+ : )\(?$", before) for before in uses) or key in ("reachOwn", "reachJoined"), (key, uses)
 
 # Every setting has a label, every issue its words, and none is left over.
 schema = "\n".join(p.read_text(encoding="ascii") for p in Path("../../src/settings").glob("*.cpp"))
 table = {name: set(re.findall(r"\b(\w+): \"", body))
-         for name, body in re.findall(r"export const (\w+) = \{(.*?)\};", texts, re.S)}
+         for name, body in re.findall(r"export const (\w+) = \{(.*?)\};", texts, re.S) + re.findall(r"^  (\w+): \{(.*?)^  \}", tables, re.S | re.M)}
 settings = set(re.findall(r'^    \{"(\w+)", (?:nullptr|"[^"]+"), Kind::', schema, re.M))
 fields = set(re.findall(r'"(\w+)"', re.search(r"sourceKeys\[\] = \{(.*?)\};", schema, re.S)[1]))
 assert len(settings) > 20 and len(fields) == 26 and not settings & fields
@@ -51,12 +56,12 @@ quantity = {"Degree": "wind_dir", "KilometrePerHour": "wind_speed wind_gust", "C
             "Hectopascal": "pressure", "WattPerM2": "luminosity", "Ppm": "water_tds co2", "MicrogramPerM3": "pm25 pm10 ch2o tvoc",
             "None": "uv", "Decibel": "sound", "Volt": "battery_volt solar_volt", "Ampere": "battery_current"}
 assert shown == {key: re.sub("^%.*", "%", unit[name]) for name, keys in quantity.items() for key in keys.split()}
-assert table["labels"] == settings and table["helps"] <= settings, table["labels"] ^ settings
+assert table["labels"] == settings and table["settings"] <= settings, table["labels"] ^ settings
 names = re.search(r"issueNames\[\] = \{\"\", (.*?)\};", schema, re.S)[1]
 assert table["issues"] == set(re.findall(r'"(\w+)"', names))
 # So have the words for what uses a thing that is off.
 users = re.findall(r'"(\w+)"', "".join(re.findall(r"return (.*?);", Path("../../src/web/used_anyway.cpp").read_text(encoding="ascii"), re.S)))
-assert set(users) == set(re.findall(r'(\w+): "', re.search(r"export const usedBy = \{(.*?)\n\};", texts, re.S)[1])), users
+assert set(users) == set(re.findall(r'(\w+): "', re.search(r"usedBy: \{(.*?)\n  \}", tables, re.S)[1])), users
 # The words for the numbers of an option, which the firmware only counts.
 choices = {name: len(re.findall(r'"[^"]*"', body))
            for name, body in re.findall(r"^  (\w+): \[(.*?)\]", texts.split("export const choices")[1], re.M | re.S)}

@@ -1,6 +1,7 @@
 // The files in flash and on the SD card, and the log in RAM.
 import { h, api, card, deviceTime, fill, get } from "./core.js";
 import { text, fileColumns, logColumns } from "./text.js";
+import { help } from "./help.js";
 import { upload } from "./upload.js";
 
 const size = (bytes) => (bytes > 1e6 ? (bytes / 1048576).toFixed(2) + " MByte" : (bytes / 1024).toFixed(2) + " KByte");
@@ -30,7 +31,7 @@ export default async function files(page) {
       return f.directory ? h("tr", null, h("td", null, f.name + "/"), h("td"), h("td", null, time), h("td"), h("td"))
         : h("tr", null, h("td", null, link(f.name)), h("td", null, f.size), h("td", null, time),
           h("td", null, h("button", { type: "button", className: "delete", ariaLabel: text.deleteFile + " " + f.name,
-            onclick: () => change({ delete: f.name, ...mark }, fill(text.deleteQuestion, f) + (!onCard && f.name === "default.cfg" ? "\n\n" + text.deleteSettings : "")) }, "X")),
+            onclick: () => change({ delete: f.name, ...mark }, fill(help.deleteQuestion, f) + (!onCard && f.name === "default.cfg" ? "\n\n" + help.deleteSettings : "")) }, "X")),
           h("td", null, link(text.download)));
     })));
   }
@@ -41,7 +42,7 @@ export default async function files(page) {
       return h("tr", null, h("td", null, l.name), h("td", null, l.rows), h("td", null, l.oldest || text.unknown), h("td", null, l.newest || text.unknown),
         h("td", null, h("a", { href: link, target: "_blank" }, text.view)), h("td", null, h("a", { href: link + "&download=1" }, text.download)));
     });
-    return card(text.ramLog, h("p", { className: "dim" }, fill(text.ramLogHelp, { used: size(now.log_used), total: size(now.log_size) })),
+    return card(text.ramLog, h("p", { className: "dim" }, fill(help.ramLogHelp, { used: size(now.log_used), total: size(now.log_size) })),
       h("table", { className: "files times" }, heads(logColumns), h("tbody", null, rows)),
       h("div", { className: "actions" }, h("button", { type: "button", className: "delete", onclick: () => change({ clear_log: true }, text.clearLog + "?") }, text.clearLog)));
   }
@@ -64,11 +65,11 @@ export default async function files(page) {
     try {
       say(sent, await upload("/upload", "data", file.files[0], (part) => { bar.style.width = part + "%"; }));
       file.value = "";
-    } catch (e) { say(sent, e.message || text.uploadFailed, true); }
+    } catch (e) { say(sent, e.message || help.uploadFailed, true); }
     send.disabled = false;
     bar.style.width = 0;
     await redraw();
   } }, h("label", { htmlFor: "upload-file" }, text.file), file, send);
-  page.append(result, lists, card(text.uploadTitle, form, h("div", { className: "meter" }, bar), sent, h("p", { className: "dim" }, text.uploadHelp)));
+  page.append(result, lists, card(text.uploadTitle, form, h("div", { className: "meter" }, bar), sent, h("p", { className: "dim" }, help.uploadHelp)));
   await draw();
 }

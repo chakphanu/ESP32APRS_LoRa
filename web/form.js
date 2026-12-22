@@ -2,7 +2,8 @@
 // saves the changed values. The rules live in the device: this file only shows
 // its limits and asks it again when a value changes them.
 import { h, api, keep } from "./core.js";
-import { text, labels, ownLabels, helps, issues, usedBy, choices, usualSymbols } from "./text.js";
+import { text, labels, ownLabels, choices, usualSymbols } from "./text.js";
+import { help } from "./help.js";
 
 // 0x12 and 18 are the same number. Anything else goes to the device as it is,
 // and comes back refused.
@@ -93,8 +94,8 @@ function saveBar(title, ...content) {
     busy = false;
     update();
     const failed = new Set(problems.filter(Boolean));
-    if (failed.size) say([...failed, ...(problems.includes("") ? [text.savedRest] : [])].join(" "), true);
-    else say(parts.some((part) => part.changed()) ? text.savedPart : text.saved);
+    if (failed.size) say([...failed, ...(problems.includes("") ? [help.savedRest] : [])].join(" "), true);
+    else say(parts.some((part) => part.changed()) ? help.savedPart : text.saved);
   }
   return { node, form, parts, say, update };
 }
@@ -154,7 +155,7 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
   // an earlier change may come between two keys.
   function show(row) {
     const { field } = row, now = value(field.key);
-    row.error.textContent = field.issue ? issues[field.issue] : "";
+    row.error.textContent = field.issue ? help.issues[field.issue] : "";
     row.line.classList.toggle("refused", Boolean(field.issue));
     row.node.ariaInvalid = field.issue ? "true" : null;
     row.late = row.typing || row.node === document.activeElement;
@@ -176,7 +177,7 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
     }
     put(row.node, field, now, nameOf);
     row.node.ariaInvalid = field.issue ? "true" : null;
-    row.node.setAttribute("aria-describedby", (helps[field.key] ? row.id + "-help " : "") + row.id + "-used " + row.id + "-error");
+    row.node.setAttribute("aria-describedby", (help.settings[field.key] ? row.id + "-help " : "") + row.id + "-used " + row.id + "-error");
     tellUse(row, now);
     row.unit.textContent = (field.hex ? decimal(now) : field.unit) || "";
     row.line.hidden = field.active === false;
@@ -204,14 +205,14 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
     const row = { id, node: h("span"), unit: h("span", { className: "unit" }), error: h("small", { id: id + "-error", className: "error" }), used: h("small", { id: id + "-used" }) };
     row.remove = "set" in field && !field.needed && removeButton(field.key);
     row.line = h("div", { className: "field" }, h("label", { htmlFor: id }, labelOf(field.key)),
-      h("div", null, row.node, row.unit, row.remove || null, symbolList(field.key), helps[field.key] && h("small", { id: id + "-help" }, helps[field.key]), row.used, row.error));
+      h("div", null, row.node, row.unit, row.remove || null, symbolList(field.key), help.settings[field.key] && h("small", { id: id + "-help" }, help.settings[field.key]), row.used, row.error));
     if (!place?.(group + "." + field.key, row.line)) (field.advanced && !inSheet ? more : list).append(row.line);
     if (field.advanced) advanced.hidden = false;
     rows.set(field.key, row);
     return row;
   }
 
-  const tellUse = (row, now) => { row.used.textContent = (!now && usedBy[row.field.used]) || ""; };
+  const tellUse = (row, now) => { row.used.textContent = (!now && help.usedBy[row.field.used]) || ""; };
 
   // The answer belongs to the values that were sent with the request. What it
   // says of a value that the user has changed again meanwhile is out of date.
@@ -297,7 +298,7 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
         entered.delete(key);
       }
       draw(answer, sent);
-      return answer.error || (answer.saved ? "" : text.notSaved);
+      return answer.error || (answer.saved ? "" : help.notSaved);
     } catch (e) {
       return e.message;
     }

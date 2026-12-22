@@ -1,14 +1,15 @@
 // Signed AT commands: the key of this device, and a sender for signed batches.
 import { h, api, card, facts, poll, pill, fill } from "./core.js";
-import { text, commandModes, commandProblems, sendStates, trialStates } from "./text.js";
+import { text, commandModes, sendStates } from "./text.js";
+import { help } from "./help.js";
 
 const button = (words, onclick, props) => h("button", { type: "button", onclick, ...props }, words);
-const field = (label, control, help) => h("div", { className: "field" }, h("label", { htmlFor: control.id }, label), h("div", null, control, help && h("small", null, help)));
+const field = (label, control, hint) => h("div", { className: "field" }, h("label", { htmlFor: control.id }, label), h("div", null, control, hint && h("small", null, hint)));
 
 // The device names a problem by a word, and the wrong line of a batch after it.
 function explain(error) {
   const [word, line] = error.message.split(" ");
-  const known = Object.hasOwn(commandProblems, word) && commandProblems[word];
+  const known = Object.hasOwn(help.problems, word) && help.problems[word];
   return known ? (line ? text.line + " " + line + ": " : "") + known : error.message;
 }
 
@@ -23,7 +24,7 @@ function changer() {
     if (wrong.length || (path === "key" && !/^SAT1:\S+$/.test(body.key))) {
       for (const input of wrong) input.value = "";
       result.className = "error";
-      result.textContent = wrong.length ? text.privateKey : commandProblems.bad_key;
+      result.textContent = wrong.length ? help.privateKey : help.problems.bad_key;
       return false;
     }
     result.className = "";
@@ -44,25 +45,25 @@ function changer() {
 function deviceCard() {
   const values = facts(text.thisDevice, [text.deviceId, text.key, text.signatures, text.nextBatch]);
   const [result, change] = changer();
-  const factory = h("p", { className: "warning", hidden: true }, text.factoryPassword);
+  const factory = h("p", { className: "warning", hidden: true }, help.factoryPassword);
   const trial = h("p", { className: "warning", role: "status", hidden: true });
   let used = "off"; // The mode of the device.
   const mode = h("select", { id: "commands-mode", onchange: async () => {
     const wanted = mode.value, insecure = wanted === "insecure";
     // The save keeps what strangers have changed, and nothing tells it from the changes of the owner.
-    const done = used === "insecure" && !insecure ? text.leftInsecure : text.saved;
-    if ((insecure && !confirm(text.insecureQuestion)) || !await change("mode", insecure ? { mode: wanted, agreed: true } : { mode: wanted }, done)) mode.value = used;
+    const done = used === "insecure" && !insecure ? help.leftInsecure : text.saved;
+    if ((insecure && !confirm(help.insecureQuestion)) || !await change("mode", insecure ? { mode: wanted, agreed: true } : { mode: wanted }, done)) mode.value = used;
     else used = wanted;
   } }, ...Object.entries(commandModes).map(([value, words]) => h("option", { value }, words)));
   const key = h("input", { id: "commands-key", autocomplete: "off", spellcheck: false, placeholder: "SAT1:..." });
   const store = button(text.storeKey, async () => {
-    if (await change("key", { key: key.value.trim() }, text.keyStored, key)) key.value = "";
+    if (await change("key", { key: key.value.trim() }, help.keyStored, key)) key.value = "";
   });
-  values.append(factory, trial, h("p", { className: "dim" }, text.commandsHelp),
-    field(text.runCommands, mode, text.runCommandsHelp), field(text.newKey, key, text.newKeyHelp), h("div", { className: "actions" }, result, store));
+  values.append(factory, trial, h("p", { className: "dim" }, help.commandsHelp),
+    field(text.runCommands, mode, help.runCommandsHelp), field(text.newKey, key, help.newKeyHelp), h("div", { className: "actions" }, result, store));
   values.draw = (now) => {
     const ready = now.key === "ready";
-    values.set(h("code", null, now.device), ready ? h("code", null, now.key_id) : now.key === "none" ? text.noKey : h("span", { className: "error" }, text.keyFailed),
+    values.set(h("code", null, now.device), ready ? h("code", null, now.key_id) : now.key === "none" ? text.noKey : h("span", { className: "error" }, help.keyFailed),
       ready ? now.used + " / " + now.total : null, ready ? h("code", null, now.next_batch) : null);
     factory.hidden = !now.factory_password;
     store.disabled = now.factory_password;
@@ -72,8 +73,8 @@ function deviceCard() {
     if (document.activeElement !== mode) mode.value = used;
     trial.hidden = now.trial === "idle";
     const plain = now.trial_batch.startsWith("AT!"); // What confirms it.
-    trial.textContent = trial.hidden ? "" : `${plain ? "" : text.batch + " "}${now.trial_batch}: ${plain && now.trial !== "restarting" ? text.plainTrial : trialStates[now.trial]}` +
-      (now.seconds_left ? " " + fill(text.oldReturn, { minutes: Math.ceil(now.seconds_left / 60) }) : "");
+    trial.textContent = trial.hidden ? "" : `${plain ? "" : text.batch + " "}${now.trial_batch}: ${plain && now.trial !== "restarting" ? help.plainTrial : help.trialStates[now.trial]}` +
+      (now.seconds_left ? " " + fill(help.oldReturn, { minutes: Math.ceil(now.seconds_left / 60) }) : "");
   };
   return values;
 }
@@ -98,11 +99,11 @@ function senderCard() {
     send.disabled = true;
   }, { disabled: true });
   const heard = h("input", { type: "checkbox", className: "switch", id: "commands-heard", onchange: () => { send.disabled = !heard.checked; } });
-  const confirm = h("div", { className: "below", hidden: true }, h("h2", null, text.confirmTrial), h("p", { className: "warning" }, text.confirmWarning),
-    field(text.heardDevice, heard, text.heardHelp), field(text.confirmLine, line, text.confirmLineHelp), h("div", { className: "actions" }, confirmResult, send));
+  const confirm = h("div", { className: "below", hidden: true }, h("h2", null, text.confirmTrial), h("p", { className: "warning" }, help.confirmWarning),
+    field(text.heardDevice, heard, help.heardHelp), field(text.confirmLine, line, help.confirmLineHelp), h("div", { className: "actions" }, confirmResult, send));
 
-  const node = card(text.sendBatch, h("p", { className: "dim" }, text.sendHelp), field(text.batchText, batch, text.batchHelp), field(text.batchTo, to, text.batchToHelp),
-    field(text.pace, pace, text.paceHelp), h("div", { className: "actions" }, result, cancel, start), progress, confirm);
+  const node = card(text.sendBatch, h("p", { className: "dim" }, help.sendHelp), field(text.batchText, batch, help.batchHelp), field(text.batchTo, to, help.batchToHelp),
+    field(text.pace, pace, help.paceHelp), h("div", { className: "actions" }, result, cancel, start), progress, confirm);
   let shown = "";
   node.draw = (now) => {
     const busy = ["sending", "waiting", "confirming"].includes(now.state);

@@ -1,5 +1,6 @@
 import { h, get, poll, hasChanges } from "./core.js";
 import { text } from "./text.js";
+import { help } from "./help.js";
 
 // The tabs, with the names and the order that users know from the old pages. Each is a
 // module of the same name.
@@ -15,7 +16,7 @@ const main = h("main");
 const tabs = h("nav", { ariaLabel: text.menu });
 const host = h("small");
 // While any station may command the device. Nobody can close it.
-const insecure = h("p", { className: "alarm", hidden: true }, text.insecure + " ", h("a", { href: "#/commands" }, text.commands));
+const insecure = h("p", { className: "alarm", hidden: true }, help.insecure + " ", h("a", { href: "#/commands" }, text.commands));
 const version = h("span");
 
 function toggleTheme() {
@@ -28,7 +29,7 @@ let last, shown;
 // Another page was chosen, by a tab, a link or the buttons of the browser.
 function move() {
   if (location.hash === shown) return; // back after the question
-  if (hasChanges() && !confirm(text.leaveQuestion)) location.hash = shown;
+  if (hasChanges() && !confirm(help.leaveQuestion)) location.hash = shown;
   else show();
 }
 
@@ -50,7 +51,7 @@ async function show() {
     page.replaceChildren();
     if (page.isConnected) await module.default(page);
   } catch (e) {
-    page.replaceChildren(h("div", { className: "card" }, h("p", { className: "error" }, text.pageFailed), h("p", { className: "dim" }, e.message),
+    page.replaceChildren(h("div", { className: "card" }, h("p", { className: "error" }, help.pageFailed), h("p", { className: "dim" }, e.message),
       h("button", { type: "button", onclick: show }, text.again)));
   }
 }
@@ -70,7 +71,7 @@ function drawMenu(system) {
 if (localStorage.theme) root.dataset.theme = localStorage.theme;
 document.body.append(
   h("header", null, h("h1", null, product, " ", host), h("p", null, h("button", { type: "button", onclick: toggleTheme }, text.theme), h("a", { href: "/logout" }, text.logout))),
-  insecure, tabs, main, h("p", { className: "lost" }, text.offline), h("footer", null, product + " Web Configuration ", version));
+  insecure, tabs, main, h("p", { className: "lost" }, help.offline), h("footer", null, product + " Web Configuration ", version));
 
 // The device may be busy for a moment, so ask until it answers.
 (async () => {

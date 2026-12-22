@@ -1,5 +1,5 @@
 // DOM helper, API client and live streams.
-import { text } from "./text.js";
+import { help } from "./help.js";
 
 export function h(tag, props, ...children) {
   const node = document.createElement(tag);
@@ -42,7 +42,7 @@ export function api(method, path, body, tag) {
           signal: AbortSignal.timeout(/^(settings|commands|device|messages|files)/.test(path) ? 120000 : 10000),
         });
       } catch (e) {
-        throw Object.assign(new Error(text.notReached), { lost: true });
+        throw Object.assign(new Error(help.notReached), { lost: true });
       } finally {
         // Any answer shows that the device is there, a refusal too.
         document.body.classList.toggle("offline", !response);
@@ -52,7 +52,7 @@ export function api(method, path, body, tag) {
         continue;
       }
       const answer = await response.json().catch(() => ({}));
-      if (!response.ok && !answer.fields) throw new Error(answer.error || (response.status === 401 ? text.notLoggedIn : "HTTP " + response.status));
+      if (!response.ok && !answer.fields) throw new Error(answer.error || (response.status === 401 ? help.notLoggedIn : "HTTP " + response.status));
       return answer;
     }
   };
@@ -75,7 +75,7 @@ export async function job(path, body, restarts) {
     }
     if (now.job !== mine) {
       if (restarts) return;
-      throw new Error(text.jobLost);
+      throw new Error(help.jobLost);
     }
     if (now.failed) throw new Error(now.failed);
     if (!now.running) return now.result;

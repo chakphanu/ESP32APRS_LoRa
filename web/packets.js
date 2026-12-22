@@ -1,5 +1,6 @@
 import { h, card, facts, pill, stream } from "./core.js";
 import { text } from "./text.js";
+import { help } from "./help.js";
 
 const maxRows = 200;
 const weakest = -140, strongest = -20;
@@ -17,10 +18,10 @@ export default function packets(page) {
   const signal = facts(text.signal, [text.rssi, text.snr, text.freqError, text.source]);
   signal.append(meter);
   const status = pill(h("span"), false, text.disconnected);
-  const list = h("div", { className: "log" }, h("p", { className: "dim" }, text.noPackets));
+  const list = h("div", { className: "log" }, h("p", { className: "dim" }, help.noPackets));
   let paused = false, empty = true;
   const pause = h("button", { onclick: () => { paused = !paused; pause.textContent = paused ? text.resume : text.pause; } }, text.pause);
-  const clear = h("button", { onclick: () => { list.replaceChildren(h("p", { className: "dim" }, text.noPackets)); empty = true; } }, text.clear);
+  const clear = h("button", { onclick: () => { list.replaceChildren(h("p", { className: "dim" }, help.noPackets)); empty = true; } }, text.clear);
   page.append(signal, card(text.livePackets, h("div", { className: "bar" }, status, pause, clear), list));
 
   stream(page, "ws", (data) => {
@@ -39,5 +40,5 @@ export default function packets(page) {
       h("small", null, [new Date(p.timeStamp * 1000).toLocaleString(), by, rssi, snr && "SNR " + snr, error].filter(Boolean).join("  ")),
       h("code", null, readable(p.RAW))));
     if (list.childElementCount > maxRows) list.lastChild.remove();
-  }, (up, full) => pill(status, up, up ? text.connected : full ? text.streamFull : text.disconnected));
+  }, (up, full) => pill(status, up, up ? text.connected : full ? help.streamFull : text.disconnected));
 }

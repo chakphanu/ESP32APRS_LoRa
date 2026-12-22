@@ -1,6 +1,7 @@
 // The readings of the sensors, and the settings of each.
 import { h, card, get, later, poll } from "./core.js";
 import { text } from "./text.js";
+import { help } from "./help.js";
 import { sheet } from "./form.js";
 import { factors } from "./station.js";
 
@@ -11,10 +12,10 @@ const reading = (value, { digits, unit }, none = text.unknown) => (value === nul
 const ago = ({ age: s, old }) => (s === null ? text.unknown : (s < 120 ? s + " s" : Math.round(s / 60) + " min") + (old ? ", " + text.old : ""));
 
 export default async function sensors(page) {
-  const rows = h("tbody"), none = h("p", { className: "dim", hidden: true }, text.noSensors);
+  const rows = h("tbody"), none = h("p", { className: "dim", hidden: true }, help.noSensors);
   const table = h("table", { className: "readings" }, h("thead", null, h("tr", null,
     [text.oneSensor, text.now, text.averageColumn, text.age].map((name) => h("th", null, name)))), rows);
-  const readings = card(text.sensorsNow, table, none, h("p", { className: "dim" }, text.oldHelp));
+  const readings = card(text.sensorsNow, table, none, h("p", { className: "dim" }, help.oldHelp));
   page.append(readings);
   const first = await get("sensors"), { types } = await get("sensor_types");
   const onEdit = (key, now) => {
@@ -24,7 +25,7 @@ export default async function sensors(page) {
   const parts = first.sensors.map((sensor, i) => later("", () => {
     const path = "sensor/" + (i + 1), at = (...keys) => keys.map((key) => path + "." + key);
     const place = h("div", null, [...at("enable", "type", "name", "unit", "input", "address"),
-      { label: text.sampling, cells: at("sample_time", "average_time"), help: text.samplingHelp }, factors(path)].map(main.build));
+      { label: text.sampling, cells: at("sample_time", "average_time"), help: help.samplingHelp }, factors(path)].map(main.build));
     place.prepend(main.add(path, { onEdit }).node);
     return place;
   }));
@@ -36,7 +37,7 @@ export default async function sensors(page) {
   poll(page, "sensors", 5, (now) => {
     const title = (sensor, i) => "SENSOR#" + (i + 1) + " " + sensor.name;
     const shown = now.sensors.map((sensor, i) => sensor.enabled && h("tr", { className: sensor.old ? "old" : "" },
-      [title(sensor, i), reading(sensor.value, sensor, sensor.served ? text.unknown : text.notServed), reading(sensor.average, sensor), ago(sensor)]
+      [title(sensor, i), reading(sensor.value, sensor, sensor.served ? text.unknown : help.notServed), reading(sensor.average, sensor), ago(sensor)]
         .map((words) => h("td", null, words)))).filter(Boolean);
     rows.replaceChildren(...shown);
     table.hidden = !(none.hidden = shown.length > 0);

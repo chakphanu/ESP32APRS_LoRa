@@ -1,6 +1,7 @@
 // The settings of the IGate.
 import { h, pill, poll } from "./core.js";
-import { text, linkStates } from "./text.js";
+import { text } from "./text.js";
+import { help } from "./help.js";
 import { sheet } from "./form.js";
 import { filterItems, phgPart, positionItems, telemetryItems } from "./station.js";
 
@@ -8,7 +9,7 @@ export default function igate(page) {
   const state = pill(h("span"), false, "-"), reason = h("span");
   poll(page, "state", 5, (now) => {
     pill(state, now.aprs_is || now.aprs_is_rx, now.aprs_is ? text.connected : now.aprs_is_rx ? text.rxOnly : now.igate ? text.notConnected : text.off);
-    reason.textContent = linkStates[now.aprs_is_state] || "";
+    reason.textContent = help.linkStates[now.aprs_is_state] || "";
   });
 
   const phg = phgPart("igate_beacon", (wanted) => beacon.fill(wanted));
@@ -23,7 +24,7 @@ export default function igate(page) {
   main.add("server");
   const beacon = main.add("igate_beacon", { onDraw: phg.show });
 
-  const filter = sheet(text.igateFilter, [h("p", { className: "dim" }, text.filterHelp),
+  const filter = sheet(text.igateFilter, [h("p", { className: "dim" }, help.filterHelp),
     filterItems("rf_to_inet", text.toInet), filterItems("inet_to_rf", text.toRf)]);
   filter.add("rf_to_inet");
   filter.add("inet_to_rf");
