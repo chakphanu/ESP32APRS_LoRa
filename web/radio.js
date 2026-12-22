@@ -13,6 +13,11 @@ const presets = {
   ais: { mode: aisMode, freq: 161.975, ...fsk },
 };
 
+// A modem chosen by hand gets the usual values as well, except where the user has
+// entered another one.
+const { mode: _, ax25: __, ...lora } = presets.uhf;
+const usual = { 1: lora, 2: { freq: 433.275, ...fsk, ax25: true }, 3: { freq: 161.975, ...fsk }, 4: { freq: 433.275, ...fsk } };
+
 function output(value, power) {
   const dBm = Math.min(power + value("pa_gain"), value("max_power"));
   const mW = 10 ** (dBm / 10);
@@ -33,7 +38,7 @@ function radioCard(group, title, onMode) {
     if (sent !== wanted) form.note("power", text.stored + " " + wanted + " dBm, " + text.chipSends + " " + sent + " dBm.");
     power.textContent = output(form.value, sent);
   }
-  const form = settingsForm(group, title, { onDraw: (value) => {
+  const form = settingsForm(group, title, { onEdit: (key, now) => key === "mode" ? usual[now] : null, onDraw: (value) => {
     hint.textContent = modeHints[value("mode")] || "";
     showPower();
     onMode();

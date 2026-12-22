@@ -1,0 +1,65 @@
+// web/radio.js: what a modem chosen by hand fills in.
+import assert from "node:assert/strict";
+import { document, byId, button, type, leave, pick, settle } from "./dom.mjs";
+
+const start = { mode: 1, freq: 433.775, bandwidth: 125, sf: 12, cr: 5, sync: 18, ax25: false, bitrate: 1.2, shaping: 0, encoding: 1,
+  power: 10, pa_gain: 0, max_power: 22 };
+const fsk = [[14.6], [19.5], [29.3]], lora = [[62.5], [125], [250]];
+let stored;
+const describe = (now) => Object.keys(start).map((key) => ({ key, value: now[key], ...(key === "mode"
+  ? { drives: true, options: [[1, "LoRa"], [2, "G3RUH"], [3, "AIS"], [4, "GFSK"]] }
+  : key === "bandwidth" ? { options: now.mode === 1 ? lora : fsk } : key === "ax25" ? {} : { min: -1000, max: 1000 }) }));
+globalThis.fetch = async (url, { method, body }) => {
+  const path = url.split("/api/v1/")[1], sent = body ? JSON.parse(body).values : {};
+  if (method === "PATCH") Object.assign(stored, sent);
+  return new Response(JSON.stringify(path === "system" ? { radio2: false } : path === "radio" ? { radio: "off", radio_code: 0 }
+    : { tag: "1", saved: true, applied: true, fields: path.startsWith("settings/radio") ? describe({ ...stored, ...sent }) : [] }));
+};
+const { default: radio } = await import(process.env.WEB + "/radio.js");
+const at = (key) => byId("radio-" + key);
+async function open() {
+  stored = { ...start };
+  const page = document.createElement("div");
+  document.body.replaceChildren(page);
+  await radio(page);
+  await settle();
+}
+async function choose(mode) { pick(at("mode"), mode); await settle(); }
+const shows = (wanted) => { for (const key in wanted) assert.equal(at(key).type === "checkbox" ? at(key).checked : at(key).value, wanted[key], key); };
+
+await open();
+await choose(3);
+shows({ mode: "3", freq: "161.975", bitrate: "9.6", bandwidth: "14.6", shaping: "2", encoding: "0", ax25: false });
+await choose(2);
+shows({ freq: "433.275", ax25: true });
+await choose(1);
+shows({ freq: "433.775", bandwidth: "125", sf: "12", sync: "18" });
+assert.deepEqual(stored, start); // only a save stores them
+
+// What the user has entered stays, whatever the modem.
+await open();
+type(at("freq"), "434.525");
+leave(at("freq"));
+await settle();
+await choose(4);
+shows({ freq: "434.525", bitrate: "9.6", bandwidth: "14.6" });
+type(at("bitrate"), "4.8");
+leave(at("bitrate"));
+await choose(2);
+shows({ freq: "434.525", bitrate: "4.8" });
+// A preset is asked for by name, so it replaces everything it knows.
+[...document.body.all()].find((n) => n.className === "presets").children[4].click();
+await settle();
+shows({ mode: "3", freq: "161.975", bitrate: "9.6" });
+await choose(2);
+shows({ freq: "433.275" });
+// Undo forgets what was entered.
+type(at("freq"), "434.5");
+leave(at("freq"));
+button("Undo").click();
+await settle();
+shows({ freq: "433.775" });
+await choose(3);
+shows({ freq: "161.975" });
+console.log("Radio page passed");
+process.exit(0);

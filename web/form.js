@@ -51,15 +51,16 @@ function read(node, field) {
 }
 
 // onDraw(value) runs after each change; value(key) gives what the form shows.
-// onEdit(key, now) may give other values that fit to the one the user entered.
+// onEdit(key, now) may give other values that fit to the one the user entered. They
+// do not replace what the user has entered too.
 // nameOf(option) gives the words for an option. Without a title there is no card.
 // note(key, words) replaces the words for a refused value that is stored.
 export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {}, nameOf = String } = {}) {
   const path = "settings/" + group;
-  const rows = new Map(), edits = new Map();
+  const rows = new Map(), edits = new Map(), entered = new Set();
   let tag, busy = false;
   const save = h("button", { className: "primary", disabled: true }, text.save);
-  const undo = h("button", { type: "button", disabled: true, onclick: () => { edits.clear(); load(); } }, text.undo);
+  const undo = h("button", { type: "button", disabled: true, onclick: () => { edits.clear(); entered.clear(); load(); } }, text.undo);
   const message = h("span", { role: "status" });
   const list = h("div", null, text.loading), more = h("div");
   const advanced = h("details", { hidden: true }, h("summary", null, text.advanced), more);
@@ -154,6 +155,7 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
     const row = rows.get(key);
     const now = read(row.node, row.field);
     edits.set(key, now);
+    entered.add(key);
     if (row.field.hex) {
       row.node.value = toHex(now);
       row.unit.textContent = decimal(now);
@@ -166,8 +168,8 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
     say("");
     buttons();
     onDraw(value);
-    const more = onEdit(key, now);
-    if (more) await fill(more);
+    const more = Object.entries(onEdit(key, now) || {}).filter(([other]) => !entered.has(other));
+    if (more.length) await fill(Object.fromEntries(more));
     else if (row.field.drives) await check();
   }
 
@@ -175,7 +177,10 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
   // chip does not have becomes the nearest one.
   async function fill(wanted) {
     say("");
-    for (const key in wanted) edits.set(key, wanted[key]);
+    for (const key in wanted) {
+      edits.set(key, wanted[key]);
+      entered.delete(key);
+    }
     await check();
     if (!rows.size) return;
     let moved = false;
@@ -199,7 +204,10 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
       const answer = await api("PATCH", path, values(), tag);
       busy = false;
       // What the user changed during the save is still to be saved.
-      if (!answer.error) for (const [key, now] of sent) if (edits.get(key) === now) edits.delete(key);
+      if (!answer.error) for (const [key, now] of sent) if (edits.get(key) === now) {
+        edits.delete(key);
+        entered.delete(key);
+      }
       draw(answer, sent);
       if (answer.error) say(answer.error, true);
       else if (!answer.saved) say(text.notSaved, true);
