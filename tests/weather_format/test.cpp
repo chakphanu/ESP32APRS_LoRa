@@ -178,6 +178,17 @@ void cold()
            json2, 125.0F, epoch, NegativeTemperature::ClampToZero);
 }
 
+void rain()
+{
+    WeatherData data{};
+    data.visable = WX_RAIN | WX_RAIN24HR | WX_RAIN_GMT;
+    data.rain = 12.7F;
+    data.rain24hr = 50.8F;
+    data.rainmidnight = 25.4F;
+    expect(data, ".../...g...t...r050p200P100h..b.....",
+           "{\"timeStamp\":\"1700000000\",\"Rain\":\"12.7\",\"Rain24h\":\"50.8\",\"RainGMT\":\"25.4\"}");
+}
+
 void edges()
 {
     auto data = sample();
@@ -286,7 +297,10 @@ int main(int argc, char **argv)
     else if (std::strcmp(argv[1], "masks") == 0)
         masks();
     else if (std::strcmp(argv[1], "cold") == 0)
+    {
         cold();
+        rain();
+    }
     else if (std::strcmp(argv[1], "edges") == 0)
         edges();
     else if (std::strcmp(argv[1], "bounds") == 0)

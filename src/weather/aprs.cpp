@@ -81,17 +81,17 @@ size_t formatAprs(const WeatherData &data, float altitude, char *out, size_t cap
         writer.append("t...");
 
     if (active & WX_RAIN)
-        writer.appendFormat("r%03" PRIu32, unsignedField(std::round((data.rain * 100.0F) / 25.6F)));
+        writer.appendFormat("r%03" PRIu32, unsignedField(std::round((data.rain * 100.0F) / 25.4F)));
     else
         writer.append("r...");
 
     if (active & WX_RAIN24HR)
-        writer.appendFormat("p%03" PRIu32, unsignedField(std::round((data.rain24hr * 100.0F) / 25.6F)));
+        writer.appendFormat("p%03" PRIu32, unsignedField(std::round((data.rain24hr * 100.0F) / 25.4F)));
     else
         writer.append("p...");
 
     if (active & WX_RAIN_GMT)
-        writer.appendFormat("P%03" PRIu32, unsignedField(std::round((data.rainmidnight * 100.0F) / 25.6F)));
+        writer.appendFormat("P%03" PRIu32, unsignedField(std::round((data.rainmidnight * 100.0F) / 25.4F)));
     else
         writer.append("P...");
 
