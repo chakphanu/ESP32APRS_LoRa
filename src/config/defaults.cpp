@@ -2,6 +2,7 @@
 #include "board_defaults.h"
 #include "config/factory_key.h"
 #include "config/factory_login.h"
+#include "factory_intervals.h"
 #include <new>
 
 // What holds for all boards. board_defaults.cpp has what differs. A setting that neither
@@ -75,7 +76,7 @@ void defaultConfig(Configuration &config)
     //--Position
     config.igate_lat = 13.7555;
     config.igate_lon = 100.4930;
-    config.igate_interval = 600;
+    config.igate_interval = factory::beacon;
     setText(config.igate_symbol, "Lz");
     config.igate_path = 8;
     setText(config.igate_status, "https://github.com/nakhonthai/ESP32APRS_LoRa");
@@ -89,7 +90,7 @@ void defaultConfig(Configuration &config)
     //--Position
     config.digi_lat = 13.7555;
     config.digi_lon = 100.4930;
-    config.digi_interval = 600;
+    config.digi_interval = factory::beacon;
 
     setText(config.digi_symbol, "L#");
     setText(config.digi_status, "https://github.com/nakhonthai/ESP32APRS_LoRa");
@@ -104,7 +105,7 @@ void defaultConfig(Configuration &config)
     config.trk_gps = true;
     config.trk_lat = 13.7555;
     config.trk_lon = 100.4930;
-    config.trk_interval = 600;
+    config.trk_interval = factory::tracker;
     // Smart beacon
     config.trk_smartbeacon = true;
     config.trk_compress = true;
@@ -112,10 +113,10 @@ void defaultConfig(Configuration &config)
     config.trk_log = true;
     config.trk_hspeed = 120;
     config.trk_lspeed = 5;
-    config.trk_maxinterval = 30;
-    config.trk_mininterval = 5;
+    config.trk_maxinterval = factory::moving;
+    config.trk_mininterval = factory::turn;
     config.trk_minangle = 25;
-    config.trk_slowinterval = 600;
+    config.trk_slowinterval = factory::standing;
 
     setText(config.trk_symbol, "/[");
     setText(config.trk_symmove, "/>");
@@ -136,8 +137,8 @@ void defaultConfig(Configuration &config)
     config.tlm0_2rf = true;
     config.tlm0_2inet = true;
     setText(config.tlm0_mycall, "NOCALL");
-    config.tlm0_data_interval = 600;
-    config.tlm0_info_interval = 3600;
+    config.tlm0_data_interval = factory::telemetry;
+    config.tlm0_info_interval = factory::telemetryNames;
     setText(config.tlm0_PARM[0], "RF->INET");
     setText(config.tlm0_PARM[1], "INET->RF");
     setText(config.tlm0_PARM[2], "Repeater");
@@ -184,7 +185,7 @@ void defaultConfig(Configuration &config)
     //--Position
     config.wx_lat = 13.7555;
     config.wx_lon = 100.4930;
-    config.wx_interval = 600;
+    config.wx_interval = factory::weather;
 
     // OLED DISPLAY
     config.oled_enable = true;
@@ -250,7 +251,7 @@ void defaultConfig(Configuration &config)
     config.modbus_channel = 0;
 
     config.pwr_mode = MODE_A;        // A=Continue,B=Wait for receive,C=Send and sleep
-    config.pwr_sleep_interval = 600; // sec
+    config.pwr_sleep_interval = factory::sleep;
     config.pwr_stanby_delay = 60;   // sec
     config.pwr_sleep_activate = ACTIVATE_TRACKER | ACTIVATE_WIFI;
     config.pwr_active = 1;
@@ -285,7 +286,7 @@ void defaultConfig(Configuration &config)
     config.msg_rf = true;
     config.msg_inet = true;
     config.msg_retry = 3;
-    config.msg_interval = 30; // second
+    config.msg_interval = factory::retry;
     config.msg_path = 9;
     setText(config.msg_key, fw::messages::factoryKey);
     setText(config.msg_mycall, "NOCALL");

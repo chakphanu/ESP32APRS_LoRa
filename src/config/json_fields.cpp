@@ -2,6 +2,7 @@
 
 #include "config.h"
 #include "config/factory_key.h"
+#include "factory_intervals.h"
 #include "sensor_units.h"
 #include "settings/intervals.h"
 #include "settings/pins.h"
@@ -47,6 +48,14 @@ struct Entry
     uint8_t least = 0;            // instead of a smaller number
 };
 
+void doesNotFitTheTable(); // Not constexpr, so a call ends the build.
+template <typename T, typename Number> constexpr T fit(Number number)
+{
+    if (static_cast<Number>(static_cast<T>(number)) != number)
+        doesNotFitTheTable();
+    return static_cast<T>(number);
+}
+
 template <typename T> struct ValuesOf
 {
     using Type = T;
@@ -68,15 +77,15 @@ template <typename T> constexpr Entry entry(const char *key, size_t offset)
     using Values = ValuesOf<typename std::remove_reference<T>::type>;
     using Type = typename Values::Type;
     Entry out{key, Values::count == 1 ? Form::Value : Form::List, StoreOf<Type>::value};
-    out.count = Values::count;
-    out.offset = offset;
-    out.size = sizeof(Type);
+    out.count = fit<uint8_t>(Values::count);
+    out.offset = fit<uint16_t>(offset);
+    out.size = fit<uint16_t>(sizeof(Type));
     return out;
 }
 template <typename T> constexpr Entry entry(const char *key, size_t offset, int missing)
 {
     Entry out = entry<T>(key, offset);
-    out.missing = missing;
+    out.missing = fit<int16_t>(missing);
     return out;
 }
 template <typename T> constexpr Entry entry(const char *key, size_t offset, const char *missing)
@@ -92,16 +101,16 @@ constexpr Entry pin(Entry out)
 }
 constexpr Entry atLeast(int least, Entry out)
 {
-    out.least = least;
+    out.least = fit<uint8_t>(least);
     return out;
 }
 template <typename Rows, size_t N> constexpr Entry rows(const char *key, size_t offset, const Entry (&row)[N])
 {
     Entry out{key, Form::List};
-    out.count = std::extent<Rows>::value;
-    out.parts = N;
-    out.offset = offset;
-    out.stride = sizeof(Rows) / std::extent<Rows>::value;
+    out.count = fit<uint8_t>(std::extent<Rows>::value);
+    out.parts = fit<uint8_t>(N);
+    out.offset = fit<uint16_t>(offset);
+    out.stride = fit<uint16_t>(sizeof(Rows) / std::extent<Rows>::value);
     out.row = row;
     return out;
 }
@@ -196,7 +205,7 @@ constexpr Entry entries[] = {
     SAVED("igateLAT", igate_lat),
     SAVED("igateLON", igate_lon),
     SAVED("igateALT", igate_alt),
-    atLeast(shortest::beacon, SAVED_OR("igateINV", igate_interval, 600)),
+    atLeast(shortest::beacon, SAVED_OR("igateINV", igate_interval, factory::beacon)),
     SAVED("igateSymbol", igate_symbol),
     SAVED("igateObject", igate_object),
     SAVED("igatePHG", igate_phg),
@@ -224,7 +233,7 @@ constexpr Entry entries[] = {
     SAVED("digiGPS", digi_gps),
     SAVED("digiLAT", digi_lat),
     SAVED("digiLON", digi_lon),
-    atLeast(shortest::beacon, SAVED_OR("digiINV", digi_interval, 600)),
+    atLeast(shortest::beacon, SAVED_OR("digiINV", digi_interval, factory::beacon)),
     SAVED("digiSymbol", digi_symbol),
     SAVED("digiPHG", digi_phg),
     SAVED("digiComment", digi_comment),
@@ -246,7 +255,7 @@ constexpr Entry entries[] = {
     SAVED("trkLAT", trk_lat),
     SAVED("trkLON", trk_lon),
     SAVED("trkALT", trk_alt),
-    atLeast(shortest::tracker, SAVED_OR("trkINV", trk_interval, 600)),
+    atLeast(shortest::tracker, SAVED_OR("trkINV", trk_interval, factory::tracker)),
     SAVED("trkSmart", trk_smartbeacon),
     SAVED("trkCompress", trk_compress),
     SAVED("trkOptAlt", trk_altitude),
@@ -256,10 +265,10 @@ constexpr Entry entries[] = {
     SAVED("trkOptFreq", trk_freqerr),
     SAVED("trkHSpeed", trk_hspeed),
     SAVED_OR("trkLSpeed", trk_lspeed, 2),
-    atLeast(shortest::moving, SAVED_OR("trkMaxInv", trk_maxinterval, 30)),
-    atLeast(shortest::turn, SAVED_OR("trkMinInv", trk_mininterval, 5)),
+    atLeast(shortest::moving, SAVED_OR("trkMaxInv", trk_maxinterval, factory::moving)),
+    atLeast(shortest::turn, SAVED_OR("trkMinInv", trk_mininterval, factory::turn)),
     SAVED("trkMinDir", trk_minangle),
-    atLeast(shortest::standing, SAVED_OR("trkSlowInv", trk_slowinterval, 600)),
+    atLeast(shortest::standing, SAVED_OR("trkSlowInv", trk_slowinterval, factory::standing)),
     SAVED("trkSymbol", trk_symbol),
     SAVED("trkSymbolMove", trk_symmove),
     SAVED("trkSymbolStop", trk_symstop),
@@ -283,7 +292,7 @@ constexpr Entry entries[] = {
     SAVED("wxLAT", wx_lat),
     SAVED("wxLON", wx_lon),
     SAVED("wxALT", wx_alt),
-    atLeast(shortest::weather, SAVED_OR("wxInv", wx_interval, 600)),
+    atLeast(shortest::weather, SAVED_OR("wxInv", wx_interval, factory::weather)),
     SAVED("wxFlage", wx_flage),
     SAVED("wxObject", wx_object),
     SAVED("wxComment", wx_comment),
@@ -300,8 +309,8 @@ constexpr Entry entries[] = {
     SAVED("tlmSSID", tlm0_ssid),
     SAVED("tlmMycall", tlm0_mycall),
     SAVED("tlmPath", tlm0_path),
-    atLeast(shortest::telemetry, SAVED_OR("tlmInfoInv", tlm0_info_interval, 3600)),
-    atLeast(shortest::telemetry, SAVED_OR("tlmDataInv", tlm0_data_interval, 600)),
+    atLeast(shortest::telemetry, SAVED_OR("tlmInfoInv", tlm0_info_interval, factory::telemetryNames)),
+    atLeast(shortest::telemetry, SAVED_OR("tlmDataInv", tlm0_data_interval, factory::telemetry)),
     SAVED("tlmBIT", tlm0_BITS_Active),
     SAVED("tlmComment", tlm0_comment),
     SAVED("tlmEQNS", tlm0_EQNS),
@@ -399,7 +408,7 @@ constexpr Entry entries[] = {
     // Power control
     SAVED("pwrEn", pwr_en),
     SAVED("pwrMode", pwr_mode),
-    SAVED_OR("pwrSleep", pwr_sleep_interval, 600),
+    SAVED_OR("pwrSleep", pwr_sleep_interval, factory::sleep),
     SAVED("pwrStanby", pwr_stanby_delay),
     SAVED("pwrSleepAct", pwr_sleep_activate),
     PIN("pwrIO", pwr_gpio),
@@ -475,7 +484,7 @@ constexpr Entry entries[] = {
     SAVED("msgEncrypt", msg_encrypt),
     SAVED("msgAESKey", msg_key),
     SAVED("msgRetry", msg_retry),
-    atLeast(shortest::retry, SAVED_OR("msgInterval", msg_interval, 30)),
+    atLeast(shortest::retry, SAVED_OR("msgInterval", msg_interval, factory::retry)),
 };
 
 template <typename T> T &at(void *base, const Entry &entry) { return *reinterpret_cast<T *>(static_cast<char *>(base) + entry.offset); }
@@ -613,7 +622,7 @@ bool convertOldFile(const JsonDocument &doc, Configuration &config)
         config.msg_rf2 = false;
 #endif
         config.msg_retry = 3;
-        config.msg_interval = 30;
+        config.msg_interval = factory::retry;
         config.msg_path = 9;
         strlcpy(config.msg_key, fw::messages::factoryKey, sizeof(config.msg_key));
         strlcpy(config.msg_mycall, "NOCALL", sizeof(config.msg_mycall));
@@ -662,8 +671,8 @@ bool fromJson(const JsonDocument &doc, Configuration &config)
     }
     if (!config.pwr_sleep_interval)
     {
-        log_w("Setting pwrSleep set to 600"); // The device would wake up at once, again and again.
-        config.pwr_sleep_interval = 600;
+        log_w("Setting pwrSleep set to %d", factory::sleep); // The device would wake up at once, again and again.
+        config.pwr_sleep_interval = factory::sleep;
     }
     config.message_commands = commandModeOf(doc);
     limitRadio(config.rf, doc["rfOffset"], doc["rfPA"], doc["rfMaxPwr"], doc["rfLNAExt"]);
