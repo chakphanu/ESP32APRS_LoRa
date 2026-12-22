@@ -1218,7 +1218,7 @@ void defaultConfig()
     config.sensor[1].eqns[2] = 0; // c
     config.sensor[1].type = 7;
     sprintf(config.sensor[1].parm, "Humidity");
-    sprintf(config.sensor[1].unit, "%RH");
+    sprintf(config.sensor[1].unit, "%%RH");
     config.sensor[2].enable = true;
     config.sensor[2].port = 13;
     config.sensor[2].address = 2;
