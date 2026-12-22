@@ -16,6 +16,7 @@ struct Retry
     char callsign[10];
     uint16_t id;
     int8_t remaining;
+    bool encrypted;
     time_t timestamp;
 };
 

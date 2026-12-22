@@ -539,11 +539,33 @@ static void checkSignedParts()
     msgQueue = nullptr;
 }
 
+// A repeat has the form of the first one, whatever the setting is by then.
+static void checkRepeatForm()
+{
+    clearHistory();
+    for (const bool setting : {true, false})
+        for (const bool encrypt : {true, false})
+        {
+            config.msg_encrypt = setting;
+            assert(sendAPRSMessage("HS5TQA-1", "#001 1/1 OK", encrypt));
+            const std::string first = sent;
+            assert((first.find(":<#001 1/1 OK{") != std::string::npos) == encrypt);
+            const unsigned before = sends;
+            for (auto &slot : slots)
+                slot.time = slot.text ? 100 : 0;
+            sendAPRSMessageRetry();
+            assert(sends == before + 1 && sent == first);
+            clearHistory();
+        }
+    config.msg_encrypt = false;
+}
+
 int main()
 {
     checkSignedParts();
     checkSnapshots();
     checkRetries();
+    checkRepeatForm();
     checkAckSender();
     checkReservedSent();
     checkReservedReceived();

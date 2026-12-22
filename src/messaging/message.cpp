@@ -87,7 +87,7 @@ bool sendAPRSMessage(const char *toCall, const char *message, bool encrypt)
     }
     // Publish history before enqueueing so an immediate ACK can find it.
     const int8_t retries = config.msg_retry == 0 ? -2 : config.msg_retry;
-    pkgMsgUpdate(toCall, message, id, retries, false);
+    pkgMsgUpdate(toCall, message, id, retries, false, encrypt);
     queueLine(line, length);
     log_d("Send APRS Message to %s msgID %d TNC2: %s", toCall, id, line);
     event_chatMessage(false);
@@ -113,7 +113,7 @@ void sendAPRSMessageRetry()
         if (!fw::messages::readNextRetry(i, timeStamp, interval, retry))
             continue;
         char line[sizeof(txQueueType::Info)];
-        const size_t length = formatMessage(retry.callsign, retry.text, config.msg_encrypt, retry.id, line, sizeof(line));
+        const size_t length = formatMessage(retry.callsign, retry.text, retry.encrypted, retry.id, line, sizeof(line));
         if (!fw::messages::claimRetry(i, timeStamp, interval, retry, length != 0))
             continue;
         queueLine(line, length);

@@ -44,7 +44,7 @@ bool due(const msgType &row, time_t now, uint16_t interval)
 }
 } // namespace
 
-int pkgMsgUpdate(const char *call, std::string_view text, uint16_t id, int8_t ack, bool rx)
+int pkgMsgUpdate(const char *call, std::string_view text, uint16_t id, int8_t ack, bool rx, bool encrypted)
 {
     if (!call || !*call || text.empty())
         return -1;
@@ -54,6 +54,7 @@ int pkgMsgUpdate(const char *call, std::string_view text, uint16_t id, int8_t ac
     next.msgID = id;
     next.ack = ack;
     next.rxtx = rx;
+    next.encrypted = encrypted;
     next.length = text.size() + 1;
     memcpy(next.callsign, call, strnlen(call, sizeof(next.callsign) - 1));
 
@@ -211,6 +212,7 @@ bool readNextRetry(int &index, time_t now, uint16_t interval, Retry &out)
     memcpy(out.callsign, row.callsign, sizeof(out.callsign));
     out.id = row.msgID;
     out.remaining = row.ack;
+    out.encrypted = row.encrypted;
     out.timestamp = row.time;
     return true;
 }
