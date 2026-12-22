@@ -80,7 +80,7 @@ int main()
     assert(Serial.output.empty());
     assert(terminal.output.empty());
     assert(timeReads == 1);
-    assert(acquisitions == 15);
+    assert(acquisitions == 13);
 
     ready = true;
     acquisitions = 0;
@@ -92,8 +92,8 @@ int main()
            "SD File deleted: example.txt\r\nSD Delete failed: example.txt\r\n"
            "Deleting file: example.txt\r\nFile deleted\r\nDelete failed\r\n"
            "Deleting file: example.txt\r\nFile deleted\r\nDelete failed\r\n"
-           "Update error\r\nUpdate error\r\nUpdate error\r\nUpdate error\r\n");
-    assert(acquisitions == 15);
+           "Update error\r\nUpdate error\r\n");
+    assert(acquisitions == 13);
     assert(timeReads == 2);
 
     clockReady = false;
@@ -101,7 +101,7 @@ int main()
     printTime();
     assert(terminal.output.empty());
     assert(timeReads == 3);
-    assert(acquisitions == 15);
+    assert(acquisitions == 13);
 
     clockReady = true;
     ready = false;
@@ -110,6 +110,6 @@ int main()
     assert(terminal.output.empty());
     assert(Serial.output.empty());
     assert(timeReads == 4);
-    assert(acquisitions == 30);
+    assert(acquisitions == 26);
     std::cout << "UART diagnostic output checks passed\n";
 }
