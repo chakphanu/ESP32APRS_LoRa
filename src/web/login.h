@@ -14,6 +14,10 @@ bool loggedIn(AsyncWebServerRequest *request);
 // client hears how long it has to wait.
 void askLogin(AsyncWebServerRequest *request);
 
+// GET /logout. A browser forgets a login only when the device refuses it, so this request
+// gets a 401. Then it asks for a password: who types it is logged in again.
+void endLogin(AsyncWebServerRequest *request);
+
 // The guard says that a request is new, before anything else looks at it.
 void newRequest(AsyncWebServerRequest *request);
 

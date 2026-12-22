@@ -4,6 +4,7 @@
 #include "login_limit.h"
 #include <Arduino.h>
 #include <ESPAsyncWebServer.h>
+#include <WebAuthentication.h>
 #include <cstring>
 
 namespace fw::web {
@@ -83,6 +84,30 @@ void askLogin(AsyncWebServerRequest *request)
     AsyncWebServerResponse *response = request->beginResponse(429, "application/json", text);
     snprintf(text, sizeof(text), "%u", seconds);
     response->addHeader("Retry-After", text);
+    request->send(response);
+}
+
+void endLogin(AsyncWebServerRequest *request)
+{
+    static struct
+    {
+        uint32_t address, login;
+        bool set;
+    } last = {};
+    if (const char *header = sentLogin(request))
+    {
+        const uint32_t address = addressOf(request), login = loginOf(header);
+        if (last.set && last.address == address && last.login != login && loggedIn(request))
+        {
+            last = {};
+            return request->redirect("/");
+        }
+        last = {address, login, true};
+    }
+    AsyncWebServerResponse *response = request->beginResponse(401, "text/html", "<p>You are logged out. <a href=\"/\">Back to the pages</a></p>");
+    String challenge = "Digest ";
+    challenge.concat(requestDigestAuthentication(nullptr));
+    response->addHeader("WWW-Authenticate", challenge);
     request->send(response);
 }
 

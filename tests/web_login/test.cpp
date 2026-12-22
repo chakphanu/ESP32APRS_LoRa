@@ -148,6 +148,24 @@ static void testServer()
     assert(status(1, good) == 200 && status(1, wrong) == 401);
 }
 
+static void testLogout()
+{
+    const auto logout = [](const std::string &login) { return talk(9, login, "GET", "/logout"); };
+    // The browser first asks without its login, then with it, and forgets it.
+    for (const std::string &login : {std::string(), digest(5, 1, true)})
+    {
+        const Answer answer = logout(login);
+        assert(answer.status == 401 && answer.has("WWW-Authenticate: Digest ") && answer.has("You are logged out"));
+    }
+    // The same login does not come back in. One that the user types does, once.
+    assert(logout(digest(5, 2, true)).status == 401 && logout(digest(6, 1, false)).status == 401);
+    const Answer again = logout(digest(7, 1, true));
+    assert(again.status == 302 && again.has("Location: /\r\n"));
+    assert(logout(digest(7, 2, true)).status == 401 && status(9, digest(7, 3, true)) == 200);
+    // Another client is not a part of it.
+    assert(talk(8, digest(8, 1, true), "GET", "/logout").status == 401);
+}
+
 int main()
 {
     testWaits();
@@ -160,8 +178,10 @@ int main()
             return fw::web::askLogin(request);
         request->send(200, "text/plain", "ok");
     });
+    server.on("/logout", HTTP_GET, fw::web::endLogin);
     server.on("/open", HTTP_GET, [](AsyncWebServerRequest *request) { request->send(200, "text/plain", "ok"); });
     server.begin();
     testServer();
+    testLogout();
     std::puts("Login and wait after wrong passwords passed");
 }

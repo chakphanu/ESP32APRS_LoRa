@@ -21,6 +21,7 @@
 #include "config_files.h"
 #include "firmware_online.h"
 #include "job.h"
+#include "login.h"
 #include "firmware_upload.h"
 #include "live_clients.h"
 #ifdef LOG_FILE
@@ -61,12 +62,6 @@ AsyncWebServer async_websocket(81);
 void notFound(AsyncWebServerRequest *request)
 {
 	request->send(404, "text/plain", "Not found");
-}
-
-void handle_logout(AsyncWebServerRequest *request)
-{
-	String webString = "Log out";
-	request->send(200, "text/html",webString);
 }
 
 static fw::web::RealtimeMailbox realtimeInbox;
@@ -146,8 +141,7 @@ void webService()
 	// web client handlers
 	async_server.on("/", HTTP_GET, [](AsyncWebServerRequest *request)
 					{ request->redirect("/app"); });
-	async_server.on("/logout", HTTP_GET, [](AsyncWebServerRequest *request)
-					{ handle_logout(request); });
+	async_server.on("/logout", HTTP_GET, fw::web::endLogin);
 #ifndef NO_WIREGUARD
 	async_server.on("/vpn", HTTP_GET, [](AsyncWebServerRequest *request)
 					{ request->redirect("/app#/vpn"); });
