@@ -161,13 +161,13 @@ void cold()
     data.uv = 2;
     const char json[] = "{\"timeStamp\":\"1700000000\",\"Temperature\":\"-40.00\","
                         "\"Rain\":\"0.0\",\"Barometric\":\"1023.32\"}";
-    expect(data, ".../...g...t-40r000p...P...h..b10268m-40w-40u02T-2000",
+    expect(data, ".../...g...t-40r000p...P...h..b10269m-40w-40u02T-2000",
            json, 125.0F);
 
     data.temperature = data.soil_temp = data.water_temp = -20;
     const char json2[] = "{\"timeStamp\":\"1700000000\",\"Temperature\":\"-20.00\","
                          "\"Rain\":\"0.0\",\"Barometric\":\"1023.32\"}";
-    expect(data, ".../...g...t-04r000p...P...h..b10253m-04w-04u02T-200",
+    expect(data, ".../...g...t-04r000p...P...h..b10254m-04w-04u02T-200",
            json2, 125.0F);
 
     // t ends at -99 F, which is -72.8 C.
@@ -274,6 +274,19 @@ void edges()
             std::fprintf(stderr, "%f: %s\n", c.value, text);
         assert(text == emptyAprs + std::string(c.text));
     }
+    // Pressure and humidity in tenths.
+    const struct { float hectopascal, percent; const char *b, *h; } tenths[] = {
+        {1013.24F, 55.64F, "b10132", "H556"}, {1013.29F, 55.67F, "b10133", "H557"}, {999.96F, 99.94F, "b10000", "H999"}};
+    for (const auto &c : tenths)
+        for (const uint32_t temperature : {0, WX_TEMP})
+        {
+            data = {};
+            data.visable = WX_BARO | WX_HUMIDITY | temperature;
+            data.barometric = c.hectopascal;
+            data.humidity = c.percent;
+            data.temperature = 15;
+            assert(formatAprs(data, 0, text, sizeof(text)) && std::strstr(text, c.b) && std::strstr(text, c.h));
+        }
     const struct { float degrees; const char *aprs, *json; } directions[] = {
         {0.4F, "360/", "\"0\""}, {0.6F, "001/", "\"1\""}, {359.6F, "360/", "\"360\""}, {360.7F, "360/", "\"361\""},
         {361, ".../", "\"361\""}, {-5, ".../", nullptr}};

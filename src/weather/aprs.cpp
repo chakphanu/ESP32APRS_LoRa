@@ -144,7 +144,7 @@ size_t formatAprs(const WeatherData &data, float altitude, char *out, size_t cap
             pressure = standardMslPressurePa(data.barometric, altitude) / 10.0;
         }
     }
-    appendField(writer, "b", 5, active & WX_BARO, unsignedField(pressure));
+    appendField(writer, "b", 5, active & WX_BARO, unsignedField(std::round(pressure)));
 
     // L up to 999, l from 1000 to 1999. More has no field.
     if ((active & WX_LUMINOSITY) && detail::roundWhole(data.solar, whole) && whole < 2000)
@@ -182,7 +182,7 @@ size_t formatAprs(const WeatherData &data, float altitude, char *out, size_t cap
     }
 
     if (active & WX_HUMIDITY)
-        writer.appendFormat("H%03" PRIu32, unsignedField(humidity > 99.9F ? 999.0F : humidity * 10.0F));
+        writer.appendFormat("H%03" PRIu32, unsignedField(humidity > 99.9F ? 999.0F : std::round(humidity * 10.0F)));
 
     if (active & WX_VBAT)
         writer.appendFormat("B%04u", voltageField(data.vbat));

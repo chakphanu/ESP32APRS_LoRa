@@ -171,9 +171,9 @@ without a sign.
 
 ### APRS weather is rounded
 
-Whole numbers in APRS weather, and wind direction and solar radiation in MQTT, are rounded to the
-nearest number. They used to be cut: 12.7 ug/m3 of dust was sent as 12 and is 13 now. The weather page
-shows the value with its decimals.
+Every number in APRS weather, and wind direction and solar radiation in MQTT, is rounded to the
+nearest step. Some used to be cut: 12.7 ug/m3 of dust was sent as 12 and is 13 now, and 1013.29 hPa as
+b10132 and is b10133 now. The weather page shows the value with its decimals.
 
 ### TVOC of the CCS811 is in ug/m3
 
