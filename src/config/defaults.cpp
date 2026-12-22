@@ -1,12 +1,14 @@
 #include "main.h"
 #include "board_defaults.h"
 #include "config/factory_login.h"
+#include <new>
 
 // What holds for all boards. board_defaults.cpp has what differs.
 // Non-ASCII unit labels below are UTF-8 bytes, as stored in the configuration.
-void defaultConfig()
+void defaultConfig(Configuration &config)
 {
     using namespace fw::settings;
+    new (&config) Configuration{}; // Nothing of the old settings stays.
 
     config.synctime = true;
     config.timeZone = 7;

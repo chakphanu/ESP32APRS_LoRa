@@ -33,7 +33,7 @@ void loadBootConfiguration()
     if (!loadConfiguration(fw::config_paths::primaryFile, config, &converted))
     {
         log_d("Factory Default");
-        defaultConfig();
+        defaultConfig(config);
         // Also after a format of the file system.
         if (!fw::signed_at::forgetKey())
             log_e("The key of the signed commands is still stored");

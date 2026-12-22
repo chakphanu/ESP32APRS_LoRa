@@ -88,6 +88,14 @@ off for the modem. The next save stored them. Now the pages and AT show what you
 that GNSS uses can be shown as off. It works as before. A UART that an older version has switched off
 for the modem stays off in the file: switch it on yourself when you stop using the modem.
 
+I2C bus 0 can now be off in the settings of a board with a display. The display works, but after you
+switch the display off the sensors on this bus stop too. If you use such sensors, switch I2C on.
+
+### A factory reset clears everything
+
+About 30 settings kept their old value, for example the I/O pins of the radio on some boards, the
+MQTT topic options and the beacon of the digipeater. Now a reset gives the settings of a new device.
+
 ### Filter DX works
 
 The setting was on the display part of the old web page, but nothing read it. Now a station that is

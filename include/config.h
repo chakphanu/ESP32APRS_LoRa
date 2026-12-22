@@ -564,7 +564,8 @@ bool loadConfiguration(const char *filename, Configuration &config, bool *conver
 // because loadConfiguration() does not take it either.
 bool switchOffMessageCommands(const char *filename, bool &wasOn);
 void loadBootConfiguration();
-// Fills in the settings of a new device. It saves nothing.
-void defaultConfig();
+// Makes these the settings of a new device, whatever they were. It saves nothing. While
+// other tasks run, fill in a copy and take it over under an Edit.
+void defaultConfig(Configuration &config);
 
 #endif

@@ -5,7 +5,7 @@ Usage: golden.py [--record | --hashes] DIR
 DIR has one program per board, built from golden.cpp. --hashes prints where the values
 land in memory, to compare two versions of the code that have the same config.h.
 
-expected-factory.txt  the factory settings, and what a reset of a running device keeps
+expected-factory.txt  the factory settings, also of a device that was used before
 expected-file.txt     order and size of the values in a file, and what a load makes of
                       a missing or a wrong value
 expected-old.txt      what changes when a file from old/ is loaded
@@ -114,10 +114,9 @@ def factory(board):
         yield f"{key} {text_of(value)}"
     # A reset while the device runs starts from other settings.
     full = board.distinct(settings)
-    _, (_, after, _) = board.run(full, "factory")
-    for key, value in after.items():
-        if value != settings[key]:
-            yield f"kept by a reset: {key}"
+    _, (after, _, _) = board.run(full, "factory")
+    assert after == file, board.name
+    assert board.hashes[-1] == board.hashes[0], board.name
 
 
 def rows_of(name, rows):

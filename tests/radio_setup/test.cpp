@@ -206,7 +206,7 @@ static void testOthers()
     assert(chip.rf.nss_gpio == 21);
     {
         fw::settings::Edit edit;
-        defaultConfig();
+        defaultConfig(config);
     }
     expectOne(config.rf.freq);
     assert(chip.rf.nss_gpio == 18);
@@ -311,7 +311,7 @@ static void testSecond()
 int main()
 {
     assert(fw::settings::initialize());
-    defaultConfig();
+    defaultConfig(config);
     config.rf.power = 1;
     // Boot. Before it nothing is known of the chip, and the poll waits.
     assert(setupPending(1) && !ready(1));

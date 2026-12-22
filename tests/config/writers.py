@@ -9,7 +9,7 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-WRITERS = ("src/commands/", "src/config/", "src/settings/", "src/web/api_settings.cpp",
+WRITERS = ("src/commands/", "src/config/", "src/settings/", "src/web/api_settings.cpp", "src/web/api_device.cpp",
            "src/messaging/signed_at.cpp")  # Ends a mode that has no key any more.
 MEMBER = r"(?<![\w.>])config\.(\w+)(?:\.\w+|\[[^\]]*\])*"
 WRITE = re.compile(rf"{MEMBER}\s*(?:[-+|&^*/%]|<<|>>)?=(?!=)|{MEMBER}\s*(?:\+\+|--)|(?:\+\+|--){MEMBER}|"

@@ -54,7 +54,7 @@ int main()
     {
         bool loaded = true, converted = false;
         if (line == "factory")
-            defaultConfig();
+            defaultConfig(config);
         else if (line[0] == '+')
             loaded = load(line.substr(1), converted);
         else

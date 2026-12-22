@@ -80,10 +80,14 @@ fw::settings::ReloadResult fw::settings::reload()
     assert(!settingsHeld);
     return reloadResult;
 }
-void defaultConfig()
+void defaultConfig(Configuration &fresh)
 {
-    assert(settingsHeld);
-    config.tx_timeslot = 25;
+    // Never on the settings that the other tasks read.
+    assert(!settingsHeld && &fresh != &config);
+    fresh = {};
+    fresh.tx_timeslot = 25;
+    std::strcpy(fresh.http_username, "admin"); // The login of this test.
+    std::strcpy(fresh.http_password, "pw");
 }
 static bool keyStored = false, keyStuck = false;
 bool fw::signed_at::forgetKey()

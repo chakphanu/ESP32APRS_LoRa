@@ -18,5 +18,5 @@ void taskAPRS(void *);
 void taskAPRSPoll(void *);
 void taskSerial(void *);
 void gnssStartTask();
-void defaultConfig();
+void defaultConfig(Settings &);
 void LED_Status(uint8_t, uint8_t, uint8_t);

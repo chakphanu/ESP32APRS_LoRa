@@ -454,7 +454,7 @@ void testPowerLoss()
 void testFactory()
 {
     memset(static_cast<void *>(&config), 0, sizeof(config));
-    defaultConfig();
+    defaultConfig(config);
     const std::string file = stored(config);
     assert(!load().converted);
     LITTLEFS.files[primary] = withKey(file, 0);

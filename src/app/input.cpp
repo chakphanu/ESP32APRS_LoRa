@@ -14,7 +14,7 @@ void checkFactoryResetButton(int BootReason)
         pinMode(BOOT_PIN, INPUT_PULLUP);
         if (digitalRead(BOOT_PIN) == LOW)
         {
-            defaultConfig();
+            defaultConfig(config); // No other task runs yet.
             if (!fw::signed_at::forgetKey())
                 log_e("The key of the signed commands is still stored");
             log_d("Manual Default configure!");

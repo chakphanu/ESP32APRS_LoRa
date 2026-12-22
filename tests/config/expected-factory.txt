@@ -303,14 +303,6 @@ msgEncrypt false
 msgAESKey "8EC8233E91D59B0164C24E771BA66307"
 msgRetry 3
 msgInterval 30
-kept by a reset: digiBcn
-kept by a reset: trkOptSNR
-kept by a reset: trkOptFreq
-kept by a reset: wxTime
-kept by a reset: gnssPPS
-kept by a reset: pppModel    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
-kept by a reset: pppFlow    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
-kept by a reset: pppGNSS    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini naws4-esp32s3 ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 6491 bytes    <aprs-lora-ht>
 WiFiAP_SSID "LoRa_HT"    <aprs-lora-ht>
 rfType 5    <aprs-lora-ht buoy esp32c3-mini>
@@ -393,18 +385,6 @@ uart1En false    <bv5dj-board esp32-c6-devkit esp32-sh1106_8MB esp32c3-mini ht-c
 uart1TX 19    <bv5dj-board esp32-c6-devkit esp32-sh1106_8MB esp32c3-mini ht-ct62 ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21>
 uart1RX 18    <bv5dj-board esp32-c6-devkit esp32-sh1106_8MB esp32c3-mini ht-ct62 ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21>
 pwrIO -1    <not aprs-lora-dongle aprs-lora-ht buoy buoy-ht-ct62 buoy-lora-tracker esp32-diy-lora-gps esp32c3-mini heltec-htit-tracker heltec-v3-gps lora-tracker t-beam-s3-1w>
-kept by a reset: gnssCH    <bv5dj-board esp32-c6-devkit esp32-sh1106_8MB esp32c3-mini heltec-v3-gps ht-ct62 ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
-kept by a reset: rfTx    <bv5dj-board>
-kept by a reset: rfRx    <bv5dj-board>
-kept by a reset: rfRST    <bv5dj-board>
-kept by a reset: rfDIO0    <bv5dj-board>
-kept by a reset: rfDIO1    <bv5dj-board>
-kept by a reset: rfNSS    <bv5dj-board>
-kept by a reset: rfSCK    <bv5dj-board>
-kept by a reset: rfMISO    <bv5dj-board>
-kept by a reset: rfMOSI    <bv5dj-board>
-kept by a reset: rfRSTAct    <bv5dj-board>
-kept by a reset: rfNSSAct    <bv5dj-board>
 5959 bytes    <esp32-c6-devkit>
 5960 bytes    <esp32-diy-lora-gps esp32c3-mini ttgo-t-beam-v1_2>
 rfRST 14    <esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_8MB>
@@ -521,15 +501,6 @@ mqttUser ""    <naws4-esp32s3>
 mqttPass ""    <naws4-esp32s3>
 cmdOnMqtt true    <naws4-esp32s3>
 msgRf2 false    <naws4-esp32s3>
-kept by a reset: igatePos2rf2    <naws4-esp32s3>
-kept by a reset: digiPos2rf2    <naws4-esp32s3>
-kept by a reset: trkPos2rf2    <naws4-esp32s3>
-kept by a reset: wxTx2rf2    <naws4-esp32s3>
-kept by a reset: tlmTx2rf2    <naws4-esp32s3>
-kept by a reset: rf1DIO2    <naws4-esp32s3>
-kept by a reset: mqttTopicFlag    <naws4-esp32s3>
-kept by a reset: mqttSubFlag    <naws4-esp32s3>
-kept by a reset: msgRf2    <naws4-esp32s3>
 6495 bytes    <t-beam-s3-1w>
 rfPA 19    <t-beam-s3-1w>
 rfMaxPwr 36    <t-beam-s3-1w>

@@ -32,7 +32,6 @@ time_t systemUptime = 0;
 unsigned long timeLEDoff = 0, timeLEDon = 0;
 #endif
 #ifdef TEST_FACTORY_CONFIG
-void defaultConfig();
 #endif
 
 namespace {
@@ -989,7 +988,7 @@ void expectAdcProfile(uint64_t serialMask)
 void factoryProfile(char **argv)
 {
     config.message_commands = fw::CommandMode::Insecure;
-    defaultConfig();
+    defaultConfig(config);
     assert(config.message_commands == fw::CommandMode::Off); // No board lets messages run commands from the start.
 #ifdef T_BEAM_S3_1W
     // Check the factory mapping against the schematic, independent of the

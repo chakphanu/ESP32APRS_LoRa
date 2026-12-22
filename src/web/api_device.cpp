@@ -14,6 +14,8 @@
 #include <ESPAsyncWebServer.h>
 #include <WiFi.h>
 #include <sys/time.h>
+#include <memory>
+#include <new>
 
 namespace fw::web {
 namespace {
@@ -65,10 +67,15 @@ void resetToFactory(AsyncWebServerRequest *request)
     if (settings::savesLocked())
         return sendError(request, 409, "{\"error\":\"New settings are on trial. Wait for the end of it\"}");
     {
+        // Other tasks read the settings without the lock, so they must not see them half done.
+        const std::unique_ptr<Configuration> fresh(new (std::nothrow) Configuration);
+        if (!fresh)
+            return sendBusy(request);
+        defaultConfig(*fresh);
         settings::Edit edit;
         if (!edit)
             return sendBusy(request);
-        defaultConfig();
+        config = *fresh;
     }
     const bool forgotten = signed_at::forgetKey();
     if (!settings::save())

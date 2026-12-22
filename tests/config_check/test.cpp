@@ -60,7 +60,7 @@ int main(int argc, char **argv)
 {
     memset(static_cast<void *>(&config), 0, sizeof(config));
     new (&config) Configuration;
-    defaultConfig();
+    defaultConfig(config);
     check("factory");
     for (int i = 1; i < argc; ++i)
     {
@@ -71,7 +71,7 @@ int main(int argc, char **argv)
     }
 
     // Each row and both ends of the table are looked at.
-    defaultConfig();
+    defaultConfig(config);
     const unsigned good = checkSettings(config, [](const Refused &) {});
     config.rf.type = 200;
     config.sensor[SENSOR_NUMBER - 1].port = 255;

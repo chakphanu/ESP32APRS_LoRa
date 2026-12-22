@@ -3,7 +3,6 @@
 #include <memory>
 
 Configuration config;
-void defaultConfig();
 
 constexpr int ESP_RST_DEEPSLEEP = 8;
 constexpr int BOOT_PIN = 0;
@@ -54,7 +53,7 @@ int main()
     // The defaults switch on UART2 and the modem on it. The bus owner gives the port to
     // the modem, and the start of the device leaves the settings as they are: a trial of
     // signed commands compares them with the saved ones.
-    defaultConfig();
+    defaultConfig(config);
     assert(config.ppp_enable && config.uart2_enable);
     const auto loaded = std::make_unique<Configuration>(config);
     boot(0);
