@@ -7,7 +7,6 @@
 #include "app/statistics.h"
 #include "aprs/station.h"
 #include "aprs/tx.h"
-#include "webservice.h"
 
 RTC_DATA_ATTR uint16_t msgID = 0;
 
@@ -82,7 +81,6 @@ bool sendAPRSMessage(const char *toCall, const char *message, bool encrypt)
         pkgMsgUpdate(toCall, message, id, 0);
         ++status.dropCount;
         log_w("Message to %s does not fit a line, has a reserved character or cannot be encrypted", toCall);
-        event_chatMessage(false);
         return false;
     }
     // Publish history before enqueueing so an immediate ACK can find it.
@@ -90,7 +88,6 @@ bool sendAPRSMessage(const char *toCall, const char *message, bool encrypt)
     pkgMsgUpdate(toCall, message, id, retries, encrypt);
     queueLine(line, length);
     log_d("Send APRS Message to %s msgID %d TNC2: %s", toCall, id, line);
-    event_chatMessage(false);
     return true;
 }
 
@@ -119,7 +116,6 @@ void sendAPRSMessageRetry()
         queueLine(line, length);
         log_d("Retry APRS Message msgQueue[%i] to %s msgID %d ack left %i TNC2: %s",
               i, retry.callsign, retry.id, retry.remaining - 1, line);
-        event_chatMessage(false);
     }
 }
 
@@ -174,5 +170,4 @@ void handleIncomingAPRS(const char *line)
             sendAck(message.from, message.number);
         // Chat never runs as a command. offer() has taken those that may run.
     }
-    event_chatMessage(false);
 }

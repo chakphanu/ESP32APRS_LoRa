@@ -1,5 +1,6 @@
 #include "history.h"
 #include "app/task_mutex.h"
+#include <atomic>
 #include <cstring>
 #include <new>
 #include <strings.h>
@@ -9,6 +10,7 @@ extern uint16_t msgID;
 
 namespace {
 fw::TaskMutex historyMutex;
+std::atomic<uint32_t> version{0};
 
 // The caller holds historyMutex. Match the entire station including its SSID.
 int findSentLocked(const char *call, uint16_t id)
@@ -89,6 +91,7 @@ int store(const char *call, msgType next, std::string_view text)
                     next.text[text.size()] = '\0';
                 }
                 row = next;
+                ++version;
                 return index;
             }
         }
@@ -110,6 +113,8 @@ int pkgMsgUpdate(const char *call, std::string_view text, uint16_t id, int8_t ac
     next.encrypted = encrypted;
     return store(call, next, text);
 }
+
+uint32_t messageHistoryVersion() { return version; }
 
 bool snapshotMessages(MessageHistorySnapshot &out)
 {
@@ -204,8 +209,10 @@ int acknowledge(const char *call, uint16_t id)
     if (!msgQueue || !call || !*call)
         return -1;
     int index = findSentLocked(call, id);
-    if (index >= 0)
-        msgQueue[index].ack = -2;
+    if (index < 0)
+        return -1;
+    msgQueue[index].ack = -2;
+    ++version;
     return index;
 }
 
@@ -218,6 +225,7 @@ int reject(const char *call, uint16_t id)
     if (index < 0 || msgQueue[index].ack <= 0)
         return -1;
     msgQueue[index].ack = 0;
+    ++version;
     return index;
 }
 
@@ -257,6 +265,7 @@ bool claimRetry(int index, time_t now, uint16_t interval, const Retry &retry, bo
     row.ack = sendable ? row.ack - 1 : 0;
     if (row.ack > 0)
         row.time = now + interval;
+    ++version;
     return true;
 }
 } // namespace fw::messages

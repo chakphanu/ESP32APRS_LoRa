@@ -79,8 +79,13 @@ bool pkgTxPush(const char *info, size_t length, int delay, uint8_t channel, cons
     return true;
 }
 
-String event_chatMessage(bool)
+// The table of the messages, if the last step has changed it.
+static void printChat()
 {
+    static uint32_t seen = messageHistoryVersion();
+    if (seen == messageHistoryVersion())
+        return;
+    seen = messageHistoryVersion();
     MessageHistorySnapshot rows;
     if (snapshotMessages(rows))
         for (size_t i = 0; i < rows.count; ++i)
@@ -90,7 +95,6 @@ String event_chatMessage(bool)
                      rows.rows[i].msgID, rows.rows[i].callsign);
             print(label, rows.rows[i].text, strlen(rows.rows[i].text));
         }
-    return String();
 }
 
 struct Random
@@ -348,6 +352,7 @@ static void messageCase()
         break;
     }
     }
+    printChat();
     drops(before);
 }
 

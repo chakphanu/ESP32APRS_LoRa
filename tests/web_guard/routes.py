@@ -11,7 +11,7 @@ PUBLIC = {"/logout", "/realtime"}
 # Old addresses that only name the new page.
 MOVED = {"/dashboard": "/app#/dashboard", "/tnc2": "/app#/packets", "/gnss": "/app#/gnss", "/radio": "/app#/radio",
          "/wx": "/app#/wx", "/sensor": "/app#/sensor", "/igate": "/app#/igate", "/wireless": "/app#/wifi", "/vpn": "/app#/vpn", "/mqtt": "/app#/mqtt", "/mod": "/app#/mod", "/system": "/app#/system",
-         "/digi": "/app#/digi", "/tracker": "/app#/tracker", "/tlm": "/app#/tlm"}
+         "/digi": "/app#/digi", "/tracker": "/app#/tracker", "/tlm": "/app#/tlm", "/msg": "/app#/messages"}
 LOGIN = re.compile(r"\{\s*if \(!(?:fw::web::)?loggedIn\(request\)\)\s*\{?\s*return request->requestAuthentication\(\);")
 SECRETS = ("wifi_ap_pass", "wifi_ap_ssid", "wifi_pass", "wifi_ssid", "wifi_sta", "bt_pin", "http_password", "http_username",
            "wg_private_key", "ppp_pin", "ppp_user", "ppp_pass", "mqtt_pass", "mqtt_user", "msg_key", "SSID()", "psk(")
@@ -57,10 +57,8 @@ assert start.index("fw::beginUpdate()") < start.index("send(409") < start.index(
 assert start.count("fw::endUpdate()") == 1 and task.index("systemRestart(") < task.index("fw::endUpdate()") < task.index("vTaskDelete(")
 assert code.count("Update.begin(") == 3 and code.count("xTaskCreate(ota_url_task") == 1
 
-# An event stream has no handler of its own. The guard asks for the login.
-streams = set(re.findall(r'\{"([^"]+)"\}', "".join(re.findall(r"^\s*AsyncEventSource (.*);$", code, re.M))))
-private = re.search(r"bool privateStream\(.*?^\}", code, re.M | re.S)[0]
-assert streams == {"/eventMsg"} == set(re.findall(r'"(/\w+)"', private))
+# The library serves an event stream itself, so its route could not check the login.
+assert "AsyncEventSource" not in code
 
 # The guard sees a request before any route does.
 start = code.index("void webService()")

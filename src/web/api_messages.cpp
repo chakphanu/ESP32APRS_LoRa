@@ -1,0 +1,129 @@
+#include "api_messages.h"
+#include "json_body.h"
+#include "json_list.h"
+#include "json_object.h"
+#include "login.h"
+#include "app/power_activity.h"
+#include "message.h"
+#include "messaging/message_cipher.h"
+#include <Arduino.h>
+#include <ArduinoJson.h>
+#include <esp_random.h>
+#include <cstdio>
+#include <cstring>
+#include <new>
+
+namespace fw::web {
+namespace {
+
+constexpr size_t longestCall = sizeof(msgType::callsign) - 1; // "HS5TQA-15"
+// The longest message, each byte escaped, and the names.
+constexpr size_t maxBody = 6 * (messageTextMax + longestCall) + 64;
+
+// Another one after each start, so a page notices that the table is a new one.
+uint32_t version()
+{
+    static const uint32_t start = esp_random();
+    return start + messageHistoryVersion();
+}
+
+struct Chat : JsonList
+{
+    MessageHistorySnapshot messages;
+    size_t next = 0;
+    // A byte of a text may need six characters.
+    static constexpr size_t capacity = 6 * (messageTextMax + longestCall + sizeof(msgType::number)) + 160;
+    char text[1 + capacity] = "";
+
+    Chat() : JsonList(text) {}
+    size_t row(char *out) override
+    {
+        if (next == messages.count)
+            return 0;
+        const msgType &message = messages.rows[next++];
+        JsonObject json(out, capacity);
+        json.number("time", uint32_t(message.time));
+        json.text("call", message.callsign, strnlen(message.callsign, sizeof(message.callsign)));
+        json.text("text", message.text, strnlen(message.text, message.length));
+        json.text("state", message.ack > 0 ? "waiting" : message.ack == -1 ? "received" : message.ack == -2 ? "sent" : "failed");
+        if (message.ack > 0)
+            json.number("left", message.ack);
+        if (message.rxtx)
+            json.text("number", message.number, strnlen(message.number, sizeof(message.number)));
+        else
+            json.number("number", message.msgID);
+        return json.finish();
+    }
+};
+
+void sendChat(AsyncWebServerRequest *request)
+{
+    // First the version: a change after this makes the page ask again.
+    const uint32_t now = version();
+    if (request->hasArg("seen") && std::strtoul(request->arg("seen").c_str(), nullptr, 10) == now)
+    {
+        char text[32];
+        snprintf(text, sizeof(text), "{\"version\":%u}", unsigned(now));
+        AsyncWebServerResponse *response = request->beginResponse(200, "application/json", text);
+        response->addHeader("Cache-Control", "no-store");
+        return request->send(response);
+    }
+    const std::shared_ptr<Chat> chat(new (std::nothrow) Chat);
+    if (!chat || !snapshotMessages(chat->messages))
+        return sendBusy(request);
+    snprintf(chat->text, sizeof(chat->text), "{\"version\":%u,\"time_zone\":%.2f,\"retries\":%u,\"messages\":[",
+             unsigned(now), config.timeZone, unsigned(config.msg_retry));
+    sendList(request, chat);
+}
+
+// The reason why a message cannot be sent, or nullptr after it was handed over.
+const char *transmit(const char *addressee, const char *message)
+{
+    static const char tooLong[] = "Not sent: the message is too long.";
+    if (!*addressee || !*message)
+        return "Not sent: enter a call sign and a message.";
+    if (std::strlen(addressee) > longestCall)
+        return "Not sent: the call sign has more than 9 characters.";
+    if (std::strlen(message) > messageTextMax)
+        return tooLong;
+    const bool encrypt = config.msg_encrypt;
+    fw::messages::MessageKey key;
+    // Try all the same: the chat lists a message that failed.
+    if (sendAPRSMessage(addressee, message, encrypt))
+        return nullptr;
+    if (!encrypt && strpbrk(message, "{|~"))
+        return "Not sent: a message cannot contain {, | or ~ without encryption.";
+    if (encrypt && !fw::messages::parseKey(config.msg_key, key))
+        return "Not sent: the encryption key needs 32 characters.";
+    return tooLong;
+}
+
+void handleMessages(AsyncWebServerRequest *request)
+{
+    const Body body = takeBody(request);
+    if (!loggedIn(request))
+        return request->requestAuthentication();
+    fw::power::noteStandbyActivity();
+    if (request->method() == HTTP_GET)
+        return sendChat(request);
+    if (refuseBody(request, body, maxBody))
+        return;
+    JsonDocument document;
+    if (deserializeJson(document, body.get(), DeserializationOption::NestingLimit(1)) || !document["to"].is<const char *>() ||
+        !document["text"].is<const char *>())
+        return sendError(request, 400, "{\"error\":\"Send the values as JSON\"}");
+    char json[96] = "{}";
+    const char *const reason = transmit(document["to"], document["text"]);
+    if (reason)
+        snprintf(json, sizeof(json), "{\"error\":\"%s\"}", reason);
+    request->send(reason ? 422 : 200, "application/json", json);
+}
+
+} // namespace
+
+void registerMessagesApi(AsyncWebServer &server)
+{
+    server.on("/api/v1/messages", HTTP_GET | HTTP_POST, handleMessages, nullptr, receiveBody<maxBody>);
+}
+
+} // namespace fw::web

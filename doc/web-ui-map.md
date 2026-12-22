@@ -812,3 +812,27 @@ of the network under WiFi, which is a secret, only after login.
 | RSSI |  | - |
 | FreqErr |  | - |
 | Page of a station (opened by Callsign) | A window on the same page. On a phone it also has the path, the packets and the frequency error | - |
+
+## MSG
+
+### Message Configuration
+
+| Old label | Now | Setting |
+|---|---|---|
+| Enable |  | `message.enable` |
+| My Callsign |  | `message.message_call` |
+| TX Channel: RF, RF1 | RF1 | `message.via_rf` |
+| TX Channel: RF2 | RF2 | `message.via_rf2` |
+| TX Channel: Internet | Internet | `message.via_inet` |
+| Encryption |  | `message.encrypt` |
+| AES Key |  | `message.aes_key` |
+| Send Retry |  | `message.retries` |
+| Send Timeout |  | `message.ack_timeout` |
+| PATH |  | `message.path` |
+
+### CHAT MESSAGE
+
+The same table and colours, with the oldest message first. A received message shows its number as the
+sender wrote it, also with letters. TO, MSG and Send are below it. A hint appears when the text has more
+than 67 bytes in the air, because other radios may cut it. The device still sends up to 255.
+

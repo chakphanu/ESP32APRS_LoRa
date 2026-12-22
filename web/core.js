@@ -21,7 +21,7 @@ export function api(method, path, body, tag) {
       const response = await fetch("/api/v1/" + path, {
         method, headers: tag ? { "If-Match": '"' + tag + '"' } : {}, body: body && JSON.stringify(body),
         // The user may have to log in first.
-        signal: AbortSignal.timeout(/^(settings|commands|device)/.test(path) ? 120000 : 10000),
+        signal: AbortSignal.timeout(/^(settings|commands|device|messages)/.test(path) ? 120000 : 10000),
       });
       if (response.status === 503 && tries < 4) {
         await new Promise((done) => setTimeout(done, 1000));
@@ -38,14 +38,18 @@ export function api(method, path, body, tag) {
 }
 export const get = (path) => api("GET", path);
 
+// "2026-12-22T21:04:00.000Z", but on the clock of a device with this time zone.
+export const deviceTime = (seconds, zone) => new Date((seconds + zone * 3600) * 1000).toISOString();
+
 // Ask again while the page is shown and visible. The next request starts after
-// the answer to the last one, so a slow device never gets a backlog.
+// the answer to the last one, so a slow device never gets a backlog. The path may
+// be a function.
 export function poll(page, path, seconds, draw) {
   const step = async () => {
     if (!page.isConnected) return;
     if (!document.hidden)
       try {
-        const data = await get(path);
+        const data = await get(path.call ? path() : path);
         if (page.isConnected) draw(data);
         document.body.classList.remove("offline");
       } catch (e) {

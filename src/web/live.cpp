@@ -2,7 +2,6 @@
 #include "live_queue.h"
 #include <Arduino.h>
 #include <ESPAsyncWebServer.h>
-#include <ctime>
 
 namespace fw::web {
 namespace {
@@ -15,7 +14,6 @@ LiveQueue queue;
 struct Streams
 {
     AsyncWebSocket packets{"/ws"}, nmea{"/ws_gnss"};
-    AsyncEventSource chat{"/eventMsg"};
 };
 Streams *streams = nullptr;
 
@@ -29,7 +27,6 @@ void deliver()
         {
         case Live::Packet: streams->packets.textAll(text.bytes.get(), text.length); break;
         case Live::Nmea: streams->nmea.textAll(text.bytes.get(), text.length); break;
-        case Live::Chat: streams->chat.send(text.bytes.get(), "chatMsg", time(nullptr), 5000); break;
         }
 }
 
@@ -44,22 +41,12 @@ template <Live kind> void onSocket(AsyncWebSocket *server, AsyncWebSocketClient 
         queue.leave(kind);
 }
 
-template <Live kind> void watch(AsyncEventSource &source)
-{
-    source.onConnect([](AsyncEventSource *from, AsyncEventSourceClient *) {
-        queue.join(kind);
-        from->cleanupClients(maxClients);
-    });
-    source.onDisconnect([](AsyncEventSource *, AsyncEventSourceClient *) { queue.leave(kind); });
-    source.onPoll(deliver);
-}
-
 } // namespace
 
 bool someoneWatches(Live kind) { return queue.watched(kind); }
 void showLive(Live kind, const char *text, size_t length) { queue.add(kind, text, length); }
 
-void registerLive(AsyncWebServer &pages, AsyncWebServer &sockets)
+void registerLive(AsyncWebServer &server)
 {
     static Streams all;
     streams = &all;
@@ -67,10 +54,8 @@ void registerLive(AsyncWebServer &pages, AsyncWebServer &sockets)
     all.nmea.onEvent(onSocket<Live::Nmea>);
     all.packets.onPoll(deliver);
     all.nmea.onPoll(deliver);
-    watch<Live::Chat>(all.chat);
-    pages.addHandler(&all.chat);
-    sockets.addHandler(&all.packets);
-    sockets.addHandler(&all.nmea);
+    server.addHandler(&all.packets);
+    server.addHandler(&all.nmea);
 }
 
 } // namespace fw::web

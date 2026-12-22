@@ -32,6 +32,8 @@ struct MessageHistorySnapshot
 };
 
 bool snapshotMessages(MessageHistorySnapshot &out);
+// Changes with every change of the table.
+uint32_t messageHistoryVersion();
 // Longest text a message may have, as the chat page accepts it.
 constexpr size_t messageTextMax = 255;
 

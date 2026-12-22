@@ -35,7 +35,7 @@ public:
             return;
         // The next client must not get what the last one missed.
         if (kind != Live::Packet)
-            old[0] = std::exchange(single(kind), {});
+            old[0] = std::exchange(lines_, {});
         else
             for (Text &text : old)
                 if (count_)
@@ -49,16 +49,15 @@ public:
         const size_t room = kind == Live::Nmea ? nmeaRoom : length;
         if (length > room)
             return;
-        Text next{std::unique_ptr<char[]>(new (std::nothrow) char[room + 1]), length}, old;
+        Text next{std::unique_ptr<char[]>(new (std::nothrow) char[room]), length}, old;
         if (!next.bytes)
             return;
         std::memcpy(next.bytes.get(), text, length);
-        next.bytes[length] = '\0'; // the event streams take a C string
         std::lock_guard<TaskMutex> guard(mutex_);
         if (!watched(kind))
             old = std::move(next);
-        else if (kind != Live::Packet)
-            old = std::exchange(single(kind), std::move(next));
+        else if (kind == Live::Nmea)
+            old = std::exchange(lines_, std::move(next));
         else
         {
             if (count_ == packets)
@@ -77,14 +76,11 @@ public:
                 kind = Live::Packet;
                 next = oldest();
             }
-            else
-                for (const Live one : {Live::Nmea, Live::Chat})
-                    if (single(one).bytes)
-                    {
-                        kind = one;
-                        next = std::exchange(single(one), {});
-                        break;
-                    }
+            else if (lines_.bytes)
+            {
+                kind = Live::Nmea;
+                next = std::exchange(lines_, {});
+            }
         }
         out = std::move(next);
         return bool(out.bytes);
@@ -92,7 +88,6 @@ public:
 
 private:
     static unsigned index(Live kind) { return static_cast<unsigned>(kind); }
-    Text &single(Live kind) { return singles_[index(kind) - 1]; }
     Text oldest()
     {
         Text text = std::exchange(packets_[first_], {});
@@ -104,20 +99,19 @@ private:
     bool append(const char *text, size_t length)
     {
         std::lock_guard<TaskMutex> guard(mutex_);
-        Text &lines = single(Live::Nmea);
-        if (!lines.bytes)
+        if (!lines_.bytes)
             return false;
-        if (length <= nmeaRoom - lines.length)
+        if (length <= nmeaRoom - lines_.length)
         {
-            std::memcpy(lines.bytes.get() + lines.length, text, length);
-            lines.length += length;
+            std::memcpy(lines_.bytes.get() + lines_.length, text, length);
+            lines_.length += length;
         }
         return true;
     }
 
     TaskMutex mutex_;
-    std::atomic<unsigned> watchers_[3] = {};
-    Text packets_[packets], singles_[2];
+    std::atomic<unsigned> watchers_[2] = {};
+    Text packets_[packets], lines_;
     unsigned first_ = 0, count_ = 0;
 };
 

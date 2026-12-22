@@ -46,6 +46,10 @@ inline std::vector<Member> membersOf(Configuration &c)
     add("via_rf", c.igate_loc2rf), add("via_rf2", c.igate_loc2rf2), add("via_inet", c.igate_loc2inet);
     add("status", c.igate_status), add("status_interval", c.igate_sts_interval), add("telemetry_every", c.igate_tlm_interval);
 
+    path = "message";
+    add("enable", c.msg_enable), add("message_call", c.msg_mycall), add("via_rf", c.msg_rf), add("via_rf2", c.msg_rf2), add("via_inet", c.msg_inet);
+    add("encrypt", c.msg_encrypt), add("aes_key", c.msg_key), add("retries", c.msg_retry), add("ack_timeout", c.msg_interval), add("path", c.msg_path);
+
     path = "digi";
     add("enable", c.digi_en), add("backup", c.digi_auto), add("callsign", c.digi_mycall), add("ssid", c.digi_ssid);
     add("repeat_delay", c.digi_delay);

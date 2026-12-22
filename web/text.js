@@ -114,6 +114,7 @@ export const text = {
   destination: "Destination", packetPath: "Path", symbol: "Symbol", distance: "Distance", comment: "Comment", messageTo: "To",
   telemetry: "Telemetry", sentAs: "sent as", packetLength: "Length", bytes: "bytes", unparsed: "Not readable", approximate: "(approximate)",
   close: "Close",
+  messageTitle: "Message Configuration", chatTitle: "CHAT MESSAGE", chatTo: "TO:", chatText: "MSG:", mayBeCut: "Other radios may cut this text",
 };
 
 // Why the IGate has no connection, or only half of one.
@@ -130,6 +131,10 @@ export const heardColumns = ["Time", "ICON", "Callsign", "VIA LAST PATH", "DX", 
 export const radioModes = ["NONE", "LoRa", "GFSK_G3RUH", "AIS", "(G)FSK"];
 export const wifiModes = ["OFF", "AP", "STA", "AP+STA"];
 export const packetTypes = { position: "Position", object: "Object", item: "Item", message: "Message", status: "Status", weather: "Weather", telemetry: "Telemetry", query: "Query", thirdparty: "Third party" };
+
+export const chatColumns = ["Time", "Callsign", "Message", "ACK", "msgID"];
+// What the ACK column shows for a state, and what it means.
+export const chatStates = { waiting: ["2/3", "tries left"], received: ["RX", "received"], sent: ["TX", "sent"], failed: ["TF", "failed"] };
 
 export const commandModes = { off: "Off", signed: "Require signed", insecure: "Insecure (no identity check)" };
 
@@ -204,6 +209,7 @@ export const labels = {
   log_tracker: "Tracker", log_igate: "IGate", log_digi: "DIGI", log_weather: "Weather", log_flash: "Save to flash",
   flip: "Flip Rotate", brightness: "TFT Brightness", off_after: "OLED/TFT Sleep", popup_time: "Popup Delay", popup_distance: "Filter DX", show_sent: "TX Display", show_heard: "RX Display",
   show_radio: "RF", show_inet: "Internet", head_up: "Head Up",
+  message_call: "My Callsign", encrypt: "Encryption", aes_key: "AES Key", retries: "Send Retry", ack_timeout: "Send Timeout",
   tx_timeslot: "TX Time Slot", server: "Server Host", port: "Server Port",
 };
 // Where the old page has another word for a setting that several groups have.
@@ -271,6 +277,9 @@ export const helps = {
   off_after: "The display goes dark after this time.", show_sent: "Shows sent packets that pass the filter.",
   show_heard: "Shows heard packets that pass the filter.", head_up: "The compass turns with the direction of movement.",
   wait_wifi: "Nobody uses WiFi any more.",
+  message_call: "Callsign with SSID, such as HS5TQA-12.", aes_key: "32 characters 0-9 and A-F (16 bytes). Both stations need the same.",
+  retries: "How often a message goes out again without an answer. 0 sends it once and waits for no answer.",
+  ack_timeout: "Between two tries.",
 };
 export const issues = {
   wrong_type: "This is not a valid value.", out_of_range: "Outside the possible range.",

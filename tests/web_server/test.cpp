@@ -220,16 +220,9 @@ static void testEverySplit()
         }
 }
 
-// The chat is as private as its page, the list of heard stations is not.
-static void testEventStreams()
+static void testEventStream()
 {
-    for (const std::string &headers : {std::string(), std::string("Authorization: Basic admin:no\r\n")})
-    {
-        assert(talk(request("GET /eventMsg", headers)).status == 401);
-        assert(talk(request("GET /eventMsg", headers + "Accept: text/event-stream\r\nLast-Event-ID: 1\r\n")).status == 401);
-        assert(talk(request("GET /open", headers + "Accept: text/event-stream\r\n")).status == 200);
-    }
-    const Answer answer = talk(request("GET /eventMsg", login + "Accept: text/event-stream\r\n"));
+    const Answer answer = talk(request("GET /open", "Accept: text/event-stream\r\n"));
     assert(answer.status == 200 && answer.has("text/event-stream"));
 }
 
@@ -319,7 +312,6 @@ int main()
     server.on("/missing", HTTP_GET, [](AsyncWebServerRequest *request) { request->send(static_cast<AsyncWebServerResponse *>(nullptr)); });
     server.addHandler(&socket);
     server.addHandler(new AsyncEventSource("/open"));
-    server.addHandler(new AsyncEventSource("/eventMsg"));
     server.onNotFound([](AsyncWebServerRequest *request) { request->send(404); });
     server.begin();
     testForms();
@@ -328,7 +320,7 @@ int main()
     testBodyWithoutLogin();
     testHead();
     testNotModified();
-    testEventStreams();
+    testEventStream();
     testEverySplit();
     testSocketFrames();
     testSocketClose();

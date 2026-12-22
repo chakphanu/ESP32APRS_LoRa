@@ -113,6 +113,7 @@ const Binding bindings[] = {
     {"uart", uartGroup, &config, 0, false, uartCount},
     {"i2c", i2cGroup, &config, 0, false, i2cCount},
     {"commands", commandsGroup, &config, 0},
+    {"message", messageGroup, &config, 0},
     {"tnc", tncGroup, &config, 0},
     {"modbus", modbusGroup, &config, 0},
 #ifdef PPPOS

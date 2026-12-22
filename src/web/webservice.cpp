@@ -32,10 +32,9 @@
 #include "html_escape.h"
 #include "insecure_bar.h"
 #include "login.h"
-#include "chat.h"
+#include "api_messages.h"
 #include "messaging/signed_at.h"
 #include "live_clients.h"
-#include "secret_field.h"
 #ifdef LOG_FILE
 #include "log_page.h"
 #include "storage/log_store.h"
@@ -180,14 +179,6 @@ char *webString;
 // #endif
 // #endif // OLED
 
-static void sendSaveResult(AsyncWebServerRequest *request, bool saved)
-{
-	if (saved)
-		request->send(200, "text/html", "Setup completed successfully");
-	else
-		request->send(501, "text/html", "Save config failed.");
-}
-
 void serviceHandle()
 {
 	// server.handleClient();
@@ -267,35 +258,14 @@ void setMainPage(AsyncWebServerRequest *request)
 		"}\n"
 		"\n"
 		"//document.getElementById(tabName).style.display = \"block\";\n"
-		"if (tabName == 'MSG') {\n"
-		"loadTab(\"/msg\");\n"
-		"} else if (tabName == 'File') {\n"
+		"if (tabName == 'File') {\n"
 		"loadTab(\"/storage\");\n"
 		"} else if (tabName == 'About') {\n"
 		"loadTab(\"/about\");\n"
 		"}\n"
 		"\n"
 		"if (evt != null) evt.currentTarget.className += \" active\";\n"
-		"}\n"
-		"if (!!window.EventSource) {"
-		"var source = new EventSource('/eventMsg');");
-
-	strcat(webString,
-		"source.addEventListener('open', function(e) {"
-		"console.log(\"Events MSG Connected\");"
-		"}, false);"
-		"source.addEventListener('error', function(e) {"
-		"if (e.target.readyState != EventSource.OPEN) {"
-		"console.log(\"Events MSG Disconnected\");"
-		"}\n}, false);"
-		"source.addEventListener('chatMsg', function(e) {");
-	// strcat(webString, "console.log(\"lastHeard\", e.data);");
-	strcat(webString,
-		"var lh=document.getElementById(\"chatMsg\");"
-		"if(lh != null) {lh.innerHTML = e.data;}"
-		"}, false);\n}\n");
-	// strcat(webString, "</script>\n");
-
+		"}\n");
 	strcat(webString,
 		"</script>\n"
 		"</head>\n");
@@ -324,7 +294,6 @@ void setMainPage(AsyncWebServerRequest *request)
 		"<ul class=\"nav nav-tabs\" style=\"margin: 5px;\">\n"
 		"<button class=\"nav-tabs\" onclick=\"location = '/app'\">DashBoard</button>\n");
 	strcat(webString,
-		"<button class=\"nav-tabs\" onclick=\"selectTab(event, 'MSG')\">MSG</button>\n"
 		"<button class=\"nav-tabs\" onclick=\"selectTab(event, 'File')\">File</button>\n"
 		"<button class=\"nav-tabs\" onclick=\"selectTab(event, 'About')\">About</button>\n"
 		"</ul>\n"
@@ -363,99 +332,6 @@ void setMainPage(AsyncWebServerRequest *request)
 	response->addHeader("Cache-Control", "no-cache");
 	request->send(response);
 }
-String event_chatMessage(bool gethtml)
-{
-	if (!gethtml && !fw::web::someoneWatches(fw::web::Live::Chat))
-		return String();
-
-	MessageHistorySnapshot snapshot;
-	if (!snapshotMessages(snapshot))
-		return String();
-
-	// Received text must not add markup to the page. Visit each piece of it.
-	const auto escaped = [](const char *text, size_t length, auto &&visit)
-	{
-		for (size_t i = 0; i < length && text[i]; ++i)
-		{
-			const char *entity = fw::web::htmlEntity(text[i]);
-			visit(entity ? entity : text + i, entity ? strlen(entity) : 1);
-		}
-	};
-	// Reserve once for the table heading, fixed cells and actual message bytes.
-	size_t textBytes = 0;
-	for (size_t i = 0; i < snapshot.count; ++i)
-		escaped(snapshot.rows[i].text, snapshot.rows[i].length,
-				[&](const char *, size_t size) { textBytes += size; });
-	String html;
-	if (!html.reserve(256 + snapshot.count * 192 + textBytes))
-		return String();
-	const auto append = [&](const char *part, size_t size) { html.concat(part, size); };
-
-	struct tm tmstruct, tmNow;
-	time_t timen = time(NULL);
-	localtime_r(&timen, &tmNow);
-
-	html.concat(
-		"<tr>\n"
-		"<th style=\"width:60pt\"><span><b>Time (");
-	if (config.timeZone >= 0)
-		html.concat('+');
-
-	// Convert timezone to string
-	char temp_buffer[64];
-	if (config.timeZone == (int)config.timeZone)
-	{
-		snprintf(temp_buffer, sizeof(temp_buffer), "%d", (int)config.timeZone);
-	}
-	else
-	{
-		snprintf(temp_buffer, sizeof(temp_buffer), "%.1f", config.timeZone);
-	}
-	html.concat(temp_buffer);
-	html.concat(")</b></span></th>\n"
-		"<th style=\"width:70pt\">Callsign</th>\n"
-		"<th>Message</th>\n"
-		"<th style=\"width:10pt\">ACK</th>\n"
-		"<th style=\"width:20pt\">msgID</th>\n"
-		"</tr>\n");
-
-	for (size_t i = 0; i < snapshot.count; ++i)
-	{
-		const msgType &pkg = snapshot.rows[i];
-		localtime_r(&pkg.time, &tmstruct);
-		if (tmNow.tm_mday == tmstruct.tm_mday)
-			snprintf(temp_buffer, sizeof(temp_buffer), "%02d:%02d:%02d", tmstruct.tm_hour, tmstruct.tm_min, tmstruct.tm_sec);
-		else
-			snprintf(temp_buffer, sizeof(temp_buffer), "%dd %02d:%02d", tmstruct.tm_mday, tmstruct.tm_hour, tmstruct.tm_min);
-
-		const char *color = pkg.ack > 0 ? "f1697dff" : pkg.ack == -1 ? "7ff1c5ff" : pkg.ack == -2 ? "73caf0ff" : "f55353ff";
-		html.concat("<tr style=\"background-color: #");
-		html.concat(color);
-		html.concat(";\">\n<td>");
-		html.concat(temp_buffer);
-		html.concat("</td><td>");
-		escaped(pkg.callsign, sizeof(pkg.callsign), append);
-		html.concat("</td><td style=\"text-align: left;\">");
-		escaped(pkg.text, pkg.length, append);
-		html.concat("</td>");
-		if (pkg.ack > 0)
-		{
-			snprintf(temp_buffer, sizeof(temp_buffer), "<td>%d/%d</td>", pkg.ack, config.msg_retry);
-			html.concat(temp_buffer);
-		}
-		else
-			html.concat(pkg.ack == -1 ? "<td>RX</td>" : pkg.ack == -2 ? "<td>TX</td>" : "<td>TF</td>");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td>%d</td></tr>\n", pkg.msgID);
-		html.concat(temp_buffer);
-	}
-
-	if (gethtml)
-		return html;
-	snapshot = {};
-	fw::web::showLive(fw::web::Live::Chat, html.c_str(), html.length());
-	return String();
-}
-
 void handle_storage(AsyncWebServerRequest *request)
 {
 	if (!fw::web::loggedIn(request))
@@ -997,323 +873,6 @@ void handle_format(AsyncWebServerRequest *request)
 	}
 
 	request->send(200, "text/html", html); // send to someones browser when asked
-}
-
-void handle_msg(AsyncWebServerRequest *request)
-{
-	if (!fw::web::loggedIn(request))
-	{
-		return request->requestAuthentication();
-	}
-	fw::power::noteStandbyActivity();
-
-	if (request->hasArg("commitChat"))
-	{
-		fw::web::sendChat(request);
-	}
-	else if (request->hasArg("commitMSG"))
-	{
-		fw::settings::Edit edit;
-		if (!edit)
-			return sendSaveResult(request, false);
-		bool msgEn = false;
-		bool msgRf = false;
-		bool msgInet = false;
-#ifdef RF2
-		bool msgRf2 = false;
-#endif
-		bool msgEncrypt = false;
-
-		for (size_t i = 0; i < request->args(); i++)
-		{
-			if (request->argName(i) == "enable")
-			{
-				if (request->arg(i) != "")
-				{
-					if (strcmp(request->arg(i).c_str(), "OK") == 0)
-						msgEn = true;
-				}
-			}
-			if (request->argName(i) == "msgRf")
-			{
-				if (request->arg(i) != "")
-				{
-					if (strcmp(request->arg(i).c_str(), "OK") == 0)
-						msgRf = true;
-				}
-			}
-			if (request->argName(i) == "msgInet")
-			{
-				if (request->arg(i) != "")
-				{
-					if (strcmp(request->arg(i).c_str(), "OK") == 0)
-						msgInet = true;
-				}
-			}
-#ifdef RF2
-			if (request->argName(i) == "msgRf2")
-			{
-				if (request->arg(i) != "")
-				{
-					if (strcmp(request->arg(i).c_str(), "OK") == 0)
-						msgRf2 = true;
-				}
-			}
-#endif
-			if (request->argName(i) == "encrypt")
-			{
-				if (request->arg(i) != "")
-				{
-					if (strcmp(request->arg(i).c_str(), "OK") == 0)
-						msgEncrypt = true;
-				}
-			}
-
-			if (request->argName(i) == "mycall")
-			{
-				if (request->arg(i) != "")
-				{
-					strlcpy(config.msg_mycall, request->arg(i).c_str(), sizeof(config.msg_mycall));
-					config.msg_mycall[9] = 0;
-				}
-			}
-
-
-			if (request->argName(i) == "retry")
-			{
-				if (isValidNumber(request->arg(i)))
-				{
-					config.msg_retry = request->arg(i).toInt();
-				}
-			}
-			if (request->argName(i) == "path")
-			{
-				if (isValidNumber(request->arg(i)))
-				{
-					config.msg_path = request->arg(i).toInt();
-				}
-			}
-			if (request->argName(i) == "timeout")
-			{
-				if (isValidNumber(request->arg(i)))
-				{
-					config.msg_interval = request->arg(i).toInt();
-				}
-			}
-		}
-
-		config.msg_enable = msgEn;
-		config.msg_rf = msgRf;
-		config.msg_inet = msgInet;
-#ifdef RF2
-		config.msg_rf2 = msgRf2;
-#endif
-		fw::web::takeSecret(request, "key", config.msg_key, sizeof(config.msg_key));
-		config.msg_encrypt = msgEncrypt;
-
-		sendSaveResult(request, edit.save());
-	}
-	else
-	{
-		// Using dynamic memory allocation instead of String
-		char *html = allocateStringMemory(8192); // Initial buffer size, adjust as needed
-		if (!html)
-		{
-			request->send(503, "text/html", "<h3>Device busy, please reload</h3>");
-			return; // Memory allocation failed
-		}
-
-		strcpy(html,
-		"<script type=\"text/javascript\">\n"
-		"$('form').submit(function (e) {\n"
-		"e.preventDefault();\n"
-		"var data = new FormData(e.currentTarget);\n"
-		"var form = e.currentTarget;\n"
-		"if(form.id===\"formMSG\") document.getElementById(\"submitMSG\").disabled=true;\n");
-		// strcat(html, "if(e.currentTarget.id===\"formChat\") document.getElementById(\"submitI2C0\").disabled=true;\n");
-		strcat(html,
-		"$.ajax({\n"
-		"url: '/msg',\n"
-		"type: 'POST',\n"
-		"data: data,\n"
-		"contentType: false,\n"
-		"processData: false,\n"
-		"success: function (data) {\n"
-		"if(form.id===\"formMSG\") alert(\"Submited Successfully\");\n"
-		"},\n"
-		"error: function (data) {\n"
-		"alert(form.id===\"formChat\" && data.responseText || \"An error occurred.\");\n"
-		"}\n"
-		"});\n"
-		"});\n");
-
-		// strcat(html, "if (!!window.EventSource) {";
-		// strcat(html, "var source = new EventSource('/eventMsg');");
-
-		// strcat(html, "source.addEventListener('open', function(e) {";
-		// strcat(html, "console.log(\"Events MSG Connected\");";
-		// strcat(html, "}, false);";
-		// strcat(html, "source.addEventListener('error', function(e) {";
-		// strcat(html, "if (e.target.readyState != EventSource.OPEN) {";
-		// strcat(html, "console.log(\"Events MSG Disconnected\");";
-		// strcat(html, "}\n}, false);";
-		// strcat(html, "source.addEventListener('chatMsg', function(e) {";
-		// // strcat(html, "console.log(\"lastHeard\", e.data);";
-		// strcat(html, "var lh=document.getElementById(\"chatMsg\");";
-		// strcat(html, "if(lh != null) {lh.innerHTML = e.data;}";
-		// strcat(html, "}, false);\n}";
-		strcat(html, "</script>\n");
-
-		// strcat(html, "<h2>System Setting</h2>\n");
-		strcat(html,
-		"<form accept-charset=\"UTF-8\" action=\"#\" class=\"form-horizontal\" id=\"formMSG\" method=\"post\">\n"
-		"<table width=\"90%\">\n"
-		"<th colspan=\"2\"><span><b>Message Configuration</b></span></th>\n"
-		"<tr>");
-
-		// Handle sync flag
-		if (config.msg_enable)
-		{
-			strcat(html,
-		"<td align=\"right\"><b>Enable</b></td>\n"
-		"<td style=\"text-align: left;\"><label class=\"switch\"><input type=\"checkbox\" name=\"enable\" value=\"OK\" checked><span class=\"slider round\"></span></label></td>\n");
-		}
-		else
-		{
-			strcat(html,
-		"<td align=\"right\"><b>Enable</b></td>\n"
-		"<td style=\"text-align: left;\"><label class=\"switch\"><input type=\"checkbox\" name=\"enable\" value=\"OK\" ><span class=\"slider round\"></span></label></td>\n");
-		}
-		strcat(html, "</tr>\n");
-
-		strcat(html,
-		"<tr>\n"
-		"<td align=\"right\"><b>My Callsign:</b></td>\n");
-		char temp_buffer[512];
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input  size=\"20\" maxlength=\"9\" name=\"mycall\" type=\"text\" value=\"%s\" /> *<i>Callsign with SSID (Ex. HS5TQA-12)</i></td>\n", fw::web::escaped(config.msg_mycall).text);
-		strcat(html, temp_buffer);
-		strcat(html, "</tr>\n");
-
-		// Handle RF, RF2 and Internet flags
-		{
-			const char *msgRfFlag = config.msg_rf ? "checked" : "";
-			const char *msgInetFlag = config.msg_inet ? "checked" : "";
-		#ifdef RF2
-			const char *msgRf2Flag = config.msg_rf2 ? "checked" : "";
-			snprintf(temp_buffer, sizeof(temp_buffer), "<tr><td style=\"text-align: right;\"><b>TX Channel:</b></td><td style=\"text-align: left;\"><input type=\"checkbox\" name=\"msgRf\" value=\"OK\" %s/>RF1 <input type=\"checkbox\" name=\"msgRf2\" value=\"OK\" %s/>RF2 <input type=\"checkbox\" name=\"msgInet\" value=\"OK\" %s/>Internet </td></tr>\n", msgRfFlag, msgRf2Flag, msgInetFlag);
-		#else
-			snprintf(temp_buffer, sizeof(temp_buffer), "<tr><td style=\"text-align: right;\"><b>TX Channel:</b></td><td style=\"text-align: left;\"><input type=\"checkbox\" name=\"msgRf\" value=\"OK\" %s/>RF <input type=\"checkbox\" name=\"msgInet\" value=\"OK\" %s/>Internet </td></tr>\n", msgRfFlag, msgInetFlag);
-		#endif
-			strcat(html, temp_buffer);
-		}
-
-		strcat(html, "<tr>");
-		if (config.msg_encrypt)
-		{
-			strcat(html,
-		"<td align=\"right\"><b>Encryption</b></td>\n"
-		"<td style=\"text-align: left;\"><label class=\"switch\"><input type=\"checkbox\" name=\"encrypt\" value=\"OK\" checked><span class=\"slider round\"></span></label></td>\n");
-		}
-		else
-		{
-			strcat(html,
-		"<td align=\"right\"><b>Encryption</b></td>\n"
-		"<td style=\"text-align: left;\"><label class=\"switch\"><input type=\"checkbox\" name=\"encrypt\" value=\"OK\" ><span class=\"slider round\"></span></label></td>\n");
-		}
-		strcat(html, "</tr>\n");
-
-		strcat(html,
-		"<tr>\n"
-		"<td align=\"right\"><b>AES Key:</b></td>\n");
-		strcat(html, "<td style=\"text-align: left;\">");
-		strcat(html, fw::web::secretInput("key", config.msg_key[0], 32, "pattern=\"[0-9A-Fa-f]{32}\" title=\"32 characters 0-9 and A-F\"").text);
-		strcat(html, " *<i>32 characters 0-9 and A-F (16 bytes)</i></td>\n");
-		strcat(html, "</tr>\n");
-
-		strcat(html,
-		"<tr>\n"
-		"<td align=\"right\"><b>Send Retry:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input  min=\"0\" max=\"99\"   name=\"retry\" type=\"number\" value=\"%d\" /></td>\n", config.msg_retry);
-		strcat(html, temp_buffer);
-		strcat(html, "</tr>\n");
-
-		strcat(html,
-		"<tr>\n"
-		"<td align=\"right\"><b>Send Timeout:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input  min=\"1\" max=\"9999\"   name=\"timeout\" type=\"number\" value=\"%d\" /> Sec.</td>\n", config.msg_interval);
-		strcat(html, temp_buffer);
-		strcat(html, "</tr>\n");
-
-		strcat(html,
-		"<tr>\n"
-		"<td align=\"right\"><b>PATH:</b></td>\n"
-		"<td style=\"text-align: left;\">\n"
-		"<select name=\"path\" id=\"path\">\n");
-		for (uint8_t pthIdx = 0; pthIdx < PATH_LEN; pthIdx++)
-		{
-			snprintf(temp_buffer, sizeof(temp_buffer), "<option value=\"%d\" ", pthIdx);
-			strcat(html, temp_buffer);
-			if (config.msg_path == pthIdx)
-			{
-				strcat(html, "selected>");
-			}
-			else
-			{
-				strcat(html, ">");
-			}
-			snprintf(temp_buffer, sizeof(temp_buffer), "%s</option>\n", PATH_NAME[pthIdx]);
-			strcat(html, temp_buffer);
-		}
-		strcat(html, "</select></td>\n");
-
-		strcat(html,
-		"<tr><td colspan=\"2\" align=\"right\">\n"
-		"<div><button class=\"button\" type='submit' id='submitMSG'  name=\"commitMSG\"> Apply Change </button></div>\n"
-		"<input type=\"hidden\" name=\"commitMSG\"/>\n"
-		"</td></tr></table><br />\n"
-		"</form><br /><br />");
-
-		strcat(html,
-		"<table width=\"90%\">\n"
-		"<th style=\"background-color: #070ac2;\">CHAT MESSAGE</th>\n");
-
-		strcat(html,
-		"<tr><td>\n"
-		"<table id=\"chatMsg\">\n");
-		static constexpr char chatFooter[] =
-		"</table>\n"
-		"</td></tr><tr><td colspan=\"5\">"
-		"<form accept-charset=\"UTF-8\" action=\"#\" class=\"form-horizontal\" id=\"formChat\" method=\"post\">\n"
-		"<table>\n"
-		"<tr>\n"
-		"<td align=\"left\"><b>TO:</b><input size=\"10\" name=\"toCall\" id=\"toCall\" type=\"text\" value=\"\" oninput=\"this.value=this.value.toUpperCase();\" /> <b>MSG:</b><input size=\"80\" name=\"msg\" id=\"msg\" type=\"text\" value=\"\" /></td>\n"
-		"<td align=\"right\">\n"
-		"<input class=\"button\" id=\"submitChat\" name=\"commitChat\" type=\"submit\" value=\"Send\"/>\n"
-		"<input type=\"hidden\" name=\"commitChat\"/>\n"
-		"</td></tr></table>\n"
-		"</form><br />\n"
-		"</td></tr></table>";
-
-		const String chat = event_chatMessage(true);
-		const size_t prefix = strlen(html);
-		const size_t required = prefix + chat.length() + sizeof(chatFooter);
-		char *page = chat.length() ? (required > 8192 ? static_cast<char *>(realloc(html, required)) : html) : nullptr;
-		if (!page)
-		{
-			free(html);
-			request->send(503, "text/html", "<h3>Device busy, please reload</h3>");
-			return;
-		}
-		html = page;
-		memcpy(html + prefix, chat.c_str(), chat.length());
-		memcpy(html + prefix + chat.length(), chatFooter, sizeof(chatFooter));
-
-		// request->send(200, "text/html", html); // send to someones browser when asked
-		AsyncWebServerResponse *response = beginHtmlResponse(request, html, strlen(html));
-		response->addHeader("MSG", "content");
-		response->addHeader("Cache-Control", "no-cache");
-		request->send(response);
-	}
 }
 
 static fw::web::RealtimeMailbox realtimeInbox;
@@ -2147,8 +1706,8 @@ void webService()
 	async_server.on("/mqtt", HTTP_GET, [](AsyncWebServerRequest *request)
 					{ request->redirect("/app#/mqtt"); });
 #endif
-	async_server.on("/msg", HTTP_GET | HTTP_POST, [](AsyncWebServerRequest *request)
-					{ handle_msg(request); });
+	async_server.on("/msg", HTTP_GET, [](AsyncWebServerRequest *request)
+					{ request->redirect("/app#/messages"); });
 	async_server.on("/mod", HTTP_GET, [](AsyncWebServerRequest *request)
 					{ request->redirect("/app#/mod"); });
 	async_server.on("/igate", HTTP_GET, [](AsyncWebServerRequest *request)
@@ -2184,6 +1743,7 @@ void webService()
 	fw::web::registerApi(async_server);
 	fw::web::registerSettingsApi(async_server);
 	fw::web::registerCommandsApi(async_server);
+	fw::web::registerMessagesApi(async_server);
 	fw::web::registerDeviceApi(async_server);
 	async_server.on("/storage", HTTP_GET | HTTP_POST, [](AsyncWebServerRequest *request)
 					{ handle_storage(request); });
@@ -2208,7 +1768,7 @@ void webService()
 	async_server.on("/check_version", HTTP_GET, [](AsyncWebServerRequest *request)
 					{ handle_check_version(request); });
 
-	fw::web::registerLive(async_server, async_websocket);
+	fw::web::registerLive(async_websocket);
 
 	async_server.onNotFound(notFound);
 	async_server.begin();

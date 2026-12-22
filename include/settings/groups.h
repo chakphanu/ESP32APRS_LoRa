@@ -72,6 +72,7 @@ extern const Group gnssGroup;
 extern const Group modbusGroup;
 extern const Group tncGroup;
 extern const Group commandsGroup;
+extern const Group messageGroup;
 extern const Group radioPinsGroup;
 extern const Group radio2PinsGroup;
 #ifdef PPPOS

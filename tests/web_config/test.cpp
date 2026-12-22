@@ -1,4 +1,3 @@
-#include "secret_field.h"
 #include "config_persistence.h"
 #include "config.h"
 #include "network/ntp.h"
@@ -20,94 +19,6 @@ static unsigned writes = 0;
 static unsigned loads = 0;
 static std::function<bool(const Configuration &)> writeBackend;
 static std::function<bool(Configuration &)> loadBackend;
-
-struct String : std::string
-{
-    using std::string::string;
-    using std::string::operator=;
-    String(std::string value) : std::string(std::move(value)) {}
-    explicit String(int value) : std::string(std::to_string(value)) {}
-    long toInt() const { return strtol(c_str(), nullptr, 10); }
-    float toFloat() const { return strtof(c_str(), nullptr); }
-    char charAt(size_t index) const { return at(index); }
-};
-
-using boolean = bool;
-static bool isDigit(char c) { return c >= '0' && c <= '9'; }
-#pragma GCC diagnostic push
-// The production validator uses int with the Arduino String length.
-#pragma GCC diagnostic ignored "-Wsign-compare"
-#include "isValidNumber.inc"
-#pragma GCC diagnostic pop
-
-#define constrain(value, low, high) ((value) < (low) ? (low) : ((value) > (high) ? (high) : (value)))
-struct AsyncWebServerRequest
-{
-    std::vector<std::pair<String, String>> arguments;
-    int status = 0;
-    std::string body;
-    unsigned writesWhenSent = 0;
-    bool loggedIn = true;
-
-    bool authenticate(const char *user, const char *password) const
-    {
-        assert(user == config.http_username && password == config.http_password);
-        return loggedIn;
-    }
-    void requestAuthentication() { send(401, "text/html", ""); }
-
-    AsyncWebServerRequest(std::initializer_list<std::pair<String, String>> args) : arguments(args) {}
-    bool hasArg(const char *name) const
-    {
-        for (const auto &arg : arguments)
-            if (arg.first == name)
-                return true;
-        return false;
-    }
-
-    size_t args() const { return arguments.size(); }
-    const String &argName(size_t i) const
-    {
-        if (enforceEdit)
-            assert(mock::ownsDataLock);
-        return arguments.at(i).first;
-    }
-    const String &arg(size_t i) const
-    {
-        if (enforceEdit)
-            assert(mock::ownsDataLock);
-        return arguments.at(i).second;
-    }
-
-    template<class Index> const String &argName(Index) const = delete;
-    template<class Index> const String &arg(Index) const = delete;
-
-    void send(int code, const char *type, const String &message)
-    {
-        assert(!mock::ownsDataLock);
-        assert(!strcmp(type, "text/html"));
-        assert(status == 0);
-        status = code;
-        body = message;
-        writesWhenSent = writes;
-    }
-};
-
-// The rules for the text are in tests/web_forms. Here it counts which value goes
-// where, and that the lock is held.
-bool fw::web::takeSecret(AsyncWebServerRequest *request, const char *name, char *stored, size_t size)
-{
-    assert(mock::ownsDataLock);
-    for (const auto &arg : request->arguments)
-        if (arg.first == name)
-            strlcpy(stored, arg.second.c_str(), size);
-    return true;
-}
-
-static void checkIndexTypes(AsyncWebServerRequest *request)
-{
-#include "indexTypes.inc"
-}
 
 bool saveConfiguration(const char *filename, const Configuration &snapshot)
 {
@@ -169,18 +80,14 @@ void configTime(long offset, int dst, const char *host, const char *fallback, co
     applyingNtp.clear();
 }
 
-#include "login.h"
-#include "sendSaveResult.inc"
-
-// The shortest form that saves.
-static uint16_t sentSlot = 0;
-static void slotForm(AsyncWebServerRequest *request)
+// What a request that changes a setting does.
+static bool saveSlot(uint16_t slot)
 {
     fw::settings::Edit edit;
     if (!edit)
-        return sendSaveResult(request, false);
-    config.tx_timeslot = sentSlot;
-    sendSaveResult(request, edit.save());
+        return false;
+    config.tx_timeslot = slot;
+    return edit.save();
 }
 
 // What the settings API does with a changed clock.
@@ -197,28 +104,10 @@ static bool saveClock(float zone, const char *host)
     return saved;
 }
 
-[[maybe_unused]] static char *allocateStringMemory(size_t size)
-{
-    assert(!mock::ownsDataLock);
-    return static_cast<char *>(std::malloc(size));
-}
-
-static void expect(const AsyncWebServerRequest &request, int status, const char *body)
-{
-    if (request.status != status || request.body != body)
-    {
-        fprintf(stderr, "Expected HTTP %d %s, received %d %s\n",
-                status, body, request.status, request.body.c_str());
-        std::abort();
-    }
-    assert(request.writesWhenSent == writes);
-}
-
 static void testResponseAfterWorkerSave()
 {
     std::atomic<bool> finished{false};
     const unsigned before = writes;
-    AsyncWebServerRequest request{};
     writeBackend = [&](const Configuration &snapshot) {
         assert(!finished && snapshot.tx_timeslot == 41);
         {
@@ -229,9 +118,8 @@ static void testResponseAfterWorkerSave()
         assert(snapshot.tx_timeslot == 41);
         return true;
     };
-    sentSlot = 41;
     std::thread callback([&] {
-        slotForm(&request);
+        assert(saveSlot(41));
         finished = true;
     });
     mock::waitFor(&StaticSemaphore_t::finiteWaiting);
@@ -239,29 +127,21 @@ static void testResponseAfterWorkerSave()
     fw::settings::service();
     callback.join();
     assert(finished && writes == before + 1);
-    expect(request, 200, "Setup completed successfully");
     assert(config.tx_timeslot == 42);
 }
 
 static void testSaveResult()
 {
     const unsigned before = writes;
-    sentSlot = 12;
     writeBackend = [](const Configuration &snapshot) {
         assert(snapshot.tx_timeslot == 12);
         return false;
     };
-    AsyncWebServerRequest failed{};
-    slotForm(&failed);
-    expect(failed, 501, "Save config failed.");
-    assert(writes == before + 1);
+    assert(!saveSlot(12) && writes == before + 1);
 
     const fw::settings::Pause pause;
     assert(pause);
-    sentSlot = 13;
-    AsyncWebServerRequest paused{};
-    slotForm(&paused);
-    expect(paused, 501, "Save config failed.");
+    assert(!saveSlot(13));
     assert(config.tx_timeslot == 13 && writes == before + 1);
 }
 
@@ -425,19 +305,13 @@ static void testReload()
 int main(int argc, char **argv)
 {
     assert(argc == 2);
-    AsyncWebServerRequest ordinary{};
-    checkIndexTypes(&ordinary);
-    assert(isValidNumber("-12.25") && isValidNumber("1hz") && !isValidNumber("abc"));
     mock::failMutex = !strcmp(argv[1], "no_mutex");
     failInternal = failPsram = !strcmp(argv[1], "no_slot");
     if (mock::failMutex || failInternal)
     {
         assert(!fw::settings::initialize());
-        AsyncWebServerRequest request{};
         config.tx_timeslot = 1;
-        sentSlot = 2;
-        slotForm(&request);
-        expect(request, 501, "Save config failed.");
+        assert(!saveSlot(2));
         assert(config.tx_timeslot == (mock::failMutex ? 1 : 2));
         assert(fw::settings::reload() == fw::settings::ReloadResult::Failed);
         assert(loads == 0 && writes == 0);

@@ -22,16 +22,14 @@ bool checkDigestAuthentication(const char *, const char *, const char *, const c
 String requestDigestAuthentication(const char *) { return ""; }
 String generateDigestHash(const char *, const char *, const char *) { return ""; }
 
-static AsyncServer *pages, *sockets;
+static AsyncServer *server;
 static std::string &output = AsyncClient::output;
 
 static AsyncClient *open(Live kind)
 {
-    const bool socket = kind == Live::Packet || kind == Live::Nmea;
-    static const char *const paths[] = {"/ws", "/ws_gnss", "/eventMsg"};
+    static const char *const paths[] = {"/ws", "/ws_gnss"};
     std::string text = std::string("GET ") + paths[int(kind)] + " HTTP/1.1\r\nHost: a\r\n" +
-                       (socket ? "Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: a\r\n" : "Accept: text/event-stream\r\n") + "\r\n";
-    AsyncServer *server = socket ? sockets : pages;
+                       "Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: a\r\n\r\n";
     auto *client = new AsyncClient;
     server->accept(server->owner, client);
     client->receive(&text[0], text.size());
@@ -43,7 +41,7 @@ static bool sent(const std::string &part) { return output.find(part) != std::str
 
 static void testStreams()
 {
-    for (const Live kind : {Live::Packet, Live::Nmea, Live::Chat})
+    for (const Live kind : {Live::Packet, Live::Nmea})
     {
         assert(!someoneWatches(kind));
         show(kind, "missed");
@@ -58,12 +56,9 @@ static void testStreams()
         client->poll();
         client->acknowledge();
         second->acknowledge();
-        const bool tables = kind == Live::Chat;
-        assert(sent("two") && sent("one") == !tables && !sent("missed"));
+        assert(sent("two") && sent("one") && !sent("missed"));
         if (kind == Live::Nmea)
             assert(sent("one\ntwo\n"));
-        if (tables)
-            assert(sent("event: chatMsg\r\ndata: two\r\n"));
         output.clear();
         second->poll();
         assert(output.empty());
@@ -111,7 +106,7 @@ static void testBounds()
 // The fifth client of a stream takes the place of the oldest one.
 static void testManyClients()
 {
-    for (const Live kind : {Live::Packet, Live::Nmea, Live::Chat})
+    for (const Live kind : {Live::Packet, Live::Nmea})
     {
         std::vector<AsyncClient *> clients;
         for (int i = 0; i < 9; ++i)
@@ -120,8 +115,7 @@ static void testManyClients()
             if (clients.size() <= 4)
                 continue;
             // A WebSocket ends when the answer to its close frame has arrived.
-            if (kind == Live::Packet || kind == Live::Nmea)
-                clients.front()->acknowledge();
+            clients.front()->acknowledge();
             clients.erase(clients.begin());
             assert(AsyncClient::alive == 4);
         }
@@ -139,7 +133,7 @@ static void testClientsComeAndGo()
 {
     std::atomic<bool> done{false};
     std::vector<std::thread> tasks;
-    for (const Live kind : {Live::Packet, Live::Nmea, Live::Chat})
+    for (const Live kind : {Live::Packet, Live::Nmea})
         tasks.emplace_back([&done, kind] {
             for (unsigned i = 0; !done; ++i)
             {
@@ -156,7 +150,7 @@ static void testClientsComeAndGo()
         output.clear();
         const unsigned n = random() % 8;
         if (n < 2 && clients.size() < 4)
-            clients.push_back(open(Live(random() % 3)));
+            clients.push_back(open(Live(random() % 2)));
         else if (n == 2 && !clients.empty())
         {
             const size_t at = random() % clients.size();
@@ -183,13 +177,10 @@ static void testClientsComeAndGo()
 
 int main()
 {
-    auto &first = *new AsyncWebServer(80);
-    pages = AsyncServer::last;
-    auto &second = *new AsyncWebServer(81);
-    sockets = AsyncServer::last;
-    fw::web::registerLive(first, second);
-    first.begin();
-    second.begin();
+    auto &streams = *new AsyncWebServer(81);
+    server = AsyncServer::last;
+    fw::web::registerLive(streams);
+    streams.begin();
     testStreams();
     testBounds();
     testManyClients();

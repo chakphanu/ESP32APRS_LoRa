@@ -7,11 +7,11 @@
 // server owns the clients and sends it within half a second.
 namespace fw::web {
 
-enum class Live : uint8_t { Packet, Nmea, Chat };
+enum class Live : uint8_t { Packet, Nmea };
 
 // Nothing needs to be formatted while nobody watches.
 bool someoneWatches(Live kind);
-// Copies the text. A new table of Chat replaces one that was not sent yet.
+// Copies the text.
 void showLive(Live kind, const char *text, size_t length);
 
 } // namespace fw::web

@@ -1,10 +1,8 @@
-#include "web/live.h"
 #include "history.h"
 #include "message_cipher.h"
 #include "message_text.h"
 #include "aprs/station.h"
 #include "app/task_mutex.h"
-#include "html_escape.h"
 #include "stdlib_noniso.h"
 #include <algorithm>
 #include <atomic>
@@ -58,16 +56,6 @@ struct {
     const char *msg_key = "";
 } config;
 constexpr int RF_CHANNEL = 1, INET_CHANNEL = 2, RF2_CHANNEL = 4;
-struct {
-    bool subscribed = false;
-    std::string last;
-} message_events;
-bool fw::web::someoneWatches(Live kind) { assert(!locked && kind == Live::Chat); return message_events.subscribed; }
-void fw::web::showLive(Live kind, const char *text, size_t length)
-{
-    assert(!locked && kind == Live::Chat && strlen(text) == length);
-    message_events.last = text;
-}
 
 static std::string sent;
 static unsigned sends;
@@ -143,32 +131,7 @@ static Receiver::Taken offer(std::string_view sender, std::string_view text, std
     return nextTaken;
 }
 } // namespace fw::signed_at
-#include "event.inc"
 #include "messages.inc"
-
-struct Request {
-    int status = 0;
-    void send(int code, const char *, const char *) { status = code; }
-};
-static bool failPage;
-static char *resizePage(char *p, size_t size)
-{
-    assert(!locked);
-    return failPage ? nullptr : static_cast<char *>(realloc(p, size));
-}
-static void pageTest(Request *request)
-{
-    char *html = static_cast<char *>(malloc(8192));
-    memset(html, 'P', 4000);
-    html[4000] = 0;
-#define realloc resizePage
-#include "page.inc"
-#undef realloc
-    assert(strlen(html) + 1 == required && !strcmp(html + required - sizeof(chatFooter), chatFooter));
-    assert(strstr(html, "chatMsg") == nullptr);
-    free(html);
-    request->status = 200;
-}
 
 static void clearHistory()
 {
@@ -389,7 +352,8 @@ static void checkNumberText()
     clearHistory();
 }
 
-static void checkWeb()
+// Another message may take the row of a retry.
+static void checkEviction()
 {
     const std::string body(255, 'A');
     for (int i = 0; i < PKGLISTSIZE; ++i)
@@ -403,26 +367,27 @@ static void checkWeb()
     assert(pkgMsgUpdate("NEW", "evicted", 77, 1) == 0);
     assert(!claimRetry(index, 500, 30, ticket));
     assert(ticket.text == body);
-    String table = event_chatMessage(true);
-    assert(strstr(table.c_str(), "Time (+7)") && strstr(table.c_str(), "evicted"));
-    assert(strstr(table.c_str(), "<td>2/2</td>") && table.length() > 4100);
-    message_events.subscribed = true;
-    event_chatMessage(false);
-    assert(message_events.last == table.c_str());
-    message_events.subscribed = false;
-    // A received message and its sender are text, never markup.
-    assert(storeReceived("<b>\"&'", numbered("78"), "<img src=x onerror=\"a('b')\">\r\n\t&\\") >= 0);
-    table = event_chatMessage(true);
-    assert(strstr(table.c_str(), "<td>&lt;b&gt;&#34;&amp;&#39;</td>"));
-    assert(strstr(table.c_str(), ">&lt;img src=x onerror=&#34;a(&#39;b&#39;)&#34;&gt;&#9;&amp;&#92;</td>"));
-    assert(!strstr(table.c_str(), "<img") && !strstr(table.c_str(), "<b>\""));
-    Request request;
-    pageTest(&request);
-    assert(request.status == 200);
-    failPage = true;
-    pageTest(&request);
-    assert(request.status == 503);
-    failPage = false;
+    clearHistory();
+}
+
+// A page asks for the table again only after a new version.
+static void checkVersion()
+{
+    uint32_t last = messageHistoryVersion();
+    const auto changed = [&] { const uint32_t was = last; last = messageHistoryVersion(); return last != was; };
+    MessageHistorySnapshot copy;
+    Retry ticket;
+    int index = 0;
+    assert(snapshotMessages(copy) && !readNextRetry(index, 500, 30, ticket) && !changed());
+    assert(pkgMsgUpdate("W1AW", "text", 1, 2) == 0 && changed());
+    slots[0].time = 100;
+    index = 0;
+    assert(readNextRetry(index, 500, 30, ticket) && !changed());
+    assert(claimRetry(index, 500, 30, ticket) && changed());
+    assert(reject("W1AW", 2) < 0 && acknowledge("W1AW", 2) < 0 && !changed());
+    assert(reject("W1AW", 1) == 0 && changed());
+    assert(acknowledge("W1AW", 1) == 0 && changed());
+    assert(storeReceived("W1AW", numbered("1"), "text") == 1 && changed());
     clearHistory();
 }
 
@@ -629,7 +594,8 @@ int main()
     checkNumberText();
     checkThirdParty();
     checkCommandsAreText();
-    checkWeb();
+    checkEviction();
+    checkVersion();
     checkTooLong();
     checkConcurrent();
     puts("Message history, ACK, retry, page ownership and concurrency passed");

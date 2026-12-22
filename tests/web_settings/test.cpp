@@ -370,7 +370,7 @@ static std::string another(JsonObjectConst field, unsigned n)
     const std::string key = field["key"];
     const JsonVariantConst value = field["value"];
     if (field["set"].is<bool>())
-        return n ? "" : key == "bt_pin" || key == "sim_pin" ? "\"012345\"" : key == "private_key" ? goodKey : "\"Z9Z9Z9Z9\"";
+        return n ? "" : key == "bt_pin" || key == "sim_pin" ? "\"012345\"" : key == "private_key" ? goodKey : key == "aes_key" ? "\"FFEEDDCCBBAA99887766554433221100\"" : "\"Z9Z9Z9Z9\"";
     if (key == "public_key")
         return n ? "" : goodKey;
     if (key == "vpn_address" || key == "netmask" || key == "gateway")
@@ -423,6 +423,7 @@ static void testMembers()
     config.rf.bw = 156.2F;
     config.rf1.bw = 50;
     config.rf.pa = config.rf1.pa = 1;
+    std::strcpy(config.msg_key, "00112233445566778899AABBCCDDEEFF"); // encryption needs one
     start = config;
     const std::vector<Member> members = membersOf(config);
     std::string shown;
@@ -493,7 +494,7 @@ static void testLogin()
                               "igate_channel/1", "rf_to_inet", "inet_to_rf", "digi", "digi_beacon", "digi_channel/1",
                               "digi_filter", "tracker", "tracker_position", "tracker_channel/1", "telemetry",
                               "telemetry_number/1", "telemetry_bit/8", "wifi", "wifi_station/1", "wifi_own", "bluetooth", "vpn", "mqtt", "mqtt_topics",
-                              "gnss", "radio_pins", "radio2_pins", "uart/3", "i2c/2", "commands", "tnc", "modbus", "modem",
+                              "gnss", "radio_pins", "radio2_pins", "uart/3", "i2c/2", "commands", "message", "tnc", "modbus", "modem",
                               "device", "web_login", "clock", "own_path/4", "power", "wait", "log", "display", "display_filter", "none"})
         for (const std::string &headers : {std::string(), std::string("Authorization: Basic admin:no\r\n")})
         {
@@ -523,7 +524,7 @@ static void testRead()
     // Every group, for the check of the keys.
     for (const char *group : {"weather", "weather_sources", "sensor/1", "igate", "igate_beacon", "igate_channel/1", "rf_to_inet", "digi", "digi_beacon", "tracker",
                               "tracker_position", "telemetry", "telemetry_number/5", "telemetry_bit/1", "wifi", "wifi_station/5", "wifi_own", "bluetooth", "vpn", "mqtt", "mqtt_topics",
-                              "gnss", "radio_pins", "radio2_pins", "uart/3", "i2c/2", "commands", "tnc", "modbus", "modem",
+                              "gnss", "radio_pins", "radio2_pins", "uart/3", "i2c/2", "commands", "message", "tnc", "modbus", "modem",
                               "device", "web_login", "clock", "own_path/4", "power", "wait", "log", "display", "display_filter"})
         assert(get(group).status == 200);
     for (const char *path : {"none", "radio/none", "radio/check/more", "", "radi", "radio2x"})
@@ -805,6 +806,33 @@ static void testVpn()
     reset();
 }
 
+static void testMessage()
+{
+    config = {};
+    std::strcpy(config.http_username, "admin");
+    std::strcpy(config.http_password, "pw");
+    config.msg_interval = 30;
+    const auto send = [](const std::string &values) { return patch("message", get("message").tag(), values); };
+    // A whole call sign, with or without the SSID.
+    for (const char *good : {"n0c", "n0call", "n0call-1", "N0CALL-15", "N0CALL-D", "N0CALLXYZ"})
+    {
+        assert(send(std::string("{\"message_call\":\"") + good + "\"}").status == 200);
+        assert(!strcasecmp(config.msg_mycall, good) && !std::strpbrk(config.msg_mycall, "ncalxyz"));
+    }
+    for (const char *bad : {"", "-1", "N0", "N0-12", "N0CALL-", "N0CALL--1", "N0-CALL", "N0CALL-1-2", "N0CALL-123", "N0CALL-1 ", "N0 CALL", "N0CALLX-15"})
+        assert(send(std::string("{\"message_call\":\"") + bad + "\"}").status == 422 && !std::strcmp(config.msg_mycall, "N0CALLXYZ"));
+
+    const std::string key = "0123456789abcdefABCDEF0123456789";
+    assert(send("{\"encrypt\":true}").field("aes_key") == "{\"key\":\"aes_key\",\"issue\":\"missing\",\"set\":false,\"max\":32}" && !config.msg_encrypt);
+    assert(send("{\"aes_key\":\"" + key.substr(1) + "\"}").has("\"issue\":\"too_short\""));
+    assert(send("{\"aes_key\":\"" + key + "0\"}").has("\"issue\":\"too_long\""));
+    assert(send("{\"aes_key\":\"g" + key.substr(1) + "\"}").has("\"issue\":\"bad_text\"") && !config.msg_key[0]);
+    const Answer done = send("{\"encrypt\":true,\"aes_key\":\"" + key + "\"}");
+    assert(done.status == 200 && config.msg_encrypt && config.msg_key == key && !done.has(key));
+    assert(send("{\"aes_key\":null}").status == 422 && send("{\"retries\":100}").status == 422 && send("{\"ack_timeout\":0}").status == 422);
+    reset();
+}
+
 static void testMqtt()
 {
     std::strcpy(config.mqtt_pass, "hunter2");
@@ -951,7 +979,7 @@ static void testSecrets()
     mark(config.mqtt_pass);
     mark(config.msg_key);
     mark(config.igate_mycall);
-    for (const char *group : {"device", "clock", "own_path/1", "power", "wait", "log", "display", "gnss", "radio_pins", "uart/1", "i2c/1", "commands", "tnc", "modbus", "modem",
+    for (const char *group : {"device", "clock", "own_path/1", "power", "wait", "log", "display", "gnss", "radio_pins", "uart/1", "i2c/1", "commands", "message", "tnc", "modbus", "modem",
                               "radio", "radio2", "transmit", "server", "weather", "weather_sources", "sensor/3", "igate_beacon", "igate_channel/5",
                               "rf_to_inet"})
     {
@@ -991,6 +1019,7 @@ int main(int argc, char **)
     testSecretField();
     testWifi();
     testVpn();
+    testMessage();
     testMqtt();
     testHardware();
     testSystem();

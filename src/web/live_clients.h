@@ -4,8 +4,7 @@ class AsyncWebServer;
 
 namespace fw::web {
 
-// The live streams: the messages on the first server, and the WebSockets
-// of the packets and the GNSS receiver on the second one.
-void registerLive(AsyncWebServer &pages, AsyncWebServer &sockets);
+// The live streams of the packets and the GNSS receiver, on the server of port 81.
+void registerLive(AsyncWebServer &server);
 
 } // namespace fw::web

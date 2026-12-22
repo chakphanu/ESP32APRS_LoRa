@@ -12,7 +12,7 @@ export const sensorNames = () => get("sensors").catch(() => ({ sensors: [] })).t
 
 // Rows of a sheet that several pages have: one row for the ways that a report takes,
 // one for the factors of a channel, and the position that a station sends.
-const own = (group, ...keys) => keys.map((key) => group + "." + key);
+export const own = (group, ...keys) => keys.map((key) => group + "." + key);
 export const txChannel = (group) => ({ label: text.txChannel, cells: own(group, "via_rf", "via_rf2", "via_inet") });
 export const factors = (group) => ({ label: "EQNS", cells: own(group, "factor_a", "factor_b", "factor_c"), help: text.factorsHelp });
 export const positionItems = (group) => ({ title: text.positionPart,

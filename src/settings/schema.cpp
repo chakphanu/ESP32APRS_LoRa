@@ -43,6 +43,17 @@ bool isSymbol(const char *text, size_t length)
     return length == 2 && (overlay || text[0] == '/' || text[0] == '\\') && text[1] > ' ' && text[1] < 0x7f;
 }
 
+bool isHexDigit(char c) { return isDigit(c) || ((c | 0x20) >= 'a' && (c | 0x20) <= 'f'); }
+
+// The length of the call sign in front of a good SSID, and otherwise the whole length.
+size_t callLength(const char *text, size_t length)
+{
+    for (size_t i = length > 3 ? length - 3 : 0; i + 1 < length; ++i)
+        if (text[i] == '-')
+            return i;
+    return length;
+}
+
 Issue assignText(const Field &field, void *draft, const Value &value)
 {
     const char *text = value.type == Value::Type::Null ? "" : value.text;
@@ -51,17 +62,20 @@ Issue assignText(const Field &field, void *draft, const Value &value)
     const size_t length = std::strlen(text);
     if (length >= field.size || (field.max && length > field.max))
         return Issue::TooLong;
-    const bool call = field.traits & Call, symbol = field.traits & Symbol;
+    const bool call = field.traits & (Call | Station), symbol = field.traits & Symbol;
+    const size_t base = field.traits & Station ? callLength(text, length) : length;
     if ((call || symbol || field.traits & Needed) && !length)
         return Issue::Missing;
     if (symbol && !isSymbol(text, length))
         return Issue::BadText;
     for (const char *c = text; *c; ++c)
-        if (call ? !isLetter(*c) && !isDigit(*c) : static_cast<unsigned char>(*c) < 0x20 || *c == 0x7f)
+        if (call && c == text + base)
+            continue; // the dash before the SSID
+        else if (call ? !isLetter(*c) && !isDigit(*c) : static_cast<unsigned char>(*c) < 0x20 || *c == 0x7f)
             return Issue::BadText;
-        else if (field.traits & Digits && !isDigit(*c))
+        else if ((field.traits & Digits && !isDigit(*c)) || (field.traits & HexDigits && !isHexDigit(*c)))
             return Issue::BadText;
-    if (length && length < (call ? 3 : field.min))
+    if (length && base < (call ? 3 : field.min))
         return Issue::TooShort;
     // Clear the rest, because tagOf() reads the whole array.
     char *target = static_cast<char *>(draft) + field.offset;

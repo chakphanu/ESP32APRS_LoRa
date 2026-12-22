@@ -1,13 +1,11 @@
 #include "api_dashboard.h"
-#include "api_reply.h"
+#include "json_list.h"
 #include "stations.h"
 #include "config.h"
 #include "config_persistence.h"
 #include "position/ui.h"
 #include <Arduino.h>
 #include <ESPAsyncWebServer.h>
-#include <algorithm>
-#include <cstring>
 #include <memory>
 #include <new>
 
@@ -29,62 +27,29 @@ bool copyView(StationView &out)
     return true;
 }
 
-// The list goes out row by row, so the device never holds more than one of them.
-struct List
+struct Stations : JsonList
 {
     StationWork work;
     StationView view;
-    char text[stationCapacity + 1] = "{\"stations\":[";
-    size_t length = std::strlen(text), sent = 0;
-    int row = 0;
-    bool first = true;
+    int next = 0;
+    char text[1 + stationCapacity] = "{\"stations\":[";
 
-    bool next()
+    Stations() : JsonList(text) {}
+    size_t row(char *out) override
     {
-        for (; row < PKGLISTSIZE; ++row)
-            if ((length = writeStation(work, row, view, text + !first, stationCapacity)))
-            {
-                if (!first)
-                {
-                    text[0] = ',';
-                    ++length;
-                }
-                first = false;
-                ++row;
-                sent = 0;
-                return true;
-            }
-        // Nothing follows the end.
-        length = row++ == PKGLISTSIZE ? 2 : 0;
-        std::strcpy(text, "]}");
-        sent = 0;
-        return length;
-    }
-
-    size_t fill(uint8_t *out, size_t capacity)
-    {
-        size_t used = 0;
-        while (used < capacity && (sent < length || next()))
-        {
-            const size_t count = std::min(capacity - used, length - sent);
-            std::memcpy(out + used, text + sent, count);
-            used += count;
-            sent += count;
-        }
-        return used;
+        while (next < PKGLISTSIZE)
+            if (const size_t length = writeStation(work, next++, view, out, stationCapacity))
+                return length;
+        return 0;
     }
 };
 
 void sendStations(AsyncWebServerRequest *request)
 {
-    // It lives until the response has sent its last byte.
-    const std::shared_ptr<List> list(new (std::nothrow) List);
+    const std::shared_ptr<Stations> list(new (std::nothrow) Stations);
     if (!list || !copyView(list->view))
         return sendBusy(request);
-    AsyncWebServerResponse *response = request->beginChunkedResponse(
-        "application/json", [list](uint8_t *out, size_t capacity, size_t) { return list->fill(out, capacity); });
-    response->addHeader("Cache-Control", "no-store");
-    request->send(response);
+    sendList(request, list);
 }
 
 void sendStation(AsyncWebServerRequest *request)
