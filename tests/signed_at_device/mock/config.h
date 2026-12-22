@@ -9,6 +9,6 @@ typedef struct Config_Struct
     char http_password[64] = "admin";
     RadioConfig rf{true, 0}, rf1{true, 0}; // The commands of the test change the frequency.
     int wifi_power = 0;
-    int digi_interval = 600; // Below 10 the rules of the test refuse it.
+    int digi_delay = 600; // Below 10 the rules of the test refuse it.
 } Configuration;
 extern Configuration config;

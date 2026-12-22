@@ -93,10 +93,10 @@ std::string handleATCommand(std::string command, AtSource source, size_t)
         fw::settings::Edit edit;
         config.rf.freq = 433775;
     }
-    if (command.find("AT+DIGI_INTERVAL=") == 0)
+    if (command.find("AT+DIGI_DELAY=") == 0)
     {
         fw::settings::Edit edit;
-        config.digi_interval = atoi(command.c_str() + 17);
+        config.digi_delay = atoi(command.c_str() + 14);
     }
     if (command == "AT+DIGI_EN=9")
         return "ERR";
@@ -151,13 +151,13 @@ bool keepOrRestore(Copy before, bool (*good)(const Configuration &, const Config
 }
 unsigned checkChange(const Configuration &before, const Configuration &now, void (*found)(const Refused &, void *), void *context)
 {
-    static const Field interval{"interval", "s", Kind::Number, 10, 65535, Whole, Store::I32, 0, 4};
-    static const Group group{&interval, 1, 4};
-    static const LiveGroup in{"digi_beacon", group, 0};
-    if (now.digi_interval >= 10 || now.digi_interval == before.digi_interval)
+    static const Field delay{"delay", "ms", Kind::Number, 10, 65535, Whole, Store::I32, 0, 4};
+    static const Group group{&delay, 1, 4};
+    static const LiveGroup in{"digipeater", group, 0};
+    if (now.digi_delay >= 10 || now.digi_delay == before.digi_delay)
         return 0;
-    found({in, 0, interval, Issue::OutOfRange}, context);
-    found({in, 0, interval, Issue::NotAnOption}, context); // Only the first one is told.
+    found({in, 0, delay, Issue::OutOfRange}, context);
+    found({in, 0, delay, Issue::NotAnOption}, context); // Only the first one is told.
     return 2;
 }
 const char *issueName(Issue issue) { return issue == Issue::OutOfRange ? "out_of_range" : "another"; }
@@ -529,7 +529,7 @@ static void testOwner(const char *how)
         else
         {
             fw::settings::Edit edit;
-            config.digi_interval = 700;
+            config.digi_delay = 700;
             assert(edit.save());
         }
         // Nothing runs in between, not even what has arrived.
@@ -538,7 +538,7 @@ static void testOwner(const char *how)
         assert(commandsRun.empty());
     }
     assert(config.rf.freq == 0 && fw::settings::flash.rf.freq == 0 && !timer.runs && ordered == 0);
-    assert(off || update || fw::settings::flash.digi_interval == 700);
+    assert(off || update || fw::settings::flash.digi_delay == 700);
     pass(1); // Runs what has arrived meanwhile.
     sent.clear();
     offer("K1ABC", "AT!1", "3");
@@ -606,16 +606,16 @@ static void testModes()
 static void testInsecure()
 {
     assert(setMode(CommandMode::Insecure, true) == Switched::Ok); // Without a key.
-    // An interval of 0 would keep the transmitter on, also after a restart.
+    // A value that the web pages refuse.
     fw::settings::memoryLeft = false;
-    assert(offer("N0CALL-7", "AT+DIGI_INTERVAL=0^AT+SAVECONFIG", "5") == Taken::Yes);
+    assert(offer("N0CALL-7", "AT+DIGI_DELAY=0^AT+SAVECONFIG", "5") == Taken::Yes);
     pass(1);
     assert(sent.back() == "N0CALL-7 NOT DONE, NO MEMORY" && commandsRun.empty());
     fw::settings::memoryLeft = true;
-    assert(offer("N0CALL-7", "AT+DIGI_INTERVAL=0^AT+SAVECONFIG", "6") == Taken::Yes);
+    assert(offer("N0CALL-7", "AT+DIGI_DELAY=0^AT+SAVECONFIG", "6") == Taken::Yes);
     pass(1);
-    assert(sent.back() == "N0CALL-7 NOT DONE, digi_beacon interval out_of_range");
-    assert(config.digi_interval == 600 && fw::settings::flash.digi_interval == 600 && !fw::settings::copied[0]);
+    assert(sent.back() == "N0CALL-7 NOT DONE, digipeater delay out_of_range");
+    assert(config.digi_delay == 600 && fw::settings::flash.digi_delay == 600 && !fw::settings::copied[0]);
     assert(console.lines.back() == "INSECURE command from N0CALL-7: all of them -> UNDONE");
     pass(4 * 60); // Two more messages may come.
     commandsRun.clear();

@@ -26,31 +26,30 @@ bool nextCommand(const char *&text, char (&out)[commandChars + 1])
 // Settings that a signed command may change. Everything else is refused, so a
 // new command stays out until somebody adds it here. The reasons are in
 // doc/firmware-signed-at.md. tools/signed_at.py has the same list.
-// signedOnly: not without a signature, because a stranger must neither lock the owner
-// out of the web pages nor hide the warning on the display.
+// signedOnly: not without a signature. A stranger must not lock the owner out of the
+// web pages or hide the warning on the display, nor fill the channel: what sets how
+// often this station sends, or puts one more of its reports on the air, is here too.
 constexpr struct Group
 {
-    const char *prefix, *names;
+    const char *prefix, *names, *signedOnly;
     Rule rule;
-    bool signedOnly = false;
 } groups[] = {
-    {"IGATE_", "ALT BCN COMMENT FILTER GPS INTERVAL LAT LOC2INET LOC2RF LON OBJECT PATH PHG STATUS STS_INTERVAL SYMBOL "
-               "TIMESTAMP TLM_INTERVAL", Rule::Run},
-    {"DIGI_", "ALT AUTO BCN COMMENT DELAY EN GPS INTERVAL LAT LOC2INET LOC2RF LON PATH PHG STATUS STS_INTERVAL SYMBOL "
-              "TIMESTAMP TLM_INTERVAL", Rule::Run},
-    {"TRK_", "ALT ALTITUDE COMMENT COMPRESS DX EN GPS HSPEED INTERVAL ITEM LAT LOC2INET LOC2RF LOG LON LSPEED MAXINTERVAL "
-             "MICE_TYPE MINANGLE MININTERVAL PATH RSSI SAT SLOWINTERVAL SMARTBEACON STATUS STS_INTERVAL SYMBOL SYMMOVE "
-             "SYMSTOP TIMESTAMP TLM_INTERVAL", Rule::Run},
-    {"WX_", "2INET 2RF ALT COMMENT EN FLAGE GPS INTERVAL LAT LON OBJECT PATH TIMESTAMP TLM_INTERVAL", Rule::Run},
-    {"TLM0_", "2INET 2RF COMMENT DATA_INTERVAL EN INFO_INTERVAL PATH", Rule::Run},
-    {"", "RF2INET INET2RF RF2INETFILTER INET2RFFILTER DIGIFILTER DISPFILTER DISP_FLIP DISPINET DISPRF H_UP RX_DISPLAY TX_DISPLAY "
-         "TITLE TIMEZONE", Rule::Run},
-    {"", "CONTRAST DIM DISP_BRIGHTNESS OLED_TIMEOUT", Rule::Run, true},
+    {"IGATE_", "ALT BCN COMMENT GPS LAT LOC2INET LON OBJECT PATH PHG STATUS SYMBOL TIMESTAMP",
+     "FILTER INTERVAL LOC2RF STS_INTERVAL TLM_INTERVAL", Rule::Run},
+    {"DIGI_", "ALT AUTO BCN COMMENT DELAY EN GPS LAT LOC2INET LON PATH PHG STATUS SYMBOL TIMESTAMP",
+     "INTERVAL LOC2RF STS_INTERVAL TLM_INTERVAL", Rule::Run},
+    {"TRK_", "ALT ALTITUDE COMMENT COMPRESS DX ITEM LAT LOC2INET LOG LON MICE_TYPE PATH RSSI SAT STATUS SYMBOL SYMMOVE SYMSTOP "
+             "TIMESTAMP",
+     "EN GPS HSPEED INTERVAL LOC2RF LSPEED MAXINTERVAL MINANGLE MININTERVAL SLOWINTERVAL SMARTBEACON STS_INTERVAL TLM_INTERVAL",
+     Rule::Run},
+    {"WX_", "2INET ALT COMMENT FLAGE GPS LAT LON OBJECT PATH TIMESTAMP", "2RF EN INTERVAL TLM_INTERVAL", Rule::Run},
+    {"TLM0_", "2INET COMMENT PATH", "2RF DATA_INTERVAL EN INFO_INTERVAL", Rule::Run},
+    {"", "RF2INET RF2INETFILTER DIGIFILTER DISPFILTER DISP_FLIP DISPINET DISPRF H_UP RX_DISPLAY TX_DISPLAY TITLE TIMEZONE",
+     "INET2RF INET2RFFILTER CONTRAST DIM DISP_BRIGHTNESS OLED_TIMEOUT", Rule::Run},
     // These can cut the connection to the device.
-    {"RF_", "EN MODE FREQ FREQ_OFFSET BW BR SF CR SYNC POWER PREAMABLE LNA AX25 SHAPING ENCODING RX_BOOST CAD", Rule::Trial},
-    {"RF1_", "EN MODE FREQ FREQ_OFFSET BW BR SF CR SYNC POWER PREAMABLE LNA AX25 SHAPING ENCODING RX_BOOST CAD", Rule::Trial},
-    {"", "IGATE_EN TX_TIMESLOT", Rule::Trial},
-    {"WIFI", "_MODE _POWER 0EN 1EN 2EN 3EN 4EN", Rule::Trial, true},
+    {"RF_", "EN MODE FREQ FREQ_OFFSET BW BR SF CR SYNC POWER PREAMABLE LNA AX25 SHAPING ENCODING RX_BOOST CAD", "", Rule::Trial},
+    {"RF1_", "EN MODE FREQ FREQ_OFFSET BW BR SF CR SYNC POWER PREAMABLE LNA AX25 SHAPING ENCODING RX_BOOST CAD", "", Rule::Trial},
+    {"", "IGATE_EN TX_TIMESLOT", "WIFI_MODE WIFI_POWER WIFI0EN WIFI1EN WIFI2EN WIFI3EN WIFI4EN", Rule::Trial},
 };
 
 constexpr char plainState[] = "TIME"; // What plain commands may read besides these settings.
@@ -74,8 +73,11 @@ const Group *groupOf(const char *name, size_t size, Source source)
     for (const Group &group : groups)
     {
         const size_t prefix = strlen(group.prefix);
-        if (size > prefix && !memcmp(name, group.prefix, prefix) && listed(group.names, name + prefix, size - prefix))
-            return source == Source::Signed || !group.signedOnly ? &group : nullptr;
+        if (size <= prefix || memcmp(name, group.prefix, prefix))
+            continue;
+        if (listed(group.names, name + prefix, size - prefix) ||
+            (source == Source::Signed && listed(group.signedOnly, name + prefix, size - prefix)))
+            return &group;
     }
     return nullptr;
 }

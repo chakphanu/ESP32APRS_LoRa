@@ -73,6 +73,12 @@ static void checkIntervals()
             {
                 const bool good = value == std::to_string(report.min);
                 const std::string reply = send(std::string(report.switches) + "AT+" + report.interval + "=" + value + "^AT+SAVECONFIG", source);
+                if (source == Source::Plain)
+                {
+                    // How often this station sends is for the owner only.
+                    assert(reply.find(" NOT ALLOWED") != std::string::npos && unchanged(old));
+                    continue;
+                }
                 if ((reply.find("NOT DONE, ") == std::string::npos) != good || (!good && !unchanged(old)))
                 {
                     printf("%s=%s: %s\n", report.interval, value.c_str(), reply.c_str());
@@ -85,12 +91,13 @@ static void checkIntervals()
     config.trk_gps = config.trk_smartbeacon = true;
     old = flash = config;
     for (const char *name : {"TRK_SLOWINTERVAL", "TRK_MAXINTERVAL", "TRK_MININTERVAL"})
-        assert(send(std::string("AT+") + name + "=0^AT+SAVECONFIG", Source::Plain).find("NOT DONE, ") == 0 && unchanged(old));
+        assert(send(std::string("AT+") + name + "=0^AT+SAVECONFIG", Source::Signed).find("#001 NOT DONE, ") == 0 && unchanged(old));
     // The way around: the interval first, while nobody uses it, and then the switch.
     config.trk_interval = flash.trk_interval = 0;
     old = config;
-    assert(send("AT+TRK_SMARTBEACON=0^AT+SAVECONFIG", Source::Plain) == "NOT DONE, tracker_position interval out_of_range" && unchanged(old));
-    assert(send("AT+TRK_GPS=0", Source::Plain) == "NOT DONE, tracker_position interval out_of_range" && unchanged(old));
+    assert(send("AT+TRK_SMARTBEACON=0^AT+SAVECONFIG", Source::Signed) == "#001 NOT DONE, tracker_position interval out_of_range" && unchanged(old));
+    assert(send("AT+TRK_GPS=0", Source::Signed) == "#001 NOT DONE, tracker_position interval out_of_range" && unchanged(old));
+    config.trk_interval = flash.trk_interval = 600;
 }
 
 // The way to the web pages and the brightness of the warning are for the owner only.
@@ -101,7 +108,8 @@ static void checkOwnersSettings()
     config.oled_timeout = 60;
     static Configuration old;
     old = flash = config;
-    for (const char *command : {"AT+WIFI_MODE=0", "AT+WIFI_POWER=8", "AT+WIFI0EN=0", "AT+WIFI4EN=0", "AT+DISP_BRIGHTNESS=0", "AT+DIM=0", "AT+CONTRAST=0", "AT+OLED_TIMEOUT=1"})
+    for (const char *command : {"AT+WIFI_MODE=0", "AT+WIFI_POWER=8", "AT+WIFI0EN=0", "AT+WIFI4EN=0", "AT+DISP_BRIGHTNESS=0", "AT+DIM=0", "AT+CONTRAST=0", "AT+OLED_TIMEOUT=1",
+                                "AT+INET2RF=1", "AT+IGATE_FILTER=t/p", "AT+TRK_EN=1", "AT+WX_EN=1", "AT+TLM0_EN=1", "AT+IGATE_LOC2RF=1"})
         assert(send(std::string("AT+DIGI_EN=1^") + command, Source::Plain) == "0/2 NOT ALLOWED" && unchanged(old));
     assert(send("AT+DISP_BRIGHTNESS=100", Source::Signed) == "#001 1/1 OK" && config.disp_brightness == 100);
     assert(send(std::string("AT+TRIAL=") + std::string(trialHashChars, '0') + "^AT+WIFI_MODE=1", Source::Signed) == "#001 1/1 OK" && config.wifi_mode == 1);

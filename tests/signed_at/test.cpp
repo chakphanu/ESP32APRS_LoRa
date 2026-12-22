@@ -608,7 +608,7 @@ struct Fake final : Executor
         ++asked;
         ran.push_back("?");
         if (!good)
-            snprintf(problem, size, "digi_beacon interval out_of_range");
+            snprintf(problem, size, "digipeater delay out_of_range");
         return good;
     }
     void run(const char *command, char *reply, size_t size) override
@@ -636,7 +636,7 @@ static void testCommands()
         fake = {};
         fake.good = false;
         const Outcome refused = runCommands(10, commands, fake);
-        assert(std::string(refused.reply) == "#00A NOT DONE, digi_beacon interval out_of_range" && refused.refused);
+        assert(std::string(refused.reply) == "#00A NOT DONE, digipeater delay out_of_range" && refused.refused);
         assert(!refused.complete && !refused.restart && fake.ran.back() == "?" && fake.asked == 1);
         assert(!std::count(fake.ran.begin(), fake.ran.end(), "AT+SAVECONFIG"));
     };
@@ -682,9 +682,13 @@ static void testCommands()
     for (const char *closed : {"AT+WIFI0SSID?", "AT+WIFI_AP_SSID?", "AT+HTTP_USERNAME?", "AT+HTTP_PASSWORD?", "AT+MQTT_HOST?", "AT+MQTT_USER?", "AT+WG_PEER_ADDRESS?",
                                "AT+WG_PRIVATE_KEY?", "AT+PPP_APN?", "AT+PPP_PIN?", "AT+BT_PIN?", "AT+WIFI_STATUS?", "AT+HOST_NAME?", "AT+GNSS_TCP_HOST?", "AT+NEW_SECRET?"})
         assert(ruleOf(closed, Source::Plain) == Rule::Refused && ruleOf(closed) == Rule::Run);
-    // Only the owner may change what leads to the web pages and to the warning on the display.
+    // Only the owner may change what leads to the web pages and to the warning on the display,
+    // and how much this station sends.
     for (const std::string name : {"WIFI_MODE", "WIFI_POWER", "WIFI0EN", "WIFI1EN", "WIFI2EN", "WIFI3EN", "WIFI4EN",
-                                   "CONTRAST", "DIM", "DISP_BRIGHTNESS", "OLED_TIMEOUT"})
+                                   "CONTRAST", "DIM", "DISP_BRIGHTNESS", "OLED_TIMEOUT", "INET2RF", "INET2RFFILTER", "IGATE_FILTER",
+                                   "IGATE_INTERVAL", "DIGI_STS_INTERVAL", "TRK_SLOWINTERVAL", "WX_INTERVAL", "TLM0_INFO_INTERVAL", "TLM0_DATA_INTERVAL",
+                                   "TRK_EN", "TRK_GPS", "TRK_SMARTBEACON", "TRK_HSPEED", "TRK_LSPEED", "TRK_MINANGLE", "WX_EN", "TLM0_EN",
+                                   "IGATE_LOC2RF", "DIGI_LOC2RF", "TRK_LOC2RF", "WX_2RF", "TLM0_2RF"})
         for (const char *end : {"=0", "=1", "=255", "=", "?"})
         {
             const std::string command = "AT+" + name + end;
@@ -705,7 +709,7 @@ static void testCommands()
     // No other command of strangers leads there. A new one has to be looked at.
     for (const auto &[command, rule] : scriptRules)
         if (ruleOf(command, Source::Plain) != Rule::Refused)
-            for (const char *part : {"WIFI", "OLED", "BRIGHT", "CONTRAST", "DIM", "PWR", "HTTP", "PASS", "AP_"})
+            for (const char *part : {"WIFI", "OLED", "BRIGHT", "CONTRAST", "DIM", "PWR", "HTTP", "PASS", "AP_", "INTERVAL", "2RF"})
                 assert(!strstr(command, part));
     assert(ruleOf("AT+TIME=1", Source::Plain) == Rule::Refused && ruleOf("AT+RF_FREQ=1", Source::Plain) == Rule::Trial);
     assert(ruleOf("AT+DIGI_EN=1") == Rule::Run && ruleOf("AT+RF_FREQ=433.775") == Rule::Trial);
@@ -726,7 +730,7 @@ struct FakeBoard final : Board
         const size_t equals = text.find('=');
         if (text == "AT+SAVECONFIG")
             return (void)snprintf(reply, size, locked || !save() ? "Failed to Save Configuration" : "Configuration Saved");
-        const bool bad = text == "AT+RF_BW=9" || text == "AT+WX_EN=9" || text == "AT+WX_EN?";
+        const bool bad = text == "AT+RF_BW=9" || text == "AT+DIGI_PATH=9" || text == "AT+DIGI_PATH?";
         assert(equals == std::string::npos || !undo.empty());
         if (equals != std::string::npos && !bad)
             ram[text.substr(3, equals - 3)] = text.substr(equals + 1);
@@ -800,10 +804,10 @@ struct FakeBoard final : Board
     // The rules have one minimum, of 10.
     bool accept(char *problem, size_t size) override
     {
-        const auto now = ram.find("DIGI_INTERVAL"), before = undo.find("DIGI_INTERVAL");
+        const auto now = ram.find("DIGI_DELAY"), before = undo.find("DIGI_DELAY");
         if (undo.empty() || now == ram.end() || (before != undo.end() && now->second == before->second) || std::stoi(now->second) >= 10)
             return true;
-        snprintf(problem, size, "digi_beacon interval out_of_range");
+        snprintf(problem, size, "digipeater delay out_of_range");
         ram = undo;
         return false;
     }
@@ -1096,24 +1100,24 @@ static void testSession()
     {
         // A value that is not allowed: the whole batch is undone, whatever else it does. The old one may be a bad one.
         FakeBoard board;
-        board.ram["DIGI_INTERVAL"] = board.flash["DIGI_INTERVAL"] = "3";
+        board.ram["DIGI_DELAY"] = board.flash["DIGI_DELAY"] = "3";
         const FakeBoard::Settings before = board.flash;
-        for (const char *bad : {"AT+DIGI_EN=1^AT+DIGI_INTERVAL=0^AT+SAVECONFIG", "AT+DIGI_INTERVAL=0", "AT+DIGI_INTERVAL=9^AT+SAVECONFIG^AT+RESET",
-                                "AT+DIGI_INTERVAL=0^AT+RESET", "AT+DIGI_INTERVAL=0^AT+DIGI_EN=1^AT+RF_BW=9"})
+        for (const char *bad : {"AT+DIGI_EN=1^AT+DIGI_DELAY=0^AT+SAVECONFIG", "AT+DIGI_DELAY=0", "AT+DIGI_DELAY=9^AT+SAVECONFIG^AT+RESET",
+                                "AT+DIGI_DELAY=0^AT+RESET", "AT+DIGI_DELAY=0^AT+DIGI_EN=1^AT+RF_BW=9"})
         {
             if (strstr(bad, "RF_BW")) // It needs a trial.
                 board.batch(6, trialOf(secret, bad).c_str());
             else
                 board.batch(6, bad);
             board.pass(20);
-            assert(board.sent.back() == (strstr(bad, "RF_BW") ? "#006 NOT DONE, ERR: AT+RF_BW=9" : "#006 NOT DONE, digi_beacon interval out_of_range"));
+            assert(board.sent.back() == (strstr(bad, "RF_BW") ? "#006 NOT DONE, ERR: AT+RF_BW=9" : "#006 NOT DONE, digipeater delay out_of_range"));
             assert(board.ram == before && board.flash == before && board.session->ready() && !board.held && !board.locked && !board.timer);
         }
         assert(board.order.find_first_of("wRa") == std::string::npos);
         board.batch(6, "AT+DIGI_EN=1^AT+SAVECONFIG");
-        assert(board.sent.back() == "#006 2/2 OK^Configuration Saved" && board.flash["DIGI_EN"] == "1" && board.flash["DIGI_INTERVAL"] == "3");
-        board.batch(6, "AT+DIGI_INTERVAL=10^AT+SAVECONFIG");
-        assert(board.flash["DIGI_INTERVAL"] == "10");
+        assert(board.sent.back() == "#006 2/2 OK^Configuration Saved" && board.flash["DIGI_EN"] == "1" && board.flash["DIGI_DELAY"] == "3");
+        board.batch(6, "AT+DIGI_DELAY=10^AT+SAVECONFIG");
+        assert(board.flash["DIGI_DELAY"] == "10");
         // Without the copy nothing could be undone.
         board.batchFits = false;
         board.batch(6, "AT+DIGI_EN=0^AT+SAVECONFIG^AT+RESET");
@@ -1368,9 +1372,9 @@ static void testPlainSession()
         FakeBoard board;
         for (int i = 0; i < 8; ++i)
         {
-            assert(board.ask("AT+DIGI_EN=1^AT+DIGI_BCN=1^AT+DIGI_INTERVAL=0^AT+SAVECONFIG") == "NOT DONE, digi_beacon interval out_of_range");
+            assert(board.ask("AT+DIGI_EN=1^AT+DIGI_BCN=1^AT+DIGI_DELAY=0^AT+SAVECONFIG") == "NOT DONE, digipeater delay out_of_range");
             assert(board.reported.back() == "N0CALL-7 all of them UNDONE" && board.ram == old && board.flash == old);
-            assert(board.ask("AT+DIGI_INTERVAL=0^AT+RESET") == "NOT DONE, digi_beacon interval out_of_range" && !board.marked && !board.held);
+            assert(board.ask("AT+DIGI_DELAY=0^AT+RESET") == "NOT DONE, digipeater delay out_of_range" && !board.marked && !board.held);
         }
         for (const char *bad : {"AT+DIGI_EN=1^AT+RF_BW=9", "AT+RF_FREQ=433.5^AT+RF_BW=9"})
         {
@@ -1379,8 +1383,8 @@ static void testPlainSession()
             assert(board.sent.back() == "NOT DONE, ERR: AT+RF_BW=9" && board.reported.back() == "N0CALL-7 all of them UNDONE");
             assert(board.ram == old && board.flash == old && board.radio == old && phase(board) == Phase::Idle);
         }
-        board.batch(9, "AT+DIGI_EN=1^AT+WX_EN=9^AT+SAVECONFIG");
-        assert(board.sent.back() == "#009 NOT DONE, ERR: AT+WX_EN=9" && board.ram == old && board.flash == old);
+        board.batch(9, "AT+DIGI_EN=1^AT+DIGI_PATH=9^AT+SAVECONFIG");
+        assert(board.sent.back() == "#009 NOT DONE, ERR: AT+DIGI_PATH=9" && board.ram == old && board.flash == old);
         board.update = true;
         for (int i = 0; i < 5; ++i)
             assert(board.ask("AT+RF_FREQ=433.775") == "NOT STARTED, FIRMWARE UPDATE RUNS" && !board.locked);
@@ -1445,9 +1449,9 @@ static void testFailedCommand()
                 board.pass(20);
                 assert(board.ram == ram && board.order.find_first_of("aR") == std::string::npos);
             };
-            for (const char *bad : {"AT+WX_EN=9^AT+DIGI_EN=1^AT+SAVECONFIG^AT+RESET", "AT+DIGI_EN=1^AT+WX_EN=9^AT+DIGI_BCN=1^AT+SAVECONFIG^AT+RESET", "AT+DIGI_EN=1^AT+WX_EN=9"})
-                fails(bad, "ERR: AT+WX_EN=9");
-            fails("AT+DIGI_EN=1^AT+WX_EN?^AT+DIGI_BCN=1^AT+SAVECONFIG", "ERR: AT+WX_EN?");
+            for (const char *bad : {"AT+DIGI_PATH=9^AT+DIGI_EN=1^AT+SAVECONFIG^AT+RESET", "AT+DIGI_EN=1^AT+DIGI_PATH=9^AT+DIGI_BCN=1^AT+SAVECONFIG^AT+RESET", "AT+DIGI_EN=1^AT+DIGI_PATH=9"})
+                fails(bad, "ERR: AT+DIGI_PATH=9");
+            fails("AT+DIGI_EN=1^AT+DIGI_PATH?^AT+DIGI_BCN=1^AT+SAVECONFIG", "ERR: AT+DIGI_PATH?");
             // The save itself, with everything before it done.
             board.flashWorks = false;
             for (const char *bad : {"AT+DIGI_EN=1^AT+SAVECONFIG", "AT+DIGI_EN=1^AT+SAVECONFIG^AT+RESET"})
@@ -1467,7 +1471,7 @@ static void testFailedCommand()
         }
     // A question alone has changed nothing.
     FakeBoard board;
-    board.batch(6, "AT+DIGI_EN?^AT+WX_EN?^AT");
+    board.batch(6, "AT+DIGI_EN?^AT+DIGI_PATH?^AT");
     assert(board.sent.back() == "#006 1/3 OK^ERR");
 }
 
