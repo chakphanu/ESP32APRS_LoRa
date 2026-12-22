@@ -1505,17 +1505,15 @@ void event_lastHeard(bool gethtml)
 						// strcat(html, "dBV</td></tr>\n");
 					}
 
-					if (config.rf.mode != RF_MODE_AIS)
+					// This is the last value, so it also closes the row.
+					if (config.rf.mode == RF_MODE_AIS || pkg.freqErr == 0)
 					{
-						if (pkg.freqErr == 0)
-						{
-							strcat(html, "\"freqErr\":\"-\"},");
-						}
-						else
-						{
-							snprintf(temp_html, sizeof(temp_html), "\"freqErr\":\"%dHz\"},", (int)pkg.freqErr);
-							strcat(html, temp_html);
-						}
+						strcat(html, "\"freqErr\":\"-\"},");
+					}
+					else
+					{
+						snprintf(temp_html, sizeof(temp_html), "\"freqErr\":\"%dHz\"},", (int)pkg.freqErr);
+						strcat(html, temp_html);
 					}
 					// log_d("%s",html_ptr);
 				}

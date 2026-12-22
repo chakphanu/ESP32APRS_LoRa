@@ -53,8 +53,8 @@ import sys
 
 # JSON.parse in the page refuses the same input as this strict parser.
 rows = [json.loads(line) for line in open(sys.argv[1], encoding='latin-1')]
-assert len(rows) == 3
-hostile, longest, plain = rows
+assert len(rows) == 4
+hostile, longest, plain, ais = rows
 for row in hostile + longest + plain:
     for key in ('callsign', 'path'):
         assert not set(row[key]) & set('<>"\'\\'), row
@@ -63,6 +63,7 @@ assert html.unescape(hostile[0]['path']) == 'DIGI(RF1): <img src=x>,"a\\\tb*'
 assert html.unescape(hostile[1]['path']) == "INET:<u>'"
 assert len(longest) == len({r['idx'] for r in longest}) in (20, 30)
 assert plain[0]['callsign'] == 'N0CALL-1' and plain[0]['path'] == 'DIGI(RF1): ' + ','.join(['N0CALL-10*'] * 8)
+assert plain[0]['freqErr'] == '-12345Hz' and [r['freqErr'] for r in ais] == ['-', '-']
 PY
 done
 echo "Web escape tests passed"

@@ -166,6 +166,12 @@ int main(int argc, char **argv)
         path += ",N0CALL-10*";
     receive("N0CALL-1>APRS" + path + ":!1345.00N/10030.00E-test");
     heard(out);
+
+    // A receiver in AIS mode has no frequency error, but still whole rows.
+    config.rf.mode = RF_MODE_AIS;
+    receive("N0CALL-2>APRS:!1345.00N/10030.00E-test", "N0CALL-2");
+    heard(out);
+    config.rf.mode = 1;
     fclose(out);
 
     clear();
