@@ -543,6 +543,16 @@ static void testValues()
         assert(ask("WIFI_AP_CH=1", source) == "OK" && ask("WIFI_AP_CH=13", source) == "OK" && ask("RF_LNA=0", source) == "OK" && ask("RF_LNA=6", source) == "OK");
 #ifdef MQTT
         refuse("MQTT_TOPIC_FLAG=4", source);
+        strcpy(config.mqtt_topic, "aprs");
+        refuse("MQTT_TOPIC=", source);
+        assert(!strcmp(config.mqtt_topic, "aprs"));
+#endif
+#ifdef BLUETOOTH
+        strcpy(config.bt_name, "aprs");
+        refuse("BT_NAME=", source);
+        assert(!strcmp(config.bt_name, "aprs"));
+#endif
+#ifdef MQTT
         assert(ask("MQTT_TOPIC_FLAG=3", source) == "OK" && config.mqtt_topic_flag == 3);
 #endif
 #ifdef PPPOS

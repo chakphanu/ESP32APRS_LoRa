@@ -368,7 +368,9 @@ These two settings never did anything, but the commands answered `OK`. Now they 
 ### AT commands keep a quote inside a text
 
 AT cut every `"` out of a text, so a WiFi password with a `"` was stored wrong. Now only one pair around the
-whole value is left out. A password that itself begins and ends with `"` needs one more pair.
+whole value is left out. A password that itself begins and ends with `"` needs one more pair. A quote on one side only
+now belongs to the value: `AT+WIFI0PASS="abcdefgh` stores the `"` too. A name that must not be empty, such as
+`AT+BT_NAME=` or `AT+MQTT_TOPIC=`, answers `ERR` without a value.
 
 ### AT+WIFI? names the right mode
 

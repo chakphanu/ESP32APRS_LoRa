@@ -90,7 +90,8 @@ void serviceBluetooth()
         const String ret = handleATCommand(cmd.c_str(), AtSource::Bluetooth, replyLimit());
         if (ret != "")
             port().println(ret);
-        log_d("AT-Command response: %s", ret.c_str());
+        // Only the name: the value and the answer may hold a password.
+        log_d("%.*s answered with %u bytes", int(std::min(std::string_view(cmd.c_str()).find('='), size_t(cmd.length()))), cmd.c_str(), unsigned(ret.length()));
     }
 }
 
