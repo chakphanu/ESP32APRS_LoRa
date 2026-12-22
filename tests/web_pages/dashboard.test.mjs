@@ -96,5 +96,11 @@ assert.ok(!all("DIALOG").length);
 detail = null;
 await showStation(page, { ...base, row: 9, call: "A" }, String);
 assert.ok(all("DIALOG")[0].textContent.includes("gone"));
+// During a format nobody knows the room of the files.
+Object.assign(device, { files: null, files_size: null });
+page.replaceChildren();
+await (await import(process.env.WEB + "/dashboard.js")).default(page);
+await wait();
+assert.equal(all("DD")[2].textContent, "--");
 console.log("Dashboard page passed");
 process.exit(0);

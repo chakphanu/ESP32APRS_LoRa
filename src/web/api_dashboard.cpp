@@ -1,5 +1,6 @@
 #include "api_dashboard.h"
 #include "json_object.h"
+#include "storage_room.h"
 #include "app/statistics.h"
 #include "aprs/history.h"
 #include "board/battery_state.h"
@@ -9,7 +10,6 @@
 #include "network/wifi.h"
 #include "sensors/fan.h"
 #include <Arduino.h>
-#include <LITTLEFS.h>
 #include <WiFi.h>
 #include <algorithm>
 #include <cstring>
@@ -99,8 +99,7 @@ bool describeDevice(JsonObject &json)
     json.number("psram", ESP.getFreePsram());
     json.number("psram_size", ESP.getPsramSize());
 #endif
-    json.number("files", LITTLEFS.usedBytes());
-    json.number("files_size", LITTLEFS.totalBytes());
+    describeStorage(json, "files", "files_size");
 #ifdef SDCARD
     if (sdCardMounted && SD.cardType() != CARD_NONE)
         json.number("sd_size", SD.cardSize());

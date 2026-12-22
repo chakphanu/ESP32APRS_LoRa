@@ -3,6 +3,7 @@
 #include "app/power_activity.h"
 #include "app/restart.h"
 #include "config.h"
+#include "config_files.h"
 #include "config_persistence.h"
 #include "messaging/owner_acts.h"
 #include "firmware_online.h"
@@ -11,6 +12,7 @@
 #include "network/ppp.h"
 #include "request_guard.h"
 #include <ESPAsyncWebServer.h>
+#include <LITTLEFS.h>
 #include <Update.h>
 #include <WiFi.h>
 #include <cstdio>
@@ -39,6 +41,11 @@ fw::signed_at::OwnerActs::OwnerActs()
 fw::signed_at::OwnerActs::~OwnerActs() { ownerActs = false; }
 bool fw::settings::savesLocked() { return onTrial || plainTrial; }
 uint8_t wifiModeEffective() { return 3; }
+// A format holds the file system. Then nobody may ask it for its room.
+static bool formats = false;
+bool fw::web::storageFormats() { return formats; }
+unsigned Flash::totalBytes() { return assert(!formats), 4294967295U; }
+unsigned Flash::usedBytes() { return assert(!formats), 4294967295U; }
 void fw::power::noteStandbyActivity() {}
 bool checkBasicAuthentication(const char *hash, const char *, const char *) { return !std::strcmp(hash, "good"); }
 bool checkDigestAuthentication(const char *, const char *, const char *, const char *, const char *, bool,
@@ -111,7 +118,10 @@ static void testAbout()
     std::string all = talk("GET /api/v1/device/about");
     assert(has(all, "\"board\":\"LilyGo T-Beam-1W\",\"file\":\"TBEAM_S3_1W\",\"version\":\"0.9\",\"build\":\"e\",\"rf\":\"SX1262\""));
     assert(has(all, "\"chip_id\":\"12345678ABCD\"") && has(all, "\"standard\":\"bgnlr\"") && has(all, "\"tx_power\":19.5,\"ssid\":\"\""));
-    assert(has(all, "\"modem_rssi\":null"));
+    assert(has(all, "\"modem_rssi\":null") && has(all, "\"files_used\":4294967295,\"files\":4294967295"));
+    formats = true;
+    assert(has(talk("GET /api/v1/device/about"), "\"files_used\":null,\"files\":null"));
+    formats = false;
     // The longest texts, each byte escaped, and no terminator in the fields of the modem.
     std::memset(static_cast<void *>(&pppStatus), 1, sizeof(pppStatus));
     WiFi.name = std::string(32, '\1');

@@ -2,12 +2,12 @@
 #include "api_reply.h"
 #include "json_object.h"
 #include "login.h"
+#include "storage_room.h"
 #include "app/power_activity.h"
 #include "main.h"
 #include "network/ppp.h"
 #include "network/wifi.h"
 #include <Arduino.h>
-#include <LITTLEFS.h>
 #include <WiFi.h>
 #include <esp_wifi.h>
 #include <cstring>
@@ -76,8 +76,7 @@ void describeChip(JsonObject &json)
     json.number("flash", ESP.getFlashChipSize());
     json.number("psram_free", ESP.getFreePsram());
     json.number("psram", ESP.getPsramSize());
-    json.number("files_used", LITTLEFS.usedBytes());
-    json.number("files", LITTLEFS.totalBytes());
+    describeStorage(json, "files_used", "files");
 }
 
 void describeWifi(JsonObject &json)

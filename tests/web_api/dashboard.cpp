@@ -5,8 +5,10 @@
 #include "board/battery_state.h"
 #include "board/tsens.h"
 #include "config.h"
+#include "config_files.h"
 #include "network/wifi.h"
 #include "sensors/fan.h"
+#include <LITTLEFS.h>
 #include <WiFi.h>
 #include <cassert>
 #include <string>
@@ -27,6 +29,11 @@ fw::sensor::FanSnapshot fw::sensor::fanSnapshot() { return {38.5F, 40, true}; }
 #endif
 uint8_t wifiModeEffective() { return 3; }
 uint32_t packetHistoryVersion() { return 77; }
+// A format holds the file system. Then nobody may ask it for its room.
+static bool formats = false;
+bool fw::web::storageFormats() { return formats; }
+unsigned long FilesMock::usedBytes() const { return assert(!formats), 65536; }
+unsigned long FilesMock::totalBytes() const { return assert(!formats), 131072; }
 void fw::web::registerStationApi(AsyncWebServer &) {} // tests/web_stations has it
 
 static bool has(const std::string &text, const char *part) { return text.find(part) != std::string::npos; }
@@ -60,6 +67,9 @@ void testDashboard(std::string (*get)(const std::string &path))
 #else
     assert(has(text, "\"gain\":18}]}"));
 #endif
+    formats = true;
+    assert(has(get("/api/v1/dashboard"), "\"files\":null,\"files_size\":null,"));
+    formats = false;
     battery = {3.987F, true};
     warm = config.igate_en = true;
     config.rf.max_power = 40;

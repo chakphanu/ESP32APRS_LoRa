@@ -1,7 +1,7 @@
 #pragma once
 struct FilesMock
 {
-    unsigned long usedBytes() const { return 65536; }
-    unsigned long totalBytes() const { return 131072; }
+    unsigned long usedBytes() const;
+    unsigned long totalBytes() const;
 };
 inline FilesMock LITTLEFS;
