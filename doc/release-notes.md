@@ -174,6 +174,7 @@ without a sign.
 Every number in APRS weather, and wind direction and solar radiation in MQTT, is rounded to the
 nearest step. Some used to be cut: 12.7 ug/m3 of dust was sent as 12 and is 13 now, and 1013.29 hPa as
 b10132 and is b10133 now. The weather page shows the value with its decimals.
+Soil moisture and sound below zero are left out. They used to be sent as 0.
 
 ### TVOC of the CCS811 is in ug/m3
 

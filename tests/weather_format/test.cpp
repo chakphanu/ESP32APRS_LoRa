@@ -262,13 +262,14 @@ void edges()
         {WX_LUMINOSITY, 999.6F, "l000"}, {WX_LUMINOSITY, 1999.6F, ""}, {WX_WATER_TDS, 999.4F, "W999"}, {WX_WATER_TDS, 999.6F, "W1000"},
         {WX_CO2, 9999.4F, "x9999"}, {WX_CO2, 9999.6F, "X1000"}, {WX_CO2, 12346, "X1235"}, {WX_UV, 5.5F, "u06"},
         {WX_SNOW, 12.8F, "S013s001"}, {WX_TVOC, std::numeric_limits<float>::infinity(), ""},
-        {WX_CH2O, std::numeric_limits<float>::quiet_NaN(), ""},
+        {WX_CH2O, std::numeric_limits<float>::quiet_NaN(), ""}, {WX_SOUND, -3, ""}, {WX_SOUND, 0.4F, "n000"},
+        {WX_SOIL_MOISTURE, -0.3F, ""}, {WX_SOIL_MOISTURE, 0, "M000"}, {WX_SOIL_MOISTURE, 34.56F, "M346"},
     };
     for (const auto &c : whole)
     {
         data = {};
         data.visable = c.field;
-        data.solar = data.snow = data.water_tds = data.pm25 = data.pm100 = data.co2 = data.ch2o = data.tvoc = data.uv = c.value;
+        data.solar = data.snow = data.water_tds = data.pm25 = data.pm100 = data.co2 = data.ch2o = data.tvoc = data.uv = data.sound = data.soil_moisture = c.value;
         assert(formatAprs(data, 0, text, sizeof(text)));
         if (text != emptyAprs + std::string(c.text))
             std::fprintf(stderr, "%f: %s\n", c.value, text);

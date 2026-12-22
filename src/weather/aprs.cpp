@@ -154,8 +154,8 @@ size_t formatAprs(const WeatherData &data, float altitude, char *out, size_t cap
     appendWhole(writer, "S", 3, active & WX_SNOW, data.snow);
     appendOwnFahrenheit(writer, "m", active & WX_SOIL_TEMP, data.soil_temp);
     // Tenths, and 999 is also 100 percent.
-    const uint32_t moisture = unsignedField(std::round(std::min(data.soil_moisture, 100.0F) * 10));
-    appendOwn(writer, "M", 3, active & WX_SOIL_MOISTURE, moisture == 1000 ? 999 : moisture);
+    const float moisture = data.soil_moisture > 99.9F ? 99.9F : data.soil_moisture;
+    appendWhole(writer, "M", 3, active & WX_SOIL_MOISTURE, moisture * 10);
     appendOwnFahrenheit(writer, "w", active & WX_WATER_TEMP, data.water_temp);
     // Usually three digits. The reader looks whether a fourth follows.
     appendWhole(writer, "W", data.water_tds < 999.5F ? 3 : 4, active & WX_WATER_TDS, data.water_tds);
@@ -167,7 +167,7 @@ size_t formatAprs(const WeatherData &data, float altitude, char *out, size_t cap
     appendWhole(writer, "F", 4, active & WX_CH2O, data.ch2o);
     appendWhole(writer, "o", 4, active & WX_TVOC, data.tvoc);
     appendWhole(writer, "u", 2, active & WX_UV, data.uv);
-    appendOwn(writer, "n", 3, active & WX_SOUND, unsignedField(std::round(data.sound)));
+    appendWhole(writer, "n", 3, active & WX_SOUND, data.sound);
 
     if (active & WX_TEMP)
     {
