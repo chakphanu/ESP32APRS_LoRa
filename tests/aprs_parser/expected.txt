@@ -110,7 +110,7 @@ N0CALL-7>APRS:@092345z4903.50N
 N0CALL-7>APRS:=
  result=0 type=8000 flags=0
 truncated 1533: 2642b4cadde6af6d
-changed 11000: ba6e58a2ff59c626
+changed 11000: 399852075ae35448
 # Compressed positions (chapter 9)
 N0CALL-7>APRS:=/5L!!<*e7>  sTComment
  result=1 type=8001 flags=2 symbol="/>" lat=49.5 lng=-72.75 resolution=0.291 comment=@28+8"TComment"
@@ -145,7 +145,7 @@ N0CALL-7>APRS:!/5L \x7f<*e7>7P[
 N0CALL-7>APRS:!/5L!!<*e7\xff\x80\xfe\xffx
  result=1 type=8001 flags=2 symbol="/\xff" lat=49.5 lng=-72.75 resolution=0.291 comment=@28+1"x"
 truncated 298: 497dcdef229d2c89
-changed 3200: 07a34b2d9b100554
+changed 3200: 6afa2c75900a8e5a
 # Mic-E (chapter 10)
 N0CALL-7>S32U6T:`(_fn"Oj/
  result=1 type=8001 flags=a symbol="/j" lat=33.4273 lng=-12.129 course=251 speed=37.04
@@ -232,7 +232,7 @@ N0CALL-7>S32U6T:`(_fn"\x1bj/ bad
 N0CALL-7>S32U6T:`(_fn"O
  result=0 type=8000 flags=0
 truncated 736: b8c1075e89e737cd
-changed 8400: 081e5b5d46652bfd
+changed 8400: 98532f840243c05a
 # Objects and items (chapter 11)
 N0CALL-7>APRS:;LEADER   *092345z4903.50N/07201.75W>088/036
  result=1 type=8002 flags=a symbol="/>" lat=49.0583 lng=-72.0292 course=88 speed=66.672 name=@15+6"LEADER" data="N0CALL-7>APRS:;LEADER   *092345z4903.50N/07201.75W>\x0088/036\x00"
@@ -283,7 +283,7 @@ N0CALL-7>APRS:)ABC!#903.50N/07201.75WA
 N0CALL-7>APRS:)ABCDEFGHI!/5L!!<
  result=0 type=8000 flags=0
 truncated 839: 0cf5debe2c1a87a6
-changed 4800: 5a1a4d7c03dce264
+changed 4800: 5030c69480704a41
 # Messages (chapter 14)
 N0CALL-7>APRS::WU2Z     :Testing
  result=1 type=8008 flags=0 symbol="/]" comment=@15+17"WU2Z     :Testing" to=@15+4"WU2Z" body=@25+7"Testing"
@@ -330,7 +330,7 @@ N0CALL-7>APRS::WA1XYZ-11:?APRSD
 N0CALL-7>APRS::WU2Z     :|ss11| literal /A=001234
  result=1 type=8008 flags=0 symbol="/]" comment=@15+34"WU2Z     :|ss11| literal /A=001234" to=@15+4"WU2Z" body=@25+24"|ss11| literal /A=001234"
 truncated 460: e6a249ddf73b44e5
-changed 4400: 932dfedcf886d9c1
+changed 4400: 57920056863bd6b7
 # Telemetry (chapter 13)
 N0CALL-7>APRS:T#005,199,000,255,073,123,01101001
  result=1 type=8040 flags=800 symbol="/?" seq=5 a1=199 a3=255 a4=73 a5=123 bits=105 bits_set=1
@@ -389,7 +389,7 @@ N0CALL-7>APRS:!4903.50N/07201.75W>|ss1|
 N0CALL-7>APRS:!4903.50N/07201.75W>|ss1122334455"!!| nine pairs
  result=1 type=8001 flags=2 symbol="/>" lat=49.0583 lng=-72.0292 comment=@34+28"|ss1122334455"!!| nine pairs"
 truncated 1019: 7ac5e4afcf937dc5
-changed 5600: a8e66179c2e3833e
+changed 5600: 7ff49bb4fd842ca9
 # Weather (chapter 12) and local fields
 N0CALL-7>APRS:_10090556c220s004g005t077r000p000P000h50b09900wRSW
  result=1 type=8020 flags=0 symbol="/_" comment=@15+12"10090556wRSW" wx=1ff wind_dir=220 wind_speed=6.43738 gust=8.04672 temp=25 humidity=50 pressure=990 data="N0CALL-7>APRS:_10090556wRSW\x00004g005t077r000p000P000h50b09900wRSW\x00"
@@ -456,7 +456,7 @@ N0CALL-7>APRS:$ULTW0000000001FF000427C70002CCD30001026E003A050F00040000
 N0CALL-7>APRS:_
  result=1 type=8000 flags=0 symbol="/_"
 truncated 1341: 77d294d87e3f6136
-changed 6400: 9209259619a360b2
+changed 6400: 88462f3b45aa842e
 # Wave reports
 N0CALL-7>APRS:!4903.50N\\07201.75WNT2500W120Z09C10B370 buoy
  result=1 type=a001 flags=2 symbol="\\N" lat=49.0583 lng=-72.0292 comment=@34+5" buoy" wave=1f wave_temp=25 hs=120 tz=9 tc=10 bat=3.7 data="N0CALL-7>APRS:!4903.50N\\07201.75WN buoy\x00120Z09C10B370 buoy\x00"
@@ -471,62 +471,76 @@ N0CALL-7>APRS:!\\5L!!<*e7N7P[T2500W120 text Z09
 N0CALL-7>APRS:!4903.50N\\07201.75WNab
  result=1 type=8001 flags=2 symbol="\\N" lat=49.0583 lng=-72.0292 comment=@34+2"ab"
 truncated 194: e8cdfb17094dacb5
-changed 1200: 62aef7daaeb04af9
+changed 1200: 585860d61c6b960f
 # NMEA (chapter 5 and 20)
 N0CALL-7>GPSMV:$GPRMC,063909,A,3349.4302,N,11700.3721,W,43.022,89.3,291099,13.6,E*52
- result=1 type=8001 flags=2 symbol="/>" lat=33.8238 lng=-117.006 comment=@26+58"09,A,3349.4302,N,11700.3721,W,43.022,89.3,291099,13.6,E*52"
+ result=1 type=8001 flags=a symbol="/>" lat=33.8238 lng=-117.006 course=89 speed=79.6767
 N0CALL-7>GPSLK-2:$GPGGA,102705,5157.9762,N,00029.3256,W,1,04,2.0,75.7,M,47.6,M,,*62
- result=1 type=8001 flags=2 symbol="/k" lat=51.9663 lng=-0.48876 comment=@28+55"05,5157.9762,N,00029.3256,W,1,04,2.0,75.7,M,47.6,M,,*62"
+ result=1 type=8001 flags=2 symbol="/k" lat=51.9663 lng=-0.48876
 N0CALL-7>GPSC40:$GPGLL,2554.459,N,08020.187,W,154027.281,A
- result=1 type=8001 flags=2 symbol="/H" lat=25.9076 lng=-80.3364 comment=@27+31".459,N,08020.187,W,154027.281,A"
+ result=1 type=8001 flags=2 symbol="/H" lat=25.9076 lng=-80.3364
 N0CALL-7>GPSE20:$GPGLL,2554.459,S,08020.187,E,154027.281,A
- result=1 type=8001 flags=2 symbol="\\4" lat=-25.9076 lng=80.3364 comment=@27+31".459,S,08020.187,E,154027.281,A"
+ result=1 type=8001 flags=2 symbol="\\4" lat=-25.9076 lng=80.3364
 N0CALL-7>SPCNXA:$GPGLL,2554.459,N,08020.187,W,154027.281,A
- result=1 type=8001 flags=2 symbol="\\@" lat=25.9076 lng=-80.3364 comment=@27+31".459,N,08020.187,W,154027.281,A"
+ result=1 type=8001 flags=2 symbol="\\@" lat=25.9076 lng=-80.3364
 N0CALL-7>SYMPA:$GPGLL,2554.459,N,08020.187,W,154027.281,A
- result=1 type=8001 flags=2 symbol="/A" lat=25.9076 lng=-80.3364 comment=@26+31".459,N,08020.187,W,154027.281,A"
+ result=1 type=8001 flags=2 symbol="/A" lat=25.9076 lng=-80.3364
 N0CALL-7>GPSBP:$GPGLL,2554.459,N,08020.187,W,154027.281,A
- result=1 type=8001 flags=2 symbol="//" lat=25.9076 lng=-80.3364 comment=@26+31".459,N,08020.187,W,154027.281,A"
+ result=1 type=8001 flags=2 symbol="//" lat=25.9076 lng=-80.3364
 N0CALL-7>GPSHS:$GPGLL,2554.459,N,08020.187,W,154027.281,A
- result=1 type=8001 flags=2 symbol="/[" lat=25.9076 lng=-80.3364 comment=@26+31".459,N,08020.187,W,154027.281,A"
+ result=1 type=8001 flags=2 symbol="/[" lat=25.9076 lng=-80.3364
 N0CALL-7>GPSJ1:$GPGLL,2554.459,N,08020.187,W,154027.281,A
- result=1 type=8001 flags=2 symbol="/{" lat=25.9076 lng=-80.3364 comment=@26+31".459,N,08020.187,W,154027.281,A"
+ result=1 type=8001 flags=2 symbol="/{" lat=25.9076 lng=-80.3364
 N0CALL-7>GPSOB:$GPGLL,2554.459,N,08020.187,W,154027.281,A
- result=1 type=8001 flags=2 symbol="\\!" lat=25.9076 lng=-80.3364 comment=@26+31".459,N,08020.187,W,154027.281,A"
+ result=1 type=8001 flags=2 symbol="\\!" lat=25.9076 lng=-80.3364
 N0CALL-7>GPSA0:$GPGLL,2554.459,N,08020.187,W,154027.281,A
- result=1 type=8001 flags=2 symbol="\\0" lat=25.9076 lng=-80.3364 comment=@26+31".459,N,08020.187,W,154027.281,A"
+ result=1 type=8001 flags=2 symbol="\\0" lat=25.9076 lng=-80.3364
 N0CALL-7>GPSDS:$GPGLL,2554.459,N,08020.187,W,154027.281,A
- result=1 type=8001 flags=2 symbol="\\[" lat=25.9076 lng=-80.3364 comment=@26+31".459,N,08020.187,W,154027.281,A"
+ result=1 type=8001 flags=2 symbol="\\[" lat=25.9076 lng=-80.3364
 N0CALL-7>GPSSA:$GPGLL,2554.459,N,08020.187,W,154027.281,A
- result=1 type=8001 flags=2 symbol="\\a" lat=25.9076 lng=-80.3364 comment=@26+31".459,N,08020.187,W,154027.281,A"
+ result=1 type=8001 flags=2 symbol="\\a" lat=25.9076 lng=-80.3364
 N0CALL-7>GPSQ1:$GPGLL,2554.459,N,08020.187,W,154027.281,A
- result=1 type=8001 flags=2 symbol="\\{" lat=25.9076 lng=-80.3364 comment=@26+31".459,N,08020.187,W,154027.281,A"
+ result=1 type=8001 flags=2 symbol="\\{" lat=25.9076 lng=-80.3364
 N0CALL-7>GPSMV:$PNTS,1,0,11,01,2002,231932,3539.687,N,13944.480,E,0,000,5,Roppongi UID RELAY,000,1*35
  result=1 type=8001 flags=2 symbol="/>" lat=35.6614 lng=139.741 comment=@26+75"1,01,2002,231932,3539.687,N,13944.480,E,0,000,5,Roppongi UID RELAY,000,1*35"
 N0CALL-7>GPSMV:$GPWPL,4610.586,N,00607.754,E,4*70
- result=0 type=8000 flags=0 symbol="\\s" comment=@26+23".586,N,00607.754,E,4*70"
+ result=0 type=8000 flags=0 symbol="\\s"
 N0CALL-7>GPSMV:$GPGSA,A,3,04,05,,09,12,,,24,,,,,2.5,1.3,2.1*39
- result=1 type=8000 flags=0 symbol="\\s" comment=@26+36"04,05,,09,12,,,24,,,,,2.5,1.3,2.1*39"
+ result=1 type=8000 flags=0 symbol="\\s"
 N0CALL-7>GPSMV:$GPRMC,063909,X,3349.4302,N,11700.3721,W
- result=0 type=8000 flags=0 symbol="\\s" comment=@26+29"09,X,3349.4302,N,11700.3721,W"
+ result=1 type=8001 flags=0 symbol="/>"
 N0CALL-7>GPSMV:$GPRMC,063909,V,3349.4302,N,11700.3721,W
- result=1 type=8001 flags=2 symbol="/>" lat=33.8238 lng=-117.006 comment=@26+29"09,V,3349.4302,N,11700.3721,W"
+ result=1 type=8001 flags=2 symbol="/>" lat=33.8238 lng=-117.006
 N0CALL-7>GPSMV:$GPGLL,2554.459,Q,08020.187,W,154027.281,A
- result=0 type=8000 flags=0 symbol="\\s" comment=@26+31".459,Q,08020.187,W,154027.281,A"
+ result=1 type=8001 flags=0 symbol="/>"
 N0CALL-7>GPSMV:$GPGLL,9954.459,N,08020.187,W,154027.281,A
- result=1 type=8001 flags=0 symbol="/>" comment=@26+31".459,N,08020.187,W,154027.281,A"
+ result=1 type=8001 flags=0 symbol="/>"
 N0CALL-7>GPSMV:$GPGLL,25nan,N,08020.187,W,154027.281,A
- result=1 type=8001 flags=0 symbol="/>" comment=@26+28"n,N,08020.187,W,154027.281,A"
+ result=1 type=8001 flags=0 symbol="/>"
 N0CALL-7>GPSMV:$GPGLL,2560.000,N,08020.187,W,154027.281,A
- result=1 type=8001 flags=0 symbol="/>" comment=@26+31".000,N,08020.187,W,154027.281,A"
+ result=1 type=8001 flags=0 symbol="/>"
+N0CALL-7>GPSMV:$GPGLL,2554.459,N,08020.187,W,154027.281,V
+ result=1 type=8001 flags=2 symbol="/>" lat=25.9076 lng=-80.3364
+N0CALL-7>GPSMV:$GPGLL,2554.459,N,08020.187,W
+ result=1 type=8001 flags=2 symbol="/>" lat=25.9076 lng=-80.3364
+N0CALL-7>GPSMV:$GPGGA,102705,5157.9762,N,00029.3256,W,0,00,,,M,,M,,*62
+ result=1 type=8001 flags=2 symbol="/>" lat=51.9663 lng=-0.48876
+N0CALL-7>GPSMV:$GPGGA,,,,,,0,00,,,,,,,*66
+ result=1 type=8001 flags=0 symbol="/>"
+N0CALL-7>GPSMV:$GPRMC,063909,A,3349.4302,N,11700.3721,W,0.0,0.0,291099,13.6,E*52/A=001234 my car
+ result=1 type=8001 flags=1a symbol="/>" lat=33.8238 lng=-117.006 altitude=376.123 comment=@80+7" my car" data="N0CALL-7>GPSMV:$GPRMC,063909,A,3349.4302,N,11700.3721,W,0.0,0.0,291099,13.6,E*52 my car\x004 my car\x00"
+N0CALL-7>GPSMV:$GPRMC,063909,A,3349.4302,N,11700.3721,W,,,291099,13.6,E*52
+ result=1 type=8001 flags=2 symbol="/>" lat=33.8238 lng=-117.006
+N0CALL-7>GPSMV:$GPRMC,063909,A,3349.4302,N,11700.3721,W,nan,0x10,291099,13.6,E*52
+ result=1 type=8001 flags=2 symbol="/>" lat=33.8238 lng=-117.006
 N0CALL-7>GPSMV:$GPXXX,2554.459,N,08020.187,W
- result=0 type=8000 flags=0 symbol="\\s" comment=@26+18".459,N,08020.187,W"
+ result=0 type=8000 flags=0 symbol="\\s"
 N0CALL-7>APRS:$GPGLL,2554.459,N,08020.187,W,154027.281,A
- result=1 type=8001 flags=2 symbol="\\s" lat=25.9076 lng=-80.3364 comment=@25+31".459,N,08020.187,W,154027.281,A"
+ result=1 type=8001 flags=2 symbol="\\s" lat=25.9076 lng=-80.3364
 N0CALL-7>GPSZZ:$GPGGA,102705,5157.9762,N,00029.3256,W,1,04,2.0,75.7,M,47.6,M,,*62
- result=1 type=8001 flags=2 symbol="\\s" lat=51.9663 lng=-0.48876 comment=@26+55"05,5157.9762,N,00029.3256,W,1,04,2.0,75.7,M,47.6,M,,*62"
-truncated 1188: 39f928b5cf79606f
-changed 5200: c716eacf73cb0182
+ result=1 type=8001 flags=2 symbol="\\s" lat=51.9663 lng=-0.48876
+truncated 1546: b43212b7337a31cb
+changed 6600: 58ab6a776866a7d4
 # Status, queries and other types
 N0CALL-7>APRS:>Net Control Center
  result=1 type=8100 flags=0 symbol="/B" comment=@15+18"Net Control Center"
@@ -557,7 +571,7 @@ CW1234>APRS:@092345z4903.50N/07201.75W_220/004g005t077
 CWABC>APRS:>not cwop
  result=1 type=8100 flags=0 symbol="/B" comment=@12+8"not cwop"
 truncated 247: 1fa0c2d570be5f22
-changed 2800: 0dbc84699cde0d2a
+changed 2800: 879781a8de746237
 # Third party (chapter 17)
 N0CALL-7>APRS:}W1AW-1>APRS,TCPIP,N0CALL-7*:!4903.50N/07201.75W-Test
  result=1 type=1 flags=2 symbol="/-" lat=49.0583 lng=-72.0292 comment=@63+4"Test" header=21,26,26,43 to=@22+4"APRS"
@@ -578,4 +592,4 @@ N0CALL-7>APRS:}W1AW-1 no header
 N0CALL-7>APRS:}
  result=0 type=8000 flags=0
 truncated 297: 668435885bbfa2e7
-changed 1800: 2e943fdc0fd04e1e
+changed 1800: c79c43e6940d0eb4

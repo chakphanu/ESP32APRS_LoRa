@@ -229,257 +229,128 @@ static int get_symbol_from_dstcall(pbuf_t *pb, char *sym_table, char *sym_code)
 	return 0;
 }
 
-// Step over one part of a sentence and stay at the end of a short one.
-static const char *skipField(const char *p, const char *end)
+// One field of a sentence, without the commas around it.
+struct Field
 {
-	while (p < end && *p != ',')
-		++p;
-	return p;
+	const char *text;
+	const char *end;
+	bool is(char c) const { return end - text == 1 && *text == c; }
+};
+
+// The field with this index; the name of the sentence is field 0. Empty if the
+// sentence is shorter. The checksum does not belong to the last field.
+static Field sentenceField(const char *text, const char *end, int index)
+{
+	for (; index > 0 && text < end && *text != '*'; ++text)
+		if (*text == ',')
+			--index;
+	const char *stop = text;
+	while (stop < end && *stop != ',' && *stop != '*')
+		++stop;
+	return {text, stop};
 }
 
-static const char *skipComma(const char *p, const char *end)
+// Digits with at most one point, or not a number. The names, exponents and
+// other bases that the C library takes do not belong here.
+static double decimalNumber(const char *text, const char *end)
 {
-	return p < end && *p == ',' ? p + 1 : p;
+	double value = 0, scale = 0;
+	bool digits = false;
+	for (; text < end; ++text)
+	{
+		if (*text == '.' && !scale)
+		{
+			scale = 1;
+			continue;
+		}
+		if (!decimalDigit(*text))
+			return NAN;
+		digits = true;
+		value = value * 10 + (*text - '0');
+		scale *= 10;
+	}
+	return !digits ? NAN : scale ? value / scale : value;
 }
 
-static const char *skipLetter(const char *p, const char *end)
+// "ddmm.mm" or "dddmm.mm" and the hemisphere, or not a number.
+static float coordinate(Field value, Field hemisphere, int degreeDigits, char positive, char negative)
 {
-	return p < end && *p != ',' ? p + 1 : p;
+	// Both parts have a fixed number of digits before the point.
+	if (value.end - value.text < degreeDigits + 2 || decimalField(value.text, degreeDigits + 2) < 0)
+		return NAN;
+	const int degrees = decimalField(value.text, degreeDigits);
+	const double minutes = decimalNumber(value.text + degreeDigits, value.end);
+	if (!(minutes < 60))
+		return NAN;
+	const char side = hemisphere.end - hemisphere.text == 1 ? toupper(*hemisphere.text) : 0;
+	const float result = degrees + minutes / 60.0;
+	return side == positive ? result : side == negative ? -result : NAN;
 }
 
 /*
- *	Parse NMEA position packets.
+ *	Parse NMEA position packets (APRS101 pages 25 and 34).
+ *
+ *	A sentence that has no usable position keeps the station and its symbol.
  */
 
 int parse_aprs_nmea(pbuf_t *pb, const char *body, const char *body_end)
 {
-	float lat, lng;
-	const char *latp, *lngp;
-	int i, la, lo;
-	char lac, loc;
 	// Used when the destination does not name a symbol.
 	char sym_table = pb->symbol[0], sym_code = pb->symbol[1];
+	const auto starts = [body](const char *name) { return !memcmp(body, name, strlen(name)); };
+	const auto field = [body, body_end](int index) { return sentenceField(body, body_end, index); };
 
-	if (memcmp(body, "ULT", 3) == 0)
+	if (starts("ULT"))
 	{
 		/* Ah..  "$ULT..." - that is, Ultimeter 2000 weather instrument */
 		pb->packettype |= T_WX;
 		return 1;
 	}
 
-	lat = lng = 0.0;
-	latp = lngp = NULL;
-
-	/* NMEA sentences to understand:
-	   $GPGGA  Global Positioning System Fix Data
-	   $GPGLL  Geographic Position, Latitude/Longitude Data
-	   $GPRMC  Remommended Minimum Specific GPS/Transit Data
-	   $GPWPT  Way Point Location ?? (bug in APRS specs ?)
-	   $GPWPL  Waypoint Load (not in APRS specs, but in NMEA specs)
-	   $PNTS   Seen on APRS-IS, private sentense based on NMEA..
-	   $xxTLL  Not seen on radio network, usually $RATLL - Target positions
-			   reported by RAdar.
-	 */
-
-	if (memcmp(body, "GPGGA,", 6) == 0)
+	int latitude;
+	bool valid;
+	if (starts("GPGGA,")) // hhmmss.dd,xxmm.dddd,N,yyymm.dddd,E,quality,...
 	{
-		/* GPGGA,175059,3347.4969,N,11805.7319,W,2,12,1.0,6.8,M,-32.1,M,,*7D
-		//   v=1, looks fine
-		// GPGGA,000000,5132.038,N,11310.221,W,1,09,0.8,940.0,M,-17.7,,
-		//   v=1, timestamp odd, coords look fine
-		// GPGGA,,,,,,0,00,,,,,,,*66
-		//   v=0, invalid
-		// GPGGA,121230,4518.7931,N,07322.3202,W,2,08,1.0,40.0,M,-32.4,M,,*46
-		//   v=2, looks valid ?
-		// GPGGA,193115.00,3302.50182,N,11651.22581,W,1,08,01.6,00465.90,M,-32.891,M,,*5F
-		// $GPGGA,hhmmss.dd,xxmm.dddd,<N|S>,yyymm.dddd,<E|W>,v,
-		//        ss,d.d,h.h,M,g.g,M,a.a,xxxx*hh<CR><LF>
-		*/
-
-		latp = body + 6; // over the keyword
-		latp = skipField(latp, body_end); // scan over the timestamp
-		latp = skipComma(latp, body_end); // .. and into latitude.
-		lngp = latp;
-		lngp = skipField(lngp, body_end);
-		lngp = skipComma(lngp, body_end);
-		lngp = skipLetter(lngp, body_end);
-		lngp = skipComma(lngp, body_end);
-
-		/* latp, and lngp  point to start of latitude and longitude substrings
-		// respectively.
-		*/
+		latitude = 2;
+		valid = true;
 	}
-	else if (memcmp(body, "GPGLL,", 6) == 0)
+	else if (starts("GPGLL,")) // xxmm.dddd,N,yyymm.dddd,E,hhmmss.dd,status
 	{
-		/* $GPGLL,xxmm.dddd,<N|S>,yyymm.dddd,<E|W>,hhmmss.dd,S,M*hh<CR><LF>  */
-		latp = body + 6; // over the keyword
-		lngp = latp;
-		lngp = skipField(lngp, body_end); // over latitude
-		lngp = skipComma(lngp, body_end); // and lat designator
-		lngp = skipLetter(lngp, body_end); // and lat designator
-		lngp = skipComma(lngp, body_end);
-		/* latp, and lngp  point to start of latitude and longitude substrings
-		// respectively
-		*/
+		latitude = 1;
+		valid = true;
 	}
-	else if (memcmp(body, "GPRMC,", 6) == 0)
+	else if (starts("GPRMC,")) // hhmmss.dd,status,xxmm.dddd,N,yyymm.dddd,E,knots,course,...
 	{
-		/* $GPRMC,hhmmss.dd,S,xxmm.dddd,<N|S>,yyymm.dddd,<E|W>,s.s,h.h,ddmmyy,d.d, <E|W>,M*hh<CR><LF>
-		// ,S, = Status:  'A' = Valid, 'V' = Invalid
-		//
-		// GPRMC,175050,A,4117.8935,N,10535.0871,W,0.0,324.3,100208,10.0,E,A*3B
-		// GPRMC,000000,V,0000.0000,0,00000.0000,0,000,000,000000,,*01/It wasn't me :)
-		//    invalid..
-		// GPRMC,000043,V,4411.7761,N,07927.0448,W,0.000,0.0,290697,10.7,W*57
-		// GPRMC,003803,A,3347.1727,N,11812.7184,W,000.0,000.0,140208,013.7,E*67
-		// GPRMC,050058,A,4609.1143,N,12258.8184,W,0.000,0.0,100208,18.0,E*5B
-		*/
-
-		latp = body + 6; // over the keyword
-		latp = skipField(latp, body_end); // scan over the timestamp
-		latp = skipComma(latp, body_end); // .. and into VALIDITY
-		if (*latp != 'A' && *latp != 'V')
-			return 0; // INVALID !
-		latp = skipLetter(latp, body_end);
-		latp = skipComma(latp, body_end);
-
-		/* now it points to latitude substring */
-		lngp = latp;
-		lngp = skipField(lngp, body_end);
-
-		lngp = skipComma(lngp, body_end);
-		lngp = skipLetter(lngp, body_end);
-		lngp = skipComma(lngp, body_end);
-
-		/* latp, and lngp  point to start of latitude and longitude substrings
-		// respectively.
-		*/
-	}
-	else if (memcmp(body, "GPWPL,", 6) == 0)
-	{
-		/* $GPWPL,4610.586,N,00607.754,E,4*70
-		// $GPWPL,4610.452,N,00607.759,E,5*74
-		*/
-		latp = body + 6;
-	}
-	else if (memcmp(body, "PNTS,1,", 7) == 0)
-	{ /* PNTS version 1 */
-		/* $PNTS,1,0,11,01,2002,231932,3539.687,N,13944.480,E,0,000,5,Roppongi UID RELAY,000,1*35
-		// $PNTS,1,0,14,01,2007,131449,3535.182,N,13941.200,E,0,0.0,6,Oota-Ku KissUIDigi,000,1*1D
-		// $PNTS,1,0,17,02,2008,120824,3117.165,N,13036.481,E,49,059,1,Kagoshima,000,1*71
-		// $PNTS,1,0,17,02,2008,120948,3504.283,N,13657.933,E,00,000.0,6,,000,1*36
-		//
-		// From Alinco EJ-41U Terminal Node Controller manual:
-		//
-		// 5-4-7 $PNTS
-		// This is a private-sentence based on NMEA-0183.  The data contains date,
-		// time, latitude, longitude, moving speed, direction, altitude plus a short
-		// message, group codes, and icon numbers. The EJ-41U does not analyze this
-		// format but can re-structure it.
-		// The data contains the following information:
-		//  l $PNTS Starts the $PNTS sentence
-		//  l version
-		//  l the registered information. [0]=normal geographical location data.
-		//    This is the only data EJ-41U can re-structure. [s]=Initial position
-		//    for the course setting [E]=ending position for the course setting
-		//    [1]=the course data between initial and ending [P]=the check point
-		//    registration [A]=check data when the automatic position transmission
-		//    is set OFF [R]=check data when the course data or check point data is
-		//    received.
-		//  l dd,mm,yyyy,hhmmss: Date and time indication.
-		//  l Latitude in DMD followed by N or S
-		//  l Longitude in DMD followed by E or W
-		//  l Direction: Shown with the number 360 degrees divided by 64.
-		//    00 stands for true north, 16 for east. Speed in Km/h
-		//  l One of 15 characters [0] to [9], [A] to [E].
-		//    NTSMRK command determines this character when EJ-41U is used.
-		//  l A short message up to 20 bites. Use NTSMSG command to determine this message.
-		//  l A group code: 3 letters with a combination of [0] to [9], [A] to [Z].
-		//    Use NTSGRP command to determine.
-		//  l Status: [1] for usable information, [0] for non-usable information.
-		//  l *hh<CR><LF> the check-sum and end of PNTS sentence.
-		*/
-
-		if (body + 55 > body_end)
+		latitude = 3;
+		valid = field(2).is('A') || field(2).is('V');
+		const Field speed = field(7), course = field(8);
+		const double knots = decimalNumber(speed.text, speed.end);
+		const double degrees = decimalNumber(course.text, course.end);
+		if (valid && knots < 1000)
 		{
-			return refuse(pb, "PNTS sentence too short");
+			pb->flags |= F_CSRSPD;
+			pb->speed = knots * KNOT_TO_KMH;
+			// The report has 360 for north and zero for unknown. A station
+			// that stands still sends 0 for both.
+			if (degrees <= 360 && (degrees >= 1 || knots > 0))
+				pb->course = degrees < 1 ? 360 : (unsigned short)degrees;
 		}
-		latp = body + 7; /* Over the keyword */
-		/* Accept any registered information code */
-		if (*latp++ == ',')
-			return 0;
-		if (*latp++ != ',')
-			return 0;
-		/* Scan over date+time info */
-		latp = skipField(latp, body_end);
-		latp = skipComma(latp, body_end);
-		latp = skipField(latp, body_end);
-		latp = skipComma(latp, body_end);
-		latp = skipField(latp, body_end);
-		latp = skipComma(latp, body_end);
-		latp = skipField(latp, body_end);
-		latp = skipComma(latp, body_end);
-		/* now it points to latitude substring */
-		lngp = latp;
-		lngp = skipField(lngp, body_end);
-
-		lngp = skipComma(lngp, body_end);
-		lngp = skipLetter(lngp, body_end);
-		lngp = skipComma(lngp, body_end);
-
-			/* latp, and lngp  point to start of latitude and longitude substrings
-			// respectively.
-			*/
-#if 1
 	}
-	else if (memcmp(body, "GPGSA,", 6) == 0 ||
-			 memcmp(body, "GPVTG,", 6) == 0 ||
-			 memcmp(body, "GPGSV,", 6) == 0)
+	else if (starts("PNTS,1,")) // Alinco EJ-41U: type,dd,mm,yyyy,hhmmss,xxmm.ddd,N,yyymm.ddd,E,...
 	{
-		/* Recognized but ignored */
-		return 1;
-#endif
+		latitude = 7;
+		valid = field(2).end - field(2).text == 1;
 	}
-
-	if (!latp || !lngp)
+	else
 	{
-		return 0; /* Well..  Not NMEA frame */
+		// Recognized but ignored.
+		return starts("GPGSA,") || starts("GPVTG,") || starts("GPGSV,");
 	}
 
-	// hlog(LOG_DEBUG, "NMEA parsing: %.*s", (int)(body_end - body), body);
-	// hlog(LOG_DEBUG, "     lat=%.10s   lng=%.10s", latp, lngp);
-
-	i = sscanf(latp, "%2d%f,%c,", &la, &lat, &lac);
-	if (i != 3)
-		return 0; // parse failure
-
-	i = sscanf(lngp, "%3d%f,%c,", &lo, &lng, &loc);
-	if (i != 3)
-		return 0; // parse failure
-
-	if (lac != 'N' && lac != 'S' && lac != 'n' && lac != 's')
-		return 0; // bad indicator value
-	if (loc != 'E' && loc != 'W' && loc != 'e' && loc != 'w')
-		return 0; // bad indicator value
-
-	// hlog(LOG_DEBUG, "   lat: %c %2d %7.4f   lng: %c %2d %7.4f",
-	//                 lac, la, lat, loc, lo, lng);
-
-	if (!(lat < 60 && lng < 60))
-		lat = NAN; // Also for minutes that are not a number.
-	lat = (float)la + lat / 60.0;
-	lng = (float)lo + lng / 60.0;
-
-	if (lac == 'S' || lac == 's')
-		lat = -lat;
-	if (loc == 'W' || loc == 'w')
-		lng = -lng;
-
+	const float lat = valid ? coordinate(field(latitude), field(latitude + 1), 2, 'N', 'S') : NAN;
+	const float lng = coordinate(field(latitude + 2), field(latitude + 3), 3, 'E', 'W');
 	pb->packettype |= T_POSITION;
-
-	// Parse symbol from destination callsign
 	get_symbol_from_dstcall(pb, &sym_table, &sym_code);
-
 	return pbuf_fill_pos(pb, lat, lng, sym_table, sym_code);
 }
 

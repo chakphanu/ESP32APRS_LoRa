@@ -398,6 +398,14 @@ int parsePacket(pbuf_t *pb)
 		{
 			// Is it OK to declare it as position packet ?
 			rc = parse_aprs_nmea(pb, body, body_end);
+			if (!memcmp(body, "GP", 2))
+			{
+				// What follows the checksum of the sentence.
+				const char *checksum = (const char *)memchr(body, '*', body_end - body);
+				if (checksum && body_end - checksum > 3)
+					parse_aprs_comment(pb, checksum + 3, body_end - checksum - 3, CommentMode::NoExtension);
+				return rc;
+			}
 			parse_aprs_comment(pb, body + 10, (unsigned int)(body_end - body - 10),
 							   (pb->packettype & T_POSITION) ? CommentMode::NoExtension : CommentMode::Text);
 			return rc;
