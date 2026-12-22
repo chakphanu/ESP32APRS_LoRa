@@ -12,10 +12,21 @@ function explain(error) {
   return known ? (line ? text.line + " " + line + ": " : "") + known : error.message;
 }
 
-// Runs one change at a time and says how it ended.
+// The key file of signed_at.py, or the seed out of it. The connection is not encrypted.
+const isPrivate = (words) => /"seed"|(^|[^0-9a-f])[0-9a-f]{48}([^0-9a-f]|$)/i.test(words);
+const privateKey = "This is a private key. It was not sent. Keep it off every web page. If you have ever sent it, make a new key and store the new public key in every device.";
+
+// Runs one change at a time and says how it ended. The fields are those of the body.
 function changer() {
   const result = h("span", { role: "status" });
-  const change = async (path, body, done) => {
+  const change = async (path, body, done, ...fields) => {
+    const wrong = fields.filter((input) => isPrivate(input.value));
+    if (wrong.length || (path === "key" && !/^SAT1:\S+$/.test(body.key))) {
+      for (const input of wrong) input.value = "";
+      result.className = "error";
+      result.textContent = wrong.length ? privateKey : commandProblems.bad_key;
+      return false;
+    }
     result.className = "";
     result.textContent = text.saving;
     try {
@@ -42,7 +53,7 @@ function deviceCard() {
   } });
   const key = h("input", { id: "commands-key", autocomplete: "off", spellcheck: false, placeholder: "SAT1:..." });
   const store = button(text.storeKey, async () => {
-    if (await change("key", { key: key.value.trim() }, text.keyStored)) key.value = "";
+    if (await change("key", { key: key.value.trim() }, text.keyStored, key)) key.value = "";
   });
   values.append(factory, trial, h("p", { className: "dim" }, text.commandsHelp),
     field(text.runCommands, on, text.runCommandsHelp), field(text.newKey, key, text.newKeyHelp), h("div", { className: "actions" }, result, store));
@@ -68,7 +79,7 @@ function senderCard() {
   const batch = h("textarea", { id: "commands-batch", rows: 8, spellcheck: false });
   const to = h("input", { id: "commands-to", maxLength: 9, autocomplete: "off", placeholder: "N0CALL-10" });
   const pace = h("select", { id: "commands-pace" }, ...text.paces.map((words, i) => h("option", { value: [10000, 5000, 2000][i] }, words)));
-  const start = button(text.send, () => change("send", { batch: batch.value, to: to.value.trim(), pace: Number(pace.value) }, ""), { className: "primary" });
+  const start = button(text.send, () => change("send", { batch: batch.value, to: to.value.trim(), pace: Number(pace.value) }, "", batch, to), { className: "primary" });
   const cancel = button(text.stop, () => change("cancel", {}, ""), { disabled: true });
   const state = h("span"), done = h("i"), answer = h("code"), details = h("p", { className: "dim" });
   const progress = h("div", { className: "below", role: "status", hidden: true }, h("div", { className: "state" }, state), h("div", { className: "meter" }, done), details,
@@ -77,7 +88,7 @@ function senderCard() {
   // Only a person can tell whether the device still works, so this never goes out by itself.
   const line = h("input", { id: "commands-confirm", autocomplete: "off", spellcheck: false, placeholder: "#00A!..." });
   const send = button(text.confirmTrial, async () => {
-    if (await confirmChange("confirm", { line: line.value.trim() }, "")) line.value = "";
+    if (await confirmChange("confirm", { line: line.value.trim() }, "", line)) line.value = "";
     heard.checked = false;
     send.disabled = true;
   }, { disabled: true });

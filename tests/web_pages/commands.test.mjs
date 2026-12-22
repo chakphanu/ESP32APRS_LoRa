@@ -36,6 +36,20 @@ button("Store the key").click();
 await wait();
 assert.deepEqual(posts.pop(), ["key", { key: "SAT1:abc" }]);
 assert.equal(byId("commands-key").value, "");
+// A private key stays in the browser, wherever it is pasted. The input makes one line of it.
+const secret = '{ "height": 10, "id": "0a1b", "seed": "' + "5e".repeat(24) + '", "next": 0 }';
+for (const [id, label] of [["commands-key", "Store the key"], ["commands-batch", "Send"]]) {
+  for (const pasted of [secret, "SAT1:abc " + secret, "5e".repeat(24)]) {
+    type(byId(id), pasted);
+    button(label).click();
+    await wait();
+    assert.ok(!posts.length && byId(id).value === "" && seen(/This is a private key.*make a new key/), id + pasted);
+  }
+}
+type(byId("commands-key"), "abc");
+button("Store the key").click();
+await wait();
+assert.ok(!posts.length && seen(/not the line that signed_at.py export prints/));
 // A refusal leaves the switch as it was and says why.
 problem = "on_trial";
 pick(byId("commands-on"), true);
@@ -72,6 +86,11 @@ await wait();
 assert.ok(seen(/^1\/1 <img src=x>$/) && ![...page.all()].some((n) => n.tagName === "IMG"));
 const keep = button("Keep the new settings");
 assert.ok(!hiddenAbove(keep) && keep.disabled && seen(/Anybody can fake the answer/));
+type(byId("commands-confirm"), secret);
+pick(byId("commands-heard"), true);
+keep.click();
+await wait();
+assert.ok(!posts.length && byId("commands-confirm").value === "" && keep.disabled);
 type(byId("commands-confirm"), "#00A!secret");
 keep.click();
 await wait();
