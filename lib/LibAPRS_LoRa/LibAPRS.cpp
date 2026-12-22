@@ -32,7 +32,7 @@ static void captureSettings(const Configuration &c)
 }
 
 // Radio::Radio()
-#if CONFIG_IDF_TARGET_ESP32C3
+#if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6)
 SPIClass spi(FSPI);
 #elif defined(CONFIG_IDF_TARGET_ESP32S3)
 SPIClass spi(HSPI);

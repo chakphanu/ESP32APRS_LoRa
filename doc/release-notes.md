@@ -293,6 +293,12 @@ that is sent does not change.
 
 It used to answer `Mode:STA` for the own network of the device and `Mode:AP` for a client.
 
+### The ESP32-C6 devkit builds
+
+The environment `esp32_c6_devkit` never built: it asked for an SPI bus that the chip does not have. It uses
+the one that is there now, and the same platform release as the other environments. It builds, but nobody has
+tried it on hardware.
+
 ### Known: no firmware for the BV5DJ board
 
 The environment `BV5DJ-board` did not build before and does not build now: the pin that detects its SD

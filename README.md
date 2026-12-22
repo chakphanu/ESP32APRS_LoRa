@@ -123,7 +123,6 @@ not override the framework library in those builds.
 When adding a PPP environment on Arduino-ESP32 3.1.3, include
 `symlink://lib_extra/PPP` in its `lib_deps`. The other PPP environments
 use pioarduino 55.03.36 (Arduino-ESP32 3.3.6).
-The `stable` URL can resolve to a different core on a fresh install.
 When upgrading, check the modem API and the teardown order again.
 `PPPOS_Start()` also keeps a 30 second minimum interval between restarts.
 
