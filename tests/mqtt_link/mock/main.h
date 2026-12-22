@@ -17,7 +17,6 @@ inline struct Chip
 {
     uint64_t getEfuseMac() { return 0x123456789abc; }
 } ESP;
-void delay(uint32_t ms);
 uint32_t millis();
 
 #define RF_CHANNEL 1

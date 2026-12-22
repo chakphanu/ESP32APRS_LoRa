@@ -15,10 +15,9 @@ PubSubClient clientMQTT;
 bool settingsBusy;
 static Lines queued, commands;
 static size_t replyRoom;
-static uint32_t waited;
+static uint32_t now;
 
-void delay(uint32_t ms) { waited += ms; }
-uint32_t millis() { return waited; }
+uint32_t millis() { return now; }
 
 String handleATCommand(String command, AtSource, size_t room)
 {
@@ -139,7 +138,7 @@ static void losing()
     service();
     assert(!mqttConnected() && !mqttPublish("t", "5") && sent().empty());
     clientMQTT.brokerUp = true;
-    waited += 5000;
+    now += 5000;
     service();
     assert(mqttConnected() && sent() == greeting);
     service();
@@ -181,7 +180,7 @@ static void deleting(bool parked, bool socketLost)
     }
     clientMQTT.socket = !socketLost;
     service(); // The next owner.
-    waited += 5000;
+    now += 5000;
     service();
     const Lines rest = sent();
     assert(rest == (socketLost ? greeting : parked ? Lines{} : Lines{"t 2", "t 3"}));

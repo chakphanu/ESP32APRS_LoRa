@@ -111,7 +111,6 @@ void MqttLink::connect()
     client.publish(settings.topic, "Connected");
     client.subscribe(settings.subscribe);
     setOnline(true);
-    delay(3000);
 }
 
 void MqttLink::sendQueued()
