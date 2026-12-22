@@ -115,6 +115,7 @@ export const text = {
   destination: "Destination", packetPath: "Path", symbol: "Symbol", distance: "Distance", comment: "Comment", messageTo: "To",
   telemetry: "Telemetry", sentAs: "sent as", packetLength: "Length", bytes: "bytes", unparsed: "Not readable", approximate: "(approximate)",
   close: "Close",
+  factoryKey: "This is the factory key. It is public, so anybody can read these messages. Set a key of your own on both stations.",
   messageTitle: "Message Configuration", chatTitle: "CHAT MESSAGE", chatTo: "TO:", chatText: "MSG:", mayBeCut: "Other radios may cut this text",
 
   totalSpace: "Total space:", usedSpace: "Used space:", of: "of", download: "DOWNLOAD", view: "VIEW",

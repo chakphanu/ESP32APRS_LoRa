@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { document, byId, button, submit, settle } from "./dom.mjs";
 
 const asked = [];
-let encrypted = false, version = 1, refuse = "", sent = null;
+let encrypted = false, factory = false, version = 1, refuse = "", sent = null;
 const at = Math.floor(Date.now() / 1000);
 const chat = [
   { time: at - 90000, call: "N0CALL-1", text: "<b>one</b>", state: "sent", number: 7 }, { time: at, call: "N0CALL-1", text: "two", state: "failed", number: 8 },
@@ -13,7 +13,7 @@ globalThis.fetch = async (path, { method, body }) => {
   asked.push(method + " " + path.slice(8));
   const answer = (value, status = 200) => new Response(JSON.stringify(value), { status });
   if (path.includes("/settings/")) return answer({ tag: "1", fields: [{ key: "enable", value: true }, { key: "message_call", value: "N0CALL", max: 9 }, { key: "encrypt", value: encrypted, drives: true },
-    { key: "aes_key", set: true, max: 32 }, { key: "retries", value: 3, min: 0, max: 99, step: 1 }] });
+    { key: "aes_key", set: true, factory, max: 32 }, { key: "retries", value: 3, min: 0, max: 99, step: 1 }] });
   if (method === "POST") {
     sent = JSON.parse(body);
     return refuse ? answer({ error: refuse }, 422) : answer({});
@@ -69,5 +69,19 @@ encrypted = true;
 page = await open();
 type("chat-text", "x".repeat(48));
 assert.match(note().textContent, /88\/67/);
+const warned = () => [...page.all()].some((n) => n.className === "warning" && n.textContent.startsWith("This is the factory key.") && !n.hidden);
+assert.ok(!warned(), "a key of its own");
+factory = true;
+page = await open();
+assert.ok(warned());
+type("message-aes_key", "0".repeat(32));
+byId("message-aes_key").dispatchEvent(new Event("change"));
+assert.ok(!warned(), "another key is typed in");
+encrypted = false;
+page = await open();
+assert.ok(!warned());
+byId("message-encrypt").checked = true;
+byId("message-encrypt").dispatchEvent(new Event("change"));
+assert.ok(warned(), "before the save");
 console.log("Chat page passed");
 process.exit(0);

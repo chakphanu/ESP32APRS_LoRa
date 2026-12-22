@@ -6,6 +6,7 @@
 #include "app/power_activity.h"
 #include "app/restart.h"
 #include "aprs/telemetry.h"
+#include "config/factory_key.h"
 #include "config.h"
 #include "config_persistence.h"
 #include "members.h"
@@ -832,6 +833,24 @@ static void testMessage()
     }
     for (const char *bad : {"", "-1", "N0", "N0-12", "N0CALL-", "N0CALL--1", "N0-CALL", "N0CALL-1-2", "N0CALL-123", "N0CALL-1 ", "N0 CALL", "N0CALLX-15"})
         assert(send(std::string("{\"message_call\":\"") + bad + "\"}").status == 422 && !std::strcmp(config.msg_mycall, "N0CALLXYZ"));
+
+    // The key of a new device is in the public source. The page hears that it is in use, and no more.
+    const std::string factory = fw::messages::factoryKey;
+    const auto flagged = [&](const Answer &answer) {
+        assert(answer.status == 200 && answer.body.find("8EC8") == std::string::npos && answer.body.find("8ec8") == std::string::npos);
+        return answer.field("aes_key") == "{\"key\":\"aes_key\",\"set\":true,\"factory\":true,\"max\":32}";
+    };
+    std::string lower = factory;
+    for (char &c : lower)
+        c = std::tolower(c);
+    for (const std::string &same : {factory, lower})
+    {
+        assert(flagged(send("{\"aes_key\":\"" + same + "\"}")) && same == config.msg_key && flagged(get("message")));
+        // Known before the switch is saved. It is no reason to refuse.
+        assert(flagged(check("message", "{\"encrypt\":true}")) && flagged(send("{\"encrypt\":true}")) && config.msg_encrypt && same == config.msg_key);
+        assert(!flagged(check("message", "{\"aes_key\":\"" + factory.substr(1) + "0\"}")) && !flagged(send("{\"aes_key\":\"0" + factory.substr(1) + "\"}")));
+        assert(!flagged(send("{\"encrypt\":false,\"aes_key\":\"\"}")) && !config.msg_key[0] && !flagged(get("message")));
+    }
 
     const std::string key = "0123456789abcdefABCDEF0123456789";
     assert(send("{\"encrypt\":true}").field("aes_key") == "{\"key\":\"aes_key\",\"issue\":\"missing\",\"set\":false,\"max\":32}" && !config.msg_encrypt);

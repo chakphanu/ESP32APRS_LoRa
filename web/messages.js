@@ -15,9 +15,15 @@ export function sentBytes(words, encrypted) {
 
 export default function messages(page) {
   let seen = "", encrypted = false;
+  const factoryKey = h("p", { className: "warning", role: "alert", hidden: true }, text.factoryKey);
   const setup = sheet(text.messageTitle, [...own("message", "enable", "message_call"), txChannel("message"),
-    ...own("message", "encrypt", "aes_key", "retries", "ack_timeout", "path")]);
-  const settings = setup.add("message", { onDraw: (value) => { encrypted = value("encrypt"); hint(); } });
+    ...own("message", "encrypt", "aes_key"), factoryKey, ...own("message", "retries", "ack_timeout", "path")]);
+  const settings = setup.add("message", { onDraw: (value) => {
+    encrypted = value("encrypt");
+    // Gone as soon as another key is typed in.
+    factoryKey.hidden = !encrypted || !settings.stored("aes_key")?.factory;
+    hint();
+  } });
 
   const body = h("tbody"), head = h("th", null, chatColumns[0]);
   const table = h("table", { className: "chat" }, h("thead", null, h("tr", null, head, chatColumns.slice(1).map((name) => h("th", null, name)))), body);

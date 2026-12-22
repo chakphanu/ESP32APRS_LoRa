@@ -1,6 +1,7 @@
 #include "json_fields.h"
 
 #include "config.h"
+#include "config/factory_key.h"
 #include "sensor_units.h"
 #include "settings/intervals.h"
 #include "settings/pins.h"
@@ -622,7 +623,7 @@ bool convertOldFile(const JsonDocument &doc, Configuration &config)
         config.msg_retry = 3;
         config.msg_interval = 30;
         config.msg_path = 9;
-        strlcpy(config.msg_key, "8EC8233E91D59B0164C24E771BA66307", sizeof(config.msg_key));
+        strlcpy(config.msg_key, fw::messages::factoryKey, sizeof(config.msg_key));
         strlcpy(config.msg_mycall, "NOCALL", sizeof(config.msg_mycall));
     }
     return doc[sensorUnitsKey].isNull() && convertSensorUnits(config);

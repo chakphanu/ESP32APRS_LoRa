@@ -1,6 +1,8 @@
 #include "placed.h"
 #include "settings/groups.h"
 #include "intervals.h"
+#include "config/factory_key.h"
+#include <strings.h>
 
 namespace fw::settings {
 namespace {
@@ -25,7 +27,13 @@ static_assert(table.size <= maxDraft);
 // Without a key an encrypted message cannot go out.
 void narrow(unsigned index, const void *draft, Limits &limits)
 {
-    limits.needed = index == table.at("aes_key") && table.flag(table.at("encrypt"), draft);
+    constexpr unsigned key = table.at("aes_key");
+    if (index != key)
+        return;
+    limits.needed = table.flag(table.at("encrypt"), draft);
+    size_t length;
+    const char *text = textOf(table.fields[key], draft, length);
+    limits.factory = length == sizeof(messages::factoryKey) - 1 && !strncasecmp(text, messages::factoryKey, length);
 }
 
 } // namespace

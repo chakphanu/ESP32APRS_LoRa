@@ -65,6 +65,7 @@ struct Limits
     bool active = true; // false: not used with these values, so not checked
     bool hex = false;   // people know the number in hexadecimal
     bool needed = false; // a text must not be empty
+    bool factory = false; // a secret that every new device has, so it is none
 };
 
 // Where a field is in the live side.

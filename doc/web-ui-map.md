@@ -24,6 +24,7 @@ back what is stored. A field that the device refuses is marked and explained.
 | IGATE, DIGI, TRACKER, TLM | The channels of the telemetry, CH A1 to A5 and B1 to B8, are closed at first | Long, and seldom changed |
 | SENSOR | Sensors that are off are closed; a table of the values stands above | Ten long groups, of which a station uses a few |
 | MSG | CHAT MESSAGE is above Message Configuration | People open the page to read and write |
+| MSG | A warning below AES Key while Encryption is on with the key of a new device | That key is public |
 | MSG | On a phone each message is a block with the text below the call sign | The text had one word in a line |
 
 ## Radio

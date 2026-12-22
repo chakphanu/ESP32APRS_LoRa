@@ -1,5 +1,6 @@
 #include "main.h"
 #include "board_defaults.h"
+#include "config/factory_key.h"
 #include "config/factory_login.h"
 #include <new>
 
@@ -283,7 +284,7 @@ void defaultConfig(Configuration &config)
     config.msg_retry = 3;
     config.msg_interval = 30; // second
     config.msg_path = 9;
-    setText(config.msg_key, "8EC8233E91D59B0164C24E771BA66307");
+    setText(config.msg_key, fw::messages::factoryKey);
     setText(config.msg_mycall, "NOCALL");
 
     config.ext_tnc_mode = 2;

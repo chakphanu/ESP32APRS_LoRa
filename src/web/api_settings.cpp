@@ -183,7 +183,11 @@ size_t Reply::describe(unsigned index)
         size_t length;
         const char *text = textOf(field, draft, length);
         if (field.kind == Kind::Secret)
+        {
             json.flag("set", length > 0);
+            if (limits.factory)
+                json.flag("factory", true);
+        }
         else
             json.text("value", text, length);
         json.number("max", field.max ? field.max : field.size - 1);
