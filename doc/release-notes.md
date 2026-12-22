@@ -55,7 +55,8 @@ Please check:
 A reading that is older than its interval plus 30 seconds is no longer sent in APRS weather,
 position telemetry and MQTT, and its cell in the logs is empty. The screen of the
 device shows `--`, and the sensor page still shows the reading and marks it as old. It comes
-back by itself with the next good reading.
+back by itself with the next good reading. Position telemetry has no way to leave out one
+channel, so one old reading leaves out all of them.
 
 ### The time stamp of weather reports follows the setting
 
@@ -82,6 +83,13 @@ report it. This is not yet tested with a real module.
 
 An input at 0 V gave no reading, and the old value stayed. It reads 0 now. A few millivolts
 below 0 also read 0, because the inputs measure against ground.
+
+### Units in the log files
+
+The header of a tracker, IGate or digi log names the unit of the sensor, which is what the column
+has. It used to name the unit of the telemetry channel. If names or units change in the middle of
+a month, the file gets a new header line before the next row, so a program that reads the
+file has to expect more than one.
 
 ### Position telemetry is rounded
 

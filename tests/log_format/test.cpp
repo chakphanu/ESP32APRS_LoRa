@@ -104,7 +104,7 @@ void telemetryHeaders()
     std::memset(columns.units, 'U', sizeof(columns.units));
     std::string expected = COMMON;
     for (int i = 0; i < 5; ++i)
-        expected += ",PPPPPPPPPP(UUUUUUUU)";
+        expected += ",PPPPPPPPPP(UUUUUUUUUU)";
     assert(format(write) == expected + "\r\n");
     assert(expected.size() + 3 <= logHeaderLimit(LogKind::Tracker));
 }

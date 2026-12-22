@@ -17,7 +17,7 @@ constexpr const char *logName(LogKind kind)
 
 // Every size below includes a terminator.
 constexpr size_t logLineCapacity = 640;
-constexpr size_t logTelemetryHeaderCapacity = 168;
+constexpr size_t logTelemetryHeaderCapacity = 184;
 
 constexpr size_t logHeaderLimit(LogKind kind)
 {

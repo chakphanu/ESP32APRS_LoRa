@@ -13,6 +13,8 @@
 #include <TimeLib.h>
 #include <sys/time.h>
 #include <LITTLEFS.h>
+#include <nvs.h>
+#include <algorithm>
 #include <cstring>
 #include <new>
 #ifdef PCF85063
@@ -140,9 +142,70 @@ bool flashSelected()
     return selected;
 }
 
-void appendFile(const char *name, const Workspace &lines, size_t headerLength, size_t rowLength)
+constexpr char nvsSpace[] = "log";
+
+// Of the file name and the header, so that a file of another month is another one.
+uint32_t hashOf(const char *name, const char *header, size_t length)
 {
-    const bool header = !LITTLEFS.exists(name);
+    uint32_t hash = 2166136261u; // FNV-1a
+    const auto add = [&hash](char c) { hash = (hash ^ uint8_t(c)) * 16777619u; };
+    for (; *name; ++name)
+        add(*name);
+    for (size_t i = 0; i < length; ++i)
+        add(header[i]);
+    return hash;
+}
+
+bool startsWith(const char *name, const char *header, size_t length)
+{
+    File file = LITTLEFS.open(name, "r");
+    if (!file)
+        return false;
+    char part[64];
+    for (size_t at = 0; at < length;)
+    {
+        const size_t size = std::min(sizeof(part), length - at);
+        if (file.read(reinterpret_cast<uint8_t *>(part), size) != size || std::memcmp(part, header + at, size))
+            return false;
+        at += size;
+    }
+    return true;
+}
+
+// Whether the last header in the file is this one, so that a row can follow. NVS has the hash
+// of the last header of each kind: the file of a month is too long to search it, and the RAM
+// does not outlast a deep sleep. An older version wrote a header only at the top.
+bool underHeader(const char *name, LogKind kind, const char *header, size_t length)
+{
+    nvs_handle_t flash;
+    uint32_t last;
+    if (nvs_open(nvsSpace, NVS_READONLY, &flash) == ESP_OK)
+    {
+        const bool known = nvs_get_u32(flash, fw::storage::logName(kind), &last) == ESP_OK;
+        nvs_close(flash);
+        if (known)
+            return last == hashOf(name, header, length);
+    }
+    return startsWith(name, header, length);
+}
+
+// After the header is in the file: without power in between there is one header too many.
+void rememberHeader(const char *name, LogKind kind, const char *header, size_t length)
+{
+    nvs_handle_t flash;
+    if (nvs_open(nvsSpace, NVS_READWRITE, &flash) != ESP_OK)
+        return;
+    const uint32_t hash = hashOf(name, header, length);
+    uint32_t last;
+    if ((nvs_get_u32(flash, fw::storage::logName(kind), &last) != ESP_OK || last != hash) &&
+        nvs_set_u32(flash, fw::storage::logName(kind), hash) == ESP_OK)
+        nvs_commit(flash);
+    nvs_close(flash);
+}
+
+void appendFile(const char *name, LogKind kind, const Workspace &lines, size_t headerLength, size_t rowLength)
+{
+    const bool header = !LITTLEFS.exists(name) || !underHeader(name, kind, lines.header, headerLength);
     File f = LITTLEFS.open(name, "a");
 #ifdef DEBUG
     log_d("====== Writing to data file =========");
@@ -155,10 +218,12 @@ void appendFile(const char *name, const Workspace &lines, size_t headerLength, s
 #endif
         return;
     }
-    if (header)
-        f.write(reinterpret_cast<const uint8_t *>(lines.header), headerLength);
+    const bool changed =
+        header && f.write(reinterpret_cast<const uint8_t *>(lines.header), headerLength) == headerLength;
     f.write(reinterpret_cast<const uint8_t *>(lines.row), rowLength);
     f.close();
+    if (changed)
+        rememberHeader(name, kind, lines.header, headerLength);
 #ifdef DEBUG
     log_d("Data file updated");
 #endif
@@ -187,12 +252,12 @@ void keepRow(LogKind kind, const struct tm &time, const Workspace &lines,
         return;
     char fileName[32];
     if (fw::storage::formatFileName(fileName, sizeof(fileName), name, time))
-        appendFile(fileName, lines, headerLength, rowLength);
+        appendFile(fileName, kind, lines, headerLength, rowLength);
 }
 
 void logTelemetry(TelemetryPlan &plan, LogKind kind,
                   const uint8_t (&channels)[5], const bool (&averages)[5],
-                  const char (&parameters)[5][10], const char (&units)[5][8],
+                  const char (&parameters)[5][10],
                   const PositionData &row)
 {
     {
@@ -205,7 +270,10 @@ void logTelemetry(TelemetryPlan &plan, LogKind kind,
             std::memcpy(columns.channels, channels, sizeof(columns.channels));
             std::memcpy(columns.averages, averages, sizeof(columns.averages));
             std::memcpy(columns.parameters, parameters, sizeof(columns.parameters));
-            std::memcpy(columns.units, units, sizeof(columns.units));
+            std::memset(columns.units, 0, sizeof(columns.units));
+            for (unsigned i = 0; i < 5; ++i)
+                if (channels[i] > 0 && channels[i] <= SENSOR_NUMBER)
+                    std::memcpy(columns.units[i], config.sensor[channels[i] - 1].unit, sizeof(columns.units[i]));
             columns.thousandths = fw::sensor::thousandthRows(config.sensor);
             columns.timeZone = config.timeZone;
             plan.inputsVersion = fw::sensor::requestedInputsVersion();
@@ -254,19 +322,19 @@ void logTelemetry(TelemetryPlan &plan, LogKind kind,
 void logTracker(const fw::position::PositionData &row)
 {
     logTelemetry(trackerPlan, LogKind::Tracker, config.trk_tlm_sensor, config.trk_tlm_avg,
-                 config.trk_tlm_PARM, config.trk_tlm_UNIT, row);
+                 config.trk_tlm_PARM, row);
 }
 
 void logIGate(const fw::position::PositionData &row)
 {
     logTelemetry(igatePlan, LogKind::IGate, config.igate_tlm_sensor, config.igate_tlm_avg,
-                 config.igate_tlm_PARM, config.igate_tlm_UNIT, row);
+                 config.igate_tlm_PARM, row);
 }
 
 void logDigi(const fw::position::PositionData &row)
 {
     logTelemetry(digiPlan, LogKind::Digi, config.digi_tlm_sensor, config.digi_tlm_avg,
-                 config.digi_tlm_PARM, config.digi_tlm_UNIT, row);
+                 config.digi_tlm_PARM, row);
 }
 
 void logWeather(const fw::storage::WeatherLog &report)

@@ -13,7 +13,7 @@ struct TelemetryColumns {
     uint8_t channels[5];
     bool averages[5];
     char parameters[5][10];
-    char units[5][8];
+    char units[5][10]; // Of the sensor rows, like the cells.
     uint16_t thousandths; // Bit set for a sensor row with three digits after the point.
     float timeZone;
 };

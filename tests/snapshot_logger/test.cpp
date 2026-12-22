@@ -8,6 +8,8 @@
 #include "aprs/position.h"
 #include "TinyGPS++.h"
 #include "LITTLEFS.h"
+#include "nvs.h"
+#include <map>
 #include "parse_aprs.h"
 #include "TimeLib.h"
 #include <new>
@@ -48,6 +50,11 @@ PositionSnapshot positionSource{};
 std::vector<std::string> lines;
 std::string filename;
 bool existing = false;
+std::string content; // Of the file, for a reader.
+size_t writeLimit = SIZE_MAX; // A full file system takes no more.
+std::map<std::string, uint32_t> nvs;
+bool nvsBroken = false;
+unsigned nvsWrites = 0;
 bool failOpen = false;
 bool headerMutation = false;
 bool closed = false;
@@ -98,6 +105,11 @@ void reset()
     existing = failOpen = headerMutation = closed = false;
     lines.clear();
     filename.clear();
+    content.clear();
+    writeLimit = SIZE_MAX;
+    nvs.clear();
+    nvsBroken = false;
+    nvsWrites = 0;
     fakeNow = 1700000000;
     synced = 0;
     zone = rtcWrites = makeTimeCalls = 0;
@@ -112,10 +124,12 @@ void role(uint8_t (&channels)[5], bool (&averages)[5],
 {
     for (unsigned i = 0; i < 4; ++i)
     {
+        // The cell has the reading of the sensor, not the value of the telemetry channel.
+        std::snprintf(config.sensor[i].unit, sizeof(config.sensor[i].unit), "U%u", i + 1);
         channels[i] = i + 1;
         averages[i] = i != 0;
         std::snprintf(parameters[i], sizeof(parameters[i]), "C%u", i + 1);
-        std::snprintf(units[i], sizeof(units[i]), "U%u", i + 1);
+        std::snprintf(units[i], sizeof(units[i]), "T%u", i + 1);
     }
 }
 
@@ -127,9 +141,7 @@ void mutateMetadata()
         published.value.rows[i].average += 1000;
     }
     config.trk_tlm_sensor[0] = config.igate_tlm_sensor[0] = config.digi_tlm_sensor[0] = 0;
-    std::strcpy(config.trk_tlm_UNIT[0], "Bad");
-    std::strcpy(config.igate_tlm_UNIT[0], "Bad");
-    std::strcpy(config.digi_tlm_UNIT[0], "Bad");
+    std::strcpy(config.sensor[0].unit, "Bad");
     positionSource.value.latitude = 14.2;
     positionSource.value.longitude = 101.3;
     positionSource.value.speedCentiKnots = 1080;
@@ -248,6 +260,7 @@ void checkTelemetry(const Role &entry)
     reset();
     role(entry.channels, entry.averages, entry.parameters, entry.units);
     existing = true;
+    content = std::string(header) + ",C1(U1),C2(U2),C3(U3),C4(U4)\r\n" + rowPrefix + "\r\n";
     call(entry);
     assert(lines.size() == 1 && closed);
     checkRow("0.00,0,10.25,101.25,12.25,");
@@ -270,6 +283,81 @@ void checkTelemetry(const Role &entry)
     call(entry);
     checkRow("0.00,0");
     assert(LastLat == 1 && LastLng == 2 && lastTimeStamp == 3);
+}
+
+// The number of header lines that one row writes into a file that is there.
+unsigned headersOf(const Role &entry)
+{
+    lines.clear();
+    existing = true;
+    call(entry);
+    assert(!lines.empty() && lines.size() <= 2 && lines.back().rfind(rowPrefix, 0) == 0);
+    assert(lines.size() == 1 || lines[0].rfind(header, 0) == 0);
+    return lines.size() - 1;
+}
+
+// Every row in a file stands below a header with its own units, also after a restart.
+// Nothing here is kept in RAM, so each call is like the first one after a restart.
+void checkHeaders(const Role &entry)
+{
+    const auto unit = [](const char *text) { std::strcpy(config.sensor[0].unit, text); };
+    // Written by a version that has the header only at the top.
+    reset();
+    role(entry.channels, entry.averages, entry.parameters, entry.units);
+    unit("mA");
+    content = std::string(header) + ",C1(mA),C2(U2),C3(U3),C4(U4)\r\n" + rowPrefix + "\r\n";
+    assert(headersOf(entry) == 0 && nvsWrites == 0);
+    unit("A");
+    assert(headersOf(entry) == 1 && lines[0] == std::string(header) + ",C1(A),C2(U2),C3(U3),C4(U4)");
+    assert(nvsWrites == 1);
+    assert(headersOf(entry) == 0 && headersOf(entry) == 0 && nvsWrites == 1);
+    // Back to the header at the top of the file, which is not the last one.
+    unit("mA");
+    assert(headersOf(entry) == 1 && headersOf(entry) == 0 && nvsWrites == 2);
+    // One text is the start of the other.
+    entry.channels[3] = 0;
+    assert(headersOf(entry) == 1 && headersOf(entry) == 0);
+
+    // The start of the header at the top is not enough.
+    nvs.clear();
+    content = std::string(header) + ",C1(mA),C2(U2),C3(U3),C4(U4)\r\n";
+    assert(headersOf(entry) == 1);
+    nvs.clear();
+    content = std::string(header) + ",C1(mA),C2(U2)";
+    assert(headersOf(entry) == 1);
+    nvs.clear();
+    content.clear();
+    assert(headersOf(entry) == 1);
+
+    // A new file has the header at the top.
+    existing = false;
+    lines.clear();
+    call(entry);
+    assert(lines.size() == 2 && headersOf(entry) == 0);
+    // An older version made the file of the next month, with its own header.
+    fakeNow += 30 * 86400;
+    lines.clear();
+    call(entry);
+    assert(lines.size() == 2 && filename != entry.filename);
+    fakeNow -= 30 * 86400;
+    lines.clear();
+    call(entry);
+    assert(lines.size() == 2);
+    nvsWrites = 0;
+
+    // A header that did not get into the file is written again.
+    unit("A");
+    writeLimit = 0;
+    assert(headersOf(entry) == 1 && nvsWrites == 0);
+    writeLimit = SIZE_MAX;
+    assert(headersOf(entry) == 1 && nvsWrites == 1);
+
+    // Without NVS one header too many is better than a wrong unit.
+    nvsBroken = true;
+    content = std::string(header) + ",C1(A),C2(U2),C3(U3)\r\n";
+    assert(headersOf(entry) == 0);
+    unit("mA");
+    assert(headersOf(entry) == 1 && headersOf(entry) == 1);
 }
 
 void checkPositionLog(const Role &entry)
@@ -673,9 +761,43 @@ bool MockFS::exists(const char *path)
 File MockFS::open(const char *path, const char *mode)
 {
     ++fileCalls;
-    assert(!settingsLocked && filename == path && !std::strcmp(mode, "a"));
+    assert(!settingsLocked && filename == path && (!std::strcmp(mode, "a") || !std::strcmp(mode, "r")));
     return {!failOpen};
 }
+
+size_t File::read(uint8_t *data, size_t size)
+{
+    const size_t length = content.copy(reinterpret_cast<char *>(data), size, at);
+    at += length;
+    return length;
+}
+
+esp_err_t nvs_open(const char *space, nvs_open_mode_t, nvs_handle_t *out)
+{
+    assert(!settingsLocked && !std::strcmp(space, "log"));
+    *out = 1;
+    return nvsBroken ? -1 : ESP_OK;
+}
+
+esp_err_t nvs_get_u32(nvs_handle_t, const char *key, uint32_t *out)
+{
+    const auto found = nvs.find(key);
+    if (found == nvs.end())
+        return -1;
+    *out = found->second;
+    return ESP_OK;
+}
+
+esp_err_t nvs_set_u32(nvs_handle_t, const char *key, uint32_t value)
+{
+    assert(closed); // The file has the header first.
+    nvs[key] = value;
+    ++nvsWrites;
+    return ESP_OK;
+}
+
+esp_err_t nvs_commit(nvs_handle_t) { return ESP_OK; }
+void nvs_close(nvs_handle_t) {}
 
 // Every write is one complete line.
 size_t File::write(const uint8_t *data, size_t size)
@@ -684,6 +806,9 @@ size_t File::write(const uint8_t *data, size_t size)
     const std::string text(reinterpret_cast<const char *>(data), size);
     assert(text.find("\r\n") == size - 2 && text.find('\0') == std::string::npos);
     lines.push_back(text.substr(0, size - 2));
+    if (size > writeLimit)
+        return 0;
+    content += text;
     if (headerMutation)
     {
         headerMutation = false;
@@ -704,6 +829,7 @@ int main()
     for (const auto &entry : roles)
     {
         checkTelemetry(entry);
+        checkHeaders(entry);
         checkPositionLog(entry);
     }
     checkWeather();

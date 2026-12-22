@@ -12,6 +12,10 @@ tracker ที่ตื่นจาก deep sleep จึงเห็นเฉพ
 ซึ่งเคย[วัดบนบอร์ด](benchmarks/phase5-snapshot-publication.md)ได้ p95 ราว 130 ms และสูงสุด 156 ms ต่อแถว tracker
 และทำให้ flash สึก
 
+ไฟล์มี header มากกว่าหนึ่งบรรทัดได้ เมื่อชื่อหรือหน่วยของคอลัมน์เปลี่ยนกลางเดือน แถวถัดไปจะอยู่ใต้ header ใหม่
+NVS (`log`) เก็บ hash ของชื่อไฟล์กับ header ล่าสุดต่อชนิด และเขียนเฉพาะเมื่อ header ใหม่ลงไฟล์แล้ว
+หน่วยใน header เป็นหน่วยของแถว sensor เหมือนค่าในช่อง ไม่ใช่หน่วยของช่อง telemetry
+
 ## การตั้งค่า
 
 `config.log` (JSON `logFile`) เป็น bit mask
