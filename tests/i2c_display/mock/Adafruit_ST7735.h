@@ -12,7 +12,6 @@ constexpr uint8_t ST77XX_MADCTL_MY = 0x80;
 constexpr uint8_t ST77XX_MADCTL_RGB = 0;
 constexpr int INITR_MINI160x80 = 1;
 constexpr int INITR_MINI160x80_PLUGIN = 2;
-constexpr int ST7735_LED_K_Pin = 3;
 
 struct Adafruit_ST7735 {};
 struct SPIClass {

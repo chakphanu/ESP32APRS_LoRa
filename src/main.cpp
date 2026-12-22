@@ -153,9 +153,9 @@ void serviceSdCard() {}
 
 #ifdef OLED
 #ifdef SH1106
-Adafruit_SH1106 display(OLED_RESET);
+Adafruit_SH1106 display(fw::board::profile.panel.reset);
 #else
-Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
+Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, fw::board::profile.panel.reset);
 #endif
 #endif
 
@@ -164,7 +164,8 @@ Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 // SPIClass hspi;
 Adafruit_miniTFTWing ss;
 SPIClass TFT_SPI(HSPI);
-GFXBuffer_t display = GFXBuffer_t(SCREEN_HEIGHT, SCREEN_WIDTH, display_t(&TFT_SPI, ST7735_CS_Pin, ST7735_DC_Pin, ST7735_REST_Pin));
+GFXBuffer_t display = GFXBuffer_t(SCREEN_HEIGHT, SCREEN_WIDTH,
+                                  display_t(&TFT_SPI, fw::board::profile.panel.cs, fw::board::profile.panel.dc, fw::board::profile.panel.reset));
 #endif
 
 ParseAPRS aprsParse;

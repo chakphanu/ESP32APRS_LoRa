@@ -23,8 +23,8 @@ for variant in ST7735_160x80 NV3022B3; do
     "$temp/test" "$variant"
 done
 # A board without a display has no driver, so the start must not need anything of it.
-"${CXX:-c++}" -std=c++17 -Imock -I../../include -I../../src -c ../../src/display/boot.cpp -o "$temp/boot.o"
-"${CXX:-c++}" -std=c++17 -Imock -I../../include -I../../src -c ../../src/display/warning.cpp -o "$temp/warning.o"
+"${CXX:-c++}" -std=c++17 -DOWN_BOARD -Imock -I../../include -I../../src -c ../../src/display/boot.cpp -o "$temp/boot.o"
+"${CXX:-c++}" -std=c++17 -DOWN_BOARD -Imock -I../../include -I../../src -c ../../src/display/warning.cpp -o "$temp/warning.o"
 cat > "$temp/plain.cpp" <<'CPP'
 #include "main.h"
 #include "display/runtime.h"
@@ -38,5 +38,5 @@ int main()
     finishBootDisplay();
 }
 CPP
-"${CXX:-c++}" -std=c++17 -Imock -I../../include -I../../src "$temp/plain.cpp" "$temp/boot.o" "$temp/warning.o" -o "$temp/plain"
+"${CXX:-c++}" -std=c++17 -DOWN_BOARD -Imock -I../../include -I../../src "$temp/plain.cpp" "$temp/boot.o" "$temp/warning.o" -o "$temp/plain"
 "$temp/plain"

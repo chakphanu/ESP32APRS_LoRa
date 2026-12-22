@@ -17,6 +17,7 @@ inline constexpr Profile ownProfile = {
     // 390k and 100k are 204.08. This is 1.5 % more, from the author of the firmware.
     .battery = {1, 37, 201.15357F},
     .leds = {35},
+    .panel = {.reset = 21},
     // Vext in the schematic HTIT-WB32LA(F)_V3.1. The pull-ups of the panel's bus hang on it, too.
     .panelSupply = 36,
 };

@@ -1,5 +1,5 @@
 #pragma once
-#include "display/pins.h"
+#include "board/profile.h"
 #include "warning.h"
 
 #ifdef OLED

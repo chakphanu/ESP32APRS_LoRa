@@ -22,6 +22,7 @@ inline constexpr Profile ownProfile = {
     .power = {17, true},
     .atPort = 4,
     .pixels = {45},
+    .panel = {38, 39, 40, 41, 42, 16}, // As the Heltec tracker, but for the light
 };
 
 } // namespace fw::board

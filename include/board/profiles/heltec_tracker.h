@@ -17,6 +17,7 @@ inline constexpr Profile ownProfile = {
     // 390k and 100k are 204.08. This is 1.5 % more, from the author of the firmware.
     .battery = {1, 2, 201.15357F},
     .leds = {18, 18},
+    .panel = {38, 39, 40, 41, 42, 21},
     .panelSupply = 3, // Also the GNSS.
 };
 

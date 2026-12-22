@@ -160,9 +160,10 @@ void initBootDisplay(int BootReason)
         display.setTextColor(WHITE);
 #else
 #ifdef ST7735_160x80
-        TFT_SPI.begin(ST7735_SCLK_Pin, -1, ST7735_MOSI_Pin, ST7735_CS_Pin);
+        constexpr const fw::board::Panel &panel = fw::board::profile.panel;
+        TFT_SPI.begin(panel.sclk, -1, panel.mosi, panel.cs);
         TFT_SPI.setFrequency(40000000);
-        ledcAttach(ST7735_LED_K_Pin, 10000, 8);
+        ledcAttach(panel.light, 10000, 8);
         lightDisplay();
         setUpTft();
         if (BootReason != ESP_RST_DEEPSLEEP)

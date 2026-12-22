@@ -45,7 +45,6 @@
 #include "gnss/task.h"
 #include "radio/power.h"
 #include "display/queue.h"
-#include "display/pins.h"
 // #else
 // #include "soc/rtc_wdt.h"
 // #endif

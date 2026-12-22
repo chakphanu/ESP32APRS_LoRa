@@ -6,7 +6,7 @@
 #include "bus/i2c.h"
 #include "config.h"
 #include "bus_pins_internal.h"
-#include "display/pins.h"
+#include "display/present.h"
 #include <soc/soc_caps.h>
 
 #if ARDUINO_USB_CDC_ON_BOOT || (!ARDUINO_USB_MODE && (ARDUINO_USB_MSC_ON_BOOT || ARDUINO_USB_DFU_ON_BOOT))
@@ -103,22 +103,11 @@ constexpr bool sdUsesSpi = false;
 uint64_t bootDisplayPins()
 {
     // The driver is initialized only when oled_enable was true at boot.
-    if (!config.oled_enable)
+    if (!fw::display::present || !config.oled_enable)
         return 0;
-
-#ifdef OLED
-    return pinBit(OLED_RESET);
-#elif defined(ST7735_160x80)
-    uint64_t mask = pinBit(ST7735_CS_Pin) | pinBit(ST7735_REST_Pin) |
-                    pinBit(ST7735_DC_Pin) | pinBit(ST7735_SCLK_Pin) |
-                    pinBit(ST7735_MOSI_Pin);
-#ifdef ST7735_LED_K_Pin
-    mask |= pinBit(ST7735_LED_K_Pin);
-#endif
-    return mask;
-#else
-    return 0;
-#endif
+    constexpr const fw::board::Panel &panel = fw::board::profile.panel;
+    return pinBit(panel.cs) | pinBit(panel.reset) | pinBit(panel.dc) | pinBit(panel.sclk) | pinBit(panel.mosi) |
+           pinBit(panel.light);
 }
 
 uint64_t adcExclusions()

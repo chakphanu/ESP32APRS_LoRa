@@ -120,6 +120,12 @@ struct Pixels { // WS2812
     uint8_t count = 1;
 };
 
+// SPI pins of a colour display. An OLED is on i2c and has at most the reset.
+struct Panel {
+    int8_t cs = -1, reset = -1, dc = -1, sclk = -1, mosi = -1;
+    int8_t light = -1; // Behind it, with PWM
+};
+
 struct SdCard {
     int8_t cs = -1;
     int8_t detect = -1; // Low with a card in it
@@ -151,6 +157,7 @@ struct Profile {
     Fan fan = {};
     Leds leds = {};
     Pixels pixels = {};
+    Panel panel = {};
     SdCard sd = {};
     Encoder encoder = {};
     int8_t radioEnable = -1; // Supply of the radio, high from its start on

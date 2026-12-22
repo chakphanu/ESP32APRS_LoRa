@@ -56,10 +56,10 @@ bool beginWithLease(bool probe)
 #ifdef SH1106
     // The legacy SH1106 driver owns a static buffer and begins Wire internally.
     // Its void initialization routine cannot report device acknowledgement.
-    display.begin(SH1106_SWITCHCAPVCC, address, OLED_RESET > -1);
+    display.begin(SH1106_SWITCHCAPVCC, address, fw::board::profile.panel.reset > -1);
     return true;
 #else
-    return display.begin(SSD1306_SWITCHCAPVCC, address, OLED_RESET > -1, false);
+    return display.begin(SSD1306_SWITCHCAPVCC, address, fw::board::profile.panel.reset > -1, false);
 #endif
 }
 } // namespace

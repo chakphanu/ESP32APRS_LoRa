@@ -1,5 +1,4 @@
 #include "settings/groups.h"
-#include "display/pins.h"
 #include "display/present.h"
 #include "pins.h"
 #include "settings/placed.h"
@@ -108,7 +107,7 @@ void writeLog(void *live, const void *draft, unsigned)
 constexpr Field displayRows[] = {
     {"enable", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, oled_enable)},
     {"flip", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, disp_flip)},
-#ifdef ST7735_LED_K_Pin
+#ifdef ST7735_160x80
     {"brightness", nullptr, Kind::Number, 0, 255, Whole, SETTINGS_MEMBER(Configuration, disp_brightness)},
 #endif
     {"off_after", "s", Kind::Number, 0, 3600, Whole, SETTINGS_MEMBER(Configuration, oled_timeout)},

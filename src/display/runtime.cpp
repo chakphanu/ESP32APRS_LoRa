@@ -34,7 +34,7 @@ uint8_t light = 0;
 void setLight(uint8_t value)
 {
     light = value;
-    ledcWrite(ST7735_LED_K_Pin, light);
+    ledcWrite(fw::board::profile.panel.light, light);
 }
 #endif
 
