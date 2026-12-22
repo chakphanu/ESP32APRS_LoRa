@@ -726,6 +726,17 @@ bool readingBoundary() {
     return ok;
 }
 
+// The chip counts parts, and the row has a mass.
+bool ccsTvoc() {
+    setupRow(0, PORT_CCS811_I2C0, 0x5a, 5);
+    config.sensor[0].type = SENSOR_TVOC;
+    initialize(true);
+    addressedMock.tvoc = 1000;
+    bool ok = sampleRow(0) && sen[0].sample == 4500;
+    addressedMock.tvoc = 0;
+    return ok && sampleRow(0) && sen[0].sample == 0;
+}
+
 bool modbusUnsupportedTrigger() {
     setupModbus();
     config.sensor[0].type = SENSOR_NONE;
@@ -2451,6 +2462,8 @@ int main(int argc, char **argv) {
         ok = modbusPzemFunction();
     } else if (test == "mb_signed") {
         ok = modbusSigned();
+    } else if (test == "ccs_tvoc") {
+        ok = ccsTvoc();
     } else if (test == "reading_boundary") {
         ok = readingBoundary();
     } else if (test == "mb_generic_targets") {

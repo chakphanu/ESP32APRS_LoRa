@@ -6,6 +6,7 @@ struct AddressedDriverMock {
     bool distinctValues = false;
     bool beginSucceeds = true;
     float temperature = 25; // Of a BME280.
+    int tvoc = 0; // Of a CCS811, in ppb.
     bool failAllocation = false;
     int allocations[3]{};
     int releases[3]{};
@@ -190,7 +191,7 @@ struct Adafruit_CCS811 : AddressedAllocation {
         return ready && ccsError;
     }
     int geteCO2() { return 420 + addressedMock.offset(address, 0x5a, wire); }
-    int getTVOC() { return 0; }
+    int getTVOC() { return addressedMock.tvoc; }
 };
 struct Adafruit_INA219 : FixedAllocation {
     TwoWire *wire = nullptr;

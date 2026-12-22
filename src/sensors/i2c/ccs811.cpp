@@ -23,6 +23,10 @@ namespace fw::sensor::ccs811 {
 struct Device final : Adafruit_CCS811 {};
 static_assert(sizeof(Device) == sizeof(Adafruit_CCS811));
 
+// An approximation: the chip counts parts and does not know the gas. 110 g/mol is usual for
+// a mixture in a room, and at 25 degrees Celsius one mole has 24.45 litres.
+constexpr double microgramPerPpb = 4.5;
+
 Device *create()
 {
     return new (std::nothrow) Device();
@@ -61,9 +65,7 @@ ReadOutcome read(const Reading &reading, Device &node, int controller)
             }
             else if (reading.inputs.sensor[i].type == SENSOR_TVOC)
             {
-                // The chip gives ppb. The number goes out as it is, as before, although the
-                // unit of the row is a mass: the factor depends on the gas.
-                reading.publish(i, Measured::in(Unit::MicrogramPerM3, node.getTVOC()));
+                reading.publish(i, Measured::microgramPerM3(node.getTVOC() * microgramPerPpb));
             }
         }
         return ReadOutcome::Succeeded;

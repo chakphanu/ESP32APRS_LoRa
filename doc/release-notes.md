@@ -148,6 +148,12 @@ Whole numbers in APRS weather, and wind direction and solar radiation in MQTT, a
 nearest number. They used to be cut: 12.7 ug/m3 of dust was sent as 12 and is 13 now. The weather page
 shows the value with its decimals.
 
+### TVOC of the CCS811 is in ug/m3
+
+The chip gives ppb, and this number was sent and shown as ug/m3. It is multiplied by 4.5 now. This
+is an approximation, since the right factor depends on the gas. The row, weather field `o` and position
+telemetry get the larger number. If the row already has a factor for this, set it back to 1.
+
 ### Position telemetry is rounded
 
 A value is rounded to the nearest step. It used to be cut, so it can now be one step higher.

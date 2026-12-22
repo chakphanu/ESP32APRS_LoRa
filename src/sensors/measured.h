@@ -17,6 +17,7 @@ public:
     static constexpr Measured milliwatt(double value) { return {Unit::Watt, value / 1000}; }
     static constexpr Measured percent(double value) { return {Unit::Percent, value}; }
     static constexpr Measured ppm(double value) { return {Unit::Ppm, value}; }
+    static constexpr Measured microgramPerM3(double value) { return {Unit::MicrogramPerM3, value}; }
     static constexpr Measured count(double value) { return {Unit::None, value}; }
     // For a table that names the unit of the firmware beside the scale of each register.
     static constexpr Measured in(Unit unit, double value) { return {unit, value}; }
