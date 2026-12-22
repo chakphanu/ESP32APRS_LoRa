@@ -83,6 +83,22 @@ bool txIdle()
     return idle && (!config.rf.en || !APRS_txUnderWay(1));
 }
 
+void keepLostInSleep()
+{
+    uint16_t waiting = 0;
+    xSemaphoreTake(txQueueMutex, portMAX_DELAY);
+    for (int i = 0; txQueue && i < PKGTXSIZE; ++i)
+        waiting += txQueue[i].Channel != 0;
+    xSemaphoreGive(txQueueMutex);
+    txLostInSleep = waiting;
+}
+
+void countLostInSleep()
+{
+    status.dropCount += txLostInSleep;
+    txLostInSleep = 0;
+}
+
 static bool heardMayWait()
 {
     int waiting = 0;

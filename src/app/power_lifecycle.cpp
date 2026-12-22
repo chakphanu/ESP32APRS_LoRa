@@ -555,6 +555,7 @@ Reason sleepC(const PowerSettings &settings, uint32_t nextCheck)
     esp_deep_sleep_enable_gpio_wakeup((1 << 9), ESP_GPIO_WAKEUP_GPIO_LOW);
 #endif
     esp_sleep_enable_timer_wakeup((uint64_t)settings.sleepSeconds * uS_TO_S_FACTOR);
+    keepLostInSleep();
     esp_deep_sleep_start();
     return Reason::None;
 }

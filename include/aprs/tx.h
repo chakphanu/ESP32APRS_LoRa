@@ -28,4 +28,8 @@ bool pkgTxPush(const char *info, size_t len, int dly, uint8_t Ch, const DigiKey 
 // takes no more than half of the queue meanwhile. The queue counts what became of it.
 bool pkgTxPushHeard(const char *info, size_t len);
 bool txIdle();
+// Mode C clears the queue and the statistics. The first call, right before it sleeps, keeps the
+// number of packets that still wait, and the second adds it to the dropped ones of the next start.
+void keepLostInSleep();
+void countLostInSleep();
 void aprs_tx_callback(bool success);

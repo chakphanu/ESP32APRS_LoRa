@@ -297,6 +297,7 @@ RTC_DATA_ATTR TelemetryType *Telemetry;
 
 RTC_DATA_ATTR float VBat;
 RTC_DATA_ATTR bool VBat_Flag = false;
+RTC_DATA_ATTR uint16_t txLostInSleep = 0; // Fills a gap: no other RTC variable moves.
 RTC_DATA_ATTR float TempNTC;
 bool VbatRead = true;
 
@@ -402,6 +403,7 @@ void setup()
 
     int BootReason = esp_reset_reason();
     allocatePacketStorage();
+    countLostInSleep();
     initEarlyHardware();
     loadBootConfiguration();
 

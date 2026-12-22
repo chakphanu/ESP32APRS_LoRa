@@ -774,6 +774,12 @@ void fw::board::invalidateAdcAfterSleep()
     wakeNeedsAdcRefresh = false;
 }
 struct DeepSleep {};
+int lossesKept = 0;
+void keepLostInSleep()
+{
+    check(!count(Event::DeepSleep), "The lost packets are counted after the sleep");
+    ++lossesKept;
+}
 void esp_deep_sleep_start()
 {
     check(pauseHeld && gateHeld && !pmuHeld, "Admission not held in deep sleep");
@@ -929,6 +935,7 @@ void normalC()
     catch (const DeepSleep &) {}
     CHECK_POWER(Awake, EnterC, None, Unchanged, 0);
     check(count(Event::DeepSleep) == 1 && !pwr_status && wakeUs == 2000000, "Expected deep sleep C");
+    check(lossesKept == 1, "The lost packets were not counted");
     ordered({Event::Pause, Event::RadioRests, Event::PowerOff, Event::GpioWake,
              Event::TimerWake, Event::DeepSleep});
 }

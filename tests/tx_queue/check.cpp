@@ -21,6 +21,7 @@
 static std::mutex queueLock;
 const SemaphoreHandle_t txQueueMutex = &queueLock;
 DigiHistory digiHistory;
+uint16_t txLostInSleep;
 
 // The settings of a radio are on their way into its chip.
 static bool settingUp[2] = {};
@@ -608,6 +609,31 @@ static void testHeard()
     }
 }
 
+// What waits for a login or for a failed radio when Mode C sleeps is lost, and counted by the
+// next start, once.
+static void testLostInSleep()
+{
+    keepLostInSleep();
+    assert(txLostInSleep == 0);
+    aprsClient = Socket{};
+    aprsClient.up = false;
+    radioFailed[0] = true;
+    assert(pkgTxPushHeard(line.c_str(), line.size()) && push(line, RF_CHANNEL));
+    assert(txIdle());
+    keepLostInSleep();
+    assert(txLostInSleep == 2);
+    for (auto &slot : slots) // The start.
+        slot = {};
+    status = {};
+    countLostInSleep();
+    assert(status.dropCount == 2 && txLostInSleep == 0);
+    countLostInSleep();
+    assert(status.dropCount == 2);
+    status = {};
+    radioFailed[0] = false;
+    aprsClient = Socket{};
+}
+
 static void testConcurrentProducers()
 {
     config.tx_timeslot = 0;
@@ -648,6 +674,7 @@ int main()
     testRest();
     testRestart();
     testHeard();
+    testLostInSleep();
     testConcurrentProducers();
 #ifdef RF2
     constexpr int radios = 2;
