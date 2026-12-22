@@ -43,7 +43,7 @@ export default {
   factoryPassword: "Set a web password of your own first, on the page System. With the factory password anybody in the network could store a key.",
   commandsHelp: "This device can run AT commands from APRS messages. Everybody can read a command that is signed with your key, but nobody can change it. This page takes the place of the old MESSAGE switch under AT-COMMAND CHANNEL. Make the key and sign with tools/signed_at.py. The private key never belongs on a web page.",
   runCommandsHelp: "Off: every message is only text. Require signed: only commands with your signature run. Insecure: commands of every station run.",
-  insecureQuestion: "Let every station command this device?\n\nAny station, by RF or through APRS-IS, can then change and restart this device, and read the settings that it can change. Nobody checks who sends a command, and call signs can be faked.",
+  insecureQuestion: "Let every station command this device?\n\nAny station, by RF or through APRS-IS, can then change and restart this device, and read the settings that it can change. Nobody checks who sends a command, and call signs can be faked.\n\nSave your own settings first: what is not saved is lost when a station restarts the device.",
   leftInsecure: "Saved, with all settings that are in use now. Other stations may have changed some of them: look through the pages, or load a settings file that you trust.",
   privateKey: "This is a private key. It was not sent. Keep it off every web page. If you have ever sent it, make a new key and store the new public key in every device.",
   newKeyHelp: "The line that signed_at.py export prints. It replaces the present key.", keyStored: "The key is stored.",
