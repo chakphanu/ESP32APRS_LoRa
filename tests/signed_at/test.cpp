@@ -704,10 +704,19 @@ struct FakeBoard final : Board
         order += apply ? "a" : "";
         return radioWorks;
     }
+    bool restartAfter(uint32_t ms) override
+    {
+        if (ms && !timerWorks)
+            return false;
+        timer = ms;
+        timerSet = now;
+        return true;
+    }
     void restart() override
     {
         ram = radio = flash;
         locked = changing = busy = false;
+        timer = 0; // Like everything else in RAM.
         order += 'R';
         session = std::make_unique<Session>(*this);
     }
@@ -740,8 +749,20 @@ struct FakeBoard final : Board
         {
             busy = busy && !(transmit && i >= 5);
             session->poll(now += 1000);
+            assert(!timer || now - timerSet < timer); // The session is always first.
         }
     }
+    // The task that calls the session hangs. Returns the seconds until the restart.
+    uint32_t hang()
+    {
+        assert(timer);
+        const uint32_t start = now;
+        now = timerSet + timer;
+        restart();
+        return (now - start) / 1000;
+    }
+    uint32_t timer = 0, timerSet = 0; // 0: off.
+    bool timerWorks = true;
     std::unique_ptr<Session> session = std::make_unique<Session>(*this);
     uint32_t now = UINT32_MAX - 300000;
 };
@@ -946,6 +967,51 @@ static void testSession()
 }
 
 // The script and the device must agree about the secret of a real batch.
+// Whatever the new settings do to the task: the old ones come back.
+static void testHangingTask()
+{
+    const std::string secret(secretChars, '7'), start = trialOf(secret), right = "#005!" + secret;
+    const FakeBoard::Settings old = FakeBoard().flash;
+    const auto phase = [](const FakeBoard &board) { return board.session->status(board.now).phase; };
+    for (const uint32_t passed : {0u, 5u, 8u, 300u, 606u})
+    {
+        FakeBoard board;
+        assert(!board.timer);
+        board.batch(5, start.c_str());
+        board.pass(passed);
+        const bool changed = passed > 7;
+        assert((phase(board) == Phase::OnTrial) == changed && (board.radio == old) != changed);
+        const uint32_t total = passed + board.hang();
+        assert(board.radio == old && board.flash == old && !board.timer && total <= (changed ? 7 + 660 : 180));
+        assert(!changed || total >= 7 + trialTime / 1000);
+    }
+    {
+        // It must not end what has ended: confirmed, given up, refused or restarted.
+        FakeBoard board;
+        board.batch(5, start.c_str());
+        board.pass(8);
+        board.flashWorks = false;
+        assert(board.confirm(right) == Taken::Yes && phase(board) == Phase::Saving && board.timer);
+        board.flashWorks = true;
+        board.pass(30);
+        assert(phase(board) == Phase::Idle && !board.timer);
+        board.radioFree = false;
+        board.batch(6, start.c_str());
+        board.pass(120);
+        assert(board.sent.back() == "#006 RADIO BUSY" && !board.timer);
+        board.ram["DIGI_EN"] = "1";
+        board.batch(7, start.c_str());
+        assert(board.sent.back().find("#007 NOT STARTED") == 0 && !board.timer);
+        board.batch(8, "AT+RESET");
+        assert(!board.timer);
+    }
+    // Without the timer there is no trial.
+    FakeBoard board;
+    board.timerWorks = false;
+    board.batch(5, start.c_str());
+    assert(board.sent.back() == "#005 NOT STARTED, NO MEMORY" && !board.locked && phase(board) == Phase::Idle);
+}
+
 static void testConfirmation()
 {
     std::vector<std::string> parts;
@@ -1297,6 +1363,7 @@ int main()
     testRandomInput();
     testCommands();
     testSession();
+    testHangingTask();
     testConfirmation();
     testPaste();
     testSender();

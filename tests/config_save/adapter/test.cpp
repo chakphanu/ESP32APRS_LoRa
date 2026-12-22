@@ -611,6 +611,17 @@ static void testLockedSaves()
     unlockSaves();
 }
 
+// The last test: nothing can be written after it, as before a restart.
+static void testStoppedWrites()
+{
+    unsigned during = 0;
+    writeBackend = [&](const Configuration &) { return during += !stopWrites(); };
+    unsigned before = writes;
+    assert(save() && during == 1 && writes == before + 1);
+    assert(stopWrites() && stopWrites());
+    assert(!save() && writes == before + 1);
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 2);
@@ -701,6 +712,7 @@ int main(int argc, char **argv)
         // Each reload allocates one candidate using the same allocator as
         // the initial slot (including the failed PSRAM attempt, if any).
         assert(psramAllocations + internalAllocations == 3 * allocations);
+        testStoppedWrites();
     }
 
     printf("Configuration persistence adapter tests passed, SOC_UART_NUM=%d, %s, config=%zu bytes\n",

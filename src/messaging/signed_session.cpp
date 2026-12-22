@@ -149,6 +149,11 @@ void Session::run(const Event &event, uint32_t now)
         // Saving them here would keep what somebody has only tried out so far.
         if (!board.lockSettings())
             return answer(event.sender, event.index, "NOT STARTED, SAVE THE SETTINGS IN USE FIRST");
+        if (!board.restartAfter(changeLimit + hangLimit))
+        {
+            board.unlockSettings();
+            return answer(event.sender, event.index, "NOT STARTED, NO MEMORY");
+        }
         trial.index = event.index;
         strcpy(trial.scope, event.scope);
         memcpy(trial.hash, trialHash(event.text), trialHashChars);
@@ -172,6 +177,7 @@ void Session::keep(uint32_t now)
     const bool first = machine.snapshot().retryCount == 0;
     if (board.keepSettings())
     {
+        board.restartAfter(0);
         send(Signal::Saved, now);
         return answer(sender, trial.index, "CONFIRMED");
     }
@@ -188,6 +194,7 @@ void Session::change(uint32_t now)
         if (now - queued < changeLimit)
             return;
         send(Signal::GiveUp, now); // Nothing was changed yet.
+        board.restartAfter(0);
         board.unlockSettings();
         return answer(sender, trial.index, "RADIO BUSY");
     }
@@ -201,6 +208,7 @@ void Session::change(uint32_t now)
     if (outcome.complete && works)
     {
         applied = now;
+        board.restartAfter(trialTime + hangLimit);
         return send(Signal::Applied, now);
     }
     send(Signal::Failed, now);

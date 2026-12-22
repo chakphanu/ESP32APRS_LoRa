@@ -13,13 +13,15 @@
 // before it: it starts only if flash already has the settings in use. Saving
 // stays blocked until the confirmation arrives. Without one the device
 // restarts after 10 minutes. A restart for any other reason, such as a power
-// cut, brings the old values back as well.
+// cut, brings the old values back as well. If the new settings make the task
+// hang, a timer of the board restarts the device a little later.
 namespace fw::signed_at {
 constexpr uint32_t trialTime = 10 * 60000; // From the change until the confirmation.
 constexpr uint32_t replySettle = 2000;     // The queue stays empty this long.
 constexpr uint32_t replyLimit = 60000;     // Then go on, although an answer may be lost.
 constexpr uint32_t saveGap = 30000;        // Before another try to save confirmed settings.
 constexpr uint32_t changeLimit = 120000;   // For the radio to become free, with the time above.
+constexpr uint32_t hangLimit = 60000;      // Later than planned. Then the task that calls a Session hangs.
 
 class Board : public Executor
 {
@@ -42,6 +44,9 @@ public:
     virtual bool beginChange() = 0;
     virtual bool endChange(bool apply) = 0;
     virtual void restart() = 0;
+    // Restart after this time, even if the calling task hangs by then. This
+    // replaces an earlier time, and 0 ends it. False if that is not possible.
+    virtual bool restartAfter(uint32_t ms) = 0;
 
 protected:
     ~Board() = default;

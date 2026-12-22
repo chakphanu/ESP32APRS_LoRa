@@ -9,7 +9,11 @@
 #include "network/wifi.h"
 #include <LibAPRSesp.h>
 #include <WiFi.h>
+#include <atomic>
 #include <esp_mac.h>
+#include <esp_rom_sys.h>
+#include <esp_system.h>
+#include <esp_timer.h>
 #include <memory>
 #include <mutex>
 #include <new>
@@ -64,8 +68,64 @@ struct Flash final : IndexStore
     }
 } flash;
 
+// Restarts the device when taskAPRS hangs in a trial. Runs in the timer task,
+// so it takes no lock and does not wait.
+class HangTimer
+{
+public:
+    bool set(uint32_t ms)
+    {
+        armed = false;
+        if (!ms)
+        {
+            if (handle)
+                esp_timer_stop(handle);
+            return true;
+        }
+        esp_timer_create_args_t setup{};
+        setup.callback = [](void *self) { static_cast<HangTimer *>(self)->expired(); };
+        setup.arg = this;
+        setup.name = "trial";
+        if (!handle && esp_timer_create(&setup, &handle) != ESP_OK)
+            return false;
+        esp_timer_stop(handle);
+        waits = 0;
+        armed = true;
+        return start(ms);
+    }
+
+private:
+    bool start(uint32_t ms)
+    {
+        due = millis() + ms;
+        return esp_timer_start_once(handle, uint64_t{ms} * 1000) == ESP_OK;
+    }
+
+    void expired()
+    {
+        if (!armed)
+            return;
+        // Late means that the device slept. Now the task has its turn first.
+        if (millis() - due > 1000)
+            return (void)start(hangLimit);
+        // A write of the settings takes seconds at most.
+        if (!fw::settings::stopWrites() && ++waits < 60)
+            return (void)start(1000);
+        systemRebootPending = true;
+        esp_rom_printf("Restart: signed AT trial hangs\n");
+        esp_restart();
+    }
+
+    esp_timer_handle_t handle = nullptr;
+    std::atomic<bool> armed{false};
+    std::atomic<uint32_t> due{0};
+    unsigned waits = 0;
+};
+
 struct Device final : Board
 {
+    HangTimer hang;
+
     std::unique_ptr<RadioLock> radio;
 
     void run(const char *command, char *reply, size_t size) override
@@ -110,6 +170,7 @@ struct Device final : Board
         return works;
     }
     void restart() override { systemRestart("signed AT command"); }
+    bool restartAfter(uint32_t ms) override { return hang.set(ms); }
 } device;
 
 std::unique_ptr<Receiver> receiver; // Exists while the feature is on and has a key.

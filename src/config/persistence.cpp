@@ -46,6 +46,9 @@ uint64_t markOf(const Configuration &settings)
     return mark;
 }
 
+enum class Writer : uint8_t { Idle, Writing, Stopped };
+std::atomic<Writer> writer{Writer::Idle};
+
 constexpr unsigned queueTimeoutMs = 1500;
 
 void *allocateStorage(size_t alignment, size_t size)
@@ -61,7 +64,11 @@ void *allocateStorage(size_t alignment, size_t size)
 
 void writeClaimed(Slot::Ticket ticket, const Configuration &snapshot, bool notifyRequester)
 {
-    const bool saved = saveConfiguration(config_paths::primaryFile, snapshot);
+    Writer idle = Writer::Idle;
+    const bool allowed = writer.compare_exchange_strong(idle, Writer::Writing);
+    const bool saved = allowed && saveConfiguration(config_paths::primaryFile, snapshot);
+    if (allowed)
+        writer = Writer::Idle;
     const uint64_t mark = markOf(snapshot);
     Edit lock;
     if (!lock || !slot->complete(ticket, saved))
@@ -306,6 +313,12 @@ bool saveAndUnlock()
         return true;
     savesLocked = true;
     return false;
+}
+
+bool stopWrites()
+{
+    Writer idle = Writer::Idle;
+    return writer.compare_exchange_strong(idle, Writer::Stopped) || idle == Writer::Stopped;
 }
 
 void pauseForShutdown()

@@ -92,6 +92,11 @@ void unlockSaves();
 // Save the live settings and unlock. They stay locked if that fails.
 bool saveAndUnlock();
 
+// For a restart from a timer, when the task that should do it hangs. False
+// while the settings are being written. After true nobody writes them until the
+// restart. Never waits, and needs no lock.
+bool stopWrites();
+
 // Pause for a reversible transition and resume on every exit from its scope.
 class Pause
 {
