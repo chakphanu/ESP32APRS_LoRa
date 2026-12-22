@@ -162,8 +162,8 @@ static bool refusesPackets(uint8_t channel, const RadioConfig &radio)
     return same && !transmits(radio);
 }
 
-// The library encodes with the stored settings, so they must be those of the chip
-// until it has the frame. False leaves the packet for a later pass.
+// The library encodes with the settings of the last setup. While the stored ones are
+// others, the packet waits for the next setup: false leaves it for a later pass.
 static bool handToRadio(uint8_t channel, const RadioConfig &radio, txQueueType &entry)
 {
     const fw::radio::SameSettings same(channel);
