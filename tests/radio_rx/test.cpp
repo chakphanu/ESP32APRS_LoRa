@@ -3,7 +3,7 @@
 #define main oracle_main
 #include "oracle.cpp"
 #undef main
-#include "LibAPRS.cpp"
+#include "library.cpp"
 
 static FakeRadio &first = radios[0], &second = radios[1];
 

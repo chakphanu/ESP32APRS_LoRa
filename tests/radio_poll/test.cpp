@@ -486,6 +486,26 @@ static void rf2MissedDequeue()
     }
 }
 
+// A pass does one thing per radio: a frame that arrives while the pass ends a
+// transmit is delivered by the next pass, 10 ms later.
+static void rf2ReceiveAfterTx()
+{
+    configureLora(false);
+    init();
+    send(2, shortPacket);
+    poll("start");
+    fire(2, false);
+    radios[1].rx = prefixPacket(secondPacket);
+    radios[1].onReceive = [] {
+        radios[1].onReceive = nullptr;
+        fire(2, false);
+    };
+    poll("RF2 done, frame arrives");
+    assert(!APRS_rf2TxBusy() && rxCallbacks == 0);
+    poll("frame delivered");
+    assert(rxCallbacks == 1);
+}
+
 // TX done of one frame must not end the next one.
 static void rf2StaleTxDone()
 {
@@ -525,6 +545,7 @@ static const std::map<std::string, void (*)()> cases{
     {"send-after-sleep", sendAfterSleep},
 #ifdef RF2
     {"rf2-missed-dequeue", rf2MissedDequeue},
+    {"rf2-receive-after-tx", rf2ReceiveAfterTx},
     {"rf2-stale-tx-done", rf2StaleTxDone},
 #endif
 };

@@ -8,7 +8,7 @@ here=$PWD
 tree=$(realpath "${1:-../..}")
 if [ -n "${2:-}" ]; then mkdir -p "$2"; out=$(realpath "$2"); else out=$(mktemp -d); trap 'rm -rf "$out"' EXIT; fi
 lib="$tree/lib/LibAPRS_LoRa"
-mapfile -d '' sources < <(find "$lib" -maxdepth 1 -type f -name '*.cpp' ! -name RadioHal.cpp ! -name KISS.cpp -print0 | sort -z)
+mapfile -d '' sources < <(find "$lib" -maxdepth 1 -type f -name '*.cpp' ! -name LibAPRS.cpp ! -name RadioHal.cpp ! -name KISS.cpp -print0 | sort -z)
 cases="lora-ax25 lora-text lora-fixed g3ruh-fixed g3ruh-fifo g3ruh-sx126x gfsk-fixed gfsk-fifo gfsk-sx126x gfsk-text-fixed gfsk-text-fifo gfsk-text-sx126x ais ais-fixed cadence init-fail"
 for variant in single dual one_watt; do
     flags=
@@ -16,7 +16,7 @@ for variant in single dual one_watt; do
     if [ "$variant" = one_watt ]; then flags="-DT_BEAM_S3_1W -DCONFIG_IDF_TARGET_ESP32S3=1"; fi
     # shellcheck disable=SC2086
     "${CXX:-g++}" -std=gnu++17 -O2 -funsigned-char -w ${ORACLE_CXXFLAGS:-} $flags -I "$here/mock" -I "$lib" -I "$tree/include" \
-        "$here/oracle.cpp" "$here/fake_hal.cpp" "${sources[@]}" "$lib/CRC-CCIT.c" -o "$out/$variant"
+        "$here/oracle.cpp" "$here/library.cpp" "$here/fake_hal.cpp" "${sources[@]}" "$lib/CRC-CCIT.c" -o "$out/$variant"
     extra=
     if [ "$variant" = dual ]; then extra="async fixed-fail fifo-takeover mixed"; fi
     for case in $cases $extra; do "$out/$variant" "$case" >"$out/$variant-$case.trace"; done

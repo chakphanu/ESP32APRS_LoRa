@@ -9,7 +9,7 @@ tree=$(realpath "${1:-../..}")
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 lib="$tree/lib/LibAPRS_LoRa"
-mapfile -d '' sources < <(find "$lib" -maxdepth 1 -type f -name '*.cpp' ! -name RadioHal.cpp ! -name KISS.cpp -print0 | sort -z)
+mapfile -d '' sources < <(find "$lib" -maxdepth 1 -type f -name '*.cpp' ! -name LibAPRS.cpp ! -name RadioHal.cpp ! -name KISS.cpp -print0 | sort -z)
 failed=0
 for variant in single dual one_watt; do
     flags=
@@ -18,7 +18,7 @@ for variant in single dual one_watt; do
     # shellcheck disable=SC2086
     "${CXX:-g++}" -std=gnu++17 -O1 -g -funsigned-char -w -fsanitize=address,undefined -fno-sanitize-recover=all $flags \
         -I "$oracle" -I "$oracle/mock" -I "$lib" -I "$tree/include" \
-        test.cpp "$oracle/fake_hal.cpp" "${sources[@]}" "$lib/CRC-CCIT.c" -o "$tmp/$variant"
+        test.cpp "$oracle/library.cpp" "$oracle/fake_hal.cpp" "${sources[@]}" "$lib/CRC-CCIT.c" -o "$tmp/$variant"
     # One process per case: the library keeps its state in statics.
     for case in $("$tmp/$variant"); do
         if ! "$tmp/$variant" "$case" >"$tmp/trace" 2>"$tmp/errors"; then

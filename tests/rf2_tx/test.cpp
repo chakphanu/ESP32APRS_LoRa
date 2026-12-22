@@ -3,13 +3,15 @@
 #define main oracle_main
 #include "oracle.cpp"
 #undef main
-#include "LibAPRS.cpp"
+#include "library.cpp"
 
 static FakeRadio &radio = radios[1];
 
 static bool pass()
 {
-    return APRS_poll();
+    const bool active = APRS_poll();
+    checkLinks();
+    return active;
 }
 
 // Queues `length` bytes as they are; the encoder is not part of this test.
@@ -140,12 +142,38 @@ static void channelActivity()
     assert(pass() && !rf2TxActive && rxState1.disabled() && !radioHal1);
 }
 
+// A machine that lost track of the radio refuses to pause. The poll must not
+// transmit then; it listens again, which repairs the state, and keeps the frame.
+static void lostState()
+{
+    setup(RF_MODE_LoRa, RF_SX1262, 22);
+    for (const bool closed : {true, false})
+    {
+        closed ? rf2Link.close(clockMs) : rf2Link.pause(clockMs);
+        const uint8_t rejected = rf2Link.rejected();
+        queueFrame(30);
+        assert(!APRS_poll() && frameQueued(30) && !rf2TxActive && !rxState1.disabled());
+        assert(rf2Link.rejected() == uint8_t(rejected + 1));
+        assert(APRS_poll() && rf2TxActive && radio.tx.size() == 30);
+        radio.dio();
+        assert(APRS_poll() && !rf2TxActive && !rxState1.disabled());
+
+        closed ? rf2Link.close(clockMs) : rf2Link.pause(clockMs);
+        const int received = rxCallbacks;
+        inject(2, prefixPacket(secondPacket), false);
+        APRS_poll();
+        assert(rxCallbacks == received + 1 && !rxState1.disabled());
+        assert(rf2Link.state() == fw::radio::LinkState::Listening);
+    }
+}
+
 static void runTests()
 {
     claimDuringReceive();
     packetLengths();
     failures();
     channelActivity();
+    lostState();
     puts("RF2 FIFO, packet sent, length restore, timeout, RX priority and CAD passed");
 }
 

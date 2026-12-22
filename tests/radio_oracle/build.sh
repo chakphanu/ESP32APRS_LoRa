@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds one test that includes the whole LibAPRS.cpp to reach its statics,
+# Builds one test that includes library.cpp to reach the statics of LibAPRS.cpp,
 # with the fake HAL and the fixture of this directory.
 # Usage: build.sh tree test.cpp output [compiler flags...]
 set -eu

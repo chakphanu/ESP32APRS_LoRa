@@ -133,9 +133,11 @@ static void init(bool expected=true){
     result=APRS_init2(&config);printf("RF2 init %d\n",result);assert(result==expected);
 #endif
 }
+void checkLinks(); // library.cpp
 static void poll(const char *label){
     printf("POLL %s at %u\n",label,clockMs);
     bool value=APRS_poll();
+    checkLinks();
     printf("POLL result %d txState %d rxCb %d txCb %d counts %u %u",value,ax25_stateTx.load(),rxCallbacks,txCallbacks,status.txCount,status.dropCount);
 #ifdef RF2
     printf(" rf2Busy %d",APRS_rf2TxBusy());
