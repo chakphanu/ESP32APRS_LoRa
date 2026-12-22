@@ -207,6 +207,16 @@ void checkUnparsedSymbol(pbuf_t &aprs, const std::string &raw,
     check(!decodeFrame(aprs, raw, true), raw + " list skips unparsed frame");
 }
 
+void checkNoPosition(pbuf_t &aprs, const std::string &raw, const std::string &symbol, const char *file)
+{
+    for (bool list : {false, true})
+    {
+        check(decodeFrame(aprs, raw, list), raw + " is a station without a position");
+        check(!(aprs.flags & F_HASPOS) && aprs.lat == 0.0 && aprs.lng == 0.0, raw + " no coordinates");
+        check(detailSymbol(aprs) == symbol && detailIcon(aprs) == file, raw + " symbol and icon");
+    }
+}
+
 void checkWeather(pbuf_t &aprs, const std::string &raw, const std::string &web,
                   const std::string &pressure, const std::string &wind)
 {
@@ -279,13 +289,13 @@ void testWeatherUI()
         }
     }
 
-    // Position filling can retain the symbol before rejecting coordinates.
-    checkUnparsedSymbol(aprs, "N0WX>APRS:!0000.00N000000.00E#", "0#", "35-2.png");
-    checkUnparsedSymbol(aprs, "N0WX>APRS:!0000.00NP00000.00E#", "P#", "35-2.png");
-    checkUnparsedSymbol(aprs, "N0WX>APRS:!0000.00N/00000.00E#", "/#", "35-1.png");
-    checkUnparsedSymbol(aprs, "N0WX>APRS:!0000.00N\\00000.00E#", "\\#", "35-2.png");
-    checkUnparsedSymbol(aprs, "N0WX>APRS:!0000.00Na00000.00E#", " #", "dot.png");
-    checkUnparsedSymbol(aprs, "N0WX>APRS:!0000.00N/00000.00E\x7f", "/\x7f", "dot.png");
+    // The null position is a position that the station does not know.
+    checkNoPosition(aprs, "N0WX>APRS:!0000.00N000000.00E#", "0#", "35-2.png");
+    checkNoPosition(aprs, "N0WX>APRS:!0000.00NP00000.00E#", "P#", "35-2.png");
+    checkNoPosition(aprs, "N0WX>APRS:!0000.00N/00000.00E#", "/#", "35-1.png");
+    checkNoPosition(aprs, "N0WX>APRS:!0000.00N\\00000.00E#", "\\#", "35-2.png");
+    checkNoPosition(aprs, "N0WX>APRS:!0000.00Na00000.00E#", " #", "dot.png");
+    checkNoPosition(aprs, "N0WX>APRS:!0000.00N/00000.00E\x7f", "/\x7f", "dot.png");
     checkUnparsedSymbol(aprs, "N0WX>APRS:!0000.00N", "  ", "dot.png");
 
     // A missing table/code can occur in reports without position.

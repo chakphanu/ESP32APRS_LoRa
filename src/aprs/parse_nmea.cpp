@@ -1,4 +1,5 @@
 #include "parse_internal.h"
+#include <math.h>
 
 namespace fw::aprs {
 
@@ -464,6 +465,8 @@ int parse_aprs_nmea(pbuf_t *pb, const char *body, const char *body_end)
 	// hlog(LOG_DEBUG, "   lat: %c %2d %7.4f   lng: %c %2d %7.4f",
 	//                 lac, la, lat, loc, lo, lng);
 
+	if (!(lat < 60 && lng < 60))
+		lat = NAN; // Also for minutes that are not a number.
 	lat = (float)la + lat / 60.0;
 	lng = (float)lo + lng / 60.0;
 

@@ -332,67 +332,19 @@ PopupResult dispWindow(String line, uint8_t mode, bool filter)
                     Monitor = true;
                 }
 
-                // A refused base read defers the head instead of guessing a
-                // distance. Only a distance filter needs the base.
-                if ((config.dispFilter & FILTER_POSITION) && (aprs.packettype & T_POSITION) &&
-                    config.filterDistant != 0 && !baseAvailable)
-                    return PopupResult::Deferred;
-
                 if ((config.dispFilter & FILTER_POSITION) && (aprs.packettype & T_POSITION))
                 {
-                    double dist = aprsParse.distance(lon, lat, aprs.lng, aprs.lat);
                     if (config.filterDistant == 0)
-                    {
                         Monitor = true;
-                    }
+                    // A station that does not know its position is not nearby.
+                    else if (!(aprs.flags & F_HASPOS))
+                        Monitor = false;
+                    // A refused base read defers the head instead of guessing a
+                    // distance. Only a distance filter needs the base.
+                    else if (!baseAvailable)
+                        return PopupResult::Deferred;
                     else
-                    {
-                        if (dist < config.filterDistant)
-                            Monitor = true;
-                        else
-                            Monitor = false;
-                    }
-                }
-
-                if ((config.dispFilter & FILTER_POSITION) && (aprs.packettype & T_POSITION))
-                {
-                    if (aprs.flags & F_CSRSPD)
-                    {
-                        double dist = aprsParse.distance(lon, lat, aprs.lng, aprs.lat);
-                        if (config.filterDistant == 0)
-                        {
-                            Monitor = true;
-                        }
-                        else
-                        {
-                            if (dist < config.filterDistant)
-                                Monitor = true;
-                            else
-                                Monitor = false;
-                        }
-                    }
-                }
-
-                if ((config.dispFilter & FILTER_POSITION) && (aprs.packettype & T_POSITION))
-                {
-                    if (aprs.flags & F_CSRSPD)
-                    {
-                        if (aprs.speed > 0)
-                        {
-                            double dist = aprsParse.distance(lon, lat, aprs.lng, aprs.lat);
-                            if (config.filterDistant == 0)
-                            {
-                                Monitor = true;
-                            }
-                            else
-                            {
-                                if (dist < config.filterDistant)
-                                    Monitor = true;
-                                else
-                                    Monitor = false;
-                            }
-                        }
-                    }
+                        Monitor = aprsParse.distance(lon, lat, aprs.lng, aprs.lat) < config.filterDistant;
                 }
             }
             else

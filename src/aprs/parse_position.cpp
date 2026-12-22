@@ -3,46 +3,24 @@
 
 namespace fw::aprs {
 
-/*
- *	Fill the pbuf_t structure with a parsed position and
- *	symbol table & code. Also does range checking for lat/lng
- *	and pre-calculates cosf(lat) for range filters.
- */
-
+// Report the symbol and a possible position. An impossible one drops the
+// position and keeps the packet. The null position means that the station does
+// not know it (APRS101 page 25). Latitude ends at 90 and longitude at 180
+// degrees, both included (page 23).
 int pbuf_fill_pos(pbuf_t *pb, const float lat, const float lng, const char sym_table, const char sym_code)
 {
-	int bad = 0;
-	/* symbol table and code */
 	pb->symbol[0] = sym_table;
 	pb->symbol[1] = sym_code;
 	pb->symbol[2] = 0;
 
-	/* Is it perhaps a weather report ? */
-	// if (sym_code == '_' && (sym_table == '/' || sym_table == '\\'))
-	//	pb->packettype |= T_WX;
-	// if (sym_code == '@' && (sym_table == '/' || sym_table == '\\'))
-	//	pb->packettype |= T_WX;	/* Hurricane */
-
-	bad |= (lat < -89.9 && -0.0001 <= lng && lng <= 0.0001);
-	bad |= (lat > 89.9 && -0.0001 <= lng && lng <= 0.0001);
-
-	if (-0.0001 <= lat && lat <= 0.0001)
+	const bool null = fabsf(lat) <= 0.0001F && fabsf(lng) <= 0.0001F;
+	// Not a number fails here too.
+	if (!null && fabsf(lat) <= 90 && fabsf(lng) <= 180)
 	{
-		bad |= (-0.0001 <= lng && lng <= 0.0001);
-		bad |= (-90.01 <= lng && lng <= -89.99);
-		bad |= (89.99 <= lng && lng <= 90.01);
+		pb->lat = lat;
+		pb->lng = lng;
+		pb->flags |= F_HASPOS;
 	}
-
-	if (bad || lat < -90.0 || lat > 90.0 || lng < -180.0 || lng > 180.0)
-	{
-		return 0; /* out of range */
-	}
-
-	pb->lat = lat;
-	pb->lng = lng;
-
-	pb->flags |= F_HASPOS; /* the packet has positional data */
-
 	return 1;
 }
 
@@ -251,11 +229,11 @@ int parse_aprs_uncompressed(pbuf_t *pb, const char *body, const char *body_end)
 	else if (lng_hemi != 'E' && lng_hemi != 'e')
 		return 0; /* neither west or east? bail out ... */
 
-	if (lat_deg > 89 || lng_deg > 179)
-		return 0; /* too large values for lat/lng degrees */
-
 	lat = (float)lat_deg + (float)lat_min / 60.0 + (float)lat_min_frag / 6000.0;
 	lng = (float)lng_deg + (float)lng_min / 60.0 + (float)lng_min_frag / 6000.0;
+
+	if (lat_min > 59 || lng_min > 59)
+		lat = NAN;
 
 	/* Finally apply south/west indicators */
 	if (issouth)

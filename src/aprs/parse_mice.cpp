@@ -148,7 +148,7 @@ int parse_aprs_mice(pbuf_t *pb, const unsigned char *body, const unsigned char *
 	{
 		return refuse(pb, "Mic-E latitude");
 	}
-	lat = (float)lat_deg + (float)lat_min / 60.0 + (float)lat_min_frag / 6000.0;
+	lat = lat_min > 59 ? NAN : (float)lat_deg + (float)lat_min / 60.0 + (float)lat_min_frag / 6000.0;
 
 	// check the north/south direction and correct the latitude if necessary
 	if (d_start[3] <= 0x4c)
