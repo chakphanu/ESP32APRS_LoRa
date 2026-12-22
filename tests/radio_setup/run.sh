@@ -15,7 +15,7 @@ for radios in "" -DRF2; do
         -I../i2c_board/mock -I../../include -I../../src -c ../../src/config/board_defaults.cpp -o "$tmp/board_defaults.o"
     "${CXX:-c++}" $flags -Wall -Wextra -Werror -include WString.h \
         test.cpp ../../src/radio/poll.cpp ../../src/radio/setup.cpp ../../src/radio/hooks.cpp \
-        ../../src/commands/radio_commands.cpp \
+        ../../src/commands/setting_commands.cpp \
         ../../src/config/persistence.cpp ../../src/config/serial_settings.cpp "$tmp/defaults.o" "$tmp/board_defaults.o" -o "$tmp/test"
     "$tmp/test"
 done

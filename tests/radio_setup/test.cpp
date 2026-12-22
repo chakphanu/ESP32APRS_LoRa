@@ -6,7 +6,7 @@
 #include "app/power_activity.h"
 #include "app/statistics.h"
 #include "board/power_state.h"
-#include "commands/radio_commands.h"
+#include "commands/setting_commands.h"
 #include "config_persistence.h"
 #include "radio/setup.h"
 #include <cassert>
@@ -132,7 +132,7 @@ static std::string at(const char *command)
 {
     fw::settings::Edit edit;
     assert(edit);
-    const auto reply = fw::at::radioCommand(fw::at::parse(command), config);
+    const auto reply = fw::at::settingCommand(fw::at::parse(command), config, true);
     assert(reply);
     return *reply;
 }

@@ -98,13 +98,18 @@ assert not re.search(r"[{|~]", "".join(run("resend", "--key", small, "001")))
 # Every command that the handler knows, with the rule of the script. The device must agree.
 sources = "".join((root / "src/commands" / name).read_text() for name in ("handleATCommand.cpp", "log_commands.cpp"))
 names = set(re.findall(r'"AT\+([A-Z0-9_]+)', sources))
-radio = re.findall(r'key == "([A-Z0-9_]+)"', (root / "src/commands/radio_commands.cpp").read_text())
-names |= {prefix + name for prefix in ("RF_", "RF1_") for name in radio}
-unknown = (tool.SETTINGS | tool.TRIAL_SETTINGS) - names
+table = re.findall(r'^    (SETTING|SECRET|RADIO)\("([A-Z0-9_]+)"', (root / "src/commands/setting_commands.cpp").read_text(), re.M)
+names |= {name for kind, name in table if kind != "RADIO"}
+names |= {prefix + name for prefix in ("RF_", "RF1_") for kind, name in table if kind == "RADIO"}
+# The lists still have commands that no firmware has answered: their code was a comment.
+never = {f"{station}_TLM_{part}" for station in ("TRK", "DIGI", "IGATE") for part in ("AVG", "SENSOR", "PRECISION", "OFFSET")}
+never |= {"WX_SENSOR_ENABLE", "WX_SENSOR_AVG", "WX_SENSOR_CH"}
+assert not never & names
+unknown = (tool.SETTINGS | tool.TRIAL_SETTINGS) - names - never
 assert not unknown, f"No such command: {unknown}"
 commands = [f"AT+{name}{end}" for name in sorted(names) for end in ("", "?", "=1", "?x")]
 (work / "rules.inc").write_text("static const struct { const char *command; Rule rule; } scriptRules[] = {\n" + "".join(
     f"    {{{text(c)}, Rule::{tool.rule_of(c).capitalize()}}},\n" for c in commands) + "};\n")
 # The queries that handleATCommand() answers with "***". Setting one must be refused.
-secret = re.findall(r'if \(cmd == "AT\+(\w+)\?"\)\s*\{?\s*return secret\(', sources)
+secret = [name for kind, name in table if kind == "SECRET"]
 assert len(secret) == 11 and not set(secret) & (tool.SETTINGS | tool.TRIAL_SETTINGS)

@@ -4,6 +4,8 @@
 #include "WiFi.h"
 #include "main.h"
 #include "stdlib_noniso.h"
+#include <cstring>
+#include <string>
 #ifdef LOG_FILE
 #include "storage/log_store.h"
 #include <string>
@@ -337,6 +339,25 @@ static void testDispatch()
     assert(loadCalls == 0);
 }
 
+static void testTexts()
+{
+    // Without quotes too. They used to cost the first letter here.
+    for (const char *value : {"\"MyNet\"", "MyNet"})
+    {
+        expect(String("AT+WIFI3SSID=") + value, "OK");
+        expect("AT+WIFI3SSID?", "MyNet");
+    }
+    // What does not fit is cut, and the display and the radio read both characters of a symbol.
+    std::memset(config.trk_symbol, 'x', sizeof(config.trk_symbol));
+    expect("AT+TRK_SYMBOL=\"/\"", "OK");
+    assert(!std::memcmp(config.trk_symbol, "/\0", sizeof(config.trk_symbol)));
+    expect("AT+TRK_SYMBOL=/>>", "OK");
+    expect("AT+TRK_SYMBOL?", "/>");
+    const String full(std::string(sizeof(config.igate_host) - 1, 'h').c_str());
+    expect(String("AT+IGATE_HOST=") + full + "more", "OK");
+    expect("AT+IGATE_HOST?", full.c_str());
+}
+
 // Settings that never did anything are gone, their commands are not.
 static void testUnusedSettings()
 {
@@ -541,6 +562,7 @@ int main()
     testFeatureCommands();
     testSecrets();
     testMessageCommandMode();
+    testTexts();
     testUnusedSettings();
     testEditFailure();
     printf("AT dispatch passed: %u commands\n", checks);
