@@ -672,9 +672,9 @@ static void testWarnings()
     assert(console.lines.size() == 2 + 144);
     // Every command with its sender. Text from the air cannot control a terminal.
     console.lines.clear();
-    assert(offer("N0CALL-7", "AT+TITLE=\x1b[2J^AT", "2") == Taken::Yes);
+    assert(offer("N0CALL-7", "AT+TITLE=\xc2\x9b""2J^AT", "2") == Taken::Yes);
     pass(1);
-    assert((console.lines == std::vector<std::string>{"INSECURE command from N0CALL-7: AT+TITLE=.[2J -> OK", "INSECURE command from N0CALL-7: AT -> OK"}));
+    assert((console.lines == std::vector<std::string>{"INSECURE command from N0CALL-7: AT+TITLE=..2J -> OK", "INSECURE command from N0CALL-7: AT -> OK"}));
     // Another use has the port.
     consoleFree = false;
     assert(offer("N0CALL-7", "AT", "3") == Taken::Yes);

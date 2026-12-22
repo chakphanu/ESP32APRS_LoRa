@@ -685,6 +685,17 @@ static void testCommands()
             assert(ruleOf(command.c_str(), Source::Plain) == Rule::Refused && ruleOf(command.c_str()) != Rule::Refused);
             assert(planOf(("AT+DIGI_EN=1^" + command).c_str(), Source::Plain) == Plan::Refused);
         }
+    // Control characters in no setting. A message may have other languages.
+    const std::string start = "AT+TRIAL=" HASH "^";
+    for (const auto &[command, rule] : scriptRules)
+        if (rule != Rule::Refused && strchr(command, '='))
+            for (int c = 1; c < 256; ++c)
+                for (const Source source : {Source::Signed, Source::Plain})
+                {
+                    const std::string text = (rule == Rule::Trial && source == Source::Signed ? start : "") + command + "a" + char(c) + "b";
+                    if (c != separator && (source == Source::Signed || ruleOf(command, source) != Rule::Refused))
+                        assert((planOf(text.c_str(), source) == Plan::Refused) == (c < 32 || c == 127));
+                }
     // No other command of strangers leads there. A new one has to be looked at.
     for (const auto &[command, rule] : scriptRules)
         if (ruleOf(command, Source::Plain) != Rule::Refused)

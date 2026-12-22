@@ -104,6 +104,18 @@ static void checkOwnersSettings()
     assert(send(std::string("AT+TRIAL=") + std::string(trialHashChars, '0') + "^AT+WIFI_MODE=1", Source::Signed) == "#001 1/1 OK" && config.wifi_mode == 1);
 }
 
+static void checkControls()
+{
+    strcpy(config.igate_comment, "old");
+    static Configuration old;
+    old = flash = config;
+    for (const Source source : {Source::Plain, Source::Signed})
+        for (const char *name : {"IGATE_COMMENT", "DIGI_STATUS", "TRK_COMMENT", "WX_COMMENT", "TLM0_COMMENT", "IGATE_FILTER", "TRK_ITEM"})
+            for (const char *bad : {"a\r\nb", "\x1b[2J", "a\x7f", "\t"})
+                assert(send(std::string("AT+") + name + "=" + bad + "^AT+SAVECONFIG", source).find("0/2 NOT ALLOWED") != std::string::npos && unchanged(old));
+    assert(send("AT+IGATE_COMMENT=\xe0\xb8\x81", Source::Plain) == "1/1 OK" && !strcmp(config.igate_comment, "\xe0\xb8\x81"));
+}
+
 int main()
 {
     // Only a few settings matter here, so there is no need for the factory settings of a board.
@@ -117,5 +129,6 @@ int main()
     config.trk_minangle = 25;
     checkIntervals();
     checkOwnersSettings();
+    checkControls();
     puts("Commands of messages keep the rules of the settings");
 }

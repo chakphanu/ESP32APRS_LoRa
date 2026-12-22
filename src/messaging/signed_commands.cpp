@@ -98,6 +98,15 @@ bool isRestart(const char *command)
 bool isSave(const char *command) { return !strcmp(command, "AT+SAVECONFIG"); }
 bool isSetting(const char *command) { return strchr(command, '='); }
 
+// A setting with a line end or an escape sequence would get into logs, files and frames.
+bool hasControls(const char *text)
+{
+    for (; *text; ++text)
+        if (static_cast<unsigned char>(*text) < ' ' || *text == 0x7f)
+            return true;
+    return false;
+}
+
 bool any(const char *commands, bool (*matches)(const char *))
 {
     char command[commandChars + 1];
@@ -144,6 +153,8 @@ const char *trialHash(const char *commands)
 
 Plan planOf(const char *commands, Source source)
 {
+    if (hasControls(commands))
+        return Plan::Refused;
     char command[commandChars + 1];
     bool trial = false, restart = false, save = false, any = false;
     for (const char *rest = withoutStart(commands, source); nextCommand(rest, command); any = true)
