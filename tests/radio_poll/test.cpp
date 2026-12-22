@@ -444,7 +444,7 @@ static bool txBusy(int channel)
 // The library repeats a call once for the codes that a working chip can give.
 static bool triedTwice(int code)
 {
-    return code == RADIOLIB_ERR_SPI_WRITE_FAILED || (code <= -705 && code >= -707);
+    return code == RADIOLIB_ERR_SPI_WRITE_FAILED || code == RADIOLIB_ERR_CHIP_NOT_FOUND || (code <= -705 && code >= -707);
 }
 
 static bool shows(int channel, fw::radio::LinkState state, bool receiveOnly, int code)
@@ -473,8 +473,11 @@ static void failedInitRetries()
             configure(fsk ? RF_MODE_G3RUH : RF_MODE_LoRa, fsk ? RF_SX1278 : RF_SX1262, false, true);
             init();
             radio.beginResult = fsk ? RADIOLIB_ERR_SPI_WRITE_FAILED : RADIOLIB_ERR_CHIP_NOT_FOUND;
+            // A begin() that finds no chip took 10 s. The chip is asked before the next.
+            radio.absent = !fsk;
             const unsigned receives = radio.receives, begins = radio.begins;
             assert(!initChannel(channel));
+            radio.absent = false;
             const unsigned tries = fsk ? 2 : 1; // SPI_WRITE_FAILED is checked once more.
             assert(radio.receives == receives && radio.begins == begins + tries);
             const uint32_t failedAt = clockMs;
@@ -488,15 +491,16 @@ static void failedInitRetries()
                 poll("the other radio receives");
                 assert(rxCallbacks == before + 1);
             }
+            // The chip answers now, so its begin() is tried twice in both modes.
             failurePass("retry fails");
-            assert(radio.begins == begins + 2 * tries && radio.receives == receives);
+            assert(radio.begins == begins + tries + 2 && radio.receives == receives);
             radio.beginResult = 0;
             tick(29999);
             poll("before the next retry");
-            assert(radio.begins == begins + 2 * tries);
+            assert(radio.begins == begins + tries + 2);
             tick(1);
             poll("retry succeeds");
-            assert(radio.begins == begins + 2 * tries + 1 && radio.receives == receives + 1);
+            assert(radio.begins == begins + tries + 3 && radio.receives == receives + 1);
             const int before = rxCallbacks;
             inject(channel, fsk ? fixtureG3ruh(secondPacket) : prefixPacket(secondPacket), false);
             poll("receives again");
@@ -1046,7 +1050,7 @@ static void oneErrorIsRepeated()
 {
     for (int channel = 1; channel <= radioCount; channel++)
         for (const bool fsk : {false, true})
-        for (const int code : {-16, -705, -706, -707})
+        for (const int code : {-2, -16, -705, -706, -707})
         {
             const OneError slow{code};
             auto &radio = radios[channel - 1];

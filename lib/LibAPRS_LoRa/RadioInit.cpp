@@ -22,12 +22,11 @@ static RadioSetup setupOf(const RadioConfig &c)
             c.preamble, c.shaping, c.encoding};
 }
 
-// The codes of a receiver start that tell of a chip which is not there or does
-// not obey. The others, such as UNKNOWN and WRONG_MODEM, are only reported.
+// Takes a code that confirmed() has seen twice: the chip is not there or does not
+// obey. The others, such as UNKNOWN and WRONG_MODEM, are only reported.
 static bool chipLost(int16_t code)
 {
-    return code == RADIOLIB_ERR_CHIP_NOT_FOUND // No answer, or only 0x00 or 0xFF.
-        || mayPass(code);                          // confirmed() has seen it twice.
+    return mayPass(code);
 }
 
 bool chipUsable(const RadioPort &port, int16_t code)
@@ -135,10 +134,14 @@ static bool initRadio(const RadioPort &port, const RadioSetup &s, const Configur
     const uint8_t preamble = fskTx ? fw::radio::fskPreambleBits(s.preamble, RadioSlot::isSX128x(settings.type)) : s.preamble;
     const auto begin = [&](int8_t dBm) -> int16_t {
         const float freq = s.freq + (s.freqOffset / 1000000.0);
-        const int16_t code = confirmed([&] {
+        const auto once = [&]() -> int16_t {
             return fsk ? hal->beginFSK(freq, s.br, s.br * 0.25f, settings.bandwidthKhz, dBm, preamble, false, RF_TCXO_VOLTAGE)
                        : hal->begin(freq, settings.bandwidthKhz, s.sf, s.cr, s.sync, dBm, preamble, 1, RF_TCXO_VOLTAGE);
-        });
+        };
+        int16_t code = once();
+        // One bad status looks like a missing chip. Do not search that one again.
+        if (code == RADIOLIB_ERR_CHIP_NOT_FOUND ? !RadioSlot::isSX127x(settings.type) && chipAnswers(s) : mayPass(code))
+            code = once();
         log_d("RF%u %s begin %d dBm, code %d", port.channel, fsk ? "FSK" : "LoRa", dBm, code);
         return code;
     };

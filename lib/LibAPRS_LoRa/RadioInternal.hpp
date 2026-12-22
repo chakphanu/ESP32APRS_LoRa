@@ -83,10 +83,13 @@ bool receiverRuns(const RadioPort &port);
 // - SPI_WRITE_FAILED: RadioLib reads an SX127x register back and stops after 2 to
 //   5 ms by the clock. The task may have been paused in that time.
 // - SPI_CMD_*: an SX126x or SX128x shows the status of the command before.
+// - CHIP_NOT_FOUND: a status of 0x00 or 0xFF. A begin() that did not find the chip
+//   gives it too, after a search of up to 10 s: see initRadio().
 inline bool mayPass(int16_t code)
 {
     return code == RADIOLIB_ERR_SPI_WRITE_FAILED || code == RADIOLIB_ERR_SPI_CMD_TIMEOUT ||
-           code == RADIOLIB_ERR_SPI_CMD_INVALID || code == RADIOLIB_ERR_SPI_CMD_FAILED;
+           code == RADIOLIB_ERR_SPI_CMD_INVALID || code == RADIOLIB_ERR_SPI_CMD_FAILED ||
+           code == RADIOLIB_ERR_CHIP_NOT_FOUND;
 }
 
 // The call must be repeatable.

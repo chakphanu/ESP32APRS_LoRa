@@ -549,6 +549,14 @@ static void deafWhileSending(const Radio &radio)
     overrun(radio);
 }
 
+// One fault in a setup must not cost a radio that works the 30 s of a lost one.
+static void setupOnly(const Radio &radio)
+{
+    passes(2);
+    if (radio.port.link.state() != fw::radio::LinkState::Listening || !radio.chip->receives())
+        unsafe("the setup failed", 0);
+}
+
 // The chip loses its supply for a moment while it listens.
 static void supplyCut(const Radio &radio)
 {
@@ -633,6 +641,11 @@ int main(int argc, char **argv)
                 return count;
             };
             check("overrun", overrun, Fault::None, 0);
+            const uint64_t inSetup = check("setup", setupOnly, Fault::None, 0);
+            // An SX127x has no status: there the fault is a wrong register.
+            for (const Fault kind : {Fault::BadStatus, Fault::NoAnswer})
+                for (uint64_t at = 1; at <= inSetup && !RadioSlot::isSX127x(types[type]); at++)
+                    check("setup", setupOnly, kind, at);
             check("supply cut", supplyCut, Fault::None, 0);
             check("deaf while sending", deafWhileSending, Fault::None, 0);
             const uint64_t count = check("session", session, Fault::None, 0);
