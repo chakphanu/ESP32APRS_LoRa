@@ -89,9 +89,9 @@ class Board:
             (_, got, _), = self.run(file_of({"sensorUnits": "1", "msgEnable": "true", **wanted}))
             for key, value in wanted.items():
                 if isinstance(value, list):
-                    chosen[key] = [old or (new if new == str(item) else None)
+                    chosen[key] = [old or (new if new and float(new) == float(item) else None)
                                    for old, new, item in zip(chosen[key], value, got[key])]
-                elif not chosen[key] and value == str(got[key]):
+                elif not chosen[key] and value and float(value) == float(got[key]):
                     chosen[key] = value
 
         def fill(number, old):

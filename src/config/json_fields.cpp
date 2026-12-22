@@ -43,7 +43,6 @@ struct Entry
     int16_t missing = 0;          // a number for a file without the key
     const char *text = "";        // the same for a text
     const Entry *row = nullptr;   // List of rows
-    bool exact = false;           // a float with all its digits
     bool pin = false;             // of the chip; -1 instead of one that the memory needs
     uint8_t least = 0;            // instead of a smaller number
 };
@@ -86,11 +85,6 @@ template <typename T> constexpr Entry entry(const char *key, size_t offset, cons
     out.text = missing;
     return out;
 }
-constexpr Entry exact(Entry out)
-{
-    out.exact = true;
-    return out;
-}
 constexpr Entry pin(Entry out)
 {
     out.pin = true;
@@ -128,7 +122,7 @@ constexpr Entry network[] = {
 constexpr Entry sensorRow[] = {
     PART(SensorInfo, enable), PART(SensorInfo, port), PART(SensorInfo, address),
     PART(SensorInfo, samplerate), PART(SensorInfo, averagerate),
-    exact(PART(SensorInfo, eqns[0])), exact(PART(SensorInfo, eqns[1])), exact(PART(SensorInfo, eqns[2])),
+    PART(SensorInfo, eqns[0]), PART(SensorInfo, eqns[1]), PART(SensorInfo, eqns[2]),
     PART(SensorInfo, type), PART(SensorInfo, parm), PART(SensorInfo, unit),
 };
 
@@ -157,7 +151,7 @@ constexpr Entry sensorRow[] = {
 #define CHANNELS(prefix, station)                                                                       \
     SAVED(prefix "TlmAvg", station##_tlm_avg), SAVED(prefix "TlmSen", station##_tlm_sensor),            \
     SAVED(prefix "TlmPrec", station##_tlm_precision),                                                   \
-    exact(SAVED_OR(prefix "TlmFactor", station##_tlm_factor, 1)),                                       \
+    SAVED_OR(prefix "TlmFactor", station##_tlm_factor, 1),                                              \
     SAVED(prefix "TlmOffset", station##_tlm_offset),                                                    \
     SAVED(prefix "TlmPARM", station##_tlm_PARM), SAVED(prefix "TlmUNIT", station##_tlm_UNIT),           \
     SAVED(prefix "TlmEQNS", station##_tlm_EQNS)
@@ -491,8 +485,9 @@ template <typename T> const T &at(const void *base, const Entry &entry)
 }
 
 // Writes a number that a load reads as the same float. The library writes only six decimals,
-// which leaves two digits of 0.0000125. With nine digits it also reads through a double.
-void writeExact(JsonVariant target, float value)
+// which moves a position by meters and leaves two digits of 0.0000125. With nine digits,
+// also if they are zeros, it reads through a double.
+void writeFloat(JsonVariant target, float value)
 {
     if (!std::isfinite(value) || (std::fabs(value) < 1e6f && value == std::trunc(value)))
     {
@@ -500,7 +495,7 @@ void writeExact(JsonVariant target, float value)
         return;
     }
     char text[20];
-    snprintf(text, sizeof(text), "%.8e", value);
+    snprintf(text, sizeof(text), std::fabs(value) < 1e6f ? "%#.9g" : "%.8e", value);
     target.set(serialized(text));
 }
 
@@ -514,12 +509,7 @@ void writeValue(const Entry &entry, const void *base, JsonVariant target)
     case Store::U16: target.set(at<uint16_t>(base, entry)); break;
     case Store::I32: target.set(at<int32_t>(base, entry)); break;
     case Store::U32: target.set(at<uint32_t>(base, entry)); break;
-    case Store::F32:
-        if (entry.exact)
-            writeExact(target, at<float>(base, entry));
-        else
-            target.set(at<float>(base, entry));
-        break;
+    case Store::F32: writeFloat(target, at<float>(base, entry)); break;
     case Store::Chars: target.set(&at<char>(base, entry)); break;
     }
 }

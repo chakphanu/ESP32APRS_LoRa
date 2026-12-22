@@ -1,4 +1,4 @@
-6576 bytes    <aprs-lora-dongle>
+6607 bytes    <aprs-lora-dongle>
 txTimeSlot 2000
 syncTime true
 timeZone 7
@@ -11,7 +11,7 @@ WiFiAP_PASS "aprsthnetwork"
 WiFiSTA [true,"APRSTH","aprsthnetwork",false,"","",false,"","",false,"","",false,"",""]    <not buoy buoy-ht-ct62 buoy-lora-tracker>
 rfEnable true    <not bv5dj-board esp32c3-mini>
 rfType 9    <aprs-lora-dongle esp32-diy-lora-gps naws4-esp32s3 t-beam-s3-bpf ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
-rfFreq 433.775    <not t-beam-s3-bpf>
+rfFreq 433.774994    <not t-beam-s3-bpf>
 rfOffset 0    <not naws4-esp32s3>
 rfBW 125    <not t-beam-s3-bpf>
 rfSF 12    <not t-beam-s3-bpf>
@@ -25,7 +25,7 @@ rfLNA 1
 rfLNAExt 0    <not aprs-lora-ht t-beam-s3-1w>
 rfMode 1
 rfAX25 true
-rfBR 9.6
+rfBR 9.60000038
 rfShaping 2
 rfEncoding 0
 rfRxBoost true    <not naws4-esp32s3>
@@ -45,8 +45,8 @@ igateHost "aprs.nakhonthai.net"
 igateFilter "m/10"
 igateGPS false
 igateTime false
-igateLAT 13.7555
-igateLON 100.493
+igateLAT 13.7554998
+igateLON 100.492996
 igateALT 0
 igateINV 600
 igateSymbol "Lz"
@@ -77,8 +77,8 @@ digiFilter 655
 digiBcn false
 digiAlt 0
 digiGPS false
-digiLAT 13.7555
-digiLON 100.493
+digiLAT 13.7554998
+digiLON 100.492996
 digiINV 600
 digiSymbol "L#"
 digiPHG ""
@@ -101,8 +101,8 @@ trkSSID 7    <not buoy buoy-ht-ct62 buoy-lora-tracker>
 trkMycall "NOCALL"    <not buoy buoy-ht-ct62 buoy-lora-tracker lora-tracker>
 trkPath 2
 trkGPS true
-trkLAT 13.7555
-trkLON 100.493
+trkLAT 13.7554998
+trkLON 100.492996
 trkALT 0
 trkINV 600    <not buoy-lora-tracker lora-tracker>
 trkSmart true    <not buoy buoy-ht-ct62 buoy-lora-tracker>
@@ -141,8 +141,8 @@ wxSSID 13
 wxMycall "NOCALL"    <not buoy-lora-tracker lora-tracker>
 wxPath 8
 wxGPS false
-wxLAT 13.7555
-wxLON 100.493
+wxLAT 13.7554998
+wxLON 100.492996
 wxALT 0
 wxInv 600
 wxFlage 0
@@ -266,7 +266,7 @@ btUUIDRx "00000002-ba2a-46c9-ae49-01b0961f68bb"    <aprs-lora-dongle aprs-lora-h
 btUUIDTx "00000003-ba2a-46c9-ae49-01b0961f68bb"    <aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
 logFile 0    <not buoy buoy-ht-ct62 buoy-lora-tracker>
 sensorUnits 1
-Sensor [false,0,2,10,600,0,1,0,6,"Temperature","°C",false,0,2,10,600,0,1,0,7,"Humidity","%RH",false,0,2,10,600,0,1,0,4,"PM2.5","μg/m³",false,0,2,10,600,0,1,0,5,"PM10.0","μg/m³",false,0,2,10,600,0,1,0,1,"CO2","ppm",false,0,2,10,600,0,1,0,2,"CH2O","μg/m³",false,0,2,10,600,0,1,0,3,"TVOC","μg/m³",false,0,2,10,600,0,1,0,8,"Pressure","hPa(mBar)",false,0,2,10,600,0,2.00000003e-01,0,11,"Rain","mm.",false,0,2,10,600,0,1,0,9,"Wind Speed","kPh"]    <not buoy buoy-ht-ct62 buoy-lora-tracker lora-tracker naws4-esp32s3>
+Sensor [false,0,2,10,600,0,1,0,6,"Temperature","°C",false,0,2,10,600,0,1,0,7,"Humidity","%RH",false,0,2,10,600,0,1,0,4,"PM2.5","μg/m³",false,0,2,10,600,0,1,0,5,"PM10.0","μg/m³",false,0,2,10,600,0,1,0,1,"CO2","ppm",false,0,2,10,600,0,1,0,2,"CH2O","μg/m³",false,0,2,10,600,0,1,0,3,"TVOC","μg/m³",false,0,2,10,600,0,1,0,8,"Pressure","hPa(mBar)",false,0,2,10,600,0,0.200000003,0,11,"Rain","mm.",false,0,2,10,600,0,1,0,9,"Wind Speed","kPh"]    <not buoy buoy-ht-ct62 buoy-lora-tracker lora-tracker naws4-esp32s3>
 pppEn false    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini naws4-esp32s3 ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 pppAPN "internet"    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 pppRST -1    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini naws4-esp32s3 ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
@@ -306,7 +306,7 @@ msgEncrypt false
 msgAESKey "8EC8233E91D59B0164C24E771BA66307"
 msgRetry 3
 msgInterval 30
-6575 bytes    <aprs-lora-ht>
+6606 bytes    <aprs-lora-ht>
 WiFiAP_SSID "LoRa_HT"    <aprs-lora-ht>
 rfType 5    <aprs-lora-ht buoy esp32c3-mini>
 rfPA 15    <aprs-lora-ht>
@@ -323,7 +323,7 @@ uart0RX -1    <aprs-lora-ht>
 uart1TX 43    <aprs-lora-ht>
 uart1RX 44    <aprs-lora-ht>
 pwrIO 41    <aprs-lora-ht>
-6053 bytes    <buoy>
+6102 bytes    <buoy>
 WiFiAP_SSID "CBBT00"    <buoy buoy-ht-ct62 buoy-lora-tracker>
 WiFiSTA [true,"APRSTH","aprsthnetwork",true,"BUOY","aprsthnetwork",false,"","",false,"","",false,"",""]    <buoy buoy-ht-ct62 buoy-lora-tracker>
 rfPwr 22    <buoy buoy-ht-ct62 buoy-lora-tracker>
@@ -340,7 +340,7 @@ trkTlmSen [1,2,0,0,0]    <buoy buoy-ht-ct62 buoy-lora-tracker lora-tracker>
 trkTlmPrec [2,2,0,0,0]    <buoy buoy-ht-ct62 buoy-lora-tracker>
 trkTlmPARM ["TEMP","BAT","","",""]    <buoy buoy-ht-ct62 buoy-lora-tracker>
 trkTlmUNIT ["°C","V","","",""]    <buoy buoy-ht-ct62 buoy-lora-tracker>
-trkTlmEQNS [0,0.01,0,0,0.01,0,0,1,0,0,1,0,0,1,0]    <buoy buoy-ht-ct62 buoy-lora-tracker>
+trkTlmEQNS [0,0.00999999978,0,0,0.00999999978,0,0,1,0,0,1,0,0,1,0]    <buoy buoy-ht-ct62 buoy-lora-tracker>
 rfRST -1    <buoy esp32c3-mini>
 rfDIO0 7    <buoy esp32c3-mini naws4-esp32s3>
 rfDIO1 -1    <buoy esp32-sh1106_8MB esp32c3-mini naws4-esp32s3 ttgo-lora32-v1 ttgo-lora32-v1_8MB ttgo-t-beam-v1_2 ttgo-t1>
@@ -356,10 +356,10 @@ uart1TX 18    <buoy buoy-ht-ct62 buoy-lora-tracker>
 uart1RX 19    <buoy buoy-ht-ct62 buoy-lora-tracker heltec-v3-gps lora-tracker>
 pwrIO 2    <buoy buoy-ht-ct62 buoy-lora-tracker lora-tracker>
 logFile 1    <buoy buoy-ht-ct62 buoy-lora-tracker>
-Sensor [true,2,1,10,60,0,1,0,6,"Temperature","°C",true,22,0,10,60,0,1,0,27,"BAT","V",false,0,2,10,600,0,1,0,4,"PM2.5","μg/m³",false,0,2,10,600,0,1,0,5,"PM10.0","μg/m³",false,0,2,10,600,0,1,0,1,"CO2","ppm",false,0,2,10,600,0,1,0,2,"CH2O","μg/m³",false,0,2,10,600,0,1,0,3,"TVOC","μg/m³",false,0,2,10,600,0,1,0,8,"Pressure","hPa(mBar)",false,0,2,10,600,0,2.00000003e-01,0,11,"Rain","mm.",false,0,2,10,600,0,1,0,9,"Wind Speed","kPh"]    <buoy buoy-ht-ct62 buoy-lora-tracker>
+Sensor [true,2,1,10,60,0,1,0,6,"Temperature","°C",true,22,0,10,60,0,1,0,27,"BAT","V",false,0,2,10,600,0,1,0,4,"PM2.5","μg/m³",false,0,2,10,600,0,1,0,5,"PM10.0","μg/m³",false,0,2,10,600,0,1,0,1,"CO2","ppm",false,0,2,10,600,0,1,0,2,"CH2O","μg/m³",false,0,2,10,600,0,1,0,3,"TVOC","μg/m³",false,0,2,10,600,0,1,0,8,"Pressure","hPa(mBar)",false,0,2,10,600,0,0.200000003,0,11,"Rain","mm.",false,0,2,10,600,0,1,0,9,"Wind Speed","kPh"]    <buoy buoy-ht-ct62 buoy-lora-tracker>
 cmdOnBluetooth false    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
 cmdOnUart 0    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-t-beam-v1_2>
-6347 bytes    <buoy-ht-ct62>
+6396 bytes    <buoy-ht-ct62>
 rfType 4    <buoy-ht-ct62 buoy-lora-tracker bv5dj-board esp32-c6-devkit heltec-htit-tracker heltec-v3-gps ht-ct62 lora-tracker t-beam-s3-1w t-beam-s3-supreme>
 dspEn false    <buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit ht-ct62 lora-tracker naws4-esp32s3>
 rfRST 5    <buoy-ht-ct62 buoy-lora-tracker bv5dj-board esp32-c6-devkit ht-ct62 lora-tracker t-beam-s3-supreme>
@@ -373,14 +373,14 @@ i2cSDA -1    <buoy-ht-ct62 bv5dj-board esp32-c6-devkit heltec-htit-tracker ht-ct
 i2cSCK -1    <buoy-ht-ct62 bv5dj-board esp32-c6-devkit heltec-htit-tracker ht-ct62>
 uart0TX 1    <not aprs-lora-dongle aprs-lora-ht buoy esp32c3-mini naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf>
 uart0RX 3    <not aprs-lora-dongle aprs-lora-ht buoy esp32c3-mini naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf>
-6342 bytes    <buoy-lora-tracker lora-tracker>
+6391 bytes    <buoy-lora-tracker>
 digiMycall "02345"    <buoy-lora-tracker lora-tracker>
 trkINV 10    <buoy-lora-tracker lora-tracker>
 wxMycall "02345"    <buoy-lora-tracker lora-tracker>
 tlmMycall "02345"    <buoy-lora-tracker lora-tracker>
 i2cSCK 20    <buoy-lora-tracker lora-tracker>
 msgMycall "02345"    <buoy-lora-tracker lora-tracker>
-6045 bytes    <bv5dj-board>
+6076 bytes    <bv5dj-board>
 rfEnable false    <bv5dj-board esp32c3-mini>
 gnssEn false    <not aprs-lora-dongle aprs-lora-ht buoy buoy-ht-ct62 buoy-lora-tracker esp32-diy-lora-gps heltec-htit-tracker lora-tracker t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
 gnssCH 0    <bv5dj-board esp32-c6-devkit esp32-sh1106_8MB esp32c3-mini heltec-v3-gps ht-ct62 ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
@@ -392,8 +392,8 @@ uart1En false    <bv5dj-board esp32-c6-devkit esp32-sh1106_8MB esp32c3-mini ht-c
 uart1TX 19    <bv5dj-board esp32-c6-devkit esp32-sh1106_8MB esp32c3-mini ht-ct62 ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21>
 uart1RX 18    <bv5dj-board esp32-c6-devkit esp32-sh1106_8MB esp32c3-mini ht-ct62 ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21>
 pwrIO -1    <not aprs-lora-dongle aprs-lora-ht buoy buoy-ht-ct62 buoy-lora-tracker esp32-diy-lora-gps esp32c3-mini heltec-htit-tracker heltec-v3-gps lora-tracker t-beam-s3-1w>
-6043 bytes    <esp32-c6-devkit>
-6044 bytes    <esp32-diy-lora-gps esp32c3-mini ttgo-t-beam-v1_2>
+6074 bytes    <esp32-c6-devkit>
+6075 bytes    <esp32-diy-lora-gps esp32c3-mini ttgo-t-beam-v1_2>
 rfRST 14    <esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_8MB>
 rfDIO0 26    <esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2>
 rfDIO1 33    <esp32-diy-lora-gps ttgo-lora32-v1_6 ttgo-lora32-v21>
@@ -407,10 +407,10 @@ uart1TX -1    <esp32-diy-lora-gps lora-tracker>
 uart1RX 12    <esp32-diy-lora-gps>
 pwrIO 21    <esp32-diy-lora-gps>
 pwrIOAct false    <esp32-diy-lora-gps esp32-sh1106_8MB esp32c3-mini heltec-v3-gps lora-tracker ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t1>
-6431 bytes    <esp32-sh1106_8MB ttgo-lora32-v1_8MB>
+6462 bytes    <esp32-sh1106_8MB ttgo-lora32-v1_8MB>
 rfType 8    <esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB>
 pwrIO 8    <esp32c3-mini>
-6578 bytes    <heltec-htit-tracker heltec-v3-gps>
+6609 bytes    <heltec-htit-tracker heltec-v3-gps>
 rfSCK 9    <heltec-htit-tracker heltec-v3-gps>
 rfMISO 11    <heltec-htit-tracker heltec-v3-gps>
 uart1BR 115200    <heltec-htit-tracker naws4-esp32s3>
@@ -422,24 +422,25 @@ i2cSCK 18    <heltec-v3-gps t-beam-s3-supreme>
 uart1TX 20    <heltec-v3-gps>
 pwrIO 36    <heltec-v3-gps>
 cmdOnUart 2    <heltec-v3-gps ttgo-t-beam-v1_2>
-6337 bytes    <ht-ct62>
+6368 bytes    <ht-ct62>
+6381 bytes    <lora-tracker>
 WiFiAP_SSID "LoRaTracker"    <lora-tracker>
 igateMycall "02345"    <lora-tracker>
 trkMycall "02345"    <lora-tracker>
 trkTlmPrec [2,0,0,0,0]    <lora-tracker>
 trkTlmPARM ["BAT","SAT","","",""]    <lora-tracker>
 trkTlmUNIT ["V","","","",""]    <lora-tracker>
-trkTlmEQNS [0,0.01,0,0,1,0,0,1,0,0,1,0,0,1,0]    <lora-tracker>
-Sensor [true,2,0,10,600,0,7.67999981e-03,0,27,"Battery","V",true,18,0,10,600,0,1,0,25,"Satellite","",false,0,2,10,600,0,1,0,4,"PM2.5","μg/m³",false,0,2,10,600,0,1,0,5,"PM10.0","μg/m³",false,0,2,10,600,0,1,0,1,"CO2","ppm",false,0,2,10,600,0,1,0,2,"CH2O","μg/m³",false,0,2,10,600,0,1,0,3,"TVOC","μg/m³",false,0,2,10,600,0,1,0,8,"Pressure","hPa(mBar)",false,0,2,10,600,0,2.00000003e-01,0,11,"Rain","mm.",false,0,2,10,600,0,1,0,9,"Wind Speed","kPh"]    <lora-tracker>
-7168 bytes    <naws4-esp32s3>
+trkTlmEQNS [0,0.00999999978,0,0,1,0,0,1,0,0,1,0,0,1,0]    <lora-tracker>
+Sensor [true,2,0,10,600,0,0.00767999981,0,27,"Battery","V",true,18,0,10,600,0,1,0,25,"Satellite","",false,0,2,10,600,0,1,0,4,"PM2.5","μg/m³",false,0,2,10,600,0,1,0,5,"PM10.0","μg/m³",false,0,2,10,600,0,1,0,1,"CO2","ppm",false,0,2,10,600,0,1,0,2,"CH2O","μg/m³",false,0,2,10,600,0,1,0,3,"TVOC","μg/m³",false,0,2,10,600,0,1,0,8,"Pressure","hPa(mBar)",false,0,2,10,600,0,0.200000003,0,11,"Rain","mm.",false,0,2,10,600,0,1,0,9,"Wind Speed","kPh"]    <lora-tracker>
+7211 bytes    <naws4-esp32s3>
 rfOffset 2500    <naws4-esp32s3>
 rfPwr 20    <naws4-esp32s3 t-beam-s3-bpf>
 rfRxBoost false    <naws4-esp32s3>
 rf1Enable true    <naws4-esp32s3>
 rf1Type 9    <naws4-esp32s3>
-rf1Freq 144.41    <naws4-esp32s3>
+rf1Freq 144.410004    <naws4-esp32s3>
 rf1Offset 1300    <naws4-esp32s3>
-rf1BW 10.4    <naws4-esp32s3>
+rf1BW 10.3999996    <naws4-esp32s3>
 rf1SF 8    <naws4-esp32s3>
 rf1CR 5    <naws4-esp32s3>
 rf1Sync 18    <naws4-esp32s3>
@@ -451,7 +452,7 @@ rf1LNA 1    <naws4-esp32s3>
 rf1LNAExt 0    <naws4-esp32s3>
 rf1Mode 1    <naws4-esp32s3>
 rf1AX25 true    <naws4-esp32s3>
-rf1BR 9.6    <naws4-esp32s3>
+rf1BR 9.60000038    <naws4-esp32s3>
 rf1Shaping 2    <naws4-esp32s3>
 rf1Encoding 0    <naws4-esp32s3>
 rf1RxBoost false    <naws4-esp32s3>
@@ -488,7 +489,7 @@ uart1TX 41    <naws4-esp32s3>
 uart1RX 42    <naws4-esp32s3>
 uart2En true    <naws4-esp32s3>
 uart2RX 38    <naws4-esp32s3>
-Sensor [true,15,0,60,600,0,1,0,6,"Temperature","°C",true,15,1,60,600,0,1,0,7,"Humidity","%RH",true,13,2,60,600,0,1,0,8,"Pressure","hPa",true,5,1,60,600,0,2.00000003e-01,0,11,"Rain","mm",true,6,2,60,600,0,5.99999987e-02,0,9,"WindSpeed","kPh",true,29,0,60,600,0,2.70999991e-03,0,10,"WindCourse","°",true,29,1,60,600,0,1.41200004e-02,0,12,"Luminosity","W/m³",true,27,0,60,600,0,1,0,19,"Voltage","V",true,27,0,60,600,0,1,0,20,"Current","A",true,29,3,60,600,0,1.80000003e-04,0,19,"Voltage","V"]    <naws4-esp32s3>
+Sensor [true,15,0,60,600,0,1,0,6,"Temperature","°C",true,15,1,60,600,0,1,0,7,"Humidity","%RH",true,13,2,60,600,0,1,0,8,"Pressure","hPa",true,5,1,60,600,0,0.200000003,0,11,"Rain","mm",true,6,2,60,600,0,0.0599999987,0,9,"WindSpeed","kPh",true,29,0,60,600,0,0.00270999991,0,10,"WindCourse","°",true,29,1,60,600,0,0.0141200004,0,12,"Luminosity","W/m³",true,27,0,60,600,0,1,0,19,"Voltage","V",true,27,0,60,600,0,1,0,20,"Current","A",true,29,3,60,600,0,0.000180000003,0,19,"Voltage","V"]    <naws4-esp32s3>
 pppEn true    <naws4-esp32s3>
 pppRST 8    <naws4-esp32s3>
 pppRSTAct true    <naws4-esp32s3>
@@ -508,7 +509,7 @@ mqttUser ""    <naws4-esp32s3>
 mqttPass ""    <naws4-esp32s3>
 cmdOnMqtt true    <naws4-esp32s3>
 msgRf2 false    <naws4-esp32s3>
-6579 bytes    <t-beam-s3-1w>
+6610 bytes    <t-beam-s3-1w>
 rfPA 19    <t-beam-s3-1w>
 rfMaxPwr 36    <t-beam-s3-1w>
 rfLNAExt 15    <t-beam-s3-1w>
@@ -526,23 +527,23 @@ i2cSCK 9    <t-beam-s3-1w t-beam-s3-bpf>
 uart1TX 6    <t-beam-s3-1w t-beam-s3-bpf>
 uart1RX 5    <t-beam-s3-1w t-beam-s3-bpf>
 pwrIO 40    <t-beam-s3-1w>
-6574 bytes    <t-beam-s3-bpf>
-rfFreq 144.41    <t-beam-s3-bpf>
-rfBW 10.4    <t-beam-s3-bpf>
+6612 bytes    <t-beam-s3-bpf>
+rfFreq 144.410004    <t-beam-s3-bpf>
+rfBW 10.3999996    <t-beam-s3-bpf>
 rfSF 8    <t-beam-s3-bpf>
 rfRx 39    <t-beam-s3-bpf>
 rfRST 18    <t-beam-s3-bpf>
 rfDIO1 21    <t-beam-s3-bpf>
 rfSCK 12    <t-beam-s3-bpf t-beam-s3-supreme>
 rfMISO 13    <t-beam-s3-bpf t-beam-s3-supreme>
-6572 bytes    <t-beam-s3-supreme>
+6603 bytes    <t-beam-s3-supreme>
 rfNSS 10    <t-beam-s3-supreme>
 i2c1SDA 42    <t-beam-s3-supreme>
 i2c1SCK 41    <t-beam-s3-supreme>
 uart1TX 8    <t-beam-s3-supreme>
 uart1RX 9    <t-beam-s3-supreme>
-6046 bytes    <ttgo-lora32-v1>
-6047 bytes    <ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t1>
+6077 bytes    <ttgo-lora32-v1>
+6078 bytes    <ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t1>
 rfRST 23    <ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2>
 rfDIO2 32    <ttgo-lora32-v1_6 ttgo-lora32-v21>
 i2cSCK 22    <ttgo-lora32-v1_6 ttgo-lora32-v21>

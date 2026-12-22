@@ -157,6 +157,11 @@ Now it uses factory settings only until the next restart. It keeps the file and 
 If `default.cfg` and `last.cfg` are both damaged, the device still starts with factory settings, but keeps the longer file as `broken.cfg`.
 This file can contain passwords. Delete it on the page File before you give the device away.
 
+### Positions and frequencies stay exactly as set
+
+The settings file kept too few digits, so a position could move by a few meters and a frequency by up to 61 Hz at the next restart.
+The file now has nine digits of each number: 433.775 is `433.774994` there, which is the same number for the device.
+
 ### AT+WIFI? names the right mode
 
 It used to answer `Mode:STA` for the own network of the device and `Mode:AP` for a client.

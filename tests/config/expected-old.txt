@@ -1,23 +1,36 @@
 2024-12-v0.4: not converted
+2024-12-v0.4: timeZone 5.5 becomes 5.50000000
+2024-12-v0.4: rfFreq 433.775 becomes 433.774994
 2024-12-v0.4: rfPA is new: 0
 2024-12-v0.4: rfMaxPwr is new: 30
 2024-12-v0.4: rfLNAExt is new: 0
+2024-12-v0.4: rfBR 9.6 becomes 9.60000038
 2024-12-v0.4: rfRxBoost is new: false
 2024-12-v0.4: rfCAD is new: true
 2024-12-v0.4: igateTime is new: false
+2024-12-v0.4: igateLAT 49.05833 becomes 49.0583305
+2024-12-v0.4: igateLON -72.02917 becomes -72.0291672
+2024-12-v0.4: igateALT 123.5 becomes 123.500000
 2024-12-v0.4: igateSTSIntv is new: 0
 2024-12-v0.4: igateStatus is new: ""
 2024-12-v0.4: igateTlmFactor is new: [1,1,1,1,1]
 2024-12-v0.4: digiAuto is new: false
+2024-12-v0.4: digiLAT 13.7555 becomes 13.7554998
+2024-12-v0.4: digiLON 100.493 becomes 100.492996
 2024-12-v0.4: digiSTSIntv is new: 0
 2024-12-v0.4: digiStatus is new: ""
 2024-12-v0.4: digiTlmFactor is new: [1,1,1,1,1]
+2024-12-v0.4: trkLAT 13.7555 becomes 13.7554998
+2024-12-v0.4: trkLON 100.493 becomes 100.492996
 2024-12-v0.4: trkOptSNR is new: false
 2024-12-v0.4: trkOptFreq is new: false
 2024-12-v0.4: trkLSpeed is new: 2
 2024-12-v0.4: trkSTSIntv is new: 0
 2024-12-v0.4: trkStatus is new: ""
 2024-12-v0.4: trkTlmFactor is new: [1,1,1,1,1]
+2024-12-v0.4: trkTlmOffset [2.5,0,0,0,0] becomes [2.50000000,0,0,0,0]
+2024-12-v0.4: wxLAT 13.7555 becomes 13.7554998
+2024-12-v0.4: wxLON 100.493 becomes 100.492996
 2024-12-v0.4: wxSenEn [false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false] becomes [false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false]
 2024-12-v0.4: wxSenAvg [true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true] becomes [true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false]
 2024-12-v0.4: wxSenCH [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0] becomes [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
@@ -76,25 +89,37 @@
 2024-12-v0.4: msgRetry is new: 3
 2024-12-v0.4: msgInterval is new: 30
 2025-08-v0.6: converted
+2025-08-v0.6: timeZone 5.5 becomes 5.50000000
+2025-08-v0.6: rfFreq 433.775 becomes 433.774994
 2025-08-v0.6: rfPA is new: 0
 2025-08-v0.6: rfMaxPwr is new: 30
 2025-08-v0.6: rfLNAExt is new: 0
+2025-08-v0.6: rfBR 9.6 becomes 9.60000038
 2025-08-v0.6: rfRxBoost is new: false
 2025-08-v0.6: rfCAD is new: true
 2025-08-v0.6: igateTime is new: false
+2025-08-v0.6: igateLAT 49.05833 becomes 49.0583305
+2025-08-v0.6: igateLON -72.02917 becomes -72.0291672
+2025-08-v0.6: igateALT 123.5 becomes 123.500000
 2025-08-v0.6: igateTlmPrec [0,1,0,0,0] becomes [0,4,0,0,0]
 2025-08-v0.6: igateTlmFactor is new: [1,1,1,1,1]
 2025-08-v0.6: digiAuto is new: false
+2025-08-v0.6: digiLAT 13.7555 becomes 13.7554998
+2025-08-v0.6: digiLON 100.493 becomes 100.492996
 2025-08-v0.6: digiTlmFactor is new: [1,1,1,1,1]
+2025-08-v0.6: trkLAT 13.7555 becomes 13.7554998
+2025-08-v0.6: trkLON 100.493 becomes 100.492996
 2025-08-v0.6: trkOptSNR is new: false
 2025-08-v0.6: trkOptFreq is new: false
 2025-08-v0.6: trkLSpeed is new: 2
 2025-08-v0.6: trkTlmPrec [1,0,0,0,0] becomes [4,0,0,0,0]
 2025-08-v0.6: trkTlmFactor is new: [1,1,1,1,1]
-2025-08-v0.6: trkTlmOffset [2.5,0,0,0,0] becomes [0.0025,0,0,0,0]
+2025-08-v0.6: trkTlmOffset [2.5,0,0,0,0] becomes [0.00249999994,0,0,0,0]
+2025-08-v0.6: wxLAT 13.7555 becomes 13.7554998
+2025-08-v0.6: wxLON 100.493 becomes 100.492996
 2025-08-v0.6: tlmComment is new: ""
 2025-08-v0.6: sensorUnits is new: 1
-2025-08-v0.6: Sensor [true,2,0,10,60,0,1,0,19,"Battery","V",true,27,64,10,60,0,1,5,20,"Current","mA",false,0,2,10,600,0,1,0,4,"PM2.5","μg/m³",false,0,2,10,600,0,1,0,5,"PM10.0","μg/m³",false,0,2,10,600,0,1,0,1,"CO2","ppm",false,0,2,10,600,0,1,0,2,"CH2O","μg/m³",false,0,2,10,600,0,1,0,3,"TVOC","μg/m³",false,0,2,10,600,0,1,0,8,"Pressure","hPa(mBar)",false,0,2,10,600,0,0.2,0,11,"Rain","mm.",false,0,2,10,600,0,1,0,9,"Wind Speed","kPh"] becomes [true,2,0,10,60,0,1,0,19,"Battery","V",true,27,64,10,60,0,1,4.99999989e-03,20,"Current","A",false,0,2,10,600,0,1,0,4,"PM2.5","μg/m³",false,0,2,10,600,0,1,0,5,"PM10.0","μg/m³",false,0,2,10,600,0,1,0,1,"CO2","ppm",false,0,2,10,600,0,1,0,2,"CH2O","μg/m³",false,0,2,10,600,0,1,0,3,"TVOC","μg/m³",false,0,2,10,600,0,1,0,8,"Pressure","hPa(mBar)",false,0,2,10,600,0,2.00000003e-01,0,11,"Rain","mm.",false,0,2,10,600,0,1,0,9,"Wind Speed","kPh"]
+2025-08-v0.6: Sensor [true,2,0,10,60,0,1,0,19,"Battery","V",true,27,64,10,60,0,1,5,20,"Current","mA",false,0,2,10,600,0,1,0,4,"PM2.5","μg/m³",false,0,2,10,600,0,1,0,5,"PM10.0","μg/m³",false,0,2,10,600,0,1,0,1,"CO2","ppm",false,0,2,10,600,0,1,0,2,"CH2O","μg/m³",false,0,2,10,600,0,1,0,3,"TVOC","μg/m³",false,0,2,10,600,0,1,0,8,"Pressure","hPa(mBar)",false,0,2,10,600,0,0.2,0,11,"Rain","mm.",false,0,2,10,600,0,1,0,9,"Wind Speed","kPh"] becomes [true,2,0,10,60,0,1,0,19,"Battery","V",true,27,64,10,60,0,1,0.00499999989,20,"Current","A",false,0,2,10,600,0,1,0,4,"PM2.5","μg/m³",false,0,2,10,600,0,1,0,5,"PM10.0","μg/m³",false,0,2,10,600,0,1,0,1,"CO2","ppm",false,0,2,10,600,0,1,0,2,"CH2O","μg/m³",false,0,2,10,600,0,1,0,3,"TVOC","μg/m³",false,0,2,10,600,0,1,0,8,"Pressure","hPa(mBar)",false,0,2,10,600,0,0.200000003,0,11,"Rain","mm.",false,0,2,10,600,0,1,0,9,"Wind Speed","kPh"]
 2025-08-v0.6: pppNAPT is new: false    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 2025-08-v0.6: resetTimeout is new: 0
 2025-08-v0.6: cmdOnMqtt is new: false
@@ -116,23 +141,35 @@
 2025-08-v0.6: mqttSub is dropped    <not naws4-esp32s3>
 2025-08-v0.6: mqttPort is dropped    <not naws4-esp32s3>
 2026-02-v0.7: converted
+2026-02-v0.7: timeZone 5.5 becomes 5.50000000
+2026-02-v0.7: rfFreq 433.775 becomes 433.774994
 2026-02-v0.7: rfPA is new: 0
 2026-02-v0.7: rfMaxPwr is new: 30
 2026-02-v0.7: rfLNAExt is new: 0
+2026-02-v0.7: rfBR 9.6 becomes 9.60000038
 2026-02-v0.7: rfCAD is new: true
 2026-02-v0.7: igateTime is new: false
+2026-02-v0.7: igateLAT 49.05833 becomes 49.0583305
+2026-02-v0.7: igateLON -72.02917 becomes -72.0291672
+2026-02-v0.7: igateALT 123.5 becomes 123.500000
 2026-02-v0.7: igateTlmPrec [0,1,0,0,0] becomes [0,4,0,0,0]
 2026-02-v0.7: igateTlmFactor is new: [1,1,1,1,1]
+2026-02-v0.7: digiLAT 13.7555 becomes 13.7554998
+2026-02-v0.7: digiLON 100.493 becomes 100.492996
 2026-02-v0.7: digiTlmFactor is new: [1,1,1,1,1]
+2026-02-v0.7: trkLAT 13.7555 becomes 13.7554998
+2026-02-v0.7: trkLON 100.493 becomes 100.492996
 2026-02-v0.7: trkOptSNR is new: false
 2026-02-v0.7: trkOptFreq is new: false
 2026-02-v0.7: trkLSpeed is new: 2
 2026-02-v0.7: trkTlmPrec [1,0,0,0,0] becomes [4,0,0,0,0]
 2026-02-v0.7: trkTlmFactor is new: [1,1,1,1,1]
-2026-02-v0.7: trkTlmOffset [2.5,0,0,0,0] becomes [0.0025,0,0,0,0]
+2026-02-v0.7: trkTlmOffset [2.5,0,0,0,0] becomes [0.00249999994,0,0,0,0]
+2026-02-v0.7: wxLAT 13.7555 becomes 13.7554998
+2026-02-v0.7: wxLON 100.493 becomes 100.492996
 2026-02-v0.7: tlmComment is new: ""
 2026-02-v0.7: sensorUnits is new: 1
-2026-02-v0.7: Sensor [true,2,0,10,60,0,1,0,19,"Battery","V",true,27,64,10,60,0,1,5,20,"Current","mA",false,0,2,10,600,0,1,0,4,"PM2.5","μg/m³",false,0,2,10,600,0,1,0,5,"PM10.0","μg/m³",false,0,2,10,600,0,1,0,1,"CO2","ppm",false,0,2,10,600,0,1,0,2,"CH2O","μg/m³",false,0,2,10,600,0,1,0,3,"TVOC","μg/m³",false,0,2,10,600,0,1,0,8,"Pressure","hPa(mBar)",false,0,2,10,600,0,0.2,0,11,"Rain","mm.",false,0,2,10,600,0,1,0,9,"Wind Speed","kPh"] becomes [true,2,0,10,60,0,1,0,19,"Battery","V",true,27,64,10,60,0,1,4.99999989e-03,20,"Current","A",false,0,2,10,600,0,1,0,4,"PM2.5","μg/m³",false,0,2,10,600,0,1,0,5,"PM10.0","μg/m³",false,0,2,10,600,0,1,0,1,"CO2","ppm",false,0,2,10,600,0,1,0,2,"CH2O","μg/m³",false,0,2,10,600,0,1,0,3,"TVOC","μg/m³",false,0,2,10,600,0,1,0,8,"Pressure","hPa(mBar)",false,0,2,10,600,0,2.00000003e-01,0,11,"Rain","mm.",false,0,2,10,600,0,1,0,9,"Wind Speed","kPh"]
+2026-02-v0.7: Sensor [true,2,0,10,60,0,1,0,19,"Battery","V",true,27,64,10,60,0,1,5,20,"Current","mA",false,0,2,10,600,0,1,0,4,"PM2.5","μg/m³",false,0,2,10,600,0,1,0,5,"PM10.0","μg/m³",false,0,2,10,600,0,1,0,1,"CO2","ppm",false,0,2,10,600,0,1,0,2,"CH2O","μg/m³",false,0,2,10,600,0,1,0,3,"TVOC","μg/m³",false,0,2,10,600,0,1,0,8,"Pressure","hPa(mBar)",false,0,2,10,600,0,0.2,0,11,"Rain","mm.",false,0,2,10,600,0,1,0,9,"Wind Speed","kPh"] becomes [true,2,0,10,60,0,1,0,19,"Battery","V",true,27,64,10,60,0,1,0.00499999989,20,"Current","A",false,0,2,10,600,0,1,0,4,"PM2.5","μg/m³",false,0,2,10,600,0,1,0,5,"PM10.0","μg/m³",false,0,2,10,600,0,1,0,1,"CO2","ppm",false,0,2,10,600,0,1,0,2,"CH2O","μg/m³",false,0,2,10,600,0,1,0,3,"TVOC","μg/m³",false,0,2,10,600,0,1,0,8,"Pressure","hPa(mBar)",false,0,2,10,600,0,0.200000003,0,11,"Rain","mm.",false,0,2,10,600,0,1,0,9,"Wind Speed","kPh"]
 2026-02-v0.7: cmdByMessage is new: "off"
 2026-02-v0.7: mqttEnable is dropped    <not naws4-esp32s3>
 2026-02-v0.7: mqttHost is dropped    <not naws4-esp32s3>
@@ -145,17 +182,29 @@
 2026-02-v0.7: mqttPass is dropped    <not naws4-esp32s3>
 2026-02-v0.7: cmdOnMsg is dropped
 2026-12-19-v0.9: converted
+2026-12-19-v0.9: timeZone 5.5 becomes 5.50000000
+2026-12-19-v0.9: rfFreq 433.775 becomes 433.774994
+2026-12-19-v0.9: rfBR 9.6 becomes 9.60000038
 2026-12-19-v0.9: igateTime is new: false
+2026-12-19-v0.9: igateLAT 49.05833 becomes 49.0583305
+2026-12-19-v0.9: igateLON -72.02917 becomes -72.0291672
+2026-12-19-v0.9: igateALT 123.5 becomes 123.500000
 2026-12-19-v0.9: igateTlmPrec [0,1,0,0,0] becomes [0,4,0,0,0]
 2026-12-19-v0.9: igateTlmFactor is new: [1,1,1,1,1]
+2026-12-19-v0.9: digiLAT 13.7555 becomes 13.7554998
+2026-12-19-v0.9: digiLON 100.493 becomes 100.492996
 2026-12-19-v0.9: digiTlmFactor is new: [1,1,1,1,1]
+2026-12-19-v0.9: trkLAT 13.7555 becomes 13.7554998
+2026-12-19-v0.9: trkLON 100.493 becomes 100.492996
 2026-12-19-v0.9: trkLSpeed is new: 2
 2026-12-19-v0.9: trkTlmPrec [1,0,0,0,0] becomes [4,0,0,0,0]
 2026-12-19-v0.9: trkTlmFactor is new: [1,1,1,1,1]
-2026-12-19-v0.9: trkTlmOffset [2.5,0,0,0,0] becomes [0.0025,0,0,0,0]
+2026-12-19-v0.9: trkTlmOffset [2.5,0,0,0,0] becomes [0.00249999994,0,0,0,0]
+2026-12-19-v0.9: wxLAT 13.7555 becomes 13.7554998
+2026-12-19-v0.9: wxLON 100.493 becomes 100.492996
 2026-12-19-v0.9: tlmComment is new: ""
 2026-12-19-v0.9: sensorUnits is new: 1
-2026-12-19-v0.9: Sensor [true,2,0,10,60,0,1,0,19,"Battery","V",true,27,64,10,60,0,1,5,20,"Current","mA",false,0,2,10,600,0,1,0,4,"PM2.5","μg/m³",false,0,2,10,600,0,1,0,5,"PM10.0","μg/m³",false,0,2,10,600,0,1,0,1,"CO2","ppm",false,0,2,10,600,0,1,0,2,"CH2O","μg/m³",false,0,2,10,600,0,1,0,3,"TVOC","μg/m³",false,0,2,10,600,0,1,0,8,"Pressure","hPa(mBar)",false,0,2,10,600,0,0.2,0,11,"Rain","mm.",false,0,2,10,600,0,1,0,9,"Wind Speed","kPh"] becomes [true,2,0,10,60,0,1,0,19,"Battery","V",true,27,64,10,60,0,1,4.99999989e-03,20,"Current","A",false,0,2,10,600,0,1,0,4,"PM2.5","μg/m³",false,0,2,10,600,0,1,0,5,"PM10.0","μg/m³",false,0,2,10,600,0,1,0,1,"CO2","ppm",false,0,2,10,600,0,1,0,2,"CH2O","μg/m³",false,0,2,10,600,0,1,0,3,"TVOC","μg/m³",false,0,2,10,600,0,1,0,8,"Pressure","hPa(mBar)",false,0,2,10,600,0,2.00000003e-01,0,11,"Rain","mm.",false,0,2,10,600,0,1,0,9,"Wind Speed","kPh"]
+2026-12-19-v0.9: Sensor [true,2,0,10,60,0,1,0,19,"Battery","V",true,27,64,10,60,0,1,5,20,"Current","mA",false,0,2,10,600,0,1,0,4,"PM2.5","μg/m³",false,0,2,10,600,0,1,0,5,"PM10.0","μg/m³",false,0,2,10,600,0,1,0,1,"CO2","ppm",false,0,2,10,600,0,1,0,2,"CH2O","μg/m³",false,0,2,10,600,0,1,0,3,"TVOC","μg/m³",false,0,2,10,600,0,1,0,8,"Pressure","hPa(mBar)",false,0,2,10,600,0,0.2,0,11,"Rain","mm.",false,0,2,10,600,0,1,0,9,"Wind Speed","kPh"] becomes [true,2,0,10,60,0,1,0,19,"Battery","V",true,27,64,10,60,0,1,0.00499999989,20,"Current","A",false,0,2,10,600,0,1,0,4,"PM2.5","μg/m³",false,0,2,10,600,0,1,0,5,"PM10.0","μg/m³",false,0,2,10,600,0,1,0,1,"CO2","ppm",false,0,2,10,600,0,1,0,2,"CH2O","μg/m³",false,0,2,10,600,0,1,0,3,"TVOC","μg/m³",false,0,2,10,600,0,1,0,8,"Pressure","hPa(mBar)",false,0,2,10,600,0,0.200000003,0,11,"Rain","mm.",false,0,2,10,600,0,1,0,9,"Wind Speed","kPh"]
 2026-12-19-v0.9: cmdByMessage is new: "off"
 2026-12-19-v0.9: mqttEnable is dropped    <not naws4-esp32s3>
 2026-12-19-v0.9: mqttHost is dropped    <not naws4-esp32s3>
@@ -168,12 +217,25 @@
 2026-12-19-v0.9: mqttPass is dropped    <not naws4-esp32s3>
 2026-12-19-v0.9: cmdOnMsg is dropped
 2026-12-22-sensor-units: not converted
+2026-12-22-sensor-units: timeZone 5.5 becomes 5.50000000
+2026-12-22-sensor-units: rfFreq 433.775 becomes 433.774994
+2026-12-22-sensor-units: rfBR 9.6 becomes 9.60000038
+2026-12-22-sensor-units: igateLAT 49.05833 becomes 49.0583305
+2026-12-22-sensor-units: igateLON -72.02917 becomes -72.0291672
+2026-12-22-sensor-units: igateALT 123.5 becomes 123.500000
 2026-12-22-sensor-units: igateTlmFactor is new: [1,1,1,1,1]
+2026-12-22-sensor-units: digiLAT 13.7555 becomes 13.7554998
+2026-12-22-sensor-units: digiLON 100.493 becomes 100.492996
 2026-12-22-sensor-units: digiTlmFactor is new: [1,1,1,1,1]
+2026-12-22-sensor-units: trkLAT 13.7555 becomes 13.7554998
+2026-12-22-sensor-units: trkLON 100.493 becomes 100.492996
 2026-12-22-sensor-units: trkLSpeed is new: 2
 2026-12-22-sensor-units: trkTlmFactor is new: [1,1,1,1,1]
+2026-12-22-sensor-units: trkTlmOffset [2.5,0,0,0,0] becomes [2.50000000,0,0,0,0]
+2026-12-22-sensor-units: wxLAT 13.7555 becomes 13.7554998
+2026-12-22-sensor-units: wxLON 100.493 becomes 100.492996
 2026-12-22-sensor-units: tlmComment is new: ""
-2026-12-22-sensor-units: Sensor [true,2,0,10,60,0,1,0,19,"Battery","V",true,27,64,10,60,0,1,5,20,"Current","mA",false,0,2,10,600,0,1,0,4,"PM2.5","μg/m³",false,0,2,10,600,0,1,0,5,"PM10.0","μg/m³",false,0,2,10,600,0,1,0,1,"CO2","ppm",false,0,2,10,600,0,1,0,2,"CH2O","μg/m³",false,0,2,10,600,0,1,0,3,"TVOC","μg/m³",false,0,2,10,600,0,1,0,8,"Pressure","hPa(mBar)",false,0,2,10,600,0,0.2,0,11,"Rain","mm.",false,0,2,10,600,0,1,0,9,"Wind Speed","kPh"] becomes [true,2,0,10,60,0,1,0,19,"Battery","V",true,27,64,10,60,0,1,5,20,"Current","mA",false,0,2,10,600,0,1,0,4,"PM2.5","μg/m³",false,0,2,10,600,0,1,0,5,"PM10.0","μg/m³",false,0,2,10,600,0,1,0,1,"CO2","ppm",false,0,2,10,600,0,1,0,2,"CH2O","μg/m³",false,0,2,10,600,0,1,0,3,"TVOC","μg/m³",false,0,2,10,600,0,1,0,8,"Pressure","hPa(mBar)",false,0,2,10,600,0,2.00000003e-01,0,11,"Rain","mm.",false,0,2,10,600,0,1,0,9,"Wind Speed","kPh"]
+2026-12-22-sensor-units: Sensor [true,2,0,10,60,0,1,0,19,"Battery","V",true,27,64,10,60,0,1,5,20,"Current","mA",false,0,2,10,600,0,1,0,4,"PM2.5","μg/m³",false,0,2,10,600,0,1,0,5,"PM10.0","μg/m³",false,0,2,10,600,0,1,0,1,"CO2","ppm",false,0,2,10,600,0,1,0,2,"CH2O","μg/m³",false,0,2,10,600,0,1,0,3,"TVOC","μg/m³",false,0,2,10,600,0,1,0,8,"Pressure","hPa(mBar)",false,0,2,10,600,0,0.2,0,11,"Rain","mm.",false,0,2,10,600,0,1,0,9,"Wind Speed","kPh"] becomes [true,2,0,10,60,0,1,0,19,"Battery","V",true,27,64,10,60,0,1,5,20,"Current","mA",false,0,2,10,600,0,1,0,4,"PM2.5","μg/m³",false,0,2,10,600,0,1,0,5,"PM10.0","μg/m³",false,0,2,10,600,0,1,0,1,"CO2","ppm",false,0,2,10,600,0,1,0,2,"CH2O","μg/m³",false,0,2,10,600,0,1,0,3,"TVOC","μg/m³",false,0,2,10,600,0,1,0,8,"Pressure","hPa(mBar)",false,0,2,10,600,0,0.200000003,0,11,"Rain","mm.",false,0,2,10,600,0,1,0,9,"Wind Speed","kPh"]
 2026-12-22-sensor-units: mqttEnable is dropped    <not naws4-esp32s3>
 2026-12-22-sensor-units: mqttHost is dropped    <not naws4-esp32s3>
 2026-12-22-sensor-units: mqttTopic is dropped    <not naws4-esp32s3>
