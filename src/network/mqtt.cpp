@@ -38,8 +38,22 @@ void mqtt_reconnect()
     }
 }
 
-// The payload belongs to the client and has no NUL after it. Both paths copy
-// what they keep before the client reads or writes its buffer again.
+namespace {
+
+// Copy the payload at once: it lies in the buffer of the client, where a
+// publish of another task may write while this one waits for the TX queue.
+__attribute__((noinline)) void queueLine(const char *text, size_t length)
+{
+    char line[sizeof(txQueueType::Info)];
+    if (length < sizeof(line))
+        text = static_cast<const char *>(memcpy(line, text, length));
+    // A longer line is refused, and counted, by its length alone.
+    pkgTxPush(text, length, 0, RF_CHANNEL);
+}
+
+} // namespace
+
+// The payload has no NUL after it.
 void mqtt_callback(char *topic, byte *payload, unsigned int length)
 {
     const char *text = reinterpret_cast<const char *>(payload);
@@ -60,7 +74,7 @@ void mqtt_callback(char *topic, byte *payload, unsigned int length)
     }
     else
     {
-        pkgTxPush(text, length, 0, RF_CHANNEL);
+        queueLine(text, length);
     }
 }
 
