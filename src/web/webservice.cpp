@@ -39,7 +39,6 @@
 #include <LibAPRSesp.h>
 #include <parse_aprs.h>
 #include "aprs/symbol.h"
-#include "jquery_min_js.h"
 #include "board/tsens.h"
 #include "esp_wifi.h"
 #include "esp_heap_caps.h"
@@ -517,15 +516,6 @@ void setMainPage(AsyncWebServerRequest *request)
 ////////////////////////////////////////////////////////////
 // handler for web server request: http://IpAddress/      //
 ////////////////////////////////////////////////////////////
-
-void handle_jquery(AsyncWebServerRequest *request)
-{
-	AsyncWebServerResponse *response = request->beginResponse_P(200, "application/javascript", (const uint8_t *)jquery_3_7_1_min_js_gz, jquery_3_7_1_min_js_gz_len);
-	response->addHeader("Content-Encoding", "gzip");
-	response->addHeader("Cache-Control", "no-cache");
-	response->setContentLength(jquery_3_7_1_min_js_gz_len);
-	request->send(response);
-}
 
 void handle_dashboard(AsyncWebServerRequest *request)
 {
@@ -14241,8 +14231,6 @@ void webService()
 	// async_server.on("/lastHeard", HTTP_GET, [](AsyncWebServerRequest *request)
 	// 				{ handle_lastHeard(request); });
 	fw::web::registerAssets(async_server);
-	async_server.on("/jquery-3.7.1.js", HTTP_GET, [](AsyncWebServerRequest *request)
-					{ handle_jquery(request); });
 	async_server.on("/storage", HTTP_GET | HTTP_POST, [](AsyncWebServerRequest *request)
 					{ handle_storage(request); });
 #ifdef LOG_FILE
