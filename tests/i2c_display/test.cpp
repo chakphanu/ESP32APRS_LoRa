@@ -668,6 +668,22 @@ int main(int argc, char **argv) {
     txQueued.push_back({});
     assert(untilDrawn() == 10 && queued.empty());
     assert(untilDrawn() >= 2990 && txQueued.empty() && flushCalls == 8);
+    toDark();
+    // A popup raises the light, and a new brightness counts at once, but not on a dark panel.
+    for (const uint8_t brightness : {40, 200}) {
+        config.disp_brightness = brightness;
+        run(1000);
+        assert(backlight == 0);
+        queued.push_back({"RX1"});
+        untilDrawn();
+        assert(backlight == brightness);
+        const int drawn = flushCalls;
+        config.disp_brightness = brightness / 2;
+        serviceDisplay();
+        assert(backlight == brightness / 2 && flushCalls == drawn);
+        toDark();
+    }
+    flushCalls = 8;
     assert(acquisitions == 0 && commandCalls == 0);
     allowLease = true;
     curTab = 4;

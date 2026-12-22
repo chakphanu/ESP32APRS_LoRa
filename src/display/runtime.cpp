@@ -17,6 +17,16 @@ Panel panel; // Only for loopTask, and for setup() before it.
 
 #ifndef OLED
 bool started = false;
+
+// Nobody else writes the light, or a dark panel would show its old picture again.
+constexpr uint8_t markLight = 5;
+bool fullLight = false;
+uint8_t light = 0;
+void setLight(uint8_t value)
+{
+    light = value;
+    ledcWrite(ST7735_LED_K_Pin, light);
+}
 #endif
 
 // A display disabled or unavailable at boot has no usable framebuffer.
@@ -39,7 +49,8 @@ bool drawDark(bool marked)
 #else
     display.fillScreen(BLACK);
     flushDisplay();
-    ledcWrite(ST7735_LED_K_Pin, marked ? 5 : 0);
+    fullLight = false;
+    setLight(marked ? markLight : 0);
     return true;
 #endif
 }
@@ -47,6 +58,14 @@ bool drawDark(bool marked)
 // Only the owner switches the display off, so there it needs no warning.
 bool darkIsMarked() { return displayWarns() && config.oled_enable; }
 } // namespace
+
+#ifndef OLED
+void lightDisplay()
+{
+    fullLight = true;
+    setLight(config.disp_brightness);
+}
+#endif
 
 void startDisplay()
 {
@@ -103,11 +122,7 @@ void msgBox(String msg)
 static bool drawPage()
 {
     static bool (*const pages[])() = {gpsDisp, statisticsDisp, pkgLastDisp, pkgCountDisp, systemDisp, radioDisp, wifiDisp, sensorDisp};
-    const bool shown = pages[curTab < std::size(pages) ? curTab : 0]();
-#ifndef OLED
-    ledcWrite(ST7735_LED_K_Pin, config.disp_brightness);
-#endif
-    return shown;
+    return pages[curTab < std::size(pages) ? curTab : 0]();
 }
 
 static Drawn drawnAs(PopupResult result)
@@ -128,6 +143,10 @@ void serviceDisplay()
     }
     if (!panelReady())
         return;
+#ifndef OLED
+    if (fullLight && light != config.disp_brightness)
+        lightDisplay(); // The setting has changed.
+#endif
 
     const bool resting = !config.oled_enable || fw::power::isPowerSaving();
     // A popup must be long enough to be seen.
@@ -165,6 +184,10 @@ void serviceDisplay()
             removeDisplayPacket(ticket);
         break;
     }
+#ifndef OLED
+    if (due != Draw::Black && result == Drawn::Done)
+        lightDisplay();
+#endif
     panel.drawn(due, result, waiting, millis());
 }
 #endif

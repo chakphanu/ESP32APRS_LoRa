@@ -41,7 +41,6 @@ void clearPanel()
     display.clearDisplay();
 #else
     display.fillScreen(BLACK);
-    ledcWrite(ST7735_LED_K_Pin, config.disp_brightness);
 #endif
 }
 

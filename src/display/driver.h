@@ -70,6 +70,9 @@ typedef Adafruit_GFX_Buffer<display_t> GFXBuffer_t;
 extern GFXBuffer_t display;
 extern SPIClass TFT_SPI;
 
+// The light behind the panel as in the settings. Only runtime.cpp writes it.
+void lightDisplay();
+
 inline bool flushDisplay()
 {
     drawWarningMark();

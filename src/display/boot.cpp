@@ -141,7 +141,7 @@ void initBootDisplay(int BootReason)
         TFT_SPI.begin(ST7735_SCLK_Pin, -1, ST7735_MOSI_Pin, ST7735_CS_Pin);
         TFT_SPI.setFrequency(40000000);
         ledcAttach(ST7735_LED_K_Pin, 10000, 8);
-        ledcWrite(ST7735_LED_K_Pin, config.disp_brightness);
+        lightDisplay();
         display.initR(ST7735_MODEL); // initialize a ST7735S chip, mini display
         if (config.disp_flip)
             display.setRotation(3);

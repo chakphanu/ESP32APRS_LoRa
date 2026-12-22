@@ -8,10 +8,8 @@
 struct Configuration
 {
     bool rx_display = true, tx_display = true, h_up = false;
-    int dispDelay = 3, disp_brightness = 100;
+    int dispDelay = 3;
     unsigned dispFilter = 0, filterDistant = 0;
 };
 extern Configuration config;
 extern int16_t SB_HEADING;
-inline int backlight;
-inline void ledcWrite(int, int level) { backlight = level; }
