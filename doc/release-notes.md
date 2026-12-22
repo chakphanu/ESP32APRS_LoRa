@@ -61,7 +61,8 @@ The settings are converted once, at the first start with this version:
 - A row whose unit is not known keeps its equation and its unit.
 - Constant and square of a Rain row on a counter are set to 0. They were added at every reading, with or without rain.
 
-The file keeps for every row whether you should look at it, and why.
+The sensor page says above a sensor whether you should look at it, and why. The button Checked, or a save of the
+sensor, removes the note.
 
 The type decides on the unit from now on, and the sensor page shows beside the equation the unit that it has to give.
 Only the type Other has a unit of your own. It is for the plain inputs (ADC, counter, GPIO, Modbus, MCP342x and

@@ -60,6 +60,7 @@ bool captureLabels(MonitorLabel (&labels)[SENSOR_NUMBER], uint32_t &version)
         label.enabled = settings.enable;
         label.served = served & (1u << row);
         label.type = settings.type;
+        label.note = config.sensor_notes[row];
         label.digits = quantityOf(settings.type).digits;
         std::memcpy(label.parm, settings.parm, sizeof(settings.parm));
         std::memcpy(label.unit, settings.unit, sizeof(settings.unit));

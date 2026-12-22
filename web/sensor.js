@@ -1,5 +1,5 @@
 // The readings of the sensors, and the settings of each.
-import { h, card, get, later, poll } from "./core.js";
+import { h, api, card, get, later, poll } from "./core.js";
 import { text } from "./text.js";
 import { help } from "./help.js";
 import { sheet } from "./form.js";
@@ -11,6 +11,24 @@ const addresses = { 16: 90, 17: 90, 23: 1, 24: 1000, 25: 1000 };
 const reading = (value, { digits, unit }, none = text.unknown) => (value === null ? none : value.toFixed(digits) + " " + unit);
 const now = (sensor) => reading(sensor.value, sensor, sensor.served ? text.unknown : help.notServed) + (sensor.unlikely ? ", " + text.unlikely : "");
 const ago = ({ age: s, old }) => (s === null ? text.unknown : (s < 120 ? s + " s" : Math.round(s / 60) + " min") + (old ? ", " + text.old : ""));
+
+// Why the user should look at a sensor after an update. A save of the sensor ends it too.
+function noteOf(path) {
+  const words = h("p"), error = h("small", { className: "error" });
+  const seen = h("button", { type: "button", onclick: async () => {
+    try {
+      await api("PATCH", path, { values: {} }, (await get(path)).tag);
+      node.hidden = true;
+    } catch (e) {
+      error.textContent = e.message;
+    }
+  } }, text.noteSeen);
+  const node = h("div", { className: "warning", hidden: true }, words, seen, error);
+  return { node, show: (note) => {
+    node.hidden = !note;
+    if (note) words.textContent = help.sensorNotes[note] || help.sensorNotes[4];
+  } };
+}
 
 export default async function sensors(page) {
   const rows = h("tbody"), none = h("p", { className: "dim", hidden: true }, help.noSensors);
@@ -39,7 +57,12 @@ export default async function sensors(page) {
   }));
   const main = sheet(text.sensorTitle, parts);
   // The sensors in use are open, like all of them on the old page.
-  first.sensors.forEach((sensor, i) => { parts[i].open = sensor.enabled; });
+  const notes = first.sensors.map((sensor, i) => {
+    const note = noteOf("settings/sensor/" + (i + 1));
+    parts[i].before(note.node);
+    parts[i].open = sensor.enabled || sensor.note > 0;
+    return note;
+  });
   readings.before(main.node);
 
   poll(page, "sensors", 5, ({ sensors }) => {
@@ -51,6 +74,7 @@ export default async function sensors(page) {
     table.hidden = !(none.hidden = shown.length > 0);
     sensors.forEach((sensor, i) => {
       parts[i].firstChild.textContent = title(sensor, i) + (sensor.enabled ? "" : " (" + text.off + ")");
+      notes[i].show(sensor.note);
     });
   });
 }

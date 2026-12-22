@@ -177,15 +177,16 @@ static void testSensors()
     config.sensor[0].enable = config.sensor[1].enable = config.sensor[2].enable = true;
     config.sensor[0].type = SENSOR_TEMPERATURE;
     config.sensor[1].type = SENSOR_PRESSURE; // The reading below is in Pa, which nobody can believe.
+    config.sensor_notes[1] = 4;
     readings.value.visible = 0x0b;  // row 3 has a reading and is off
     readings.value.averaged = 0x02;
     readings.value.rows[0] = {0, 9, 5000u - 40001u, 0, 1, 1, 10, false}; // the clock wrapped in between
     readings.value.rows[1] = {101325.125, 101300.5, 4999, 0, 1, 1, 10, false};
     readings.value.rows[3] = {77, 77, 1, 1, 1, 1, 10, false};
     const std::string text = get("/api/v1/sensors");
-    assert(has(text, "{\"bme_address\":118,\"sensors\":[{\"enabled\":true,\"name\":\"Temp <b>\",\"unit\":\"C\",\"digits\":2,\"value\":0,\"average\":null,\"age\":40,\"old\":true,\"unlikely\":false,\"served\":true,\"type\":6},"
-                     "{\"enabled\":true,\"name\":\"\",\"unit\":\"\",\"digits\":2,\"value\":101325.125,\"average\":101300.5,\"age\":0,\"old\":false,\"unlikely\":true,\"served\":true,\"type\":8},"
-                     "{\"enabled\":true,\"name\":\"\",\"unit\":\"\",\"digits\":2,\"value\":null,\"average\":null,\"age\":null,\"old\":false,\"unlikely\":false,\"served\":false,\"type\":0},"
+    assert(has(text, "{\"bme_address\":118,\"sensors\":[{\"enabled\":true,\"name\":\"Temp <b>\",\"unit\":\"C\",\"digits\":2,\"value\":0,\"average\":null,\"age\":40,\"old\":true,\"unlikely\":false,\"served\":true,\"type\":6,\"note\":0},"
+                     "{\"enabled\":true,\"name\":\"\",\"unit\":\"\",\"digits\":2,\"value\":101325.125,\"average\":101300.5,\"age\":0,\"old\":false,\"unlikely\":true,\"served\":true,\"type\":8,\"note\":4},"
+                     "{\"enabled\":true,\"name\":\"\",\"unit\":\"\",\"digits\":2,\"value\":null,\"average\":null,\"age\":null,\"old\":false,\"unlikely\":false,\"served\":false,\"type\":0,\"note\":0},"
                      "{\"enabled\":false,\"name\":\"\",\"unit\":\"\",\"digits\":2,\"value\":null,"));
     assert(!has(text, "77"));
     for (const auto status : {fw::data::ReadStatus::Empty, fw::data::ReadStatus::Busy, fw::data::ReadStatus::ConfigChanged})

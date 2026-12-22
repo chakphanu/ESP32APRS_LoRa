@@ -30,7 +30,7 @@ export const text = {
   off: "Off", none: "NONE", average: "average", now: "Now", averageColumn: "Average", age: "Age",
   weatherNow: "Weather now",
   wxTitle: "[WX] Weather Station", sources: "SENSOR: Selection",
-  old: "old", unlikely: "out of range",
+  old: "old", unlikely: "out of range", noteSeen: "Checked",
   sensorsNow: "Readings", oneSensor: "Sensor", unknown: "--",
 
   igateTitle: "[IGATE] Internet Gateway Mode", igateFilter: "[IGATE] Filter", positionPart: "POSITION", txChannel: "TX Channel", factorsHelp: "a * v * v + b * v + c", showUnused: "Show unused", telemetryPart: "Telemetry (v=0->8280)",

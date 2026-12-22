@@ -18,6 +18,7 @@ struct MonitorLabel {
     bool enabled;
     bool served; // One of servedRows().
     uint8_t type;
+    uint8_t note; // SensorNote of config/normalize.h
 };
 
 struct Monitor {

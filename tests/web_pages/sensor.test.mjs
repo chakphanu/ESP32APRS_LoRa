@@ -4,15 +4,16 @@ import assert from "node:assert/strict";
 import { document, byId, type, leave, pick, settle, submit } from "./dom.mjs";
 
 globalThis.location = { hostname: "device" };
-const sensor = { enabled: true, name: "<b>", unit: "C", digits: 2, value: 21.5, average: null, age: 9, old: false, unlikely: false, served: true, type: 6 };
+const sensor = { enabled: true, name: "<b>", unit: "C", digits: 2, value: 21.5, average: null, age: 9, old: false, unlikely: false, served: true, type: 6, note: 0 };
 const answers = {
   sensor_types: { types: [{ name: "", unit: "" }, { name: "Co2", unit: "ppm" }, ...Array(4).fill({ name: "", unit: "" }), { name: "Temperature", unit: "\u00b0C" },
     { name: "Humidity", unit: "%RH" }, { name: "Rain", unit: "mm" }, { name: "Other", unit: "" }] },
   sensors: { bme_address: 118, sensors: [sensor, { ...sensor, age: 900, old: true }, { ...sensor, enabled: false, type: 8 },
-    { ...sensor, unit: "A", digits: 3, value: 0.15, type: 9, unlikely: true }, { ...sensor, value: null, age: null, served: false }, { ...sensor, value: null, age: null, type: 0 }] },
+    { ...sensor, unit: "A", digits: 3, value: 0.15, type: 9, unlikely: true, note: 6 }, { ...sensor, value: null, age: null, served: false }, { ...sensor, value: null, age: null, type: 0 }] },
   weather: { enabled: true, temperature: 21.5, humidity: 40, pressure: null, battery_current: 0.0124, old: ["humidity"] },
 };
 const stored = { type: 6, name: "", unit: "", input: 7, address: 4 };
+let seen;
 let sources = { wind_dir: 0, temperature: 1002, rain: 0, pressure: 77 };
 globalThis.fetch = async (url, { method, body }) => {
   if (url.includes("weather_sources")) {
@@ -23,6 +24,7 @@ globalThis.fetch = async (url, { method, body }) => {
     return new Response(JSON.stringify({ tag: "1", saved: true, fields: keys.map((key) => (
       { key, value: now[key] || 0, options: [[0], [2], [1002]], ...([0, 2, 1002].includes(now[key] || 0) ? {} : { issue: "not_an_option" }) })) }));
   }
+  if (method === "PATCH") seen = [url.split("settings/")[1], body];
   const now = { ...stored, ...(body ? JSON.parse(body).values : {}) };
   const number = (key, max, more) => ({ key, value: now[key], ...more, min: 0, max, step: 1 });
   return new Response(JSON.stringify(answers[url.split("/api/v1/")[1]] || { tag: "1", fields: [
@@ -69,6 +71,14 @@ async function open(name) {
   leave(at("unit"));
   await settle();
   assert.deepEqual([at("unit").parent.parent.hidden, equation.textContent], [false, "= psi"], "the last type has a unit of the user");
+
+  // The note of an update, until the user has seen it.
+  const notes = all.filter((n) => n.className === "warning" && n.tagName === "DIV");
+  assert.deepEqual(notes.map((n) => n.hidden), [true, true, true, false, true, true]);
+  assert.match(notes[3].textContent, /guess whether the equation/);
+  notes[3].children[1].dispatchEvent(new Event("click"));
+  await settle();
+  assert.deepEqual([notes[3].hidden, seen], [true, ["sensor/4", "{\"values\":{}}"]]);
 }
 {
   const values = (await open("wx")).filter((n) => n.tagName === "DD").map((n) => [n.className, n.textContent]);

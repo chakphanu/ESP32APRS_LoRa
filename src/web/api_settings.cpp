@@ -301,12 +301,16 @@ Stored store(Reply &reply)
     readLive(group, reply.live, present, reply.row);
     if (!sameValues(group, present, reply.before))
         return Stored::Changed;
-    // Before the first change: the worker looks at it when this lock is free.
+    reply.changed = !sameValues(group, reply.draft, reply.before);
     if (reply.effect.sensors)
-        fw::sensor::requestReset();
+    {
+        // Before the first change: the worker looks at it when this lock is free.
+        if (reply.changed)
+            fw::sensor::requestReset();
+        config.sensor_notes[reply.row] = 0; // The user has seen the row.
+    }
     writeLive(group, reply.live, reply.draft, reply.row);
     reply.used = usedAnyway(reply.in.key, reply.row);
-    reply.changed = !sameValues(group, reply.draft, reply.before);
     if (reply.changed)
         reportAgain(reply.effect.reports);
     return Stored::Done;

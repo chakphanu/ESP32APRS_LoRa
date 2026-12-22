@@ -312,6 +312,13 @@ static void testRows()
     assert(patch("sensor/10", now.tag(), "{\"input\":10}").status == 422 && patch("sensor/10", now.tag(), "{\"type\":14}").status == 200);
     assert(!std::strcmp(config.sensor[9].unit, "%VWC"));
 
+    // A save of a row, also without a change, means that the user has looked at it.
+    const unsigned resets = sensorResets;
+    config.sensor_notes[8] = config.sensor_notes[9] = 4;
+    assert(check("sensor/10", "{}").status == 200 && config.sensor_notes[9] == 4);
+    assert(patch("sensor/10", get("sensor/10").tag(), "{}").has("\"saved\":true"));
+    assert(!config.sensor_notes[9] && config.sensor_notes[8] == 4 && sensorResets == resets);
+    config.sensor_notes[8] = 0;
     config.sensor[9].type = 8;
     sensorResets = 1;
 

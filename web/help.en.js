@@ -175,6 +175,15 @@ export default {
     ack_timeout: "Between two tries.",
   },
 
+  // Why the user should look at a sensor, by the number in the device (SensorNote).
+  sensorNotes: {
+    1: "The update has changed the number that this sensor sends or logs. Check the reading and the equation.",
+    3: "This sensor comes back from an older version, which may have rounded its equation. Check the reading, the equation and the telemetry channels that use it.",
+    4: "The update could not convert this sensor: its unit is not known, does not fit the type, or the equation was your own. Check the type and the equation.",
+    5: "The update has changed the type to that of the weather field that uses this sensor. Check the type and the equation.",
+    6: "The update had to guess whether the equation gave mA or A, or mW or W. Check the reading.",
+    8: "The unit was too long and is cut. Check it.",
+  },
   // What uses a port, a bus or a network that is off.
   usedBy: {
     modem: "Off here, but the modem uses this port with its own pins and speed.", gnss: "Off here, but the GNSS receiver uses this port with these pins.",

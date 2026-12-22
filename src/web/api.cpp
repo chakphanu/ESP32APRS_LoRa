@@ -212,6 +212,7 @@ bool describeSensors(JsonObject &json, const Shown &)
         json.flag("unlikely", monitor.sampleUnlikely(i));
         json.flag("served", monitor.labels[i].served);
         json.number("type", monitor.labels[i].type);
+        json.number("note", monitor.labels[i].note);
         json.endItem();
     }
     json.endList();
