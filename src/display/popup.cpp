@@ -107,14 +107,8 @@ void drawTelemetry()
     display.setTextColor(WHITE);
     for (int i = 0; i < 5; ++i)
     {
-        const auto &cell = view.cells[i];
-        display.setCursor(layout.cells[i].x, layout.cells[i].y);
-        if (layout.cellNames)
-        {
-            print(cell.name);
-            print(":");
-        }
-        print(cell.value);
+        const int width = i < 4 ? layout.cellWidth : layout.lastCellWidth;
+        printAt(layout.cells[i], popupCellText(view.cells[i], layout.cellNames, width).text);
     }
     if (smallPanel || !view.hasBits)
         return;

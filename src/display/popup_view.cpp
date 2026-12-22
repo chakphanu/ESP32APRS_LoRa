@@ -148,9 +148,10 @@ void setTelemetry(const TelemetryType &row, const char *call, PopupView &view)
         const float value = row.VAL[i];
         copy(cell.name, row.PARM[i]);
         if (row.ch_mask >> i & 1)
-            snprintf(cell.value, sizeof(cell.value), "%.*f%s", fmodf(value, 1) != 0, value, row.UNIT[i]);
+            snprintf(cell.number, sizeof(cell.number), "%.*f", fmodf(value, 1) != 0, value);
         else
-            copy(cell.value, fw::position::kUiUnavailable);
+            copy(cell.number, fw::position::kUiUnavailable);
+        copy(cell.unit, row.ch_mask >> i & 1 ? row.UNIT[i] : "");
     }
     view.hasBits = row.bits_valid;
     view.bits = row.BITS;
@@ -220,6 +221,18 @@ void formatPopup(const PopupInput &input, PopupView &view)
         break;
     }
     }
+}
+
+PopupCellText popupCellText(const PopupView::Cell &cell, bool named, size_t width)
+{
+    size_t room = width - std::min(width, strlen(cell.number));
+    const size_t name = named ? std::min(strlen(cell.name), room ? room - 1 : 0) : 0;
+    if (name)
+        room -= name + 1;
+    PopupCellText out;
+    snprintf(out.text, sizeof(out.text), "%.*s%s%s%s", int(name), cell.name, name ? ":" : "", cell.number,
+             strlen(cell.unit) <= room ? cell.unit : "");
+    return out;
 }
 
 TxPopupWords txPopupWords(uint8_t channel)

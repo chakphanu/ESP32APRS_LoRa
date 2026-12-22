@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stddef.h>
 #include <stdint.h>
 #include <string_view>
 
@@ -58,7 +59,8 @@ struct PopupView
     struct Cell
     {
         char name[10];
-        char value[24];
+        char number[16]; // Or that there is none.
+        char unit[10];
     } cells[5];
     char owner[10]; // Only if it is not the sender.
     bool hasBits;
@@ -94,6 +96,14 @@ bool popupWanted(const pbuf_t &packet);
 bool popupNeedsTelemetry(const pbuf_t &packet);
 // The view borrows text from the packet.
 void formatPopup(const PopupInput &input, PopupView &view);
+
+// One channel in at most width characters. The number stays whole: the unit goes
+// first, then the end of the name.
+struct PopupCellText
+{
+    char text[40];
+};
+PopupCellText popupCellText(const PopupView::Cell &cell, bool named, size_t width);
 
 // The kind of a transmission: an action with its target, or one short word.
 struct TxPopupWords

@@ -42,6 +42,7 @@ struct PopupLayout
     At owner;
     At statusText, queryText, recipient, messageText;
     At cells[5];
+    int16_t cellWidth, lastCellWidth; // Characters
     bool cellNames;
     At bits;
 
@@ -95,6 +96,8 @@ inline constexpr PopupLayout popupLayout = {
     .recipient = {2, 30},
     .messageText = {2, 40},
     .cells = {{2, 28}, {81, 28}, {2, 37}, {81, 37}, {2, 46}},
+    .cellWidth = 12,
+    .lastCellWidth = 26,
     .cellNames = true,
     .bits = {4, 55},
     .ruler = 160,
@@ -154,7 +157,9 @@ inline constexpr PopupLayout popupLayout = {
     .queryText = {2, 10},
     .recipient = {},
     .messageText = {2, 10},
-    .cells = {{0, 12}, {20, 12}, {0, 22}, {21, 22}, {0, 32}},
+    .cells = {{0, 12}, {36, 12}, {0, 22}, {36, 22}, {0, 32}},
+    .cellWidth = 6,
+    .lastCellWidth = 12,
     .cellNames = false,
     .bits = {},
     .ruler = 70,
@@ -215,6 +220,8 @@ inline constexpr PopupLayout popupLayout = {
     .recipient = {2, 30},
     .messageText = {2, 40},
     .cells = {{2, 28}, {65, 28}, {2, 37}, {65, 37}, {2, 46}},
+    .cellWidth = 10,
+    .lastCellWidth = 20,
     .cellNames = true,
     .bits = {4, 55},
     .ruler = 128,

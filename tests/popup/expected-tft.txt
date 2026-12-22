@@ -345,104 +345,122 @@ rendered 82024970
   2,30 small ffff "To: N0CALL-7"
   2,40 small ffff "Msg: Third party"
 N0CALL-7>APRS:T#005,199,000,255,073,123,01101001
-rendered c2f41ca8
+rendered 3a841854
   20,13 bold f800 "N0CALL-7"
   50,18 small 0 "TELEMETRY"
-  2,28 small ffff "Battery:199Volt"
+  2,28 small ffff "Battery:199"
   81,28 small ffff "CH2:0"
   2,37 small ffff "CH3:255"
   81,37 small ffff "CH4:73"
   2,46 small ffff "CH5:123"
   4,55 small ffff "BIT"
 N0CALL-7>APRS:T#001,001,002,003,004,005,10000000
-rendered 1a2316d6
+rendered 7b76c93d
   20,13 bold f800 "N0CALL-7"
   50,18 small 0 "TELEMETRY"
-  2,28 small ffff "Battery:1Volt"
+  2,28 small ffff "Battery:1"
   81,28 small ffff "CH2:2"
   2,37 small ffff "CH3:3"
   81,37 small ffff "CH4:4"
   2,46 small ffff "CH5:5"
   4,55 small ffff "BIT"
 N0CALL-7>APRS:T#001,001,002,003,004,005,01000000
-rendered e9cdf096
+rendered 34ada2fd
   20,13 bold f800 "N0CALL-7"
   50,18 small 0 "TELEMETRY"
-  2,28 small ffff "Battery:1Volt"
+  2,28 small ffff "Battery:1"
   81,28 small ffff "CH2:2"
   2,37 small ffff "CH3:3"
   81,37 small ffff "CH4:4"
   2,46 small ffff "CH5:5"
   4,55 small ffff "BIT"
 N0CALL-7>APRS:T#001,001,002,003,004,005,00100000
-rendered 27f1b656
+rendered c04168bd
   20,13 bold f800 "N0CALL-7"
   50,18 small 0 "TELEMETRY"
-  2,28 small ffff "Battery:1Volt"
+  2,28 small ffff "Battery:1"
   81,28 small ffff "CH2:2"
   2,37 small ffff "CH3:3"
   81,37 small ffff "CH4:4"
   2,46 small ffff "CH5:5"
   4,55 small ffff "BIT"
 N0CALL-7>APRS:T#001,001,002,003,004,005,00010000
-rendered ce762816
+rendered 9d21da7d
   20,13 bold f800 "N0CALL-7"
   50,18 small 0 "TELEMETRY"
-  2,28 small ffff "Battery:1Volt"
+  2,28 small ffff "Battery:1"
   81,28 small ffff "CH2:2"
   2,37 small ffff "CH3:3"
   81,37 small ffff "CH4:4"
   2,46 small ffff "CH5:5"
   4,55 small ffff "BIT"
 N0CALL-7>APRS:T#001,001,002,003,004,005,00001000
-rendered 28c705d6
+rendered fe78b83d
   20,13 bold f800 "N0CALL-7"
   50,18 small 0 "TELEMETRY"
-  2,28 small ffff "Battery:1Volt"
+  2,28 small ffff "Battery:1"
   81,28 small ffff "CH2:2"
   2,37 small ffff "CH3:3"
   81,37 small ffff "CH4:4"
   2,46 small ffff "CH5:5"
   4,55 small ffff "BIT"
 N0CALL-7>APRS:T#001,001,002,003,004,005,00000100
-rendered b08c0f96
+rendered cfcfc1fd
   20,13 bold f800 "N0CALL-7"
   50,18 small 0 "TELEMETRY"
-  2,28 small ffff "Battery:1Volt"
+  2,28 small ffff "Battery:1"
   81,28 small ffff "CH2:2"
   2,37 small ffff "CH3:3"
   81,37 small ffff "CH4:4"
   2,46 small ffff "CH5:5"
   4,55 small ffff "BIT"
 N0CALL-7>APRS:T#001,001,002,003,004,005,00000010
-rendered 84310556
+rendered 6278b7bd
   20,13 bold f800 "N0CALL-7"
   50,18 small 0 "TELEMETRY"
-  2,28 small ffff "Battery:1Volt"
+  2,28 small ffff "Battery:1"
   81,28 small ffff "CH2:2"
   2,37 small ffff "CH3:3"
   81,37 small ffff "CH4:4"
   2,46 small ffff "CH5:5"
   4,55 small ffff "BIT"
 N0CALL-7>APRS:T#001,001,002,003,004,005,00000001
-rendered 828ba716
+rendered 2b41597d
   20,13 bold f800 "N0CALL-7"
   50,18 small 0 "TELEMETRY"
-  2,28 small ffff "Battery:1Volt"
+  2,28 small ffff "Battery:1"
   81,28 small ffff "CH2:2"
   2,37 small ffff "CH3:3"
   81,37 small ffff "CH4:4"
   2,46 small ffff "CH5:5"
   4,55 small ffff "BIT"
 N0CALL-7>APRS:T#005,12.25,-0.04,1000.5,99999,7
-rendered c471072a
+rendered 2ef39c64
   20,13 bold f800 "N0CALL-7"
   50,18 small 0 "TELEMETRY"
-  2,28 small ffff "Battery:12.2Volt"
+  2,28 small ffff "Battery:12.2"
   81,28 small ffff "CH2:-0.0"
   2,37 small ffff "CH3:1000.5"
   81,37 small ffff "CH4:99999"
   2,46 small ffff "CH5:7"
+N0CALL-7>APRS:T#005,1,nan,2.5,0x10,5
+rendered f59cd34c
+  20,13 bold f800 "N0CALL-7"
+  50,18 small 0 "TELEMETRY"
+  2,28 small ffff "Battery:1"
+  81,28 small ffff "CH2:--"
+  2,37 small ffff "CH3:2.5"
+  81,37 small ffff "CH4:--"
+  2,46 small ffff "CH5:5"
+N0CALL-7>APRS:T#005,-1234.5,999999.5,1,2,123456
+rendered 6eafff91
+  20,13 bold f800 "N0CALL-7"
+  50,18 small 0 "TELEMETRY"
+  2,28 small ffff "Batt:-1234.5"
+  81,28 small ffff "CH2:999999.5"
+  2,37 small ffff "CH3:1"
+  81,37 small ffff "CH4:2"
+  2,46 small ffff "CH5:123456"
 N0CALL-7>APRS:T#005,,nan,3,,,
 skipped
 N0CALL-7>APRS:;WXSTN    *092345z4903.50N/07201.75W-|ss11223344|
