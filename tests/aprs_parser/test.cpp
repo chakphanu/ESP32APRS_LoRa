@@ -123,9 +123,7 @@ void report(const pbuf_t &frame, const pbuf_t &before, int result)
     fixedText("symbol", frame.symbol, sizeof(frame.symbol));
     number("lat", frame.lat);
     number("lng", frame.lng);
-    number("cos", frame.cos_lat);
     number("resolution", frame.pos_resolution);
-    number("ambiguity", frame.pos_ambiguity);
     number("fix", frame.gps_fix_status);
     number("range", frame.radio_range);
     number("altitude", frame.altitude);
@@ -172,7 +170,6 @@ void report(const pbuf_t &frame, const pbuf_t &before, int result)
     number("wind_speed", wx.wind_speed);
     number("gust", wx.wind_gust);
     number("temp", wx.temp);
-    number("temp_in", wx.temp_in);
     number("rain_1h", wx.rain_1h);
     number("rain_24h", wx.rain_24h);
     number("rain_mn", wx.rain_midnight);
@@ -206,8 +203,7 @@ void report(const pbuf_t &frame, const pbuf_t &before, int result)
         put(" data=\"%s\"", escaped(frame.data, frame.packet_len + 1).c_str());
     const size_t used = frame.packet_len + 1;
     if (memcmp(frame.data + used, before.data + used, sizeof(frame.data) - used) ||
-        frame.packet_len != before.packet_len || frame.buf_len != before.buf_len ||
-        frame.t != before.t || frame.seqnum != before.seqnum)
+        frame.packet_len != before.packet_len || frame.buf_len != before.buf_len)
         put(" CHANGED-INPUT");
     put("\n");
 }

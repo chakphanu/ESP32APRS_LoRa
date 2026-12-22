@@ -6,26 +6,11 @@
 #include "aprs/telemetry_owner.h"
 #include "position_format.h"
 
-#define debug 0
-
-// #define log_d(...) Serial.printf(__VA_ARGS__)     //DPRINT is a macro, debug print
-//#define log_d
-// #define log_d Serial.printf
-
-/// Max amount of path elements.
-#define MAX_DIGIS 8
-
 /// Nautical miles per hour to kilometers per hour.
 #define KNOT_TO_KMH 1.852
 
 /// Miles per hour to kilometers per hour.
 #define MPH_TO_KMH 1.609344
-
-/// Kilometers per hour to meters per second.
-#define KMH_TO_MS 10.0 / 36.0
-
-/// Miles per hout to meters per second.
-#define MPH_TO_MS (MPH_TO_KMH * KMH_TO_MS)
 
 /// Feets to meters.
 #define FT_TO_M 0.3048
@@ -93,61 +78,6 @@ double ParseAPRS::distance(double lon0, double lat0, double lon1, double lat1)
 	return c * 6366.71; /* in kilometers */
 }
 
-String ParseAPRS::deg2lon(double deg)
-{
-	char sign;
-	if (deg > 0.0F)
-	{
-		sign = 'E';
-	}
-	else
-	{
-		sign = 'W';
-		deg *= -1;
-	}
-	uint id = (uint)floor(deg);
-	uint im = (uint)((deg - (double)id) * 60);
-	uint imm = (uint)round((((deg - (double)id) * 60) - (double)im) * 100);
-	if (imm >= 100) { imm = 0; im++; }
-	if (im >= 60)   { im = 0;  id++; }
-	char dmm[10];
-	sprintf(dmm, "%03d%02d.%02d%c", id, im, imm, sign);
-	return String(dmm);
-}
-
-String ParseAPRS::deg2lat(double deg)
-{
-	char sign;
-	if (deg > 0.0F)
-	{
-		sign = 'N';
-	}
-	else
-	{
-		sign = 'S';
-		deg *= -1;
-	}
-
-	uint id = (uint)floor(deg);
-	uint im = (uint)((deg - (double)id) * 60);
-	uint imm = (uint)round((((deg - (double)id) * 60) - (double)im) * 100);
-	if (imm >= 100) { imm = 0; im++; }
-	if (im >= 60)   { im = 0;  id++; }
-	char dmm[10];
-	sprintf(dmm, "%02d%02d.%02d%c", id, im, imm, sign);
-	return String(dmm);
-}
-
-float ParseAPRS::filter_lat2rad(float lat)
-{
-	return (lat * (M_PI / 180.0));
-}
-
-float ParseAPRS::filter_lon2rad(float lon)
-{
-	return (lon * (M_PI / 180.0));
-}
-
 int ParseAPRS::valid_sym_table_compressed(char c)
 {
 	return fw::aprs::isCompressedSymbolTable(c);
@@ -190,19 +120,9 @@ int ParseAPRS::pbuf_fill_pos(struct pbuf_t *pb, const float lat, const float lng
 
 	if (bad || lat < -90.0 || lat > 90.0 || lng < -180.0 || lng > 180.0)
 	{
-		if (debug)
-			printf("\tposition out of range: lat %.3f lng %.3f", lat, lng);
-
 		return 0; /* out of range */
 	}
 
-	if (debug)
-		printf("\tposition ok: lat %.3f lng %.3f", lat, lng);
-
-	/* Pre-calculations for A/R/F/M-filter tests */
-	// pb->lat     = filter_lat2rad(lat);  /* deg-to-radians */
-	// pb->cos_lat = cosf(pb->lat);        /* used in range filters */
-	// pb->lng     = filter_lon2rad(lng);  /* deg-to-radians */
 	pb->lat = lat;
 	pb->lng = lng;
 
@@ -382,10 +302,6 @@ int ParseAPRS::get_symbol_from_dstcall(struct pbuf_t *pb, char *sym_table, char 
 	if (sublength > 3)
 		sublength = 3;
 
-#ifdef DEBUG_PARSE_APRS
-	if (debug)
-		printf("\tget_symbol_from_dstcall: %.*s (%d)", (int)(pb->dstcall_end_or_ssid - d_start), d_start, sublength);
-#endif
 
 	if (strncmp(d_start, "GPS", 3) != 0 && strncmp(d_start, "SPC", 3) != 0 && strncmp(d_start, "SYM", 3) != 0)
 		return 0;
@@ -415,11 +331,6 @@ int ParseAPRS::get_symbol_from_dstcall(struct pbuf_t *pb, char *sym_table, char 
 			else
 				*sym_table = '\\';
 
-#ifdef DEBUG_PARSE_APRS
-			if (debug)
-				printf("\tnumeric symbol id in dstcall: %.*s: table %c code %c",
-					   (int)(pb->dstcall_end_or_ssid - d_start - 3), d_start + 3, *sym_table, *sym_code);
-#endif
 			return 1;
 		}
 		else
@@ -672,8 +583,6 @@ int ParseAPRS::parse_aprs_nmea(struct pbuf_t *pb, const char *body, const char *
 
 	if (!latp || !lngp)
 	{
-		if (debug)
-			fprintf(stderr, "Unknown NMEA: '%.11s' %.*s", pb->data, (int)(body_end - body), body);
 		return 0; /* Well..  Not NMEA frame */
 	}
 
@@ -708,13 +617,6 @@ int ParseAPRS::parse_aprs_nmea(struct pbuf_t *pb, const char *body, const char *
 
 	// Parse symbol from destination callsign
 	get_symbol_from_dstcall(pb, &sym_table, &sym_code);
-#ifdef DEBUG_PARSE_APRS
-	if (debug)
-	{
-		printf("\tget_symbol_from_dstcall: %.*s => %c%c",
-			   (int)(pb->dstcall_end_or_ssid - pb->srccall_end - 1), pb->srccall_end + 1, sym_table, sym_code);
-	}
-#endif
 
 	return pbuf_fill_pos(pb, lat, lng, sym_table, sym_code);
 }
@@ -928,7 +830,6 @@ int ParseAPRS::parse_aprs_mice(struct pbuf_t *pb, const unsigned char *body, con
 	 * A-K characters are not used in the last 3 characters
 	 * and MNO are never used
 	 */
-	// if (debug)printf(" destcall='%6.6s'",d_start);
 	for (i = 0; i < 3; i++)
 		if (!((d_start[i] >= '0' && d_start[i] <= '9') || (d_start[i] >= 'A' && d_start[i] <= 'L') || (d_start[i] >= 'P' && d_start[i] <= 'Z')))
 		{
@@ -1586,27 +1487,6 @@ int ParseAPRS::parse_aprs_item(struct pbuf_t *pb, const char *body, const char *
 	return 0;
 }
 
-#if 0
-int parse_aprs_txgate(struct pbuf_t *pb, int look_inside_3rd_party, historydb_t *historydb)
-{
-	int rc = parse_aprs(pb, look_inside_3rd_party, historydb);
-
-	if (pb->packettype & T_THIRDPARTY) {
-	  // Tx-IGate needs to know from RF received frames, if there is
-	  // source address that arrived from an Tx-IGate...
-
-	  const char *body;
-	  const char *body_end;
-	  const char *pos_start;
-	  const char *info_start = pb->info_start;
-	
-	  
-
-	}
-	return rc;
-}
-#endif
-
 /*
  *	Try to parse an APRS packet.
  *	Returns 1 if position was parsed successfully,
@@ -1688,7 +1568,6 @@ int ParseAPRS::parse_aprs(struct pbuf_t *pb)
 		// Check the first character of the packet and
 		// determine the packet type
 		packettype = *info_start;
-		// Serial.println(packettype);
 		//  Exit this loop unless it is 3rd-party frame
 		if (packettype != '}')
 			break;
@@ -1856,9 +1735,6 @@ int ParseAPRS::parse_aprs(struct pbuf_t *pb)
 		{
 			const char *p;
 			int i;
-			// #ifndef DISABLE_IGATE
-			//			history_cell_t *history;
-			// #endif
 			pb->dstname = body;
 			p = body;
 			for (i = 0; i < CALLSIGNLEN_MAX; ++i)
@@ -1869,20 +1745,7 @@ int ParseAPRS::parse_aprs(struct pbuf_t *pb)
 					break;
 				p++;
 			}
-			// Serial.println(p);
 			pb->dstname_len = p - body;
-			// #ifndef DISABLE_IGATE
-			//                         if (historydb != NULL) {
-			//                         	history = historydb_lookup( historydb, pb->dstname, i );
-			//                                 if (history != NULL) {
-			//					pb->lat     = history->lat;
-			//                                         pb->lng     = history->lon;
-			//                                         pb->cos_lat = history->coslat;
-			//
-			//                                         pb->flags  |= F_HASPOS;
-			//                                 }
-			//                         }
-			// #endif
 		}
 		parse_aprs_message(pb);
 		// Messages, definitions and directed queries are literal text,
@@ -1957,11 +1820,6 @@ int ParseAPRS::parse_aprs(struct pbuf_t *pb)
 	case '{':
 		pb->packettype |= T_USERDEF;
 		return 1; // okay at digi?
-
-	// the packettype is never '}'
-	case '}':
-		pb->packettype |= T_THIRDPARTY;
-		return 1; // 3rd-party is okay at digi
 
 	default:
 		break;
@@ -2750,75 +2608,6 @@ int ParseAPRS::parse_aprs_comment(struct pbuf_t *pb, char const *input, unsigned
 
 	setComment(pb, rest, rest_len);
 	return rest_len;
-}
-
-uint8_t ParseAPRS::pkgType(const char *raw)
-{
-	uint8_t type = 0;
-	char packettype = 0;
-	const char *info_start, *body;
-	int paclen = strlen(raw);
-	info_start = (char *)strchr(raw, ':');
-	if (info_start == NULL)
-		return 0;
-	packettype = *(info_start + 1);
-	body = info_start + 2;
-
-	switch (packettype)
-	{
-	case '=':
-	case '/':
-	case '@':
-		if (strchr(body, 'r') != NULL)
-		{
-			if (strchr(body, 'g') != NULL)
-			{
-				if (strchr(body, 't') != NULL)
-				{
-					if (strchr(body, 'P') != NULL)
-					{
-						type = PKG_WX;
-					}
-				}
-			}
-		}
-		break;
-	case ':':
-		type = PKG_MESSAGE;
-		if (body[9] == ':' &&
-			(memcmp(body + 9, ":PARM.", 6) == 0 ||
-			 memcmp(body + 9, ":UNIT.", 6) == 0 ||
-			 memcmp(body + 9, ":EQNS.", 6) == 0 ||
-			 memcmp(body + 9, ":BITS.", 6) == 0))
-		{
-			type = PKG_TELEMETRY;
-		}
-		break;
-	case '>':
-		type = PKG_STATUS;
-		break;
-	case '?':
-		type = PKG_QUERY;
-		break;
-	case ';':
-		type = PKG_OBJECT;
-		break;
-	case ')':
-		type = PKG_ITEM;
-		break;
-	case 'T':
-		type = PKG_TELEMETRY;
-		break;
-	case '#': /* Peet Bros U-II Weather Station */
-	case '*': /* Peet Bros U-I  Weather Station */
-	case '_': /* Weather report without position */
-		type = PKG_WX;
-		break;
-	default:
-		type = 0;
-		break;
-	}
-	return type;
 }
 
 uint16_t ParseAPRS::passCode(char *theCall)

@@ -32,11 +32,7 @@ class ParseAPRS {
 		double direction(double lon0, double lat0, double lon1, double lat1);
 		double distance(double lon0, double lat0, double lon1, double lat1);
 		uint16_t passCode(char *theCall);
-		String deg2lon(double deg);
-		String deg2lat(double deg);
 	private:
-		float filter_lat2rad(float lat);
-		float filter_lon2rad(float lon);
 		int valid_sym_table_compressed(char c);
 		int valid_sym_table_uncompressed(char c);
 		int pbuf_fill_pos(struct pbuf_t *pb, const float lat, const float lng, const char sym_table, const char sym_code);
@@ -54,7 +50,6 @@ class ParseAPRS {
 		unsigned int parse_aprs_comment_telemetry(struct pbuf_t *pb, char *comment, unsigned int comment_len);
 		char* parse_remove_part(char const* input, unsigned int const input_len, unsigned int const part_so, unsigned int const part_eo, unsigned int* result_len);
 		int parse_aprs_wx(struct pbuf_t* pb, char const* input, unsigned int const input_len, bool compressedPosition = false);
-		uint8_t pkgType(const char* raw);
 		int parse_aprs_wave(struct pbuf_t *pb, char const *input, unsigned int const input_len);
 };
 

@@ -217,7 +217,6 @@ SPIClass TFT_SPI(HSPI);
 GFXBuffer_t display = GFXBuffer_t(SCREEN_HEIGHT, SCREEN_WIDTH, display_t(&TFT_SPI, ST7735_CS_Pin, ST7735_DC_Pin, ST7735_REST_Pin));
 #endif
 
-struct pbuf_t aprs;
 ParseAPRS aprsParse;
 
 // Preserve the APRS-IS client constructor order in the application.
