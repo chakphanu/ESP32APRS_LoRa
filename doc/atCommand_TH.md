@@ -76,13 +76,13 @@
 | AT+WIFI_CONNECT | `AT+WIFI_CONNECT` | ไม่มี | เชื่อมต่อ WiFi อีกครั้ง | `AT+WIFI_CONNECT` | `WiFi Reconnecting` |
 | AT+WIFI_STATUS? | `AT+WIFI_STATUS?` | ไม่มี | ตรวจสอบสถานะ WiFi | `AT+WIFI_STATUS?` | `WiFi Status: Connected` |
 | AT+WIFI_SCAN | `AT+WIFI_SCAN` | ไม่มี | สแกนเครือข่าย WiFi | `AT+WIFI_SCAN` | รายชื่อเครือข่าย |
-| AT+WIFI? | `AT+WIFI?` | ไม่มี | ข้อมูล WiFi ปัจจุบัน | `AT+WIFI?` | `Mode:STA,SSID:MyNetwork,RSSI:-65dBm` |
+| AT+WIFI? | `AT+WIFI?` | ไม่มี | โหมด WiFi ที่ใช้อยู่จริง รวม access point ที่เปิดตลอด และเครือข่ายที่ต่ออยู่ | `AT+WIFI?` | `Mode:STA,SSID:MyNetwork,RSSI:-65dBm` |
 
 ### การตั้งค่า WiFi
 
 | คำสั่ง | ไวยากรณ์ | พารามิเตอร์ | คำอธิบาย | ตัวอย่าง | การตอบกลับ |
 |--------|----------|------------|----------|----------|-----------|
-| AT+WIFI_MODE? | `AT+WIFI_MODE?` | ไม่มี | อ่านโหมด WiFi | `AT+WIFI_MODE?` | `1` (0=OFF, 1=AP, 2=STA, 3=AP+STA) |
+| AT+WIFI_MODE? | `AT+WIFI_MODE?` | ไม่มี | อ่านโหมด WiFi ที่ตั้งไว้ | `AT+WIFI_MODE?` | `1` (0=OFF, 1=AP, 2=STA, 3=AP+STA) |
 | AT+WIFI_MODE= | `AT+WIFI_MODE=<0-3>` | 0-3: โหมด WiFi | ตั้งค่าโหมด WiFi | `AT+WIFI_MODE=1` | `OK` |
 | AT+WIFI_POWER? | `AT+WIFI_POWER?` | ไม่มี | อ่านกำลังส่ง WiFi | `AT+WIFI_POWER?` | `44` (11 dBm) |
 | AT+WIFI_POWER= | `AT+WIFI_POWER=<ค่า>` | ค่า: หน่วยละ 0.25 dBm ใช้ได้เฉพาะ -4, 8, 20, 28, 34, 44, 52, 60, 68, 74, 76 หรือ 78 | ตั้งค่ากำลังส่ง WiFi | `AT+WIFI_POWER=44` | `OK` |

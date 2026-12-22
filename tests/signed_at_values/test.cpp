@@ -11,6 +11,7 @@ using namespace fw::signed_at;
 using namespace fw::settings;
 
 Configuration config;
+uint8_t wifiModeEffective() { return config.wifi_mode; }
 static Configuration before, flash;
 
 // The host C library lacks these two ESP32 integer conversion functions.

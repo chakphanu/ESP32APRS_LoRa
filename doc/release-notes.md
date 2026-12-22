@@ -162,6 +162,11 @@ This file can contain passwords. Delete it on the page File before you give the 
 The settings file kept too few digits, so a position could move by a few meters and a frequency by up to 61 Hz at the next restart.
 The file now has nine digits of each number: 433.775 is `433.774994` there, which is the same number for the device.
 
+### AT+WIFI? tells the mode in use
+
+On a buoy, and after a power-on reset, the access point is on whatever the setting says. The answer now includes it.
+`AT+WIFI_MODE?` still has the setting.
+
 ### AT+WIFI? names the right mode
 
 It used to answer `Mode:STA` for the own network of the device and `Mode:AP` for a client.

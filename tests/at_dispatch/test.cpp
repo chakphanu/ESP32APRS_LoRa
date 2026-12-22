@@ -46,6 +46,9 @@ LoadResult loadConfiguration(const char *, Configuration &)
     return {true};
 }
 
+static bool alwaysAP = false; // As on a BUOY, or after a power-on reset.
+uint8_t wifiModeEffective() { return config.wifi_mode | (alwaysAP ? WIFI_AP_FIX : 0); }
+
 static void assertPrimaryModemUnchanged(const Configuration &before)
 {
     assert(config.rf.en == before.rf.en);
@@ -295,6 +298,11 @@ static void testDispatch()
     config.wifi_mode = WIFI_AP_STA_FIX;
     expect("AT+WIFI?", "Mode:AP+STA,SSID:Mock AP,RSSI:-51dBm");
     config.wifi_mode = WIFI_STA_FIX;
+    // The state has the access point that is always on, the setting does not.
+    alwaysAP = true;
+    expect("AT+WIFI?", "Mode:AP+STA,SSID:Mock AP,RSSI:-51dBm");
+    expect("AT+WIFI_MODE?", "2");
+    alwaysAP = false;
     const unsigned before = fw::settings::editAcquisitions;
     expect("AT+WIFI?", "Mode:STA,SSID:Mock AP,RSSI:-51dBm");
     assert(fw::settings::editAcquisitions == before + 1);

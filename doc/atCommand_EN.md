@@ -78,13 +78,13 @@ The commands in one APRS message are checked together, so there the order does n
 | AT+WIFI_CONNECT | `AT+WIFI_CONNECT` | None | Reconnect WiFi | `AT+WIFI_CONNECT` | `WiFi Reconnecting` |
 | AT+WIFI_STATUS? | `AT+WIFI_STATUS?` | None | Check WiFi status | `AT+WIFI_STATUS?` | `WiFi Status: Connected` |
 | AT+WIFI_SCAN | `AT+WIFI_SCAN` | None | Scan for WiFi networks | `AT+WIFI_SCAN` | Network list |
-| AT+WIFI? | `AT+WIFI?` | None | Get current WiFi info | `AT+WIFI?` | `Mode:STA,SSID:MyNetwork,RSSI:-65dBm` |
+| AT+WIFI? | `AT+WIFI?` | None | Get the WiFi mode in use, with an access point that is always on, and the network | `AT+WIFI?` | `Mode:STA,SSID:MyNetwork,RSSI:-65dBm` |
 
 ### WiFi Settings
 
 | Command | Syntax | Parameters | Description | Example | Response |
 |---------|--------|------------|-------------|---------|----------|
-| AT+WIFI_MODE? | `AT+WIFI_MODE?` | None | Get WiFi mode | `AT+WIFI_MODE?` | `1` (0=OFF, 1=AP, 2=STA, 3=AP+STA) |
+| AT+WIFI_MODE? | `AT+WIFI_MODE?` | None | Get the WiFi mode that is set | `AT+WIFI_MODE?` | `1` (0=OFF, 1=AP, 2=STA, 3=AP+STA) |
 | AT+WIFI_MODE= | `AT+WIFI_MODE=<0-3>` | 0-3: WiFi mode | Set WiFi mode | `AT+WIFI_MODE=1` | `OK` |
 | AT+WIFI_POWER? | `AT+WIFI_POWER?` | None | Get WiFi power | `AT+WIFI_POWER?` | `44` (11 dBm) |
 | AT+WIFI_POWER= | `AT+WIFI_POWER=<value>` | value: quarters of a dBm: -4, 8, 20, 28, 34, 44, 52, 60, 68, 74, 76 or 78 | Set WiFi power | `AT+WIFI_POWER=44` | `OK` |

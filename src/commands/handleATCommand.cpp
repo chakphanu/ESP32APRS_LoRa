@@ -8,6 +8,7 @@
 #include "config.h"
 #include "config_persistence.h"
 #include "main.h"
+#include "network/wifi.h"
 #include <WiFi.h>
 
 
@@ -146,7 +147,7 @@ String handleATCommand(String cmd, AtSource source, size_t replyLimit)
 
     if (cmd == "AT+WIFI?")
     {
-        const auto wifiMode = config.wifi_mode;
+        const auto wifiMode = wifiModeEffective();
         edit.unlock();
         String mode = "";
         if (wifiMode == WIFI_AP_FIX)
