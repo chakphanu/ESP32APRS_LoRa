@@ -1,3 +1,4 @@
+#include "batch_sender.h"
 #include "signed_batch.h"
 #include "signed_commands.h"
 #include "signed_session.h"
@@ -8,6 +9,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -812,6 +814,207 @@ static void testSession()
     }
 }
 
+static std::string join(const std::vector<std::string> &lines, const char *end = "\n")
+{
+    std::string text;
+    for (const auto &line : lines)
+        text += line + end;
+    return text;
+}
+
+static void testPaste()
+{
+    BatchSender sender;
+    unsigned line = 0;
+    const auto load = [&](const std::string &text, const char *target = "N0CALL-10", const char *mycall = "N0CALL-7") {
+        const PasteError error = sender.load(text.data(), text.size(), target, mycall, line);
+        assert((sender.progress(0).state == BatchSender::State::Loaded) == (error == PasteError::None));
+        return error;
+    };
+    for (const Signed *batch : {&one, &three, &full, &last})
+    {
+        std::vector<std::string> back(batch->parts.rbegin(), batch->parts.rend());
+        assert(load(join(batch->parts), "n0call-10") == PasteError::None && sender.progress(0).parts == batch->parts.size());
+        assert(load("\r\n" + join(back, "\r\n\r\n") + join(back)) == PasteError::None);
+        assert(!strcmp(sender.target(), "N0CALL-10"));
+        // Without any single part.
+        for (size_t i = 0; i < batch->parts.size(); ++i)
+        {
+            auto parts = batch->parts;
+            parts.erase(parts.begin() + i);
+            assert(load(join(parts)) == PasteError::MissingPart && !line);
+        }
+    }
+    // Whole packets name the target and the sender.
+    assert(load(lossyPackets, "") == PasteError::None && !strcmp(sender.target(), "N0CALL-10"));
+    assert(load(lossyPackets, "N0CALL-11") == PasteError::WrongTarget && line == 1);
+    assert(load(lossyPackets, "", "N0CALL-8") == PasteError::WrongSender && line == 1);
+    const std::string all = join(one.parts);
+    assert(load(all, "") == PasteError::WrongTarget && load(all, "N0CALL-7") == PasteError::WrongTarget);
+    assert(load(all, "no call") == PasteError::WrongTarget && load(all, "N0CALL-10", "") == PasteError::WrongSender);
+    // Spaces at the end get lost when somebody copies the text.
+    std::string trimmed = join(three.parts);
+    trimmed.erase(trimmed.find(" \n"), 1);
+    assert(load(trimmed) == PasteError::None);
+
+    assert(load("") == PasteError::NoParts && load(" \n\n") == PasteError::NoParts);
+    assert(load(all + "Batch 000 from") == PasteError::NotAPart && line == one.parts.size() + 1);
+    assert(load(std::string(300, 'x')) == PasteError::NotAPart && line == 1);
+    assert(load(all + std::string(pasteLimit, '\n')) == PasteError::TooLong);
+    assert(load(one.parts[0] + "\n" + three.parts[1]) == PasteError::TwoBatches && line == 2);
+    auto parts = one.parts;
+    parts.push_back(changed(parts[3]));
+    assert(load(join(parts)) == PasteError::TwoVersions && line == parts.size());
+    parts = one.parts;
+    parts[7] = changed(parts[7]);
+    assert(load(join(parts)) == PasteError::WrongChecksum && !line);
+    assert(!sender.start(defaultPace, 0) && load(all) == PasteError::None && sender.start(defaultPace, 0));
+    assert(sender.load(all.data(), all.size(), "", "N0CALL-7", line) == PasteError::Busy);
+}
+
+static void testSender()
+{
+    using State = BatchSender::State;
+    BatchSender sender;
+    unsigned line;
+    char out[replyChars + 1];
+    const std::string text = join(three.parts);
+    assert(sender.load(text.data(), text.size(), "N0CALL-10", "N0CALL-7", line) == PasteError::None);
+    uint32_t now = UINT32_MAX - 50000;
+    std::vector<std::string> sent;
+    const auto pass = [&](uint32_t seconds, bool idle = true) {
+        for (sent.clear(); seconds; --seconds, now += 1000)
+            if (sender.poll(now, idle, out))
+                sent.push_back(out);
+    };
+    // One message for each pace, and only when the one before has left.
+    assert(sender.start(1, now) && !sender.poll(now, false, out));
+    pass(1);
+    assert(sent.size() == 1);
+    sender.cancel(now);
+    pass(300);
+    assert(sent.empty() && sender.progress(now).state == State::Cancelled && sender.start(defaultPace, now));
+    pass(100, false);
+    assert(sent.empty());
+    pass(200);
+    assert(sent == three.parts && sender.progress(now).state == State::Waiting && !sender.progress(now).left);
+    // It repeats what the device asks for, and ignores letters that do not exist.
+    assert(!sender.receive("N0CALL-11", "#001?A", now) && !sender.receive("N0CALL-10", "#002?A", now) && !sender.receive("N0CALL-10", "hello", now));
+    assert(sender.receive("N0CALL-10", "#001?bzCQR~ d", now));
+    pass(60);
+    assert((sent == std::vector<std::string>{three.parts[1], three.parts[3], three.parts[6]}) && sender.progress(now).requests == 1);
+    assert(sender.receive("N0CALL-10", "#001?QR", now));
+    pass(10);
+    assert(sent.empty());
+    assert(sender.receive("n0call-10", "#001?*", now) && sender.progress(now).left == three.parts.size());
+    pass(20);
+    // An answer ends it, also in the middle.
+    assert(sender.receive("N0CALL-10", "#001 3/3 OK^OK^1", now));
+    pass(300);
+    assert(sent.empty() && sender.progress(now).state == State::Answered && !strcmp(sender.progress(now).answer, "3/3 OK^OK^1"));
+    // The second answer of a trial comes after the first.
+    assert(sender.start(defaultPace, now) && sender.receive("N0CALL-10", "#001 TRIAL, NEEDS AT+CONFIRM=001 IN 10 MIN", now));
+    assert(sender.progress(now).state == State::Answered && sender.receive("N0CALL-10", "#001 RADIO BUSY", now));
+    assert(sender.progress(now).state == State::Refused);
+    // Without any answer it stops after a few rounds. With endless requests it stops too.
+    const uint32_t start = now;
+    assert(sender.start(defaultPace, now));
+    pass(3600);
+    assert(sent.size() == roundLimit * three.parts.size() && sender.progress(now).state == State::NoAnswer && now - start > sendLimit);
+    assert(sender.start(minPace, now));
+    size_t count = 0;
+    for (int i = 0; i < 3600; ++i, now += 1000)
+    {
+        sender.receive("N0CALL-10", "#001?*", now);
+        count += sender.poll(now, true, out);
+    }
+    assert(count == sendFactor * three.parts.size() && sender.progress(now).state == State::NoAnswer);
+}
+
+// Both ends over one half duplex channel that loses messages. Prints the cost of a batch.
+static void testLossyChannel()
+{
+    constexpr uint32_t air = 4100; // A message at SF12, 125 kHz.
+    std::mt19937 random(1);
+    struct Packet { uint32_t start; bool toDevice, repeat; std::string text; };
+    for (const unsigned loss : {0u, 10u, 20u})
+    {
+        constexpr int trials = 400;
+        std::vector<unsigned> messages, seconds, answers;
+        int completed = 0;
+        for (int trial = 0; trial < trials; ++trial)
+        {
+            Device device(lossKey);
+            FakeBoard board;
+            BatchSender sender;
+            unsigned line;
+            assert(sender.load(lossyPackets, strlen(lossyPackets), "", "N0CALL-7", line) == PasteError::None);
+            std::vector<Packet> queue; // Waiting on the device side. The result repeats every 30 s, 3 times, without an ACK.
+            uint32_t now = 0, free = 0;
+            size_t taken = 0;
+            unsigned replies = 0;
+            const auto lost = [&] { return random() % 100 < loss; };
+            std::vector<Packet> flying;
+            sender.start(defaultPace, now);
+            while (sender.progress(now).seconds < 3600 && (sender.progress(now).state == BatchSender::State::Sending || sender.progress(now).state == BatchSender::State::Waiting))
+            {
+                for (size_t i = 0; i < flying.size();)
+                {
+                    if (now < flying[i].start + air) { ++i; continue; }
+                    const Packet packet = flying[i];
+                    flying.erase(flying.begin() + i);
+                    if (lost())
+                        continue;
+                    if (packet.toDevice)
+                        device.offer("N0CALL-7", packet.text);
+                    else
+                        sender.receive("N0CALL-10", packet.text.c_str(), now);
+                }
+                char out[replyChars + 1];
+                if (sender.poll(now, now >= free, out))
+                {
+                    flying.push_back({now, true, false, out});
+                    free = now + air;
+                }
+                device.now = now;
+                board.session->handle(device.receiver->poll(now, device.clock), now);
+                board.session->poll(now);
+                board.busy = false;
+                for (; taken < board.sent.size(); ++taken)
+                {
+                    const bool repeat = board.sent[taken].find('?') == std::string::npos;
+                    for (uint32_t copy = 0; copy < (repeat ? 4u : 1u); ++copy)
+                        queue.push_back({now + copy * 30000, false, repeat, board.sent[taken]});
+                }
+                for (size_t i = 0; i < queue.size(); ++i)
+                    if (now >= queue[i].start && now >= free)
+                    {
+                        queue[i].start = now;
+                        flying.push_back(queue[i]);
+                        queue.erase(queue.begin() + i);
+                        free = now + air;
+                        ++replies;
+                        break;
+                    }
+                now += 100;
+            }
+            const auto progress = sender.progress(now);
+            if (progress.state != BatchSender::State::Answered)
+                continue;
+            ++completed;
+            messages.push_back(progress.sent);
+            answers.push_back(replies);
+            seconds.push_back(progress.seconds);
+        }
+        const auto mean = [](const std::vector<unsigned> &v) { double sum = 0; for (unsigned x : v) sum += x; return sum / v.size(); };
+        std::sort(seconds.begin(), seconds.end());
+        std::sort(messages.begin(), messages.end());
+        printf("Loss %2u %%: %d of %d answered, %.1f messages (95 %%: %u) and %.1f answers, %.0f s (95 %%: %u s)\n", loss, completed, trials,
+               mean(messages), messages[messages.size() * 95 / 100], mean(answers), mean(seconds), seconds[seconds.size() * 95 / 100]);
+        assert(completed >= trials * 98 / 100 && (loss || messages.back() == lossy.parts.size()));
+    }
+}
+
 int main()
 {
     testVectors();
@@ -828,5 +1031,8 @@ int main()
     testRandomInput();
     testCommands();
     testSession();
+    testPaste();
+    testSender();
+    testLossyChannel();
     printf("Signed commands passed, %zu bytes for a receiver\n", sizeof(Receiver));
 }

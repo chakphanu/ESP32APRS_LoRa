@@ -104,6 +104,19 @@ struct Event
     char text[commandChars + 1] = {};
 };
 
+// One message of a batch.
+struct Part
+{
+    uint8_t number; // Command parts 0 to 3, then the signature.
+    bool last;      // The last command part.
+    uint8_t size;
+    char text[partChars];
+};
+// False if text is not a part. A lost space at the end is put back.
+bool readPart(const char *text, uint32_t &index, Part &out);
+// The checksum in the head is right. commands has the head in front.
+bool checksumFits(const char *commands, size_t size, const char *signature, size_t signatureSize);
+
 class Receiver
 {
 public:
@@ -125,13 +138,6 @@ public:
     uint32_t next() const { return key.next; }
 
 private:
-    struct Part
-    {
-        uint8_t number; // Command parts 0 to 3, then the signature.
-        bool last;      // The last command part.
-        uint8_t size;
-        char text[partChars];
-    };
     struct Batch
     {
         bool used, own;
@@ -152,7 +158,6 @@ private:
         void missing(uint32_t signatureAll, char *out) const;
     };
 
-    static bool readPart(const char *text, uint32_t &index, Part &out);
     Batch *batchFor(bool own, const char *sender, uint32_t index, uint32_t now);
     // Puts parts that belong together into commandText and signatureText.
     // Returns the size of commandText, or 0. head is the first command part.

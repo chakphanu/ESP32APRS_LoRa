@@ -186,7 +186,7 @@ void KeyBook::advance(uint32_t next)
         entry->next = std::max(entry->next, next);
 }
 
-bool Receiver::readPart(const char *text, uint32_t &index, Part &out)
+bool readPart(const char *text, uint32_t &index, Part &out)
 {
     if (text[0] != '#' || !readNumber(text + 1, 3, index))
         return false;
@@ -217,6 +217,15 @@ bool Receiver::readPart(const char *text, uint32_t &index, Part &out)
     memcpy(out.text, text, size);
     out.size = static_cast<uint8_t>(signature || out.last ? size : partChars);
     return true;
+}
+
+bool checksumFits(const char *commands, size_t size, const char *signature, size_t signatureSize)
+{
+    uint8_t hash[32];
+    uint32_t check;
+    lms::sha256({{commands, expiryChars}, {commands + headChars, size - headChars}, {signature, signatureSize}}, hash);
+    return readNumber(commands + expiryChars, checkChars, check) &&
+           check == (uint32_t{hash[0]} << 24 | hash[1] << 16 | hash[2] << 8 | hash[3]) >> 2;
 }
 
 size_t Receiver::Batch::find(unsigned number, bool last, size_t from) const
@@ -378,17 +387,10 @@ size_t Receiver::match(const Batch &batch, size_t &head)
                     continue;
                 }
             }
-            else
+            else if (checksumFits(commandText, size, signatureText, signatureLength))
             {
-                uint8_t hash[32];
-                uint32_t check;
-                lms::sha256({{commandText, expiryChars}, {commandText + headChars, size - headChars}, {signatureText, signatureLength}}, hash);
-                if (readNumber(commandText + expiryChars, checkChars, check) &&
-                    check == (uint32_t{hash[0]} << 24 | hash[1] << 16 | hash[2] << 8 | hash[3]) >> 2)
-                {
-                    head = pick[0];
-                    return size;
-                }
+                head = pick[0];
+                return size;
             }
             if (--at >= 0)
                 from = pick[at] + 1;

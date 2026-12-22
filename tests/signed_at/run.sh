@@ -12,6 +12,6 @@ src=../../src/messaging
 for flags in '-O2' '-O1 -g -funsigned-char -fsanitize=address,undefined -fno-sanitize-recover=all'; do
     "${CXX:-c++}" -std=gnu++17 $flags -Wall -Wextra -Werror -I"$src" -I../../include -I"$tmp" test.cpp sha256.cpp \
         "$src/lms.cpp" "$src/signed_batch.cpp" "$src/signed_commands.cpp" \
-        "$src/signed_session.cpp" -o "$tmp/check"
+        "$src/signed_session.cpp" "$src/batch_sender.cpp" -o "$tmp/check"
     "$tmp/check"
 done
