@@ -7,7 +7,7 @@ for variant in SSD1306 SSD1306_72x40 SH1106; do
     "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -Wno-sign-compare -DOLED -D"$variant" -DT_BEAM_S3_SUPREME \
         -Imock -I../../include -I../../src -I../../lib/Queue/src \
         test.cpp ../../src/display/boot.cpp ../../src/display/runtime.cpp ../../src/display/driver.cpp ../../src/display/screens/system.cpp -o "$temp/test"
-    for scenario in denied disabled boot_ok fail_begin wrong_wire traffic page_retry system_page restore_boot restore_rail popup_page popup_restore popup_denied popup_skipped popup_manual popup_tx; do
+    for scenario in denied disabled boot_ok fail_begin wrong_wire traffic page_retry system_page restore_boot restore_rail popup_page popup_restore popup_denied popup_filtered popup_skipped popup_manual popup_tx; do
         "$temp/test" "$scenario"
     done
 done

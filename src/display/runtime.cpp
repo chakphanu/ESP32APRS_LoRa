@@ -117,12 +117,13 @@ void serviceDisplay()
                     if (result != PopupResult::Deferred)
                         receiveDisplayPacket(packet);
                 }
-                timeHalfSec = millis() + (config.dispDelay * 1000);
-                oledSleepTimeout = millis() + (config.oled_timeout * 1000);
                 // Preserve a rendered popup's lifetime and a refused head's retry
-                // deadline. A skipped record needs no time on the panel.
+                // deadline. A skipped record needs no time on the panel: it neither
+                // delays the next one nor keeps the panel on.
                 if (result != PopupResult::Skipped)
                 {
+                    timeHalfSec = millis() + (config.dispDelay * 1000);
+                    oledSleepTimeout = millis() + (config.oled_timeout * 1000);
                     holdPageUntilPopupDeadline = true;
                     return;
                 }

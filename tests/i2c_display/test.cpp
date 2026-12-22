@@ -390,6 +390,37 @@ int main(int argc, char **argv) {
         txQueued.push_back(skipped);
         serviceDisplay();
         assert(txQueued.empty() && flushCalls == 4 && !showDisp);
+    } else if (scenario == "popup_filtered") {
+        initBootDisplay(ESP_RST_DEEPSLEEP);
+        finishBootDisplay();
+        showDisp = false;
+        timeSec = millis() + 100000;
+        // Packets without a popup do not hold back the next one.
+        queued.push_back({"SKIP"});
+        queued.push_back({"SKIP"});
+        queued.push_back({"RX1"});
+        const int flushed = flushCalls;
+        for (int i = 0; i < 3; ++i) {
+            clockMs += 10;
+            serviceDisplay();
+        }
+        assert(queued.empty() && flushCalls == flushed + 1);
+        assert(timeHalfSec == static_cast<int>(clockMs + 3000));
+        // They do not keep the panel on either, nor wake it.
+        clockMs += 4000;
+        oledSleepTimeout = millis() + 5;
+        const long sleepAt = oledSleepTimeout;
+        queued.push_back({"SKIP"});
+        serviceDisplay();
+        assert(queued.empty() && oledSleepTimeout == sleepAt);
+        clockMs += 10;
+        serviceDisplay();
+        assert(oledSleepTimeout == 0 && flushCalls == flushed + 2);
+        queued.push_back({"SKIP"});
+        serviceDisplay();
+        clockMs += 100000;
+        serviceDisplay();
+        assert(queued.empty() && oledSleepTimeout == 0 && !showDisp && flushCalls == flushed + 2);
     } else if (scenario == "traffic") {
         initBootDisplay(ESP_RST_DEEPSLEEP);
         finishBootDisplay();
