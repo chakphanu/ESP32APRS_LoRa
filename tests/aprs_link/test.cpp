@@ -130,6 +130,53 @@ static void checkChangedSettings()
     puts("A changed server, port, filter or call sign connects again");
 }
 
+// A connection that breaks without a word ends after two minutes, and the next follows.
+static void checkSilence()
+{
+    using Event = AprsIsSession::Event;
+    char raw[300]{};
+    AprsIsLink link;
+    now = UINT32_MAX - 90000;
+    link.poll(raw);
+    const int connections = attempts;
+    const auto login = [&](const char *status) {
+        input = "# aprsc 2.1\r\n";
+        link.poll(raw);
+        input = std::string("# logresp HS5TQA-10 ") + status + ", server T2TEST\r\n";
+        link.poll(raw);
+        assert(link.receiving());
+    };
+    login("verified");
+    now += 20000;
+    input = "# aprsc 2.1 heartbeat\r\n";
+    assert(link.poll(raw) == Event::Comment);
+    now += 119999;
+    link.poll(raw);
+    assert(online && link.connected());
+    // The task was busy elsewhere: what came meanwhile counts first.
+    now += 500000;
+    input = "W1AW>APRS:>hello\r\n";
+    assert(link.poll(raw) == Event::Packet && online && link.connected());
+    now += 120000;
+    link.poll(raw);
+    assert(!online && !link.connected() && link.state() == AprsIsState::Lost && attempts == connections);
+    now += 4999;
+    link.poll(raw);
+    assert(attempts == connections);
+    ++now;
+    link.poll(raw);
+    assert(attempts == connections + 1 && online);
+    login("unverified");
+    // No heartbeat was seen on this connection.
+    now += 1799999;
+    link.poll(raw);
+    assert(online && link.receiving());
+    ++now;
+    link.poll(raw);
+    assert(!online && !link.receiving() && link.state() == AprsIsState::Lost);
+    puts("A silent connection ends, and one with lines to read does not");
+}
+
 int main()
 {
     using Event = AprsIsSession::Event;
@@ -195,6 +242,7 @@ int main()
     checkWriteCounts();
     budget = SIZE_MAX;
     checkChangedSettings();
+    checkSilence();
     puts("Read-only login, Mode B busy/deferred deletion, wake and short login passed");
     puts("Offline TCP link passed: retry, split banner, login, gate, split RX, long line, short write");
 }

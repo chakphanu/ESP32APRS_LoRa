@@ -13,6 +13,62 @@ static Event feed(AprsIsSession &session, const std::string &bytes, uint32_t now
     return last;
 }
 
+// After the login only silence tells of a connection that broke without a word.
+static void testSilence(const char (&station)[10])
+{
+    constexpr uint32_t limit = 120000, noHeartbeat = 1800000;
+    for (const uint32_t start : {5000u, UINT32_MAX - 1000, UINT32_MAX - 130000})
+        for (const char *status : {"verified", "unverified"})
+        {
+            const auto login = [&](uint32_t now) {
+                AprsIsSession session;
+                session.connected(now - 20, station);
+                feed(session, "# aprsc 2.1.0\r\n", now - 10);
+                feed(session, std::string("# logresp ") + station + " " + status + ", server T2\r\n", now);
+                assert(session.receiving());
+                return session;
+            };
+            // Nothing but the login: there may be no heartbeat at all.
+            AprsIsSession session = login(start);
+            assert(!session.timedOut(start + limit) && !session.timedOut(start + noHeartbeat - 1));
+            assert(session.timedOut(start + noHeartbeat));
+            // Packets are no heartbeat, and keep the connection.
+            uint32_t now = start + 1000;
+            assert(feed(session, "W1AW>APRS:>On air\r\n", now) == Event::Packet);
+            assert(!session.timedOut(now + noHeartbeat - 1) && session.timedOut(now + noHeartbeat));
+
+            now += 20000;
+            assert(feed(session, "# aprsc 2.1.0 heartbeat\r\n", now) == Event::Comment);
+            assert(!session.timedOut(now + limit - 1) && session.timedOut(now + limit));
+            // Every line counts from here, a packet and one that is too long as well.
+            now += limit - 1;
+            assert(feed(session, "W1AW>APRS:>On air\r\n", now) == Event::Packet);
+            assert(!session.timedOut(now + limit - 1));
+            now += limit - 1;
+            assert(feed(session, std::string(600, 'A') + "\r\n", now) == Event::None);
+            assert(!session.timedOut(now + limit - 1));
+            // A line that never ends does not.
+            assert(feed(session, "W1AW>APRS:>On", now + 1000) == Event::None);
+            assert(session.timedOut(now + limit));
+            // The next connection starts without a heartbeat.
+            session.failed(now + limit);
+            assert(!session.timedOut(now + limit + noHeartbeat) && session.canConnect(now + limit + 5000));
+            session.connected(now, station);
+            feed(session, "# aprsc 2.1.0\r\n", now);
+            feed(session, std::string("# logresp ") + station + " " + status + ", server T2\r\n", now);
+            assert(session.receiving() && !session.timedOut(now + limit));
+
+            // A server that says something every five minutes keeps its connection.
+            session = login(start);
+            now = start;
+            for (int i = 0; i < 10; ++i)
+            {
+                now += 300000;
+                assert(!session.timedOut(now) && feed(session, "# still here\r\n", now) == Event::Comment);
+            }
+        }
+}
+
 int main()
 {
     AprsIsSession session;
@@ -80,5 +136,6 @@ int main()
         now += wait;
         assert(session.canConnect(now));
     }
+    testSilence(station);
     puts("APRS-IS session tests passed");
 }

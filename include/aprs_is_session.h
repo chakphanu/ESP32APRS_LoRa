@@ -19,9 +19,11 @@ public:
     bool receiving() const { return verified() || phase == Phase::ReadOnly; }
     bool matches(const char *station) const { return !strcasecmp(call, station); }
     bool canConnect(uint32_t now) const { return offline() && now - since >= retryMs; }
+    // Without an answer to the login, or without a line for so long that the connection
+    // must be dead: it can break without a word, and TCP then notices only a write.
     bool timedOut(uint32_t now) const
     {
-        return !offline() && !receiving() && now - since >= 10000;
+        return !offline() && now - since >= (!receiving() ? 10000 : heartbeat ? silenceMs : noHeartbeatMs);
     }
 
     void connected(uint32_t now, const char (&station)[10])
@@ -30,6 +32,7 @@ public:
         phase = Phase::ServerId;
         since = now;
         used = 0;
+        heartbeat = false;
     }
 
     void failed(uint32_t now)
@@ -67,6 +70,10 @@ public:
         }
         const size_t length = used;
         used = 0;
+        // Any line shows that the server is there, even one that is no use here.
+        const uint32_t quietMs = now - since;
+        if (receiving())
+            since = now;
         if (length < 2 || length >= sizeof(line) || line[length - 1] != '\r')
             return Event::None;
         line[length - 1] = 0;
@@ -100,16 +107,25 @@ public:
             else
                 return Event::Comment;
             retryMs = 0;
+            since = now;
             return verified() ? Event::Verified : Event::ReadOnly;
         }
+        // A server that lets more time pass between two of them has no heartbeat to go by.
+        else if (receiving() && quietMs < silenceMs)
+            heartbeat = true;
         return Event::Comment;
     }
 
 private:
+    // aprsc sends a comment line every 20 s, whatever else it sends. No specification asks
+    // for that, so a server without it may be quiet for as long as the filter lets nothing by.
+    static constexpr uint32_t silenceMs = 120000;
+    static constexpr uint32_t noHeartbeatMs = 1800000;
     enum class Phase { Offline, ServerId, LoginResponse, Verified, ReadOnly };
     Phase phase = Phase::Offline;
-    uint32_t since = 0;
+    uint32_t since = 0; // the phase began, or the last line after the login
     uint32_t retryMs = 0;
+    bool heartbeat = false;
     size_t used = 0;
     char call[10];
     char line[512]; // 510 content bytes plus CRLF

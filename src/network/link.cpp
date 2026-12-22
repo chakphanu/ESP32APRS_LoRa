@@ -55,10 +55,11 @@ AprsIsLink::Event AprsIsLink::service()
         close(valid ? AprsIsState::Connecting : AprsIsState::BadCall);
         return Event::None;
     }
-    const bool silent = session.timedOut(millis());
+    // This task can come back late from other work: lines may then wait here unread.
+    const bool silent = session.timedOut(millis()) && !(session.receiving() && socket.available() > 0);
     if (silent || !socket.connected())
     {
-        close(silent ? AprsIsState::NoAnswer : AprsIsState::Lost);
+        close(silent && !session.receiving() ? AprsIsState::NoAnswer : AprsIsState::Lost);
         return Event::None;
     }
 
@@ -148,6 +149,9 @@ AprsIsLink::Event AprsIsLink::poll(char (&raw)[300])
     return event;
 }
 
+// The age limit of a packet ends here: TCP repeats a line until it is acknowledged, and the
+// socket does not say how long one has waited. A line written before the link goes silent can
+// thus arrive as late as the silence lasts, up to the two minutes after which it is closed.
 bool AprsIsLink::writeLine(const char *data, size_t len)
 {
     if (!len || len > 510 || memchr(data, '\r', len) || memchr(data, '\n', len) ||
