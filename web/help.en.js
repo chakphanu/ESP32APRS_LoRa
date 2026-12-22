@@ -63,7 +63,7 @@ export default {
   factoryQuestion: "Replace all settings by those of a new device and restart? The WiFi networks, the login and the VPN are lost too. Download the settings on the page File first if you may want them back.",
   factoryDone: "Restarting with the factory settings. The device leaves the present network: join its own one, which has the name and the password of a new device.",
   loginWarning: "The browser asks for the new user and password after the save. Write them down first.",
-  displayWarning: "On, off and the turned picture need a restart.",
+  displayWarning: "Off works at once. On works at once only if the display was on at the last start, else after a restart. The turned picture needs a restart.",
   powerHelp: "Mode A only switches the other parts off, so WiFi stays on. Mode B sleeps without WiFi until the radio hears something, the time is over or the button is pressed. Mode C sleeps deeply for the whole time and then starts again; the log in the memory is lost.",
   powerWarning: "In mode B and C the device cannot be reached while it sleeps. It stays awake only for the StandBy Delay, so this must be long enough to log in and change the settings.",
   ownPathsHelp: "For the choice of the path of a report. Such as WIDE1-1,WIDE2-1.",

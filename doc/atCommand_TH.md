@@ -488,7 +488,7 @@
 | คำสั่ง | ไวยากรณ์ | พารามิเตอร์ | คำอธิบาย | ตัวอย่าง | การตอบกลับ |
 |--------|----------|------------|----------|----------|-----------|
 | AT+OLED_ENABLE? | `AT+OLED_ENABLE?` | ไม่มี | อ่านสถานะ OLED | `AT+OLED_ENABLE?` | `1` หรือ `0` |
-| AT+OLED_ENABLE= | `AT+OLED_ENABLE=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด OLED | `AT+OLED_ENABLE=1` | `OK` |
+| AT+OLED_ENABLE= | `AT+OLED_ENABLE=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด OLED การปิดมีผลทันที การเปิดมีผลทันทีเฉพาะเมื่อจอเปิดอยู่ตอนเริ่มเครื่องครั้งล่าสุด ไม่อย่างนั้นต้องบันทึกแล้วเริ่มใหม่ ทางข้อความต้องลงลายเซ็น | `AT+OLED_ENABLE=1` | `OK` |
 | AT+OLED_TIMEOUT? | `AT+OLED_TIMEOUT?` | ไม่มี | อ่าน Timeout | `AT+OLED_TIMEOUT?` | `60` (วินาที) |
 | AT+OLED_TIMEOUT= | `AT+OLED_TIMEOUT=<ค่า>` | ค่า: วินาที | ตั้ง Timeout | `AT+OLED_TIMEOUT=60` | `OK` |
 | AT+DIM? | `AT+DIM?` | ไม่มี | อ่านระดับ Dimming | `AT+DIM?` | `0` |

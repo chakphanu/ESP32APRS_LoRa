@@ -491,7 +491,7 @@ The commands in one APRS message are checked together, so there the order does n
 | Command | Syntax | Parameters | Description | Example | Response |
 |---------|--------|------------|-------------|---------|----------|
 | AT+OLED_ENABLE? | `AT+OLED_ENABLE?` | None | Get OLED status | `AT+OLED_ENABLE?` | `1` or `0` |
-| AT+OLED_ENABLE= | `AT+OLED_ENABLE=<0\|1>` | 0/1: disable/enable | Enable/disable OLED | `AT+OLED_ENABLE=1` | `OK` |
+| AT+OLED_ENABLE= | `AT+OLED_ENABLE=<0\|1>` | 0/1: disable/enable | Enable/disable OLED. Off works at once. On works at once only if the display was on at the last start, else after a save and a restart. By message only with a signature | `AT+OLED_ENABLE=1` | `OK` |
 | AT+OLED_TIMEOUT? | `AT+OLED_TIMEOUT?` | None | Get Timeout | `AT+OLED_TIMEOUT?` | `60` (seconds) |
 | AT+OLED_TIMEOUT= | `AT+OLED_TIMEOUT=<value>` | value: seconds | Set Timeout | `AT+OLED_TIMEOUT=60` | `OK` |
 | AT+DIM? | `AT+DIM?` | None | Get Dimming Level | `AT+DIM?` | `0` |
