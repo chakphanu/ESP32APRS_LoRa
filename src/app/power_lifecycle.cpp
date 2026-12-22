@@ -564,12 +564,18 @@ Reason sleepC(const PowerSettings &settings, uint32_t nextCheck)
     const Reason current = revalidatePowerSettings(settings);
     if (current != Reason::None)
         return current;
+    const auto putOff = [&] {
+        return Sleep_Activate != ACTIVATE_OFF || timeSleep.load() != nextCheck ||
+               !fw::power::standbyDue(millis());
+    };
+    // Before the rest, which may cost a failed radio its frame, and once more after it.
+    if (putOff())
+        return Reason::Activity;
     RestClaim rest;
     const Reason radio = restRadio(rest);
     if (radio != Reason::None)
         return radio;
-    if (Sleep_Activate != ACTIVATE_OFF || timeSleep.load() != nextCheck ||
-        !fw::power::standbyDue(millis()))
+    if (putOff())
         return Reason::Activity;
 
     claim.commit();
@@ -620,12 +626,16 @@ Reason revalidateShutdown(const PowerSettings &expected, unsigned long deadline,
     if (controlChanged(current.control, expected.control) || current.mode != expected.mode ||
         current.enabled != expected.enabled)
         return Reason::ConfigChanged;
+    const auto putOff = [&] {
+        return timeSleep.load() != nextCheck || !fw::power::shutdownActivityUnchanged(deadline);
+    };
+    // As in sleepC().
+    if (putOff())
+        return Reason::Activity;
     const Reason radio = restRadio(rest);
     if (radio != Reason::None)
         return radio;
-    if (timeSleep.load() != nextCheck || !fw::power::shutdownActivityUnchanged(deadline))
-        return Reason::Activity;
-    return Reason::None;
+    return putOff() ? Reason::Activity : Reason::None;
 }
 
 Reason finishShutdown(const PowerSettings &settings, RestClaim &rest)

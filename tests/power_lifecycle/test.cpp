@@ -1829,6 +1829,14 @@ void radioRestC(bool button, bool parked)
             servicePower(); // The sensor worker sees that it may go on.
         fw::power::initActivity(now, 0);
     };
+    // Something has put the sleep off already: a rest would only cost a failed radio its frame.
+    onPause = [] { timeSleep.store(now + 5000); };
+    attempt();
+    refused(fw::power::Reason::Activity);
+    check(!count(Event::RadioRests), "A rest for a sleep that is off");
+    onPause = nullptr;
+    now += 5000;
+    fw::power::initActivity(now, 0);
     for (const RestAnswer answer : {RestAnswer::OnAir, RestAnswer::Receiving, RestAnswer::Busy})
     {
         radioAnswer = answer;
