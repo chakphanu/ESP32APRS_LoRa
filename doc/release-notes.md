@@ -212,8 +212,8 @@ After `AT+RF_TYPE` or `AT+RF_MODE` the other radio settings may not fit yet. The
 its old settings, sends nothing and is shown as pending, until all of them fit. Before, the radio was set up with the mix. This does not cover a
 restart: saved settings are used at the start as they are. Nor does it cover a radio that you switch off and on again.
 To see what a radio waits for, ask `AT+RF_STATUS?` or `AT+RF1_STATUS?`. The answer is for example `waiting for RF_BW`.
-
 The page Radio names that setting too, and says whether the radio waits or sends all the same.
+
 ### The radio goes on in Mode A
 
 On the T-Beam 1W and the T-Beam V1.2 Mode A switched the radio off with the other parts, so the device heard
@@ -311,6 +311,12 @@ shown as it is. For the way to RF the rules above hold.
 A line of text from APRS-IS, or from LoRa in the text format, with more than four digits after the `-` of a call sign
 wrote past the end of a buffer. That could restart the device. The rest of the digits is ignored now.
 
+### The web pages tell the power of the chip from that of an external PA
+
+"TX Power (internal PA)" is what the radio chip gives, as before. The shown output was the sum of it and the
+setting PA, up to 7 dB too much on the T-Beam 1W. Now "Output after external PA" comes from the table of the
+maker, or is "not known". No setting has changed.
+
 ### T-Beam BPF: at most 12 dBm from the radio chip
 
 This board has a power amplifier that takes 10 dBm, and 12 at most. The firmware set 20 dBm. A new
@@ -321,12 +327,6 @@ log, and the web page and `AT+RF_POWER` refuse more. The other boards keep their
 
 On the T-Beam 1W, the T-Beam BPF and the LoRa HT the radio page of the display shows the power of the
 radio chip, which is the setting, and after a `>` about what the amplifier makes of it. A `?` stands
-### The web pages tell the power of the chip from that of an external PA
-
-"TX Power (internal PA)" is what the radio chip gives, as before. The shown output was the sum of it and the
-setting PA, up to 7 dB too much on the T-Beam 1W. Now "Output after external PA" comes from the table of the
-maker, or is "not known". No setting has changed.
-
 for an output that nobody has published. The T-Beam 1W used to show 3 to 7 dB too much. The power
 that is sent does not change.
 
