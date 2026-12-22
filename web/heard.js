@@ -4,20 +4,22 @@ import { text, labels, heardColumns, weatherUnits, packetTypes } from "./text.js
 
 // The pictures and the page of a station are on the site of the author, as before.
 const site = "http://aprs.nakhonthai.net/";
-const missing = new Set();
+const loaded = new Set(), missing = new Set();
 
 // An object or an item has a name of its own.
 export const stationName = (s) => (s.object ? `${s.object}(${s.call})` : s.call);
 
-// Without the Internet the two characters stand for the picture.
+// The two characters stand there until the picture has arrived, so also without the Internet.
 export function symbolIcon(symbol) {
   const table = symbol[0] === "/" ? 1 : /^[\\0-9A-Z]/.test(symbol) ? 2 : 0;
   if (!table || !/^.[!-~]$/.test(symbol)) return "-";
   const src = `${site}symbols/icons/${symbol.charCodeAt(1)}-${table}.png`;
   if (missing.has(src)) return symbol;
-  const image = h("img", { alt: symbol, width: 24, height: 24, referrerPolicy: "no-referrer", onerror: () => { missing.add(src); image.replaceWith(symbol); } });
+  const words = h("span", null, symbol);
+  const image = h("img", { alt: symbol, width: 24, height: 24, referrerPolicy: "no-referrer",
+    onload: () => { loaded.add(src); words.replaceWith(image); }, onerror: () => missing.add(src) });
   image.src = src;
-  return image;
+  return loaded.has(src) ? image : words;
 }
 
 const round = (value, digits) => String(Number(value.toFixed(digits)));

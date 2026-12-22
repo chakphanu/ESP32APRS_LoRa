@@ -69,7 +69,7 @@ class Element extends EventTarget {
     this.append(...nodes);
   }
   before(...nodes) { const up = this.parent, added = up.#adopt(nodes); up.nodes.splice(up.nodes.indexOf(this), 0, ...added); }
-  replaceWith(...nodes) { this.before(...nodes); this.remove(); }
+  replaceWith(...nodes) { if (!this.parent) return; this.before(...nodes); this.remove(); }
   remove() {
     if (this.parent) this.parent.nodes.splice(this.parent.nodes.indexOf(this), 1);
     this.parent = null;

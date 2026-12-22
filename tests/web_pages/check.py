@@ -16,7 +16,7 @@ for unsafe in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write",
 # The pages work without the Internet. A link that the user follows is fine.
 # The free VPN service is asked only when the user wants it.
 # The pictures and the pages of the stations are on the site of the author.
-linked = {"http://aprs.nakhonthai.net/", "https://www.openstreetmap.org/", "http://hs1.hs5tqa.ampr.org", "http://vpn.nakhonthai.net", ".hs5tqa.ampr.org",
+linked = {"http://aprs.nakhonthai.net/", "http://aprs.nakhonthai.net", "https://www.openstreetmap.org/", "http://hs1.hs5tqa.ampr.org", "http://vpn.nakhonthai.net", ".hs5tqa.ampr.org",
           "http://fw.nakhonthai.net/", "https://github.com/"}
 for name, content in [*modules.items(), ("app.html", (web / "app.html").read_text()), ("app.css", (web / "app.css").read_text())]:
     for address in re.findall(r"(?:https?:)?//[\w.-]+\.\w+/?", content):
@@ -79,4 +79,14 @@ for key in re.findall(r'"(?:igate|igate_beacon|server|weather|transmit)\.(\w+)"'
     assert key in settings, key
 for file in re.findall(r'from "\./([\w.]+)"', code) + re.findall(r'(?:src|href)="/([\w.]+)"', (web / "app.html").read_text()):
     assert (web / file).is_file(), file
+# The browser refuses what the policy does not name. A link needs no entry.
+policy = {name: set(rest) for name, *rest in (part.split() for part in re.search(r'Security-Policy" content="(.*?)"', (web / "app.html").read_text())[1].split(";"))}
+outside = {name: re.match(r"https?://[^/]+", address)[0] for name, address in re.findall(r'const (\w+) = "(https?://[^"]+)"', code)}
+fetched = re.findall(r"\bfetch\(([^,)]+)", code)
+pictures = re.findall(r"\bsrc\b(?: =|:) ([^;,]+)", code)
+assert '"/api/v1/" + path' in fetched and all(a in outside or a.startswith('"/') for a in fetched), fetched
+assert pictures and all(a == "src" or re.match(r"`\$\{(\w+)\}", a)[1] in outside for a in pictures), pictures
+assert policy["default-src"] == {"'self'"} and set(policy) == {"default-src", "connect-src", "img-src"}, policy
+assert policy["connect-src"] == {"'self'", "ws:"} | {outside[a] for a in fetched if a in outside}, policy
+assert policy["img-src"] == {"'self'", "data:"} | {outside[a[3:a.index("}")]] for a in pictures if a != "src"}, policy
 print("Web page rules passed, %d tabs" % len(entries))
