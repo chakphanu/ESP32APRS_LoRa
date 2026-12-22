@@ -17,8 +17,8 @@ constexpr int64_t epoch = 1700000000;
 constexpr char emptyAprs[] = ".../...g...t...r...p...P...h..b.....";
 constexpr char emptyJson[] = "{\"timeStamp\":\"1700000000\"}";
 constexpr char allAprs[] =
-    "180/010g012t068r010p020P024h99b10132l200S042m066M345w065W340v056d025D090"
-    "X1234F1234o2345u05n046T3422H990B0412I-0124V1512";
+    "180/010g012t068r010p020P024h00b10132l200S042m066M345w065W340v056d025D090"
+    "X1234F1234o2345u05n046T3422H999B0412I-0124V1512";
 constexpr char allJson[] =
     "{\"timeStamp\":\"1700000000\",\"windCourse\":\"180\",\"windSpeed\":\"16.1\","
     "\"windGust\":\"20.0\",\"Temperature\":\"20.25\",\"Rain\":\"2.6\",\"Rain24h\":\"5.1\","
@@ -102,7 +102,7 @@ void masks()
         ".../...g...t...r010p...P...h..b.....",
         ".../...g...t...r...p020P...h..b.....",
         ".../...g...t...r...p...P024h..b.....",
-        ".../...g...t...r...p...P...h99b.....H990",
+        ".../...g...t...r...p...P...h00b.....H999",
         ".../...g...t...r...p...P...h..b10132",
         ".../...g...t...r...p...P...h..b.....l200",
         ".../...g...t...r...p...P...h..b.....S042",
@@ -203,7 +203,7 @@ void edges()
     data.solar = 1000;
     data.co2 = 10000;
     data.humidity = 99.9F;
-    expect(data, "360/...g...t...r...p...P...h99b.....l000X1000H990",
+    expect(data, "360/...g...t...r...p...P...h00b.....l000X1000H999",
            "{\"timeStamp\":\"1700000000\",\"windCourse\":\"360\",\"Humidity\":\"99.9\",\"solarRad\":\"1000\"}");
 
     data.visable = WX_BARO;

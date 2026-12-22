@@ -95,10 +95,10 @@ size_t formatAprs(const WeatherData &data, float altitude, char *out, size_t cap
     else
         writer.append("P...");
 
-    // The legacy APRS report clamps humidity before writing both h and H.
-    const float humidity = data.humidity > 99.0F ? 99.0F : data.humidity;
-    if ((active & WX_HUMIDITY) && humidity < 100.0F)
-        writer.appendFormat("h%02" PRIu32, unsignedField(std::round(humidity)));
+    // h has two digits and 00 is 100 percent. H has three, in tenths.
+    const float humidity = data.humidity > 100.0F ? 100.0F : data.humidity;
+    if (active & WX_HUMIDITY)
+        writer.appendFormat("h%02" PRIu32, unsignedField(std::round(humidity)) % 100);
     else
         writer.append("h..");
 
@@ -182,7 +182,7 @@ size_t formatAprs(const WeatherData &data, float altitude, char *out, size_t cap
     }
 
     if (active & WX_HUMIDITY)
-        writer.appendFormat("H%03" PRIu32, unsignedField(humidity * 10.0F));
+        writer.appendFormat("H%03" PRIu32, unsignedField(humidity > 99.9F ? 999.0F : humidity * 10.0F));
 
     if (active & WX_VBAT)
         writer.appendFormat("B%04u", voltageField(data.vbat));
