@@ -728,6 +728,50 @@ static void failedRadioKeepsFrame()
         }
 }
 
+// A header error after each start of the receiver comes before the frame in every pass.
+// The frame must not wait for longer than its age limit, and the radio still works.
+static void headerErrorStorm()
+{
+    for (int channel = 1; channel <= radioCount; channel++)
+        for (const uint32_t start : {1000u, UINT32_MAX - 20000})
+        {
+            auto &radio = radios[channel - 1];
+            configureLora(false);
+            clockMs = start;
+            init();
+            radio.rx = {0x55};
+            radio.readResult = RADIOLIB_ERR_CRC_MISMATCH;
+            radio.onReceive = channel == 1 ? [] { fire(1, false); } : [] { fire(2, false); };
+            fire(channel, false);
+            const Outcome outcome{channel};
+            const int heard = rxCallbacks;
+            const uint32_t made = clockMs;
+            sendQueuedAt(channel, made);
+            while (clockMs - made < 60000)
+            {
+                tick(10);
+                poll("storm");
+                assert(txBusy(channel) && !sentOn(channel));
+            }
+            tick(10);
+            poll("too old");
+            assert(outcome.ended(false) && !sentOn(channel) && rxCallbacks == heard);
+
+            // The end of the storm: the next frame goes out.
+            radio.onReceive = nullptr;
+            tick(10);
+            poll("last error");
+            radio.readResult = 0;
+            const Outcome next{channel};
+            sendQueuedAt(channel, clockMs);
+            tick(10);
+            poll("sent");
+            assert(sentOn(channel));
+            finishIfRf2(channel);
+            assert(next.ended(true));
+        }
+}
+
 // A chip that is lost during a transmit: the frame goes out once more after the setup.
 static void lostInTransmit()
 {
@@ -1929,6 +1973,7 @@ static const std::map<std::string, void (*)()> cases{
     {"corrected-type", correctedType},
     {"failed-radio-keeps-frame", failedRadioKeepsFrame},
     {"lost-in-transmit", lostInTransmit},
+    {"header-error-storm", headerErrorStorm},
     {"retry-during-change", retryDuringChange},
     {"encodes-for-the-chip", encodesForTheChip},
     {"failed-rearm", failedRearm},
