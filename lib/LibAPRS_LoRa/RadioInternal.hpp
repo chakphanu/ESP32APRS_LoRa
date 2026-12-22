@@ -69,6 +69,16 @@ bool receive(const RadioPort &port);
 // read: keep the queued frame and let the next pass try again.
 bool claimReceiver(const RadioPort &port);
 
+// RadioLib reads an SX127x register back and stops after 2 to 5 ms by the clock.
+// A task that is paused in that time gives SPI_WRITE_FAILED for a chip that
+// works, so only a second such result counts. The call must be repeatable.
+template <typename Call>
+int16_t confirmed(Call call)
+{
+    const int16_t code = call();
+    return code == RADIOLIB_ERR_SPI_WRITE_FAILED ? call() : code;
+}
+
 // RadioInit.cpp
 // Takes the RadioLib code of a setup or receiver start. False when the chip is
 // lost: the radio is then Failed and its receiver must be off. Any other error

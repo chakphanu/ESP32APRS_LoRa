@@ -98,7 +98,7 @@ void startRx()
 
     rxState.arm();
     // put module back to listen mode
-    if (!chipUsable(rf1Port, radioHal->startReceive()))
+    if (!chipUsable(rf1Port, confirmed([] { return radioHal->startReceive(); })))
     {
         disableInterrupt();
         return;
@@ -263,7 +263,7 @@ static bool transmitG3ruh(size_t length, int16_t &restored)
     const bool sent = transmitFixed(length, syncWordTX, 8);
     syncWordTX[0] = 0xd9;
     radioHal->setSyncWord(syncWordTX, 1);
-    restored = restoreFskRx();
+    restored = confirmed(restoreFskRx);
     return sent;
 }
 
@@ -274,7 +274,7 @@ static bool transmitGfsk(size_t length, int16_t &restored)
     radioHal->setCRC(1);
     uint8_t syncWordTX[] = {0x84, 0xB5, 0x12, 0xAD};
     const bool sent = transmitFixed(length, syncWordTX, 4);
-    restored = restoreFskRx();
+    restored = confirmed(restoreFskRx);
     return sent;
 }
 

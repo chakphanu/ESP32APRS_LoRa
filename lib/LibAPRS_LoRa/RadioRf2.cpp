@@ -148,7 +148,7 @@ void startRx1()
 
     rxState1.arm();
     // put module back to listen mode
-    if (!chipUsable(rf2Port, radioHal1->startReceive()))
+    if (!chipUsable(rf2Port, confirmed([] { return radioHal1->startReceive(); })))
     {
         disableInterrupt1();
         return;

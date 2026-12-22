@@ -24,7 +24,7 @@ struct RadioSetup
 static bool chipLost(int16_t code)
 {
     return code == RADIOLIB_ERR_CHIP_NOT_FOUND    // No answer, or only 0x00 or 0xFF.
-        || code == RADIOLIB_ERR_SPI_WRITE_FAILED; // An SX127x register does not read back.
+        || code == RADIOLIB_ERR_SPI_WRITE_FAILED; // See confirmed(): a register did not read back twice.
 }
 
 bool chipUsable(const RadioPort &port, int16_t code)
@@ -117,12 +117,16 @@ static bool initRadio(const RadioPort &port, const RadioSetup &s, const Configur
         state = RADIOLIB_ERR_CHIP_NOT_FOUND;
     else if ((settings.type == RF_SX1231) || (settings.type == RF_SX1233) || (settings.mode == RF_MODE_G3RUH) || (settings.mode == RF_MODE_AIS) || (settings.mode == RF_MODE_GFSK))
     {
-        state = hal->beginFSK(s.freq + (s.freqOffset / 1000000.0), s.br, s.br * 0.25f, settings.bandwidthKhz, s.power, s.preamble, false, RF_TCXO_VOLTAGE);
+        state = confirmed([&] {
+            return hal->beginFSK(s.freq + (s.freqOffset / 1000000.0), s.br, s.br * 0.25f, settings.bandwidthKhz, s.power, s.preamble, false, RF_TCXO_VOLTAGE);
+        });
         log_d("RF%u FSK begin, code %d", port.channel, state);
     }
     else
     {
-        state = hal->begin(s.freq + (s.freqOffset / 1000000.0), settings.bandwidthKhz, s.sf, s.cr, s.sync, s.power, s.preamble, 1, RF_TCXO_VOLTAGE);
+        state = confirmed([&] {
+            return hal->begin(s.freq + (s.freqOffset / 1000000.0), settings.bandwidthKhz, s.sf, s.cr, s.sync, s.power, s.preamble, 1, RF_TCXO_VOLTAGE);
+        });
         log_d("RF%u LoRa begin, code %d", port.channel, state);
     }
     // After a refused setting the rest is still set and the receiver started.

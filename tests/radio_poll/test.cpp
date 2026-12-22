@@ -462,11 +462,12 @@ static void failedInitRetries()
             radio.beginResult = fsk ? RADIOLIB_ERR_SPI_WRITE_FAILED : RADIOLIB_ERR_CHIP_NOT_FOUND;
             const unsigned receives = radio.receives, begins = radio.begins;
             assert(!initChannel(channel));
-            assert(radio.receives == receives && radio.begins == begins + 1);
+            const unsigned tries = fsk ? 2 : 1; // SPI_WRITE_FAILED is checked once more.
+            assert(radio.receives == receives && radio.begins == begins + tries);
             const uint32_t failedAt = clockMs;
             while (clockMs - failedAt < 29990)
                 failurePass("waiting for the retry");
-            assert(radio.begins == begins + 1);
+            assert(radio.begins == begins + tries);
             if (radioCount == 2)
             {
                 const int before = rxCallbacks;
@@ -475,14 +476,14 @@ static void failedInitRetries()
                 assert(rxCallbacks == before + 1);
             }
             failurePass("retry fails");
-            assert(radio.begins == begins + 2 && radio.receives == receives);
+            assert(radio.begins == begins + 2 * tries && radio.receives == receives);
             radio.beginResult = 0;
             tick(29999);
             poll("before the next retry");
-            assert(radio.begins == begins + 2);
+            assert(radio.begins == begins + 2 * tries);
             tick(1);
             poll("retry succeeds");
-            assert(radio.begins == begins + 3 && radio.receives == receives + 1);
+            assert(radio.begins == begins + 2 * tries + 1 && radio.receives == receives + 1);
             const int before = rxCallbacks;
             inject(channel, fsk ? fixtureG3ruh(secondPacket) : prefixPacket(secondPacket), false);
             poll("receives again");
@@ -618,7 +619,8 @@ static void failedRearm()
             const unsigned begins = radio.begins, receives = radio.receives, logs = errorLogs;
             poll("frame delivered, rearm fails");
             assert(errorLogs == logs + 1); // No refused event next to it.
-            assert(rxCallbacks == before + 1 && radio.begins == begins && radio.receives == receives + 1);
+            const unsigned tries = lost == RADIOLIB_ERR_SPI_WRITE_FAILED ? 2 : 1;
+            assert(rxCallbacks == before + 1 && radio.begins == begins && radio.receives == receives + tries);
             sendFresh(channel, shortPacket); // Kept: the retry is due at once.
             radio.receiveResult = 0;
             poll("set up again");
@@ -758,6 +760,47 @@ static void doubtfulRestore()
                 failurePass("listening");
                 assert(radios[0].begins == begins);
             }
+}
+
+// RadioLib checks an SX127x register against the clock. A task stall can make it
+// give SPI_WRITE_FAILED for a chip that works. One such result changes nothing:
+// no failure, no log line, and a setup still reports success.
+static void oneSlowRegister()
+{
+    const OneError slow{RADIOLIB_ERR_SPI_WRITE_FAILED};
+    for (int channel = 1; channel <= radioCount; channel++)
+        for (const bool fsk : {false, true})
+        {
+            auto &radio = radios[channel - 1];
+            configure(fsk ? RF_MODE_G3RUH : RF_MODE_LoRa, RF_SX1278, false, true);
+            init();
+            radio.beginOnce = slow;
+            unsigned begins = radio.begins;
+            assert(initChannel(channel) && radio.begins == begins + 2);
+            worksOn(channel, fsk);
+            radio.receiveOnce = slow;
+            begins = radio.begins;
+            assert(initChannel(channel) && radio.begins == begins + 1);
+            worksOn(channel, fsk);
+            radio.receiveOnce = slow; // In the rearm after the frame.
+            worksOn(channel, fsk);
+            assert(radio.begins == begins + 1 && radio.receiveOnce.code == 0);
+        }
+    // The receive length after an RF1 transmit.
+    for (const int mode : {RF_MODE_G3RUH, RF_MODE_GFSK})
+    {
+        auto &radio = radios[0];
+        configure(mode, RF_SX1278, false, true);
+        init();
+        radio.fixedOnce = {RADIOLIB_ERR_SPI_WRITE_FAILED, 1}; // Skip the length of the frame.
+        const unsigned begins = radio.begins, receives = radio.receives;
+        sendFresh(1, shortPacket);
+        poll("transmits");
+        failurePass("listening");
+        assert(sentOn(1) && radio.begins == begins && radio.receives == receives + 1);
+        assert(radio.fixedOnce.code == 0 && radio.fixedLength == RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK);
+    }
+    assert(errorLogs == 0);
 }
 
 // The first failure is logged at once, repeated ones at most once a minute.
@@ -1056,6 +1099,7 @@ static const std::map<std::string, void (*)()> cases{
     {"failed-rearm", failedRearm},
     {"failed-restore", failedRestore},
     {"refused-setting", refusedSetting},
+    {"one-slow-register", oneSlowRegister},
     {"doubtful-rearm", doubtfulRearm},
     {"doubtful-restore", doubtfulRestore},
     {"failure-logs", failureLogs},

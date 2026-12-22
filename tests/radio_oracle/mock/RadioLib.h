@@ -1,5 +1,6 @@
 #pragma once
 #include "Arduino.h"
+#include <utility>
 #define RADIOLIB_NC UINT32_MAX
 #define RADIOLIB_SX127X_RXCONTINUOUS 0
 #define RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK 64
@@ -8,11 +9,17 @@ constexpr int RADIOLIB_ERR_NONE=0,RADIOLIB_ERR_NULL_POINTER=-1,RADIOLIB_ERR_CHIP
 constexpr int RADIOLIB_CHANNEL_FREE=1,RADIOLIB_PREAMBLE_DETECTED=2,RADIOLIB_LORA_DETECTED=3;
 using Bytes=std::vector<uint8_t>;
 using Action=void (*)();
+// Gives a code to one call, after the calls to skip.
+struct OneError {
+    int code=0,skip=0;
+    int take(){return code==0 || skip-->0?0:std::exchange(code,0);}
+};
 struct FakeRadio {
     Bytes rx,tx;
     Bytes rxNext; // Completes between the length query and the data read.
     Action dio=nullptr,fifo=nullptr;
     int readResult=0,txResult=0,beginResult=0,receiveResult=0,fixedResult=0,cadResult=RADIOLIB_CHANNEL_FREE;
+    OneError beginOnce,receiveOnce,fixedOnce;
     float rssi=-100,snr=3.25,freqError=124.5;
     bool irqOnCad=false,irqOnStart=false,irqOnTx=false;
     size_t fifoOffset=0;
@@ -28,7 +35,7 @@ struct FakeRadio {
     static bool resetHigh(int model){return model==1272 || model==1273;}
     bool inReset() const{return fitted && resetPin==(resetHigh(fitted)?1:0);}
     // begin() of a driver ends its reset at the level that suits its own model.
-    int begin(int model){++begins;resetPin=resetHigh(model)?0:1;return fitted && fitted!=model?RADIOLIB_ERR_CHIP_NOT_FOUND:beginResult;}
+    int begin(int model){++begins;resetPin=resetHigh(model)?0:1;if(fitted && fitted!=model)return RADIOLIB_ERR_CHIP_NOT_FOUND;const int once=beginOnce.take();return once?once:beginResult;}
     Action onReceive=nullptr; // Runs inside startReceive().
     float currentLimit=0;
     int fixedLength=-1;
