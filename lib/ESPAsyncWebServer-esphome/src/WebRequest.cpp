@@ -584,16 +584,11 @@ void AsyncWebServerRequest::_parseMultipartPostByte(uint8_t data, bool last){
 
 void AsyncWebServerRequest::_parseLine(){
   if(_parseState == PARSE_REQ_START){
-    if(!_temp.length()){
-      _parseState = PARSE_REQ_FAIL;
-      _client->close();
-    } else {
-      if(!_parseReqHead()){
-        _refuseHead();
-        return;
-      }
-      _parseState = PARSE_REQ_HEADERS;
+    if(!_temp.length() || !_parseReqHead()){
+      _refuseHead();
+      return;
     }
+    _parseState = PARSE_REQ_HEADERS;
     return;
   }
 

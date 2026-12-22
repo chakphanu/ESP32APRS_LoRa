@@ -119,6 +119,9 @@ static void testHead()
         return true;
     };
     const std::string big(1 << 16, 'x');
+    // An empty first line must not close the client while its data is in use.
+    assert(refused("\r\n"));
+    assert(refused("\r\n" + request("GET /save", login)));
     assert(refused(big));
     assert(refused("GET /save?" + big + " HTTP/1.1\r\n"));
     assert(refused(request("GET /save", login + "X-Long: " + big + "\r\n")));
