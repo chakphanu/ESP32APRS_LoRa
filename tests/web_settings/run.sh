@@ -29,6 +29,8 @@ PY
 "${CXX:-c++}" $flags -I. -Wall -Wextra -Werror -Wno-overloaded-virtual -Wno-unused-parameter -Wno-maybe-uninitialized \
     test.cpp "$tmp/api_settings.cpp" ../../src/web/api_device.cpp ../../src/web/json_body.cpp ../../src/web/request_guard.cpp ../../src/web/login.cpp ../../src/settings/*.cpp "$tmp"/*.o -o "$tmp/test"
 "$tmp/test" > "$tmp/answers"
+"$tmp/test" limits > "$tmp/limits"
+python3 limits.py "$tmp/limits"
 python3 - "$tmp/answers" <<'PY'
 import json
 import re

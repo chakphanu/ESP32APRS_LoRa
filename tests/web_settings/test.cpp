@@ -814,6 +814,8 @@ static void testWifi()
     assert(patch("bluetooth", get("bluetooth").tag(), "{\"bt_pin\":\"001234\"}").status == 200 && config.bt_pin == 1234);
     assert(patch("bluetooth", get("bluetooth").tag(), "{\"bt_pin\":null}").status == 200 && !config.bt_pin && wifiChanges == 5);
     assert(patch("bluetooth", get("bluetooth").tag(), "{\"bt_send\":\"0000abcd\"}").has("\"issue\":\"too_short\""));
+    assert(patch("bluetooth", get("bluetooth").tag(), "{\"bt_pin\":\"12345\"}").has("\"issue\":\"too_short\""));
+    assert(patch("modem", get("modem").tag(), "{\"sim_pin\":\"123\"}").has("\"issue\":\"too_short\""));
     reset();
 }
 
@@ -1055,10 +1057,37 @@ static void testSecrets()
     }
 }
 
-int main(int argc, char **)
+// Every group as the device describes it, for limits.py: first with all zero, then with all
+// parts switched on. The rows of a list are alike, so the first one stands for them.
+static void printLimits()
+{
+    const auto print = [](const char *state) {
+        std::string last;
+        for (const Member &member : membersOf(config))
+        {
+            const size_t row = member.path.find('/');
+            const std::string group = member.path.substr(0, row);
+            if (group == last)
+                continue;
+            last = group;
+            std::cout << state << ' ' << group << '\n';
+            get(member.path); // It prints the answer.
+        }
+    };
+    config = {};
+    std::strcpy(config.http_username, "admin");
+    std::strcpy(config.http_password, "pw");
+    print("off");
+    reset();
+    config.uart0_enable = config.ppp_enable = config.gnss_enable = config.msg_encrypt = config.vpn = config.en_mqtt = true;
+    config.gnss_channel = 4;
+    print("on");
+}
+
+int main(int argc, char **argv)
 {
     // The names alone, for the check of doc/web-ui-map.md.
-    if (argc > 1)
+    if (argc > 1 && !std::strcmp(argv[1], "settings"))
     {
         for (const Member &member : membersOf(config))
             std::cout << member.path.substr(0, member.path.find('/')) << '.' << member.key << '\n';
@@ -1071,6 +1100,8 @@ int main(int argc, char **)
     fw::web::registerDeviceApi(server);
     server.onNotFound([](AsyncWebServerRequest *request) { request->send(404); });
     server.begin();
+    if (argc > 1)
+        return printLimits(), 0;
     reset();
     testLogin();
     testRead();

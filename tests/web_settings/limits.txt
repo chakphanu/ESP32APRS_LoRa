@@ -1,0 +1,391 @@
+# The limits of every setting, see limits.py. Change a line by hand together with src/settings.
+radio.enable  flag
+radio.chip  3=SX1261 4=SX1262 5=SX1268 6=SX1272 7=SX1273 8=SX1276 9=SX1278 10=SX1279 11=SX1280 12=SX1281 13=SX1282
+radio.mode  1=LoRa 2=GFSK G3RUH 3=AIS 4=(G)FSK
+radio.freq  410..810 MHz  on: 150..960 MHz
+radio.freq_offset  -1000000..1000000 /1 Hz
+radio.power  -9..22 /1 dBm
+radio.pa_gain  0..30 /1 dB
+radio.max_power  1..60 /1 dBm
+radio.lna_gain  0..30 /1 dB
+radio.rx_boost  flag
+radio.bandwidth  4.8 5.8 7.3 9.7 11.7 14.6 19.5 23.4 29.3 39 46.9 58.6 78.2 93.8 117.3 156.2 187.2 234.3 312 373.6 467 kHz  on: 7.8 10.4 15.6 20.8 31.25 41.7 62.5 125 250 500 kHz
+radio.preamble  0..255 /1
+radio.sf  5..12 /1 unused  on: 5..12 /1
+radio.cr  5..8 /1 unused  on: 5..8 /1
+radio.sync  0..255 /1 unused hex  on: 0..255 /1 hex
+radio.ax25  flag
+radio.cad  flag unused  on: flag
+radio.bitrate  2.4..300 kbps  on: 2.4..300 kbps unused
+radio.shaping  0=None 1=BT 0.3 2=BT 0.5 4=BT 1.0 3=BT 0.7  on: 0=None 1=BT 0.3 2=BT 0.5 4=BT 1.0 3=BT 0.7 unused
+radio.encoding  0=NRZ 2=Whitening  on: 0=NRZ 2=Whitening unused
+radio2.enable  flag
+radio2.chip  3=SX1261 4=SX1262 5=SX1268 6=SX1272 7=SX1273 8=SX1276 9=SX1278 10=SX1279 11=SX1280 12=SX1281 13=SX1282
+radio2.mode  1=LoRa 2=GFSK G3RUH 3=AIS 4=(G)FSK
+radio2.freq  410..810 MHz  on: 137..525 MHz
+radio2.freq_offset  -1000000..1000000 /1 Hz
+radio2.power  -9..22 /1 dBm  on: 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 20 dBm
+radio2.pa_gain  0..30 /1 dB
+radio2.max_power  1..60 /1 dBm
+radio2.lna_gain  0..30 /1 dB
+radio2.rx_boost  flag  on: flag unused
+radio2.bandwidth  4.8 5.8 7.3 9.7 11.7 14.6 19.5 23.4 29.3 39 46.9 58.6 78.2 93.8 117.3 156.2 187.2 234.3 312 373.6 467 kHz  on: 7.8 10.4 15.6 20.8 31.25 41.7 62.5 125 250 500 kHz
+radio2.preamble  0..255 /1  on: 6..255 /1
+radio2.sf  5..12 /1 unused  on: 6..12 /1
+radio2.cr  5..8 /1 unused  on: 5..8 /1
+radio2.sync  0..255 /1 unused hex  on: 0..255 /1 hex
+radio2.ax25  flag
+radio2.cad  flag unused  on: flag
+radio2.bitrate  2.4..300 kbps  on: 0.5..300 kbps unused
+radio2.shaping  0=None 1=BT 0.3 2=BT 0.5 4=BT 1.0 3=BT 0.7  on: 0=None 1=BT 0.3 2=BT 0.5 4=BT 1.0 unused
+radio2.encoding  0=NRZ 2=Whitening  on: 0=NRZ 2=Whitening 1=Manchester unused
+transmit.tx_timeslot  0..60000 /1 ms
+server.server  text 19
+server.port  1..65535 /1
+igate.enable  flag
+igate.callsign  text 9
+igate.ssid  0..15 /1
+igate.rf_to_inet  flag
+igate.inet_to_rf  flag
+igate.server_filter  text 29
+igate_beacon.beacon  flag
+igate_beacon.interval  10..65535 /1 s
+igate_beacon.object  text 9
+igate_beacon.symbol  text 2
+igate_beacon.path  0..16 /1
+igate_beacon.comment  text 24
+igate_beacon.phg  text 7
+igate_beacon.timestamp  flag
+igate_beacon.use_gnss  flag
+igate_beacon.latitude  -90..90 \xb0
+igate_beacon.longitude  -180..180 \xb0
+igate_beacon.altitude  0..10000 m
+igate_beacon.via_rf  flag
+igate_beacon.via_rf2  flag
+igate_beacon.via_inet  flag
+igate_beacon.status  text 49
+igate_beacon.status_interval  0..65535 /1 s
+igate_beacon.telemetry_every  0..255 /1
+message.enable  flag
+message.message_call  text 9
+message.via_rf  flag
+message.via_rf2  flag
+message.via_inet  flag
+message.encrypt  flag
+message.aes_key  text 32
+message.retries  0..99 /1
+message.ack_timeout  1..9999 /1 s
+message.path  0..16 /1
+digi.enable  flag
+digi.backup  flag
+digi.callsign  text 9
+digi.ssid  0..15 /1
+digi.repeat_delay  0..10000 /1 ms
+digi_beacon.beacon  flag
+digi_beacon.interval  10..65535 /1 s
+digi_beacon.symbol  text 2
+digi_beacon.path  0..16 /1
+digi_beacon.comment  text 24
+digi_beacon.phg  text 7
+digi_beacon.timestamp  flag
+digi_beacon.use_gnss  flag
+digi_beacon.latitude  -90..90 \xb0
+digi_beacon.longitude  -180..180 \xb0
+digi_beacon.altitude  0..10000 m
+digi_beacon.via_rf  flag
+digi_beacon.via_rf2  flag
+digi_beacon.via_inet  flag
+digi_beacon.status  text 49
+digi_beacon.status_interval  0..65535 /1 s
+digi_beacon.telemetry_every  0..255 /1
+tracker.enable  flag
+tracker.callsign  text 9
+tracker.ssid  0..15 /1
+tracker.object  text 9
+tracker.path  0..16 /1
+tracker.comment  text 24
+tracker.timestamp  flag
+tracker.compress  flag
+tracker.mice_type  0..8 /1 unused
+tracker.send_altitude  flag
+tracker.via_rf  flag
+tracker.via_rf2  flag
+tracker.via_inet  flag
+tracker.status  text 49
+tracker.status_interval  0..65535 /1 s
+tracker.telemetry_every  0..255 /1
+tracker.ask_rssi  flag
+tracker.ask_snr  flag
+tracker.ask_freq_error  flag
+tracker_position.use_gnss  flag
+tracker_position.latitude  -90..90 \xb0
+tracker_position.longitude  -180..180 \xb0
+tracker_position.altitude  0..10000 m
+tracker_position.smart  flag unused
+tracker_position.interval  5..65535 /1 s
+tracker_position.symbol  text 2
+tracker_position.symbol_moving  text 2 unused
+tracker_position.symbol_standing  text 2 unused
+tracker_position.slow_speed  1..250 /1 km/h unused
+tracker_position.fast_speed  10..1000 /1 km/h unused
+tracker_position.standing_interval  60..3600 /1 s unused
+tracker_position.moving_interval  10..255 /1 s unused
+tracker_position.turn_interval  1..100 /1 s unused
+tracker_position.turn_angle  1..180 /1 \xb0 unused
+weather.enable  flag
+weather.callsign  text 9
+weather.ssid  0..15 /1
+weather.object  text 9
+weather.comment  text 24
+weather.path  0..16 /1
+weather.interval  10..65535 /1 s
+weather.timestamp  flag
+weather.via_rf  flag
+weather.via_rf2  flag
+weather.via_inet  flag
+weather.use_gnss  flag
+weather.latitude  -90..90 \xb0
+weather.longitude  -180..180 \xb0
+weather.altitude  0..10000 m
+weather_sources.wind_dir  0 1 2 3 4 5 6 7 8 9 10 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010
+weather_sources.wind_speed  0 1 2 3 4 5 6 7 8 9 10 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010
+weather_sources.wind_gust  0 1 2 3 4 5 6 7 8 9 10 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010
+weather_sources.temperature  0 1 2 3 4 5 6 7 8 9 10 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010
+weather_sources.rain  0 1 2 3 4 5 6 7 8 9 10 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010
+weather_sources.rain_24h  0 1 2 3 4 5 6 7 8 9 10 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010
+weather_sources.rain_midnight  0 1 2 3 4 5 6 7 8 9 10 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010
+weather_sources.humidity  0 1 2 3 4 5 6 7 8 9 10 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010
+weather_sources.pressure  0 1 2 3 4 5 6 7 8 9 10 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010
+weather_sources.luminosity  0 1 2 3 4 5 6 7 8 9 10 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010
+weather_sources.snow  0 1 2 3 4 5 6 7 8 9 10 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010
+weather_sources.soil_temp  0 1 2 3 4 5 6 7 8 9 10 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010
+weather_sources.soil_moisture  0 1 2 3 4 5 6 7 8 9 10 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010
+weather_sources.water_temp  0 1 2 3 4 5 6 7 8 9 10 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010
+weather_sources.water_tds  0 1 2 3 4 5 6 7 8 9 10 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010
+weather_sources.water_level  0 1 2 3 4 5 6 7 8 9 10 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010
+weather_sources.pm25  0 1 2 3 4 5 6 7 8 9 10 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010
+weather_sources.pm10  0 1 2 3 4 5 6 7 8 9 10 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010
+weather_sources.co2  0 1 2 3 4 5 6 7 8 9 10 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010
+weather_sources.ch2o  0 1 2 3 4 5 6 7 8 9 10 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010
+weather_sources.tvoc  0 1 2 3 4 5 6 7 8 9 10 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010
+weather_sources.uv  0 1 2 3 4 5 6 7 8 9 10 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010
+weather_sources.sound  0 1 2 3 4 5 6 7 8 9 10 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010
+weather_sources.battery_volt  0 1 2 3 4 5 6 7 8 9 10 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010
+weather_sources.battery_current  0 1 2 3 4 5 6 7 8 9 10 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010
+weather_sources.solar_volt  0 1 2 3 4 5 6 7 8 9 10 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010
+sensor.enable  flag
+sensor.type  0..28 /1
+sensor.name  text 14
+sensor.unit  text 9
+sensor.input  0..34 /1
+sensor.address  0..65535 /1
+sensor.sample_time  0..65535 /1 s
+sensor.average_time  0..65535 /1 s
+sensor.factor_a  -1000000..1000000
+sensor.factor_b  -1000000..1000000
+sensor.factor_c  -1000000..1000000
+telemetry.enable  flag
+telemetry.callsign  text 9
+telemetry.ssid  0..15 /1
+telemetry.path  0..16 /1
+telemetry.comment  text 24
+telemetry.interval  10..65535 /1 s
+telemetry.names_interval  10..65535 /1 s
+telemetry.via_rf  flag
+telemetry.via_rf2  flag
+telemetry.via_inet  flag
+telemetry_number.counter  0..10 /1
+telemetry_number.name  text 9
+telemetry_number.unit  text 7
+telemetry_number.factor_a  -1000000..1000000
+telemetry_number.factor_b  -1000000..1000000
+telemetry_number.factor_c  -1000000..1000000
+telemetry_bit.state  0..8 /1
+telemetry_bit.name  text 9
+telemetry_bit.unit  text 7
+telemetry_bit.active_high  flag
+igate_channel.sensor  0 1 2 3 4 5 6 7 8 9 10
+igate_channel.name  text 9
+igate_channel.unit  text 7
+igate_channel.precision  0..5 /1
+igate_channel.offset  -1000000..1000000
+igate_channel.factor_a  -1000000..1000000
+igate_channel.factor_b  -1000000..1000000
+igate_channel.factor_c  -1000000..1000000
+digi_channel.sensor  0 1 2 3 4 5 6 7 8 9 10
+digi_channel.name  text 9
+digi_channel.unit  text 7
+digi_channel.precision  0..5 /1
+digi_channel.offset  -1000000..1000000
+digi_channel.factor_a  -1000000..1000000
+digi_channel.factor_b  -1000000..1000000
+digi_channel.factor_c  -1000000..1000000
+tracker_channel.sensor  0 1 2 3 4 5 6 7 8 9 10
+tracker_channel.name  text 9
+tracker_channel.unit  text 7
+tracker_channel.precision  0..5 /1
+tracker_channel.offset  -1000000..1000000
+tracker_channel.factor_a  -1000000..1000000
+tracker_channel.factor_b  -1000000..1000000
+tracker_channel.factor_c  -1000000..1000000
+rf_to_inet.pass_message  flag
+rf_to_inet.pass_position  flag
+rf_to_inet.pass_object  flag
+rf_to_inet.pass_item  flag
+rf_to_inet.pass_weather  flag
+rf_to_inet.pass_telemetry  flag
+rf_to_inet.pass_status  flag
+rf_to_inet.pass_query  flag
+rf_to_inet.pass_buoy  flag
+rf_to_inet.pass_mice  flag
+rf_to_inet.pass_thirdparty  flag
+rf_to_inet.pass_all  flag
+inet_to_rf.pass_message  flag
+inet_to_rf.pass_position  flag
+inet_to_rf.pass_object  flag
+inet_to_rf.pass_item  flag
+inet_to_rf.pass_weather  flag
+inet_to_rf.pass_telemetry  flag
+inet_to_rf.pass_status  flag
+inet_to_rf.pass_query  flag
+inet_to_rf.pass_buoy  flag
+inet_to_rf.pass_mice  flag
+inet_to_rf.pass_thirdparty  flag
+digi_filter.pass_message  flag
+digi_filter.pass_position  flag
+digi_filter.pass_object  flag
+digi_filter.pass_item  flag
+digi_filter.pass_weather  flag
+digi_filter.pass_telemetry  flag
+digi_filter.pass_status  flag
+digi_filter.pass_query  flag
+digi_filter.pass_buoy  flag
+digi_filter.pass_mice  flag
+digi_filter.pass_thirdparty  flag
+display_filter.pass_message  flag
+display_filter.pass_position  flag
+display_filter.pass_object  flag
+display_filter.pass_item  flag
+display_filter.pass_weather  flag
+display_filter.pass_telemetry  flag
+display_filter.pass_status  flag
+display_filter.pass_query  flag
+display_filter.pass_buoy  flag
+display_filter.pass_mice  flag
+display_filter.pass_thirdparty  flag
+wifi.enable  flag
+wifi.wifi_power  -4=-1 dBm 8=2 dBm 20=5 dBm 28=7 dBm 34=8.5 dBm 44=11 dBm 52=13 dBm 60=15 dBm 68=17 dBm 74=18.5 dBm 76=19 dBm 78=19.5 dBm
+wifi_station.enable  flag
+wifi_station.network  text 31
+wifi_station.wifi_password  text 62
+wifi_own.enable  flag
+wifi_own.network  text 31 needed
+wifi_own.wifi_password  text 62
+vpn.enable  flag
+vpn.server  text 31
+vpn.port  1..65534 /1
+vpn.vpn_address  text 15
+vpn.netmask  text 15
+vpn.gateway  text 15
+vpn.public_key  text 44
+vpn.private_key  text 44
+mqtt.enable  flag
+mqtt.server  text 62
+mqtt.port  1..65535 /1
+mqtt.user  text 31
+mqtt.password  text 62
+mqtt_topics.topic  text 62 needed
+mqtt_topics.mqtt_packets  flag
+mqtt_topics.mqtt_weather  flag
+mqtt_topics.subscribe  text 62
+bluetooth.enable  flag
+bluetooth.bt_mode  0..2 /1
+bluetooth.bt_name  text 19 needed
+bluetooth.bt_pin  text 6
+bluetooth.bt_service  text 36 needed
+bluetooth.bt_receive  text 36 needed
+bluetooth.bt_send  text 36 needed
+gnss.enable  flag
+gnss.gnss_port  0 1 2 3 4
+gnss.server  text 19 unused  on: text 19
+gnss.port  1..65535 /1 unused  on: 1..65535 /1
+gnss.gnss_command  text 29
+radio_pins.cs_pin  -1..39 /1
+radio_pins.reset_pin  -1..39 /1
+radio_pins.irq_pin  -1..39 /1
+radio_pins.busy_pin  -1..39 /1
+radio_pins.rx_switch_pin  -1..39 /1
+radio_pins.tx_switch_pin  -1..39 /1
+radio_pins.sclk_pin  -1..39 /1
+radio_pins.miso_pin  -1..39 /1
+radio_pins.mosi_pin  -1..39 /1
+radio2_pins.cs_pin  -1..39 /1
+radio2_pins.reset_pin  -1..39 /1
+radio2_pins.irq_pin  -1..39 /1
+radio2_pins.busy_pin  -1..39 /1
+radio2_pins.rx_switch_pin  -1..39 /1
+radio2_pins.tx_switch_pin  -1..39 /1
+uart.enable  flag
+uart.baud_rate  0 2400 4800 9600 19200 28800 38400 57600 76800 115200 230400 460800 576000 921600  on: 2400 4800 9600 19200 28800 38400 57600 76800 115200 230400 460800 576000 921600
+uart.rx_pin  -1..39 /1
+uart.tx_pin  -1..39 /1
+i2c.enable  flag
+i2c.sda_pin  -1..39 /1
+i2c.scl_pin  -1..39 /1
+i2c.clock  1000..800000 /1 Hz
+commands.uart_or_usb  0 1 2 3 4
+commands.by_mqtt  flag
+tnc.enable  flag
+tnc.uart_or_usb  0 1 2 3 4
+tnc.protocol  0..3 /1
+modbus.enable  flag
+modbus.uart  0..3 /1
+modbus.modbus_address  0..247 /1
+modbus.de_pin  -1..39 /1
+modem.enable  flag
+modem.apn  text 31
+modem.sim_pin  text 7
+modem.modem_uart  0..2 /1
+modem.baud_rate  0 2400 4800 9600 19200 28800 38400 57600 76800 115200 230400 460800 576000 921600  on: 2400 4800 9600 19200 28800 38400 57600 76800 115200 230400 460800 576000 921600
+modem.rx_pin  -1..39 /1
+modem.tx_pin  -1..39 /1
+modem.reset_pin  -1..39 /1
+modem.reset_high  flag
+modem.reset_time  0..65535 /1 ms
+modem.modem_gnss  flag
+modem.share  flag
+device.host_name  text 31 needed
+device.restart_every  0..65535 /1 min
+web_login.web_user  text 31 needed
+web_login.web_password  text 63 needed
+clock.time_zone  -12..14 h
+clock.ntp_server  text 19 needed
+own_path.own_path  text 71
+power.enable  flag
+power.power_mode  0..2 /1
+power.sleep_time  0..65535 /1 s
+power.standby_delay  0..65535 /1 s
+power.power_pin  -1..39 /1
+power.power_high  flag
+wait.wait_tracker  flag
+wait.wait_igate  flag
+wait.wait_digi  flag
+wait.wait_weather  flag
+wait.wait_telemetry  flag
+wait.wait_wifi  flag
+log.log_tracker  flag
+log.log_igate  flag
+log.log_digi  flag
+log.log_weather  flag
+log.log_flash  flag
+display.enable  flag
+display.flip  flag
+display.brightness  0..255 /1
+display.off_after  0..3600 /1 s
+display.popup_time  0..60 /1 s
+display.popup_distance  0..20000 /1 km
+display.show_sent  flag
+display.show_heard  flag
+display.show_radio  flag
+display.show_inet  flag
+display.head_up  flag
