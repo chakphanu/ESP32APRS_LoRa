@@ -2,6 +2,7 @@
 import contextlib
 import fcntl
 import io
+import json
 import os
 import shutil
 import sys
@@ -85,9 +86,14 @@ with tempfile.TemporaryDirectory() as folder:
     assert run("skip", "--key", key, used + 1)[0] == 0
 
     # Two programs at once, and a file others can read.
-    with open(str(key) + ".lock") as other:
+    copy = Path(folder) / "copy.key"
+    shutil.copy2(key, copy)
+    lock = tool.state_folder() / (json.loads(key.read_text())["id"] + ".lock")
+    with open(lock) as other:
         fcntl.flock(other, fcntl.LOCK_EX)
         stopped("Another program", *sign, "AT")
+        stopped("Another program", "sign", "--key", copy, "--from", "N0CALL", "--to", "N0CALL-10", "AT")
+    copy.unlink()
     key.chmod(0o640)
     stopped("chmod 600", *sign, "AT")
     key.chmod(0o600)
@@ -111,6 +117,29 @@ with tempfile.TemporaryDirectory() as folder:
     stopped("last command", *sign, "AT+RESET", "AT")
     stopped("not a callsign", "sign", "--key", key, "--from", "n0call", "--to", "N0CALL-100", "AT")
     assert run("status", "--key", key)[1] == before
+
+    # Another computer, or another user: no record means no signature.
+    here = os.environ["XDG_STATE_HOME"]
+    os.environ["XDG_STATE_HOME"] = folder + "/elsewhere"
+    second_copy = Path(folder) / "second.key"
+    shutil.copy2(key, second_copy)
+    other_sign = ["sign", "--key", second_copy, "--from", "N0CALL", "--to", "N0CALL-10"]
+    stopped("no record", *other_sign, "AT")
+    stopped("no record", "export", "--key", second_copy)
+    stopped("no record", "skip", "--key", second_copy, 20)
+    assert "WARNING" in run("status", "--key", second_copy)[1]
+    # A real move skips a quarter of the key, and says what it means.
+    took = tool.index_value(before.split("(")[1][:3])
+    with mock.patch.object(sys, "stdin", io.StringIO("MOVE\n")):
+        stopped("--yes", "takeover", "--key", second_copy, "--last", tool.index_text(took - 1))
+    code, _, note = run("takeover", "--key", second_copy, "--last", tool.index_text(took + 2), "--yes")
+    assert code == 0 and "forge" in note
+    assert run(*other_sign, "AT")[1].startswith("#" + tool.index_text(took + 3 + 8))
+    stopped("already", "takeover", "--key", second_copy, "--last", "000", "--yes")
+    os.environ["XDG_STATE_HOME"] = here
+    os.environ["XDG_STATE_HOME"] = folder + "/third"
+    stopped("Not enough", "takeover", "--key", second_copy, "--last", "00O", "--yes")
+    os.environ["XDG_STATE_HOME"] = here
 
     # The last signature of the key.
     assert run("skip", "--key", key, 31)[0] == 0

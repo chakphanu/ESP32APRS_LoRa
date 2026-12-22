@@ -12,8 +12,8 @@ SP 800-208). It stays safe against a quantum computer and needs only Python 3.
     signed_at.py status --key my.key
 
 Every signature uses up one index of the key. Using an index twice lets others
-forge commands. Never copy the key file to a second computer to sign there, and
-never sign with a restored backup before "skip" (see its help).
+forge commands. So a key signs only on the computer that made it, which keeps
+a record of the used indexes. To move for good, see "takeover".
 
 The commands travel as readable text. Never put a password in one.
 """
@@ -140,7 +140,7 @@ def index_text(q):
 
 def index_value(text):
     if len(text) != 3 or any(c not in DIGITS for c in text):
-        raise Stop(f"'{text}' is not a batch number: use the 3 characters after the '#'")
+        raise argparse.ArgumentTypeError(f"'{text}' is not a batch number: use the 3 characters after the '#'")
     return sum(DIGITS.index(c) << shift for c, shift in zip(text, (10, 5, 0)))
 
 
@@ -235,10 +235,7 @@ class KeyFile:
         self.nodes = tree(self.key_id, [raw[i:i + N] for i in range(0, len(raw), N)])
         if len(self.nodes) != 2 << self.height:
             raise Stop(f"{path} is damaged")
-        # A second record of the index, kept on this computer apart from the
-        # key file. It exposes a key file that was restored from a backup.
-        base = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
-        self.record = base / "esp32aprs-signed-at" / (data["id"] + ".next")
+        self.record = state_folder() / (data["id"] + ".next")
 
     @property
     def total(self):
@@ -252,10 +249,19 @@ class KeyFile:
         return u32(LMS_TYPES[self.height]) + u32(OTS_TYPE) + self.key_id + self.nodes[1]
 
     def recorded(self):
+        """The next index in the record of this computer, or None without one."""
         try:
             return int(self.record.read_text())
         except FileNotFoundError:
-            return 0
+            return None
+
+    def require_record(self):
+        if self.recorded() is None:
+            raise Stop(
+                f"This computer has no record of the signatures made with {self.path}. Another computer or another "
+                "user may have used the same indexes, and using one twice lets others forge commands.\n"
+                "Sign where the key was made, or make a new key. If that computer will never sign with this key "
+                "again, see: takeover --help")
 
     def set_next(self, value):
         """Store on disk that every index below value is used."""
@@ -268,6 +274,7 @@ class KeyFile:
         write_durably(self.path, json.dumps(self.data, indent=1) + "\n")
 
     def take_index(self):
+        self.require_record()
         if self.recorded() > self.next:
             raise Stop(
                 f"{self.path} is older than the last signature made on this computer: it says {self.next}, "
@@ -280,6 +287,13 @@ class KeyFile:
         return q
 
 
+def state_folder():
+    """Records of the used indexes, apart from the key files. They expose a key
+    file that was restored from a backup or copied from another computer."""
+    base = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
+    return base / "esp32aprs-signed-at"
+
+
 @contextlib.contextmanager
 def open_key(name):
     path = Path(name).resolve()  # Follow a link, so the real file is replaced.
@@ -287,17 +301,27 @@ def open_key(name):
         raise Stop(f"No key file {path}")
     if path.stat().st_mode & 0o077:
         raise Stop(f"Others can read {path}. Run: chmod 600 {path}")
-    # The key file is replaced on every change, so the lock is a file of its own.
-    fd = os.open(f"{path}.lock", os.O_RDWR | os.O_CREAT, 0o600)
     try:
+        # Lock the key, not the file: there may be a copy with another name.
+        key_id = bytes.fromhex(json.loads(path.read_text())["id"]).hex()
+        folder = state_folder()
+        folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        fd = os.open(folder / f"{key_id}.lock", os.O_RDWR | os.O_CREAT, 0o600)
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            raise Stop(f"Another program is using {path}") from None
-        try:
-            key = KeyFile(path, json.loads(path.read_text()))
-        except (ValueError, KeyError, TypeError):
-            raise Stop(f"{path} is not a key file") from None
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                raise Stop(f"Another program is using the key in {path}") from None
+            data = json.loads(path.read_text())  # Again, now that nobody changes it.
+            if data["id"] != key_id:
+                raise ValueError
+            key = KeyFile(path, data)
+        except BaseException:
+            os.close(fd)
+            raise
+    except (ValueError, KeyError, TypeError):
+        raise Stop(f"{path} is not a key file") from None
+    try:
         yield key
     finally:
         os.close(fd)
@@ -334,7 +358,7 @@ def keygen(args):
     with Pool() as pool:
         leaves = pool.map(leaf, jobs)
     data = {
-        "warning": "Private key. Do not copy it to sign on two computers. After restoring a backup, run skip first.",
+        "warning": "Private key. It signs only on the computer that made it. Do not copy it to sign on two.",
         "height": args.height, "id": key_id.hex(), "seed": seed.hex(), "next": 0,
         "leaves": base64.b64encode(b"".join(leaves)).decode(), "batches": {}}
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -346,6 +370,7 @@ def keygen(args):
 
 def export(args):
     with open_key(args.key) as key:
+        key.require_record()
         print(key_line(key.public(), max(key.next, key.recorded())))
 
 
@@ -371,7 +396,6 @@ def sign(args):
 
 
 def resend(args):
-    index_value(args.batch)
     with open_key(args.key) as key:
         batch = key.data["batches"].get(args.batch)
     if not batch:
@@ -388,18 +412,48 @@ def resend(args):
 def status(args):
     with open_key(args.key) as key:
         print(f"Key {key.data['id'][:8]}: {left(key)} Next batch: {key.next} ({index_text(key.next)}).")
-        if key.recorded() > key.next:
+        if key.recorded() is None:
+            print("WARNING: this computer has no record of this key, so it cannot sign with it. See: takeover --help")
+        elif key.recorded() > key.next:
             print(f"WARNING: indexes below {key.recorded()} are used. This file is from a backup. "
                   f"Run: skip --key {key.path} {key.recorded()}")
 
 
 def skip(args):
     with open_key(args.key) as key:
+        key.require_record()
         floor = max(key.next, key.recorded())
         if not floor <= args.index <= key.total:
             raise Stop(f"The next index can only go up, from {floor} to {key.total}")
         key.set_next(args.index)
         print(left(key))
+
+
+def takeover(args):
+    with open_key(args.key) as key:
+        if key.recorded() is not None:
+            raise Stop("This computer already signs with this key")
+        # The file may be older than the last signature of the other computer.
+        # A quarter of the key is more than anybody signs without noticing.
+        index = max(key.next, args.last + 1) + key.total // 4
+        if index >= key.total:
+            raise Stop("Not enough signatures are left to move this key safely. Make a new key and upload it.")
+        print(f"Key {key.data['id'][:8]} moves to this computer. Indexes below {index} will never be used here.\n"
+              "If the old computer signs with it again, or signed with a higher index, others can forge commands.\n"
+              "Delete the key file there first.", file=sys.stderr)
+        confirm("Type MOVE to go on: ", "MOVE", args.yes)
+        key.set_next(index)
+        print(left(key))
+
+
+def confirm(question, answer, already):
+    if already:
+        return
+    if not sys.stdin.isatty():
+        raise Stop("Nobody can confirm this. Use --yes in a script.")
+    print(question, end="", file=sys.stderr, flush=True)
+    if sys.stdin.readline().strip() != answer:
+        raise Stop("Nothing was done")
 
 
 def main(argv=None):
@@ -428,10 +482,14 @@ def main(argv=None):
     action(status, "show how many signatures are left")
     entry = action(skip, "mark all indexes below INDEX as used, for example after restoring a backup")
     entry.add_argument("index", type=int, metavar="INDEX")
+    entry = action(takeover, "move a key to this computer, when the old one will NEVER sign with it again")
+    entry.add_argument("--last", type=index_value, required=True, metavar="BATCH",
+                       help="the last batch number you signed, or that the web page of the device shows: 3 characters")
+    entry.add_argument("--yes", action="store_true", help="do not ask")
     args = parser.parse_args(argv)
     try:
         args.run(args)
-    except (Stop, OSError) as error:
+    except (Stop, OSError, argparse.ArgumentTypeError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
     return 0
