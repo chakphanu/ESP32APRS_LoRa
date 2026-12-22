@@ -224,7 +224,16 @@ int main()
     expect("reserved course", convertBits(reserved), head + "000/012");
     setField(reserved, 116, 12, 3599);
     expect("largest course", convertBits(reserved), head + "359/012");
+    // Due north is 360: APRS101 keeps 000 for an unknown course.
+    for (unsigned raw : {0U, 9U}) {
+        setField(reserved, 116, 12, raw);
+        expect("north", convertBits(reserved), head + "360/012");
+    }
+    setField(reserved, 116, 12, 10);
+    expect("one degree", convertBits(reserved), head + "001/012");
     reserved = bits(longRange);
+    setField(reserved, 85, 9, 0);
+    expect("long range north", convertBits(reserved), longRangeHead + "360/057");
     setField(reserved, 85, 9, 511);
     expect("reserved long range course", convertBits(reserved), longRangeHead + "000/057");
 

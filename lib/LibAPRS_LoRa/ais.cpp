@@ -764,13 +764,16 @@ String getTimeStampAIS()
 // Writes the APRS101 chapter 7 course/speed extension, always seven
 // characters, or nothing when the speed is not available or does not fit
 // three digits (a SAR aircraft reports 1022 for 1022 knots or more).
-// Course 000 means unknown; AIS values from 360 up are not a direction.
+// Course 000 means unknown and 360 is due north; AIS values from 360 up are
+// not a direction.
 static void format_course_speed(char *out, size_t size, float course, float knots)
 {
 	out[0] = '\0';
 	if (knots < 0 || knots >= 1000)
 		return;
-	const int degrees = (course >= 0 && course < 360) ? (int)course : 0;
+	int degrees = 0;
+	if (course >= 0 && course < 360)
+		degrees = course < 1 ? 360 : (int)course;
 	snprintf(out, size, "%03d/%03d", degrees, (int)knots);
 }
 
