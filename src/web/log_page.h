@@ -10,7 +10,9 @@ namespace fw::web {
 // text. With &download=1 it sends all of them as a CSV file.
 void handleRamLog(AsyncWebServerRequest *request);
 
-// Append the "RAM LOG" table of the storage page to html.
-void appendRamLogTable(char *html, size_t capacity);
+// Append the "RAM LOG" table of the storage page to html, which has room for
+// ramLogTableCapacity more bytes, terminator included.
+constexpr size_t ramLogTableCapacity = 2048;
+void appendRamLogTable(char *html);
 
 } // namespace fw::web

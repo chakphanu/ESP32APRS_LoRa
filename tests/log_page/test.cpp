@@ -122,7 +122,7 @@ void table()
     std::strcpy(html.data(), "before");
     push(LogKind::Weather, "wx\r\n", rowText(61));
     push(LogKind::Weather, "wx\r\n", rowText(62));
-    fw::web::appendRamLogTable(html.data(), html.size());
+    fw::web::appendRamLogTable(html.data());
     const std::string text = html.data();
     assert(text.compare(0, 10, "before<br>") == 0 && text.size() < 2500);
     assert(text.find("<td>wx</td><td align=\"right\">2</td><td align=\"center\">2026-12-22 10:01:01</td>"
@@ -130,10 +130,10 @@ void table()
     assert(text.find("<td>digi</td><td align=\"right\">0</td><td align=\"center\"></td>") != std::string::npos);
     assert(text.find("/logram?kind=igate&amp;download=1") != std::string::npos);
 
-    // A full page is cut inside its own buffer.
-    std::vector<char> tight(300, '\0');
-    fw::web::appendRamLogTable(tight.data(), tight.size());
-    assert(std::strlen(tight.data()) == tight.size() - 1);
+    // The room it asks for is enough, with some left for longer numbers.
+    std::vector<char> tight(fw::web::ramLogTableCapacity);
+    fw::web::appendRamLogTable(tight.data());
+    assert(std::strlen(tight.data()) < tight.size() - 100 && std::strstr(tight.data(), "</form><br>\n"));
 }
 
 } // namespace

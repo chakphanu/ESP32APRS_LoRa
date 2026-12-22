@@ -1796,7 +1796,14 @@ void handle_storage(AsyncWebServerRequest *request)
 	}
 
 	// Using dynamic memory allocation instead of String
-	char *webString = allocateStringMemory(16384); // Initial buffer size, adjust as needed
+	size_t pageCapacity = 16384;
+#ifdef LOG_FILE
+	// Room of its own, so that the table takes no file off the list below.
+	pageCapacity += fw::web::ramLogTableCapacity;
+#endif
+	// The list stops here to leave room for one more file and the upload form.
+	const size_t listLimit = pageCapacity - 1384;
+	char *webString = allocateStringMemory(pageCapacity);
 	if (!webString)
 	{
 		request->send(503, "text/html", "<h3>Device busy, please reload</h3>");
@@ -1889,7 +1896,7 @@ void handle_storage(AsyncWebServerRequest *request)
 	snprintf(temp_buffer, sizeof(temp_buffer), "</br>Listing directory: </b>%s</div>\n", dirname);
 	strcat(webString, temp_buffer);
 #ifdef LOG_FILE
-	fw::web::appendRamLogTable(webString, 16384);
+	fw::web::appendRamLogTable(webString);
 #endif
 
 	File root = LITTLEFS.open(dirname);
@@ -1930,7 +1937,7 @@ void handle_storage(AsyncWebServerRequest *request)
 			strcat(webString, "<table border=\"1\"><tr align=\"center\" bgcolor=\"#0ADD9C\"><th width=\"100\"><b>SD DIRECTORY</b></th><th><b>SD FILE NAME</b></th><th width=\"100\"><b>SIZE(Byte)</b></th><th width=\"170\"><b>DATE TIME</b></th><th width=\"50\"><b>DELETE</b></th><th width=\"100\"><b>DOWNLOAD</b></th></tr>");
 			while (sdFile)
 			{
-				if (strlen(webString) > 15000)
+				if (strlen(webString) > listLimit)
 					break;
 				const char *fName = sdFile.name();
 				if (sdFile.isDirectory())
@@ -1971,7 +1978,7 @@ void handle_storage(AsyncWebServerRequest *request)
 	strcat(webString, "<table border=\"1\"><tr align=\"center\" bgcolor=\"#03DDFC\"><th width=\"100\"><b>DIRECTORY</b></th><th><b>FILE NAME</b></th><th width=\"100\"><b>SIZE(Byte)</b></th><th width=\"170\"><b>DATE TIME</b></th><th width=\"50\"><b>DELETE</b></th><th width=\"100\"><b>DOWNLOAD</b></th></tr>");
 	while (file)
 	{
-		if (strlen(webString) > 15000)
+		if (strlen(webString) > listLimit)
 			break;
 		if (file.isDirectory())
 		{

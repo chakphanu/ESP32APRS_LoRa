@@ -132,9 +132,10 @@ void handleRamLog(AsyncWebServerRequest *request)
     request->send(response);
 }
 
-void appendRamLogTable(char *html, size_t capacity)
+void appendRamLogTable(char *html)
 {
     size_t used = std::strlen(html);
+    const size_t capacity = used + ramLogTableCapacity;
     const auto append = [&](const char *format, auto... values) {
         const int length = snprintf(html + used, capacity - used, format, values...);
         if (length > 0)
