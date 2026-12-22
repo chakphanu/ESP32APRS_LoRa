@@ -98,7 +98,7 @@ protected:
 struct Event
 {
     // The last two come from a Confirmation, the others from a Receiver.
-    enum class Kind { None, Ask, WrongSignature, NotStored, Expired, Run, Confirmed, NotConfirmed } kind = Kind::None;
+    enum class Kind { None, Ask, WrongSignature, NotStored, Expired, NoClock, Run, Confirmed, NotConfirmed } kind = Kind::None;
     uint32_t index = 0;
     char sender[callSize] = {};
     // Run: the commands with separators. Ask: the letters of the missing

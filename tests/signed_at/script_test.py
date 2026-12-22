@@ -60,6 +60,9 @@ with tempfile.TemporaryDirectory() as folder:
     # The hour of expiry, rounded up.
     with mock.patch.object(tool.time, "time", lambda: 1800000000), mock.patch.object(sys, "stdin", Terminal("n\n")):
         assert "valid until 2027-01-1" in run(*ask, "--valid", 2)[2]
+    with mock.patch.object(sys, "stdin", Terminal("n\n")):
+        note = run(*ask, "--no-expiry")[2]
+        assert "WARNING" in note and "never expires" in note and "valid until" not in note
     head = tool.make_parts(0, 500003, "AT", b"")["z"]
     checksum = int(hashlib.sha256(b"F893AT").hexdigest()[:8], 16) >> 2
     assert head[:9] == "#0000F893" and head[15:] == "AT" and int("F893", 32) == 500003 and int(head[9:15], 32) == checksum

@@ -463,10 +463,15 @@ Event Receiver::poll(uint32_t now, uint32_t unixTime)
                 for (Batch &other : batches)
                     if (other.index < next)
                         other.used = false;
-                // An expired batch is used up as well. The clock could be lost later.
+                // A refused batch is used up as well. The clock could be lost later.
                 uint32_t expiry;
                 readNumber(commandText, expiryChars, expiry);
-                event.kind = unixTime / 3600 >= expiry ? Event::Kind::Expired : Event::Kind::Run;
+                if (!expiry) // Signed for a device that never knows the time.
+                    event.kind = Event::Kind::Run;
+                else if (!unixTime)
+                    event.kind = Event::Kind::NoClock;
+                else
+                    event.kind = unixTime / 3600 >= expiry ? Event::Kind::Expired : Event::Kind::Run;
                 memcpy(event.text, commandText + headChars, size - headChars);
                 for (size_t i = 0; i < lms::keyIdSize; ++i)
                     snprintf(event.scope + 2 * i, 3, "%02x", key.lms[lms::keyIdAt + i]);

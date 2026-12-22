@@ -101,6 +101,9 @@ void Session::handle(const Event &event, uint32_t now)
     case Event::Kind::Expired:
         answer(event.sender, event.index, "EXPIRED");
         break;
+    case Event::Kind::NoClock:
+        answer(event.sender, event.index, "NO CLOCK, SIGN WITHOUT EXPIRY");
+        break;
     case Event::Kind::Run:
         run(event, now);
         break;

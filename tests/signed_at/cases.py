@@ -36,8 +36,8 @@ def key(name, height):
 ids = {"N0CALL-10": "0000A1B2C3D4", "N0CALL-11": "0000A1B2C3D5"}
 
 
-def batch(name, path, sender, to, *commands):
-    lines = run("sign", "--yes", "--key", path, "--from", sender, "--to", to, "--device", ids[to], "--valid", "24", "--", *commands).splitlines()
+def batch(name, path, sender, to, *commands, expiry=("--valid", "24")):
+    lines = run("sign", "--yes", "--key", path, "--from", sender, "--to", to, "--device", ids[to], *expiry, "--", *commands).splitlines()
     out.append(f"static const Signed {name} = {{{text(sender)}, {text(to)}, {text('^'.join(commands))}, "
                f"{{{', '.join(map(text, lines))}}}}};")
 
@@ -64,6 +64,7 @@ out.append(f"static const char trialPackets[] = {text(trial).replace(chr(10), ch
 for name, option in (("trialConfirm", []), ("trialConfirmPacket", ["--tnc2"])):
     line = run("confirm", "--yes", "--key", big_one, *option, "001").strip()
     out.append(f"static const char {name}[] = {text(line)};")
+batch("endless", big_one, "N0CALL-7", "N0CALL-10", "AT+DIGI_EN=1", expiry=("--no-expiry",))
 out.append(f"static const char smallKeyLater[] = {text(run('export', '--key', small).strip())};")
 big = key("bigKey", 10)
 run("skip", "--key", big, "1023")

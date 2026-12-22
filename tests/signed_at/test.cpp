@@ -297,18 +297,27 @@ static void testExpiry()
 {
     // Signed for 24 hours, rounded up to a full hour.
     const uint32_t end = (signedAt / 3600 + 25) * 3600;
-    const auto send = [](uint32_t clock) {
-        Device device(smallKey);
+    const auto send = [](uint32_t clock, const char *key = smallKey, const Signed &batch = one) {
+        Device device(key);
+        const uint32_t before = device.flash.next;
         device.clock = clock;
-        const Kind kind = device.send(one).kind;
-        assert(device.flash.next == 1);
-        // It is used up, also if the device forgets the time.
-        device.clock = 0;
-        assert(device.send(one).kind == Kind::None);
+        const Kind kind = device.send(batch).kind;
+        assert(device.flash.next > before);
+        // It is used up, also if the device forgets the time or learns it.
+        for (const uint32_t later : {0u, signedAt})
+        {
+            device.clock = later;
+            assert(device.send(batch).kind == Kind::None);
+        }
         return kind;
     };
-    assert(send(end - 1) == Kind::Run && send(0) == Kind::Run);
+    assert(send(end - 1) == Kind::Run);
     assert(send(end) == Kind::Expired && send(UINT32_MAX) == Kind::Expired);
+    // Without the time nobody knows. Some devices never have it: for them there
+    // are batches without an expiry.
+    assert(send(0) == Kind::NoClock);
+    for (const uint32_t clock : {0u, signedAt, end, UINT32_MAX})
+        assert(send(clock, lossKey, endless) == Kind::Run);
 }
 
 static void testLoss()

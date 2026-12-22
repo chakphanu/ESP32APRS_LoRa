@@ -451,12 +451,15 @@ def sign(args):
         device = args.device or key.data["devices"].get(args.to)
         if not device:
             raise Stop(f"Give the ID of {args.to} once with --device. The web page of the device shows it")
-        expiry = int(time.time()) // 3600 + args.valid + 1  # In hours, rounded up.
-        until = time.strftime("%Y-%m-%d %H:%M", time.localtime(expiry * 3600))
-        print(f"Sign for {args.to}, device {device}, sent by {args.source}, valid until {until}, to run in this order:",
+        expiry = 0 if args.no_expiry else int(time.time()) // 3600 + args.valid + 1  # In hours, rounded up.
+        until = "valid until " + time.strftime("%Y-%m-%d %H:%M", time.localtime(expiry * 3600)) if expiry else "never expires"
+        print(f"Sign for {args.to}, device {device}, sent by {args.source}, {until}, to run in this order:",
               file=sys.stderr)
         for command in commands.split(SEPARATOR):
             print(f"    {command}", file=sys.stderr)
+        if not expiry:
+            print("WARNING: this batch never expires. If it does not arrive, whoever recorded it can send it at any later time.\n"
+                  "To prevent that, sign and send a new batch with only AT.", file=sys.stderr)
         trial = is_trial(commands.split(SEPARATOR))
         if trial:
             print("This can cut the connection. The device takes the old settings back after 10 minutes, unless you confirm.",
@@ -579,8 +582,11 @@ def main(argv=None):
     entry.add_argument("--to", required=True, help="message callsign of the device")
     entry.add_argument("--device", type=device_id, metavar="ID",
                        help="12 characters that identify the device. Needed once for each callsign")
-    entry.add_argument("--valid", type=int, choices=range(1, 24 * 365 + 1), default=24, metavar="HOURS",
-                       help="a device that knows the time does not run the batch later than this (default 24)")
+    expiry = entry.add_mutually_exclusive_group()
+    expiry.add_argument("--valid", type=int, choices=range(1, 24 * 365 + 1), default=24, metavar="HOURS",
+                        help="the device does not run the batch later than this, or without a clock (default 24)")
+    expiry.add_argument("--no-expiry", action="store_true",
+                        help="only for a device that has no clock: the batch stays valid until a later one has run")
     entry.add_argument("--yes", action="store_true", help="do not ask before signing, for use in scripts")
     entry.add_argument("commands", nargs="+", metavar="COMMAND")
     entry.add_argument("--tnc2", action="store_true", help="print whole packets, not only the message text")
