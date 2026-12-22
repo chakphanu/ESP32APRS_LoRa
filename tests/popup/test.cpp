@@ -133,7 +133,7 @@ static void report(PopupResult result)
 static PopupResult receive(const std::string &packet)
 {
     leftovers();
-    return dispWindow(packet.c_str(), 0, false);
+    return dispWindow(packet.c_str());
 }
 
 static PopupResult transmit(unsigned channel, const std::string &name, const std::string &info)

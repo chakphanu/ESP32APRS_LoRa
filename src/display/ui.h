@@ -12,7 +12,7 @@ enum class PopupResult : uint8_t
 };
 
 #if defined OLED || defined ST7735_160x80
-PopupResult dispWindow(String line, uint8_t mode, bool filter);
+PopupResult dispWindow(String line);
 PopupResult dispTxWindow(txDisp txs);
 
 bool systemDisp();

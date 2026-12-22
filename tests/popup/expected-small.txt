@@ -1,7 +1,6 @@
 @base 49.0 -72.0
 N0CALL-7>APRS,WIDE1-1:!4903.50N/07201.75W>088/036/A=001234 text
 rendered a7785f22
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   0,18 small 1 "LAT:"
   22,18 small 1 "49.05833"
@@ -14,7 +13,6 @@ rendered a7785f22
   0,63 small 1 "ALT 376.1M"
 N0CALL-7>APRS:!4903.50N/07201.75W-Test
 rendered c609840a
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   0,18 small 1 "LAT:"
   22,18 small 1 "49.05833"
@@ -24,7 +22,6 @@ rendered c609840a
   16,36 small 1 "6.82157Km"
 N0CALL-15>APRS:!4903.50S/07201.75E>360/999 fast
 rendered 2f4cbe3c
-  30,30 small 0 "N0CALL-15"
   16,4 small 1 "N0CALL-15"
   0,18 small 1 "LAT:"
   16,18 small 1 "-49.05833"
@@ -36,7 +33,6 @@ rendered 2f4cbe3c
   0,54 small 1 "CSD 360(N)"
 N0CALL-7>APRS:!4903.50N/07201.75W>.../...
 rendered a7785f22
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   0,18 small 1 "LAT:"
   22,18 small 1 "49.05833"
@@ -46,7 +42,6 @@ rendered a7785f22
   16,36 small 1 "6.82157Km"
 N0CALL-7>APRS:!4903.  N/07201.75W-
 rendered 8e28967d
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   0,18 small 1 "LAT:"
   22,18 small 1 "49.05833"
@@ -56,7 +51,6 @@ rendered 8e28967d
   16,36 small 1 "6.73320Km"
 N0CALL-7>APRS:!4903.50N/07201.75W#PHG5132
 rendered 5a6fe32a
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   0,18 small 1 "LAT:"
   22,18 small 1 "49.05833"
@@ -69,7 +63,6 @@ rendered 5a6fe32a
   0,63 small 1 "ANT 3dBi"
 N0CALL-7>APRS:!4903.50N/07201.75W#PHG5132/A=-00123
 rendered 5a6fe32a
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   0,18 small 1 "LAT:"
   22,18 small 1 "49.05833"
@@ -83,7 +76,6 @@ rendered 5a6fe32a
   0,72 small 1 "ANT 3dBi"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W>RNG0050
 rendered a7785f22
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   0,18 small 1 "LAT:"
   22,18 small 1 "49.05833"
@@ -94,7 +86,6 @@ rendered a7785f22
   0,45 small 1 "RNG 80Km"
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036RNG0050
 rendered a7785f22
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   0,18 small 1 "LAT:"
   22,18 small 1 "49.05833"
@@ -107,7 +98,6 @@ rendered a7785f22
   0,63 small 1 "RNG 80Km"
 N0CALL-7>APRS:!/5L!!<*e7>7P[ text
 rendered e08ae4dd
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   0,18 small 1 "LAT:"
   22,18 small 1 "49.50000"
@@ -119,7 +109,6 @@ rendered e08ae4dd
   0,54 small 1 "CSD 88(E)"
 N0CALL-7>APRS:=/5L!!<*e7>{?!
 rendered e08ae4dd
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   0,18 small 1 "LAT:"
   22,18 small 1 "49.50000"
@@ -130,7 +119,6 @@ rendered e08ae4dd
   0,45 small 1 "RNG 32Km"
 N0CALL-7>S32U6T:`(_fn"Oj/"4T}QTH text
 rendered e5dd2cbf
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   0,18 small 1 "LAT:"
   22,18 small 1 "33.42733"
@@ -143,7 +131,6 @@ rendered e5dd2cbf
   0,63 small 1 "ALT 61.0M"
 N0CALL-7>APRS:!4903.50NS07201.75W#overlay
 rendered e47359ed
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   0,18 small 1 "LAT:"
   22,18 small 1 "49.05833"
@@ -153,7 +140,6 @@ rendered e47359ed
   16,36 small 1 "6.82157Km"
 N0CALL-7>APRS:!4903.50N\\07201.75W>alternate
 rendered 777185ce
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   0,18 small 1 "LAT:"
   22,18 small 1 "49.05833"
@@ -163,11 +149,9 @@ rendered 777185ce
   16,36 small 1 "6.82157Km"
 N0CALL-7>APRS:!0000.00N/00000.00E-null
 rendered 0b756496
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
 N0CALL-7>APRS:$GPRMC,063909,A,3349.4302,N,11700.3721,W,43.022,89.3,291099,13.6,E*52
 rendered f98cd603
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   0,18 small 1 "LAT:"
   22,18 small 1 "33.82384"
@@ -179,11 +163,9 @@ rendered f98cd603
   0,54 small 1 "CSD 89(E)"
 N0CALL-7>APRS:$GPRMC,063909,V,3349.4302,N,11700.3721,W,43.022,89.3,291099,13.6,E*52
 rendered e3fdfcf6
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
 N0CALL-7>APRS:!4900.05N/07200.05W[088/005/A=100000
 rendered 1c27fa2a
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   0,18 small 1 "LAT:"
   22,18 small 1 "49.00083"
@@ -196,7 +178,6 @@ rendered 1c27fa2a
   0,63 small 1 "ALT 30480.0M"
 N0CALL-7>APRS:;LEADER   *092345z4903.50N/07201.75W>088/036
 rendered ac5b4748
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "LEADER"
   0,18 small 1 "LAT:"
   22,18 small 1 "49.05833"
@@ -210,7 +191,6 @@ N0CALL-7>APRS:;LEADER   _092345z4903.50N/07201.75W>088/036
 skipped
 N0CALL-7>APRS:)AID #2!4903.50N/07201.75WA
 rendered 1873ef8e
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "AID #2"
   0,18 small 1 "LAT:"
   22,18 small 1 "49.05833"
@@ -220,7 +200,6 @@ rendered 1873ef8e
   16,36 small 1 "6.82157Km"
 N0CALL-15>APRS:;LEADER   *092345z4903.50N/07201.75W_220/004g005t077h50b09900
 rendered f57c8546
-  30,30 small 0 "N0CALL-15"
   16,4 small 1 "LEADER"
   8,18 small 1 "25.0C"
   28,18 small 1 "50.0%"
@@ -228,7 +207,6 @@ rendered f57c8546
   28,36 small 1 "6.4kPh(SW)"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_220/004g005t077r000p001P000h50b09900wRSW
 rendered 7fed4c05
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   8,18 small 1 "25.0C"
   28,18 small 1 "50.0%"
@@ -237,7 +215,6 @@ rendered 7fed4c05
   28,45 small 1 "6.4kPh(SW)"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_360/120g005t-05p999h00b10325L012
 rendered cadba54e
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   8,18 small 1 "-20.6C"
   28,18 small 1 "100.0%"
@@ -248,18 +225,15 @@ rendered cadba54e
   28,54 small 1 "193.1kPh(N)"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_.../...g005h50
 rendered a2738692
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   28,8 small 1 "50.0%"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_090/000g...t...b09900
 rendered 0eeaee27
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   28,17 small 1 "990.0hPa"
   28,26 small 1 "0.0kPh(E)"
 N0CALL-7>APRS:_10090556c220s004g005t077r000p000P000h50b09900wRSW
 rendered 41f11aa3
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   8,18 small 1 "25.0C"
   28,18 small 1 "50.0%"
@@ -268,12 +242,10 @@ rendered 41f11aa3
   28,45 small 1 "6.4kPh(SW)"
 N0CALL-7>APRS:_10090556c000s000g000t...h..b.....
 rendered 8aa4e07e
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   28,17 small 1 "0.0kPh(N)"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_
 rendered 76cf2532
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   0,18 small 1 "LAT:"
   22,18 small 1 "49.05833"
@@ -283,7 +255,6 @@ rendered 76cf2532
   16,36 small 1 "6.82157Km"
 N0CALL-7>APRS:!4903.50N/07201.75W_220/004g005t077h50L045
 rendered e3fe663a
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   8,18 small 1 "25.0C"
   28,18 small 1 "50.0%"
@@ -292,26 +263,22 @@ rendered e3fe663a
   28,36 small 1 "6.4kPh(SW)"
 N0CALL-7>APRS:!4903.50N/07201.75W_220/004g005t-01h00
 rendered 068156bc
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   8,18 small 1 "-18.3C"
   28,18 small 1 "100.0%"
   28,27 small 1 "6.4kPh(SW)"
 N0CALL-7>APRS:!4903.50N/07201.75W_.../...g...t...L045
 rendered 889f19dc
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   21,17 small 1 "\x0f"
   28,17 small 1 "45W/m"
 N0CALL-7>APRS:_12201200L045
 rendered 889f19dc
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   21,17 small 1 "\x0f"
   28,17 small 1 "45W/m"
 N0CALL-7>APRS:!/5L!!<*e7_7P[g005t077h50b09900
 rendered e0923560
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   8,18 small 1 "25.0C"
   28,18 small 1 "50.0%"
@@ -319,65 +286,49 @@ rendered e0923560
   28,36 small 1 "67.1kPh(E)"
 N0CALL-7>APRS:!/5L!!<*e7_   b10000
 rendered 91395d26
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   28,17 small 1 "1000.0hPa"
 N0CALL-7>APRS:>Net Control Center
 rendered 2db80c5a
-  30,30 small 0 "N0CALL-7"
   10,1 small 0 "STATUS"
   0,10 small 1 "Net Control Center"
 N0CALL-7>APRS:>A status text that is much longer than one line of the panel and goes on for some lines more
 rendered fd4f3b20
-  30,30 small 0 "N0CALL-7"
   10,1 small 0 "STATUS"
   0,10 small 1 "A status text that is much longer than one line of the panel and goes on for some lines more"
 N0CALL-7>APRS:>
 rendered 1f274f5e
-  30,30 small 0 "N0CALL-7"
   10,1 small 0 "STATUS"
 N0CALL-7>APRS:?APRS?
 rendered c01ed4eb
-  30,30 small 0 "N0CALL-7"
   10,1 small 0 "?QUERY?"
   2,10 small 1 "APRS?"
 N0CALL-7>APRS,WIDE1-1::WU2Z     :Testing{003
-rendered c1c6f07d
-  30,30 small 0 "N0CALL-7"
+rendered 023315d5
   10,1 small 0 "MESSAGE"
-  0,10 small 0 "{"
   2,10 small 1 "Msg: Testing"
 N0CALL-7>APRS::WU2Z     :A message without a number that does not fit into one line of the panel
-rendered 5c34d0a6
-  30,30 small 0 "N0CALL-7"
+rendered b5a34d8e
   10,1 small 0 "MESSAGE"
-  0,10 small 0 "{"
   2,10 small 1 "Msg: A message without a number that does not fit into one line of the panel"
 N0CALL-7>APRS::WU2Z     :\xe0\xb8\xaa\xe0\xb8\xa7\xe0\xb8\xb1{12345
-rendered dd633093
-  30,30 small 0 "N0CALL-7"
+rendered ce0b5dd3
   10,1 small 0 "MESSAGE"
-  0,10 small 0 "{"
   2,10 small 1 "Msg: \xe0\xb8\xaa\xe0\xb8\xa7\xe0\xb8\xb1"
 N0CALL-7>APRS::WU2Z     :
-rendered 12a6631e
-  30,30 small 0 "N0CALL-7"
+rendered a51e6d4a
   10,1 small 0 "MESSAGE"
-  0,10 small 0 "{"
   2,10 small 1 "Msg: "
 N0CALL-7>APRS::WU2Z     :ack003
 skipped
 N0CALL-7>APRS::WU2Z     :rej003
 skipped
 N0CALL-7>APRS:}WU2Z>APRS,TCPIP,N0CALL-7*::N0CALL-7 :Third party{1
-rendered ac551390
-  30,30 small 0 "WU2Z"
+rendered ce622fb8
   10,1 small 0 "MESSAGE"
-  0,10 small 0 "{"
   2,10 small 1 "Msg: Third party"
 N0CALL-7>APRS:T#005,199,000,255,073,123,01101001
 rendered 930dbf22
-  30,30 small 0 "N0CALL-7"
   10,1 small 0 "TELEMETRY"
   0,12 small 1 "199Volt"
   20,12 small 1 "0"
@@ -386,7 +337,6 @@ rendered 930dbf22
   0,32 small 1 "123.0"
 N0CALL-7>APRS:T#001,001,002,003,004,005,10000000
 rendered ab4f593d
-  30,30 small 0 "N0CALL-7"
   10,1 small 0 "TELEMETRY"
   0,12 small 1 "1Volt"
   20,12 small 1 "2"
@@ -395,7 +345,6 @@ rendered ab4f593d
   0,32 small 1 "5.0"
 N0CALL-7>APRS:T#001,001,002,003,004,005,01000000
 rendered ab4f593d
-  30,30 small 0 "N0CALL-7"
   10,1 small 0 "TELEMETRY"
   0,12 small 1 "1Volt"
   20,12 small 1 "2"
@@ -404,7 +353,6 @@ rendered ab4f593d
   0,32 small 1 "5.0"
 N0CALL-7>APRS:T#001,001,002,003,004,005,00100000
 rendered ab4f593d
-  30,30 small 0 "N0CALL-7"
   10,1 small 0 "TELEMETRY"
   0,12 small 1 "1Volt"
   20,12 small 1 "2"
@@ -413,7 +361,6 @@ rendered ab4f593d
   0,32 small 1 "5.0"
 N0CALL-7>APRS:T#001,001,002,003,004,005,00010000
 rendered ab4f593d
-  30,30 small 0 "N0CALL-7"
   10,1 small 0 "TELEMETRY"
   0,12 small 1 "1Volt"
   20,12 small 1 "2"
@@ -422,7 +369,6 @@ rendered ab4f593d
   0,32 small 1 "5.0"
 N0CALL-7>APRS:T#001,001,002,003,004,005,00001000
 rendered ab4f593d
-  30,30 small 0 "N0CALL-7"
   10,1 small 0 "TELEMETRY"
   0,12 small 1 "1Volt"
   20,12 small 1 "2"
@@ -431,7 +377,6 @@ rendered ab4f593d
   0,32 small 1 "5.0"
 N0CALL-7>APRS:T#001,001,002,003,004,005,00000100
 rendered ab4f593d
-  30,30 small 0 "N0CALL-7"
   10,1 small 0 "TELEMETRY"
   0,12 small 1 "1Volt"
   20,12 small 1 "2"
@@ -440,7 +385,6 @@ rendered ab4f593d
   0,32 small 1 "5.0"
 N0CALL-7>APRS:T#001,001,002,003,004,005,00000010
 rendered ab4f593d
-  30,30 small 0 "N0CALL-7"
   10,1 small 0 "TELEMETRY"
   0,12 small 1 "1Volt"
   20,12 small 1 "2"
@@ -449,7 +393,6 @@ rendered ab4f593d
   0,32 small 1 "5.0"
 N0CALL-7>APRS:T#001,001,002,003,004,005,00000001
 rendered ab4f593d
-  30,30 small 0 "N0CALL-7"
   10,1 small 0 "TELEMETRY"
   0,12 small 1 "1Volt"
   20,12 small 1 "2"
@@ -458,7 +401,6 @@ rendered ab4f593d
   0,32 small 1 "5.0"
 N0CALL-7>APRS:T#005,12.25,-0.04,1000.5,99999,7
 rendered dbdb4f09
-  30,30 small 0 "N0CALL-7"
   10,1 small 0 "TELEMETRY"
   0,12 small 1 "12.3Volt"
   20,12 small 1 "-0.0"
@@ -469,7 +411,6 @@ N0CALL-7>APRS:T#005,,nan,3,,,
 skipped
 N0CALL-7>APRS:;WXSTN    *092345z4903.50N/07201.75W-|ss11223344|
 rendered c789773e
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "WXSTN"
   0,18 small 1 "LAT:"
   22,18 small 1 "49.05833"
@@ -479,7 +420,6 @@ rendered c789773e
   16,36 small 1 "6.82157Km"
 N0CALL-7>APRS:!4903.50N/07201.75W-|ss11223344!"|
 rendered c609840a
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   0,18 small 1 "LAT:"
   22,18 small 1 "49.05833"
@@ -489,7 +429,6 @@ rendered c609840a
   16,36 small 1 "6.82157Km"
 N0CALL-7>APRS::N0CALL-7 :PARM.Battery,Btemp,AirTemp
 rendered ddf3034c
-  30,30 small 0 "N0CALL-7"
   10,1 small 0 "TELEMETRY"
   0,12 small 1 "0Volt"
   20,12 small 1 "0"
@@ -498,7 +437,6 @@ rendered ddf3034c
   0,32 small 1 "0.0"
 N0CALL-7>APRS::N0CALL-7 :EQNS.0,5.2,0
 rendered ddf3034c
-  30,30 small 0 "N0CALL-7"
   10,1 small 0 "TELEMETRY"
   0,12 small 1 "0Volt"
   20,12 small 1 "0"
@@ -548,15 +486,12 @@ rendered ddf3034c
   ! 42f4df51
 N0CALL-7>APRS:{Q1qwerty
 rendered 30a2b253
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
 N0CALL-7>APRS:<IGATE,MSG_CNT=43
 rendered 30a2b253
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
 N0CALL-7>APRS:}WU2Z-1>APRS,TCPIP,N0CALL-7*:!4903.50N/07201.75W-Third party
 rendered 3f77338d
-  30,30 small 0 "WU2Z-1"
   16,4 small 1 "WU2Z-1"
   0,18 small 1 "LAT:"
   22,18 small 1 "49.05833"
@@ -571,7 +506,6 @@ skipped
 @heading 45
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036
 rendered a7785f22
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   0,18 small 1 "LAT:"
   22,18 small 1 "49.05833"
@@ -583,7 +517,6 @@ rendered a7785f22
   0,54 small 1 "CSD 88(E)"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_220/004g005t077h50b09900
 rendered d6e3acc4
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   8,18 small 1 "25.0C"
   28,18 small 1 "50.0%"
@@ -592,7 +525,6 @@ rendered d6e3acc4
 @heading 300
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036
 rendered a7785f22
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   0,18 small 1 "LAT:"
   22,18 small 1 "49.05833"
@@ -606,7 +538,6 @@ rendered a7785f22
 @base none
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036
 rendered d1c37f8e
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   0,18 small 1 "LAT:"
   22,18 small 1 "49.05833"
@@ -618,7 +549,6 @@ rendered d1c37f8e
   0,54 small 1 "CSD 88(E)"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_220/004g005t077h50b09900
 rendered d6e3acc4
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   8,18 small 1 "25.0C"
   28,18 small 1 "50.0%"
@@ -627,7 +557,6 @@ rendered d6e3acc4
 @heading 45
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036
 rendered d1c37f8e
-  30,30 small 0 "N0CALL-7"
   16,4 small 1 "N0CALL-7"
   0,18 small 1 "LAT:"
   22,18 small 1 "49.05833"
