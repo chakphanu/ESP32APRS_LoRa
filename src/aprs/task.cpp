@@ -617,7 +617,7 @@ void taskAPRS(void *pvParameters)
                     { // IGATE Send fix position
                         rawData = igate_position(config.igate_lat, config.igate_lon, config.igate_alt, "");
 #ifdef LOG_FILE
-                        if (config.log & LOG_TRACKER)
+                        if (config.log & LOG_IGATE)
                         {
                             logIGate(fw::position::fixed(config.igate_lat, config.igate_lon, config.igate_alt));
                         }

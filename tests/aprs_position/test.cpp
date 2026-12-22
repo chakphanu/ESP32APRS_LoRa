@@ -640,6 +640,19 @@ static void coherentReports()
     for (const auto &row : logs)
         assert(row.source == fw::position::Source::Fixed && row.speedCentiKnots == 0 &&
                row.courseDeg == 0 && row.latitude == config.trk_lat);
+
+    // The fixed IGate row follows the IGate log flag, not the tracker flag.
+    reset();
+    config.igate_gps = false;
+    config.log = LOG_TRACKER | LOG_DIGI;
+    igateTick();
+    assert(packets.size() == 1 && logs.empty());
+    reset();
+    config.igate_gps = false;
+    config.log = LOG_IGATE;
+    igateTick();
+    assert(packets.size() == 1 && logs.size() == 1 &&
+           logs[0].source == fw::position::Source::Fixed);
     fprintf(stderr, "APRS position snapshot and deadline checks passed\n");
 }
 #endif
