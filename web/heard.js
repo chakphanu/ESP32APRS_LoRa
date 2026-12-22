@@ -1,0 +1,68 @@
+// A heard station: its name, its symbol and what its last packet says.
+import { h, get } from "./core.js";
+import { text, labels, heardColumns, weatherUnits, packetTypes } from "./text.js";
+
+// The pictures and the page of a station are on the site of the author, as before.
+const site = "http://aprs.nakhonthai.net/";
+const missing = new Set();
+
+// An object or an item has a name of its own.
+export const stationName = (s) => (s.object ? `${s.object}(${s.call})` : s.call);
+
+// Without the Internet the two characters stand for the picture.
+export function symbolIcon(symbol) {
+  const table = symbol[0] === "/" ? 1 : /^[\\0-9A-Z]/.test(symbol) ? 2 : 0;
+  if (!table || !/^.[!-~]$/.test(symbol)) return "-";
+  const src = `${site}symbols/icons/${symbol.charCodeAt(1)}-${table}.png`;
+  if (missing.has(src)) return symbol;
+  const image = h("img", { alt: symbol, width: 24, height: 24, referrerPolicy: "no-referrer", onerror: () => { missing.add(src); image.replaceWith(symbol); } });
+  image.src = src;
+  return image;
+}
+
+const round = (value, digits) => String(Number(value.toFixed(digits)));
+
+function rows(s, time) {
+  const types = s.parsed ? s.types.map((type) => packetTypes[type]) : [text.unparsed];
+  const list = [[text.time, time(s.time)], [text.packetType, types.join(", ") + (s.killed ? ", " + text.killed : "")],
+    [text.packetSource, s.call], [text.destination, s.destination], [text.packetPath, s.path || "DIRECT"], [text.symbol, symbolIcon(s.symbol)]];
+  if (s.position) {
+    const at = (value, plus, minus) => Math.abs(value).toFixed(5) + "\u00b0 " + (value < 0 ? minus : plus);
+    list.push([text.position, `${at(s.lat, "N", "S")}, ${at(s.lon, "E", "W")}` + (s.ambiguity ? " " + text.approximate : "")],
+      [text.map, h("a", { href: `${site}station/${encodeURIComponent(s.call)}/`, target: "_blank", rel: "noopener" }, "aprs.nakhonthai.net")],
+      [text.distance, s.distance == null ? text.unknown : `${s.distance.toFixed(1)} km / ${s.bearing}\u00b0`]);
+  }
+  if (s.speed != null) list.push([text.speed, s.speed + " km/h"]);
+  if (s.course != null) list.push([text.course, s.course + "\u00b0"]);
+  if (s.altitude != null) list.push([text.altitude, s.altitude + " m"]);
+  if (s.comment) list.push([text.comment, s.comment]);
+  if (s.message != null) list.push([text.messageTo + " " + s.to, s.message]);
+  for (const [value, key] of s.weather || []) list.push([labels[key], round(value, 1) + " " + weatherUnits[key]]);
+  if (s.telemetry_of) {
+    const own = s.telemetry_of === s.call && !s.telemetry_object;
+    list.push([text.telemetry, "#" + s.sequence + (own ? "" : ` ${s.telemetry_object || ""} (${s.telemetry_of})`)]);
+    for (const c of s.channels)
+      list.push([`A${c.channel} ${c.name}`, round(c.value, 2) + " " + c.unit + (c.value === c.raw ? "" : ` (${text.sentAs} ${round(c.raw, 2)})`)]);
+    if (s.bits) list.push(["B1-B8", s.bits]);
+  }
+  const by = s.radio ? ["RF" + s.radio, s.rssi + " dBm", s.snr != null && "SNR " + s.snr, s.freq_error != null && s.freq_error + " Hz"] : ["INET"];
+  list.push([text.source, by.filter(Boolean).join(", ")], [text.packetLength, s.length + " " + text.bytes], [heardColumns[5], s.count]);
+  return list;
+}
+
+export async function showStation(page, station, time) {
+  const title = h("h2", null, stationName(station)), body = h("div", null, text.loading);
+  const dialog = h("dialog", { className: "card", onclose: () => dialog.remove() }, title, body,
+    h("div", { className: "actions" }, h("button", { type: "button", onclick: () => dialog.close() }, text.close)));
+  page.append(dialog);
+  dialog.showModal();
+  try {
+    const now = await get("station?row=" + station.row);
+    // Another station may have taken the row meanwhile.
+    title.textContent = stationName(now);
+    body.replaceChildren(h("dl", { className: "details" }, rows(now, time).map(([name, value]) => [h("dt", null, name), h("dd", null, value)])),
+      h("pre", null, now.raw));
+  } catch (e) {
+    body.replaceChildren(h("p", { className: "error" }, e.message));
+  }
+}

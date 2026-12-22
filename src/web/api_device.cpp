@@ -34,6 +34,19 @@ void sendId(AsyncWebServerRequest *request)
     request->send(response);
 }
 
+// The network that the device is in now. Its name is as private as in the settings.
+void sendNetwork(AsyncWebServerRequest *request)
+{
+    char text[16 + 6 * 32]; // 32 bytes, each escaped
+    JsonObject json(text);
+    json.text("ssid", WiFi.isConnected() ? WiFi.SSID().c_str() : "");
+    if (!json.finish())
+        return sendError(request, 500, "{\"error\":\"The answer is too long\"}");
+    AsyncWebServerResponse *response = request->beginResponse(200, "application/json", text);
+    response->addHeader("Cache-Control", "no-store");
+    request->send(response);
+}
+
 void sendDone(AsyncWebServerRequest *request) { sendError(request, 200, "{}"); }
 
 // The library closes the connection after the answer, or when the browser is gone.
@@ -111,6 +124,7 @@ template <void (*handle)(AsyncWebServerRequest *)> void withLogin(AsyncWebServer
 void registerDeviceApi(AsyncWebServer &server)
 {
     server.on("/api/v1/device/id", HTTP_GET, withLogin<sendId>);
+    server.on("/api/v1/device/network", HTTP_GET, withLogin<sendNetwork>);
     server.on("/api/v1/device/restart", HTTP_POST, withLogin<restartAfterAnswer>);
     server.on("/api/v1/device/factory", HTTP_POST, withLogin<resetToFactory>);
     server.on("/api/v1/device/reload", HTTP_POST, withLogin<reloadSettings>);

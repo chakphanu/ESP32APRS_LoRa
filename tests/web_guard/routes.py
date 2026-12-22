@@ -7,9 +7,9 @@ from pathlib import Path
 import re
 
 SOURCES = sorted(Path("../../src/web").glob("*.cpp"))
-PUBLIC = {"/logout", "/aprsinfo", "/realtime", "/sysinfo"}
+PUBLIC = {"/logout", "/realtime"}
 # Old addresses that only name the new page.
-MOVED = {"/tnc2": "/app#/packets", "/gnss": "/app#/gnss", "/radio": "/app#/radio",
+MOVED = {"/dashboard": "/app#/dashboard", "/tnc2": "/app#/packets", "/gnss": "/app#/gnss", "/radio": "/app#/radio",
          "/wx": "/app#/wx", "/sensor": "/app#/sensor", "/igate": "/app#/igate", "/wireless": "/app#/wifi", "/vpn": "/app#/vpn", "/mqtt": "/app#/mqtt", "/mod": "/app#/mod", "/system": "/app#/system",
          "/digi": "/app#/digi", "/tracker": "/app#/tracker", "/tlm": "/app#/tlm"}
 LOGIN = re.compile(r"\{\s*if \(!(?:fw::web::)?loggedIn\(request\)\)\s*\{?\s*return request->requestAuthentication\(\);")
@@ -57,11 +57,10 @@ assert start.index("fw::beginUpdate()") < start.index("send(409") < start.index(
 assert start.count("fw::endUpdate()") == 1 and task.index("systemRestart(") < task.index("fw::endUpdate()") < task.index("vTaskDelete(")
 assert code.count("Update.begin(") == 3 and code.count("xTaskCreate(ota_url_task") == 1
 
-# An event stream has no handler of its own. The guard asks for the login of all
-# but the list of heard stations.
+# An event stream has no handler of its own. The guard asks for the login.
 streams = set(re.findall(r'\{"([^"]+)"\}', "".join(re.findall(r"^\s*AsyncEventSource (.*);$", code, re.M))))
 private = re.search(r"bool privateStream\(.*?^\}", code, re.M | re.S)[0]
-assert streams == {"/eventHeard", "/eventMsg"} and set(re.findall(r'"(/\w+)"', private)) == streams - {"/eventHeard"}
+assert streams == {"/eventMsg"} == set(re.findall(r'"(/\w+)"', private))
 
 # The guard sees a request before any route does.
 start = code.index("void webService()")

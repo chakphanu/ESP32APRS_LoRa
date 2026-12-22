@@ -324,6 +324,5 @@ void printTime();
 //bool waitResponse(String &data, String rsp = "\r\n", uint32_t timeout = 1000);
 //String sendIsAckMsg(String toCallSign, char *msgId);
 //bool pkgTxUpdate(const char *info, int delay);
-void convertSecondsToDHMS(char *dmhs,unsigned long totalSeconds);
 
 #endif

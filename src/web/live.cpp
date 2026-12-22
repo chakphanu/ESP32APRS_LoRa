@@ -15,7 +15,7 @@ LiveQueue queue;
 struct Streams
 {
     AsyncWebSocket packets{"/ws"}, nmea{"/ws_gnss"};
-    AsyncEventSource heard{"/eventHeard"}, chat{"/eventMsg"};
+    AsyncEventSource chat{"/eventMsg"};
 };
 Streams *streams = nullptr;
 
@@ -29,7 +29,6 @@ void deliver()
         {
         case Live::Packet: streams->packets.textAll(text.bytes.get(), text.length); break;
         case Live::Nmea: streams->nmea.textAll(text.bytes.get(), text.length); break;
-        case Live::Heard: streams->heard.send(text.bytes.get(), "lastHeard", millis() / 1000, 1000); break;
         case Live::Chat: streams->chat.send(text.bytes.get(), "chatMsg", time(nullptr), 5000); break;
         }
 }
@@ -68,9 +67,7 @@ void registerLive(AsyncWebServer &pages, AsyncWebServer &sockets)
     all.nmea.onEvent(onSocket<Live::Nmea>);
     all.packets.onPoll(deliver);
     all.nmea.onPoll(deliver);
-    watch<Live::Heard>(all.heard);
     watch<Live::Chat>(all.chat);
-    pages.addHandler(&all.heard);
     pages.addHandler(&all.chat);
     sockets.addHandler(&all.packets);
     sockets.addHandler(&all.nmea);

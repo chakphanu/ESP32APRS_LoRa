@@ -28,7 +28,7 @@ static std::string &output = AsyncClient::output;
 static AsyncClient *open(Live kind)
 {
     const bool socket = kind == Live::Packet || kind == Live::Nmea;
-    static const char *const paths[] = {"/ws", "/ws_gnss", "/eventHeard", "/eventMsg"};
+    static const char *const paths[] = {"/ws", "/ws_gnss", "/eventMsg"};
     std::string text = std::string("GET ") + paths[int(kind)] + " HTTP/1.1\r\nHost: a\r\n" +
                        (socket ? "Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: a\r\n" : "Accept: text/event-stream\r\n") + "\r\n";
     AsyncServer *server = socket ? sockets : pages;
@@ -43,7 +43,7 @@ static bool sent(const std::string &part) { return output.find(part) != std::str
 
 static void testStreams()
 {
-    for (const Live kind : {Live::Packet, Live::Nmea, Live::Heard, Live::Chat})
+    for (const Live kind : {Live::Packet, Live::Nmea, Live::Chat})
     {
         assert(!someoneWatches(kind));
         show(kind, "missed");
@@ -58,12 +58,12 @@ static void testStreams()
         client->poll();
         client->acknowledge();
         second->acknowledge();
-        const bool tables = kind == Live::Heard || kind == Live::Chat;
+        const bool tables = kind == Live::Chat;
         assert(sent("two") && sent("one") == !tables && !sent("missed"));
         if (kind == Live::Nmea)
             assert(sent("one\ntwo\n"));
         if (tables)
-            assert(sent(kind == Live::Heard ? "event: lastHeard\r\ndata: two\r\n" : "event: chatMsg\r\ndata: two\r\n"));
+            assert(sent("event: chatMsg\r\ndata: two\r\n"));
         output.clear();
         second->poll();
         assert(output.empty());
@@ -111,7 +111,7 @@ static void testBounds()
 // The fifth client of a stream takes the place of the oldest one.
 static void testManyClients()
 {
-    for (const Live kind : {Live::Packet, Live::Nmea, Live::Heard, Live::Chat})
+    for (const Live kind : {Live::Packet, Live::Nmea, Live::Chat})
     {
         std::vector<AsyncClient *> clients;
         for (int i = 0; i < 9; ++i)
@@ -139,7 +139,7 @@ static void testClientsComeAndGo()
 {
     std::atomic<bool> done{false};
     std::vector<std::thread> tasks;
-    for (const Live kind : {Live::Packet, Live::Nmea, Live::Heard, Live::Chat})
+    for (const Live kind : {Live::Packet, Live::Nmea, Live::Chat})
         tasks.emplace_back([&done, kind] {
             for (unsigned i = 0; !done; ++i)
             {
@@ -156,7 +156,7 @@ static void testClientsComeAndGo()
         output.clear();
         const unsigned n = random() % 8;
         if (n < 2 && clients.size() < 4)
-            clients.push_back(open(Live(random() % 4)));
+            clients.push_back(open(Live(random() % 3)));
         else if (n == 2 && !clients.empty())
         {
             const size_t at = random() % clients.size();

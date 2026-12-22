@@ -7,6 +7,7 @@
 #include "aprs/history.h"
 #include "aprs/packet_type.h"
 #include "parse_aprs.h"
+#include "stations.h"
 
 // Each test thread is one producer.
 static thread_local fw::aprs::HistoryWorkspace workspace;
@@ -201,17 +202,7 @@ void compressed(pbuf_t &frame, bool wrapped)
           "Compressed range compatibility");
 }
 
-#include "web_decode.inc"
-
-// The list path already keeps its snapshot in the parser's own buffer.
-bool decodeList(pbuf_t &aprs, const pkgListType &pkg, ParseAPRS &aprsParse)
-{
-    do
-    {
-#include "web_list_decode.inc"
-    } while (false);
-    return false;
-}
+fw::web::StationWork work;
 
 void snapshotWeb(bool wrapped)
 {
@@ -224,24 +215,17 @@ void snapshotWeb(bool wrapped)
         int idx = pkgListUpdate(workspace, wrapped ? "N0GW" : "K1ABC-1", raw.c_str(),
                                 pkgType(strchr(raw.c_str(), ':') + 1), true, nullptr);
         assert(idx >= 0);
-        pbuf_t frame{};
+        const pbuf_t &frame = work.frame;
         pkgListType snapshot{};
         char historyRaw[400];
         assert(snapshotPacket(idx, snapshot, historyRaw, sizeof(historyRaw)));
         assert(snapshot.length == raw.size() + 1 && !memcmp(historyRaw, raw.c_str(), snapshot.length));
-        ParseAPRS parser;
-        char src[12], dst[12], path[160];
-        assert(aprsDecodePkg(snapshot, frame, parser, src, sizeof(src), dst, sizeof(dst), path, sizeof(path)));
+        assert(work.load(idx) && work.parsed);
         const char *comment = info[0] == ':' ? info.c_str() + 1 :
             info == position ? "" : info == position + "OK" ? "OK" : "Home  QTH";
         check(frame.packet_len == static_cast<int>(raw.size()) && commentMatches(frame, comment),
-              raw + " detail");
-        check(!memcmp(historyRaw, raw.c_str(), snapshot.length), raw + " raw detail");
-        frame = {};
-        assert(snapshotPacket(idx, snapshot, frame.data, sizeof(frame.data)));
-        assert(decodeList(frame, snapshot, parser));
-        check(frame.packet_len == static_cast<int>(raw.size()) && commentMatches(frame, comment),
-              raw + " list");
+              raw + " web");
+        check(!strcmp(work.raw, raw.c_str()), raw + " raw web");
         assert(snapshotPacket(idx, snapshot, historyRaw, sizeof(historyRaw)));
         check(!memcmp(historyRaw, raw.c_str(), snapshot.length), raw + " stored history");
     }
@@ -252,17 +236,8 @@ void snapshotWeb(bool wrapped)
     assert(raw.size() > sizeof(pbuf_t::data) - 1);
     int idx = pkgListUpdate(workspace, "K1ABC-1", raw.c_str(), FILTER_POSITION, true, nullptr);
     assert(idx >= 0);
-    pkgListType snapshot{};
-    pbuf_t frame{};
-    char historyRaw[400], src[12], dst[12], path[160];
-    ParseAPRS parser;
-    assert(snapshotPacket(idx, snapshot, historyRaw, sizeof(historyRaw)));
-    assert(aprsDecodePkg(snapshot, frame, parser, src, sizeof(src), dst, sizeof(dst), path, sizeof(path)));
-    check(frame.packet_len == 299 && frame.data[299] == 0, "Detail copy limit");
-    frame = {};
-    assert(snapshotPacket(idx, snapshot, frame.data, sizeof(frame.data)));
-    assert(decodeList(frame, snapshot, parser));
-    check(frame.packet_len == 299 && frame.data[299] == 0, "List copy limit");
+    assert(work.load(idx) && work.parsed);
+    check(work.frame.packet_len == 299 && work.frame.data[299] == 0 && work.raw == raw, "Copy limit");
 }
 
 template <typename Matches>
@@ -272,22 +247,15 @@ void checkWebBoundary(bool wrapped, const char *info, Matches matches, Telemetry
     int idx = pkgListUpdate(workspace, wrapped ? "N0GW" : "K1ABC-1", raw.c_str(),
                             pkgType(strchr(raw.c_str(), ':') + 1), true, nullptr);
     assert(idx >= 0);
-    pbuf_t frame{};
-    pkgListType snapshot{};
-    ParseAPRS parser;
-    char historyRaw[400], src[12], dst[12], path[160];
-    assert(snapshotPacket(idx, snapshot, historyRaw, sizeof(historyRaw)));
-    const bool detailOk = aprsDecodePkg(snapshot, frame, parser, src, sizeof(src), dst, sizeof(dst), path, sizeof(path));
-    check(detailOk && matches(frame), raw + " detail boundary");
-    frame = {};
-    assert(snapshotPacket(idx, snapshot, frame.data, sizeof(frame.data)));
-    const bool listOk = decodeList(frame, snapshot, parser);
-    check(listOk && matches(frame), raw + " list boundary");
-    if (detailOk && listOk)
+    const bool ok = work.load(idx) && work.parsed;
+    check(ok && matches(work.frame), raw + " web boundary");
+    if (ok)
     {
-        load(frame, raw);
-        check(matches(frame), raw + " direct parser boundary");
+        load(work.frame, raw);
+        check(matches(work.frame), raw + " direct parser boundary");
     }
+    pkgListType snapshot{};
+    char historyRaw[400];
     assert(snapshotPacket(idx, snapshot, historyRaw, sizeof(historyRaw), stored));
     check(snapshot.length == raw.size() + 1 && !memcmp(historyRaw, raw.c_str(), snapshot.length),
           raw + " stored boundary");

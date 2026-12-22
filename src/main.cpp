@@ -344,17 +344,6 @@ typedef struct
 } pcnt_evt_t;
 
 unsigned long upTimeStamp = 0;
-void convertSecondsToDHMS(char *dmhs, unsigned long totalSeconds)
-{
-    // Calculate days, hours, minutes, and seconds
-    unsigned int days = totalSeconds / 86400;           // 86400 seconds in a day
-    unsigned int hours = (totalSeconds % 86400) / 3600; // 3600 seconds in an hour
-    unsigned int minutes = (totalSeconds % 3600) / 60;  // 60 seconds in a minute
-    unsigned int seconds = totalSeconds % 60;
-
-    sprintf(dmhs, "%dD[%d:%d:%d]", days, hours, minutes, seconds);
-}
-
 // #include "esp_heap_monitor.h"
 
 void checkHeap()

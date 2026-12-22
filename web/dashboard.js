@@ -1,0 +1,166 @@
+// The state of the device and the stations that it heard, arranged like the old page.
+import { h, card, facts, get, pill, poll } from "./core.js";
+import { text, labels, choices, heardColumns, radioModes, wifiModes } from "./text.js";
+import { showStation, stationName, symbolIcon } from "./heard.js";
+
+const kilo = (bytes, by = 1000) => (bytes / by).toFixed(1);
+const two = (n) => String(Math.floor(n)).padStart(2, "0");
+const upTime = (s) => `${Math.floor(s / 86400)}D ${two(s % 86400 / 3600)}:${two(s % 3600 / 60)}:${two(s % 60)}`;
+const signed = (n) => (n < 0 ? "" : "+") + n;
+const known = (value, unit = "") => (value == null ? text.unknown : value + unit);
+
+function watts(dbm) {
+  const mw = 10 ** (dbm / 10);
+  return `${signed(dbm)}dBm(${mw >= 1000 ? (mw / 1000).toFixed(2) + "W" : Math.round(mw) + "mW"})`;
+}
+
+function radioFacts(radio, first) {
+  const lora = radio.mode === 1;
+  const node = facts(first ? text.radioInfo : text.radio2Info,
+    [text.frequency, first ? text.modem : text.modemMode, first ? "BW" : text.bandWidth, lora ? "SF/CR" : labels.bitrate, labels.power, text.rxGain]);
+  node.set(radio.frequency.toFixed(3) + " MHz", radioModes[radio.mode] || radio.mode, radio.bandwidth + " kHz",
+    lora ? radio.sf + "/" + radio.cr : radio.bitrate + " kbps", watts(radio.power), radio.gain + " dB");
+  return node;
+}
+
+// What the device is called in the air is public. The name of the network it is in is not.
+function wifiCard() {
+  const node = facts("WiFi", [labels.bt_mode, "SSID", text.rssi]);
+  const ssid = h("span"), show = h("button", { type: "button", onclick: async () => {
+    show.disabled = true;
+    try { ssid.textContent = (await get("device/network")).ssid || text.unknown; show.remove(); } catch (e) { show.disabled = false; }
+  } }, text.show);
+  let mode, rssi;
+  ssid.append(show);
+  node.draw = (now) => {
+    mode = now.wifi ?? mode;
+    rssi = "wifi_rssi" in now ? now.wifi_rssi : rssi;
+    node.set(wifiModes[mode], ssid, known(rssi, " dBm"));
+  };
+  return node;
+}
+
+const columns = [
+  ["time", (s) => s.time], ["icon"], ["station", stationName], ["path"], ["dx", (s) => s.distance], ["packet", (s) => s.count],
+  ["rssi", (s) => s.rssi], ["freqErr", (s) => s.freq_error],
+];
+
+function heardTable(page) {
+  let list = [], zone = 0, by = 0, down = true, seen;
+  const body = h("tbody");
+  const none = h("p", { className: "dim" }, text.noPackets);
+  const heads = columns.map(([name, value], i) => h("th", { className: name },
+    value ? h("button", { type: "button", onclick: () => { down = by === i ? !down : i === 0; by = i; draw(); } }, heardColumns[i]) : heardColumns[i]));
+  const local = (time) => {
+    const at = new Date((time + zone * 3600) * 1000).toISOString();
+    return at.slice(8, 10) + " " + at.slice(11, 19);
+  };
+  const cell = (name, ...value) => h("td", { className: name }, value);
+
+  // The last way of the packet. The name of a radio is its number.
+  const way = ({ radio, path }) => {
+    const from = radio ? "RF" + radio : "INET";
+    if (!path) return from + ": DIRECT";
+    if (/qA|TCPIP/.test(path)) return "INET:" + path.slice(path.lastIndexOf(",") + 1);
+    return (path.includes("*") ? `DIGI(${from})` : from) + ": " + path;
+  };
+  const distance = (s) => {
+    if (!s.position) return "-";
+    if (s.distance == null) return text.unknown;
+    // Digits that the station left out make the position an area.
+    return (s.ambiguity ? "~" : "") + s.distance.toFixed(s.ambiguity > 1 ? 0 : 1) + "km/" + s.bearing + "\u00b0";
+  };
+  function draw() {
+    const value = columns[by][1];
+    const rank = (a, b) => {
+      const x = value(a), y = value(b);
+      // A station without the value is always last.
+      if (x == null || y == null) return (x == null) - (y == null);
+      return (x < y ? -1 : x > y ? 1 : 0) * (down ? -1 : 1);
+    };
+    heads.forEach((head, i) => { head.ariaSort = i === by ? (down ? "descending" : "ascending") : null; });
+    body.replaceChildren(...[...list].sort(rank).map((s) => h("tr", null,
+      cell("time", local(s.time)), cell("icon", symbolIcon(s.symbol)),
+      cell("station", h("button", { type: "button", className: s.killed ? "link killed" : "link", title: s.killed ? text.killed : text.details, onclick: () => showStation(page, s, local) }, stationName(s))),
+      cell("path", way(s)), cell("dx", distance(s)), cell("packet", s.count),
+      cell("rssi", s.rssi == null ? "-" : s.rssi + "dBm"), cell("freqErr", s.freq_error ? s.freq_error + "Hz" : "-"))));
+    none.hidden = list.length > 0;
+  }
+  const node = card([text.lastHeard + " ", h("a", { href: "#/packets" }, "[RAW]")], h("table", null, h("thead", null, h("tr", null, heads)), body), none);
+  node.className = "card heard";
+  node.setZone = (hours) => {
+    zone = hours;
+    heads[0].firstChild.textContent = `${heardColumns[0]} (${signed(hours)})`;
+    draw();
+  };
+  // The number changes when the device has heard something.
+  node.update = async (now) => {
+    if (now === seen) return;
+    seen = now;
+    try {
+      list = (await get("stations")).stations;
+      draw();
+    } catch (e) { seen = null; }
+  };
+  return node;
+}
+
+export default async function dashboard(page) {
+  const has = await get("system");
+  const top = h("dl", { className: "tiles" });
+  const lamps = (title, names) => {
+    const all = names.map((name) => pill(h("span"), false, name));
+    const node = card(title, h("div", { className: "lamps" }, all));
+    node.set = (...on) => on.forEach((value, i) => pill(all[i], value, names[i]));
+    node.lamps = all;
+    return node;
+  };
+  const network = [["APRS-IS", "aprs_is"], has.vpn && ["VPN", "vpn"], has.modem && ["PPPoS", "ppp"], has.mqtt && ["MQTT", "mqtt"]].filter(Boolean);
+  const modes = lamps(text.modesEnabled, [text.igate, text.digi, text.wx, text.tracker]), links = lamps(text.networkStatus, network.map(([name]) => name));
+  const counters = facts(text.statistics, ["RADIO RX", "PACKET RX", "PACKET TX", labels.rf_to_inet, labels.inet_to_rf, text.digi, "DROP/ERR"]);
+  const gps = facts([text.gpsInfo + " ", h("a", { href: "#/gnss" }, "[View]")], ["LAT", "LON", "ALT", "SAT"]);
+  gps.hidden = true;
+  const setup = h("div", { className: "side" }), wifi = wifiCard(), heard = heardTable(page);
+  page.append(top, h("div", { className: "board" }, h("div", { className: "side" }, modes, links, counters, gps, setup), heard));
+
+  poll(page, "dashboard", 60, (now) => {
+    const pair = (used, size) => kilo(used) + "/" + kilo(size);
+    const tiles = [["Up Time", upTime(now.uptime)], ["RAM(KByte)", pair(now.ram, now.ram_size)], now.psram_size && ["PSRAM(KByte)", pair(now.psram, now.psram_size)],
+      ["SPIFFS(KByte)", kilo(now.files, 1024) + "/" + kilo(now.files_size, 1024)], now.sd_size && ["SD Card(MByte)", kilo(now.sd_size, 1048576)],
+      now.battery != null && ["VBat(V)", now.battery.toFixed(2)], ["CPU(Mhz)", now.cpu], ["CPU.Temp(\u00b0C)", known(now.cpu_temperature)]];
+    top.replaceChildren(...tiles.filter(Boolean).map(([name, value]) => h("div", null, h("dt", null, name), h("dd", null, value))));
+    const cards = now.radios.map((radio, i) => radioFacts(radio, !i));
+    if ("fan" in now) cards[0].append(h("dl", null, h("dt", null, text.fan), h("dd", null, `${known(now.fan_temperature, "\u00b0C")}/${now.fan}%`)));
+    if (now.server != null) {
+      const server = facts("APRS-IS SERVER", ["HOST", "PORT"]);
+      server.set(now.server, now.port);
+      cards.push(server);
+    }
+    cards.push(wifi);
+    if ("bluetooth" in now) {
+      const bluetooth = facts(text.bluetoothInfo, ["Master", labels.bt_name, labels.bt_mode]);
+      bluetooth.set(pill(h("span"), now.bluetooth, now.bluetooth ? text.enabled : text.disabled), now.bluetooth_name, choices.bt_mode[now.bluetooth_mode]);
+      cards.push(bluetooth);
+    }
+    setup.replaceChildren(...cards);
+    wifi.draw(now);
+    heard.setZone(now.time_zone);
+  });
+  poll(page, "state", 5, (now) => {
+    modes.set(now.igate, now.digi, now.wx, now.tracker);
+    links.set(...network.map(([, key]) => now[key]));
+    if (now.aprs_is_rx) {
+      links.lamps[0].className = "pill part";
+      links.lamps[0].textContent = "APRS-IS (RX only)";
+    }
+  });
+  poll(page, "statistics", 3, (now) => {
+    counters.set(now.radio_rx, now.packet_rx, now.packet_tx, now.rf2inet, now.inet2rf, now.digi, now.drop + "/" + now.error);
+    wifi.draw(now);
+    heard.update(now.heard);
+  });
+  poll(page, "gnss", 10, (now) => {
+    gps.hidden = !now.enabled;
+    gps.set(known(now.lat), known(now.lon), known(now.alt, " m"), known(now.satellites));
+  });
+}

@@ -204,6 +204,8 @@ static void testSensors()
     get("/api/v1/sensors");
 }
 
+void testDashboard(std::string (*get)(const std::string &path)); // in dashboard.cpp
+
 int main()
 {
     testObject();
@@ -212,13 +214,14 @@ int main()
     testRadio();
     testWeather();
     testSensors();
+    testDashboard([](const std::string &path) { return get(path); });
 
     // Public on purpose. A route that changes something, sends something or
     // returns a secret needs a login and must not be added to this list.
     std::string known;
     for (const auto &route : server.routes)
         known += route.first + " ";
-    assert(known == "/api/v1/gnss /api/v1/radio /api/v1/sensors /api/v1/state /api/v1/system /api/v1/weather ");
+    assert(known == "/api/v1/dashboard /api/v1/gnss /api/v1/radio /api/v1/sensors /api/v1/state /api/v1/statistics /api/v1/system /api/v1/weather ");
 
     for (auto &station : config.wifi_sta)
     {

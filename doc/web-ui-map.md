@@ -702,3 +702,113 @@ The switch, the sensor channel and Sample or Average of a field are one choice n
 
 The old MESSAGE switch under AT-COMMAND CHANNEL ran commands of anybody who knew the call sign.
 "Run signed commands" takes its place. System and MOD have a link to the page, and it is no tab of its own.
+
+## DashBoard
+
+### (new)
+
+The page shows values and changes nothing. Everybody may read it without login, but the name
+of the network under WiFi, which is a secret, only after login.
+
+
+### Top row
+
+| Old label | Now | Setting |
+|---|---|---|
+| Up Time |  | - |
+| RAM(KByte) |  | - |
+| PSRAM(KByte) |  | - |
+| SPIFFS(KByte) |  | - |
+| SD Card(MByte) |  | - |
+| VBat(V) |  | - |
+| CPU(Mhz) |  | - |
+| CPU.Temp |  | - |
+
+### Modes Enabled
+
+| Old label | Now | Setting |
+|---|---|---|
+| IGATE |  | - |
+| DIGI |  | - |
+| WX |  | - |
+| TRACKER |  | - |
+
+### Network Status
+
+| Old label | Now | Setting |
+|---|---|---|
+| APRS-IS | Also "RX only" if the server takes no packets of this call sign | - |
+| VPN |  | - |
+| PPPoS |  | - |
+| MQTT |  | - |
+
+### STATISTICS
+
+| Old label | Now | Setting |
+|---|---|---|
+| RADIO RX |  | - |
+| PACKET RX |  | - |
+| PACKET TX |  | - |
+| RF2INET |  | - |
+| INET2RF |  | - |
+| DIGI |  | - |
+| DROP/ERR |  | - |
+
+### GPS Info [View]
+
+| Old label | Now | Setting |
+|---|---|---|
+| LAT |  | - |
+| LON |  | - |
+| ALT |  | - |
+| SAT |  | - |
+
+### Radio Info, Radio#2 Info
+
+| Old label | Now | Setting |
+|---|---|---|
+| Frequency |  | - |
+| Modem, Modem Mode |  | - |
+| BW, Band Width |  | - |
+| SF/CR |  | - |
+| Baud Rate |  | - |
+| TX Power |  | - |
+| RX Gain |  | - |
+| Fan |  | - |
+
+### APRS-IS SERVER
+
+| Old label | Now | Setting |
+|---|---|---|
+| HOST |  | - |
+| PORT |  | - |
+
+### WiFi
+
+| Old label | Now | Setting |
+|---|---|---|
+| MODE |  | - |
+| SSID | Behind the button "Show" | - |
+| RSSI |  | - |
+
+### Bluetooth
+
+| Old label | Now | Setting |
+|---|---|---|
+| Master |  | - |
+| NAME |  | - |
+| MODE |  | - |
+
+### LAST HEARD [RAW]
+
+| Old label | Now | Setting |
+|---|---|---|
+| Time | The time of the device, as before | - |
+| ICON |  | - |
+| Callsign |  | - |
+| VIA LAST PATH |  | - |
+| DX |  | - |
+| PACKET |  | - |
+| RSSI |  | - |
+| FreqErr |  | - |
+| Page of a station (opened by Callsign) | A window on the same page. On a phone it also has the path, the packets and the frequency error | - |

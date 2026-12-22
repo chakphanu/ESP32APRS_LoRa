@@ -78,7 +78,7 @@ public:
                 next = oldest();
             }
             else
-                for (const Live one : {Live::Nmea, Live::Heard, Live::Chat})
+                for (const Live one : {Live::Nmea, Live::Chat})
                     if (single(one).bytes)
                     {
                         kind = one;
@@ -116,8 +116,8 @@ private:
     }
 
     TaskMutex mutex_;
-    std::atomic<unsigned> watchers_[4] = {};
-    Text packets_[packets], singles_[3];
+    std::atomic<unsigned> watchers_[3] = {};
+    Text packets_[packets], singles_[2];
     unsigned first_ = 0, count_ = 0;
 };
 

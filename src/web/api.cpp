@@ -1,4 +1,5 @@
 #include "api.h"
+#include "api_dashboard.h"
 #include "api_reply.h"
 #include "json_object.h"
 #include "config.h"
@@ -225,12 +226,13 @@ constexpr Route routes[] = {
     {"/api/v1/radio", 384, describeRadio},
     {"/api/v1/weather", 1536, describeWeather},
     {"/api/v1/sensors", 3072, describeSensors},
+    {"/api/v1/dashboard", 1280, [](JsonObject &json, const Shown &) { return describeDevice(json); }},
+    {"/api/v1/statistics", 384, [](JsonObject &json, const Shown &) { return describeStatistics(json); }},
 };
 
 void sendAnswer(AsyncWebServerRequest *request, const Route &route)
 {
     Shown shown;
-    // It lives until the response has sent its last byte.
     std::shared_ptr<char[]> text(new (std::nothrow) char[route.capacity]);
     if (!text || !copyShown(shown))
         return sendBusy(request);
@@ -241,17 +243,7 @@ void sendAnswer(AsyncWebServerRequest *request, const Route &route)
     if (!length)
         return sendError(request, 500, "{\"error\":\"The answer is too long\"}");
 
-    AsyncWebServerResponse *response = request->beginResponse(
-        "application/json", length, [text, length](uint8_t *out, size_t capacity, size_t index) -> size_t {
-            if (index >= length)
-                return 0;
-            const size_t left = length - index;
-            const size_t count = left < capacity ? left : capacity;
-            std::memcpy(out, text.get() + index, count);
-            return count;
-        });
-    response->addHeader("Cache-Control", "no-store");
-    request->send(response);
+    sendText(request, text, length);
 }
 
 } // namespace
@@ -260,6 +252,7 @@ void registerApi(AsyncWebServer &server)
 {
     for (const Route &route : routes)
         server.on(route.path, HTTP_GET, [&route](AsyncWebServerRequest *request) { sendAnswer(request, route); });
+    registerStationApi(server);
 }
 
 } // namespace fw::web

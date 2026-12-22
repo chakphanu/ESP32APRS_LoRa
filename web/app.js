@@ -4,12 +4,12 @@ import { text } from "./text.js";
 // The tabs, with the names and the order that users know from the old pages. One
 // with a second name is still an old page; the others are modules of the same name.
 const pages = [
-  ["dashboard", "DashBoard"], ["radio"], ["igate"], ["digi"], ["tracker"], ["wx"], ["tlm"], ["sensor"],
+  ["dashboard"], ["radio"], ["igate"], ["digi"], ["tracker"], ["wx"], ["tlm"], ["sensor"],
   ["vpn"], ["mqtt"], ["messages", "MSG"], ["wifi"], ["mod"], ["system"], ["files", "File"], ["about", "About"],
 ];
 // Pages without a tab of their own, and the tab from which they open.
 const inside = { packets: "dashboard", gnss: "dashboard", commands: "system" };
-const start = "packets";
+const start = "dashboard";
 
 const product = "ESP32APRS_LoRa";
 const root = document.documentElement;

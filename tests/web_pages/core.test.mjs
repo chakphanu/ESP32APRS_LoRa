@@ -108,6 +108,6 @@ moved();
 await settle();
 assert.deepEqual(active(), ["DashBoard"]);
 assert.match(main.textContent, /^DashBoard . Packets/);
-assert.equal(main.children[0].children[0].href, "/#DashBoard");
+assert.equal(main.children[0].children[0].href, "#/dashboard");
 console.log("API client and page loader passed");
 process.exit(0);

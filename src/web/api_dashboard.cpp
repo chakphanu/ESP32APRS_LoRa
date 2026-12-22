@@ -1,0 +1,159 @@
+#include "api_dashboard.h"
+#include "json_object.h"
+#include "app/statistics.h"
+#include "aprs/history.h"
+#include "board/battery_state.h"
+#include "board/tsens.h"
+#include "config.h"
+#include "config_persistence.h"
+#include "network/wifi.h"
+#include "sensors/fan.h"
+#include <Arduino.h>
+#include <LITTLEFS.h>
+#include <WiFi.h>
+#include <algorithm>
+#include <cstring>
+#ifdef SDCARD
+#include "storage/sd.h"
+#include <SD.h>
+#endif
+
+namespace fw::web {
+namespace {
+
+#ifdef RF2
+constexpr unsigned radios = 2;
+#else
+constexpr unsigned radios = 1;
+#endif
+
+// The settings of this answer, copied so that no lock is held afterwards. It is
+// public: no name of a WiFi network, no user and no password belongs here.
+struct Setup
+{
+    RadioConfig radio[radios];
+    float timeZone;
+    bool igate;
+    char server[sizeof(config.igate_host) + 1];
+    uint16_t port;
+#ifdef BLUETOOTH
+    bool bluetooth;
+    uint8_t bluetoothMode;
+    char bluetoothName[sizeof(config.bt_name) + 1];
+#endif
+};
+
+template <size_t N, size_t M> void copyText(char (&to)[N], const char (&from)[M])
+{
+    static_assert(N == M + 1);
+    std::memcpy(to, from, M);
+    to[M] = '\0';
+}
+
+bool copySetup(Setup &out)
+{
+    const settings::Read read;
+    if (!read)
+        return false;
+    out.radio[0] = config.rf;
+#ifdef RF2
+    out.radio[1] = config.rf1;
+#endif
+    out.timeZone = config.timeZone;
+    out.igate = config.igate_en;
+    copyText(out.server, config.igate_host);
+    out.port = config.aprs_port;
+#ifdef BLUETOOTH
+    out.bluetooth = config.bt_master;
+    out.bluetoothMode = config.bt_mode;
+    copyText(out.bluetoothName, config.bt_name);
+#endif
+    return true;
+}
+
+void describeRadio(JsonObject &json, const RadioConfig &radio)
+{
+    json.flag("on", radio.en);
+    json.number("mode", radio.mode);
+    json.real("frequency", radio.freq);
+    json.real("bandwidth", radio.bw);
+    json.number("sf", radio.sf);
+    json.number("cr", radio.cr);
+    json.real("bitrate", radio.br);
+    json.number("power", std::min(radio.power + radio.pa, int(radio.max_power)));
+    const bool boosted = radio.rx_boost && (radio.type == RF_SX1261 || radio.type == RF_SX1262 || radio.type == RF_SX1268 || radio.type == RF_SX126x);
+    json.real("gain", radio.lna_ext + (boosted ? RF_RX_BOOST_GAIN_DB : 0));
+}
+
+} // namespace
+
+bool describeDevice(JsonObject &json)
+{
+    Setup setup;
+    if (!copySetup(setup))
+        return false;
+    json.number("uptime", millis() / 1000 - upTimeStamp);
+    json.number("ram", ESP.getFreeHeap());
+    json.number("ram_size", ESP.getHeapSize());
+#ifdef BOARD_HAS_PSRAM
+    json.number("psram", ESP.getFreePsram());
+    json.number("psram_size", ESP.getPsramSize());
+#endif
+    json.number("files", LITTLEFS.usedBytes());
+    json.number("files_size", LITTLEFS.totalBytes());
+#ifdef SDCARD
+    if (sdCardMounted && SD.cardType() != CARD_NONE)
+        json.number("sd_size", SD.cardSize());
+#endif
+    const auto battery = board::batterySnapshot();
+    if (battery.maintenanceValid)
+        json.real("battery", true, battery.voltage, 2);
+    json.number("cpu", ESP.getCpuFreqMHz());
+    float celsius = 0;
+    const bool measured = board::readChipTemperature(celsius);
+    json.real("cpu_temperature", measured, celsius, 1);
+#ifdef T_BEAM_S3_1W
+    const auto fan = sensor::fanSnapshot();
+    json.real("fan_temperature", fan.ready, fan.temperature, 1);
+    json.number("fan", fan.duty);
+#endif
+    json.real("time_zone", setup.timeZone);
+    if (setup.igate)
+    {
+        json.text("server", setup.server);
+        json.number("port", setup.port);
+    }
+    json.number("wifi", wifiModeEffective());
+#ifdef BLUETOOTH
+    json.flag("bluetooth", setup.bluetooth);
+    json.text("bluetooth_name", setup.bluetoothName);
+    json.number("bluetooth_mode", setup.bluetoothMode);
+#endif
+    json.beginList("radios");
+    for (const RadioConfig &radio : setup.radio)
+    {
+        json.beginItem();
+        describeRadio(json, radio);
+        json.endItem();
+    }
+    json.endList();
+    return true;
+}
+
+bool describeStatistics(JsonObject &json)
+{
+    json.number("radio_rx", status.rxCount);
+    json.number("packet_rx", status.allCount);
+    json.number("packet_tx", status.txCount);
+    json.number("rf2inet", status.rf2inet);
+    json.number("inet2rf", status.inet2rf);
+    json.number("digi", status.digiCount);
+    json.number("drop", status.dropCount);
+    json.number("error", status.errorCount);
+    json.real("wifi_rssi", WiFi.isConnected(), WiFi.RSSI(), 0);
+    // It changes with the list of the heard stations.
+    json.number("heard", packetHistoryVersion());
+    return true;
+}
+
+} // namespace fw::web

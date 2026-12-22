@@ -4,7 +4,6 @@
 #include "app/restart.h"
 #include "bus/uart.h"
 #include "aprs/beacon.h"
-#include "aprs/history.h"
 #include "aprs/packet_type.h"
 #include "commands/bt.h"
 #include "display/queue.h"
@@ -390,15 +389,7 @@ void taskNetwork(void *pvParameters)
 
 #ifdef PPPOS
         pppRestart.service();
-
-        if (WiFi.isConnected() == true || WiFi.softAPgetStationNum() > 0 || PPP.connected())
-#else
-        if (WiFi.isConnected() == true || WiFi.softAPgetStationNum())
 #endif
-        {
-            if (takeLastHeard(millis()))
-                event_lastHeard(false);
-        }
 
         // Forced AP after a hardware reset: if no client joins within one
         // minute, fall back to the WiFi mode saved in the configuration.

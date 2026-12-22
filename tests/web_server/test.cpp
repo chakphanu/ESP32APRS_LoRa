@@ -227,7 +227,7 @@ static void testEventStreams()
     {
         assert(talk(request("GET /eventMsg", headers)).status == 401);
         assert(talk(request("GET /eventMsg", headers + "Accept: text/event-stream\r\nLast-Event-ID: 1\r\n")).status == 401);
-        assert(talk(request("GET /eventHeard", headers + "Accept: text/event-stream\r\n")).status == 200);
+        assert(talk(request("GET /open", headers + "Accept: text/event-stream\r\n")).status == 200);
     }
     const Answer answer = talk(request("GET /eventMsg", login + "Accept: text/event-stream\r\n"));
     assert(answer.status == 200 && answer.has("text/event-stream"));
@@ -318,7 +318,7 @@ int main()
     // As beginResponse() answers for a file that does not exist.
     server.on("/missing", HTTP_GET, [](AsyncWebServerRequest *request) { request->send(static_cast<AsyncWebServerResponse *>(nullptr)); });
     server.addHandler(&socket);
-    server.addHandler(new AsyncEventSource("/eventHeard"));
+    server.addHandler(new AsyncEventSource("/open"));
     server.addHandler(new AsyncEventSource("/eventMsg"));
     server.onNotFound([](AsyncWebServerRequest *request) { request->send(404); });
     server.begin();

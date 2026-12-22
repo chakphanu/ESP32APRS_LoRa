@@ -305,7 +305,9 @@ loop ต่อ byte หลังตรวจ assembly แล้ว รักษ�
   การเปลี่ยนค่าด้วย GET (405) และการเปลี่ยนค่าที่ยังไม่ login (401) ก่อนที่ library จะเก็บ body ลง heap
   ถ้าเพิ่ม GET ที่อ่าน argument นอก `/api/` ให้เพิ่ม path ใน `readsQuery()`
 - `/eventMsg` ส่งข้อความในหน้าแชตรวมข้อความที่เครื่องถอดรหัสแล้ว จึงต้อง login ตรวจใน `request_guard.cpp`
-  เพราะ library เป็นผู้ตอบ event stream เอง `/eventHeard` ยังเป็นสาธารณะ
+  เพราะ library เป็นผู้ตอบ event stream เอง
+- หน้า DashBoard ถาม `/api/v1/statistics` ทุก 3 วินาที และอ่าน `/api/v1/stations` ใหม่เมื่อเลข `heard` เปลี่ยน
+  เครื่องสร้างรายชื่อทีละแถวใน `web/stations.cpp` จึงไม่ต้องจอง buffer เท่ารายชื่อทั้งหมด
 - ตรวจ login ผ่าน `fw::web::loggedIn()` ใน `web/login.h` เท่านั้น ชื่อหรือรหัสผ่านที่ว่างไม่ได้เปิดให้เข้าโดยไม่ login
 - หัวคำขอมาถึงก่อนการตรวจ login library ในโครงการจึงจำกัดที่ 4096 ไบต์ 64 บรรทัด และ 32 argument (431)
   ทดสอบคำขอทั้งก้อนผ่าน library จริงใน `tests/web_server`

@@ -87,7 +87,7 @@ static void testGet()
         assert(get(path, 0, {}, 1) == 405);
     for (const char *path : {"/", "/system", "/format", "/unknown"})
         assert(get(path, 0, {{"Origin", {"http://evil.example"}}}) == 0);
-    for (const char *path : {"/", "/app", "/aprsinfo", "/download", "/logram", "/api/v1/status"})
+    for (const char *path : {"/", "/app", "/download", "/logram", "/api/v1/status"})
         assert(get(path, 1) == 0);
     for (const char *path : {"/system", "/format", "/delete", "/storage", "/radio", "/download/", "/apis", "/unknown"})
         assert(get(path, 1) == 405);

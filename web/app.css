@@ -1,5 +1,5 @@
 /* The hues of the old pages, less bright. Every color is here: first the light
-   theme, then the dark one for the same names. White is written on the first six. */
+   theme, then the dark one for the same names. White is written on the first seven. */
 :root {
   color-scheme: light dark;
   --bar: #1f78b8;
@@ -7,6 +7,7 @@
   --good: #2a8038;
   --off: #606060;
   --alarm: #b3261e;
+  --part: #8a6100;
   --button: #0a7aa8;
   --bg: #edf0f5;
   --card: #ffffff;
@@ -76,6 +77,7 @@ h2, .page > details.card > summary { margin: calc(-1 * var(--pad)) calc(-1 * var
 .state { display: flex; flex-wrap: wrap; gap: .3rem .6rem; align-items: center; margin: 0 0 .75rem; }
 .pill { display: inline-block; padding: 0 .7rem; border-radius: 1rem; background: var(--off); color: #fff; font-size: .85rem; }
 .pill.on { background: var(--good); }
+.pill.part { background: var(--part); }
 .pill.bad { background: var(--alarm); }
 dl { display: grid; grid-template-columns: auto 1fr; gap: .2rem 1rem; margin: 0; }
 dt { color: var(--dim); }
@@ -160,6 +162,34 @@ a { color: var(--link); }
 dl + .state { margin-top: .75rem; }
 .meter { height: .6rem; margin-top: .75rem; border-radius: .3rem; background: var(--tint); overflow: hidden; }
 .meter i { display: block; width: 0; height: 100%; background: var(--strip); }
+h2 a { color: #ffe27a; font-size: .8rem; }
+/* The dashboard: a row of numbers, then the state beside the heard stations. */
+.tiles { display: flex; flex-wrap: wrap; gap: 0; border: 2px solid var(--frame); border-radius: .5rem; text-align: center; overflow: hidden; }
+.tiles div { flex: 1 1 7rem; }
+.tiles dt { padding: .1rem .4rem; background: var(--strip); color: #fff; font-size: .8rem; }
+.tiles dd { padding: .2rem .4rem; text-align: center; font-weight: 600; }
+.board { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 1rem; align-items: start; }
+.side { display: grid; gap: 1rem; }
+.side .card { --pad: .6rem; font-size: .85rem; }
+.side .card[hidden] { display: none; }
+.side button { min-height: 1.5rem; padding: 0 .5rem; }
+.lamps { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; text-align: center; }
+.lamps .pill { padding: 0 .3rem; }
+.lamps .part { grid-column: 1 / -1; }
+.heard { --pad: .5rem; }
+.heard table { font-size: .85rem; }
+.heard th, .heard td { padding: .2rem .3rem; text-align: center; white-space: normal; overflow-wrap: normal; word-break: normal; }
+.heard th button { min-height: 0; padding: 0; border: 0; background: none; font-weight: 600; }
+.heard th[aria-sort]::after { content: "\25bc"; font-size: .6rem; }
+.heard th[aria-sort=ascending]::after { content: "\25b2"; }
+.heard .path { text-align: left; overflow-wrap: anywhere; }
+.heard img { vertical-align: middle; }
+.link { min-height: 0; padding: 0; border: 0; background: none; color: var(--link); text-decoration: underline dotted; }
+.killed { text-decoration: line-through; }
+dialog { width: min(34rem, calc(100vw - 1rem)); color: var(--text); }
+dialog::backdrop { background: rgb(0 0 0 / .5); }
+.details dd { text-align: left; }
+dialog pre { margin: .75rem 0 0; padding: .5rem; background: var(--zebra); }
 .log article { padding: .4rem 0; border-top: 1px solid var(--line); }
 .log small { display: block; color: var(--dim); white-space: pre-wrap; }
 .bars { display: flex; gap: .4rem; overflow-x: auto; text-align: center; }
@@ -195,4 +225,14 @@ code, pre { font: .85rem/1.5 ui-monospace, Consolas, monospace; word-break: brea
   table { font-size: .9rem; }
   th, td { padding: .3rem .25rem; }
   footer { border-radius: 0; }
+  /* The modes and the network come first, then the stations, then the rest. */
+  .board { grid-template-columns: minmax(0, 1fr); }
+  .side { display: contents; }
+  .side .card { order: 2; }
+  .board > .side > :nth-child(-n+2) { order: 0; }
+  .heard { order: 1; }
+  /* What is hidden here is in the details of the station. */
+  .heard .path, .heard .packet, .heard .freqErr { display: none; }
+  .heard th, .heard td { padding: .3rem .1rem; }
+  .heard .station { overflow-wrap: anywhere; }
 }

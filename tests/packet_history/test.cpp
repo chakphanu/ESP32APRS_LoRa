@@ -471,28 +471,9 @@ static void testBase91Owners()
 
 static void checkDigitalRender(const TelemetryType &sample, const char *digits)
 {
-    std::string expected;
-    if (digits)
-    {
-        for (int i = 0; i < 8; ++i)
-        {
-            char field[8];
-            snprintf(field, sizeof(field), "B%d=%c ", i + 1, digits[i]);
-            expected += field;
-        }
-    }
-    std::string web;
-    bool webRow = false;
-    {
-        const auto *tlm = &sample;
-        auto row = [&](const char *key, const char *value) {
-            assert(!webRow && !strcmp(key, "Bits"));
-            webRow = true;
-            web = value;
-        };
-#include "web_bits_0.inc"
-    }
-    assert(webRow == (digits != nullptr) && web == expected);
+    assert(sample.bits_valid == (digits != nullptr));
+    for (int i = 0; digits && i < 8; ++i)
+        assert(fw::aprs::telemetryBit(sample.BITS, i) == (digits[i] == '1'));
 }
 
 static void testDigitalTelemetry()
@@ -841,17 +822,11 @@ int main()
     auto &record = records[0];
     StationRow top[6];
     assert(!snapshotStations(top, true));
-    assert(!takeLastHeard(42));
-    tick = UINT32_MAX - 500;
-    requestLastHeard(1000);
-    assert(!takeLastHeard(20));
-    assert(takeLastHeard(499) && !takeLastHeard(500));
-    tick = 42;
 #if PKGLISTSIZE == 1
     char line[] = "W1AW>APRS:>First";
     failResize = true;
     assert(pkgListUpdate(workspace, "W1AW", line, FILTER_STATUS, false, &info) == -1);
-    assert(!record.raw && !record.pkg && !takeLastHeard(1042));
+    assert(!record.raw && !record.pkg && !packetHistoryVersion());
     failResize = false;
     assert(pkgListUpdate(workspace, "W1AW", line, FILTER_STATUS, false, &info) == 0);
     char *owned = record.raw;
@@ -874,7 +849,7 @@ int main()
     assert(pkgListUpdate(workspace, "N0CALL", "N0CALL>APRS:>New source of a longer line", FILTER_STATUS, true) == 0);
     assert(!strcmp(record.calsign, "N0CALL") && record.pkg == 1 && record.channel);
     assert(!strcmp(record.raw, "N0CALL>APRS:>New source of a longer line"));
-    assert(takeLastHeard(1042));
+    assert(packetHistoryVersion() == 3);
     // Shorter and longer texts use the storage again, also for another station.
     owned = record.raw;
     resizeCalls = 0;

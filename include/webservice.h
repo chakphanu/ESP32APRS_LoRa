@@ -59,7 +59,7 @@ void serviceHandle();
 void webService();
 // void handle_radio();
 // extern void RF_MODULE(bool boot);
-void event_lastHeard(bool gethtml=false);
+
 String event_chatMessage(bool gethtml=false);
 
 #endif

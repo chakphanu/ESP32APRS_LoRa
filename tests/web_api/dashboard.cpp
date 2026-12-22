@@ -1,0 +1,99 @@
+// What the dashboard shows of the device, from small stand-ins of its parts.
+#include "api_dashboard.h"
+#include "app/statistics.h"
+#include "aprs/history.h"
+#include "board/battery_state.h"
+#include "board/tsens.h"
+#include "config.h"
+#include "network/wifi.h"
+#include "sensors/fan.h"
+#include <WiFi.h>
+#include <cassert>
+#include <string>
+
+statusType status{};
+unsigned long upTimeStamp = 2;
+static fw::board::BatterySnapshot battery{};
+fw::board::BatterySnapshot fw::board::batterySnapshot() { return battery; }
+static bool warm = false;
+bool fw::board::readChipTemperature(float &celsius, TemperatureUse)
+{
+    if (warm)
+        celsius = 41.26F;
+    return warm;
+}
+#ifdef T_BEAM_S3_1W
+fw::sensor::FanSnapshot fw::sensor::fanSnapshot() { return {38.5F, 40, true}; }
+#endif
+uint8_t wifiModeEffective() { return 3; }
+uint32_t packetHistoryVersion() { return 77; }
+void fw::web::registerStationApi(AsyncWebServer &) {} // tests/web_stations has it
+
+static bool has(const std::string &text, const char *part) { return text.find(part) != std::string::npos; }
+
+void testDashboard(std::string (*get)(const std::string &path))
+{
+    const RadioConfig before = config.rf;
+    config.rf = {};
+    config.rf.en = true;
+    config.rf.type = RF_SX1262;
+    config.rf.mode = 1;
+    config.rf.freq = 433.775F;
+    config.rf.bw = 125;
+    config.rf.br = 9.6F;
+    config.rf.sf = 12;
+    config.rf.cr = 5;
+    config.rf.power = 22;
+    config.rf.pa = 10;
+    config.rf.max_power = 30;
+    config.rf.lna_ext = 16;
+    config.rf.rx_boost = true;
+    config.timeZone = 5.5F;
+    config.aprs_port = 14580;
+    std::memset(config.igate_host, 'h', sizeof(config.igate_host)); // without an end
+    std::string text = get("/api/v1/dashboard");
+    assert(has(text, "{\"uptime\":3,\"ram\":100500,\"ram_size\":300000,\"psram\":7000000,\"psram_size\":8000000,\"files\":65536,\"files_size\":131072,"
+                     "\"cpu\":240,\"cpu_temperature\":null,\"fan_temperature\":38.5,\"fan\":40,\"time_zone\":5.5,\"wifi\":3,\"bluetooth\":false,"));
+    assert(has(text, "\"radios\":[{\"on\":true,\"mode\":1,\"frequency\":433.775,\"bandwidth\":125,\"sf\":12,\"cr\":5,\"bitrate\":9.6,\"power\":30,\"gain\":18}"));
+#ifdef RF2
+    assert(has(text, "\"gain\":18},{\"on\":false,"));
+#else
+    assert(has(text, "\"gain\":18}]}"));
+#endif
+    battery = {3.987F, true};
+    warm = config.igate_en = true;
+    config.rf.max_power = 40;
+    config.rf.type = RF_SX1276; // without a boosted receiver
+    text = get("/api/v1/dashboard");
+    assert(has(text, "\"battery\":3.99,\"cpu\":240,\"cpu_temperature\":41.3,") && has(text, "\"server\":\"hhhhhhhhhhhhhhhhhhhh\",\"port\":14580,"));
+    assert(has(text, "\"power\":32,\"gain\":16}"));
+    config.igate_en = false;
+
+    status.rxCount = 1;
+    status.allCount = 2;
+    status.txCount = 3;
+    status.rf2inet = 4;
+    status.inet2rf = 5;
+    status.digiCount = 6;
+    status.dropCount = 7;
+    status.errorCount = 4294967295;
+    assert(get("/api/v1/statistics") == "{\"radio_rx\":1,\"packet_rx\":2,\"packet_tx\":3,\"rf2inet\":4,\"inet2rf\":5,\"digi\":6,\"drop\":7,\"error\":4294967295,"
+                                        "\"wifi_rssi\":null,\"heard\":77}");
+    WiFi.up = true;
+    assert(has(get("/api/v1/statistics"), "\"wifi_rssi\":-61,"));
+
+    // The longest answers.
+    std::memset(config.igate_host, 1, sizeof(config.igate_host));
+    std::memset(config.bt_name, 1, sizeof(config.bt_name));
+    config.igate_en = true;
+    config.rf.freq = config.rf.bw = config.rf.br = config.timeZone = -1.17549435e-38F;
+    config.rf.power = config.rf.pa = config.rf.lna_ext = -128;
+#ifdef RF2
+    config.rf1 = config.rf;
+#endif
+    get("/api/v1/dashboard");
+    config.igate_en = false;
+    std::memset(config.igate_host, 0, sizeof(config.igate_host));
+    std::memset(config.bt_name, 0, sizeof(config.bt_name));
+    config.rf = before;
+}

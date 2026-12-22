@@ -270,23 +270,11 @@ static int stationSlotLocked(const char *call, const char *object, uint16_t type
     return oldest;
 }
 
-// Zero means idle. A later request must survive a concurrent consumer.
-static std::atomic<uint32_t> lastHeardDue{0};
+static std::atomic<uint32_t> historyVersion{0};
 
-void requestLastHeard(uint32_t delayMs)
-{
-    const uint32_t due = millis() + delayMs;
-    lastHeardDue.store(due ? due : 1);
-}
+uint32_t packetHistoryVersion() { return historyVersion.load(); }
 
-bool takeLastHeard(uint32_t tick)
-{
-    uint32_t due = lastHeardDue.load();
-    return due && int32_t(tick - due) >= 0 && lastHeardDue.compare_exchange_strong(due, 0);
-}
-
-// Copy into caller storage. The event parser has a smaller buffer than the
-// full packet view and only needs its usual bounded prefix.
+// Copy into caller storage, cut to its size.
 bool snapshotPacket(int idx, pkgListType &out, char *raw, size_t capacity, TelemetryType *tlm)
 {
     if (!pkgList || idx < 0 || idx >= PKGLISTSIZE || !raw || !capacity)
@@ -420,7 +408,7 @@ int pkgListUpdate(fw::aprs::HistoryWorkspace &workspace, const char *call, const
             {
                 if (parsed)
                     updateTelemetryLocked(*parsed, owner, tlmStamp, entry.tlm);
-                requestLastHeard(1000);
+                ++historyVersion;
                 return i;
             }
             const bool fits = entry.raw && entry.capacity >= bytes;
@@ -451,7 +439,7 @@ int pkgListUpdate(fw::aprs::HistoryWorkspace &workspace, const char *call, const
                 entry.rfch = !channel && rf ? rf->rfch : 0;
                 entry.tlm = parsed ? updateTelemetryLocked(*parsed, owner, tlmStamp,
                                                            found ? entry.tlm : -1) : -1;
-                requestLastHeard(1000);
+                ++historyVersion;
                 return i;
             }
         }

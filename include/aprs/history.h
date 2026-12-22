@@ -117,10 +117,8 @@ struct HistoryWorkspace
 int pkgListUpdate(fw::aprs::HistoryWorkspace &workspace, const char *call, const char *raw,
                   uint16_t type, bool channel, const rfRxInfoStruct *rf = nullptr);
 
-// Consume a pending history notification when its deadline is reached.
-bool takeLastHeard(uint32_t tick);
-
-void requestLastHeard(uint32_t delayMs);
+// Changes with every packet that the history has taken.
+uint32_t packetHistoryVersion();
 
 bool snapshotPacket(int idx, pkgListType &out, char *raw, size_t capacity, TelemetryType *tlm = nullptr);
 int snapshotStations(StationRow (&rows)[6], bool byCount);

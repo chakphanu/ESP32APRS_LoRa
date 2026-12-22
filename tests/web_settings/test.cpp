@@ -797,6 +797,11 @@ static void testVpn()
     const std::string path = "/api/v1/device/id";
     assert(talk(request("GET " + path, "")).status == 401);
     assert(talk(request("GET " + path, login)).body == "{\"id\":\"0ABC0001FE7F\"}");
+    const std::string network = "/api/v1/device/network";
+    WiFi.ssid = std::string(31, '\1') + "\"";
+    assert(talk(request("GET " + network, "")).status == 401 && talk(request("GET " + network, login)).body.size() == 13 + 31 * 6);
+    WiFi.ssid.clear();
+    assert(talk(request("GET " + network, login)).body == "{\"ssid\":\"\"}");
     reset();
 }
 

@@ -6,6 +6,7 @@
 #include "aprs/history.h"
 #include "aprs/packet_type.h"
 #include "parse_aprs.h"
+#include "stations.h"
 
 // Each test thread is one producer.
 static thread_local fw::aprs::HistoryWorkspace workspace;
@@ -42,17 +43,6 @@ struct Message
     unsigned flags = 0;
 };
 
-#include "web_decode.inc"
-
-bool decodeList(pbuf_t &aprs, const pkgListType &pkg, ParseAPRS &aprsParse)
-{
-    do
-    {
-#include "web_list_decode.inc"
-    } while (false);
-    return false;
-}
-
 void checkMessage(const Message &c, const pbuf_t &aprs, const std::string &label)
 {
     check((aprs.packettype & messageTypes) == c.type &&
@@ -65,17 +55,13 @@ void checkMessage(const Message &c, const pbuf_t &aprs, const std::string &label
         (aprs.msg.body != nullptr) == (c.type == T_MESSAGE), label);
 }
 
-void checkWebRow(const Message &c, const pbuf_t &aprs, const std::string &label)
+void checkWebRow(const Message &c, fw::web::StationWork &work, int idx, const std::string &label)
 {
-    char buf[220];
-    unsigned rows = 0;
-    auto row = [&](const char *key, const char *value) {
-        ++rows;
-        check(key == std::string("to ") + c.to && !strcmp(value, c.body),
-            label + " detail row");
-    };
-#include "web_message.inc"
-    check(rows == (c.type == T_MESSAGE ? 1u : 0u), label + " detail row count");
+    static char text[fw::web::stationDetailCapacity];
+    assert(fw::web::writeStationDetail(work, idx, {}, text, sizeof(text)));
+    const std::string json = text, expected = std::string("\"to\":\"") + c.to + "\",\"message\":\"" + c.body + "\"";
+    check((json.find("\"message\":\"") != std::string::npos) == (c.type == T_MESSAGE) &&
+        (c.type != T_MESSAGE || json.find(expected) != std::string::npos), label + " detail row");
 }
 
 void checkCase(pbuf_t &aprs, const Message &c, bool wrapped, const char *terminator)
@@ -108,16 +94,13 @@ void checkCase(pbuf_t &aprs, const Message &c, bool wrapped, const char *termina
     const int idx = pkgListUpdate(workspace, wrapped ? "N0GW" : "W1AW", raw.c_str(),
         pkgType(strchr(raw.c_str(), ':') + 1), true, nullptr);
     assert(idx >= 0);
+    static fw::web::StationWork work;
+    checkWebRow(c, work, idx, raw);
+    // Again over the frame of the last call.
+    assert(work.load(idx) && work.parsed);
+    checkMessage(c, work.frame, raw + " web");
     pkgListType pkg{};
-    char saved[400], src[12], dst[12], path[160];
-    assert(snapshotPacket(idx, pkg, saved, sizeof(saved)));
-    assert(aprsDecodePkg(pkg, aprs, aprsParse, src, sizeof(src), dst, sizeof(dst), path, sizeof(path)));
-    checkMessage(c, aprs, raw + " detail");
-    checkWebRow(c, aprs, raw);
-    aprs = {};
-    assert(snapshotPacket(idx, pkg, aprs.data, sizeof(aprs.data)));
-    assert(decodeList(aprs, pkg, aprsParse));
-    checkMessage(c, aprs, raw + " list");
+    char saved[400];
     assert(snapshotPacket(idx, pkg, saved, sizeof(saved)));
     check(pkg.length == raw.size() + 1 && !memcmp(saved, raw.c_str(), pkg.length), raw + " history");
 }

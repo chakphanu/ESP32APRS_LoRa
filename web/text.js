@@ -69,7 +69,7 @@ export const text = {
   noKey: "None yet", keyFailed: "The memory cannot be read. Do not store a key now.",
   factoryPassword: "Set a web password of your own first, on the page System. With the factory password anybody in the network could store a key.",
   commandsHelp: "This device can run AT commands from APRS messages. Everybody can read a command that is signed with your key, but nobody can change it. This page takes the place of the old MESSAGE switch under AT-COMMAND CHANNEL. Make the key and sign with tools/signed_at.py. The private key never belongs on a web page.",
-  runCommands: "Commands by APRS message", modes: { off: "Off", signed: "Require signed", insecure: "Insecure (no identity check)" },
+  runCommands: "Commands by APRS message",
   runCommandsHelp: "Off: every message is only text. Require signed: only commands with your signature run. Insecure: commands of every station run.",
   insecureQuestion: "Let every station command this device?\n\nAny station, by RF or through APRS-IS, can then change and restart this device. Nobody checks who sends a command, and call signs can be faked.",
   newKey: "New public key", newKeyHelp: "The line that signed_at.py export prints. It replaces the present key.", storeKey: "Store the key", keyStored: "The key is stored.",
@@ -107,7 +107,13 @@ export const text = {
   timeUpdate: "Time Update", control: "SYSTEM CONTROL", controlHelp: "Load Default reads the settings file again, as at a start.",
   events: "Event Activate (For Mode C)",
   eventsHelp: "Mode C sleeps when all of these are done and the StandBy Delay is over. Used after the next start.", activate: "Activate",
-  rxChannel: "RX Channel",
+  rxChannel: "RX Channel", modesEnabled: "Modes Enabled", networkStatus: "Network Status", statistics: "STATISTICS", gpsInfo: "GPS Info",
+  radioInfo: "Radio Info", radio2Info: "Radio#2 Info", bluetoothInfo: "Bluetooth", lastHeard: "LAST HEARD", frequency: "Frequency",
+  modem: "Modem", modemMode: "Modem Mode", bandWidth: "Band Width", rxGain: "RX Gain", fan: "Fan", enabled: "Enabled", disabled: "Disabled",
+  show: "Show", details: "Show the last packet", killed: "no longer in use", packetType: "Type", packetSource: "Source",
+  destination: "Destination", packetPath: "Path", symbol: "Symbol", distance: "Distance", comment: "Comment", messageTo: "To",
+  telemetry: "Telemetry", sentAs: "sent as", packetLength: "Length", bytes: "bytes", unparsed: "Not readable", approximate: "(approximate)",
+  close: "Close",
 };
 
 // Why the IGate has no connection, or only half of one.
@@ -117,6 +123,15 @@ export const linkStates = {
   no_answer: "The server does not answer the login. Check the port.", lost: "The connection was lost. The next try follows by itself.",
   read_only: "The server does not take packets from this call sign.",
 };
+
+// The columns of the heard stations. The first one gets the time zone.
+export const heardColumns = ["Time", "ICON", "Callsign", "VIA LAST PATH", "DX", "PACKET", "RSSI", "FreqErr"];
+// By the number of the setting.
+export const radioModes = ["NONE", "LoRa", "GFSK_G3RUH", "AIS", "(G)FSK"];
+export const wifiModes = ["OFF", "AP", "STA", "AP+STA"];
+export const packetTypes = { position: "Position", object: "Object", item: "Item", message: "Message", status: "Status", weather: "Weather", telemetry: "Telemetry", query: "Query", thirdparty: "Third party" };
+
+export const commandModes = { off: "Off", signed: "Require signed", insecure: "Insecure (no identity check)" };
 
 export const radioStates = {
   off: "Off", listening: "Receiving", paused: "Changing over", transmitting: "Transmitting", failed: "Failed",

@@ -1,6 +1,6 @@
 // Signed AT commands: the key of this device, and a sender for signed batches.
 import { h, api, card, facts, poll, pill } from "./core.js";
-import { text, commandProblems, sendStates, trialStates } from "./text.js";
+import { text, commandModes, commandProblems, sendStates, trialStates } from "./text.js";
 
 const button = (words, onclick, props) => h("button", { type: "button", onclick, ...props }, words);
 const field = (label, control, help) => h("div", { className: "field" }, h("label", { htmlFor: control.id }, label), h("div", null, control, help && h("small", null, help)));
@@ -52,7 +52,7 @@ function deviceCard() {
     const wanted = mode.value, insecure = wanted === "insecure";
     if ((insecure && !confirm(text.insecureQuestion)) || !await change("mode", insecure ? { mode: wanted, agreed: true } : { mode: wanted }, text.saved)) mode.value = used;
     else used = wanted;
-  } }, ...Object.entries(text.modes).map(([value, words]) => h("option", { value }, words)));
+  } }, ...Object.entries(commandModes).map(([value, words]) => h("option", { value }, words)));
   const key = h("input", { id: "commands-key", autocomplete: "off", spellcheck: false, placeholder: "SAT1:..." });
   const store = button(text.storeKey, async () => {
     if (await change("key", { key: key.value.trim() }, text.keyStored, key)) key.value = "";
@@ -70,7 +70,7 @@ function deviceCard() {
     used = now.mode;
     if (document.activeElement !== mode) mode.value = used;
     trial.hidden = now.trial === "idle";
-    trial.textContent = trial.hidden ? "" : `${text.batch} ${now.trial_batch}: ${trialStates[now.trial]}` +
+    trial.textContent = trial.hidden ? "" : `${now.trial_batch.startsWith("AT!") ? "" : text.batch + " "}${now.trial_batch}: ${trialStates[now.trial]}` +
       (now.seconds_left ? ` ${text.oldReturn} ${Math.ceil(now.seconds_left / 60)} min.` : "");
   };
   return values;
