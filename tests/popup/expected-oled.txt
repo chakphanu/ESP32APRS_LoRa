@@ -383,99 +383,99 @@ rendered 74cae3f7
   2,46 small 1 "CH5:123"
   4,55 small 1 "BIT"
 N0CALL-7>APRS:T#001,001,002,003,004,005,10000000
-rendered e949c640
+rendered 705a4cdc
   20,13 bold 1 "N0CALL-7"
   40,18 small 0 "TELEMETRY"
-  2,28 small 1 "Battery:1"
+  2,28 small 1 "Batt:1Volt"
   65,28 small 1 "CH2:2"
   2,37 small 1 "CH3:3"
   65,37 small 1 "CH4:4"
   2,46 small 1 "CH5:5"
   4,55 small 1 "BIT"
 N0CALL-7>APRS:T#001,001,002,003,004,005,01000000
-rendered 2a616000
+rendered b171e69c
   20,13 bold 1 "N0CALL-7"
   40,18 small 0 "TELEMETRY"
-  2,28 small 1 "Battery:1"
+  2,28 small 1 "Batt:1Volt"
   65,28 small 1 "CH2:2"
   2,37 small 1 "CH3:3"
   65,37 small 1 "CH4:4"
   2,46 small 1 "CH5:5"
   4,55 small 1 "BIT"
 N0CALL-7>APRS:T#001,001,002,003,004,005,00100000
-rendered 8efbe5c0
+rendered 160c6c5c
   20,13 bold 1 "N0CALL-7"
   40,18 small 0 "TELEMETRY"
-  2,28 small 1 "Battery:1"
+  2,28 small 1 "Batt:1Volt"
   65,28 small 1 "CH2:2"
   2,37 small 1 "CH3:3"
   65,37 small 1 "CH4:4"
   2,46 small 1 "CH5:5"
   4,55 small 1 "BIT"
 N0CALL-7>APRS:T#001,001,002,003,004,005,00010000
-rendered 27591780
+rendered ae699e1c
   20,13 bold 1 "N0CALL-7"
   40,18 small 0 "TELEMETRY"
-  2,28 small 1 "Battery:1"
+  2,28 small 1 "Batt:1Volt"
   65,28 small 1 "CH2:2"
   2,37 small 1 "CH3:3"
   65,37 small 1 "CH4:4"
   2,46 small 1 "CH5:5"
   4,55 small 1 "BIT"
 N0CALL-7>APRS:T#001,001,002,003,004,005,00001000
-rendered fd84b540
+rendered 84953bdc
   20,13 bold 1 "N0CALL-7"
   40,18 small 0 "TELEMETRY"
-  2,28 small 1 "Battery:1"
+  2,28 small 1 "Batt:1Volt"
   65,28 small 1 "CH2:2"
   2,37 small 1 "CH3:3"
   65,37 small 1 "CH4:4"
   2,46 small 1 "CH5:5"
   4,55 small 1 "BIT"
 N0CALL-7>APRS:T#001,001,002,003,004,005,00000100
-rendered eb167f00
+rendered 7227059c
   20,13 bold 1 "N0CALL-7"
   40,18 small 0 "TELEMETRY"
-  2,28 small 1 "Battery:1"
+  2,28 small 1 "Batt:1Volt"
   65,28 small 1 "CH2:2"
   2,37 small 1 "CH3:3"
   65,37 small 1 "CH4:4"
   2,46 small 1 "CH5:5"
   4,55 small 1 "BIT"
 N0CALL-7>APRS:T#001,001,002,003,004,005,00000010
-rendered 1af234c0
+rendered a202bb5c
   20,13 bold 1 "N0CALL-7"
   40,18 small 0 "TELEMETRY"
-  2,28 small 1 "Battery:1"
+  2,28 small 1 "Batt:1Volt"
   65,28 small 1 "CH2:2"
   2,37 small 1 "CH3:3"
   65,37 small 1 "CH4:4"
   2,46 small 1 "CH5:5"
   4,55 small 1 "BIT"
 N0CALL-7>APRS:T#001,001,002,003,004,005,00000001
-rendered f7079680
+rendered 7e181d1c
   20,13 bold 1 "N0CALL-7"
   40,18 small 0 "TELEMETRY"
-  2,28 small 1 "Battery:1"
+  2,28 small 1 "Batt:1Volt"
   65,28 small 1 "CH2:2"
   2,37 small 1 "CH3:3"
   65,37 small 1 "CH4:4"
   2,46 small 1 "CH5:5"
   4,55 small 1 "BIT"
 N0CALL-7>APRS:T#005,12.25,-0.04,1000.5,99999,7
-rendered 92996dd6
+rendered a36c14e9
   20,13 bold 1 "N0CALL-7"
   40,18 small 0 "TELEMETRY"
-  2,28 small 1 "Batte:12.2"
-  65,28 small 1 "CH2:-0.0"
+  2,28 small 1 "Batt:12.25"
+  65,28 small 1 "CH2:-0.04"
   2,37 small 1 "CH3:1000.5"
   65,37 small 1 "CH4:99999"
   2,46 small 1 "CH5:7"
 N0CALL-7>APRS:T#005,1,nan,2.5,0x10,5
-rendered 4b565f37
+rendered aab00a6f
   20,13 bold 1 "N0CALL-7"
   40,18 small 0 "TELEMETRY"
-  2,28 small 1 "Battery:1"
+  2,28 small 1 "Batt:1Volt"
   65,28 small 1 "CH2:--"
   2,37 small 1 "CH3:2.5"
   65,37 small 1 "CH4:--"
@@ -509,6 +509,60 @@ rendered 93d8067c
   2,37 small 1 "CH3:1e+14"
   65,37 small 1 "CH4:-1e+11"
   2,46 small 1 "CH5:1e+20"
+@eqns 0 0.1 0
+N0CALL-7>APRS:T#005,199,000,255,073,123,01101001
+rendered c9462d26
+  20,13 bold 1 "N0CALL-7"
+  40,18 small 0 "TELEMETRY"
+  2,28 small 1 "Batte:19.9"
+  65,28 small 1 "CH2:0"
+  2,37 small 1 "CH3:25.5"
+  65,37 small 1 "CH4:7.3"
+  2,46 small 1 "CH5:12.3"
+  4,55 small 1 "BIT"
+@eqns 0 5.2 0
+N0CALL-7>APRS:T#005,199,000,255,073,123,01101001
+rendered fbbb9126
+  20,13 bold 1 "N0CALL-7"
+  40,18 small 0 "TELEMETRY"
+  2,28 small 1 "Bat:1034.8"
+  65,28 small 1 "CH2:0"
+  2,37 small 1 "CH3:1326"
+  65,37 small 1 "CH4:379.6"
+  2,46 small 1 "CH5:639.6"
+  4,55 small 1 "BIT"
+@eqns 0 0.01 0
+N0CALL-7>APRS:T#005,412,400,-1,99999,123456
+rendered 4dc368c1
+  20,13 bold 1 "N0CALL-7"
+  40,18 small 0 "TELEMETRY"
+  2,28 small 1 "Batte:4.12"
+  65,28 small 1 "CH2:4"
+  2,37 small 1 "CH3:-0.01"
+  65,37 small 1 "CH4:999.99"
+  2,46 small 1 "CH5:1234.56"
+@eqns 0.001 -0.5 32
+N0CALL-7>APRS:T#005,199,000,255,073,-1234567
+rendered f2fe0c72
+  20,13 bold 1 "N0CALL-7"
+  40,18 small 0 "TELEMETRY"
+  2,28 small 1 "Batt:-27.9"
+  65,28 small 1 "CH2:32"
+  2,37 small 1 "CH3:-30.47"
+  65,37 small 1 "CH4:0.83"
+  2,46 small 1 "CH5:1524773065.38"
+@eqns 0 0 0
+N0CALL-7>APRS:T#005,199,000,255,073,123,01101001
+rendered 74cae3f7
+  20,13 bold 1 "N0CALL-7"
+  40,18 small 0 "TELEMETRY"
+  2,28 small 1 "Batter:199"
+  65,28 small 1 "CH2:0"
+  2,37 small 1 "CH3:255"
+  65,37 small 1 "CH4:73"
+  2,46 small 1 "CH5:123"
+  4,55 small 1 "BIT"
+@eqns none
 N0CALL-7>APRS:;WXSTN    *092345z4903.50N/07201.75W-|ss11223344|
 rendered f47c794b
   20,13 bold 1 "WXSTN"

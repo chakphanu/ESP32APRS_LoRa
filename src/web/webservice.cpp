@@ -3529,21 +3529,9 @@ void handle_aprsinfo(AsyncWebServerRequest *request)
 		{
 			if ((tlm->ch_mask & (1u << ch)) == 0)
 				continue;
-			/* APRS telemetry equation: value = a * raw^2 + b * raw + c */
 			const double rawVal = (double)tlm->VAL[ch];
-			double value = rawVal;
-			bool scaled = false;
-			if (tlm->EQNS_FLAG)
-			{
-				const double a = (double)tlm->EQNS[ch * 3];
-				const double b = (double)tlm->EQNS[ch * 3 + 1];
-				const double c = (double)tlm->EQNS[ch * 3 + 2];
-				if (a != 0.0 || b != 0.0 || c != 0.0)
-				{
-					value = (a * rawVal * rawVal) + (b * rawVal) + c;
-					scaled = true;
-				}
-			}
+			double value;
+			const bool scaled = fw::aprs::telemetryValue(*tlm, ch, value);
 			char key[24];
 			if (tlm->PARM[ch][0] != '\0')
 				snprintf(key, sizeof(key), "CH%d %s", ch + 1, tlm->PARM[ch]);

@@ -88,11 +88,11 @@ void equations(pbuf_t &frame, bool wrapped, const char *body, const float (&expe
         assert(overlay.EQNS[i] == row.EQNS[i]);
 }
 
-float evaluate(const TelemetryType &row, int channel)
+double evaluate(const TelemetryType &row, int channel)
 {
-    const float *eqns = row.EQNS + 3 * channel;
-    const float x = row.RAW[channel];
-    return eqns[0] * x * x + eqns[1] * x + eqns[2];
+    double value;
+    fw::aprs::telemetryValue(row, channel, value);
+    return value;
 }
 
 void checkLabels(pbuf_t &frame, bool wrapped)

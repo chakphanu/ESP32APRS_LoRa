@@ -60,7 +60,7 @@ struct PopupView
     {
         char name[10];
         bool known;
-        float value;
+        double value; // After the equation of the station.
         char unit[10];
     } cells[5];
     char owner[10]; // Only if it is not the sender.
@@ -98,9 +98,10 @@ bool popupNeedsTelemetry(const pbuf_t &packet);
 // The view borrows text from the packet.
 void formatPopup(const PopupInput &input, PopupView &view);
 
-// One channel in at most width characters. The unit goes first, then the end of
-// the name, then the decimal place. A number that is still too long is rounded to
-// one digit, like 1e+06. Shorter than -1e+06 it cannot be.
+// One channel in at most width characters, with up to two decimals. If they do not
+// fit, the name is cut to three characters, then the unit goes, then the rest of the
+// name, then the decimals. A number that is still too long is rounded to one digit,
+// like 1e+06. Shorter than -1e+06 it cannot be.
 struct PopupCellText
 {
     char text[48];

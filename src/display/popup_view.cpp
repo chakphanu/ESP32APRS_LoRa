@@ -149,12 +149,32 @@ void setTelemetry(const TelemetryType &row, const char *call, PopupView &view)
     {
         PopupView::Cell &cell = view.cells[i];
         cell.known = row.ch_mask >> i & 1;
-        cell.value = row.VAL[i];
+        fw::aprs::telemetryValue(row, i, cell.value);
         copy(cell.name, row.PARM[i]);
         copy(cell.unit, row.UNIT[i]);
     }
     view.hasBits = row.bits_valid;
     view.bits = row.BITS;
+}
+
+// With two decimals at most, less if they are zero or the space is short.
+template <size_t N> void writeNumber(char (&out)[N], double value, size_t width)
+{
+    for (int decimals = 2; decimals >= 0; --decimals)
+    {
+        size_t length = snprintf(out, N, "%.*f", decimals, value);
+        while (decimals && length < N && out[length - 1] == '0')
+            out[--length] = '\0';
+        if (length < N && out[length - 1] == '.')
+            out[--length] = '\0';
+        if (length <= width)
+        {
+            if (!strcmp(out, "-0"))
+                copy(out, "0");
+            return;
+        }
+    }
+    snprintf(out, N, "%.0e", value);
 }
 
 PopupView::Body bodyOf(const pbuf_t &packet)
@@ -226,18 +246,19 @@ void formatPopup(const PopupInput &input, PopupView &view)
 PopupCellText popupCellText(const PopupView::Cell &cell, bool named, size_t width)
 {
     char number[28];
-    if (!cell.known)
+    if (cell.known)
+        writeNumber(number, cell.value, width);
+    else
         copy(number, fw::position::kUiUnavailable);
-    else if (size_t(snprintf(number, sizeof(number), "%.*f", fmodf(cell.value, 1) != 0, cell.value)) > width &&
-             size_t(snprintf(number, sizeof(number), "%.0f", cell.value)) > width)
-        snprintf(number, sizeof(number), "%.0e", cell.value);
     size_t room = width - std::min(width, strlen(number));
-    const size_t name = named ? std::min(strlen(cell.name), room ? room - 1 : 0) : 0;
-    if (name)
-        room -= name + 1;
+    const size_t full = named ? strlen(cell.name) : 0;
+    const size_t shortest = full ? std::min<size_t>(full, 3) + 1 : 0;
+    const bool unit = cell.known && shortest + strlen(cell.unit) <= room;
+    if (unit)
+        room -= strlen(cell.unit);
+    const size_t name = std::min(full, room ? room - 1 : 0);
     PopupCellText out;
-    snprintf(out.text, sizeof(out.text), "%.*s%s%s%s", int(name), cell.name, name ? ":" : "", number,
-             cell.known && strlen(cell.unit) <= room ? cell.unit : "");
+    snprintf(out.text, sizeof(out.text), "%.*s%s%s%s", int(name), cell.name, name ? ":" : "", number, unit ? cell.unit : "");
     return out;
 }
 

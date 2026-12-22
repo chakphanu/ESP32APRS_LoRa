@@ -70,6 +70,20 @@ constexpr bool telemetryBit(uint8_t bits, unsigned channel)
 {
     return channel < 8 && (bits & (0x80u >> channel)) != 0;
 }
+
+// The value of a channel after the equation of the station, a*v*v + b*v + c
+// (APRS101 page 70). False if there is no equation: the value is then the
+// received one. Three zeros are no equation, or every value would be zero.
+inline bool telemetryValue(const TelemetryType &row, unsigned channel, double &value)
+{
+    const double raw = row.VAL[channel];
+    const float *const factor = &row.EQNS[channel * 3];
+    value = raw;
+    if (!row.EQNS_FLAG || (factor[0] == 0 && factor[1] == 0 && factor[2] == 0))
+        return false;
+    value = factor[0] * raw * raw + factor[1] * raw + factor[2];
+    return true;
+}
 }
 
 struct StationRow

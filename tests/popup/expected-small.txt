@@ -408,10 +408,10 @@ rendered e6ceaa92
   36,22 small 1 "4"
   0,32 small 1 "5"
 N0CALL-7>APRS:T#005,12.25,-0.04,1000.5,99999,7
-rendered 5fc9f276
+rendered 8b09a371
   10,1 small 0 "TELEMETRY"
-  0,12 small 1 "12.2"
-  36,12 small 1 "-0.0"
+  0,12 small 1 "12.25"
+  36,12 small 1 "-0.04"
   0,22 small 1 "1000"
   36,22 small 1 "99999"
   0,32 small 1 "7"
@@ -448,6 +448,52 @@ rendered 32ebb542
   0,22 small 1 "1e+14"
   36,22 small 1 "-1e+11"
   0,32 small 1 "1e+20"
+@eqns 0 0.1 0
+N0CALL-7>APRS:T#005,199,000,255,073,123,01101001
+rendered e5919753
+  10,1 small 0 "TELEMETRY"
+  0,12 small 1 "19.9"
+  36,12 small 1 "0"
+  0,22 small 1 "25.5"
+  36,22 small 1 "7.3"
+  0,32 small 1 "12.3"
+@eqns 0 5.2 0
+N0CALL-7>APRS:T#005,199,000,255,073,123,01101001
+rendered 7ce92e8f
+  10,1 small 0 "TELEMETRY"
+  0,12 small 1 "1035"
+  36,12 small 1 "0"
+  0,22 small 1 "1326"
+  36,22 small 1 "379.6"
+  0,32 small 1 "639.6"
+@eqns 0 0.01 0
+N0CALL-7>APRS:T#005,412,400,-1,99999,123456
+rendered 34a0d551
+  10,1 small 0 "TELEMETRY"
+  0,12 small 1 "4.12"
+  36,12 small 1 "4"
+  0,22 small 1 "-0.01"
+  36,22 small 1 "1000"
+  0,32 small 1 "1234.56"
+@eqns 0.001 -0.5 32
+N0CALL-7>APRS:T#005,199,000,255,073,-1234567
+rendered d2a9161d
+  10,1 small 0 "TELEMETRY"
+  0,12 small 1 "-27.9"
+  36,12 small 1 "32"
+  0,22 small 1 "-30.5"
+  36,22 small 1 "0.83"
+  0,32 small 1 "1524773065.4"
+@eqns 0 0 0
+N0CALL-7>APRS:T#005,199,000,255,073,123,01101001
+rendered 729cc85b
+  10,1 small 0 "TELEMETRY"
+  0,12 small 1 "199"
+  36,12 small 1 "0"
+  0,22 small 1 "255"
+  36,22 small 1 "73"
+  0,32 small 1 "123"
+@eqns none
 N0CALL-7>APRS:;WXSTN    *092345z4903.50N/07201.75W-|ss11223344|
 rendered cce610c4
   16,4 small 1 "WXSTN"

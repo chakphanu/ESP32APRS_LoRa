@@ -1,5 +1,6 @@
 # TNC2 packets with \xNN and \\ escapes, "@tx channel name info", and the
-# settings "@base" (reference position) and "@heading" (heading up).
+# settings "@base" (reference position), "@heading" (heading up) and "@eqns"
+# (telemetry equation).
 # "@symbols" draws every symbol.
 @base 49.0 -72.0
 # Positions
@@ -76,6 +77,17 @@ N0CALL-7>APRS:T#005,-1234.5,999999.5,1,2,123456
 N0CALL-7>APRS:T#005,,nan,3,,,
 N0CALL-7>APRS:T#005,1000.5,99999,-99999.5,-123456,-1234567.5
 N0CALL-7>APRS:T#005,3e10,1,123456789012345,-123456789012,99999999999999999999
+@eqns 0 0.1 0
+N0CALL-7>APRS:T#005,199,000,255,073,123,01101001
+@eqns 0 5.2 0
+N0CALL-7>APRS:T#005,199,000,255,073,123,01101001
+@eqns 0 0.01 0
+N0CALL-7>APRS:T#005,412,400,-1,99999,123456
+@eqns 0.001 -0.5 32
+N0CALL-7>APRS:T#005,199,000,255,073,-1234567
+@eqns 0 0 0
+N0CALL-7>APRS:T#005,199,000,255,073,123,01101001
+@eqns none
 N0CALL-7>APRS:;WXSTN    *092345z4903.50N/07201.75W-|ss11223344|
 N0CALL-7>APRS:!4903.50N/07201.75W-|ss11223344!"|
 N0CALL-7>APRS::N0CALL-7 :PARM.Battery,Btemp,AirTemp

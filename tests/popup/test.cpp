@@ -43,8 +43,11 @@ bool fw::position::captureUiBasePosition(double &latitude, double &longitude)
     return haveBase;
 }
 
-// Telemetry of the packet with names for some channels. tests/packet_history
-// checks the real one.
+static bool haveEquation;
+static float equation[3];
+
+// Telemetry of the packet with names for some channels, and one equation for all.
+// tests/packet_history checks the real one.
 bool displayTelemetry(TelemetryType &row, const char *raw, size_t length, const pbuf_t &frame)
 {
     row = {};
@@ -53,11 +56,13 @@ bool displayTelemetry(TelemetryType &row, const char *raw, size_t length, const 
     row.ch_mask = frame.telemetry.valid;
     row.bits_valid = frame.telemetry.bits_set;
     row.BITS = frame.telemetry.bits;
+    row.EQNS_FLAG = haveEquation;
     for (int i = 0; i < 5; ++i)
     {
         row.VAL[i] = frame.telemetry.val[i];
         snprintf(row.PARM[i], sizeof(row.PARM[i]), i ? "CH%d" : "Battery", i + 1);
         strcpy(row.UNIT[i], i ? "" : "Volt");
+        std::copy(equation, equation + 3, row.EQNS + 3 * i);
     }
     return frame.flags & F_TLM;
 }
@@ -206,6 +211,10 @@ int main(int, char **argv)
             haveBase = true;
         else if (line == "@base none")
             haveBase = false;
+        else if (sscanf(line.c_str(), "@eqns %f %f %f", equation, equation + 1, equation + 2) == 3)
+            haveEquation = true;
+        else if (line == "@eqns none")
+            haveEquation = false;
         else if (sscanf(line.c_str(), "@heading %lf", &heading) == 1)
             config.h_up = true, SB_HEADING = heading;
         else if (line == "@heading none")
