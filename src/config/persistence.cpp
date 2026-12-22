@@ -28,7 +28,7 @@ SemaphoreHandle_t dataMutex = nullptr;
 SemaphoreHandle_t completion = nullptr;
 TaskHandle_t receiver{};
 Slot *slot = nullptr;
-// Written only under dataMutex. 32 bits stay lock-free on every target.
+// Written only under dataMutex. Every target loads 32 bits without a lock.
 std::atomic<uint32_t> editGeneration{0};
 
 constexpr unsigned queueTimeoutMs = 1500;
