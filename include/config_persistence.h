@@ -50,6 +50,7 @@ private:
     friend void service();
     friend bool save();
     friend bool pauseIfIdle();
+    friend bool lockIfSaved();
     friend bool resume();
     friend ReloadResult reload();
     friend class Read;
@@ -80,6 +81,16 @@ void service();
 // Both operations succeed when persistence is unavailable.
 bool pauseIfIdle();
 bool resume();
+
+// Refuse saves from now on, so that a restart brings back the settings that are
+// in use now. False, and nothing changes, if the saved file is not the same as
+// the live settings: somebody has edited them without a save, the last save
+// failed, or one is on its way. Edits of the live settings still work, and so
+// does a pause for a restart or for sleep.
+bool lockIfSaved();
+void unlockSaves();
+// Save the live settings and unlock. They stay locked if that fails.
+bool saveAndUnlock();
 
 // Pause for a reversible transition and resume on every exit from its scope.
 class Pause

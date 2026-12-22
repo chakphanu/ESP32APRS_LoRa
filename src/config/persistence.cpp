@@ -31,6 +31,21 @@ Slot *slot = nullptr;
 // Written only under dataMutex. Every target loads 32 bits without a lock.
 std::atomic<uint32_t> editGeneration{0};
 
+std::atomic<bool> savesLocked{false};
+// Tells whether the live settings are the ones that a restart loads. Bytes that
+// no field uses count too, so it can only err to the safe side. Used under
+// dataMutex.
+uint64_t savedMark = 0;
+
+uint64_t markOf(const Configuration &settings)
+{
+    const auto *const bytes = reinterpret_cast<const uint8_t *>(&settings);
+    uint64_t mark = 0xcbf29ce484222325; // FNV-1a
+    for (size_t i = 0; i < sizeof(settings); ++i)
+        mark = (mark ^ bytes[i]) * 0x100000001b3;
+    return mark;
+}
+
 constexpr unsigned queueTimeoutMs = 1500;
 
 void *allocateStorage(size_t alignment, size_t size)
@@ -47,9 +62,12 @@ void *allocateStorage(size_t alignment, size_t size)
 void writeClaimed(Slot::Ticket ticket, const Configuration &snapshot, bool notifyRequester)
 {
     const bool saved = saveConfiguration(config_paths::primaryFile, snapshot);
+    const uint64_t mark = markOf(snapshot);
     Edit lock;
     if (!lock || !slot->complete(ticket, saved))
         std::abort();
+    // Nobody knows what a failed save has left behind.
+    savedMark = saved ? mark : ~mark;
     if (notifyRequester && xSemaphoreGive(completion) != pdTRUE)
         std::abort();
 }
@@ -75,6 +93,7 @@ bool initialize()
         return false;
 
     slot = new (storage) Slot;
+    savedMark = markOf(config); // Just loaded, before any other task runs.
     return true;
 }
 
@@ -129,7 +148,7 @@ bool Edit::save()
     if (!locked_)
         return false;
 
-    const Slot::Ticket ticket = slot ? slot->submit(config) : 0;
+    const Slot::Ticket ticket = slot && !savesLocked ? slot->submit(config) : 0;
     if (!ticket)
     {
         unlock();
@@ -221,6 +240,7 @@ ReloadResult reload()
         if (standbyChanged)
             publishStandbyDelay(config.pwr_stanby_delay);
         publishSerialSettings();
+        savedMark = markOf(config);
         ++editGeneration;
     }
     return ReloadResult::Loaded;
@@ -259,6 +279,33 @@ bool resume()
         return true;
     Edit lock(true);
     return lock && slot->resume();
+}
+
+bool lockIfSaved()
+{
+    Edit lock(true);
+    // A pause is possible only when no save is on its way.
+    if (!lock || !slot || !slot->pauseIfIdle())
+        return false;
+    slot->resume();
+    if (markOf(config) != savedMark)
+        return false;
+    savesLocked = true;
+    return true;
+}
+
+void unlockSaves()
+{
+    savesLocked = false;
+}
+
+bool saveAndUnlock()
+{
+    savesLocked = false;
+    if (save())
+        return true;
+    savesLocked = true;
+    return false;
 }
 
 void pauseForShutdown()

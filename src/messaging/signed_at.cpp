@@ -1,0 +1,276 @@
+#include "signed_at.h"
+
+#include "app/restart.h"
+#include "app/task_mutex.h"
+#include "aprs/tx.h"
+#include "config_persistence.h"
+#include "handleATCommand.h"
+#include "message.h"
+#include "network/wifi.h"
+#include <LibAPRSesp.h>
+#include <WiFi.h>
+#include <esp_mac.h>
+#include <memory>
+#include <mutex>
+#include <new>
+#include <nvs.h>
+
+namespace fw::signed_at {
+namespace {
+constexpr char space[] = "signed-at", entry[] = "book";
+// Guards everything below except the session, which only taskAPRS uses. RF
+// and APRS-IS messages and web requests arrive in other tasks.
+fw::TaskMutex guard;
+
+// An empty store is not an error. Everything else must not look empty.
+Info::Store readBook(KeyBook &out)
+{
+    nvs_handle_t flash;
+    esp_err_t result = nvs_open(space, NVS_READONLY, &flash);
+    if (result == ESP_ERR_NVS_NOT_FOUND)
+        return Info::Store::Empty;
+    if (result != ESP_OK)
+        return Info::Store::Failed;
+    size_t size = sizeof(out);
+    result = nvs_get_blob(flash, entry, &out, &size);
+    nvs_close(flash);
+    if (result == ESP_ERR_NVS_NOT_FOUND)
+        return Info::Store::Empty;
+    return result == ESP_OK && size == sizeof(out) && out.valid() ? Info::Store::Ready : Info::Store::Failed;
+}
+
+bool writeBook(const KeyBook &book)
+{
+    nvs_handle_t flash;
+    if (nvs_open(space, NVS_READWRITE, &flash) != ESP_OK)
+        return false;
+    const bool written = nvs_set_blob(flash, entry, &book, sizeof(book)) == ESP_OK && nvs_commit(flash) == ESP_OK;
+    nvs_close(flash);
+    KeyBook check;
+    return written && readBook(check) == Info::Store::Ready && !memcmp(&check, &book, sizeof(book));
+}
+
+struct Flash final : IndexStore
+{
+    KeyBook book;
+    bool save(uint32_t next) override
+    {
+        KeyBook later = book;
+        later.advance(next);
+        if (!writeBook(later))
+            return false;
+        book = later;
+        return true;
+    }
+} flash;
+
+struct Device final : Board
+{
+    std::unique_ptr<RadioLock> radio;
+
+    void run(const char *command, char *reply, size_t size) override
+    {
+        strlcpy(reply, handleATCommand(command, AtSource::Message, 0).c_str(), size);
+    }
+    void reply(const char *to, const char *text, bool repeat) override
+    {
+        if (repeat)
+            sendAPRSMessage(to, text, false);
+        else
+            sendAPRSMessageOnce(to, text);
+    }
+    bool txIdle() override { return ::txIdle(); }
+    bool lockSettings() override { return fw::settings::lockIfSaved(); }
+    void unlockSettings() override { fw::settings::unlockSaves(); }
+    bool keepSettings() override { return fw::settings::saveAndUnlock(); }
+    bool beginChange() override
+    {
+        radio.reset(new (std::nothrow) RadioLock(APRS_tryRadioConfig()));
+        bool busy = !radio || !*radio || ax25_stateTx;
+#ifdef RF2
+        busy = busy || APRS_rf2TxBusy();
+#endif
+        if (busy)
+            radio.reset();
+        return !busy;
+    }
+    bool endChange(bool apply) override
+    {
+        bool works = true;
+        if (apply)
+        {
+            works = APRS_init(&config) || !config.rf.en;
+#ifdef RF2
+            works = (APRS_init2(&config) || !config.rf1.en) && works;
+#endif
+            WiFi.setTxPower(static_cast<wifi_power_t>(config.wifi_power));
+            wifiConfigApplyRequest();
+        }
+        radio.reset();
+        return works;
+    }
+    void restart() override { systemRestart("signed AT command"); }
+} device;
+
+std::unique_ptr<Receiver> receiver; // Exists while the feature is on and has a key.
+std::unique_ptr<BatchSender> sender; // Exists from the first pasted batch on.
+Session session(device);
+Confirmation confirmation;
+Session::Status shown{};
+bool unusable = false; // No key or a failed store. Until the next upload or start.
+
+const char *deviceId()
+{
+    static char id[deviceIdSize];
+    if (!id[0])
+    {
+        uint8_t mac[6];
+        uint64_t value = 0;
+        if (esp_efuse_mac_get_default(mac) != ESP_OK)
+            return ""; // The receiver accepts nothing then.
+        for (const uint8_t byte : mac)
+            value = value << 8 | byte;
+        writeDeviceId(value, id);
+    }
+    return id;
+}
+} // namespace
+
+Upload uploadKey(const char *line)
+{
+    Key key;
+    if (!readKey(line, key))
+        return Upload::BadLine;
+    std::lock_guard<fw::TaskMutex> lock(guard);
+    KeyBook book;
+    const Info::Store store = readBook(book);
+    if (store == Info::Store::Failed)
+        return Upload::FlashFailed;
+    if (store == Info::Store::Empty)
+        book = {};
+    if (!book.install(key))
+        return Upload::Full;
+    if (!writeBook(book))
+        return Upload::FlashFailed;
+    receiver.reset();
+    unusable = false;
+    return Upload::Ok;
+}
+
+Info info()
+{
+    std::lock_guard<fw::TaskMutex> lock(guard);
+    Info out{};
+    KeyBook book;
+    Key key;
+    strlcpy(out.device, deviceId(), sizeof(out.device));
+    out.store = readBook(book);
+    if (out.store == Info::Store::Ready && book.current(key))
+    {
+        for (int i = 0; i < 4; ++i)
+            snprintf(out.keyId + 2 * i, 3, "%02x", key.lms[lms::keyIdAt + i]);
+        out.next = key.next;
+        out.total = 1u << lms::height(key.lms);
+    }
+    out.trial = shown;
+    return out;
+}
+
+Receiver::Taken offer(std::string_view sentBy, std::string_view content)
+{
+    char from[callSize + 1], text[replyChars + 1];
+    if (content.empty() || content[0] != '#' || content.size() >= sizeof(text) || sentBy.size() >= sizeof(from))
+        return Receiver::Taken::Chat;
+    snprintf(from, sizeof(from), "%.*s", static_cast<int>(sentBy.size()), sentBy.data());
+    snprintf(text, sizeof(text), "%.*s", static_cast<int>(content.size()), content.data());
+    std::lock_guard<fw::TaskMutex> lock(guard);
+    if (sender)
+        sender->receive(from, text, millis()); // An answer is shown as chat too.
+    if (!config.at_cmd_msg)
+        return Receiver::Taken::Chat;
+    const Receiver::Taken confirmed = confirmation.receive(from, text, millis());
+    if (confirmed != Receiver::Taken::Chat || unusable)
+        return confirmed;
+    if (!receiver)
+    {
+        Key key;
+        unusable = readBook(flash.book) != Info::Store::Ready || !flash.book.current(key);
+        if (!unusable)
+            receiver.reset(new (std::nothrow) Receiver(key, deviceId(), flash));
+        if (!receiver)
+            return Receiver::Taken::Chat;
+    }
+    return receiver->receive(config.msg_mycall, from, text, millis());
+}
+
+void service()
+{
+    static uint32_t last = 0;
+    const uint32_t now = millis();
+    if (now - last < 250)
+        return;
+    last = now;
+    Event event;
+    char text[replyChars + 1], to[callSize] = "";
+    const bool idle = ::txIdle();
+    {
+        std::lock_guard<fw::TaskMutex> lock(guard);
+        if (!config.at_cmd_msg)
+            receiver.reset();
+        event = confirmation.poll();
+        if (event.kind == Event::Kind::None && receiver && session.ready())
+        {
+            const time_t clock = time(nullptr);
+            event = receiver->poll(now, clock > 1700000000 ? clock : 0);
+        }
+        if (sender && sender->poll(now, idle, text))
+            strcpy(to, sender->target());
+    }
+    if (to[0])
+        sendAPRSMessageOnce(to, text);
+    session.handle(event, now);
+    session.poll(now);
+    std::lock_guard<fw::TaskMutex> lock(guard);
+    confirmation.follow(session.confirmable());
+    shown = session.status(now);
+}
+
+PasteError sendPasted(const char *text, size_t size, const char *target, uint32_t pace, unsigned &line)
+{
+    std::lock_guard<fw::TaskMutex> lock(guard);
+    line = 0;
+    if (!sender)
+        sender.reset(new (std::nothrow) BatchSender);
+    if (!sender)
+        return PasteError::NoMemory;
+    const PasteError error = sender->load(text, size, target, config.msg_mycall, line);
+    if (error == PasteError::None)
+        sender->start(pace, millis());
+    return error;
+}
+
+PasteError sendConfirmation(const char *text, size_t size)
+{
+    std::lock_guard<fw::TaskMutex> lock(guard);
+    return sender ? sender->confirm(text, size, millis()) : PasteError::NoParts;
+}
+
+void cancelSending()
+{
+    std::lock_guard<fw::TaskMutex> lock(guard);
+    if (sender)
+        sender->cancel(millis());
+}
+
+void sending(Sending &out)
+{
+    out = {};
+    std::lock_guard<fw::TaskMutex> lock(guard);
+    if (!sender)
+        return;
+    out.progress = sender->progress(millis());
+    strlcpy(out.answer, out.progress.answer, sizeof(out.answer));
+    strlcpy(out.target, sender->target(), sizeof(out.target));
+    out.progress.answer = out.answer;
+}
+} // namespace fw::signed_at

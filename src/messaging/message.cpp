@@ -3,6 +3,7 @@
 #include "message_cipher.h"
 #include "message_text.h"
 #include "history.h"
+#include "signed_at.h"
 #include "app/statistics.h"
 #include "aprs/station.h"
 #include "aprs/tx.h"
@@ -93,6 +94,15 @@ bool sendAPRSMessage(const char *toCall, const char *message, bool encrypt)
     return true;
 }
 
+void sendAPRSMessageOnce(const char *toCall, const char *message)
+{
+    char line[sizeof(txQueueType::Info)];
+    LineWriter once(line, sizeof(line));
+    fw::messages::appendAddressee(once, fw::aprs::messageRoute(), toCall);
+    once.append(message);
+    queueLine(line, once.length());
+}
+
 void sendAPRSMessageRetry()
 {
     const time_t timeStamp = time(NULL);
@@ -123,6 +133,11 @@ void handleIncomingAPRS(const char *line)
 
     if (message.to.size() != strlen(config.msg_mycall) ||
         strncasecmp(message.to.data(), config.msg_mycall, message.to.size()))
+        return;
+    const auto taken = fw::signed_at::offer(message.from, message.text);
+    if (taken == fw::signed_at::Receiver::Taken::Yes && !message.number.empty())
+        sendAck(message.from, message.number);
+    if (taken != fw::signed_at::Receiver::Taken::Chat)
         return;
 
     char from[sizeof(msgType::callsign)];

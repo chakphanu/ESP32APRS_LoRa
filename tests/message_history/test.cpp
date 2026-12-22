@@ -129,6 +129,17 @@ size_t fw::messages::decryptText(std::string_view text, const MessageKey &, std:
     out[0] = 0;
     return text[0] == '<' ? snprintf(out, capacity, "%.*s", int(text.size() - 1), text.data() + 1) : 0;
 }
+// Stands for the signed command core.
+namespace fw::signed_at {
+struct Receiver { enum class Taken { Chat, Yes, Dropped }; };
+static Receiver::Taken nextTaken = Receiver::Taken::Chat;
+static std::string offered;
+static Receiver::Taken offer(std::string_view sender, std::string_view text)
+{
+    offered = std::string(sender) + " " + std::string(text);
+    return nextTaken;
+}
+} // namespace fw::signed_at
 #include "event.inc"
 #include "messages.inc"
 
@@ -496,8 +507,40 @@ static void checkTooLong()
     clearHistory();
 }
 
+static void checkSignedParts()
+{
+    using fw::signed_at::Receiver;
+    msgQueue = slots;
+    clearHistory();
+    const auto rows = [] { return std::count_if(slots, slots + PKGLISTSIZE, [](const msgType &row) { return row.text; }); };
+    for (const auto taken : {Receiver::Taken::Yes, Receiver::Taken::Dropped})
+    {
+        // A part is no chat, and only a part that was kept gets an ACK.
+        fw::signed_at::nextTaken = taken;
+        const unsigned before = sends;
+        handleIncomingAPRS("HS5TQA-1>APRS::W1AW     :#001Bxyz{77");
+        assert(fw::signed_at::offered == "HS5TQA-1 #001Bxyz" && !rows());
+        assert(sends == before + (taken == Receiver::Taken::Yes));
+        assert(taken != Receiver::Taken::Yes || sent == "W1AW>APE32L,WIDE1-1::HS5TQA-1 :ack77");
+        handleIncomingAPRS("HS5TQA-1>APRS::W1AW     :#001Bxyz");
+        handleIncomingAPRS("HS5TQA-1>APRS::W2AW     :#001Bother");
+        assert(sends == before + (taken == Receiver::Taken::Yes) && fw::signed_at::offered == "HS5TQA-1 #001Bxyz");
+    }
+    fw::signed_at::nextTaken = Receiver::Taken::Chat;
+    // Through an IGate: the signature is for the station that wrote it.
+    fw::signed_at::nextTaken = Receiver::Taken::Yes;
+    handleIncomingAPRS("HS0GAT-10>APRS,WIDE1-1:}HS5TQA-1>APRS,TCPIP,HS0GAT-10*::W1AW     :#001Cxyz{80");
+    assert(fw::signed_at::offered == "HS5TQA-1 #001Cxyz" && sent == "W1AW>APE32L,WIDE1-1::HS5TQA-1 :ack80" && !rows());
+    fw::signed_at::nextTaken = Receiver::Taken::Chat;
+    sendAPRSMessageOnce("HS5TQA-1", "#001?AB");
+    assert(sent == "W1AW>APE32L,WIDE1-1::HS5TQA-1 :#001?AB" && !rows());
+    clearHistory();
+    msgQueue = nullptr;
+}
+
 int main()
 {
+    checkSignedParts();
     checkSnapshots();
     checkRetries();
     checkAckSender();

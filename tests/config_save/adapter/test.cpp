@@ -554,6 +554,63 @@ static void testRestartWhilePaused()
     assert(resume());
 }
 
+// Settings that a restart would change must not be locked in, and nothing may
+// be written while they are locked.
+static void testLockedSaves()
+{
+    setWrite(200, true);
+    {
+        Edit edit;
+        setRevision(200);
+        assert(edit.save());
+    }
+    unsigned before = writes;
+    assert(lockIfSaved());
+    assert(!save() && writes == before);
+    // An edit works, stays out of flash, and is kept by saveAndUnlock().
+    {
+        Edit edit;
+        setRevision(202);
+        assert(!edit.save());
+    }
+    assert(writes == before);
+    setWrite(202, false);
+    assert(!saveAndUnlock() && writes == before + 1);
+    assert(!save() && writes == before + 1);
+    setWrite(202, true);
+    assert(saveAndUnlock() && writes == before + 2);
+    assert(save() && lockIfSaved());
+    unlockSaves();
+    assert(save());
+
+    // Something is only in RAM, down to the last byte of the settings.
+    for (const size_t at : {size_t{0}, sizeof(config) / 2, sizeof(config) - 1})
+    {
+        uint8_t &byte = reinterpret_cast<uint8_t *>(&config)[at];
+        byte ^= 1;
+        assert(!lockIfSaved());
+        byte ^= 1;
+        assert(lockIfSaved());
+        unlockSaves();
+    }
+    // The last save failed, so flash is not certain.
+    setWrite(202, false);
+    assert(!save() && !lockIfSaved());
+    setWrite(202, true);
+    assert(save() && lockIfSaved());
+    unlockSaves();
+
+    // One is on its way in another task.
+    before = writes;
+    Producer producer(202);
+    mock::waitFor(&StaticSemaphore_t::finiteWaiting);
+    assert(!lockIfSaved() && writes == before);
+    service();
+    producer.join(true);
+    assert(lockIfSaved());
+    unlockSaves();
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 2);
@@ -606,6 +663,7 @@ int main(int argc, char **argv)
             assert(standbyDelayMs() == (mock::failMutex ? 60000UL : 0UL));
         }
         assert(!save());
+        assert(!lockIfSaved());
         service();
         assert(writes == 0);
         assert(pauseIfIdle());
@@ -637,6 +695,7 @@ int main(int argc, char **argv)
         testRestartWhilePending(false);
         testRestartWhilePaused();
         assert(psramAllocations + internalAllocations == allocations);
+        testLockedSaves();
         testPublishedStandby();
         testReadGeneration();
         // Each reload allocates one candidate using the same allocator as

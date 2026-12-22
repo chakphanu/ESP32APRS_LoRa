@@ -10,6 +10,7 @@
 #include "display/queue.h"
 #include "digirepeater.h"
 #include "handleATCommand.h"
+#include "messaging/signed_at.h"
 #include "igate.h"
 #include "message.h"
 #include "network/aprs_is.h"
@@ -250,6 +251,7 @@ void taskAPRS(void *pvParameters)
             msgInterval = millis() + config.msg_interval;
             sendAPRSMessageRetry();
         }
+        fw::signed_at::service();
 
 #ifdef BLUETOOTH
 #if !defined(CONFIG_IDF_TARGET_ESP32) || defined(CONFIG_IDF_TARGET_ESP32C6)

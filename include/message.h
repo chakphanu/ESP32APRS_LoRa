@@ -40,6 +40,8 @@ inline bool sendAPRSMessage(const String &toCall, const String &message, bool en
 {
     return sendAPRSMessage(toCall.c_str(), message.c_str(), encrypt);
 }
+// Without a number: no ACK, no retry and no entry in the history.
+void sendAPRSMessageOnce(const char *toCall, const char *message);
 void handleIncomingAPRS(const char *line);
 void sendAPRSMessageRetry();
 
