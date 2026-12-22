@@ -46,25 +46,6 @@
 
 pppType pppStatus;
 
-void reservePppUart()
-{
-    if (config.ppp_enable)
-    {
-        if (config.ppp_serial == 0)
-        {
-            config.uart0_enable = false;
-        }
-        else if (config.ppp_serial == 1)
-        {
-            config.uart1_enable = false;
-        }
-        else if (config.ppp_serial == 2)
-        {
-            config.uart2_enable = false;
-        }
-    }
-}
-
 namespace {
 
 constexpr uint32_t retryMs = 30000;

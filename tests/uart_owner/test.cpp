@@ -241,6 +241,20 @@ void ppp() {
     assert(Serial1.begins == 0);
 }
 
+// The settings of the modem's UART claim no pins, also if the modem cannot start.
+void pppFailed() {
+#if SOC_UART_HP_NUM > 2
+    auto s = defaults();
+    s.pppUart = 1;
+    s.uart[1] = {9600, 16, 17, true};
+    s.uart[2] = {9600, 16, 17, false};
+    s.gnssChannel = 3;
+    initializeUarts(s, 0, {11, 12, -1, 0});
+    assert(!pppWiringApproved(1, {11, 12, -1, 0}));
+    assert(prepareGnssUart(s) && !Serial1.begins && Serial2.begins == 1);
+#endif
+}
+
 void modbus() {
     static_assert(!std::is_copy_constructible_v<ModbusLease>);
     static_assert(!std::is_move_constructible_v<ModbusLease>);
@@ -1087,6 +1101,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(name, "demand")) onDemand();
     else if (!strcmp(name, "failure")) firstFailure();
     else if (!strcmp(name, "ppp")) ppp();
+    else if (!strcmp(name, "ppp_failed")) pppFailed();
     else if (!strcmp(name, "modbus")) modbus();
     else if (!strcmp(name, "prebound")) prebound();
     else if (!strcmp(name, "implicit")) implicitPin();

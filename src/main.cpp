@@ -451,9 +451,6 @@ void setup()
 
     initBootDisplay(BootReason);
     checkFactoryResetButton(BootReason);
-#ifdef PPPOS
-    reservePppUart();
-#endif
     fw::settings::publishSerialSettings();
     initUarts();
     if (!fw::board::initializeAdc())

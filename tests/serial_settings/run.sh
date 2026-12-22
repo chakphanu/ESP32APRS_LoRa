@@ -41,21 +41,16 @@ import sys
 out = Path(sys.argv[1])
 setup = Path("../../src/main.cpp").read_text().split("void setup()\n{", 1)[1].split("void loop()\n{", 1)[0]
 calls = re.findall(
-    r"(checkFactoryResetButton\(BootReason\)|reservePppUart\(\)|fw::settings::publishSerialSettings\(\)|initUarts\(\));",
+    r"(checkFactoryResetButton\(BootReason\)|fw::settings::publishSerialSettings\(\)|initUarts\(\));",
     setup,
 )
 assert calls == [
     "checkFactoryResetButton(BootReason)",
-    "reservePppUart()",
     "fw::settings::publishSerialSettings()",
     "initUarts()",
 ], calls
 assert setup.index("initUarts();") < setup.index("startBootTasks();")
 (out / "boot.inc").write_text("\n".join(call + ";" for call in calls) + "\n")
-ppp = Path("../../src/network/ppp.cpp").read_text()
-reserve = re.search(r"^void reservePppUart\(\)\n\{.*?^\}", ppp, re.M | re.S)
-assert reserve
-(out / "reserve.inc").write_text(reserve.group() + "\n")
 inputs = Path("../../src/app/input.cpp").read_text()
 reset = re.search(r"^void checkFactoryResetButton\(int BootReason\)\n\{.*?^\}", inputs, re.M | re.S)
 assert reset

@@ -174,10 +174,12 @@ bool fixedOverlap(UartPins p)
     return fixedPins & pinMask(p);
 }
 
-// Disabled UARTs with a terminal or Modbus setting cannot start on demand.
+// Disabled UARTs with a terminal or Modbus setting cannot start on demand. The modem has
+// its own wiring, so the settings of its UART claim nothing.
 bool requestedController(const settings::SerialSettings &s, int controller, UartUse use)
 {
-    return s.uart[controller].enabled || (controller > 0 && use == UartUse::Gnss);
+    return s.pppUart != controller &&
+           (s.uart[controller].enabled || (controller > 0 && use == UartUse::Gnss));
 }
 
 // Called under the metadata lock. Only actual claims are considered here.

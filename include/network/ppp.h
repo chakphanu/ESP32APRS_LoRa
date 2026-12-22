@@ -18,5 +18,4 @@ typedef struct pppStruct
 
 #ifdef PPPOS
 extern pppType pppStatus;
-void reservePppUart();
 #endif
