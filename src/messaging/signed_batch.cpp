@@ -347,7 +347,11 @@ Receiver::Taken Receiver::receive(const char *station, const char *from, const c
     batch->heard = now;
     for (size_t i = 0; (i = batch->find(part.number, part.last, i)) < batch->count; ++i)
         if (batch->parts[i].size == part.size && !memcmp(batch->parts[i].text, part.text, part.size))
+        {
+            // Repeated, so it is the newest version again.
+            std::rotate(batch->parts + i, batch->parts + i + 1, batch->parts + batch->count);
             return Taken::Yes;
+        }
     batch->makeRoom(part.number);
     batch->parts[batch->count++] = part;
     batch->changed = true;

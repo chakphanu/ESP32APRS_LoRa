@@ -150,7 +150,7 @@ private:
         uint32_t index, started, checkAfter;
         uint32_t heard, progress; // The last part or request, and the last part that was missing.
         uint32_t held;            // Mask of part numbers.
-        Part parts[commandParts + signatureParts + spareParts]; // In the order of arrival.
+        Part parts[commandParts + signatureParts + spareParts]; // The one that came last is at the end.
 
         size_t find(unsigned number, bool last, size_t from) const;
         void remove(size_t at);

@@ -20,7 +20,7 @@ def run(*args):
 
 
 def text(value):
-    return '"' + value.replace("\\", "\\\\").replace('"', '\\"').replace("??", "?\\?") + '"'
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"').replace("?", "\\?") + '"'
 
 
 out = ["// Made by cases.py", f"static const uint32_t signedAt = {int(time.time())};"]

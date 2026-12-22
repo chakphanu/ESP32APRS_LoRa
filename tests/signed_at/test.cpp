@@ -381,7 +381,7 @@ static void testOversizeAndChat()
 
 static std::string changed(std::string part, size_t at = 20)
 {
-    part[at] ^= 1;
+    part[at] = part[at] == 'B' ? 'C' : 'B'; // Always a character that a part can have.
     return part;
 }
 
@@ -531,11 +531,12 @@ static void testForgedParts()
         std::vector<std::string> rest = one.parts;
         rest.erase(rest.begin() + bad);
         std::string fake = one.parts[bad];
-        for (int i = 0; i < 12; ++i)
+        device.offer(one.sender, one.parts[bad]);
+        for (int i = 0; i < 11; ++i)
         {
-            fake[fake.size() - 1] = static_cast<char>('a' + i);
-            if (i == 7)
+            if (i == 5) // Repeated, so it is the newest one again.
                 device.offer(one.sender, one.parts[bad]);
+            fake[fake.size() - 1] = static_cast<char>('a' + i);
             device.offer(one.sender, fake);
         }
         assert(device.send(one.sender, rest).kind == Kind::Run);
