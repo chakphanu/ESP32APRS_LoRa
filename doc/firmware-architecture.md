@@ -32,7 +32,7 @@ header ภายในโมดูลอยู่ข้างไฟล์ที�
 | Network | `network/wifi.cpp`, `network/events.cpp`, `network/link.cpp`, `network/mqtt.cpp`, `network/ppp.cpp`, `network/ntp.cpp`, `network/wireguard_vpn.cpp` | `taskNetwork` อยู่ใน wifi.cpp ส่วน events.cpp บันทึกคำขอจาก event task ให้ `taskNetwork` ทำ เจ้าของ APRS-IS session อยู่ใน link.cpp และเจ้าของ MQTT client อยู่ใน mqtt.cpp domain อื่นใช้ `include/network/aprs_is.h` และ `include/network/mqtt.h` ดู[ผลตรวจ](benchmarks/phase5-network-ownership.md) |
 | ขาและบัสร่วม | `board/bus_pins.cpp`, `bus/i2c.cpp`, `bus/i2c_device.cpp`, `bus/uart.cpp`, `board/adc.cpp` | แยกค่าที่ต้องการจากสิทธิ์ที่ได้จริง ผู้ใช้ต้องคืน lease ก่อนส่ง ACK พักงาน ดู[กติกาของบัส](firmware-bus-sensor.md) |
 | Sensor worker | `sensors/worker.cpp`, `sensors/lifecycle.cpp`, `sensors/core.cpp`, `sensors/rows.cpp`, `sensors/row_table.h` | worker ถือ settings snapshot และออก ticket ทีละใบ core รับเวลาและผลเป็นข้อมูล ตรวจ generation ก่อนแก้แถว แถว `sen[]` ประกาศเฉพาะใน `sensors/row_table.h` สำหรับ domain sensor และ host test ของ domain นี้ ดู[ผลทดสอบ](benchmarks/phase4-sensor-core.md) |
-| Sensor snapshot | `include/sensors/snapshot.h`, `sensors/snapshot.cpp`, `sensors/publication.h` | เจ้าของแถวเผยแพร่ `SensorSnapshot` ผ่าน `Latest<T>` ผู้อ่านนอก domain ใช้ `copyCurrent` เมื่อส่งออกหรือลง log และ `copyLatest` หรือ `copySamples` เมื่อแสดงผล กับ `inputsVersion` ที่จับพร้อม settings แล้วปล่อย guard ก่อนคัดลอก |
+| Sensor snapshot | `include/sensors/snapshot.h`, `sensors/snapshot.cpp`, `sensors/publication.h` | เจ้าของแถวเผยแพร่ `SensorSnapshot` ผ่าน `Latest<T>` ผู้อ่านนอก domain ใช้ `copyCurrent` เมื่อส่งออก ลง log หรือแสดงบนจอ และ `copyLatest` สำหรับหน้าเว็บ กับ `inputsVersion` ที่จับพร้อม settings แล้วปล่อย guard ก่อนคัดลอก |
 | Sensor dispatch | `sensors/sensor.cpp`, `sensors/binding.cpp` | เลือกแหล่งอ่าน ใช้ ticket ที่ worker ออกให้ ส่งค่าหรือผลล้มเหลวให้ core และเก็บแถวที่เผยแพร่ |
 | I2C และ Modbus | `sensors/i2c/`, `sensors/modbus/`, `sensors/modbus.cpp` | [Driver ตามรุ่น](firmware-bus-sensor.md#แบ่ง-driver-ตามชื่อ-sensor-หรือรุ่น) เป็นเจ้าของคำสั่งและ register map ของตัวเอง ใช้สิทธิ์จาก owner ของบัส |
 | Sensor ในเครื่อง | `sensors/battery.cpp`, `cpu_temperature.cpp`, `gnss.cpp`, `logic.cpp`, `pulse.cpp` | อ่านแบตเตอรี่ อุณหภูมิชิป ดาวเทียม ขาดิจิทัล และตัวนับ pulse แยกตามแหล่งข้อมูล |
@@ -456,11 +456,11 @@ API, LoadCFG และ Factory `taskAPRSPoll` เห็น generation ใหม�
 
 Close รับได้ทุกสถานะและไปที่ Off ผู้เรียกต้องไม่ปิดวิทยุที่กำลังส่ง `APRS_init2()` จึงคืนค่าทันที
 เมื่อ `rf2TxActive` ยังตั้งอยู่ event อื่นที่ไม่ตรงตารางถูกปฏิเสธโดยสถานะคงเดิม
-firmware ทำงานต่อและ rearm ซ่อมสถานะจาก Off หรือ Paused ส่วน Transmitting ที่ค้างจบเมื่อครบ 30 วินาทีหรือ setup ใหม่
+firmware ทำงานต่อและ rearm ซ่อมสถานะจาก Off หรือ Paused ส่วน Transmitting ที่ชิปไม่ได้เริ่มส่งจบในรอบถัดไป
 
 ลำดับงานในหนึ่งรอบเหมือนกันทั้งสองวิทยุ
 
-1. กำลังส่ง ให้รอจนจบหรือครบ 30 วินาที
+1. กำลังส่ง ให้รอจนจบหรือครบเวลาจาก `txLimitMs()` ซึ่งคิดเวลาบนอากาศจาก settings บวก 3% และ 100 ms ใช้กับ RF1 ด้วย
 2. ปิดใช้งาน ให้ setup ทำให้ชิป sleep แล้วลบ driver หนึ่งครั้ง เหมือนการบันทึกจากหน้าเว็บ รวมวิทยุที่ Failed
    เมื่อปิดใช้งานแล้ว หรือ Failed ที่ยังไม่ถึงเวลาลองใหม่ ให้ทิ้งเฟรมที่รอส่ง RF1 รายงานผ่าน `aprs_tx_callback(false)`
 3. ไม่มี driver หรือถึงเวลาลองใหม่ ให้ setup แล้วเลือกงานต่อในรอบเดิม ชิปที่ตรวจแล้วพบว่าไม่ได้รับอยู่ใช้ทางเดียวกัน

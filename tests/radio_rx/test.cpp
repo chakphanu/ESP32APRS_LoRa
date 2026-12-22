@@ -167,16 +167,15 @@ static void lostState()
     APRS_poll();
     assert(errorLogs == 2 && rf1Link.refusals().count == 0);
 
-    // Still on air: the poll waits as long as for an RF2 transmit, then sets
-    // the radio up again. A setup from outside repairs it at once.
+    // Still on air, although a transmit ends within its pass: the poll or a setup from
+    // outside repairs it.
     for (const bool setup : {false, true})
     {
         assert(rf1Link.pause(clockMs) && rf1Link.startTx(clockMs));
         first.tx.clear();
         send(1, secondPacket);
-        tick(fw::radio::rf2TxTimeoutMs);
-        assert(!APRS_poll() && first.tx.empty() && ax25_stateTx);
-        setup ? (void)APRS_init(&config) : tick(1);
+        if (setup)
+            APRS_init(&config);
         assert(APRS_poll() && !first.tx.empty() && !ax25_stateTx);
         const int received = rxCallbacks;
         inject(1, prefixPacket(secondPacket), false);

@@ -262,7 +262,10 @@ static bool startRf2Frame(bool useCad)
     const int state = startRf2Tx(frame, length);
     free(frame);
     if (state == RADIOLIB_ERR_NONE)
+    {
+        rf2Link.onAir(millis(), txLimitMs(rf2Settings, length));
         return true;
+    }
     log_d("[RF2] TX failed, code %d", state);
     endRf2Tx();
     return false;

@@ -149,6 +149,15 @@ bool cadChannelReady(IRadioHal *hal, fw::radio::CadGate &gate)
     return gate.afterScan(CadScan::Busy, now, random(fw::radio::cadBackoffMinMs, fw::radio::cadBackoffMaxMs));
 }
 
+uint32_t txLimitMs(const fw::radio::RadioSettings &s, size_t length)
+{
+    using namespace fw::radio;
+    if (s.mode == RF_MODE_LoRa)
+        return txLimitMs(loraOnAirMs(length, s.sf, s.bandwidthKhz, s.cr, s.preamble));
+    const bool manchester = RadioSlot::isSX127x(s.type) && s.encoding == RADIOLIB_ENCODING_MANCHESTER;
+    return txLimitMs(fskOnAirMs(length, s.br, fskPreambleBits(s.preamble, RadioSlot::isSX128x(s.type)), manchester));
+}
+
 static size_t ax25TxCapacity(uint8_t type, uint8_t mode, bool canRefill, size_t prefix)
 {
     const bool sx127x = type >= RF_SX1272 && type <= RF_SX1279;

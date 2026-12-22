@@ -21,8 +21,7 @@ bool ReportLimit::allow(uint32_t nowMs)
 Step RadioMachine::next(const LinkFacts &facts, uint32_t nowMs)
 {
     if (state() == LinkState::Transmitting)
-        return asyncTxProgress(facts.txDone, nowMs, machine_.snapshot().sinceMs) == TxProgress::Sending
-                   ? Step::None : Step::FinishTx;
+        return facts.txDone || deadlinePassed(nowMs, txDue_) ? Step::FinishTx : Step::None;
     // The setup of a disabled radio puts its chip to sleep and removes the driver.
     if (!facts.enabled && facts.present)
     {
@@ -61,6 +60,14 @@ bool RadioMachine::arm(uint32_t nowMs, uint32_t windowMs)
         return false;
     setupDue_ = nowMs + windowMs;
     checked(nowMs);
+    return true;
+}
+
+bool RadioMachine::startTx(uint32_t nowMs)
+{
+    if (!dispatch(LinkEvent::TxStart, nowMs))
+        return false;
+    onAir(nowMs, 0);
     return true;
 }
 

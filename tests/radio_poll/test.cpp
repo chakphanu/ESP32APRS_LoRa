@@ -900,7 +900,7 @@ static void refusedPower()
                         finishRf2();
                     else if (channel == 2 && sentOn(2))
                     { // Setup gives an SX128x in FSK no interrupt.
-                        tick(fw::radio::rf2TxTimeoutMs + 1);
+                        tick(60000);
                         poll("transmit times out");
                     }
 #endif
@@ -1321,7 +1321,7 @@ static void queuedFrameAtDeadline()
     assert(radios[0].receives == before + 1); // Only the rearm after the transmit.
 #ifdef RF2
     assert(sentOn(2) && radios[1].receives == before2);
-    tick(29999); // On air past the old deadline as well.
+    tick(20); // On air past the old deadline as well.
     poll("RF2 on air");
     assert(APRS_rf2TxBusy());
     finishRf2();

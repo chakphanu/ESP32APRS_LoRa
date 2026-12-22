@@ -1,3 +1,4 @@
+#include "RadioPolicy.hpp"
 #include "Arduino.h"
 #include "RadioLib.h"
 #include "WiFiClient.h"
@@ -317,7 +318,9 @@ static void asyncCase(){
     int before=rxCallbacks;
     inject(1,ax25Packet(secondPacket),false);
     poll("RF1 RX while RF2 active");assert(rxCallbacks==before+1);
-    tick(30000);poll("RF2 timeout boundary");assert(APRS_rf2TxBusy());
+    const RadioConfig &c=config.rf1;
+    tick(fw::radio::txLimitMs(fw::radio::loraOnAirMs(shortPacket.size()+3,c.sf,c.bw,c.cr,c.preamble))-1);
+    poll("RF2 timeout boundary");assert(APRS_rf2TxBusy());
     tick(1);poll("RF2 timed out");assert(APRS_rf2TxBusy());
     checkGuard(true);
     poll("start pending frame");

@@ -57,6 +57,7 @@ extern const SemaphoreHandle_t radioMutex;
 extern const SemaphoreHandle_t fifoMutex;
 extern RadioSlot radioSlot;
 bool cadChannelReady(IRadioHal *hal, fw::radio::CadGate &gate);
+uint32_t txLimitMs(const fw::radio::RadioSettings &s, size_t length); // Of the frame on air.
 
 inline fw::radio::RadioSettings settingsOf(const RadioConfig &c, const RadioConfig &bus)
 {

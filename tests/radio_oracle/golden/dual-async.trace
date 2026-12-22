@@ -61,44 +61,44 @@ RF1 callback body 31 82a0a4a64040609c62a88aa6a86103f03e612073686f7274207265706f7
 RF1 callback rpt 0 signal -118.781 3.250 124.500
 LED 0 0 0
 POLL result 1 txState 0 rxCb 1 txCb 1 counts 3 2 rf2Busy 1
-advance 30000 -> 31000
-POLL RF2 timeout boundary at 31000
+advance 1824 -> 2824
+POLL RF2 timeout boundary at 2824
 POLL result 0 txState 0 rxCb 1 txCb 1 counts 3 2 rf2Busy 1
-advance 1 -> 31001
-POLL RF2 timed out at 31001
+advance 1 -> 2825
+POLL RF2 timed out at 2825
 RF2 finishTransmit
 RF2 receive 0 0
 POLL result 0 txState 0 rxCb 1 txCb 1 counts 3 2 rf2Busy 1
 restore guard 1
-POLL start pending frame at 31001
+POLL start pending frame at 2825
 RF2 startTransmit 30 3cff014e31544553543e415052533a3e612073686f7274207265706f7274
 RF2 tx result 0 addr 0
 POLL result 1 txState 0 rxCb 1 txCb 1 counts 3 2 rf2Busy 1
 restore guard 0
 RF2 IRQ packet
-POLL finish second at 31001
+POLL finish second at 2825
 RF2 finishTransmit
 RF2 receive 0 0
 POLL result 1 txState 0 rxCb 1 txCb 1 counts 3 2 rf2Busy 0
 SEND RF2 27
 queued busy 1
-POLL synchronous TX done during start at 31001
+POLL synchronous TX done during start at 2825
 RF2 startTransmit 30 3cff014e31544553543e415052533a3e612073686f7274207265706f7274
 RF2 tx result 0 addr 0
 RF2 IRQ packet
 POLL result 1 txState 0 rxCb 1 txCb 1 counts 4 2 rf2Busy 1
-POLL finish synchronous IRQ at 31001
+POLL finish synchronous IRQ at 2825
 RF2 finishTransmit
 RF2 receive 0 0
 POLL result 1 txState 0 rxCb 1 txCb 1 counts 4 2 rf2Busy 0
 SEND RF2 47
 queued busy 1
-POLL start before disable at 31001
+POLL start before disable at 2825
 RF2 startTransmit 50 3cff014e3043414c4c2d313e41504533324c2c57494445312d313a21313330302e30304e2f31303030302e3030453e616263
 RF2 tx result 0 addr 0
 POLL result 1 txState 0 rxCb 1 txCb 1 counts 5 2 rf2Busy 1
 RF2 IRQ packet
-POLL finish TX while disabled at 31001
+POLL finish TX while disabled at 2825
 RF2 finishTransmit
 RF2 release 1
 RF2 sleep
@@ -117,7 +117,7 @@ RF2 receive 0 0
 RF2 boost 0
 SEND RF2 47
 queued busy 1
-POLL drop pending on disable at 31001
+POLL drop pending on disable at 2825
 RF2 release 1
 RF2 sleep
 detach 22

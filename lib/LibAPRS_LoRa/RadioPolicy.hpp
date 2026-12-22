@@ -73,41 +73,34 @@ constexpr uint8_t fskPreambleBits(uint8_t stored, bool sx128x)
     return stored < 32 || sx128x ? 32 : stored;
 }
 
-// How long to wait for the end of an RF1 transmit before the PA is turned off. At
-// least 1.5 times the time on air and 1 s. RadioLib asks the chip for its modem to
-// work that out, and one wrong answer then divides by zero.
-constexpr uint32_t txLimitMs(float onAirMs) { return 1000 + static_cast<uint32_t>(onAirMs * 1.5f); }
-
-// The longest coding (4/8) with low data rate optimization, whatever the chip uses.
-constexpr uint32_t loraTxLimitMs(uint32_t bytes, uint8_t spreadingFactor, float bandwidthKhz, uint8_t preamble)
+// Time on air of a frame from the settings, never less than the chip needs. RadioLib
+// asks the chip for its modem to work that out, and one wrong answer then divides by
+// zero. codingRate is 5 to 8 for 4/5 to 4/8.
+constexpr float loraOnAirMs(uint32_t bytes, uint8_t spreadingFactor, float bandwidthKhz, uint8_t codingRate, uint8_t preamble)
 {
-    const uint32_t perBlock = 4 * (spreadingFactor - 2);
-    const uint32_t symbols = preamble + 15 + (8 * bytes + 44 + perBlock - 1) / perBlock * 8;
-    return txLimitMs(symbols * static_cast<float>(1UL << spreadingFactor) / bandwidthKhz);
+    // With a header and a CRC, and with the low data rate optimization wherever one of
+    // the chips uses it. SF5 and SF6 have 8 bits less, which are not taken off here.
+    const float symbolMs = static_cast<float>(1UL << spreadingFactor) / bandwidthKhz;
+    const int32_t perBlock = 4 * (spreadingFactor - (spreadingFactor > 10 || symbolMs >= 16 ? 2 : 0));
+    const int32_t bits = static_cast<int32_t>(8 * bytes) + 44 - 4 * spreadingFactor;
+    const int32_t blocks = bits > 0 ? (bits + perBlock - 1) / perBlock : 0;
+    return (preamble + (spreadingFactor < 7 ? 14.25f : 12.25f) + blocks * codingRate) * symbolMs;
 }
 
-// With 16 bytes for preamble, sync word, length and CRC.
-constexpr uint32_t fskTxLimitMs(uint32_t bytes, float kbps, uint8_t preambleBits)
+// With 16 bytes for sync word, length and CRC. Manchester sends each bit twice.
+constexpr float fskOnAirMs(uint32_t bytes, float kbps, uint8_t preambleBits, bool manchester)
 {
-    return txLimitMs((8 * (bytes + 16) + preambleBits) / kbps);
+    return (8 * (bytes + 16) + preambleBits) * (manchester ? 2 : 1) / kbps;
 }
+
+// How long to wait for the end of a transmit, from the moment that the chip has
+// started it. A frame must never be cut, so the margin is wide: 3 % for the rounding
+// of the rates and 100 ms, of which a T-Beam 1W used 10 ms from SetTx to the end.
+constexpr uint32_t txLimitMs(float onAirMs) { return 100 + static_cast<uint32_t>(onAirMs * 1.03f); }
 
 // Fixed-length FSK transmit on RF1: time for the FIFO worker to prime a long
 // SX127x frame, and the hold after transmit() before the receiver returns.
 inline constexpr uint32_t txFifoPrimeMs = 10;
 inline constexpr uint32_t txHoldMs = 100;
-
-// Asynchronous RF2 transmit. The DIO ISR reports completion; the poll stops
-// waiting once more than rf2TxTimeoutMs passed since the start.
-inline constexpr uint32_t rf2TxTimeoutMs = 30000;
-
-enum class TxProgress : uint8_t { Sending, Done, TimedOut };
-
-constexpr TxProgress asyncTxProgress(bool done, uint32_t nowMs, uint32_t startMs)
-{
-    if (done)
-        return TxProgress::Done;
-    return nowMs - startMs > rf2TxTimeoutMs ? TxProgress::TimedOut : TxProgress::Sending;
-}
 
 } // namespace fw::radio

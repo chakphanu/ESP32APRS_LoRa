@@ -662,7 +662,9 @@ static void longFrame(const Radio &radio)
     radio.config.sf = 12;
     radio.setup(&config);
     passes(3);
-    radio.chip->txUs = 3000000; // Longer than this frame can be, within the limit.
+    // 22 bytes, and a little more than the 10 ms that a real chip needs besides.
+    const RadioConfig &c = radio.config;
+    radio.chip->txUs = 1000 * (fw::radio::loraOnAirMs(22, c.sf, c.bw, c.cr, c.preamble) + 50);
     const unsigned before = radio.chip->frames;
     frame(radio);
     passes(700);

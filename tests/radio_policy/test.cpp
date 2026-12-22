@@ -3,6 +3,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <tuple>
 
 using namespace fw::radio;
 
@@ -74,16 +75,6 @@ static void checkDeadlines()
     assert(cadBackoffMinMs == 200 && cadBackoffMaxMs == 800 && cadWaitTimeoutMs == 3000);
 }
 
-static void checkAsyncTx()
-{
-    assert(asyncTxProgress(true, 0, 0) == TxProgress::Done);
-    assert(asyncTxProgress(true, 99999, 0) == TxProgress::Done);
-    assert(asyncTxProgress(false, 30000, 0) == TxProgress::Sending);
-    assert(asyncTxProgress(false, 30001, 0) == TxProgress::TimedOut);
-    assert(asyncTxProgress(false, 29999, UINT32_MAX) == TxProgress::Sending);
-    assert(asyncTxProgress(false, 30000, UINT32_MAX) == TxProgress::TimedOut);
-}
-
 static void checkScanLimit()
 {
     // Measured on an SX1262 at SF12 and 125 kHz: 68 ms free, 101 ms detected.
@@ -96,27 +87,45 @@ static void checkScanLimit()
     assert(gate.scanLimitMs() == 534);
 }
 
-// Against the formulas of the data sheets: never less than the frame needs, and not
-// so much that a chip which lost the end keeps its PA on for long.
+// The end must come after the frame, and not much later: until then nobody notices
+// that the chip has lost its supply.
 static void checkTxLimit()
 {
+    // Against the formulas of the data sheets.
     for (int sf = 5; sf <= 12; sf++)
-        for (const float khz : {7.8f, 62.5f, 125.0f, 500.0f, 1625.0f})
+        for (const float khz : {7.8f, 41.7f, 62.5f, 125.0f, 250.0f, 500.0f, 1625.0f})
             for (int cr = 5; cr <= 8; cr++)
-                for (const int preamble : {8, 255})
+                for (const int preamble : {6, 8, 255})
                     for (int bytes = 1; bytes <= 255; bytes++)
                     {
                         const double symbolMs = (1 << sf) / khz;
-                        const bool optimized = symbolMs >= 16, low = sf < 7;
+                        const bool low = sf < 7;
                         const double bits = 8 * bytes - 4 * sf + (low ? 0 : 8) + 16 + 20;
-                        const double blocks = std::ceil(std::max(bits, 0.0) / (4 * (optimized ? sf - 2 : sf)));
-                        const double onAir = (preamble + (low ? 6.25 : 4.25) + 8 + blocks * cr) * symbolMs;
-                        const double limit = loraTxLimitMs(bytes, sf, khz, preamble);
-                        assert(limit >= onAir * 1.5 + 990 && limit <= onAir * 6 + 1000 + 60 * symbolMs);
+                        const auto onAir = [&](bool optimized) {
+                            const double blocks = std::ceil(std::max(bits, 0.0) / (4 * (optimized ? sf - 2 : sf)));
+                            return (preamble + (low ? 6.25 : 4.25) + 8 + blocks * cr) * symbolMs;
+                        };
+                        // An SX128x optimizes from SF11 on, the others from 16 ms.
+                        const double longest = std::max(onAir(symbolMs >= 16), onAir(sf > 10));
+                        const float computed = loraOnAirMs(bytes, sf, khz, cr, preamble);
+                        assert(computed >= longest * 0.99999 && computed <= longest + 10.01 * symbolMs);
                     }
-    static_assert(loraTxLimitMs(255, 12, 125, 8) > 9000 && loraTxLimitMs(255, 12, 125, 8) < 25000);
-    static_assert(fskTxLimitMs(255, 9.6f, 32) == 1343);
-    static_assert(fskTxLimitMs(1, 0.6f, 255) == 1977);
+    // Measured from SetTx to the end on a T-Beam 1W at 125 kHz and 4/5: spreading
+    // factor, bytes, ms.
+    for (const auto &[sf, bytes, ms] : {std::tuple{12, 48, 2311.2f}, {12, 148, 5587.8f}, {7, 48, 107.3f},
+                                        {7, 88, 162.8f}, {7, 228, 368.0f}})
+    {
+        const float onAir = loraOnAirMs(bytes, sf, 125, 5, 8);
+        assert(ms - onAir > 8 && ms - onAir < 11);
+        assert(txLimitMs(onAir) > ms + 90 && txLimitMs(onAir) < ms * 1.03f + 101);
+    }
+    // The longest frame of all takes minutes.
+    static_assert(txLimitMs(loraOnAirMs(255, 12, 7.8f, 8, 255)) > 360000);
+
+    // Sync word of 8 bytes and CRC, at the slowest rate of an SX126x.
+    static_assert(fskOnAirMs(255, 0.6f, 32, false) > 8 * (255 + 8 + 2) / 0.6f + 32 / 0.6f);
+    static_assert(txLimitMs(fskOnAirMs(255, 9.6f, 32, false)) == 336);
+    static_assert(fskOnAirMs(100, 1.2f, 32, true) == 2 * fskOnAirMs(100, 1.2f, 32, false));
 }
 
 // Between two SX1262 a preamble of 8 bits was heard in 0 of 40 frames, one of 16 to
@@ -139,7 +148,6 @@ int main()
     checkBusyBackoffAndGiveUp();
     checkWrap();
     checkDeadlines();
-    checkAsyncTx();
     puts("Radio policy passed");
     return 0;
 }

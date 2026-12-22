@@ -100,10 +100,21 @@ static void failures()
     setup(RF_MODE_GFSK, RF_SX1278, 22);
     queueFrame(33);
     assert(pass());
-    tick(fw::radio::rf2TxTimeoutMs);
+    tick(txLimitMs(rf2Settings, 33) - 1);
     assert(!pass() && rf2TxActive);
     tick(1);
     assert(!pass() && !rf2TxActive && radio.fixedLength == 0 && !rxState1.disabled());
+    // An SX127x sends each bit twice in Manchester, and the slowest frame takes long.
+    config.rf1.encoding = RADIOLIB_ENCODING_MANCHESTER;
+    config.rf1.br = 0.6f;
+    assert(APRS_init2(&config));
+    assert( txLimitMs(rf2Settings, 64) > 2 * 8 * 64 / 0.6f);
+    queueFrame(60);
+    assert(pass());
+    tick(2 * 8 * 60 / 0.6f);
+    assert(!pass() && rf2TxActive);
+    radio.dio();
+    assert(pass() && !rf2TxActive);
     radio.txResult = -1;
     queueFrame(32);
     assert(!pass() && !rf2TxActive && radio.fixedLength == 0 && !rxState1.disabled());
@@ -173,21 +184,17 @@ static void lostState()
     APRS_poll();
     assert(errorLogs == 2 && rf2Link.refusals().count == 0);
 
-    // On air without a frame: the timeout or a setup from outside repairs it.
+    // On air without a frame: the next pass or a setup from outside repairs it.
     for (const bool setup : {false, true})
     {
         rf2TxDone = false;
         assert(rf2Link.pause(clockMs) && rf2Link.startTx(clockMs));
         queueFrame(30);
-        tick(fw::radio::rf2TxTimeoutMs);
-        assert(!APRS_poll() && frameQueued(30));
         if (setup)
             assert(APRS_init2(&config));
         else
-        {
-            tick(1);
-            APRS_poll();
-        }
+            assert(!APRS_poll());
+        assert(frameQueued(30));
         assert(rf2Link.state() == fw::radio::LinkState::Listening && !rxState1.disabled());
         assert(APRS_poll() && rf2TxActive && radio.tx.size() == 30);
         // A real transmit still refuses the setup.

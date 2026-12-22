@@ -78,7 +78,10 @@ public:
     void setReceiveOnly(int16_t refusal);
     // The radio is disabled: no earlier error is left to show.
     void switchedOff();
-    bool startTx(uint32_t nowMs) { return dispatch(LinkEvent::TxStart, nowMs); }
+    bool startTx(uint32_t nowMs);
+    // The chip has started an asynchronous transmit. next() ends it when it is done, or
+    // after limitMs. Without this call it ends at once.
+    void onAir(uint32_t nowMs, uint32_t limitMs) { txDue_ = nowMs + limitMs; }
     bool endTx(uint32_t nowMs) { return dispatch(LinkEvent::TxEnd, nowMs); }
 
     // Refusals not reported yet.
@@ -101,6 +104,7 @@ private:
     int16_t powerRefusal_ = 0;
     int16_t failure_ = 0; // Of the last fail(), until the receiver runs again.
     std::atomic<uint32_t> published_{0}; // For status() alone. Zero is Off without a code.
+    uint32_t txDue_ = 0; // Only while Transmitting.
     uint32_t checkDue_ = 0;
     uint32_t setupDue_ = 0; // End of the listen window, or the retry time when Failed.
     Refusals refusals_{};

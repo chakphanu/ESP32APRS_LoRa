@@ -184,7 +184,9 @@ static void checkReceiverChecks()
 
         RadioMachine sending;
         bring(sending, LinkState::Transmitting, start);
+        sending.onAir(start, 400000); // The longest frame takes minutes.
         assert(sending.next(idle(), due) == Step::None);
+        assert(sending.next(idle(), start + 399999) == Step::None);
         RadioMachine failed;
         bring(failed, LinkState::Failed, start);
         assert(failed.next(idle(), due) != Step::Check);
@@ -203,11 +205,14 @@ static void checkOnAir()
     {
         RadioMachine link;
         bring(link, LinkState::Transmitting, start);
+        // A transmit that the chip never started ends at once.
+        assert(link.next(idle(), start) == Step::FinishTx);
+        link.onAir(start + 10, 2300);
         // Nothing else happens on air, whatever else is due.
         assert(link.next(ready(true), start) == Step::None);
         assert(link.next(disabled(queued()), start + 1) == Step::None);
-        assert(link.next(idle(), start + rf2TxTimeoutMs) == Step::None);
-        assert(link.next(idle(), start + rf2TxTimeoutMs + 1) == Step::FinishTx);
+        assert(link.next(idle(), start + 2309) == Step::None);
+        assert(link.next(idle(), start + 2310) == Step::FinishTx);
         assert(link.next(done, start) == Step::FinishTx);
         assert(link.next(disabled(done), start) == Step::FinishTx);
         assert(link.endTx(start + 5));
