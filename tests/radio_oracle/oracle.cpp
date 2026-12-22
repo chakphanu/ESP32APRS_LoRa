@@ -16,13 +16,15 @@ static uint32_t clockMs=1000;
 static int rxCallbacks=0,txCallbacks=0;
 static std::array<int,2> channelCallbacks{};
 static bool lastTxSuccess=false;
+static unsigned settingsReads=0;
 static Bytes lastBody;
 
 struct Worker {void (*fn)(void *)=nullptr; void *arg=nullptr; int channel=0;};
 static Worker workers[2];
 struct WorkerYield {};
 uint32_t millis(){return clockMs;}
-void delay(unsigned long n){printf("delay %lu\n",n);clockMs+=n;}
+static void (*onDelay)(unsigned long)=nullptr;
+void delay(unsigned long n){printf("delay %lu\n",n);clockMs+=n;if(onDelay)onDelay(n);}
 long random(long low,long high){assert(low<high);printf("random %ld %ld -> %ld\n",low,high,low);return low;}
 extern "C" time_t time(time_t *out) noexcept {constexpr time_t fixed=1797856200;if(out)*out=fixed;return fixed;}
 void pinMode(int pin,int mode){printf("pin %d mode %d\n",pin,mode);}
@@ -51,7 +53,7 @@ void aprs_rf_callback(const AX25FrameView &frame){
     emitBytes(pollRx.rfch,"callback body",frame.data,frame.length);
     printf("RF%u callback rpt %u signal %.3f %.3f %.3f\n",pollRx.rfch,frame.rptCount,pollRx.rssi,pollRx.snr,pollRx.freqErr);
 }
-bool radioReadSettings(uint32_t *seen,void (*apply)(const Config_Struct &)){apply(config);++*seen;return true;}
+bool radioReadSettings(uint32_t *seen,void (*apply)(const Config_Struct &)){++settingsReads;apply(config);++*seen;return true;}
 void radioNoteTxQueued(bool queued){if(queued)status.txCount++;else status.dropCount++;}
 void aprs_tx_callback(bool success){++txCallbacks;lastTxSuccess=success;printf("RF1 callback tx %d\n",success);}
 static const std::string shortPacket="N0CALL-1>APE32L,WIDE1-1:!1300.00N/10000.00E>abc";

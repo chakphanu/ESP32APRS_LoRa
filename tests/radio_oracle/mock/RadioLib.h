@@ -19,6 +19,9 @@ struct FakeRadio {
     size_t fifoChunk=19;
     Action onFifoRead=nullptr;
     bool edgeDuringRead=false;
+    unsigned fifoAdds=0,receives=0;
+    float currentLimit=0;
+    int fixedLength=-1;
 };
 extern FakeRadio radios[2];
 FakeRadio &byCs(int);
