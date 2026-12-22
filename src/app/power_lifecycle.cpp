@@ -18,6 +18,7 @@
 #include "board/pmu_bus.h"
 #include "board/i2c_recovery.h"
 #include "board/pmu_pins.h"
+#include "board/radio_supply.h"
 #include "aprs/tx.h"
 #include "aprs/beacon.h"
 #include "config_persistence.h"
@@ -189,7 +190,7 @@ void startMissingTasks()
                tasksMissing() ? Reason::CreateFailed : Reason::None);
 }
 
-bool disablePmuRails(bool disableGnss, bool deepSleep = false)
+bool disablePmuRails(bool disableGnss, bool deepSleep = false, bool keepRadio = false)
 {
 #if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
     const fw::bus::I2cVendorLease lease(fw::board::pmuDevice(), 0);
@@ -204,7 +205,8 @@ bool disablePmuRails(bool disableGnss, bool deepSleep = false)
     for (auto rail : rails)
     {
         if ((rail == &Pmu::disableALDO3 && !deepSleep) ||
-            (rail == &Pmu::disableALDO4 && !disableGnss))
+            (rail == &Pmu::disableALDO4 && !disableGnss) ||
+            (rail == &Pmu::disableALDO2 && keepRadio))
             continue;
         const bool disabled = (PMU.*rail)();
         // A failed write may still have reached the chip.
@@ -222,6 +224,7 @@ bool disablePmuRails(bool disableGnss, bool deepSleep = false)
 #else
     (void)disableGnss;
     (void)deepSleep;
+    (void)keepRadio;
     return true;
 #endif
 }
@@ -303,7 +306,8 @@ void restorePower(const PowerSettings &current)
     {
         lastRetryAttempt = millis();
         dispatchAt(Event::RestoreResult, lastRetryAttempt, reason);
-        if (reason != Reason::BatteryCut && ++failedRestores == restoresBeforeRadio)
+        // Not for radios that never stopped: a long transmit holds the restore up, too.
+        if (reason != Reason::BatteryCut && APRS_radioResting() && ++failedRestores == restoresBeforeRadio)
         {
             log_e("Power restore keeps failing, the radios go on");
             APRS_resume(); // Without a supply their setup fails, is reported and repeated.
@@ -436,6 +440,15 @@ Reason enterA(const PowerSettings &settings, fw::sensor::ParkClaim &claim, uint3
     fw::bus::I2cPause pause;
     if (!pause)
         return Reason::I2cBusy;
+    // A radio in use keeps its supply and goes on: it receives, and a packet is sent at
+    // once. Both wake the system.
+    using fw::board::RadioSupply;
+    const RadioSupply supply = fw::board::radioSupply(settings.control.gpio);
+    const bool keepRadio = APRS_radioInUse();
+    const bool cutRadio = supply != RadioSupply::None && !keepRadio;
+    RestClaim rest;
+    if (cutRadio && !rest.ask(RadioRest::Asleep))
+        return Reason::RadioBusy;
     const Reason reason = revalidatePark(settings, nextCheck);
     if (reason != Reason::None)
         return reason;
@@ -447,9 +460,14 @@ Reason enterA(const PowerSettings &settings, fw::sensor::ParkClaim &claim, uint3
     pause.commit();
     parkedSettings = settings;
     log_d("System to save mode A %d Sec", settings.sleepSeconds);
-    if (!fw::board::tryPowerOff(settings.control, RestClaim::unasked()))
+    PowerControl control = settings.control;
+    if (supply == RadioSupply::ControlPin && keepRadio)
+        control.gpio = -1;
+    if (!(cutRadio ? fw::board::tryPowerOff(control, rest)
+                   : fw::board::tryPowerOff(control, RestClaim::unasked())))
         return Reason::BoardRailFailed;
-    if (!disablePmuRails(false))
+    rest.commit();
+    if (!disablePmuRails(false, false, supply == RadioSupply::PmuRail && keepRadio))
         return Reason::PmuRailFailed;
     setCpuFrequencyMhz(80);
     restoreClockPending = true;
@@ -741,8 +759,10 @@ void servicePowerLifecycle()
         }
         PowerSettings current = parkedSettings;
         const bool read = readPowerSettings(current);
-        if (read && (!current.enabled || current.mode != MODE_A ||
-                     controlChanged(current.control, parkedSettings.control)))
+        // A radio that was switched on meanwhile needs its supply, and its packets wait.
+        if ((read && (!current.enabled || current.mode != MODE_A ||
+                      controlChanged(current.control, parkedSettings.control))) ||
+            (APRS_radioResting() && APRS_radioInUse()))
         {
             beginRestore(Event::ForceA, current);
             return;

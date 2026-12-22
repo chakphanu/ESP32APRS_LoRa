@@ -22,7 +22,8 @@ void boardLog();
 #define log_e(...) boardLog()
 #else
 #define log_d(...) ((void)0)
-#define log_e(...) ((void)0)
+void countError();
+#define log_e(...) countError()
 #endif
 constexpr int LOW = 0, HIGH = 1;
 constexpr int OUTPUT = 2, OUTPUT_OPEN_DRAIN = 3, INPUT_PULLUP = 4, ESP_RST_DEEPSLEEP = 5;

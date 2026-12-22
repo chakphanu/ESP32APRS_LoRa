@@ -202,6 +202,13 @@ A restart from the web pages, by AT command or after an update waits for the fra
 
 The factory settings of the boot button are only for the time until the next restart. At the first
 start after an update they were also written to the file. That no longer happens. Commands by
+### The radio goes on in Mode A
+
+On the T-Beam 1W and the T-Beam V1.2 Mode A switched the radio off with the other parts, so the device heard
+nothing until it woke up. A radio that is enabled keeps its supply now. It receives, and a packet is sent at once;
+both wake the device. This takes more current in Mode A, which is not yet measured. For the old saving disable the
+radio or use Mode C.
+
 message still go off in the file.
 
 ### T-Beam BPF: at most 12 dBm from the radio chip

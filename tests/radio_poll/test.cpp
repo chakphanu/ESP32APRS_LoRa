@@ -2286,6 +2286,49 @@ static void restReportsDrop()
     }
 }
 
+void captureRf1Settings(const Configuration &c);
+void captureRf2Settings(const Configuration &c);
+static void capture([[maybe_unused]] int channel)
+{
+#ifdef RF2
+    if (channel == 2)
+        return captureRf2Settings(config);
+#endif
+    captureRf1Settings(config);
+}
+
+// Decides whether Mode A may take the supply. Another task at the radio changes nothing.
+static void inUse()
+{
+    for (int channel = 1; channel <= radioCount; channel++)
+    {
+        configureLora(false);
+        for (int other = 1; other <= radioCount; other++)
+            storedOf(other).en = other == channel;
+        init();
+        assert(APRS_radioInUse());
+        storedOf(channel).en = false;
+        capture(channel);
+        assert(APRS_radioInUse()); // It still runs.
+        initChannel(channel);
+        assert(!APRS_radioInUse());
+        taskId = 7;
+        assert(xSemaphoreTakeRecursive(radioMutex, 0));
+        taskId = 0;
+        assert(!APRS_radioInUse());
+        taskId = 7;
+        xSemaphoreGiveRecursive(radioMutex);
+        taskId = 0;
+        assert(!APRS_radioInUse() && APRS_rest(RadioRest::Asleep) == RestAnswer::Resting && !APRS_radioInUse());
+        storedOf(channel).en = true;
+        initChannel(channel);
+        assert(APRS_radioInUse() && APRS_radioResting()); // Waits for its supply.
+        APRS_resume();
+        poll("set up");
+        assert(APRS_radioInUse());
+    }
+}
+
 // A claim ends the rest that it began, and no other.
 static void restClaims()
 {
@@ -2300,7 +2343,7 @@ static void restClaims()
     assert(APRS_radioResting());
     {
         RestClaim button; // The supply is off already, and the button is let go.
-        assert(button.ask(RadioRest::Asleep) && button);
+        assert(button.ask(RadioRest::Asleep) && button.ask(RadioRest::Hold) && button.mayCut());
     }
     assert(APRS_radioResting());
     APRS_resume();
@@ -2318,11 +2361,11 @@ static void restClaims()
     // More is refused: the first right stays, and its end lets the radios go on.
     {
         RestClaim raised;
-        assert(raised.ask(RadioRest::Hold));
+        assert(raised.ask(RadioRest::Hold) && !raised.mayCut());
         taskId = 7;
         assert(xSemaphoreTakeRecursive(radioMutex, 0));
         taskId = 0;
-        assert(!raised.ask(RadioRest::Asleep) && raised && APRS_radioResting());
+        assert(!raised.ask(RadioRest::Asleep) && raised && !raised.mayCut() && APRS_radioResting());
         taskId = 7;
         xSemaphoreGiveRecursive(radioMutex);
         taskId = 0;
@@ -2518,6 +2561,7 @@ static const std::map<std::string, void (*)()> cases{
     {"frame-enters-rest", frameEntersRest},
     {"rest-reports-drop", restReportsDrop},
     {"rest-claims", restClaims},
+    {"in-use", inUse},
     {"rest-loses-chip", restLosesChip},
     {"listens-during-cad-wait", listensDuringCadWait},
 #ifdef RF2

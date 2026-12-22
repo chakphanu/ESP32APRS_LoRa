@@ -122,6 +122,16 @@ std::atomic<RadioRest> restLevel{RadioRest::None};
 
 bool APRS_radioResting() { return restLevel != RadioRest::None; }
 
+bool APRS_radioInUse()
+{
+    const auto runs = [](uint8_t channel) { return APRS_radioStatus(channel).state != fw::radio::LinkState::Off; };
+#ifdef RF2
+    if (rf2Format.load().enabled || runs(2))
+        return true;
+#endif
+    return rf1Format.load().enabled || runs(1);
+}
+
 RestAnswer mayRest(const RadioPort &port, const fw::radio::LinkFacts &facts)
 {
     if (port.link.txSoon(facts, millis()))

@@ -23,14 +23,16 @@ static std::vector<Entry> trace;
 static unsigned logs = 0;
 void boardLog() { ++logs; }
 
-#ifdef NAWS4
-#include "mock_bus.h"
-#include "bus/i2c.h"
 #include "board/pmu_bus.h"
 #include "radio/rest_claim.h"
 using fw::radio::RestClaim;
-RestAnswer APRS_rest(RadioRest, bool *) { return RestAnswer::Busy; }
+static RadioRest restGranted = RadioRest::None;
+RestAnswer APRS_rest(RadioRest level, bool *) { return level <= restGranted ? RestAnswer::Resting : RestAnswer::Busy; }
 void APRS_resume() {}
+
+#ifdef NAWS4
+#include "mock_bus.h"
+#include "bus/i2c.h"
 XPowersAXP152 PMU;
 
 static void recordRail(unsigned rail, bool on)
@@ -275,6 +277,22 @@ static void testBootFailure(const char *mode)
 }
 #endif
 
+// Only sleeping radios may lose their supply.
+static void testClaim()
+{
+    restGranted = RadioRest::Hold;
+    RestClaim rest;
+    const auto refused = [&] { return !fw::board::tryPowerOff({40, true}, rest) && trace.empty() && pwr_status; };
+    pwr_status = true;
+    trace.clear();
+    assert(refused());
+    assert(rest.ask(RadioRest::Hold) && refused());
+    restGranted = RadioRest::Asleep;
+    assert(rest.ask(RadioRest::Asleep) && fw::board::tryPowerOff({40, true}, rest) && !pwr_status);
+    pwr_status = true;
+    trace.clear();
+}
+
 int main(int argc, char **argv)
 {
 #ifndef NAWS4
@@ -299,6 +317,7 @@ int main(int argc, char **argv)
     assert(test::probes == 1);
     assert((test::delays == std::vector<unsigned long>{10, 1000, 200}));
 #endif
+    testClaim();
     for (int pin : {40, -1})
     {
         for (bool active : {true, false})

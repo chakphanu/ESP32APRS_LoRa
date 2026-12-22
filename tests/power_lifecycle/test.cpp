@@ -250,7 +250,7 @@ I2cLease I2cDevice::acquire(uint32_t ms) const
 I2cVendorLease::I2cVendorLease(I2cDevice device, uint32_t ms)
     : lease_(device.acquire(ms)), address_(device.address_) {}
 }
-#if defined(T_BEAM_S3_SUPREME)
+#if FW_BOARD_HAS_AXP2101
 fw::bus::I2cDevice fw::board::pmuDevice() { return fw::bus::I2cDevice::power(1, 0x34); }
 bool fw::board::pmuOnline() { return ::pmuOnline; }
 #elif defined(NAWS4)
@@ -267,7 +267,25 @@ void restoreI2cDevices() { assert(!gateHeld && !pmuHeld && !restoreGuardHeld); r
 
 bool pendingInet = false;
 RestAnswer radioAnswer = RestAnswer::Resting;
-bool radioRests = false;
+bool radioRests = false, radioInUse = false;
+unsigned errorLogs = 0;
+void countError() { ++errorLogs; }
+bool controlOff = false; // GPIO40, which is the supply of the radio on the T-Beam 1W only.
+#if defined(T_BEAM_S3_1W) || defined(TTGO_T_Beam_V1_2)
+constexpr bool standbyCutsRadio = true;
+#else
+constexpr bool standbyCutsRadio = false;
+#endif
+bool radioSupplied()
+{
+#if defined(T_BEAM_S3_1W)
+    return !controlOff;
+#elif defined(TTGO_T_Beam_V1_2)
+    return PMU.rails & 1u << 4; // ALDO2
+#else
+    return PMU.rails & 1u << 2; // ALDO3 on the Supreme. The others have none that is known.
+#endif
+}
 void (*onRadioRest)() = nullptr;
 int lightResult = 0;
 unsigned cpu = 160;
@@ -540,6 +558,7 @@ void PowerOnGPIO(const PowerControl &control)
 {
     assert(!readHeld && restoreGuardHeld && gateHeld && !pmuHeld && !radioHalBusy && !fifoBusy && !rf2Active);
     pwr_status = true;
+    controlOff &= control.gpio != 40;
     record(Event::ControlOn, powerControlValue(control));
     record(Event::PowerOn);
 }
@@ -560,13 +579,14 @@ void PowerOff(const PowerControl &control)
     if (config.pwr_mode == MODE_B && !shutdownPause)
         assert(!taskSensorHandle);
     pwr_status = false;
+    controlOff |= control.gpio == 40;
     record(Event::ControlOff, powerControlValue(control));
     record(Event::PowerOff);
 }
 void PowerOff() { PowerOff({config.pwr_gpio, config.pwr_active}); }
 bool fw::board::tryPowerOff(const PowerControl &control, const fw::radio::RestClaim &rest)
 {
-    assert(rest);
+    assert(rest.mayCut());
     assert(gateHeld && !pmuHeld && !restoreGuardHeld);
 #ifdef NAWS4
     if (!::powerControlReady)
@@ -656,6 +676,9 @@ void FakePMU::setRail(unsigned bit, bool enabled)
 void FakeWiFi::disconnect(bool) {}
 void FakeWiFi::persistent(bool) {}
 void FakeWiFi::mode(int mode) { assert(mode == WIFI_OFF); record(Event::WiFiOff); }
+bool APRS_radioResting() { return radioRests; }
+bool APRS_radioInUse() { return radioInUse; }
+static bool supplyStaysOff = false;
 RestAnswer APRS_rest(RadioRest level, bool *began)
 {
     assert(!activityLocked && !readHeld && !pmuHeld && !restoreGuardHeld && level == RadioRest::Asleep);
@@ -675,8 +698,8 @@ void APRS_resume()
     assert(!readHeld && !pmuHeld && !restoreGuardHeld);
     if (!radioRests)
         return;
-    // Mode A does not ask the radio yet, so there it runs without a supply already.
-    check(pwr_status || powerSnapshotForTest().state == fw::power::State::ParkedA, "The radio goes on without its supply");
+    const bool parked = powerSnapshotForTest().state == fw::power::State::ParkedA;
+    check(supplyStaysOff || ((pwr_status || parked) && radioSupplied()), "The radio goes on without its supply");
     radioRests = false;
     record(Event::RadioGoesOn);
 }
@@ -1635,7 +1658,7 @@ void cutFailed(int mode, bool boardFailure)
     check(awake() && !gateHeld && !pauseHeld && count(Event::VerifyBus) == 1 &&
           count(Event::RestoreDevices) == 1 && !count(Event::UnpoweredSensor),
           "Cut failure did not restore a ready system");
-    check(!radioRests && count(Event::RadioGoesOn) == (mode == MODE_C), "Cut failure left the radio at rest");
+    check(!radioRests && count(Event::RadioGoesOn) == (mode == MODE_C || (mode == MODE_A && standbyCutsRadio)), "Cut failure left the radio at rest");
 }
 
 // A cut that fails has not touched the supply of the radios. They go on at once, however
@@ -1672,6 +1695,7 @@ void restoreFailsForLong(int mode)
     if (mode == MODE_B)
         onLightReturn = [] { radioRests = true; };
     PMU.failedRail = 3;
+    supplyStaysOff = true;
     servicePower();
     if (mode == MODE_A)
     {
@@ -1793,6 +1817,98 @@ void lateSettingsEdit(int mode, bool networkClaim)
           "Late settings change reason was lost");
 }
 
+// Mode A leaves a radio in use alone. A long transmit there delays the wake, no more.
+void radioKeptA()
+{
+    begin(MODE_A);
+    radioInUse = true;
+    servicePower();
+    check(powerSnapshotForTest().state == fw::power::State::ParkedA && !pwr_status && cpu == 80 &&
+          radioSupplied() && !count(Event::RadioRests), "Mode A stopped a radio in use");
+#if !defined(T_BEAM_S3_1W)
+    check(controlOff, "The control pin is not the supply of this radio");
+#endif
+#if FW_BOARD_HAS_AXP2101
+    check(PMU.rails == (standbyCutsRadio ? 1u << 2 | 1u << 4 | 1u << 5 : 1u << 2 | 1u << 5), "Wrong rails in Mode A");
+#endif
+    servicePower();
+    check(fw::power::isPowerSaving() && !count(Event::PowerOn), "The radio alone ended Mode A");
+    receiveRadio(); // A frame, sent or received.
+    radioHalBusy = true; // And the next one.
+    for (int i = 0; i < 9; ++i)
+        advance(1001);
+    CHECK_POWER(RestoreA, RestoreResult, ClockBusy, Retry, 9);
+    check(!errorLogs, "A radio that sends is no failed restore");
+    radioHalBusy = false;
+    advance(1001);
+    checkWake(MODE_A);
+    check(!count(Event::RadioRests) && !count(Event::RadioGoesOn) && !controlOff, "The radio was disturbed");
+}
+
+// Another control pin feeds something else, so the radios are not asked.
+void otherPinA()
+{
+#ifdef T_BEAM_S3_1W
+    config.pwr_gpio = 17;
+    begin(MODE_A);
+    servicePower();
+    check(!pwr_status && !count(Event::RadioRests) && radioSupplied(), "A foreign pin put the radios to rest");
+    advance();
+    checkWake(MODE_A);
+#endif
+}
+
+// Without a radio in use the supply goes, but only while the radios rest.
+void radioUnusedA([[maybe_unused]] bool button)
+{
+    begin(MODE_A);
+    if (standbyCutsRadio)
+    {
+        radioAnswer = RestAnswer::Busy;
+        servicePower();
+        const auto snap = powerSnapshotForTest();
+        check(awake() && !gateHeld && !count(Event::PowerOff) && !fw::sensor::parked() &&
+              snap.lastEvent == fw::power::Event::EnterA && snap.reason == fw::power::Reason::RadioBusy &&
+              snap.lastOutcome == fw::fsm::Outcome::Deferred, "A refused rest changed something");
+        radioAnswer = RestAnswer::Resting;
+        // The rest ends with a sleep that something else puts off.
+        onRadioRest = [] { pendingInet = true; };
+        advance(1001);
+        check(awake() && !radioRests && count(Event::RadioGoesOn) == 1 && !count(Event::PowerOff), "The rest did not end");
+        pendingInet = false;
+        trace.clear();
+        advance(1001);
+    }
+    else
+        servicePower();
+    check(powerSnapshotForTest().state == fw::power::State::ParkedA && radioRests == standbyCutsRadio &&
+          radioSupplied() == !standbyCutsRadio, "Wrong rest in Mode A");
+    if (!standbyCutsRadio)
+        return;
+    ordered({Event::RadioRests, Event::PowerOff});
+#ifndef BUOY
+    if (button)
+    {
+        try
+        {
+            curTab = 4;
+            pressButton(201);
+        }
+        catch (const DeepSleep &) {}
+        check(count(Event::DeepSleep) == 1 && radioRests && !count(Event::RadioGoesOn), "The button did not switch off");
+        return;
+    }
+#endif
+    // Switched on meanwhile, it does not wait for the end of the sleep, nor for the
+    // packets, which wait for it.
+    radioInUse = pendingInet = true;
+    servicePower();
+    pendingInet = false;
+    checkWake(MODE_A);
+    check(!radioRests && count(Event::RadioGoesOn) == 1, "The radio did not go on");
+    ordered({Event::RadioRests, Event::PowerOff, Event::PowerOn, Event::RadioGoesOn});
+}
+
 // Whatever the radio answers, it decides before the cut. A packet that is queued just
 // then, or a tracker beacon, keeps the device awake and gives the radio back.
 void radioRestC(bool button, bool parked)
@@ -1800,6 +1916,7 @@ void radioRestC(bool button, bool parked)
     begin(MODE_C);
     if (parked)
     {
+        radioInUse = true; // So it goes on in Mode A until the button.
         config.pwr_mode = MODE_A;
         servicePower();
     }
@@ -1897,6 +2014,7 @@ void buttonPendingWake(bool duringPause)
 void buttonCutFailure(bool parked)
 {
     begin(MODE_A);
+    radioInUse = true;
     if (parked)
         servicePower();
     trace.clear();
@@ -2085,6 +2203,10 @@ int main(int argc, char **argv)
 #endif
         else if (test == "normal_b") normal(MODE_B);
         else if (test == "normal_c") normalC();
+        else if (test == "radio_kept_a") radioKeptA();
+        else if (test == "radio_other_pin_a") otherPinA();
+        else if (test == "radio_unused_a") radioUnusedA(false);
+        else if (test == "radio_unused_button") radioUnusedA(true);
         else if (test == "radio_rest_c") radioRestC(false, false);
         else if (test == "radio_rest_button") radioRestC(true, false);
         else if (test == "radio_rest_button_parked") radioRestC(true, true);

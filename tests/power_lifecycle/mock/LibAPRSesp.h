@@ -4,6 +4,8 @@ enum class RadioRest : uint8_t { None, Hold, Asleep };
 enum class RestAnswer : uint8_t { Resting, OnAir, Receiving, Busy };
 RestAnswer APRS_rest(RadioRest level, bool *began = nullptr);
 void APRS_resume();
+bool APRS_radioResting();
+bool APRS_radioInUse();
 bool APRS_poll();
 
 class RadioRestoreGuard

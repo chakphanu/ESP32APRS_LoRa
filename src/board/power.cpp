@@ -1016,7 +1016,7 @@ bool powerOffRails()
 bool fw::board::tryPowerOff(const PowerControl &control, const fw::radio::RestClaim &rest)
 {
     log_d("PowerOff");
-    if (!rest || !powerOffRails())
+    if (!rest.mayCut() || !powerOffRails())
         return false;
 
     if (control.gpio >= 0)

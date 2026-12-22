@@ -19,8 +19,8 @@ public:
     RestClaim(const RestClaim &) = delete;
     RestClaim &operator=(const RestClaim &) = delete;
 
-    // For a cut that does not look at the radios.
-    static RestClaim unasked() { return RestClaim(true); }
+    // For a cut that leaves the supply of the radios alone, or does not look at them.
+    static RestClaim unasked() { return RestClaim(RadioRest::Asleep); }
 
     // Never waits. False: ask again later. What was granted before stays.
     bool ask(RadioRest level)
@@ -28,16 +28,20 @@ public:
         bool began = false;
         if (APRS_rest(level, &began) != RestAnswer::Resting)
             return false;
-        granted_ = true;
+        if (level > level_)
+            level_ = level;
         ours_ = ours_ || began;
         return true;
     }
-    explicit operator bool() const { return granted_; }
+    explicit operator bool() const { return level_ != RadioRest::None; }
+    // Hold is not enough: the chips go on.
+    bool mayCut() const { return level_ == RadioRest::Asleep; }
     void commit() { ours_ = false; }
 
 private:
-    explicit RestClaim(bool granted) : granted_(granted) {}
-    bool granted_ = false, ours_ = false;
+    explicit RestClaim(RadioRest level) : level_(level) {}
+    RadioRest level_ = RadioRest::None;
+    bool ours_ = false;
 };
 
 } // namespace fw::radio

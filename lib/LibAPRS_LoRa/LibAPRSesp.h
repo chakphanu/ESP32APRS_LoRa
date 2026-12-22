@@ -73,6 +73,8 @@ RestAnswer APRS_rest(RadioRest level, bool *began = nullptr);
 // The supply must be stable. The next pass of the poll sets a radio up that was asleep.
 void APRS_resume();
 bool APRS_radioResting(); // Any task, without a lock.
+// A radio is enabled, or not yet off. Any task, without a lock.
+bool APRS_radioInUse();
 
 // False when the radio does not work with these settings yet, also in a rest.
 bool APRS_init(Configuration *cfg);
