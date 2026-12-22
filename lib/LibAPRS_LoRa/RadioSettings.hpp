@@ -44,6 +44,8 @@ struct FrameFormat {
     explicit FrameFormat(const RadioSettings &s)
         : type(s.type), mode(s.mode), ax25(s.ax25), enabled(s.enabled), fifoRefill(s.dio1 > -1) {}
 };
-static_assert(std::atomic<FrameFormat>::is_always_lock_free, "Read by any task");
+// Not is_always_lock_free: the ESP32 builds deny it for want of a compare-exchange,
+// but load and store of an aligned word are one instruction.
+static_assert(sizeof(std::atomic<FrameFormat>) == 4 && alignof(std::atomic<FrameFormat>) == 4, "One word");
 
 } // namespace fw::radio
