@@ -22,6 +22,8 @@ static const char *send(const String &addressee, const String &message)
     // Try all the same: the chat lists a message that failed.
     if (sendAPRSMessage(addressee, message, encrypt))
         return nullptr;
+    if (!encrypt && strpbrk(message.c_str(), "{|~"))
+        return "Not sent: a message cannot contain {, | or ~ without encryption.";
     if (encrypt && !fw::messages::parseKey(config.msg_key, key))
         return "Not sent: the encryption key needs 32 characters.";
     return tooLong;

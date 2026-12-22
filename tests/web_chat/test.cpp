@@ -51,10 +51,14 @@ static void testChat()
 
     sends = false;
     assert(post("/chat", good) == "422 Not sent: the message is too long.");
+    // APRS keeps these characters for itself. Encrypted text does not show them.
+    for (const char *text : {"a%7Bb", "a%7Cb", "a%7Eb"})
+        assert(post("/chat", std::string("toCall=N0CALL&msg=") + text) == "422 Not sent: a message cannot contain {, | or ~ without encryption.");
     config.msg_encrypt = true;
     std::strcpy(config.msg_key, "0123456789ABCDEF");
     assert(post("/chat", good) == "422 Not sent: the encryption key needs 32 characters.");
     std::strcpy(config.msg_key, "0123456789ABCDEF0123456789ABCDEF");
+    assert(post("/chat", "toCall=N0CALL&msg=a%7Bb") == "422 Not sent: the message is too long.");
     assert(post("/chat", good) == "422 Not sent: the message is too long.");
 }
 
