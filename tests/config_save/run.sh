@@ -12,3 +12,8 @@ for uart in 2 3; do
         ../../src/config/config.cpp ../../src/config/sensor_units.cpp test.cpp -o "$tmp/test"
     "$tmp/test"
 done
+"${CXX:-c++}" -std=c++17 -O1 -w -pthread -Iconversion -Iadapter -I../config -I"$tmp" -I"$json" \
+    -I../../include -I../../src/config -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 -DPPPOS \
+    ../../src/config/config.cpp ../../src/config/sensor_units.cpp ../../src/config/persistence.cpp \
+    ../../src/config/serial_settings.cpp conversion/test.cpp -o "$tmp/conversion"
+"$tmp/conversion"
