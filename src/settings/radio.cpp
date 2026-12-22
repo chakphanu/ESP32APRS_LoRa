@@ -1,5 +1,7 @@
 #include "settings/groups.h"
 #include "config.h"
+#include "board/radio_drive.h"
+#include <algorithm>
 
 namespace fw::settings {
 namespace {
@@ -111,6 +113,16 @@ const ChipLimits &limitsOfChip(uint8_t type)
     return chips[2];
 }
 
+// The draft does not say which radio it is for.
+constexpr int highestDrive()
+{
+    for (const board::RadioDrive &drive : board::radioDrives)
+        if (drive.highest != board::radioDrives[0].highest)
+            return -1;
+    return board::radioDrives[0].highest;
+}
+static_assert(highestDrive() >= 0, "Two radios with different limits need groups of their own");
+
 void narrow(unsigned index, const void *draft, Limits &limits)
 {
     const auto &radio = *static_cast<const RadioConfig *>(draft);
@@ -134,7 +146,9 @@ void narrow(unsigned index, const void *draft, Limits &limits)
         if (sx127x)
             limits.options = radio.type <= RF_SX1273 ? all(powers1272) : all(powers1276);
         limits.min = sx126x ? -9 : -18;
-        limits.max = sx126x ? 22 : 13;
+        limits.max = std::min(sx126x ? 22 : 13, highestDrive());
+        while (limits.options.count && limits.options.items[limits.options.count - 1].value > highestDrive())
+            --limits.options.count;
         break;
     case MaxPower: limits.min = radio.pa + 1; break;
     case RxBoost: limits.active = sx126x; break;

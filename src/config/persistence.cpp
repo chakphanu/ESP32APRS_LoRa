@@ -284,6 +284,7 @@ ReloadResult reload()
         if (file.converted)
             savedMark = ~savedMark;
         conversionOwed = file.converted;
+        loweredDrives = file.lowered;
         ++editGeneration;
     }
     return ReloadResult::Loaded;

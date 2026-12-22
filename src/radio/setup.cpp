@@ -1,5 +1,6 @@
 #include "setup.h"
 #include "main.h"
+#include "board/radio_drive.h"
 #include "settings/groups.h"
 #include <LibAPRSesp.h>
 #include <atomic>
@@ -97,6 +98,9 @@ void setUp(Channel &c)
         if (!read || settings::generation() != looked || APRS_txUnderWay(c.number))
             return;
         setupCopy = config;
+        // The last place before the chip, whoever has written the power.
+        int8_t &power = (setupCopy.*c.stored).power;
+        power = board::safeDrive(c.number, power);
         std::memcpy(&c.chip, &c.seen, sizeof(c.chip));
         c.known = true;
         // In this order for setupPending().
@@ -149,8 +153,12 @@ bool setupHeld(uint8_t channel) { return channels[channel - 1].misfit; }
 bool chipsFollow()
 {
     for (const Channel &c : channels)
-        if (!c.known || !same(c.chip, config.*c.stored))
+    {
+        const RadioConfig &stored = config.*c.stored;
+        // Of a power that is too high the chip has only a part.
+        if (!c.known || !same(c.chip, stored) || stored.power != board::safeDrive(c.number, stored.power))
             return false;
+    }
     return true;
 }
 

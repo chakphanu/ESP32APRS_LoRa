@@ -22,7 +22,8 @@ largest: rfBW 83945.5000
 largest: rfSF 4
 largest: rfCR 72
 largest: rfSync 49
-largest: rfPwr 77
+largest: rfPwr 77    <not aprs-lora-ht t-beam-s3-1w t-beam-s3-bpf>
+largest: rfPwr 1    <aprs-lora-ht t-beam-s3-1w t-beam-s3-bpf>
 largest: rfPA 28
 largest: rfMaxPwr 29
 largest: rfPream 56

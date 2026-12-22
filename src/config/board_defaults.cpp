@@ -2,6 +2,7 @@
 
 #include "main.h"
 #include "board/pmu_pins.h"
+#include "board/radio_drive.h"
 #include "board/t_beam_1w_pins.h"
 
 namespace fw::settings {
@@ -42,7 +43,6 @@ struct RadioPins
     radio.bw = 10.4F;
     radio.sf = 8;
     radio.cr = 5;
-    radio.power = 20;
 }
 
 [[maybe_unused]] void setUart0Pins(Configuration &config, int8_t rx, int8_t tx)
@@ -98,8 +98,13 @@ struct RadioPins
 
 } // namespace
 
-void setBoardDefaults([[maybe_unused]] Configuration &config)
+void setBoardDefaults(Configuration &config)
 {
+    config.rf.power = fw::board::radioDrive(1).factory;
+#ifdef RF2
+    config.rf1.power = fw::board::radioDrive(2).factory;
+#endif
+
 #ifdef TTGO_LORA32_V1
     setRadio(config.rf, RF_SX1276, {18, 5, 19, 27, 14, 26});
     setUart0Pins(config, 3, 1);
@@ -257,7 +262,6 @@ void setBoardDefaults([[maybe_unused]] Configuration &config)
 #elif defined(NAWS4)
     setRadio(config.rf, RF_SX1278, {17, 11, 15, 10, 9, 7});
     config.rf.freq_offset = 2500;
-    config.rf.power = 20;
     config.rf.rx_boost = false;
 
     setRadio(config.rf1, RF_SX1278, {16, 11, 15, 10, 46, 6, 5});
@@ -328,7 +332,6 @@ void setBoardDefaults([[maybe_unused]] Configuration &config)
     setText(config.igate_mycall, "CBBT0");
     setText(config.trk_mycall, "CBBT0");
     config.rf.en = true;
-    config.rf.power = 22;
     setGnssOnUart1(config, 19, 18);
     config.wifi_sta[1].enable = true;
     setText(config.wifi_sta[1].wifi_ssid, "BUOY");

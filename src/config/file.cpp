@@ -279,7 +279,7 @@ namespace
 {
 enum class FileState : uint8_t { Loaded, Missing, Damaged, NoMemory, Unreadable };
 
-FileState loadConfigFile(const char *filename, Configuration &config, size_t &fileSize, bool &converted)
+FileState loadConfigFile(const char *filename, Configuration &config, size_t &fileSize, LoadResult &result)
 {
     fileSize = 0;
     if (!LITTLEFS.exists(filename))
@@ -317,7 +317,7 @@ FileState loadConfigFile(const char *filename, Configuration &config, size_t &fi
         log_e("%s is no settings file", filename);
         return FileState::Damaged;
     }
-    converted = fw::settings::fromJson(doc, config);
+    result.converted = fw::settings::fromJson(doc, config, &result.lowered);
     return FileState::Loaded;
 }
 } // namespace
@@ -334,13 +334,13 @@ LoadResult loadConfiguration(const char *filename, Configuration &config)
     }
 
     size_t size = 0, backupSize = 0;
-    FileState state = loadConfigFile(filename, config, size, result.converted);
+    FileState state = loadConfigFile(filename, config, size, result);
     bool unreadable = state == FileState::Unreadable;
     // Without memory for this file, an older copy would not be the right answer.
     if (state != FileState::Loaded && state != FileState::NoMemory && strcmp(filename, backupFile) != 0)
     {
         log_d("%s unusable, trying %s", filename, backupFile);
-        state = loadConfigFile(backupFile, config, backupSize, result.converted);
+        state = loadConfigFile(backupFile, config, backupSize, result);
         unreadable = unreadable || state == FileState::Unreadable;
         if (state == FileState::Loaded)
         {

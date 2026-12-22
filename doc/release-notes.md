@@ -200,6 +200,12 @@ The factory settings of the boot button are only for the time until the next res
 start after an update they were also written to the file. That no longer happens. Commands by
 message still go off in the file.
 
+### T-Beam BPF: at most 12 dBm from the radio chip
+
+This board has a power amplifier that takes 10 dBm, and 12 at most. The firmware set 20 dBm. A new
+device now starts with 10. A stored power above 12 becomes 12 at the first start, with a line in the
+log, and the web page and `AT+RF_POWER` refuse more. The other boards keep their power.
+
 ### AT+WIFI? names the right mode
 
 It used to answer `Mode:STA` for the own network of the device and `Mode:AP` for a client.

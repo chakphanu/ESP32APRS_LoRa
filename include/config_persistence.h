@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <stdint.h>
 
 struct Config_Struct;
@@ -21,6 +22,9 @@ bool initialize(Start start = Start::Saved);
 // For the boot button, whose factory settings are only for the RAM: the save of a
 // conversion does not follow. The next start converts the old file again.
 void dropOwedSave();
+
+// LoadResult::lowered of the last load. The owner is told until the next one.
+inline std::atomic<uint8_t> loweredDrives{0};
 
 // False only when the data mutex could not be created during setup.
 // No Edit can succeed in that case, so read-only boot settings remain usable.

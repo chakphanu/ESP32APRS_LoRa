@@ -1,7 +1,7 @@
 #pragma once
 #include "Arduino.h"
 #include "command_mode.h"
-struct RadioConfig { bool en; int freq; };
+struct RadioConfig { bool en; int freq; int8_t power = 0; };
 typedef struct Config_Struct
 {
     fw::CommandMode message_commands = fw::CommandMode::Off;

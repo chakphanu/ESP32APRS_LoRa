@@ -53,6 +53,7 @@ void loadBootConfiguration()
 
     fw::settings::foundMemoryPins = findMemoryPins(); // The load looks at the pins.
     const LoadResult file = loadConfiguration(fw::config_paths::primaryFile, config);
+    fw::settings::loweredDrives = file.lowered;
     if (file.mustKeep)
     {
         log_e("Factory settings until the next restart, and no saves: the settings file may still be good");

@@ -45,7 +45,6 @@ void defaultConfig(Configuration &config)
     config.rf.sf = 12;
     config.rf.cr = 5;
     config.rf.sync = 0x12;
-    config.rf.power = 10;
     config.rf.max_power = 22;
     config.rf.preamble = 8;
     config.rf.lna = 1;

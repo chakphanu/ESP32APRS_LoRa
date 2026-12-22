@@ -568,6 +568,8 @@ struct LoadResult
     // Not loaded, but the file may be good: there was no memory for it, or the flash gave
     // an error. Save nothing over it.
     bool mustKeep = false;
+    // Bit 0 and 1: the stored power of this radio was too much for the PA of the board.
+    uint8_t lowered = 0;
     explicit operator bool() const { return loaded; }
 };
 // Uses the copy if the file is missing or damaged. If both are, one of them is kept under

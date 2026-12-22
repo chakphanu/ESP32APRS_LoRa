@@ -1,6 +1,7 @@
 #include "json_fields.h"
 
 #include "config.h"
+#include "board/radio_drive.h"
 #include "config/factory_key.h"
 #include "factory_intervals.h"
 #include "normalize.h"
@@ -626,6 +627,17 @@ void limitRadio(RadioConfig &radio, int offset, int gain, int maxPower, int lnaG
     radio.lna_ext = constrain(lnaGain, 0, 30);
 }
 
+// The PA of a board must not get more than it stands, see board/radio_drive.h.
+bool lowerDrive(unsigned number, RadioConfig &radio)
+{
+    const int8_t safe = fw::board::safeDrive(number, radio.power);
+    if (safe == radio.power)
+        return false;
+    log_w("RF%u: %d dBm is too much for the PA of this board, now %d", number, radio.power, safe);
+    radio.power = safe;
+    return true;
+}
+
 // What older versions have written in another way. True if the settings now differ from
 // the file and should be saved.
 bool convertOldFile(const JsonDocument &doc, Configuration &config)
@@ -694,7 +706,7 @@ void toJson(const Configuration &config, JsonDocument &doc)
     }
 }
 
-bool fromJson(const JsonDocument &doc, Configuration &config)
+bool fromJson(const JsonDocument &doc, Configuration &config, uint8_t *loweredDrives)
 {
     for (const Entry &entry : entries)
     {
@@ -728,7 +740,14 @@ bool fromJson(const JsonDocument &doc, Configuration &config)
 #if SOC_UART_NUM < 3
     config.uart2_enable = false;
 #endif
-    return convertOldFile(doc, config);
+    uint8_t lowered = lowerDrive(1, config.rf);
+#ifdef RF2
+    lowered |= lowerDrive(2, config.rf1) << 1;
+#endif
+    if (loweredDrives)
+        *loweredDrives = lowered;
+    const bool converted = convertOldFile(doc, config);
+    return converted || lowered;
 }
 
 // Every version since the first one with such a file has written these keys.
