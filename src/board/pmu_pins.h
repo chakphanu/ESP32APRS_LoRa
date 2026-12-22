@@ -35,9 +35,4 @@ inline constexpr int earlyPmuController = PMU_I2C_CONTROLLER;
 inline constexpr int earlyPmuController = -1;
 #endif
 
-#if defined(APRS_LORA_HT) && defined(IP5306)
-inline constexpr int ip5306Sda = 21;
-inline constexpr int ip5306Scl = 47;
-#endif
-
 } // namespace fw::board::detail

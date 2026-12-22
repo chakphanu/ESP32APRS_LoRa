@@ -1,7 +1,7 @@
 #include <Arduino.h>
 #include "main.h"
 #include "board/power.h"
-#include "board/boot_pin.h"
+#include "board/profile.h"
 #include "board/power_state.h"
 #include "board/pmu.h"
 #include "board/display_supply.h"
@@ -136,16 +136,16 @@ bool setupPower()
     pmuAvailability = PmuAvailability::Incomplete;
     if (error != 0)
     {
-        pinMode(fw::board::naws4PmuRecoveryPin, OUTPUT);
+        pinMode(fw::board::profile.pmuReset, OUTPUT);
         log_d("AXP152 Power OFF");
-        digitalWrite(fw::board::naws4PmuRecoveryPin, LOW);
+        digitalWrite(fw::board::profile.pmuReset, LOW);
         delay(7000);
-        digitalWrite(fw::board::naws4PmuRecoveryPin, HIGH);
+        digitalWrite(fw::board::profile.pmuReset, HIGH);
         delay(1000);
         log_d("AXP152 Power ON");
-        digitalWrite(fw::board::naws4PmuRecoveryPin, LOW);
+        digitalWrite(fw::board::profile.pmuReset, LOW);
         delay(1000);
-        digitalWrite(fw::board::naws4PmuRecoveryPin, HIGH);
+        digitalWrite(fw::board::profile.pmuReset, HIGH);
     }
 
     bool chipInitialized = false;
