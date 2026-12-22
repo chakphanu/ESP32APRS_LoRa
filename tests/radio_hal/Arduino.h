@@ -1,4 +1,5 @@
 #pragma once
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 
@@ -8,7 +9,12 @@ struct SPIClass {};
 // paused for stallMs right after it has read a pin.
 inline uint32_t clockMs, stallMs;
 inline uint32_t highFrom[8];
-inline uint32_t millis() { return clockMs; }
+inline uint32_t millis()
+{
+    static uint32_t reads = 0;
+    assert(++reads < 1000000 && "endless wait");
+    return clockMs;
+}
 inline void delay(uint32_t ms) { clockMs += ms; }
 inline int digitalRead(uint32_t pin)
 {

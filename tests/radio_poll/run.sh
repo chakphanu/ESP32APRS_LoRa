@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Assertions on APRS_poll that the golden traces of tests/radio_oracle do not
 # cover. Shares the fixture of the oracle and builds the same three variants.
-# Usage: run.sh [tree]. Prints every failed case; the traces go to a log.
+# Usage: run.sh [tree]. Prints every failed case. The traces are not kept: one of
+# them has millions of lines.
 set -eu
 cd "$(dirname "$0")"
 oracle=$PWD/../radio_oracle
@@ -21,8 +22,8 @@ for variant in single dual one_watt; do
         test.cpp "$oracle/library.cpp" "$oracle/fake_hal.cpp" "${sources[@]}" "$lib/CRC-CCIT.c" -o "$tmp/$variant"
     # One process per case: the library keeps its state in statics.
     for case in $("$tmp/$variant"); do
-        if ! "$tmp/$variant" "$case" >"$tmp/trace" 2>"$tmp/errors"; then
-            echo "FAIL $variant $case: $(grep -m1 -E 'Assertion|ERROR|runtime error' "$tmp/errors" || tail -1 "$tmp/errors")"
+        if ! timeout 120 "$tmp/$variant" "$case" >/dev/null 2>"$tmp/errors"; then
+            echo "FAIL $variant $case: $(grep -m1 -E 'Assertion|ERROR|runtime error' "$tmp/errors" || echo "ended without a message, or ran for 120 s")"
             failed=1
         fi
     done

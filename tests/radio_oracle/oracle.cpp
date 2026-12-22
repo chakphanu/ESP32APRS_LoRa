@@ -23,9 +23,25 @@ struct Worker {void (*fn)(void *)=nullptr; void *arg=nullptr; int channel=0;};
 static Worker workers[2];
 struct WorkerYield {};
 static void (*onMillis)()=nullptr;
-uint32_t millis(){if(onMillis)onMillis();return clockMs;}
+// A wait without an end is a fault of the library, and its trace would fill the
+// disk. The longest scenario waits 10.4 s and reads the clock 12 million times.
+static void endless(const char *what){
+    fflush(stdout);
+    fprintf(stderr,"ERROR: endless wait, the scenario %s\n",what);
+    abort();
+}
+uint32_t millis(){
+    static unsigned long reads=0;
+    if(++reads>50000000)endless("read the clock 50 million times");
+    if(onMillis)onMillis();
+    return clockMs;
+}
 static void (*onDelay)(unsigned long)=nullptr;
-void delay(unsigned long n){printf("delay %lu\n",n);clockMs+=n;if(onDelay)onDelay(n);}
+void delay(unsigned long n){
+    static unsigned long waited=0;
+    if((waited+=n)>60000)endless("waited 60 s in delay()");
+    printf("delay %lu\n",n);clockMs+=n;if(onDelay)onDelay(n);
+}
 long random(long low,long high){assert(low<high);printf("random %ld %ld -> %ld\n",low,high,low);return low;}
 extern "C" time_t time(time_t *out) noexcept {constexpr time_t fixed=1797856200;if(out)*out=fixed;return fixed;}
 FakeRadio &byCs(int cs){assert(cs==15 || cs==25);return radios[cs==15?0:1];}

@@ -20,7 +20,10 @@ for variant in single dual one_watt; do
         "$here/oracle.cpp" "$here/library.cpp" "$here/fake_hal.cpp" "${sources[@]}" "$lib/CRC-CCIT.c" -o "$out/$variant"
     extra=
     if [ "$variant" = dual ]; then extra="async fixed-fail fifo-takeover mixed"; fi
-    for case in $cases $extra; do "$out/$variant" "$case" >"$out/$variant-$case.trace"; done
+    # The largest trace has less than 100 KB.
+    for case in $cases $extra; do
+        (ulimit -f 20480; timeout 60 "$out/$variant" "$case" >"$out/$variant-$case.trace") || { echo "FAIL $variant $case"; exit 1; }
+    done
 done
 failed=0
 for trace in golden/*.trace; do

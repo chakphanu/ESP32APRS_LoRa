@@ -7,5 +7,5 @@ tree=$(realpath "${1:-../..}")
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 ../radio_oracle/build.sh "$tree" test.cpp "$tmp/check" -DRF2
-if ! "$tmp/check" >"$tmp/trace"; then tail -5 "$tmp/trace"; exit 1; fi
+if ! (ulimit -f 20480; timeout 60 "$tmp/check" >"$tmp/trace"); then tail -5 "$tmp/trace"; exit 1; fi
 grep passed "$tmp/trace"
