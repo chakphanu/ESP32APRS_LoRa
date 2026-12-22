@@ -3,6 +3,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[2]
@@ -22,7 +23,7 @@ def text(value):
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"').replace("??", "?\\?") + '"'
 
 
-out = ["// Made by cases.py"]
+out = ["// Made by cases.py", f"static const uint32_t signedAt = {int(time.time())};"]
 
 
 def key(name, height):
@@ -36,7 +37,7 @@ ids = {"N0CALL-10": "0000A1B2C3D4", "N0CALL-11": "0000A1B2C3D5"}
 
 
 def batch(name, path, sender, to, *commands):
-    lines = run("sign", "--yes", "--key", path, "--from", sender, "--to", to, "--device", ids[to], "--", *commands).splitlines()
+    lines = run("sign", "--yes", "--key", path, "--from", sender, "--to", to, "--device", ids[to], "--valid", "24", "--", *commands).splitlines()
     out.append(f"static const Signed {name} = {{{text(sender)}, {text(to)}, {text('^'.join(commands))}, "
                f"{{{', '.join(map(text, lines))}}}}};")
 
@@ -46,12 +47,13 @@ long_commands = ["AT+IGATE_COMMENT=" + "two  spaces, a colon: and a percent %s" 
                  "AT+TRK_COMMENT=" + "y" * 90, "AT+DIGI_EN?"]
 joined = "^".join(long_commands)
 # Put a space at the end of the first part, where messages lose it.
-long_commands[0] = long_commands[0][:61] + " " + long_commands[0][62:]
+cut = tool.PART_CHARS - tool.EXPIRY_CHARS - 1
+long_commands[0] = long_commands[0][:cut] + " " + long_commands[0][cut + 1:]
 batch("one", small, "N0CALL-7", "N0CALL-10", "AT+DIGI_EN=1")
 batch("three", small, "N0CALL-7", "N0CALL-10", *long_commands)
 batch("other", small, "K1ABC", "N0CALL-10", "AT+DIGI_EN=0", "AT+SAVECONFIG")
 batch("elsewhere", small, "N0CALL-7", "N0CALL-11", "AT+DIGI_EN=0")
-batch("full", small, "N0CALL-7", "N0CALL-10", "AT+TITLE=" + "z" * 239)
+batch("full", small, "N0CALL-7", "N0CALL-10", "AT+TITLE=" + "z" * (tool.COMMAND_CHARS - 9))
 out.append(f"static const char smallKeyLater[] = {text(run('export', '--key', small).strip())};")
 big = key("bigKey", 10)
 run("skip", "--key", big, "1023")

@@ -6,7 +6,7 @@
 
 namespace fw::signed_at {
 namespace {
-constexpr char label[] = "ESP32APRS signed AT 2";
+constexpr char label[] = "ESP32APRS signed AT 3";
 constexpr char keyStart[] = "SAT1:";
 constexpr uint32_t bit(unsigned n) { return uint32_t{1} << n; }
 
@@ -18,6 +18,20 @@ int hexValue(char c)
 int digitValue(char c)
 {
     return c >= '0' && c <= '9' ? c - '0' : c >= 'A' && c <= 'V' ? c - 'A' + 10 : -1;
+}
+
+// Base 32, most significant digit first.
+bool readNumber(const char *text, int digits, uint32_t &out)
+{
+    out = 0;
+    for (; digits; --digits, ++text)
+    {
+        const int digit = digitValue(*text);
+        if (digit < 0)
+            return false;
+        out = out * 32 + digit;
+    }
+    return true;
 }
 
 // Ascii85 without the short form for zeros. size is a multiple of 5.
@@ -54,16 +68,8 @@ struct Part
 
 bool readPart(const char *text, Part &out)
 {
-    if (text[0] != '#')
+    if (text[0] != '#' || !readNumber(text + 1, 3, out.index))
         return false;
-    out.index = 0;
-    for (int i = 1; i < 4; ++i)
-    {
-        const int digit = digitValue(text[i]);
-        if (digit < 0)
-            return false;
-        out.index = out.index * 32 + digit;
-    }
     const char kind = text[4];
     out.signature = kind >= 'A' && kind < static_cast<char>('A' + signatureParts);
     out.last = kind >= '0' && kind < static_cast<char>('0' + commandParts);
@@ -80,8 +86,11 @@ bool readPart(const char *text, Part &out)
         if (out.signature ? c < '!' || c > 'u' : c < ' ' || c > '}' || c == '{' || c == '|')
             return false;
     }
+    if (out.signature || out.number)
+        return true;
     // Commands start with "AT", which keeps chat such as "#1000 is mine" out.
-    return out.signature || out.number || !strncmp(out.text, "AT", 2);
+    uint32_t expiry;
+    return readNumber(out.text, expiryChars, expiry) && !strncmp(out.text + expiryChars, "AT", 2);
 }
 } // namespace
 
@@ -281,21 +290,23 @@ bool Receiver::receive(const char *station, const char *from, const char *text, 
     return true;
 }
 
-bool Receiver::verify(const Batch &batch, char *commands)
+bool Receiver::verify(const Batch &batch, char *commands, uint32_t &expiry)
 {
-    // What was signed: label, device, sender, index and commands, one per line.
-    char message[sizeof(label) + deviceIdSize + callSize + 12 + commandChars];
-    const size_t head = snprintf(message, sizeof(message), "%s\n%s\n%s\n%u\n", label, device, batch.sender,
-                                 static_cast<unsigned>(batch.index));
-    const size_t size = (batch.commandCount - 1) * partChars + batch.length[batch.commandCount - 1];
-    memcpy(message + head, batch.commands, size);
-    memcpy(commands, batch.commands, size);
+    if (!readNumber(batch.commands, expiryChars, expiry))
+        return false;
+    const size_t size = (batch.commandCount - 1) * partChars + batch.length[batch.commandCount - 1] - expiryChars;
+    memcpy(commands, batch.commands + expiryChars, size);
+    // What was signed: label, device, sender, index, expiry and commands, one per line.
+    char message[sizeof(label) + deviceIdSize + callSize + 20 + commandChars];
+    const size_t head = snprintf(message, sizeof(message), "%s\n%s\n%s\n%u\n%u\n", label, device, batch.sender,
+                                 static_cast<unsigned>(batch.index), static_cast<unsigned>(expiry));
+    memcpy(message + head, commands, size);
     commands[size] = 0;
     return decode(batch.signature, signatureLength, scratch) &&
            lms::verify(key.lms, batch.index, scratch, message, head + size);
 }
 
-Event Receiver::poll(uint32_t now)
+Event Receiver::poll(uint32_t now, uint32_t unixTime)
 {
     Event event;
     for (unsigned i = 0; i < 2; ++i)
@@ -312,7 +323,8 @@ Event Receiver::poll(uint32_t now)
         {
             if (verifyWait[i])
                 continue;
-            if (verify(batch, event.text))
+            uint32_t expiry;
+            if (verify(batch, event.text, expiry))
             {
                 // Store first. After a power cut the batch may be lost, but it
                 // can never run twice.
@@ -327,7 +339,8 @@ Event Receiver::poll(uint32_t now)
                 for (Batch &other : batches)
                     if (other.index < next)
                         other.used = false;
-                event.kind = Event::Kind::Run;
+                // An expired batch is used up as well. The clock could be lost later.
+                event.kind = unixTime / 3600 >= expiry ? Event::Kind::Expired : Event::Kind::Run;
                 return event;
             }
             event.text[0] = 0;

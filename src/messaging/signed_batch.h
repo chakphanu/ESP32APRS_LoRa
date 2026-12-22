@@ -9,11 +9,14 @@
 // A message is "#", 3 base 32 digits for the index, a letter for the part, and
 // up to 62 characters. Parts A to R are the signature, in Ascii85. Parts a to c
 // and one of 0 to 3 are the commands in readable text; the digit marks the last
-// part and tells how many come before it. See doc/firmware-signed-at.md.
+// part and tells how many come before it. Before the first command come 4 base
+// 32 digits: the hour since 1970 at which the batch expires.
+// See doc/firmware-signed-at.md.
 namespace fw::signed_at {
 constexpr size_t partChars = 62;
 constexpr size_t commandParts = 4;
-constexpr size_t commandChars = partChars * commandParts;
+constexpr size_t expiryChars = 4;
+constexpr size_t commandChars = partChars * commandParts - expiryChars;
 constexpr size_t signatureChars = lms::signatureSize(lms::maxHeight) / 4 * 5;
 constexpr size_t signatureParts = (signatureChars + partChars - 1) / partChars;
 constexpr size_t callSize = 10;
@@ -52,7 +55,7 @@ protected:
 
 struct Event
 {
-    enum class Kind { None, Ask, WrongSignature, NotStored, Run } kind = Kind::None;
+    enum class Kind { None, Ask, WrongSignature, NotStored, Expired, Run } kind = Kind::None;
     uint32_t index = 0;
     char sender[callSize] = {};
     // Run: the commands with separators. Ask: the letters of the missing parts.
@@ -72,7 +75,9 @@ public:
     bool receive(const char *station, const char *sender, const char *text, uint32_t now);
 
     // Call after receive() and every few seconds. Checks at most one signature.
-    Event poll(uint32_t now);
+    // unixTime is 0 while the clock of the device is not set. Batches do not
+    // expire then.
+    Event poll(uint32_t now, uint32_t unixTime);
 
     uint32_t next() const { return key.next; }
 
@@ -88,7 +93,7 @@ private:
         uint8_t asked, failed;                    // Requests sent, wrong signatures.
         uint8_t length[commandParts];
         char signature[signatureParts * partChars];
-        char commands[commandChars];
+        char commands[partChars * commandParts]; // After the expiry.
 
         bool complete(uint32_t signatureAll) const;
         void missing(uint32_t signatureAll, char *out) const;
@@ -96,7 +101,7 @@ private:
 
     Batch *batchFor(bool own, const char *sender, uint32_t index, uint32_t now);
     bool mostlyHere(const Batch &batch) const;
-    bool verify(const Batch &batch, char *commands);
+    bool verify(const Batch &batch, char *commands, uint32_t &expiry);
 
     Key key;
     char device[deviceIdSize];

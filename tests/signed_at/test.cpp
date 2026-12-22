@@ -56,7 +56,7 @@ struct Device
         for (const auto &part : parts)
         {
             offer(sender, part);
-            const Event event = receiver->poll(now += 10000);
+            const Event event = receiver->poll(now += 10000, clock);
             if (event.kind != Kind::None)
             {
                 assert(result.kind == Kind::None);
@@ -71,7 +71,7 @@ struct Device
     {
         for (const uint32_t start = now; now - start < time; now += 1000)
         {
-            const Event event = receiver->poll(now);
+            const Event event = receiver->poll(now, clock);
             if (event.kind != Kind::None)
                 return event;
         }
@@ -82,6 +82,7 @@ struct Device
     Flash flash;
     std::string id, call = "N0CALL-10";
     std::unique_ptr<Receiver> receiver;
+    uint32_t clock = signedAt;
     uint32_t now = UINT32_MAX - 60000; // The clock wraps around during the tests.
 };
 
@@ -142,7 +143,7 @@ static void testGoodBatches()
     {
         for (const auto &part : batch->parts)
             assert(part.size() <= 67);
-        assert(batch->parts.size() == (batch->commands.size() + 61) / 62 + (line == bigKey ? 18 : 16));
+        assert(batch->parts.size() == (batch->commands.size() + expiryChars + 61) / 62 + (line == bigKey ? 18 : 16));
         // In order, backwards, with every part twice, and in lower case callsigns.
         std::vector<std::string> back(batch->parts.rbegin(), batch->parts.rend()), twice = batch->parts;
         twice.insert(twice.end(), batch->parts.begin(), batch->parts.end());
@@ -237,6 +238,24 @@ static void testReplay()
     assert(end.send(last).kind == Kind::None && !end.offer("N0CALL", "#100Axxx"));
 }
 
+static void testExpiry()
+{
+    // Signed for 24 hours, rounded up to a full hour.
+    const uint32_t end = (signedAt / 3600 + 25) * 3600;
+    const auto send = [](uint32_t clock) {
+        Device device(smallKey);
+        device.clock = clock;
+        const Kind kind = device.send(one).kind;
+        assert(device.flash.next == 1);
+        // It is used up, also if the device forgets the time.
+        device.clock = 0;
+        assert(device.send(one).kind == Kind::None);
+        return kind;
+    };
+    assert(send(end - 1) == Kind::Run && send(0) == Kind::Run);
+    assert(send(end) == Kind::Expired && send(UINT32_MAX) == Kind::Expired);
+}
+
 static void testLoss()
 {
     // Lose every single part in turn, then every pair with the command parts.
@@ -275,16 +294,16 @@ static void testLoss()
 static void testOversizeAndChat()
 {
     Device device(bigKey);
-    for (const char *chat : {"", "#", "#0", "#00", "#000", "#000A", "#000a", "#0000", "#000S!!", "#000d!!", "#0004AT", "#000Ahello",
-                             "#0000hello", "#00W0AT", "#00a0AT", "hello", "AT+RESET", "#000aAT{1", "#000aAT~", "#V000AT", "#HELLO world"})
+    for (const char *chat : {"", "#", "#0", "#00", "#000", "#000A", "#000a", "#0000", "#000S!!", "#000d!!", "#0004AT", "#000Ahello", "#0000AT", "#0000F89AT", "#0000F8W3AT",
+                             "#0000hello", "#00W0F893AT", "#00a0F893AT", "hello", "AT+RESET", "#000aF893AT{1", "#000aF893AT~", "#V000F893AT", "#HELLO world"})
         assert(!device.offer("N0CALL", chat));
     const std::string head = "#000";
-    assert(!device.offer("N0CALL", head + "0AT" + std::string(61, 'x')));
-    assert(!device.offer("N0CALL", head + "0AT" + std::string(100000, 'x')));
+    assert(!device.offer("N0CALL", head + "0F893AT" + std::string(57, 'x')));
+    assert(!device.offer("N0CALL", head + "0F893AT" + std::string(100000, 'x')));
     assert(!device.offer("N0CALL", head + "A" + std::string(61, '!')) && !device.offer("N0CALL", head + "A" + std::string(63, '!')));
     assert(!device.offer("N0CALL", head + "R" + std::string(62, '!')) && device.offer("N0CALL", head + "R" + std::string(56, '!')));
-    assert(!device.offer("N0CALLN0CALL", head + "0AT") && !device.offer("", head + "0AT"));
-    assert(device.offer("N0CALL", head + "0AT" + std::string(60, 'x')));
+    assert(!device.offer("N0CALLN0CALL", head + "0F893AT") && !device.offer("", head + "0F893AT"));
+    assert(device.offer("N0CALL", head + "0F893AT" + std::string(56, 'x')));
     // A height 5 key has 16 signature parts.
     Device small(smallKey);
     assert(!small.offer("N0CALL", head + "Q" + std::string(62, '!')) && !small.offer("N0CALL", head + "R" + std::string(56, '!')));
@@ -320,7 +339,7 @@ static void testFlood()
             auto fake = "#00" + std::string(1, "0123456789ABCDEFGHIJKLMNOPQRSTUV"[stranger % 32]) + one.parts[1 + stranger % 16].substr(4);
             fake[10] = 'x';
             device.offer("X" + std::to_string(stranger % 7) + "YZ", fake);
-            const Event event = device.receiver->poll(device.now += 10);
+            const Event event = device.receiver->poll(device.now += 10, device.clock);
             asks += event.kind == Kind::Ask || event.kind == Kind::WrongSignature;
             if (event.kind == Kind::Run)
                 result = event;
@@ -339,7 +358,7 @@ static void testFlood()
         for (const auto &part : one.parts)
         {
             busy.offer("X1YZ", part);
-            busy.receiver->poll(busy.now += 1);
+            busy.receiver->poll(busy.now += 1, busy.clock);
         }
     assert(hashes < 4ul * 26 * 255);
     printf("17000 messages in 17 s: %lu hashes\n", hashes);
@@ -347,7 +366,7 @@ static void testFlood()
 
     // A stranger who stays quiet loses the place to another sender.
     Device shared(smallKey);
-    assert(shared.offer("X1YZ", "#0080AT"));
+    assert(shared.offer("X1YZ", "#0080F893AT"));
     shared.now += askAfter;
     assert(shared.send(other).kind == Kind::Run);
     // Once started, no other stranger can take the place, nor can an older batch of its sender.
@@ -356,9 +375,9 @@ static void testFlood()
     for (const auto &part : other.parts)
     {
         kept.offer(other.sender, part);
-        kept.offer(other.sender, "#0010AT");
-        kept.offer("X1YZ", "#0080AT");
-        event = kept.receiver->poll(kept.now += 10000);
+        kept.offer(other.sender, "#0010F893AT");
+        kept.offer("X1YZ", "#0080F893AT");
+        event = kept.receiver->poll(kept.now += 10000, kept.clock);
     }
     assert(event.kind == Kind::Run && other.commands == event.text);
     // A newer batch of the same sender replaces the one it gave up.
@@ -408,13 +427,13 @@ static void testForgedParts()
             for (const auto &text : {fake, part})
             {
                 device.offer(one.sender, text);
-                assert(device.receiver->poll(device.now += 500).kind != Kind::Run);
+                assert(device.receiver->poll(device.now += 500, device.clock).kind != Kind::Run);
             }
         }
     assert(hashes && hashes < ((device.now - start) / verifyGap + 1) * 26ul * 255);
     // Once that stops, a complete batch gets through.
     device.now += silenceLimit;
-    device.receiver->poll(device.now);
+    device.receiver->poll(device.now, device.clock);
     assert(device.send(one).kind == Kind::Run);
 
     // The last command part under a lower number, which hides a command.
@@ -439,9 +458,9 @@ static void testRandomInput()
     for (int i = 0; i < 200000; ++i)
     {
         std::string text = "#00" + std::string(1, '0' + random(3)) + kinds[random(sizeof(kinds) - 1)];
-        text += random(2) ? std::string(random(4) ? 62 : 56, '!' + random(85)) : "AT" + std::string(random(63), ' ' + random(95));
+        text += random(2) ? std::string(random(4) ? 62 : 56, '!' + random(85)) : "F893AT" + std::string(random(59), ' ' + random(95));
         device.offer(random(2) ? "N0CALL" : "K1ABC", text);
-        assert(device.receiver->poll(device.now += random(2000)).kind != Kind::Run);
+        assert(device.receiver->poll(device.now += random(2000), device.clock).kind != Kind::Run);
     }
 }
 
@@ -483,7 +502,7 @@ static void testCommands()
         assert(fake.ran.empty() && !outcome.restart && strstr(outcome.reply, " NOT ALLOWED"));
     }
     const std::string many = [] { std::string text = "AT"; while (text.size() + 3 <= commandChars) text += "^AT"; return text; }();
-    check(many.c_str(), "#00A 83/83 OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK", 83);
+    check(many.c_str(), "#00A 81/81 OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK", 81);
     check("AT+SAVECONFIG^AT+RESET", "#00A 0/2 Failed to Save Configuration", 1, false, "Failed to Save Configuration");
 
     for (const auto &[command, rule] : scriptRules)
@@ -501,6 +520,7 @@ int main()
     testGoodBatches();
     testChangedFields();
     testReplay();
+    testExpiry();
     testLoss();
     testOversizeAndChat();
     testFlood();

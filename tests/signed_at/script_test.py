@@ -4,6 +4,7 @@ import fcntl
 import io
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -55,6 +56,11 @@ with tempfile.TemporaryDirectory() as folder:
         assert code == 1 and not out and "device A1B2C3D4E5F6" in err and "\n    AT+DIGI_EN=1\n    AT\n" in err
     assert json.loads(key.read_text())["next"] == 0 and not json.loads(key.read_text())["devices"]
 
+    # The hour of expiry, rounded up.
+    with mock.patch.object(tool.time, "time", lambda: 1800000000), mock.patch.object(sys, "stdin", Terminal("n\n")):
+        assert "valid until 2027-01-1" in run(*ask, "--valid", 2)[2]
+    assert tool.make_parts(0, 500003, "AT", b"")["z"] == "#0000F893AT" and int("F893", 32) == 500003
+
     # The new index is on disk before the signature is made.
     order = []
     real_sign, real_write = tool.sign_message, tool.write_durably
@@ -72,7 +78,7 @@ with tempfile.TemporaryDirectory() as folder:
         code, first, note = run(*sign, *device, "AT")
     assert code == 0 and order == ["write", "write", "sign", "write"] and "31 of 32" in note
     assert key.stat().st_mode & 0o777 == 0o600 and len(first.splitlines()) == 17
-    assert first.startswith("#0000AT\n")
+    assert re.match("#0000[0-9A-V]{4}AT\n", first)
 
     # A failure at any write leaves no signature, and never gives an index back.
     for fail_at in range(3):
@@ -87,7 +93,7 @@ with tempfile.TemporaryDirectory() as folder:
         with mock.patch.object(tool, "write_durably", failing):
             stopped("disk full", *sign, "AT")
     code, second, _ = run(*sign, "AT")
-    assert code == 0 and second.startswith("#0030AT\n")  # The first failure came before the index was taken.
+    assert code == 0 and re.match("#0030[0-9A-V]{4}AT\n", second)  # The first failure came before the index was taken.
 
     # A restored backup.
     used = int(second[1:4], 32) + 1
@@ -124,13 +130,13 @@ with tempfile.TemporaryDirectory() as folder:
     assert run("resend", "--key", key, batch, "zBP")[1].splitlines() == [lines[0], lines[2], lines[16]]
     stopped("no part Q", "resend", "--key", key, batch, "AQ")
     stopped("not stored", "resend", "--key", key, "00V")
-    assert run("resend", "--key", key, batch, "z", "--tnc2")[1] == f"N0CALL>APE32L::N0CALL-10:#{batch}0AT\n"
+    assert run("resend", "--key", key, batch, "z", "--tnc2")[1] == f"N0CALL>APE32L::N0CALL-10:{lines[0]}\n"
 
     # Bad input does not use up an index.
     for text, command in (("does not take", 'AT+HTTP_PASSWORD="x"'), ("does not take", "AT+LOGREAD=trk,1"),
                           ("does not take", "AT+AT_CMD_MSG=1"), ("cut the connection", "AT+RF_FREQ=433.775"),
                           ("cannot carry", "AT+TITLE=a{b"), ("cannot carry", "AT+TITLE=a^b"), ("start with AT", "hello"),
-                          ("plain ASCII", "AT+TITLE=\u0e01"), ("holds 248", "AT+TITLE=" + "x" * 240),
+                          ("plain ASCII", "AT+TITLE=\u0e01"), ("holds 244", "AT+TITLE=" + "x" * 240),
                           ("spaces", "AT+TITLE=" + " " * 150 + "x")):
         stopped(text, *sign, command)
     stopped("last command", *sign, "AT+RESET", "AT")

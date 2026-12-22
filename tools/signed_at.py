@@ -28,6 +28,7 @@ import re
 import secrets
 import sys
 import tempfile
+import time
 from multiprocessing import Pool
 from pathlib import Path
 
@@ -37,9 +38,10 @@ OTS_TYPE = 8  # LMOTS_SHA256_N24_W8
 LMS_TYPES = {5: 0x0A, 10: 0x0B}  # Tree height: LMS_SHA256_M24_H5 and _H10
 
 # These must match src/messaging/signed_batch.h and signed_commands.cpp. A test compares them.
-LABEL = "ESP32APRS signed AT 2"
+LABEL = "ESP32APRS signed AT 3"
 PART_CHARS = 62
-COMMAND_PARTS = 4
+EXPIRY_CHARS = 4
+COMMAND_CHARS = 4 * PART_CHARS - EXPIRY_CHARS
 SEPARATOR = "^"
 DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUV"
 TLM = "TLM_AVG TLM_INTERVAL TLM_OFFSET TLM_PRECISION TLM_SENSOR"
@@ -149,8 +151,12 @@ def verify_message(public, q, short, message):
 
 # ---------- Messages ----------
 
+def base32(value, digits):
+    return "".join(DIGITS[value >> 5 * i & 31] for i in reversed(range(digits)))
+
+
 def index_text(q):
-    return DIGITS[q >> 10] + DIGITS[q >> 5 & 31] + DIGITS[q & 31]
+    return base32(q, 3)
 
 
 def index_value(text):
@@ -196,15 +202,15 @@ def join_commands(commands):
     if any(c in ("AT+RESET", "AT+RESTART") for c in cleaned[:-1]):
         raise Stop("AT+RESET must be the last command")
     text = SEPARATOR.join(cleaned)
-    if len(text) > COMMAND_PARTS * PART_CHARS:
-        raise Stop(f"{len(text)} characters of commands: one batch holds {COMMAND_PARTS * PART_CHARS}")
-    if not all(piece.strip() for piece in split(text)):
+    if len(text) > COMMAND_CHARS:
+        raise Stop(f"{len(text)} characters of commands: one batch holds {COMMAND_CHARS}")
+    if not all(piece.strip() for piece in split("x" * EXPIRY_CHARS + text)):
         raise Stop("Too many spaces in a row")
     return text
 
 
-def signed_text(device, sender, q, commands):
-    return "\n".join((LABEL, device, sender, str(q), commands)).encode("ascii")
+def signed_text(device, sender, q, expiry, commands):
+    return "\n".join((LABEL, device, sender, str(q), str(expiry), commands)).encode("ascii")
 
 
 def encode(data):
@@ -216,11 +222,11 @@ def split(text):
     return [text[i:i + PART_CHARS] for i in range(0, len(text), PART_CHARS)]
 
 
-def make_parts(q, commands, short):
+def make_parts(q, expiry, commands, short):
     """Messages by part letter: commands a, b, c, then z for the last; signature A to R."""
     head = "#" + index_text(q)
     parts = {}
-    pieces = split(commands)
+    pieces = split(base32(expiry, EXPIRY_CHARS) + commands)
     for i, piece in enumerate(pieces):
         last = i == len(pieces) - 1
         parts["z" if last else "abcd"[i]] = head + ("0123"[i] if last else "abcd"[i]) + piece
@@ -411,17 +417,20 @@ def sign(args):
         device = args.device or key.data["devices"].get(args.to)
         if not device:
             raise Stop(f"Give the ID of {args.to} once with --device. The web page of the device shows it")
-        print(f"Sign for {args.to}, device {device}, sent by {args.source}, to run in this order:", file=sys.stderr)
+        expiry = int(time.time()) // 3600 + args.valid + 1  # In hours, rounded up.
+        until = time.strftime("%Y-%m-%d %H:%M", time.localtime(expiry * 3600))
+        print(f"Sign for {args.to}, device {device}, sent by {args.source}, valid until {until}, to run in this order:",
+              file=sys.stderr)
         for command in commands.split(SEPARATOR):
             print(f"    {command}", file=sys.stderr)
         confirm(f"This uses 1 of {key.total - key.next} signatures. Sign? [y/N] ", "y", args.yes)
         key.data["devices"][args.to] = device
         q = key.take_index()  # On disk before the signature exists.
-        message = signed_text(device, args.source, q, commands)
+        message = signed_text(device, args.source, q, expiry, commands)
         short = sign_message(key.key_id, key.seed, key.nodes, q, secrets.token_bytes(N), message)
         if not verify_message(key.public(), q, short, message):
             raise Stop(f"The new signature is wrong, so it is not shown. Is {key.path} damaged?")
-        parts = make_parts(q, commands, short)
+        parts = make_parts(q, expiry, commands, short)
         # The same signature cannot be made again, so keep the last few batches.
         batches = key.data["batches"]
         batches[index_text(q)] = {"to": args.to, "from": args.source, "parts": parts}
@@ -513,6 +522,8 @@ def main(argv=None):
     entry.add_argument("--to", required=True, help="message callsign of the device")
     entry.add_argument("--device", type=device_id, metavar="ID",
                        help="12 characters that identify the device. Needed once for each callsign")
+    entry.add_argument("--valid", type=int, choices=range(1, 24 * 365 + 1), default=24, metavar="HOURS",
+                       help="a device that knows the time does not run the batch later than this (default 24)")
     entry.add_argument("--yes", action="store_true", help="do not ask before signing, for use in scripts")
     entry.add_argument("commands", nargs="+", metavar="COMMAND")
     entry.add_argument("--tnc2", action="store_true", help="print whole packets, not only the message text")
