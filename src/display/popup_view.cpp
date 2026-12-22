@@ -147,13 +147,10 @@ void setTelemetry(const TelemetryType &row, const char *call, PopupView &view)
     for (int i = 0; i < 5; ++i)
     {
         PopupView::Cell &cell = view.cells[i];
-        const float value = row.VAL[i];
+        cell.known = row.ch_mask >> i & 1;
+        cell.value = row.VAL[i];
         copy(cell.name, row.PARM[i]);
-        if (row.ch_mask >> i & 1)
-            snprintf(cell.number, sizeof(cell.number), "%.*f", fmodf(value, 1) != 0, value);
-        else
-            copy(cell.number, fw::position::kUiUnavailable);
-        copy(cell.unit, row.ch_mask >> i & 1 ? row.UNIT[i] : "");
+        copy(cell.unit, row.UNIT[i]);
     }
     view.hasBits = row.bits_valid;
     view.bits = row.BITS;
@@ -227,13 +224,19 @@ void formatPopup(const PopupInput &input, PopupView &view)
 
 PopupCellText popupCellText(const PopupView::Cell &cell, bool named, size_t width)
 {
-    size_t room = width - std::min(width, strlen(cell.number));
+    char number[28];
+    if (!cell.known)
+        copy(number, fw::position::kUiUnavailable);
+    else if (size_t(snprintf(number, sizeof(number), "%.*f", fmodf(cell.value, 1) != 0, cell.value)) > width &&
+             size_t(snprintf(number, sizeof(number), "%.0f", cell.value)) > width)
+        snprintf(number, sizeof(number), "%.0e", cell.value);
+    size_t room = width - std::min(width, strlen(number));
     const size_t name = named ? std::min(strlen(cell.name), room ? room - 1 : 0) : 0;
     if (name)
         room -= name + 1;
     PopupCellText out;
-    snprintf(out.text, sizeof(out.text), "%.*s%s%s%s", int(name), cell.name, name ? ":" : "", cell.number,
-             strlen(cell.unit) <= room ? cell.unit : "");
+    snprintf(out.text, sizeof(out.text), "%.*s%s%s%s", int(name), cell.name, name ? ":" : "", number,
+             cell.known && strlen(cell.unit) <= room ? cell.unit : "");
     return out;
 }
 

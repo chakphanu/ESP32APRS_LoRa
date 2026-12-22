@@ -59,7 +59,8 @@ struct PopupView
     struct Cell
     {
         char name[10];
-        char number[16]; // Or that there is none.
+        bool known;
+        float value;
         char unit[10];
     } cells[5];
     char owner[10]; // Only if it is not the sender.
@@ -97,11 +98,12 @@ bool popupNeedsTelemetry(const pbuf_t &packet);
 // The view borrows text from the packet.
 void formatPopup(const PopupInput &input, PopupView &view);
 
-// One channel in at most width characters. The number stays whole: the unit goes
-// first, then the end of the name.
+// One channel in at most width characters. The unit goes first, then the end of
+// the name, then the decimal place. A number that is still too long is rounded to
+// one digit, like 1e+06. Shorter than -1e+06 it cannot be.
 struct PopupCellText
 {
-    char text[40];
+    char text[48];
 };
 PopupCellText popupCellText(const PopupView::Cell &cell, bool named, size_t width);
 

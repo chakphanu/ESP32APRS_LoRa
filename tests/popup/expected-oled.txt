@@ -501,14 +501,14 @@ rendered 9f3c8dc0
   65,37 small 1 "CH:-123456"
   2,46 small 1 "CH5:-1234567.5"
 N0CALL-7>APRS:T#005,3e10,1,123456789012345,-123456789012,99999999999999999999
-rendered b7bbdda7
+rendered 93d8067c
   20,13 bold 1 "N0CALL-7"
   40,18 small 0 "TELEMETRY"
   2,28 small 1 "Battery:--"
   65,28 small 1 "CH2:1"
-  2,37 small 1 "123456788103168"
-  65,37 small 1 "-123456790528" OVERLAPS CUT
-  2,46 small 1 "CH5:100000002004087"
+  2,37 small 1 "CH3:1e+14"
+  65,37 small 1 "CH4:-1e+11"
+  2,46 small 1 "CH5:1e+20"
 N0CALL-7>APRS:;WXSTN    *092345z4903.50N/07201.75W-|ss11223344|
 rendered f47c794b
   20,13 bold 1 "WXSTN"

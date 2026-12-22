@@ -408,11 +408,12 @@ rendered e6ceaa92
   36,22 small 1 "4"
   0,32 small 1 "5"
 N0CALL-7>APRS:T#005,12.25,-0.04,1000.5,99999,7
-rendered d526a3af
+rendered 5fc9f276
   10,1 small 0 "TELEMETRY"
   0,12 small 1 "12.2"
   36,12 small 1 "-0.0"
-  0,22 small 1 "1000.599999"
+  0,22 small 1 "1000"
+  36,22 small 1 "99999"
   0,32 small 1 "7"
 N0CALL-7>APRS:T#005,1,nan,2.5,0x10,5
 rendered 06c2a9dc
@@ -423,30 +424,30 @@ rendered 06c2a9dc
   36,22 small 1 "--"
   0,32 small 1 "5"
 N0CALL-7>APRS:T#005,-1234.5,999999.5,1,2,123456
-rendered d0e91fdf
+rendered 45e2d597
   10,1 small 0 "TELEMETRY"
-  0,12 small 1 "-1234.5"
-  36,12 small 1 "999999.5" OVERLAPS CUT
+  0,12 small 1 "-1234"
+  36,12 small 1 "1e+06"
   0,22 small 1 "1"
   36,22 small 1 "2"
   0,32 small 1 "123456"
 N0CALL-7>APRS:T#005,,nan,3,,,
 skipped
 N0CALL-7>APRS:T#005,1000.5,99999,-99999.5,-123456,-1234567.5
-rendered 7566e5c4
+rendered df8badbd
   10,1 small 0 "TELEMETRY"
-  0,12 small 1 "1000.599999"
-  0,22 small 1 "-99999.5"
-  36,22 small 1 "-123456" OVERLAPS CUT
+  0,12 small 1 "1000"
+  36,12 small 1 "99999"
+  0,22 small 1 "-1e+05-1e+05"
   0,32 small 1 "-1234567.5"
 N0CALL-7>APRS:T#005,3e10,1,123456789012345,-123456789012,99999999999999999999
-rendered f173d3ca
+rendered 32ebb542
   10,1 small 0 "TELEMETRY"
   0,12 small 1 "--"
   36,12 small 1 "1"
-  0,22 small 1 "123456788103168" CUT
-  36,22 small 1 "-123456790528" OVERLAPS CUT
-  0,32 small 1 "100000002004087" CUT
+  0,22 small 1 "1e+14"
+  36,22 small 1 "-1e+11"
+  0,32 small 1 "1e+20"
 N0CALL-7>APRS:;WXSTN    *092345z4903.50N/07201.75W-|ss11223344|
 rendered cce610c4
   16,4 small 1 "WXSTN"
