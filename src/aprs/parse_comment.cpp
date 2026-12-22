@@ -53,10 +53,12 @@ int parse_aprs_comment(pbuf_t *pb, char const *input, unsigned int const input_l
 		if (((course >= 0 && course <= 360) || unknownThreeDigitField(rest)) &&
 			(speed >= 0 || unknownThreeDigitField(rest + 4)))
 		{
-			pb->flags |= F_CSRSPD;
-			if (!pb->course && course >= 1)
+			// "000/000", ".../..." and blanks mean that neither is known.
+			if (course > 0 || speed > 0)
+				pb->flags |= F_CSRSPD;
+			if (course > 0)
 				pb->course = course;
-			if (!pb->speed && speed >= 0)
+			if (speed > 0)
 				pb->speed = speed * KNOT_TO_KMH;
 			parse_remove_part(rest, rest_len, 0, 7, &rest_len);
 		}

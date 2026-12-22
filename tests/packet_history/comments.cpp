@@ -91,10 +91,10 @@ void positions(pbuf_t &frame, bool wrapped)
         {"Home 088/036 QTH", "Home 088/036 QTH", 0},
         {"088/036Home", "Home", F_CSRSPD, "", 0, 88, 66.672},
         {"088/036", "", F_CSRSPD, "", 0, 88, 66.672},
-        {"000/000", "", F_CSRSPD},
-        {".../...Home", "Home", F_CSRSPD},
-        {"VVV/VVVHome", "Home", F_CSRSPD},
-        {"   /   Home", "Home", F_CSRSPD},
+        {"000/000", "", 0},
+        {".../...Home", "Home", 0},
+        {"VVV/VVVHome", "Home", 0},
+        {"   /   Home", "Home", 0},
         {"   /036Home", "Home", F_CSRSPD, "", 0, 0, 66.672},
         {"088/   Home", "Home", F_CSRSPD, "", 0, 88},
         {"088/...Home", "Home", F_CSRSPD, "", 0, 88},
@@ -490,7 +490,7 @@ void waves(pbuf_t &frame, bool wrapped)
         });
         for (const char *tail : {".../...", "VVV/VVV", "000/000"})
             checkTail(tail, [](const pbuf_t &parsed) {
-                return !(parsed.packettype & (T_WX | T_WAVE)) && (parsed.flags & F_CSRSPD) &&
+                return !(parsed.packettype & (T_WX | T_WAVE)) && !(parsed.flags & F_CSRSPD) &&
                     !parsed.course && !parsed.speed && commentMatches(parsed, "");
             });
         for (const char *tail : {"180/004g010t077", "c180s004g010t077"})
