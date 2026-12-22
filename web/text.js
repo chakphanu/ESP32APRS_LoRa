@@ -77,6 +77,7 @@ export const text = {
   runCommands: "Commands by APRS message",
   runCommandsHelp: "Off: every message is only text. Require signed: only commands with your signature run. Insecure: commands of every station run.",
   insecureQuestion: "Let every station command this device?\n\nAny station, by RF or through APRS-IS, can then change and restart this device, and read the settings that it can change. Nobody checks who sends a command, and call signs can be faked.",
+  leftInsecure: "Saved, with all settings that are in use now. Other stations may have changed some of them: look through the pages, or load a settings file that you trust.",
   newKey: "New public key", newKeyHelp: "The line that signed_at.py export prints. It replaces the present key.", storeKey: "Store the key", keyStored: "The key is stored.",
   batch: "Batch", line: "Line", oldReturn: "The old settings return by themselves in about",
   sendBatch: "Send a batch to another device", sendHelp: "This device sends the messages one by one and repeats what the other device asks for. It needs no key.",
