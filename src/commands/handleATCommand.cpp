@@ -54,8 +54,13 @@ static std::optional<String> radioPin(const char *cmd, const char *prefix, Radio
     return std::nullopt;
 }
 
-String handleATCommand(String cmd, size_t replyLimit)
+String handleATCommand(String cmd, AtSource source, size_t replyLimit)
 {
+    // The answer to a query for a password, PIN or private key.
+    const auto secret = [source](const auto &value) {
+        return source == AtSource::Serial ? String(value) : String("***");
+    };
+
     cmd.trim();
     if (!cmd.startsWith("AT"))
         return "";
@@ -302,7 +307,7 @@ String handleATCommand(String cmd, size_t replyLimit)
         return "OK";
     }
     else if (cmd == "AT+WIFI0PASS?")
-        return String(config.wifi_sta[0].wifi_pass);
+        return secret(config.wifi_sta[0].wifi_pass);
     else if (cmd.startsWith("AT+WIFI0PASS="))
     {
         cmd.remove(0, 13 + String(0).length());
@@ -334,7 +339,7 @@ String handleATCommand(String cmd, size_t replyLimit)
         return "OK";
     }
     else if (cmd == "AT+WIFI1PASS?")
-        return String(config.wifi_sta[1].wifi_pass);
+        return secret(config.wifi_sta[1].wifi_pass);
     else if (cmd.startsWith("AT+WIFI1PASS="))
     {
         cmd.remove(0, 13 + String(1).length());
@@ -366,7 +371,7 @@ String handleATCommand(String cmd, size_t replyLimit)
         return "OK";
     }
     else if (cmd == "AT+WIFI2PASS?")
-        return String(config.wifi_sta[2].wifi_pass);
+        return secret(config.wifi_sta[2].wifi_pass);
     else if (cmd.startsWith("AT+WIFI2PASS="))
     {
         cmd.remove(0, 13 + String(2).length());
@@ -398,7 +403,7 @@ String handleATCommand(String cmd, size_t replyLimit)
         return "OK";
     }
     else if (cmd == "AT+WIFI3PASS?")
-        return String(config.wifi_sta[3].wifi_pass);
+        return secret(config.wifi_sta[3].wifi_pass);
     else if (cmd.startsWith("AT+WIFI3PASS="))
     {
         cmd.remove(0, 13 + String(3).length());
@@ -430,7 +435,7 @@ String handleATCommand(String cmd, size_t replyLimit)
         return "OK";
     }
     else if (cmd == "AT+WIFI4PASS?")
-        return String(config.wifi_sta[4].wifi_pass);
+        return secret(config.wifi_sta[4].wifi_pass);
     else if (cmd.startsWith("AT+WIFI4PASS="))
     {
         cmd.remove(0, 13 + String(4).length());
@@ -458,7 +463,7 @@ String handleATCommand(String cmd, size_t replyLimit)
     }
 
     if (cmd == "AT+WIFI_AP_PASS?")
-        return String(config.wifi_ap_pass);
+        return secret(config.wifi_ap_pass);
     else if (cmd.startsWith("AT+WIFI_AP_PASS="))
     {
         cmd.remove(0, 16);
@@ -513,7 +518,7 @@ String handleATCommand(String cmd, size_t replyLimit)
     }
 
     if (cmd == "AT+BT_PIN?")
-        return String(config.bt_pin);
+        return secret(config.bt_pin);
     else if (cmd.startsWith("AT+BT_PIN="))
     {
         config.bt_pin = cmd.substring(10).toInt();
@@ -1857,7 +1862,7 @@ String handleATCommand(String cmd, size_t replyLimit)
     }
 
     if (cmd == "AT+WG_PRIVATE_KEY?")
-        return String(config.wg_private_key);
+        return secret(config.wg_private_key);
     else if (cmd.startsWith("AT+WG_PRIVATE_KEY="))
     {
         cmd.remove(0, 18);
@@ -1877,7 +1882,7 @@ String handleATCommand(String cmd, size_t replyLimit)
     }
 
     if (cmd == "AT+HTTP_PASSWORD?")
-        return String(config.http_password);
+        return secret(config.http_password);
     else if (cmd.startsWith("AT+HTTP_PASSWORD="))
     {
         cmd.remove(0, 17);
@@ -2462,7 +2467,7 @@ String handleATCommand(String cmd, size_t replyLimit)
     }
 
     if (cmd == "AT+PPP_PIN?")
-        return String(config.ppp_pin);
+        return secret(config.ppp_pin);
     else if (cmd.startsWith("AT+PPP_PIN="))
     {
         cmd.remove(0, 11);
@@ -2675,7 +2680,7 @@ String handleATCommand(String cmd, size_t replyLimit)
     }
 
     if (cmd == "AT+MQTT_PASS?")
-        return String(config.mqtt_pass);
+        return secret(config.mqtt_pass);
     else if (cmd.startsWith("AT+MQTT_PASS="))
     {
         cmd.remove(0, 13);

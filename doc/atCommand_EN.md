@@ -29,6 +29,15 @@ AT Command Reference Guide for ESP32 APRS LoRa Firmware
 
 ---
 
+## Passwords and Keys
+
+These queries answer with the value only on the serial port. Over Bluetooth, MQTT and APRS
+messages they answer `***`: `AT+WIFI0PASS?` to `AT+WIFI4PASS?`, `AT+WIFI_AP_PASS?`, `AT+BT_PIN?`,
+`AT+HTTP_PASSWORD?`, `AT+WG_PRIVATE_KEY?`, `AT+PPP_PIN?` and `AT+MQTT_PASS?`. Setting them works on
+every channel.
+
+---
+
 ## Basic Commands
 
 | Command | Syntax | Parameters | Description | Example | Response |

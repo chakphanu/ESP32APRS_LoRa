@@ -97,7 +97,7 @@ static void assertSecondaryModemUnchanged(const Configuration &before)
 static void expect(const String &command, const char *expected)
 {
     const Configuration before = config;
-    const String actual = handleATCommand(command);
+    const String actual = handleATCommand(command, AtSource::Serial);
     assert(!fw::settings::editLocked);
     if (actual != expected)
     {
@@ -320,7 +320,7 @@ static void testDispatch()
     {
         bool restarted = false;
         try {
-            handleATCommand(command);
+            handleATCommand(command, AtSource::Serial);
         } catch (const RestartCalled &) {
             restarted = true;
         }
@@ -370,7 +370,7 @@ static void testReplyLimit()
         assert(logStore().push(LogKind::Weather, header.data(), header.size(), row, strlen(row), 0) ==
                LogStore::Result::Stored);
     const auto read = [](size_t limit) {
-        const String reply = handleATCommand("AT+LOGREAD=wx,3", limit);
+        const String reply = handleATCommand("AT+LOGREAD=wx,3", AtSource::Mqtt, limit);
         assert(reply.length() <= limit || reply == "ERR");
         return std::string(reply.c_str());
     };
@@ -411,11 +411,11 @@ static void testRamLog()
     // Long rows: the newest that fit 2 KiB, whole.
     for (char fill = 'a'; fill < 'k'; ++fill)
         push(LogKind::Weather, "wx\r\n", std::string(500, fill) + "\r\n");
-    const String reply = handleATCommand("AT+LOGREAD=wx,20");
+    const String reply = handleATCommand("AT+LOGREAD=wx,20", AtSource::Serial);
     assert(reply.length() == 11 + 4 + 4 * 502 - 2 && reply.startsWith("ROWS:4/11\r\nwx\r\ngggg") &&
            reply.endsWith("jjj"));
     testReplyLimit();
-    assert(handleATCommand("AT+LOGSTAT?").startsWith("SIZE:65536,"));
+    assert(handleATCommand("AT+LOGSTAT?", AtSource::Message).startsWith("SIZE:65536,"));
     fw::settings::editAvailable = true;
 }
 #endif
@@ -452,11 +452,62 @@ static void testFeatureCommands()
 #endif
 }
 
+// Every query in the source, asked over each channel. Only the serial port may
+// learn a password, PIN or private key, and it learns all of them.
+static void testSecrets()
+{
+    static const char *const queries[] = {
+#include "queries.inc"
+    };
+    const auto mark = [](auto &field, const char *name) {
+        snprintf(field, sizeof(field), "%s", name);
+    };
+    const char *const stations[] = {"SECRET-0", "SECRET-1", "SECRET-2", "SECRET-3", "SECRET-4"};
+    for (int i = 0; i < 5; ++i)
+        mark(config.wifi_sta[i].wifi_pass, stations[i]);
+    mark(config.wifi_ap_pass, "SECRET-AP");
+    mark(config.wg_private_key, "SECRET-VPN");
+    mark(config.http_password, "SECRET-WEB");
+    mark(config.msg_key, "SECRET-MSG");
+    unsigned secrets = 8; // No command reads msg_key; it is set to be found if one ever does.
+#ifdef BLUETOOTH
+    config.bt_pin = 730919;
+    secrets++;
+#endif
+#ifdef PPPOS
+    mark(config.ppp_pin, "SECRET-");
+    secrets++;
+#endif
+#ifdef MQTT
+    mark(config.mqtt_pass, "SECRET-MQTT");
+    secrets++;
+#endif
+    const auto leaks = [](const String &reply) {
+        return reply.indexOf("SECRET-") >= 0 || reply.indexOf("730919") >= 0;
+    };
+    for (const AtSource source : {AtSource::Serial, AtSource::Bluetooth, AtSource::Mqtt, AtSource::Message})
+    {
+        unsigned told = 0, hidden = 0;
+        for (const char *query : queries)
+        {
+            const String reply = handleATCommand(query, source);
+            told += leaks(reply);
+            hidden += reply == "***";
+        }
+        assert(told == (source == AtSource::Serial ? secrets : 0));
+        assert(hidden == (source == AtSource::Serial ? 0 : secrets));
+    }
+    // Setting one still works from every channel, and an empty one looks the same.
+    assert(handleATCommand("AT+HTTP_PASSWORD=\"\"", AtSource::Mqtt) == "OK" && !*config.http_password);
+    assert(handleATCommand("AT+HTTP_PASSWORD?", AtSource::Mqtt) == "***");
+}
+
 int main()
 {
     testRadio();
     testDispatch();
     testFeatureCommands();
+    testSecrets();
     testEditFailure();
     printf("AT dispatch passed: %u commands\n", checks);
 }

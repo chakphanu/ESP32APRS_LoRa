@@ -73,7 +73,7 @@ void mqtt_callback(char *topic, byte *payload, unsigned int length)
             // publish() sends nothing if the packet does not fit its buffer.
             const size_t overhead = MQTT_MAX_HEADER_SIZE + 2 + strlen(config.mqtt_topic);
             const size_t buffer = clientMQTT.getBufferSize();
-            String ret = handleATCommand(String((char *)payload_ptr), buffer > overhead ? buffer - overhead : 0);
+            String ret = handleATCommand(String((char *)payload_ptr), AtSource::Mqtt, buffer > overhead ? buffer - overhead : 0);
             log_d("AT-Command response: %s", ret.c_str());
             clientMQTT.publish(config.mqtt_topic, ret.c_str());
         }

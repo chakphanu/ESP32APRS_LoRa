@@ -13,6 +13,7 @@
 #include "board/bus_pins.h"
 #include "bus/serial_target.h"
 #include "bus/uart.h"
+#include "handleATCommand.h"
 #include "main.h"
 #include "network/aprs_is.h"
 #include "stdlib_noniso.h"
@@ -330,8 +331,9 @@ fw::power::Snapshot fw::power::readLifecycleSnapshot()
     return currentSnapshot;
 }
 
-String handleATCommand(String cmd, size_t)
+String handleATCommand(String cmd, AtSource source, size_t)
 {
+    assert(source == AtSource::Serial);
     assert(!settingsHeld);
     events.push_back("AT:" + std::string(cmd.c_str()));
     if (cmd == "AT+SWITCH")

@@ -462,7 +462,7 @@ void handleIncomingAPRS(const String &line)
                     if (config.at_cmd_msg)
                     {
                         // No room for log rows: a long message is dropped and retried.
-                        String response = handleATCommand(decrypted, 0);
+                        String response = handleATCommand(decrypted, AtSource::Message, 0);
                         if (response != "")
                             sendAPRSMessage(fromCall, response, config.msg_encrypt);
                     }

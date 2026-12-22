@@ -94,7 +94,8 @@ static bool pkgTxPush(const char *packet, size_t length, int delay, uint8_t chan
 }
 
 // The tests exercise plain packets only. Never run commands or encryption.
-static String handleATCommand(const String &, size_t) { abort(); }
+enum class AtSource { Serial, Bluetooth, Mqtt, Message };
+static String handleATCommand(const String &, AtSource, size_t) { abort(); }
 static void hexStringToBytes(const char *, uint8_t *, size_t) { abort(); }
 String aesEncryptBase64WithIV(const String &, const uint8_t *, uint16_t) { abort(); }
 String aesDecryptBase64WithIV(const String &, const uint8_t *, const char *, uint16_t) { abort(); }
