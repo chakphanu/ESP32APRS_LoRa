@@ -464,6 +464,11 @@ int tx_getchar(void)
     }
 }
 
+void tx_rewind(void)
+{
+    txFifo.head = txFifo.begin;
+}
+
 void rx_putchar(char c)
 {
     // while (fifo_isfull_locked(&rxFifo))

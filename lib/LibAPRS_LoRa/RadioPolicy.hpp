@@ -73,6 +73,11 @@ constexpr uint8_t fskPreambleBits(uint8_t stored, bool sx128x)
     return stored < 32 || sx128x ? 32 : stored;
 }
 
+// No packet is sent later than this after it was queued, whether it waits in the
+// queue of taskAPRS or already with a radio.
+inline constexpr uint32_t txAgeLimitMs = 60000;
+constexpr bool txExpired(uint32_t nowMs, uint32_t queuedMs) { return nowMs - queuedMs > txAgeLimitMs; }
+
 // Time on air of a frame from the settings, never less than the chip needs. RadioLib
 // asks the chip for its modem to work that out, and one wrong answer then divides by
 // zero. codingRate is 5 to 8 for 4/5 to 4/8.

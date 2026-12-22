@@ -80,9 +80,16 @@ bool APRS_init(Configuration *cfg) { return init(1, cfg); }
 #ifdef RF2
 bool APRS_init2(Configuration *cfg) { return init(2, cfg); }
 #endif
+static bool failed = false; // RF1
+bool APRS_txUnderWay(uint8_t channel)
+{
 #ifdef RF2
-bool APRS_rf2TxBusy() { return rf2Busy || !freeAnswers || !freeAnswers--; }
+    if (channel == 2)
+        return rf2Busy || !freeAnswers || !freeAnswers--;
 #endif
+    assert(channel == 1);
+    return ax25_stateTx && !failed;
+}
 
 static uint32_t seen = UINT32_MAX;
 bool APRS_poll()
@@ -226,6 +233,15 @@ static void testFrames()
     ax25_stateTx = false;
     run(10);
     assert(setups[0] == 1 && polled.power == 3 && ready(1));
+    settle();
+
+    // One that waits for a failed radio must not keep the settings from it, which may
+    // be what it needs.
+    ax25_stateTx = failed = true;
+    power(5);
+    run(320);
+    assert(setups[0] == 1 && polled.power == 5);
+    ax25_stateTx = failed = false;
     settle();
 
     // The handoff keeps the settings and the chip as they are.

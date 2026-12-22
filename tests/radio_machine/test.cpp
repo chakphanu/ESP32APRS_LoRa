@@ -11,7 +11,7 @@ static constexpr uint32_t window = 60000;
 
 static LinkFacts idle()
 {
-    return {true, true, false, false, false, false};
+    return {true, true, false, false, false, false, 0};
 }
 
 static LinkFacts queued(bool useCad = false)
@@ -19,6 +19,13 @@ static LinkFacts queued(bool useCad = false)
     LinkFacts facts = idle();
     facts.txQueued = true;
     facts.useCad = useCad;
+    return facts;
+}
+
+static LinkFacts queuedAt(uint32_t ms, bool useCad = false)
+{
+    LinkFacts facts = queued(useCad);
+    facts.txQueuedMs = ms;
     return facts;
 }
 
@@ -277,11 +284,11 @@ static void checkFailed()
         RadioMachine link;
         assert(link.fail(start, -2));
         assert(link.next(idle(), start) == Step::None);
-        assert(link.next(queued(), start) == Step::DropFrame);
+        assert(link.next(queuedAt(start), start) == Step::None); // Kept for the setup.
         assert(link.next(missing(idle()), start) == Step::None);
         assert(link.next(idle(), start + initRetryMs - 1) == Step::None);
         // The setup comes first; it may still send the frame.
-        assert(link.next(queued(), start + initRetryMs) == Step::Init);
+        assert(link.next(queuedAt(start), start + initRetryMs) == Step::Init);
         assert(link.next(idle(), start + initRetryMs) == Step::Init);
         assert(link.next(disabled(queued()), start) == Step::Init);
         assert(link.next(disabled(missing(queued())), start + initRetryMs) == Step::DropFrame);
@@ -291,12 +298,43 @@ static void checkFailed()
         RadioMachine worked;
         bringBusy(worked, start);
         assert(worked.fail(start + 10, -705));
-        assert(worked.next(queued(true), start + 10) == Step::Init);
+        assert(worked.next(queuedAt(start, true), start + 10) == Step::Init);
         assert(worked.cadGate().deferred(start + 10)); // The frame keeps its wait.
-        // A setup that fails drops it, and the next frame gets a full wait.
+        // After a setup that fails it gets a full wait.
         assert(worked.close(start + 10) && worked.fail(start + 10, -2));
-        assert(worked.next(queued(true), start + 10) == Step::DropFrame);
+        assert(worked.next(queuedAt(start, true), start + 10) == Step::None);
         assert(!worked.cadGate().deferred(start + 10));
+    }
+}
+
+// A frame is dropped when it is too old, whatever the radio does, but not on air.
+static void checkFrameAge()
+{
+    static_assert(txAgeLimitMs == 60000);
+    for (const uint32_t made : {1000u, UINT32_MAX - 30000, UINT32_MAX})
+    {
+        const uint32_t last = made + txAgeLimitMs;
+        RadioMachine failed;
+        bring(failed, LinkState::Failed, last - 100);
+        assert(failed.next(queuedAt(made), last) == Step::None);
+        assert(failed.next(queuedAt(made), last + 1) == Step::DropFrame);
+        // Also when the setup is due.
+        assert(failed.next(queuedAt(made), last - 100 + initRetryMs) == Step::DropFrame);
+        // Nothing else has an age.
+        assert(failed.next(idle(), last + 1) == Step::None);
+        // A power that was refused is refused again.
+        failed.setReceiveOnly(-13);
+        assert(failed.next(queuedAt(made), made) == Step::DropFrame);
+        assert(failed.next(idle(), last - 100 + initRetryMs) == Step::Init);
+
+        RadioMachine listening;
+        bring(listening, LinkState::Listening, last - 100);
+        assert(listening.next(queuedAt(made), last) == Step::Transmit);
+        assert(listening.next(queuedAt(made), last + 1) == Step::DropFrame);
+        RadioMachine sending;
+        bring(sending, LinkState::Transmitting, last);
+        sending.onAir(last, 1000);
+        assert(sending.next(queuedAt(made), last + 1) == Step::None);
     }
 }
 
@@ -453,6 +491,7 @@ int main()
     checkCadCancel();
     checkReceiveOnly();
     checkFailed();
+    checkFrameAge();
     checkFailureReports();
     checkRefusalReports();
     checkIndependentRadios();

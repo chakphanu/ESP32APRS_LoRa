@@ -54,9 +54,12 @@ private:
 bool APRS_init(Configuration *cfg);
 #ifdef RF2
 bool APRS_init2(Configuration *cfg);
-void APRS_sendTNC2Pkt2(uint8_t *raw, size_t length);
+void APRS_sendTNC2Pkt2(uint8_t *raw, size_t length, uint32_t queuedMs = millis());
 bool APRS_rf2TxBusy(void);
 #endif
+// A frame of radio 1 or 2 is on its way, so its settings must stay. That is not so for
+// a frame that waits for the next setup of a Failed radio.
+bool APRS_txUnderWay(uint8_t channel);
 bool APRS_poll(void);
 
 // void APRS_setCallsign(char *call, int ssid);
@@ -83,7 +86,9 @@ bool APRS_poll(void);
 // void APRS_msgRetry();
 
 //void APRS_printSettings();
-void APRS_sendTNC2Pkt(uint8_t *raw,size_t length);
+// queuedMs: when the packet was made. A radio that fails keeps the frame until it is
+// txAgeLimitMs old.
+void APRS_sendTNC2Pkt(uint8_t *raw, size_t length, uint32_t queuedMs = millis());
 
 //void APRS_setFreq(float freq);
 

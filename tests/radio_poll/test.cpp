@@ -588,33 +588,230 @@ static void correctedType()
             }
 }
 
-// A frame for a radio that failed is reported as not sent, so neither the
-// queue nor a Web save waits for the radio.
-static void failedRadioDropsFrame()
+static RadioConfig &storedOf(int channel)
+{
+#ifdef RF2
+    if (channel == 2)
+        return config.rf1;
+#endif
+    return config.rf;
+}
+
+// Counts the frames that a radio sends and the reports of RF1 about them.
+struct Outcome
+{
+    int channel, before = txCallbacks;
+    bool ended(bool sent) const
+    {
+        return !txBusy(channel) && (channel == 2 || (txCallbacks == before + 1 && lastTxSuccess == sent));
+    }
+    bool waits() const
+    {
+        return txBusy(channel) && !APRS_txUnderWay(channel) && txCallbacks == before;
+    }
+};
+
+static void sendQueuedAt(int channel, uint32_t queuedMs)
+{
+    radios[channel - 1].tx.clear();
+    std::string text = shortPacket;
+#ifdef RF2
+    if (channel == 2)
+        return APRS_sendTNC2Pkt2(reinterpret_cast<uint8_t *>(text.data()), text.size(), queuedMs);
+#endif
+    APRS_sendTNC2Pkt(reinterpret_cast<uint8_t *>(text.data()), text.size(), queuedMs);
+}
+
+static void finishIfRf2(int channel)
+{
+#ifdef RF2
+    if (channel == 2)
+        finishRf2();
+#endif
+}
+
+static void failRadio(int channel)
+{
+    radios[channel - 1].beginResult = -2;
+    assert(!initChannel(channel));
+}
+
+// A frame for a radio that failed waits for the next setup, but never longer than a
+// packet may wait in the queue of taskAPRS.
+static void failedRadioKeepsFrame()
 {
     failuresExpected = true;
     for (int channel = 1; channel <= radioCount; channel++)
-    {
-        configureLora(true);
-        init();
-        radios[channel - 1].beginResult = -2;
-        assert(!initChannel(channel));
-        const int before = txCallbacks;
-        sendFresh(channel, shortPacket);
-        poll("dropped");
-        assert(!sentOn(channel) && !txBusy(channel));
-        assert(channel == 2 || (txCallbacks == before + 1 && !lastTxSuccess));
-        radios[channel - 1].beginResult = 0;
-        // Due for a retry: the radio is set up first and then sends the frame.
-        tick(30000);
-        sendFresh(channel, secondPacket);
-        poll("set up and sent");
-        assert(sentOn(channel));
-#ifdef RF2
-        if (channel == 2)
-            finishRf2();
-#endif
-    }
+        for (const uint32_t start : {1000u, UINT32_MAX - 20000})
+        {
+            auto &radio = radios[channel - 1];
+            RadioConfig &stored = storedOf(channel);
+            configureLora(false);
+            clockMs = start;
+            init();
+
+            // One retry fails, the next one sends the frame, once.
+            failRadio(channel);
+            const Outcome kept{channel};
+            sendQueuedAt(channel, clockMs);
+            for (int pass = 0; pass < 2999; pass++)
+                failurePass("waits");
+            assert(kept.waits() && !sentOn(channel));
+            tick(10);
+            radio.beginResult = 0;
+            poll("set up and sent");
+            assert(sentOn(channel));
+            finishIfRf2(channel);
+            assert(kept.ended(true));
+            radio.tx.clear();
+            for (int pass = 0; pass < 6100; pass++)
+                failurePass("only once");
+            assert(!sentOn(channel));
+
+            // The age counts from the queue of taskAPRS.
+            failRadio(channel);
+            const Outcome old{channel};
+            sendQueuedAt(channel, clockMs - 50000);
+            tick(10000);
+            poll("60 s old");
+            assert(old.waits());
+            tick(1);
+            poll("too old");
+            assert(old.ended(false) && !sentOn(channel));
+            // The next one gets its own time.
+            const Outcome next{channel};
+            sendQueuedAt(channel, clockMs);
+            poll("waits");
+            assert(next.waits());
+
+            // Switching the radio off drops it at once.
+            stored.en = false;
+            assert(initChannel(channel));
+            poll("off");
+            assert(next.ended(false) && !sentOn(channel));
+            stored.en = true;
+
+            // It was made for LoRa: another frequency is fine, another format is not.
+            for (const bool sameFormat : {true, false})
+            {
+                radio.beginResult = -2;
+                assert(!initChannel(channel));
+                const Outcome changed{channel};
+                sendQueuedAt(channel, clockMs);
+                poll("waits");
+                assert(changed.waits());
+                radio.beginResult = 0;
+                const RadioConfig first = stored;
+                stored.freq += 0.1f;
+                if (!sameFormat)
+                    stored.ax25 = !stored.ax25;
+                assert(initChannel(channel));
+                poll("after the change");
+                assert(sentOn(channel) == sameFormat);
+                if (sameFormat)
+                    finishIfRf2(channel);
+                assert(changed.ended(sameFormat));
+                stored = first;
+            }
+
+            // A radio without a permitted power does not get one by waiting.
+            stored.power = 99;
+            assert(!initChannel(channel) && APRS_radioStatus(channel).receiveOnly);
+            failRadio(channel);
+            const Outcome refused{channel};
+            sendQueuedAt(channel, clockMs);
+            poll("refused power");
+            assert(refused.ended(false) && !sentOn(channel));
+            stored.power = 10;
+            radio.beginResult = 0;
+            assert(initChannel(channel));
+        }
+}
+
+// A chip that is lost during a transmit: the frame goes out once more after the setup.
+static void lostInTransmit()
+{
+    failuresExpected = true;
+    for (int channel = 1; channel <= radioCount; channel++)
+        for (const bool chipWorks : {false, true})
+            for (const bool twice : {false, true})
+            {
+                auto &radio = radios[channel - 1];
+                static std::remove_reference_t<decltype(radio)> *dying;
+                static bool started;
+                started = false;
+                configureLora(false);
+                init();
+                const Outcome outcome{channel};
+                Bytes first;
+                // The end of the frame is never reported.
+                const auto fail = [&](bool afterSetup) {
+                    radio.txResult = channel == 1 ? RADIOLIB_ERR_TX_TIMEOUT : 0;
+                    if (!afterSetup)
+                        radio.receiveResult = chipWorks ? 0 : -705;
+                    else
+                        dying = &radio;
+                    radio.onReceive = [] {
+                        // The setup still starts the receiver.
+                        if (dying && std::exchange(started, !started))
+                            dying->receiveResult = -705;
+                    };
+                    tick(10);
+                    poll("starts");
+                    assert(sentOn(channel));
+                    radio.beginResult = chipWorks ? 0 : -2;
+                    if (channel == 2)
+                    {
+                        tick(10000);
+                        poll("times out");
+                    }
+                    radio.onReceive = nullptr;
+                    dying = nullptr;
+                    radio.txResult = radio.receiveResult = 0;
+                    first = std::exchange(radio.tx, {});
+                };
+                sendQueuedAt(channel, clockMs);
+                fail(false);
+                if (chipWorks)
+                {
+                    // The frame may have gone out, and it would fail in the same way.
+                    assert(outcome.ended(false));
+                    failurePass("not again");
+                    assert(!sentOn(channel));
+                    continue;
+                }
+                assert(outcome.waits());
+                failurePass("the setup fails");
+                assert(outcome.waits() && !sentOn(channel));
+                radio.beginResult = 0;
+                tick(30000);
+                if (twice)
+                {
+                    fail(true);
+                    assert(outcome.ended(false));
+                    radio.beginResult = 0;
+                    tick(30000);
+                    poll("not a third time");
+                    assert(!sentOn(channel));
+                }
+                else
+                {
+                    poll("once more");
+                    assert(radio.tx == first);
+                    finishIfRf2(channel);
+                    assert(outcome.ended(true));
+                }
+                // The next frame has both tries again.
+                const Outcome next{channel};
+                sendQueuedAt(channel, clockMs);
+                fail(false);
+                assert(next.waits());
+                radio.beginResult = 0;
+                failurePass("sent");
+                assert(sentOn(channel));
+                finishIfRf2(channel);
+                assert(next.ended(true));
+            }
 }
 
 // An AT session writes one value after the other. A radio that fails meanwhile is
@@ -828,8 +1025,8 @@ static void refusedSetting()
                 assert(radio.receives == receives && radio.begins == begins + tries && errorLogs == 1);
                 begins = radio.begins;
                 sendFresh(channel, shortPacket);
-                poll("dropped");
-                assert(!sentOn(channel) && !txBusy(channel));
+                poll("the frame waits");
+                assert(!sentOn(channel) && txBusy(channel));
                 tick(29980);
                 poll("before the retry");
                 assert(radio.begins == begins);
@@ -839,6 +1036,8 @@ static void refusedSetting()
                 radio.beginResult = 0;
                 tick(30000);
                 poll("retry succeeds");
+                assert(sentOn(channel)); // Just before it is too old.
+                finishIfRf2(channel);
                 worksOn(channel, fsk);
             }
 }
@@ -1052,15 +1251,17 @@ static void fifoWorkerMissing()
             failurePass("failed");
             assert(radio.receives == receives && radio.begins == begins + 1 && errorLogs == 1);
             sendFresh(channel, shortPacket);
-            poll("dropped");
-            assert(!sentOn(channel) && !txBusy(channel));
+            poll("the frame waits");
+            assert(!sentOn(channel) && txBusy(channel));
             tick(30000);
             poll("retry fails");
             assert(radio.receives == receives && radio.begins == begins + 2);
             noTaskMemory = false;
             tick(30000);
             poll("retry succeeds");
-            assert(radio.receives == receives + 1 && radio.begins == begins + 3);
+            assert(radio.receives >= receives + 1 && radio.begins == begins + 3);
+            if (channel == 2 && sentOn(channel))
+                finishIfRf2(channel); // It had waited for exactly 60 s.
             if (mode == RF_MODE_G3RUH)
             {
                 const int before = rxCallbacks;
@@ -1539,9 +1740,15 @@ static void silentScan()
             failurePass("failed");
             poll("reports the failure");
             assert(errorLogs > 0);
-            assert(channel == 2 || (txCallbacks == results + 1 && !lastTxSuccess));
+            // The frame waits for the setup that brings the chip back.
+            assert(txCallbacks == results && txBusy(channel));
             radio.silentCad = false;
             radio.txResult = radio.receiveResult = 0;
+            settings->cad = false;
+            assert(initChannel(channel));
+            poll("sent");
+            finishIfRf2(channel);
+            assert(!txBusy(channel) && (channel == 2 || (txCallbacks == results + 1 && lastTxSuccess)));
         }
 }
 
@@ -1720,7 +1927,8 @@ static const std::map<std::string, void (*)()> cases{
     {"failed-init-retries", failedInitRetries},
     {"silent-chip-retry", silentChipRetry},
     {"corrected-type", correctedType},
-    {"failed-radio-drops-frame", failedRadioDropsFrame},
+    {"failed-radio-keeps-frame", failedRadioKeepsFrame},
+    {"lost-in-transmit", lostInTransmit},
     {"retry-during-change", retryDuringChange},
     {"encodes-for-the-chip", encodesForTheChip},
     {"failed-rearm", failedRearm},

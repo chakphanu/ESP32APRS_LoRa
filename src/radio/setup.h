@@ -15,7 +15,8 @@ namespace fw::radio {
 void startRadios();
 
 // For taskAPRSPoll, before each poll. A frame that is queued or on air goes out
-// first, with the settings it was queued for.
+// first, with the settings it was queued for. One that waits for a failed radio is
+// dropped if its format changes.
 void followSettings();
 
 // True from a change of the settings until the result is in APRS_radioStatus().

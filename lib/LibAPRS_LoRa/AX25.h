@@ -117,6 +117,7 @@ void ax25_sendVia(AX25Ctx *ctx, const AX25Call *path, size_t path_len, const voi
 void rx_Fifo_flush(void);
 void tx_putchar(char c);
 int tx_getchar(void);
+void tx_rewind(void); // Reads the frame of the last ax25_sendBuf() again.
 void rx_putchar(char c);
 int rx_getchar(void);
 void ax25_poll(AX25Ctx *ctx);

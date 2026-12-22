@@ -19,8 +19,9 @@ public:
   virtual int16_t startReceive(uint8_t len = 0, uint8_t mode = RADIOLIB_SX127X_RXCONTINUOUS) = 0;
   // After an error of these two the PA may still be on. Call finishTransmit()
   // before anything that moves the RF switch, such as a receiver start.
-  // Blocks until the frame is sent, at most for limitMs.
-  virtual int16_t transmit(uint8_t* data, size_t len, uint32_t limitMs) = 0;
+  // Blocks until the frame is sent, at most for limitMs. sent: the chip has reported
+  // the end of the frame, also when it failed after that.
+  virtual int16_t transmit(uint8_t* data, size_t len, uint32_t limitMs, bool &sent) = 0;
   virtual int16_t startTransmit(uint8_t* data, size_t len, uint8_t addr = 0) = 0;
   // The chip holds its interrupt pin high from the end of a transmit until
   // finishTransmit(). An interrupt alone can still be one of the receiver.
@@ -85,7 +86,7 @@ public:
 
   int16_t startReceive(uint8_t len = 0, uint8_t mode = RADIOLIB_SX127X_RXCONTINUOUS);
 
-  int16_t transmit(uint8_t* data, size_t len, uint32_t limitMs);
+  int16_t transmit(uint8_t* data, size_t len, uint32_t limitMs, bool &sent);
 
   int16_t startTransmit(uint8_t* data, size_t len, uint8_t addr = 0);
 

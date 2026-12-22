@@ -96,6 +96,10 @@ inline bool mayPass(int16_t code)
            code == RADIOLIB_ERR_CHIP_NOT_FOUND;
 }
 
+// Takes a code that confirmed() has seen twice: the chip is not there or does not
+// obey. The others, such as UNKNOWN and WRONG_MODEM, are only reported.
+inline bool chipLost(int16_t code) { return mayPass(code); }
+
 // The call must be repeatable.
 template <typename Call>
 int16_t confirmed(Call call)
@@ -119,6 +123,7 @@ bool setUpRf2();
 extern TaskHandle_t fifoTaskHandle;
 extern const RadioPort rf1Port;
 extern std::atomic<fw::radio::FrameFormat> rf1Format; // Of the captured settings.
+extern uint32_t rf1QueuedMs; // Of the frame in the FIFO. Read it while ax25_stateTx is set.
 void captureRf1Settings(const Configuration &c); // Also needs fifoMutex.
 bool pollRf1();
 
@@ -130,5 +135,5 @@ extern std::atomic<bool> rf2TxActive; // Set until the poll has finished the tra
 extern std::atomic<fw::radio::FrameFormat> rf2Format;
 void captureRf2Settings(const Configuration &c); // Also needs fifoMutex.
 bool pollRf2();
-bool tx2Enqueue(uint8_t *data, size_t len); // Any task, no lock needed.
+bool tx2Enqueue(uint8_t *data, size_t len, uint32_t queuedMs); // Any task, no lock needed.
 #endif

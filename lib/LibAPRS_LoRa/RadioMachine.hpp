@@ -23,6 +23,7 @@ struct LinkFacts {
     bool txQueued;
     bool txDone;      // Asynchronous TX only: the DIO ISR reported completion.
     bool useCad;
+    uint32_t txQueuedMs; // When the queued packet was made.
 };
 
 // Events that a machine refused. A refusal means that the adapter and the

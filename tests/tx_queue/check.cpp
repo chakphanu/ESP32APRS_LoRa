@@ -1,4 +1,5 @@
 // Host-only tests. No GPIO, radio or network access.
+#include <algorithm>
 #include <atomic>
 #include <cassert>
 #include <cstdio>
@@ -35,9 +36,9 @@ static SemaphoreHandle_t xSemaphoreCreateMutex()
     return &radioLock;
 }
 #include "rf2.inc"
-void APRS_sendTNC2Pkt2(uint8_t *data, size_t len)
+void APRS_sendTNC2Pkt2(uint8_t *data, size_t len, uint32_t queuedMs)
 {
-    assert(settingsHeld && tx2Enqueue(data, len));
+    assert(settingsHeld && tx2Enqueue(data, len, queuedMs));
 }
 #endif
 
@@ -47,8 +48,24 @@ std::atomic<uint32_t> timeSleep{0};
 std::atomic<bool> ax25_stateTx{false};
 static bool rejectEncode;
 static std::vector<std::string> rf;
-void APRS_sendTNC2Pkt(uint8_t *data, size_t len)
+static uint32_t rfQueuedMs;
+static bool radioFailed[2] = {};
+fw::radio::RadioStatus APRS_radioStatus(uint8_t channel)
 {
+    using fw::radio::LinkState;
+    return {radioFailed[channel - 1] ? LinkState::Failed : LinkState::Listening, false, 0};
+}
+bool APRS_txUnderWay(uint8_t channel)
+{
+#ifdef RF2
+    if (channel == 2)
+        return !radioFailed[1] && APRS_rf2TxBusy();
+#endif
+    return !radioFailed[0] && ax25_stateTx;
+}
+void APRS_sendTNC2Pkt(uint8_t *data, size_t len, uint32_t queuedMs)
+{
+    rfQueuedMs = queuedMs;
     assert(settingsHeld && !ax25_stateTx);
     if (!rejectEncode)
     {
@@ -339,6 +356,73 @@ static void testSettingUp()
 #endif
 }
 
+// A failed radio keeps one frame. That stops neither the Internet nor other packets,
+// and nothing stays awake for it.
+static void testFailedRadio()
+{
+    rf.clear();
+    aprsClient = Socket{};
+    for (const uint32_t start : {tick.load(), UINT32_MAX - 30000})
+    {
+        tick = start;
+        rf.clear();
+        radioFailed[0] = true;
+        const uint32_t made = millis();
+        assert(push(line + "0", RF_CHANNEL));
+        pollAfter(100);
+        assert(rf.size() == 1 && rfQueuedMs == made && ax25_stateTx && txIdle());
+        aprsClient = Socket{};
+        assert(push(line + "1", RF_CHANNEL | INET_CHANNEL));
+        pollAfter(100);
+        assert(aprsClient.output == line + "1\r\n");
+        // The queue is full of packets for this radio: the oldest gives way.
+        for (int i = 2; i <= PKGTXSIZE; ++i)
+            assert(push(line + std::to_string(i), RF_CHANNEL));
+        assert(!push(line, INET_CHANNEL));
+        aprsClient = Socket{};
+        for (int i = 0; i < 20; ++i)
+        {
+            pollAfter(10);
+            assert(push(line, INET_CHANNEL));
+            pollAfter(10);
+            // This one has left, and no further packet had to go.
+            assert(aprsClient.output == line + "\r\n" && rf.size() == 1);
+            aprsClient = Socket{};
+        }
+        assert(txIdle());
+        // The radio works again: the others follow, each once.
+        radioFailed[0] = false;
+        assert(!txIdle());
+        for (int i = 0; i < PKGTXSIZE + 2; ++i)
+        {
+            if (ax25_stateTx)
+                finish();
+            pollAfter();
+        }
+        std::vector<std::string> expected{line + "0"};
+        for (int i = 2; i <= PKGTXSIZE; ++i)
+            expected.push_back(line + std::to_string(i));
+        for (const auto &text : expected)
+            assert(std::count(rf.begin(), rf.end(), text) == 1);
+        assert(rf.size() == expected.size() && txIdle());
+#ifdef RF2
+        // The other radio goes on.
+        radioFailed[1] = true;
+        assert(push(line, RF2_CHANNEL) && push(line, RF2_CHANNEL | RF_CHANNEL));
+        pollAfter();
+        pollAfter();
+        assert(rf.size() == expected.size() + 1 && tx2IsPending() && tx2QueuedMs != 0);
+        finish();
+        assert(txIdle());
+        radioFailed[1] = false;
+        dequeueSecondRadio(false);
+        pollAfter();
+        dequeueSecondRadio(false);
+        assert(txIdle());
+#endif
+    }
+}
+
 static void testConcurrentProducers()
 {
     config.tx_timeslot = 0;
@@ -375,6 +459,7 @@ int main()
     testDestinations();
     testRetry();
     testSettingUp();
+    testFailedRadio();
     testConcurrentProducers();
 #ifdef RF2
     constexpr int radios = 2;

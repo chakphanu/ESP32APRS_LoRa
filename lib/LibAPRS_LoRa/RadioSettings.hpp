@@ -43,6 +43,11 @@ struct FrameFormat {
     constexpr FrameFormat() : enabled(false), fifoRefill(false) {}
     explicit FrameFormat(const RadioSettings &s)
         : type(s.type), mode(s.mode), ax25(s.ax25), enabled(s.enabled), fifoRefill(s.dio1 > -1) {}
+    // A frame made for the one can be sent with the other.
+    bool encodesLike(const FrameFormat &other) const
+    {
+        return type == other.type && mode == other.mode && ax25 == other.ax25 && fifoRefill == other.fifoRefill;
+    }
 };
 // Not is_always_lock_free: the ESP32 builds deny it for want of a compare-exchange.
 // In the firmware load and store are one plain l32i and s32i on Xtensa, lw and sw on

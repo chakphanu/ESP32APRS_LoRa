@@ -16,7 +16,7 @@ struct Channel
 {
     bool (*const setUp)(Configuration *);
     RadioConfig Configuration::*const stored;
-    bool (*const busy)();
+    const uint8_t number;
     // Written by the poll task under the settings lock.
     RadioConfig chip{}, seen{};
     bool known = false; // chip and seen hold something
@@ -24,12 +24,10 @@ struct Channel
     std::atomic<bool> changing{false}, waiting{true}, running{false};
 };
 
-bool rf1Busy() { return ax25_stateTx; }
-
 Channel channels[] = {
-    {APRS_init, &Configuration::rf, rf1Busy},
+    {APRS_init, &Configuration::rf, 1},
 #ifdef RF2
-    {APRS_init2, &Configuration::rf1, APRS_rf2TxBusy},
+    {APRS_init2, &Configuration::rf1, 2},
 #endif
 };
 
@@ -72,12 +70,12 @@ void look(uint32_t now)
 
 void setUp(Channel &c)
 {
-    if (c.busy())
+    if (APRS_txUnderWay(c.number))
         return;
     {
         const settings::Read read;
         // Under the lock no SameSettings can queue a frame.
-        if (!read || settings::generation() != looked || c.busy())
+        if (!read || settings::generation() != looked || APRS_txUnderWay(c.number))
             return;
         setupCopy = config;
         std::memcpy(&c.chip, &c.seen, sizeof(c.chip));

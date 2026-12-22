@@ -18,11 +18,32 @@ static uint8_t *txBufPtr;
 static size_t txBuf_len;
 static int remLength;
 static std::atomic<uint32_t> flagAddFifo{0};
+uint32_t rf1QueuedMs = 0;
+static bool rf1Repeats = false; // The queued frame has failed once.
+
+// Ends the queued frame and frees the transmit slot.
+static void endRf1Frame(bool sent)
+{
+    rf1Repeats = false;
+    aprs_tx_callback(sent);
+    ax25_stateTx = false;
+}
+
+static void dropRf1Frame()
+{
+    while (tx_getchar() != -1)
+        ;
+    endRf1Frame(false);
+}
 
 void captureRf1Settings(const Configuration &c)
 {
     rf1Settings = settingsOf(c.rf, c.rf);
-    rf1Format = fw::radio::FrameFormat(rf1Settings);
+    const fw::radio::FrameFormat format(rf1Settings);
+    // A frame that waits for this radio was encoded for the settings before.
+    if (ax25_stateTx && !format.encodesLike(rf1Format))
+        dropRf1Frame();
+    rf1Format = format;
 }
 
 IRAM_ATTR void fifoAdd(void)
@@ -221,32 +242,36 @@ public:
 
 // Sets one part of the modulation of a frame.
 template <typename Call>
-static bool setForTx(Call call)
+static int16_t setForTx(Call call)
 {
     const int16_t code = confirmed(call);
     if (code != RADIOLIB_ERR_NONE)
         rf1Link.note(code);
-    return code == RADIOLIB_ERR_NONE;
+    return code;
 }
 
-// Sends the workspace. ended: an error when the PA may still be on.
-static bool transmitFrame(size_t length, int16_t &ended)
+// The transmits return RADIOLIB_ERR_NONE when the frame went out, or why not. They
+// leave in ended why the receiver cannot be started again, or 0.
+static int16_t transmitFrame(size_t length, int16_t &ended)
 {
-    if (radioHal->transmit(pollWork.frame, length, txLimitMs(rf1Settings, length)) == RADIOLIB_ERR_NONE)
-        return true;
+    bool sent = false;
+    const int16_t code = radioHal->transmit(pollWork.frame, length, txLimitMs(rf1Settings, length), sent);
+    if (code == RADIOLIB_ERR_NONE)
+        return code;
     ended = radioHal->finishTransmit();
-    return false;
+    return sent ? RADIOLIB_ERR_NONE : code;
 }
 
 // Sends a fixed-length FSK frame and keeps the channel for the frame tail.
-static bool transmitFixed(size_t length, uint8_t *syncWord, uint8_t syncLength, int16_t &ended)
+static int16_t transmitFixed(size_t length, uint8_t *syncWord, uint8_t syncLength, int16_t &ended)
 {
     TxFifoLoan loan(pollWork.frame, length);
-    if (!setForTx([&] { return radioHal->setSyncWord(syncWord, syncLength); }))
-        return false;
-    const bool sent = transmitFrame(length, ended);
+    int16_t code = setForTx([&] { return radioHal->setSyncWord(syncWord, syncLength); });
+    if (code != RADIOLIB_ERR_NONE)
+        return code;
+    code = transmitFrame(length, ended);
     delay(fw::radio::txHoldMs);
-    return sent;
+    return code;
 }
 
 // Returns the RF1 FSK receiver to its variable or FIFO length setup.
@@ -274,33 +299,36 @@ static int16_t restoreFskRx()
     return state;
 }
 
-// Both leave in ended why the receiver cannot be started again, or 0.
-static bool transmitG3ruh(size_t length, int16_t &ended)
+static int16_t transmitG3ruh(size_t length, int16_t &ended)
 {
     fw::radio::encodeG3ruh(pollWork.frame, length); // Send LSB first
-    const bool ready = setForTx([] { return radioHal->setCRC(0); }) &&
-                       setForTx([&] { return radioHal->fixedPacketLengthMode(length); });
+    int16_t code = setForTx([] { return radioHal->setCRC(0); });
+    if (code == RADIOLIB_ERR_NONE)
+        code = setForTx([&] { return radioHal->fixedPacketLengthMode(length); });
     // The 0x7E flags after NRZI, scrambling and bit reversal.
     uint8_t syncWordTX[] = {0xf5, 0xd4, 0xd9, 0x59, 0x7, 0xc2, 0x1, 0x3f};
-    const bool sent = ready && transmitFixed(length, syncWordTX, 8, ended);
+    if (code == RADIOLIB_ERR_NONE)
+        code = transmitFixed(length, syncWordTX, 8, ended);
     if (ended != RADIOLIB_ERR_NONE)
-        return sent;
+        return code;
     syncWordTX[0] = 0xd9;
     radioHal->setSyncWord(syncWordTX, 1);
     ended = confirmed(restoreFskRx);
-    return sent;
+    return code;
 }
 
-static bool transmitGfsk(size_t length, int16_t &ended)
+static int16_t transmitGfsk(size_t length, int16_t &ended)
 {
     fw::radio::encodeGfsk(pollWork.frame, length); // Send LSB first
-    const bool ready = setForTx([&] { return radioHal->fixedPacketLengthMode(length); }) &&
-                       setForTx([] { return radioHal->setCRC(1); });
+    int16_t code = setForTx([&] { return radioHal->fixedPacketLengthMode(length); });
+    if (code == RADIOLIB_ERR_NONE)
+        code = setForTx([] { return radioHal->setCRC(1); });
     uint8_t syncWordTX[] = {0x84, 0xB5, 0x12, 0xAD};
-    const bool sent = ready && transmitFixed(length, syncWordTX, 4, ended);
+    if (code == RADIOLIB_ERR_NONE)
+        code = transmitFixed(length, syncWordTX, 4, ended);
     if (ended == RADIOLIB_ERR_NONE)
         ended = confirmed(restoreFskRx);
-    return sent;
+    return code;
 }
 
 // Sends the queued RF1 frame unless LoRa CAD keeps it waiting. The transmit
@@ -320,35 +348,38 @@ static bool transmitRf1(bool useCad)
     const size_t length = loadTxFrame(rf1Settings.mode);
     rf1Link.startTx(millis());
     int16_t ended = RADIOLIB_ERR_NONE;
-    bool txSuccess;
+    int16_t code = RADIOLIB_ERR_UNKNOWN;
     if (rf1Settings.mode == RF_MODE_G3RUH)
-        txSuccess = transmitG3ruh(length, ended);
+        code = transmitG3ruh(length, ended);
     else if (rf1Settings.mode == RF_MODE_GFSK)
-        txSuccess = transmitGfsk(length, ended);
-    else
-        txSuccess = length > 0 && transmitFrame(length, ended);
+        code = transmitGfsk(length, ended);
+    else if (length > 0)
+        code = transmitFrame(length, ended);
     rf1Link.endTx(millis());
     LED_Status(0, 0, 0);
-    aprs_tx_callback(txSuccess);
-    ax25_stateTx = false;
+    // Once more after the next setup, but only when the chip was lost. Any other error
+    // would come again, and after a timeout alone the frame may have gone out.
+    const bool mayRepeat = !rf1Repeats && (code == RADIOLIB_ERR_TX_TIMEOUT || chipLost(code));
+    if (!mayRepeat)
+        endRf1Frame(code == RADIOLIB_ERR_NONE);
     if (chipUsable(rf1Port, ended))
         startRx();
+    if (!mayRepeat)
+        return true;
+    if (rf1Link.state() == fw::radio::LinkState::Failed)
+    {
+        rf1Repeats = true;
+        tx_rewind();
+    }
+    else
+        endRf1Frame(false);
     return true;
-}
-
-// Reports the queued frame as not sent and frees the transmit slot.
-static void dropRf1Frame()
-{
-    while (tx_getchar() != -1)
-        ;
-    aprs_tx_callback(false);
-    ax25_stateTx = false;
 }
 
 static fw::radio::LinkFacts rf1Facts()
 {
     return {rf1Settings.enabled, radioHal != nullptr, rxState.ready(), ax25_stateTx, false,
-            rf1Settings.cad && rf1Settings.mode == RF_MODE_LoRa};
+            rf1Settings.cad && rf1Settings.mode == RF_MODE_LoRa, rf1QueuedMs};
 }
 
 bool pollRf1()

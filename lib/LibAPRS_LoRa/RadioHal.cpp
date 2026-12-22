@@ -1545,7 +1545,7 @@ int16_t RadioHal<T>::startTransmit(uint8_t *data, size_t len, uint8_t addr)
 
 // The transmit() of RadioLib moves the RF switch before it turns the PA off.
 template <typename T>
-int16_t RadioHal<T>::transmit(uint8_t *data, size_t len, uint32_t limitMs)
+int16_t RadioHal<T>::transmit(uint8_t *data, size_t len, uint32_t limitMs, bool &sent)
 {
     int16_t state = radio->standby();
     if (state != RADIOLIB_ERR_NONE)
@@ -1558,7 +1558,10 @@ int16_t RadioHal<T>::transmit(uint8_t *data, size_t len, uint32_t limitMs)
     {
         const bool late = millis() - start > limitMs;
         if (pinHigh(module.getIrq()))
+        {
+            sent = true;
             return finishTransmit();
+        }
         if (late)
             return RADIOLIB_ERR_TX_TIMEOUT;
         // A frame can take seconds. yield() does not let the idle task run, whose

@@ -19,13 +19,14 @@ static fw::radio::RadioMachine rf2Link;
 static SemaphoreHandle_t tx2Mutex = NULL;
 static uint8_t *tx2Pending = NULL;
 static size_t tx2PendingLen = 0;
+static uint32_t tx2QueuedMs = 0;
 
 // Non-blocking RF2 transmit state; the TX is started and finished from
 // APRS_poll() so the poll task is never stuck waiting for the radio.
 std::atomic<bool> rf2TxActive{false};
 static std::atomic<uint32_t> rf2TxDone{0};
 
-bool tx2Enqueue(uint8_t *data, size_t len)
+bool tx2Enqueue(uint8_t *data, size_t len, uint32_t queuedMs)
 {
     if (tx2Mutex == NULL)
         tx2Mutex = xSemaphoreCreateMutex();
@@ -42,6 +43,7 @@ bool tx2Enqueue(uint8_t *data, size_t len)
             {
                 memcpy(tx2Pending, data, len);
                 tx2PendingLen = len;
+                tx2QueuedMs = queuedMs;
                 queued = true;
             }
         }
@@ -68,6 +70,21 @@ static uint8_t *tx2Dequeue(size_t *len, bool startTx)
         xSemaphoreGive(tx2Mutex);
     }
     return data;
+}
+
+// Takes back a frame that was not sent, with its age. False when it has no place.
+static bool tx2PutBack(uint8_t *data, size_t len)
+{
+    if (xSemaphoreTake(tx2Mutex, pdMS_TO_TICKS(100)) != pdTRUE)
+        return false;
+    const bool empty = tx2Pending == NULL;
+    if (empty)
+    {
+        tx2Pending = data;
+        tx2PendingLen = len;
+    }
+    xSemaphoreGive(tx2Mutex);
+    return empty;
 }
 
 static bool tx2IsPending(void)
@@ -98,10 +115,26 @@ bool APRS_rf2TxBusy(void)
 
 std::atomic<fw::radio::FrameFormat> rf2Format{fw::radio::FrameFormat{}};
 
+// The frame on air, kept for a repeat.
+static uint8_t *rf2Frame = nullptr;
+static size_t rf2FrameLen = 0;
+static bool rf2Repeats = false; // The queued frame has failed once.
+
+static void dropRf2Frame()
+{
+    size_t length = 0;
+    free(tx2Dequeue(&length, false));
+    rf2Repeats = false;
+}
+
 void captureRf2Settings(const Configuration &c)
 {
     rf2Settings = settingsOf(c.rf1, c.rf);
-    rf2Format = fw::radio::FrameFormat(rf2Settings);
+    const fw::radio::FrameFormat format(rf2Settings);
+    // A frame that waits for this radio was encoded for the settings before.
+    if (tx2IsPending() && !format.encodesLike(rf2Format))
+        dropRf2Frame();
+    rf2Format = format;
 }
 
 IRAM_ATTR void fifoGet1(void)
@@ -226,10 +259,15 @@ constexpr RadioPort rf2Port{
     fifoTaskHandle1, taskADDFifo1, "taskADDFifo1", setFlag1, fifoGet1, setFifoTxDone1,
     stopRf2, startRx1, radioRecvStatus1, 120};
 
-// Ends a transmit, sent or not. The receiver starts only when the PA is off.
-static void endRf2Tx()
+// Ends a transmit. The receiver starts only when the PA is off.
+static void endRf2Tx(bool sent)
 {
     const int16_t ended = radioHal1->finishTransmit();
+    // Keep its place until it is clear whether the chip was lost.
+    const bool kept = !sent && !rf2Repeats && rf2Frame && tx2PutBack(rf2Frame, rf2FrameLen);
+    if (!kept)
+        free(rf2Frame);
+    rf2Frame = nullptr;
     rf2TxActive = false;
     rf2Link.endTx(millis());
     // An AT command can disable RF2 between startTransmit and TX done.
@@ -237,6 +275,10 @@ static void endRf2Tx()
         setUpRf2();
     else if (chipUsable(rf2Port, ended))
         resumeRf2Rx();
+    // Once more after the next setup, as on RF1.
+    rf2Repeats = kept && rf2Link.state() == fw::radio::LinkState::Failed;
+    if (kept && !rf2Repeats)
+        dropRf2Frame();
 }
 
 // Starts the queued RF2 frame; a later pass finishes it, so waiting for the
@@ -259,22 +301,23 @@ static bool startRf2Frame(bool useCad)
     rf2TxDone = false;
     rf2Link.startTx(millis());
     log_d("[RF2] TX %u Byte", (unsigned int)length);
+    rf2Frame = frame;
+    rf2FrameLen = length;
     const int state = startRf2Tx(frame, length);
-    free(frame);
     if (state == RADIOLIB_ERR_NONE)
     {
         rf2Link.onAir(millis(), txLimitMs(rf2Settings, length));
         return true;
     }
     log_d("[RF2] TX failed, code %d", state);
-    endRf2Tx();
+    endRf2Tx(false);
     return false;
 }
 
 static bool finishRf2Frame(bool done)
 {
     log_d("[RF2] TX %s in %lums", done ? "done" : "timeout", millis() - rf2Link.snapshot().sinceMs);
-    endRf2Tx();
+    endRf2Tx(done);
     return done;
 }
 
@@ -289,7 +332,7 @@ static bool rf2TxEnded()
 static fw::radio::LinkFacts rf2Facts()
 {
     return {rf2Settings.enabled, radioHal1 != nullptr, rxState1.ready(), tx2IsPending(), rf2TxEnded(),
-            rf2Settings.cad && rf2Settings.mode == RF_MODE_LoRa};
+            rf2Settings.cad && rf2Settings.mode == RF_MODE_LoRa, tx2QueuedMs};
 }
 
 bool pollRf2()
@@ -314,14 +357,11 @@ bool pollRf2()
     case Step::Transmit:
         return startRf2Frame(facts.useCad);
     case Step::FinishTx:
-        return finishRf2Frame(facts.txDone);
+        // It may have ended since the facts were read.
+        return finishRf2Frame(facts.txDone || rf2TxEnded());
     case Step::DropFrame:
-    {
-        // A queued frame must not block the queue while RF2 is disabled.
-        size_t length = 0;
-        free(tx2Dequeue(&length, false));
+        dropRf2Frame();
         return false;
-    }
     default:
         return false;
     }

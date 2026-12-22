@@ -5,6 +5,7 @@
 #include "network/aprs_is.h"
 #include "radio/setup.h"
 #include <LibAPRSesp.h>
+#include <RadioPolicy.hpp>
 #include <NetworkUdp.h>
 
 extern NetworkUDP aprsUDP;
@@ -43,15 +44,30 @@ bool suppressDigi(const AX25Msg &packet, const DigiKey &key)
     return suppress;
 }
 
+// The channels whose radio is Failed. It keeps one frame until it is set up again,
+// which can take the whole age limit of a packet, or never happen.
+static uint8_t failedChannels()
+{
+    const auto failed = [](uint8_t radio) { return APRS_radioStatus(radio).state == fw::radio::LinkState::Failed; };
+    uint8_t channels = failed(1) ? RF_CHANNEL : 0;
+#ifdef RF2
+    if (failed(2))
+        channels |= RF2_CHANNEL;
+#endif
+    return channels;
+}
+
 // A slot can be reused as soon as the radio has copied its frame. Keep
 // power management awake through CAD and transmission after that handoff.
+// Nothing stays awake for a failed radio.
 bool txIdle()
 {
+    const uint8_t failed = failedChannels();
     xSemaphoreTake(txQueueMutex, portMAX_DELAY);
     bool idle = true;
     for (int i = 0; txQueue && i < PKGTXSIZE; ++i)
     {
-        if (txQueue[i].Channel)
+        if (txQueue[i].Channel & ~failed)
         {
             idle = false;
             break;
@@ -59,10 +75,10 @@ bool txIdle()
     }
     xSemaphoreGive(txQueueMutex);
 #ifdef RF2
-    if (config.rf1.en && APRS_rf2TxBusy())
+    if (config.rf1.en && APRS_txUnderWay(2))
         return false;
 #endif
-    return idle && (!config.rf.en || !ax25_stateTx);
+    return idle && (!config.rf.en || !APRS_txUnderWay(1));
 }
 
 bool pkgTxPush(const char *info, size_t len, int dly, uint8_t Ch, const DigiKey *digi)
@@ -156,15 +172,37 @@ static bool handToRadio(uint8_t channel, const RadioConfig &radio, txQueueType &
 #ifdef RF2
     if (channel == 2)
     {
-        APRS_sendTNC2Pkt2((uint8_t *)entry.Info, entry.length);
+        APRS_sendTNC2Pkt2((uint8_t *)entry.Info, entry.length, entry.timeStamp);
         return true;
     }
 #endif
     xSemaphoreTake(txQueueMutex, portMAX_DELAY);
     digiHistory.begin(entry.digi);
     xSemaphoreGive(txQueueMutex);
-    APRS_sendTNC2Pkt((uint8_t *)entry.Info, entry.length);
+    APRS_sendTNC2Pkt((uint8_t *)entry.Info, entry.length, entry.timeStamp);
     return true;
+}
+
+// The packets for a failed radio wait in the queue as long as there is a free slot. In
+// a full queue the oldest of them gives up that radio, so the others go on.
+static void makeRoom(uint8_t failed)
+{
+    txQueueType *oldest = nullptr;
+    xSemaphoreTake(txQueueMutex, portMAX_DELAY);
+    for (int i = 0; i < PKGTXSIZE; ++i)
+    {
+        txQueueType &entry = txQueue[i];
+        if (!entry.Channel)
+        {
+            oldest = nullptr;
+            break;
+        }
+        if ((entry.Channel & failed) && (!oldest || static_cast<int32_t>(entry.timeStamp - oldest->timeStamp) < 0))
+            oldest = &entry;
+    }
+    if (oldest)
+        oldest->Channel &= ~failed;
+    xSemaphoreGive(txQueueMutex);
 }
 
 void pkgTxSend()
@@ -177,6 +215,7 @@ void pkgTxSend()
     // older packet while the radio can accept only one packet per pass.
     static int nextSlot = 0;
     const int start = nextSlot;
+    const uint8_t failed = failedChannels();
     for (int n = 0; txQueue && n < PKGTXSIZE; ++n)
     {
         const int i = (start + n) % PKGTXSIZE;
@@ -190,18 +229,18 @@ void pkgTxSend()
         // Only taskAPRS clears pending bits. Keep the slot occupied until
         // handoff completes, without holding the queue mutex across I/O.
         uint8_t pending = original;
-        const uint32_t age = millis() - entry.timeStamp;
-        if (age > 60000)
+        const uint32_t now = millis();
+        if (fw::radio::txExpired(now, entry.timeStamp))
             pending = 0;
-        else if (age <= entry.Delay)
+        else if (now - entry.timeStamp <= entry.Delay)
             continue;
 
         if ((pending & RF_CHANNEL) && refusesPackets(1, config.rf))
             pending &= ~RF_CHANNEL;
         if (!config.igate_en)
             pending &= ~INET_CHANNEL;
-        // Preserve RF-first ordering for packets routed to both outputs.
-        if ((pending & INET_CHANNEL) && !(pending & RF_CHANNEL) && aprsUplinkActive())
+        // Preserve RF-first ordering for packets routed to both outputs, unless RF1 failed.
+        if ((pending & INET_CHANNEL) && !(pending & RF_CHANNEL & ~failed) && aprsUplinkActive())
         {
             if (sendQueuedInternet(entry))
                 pending &= ~INET_CHANNEL;
@@ -240,4 +279,6 @@ void pkgTxSend()
             xSemaphoreGive(txQueueMutex);
         }
     }
+    if (txQueue && failed)
+        makeRoom(failed);
 }

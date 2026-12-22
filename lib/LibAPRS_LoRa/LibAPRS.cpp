@@ -188,8 +188,9 @@ static size_t buildRadioPacket(uint8_t *out, const uint8_t *raw, size_t length,
     return length + 3;
 }
 
-void APRS_sendTNC2Pkt(uint8_t *raw, size_t length)
+void APRS_sendTNC2Pkt(uint8_t *raw, size_t length, uint32_t queuedMs)
 {
+    rf1QueuedMs = queuedMs; // Before ax25_sendBuf() hands the frame over.
     const fw::radio::FrameFormat format = rf1Format;
     if (!format.ax25 && format.mode != RF_MODE_LoRa)
     {
@@ -213,7 +214,7 @@ void APRS_sendTNC2Pkt(uint8_t *raw, size_t length)
 #ifdef RF2
 // Queue a TNC2 packet for transmission on the second radio. The frame is built
 // here but sent from APRS_poll() so radioHal1 is only touched by the poll task.
-void APRS_sendTNC2Pkt2(uint8_t *raw, size_t length)
+void APRS_sendTNC2Pkt2(uint8_t *raw, size_t length, uint32_t queuedMs)
 {
     const fw::radio::FrameFormat format = rf2Format;
     if (!format.enabled)
@@ -221,7 +222,7 @@ void APRS_sendTNC2Pkt2(uint8_t *raw, size_t length)
 
     uint8_t packet[MAX_RFBUFF];
     const size_t len = buildRadioPacket(packet, raw, length, format, true);
-    if (!len || !tx2Enqueue(packet, len))
+    if (!len || !tx2Enqueue(packet, len, queuedMs))
     {
         log_w("RF2: cannot encode or queue complete packet (%u bytes)", length);
         radioNoteTxQueued(false);

@@ -2,13 +2,6 @@
 
 // Sets the driver of either radio up from the configuration.
 
-// Takes a code that confirmed() has seen twice: the chip is not there or does not
-// obey. The others, such as UNKNOWN and WRONG_MODEM, are only reported.
-static bool chipLost(int16_t code)
-{
-    return mayPass(code);
-}
-
 bool chipUsable(const RadioPort &port, int16_t code)
 {
     if (code == RADIOLIB_ERR_NONE)
@@ -278,6 +271,17 @@ bool APRS_init2(Configuration *cfg)
     return setUpRf2();
 }
 #endif
+
+bool APRS_txUnderWay(uint8_t channel)
+{
+    if (APRS_radioStatus(channel).state == fw::radio::LinkState::Failed)
+        return false;
+#ifdef RF2
+    if (channel == 2)
+        return APRS_rf2TxBusy();
+#endif
+    return ax25_stateTx;
+}
 
 fw::radio::RadioStatus APRS_radioStatus(uint8_t channel)
 {

@@ -61,11 +61,13 @@ struct Chip
     bool paOn = false;
     uint64_t resetAt = 0;    // The supply fails at this moment.
     uint64_t lostAt = 0, bareAt = 0;
+    uint64_t endedAt = 0, unreadUs = 0; // The end of a frame, and its age at the loss.
     uint64_t arrivesAt = 0; // The end of a frame from another station.
     unsigned resets = 0;
     uint64_t txUs = 20000, doneAt = 0;
     uint64_t onSince = 0, lastAirUs = 0;
-    unsigned frames = 0;
+    unsigned frames = 0; // Started.
+    unsigned sent = 0;   // To the end.
     Fault current = Fault::None;
     std::vector<uint8_t> in;
 
@@ -139,6 +141,7 @@ struct StreamChip : Chip
     uint8_t packetType = 0, commandStatus = 1, ramp = 0;
     uint16_t irq = 0, irqMask = 0, dioMask = 0;
     bool dio2 = false, refusesStandby = false, frequency = false;
+    bool hangsAfterTx = false, hangs = false; // Only answers again after a reset.
     // The receiver goes to standby after a frame or a header error, except in
     // continuous mode: then the next frame follows the last one in the buffer.
     bool continuous = false;
@@ -176,7 +179,7 @@ struct StreamChip : Chip
         packetType = ramp = 0;
         commandStatus = 1;
         irq = irqMask = dioMask = 0;
-        dio2 = frequency = false;
+        dio2 = frequency = hangs = false;
         level[wiring.irq] = 0;
         busyUntil = now + 100;
     }
@@ -211,6 +214,7 @@ struct StreamChip : Chip
     {
         const bool sent = mode == Tx;
         enter(Rc);
+        hangs = sent && std::exchange(hangsAfterTx, false);
         raise(sent ? 0x01 : sx128x ? 0x1000 : 0x80);
     }
     bool receives() const override { return mode == Rx && frequency; }
@@ -225,7 +229,7 @@ struct StreamChip : Chip
         {
             if (current == Fault::BadStatus)
                 return statusByte(5);
-            if (current == Fault::NoAnswer)
+            if (current == Fault::NoAnswer || hangs)
                 return 0;
         }
         if (i > 1 && current == Fault::WrongData)
@@ -411,6 +415,7 @@ static void advance(uint64_t us)
             {
                 chip->resetAt = 0;
                 chip->lostAt = now;
+                chip->unreadUs = now - chip->endedAt;
                 chip->reset();
             }
             if (chip->arrivesAt && now >= chip->arrivesAt)
@@ -421,6 +426,11 @@ static void advance(uint64_t us)
             if (chip->doneAt && now >= chip->doneAt)
             {
                 chip->doneAt = 0;
+                if (chip->paOn) // Not the end of a scan.
+                {
+                    ++chip->sent;
+                    chip->endedAt = now;
+                }
                 chip->finished();
             }
         }
@@ -539,7 +549,7 @@ struct Radio
     Chip *chip;
     RadioConfig &config;
     bool (*setup)(Configuration *);
-    void (*send)(uint8_t *, size_t);
+    void (*send)(uint8_t *, size_t, uint32_t queuedMs);
     const RadioPort &port;
     uint8_t type;
 };
@@ -557,7 +567,7 @@ static void passes(unsigned count)
 static void frame(const Radio &radio)
 {
     char text[] = "N0CALL>APE32L:>test";
-    radio.send(reinterpret_cast<uint8_t *>(text), strlen(text));
+    radio.send(reinterpret_cast<uint8_t *>(text), strlen(text), millis());
     passes(12);
 }
 
@@ -683,6 +693,28 @@ static void deafWhileSending(const Radio &radio)
     overrun(radio);
 }
 
+// The chip is lost just after the end of a frame. The frame went out: not once more.
+static void hangsAfterFrame(const Radio &radio)
+{
+    auto *chip = dynamic_cast<StreamChip *>(radio.chip);
+    if (!chip)
+        return;
+    passes(3);
+    const unsigned sent = chip->sent, resets = chip->resets;
+    chip->hangsAfterTx = true;
+    frame(radio);
+    for (int i = 0; i < 40; i++)
+    {
+        block(1000000);
+        passes(1);
+    }
+    if (chip->sent != sent + 1 || chip->frames != chip->sent)
+        unsafe("the frame did not go out once", 0);
+    if (chip->resets == resets)
+        unsafe("nobody noticed the lost chip", 0);
+    recovers(radio);
+}
+
 // One fault in a setup must not cost a radio that works the 30 s of a lost one.
 static void setupOnly(const Radio &radio)
 {
@@ -735,8 +767,22 @@ static uint64_t cutAfterUs = 0;
 static void cutInFrame(const Radio &radio)
 {
     passes(3);
+    const unsigned started = radio.chip->frames, sent = radio.chip->sent;
     radio.chip->resetAt = now + cutAfterUs;
     frame(radio);
+    // The supply is back at once, so the radio must be, too: no frame here takes long.
+    passes(30);
+    if (radio.port.link.state() != fw::radio::LinkState::Listening)
+        unsafe("the loss was noticed late", 0);
+    const unsigned toEnd = radio.chip->sent - sent;
+    if (toEnd == 0)
+        unsafe("the frame was lost with the supply", 0);
+    // The end is lost with the supply when the driver has not read it yet: RF1 looks
+    // every ms, RF2 in each pass. Only then may a whole frame go out once more.
+    const uint64_t readsWithinUs = &radio == &radios[0] ? 1100 : 5100;
+    const bool unread = radio.chip->unreadUs <= readsWithinUs;
+    if (toEnd > (unread ? 2 : 1) || radio.chip->frames - started > 2)
+        unsafe("the frame went out too often", 0);
     for (int i = 0; i < 8; i++)
     {
         block(1000000);
@@ -850,6 +896,7 @@ static uint64_t run(uint8_t type, size_t channel, Case body, Fault kind, uint64_
         board(type);
         body(radios[channel]);
         (void)!write(ends[1], &transfers, sizeof(transfers));
+        fflush(stdout);
         _Exit(0);
     }
     close(ends[1]);
@@ -875,10 +922,12 @@ int main(int argc, char **argv)
 #else
     const size_t channels = 1;
 #endif
-    if (argc == 5) // type, channel, fault, transfer: one run with a trace
+    // type, channel, fault, transfer, moment of a cut: one run with a trace
+    if (argc >= 5)
     {
         trace = true;
-        run(types[atoi(argv[1])], atoi(argv[2]), session, static_cast<Fault>(atoi(argv[3])), atoll(argv[4]));
+        cutAfterUs = argc > 5 ? atoll(argv[5]) : 0;
+        run(types[atoi(argv[1])], atoi(argv[2]), cutAfterUs ? cutInFrame : session, static_cast<Fault>(atoi(argv[3])), atoll(argv[4]));
         return 0;
     }
     unsigned runs = 0, failures = 0;
@@ -908,6 +957,7 @@ int main(int argc, char **argv)
             check("two frames", twoFrames, Fault::None, 0);
             for (arrivesAfterUs = 1; arrivesAfterUs < 12000; arrivesAfterUs += 13)
                 check("frame in a check", arrivesInCheck, Fault::None, 0);
+            check("hangs after a frame", hangsAfterFrame, Fault::None, 0);
             check("deaf while sending", deafWhileSending, Fault::None, 0);
             const uint64_t count = check("session", session, Fault::None, 0);
             for (const Fault kind : {Fault::BadStatus, Fault::NoAnswer, Fault::Ignored, Fault::SlowBusy, Fault::WrongData})

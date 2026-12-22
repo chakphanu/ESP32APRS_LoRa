@@ -190,7 +190,9 @@ bool aprsWriteLine(const char *data, size_t len)
 }
 bool aprsWriteLine(const char *data) { return aprsWriteLine(data, strlen(data)); }
 
-void APRS_sendTNC2Pkt(uint8_t *data, size_t len)
+fw::radio::RadioStatus APRS_radioStatus(uint8_t) { return {fw::radio::LinkState::Listening, false, 0}; }
+bool APRS_txUnderWay(uint8_t channel) { return channel == 1 ? ax25_stateTx.load() : rf2Busy; }
+void APRS_sendTNC2Pkt(uint8_t *data, size_t len, uint32_t)
 {
     assert(!ax25_stateTx);
     record(RF_CHANNEL, rf1, reinterpret_cast<const char *>(data), len);
@@ -199,7 +201,7 @@ void APRS_sendTNC2Pkt(uint8_t *data, size_t len)
 
 #ifdef RF2
 bool APRS_rf2TxBusy() { return rf2Busy; }
-void APRS_sendTNC2Pkt2(uint8_t *data, size_t len)
+void APRS_sendTNC2Pkt2(uint8_t *data, size_t len, uint32_t)
 {
     assert(!rf2Busy);
     record(RF2_CHANNEL, rf2, reinterpret_cast<const char *>(data), len);

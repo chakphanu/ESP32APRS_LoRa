@@ -19,7 +19,7 @@ static void queueFrame(size_t length)
 {
     Bytes frame(length, 0x55);
     radio.tx.clear();
-    assert(tx2Enqueue(frame.data(), frame.size()));
+    assert(tx2Enqueue(frame.data(), frame.size(), clockMs));
 }
 
 static bool frameQueued(size_t length)

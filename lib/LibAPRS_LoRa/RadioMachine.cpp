@@ -29,13 +29,26 @@ Step RadioMachine::next(const LinkFacts &facts, uint32_t nowMs)
         return Step::Init;
     }
     const bool failed = state() == LinkState::Failed;
-    if (!facts.enabled || (failed && !deadlinePassed(nowMs, setupDue_)))
+    if (!facts.present && facts.enabled && !failed)
+        return Step::Init;
+    if (facts.txQueued && (!facts.enabled || (failed && powerRefusal_) || txExpired(nowMs, facts.txQueuedMs)))
     {
         gate_.reset();
-        return facts.txQueued ? Step::DropFrame : Step::None;
+        return Step::DropFrame;
     }
-    if (!facts.present || failed)
-        return Step::Init;
+    if (!facts.enabled)
+    {
+        gate_.reset();
+        return Step::None;
+    }
+    // The frame waits for the setup, and then for a free channel with a full wait.
+    if (failed)
+    {
+        if (deadlinePassed(nowMs, setupDue_))
+            return Step::Init;
+        gate_.reset();
+        return Step::None;
+    }
     if (facts.frameReady)
         return Step::Receive;
     if (!facts.txQueued)
