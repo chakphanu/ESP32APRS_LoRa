@@ -232,6 +232,20 @@ static int get_symbol_from_dstcall(pbuf_t *pb, char *sym_table, char *sym_code)
 	return 0;
 }
 
+// The symbol of the source SSID, for a packet that has none elsewhere (page 93).
+// Without an SSID there is no symbol.
+static char ssidSymbolCode(const pbuf_t *pb)
+{
+	static const char codes[] = "aUfbYX's><OjRkv";
+	const char *end = pb->srccall_end, *digit = end;
+	while (digit > pb->data && decimalDigit(digit[-1]))
+		--digit;
+	if (digit == pb->data || digit[-1] != '-' || end == digit || end - digit > 2)
+		return 0;
+	const int ssid = decimalField(digit, end - digit);
+	return ssid >= 1 && ssid <= 15 ? codes[ssid - 1] : 0;
+}
+
 // One field of a sentence, without the commas around it.
 struct Field
 {
@@ -298,8 +312,6 @@ static float coordinate(Field value, Field hemisphere, int degreeDigits, char po
 
 int parse_aprs_nmea(pbuf_t *pb, const char *body, const char *body_end)
 {
-	// Used when the destination does not name a symbol.
-	char sym_table = pb->symbol[0], sym_code = pb->symbol[1];
 	const auto starts = [body](const char *name) { return !memcmp(body, name, strlen(name)); };
 	const auto field = [body, body_end](int index) { return sentenceField(body, body_end, index); };
 
@@ -353,7 +365,12 @@ int parse_aprs_nmea(pbuf_t *pb, const char *body, const char *body_end)
 	const float lat = valid ? coordinate(field(latitude), field(latitude + 1), 2, 'N', 'S') : NAN;
 	const float lng = coordinate(field(latitude + 2), field(latitude + 3), 3, 'E', 'W');
 	pb->packettype |= T_POSITION;
-	get_symbol_from_dstcall(pb, &sym_table, &sym_code);
+	char sym_table = 0, sym_code = 0;
+	if (!get_symbol_from_dstcall(pb, &sym_table, &sym_code))
+	{
+		sym_code = ssidSymbolCode(pb);
+		sym_table = sym_code ? '/' : 0;
+	}
 	return pbuf_fill_pos(pb, lat, lng, sym_table, sym_code);
 }
 
