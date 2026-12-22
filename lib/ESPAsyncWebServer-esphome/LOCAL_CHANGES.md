@@ -9,3 +9,6 @@ that the new version has its own fix. The newer places carry the mark `ESP32APRS
 - ef81543 `WebResponses.cpp`: no Content-Length with a 304.
 - 63e44c4 `WebRequest.cpp`: answer an empty first line instead of closing the client in use.
 - `AsyncWebSocket.cpp`, `_onData()`: read and unmask only the bytes of the packet.
+- `WebRequest.cpp` `send(NULL)`, `AsyncWebSocket.cpp` second close frame, `AsyncWebSocket.h` handshake
+  without memory: no close of the client inside the data callback, because `AsyncClient::_recv`
+  uses the client afterwards. A close in the ack, poll and timeout callbacks is safe.

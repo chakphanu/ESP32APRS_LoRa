@@ -255,7 +255,7 @@ void AsyncWebServerRequest::_addPathParam(const char *p){
   _pathParams.add(new String(p));
 }
 
-// Answer instead of closing: AsyncClient::_recv still uses the client that
+// ESP32APRS: answer instead of closing: AsyncClient::_recv still uses the client that
 // close() deletes. Later data is ignored.
 void AsyncWebServerRequest::_refuseHead(){
   _parseState = PARSE_REQ_FAIL;
@@ -740,8 +740,9 @@ void AsyncWebServerRequest::addInterestingHeader(const String& name){
 void AsyncWebServerRequest::send(AsyncWebServerResponse *response){
   _response = response;
   if(_response == NULL){
-    _client->close(true);
-    _onDisconnect();
+    // ESP32APRS: beginResponse() gives NULL for a missing file. close() would
+    // delete this request and the client, which AsyncClient::_recv still uses.
+    send(404);
     return;
   }
   if(!_response->_sourceValid()){

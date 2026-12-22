@@ -347,7 +347,8 @@ class AsyncWebSocketResponse: public AsyncWebServerResponse {
     AsyncWebSocketResponse(const String& key, AsyncWebSocket *server);
     void _respond(AsyncWebServerRequest *request);
     size_t _ack(AsyncWebServerRequest *request, size_t len, uint32_t time);
-    bool _sourceValid() const { return true; }
+    // ESP32APRS: without memory send() answers 500. _respond() closed the client in use.
+    bool _sourceValid() const { return _state != RESPONSE_FAILED; }
 };
 
 

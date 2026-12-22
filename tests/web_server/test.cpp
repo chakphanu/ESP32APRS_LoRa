@@ -166,7 +166,7 @@ static void testEverySplit()
     } const cases[] = {
         {"\r\n", 431}, {"\r\n\r\n", 431}, {"\n" + request("GET /save", login), 431}, {"GET\r\n\r\n", 0},
         {request("GET /save?" + std::string(5000, 'x'), ""), 431},
-        {request("GET /save", "", ""), 200}, {request("GET /none", ""), 404},
+        {request("GET /save", "", ""), 200}, {request("GET /none", ""), 404}, {request("GET /missing", ""), 404},
         {request("POST /save", form, "name=a"), 401}, {request("POST /save", parts, body), 401},
         {request("POST /save", login + form + "Expect: 100-continue\r\n", "name=a"), 100},
         {request("POST /save", login + parts, body), 200}, {request("GET /save", form, "name=a"), 405},
@@ -227,6 +227,27 @@ static void testSocketFrames()
         }
 }
 
+static void testSocketClose()
+{
+    const std::string bye = frame(8, "\x03\xe8");
+    for (const std::string &sent : {bye + bye, bye + bye + frame(1, "text"), frame(1, "text") + bye})
+        for (const bool together : {true, false})
+        {
+            auto *client = openSocket();
+            for (size_t at = 0; at < sent.size();)
+            {
+                const size_t size = together ? sent.size() : 6 + (sent[at + 1] & 127);
+                std::vector<char> data(sent.begin() + at, sent.begin() + at + size);
+                client->receive(data.data(), data.size());
+                at += size;
+            }
+            // The client closes when the answer to the close frame has arrived.
+            assert(AsyncClient::alive == 1);
+            client->acknowledge();
+            assert(!AsyncClient::alive && !socket.count());
+        }
+}
+
 int main()
 {
     fw::web::guardRequests(server);
@@ -242,6 +263,8 @@ int main()
         response->addHeader("ETag", "\"1\"");
         request->send(response);
     });
+    // As beginResponse() answers for a file that does not exist.
+    server.on("/missing", HTTP_GET, [](AsyncWebServerRequest *request) { request->send(static_cast<AsyncWebServerResponse *>(nullptr)); });
     server.addHandler(&socket);
     server.onNotFound([](AsyncWebServerRequest *request) { request->send(404); });
     server.begin();
@@ -251,5 +274,6 @@ int main()
     testNotModified();
     testEverySplit();
     testSocketFrames();
+    testSocketClose();
     std::puts("Web server requests passed");
 }

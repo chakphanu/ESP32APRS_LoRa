@@ -675,10 +675,10 @@ void AsyncWebSocketClient::_onData(void *pbuf, size_t plen){
             _server->_handleEvent(this, WS_EVT_ERROR, (void *)&reasonCode, (uint8_t*)reasonString, datalen - 2);
           }
         }
-        if(_status == WS_DISCONNECTING){
-          _status = WS_DISCONNECTED;
-          _client->close(true);
-        } else {
+        // ESP32APRS: a second close frame must not close the client here, because
+        // AsyncClient::_recv still uses it. _onAck() closes it when our own close
+        // frame has arrived.
+        if(_status != WS_DISCONNECTING){
           _status = WS_DISCONNECTING;
           _client->ackLater();
           _queueControl(new AsyncWebSocketControl(WS_DISCONNECT, data, datalen));
@@ -1290,10 +1290,6 @@ AsyncWebSocketResponse::AsyncWebSocketResponse(const String& key, AsyncWebSocket
 }
 
 void AsyncWebSocketResponse::_respond(AsyncWebServerRequest *request){
-  if(_state == RESPONSE_FAILED){
-    request->client()->close(true);
-    return;
-  }
   String out = _assembleHead(request->version());
   request->client()->write(out.c_str(), _headLength);
   _state = RESPONSE_WAIT_ACK;
