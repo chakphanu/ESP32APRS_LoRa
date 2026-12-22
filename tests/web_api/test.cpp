@@ -1,4 +1,5 @@
 #include "api.h"
+#include "board/profile.h"
 #include "json_object.h"
 #include "config.h"
 #include "config_persistence.h"
@@ -277,7 +278,8 @@ int main()
     std::memset(config.host_name, 1, sizeof(config.host_name));
     const std::string longest = get("/api/v1/system");
     assert(has(longest, "\\u0001\",\"version\"") && has(longest, "\"vpn\":true,\"mqtt\":true,\"bluetooth\":true,\"radio2\":"));
-    assert(has(longest, ",\"modem\":true,\"log\":false,\"display\":false,\"uarts\":3,\"i2c_buses\":2}"));
+    const std::string wired = fw::board::profile.wired ? "true" : "false";
+    assert(has(longest, (",\"modem\":true,\"log\":false,\"display\":false,\"wired_pins\":" + wired + ",\"uarts\":3,\"i2c_buses\":2}").c_str()));
     std::strcpy(config.host_name, "my \"node\"");
 
     assert(get("/api/v1/state") == "{\"commands_insecure\":false,\"igate\":false,\"digi\":false,\"wx\":false,\"tracker\":false,\"aprs_is\":false,"

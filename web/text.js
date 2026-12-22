@@ -24,7 +24,7 @@ export const text = {
   qualities: ["No fix", "GPS", "DGPS", "PPS", "RTK fixed", "RTK float", "Estimated", "Manual", "Simulation"],
 
   save: "Apply Change", undo: "Undo", again: "Try again", saving: "Saving...", saved: "Saved", unchanged: "(unchanged)", notSet: "(none)", removed: "(removed)", remove: "Remove", advanced: "Advanced",
-  radio1: "Radio Module", radio2: "Radio Module 2", loraPart: "LoRa Modem Configuration", fskPart: "GFSK Modem Configuration", presets: "Fill in:", output: "Output after external PA", nearly: "about", notKnown: "not known",
+  wiring: "Board Wiring", radio1: "Radio Module", radio2: "Radio Module 2", loraPart: "LoRa Modem Configuration", fskPart: "GFSK Modem Configuration", presets: "Fill in:", output: "Output after external PA", nearly: "about", notKnown: "not known",
   stored: "Stored", chipSends: "the chip sends",
   starting: "Starting", rxOnly: "Receiving only",
   off: "Off", none: "NONE", average: "average", now: "Now", averageColumn: "Average", age: "Age",
@@ -171,7 +171,7 @@ export const labels = {
   apn: "APN", sim_pin: "PIN", modem_uart: "PORT", reset_high: "Active", reset_time: "RESET DELAY",
   modem_gnss: "GNSS", share: "NAPT",
   host_name: "Host Name", restart_every: "Auto REBOOT", web_user: "Web USER", web_password: "Web PASSWORD", time_zone: "Time Zone", ntp_server: "NTP Host",
-  own_path: "PATH_1 to PATH_4", power_mode: "Power Mode", sleep_time: "Sleep Interval", standby_delay: "StandBy Delay", power_pin: "PWR GPIO", power_high: "Output Active",
+  own_path: "PATH_1 to PATH_4", power_mode: "Power Mode", sleep_time: "Sleep Interval", standby_delay: "StandBy Delay", custom_wiring: "Custom wiring", power_pin: "PWR GPIO", power_high: "Output Active",
   wait_tracker: "Tracker", wait_igate: "IGate", wait_digi: "Digi", wait_weather: "Weather", wait_telemetry: "Telemetry", wait_wifi: "WiFi",
   log_tracker: "Tracker", log_igate: "IGate", log_digi: "DIGI", log_weather: "Weather", log_flash: "Save to flash",
   flip: "Flip Rotate", brightness: "TFT Brightness", off_after: "OLED/TFT Sleep", popup_time: "Popup Delay", popup_distance: "Filter DX", show_sent: "TX Display", show_heard: "RX Display",

@@ -253,6 +253,7 @@ void defaultConfig(Configuration &config)
     config.pwr_stanby_delay = 60;   // sec
     config.pwr_sleep_activate = ACTIVATE_TRACKER | ACTIVATE_WIFI;
     config.pwr_active = 1;
+    config.custom_wiring = false;
 
     for (int i = 0; i < 5; i++)
     {

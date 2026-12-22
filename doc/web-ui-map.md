@@ -527,6 +527,14 @@ The type decides on the unit, so Unit is there only for the type Other. The unit
 
 ## MOD
 
+### Board Wiring
+
+Only on boards whose wiring is known.
+
+| Old label | Now | Setting |
+|---|---|---|
+| (new) | Custom wiring | `wiring.custom_wiring` |
+
 ### UART0, UART1 (and UART2) Modify
 
 | Old label | Now | Setting |

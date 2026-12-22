@@ -1,3 +1,4 @@
+#include "config/wiring.h"
 #include "pins.h"
 #include "settings/groups.h"
 #include "settings/placed.h"
@@ -117,6 +118,20 @@ constexpr Field radioPins[] = {
 constexpr unsigned radioPinCount = sizeof(radioPins) / sizeof(radioPins[0]), busPinCount = 3;
 static_assert(sizeof(RadioConfig) <= maxDraft);
 
+constexpr Field wiringRows[] = {
+    {"custom_wiring", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, custom_wiring)},
+};
+constexpr auto wiring = place(wiringRows);
+
+// Without the switch the pins are those of the board, so it puts them back.
+void writeWiring(void *live, const void *draft, unsigned)
+{
+    Configuration &config = *static_cast<Configuration *>(live);
+    config.custom_wiring = wiring.flag(0, draft);
+    if (!config.custom_wiring)
+        restoreWiring(config);
+}
+
 #ifdef PPPOS
 constexpr Field modemRows[] = {
     {"enable", nullptr, Kind::Flag, 0, 1, Whole | Drives, SETTINGS_MEMBER(Configuration, ppp_enable)},
@@ -152,6 +167,7 @@ extern const Group gnssGroup = gnss.group(narrowGnss);
 // Both radios are on the bus of the first one.
 extern const Group radioPinsGroup{radioPins, radioPinCount, sizeof(RadioConfig)};
 extern const Group radio2PinsGroup{radioPins, radioPinCount - busPinCount, sizeof(RadioConfig)};
+extern const Group wiringGroup{wiring.fields.data(), 1, wiring.size, nullptr, nullptr, writeWiring, wiring.places.data()};
 #ifdef PPPOS
 extern const Group modemGroup = modem.group(narrowModem);
 #endif

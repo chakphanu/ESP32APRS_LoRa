@@ -76,6 +76,7 @@ extern const Group commandsGroup;
 extern const Group messageGroup;
 extern const Group radioPinsGroup;
 extern const Group radio2PinsGroup;
+extern const Group wiringGroup;
 #ifdef PPPOS
 extern const Group modemGroup;
 #endif

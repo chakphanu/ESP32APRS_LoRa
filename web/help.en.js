@@ -171,6 +171,7 @@ export default {
     network: "The name of the network.", share: "WiFi NAT: shares the connection of the modem by WiFi.",
     modem_gnss: "Uses the GNSS receiver of the modem.", by_mqtt: "Runs AT commands that arrive by MQTT.",
     reset_time: "How long the reset lasts.", ntp_server: "The time server.", power_pin: "Switches the power of the other parts.",
+    custom_wiring: "On for a board that you have wired in another way. If you switch it off, the radio, the GNSS receiver and the other parts of the board get their own pins back. It comes on by itself when a stored pin is not the one of the board.",
     power_high: "The level that switches it on.", sleep_time: "How long mode B and C sleep.",
     log_flash: "Off, the log is lost at a restart. On, it stays, but writing wears the memory and can delay packets.",
     flip: "Turns the picture around.", popup_time: "How long a packet stays on the display.",

@@ -9,6 +9,7 @@ inline constexpr Profile ownProfile = {
     .file = "HTCT62",
     .radio = {{.chip = RF_SX1262, .pins = {8, 10, 6, 7, 5, 4, 3}, .drive = {Pa::None}}},
     .display = false,
+    .wired = Wired::Radio, // Inside the module
 };
 
 } // namespace fw::board

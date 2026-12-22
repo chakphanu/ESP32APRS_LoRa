@@ -16,6 +16,7 @@ inline constexpr Profile ownProfile = {
     .i2c = {17, 18},
     .i2c1 = {42, 41},
     .pmu = {.bus = 1, .irq = 40, .offBelow = 2800, .irqLevel = 2},
+    .wired = Wired::Radio | Wired::Uart1 | Wired::I2c | Wired::I2c1,
     .atPort = 4,
     .rails = {{PmuOutput::DC5},                   // M.2 socket
               {PmuOutput::ALDO1, RailUse::Panel}, // and BME280, magnetometer

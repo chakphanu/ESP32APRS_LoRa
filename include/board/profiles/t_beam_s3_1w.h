@@ -30,6 +30,7 @@ inline constexpr Profile ownProfile = {
     .gnssSoldered = true, // L76K
     .i2c = {8, 9},
     .power = {tbeam1w::radioPower, true},
+    .wired = Wired::Radio | Wired::Uart1 | Wired::I2c | Wired::Power,
     .atPort = 4,
     .battery = {4, -1, 333.289F},
     .fan = {tbeam1w::fanPwm, 14},

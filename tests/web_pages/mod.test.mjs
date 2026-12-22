@@ -1,23 +1,23 @@
 // web/mod.js: one form for each port that the chip has, and the way back to the device.
 import assert from "node:assert/strict";
-import { document, byId, settle } from "./dom.mjs";
+import { document, byId, submit, settle } from "./dom.mjs";
 
+let custom = false;
 let asked = [], system = { uarts: 2, i2c_buses: 1, modem: false, radio2: false };
 globalThis.fetch = async (url, { method }) => {
   asked.push(url.replace("/api/v1/", ""));
   if (url.endsWith("/system")) return new Response(JSON.stringify(system));
+  if (url.endsWith("settings/wiring")) {
+    if (method === "PATCH") custom = !custom;
+    return new Response(JSON.stringify({ tag: "1", saved: true, fields: [{ key: "custom_wiring", value: custom }] }));
+  }
   assert.equal(method, "GET");
   const fields = url.includes("uart/") ? [{ key: "enable", value: false, ...(url.endsWith("2") ? { used: "gnss" } : { used: "of later" }) }, { key: "baud_rate", value: 0, options: [[0], [9600]] }]
     : [{ key: "gnss_port", value: 4, options: [[0], [1], [2], [4]] }, { key: "enable", value: true }];
   return new Response(JSON.stringify({ tag: "1", fields }));
 };
-const show = async () => {
-  asked = [];
-  const page = document.createElement("div");
-  document.body.replaceChildren(page);
-  await (await import(process.env.WEB + "/mod.js")).default(page);
-  await settle();
-  // Opens each part, and the ports in it.
+// Opens each part, and the ports in it.
+const open = async (page) => {
   for (let last = -1; last !== asked.length;) {
     last = asked.length;
     for (const part of [...page.all()].filter((n) => n.tagName === "DETAILS" && !n.open)) {
@@ -26,6 +26,14 @@ const show = async () => {
     }
     await settle();
   }
+};
+const show = async () => {
+  asked = [];
+  const page = document.createElement("div");
+  document.body.replaceChildren(page);
+  await (await import(process.env.WEB + "/mod.js")).default(page);
+  await settle();
+  await open(page);
   return page;
 };
 const page = await show();
@@ -57,5 +65,22 @@ assert.match(page.textContent, /Restart the device under System after the save.*
 system = { uarts: 3, i2c_buses: 2, modem: true, radio2: true };
 await show();
 for (const group of ["uart/3", "i2c/2", "modem", "radio2_pins"]) assert.ok(asked.includes("settings/" + group), group);
+assert.ok(!asked.includes("settings/wiring"));
+
+// The pins are read again after the switch was saved, and not before.
+system = { uarts: 1, i2c_buses: 1, modem: false, radio2: false, wired_pins: true };
+const wired = await show();
+const reads = () => asked.filter((path) => path === "settings/radio_pins").length;
+assert.equal(reads(), 1);
+const wiring = byId("wiring-custom_wiring");
+wiring.checked = true;
+wiring.dispatchEvent(new Event("change"));
+await settle();
+assert.equal(reads(), 1);
+submit(wiring);
+await settle();
+await open(wired);
+assert.ok(custom);
+assert.equal(reads(), 2);
 console.log("Hardware page passed");
 process.exit(0);

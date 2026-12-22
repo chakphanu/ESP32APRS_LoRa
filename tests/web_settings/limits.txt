@@ -328,6 +328,7 @@ radio2_pins.irq_pin  -1..39 /1
 radio2_pins.busy_pin  -1..39 /1
 radio2_pins.rx_switch_pin  -1..39 /1
 radio2_pins.tx_switch_pin  -1..39 /1
+wiring.custom_wiring  flag
 uart.enable  flag
 uart.baud_rate  0 2400 4800 9600 19200 28800 38400 57600 76800 115200 230400 460800 576000 921600  on: 2400 4800 9600 19200 28800 38400 57600 76800 115200 230400 460800 576000 921600
 uart.rx_pin  -1..39 /1

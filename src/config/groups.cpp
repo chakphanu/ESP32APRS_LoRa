@@ -54,6 +54,7 @@ const LiveGroup groups[] = {
 #ifdef RF2
     {"radio2_pins", radio2PinsGroup, AT(rf1)},
 #endif
+    {"wiring", wiringGroup, 0},
     {"uart", uartGroup, 0, uartCount},
     {"i2c", i2cGroup, 0, i2cCount},
     {"commands", commandsGroup, 0},

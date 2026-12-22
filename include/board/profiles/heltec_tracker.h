@@ -13,6 +13,7 @@ inline constexpr Profile ownProfile = {
     .uart1 = {33, 34, true, 115200},
     .gnss = true,
     .power = {3, true},
+    .wired = Wired::Radio | Wired::Uart1 | Wired::Power,
     .atPort = 4,
     // 390k and 100k are 204.08. This is 1.5 % more, from the author of the firmware.
     // The row had 204.08 mV for a volt and 0.285 V more. See batteryVolts().

@@ -2,6 +2,7 @@
 
 #include "aprs/packet_type.h"
 #include "config/groups.h"
+#include "config/wiring.h"
 #include "settings/groups.h"
 #include "settings/pins.h"
 #include <cmath>
@@ -16,7 +17,7 @@ namespace {
 
 using settings::Store;
 
-enum class Is : uint8_t { Plain, Secret, Pin, WifiMode, WifiChannel, Lna, Modem, Filter, UplinkFilter, Waits, Topics };
+enum class Is : uint8_t { Plain, Secret, Pin, WifiMode, WifiChannel, Lna, Modem, Filter, UplinkFilter, Waits, Topics, Wiring };
 
 struct Setting
 {
@@ -289,6 +290,7 @@ constexpr Setting others[] = {
     ROW("PWR_SLEEP_ACTIVATE", pwr_sleep_activate, Is::Waits),
     PIN("PWR_GPIO", pwr_gpio),
     SETTING("PWR_ACTIVE", pwr_active),
+    ROW("CUSTOM_WIRING", custom_wiring, Is::Wiring),
     SETTING("DISP_FLIP", disp_flip),
     SETTING("DISP_BRIGHTNESS", disp_brightness),
 #ifdef LOG_FILE
@@ -463,6 +465,7 @@ bool possible(const Setting &setting, const char *at)
     switch (setting.is)
     {
     case Is::Plain:
+    case Is::Wiring:
     case Is::Secret: return true;
     case Is::Pin:
     {
@@ -534,6 +537,8 @@ std::optional<String> settingCommand(const Request &request, Configuration &conf
     if (source != AtSource::Message && !fits(setting, config, *changed))
         return "ERR";
     std::memcpy(at, value, setting.size);
+    if (setting.is == Is::Wiring && !config.custom_wiring)
+        settings::restoreWiring(config);
     return "OK";
 }
 

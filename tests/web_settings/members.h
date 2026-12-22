@@ -202,6 +202,8 @@ inline std::vector<Member> membersOf(Configuration &c)
         path = "own_path/" + std::to_string(i + 1);
         add("own_path", c.path[i]);
     }
+    path = "wiring";
+    add("custom_wiring", c.custom_wiring);
     path = "power";
     add("enable", c.pwr_en), add("power_mode", c.pwr_mode), add("sleep_time", c.pwr_sleep_interval);
     add("standby_delay", c.pwr_stanby_delay), add("power_pin", c.pwr_gpio), add("power_high", c.pwr_active);

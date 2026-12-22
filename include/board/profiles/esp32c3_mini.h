@@ -11,6 +11,7 @@ inline constexpr Profile ownProfile = {
     .uart0 = {20, 21},
     .i2c = {5, 6},
     .power = {8, false},
+    .wired = Wired::I2c, // The panel. The radio is wired by hand.
 };
 
 } // namespace fw::board

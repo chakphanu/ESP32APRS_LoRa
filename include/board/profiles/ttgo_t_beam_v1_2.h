@@ -15,6 +15,7 @@ inline constexpr Profile ownProfile = {
     .i2c = {13, 14},
     .i2c1 = {21, 22},
     .pmu = {.bus = 1, .irq = 35, .prechargeMa = 150, .irqPullUp = true, .ledBlinks = true},
+    .wired = Wired::Radio | Wired::Uart1 | Wired::I2c1,
     .atPort = 2,
     .rails = {{PmuOutput::DC5}, // Nothing, but it has always been on. So has DC3.
               {PmuOutput::ALDO3, RailUse::Gnss},

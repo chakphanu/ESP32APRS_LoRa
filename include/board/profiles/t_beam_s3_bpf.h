@@ -17,6 +17,7 @@ inline constexpr Profile ownProfile = {
     .gnss = true,
     .i2c = {8, 9},
     .pmu = {.bus = 0, .irq = 4, .offBelow = 3000, .irqLevel = 2, .setsDc1 = true},
+    .wired = Wired::Radio | Wired::Uart1 | Wired::I2c,
     .atPort = 4,
     .radioEnable = 16, // LDO and TCXO
     // BLDO1 feeds nothing. The other rails of the pin header have always gone off in every sleep.

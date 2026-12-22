@@ -11,6 +11,7 @@ inline constexpr Profile ownProfile = {
     .uart0 = {3, 1},
     .i2c = {4, 15},
     .power = {-1, false},
+    .wired = Wired::Radio | Wired::Uart0 | Wired::I2c,
     .panel = {.reset = 16},
 };
 

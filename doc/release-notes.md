@@ -464,6 +464,13 @@ The chip gives ppb, and this number was sent and shown as ug/m3. It is multiplie
 is an approximation, since the right factor depends on the gas. The row, weather field `o` and position
 telemetry get the larger number. A row that already has a factor for this keeps showing what it did.
 
+### Custom wiring
+
+The page MOD and `AT+CUSTOM_WIRING` tell whether a board is wired in another way than by its maker. After the
+update it is on by itself for a device whose stored pins are not those of its board, so no pin changes. Switched
+off, it gives the radio, the GNSS receiver and the other parts of the board their own pins back. It is there for
+boards whose schematic is known.
+
 ### T-Beam Supreme: the page proposes the right address for a BME280
 
 The BME280 on this board answers at 0x77, and the sensor page proposed 0x76. A sensor that is

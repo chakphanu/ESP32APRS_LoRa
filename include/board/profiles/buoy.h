@@ -17,6 +17,7 @@ constexpr Profile asBuoy(Profile board)
     board.uart1 = {19, 18, true};
     board.gnss = true;
     board.power = {2, true};
+    board.wired = 0; // Nobody has told what of this is on its board.
     board.battery = {.pin = 0, .scale = 1 / double{0.0028F}, .oldFactor = 595.24 * 0.0028};
     return board;
 }

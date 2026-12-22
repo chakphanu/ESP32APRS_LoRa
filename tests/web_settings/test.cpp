@@ -550,7 +550,7 @@ static void testLogin()
                               "igate_channel/1", "rf_to_inet", "inet_to_rf", "digi", "digi_beacon", "digi_channel/1",
                               "digi_filter", "tracker", "tracker_position", "tracker_channel/1", "telemetry",
                               "telemetry_number/1", "telemetry_bit/8", "wifi", "wifi_station/1", "wifi_own", "bluetooth", "vpn", "mqtt", "mqtt_topics",
-                              "gnss", "radio_pins", "radio2_pins", "uart/3", "i2c/2", "commands", "message", "tnc", "modbus", "modem",
+                              "gnss", "wiring", "radio_pins", "radio2_pins", "uart/3", "i2c/2", "commands", "message", "tnc", "modbus", "modem",
                               "device", "web_login", "clock", "own_path/4", "power", "wait", "log", "display", "display_filter", "none"})
         for (const std::string &headers : {std::string(), std::string("Authorization: Basic admin:no\r\n")})
         {
@@ -580,7 +580,7 @@ static void testRead()
     // Every group, for the check of the keys.
     for (const char *group : {"weather", "weather_sources", "sensor/1", "igate", "igate_beacon", "igate_channel/1", "rf_to_inet", "digi", "digi_beacon", "tracker",
                               "tracker_position", "telemetry", "telemetry_number/5", "telemetry_bit/1", "wifi", "wifi_station/5", "wifi_own", "bluetooth", "vpn", "mqtt", "mqtt_topics",
-                              "gnss", "radio_pins", "radio2_pins", "uart/3", "i2c/2", "commands", "message", "tnc", "modbus", "modem",
+                              "gnss", "wiring", "radio_pins", "radio2_pins", "uart/3", "i2c/2", "commands", "message", "tnc", "modbus", "modem",
                               "device", "web_login", "clock", "own_path/4", "power", "wait", "log", "display", "display_filter"})
         assert(get(group).status == 200);
     for (const char *path : {"none", "radio/none", "radio/check/more", "", "radi", "radio2x"})
@@ -1099,7 +1099,7 @@ static void testSecrets()
     mark(config.mqtt_pass);
     mark(config.msg_key);
     mark(config.igate_mycall);
-    for (const char *group : {"device", "clock", "own_path/1", "power", "wait", "log", "display", "gnss", "radio_pins", "uart/1", "i2c/1", "commands", "message", "tnc", "modbus", "modem",
+    for (const char *group : {"device", "clock", "own_path/1", "power", "wait", "log", "display", "gnss", "wiring", "radio_pins", "uart/1", "i2c/1", "commands", "message", "tnc", "modbus", "modem",
                               "radio", "radio2", "transmit", "server", "weather", "weather_sources", "sensor/3", "igate_beacon", "igate_channel/5",
                               "rf_to_inet"})
     {

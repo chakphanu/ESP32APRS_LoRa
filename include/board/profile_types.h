@@ -145,6 +145,12 @@ struct Encoder {
     int8_t a = -1, b = -1, button = -1;
 };
 
+// Which pins of the settings the maker has wired, so that nobody can have others without a
+// soldering iron. Only what a schematic or a data sheet shows.
+struct Wired {
+    enum : uint8_t { Radio = 1, Uart0 = 2, Uart1 = 4, I2c = 8, I2c1 = 16, Power = 32 };
+};
+
 using PinMask = uint64_t;
 
 template <typename... Pins>
@@ -164,6 +170,7 @@ struct Profile {
     Pmu pmu = {};
     Supply power = {};
     bool display = true; // On, in a build that has one
+    uint8_t wired = 0;   // Bits of Wired. 0: a board that the user wires, or not known
     uint8_t atPort = 0;  // Where AT commands come in: 1 to 3 UART0 to UART2, 4 USB
 
     BatteryAdc battery = {};

@@ -433,6 +433,8 @@ typedef struct Config_Struct
 	bool disp_flip;
 	uint8_t disp_brightness;
 
+	bool custom_wiring; // The pins are not those of the board; see config/wiring.h
+
 	uint16_t log = 0;
 
 	uint8_t sensor_notes[SENSOR_NUMBER]; // SensorNote of config/normalize.h

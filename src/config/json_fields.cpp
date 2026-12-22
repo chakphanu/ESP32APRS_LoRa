@@ -4,6 +4,7 @@
 #include "board/profile.h"
 #include "board/radio_drive.h"
 #include "config/factory_key.h"
+#include "config/wiring.h"
 #include "factory_intervals.h"
 #include "normalize.h"
 #include "settings/intervals.h"
@@ -361,6 +362,7 @@ constexpr Entry entries[] = {
     SAVED("gnssTCPPort", gnss_tcp_port),
     SAVED("gnssTCPHost", gnss_tcp_host),
     SAVED("gnssAT", gnss_at_command),
+    SAVED("customWiring", custom_wiring),
     // Pins of the radios
     RADIO_PINS("rf", rf),
 #ifdef RF2
@@ -746,6 +748,9 @@ bool fromJson(const JsonDocument &doc, Configuration &config, uint8_t *loweredDr
     if (loweredDrives)
         *loweredDrives = lowered;
     const bool converted = convertOldFile(doc, config);
+    // A file of an older version does not have it, and a device must keep its pins.
+    if (wiredOtherwise(config))
+        config.custom_wiring = true;
     return converted || lowered;
 }
 

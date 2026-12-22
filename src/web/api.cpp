@@ -4,6 +4,7 @@
 #include "json_object.h"
 #include "board/profile.h"
 #include "config.h"
+#include "config/wiring.h"
 #include "config_persistence.h"
 #include "network/aprs_is.h"
 #include "network/mqtt.h"
@@ -108,6 +109,7 @@ bool describeSystem(JsonObject &json, const Shown &shown)
     json.flag("log", false);
 #endif
     json.flag("display", display::present);
+    json.flag("wired_pins", settings::wiredPins.count > 0);
     json.number("uarts", settings::uartCount);
     json.number("i2c_buses", settings::i2cCount);
     return true;
