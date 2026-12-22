@@ -195,7 +195,7 @@ with tempfile.TemporaryDirectory() as folder:
         stopped("Nothing was done", "confirm", "--key", key, batch)
     for _ in range(2):
         code, line, note = run("confirm", "--yes", "--key", key, batch)
-        assert code == 0 and line == f"#{batch}!{secret}\n" and "ONLY if you have seen" in note
+        assert code == 0 and line == f"#{batch}!{secret}\n" and "ONLY if you have heard" in note
     assert run("confirm", "--yes", "--key", key, batch, "--tnc2")[1] == f"N0CALL>APE32L::N0CALL-10:{line}"
     assert run("resend", "--key", key, batch)[1] == trial
     assert run(*sign, "AT")[0] == 0

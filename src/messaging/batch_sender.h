@@ -32,6 +32,7 @@ enum class PasteError : uint8_t
     WrongChecksum,   // The parts do not belong together, or a character changed.
     WrongSender,     // Signed for another callsign than the one of this device.
     WrongTarget,     // No callsign, the one of this device, or not the one in the packets.
+    TooEarly,        // confirm(): no answer yet that came after the change of the settings.
 };
 
 class BatchSender
@@ -45,8 +46,10 @@ public:
     // False without a loaded batch, or while sending.
     bool start(uint32_t pace, uint32_t now);
     // Send the line of "signed_at.py confirm" for the batch that was sent last,
-    // until the device answers CONFIRMED. Only the owner can tell that the
-    // device still works with the new settings, so never call it without them.
+    // until the device answers CONFIRMED. Refused as long as the device has
+    // only announced the trial: a repeat would confirm it right after the
+    // change. Anybody can fake the later answer, so only the owner can tell that
+    // the device still works with the new settings. Never call it without them.
     PasteError confirm(const char *text, size_t size, uint32_t now);
     void cancel(uint32_t now);
 
@@ -85,6 +88,7 @@ private:
     uint16_t sent = 0;
     uint32_t gap = defaultPace, started = 0, lastSent = 0, ended = 0;
     uint8_t confirms = 0;
+    bool changed = false; // An answer came that is not the announcement of a trial.
     char answer[replyChars + 1] = {};
     char secret[secretChars + 1] = {};
     char own[callSize] = {};

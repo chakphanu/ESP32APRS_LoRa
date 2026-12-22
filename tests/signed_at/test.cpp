@@ -1101,17 +1101,21 @@ static void testSender()
     assert(sender.receive("N0CALL-10", "#001 3/3 OK^OK^1", now));
     pass(300);
     assert(sent.empty() && sender.progress(now).state == State::Answered && !strcmp(sender.progress(now).answer, "3/3 OK^OK^1"));
+    const std::string secret(secretChars, 'V'), right = "#001!" + secret;
+    const auto confirm = [&](const std::string &line) { return sender.confirm(line.data(), line.size(), now); };
     // The second answer of a trial comes after the first.
     const char *const trial = "#001 TRIAL, CONFIRM WITHIN 10 MIN";
     assert(sender.start(defaultPace, now) && sender.receive("N0CALL-10", trial, now));
+    // The device has only announced the change. Repeats of a confirmation would
+    // reach it after the change, before anybody knows that it still works.
+    assert(confirm(right) == PasteError::TooEarly);
+    assert(sender.progress(now).state == State::Answered && !strcmp(sender.progress(now).answer, trial + 5));
     assert(sender.progress(now).state == State::Answered && sender.receive("N0CALL-10", "#001 RADIO BUSY", now));
     assert(sender.progress(now).state == State::Refused);
     assert(sender.receive("N0CALL-10", "#001 1/1 OK", now) && sender.receive("N0CALL-10", trial, now));
     assert(!strcmp(sender.progress(now).answer, "1/1 OK")); // The first answer again does not hide the second.
 
     // The confirmation repeats until the device says CONFIRMED.
-    const std::string secret(secretChars, 'V'), right = "#001!" + secret;
-    const auto confirm = [&](const std::string &line) { return sender.confirm(line.data(), line.size(), now); };
     assert(confirm("#002!" + secret) == PasteError::TwoBatches && confirm(right + "V") == PasteError::NotAPart);
     assert(confirm(three.parts[0]) == PasteError::NotAPart && confirm("") == PasteError::NotAPart);
     assert(confirm("N0CALL-7>APE32L::N0CALL-11:" + right) == PasteError::WrongTarget);
@@ -1129,11 +1133,14 @@ static void testSender()
     assert(sent.empty() && confirm(right) == PasteError::None);
     pass(600);
     assert(sent.size() == confirmLimit && sender.progress(now).state == State::NoAnswer);
+    assert(sender.receive("N0CALL-10", trial, now) && confirm(right) == PasteError::None); // A late repeat of the first answer.
+    sender.cancel(now);
     // Without any answer it stops after a few rounds. With endless requests it stops too.
     const uint32_t start = now;
     assert(sender.start(defaultPace, now));
     pass(3600);
     assert(sent.size() == roundLimit * three.parts.size() && sender.progress(now).state == State::NoAnswer && now - start > sendLimit);
+    assert(confirm(right) == PasteError::TooEarly); // Nor when nothing came at all.
     assert(sender.start(minPace, now));
     size_t count = 0;
     for (int i = 0; i < 3600; ++i, now += 1000)

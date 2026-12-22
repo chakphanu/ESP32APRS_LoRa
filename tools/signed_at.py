@@ -482,7 +482,7 @@ def sign(args):
         if trial:
             count = len(args.commands)
             print(f"The device answers twice: TRIAL with the old settings, then {count}/{count} with the new ones. ONLY when you have\n"
-                  f"seen that it still answers with the new ones, run: confirm --key {key.path} {index_text(q)}", file=sys.stderr)
+                  f"heard the device itself with the new ones, run: confirm --key {key.path} {index_text(q)}", file=sys.stderr)
         show(parts, parts, args)
 
 
@@ -505,10 +505,10 @@ def confirm(args):
         batch = key.data["batches"].get(args.batch)
     if not batch or not batch.get("secret"):
         raise Stop(f"Batch {args.batch} is not a trial, or not one of the last 8 batches")
-    print(f"This makes the settings of batch {args.batch} permanent on {batch['to']}. Send it ONLY if you have seen that the\n"
-          "device still answers since it changed them. If it cannot be reached, do nothing: the old settings come\n"
-          "back 10 minutes after the change. You can send this message again until the device answers CONFIRMED.", file=sys.stderr)
-    ask(f"Has {batch['to']} answered with the new settings? [y/N] ", "y", args.yes)
+    print(f"This makes the settings of batch {args.batch} permanent on {batch['to']}. Send it ONLY if you have heard the\n"
+          "device itself since it changed them, for example its beacon. Anybody can fake its answer. If you do not hear it,\n"
+          "do nothing: the old settings come back 10 minutes after the change. You can send this message again until the device answers CONFIRMED.", file=sys.stderr)
+    ask(f"Have you heard {batch['to']} itself with the new settings? [y/N] ", "y", args.yes)
     args.to, args.source = batch["to"], batch["from"]
     show({"!": f"#{args.batch}!{batch['secret']}"}, "!", args)
 

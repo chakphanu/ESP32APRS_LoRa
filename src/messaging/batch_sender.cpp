@@ -130,6 +130,7 @@ bool BatchSender::start(uint32_t pace, uint32_t now)
     requests = 0;
     rounds = 1;
     sent = 0;
+    changed = false;
     answer[0] = 0;
     started = now;
     lastSent = now - gap;
@@ -163,6 +164,8 @@ PasteError BatchSender::confirm(const char *text, size_t size, uint32_t now)
         return PasteError::WrongTarget;
     if (number != index)
         return PasteError::TwoBatches;
+    if (!changed)
+        return PasteError::TooEarly;
     strcpy(secret, found);
     confirms = 0;
     answer[0] = 0;
@@ -258,14 +261,14 @@ bool BatchSender::receive(const char *from, const char *text, uint32_t now)
     if (text[4] == ' ')
     {
         // Repeats of the first answers may still come. They must not hide a later one.
-        const bool confirmed = !strcmp(text + 5, "CONFIRMED");
-        if (!confirmed && (!strcmp(answer, "CONFIRMED") || (*answer && !strncmp(text + 5, "TRIAL", 5))))
+        const bool confirmed = !strcmp(text + 5, "CONFIRMED"), announced = !strncmp(text + 5, "TRIAL", 5);
+        if (!confirmed && (!strcmp(answer, "CONFIRMED") || (*answer && announced)))
             return true;
+        changed = changed || !announced;
         snprintf(answer, sizeof(answer), "%s", text + 5);
         if (state == State::Confirming && !confirmed)
             return true;
-        const bool ran = (answer[0] >= '0' && answer[0] <= '9' && !strstr(answer, "NOT ALLOWED")) || !strncmp(answer, "TRIAL", 5) ||
-                         confirmed;
+        const bool ran = (answer[0] >= '0' && answer[0] <= '9' && !strstr(answer, "NOT ALLOWED")) || announced || confirmed;
         if (busy())
             finish(ran ? State::Answered : State::Refused, now);
         else
