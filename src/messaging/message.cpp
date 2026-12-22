@@ -121,7 +121,7 @@ void handleIncomingAPRS(const char *line)
     log_d("Message from %.*s to %.*s : %.*s", int(message.from.size()), message.from.data(),
           int(message.to.size()), message.to.data(), int(message.text.size()), message.text.data());
 
-    if (message.number.empty() || message.to.size() != strlen(config.msg_mycall) ||
+    if (message.to.size() != strlen(config.msg_mycall) ||
         strncasecmp(message.to.data(), config.msg_mycall, message.to.size()))
         return;
 
@@ -152,7 +152,8 @@ void handleIncomingAPRS(const char *line)
         if (text.empty())
             return;
         pkgMsgUpdate(from, text, message.id(), -1, true); // RX Message
-        sendAck(message.from, message.number);
+        if (!message.number.empty())
+            sendAck(message.from, message.number);
         // A callsign and a shared key prove nothing about the sender,
         // so the text is never run as a command, whatever config says.
     }

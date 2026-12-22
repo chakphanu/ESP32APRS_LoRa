@@ -285,9 +285,11 @@ static void checkRejected()
     for (const char *line : {"HS5TQA-1>APRS::W1AW     :rej2", "HS5TQA-2>APRS::W1AW     :rej1",
                              "HS5TQA-1>APRS::W1AW     :rej", "HS5TQA-1>APRS::W1AW     :rejected 1"})
         handleIncomingAPRS(line);
+    // The last two are messages without a number.
     assert(slots[0].ack == config.msg_retry && sends == before);
+    assert(!strcmp(slots[1].text, "rej") && !strcmp(slots[2].text, "rejected 1") && !slots[3].text);
     handleIncomingAPRS("HS5TQA-1>APRS::W1AW     :rej1");
-    assert(!slots[0].ack && !slots[1].text && sends == before); // Failed, no answer to it.
+    assert(!slots[0].ack && !slots[3].text && sends == before); // Failed, no answer to it.
     slots[0].time = 0;
     sendAPRSMessageRetry();
     assert(sends == before);
@@ -297,7 +299,32 @@ static void checkRejected()
     assert(slots[0].ack == -2);
     // A text with a number is a message, whatever its first letters.
     handleIncomingAPRS("HS5TQA-1>APRS::W1AW     :rejoin{7");
-    assert(sends == before + 1 && slots[1].rxtx && !strcmp(slots[1].text, "rejoin"));
+    assert(sends == before + 1 && slots[3].rxtx && !strcmp(slots[3].text, "rejoin"));
+    clearHistory();
+}
+
+// Page 71: a message without a number is not to be acknowledged. It is still
+// a message.
+static void checkUnnumbered()
+{
+    const unsigned before = sends;
+    for (const char *line : {"HS5TQA-1>APRS::W1AW     :Testing", "HS5TQA-1>APRS::W1AW     :Another",
+                             "HS5TQA-1>APRS::W1AW     :Testing", "HS5TQA-1>APRS::W1AW     :a {b c}",
+                             "HS5TQA-1>APRS::W1AW     :long{123456"})
+        handleIncomingAPRS(line);
+    assert(sends == before);
+    const char *const texts[] = {"Testing", "Another", "a {b c}", "long{123456"};
+    for (int i = 0; i < 4; ++i)
+        assert(slots[i].rxtx && slots[i].ack == -1 && !strcmp(slots[i].text, texts[i]));
+    assert(!slots[4].text);
+    // The examples of the standard, with and without a number.
+    handleIncomingAPRS("HS5TQA-1>APRS::W1AW     :Testing{003");
+    assert(sends == before + 1 && sent == "W1AW>APE32L,WIDE1-1::HS5TQA-1 :ack003" && slots[4].msgID == 3);
+    // Letters are a number too. Two of them are two messages.
+    handleIncomingAPRS("HS5TQA-1>APRS::W1AW     :one{AB");
+    handleIncomingAPRS("HS5TQA-1>APRS::W1AW     :two{CD");
+    assert(sent == "W1AW>APE32L,WIDE1-1::HS5TQA-1 :ackCD");
+    assert(!strcmp(slots[5].text, "one") && !strcmp(slots[6].text, "two"));
     clearHistory();
 }
 
@@ -395,9 +422,14 @@ static void checkThirdParty()
                               "HS5TQA-1>APRS::W1AW     hello{78", "W1AW>APE32L,TCPIP,HS0GAT-10*::W1AW     :hello{78",
                               "W1AW>APE32L,TCPIP,HS0GAT-10*::HS5TQA-1 :hello{78", "W1AW>APE32L,TCPIP,HS0GAT-10*::HS5TQA-1 :ack78"})
         handleIncomingAPRS((gate + inner).c_str());
-    for (size_t size = 0; size < hello.size() - 3; ++size) // Up to the "{", without a number.
+    const size_t text = hello.find("hello");
+    for (size_t size = 0; size <= text; ++size) // Up to the text.
         handleIncomingAPRS((gate + hello.substr(0, size)).c_str());
     assert(sends == before && std::none_of(slots, slots + PKGLISTSIZE, [](const msgType &slot) { return slot.text; }));
+    // Cut before the number it is a message that asks for no answer.
+    handleIncomingAPRS((gate + hello.substr(0, text + 5)).c_str());
+    assert(sends == before && !strcmp(slots[0].text, "hello") && !strcmp(slots[0].callsign, "HS5TQA-1"));
+    clearHistory();
 }
 
 static void checkCommandsAreText()
@@ -472,6 +504,7 @@ int main()
     checkReservedSent();
     checkReservedReceived();
     checkRejected();
+    checkUnnumbered();
     checkThirdParty();
     checkCommandsAreText();
     checkWeb();

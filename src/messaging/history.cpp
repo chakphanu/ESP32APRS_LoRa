@@ -11,12 +11,15 @@ namespace {
 fw::TaskMutex historyMutex;
 
 // The caller holds historyMutex. Match the entire station including its SSID.
-int findLocked(const char *call, uint16_t id, bool rx)
+// Received messages without a decimal number all have id 0: only a repeated
+// text is the same message.
+int findLocked(const char *call, uint16_t id, bool rx, std::string_view text = {})
 {
     for (int i = 0; i < PKGLISTSIZE; ++i)
     {
         const msgType &row = msgQueue[i];
-        if (row.text && row.msgID == id && row.rxtx == rx && !strcasecmp(row.callsign, call))
+        if (row.text && row.msgID == id && row.rxtx == rx && !strcasecmp(row.callsign, call) &&
+            (id || !rx || text == row.text))
             return i;
     }
     return -1;
@@ -61,7 +64,7 @@ int pkgMsgUpdate(const char *call, std::string_view text, uint16_t id, int8_t ac
             std::lock_guard<fw::TaskMutex> guard(historyMutex);
             if (!msgQueue)
                 return -1;
-            int index = findLocked(next.callsign, id, rx);
+            int index = findLocked(next.callsign, id, rx, text);
             if (index < 0)
                 index = oldestLocked();
             msgType &row = msgQueue[index];
