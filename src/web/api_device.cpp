@@ -68,6 +68,7 @@ void resetToFactory(AsyncWebServerRequest *request)
     const signed_at::OwnerActs owner;
     if (settings::savesLocked())
         return sendProblem(request, 409, problems::onTrial);
+    bool saved = false;
     {
         // Other tasks read the settings without the lock, so they must not see them half done.
         const std::unique_ptr<Configuration> fresh(new (std::nothrow) Configuration);
@@ -78,9 +79,10 @@ void resetToFactory(AsyncWebServerRequest *request)
         if (!edit)
             return sendBusy(request);
         config = *fresh;
+        saved = edit.save();
     }
     const bool forgotten = signed_at::forgetKey();
-    if (!settings::save())
+    if (!saved)
         return sendProblem(request, 500, {"factory_not_saved", "The factory settings are in use now, but could not be saved"});
     if (!forgotten)
         return sendProblem(request, 500, {"key_not_removed", "The settings are the factory ones, but the key of the signed commands could not be removed"});

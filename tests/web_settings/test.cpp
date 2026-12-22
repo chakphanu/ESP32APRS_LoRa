@@ -142,9 +142,10 @@ void fw::sensor::requestReset()
     ++sensorResets;
     typeAtReset = config.sensor[9].type;
 }
-bool fw::settings::save()
+bool fw::settings::Edit::save()
 {
-    assert(!settingsHeld);
+    assert(locked_ && settingsHeld);
+    locked_ = settingsHeld = false;
     ++saves;
     return saveWorks;
 }

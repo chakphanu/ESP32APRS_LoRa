@@ -304,6 +304,8 @@ Stored store(Reply &reply)
     reply.used = usedAnyway(reply.in.key, reply.row);
     if (reply.changed)
         reportAgain(reply.effect.reports);
+    // With the same lock: no wait for another one, and nobody else's change in between.
+    reply.saved = edit.save();
     return Stored::Done;
 }
 
@@ -352,7 +354,6 @@ void save(AsyncWebServerRequest *request, const std::shared_ptr<Reply> &reply)
         return sendBusy(request);
     if (result == Stored::Changed)
         return sendChanged(request, reply);
-    reply->saved = fw::settings::save();
     reply->stored = true;
     if (reply->changed && reply->effect.apply)
         reply->effect.apply();
