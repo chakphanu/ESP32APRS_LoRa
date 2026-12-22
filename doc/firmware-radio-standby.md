@@ -66,6 +66,7 @@ LoRa_IN มี VBUS อีกทางผ่าน D15 จึงต้องแ�
   `APRS_rest()` จึงให้ NSS, RESET และขาสวิตช์สายอากาศคงระดับเดิม ยังไม่ได้วัดบนบอร์ด C3 หรือ C6
 - Mode C และปุ่มปิดเครื่องพักวิทยุด้วย `Asleep` ก่อนตัดไฟ `systemRestart()` และแบตเตอรี่ต่ำของ BUOY
   เลื่อนไม่ได้ จึงรอเฟรมไม่เกิน 10 วินาทีด้วย `restRadios()` แล้วทำต่อ
+  BUOY ที่มีจอจะดับจอก่อนตัดไฟ และไม่เปิดอีกใน deep sleep
 - หลัง esp_light_sleep_start คืนค่า รวมทางพลาดและ timer ให้คืนขา EXT0 จาก RTC
   ตาม [ข้อกำหนดของ ESP-IDF สำหรับ S3](https://docs.espressif.com/projects/esp-idf/en/v5.5.2/esp32s3/api-reference/system/sleep_modes.html#external-wakeup-ext0)
   `APRS_resume()` อ่านระดับขาแทน interrupt ที่หายไป จึงอ่านเฟรมที่ปลุกเครื่องก่อนตั้งค่าใหม่

@@ -477,8 +477,8 @@ not yet tested on a board.
 ### A BUOY lets the radio finish before a low battery cut
 
 Below 3.3 V a BUOY switches its supplies off, and below 3.0 V it sleeps for ten minutes. It did so in the middle of a
-transmit as well. Now it waits for the end of the frame, 10 s at most, and turns the radio off first. Not measured on a
-board.
+transmit as well. Now it waits for the end of the frame, 10 s at most, and turns the radio off first. A display gets
+dark before the cut and stays dark in that sleep. Not measured on a board.
 
 ### One battery voltage
 

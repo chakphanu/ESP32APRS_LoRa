@@ -17,6 +17,7 @@
 #include "board/pmu_bus.h"
 #include "board/power_state.h"
 #include "config.h"
+#include "display/runtime.h"
 #include "radio/rest_claim.h"
 #endif
 
@@ -47,6 +48,7 @@ void cutPower(BatteryShutdown shutdown)
     if (!deepSleep && !pwr_status)
         return; // Cut before, and the battery is still low.
     restRadios();
+    darkenDisplay(deepSleep); // A panel on another supply would stay lit in the deep sleep.
     if (!fw::board::tryPowerOff({config.pwr_gpio, config.pwr_active}, fw::radio::RestClaim::unasked()))
         log_e("PowerOff PMU operation failed");
     if (deepSleep)
