@@ -28,8 +28,28 @@ static bool sameCall(std::string_view a, std::string_view b)
     return a.size() == b.size() && !strncasecmp(a.data(), b.data(), a.size());
 }
 
+// An IGate sends messages from APRS-IS as third-party packets. The station that
+// wrote the message is in the inner header (APRS101 page 86). Unwraps one packet.
+// False if the inner one names no station, or is not a message itself.
+static bool unwrapThirdParty(std::string_view &line)
+{
+    const size_t information = line.find(':');
+    if (information == std::string_view::npos || line.substr(information + 1, 1) != "}")
+        return true;
+    line.remove_prefix(information + 2);
+    constexpr size_t longestCall = 9;
+    size_t size = 0;
+    while (size < line.size() && (isalnum(static_cast<unsigned char>(line[size])) || line[size] == '-'))
+        ++size;
+    const size_t inner = line.find(':');
+    return size && size <= longestCall && line[0] != '-' && line.substr(size, 1) == ">" && inner != std::string_view::npos &&
+           line.substr(inner + 1, 1) == ":";
+}
+
 bool parseMessage(std::string_view line, Incoming &out)
 {
+    if (!unwrapThirdParty(line))
+        return false;
     const size_t start = line.find("::");
     if (start == std::string_view::npos || !start)
         return false;
