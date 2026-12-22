@@ -5,8 +5,8 @@ cd "$(dirname "$0")"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 library=../../lib/ESPAsyncWebServer-esphome/src
-flags="-std=gnu++17 -O1 -g -fsanitize=address,undefined -DESP32 -I../web_server/mock -I$library -I../../src/web"
-for source in WebServer WebRequest WebResponses WebHandlers; do
+flags="-std=gnu++17 -O1 -g -fsanitize=address,undefined -DESP32 -Imock -I../web_server/mock -I$library -I../../src/web"
+for source in WebServer WebRequest WebResponses WebHandlers WebAuthentication; do
     "${CXX:-c++}" $flags -w -c "$library/$source.cpp" -o "$tmp/$source.o" &
 done
 wait

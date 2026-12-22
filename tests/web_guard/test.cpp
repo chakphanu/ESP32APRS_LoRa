@@ -14,7 +14,6 @@ using namespace fw::web;
 // The check itself is in tests/web_login.
 bool fw::web::loggedIn(AsyncWebServerRequest *request) { return request->authenticate(config.http_username, config.http_password); }
 void fw::web::askLogin(AsyncWebServerRequest *request) { request->requestAuthentication(); }
-void fw::web::newRequest(AsyncWebServerRequest *) {}
 
 static AsyncWebServer server;
 static bool onTrial = false;

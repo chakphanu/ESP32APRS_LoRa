@@ -52,7 +52,6 @@ class RequestGuard : public AsyncWebHandler
 public:
     bool canHandle(AsyncWebServerRequest *request) override
     {
-        newRequest(request);
         if (refusal(request) == Refusal::None)
             return false;
         request->addInterestingHeader("ANY");

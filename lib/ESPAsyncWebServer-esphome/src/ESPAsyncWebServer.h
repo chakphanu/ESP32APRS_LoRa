@@ -150,6 +150,7 @@ class AsyncWebServerRequest {
     uint8_t _version;
     WebRequestMethodComposite _method;
     String _url;
+    String _target;
     String _host;
     String _contentType;
     String _boundary;
@@ -206,6 +207,7 @@ class AsyncWebServerRequest {
   public:
     File _tempFile;
     void *_tempObject;
+    uint8_t login = 0; // what the application knows about the login of this request, 0 is nothing yet
 
     AsyncWebServerRequest(AsyncWebServer*, AsyncClient*);
     ~AsyncWebServerRequest();
@@ -214,6 +216,8 @@ class AsyncWebServerRequest {
     uint8_t version() const { return _version; }
     WebRequestMethodComposite method() const { return _method; }
     const String& url() const { return _url; }
+    // The address as the client has sent it, with the query. A Digest login repeats it.
+    const String& target() const { return _target; }
     const String& host() const { return _host; }
     const String& contentType() const { return _contentType; }
     size_t contentLength() const { return _contentLength; }

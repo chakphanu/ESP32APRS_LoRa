@@ -287,6 +287,7 @@ bool AsyncWebServerRequest::_parseReqHead(){
   index = _temp.indexOf(' ', index+1);
   String u = _temp.substring(m.length()+1, index);
   _temp = _temp.substring(index+1);
+  _target = u;
 
   if(m == "GET"){
     _method = HTTP_GET;
