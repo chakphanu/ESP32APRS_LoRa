@@ -400,6 +400,11 @@ int pkgListUpdate(fw::aprs::HistoryWorkspace &workspace, const char *call, const
     }
 
     const time_t stamp = time(NULL);
+    // A row keeps its storage for the longest text it has held, in steps that
+    // let a few more characters fit. Lengths change with most packets, so an
+    // exact size would allocate for most of them.
+    constexpr size_t step = 32;
+    const size_t capacity = (bytes + step - 1) / step * step;
     // Declare before guard so the replaced buffer is freed after unlock.
     std::unique_ptr<char, fw::aprs::FreeDeleter> replacement;
     for (;;)
@@ -418,17 +423,17 @@ int pkgListUpdate(fw::aprs::HistoryWorkspace &workspace, const char *call, const
                 requestLastHeard(1000);
                 return i;
             }
-            const bool reuse = entry.raw && entry.length == bytes;
-            if (replacement || reuse)
+            const bool fits = entry.raw && entry.capacity >= bytes;
+            if (replacement || fits)
             {
-                if (!reuse)
+                if (!fits)
                 {
                     char *old = entry.raw;
                     entry.raw = replacement.release();
+                    entry.capacity = capacity;
                     replacement.reset(old);
                 }
-                else
-                    memcpy(entry.raw, raw, bytes);
+                memcpy(entry.raw, raw, bytes);
                 entry.length = bytes;
                 if (!found)
                 {
@@ -451,9 +456,8 @@ int pkgListUpdate(fw::aprs::HistoryWorkspace &workspace, const char *call, const
             }
         }
         // Re-select under the mutex. A second producer may have replaced the slot.
-        replacement.reset(static_cast<char *>(malloc(bytes)));
+        replacement.reset(static_cast<char *>(malloc(capacity)));
         if (!replacement)
             return -1;
-        memcpy(replacement.get(), raw, bytes);
     }
 }

@@ -42,8 +42,8 @@ typedef struct
 	uint8_t rfch;
 	int8_t tlm; // Telemetry[] index holding this packet's telemetry, -1 = none
 	char *raw;
-	size_t length;
-	// char raw[256];
+	size_t length;     // With the NUL.
+	uint16_t capacity; // Bytes behind raw in the live table; it only grows.
 } pkgListType;
 
 typedef struct Telemetry_struct

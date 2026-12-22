@@ -294,7 +294,7 @@ static void testRFAndOverlay()
     // A failed resize leaves the original history row and cache intact.
     resizeCalls = 0;
     failAtCall = 1;
-    assert(receive("K1ABC-1>APRS:T#004,123,000,000,000,000,00000000,long") == -1);
+    assert(receive("K1ABC-1>APRS:T#004,123,000,000,000,000,00000000,longer than its row") == -1);
     failAtCall = 0;
     assert(snapshot(idx, old).seq == 3);
     // A failed parser allocation must not associate the row with some old slot.
@@ -898,17 +898,35 @@ int main()
     assert(!strcmp(owned, "W1AW>APRS:>Again"));
 
     const rfRxInfoType other{2, -50, 2, 40};
-    assert(pkgListUpdate(workspace, "W1AW", "W1AW>APRS:>A longer status", FILTER_STATUS, false, &other) == -1);
-    assert(pkgListUpdate(workspace, "N0CALL", "N0CALL>APRS:>New source", FILTER_STATUS, true) == -1);
+    assert(pkgListUpdate(workspace, "W1AW", "W1AW>APRS:>A status longer than its row", FILTER_STATUS, false, &other) == -1);
+    assert(pkgListUpdate(workspace, "N0CALL", "N0CALL>APRS:>New source of a longer line", FILTER_STATUS, true) == -1);
     assert(resizeCalls == 2 && record.raw == owned && record.length == sizeof(line));
     assert(record.pkg == 2 && !strcmp(record.calsign, "W1AW"));
     assert(!record.channel && record.rfch == 1 && record.rssi == info.rssi);
     assert(!strcmp(record.raw, "W1AW>APRS:>Again"));
     failResize = false;
-    assert(pkgListUpdate(workspace, "N0CALL", "N0CALL>APRS:>New source", FILTER_STATUS, true) == 0);
+    assert(pkgListUpdate(workspace, "N0CALL", "N0CALL>APRS:>New source of a longer line", FILTER_STATUS, true) == 0);
     assert(!strcmp(record.calsign, "N0CALL") && record.pkg == 1 && record.channel);
-    assert(!strcmp(record.raw, "N0CALL>APRS:>New source"));
+    assert(!strcmp(record.raw, "N0CALL>APRS:>New source of a longer line"));
     assert(takeLastHeard(1042));
+    // Shorter and longer texts use the storage again, also for another station.
+    owned = record.raw;
+    resizeCalls = 0;
+    failResize = true;
+    for (const char *text : {"W1AW>APRS:>1", "W1AW>APRS:>A status of forty-odd characters", "N0CALL>APRS:>"})
+    {
+        const std::string call(text, strchr(text, '>') - text);
+        assert(pkgListUpdate(workspace, call.c_str(), text, FILTER_STATUS, false, &info) == 0);
+        assert(record.raw == owned && !strcmp(record.raw, text) && record.length == strlen(text) + 1);
+    }
+    assert(!resizeCalls && record.capacity == 64);
+    // A line that needs more keeps the old row when there is no memory.
+    const std::string longest = "N0CALL>APRS:>" + std::string(350, 'x');
+    assert(pkgListUpdate(workspace, "N0CALL", longest.c_str(), FILTER_STATUS, false, &info) == -1);
+    assert(record.raw == owned && record.capacity == 64 && !strcmp(owned, "N0CALL>APRS:>"));
+    failResize = false;
+    assert(pkgListUpdate(workspace, "N0CALL", longest.c_str(), FILTER_STATUS, false, &info) == 0);
+    assert(record.raw == longest && record.capacity == 384 && resizeCalls == 2);
     std::free(record.raw);
     record = {};
 #else
