@@ -57,7 +57,7 @@ function read(node, field) {
 export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {}, nameOf = String } = {}) {
   const path = "settings/" + group;
   const rows = new Map(), edits = new Map();
-  let tag;
+  let tag, busy = false;
   const save = h("button", { className: "primary", disabled: true }, text.save);
   const undo = h("button", { type: "button", disabled: true, onclick: () => { edits.clear(); load(); } }, text.undo);
   const message = h("span", { role: "status" });
@@ -70,6 +70,9 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
 
   const value = (key) => (edits.has(key) ? edits.get(key) : rows.get(key)?.field.value);
   const values = () => ({ values: Object.fromEntries(edits) });
+
+  // The tag is known again when the answer to a save is here.
+  const buttons = () => { save.disabled = undo.disabled = busy || !edits.size; };
 
   function say(words, bad) {
     message.textContent = words;
@@ -130,7 +133,7 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
       show(row);
       if (field.advanced && field.issue) advanced.open = true;
     }
-    save.disabled = undo.disabled = !edits.size;
+    buttons();
     onDraw(value);
   }
 
@@ -157,7 +160,7 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
     row.error.textContent = "";
     row.line.classList.remove("refused");
     say("");
-    save.disabled = undo.disabled = false;
+    buttons();
     onDraw(value);
     const more = onEdit(key, now);
     if (more) await fill(more);
@@ -183,17 +186,23 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
 
   async function submit(event) {
     event.preventDefault();
-    save.disabled = undo.disabled = true;
+    if (busy) return;
+    busy = true;
+    buttons();
     say(text.saving);
+    const sent = new Map(edits);
     try {
       const answer = await api("PATCH", path, values(), tag);
-      if (!answer.error) edits.clear();
-      draw(answer);
+      busy = false;
+      // What the user changed during the save is still to be saved.
+      if (!answer.error) for (const [key, now] of sent) if (edits.get(key) === now) edits.delete(key);
+      draw(answer, sent);
       if (answer.error) say(answer.error, true);
       else if (!answer.saved) say(text.notSaved, true);
-      else say(answer.applied ? text.saved : text.notApplied, !answer.applied);
+      else say(!answer.applied ? text.notApplied : edits.size ? text.savedPart : text.saved, !answer.applied);
     } catch (e) {
-      save.disabled = undo.disabled = false;
+      busy = false;
+      buttons();
       say(e.message, true);
     }
   }

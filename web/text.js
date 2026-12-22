@@ -24,6 +24,7 @@ export const text = {
 
   save: "Save", undo: "Undo", again: "Try again", saving: "Saving...", saved: "Saved", unchanged: "(unchanged)", advanced: "Advanced",
   notSaved: "In use now, but not saved: it is lost after a restart. Save again.",
+  savedPart: "Saved, except what you changed meanwhile.",
   notApplied: "Saved, but the radio did not start with it. Its state above tells why.",
   radio1: "Radio 1", radio2: "Radio 2", transmit: "Transmission", presets: "Fill in:", output: "Output with the amplifier:",
   stored: "Stored", chipSends: "the chip sends",

@@ -157,4 +157,58 @@ async function save(node) { submit(node); await settle(); }
   await save(at("preamble"));
   assert.deepEqual([stored.sf, stored.preamble], [9, 10]);
 }
+// A change made during a save stays, and is saved by the next one.
+{
+  await open();
+  type(at("preamble"), "9");
+  leave(at("preamble"));
+  const answer = slow();
+  submit(at("preamble"));
+  await settle();
+  type(at("sync"), "0x34");
+  leave(at("sync"));
+  type(at("power"), "99");
+  assert.ok(button("Save").disabled && button("Undo").disabled);
+  submit(at("sync"));
+  await answer();
+  assert.equal(sent.filter(([method]) => method === "PATCH").length, 1);
+  assert.equal(stored.preamble, 9);
+  assert.equal(at("sync").value, "0x34");
+  assert.equal(at("power").value, "99");
+  assert.equal(status(), "Saved, except what you changed meanwhile.");
+  assert.ok(!button("Save").disabled);
+  await save(at("sync"));
+  assert.deepEqual(sent.at(-1), ["PATCH", "radio", { sync: 52 }, '"2"']);
+  assert.equal(status(), "Saved");
+  assert.ok(button("Save").disabled);
+}
+// The same field again during its own save.
+{
+  await open();
+  type(at("preamble"), "9");
+  leave(at("preamble"));
+  const answer = slow();
+  submit(at("preamble"));
+  await settle();
+  type(at("preamble"), "10");
+  leave(at("preamble"));
+  await answer();
+  assert.equal(at("preamble").value, "10");
+  await save(at("preamble"));
+  assert.equal(stored.preamble, 10);
+}
+// A device that does not answer keeps the edits.
+{
+  await open();
+  type(at("preamble"), "9");
+  leave(at("preamble"));
+  const answers = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("no network"); };
+  await save(at("preamble"));
+  globalThis.fetch = answers;
+  assert.equal(status(), "no network");
+  assert.equal(at("preamble").value, "9");
+  await save(at("preamble"));
+  assert.equal(stored.preamble, 9);
+}
 console.log("Settings form passed");
