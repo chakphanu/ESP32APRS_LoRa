@@ -189,33 +189,35 @@ bool weatherStart(const char *text, unsigned int len)
 
 // Most wire fields have their own report flag. Reserve the remaining bits
 // for alternate encodings and retained fields so every tag is tracked separately.
-enum : uint32_t
+enum : uint64_t
 {
-	SeenPreciseTemp = 1u << 22,
-	SeenPreciseHumidity = 1u << 23,
-	SeenHighLuminosity = 1u << 24,
-	SeenHighCO2 = 1u << 25,
-	SeenLegacyPM25 = 1u << 26,
-	SeenLegacyPM100 = 1u << 27,
-	SeenSound = 1u << 28,
-	SeenBatteryVoltage = 1u << 29,
-	SeenBatteryCurrent = 1u << 30,
-	SeenSolarVoltage = 1u << 31,
+	SeenPreciseTemp = 1ull << 22,
+	SeenPreciseHumidity = 1ull << 23,
+	SeenHighLuminosity = 1ull << 24,
+	SeenHighCO2 = 1ull << 25,
+	SeenLegacyPM25 = 1ull << 26,
+	SeenLegacyPM100 = 1ull << 27,
+	SeenSound = 1ull << 28,
+	SeenBatteryVoltage = 1ull << 29,
+	SeenBatteryCurrent = 1ull << 30,
+	SeenSolarVoltage = 1ull << 31,
+	SeenSnowInches = 1ull << 32,
 };
 
 struct WeatherFieldFormat
 {
-	uint32_t seenBit;
+	uint64_t seenBit;
 	unsigned int width;
 };
 
 // The width excludes the field tag. W and o have both local and legacy forms.
-static WeatherFieldFormat weatherFieldFormat(const char *text, unsigned int len)
+static WeatherFieldFormat weatherFieldFormat(const char *text, unsigned int len, uint64_t seen)
 {
 	switch (text[0])
 	{
 	case 'c': return {W_WD, 3};
-	case 's': return {W_WS, 3};
+	// The first s is the wind speed unless an extension has it. The next is snow.
+	case 's': return {seen & W_WS ? SeenSnowInches : uint64_t(W_WS), 3};
 	case 'g': return {W_WG, 3};
 	case 't': return {W_TEMP, 3};
 	case 'T': return {SeenPreciseTemp,
@@ -236,8 +238,8 @@ static WeatherFieldFormat weatherFieldFormat(const char *text, unsigned int len)
 	{
 		const bool fourDigits = len >= 5 && (decimalDigit(text[4]) ||
 			((text[1] == '.' || text[1] == ' ') && text[4] == text[1]));
-		const uint32_t bit = text[0] == 'W' ? W_WATER_TDS :
-			(fourDigits ? uint32_t(W_TVOC) : uint32_t(SeenLegacyPM25));
+		const uint64_t bit = text[0] == 'W' ? W_WATER_TDS :
+			(fourDigits ? uint64_t(W_TVOC) : uint64_t(SeenLegacyPM25));
 		return {bit, fourDigits ? 4u : 3u};
 	}
 	case 'v': return {W_WATER_LVL, 3};
@@ -270,11 +272,11 @@ int parse_aprs_wx(pbuf_t *pb, char const *input, unsigned int const input_len, W
 	char *rest = const_cast<char *>(input);
 	const unsigned int rest_len = strnlen(input, input_len);
 	unsigned int read = 0, written = 0;
-	// A compressed position carries wind in csT; preserve wind-like suffixes.
+	// A compressed position carries the wind in csT.
 	const bool compressedPosition = form == WeatherForm::CompressedPosition;
-	uint32_t seenFields = compressedPosition ? W_WD | W_WS : 0;
+	uint64_t seenFields = compressedPosition ? W_WD | W_WS : 0;
 	bool preciseTemperature = false, preciseHumidity = false;
-	bool highLuminosity = false, highCO2 = false;
+	bool highLuminosity = false, highCO2 = false, preciseSnow = false;
 
 	// Located weather starts with a fixed-width direction/speed pair.
 	int direction, speed;
@@ -306,7 +308,7 @@ int parse_aprs_wx(pbuf_t *pb, char const *input, unsigned int const input_len, W
 	{
 		const char *field = rest + read;
 		const char tag = *field;
-		const WeatherFieldFormat format = weatherFieldFormat(field, rest_len - read);
+		const WeatherFieldFormat format = weatherFieldFormat(field, rest_len - read, seenFields);
 		const unsigned int width = format.width;
 		const bool signedValue = tag == 't' || tag == 'T' || tag == 'm' || tag == 'w' || tag == 'I';
 		int value;
@@ -334,8 +336,16 @@ int parse_aprs_wx(pbuf_t *pb, char const *input, unsigned int const input_len, W
 				wx.flags |= W_WD;
 				break;
 			case 's':
-				wx.wind_speed = value * MPH_TO_KMH;
-				wx.flags |= W_WS;
+				if (format.seenBit == W_WS)
+				{
+					wx.wind_speed = value * MPH_TO_KMH;
+					wx.flags |= W_WS;
+				}
+				else if (!preciseSnow)
+				{
+					wx.snow = value * 25.4 + 0.5;
+					wx.flags |= W_SNOW;
+				}
 				break;
 			case 'g':
 				wx.wind_gust = value * MPH_TO_KMH;
@@ -389,7 +399,8 @@ int parse_aprs_wx(pbuf_t *pb, char const *input, unsigned int const input_len, W
 					wx.flags |= W_PAR;
 				}
 				break;
-			case 'S':
+			case 'S': // A local field in millimeters.
+				preciseSnow = true;
 				wx.snow = value;
 				wx.flags |= W_SNOW;
 				break;

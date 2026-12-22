@@ -214,9 +214,9 @@ static void testWeatherMeasurements()
     assert(packet.telemetry.seq == 7544 && packet.b91_ch == 1 && packet.telemetry.val[0] == 1472);
     checkComment("wRSW");
     readFields("_c180s005g005t077s123");
-    assert(wx.flags == (W_WD | W_WS | W_WG | W_TEMP) && fabs(wx.wind_speed - 8.04672) < 0.001);
-    assert(!(packet.flags & F_B91TLM));
-    checkComment("s123");
+    assert(wx.flags == (W_WD | W_WS | W_WG | W_TEMP | W_SNOW) && fabs(wx.wind_speed - 8.04672) < 0.001);
+    assert(!(packet.flags & F_B91TLM) && wx.snow == 3124); // 123 inches.
+    checkComment("");
     readFields("_g005t077Q123h50");
     assert(wx.flags == (W_WG | W_TEMP));
     checkComment("Q123h50");
@@ -355,15 +355,18 @@ static void testCompressedWeather()
             assert(packet.telemetry.val[0] == 1472);
             checkComment("Home");
 
-            for (const char *suffix : {"7P[c180s003", "7P[s003c180", "7P[180/003"})
+            for (const char *suffix : {"7P[c180s003", "7P[180/003"})
             {
                 read(suffix, true);
                 assert(wx.flags == windFlags && wx.wind_dir == 88 && fabs(wx.wind_speed - wind) < 0.001);
                 checkComment(suffix + 3);
             }
+            read("7P[s003c180", true);
+            assert(wx.flags == (windFlags | W_SNOW) && wx.wind_dir == 88 && wx.snow == 76);
+            checkComment("c180");
             read("7P[g005t077s123", true);
-            assert(wx.flags == (windFlags | weatherFlags) && fabs(wx.wind_speed - wind) < 0.001);
-            checkComment("s123");
+            assert(wx.flags == (windFlags | weatherFlags | W_SNOW) && fabs(wx.wind_speed - wind) < 0.001);
+            checkComment("");
             read("7P[g...t   h..b.....", true);
             assert(wx.flags == windFlags && !wx.temp && !wx.humidity && !wx.pressure);
             checkComment("");
@@ -456,7 +459,8 @@ static void testCompressedWeatherExtensions()
             read("7P[g005t077n045T3850H523|gt11|/A=001234Home", F_ALT | F_B91TLM,
                  windFlags | weatherFlags | W_HUM, "n045Home");
             assert(fabs(packet.altitude - 376.1232) < 0.001);
-            read("7P[g005t077s123/A=001234", F_ALT, windFlags | weatherFlags, "s123");
+            read("7P[g005t077s123/A=001234", F_ALT, windFlags | weatherFlags | W_SNOW, "");
+            assert(packet.wx_report.snow == 3124);
             assert(fabs(packet.altitude - 376.1232) < 0.001);
             assert(fabs(packet.wx_report.wind_speed - 67.10168654) < 0.001);
             read("7P[123/456/A=001234", F_ALT, windFlags, "123/456");
