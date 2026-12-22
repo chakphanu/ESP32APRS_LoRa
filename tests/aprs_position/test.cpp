@@ -749,15 +749,45 @@ static void popups()
     assert(popupName == "BALLOON 1");
 
     // Every role shows its own interval.
-    config.trk_gps = false;
-    EVENT_TX_POSITION = 1;
-    trackerTick();
-    assert(popupText == "POSITION FIX\nINTERVAL 60s");
-    igateTick();
-    assert(popupName == "TX IGATE" && popupText == "POSITION GPS\nINTERVAL 30s");
-    config.digi_gps = false;
-    digiTick();
-    assert(popupName == "TX DIGI POS" && popupText == "POSITION FIX\nINTERVAL 40s");
+    for (const bool gps : {true, false})
+    {
+        reset();
+        config.trk_gps = config.igate_gps = config.digi_gps = gps;
+        const std::string text = gps ? "POSITION GPS\nINTERVAL " : "POSITION FIX\nINTERVAL ";
+        EVENT_TX_POSITION = 1;
+        trackerTick();
+        // That of the tracker also shows its speed and course.
+        assert(gps ? popupText.find("INTERVAL 60s") != String::npos : popupText == text + "60s");
+        igateTick();
+        assert(popupName == "TX IGATE" && popupText == text + "30s");
+        digiTick();
+        assert(popupName == "TX DIGI POS" && popupText == text + "40s");
+    }
+}
+
+// A second report from the same place has no direction, not even north. Only
+// Mic-E tells the two apart: zero is an unknown course there.
+static void standingStill()
+{
+    for (const bool moved : {false, true})
+    {
+        reset();
+        config.trk_compress = true;
+        config.trk_mice_type = 1;
+        const auto &fix = publication.value;
+        LastLat = fix.latitude - (moved ? 0.001 : 0); // To the north.
+        LastLng = fix.longitude;
+        lastTimeStamp = nowSec - 20;
+        EVENT_TX_POSITION = 1;
+        trackerTick();
+        assert(packets.size() == 1);
+        const auto info = packets[0].find(':') + 1;
+        assert(info != 0 && packets[0].size() > info + 7);
+        int course = (packets[0][info + 5] - 28) % 10 * 100 + packets[0][info + 6] - 28;
+        if (course >= 400)
+            course -= 400;
+        assert(course == (moved ? 360 : 0));
+    }
 }
 
 int main()
@@ -765,4 +795,5 @@ int main()
     stableReports();
     coherentReports();
     popups();
+    standingStill();
 }
