@@ -72,12 +72,15 @@ bool sendAPRSMessage(const char *toCall, const char *message, bool encrypt)
         return false;
     char line[sizeof(txQueueType::Info)];
     const size_t length = formatMessage(toCall, message, encrypt, id, line, sizeof(line));
-    if (!length || strlen(message) > messageTextMax)
+    // In the clear '{' would start the number, so the ACK would not match. The
+    // other two are reserved as well. Encrypted text goes out as base64.
+    const bool reserved = !encrypt && strpbrk(message, "{|~");
+    if (!length || reserved || strlen(message) > messageTextMax)
     {
         // Nothing can go out, now or on a retry: list the message as failed.
         pkgMsgUpdate(toCall, message, id, 0, false);
         ++status.dropCount;
-        log_w("Message to %s does not fit a line or cannot be encrypted", toCall);
+        log_w("Message to %s does not fit a line, has a reserved character or cannot be encrypted", toCall);
         event_chatMessage(false);
         return false;
     }

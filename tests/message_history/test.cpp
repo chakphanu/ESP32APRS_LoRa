@@ -245,6 +245,17 @@ static void checkAckSender()
 // five letters or digits.
 static void checkReservedSent()
 {
+    for (const char *text : {"a{b", "a|b", "a~b"})
+    {
+        const unsigned before = sends, dropped = status.dropCount;
+        assert(!sendAPRSMessage("HS5TQA-1", text, false));
+        assert(sends == before && status.dropCount == dropped + 1);
+        assert(!slots[0].ack && !strcmp(slots[0].text, text)); // Listed as failed.
+        clearHistory();
+        // Encrypted, the text is not on the air.
+        assert(sendAPRSMessage("HS5TQA-1", text, true));
+        clearHistory();
+    }
 }
 
 static void checkReservedReceived()
