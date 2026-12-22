@@ -261,12 +261,14 @@ typedef struct dataTLM_struct
 //     frame sums put a message retry at 4,320 to 4,672 bytes there.
 //   taskNetwork  6144/5632   4512      4424
 //   taskSensor   3584/3072   2260      1976
-//   taskAPRSPoll 3584/3328   2568      2248
-//     (Measured at 75091e6, before the radio split; not measured since.
+//   taskAPRSPoll 4096/3840   2688      2248
+//     (Xtensa: T-Beam S3 1W at 233598b after transmits, 896 of 3584 bytes free,
+//     so below the 25% goal. The lab records of that run add a little. RISC-V:
+//     75091e6, before the radio split, without a transmit; grown in proportion.
 //     Static frame sums, not high-water marks: receiving AIS takes 1,824
 //     bytes on the ESP32-C3 and at most 1,696 on Xtensa. With the buffers of
 //     AisWorkspace on the stack it was 3,200. The deepest path of the linked
-//     poll is 2,352 on the C3, which leaves 960 of 3,328 bytes.)
+//     poll is 2,352 on the C3.)
 //   taskGPS      4096/2816   2456      2176
 // RISC-V values target the ESP32-C3 (measured on lora-tracker) and keep
 // ~20-30% headroom plus room for the OLED variants (esp32c3-mini). C5/C6 are
@@ -277,13 +279,13 @@ typedef struct dataTLM_struct
 #define STACK_TASK_APRS 6656
 #define STACK_TASK_NETWORK 6144
 #define STACK_TASK_SENSOR 3584
-#define STACK_TASK_APRSPOLL 3584
+#define STACK_TASK_APRSPOLL 4096
 #define STACK_TASK_GPS 4096    // NMEA/JSON building pulls in newlib dtoa
 #else
 #define STACK_TASK_APRS 6144
 #define STACK_TASK_NETWORK 5632
 #define STACK_TASK_SENSOR 3072
-#define STACK_TASK_APRSPOLL 3328
+#define STACK_TASK_APRSPOLL 3840
 #define STACK_TASK_GPS 2816
 #endif
 
