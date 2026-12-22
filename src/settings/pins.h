@@ -10,24 +10,48 @@ namespace fw::settings {
 
 constexpr uint64_t pinRange(int first, int last) { return ((uint64_t{2} << last) - 1) & ~((uint64_t{1} << first) - 1); }
 
-// Without the pins of the flash memory: a driver on one of them stops the program, and
-// again at each new start.
+// Without the pins of the flash memory and the PSRAM: a driver on one of them stops the
+// program, and again at each new start. Two pins of the flash are free if it uses only two
+// data lines, so a board may use them for something else.
+#ifdef CONFIG_ESPTOOLPY_FLASHMODE_QIO
+constexpr bool fourLines = true;
+#else
+constexpr bool fourLines = false;
+#endif
+#ifdef BOARD_HAS_PSRAM
+constexpr bool hasPsram = true;
+#else
+constexpr bool hasPsram = false;
+#endif
+#ifdef CONFIG_SPIRAM_MODE_OCT
+constexpr bool eightLines = true;
+#else
+constexpr bool eightLines = false;
+#endif
+constexpr uint64_t pinsIf(bool used, int first, int last) { return used ? pinRange(first, last) : 0; }
+
 #if defined(CONFIG_IDF_TARGET_ESP32C3)
 inline constexpr int lastPin = 21;
-inline constexpr uint64_t usablePins = pinRange(0, lastPin) & ~pinRange(12, 17);
+inline constexpr uint64_t memoryPins = pinRange(14, 17) | pinsIf(fourLines, 12, 13);
 #elif defined(CONFIG_IDF_TARGET_ESP32C6)
 inline constexpr int lastPin = 23;
-inline constexpr uint64_t usablePins = pinRange(0, lastPin);
+inline constexpr uint64_t memoryPins = 0; // They come after the last one.
 #elif defined(CONFIG_IDF_TARGET_ESP32S3)
 inline constexpr int lastPin = 48;
-inline constexpr uint64_t usablePins = pinRange(0, lastPin) & ~pinRange(22, 32);
+// 22 to 25 do not exist. 26 selects the PSRAM.
+inline constexpr uint64_t memoryPins = pinRange(22, 25) | pinRange(27, 32) | pinsIf(hasPsram || eightLines, 26, 26) |
+                                       pinsIf(eightLines, 33, 37);
 #elif defined(CONFIG_IDF_TARGET_ESP32) || !defined(ARDUINO_ARCH_ESP32) // and the tests
 inline constexpr int lastPin = 39;
-inline constexpr uint64_t usablePins = pinRange(0, lastPin) & ~pinRange(6, 11) & ~pinRange(24, 24) & ~pinRange(28, 31);
+// 24 and 28 to 31 do not exist. A chip with the flash inside (PICO-D4) also needs 16 and 17
+// for it, but nothing here tells which chip it is.
+inline constexpr uint64_t memoryPins = pinRange(6, 8) | pinRange(11, 11) | pinsIf(fourLines, 9, 10) |
+                                       pinsIf(hasPsram, 16, 17) | pinRange(24, 24) | pinRange(28, 31);
 #else
 #error "Which pins does this chip have?"
 #endif
 
+inline constexpr uint64_t usablePins = pinRange(0, lastPin) & ~memoryPins;
 constexpr bool usablePin(int pin) { return pin >= 0 && pin <= lastPin && (usablePins >> pin & 1); }
 
 } // namespace fw::settings
