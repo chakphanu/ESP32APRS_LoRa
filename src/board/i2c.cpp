@@ -82,14 +82,10 @@ void initPrimaryI2c()
 
     int sda = config.i2c_sda_pin;
     int scl = config.i2c_sck_pin;
-#ifdef BV5DJ_BOARD
-    // This legacy profile leaves both pins at -1 and uses the esp32dev
-    // variant's SDA=21 and SCL=22 defaults. Resolve them before approval.
     if (sda == -1)
-        sda = 21;
+        sda = fw::board::profile.unsetI2c.sda;
     if (scl == -1)
-        scl = 22;
-#endif
+        scl = fw::board::profile.unsetI2c.scl;
 
     const auto status = approveBootBus(0, fw::board::primaryI2cEnabled(config.i2c_enable, config.oled_enable), sda, scl, config.i2c_freq);
     reportStatus(0, status);

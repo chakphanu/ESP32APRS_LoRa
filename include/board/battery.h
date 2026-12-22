@@ -1,7 +1,9 @@
 #pragma once
 
+#include "board/profile.h"
+
 void serviceBattery();
-#ifdef BUOY
+#if FW_IS_BUOY
 void serviceBuoyHeartbeat();
 #else
 inline void serviceBuoyHeartbeat() {}

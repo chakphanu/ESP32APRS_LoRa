@@ -1,6 +1,7 @@
 #include "json_fields.h"
 
 #include "config.h"
+#include "board/profile.h"
 #include "board/radio_drive.h"
 #include "config/factory_key.h"
 #include "factory_intervals.h"
@@ -646,15 +647,12 @@ bool convertOldFile(const JsonDocument &doc, Configuration &config)
     if (doc["pppFlow"].isNull())
         config.ppp_flow_ctrl = doc["pppFlowCtrl"];
 #endif
-#if defined(T_BEAM_S3_1W)
-    // Older builds stored the module Ctrl pin (LNA power) as the TX enable
-    // and left the RX enable disabled; the pin now belongs to the RX role.
-    if (config.rf.tx_gpio == 21 && config.rf.rx_gpio == -1)
+    constexpr int8_t lna = board::profile.radio[0].pins.rxEnable;
+    if (board::profile.radio[0].lnaWasTx && config.rf.tx_gpio == lna && config.rf.rx_gpio == -1)
     {
         config.rf.tx_gpio = -1;
-        config.rf.rx_gpio = 21;
+        config.rf.rx_gpio = lna;
     }
-#endif
     if (doc["msgEnable"].isNull())
     {
         config.msg_enable = true;

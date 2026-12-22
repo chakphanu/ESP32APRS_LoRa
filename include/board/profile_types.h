@@ -2,7 +2,7 @@
 
 #include <stdint.h>
 
-#include "radio/chips.h"
+#include "../radio/chips.h"
 
 // What a board has. Its header in board/profiles fills in one Profile; the pins are GPIO
 // numbers and -1 is none. What the user can set goes into the settings of a new device. After
@@ -50,6 +50,11 @@ struct Radio {
     RadioDrive drive = {};
     // As the user can set them: dB of a PA, the most behind it in dBm, dB of an LNA.
     int8_t gain = 0, maxOutput = 22, rxGain = 0;
+    bool lnaWasTx = false; // Older builds had the pin of the LNA as the one for TX.
+    // Only for an SX126x.
+    float tcxo = 1.6F;        // V, as most modules want it
+    float currentLimit = 120; // mA
+    bool slowRamp = false;    // The PA needs more than the 200 us that RadioLib gives it.
 };
 
 struct Uart {
@@ -62,6 +67,9 @@ struct I2c {
     int8_t sda = -1, scl = -1;
     bool on = true;
 };
+
+// The SIM module of a build with PPPOS.
+enum class Modem : uint8_t { Sim800, Sim7000 };
 
 struct Pmu {
     int8_t bus = -1; // 0: on i2c, 1: on i2c1
@@ -105,6 +113,8 @@ struct BatteryAdc {
     // mV at the pin for each V of the battery. Not checked with a voltmeter on any board yet.
     double scale = 0;
     bool early = false; // The pin is made an analog input before the ADC starts.
+    // From the V in a sensor row of an older file to the V now, where the scale was another.
+    double oldFactor = 1, oldOffset = 0;
 };
 
 struct Fan {
@@ -147,7 +157,10 @@ struct Profile {
     Radio radio[2] = {};
     Uart uart0 = {}, uart1 = {};
     bool gnss = false; // On uart1
+    bool gnssSoldered = false; // Nothing else may have the pins of uart1.
     I2c i2c = {}, i2c1 = {};
+    I2c unsetI2c = {}; // For i2c if the settings name no pins
+    Modem modem = Modem::Sim800;
     Pmu pmu = {};
     Supply power = {};
     bool display = true; // On, in a build that has one

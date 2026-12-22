@@ -17,6 +17,7 @@ inline constexpr Profile ownProfile = {
     .uart1 = {42, 41, false, 115200},
     .i2c = {13, 14},
     .i2c1 = {21, 47},
+    .modem = Modem::Sim7000,
     .pmu = {0},
     .display = false,
     .sd = {18, 48},

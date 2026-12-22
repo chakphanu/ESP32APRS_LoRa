@@ -12,7 +12,7 @@ for version in old new; do
     if [ "$version" = old ]; then
         core=$old_core
         ppp=../../lib_extra/PPP/src
-        flags=""
+        flags=-DOWN_BOARD
     else
         core=$new_core
         ppp="$new_core/../../libraries/PPP/src"

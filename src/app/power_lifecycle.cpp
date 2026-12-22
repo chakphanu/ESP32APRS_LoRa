@@ -175,12 +175,8 @@ bool tasksMissing()
 
 bool lowBatteryCut()
 {
-#ifdef BUOY
-    // The battery service may cut power independently of this coordinator.
-    return !pwr_status && fw::board::batterySnapshot().voltage < 3.3F;
-#else
-    return false;
-#endif
+    // The battery service of a buoy may cut power independently of this coordinator.
+    return FW_IS_BUOY && !pwr_status && fw::board::batterySnapshot().voltage < 3.3F;
 }
 
 void startMissingTasks()
@@ -662,7 +658,7 @@ Reason sleepC(const PowerSettings &settings, uint32_t nextCheck)
     return Reason::None;
 }
 
-#ifndef BUOY
+#if !FW_IS_BUOY
 class ShutdownPause
 {
 public:
@@ -764,7 +760,7 @@ bool fw::power::isPowerSaving()
     }
 }
 
-#ifndef BUOY
+#if !FW_IS_BUOY
 bool shutdownFromButton()
 {
     if (machine.state() != State::Awake && machine.state() != State::Starting &&

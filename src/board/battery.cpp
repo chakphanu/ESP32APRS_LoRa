@@ -12,7 +12,7 @@
 #include "config_persistence.h"
 #include "gnss/quality.h"
 #include "position/gnss.h"
-#ifdef BUOY
+#if FW_IS_BUOY
 #include "app/restart.h"
 #include "board/pmu_bus.h"
 #include "board/power_state.h"
@@ -24,7 +24,7 @@
 char morse[50];
 uint8_t morseState = 0;
 
-#ifdef BUOY
+#if FW_IS_BUOY
 namespace
 {
 enum class BatteryShutdown { None, PowerOff, DeepSleep };
@@ -72,7 +72,7 @@ void serviceBattery()
         return;
     float batteryVoltage = 0;
     [[maybe_unused]] const bool batteryValid = fw::board::measureBattery(fw::board::BatteryUse::Maintenance, batteryVoltage);
-#ifdef BUOY
+#if FW_IS_BUOY
     morseState++;
     // A Busy or Empty GNSS read (also no current SAT reading) skips the
     // satellite letter instead of flashing S0 or a stale count.
@@ -110,7 +110,7 @@ void serviceBattery()
 #endif
 }
 
-#ifdef BUOY
+#if FW_IS_BUOY
 void serviceBuoyHeartbeat()
 {
     // Owned by this heartbeat only. Another reader cannot consume its update.

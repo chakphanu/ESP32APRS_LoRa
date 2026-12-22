@@ -1,4 +1,5 @@
 #include "radio_hal.h"
+#include "../../include/board/profile.h"
 
 // An SX126x or SX128x shows only with the next command that it refused the last
 // one. Asks for that status after a call that must not fail unseen.
@@ -93,12 +94,11 @@ static int16_t preparePa(Chip &radio, Module &module, float freq)
         state = tuned(radio, module, freq);
     if (state == RADIOLIB_ERR_NONE)
         state = obeyed(radio.setDio2AsRfSwitch(true), module);
-#if defined(T_BEAM_S3_1W)
-    // The PA module needs a longer ramp (>800 us) than the 200 us that RadioLib
-    // applies inside setOutputPower().
-    if (state == RADIOLIB_ERR_NONE)
-        return obeyed(radio.setPaRampTime(RADIOLIB_SX126X_PA_RAMP_1700U), module);
-#endif
+    if constexpr (fw::board::profile.radio[0].slowRamp)
+    {
+        if (state == RADIOLIB_ERR_NONE)
+            return obeyed(radio.setPaRampTime(RADIOLIB_SX126X_PA_RAMP_1700U), module);
+    }
     return state;
 }
 

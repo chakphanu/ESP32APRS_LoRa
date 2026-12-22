@@ -1,4 +1,5 @@
 #include "bus/uart.h"
+#include "board/profile.h"
 #include "bus/serial_target.h"
 #include "uart_policy.h"
 
@@ -40,6 +41,8 @@ uint64_t excludedPins = 0; // Guarded by ownerMux.
 // Immutable once setup publishes the UART reservations.
 bool atTaskAtBoot = false;
 bool uart0TransferAllowed = false;
+// The GNSS of a handheld is on the pins that the core has given to UART0.
+constexpr bool uart1OnUart0Pins = fw::board::profile.uart1.rx == SOC_RX0 && fw::board::profile.uart1.tx == SOC_TX0;
 bool modbusBusy = false;
 int8_t modbusDe = -1;
 
@@ -134,17 +137,16 @@ bool validPinMask(uint64_t pins)
 
 bool boardUseAllowed(UartUse use, UartPins pins)
 {
-#ifdef T_BEAM_S3_1W
-    // L76K drives GPIO5 and receives on GPIO6. An unused ready port can
-    // later acquire GNSS ownership, but no other protocol can claim it.
-    if (pins.rx == 6 || pins.tx == 5 || pins.aux == 5 || pins.aux == 6)
-        return false;
-    if (pins.rx == 5 || pins.tx == 6)
-        return use == UartUse::None || use == UartUse::Gnss;
-#else
-    (void)use;
-    (void)pins;
-#endif
+    if constexpr (fw::board::profile.gnssSoldered)
+    {
+        // The module drives the RX pin of uart1 and listens on the TX pin. An unused ready
+        // port can later become the one of the GNSS, but no other protocol gets the pins.
+        constexpr const fw::board::Uart &gnss = fw::board::profile.uart1;
+        if (pins.rx == gnss.tx || pins.tx == gnss.rx || pins.aux == gnss.rx || pins.aux == gnss.tx)
+            return false;
+        if (pins.rx == gnss.rx || pins.tx == gnss.tx)
+            return use == UartUse::None || use == UartUse::Gnss;
+    }
     return true;
 }
 
@@ -272,7 +274,7 @@ bool stoppedAndAdmitted(int controller, const UartReservation &r, bool boot)
     // Manager detaches UART0's signals when pinMode claims the pair. Setup
     // approves the exact reservation; only a boot-reserved GNSS profile can
     // use that approval for a later explicit start. Recheck the actual pads.
-    if (uart0TransferAllowed && controller == 1 &&
+    if (uart1OnUart0Pins && uart0TransferAllowed && controller == 1 &&
         (boot || r.use == UartUse::Gnss) &&
         p.rx == SOC_RX0 && p.tx == SOC_TX0 && preboundUart0Pair())
         transfer = true;
@@ -613,24 +615,23 @@ void initializeUarts(const settings::SerialSettings &s, uint64_t reservedPins, P
             if (candidate[i] && !conflict[i])
                 owners[i].policy.reserve(requested[i], now);
         }
-#if defined(APRS_LORA_HT)
-        // An AT/terminal channel pointing to a disabled UART0 is not a
-        // reservation. A real UART0 owner or enabled UART0 blocks transfer.
-        const auto uart1 = owners[1].policy.snapshot();
-        const auto pins = uart1.reservation.profile.pins;
-        uart0TransferAllowed = !s.uart[0].enabled &&
-            owners[0].policy.state() == UartState::Closed &&
-            uart1.lifecycle.state == UartState::Reserved &&
-            pins.rx == SOC_RX0 && pins.tx == SOC_TX0 &&
-            (s.pppUart < 0 || !pinsOverlap(pins, profileOf(ppp).pins));
-#endif
+        if constexpr (uart1OnUart0Pins)
+        {
+            // An AT/terminal channel pointing to a disabled UART0 is not a
+            // reservation. A real UART0 owner or enabled UART0 blocks transfer.
+            const auto uart1 = owners[1].policy.snapshot();
+            const auto pins = uart1.reservation.profile.pins;
+            uart0TransferAllowed = !s.uart[0].enabled &&
+                owners[0].policy.state() == UartState::Closed &&
+                uart1.lifecycle.state == UartState::Reserved &&
+                pins.rx == SOC_RX0 && pins.tx == SOC_TX0 &&
+                (s.pppUart < 0 || !pinsOverlap(pins, profileOf(ppp).pins));
+        }
     }
-#if defined(APRS_LORA_HT)
     // This can only authorize the core's actual prebound pair seen at boot.
     // No HAL calls while holding the metadata lock.
-    if (uart0TransferAllowed)
+    if (uart1OnUart0Pins && uart0TransferAllowed)
         uart0TransferAllowed = preboundUart0Pair();
-#endif
     for (int i = 0; i < controllerCount; ++i) {
         if (i == pppController)
             continue;

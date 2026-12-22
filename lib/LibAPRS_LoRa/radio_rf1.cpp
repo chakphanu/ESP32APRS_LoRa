@@ -1,4 +1,5 @@
 #include "radio_internal.h"
+#include "../../include/board/profile.h"
 
 // The first radio: its state, interrupts, FIFO worker, blocking transmit and
 // poll step. Other files reach it through rf1Port.
@@ -181,18 +182,10 @@ static void stopRf1()
     rf1Link.close(millis());
 }
 
-#if defined(T_BEAM_S3_1W)
-// The 1 W PA module drives the SX1262 at full power; use the chip
-// maximum overcurrent threshold like the vendor example does.
-static constexpr float rf1CurrentLimit = 140;
-#else
-static constexpr float rf1CurrentLimit = 120;
-#endif
-
 constexpr RadioPort rf1Port{
     1, radioSlot, radioHal, rxState, rf1Link, rf1Settings, rxBuff, rxBuffLen, fifoRssi,
     fifoTaskHandle, taskADDFifo, "taskADDFifo", setFlag, fifoGet, nullptr,
-    stopRf1, startRx, radioRecvStatus, rf1CurrentLimit};
+    stopRf1, startRx, radioRecvStatus, fw::board::profile.radio[0].currentLimit};
 
 // Copies the queued RF1 frame from the software FIFO into the workspace,
 // after the G3RUH sync flags when needed. Bytes beyond the workspace stay

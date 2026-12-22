@@ -1,10 +1,11 @@
 #include <Arduino.h>
 #include "board/led.h"
 #include "board/boot_pin.h"
+#include "board/profile.h"
 
 uint8_t led_pin = BOOT_PIN;
 
-#ifdef BUOY
+#if FW_IS_BUOY
 // Declare an array named letters that holds addresses of string literals
 // (i.e. an array of pointers to strings composed of dots and dashes)
 // Done to preserve memory because strings are not equal in size. A 2D array

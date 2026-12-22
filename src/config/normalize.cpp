@@ -1,5 +1,6 @@
 #include "normalize.h"
 
+#include "board/profile.h"
 #include "config.h"
 #include "sensor.h"
 #include "sensors/raw_inputs.h"
@@ -296,13 +297,9 @@ private:
         // A factor that only turns V into the unit of the text corrects nothing.
         const Scale *known = scaleOf(text_, Unit::Volt);
         [[maybe_unused]] const bool own = own_ && (a_ != 0 || c_ != 0 || std::fabs(b_ * (known ? known->factor : 1) - 1) > 1e-6);
-#if defined(HELTEC_HTIT_TRACKER) || defined(HELTEC_V3_GPS)
-        // The row had 204.08 mV for a volt and 0.285 V more. See batteryVolts().
-        constexpr double factor = 204.08 / 201.15357;
-        replaceReading(factor, -0.285 * factor, own);
-#elif defined(BUOY)
-        replaceReading(595.24 * 0.0028, 0, own);
-#endif
+        constexpr const board::BatteryAdc &battery = board::profile.battery;
+        if constexpr (battery.oldFactor != 1)
+            replaceReading(battery.oldFactor, battery.oldOffset, own);
     }
 
     void findUnit()

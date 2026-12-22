@@ -1,6 +1,7 @@
 #include "ppp_control.h"
 
 #ifdef PPPOS
+#include "board/profile.h"
 #include "config.h"
 #include "config_persistence.h"
 #include "bus/uart.h"
@@ -8,46 +9,12 @@
 #include <esp32-hal-periman.h>
 #include <cstring>
 #include <atomic>
-#define PPP_MODEM_APN "internet"
-#define PPP_MODEM_PIN "0000" // or NULL
-// WaveShare SIM7600 HW Flow Control
-// #define PPP_MODEM_RST       25
-// #define PPP_MODEM_RST_LOW   false  //active HIGH
-// #define PPP_MODEM_RST_DELAY 200
-// #define PPP_MODEM_TX        21
-// #define PPP_MODEM_RX        22
-// #define PPP_MODEM_RTS       26
-// #define PPP_MODEM_CTS       27
-// #define PPP_MODEM_FC        ESP_MODEM_FLOW_CONTROL_HW
-// #define PPP_MODEM_MODEL     PPP_MODEM_SIM7600
-
-#ifdef NAWS4
-#define PPP_MODEM_RST_DELAY 500
-#define PPP_MODEM_RST 39
-#define PPP_MODEM_RST_LOW true // active LOW
-#define PPP_MODEM_TX 41
-#define PPP_MODEM_RX 42
-#define PPP_MODEM_RTS -1
-#define PPP_MODEM_CTS -1
-#define PPP_MODEM_FC ESP_MODEM_FLOW_CONTROL_NONE
-#define PPP_MODEM_MODEL PPP_MODEM_SIM7000
-#else
-// SIM800 basic module with just TX,RX and RST
-#define PPP_MODEM_RST_DELAY 500
-#define PPP_MODEM_RST 13
-#define PPP_MODEM_RST_LOW true // active LOW
-#define PPP_MODEM_TX 12
-#define PPP_MODEM_RX 11
-#define PPP_MODEM_RTS -1
-#define PPP_MODEM_CTS -1
-#define PPP_MODEM_FC ESP_MODEM_FLOW_CONTROL_NONE
-#define PPP_MODEM_MODEL PPP_MODEM_SIM800
-#endif
 
 pppType pppStatus;
 
 namespace {
 
+constexpr auto modem = fw::board::profile.modem == fw::board::Modem::Sim7000 ? PPP_MODEM_SIM7000 : PPP_MODEM_SIM800;
 constexpr uint32_t retryMs = 30000;
 constexpr uint32_t restartMs = 600000;
 std::atomic<uint32_t> restartDeadline{0};
@@ -241,7 +208,7 @@ bool PPPOS_Start(int16_t expectedController)
     }
     log_d("PPP Modem Init...");
     log_d("Using UART %d as PPP interface", request.controller);
-    if (PPP.begin(PPP_MODEM_MODEL, request.controller, 115200) &&
+    if (PPP.begin(modem, request.controller, 115200) &&
         fw::bus::pppWiringApproved(request.controller, request.wiring))
     {
         log_d("PPP started successfully");

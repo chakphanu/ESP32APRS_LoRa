@@ -1,4 +1,5 @@
 #include "radio_internal.h"
+#include "../../include/board/profile.h"
 
 // Sets the driver of either radio up from the configuration.
 
@@ -127,10 +128,11 @@ static bool initRadio(const RadioPort &port)
     const bool fskTx = settings.mode == RF_MODE_G3RUH || settings.mode == RF_MODE_GFSK;
     const uint8_t preamble = fskTx ? fw::radio::fskPreambleBits(settings.preamble, RadioSlot::isSX128x(settings.type)) : settings.preamble;
     const auto begin = [&](int8_t dBm) -> int16_t {
+        const float tcxo = fw::board::profile.radio[port.channel - 1].tcxo;
         const float freq = settings.freq + (settings.freqOffset / 1000000.0);
         const auto once = [&]() -> int16_t {
-            return fsk ? hal->beginFSK(freq, settings.br, settings.br * 0.25f, settings.bandwidthKhz, dBm, preamble, false, RF_TCXO_VOLTAGE)
-                       : hal->begin(freq, settings.bandwidthKhz, settings.sf, settings.cr, settings.sync, dBm, preamble, 1, RF_TCXO_VOLTAGE);
+            return fsk ? hal->beginFSK(freq, settings.br, settings.br * 0.25f, settings.bandwidthKhz, dBm, preamble, false, tcxo)
+                       : hal->begin(freq, settings.bandwidthKhz, settings.sf, settings.cr, settings.sync, dBm, preamble, 1, tcxo);
         };
         int16_t code = once();
         // One bad status looks like a missing chip. Do not search that one again.

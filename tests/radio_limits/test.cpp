@@ -94,9 +94,9 @@ static bool chipTakes(const RadioConfig &radio)
     const float freq = radio.freq + (radio.freq_offset / 1000000.0);
     if (radio.mode == RF_MODE_LoRa)
         return hal->begin(freq, radio.bw, radio.sf, radio.cr, radio.sync, radio.power, radio.preamble, 1,
-                          RF_TCXO_VOLTAGE) == RADIOLIB_ERR_NONE;
+                          1.6F) == RADIOLIB_ERR_NONE;
     return hal->beginFSK(freq, radio.br, radio.br * 0.25f, radio.bw, radio.power, fw::radio::fskPreambleBits(radio.preamble, false), false,
-                         RF_TCXO_VOLTAGE) == RADIOLIB_ERR_NONE &&
+                         1.6F) == RADIOLIB_ERR_NONE &&
            hal->setDataShaping(radio.shaping) == RADIOLIB_ERR_NONE && hal->setEncoding(radio.encoding) == RADIOLIB_ERR_NONE;
 }
 

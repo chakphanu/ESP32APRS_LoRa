@@ -13,8 +13,8 @@ lib="$tree/lib/LibAPRS_LoRa"
 . "$oracle/sources.sh"
 failed=0
 for variant in single dual one_watt; do
-    flags=
-    if [ "$variant" = dual ]; then flags="-DRF2 -DCONFIG_ESP_SLEEP_GPIO_RESET_WORKAROUND=1 -Imock"; fi
+    flags=-DOWN_BOARD
+    if [ "$variant" = dual ]; then flags="-DOWN_BOARD -DRF2 -DCONFIG_ESP_SLEEP_GPIO_RESET_WORKAROUND=1 -Imock"; fi
     if [ "$variant" = one_watt ]; then flags="-DT_BEAM_S3_1W -DCONFIG_IDF_TARGET_ESP32S3=1"; fi
     # shellcheck disable=SC2086
     "${CXX:-g++}" -std=gnu++17 -O1 -g -funsigned-char -w -fsanitize=address,undefined -fno-sanitize-recover=all $flags \

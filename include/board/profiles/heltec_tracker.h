@@ -15,7 +15,9 @@ inline constexpr Profile ownProfile = {
     .power = {3, true},
     .atPort = 4,
     // 390k and 100k are 204.08. This is 1.5 % more, from the author of the firmware.
-    .battery = {1, 2, 201.15357F},
+    // The row had 204.08 mV for a volt and 0.285 V more. See batteryVolts().
+    .battery = {.pin = 1, .gate = 2, .scale = 201.15357F,
+                .oldFactor = 204.08 / 201.15357, .oldOffset = -0.285 * (204.08 / 201.15357)},
     .leds = {18, 18},
     .panel = {38, 39, 40, 41, 42, 21},
     .panelSupply = 3, // Also the GNSS.

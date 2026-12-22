@@ -2,6 +2,7 @@
 #include "wifi_state.h"
 #include "main.h"
 #include "app/restart.h"
+#include "board/profile.h"
 #include "bus/uart.h"
 #include "aprs/beacon.h"
 #include "aprs/downlink.h"
@@ -65,11 +66,7 @@ static unsigned long wifiForceAPTimeout = 0;
 
 uint8_t wifiModeEffective()
 {
-#ifdef BUOY
-    constexpr bool alwaysAP = true; // The only way in.
-#else
-    constexpr bool alwaysAP = false;
-#endif
+    constexpr bool alwaysAP = FW_IS_BUOY; // The only way into a buoy.
     return alwaysAP || wifiForceAP ? (config.wifi_mode | WIFI_AP_FIX) : config.wifi_mode;
 }
 

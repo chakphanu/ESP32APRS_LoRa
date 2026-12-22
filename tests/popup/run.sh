@@ -20,9 +20,9 @@ build() {
         -o "$tmp/$panel"
     "$tmp/$panel" packets.txt > "$tmp/$panel.txt"
 }
-build oled -DOLED &
+build oled -DOWN_BOARD -DOLED &
 oled=$!
-build small -DOLED -DSSD1306_72x40 &
+build small -DOWN_BOARD -DOLED -DSSD1306_72x40 &
 small=$!
 build tft -DST7735_160x80 -DHELTEC_HTIT_TRACKER &
 tft=$!

@@ -176,7 +176,7 @@ void setBoardDefaults(Configuration &config)
     config.rf.nss_gpio = config.rf.sclk_gpio = config.rf.miso_gpio = config.rf.mosi_gpio = -1;
 #endif
 
-#ifdef BUOY // Together with one of the boards above.
+#if FW_IS_BUOY // Together with one of the boards above.
     setText(config.wifi_ap_ssid, "CBBT00");
     config.log |= LOG_TRACKER;
     setText(config.trk_symbol, "\\N");

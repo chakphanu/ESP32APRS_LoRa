@@ -41,7 +41,7 @@ void checkFactoryResetButton(int BootReason)
     LED_Status(0, 0, 0);
 }
 
-#ifndef BUOY
+#if !FW_IS_BUOY
 #include <WiFi.h>
 #include <esp_sleep.h>
 #include "app/tasks.h"

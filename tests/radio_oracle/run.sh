@@ -12,8 +12,8 @@ lib="$tree/lib/LibAPRS_LoRa"
 . ./sources.sh
 cases="lora-ax25 lora-text lora-fixed g3ruh-fixed g3ruh-fifo g3ruh-sx126x gfsk-fixed gfsk-fifo gfsk-sx126x gfsk-text-fixed gfsk-text-fifo gfsk-text-sx126x ais ais-fixed cadence init-fail"
 for variant in single dual one_watt; do
-    flags=
-    if [ "$variant" = dual ]; then flags=-DRF2; fi
+    flags=-DOWN_BOARD
+    if [ "$variant" = dual ]; then flags="-DOWN_BOARD -DRF2"; fi
     if [ "$variant" = one_watt ]; then flags="-DT_BEAM_S3_1W -DCONFIG_IDF_TARGET_ESP32S3=1"; fi
     # shellcheck disable=SC2086
     "${CXX:-g++}" -std=gnu++17 -O2 -funsigned-char -w ${ORACLE_CXXFLAGS:-} $flags -I "$here/mock" -I "$lib" -I "$tree/include" \
