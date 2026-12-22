@@ -24,6 +24,7 @@
 #include "position/ui.h"
 #include "api.h"
 #include "api_settings.h"
+#include "file_table.h"
 #include "assets.h"
 #include "config_files.h"
 #include "firmware_upload.h"
@@ -1639,7 +1640,6 @@ void handle_storage(AsyncWebServerRequest *request)
 	fw::power::noteStandbyActivity();
 
 	const char *dirname = "/";
-	char strTime[100];
 
 	unsigned long cardTotal = LITTLEFS.totalBytes();
 	unsigned long cardUsed = LITTLEFS.usedBytes();
@@ -1806,8 +1806,8 @@ void handle_storage(AsyncWebServerRequest *request)
 	// Room of its own, so that the table takes no file off the list below.
 	pageCapacity += fw::web::ramLogTableCapacity;
 #endif
-	// The list stops here to leave room for one more file and the upload form.
-	const size_t listLimit = pageCapacity - 1384;
+	// The list stops here to leave room for the upload form.
+	const size_t listLimit = pageCapacity - 768;
 	char *webString = allocateStringMemory(pageCapacity);
 	if (!webString)
 	{
@@ -1904,6 +1904,23 @@ void handle_storage(AsyncWebServerRequest *request)
 	fw::web::appendRamLogTable(webString);
 #endif
 
+	// The list stops at the first file without room.
+	const auto listFiles = [webString, listLimit](auto &directory, const fw::web::FileTable &table)
+	{
+		fw::web::appendTableHead(webString, listLimit, table);
+		char date[40];
+		for (auto file = directory.openNextFile(); file; file = directory.openNextFile())
+		{
+			const time_t written = file.getLastWrite();
+			struct tm local;
+			localtime_r(&written, &local);
+			strftime(date, sizeof(date), "%Y-%m-%d %H:%M:%S", &local);
+			if (!fw::web::appendFileRow(webString, listLimit, table, {file.name(), file.size(), date, file.isDirectory()}))
+				break;
+		}
+		strcat(webString, "</table>\n");
+	};
+
 	File root = LITTLEFS.open(dirname);
 	if (!root)
 	{
@@ -1937,37 +1954,7 @@ void handle_storage(AsyncWebServerRequest *request)
 
 		fs::File sdRoot = SD.open("/");
 		if (sdRoot)
-		{
-			fs::File sdFile = sdRoot.openNextFile();
-			strcat(webString, "<table border=\"1\"><tr align=\"center\" bgcolor=\"#0ADD9C\"><th width=\"100\"><b>SD DIRECTORY</b></th><th><b>SD FILE NAME</b></th><th width=\"100\"><b>SIZE(Byte)</b></th><th width=\"170\"><b>DATE TIME</b></th><th width=\"50\"><b>DELETE</b></th><th width=\"100\"><b>DOWNLOAD</b></th></tr>");
-			while (sdFile)
-			{
-				if (strlen(webString) > listLimit)
-					break;
-				const char *fName = sdFile.name();
-				if (sdFile.isDirectory())
-				{
-					snprintf(temp_buffer, sizeof(temp_buffer), "<tr><td>%s</td><td></td><td></td><td></td><td></td><td></td></tr>\n", fName);
-					strcat(webString, temp_buffer);
-				}
-				else
-				{
-					snprintf(temp_buffer, sizeof(temp_buffer), "<tr><td>/sd</td><td align=\"left\"><a href=\"/sddownload?FILE=%s\" target=\"_blank\">%s</a></td><td align=\"right\">%d</td>", fName, fName, (int)sdFile.size());
-					strcat(webString, temp_buffer);
-					time_t t = sdFile.getLastWrite();
-					struct tm *tmstruct = localtime(&t);
-					sprintf(strTime, "<td align=\"center\">%d-%02d-%02d %02d:%02d:%02d</td>", (tmstruct->tm_year) + 1900, (tmstruct->tm_mon) + 1, tmstruct->tm_mday, tmstruct->tm_hour, tmstruct->tm_min, tmstruct->tm_sec);
-					strcat(webString, strTime);
-					snprintf(temp_buffer, sizeof(temp_buffer), "<td align=\"center\"><form accept-charset=\"UTF-8\" action=\"#\" enctype='multipart/form-data' id=\"formSDDelete\" method=\"post\"><input name=\"sddelete\" type=\"hidden\" /><input name=\"FILE\" type=\"hidden\" value=\"%s\" /><button name=\"commit\" type=\"submit\" style=\"background-color:red;color:white\">X</button></form></td>\n", fName);
-					strcat(webString, temp_buffer);
-					snprintf(temp_buffer, sizeof(temp_buffer), "<td align=\"center\"><form accept-charset=\"UTF-8\" action=\"#\" enctype='multipart/form-data' id=\"formSDDownload\" method=\"post\"><input name=\"sddownload\" type=\"hidden\" /><input name=\"FILE\" type=\"hidden\" value=\"%s\" /><button name=\"commit\" type=\"submit\" style=\"background-color:green;color:white\">DOWNLOAD</button></form></td></tr>\n", fName);
-					strcat(webString, temp_buffer);
-				}
-				sdFile = sdRoot.openNextFile();
-			}
-			strcat(webString, "</table>\n");
-			sdRoot.close();
-		}
+			listFiles(sdRoot, {"SD ", "#0ADD9C", "/sd", "/sddownload?FILE=", "sd", "formSD"});
 		else
 		{
 			strcat(webString, "Failed to open SD directory</div>\n");
@@ -1979,49 +1966,7 @@ void handle_storage(AsyncWebServerRequest *request)
 	}
 #endif
 
-	File file = root.openNextFile();
-	strcat(webString, "<table border=\"1\"><tr align=\"center\" bgcolor=\"#03DDFC\"><th width=\"100\"><b>DIRECTORY</b></th><th><b>FILE NAME</b></th><th width=\"100\"><b>SIZE(Byte)</b></th><th width=\"170\"><b>DATE TIME</b></th><th width=\"50\"><b>DELETE</b></th><th width=\"100\"><b>DOWNLOAD</b></th></tr>");
-	while (file)
-	{
-		if (strlen(webString) > listLimit)
-			break;
-		if (file.isDirectory())
-		{
-			// webString += "<tr><td>DIR : ");
-			snprintf(temp_buffer, sizeof(temp_buffer), "<tr><td>%s</td>", file.name());
-			strcat(webString, temp_buffer);
-			time_t t = file.getLastWrite();
-			struct tm *tmstruct = localtime(&t);
-			sprintf(strTime, "<td></td><td></td><td align=\"right\">%d-%02d-%02d %02d:%02d:%02d</td>", (tmstruct->tm_year) + 1900, (tmstruct->tm_mon) + 1, tmstruct->tm_mday, tmstruct->tm_hour, tmstruct->tm_min, tmstruct->tm_sec);
-			strcat(webString, strTime);
-			// if (levels) {
-			//	listDir(fs, file.name(), levels - 1);
-			// }
-			strcat(webString, "<td></td></tr>\n");
-		}
-		else
-		{
-			/*Serial.print("  FILE: ");
-			Serial.print(file.name());*/
-			// char *fName = String(file.name()).substring(1).c_str(); // Not needed for full path
-			const char *fName = file.name();
-			snprintf(temp_buffer, sizeof(temp_buffer), "<tr><td>/</td><td align=\"left\"><a href=\"/download?FILE=%s\" target=\"_blank\">%s</a></td>", fName, fName);
-			strcat(webString, temp_buffer);
-			// Serial.print("  SIZE: ");
-			snprintf(temp_buffer, sizeof(temp_buffer), "<td align=\"right\">%d</td>", file.size());
-			strcat(webString, temp_buffer);
-			time_t t = file.getLastWrite();
-			struct tm *tmstruct = localtime(&t);
-			sprintf(strTime, "<td align=\"center\">%d-%02d-%02d %02d:%02d:%02d</td>", (tmstruct->tm_year) + 1900, (tmstruct->tm_mon) + 1, tmstruct->tm_mday, tmstruct->tm_hour, tmstruct->tm_min, tmstruct->tm_sec);
-			strcat(webString, strTime);
-			snprintf(temp_buffer, sizeof(temp_buffer), "<td align=\"center\"><form accept-charset=\"UTF-8\" action=\"#\" enctype='multipart/form-data' id=\"formDelete\" method=\"post\"><input name=\"delete\" type=\"hidden\" /><input name=\"FILE\" type=\"hidden\" value=\"%s\" /><button name=\"commit\" id=\"btnDelete\" type=\"submit\" style=\"background-color:red;color:white\">X</button></form></td>\n", fName);
-			strcat(webString, temp_buffer);
-			snprintf(temp_buffer, sizeof(temp_buffer), "<td align=\"center\"><form accept-charset=\"UTF-8\" action=\"#\" enctype='multipart/form-data' id=\"formDownload\" method=\"post\"><input name=\"download\" type=\"hidden\" /><input name=\"FILE\" type=\"hidden\" value=\"%s\" /><button name=\"commit\" id=\"btnDownload\" type=\"submit\" style=\"background-color:green;color:white\">DOWNLOAD</button></form></td></tr>\n", fName);
-			strcat(webString, temp_buffer);
-		}
-		file = root.openNextFile();
-	}
-	strcat(webString, "</table>\n");
+	listFiles(root, {"", "#03DDFC", "/", "/download?FILE=", "", "form"});
 
 	// UPLOAD CONFIGURATION FILE
 	strcat(webString, "<br><form accept-charset=\"UTF-8\" action=\"#\" "

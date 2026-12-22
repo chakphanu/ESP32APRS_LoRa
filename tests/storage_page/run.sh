@@ -17,6 +17,6 @@ for flag in "" -DLOG_FILE; do
     "${CXX:-c++}" -std=c++17 -O1 -g -w -pthread $flag \
         -fsanitize=address,undefined -fno-sanitize-recover=all \
         -Imock -I../log_store/mock -I../realtime -I../../include -I../../src/web -I"$tmp" \
-        test.cpp ../../src/web/log_page.cpp ../../src/storage/log_store.cpp ../../src/storage/log_ring.cpp -o "$tmp/test"
+        test.cpp ../../src/web/file_table.cpp ../../src/web/log_page.cpp ../../src/storage/log_store.cpp ../../src/storage/log_ring.cpp -o "$tmp/test"
     "$tmp/test"
 done

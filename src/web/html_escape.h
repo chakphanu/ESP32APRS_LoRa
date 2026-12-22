@@ -44,6 +44,32 @@ inline size_t escapeHtml(const char *text, size_t length, char *out, size_t capa
     return used;
 }
 
+// Writes a text as one value of a URL query: every byte but a letter, a digit and
+// -._~ becomes %XX, so the result is also safe in HTML. Same rules as escapeHtml().
+inline size_t escapeUrl(const char *text, size_t length, char *out, size_t capacity)
+{
+    constexpr char hex[] = "0123456789ABCDEF";
+    size_t used = 0;
+    if (!capacity)
+        return 0;
+    for (size_t i = 0; i < length && text[i]; ++i)
+    {
+        const unsigned char c = text[i];
+        const unsigned char letter = c | 0x20;
+        const bool plain = (letter >= 'a' && letter <= 'z') || (c >= '0' && c <= '9') || std::strchr("-._~", c);
+        if ((plain ? 1u : 3u) >= capacity - used)
+            break;
+        if (!plain)
+        {
+            out[used++] = '%';
+            out[used++] = hex[c >> 4];
+        }
+        out[used++] = plain ? c : hex[c & 15];
+    }
+    out[used] = '\0';
+    return used;
+}
+
 // Room for a text in which every character needs an entity.
 template <size_t N> struct Escaped
 {
