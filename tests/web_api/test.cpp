@@ -1,4 +1,3 @@
-#include "insecure_bar.h"
 #include "api.h"
 #include "json_object.h"
 #include "config.h"
@@ -265,14 +264,8 @@ int main()
     // The pages show their warning in one mode only.
     config.message_commands = fw::CommandMode::Signed;
     assert(has(get("/api/v1/state"), "{\"commands_insecure\":false,"));
-    char page[sizeof(fw::web::insecureBarStart) + sizeof(fw::web::insecureBarRest) + 7] = "";
-    fw::web::appendInsecureBar(page);
-    assert(has(page, "<div id=\"insecure\" hidden style="));
     config.message_commands = fw::CommandMode::Insecure;
     assert(has(get("/api/v1/state"), "{\"commands_insecure\":true,"));
-    page[0] = 0;
-    fw::web::appendInsecureBar(page);
-    assert(has(page, "<div id=\"insecure\" style="));
     config.message_commands = fw::CommandMode::Off;
 
     const char *unknown = "\"lat\":null,\"lon\":null,\"alt\":null,\"satellites\":null,\"hdop\":null}";

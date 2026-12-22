@@ -9,9 +9,9 @@ import re
 SOURCES = sorted(Path("../../src/web").glob("*.cpp"))
 PUBLIC = {"/logout", "/realtime"}
 # Old addresses that only name the new page.
-MOVED = {"/dashboard": "/app#/dashboard", "/tnc2": "/app#/packets", "/gnss": "/app#/gnss", "/radio": "/app#/radio",
+MOVED = {"/": "/app", "/dashboard": "/app#/dashboard", "/tnc2": "/app#/packets", "/gnss": "/app#/gnss", "/radio": "/app#/radio",
          "/wx": "/app#/wx", "/sensor": "/app#/sensor", "/igate": "/app#/igate", "/wireless": "/app#/wifi", "/vpn": "/app#/vpn", "/mqtt": "/app#/mqtt", "/mod": "/app#/mod", "/system": "/app#/system",
-         "/digi": "/app#/digi", "/tracker": "/app#/tracker", "/tlm": "/app#/tlm", "/msg": "/app#/messages", "/storage": "/app#/files"}
+         "/digi": "/app#/digi", "/tracker": "/app#/tracker", "/tlm": "/app#/tlm", "/msg": "/app#/messages", "/storage": "/app#/files", "/about": "/app#/about"}
 LOGIN = re.compile(r"\{\s*if \(!(?:fw::web::)?loggedIn\(request\)\)\s*\{?\s*return request->requestAuthentication\(\);")
 SECRETS = ("wifi_ap_pass", "wifi_ap_ssid", "wifi_pass", "wifi_ssid", "wifi_sta", "bt_pin", "http_password", "http_username",
            "wg_private_key", "ppp_pin", "ppp_user", "ppp_pass", "mqtt_pass", "mqtt_user", "msg_key", "SSID()", "psk(")
@@ -52,10 +52,10 @@ for name, source in text.items():
     assert name == "webservice.cpp" or "http_username" not in source, name
 
 # The update from an address takes its place before it answers, and gives it back.
-start, task = body("handle_ota_url"), re.search(r"^static void ota_url_task\(.*?^\}", code, re.M | re.S)[0]
-assert start.index("fw::beginUpdate()") < start.index("send(409") < start.index("xTaskCreate(ota_url_task") < start.index("send(200")
+start, task = body("startUpdate"), re.search(r"^void updateTask\(.*?^\}", code, re.M | re.S)[0]
+assert start.index("fw::beginUpdate()") < start.index("409") < start.index("xTaskCreate(updateTask") < start.index("200")
 assert start.count("fw::endUpdate()") == 1 and task.index("systemRestart(") < task.index("fw::endUpdate()") < task.index("vTaskDelete(")
-assert code.count("Update.begin(") == 3 and code.count("xTaskCreate(ota_url_task") == 1
+assert code.count("Update.begin(") == 2 and code.count("xTaskCreate(updateTask") == 1 and code.count("install(") == 2
 
 # The library serves an event stream itself, so its route could not check the login.
 assert "AsyncEventSource" not in code

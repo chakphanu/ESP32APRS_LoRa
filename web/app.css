@@ -67,10 +67,13 @@ nav { position: relative; display: flex; flex-wrap: wrap; gap: .2rem; padding: .
 nav a { padding: .3rem .55rem; font-size: .9rem; border: 1px solid var(--edge); border-bottom: 0; border-radius: .6rem .6rem 0 0; background: var(--bg); color: var(--text); text-decoration: none; white-space: nowrap; }
 nav a:hover { background: var(--tint); }
 nav a[aria-current] { background: var(--good); border-color: var(--good); color: #fff; }
+.alarm { position: sticky; top: 0; z-index: 9; margin: 0; padding: .5rem 1rem; background: var(--alarm); color: #fff; font-weight: 700; }
+.alarm a { color: #fff; }
 main { padding: var(--pad); }
 .way { margin: 0 0 .75rem; }
 .page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); }
+.two { grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); }
 .card { padding: var(--pad); background: var(--card); border: 1px solid var(--frame); }
 h2, .page > details.card > summary { margin: calc(-1 * var(--pad)) calc(-1 * var(--pad)) .75rem; padding: .3rem 1rem; background: var(--strip); color: #fff; font-size: 1rem; font-weight: 700; text-align: center; }
 .page > details.card:not([open]) > summary { margin-bottom: calc(-1 * var(--pad)); }
@@ -157,6 +160,7 @@ th:first-child, td:first-child { text-align: left; white-space: normal; overflow
 .presets { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 a { color: var(--link); }
 .dim { color: var(--dim); }
+p { overflow-wrap: anywhere; }
 .bar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: .75rem; }
 .bar button:first-of-type { margin-left: auto; }
 dl + .state { margin-top: .75rem; }

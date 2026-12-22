@@ -878,3 +878,78 @@ The space is above the list of the files.
 |---|---|---|
 | File |  | - |
 | UPLOAD |  | - |
+
+## About
+
+### System Information
+
+| Old label | Now | Setting |
+|---|---|---|
+| Hardware Version |  | - |
+| Firmware Version |  | - |
+| RF Module |  | - |
+| ESP32 Model |  | - |
+| Revision |  | - |
+| Chip ID |  | - |
+| Flash |  | - |
+| PSRAM |  | - |
+| FILE SYSTEM |  | - |
+
+### Developer/Support Information
+
+| Old label | Now | Setting |
+|---|---|---|
+| Author |  | - |
+| Callsign |  | - |
+| Country |  | - |
+| Github |  | - |
+| Youtube |  | - |
+| Facebook |  | - |
+| Chat |  | - |
+| Sponsors |  | - |
+| Donate |  | - |
+
+### WiFi Status
+
+| Old label | Now | Setting |
+|---|---|---|
+| Mode |  | - |
+| MAC |  | - |
+| Channel |  | - |
+| TX Power |  | - |
+| SSID |  | - |
+| Local IP |  | - |
+| Gateway IP |  | - |
+| DNS |  | - |
+
+### PPPoS Status (boards with a modem)
+
+| Old label | Now | Setting |
+|---|---|---|
+| Manufacturer |  | - |
+| Model |  | - |
+| IMEI |  | - |
+| IMSI |  | - |
+| Operator |  | - |
+| RSSI |  | - |
+| IP |  | - |
+| Gateway |  | - |
+
+### Manual Firmware Update
+
+| Old label | Now | Setting |
+|---|---|---|
+| File |  | - |
+| Progress | The bar below the file | - |
+| Support Firmware |  | - |
+| Firmware UpLoad | Asks before. The page says when the device is back, or why the file was refused | - |
+
+### OTA Online Firmware Update
+
+| Old label | Now | Setting |
+|---|---|---|
+| Firmware File |  | - |
+| Current Version |  | - |
+| Status | The line above the buttons. It also has the reason of a failed download | - |
+| Check New Version |  | - |
+| Firmware Update |  | - |

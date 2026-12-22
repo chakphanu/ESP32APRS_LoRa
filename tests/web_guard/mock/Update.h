@@ -22,6 +22,6 @@ struct UpdateMock
     bool hasError() const { return broken; }
     bool end(bool) { running = false; return !broken; }
     void abort() { assert(running); running = false; ++aborted; }
-    template <class Out> void printError(Out &) {}
+    const char *errorString() { return "Bad file"; }
 };
 inline UpdateMock Update;

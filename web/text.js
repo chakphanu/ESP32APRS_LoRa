@@ -65,6 +65,7 @@ export const text = {
   vpnPublic: "This address can be reached from everywhere at",
   afterRestart: "Bluetooth uses the change after a restart.",
 
+  insecure: "Any station can change and restart this device by APRS message.",
   commands: "Signed commands", thisDevice: "This device", deviceId: "Device ID", key: "Key", signatures: "Signatures used", nextBatch: "Next batch",
   noKey: "None yet", keyFailed: "The memory cannot be read. Do not store a key now.",
   factoryPassword: "Set a web password of your own first, on the page System. With the factory password anybody in the network could store a key.",
@@ -121,6 +122,12 @@ export const text = {
   ramLog: "RAM LOG", ramLogHelp: "used. Its rows are lost on reboot, deep sleep or power loss.", clearLog: "CLEAR RAM LOG",
   sdCard: "SD Card", noCard: "Not detected / Not mounted",
   uploadTitle: "UPLOAD FILE", upload: "UPLOAD", file: "File:", uploadFailed: "The connection was lost during the upload.",
+  systemInfo: "System Information", developer: "Developer/Support Information", wifiStatus: "WiFi Status", modemStatus: "PPPoS Status",
+  manualUpdate: "Manual Firmware Update", supportFirmware: "Support Firmware:", firmwareUpload: "Firmware UpLoad",
+  onlineUpdate: "OTA Online Firmware Update", firmwareFile: "Firmware File:", currentVersion: "Current Version:",
+  checkVersion: "Check New Version", firmwareUpdate: "Firmware Update", checking: "Checking...", isLatest: "You are using the latest version.",
+  newVersion: "New version available:", downloading: "Downloading... Please wait ~30 sec", sending: "Sending the file...",
+  installQuestion: "Install this firmware and restart the device?", installHelp: "Choose a file for exactly this board. Keep the power on until the device is back.",
   uploadHelp: "The settings are in default.cfg. After an upload of this file, press Load Default on the page System.",
 };
 
@@ -142,6 +149,16 @@ export const packetTypes = { position: "Position", object: "Object", item: "Item
 export const chatColumns = ["Time", "Callsign", "Message", "ACK", "msgID"];
 // What the ACK column shows for a state, and what it means.
 export const chatStates = { waiting: ["2/3", "tries left"], received: ["RX", "received"], sent: ["TX", "sent"], failed: ["TF", "failed"] };
+
+export const aboutRows = {
+  system: ["Hardware Version:", "Firmware Version:", "RF Module:", "ESP32 Model:", "Revision:", "Chip ID:", "Flash:", "PSRAM:", "FILE SYSTEM:"],
+  wifi: ["Mode:", "MAC:", "Channel:", "TX Power:", "SSID:", "Local IP:", "Gateway IP:", "DNS:"],
+  modem: ["Manufacturer:", "Model:", "IMEI:", "IMSI:", "Operator:", "RSSI:", "IP:", "Gateway:"],
+};
+export const author = [["Author:", "Mr.Somkiat Nakhonthai"], ["Callsign:", "HS5TQA,Atten,Nakhonthai"], ["Country:", "Bangkok,Thailand"],
+  ["Github:", "https://github.com/nakhonthai", "https://github.com/nakhonthai"], ["Youtube:", "https://www.youtube.com/@HS5TQA", "https://www.youtube.com/@HS5TQA"],
+  ["Facebook:", "https://www.facebook.com/atten", "https://www.facebook.com/atten"], ["Chat:", "Telegram: @HS5TQA", "https://t.me/HS5TQA"], ["", "WeChat: HS5TQA"],
+  ["Sponsors:", "https://github.com/sponsors/nakhonthai", "https://github.com/sponsors/nakhonthai"], ["Donate:", "https://www.paypal.me/0hs5tqa0", "https://www.paypal.me/0hs5tqa0"]];
 
 export const fileColumns = ["FILE NAME", "SIZE(Byte)", "DATE TIME", "DELETE", "DOWNLOAD"];
 export const logColumns = ["RAM LOG", "ROWS", "OLDEST", "NEWEST", "VIEW", "DOWNLOAD"];

@@ -111,7 +111,7 @@ struct Upload : AsyncWebServerRequest
 
 static bool failed(const AsyncWebServerResponse &response)
 {
-    return response.status == 200 && response.text.find("FAILED") != String::npos;
+    return response.status == 500 && !response.text.empty();
 }
 
 static void testFirmware()
@@ -137,10 +137,12 @@ static void testFirmware()
         assert(Update.running && !Update.aborted && !restarts);
         assert(fw::updateRuns());
         owner.chunk(2, "cd", true);
-        assert(Update.image == "abcd" && restarts == 1 && waited == 1000);
-        assert(owner.finish().text.find("DONE") != String::npos && !Update.aborted);
-        fw::endUpdate(); // The restart did this.
+        // The answer goes first. Nothing else may start meanwhile.
+        assert(Update.image == "abcd" && !restarts && owner.finish().status == 200 && !restarts);
+        assert(!Update.aborted && fw::updateRuns());
     }
+    assert(restarts == 1 && !Update.aborted && fw::updateRuns());
+    fw::endUpdate(); // The restart did this.
     {
         Upload lost;
         lost.chunk(0, "ab");
@@ -174,7 +176,7 @@ static void testFirmware()
         Update.room = false;
         Upload large;
         large.chunk(0, "ab", true);
-        assert(failed(large.finish()) && !fw::updateRuns());
+        assert(failed(large.finish()) && large.sent[0]->text == "Bad file" && !fw::updateRuns());
         Update.room = true;
     }
     {
@@ -185,12 +187,14 @@ static void testFirmware()
     {
         Upload bad;
         bad.chunk(0, "ab", true);
-        assert(!Update.running && failed(bad.finish()) && Update.aborted == 1 && !fw::updateRuns());
+        assert(!Update.running && failed(bad.finish()) && bad.sent[0]->text == "Bad file" && Update.aborted == 1 && !fw::updateRuns());
     }
     Update.broken = false;
-    Upload again;
-    again.chunk(0, "ok", true);
-    // Nothing else may restart the device before this one does.
+    {
+        // The browser may go before it has the answer.
+        Upload again;
+        again.chunk(0, "ok", true);
+    }
     assert(Update.image == "ok" && restarts == 2 && fw::updateRuns());
     fw::endUpdate();
 }
@@ -207,8 +211,10 @@ static void testEmptyCredentials()
         assert(stranger.finish().status == 401);
     }
     assert(!Update.running && restarts == before);
-    Upload owner(":");
-    owner.chunk(0, "new", true);
+    {
+        Upload owner(":");
+        owner.chunk(0, "new", true);
+    }
     assert(Update.image == "new" && restarts == before + 1);
     config = ConfigMock{};
 }

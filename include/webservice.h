@@ -48,17 +48,7 @@ extern "C"
 #endif
 uint8_t temprature_sens_read();
 
-void serviceHandle();
-// void setHTML(byte page);
-// void handle_root();
-// void handle_setting();
-// void handle_service();
-// void handle_system();
-// void handle_firmware();
-// void handle_default();
 void webService();
-// void handle_radio();
-// extern void RF_MODULE(bool boot);
 
 
 #endif

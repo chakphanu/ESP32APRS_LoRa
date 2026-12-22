@@ -3,19 +3,7 @@ import { h, api, get, poll } from "./core.js";
 import { text } from "./text.js";
 import { sheet } from "./form.js";
 import { filterItems } from "./station.js";
-import { ownAddress } from "./reach.js";
-
-const recover = " " + text.reachHelp + " http://" + ownAddress;
-const wait = (ms) => new Promise((done) => setTimeout(done, ms));
-
-// The device answers again when it has started. Another address needs the user.
-async function waitForStart(say) {
-  for (let tries = 0; tries < 20; tries++) {
-    await wait(3000);
-    try { await get("system"); return say(text.isBack); } catch (e) { /* not yet */ }
-  }
-  say(text.notBack + recover);
-}
+import { recover, waitForStart } from "./reach.js";
 
 // The buttons say below them how it went.
 function actions() {

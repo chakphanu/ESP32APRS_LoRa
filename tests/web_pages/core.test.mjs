@@ -76,7 +76,7 @@ assert.equal(count("p"), total, "a page that was left asks no more");
 // The whole page. The radio page needs the system first: a device that stays
 // busy gives a message and a button, not an empty page.
 answers.set("system", [200, '{"host":"<b>","version":"1","radio2":false,"mqtt":false}']);
-answers.set("state", [200, '{"igate":true,"aprs_is":false}']);
+answers.set("state", [200, '{"igate":true,"aprs_is":false,"commands_insecure":true}']);
 answers.set("radio", [200, '{"radio":"listening","radio_code":0,"radio_rx_only":false}']);
 answers.set("settings/radio", [200, '{"tag":"1","fields":[]}']);
 answers.set("settings/transmit", [200, '{"tag":"1","fields":[]}']);
@@ -109,5 +109,12 @@ await settle();
 assert.deepEqual(active(), ["DashBoard"]);
 assert.match(main.textContent, /^DashBoard . Packets/);
 assert.equal(main.children[0].children[0].href, "#/dashboard");
+// The bar is there while any station may command the device.
+const bar = [...document.body.all()].find((n) => n.className === "alarm");
+assert.match(bar.textContent, /^Any station can change/);
+assert.equal(bar.hidden, false);
+answers.set("state", [200, '{"igate":true,"aprs_is":false,"commands_insecure":false}']);
+for (let i = 0; i < 4; i++) await settle();
+assert.equal(bar.hidden, true);
 console.log("API client and page loader passed");
 process.exit(0);

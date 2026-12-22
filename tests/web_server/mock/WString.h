@@ -54,6 +54,7 @@ public:
     {
         return length() >= part.length() && !text_.compare(length() - part.length(), part.length(), part.text_);
     }
+    void toLowerCase() { for (char &c : text_) c = char(tolower(c)); }
     int indexOf(char c, size_t from = 0) const { return found(text_.find(c, from)); }
     int indexOf(const String &part, size_t from = 0) const { return found(text_.find(part.text_, from)); }
     int lastIndexOf(char c) const { return found(text_.rfind(c)); }

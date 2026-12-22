@@ -1,12 +1,10 @@
-import { h, get } from "./core.js";
+import { h, get, poll } from "./core.js";
 import { text } from "./text.js";
 
-// The tabs, with the names and the order that users know from the old pages. One
-// with a second name is still an old page; the others are modules of the same name.
-const pages = [
-  ["dashboard"], ["radio"], ["igate"], ["digi"], ["tracker"], ["wx"], ["tlm"], ["sensor"],
-  ["vpn"], ["mqtt"], ["messages"], ["wifi"], ["mod"], ["system"], ["files"], ["about", "About"],
-];
+// The tabs, with the names and the order that users know from the old pages. Each is a
+// module of the same name.
+const pages = ["dashboard", "radio", "igate", "digi", "tracker", "wx", "tlm", "sensor",
+  "vpn", "mqtt", "messages", "wifi", "mod", "system", "files", "about"];
 // Pages without a tab of their own, and the tab from which they open.
 const inside = { packets: "dashboard", gnss: "dashboard", commands: "system" };
 const start = "dashboard";
@@ -16,6 +14,8 @@ const root = document.documentElement;
 const main = h("main");
 const tabs = h("nav", { ariaLabel: text.menu });
 const host = h("small");
+// While any station may command the device. Nobody can close it.
+const insecure = h("p", { className: "alarm", hidden: true }, text.insecure + " ", h("a", { href: "#/commands" }, text.commands));
 const version = h("span");
 
 function toggleTheme() {
@@ -23,20 +23,18 @@ function toggleTheme() {
   root.dataset.theme = localStorage.theme = (root.dataset.theme || dark) === "dark" ? "light" : "dark";
 }
 
-const address = ([name, old]) => (old ? "/#" + old : "#/" + name);
 let last;
 
 async function show() {
   const wanted = location.hash.slice(2);
-  const name = inside[wanted] || pages.some((p) => p[0] === wanted && !p[1]) ? wanted : start;
-  const tab = pages.find((p) => p[0] === (inside[name] || name));
+  const name = inside[wanted] || pages.includes(wanted) ? wanted : start, tab = inside[name] || name;
   for (const link of tabs.children) {
-    link.ariaCurrent = link.id === "tab-" + tab[0] ? "page" : null;
+    link.ariaCurrent = link.id === "tab-" + tab ? "page" : null;
     // On a phone the row of tabs is wider than the display.
     if (link.ariaCurrent) tabs.scrollLeft = link.offsetLeft - (tabs.clientWidth - link.offsetWidth) / 2;
   }
   const page = h("div", { className: "page" }, text.loading);
-  main.replaceChildren(...(inside[name] ? [h("p", { className: "way" }, h("a", { href: address(tab) }, text[tab[0]]), " \u203a " + text[name])] : []), page);
+  main.replaceChildren(...(inside[name] ? [h("p", { className: "way" }, h("a", { href: "#/" + tab }, text[tab]), " \u203a " + text[name])] : []), page);
   if (last) last.dispatchEvent(new Event("leave"));
   last = page;
   try {
@@ -54,15 +52,16 @@ function drawMenu(system) {
   // The name of a new device is that of the product.
   host.textContent = system.host === product ? "" : system.host;
   version.textContent = "V" + system.version;
-  tabs.replaceChildren(...pages.filter((p) => system[p[0]] !== false).map((p) => h("a", { id: "tab-" + p[0], href: address(p) }, text[p[0]])));
+  tabs.replaceChildren(...pages.filter((name) => system[name] !== false).map((name) => h("a", { id: "tab-" + name, href: "#/" + name }, text[name])));
   addEventListener("hashchange", show);
+  poll(insecure, "state", 10, (now) => { insecure.hidden = !now.commands_insecure; });
   show();
 }
 
 if (localStorage.theme) root.dataset.theme = localStorage.theme;
 document.body.append(
   h("header", null, h("h1", null, product, " ", host), h("p", null, h("button", { type: "button", onclick: toggleTheme }, text.theme), h("a", { href: "/logout" }, text.logout))),
-  tabs, main, h("footer", null, product + " Web Configuration ", version));
+  insecure, tabs, main, h("footer", null, product + " Web Configuration ", version));
 
 // The device may be busy for a moment, so ask until it answers.
 (async () => {

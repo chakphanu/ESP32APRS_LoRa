@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 
 web = Path("../../web")
-modules = {p.name: p.read_text(encoding="ascii") for p in web.glob("*.js") if not p.name.startswith("jquery")}
+modules = {p.name: p.read_text(encoding="ascii") for p in web.glob("*.js") }
 texts = modules.pop("text.js")
 code = "\n".join(modules.values())
 app = modules["app.js"]
@@ -16,7 +16,8 @@ for unsafe in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write",
 # The pages work without the Internet. A link that the user follows is fine.
 # The free VPN service is asked only when the user wants it.
 # The pictures and the pages of the stations are on the site of the author.
-linked = {"http://aprs.nakhonthai.net/", "https://www.openstreetmap.org/", "http://hs1.hs5tqa.ampr.org", "http://vpn.nakhonthai.net", ".hs5tqa.ampr.org"}
+linked = {"http://aprs.nakhonthai.net/", "https://www.openstreetmap.org/", "http://hs1.hs5tqa.ampr.org", "http://vpn.nakhonthai.net", ".hs5tqa.ampr.org",
+          "http://fw.nakhonthai.net/", "https://github.com/"}
 for name, content in [*modules.items(), ("app.html", (web / "app.html").read_text()), ("app.css", (web / "app.css").read_text())]:
     for address in re.findall(r"(?:https?:)?//[\w.-]+\.\w+/?", content):
         assert address in linked, (name, address)
@@ -50,7 +51,7 @@ assert modules["sensor.js"].count("[\"") == len(types) - 1
 groups = set(re.findall(r'^    \{"(\w+)", \w+Group, ', Path("../../src/web/api_settings.cpp").read_text(encoding="ascii"), re.M))
 for group, key in re.findall(r'"(\w+)\.(\w+)": "', texts):
     assert group in groups and key in settings, (group, key)
-entries = dict(re.findall(r'\["(\w+)"(?:, "(\w+)")?\]', app))
+entries = re.findall(r'"(\w+)"', re.search(r"const pages = \[(.*?)\];", app, re.S)[1])
 inside = dict(re.findall(r'(\w+): "(\w+)"', re.search(r"const inside = \{(.*?)\};", app)[1]))
 assert set(inside.values()) <= set(entries) and not set(inside) & set(entries)
 # The names and the order that users know from the old pages.
@@ -59,17 +60,13 @@ assert [words[name] for name in entries] == ["DashBoard", "Radio", "IGATE", "DIG
                                              "MSG", "WiFi", "MOD", "System", "File", "About"]
 assert used | set(entries) | set(inside) == defined, (used | set(entries) | set(inside)) ^ defined
 
-# A page is either a module here or a tab of the old pages, never both.
-old = Path("../../src/web/webservice.cpp").read_text(encoding="utf-8", errors="replace")
-tabs = set(re.findall(r"tabName == '(\w+)'", old))
-for name, tab in [*entries.items(), *((name, "") for name in inside)]:
-    assert (tab in tabs) if tab else (name + ".js" in modules), name
+for name in (*entries, *inside):
+    assert name + ".js" in modules, name
 own = re.search(r"IPAddress ap_ip\((.*?)\);", Path("../../src/main.cpp").read_text(encoding="utf-8", errors="replace"))[1]
 assert '"%s"' % own.replace(", ", ".") in modules["reach.js"], own
 # A sheet names its settings by group and key.
 for key in re.findall(r'"(?:igate|igate_beacon|server|weather|transmit)\.(\w+)"', code):
     assert key in settings, key
-assert tabs == set(entries.values()) - {""}, "a page is reachable from only one menu"
 for file in re.findall(r'from "\./([\w.]+)"', code) + re.findall(r'(?:src|href)="/([\w.]+)"', (web / "app.html").read_text()):
     assert (web / file).is_file(), file
-print("Web page rules passed, %d pages, %d of them new" % (len(entries), list(entries.values()).count("")))
+print("Web page rules passed, %d tabs" % len(entries))
