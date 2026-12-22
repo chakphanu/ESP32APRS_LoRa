@@ -320,6 +320,11 @@ shown as it is. For the way to RF the rules above hold.
 A line of text from APRS-IS, or from LoRa in the text format, with more than four digits after the `-` of a call sign
 wrote past the end of a buffer. That could restart the device. The rest of the digits is ignored now.
 
+### A good AX.25 frame is no longer lost
+
+A good AX.25 frame was lost when its checksum happened to match before its end, and a damaged frame hid
+the one that followed it. The frame now ends at its closing flag.
+
 ### The web pages tell the power of the chip from that of an external PA
 
 "TX Power (internal PA)" is what the radio chip gives, as before. The shown output was the sum of it and the
