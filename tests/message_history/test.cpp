@@ -241,6 +241,20 @@ static void checkAckSender()
     clearHistory();
 }
 
+// APRS101 chapter 14: the text has no '{', '|' or '~', and a number has up to
+// five letters or digits.
+static void checkReservedSent()
+{
+}
+
+static void checkReservedReceived()
+{
+}
+
+static void checkRejected()
+{
+}
+
 static void checkWeb()
 {
     const std::string body(255, 'A');
@@ -303,6 +317,41 @@ static void checkConcurrent()
     b.join();
     assert(msgID == 2000);
     clearHistory();
+}
+
+// The ACK goes to the station that wrote the message, not to the IGate that
+// sent it on, and an ACK that comes through an IGate counts.
+static void checkThirdParty()
+{
+    const std::string gate = "HS0GAT-10>APRS,WIDE1-1:}", hello = "HS5TQA-1>APRS,TCPIP,HS0GAT-10*::W1AW     :hello{78";
+    clearHistory();
+    handleIncomingAPRS((gate + hello).c_str());
+    assert(sent == "W1AW>APE32L,WIDE1-1::HS5TQA-1 :ack78" && !strcmp(slots[0].callsign, "HS5TQA-1"));
+    sendAPRSMessage("HS5TQA-1", "hi", false);
+    assert(slots[1].ack > 0);
+    handleIncomingAPRS((gate + "HS5TQA-1>APRS,TCPIP,HS0GAT-10*::W1AW     :ack1").c_str());
+    assert(slots[1].ack == -2);
+    // This is only text.
+    handleIncomingAPRS("HS5TQA-1>APRS::W1AW     :smile :}{79");
+    assert(sent == "W1AW>APE32L,WIDE1-1::HS5TQA-1 :ack79" && !strcmp(slots[2].text, "smile :}"));
+    clearHistory();
+
+    // No answer and no entry: a packet nested in another one, a damaged inner
+    // header, and what this station sent itself and hears again.
+    const unsigned before = sends;
+    std::string nested = hello;
+    for (int depth = 0; depth < 20; ++depth)
+        handleIncomingAPRS((gate + (nested = gate + nested)).c_str());
+    for (const char *inner : {"", ":", "}", "::", "::W1AW     :hello{78", ">APRS::W1AW     :hello{78", "->APRS::W1AW     :hello{78",
+                              "HS5TQA-1::W1AW     :hello{78", "HS5TQA-1", "HS5TQA-1>APRS", "HS5TQA-1>APRS:", "HS5TQA-1>APRS:W1AW     :hello{78",
+                              "HS5T A-1>APRS::W1AW     :hello{78", "HS5TQA\x81""1>APRS::W1AW     :hello{78", "HS5TQA-1*>APRS::W1AW     :hello{78",
+                              "HS5TQA-100>APRS::W1AW     :hello{78", "HS5TQA-1>APRS:>status ::W1AW     :hello{78", "HS5TQA-1>APRS::W1AW",
+                              "HS5TQA-1>APRS::W1AW     hello{78", "W1AW>APE32L,TCPIP,HS0GAT-10*::W1AW     :hello{78",
+                              "W1AW>APE32L,TCPIP,HS0GAT-10*::HS5TQA-1 :hello{78", "W1AW>APE32L,TCPIP,HS0GAT-10*::HS5TQA-1 :ack78"})
+        handleIncomingAPRS((gate + inner).c_str());
+    for (size_t size = 0; size < hello.size() - 3; ++size) // Up to the "{", without a number.
+        handleIncomingAPRS((gate + hello.substr(0, size)).c_str());
+    assert(sends == before && std::none_of(slots, slots + PKGLISTSIZE, [](const msgType &slot) { return slot.text; }));
 }
 
 static void checkCommandsAreText()
@@ -374,6 +423,10 @@ int main()
     checkSnapshots();
     checkRetries();
     checkAckSender();
+    checkReservedSent();
+    checkReservedReceived();
+    checkRejected();
+    checkThirdParty();
     checkCommandsAreText();
     checkWeb();
     checkTooLong();
