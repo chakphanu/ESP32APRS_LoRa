@@ -26,6 +26,13 @@ const facts = (page) => {
   say({ snr: "0", freqErr: "-202" });
   assert.deepEqual(facts(page), { RSSI: "-91 dBm", SNR: "0 dB", "Frequency error": "-202 Hz", "Received by": "RF2" });
   assert.ok(newest().includes("SNR 0 dB  -202 Hz") && newest().endsWith("A>B:<b>"));
+  const state = () => [...page.all()].find((n) => n.className.startsWith("pill")).textContent;
+  sockets.at(-1).onopen();
+  assert.equal(state(), "Connected");
+  sockets.at(-1).onclose({ code: 1013 });
+  assert.match(state(), /^Too many browsers/);
+  sockets.at(-1).onclose({ code: 1006 });
+  assert.match(state(), /^Not connected/);
   // FSK and AIS measure neither.
   say({ snr: null, freqErr: null });
   assert.deepEqual(facts(page), { RSSI: "-91 dBm", SNR: "-", "Frequency error": "-", "Received by": "RF2" });

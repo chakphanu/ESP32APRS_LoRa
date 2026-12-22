@@ -8,6 +8,11 @@ namespace {
 
 // Of each stream. The device has 16 connections for everything.
 constexpr uint16_t maxClients = 4;
+// A silent client gets a ping after the first time, in seconds, and may lose its place to a
+// new one after the second, in milliseconds. One that answers keeps it: every web page may
+// open a stream, and no other page can push out that of the owner.
+constexpr uint16_t pingAfter = 10;
+constexpr uint32_t goneAfter = 30000;
 
 LiveQueue queue;
 
@@ -30,12 +35,13 @@ void deliver()
         }
 }
 
-template <Live kind> void onSocket(AsyncWebSocket *server, AsyncWebSocketClient *, AwsEventType type, void *, uint8_t *, size_t)
+template <Live kind> void onSocket(AsyncWebSocket *server, AsyncWebSocketClient *client, AwsEventType type, void *, uint8_t *, size_t)
 {
     if (type == WS_EVT_CONNECT)
     {
         queue.join(kind);
-        server->cleanupClients(maxClients);
+        client->keepAlivePeriod(pingAfter);
+        server->cleanupClients(maxClients, goneAfter);
     }
     else if (type == WS_EVT_DISCONNECT)
         queue.leave(kind);

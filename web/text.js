@@ -10,7 +10,7 @@ export const text = {
   sensor: "SENSOR", vpn: "VPN", mqtt: "MQTT", wifi: "WiFi", mod: "MOD", system: "System", files: "File", about: "About",
   packets: "Packets", gnss: "GNSS",
 
-  connected: "Connected", notConnected: "Not connected", disconnected: "Not connected, trying again", pause: "Pause", resume: "Resume", clear: "Clear",
+  connected: "Connected", notConnected: "Not connected", disconnected: "Not connected, trying again", streamFull: "Too many browsers watch this, trying again", pause: "Pause", resume: "Resume", clear: "Clear",
 
   signal: "Signal", rssi: "RSSI", snr: "SNR", freqError: "Frequency error", source: "Received by",
   livePackets: "Live packets", noPackets: "Waiting for packets. They appear here when the radio receives them.",

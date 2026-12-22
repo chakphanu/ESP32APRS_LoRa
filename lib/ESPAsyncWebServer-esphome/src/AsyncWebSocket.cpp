@@ -931,17 +931,24 @@ void AsyncWebSocket::closeAll(uint16_t code, const char * message){
   }
 }
 
-void AsyncWebSocket::cleanupClients(uint16_t maxClients)
+void AsyncWebSocket::cleanupClients(uint16_t maxClients, uint32_t silence)
 {
-  // ESP32APRS: the first one may be closing already, so take the oldest that is not.
+  // ESP32APRS: a client that still answers keeps its place, so another page cannot push it
+  // out. The oldest one without an answer for this time in ms goes, and else the newest.
+  // The first one may be closing already.
   size_t extra = count();
+  AsyncWebSocketClient *newest = NULL;
   for(const auto& c: _clients){
     if(extra <= maxClients) return;
-    if(c->status() == WS_CONNECTED){
+    if(c->status() != WS_CONNECTED) continue;
+    newest = c;
+    if(c->silence() >= silence){
       c->close();
       --extra;
     }
   }
+  if(extra > maxClients && newest)
+    newest->close(1013); // try again later
 }
 
 void AsyncWebSocket::ping(uint32_t id, uint8_t *data, size_t len){

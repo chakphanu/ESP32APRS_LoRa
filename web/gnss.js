@@ -69,7 +69,7 @@ export default function gnss(page) {
     }
     if (lines.length > maxLines) lines = lines.slice(-maxLines);
     changed = true;
-  }, (up) => pill(status, up, up ? text.connected : text.disconnected));
+  }, (up, full) => pill(status, up, up ? text.connected : full ? text.streamFull : text.disconnected));
 
   // The receiver sends many sentences in a second, so draw them together.
   let beat = 0;

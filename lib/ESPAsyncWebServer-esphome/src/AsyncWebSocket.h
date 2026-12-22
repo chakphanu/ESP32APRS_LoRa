@@ -207,6 +207,9 @@ class AsyncWebSocketClient {
       return (uint16_t)(_keepAlivePeriod / 1000);
     }
 
+    // ESP32APRS: milliseconds since the last frame or acknowledgement of the client
+    uint32_t silence() const { return millis() - _lastMessageTime; }
+
     //data packets
     void message(AsyncWebSocketMessage *message){ _queueMessage(message); }
     bool queueIsFull();
@@ -272,7 +275,7 @@ class AsyncWebSocket: public AsyncWebHandler {
 
     void close(uint32_t id, uint16_t code=0, const char * message=NULL);
     void closeAll(uint16_t code=0, const char * message=NULL);
-    void cleanupClients(uint16_t maxClients = DEFAULT_MAX_WS_CLIENTS);
+    void cleanupClients(uint16_t maxClients, uint32_t silence);
 
     void ping(uint32_t id, uint8_t *data=NULL, size_t len=0);
     void pingAll(uint8_t *data=NULL, size_t len=0); //  done

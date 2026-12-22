@@ -103,7 +103,64 @@ static void testBounds()
     assert(!AsyncClient::alive);
 }
 
-// The fifth client of a stream takes the place of the oldest one.
+// The fifth client of a stream has to go again while the others answer.
+static void testFullStream()
+{
+    for (const Live kind : {Live::Packet, Live::Nmea})
+    {
+        std::vector<AsyncClient *> clients;
+        for (int i = 0; i < 4; ++i)
+            clients.push_back(open(kind));
+        for (int second = 0; second < 90; ++second)
+        {
+            testTime += 1000;
+            for (AsyncClient *client : clients)
+            {
+                client->poll();
+                client->acknowledge();
+            }
+        }
+        output.clear();
+        AsyncClient *fifth = open(kind);
+        assert(sent("\x88\x02\x03\xf5")); // "Try again later"
+        fifth->acknowledge();
+        assert(AsyncClient::alive == 4);
+        output.clear();
+        show(kind, "still here");
+        for (AsyncClient *client : clients)
+        {
+            client->poll();
+            client->acknowledge();
+        }
+        size_t count = 0;
+        for (size_t at = 0; (at = output.find("still here", at)) != std::string::npos; ++at)
+            ++count;
+        assert(count == 4);
+        // The third one has gone without a word. Its place is free, and only that one.
+        for (int second = 0; second < 30; ++second)
+        {
+            testTime += 1000;
+            for (AsyncClient *client : clients)
+            {
+                client->poll();
+                if (client != clients[2])
+                    client->acknowledge();
+            }
+        }
+        output.clear();
+        fifth = open(kind);
+        assert(!sent("\x03\xf5"));
+        clients[2]->acknowledge(); // the ping
+        clients[2]->acknowledge(); // the close
+        clients[2] = fifth;
+        assert(AsyncClient::alive == 4);
+        for (AsyncClient *client : clients)
+            client->close();
+        assert(!AsyncClient::alive && !someoneWatches(kind));
+    }
+}
+
+// The fifth client of a stream takes the place of the oldest one that is silent.
 static void testManyClients()
 {
     for (const Live kind : {Live::Packet, Live::Nmea})
@@ -111,6 +168,7 @@ static void testManyClients()
         std::vector<AsyncClient *> clients;
         for (int i = 0; i < 9; ++i)
         {
+            testTime += 30000;
             clients.push_back(open(kind));
             if (clients.size() <= 4)
                 continue;
@@ -183,6 +241,7 @@ int main()
     streams.begin();
     testStreams();
     testBounds();
+    testFullStream();
     testManyClients();
     testClientsComeAndGo();
     std::cout << "Live streams passed\n";

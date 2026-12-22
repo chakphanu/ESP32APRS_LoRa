@@ -102,10 +102,12 @@ export function stream(page, name, onData, onState) {
     page.addEventListener("leave", close);
     socket.onopen = () => onState(true);
     socket.onmessage = (e) => { if (page.isConnected) onData(e.data); };
-    socket.onclose = () => {
+    socket.onclose = ({ code }) => {
       page.removeEventListener("leave", close);
-      onState(false);
-      setTimeout(open, 3000);
+      // The device has a few places for each stream.
+      const full = code === 1013;
+      onState(false, full);
+      setTimeout(open, full ? 15000 : 3000);
     };
   };
   setTimeout(open);

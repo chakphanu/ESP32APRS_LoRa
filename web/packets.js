@@ -39,5 +39,5 @@ export default function packets(page) {
       h("small", null, [new Date(p.timeStamp * 1000).toLocaleString(), by, rssi, snr && "SNR " + snr, error].filter(Boolean).join("  ")),
       h("code", null, readable(p.RAW))));
     if (list.childElementCount > maxRows) list.lastChild.remove();
-  }, (up) => pill(status, up, up ? text.connected : text.disconnected));
+  }, (up, full) => pill(status, up, up ? text.connected : full ? text.streamFull : text.disconnected));
 }
