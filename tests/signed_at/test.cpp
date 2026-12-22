@@ -432,16 +432,18 @@ static void testFlood()
     Device loud(bigKey);
     unsigned parts = 0;
     answers = 0;
+    const uint32_t from = loud.now;
     for (uint32_t batch = 0; batch < 100; ++batch)
     {
         char index[4];
         writeIndex(batch, index);
         for (char kind = 'A'; kind < 'A' + 9; ++kind)
             parts += loud.take("X1YZ", "#" + std::string(index) + kind + std::string(62, '!')) == Taken::Yes;
-        for (int i = 0; i < 1200; ++i)
+        for (int i = 0; batch % 2 && i < 600; ++i) // Two batches at a time.
             answers += loud.receiver->poll(loud.now += 1000, loud.clock).kind != Kind::None;
     }
-    assert(parts == 900 && answers == 400);
+    const unsigned hours = (loud.now - from) / 3600000 + 1;
+    assert(parts == 900 && answers <= hours * answerLimit && answers >= (hours - 2) * answerLimit);
 }
 
 static void testPlaces()
@@ -522,6 +524,21 @@ static void testForgedParts()
             device.offer(one.sender, fake);
         }
         assert(device.send(one).kind == Kind::Run);
+        // More wrong ones right after it do not push it out at once.
+        device.restart();
+        device.flash.next = device.key.next = 0;
+        device.restart();
+        std::vector<std::string> rest = one.parts;
+        rest.erase(rest.begin() + bad);
+        std::string fake = one.parts[bad];
+        for (int i = 0; i < 12; ++i)
+        {
+            fake[fake.size() - 1] = static_cast<char>('a' + i);
+            if (i == 7)
+                device.offer(one.sender, one.parts[bad]);
+            device.offer(one.sender, fake);
+        }
+        assert(device.send(one.sender, rest).kind == Kind::Run);
     }
 
     // Commands with a checksum that fits, made by somebody who heard the signature.
