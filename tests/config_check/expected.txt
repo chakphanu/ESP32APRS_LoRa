@@ -1,0 +1,81 @@
+
+lora-tracker
+ factory
+
+ht-ct62
+ factory
+
+esp32c3-mini
+ factory
+
+esp32-c6-devkit
+ factory
+
+ttgo-t1
+ factory
+
+ttgo-lora32-v1
+ factory
+
+ttgo-lora32-v1_6
+ factory
+
+ttgo-lora32-v21
+ factory
+
+ttgo-t-beam-v1_2
+ factory
+
+esp32-diy-lora-gps
+ factory
+
+ttgo-lora32-v1_8MB
+ factory
+
+esp32-sh1106_8MB
+ factory
+
+t-beam-s3-supreme
+ factory
+
+t-beam-s3-bpf
+ factory
+
+t-beam-s3-1w
+ factory
+ old/2024-12-v0.4.json
+ old/2025-08-v0.6.json
+ old/2026-02-v0.7.json
+ old/2026-12-19-v0.9.json
+ old/2026-12-22-sensor-units.json
+
+heltec-v3-gps
+ factory
+
+heltec-htit-tracker
+ factory
+
+aprs-lora-ht
+ factory
+
+aprs-lora-dongle
+ factory
+
+bv5dj-board
+ factory
+  radio_pins cs_pin: bad_pin 8
+  radio_pins sclk_pin: bad_pin 10
+  radio_pins miso_pin: bad_pin 6
+  radio_pins mosi_pin: bad_pin 7
+
+naws4-esp32s3
+ factory
+
+buoy
+ factory
+
+buoy-ht-ct62
+ factory
+
+buoy-lora-tracker
+ factory

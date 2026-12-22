@@ -20,9 +20,9 @@ header ภายในโมดูลอยู่ข้างไฟล์ที�
 | Serial และ Bluetooth | `commands/serial.cpp`, `commands/bt.cpp`, `commands/text.cpp`, `commands/radio_commands.cpp` | parser ของ KISS ในแต่ละ stream อยู่แยกกัน ตัวจัดการ AT กลางอยู่ใน `commands/handleATCommand.cpp` |
 | GNSS | `gnss/task.cpp`, `gnss/quality.cpp`, `gnss/parser.h` | taskGPS เป็นเจ้าของ TinyGPS++ เพียงรายเดียว (`gps` ประกาศใน `gnss/parser.h` และนิยามใน `main.cpp` เพื่อคงลำดับ constructor) ตรวจการเลือก UART, การเริ่ม TCP และ NMEA ภายใน task นี้ ส่วนการส่งไปหน้าเว็บดู `web/live.cpp` |
 | ตำแหน่งที่เผยแพร่ | `include/position/data.h`, `include/position/gnss.h`, `include/position/ui.h`, `position/ui.cpp`, `aprs/position_read.h` | `gnss/quality.cpp` เผยแพร่ `PositionData` พร้อม `locationSeq`, validity bits และอายุ fix 10 s ผู้อ่านใช้ `copyLatest` หรือ `capturePosition` (รอไม่เกินสอง tick) ถือ `LocationCursor` ของตนเอง และแสดง `--` เมื่อ Busy ค่า SAT/HDOP ใช้ได้เมื่อ `qualityValid` และ speed/course เมื่อ `motionValid` เท่านั้น (`captureFixQuality` คืน Empty เมื่อไม่มี reading) ดู[ผลตรวจ](benchmarks/phase5-snapshot-publication.md) |
-| Settings | `config/init.cpp`, `config/persistence.cpp`, `config/save_slot.h`, `config/file.cpp`, `config/json_fields.cpp`, `config/sensor_units.cpp` | ผู้แก้ไขข้อมูลทำ snapshot ระหว่างถือ `Edit` แล้วปล่อย lock ให้ loop เขียน Flash ตรวจลำดับหยุดรับงานใน `Pause` ตารางใน `json_fields.cpp` บอก key, member และค่าเมื่อไฟล์ไม่มี key นั้น ใช้ทั้งตอนอ่านและบันทึก ห้ามเปลี่ยนชื่อ key ไฟล์รุ่นเก่าแปลงที่ `convertOldFile()` ตรวจกับไฟล์ตัวอย่างใน `tests/config` |
+| Settings | `config/init.cpp`, `config/persistence.cpp`, `config/save_slot.h`, `config/file.cpp`, `config/json_fields.cpp`, `config/groups.cpp`, `config/sensor_units.cpp` | ผู้แก้ไขข้อมูลทำ snapshot ระหว่างถือ `Edit` แล้วปล่อย lock ให้ loop เขียน Flash ตรวจลำดับหยุดรับงานใน `Pause` ตารางใน `json_fields.cpp` บอก key, member และค่าเมื่อไฟล์ไม่มี key นั้น ใช้ทั้งตอนอ่านและบันทึก ห้ามเปลี่ยนชื่อ key ไฟล์รุ่นเก่าแปลงที่ `convertOldFile()` ตรวจกับไฟล์ตัวอย่างใน `tests/config` ส่วน `config/groups.cpp` บอกว่ากลุ่มของ settings แต่ละกลุ่มอยู่ที่ใดใน `Configuration` และ `checkSettings()` รายงานค่าที่หน้าเว็บจะไม่รับ โดยไม่แก้ค่า |
 | กฎของ settings | `include/settings/schema.h`, `include/settings/groups.h`, `settings/schema.cpp`, `settings/radio.cpp`, `settings/server.cpp`, `settings/weather.cpp`, `settings/sensor.cpp` | ตารางเดียวบอกชนิด ช่วง และตัวเลือกของแต่ละค่า ไม่มี I/O และ lock ขีดจำกัดของชิปต้องตรงกับ RadioLib ซึ่ง `tests/radio_limits` ตรวจกับโค้ดจริงของ library |
-| Web | `web/webservice.cpp`, `web/config_files.cpp`, `web/realtime.h`, `web/assets.cpp`, `web/api.cpp`, `web/api_settings.cpp`, `web/request_guard.cpp`, `web/firmware_upload.cpp` | แยกการเขียนไฟล์ผ่านหน้า storage จากการบันทึก JSON ใช้สำเนาที่มีอายุเพียงพอสำหรับการตอบกลับแบบ async แก้ CSS และ JavaScript ใน `web/` ที่ root แล้ว `tools/web_assets.py` จะบีบอัดเข้า Flash ทุกครั้งที่ build ห้ามแก้ header ที่สร้างในโฟลเดอร์ build ดู[กติกาหน้าเว็บใหม่](#กติกาหน้าเว็บใหม่) |
+| Web | `web/webservice.cpp`, `web/config_files.cpp`, `web/realtime.h`, `web/assets.cpp`, `web/api.cpp`, `web/api_settings.cpp`, `web/api_files.cpp`, `web/api_messages.cpp`, `web/api_about.cpp`, `web/request_guard.cpp`, `web/firmware_upload.cpp`, `web/firmware_online.cpp` | แยกการเขียนไฟล์ผ่านหน้า storage จากการบันทึก JSON ใช้สำเนาที่มีอายุเพียงพอสำหรับการตอบกลับแบบ async แก้ CSS และ JavaScript ใน `web/` ที่ root แล้ว `tools/web_assets.py` จะบีบอัดเข้า Flash ทุกครั้งที่ build ห้ามแก้ header ที่สร้างในโฟลเดอร์ build ดู[กติกาหน้าเว็บใหม่](#กติกาหน้าเว็บใหม่) |
 | วิทยุ | `radio/poll.cpp`, `radio/power.cpp` และ `lib/LibAPRS_LoRa/` ที่ root | งาน poll เรียก radio driver และ AX.25 ใน library ดู[ผังไฟล์ สถานะ และการลองใหม่](#วิทยุ-rf1-และ-rf2) ตรวจ timing ของแต่ละโหมดกับ hardware ที่ตรงรุ่น |
 | APRS รับและส่ง | `aprs/task.cpp`, `aprs/rx.cpp`, `aprs/tx.cpp` | คิวรับถือ frame และ RF metadata ชุดเดียวกัน คิวส่งคัดลอกข้อความ คิวรับกำหนดความลึกใน `aprs/rx.cpp` และคิวส่งกำหนดขนาดใน `include/aprs/tx.h` |
 | ถอด packet และเก็บประวัติ | `aprs/packet.cpp`, `aprs/packet_type.cpp`, `aprs/parse_aprs.cpp`, `aprs/parse_{packet,position,mice,nmea,weather,telemetry,comment}.cpp`, `aprs/history.cpp`, `aprs/telemetry_owner.cpp` | ใช้ buffer ของผู้เรียกทำ TNC2 parser รับเฉพาะ packet และเขียนผลลง `pbuf_t` ของผู้เรียก อายุ pointer ระบุใน `include/pbuf.h` แต่ละ task ที่เพิ่มประวัติถือ `HistoryWorkspace` ของตัวเอง ดู[ผลทดสอบ parser](benchmarks/phase4-aprs-parser.md) การอ่านแถวและค่า telemetry ใช้ mutex เดียวกัน แยกจาก lock ของ messaging |
@@ -295,8 +295,8 @@ loop ต่อ byte หลังตรวจ assembly แล้ว รักษ�
 
 ### กติกาหน้าเว็บใหม่
 
-หน้าใหม่อยู่ที่ `/app` เป็น JavaScript module ใน `web/` และอ่าน JSON จาก `/api/v1` หน้าเก่าที่ `/`
-ยังใช้ได้จนกว่าจะย้ายครบ commit ที่เพิ่มหน้าใหม่ต้องลบ handler เก่าของหน้านั้นด้วย
+หน้าเว็บทั้งหมดอยู่ที่ `/app` เป็น JavaScript module ใน `web/` และอ่าน JSON จาก `/api/v1` ที่อยู่ของหน้าเก่า
+พาไปหน้าใหม่ ตำแหน่งใหม่ของทุกช่องอยู่ใน [ตารางเทียบหน้าเก่ากับหน้าใหม่](web-ui-map.md)
 
 - อ่านข้อมูลสาธารณะได้โดยไม่ต้อง login คำขอที่เปลี่ยนค่าในเครื่อง ส่งข้อมูลออกอากาศหรือเครือข่าย
   เขียนหรือลบไฟล์ หรือคืนค่ารหัส ต้อง login ทุกครั้ง คำตอบสาธารณะห้ามมีชื่อ WiFi ชื่อผู้ใช้ รหัสผ่าน หรือกุญแจ
@@ -311,8 +311,9 @@ loop ต่อ byte หลังตรวจ assembly แล้ว รักษ�
 - ตรวจ login ผ่าน `fw::web::loggedIn()` ใน `web/login.h` เท่านั้น ชื่อหรือรหัสผ่านที่ว่างไม่ได้เปิดให้เข้าโดยไม่ login
 - หัวคำขอมาถึงก่อนการตรวจ login library ในโครงการจึงจำกัดที่ 4096 ไบต์ 64 บรรทัด และ 32 argument (431)
   ทดสอบคำขอทั้งก้อนผ่าน library จริงใน `tests/web_server`
-- หน้าเก่าต้องใส่ข้อความจาก settings ผ่าน `fw::web::escaped()` ข้อความยาวขึ้นได้ห้าเท่า
-  `tests/web_escape/settings.py` ตรวจทั้งการเรียกและขนาดของแต่ละแถว
+- รายการที่ยาวไม่จำกัด เช่น รายชื่อไฟล์ ส่งทีละแถวด้วย `JsonList` ใน `web/json_list.h` ห้ามต่อ `String` ที่โตตามข้อมูล
+- อัปเดต firmware ผ่าน `/update` ตอบผลก่อน แล้วจึง reboot เมื่อการเชื่อมต่อปิด ถ้าไม่สำเร็จจะตอบเหตุผลด้วยสถานะ 4xx หรือ 5xx
+  การอัปเดตจาก server อยู่ใน `web/firmware_online.cpp` หน้าเว็บอ่านเหตุผลที่ล้มเหลวจาก `/api/v1/device/update`
 - คำตอบของ settings API บอกเพียงว่ารหัสผ่านหรือกุญแจตั้งไว้หรือไม่ (`set`) ไม่ส่งค่าออกไป ค่าที่ไม่ส่งมาคงเดิม
   และข้อความว่างลบค่า ยกเว้นช่องที่ห้ามว่าง
 - คัดลอกค่าที่ใช้ภายใต้ `fw::settings::Read` แล้วปล่อยก่อนจัด JSON ลง buffer ขนาดคงที่

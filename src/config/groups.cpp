@@ -1,0 +1,109 @@
+#include "config/groups.h"
+
+#include "config.h"
+#include "settings/groups.h"
+#include "settings/ports.h"
+
+namespace fw::settings {
+namespace {
+
+#define AT(member) offsetof(Configuration, member)
+
+const LiveGroup groups[] = {
+    {"radio", radioGroup, AT(rf)},
+#ifdef RF2
+    {"radio2", radioGroup, AT(rf1)},
+#endif
+    {"transmit", transmitGroup, AT(tx_timeslot)},
+    {"server", serverGroup, AT(aprs_port)},
+    {"weather", weatherGroup, AT(wx_en)},
+    {"weather_sources", weatherSourcesGroup, 0},
+    {"sensor", sensorGroup, AT(sensor), SENSOR_NUMBER, sizeof(SensorInfo)},
+    {"igate", igateGroup, 0},
+    {"igate_beacon", igateBeaconGroup, 0},
+    {"igate_channel", channelGroup, AT(igate_tlm_avg), channelCount},
+    {"rf_to_inet", uplinkFilterGroup, AT(rf2inetFilter)},
+    {"inet_to_rf", filterGroup, AT(inet2rfFilter)},
+    {"digi", digiGroup, 0},
+    {"digi_beacon", digiBeaconGroup, 0},
+    {"digi_channel", channelGroup, AT(digi_tlm_avg), channelCount},
+    {"digi_filter", filterGroup, AT(digiFilter)},
+    {"tracker", trackerGroup, 0},
+    {"tracker_position", trackerPositionGroup, 0},
+    {"tracker_channel", channelGroup, AT(trk_tlm_avg), channelCount},
+    {"telemetry", telemetryGroup, 0},
+    {"telemetry_number", telemetryNumberGroup, 0, telemetryNumbers},
+    {"telemetry_bit", telemetryBitGroup, 0, telemetryBits},
+    {"wifi", wifiGroup, 0},
+    {"wifi_station", wifiStationGroup, AT(wifi_sta), 5, sizeof(wifiSTA)},
+    {"wifi_own", wifiOwnGroup, 0},
+#ifndef NO_WIREGUARD
+    {"vpn", vpnGroup, 0},
+#endif
+#ifdef MQTT
+    {"mqtt", mqttGroup, 0},
+    {"mqtt_topics", mqttTopicsGroup, 0},
+#endif
+#ifdef BLUETOOTH
+    {"bluetooth", bluetoothGroup, 0},
+#endif
+    {"gnss", gnssGroup, 0},
+    {"radio_pins", radioPinsGroup, AT(rf)},
+#ifdef RF2
+    {"radio2_pins", radio2PinsGroup, AT(rf1)},
+#endif
+    {"uart", uartGroup, 0, uartCount},
+    {"i2c", i2cGroup, 0, i2cCount},
+    {"commands", commandsGroup, 0},
+    {"message", messageGroup, 0},
+    {"tnc", tncGroup, 0},
+    {"modbus", modbusGroup, 0},
+#ifdef PPPOS
+    {"modem", modemGroup, 0},
+#endif
+    {"device", deviceGroup, 0},
+    {"web_login", loginGroup, 0},
+    {"clock", clockGroup, 0},
+    {"own_path", ownPathGroup, AT(path), ownPaths, sizeof(Configuration::path[0])},
+    {"power", powerGroup, 0},
+    {"wait", waitGroup, AT(pwr_sleep_activate)},
+#ifdef LOG_FILE
+    {"log", logGroup, AT(log)},
+#endif
+#if defined OLED || defined ST7735_160x80
+    {"display", displayGroup, 0},
+    {"display_filter", filterGroup, AT(dispFilter)},
+#endif
+};
+
+#undef AT
+
+} // namespace
+
+LiveGroups liveGroups()
+{
+    return {groups, groups + sizeof(groups) / sizeof(groups[0])};
+}
+
+unsigned checkSettings(const Configuration &config, void (*found)(const Refused &))
+{
+    unsigned count = 0;
+    alignas(8) uint8_t draft[maxDraft];
+    for (const LiveGroup &in : liveGroups())
+    {
+        const char *live = reinterpret_cast<const char *>(&config) + in.offset;
+        for (unsigned row = 0; row < (in.rows ? in.rows : 1); ++row)
+        {
+            readLive(in.group, live + row * in.rowSize, draft, row);
+            for (unsigned i = 0; i < in.group.count; ++i)
+                if (const Issue issue = check(in.group, i, draft); issue != Issue::None)
+                {
+                    found({in, static_cast<uint8_t>(row), in.group.fields[i], issue});
+                    ++count;
+                }
+        }
+    }
+    return count;
+}
+
+} // namespace fw::settings

@@ -1,4 +1,5 @@
 #include "main.h"
+#include "config/groups.h"
 #include "config_paths.h"
 #include "config_persistence.h"
 #include "messaging/signed_at.h"
@@ -38,6 +39,12 @@ void loadBootConfiguration()
             log_e("The key of the signed commands is still stored");
         saveConfiguration(fw::config_paths::primaryFile, config);
     }
+#if CORE_DEBUG_LEVEL >= 2
+    // Only a report: a device that works with such a value must go on.
+    fw::settings::checkSettings(config, [](const fw::settings::Refused &refused) {
+        log_w("Setting %s/%u %s: %s", refused.in.key, refused.row + 1, refused.field.key, fw::settings::issueName(refused.issue));
+    });
+#endif
     if (!fw::settings::initialize(converted))
         log_e("Configuration persistence unavailable");
 }
