@@ -962,6 +962,23 @@ static void restCalledOff(const Radio &radio)
     }
 }
 
+// A good chip is BUSY for a moment when the rest begins. That is no reason for a reset.
+static uint64_t busyForUs = 0;
+static void busyBeforeRest(const Radio &radio)
+{
+    auto *chip = dynamic_cast<StreamChip *>(radio.chip);
+    if (!chip)
+        return;
+    frame(radio);
+    const unsigned resets = chip->resets;
+    chip->busyUntil = now + busyForUs;
+    rest();
+    if (chip->resets != resets || !chip->asleep() || chip->paOn)
+        unsafe("a good chip was reset", 0);
+    APRS_resume();
+    recovers(radio);
+}
+
 // BUSY of one chip stays high from some command of the rest on. The rest holds the poll and
 // the loop task, so it must be short, and so must the setups after it: the other radio
 // goes on meanwhile.
@@ -1196,6 +1213,8 @@ int main(int argc, char **argv)
                 resetPins = with;
                 check("rest called off", restCalledOff, Fault::None, 0);
             }
+            for (busyForUs = 500; busyForUs < 19000; busyForUs += 3000)
+                check("BUSY before a rest", busyBeforeRest, Fault::None, 0);
             for (const bool forGood : {false, true})
             {
                 stuckForGood = forGood;

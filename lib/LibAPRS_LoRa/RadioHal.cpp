@@ -1589,7 +1589,16 @@ template <typename T>
 bool RadioHal<T>::release(bool responds)
 {
     // An SX127x has no BUSY pin. RadioLib would wait for a second in each command.
-    const auto stuck = [&] { return !sx127x && pinHigh(module.getGpio()); };
+    const auto stuck = [&] {
+        const uint32_t start = millis();
+        while (!sx127x && pinHigh(module.getGpio()))
+        {
+            if (millis() - start >= releaseBusyMs)
+                return true;
+            delay(1);
+        }
+        return false;
+    };
     module.spiConfig.timeout = releaseBusyMs;
     if (responds && !stuck() && finishTransmit() == RADIOLIB_ERR_NONE && !stuck())
         return true;
