@@ -1,292 +1,83 @@
-
-
 #include <Arduino.h>
 #include "message.h"
+#include "message_cipher.h"
+#include "message_text.h"
 #include "history.h"
-#include <parse_aprs.h>
+#include "app/statistics.h"
+#include "aprs/station.h"
+#include "aprs/tx.h"
 #include "webservice.h"
-#include <MD5Builder.h>
-
-#define AES_BLOCK_SIZE 16
 
 RTC_DATA_ATTR uint16_t msgID = 0;
 
 msgType *msgQueue;
 
-// แปลง bytes → HEX string
-String bytesToHexString(const uint8_t *data, size_t len)
+using fw::aprs::LineWriter;
+
+namespace {
+
+// Append the text as the settings ask for it. A text that cannot be encrypted
+// fails the line: it is never sent in the clear instead.
+void appendText(LineWriter &line, std::string_view text, bool encrypt, uint16_t id)
 {
-    String hexString = "";
-    const char hexChars[] = "0123456789ABCDEF";
-
-    for (size_t i = 0; i < len; i++)
+    if (!encrypt)
     {
-        uint8_t b = data[i];
-        hexString += hexChars[(b >> 4) & 0x0F];
-        hexString += hexChars[b & 0x0F];
+        line.append(text);
+        return;
     }
-
-    return hexString;
+    fw::messages::MessageKey key;
+    const size_t length = line.ok() && fw::messages::parseKey(config.msg_key, key)
+                              ? fw::messages::encryptText(text, key, config.msg_mycall, id, line.tail(), line.space())
+                              : 0;
+    if (length)
+        line.advance(length);
+    else
+        line.fail();
 }
 
-// แปลง HEX string → bytes
-size_t hexStringToBytes(const String &hexString, uint8_t *output, size_t maxLen)
+size_t formatMessage(std::string_view addressee, std::string_view text, bool encrypt, uint16_t id,
+                     char *out, size_t capacity)
 {
-    size_t len = hexString.length();
-    size_t bytesCount = 0;
-
-    // ตรวจสอบความยาวต้องเป็นเลขคู่
-    if (len % 2 != 0)
-        return 0;
-
-    for (size_t i = 0; i < len; i += 2)
-    {
-        if (bytesCount >= maxLen)
-            break;
-
-        char c1 = hexString[i];
-        char c2 = hexString[i + 1];
-
-        uint8_t high = (c1 >= '0' && c1 <= '9') ? c1 - '0' : (c1 >= 'A' && c1 <= 'F') ? c1 - 'A' + 10
-                                                         : (c1 >= 'a' && c1 <= 'f')   ? c1 - 'a' + 10
-                                                                                      : 0;
-
-        uint8_t low = (c2 >= '0' && c2 <= '9') ? c2 - '0' : (c2 >= 'A' && c2 <= 'F') ? c2 - 'A' + 10
-                                                        : (c2 >= 'a' && c2 <= 'f')   ? c2 - 'a' + 10
-                                                                                     : 0;
-
-        output[bytesCount++] = (high << 4) | low;
-    }
-
-    return bytesCount;
+    LineWriter line(out, capacity);
+    fw::messages::appendAddressee(line, fw::aprs::messageRoute(), addressee);
+    appendText(line, text, encrypt, id);
+    line.format("{%u", unsigned(id));
+    return line.length();
 }
 
-// ---------- PKCS7 Padding ----------
-static void pkcs7_pad(const uint8_t *input, size_t in_len, uint8_t **out, size_t *out_len)
+void queueLine(const char *line, size_t length)
 {
-    size_t pad = AES_BLOCK_SIZE - (in_len % AES_BLOCK_SIZE);
-    *out_len = in_len + pad;
-    *out = (uint8_t *)malloc(*out_len);
-    memcpy(*out, input, in_len);
-    memset(*out + in_len, (uint8_t)pad, pad);
+    if (length)
+        pkgTxPush(line, length, 0, fw::aprs::messageChannels());
+    else
+        ++status.dropCount;
 }
 
-static bool pkcs7_unpad(uint8_t *buf, size_t buf_len, size_t *out_len)
+void sendAck(std::string_view addressee, std::string_view number)
 {
-    if (buf_len == 0 || buf_len % AES_BLOCK_SIZE != 0)
-        return false;
-    uint8_t pad = buf[buf_len - 1];
-    if (pad == 0 || pad > AES_BLOCK_SIZE)
-        return false;
-    for (size_t i = 0; i < pad; ++i)
-    {
-        if (buf[buf_len - 1 - i] != pad)
-            return false;
-    }
-    *out_len = buf_len - pad;
-    return true;
+    char line[sizeof(txQueueType::Info)];
+    LineWriter ack(line, sizeof(line));
+    fw::messages::appendAddressee(ack, fw::aprs::messageRoute(), addressee);
+    ack.append("ack").append(number);
+    queueLine(line, ack.length());
+    log_d("Send APRS ACK TNC2: %s", line);
 }
 
-// ---------- AES Encrypt (auto IV prepend + Base64) ----------
-String aesEncryptBase64WithIV(const String &plain, const uint8_t key[16], uint16_t msgID)
-{
-    size_t in_len = plain.length();
-    const uint8_t *in_ptr = (const uint8_t *)plain.c_str();
+} // namespace
 
-    // 1. Generate random IV
-    uint8_t iv[AES_BLOCK_SIZE];
-    // esp_fill_random(iv, 8);
-    // time_t timeStamp = time(NULL) / 60;
-
-    // char input[20];
-    // sprintf(input,"%s%d",config.msg_mycall,timeStamp);
-    String input = String(config.msg_mycall);
-    input.trim();
-    input += "_" + String(msgID);
-    log_d("input = %s", input.c_str());
-
-    // Generate MD5 hash
-    MD5Builder md5;
-    md5.begin();
-    md5.add(input);  // Add the input data
-    md5.calculate(); // Compute the MD5 hash
-    md5.getBytes(iv);
-
-    log_d("Encrypt IV %s", bytesToHexString(iv, 16).c_str());
-
-    // 2. PKCS7 pad
-    uint8_t *padded = nullptr;
-    size_t padded_len = 0;
-    pkcs7_pad(in_ptr, in_len, &padded, &padded_len);
-
-    // 3. AES CBC encrypt
-    uint8_t *cipher = (uint8_t *)malloc(padded_len);
-    if (!cipher)
-    {
-        free(padded);
-        return String();
-    }
-
-    mbedtls_aes_context aes;
-    mbedtls_aes_init(&aes);
-    mbedtls_aes_setkey_enc(&aes, key, 128);
-
-    uint8_t iv_copy[AES_BLOCK_SIZE];
-    memcpy(iv_copy, iv, AES_BLOCK_SIZE);
-
-    mbedtls_aes_crypt_cbc(&aes, MBEDTLS_AES_ENCRYPT, padded_len, iv_copy, padded, cipher);
-    mbedtls_aes_free(&aes);
-
-    // 4. Combine IV + ciphertext
-    size_t total_len = 0 + padded_len;
-    uint8_t *combined = (uint8_t *)malloc(total_len);
-    memcpy(combined, iv, 0);
-    memcpy(combined + 0, cipher, padded_len);
-
-    // 5. Base64 encode
-    size_t olen = 0;
-    size_t b64_max = 4 * ((total_len + 2) / 3) + 4;
-    uint8_t *b64_buf = (uint8_t *)malloc(b64_max);
-    mbedtls_base64_encode(b64_buf, b64_max, &olen, combined, total_len);
-
-    String result = String((char *)b64_buf, olen);
-
-    free(padded);
-    free(cipher);
-    free(combined);
-    free(b64_buf);
-    return result;
-}
-
-// ---------- AES Decrypt (auto extract IV from Base64) ----------
-String aesDecryptBase64WithIV(const String &b64, const uint8_t key[16], const char *callsign, uint16_t msgID)
-{
-    size_t b64_len = b64.length();
-    const uint8_t *b64_ptr = (const uint8_t *)b64.c_str();
-
-    // 1. Decode Base64
-    size_t dec_max = (b64_len / 4) * 3 + 4;
-    uint8_t *decoded = (uint8_t *)malloc(dec_max);
-    size_t dec_len = 0;
-    if (mbedtls_base64_decode(decoded, dec_max, &dec_len, b64_ptr, b64_len) != 0)
-    {
-        free(decoded);
-        return String();
-    }
-
-    if (dec_len <= AES_BLOCK_SIZE / 2)
-    {
-        free(decoded);
-        return String();
-    }
-
-    // 2. Extract IV + ciphertext
-    uint8_t iv[AES_BLOCK_SIZE];
-    // memcpy(iv, decoded,8);
-
-    // time_t timeStamp = time(NULL) / 60;
-    String input = String(callsign);
-    input.trim();
-    input += "_" + String(msgID);
-
-    log_d("input = %s", input.c_str());
-
-    // Generate MD5 hash
-    MD5Builder md5;
-    md5.begin();
-    md5.add(input);  // Add the input data
-    md5.calculate(); // Compute the MD5 hash
-    md5.getBytes(iv);
-
-    log_d("Decrypt IV %s", bytesToHexString(iv, 16).c_str());
-
-    size_t cipher_len = dec_len - 0;
-    uint8_t *cipher = decoded + 0;
-
-    // 3. AES decrypt
-    uint8_t *plain_padded = (uint8_t *)malloc(cipher_len);
-    mbedtls_aes_context aes;
-    mbedtls_aes_init(&aes);
-    mbedtls_aes_setkey_dec(&aes, key, 128);
-
-    uint8_t iv_copy[AES_BLOCK_SIZE];
-    memcpy(iv_copy, iv, AES_BLOCK_SIZE);
-
-    mbedtls_aes_crypt_cbc(&aes, MBEDTLS_AES_DECRYPT, cipher_len, iv_copy, cipher, plain_padded);
-    mbedtls_aes_free(&aes);
-
-    // 4. Unpad
-    size_t out_len = 0;
-    if (!pkcs7_unpad(plain_padded, cipher_len, &out_len))
-    {
-        free(decoded);
-        free(plain_padded);
-        return String();
-    }
-
-    String result = String((char *)plain_padded, out_len);
-
-    free(decoded);
-    free(plain_padded);
-    return result;
-}
-
-void sendAPRSMessage(const String &toCall, const String &message, bool encrypt)
+void sendAPRSMessage(const char *toCall, const char *message, bool encrypt)
 {
     const uint16_t id = fw::messages::nextId();
-    if (toCall == "")
+    if (!*toCall || !*message)
         return;
-    if (message == "")
-        return;
-    // ฟอร์แมต: FROM>APRS,TCPIP*::TOCALL   :MESSAGE
-    char toCallFixed[10];
-    memset(toCallFixed, 0x20, sizeof(toCallFixed));
-    size_t toCallLen = toCall.length();
-    if (toCallLen > sizeof(toCallFixed) - 1)
-        toCallLen = sizeof(toCallFixed) - 1;
-    memcpy(toCallFixed, toCall.c_str(), toCallLen);
-    toCallFixed[sizeof(toCallFixed) - 1] = 0;
-    // snprintf(toCallFixed, sizeof(toCallFixed), "%-9s", toCall.c_str()); // 9 char padded
-
-    String encrypted = "";
-    if (encrypt)
-    {
-        uint8_t aes_key[16];
-        hexStringToBytes(config.msg_key, aes_key, sizeof(aes_key));
-        encrypted = aesEncryptBase64WithIV(message, aes_key, id);
-    }
-    else
-    {
-        encrypted = message;
-    }
-    String path = "";
-    if (config.msg_path < 5)
-    {
-        if (config.msg_path > 0)
-            path += "-" + String(config.msg_path);
-    }
-    else
-    {
-        path += ",";
-        path += getPath(config.msg_path);
-    }
-    String packet = String(config.msg_mycall) + ">APE32L" + path + "::" + String(toCallFixed) + ":" + encrypted + "{" + String(id);
-    uint8_t SendMode = 0;
-    if (config.msg_rf)
-        SendMode |= RF_CHANNEL;
-    if (config.msg_inet)
-        SendMode |= INET_CHANNEL;
-#ifdef RF2
-    if (config.msg_rf2)
-        SendMode |= RF2_CHANNEL;
-#endif
+    char line[sizeof(txQueueType::Info)];
+    const size_t length = formatMessage(toCall, message, encrypt, id, line, sizeof(line));
     // Publish history before enqueueing so an immediate ACK can find it.
     const int8_t retries = config.msg_retry == 0 ? -2 : config.msg_retry;
-    pkgMsgUpdate(toCall.c_str(), message.c_str(), id, retries, false);
-    pkgTxPush(packet.c_str(), packet.length(), 0, SendMode);
-    log_d("Send APRS Message to %s msgID %d TNC2: %s", toCall.c_str(), id, packet.c_str());
+    pkgMsgUpdate(toCall, message, id, retries, false);
+    queueLine(line, length);
+    log_d("Send APRS Message to %s msgID %d TNC2: %s", toCall, id, line);
     event_chatMessage(false);
-    // log_d(">> " + packet);
 }
 
 void sendAPRSMessageRetry()
@@ -296,173 +87,60 @@ void sendAPRSMessageRetry()
     fw::messages::Retry retry;
     for (int i = 0; i < PKGLISTSIZE; i++)
     {
-        if (fw::messages::readNextRetry(i, timeStamp, interval, retry))
-        {
-            char toCallFixed[10];
-            memset(toCallFixed, 0x20, 10);
-            memcpy(toCallFixed, retry.callsign, strlen(retry.callsign));
-            toCallFixed[9] = 0;
-            // snprintf(toCallFixed, sizeof(toCallFixed), "%-9s", toCall.c_str()); // 9 char padded
-
-            const bool encrypt = config.msg_encrypt;
-            String encrypted;
-            if (encrypt)
-            {
-                uint8_t aes_key[16];
-                hexStringToBytes(config.msg_key, aes_key, sizeof(aes_key));
-                encrypted = aesEncryptBase64WithIV(retry.text, aes_key, retry.id);
-            }
-            const String &payload = encrypt ? encrypted : retry.text;
-            if (!payload.length())
-                continue;
-            String path = "";
-            if (config.msg_path < 5)
-            {
-                if (config.msg_path > 0)
-                    path += "-" + String(config.msg_path);
-            }
-            else
-            {
-                path += ",";
-                path += getPath(config.msg_path);
-            }
-            String packet = String(config.msg_mycall) + ">APE32L" + path + "::" + String(toCallFixed) + ":" + payload + "{" + String(retry.id);
-            uint8_t SendMode = 0;
-            if (config.msg_rf)
-                SendMode |= RF_CHANNEL;
-            if (config.msg_inet)
-                SendMode |= INET_CHANNEL;
-#ifdef RF2
-            if (config.msg_rf2)
-                SendMode |= RF2_CHANNEL;
-#endif
-            if (!fw::messages::claimRetry(i, timeStamp, interval, retry))
-                continue;
-            pkgTxPush(packet.c_str(), packet.length(), 0, SendMode);
-            log_d("Retry APRS Message msgQueue[%i] to %s msgID %d ack left %i TNC2: %s",
-                  i, retry.callsign, retry.id, retry.remaining - 1, packet.c_str());
-            event_chatMessage(false);
-        }
+        if (!fw::messages::readNextRetry(i, timeStamp, interval, retry))
+            continue;
+        char line[sizeof(txQueueType::Info)];
+        const size_t length = formatMessage(retry.callsign, retry.text, config.msg_encrypt, retry.id, line, sizeof(line));
+        if (!fw::messages::claimRetry(i, timeStamp, interval, retry))
+            continue;
+        queueLine(line, length);
+        log_d("Retry APRS Message msgQueue[%i] to %s msgID %d ack left %i TNC2: %s",
+              i, retry.callsign, retry.id, retry.remaining - 1, line);
+        event_chatMessage(false);
     }
 }
 
-void sendAPRSAck(const String &toCall, const String &msgNo)
+void handleIncomingAPRS(const char *line)
 {
-    // ฟอร์แมต ACK: :TOCALL   :ackNN
-    char toCallFixed[10];
-    memset(toCallFixed, 0x20, sizeof(toCallFixed));
-    size_t toCallLen = toCall.length();
-    if (toCallLen > sizeof(toCallFixed) - 1)
-        toCallLen = sizeof(toCallFixed) - 1;
-    memcpy(toCallFixed, toCall.c_str(), toCallLen);
-    toCallFixed[sizeof(toCallFixed) - 1] = 0;
-    // snprintf(toCallFixed, sizeof(toCallFixed), "%-9s", toCall.c_str());
-    String path = "";
-    if (config.msg_path < 5)
+    fw::messages::Incoming message;
+    if (!config.msg_enable || !fw::messages::parseMessage(line, message))
+        return;
+    log_d("Message from %.*s to %.*s : %.*s", int(message.from.size()), message.from.data(),
+          int(message.to.size()), message.to.data(), int(message.text.size()), message.text.data());
+
+    if (message.number.empty() || message.to.size() != strlen(config.msg_mycall) ||
+        strncasecmp(message.to.data(), config.msg_mycall, message.to.size()))
+        return;
+
+    char from[sizeof(msgType::callsign)];
+    LineWriter(from, sizeof(from)).append(message.from.substr(0, sizeof(from) - 1));
+    if (message.ack)
     {
-        if (config.msg_path > 0)
-            path += "-" + String(config.msg_path);
+        // A longer call cannot be in the table, and its start is another station.
+        const int i = message.from.size() < sizeof(from) ? fw::messages::acknowledge(from, message.id()) : -1;
+        log_d("Message ACK from %s msgNo %d msgQueue %i", from, message.id(), i);
+        (void)i;
     }
     else
     {
-        path += ",";
-        path += getPath(config.msg_path);
-    }
-
-    String packet = String(config.msg_mycall) + ">APE32L" + path + "::" + String(toCallFixed) + ":ack" + msgNo;
-    uint8_t SendMode = 0;
-    if (config.msg_rf)
-        SendMode |= RF_CHANNEL;
-    if (config.msg_inet)
-        SendMode |= INET_CHANNEL;
-#ifdef RF2
-    if (config.msg_rf2)
-        SendMode |= RF2_CHANNEL;
-#endif
-    pkgTxPush(packet.c_str(), packet.length(), 0, SendMode);
-    log_d("Send APRS ACK to %s msgNo %s TNC2: %s", toCall.c_str(), msgNo.c_str(), packet.c_str());
-}
-
-// ===== จัดการข้อความขาเข้า =====
-void handleIncomingAPRS(const String &line)
-{
-    if (config.msg_enable == false)
-        return;
-    // ตัวอย่างการกรองข้อความที่มีรูปแบบ Message
-    int msgPos = line.indexOf("::");
-    if (msgPos <= 0)
-        return;
-    if (msgPos > 0)
-    {
-        String fromCall = line.substring(0, line.indexOf('>'));
-        String payload = line.substring(msgPos + 2);
-
-        if (payload.length() < 10)
+        char decrypted[256];
+        std::string_view text = message.text;
+        if (config.msg_encrypt)
+        {
+            fw::messages::MessageKey key;
+            const size_t length = fw::messages::parseKey(config.msg_key, key)
+                                      ? fw::messages::decryptText(text, key, message.from, message.id(),
+                                                                  decrypted, sizeof(decrypted))
+                                      : 0;
+            text = std::string_view(decrypted, strnlen(decrypted, length));
+        }
+        text = fw::messages::trim(text);
+        if (text.empty())
             return;
-        String toCall = payload.substring(0, 9);
-        toCall.trim();
-
-        if (fromCall.equalsIgnoreCase(toCall))
-        {
-            return; // ข้ามข้อความที่ส่งมาให้ตัวเอง
-        }
-
-        int colonPos = payload.indexOf(':', 9);
-        if (colonPos > 0)
-        {
-            String message = payload.substring(colonPos + 1);
-            message.trim();
-
-            // ตรวจว่ามีหมายเลขข้อความไหม (หลังเครื่องหมาย { )
-            String msgNo = "";
-            int bracePos = message.indexOf('{');
-            if (bracePos >= 0 && bracePos < (int)message.length() - 1)
-            {
-                msgNo = message.substring(bracePos + 1);
-                message = message.substring(0, bracePos); // ตัดหมายเลขออกจากข้อความ
-                message.trim();
-            }
-
-            if (message.startsWith("ack"))
-            {
-                msgNo = message.substring(3);
-            }
-
-            log_d("📩 Message from %s to %s : %s", fromCall.c_str(), toCall.c_str(), message.c_str());
-
-            // ถ้าเป็นข้อความถึงเราเอง ให้ตอบกลับ ack
-            if (toCall.equalsIgnoreCase(config.msg_mycall) && msgNo.length() > 0)
-            {
-                if (message.startsWith("ack"))
-                {
-                    msgNo = message.substring(3);
-                    const int i = fw::messages::acknowledge(fromCall.c_str(), msgNo.toInt());
-                    log_d("Message ACK from %s msgNo %d msgQueue %i", fromCall.c_str(), msgNo.toInt(), i);
-                    (void)i;
-                }
-                else
-                {
-                    String decrypted = "";
-                    if (config.msg_encrypt)
-                    {
-                        uint8_t aes_key[16];
-                        hexStringToBytes(config.msg_key, aes_key, sizeof(aes_key));
-                        decrypted = aesDecryptBase64WithIV(message, aes_key, fromCall.c_str(), msgNo.toInt());
-                    }
-                    else
-                    {
-                        decrypted = message;
-                    }
-                    decrypted.trim();
-                    if (decrypted == "")
-                        return;
-                    pkgMsgUpdate(fromCall.c_str(), decrypted.c_str(), msgNo.toInt(), -1, true); // RX Message
-                    sendAPRSAck(fromCall, msgNo);
-                    // A callsign and a shared key prove nothing about the sender,
-                    // so the text is never run as a command, whatever config says.
-                }
-                event_chatMessage(false);
-            }
-        }
+        pkgMsgUpdate(from, text, message.id(), -1, true); // RX Message
+        sendAck(message.from, message.number);
+        // A callsign and a shared key prove nothing about the sender,
+        // so the text is never run as a command, whatever config says.
     }
+    event_chatMessage(false);
 }

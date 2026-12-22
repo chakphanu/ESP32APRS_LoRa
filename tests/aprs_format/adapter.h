@@ -5,6 +5,7 @@
 #include "aprs/reports.h"
 #include <cassert>
 #include "message.h"
+#include "messaging/message_cipher.h"
 
 template <typename Position>
 static String reportLine(size_t (*format)(const Position &, std::string_view, char *, size_t),
@@ -37,7 +38,11 @@ static String digiLine(double lat, double lon, double alt, const char *extra)
     return reportLine(digiReport, {lat, lon, alt}, extra);
 }
 
-static String encrypted(const char *text, const uint8_t (&key)[16], uint16_t id)
+static String encrypted(const char *text, const uint8_t (&bytes)[16], uint16_t id)
 {
-    return aesEncryptBase64WithIV(text, key, id);
+    fw::messages::MessageKey key;
+    memcpy(key.bytes, bytes, sizeof(key.bytes));
+    char out[256];
+    fw::messages::encryptText(text, key, config.msg_mycall, id, out, sizeof(out));
+    return out;
 }

@@ -1,6 +1,5 @@
 #pragma once
 
-#include <Arduino.h>
 #include <string_view>
 
 namespace fw::aprs {
@@ -9,5 +8,3 @@ namespace fw::aprs {
 std::string_view getPathView(int idx);
 
 } // namespace fw::aprs
-
-String getPath(int idx);

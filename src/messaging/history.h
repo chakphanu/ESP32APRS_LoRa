@@ -10,7 +10,7 @@ int acknowledge(const char *call, uint16_t id);
 // before claiming the attempt so a concurrent ACK or eviction can cancel it.
 struct Retry
 {
-    String text;
+    char text[messageTextMax + 1];
     char callsign[10];
     uint16_t id;
     int8_t remaining;

@@ -739,7 +739,7 @@ void taskNetwork(void *pvParameters)
                             uint16_t type = pkgType(&frame.data[0]);
                             if (type & FILTER_MESSAGE)
                             {
-                                handleIncomingAPRS(String(raw));
+                                handleIncomingAPRS(raw);
                             }
                             int idx = pkgListUpdate(isHistory, srcCall, raw, type, 1);
 #if defined OLED || defined ST7735_160x80

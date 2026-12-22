@@ -1170,7 +1170,7 @@ static void testCpuTemperature()
 
 static void testPathLookup()
 {
-    caseName = "shared path mapping for existing String callers";
+    caseName = "shared path mapping";
     resetHeaderRoles(0);
     const char *expected[] = {
         "", "DST1", "DST2", "DST3", "DST4", "TRACE1-1", "TRACE2-2", "TRACE3-3",
@@ -1178,17 +1178,12 @@ static void testPathLookup()
     };
     for (int i = 0; i < int(std::size(expected)); ++i)
     {
-        CHECK(getPath(i) == expected[i]);
         CHECK(fw::aprs::getPathView(i) == expected[i]);
     }
-    CHECK(getPath(-1) == "WIDE1-1");
-    CHECK(getPath(17) == "WIDE1-1");
     CHECK(fw::aprs::getPathView(-1) == "WIDE1-1");
     CHECK(fw::aprs::getPathView(17) == "WIDE1-1");
-    const String saved = getPath(13);
     config.path[0][0] = 0;
-    CHECK(saved == longestPath);
-    CHECK(getPath(13).empty());
+    CHECK(fw::aprs::getPathView(13).empty());
     const fw::aprs::TelemetryAddress address{"N0CALL", 1, 13, fw::aprs::getPathView(13), {}};
     char header[40];
     const std::string expectedHeader = "N0CALL-1>APE32L,::N0CALL-1 :";

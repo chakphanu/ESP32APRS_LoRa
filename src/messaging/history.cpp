@@ -41,9 +41,9 @@ bool due(const msgType &row, time_t now, uint16_t interval)
 }
 } // namespace
 
-int pkgMsgUpdate(const char *call, const char *raw, uint16_t id, int8_t ack, bool rx)
+int pkgMsgUpdate(const char *call, std::string_view text, uint16_t id, int8_t ack, bool rx)
 {
-    if (!call || !*call || !raw || !*raw)
+    if (!call || !*call || text.empty())
         return -1;
 
     msgType next{};
@@ -51,7 +51,7 @@ int pkgMsgUpdate(const char *call, const char *raw, uint16_t id, int8_t ack, boo
     next.msgID = id;
     next.ack = ack;
     next.rxtx = rx;
-    next.length = strlen(raw) + 1;
+    next.length = text.size() + 1;
     memcpy(next.callsign, call, strnlen(call, sizeof(next.callsign) - 1));
 
     std::unique_ptr<char[]> replacement, retired;
@@ -75,7 +75,8 @@ int pkgMsgUpdate(const char *call, const char *raw, uint16_t id, int8_t ack, boo
                 else
                 {
                     next.text = row.text;
-                    memcpy(next.text, raw, next.length);
+                    memcpy(next.text, text.data(), text.size());
+                    next.text[text.size()] = '\0';
                 }
                 row = next;
                 return index;
@@ -85,7 +86,8 @@ int pkgMsgUpdate(const char *call, const char *raw, uint16_t id, int8_t ack, boo
         replacement.reset(new (std::nothrow) char[next.length]);
         if (!replacement)
             return -1;
-        memcpy(replacement.get(), raw, next.length);
+        memcpy(replacement.get(), text.data(), text.size());
+        replacement[text.size()] = '\0';
     }
 }
 
@@ -179,27 +181,18 @@ int acknowledge(const char *call, uint16_t id)
 
 bool readNextRetry(int &index, time_t now, uint16_t interval, Retry &out)
 {
-    size_t bytes;
-    {
-        std::lock_guard<fw::TaskMutex> guard(historyMutex);
-        // One lock for the entire idle scan, independent of the slot count.
-        if (!msgQueue || index < 0)
-            index = PKGLISTSIZE;
-        while (index < PKGLISTSIZE && !due(msgQueue[index], now, interval))
-            ++index;
-        if (index >= PKGLISTSIZE)
-            return false;
-        bytes = msgQueue[index].length;
-    }
-    out.text.clear();
-    if (!out.text.reserve(bytes - 1))
-        return false;
-
     std::lock_guard<fw::TaskMutex> guard(historyMutex);
-    const msgType &row = msgQueue[index];
-    // concat fits in the already reserved String, even if this slot changed.
-    if (!due(row, now, interval) || row.length > bytes || !out.text.concat(row.text, row.length - 1))
+    // One lock for the entire idle scan, independent of the slot count.
+    if (!msgQueue || index < 0)
+        index = PKGLISTSIZE;
+    while (index < PKGLISTSIZE && !due(msgQueue[index], now, interval))
+        ++index;
+    if (index >= PKGLISTSIZE)
         return false;
+    const msgType &row = msgQueue[index];
+    if (row.length > sizeof(out.text))
+        return false;
+    memcpy(out.text, row.text, row.length);
     memcpy(out.callsign, row.callsign, sizeof(out.callsign));
     out.id = row.msgID;
     out.remaining = row.ack;
@@ -215,7 +208,7 @@ bool claimRetry(int index, time_t now, uint16_t interval, const Retry &retry)
     msgType &row = msgQueue[index];
     if (!due(row, now, interval) || row.msgID != retry.id || row.ack != retry.remaining ||
         row.time != retry.timestamp || strcmp(row.callsign, retry.callsign) ||
-        strcmp(row.text, retry.text.c_str()))
+        strcmp(row.text, retry.text))
         return false;
     // Keep the original interval and final-attempt rules.
     if (--row.ack > 0)

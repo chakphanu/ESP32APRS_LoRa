@@ -1,4 +1,7 @@
 #include "history.h"
+#include "message_cipher.h"
+#include "message_text.h"
+#include "aprs/station.h"
 #include "app/task_mutex.h"
 #include "html_escape.h"
 #include "stdlib_noniso.h"
@@ -72,13 +75,23 @@ static void receiveAck()
 {
     handleIncomingAPRS("HS5TQA-1>APRS::W1AW     :ack1");
 }
-static String getPath(int)
+fw::aprs::Route fw::aprs::messageRoute()
 {
     assert(!locked);
     if (ackOnFormat)
         receiveAck();
-    return "WIDE1-1";
+    return {config.msg_mycall, 0, config.msg_path, "WIDE1-1"};
 }
+uint8_t fw::aprs::messageChannels()
+{
+#ifdef RF2
+    return RF_CHANNEL | INET_CHANNEL | RF2_CHANNEL;
+#else
+    return RF_CHANNEL | INET_CHANNEL;
+#endif
+}
+struct txQueueType { char Info[300]; };
+static struct { unsigned dropCount; } status;
 static bool pkgTxPush(const char *packet, size_t length, int delay, uint8_t channel)
 {
     assert(!locked && !delay);
@@ -103,11 +116,17 @@ String handleATCommand(const String &, AtSource, size_t)
     return "OK";
 }
 // A cipher only for this test: "<text" stands for the encrypted text.
-static void hexStringToBytes(const char *, uint8_t *key, size_t size) { memset(key, 0, size); }
-String aesEncryptBase64WithIV(const String &text, const uint8_t *, uint16_t) { return "<" + text; }
-String aesDecryptBase64WithIV(const String &text, const uint8_t *, const char *, uint16_t)
+bool fw::messages::parseKey(const char *, MessageKey &) { return true; }
+size_t fw::messages::encryptText(std::string_view text, const MessageKey &, std::string_view, uint16_t,
+                                 char *out, size_t capacity)
 {
-    return text.startsWith("<") ? text.substring(1) : String();
+    return snprintf(out, capacity, "<%.*s", int(text.size()), text.data());
+}
+size_t fw::messages::decryptText(std::string_view text, const MessageKey &, std::string_view, uint16_t,
+                                 char *out, size_t capacity)
+{
+    out[0] = 0;
+    return text[0] == '<' ? snprintf(out, capacity, "%.*s", int(text.size() - 1), text.data() + 1) : 0;
 }
 #include "event.inc"
 #include "messages.inc"
@@ -222,7 +241,7 @@ static void checkWeb()
     assert(readNextRetry(index, 500, 30, ticket) && index == 0);
     assert(pkgMsgUpdate("NEW", "evicted", 77, 1) == 0);
     assert(!claimRetry(index, 500, 30, ticket));
-    assert(ticket.text == body.c_str());
+    assert(ticket.text == body);
     String table = event_chatMessage(true);
     assert(strstr(table.c_str(), "Time (+7)") && strstr(table.c_str(), "evicted"));
     assert(strstr(table.c_str(), "<td>2/2</td>") && table.length() > 4100);

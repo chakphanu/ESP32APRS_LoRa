@@ -598,7 +598,7 @@ void taskAPRS(void *pvParameters)
                     pushRxDisp(tnc2.c_str(), tnc2.length());
 #endif
                 if (config.msg_enable && (rxType & FILTER_MESSAGE))
-                    handleIncomingAPRS(tnc2);
+                    handleIncomingAPRS(tnc2.c_str());
 
                 handle_ws(tnc2, rxInfo, rxInfo.rfch != 0);
             }

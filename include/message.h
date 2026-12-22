@@ -4,9 +4,7 @@
 
 #include <Arduino.h>
 #include <memory>
-#include <mbedtls/aes.h>
-#include <mbedtls/base64.h>
-#include <esp_system.h>
+#include <string_view>
 #include "config.h"
 
 typedef struct
@@ -32,13 +30,16 @@ struct MessageHistorySnapshot
 };
 
 bool snapshotMessages(MessageHistorySnapshot &out);
-int pkgMsgUpdate(const char *call,const char *raw, uint16_t msg_id, int8_t ack, bool rxtx=false);
-String aesEncryptBase64WithIV(const String &plain, const uint8_t key[16], uint16_t msgID);
-String aesDecryptBase64WithIV(const String &b64, const uint8_t key[16], const char* callsign, uint16_t msgID);
-void sendAPRSMessage(const String &toCall, const String &message, bool encrypt);
-void handleIncomingAPRS(const String& line);
+// Longest text a message may have, as the chat page accepts it.
+constexpr size_t messageTextMax = 255;
+
+int pkgMsgUpdate(const char *call, std::string_view text, uint16_t msg_id, int8_t ack, bool rxtx = false);
+void sendAPRSMessage(const char *toCall, const char *message, bool encrypt);
+inline void sendAPRSMessage(const String &toCall, const String &message, bool encrypt)
+{
+    sendAPRSMessage(toCall.c_str(), message.c_str(), encrypt);
+}
+void handleIncomingAPRS(const char *line);
 void sendAPRSMessageRetry();
-// void processMessage(const char* message);
-// void sendMessage(const char* message);
 
 #endif // MESSAGE_H

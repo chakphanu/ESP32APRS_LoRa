@@ -48,9 +48,3 @@ std::string_view getPathView(int idx)
 }
 
 } // namespace fw::aprs
-
-String getPath(int idx)
-{
-    const auto path = fw::aprs::getPathView(idx);
-    return String(path.data(), path.size());
-}
