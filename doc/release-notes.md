@@ -237,6 +237,12 @@ The sleep used the supplies of the T-Beam Supreme on the V1.2 as well. Mode B sw
 on. Now it is the other way round. On the Supreme Mode A now switches off a radio that
 is disabled. Both follow the schematics of LilyGO. They are not measured on a board.
 
+### A supply comes on only with the right voltage
+
+On the T-Beam V1.2, the Supreme and the BPF the program checks the voltage of each supply before it switches it on, at
+the start and after a sleep. One lost write on the I2C bus could leave a supply on with the voltage of the power chip
+itself. If the chip refuses three times, the supply stays as it is and the log names it. Not measured on a board.
+
 ### A radio is back sooner
 
 A radio that lost its supply for a moment is back within seconds. It used to take up to 30 seconds.

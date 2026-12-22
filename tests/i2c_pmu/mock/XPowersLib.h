@@ -130,21 +130,21 @@ struct MockPmu {
     bool enableLongPressShutdown() { check(); return true; }
     bool enableSystemVoltageMeasure() { check(); return true; }
     bool enableVbusVoltageMeasure() { check(); return true; }
-    int getALDO1Voltage() { check(); return 0; }
-    int getALDO2Voltage() { check(); return 0; }
-    int getALDO3Voltage() { check(); return 0; }
-    int getALDO4Voltage() { check(); return 0; }
-    int getBLDO1Voltage() { check(); return 0; }
-    int getBLDO2Voltage() { check(); return 0; }
+    uint16_t getALDO1Voltage() { check(); return millivolts[ALDO1]; }
+    uint16_t getALDO2Voltage() { check(); return millivolts[ALDO2]; }
+    uint16_t getALDO3Voltage() { check(); return millivolts[ALDO3]; }
+    uint16_t getALDO4Voltage() { check(); return millivolts[ALDO4]; }
+    uint16_t getBLDO1Voltage() { check(); return millivolts[BLDO1]; }
+    uint16_t getBLDO2Voltage() { check(); return millivolts[BLDO2]; }
     int getChargeTargetVoltage() { check(); return 0; }
     int getChargerConstantCurr() { check(); return 0; }
     int getDC1Voltage() { check(); return 0; }
-    int getDC2Voltage() { check(); return 0; }
-    int getDC3Voltage() { check(); return 0; }
-    int getDC4Voltage() { check(); return 0; }
-    int getDC5Voltage() { check(); return 0; }
-    int getDLDO1Voltage() { check(); return 0; }
-    int getDLDO2Voltage() { check(); return 0; }
+    uint16_t getDC2Voltage() { check(); return millivolts[DC2]; }
+    uint16_t getDC3Voltage() { check(); return millivolts[DC3]; }
+    uint16_t getDC4Voltage() { check(); return millivolts[DC4]; }
+    uint16_t getDC5Voltage() { check(); return millivolts[DC5]; }
+    uint16_t getDLDO1Voltage() { check(); return millivolts[DLDO1]; }
+    uint16_t getDLDO2Voltage() { check(); return millivolts[DLDO2]; }
     int getLDO0Voltage() { check(); return 0; }
     int getPowerKeyPressOffTime() { check(); return 0; }
     int getPowerKeyPressOnTime() { check(); return 0; }

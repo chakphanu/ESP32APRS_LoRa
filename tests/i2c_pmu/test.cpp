@@ -31,7 +31,7 @@ bool pwr_status = true;
 bool VbatRead = false, VBat_Flag = false;
 float VBat = 1.25F, TempNTC = 0;
 void boardLog() {}
-void fw::board::noteDisplayRailOff() { assert(false); }
+void fw::board::noteDisplayPowerOff() { assert(false); }
 void pinMode(int, int) {}
 void digitalWrite(int, int) {}
 void ledcWrite(int, uint32_t) {}
@@ -103,7 +103,6 @@ static void checkRails()
     constexpr unsigned used = always;
 #elif defined(T_BEAM_S3_BPF)
     constexpr unsigned used = always | 1u << ALDO1 | 1u << ALDO4 | 1u << BLDO2;
-    PMU.rails &= ~(1u << BLDO1); // Feeds nothing and is left alone.
 #else
     constexpr unsigned used = always | 1u << ALDO1 | 1u << ALDO4 | 1u << BLDO1 | 1u << BLDO2;
 #endif

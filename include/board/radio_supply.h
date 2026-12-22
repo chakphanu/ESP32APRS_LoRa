@@ -7,7 +7,8 @@ namespace fw::board {
 
 // What a standby can switch off that feeds a radio, from the schematics of LilyGO.
 enum class RadioSupply : uint8_t {
-    None,       // Nothing, as far as known.
+    None,       // Nothing, as far as known. The radio of the T-Beam BPF hangs on GPIO16,
+                // which goes high at the start of taskAPRS and which no sleep but Mode C lets go.
     ControlPin, // pwr_gpio
     PmuRail     // See pmu_rails.cpp
 };

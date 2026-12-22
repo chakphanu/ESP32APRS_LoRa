@@ -63,13 +63,21 @@ struct FakePMU
     bool enableRail(unsigned);
     bool disableRail(unsigned);
     bool setDC5Voltage(uint16_t) { return true; }
+    uint16_t getDC5Voltage() { return 3300; }
     bool setALDO1Voltage(uint16_t) { return true; }
+    uint16_t getALDO1Voltage() { return 3300; }
     bool setALDO3Voltage(uint16_t) { return true; }
+    uint16_t getALDO3Voltage() { return 3300; }
     bool setBLDO2Voltage(uint16_t) { return true; }
+    uint16_t getBLDO2Voltage() { return 3300; }
     bool setALDO2Voltage(uint16_t) { return true; }
+    uint16_t getALDO2Voltage() { return 3300; }
     bool setALDO4Voltage(uint16_t) { return true; }
+    uint16_t getALDO4Voltage() { return 3300; }
     bool setBLDO1Voltage(uint16_t) { return true; }
+    uint16_t getBLDO1Voltage() { return 3300; }
     bool setDC3Voltage(uint16_t) { return true; }
+    uint16_t getDC3Voltage() { return 3300; }
     bool enableDC5() { return enableRail(0); }
     bool enableALDO1() { return enableRail(1); }
     bool enableALDO3() { return enableRail(2); }

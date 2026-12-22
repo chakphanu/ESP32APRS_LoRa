@@ -11,12 +11,14 @@ struct KeptRails
     bool radio, gnss;
 };
 
-// For setupPower(), which holds the lease of the PMU.
+// For setupPower(), which holds the lease of the PMU. A rail whose voltage the PMU does not
+// take is not switched on.
 void setUpPmuRails();
-// Off for a sleep. The first failure ends it, but with toTheEnd every rail gets its
-// attempt: for a sleep that cannot be called off any more. Does not wait for the bus.
-bool cutPmuRails(KeptRails kept, bool toTheEnd);
-// Goes on at the rail nextRail. The caller sets it to 0 before each new restore.
+// Off for a sleep. The first failure ends it, but before a deep sleep, which cannot be
+// called off any more, every rail gets its attempt. Does not wait for the bus.
+bool cutPmuRails(KeptRails kept, bool deepSleep);
+// Goes on at the rail nextRail. The caller sets it to 0 before each new restore. A rail that
+// was refused at the start gets one attempt and does not hold up the others.
 bool restorePmuRails(uint8_t &nextRail);
 
 } // namespace fw::board

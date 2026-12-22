@@ -9,7 +9,7 @@
 #include <Arduino.h>
 
 #define darkenDisplay recordDarkened
-#define noteDisplayRailOff recordRailOff
+#define noteDisplayPowerOff recordRailOff
 #define restoreI2cDevices recordDevicesRestored
 #define tryPowerOff recordPowerOff
 #define msgBox ignoreBox
@@ -27,7 +27,7 @@ bool recordPowerOff(const PowerControl &control, const fw::radio::RestClaim &res
 }
 #include "../power_lifecycle/test.cpp"
 #undef darkenDisplay
-#undef noteDisplayRailOff
+#undef noteDisplayPowerOff
 #undef restoreI2cDevices
 #undef tryPowerOff
 #undef msgBox
@@ -42,7 +42,7 @@ void darkenDisplay(bool forGood)
     panelDarken(forGood);
     check(!panelShows(), "The panel is still lit before the cut");
 }
-void fw::board::noteDisplayRailOff()
+void fw::board::noteDisplayPowerOff()
 {
     recordRailOff();
     railWasCut = true;

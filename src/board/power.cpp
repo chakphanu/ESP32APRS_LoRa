@@ -422,6 +422,7 @@ void setupPower()
     fw::board::setUpPmuRails();
 
     // power off when not in use
+    PMU.disableBLDO1();
     PMU.disableDC2();
     PMU.disableDC4();
     PMU.disableCPUSLDO();

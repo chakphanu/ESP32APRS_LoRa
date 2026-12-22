@@ -1,5 +1,4 @@
 #include "board/i2c_recovery.h"
-#include "board/display_supply.h"
 #include "app/power_activity.h"
 #include "board/power_state.h"
 #include "bus/i2c.h"
@@ -97,12 +96,6 @@ void noteDisplayPowerOff()
 #elif defined ST7735_160x80
     invalidateTftPower(); // It has no bus to wait for.
 #endif
-}
-
-void noteDisplayRailOff()
-{
-    if (displaySupply(-1) == DisplaySupply::PmuRail)
-        noteDisplayPowerOff();
 }
 
 void verifyI2cAfterWake()

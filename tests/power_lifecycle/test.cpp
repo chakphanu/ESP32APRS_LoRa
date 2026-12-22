@@ -261,7 +261,7 @@ bool fw::board::powerControlReady() { return ::powerControlReady; }
 namespace fw::board {
 void verifyI2cAfterWake() { assert(gateHeld && !pmuHeld && !pauseHeld && !restoreGuardHeld); record(::Event::VerifyBus); }
 void verifyI2cAfterSettle() { assert(gateHeld && !pmuHeld && !restoreGuardHeld); record(::Event::VerifySettledBus); }
-void noteDisplayRailOff() { assert(gateHeld && pmuHeld); record(::Event::DisplayRailOff); }
+void noteDisplayPowerOff() { assert(gateHeld && pmuHeld); record(::Event::DisplayRailOff); }
 void restoreI2cDevices() { assert(!gateHeld && !pmuHeld && !restoreGuardHeld); record(::Event::RestoreDevices); }
 }
 
@@ -285,6 +285,11 @@ constexpr unsigned radioRail = 0, gnssRail = rail(5), usedRails = 0xff & ~rail(6
 constexpr unsigned radioRail = 0, gnssRail = 0, usedRails = 0;
 #endif
 constexpr unsigned idleRails = 0xff & ~usedRails; // Nobody touches them.
+#ifdef T_BEAM_S3_BPF
+constexpr unsigned headerRail = rail(2); // Only a deep sleep cuts it.
+#else
+constexpr unsigned headerRail = 0;
+#endif
 constexpr int railCount = __builtin_popcount(usedRails);
 constexpr int anyRail = 0; // One that every board with a PMU has, and that feeds no radio.
 #ifdef T_BEAM_S3_1W
@@ -1865,7 +1870,7 @@ void radioKeptA()
     check(controlOff, "The control pin is not the supply of this radio");
 #endif
 #if FW_BOARD_HAS_AXP2101
-    check(PMU.rails == (idleRails | radioRail | gnssRail), "Wrong rails in Mode A");
+    check(PMU.rails == (idleRails | headerRail | radioRail | gnssRail), "Wrong rails in Mode A");
 #endif
     servicePower();
     check(fw::power::isPowerSaving() && !count(Event::PowerOn), "The radio alone ended Mode A");
@@ -1909,7 +1914,7 @@ void radioKeptB()
     pendingInet = false;
     trace.clear();
 #if FW_BOARD_HAS_AXP2101
-    onLightReturn = [] { check(PMU.rails == (idleRails | radioRail), "Wrong rails in Mode B"); };
+    onLightReturn = [] { check(PMU.rails == (idleRails | headerRail | radioRail), "Wrong rails in Mode B"); };
 #endif
     advance(1001);
     checkWake(MODE_B);
@@ -1970,14 +1975,14 @@ void railsPerMode()
 {
     begin(MODE_A);
     servicePower();
-    check(PMU.rails == (idleRails | gnssRail), "Wrong rails in Mode A");
+    check(PMU.rails == (idleRails | headerRail | gnssRail), "Wrong rails in Mode A");
     advance();
     checkWake(MODE_A);
     check(PMU.rails == 0xff, "Wrong rails after Mode A");
     trace.clear();
     config.pwr_mode = MODE_B;
     fw::power::initActivity(now, 0);
-    onLightReturn = [] { check(PMU.rails == idleRails, "Wrong rails in Mode B"); };
+    onLightReturn = [] { check(PMU.rails == (idleRails | headerRail), "Wrong rails in Mode B"); };
     advance(1001);
     check(count(Event::LightSleep) == 1 && PMU.rails == 0xff, "Wrong rails after Mode B");
     onLightReturn = nullptr;

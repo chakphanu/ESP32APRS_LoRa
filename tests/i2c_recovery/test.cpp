@@ -284,7 +284,9 @@ void rail()
     gateClosed = true;
     powerSaving = true;
     pwr_status = false;
-    noteDisplayRailOff();
+#ifdef T_BEAM_S3_SUPREME
+    noteDisplayPowerOff(); // As cutPmuRails() does.
+#endif
 #if defined(T_BEAM_S3_SUPREME) && defined(OLED)
     assert(displayInvalidations == 1);
 #else
