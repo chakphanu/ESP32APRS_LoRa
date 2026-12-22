@@ -74,10 +74,11 @@ void testDashboard(std::string (*get)(const std::string &path))
     status.txCount = 3;
     status.rf2inet = 4;
     status.inet2rf = 5;
+    status.inet2rfNotHeard = 8;
     status.digiCount = 6;
     status.dropCount = 7;
     status.errorCount = 4294967295;
-    assert(get("/api/v1/statistics") == "{\"radio_rx\":1,\"packet_rx\":2,\"packet_tx\":3,\"rf2inet\":4,\"inet2rf\":5,\"digi\":6,\"drop\":7,\"error\":4294967295,"
+    assert(get("/api/v1/statistics") == "{\"radio_rx\":1,\"packet_rx\":2,\"packet_tx\":3,\"rf2inet\":4,\"inet2rf\":5,\"inet2rf_not_heard\":8,\"digi\":6,\"drop\":7,\"error\":4294967295,"
                                         "\"wifi_rssi\":null,\"heard\":77}");
     WiFi.up = true;
     assert(has(get("/api/v1/statistics"), "\"wifi_rssi\":-61,"));

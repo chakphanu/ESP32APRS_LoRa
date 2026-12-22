@@ -4,11 +4,11 @@
 #include "app/restart.h"
 #include "bus/uart.h"
 #include "aprs/beacon.h"
+#include "aprs/downlink.h"
 #include "aprs/packet_type.h"
 #include "commands/bt.h"
 #include "display/queue.h"
 #include "events.h"
-#include "igate_downlink.h"
 #include "link.h"
 #include "millis_timer.h"
 #include "mqtt_link.h"
@@ -588,25 +588,15 @@ void taskNetwork(void *pvParameters)
                             if (idx >= 0 && config.dispINET)
                                 pushRxDisp(raw, rawSize, type);
 #endif
-                            // Keep the operator's packet filter and the primary RF route.
-                            if (config.inet2rf && (type & config.inet2rfFilter) && config.rf.en &&
-                                (config.rf.mode == RF_MODE_LoRa || config.rf.mode == RF_MODE_G3RUH ||
-                                 config.rf.mode == RF_MODE_GFSK))
+                            // History and display have consumed the original Internet line.
+                            if (fw::aprs::sendDownlink(raw, rawSize, type))
                             {
-                                // History and display have consumed the original Internet line.
-                                const size_t length = formatIgateDownlink(raw, rawSize, sizeof(frame.data),
-                                                                          config.igate_mycall, config.igate_ssid);
-                                if (length && length < sizeof(txQueueType::Info) &&
-                                    pkgTxPush(raw, length, 0, RF_CHANNEL))
-                                {
 #if defined OLED || defined ST7735_160x80
-                                    char sts[50];
-                                    snprintf(sts, sizeof(sts), "--SRC CALL--\n%s\n", srcCall);
-                                    pushTxDisp(TXCH_3PTY, "TX INET->RF", sts);
+                                char sts[50];
+                                snprintf(sts, sizeof(sts), "--SRC CALL--\n%s\n", srcCall);
+                                pushTxDisp(TXCH_3PTY, "TX INET->RF", sts);
 #endif
-                                    status.inet2rf++;
-                                    log_d("INET2RF: %s\n", raw);
-                                }
+                                log_d("INET2RF: %s\n", raw);
                             }
                         }
                     }

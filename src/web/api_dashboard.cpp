@@ -147,6 +147,7 @@ bool describeStatistics(JsonObject &json)
     json.number("packet_tx", status.txCount);
     json.number("rf2inet", status.rf2inet);
     json.number("inet2rf", status.inet2rf);
+    json.number("inet2rf_not_heard", status.inet2rfNotHeard);
     json.number("digi", status.digiCount);
     json.number("drop", status.dropCount);
     json.number("error", status.errorCount);
