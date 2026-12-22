@@ -8,7 +8,7 @@
 #include <memory>
 
 fs::LITTLEFSFS LITTLEFS;
-Configuration config{"user", "password"};
+Configuration config{"user", "password", fw::CommandMode::Off};
 static bool checkWorks = true, backupWorks = true;
 FileCheck switchOffMessageCommands(const char *path, bool &wasOn)
 {
@@ -29,6 +29,13 @@ bool resume() { return slot.resume(); }
 static bool locked = false;
 static bool plainTrial = false; // Ends when the owner acts.
 bool savesLocked() { return locked || plainTrial; }
+static bool editing = false;
+Edit::Edit() : locked_(true)
+{
+    assert(!editing);
+    editing = true;
+}
+Edit::~Edit() { editing = false; }
 }
 static bool ownerActs = false;
 fw::signed_at::OwnerActs::OwnerActs()
@@ -358,15 +365,35 @@ static void switchInBackup()
         reply(on, 200);
         LITTLEFS.onRename = nullptr;
         assert(LITTLEFS.files.at("/" + String(name)) == "{\"on\":false}");
-        assert(on.responseText.find("Switch them on again") != String::npos);
+        assert(on.responseText.find("switch them on again") != String::npos);
         chunk(off, name, 0, newValue, true);
         reply(off, 200);
-        assert(off.responseText.find("Switch") == String::npos);
+        assert(off.responseText.find("witch") == String::npos);
         checkWorks = false;
         chunk(unchecked, name, 0, "{\"on\":true}", true);
         reply(unchecked, 500);
         checkWorks = true;
         assert(LITTLEFS.files.at("/" + String(name)) == newValue && LITTLEFS.files.size() == 3);
+        // The mode in use goes off as well, so that no later save brings it back, but only with the file.
+        for (const fw::CommandMode mode : {fw::CommandMode::Signed, fw::CommandMode::Insecure})
+        {
+            config.message_commands = mode;
+            checkWorks = false;
+            AsyncWebServerRequest failed, good;
+            chunk(failed, name, 0, newValue, true);
+            reply(failed, 500);
+            checkWorks = true;
+            fw::settings::locked = true;
+            AsyncWebServerRequest onTrial;
+            chunk(onTrial, name, 0, newValue, true);
+            reply(onTrial, 409);
+            fw::settings::locked = false;
+            assert(config.message_commands == mode);
+            chunk(good, name, 0, newValue, true);
+            reply(good, 200);
+            assert(config.message_commands == fw::CommandMode::Off);
+            assert(good.responseText.find("switch them on again") != String::npos);
+        }
     }
     AsyncWebServerRequest other;
     // The backup too, which a start uses when the new file cannot be read.
@@ -377,7 +404,7 @@ static void switchInBackup()
     LITTLEFS.onRename = [] { assert(LITTLEFS.files.at(backup) == "{\"on\":false}"); };
     reply(text, 200);
     LITTLEFS.onRename = nullptr;
-    assert(text.responseText.find("switched on") == std::string::npos && LITTLEFS.files.at(primary) == newValue);
+    assert(text.responseText.find("witch") == std::string::npos && LITTLEFS.files.at(primary) == newValue);
     LITTLEFS.files.erase(backup);
     chunk(last, "default.cfg", 0, newValue, true);
     reply(last, 200);
@@ -393,6 +420,12 @@ static void switchInBackup()
     chunk(other, "note.txt", 0, "true", true);
     reply(other, 200);
     assert(LITTLEFS.files.at("/note.txt") == "true");
+    config.message_commands = fw::CommandMode::Signed;
+    AsyncWebServerRequest note;
+    chunk(note, "note.txt", 0, "true", true);
+    reply(note, 200);
+    assert(config.message_commands == fw::CommandMode::Signed);
+    config.message_commands = fw::CommandMode::Off;
 }
 
 // A wrong file does not get in the way of a good one, and the user hears why.

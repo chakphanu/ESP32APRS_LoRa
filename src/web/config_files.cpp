@@ -36,7 +36,7 @@ struct UploadState
     size_t size = 0;
     bool open = false; // Counted in openUploads.
     UploadStatus status = UploadStatus::Idle;
-    bool switchedOff = false; // The commands of messages, which the file had switched on.
+    bool switchedOff = false; // The commands of messages, which were on in the file or in the device.
 };
 static_assert(std::is_trivially_destructible<UploadState>::value,
               "The request frees its temporary object without calling a destructor");
@@ -92,6 +92,16 @@ bool switchOffBackup(const char *target)
            switchOffMessageCommands(config_paths::backupFile, wasOn) != FileCheck::Failed;
 }
 
+// The settings in use still have the mode from before the upload, and a later save would
+// write it over the new file. True if it was on.
+bool switchOffInUse()
+{
+    settings::Edit edit;
+    const bool wasOn = config.message_commands != CommandMode::Off;
+    config.message_commands = CommandMode::Off;
+    return wasOn;
+}
+
 void publishUpload(AsyncWebServerRequest *request, UploadState &state)
 {
     // Verify the size after closing, including buffered writes whose failure
@@ -113,6 +123,7 @@ void publishUpload(AsyncWebServerRequest *request, UploadState &state)
         else if (switchOffBackup(state.target) && LITTLEFS.rename(uploadStageFile, state.target))
         {
             state.status = UploadStatus::Done;
+            state.switchedOff |= switchOffInUse();
             configUploadOwner = nullptr;
             return;
         }
@@ -268,7 +279,7 @@ void finishUpload(AsyncWebServerRequest *request)
 
     if (state && state->status == UploadStatus::Done)
         request->send(200, "text/plain", state->switchedOff
-            ? "File uploaded successfully! It had commands by APRS message switched on. They are off in it now. Switch them on again on the page Signed commands."
+            ? "File uploaded successfully! Commands by APRS message are off now, in the file and in the device. Load the new settings first, and then switch them on again on the page Signed commands."
             : "File uploaded successfully!");
     else if (state && (state->status == UploadStatus::Busy || state->status == UploadStatus::OnTrial))
     {
