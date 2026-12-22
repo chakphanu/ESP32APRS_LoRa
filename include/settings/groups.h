@@ -27,6 +27,9 @@ extern const Group igateBeaconGroup;
 // The digipeater and its own reports, as for the IGate.
 extern const Group digiGroup;
 extern const Group digiBeaconGroup;
+// The tracker: its reports, and where and when it sends them.
+extern const Group trackerGroup;
+extern const Group trackerPositionGroup;
 // Which packets pass. The live side is the 16 bits of a filter. Only the way to the
 // Internet can pass all.
 extern const Group filterGroup;

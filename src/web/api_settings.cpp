@@ -60,6 +60,9 @@ const Binding bindings[] = {
     {"digi_beacon", digiBeaconGroup, &config, Restart::Reports},
     {"digi_channel", channelGroup, config.digi_tlm_avg, Restart::Nothing, channelCount},
     {"digi_filter", filterGroup, &config.digiFilter, Restart::Nothing},
+    {"tracker", trackerGroup, &config, Restart::Reports},
+    {"tracker_position", trackerPositionGroup, &config, Restart::Reports},
+    {"tracker_channel", channelGroup, config.trk_tlm_avg, Restart::Nothing, channelCount},
 };
 
 // Tags of an earlier boot are not valid, and a tag tells nothing about a secret.

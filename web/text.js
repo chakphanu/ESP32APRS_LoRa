@@ -40,6 +40,7 @@ export const text = {
   aprsServer: "APRS-IS server", beacon: "Position and status", phg: "Fill in PHG:", use: "Use",
   phgParts: ["Power", "Antenna height above the surroundings", "Antenna gain", "Direction"],
   toInet: "Packets from the radio to the Internet", toRf: "Packets from the Internet to the radio",
+  whereWhen: "Position and time of the reports",
   repeated: "Packets that are repeated",
   filterHelp: "A packet passes when one of its kinds is on.",
   channels: "Telemetry in the position", channel: "Channel",
@@ -99,6 +100,11 @@ export const labels = {
   pm10: "PM 10", co2: "CO2", ch2o: "Formaldehyde", tvoc: "TVOC", uv: "UV index", sound: "Sound", battery_volt: "Battery voltage",
   battery_current: "Battery current", solar_volt: "Solar cell voltage",
   rf_to_inet: "Radio to Internet", inet_to_rf: "Internet to radio", server_filter: "Filter at the server",
+  compress: "Compressed position", mice_type: "Mic-E message", send_altitude: "Send the altitude", ask_rssi: "Ask for the RSSI",
+  ask_snr: "Ask for the SNR", ask_freq_error: "Ask for the frequency error",
+  smart: "SmartBeacon", symbol_moving: "Symbol while moving", symbol_standing: "Symbol while standing", slow_speed: "Standing up to",
+  fast_speed: "Full rate from", standing_interval: "Interval while standing", moving_interval: "Longest interval while moving",
+  turn_interval: "Shortest interval at a turn", turn_angle: "Turn",
   backup: "On without the Internet", repeat_delay: "Longest delay",
   beacon: "Send the position", symbol: "Symbol", phg: "Power, height, gain", status: "Status text", status_interval: "Status interval",
   telemetry_every: "Telemetry", pass_message: "Messages", pass_position: "Positions", pass_object: "Objects", pass_item: "Items",
@@ -123,6 +129,9 @@ export const helps = {
   altitude: "Above sea level. The weather station also turns its pressure into that at sea level.",
   type: "Fills in the usual name and unit.", input: "Fills in the usual address.", sample_time: "0 reads as often as possible.",
   server_filter: "What the server sends besides the messages, such as m/10 for 10 km around the station.",
+  mice_type: "The shortest report. Not with an object name or a time stamp.",
+  ask_rssi: "Another station of this kind answers with what it measured.",
+  smart: "Sends more often at speed and at a turn.", turn_angle: "A larger change of the course sends at once.",
   backup: "Repeats also when it is off, as long as APRS-IS is not connected.",
   repeat_delay: "A random wait before a packet is repeated. 0 waits up to 100 ms.",
   symbol: "The table / or \\ or an overlay letter, then the code. Clear the field to see the usual ones.",
@@ -138,6 +147,7 @@ export const issues = {
 
 // By the number of the option.
 export const choices = {
+  mice_type: ["Emergency", "Priority", "Special", "Committed", "Returning", "In service", "En route", "Off duty", "Off, no Mic-E"],
   path: ["Off", "DST-TRACE 1", "DST-TRACE 2", "DST-TRACE 3", "DST-TRACE 4", "TRACE1-1", "TRACE2-2", "TRACE3-3", "WIDE1-1",
     "RFONLY", "RELAY", "GATE", "ECHO", "User defined 1", "User defined 2", "User defined 3", "User defined 4"],
   type: ["None", "CO2", "Formaldehyde", "TVOC", "PM 2.5", "PM 10", "Temperature", "Humidity", "Pressure", "Wind speed",
@@ -151,11 +161,14 @@ export const choices = {
     "CPU temperature", "ADS1115, I2C 0", "ADS1115, I2C 1", "AHT20, I2C 0", "AHT20, I2C 1"],
 };
 
+const symbols = {
+  "L&": "LoRa IGate", "L#": "LoRa digipeater", "/&": "Gateway", "/#": "Digipeater", "/r": "Antenna", "/-": "House", "/_": "Weather station",
+  "/>": "Car", "/[": "Person", "/b": "Bicycle", "/<": "Motorcycle", "/v": "Van", "/k": "Truck", "/u": "Large truck", "/j": "Jeep",
+  "/f": "Fire engine", "/a": "Ambulance", "/;": "Camp", "/s": "Ship", "/Y": "Sailing boat", "/'": "Small aircraft", "/X": "Helicopter", "/O": "Balloon",
+};
 // Usual values of a text that has a fixed form.
 export const suggestions = {
-  symbol: { "L&": "LoRa IGate", "L#": "LoRa digipeater", "/&": "Gateway", "/#": "Digipeater", "/r": "Antenna", "/-": "House", "/_": "Weather station",
-    "/>": "Car", "/[": "Person", "/b": "Bicycle", "/<": "Motorcycle", "/v": "Van", "/k": "Truck", "/u": "Large truck", "/j": "Jeep",
-    "/f": "Fire engine", "/a": "Ambulance", "/;": "Camp", "/s": "Ship", "/Y": "Sailing boat", "/'": "Small aircraft", "/X": "Helicopter", "/O": "Balloon" },
+  symbol: symbols, symbol_moving: symbols, symbol_standing: symbols,
 };
 
 // By the first digit from the end of a PHG text.

@@ -10,8 +10,7 @@ import re, sys
 out = Path(sys.argv[1])
 src = Path('../../src/web/webservice.cpp').read_text()
 fields = Path('../../include/config.h').read_text()
-pairs = [('myCall', 'tlm0_mycall'),
-         ('myCall', 'trk_mycall'), ('trackerObject', 'trk_item')]
+pairs = [('myCall', 'tlm0_mycall')]
 blocks = re.findall(r'^\t{3}if \(request->argName\(i\) == "(?:myCall|trackerObject)"\)\n.*?^\t{3}\}', src, re.M | re.S)
 assert len(blocks) == len(pairs)
 for (_, field), block in zip(pairs, blocks):

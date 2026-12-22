@@ -265,6 +265,14 @@ static void testStations()
     assert(!std::strcmp(config.digi_tlm_UNIT[4], "mA") && !config.igate_tlm_UNIT[4][0]);
     assert(patch("digi_filter", get("digi_filter").tag(), "{\"pass_position\":true}").status == 200 && config.digiFilter == 128);
     assert(config.inet2rfFilter == 4);
+
+    std::strcpy(config.trk_mycall, "N0CALL");
+    config.trk_smartbeacon = true;
+    config.trk_gps = initInterval = false;
+    assert(patch("tracker", get("tracker").tag(), "{\"object\":\"Car 1\",\"ask_rssi\":true}").status == 200 && initInterval);
+    assert(!std::strcmp(config.trk_item, "Car 1") && config.trk_rssi && !config.trk_snr);
+    assert(check("tracker_position", "{\"use_gnss\":true}").field("interval").find("\"active\":false") != std::string::npos);
+    assert(patch("tracker_channel/1", get("tracker_channel/1").tag(), "{\"sensor\":3}").status == 200 && config.trk_tlm_sensor[0] == 3);
     assert(patch("inet_to_rf", get("inet_to_rf").tag(), "{\"pass_all\":true}").status == 400);
     reset();
 }
@@ -275,7 +283,7 @@ static void testLogin()
     const std::string body = "{\"values\":{\"power\":5}}", tag = get("radio").tag(), match = "If-Match: \"" + tag + "\"\r\n";
     for (const char *group : {"radio", "radio2", "transmit", "server", "weather", "weather_sources", "sensor/1", "igate", "igate_beacon",
                               "igate_channel/1", "rf_to_inet", "inet_to_rf", "digi", "digi_beacon", "digi_channel/1",
-                              "digi_filter", "none"})
+                              "digi_filter", "tracker", "tracker_position", "tracker_channel/1", "none"})
         for (const std::string &headers : {std::string(), std::string("Authorization: Basic admin:no\r\n")})
         {
             assert(talk(request("GET " + api + group, headers)).status == 401);
@@ -302,7 +310,8 @@ static void testRead()
     assert(get("server").field("server") == "{\"key\":\"server\",\"value\":\"a.example\",\"max\":19}");
     assert(get("transmit").has("\"value\":2000"));
     // Every group, for the check of the keys.
-    for (const char *group : {"weather", "weather_sources", "sensor/1", "igate", "igate_beacon", "igate_channel/1", "rf_to_inet", "digi", "digi_beacon"})
+    for (const char *group : {"weather", "weather_sources", "sensor/1", "igate", "igate_beacon", "igate_channel/1", "rf_to_inet", "digi", "digi_beacon", "tracker",
+                              "tracker_position"})
         assert(get(group).status == 200);
     for (const char *path : {"none", "radio/none", "radio/check/more", "", "radi", "radio2x"})
         assert(get(path).status == 404);

@@ -74,7 +74,7 @@ static Issue at(const Result &result, const char *key) { return result.issues[fi
 static void testTable()
 {
     for (const Group *group : {&radioGroup, &transmitGroup, &serverGroup, &weatherGroup, &weatherSourcesGroup, &sensorGroup,
-                               &igateGroup, &igateBeaconGroup, &digiGroup, &digiBeaconGroup, &filterGroup, &uplinkFilterGroup, &channelGroup})
+                               &igateGroup, &igateBeaconGroup, &digiGroup, &digiBeaconGroup, &trackerGroup, &trackerPositionGroup, &filterGroup, &uplinkFilterGroup, &channelGroup})
     {
         assert(group->count <= maxFields && group->size <= maxDraft);
         for (unsigned i = 0; i < group->count; ++i)
@@ -282,7 +282,7 @@ static void testPlaces()
     static Configuration from, to;
     for (unsigned i = 0; i < sizeof(from); ++i)
         reinterpret_cast<uint8_t *>(&from)[i] = i * 7 + i / 256;
-    for (const Group *group : {&igateGroup, &igateBeaconGroup, &digiGroup, &digiBeaconGroup})
+    for (const Group *group : {&igateGroup, &igateBeaconGroup, &digiGroup, &digiBeaconGroup, &trackerGroup, &trackerPositionGroup})
     {
         alignas(8) uint8_t draft[maxDraft] = {}, again[maxDraft] = {};
         std::memset(static_cast<void *>(&to), 0, sizeof(to));
@@ -320,6 +320,41 @@ static void testPlaces()
     assert(!active("latitude") && !active("longitude") && !active("altitude") && active("use_gnss") && active("via_rf"));
     assert(!std::strcmp(config.igate_status, "on air") && !config.igate_comment[0] && config.igate_lat == -13.5F);
     assert(!std::strcmp(config.igate_symbol, "/~") && config.igate_loc2rf2 && config.igate_gps && !config.digi_loc2rf2);
+}
+
+// The fields that a tracker uses depend on where the position comes from.
+static void testTracker()
+{
+    static Configuration config;
+    const auto put = [&](const char *key, const Value &value) { return set(trackerPositionGroup, &config, key, value); };
+    const auto used = [&] {
+        alignas(8) uint8_t draft[maxDraft] = {};
+        readLive(trackerPositionGroup, &config, draft);
+        std::string keys;
+        for (unsigned i = 0; i < trackerPositionGroup.count; ++i)
+            if (limitsOf(trackerPositionGroup, i, draft).active)
+                keys += trackerPositionGroup.fields[i].key + std::string(" ");
+        return keys;
+    };
+    config.trk_gps = false;
+    config.trk_smartbeacon = true;
+    assert(used() == "use_gnss latitude longitude altitude interval symbol ");
+    assert(put("use_gnss", flag(true)) == Issue::None);
+    assert(used() == "use_gnss smart symbol_moving symbol_standing slow_speed fast_speed standing_interval moving_interval "
+                     "turn_interval turn_angle ");
+    config.trk_hspeed = 120;
+    assert(put("slow_speed", number(100)) == Issue::None && put("fast_speed", number(100)) == Issue::OutOfRange);
+    assert(put("fast_speed", number(101)) == Issue::None && config.trk_hspeed == 101 && config.trk_lspeed == 100);
+    // These do not fit their byte, or never happen.
+    assert(put("turn_angle", number(181)) == Issue::OutOfRange && put("moving_interval", number(256)) == Issue::OutOfRange);
+    assert(put("smart", flag(false)) == Issue::None && used() == "use_gnss smart interval symbol ");
+    assert(put("interval", number(4)) == Issue::OutOfRange && put("interval", number(5)) == Issue::None);
+
+    alignas(8) uint8_t draft[maxDraft] = {};
+    const auto mice = [&] { return readLive(trackerGroup, &config, draft), limitsOf(trackerGroup, find(trackerGroup, "mice_type"), draft).active; };
+    config.trk_compress = false;
+    assert(!mice() && set(trackerGroup, &config, "compress", flag(true)) == Issue::None && mice());
+    assert(set(trackerGroup, &config, "mice_type", number(9)) == Issue::OutOfRange);
 }
 
 static void testFilters()
@@ -439,6 +474,7 @@ int main()
     testSources();
     testSensor();
     testPlaces();
+    testTracker();
     testFilters();
     testChannels();
     testOldFiles();
