@@ -232,7 +232,9 @@ struct ModbusMaster {
     static constexpr int ku8MBSuccess = 0;
     static constexpr int ku8MBIllegalFunction = 1;
     static constexpr int ku8MBIllegalDataAddress = 2;
+    static constexpr int ku8MBInvalidSlaveID = 0xe0;
     static constexpr int ku8MBResponseTimedOut = 0xe2;
+    static constexpr int ku8MBInvalidCRC = 0xe3;
     uint8_t result = ku8MBSuccess;
     uint8_t (*answer)(int slave, int function) = nullptr; // Overrides result.
     int slave = 0;
@@ -243,7 +245,7 @@ struct ModbusMaster {
     void begin(uint8_t value, Stream &serial) {
         slave = value;
         stream = &serial;
-        events.push_back({"mb.begin", serial.channel, slave, false, millis()});
+        events.push_back({"mb.begin", serial.peek(), slave, false, millis()});
         ioPoint("mb.begin", slave);
     }
     void preTransmission(void (*callback)()) { pre = callback; }

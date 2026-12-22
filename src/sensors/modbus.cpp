@@ -19,6 +19,89 @@ extern ModbusMaster modbus;
 
 namespace {
 
+using fw::sensor::ModbusFunction;
+using fw::sensor::ModbusQuery;
+
+// Between ModbusMaster and the port. The library takes an answer of any length and leaves
+// the registers that did not come as they were, so an answer goes to it only when it has
+// the number of bytes that was asked for.
+class AnswerFilter : public Stream
+{
+public:
+    void open(Stream &port) { port_ = &port; }
+
+    void expect(const ModbusQuery &query, ModbusFunction function)
+    {
+        slave_ = query.slave;
+        function_ = static_cast<uint8_t>(function);
+        dataBytes_ = 2 * query.count;
+        sent_ = false;
+    }
+
+    int available() override
+    {
+        if (!ready_)
+            collect();
+        return ready_ ? size_ - next_ : 0;
+    }
+
+    int read() override
+    {
+        if (!sent_)
+            return port_->read(); // The library empties the port before it sends.
+        return available() ? frame_[next_++] : -1;
+    }
+
+    int peek() override { return port_->peek(); }
+    size_t write(uint8_t byte) override { return port_->write(byte); }
+
+    // The library calls this once, when the request is complete.
+    void flush() override
+    {
+        port_->flush();
+        sent_ = true;
+        ready_ = false;
+        size_ = next_ = 0;
+    }
+
+private:
+    static constexpr uint8_t shortest = 5; // An exception. The library checks the start of a frame here.
+
+    void collect()
+    {
+        while (!ready_ && port_->available())
+        {
+            frame_[size_++] = port_->read();
+            if (size_ < shortest)
+                continue;
+            if (frame_[0] != slave_ || frame_[1] != function_)
+                ready_ = true; // An exception or the frame of another module.
+            else if (frame_[2] != dataBytes_ || shortest + dataBytes_ > sizeof(frame_))
+                refuse(ModbusMaster::ku8MBInvalidCRC);
+            else
+                ready_ = size_ == shortest + dataBytes_;
+        }
+    }
+
+    // The library ends a request with the code of an exception, whatever the code is.
+    void refuse(uint8_t result)
+    {
+        frame_[0] = slave_;
+        frame_[1] = function_ | 0x80;
+        frame_[2] = result;
+        size_ = shortest;
+        ready_ = true;
+    }
+
+    Stream *port_ = nullptr;
+    uint8_t frame_[shortest + 2 * 16];
+    uint8_t slave_ = 0, function_ = 0, dataBytes_ = 0;
+    uint8_t size_ = 0, next_ = 0;
+    bool sent_ = false, ready_ = false;
+};
+
+AnswerFilter answerFilter; // There is one Modbus line.
+
 // ModbusMaster invokes callbacks synchronously on the task that owns the
 // transaction. Keep the lease and the callbacks alive until result copying
 // has completed. A rejected nested lease must leave the current master alone.
@@ -30,7 +113,8 @@ public:
     {
         if (!lease_)
             return;
-        modbus.begin(slave, *lease_.stream());
+        answerFilter.open(*lease_.stream());
+        modbus.begin(slave, answerFilter);
         activeLease_ = &lease_;
         modbus.preTransmission(lease_.de() >= 0 ? preTransmission : nullptr);
         modbus.postTransmission(lease_.de() >= 0 ? postTransmission : nullptr);
@@ -58,11 +142,9 @@ private:
 
 fw::bus::ModbusLease *ModbusTransaction::activeLease_ = nullptr;
 
-using fw::sensor::ModbusFunction;
-using fw::sensor::ModbusQuery;
-
 uint8_t request(const ModbusQuery &query, ModbusFunction function)
 {
+    answerFilter.expect(query, function);
     return function == ModbusFunction::ReadInput ? modbus.readInputRegisters(query.start, query.count)
                                                  : modbus.readHoldingRegisters(query.start, query.count);
 }

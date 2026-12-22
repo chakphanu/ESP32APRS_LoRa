@@ -52,6 +52,7 @@ struct Line : Stream {
         received.erase(received.begin());
         return byte;
     }
+    int peek() override { return received.empty() ? -1 : received.front(); }
     size_t write(uint8_t byte) override { sent.push_back(byte); return 1; }
     void flush() override
     {
@@ -261,6 +262,18 @@ void testPzem()
     damaged = good;
     assert(fixture.read(readModbusSensor));
     fixture.expect({230.5, 70.0});
+
+    // Right in itself, but not the nine registers that were asked for. The first one is
+    // from a meter for direct current, which has eight and in another order.
+    for (const Bytes &other : {Bytes{0x01, 0x04, 0x10, 0x05, 0x40, 0x00, 0x0a, 0x00, 0x0d, 0x00, 0x00,
+                                     0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xd6, 0x29},
+                               frame({0x01, 0x04, 0x02, 0x08, 0x98}), frame({0x01, 0x04, 0x00})})
+    {
+        assert(frame(Bytes(other.begin(), other.end() - 2)) == other);
+        Fixture refused(PORT_PZEM, 0x01, {SENSOR_VOLTAGE, SENSOR_CURRENT});
+        damaged = other;
+        assert(!refused.read(readModbusSensor) && !refused.rows[0].visable && !refused.rows[1].visable);
+    }
 }
 
 } // namespace

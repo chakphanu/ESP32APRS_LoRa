@@ -170,11 +170,18 @@ inline void detachInterrupt(int pin) {
     events.push_back({"detachInterrupt", pin, 0, false, millis()});
 }
 struct Stream {
-    int channel;
-    explicit Stream(int value) : channel(value) {}
+    virtual ~Stream() = default;
+    virtual int available() { return 0; }
+    virtual int read() { return -1; }
+    virtual int peek() { return -1; }
+    virtual size_t write(uint8_t) { return 1; }
+    virtual void flush() {}
 };
 struct HardwareSerial : Stream {
-    using Stream::Stream;
+    int channel;
+    explicit HardwareSerial(int value) : channel(value) {}
+    // Tells which port is behind a stream that only passes it on.
+    int peek() override { return channel; }
 };
 extern HardwareSerial Serial0, Serial1, Serial2;
 #ifndef ARDUINO_USB_CDC_ON_BOOT
