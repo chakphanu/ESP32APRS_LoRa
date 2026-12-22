@@ -529,9 +529,9 @@ bool modbusResponseValues() {
     } cases[] = {
         {PORT_M701, {SENSOR_CO2, SENSOR_CH2O, SENSOR_TVOC, SENSOR_PM25, SENSOR_PM100,
                      SENSOR_TEMPERATURE, SENSOR_HUMIDITY},
-                    {65535, 2, 32769, 65535, 3, 65535, 5}, {0, 1, 2, 3, 4, 5, 6}},
+                    {65535, 2, 32769, 65535, 3, -1, 5}, {0, 1, 2, 3, 4, 5, 6}},
         {PORT_M702, {SENSOR_TVOC, SENSOR_PM25, SENSOR_PM100, SENSOR_TEMPERATURE, SENSOR_HUMIDITY},
-                    {65535, 2, 32769, 6553.5, 0.3}, {0, 1, 2, 3, 4}},
+                    {65535, 2, 32769, -0.1, 0.3}, {0, 1, 2, 3, 4}},
         {PORT_PZEM, {SENSOR_VOLTAGE, SENSOR_CURRENT, SENSOR_POWER, SENSOR_ENERGY, SENSOR_FREQ, SENSOR_PF},
                     {65535.0 * 0.1F, 2147549186.0 * 0.001F, 262143.0 * 0.1F, 393215,
                      237.0 * 0.1F, 98.0 * 0.01F}, {0, 2, 1, 4, 3, 6, 5, 7, 8}},
@@ -645,6 +645,34 @@ bool modbusPzemFunction() {
         modbus.answer = [](int, int function) { return pzemAnswer(6, function); };
     }
     modbus.answer = nullptr;
+    return ok;
+}
+
+// Only a temperature is below zero in a register.
+bool modbusSigned() {
+    setupModbus(-1);
+    config.sensor[1].enable = false;
+    const uint16_t words[] = {0xffce, 0xffce, 0xffce, 0xffce, 0xffce, 0xffce, 0xffce};
+    modbus.responseWords = words;
+    bool ok = true;
+    const auto reads = [&](uint8_t port, uint16_t type, double value) {
+        setupRow(0, port, port == PORT_M701 || port == PORT_M702 ? 5 : 5000, 1);
+        config.sensor[0].type = type;
+        const bool same = sampleRow(0) && std::fabs(sen[0].sample - value) < 1e-6;
+        if (!same) std::printf("port %d type %d: %g\n", port, type, sen[0].sample);
+        ok &= same;
+    };
+    reads(PORT_M701, SENSOR_TEMPERATURE, -50);
+    reads(PORT_M702, SENSOR_TEMPERATURE, -5);
+    for (const uint16_t type : {SENSOR_TEMPERATURE, SENSOR_SOIL_TEMPERATURE, SENSOR_WATER_TEMPERATURE}) {
+        reads(PORT_MODBUS_16, type, -50);
+        reads(PORT_MODBUS_32, type, int32_t(0xffceffce));
+    }
+    reads(PORT_M701, SENSOR_CO2, 65486);
+    reads(PORT_M702, SENSOR_HUMIDITY, 6548.6);
+    reads(PORT_MODBUS_16, SENSOR_WATER_LEVEL, 65486);
+    reads(PORT_MODBUS_32, SENSOR_VOLTAGE, 0xffceffce);
+    modbus.responseWords = nullptr;
     return ok;
 }
 
@@ -2421,6 +2449,8 @@ int main(int argc, char **argv) {
         ok = modbusUnsupportedTrigger();
     } else if (test == "mb_pzem_function") {
         ok = modbusPzemFunction();
+    } else if (test == "mb_signed") {
+        ok = modbusSigned();
     } else if (test == "reading_boundary") {
         ok = readingBoundary();
     } else if (test == "mb_generic_targets") {

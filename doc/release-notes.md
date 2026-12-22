@@ -135,6 +135,12 @@ A chip that answers with something that is not a number, or an equation whose re
 now counts as a failed read. The last good reading stays until it is old, and the next try is
 after 30 seconds.
 
+### Temperatures below zero over Modbus
+
+A Modbus register is read as a number with a sign if the type of the sensor is a temperature.
+-5.0 degrees used to show as 6548.6. This holds for the M701, the M702 and both generic Modbus inputs. All
+other types are read without a sign, as before. This is not yet tested with a real module.
+
 ### Position telemetry is rounded
 
 A value is rounded to the nearest step. It used to be cut, so it can now be one step higher.

@@ -43,10 +43,13 @@ struct ModbusMeasurement
     int lowRegister = -1;
     ModbusScale scale = ModbusScale::Unit; // To the unit of the type.
 
-    double decode(uint16_t first, uint16_t low) const
+    // A temperature is in two's complement, since it goes below zero. Nothing else is.
+    // Not checked with a real M701 or M702.
+    double decode(uint16_t first, uint16_t low, Unit unit) const
     {
-        const uint32_t raw = lowRegister >= 0 ? (uint32_t(first) << 16) | low : first;
-        const double value = raw;
+        const bool wide = lowRegister >= 0;
+        const uint32_t raw = wide ? (uint32_t(first) << 16) | low : first;
+        const double value = unit != Unit::Celsius ? double(raw) : wide ? double(int32_t(raw)) : double(int16_t(first));
         switch (scale)
         {
         case ModbusScale::DivideTen: return value / 10.0f;
