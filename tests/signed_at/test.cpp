@@ -677,7 +677,7 @@ static void testCommands()
                             "AT+digi_en=1", "AT+DIGI_EN", "AT+DIGI_EN =1", "AT+EN=1", "AT+DIGI_EN AUTO=1", "AT+DIGI_EN? ", "AT+WIFI_SCAN"})
         assert(ruleOf(bad) == Rule::Refused);
     // Nobody has checked who asks: only what that one may also change, and the time.
-    for (const char *open : {"AT", "AT+TIME?", "AT+DIGI_EN?", "AT+RF_FREQ?", "AT+RF1_FREQ?", "AT+DISP_FLIP=1", "AT+TX_DISPLAY=0", "AT+IGATE_LAT?", "AT+SAVECONFIG", "AT+RESET"})
+    for (const char *open : {"AT", "AT+TIME?", "AT+DIGI_EN?", "AT+RF_FREQ?", "AT+RF1_FREQ?", "AT+RF_MODE?", "AT+RF1_MODE?", "AT+DISP_FLIP=1", "AT+TX_DISPLAY=0", "AT+IGATE_LAT?", "AT+SAVECONFIG", "AT+RESET"})
         assert(ruleOf(open, Source::Plain) == Rule::Run);
     for (const char *closed : {"AT+WIFI0SSID?", "AT+WIFI_AP_SSID?", "AT+HTTP_USERNAME?", "AT+HTTP_PASSWORD?", "AT+MQTT_HOST?", "AT+MQTT_USER?", "AT+WG_PEER_ADDRESS?",
                                "AT+WG_PRIVATE_KEY?", "AT+PPP_APN?", "AT+PPP_PIN?", "AT+BT_PIN?", "AT+WIFI_STATUS?", "AT+HOST_NAME?", "AT+GNSS_TCP_HOST?", "AT+NEW_SECRET?"})
@@ -696,6 +696,9 @@ static void testCommands()
             assert(ruleOf(command.c_str(), Source::Plain) == Rule::Refused && ruleOf(command.c_str()) != Rule::Refused);
             assert(planOf(("AT+DIGI_EN=1^" + command).c_str(), Source::Plain) == Plan::Refused);
         }
+    // A radio that receives AIS only would transmit in another mode.
+    for (const char *command : {"AT+RF_MODE=1", "AT+RF1_MODE=1", "AT+RF_MODE=1^AT+RF_BW=125^AT+RF_FREQ=433.775"})
+        assert(planOf(command, Source::Plain) == Plan::Refused && planOf((std::string("AT+TRIAL=" HASH "^") + command).c_str()) == Plan::Trial);
     // Control characters in no setting. A message may have other languages.
     const std::string start = "AT+TRIAL=" HASH "^";
     for (const auto &[command, rule] : scriptRules)

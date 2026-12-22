@@ -112,7 +112,7 @@ static void checkOwnersSettings()
     old = flash = config;
     for (const char *command : {"AT+WIFI_MODE=0", "AT+WIFI_POWER=8", "AT+WIFI0EN=0", "AT+WIFI4EN=0", "AT+DISP_BRIGHTNESS=0", "AT+DIM=0", "AT+CONTRAST=0", "AT+OLED_TIMEOUT=1", "AT+OLED_ENABLE=0",
                                 "AT+INET2RF=1", "AT+IGATE_FILTER=t/p", "AT+TRK_EN=1", "AT+WX_EN=1", "AT+TLM0_EN=1", "AT+IGATE_LOC2RF=1",
-                                "AT+RF_EN=1", "AT+RF1_EN=1", "AT+RF_EN=0", "AT+RF_EN?", "AT+RF_POWER=22", "AT+RF1_POWER=30", "AT+RF_LNA=0", "AT+RF1_LNA=0"})
+                                "AT+RF_EN=1", "AT+RF1_EN=1", "AT+RF_EN=0", "AT+RF_EN?", "AT+RF_MODE=1", "AT+RF1_MODE=1", "AT+RF_POWER=22", "AT+RF1_POWER=30", "AT+RF_LNA=0", "AT+RF1_LNA=0"})
         assert(send(std::string("AT+DIGI_EN=1^") + command, Source::Plain) == "0/2 NOT ALLOWED" && unchanged(old));
     assert(send("AT+DISP_BRIGHTNESS=100", Source::Signed) == "#001 1/1 OK" && config.disp_brightness == 100);
     assert(send("AT+OLED_ENABLE=0", Source::Signed) == "#001 1/1 OK" && !config.oled_enable);

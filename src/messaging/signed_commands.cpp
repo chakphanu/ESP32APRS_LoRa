@@ -48,12 +48,13 @@ constexpr struct Group
     {"", "RF2INET RF2INETFILTER DIGIFILTER DISPFILTER DISP_FLIP DISPINET DISPRF H_UP RX_DISPLAY TX_DISPLAY TITLE TIMEZONE",
      "INET2RF INET2RFFILTER CONTRAST DIM DISP_BRIGHTNESS OLED_ENABLE OLED_TIMEOUT", Rule::Run},
     // These can cut the connection to the device.
-    {"RF_", "MODE FREQ FREQ_OFFSET BW BR SF CR SYNC PREAMABLE AX25 SHAPING ENCODING RX_BOOST CAD", "EN POWER LNA", Rule::Trial},
-    {"RF1_", "MODE FREQ FREQ_OFFSET BW BR SF CR SYNC PREAMABLE AX25 SHAPING ENCODING RX_BOOST CAD", "EN POWER LNA", Rule::Trial},
+    {"RF_", "FREQ FREQ_OFFSET BW BR SF CR SYNC PREAMABLE AX25 SHAPING ENCODING RX_BOOST CAD", "EN MODE POWER LNA", Rule::Trial},
+    {"RF1_", "FREQ FREQ_OFFSET BW BR SF CR SYNC PREAMABLE AX25 SHAPING ENCODING RX_BOOST CAD", "EN MODE POWER LNA", Rule::Trial},
     {"", "IGATE_EN TX_TIMESLOT", "WIFI_MODE WIFI_POWER WIFI0EN WIFI1EN WIFI2EN WIFI3EN WIFI4EN", Rule::Trial},
 };
 
-constexpr char plainState[] = "TIME"; // What plain commands may read besides these settings.
+// What plain commands may read besides the settings that they may change.
+constexpr char plainState[] = "TIME RF_MODE RF1_MODE";
 
 bool listed(const char *names, const char *name, size_t size)
 {
