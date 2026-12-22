@@ -65,7 +65,7 @@
 
 | คำสั่ง | ไวยากรณ์ | พารามิเตอร์ | คำอธิบาย | ตัวอย่าง | การตอบกลับ |
 |--------|----------|------------|----------|----------|-----------|
-| AT+WIFI_MODE? | `AT+WIFI_MODE?` | ไม่มี | อ่านโหมด WiFi | `AT+WIFI_MODE?` | `1` (0=OFF, 1=STA, 2=AP, 3=AP+STA) |
+| AT+WIFI_MODE? | `AT+WIFI_MODE?` | ไม่มี | อ่านโหมด WiFi | `AT+WIFI_MODE?` | `1` (0=OFF, 1=AP, 2=STA, 3=AP+STA) |
 | AT+WIFI_MODE= | `AT+WIFI_MODE=<0-3>` | 0-3: โหมด WiFi | ตั้งค่าโหมด WiFi | `AT+WIFI_MODE=1` | `OK` |
 | AT+WIFI_POWER? | `AT+WIFI_POWER?` | ไม่มี | อ่านกำลังส่ง WiFi | `AT+WIFI_POWER?` | `20` (dBm) |
 | AT+WIFI_POWER= | `AT+WIFI_POWER=<ค่า>` | ค่า: กำลังส่ง dBm | ตั้งค่ากำลังส่ง WiFi | `AT+WIFI_POWER=20` | `OK` |

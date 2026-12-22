@@ -149,11 +149,11 @@ String handleATCommand(String cmd, AtSource source, size_t replyLimit)
         const auto wifiMode = config.wifi_mode;
         edit.unlock();
         String mode = "";
-        if (wifiMode == WIFI_AP)
+        if (wifiMode == WIFI_AP_FIX)
             mode = "AP";
-        else if (wifiMode == WIFI_STA)
+        else if (wifiMode == WIFI_STA_FIX)
             mode = "STA";
-        else if (wifiMode == WIFI_AP_STA)
+        else if (wifiMode == WIFI_AP_STA_FIX)
             mode = "AP+STA";
         else
             mode = "OFF";

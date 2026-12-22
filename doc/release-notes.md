@@ -121,6 +121,10 @@ puts them right. The file changes with the next save.
 The web pages now take GPIO 9 and 10 of an ESP32 if its flash does not need them, and refuse the
 pins of the PSRAM: 16 and 17 on a T-Beam, 33 to 37 on a T-Beam 1W and other boards with octal PSRAM.
 
+### AT+WIFI? names the right mode
+
+It used to answer `Mode:STA` for the own network of the device and `Mode:AP` for a client.
+
 ### Known: no firmware for the BV5DJ board
 
 The environment `BV5DJ-board` did not build before and does not build now: the pin that detects its SD

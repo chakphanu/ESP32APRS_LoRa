@@ -288,7 +288,12 @@ static void testDispatch()
     expect("AT+WIFI_STATUS?", "WiFi Status: Disconnected");
     expect("AT+WIFI_CONNECT", "WiFi Reconnecting");
     expect("AT+WIFI_STATUS?", "WiFi Status: Connected");
-    config.wifi_mode = WIFI_STA;
+    // The configuration has the numbers of AP and STA the other way round than the library.
+    config.wifi_mode = WIFI_AP_FIX;
+    expect("AT+WIFI?", "Mode:AP,SSID:Mock AP,RSSI:-51dBm");
+    config.wifi_mode = WIFI_AP_STA_FIX;
+    expect("AT+WIFI?", "Mode:AP+STA,SSID:Mock AP,RSSI:-51dBm");
+    config.wifi_mode = WIFI_STA_FIX;
     const unsigned before = fw::settings::editAcquisitions;
     expect("AT+WIFI?", "Mode:STA,SSID:Mock AP,RSSI:-51dBm");
     assert(fw::settings::editAcquisitions == before + 1);

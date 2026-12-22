@@ -66,7 +66,7 @@ every channel.
 
 | Command | Syntax | Parameters | Description | Example | Response |
 |---------|--------|------------|-------------|---------|----------|
-| AT+WIFI_MODE? | `AT+WIFI_MODE?` | None | Get WiFi mode | `AT+WIFI_MODE?` | `1` (0=OFF, 1=STA, 2=AP, 3=AP+STA) |
+| AT+WIFI_MODE? | `AT+WIFI_MODE?` | None | Get WiFi mode | `AT+WIFI_MODE?` | `1` (0=OFF, 1=AP, 2=STA, 3=AP+STA) |
 | AT+WIFI_MODE= | `AT+WIFI_MODE=<0-3>` | 0-3: WiFi mode | Set WiFi mode | `AT+WIFI_MODE=1` | `OK` |
 | AT+WIFI_POWER? | `AT+WIFI_POWER?` | None | Get WiFi power | `AT+WIFI_POWER?` | `20` (dBm) |
 | AT+WIFI_POWER= | `AT+WIFI_POWER=<value>` | value: power dBm | Set WiFi power | `AT+WIFI_POWER=20` | `OK` |
