@@ -555,9 +555,20 @@ typedef struct Config_Struct
 extern Configuration config;
 
 bool saveConfiguration(const char *filename, const Configuration &config);
-// converted tells whether the settings are now different from the file, because an older
-// version has written it. Save them once after the start.
-bool loadConfiguration(const char *filename, Configuration &config, bool *converted = nullptr);
+struct LoadResult
+{
+    bool loaded = false;
+    // The settings are now different from the file, because an older version has written
+    // it. Save them once after the start.
+    bool converted = false;
+    // Not loaded, but the file may be good: there was no memory for it, or the flash gave
+    // an error. Save nothing over it.
+    bool mustKeep = false;
+    explicit operator bool() const { return loaded; }
+};
+// Uses the copy if the file is missing or damaged. If both are, one of them is kept under
+// the name config_paths::brokenFile. Without a result config stays as it is.
+LoadResult loadConfiguration(const char *filename, Configuration &config);
 // For a settings file from outside. It must not let messages run commands: only the
 // owner allows that, on the web page. wasOn tells that the file is changed now.
 // NotSettings: the file is left alone, because loadConfiguration() does not take it either.

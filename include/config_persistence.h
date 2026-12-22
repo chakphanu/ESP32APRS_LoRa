@@ -8,10 +8,16 @@ namespace fw::settings {
 
 // Call once from setup(), before starting tasks. A false result disables
 // saving, but edits remain available if the data mutex was created.
-// With converted, the live settings are not the ones of the file: the first
-// service() saves them, so a start that fails leaves the old file alone. If that
-// save fails, the next start converts the file again.
-bool initialize(bool converted = false);
+enum class Start : uint8_t
+{
+    Saved, // The live settings are the ones of the file.
+    // They are not: the first service() saves them, so a start that fails leaves the old
+    // file alone. If that save fails, the next start converts the file again.
+    Converted,
+    // The file could not be loaded but may be good. Every save fails until a restart.
+    KeepFile,
+};
+bool initialize(Start start = Start::Saved);
 
 // False only when the data mutex could not be created during setup.
 // No Edit can succeed in that case, so read-only boot settings remain usable.

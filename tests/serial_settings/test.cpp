@@ -24,10 +24,10 @@ bool saveConfiguration(const char *, const Configuration &snapshot)
     return writeBackend(snapshot);
 }
 
-bool loadConfiguration(const char *, Configuration &candidate, bool *)
+LoadResult loadConfiguration(const char *, Configuration &candidate)
 {
     assert(!mock::ownsDataLock && &candidate != &config);
-    return readBackend(candidate);
+    return {readBackend(candidate)};
 }
 
 static bool equal(const SerialSettings &a, const SerialSettings &b)

@@ -44,13 +44,12 @@ bool saveConfiguration(const char *filename, const Configuration &snapshot)
     return writeBackend(snapshot);
 }
 
-bool loadConfiguration(const char *filename, Configuration &candidate, bool *converted)
+LoadResult loadConfiguration(const char *filename, Configuration &candidate)
 {
     assert(strcmp(filename, "/default.cfg") == 0);
     assert(&candidate != &config && !mock::ownsDataLock);
-    assert(readBackend && converted && !*converted);
-    *converted = readConverts;
-    return readBackend(candidate);
+    assert(readBackend);
+    return {readBackend(candidate), readConverts};
 }
 
 static void setRevision(unsigned revision)
@@ -738,6 +737,29 @@ static void testConverted(bool saved)
     assert(writes == before && settingsUntouched());
 }
 
+// The settings file could not be loaded but may be good, so nothing may replace it.
+static void testKeptFile()
+{
+    setRevision(200);
+    writeBackend = [](const Configuration &) -> bool { std::abort(); };
+    assert(!save() && !lockIfSaved() && !savesLocked() && !settingsUntouched());
+    {
+        Edit edit;
+        assert(edit);
+        setRevision(201);
+        assert(!edit.save() && !edit);
+    }
+    Producer producer(202);
+    producer.join(false);
+    service();
+    assertRevision(config, 202); // Changes work until the restart.
+    const Pause pause;
+    assert(pause);
+    // Neither does a file that loads later on.
+    readBackend = [](Configuration &) { return true; };
+    readConverts = true;
+}
+
 // The last test: nothing can be written after it, as before a restart.
 static void testStoppedWrites()
 {
@@ -773,9 +795,19 @@ int main(int argc, char **argv)
 
     if (strncmp(mode, "converted", 9) == 0)
     {
-        assert(initialize(true));
+        assert(initialize(Start::Converted));
         testConverted(strcmp(mode, "converted") == 0);
         printf("Save after a conversion passed, %s\n", mode);
+        return 0;
+    }
+    if (strcmp(mode, "kept_file") == 0)
+    {
+        assert(initialize(Start::KeepFile));
+        testKeptFile();
+        assert(reload() == ReloadResult::Loaded);
+        service();
+        assert(!save() && !lockIfSaved() && writes == 0);
+        puts("A settings file that may be good is kept");
         return 0;
     }
     const bool unavailable = failInternal || mock::failMutex || mock::failCompletion;

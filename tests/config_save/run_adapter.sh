@@ -20,8 +20,8 @@ Path(sys.argv[1]).write_text(restart.group() + "\n")
 setup = source.split("void setup()\n{", 1)[1].split("void loop()\n{", 1)[0]
 config_boot = Path("../../src/config/boot.cpp").read_text()
 load_boot = re.search(r"^void loadBootConfiguration\(\)\n\{.*?^\}", config_boot, re.M | re.S).group()
-assert load_boot.index("loadConfiguration(fw::config_paths::primaryFile, config, &converted)") < load_boot.index("saveConfiguration(fw::config_paths::primaryFile, config)")
-assert load_boot.index("saveConfiguration(fw::config_paths::primaryFile, config)") < load_boot.index("fw::settings::initialize(converted)")
+assert load_boot.index("loadConfiguration(fw::config_paths::primaryFile, config)") < load_boot.index("saveConfiguration(fw::config_paths::primaryFile, config)")
+assert load_boot.index("saveConfiguration(fw::config_paths::primaryFile, config)") < load_boot.index("fw::settings::initialize(")
 assert setup.index("loadBootConfiguration();") < setup.index("startBootTasks();")
 assert "xTaskCreatePinnedToCore(" not in setup
 lifecycle = Path("../../src/app/task_lifecycle.cpp").read_text()
@@ -65,8 +65,11 @@ for uart in 2 3; do
     "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -pthread -Iadapter -I"$tmp" -I../../include -I../../src/config \
         -DSOC_UART_NUM=$uart -DSOC_I2C_NUM=2 -DPPPOS $psram \
         ../../src/config/persistence.cpp ../../src/config/serial_settings.cpp adapter/test.cpp -o "$tmp/test"
-    for mode in success fallback no_slot no_mutex no_completion converted converted_unsaved; do
+    for mode in success fallback no_slot no_mutex no_completion converted converted_unsaved kept_file; do
         timeout 10s "$tmp/test" "$mode"
     done
 done
+"${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -Iboot/mock -Iadapter -I../../include -I../../src \
+    -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 ../../src/config/boot.cpp boot/test.cpp -o "$tmp/boot"
+"$tmp/boot"
 ../power_lifecycle/run.sh

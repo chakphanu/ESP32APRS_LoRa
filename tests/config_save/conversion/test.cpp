@@ -29,8 +29,8 @@ static void check(const Configuration &settings, unsigned interval)
 static void checkFile(unsigned interval)
 {
     static Configuration loaded;
-    bool converted = true;
-    assert(loadConfiguration(fw::config_paths::primaryFile, loaded, &converted) && !converted);
+    const LoadResult file = loadConfiguration(fw::config_paths::primaryFile, loaded);
+    assert(file && !file.converted);
     check(loaded, interval);
 }
 
@@ -51,9 +51,8 @@ int main()
     LITTLEFS = {};
     serializeJson(doc, LITTLEFS.files[fw::config_paths::primaryFile]);
 
-    bool converted = false;
-    assert(loadConfiguration(fw::config_paths::primaryFile, config, &converted) && converted);
-    assert(initialize(converted));
+    assert(loadConfiguration(fw::config_paths::primaryFile, config).converted);
+    assert(initialize(Start::Converted));
     check(config, 60);
     assert(!hasKey() && !lockIfSaved());
     service();

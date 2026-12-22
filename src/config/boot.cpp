@@ -29,8 +29,13 @@ void loadBootConfiguration()
         log_d("Use space:  %lu\n\n", LITTLEFS.usedBytes());
     }
 
-    bool converted = false;
-    if (!loadConfiguration(fw::config_paths::primaryFile, config, &converted))
+    const LoadResult file = loadConfiguration(fw::config_paths::primaryFile, config);
+    if (file.mustKeep)
+    {
+        log_e("Factory settings until the next restart, and no saves: the settings file may still be good");
+        defaultConfig(config);
+    }
+    else if (!file)
     {
         log_d("Factory Default");
         defaultConfig(config);
@@ -45,6 +50,7 @@ void loadBootConfiguration()
         log_w("Setting %s/%u %s: %s", refused.in.key, refused.row + 1, refused.field.key, fw::settings::issueName(refused.issue));
     });
 #endif
-    if (!fw::settings::initialize(converted))
+    using fw::settings::Start;
+    if (!fw::settings::initialize(file.mustKeep ? Start::KeepFile : file.converted ? Start::Converted : Start::Saved))
         log_e("Configuration persistence unavailable");
 }

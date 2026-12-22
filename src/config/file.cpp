@@ -248,72 +248,89 @@ FileCheck switchOffMessageCommands(const char *filename, bool &wasOn)
     return drained && verifyConfigFile(filename, measureJson(doc)) ? FileCheck::Good : FileCheck::Failed;
 }
 
-// Loads the configuration from a file
-static bool loadConfigFile(const char *filename, Configuration &config, size_t &fileSize, bool &converted)
+namespace
 {
+enum class FileState : uint8_t { Loaded, Missing, Damaged, NoMemory, Unreadable };
 
+FileState loadConfigFile(const char *filename, Configuration &config, size_t &fileSize, bool &converted)
+{
+    fileSize = 0;
     if (!LITTLEFS.exists(filename))
     {
         log_d("File %s not found.", filename);
-        return false;
+        return FileState::Missing;
     }
-
-    // Open file for reading
     File f = LITTLEFS.open(filename);
-    if (f)
+    if (!f)
     {
-        fileSize = f.size();
-        log_d("Loading %s file. Size=%d", filename, fileSize);
-
-        JsonDocument doc;
-        DeserializationError error = deserializeJson(doc, f);
-        f.close();
-        if (error)
-        {
-            log_d("Failed to read file, using default configuration");
-            return false;
-        }
-        if (!fw::settings::isSettingsFile(doc))
-        {
-            log_e("%s is no settings file", filename);
-            return false;
-        }
-
-        converted = fw::settings::fromJson(doc, config);
-        return true;
+        log_e("Can't open %s", filename);
+        return FileState::Unreadable;
     }
-    else
+    fileSize = f.size();
+    log_d("Loading %s file. Size=%d", filename, fileSize);
+
+    JsonDocument doc;
+    const DeserializationError error = deserializeJson(doc, f);
+    // A read error looks like the end of the file, and so does a 0 in a damaged one.
+    uint8_t next;
+    const bool unreadable = error && f.available() > 0 && f.read(&next, 1) != 1;
+    f.close();
+    if (error == DeserializationError::NoMemory)
     {
-        log_d("Can't load %s file.", filename);
+        log_e("No memory to load %s", filename);
+        return FileState::NoMemory;
     }
-    return false;
+    if (unreadable)
+    {
+        log_e("Can't read %s", filename);
+        return FileState::Unreadable;
+    }
+    if (error || !fw::settings::isSettingsFile(doc))
+    {
+        log_e("%s is no settings file", filename);
+        return FileState::Damaged;
+    }
+    converted = fw::settings::fromJson(doc, config);
+    return FileState::Loaded;
 }
+} // namespace
 
-// Loads the configuration, falling back to the staged copy when the main file
-// is missing, empty or corrupt.
-bool loadConfiguration(const char *filename, Configuration &config, bool *converted)
+LoadResult loadConfiguration(const char *filename, Configuration &config)
 {
+    using fw::config_paths::backupFile;
+    LoadResult result;
     SemaphoreHandle_t cfg_mutex = configMutex();
     if (xSemaphoreTake(cfg_mutex, portMAX_DELAY) != pdTRUE)
-        return false;
-
-    size_t fileSize = 0;
-    bool changed = false;
-    bool loaded = loadConfigFile(filename, config, fileSize, changed);
-    if (!loaded && strcmp(filename, fw::config_paths::backupFile) != 0)
     {
-        log_d("%s unusable, trying %s", filename, fw::config_paths::backupFile);
-        loaded = loadConfigFile(fw::config_paths::backupFile, config, fileSize, changed);
-        if (loaded)
+        result.mustKeep = true;
+        return result;
+    }
+
+    size_t size = 0, backupSize = 0;
+    FileState state = loadConfigFile(filename, config, size, result.converted);
+    bool unreadable = state == FileState::Unreadable;
+    // Without memory for this file, an older copy would not be the right answer.
+    if (state != FileState::Loaded && state != FileState::NoMemory && strcmp(filename, backupFile) != 0)
+    {
+        log_d("%s unusable, trying %s", filename, backupFile);
+        state = loadConfigFile(backupFile, config, backupSize, result.converted);
+        unreadable = unreadable || state == FileState::Unreadable;
+        if (state == FileState::Loaded)
         {
             // Never reserialize into the only good copy. A failed repair
             // must still return the loaded settings to avoid a factory reset.
-            if (!copyConfigFile(fw::config_paths::backupFile, filename, fileSize))
-                log_d("Failed to repair %s, using %s", filename, fw::config_paths::backupFile);
+            if (!copyConfigFile(backupFile, filename, backupSize))
+                log_d("Failed to repair %s, using %s", filename, backupFile);
+        }
+        else if (!unreadable && state != FileState::NoMemory && (size || backupSize))
+        {
+            const char *const kept = size >= backupSize ? filename : backupFile;
+            if (LITTLEFS.rename(kept, fw::config_paths::brokenFile))
+                log_e("%s is now %s", kept, fw::config_paths::brokenFile);
         }
     }
     xSemaphoreGive(cfg_mutex);
-    if (converted)
-        *converted = loaded && changed;
-    return loaded;
+    result.loaded = state == FileState::Loaded;
+    result.mustKeep = !result.loaded && (unreadable || state == FileState::NoMemory);
+    return result;
 }

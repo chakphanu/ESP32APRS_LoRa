@@ -40,10 +40,10 @@ bool fw::settings::save()
     return editAvailable && saveSucceeds;
 }
 
-bool loadConfiguration(const char *, Configuration &, bool *)
+LoadResult loadConfiguration(const char *, Configuration &)
 {
     ++loadCalls;
-    return true;
+    return {true};
 }
 
 static void assertPrimaryModemUnchanged(const Configuration &before)

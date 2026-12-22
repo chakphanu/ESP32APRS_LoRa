@@ -63,7 +63,9 @@ struct Loaded
 Loaded load(const char *path = primary)
 {
     Loaded result{empty(), true};
-    assert(loadConfiguration(path, *result.settings, &result.converted));
+    const LoadResult file = loadConfiguration(path, *result.settings);
+    assert(file);
+    result.converted = file.converted;
     return result;
 }
 
@@ -307,8 +309,7 @@ void testRepeats()
     // Loading twice, also into the settings of the first time, as a reload does.
     LITTLEFS = {};
     LITTLEFS.files[primary] = old;
-    bool converted = false;
-    assert(loadConfiguration(primary, *loaded.settings, &converted) && converted);
+    assert(loadConfiguration(primary, *loaded.settings).converted);
     assert(stored(*loaded.settings) == wanted);
 
     // The new file does not change any more, and neither does one from a later version.

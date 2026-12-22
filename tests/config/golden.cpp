@@ -37,8 +37,10 @@ bool load(const std::string &file, bool &converted)
     if (deserializeJson(doc, file))
         return false;
     const bool complete = fw::settings::isSettingsFile(doc);
-    if (loadConfiguration(primary, config, &converted) != complete)
+    const LoadResult result = loadConfiguration(primary, config);
+    if (result.loaded != complete)
         return false;
+    converted = result.converted;
     // Without one of the keys that tell a settings file, only the values are of interest.
     if (!complete)
         converted = fw::settings::fromJson(doc, config);

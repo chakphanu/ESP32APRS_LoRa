@@ -13,18 +13,19 @@ struct File
     size_t limit = std::string::npos;
     bool corruptOnFlush = false;
     std::vector<size_t> *writeSizes = nullptr;
+    size_t readable = std::string::npos; // The flash gives an error from here on.
     explicit operator bool() const { return data != nullptr; }
     size_t size() const { return data->size(); }
     size_t available() const { return size() - pos; }
     void seek(size_t offset) { pos = offset; }
     size_t read(uint8_t *out, size_t n)
     {
-        n = std::min(n, available());
+        n = pos >= readable ? 0 : std::min(n, std::min(available(), readable - pos));
         memcpy(out, data->data() + pos, n);
         pos += n;
         return n;
     }
-    int read() { return available() ? (unsigned char)(*data)[pos++] : -1; }
+    int read() { return available() && pos < readable ? (unsigned char)(*data)[pos++] : -1; }
     size_t readBytes(char *out, size_t n) { return read((uint8_t *)out, n); }
     size_t write(const uint8_t *src, size_t n)
     {
@@ -50,13 +51,17 @@ struct LITTLEFSFS
     bool failRename = false;
     std::string limitedPath;
     std::string failWriteOpen;
+    std::string failReadOpen;
+    std::map<std::string, size_t> readable;
     std::string corruptOnFlush;
     bool exists(const char *name) { return files.count(name); }
     File open(const char *name, bool writing = false)
     {
         if (!writing && !exists(name)) return {nullptr};
         if (writing && failWriteOpen == name) return {nullptr};
+        if (!writing && failReadOpen == name) return {nullptr};
         File file{&files[name]};
+        if (!writing && readable.count(name)) file.readable = readable.at(name);
         if (writing)
         {
             file.data->clear();

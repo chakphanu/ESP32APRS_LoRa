@@ -395,8 +395,78 @@ static void testOtherJson()
     }
 }
 
+// Lets the memory for a document run out.
+extern "C" void *__libc_malloc(size_t);
+extern "C" void *__libc_realloc(void *, size_t);
+static size_t largest = SIZE_MAX;
+extern "C" void *malloc(size_t size) { return size > largest ? nullptr : __libc_malloc(size); }
+extern "C" void *realloc(void *old, size_t size) { return size > largest ? nullptr : __libc_realloc(old, size); }
+
+static constexpr const char *broken = "/broken.cfg";
+
+// Which start must not end in a factory reset, and what is kept for a repair by hand.
+static void testUnusableFiles()
+{
+    LITTLEFS = {};
+    assert(saveConfiguration(primary, makeRevision(true)));
+    const std::string good = LITTLEFS.files.at(primary);
+    const std::string half = good.substr(0, good.size() / 2), zeros(good.size(), '\0');
+    Configuration out = makeRevision(false);
+    const Configuration live = out;
+    using Files = std::map<std::string, std::string>;
+    const auto start = [&](const Files &files, size_t memory = SIZE_MAX) {
+        LITTLEFS.files = files;
+        out = live;
+        largest = memory; // Only now: the files of the test need some too.
+        const LoadResult result = loadConfiguration(primary, out);
+        largest = SIZE_MAX;
+        assert(result || !memcmp(&out, &live, sizeof(out)));
+        return result;
+    };
+    const auto mayReset = [](const LoadResult &result) { return !result.loaded && !result.mustKeep; };
+    const auto keep = [](const LoadResult &result) { return !result.loaded && result.mustKeep; };
+
+    LITTLEFS = {};
+    // A new device, and one with two damaged files: the longer one is kept, in place of an older one.
+    assert(mayReset(start({})) && LITTLEFS.files.empty());
+    assert(mayReset(start({{primary, ""}, {backup, ""}})) && !LITTLEFS.exists(broken));
+    assert(mayReset(start({{primary, half}})) && LITTLEFS.files == (Files{{broken, half}}));
+    assert(mayReset(start({{backup, half}})) && LITTLEFS.files == (Files{{broken, half}}));
+    assert(mayReset(start({{primary, half}, {backup, "{}"}, {broken, "old"}})) && LITTLEFS.files == (Files{{broken, half}, {backup, "{}"}}));
+    assert(mayReset(start({{primary, "{}"}, {backup, half}})) && LITTLEFS.files == (Files{{broken, half}, {primary, "{}"}}));
+    assert(mayReset(start({{primary, zeros}})) && LITTLEFS.files == (Files{{broken, zeros}}));
+    // Nothing is lost with a good copy.
+    for (const std::string &other : {std::string(), half, zeros, std::string("{}")})
+        assert(start({{primary, other}, {backup, good}}) && LITTLEFS.files == (Files{{primary, good}, {backup, good}}));
+
+    // No memory for one of them: both stay, and the older copy does not come back either.
+    const Files both{{primary, good}, {backup, good}}, second{{primary, half}, {backup, good}};
+    for (const Files &files : {both, second})
+    {
+        assert(keep(start(files, 500)) && LITTLEFS.files == files);
+        assert(start(files));
+    }
+    // The flash gives errors.
+    for (const size_t from : {size_t{0}, size_t{100}, good.size() - 1})
+    {
+        LITTLEFS.readable = {{primary, from}, {backup, from}};
+        assert(keep(start(both)) && LITTLEFS.files == both);
+        LITTLEFS.readable = {{primary, from}};
+        assert(start(both));
+        for (const Files &files : {Files{{primary, good}}, Files{{primary, good}, {backup, half}}})
+            assert(keep(start(files)) && LITTLEFS.files == files);
+        LITTLEFS.readable = {{backup, from}};
+        assert(keep(start(second)) && LITTLEFS.files == second);
+    }
+    LITTLEFS = {};
+    LITTLEFS.failReadOpen = primary;
+    assert(keep(start({{primary, good}})) && start(both));
+    LITTLEFS = {};
+}
+
 int main()
 {
+    testUnusableFiles();
     testOtherJson();
     testMessageCommandsStayOff();
     testBackupSwitchesOff();

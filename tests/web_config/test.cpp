@@ -31,13 +31,13 @@ bool saveConfiguration(const char *filename, const Configuration &snapshot)
     return writeBackend(snapshot);
 }
 
-bool loadConfiguration(const char *filename, Configuration &target, bool *)
+LoadResult loadConfiguration(const char *filename, Configuration &target)
 {
     assert(strcmp(filename, "/default.cfg") == 0);
     assert(!mock::ownsDataLock);
     ++loads;
     assert(loadBackend);
-    return loadBackend(target);
+    return {loadBackend(target)};
 }
 
 static unsigned ntpCalls = 0;

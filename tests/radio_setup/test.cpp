@@ -35,10 +35,10 @@ void fw::power::noteActivity() {}
 
 bool saveConfiguration(const char *, const Configuration &) { return true; }
 static float freqInFile = 0;
-bool loadConfiguration(const char *, Configuration &loaded, bool *)
+LoadResult loadConfiguration(const char *, Configuration &loaded)
 {
     loaded.rf.freq = freqInFile;
-    return true;
+    return {true};
 }
 
 // Low heap: nothing as large as the settings can be allocated.

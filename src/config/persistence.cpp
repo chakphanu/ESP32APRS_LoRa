@@ -40,6 +40,8 @@ uint64_t savedMark = 0;
 // The live settings were converted from an older file and wait for their only
 // save. Used under dataMutex.
 bool conversionOwed = false;
+// The settings file could not be loaded but may be good. Set before other tasks run.
+bool keepsFile = false;
 
 uint64_t markOf(const Configuration &settings)
 {
@@ -92,7 +94,7 @@ void writeClaimed(Slot::Ticket ticket, const Configuration &snapshot, bool notif
 
 } // namespace
 
-bool initialize(bool converted)
+bool initialize(Start start)
 {
     if (dataMutex)
         return slot != nullptr;
@@ -112,9 +114,10 @@ bool initialize(bool converted)
 
     slot = new (storage) Slot;
     savedMark = markOf(config); // Just loaded, before any other task runs.
-    if (converted)
+    if (start != Start::Saved)
         savedMark = ~savedMark;
-    conversionOwed = converted;
+    conversionOwed = start == Start::Converted;
+    keepsFile = start == Start::KeepFile;
     return true;
 }
 
@@ -177,7 +180,7 @@ bool Edit::write(bool trial)
     if (!locked_)
         return false;
 
-    const Slot::Ticket ticket = slot ? slot->submit(trial ? *stored(Copy::Trial) : config) : 0;
+    const Slot::Ticket ticket = slot && !keepsFile ? slot->submit(trial ? *stored(Copy::Trial) : config) : 0;
     if (!ticket)
     {
         unlock();
@@ -255,8 +258,8 @@ ReloadResult reload()
 
     // The backend preserves omitted fields and may repair the primary file.
     // Keep the save slot paused but allow edits during the file transaction.
-    bool converted = false;
-    if (!loadConfiguration(config_paths::primaryFile, *candidate, &converted))
+    const LoadResult file = loadConfiguration(config_paths::primaryFile, *candidate);
+    if (!file)
         return ReloadResult::Failed;
 
     {
@@ -271,9 +274,9 @@ ReloadResult reload()
             publishStandbyDelay(config.pwr_stanby_delay);
         publishSerialSettings();
         savedMark = markOf(config);
-        if (converted)
+        if (file.converted)
             savedMark = ~savedMark;
-        conversionOwed = converted;
+        conversionOwed = file.converted;
         ++editGeneration;
     }
     return ReloadResult::Loaded;
@@ -323,7 +326,7 @@ bool lockIfSaved()
     if (!lock || !slot || !slot->pauseIfIdle())
         return false;
     slot->resume();
-    if (markOf(config) != savedMark)
+    if (keepsFile || markOf(config) != savedMark)
         return false;
     locked = true;
     return true;
