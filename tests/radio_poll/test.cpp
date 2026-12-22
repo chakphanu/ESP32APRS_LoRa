@@ -1598,6 +1598,13 @@ static void rf2StaleTxDone()
     poll("start the next frame");
     poll("still on air");
     assert(APRS_rf2TxBusy());
+    // The interrupt of a frame that ended just before the transmit.
+    radios[1].lateFrame = true;
+    fire(2, false);
+    poll("not cut");
+    poll("still not");
+    assert(APRS_rf2TxBusy());
+    radios[1].lateFrame = false;
     finishRf2();
 }
 #endif

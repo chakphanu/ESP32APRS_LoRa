@@ -272,9 +272,17 @@ static bool finishRf2Frame(bool done)
     return done;
 }
 
+// A frame can end between claimReceiver() and the interrupt mask of the transmit.
+// Its interrupt must not cut the frame on air. Clear the flag before the pin is
+// read: an end that comes in between is seen here or by the next pass.
+static bool rf2TxEnded()
+{
+    return rf2TxActive && rf2TxDone.exchange(0) != 0 && radioHal1->transmitDone();
+}
+
 static fw::radio::LinkFacts rf2Facts()
 {
-    return {rf2Settings.enabled, radioHal1 != nullptr, rxState1.ready(), tx2IsPending(), rf2TxDone != 0,
+    return {rf2Settings.enabled, radioHal1 != nullptr, rxState1.ready(), tx2IsPending(), rf2TxEnded(),
             rf2Settings.cad && rf2Settings.mode == RF_MODE_LoRa};
 }
 

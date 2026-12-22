@@ -1483,6 +1483,12 @@ int16_t RadioHal<T>::transmit(uint8_t *data, size_t len, uint8_t addr)
 }
 
 template <typename T>
+bool RadioHal<T>::transmitDone()
+{
+    return pinHigh(module.getIrq());
+}
+
+template <typename T>
 int16_t RadioHal<T>::finishTransmit()
 {
     const int16_t state = stopPa();

@@ -20,6 +20,9 @@ public:
   // before anything that moves the RF switch, such as a receiver start.
   virtual int16_t transmit(uint8_t* data, size_t len, uint8_t addr = 0) = 0;
   virtual int16_t startTransmit(uint8_t* data, size_t len, uint8_t addr = 0) = 0;
+  // The chip holds its interrupt pin high from the end of a transmit until
+  // finishTransmit(). An interrupt alone can still be one of the receiver.
+  virtual bool transmitDone() = 0;
   // Turns the PA off and then the RF switch to idle. After an error the PA may
   // still be on and the switch has not moved: only release() is allowed then.
   virtual int16_t finishTransmit() = 0;
@@ -87,6 +90,7 @@ public:
     return radio->startTransmit(data, len, addr);
   }
 
+  bool transmitDone();
   int16_t finishTransmit();
   void release(bool responds);
   int16_t checkReceiver();

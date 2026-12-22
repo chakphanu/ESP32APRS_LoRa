@@ -58,6 +58,7 @@ struct Chip
     const Wiring wiring;
     bool paOn = false;
     uint64_t txUs = 20000, doneAt = 0;
+    uint64_t onSince = 0, lastAirUs = 0;
     unsigned frames = 0;
     Fault current = Fault::None;
     std::vector<uint8_t> in;
@@ -77,6 +78,8 @@ struct Chip
             return;
         TRACE("cs %d PA %s", wiring.cs, on ? "on" : "off");
         paOn = on;
+        lastAirUs = now - onSince;
+        onSince = now;
         if (!on)
             return;
         ++frames;
@@ -113,6 +116,7 @@ struct Sx126x : Chip
     uint8_t packetType = 0, commandStatus = 1, ramp = 0;
     uint16_t irq = 0, irqMask = 0, dioMask = 0;
     bool dio2 = false, refusesStandby = false;
+    bool lateFrame = false; // RX_DONE comes with the next packet parameters.
     uint64_t busyUntil = 0;
 
     const char *const version;
@@ -209,6 +213,10 @@ struct Sx126x : Chip
             return;
         case 0x8E: ramp = a[2]; return;
         case 0x9D: dio2 = a[1]; return;
+        case 0x8C:
+            if (std::exchange(lateFrame, false))
+                raise(0x02);
+            return;
         case 0x8A: packetType = a[1]; return;
         case 0x08:
             irqMask = a[1] << 8 | a[2];
@@ -557,6 +565,22 @@ static void setupOnly(const Radio &radio)
         unsafe("the setup failed", 0);
 }
 
+// A frame ends just before the interrupt of the chip is switched to TX.
+static void lateReceive(const Radio &radio)
+{
+    auto *chip = dynamic_cast<Sx126x *>(radio.chip);
+    if (!chip)
+        return;
+    radio.config.cad = false; // A scan would have ended the receiver before.
+    radio.setup(&config);
+    passes(3);
+    chip->lateFrame = true;
+    frame(radio);
+    if (chip->lateFrame || chip->lastAirUs < chip->txUs)
+        unsafe("the frame on air was cut", 0);
+    recovers(radio);
+}
+
 // The chip loses its supply for a moment while it listens.
 static void supplyCut(const Radio &radio)
 {
@@ -641,6 +665,7 @@ int main(int argc, char **argv)
                 return count;
             };
             check("overrun", overrun, Fault::None, 0);
+            check("late receive", lateReceive, Fault::None, 0);
             const uint64_t inSetup = check("setup", setupOnly, Fault::None, 0);
             // An SX127x has no status: there the fault is a wrong register.
             for (const Fault kind : {Fault::BadStatus, Fault::NoAnswer})
