@@ -95,7 +95,7 @@ enum class Event
     SensorPark, SensorResume, Init, UnpoweredSensor,
     PowerOn, PowerOff, Cpu, Pause, PauseDenied, Unpause, WiFiOff,
     Rail, RailAttempt, ControlOn, ControlOff, LightSleep, DeepSleep, RadioRests, RadioGoesOn, TimerWake, GpioWake,
-    RestoreGuardTry, RestoreGuardAcquire, RestoreGuardRelease, DisplayOn, BoardRailAttempt, SensorInvalidate,
+    RestoreGuardTry, RestoreGuardAcquire, RestoreGuardRelease, DisplayDark, DisplayDarkForGood, BoardRailAttempt, SensorInvalidate,
     GateClose, GateOpen, GateDenied, PmuLease, PmuRelease, PmuDenied, VerifyBus, VerifySettledBus, RestoreDevices, DisplayRailOff
 };
 struct Entry { Event event; unsigned value; uint32_t at; };
@@ -554,18 +554,21 @@ bool RestoreBoardRails(uint8_t &nextRail)
     return true;
 }
 
+static bool displayDark = false; // Since the last time that the power was there.
 void PowerOnGPIO(const PowerControl &control)
 {
     assert(!readHeld && restoreGuardHeld && gateHeld && !pmuHeld && !radioHalBusy && !fifoBusy && !rf2Active);
     pwr_status = true;
+    displayDark = false;
     controlOff &= control.gpio != 40;
     record(Event::ControlOn, powerControlValue(control));
     record(Event::PowerOn);
 }
-void PowerOnDisplay(uint8_t brightness)
+void darkenDisplay(bool forGood)
 {
-    assert(!restoreGuardHeld);
-    record(Event::DisplayOn, brightness);
+    assert(gateHeld && !readHeld && !pmuHeld && !restoreGuardHeld);
+    displayDark = true;
+    record(forGood ? Event::DisplayDarkForGood : Event::DisplayDark);
 }
 void PowerOff(const PowerControl &control)
 {
@@ -588,6 +591,7 @@ bool fw::board::tryPowerOff(const PowerControl &control, const fw::radio::RestCl
 {
     assert(rest.mayCut());
     assert(gateHeld && !pmuHeld && !restoreGuardHeld);
+    check(displayDark, "Cut the power before the panel was off");
 #ifdef NAWS4
     if (!::powerControlReady)
         return false;
@@ -1081,7 +1085,6 @@ void changePins()
 {
     config.pwr_gpio = 17;
     config.pwr_active = !config.pwr_active;
-    config.disp_brightness = 99;
 }
 
 void pinsCase(int mode, bool undefined)
@@ -1105,8 +1108,6 @@ void pinsCase(int mode, bool undefined)
     {
         if (entry.event == Event::ControlOn || entry.event == Event::ControlOff)
             check(entry.value == used, "Used changed GPIO or polarity to restore");
-        if (entry.event == Event::DisplayOn)
-            check(entry.value == 99, "Display brightness did not use latest readable setting");
     }
 }
 
@@ -1504,7 +1505,7 @@ void radioGuardWake(int mode, RestoreBlock block, bool error = false)
     check(pendingInet && !restoreGuardHeld, "Restore waited on queue or leaked guard");
     ordered({Event::RestoreGuardAcquire, Event::Cpu, Event::RestoreGuardRelease,
              Event::RestoreGuardAcquire, Event::PowerOn, Event::RestoreGuardRelease,
-             Event::DisplayOn, Event::Init});
+             Event::Init});
     check(count(Event::Cpu) == 2 && count(Event::RestoreGuardAcquire) == count(Event::RestoreGuardRelease),
           "Restore repeated clock change or leaked a guard");
 }
@@ -1529,8 +1530,8 @@ void boardRailContention()
     CHECK_POWER(RestoreB, RestoreResult, GpioBusy, Retry, 1);
     check(fw::power::isPowerSaving() && !pwr_status && !taskNetworkHandle && !taskSensorHandle &&
           count(Event::BoardRailAttempt) == 5 && !count(Event::PowerOn) &&
-          !count(Event::DisplayOn) && count(Event::Cpu) == 2 && !restoreGuardHeld,
-          "GPIO or display restored while radio busy after board rail I2C");
+          count(Event::Cpu) == 2 && !restoreGuardHeld,
+          "GPIO restored while radio busy after board rail I2C");
     ordered({Event::RestoreGuardAcquire, Event::Cpu, Event::RestoreGuardRelease,
              Event::BoardRailAttempt, Event::BoardRailAttempt, Event::BoardRailAttempt,
              Event::BoardRailAttempt, Event::BoardRailAttempt, Event::RestoreGuardTry});
@@ -1540,8 +1541,7 @@ void boardRailContention()
     radioHalBusy = false;
     advance(1);
     checkWake(MODE_B);
-    check(count(Event::BoardRailAttempt) == 5 && count(Event::Cpu) == 2 &&
-          count(Event::DisplayOn) == 1, "Repeated board rails or CPU during GPIO retry");
+    check(count(Event::BoardRailAttempt) == 5 && count(Event::Cpu) == 2, "Repeated board rails or CPU during GPIO retry");
 }
 
 void boardRailFailure()
@@ -1552,13 +1552,13 @@ void boardRailFailure()
     servicePower();
     CHECK_POWER(RestoreB, RestoreResult, BoardRailFailed, Retry, 1);
     check(fw::power::isPowerSaving() && !pwr_status && count(Event::BoardRailAttempt) == 3 &&
-          !count(Event::PowerOn) && !count(Event::DisplayOn) && !restoreGuardHeld,
+          !count(Event::PowerOn) && !restoreGuardHeld,
           "Board I2C failure enabled GPIO or leaked radio guard");
     failedBoardRail = -1;
     advance(1000);
     checkWake(MODE_B);
-    check(count(Event::BoardRailAttempt) == 6 && count(Event::Cpu) == 2 && count(Event::DisplayOn) == 1,
-          "Board rail retry repeated a completed rail or missed GPIO/display");
+    check(count(Event::BoardRailAttempt) == 6 && count(Event::Cpu) == 2 && count(Event::DisplayDark) == 1,
+          "Board rail retry repeated a completed rail or missed GPIO");
 }
 
 const char *const eventNames[] = {
@@ -1938,7 +1938,8 @@ void radioRestC(bool button, bool parked)
     };
     const auto refused = [&](fw::power::Reason reason) {
         check(!count(Event::PowerOff) && !count(Event::DeepSleep) && !pauseHeld && gateHeld == parked &&
-              fw::sensor::parked() == parked && !radioRests, "A refused rest changed something");
+              fw::sensor::parked() == parked && !radioRests && !count(Event::DisplayDark) &&
+              !count(Event::DisplayDarkForGood), "A refused rest changed something");
         const auto snap = powerSnapshotForTest();
         check(snap.lastEvent == (button ? fw::power::Event::Shutdown : fw::power::Event::EnterC) &&
               snap.reason == reason && snap.lastOutcome == fw::fsm::Outcome::Deferred, "The reason is not shown");
@@ -1973,7 +1974,7 @@ void radioRestC(bool button, bool parked)
     fw::power::initActivity(now, 0);
     attempt();
     check(count(Event::DeepSleep) == 1 && radioRests && !pwr_status, "Did not sleep after the refusals");
-    ordered({Event::RadioRests, Event::PowerOff, Event::DeepSleep});
+    ordered({Event::RadioRests, button ? Event::DisplayDarkForGood : Event::DisplayDark, Event::PowerOff, Event::DeepSleep});
 }
 
 #ifndef BUOY

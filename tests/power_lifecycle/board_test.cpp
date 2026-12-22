@@ -12,7 +12,7 @@
 Settings config;
 bool pwr_status = true;
 
-enum class Operation { PinMode, Write, Backlight, FanStop, RailEnable, RailDisable };
+enum class Operation { PinMode, Write, FanStop, RailEnable, RailDisable };
 struct Entry
 {
     Operation operation;
@@ -58,33 +58,19 @@ void digitalWrite(int pin, int level)
     assert(pin >= 0);
     trace.push_back({Operation::Write, pin, level});
 }
-void ledcWrite(int pin, uint32_t duty)
-{
-    trace.push_back({Operation::Backlight, pin, static_cast<int>(duty)});
-}
+void ledcWrite(int, uint32_t) { assert(!"The light belongs to the display"); }
 void fanStop()
 {
     trace.push_back({Operation::FanStop, 0, 0});
 }
 
-static void checkControl(bool on, const PowerControl &control, uint8_t brightness, bool restored = false)
+static void checkControl(bool on, const PowerControl &control)
 {
     size_t step = 0;
 #ifdef T_BEAM_S3_1W
     if (!on)
         assert(trace.at(step++).operation == Operation::FanStop);
 #endif
-    const auto checkDisplay = [&] {
-#ifdef ST7735_LED_K_Pin
-        const auto &light = trace.at(step++);
-        assert(light.operation == Operation::Backlight && light.pin == ST7735_LED_K_Pin);
-        assert(light.value == (on ? brightness : 0));
-#else
-        (void)brightness;
-#endif
-    };
-    if (!restored)
-        checkDisplay();
 #ifdef NAWS4
     if (fw::board::pmuOnline())
     {
@@ -105,8 +91,6 @@ static void checkControl(bool on, const PowerControl &control, uint8_t brightnes
         assert(write.operation == Operation::Write && write.pin == control.gpio);
         assert(write.value == (on == control.active ? HIGH : LOW));
     }
-    if (restored)
-        checkDisplay();
     assert(step == trace.size() && pwr_status == on);
 }
 
@@ -142,10 +126,10 @@ static void checkBootFallback()
     // The real board still needs GPIO power, regardless of the RTC flag.
     pwr_status = false;
     PowerOn();
-    checkControl(true, live, config.disp_brightness);
+    checkControl(true, live);
     trace.clear();
     assert(fw::board::tryPowerOff(live, RestClaim::unasked()));
-    checkControl(false, live, 0);
+    checkControl(false, live);
     trace.clear();
     uint8_t nextRail = 0;
     assert(RestoreBoardRails(nextRail) && nextRail == 0 && trace.empty());
@@ -153,7 +137,7 @@ static void checkBootFallback()
     test::buses[0].failBegin = false;
     assert(fw::bus::recoverI2c(0, 500) == fw::bus::I2cStatus::Ready);
     PowerOn();
-    checkControl(true, live, config.disp_brightness);
+    checkControl(true, live);
     assert(PMU.beginCalls == 0);
 }
 
@@ -209,7 +193,7 @@ static void testBootFailure(const char *mode)
             assert(!pwr_status && PMU.beginCalls == 1);
         }
         else
-            checkControl(true, {config.pwr_gpio, config.pwr_active}, config.disp_brightness);
+            checkControl(true, {config.pwr_gpio, config.pwr_active});
     }
     else if (std::strcmp(mode, "failed_rail_config") == 0 || std::strcmp(mode, "failed_register") == 0)
     {
@@ -250,10 +234,10 @@ static void testBootFailure(const char *mode)
         PMU.failedRail = 2;
         trace.clear();
         PowerOn();
-        assert(!pwr_status && trace.size() == 4);
+        assert(!pwr_status && trace.size() == 3);
         for (unsigned rail = 0; rail < 3; ++rail)
-            assert(trace[rail + 1].operation == Operation::RailEnable &&
-                   trace[rail + 1].pin == static_cast<int>(rail));
+            assert(trace[rail].operation == Operation::RailEnable &&
+                   trace[rail].pin == static_cast<int>(rail));
         assert(fw::board::pmuOnline());
     }
     else
@@ -325,7 +309,7 @@ int main(int argc, char **argv)
             const PowerControl control{static_cast<int8_t>(pin), active};
             trace.clear();
             PowerOff(control);
-            checkControl(false, control, 0);
+            checkControl(false, control);
 
             // Restore using the entered pin and polarity despite live edits.
             config.pwr_gpio = 17;
@@ -336,8 +320,7 @@ int main(int argc, char **argv)
             const unsigned before = logs;
             PowerOnGPIO(control);
             assert(logs == before);
-            PowerOnDisplay(99);
-            checkControl(true, control, 99, true);
+            checkControl(true, control);
         }
     }
 
@@ -345,10 +328,10 @@ int main(int argc, char **argv)
     const PowerControl live{config.pwr_gpio, config.pwr_active};
     trace.clear();
     PowerOff();
-    checkControl(false, live, 0);
+    checkControl(false, live);
     trace.clear();
     PowerOn();
-    checkControl(true, live, config.disp_brightness);
+    checkControl(true, live);
 #ifdef NAWS4
     // The checked board rail API stops on the first error and retries only
     // the unfinished rails. It cannot enable GPIO or publish power readiness.
@@ -391,10 +374,10 @@ int main(int argc, char **argv)
     pwr_status = true;
     PMU.failedDisableRail = 2;
     assert(!fw::board::tryPowerOff(live, RestClaim::unasked()));
-    assert(trace.size() == 4 && trace.front().operation == Operation::Backlight);
+    assert(trace.size() == 3);
     for (unsigned rail = 0; rail < 3; ++rail)
-        assert(trace[rail + 1].operation == Operation::RailDisable &&
-               trace[rail + 1].pin == static_cast<int>(rail));
+        assert(trace[rail].operation == Operation::RailDisable &&
+               trace[rail].pin == static_cast<int>(rail));
     assert(pwr_status);
     test::checkClean();
     PMU.failedDisableRail = -1;
@@ -404,7 +387,7 @@ int main(int argc, char **argv)
     assert(trace.size() == 5 && pwr_status);
     trace.clear();
     assert(fw::board::tryPowerOff(live, RestClaim::unasked()));
-    checkControl(false, live, 0);
+    checkControl(false, live);
     test::checkClean();
 
     // The original GPIO3 recovery pulse train must run with no bus lease.
@@ -432,12 +415,12 @@ int main(int argc, char **argv)
     assert(millivolts == 123 && percent == 17 && test::pmuCalls == before);
     trace.clear();
     PowerOff();
-    checkControl(false, live, 0);
+    checkControl(false, live);
     trace.clear();
     nextRail = 0;
     assert(RestoreBoardRails(nextRail) && nextRail == 0 && trace.empty());
     PowerOn();
-    checkControl(true, live, config.disp_brightness);
+    checkControl(true, live);
 #endif
     puts("Board power GPIO polarity, omitted GPIO, and legacy entry points passed");
 }

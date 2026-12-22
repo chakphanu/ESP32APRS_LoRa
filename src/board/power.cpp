@@ -897,16 +897,6 @@ constexpr bool (XPowersAXP152::*powerRails[])() = {
 
 } // namespace
 
-void PowerOnDisplay(uint8_t brightness)
-{
-    log_d("PowerOn");
-#ifdef ST7735_LED_K_Pin
-    ledcWrite(ST7735_LED_K_Pin, (uint32_t)brightness);
-#else
-    (void)brightness;
-#endif
-}
-
 void PowerOnGPIO(const PowerControl &control)
 {
     // Power ON
@@ -926,7 +916,6 @@ void PowerOn()
         bool retryAvailable = pmuAvailability == PmuAvailability::Prepared;
         pmuAvailability = PmuAvailability::Online; // Consume the boot-only recovery opportunity.
         if (!withPmuLease(retryAvailable, [](const fw::bus::I2cVendorLease &) {
-            PowerOnDisplay(config.disp_brightness);
             for (auto rail : powerRails)
                 if (!(PMU.*rail)())
                     return false;
@@ -944,9 +933,7 @@ void PowerOn()
         log_e("PowerOn PMU setup incomplete");
         return;
     }
-    else
 #endif
-        PowerOnDisplay(config.disp_brightness);
 
     const PowerControl control{config.pwr_gpio, config.pwr_active};
     PowerOnGPIO(control);
@@ -979,13 +966,10 @@ bool RestoreBoardRails(uint8_t &nextRail)
 
 namespace {
 
-void powerOffDisplayAndFan()
+void powerOffFan()
 {
 #if defined(T_BEAM_S3_1W)
     fanStop(); // external cooling fan off while the system sleeps
-#endif
-#ifdef ST7735_LED_K_Pin
-    ledcWrite(ST7735_LED_K_Pin, 0);
 #endif
 }
 
@@ -999,7 +983,7 @@ bool powerOffRails()
         const fw::bus::I2cVendorLease lease(fw::board::pmuDevice(), 500);
         if (!lease)
             return false;
-        powerOffDisplayAndFan();
+        powerOffFan();
         return PMU.disableLDO0() &&  // RS485 power
                PMU.disableDLDO2() && // RS485 module
                PMU.disableDLDO1() && // Gyro sensor
@@ -1007,7 +991,7 @@ bool powerOffRails()
                PMU.disableALDO2();   // Anemometer sensor
     }
 #endif
-    powerOffDisplayAndFan();
+    powerOffFan();
     return true;
 }
 

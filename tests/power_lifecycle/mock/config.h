@@ -15,7 +15,6 @@ struct Settings
     uint16_t pwr_sleep_interval = 2, pwr_stanby_delay = 2;
     int8_t pwr_gpio = 40;
     bool pwr_active = true;
-    uint8_t disp_brightness = 25;
     bool trk_en = false, trk_gps = false, igate_gps = false, digi_en = false, digi_gps = false;
     int trk_slowinterval = 60, trk_interval = 60, igate_interval = 60, digi_interval = 60;
     int trk_maxinterval = 60, trk_mininterval = 60, wx_interval = 60, tlm0_data_interval = 60, tlm0_info_interval = 60;

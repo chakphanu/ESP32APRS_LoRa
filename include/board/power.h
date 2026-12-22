@@ -23,5 +23,4 @@ struct PowerControl
 bool RestoreBoardRails(uint8_t &nextRail);
 // Only the power control GPIO and status are changed here.
 void PowerOnGPIO(const PowerControl &control);
-void PowerOnDisplay(uint8_t brightness);
 void PowerOff(const PowerControl &control);

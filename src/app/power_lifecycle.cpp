@@ -22,6 +22,7 @@
 #include "aprs/tx.h"
 #include "aprs/beacon.h"
 #include "config_persistence.h"
+#include "display/runtime.h"
 #include "position/gnss.h"
 #include "radio/rest_claim.h"
 #include "network/link.h"
@@ -88,7 +89,6 @@ struct PowerSettings
     uint8_t mode;
     uint16_t sleepSeconds;
     int8_t radioWakePin;
-    uint8_t brightness;
 };
 
 bool readPowerSettings(PowerSettings &settings)
@@ -98,8 +98,7 @@ bool readPowerSettings(PowerSettings &settings)
         return false;
 
     settings = {{config.pwr_gpio, config.pwr_active}, config.pwr_en, config.pwr_mode,
-                config.pwr_sleep_interval, config.rf.dio1_gpio,
-                config.disp_brightness};
+                config.pwr_sleep_interval, config.rf.dio1_gpio};
     return true;
 }
 
@@ -275,7 +274,7 @@ Reason restoreClock()
     return Reason::None;
 }
 
-Reason restoreBoardPower(const PowerSettings &current)
+Reason restoreBoardPower()
 {
     if (boardPowered)
         return Reason::None;
@@ -290,16 +289,15 @@ Reason restoreBoardPower(const PowerSettings &current)
             return Reason::GpioBusy;
         PowerOnGPIO(parkedSettings.control);
     }
-    PowerOnDisplay(current.brightness);
     boardPowered = true;
     return Reason::None;
 }
 
-void restorePower(const PowerSettings &current)
+void restorePower()
 {
     Reason reason = lowBatteryCut() ? Reason::BatteryCut : restoreClock();
     if (reason == Reason::None)
-        reason = restoreBoardPower(current);
+        reason = restoreBoardPower();
     if (reason == Reason::None && !enablePmuRails())
         reason = Reason::PmuRailFailed;
     if (reason != Reason::None)
@@ -335,7 +333,7 @@ void restorePower(const PowerSettings &current)
         startMissingTasks();
 }
 
-void beginRestore(Event event, const PowerSettings &current, Reason reason = Reason::None)
+void beginRestore(Event event, Reason reason = Reason::None)
 {
     if ((event == Event::ForceA || event == Event::WakeCheckA) &&
         !fw::power::closeWakeA(millis(), event == Event::ForceA))
@@ -349,7 +347,7 @@ void beginRestore(Event event, const PowerSettings &current, Reason reason = Rea
     nextPmuRail = 0;
     failedRestores = 0;
     fw::board::verifyI2cAfterWake();
-    restorePower(current);
+    restorePower();
 }
 
 Reason checkPmu(bool checkCharging)
@@ -400,8 +398,7 @@ Reason revalidatePowerSettings(const PowerSettings &expected)
     if (!current.enabled || current.mode != expected.mode ||
         controlChanged(current.control, expected.control) ||
         current.sleepSeconds != expected.sleepSeconds ||
-        current.radioWakePin != expected.radioWakePin ||
-        current.brightness != expected.brightness)
+        current.radioWakePin != expected.radioWakePin)
         return Reason::ConfigChanged;
     return Reason::None;
 }
@@ -460,6 +457,7 @@ Reason enterA(const PowerSettings &settings, fw::sensor::ParkClaim &claim, uint3
     pause.commit();
     parkedSettings = settings;
     log_d("System to save mode A %d Sec", settings.sleepSeconds);
+    darkenDisplay();
     PowerControl control = settings.control;
     if (supply == RadioSupply::ControlPin && keepRadio)
         control.gpio = -1;
@@ -525,6 +523,7 @@ Reason sleepB(const PowerSettings &settings, fw::sensor::ParkClaim &claim,
     fw::power::noteStandbyActivity(settings.sleepSeconds * 1000UL);
     claim.commit();
     i2cPause.commit();
+    darkenDisplay();
     stopSensorTask(); // The admission check above guarantees deletion of the acknowledged handle.
 
     if (!fw::board::tryPowerOff(settings.control, RestClaim::unasked()))
@@ -600,6 +599,7 @@ Reason sleepC(const PowerSettings &settings, uint32_t nextCheck)
     i2cPause.commit();
     parkedSettings = settings;
     log_d("System to SLEEP Mode %d Sec", settings.sleepSeconds);
+    darkenDisplay();
     if (!fw::board::tryPowerOff(settings.control, rest))
         return Reason::BoardRailFailed; // The radios still have their supply and go on.
     rest.commit();
@@ -658,6 +658,7 @@ Reason revalidateShutdown(const PowerSettings &expected, unsigned long deadline,
 
 Reason finishShutdown(const PowerSettings &settings, RestClaim &rest)
 {
+    darkenDisplay(true);
     if (!fw::board::tryPowerOff(settings.control, rest))
         return Reason::BoardRailFailed; // The radios still have their supply and go on.
     rest.commit();
@@ -736,7 +737,7 @@ bool shutdownFromButton()
 
     const Reason reason = shutdownButton(settings, fw::power::standbyDeadline(), timeSleep.load());
     if (reason == Reason::BoardRailFailed)
-        beginRestore(machine.state() == State::ParkedA ? Event::ForceA : Event::Shutdown, settings, reason);
+        beginRestore(machine.state() == State::ParkedA ? Event::ForceA : Event::Shutdown, reason);
     else if (reason != Reason::None)
     {
         dispatch(Event::Shutdown, reason);
@@ -764,7 +765,7 @@ void servicePowerLifecycle()
                       controlChanged(current.control, parkedSettings.control))) ||
             (APRS_radioResting() && APRS_radioInUse()))
         {
-            beginRestore(Event::ForceA, current);
+            beginRestore(Event::ForceA);
             return;
         }
 
@@ -776,7 +777,7 @@ void servicePowerLifecycle()
             if (fw::power::wakeDueA(millis()))
             {
                 if (txIdle())
-                    beginRestore(Event::WakeCheckA, current);
+                    beginRestore(Event::WakeCheckA);
                 else
                     dispatch(Event::WakeCheckA, Reason::TxBusy);
             }
@@ -789,11 +790,7 @@ void servicePowerLifecycle()
         if (batteryCut)
             dispatch(Event::RestoreResult, Reason::BatteryCut);
         else if (uint32_t(millis() - lastRetryAttempt) >= retryMs)
-        {
-            PowerSettings current = parkedSettings;
-            readPowerSettings(current);
-            restorePower(current);
-        }
+            restorePower();
         return;
     }
 
@@ -860,11 +857,7 @@ void servicePowerLifecycle()
                                   : sleepB(settings, claim, sensor, nextCheck);
         if (machine.state() == State::SleepingB ||
             (machine.state() == State::ParkedA && reason != Reason::None))
-        {
-            PowerSettings current = settings;
-            readPowerSettings(current);
-            beginRestore(settings.mode == MODE_B ? Event::WakeB : Event::ForceA, current, reason);
-        }
+            beginRestore(settings.mode == MODE_B ? Event::WakeB : Event::ForceA, reason);
         else if (reason != Reason::None)
             dispatch(entry, reason);
     }
@@ -876,7 +869,7 @@ void servicePowerLifecycle()
             {
                 const Reason reason = sleepC(settings, nextCheck);
                 if (reason == Reason::BoardRailFailed)
-                    beginRestore(Event::EnterC, settings, reason);
+                    beginRestore(Event::EnterC, reason);
                 else if (reason != Reason::None)
                     dispatch(Event::EnterC, reason);
             }
