@@ -78,7 +78,7 @@ constexpr bool feeds(Role role)
 static_assert(feeds(Role::Radio) == (radioSupply(-1) == RadioSupply::PmuRail), "See board/radio_supply.h");
 static_assert(feeds(Role::Panel) == (displaySupply(-1) == DisplaySupply::PmuRail), "See board/display_supply.h");
 
-// Bit i: rails[i] did not come on at the start. No wake waits for it.
+// Bit i: rails[i] did not come on at the start, nor since. No wake waits for it.
 uint32_t refusedRails = 0;
 static_assert(sizeof(rails) / sizeof(rails[0]) <= 32);
 
@@ -149,12 +149,15 @@ bool restorePmuRails(uint8_t &nextRail)
     if (!lease)
         return false;
     for (; nextRail < railCount; ++nextRail)
-        if (!switchOn(rails[nextRail]))
-        {
-            if (!(refusedRails >> nextRail & 1))
-                return false;
+    {
+        const uint32_t bit = 1u << nextRail;
+        if (switchOn(rails[nextRail]))
+            refusedRails &= ~bit;
+        else if (refusedRails & bit)
             logRefusal(rails[nextRail]);
-        }
+        else
+            return false;
+    }
     return true;
 }
 #else

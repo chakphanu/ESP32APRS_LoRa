@@ -138,6 +138,18 @@ static void start()
                 *broken = -1;
                 assert(wake(1));
                 checkSetUp(used);
+                // From now on it is a rail like the others: a fault is repeated.
+                for (long at = 1; at < 70; ++at)
+                {
+                    failAt = 0;
+                    assert(fw::board::cutPmuRails({false, false}, true));
+                    accesses = 0;
+                    failAt = at;
+                    arrives = false;
+                    assert(wake(2));
+                    checkSetUp(used);
+                }
+                failAt = 0;
             }
     }
 }
