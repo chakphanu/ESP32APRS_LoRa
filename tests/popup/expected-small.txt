@@ -1,298 +1,298 @@
 @base 49.0 -72.0
 N0CALL-7>APRS,WIDE1-1:!4903.50N/07201.75W>088/036/A=001234 text
-rendered afe8a3d3
+rendered aaaee995
   16,4 small 1 "N0CALL-7"
-  0,18 small 1 "LAT:"
-  22,18 small 1 "49.05833"
-  0,27 small 1 "LON:"
-  16,27 small 1 "-72.02917"
-  0,36 small 1 "DX: "
-  40,36 small 1 "6.8Km"
-  0,45 small 1 "SPD 66.7kPh"
-  0,54 small 1 "CSD 88(E)"
-  0,63 small 1 "ALT 376.1M"
+  0,17 small 1 "LAT:"
+  22,17 small 1 "49.05833"
+  0,25 small 1 "LON:"
+  16,25 small 1 "-72.02917"
+  0,33 small 1 "DX: "
+  40,33 small 1 "6.8Km"
+  0,41 small 1 "SPD 66.7kPh"
+  0,49 small 1 "CSD 88(E)"
+  0,57 small 1 "ALT 376.1M"
 N0CALL-7>APRS:!4903.50N/07201.75W-Test
-rendered ce79c8bb
+rendered c9400e7d
   16,4 small 1 "N0CALL-7"
-  0,18 small 1 "LAT:"
-  22,18 small 1 "49.05833"
-  0,27 small 1 "LON:"
-  16,27 small 1 "-72.02917"
-  0,36 small 1 "DX: "
-  40,36 small 1 "6.8Km"
+  0,17 small 1 "LAT:"
+  22,17 small 1 "49.05833"
+  0,25 small 1 "LON:"
+  16,25 small 1 "-72.02917"
+  0,33 small 1 "DX: "
+  40,33 small 1 "6.8Km"
 N0CALL-15>APRS:!4903.50S/07201.75E>360/999 fast
-rendered 313c4649
+rendered 23785f93
   16,4 small 1 "N0CALL-15"
-  0,18 small 1 "LAT:"
-  16,18 small 1 "-49.05833"
-  0,27 small 1 "LON:"
-  22,27 small 1 "72.02917"
-  0,36 small 1 "DX: "
-  28,36 small 1 "17406Km"
-  0,45 small 1 "SPD 1850.1kPh"
-  0,54 small 1 "CSD 360(N)"
+  0,17 small 1 "LAT:"
+  16,17 small 1 "-49.05833"
+  0,25 small 1 "LON:"
+  22,25 small 1 "72.02917"
+  0,33 small 1 "DX: "
+  28,33 small 1 "17406Km"
+  0,41 small 1 "SPD 1850.1kPh"
+  0,49 small 1 "CSD 360(N)"
 N0CALL-7>APRS:!4903.50N/07201.75W>.../...
-rendered afe8a3d3
+rendered aaaee995
   16,4 small 1 "N0CALL-7"
-  0,18 small 1 "LAT:"
-  22,18 small 1 "49.05833"
-  0,27 small 1 "LON:"
-  16,27 small 1 "-72.02917"
-  0,36 small 1 "DX: "
-  40,36 small 1 "6.8Km"
+  0,17 small 1 "LAT:"
+  22,17 small 1 "49.05833"
+  0,25 small 1 "LON:"
+  16,25 small 1 "-72.02917"
+  0,33 small 1 "DX: "
+  40,33 small 1 "6.8Km"
 N0CALL-7>APRS:!4903.  N/07201.75W-
-rendered 17314157
+rendered d69982fb
   16,4 small 1 "N0CALL-7"
-  0,18 small 1 "LAT:"
-  22,18 small 1 "49.05833"
-  0,27 small 1 "LON:"
-  16,27 small 1 "-72.02500"
-  0,36 small 1 "DX: "
-  40,36 small 1 "6.7Km"
+  0,17 small 1 "LAT:"
+  22,17 small 1 "49.05833"
+  0,25 small 1 "LON:"
+  16,25 small 1 "-72.02500"
+  0,33 small 1 "DX: "
+  40,33 small 1 "6.7Km"
 N0CALL-7>APRS:!4903.50N/07201.75W#PHG5132
-rendered 62e027db
+rendered 5da66d9d
   16,4 small 1 "N0CALL-7"
-  0,18 small 1 "LAT:"
-  22,18 small 1 "49.05833"
-  0,27 small 1 "LON:"
-  16,27 small 1 "-72.02917"
-  0,36 small 1 "DX: "
-  40,36 small 1 "6.8Km"
-  0,45 small 1 "PHG 6M."
-  0,54 small 1 "PWR 25Watt"
-  0,63 small 1 "ANT 3dBi"
+  0,17 small 1 "LAT:"
+  22,17 small 1 "49.05833"
+  0,25 small 1 "LON:"
+  16,25 small 1 "-72.02917"
+  0,33 small 1 "DX: "
+  40,33 small 1 "6.8Km"
+  0,41 small 1 "PHG 6M."
+  0,49 small 1 "PWR 25Watt"
+  0,57 small 1 "ANT 3dBi"
 N0CALL-7>APRS:!4903.50N/07201.75W#PHG5132/A=-00123
-rendered 62e027db
+rendered 5da66d9d
   16,4 small 1 "N0CALL-7"
-  0,18 small 1 "LAT:"
-  22,18 small 1 "49.05833"
-  0,27 small 1 "LON:"
-  16,27 small 1 "-72.02917"
-  0,36 small 1 "DX: "
-  40,36 small 1 "6.8Km"
-  0,45 small 1 "ALT -37.5M"
-  0,54 small 1 "PHG 6M."
-  0,63 small 1 "PWR 25Watt"
-  0,72 small 1 "ANT 3dBi"
+  0,17 small 1 "LAT:"
+  22,17 small 1 "49.05833"
+  0,25 small 1 "LON:"
+  16,25 small 1 "-72.02917"
+  0,33 small 1 "DX: "
+  40,33 small 1 "6.8Km"
+  0,41 small 1 "ALT -37.5M"
+  0,49 small 1 "PHG 6M."
+  0,57 small 1 "PWR 25Watt"
+  0,65 small 1 "ANT 3dBi"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W>RNG0050
-rendered afe8a3d3
+rendered aaaee995
   16,4 small 1 "N0CALL-7"
-  0,18 small 1 "LAT:"
-  22,18 small 1 "49.05833"
-  0,27 small 1 "LON:"
-  16,27 small 1 "-72.02917"
-  0,36 small 1 "DX: "
-  40,36 small 1 "6.8Km"
-  0,45 small 1 "RNG 80Km"
+  0,17 small 1 "LAT:"
+  22,17 small 1 "49.05833"
+  0,25 small 1 "LON:"
+  16,25 small 1 "-72.02917"
+  0,33 small 1 "DX: "
+  40,33 small 1 "6.8Km"
+  0,41 small 1 "RNG 80Km"
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036RNG0050
-rendered afe8a3d3
+rendered aaaee995
   16,4 small 1 "N0CALL-7"
-  0,18 small 1 "LAT:"
-  22,18 small 1 "49.05833"
-  0,27 small 1 "LON:"
-  16,27 small 1 "-72.02917"
-  0,36 small 1 "DX: "
-  40,36 small 1 "6.8Km"
-  0,45 small 1 "SPD 66.7kPh"
-  0,54 small 1 "CSD 88(E)"
-  0,63 small 1 "RNG 80Km"
+  0,17 small 1 "LAT:"
+  22,17 small 1 "49.05833"
+  0,25 small 1 "LON:"
+  16,25 small 1 "-72.02917"
+  0,33 small 1 "DX: "
+  40,33 small 1 "6.8Km"
+  0,41 small 1 "SPD 66.7kPh"
+  0,49 small 1 "CSD 88(E)"
+  0,57 small 1 "RNG 80Km"
 N0CALL-7>APRS:!/5L!!<*e7>7P[ text
-rendered d125f812
+rendered 2ba13569
   16,4 small 1 "N0CALL-7"
-  0,18 small 1 "LAT:"
-  22,18 small 1 "49.50000"
-  0,27 small 1 "LON:"
-  16,27 small 1 "-72.75001"
-  0,36 small 1 "DX: "
-  34,36 small 1 "77.8Km"
-  0,45 small 1 "SPD 67.1kPh"
-  0,54 small 1 "CSD 88(E)"
+  0,17 small 1 "LAT:"
+  22,17 small 1 "49.50000"
+  0,25 small 1 "LON:"
+  16,25 small 1 "-72.75001"
+  0,33 small 1 "DX: "
+  34,33 small 1 "77.8Km"
+  0,41 small 1 "SPD 67.1kPh"
+  0,49 small 1 "CSD 88(E)"
 N0CALL-7>APRS:=/5L!!<*e7>{?!
-rendered d125f812
+rendered 2ba13569
   16,4 small 1 "N0CALL-7"
-  0,18 small 1 "LAT:"
-  22,18 small 1 "49.50000"
-  0,27 small 1 "LON:"
-  16,27 small 1 "-72.75001"
-  0,36 small 1 "DX: "
-  34,36 small 1 "77.8Km"
-  0,45 small 1 "RNG 32Km"
+  0,17 small 1 "LAT:"
+  22,17 small 1 "49.50000"
+  0,25 small 1 "LON:"
+  16,25 small 1 "-72.75001"
+  0,33 small 1 "DX: "
+  34,33 small 1 "77.8Km"
+  0,41 small 1 "RNG 32Km"
 N0CALL-7>S32U6T:`(_fn"Oj/"4T}QTH text
-rendered e4a3195d
+rendered ef4de660
   16,4 small 1 "N0CALL-7"
-  0,18 small 1 "LAT:"
-  22,18 small 1 "33.42733"
-  0,27 small 1 "LON:"
-  16,27 small 1 "-12.12900"
-  0,36 small 1 "DX: "
-  34,36 small 1 "5147Km"
-  0,45 small 1 "SPD 37.0kPh"
-  0,54 small 1 "CSD 251(W)"
-  0,63 small 1 "ALT 61.0M"
+  0,17 small 1 "LAT:"
+  22,17 small 1 "33.42733"
+  0,25 small 1 "LON:"
+  16,25 small 1 "-12.12900"
+  0,33 small 1 "DX: "
+  34,33 small 1 "5147Km"
+  0,41 small 1 "SPD 37.0kPh"
+  0,49 small 1 "CSD 251(W)"
+  0,57 small 1 "ALT 61.0M"
 N0CALL-7>APRS:!4903.50NS07201.75W#overlay
-rendered dc03153c
+rendered e13ccf7a
   16,4 small 1 "N0CALL-7"
-  0,18 small 1 "LAT:"
-  22,18 small 1 "49.05833"
-  0,27 small 1 "LON:"
-  16,27 small 1 "-72.02917"
-  0,36 small 1 "DX: "
-  40,36 small 1 "6.8Km"
+  0,17 small 1 "LAT:"
+  22,17 small 1 "49.05833"
+  0,25 small 1 "LON:"
+  16,25 small 1 "-72.02917"
+  0,33 small 1 "DX: "
+  40,33 small 1 "6.8Km"
 N0CALL-7>APRS:!4903.50N\\07201.75W>alternate
-rendered 7fe1ca7f
+rendered 7aa81041
   16,4 small 1 "N0CALL-7"
-  0,18 small 1 "LAT:"
-  22,18 small 1 "49.05833"
-  0,27 small 1 "LON:"
-  16,27 small 1 "-72.02917"
-  0,36 small 1 "DX: "
-  40,36 small 1 "6.8Km"
+  0,17 small 1 "LAT:"
+  22,17 small 1 "49.05833"
+  0,25 small 1 "LON:"
+  16,25 small 1 "-72.02917"
+  0,33 small 1 "DX: "
+  40,33 small 1 "6.8Km"
 N0CALL-7>APRS:!0000.00N/00000.00E-null
 rendered 0b756496
   16,4 small 1 "N0CALL-7"
 N0CALL-7>APRS:$GPRMC,063909,A,3349.4302,N,11700.3721,W,43.022,89.3,291099,13.6,E*52
-rendered 58c94b51
+rendered 20e5e781
   16,4 small 1 "N0CALL-7"
-  0,18 small 1 "LAT:"
-  22,18 small 1 "33.82384"
-  0,27 small 1 "LON:"
-  10,27 small 1 "-117.00620"
-  0,36 small 1 "DX: "
-  34,36 small 1 "4039Km"
-  0,45 small 1 "SPD 79.7kPh"
-  0,54 small 1 "CSD 89(E)"
+  0,17 small 1 "LAT:"
+  22,17 small 1 "33.82384"
+  0,25 small 1 "LON:"
+  10,25 small 1 "-117.00620"
+  0,33 small 1 "DX: "
+  34,33 small 1 "4039Km"
+  0,41 small 1 "SPD 79.7kPh"
+  0,49 small 1 "CSD 89(E)"
 N0CALL-7>APRS:$GPRMC,063909,V,3349.4302,N,11700.3721,W,43.022,89.3,291099,13.6,E*52
 rendered e3fdfcf6
   16,4 small 1 "N0CALL-7"
 N0CALL-7>APRS:!4900.05N/07200.05W[088/005/A=100000
-rendered ed7ad352
+rendered f1fabbcb
   16,4 small 1 "N0CALL-7"
-  0,18 small 1 "LAT:"
-  22,18 small 1 "49.00083"
-  0,27 small 1 "LON:"
-  16,27 small 1 "-72.00083"
-  0,36 small 1 "DX: "
-  40,36 small 1 "0.1Km"
-  0,45 small 1 "SPD 9.3kPh"
-  0,54 small 1 "CSD 88(E)"
-  0,63 small 1 "ALT 30480.0M"
+  0,17 small 1 "LAT:"
+  22,17 small 1 "49.00083"
+  0,25 small 1 "LON:"
+  16,25 small 1 "-72.00083"
+  0,33 small 1 "DX: "
+  40,33 small 1 "0.1Km"
+  0,41 small 1 "SPD 9.3kPh"
+  0,49 small 1 "CSD 88(E)"
+  0,57 small 1 "ALT 30480.0M"
 N0CALL-7>APRS:;LEADER   *092345z4903.50N/07201.75W>088/036
-rendered b4cb8bf9
+rendered af91d1bb
   16,4 small 1 "LEADER"
-  0,18 small 1 "LAT:"
-  22,18 small 1 "49.05833"
-  0,27 small 1 "LON:"
-  16,27 small 1 "-72.02917"
-  0,36 small 1 "DX: "
-  40,36 small 1 "6.8Km"
-  0,45 small 1 "SPD 66.7kPh"
-  0,54 small 1 "CSD 88(E)"
+  0,17 small 1 "LAT:"
+  22,17 small 1 "49.05833"
+  0,25 small 1 "LON:"
+  16,25 small 1 "-72.02917"
+  0,33 small 1 "DX: "
+  40,33 small 1 "6.8Km"
+  0,41 small 1 "SPD 66.7kPh"
+  0,49 small 1 "CSD 88(E)"
 N0CALL-7>APRS:;LEADER   _092345z4903.50N/07201.75W>088/036
 skipped
 N0CALL-7>APRS:)AID #2!4903.50N/07201.75WA
-rendered 20e4343f
+rendered 1baa7a01
   16,4 small 1 "AID #2"
-  0,18 small 1 "LAT:"
-  22,18 small 1 "49.05833"
-  0,27 small 1 "LON:"
-  16,27 small 1 "-72.02917"
-  0,36 small 1 "DX: "
-  40,36 small 1 "6.8Km"
+  0,17 small 1 "LAT:"
+  22,17 small 1 "49.05833"
+  0,25 small 1 "LON:"
+  16,25 small 1 "-72.02917"
+  0,33 small 1 "DX: "
+  40,33 small 1 "6.8Km"
 N0CALL-15>APRS:;LEADER   *092345z4903.50N/07201.75W_220/004g005t077h50b09900
-rendered 8f76dfd8
+rendered 29581fb2
   16,4 small 1 "LEADER"
-  8,18 small 1 "25.0C"
-  8,27 small 1 "50.0%"
-  8,36 small 1 "990.0hPa"
-  8,45 small 1 "6.4kPh(SW)"
+  8,17 small 1 "25.0C"
+  8,25 small 1 "50.0%"
+  8,33 small 1 "990.0hPa"
+  8,41 small 1 "6.4kPh(SW)"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_220/004g005t077r000p001P000h50b09900wRSW
-rendered 70de0756
+rendered 0abf4730
   16,4 small 1 "N0CALL-7"
-  8,18 small 1 "25.0C"
-  8,27 small 1 "50.0%"
-  8,36 small 1 "990.0hPa"
-  8,45 small 1 "0.3mm."
-  8,54 small 1 "6.4kPh(SW)"
+  8,17 small 1 "25.0C"
+  8,25 small 1 "50.0%"
+  8,33 small 1 "990.0hPa"
+  8,41 small 1 "0.3mm."
+  8,49 small 1 "6.4kPh(SW)"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_360/120g005t-05p999h00b10325L012
-rendered a2e0f0a9
+rendered 44e9c13d
   16,4 small 1 "N0CALL-7"
-  8,18 small 1 "-20.6C"
-  8,27 small 1 "100.0%"
-  8,36 small 1 "1032.5hPa"
-  8,45 small 1 "253.7mm."
-  0,54 small 1 "\x0f"
-  8,54 small 1 "12W/m"
-  8,63 small 1 "193.1kPh(N)"
+  8,17 small 1 "-20.6C"
+  8,25 small 1 "100.0%"
+  8,33 small 1 "1032.5hPa"
+  8,41 small 1 "253.7mm."
+  0,49 small 1 "\x0f"
+  8,49 small 1 "12W/m"
+  8,57 small 1 "193.1kPh(N)"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_.../...g005h50
-rendered d96ee43b
+rendered dd88fbdb
   16,4 small 1 "N0CALL-7"
-  8,18 small 1 "50.0%"
+  8,17 small 1 "50.0%"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_090/000g...t...b09900
-rendered f3f76a8d
+rendered 93b2fc0d
   16,4 small 1 "N0CALL-7"
-  8,18 small 1 "990.0hPa"
-  8,27 small 1 "0.0kPh(E)"
+  8,17 small 1 "990.0hPa"
+  8,25 small 1 "0.0kPh(E)"
 N0CALL-7>APRS:_10090556c220s004g005t077r000p000P000h50b09900wRSW
-rendered 70de0756
+rendered 0abf4730
   16,4 small 1 "N0CALL-7"
-  8,18 small 1 "25.0C"
-  8,27 small 1 "50.0%"
-  8,36 small 1 "990.0hPa"
-  8,45 small 1 "0.0mm."
-  8,54 small 1 "6.4kPh(SW)"
+  8,17 small 1 "25.0C"
+  8,25 small 1 "50.0%"
+  8,33 small 1 "990.0hPa"
+  8,41 small 1 "0.0mm."
+  8,49 small 1 "6.4kPh(SW)"
 N0CALL-7>APRS:_10090556c000s000g000t...h..b.....
-rendered 99958f72
+rendered f165e5f2
   16,4 small 1 "N0CALL-7"
-  8,18 small 1 "0.0kPh(N)"
+  8,17 small 1 "0.0kPh(N)"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_
-rendered 7f3f69e3
+rendered 7a05afa5
   16,4 small 1 "N0CALL-7"
-  0,18 small 1 "LAT:"
-  22,18 small 1 "49.05833"
-  0,27 small 1 "LON:"
-  16,27 small 1 "-72.02917"
-  0,36 small 1 "DX: "
-  40,36 small 1 "6.8Km"
+  0,17 small 1 "LAT:"
+  22,17 small 1 "49.05833"
+  0,25 small 1 "LON:"
+  16,25 small 1 "-72.02917"
+  0,33 small 1 "DX: "
+  40,33 small 1 "6.8Km"
 N0CALL-7>APRS:!4903.50N/07201.75W_220/004g005t077h50L045
-rendered a219cec7
+rendered 9e3d6045
   16,4 small 1 "N0CALL-7"
-  8,18 small 1 "25.0C"
-  8,27 small 1 "50.0%"
-  0,36 small 1 "\x0f"
-  8,36 small 1 "45W/m"
-  8,45 small 1 "6.4kPh(SW)"
+  8,17 small 1 "25.0C"
+  8,25 small 1 "50.0%"
+  0,33 small 1 "\x0f"
+  8,33 small 1 "45W/m"
+  8,41 small 1 "6.4kPh(SW)"
 N0CALL-7>APRS:!4903.50N/07201.75W_220/004g005t-01h00
-rendered c295d741
+rendered b8210378
   16,4 small 1 "N0CALL-7"
-  8,18 small 1 "-18.3C"
-  8,27 small 1 "100.0%"
-  8,36 small 1 "6.4kPh(SW)"
+  8,17 small 1 "-18.3C"
+  8,25 small 1 "100.0%"
+  8,33 small 1 "6.4kPh(SW)"
 N0CALL-7>APRS:!4903.50N/07201.75W_.../...g...t...L045
-rendered 8b49f92c
+rendered 9e3216ec
   16,4 small 1 "N0CALL-7"
-  0,18 small 1 "\x0f"
-  8,18 small 1 "45W/m"
+  0,17 small 1 "\x0f"
+  8,17 small 1 "45W/m"
 N0CALL-7>APRS:_12201200L045
-rendered 8b49f92c
+rendered 9e3216ec
   16,4 small 1 "N0CALL-7"
-  0,18 small 1 "\x0f"
-  8,18 small 1 "45W/m"
+  0,17 small 1 "\x0f"
+  8,17 small 1 "45W/m"
 N0CALL-7>APRS:!/5L!!<*e7_7P[g005t077h50b09900
-rendered 70de0756
+rendered 0abf4730
   16,4 small 1 "N0CALL-7"
-  8,18 small 1 "25.0C"
-  8,27 small 1 "50.0%"
-  8,36 small 1 "990.0hPa"
-  8,45 small 1 "67.1kPh(E)"
+  8,17 small 1 "25.0C"
+  8,25 small 1 "50.0%"
+  8,33 small 1 "990.0hPa"
+  8,41 small 1 "67.1kPh(E)"
 N0CALL-7>APRS:!/5L!!<*e7_   b10000
-rendered c9dbd82a
+rendered 691405aa
   16,4 small 1 "N0CALL-7"
-  8,18 small 1 "1000.0hPa"
+  8,17 small 1 "1000.0hPa"
 N0CALL-7>APRS:!4903.50N/07201.75W_.../004g005t077
-rendered 96ea2ba4
+rendered 6bb5c184
   16,4 small 1 "N0CALL-7"
-  8,18 small 1 "25.0C"
-  8,27 small 1 "6.4kPh(--)"
+  8,17 small 1 "25.0C"
+  8,25 small 1 "6.4kPh(--)"
 N0CALL-7>APRS:>Net Control Center
 rendered f0e68aa5
   10,1 small 0 "STATUS"
@@ -415,23 +415,23 @@ rendered cca8bc93
 N0CALL-7>APRS:T#005,,nan,3,,,
 skipped
 N0CALL-7>APRS:;WXSTN    *092345z4903.50N/07201.75W-|ss11223344|
-rendered cff9bbef
+rendered cac001b1
   16,4 small 1 "WXSTN"
-  0,18 small 1 "LAT:"
-  22,18 small 1 "49.05833"
-  0,27 small 1 "LON:"
-  16,27 small 1 "-72.02917"
-  0,36 small 1 "DX: "
-  40,36 small 1 "6.8Km"
+  0,17 small 1 "LAT:"
+  22,17 small 1 "49.05833"
+  0,25 small 1 "LON:"
+  16,25 small 1 "-72.02917"
+  0,33 small 1 "DX: "
+  40,33 small 1 "6.8Km"
 N0CALL-7>APRS:!4903.50N/07201.75W-|ss11223344!"|
-rendered ce79c8bb
+rendered c9400e7d
   16,4 small 1 "N0CALL-7"
-  0,18 small 1 "LAT:"
-  22,18 small 1 "49.05833"
-  0,27 small 1 "LON:"
-  16,27 small 1 "-72.02917"
-  0,36 small 1 "DX: "
-  40,36 small 1 "6.8Km"
+  0,17 small 1 "LAT:"
+  22,17 small 1 "49.05833"
+  0,25 small 1 "LON:"
+  16,25 small 1 "-72.02917"
+  0,33 small 1 "DX: "
+  40,33 small 1 "6.8Km"
 N0CALL-7>APRS::N0CALL-7 :PARM.Battery,Btemp,AirTemp
 rendered cbb9a517
   10,1 small 0 "TELEMETRY"
@@ -449,46 +449,46 @@ rendered cbb9a517
   21,22 small 1 "--"
   0,32 small 1 "--"
 @symbols
-  / 6bf48616
-  \ 97aee838
-  0 8905b7a6
-  1 a7893d72
-  2 bceba772
-  3 5c0e4ce2
-  4 59dc66ae
-  5 58894172
-  6 fe430ff2
-  7 ee4c8df6
-  8 1feb5822
-  9 552ec58e
-  A 405fa726
-  B 0acaabc2
-  C 17817572
-  D e1445662
-  E f86058ca
-  F 43d93f6a
-  G fbdefbd6
-  H e825f1ce
-  I a73e040a
-  J a9fac936
-  K 637b8d42
-  L 6729698a
-  M c71b9b52
-  N 5dffcb96
-  O 503b9c72
-  P 6f6c6b2e
-  Q b1722e92
-  R ca628bda
-  S 143c16aa
-  T 2da82b6a
-  U 3f0ca9f2
-  V 48df907e
-  W 3051e622
-  X 5e398246
-  Y 4d4ab1d6
-  Z eeb1edee
-  a 2f915ec5
-  ! 2f915ec5
+  / 14680f3e
+  \ 459d2048
+  0 64f62e9e
+  1 8379b46a
+  2 98dc1e6a
+  3 37fec3da
+  4 35ccdda6
+  5 3479b86a
+  6 da3386ea
+  7 ca3d04ee
+  8 214f069e
+  9 5692740a
+  A 41c355a2
+  B 0c2e5a3e
+  C f371ec6a
+  D e2a804de
+  E d450cfc2
+  F 1fc9b662
+  G fd42aa52
+  H c41668c6
+  I a8a1b286
+  J 85eb402e
+  K 64df3bbe
+  L 688d1806
+  M a30c124a
+  N 39f0428e
+  O 519f4aee
+  P 4b5ce226
+  Q 8d62a58a
+  R cbc63a56
+  S f02c8da2
+  T 0998a262
+  U 4070586e
+  V 24d00776
+  W 31b5949e
+  X 5f9d30c2
+  Y 293b28ce
+  Z f0159c6a
+  a 66d728c5
+  ! 66d728c5
 N0CALL-7>APRS:{Q1qwerty
 rendered 30a2b253
   16,4 small 1 "N0CALL-7"
@@ -496,99 +496,99 @@ N0CALL-7>APRS:<IGATE,MSG_CNT=43
 rendered 30a2b253
   16,4 small 1 "N0CALL-7"
 N0CALL-7>APRS:}WU2Z-1>APRS,TCPIP,N0CALL-7*:!4903.50N/07201.75W-Third party
-rendered 3706eedc
+rendered 3c40a91a
   16,4 small 1 "WU2Z-1"
-  0,18 small 1 "LAT:"
-  22,18 small 1 "49.05833"
-  0,27 small 1 "LON:"
-  16,27 small 1 "-72.02917"
-  0,36 small 1 "DX: "
-  40,36 small 1 "6.8Km"
+  0,17 small 1 "LAT:"
+  22,17 small 1 "49.05833"
+  0,25 small 1 "LON:"
+  16,25 small 1 "-72.02917"
+  0,33 small 1 "DX: "
+  40,33 small 1 "6.8Km"
 N0C>APRS:!4903.50N/07201.75W-short call
 skipped
 N0CALL1234567>APRS:!4903.50N/07201.75W-long call
 skipped
 @heading 45
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036
-rendered afe8a3d3
+rendered aaaee995
   16,4 small 1 "N0CALL-7"
-  0,18 small 1 "LAT:"
-  22,18 small 1 "49.05833"
-  0,27 small 1 "LON:"
-  16,27 small 1 "-72.02917"
-  0,36 small 1 "DX: "
-  40,36 small 1 "6.8Km"
-  0,45 small 1 "SPD 66.7kPh"
-  0,54 small 1 "CSD 88(E)"
+  0,17 small 1 "LAT:"
+  22,17 small 1 "49.05833"
+  0,25 small 1 "LON:"
+  16,25 small 1 "-72.02917"
+  0,33 small 1 "DX: "
+  40,33 small 1 "6.8Km"
+  0,41 small 1 "SPD 66.7kPh"
+  0,49 small 1 "CSD 88(E)"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_220/004g005t077h50b09900
-rendered 70de0756
+rendered 0abf4730
   16,4 small 1 "N0CALL-7"
-  8,18 small 1 "25.0C"
-  8,27 small 1 "50.0%"
-  8,36 small 1 "990.0hPa"
-  8,45 small 1 "6.4kPh(SW)"
+  8,17 small 1 "25.0C"
+  8,25 small 1 "50.0%"
+  8,33 small 1 "990.0hPa"
+  8,41 small 1 "6.4kPh(SW)"
 N0CALL-7>APRS:!5000.00N/07200.00W>
-rendered 332cce8f
+rendered ef3093d5
   16,4 small 1 "N0CALL-7"
-  0,18 small 1 "LAT:"
-  22,18 small 1 "50.00000"
-  0,27 small 1 "LON:"
-  16,27 small 1 "-72.00000"
-  0,36 small 1 "DX: "
-  28,36 small 1 "111.1Km"
+  0,17 small 1 "LAT:"
+  22,17 small 1 "50.00000"
+  0,25 small 1 "LON:"
+  16,25 small 1 "-72.00000"
+  0,33 small 1 "DX: "
+  28,33 small 1 "111.1Km"
 @heading 300
 N0CALL-7>APRS:!5000.00N/07200.00W>
-rendered 332cce8f
+rendered ef3093d5
   16,4 small 1 "N0CALL-7"
-  0,18 small 1 "LAT:"
-  22,18 small 1 "50.00000"
-  0,27 small 1 "LON:"
-  16,27 small 1 "-72.00000"
-  0,36 small 1 "DX: "
-  28,36 small 1 "111.1Km"
+  0,17 small 1 "LAT:"
+  22,17 small 1 "50.00000"
+  0,25 small 1 "LON:"
+  16,25 small 1 "-72.00000"
+  0,33 small 1 "DX: "
+  28,33 small 1 "111.1Km"
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036
-rendered afe8a3d3
+rendered aaaee995
   16,4 small 1 "N0CALL-7"
-  0,18 small 1 "LAT:"
-  22,18 small 1 "49.05833"
-  0,27 small 1 "LON:"
-  16,27 small 1 "-72.02917"
-  0,36 small 1 "DX: "
-  40,36 small 1 "6.8Km"
-  0,45 small 1 "SPD 66.7kPh"
-  0,54 small 1 "CSD 88(E)"
+  0,17 small 1 "LAT:"
+  22,17 small 1 "49.05833"
+  0,25 small 1 "LON:"
+  16,25 small 1 "-72.02917"
+  0,33 small 1 "DX: "
+  40,33 small 1 "6.8Km"
+  0,41 small 1 "SPD 66.7kPh"
+  0,49 small 1 "CSD 88(E)"
 @heading none
 @base none
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036
-rendered d1c37f8e
+rendered 68aa7a33
   16,4 small 1 "N0CALL-7"
-  0,18 small 1 "LAT:"
-  22,18 small 1 "49.05833"
-  0,27 small 1 "LON:"
-  16,27 small 1 "-72.02917"
-  0,36 small 1 "DX: "
-  58,36 small 1 "--"
-  0,45 small 1 "SPD 66.7kPh"
-  0,54 small 1 "CSD 88(E)"
+  0,17 small 1 "LAT:"
+  22,17 small 1 "49.05833"
+  0,25 small 1 "LON:"
+  16,25 small 1 "-72.02917"
+  0,33 small 1 "DX: "
+  58,33 small 1 "--"
+  0,41 small 1 "SPD 66.7kPh"
+  0,49 small 1 "CSD 88(E)"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_220/004g005t077h50b09900
-rendered 70de0756
+rendered 0abf4730
   16,4 small 1 "N0CALL-7"
-  8,18 small 1 "25.0C"
-  8,27 small 1 "50.0%"
-  8,36 small 1 "990.0hPa"
-  8,45 small 1 "6.4kPh(SW)"
+  8,17 small 1 "25.0C"
+  8,25 small 1 "50.0%"
+  8,33 small 1 "990.0hPa"
+  8,41 small 1 "6.4kPh(SW)"
 @heading 45
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036
-rendered d1c37f8e
+rendered 68aa7a33
   16,4 small 1 "N0CALL-7"
-  0,18 small 1 "LAT:"
-  22,18 small 1 "49.05833"
-  0,27 small 1 "LON:"
-  16,27 small 1 "-72.02917"
-  0,36 small 1 "DX: "
-  58,36 small 1 "--"
-  0,45 small 1 "SPD 66.7kPh"
-  0,54 small 1 "CSD 88(E)"
+  0,17 small 1 "LAT:"
+  22,17 small 1 "49.05833"
+  0,25 small 1 "LON:"
+  16,25 small 1 "-72.02917"
+  0,33 small 1 "DX: "
+  58,33 small 1 "--"
+  0,41 small 1 "SPD 66.7kPh"
+  0,49 small 1 "CSD 88(E)"
 @heading none
 @tx 0 N0CALL-7 POSITION\nIGATE
 rendered 6b5984ef

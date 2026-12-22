@@ -48,6 +48,7 @@ struct PopupLayout
     // Weather and station
     int16_t ruler;  // Length of the line below the title
     int16_t divider; // Left of the rows
+    int16_t firstRow, rowHeight;
     Box sender;
     At senderText;
     Column temperature, humidity, weather, wind, waveTemperature;
@@ -98,6 +99,8 @@ inline constexpr PopupLayout popupLayout = {
     .bits = {4, 55},
     .ruler = 160,
     .divider = 53,
+    .firstRow = 18,
+    .rowHeight = 9,
     .sender = {61, 16, 99, 9, 2},
     .senderText = {63, 17},
     .temperature = {61, 68},
@@ -156,6 +159,8 @@ inline constexpr PopupLayout popupLayout = {
     .bits = {},
     .ruler = 70,
     .divider = 0,
+    .firstRow = 17,
+    .rowHeight = 8,
     .sender = {},
     .senderText = {},
     .temperature = {0, 8},
@@ -214,6 +219,8 @@ inline constexpr PopupLayout popupLayout = {
     .bits = {4, 55},
     .ruler = 128,
     .divider = 48,
+    .firstRow = 18,
+    .rowHeight = 9,
     .sender = {51, 16, 77, 9, 2},
     .senderText = {53, 17},
     .temperature = {51, 58},

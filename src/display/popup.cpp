@@ -210,10 +210,11 @@ void drawRows(int y)
         if (row.item == PopupItem::Distance && layout.compass)
             continue; // It is below the compass.
         // Humidity shares the line of the temperature, if there is one.
-        const bool beside = layout.humidityBesideTemperature && i && row.item == PopupItem::Humidity && view.rows[i - 1].item == PopupItem::Temperature;
+        const bool beside = layout.humidityBesideTemperature && row.item == PopupItem::Humidity && i &&
+                            view.rows[i - 1].item == PopupItem::Temperature;
+        drawRow(row, beside ? y - layout.rowHeight : y, beside);
         if (!beside)
-            y += 9;
-        drawRow(row, y, beside);
+            y += layout.rowHeight;
     }
 }
 
@@ -254,10 +255,10 @@ void drawData(bool headingUp, double heading)
     if (layout.divider)
         display.drawFastVLine(layout.divider, 16, SCREEN_HEIGHT - 16, WHITE);
     uint16_t colour = layout.colour.value;
-    int y = 9;
+    int y = layout.firstRow;
     if (view.sender[0] && layout.sender.w)
     {
-        y += 9;
+        y += layout.rowHeight;
         const Box &box = layout.sender;
         display.fillRoundRect(box.x, box.y, box.w, box.h, box.radius, WHITE);
         display.setTextColor(BLACK);
