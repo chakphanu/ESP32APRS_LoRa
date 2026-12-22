@@ -119,9 +119,11 @@ bool accept(const Group &group, const void *before, const void *draft, uint32_t 
 // A group whose rows are not one struct each uses the row.
 void readLive(const Group &group, const void *live, void *draft, unsigned row = 0);
 void writeLive(const Group &group, void *live, const void *draft, unsigned row = 0);
-// Changes when a value of the group changes. It covers secrets, so salt it with
-// a random number of this boot.
-uint32_t tagOf(const Group &group, const void *draft, uint32_t salt);
+// A number for the values, for a client that wants to know whether they are still the
+// same. It is the same after a restart. Of a secret it tells only whether one is set.
+uint32_t tagOf(const Group &group, const void *draft);
+// Every byte of every value, secrets too.
+bool sameValues(const Group &group, const void *one, const void *other);
 
 const char *issueName(Issue issue);
 

@@ -208,10 +208,16 @@ static void testChanges()
     writeLive(radioGroup, &live, &radio);
     assert(live.power == 17 && live.nss_gpio == 33);
 
-    const uint32_t tag = tagOf(radioGroup, &radio, 1);
-    assert(tag == tagOf(radioGroup, &radio, 1) && tag != tagOf(radioGroup, &radio, 2));
+    const uint32_t tag = tagOf(radioGroup, &radio);
+    RadioConfig other = radio;
+    assert(sameValues(radioGroup, &radio, &other));
+    // The settings file gives back 433.775 as the float next to it.
+    other.freq = std::nextafter(radio.freq, 1000.0f);
+    assert(tag == tagOf(radioGroup, &other) && !sameValues(radioGroup, &radio, &other));
+    other.freq = radio.freq + 0.001f;
+    assert(tag != tagOf(radioGroup, &other));
     radio.cad = !radio.cad;
-    assert(tag != tagOf(radioGroup, &radio, 1));
+    assert(tag != tagOf(radioGroup, &radio));
 }
 
 // Every field of a group, written with one value and read back.

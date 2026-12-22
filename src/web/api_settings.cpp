@@ -18,7 +18,6 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <ESPAsyncWebServer.h>
-#include <esp_random.h>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
@@ -134,9 +133,6 @@ const Binding bindings[] = {
 #endif
 };
 
-// Tags of an earlier boot are not valid, and a tag tells nothing about a secret.
-uint32_t salt;
-
 // Holds one answer until the response has sent its last byte. It formats one
 // field at a time from its own copy of the settings.
 struct Reply
@@ -144,11 +140,11 @@ struct Reply
     const Binding &binding;
     const unsigned row;
     void *const live; // read and written only under the settings lock
-    alignas(8) uint8_t draft[maxDraft] = {};
+    alignas(8) uint8_t draft[maxDraft] = {}, before[maxDraft]; // what is wanted, and what was read
     Issue issues[maxFields] = {};
     uint32_t tag = 0;
     const char *error = nullptr;
-    bool stored = false, saved = false;
+    bool stored = false, saved = false, changed = false;
 
     Reply(const Binding &of, unsigned number)
         : binding(of), row(number), live(static_cast<char *>(of.live) + number * of.rowSize) {}
@@ -290,7 +286,7 @@ Value valueOf(JsonVariantConst sent)
 enum class Edits { Malformed, Refused, Good };
 
 // Applies the values of the client to the draft of the reply.
-Edits applyBody(const char *body, const void *before, Reply &reply)
+Edits applyBody(const char *body, Reply &reply)
 {
     const Group &group = reply.binding.group;
     JsonDocument document;
@@ -308,12 +304,12 @@ Edits applyBody(const char *body, const void *before, Reply &reply)
         changed |= 1u << index;
         reply.issues[index] = assign(group.fields[index], reply.draft, valueOf(pair.value()));
     }
-    return accept(group, before, reply.draft, changed, reply.issues) ? Edits::Good : Edits::Refused;
+    return accept(group, reply.before, reply.draft, changed, reply.issues) ? Edits::Good : Edits::Refused;
 }
 
 enum class Stored { Busy, Changed, Done };
 
-Stored store(const Reply &reply)
+Stored store(Reply &reply)
 {
     const Binding &binding = reply.binding;
     Edit edit;
@@ -321,13 +317,14 @@ Stored store(const Reply &reply)
         return Stored::Busy;
     alignas(8) uint8_t present[maxDraft];
     readLive(binding.group, reply.live, present, reply.row);
-    if (tagOf(binding.group, present, salt) != reply.tag)
+    if (!sameValues(binding.group, present, reply.before))
         return Stored::Changed;
     // Before the first change: the worker looks at it when this lock is free.
     if (binding.sensors)
         fw::sensor::requestReset();
     writeLive(binding.group, reply.live, reply.draft, reply.row);
-    if (tagOf(binding.group, reply.draft, salt) != reply.tag)
+    reply.changed = !sameValues(binding.group, reply.draft, reply.before);
+    if (reply.changed)
         reportAgain(binding.reports);
     return Stored::Done;
 }
@@ -347,7 +344,8 @@ bool load(Reply &reply)
     if (!copyLive(reply))
         return false;
     const Group &group = reply.binding.group;
-    reply.tag = tagOf(group, reply.draft, salt);
+    std::memcpy(reply.before, reply.draft, sizeof(reply.before));
+    reply.tag = tagOf(group, reply.draft);
     for (unsigned i = 0; i < group.count; ++i)
         reply.issues[i] = check(group, i, reply.draft);
     return true;
@@ -371,10 +369,9 @@ void save(AsyncWebServerRequest *request, const std::shared_ptr<Reply> &reply)
         return sendChanged(request, reply);
     reply->saved = fw::settings::save();
     reply->stored = true;
-    const uint32_t now = tagOf(reply->binding.group, reply->draft, salt);
-    if (now != reply->tag && reply->binding.apply)
+    if (reply->changed && reply->binding.apply)
         reply->binding.apply();
-    reply->tag = now;
+    reply->tag = tagOf(reply->binding.group, reply->draft);
     sendReply(request, reply, 200);
 }
 
@@ -392,9 +389,7 @@ void edit(AsyncWebServerRequest *request, const std::shared_ptr<Reply> &reply, c
         if (match->value() != present)
             return sendChanged(request, reply);
     }
-    alignas(8) uint8_t before[maxDraft];
-    std::memcpy(before, reply->draft, sizeof(before));
-    switch (applyBody(body.get(), before, *reply))
+    switch (applyBody(body.get(), *reply))
     {
     case Edits::Malformed: return sendError(request, 400, "{\"error\":\"Not JSON, or no such setting\"}");
     case Edits::Refused:
@@ -451,7 +446,6 @@ void handleSettings(AsyncWebServerRequest *request)
 
 void registerSettingsApi(AsyncWebServer &server)
 {
-    salt = esp_random();
     // The star takes every path with this prefix.
     server.on("/api/v1/settings/*", HTTP_GET | HTTP_POST | HTTP_PATCH, handleSettings, nullptr, receiveBody<maxBody>);
 }

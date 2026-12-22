@@ -1,6 +1,7 @@
 #include "settings/schema.h"
 #include "pins.h"
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 
 namespace fw::settings {
@@ -87,7 +88,7 @@ Issue assignText(const Field &field, void *draft, const Value &value)
             return Issue::BadText;
     if (length && base < (call ? 3 : field.min))
         return Issue::TooShort;
-    // Clear the rest, because tagOf() reads the whole array.
+    // Clear the rest, because sameValues() compares the whole array.
     char *target = static_cast<char *>(draft) + field.offset;
     std::memset(target, 0, field.size);
     std::memcpy(target, text, length);
@@ -262,17 +263,42 @@ void writeLive(const Group &group, void *live, const void *draft, unsigned row)
                     static_cast<const char *>(draft) + group.fields[i].offset, group.fields[i].size);
 }
 
-uint32_t tagOf(const Group &group, const void *draft, uint32_t salt)
+uint32_t tagOf(const Group &group, const void *draft)
 {
     // FNV-1a
-    uint32_t hash = 2166136261u ^ salt;
+    uint32_t hash = 2166136261u;
     for (unsigned i = 0; i < group.count; ++i)
     {
-        const auto *bytes = static_cast<const uint8_t *>(draft) + group.fields[i].offset;
-        for (unsigned n = 0; n < group.fields[i].size; ++n)
-            hash = (hash ^ bytes[n]) * 16777619u;
+        const Field &field = group.fields[i];
+        size_t length = field.size;
+        const char *bytes = static_cast<const char *>(draft) + field.offset;
+        char number[16];
+        if (field.store == Store::Chars)
+            bytes = textOf(field, draft, length);
+        else if (field.store == Store::F32)
+        {
+            // The settings file may give back the float next to the stored one.
+            length = std::snprintf(number, sizeof(number), "%.6g", numberOf(field, draft));
+            bytes = number;
+        }
+        if (field.kind == Kind::Secret)
+            length = length ? 1 : 0, bytes = "*";
+        for (size_t n = 0; n < length; ++n)
+            hash = (hash ^ uint8_t(bytes[n])) * 16777619u;
+        hash = (hash ^ 0xffu) * 16777619u; // the end of a text
     }
     return hash;
+}
+
+bool sameValues(const Group &group, const void *one, const void *other)
+{
+    for (unsigned i = 0; i < group.count; ++i)
+    {
+        const Field &field = group.fields[i];
+        if (std::memcmp(static_cast<const uint8_t *>(one) + field.offset, static_cast<const uint8_t *>(other) + field.offset, field.size))
+            return false;
+    }
+    return true;
 }
 
 const char *issueName(Issue issue)
