@@ -224,16 +224,14 @@ static void testFailedPrimaryUpdate(const Configuration &first, const Configurat
                 LITTLEFS.corruptOnFlush = primary;
             LITTLEFS.failRemove = !removable;
             const bool saved = saveConfiguration(primary, second);
-            assert(saved == removable);
+            assert(saved == (removable || fault != NotOpened));
             assert(LITTLEFS.files.at(backup) == secondBytes && !LITTLEFS.exists(stage));
             assert(LITTLEFS.exists(primary) == !removable);
 
             rebootFilesystem();
-            // Only a flash that cannot even remove the damaged file starts with settings that
-            // the save did not promise.
-            assertStoredRevision(primary, saved || fault != NotOpened ? second : first);
+            assertStoredRevision(primary, saved ? second : first);
             assert(LITTLEFS.files.at(backup) == secondBytes);
-            assert(LITTLEFS.files.at(primary) == (saved || fault != NotOpened ? secondBytes : firstBytes));
+            assert(LITTLEFS.files.at(primary) == (saved ? secondBytes : firstBytes));
         }
 }
 

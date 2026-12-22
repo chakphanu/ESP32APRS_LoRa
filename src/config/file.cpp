@@ -75,15 +75,16 @@ public:
 
 // A configuration file is only accepted when it is complete: exact size, an
 // opening brace and a closing brace. This catches the truncated / 0 byte files
-// that a low-flash or interrupted write used to leave behind.
-static bool verifyConfigFile(const char *filename, size_t expectedSize)
+// that a low-flash or interrupted write used to leave behind. Any size will do
+// without an expected one.
+static bool verifyConfigFile(const char *filename, size_t expectedSize = 0)
 {
     File f = LITTLEFS.open(filename, FILE_READ);
     if (!f)
         return false;
 
     size_t size = f.size();
-    if (size == 0 || size != expectedSize)
+    if (size == 0 || (expectedSize && size != expectedSize))
     {
         f.close();
         return false;
@@ -98,6 +99,26 @@ static bool verifyConfigFile(const char *filename, size_t expectedSize)
     f.close();
 
     return firstOk && lastOk && first == '{' && last == '}';
+}
+
+// The file system writes at the close, which reports no error and then leaves the old
+// content. That can have the same size.
+static bool sameFiles(const char *one, const char *other)
+{
+    File a = LITTLEFS.open(one, FILE_READ);
+    File b = LITTLEFS.open(other, FILE_READ);
+    bool same = a && b && a.size() == b.size();
+    uint8_t left[128], right[sizeof(left)];
+    while (same && a.available() > 0)
+    {
+        const size_t length = a.read(left, sizeof(left));
+        same = length != 0 && b.read(right, length) == length && memcmp(left, right, length) == 0;
+    }
+    if (a)
+        a.close();
+    if (b)
+        b.close();
+    return same;
 }
 
 // Copies src over dst and verifies the result. last.cfg is kept intact so it
@@ -146,7 +167,7 @@ static bool copyConfigFile(const char *src, const char *dst, size_t expectedSize
         log_d("Copy %s to %s failed (%u/%u byte)", src, dst, (unsigned int)total, (unsigned int)expectedSize);
         return false;
     }
-    return verifyConfigFile(dst, expectedSize);
+    return sameFiles(src, dst);
 }
 
 // Saves the configuration to a file
@@ -169,6 +190,9 @@ bool saveConfiguration(const char *filename, const Configuration &config)
             return false;
         }
 
+        // One that a power cut has left could pass for the new one.
+        if (LITTLEFS.exists(stage))
+            LITTLEFS.remove(stage);
         File file = LITTLEFS.open(stage, FILE_WRITE);
         if (!file)
         {
@@ -209,8 +233,9 @@ bool saveConfiguration(const char *filename, const Configuration &config)
         }
         else
         {
-            // Without this file the next start uses the copy, which is verified.
-            saved = LITTLEFS.remove(filename) || !LITTLEFS.exists(filename);
+            // Without this file, or with a part of it, the next start uses the copy,
+            // which is verified. It uses the old file if that is still there.
+            saved = LITTLEFS.remove(filename) || !verifyConfigFile(filename);
             log_e("Failed to update %s, the settings are in %s", filename, fw::config_paths::backupFile);
         }
 

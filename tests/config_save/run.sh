@@ -17,3 +17,7 @@ done
     ../../src/config/file.cpp ../../src/config/json_fields.cpp ../../src/config/normalize.cpp ../../src/config/persistence.cpp \
     ../../src/config/serial_settings.cpp conversion/test.cpp -o "$tmp/conversion"
 "$tmp/conversion"
+"${CXX:-c++}" -std=c++17 -O1 -w -pthread -Ifaults -I../config -I"$tmp" -I"$json" \
+    -I../../include -I../../src -I../../src/config -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 -DPPPOS \
+    ../../src/config/file.cpp ../../src/config/json_fields.cpp ../../src/config/normalize.cpp faults/test.cpp -o "$tmp/faults"
+"$tmp/faults"
