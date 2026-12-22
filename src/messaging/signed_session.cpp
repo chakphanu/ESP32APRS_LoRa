@@ -76,13 +76,7 @@ public:
         board.run(command, reply, size);
         board.ranPlain(sender, command, reply);
     }
-    bool accept(char *problem, size_t size) override
-    {
-        const bool good = board.accept(problem, size);
-        if (!good)
-            board.ranPlain(sender, "all of them", "UNDONE");
-        return good;
-    }
+    bool accept(char *problem, size_t size) override { return board.accept(problem, size); }
 
 private:
     Board &board;
@@ -95,6 +89,8 @@ Outcome runAll(Board &board, const char *sender, uint32_t index, const char *com
         return runCommands(index, commands, board, source);
     Reporter reporter(board, sender);
     const Outcome outcome = runCommands(index, commands, reporter, source);
+    if (outcome.refused)
+        board.ranPlain(sender, "all of them", "UNDONE");
     if (outcome.restart)
         board.ranPlain(sender, "AT+RESET", "RESTART"); // It runs later.
     return outcome;
@@ -241,6 +237,8 @@ void Session::run(const Event &event, uint32_t now)
         return refuse(noMemory);
     }
     const Outcome outcome = runAll(board, event.sender, event.index, event.text, event.source);
+    if (changes && outcome.refused)
+        board.undoBatch();
     if (changes)
         board.endBatch(false);
     if (restarts && !outcome.restart)

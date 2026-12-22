@@ -205,13 +205,20 @@ Outcome runCommands(uint32_t index, const char *commands, Executor &executor, So
                 strcpy(answer, "RESTART");
             else
                 executor.run(command, answer, sizeof(answer));
+            // Half of a change is worse than none.
+            if (!strcmp(answer, "ERR") && changesSettings(commands))
+            {
+                outcome.refused = true;
+                snprintf(answer, sizeof(answer), "ERR: %.60s", command);
+                break;
+            }
             append(replies, done ? "^" : " ");
             append(replies, answer);
             if (!strcmp(answer, "ERR") || !strncmp(answer, "Failed", 6))
                 break; // For example AT+SAVECONFIG. A restart would lose the change.
         }
         // Also after a command that failed: those before it have changed something.
-        if (!asked)
+        if (!asked && !outcome.refused)
             outcome.refused = !executor.accept(answer, sizeof(answer));
         outcome.complete = done == count && !outcome.refused;
     }

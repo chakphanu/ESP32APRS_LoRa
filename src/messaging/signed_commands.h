@@ -55,7 +55,7 @@ struct Outcome
     char reply[replyChars + 1];
     bool restart;  // The batch ended with AT+RESET. Send the reply first.
     bool complete; // No command failed or was refused.
-    bool refused;  // For its values. Nothing was changed or saved.
+    bool refused;  // For a value. Nothing was saved. Undo the settings that did change.
 };
 
 // Runs a batch for Plan::Run or Plan::Trial. Nothing of another one runs. A

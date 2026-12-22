@@ -630,7 +630,7 @@ static void testCommands()
         const Outcome outcome = runCommands(10, commands, fake);
         if (reply != outcome.reply)
             printf("%s: %s\n", commands, outcome.reply);
-        assert(outcome.complete == (!strstr(outcome.reply, "ERR") && !strstr(outcome.reply, "Failed")));
+        assert(outcome.complete == !strstr(outcome.reply, "Failed"));
         assert(reply == outcome.reply && fake.ran.size() == ran + 1 && fake.asked == 1 && outcome.restart == restart && !outcome.refused);
         // A value that is not allowed: nothing is saved, and no restart.
         fake = {};
@@ -642,12 +642,18 @@ static void testCommands()
     };
     check("AT+DIGI_EN=1", "#00A 1/1 OK", 1);
     check("AT+DIGI_EN=1^AT+DIGI_EN?^AT", "#00A 3/3 OK^1^OK", 3);
-    check("AT+DIGI_EN=1^AT+DIM=9^AT+SAVECONFIG", "#00A 1/3 OK^ERR", 2);
     check("AT+LONG?^AT", "#00A 2/2 " + std::string(58, 'L'), 2);
     check("AT+ODD?", "#00A 1/1 a.b.c.d..", 1);
     check("AT+SAVECONFIG^AT+RESET", "#00A 2/2 OK^RESTART", 1, true);
     check("AT+RESTART", "#00A 1/1 RESTART", 0, true);
     check("AT+TRIAL=" HASH "^AT+RF_FREQ=433.775^AT", "#00A 2/2 OK^OK", 2);
+    {
+        // A value that the command itself does not take. Its text may be long.
+        Fake fake;
+        const Outcome outcome = runCommands(10, "AT+DIGI_EN=1^AT+DIM=9^AT+SAVECONFIG", fake);
+        assert(std::string(outcome.reply) == "#00A NOT DONE, ERR: AT+DIM=9" && outcome.refused && !outcome.complete && !outcome.restart);
+        assert((fake.ran == std::vector<std::string>{"AT+DIGI_EN=1", "AT+DIM=9"}) && !fake.asked);
+    }
     // Nothing of a batch runs if one command is not allowed.
     for (const char *bad : {"AT+SAVECONFIG^AT+DIGI_EN=1", "AT+DIGI_EN=1^AT+SAVECONFIG^AT+DIGI_EN?^AT+DIGI_INTERVAL=0",
                             "AT+DIGI_EN=1^AT+HTTP_PASSWORD=\"x\"", "AT+RESET^AT", "AT^hello", "AT^", "AT^ATX", "^AT", "", "AT+RESET ^AT", "AT+RF_FREQ=433.775", "AT+CONFIRM=001", "AT+NEW_SECRET=x",
@@ -720,7 +726,7 @@ struct FakeBoard final : Board
         const size_t equals = text.find('=');
         if (text == "AT+SAVECONFIG")
             return (void)snprintf(reply, size, locked || !save() ? "Failed to Save Configuration" : "Configuration Saved");
-        const bool bad = text == "AT+RF_BW=9";
+        const bool bad = text == "AT+RF_BW=9" || text == "AT+WX_EN=9";
         assert(equals == std::string::npos || !undo.empty());
         if (equals != std::string::npos && !bad)
             ram[text.substr(3, equals - 3)] = text.substr(equals + 1);
@@ -1100,7 +1106,7 @@ static void testSession()
             else
                 board.batch(6, bad);
             board.pass(20);
-            assert(board.sent.back() == "#006 NOT DONE, digi_beacon interval out_of_range");
+            assert(board.sent.back() == (strstr(bad, "RF_BW") ? "#006 NOT DONE, ERR: AT+RF_BW=9" : "#006 NOT DONE, digi_beacon interval out_of_range"));
             assert(board.ram == before && board.flash == before && board.session->ready() && !board.held && !board.locked && !board.timer);
         }
         assert(board.order.find_first_of("wRa") == std::string::npos);
@@ -1143,7 +1149,7 @@ static void testSession()
         board.radioWorks = works;
         board.batch(5, works ? trialOf(secret, "AT+RF_FREQ=433.775^AT+RF_BW=9^AT").c_str() : trial);
         board.pass(8);
-        assert(board.sent.back() == (works ? "#005 1/3 OK^ERR" : "#005 RADIO REFUSED THE SETTINGS"));
+        assert(board.sent.back() == (works ? "#005 NOT DONE, ERR: AT+RF_BW=9" : "#005 RADIO REFUSED THE SETTINGS"));
         assert(board.session->ready() == works && board.locked != works && board.order.back() == 'r' && board.confirm(right) == Taken::Dropped);
         assert((board.radio == old) == works && (board.ram == old) == works && (board.timer == 0) == works);
         board.pass(12);
@@ -1366,6 +1372,15 @@ static void testPlainSession()
             assert(board.reported.back() == "N0CALL-7 all of them UNDONE" && board.ram == old && board.flash == old);
             assert(board.ask("AT+DIGI_INTERVAL=0^AT+RESET") == "NOT DONE, digi_beacon interval out_of_range" && !board.marked && !board.held);
         }
+        for (const char *bad : {"AT+DIGI_EN=1^AT+RF_BW=9", "AT+RF_FREQ=433.5^AT+RF_BW=9"})
+        {
+            board.ask(bad);
+            board.pass(20);
+            assert(board.sent.back() == "NOT DONE, ERR: AT+RF_BW=9" && board.reported.back() == "N0CALL-7 all of them UNDONE");
+            assert(board.ram == old && board.flash == old && board.radio == old && phase(board) == Phase::Idle);
+        }
+        board.batch(9, "AT+DIGI_EN=1^AT+WX_EN=9^AT+SAVECONFIG");
+        assert(board.sent.back() == "#009 NOT DONE, ERR: AT+WX_EN=9" && board.ram == old && board.flash == old);
         board.update = true;
         for (int i = 0; i < 5; ++i)
             assert(board.ask("AT+RF_FREQ=433.775") == "NOT STARTED, FIRMWARE UPDATE RUNS" && !board.locked);

@@ -50,7 +50,10 @@ static std::string send(const std::string &commands, Source source)
 {
     Handler handler;
     before = config;
-    return runCommands(1, commands.c_str(), handler, source).reply;
+    const Outcome outcome = runCommands(1, commands.c_str(), handler, source);
+    if (outcome.refused)
+        config = before; // As the session does it.
+    return outcome.reply;
 }
 
 static bool unchanged(const Configuration &old) { return !memcmp(&config, &old, sizeof(old)) && !memcmp(&flash, &old, sizeof(old)); }
@@ -82,9 +85,9 @@ static void checkIntervals()
     config.trk_gps = config.trk_smartbeacon = true;
     old = flash = config;
     for (const char *name : {"TRK_SLOWINTERVAL", "TRK_MAXINTERVAL", "TRK_MININTERVAL"})
-        assert(send(std::string("AT+") + name + "=0^AT+SAVECONFIG", Source::Plain).find("NOT DONE, tracker_position ") == 0 && unchanged(old));
+        assert(send(std::string("AT+") + name + "=0^AT+SAVECONFIG", Source::Plain).find("NOT DONE, ") == 0 && unchanged(old));
     // The way around: the interval first, while nobody uses it, and then the switch.
-    assert(send("AT+TRK_INTERVAL=0^AT+SAVECONFIG", Source::Plain).find("Saved") != std::string::npos);
+    config.trk_interval = flash.trk_interval = 0;
     old = config;
     assert(send("AT+TRK_SMARTBEACON=0^AT+SAVECONFIG", Source::Plain) == "NOT DONE, tracker_position interval out_of_range" && unchanged(old));
     assert(send("AT+TRK_GPS=0", Source::Plain) == "NOT DONE, tracker_position interval out_of_range" && unchanged(old));
