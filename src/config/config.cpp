@@ -15,6 +15,8 @@
 #include "FS.h"
 #include <ArduinoJson.h>
 #include <algorithm>
+#include <cmath>
+#include <cstdio>
 #include <cstring>
 
 extern fs::LITTLEFSFS LITTLEFS;
@@ -153,6 +155,20 @@ static bool copyConfigFile(const char *src, const char *dst, size_t expectedSize
         return false;
     }
     return verifyConfigFile(dst, expectedSize);
+}
+
+// Adds a number that a load reads as the same float. The library writes only six decimals,
+// which leaves two digits of 0.0000125. With nine digits it also reads through a double.
+static void addExact(JsonArray array, float value)
+{
+    if (!std::isfinite(value) || (std::fabs(value) < 1e6f && value == std::trunc(value)))
+    {
+        array.add(value);
+        return;
+    }
+    char text[20];
+    snprintf(text, sizeof(text), "%.8e", value);
+    array.add(serialized(text));
 }
 
 // Saves the configuration to a file
@@ -630,9 +646,9 @@ bool saveConfiguration(const char *filename, const Configuration &config)
             sensor.add(config.sensor[i].address);
             sensor.add(config.sensor[i].samplerate);
             sensor.add(config.sensor[i].averagerate);
-            sensor.add(config.sensor[i].eqns[0]);
-            sensor.add(config.sensor[i].eqns[1]);
-            sensor.add(config.sensor[i].eqns[2]);
+            addExact(sensor, config.sensor[i].eqns[0]);
+            addExact(sensor, config.sensor[i].eqns[1]);
+            addExact(sensor, config.sensor[i].eqns[2]);
             sensor.add(config.sensor[i].type);
             sensor.add(config.sensor[i].parm);
             sensor.add(config.sensor[i].unit);

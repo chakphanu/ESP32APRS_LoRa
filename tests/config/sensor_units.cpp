@@ -3,7 +3,9 @@
 #include "LITTLEFS.h"
 #include "weather/data.h"
 #include <ArduinoJson.h>
+#include <cfloat>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <string>
 
@@ -39,17 +41,12 @@ std::string stored(const Configuration &settings)
 }
 
 // The same settings as an older version has written them, or a newer one.
-std::string withKey(const std::string &file, int number)
+std::string withKey(std::string file, int number)
 {
-    JsonDocument doc;
-    assert(!deserializeJson(doc, file));
-    assert(doc["sensorUnits"] == 1);
-    doc.remove("sensorUnits");
-    if (number)
-        doc["sensorUnits"] = number;
-    std::string out;
-    serializeJson(doc, out);
-    return out;
+    const std::string key = "\"sensorUnits\":1,";
+    const size_t at = file.find(key);
+    assert(at != std::string::npos);
+    return file.replace(at, key.size(), number ? "\"sensorUnits\":" + std::to_string(number) + "," : "");
 }
 
 std::string oldFile(const Configuration &settings)
@@ -319,11 +316,7 @@ void testRepeats()
     {
         for (const std::string &file : {old, wanted})
         {
-            JsonDocument doc;
-            assert(!deserializeJson(doc, file));
-            doc["sensorUnits"] = 1;
-            std::string current;
-            serializeJson(doc, current);
+            const std::string current = file == old ? stored(*mixed()) : file;
             LITTLEFS = {};
             LITTLEFS.files[primary] = withKey(current, number);
             const Loaded later = load();
@@ -349,6 +342,75 @@ void testRepeats()
         LITTLEFS.files[backup] = old;
         expectConverted(wanted, true);
     }
+}
+
+void checkCoefficients(const Configuration &settings)
+{
+    const std::string file = stored(settings);
+    const Loaded result = load();
+    const Configuration &loaded = *result.settings;
+    for (unsigned row = 0; row < SENSOR_NUMBER; ++row)
+        for (unsigned i = 0; i < 3; ++i)
+        {
+            const float before = settings.sensor[row].eqns[i], after = loaded.sensor[row].eqns[i];
+            if (before != after)
+            {
+                fprintf(stderr, "%.9g became %.9g\n", before, after);
+                abort();
+            }
+        }
+    assert(stored(loaded) == file);
+}
+
+// A coefficient comes back as the same float, however small a conversion has made it.
+void testCoefficients()
+{
+    stored(*empty());
+    Settings settings = load().settings; // With what a load puts in the place of empty names.
+    unsigned next = 0;
+    const auto add = [&](float value) {
+        settings->sensor[next / 3].eqns[next % 3] = value;
+        if (++next == SENSOR_NUMBER * 3)
+        {
+            checkCoefficients(*settings);
+            next = 0;
+        }
+    };
+    for (const float value : {0.0f, 1.0f, -1.0f, 0.2f, 0.00018f, 0.00768f, 1.25e-5f, 1.5625e-5f, 9999999.0f, 1e7f, 16777217.0f,
+                              4294967296.0f, FLT_MIN, -FLT_MAX, FLT_MAX, FLT_TRUE_MIN})
+        add(value);
+    for (float value = 0.01f; value < 100; value *= 1.0017f) // What an owner may have, and a thousandth of it.
+    {
+        add(value);
+        add(value / 1000);
+    }
+    uint32_t seed = 1;
+    for (unsigned i = 0; i < 60000; ++i)
+    {
+        seed = seed * 1664525 + 1013904223;
+        const uint32_t bits = seed ^ seed >> 15;
+        float value;
+        memcpy(&value, &bits, sizeof(value));
+        if (std::isfinite(value))
+            add(value);
+    }
+    // Not a number is no number in the file either, and the file stays readable.
+    settings = empty();
+    settings->sensor[0].eqns[1] = NAN;
+    settings->sensor[1].eqns[1] = INFINITY;
+    settings->sensor[2].eqns[1] = 0.5f;
+    stored(*settings);
+    const Loaded odd = load();
+    assert(odd.settings->sensor[0].eqns[1] == 0 && odd.settings->sensor[1].eqns[1] == 0 && odd.settings->sensor[2].eqns[1] == 0.5f);
+
+    // The review measured 1.25e-5 for this row, and 1.2e-5 after the next start.
+    settings = empty();
+    setRow(*settings, 0, PORT_ADC, SENSOR_CURRENT, 0, 0.0125f, 0, "mA");
+    settings->wx_sensor_enable[24] = true;
+    settings->wx_sensor_ch[24] = 1;
+    const Loaded converted = loadOld(*settings);
+    assert(converted.converted);
+    checkCoefficients(*converted.settings);
 }
 
 // The power goes off at any byte of the save after a conversion.
@@ -430,6 +492,7 @@ int main()
     testWeatherCurrent();
     testRowsOfOneSensor();
     testRepeats();
+    testCoefficients();
     testPowerLoss();
     puts("Units of older sensor settings passed");
 #endif
