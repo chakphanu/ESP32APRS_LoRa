@@ -19,11 +19,12 @@ static uint32_t now;
 
 uint32_t millis() { return now; }
 
-String handleATCommand(String command, AtSource, size_t room)
+String handleATCommand(String command, AtSource source, size_t room)
 {
+    assert(source == AtSource::Mqtt);
     commands.push_back(command);
     replyRoom = room;
-    return "OK";
+    return ("OK " + command).c_str();
 }
 
 bool pkgTxPush(const char *info, size_t length, int delay, uint8_t channel)
@@ -91,7 +92,7 @@ static void connecting()
     assert(mqttPublish("a", "old"));
     mqttReconnect();
     service();
-    assert(sent() == (Lines{"disconnect", "connect 123456789ABC other 1884 user:pass", greeting[1], greeting[2]}));
+    assert(sent() == (Lines{"a old", "disconnect", "connect 123456789ABC other 1884 user:pass", greeting[1], greeting[2]}));
     service();
     assert(sent().empty() && mqttConnected());
 
@@ -99,7 +100,7 @@ static void connecting()
     assert(mqttPublish("a", "old"));
     config.en_mqtt = false;
     service();
-    assert(sent() == Lines{"disconnect"} && !mqttConnected());
+    assert(sent() == (Lines{"a old", "disconnect"}) && !mqttConnected());
     service();
     assert(sent().empty());
 }
@@ -116,6 +117,18 @@ static void sending()
     assert(mqttPublish("t", longest) && !mqttPublish("tt", longest) && !mqttPublish(longest + "xx", ""));
     service();
     assert(sent() == Lines{"t " + longest});
+
+    // The same for every topic: the queue accepts what the client accepts.
+    for (size_t topic = 1; topic < sizeof(config.mqtt_topic); ++topic)
+        for (size_t payload = 505 - topic - 1; payload <= 505 - topic + 1; ++payload)
+        {
+            const std::string name(topic, 't'), text(payload, 'x');
+            const bool direct = clientMQTT.publish(name.c_str(), text.c_str());
+            const Lines wire = sent();
+            assert(mqttPublish(name, text) == direct);
+            service();
+            assert(sent() == wire);
+        }
 
     // A full queue refuses the newest message and works on afterwards.
     Lines expected;
@@ -191,7 +204,10 @@ static void deleting(bool parked, bool socketLost)
     now += 5000;
     service();
     const Lines rest = sent();
-    assert(rest == (socketLost ? greeting : parked ? Lines{} : Lines{"t 2", "t 3"}));
+    Lines expected = socketLost || parked ? greeting : Lines{"t 2", "t 3"};
+    if (parked && !socketLost) // The next owner closes the old connection.
+        expected.insert(expected.begin(), "disconnect");
+    assert(rest == expected);
     for (int i = 0; i < 8; ++i)
         assert(mqttPublish("t", "x"));
     service();
@@ -305,7 +321,14 @@ static void receiving()
     config.at_cmd_mqtt = true;
     receive("AT+VER?");
     assert(queued.size() == 3 && commands == Lines{"AT+VER?"});
-    assert(sent() == Lines{"station/out OK"} && replyRoom == 512 - 5 - 2 - strlen("station/out"));
+    assert(sent() == Lines{"station/out OK AT+VER?"} && replyRoom == 512 - 5 - 2 - strlen("station/out"));
+
+    // Answers follow their requests, whatever the queue holds.
+    assert(mqttPublish("t", "1") && mqttPublish("t", "2"));
+    clientMQTT.incoming = {"AT+A?", "AT+B?"};
+    service();
+    service();
+    assert(sent() == (Lines{"station/out OK AT+A?", "t 1", "t 2", "station/out OK AT+B?"}));
 }
 
 int main()

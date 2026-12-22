@@ -61,7 +61,7 @@ void MqttLink::service(bool linkUp)
 {
     if (resetRequested.exchange(false))
     {
-        client.disconnect();
+        close();
         session.restart();
     }
     // This also closes a socket that the peer has closed.
@@ -76,8 +76,7 @@ void MqttLink::service(bool linkUp)
         sendQueued();
         break;
     case MqttSession::Step::Close:
-        client.disconnect();
-        setOnline(false);
+        close();
         break;
     case MqttSession::Step::None:
         break;
@@ -117,9 +116,18 @@ void MqttLink::connect()
     setOnline(true);
 }
 
+// What was accepted before still goes out.
+void MqttLink::close()
+{
+    sendQueued();
+    client.disconnect();
+    setOnline(false);
+}
+
 void MqttLink::sendQueued()
 {
-    for (;;)
+    // Not more than one full queue, even if a producer keeps adding.
+    for (size_t i = 0; i < Queue::slots; ++i)
     {
         portENTER_CRITICAL(&mux);
         const auto *message = queue.front();

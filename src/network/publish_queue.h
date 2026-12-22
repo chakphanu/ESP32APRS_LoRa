@@ -15,6 +15,8 @@ template <size_t Slots, size_t Longest> // Longest topic and payload together.
 class PublishQueue
 {
 public:
+    static constexpr size_t slots = Slots;
+
     class Message
     {
         friend class PublishQueue;

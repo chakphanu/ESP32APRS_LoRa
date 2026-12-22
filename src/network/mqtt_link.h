@@ -30,11 +30,17 @@ public:
     // Owner only, on every pass. Contains all calls to the client.
     void service(bool linkUp);
     // Only while the owner is held at its safe point, before it is suspended
-    // or deleted.
-    void parked() { setOnline(false); }
+    // or deleted. The caller must not wait for the socket, so the next pass of
+    // the owner closes it.
+    void parked()
+    {
+        setOnline(false);
+        resetRequested = true;
+    }
 
 private:
-    // publish() of the client refuses more than fits its buffer.
+    // Exactly what publish() of the client can take with its buffer, so the
+    // queue never refuses a message that the client would send.
     using Queue = PublishQueue<8, MQTT_MAX_PACKET_SIZE - MQTT_MAX_HEADER_SIZE - 2>;
 
     // The client keeps a pointer to the host name.
@@ -50,6 +56,7 @@ private:
 
     void setOnline(bool value);
     void connect();
+    void close();
     void sendQueued();
 
     PubSubClient &client;
