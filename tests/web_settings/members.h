@@ -1,0 +1,137 @@
+// Where each setting of the API is stored. Written by hand and apart from the tables in
+// src/settings, so that a row there that names the wrong member shows up.
+#pragma once
+#include "aprs/packet_type.h"
+#include "config.h"
+#include <string>
+#include <vector>
+
+struct Member
+{
+    struct Part { void *at; size_t size; };
+    std::string path, key;
+    std::vector<Part> parts;
+    uint16_t bits = 0; // of a 16 bit filter, or of one byte
+};
+
+inline std::vector<Member> membersOf(Configuration &c)
+{
+    std::vector<Member> all;
+    std::string path;
+    const auto add = [&](const char *key, auto &member) { all.push_back({path, key, {{&member, sizeof(member)}}}); };
+    const auto bit = [&](const char *key, auto &member, uint16_t bits) { all.push_back({path, key, {{&member, sizeof(member)}}, bits}); };
+
+    for (RadioConfig *radio : {&c.rf, &c.rf1})
+    {
+        path = radio == &c.rf ? "radio" : "radio2";
+        add("enable", radio->en), add("chip", radio->type), add("mode", radio->mode), add("freq", radio->freq);
+        add("freq_offset", radio->freq_offset), add("power", radio->power), add("pa_gain", radio->pa);
+        add("max_power", radio->max_power), add("lna_gain", radio->lna_ext), add("rx_boost", radio->rx_boost);
+        add("bandwidth", radio->bw), add("preamble", radio->preamble), add("sf", radio->sf), add("cr", radio->cr);
+        add("sync", radio->sync), add("ax25", radio->ax25), add("cad", radio->cad), add("bitrate", radio->br);
+        add("shaping", radio->shaping), add("encoding", radio->encoding);
+    }
+    path = "transmit";
+    add("tx_timeslot", c.tx_timeslot);
+    path = "server";
+    add("server", c.igate_host), add("port", c.aprs_port);
+
+    path = "igate";
+    add("enable", c.igate_en), add("callsign", c.igate_mycall), add("ssid", c.igate_ssid), add("rf_to_inet", c.rf2inet);
+    add("inet_to_rf", c.inet2rf), add("server_filter", c.igate_filter);
+    path = "igate_beacon";
+    add("beacon", c.igate_bcn), add("interval", c.igate_interval), add("object", c.igate_object), add("symbol", c.igate_symbol);
+    add("path", c.igate_path), add("comment", c.igate_comment), add("phg", c.igate_phg), add("timestamp", c.igate_timestamp);
+    add("use_gnss", c.igate_gps), add("latitude", c.igate_lat), add("longitude", c.igate_lon), add("altitude", c.igate_alt);
+    add("via_rf", c.igate_loc2rf), add("via_rf2", c.igate_loc2rf2), add("via_inet", c.igate_loc2inet);
+    add("status", c.igate_status), add("status_interval", c.igate_sts_interval), add("telemetry_every", c.igate_tlm_interval);
+
+    path = "digi";
+    add("enable", c.digi_en), add("backup", c.digi_auto), add("callsign", c.digi_mycall), add("ssid", c.digi_ssid);
+    add("repeat_delay", c.digi_delay);
+    path = "digi_beacon";
+    add("beacon", c.digi_bcn), add("interval", c.digi_interval), add("symbol", c.digi_symbol), add("path", c.digi_path);
+    add("comment", c.digi_comment), add("phg", c.digi_phg), add("timestamp", c.digi_timestamp), add("use_gnss", c.digi_gps);
+    add("latitude", c.digi_lat), add("longitude", c.digi_lon), add("altitude", c.digi_alt), add("via_rf", c.digi_loc2rf);
+    add("via_rf2", c.digi_loc2rf2), add("via_inet", c.digi_loc2inet), add("status", c.digi_status);
+    add("status_interval", c.digi_sts_interval), add("telemetry_every", c.digi_tlm_interval);
+
+    path = "tracker";
+    add("enable", c.trk_en), add("callsign", c.trk_mycall), add("ssid", c.trk_ssid), add("object", c.trk_item);
+    add("path", c.trk_path), add("comment", c.trk_comment), add("timestamp", c.trk_timestamp), add("compress", c.trk_compress);
+    add("mice_type", c.trk_mice_type), add("send_altitude", c.trk_altitude), add("via_rf", c.trk_loc2rf);
+    add("via_rf2", c.trk_loc2rf2), add("via_inet", c.trk_loc2inet), add("status", c.trk_status);
+    add("status_interval", c.trk_sts_interval), add("telemetry_every", c.trk_tlm_interval), add("ask_rssi", c.trk_rssi);
+    add("ask_snr", c.trk_snr), add("ask_freq_error", c.trk_freqerr);
+    path = "tracker_position";
+    add("use_gnss", c.trk_gps), add("latitude", c.trk_lat), add("longitude", c.trk_lon), add("altitude", c.trk_alt);
+    add("smart", c.trk_smartbeacon), add("interval", c.trk_interval), add("symbol", c.trk_symbol);
+    add("symbol_moving", c.trk_symmove), add("symbol_standing", c.trk_symstop), add("slow_speed", c.trk_lspeed);
+    add("fast_speed", c.trk_hspeed), add("standing_interval", c.trk_slowinterval), add("moving_interval", c.trk_maxinterval);
+    add("turn_interval", c.trk_mininterval), add("turn_angle", c.trk_minangle);
+
+    path = "weather";
+    add("enable", c.wx_en), add("callsign", c.wx_mycall), add("ssid", c.wx_ssid), add("object", c.wx_object);
+    add("comment", c.wx_comment), add("path", c.wx_path), add("interval", c.wx_interval), add("timestamp", c.wx_timestamp);
+    add("via_rf", c.wx_2rf), add("via_rf2", c.wx_2rf2), add("via_inet", c.wx_2inet), add("use_gnss", c.wx_gps);
+    add("latitude", c.wx_lat), add("longitude", c.wx_lon), add("altitude", c.wx_alt);
+    path = "weather_sources";
+    // The order of the WX_ flags in weather/binding.h.
+    unsigned source = 0;
+    for (const char *key : {"wind_dir", "wind_speed", "wind_gust", "temperature", "rain", "rain_24h", "rain_midnight",
+                            "humidity", "pressure", "luminosity", "snow", "soil_temp", "soil_moisture", "water_temp",
+                            "water_tds", "water_level", "pm25", "pm10", "co2", "ch2o", "tvoc", "uv", "sound",
+                            "battery_volt", "battery_current", "solar_volt"})
+    {
+        all.push_back({path, key, {{&c.wx_sensor_enable[source], 1}, {&c.wx_sensor_avg[source], 1}, {&c.wx_sensor_ch[source], 1}}});
+        ++source;
+    }
+    for (unsigned i = 0; i < SENSOR_NUMBER; ++i)
+    {
+        SensorInfo &sensor = c.sensor[i];
+        path = "sensor/" + std::to_string(i + 1);
+        add("enable", sensor.enable), add("type", sensor.type), add("name", sensor.parm), add("unit", sensor.unit);
+        add("input", sensor.port), add("address", sensor.address), add("sample_time", sensor.samplerate);
+        add("average_time", sensor.averagerate), add("factor_a", sensor.eqns[0]), add("factor_b", sensor.eqns[1]);
+        add("factor_c", sensor.eqns[2]);
+    }
+
+    path = "telemetry";
+    add("enable", c.tlm0_en), add("callsign", c.tlm0_mycall), add("ssid", c.tlm0_ssid), add("path", c.tlm0_path);
+    add("comment", c.tlm0_comment), add("interval", c.tlm0_data_interval), add("names_interval", c.tlm0_info_interval);
+    add("via_rf", c.tlm0_2rf), add("via_rf2", c.tlm0_2rf2), add("via_inet", c.tlm0_2inet);
+    for (unsigned i = 0; i < 13; ++i)
+    {
+        path = i < 5 ? "telemetry_number/" + std::to_string(i + 1) : "telemetry_bit/" + std::to_string(i - 4);
+        add(i < 5 ? "counter" : "state", c.tml0_data_channel[i]), add("name", c.tlm0_PARM[i]), add("unit", c.tlm0_UNIT[i]);
+        if (i < 5)
+            add("factor_a", c.tlm0_EQNS[i][0]), add("factor_b", c.tlm0_EQNS[i][1]), add("factor_c", c.tlm0_EQNS[i][2]);
+        else
+            bit("active_high", c.tlm0_BITS_Active, 1 << (i - 5));
+    }
+#define CHANNELS(name, member)                                                                                      \
+    for (unsigned i = 0; i < 5; ++i)                                                                                \
+    {                                                                                                               \
+        path = name + std::to_string(i + 1);                                                                        \
+        add("sensor", c.member##_sensor[i]), add("name", c.member##_PARM[i]), add("unit", c.member##_UNIT[i]);      \
+        add("precision", c.member##_precision[i]), add("offset", c.member##_offset[i]);                             \
+        add("factor_a", c.member##_EQNS[i][0]), add("factor_b", c.member##_EQNS[i][1]), add("factor_c", c.member##_EQNS[i][2]); \
+    }
+    CHANNELS("igate_channel/", igate_tlm)
+    CHANNELS("digi_channel/", digi_tlm)
+    CHANNELS("tracker_channel/", trk_tlm)
+#undef CHANNELS
+
+    for (const auto &[name, filter] : {std::pair<const char *, uint16_t *>{"rf_to_inet", &c.rf2inetFilter},
+                                       {"inet_to_rf", &c.inet2rfFilter}, {"digi_filter", &c.digiFilter}})
+    {
+        path = name;
+        bit("pass_message", *filter, FILTER_MESSAGE), bit("pass_position", *filter, FILTER_POSITION);
+        bit("pass_object", *filter, FILTER_OBJECT), bit("pass_item", *filter, FILTER_ITEM);
+        bit("pass_weather", *filter, FILTER_WX), bit("pass_telemetry", *filter, FILTER_TELEMETRY);
+        bit("pass_status", *filter, FILTER_STATUS), bit("pass_query", *filter, FILTER_QUERY), bit("pass_buoy", *filter, FILTER_BUOY);
+        if (filter == &c.rf2inetFilter)
+            bit("pass_all", *filter, FILTER_ENABLE_ALL);
+    }
+    return all;
+}

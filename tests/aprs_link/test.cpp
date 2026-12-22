@@ -1,11 +1,12 @@
 #include "link.h"
 #include <Arduino.h>
+#include <functional>
 #include "parse_aprs.h"
 
 Settings config;
 uint32_t now;
 ParseAPRS aprsParse;
-std::string input, output;
+std::string input, output, server;
 bool busy;
 bool online = false, accept = false, shortWrite = false;
 int attempts;
@@ -68,6 +69,45 @@ static void checkWriteCounts()
     }
     printf("Exact byte counts passed: %zu incomplete logins, %u payload/CRLF cases\n",
            login.size(), cases);
+}
+
+// The settings are read again for each connection, and a change ends the present one.
+static void checkChangedSettings()
+{
+    using Event = AprsIsSession::Event;
+    const Settings before = config;
+    char raw[300]{};
+    AprsIsLink link;
+    const auto login = [&] {
+        output.clear();
+        now += 60000;
+        link.poll(raw);
+        input = "# aprsc 2.1\r\n";
+        link.poll(raw);
+        input = "# logresp " + std::string(config.igate_mycall) + "-" + std::to_string(config.igate_ssid) + " verified, server T2TEST\r\n";
+        assert(link.poll(raw) == Event::Verified && link.connected());
+    };
+    const std::function<void()> changes[] = {
+        [] { strcpy(config.igate_host, "other"); }, [] { config.aprs_port = 24580; },
+        [] { strcpy(config.igate_filter, "m/10"); }, [] { strcpy(config.igate_mycall, "HS5TQB"); },
+        [] { config.igate_ssid = 5; }};
+    login();
+    for (const auto &change : changes)
+    {
+        const int connections = attempts;
+        link.poll(raw);
+        assert(online && link.connected() && attempts == connections);
+        change();
+        link.poll(raw);
+        assert(!online && !link.connected());
+        login();
+        assert(attempts == connections + 1 && server == std::string(config.igate_host) + ":" + std::to_string(config.aprs_port));
+        assert(output.find("user " + std::string(config.igate_mycall) + "-" + std::to_string(config.igate_ssid) + " ") == 0);
+        assert(output.find(" filter " + std::string(config.igate_filter) + "\r\n") != std::string::npos);
+    }
+    config = before;
+    link.poll(raw);
+    puts("A changed server, port, filter or call sign connects again");
 }
 
 int main()
@@ -133,6 +173,8 @@ int main()
     link.poll(raw);
     assert(!online && !link.connected());
     checkWriteCounts();
+    budget = SIZE_MAX;
+    checkChangedSettings();
     puts("Read-only login, Mode B busy/deferred deletion, wake and short login passed");
     puts("Offline TCP link passed: retry, split banner, login, gate, split RX, long line, short write");
 }

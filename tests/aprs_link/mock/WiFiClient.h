@@ -5,14 +5,14 @@
 #include <cstring>
 #include <string>
 
-extern std::string input, output;
+extern std::string input, output, server;
 extern bool online, accept, shortWrite;
 extern int attempts;
 extern size_t budget;
 
 class WiFiClient {
 public:
-    bool connect(const char *, int, int) { ++attempts; return online = accept; }
+    bool connect(const char *host, int port, int) { ++attempts; server = host + (':' + std::to_string(port)); return online = accept; }
     void stop() { online = false; input.clear(); }
     void setNoDelay(bool) {}
     bool connected() { return online; }

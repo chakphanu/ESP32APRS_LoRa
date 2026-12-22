@@ -15,10 +15,14 @@ done
 wait
 # No group has a secret yet, so the test adds one to the table.
 python3 - "$tmp/api_settings.cpp" <<'PY'
+import re
 import sys
 source = open("../../src/web/api_settings.cpp").read()
 table = "const Binding bindings[] = {\n"
 assert source.count(table) == 1
+members = open("members.h").read()
+for key in re.findall(r'^    \{"(\w+)", ', source.split(table)[1].split("};")[0], re.M):
+    assert f'"{key}"' in members or f'"{key}/' in members, key
 source = source.replace(table, table + '    {"secret", secretGroup, &secretLive, 0},\n')
 open(sys.argv[1], "w").write(source.replace("namespace fw::web {\n", '#include "secret_group.h"\nnamespace fw::web {\n', 1))
 PY

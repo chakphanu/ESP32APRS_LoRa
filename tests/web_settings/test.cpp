@@ -5,9 +5,11 @@
 #include "app/power_activity.h"
 #include "config.h"
 #include "config_persistence.h"
+#include "members.h"
 #include "request_guard.h"
 #include "secret_group.h"
 #include "sensors/lifecycle.h"
+#include <ArduinoJson.h>
 #include <ESPAsyncWebServer.h>
 #include <functional>
 #include <iostream>
@@ -280,6 +282,104 @@ static void testStations()
     assert(patch("telemetry_number/1", get("telemetry_number/1").tag(), "{\"name\":\"Volt\"}").status == 200 && asked == SystemTelemetry);
     assert(get("telemetry_number/6").status == 404 && get("telemetry_bit/9").status == 404);
     assert(patch("inet_to_rf", get("inet_to_rf").tag(), "{\"pass_all\":true}").status == 400);
+    reset();
+}
+
+// Another value that the field takes, for the try number n. Empty when there is none left.
+static std::string another(JsonObjectConst field, unsigned n)
+{
+    const std::string key = field["key"];
+    const JsonVariantConst value = field["value"];
+    if (value.is<bool>())
+        return n ? "" : value.as<bool>() ? "false" : "true";
+    if (value.is<const char *>())
+        return n ? "" : key.find("symbol") == 0 ? "\"/Z\"" : "\"Z9Z\"";
+    std::vector<double> numbers;
+    for (const JsonVariantConst option : field["options"].as<JsonArrayConst>())
+        numbers.push_back(option[0]);
+    if (numbers.empty())
+        numbers = {field["min"].as<double>(), field["max"].as<double>()};
+    // The number from the draft is a float.
+    std::vector<std::string> texts;
+    for (const double number : numbers)
+        if (number != value.as<double>())
+        {
+            char digits[32];
+            snprintf(digits, sizeof(digits), "%.9g", number);
+            texts.push_back(digits);
+        }
+    return n < texts.size() ? texts[n] : "";
+}
+
+// Each field of each group changes its own member and nothing else.
+static void testMembers()
+{
+    reset();
+    static Configuration start, before;
+    // From one FSK mode to the other every other value stays good.
+    config.rf.mode = config.rf1.mode = RF_MODE_GFSK;
+    config.rf.bw = 156.2F;
+    config.rf1.bw = 50;
+    config.rf.pa = config.rf1.pa = 1;
+    start = config;
+    const std::vector<Member> members = membersOf(config);
+    std::string shown;
+    unsigned fields = 0;
+    for (const Member &member : members)
+    {
+        config = start;
+        const Answer now = get(member.path);
+        assert(now.status == 200);
+        JsonDocument answer;
+        assert(!deserializeJson(answer, now.body));
+        const JsonArrayConst list = answer["fields"];
+        if (member.path != shown)
+        {
+            // No field of the group is missing here.
+            const auto here = std::count_if(members.begin(), members.end(), [&](const Member &one) { return one.path == member.path; });
+            if (size_t(here) != list.size())
+                std::cerr << member.path << " has " << list.size() << " fields and " << here << " members\n";
+            assert(size_t(here) == list.size());
+            shown = member.path;
+        }
+        JsonObjectConst field;
+        for (const JsonObjectConst one : list)
+            if (one["key"] == member.key)
+                field = one;
+        assert(!field.isNull());
+        before = config;
+        int status = 422;
+        for (unsigned n = 0; status == 422; ++n)
+        {
+            const std::string value = another(field, n);
+            if (value.empty())
+                break;
+            status = patch(member.path, now.tag(), "{\"" + member.key + "\":" + value + "}").status;
+        }
+        bool own = false, other = false;
+        for (size_t i = 0; i < sizeof(config); ++i)
+        {
+            const uint8_t *at = reinterpret_cast<const uint8_t *>(&config) + i;
+            uint8_t changed = *at ^ reinterpret_cast<const uint8_t *>(&before)[i];
+            if (!changed)
+                continue;
+            uint8_t allowed = 0;
+            for (const Member::Part &part : member.parts)
+            {
+                const ptrdiff_t offset = at - static_cast<const uint8_t *>(part.at);
+                if (offset >= 0 && offset < ptrdiff_t(part.size))
+                    allowed = member.bits ? member.bits >> (8 * offset) : 0xff;
+            }
+            own |= changed & allowed;
+            other |= changed & ~allowed;
+        }
+        if (status != 200 || !own || other)
+            std::cerr << member.path << ' ' << member.key << ": status " << status << (own ? "" : ", not stored") << (other ? ", stored elsewhere" : "") << '\n';
+        assert(status == 200 && own && !other);
+        ++fields;
+    }
+    std::cerr << fields << " settings reach their members\n";
+    config = start;
     reset();
 }
 
@@ -561,6 +661,7 @@ int main()
     testRefused();
     testRows();
     testStations();
+    testMembers();
     testOneBody();
     testChangedMeanwhile();
     testSecretField();
