@@ -267,6 +267,12 @@ rendered 37d4d952
   20,13 bold 1 "N0CALL-7"
   58,18 small 1 "1000.0hPa"
   4,55 small 1 "77.8Km"
+N0CALL-7>APRS:!4903.50N/07201.75W_.../004g005t077
+rendered b61601c9
+  20,13 bold 1 "N0CALL-7"
+  58,18 small 1 "25.0C"
+  58,27 small 1 "6.4kPh(--)"
+  4,55 small 1 "6.8Km"
 N0CALL-7>APRS:>Net Control Center
 rendered 8eb04046
   20,13 bold 1 "N0CALL-7"

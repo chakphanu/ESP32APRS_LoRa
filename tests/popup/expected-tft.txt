@@ -285,6 +285,12 @@ rendered eeda2f6b
   20,13 bold f800 "N0CALL-7"
   68,18 small ffff "1000.0hPa"
   4,65 small ffff "77.8Km"
+N0CALL-7>APRS:!4903.50N/07201.75W_.../004g005t077
+rendered 70e31cb3
+  20,13 bold f800 "N0CALL-7"
+  68,18 small ffff "25.0C"
+  68,27 small ffff "6.4kPh(--)"
+  4,65 small ffff "6.8Km"
 N0CALL-7>APRS:>Net Control Center
 rendered bfb54473
   20,13 bold f800 "N0CALL-7"

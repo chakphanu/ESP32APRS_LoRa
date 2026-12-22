@@ -93,7 +93,8 @@ void weatherRows(const fap_wx_report_t &wx, Rows &rows)
     else if (wx.flags & W_PAR)
         rows.add(PopupItem::Light, "%uW/m", wx.luminosity);
     if (wx.flags & W_WS)
-        rows.add(PopupItem::Wind, "%.1fkPh(%s)", wx.wind_speed, compassPoint(wx.wind_dir));
+        rows.add(PopupItem::Wind, "%.1fkPh(%s)", wx.wind_speed,
+                 wx.flags & W_WD ? compassPoint(wx.wind_dir) : fw::position::kUiUnavailable);
 }
 
 void stationRows(const pbuf_t &packet, const PopupView &view, Rows &rows)

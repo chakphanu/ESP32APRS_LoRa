@@ -288,6 +288,11 @@ N0CALL-7>APRS:!/5L!!<*e7_   b10000
 rendered 0989d026
   16,4 small 1 "N0CALL-7"
   28,18 small 1 "1000.0hPa"
+N0CALL-7>APRS:!4903.50N/07201.75W_.../004g005t077
+rendered 5182b216
+  16,4 small 1 "N0CALL-7"
+  8,18 small 1 "25.0C"
+  28,27 small 1 "6.4kPh(--)"
 N0CALL-7>APRS:>Net Control Center
 rendered 2db80c5a
   10,1 small 0 "STATUS"
