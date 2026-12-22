@@ -3,6 +3,7 @@
 #include "sensors/monitor.h"
 #include "display/driver.h"
 #include "display/ui.h"
+#include "../../src/web/html_escape.h"
 
 #include <cassert>
 #include <cstdarg>
