@@ -22,23 +22,23 @@ line 5D>APE32A,TRACE2-2:!3510.74N\5c00501.11E]164/542/A=000000|!!!!!!!!!!!!| ?RS
 last 35.179051333 5.018574083 1613821247 0
 line -2>APE32A-1:;A\81",}"   *132031z4151.53S/04222.47EQ087/000|!!!!!!!!!!!!| ?RSSI ?SNR ?FREQ#%$`>{<A~$2 0\b8^'
 last -41.858891342 42.374459356 1739478698 8
-tracker 0 11c83cf52c338775
-tracker 1 a35dc5621b899f33
-tracker 2 bea965880c31e00f
-tracker 3 435a904482f4bdc8
-tracker 4 e99521ce206e2b98
-tracker 5 b9a0d4d67950843b
-tracker 6 4d8eabee92074012
-tracker 7 7a98501c1bf62003
-tracker 8 a6a732e438b6d342
-tracker 9 fef814414921e312
-tracker 10 e7e590c4753e4e2f
-tracker 11 7cf81f1d6648c7f5
-tracker 12 906a0c507d583734
-tracker 13 65b930fe45c60689
-tracker 14 761f318a6da2270c
-tracker 15 0680b2d3cc94565c
-line KJSA>APE32A,GATE:;}>       *211941z984_9:6gdD!!_
+tracker 0 99f47262c5d73e59
+tracker 1 0cee7dff43f90725
+tracker 2 f87bdf35b8eb62fc
+tracker 3 6b63fc0e0428542d
+tracker 4 4f75bde3758bccfc
+tracker 5 79b6d2eb37bb9d00
+tracker 6 053f0ecef1028d44
+tracker 7 81d74bdc7894f3ac
+tracker 8 45424c230a2bc79f
+tracker 9 72b5be6ad5bcb478
+tracker 10 66e6cdb84387b400
+tracker 11 f4579b5fcc112287
+tracker 12 a106e17d0babbce8
+tracker 13 da7840929dc073b4
+tracker 14 b59459570c7e6d93
+tracker 15 5858ce5323bcc6ce
+line KJSA>APE32A,GATE:/211941z984_9:6gdD!!_
 line KV-12>APE32A,RFONLY:;<`;;?%)!!*270946z4113.11N/00702.97EP^,.%5<]|9]^4#=9
 line -12>APE32A,WIDE1-1:)A%*!/Kesa&d4uiLcQ ?RSSI ?SNR ?FREQ#
 line 3YY2-14>APE32A,GATE:)<z[\e0\5c=\e0!3331.41S004335.99E</A=000176\b8\81+,{]0#a;/ 7{
@@ -49,15 +49,15 @@ line NF-7>APE32A,WIDE1-1:)a~\81 5&_!2550.23N\5c17008.51Wt/A=001967 ?RSSI ?SNR ?F
 line H0DHKG-196>7YRV69,RFONLY:`f*Gl \1cU0"<W} ?RSSI ?SNR ?FREQ7]3
 line 9U0QGXA-169>APE32A,ECHO:)];+_!AEDKNj;{{?!!_"({A Za$_(
 line KIG9UH6DP-74>APE32A,TRACE2-2:)#Z0^]!0000.00SA00817.21E(/A=0026381]\e055
-line -5>APE32A,TRACE3-3:;\81        *150254z/00!!#5nD.H-Q ?RSSI ?SNR ?FREQ\5c\5c'?_`*),|~=]/
-fixed 0 44ae5b687d422ee4
-fixed 1 0f2a664e85fc46bc
-fixed 2 f7d8c518f743e10e
-fixed 3 9c5158df65a9ad02
-fixed 4 770f828fbeec0002
-fixed 5 ba799a0fc2c39923
-fixed 6 f8b2d8a192416fa4
-fixed 7 9af74415c3b5b1c0
+line -5>APE32A,TRACE3-3:/150254z/00!!#5nD.H-Q ?RSSI ?SNR ?FREQ\5c\5c'?_`*),|~=]/
+fixed 0 c7ac076a9802bf7d
+fixed 1 1df340d316ab9c21
+fixed 2 7690d1d1c0ee5fd8
+fixed 3 4594216d3cb8051f
+fixed 4 ba0b374142a6a382
+fixed 5 6893cf4b17299b79
+fixed 6 86ff37d0c6622cbf
+fixed 7 2f1eb300dcdc3e44
 line N-2>APE32L,TRACE1-1:;7}^\e06"@~ *040415z7756.81N\5c10030.00E~62/A=002357@9.%5)a3zA/.;
 line VH9SY307-15>APE32L,WIDBA1WWIWCE1*WA--W,-DBIWEE,2,C-22BE1IIWCIII*BCBDAWBAE2I*EC*W2-:!1344.00N/08154.71E>92H|!!!!!!!!!!!!| ?RSSI ?SNR ?FREQ+4]\5c5`*.3`\e0[!>&30$
 line BD-7>APE32L,GATE:;!_+6     *120125z5821.47S905415.90E@2P/A=06180148\81{

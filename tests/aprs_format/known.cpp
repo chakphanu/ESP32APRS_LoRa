@@ -65,7 +65,7 @@ static void compressedTime()
 {
     setup(true);
     config.trk_timestamp = true;
-    check(report(36), "N0CALL-9>APE32A:;         *221040z/GRNOgrNO>7O_Test");
+    check(report(36), "N0CALL-9>APE32A:/221040z/GRNOgrNO>7O_Test");
     strcpy(config.trk_item, "LEADER");
     LastLat = LastLng = 0;
     check(report(36), "N0CALL-9>APE32A:;LEADER   *221040z/GRNOgrNO>7O_Test");

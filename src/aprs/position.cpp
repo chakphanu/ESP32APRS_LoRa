@@ -96,14 +96,6 @@ void appendPrefix(LineWriter &line, const char *name, bool timestamp)
         line.append('!');
 }
 
-void appendCompressedPrefix(LineWriter &line)
-{
-    if (config.trk_timestamp)
-        appendObject(line, config.trk_item, Timestamp(time(nullptr)));
-    else
-        appendPrefix(line, config.trk_item, false);
-}
-
 void appendMice(LineWriter &line, const MicePosition &position)
 {
     const MiceText mice(position);
@@ -156,7 +148,7 @@ size_t trackerReport(const fw::position::PositionData &fix, std::string_view ext
             // or aged satellites never count.
             const bool currentFix = fix.qualityValid && fix.quality.satellites > 3;
             appendHeader(line, trackerRoute(), trackerDestination);
-            appendCompressedPrefix(line);
+            appendPrefix(line, config.trk_item, config.trk_timestamp);
             appendCompressed(line, fix.latitude, fix.longitude, symbol,
                              trackerData(motion, fix.altitudeFeet(), currentFix));
         }
@@ -191,7 +183,7 @@ size_t fixedTrackerReport(const fw::position::PositionData &gnss, std::string_vi
         appendHeader(line, trackerRoute(), trackerDestination);
         if (config.trk_compress)
         {
-            appendCompressedPrefix(line);
+            appendPrefix(line, config.trk_item, config.trk_timestamp);
             appendCompressed(line, config.trk_lat, config.trk_lon, symbol, trackerData({0, 0, true}, feet, true));
         }
         else
