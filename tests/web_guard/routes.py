@@ -50,6 +50,12 @@ for name, source in text.items():
     assert "authenticate(" not in source, (name, "use loggedIn()")
     assert name == "webservice.cpp" or "http_username" not in source, name
 
+# An event stream has no handler of its own. The guard asks for the login of all
+# but the list of heard stations.
+streams = set(re.findall(r'^AsyncEventSource \w+\("([^"]+)"\);', code, re.M))
+private = re.search(r"bool privateStream\(.*?^\}", code, re.M | re.S)[0]
+assert streams == {"/eventHeard", "/eventMsg"} and set(re.findall(r'"(/\w+)"', private)) == streams - {"/eventHeard"}
+
 # The guard sees a request before any route does.
 start = code.index("void webService()")
 assert code.index("guardRequests(async_server)", start) < code.index("async_server.on(", start)

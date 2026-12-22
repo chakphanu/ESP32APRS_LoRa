@@ -25,6 +25,13 @@ const char *headerText(AsyncWebServerRequest *request, const char *name)
     return header ? header->value().c_str() : nullptr;
 }
 
+// The messages in the chat, also those that the device has decrypted. The library
+// serves an event stream itself, so its route cannot check the login.
+bool privateStream(const char *path)
+{
+    return !std::strcmp(path, "/eventMsg");
+}
+
 enum class Refusal { None, OtherSite, ChangeByGet, NoLogin };
 
 Refusal refusal(AsyncWebServerRequest *request)
@@ -34,7 +41,9 @@ Refusal refusal(AsyncWebServerRequest *request)
     if (request->method() == HTTP_GET)
     {
         const bool reads = request->args() == 0 || readsQuery(request->url().c_str());
-        return reads && request->contentLength() == 0 ? Refusal::None : Refusal::ChangeByGet;
+        if (!reads || request->contentLength())
+            return Refusal::ChangeByGet;
+        return privateStream(request->url().c_str()) && !loggedIn(request) ? Refusal::NoLogin : Refusal::None;
     }
     const RequestSource source{request->host().c_str(), headerText(request, "Origin"),
                                headerText(request, "Sec-Fetch-Site"), headerText(request, "Referer")};

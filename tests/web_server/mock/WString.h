@@ -20,6 +20,7 @@ public:
     String(const String &other) : text_(other.text_) { count(); }
     explicit String(char c) : text_(1, c) { count(); }
     explicit String(size_t value) : text_(std::to_string(value)) { count(); }
+    explicit String(unsigned value) : text_(std::to_string(value)) { count(); }
     ~String() { held -= counted_; }
     String &operator=(const String &other)
     {

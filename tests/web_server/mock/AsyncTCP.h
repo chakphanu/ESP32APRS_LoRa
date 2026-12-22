@@ -1,5 +1,6 @@
 #pragma once
 #include <Arduino.h>
+#include <functional>
 #include <utility>
 
 struct IPAddress
@@ -13,9 +14,9 @@ struct IPAddress
 class AsyncClient
 {
 public:
-    using Event = void (*)(void *, AsyncClient *);
-    using Data = void (*)(void *, AsyncClient *, void *, size_t);
-    using Ack = void (*)(void *, AsyncClient *, size_t, uint32_t);
+    using Event = std::function<void(void *, AsyncClient *)>;
+    using Data = std::function<void(void *, AsyncClient *, void *, size_t)>;
+    using Ack = std::function<void(void *, AsyncClient *, size_t, uint32_t)>;
     static inline std::string output;
     static inline unsigned alive = 0;
     Event gone = nullptr;
@@ -34,7 +35,8 @@ public:
         if (acked && gone)
             acked(owner, this, std::exchange(unacked, 0), 0);
     }
-    void onTimeout(void (*)(void *, AsyncClient *, uint32_t), void *) {}
+    void onTimeout(std::function<void(void *, AsyncClient *, uint32_t)>, void *) {}
+    void setNoDelay(bool) {}
     void onPoll(Event, void *) {}
     void onDisconnect(Event callback, void *argument) { gone = callback; owner = argument; }
     void onData(Data callback, void *) { data = callback; }
@@ -68,7 +70,7 @@ public:
             callback(owner, this);
     }
     void free() {}
-    bool connected() const { return gone; }
+    bool connected() const { return bool(gone); }
     uint16_t remotePort() const { return 0; }
     IPAddress remoteIP() const { return {}; }
     IPAddress localIP() const { return {}; }
