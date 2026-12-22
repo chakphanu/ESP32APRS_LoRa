@@ -8,7 +8,6 @@
 
 #ifdef PCF85063
 #include "pcf85063.h"
-#include "pmu_pins.h"
 #endif
 
 namespace {
@@ -50,9 +49,8 @@ void restoreRtcClock()
 {
     // PCF85063 RTC shares the PMU I2C bus (Wire) and restores the clock at boot
     fw::bus::I2cDevice device;
-#ifdef NAWS4
-    device = fw::bus::I2cDevice::approved(PMU_I2C_CONTROLLER, PCF85063_I2C_ADDRESS);
-#endif
+    if constexpr (fw::board::profile.pmu.bus >= 0)
+        device = fw::bus::I2cDevice::approved(fw::board::profile.pmu.bus, PCF85063_I2C_ADDRESS);
     if (pcf85063Begin(device))
     {
         if (pcf85063LoadSystemTime())

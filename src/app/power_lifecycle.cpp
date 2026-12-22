@@ -22,8 +22,8 @@
 #include "board/pmu.h"
 #include "board/pmu_bus.h"
 #include "board/i2c_recovery.h"
-#include "board/pmu_pins.h"
 #include "board/pmu_rails.h"
+#include "board/profile.h"
 #include "board/radio_supply.h"
 #include "aprs/tx.h"
 #include "aprs/beacon.h"
@@ -295,7 +295,7 @@ void beginRestore(Event event, Reason reason = Reason::None)
 
 Reason checkPmu(bool checkCharging)
 {
-#if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
+#if FW_HAS_AXP2101
     bool charging = false;
     {
         if (!fw::board::pmuOnline())
@@ -315,7 +315,7 @@ Reason checkPmu(bool checkCharging)
         fw::power::noteStandbyActivity();
         return Reason::Activity;
     }
-#elif defined(NAWS4)
+#elif FW_HAS_AXP152
     // Only an explicit GPIO-only boot fallback or a prepared PMU can
     // admit a rail transition.
     if (!fw::board::powerControlReady())
@@ -477,7 +477,7 @@ private:
     const uint64_t pins_;
 };
 
-#if FW_BOARD_HAS_AXP2101
+#if FW_HAS_AXP2101
 // The PMU holds its pin low from its first event until somebody clears it. An old event
 // must not end every sleep at once.
 void armPmu()
@@ -487,10 +487,11 @@ void armPmu()
         if (lease)
             PMU.clearIrqStatus();
     }
-    if (digitalRead(PMU_IRQ) == HIGH)
-        gpio_wakeup_enable((gpio_num_t)PMU_IRQ, GPIO_INTR_LOW_LEVEL);
+    constexpr auto irq = static_cast<gpio_num_t>(fw::board::profile.pmu.irq);
+    if (digitalRead(irq) == HIGH)
+        gpio_wakeup_enable(irq, GPIO_INTR_LOW_LEVEL);
     else
-        gpio_wakeup_disable((gpio_num_t)PMU_IRQ);
+        gpio_wakeup_disable(irq);
 }
 #endif
 
@@ -576,7 +577,7 @@ Reason sleepB(const PowerSettings &settings, fw::sensor::ParkClaim &claim,
     if (!fw::board::cutPmuRails({radio.inUse, false}, false))
         return Reason::PmuRailFailed;
     delay(100);
-#if FW_BOARD_HAS_AXP2101
+#if FW_HAS_AXP2101
     armPmu();
 #endif
 #ifdef __XTENSA__

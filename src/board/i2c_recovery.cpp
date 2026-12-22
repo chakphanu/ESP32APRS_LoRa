@@ -3,7 +3,6 @@
 #include "board/profile.h"
 #include "board/power_state.h"
 #include "bus/i2c.h"
-#include "pmu_pins.h"
 #include "display/runtime.h"
 
 #if FW_HAS_IP5306
@@ -15,11 +14,7 @@ namespace {
 
 using bus::I2cStatus;
 
-#ifdef PMU_I2C_CONTROLLER
-constexpr int pmuController = PMU_I2C_CONTROLLER;
-#else
-constexpr int pmuController = -1;
-#endif
+constexpr int pmuController = profile.pmu.bus;
 constexpr int controllerCount = 2;
 constexpr uint8_t maxAttempts = 3;
 

@@ -16,7 +16,7 @@ int modbusResponseRegister(uint8_t port, uint16_t type)
 
 namespace {
 
-#if !FW_BOARD_HAS_AXP2101
+#if !FW_HAS_AXP2101
 bool batteryTarget(const SensorInfo &row)
 {
 #if FW_HAS_BATTERY_ADC
@@ -32,7 +32,7 @@ bool groupedTarget(const SensorInfo &trigger, const SensorInfo &row)
 {
     if (trigger.port == PORT_BATTERY)
     {
-#if FW_BOARD_HAS_AXP2101
+#if FW_HAS_AXP2101
         return axp2101BatteryRow(trigger) && axp2101BatteryRow(row);
 #else
         // Legacy battery updates historically include disabled rows.
@@ -144,7 +144,7 @@ uint16_t measurementTargets(const SensorInputs &inputs, int trigger, const Senso
     if (trigger < 0 || trigger >= SENSOR_NUMBER)
         return targets;
     const auto port = inputs.sensor[trigger].port;
-    const bool dueGroup = port == PORT_ADC || (FW_BOARD_HAS_AXP2101 && port == PORT_BATTERY);
+    const bool dueGroup = port == PORT_ADC || (FW_HAS_AXP2101 && port == PORT_BATTERY);
     if (!dueGroup)
         return targets;
 

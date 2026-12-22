@@ -26,7 +26,7 @@
 #include "board/adc.h"
 #include "board/power.h"
 #include "board/pmu.h"
-#include "board/pmu_pins.h"
+#include "board/profile.h"
 #include "app/statistics.h"
 #include "board/pmu_bus.h"
 #include "radio/rest_claim.h"
@@ -252,7 +252,7 @@ I2cLease I2cDevice::acquire(uint32_t ms) const
 I2cVendorLease::I2cVendorLease(I2cDevice device, uint32_t ms)
     : lease_(device.acquire(ms)), address_(device.address_) {}
 }
-#if FW_BOARD_HAS_AXP2101
+#if FW_HAS_AXP2101
 fw::bus::I2cDevice fw::board::pmuDevice() { return fw::bus::I2cDevice::power(1, 0x34); }
 bool fw::board::pmuOnline() { return ::pmuOnline; }
 #elif defined(NAWS4)
@@ -389,11 +389,7 @@ void LED_Status(uint8_t, uint8_t, uint8_t) {}
 void pinMode(int, int) {}
 void ledcWrite(int, uint32_t) {}
 constexpr int radioPin = 14, buttonPin = 9;
-#ifdef PMU_IRQ
-constexpr int pmuPin = PMU_IRQ;
-#else
-constexpr int pmuPin = -1;
-#endif
+constexpr int pmuPin = fw::board::profile.pmu.irq;
 // What the chip does with a pin. A level interrupt that is on would never end.
 struct PinSetup { bool interrupt; int type; bool wakes; };
 PinSetup radioSetup{true, GPIO_INTR_POSEDGE, false};
@@ -724,7 +720,7 @@ uint64_t APRS_wakePins()
     check(radioRests, "The radio works while its pins are read");
     return radioInUse && radioReceives && restLevel == RadioRest::Hold ? 1ull << radioPin : 0;
 }
-#if FW_BOARD_HAS_AXP2101
+#if FW_HAS_AXP2101
 void FakePMU::clearIrqStatus()
 {
     assert(pmuHeld);
@@ -1940,7 +1936,7 @@ void radioKeptA()
 #if !defined(T_BEAM_S3_1W)
     check(controlOff, "The control pin is not the supply of this radio");
 #endif
-#if FW_BOARD_HAS_AXP2101
+#if FW_HAS_AXP2101
     check(PMU.rails == (idleRails | headerRail | radioRail | gnssRail), "Wrong rails in Mode A");
 #endif
     servicePower();
@@ -1984,7 +1980,7 @@ void radioKeptB()
     check(count(Event::RadioGoesOn) == 1, "The rest did not end");
     pendingInet = false;
     trace.clear();
-#if FW_BOARD_HAS_AXP2101
+#if FW_HAS_AXP2101
     onLightReturn = [] { check(PMU.rails == (idleRails | headerRail | radioRail), "Wrong rails in Mode B"); };
 #endif
     advance(1001);
@@ -2073,7 +2069,7 @@ void radioWakesB()
 // The PMU holds its pin low from its first event on, such as a cable that was plugged in.
 void pmuEventB()
 {
-#if FW_BOARD_HAS_AXP2101
+#if FW_HAS_AXP2101
     begin(MODE_B);
     pmuEvent = true;
     servicePower();

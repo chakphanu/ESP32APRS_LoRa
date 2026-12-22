@@ -5,7 +5,6 @@
 #include "board/boot_pin.h"
 #include "bus/i2c.h"
 #include "config.h"
-#include "pmu_pins.h"
 #include "bus_pins_internal.h"
 #include "display/pins.h"
 #include <soc/soc_caps.h>
@@ -79,12 +78,8 @@ uint64_t configuredControlMask(bool sdUsesSpi)
 uint64_t fixedReservedPins(int controller)
 {
     uint64_t mask = fw::board::profile.taken;
-#ifdef PMU_I2C_SDA
-    if (controller != earlyPmuController)
-        mask |= pinBit(PMU_I2C_SDA) | pinBit(PMU_I2C_SCL);
-#else
-    (void)controller;
-#endif
+    if (controller != fw::board::profile.pmu.bus)
+        mask |= pinBit(fw::board::pmuI2c.sda) | pinBit(fw::board::pmuI2c.scl);
     return mask;
 }
 
@@ -92,10 +87,7 @@ uint64_t commonReservedPins(bool sdUsesSpi)
 {
     // Serial pins cannot be bound to the PMU's own I2C controller.
     uint64_t mask = fw::bus::approvedI2cPins() | fixedReservedPins(-1) |
-                    configuredControlMask(sdUsesSpi);
-#ifdef PMU_IRQ
-    mask |= pinBit(PMU_IRQ);
-#endif
+                    configuredControlMask(sdUsesSpi) | pinBit(fw::board::profile.pmu.irq);
 #if FW_HAS_IP5306
     mask |= pinBit(fw::board::profile.i2c.sda) | pinBit(fw::board::profile.i2c.scl);
 #endif
@@ -173,11 +165,9 @@ bool fw::board::batteryGateAvailable()
 uint64_t fw::board::configuredControlPins()
 {
     uint64_t mask = configuredControlMask(sdUsesSpi);
-#if !defined(PMU_IRQ) || PMU_IRQ < 0
     // Mode B still uses the radio DIO1 wake pin when RF is disabled.
-    if (config.pwr_en && config.pwr_mode == MODE_B)
+    if (fw::board::profile.pmu.irq < 0 && config.pwr_en && config.pwr_mode == MODE_B)
         mask |= pinBit(config.rf.dio1_gpio);
-#endif
     return mask;
 }
 

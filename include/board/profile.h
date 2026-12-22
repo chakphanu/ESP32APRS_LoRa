@@ -63,6 +63,9 @@ inline constexpr Profile profile = asBuoy(ownProfile);
 inline constexpr const Profile &profile = ownProfile;
 #endif
 
+// The bus of the PMU, without pins on a board that has none.
+inline constexpr I2c pmuI2c = profile.pmu.bus < 0 ? I2c{} : profile.pmu.bus == 0 ? profile.i2c : profile.i2c1;
+
 } // namespace fw::board
 
 #ifndef FW_HAS_AXP2101

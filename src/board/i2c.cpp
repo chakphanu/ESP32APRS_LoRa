@@ -3,7 +3,6 @@
 #include "board/i2c.h"
 #include "board/profile.h"
 #include "config.h"
-#include "pmu_pins.h"
 #include "bus_pins_internal.h"
 
 #if FW_HAS_IP5306
@@ -29,7 +28,7 @@ I2cStatus approveBootBus(int controller, bool enabled, int sda, int scl, uint32_
     if (reservedI2cPair(controller, sda, scl))
         return I2cStatus::PinConflict;
 
-    if (controller == earlyPmuController) {
+    if (controller == fw::board::profile.pmu.bus) {
         // PMU setup already approved its fixed bus before loading settings.
         // Check the requested mapping without restarting that controller.
         uint32_t startupClock = 0;

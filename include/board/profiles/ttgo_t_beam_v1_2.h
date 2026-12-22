@@ -14,6 +14,7 @@ inline constexpr Profile ownProfile = {
     .uart1 = {34, 12, true},
     .i2c = {13, 14},
     .i2c1 = {21, 22},
+    .pmu = {1, 35},
     .atPort = 2,
 };
 

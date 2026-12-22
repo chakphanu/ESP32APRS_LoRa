@@ -96,7 +96,7 @@ bool fw::sensor::readDevice(const Reading &reading)
     case PORT_SAT_HDOP:
         return readGnss(reading);
     case PORT_BATTERY:
-#if FW_BOARD_HAS_AXP2101
+#if FW_HAS_AXP2101
         return readAxp2101Battery(reading);
 #else
         return readBattery(reading);

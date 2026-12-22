@@ -16,6 +16,7 @@ inline constexpr Profile ownProfile = {
     .uart1 = {5, 6, true},
     .gnss = true,
     .i2c = {8, 9},
+    .pmu = {0, 4},
     .atPort = 4,
     .radioEnable = 16, // LDO and TCXO
 };

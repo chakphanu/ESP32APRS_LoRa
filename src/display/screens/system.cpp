@@ -4,6 +4,7 @@
 #include <Arduino.h>
 #include "app/statistics.h"
 #include "board/pmu_bus.h"
+#include "board/profile.h"
 #include <TimeLib.h>
 #include <LITTLEFS.h>
 #include "../driver.h"
@@ -114,7 +115,7 @@ bool systemDisp()
     x = str.length() * 6;
     display.setCursor(126 - x, 44);
     display.print(str);
-#if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
+#if FW_HAS_AXP2101
     display.setCursor(3, 53);
     display.print("BAT:");
     uint16_t millivolts;
@@ -178,7 +179,7 @@ bool systemDisp()
     x = str.length() * 6;
     display.setCursor(158 - x, 58);
     display.print(str);
-#if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
+#if FW_HAS_AXP2101
     display.setCursor(3, 68);
     display.print("BAT:");
     uint16_t millivolts;

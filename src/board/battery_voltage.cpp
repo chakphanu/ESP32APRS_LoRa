@@ -3,11 +3,12 @@
 #include "battery_state_internal.h"
 #include "board/analog_pins.h"
 #include "board/pmu_bus.h"
+#include "board/profile.h"
 
 namespace fw::board {
 namespace {
 
-#if FW_BOARD_HAS_AXP2101
+#if FW_HAS_AXP2101
 bool readVolts(BatteryUse, float &out)
 {
     uint16_t millivolts;

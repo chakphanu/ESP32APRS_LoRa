@@ -5,7 +5,7 @@
 #include "board/analog_pins.h"
 #include "board/battery_voltage.h"
 #include "board/led.h"
-#include "board/pmu_profile.h"
+#include "board/profile.h"
 #include "board/power.h"
 #include "board/battery_state.h"
 #include "battery_state_internal.h"
@@ -66,7 +66,7 @@ void cutPower(BatteryShutdown shutdown)
 
 void serviceBattery()
 {
-    constexpr bool supported = FW_BOARD_HAS_AXP2101 || fw::board::batteryAdcPin >= 0;
+    constexpr bool supported = FW_HAS_AXP2101 || fw::board::batteryAdcPin >= 0;
     fw::board::beginBatteryMaintenance(supported);
     if constexpr (!supported)
         return;

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "board/pmu_profile.h"
+#include "board/profile.h"
 #include "sensor.h"
 
 namespace fw::sensor {
@@ -13,7 +13,7 @@ inline bool axp2101BatteryRow(const SensorInfo &row)
            (row.type == SENSOR_BAT_VOLTAGE || row.type == SENSOR_BAT_PERCENT);
 }
 
-#if FW_BOARD_HAS_AXP2101
+#if FW_HAS_AXP2101
 bool readAxp2101Battery(const Reading &reading);
 #endif
 

@@ -63,6 +63,11 @@ struct I2c {
     bool on = true;
 };
 
+struct Pmu {
+    int8_t bus = -1; // 0: on i2c, 1: on i2c1
+    int8_t irq = -1;
+};
+
 struct Supply {
     int8_t pin = -1;
     bool level = true; // That switches it on
@@ -113,6 +118,7 @@ struct Profile {
     Uart uart0 = {}, uart1 = {};
     bool gnss = false; // On uart1
     I2c i2c = {}, i2c1 = {};
+    Pmu pmu = {};
     Supply power = {};
     bool display = true; // On, in a build that has one
     uint8_t atPort = 0;  // Where AT commands come in: 1 to 3 UART0 to UART2, 4 USB

@@ -15,6 +15,7 @@ inline constexpr Profile ownProfile = {
     .gnss = true,
     .i2c = {17, 18},
     .i2c1 = {42, 41},
+    .pmu = {1, 40},
     .atPort = 4,
     .bmeAddress = 0x77,
 };

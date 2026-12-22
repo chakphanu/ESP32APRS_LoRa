@@ -99,8 +99,7 @@ src/
     packet_type.h
     packet_type.cpp
   board/
-    pmu_pins.h
-    pwr.inc
+    power.cpp
   config/
     init.cpp
   display/
@@ -130,7 +129,7 @@ src/
 | เริ่มและหยุดระบบ | `src/main.cpp` | `setup()`, `loop()`, การสร้าง task และ queue รวมถึงอายุของ global object เดิม |
 | การจำแนก APRS | `src/aprs/packet_type.cpp` | `uint16_t pkgType(const char *) noexcept` คืนชุด flag ของ firmware แยกจากเมธอด `ParseAPRS::pkgType` ที่คืน `uint8_t` |
 | ค่าตั้งต้น | `src/config/defaults.cpp`, `src/config/board_defaults.cpp` | `defaultConfig()` ใช้ `Configuration config` ตัวเดียวกับ web และ AT โดยนิยาม object ที่เดิมใน `main.cpp` |
-| พลังงาน | `src/board/pwr.inc` | `setupPower()`, `PowerOn()`, `PowerOff()` ใช้ PMU และ I2C เดิม เก็บ pin ที่ defaults ใช้ร่วมกันใน `board/pmu_pins.h` |
+| พลังงาน | `src/board/power.cpp` | `setupPower()`, `PowerOn()`, `PowerOff()` ใช้ PMU และ I2C เดิม บัสและขา IRQ ของ PMU อยู่ใน profile ของบอร์ด (`include/board/profiles/`) |
 | จอ | `src/display/display.inc` | รวมส่วนวาดจอเมื่อเปิด OLED หรือ ST7735 ใช้ display และคิวเดิม แต่ละหน้ามีไฟล์ของตัวเอง |
 | GNSS | `src/gnss/task.inc` | `taskGPS()`, `gnssPrepareUart()` และ `gnssStartTask()` ใช้ UART และ parser ชุดเดิม |
 | บันทึกข้อมูล | `src/storage/log.inc` | กลุ่ม log ของ tracker, IGate, Digi และ weather อยู่ภายใต้ `LOG_FILE` |
@@ -283,7 +282,7 @@ loop ต่อ byte หลังตรวจ assembly แล้ว รักษ�
 | `aprs` | `list.inc`, `telemetry_store.inc`, `telemetry.inc` | จัดการประวัติสถานีและตาราง telemetry ที่จองครั้งเดียวใน `setup()` และประกอบ telemetry |
 | `aprs` | `beacon.inc`, `comp.inc`, `position.inc`, `status.inc`, `path.inc`, `weather_report.inc` | การตัดสินใจส่ง beacon, การบีบอัดพิกัดและ Mic-E, ข้อความตำแหน่งและรายงาน |
 | `aprs` | `digirepeater.cpp`, `igate.cpp` | ตัดสินเส้นทาง Digi และการส่งต่อระหว่าง RF กับ APRS-IS |
-| `board` | `led.inc`, `pwr.inc`, `pmu_pins.h` | LED และ Morse บนรุ่นที่รองรับ รวมถึงการจ่ายไฟและ pin ของ PMU |
+| `board` | `led.cpp`, `power.cpp`, `pmu_rails.cpp` | LED และ Morse บนรุ่นที่รองรับ รวมถึงการจ่ายไฟ ขาและค่าคงที่ของแต่ละบอร์ดอยู่ใน `include/board/profiles/` |
 | `commands` | `at_command.cpp`, `text.cpp`, `bt.inc` | การประมวลผล AT, การแยกข้อความ และการเริ่มต้น Bluetooth |
 | `config` | `init.cpp`, `config.cpp` | ค่าเริ่มต้น การอ่าน บันทึกและกู้คืนไฟล์ภายใต้ mutex เดิม |
 | `display` | `queue.inc`, `display.inc` | คิว popup ของจอและการวาดแต่ละหน้า |

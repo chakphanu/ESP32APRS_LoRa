@@ -1,6 +1,7 @@
 #include "axp2101.h"
+#include "board/profile.h"
 
-#if FW_BOARD_HAS_AXP2101
+#if FW_HAS_AXP2101
 #include "../devices.h"
 #include "board/pmu_bus.h"
 

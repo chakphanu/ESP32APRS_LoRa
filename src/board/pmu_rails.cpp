@@ -4,11 +4,12 @@
 #include "board/i2c_recovery.h"
 #include "board/pmu.h"
 #include "board/pmu_bus.h"
+#include "board/profile.h"
 #include "board/radio_supply.h"
 
 namespace fw::board {
 
-#if FW_BOARD_HAS_AXP2101
+#if FW_HAS_AXP2101
 namespace {
 
 using Pmu = decltype(PMU);

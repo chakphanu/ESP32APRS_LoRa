@@ -70,18 +70,10 @@ NetworkUDP aprsUDP;
 
 #include "board/pmu.h"
 
-#ifdef T_BEAM_S3_SUPREME
+#if FW_HAS_AXP2101
 XPowersAXP2101 PMU;
-#elif defined(T_BEAM_S3_BPF)
-XPowersAXP2101 PMU;
-#endif
-
-#ifdef NAWS4
+#elif FW_HAS_AXP152
 XPowersAXP152 PMU;
-#endif
-
-#ifdef TTGO_T_Beam_V1_2
-XPowersAXP2101 PMU;
 #endif
 
 // #define EEPROM_SIZE 4096

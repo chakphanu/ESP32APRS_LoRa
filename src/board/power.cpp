@@ -8,12 +8,11 @@
 #include "board/i2c_recovery.h"
 #include "board/pmu_bus.h"
 #include "board/pmu_rails.h"
-#include "pmu_pins.h"
 #include "radio/rest_claim.h"
 #include <Wire.h>
 #include "sensor.h"
 
-#if defined(NAWS4) || defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
+#if FW_HAS_AXP152 || FW_HAS_AXP2101
 namespace {
 
 enum class PmuAvailability : uint8_t {
@@ -24,13 +23,13 @@ PmuAvailability pmuAvailability = PmuAvailability::Unknown;
 fw::bus::I2cStatus approvePmuBus()
 {
     pmuAvailability = PmuAvailability::Unknown;
-    const auto status = fw::bus::approveI2c(PMU_I2C_CONTROLLER, true, PMU_I2C_SDA, PMU_I2C_SCL, 100000);
+    const auto status = fw::bus::approveI2c(fw::board::profile.pmu.bus, true, fw::board::pmuI2c.sda, fw::board::pmuI2c.scl, 100000);
     if (status != fw::bus::I2cStatus::Ready)
         log_e("PMU I2C approval failed (%d)", static_cast<int>(status));
     return status;
 }
 
-#ifdef NAWS4
+#if FW_HAS_AXP152
 bool recoverPmuAtBoot(fw::bus::I2cStatus status, bool &retryAvailable)
 {
     using fw::bus::I2cStatus;
@@ -40,7 +39,7 @@ bool recoverPmuAtBoot(fw::bus::I2cStatus status, bool &retryAvailable)
         return false;
 
     retryAvailable = false;
-    const auto recovered = fw::bus::recoverI2c(PMU_I2C_CONTROLLER, 500);
+    const auto recovered = fw::bus::recoverI2c(fw::board::profile.pmu.bus, 500);
     if (recovered != I2cStatus::Ready)
         log_e("PMU boot I2C recovery failed (%d)", static_cast<int>(recovered));
     return recovered == I2cStatus::Ready;
@@ -85,7 +84,7 @@ bool beginPmu()
         pmuAvailability = PmuAvailability::Unknown;
         return false;
     }
-    const bool result = PMU.begin(*lease.wire(), lease.address(), PMU_I2C_SDA, PMU_I2C_SCL);
+    const bool result = PMU.begin(*lease.wire(), lease.address(), fw::board::pmuI2c.sda, fw::board::pmuI2c.scl);
     pmuAvailability = result ? PmuAvailability::Incomplete : PmuAvailability::Missing;
     return result;
 }
@@ -109,7 +108,7 @@ bool fw::board::pmuOnline()
 }
 #endif
 
-#ifdef NAWS4
+#if FW_HAS_AXP152
 bool fw::board::powerControlReady()
 {
     return pmuOnline() ||
@@ -150,7 +149,7 @@ bool setupPower()
 
     bool chipInitialized = false;
     if (!withPmuLease(retryAvailable, [&](const fw::bus::I2cVendorLease &lease) {
-        chipInitialized = PMU.begin(*lease.wire(), lease.address(), PMU_I2C_SDA, PMU_I2C_SCL);
+        chipInitialized = PMU.begin(*lease.wire(), lease.address(), fw::board::pmuI2c.sda, fw::board::pmuI2c.scl);
         return true;
     }))
         return failNaws4Setup(PmuAvailability::Incomplete, "chip initialization lease");
@@ -340,8 +339,8 @@ void setupPower()
     PMU.setChargingLedMode(XPOWERS_CHG_LED_CTRL_CHG);
 
     // Force add pull-up
-    pinMode(PMU_IRQ, INPUT);
-    // attachInterrupt(PMU_IRQ, setFlag, FALLING);
+    pinMode(fw::board::profile.pmu.irq, INPUT);
+    // attachInterrupt(fw::board::profile.pmu.irq, setFlag, FALLING);
 
     // Disable all interrupts
     PMU.disableIRQ(XPOWERS_AXP2101_ALL_IRQ);
@@ -511,8 +510,8 @@ void setupPower()
     PMU.setChargingLedMode(XPOWERS_CHG_LED_CTRL_CHG);
 
     // Force add pull-up
-    pinMode(PMU_IRQ, INPUT);
-    // attachInterrupt(PMU_IRQ, setFlag, FALLING);
+    pinMode(fw::board::profile.pmu.irq, INPUT);
+    // attachInterrupt(fw::board::profile.pmu.irq, setFlag, FALLING);
 
     // Disable all interrupts
     PMU.disableIRQ(XPOWERS_AXP2101_ALL_IRQ);
@@ -683,8 +682,8 @@ void setupPower()
     PMU.setChargingLedMode(XPOWERS_CHG_LED_BLINK_1HZ);
 
     // Force add pull-up
-    pinMode(PMU_IRQ, INPUT_PULLUP);
-    // attachInterrupt(PMU_IRQ, setFlag, FALLING);
+    pinMode(fw::board::profile.pmu.irq, INPUT_PULLUP);
+    // attachInterrupt(fw::board::profile.pmu.irq, setFlag, FALLING);
 
     // Disable all interrupts
     PMU.disableIRQ(XPOWERS_AXP2101_ALL_IRQ);
@@ -734,7 +733,7 @@ void setupPower()
 
 namespace {
 
-#ifdef NAWS4
+#if FW_HAS_AXP152
 constexpr bool (XPowersAXP152::*powerRails[])() = {
     &XPowersAXP152::enableLDO0,  // RS485 power
     &XPowersAXP152::enableDLDO2, // RS485 module
@@ -759,7 +758,7 @@ void PowerOnGPIO(const PowerControl &control)
 
 void PowerOn()
 {
-#ifdef NAWS4
+#if FW_HAS_AXP152
     if (fw::board::pmuOnline())
     {
         bool retryAvailable = pmuAvailability == PmuAvailability::Prepared;
@@ -792,7 +791,7 @@ void PowerOn()
 
 bool RestoreBoardRails(uint8_t &nextRail)
 {
-#ifdef NAWS4
+#if FW_HAS_AXP152
     if (!fw::board::powerControlReady())
         return false;
     if (fw::board::pmuOnline() && nextRail < sizeof(powerRails) / sizeof(powerRails[0]))
@@ -817,14 +816,14 @@ namespace {
 
 void powerOffFan()
 {
-#if defined(T_BEAM_S3_1W)
+#if FW_HAS_FAN
     fanStop(); // external cooling fan off while the system sleeps
 #endif
 }
 
 bool powerOffRails()
 {
-#ifdef NAWS4
+#if FW_HAS_AXP152
     if (!fw::board::powerControlReady())
         return false;
     if (fw::board::pmuOnline())
