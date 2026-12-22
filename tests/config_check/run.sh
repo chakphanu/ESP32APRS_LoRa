@@ -27,9 +27,11 @@ while read -r line; do
         ../../src/config/json_fields.cpp ../../src/config/sensor_units.cpp test.cpp | \
         xargs -P "$(nproc)" -I{} sh -c '"$1" $2 -I../config -I"$3" -isystem "$4" -I../../include -I../../src -c "$5" -o "$3/$6/$(basename "$5").o"' \
         sh "${CXX:-c++}" "$flags" "$tmp" "$json" {} "$name"
-    "${CXX:-c++}" $flags -DARDUINO=10819 -DESP_IDF_VERSION=50302 -DSOC_I2C_SUPPORTED=1 -DSOC_HP_I2C_NUM=2 -DTEST_CONTROLLERS=2 \
-        -I$boards/mock -I../i2c_device/mock -I../i2c_owner/mock -I../../include -I../../src -I../../lib/TimeLib \
-        -c ../../src/config/init.cpp -o "$tmp/$name/init.o"
+    for part in defaults board_defaults; do
+        "${CXX:-c++}" $flags -DARDUINO=10819 -DESP_IDF_VERSION=50302 -DSOC_I2C_SUPPORTED=1 -DSOC_HP_I2C_NUM=2 -DTEST_CONTROLLERS=2 \
+            -I$boards/mock -I../i2c_device/mock -I../i2c_owner/mock -I../../include -I../../src -I../../lib/TimeLib \
+            -c "../../src/config/$part.cpp" -o "$tmp/$name/$part.o"
+    done
     "${CXX:-c++}" "$tmp/$name"/*.o -o "$tmp/$name/check"
     printf '\n%s\n' "$name" >>"$tmp/now"
     # The old files are from one board.

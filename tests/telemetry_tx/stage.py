@@ -32,7 +32,7 @@ for role, indent, following in (
     assert role_tick.rstrip().endswith(" " * indent + "}")
     (build / f"{role}_tick.inc").write_text(role_tick + "\n")
 
-defaults = block("src/config/init.cpp", "    // Telemetry_0\n", "    //--Position")
+defaults = block("src/config/defaults.cpp", "    // Telemetry_0\n", "    //--Position")
 (build / "defaults.inc").write_text(defaults)
 decl = block("include/main.h", "typedef struct dataTLM_struct\n", "} dataTLMType;")
 (build / "main.h").write_text(

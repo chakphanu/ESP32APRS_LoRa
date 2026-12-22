@@ -7,6 +7,7 @@
 #include <limits>
 #include <string>
 #include <vector>
+#include "../../src/config/board_defaults.h"
 #include "aprs/telemetry_internal.h"
 #include "aprs/telemetry_frame.h"
 #include "aprs/path.h"
@@ -26,6 +27,7 @@
 #include "sensors/snapshot.h"
 
 using Lines = std::vector<std::string>;
+using fw::settings::setText;
 static uint32_t nowMs = 3000;
 static std::mutex queueLock;
 const SemaphoreHandle_t txQueueMutex = &queueLock;
@@ -1595,7 +1597,7 @@ static void testRoleMetadataOrder(const RoleFixture &role)
 
 static void testTrackerPresets()
 {
-    // The telemetry fields are from the LORA_TRACKER and BUOY presets in src/config/init.cpp.
+    // The telemetry fields are from the LORA_TRACKER and BUOY presets in src/config/board_defaults.cpp.
     for (bool buoy : {false, true})
     {
         caseName = buoy ? "BUOY preset telemetry" : "LORA_TRACKER preset telemetry";

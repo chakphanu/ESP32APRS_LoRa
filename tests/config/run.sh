@@ -30,17 +30,19 @@ while read -r line; do
     flags=$(printf '%s\n' "$line" | cut -d'"' -f2)
     case "$flags" in *BOOT_PIN*) ;; *) flags="$flags -DBOOT_PIN=0" ;; esac
     flags="-std=c++17 -O0 -w $flags -DTEST_FACTORY_CONFIG=1 -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2"
-    "${CXX:-c++}" $flags -DARDUINO=10819 -DESP_IDF_VERSION=50302 -DSOC_I2C_SUPPORTED=1 -DSOC_HP_I2C_NUM=2 -DTEST_CONTROLLERS=2 \
-        -I$boards/mock -I../i2c_device/mock -I../i2c_owner/mock -I../../include -I../../src -I../../lib/TimeLib \
-        -c ../../src/config/init.cpp -o "$tmp/init.o" &
+    for part in defaults board_defaults; do
+        "${CXX:-c++}" $flags -DARDUINO=10819 -DESP_IDF_VERSION=50302 -DSOC_I2C_SUPPORTED=1 -DSOC_HP_I2C_NUM=2 -DTEST_CONTROLLERS=2 \
+            -I$boards/mock -I../i2c_device/mock -I../i2c_owner/mock -I../../include -I../../src -I../../lib/TimeLib \
+            -c "../../src/config/$part.cpp" -o "$tmp/$part.o" &
+    done
     "${CXX:-c++}" $flags -I. -I"$tmp" -I"$json" -I../../include -c ../../src/config/file.cpp -o "$tmp/config.o" &
     "${CXX:-c++}" $flags -I. -I"$tmp" -I"$json" -I../../include -I../../src -c ../../src/config/json_fields.cpp -o "$tmp/json.o" &
     "${CXX:-c++}" $flags -I. -I"$tmp" -I"$json" -I../../include -c sensor_units.cpp -o "$tmp/test.o" &
     "${CXX:-c++}" $flags -I. -I"$tmp" -I../../include -c golden.cpp -o "$tmp/golden.o" &
     "${CXX:-c++}" $flags -I. -I../../include -c ../../src/config/sensor_units.cpp -o "$tmp/units.o"
     wait
-    "${CXX:-c++}" $flags "$tmp/init.o" "$tmp/config.o" "$tmp/json.o" "$tmp/test.o" "$tmp/units.o" -o "$tmp/factory"
-    "${CXX:-c++}" $flags "$tmp/init.o" "$tmp/config.o" "$tmp/json.o" "$tmp/golden.o" "$tmp/units.o" -o "$tmp/golden/$name"
+    "${CXX:-c++}" $flags "$tmp/defaults.o" "$tmp/board_defaults.o" "$tmp/config.o" "$tmp/json.o" "$tmp/test.o" "$tmp/units.o" -o "$tmp/factory"
+    "${CXX:-c++}" $flags "$tmp/defaults.o" "$tmp/board_defaults.o" "$tmp/config.o" "$tmp/json.o" "$tmp/golden.o" "$tmp/units.o" -o "$tmp/golden/$name"
     printf '%s: ' "$name"
     "$tmp/factory"
 done <"$tmp/profiles"

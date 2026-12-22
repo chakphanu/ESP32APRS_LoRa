@@ -30,14 +30,14 @@ run_profile() {
     esac
     common="-std=c++17 -Os -fno-exceptions -fno-rtti -DARDUINO=10819 -DSOC_I2C_SUPPORTED=1 -DTEST_FACTORY_CONFIG=1"
     includes="-Imock -I../i2c_device/mock -I../i2c_owner/mock -I../../include -I../../src -I../../lib/TimeLib"
-    # The unmodified factory source has pre-existing sprintf warnings.
-    "${CXX:-g++}" $common $core $flags $includes -Wall -Wextra \
-        -c ../../src/config/init.cpp -o "$tmp/factory.o"
+    for part in defaults board_defaults; do
+        "${CXX:-g++}" $common $core $flags $includes -Wall -Wextra -Werror -c "../../src/config/$part.cpp" -o "$tmp/$part.o"
+    done
     "${CXX:-g++}" $common $core $flags $includes -Wall -Wextra -Werror \
         test.cpp ../../src/board/bus_pins.cpp ../../src/board/i2c.cpp ../../src/board/boot.cpp \
         ../../src/drivers/pcf85063.cpp ../../src/drivers/ip5306.cpp \
         ../../src/bus/i2c.cpp ../../src/bus/i2c_lifecycle.cpp ../../src/bus/i2c_device.cpp \
-        ../../lib/TimeLib/TimeLib.cpp "$tmp/factory.o" -o "$tmp/check"
+        ../../lib/TimeLib/TimeLib.cpp "$tmp/defaults.o" "$tmp/board_defaults.o" -o "$tmp/check"
     check_factory factory "$@"
     check_factory factory_radio_off "$@"
     if [ "$profile" = naws4-esp32s3 ]; then
