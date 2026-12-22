@@ -585,7 +585,7 @@ void darkenDisplay(bool forGood)
     displayDark = true;
     record(forGood ? Event::DisplayDarkForGood : Event::DisplayDark);
 }
-void PowerOff(const PowerControl &control)
+static void powerOff(const PowerControl &control)
 {
     assert(!readHeld);
     if (config.pwr_mode == MODE_A && !shutdownPause)
@@ -601,7 +601,6 @@ void PowerOff(const PowerControl &control)
     record(Event::ControlOff, powerControlValue(control));
     record(Event::PowerOff);
 }
-void PowerOff() { PowerOff({config.pwr_gpio, config.pwr_active}); }
 bool fw::board::tryPowerOff(const PowerControl &control, const fw::radio::RestClaim &rest)
 {
     assert(rest.mayCut());
@@ -619,7 +618,7 @@ bool fw::board::tryPowerOff(const PowerControl &control, const fw::radio::RestCl
 #endif
     if (!boardOffAllowed)
         return false;
-    PowerOff(control);
+    powerOff(control);
     return true;
 }
 bool txIdle()

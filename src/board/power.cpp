@@ -862,13 +862,3 @@ bool fw::board::tryPowerOff(const PowerControl &control, const fw::radio::RestCl
     return true;
 }
 
-void PowerOff()
-{
-    PowerOff({config.pwr_gpio, config.pwr_active});
-}
-
-void PowerOff(const PowerControl &control)
-{
-    if (!fw::board::tryPowerOff(control, fw::radio::RestClaim::unasked()))
-        log_e("PowerOff PMU operation failed");
-}

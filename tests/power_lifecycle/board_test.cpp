@@ -312,7 +312,7 @@ int main(int argc, char **argv)
             const PowerControl control{static_cast<int8_t>(pin), active};
             trace.clear();
             panelCuts = 0;
-            PowerOff(control);
+            assert(fw::board::tryPowerOff(control, RestClaim::unasked()));
             checkControl(false, control);
             #if defined HELTEC_V3_GPS
             assert(panelCuts == (pin == 36));
@@ -335,10 +335,10 @@ int main(int argc, char **argv)
         }
     }
 
-    // The original boot and shutdown APIs still operate on live settings.
+    // The boot operates on live settings.
     const PowerControl live{config.pwr_gpio, config.pwr_active};
     trace.clear();
-    PowerOff();
+    assert(fw::board::tryPowerOff(live, RestClaim::unasked()));
     checkControl(false, live);
     trace.clear();
     PowerOn();
@@ -371,7 +371,6 @@ int main(int argc, char **argv)
         uint8_t pending = 0;
         assert(!RestoreBoardRails(pending) && pending == 0);
         assert(!fw::board::tryPowerOff(live, RestClaim::unasked()));
-        PowerOff(live);
         assert(pwr_status && trace.empty());
         pwr_status = false;
         PowerOn();
@@ -425,7 +424,7 @@ int main(int argc, char **argv)
     assert(!fw::board::readPmuBattery(&millivolts, &percent));
     assert(millivolts == 123 && percent == 17 && test::pmuCalls == before);
     trace.clear();
-    PowerOff();
+    assert(fw::board::tryPowerOff(live, RestClaim::unasked()));
     checkControl(false, live);
     trace.clear();
     nextRail = 0;

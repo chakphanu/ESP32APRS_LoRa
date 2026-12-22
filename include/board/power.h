@@ -9,7 +9,6 @@ void setupPower();
 #endif
 
 void PowerOn();
-void PowerOff();
 
 struct PowerControl
 {
@@ -23,4 +22,3 @@ struct PowerControl
 bool RestoreBoardRails(uint8_t &nextRail);
 // Only the power control GPIO and status are changed here.
 void PowerOnGPIO(const PowerControl &control);
-void PowerOff(const PowerControl &control);

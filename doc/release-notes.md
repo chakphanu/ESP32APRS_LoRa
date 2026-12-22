@@ -439,6 +439,12 @@ A BUOY with a sensor on the battery input could switch off with a full battery, 
 sensor was too low and replaced the voltage that decides. A sensor no longer changes this voltage. This is
 not yet tested on a board.
 
+### A BUOY lets the radio finish before a low battery cut
+
+Below 3.3 V a BUOY switches its supplies off, and below 3.0 V it sleeps for ten minutes. It did so in the middle of a
+transmit as well. Now it waits for the end of the frame, 10 s at most, and turns the radio off first. Not measured on a
+board.
+
 ### One battery voltage
 
 The sensor on the battery input and the dashboard show the same voltage now, since both use the factor

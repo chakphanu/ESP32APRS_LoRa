@@ -12,6 +12,13 @@
 #include "config_persistence.h"
 #include "gnss/quality.h"
 #include "position/gnss.h"
+#ifdef BUOY
+#include "app/restart.h"
+#include "board/pmu_bus.h"
+#include "board/power_state.h"
+#include "config.h"
+#include "radio/rest_claim.h"
+#endif
 
 char morse[50];
 uint8_t morseState = 0;
@@ -32,6 +39,25 @@ constexpr BatteryShutdown batteryShutdown(float voltage)
 
 static_assert(batteryShutdown(3.0F) == BatteryShutdown::PowerOff, "Deep sleep threshold is exclusive");
 static_assert(batteryShutdown(3.3F) == BatteryShutdown::None, "Power off threshold is exclusive");
+
+// The battery does not wait for a radio that never ends: see restRadios().
+void cutPower(BatteryShutdown shutdown)
+{
+    const bool deepSleep = shutdown == BatteryShutdown::DeepSleep;
+    if (!deepSleep && !pwr_status)
+        return; // Cut before, and the battery is still low.
+    restRadios();
+    if (!fw::board::tryPowerOff({config.pwr_gpio, config.pwr_active}, fw::radio::RestClaim::unasked()))
+        log_e("PowerOff PMU operation failed");
+    if (deepSleep)
+    {
+        esp_sleep_enable_timer_wakeup(600 * uS_TO_S_FACTOR);
+        esp_deep_sleep_start();
+    }
+    // It is not known whether this pin feeds the radio. If it does, the setup fails, is
+    // reported and repeated until the supply is back.
+    APRS_resume();
+}
 }
 #endif
 
@@ -75,14 +101,7 @@ void serviceBattery()
     {
         const BatteryShutdown shutdown = batteryShutdown(batteryVoltage);
         if (shutdown != BatteryShutdown::None)
-        {
-            PowerOff();
-            if (shutdown == BatteryShutdown::DeepSleep)
-            {
-                esp_sleep_enable_timer_wakeup(600 * uS_TO_S_FACTOR);
-                esp_deep_sleep_start();
-            }
-        }
+            cutPower(shutdown);
     }
     fw::settings::service();
 #endif

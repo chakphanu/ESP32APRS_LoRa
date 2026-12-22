@@ -9,7 +9,7 @@
 // frame 9 s at CR 4/5. Slower ones and a radio that does not end are cut.
 constexpr uint32_t radioWaitMs = 10000;
 
-static void restRadios()
+void restRadios()
 {
     const uint32_t start = millis();
     while (APRS_rest(RadioRest::Asleep) != RestAnswer::Resting)
