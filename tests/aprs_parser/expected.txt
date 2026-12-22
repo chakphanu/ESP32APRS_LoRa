@@ -112,7 +112,7 @@ N0CALL-7>APRS:@092345z4903.50N
 N0CALL-7>APRS:=
  result=0 type=8000 flags=0
 truncated 1553: e3e841b926845238
-changed 11200: 12f7d759fd20c294
+changed 11200: b5d15b5ee20086cb
 # Compressed positions (chapter 9)
 N0CALL-7>APRS:=/5L!!<*e7>  sTComment
  result=1 type=8001 flags=2 symbol="/>" lat=49.5 lng=-72.75 resolution=0.291 comment=@28+8"TComment"
@@ -147,7 +147,7 @@ N0CALL-7>APRS:!/5L \x7f<*e7>7P[
 N0CALL-7>APRS:!/5L!!<*e7\xff\x80\xfe\xffx
  result=1 type=8001 flags=2 symbol="/\xff" lat=49.5 lng=-72.75 resolution=0.291 comment=@28+1"x"
 truncated 298: 497dcdef229d2c89
-changed 3200: 23711606f0ff9bfc
+changed 3200: 0589e98fc2b26d3c
 # Mic-E (chapter 10)
 N0CALL-7>S32U6T:`(_fn"Oj/
  result=1 type=8001 flags=a symbol="/j" lat=33.4273 lng=-12.129 course=251 speed=37.04
@@ -214,7 +214,7 @@ N0CALL-7>S39U6T:`(_fn"Oj/ 93 minutes
 N0CALL-7>S32U6T:`(_f\x1c\x1c\x1cj/ zero
  result=1 type=8001 flags=a symbol="/j" lat=33.4273 lng=-12.129 comment=@25+5" zero"
 N0CALL-7>S32U6T:`(_f\x7f}\x7fj/ maximum
- result=1 type=8001 flags=a symbol="/j" lat=33.4273 lng=-12.129 course=399 speed=368.548 comment=@25+8" maximum"
+ result=1 type=8001 flags=a symbol="/j" lat=33.4273 lng=-12.129 speed=368.548 comment=@25+8" maximum"
 N0CALL-7>S32U6T:`(_fl \x1cj/ course 400 and speed 800 are both zero
  result=1 type=8001 flags=a symbol="/j" lat=33.4273 lng=-12.129 comment=@25+39" course 400 and speed 800 are both zero"
 N0CALL-7>S32U6T:`(_fn"O /bad code
@@ -235,8 +235,8 @@ N0CALL-7>S32U6T:`(_fn"\x1bj/ bad
  result=0 type=8001 flags=0 refusal="Mic-E information byte 6" comment=@25+4" bad"
 N0CALL-7>S32U6T:`(_fn"O
  result=0 type=8000 flags=0
-truncated 757: 050539f881140c45
-changed 8600: c0e215cccebd9e64
+truncated 757: 0409c0a4e2b0d74f
+changed 8600: 540b2eaaf8882d58
 # Objects and items (chapter 11)
 N0CALL-7>APRS:;LEADER   *092345z4903.50N/07201.75W>088/036
  result=1 type=8002 flags=a symbol="/>" lat=49.0583 lng=-72.0292 course=88 speed=66.672 name=@15+6"LEADER" data="N0CALL-7>APRS:;LEADER   *092345z4903.50N/07201.75W>\x0088/036\x00"
@@ -614,4 +614,4 @@ N0CALL-7>APRS:}W1AW-1 no header
 N0CALL-7>APRS:}
  result=0 type=8000 flags=0
 truncated 297: ead6e72a8a2c67a1
-changed 1800: 210a3ac5d5daadaa
+changed 1800: 82ca62ff04209339

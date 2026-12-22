@@ -207,7 +207,8 @@ int parse_aprs_mice(pbuf_t *pb, const unsigned char *body, const unsigned char *
 		pb->flags |= F_CSRSPD;
 		// 		packet->course = malloc(sizeof(unsigned int));
 		// 		if ( !packet->course ) return 0;
-		pb->course = course;
+		// 360 is north and zero is unknown. 361 to 399 are no course.
+		pb->course = course <= 360 ? course : 0;
 	}
 
 	return pbuf_fill_pos(pb, lat, lng, sym_table, sym_code);
