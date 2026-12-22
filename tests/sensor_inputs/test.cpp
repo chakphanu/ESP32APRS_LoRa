@@ -1966,7 +1966,7 @@ int main(int argc, char **argv) {
         ok &= !readDevice(stale);
         interrupts[8] = callback;
         pulsePin(8, 2);
-        ok &= sampleRow(0) && sen[0].sample == 6;
+        ok &= sampleRow(0) && sen[0].sample == 6 * 1000.0 / now_ms; // The counter started at 0.
     } else if (test == "pulse_control") {
         setupRow(0, PORT_CNT_0, 8, 1);
         initialize(true);
@@ -1976,8 +1976,10 @@ int main(int argc, char **argv) {
         ok = !interrupts[8] && !sampleRow(0) && !sen[0].visable;
         controlPins = 0;
         initialize(false);
+        const auto attached = now_ms;
         pulsePin(8, 3);
-        ok &= interrupts[8] && sampleRow(0) && sen[0].sample == 3;
+        now_ms += 1000;
+        ok &= interrupts[8] && sampleRow(0) && sen[0].sample == 3 * 1000.0 / (now_ms - attached);
     } else if (test.rfind("pulse_", 0) == 0) {
         ok = sensor_test::testPulse(test);
     } else if (test.rfind("aht_", 0) == 0) {

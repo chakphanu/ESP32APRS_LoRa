@@ -156,7 +156,7 @@ unsigned check(const Case &item)
     LITTLEFS = {};
     LITTLEFS.files[file] = stored;
     const LoadResult loaded = loadConfiguration(file, after);
-    assert(loaded && loaded.converted == version.empty());
+    assert(loaded && loaded.converted);
 
     const SensorInfo &now = after.sensor[row];
     expect("the type", std::to_string(now.type), item.at("newtype"));
@@ -227,8 +227,6 @@ int main()
         const std::string id = item.at("#id");
         if (!ofThisBoard(id))
             continue;
-        if (id == "S8a" || id == "S8b" || id == "D7")
-            continue; // With the rate of a counter.
         bad += check(item);
         ++count;
     }

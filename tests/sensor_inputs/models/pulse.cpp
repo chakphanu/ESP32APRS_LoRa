@@ -2,6 +2,8 @@
 #include "board/digital_input.h"
 #include "config_persistence.h"
 #include "sensors/lifecycle.h"
+#include "../../../src/sensors/pulse.h"
+#include <cmath>
 #include "sensor.h"
 #include <algorithm>
 #include <cstring>
@@ -25,12 +27,25 @@ bool reload()
     return fw::settings::reload() == fw::settings::ReloadResult::Loaded;
 }
 
-bool sampled(int row, float value)
+// A rate for these pulses and a whole number of milliseconds. tests/sensor_pulse has the times.
+bool isRate(double sample, double pulses)
 {
-    const bool success = sampleRow(row);
-    if (!success || !sen[row].visable || sen[row].sample != value) {
+    const double elapsedMs = pulses * 1000 / sample;
+    return pulses ? elapsedMs >= 1000 && elapsedMs <= now_ms && std::fabs(elapsedMs - std::round(elapsedMs)) < 1e-6 : sample == 0;
+}
+
+// The next read has these pulses.
+bool sampled(int row, float pulses)
+{
+    const bool rain = config.sensor[row].type == SENSOR_RAIN;
+    const unsigned channel = config.sensor[row].port - PORT_CNT_0;
+    if (!rain) now_ms += 1000;
+    initialize(false);
+    const bool success = (rain || fw::sensor::pendingPulses(channel) == pulses) && sampleRow(row);
+    const double sample = sen[row].sample;
+    if (!success || !sen[row].visable || !(rain ? sample == pulses : isRate(sample, pulses)) || fw::sensor::pendingPulses(channel)) {
         std::printf("row %d read=%d visible=%d sample=%g expected=%g\n",
-                    row, success, sen[row].visable, sen[row].sample, value);
+                    row, success, sen[row].visable, sample, pulses);
         return false;
     }
     return true;
@@ -124,7 +139,7 @@ bool interruptedInit()
     return ok && !io_hook && !ioUnderSettings &&
         pinEvents("attachInterrupt", 8) == 1 &&
         pinEvents("detachInterrupt", 8) == 1 &&
-        !interrupts[8] && interrupts[10] && sen[0].visable && sen[0].sample == 2;
+        !interrupts[8] && interrupts[10] && sen[0].visable && isRate(sen[0].sample, 2);
 }
 
 bool reenable(bool invalid)
@@ -198,7 +213,7 @@ bool firstReceiver()
     initialize(false);
     pulsePin(8, 2);
     pulsePin(9, 3);
-    bool ok = sampleRow(2) && sen[1].visable && sen[1].sample == 5 &&
+    bool ok = sampleRow(2) && sen[1].visable && isRate(sen[1].sample, 5) &&
         !sen[0].visable && !sen[2].visable;
     pulsePin(9, 4);
     return sampled(1, 4) && ok && !sen[2].visable;
@@ -428,12 +443,57 @@ bool deferredAdc()
     return released && interrupts[9] && sampled(0, 4);
 }
 
+// The pins count while no worker runs, as over a deep sleep, or while it is parked for a
+// light sleep. Nobody knows for how long, so a rate begins with the wake and the rain does not.
+bool sleepAndWake(bool deep, bool rain)
+{
+    static unsigned long awake;
+    static bool parked, more;
+    awake = 0;
+    parked = more = false;
+    setupRow(0, PORT_CNT_0, 8, 60);
+    if (rain) config.sensor[0].type = SENSOR_RAIN;
+    delay_hook = [] {
+        if (millis() == 11300) pulsePin(8, 4); // After the first read.
+        if (awake && !more && millis() >= awake + 500) {
+            more = true;
+            pulsePin(8, 3);
+        }
+        if (millis() == 11500 && fw::sensor::requestPark()) parked = true;
+        if (millis() == 12500 && fw::sensor::parked()) {
+            sensorInvalidate();
+            pulsePin(8, 500);
+            awake = now_ms += 600000;
+            fw::sensor::wake();
+        }
+    };
+    bool ok;
+    if (deep) {
+        ok = workerFor(11400) && sen[0].visable && sen[0].sample == 0;
+        sensorInvalidate();
+        pulsePin(8, 500);
+        awake = now_ms += 600000;
+        ok &= workerFor(12000);
+    } else
+        ok = workerFor(602500 + 12500) && parked;
+    const unsigned long read = sen[0].timeSample - awake;
+    std::printf("deep=%d rain=%d sample=%g at %lu ms\n", deep, rain, sen[0].sample, read);
+    // Awake again, the rain is read at once and the wind after the second that a rate needs.
+    // A cold start waits ten seconds for both.
+    if (rain) return ok && sen[0].visable && sen[0].sample == (deep ? 507 : 504);
+    return ok && sen[0].visable && read >= 1000 && read < (deep ? 11500 : 2500) && isRate(sen[0].sample, 3);
+}
+
 } // namespace
 
 bool testPulse(const std::string &test)
 {
     if (test == "pulse_retry_first" || test == "pulse_retry_last")
         return sharedRetry(test == "pulse_retry_first");
+    if (test == "pulse_light_sleep") return sleepAndWake(false, false);
+    if (test == "pulse_light_sleep_rain") return sleepAndWake(false, true);
+    if (test == "pulse_deep_sleep") return sleepAndWake(true, false);
+    if (test == "pulse_deep_sleep_rain") return sleepAndWake(true, true);
     if (test == "pulse_retry_wrap") return retryAtWrap();
     if (test == "pulse_rain_set") return aggregateChange();
     if (test == "pulse_release_retry") return deferredRelease();

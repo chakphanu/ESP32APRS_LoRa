@@ -21,7 +21,9 @@ keeps the pages, so they open faster, and they no longer ask for the login to lo
 - The MSG page warns while Encryption is on with the key of a new device. That key is public. The
   device does not change it by itself.
 - `/update` now answers with status 500 and the reason if it refuses a firmware file, and
-  with 200 as plain text before the restart if it installs one.
+  with 200 before the restart if it installs one. `/upload` and `/update` answer in JSON like
+  `/api/v1`: `{"done":"..."}` or `{"error":"..."}`, each with a `code` that stays the same when
+  the words change.
 
 ### AT commands by APRS message: Off, signed or insecure
 
@@ -61,7 +63,7 @@ The file keeps for every row whether you should look at it, and why.
 
 **Save a copy of the settings before the update, and load that copy if you go back to an older version.** An older
 version does not convert the settings back. Its INA219 readings are then 1000 times too large and those of an ADS1115 8000
-or 16000 times. It also drops the factors of the telemetry channels and rounds small numbers. If you update again after
+or 16000 times. Counters are too large by their sample time. It also drops the factors of the telemetry channels and rounds small numbers. If you update again after
 that, no row is converted a second time, and every row is marked for you to check.
 
 Please check:
@@ -75,6 +77,14 @@ The power of an INA219 has the sign of its current now, and it is right above 65
 show as -59 W. A reading right after the sensor lost its supply is left out instead of shown as 0. The INA219 is
 not tested on hardware with this version, only with the register values of its data sheet. It has to have the
 address 0x40 and the usual shunt of 0.1 ohm; for another shunt use the equation of the sensor.
+
+### Counters measure per second
+
+A sensor on a counter, such as wind speed or water flow, gives pulses per second now. It used to give the pulses since
+the last reading, so its value changed with the sample time, and a late reading showed more wind. The equation of such
+a row is converted with its sample time: 0.24 with a sample time of 10 s becomes 2.4. A row with the sample time 0 cannot be converted; check its
+factor. It gives about one value a second now. The first value after a sleep has only the pulses since the device woke up. Rain is still the
+sum of all pulses.
 
 ### Old sensor readings are left out
 
@@ -177,6 +187,21 @@ After `AT+RF_TYPE` or `AT+RF_MODE` the other radio settings may not fit yet. The
 its old settings, sends nothing and is shown as pending, until all of them fit. The serial log names
 the first setting that does not. Before, the radio was set up with the mix. This does not cover a
 restart: saved settings are used at the start as they are.
+
+### The radio goes on in Mode A
+
+On the T-Beam 1W and the T-Beam V1.2 Mode A switched the radio off with the other parts, so the device heard
+nothing until it woke up. A radio that is enabled keeps its supply now. It receives, and a packet is sent at once;
+both wake the device. This takes more current in Mode A, which is not yet measured. For the old saving disable the
+radio or use Mode C.
+
+### A radio is back sooner
+
+A radio that lost its supply for a moment is back within seconds. It used to take up to 30 seconds.
+
+### A restart lets the radio finish
+
+A restart from the web pages, by AT command or after an update waits for the frame on air, 10 seconds at most.
 
 ### AT+WIFI? names the right mode
 

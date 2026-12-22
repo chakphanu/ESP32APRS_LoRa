@@ -289,7 +289,7 @@ void setBoardDefaults([[maybe_unused]] Configuration &config)
     setSensor(config.sensor[2], true, 13, 2, SENSOR_PRESSURE, "Pressure", 1, 60);
     setSensor(config.sensor[3], true, 5, 1, SENSOR_RAIN, "Rain", 0.2F, 60);
     // Davis Anemometer PN#6410
-    setSensor(config.sensor[4], true, 6, 2, SENSOR_WIND_SPD, "WindSpeed", 0.06F, 60);
+    setSensor(config.sensor[4], true, 6, 2, SENSOR_WIND_SPD, "WindSpeed", 3.6F, 60); // For one pulse a second.
     setSensor(config.sensor[5], true, 29, 0, SENSOR_WIND_DIR, "WindCourse", 0.00271F, 60);
     setSensor(config.sensor[6], true, 29, 1, SENSOR_LUMINOSITY, "Luminosity", 0.01412F, 60);
     setSensor(config.sensor[7], true, 27, 0, SENSOR_VOLTAGE, "Voltage", 1, 60);

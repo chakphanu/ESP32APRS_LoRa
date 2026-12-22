@@ -279,7 +279,7 @@ largest: btUUID "9715.9715.9715.9715.9715.9715.9715.9"    <aprs-lora-dongle aprs
 largest: btUUIDRx "4619.4619.4619.4619.4619.4619.4619.4"    <aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
 largest: btUUIDTx "4013.4013.4013.4013.4013.4013.4013.4"    <aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
 largest: logFile 38363
-largest: sensorUnits 2
+largest: sensorUnits 3
 largest: Sensor [true,25,51294,31952,14995,70161.5000,89211.5000,91245.5000,7832,"1002.1002.1002","3328.33 ",true,21,53318,41669,2747,90485.5000,77859.5000,73986.5000,48784,"7571.7571.7571","6165.61 ",true,74,32486,2392,10690,83792.5000,73553.5000,94327.5000,18702,"916.916.916.91","7038.70 ",true,40,54073,515,51789,89488.5000,72038.5000,79653.5000,31199,"7609.7609.7609","9439.94 ",true,35,572,42290,40867,97425.5000,77188.5000,77122.5000,20436,"7710.7710.7710","2557.25 ",true,22,17491,32066,4044,82679.5000,91073.5000,74363.5000,20649,"4750.4750.4750","8488.84 ",true,13,25729,11759,25746,87760.5000,89178.5000,72028.5000,30891,"9257.9257.9257","9379.93 ",true,53,48558,29141,40939,73285.5000,82419.5000,84368.5000,10770,"7868.7868.7868","5914.59 ",true,2,13396,26026,12944,79666.5000,93841.5000,97495.5000,15593,"7947.7947.7947","6858.68 ",true,72,11685,12303,33793,81478.5000,96640.5000,95290.5000,31288,"7373.7373.7373","251.251 "]
 largest: sensorNotes [40,62,40,46,51,25,99,9,78,44]
 largest: pppEn true    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
@@ -622,7 +622,7 @@ input: btUUID "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""    <aprs
 input: btUUIDRx "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""    <aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
 input: btUUIDTx "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""    <aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
 input: logFile 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
-input: sensorUnits 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2
+input: sensorUnits 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3
 input: Sensor[0] false | false | true | true | true | true | true | true | true | true | true
 input: Sensor[1] 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
 input: Sensor[2] 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0

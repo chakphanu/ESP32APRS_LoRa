@@ -147,9 +147,7 @@ public:
         const double before = fields_.current && version_ == 0 ? milli : 1;
         if (fields_.any && (scale_.factor != before || scale_.constant != 0))
             name(SensorNote::NumberChanged);
-        row_.eqns[0] = a_;
-        row_.eqns[1] = b_;
-        row_.eqns[2] = c_;
+        store();
         char unit[unitBytes + 1];
         if (copyUnit(unit, keepText_ ? row_.unit : sensor::unitText(sensor::quantityOf(row_.type).unit)))
             name(SensorNote::UnitCut);
@@ -158,7 +156,25 @@ public:
         return scale_;
     }
 
+    // For a file whose units are right already.
+    void normalizeCounter(uint8_t &note)
+    {
+        if (row_.port != PORT_CNT_0 && row_.port != PORT_CNT_1)
+            return;
+        note_ = static_cast<SensorNote>(note);
+        convertCounter();
+        store();
+        note = static_cast<uint8_t>(note_);
+    }
+
 private:
+    void store()
+    {
+        row_.eqns[0] = a_;
+        row_.eqns[1] = b_;
+        row_.eqns[2] = c_;
+    }
+
     void name(SensorNote note)
     {
         if (note_ == SensorNote::None || note < note_)
@@ -199,15 +215,26 @@ private:
             break;
         case PORT_CNT_0:
         case PORT_CNT_1:
-            // Added at every read, whether a drop came or not.
-            if (row_.type == SENSOR_RAIN && (a_ != 0 || c_ != 0))
-            {
-                a_ = c_ = 0;
-                name(SensorNote::NumberChanged);
-            }
+            convertCounter();
             break;
         default:
             break;
+        }
+    }
+
+    void convertCounter()
+    {
+        if (row_.type != SENSOR_RAIN)
+        {
+            if (row_.samplerate) // From pulses per read to pulses per second.
+                newReading(1.0 / row_.samplerate);
+            else // It was read as often as the worker had time.
+                name(SensorNote::NumberChanged);
+        }
+        else if (a_ != 0 || c_ != 0) // Added at every read, whether a drop came or not.
+        {
+            a_ = c_ = 0;
+            name(SensorNote::NumberChanged);
         }
     }
 
@@ -377,6 +404,11 @@ void normalizeSettings(Configuration &settings, int version, uint16_t markedRows
         return;
     for (unsigned i = 0; i < SENSOR_NUMBER; ++i)
     {
+        if (version == 2)
+        {
+            Row(settings.sensor[i], {}, version).normalizeCounter(settings.sensor_notes[i]);
+            continue;
+        }
         if (version == 0 && (markedRows >> i & 1))
         {
             // Converted already, but older firmware may have rounded or changed it since.

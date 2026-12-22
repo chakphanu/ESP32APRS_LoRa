@@ -265,7 +265,7 @@ btUUID "00000001-ba2a-46c9-ae49-01b0961f68bb"    <aprs-lora-dongle aprs-lora-ht 
 btUUIDRx "00000002-ba2a-46c9-ae49-01b0961f68bb"    <aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
 btUUIDTx "00000003-ba2a-46c9-ae49-01b0961f68bb"    <aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
 logFile 0    <not buoy buoy-ht-ct62 buoy-lora-tracker>
-sensorUnits 2
+sensorUnits 3
 Sensor [false,0,2,10,600,0,1,0,6,"Temperature","°C ",false,0,2,10,600,0,1,0,7,"Humidity","%RH ",false,0,2,10,600,0,1,0,4,"PM2.5","µg/m³ ",false,0,2,10,600,0,1,0,5,"PM10.0","µg/m³ ",false,0,2,10,600,0,1,0,1,"CO2","ppm ",false,0,2,10,600,0,1,0,2,"CH2O","µg/m³ ",false,0,2,10,600,0,1,0,3,"TVOC","µg/m³ ",false,0,2,10,600,0,1,0,8,"Pressure","hPa ",false,0,2,10,600,0,0.200000003,0,11,"Rain","mm ",false,0,2,10,600,0,1,0,9,"Wind Speed","km/h "]    <not buoy buoy-ht-ct62 buoy-lora-tracker lora-tracker naws4-esp32s3>
 sensorNotes [0,0,0,0,0,0,0,0,0,0]
 pppEn false    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini naws4-esp32s3 ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
@@ -434,7 +434,7 @@ trkTlmPARM ["BAT","SAT","","",""]    <lora-tracker>
 trkTlmUNIT ["V","","","",""]    <lora-tracker>
 trkTlmEQNS [0,0.00999999978,0,0,1,0,0,1,0,0,1,0,0,1,0]    <lora-tracker>
 Sensor [true,2,0,10,600,0,0.00767999981,0,27,"Battery","V ",true,18,0,10,600,0,1,0,25,"Satellite"," ",false,0,2,10,600,0,1,0,4,"PM2.5","µg/m³ ",false,0,2,10,600,0,1,0,5,"PM10.0","µg/m³ ",false,0,2,10,600,0,1,0,1,"CO2","ppm ",false,0,2,10,600,0,1,0,2,"CH2O","µg/m³ ",false,0,2,10,600,0,1,0,3,"TVOC","µg/m³ ",false,0,2,10,600,0,1,0,8,"Pressure","hPa ",false,0,2,10,600,0,0.200000003,0,11,"Rain","mm ",false,0,2,10,600,0,1,0,9,"Wind Speed","km/h "]    <lora-tracker>
-7258 bytes    <naws4-esp32s3>
+7256 bytes    <naws4-esp32s3>
 rfOffset 2500    <naws4-esp32s3>
 rfPwr 20    <naws4-esp32s3 t-beam-s3-bpf>
 rfRxBoost false    <naws4-esp32s3>
@@ -491,7 +491,7 @@ uart1TX 41    <naws4-esp32s3>
 uart1RX 42    <naws4-esp32s3>
 uart2En true    <naws4-esp32s3>
 uart2RX 38    <naws4-esp32s3>
-Sensor [true,15,0,60,600,0,1,0,6,"Temperature","°C ",true,15,1,60,600,0,1,0,7,"Humidity","%RH ",true,13,2,60,600,0,1,0,8,"Pressure","hPa ",true,5,1,60,600,0,0.200000003,0,11,"Rain","mm ",true,6,2,60,600,0,0.0599999987,0,9,"WindSpeed","km/h ",true,29,0,60,600,0,0.00270999991,0,10,"WindCourse","° ",true,29,1,60,600,0,0.0141200004,0,12,"Luminosity","W/m² ",true,27,0,60,600,0,1,0,19,"Voltage","V ",true,27,0,60,600,0,1,0,20,"Current","A ",true,29,3,60,600,0,0.000180000003,0,19,"Voltage","V "]    <naws4-esp32s3>
+Sensor [true,15,0,60,600,0,1,0,6,"Temperature","°C ",true,15,1,60,600,0,1,0,7,"Humidity","%RH ",true,13,2,60,600,0,1,0,8,"Pressure","hPa ",true,5,1,60,600,0,0.200000003,0,11,"Rain","mm ",true,6,2,60,600,0,3.59999990,0,9,"WindSpeed","km/h ",true,29,0,60,600,0,0.00270999991,0,10,"WindCourse","° ",true,29,1,60,600,0,0.0141200004,0,12,"Luminosity","W/m² ",true,27,0,60,600,0,1,0,19,"Voltage","V ",true,27,0,60,600,0,1,0,20,"Current","A ",true,29,3,60,600,0,0.000180000003,0,19,"Voltage","V "]    <naws4-esp32s3>
 pppEn true    <naws4-esp32s3>
 pppRST 8    <naws4-esp32s3>
 pppRSTAct true    <naws4-esp32s3>

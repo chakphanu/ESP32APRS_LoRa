@@ -51,7 +51,7 @@ std::string stored(const Configuration &settings)
 }
 
 // The same settings as an older version has written them, or a newer one.
-constexpr int thisVersion = 2;
+constexpr int thisVersion = 3;
 static_assert(thisVersion == sensorUnitsVersion);
 
 std::string withKey(std::string file, int number)
@@ -339,7 +339,9 @@ void testFactory()
         const bool battery = before.port == PORT_BATTERY && FACTORY_BATTERY_CHANGED;
         assert(after.type == before.type && !strcmp(after.unit, fw::sensor::unitText(fw::sensor::quantityOf(before.type).unit)));
         assert(note == (ina219 ? 6 : battery ? 1 : 0));
-        assert(after.eqns[0] == before.eqns[0] && std::fabs(after.eqns[1] / before.eqns[1] - 1) < 1e-6 && after.eqns[2] == before.eqns[2]);
+        const bool rate = (before.port == PORT_CNT_0 || before.port == PORT_CNT_1) && before.type != SENSOR_RAIN;
+        const float factor = before.eqns[1] * (rate ? before.samplerate : 1);
+        assert(after.eqns[0] == before.eqns[0] && std::fabs(after.eqns[1] / factor - 1) < 1e-6 && after.eqns[2] == before.eqns[2]);
         changed += note != 0;
     }
     printf("%u rows to look at\n", changed);
@@ -356,6 +358,8 @@ double newReading(const SensorInfo &row, double old)
         return row.type == SENSOR_CURRENT || row.type == SENSOR_POWER ? old * 0.001 : old;
     if ((row.port == PORT_ADS1115_I2C0 || row.port == PORT_ADS1115_I2C1) && row.type != SENSOR_VOLTAGE)
         return old * (row.port == PORT_ADS1115_I2C0 ? 2.048 : 4.096) / 32768;
+    if ((row.port == PORT_CNT_0 || row.port == PORT_CNT_1) && row.type != SENSOR_RAIN && row.samplerate)
+        return old / row.samplerate;
     return old;
 }
 
@@ -380,6 +384,7 @@ void testEveryRow()
                     settings->trk_tlm_sensor[2] = 5;
                     settings->trk_tlm_factor[2] = 1;
                     settings->trk_tlm_offset[2] = 3;
+                    settings->sensor[4].samplerate = 60;
                     const SensorInfo old = settings->sensor[4];
                     normalizeSettings(*settings, 0, 0);
                     const SensorInfo &row = settings->sensor[4];

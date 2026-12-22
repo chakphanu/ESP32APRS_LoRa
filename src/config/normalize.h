@@ -10,8 +10,9 @@ namespace fw::settings {
 // What every number of a sensor row means is fixed since these versions of the file:
 // 0 the INA219 gave mA and mW, an ADS1115 counts, a CCS811 ppb, and units were free
 // 1 only lab builds: the INA219 gives A and W
-// 2 one unit per type, see sensors/quantity.h
-constexpr int sensorUnitsVersion = 2;
+// 2 only lab builds: one unit per type, see sensors/quantity.h
+// 3 a counter gives pulses per second and no longer pulses per read
+constexpr int sensorUnitsVersion = 3;
 
 // Why the user should look at a row after the update, the weightiest first. The numbers
 // are in the file.

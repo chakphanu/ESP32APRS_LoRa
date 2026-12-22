@@ -211,6 +211,8 @@ bool releaseChangedPulses(const PulsePlan &)
     assert(!active && !reader && !lock0);
     return true;
 }
+void restartPulseTimes() {}
+bool tooEarlyForRate(const SensorInfo &, uint32_t) { return false; }
 void bindPulseRows(const SensorInputs &, uint16_t)
 {
     assert(!active && !reader && !lock0);

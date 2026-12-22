@@ -264,6 +264,7 @@ bool parkAtBoundary()
     if (fw::sensor::waitAtBoundary())
     {
         workerCore.wake(millis());
+        restartPulseTimes();
         withdrawSnapshots();
         invalidateI2cDevices();
         return true;
@@ -321,6 +322,7 @@ void taskSensor(void *pvParameters)
 {
     withdrawSnapshots();
     workerCore.start(millis());
+    restartPulseTimes();
     invalidateI2cDevices();
     int dp = 0;
     log_d("Sensor Task Init");
@@ -398,7 +400,8 @@ void taskSensor(void *pvParameters)
         {
             if (fw::sensor::resetRequested())
                 break;
-            if (!(coveredRows & (uint16_t{1} << i)) && workerCore.due(i, tick))
+            if (!(coveredRows & (uint16_t{1} << i)) && workerCore.due(i, tick) &&
+                !tooEarlyForRate(activeInputs.sensor[i], millis()))
             {
                 // A driver may run for seconds. Check the inputs again
                 // before issuing another transaction from this scan.

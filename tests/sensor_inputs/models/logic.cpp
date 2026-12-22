@@ -70,8 +70,9 @@ bool testLogic(const std::string &test)
         config.sensor[0].enable = false;
         initialize(false);
         pulsePin(8, 3);
+        now_ms = 11000; // The counter started at 0.
         return !logic && count("logic.release", 8) == 1 && sampleRow(1) &&
-               sen[1].sample == 5 && count("attachInterrupt", 8) == 1 &&
+               sen[1].sample == 5 / (now_ms / 1000.0) && count("attachInterrupt", 8) == 1 &&
                count("detachInterrupt", 8) == 0;
     }
     return false;

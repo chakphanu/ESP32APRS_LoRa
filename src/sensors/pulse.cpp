@@ -53,9 +53,15 @@ struct Channel {
     uint64_t requested = 0;
     uint64_t attached = 0;
     unsigned long beforeAttach = 0;
+    // A rate counts the pulses from this time on. The count can hold older ones: it
+    // survives a deep sleep, and nobody knows how long they took.
+    uint32_t sinceMs = 0;
+    unsigned long older = 0;
     bool retiring = false;
     bool failed = false;
 };
+
+constexpr uint32_t shortestRateMs = 1000;
 
 Channel channels[2];
 bool configured = false;
@@ -63,6 +69,12 @@ bool configured = false;
 volatile unsigned long &counter(unsigned channel)
 {
     return channel == 0 ? cnt0 : cnt1;
+}
+
+void restartTime(unsigned channel)
+{
+    channels[channel].older = pendingPulses(channel);
+    channels[channel].sinceMs = millis();
 }
 
 uint16_t firstPin(uint64_t mask)
@@ -109,8 +121,10 @@ bool attach(unsigned channel, uint16_t pin)
         // Include partial claims in cleanup, even on an attach error.
         state.attached |= bit;
         if (board::attachPulseInput(pin, channel == 0 ? pulse_ch0 : pulse_ch1)) {
-            if (state.attached == state.requested)
+            if (state.attached == state.requested) {
                 state.beforeAttach = 0;
+                restartTime(channel);
+            }
             return true;
         }
     }
@@ -135,6 +149,18 @@ bool ready(unsigned channel)
 }
 
 } // namespace
+
+void restartPulseTimes()
+{
+    restartTime(0);
+    restartTime(1);
+}
+
+bool tooEarlyForRate(const SensorInfo &sensor, uint32_t nowMs)
+{
+    return (sensor.port == PORT_CNT_0 || sensor.port == PORT_CNT_1) && sensor.type != SENSOR_RAIN &&
+           nowMs - channels[sensor.port == PORT_CNT_0 ? 0 : 1].sinceMs < shortestRateMs;
+}
 
 uint16_t changedPulseRows(const PulsePlan &next)
 {
@@ -223,9 +249,20 @@ bool readPulse(const Reading &reading, uint8_t port)
         // The worker is the only consumer. Subtract exactly what the core
         // accepted, keeping interrupts during calibration for the next read.
         const unsigned long pulses = pendingPulses(channel);
-        const auto mode = sensor.type == SENSOR_RAIN ? ReadingMode::Accumulate : ReadingMode::Replace;
-        if (!reading.publishRaw(i, pulses, mode))
-            return false;
+        const uint32_t nowMs = millis();
+        auto &state = channels[channel];
+        if (sensor.type == SENSOR_RAIN) {
+            if (!reading.publishRaw(i, pulses, ReadingMode::Accumulate))
+                return false;
+        } else {
+            // Another row of this channel can ask too early. The pulses wait for the next read.
+            if (tooEarlyForRate(sensor, nowMs))
+                return reading.canSample(i);
+            if (!reading.publishRaw(i, (pulses - state.older) * 1000.0 / uint32_t(nowMs - state.sinceMs)))
+                return false;
+        }
+        state.sinceMs = nowMs;
+        state.older = 0;
         if (pulses) {
             portENTER_CRITICAL(&pulseMux);
             auto &count = counter(channel);
