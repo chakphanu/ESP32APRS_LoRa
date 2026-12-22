@@ -78,6 +78,7 @@ void waveRows(const fap_wave_report_t &wave, Rows &rows)
         rows.add(PopupItem::Wave, "BAT: %.2fV", wave.Bat);
 }
 
+// These rows have at most eleven characters, as the panels have room for.
 void weatherRows(const fap_wx_report_t &wx, Rows &rows)
 {
     if (wx.flags & W_TEMP)
@@ -89,11 +90,11 @@ void weatherRows(const fap_wx_report_t &wx, Rows &rows)
     if (wx.flags & W_R24H)
         rows.add(PopupItem::Rain, "%.1fmm.", wx.rain_24h);
     if ((wx.flags & W_PAR) && (wx.flags & W_UV))
-        rows.add(PopupItem::Light, "%uW/m UV%u", wx.luminosity, wx.uv);
+        rows.add(PopupItem::Light, wx.luminosity > 999 && wx.uv > 9 ? "%uW/mUV%u" : "%uW/m UV%u", wx.luminosity, wx.uv);
     else if (wx.flags & W_PAR)
         rows.add(PopupItem::Light, "%uW/m", wx.luminosity);
     if (wx.flags & W_WS)
-        rows.add(PopupItem::Wind, "%.1fkPh(%s)", wx.wind_speed,
+        rows.add(PopupItem::Wind, wx.wind_speed < 99.95 ? "%.1fkPh(%s)" : "%.0fkPh(%s)", wx.wind_speed,
                  wx.flags & W_WD ? compassPoint(wx.wind_dir) : fw::position::kUiUnavailable);
 }
 

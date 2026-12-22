@@ -220,7 +220,7 @@ rendered 2c0e4b0f
   68,45 small ffff "6.4kPh(SW)"
   4,65 small ffff "6.8Km"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_360/120g005t-05p999h00b10325L012
-rendered a617575c
+rendered 63f8372e
   20,13 bold f800 "N0CALL-7"
   68,18 small ffff "-20.6C"
   122,18 small ffff "100%"
@@ -228,7 +228,7 @@ rendered a617575c
   68,36 small ffff "253.7mm."
   61,45 small ffff "\x0f"
   68,45 small ffff "12W/m"
-  68,54 small ffff "193.1kPh(N)"
+  68,54 small ffff "193kPh(N)"
   4,65 small ffff "6.8Km"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_.../...g005h50
 rendered 47124fe3
@@ -311,32 +311,32 @@ rendered 70e31cb3
   68,27 small ffff "6.4kPh(--)"
   4,65 small ffff "6.8Km"
 N0CALL-7>APRS:!4903.50N/07201.75W_220/120g005t077
-rendered e8e65db6
+rendered 448d9dac
   20,13 bold f800 "N0CALL-7"
   68,18 small ffff "25.0C"
-  68,27 small ffff "193.1kPh(SW)"
+  68,27 small ffff "193kPh(SW)"
   4,65 small ffff "6.8Km"
 N0CALL-15>APRS:!4903.50S/17201.75W_225/999g999t-99r999p999P999h00b10850l999u12
-rendered ebc46354
+rendered 0c75855b
   20,13 bold f800 "N0CALL-15"
   68,18 small ffff "-72.8C"
   122,18 small ffff "100%"
   68,27 small ffff "1085.0hPa"
   68,36 small ffff "253.7mm."
   61,45 small ffff "\x0f"
-  68,45 small ffff "1999W/m UV12"
-  68,54 small ffff "1607.7kPh(SW)"
+  68,45 small ffff "1999W/mUV12"
+  68,54 small ffff "1608kPh(SW)"
   4,65 small ffff "14464Km"
 N0CALL-15>APRS:!4903.50S/17201.75W_225/120g999
-rendered 04139536
+rendered 92ef8ce4
   20,13 bold f800 "N0CALL-15"
-  68,18 small ffff "193.1kPh(SW)"
+  68,18 small ffff "193kPh(SW)"
   4,65 small ffff "14464Km"
 N0CALL-15>APRS:!4903.50S/17201.75W_.../...g...t...l999u12
-rendered ffaea4bd
+rendered 9036722d
   20,13 bold f800 "N0CALL-15"
   61,18 small ffff "\x0f"
-  68,18 small ffff "1999W/m UV12"
+  68,18 small ffff "1999W/mUV12"
   4,65 small ffff "14464Km"
 N0CALL-7>APRS:>Net Control Center
 rendered bfb54473
