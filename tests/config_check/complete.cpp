@@ -1,0 +1,176 @@
+// Every setting must be in the settings file, or it is lost at the next restart.
+#include "config.h"
+#include "LITTLEFS.h"
+#include "config/groups.h"
+#include "json_fields.h"
+#include <cassert>
+#include <cstdio>
+#include <ctime>
+#include <cstring>
+#include <memory>
+#include <string>
+#include <type_traits>
+#include <vector>
+
+fs::LITTLEFSFS LITTLEFS;
+Configuration config;
+time_t systemUptime = 0;
+#ifdef BUOY
+unsigned long timeLEDoff = 0, timeLEDon = 0;
+#endif
+
+using namespace fw::settings;
+#include "members.inc" // members(struct, visit), from members.py
+
+static unsigned lost = 0, leaves = 0;
+
+static std::string fileOf(const Configuration &settings)
+{
+    JsonDocument doc;
+    toJson(settings, doc);
+    std::string file;
+    serializeJson(doc, file);
+    return file;
+}
+
+// Members that this chip or this firmware does not use, so that they have no key.
+static bool unused(const std::string &name)
+{
+    return name == "i2c_rst_pin" || (SOC_I2C_NUM < 2 && name.find("i2c1_") == 0) || (SOC_UART_NUM < 3 && name.find("uart2_") == 0);
+}
+
+// Changes one value after the other in config and looks whether the file changes too.
+struct Visitor
+{
+    std::string path;
+
+    void compare(const std::string &name, const std::string &before, const char *what) const
+    {
+        ++leaves;
+        if ((before == fileOf(config)) == unused(name))
+            return;
+        printf("%s is %s\n", name.c_str(), unused(name) ? "in the file, so it is used" : what);
+        ++lost;
+    }
+
+    template <class T> void operator()(T &value, const char *name) const { leaf(value, path + name); }
+
+    template <size_t N> void leaf(char (&text)[N], const std::string &name) const
+    {
+        const std::string old(text, N);
+        memset(text, 'q', N - 1);
+        text[N - 1] = 0;
+        const std::string before = fileOf(config);
+        text[N - 2] = 'r'; // The last letter that has room.
+        compare(name, before, "not in the file, or cut");
+        old.copy(text, N);
+    }
+    template <class T, size_t N> void leaf(T (&list)[N], const std::string &name) const
+    {
+        for (size_t i = 0; i < N; ++i)
+            leaf(list[i], name + "[" + std::to_string(i) + "]");
+    }
+    template <class T> void leaf(T &value, const std::string &name) const
+    {
+        if constexpr (std::is_class_v<T>)
+            members(value, Visitor{name + "."});
+        else
+        {
+            const std::string before = fileOf(config);
+            const T old = value;
+            if constexpr (std::is_same_v<T, bool>)
+                value = !value;
+            else if constexpr (std::is_enum_v<T>)
+                value = static_cast<T>(static_cast<int>(value) ? 0 : 1);
+            else
+                value = value ? 0 : 1;
+            compare(name, before, "not in the file");
+            value = old;
+        }
+    }
+};
+
+// Puts another value into the draft that the page would take.
+static bool change(const Group &group, unsigned index, uint8_t *draft)
+{
+    const Field &field = group.fields[index];
+    const std::vector<uint8_t> before(draft, draft + maxDraft);
+    const auto takes = [&](const Value &value) {
+        const bool good = assign(field, draft, value) == Issue::None && check(group, index, draft) == Issue::None &&
+                          memcmp(draft, before.data(), maxDraft) != 0;
+        if (!good)
+            memcpy(draft, before.data(), maxDraft);
+        return good;
+    };
+    Value value;
+    if (field.kind == Kind::Text || field.kind == Kind::Secret)
+    {
+        value.type = Value::Type::Text;
+        const std::string longest(field.size - 1, '7');
+        for (const char *text : {longest.c_str(), "0123456789ABCDEF0123456789ABCDEF", "HS5TQA", "HS5TQA-12", "10.1.2.3", "/>", "4321", "654321",
+                                 "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="})
+        {
+            value.text = text;
+            if (takes(value))
+                return true;
+        }
+        return false;
+    }
+    value.type = field.kind == Kind::Flag ? Value::Type::Flag : Value::Type::Number;
+    const Limits limits = limitsOf(group, index, draft);
+    std::vector<double> numbers{limits.max, limits.min, field.max, field.min, 0, 1, 2, 5};
+    for (unsigned i = 0; i < limits.options.count; ++i)
+        numbers.push_back(limits.options.items[i].value);
+    for (const double number : numbers)
+    {
+        value.number = number;
+        if (takes(value))
+            return true;
+    }
+    return false;
+}
+
+// What a page stores must be the same after a restart.
+static void restartWith(const LiveGroup &in, unsigned row, unsigned index)
+{
+    const Field &field = in.group.fields[index];
+    const auto live = [&](Configuration &settings) { return reinterpret_cast<char *>(&settings) + in.offset + row * in.rowSize; };
+    alignas(8) uint8_t draft[maxDraft]{}, wanted[maxDraft]{}, after[maxDraft]{};
+    const std::unique_ptr<Configuration> changed(new Configuration(config)), loaded(new Configuration{});
+    readLive(in.group, live(*changed), draft, row);
+    const std::string name = std::string(in.key) + (in.rows ? "/" + std::to_string(row + 1) : "") + " " + field.key;
+    ++leaves;
+    if (!change(in.group, index, draft))
+    {
+        printf("%s: this test has no other value for it\n", name.c_str());
+        ++lost;
+        return;
+    }
+    writeLive(in.group, live(*changed), draft, row);
+    readLive(in.group, live(*changed), wanted, row);
+    LITTLEFS = {};
+    assert(saveConfiguration("/default.cfg", *changed) && loadConfiguration("/default.cfg", *loaded));
+    readLive(in.group, live(*loaded), after, row);
+    if (field.store == Store::Chars ? !strncmp(reinterpret_cast<char *>(wanted) + field.offset, reinterpret_cast<char *>(after) + field.offset, field.size)
+                                    : numberOf(field, wanted) == numberOf(field, after))
+        return;
+    if (field.store == Store::Chars)
+        printf("%s is another text after a restart\n", name.c_str());
+    else
+        printf("%s: %.9g is %.9g after a restart\n", name.c_str(), numberOf(field, wanted), numberOf(field, after));
+    ++lost;
+}
+
+int main()
+{
+    defaultConfig(config);
+    members(config, Visitor{});
+    assert(leaves > 600); // Nothing went wrong with the list of the members.
+    for (const LiveGroup &in : liveGroups())
+        for (unsigned row = 0; row < (in.rows ? in.rows : 1); ++row)
+            for (unsigned index = 0; index < in.group.count; ++index)
+                restartWith(in, row, index);
+    if (lost)
+        printf("%u of %u settings\n", lost, leaves);
+    return lost != 0;
+}
