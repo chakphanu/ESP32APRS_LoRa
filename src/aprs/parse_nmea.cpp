@@ -213,9 +213,12 @@ static int get_symbol_from_dstcall(pbuf_t *pb, char *sym_table, char *sym_code)
 			overlay = d_start[5];
 			if ((type == 'O' || type == 'A' || type == 'N' ||
 				 type == 'D' || type == 'S' || type == 'Q') &&
-				isalnum(overlay))
+				isSymbolTable(overlay))
 			{
-				return get_symbol_from_dstcall_twochar(d_start[3], d_start[4], sym_table, sym_code);
+				if (!get_symbol_from_dstcall_twochar(d_start[3], d_start[4], sym_table, sym_code))
+					return 0;
+				*sym_table = overlay;
+				return 1;
 			}
 			return 0;
 		}
