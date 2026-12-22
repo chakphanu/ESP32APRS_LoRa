@@ -292,14 +292,14 @@ static void checkFailed()
         assert(link.next(idle(), start) == Step::None);
         assert(link.next(queuedAt(start), start) == Step::None); // Kept for the setup.
         assert(link.next(missing(idle()), start) == Step::None);
-        assert(link.next(idle(), start + initRetryMs - 1) == Step::None);
+        assert(link.next(idle(), start + retryWaitMs(0) - 1) == Step::None);
         // The setup comes first; it may still send the frame.
-        assert(link.next(queuedAt(start), start + initRetryMs) == Step::Init);
-        assert(link.next(idle(), start + initRetryMs) == Step::Init);
+        assert(link.next(queuedAt(start), start + retryWaitMs(0)) == Step::Init);
+        assert(link.next(idle(), start + retryWaitMs(0)) == Step::Init);
         assert(link.next(disabled(queued()), start) == Step::Init);
-        assert(link.next(disabled(missing(queued())), start + initRetryMs) == Step::DropFrame);
+        assert(link.next(disabled(missing(queued())), start + retryWaitMs(0)) == Step::DropFrame);
         assert(link.close(start) && link.arm(start, window));
-        assert(link.next(idle(), start + initRetryMs) != Step::Init);
+        assert(link.next(idle(), start + retryWaitMs(0)) != Step::Init);
 
         RadioMachine worked;
         bringBusy(worked, start);
@@ -310,6 +310,42 @@ static void checkFailed()
         assert(worked.close(start + 10) && worked.fail(start + 10, -2));
         assert(worked.next(queuedAt(start, true), start + 10) == Step::None);
         assert(!worked.cadGate().deferred(start + 10));
+    }
+}
+
+// Fails its setups until only the long wait is left. The last one fails at now.
+static void bringDead(RadioMachine &link, uint32_t now)
+{
+    for (int i = 0; i < 5; i++)
+        assert(link.close(now) && link.fail(now, -2));
+}
+
+// A supply that comes back is found soon. A dead radio costs one try in 30 s.
+static void checkRetryPace()
+{
+    for (const uint32_t start : {1000u, UINT32_MAX - 5000})
+    {
+        RadioMachine link;
+        for (int round = 0; round < 2; round++)
+        {
+            uint32_t now = start;
+            assert(link.arm(now, window) && link.fail(now, -707));
+            assert(link.next(idle(), now) == Step::Init); // It has just worked.
+            for (const uint32_t wait : {1000u, 2000u, 5000u, 10000u, 30000u, 30000u, 30000u})
+            {
+                assert(link.close(now) && link.fail(now, -2));
+                assert(link.next(idle(), now + wait - 1) == Step::None);
+                now += wait;
+                assert(link.next(idle(), now) == Step::Init);
+            }
+            // Longer than any counter goes.
+            for (int i = 0; i < 300; i++)
+            {
+                assert(link.close(now) && link.fail(now, -2));
+                assert(link.next(idle(), now + 29999) == Step::None);
+            }
+            assert(link.close(now)); // The next round works first and starts anew.
+        }
     }
 }
 
@@ -505,7 +541,7 @@ static void checkTxSoon()
             assert(link.txSoon(frame, now) == (onAir || state == LinkState::Off));
         }
         RadioMachine link;
-        assert(link.fail(now, -2));
+        bringDead(link, now);
         const uint32_t due = now + initRetryMs;
         assert(!link.txSoon(frame, now) && !link.txSoon(frame, due - 1001));
         assert(link.txSoon(frame, due - 1000) && link.txSoon(frame, due + 5000));
@@ -547,7 +583,8 @@ static void checkTxSoonCoversNext()
 static void checkRetryNow()
 {
     RadioMachine link;
-    assert(link.fail(1000, -2) && link.next(idle(), 2000) == Step::None);
+    bringDead(link, 1000);
+    assert(link.next(idle(), 2000) == Step::None);
     link.retryNow(2000);
     assert(link.next(idle(), 2000) == Step::Init);
     // The error is known until the receiver runs, also after a rest.
@@ -574,6 +611,7 @@ int main()
     checkCadCancel();
     checkReceiveOnly();
     checkFailed();
+    checkRetryPace();
     checkFrameAge();
     checkFailureReports();
     checkRefusalReports();

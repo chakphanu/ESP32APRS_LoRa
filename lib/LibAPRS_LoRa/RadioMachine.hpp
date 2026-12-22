@@ -69,7 +69,7 @@ public:
     // Off and Paused. Transmitting ends only by endTx() or close().
     bool pause(uint32_t nowMs) { return dispatch(LinkEvent::Pause, nowMs); }
     // The radio cannot be used and the receiver is off. A radio that worked is
-    // due for a setup at once, one whose setup failed after initRetryMs.
+    // due for a setup at once, one whose setup failed after retryWaitMs().
     bool fail(uint32_t nowMs, int16_t code);
     // A radio that has failed is due for a setup now.
     void retryNow(uint32_t nowMs);
@@ -114,6 +114,7 @@ private:
     std::atomic<uint32_t> published_{0}; // For status() alone. Zero is Off without a code.
     uint32_t txDue_ = 0; // Only while Transmitting.
     uint32_t checkDue_ = 0;
+    uint8_t failedSetups_ = 0; // Since the receiver has run.
     uint32_t setupDue_ = 0; // End of the listen window, or the retry time when Failed.
     Refusals refusals_{};
     Failures failures_{};

@@ -89,6 +89,7 @@ bool RadioMachine::arm(uint32_t nowMs, uint32_t windowMs)
 {
     if (!dispatch(LinkEvent::Arm, nowMs))
         return false;
+    failedSetups_ = 0;
     setupDue_ = nowMs + windowMs;
     checked(nowMs);
     return true;
@@ -107,7 +108,13 @@ bool RadioMachine::fail(uint32_t nowMs, int16_t code)
     const bool worked = state() != LinkState::Off;
     if (!dispatch(LinkEvent::Fail, nowMs, code))
         return false;
-    setupDue_ = worked ? nowMs : nowMs + initRetryMs;
+    setupDue_ = nowMs;
+    if (!worked)
+    {
+        setupDue_ += retryWaitMs(failedSetups_);
+        if (failedSetups_ < UINT8_MAX)
+            ++failedSetups_;
+    }
     note(code);
     return true;
 }

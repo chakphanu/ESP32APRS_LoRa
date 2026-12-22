@@ -15,7 +15,7 @@ bool chipUsable(const RadioPort &port, int16_t code)
     return true;
 }
 
-// Ends a setup. The poll repeats it after initRetryMs.
+// Ends a setup. The poll repeats it after retryWaitMs().
 static bool setupFailed(const RadioPort &port, int16_t code)
 {
     port.link.fail(millis(), code);

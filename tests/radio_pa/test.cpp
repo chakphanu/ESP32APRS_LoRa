@@ -60,6 +60,7 @@ struct Chip
     const Wiring wiring;
     bool paOn = false;
     uint64_t resetAt = 0;    // The supply fails at this moment.
+    uint64_t offUs = 0, offUntil = 0; // How long, and when it is back.
     uint64_t lostAt = 0, bareAt = 0;
     uint64_t endedAt = 0, unreadUs = 0; // The end of a frame, and its age at the loss.
     uint64_t arrivesAt = 0; // The end of a frame from another station.
@@ -124,9 +125,10 @@ struct Chip
         if (current != Fault::None)
             TRACE("fault");
     }
+    bool powered() const { return now >= offUntil; }
     void release()
     {
-        if (!in.empty())
+        if (!in.empty() && powered())
             execute();
         in.clear();
     }
@@ -421,6 +423,7 @@ static void advance(uint64_t us)
             {
                 chip->resetAt = 0;
                 chip->lostAt = now;
+                chip->offUntil = now + chip->offUs;
                 chip->unreadUs = now - chip->endedAt;
                 chip->reset();
             }
@@ -469,14 +472,14 @@ void detachInterrupt(int pin) { handlers[pin] = nullptr; }
 uint8_t spiTransfer(uint8_t value)
 {
     advance(4);
-    return selected ? selected->answer(value) : 0;
+    return selected && selected->powered() ? selected->answer(value) : 0;
 }
 int digitalRead(int pin)
 {
     advance(1);
     for (const Chip *chip : chips)
         if (pin == chip->wiring.busy)
-            return chip->busy();
+            return chip->powered() && chip->busy();
     return level[pin];
 }
 void digitalWrite(int pin, int value)
@@ -799,6 +802,28 @@ static void cutInFrame(const Radio &radio)
     recovers(radio);
 }
 
+// The supply is gone for longer than the first setups need. The radio must be back soon
+// after it, and a frame that did not go out before the cut goes out then.
+static void longCut(const Radio &radio)
+{
+    passes(3);
+    Chip &chip = *radio.chip;
+    const unsigned sent = chip.sent;
+    chip.offUs = 1500000;
+    chip.resetAt = now + cutAfterUs;
+    const uint64_t back = chip.resetAt + chip.offUs;
+    frame(radio);
+    while (now < back || chip.sent == sent || !chip.receives())
+    {
+        // A loss after the frame is found by the check of every 5 s.
+        if (now > back + (chip.sent == sent ? 3000000 : 5500000))
+            unsafe("the radio came back late", 0);
+        passes(1);
+    }
+    chip.offUs = 0;
+    recovers(radio);
+}
+
 // The power machine asks at any moment around a frame, and cuts the supply at once when
 // the radios rest. Then the supply comes back.
 static uint64_t restAfterUs = 0;
@@ -1038,6 +1063,8 @@ int main(int argc, char **argv)
             check("supply cut", supplyCut, Fault::None, 0);
             for (cutAfterUs = 100; cutAfterUs < 60000; cutAfterUs += 97)
                 check("cut in a frame", cutInFrame, Fault::None, 0);
+            for (cutAfterUs = 100; cutAfterUs < 60000; cutAfterUs += 997)
+                check("long cut", longCut, Fault::None, 0);
             for (const RadioRest level : {RadioRest::Asleep, RadioRest::Hold})
             {
                 restAs = level;

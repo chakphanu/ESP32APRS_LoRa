@@ -52,8 +52,14 @@ inline constexpr uint32_t rxG3ruhWindowMs = 60000;
 // supply for a moment is silent and gives no error.
 inline constexpr uint32_t rxCheckMs = 5000;
 
-// Wait after a failed setup before the poll tries again.
+// Wait after a failed setup before the poll tries again. A supply that was gone for a
+// moment is found by the short waits; a dead radio costs one try in initRetryMs.
 inline constexpr uint32_t initRetryMs = 30000;
+constexpr uint32_t retryWaitMs(unsigned failedBefore)
+{
+    constexpr uint32_t first[] = {1000, 2000, 5000, 10000};
+    return failedBefore < sizeof(first) / sizeof(first[0]) ? first[failedBefore] : initRetryMs;
+}
 
 // A frame that a setup lets go within this time is worth waiting for before a sleep.
 // The power machine asks again at this pace.

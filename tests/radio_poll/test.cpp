@@ -462,8 +462,8 @@ static void failurePass(const char *label)
     poll(label);
 }
 
-// The setup of a lost chip ends there. It is repeated after 30 s, not on each
-// pass, and the other radio works meanwhile.
+// The setup of a lost chip ends there. It is repeated soon at first and then every
+// 30 s, not on each pass, and the other radio works meanwhile.
 static void failedInitRetries()
 {
     failuresExpected = true;
@@ -481,10 +481,18 @@ static void failedInitRetries()
             radio.absent = false;
             const unsigned tries = fsk ? 2 : 1; // SPI_WRITE_FAILED is checked once more.
             assert(radio.receives == receives && radio.begins == begins + tries);
-            const uint32_t failedAt = clockMs;
-            while (clockMs - failedAt < 29990)
-                failurePass("waiting for the retry");
-            assert(radio.begins == begins + tries);
+            unsigned tried = begins + tries;
+            for (const uint32_t wait : {1000u, 2000u, 5000u, 10000u})
+            {
+                const uint32_t failedAt = clockMs;
+                while (clockMs - failedAt < wait - 10)
+                    failurePass("waiting for the retry");
+                assert(radio.begins == tried);
+                // The chip answers now, so its begin() is tried twice in both modes.
+                failurePass("retry fails");
+                tried += 2;
+                assert(radio.begins == tried && radio.receives == receives);
+            }
             if (radioCount == 2)
             {
                 const int before = rxCallbacks;
@@ -492,16 +500,13 @@ static void failedInitRetries()
                 poll("the other radio receives");
                 assert(rxCallbacks == before + 1);
             }
-            // The chip answers now, so its begin() is tried twice in both modes.
-            failurePass("retry fails");
-            assert(radio.begins == begins + tries + 2 && radio.receives == receives);
             radio.beginResult = 0;
             tick(29999);
             poll("before the next retry");
-            assert(radio.begins == begins + tries + 2);
+            assert(radio.begins == tried);
             tick(1);
             poll("retry succeeds");
-            assert(radio.begins == begins + tries + 3 && radio.receives == receives + 1);
+            assert(radio.begins == tried + 1 && radio.receives == receives + 1);
             const int before = rxCallbacks;
             inject(channel, fsk ? fixtureG3ruh(secondPacket) : prefixPacket(secondPacket), false);
             poll("receives again");
@@ -637,6 +642,13 @@ static void failRadio(int channel)
     assert(!initChannel(channel));
 }
 
+// A radio that has failed for a while: its next setup comes after 30 s.
+static void failForLong(int channel)
+{
+    for (int i = 0; i < 5; i++)
+        failRadio(channel);
+}
+
 // A frame for a radio that failed waits for the next setup, but never longer than a
 // packet may wait in the queue of taskAPRS.
 static void failedRadioKeepsFrame()
@@ -651,14 +663,14 @@ static void failedRadioKeepsFrame()
             clockMs = start;
             init();
 
-            // One retry fails, the next one sends the frame, once.
+            // Some retries fail, the next one sends the frame, once.
             failRadio(channel);
             const Outcome kept{channel};
             sendQueuedAt(channel, clockMs);
-            for (int pass = 0; pass < 2999; pass++)
+            for (int pass = 0; pass < 4000; pass++)
                 failurePass("waits");
             assert(kept.waits() && !sentOn(channel));
-            tick(10);
+            tick(10000); // The retries came after 1, 3, 8 and 18 s, the next one after 48 s.
             radio.beginResult = 0;
             poll("set up and sent");
             assert(sentOn(channel));
@@ -670,7 +682,7 @@ static void failedRadioKeepsFrame()
             assert(!sentOn(channel));
 
             // The age counts from the queue of taskAPRS.
-            failRadio(channel);
+            failForLong(channel);
             const Outcome old{channel};
             sendQueuedAt(channel, clockMs - 50000);
             tick(10000);
@@ -976,7 +988,7 @@ static void failedRearm()
             // The setup itself cannot start the receiver: wait before the next one.
             radio.receiveResult = lost;
             assert(!initChannel(channel));
-            for (int pass = 0; pass < 100; pass++)
+            for (int pass = 0; pass < 99; pass++)
                 failurePass("waiting");
             assert(radio.begins == begins + 2);
             radio.receiveResult = 0;
@@ -1041,7 +1053,7 @@ static void worksOn(int channel, bool fsk)
 
 // RadioLib ends a setup at the first error and leaves the rest of the chip at its
 // reset values, maybe even the frequency. Such a radio neither receives nor
-// transmits. It is set up again every 30 s, and one line is logged.
+// transmits. It is set up again later, and one line is logged.
 static void refusedSetting()
 {
     std::vector<int> beginCodes(std::begin(doubtfulCodes), std::end(doubtfulCodes));
@@ -1072,16 +1084,16 @@ static void refusedSetting()
                 sendFresh(channel, shortPacket);
                 poll("the frame waits");
                 assert(!sentOn(channel) && txBusy(channel));
-                tick(29980);
+                tick(980);
                 poll("before the retry");
                 assert(radio.begins == begins);
                 tick(10);
                 poll("retry fails");
                 assert(radio.receives == receives && radio.begins == begins + tries);
                 radio.beginResult = 0;
-                tick(30000);
+                tick(2000);
                 poll("retry succeeds");
-                assert(sentOn(channel)); // Just before it is too old.
+                assert(sentOn(channel));
                 finishIfRf2(channel);
                 worksOn(channel, fsk);
             }
@@ -1467,7 +1479,7 @@ static void quietChipIsChecked()
             inject(channel, prefixPacket(shortPacket), false);
             poll("reads a frame");
             assert(radio.checks == checks && lastBody.size() > 0);
-            // A chip that does not come back is tried every 30 s, not every 5 s.
+            // A chip that does not come back is tried every 30 s in the end, not every 5 s.
             tick(5000);
             radio.checkResult = -2;
             radio.beginResult = -2;
@@ -1475,6 +1487,13 @@ static void quietChipIsChecked()
             begins = radio.begins;
             poll("gone");
             assert(radio.begins <= begins + 1 && shows(channel, LinkState::Failed, false, -2));
+            poll("set up at once");
+            for (const uint32_t wait : {1000u, 2000u, 5000u, 10000u})
+            {
+                tick(wait);
+                poll("still gone");
+            }
+            assert(shows(channel, LinkState::Failed, false, -2));
             begins = radio.begins;
             tick(29000);
             poll("waits");
@@ -2088,7 +2107,7 @@ static void restWhileFailed()
             auto &radio = radios[channel - 1];
             configureLora(false);
             init();
-            failRadio(channel);
+            failForLong(channel);
             const Outcome kept{channel};
             sendQueuedAt(channel, clockMs);
             tick(28999);
@@ -2110,7 +2129,7 @@ static void restWhileFailed()
             poll("only once");
             assert(!sentOn(channel));
 
-            failRadio(channel);
+            failForLong(channel);
             const Outcome soon{channel};
             sendQueuedAt(channel, clockMs);
             tick(29000);
@@ -2122,7 +2141,7 @@ static void restWhileFailed()
             finishIfRf2(channel);
 
             // Still dead after the rest: the chip is asked, not searched for 10 s.
-            failRadio(channel);
+            failForLong(channel);
             assert(APRS_rest(level) == RestAnswer::Resting);
             radio.absent = true;
             resumeWith(false);
