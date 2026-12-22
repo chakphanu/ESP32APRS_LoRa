@@ -659,7 +659,7 @@ void handle_dashboard(AsyncWebServerRequest *request)
 	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%.1f Khz</td>\n", config.rf1.bw);
 	strcat(webString, temp_buffer);
 	strcat(webString, "</tr>\n");
-	if (config.rf.mode == RF_MODE_LoRa)
+	if (config.rf1.mode == RF_MODE_LoRa)
 	{
 		strcat(webString,
 		"<tr>\n"
