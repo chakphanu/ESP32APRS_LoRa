@@ -1,0 +1,104 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+
+// Rules for the settings, without I/O. A group works on a plain copy of its
+// settings, the draft. The caller owns the locks, the storage and the hardware.
+namespace fw::settings {
+
+enum class Kind : uint8_t { Flag, Number, Text, Secret };
+enum class Store : uint8_t { Bool, U8, I8, U16, I32, F32, Chars };
+enum class Issue : uint8_t { None, WrongType, OutOfRange, NotAnOption, TooLong, BadText };
+
+struct Option
+{
+    float value;
+    const char *label; // nullptr shows the number
+};
+
+struct Options
+{
+    const Option *items = nullptr;
+    uint8_t count = 0;
+};
+
+struct Field
+{
+    const char *key;  // the name in JSON, and the key of the label on the page
+    const char *unit; // nullptr without a unit
+    Kind kind;
+    float min, max; // the widest range, which fits the type; narrow() may reduce it
+    bool whole;  // no digits after the point
+    bool drives; // the limits of other fields depend on this one
+    Store store;
+    uint16_t offset, size; // in the draft
+};
+
+// The limits of one field for the values that are in the draft now.
+struct Limits
+{
+    float min, max;
+    uint8_t step = 0;   // when present, only multiples of it
+    Options options{};  // when present, only these values
+    bool active = true; // false: not used with these values, so not checked
+};
+
+struct Group
+{
+    const Field *fields;
+    uint8_t count; // at most maxFields
+    uint16_t size; // of the draft, at most maxDraft
+    void (*narrow)(unsigned index, const void *draft, Limits &limits); // may be nullptr
+};
+inline constexpr unsigned maxFields = 32, maxDraft = 128;
+
+// A value that a client sent. Null clears a text.
+struct Value
+{
+    enum class Type : uint8_t { Null, Flag, Number, Text } type = Type::Null;
+    double number = 0; // also 0 or 1 for a flag
+    const char *text = nullptr;
+};
+
+// The index of a field, or group.count when there is none.
+unsigned find(const Group &group, const char *key);
+Limits limitsOf(const Group &group, unsigned index, const void *draft);
+double numberOf(const Field &field, const void *draft);
+// For Text and Secret. The array may lack its end when a file or an old
+// version filled it, so the length counts.
+const char *textOf(const Field &field, const void *draft, size_t &length);
+
+// Stores one value in the draft. Nothing is stored on an issue.
+Issue assign(const Field &field, void *draft, const Value &value);
+// Checks a stored value against the rest of the draft.
+Issue check(const Group &group, unsigned index, const void *draft);
+
+// Checks the whole draft after assign(). changed has one bit for each field that
+// the client sent, and issues holds their results; the other issues are filled
+// in. True when the draft may be saved: no sent value is refused, and no other
+// value became invalid through this change. A value that was refused before and
+// was not sent does not count, so it stays as it is and keeps its issue.
+bool accept(const Group &group, const void *before, const void *draft, uint32_t changed, Issue *issues);
+
+// Copies only the fields of the group. Other members of the same struct stay.
+void copyFields(const Group &group, void *to, const void *from);
+// Changes when a value of the group changes. It covers secrets, so salt it with
+// a random number of this boot.
+uint32_t tagOf(const Group &group, const void *draft, uint32_t salt);
+
+const char *issueName(Issue issue);
+
+template <typename T> constexpr Store storeOf();
+template <> constexpr Store storeOf<bool>() { return Store::Bool; }
+template <> constexpr Store storeOf<uint8_t>() { return Store::U8; }
+template <> constexpr Store storeOf<int8_t>() { return Store::I8; }
+template <> constexpr Store storeOf<uint16_t>() { return Store::U16; }
+template <> constexpr Store storeOf<int32_t>() { return Store::I32; }
+template <> constexpr Store storeOf<float>() { return Store::F32; }
+
+// Type, offset and size of a member, so a table row cannot disagree with it.
+#define SETTINGS_MEMBER(type, member)                                                 \
+    fw::settings::storeOf<decltype(type::member)>(), offsetof(type, member), sizeof(type::member)
+
+} // namespace fw::settings

@@ -1,0 +1,174 @@
+#include "settings/schema.h"
+#include <cmath>
+#include <cstring>
+
+namespace fw::settings {
+namespace {
+
+template <typename T> T load(const void *draft, const Field &field)
+{
+    T value;
+    std::memcpy(&value, static_cast<const char *>(draft) + field.offset, sizeof(value));
+    return value;
+}
+
+template <typename T> void store(void *draft, const Field &field, double number)
+{
+    const T value = static_cast<T>(number);
+    std::memcpy(static_cast<char *>(draft) + field.offset, &value, sizeof(value));
+}
+
+void storeNumber(const Field &field, void *draft, double value)
+{
+    switch (field.store)
+    {
+    case Store::Bool: return store<bool>(draft, field, value);
+    case Store::U8: return store<uint8_t>(draft, field, value);
+    case Store::I8: return store<int8_t>(draft, field, value);
+    case Store::U16: return store<uint16_t>(draft, field, value);
+    case Store::I32: return store<int32_t>(draft, field, value);
+    case Store::F32: return store<float>(draft, field, value);
+    case Store::Chars: break;
+    }
+}
+
+Issue assignText(const Field &field, void *draft, const Value &value)
+{
+    const char *text = value.type == Value::Type::Null ? "" : value.text;
+    if (value.type != Value::Type::Text && value.type != Value::Type::Null)
+        return Issue::WrongType;
+    const size_t length = std::strlen(text);
+    if (length >= field.size)
+        return Issue::TooLong;
+    for (const char *c = text; *c; ++c)
+        if (static_cast<unsigned char>(*c) < 0x20 || *c == 0x7f)
+            return Issue::BadText;
+    // Clear the rest, because tagOf() reads the whole array.
+    char *target = static_cast<char *>(draft) + field.offset;
+    std::memset(target, 0, field.size);
+    std::memcpy(target, text, length);
+    return Issue::None;
+}
+
+constexpr const char *issueNames[] = {"", "wrong_type", "out_of_range", "not_an_option", "too_long", "bad_text"};
+
+} // namespace
+
+unsigned find(const Group &group, const char *key)
+{
+    unsigned index = 0;
+    while (index < group.count && std::strcmp(group.fields[index].key, key))
+        ++index;
+    return index;
+}
+
+Limits limitsOf(const Group &group, unsigned index, const void *draft)
+{
+    Limits limits{group.fields[index].min, group.fields[index].max};
+    if (group.narrow)
+        group.narrow(index, draft, limits);
+    return limits;
+}
+
+double numberOf(const Field &field, const void *draft)
+{
+    switch (field.store)
+    {
+    // Not as bool: a damaged byte other than 0 and 1 has no defined value.
+    case Store::Bool: return load<uint8_t>(draft, field) != 0;
+    case Store::U8: return load<uint8_t>(draft, field);
+    case Store::I8: return load<int8_t>(draft, field);
+    case Store::U16: return load<uint16_t>(draft, field);
+    case Store::I32: return load<int32_t>(draft, field);
+    case Store::F32: return load<float>(draft, field);
+    case Store::Chars: break;
+    }
+    return 0;
+}
+
+const char *textOf(const Field &field, const void *draft, size_t &length)
+{
+    const char *text = static_cast<const char *>(draft) + field.offset;
+    length = strnlen(text, field.size);
+    return text;
+}
+
+Issue assign(const Field &field, void *draft, const Value &value)
+{
+    if (field.store == Store::Chars)
+        return assignText(field, draft, value);
+    if (value.type != (field.kind == Kind::Flag ? Value::Type::Flag : Value::Type::Number))
+        return Issue::WrongType;
+    // Written so that a value that is not a number fails too.
+    if (!(value.number >= field.min && value.number <= field.max))
+        return Issue::OutOfRange;
+    if (field.whole && value.number != std::floor(value.number))
+        return Issue::WrongType;
+    storeNumber(field, draft, value.number);
+    return Issue::None;
+}
+
+Issue check(const Group &group, unsigned index, const void *draft)
+{
+    const Field &field = group.fields[index];
+    if (field.store == Store::Chars)
+        return Issue::None;
+    const Limits limits = limitsOf(group, index, draft);
+    if (!limits.active)
+        return Issue::None;
+    const double value = numberOf(field, draft);
+    if (!limits.options.count)
+    {
+        if (!(value >= limits.min && value <= limits.max))
+            return Issue::OutOfRange;
+        return limits.step && std::fmod(value, limits.step) != 0 ? Issue::NotAnOption : Issue::None;
+    }
+    for (unsigned i = 0; i < limits.options.count; ++i)
+        // RadioLib compares its lists with the same tolerance.
+        if (std::fabs(limits.options.items[i].value - value) <= 0.001)
+            return Issue::None;
+    return Issue::NotAnOption;
+}
+
+bool accept(const Group &group, const void *before, const void *draft, uint32_t changed, Issue *issues)
+{
+    bool good = true;
+    for (unsigned i = 0; i < group.count; ++i)
+    {
+        const bool sent = changed & (1u << i);
+        if (!sent || issues[i] == Issue::None)
+            issues[i] = check(group, i, draft);
+        if (issues[i] != Issue::None && (sent || check(group, i, before) == Issue::None))
+            good = false;
+    }
+    return good;
+}
+
+void copyFields(const Group &group, void *to, const void *from)
+{
+    for (unsigned i = 0; i < group.count; ++i)
+    {
+        const Field &field = group.fields[i];
+        std::memcpy(static_cast<char *>(to) + field.offset, static_cast<const char *>(from) + field.offset, field.size);
+    }
+}
+
+uint32_t tagOf(const Group &group, const void *draft, uint32_t salt)
+{
+    // FNV-1a
+    uint32_t hash = 2166136261u ^ salt;
+    for (unsigned i = 0; i < group.count; ++i)
+    {
+        const auto *bytes = static_cast<const uint8_t *>(draft) + group.fields[i].offset;
+        for (unsigned n = 0; n < group.fields[i].size; ++n)
+            hash = (hash ^ bytes[n]) * 16777619u;
+    }
+    return hash;
+}
+
+const char *issueName(Issue issue)
+{
+    return issueNames[static_cast<unsigned>(issue)];
+}
+
+} // namespace fw::settings
