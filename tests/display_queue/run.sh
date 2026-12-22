@@ -38,22 +38,6 @@ struct Configuration
 };
 extern Configuration config;
 HEADER
-mkdir -p "$tmp/freertos"
-cat > "$tmp/freertos/queue.h" <<'HEADER'
-#pragma once
-#include <stddef.h>
-#include <stdint.h>
-#include "display/queue_internal.h"
-using UBaseType_t = unsigned;
-using StaticQueue_t = int;
-using QueueHandle_t = DisplayPacket *;
-constexpr int pdPASS = 1;
-QueueHandle_t xQueueCreateStatic(UBaseType_t depth, size_t size, uint8_t *storage, StaticQueue_t *control);
-int xQueueSend(QueueHandle_t handle, const DisplayPacket *item, unsigned wait);
-int xQueuePeek(QueueHandle_t handle, DisplayPacket *item, unsigned wait);
-int xQueueReceive(QueueHandle_t handle, DisplayPacket *item, unsigned wait);
-UBaseType_t uxQueueMessagesWaiting(QueueHandle_t handle);
-HEADER
 "${CXX:-c++}" -std=c++17 -pthread -Wall -Wextra -Werror -Os -DOLED -I"$tmp" -I../../include -I../../src \
     test.cpp ../../src/display/queue.cpp ../../src/aprs/packet_type.cpp ../../src/aprs/telemetry_owner.cpp ../../src/messaging/message_text.cpp ../../src/aprs/line.cpp -o "$tmp/test"
 "$tmp/test"

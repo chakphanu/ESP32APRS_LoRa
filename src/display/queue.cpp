@@ -2,7 +2,6 @@
 
 #if defined OLED || defined ST7735_160x80
 #include <Arduino.h>
-#include <freertos/queue.h>
 #include <string.h>
 #include "aprs/packet_type.h"
 #include "aprs/telemetry_owner.h"
@@ -10,61 +9,44 @@
 #include "messaging/message_text.h"
 #include "popup_queue.h"
 
-static QueueHandle_t dispBuffer = nullptr;
-
 namespace {
-portMUX_TYPE txQueueMux = portMUX_INITIALIZER_UNLOCKED;
+portMUX_TYPE queueMux = portMUX_INITIALIZER_UNLOCKED;
 
+fw::display::PopupQueue<DisplayPacket, 3> rxPopups;
 fw::display::PopupQueue<txDisp, 5> txPopups;
 
-// For the short copies of the queue, never while something is drawn.
-class TxQueueGuard
+// For the short copies of the queues, never while something is drawn.
+class QueueGuard
 {
 public:
-    TxQueueGuard() { portENTER_CRITICAL(&txQueueMux); }
-    ~TxQueueGuard() { portEXIT_CRITICAL(&txQueueMux); }
-    TxQueueGuard(const TxQueueGuard &) = delete;
-    TxQueueGuard &operator=(const TxQueueGuard &) = delete;
+    QueueGuard() { portENTER_CRITICAL(&queueMux); }
+    ~QueueGuard() { portEXIT_CRITICAL(&queueMux); }
+    QueueGuard(const QueueGuard &) = delete;
+    QueueGuard &operator=(const QueueGuard &) = delete;
 };
 } // namespace
 
-
-void initDisplayQueue()
+uint32_t peekDisplayPacket(DisplayPacket &packet)
 {
-    static constexpr UBaseType_t displayDepth = 3;
-    static StaticQueue_t displayQueue;
-    static uint8_t displayStorage[displayDepth * sizeof(DisplayPacket)];
-    dispBuffer = xQueueCreateStatic(displayDepth, sizeof(DisplayPacket), displayStorage, &displayQueue);
-    if (!dispBuffer)
-        log_e("RX display queue unavailable");
+    const QueueGuard guard;
+    return rxPopups.peek(packet);
 }
 
-bool hasRxDisplayPacket()
+void removeDisplayPacket(uint32_t ticket)
 {
-    return dispBuffer && uxQueueMessagesWaiting(dispBuffer) > 0;
-}
-
-// The display loop is the sole consumer. Producers drop the newest item on
-// overflow, so a peeked head stays queued until the loop commits its render.
-bool peekDisplayPacket(DisplayPacket &packet)
-{
-    return dispBuffer && xQueuePeek(dispBuffer, &packet, 0) == pdPASS;
-}
-
-bool receiveDisplayPacket(DisplayPacket &packet)
-{
-    return xQueueReceive(dispBuffer, &packet, 0) == pdPASS;
+    const QueueGuard guard;
+    rxPopups.remove(ticket);
 }
 
 uint32_t peekTxDisplayPacket(txDisp &packet)
 {
-    const TxQueueGuard guard;
+    const QueueGuard guard;
     return txPopups.peek(packet);
 }
 
 void removeTxDisplayPacket(uint32_t ticket)
 {
-    const TxQueueGuard guard;
+    const QueueGuard guard;
     txPopups.remove(ticket);
 }
 
@@ -91,11 +73,12 @@ static bool isMessageToUs(std::string_view line)
     return fw::messages::parseMessage(line, message) && message.isTo(config.msg_mycall) && !message.ack && !message.rejected;
 }
 
-// RF and APRS-IS can run on different cores. Queue an owned, terminated copy
-// and drop the newest popup without blocking either producer when full.
+// RF and APRS-IS can run on different cores. Queue an owned, terminated copy without
+// blocking either producer. When the queue is full the new popup is dropped, but a message
+// to this station always gets in, if it must be for an older message.
 void pushRxDisp(const char *line, size_t length, uint16_t type)
 {
-    if (!dispBuffer || !config.rx_display || !filterWants(line, length, type))
+    if (!config.rx_display || !filterWants(line, length, type))
         return;
 
     DisplayPacket packet = {};
@@ -103,8 +86,12 @@ void pushRxDisp(const char *line, size_t length, uint16_t type)
     if (length >= sizeof(packet.text))
         length = sizeof(packet.text) - 1;
     memcpy(packet.text, line, length);
-    if (xQueueSend(dispBuffer, &packet, 0) != pdPASS)
-        log_v("RX display queue full");
+    const QueueGuard guard;
+    if (rxPopups.push(packet) || !packet.toUs)
+        return;
+    if (!rxPopups.dropOldest([](const DisplayPacket &other) { return !other.toUs; }))
+        rxPopups.dropOldest([](const DisplayPacket &) { return true; });
+    rxPopups.push(packet);
 }
 
 // The newest matters: one of the same kind that still waits is out of date.
@@ -122,7 +109,7 @@ void pushTxDisp(uint8_t ch, const char *name, char *info)
         memcpy(pkg.name, name, name_len);
         memcpy(pkg.info, info, info_len);
         const auto sameKind = [&pkg](const txDisp &other) { return other.tx_ch == pkg.tx_ch && !strcmp(other.name, pkg.name); };
-        const TxQueueGuard guard;
+        const QueueGuard guard;
         txPopups.dropOldest(sameKind);
         if (!txPopups.push(pkg))
         {

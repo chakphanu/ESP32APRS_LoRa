@@ -199,7 +199,6 @@ void LED_Status(uint8_t r, uint8_t g, uint8_t b)
 #include <Wire.h>
 
 #include "display/driver.h"
-#include "display/queue_internal.h"
 #include "display/runtime.h"
 
 #ifdef OLED
@@ -400,9 +399,6 @@ void setup()
 
     if (!fw::bus::initializeI2cOwners())
         log_e("I2C owner initialization failed");
-#if defined OLED || defined ST7735_160x80
-    initDisplayQueue();
-#endif
 
     int BootReason = esp_reset_reason();
     allocatePacketStorage();

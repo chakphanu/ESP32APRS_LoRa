@@ -106,11 +106,11 @@ void serviceDisplay()
     // The heads stay in their queues until they are drawn or need no popup.
     DisplayPacket heard;
     txDisp sent;
-    uint32_t sentTicket = 0;
+    uint32_t ticket = 0;
     PopupKind waiting = PopupKind::None;
-    if (!resting && peekDisplayPacket(heard))
+    if (!resting && (ticket = peekDisplayPacket(heard)))
         waiting = heard.toUs ? PopupKind::Message : PopupKind::Heard;
-    else if (!resting && (sentTicket = peekTxDisplayPacket(sent)))
+    else if (!resting && (ticket = peekTxDisplayPacket(sent)))
         waiting = PopupKind::Sent;
 
     const Draw due = panel.next(waiting, times, resting, millis());
@@ -130,9 +130,9 @@ void serviceDisplay()
         if (result == Drawn::Refused)
             break;
         if (waiting == PopupKind::Sent)
-            removeTxDisplayPacket(sentTicket);
+            removeTxDisplayPacket(ticket);
         else
-            receiveDisplayPacket(heard);
+            removeDisplayPacket(ticket);
         break;
     }
     panel.drawn(due, result, waiting, millis());

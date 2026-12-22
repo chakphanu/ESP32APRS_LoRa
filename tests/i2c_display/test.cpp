@@ -88,18 +88,15 @@ namespace fw::power { bool isPowerSaving() { return fwPowerSaving; } }
 
 std::deque<DisplayPacket> queued;
 std::deque<txDisp> txQueued;
-bool hasRxDisplayPacket() { return !queued.empty(); }
-bool peekDisplayPacket(DisplayPacket &packet) {
+uint32_t peekDisplayPacket(DisplayPacket &packet) {
     assert(!leased);
-    if (queued.empty()) return false;
+    if (queued.empty()) return 0;
     packet = queued.front();
-    return true;
+    return 5;
 }
-bool receiveDisplayPacket(DisplayPacket &packet) {
-    assert(!leased);
-    if (!peekDisplayPacket(packet)) return false;
+void removeDisplayPacket(uint32_t ticket) {
+    assert(!leased && ticket == 5);
     queued.pop_front();
-    return true;
 }
 uint32_t peekTxDisplayPacket(txDisp &packet) {
     assert(!leased);

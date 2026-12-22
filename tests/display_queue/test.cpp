@@ -8,53 +8,20 @@
 #include "display/queue_internal.h"
 #include "aprs/packet_type.h"
 #include "config.h"
-#include <freertos/queue.h>
 
 Configuration config = {};
 std::atomic<unsigned> txGuardEntries{0};
 thread_local bool txGuardHeld = false;
 
-static DisplayPacket queue[3];
-static size_t count;
-QueueHandle_t xQueueCreateStatic(UBaseType_t depth, size_t size, uint8_t *storage, StaticQueue_t *control)
+static DisplayPacket packet;
+static bool take()
 {
-    assert(depth == 3 && size == sizeof(DisplayPacket));
-    assert(storage && control);
-    return queue;
+    const uint32_t ticket = peekDisplayPacket(packet);
+    removeDisplayPacket(ticket);
+    assert(!txGuardHeld);
+    return ticket != 0;
 }
-
-int xQueueSend(QueueHandle_t handle, const DisplayPacket *item, unsigned wait)
-{
-    assert(handle == queue && wait == 0);
-    if (count == 3)
-        return 0;
-    queue[count++] = *item;
-    return pdPASS;
-}
-
-int xQueuePeek(QueueHandle_t handle, DisplayPacket *item, unsigned wait)
-{
-    assert(handle == queue && wait == 0);
-    if (count == 0)
-        return 0;
-    *item = queue[0];
-    return pdPASS;
-}
-
-int xQueueReceive(QueueHandle_t handle, DisplayPacket *item, unsigned wait)
-{
-    if (!xQueuePeek(handle, item, wait))
-        return 0;
-    --count;
-    memmove(queue, queue + 1, count * sizeof(DisplayPacket));
-    return pdPASS;
-}
-
-UBaseType_t uxQueueMessagesWaiting(QueueHandle_t handle)
-{
-    assert(handle == queue);
-    return count;
-}
+static void push(const std::string &line) { pushRxDisp(line.data(), line.size(), FILTER_STATUS); }
 
 static void testTxQueue()
 {
@@ -141,10 +108,11 @@ static void testFilter()
 {
     const auto shown = [](uint16_t filter, const char *line) {
         config.dispFilter = filter;
-        count = 0;
         const char *info = strchr(line, ':') + 1;
         pushRxDisp(line, strlen(line), pkgType(info));
-        return count == 1;
+        const bool any = take();
+        assert(!take());
+        return any;
     };
     const char *const x1j = "BFLD>APRS:BFLD!4903.50N/07201.75Wn", *const theNet = "BFLD>ID:TheNet X1J4 (BFLD)!4903.50N/07201.75Wn";
     const char *const values = "N0CALL>APRS:T#005,199,000,255,073,123,01101001";
@@ -160,7 +128,6 @@ static void testFilter()
     config.rx_display = false;
     assert(!shown(0xffff, values));
     config.rx_display = true;
-    count = 0;
 }
 
 static void testToUs()
@@ -168,10 +135,9 @@ static void testToUs()
     config.dispFilter = 0xffff;
     strcpy(config.msg_mycall, "N0CALL-7");
     const auto toUs = [](const char *line) {
-        count = 0;
         pushRxDisp(line, strlen(line), pkgType(strchr(line, ':') + 1));
-        assert(count == 1);
-        return queue[0].toUs;
+        assert(take());
+        return packet.toUs;
     };
     assert(toUs("W1AW>APRS::N0CALL-7 :Hello{12") && toUs("W1AW>APRS::n0call-7 :Hello"));
     assert(toUs("IGATE>APRS:}W1AW>APRS,TCPIP,IGATE*::N0CALL-7 :Hello"));
@@ -179,48 +145,53 @@ static void testToUs()
     assert(!toUs("N0CALL-7>APRS::N0CALL-7 :Hello") && !toUs("W1AW>APRS:>N0CALL-7") && !toUs("W1AW>APRS:!4903.50N/07201.75W-"));
     // The filter comes first. A full line is as good as a cut one.
     config.dispFilter = FILTER_POSITION;
-    count = 0;
     const char *const line = "W1AW>APRS::N0CALL-7 :Hello";
     pushRxDisp(line, strlen(line), pkgType(strchr(line, ':') + 1));
-    assert(!count);
+    assert(!take());
     config.dispFilter = 0xffff;
     pushRxDisp((line + std::string(400, 'x')).c_str(), strlen(line) + 400, FILTER_MESSAGE);
-    assert(queue[0].toUs);
-    count = 0;
+    assert(take() && packet.toUs);
+
+    // It gets in when the queue is full, for the oldest of the others.
+    const auto message = [](char name) {
+        const std::string line = std::string("W1AW>APRS::N0CALL-7 :") + name;
+        pushRxDisp(line.data(), line.size(), FILTER_MESSAGE);
+    };
+    const auto next = [] { return take() ? packet.text[strlen(packet.text) - 1] : '-'; };
+    push("first1");
+    message('A');
+    push("other2");
+    push("other3");
+    const uint32_t drawn = peekDisplayPacket(packet);
+    message('B');
+    removeDisplayPacket(drawn); // That was the one which had to go.
+    assert(next() == 'A' && next() == '2' && next() == 'B' && next() == '-');
+    // Only messages: the oldest one has to go, and nothing else gets in.
+    for (const char name : {'A', 'B', 'C', 'D'})
+        message(name);
+    push("other4");
+    assert(next() == 'B' && next() == 'C' && next() == 'D' && next() == '-');
 }
 
 int main()
 {
     config.rx_display = true;
     config.dispFilter = 0xffff;
-    pushRxDisp("offline", 7, FILTER_STATUS);
-    assert(!count);
-    assert(!hasRxDisplayPacket());
-    initDisplayQueue();
     for (size_t n = 1; n <= 314; ++n)
     {
-        count = 0;
         std::string rf(n, 'R');
         const std::string expected = rf.substr(0, 299);
-        pushRxDisp(rf.data(), n, FILTER_STATUS);
+        push(rf);
         rf.assign(n, 'X');
-        pushRxDisp("INET", 4, FILTER_STATUS);
-        pushRxDisp("next", 4, FILTER_STATUS);
-        pushRxDisp("full", 4, FILTER_STATUS);
-        assert(count == 3 && !queue[0].text[expected.size()]);
-        assert(queue[0].text == expected);
-        assert(!strcmp(queue[1].text, "INET"));
-        assert(!strcmp(queue[2].text, "next"));
-        DisplayPacket packet;
-        assert(hasRxDisplayPacket());
+        push("INET");
+        push("next");
+        push("full");
         assert(peekDisplayPacket(packet) && packet.text == expected);
-        pushRxDisp("retry-full", 10, FILTER_STATUS);
-        assert(peekDisplayPacket(packet) && packet.text == expected);
-        assert(count == 3);
-        assert(receiveDisplayPacket(packet) && packet.text == expected);
-        assert(receiveDisplayPacket(packet) && !strcmp(packet.text, "INET"));
-        assert(receiveDisplayPacket(packet) && !strcmp(packet.text, "next"));
-        assert(!hasRxDisplayPacket());
+        push("retry-full");
+        assert(take() && packet.text == expected);
+        assert(take() && !strcmp(packet.text, "INET"));
+        assert(take() && !strcmp(packet.text, "next"));
+        assert(!take());
     }
     testFilter();
     testToUs();

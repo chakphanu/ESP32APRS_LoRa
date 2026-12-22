@@ -9,11 +9,9 @@ struct DisplayPacket
     bool toUs = false; // A message to this station.
 };
 
-void initDisplayQueue();
-bool hasRxDisplayPacket();
-bool peekDisplayPacket(DisplayPacket &packet);
-bool receiveDisplayPacket(DisplayPacket &packet);
-// The oldest one with its ticket for remove(), or 0. It may be gone by then, for a newer one.
+// The oldest one with its ticket for remove, or 0. It may be gone by then, for a newer one.
+uint32_t peekDisplayPacket(DisplayPacket &packet);
+void removeDisplayPacket(uint32_t ticket);
 uint32_t peekTxDisplayPacket(txDisp &packet);
 void removeTxDisplayPacket(uint32_t ticket);
 #endif
