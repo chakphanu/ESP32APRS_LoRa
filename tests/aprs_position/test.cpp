@@ -665,8 +665,8 @@ static void validityBitsShapeWire()
     assert(firstBeacon(true, 8, noMotionNoAltitude) == "N0TRK>APE32A:!/Go>4gimE>  _Track");
     // Mic-E speed/course bytes: 25 kn / 91 deg "nRw", course 0 (unknown) and
     // speed 0 "l \x1c".
-    assert(firstBeacon(true, 1, keep) == "N0TRK>13PPP0:`lX\x1cnRw>/\"4A}Track");
-    assert(firstBeacon(true, 1, noMotion) == "N0TRK>13PPP0:`lX\x1cl \x1c>/\"4A}Track");
+    assert(firstBeacon(true, 1, keep) == "N0TRK>13PWT1:`l_EnRw>/\"4A}Track");
+    assert(firstBeacon(true, 1, noMotion) == "N0TRK>13PWT1:`l_El \x1c>/\"4A}Track");
 
     // Uncompressed: the CSE/SPD extension "091/025" is omitted without a
     // motion reading; the altitude extension follows the symbol directly.

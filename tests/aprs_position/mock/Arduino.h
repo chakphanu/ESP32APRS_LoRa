@@ -9,6 +9,7 @@
 #include <cmath>
 #include <string>
 
+using std::abs; // As the Arduino core does.
 #define PI 3.14159265358979323846
 inline bool isDigit(char c) { return std::isdigit(static_cast<unsigned char>(c)); }
 
