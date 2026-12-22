@@ -50,9 +50,9 @@ static const Lines greeting = {"connect 123456789ABC host 1883 :", "station/out 
 static void setup()
 {
     fw::network::mqttLink.parked();
-    clientMQTT.~PubSubClient();
-    new (&clientMQTT) PubSubClient();
+    clientMQTT = PubSubClient();
     config = {};
+    service(); // Switched off: forgets earlier failures.
     config.en_mqtt = true;
     strcpy(config.mqtt_host, "host");
     strcpy(config.mqtt_topic, "station/out");
@@ -139,6 +139,7 @@ static void losing()
     service();
     assert(!mqttConnected() && !mqttPublish("t", "5") && sent().empty());
     clientMQTT.brokerUp = true;
+    waited += 5000;
     service();
     assert(mqttConnected() && sent() == greeting);
     service();
@@ -180,12 +181,57 @@ static void deleting(bool parked, bool socketLost)
     }
     clientMQTT.socket = !socketLost;
     service(); // The next owner.
+    waited += 5000;
+    service();
     const Lines rest = sent();
     assert(rest == (socketLost ? greeting : parked ? Lines{} : Lines{"t 2", "t 3"}));
     for (int i = 0; i < 8; ++i)
         assert(mqttPublish("t", "x"));
     service();
     assert(sent().size() == 8);
+}
+
+static void retrying()
+{
+    using Step = fw::network::MqttSession::Step;
+    fw::network::MqttSession session;
+    uint32_t now = UINT32_MAX - 20000; // The waits run across the wrap.
+    assert(session.next(now, true, true, false) == Step::Connect);
+    for (uint32_t wait : {5000, 10000, 20000, 40000, 60000, 60000})
+    {
+        session.failed(now);
+        assert(session.next(now + wait - 1, true, true, false) == Step::None);
+        now += wait;
+        assert(session.next(now, true, true, false) == Step::Connect);
+    }
+    // A broker that accepts and hangs up is asked every five seconds.
+    session.connected();
+    assert(session.next(now, true, true, true) == Step::Serve);
+    assert(session.next(now, true, true, false) == Step::None);
+    assert(session.next(now + 4999, true, true, false) == Step::None);
+    assert(session.next(now + 5000, true, true, false) == Step::Connect);
+    // A new link or new settings do not wait.
+    for (int cause = 0; cause < 3; ++cause)
+    {
+        session.failed(now);
+        assert(session.next(now, true, true, false) == Step::None);
+        if (cause == 2)
+            session.restart();
+        else
+            assert(session.next(now, cause, !cause, false) == Step::None);
+        assert(session.next(now, true, true, false) == Step::Connect);
+    }
+
+    // With a dead broker the owner stays free between the attempts.
+    setup();
+    clientMQTT.brokerUp = false;
+    for (int i = 0; i < 100; ++i)
+        service();
+    assert(clientMQTT.attempts == 1);
+    clientMQTT.brokerUp = true;
+    mqttReconnect();
+    service();
+    assert(mqttConnected() && sent() == greeting);
 }
 
 static void contending()
@@ -260,6 +306,7 @@ int main()
     connecting();
     sending();
     losing();
+    retrying();
     for (bool parked : {false, true})
         for (bool socketLost : {false, true})
             deleting(parked, socketLost);

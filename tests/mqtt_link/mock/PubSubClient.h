@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cassert>
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -20,17 +21,19 @@ public:
     bool brokerUp = true;
     int failAfter = -1, killAfter = -1; // Publishes until the socket breaks or the task dies.
     const char *host = nullptr;
-    uint16_t port = 0;
+    uint16_t port = 0, timeout = 15;
 
     bool connected() { return socket; }
     int state() { return socket ? 0 : -1; }
     void setServer(const char *name, uint16_t number) { host = name, port = number; }
     void setCallback(Callback function) { callback = function; }
+    void setSocketTimeout(uint16_t seconds) { timeout = seconds; }
     uint16_t getBufferSize() { return sizeof(buffer); }
     bool connect(const char *id) { return connect(id, "", ""); }
     bool connect(const char *id, const char *user, const char *pass)
     {
         ++attempts;
+        assert(timeout == 5);
         socket = brokerUp;
         if (socket)
             log.push_back(std::string("connect ") + id + " " + host + " " + std::to_string(port) + " " + user + ":" + pass);

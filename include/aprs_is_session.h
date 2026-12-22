@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
+#include "network/retry.h"
 
 // APRS-IS TCP handshake and line framing. No I/O, blocking waits or heap.
 // https://www.aprs-is.net/Connecting.aspx
@@ -35,7 +36,7 @@ public:
     {
         phase = Phase::Offline;
         since = now;
-        retryMs = !retryMs ? 5000 : (retryMs >= 30000 ? 60000 : retryMs * 2);
+        retryMs = fw::network::nextRetryMs(retryMs);
         used = 0;
     }
 

@@ -11,6 +11,9 @@ MqttLink mqttLink(clientMQTT);
 
 namespace {
 
+// The owner serves nothing else while it waits for an answer of the broker.
+constexpr uint16_t answerTimeoutSeconds = 5;
+
 // Runs inside loop() of the client, so in the owner, which may publish here.
 // The payload lies in the buffer of the client and has no NUL after it.
 void received(char *topic, uint8_t *payload, unsigned int length)
@@ -57,10 +60,13 @@ void MqttLink::setOnline(bool value)
 void MqttLink::service(bool linkUp)
 {
     if (resetRequested.exchange(false))
+    {
         client.disconnect();
+        session.restart();
+    }
     // This also closes a socket that the peer has closed.
     setOnline(client.connected());
-    switch (session.next(config.en_mqtt, linkUp, online))
+    switch (session.next(millis(), config.en_mqtt, linkUp, online))
     {
     case MqttSession::Step::Connect:
         connect();
@@ -93,12 +99,15 @@ void MqttLink::connect()
     log_d("Attempting MQTT connection...");
     client.setServer(settings.host, settings.port);
     client.setCallback(received);
+    client.setSocketTimeout(answerTimeoutSeconds);
     if (!(settings.user[0] ? client.connect(id, settings.user, settings.pass) : client.connect(id)))
     {
         log_d("MQTT Failed, rc=%d ", client.state());
+        session.failed(millis());
         return;
     }
     log_d("MQTT Connected");
+    session.connected();
     client.publish(settings.topic, "Connected");
     client.subscribe(settings.subscribe);
     setOnline(true);
