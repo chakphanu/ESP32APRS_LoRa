@@ -144,15 +144,29 @@ void testIna219()
     assert(chip.reg(4) == 2000 && chip.reg(3) == 1198);
     fixture.expect({11.98, 0.2, 2.396});
 
-    // The other direction. Only the current has a sign.
+    // The other direction. The power register has no sign, the row has.
     chip.shunt = -2000;
-    assert(chip.reg(1) == 0xf830 && read());
-    fixture.expect({11.98, -0.2, 2.396});
+    assert(chip.reg(1) == 0xf830 && chip.reg(3) == 1198 && read());
+    fixture.expect({11.98, -0.2, -2.396});
+    chip.shunt = -10000;
+    chip.bus = 3000;
+    assert(read());
+    fixture.expect({12, -1, -12});
+
+    // Above 65.5 W the power register needs all its 16 bits.
+    chip.shunt = 30000;
+    chip.bus = 6000;
+    assert(chip.reg(3) == 36000 && read());
+    fixture.expect({24, 3, 72});
+    chip.bus = 6250;
+    chip.shunt = 32000;
+    assert(read());
+    fixture.expect({25, 3.2, 80});
 
     chip.shunt = 1; // One step.
     chip.bus = 1;
     assert(read());
-    fixture.expect({0.004, 0.0001, 0});
+    fixture.expect({0.004, 0.0001, 4e-7});
 
     chip.shunt = 32000; // The whole range of 320 mV.
     chip.bus = 5000;
@@ -160,14 +174,23 @@ void testIna219()
     fixture.expect({20, 3.2, 64});
     chip.shunt = -32000;
     assert(read());
-    fixture.expect({20, -3.2, 64});
+    fixture.expect({20, -3.2, -64});
 
-    // A chip that lost its supply has no calibration, and each read sets it again.
+    // A chip that lost its supply has no calibration and no reading for about a millisecond.
+    // It must not give 0 V and 0 A.
     chip = {};
+    chip.notReady = 2;
     chip.shunt = 2000;
     chip.bus = 0x5d98 >> 3;
     assert(read());
     fixture.expect({11.98, 0.2, 2.396});
+
+    // It never gets ready: no value this time.
+    chip.notReady = 1000;
+    assert(!read());
+    fixture.expect({11.98, 0.2, 2.396});
+    chip.notReady = 0;
+    assert(read());
 
     Wire.present = false;
     chip.shunt = 100;

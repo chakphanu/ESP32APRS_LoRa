@@ -1510,34 +1510,32 @@ bool fixedReadStatusTest()
     expected.timeTick = millis() + 30000;
     ok &= sameRuntime(sen[1], expected) && oldHumidity.sample == sen[1].sample;
 
+    // Without the shunt there is still a voltage, but neither current nor power.
     fixedMock.inaReadStatus[0][1] = false;
-    ok &= !sampleRow(3) && sen[2].sample == 4 && sen[2].counter == 2 &&
-          sen[4].sample == 1.806 && sen[4].counter == 2 && count("ina.begin") == 1;
+    const auto oldPower = sen[4];
+    ok &= !sampleRow(3) && sen[2].sample == 4 && sen[2].counter == 2 && count("ina.begin") == 1;
     expected = oldCurrent;
     expected.timeTick = millis() + 30000;
     ok &= sameRuntime(sen[3], expected);
-    fixedMock.inaReadStatus[0][1] = true;
-    fixedMock.inaFinite[0][0] = false;
-    const auto oldVoltage = sen[2];
-    ok &= sampleRow(3) && sen[3].sample == 0.1505 && sen[3].counter == 2;
-    expected = oldVoltage;
-    expected.timeTick = millis() + 30000;
-    ok &= sameRuntime(sen[2], expected);
-
-    fixedMock.inaFinite[0][0] = true;
-    fixedMock.inaReadStatus[0][2] = false;
-    const auto oldPower = sen[4];
-    ok &= sampleRow(2) && sen[2].sample == 4;
     expected = oldPower;
     expected.timeTick = millis() + 30000;
     ok &= sameRuntime(sen[4], expected);
-    fixedMock.inaReadStatus[0][2] = true;
+    fixedMock.inaReadStatus[0][1] = true;
+    ok &= sampleRow(3) && sen[3].sample == 0.1505 && sen[3].counter == 2 &&
+          sen[4].sample == 4 * 0.1505 && count("ina.begin") == 2;
+
+    fixedMock.inaReadStatus[0][0] = false;
+    const auto oldVoltage = sen[2];
+    ok &= !sampleRow(2) && sen[3].counter == 2 && sen[4].counter == 2;
+    expected = oldVoltage;
+    expected.timeTick = millis() + 30000;
+    ok &= sameRuntime(sen[2], expected);
+    fixedMock.inaReadStatus[0][0] = true;
     const int reads = count("ina.read");
     fixedMock.inaCalibrationStatus[0] = false;
-    ok &= !sampleRow(2) && count("ina.begin") == 2 && count("ina.read") == reads;
+    ok &= !sampleRow(2) && count("ina.begin") == 3 && count("ina.read") == reads;
     fixedMock.inaCalibrationStatus[0] = true;
-    ok &= sampleRow(2) && count("ina.begin") == 3 && count("ina.read") == reads + 3 &&
-          sen[3].sample == 0.1505 && sen[4].sample == 1.806; // A and W
+    ok &= sampleRow(2) && count("ina.begin") == 4 && count("ina.read") == reads + 2;
     return ok && fixedTraceClean();
 }
 

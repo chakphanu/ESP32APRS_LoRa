@@ -46,8 +46,10 @@ INA219 used to read in mA and mW. The sensor page, the screen and the logs show 
 three decimals. APRS weather (field `I`) and MQTT (`Current`) still send mA. Field `I` is left out
 above 9999 mA; it used to send 9999.
 
-The INA219 is not tested on hardware with this version, only with the register values of its data
-sheet.
+The power of an INA219 has the sign of its current now, and it is right above 65.5 W: 24 V and 3 A used to
+show as -59 W. A reading right after the sensor lost its supply is left out instead of shown as 0. The INA219 is
+not tested on hardware with this version, only with the register values of its data sheet. It has to have the
+address 0x40 and the usual shunt of 0.1 ohm; for another shunt use the equation of the sensor.
 
 The device converts its settings once, after the first start with this version:
 

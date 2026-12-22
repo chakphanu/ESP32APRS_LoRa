@@ -13,8 +13,8 @@ public:
     static constexpr Measured pascal(double value) { return {Unit::Hectopascal, value / 100}; }
     static constexpr Measured volt(double value) { return {Unit::Volt, value}; }
     static constexpr Measured millivolt(double value) { return {Unit::Volt, value / 1000}; }
-    static constexpr Measured milliampere(double value) { return {Unit::Ampere, value / 1000}; }
-    static constexpr Measured milliwatt(double value) { return {Unit::Watt, value / 1000}; }
+    static constexpr Measured ampere(double value) { return {Unit::Ampere, value}; }
+    static constexpr Measured watt(double value) { return {Unit::Watt, value}; }
     static constexpr Measured percent(double value) { return {Unit::Percent, value}; }
     static constexpr Measured ppm(double value) { return {Unit::Ppm, value}; }
     static constexpr Measured microgramPerM3(double value) { return {Unit::MicrogramPerM3, value}; }

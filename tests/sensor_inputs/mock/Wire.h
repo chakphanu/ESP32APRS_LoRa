@@ -12,5 +12,15 @@ struct TwoWire {
         return true;
     }
     uint32_t getTimeOut() { return 50; }
+    // Only the registers of an INA219, drivers.h has them.
+    void beginTransmission(uint8_t) {}
+    size_t write(const uint8_t *data, size_t size) { pointer = data[0]; return size; }
+    uint8_t endTransmission() { return 0; }
+    uint8_t requestFrom(uint8_t address, uint8_t size, uint8_t);
+    int read() { low = !low; return low ? answer >> 8 : answer & 0xff; }
+
+    uint8_t pointer = 0;
+    uint16_t answer = 0;
+    bool low = false;
 };
 extern TwoWire Wire, Wire1;

@@ -107,8 +107,8 @@ struct FixedDriverMock {
     bool inaBeginStatus[2]{true, true};
     bool inaCalibrationStatus[2]{true, true};
     bool siReadStatus[2][2]{{true, true}, {true, true}};
-    bool inaReadStatus[2][3]{{true, true, true}, {true, true, true}};
-    bool inaFinite[2][3]{{true, true, true}, {true, true, true}};
+    bool inaReady[2]{};
+    bool inaReadStatus[2][2]{{true, true}, {true, true}}; // Bus and shunt.
     int allocations[2][2]{};
     int allocationsWithoutLease = 0;
     int releases = 0;
@@ -205,7 +205,7 @@ struct Adafruit_INA219 : FixedAllocation {
         events.push_back({"ina.begin", wire->bus, 0x40, wire->mutex.held, millis()});
         ioPoint("ina.begin", wire->bus);
         inaError = false;
-        ready = fixedMock.inaBegin[wire->bus];
+        ready = fixedMock.inaReady[wire->bus] = fixedMock.inaBegin[wire->bus];
         status = ready && fixedMock.inaBeginStatus[wire->bus];
         return ready;
     }
@@ -215,21 +215,19 @@ struct Adafruit_INA219 : FixedAllocation {
         ioPoint("ina.calibrate", wire->bus);
         status = ready && fixedMock.inaCalibrationStatus[wire->bus];
     }
-    bool success() { return status && !inaError; }
-    float measure(int field, float value) {
-        if (field == 0 || fixedMock.distinctValues)
-            events.push_back({ready ? "ina.read" : "ina.unready", wire->bus,
-                              field, wire->mutex.held, millis()});
-        ioPoint("ina.read", field);
-        status = ready && fixedMock.inaReadStatus[wire->bus][field];
-        if (!status) return 999;
-        if (!fixedMock.inaFinite[wire->bus][field]) return NAN;
-        return value + (fixedMock.distinctValues ? 10 * wire->bus : 0);
-    }
-    float getBusVoltage_V() { return measure(0, 4); }
-    float getCurrent_mA() { return measure(1, 150.5F); }
-    float getPower_mW() { return measure(2, 1806); }
+    bool success() { return status; }
 };
+// 4 V, and 14 V on the second controller, with 150.5 mA.
+inline uint8_t TwoWire::requestFrom(uint8_t address, uint8_t size, uint8_t) {
+    const int field = pointer == 2 ? 0 : 1;
+    if (field == 0 || fixedMock.distinctValues)
+        events.push_back({fixedMock.inaReady[bus] && address == 0x40 && size == 2 ? "ina.read" : "ina.unready",
+                          bus, field, mutex.held, millis()});
+    ioPoint("ina.read", field);
+    low = false;
+    answer = field ? 1505 : uint16_t((fixedMock.distinctValues && bus ? 3500 : 1000) << 3 | 2);
+    return !inaError && fixedMock.inaReadStatus[bus][field] ? size : 0;
+}
 struct ModbusMaster {
     static constexpr int ku8MBSuccess = 0;
     static constexpr int ku8MBIllegalFunction = 1;

@@ -1,9 +1,48 @@
 #include "ina219.h"
 #include <Arduino.h>
 #include <Adafruit_INA219.h>
+#include <Wire.h>
 #include <new>
 
 namespace fw::sensor {
+namespace {
+
+constexpr uint8_t shuntRegister = 1;
+constexpr uint8_t busRegister = 2;
+constexpr uint16_t conversionReady = 1 << 1; // In the bus register.
+
+bool readRegister(const bus::I2cVendorLease &lease, uint8_t number, uint16_t &value)
+{
+    auto *wire = lease.wire();
+    if (!wire)
+        return false;
+    wire->beginTransmission(lease.address());
+    wire->write(&number, 1);
+    if (wire->endTransmission() != 0 ||
+        wire->requestFrom(lease.address(), uint8_t(2), uint8_t(true)) != 2)
+        return false;
+    const int high = wire->read(), low = wire->read();
+    value = uint16_t(high << 8 | low);
+    return true;
+}
+
+// Every register is 0 after a reset, which a short loss of the supply makes, until the
+// first conversion is done. One pair of conversions takes about 1.1 ms.
+bool readBus(const bus::I2cVendorLease &lease, uint16_t &value)
+{
+    for (int tries = 0; tries < 5; ++tries)
+    {
+        if (tries)
+            delay(1);
+        if (!readRegister(lease, busRegister, value))
+            return false;
+        if (value & conversionReady)
+            return true;
+    }
+    return false;
+}
+
+} // namespace
 
 InitOutcome Ina219Driver::ensureReady(const bus::I2cVendorLease &lease)
 {
@@ -30,39 +69,37 @@ bool Ina219Driver::read(const Reading &reading, const bus::I2cVendorLease &lease
 {
     if (ensureReady(lease) != InitOutcome::Succeeded)
         return false;
-    if (!node_->success()) {
-        // Preserve recovery of an already initialized chip without publishing
-        // a sample during this transaction. The core schedules the retry.
-        generation_ = 0;
-        ensureReady(lease);
-        log_d("INA219 Restart boot");
-        return false;
+    // The binding accepts only rows of a voltage, a current or a power.
+    bool wantAny = false, wantCurrent = false;
+    for (int i = 0; i < SENSOR_NUMBER; ++i) {
+        wantAny |= reading.accepts(i);
+        wantCurrent |= reading.accepts(i) && reading.inputs.sensor[i].type != SENSOR_VOLTAGE;
     }
+    if (!wantAny)
+        return true;
+    // The current comes from the shunt, not from the current register: that one is 0 after a
+    // reset until somebody writes the calibration. The power register has no sign.
+    uint16_t bus = 0, shunt = 0;
+    const bool busRead = readBus(lease, bus);
+    const bool shuntRead = busRead && wantCurrent && readRegister(lease, shuntRegister, shunt);
+    if (!busRead || (wantCurrent && !shuntRead))
+        generation_ = 0; // Set the chip up again before the next read.
+    const double volts = (bus >> 3) * 4 / 1000.0;
+    const double amperes = int16_t(shunt) / 10000.0; // 10 uV a step at 0.1 ohm.
 
     bool triggerSucceeded = !reading.accepts(reading.trigger());
     for (int i = 0; i < SENSOR_NUMBER; ++i) {
         if (!reading.accepts(i)) continue;
-        Measured value = Measured::count(0);
-        switch (reading.inputs.sensor[i].type) {
-        case SENSOR_VOLTAGE: value = Measured::volt(node_->getBusVoltage_V()); break;
-        case SENSOR_CURRENT: value = Measured::milliampere(node_->getCurrent_mA()); break;
-        case SENSOR_POWER: value = Measured::milliwatt(node_->getPower_mW()); break;
-        default: continue;
-        }
-        // Vendor success() describes the last operation. Check it before
-        // consuming the return value or issuing a different getter.
-        if (!node_->success()) {
+        const auto type = reading.inputs.sensor[i].type;
+        if (!(type == SENSOR_VOLTAGE ? busRead : shuntRead)) {
             reading.fail(i);
             continue;
         }
-        const bool applied = reading.publish(i, value);
+        const bool applied = reading.publish(i, type == SENSOR_VOLTAGE   ? Measured::volt(volts)
+                                                : type == SENSOR_CURRENT ? Measured::ampere(amperes)
+                                                                         : Measured::watt(volts * amperes));
         if (i == reading.trigger()) triggerSucceeded = applied;
     }
-    // A failed final getter has already been handled per row. Require a
-    // fresh initialization at the next due read, so recovery need not spend
-    // a second retry interval just discovering the known failure.
-    if (!node_->success())
-        generation_ = 0;
     return triggerSucceeded;
 }
 

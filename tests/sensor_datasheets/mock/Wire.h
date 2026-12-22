@@ -8,8 +8,11 @@ struct Ina219Chip {
     uint16_t config = 0x399f, calibration = 0;
     int16_t shunt = 0;       // 10 uV a step.
     uint16_t bus = 0;        // 4 mV a step, before the shift by three.
+    int notReady = 0;        // Reads of the bus register before the first conversion is done.
     uint16_t reg(uint8_t pointer) const
     {
+        if (notReady > 0 && pointer >= 1 && pointer <= 4)
+            return 0; // As after a reset.
         const int32_t current = int32_t(shunt) * calibration / 4096;
         switch (pointer)
         {
@@ -62,6 +65,8 @@ struct TwoWire {
     int read()
     {
         const uint16_t value = chip.reg(pointer_);
+        if (at_ && pointer_ == 2 && chip.notReady > 0)
+            --chip.notReady;
         return at_++ ? value & 0xff : value >> 8;
     }
 
