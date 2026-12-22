@@ -30,6 +30,12 @@ static const String SharedEmptyString = String();
 
 #define __is_param_char(c) ((c) && ((c) != '{') && ((c) != '[') && ((c) != '&') && ((c) != '='))
 
+// Limits for the part of a request that arrives before any login check. Each
+// line and each argument takes much more heap than the bytes it was sent in.
+static const size_t MAX_HEAD_BYTES = 4096;
+static const size_t MAX_HEAD_LINES = 64;
+static const size_t MAX_QUERY_PARAMS = 32;
+
 enum { PARSE_REQ_START, PARSE_REQ_HEADERS, PARSE_REQ_BODY, PARSE_REQ_END, PARSE_REQ_FAIL };
 
 AsyncWebServerRequest::AsyncWebServerRequest(AsyncWebServer* s, AsyncClient* c)
@@ -53,6 +59,8 @@ AsyncWebServerRequest::AsyncWebServerRequest(AsyncWebServer* s, AsyncClient* c)
   , _expectingContinue(false)
   , _contentLength(0)
   , _parsedLength(0)
+  , _headBytes(0)
+  , _headLines(0)
   , _headers(LinkedList<AsyncWebHeader *>([](AsyncWebHeader *h){ delete h; }))
   , _params(LinkedList<AsyncWebParameter *>([](AsyncWebParameter *p){ delete p; }))
   , _pathParams(LinkedList<String *>([](String *p){ delete p; }))
@@ -113,6 +121,12 @@ void AsyncWebServerRequest::_onData(void *buf, size_t len){
       if (str[i] == '\n') {
         break;
       }
+    }
+    _headBytes += i;
+    if (i < len) _headLines++;
+    if (_headBytes > MAX_HEAD_BYTES || _headLines > MAX_HEAD_LINES) {
+      _refuseHead();
+      return;
     }
     if (i == len) { // No new line, just add the buffer in _temp
       char ch = str[len-1];
@@ -241,6 +255,16 @@ void AsyncWebServerRequest::_addPathParam(const char *p){
   _pathParams.add(new String(p));
 }
 
+// Answer instead of closing: AsyncClient::_recv still uses the client that
+// close() deletes. Later data is ignored.
+void AsyncWebServerRequest::_refuseHead(){
+  _parseState = PARSE_REQ_FAIL;
+  _temp = String();
+  _headers.free();
+  _params.free();
+  send(431);
+}
+
 void AsyncWebServerRequest::_addGetParams(const String& params){
   size_t start = 0;
   while (start < params.length()){
@@ -283,6 +307,9 @@ bool AsyncWebServerRequest::_parseReqHead(){
   index = u.indexOf('?');
   if(index > 0){
     g = u.substring(index +1);
+    size_t count = 1;
+    for(size_t i = 0; i < g.length(); i++) if(g[i] == '&') count++;
+    if(count > MAX_QUERY_PARAMS) return false;
     u = u.substring(0, index);
   }
   _url = urlDecode(u);
@@ -561,7 +588,10 @@ void AsyncWebServerRequest::_parseLine(){
       _parseState = PARSE_REQ_FAIL;
       _client->close();
     } else {
-      _parseReqHead();
+      if(!_parseReqHead()){
+        _refuseHead();
+        return;
+      }
       _parseState = PARSE_REQ_HEADERS;
     }
     return;

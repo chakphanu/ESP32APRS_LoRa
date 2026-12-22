@@ -104,6 +104,42 @@ static void testBodyWithoutLogin()
     assert(!handled);
 }
 
+// The head comes before any login check. Its size, its lines and the arguments
+// in its address are limited, because each of them takes heap.
+static void testHead()
+{
+    const auto refused = [](const std::string &head) {
+        for (size_t packet : {1u, 1436u})
+        {
+            handled = 0;
+            const Answer answer = talk(head, packet);
+            if (answer.status != 431 || handled || answer.peak > 16384)
+                return false;
+        }
+        return true;
+    };
+    const std::string big(1 << 16, 'x');
+    assert(refused(big));
+    assert(refused("GET /save?" + big + " HTTP/1.1\r\n"));
+    assert(refused(request("GET /save", login + "X-Long: " + big + "\r\n")));
+    std::string lines, arguments;
+    for (int i = 0; i < 2000; ++i)
+        lines += "x\n";
+    assert(refused(request("GET /save", login + lines)));
+    for (int i = 0; i < 1000; ++i)
+        arguments += "a&";
+    assert(refused(request(("GET /app?" + arguments).c_str(), login)));
+
+    // What a browser sends still passes.
+    lines.clear();
+    for (int i = 0; i < 30; ++i)
+        lines += "X-Header-" + std::to_string(i) + ": " + std::string(80, 'v') + "\r\n";
+    for (size_t packet : {1u, 1436u})
+        assert(talk(request("GET /save", login + lines), packet).status == 200);
+    // The body does not count.
+    assert(talk(request("POST /save", login + form, "name=" + std::string(20000, 'x'))).status == 200);
+}
+
 int main()
 {
     fw::web::guardRequests(server);
@@ -118,5 +154,6 @@ int main()
     server.begin();
     testForms();
     testBodyWithoutLogin();
+    testHead();
     std::puts("Web server requests passed");
 }

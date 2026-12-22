@@ -162,6 +162,8 @@ class AsyncWebServerRequest {
     bool _expectingContinue;
     size_t _contentLength;
     size_t _parsedLength;
+    size_t _headBytes;
+    size_t _headLines;
 
     LinkedList<AsyncWebHeader *> _headers;
     LinkedList<AsyncWebParameter *> _params;
@@ -195,6 +197,7 @@ class AsyncWebServerRequest {
     void _parsePlainPostChar(uint8_t data);
     void _parseMultipartPostByte(uint8_t data, bool last);
     void _addGetParams(const String& params);
+    void _refuseHead();
 
     void _handleUploadStart();
     void _handleUploadByte(uint8_t data, bool last);
