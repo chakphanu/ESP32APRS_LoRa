@@ -463,3 +463,35 @@ The switch, the sensor channel and Sample or Average of a field are one choice n
 | Topic Flag: Status, Telemetry, Sensor | Removed: nothing read it | - |
 | Subscription |  | `mqtt_topics.subscribe` |
 | Subscription Flag: AT-Command, TNC, Message | Removed: nothing read it | - |
+
+## WiFi
+
+### WiFi Access Point
+
+| Old label | Now | Setting |
+|---|---|---|
+| Enable |  | `wifi_own.enable` |
+| WiFi AP SSID |  | `wifi_own.network` |
+| WiFi AP PASSWORD |  | `wifi_own.wifi_password` |
+
+### WiFi Multi Station
+
+| Old label | Now | Setting |
+|---|---|---|
+| WiFi STA Enable |  | `wifi.enable` |
+| WiFi RF Power |  | `wifi.wifi_power` |
+| Station #1 to #5: Enable | Enable | `wifi_station.enable` |
+| WiFi SSID |  | `wifi_station.network` |
+| WiFi PASSWORD |  | `wifi_station.wifi_password` |
+
+### Bluetooth Master (BLE)
+
+| Old label | Now | Setting |
+|---|---|---|
+| Enable |  | `bluetooth.enable` |
+| NAME |  | `bluetooth.bt_name` |
+| PIN |  | `bluetooth.bt_pin` |
+| UUID |  | `bluetooth.bt_service` |
+| UUID RX |  | `bluetooth.bt_receive` |
+| UUID TX |  | `bluetooth.bt_send` |
+| MODE |  | `bluetooth.bt_mode` |

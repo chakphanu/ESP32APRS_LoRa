@@ -75,7 +75,7 @@ function saveBar(title, ...content) {
   function update() {
     const changed = parts.filter((part) => part.changed());
     save.disabled = undo.disabled = busy || !changed.length;
-    const words = changed.map((part) => part.warning()).filter(Boolean).join(" ");
+    const words = [...new Set(changed.map((part) => part.warning()).filter(Boolean))].join(" ");
     if (warning.textContent !== words) warning.textContent = words;
     warning.hidden = !words;
   }

@@ -52,10 +52,10 @@ export const text = {
 
   reach: "How to reach the device", reachOwn: "This browser is in the network of the device itself, at",
   reachJoined: "This browser reaches the device at",
-  reachHelp: "If you lose the device, press its reset button or switch it off and on. Its own network is then on for at least a minute, also when it is off below. Join it and open",
-  joinNetworks: "WiFi", networks: "Networks to join", network: "Network", ownNetwork: "Own network of the device", bluetooth: "Bluetooth",
+  reachHelp: "If you lose the device, press its reset button or switch it off and on. Its own network is then on for at least a minute, also when it is off. Join it and open",
+  bluetooth: "Bluetooth Master (BLE)",
   networksHelp: "The device joins one of the networks that are on.",
-  joinWarning: "Used at once. The device may leave the present network, and then this page no longer answers. It gets another address in another network: the display or the router shows it. See above for the case that no network works.",
+  joinWarning: "Used at once. The device may leave the present network, and then this page no longer answers. It gets another address in another network: the display or the router shows it. See below for the case that no network works.",
   ownWarning: "Used at once. You are in this network and lose the connection. Join it again and open the page:",
   ownOffWarning: "Used at once. You are in this network and lose the connection. The device can then only be reached in a network that it has joined.",
   vpnWarning: "The VPN uses the change after a restart. If this browser reaches the device through the VPN and a value is wrong, the device can then only be reached in its WiFi network.",
@@ -104,6 +104,7 @@ export const text = {
   smartPart: "Smart beacon configuration", tlmTitle: "System Telemetry", sensorTitle: "Sensor Config", sampling: "Sample",
   samplingHelp: "0 reads as often as possible.", vpnTitle: "Wireguard Configuration", mqttTitle: "MQTT Configuration",
   topicFlag: "Topic Flag", topicFlagHelp: "What goes to the topic: heard packets, and the weather of this station.",
+  apTitle: "WiFi Access Point", staTitle: "WiFi Multi Station", station: "WiFi Station #",
 };
 
 // Why the IGate has no connection, or only half of one.
@@ -171,8 +172,8 @@ export const labels = {
   sensor: "Sensor", precision: "Precision", offset: "Offset",
   vpn_address: "Local Address", netmask: "Netmask", gateway: "Gateway", public_key: "Public Server Key", private_key: "Private Client Key",
   user: "User", password: "Password", topic: "Topic", subscribe: "Subscription", mqtt_packets: "TNC", mqtt_weather: "Weather",
-  wifi_power: "WiFi power", network: "Name of the network", wifi_password: "Password",
-  bt_mode: "Data", bt_name: "Name of the device", bt_pin: "PIN", bt_service: "UUID of the service", bt_receive: "UUID for receiving", bt_send: "UUID for sending",
+  wifi_power: "WiFi RF Power", network: "WiFi SSID", wifi_password: "WiFi PASSWORD",
+  bt_mode: "MODE", bt_name: "NAME", bt_pin: "PIN", bt_service: "UUID", bt_receive: "UUID RX", bt_send: "UUID TX",
   baud_rate: "Baud rate", rx_pin: "RX pin", tx_pin: "TX pin", sda_pin: "SDA pin", scl_pin: "SCL pin", clock: "Clock",
   uart: "Serial port", modbus_address: "Address of the sensor", de_pin: "DE pin", uart_or_usb: "Serial port", protocol: "Protocol", by_mqtt: "Commands by MQTT",
   gnss_port: "Connected to", gnss_command: "Command at the start", cs_pin: "CS pin", reset_pin: "Reset pin", irq_pin: "Interrupt pin, DIO1", busy_pin: "BUSY pin, or DIO0",
@@ -191,7 +192,8 @@ export const labels = {
 export const ownLabels = {
   "weather.object": "Object Name", "radio2.mode": "Modem Mode", "radio2.bandwidth": "Band Width", "tracker_position.symbol": "Symbol Icon",
   "telemetry.interval": "Data Interval", "telemetry_number.name": "Parameter", "telemetry_bit.name": "Parameter",
-  "vpn.server": "Server Address", "mqtt.server": "Server Address",
+  "vpn.server": "Server Address", "mqtt.server": "Server Address", "wifi.enable": "WiFi STA Enable", "wifi_own.network": "WiFi AP SSID",
+  "wifi_own.wifi_password": "WiFi AP PASSWORD",
 };
 export const helps = {
   freq_offset: "Corrects the crystal. The radio uses the sum of both.",
@@ -239,7 +241,8 @@ export const helps = {
   compress: "Sends the position in fewer characters.", slow_speed: "Up to this speed the station stands.",
   fast_speed: "From this speed on a report goes out every Max Interval.",
   standing_interval: "Between two reports of a station that stands.", moving_interval: "The longest time between two reports while moving.",
-  turn_interval: "The shortest time between two reports, used at a turn.",
+  turn_interval: "The shortest time between two reports, used at a turn.", bt_service: "Of the service. Any UUID with 36 characters.",
+  network: "The name of the network.",
 };
 export const issues = {
   wrong_type: "This is not a valid value.", out_of_range: "Outside the possible range.",
