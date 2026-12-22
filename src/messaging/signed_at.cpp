@@ -183,6 +183,8 @@ struct Device final : Board
     bool lockSettings() override { return fw::settings::lockIfSaved(); }
     void unlockSettings() override { fw::settings::unlockSaves(); }
     bool updateRuns() override { return fw::updateRuns(); }
+    bool holdUpdates() override { return fw::beginUpdate() != UpdateStart::Busy; }
+    void releaseUpdates() override { fw::endUpdate(); }
     bool settingsUntouched() override { return fw::settings::settingsUntouched(); }
     bool captureSettings() override { return fw::settings::captureSettings(); }
     void restoreSettings() override { fw::settings::restoreSettings(); }

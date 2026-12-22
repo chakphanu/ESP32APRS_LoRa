@@ -129,6 +129,9 @@ every 2 minutes; it ignores the others. It saves 3 times and restarts once, and 
 The device warns as long as this mode is on: a red bar on the web pages, `AT!` in the top right corner of the display
 (`!` on a very small one), the full text at start, and a line at the serial port every 10 minutes. The serial port also
 shows each command that ran, with its sender. The warnings end when you choose another mode.
+A board without a display shows them on the web pages and at the serial port. Many of these boards have UART0 off in
+the factory settings, and then the serial port shows nothing until you switch UART0 on.
+During a firmware update the device refuses `AT+RESET` and answers `NOT DONE, FIRMWARE UPDATE RUNS`.
 
 ## Other commands
 

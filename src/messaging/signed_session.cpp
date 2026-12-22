@@ -209,7 +209,16 @@ void Session::run(const Event &event, uint32_t now)
     if (trialAsked)
         return start(event, now);
 
+    const bool restarts = plan == Plan::Run && restartsDevice(event.text);
+    if (restarts && !board.holdUpdates())
+    {
+        if (event.source == Source::Plain)
+            limits.giveBack(savesSettings(event.text), true);
+        return answer(event.sender, event.source, event.index, "NOT DONE, FIRMWARE UPDATE RUNS");
+    }
     const Outcome outcome = runAll(board, event.sender, event.index, event.text, event.source);
+    if (restarts && !outcome.restart)
+        board.releaseUpdates(); // A command before the restart failed.
     board.reply(event.sender, outcome.reply, event.source == Source::Signed);
     if (outcome.restart)
     {

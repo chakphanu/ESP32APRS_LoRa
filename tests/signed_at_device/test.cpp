@@ -128,9 +128,6 @@ bool saveAndUnlock()
 bool stopWrites() { return !writing; }
 } // namespace fw::settings
 
-static bool updating = false;
-bool fw::updateRuns() { return updating; }
-
 static Stream console;
 static bool consoleFree = true;
 Stream *fw::bus::consoleStream() { return consoleFree ? &console : nullptr; }
@@ -282,11 +279,33 @@ static void startTrial()
 static void testUpdate()
 {
     assert(uploadKey(lossKey) == Upload::Ok && setMode(CommandMode::Signed) == Switched::Ok);
-    updating = true;
+    assert(fw::beginUpdate() == fw::UpdateStart::Ok);
     assert(offerAll(messagesOf(trialPackets)) == Taken::Yes);
     pass(10);
     assert(sent == std::vector<std::string>{"N0CALL-7 #001 NOT STARTED, FIRMWARE UPDATE RUNS"});
     assert(!fw::settings::locked && !timer.runs && commandsRun.empty() && info().trial.phase == Phase::Idle);
+
+    // A restart is refused the same way, and what comes before it does not run either.
+    assert(setMode(CommandMode::Insecure, true) == Switched::Ok);
+    unsigned number = 0;
+    for (const char *command : {"AT+RESET", "AT+RESTART", "AT+SAVECONFIG^AT+RESET"})
+    {
+        assert(offer("N0CALL-7", command, std::to_string(++number)) == Taken::Yes);
+        pass(120);
+        assert(sent.back() == "N0CALL-7 NOT DONE, FIRMWARE UPDATE RUNS" && commandsRun.empty());
+    }
+    // Everything else runs, and the refused restarts did not count.
+    assert(offer("N0CALL-7", "AT+DIGI_EN=1", "9") == Taken::Yes);
+    pass(120);
+    assert(commandsRun.size() == 1 && !restarts && fw::updateRuns());
+    fw::endUpdate();
+    mayRestart = true;
+    assert(offer("N0CALL-7", "AT+RESET", "10") == Taken::Yes);
+    pass(1);
+    // No update begins while the answer leaves.
+    assert(sent.back() == "N0CALL-7 1/1 RESTART" && !restarts && fw::beginUpdate() == fw::UpdateStart::Busy);
+    pass(3);
+    assert(restarts);
 }
 
 static void testTrial()

@@ -47,6 +47,10 @@ public:
     virtual void unlockSettings() = 0;
     // A firmware update, which a restart would break. None starts while locked.
     virtual bool updateRuns() = 0;
+    // Before a restart that waits for its answer to leave: no update may start from
+    // now on. False if one runs. During a trial none can run.
+    virtual bool holdUpdates() = 0;
+    virtual void releaseUpdates() = 0;
     // Untouched: nobody has edited the settings since lockSettings(). Capture: copy
     // them, into the room of an earlier copy if there is one, so only the first can
     // fail. Restore: go back to the copy.

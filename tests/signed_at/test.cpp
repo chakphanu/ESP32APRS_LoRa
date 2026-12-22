@@ -706,6 +706,13 @@ struct FakeBoard final : Board
         assert(locked); // Asked before, an update could still begin in between.
         return update;
     }
+    bool held = false;
+    bool holdUpdates() override { return !(update && !locked) && (held = true); }
+    void releaseUpdates() override
+    {
+        assert(held);
+        held = false;
+    }
     bool keepSettings() override
     {
         assert(locked && !captured.empty());
@@ -880,6 +887,20 @@ static void testSession()
         assert(board.order == "rRr");
         board.pass(1, false);
         assert(board.order == "rRrR");
+    }
+    {
+        // Not during a firmware update, nor may one begin before the restart.
+        FakeBoard board;
+        board.update = true;
+        board.batch(1, "AT+DIGI_EN=1^AT+RESET");
+        assert(board.sent.back() == "#001 NOT DONE, FIRMWARE UPDATE RUNS" && board.ram == old && board.session->ready() && !board.held);
+        board.batch(2, "AT+DIGI_EN=1^AT+SAVECONFIG");
+        assert(board.sent.back() == "#002 2/2 OK^Configuration Saved" && !board.held);
+        board.update = board.flashWorks = false;
+        board.batch(3, "AT+SAVECONFIG^AT+RESTART");
+        assert(board.sent.back() == "#003 0/2 Failed to Save Configuration" && !board.held && board.session->ready());
+        board.batch(4, "AT+RESTART");
+        assert(board.sent.back() == "#004 1/1 RESTART" && board.held);
     }
     {
         // Confirmed. The answers go out before and after the change. Flash changes last, and only then.

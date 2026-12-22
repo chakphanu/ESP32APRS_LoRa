@@ -24,7 +24,7 @@ const char *reasonOf(UpdateStart refused)
 {
     return refused == UpdateStart::OnTrial
         ? "New settings are on trial, and the device may restart. Confirm them or wait for the end of the trial"
-        : "Another update is running";
+        : "Another update is running, or the device is about to restart";
 }
 
 } // namespace fw
