@@ -34,7 +34,6 @@
 #include <WiFiMulti.h>
 #include <WiFiClient.h>
 #include <NetworkUdp.h>
-#include "cppQueue.h"
 #include "driver/pcnt.h"
 
 #include "gnss/parser.h"
@@ -270,10 +269,6 @@ boolean gotPacket = false;
 
 long timeGui;
 
-
-#if defined OLED || defined ST7735_160x80
-cppQueue queTxDisp(sizeof(txDisp), 5, IMPLEMENTATION); // Instantiate queue
-#endif
 
 statusType status;
 // RTC_DATA_ATTR igateTLMType igateTLM;

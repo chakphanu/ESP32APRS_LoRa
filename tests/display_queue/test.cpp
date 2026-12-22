@@ -3,7 +3,6 @@
 #include <cstdio>
 #include <string>
 #include <thread>
-#include <set>
 #include <Arduino.h>
 
 #include "display/queue_internal.h"
@@ -14,7 +13,6 @@
 Configuration config = {};
 std::atomic<unsigned> txGuardEntries{0};
 thread_local bool txGuardHeld = false;
-cppQueue queTxDisp(sizeof(txDisp), 5, FIFO);
 
 static DisplayPacket queue[3];
 static size_t count;
@@ -61,32 +59,50 @@ UBaseType_t uxQueueMessagesWaiting(QueueHandle_t handle)
 static void testTxQueue()
 {
     config.tx_display = true;
-    char info[] = "payload";
+    char first[] = "first", second[] = "second";
+    txDisp packet;
+    const auto next = [&packet] {
+        const uint32_t ticket = peekTxDisplayPacket(packet);
+        removeTxDisplayPacket(ticket);
+        return ticket != 0;
+    };
     const auto start = txGuardEntries.load();
     for (unsigned i = 0; i < 6; ++i)
-        pushTxDisp(i, "TX", info);
-    // Queue depth stays five, newest six is dropped; each push is guarded.
+        pushTxDisp(i, "TX", first);
     assert(txGuardEntries == start + 6 && !txGuardHeld);
-    for (unsigned i = 0; i < 5; ++i)
+    // There is room for five. The oldest one is gone.
+    for (unsigned i = 1; i < 6; ++i)
     {
-        const auto before = txGuardEntries.load();
-        txDisp packet;
-        assert(hasTxDisplayPacket());
-        assert(peekTxDisplayPacket(packet) && packet.tx_ch == i);
-        assert(receiveTxDisplayPacket(packet) && packet.tx_ch == i);
-        assert(txGuardEntries == before + 3 && !txGuardHeld);
+        assert(next() && packet.tx_ch == i);
+        assert(!txGuardHeld);
     }
-    assert(!hasTxDisplayPacket());
+    assert(!next());
+
+    // Of the same kind only the newest one waits, behind the others.
+    pushTxDisp(1, "TX IGATE", first);
+    pushTxDisp(1, "WX REPORT", first);
+    pushTxDisp(2, "TX IGATE", first);
+    pushTxDisp(1, "TX IGATE", second);
+    assert(next() && !strcmp(packet.name, "WX REPORT"));
+    assert(next() && packet.tx_ch == 2 && !strcmp(packet.info, first));
+    assert(next() && packet.tx_ch == 1 && !strcmp(packet.name, "TX IGATE") && !strcmp(packet.info, second));
+    assert(!next());
+
+    // One that comes while the last of its kind is drawn stays for its own turn.
+    pushTxDisp(1, "TX", first);
+    const uint32_t drawn = peekTxDisplayPacket(packet);
+    pushTxDisp(1, "TX", second);
+    removeTxDisplayPacket(drawn);
+    assert(next() && !strcmp(packet.info, second) && !next());
 
     // The longest station name fits, a longer one is not shown.
-    txDisp named;
-    pushTxDisp(1, "W1ABCDEFG-15", info);
-    assert(receiveTxDisplayPacket(named) && !strcmp(named.name, "W1ABCDEFG-15") && !strcmp(named.info, info));
-    pushTxDisp(1, "W1ABCDEFG-150", info);
-    assert(!hasTxDisplayPacket());
+    pushTxDisp(1, "W1ABCDEFG-15", first);
+    assert(next() && !strcmp(packet.name, "W1ABCDEFG-15") && !strcmp(packet.info, first));
+    pushTxDisp(1, "W1ABCDEFG-150", first);
+    assert(!next());
 
-    // Two producers race the sole consumer. The head cannot be overwritten
-    // between peek and pop. Accepted records must be complete and unique.
+    // Two producers race the sole consumer. What it gets is complete, in order and
+    // never the same one twice, and the last one of each always arrives.
     std::atomic<unsigned> finished{0};
     auto producer = [&finished](int source) {
         for (int i = 0; i < 1000; ++i)
@@ -98,27 +114,27 @@ static void testTxQueue()
         }
         ++finished;
     };
-    std::thread first(producer, 1), second(producer, 2);
-    std::set<std::string> received;
-    while (finished != 2 || hasTxDisplayPacket())
+    std::thread one(producer, 1), two(producer, 2);
+    int last[3] = {-1, -1, -1};
+    for (;;)
     {
-        txDisp peeked, popped;
-        if (peekTxDisplayPacket(peeked))
+        const bool over = finished == 2;
+        const uint32_t ticket = peekTxDisplayPacket(packet);
+        std::this_thread::yield();
+        removeTxDisplayPacket(ticket);
+        if (ticket)
         {
-            std::this_thread::yield();
-            assert(receiveTxDisplayPacket(popped));
-            assert(!memcmp(&peeked, &popped, sizeof(peeked)));
             int source, index;
-            assert(sscanf(popped.info, "%d:%d", &source, &index) == 2);
-            assert(source == popped.tx_ch && index >= 0 && index < 1000);
-            assert(received.insert(popped.info).second);
+            assert(sscanf(packet.info, "%d:%d", &source, &index) == 2);
+            assert(source == packet.tx_ch && index > last[source]);
+            last[source] = index;
         }
-        else
-            std::this_thread::yield();
+        else if (over)
+            break;
     }
-    first.join();
-    second.join();
-    assert(!received.empty() && !hasTxDisplayPacket() && !txGuardHeld);
+    one.join();
+    two.join();
+    assert(last[1] == 999 && last[2] == 999 && !txGuardHeld);
 }
 
 static void testFilter()

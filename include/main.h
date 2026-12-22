@@ -51,8 +51,6 @@
 
 #define WX
 
-#define IMPLEMENTATION FIFO
-
 #define TZ 0	 // (utc+) TZ in hours
 #define DST_MN 0 // use 60mn for summer time in some countries
 #define TZ_MN ((TZ) * 60)

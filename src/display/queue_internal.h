@@ -3,22 +3,17 @@
 #include "display/queue.h"
 
 #if defined OLED || defined ST7735_160x80
-#include "cppQueue.h"
-
 struct DisplayPacket
 {
     char text[300];
     bool toUs = false; // A message to this station.
 };
 
-// Defined at the original constructor position in main.cpp.
-extern cppQueue queTxDisp;
-
 void initDisplayQueue();
 bool hasRxDisplayPacket();
 bool peekDisplayPacket(DisplayPacket &packet);
 bool receiveDisplayPacket(DisplayPacket &packet);
-bool hasTxDisplayPacket();
-bool peekTxDisplayPacket(txDisp &packet);
-bool receiveTxDisplayPacket(txDisp &packet);
+// The oldest one with its ticket for remove(), or 0. It may be gone by then, for a newer one.
+uint32_t peekTxDisplayPacket(txDisp &packet);
+void removeTxDisplayPacket(uint32_t ticket);
 #endif

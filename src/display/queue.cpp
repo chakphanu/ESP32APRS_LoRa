@@ -8,14 +8,16 @@
 #include "aprs/telemetry_owner.h"
 #include "config.h"
 #include "messaging/message_text.h"
+#include "popup_queue.h"
 
 static QueueHandle_t dispBuffer = nullptr;
 
 namespace {
 portMUX_TYPE txQueueMux = portMUX_INITIALIZER_UNLOCKED;
 
-// The original FIFO never overwrites a full head. Serialize its bounded
-// copy/index updates, then release the lock before rendering or I/O.
+fw::display::PopupQueue<txDisp, 5> txPopups;
+
+// For the short copies of the queue, never while something is drawn.
 class TxQueueGuard
 {
 public:
@@ -54,22 +56,16 @@ bool receiveDisplayPacket(DisplayPacket &packet)
     return xQueueReceive(dispBuffer, &packet, 0) == pdPASS;
 }
 
-bool hasTxDisplayPacket()
+uint32_t peekTxDisplayPacket(txDisp &packet)
 {
     const TxQueueGuard guard;
-    return queTxDisp.getCount() > 0;
+    return txPopups.peek(packet);
 }
 
-bool peekTxDisplayPacket(txDisp &packet)
+void removeTxDisplayPacket(uint32_t ticket)
 {
     const TxQueueGuard guard;
-    return queTxDisp.peek(&packet);
-}
-
-bool receiveTxDisplayPacket(txDisp &packet)
-{
-    const TxQueueGuard guard;
-    return queTxDisp.pop(&packet);
+    txPopups.remove(ticket);
 }
 
 // A text without a data type can hold a position, as that of an X1J digipeater, or
@@ -111,6 +107,7 @@ void pushRxDisp(const char *line, size_t length, uint16_t type)
         log_v("RX display queue full");
 }
 
+// The newest matters: one of the same kind that still waits is out of date.
 void pushTxDisp(uint8_t ch, const char *name, char *info)
 {
     if (!config.tx_display)
@@ -124,8 +121,14 @@ void pushTxDisp(uint8_t ch, const char *name, char *info)
         pkg.tx_ch = ch;
         memcpy(pkg.name, name, name_len);
         memcpy(pkg.info, info, info_len);
+        const auto sameKind = [&pkg](const txDisp &other) { return other.tx_ch == pkg.tx_ch && !strcmp(other.name, pkg.name); };
         const TxQueueGuard guard;
-        queTxDisp.push(&pkg); // Queue a copy for the display.
+        txPopups.dropOldest(sameKind);
+        if (!txPopups.push(pkg))
+        {
+            txPopups.dropOldest([](const txDisp &) { return true; });
+            txPopups.push(pkg);
+        }
     }
 }
 #endif

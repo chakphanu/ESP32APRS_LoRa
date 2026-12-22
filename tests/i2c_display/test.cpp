@@ -101,17 +101,15 @@ bool receiveDisplayPacket(DisplayPacket &packet) {
     queued.pop_front();
     return true;
 }
-bool hasTxDisplayPacket() { return !txQueued.empty(); }
-bool peekTxDisplayPacket(txDisp &packet) {
+uint32_t peekTxDisplayPacket(txDisp &packet) {
     assert(!leased);
-    if (txQueued.empty()) return false;
+    if (txQueued.empty()) return 0;
     packet = txQueued.front();
-    return true;
+    return 7;
 }
-bool receiveTxDisplayPacket(txDisp &packet) {
-    if (!peekTxDisplayPacket(packet)) return false;
+void removeTxDisplayPacket(uint32_t ticket) {
+    assert(!leased && ticket == 7);
     txQueued.pop_front();
-    return true;
 }
 PopupResult dispWindow(const char *line) {
     if (!strcmp(line, "SKIP")) return PopupResult::Skipped;
@@ -328,10 +326,16 @@ int main(int argc, char **argv) {
         txQueued.push_back({});
         run(100000);
         assert(txQueued.empty() && flushCalls == before + 4);
+        // A popup time of 0 is one second.
+        config.dispDelay = 0;
+        queued.push_back({"RX4"});
+        untilDrawn();
+        assert(untilDrawn() == 1000 && flushCalls == before + 6);
+        config.dispDelay = 3;
         // A message to this station shows the page as well.
         queued.push_back({"RX3", true});
         run(20000);
-        assert(queued.empty() && flushCalls > before + 6);
+        assert(queued.empty() && flushCalls > before + 8);
         toDark();
     } else if (scenario == "popup_denied") {
         boot();

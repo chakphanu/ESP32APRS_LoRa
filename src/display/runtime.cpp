@@ -6,6 +6,7 @@
 #include "panel_state.h"
 #include "queue_internal.h"
 #include "ui.h"
+#include <algorithm>
 #include <iterator>
 
 #if defined OLED || defined ST7735_160x80
@@ -99,15 +100,17 @@ void serviceDisplay()
     }
 
     const bool resting = !panelUsable() || fw::power::isPowerSaving();
-    const PanelTimes times{config.dispDelay * 1000u, config.oled_timeout * 1000u, curTab ? 10000u : 1000u};
+    // A popup must be long enough to be seen.
+    const PanelTimes times{std::max<uint32_t>(config.dispDelay, 1) * 1000u, config.oled_timeout * 1000u, curTab ? 10000u : 1000u};
 
     // The heads stay in their queues until they are drawn or need no popup.
     DisplayPacket heard;
     txDisp sent;
+    uint32_t sentTicket = 0;
     PopupKind waiting = PopupKind::None;
     if (!resting && peekDisplayPacket(heard))
         waiting = heard.toUs ? PopupKind::Message : PopupKind::Heard;
-    else if (!resting && peekTxDisplayPacket(sent))
+    else if (!resting && (sentTicket = peekTxDisplayPacket(sent)))
         waiting = PopupKind::Sent;
 
     const Draw due = panel.next(waiting, times, resting, millis());
@@ -127,7 +130,7 @@ void serviceDisplay()
         if (result == Drawn::Refused)
             break;
         if (waiting == PopupKind::Sent)
-            receiveTxDisplayPacket(sent);
+            removeTxDisplayPacket(sentTicket);
         else
             receiveDisplayPacket(heard);
         break;
