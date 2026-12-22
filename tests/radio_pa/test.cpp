@@ -58,6 +58,8 @@ struct Chip
 {
     const Wiring wiring;
     bool paOn = false;
+    uint64_t resetAt = 0;    // The supply fails at this moment.
+    uint64_t lostAt = 0, bareAt = 0;
     uint64_t txUs = 20000, doneAt = 0;
     uint64_t onSince = 0, lastAirUs = 0;
     unsigned frames = 0;
@@ -72,6 +74,7 @@ struct Chip
     virtual void execute() = 0;
     virtual bool busy() const { return false; }
     virtual bool receives() const = 0;
+    virtual bool hasFrequency() const = 0; // Of a setup since the last reset.
 
     void setPa(bool on)
     {
@@ -80,6 +83,8 @@ struct Chip
         TRACE("cs %d PA %s", wiring.cs, on ? "on" : "off");
         paOn = on;
         lastAirUs = now - onSince;
+        if (!on && std::exchange(bareAt, 0) && lastAirUs > 8000)
+            unsafe("the PA stays on without the settings", 0);
         onSince = now;
         if (!on)
             return;
@@ -88,6 +93,16 @@ struct Chip
             unsafe("PA on while the LNA is on", wiring.lna);
         if (wiring.txen >= 0 && !level[wiring.txen])
             unsafe("PA on before the switch is at TX", wiring.txen);
+        if (!hasFrequency())
+            notReady("PA on without a frequency", 0);
+    }
+    // The supply can fail while RadioLib loads the frame. Then the driver must see
+    // it right after the start.
+    void notReady(const char *what, int pin)
+    {
+        if (!lostAt || now - lostAt > 20000)
+            unsafe(what, pin);
+        bareAt = now;
     }
     void setIrq(bool on)
     {
@@ -119,7 +134,7 @@ struct StreamChip : Chip
     std::vector<uint8_t> registers = std::vector<uint8_t>(65536);
     uint8_t packetType = 0, commandStatus = 1, ramp = 0;
     uint16_t irq = 0, irqMask = 0, dioMask = 0;
-    bool dio2 = false, refusesStandby = false;
+    bool dio2 = false, refusesStandby = false, frequency = false;
     bool lateFrame = false; // RX_DONE comes with the next packet parameters.
     uint64_t busyUntil = 0;
 
@@ -152,7 +167,7 @@ struct StreamChip : Chip
         packetType = ramp = 0;
         commandStatus = 1;
         irq = irqMask = dioMask = 0;
-        dio2 = false;
+        dio2 = frequency = false;
         level[wiring.irq] = 0;
         busyUntil = now + 100;
     }
@@ -167,7 +182,8 @@ struct StreamChip : Chip
         enter(Rc);
         raise(sent ? 0x01 : sx128x ? 0x1000 : 0x80);
     }
-    bool receives() const override { return mode == Rx; }
+    bool receives() const override { return mode == Rx && frequency; }
+    bool hasFrequency() const override { return frequency; }
     bool busy() const override { return mode == Sleep || now < busyUntil; }
     uint8_t answer(uint8_t value) override
     {
@@ -213,10 +229,10 @@ struct StreamChip : Chip
         case 0x83:
 #if defined(T_BEAM_S3_1W)
             if (ramp != RADIOLIB_SX126X_PA_RAMP_1700U)
-                unsafe("PA on with a short ramp", ramp);
+                notReady("PA on with a short ramp", ramp);
 #endif
             if (!dio2 && !sx128x)
-                unsafe("PA on without the switch of DIO2", 0);
+                notReady("PA on without the switch of DIO2", 0);
             enter(Tx);
             doneAt = now + txUs;
             busyUntil = std::max(busyUntil, now + 3400);
@@ -225,6 +241,7 @@ struct StreamChip : Chip
             enter(Cad);
             doneAt = now + 8000;
             return;
+        case 0x86: frequency = true; return;
         case 0x8E: ramp = a[2]; return;
         case 0x9D: dio2 = a[1]; return;
         case 0x8C:
@@ -252,7 +269,8 @@ struct Sx1278 : Chip
     uint8_t registers[128] = {};
 
     explicit Sx1278(const Wiring &w) : Chip(w) { reset(); }
-    bool receives() const override { return (registers[1] & 7) == 5; }
+    bool receives() const override { return (registers[1] & 7) == 5 && hasFrequency(); }
+    bool hasFrequency() const override { return registers[6]; }
     bool lora() const { return registers[1] & 0x80; }
     void setMode(uint8_t mode)
     {
@@ -277,6 +295,7 @@ struct Sx1278 : Chip
     {
         memset(registers, 0, sizeof(registers));
         registers[0x42] = 0x12;
+        registers[0x0B] = 0x2B;
         setMode(1);
     }
     void finished() override
@@ -339,15 +358,24 @@ static void advance(uint64_t us)
     {
         uint64_t next = end;
         for (const Chip *chip : chips)
-            if (chip->doneAt)
-                next = std::min(next, std::max(now, chip->doneAt));
+            for (const uint64_t at : {chip->doneAt, chip->resetAt})
+                if (at)
+                    next = std::min(next, std::max(now, at));
         now = next;
         for (Chip *chip : chips)
+        {
+            if (chip->resetAt && now >= chip->resetAt)
+            {
+                chip->resetAt = 0;
+                chip->lostAt = now;
+                chip->reset();
+            }
             if (chip->doneAt && now >= chip->doneAt)
             {
                 chip->doneAt = 0;
                 chip->finished();
             }
+        }
         if (now >= end)
             break;
     }
@@ -647,6 +675,25 @@ static void supplyCut(const Radio &radio)
     recovers(radio);
 }
 
+// The supply fails at any moment of a pass with a frame: before and in the scan, on
+// air, or while the receiver starts. Then the next frame must not go out with what
+// the reset left, although the driver has started the receiver of the empty chip.
+static uint64_t cutAfterUs = 0;
+static void cutInFrame(const Radio &radio)
+{
+    passes(3);
+    radio.chip->resetAt = now + cutAfterUs;
+    frame(radio);
+    for (int i = 0; i < 8; i++)
+    {
+        block(1000000);
+        passes(1);
+    }
+    if (radio.port.link.state() == fw::radio::LinkState::Listening && !radio.chip->receives())
+        unsafe("the radio is deaf", 0);
+    recovers(radio);
+}
+
 using Case = void (*)(const Radio &);
 
 // Runs one case in a process of its own, since the driver keeps its state in statics.
@@ -719,6 +766,8 @@ int main(int argc, char **argv)
                 for (uint64_t at = 1; at <= inSetup && !RadioSlot::isSX127x(types[type]); at++)
                     check("setup", setupOnly, kind, at);
             check("supply cut", supplyCut, Fault::None, 0);
+            for (cutAfterUs = 100; cutAfterUs < 60000; cutAfterUs += 97)
+                check("cut in a frame", cutInFrame, Fault::None, 0);
             check("deaf while sending", deafWhileSending, Fault::None, 0);
             const uint64_t count = check("session", session, Fault::None, 0);
             for (const Fault kind : {Fault::BadStatus, Fault::NoAnswer, Fault::Ignored, Fault::SlowBusy})

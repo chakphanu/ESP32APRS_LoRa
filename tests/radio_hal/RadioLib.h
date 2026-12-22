@@ -11,6 +11,9 @@
 #define RADIOLIB_ERR_SPI_CMD_FAILED (-707)
 #define RADIOLIB_ERR_TX_TIMEOUT (-5)
 #define RADIOLIB_SX127X_REG_OP_MODE 0x01
+#define RADIOLIB_SX127X_REG_OCP 0x0B
+#define RADIOLIB_SX126X_REG_TX_CLAMP_CONFIG 0x08D8
+#define RADIOLIB_SX128X_REG_SYNC_WORD_3_BYTE_4 0x09D8
 #define RADIOLIB_SX127X_STANDBY 0x01
 #define RADIOLIB_SX127X_LORA 0x80
 #define RADIOLIB_SX126X_STANDBY_RC 0x00
@@ -37,6 +40,9 @@ struct Module {
     template<class... A> int SPIreadStream(A...) { return 0; }
     template<class... A> int SPIsetRegValue(A...) { return 0; }
     template<class... A> int SPIgetRegValue(A...) { return 0; }
+    // As every begin leaves the PA clamping.
+    template<class... A> int SPIreadRegister(A...) { return 0xDE; }
+    template<class... A> void SPIwriteRegister(A...) {}
     static inline int streamChecks = 0;
 };
 
