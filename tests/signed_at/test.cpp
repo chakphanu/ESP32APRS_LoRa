@@ -1137,8 +1137,12 @@ static void testPaste()
     BatchSender sender;
     unsigned line = 0;
     const auto load = [&](const std::string &text, const char *target = "N0CALL-10", const char *mycall = "N0CALL-7") {
+        const BatchSender::Progress before = sender.progress(0);
         const PasteError error = sender.load(text.data(), text.size(), target, mycall, line);
-        assert((sender.progress(0).state == BatchSender::State::Loaded) == (error == PasteError::None));
+        const BatchSender::Progress after = sender.progress(0);
+        // With an error the last batch stays.
+        assert(error == PasteError::None ? after.state == BatchSender::State::Loaded
+                                         : after.state == before.state && after.index == before.index && after.parts == before.parts);
         return error;
     };
     for (const Signed *batch : {&one, &three, &full, &last})
@@ -1178,8 +1182,6 @@ static void testPaste()
     parts = one.parts;
     parts[7] = changed(parts[7]);
     assert(load(join(parts)) == PasteError::WrongChecksum && !line);
-    // The last good batch stays.
-    assert(sender.progress(0).state == BatchSender::State::Loaded && !strcmp(sender.target(), "N0CALL-10"));
     assert(load(all) == PasteError::None && sender.start(defaultPace, 0));
     assert(sender.load(all.data(), all.size(), "", "N0CALL-7", line) == PasteError::Busy);
 }
