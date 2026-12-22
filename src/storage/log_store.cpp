@@ -1,6 +1,7 @@
 #ifdef LOG_FILE
 #include "storage/log_store.h"
 #include <esp_heap_caps.h>
+#include <freertos/task.h>
 #include <mutex>
 
 namespace fw::storage {
@@ -9,6 +10,14 @@ LogStore store;
 }
 
 LogStore &logStore() { return store; }
+
+// Without this a reader could take the lock again before the push that waits
+// for it runs on the other core.
+void LogStore::letPushGo() const
+{
+    while (pushing)
+        vTaskDelay(1);
+}
 
 bool LogStore::prepare(uint32_t nowMs)
 {
@@ -46,7 +55,9 @@ LogStore::Result LogStore::push(LogKind kind, const char *header, size_t headerL
                                 const char *row, size_t rowLength, uint32_t nowMs)
 {
     const bool ready = prepare(nowMs);
+    pushing = true;
     const std::lock_guard<TaskMutex> lock(mutex);
+    pushing = false;
     if (!ready)
     {
         ++unallocated;
@@ -60,20 +71,27 @@ LogStore::Result LogStore::push(LogKind kind, const char *header, size_t headerL
     return Result::Stored;
 }
 
-LogCursor LogStore::open(LogKind kind)
+LogCursor LogStore::open(LogKind kind, uint32_t wanted)
 {
-    const std::lock_guard<TaskMutex> lock(mutex);
-    return ring.open(kind);
+    LogCursor cursor;
+    {
+        const std::lock_guard<TaskMutex> lock(mutex);
+        cursor = ring.open(kind);
+    }
+    for (bool ready = false; !ready;)
+    {
+        letPushGo();
+        const std::lock_guard<TaskMutex> lock(mutex);
+        ready = ring.skip(cursor, wanted, skipSteps);
+    }
+    return cursor;
 }
 
 size_t LogStore::next(LogCursor &cursor, char (&out)[logLineCapacity])
 {
+    letPushGo();
     const std::lock_guard<TaskMutex> lock(mutex);
-    const bool gap = cursor.gap;
-    const size_t length = ring.next(cursor, out);
-    if (cursor.gap && !gap)
-        ++gaps;
-    return length;
+    return ring.next(cursor, out);
 }
 
 void LogStore::clear()
@@ -93,7 +111,6 @@ LogStats LogStore::stats()
     out.evicted = ring.evictedRows();
     out.rejected = rejected;
     out.unallocated = unallocated;
-    out.gaps = gaps;
     return out;
 }
 

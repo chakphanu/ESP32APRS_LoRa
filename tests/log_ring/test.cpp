@@ -11,18 +11,18 @@ using namespace fw::storage;
 
 namespace {
 
-constexpr size_t entryHead = 8;
+constexpr size_t entryHead = 12;
 
 // An exact-size heap block, so ASan sees any access past the ring.
 struct Fixture {
     std::unique_ptr<uint32_t[]> memory;
     LogRing ring;
 
-    explicit Fixture(size_t dataBytes, uint32_t firstSequence = 0)
+    explicit Fixture(size_t dataBytes)
         : memory(new uint32_t[(LogRing::headerBytes + dataBytes) / 4])
     {
         assert(dataBytes % 4 == 0);
-        assert(ring.attach(memory.get(), LogRing::headerBytes + dataBytes, firstSequence));
+        assert(ring.attach(memory.get(), LogRing::headerBytes + dataBytes));
         assert(ring.capacity() == dataBytes);
     }
 
@@ -45,7 +45,7 @@ struct Fixture {
         LogCursor cursor = ring.open(kind);
         for (std::string line = read(cursor); !line.empty(); line = read(cursor))
             lines.push_back(line);
-        assert(!cursor.gap);
+        assert(cursor.lost == 0);
         return lines;
     }
 };
@@ -88,14 +88,14 @@ void limits()
 
 void wrapping()
 {
-    // 1000 bytes: header 12, rows 240 * 4 leave remaining bytes at the end.
+    // The header and four rows leave remaining bytes at the end.
     for (size_t remaining : {0u, 4u, 8u, 28u})
     {
         Fixture f(1000);
         assert(f.push(LogKind::Tracker, "head", rowOf(240, 'a')));
         for (char fill : {'b', 'c'})
             assert(f.push(LogKind::Tracker, "head", rowOf(240, fill)));
-        assert(f.push(LogKind::Tracker, "head", rowOf(1000 - 12 - 3 * 240 - remaining, 'd')));
+        assert(f.push(LogKind::Tracker, "head", rowOf(1000 - 16 - 3 * 240 - remaining, 'd')));
         assert(f.ring.bytesUsed() == 1000 - remaining && f.ring.evictedRows() == 0);
 
         // The next row does not fit the remainder and starts at offset zero.
@@ -103,7 +103,7 @@ void wrapping()
         assert(f.ring.evictedRows() == 1);
         assert(f.readAll(LogKind::Tracker) ==
                (Lines{"head", rowOf(240, 'b'), rowOf(240, 'c'),
-                      rowOf(1000 - 12 - 3 * 240 - remaining, 'd'), rowOf(100, 'e')}));
+                      rowOf(1000 - 16 - 3 * 240 - remaining, 'd'), rowOf(100, 'e')}));
 
         // One long row evicts several entries and the pad between them.
         assert(f.push(LogKind::Tracker, "head", rowOf(640, 'f')));
@@ -159,7 +159,7 @@ void readers()
     LogCursor cursor = f.ring.open(LogKind::Tracker);
     assert(f.push(LogKind::Tracker, "one", "a3"));
     assert(f.read(cursor) == "one" && f.read(cursor) == "a1" && f.read(cursor) == "a2");
-    assert(f.read(cursor).empty() && f.read(cursor).empty() && !cursor.gap);
+    assert(f.read(cursor).empty() && f.read(cursor).empty() && cursor.lost == 0);
 
     // Eviction past a header the reader has not seen: the row that follows
     // still gets it.
@@ -172,19 +172,48 @@ void readers()
     assert(f.read(cursor) == "one" && f.read(cursor) == rowOf(200, 'a'));
     assert(f.push(LogKind::Digi, "digi", rowOf(560, 'x')));
     assert(f.read(cursor) == "two");
-    assert(f.read(cursor) == rowOf(200, 'd') && f.read(cursor).empty() && cursor.gap);
+    assert(f.read(cursor) == rowOf(200, 'd') && f.read(cursor).empty() && cursor.lost == 2);
 
     // Everything the reader wanted is gone.
     cursor = f.ring.open(LogKind::Tracker);
     for (int i = 0; i < 5; ++i)
         assert(f.push(LogKind::Digi, "digi", rowOf(400, 'x')));
-    assert(f.read(cursor).empty() && cursor.gap);
+    assert(f.read(cursor).empty() && cursor.lost == 1);
 
     cursor = f.ring.open(LogKind::Digi);
     assert(f.read(cursor) == "digi");
     f.ring.clear();
     assert(f.push(LogKind::Digi, "digi", "new"));
-    assert(f.read(cursor).empty() && cursor.gap);
+    assert(f.read(cursor).empty() && cursor.lost == 2);
+}
+
+void newestRows()
+{
+    Fixture f(1000);
+    for (const char *row : {"a1", "a2", "a3", "a4"})
+        assert(f.push(LogKind::Tracker, row[1] < '3' ? "one" : "two", row));
+    assert(f.push(LogKind::Digi, "digi", "d1"));
+    const auto last = [&](uint32_t wanted, unsigned steps) {
+        LogCursor cursor = f.ring.open(LogKind::Tracker);
+        while (!f.ring.skip(cursor, wanted, steps))
+            ;
+        Lines lines;
+        for (std::string line = f.read(cursor); !line.empty(); line = f.read(cursor))
+            lines.push_back(line);
+        return lines;
+    };
+    for (unsigned steps : {1u, 2u, 100u})
+    {
+        assert(last(0, steps).empty());
+        assert(last(1, steps) == (Lines{"two", "a4"}));
+        assert(last(3, steps) == (Lines{"one", "a2", "two", "a3", "a4"}));
+        assert(last(9, steps) == (Lines{"one", "a1", "a2", "two", "a3", "a4"}));
+    }
+    // Rows evicted between two steps count as passed over.
+    LogCursor cursor = f.ring.open(LogKind::Tracker);
+    assert(!f.ring.skip(cursor, 1, 1));
+    f.ring.clear();
+    assert(f.ring.skip(cursor, 1, 1) && f.read(cursor).empty());
 }
 
 struct Pushed {
@@ -204,11 +233,11 @@ struct Reader {
 
 // The ring always holds the newest rows of the push history, each under its
 // own header, whatever the sizes and the wrap position are.
-void random(unsigned seed, uint32_t firstSequence)
+void random(unsigned seed)
 {
     std::mt19937 rng(seed);
     const auto below = [&](unsigned n) { return unsigned(rng() % n); };
-    Fixture f(656 + 4 * below(800), firstSequence);
+    Fixture f(660 + 4 * below(800));
     const size_t longest = below(3) ? 200 : 600;
     std::vector<Pushed> history;
     size_t cleared = 0;
@@ -259,7 +288,7 @@ void random(unsigned seed, uint32_t firstSequence)
                     done = true;
                 else if (line.find(':') == std::string::npos)
                 {
-                    assert(line != reader.header);
+                    assert(line != reader.header || reader.cursor.lost);
                     reader.header = line;
                 }
                 else
@@ -280,7 +309,7 @@ void random(unsigned seed, uint32_t firstSequence)
             size_t wanted = 0;
             for (size_t index = reader.first; index < reader.end; ++index)
                 wanted += history[index].kind == reader.cursor.kind;
-            assert(reader.cursor.gap ? reader.rows <= wanted : reader.rows == wanted);
+            assert(reader.rows + reader.cursor.lost == wanted);
             open.erase(open.begin() + i);
         }
 
@@ -312,7 +341,8 @@ int main()
     wrapping();
     headersFollowRows();
     readers();
+    newestRows();
     for (unsigned seed = 0; seed < 60; ++seed)
-        random(seed, seed % 3 ? 0 : uint32_t(0) - 2000); // Also across the sequence wrap.
+        random(seed);
     std::puts("log ring passed");
 }

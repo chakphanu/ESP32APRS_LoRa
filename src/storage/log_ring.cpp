@@ -4,17 +4,16 @@
 
 namespace fw::storage {
 
-bool LogRing::attach(void *memory, size_t bytes, uint32_t firstSequence)
+bool LogRing::attach(void *memory, size_t bytes)
 {
     static_assert(minimumBytes >= headerBytes + ((sizeof(Entry) + logLineCapacity + 3) & ~size_t{3}),
                   "One line of any length must fit an empty ring");
     static_assert(headerBytes % alignof(Entry) == 0, "Entries must be aligned");
-    if (!memory || bytes < minimumBytes)
+    if (!memory || bytes < minimumBytes || bytes > maximumBytes)
         return false;
     headers = static_cast<char *>(memory);
     data = headers + headerBytes;
     size = (bytes - headerBytes) & ~size_t{3};
-    nextSequence = firstSequence;
     evicted = 0;
     clear();
     return true;
@@ -27,61 +26,70 @@ LogRing::Entry LogRing::load(size_t offset) const
     return entry;
 }
 
-// The offset of a live entry that was written after the one ending at offset:
-// the same offset, or the start when the writer wrapped there.
-size_t LogRing::locate(size_t offset) const
+void LogRing::store(size_t offset, const Entry &entry)
 {
-    return size - offset < sizeof(Entry) || load(offset).type == Type::Pad ? 0 : offset;
+    std::memcpy(data + offset, &entry, sizeof(entry));
 }
 
-size_t LogRing::after(size_t offset, const Entry &entry) const
+// The text of a header that a live row or the slot still refers to. offset is
+// its place in the ring, used only if it was not evicted.
+size_t LogRing::headerText(LogKind kind, uint32_t number, size_t offset, const char *&text) const
 {
-    return offset + entrySize(entry.length);
+    const Slot &slot = slots[size_t(kind)];
+    if (number == slot.saved)
+    {
+        text = slotText(kind);
+        return slot.savedLength;
+    }
+    text = data + offset + sizeof(Entry);
+    return load(offset).length;
 }
 
 bool LogRing::sameHeader(LogKind kind, const char *header, size_t length) const
 {
     const Slot &slot = slots[size_t(kind)];
-    if (!slot.hasLatest)
+    if (slot.cleared)
         return false;
-    if (before(slot.latest, oldest))
-        return slot.length == length && !std::memcmp(slotText(kind), header, length);
-    return load(slot.latestOffset).length == length &&
-        !std::memcmp(data + slot.latestOffset + sizeof(Entry), header, length);
+    const char *text;
+    return headerText(kind, slot.headers, slot.headerAt, text) == length &&
+        !std::memcmp(text, header, length);
 }
 
 void LogRing::evictOldest()
 {
-    const size_t offset = locate(tail);
-    if (offset != tail)
+    // The writer wrapped here. A remainder too short for an entry has no mark.
+    if (size - tail < sizeof(Entry) || load(tail).type == Type::Pad)
+    {
         used -= size - tail;
-    const Entry entry = load(offset);
+        tail = 0;
+    }
+    const Entry entry = load(tail);
     Slot &slot = slots[size_t(entry.kind)];
     if (entry.type == Type::Header)
     {
-        std::memcpy(slotText(entry.kind), data + offset + sizeof(Entry), entry.length);
-        slot.length = entry.length;
-        slot.sequence = entry.sequence;
+        std::memcpy(slotText(entry.kind), data + tail + sizeof(Entry), entry.length);
+        slot.savedLength = entry.length;
+        slot.saved = entry.header;
     }
     else
     {
         --slot.rows;
         ++evicted;
+        slot.firstAt = entry.nextAt * size_t{4};
     }
     used -= entrySize(entry.length);
-    tail = after(offset, entry);
-    ++oldest;
+    tail += entrySize(entry.length);
 }
 
 // The caller checked that the text fits an empty ring.
-size_t LogRing::append(LogKind kind, Type type, const char *text, size_t length)
+size_t LogRing::append(const Entry &entry, const char *text)
 {
-    const size_t need = entrySize(length);
-    size_t pad = 0;
+    const size_t need = entrySize(entry.length);
+    size_t pad;
     for (;;)
     {
-        if (oldest == nextSequence)
-            head = tail = used = 0;
+        if (!used)
+            head = tail = 0;
         pad = need > size - head ? size - head : 0;
         if (used + pad + need <= size)
             break;
@@ -89,18 +97,13 @@ size_t LogRing::append(LogKind kind, Type type, const char *text, size_t length)
     }
     if (pad)
     {
-        // A shorter remainder is skipped without a mark; see locate().
         if (pad >= sizeof(Entry))
-        {
-            const Entry mark{0, 0, kind, Type::Pad};
-            std::memcpy(data + head, &mark, sizeof(mark));
-        }
+            store(head, {0, entry.kind, Type::Pad, 0, 0, 0});
         head = 0;
     }
     const size_t offset = head;
-    const Entry entry{nextSequence++, uint16_t(length), kind, type};
-    std::memcpy(data + offset, &entry, sizeof(entry));
-    std::memcpy(data + offset + sizeof(entry), text, length);
+    store(offset, entry);
+    std::memcpy(data + offset + sizeof(Entry), text, entry.length);
     head += need;
     if (head == size)
         head = 0;
@@ -117,70 +120,98 @@ bool LogRing::push(LogKind kind, const char *header, size_t headerLength,
     Slot &slot = slots[size_t(kind)];
     if (!sameHeader(kind, header, headerLength))
     {
-        slot.latestOffset = append(kind, Type::Header, header, headerLength);
-        slot.latest = nextSequence - 1;
-        slot.hasLatest = true;
+        const uint32_t number = slot.headers + 1;
+        slot.headerAt = append({uint16_t(headerLength), kind, Type::Header, number, 0, 0}, header);
+        slot.headers = number;
+        slot.cleared = false;
     }
-    append(kind, Type::Row, row, rowLength);
+    const size_t offset = append({uint16_t(rowLength), kind, Type::Row, slot.headers,
+                                  uint16_t(slot.headerAt / 4), 0}, row);
+    if (slot.rows)
+    {
+        Entry last = load(slot.lastAt);
+        last.nextAt = uint16_t(offset / 4);
+        store(slot.lastAt, last);
+    }
+    else
+        slot.firstAt = offset;
+    slot.lastAt = offset;
     ++slot.rows;
+    ++slot.pushed;
     return true;
 }
 
 LogCursor LogRing::open(LogKind kind) const
 {
-    LogCursor cursor{kind};
-    cursor.next = oldest;
-    cursor.end = nextSequence;
-    cursor.offset = tail;
+    const Slot &slot = slots[size_t(kind)];
+    LogCursor cursor;
+    cursor.kind = kind;
+    cursor.row = slot.pushed - slot.rows;
+    cursor.end = slot.pushed;
+    cursor.offset = slot.firstAt;
     return cursor;
+}
+
+// Move a reader that eviction overtook to the oldest row. False at the end.
+bool LogRing::seek(LogCursor &cursor) const
+{
+    const Slot &slot = slots[size_t(cursor.kind)];
+    const uint32_t oldest = slot.pushed - slot.rows;
+    if (cursor.row < oldest && cursor.row < cursor.end)
+    {
+        cursor.lost += (oldest < cursor.end ? oldest : cursor.end) - cursor.row;
+        cursor.row = oldest;
+        cursor.offset = slot.firstAt;
+    }
+    return cursor.row < cursor.end;
+}
+
+void LogRing::advance(LogCursor &cursor, const Entry &row)
+{
+    ++cursor.row;
+    cursor.offset = row.nextAt * size_t{4};
 }
 
 size_t LogRing::next(LogCursor &cursor, char (&out)[logLineCapacity]) const
 {
     out[0] = '\0';
-    if (!attached())
+    if (!seek(cursor))
         return 0;
-    if (before(cursor.next, oldest) && before(cursor.next, cursor.end))
+    const Entry row = load(cursor.offset);
+    const char *text = data + cursor.offset + sizeof(Entry);
+    size_t length = row.length;
+    if (row.header != cursor.header)
     {
-        cursor.gap = true;
-        cursor.next = oldest;
-        cursor.offset = tail;
+        length = headerText(cursor.kind, row.header, row.headerAt * size_t{4}, text);
+        cursor.header = row.header;
     }
-    const Slot &slot = slots[size_t(cursor.kind)];
-    while (before(cursor.next, cursor.end))
+    else
+        advance(cursor, row);
+    std::memcpy(out, text, length);
+    out[length] = '\0';
+    return length;
+}
+
+bool LogRing::skip(LogCursor &cursor, uint32_t wanted, unsigned steps) const
+{
+    while (seek(cursor) && cursor.end - cursor.row > wanted)
     {
-        const size_t offset = locate(cursor.offset);
-        const Entry entry = load(offset);
-        // A row whose header left the ring takes it from the slot.
-        const bool fromSlot = entry.kind == cursor.kind && entry.type == Type::Row && slot.length &&
-            (!cursor.hasHeader || before(cursor.header, slot.sequence));
-        if (!fromSlot)
-        {
-            cursor.offset = after(offset, entry);
-            ++cursor.next;
-            if (entry.kind != cursor.kind)
-                continue;
-        }
-        if (fromSlot || entry.type == Type::Header)
-        {
-            cursor.header = fromSlot ? slot.sequence : entry.sequence;
-            cursor.hasHeader = true;
-        }
-        const char *text = fromSlot ? slotText(cursor.kind) : data + offset + sizeof(Entry);
-        const size_t length = fromSlot ? slot.length : entry.length;
-        std::memcpy(out, text, length);
-        out[length] = '\0';
-        return length;
+        if (!steps--)
+            return false;
+        advance(cursor, load(cursor.offset));
     }
-    return 0;
+    return true;
 }
 
 void LogRing::clear()
 {
-    oldest = nextSequence;
     head = tail = used = 0;
     for (Slot &slot : slots)
-        slot = {};
+    {
+        // The numbers go on, so an open reader sees that its rows are gone.
+        slot.rows = 0;
+        slot.cleared = true;
+    }
 }
 
 } // namespace fw::storage

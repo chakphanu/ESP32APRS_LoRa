@@ -94,7 +94,7 @@ void counters()
     assert(full.rows[size_t(LogKind::Weather)] + full.evicted == 41 && full.evicted > 0);
     assert(full.bytesUsed <= full.capacity);
     assert(store.next(cursor, line) == 0 && store.next(cursor, line) == 0);
-    assert(cursor.gap && store.stats().gaps == 1);
+    assert(cursor.lost == 1);
 
     store.clear();
     assert(store.stats().bytesUsed == 0 && readAll(store, LogKind::Weather).empty());
