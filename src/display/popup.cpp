@@ -312,8 +312,8 @@ PopupResult dispWindow(String line, uint8_t mode, bool filter)
         if (aprsParse.parse_aprs(&aprs))
         {
             // A killed object leaves the screen (APRS101 page 57). The history
-            // keeps the packet, and a request from the keys still opens it.
-            if (filter && (aprs.flags & F_KILLED))
+            // keeps the packet.
+            if (aprs.flags & F_KILLED)
                 return PopupResult::Skipped;
             if ((aprs.packettype & T_POSITION) || (aprs.flags & F_HASPOS))
                 baseAvailable = fw::position::captureUiBasePosition(lat, lon);
