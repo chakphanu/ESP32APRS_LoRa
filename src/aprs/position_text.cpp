@@ -18,7 +18,11 @@ void appendObject(LineWriter &line, std::string_view name, const Timestamp &time
 
 void appendItem(LineWriter &line, std::string_view name)
 {
-    line.append(')').append(name).append('!');
+    line.append(')');
+    // These two end the name of an item, so they cannot be a part of it.
+    for (const char c : name)
+        line.append(c == '!' || c == '_' ? '-' : c);
+    line.append('!');
 }
 
 namespace {

@@ -73,6 +73,8 @@ int main()
     assert(text([&](LineWriter &line) { appendObject(line, "LEADER", stamp); }) == ";LEADER   *142213z");
     assert(text([&](LineWriter &line) { appendObject(line, "NINECHARS", stamp); }) == ";NINECHARS*142213z");
     assert(text([](LineWriter &line) { appendItem(line, "AID #2"); }) == ")AID #2!");
+    assert(text([](LineWriter &line) { appendItem(line, "AID_2!"); }) == ")AID-2-!");
+    assert(text([&](LineWriter &line) { appendObject(line, "AID_2!", stamp); }) == ";AID_2!   *142213z");
 
     // A part that does not fit leaves nothing.
     assert(text([](LineWriter &line) { appendCoordinates(line, 1, 1, {'/', '-'}); }, 19).empty());
