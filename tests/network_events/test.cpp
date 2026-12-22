@@ -1,0 +1,175 @@
+#include "events.h"
+#include "main.h"
+#include "ppp_control.h"
+
+#include <cassert>
+#include <cstdio>
+#include <random>
+#include <thread>
+
+using fw::network::listenToEvents;
+using fw::network::StationRetry;
+using fw::network::takeRequests;
+using Request = StationRetry::Request;
+
+volatile bool systemRebootPending;
+static std::atomic<uint32_t> now{100000};
+uint32_t millis() { return now; }
+#ifdef PPPOS
+static int pppDeferred;
+pppType pppStatus;
+void deferPppRestart(uint32_t) { ++pppDeferred; }
+#endif
+
+static void post(arduino_event_id_t event)
+{
+    for (auto callback : Network.callbacks)
+        callback(event, {});
+}
+
+// The rules as they were written inside the event handler and taskNetwork.
+struct Legacy
+{
+    uint32_t attempt = 0;
+    unsigned drops = 0;
+    bool disconnecting = false, full = false, again = false;
+
+    bool dropped(uint32_t time)
+    {
+        ++drops;
+        if (time <= attempt + 5000)
+            return false;
+        attempt = time;
+        if (!disconnecting && drops > 10)
+        {
+            drops = 0;
+            disconnecting = full = true;
+        }
+        else
+        {
+            again = true;
+        }
+        return true;
+    }
+    Request take()
+    {
+        const Request request = full ? Request::Rebuild : again ? Request::Reconnect : Request::None;
+        full = again = false;
+        return request;
+    }
+};
+
+static void rules()
+{
+    std::mt19937 random(1);
+    unsigned seen[3] = {};
+    for (int run = 0; run < 200; ++run)
+    {
+        StationRetry retry;
+        Legacy legacy;
+        uint32_t time = 0;
+        for (int i = 0; i < 1000; ++i)
+        {
+            time += random() % (run % 2 ? 9000 : 900);
+            switch (random() % 40)
+            {
+            case 0:
+                retry.connected();
+                legacy.drops = 0;
+                legacy.disconnecting = false;
+                break;
+            case 1:
+                retry.restart();
+                legacy.drops = legacy.attempt = 0;
+                legacy.disconnecting = false;
+                break;
+            case 2: case 3: case 4: case 5: case 6: case 7:
+            {
+                const Request request = retry.take();
+                assert(request == legacy.take());
+                ++seen[int(request)];
+                break;
+            }
+            default:
+                assert(retry.dropped(time) == legacy.dropped(time));
+            }
+        }
+    }
+    assert(seen[0] && seen[1] && seen[2]);
+
+    // The five seconds also end across the wrap of the clock.
+    StationRetry retry;
+    assert(retry.dropped(UINT32_MAX - 1000) && !retry.dropped(3999) && retry.dropped(4000));
+}
+
+static void handler()
+{
+    listenToEvents();
+    assert(takeRequests().station == Request::None);
+    post(ARDUINO_EVENT_WIFI_STA_CONNECTED);
+    auto requests = takeRequests();
+    assert(requests.station == Request::None && requests.renewVpn && requests.renewVpnAt == now + 3000);
+    assert(!takeRequests().renewVpn);
+
+    for (int i = 0; i < 10; ++i)
+    {
+        now += 6000;
+        post(ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+        assert(takeRequests().station == Request::Reconnect);
+    }
+    now += 6000;
+    post(ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+    assert(takeRequests().station == Request::Rebuild);
+
+    systemRebootPending = true;
+    now += 6000;
+    post(ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+    assert(takeRequests().station == Request::None);
+    systemRebootPending = false;
+#ifdef PPPOS
+    post(ARDUINO_EVENT_PPP_CONNECTED);
+    assert(takeRequests().renewVpn);
+    WiFi.up = true;
+    post(ARDUINO_EVENT_PPP_CONNECTED);
+    assert(!takeRequests().renewVpn);
+    WiFi.up = false;
+    post(ARDUINO_EVENT_PPP_LOST_IP);
+    post(ARDUINO_EVENT_PPP_DISCONNECTED);
+    assert(pppDeferred == 2);
+#endif
+}
+
+// No request is lost or doubled between the two tasks.
+static void contention()
+{
+    fw::network::restartStationRetry();
+    takeRequests();
+    std::atomic<bool> running{true};
+    unsigned taken = 0;
+    std::thread events([&] {
+        for (int i = 0; i < 5000; ++i)
+        {
+            now += 6000;
+            post(i % 50 == 49 ? ARDUINO_EVENT_WIFI_STA_CONNECTED : ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+        }
+        running = false;
+    });
+    while (running)
+    {
+        const auto requests = takeRequests();
+        taken += requests.station != Request::None;
+        if (requests.station == Request::Rebuild)
+            fw::network::stationConnected();
+    }
+    events.join();
+    taken += takeRequests().station != Request::None;
+    assert(taken && taken <= 4900 && takeRequests().station == Request::None);
+}
+
+int main()
+{
+    rules();
+    handler();
+    contention();
+    puts("Network events passed");
+}

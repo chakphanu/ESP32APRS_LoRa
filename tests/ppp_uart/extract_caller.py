@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 
 source = Path("../../src/network/wifi.cpp").read_text()
+handler = Path("../../src/network/events.cpp").read_text()
 task = source.split("void taskNetwork(void *pvParameters)", 1)[1]
 
 boot = task.split("pppStatus.gateway = 0;", 1)[1].split("#endif", 1)[0]
@@ -20,7 +21,7 @@ before_ping = task.split('log_d("Ping PPP to ', 1)[0]
 ping = task[before_ping.rindex("#ifdef PPPOS"):].split("#endif", 1)[0]
 ping = ping.removeprefix("#ifdef PPPOS")
 
-event = source.split("case ARDUINO_EVENT_PPP_LOST_IP:", 1)[1].split(
+event = handler.split("case ARDUINO_EVENT_PPP_LOST_IP:", 1)[1].split(
     "case ARDUINO_EVENT_PPP_DISCONNECTED:", 1
 )[0].split("WiFi.AP.enableNAPT(false);", 1)[1].split("break;", 1)[0]
 

@@ -8,6 +8,7 @@
 #include "aprs/packet_type.h"
 #include "commands/bt.h"
 #include "display/queue.h"
+#include "events.h"
 #include "igate_downlink.h"
 #include "link.h"
 #include "millis_timer.h"
@@ -44,25 +45,16 @@ uint8_t APStationNum = 0;
 
 uint8_t wifiStatus = WL_DISCONNECTED;
 bool vpnConnected = false;
-bool wifiDisconnecting = false;
-uint16_t wifiDisCount = 0;
 unsigned long vpnTimeout = 0;
 unsigned long mitiWifiTimeout = 0;
 
 // WiFi current AP tracking for stable reconnection
 int8_t currentAPIndex = -1;
-unsigned long lastReconnectAttempt = 0;
 unsigned long lastAPCheck = 0;
 
 // Set when the web UI saves new WiFi station settings, applied by taskNetwork
 volatile bool wifiConfigChanged = false;
 volatile unsigned long wifiConfigChangedTime = 0;
-
-// Reconnect requests raised by the WiFi event handler and executed by
-// taskNetwork, so WiFi.begin()/wifiConnection() never run inside the event
-// callback (that races with the WiFi driver and can panic).
-volatile bool wifiReconnectRequest = false;
-volatile bool wifiFullReconnectRequest = false;
 
 // Runtime-only flag: a hardware reset from the EN pin (reported as a power-on
 // reset) forces the soft-AP on for this boot. It is deliberately kept outside
@@ -126,9 +118,7 @@ static void wifiApplyConfig()
 {
     log_d("Applying WiFi configuration");
     wifiReloadAPList();
-    wifiDisCount = 0;
-    wifiDisconnecting = false;
-    lastReconnectAttempt = 0;
+    fw::network::restartStationRetry();
     mitiWifiTimeout = 0;
 
     uint8_t wifiMode = wifiModeEffective();
@@ -206,140 +196,10 @@ static void wifiConnection()
     WiFi.setHostname(config.host_name);
     if (wifiMulti.run() == WL_CONNECTED)
     {
-        wifiDisCount = 0;
+        fw::network::stationConnected();
         pingTimeout = millis() + 60000;
         ntpTimer.restart(millis(), 2000);
         wifiTrackCurrentAP();
-    }
-}
-
-static void onEvent(arduino_event_id_t event, arduino_event_info_t info)
-{
-    // The firmware is restarting: ignore the disconnects caused by the shutdown
-    // so no reconnect is queued against a dying WiFi driver.
-    if (systemRebootPending)
-        return;
-
-    switch (event)
-    {
-#ifdef PPPOS
-    case ARDUINO_EVENT_PPP_START:
-        log_d("PPP Started");
-        break;
-    case ARDUINO_EVENT_PPP_CONNECTED:
-        log_d("PPP Connected");
-        if (!WiFi.isConnected())
-        {
-            if (config.vpn)
-            {
-                log_d("Setup Wireguard VPN by PPP!");
-                vpnConnected = false;
-                vpnTimeout = millis() + 3000;
-            }
-        }
-        break;
-    case ARDUINO_EVENT_PPP_GOT_IP:
-        pppStatus.ip = info.got_ip.ip_info.ip.addr;
-        pppStatus.gateway = info.got_ip.ip_info.gw.addr;
-        pppStatus.netmask = info.got_ip.ip_info.netmask.addr;
-        log_d("PPP Got IP");
-        log_d("PPP IP: %s", IPAddress(pppStatus.ip).toString().c_str());
-        log_d("PPP Gateway: %s", IPAddress(pppStatus.gateway).toString().c_str());
-        log_d("PPP Subnet: %s", IPAddress(pppStatus.netmask).toString().c_str());
-        WiFi.AP.enableNAPT(config.ppp_napt);
-        break;
-    case ARDUINO_EVENT_PPP_LOST_IP:
-        log_d("PPP Lost IP");
-        WiFi.AP.enableNAPT(false);
-        deferPppRestart(60 * 1000);
-        break;
-    case ARDUINO_EVENT_PPP_DISCONNECTED:
-        log_d("PPP Disconnected");
-        WiFi.AP.enableNAPT(false);
-        deferPppRestart(60 * 1000);
-        break;
-    case ARDUINO_EVENT_PPP_STOP:
-        log_d("PPP Stopped");
-        break;
-#endif
-
-    case ARDUINO_EVENT_WIFI_AP_START:
-        log_d("AP Started");
-        if (auto *console = fw::bus::consoleStream())
-            console->println(WiFi.AP);
-        break;
-    case ARDUINO_EVENT_WIFI_AP_STACONNECTED:
-        log_d("AP STA Connected");
-        break;
-    case ARDUINO_EVENT_WIFI_AP_STADISCONNECTED:
-        log_d("AP STA Disconnected");
-        break;
-    case ARDUINO_EVENT_WIFI_AP_STAIPASSIGNED:
-        log_d("AP STA IP Assigned: ");
-        log_d("%s", IPAddress(info.wifi_ap_staipassigned.ip.addr).toString().c_str());
-        break;
-    case ARDUINO_EVENT_WIFI_AP_PROBEREQRECVED:
-        log_d("AP Probe Request Received");
-        break;
-    case ARDUINO_EVENT_WIFI_AP_STOP:
-        log_d("AP Stopped, mode=%d", (int)WiFi.getMode());
-        break;
-    case ARDUINO_EVENT_WIFI_STA_CONNECTED:
-        wifiDisCount = 0;
-        wifiDisconnecting = false;
-        // String info = "WiFi Infor:";
-        // info += "\nSSID: " + WiFi.SSID();
-        // info += "\nRSSI: " + String(WiFi.RSSI()) + "dBm";
-        // info += "\nIP: " + WiFi.localIP().toString();
-        // info += "\nGW IP: " + WiFi.gatewayIP().toString();
-        // info += "\nMAC: " + WiFi.macAddress();
-        // lv_label_set_text(ui_txtSystemInfo, info.c_str());
-        if (config.vpn)
-        {
-            log_d("Setup Wireguard VPN by WiFi!");
-            vpnConnected = false;
-            vpnTimeout = millis() + 3000;
-        }
-        log_d("WiFi Connected");
-        break;
-    case ARDUINO_EVENT_WIFI_STA_DISCONNECTED:
-        log_d("WiFi Disconnected, reason=%d", info.wifi_sta_disconnected.reason);
-        wifiDisCount++;
-
-        // Only raise a request here. Calling WiFi.begin() or wifiConnection()
-        // from the WiFi event task races with the driver and can panic (seen
-        // when taskNetwork started its own reconnect at the same moment).
-        if (millis() > lastReconnectAttempt + 5000) // 5 seconds between attempts
-        {
-            lastReconnectAttempt = millis();
-
-            // Full reconnect only after multiple failed attempts (reduced from 30 to 10)
-            if (wifiDisconnecting == false && wifiDisCount > 10)
-            {
-                wifiDisCount = 0;
-                wifiDisconnecting = true;
-                pingTimeout = millis() + 10000;
-                log_d("Multiple disconnects - requesting full WiFi reconnection");
-                wifiFullReconnectRequest = true;
-            }
-            else
-            {
-                log_d("WiFi reconnect requested");
-                wifiReconnectRequest = true;
-            }
-#ifdef PPPOS
-            if (config.vpn)
-            {
-                // if(PPP.connected()){
-                vpnConnected = false;
-                vpnTimeout = millis() + 1000;
-                //}
-            }
-#endif
-        }
-        break;
-    default:
-        break;
     }
 }
 
@@ -351,7 +211,7 @@ void taskNetwork(void *pvParameters)
     manualWiFi = false;
 
     // Listen for modem events
-    Network.onEvent(onEvent);
+    fw::network::listenToEvents();
 
     // WiFi.onEvent(Wifi_connected,SYSTEM_EVENT_STA_CONNECTED);
     // WiFi.onEvent(Get_IPAddress, SYSTEM_EVENT_STA_GOT_IP);
@@ -486,20 +346,23 @@ void taskNetwork(void *pvParameters)
             wifiApplyConfig();
         }
 
-        // Execute WiFi reconnect requests raised by the WiFi event handler
-        if (wifiFullReconnectRequest)
+        const auto requests = fw::network::takeRequests();
+        if (requests.renewVpn)
         {
-            wifiFullReconnectRequest = false;
-            wifiReconnectRequest = false;
+            vpnConnected = false;
+            vpnTimeout = requests.renewVpnAt;
+        }
+        if (requests.station == fw::network::StationRetry::Request::Rebuild)
+        {
+            pingTimeout = millis() + 10000;
             if (wifiModeEffective() & WIFI_STA_FIX)
             {
                 log_d("Performing full WiFi reconnection");
                 wifiConnection();
             }
         }
-        else if (wifiReconnectRequest)
+        else if (requests.station == fw::network::StationRetry::Request::Reconnect)
         {
-            wifiReconnectRequest = false;
             if ((wifiModeEffective() & WIFI_STA_FIX) && !WiFi.isConnected() && !systemRebootPending)
             {
                 // Give the driver a moment to finish tearing the old link down
