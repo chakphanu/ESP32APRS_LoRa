@@ -211,6 +211,33 @@ radio or use Mode C.
 
 message still go off in the file.
 
+### The IGate sends messages on RF only where they can arrive
+
+With INET2RF and the filter for messages on, every message from the server went out on RF. These stay off now:
+
+- A message, an ack or a rej for a station that was not heard on RF in the last 30 minutes, directly or through a
+  digipeater. The SSID counts. A station inside a third-party packet or with TCPIP in its path was not heard.
+- A message for the device itself. It is taken and answered as before.
+- The same line again within 30 seconds, whatever its path. This holds for every type of packet.
+
+After a restart the list of heard stations is empty, so no message goes out until its station is heard again. The
+list has room for 64 stations. Bulletins and announcements (`BLN`, `NWS-`) still go by the filter alone; a message
+to `ALL`, `QST` or `CQ` does not go out any more. What was held back is counted in `/api/v1/statistics`:
+`inet2rf_not_heard`, `inet2rf_own` and `inet2rf_repeated`. These are not in the number of dropped packets.
+
+### The IGate notices a dead connection and keeps packets for the next one
+
+A connection to APRS-IS that broke without a word could stay "connected" for good. Now it is closed after two minutes
+without a line from the server, and the device connects again. With a server that never sends its regular comment
+line this takes 30 minutes.
+
+A packet heard on RF while there is no login waits for it, 25 seconds at most, and the waiting packets take no more
+than half of the queue. Before, it was lost. Two counters mean something else now, also in the telemetry:
+
+- RF2INET counts a packet when it is written to the server, not when it is queued.
+- DROP also counts the packets heard on RF that found no connection in time, no room in the queue, or a server that
+  refuses the passcode. An IGate that is often without a network shows more of them than before.
+
 ### T-Beam BPF: at most 12 dBm from the radio chip
 
 This board has a power amplifier that takes 10 dBm, and 12 at most. The firmware set 20 dBm. A new
