@@ -9,7 +9,7 @@
 
 fs::LITTLEFSFS LITTLEFS;
 Configuration config{"user", "password"};
-static bool checkWorks = true;
+static bool checkWorks = true, backupWorks = true;
 bool switchOffMessageCommands(const char *path, bool &wasOn)
 {
     String &file = LITTLEFS.files.at(path);
@@ -17,7 +17,7 @@ bool switchOffMessageCommands(const char *path, bool &wasOn)
     wasOn = at != String::npos;
     if (wasOn)
         file.replace(at, 4, "false");
-    return checkWorks;
+    return checkWorks && (backupWorks || String(path) != "/last.cfg");
 }
 
 static fw::settings::SaveSlot<int> slot;
@@ -322,6 +322,27 @@ static void switchInBackup()
         assert(LITTLEFS.files.at("/" + String(name)) == newValue && LITTLEFS.files.size() == 3);
     }
     AsyncWebServerRequest other;
+    // The backup too, which a start uses when the new file cannot be read.
+    reset();
+    LITTLEFS.files[backup] = "{\"on\":true}";
+    AsyncWebServerRequest text, last;
+    chunk(text, "default.cfg", 0, "no JSON", true);
+    LITTLEFS.onRename = [] { assert(LITTLEFS.files.at(backup) == "{\"on\":false}"); };
+    reply(text, 200);
+    LITTLEFS.onRename = nullptr;
+    assert(text.responseText.find("switched on") == std::string::npos && LITTLEFS.files.at(primary) == "no JSON");
+    LITTLEFS.files.erase(backup);
+    chunk(last, "default.cfg", 0, newValue, true);
+    reply(last, 200);
+    assert(LITTLEFS.files.at(primary) == newValue && !LITTLEFS.exists(backup));
+    // If that fails, nothing changes.
+    reset();
+    backupWorks = false;
+    AsyncWebServerRequest refused;
+    chunk(refused, "default.cfg", 0, newValue, true);
+    reply(refused, 500);
+    oldFilesIntact();
+    backupWorks = true;
     chunk(other, "note.txt", 0, "true", true);
     reply(other, 200);
     assert(LITTLEFS.files.at("/note.txt") == "true");

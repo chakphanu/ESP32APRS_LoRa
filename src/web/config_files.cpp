@@ -79,6 +79,15 @@ UploadState *uploadState(AsyncWebServerRequest *request)
     return static_cast<UploadState *>(request->_tempObject);
 }
 
+// A start uses the backup when the main file is missing or damaged, and an upload may be
+// both. Nobody may find commands of strangers switched on again after that.
+bool switchOffBackup(const char *target)
+{
+    bool wasOn;
+    return target == config_paths::backupFile || !LITTLEFS.exists(config_paths::backupFile) ||
+           switchOffMessageCommands(config_paths::backupFile, wasOn);
+}
+
 void publishUpload(AsyncWebServerRequest *request, UploadState &state)
 {
     // Verify the size after closing, including buffered writes whose failure
@@ -96,7 +105,7 @@ void publishUpload(AsyncWebServerRequest *request, UploadState &state)
             state.status = UploadStatus::Busy;
         else if (settings::savesLocked())
             state.status = UploadStatus::OnTrial;
-        else if (LITTLEFS.rename(uploadStageFile, state.target))
+        else if (switchOffBackup(state.target) && LITTLEFS.rename(uploadStageFile, state.target))
         {
             state.status = UploadStatus::Done;
             configUploadOwner = nullptr;
