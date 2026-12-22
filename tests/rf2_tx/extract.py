@@ -26,6 +26,5 @@ handlers = defs_cad + re.findall(r'^(?:static bool (?:cadDeferred|cadChannelRead
 start = src.index('                    radioHal1->setFifoFullAction(fifoGet1);')
 stop = src.index('\n                }', start)
 (out / 'register.inc').write_text(src[start:stop] + '\n')
-start = src.index('    if (radioHal1 && (config.rf1_en || rf2TxActive))')
-stop = src.index('    if (config.rf1_en && radioHal1 && !rf2TxActive)', start)
-(out / 'tx.inc').write_text(src[start:stop] + '\n')
+tx = re.search(r'^static bool pollRf2Tx\(\).*?^}', src, re.M | re.S)
+(out / 'tx.inc').write_text(tx.group(0) + '\n')

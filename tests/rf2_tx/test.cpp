@@ -101,11 +101,8 @@ static void initFifo() {
 #include "register.inc"
     startRx1();
 }
-static bool pollTx() {
-    bool ret = false;
 #include "tx.inc"
-    return ret;
-}
+static bool pollTx() { return pollRf2Tx(); }
 static void runTests() {
     initFifo();
     assert(radio.dio1 && radio.length == 0);

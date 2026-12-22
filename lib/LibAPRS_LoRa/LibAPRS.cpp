@@ -1350,91 +1350,79 @@ static bool transmitGfsk(size_t length)
     return sent;
 }
 
-bool APRS_poll(void)
+// Re-creates the RF1 radio when it is missing or its receive deadline passed
+// without a transmit in progress.
+static void checkRf1Receiver()
 {
-    RadioLock lock(radioMutex);
-    bool ret = false;
     // Signed difference keeps short receive deadlines valid across millis() wrap.
     if (config.rf_en && (!radioHal || (!ax25_stateTx && (int32_t)(millis() - rxTimeout) >= 0)))
     {
         rxTimeout = millis() + 600000;
         APRS_init(&config);
     }
-    // check if the flag is set
-    if (config.rf_en && radioHal)
+}
+
+// Sends the queued RF1 frame unless LoRa CAD keeps it waiting.
+// Returns true when a transmit was attempted.
+static bool transmitRf1()
+{
+    if (config.rf_cad && config.rf_mode == RF_MODE_LoRa && radioHal != NULL)
     {
-        if (rxState.takeReady())
+        disableInterrupt();
+        if (!cadChannelReady(radioHal, &cadDeferUntil, &cadWaitSince))
         {
-            rxTimeout = millis() + 900000;
-
-            if (receiveFrame(rf1RxSlot()))
-                ret = true;
-            LED_Status(0, 0, 0);
-        }
-        else
-        {
-            if (ax25_stateTx)
-            {
-                bool cadHold = false;
-                if (config.rf_cad && config.rf_mode == RF_MODE_LoRa && radioHal != NULL)
-                {
-                    disableInterrupt();
-                    if (!cadChannelReady(radioHal, &cadDeferUntil, &cadWaitSince))
-                    {
-                        // Keep the frame queued and stay in RX until the channel clears
-                        startRx();
-                        cadHold = true;
-                    }
-                }
-                else
-                {
-                    cadWaitSince = 0;
-                    cadDeferUntil = 0;
-                }
-
-                if (!cadHold)
-                {
-                    disableInterrupt();
-                    LED_Status(200, 0, 0);
-                    // flagTx = true;
-                    // if (config.rf_type == RF_SX1272 || config.rf_type == RF_SX1273 || config.rf_type == RF_SX1276 || config.rf_type == RF_SX1278 || config.rf_type == RF_SX1279)
-                    // {
-                    //     radioHal->setCurrentLimit(240);
-                    // }
-                    // else
-                    // {
-                    //     radioHal->setCurrentLimit(140);
-                    // }
-
-                    const size_t length = loadTxFrame(config.rf_mode);
-                    bool txSuccess;
-                    if (config.rf_mode == RF_MODE_G3RUH)
-                        txSuccess = transmitG3ruh(length);
-                    else if (config.rf_mode == RF_MODE_GFSK)
-                        txSuccess = transmitGfsk(length);
-                    else
-                        txSuccess = length > 0 && radioHal->transmit(pollWork.frame, length) == RADIOLIB_ERR_NONE;
-                    ret = true;
-                    LED_Status(0, 0, 0);
-                    aprs_tx_callback(txSuccess);
-                    ax25_stateTx = false;
-                    startRx();
-                }
-            }
-            else
-            {
-                // ax25_poll(&AX25);
-                //  size_t pkgLen = radioHal->getPacketLength();
-                //  if(pkgLen>30) fifoGet();
-                //  if(pkgLen>0) log_d("PKG Len %i Byte",pkgLen);
-            }
+            // Keep the frame queued and stay in RX until the channel clears
+            startRx();
+            return false;
         }
     }
+    else
+    {
+        cadWaitSince = 0;
+        cadDeferUntil = 0;
+    }
+
+    disableInterrupt();
+    LED_Status(200, 0, 0);
+    const size_t length = loadTxFrame(config.rf_mode);
+    bool txSuccess;
+    if (config.rf_mode == RF_MODE_G3RUH)
+        txSuccess = transmitG3ruh(length);
+    else if (config.rf_mode == RF_MODE_GFSK)
+        txSuccess = transmitGfsk(length);
+    else
+        txSuccess = length > 0 && radioHal->transmit(pollWork.frame, length) == RADIOLIB_ERR_NONE;
+    LED_Status(0, 0, 0);
+    aprs_tx_callback(txSuccess);
+    ax25_stateTx = false;
+    startRx();
+    return true;
+}
+
+// A completed RX frame takes precedence over a queued transmit.
+static bool pollRf1()
+{
+    if (!config.rf_en || !radioHal)
+        return false;
+    if (rxState.takeReady())
+    {
+        rxTimeout = millis() + 900000;
+        const bool received = receiveFrame(rf1RxSlot());
+        LED_Status(0, 0, 0);
+        return received;
+    }
+    if (ax25_stateTx)
+        return transmitRf1();
+    return false;
+}
 
 #ifdef RF2
-    // Transmit a queued frame for the second radio. The TX is started here and
-    // finished on a later poll pass, so waiting for the radio never blocks the
-    // poll task long enough to trip the task watchdog.
+// Finishes or starts the asynchronous RF2 transmit. The TX is started here
+// and finished on a later poll pass, so waiting for the radio never blocks
+// the poll task long enough to trip the task watchdog.
+static bool pollRf2Tx()
+{
+    bool ret = false;
     if (config.rf1_en && !radioHal1)
         APRS_init2(&config);
     // An AT command can disable RF2 between startTransmit and TX done.
@@ -1452,7 +1440,7 @@ bool APRS_poll(void)
                     resumeRf2Rx();
                 else
                     APRS_init2(&config);
-                ret |= done;
+                ret = done;
             }
         }
         else if (tx2IsPending())
@@ -1505,182 +1493,32 @@ bool APRS_poll(void)
         if (drop != NULL)
             free(drop);
     }
-    if (config.rf1_en && radioHal1 && !rf2TxActive)
-    {
-        if (rxState1.takeReady())
-        {
-            rxTimeout1 = millis() + 900000;
+    return ret;
+}
 
-            log_d("RF2 Received");
-            if (receiveFrame(rf2RxSlot()))
-                ret = true;
-            LED_Status(0, 0, 0);
-        }
-    }
-// else
-// {
-//     if (ax25_stateTx)
-//     {
-//         disableInterrupt1();
-//         LED_Status(200, 0, 0);
+static bool pollRf2Rx()
+{
+    if (!config.rf1_en || !radioHal1 || rf2TxActive || !rxState1.takeReady())
+        return false;
+    rxTimeout1 = millis() + 900000;
+    log_d("RF2 Received");
+    const bool received = receiveFrame(rf2RxSlot());
+    LED_Status(0, 0, 0);
+    return received;
+}
+#endif
 
-//         int byteArrLen = 300;
-//         uint8_t *byteArr = (uint8_t *)calloc(byteArrLen, sizeof(uint8_t));
-//         memset(byteArr, 0, byteArrLen);
-//         if (byteArr)
-//         {
-//             // Serial.print("TX HEX: ");
-//             int i;
-//             memset(byteArr, 0, byteArrLen);
-//             for (i = 0; i < byteArrLen; i++)
-//             {
-//                 if (config.rf1_mode == RF_MODE_G3RUH)
-//                 {
-//                     if (i < 7)
-//                     {
-//                         byteArr[i] = 0x7E;
-//                         continue;
-//                     }
-//                 }
-
-//                 int c = tx_getchar();
-//                 if (c == -1)
-//                 {
-//                     break;
-//                 }
-//                 else
-//                 {
-//                     byteArr[i] = (uint8_t)c;
-//                 }
-
-//                 // Serial.printf("%0X ",byteArr[i]);
-//             }
-
-//             if (config.rf1_mode == RF_MODE_G3RUH)
-//             {
-//                 if (i > byteArrLen)
-//                     i = byteArrLen;
-//                 int sizeBuff = i;
-//                 uint8_t *rawBuff = (uint8_t *)calloc(sizeBuff, sizeof(uint8_t));
-//                 if (rawBuff)
-//                 {
-
-//                     memset(rawBuff, 0, sizeBuff);
-//                     NRZIEncode(byteArr, rawBuff, i);
-//                     memset(byteArr, 0, byteArrLen);
-//                     lfsr_scramble(rawBuff, byteArr, i);
-//                     free(rawBuff);
-
-//                     txBufPtr = (uint8_t *)calloc(i, sizeof(uint8_t));
-//                     if (txBufPtr)
-//                     {
-//                         memset(txBufPtr, 0, i);
-//                         flipBit(byteArr, txBufPtr, i); // Flip bit send LSB->MSB
-//                         radioHal1->setCRC(0);
-//                         radioHal1->fixedPacketLengthMode(i);
-//                         if (config.rf1_type == RF_SX1272 || config.rf1_type == RF_SX1273 || config.rf1_type == RF_SX1276 || config.rf1_type == RF_SX1278 || config.rf_type == RF_SX1279)
-//                         {
-//                             if (i > RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK)
-//                             {
-//                                 flagAddFifo = false;
-//                                 txBuf_len = i;
-//                                 remLength = i;
-//                                 fifoTxLock = false;
-//                                 radioHal1->setFifoFullAction(fifoAdd);
-//                                 // radioHal->setFifoEmptyAction(fifoAdd);
-//                                 delay(10);
-//                             }
-//                         }
-//                         // printHex(txBuff, i);
-//                         uint8_t syncWordTX[] = {0xf5, 0xd4, 0xd9, 0x59, 0x7, 0xc2, 0x1, 0x3f};
-//                         radioHal1->setSyncWord(syncWordTX, 8);
-//                         radioHal1->transmit(txBufPtr, i);
-//                         delay(100);
-//                         free(txBufPtr);
-
-//                         syncWordTX[0] = 0xd9;
-//                         radioHal1->setSyncWord(syncWordTX, 1);
-//                         if (config.rf1_type == RF_SX1272 || config.rf1_type == RF_SX1273 || config.rf1_type == RF_SX1276 || config.rf1_type == RF_SX1278 || config.rf1_type == RF_SX1279)
-//                         {
-//                             if (config.rf1_dio1_gpio > -1)
-//                             { // Use DIO1 for fifo interrupt
-//                                 radioHal1->setFifoFullAction(fifoGet);
-//                                 radioHal1->fixedPacketLengthMode(0);
-//                             }
-//                             else
-//                             {
-//                                 radioHal1->fixedPacketLengthMode(RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK);
-//                                 radioHal1->setDio0Action(setFlag);
-//                             }
-//                         }
-//                         else if (config.rf_type == RF_SX1261 || config.rf1_type == RF_SX1262 || config.rf1_type == RF_SX1268 || config.rf1_type == RF_SX126x)
-//                         {
-//                             radioHal1->fixedPacketLengthMode(RADIOLIB_SX126X_MAX_PACKET_LENGTH);
-//                             radioHal1->setDio0Action(setFlag);
-//                         }
-//                         // log_d("FiFo Timer = %i,%i,%i",fifoTimer[1]-fifoTimer[0],fifoTimer[2]-fifoTimer[1],fifoTimer[3]-fifoTimer[2]);
-//                     }
-//                 }
-//             }
-//             else if (config.rf1_mode == RF_MODE_GFSK)
-//             {
-//                 txBufPtr = (uint8_t *)calloc(i, sizeof(uint8_t));
-//                 if (txBufPtr)
-//                 {
-//                     memset(txBufPtr, 0, i);
-//                     flipBit(byteArr, txBufPtr, i); // Flip bit send LSB->MSB
-//                     radioHal1->fixedPacketLengthMode(i);
-//                     radioHal1->setCRC(1);
-//                     if (config.rf1_type == RF_SX1272 || config.rf1_type == RF_SX1273 || config.rf1_type == RF_SX1276 || config.rf1_type == RF_SX1278 || config.rf1_type == RF_SX1279)
-//                     {
-//                         if (i > RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK)
-//                         {
-//                             flagAddFifo = false;
-//                             txBuf_len = i;
-//                             remLength = i;
-//                             fifoTxLock = false;
-//                             radioHal1->setFifoFullAction(fifoAdd);
-//                             delay(10);
-//                         }
-//                     }
-//                     uint8_t syncWordTX[] = {0x84, 0xB5, 0x12, 0xAD};
-//                     radioHal1->setSyncWord(syncWordTX, 4);
-//                     radioHal1->transmit(txBufPtr, i);
-//                     delay(100);
-//                     free(txBufPtr);
-
-//                     if (config.rf1_type == RF_SX1272 || config.rf1_type == RF_SX1273 || config.rf1_type == RF_SX1276 || config.rf1_type == RF_SX1278 || config.rf1_type == RF_SX1279)
-//                     {
-//                         if (config.rf1_dio1_gpio > -1)
-//                         { // Use DIO1 for fifo interrupt
-//                             radioHal1->setFifoFullAction(fifoGet);
-//                             radioHal1->fixedPacketLengthMode(0);
-//                         }
-//                         else
-//                         {
-//                             radioHal1->fixedPacketLengthMode(RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK);
-//                             radioHal1->setDio0Action(setFlag);
-//                         }
-//                     }
-//                     else if (config.rf1_type == RF_SX1261 || config.rf1_type == RF_SX1262 || config.rf1_type == RF_SX1268 || config.rf1_type == RF_SX126x)
-//                     {
-//                         radioHal1->fixedPacketLengthMode(RADIOLIB_SX126X_MAX_PACKET_LENGTH);
-//                         radioHal1->setDio0Action(setFlag);
-//                     }
-//                 }
-//             }
-//             else
-//             {
-//                 radioHal1->transmit(byteArr, i);
-//             }
-//             free(byteArr);
-//             ret = true;
-//         }
-//         LED_Status(0, 0, 0);
-//         ax25_stateTx = false;
-//         startRx1();
-//     }
-// }
+// One pass over both radios under radioMutex. Returns true on radio activity.
+bool APRS_poll(void)
+{
+    RadioLock lock(radioMutex);
+    checkRf1Receiver();
+    bool ret = pollRf1();
+#ifdef RF2
+    if (pollRf2Tx())
+        ret = true;
+    if (pollRf2Rx())
+        ret = true;
 #endif
     return ret;
 }
