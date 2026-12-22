@@ -12,7 +12,7 @@ const ago = ({ age: s, old }) => (s === null ? text.unknown : (s < 120 ? s + " s
 
 export default async function sensors(page) {
   const rows = h("tbody"), none = h("p", { className: "dim", hidden: true }, text.noSensors);
-  const table = h("table", null, h("thead", null, h("tr", null,
+  const table = h("table", { className: "readings" }, h("thead", null, h("tr", null,
     [text.oneSensor, text.now, text.averageColumn, text.age].map((name) => h("th", null, name)))), rows);
   const readings = card(text.sensorsNow, table, none, h("p", { className: "dim" }, text.oldHelp));
   page.append(readings);
@@ -36,7 +36,7 @@ export default async function sensors(page) {
   poll(page, "sensors", 5, (now) => {
     const title = (sensor, i) => "SENSOR#" + (i + 1) + " " + sensor.name;
     const shown = now.sensors.map((sensor, i) => sensor.enabled && h("tr", { className: sensor.old ? "old" : "" },
-      [title(sensor, i), reading(sensor.value, sensor, sensor.served ? text.unknown : h("span", { className: "words" }, text.notServed)), reading(sensor.average, sensor), ago(sensor)]
+      [title(sensor, i), reading(sensor.value, sensor, sensor.served ? text.unknown : text.notServed), reading(sensor.average, sensor), ago(sensor)]
         .map((words) => h("td", null, words)))).filter(Boolean);
     rows.replaceChildren(...shown);
     table.hidden = !(none.hidden = shown.length > 0);

@@ -3,6 +3,8 @@ export const text = {
   menu: "Pages", logout: "[LOG OUT]", theme: "Theme", loading: "Loading...", offline: "The device does not answer. The page shows the last values.",
   pageFailed: "The page could not be loaded.",
   notReached: "The device does not answer. Check that this browser is still in its network, then try again.",
+  notLoggedIn: "You are not logged in, or the user or password is wrong. Try again and enter those of the page System.",
+  leaveQuestion: "The changes on this page are not saved. Leave it all the same?",
   jobLost: "The device has started something else meanwhile. Try again.",
 
   // The names of the tabs.

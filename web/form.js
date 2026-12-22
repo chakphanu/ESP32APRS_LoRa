@@ -1,7 +1,7 @@
 // Draws a group of settings from the description that the device sends, and
 // saves the changed values. The rules live in the device: this file only shows
 // its limits and asks it again when a value changes them.
-import { h, api } from "./core.js";
+import { h, api, keep } from "./core.js";
 import { text, labels, ownLabels, helps, issues, choices, usualSymbols } from "./text.js";
 
 // 0x12 and 18 are the same number. Anything else goes to the device as it is,
@@ -75,6 +75,7 @@ function saveBar(title, ...content) {
   function update() {
     const changed = parts.filter((part) => part.changed());
     save.disabled = undo.disabled = busy || !changed.length;
+    keep(node, changed.length > 0);
     const words = [...new Set(changed.map((part) => part.warning()).filter(Boolean))].join(" ");
     if (warning.textContent !== words) warning.textContent = words;
     warning.hidden = !words;

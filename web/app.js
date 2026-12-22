@@ -1,4 +1,4 @@
-import { h, get, poll } from "./core.js";
+import { h, get, poll, hasChanges } from "./core.js";
 import { text } from "./text.js";
 
 // The tabs, with the names and the order that users know from the old pages. Each is a
@@ -23,11 +23,19 @@ function toggleTheme() {
   root.dataset.theme = localStorage.theme = (root.dataset.theme || dark) === "dark" ? "light" : "dark";
 }
 
-let last;
+let last, shown;
+
+// Another page was chosen, by a tab, a link or the buttons of the browser.
+function move() {
+  if (location.hash === shown) return; // back after the question
+  if (hasChanges() && !confirm(text.leaveQuestion)) location.hash = shown;
+  else show();
+}
 
 async function show() {
-  const wanted = location.hash.slice(2);
-  const name = inside[wanted] || pages.includes(wanted) ? wanted : start, tab = inside[name] || name;
+  shown = location.hash;
+  const wanted = shown.slice(2);
+  const name = Object.hasOwn(inside, wanted) || pages.includes(wanted) ? wanted : start, tab = inside[name] || name;
   for (const link of tabs.children) {
     link.ariaCurrent = link.id === "tab-" + tab ? "page" : null;
     // On a phone the row of tabs is wider than the display.
@@ -53,7 +61,8 @@ function drawMenu(system) {
   host.textContent = system.host === product ? "" : system.host;
   version.textContent = "V" + system.version;
   tabs.replaceChildren(...pages.filter((name) => system[name] !== false).map((name) => h("a", { id: "tab-" + name, href: "#/" + name }, text[name])));
-  addEventListener("hashchange", show);
+  addEventListener("hashchange", move);
+  addEventListener("beforeunload", (event) => { if (hasChanges()) event.preventDefault(); });
   poll(insecure, "state", 10, (now) => { insecure.hidden = !now.commands_insecure; });
   show();
 }

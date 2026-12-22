@@ -14,6 +14,15 @@ export function h(tag, props, ...children) {
   return node;
 }
 
+// The parts of the present page with changes that are not saved: leaving loses them.
+const unsaved = new Set();
+export const keep = (node, changed) => { changed ? unsaved.add(node) : unsaved.delete(node); };
+export function hasChanges() {
+  // A page that was left has lost its own.
+  for (const node of unsaved) if (!node.isConnected) unsaved.delete(node);
+  return unsaved.size > 0;
+}
+
 // One request at a time: the device has little memory for connections. An answer
 // that explains a refusal by its fields is not an error; it has "error" set.
 let queue = Promise.resolve();
@@ -38,7 +47,7 @@ export function api(method, path, body, tag) {
         continue;
       }
       const answer = await response.json().catch(() => ({}));
-      if (!response.ok && !answer.fields) throw new Error(answer.error || "HTTP " + response.status);
+      if (!response.ok && !answer.fields) throw new Error(answer.error || (response.status === 401 ? text.notLoggedIn : "HTTP " + response.status));
       return answer;
     }
   };

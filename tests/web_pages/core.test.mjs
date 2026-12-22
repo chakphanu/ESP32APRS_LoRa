@@ -1,6 +1,6 @@
 // web/core.js and web/app.js with a device that is busy, silent or restarts.
 import assert from "node:assert/strict";
-import { document, button, settle } from "./dom.mjs";
+import { document, button, byId, type, commit, settle } from "./dom.mjs";
 
 // Waits of the pages take no time here, and the test counts them.
 let waits = [], running = 0, most = 0;
@@ -39,6 +39,10 @@ assert.equal((await api("PATCH", "settings/x", { values: { k: 1 } }, "0a")).erro
 assert.deepEqual(asked.at(-1), ["PATCH", "settings/x", '"0a"', '{"values":{"k":1}}']);
 answers.set("c", [500, "not JSON"]);
 await assert.rejects(get("c"), /HTTP 500/);
+answers.set("c", [401, ""]);
+await assert.rejects(get("c"), /not logged in/);
+answers.set("c", [429, '{"error":"Try again in 4 s"}']);
+await assert.rejects(get("c"), /in 4 s/);
 
 // One request at a time, also after a failed one.
 answers.set("d", [0]);
@@ -86,12 +90,13 @@ answers.set("system", [200, '{"host":"<b>","version":"1","radio2":false,"mqtt":f
 answers.set("state", [200, '{"igate":true,"aprs_is":false,"commands_insecure":true}']);
 answers.set("radio", [200, '{"radio":"listening","radio_code":0,"radio_rx_only":false}']);
 answers.set("settings/radio", [200, '{"tag":"1","fields":[]}']);
+answers.set("settings/vpn", [200, '{"tag":"1","fields":[{"key":"server","value":"a","max":19}]}']);
 answers.set("settings/transmit", [200, '{"tag":"1","fields":[]}']);
 globalThis.location = { hash: "#/radio", hostname: "device" };
 globalThis.localStorage = {};
 globalThis.matchMedia = () => ({ matches: false });
-let moved;
-globalThis.addEventListener = (name, run) => { moved = run; };
+const listeners = {}, moved = () => listeners.hashchange();
+globalThis.addEventListener = (name, run) => { listeners[name] = run; };
 globalThis.WebSocket = class { close() {} };
 await import(process.env.WEB + "/app.js");
 // The menu is there with the first answer; after that the device gets busy.
@@ -116,6 +121,42 @@ await settle();
 assert.deepEqual(active(), ["DashBoard"]);
 assert.match(main.textContent, /^DashBoard . Packets/);
 assert.equal(main.children[0].children[0].href, "#/dashboard");
+// Names that every object has are no pages.
+globalThis.location.hash = "#/constructor";
+moved();
+await settle();
+assert.deepEqual(active(), ["DashBoard"]);
+assert.ok(!/native code|could not/.test(main.textContent));
+// Leaving a page with changes that are not saved asks first.
+const questions = [];
+let yes = false;
+globalThis.confirm = (question) => { questions.push(question); return yes; };
+const go = async (name) => { globalThis.location.hash = "#/" + name; moved(); for (let i = 0; i < 6; i++) await settle(); };
+const closing = () => { const event = new Event("beforeunload", { cancelable: true }); listeners.beforeunload(event); return event.defaultPrevented; };
+await go("vpn");
+await go("radio");
+await go("vpn");
+assert.ok(!questions.length && !closing());
+const field = byId("vpn-server");
+type(field, "b");
+commit(field);
+await settle();
+assert.ok(closing());
+await go("radio");
+assert.equal(questions.length, 1);
+assert.deepEqual([globalThis.location.hash, active(), byId("vpn-server").value], ["#/vpn", ["VPN"], "b"]);
+moved(); // The browser tells of the way back too.
+assert.equal(questions.length, 1);
+yes = true;
+await go("radio");
+assert.deepEqual([questions.length, active(), closing()], [2, ["Radio"], false]);
+await go("vpn");
+assert.ok(questions.length === 2 && byId("vpn-server").value === "a");
+type(byId("vpn-server"), "c");
+commit(byId("vpn-server"));
+button("Undo").click();
+await settle();
+assert.ok(!closing());
 // The bar is there while any station may command the device.
 const bar = [...document.body.all()].find((n) => n.className === "alarm");
 assert.match(bar.textContent, /^Any station can change/);

@@ -1,6 +1,8 @@
+import { text } from "./text.js";
+
 // The text of the answer, or the "error" of an answer in JSON.
 function reason({ responseText, status }) {
-  try { return JSON.parse(responseText).error; } catch (e) { return responseText || "HTTP " + status; }
+  try { return JSON.parse(responseText).error; } catch (e) { return responseText || (status === 401 ? text.notLoggedIn : "HTTP " + status); }
 }
 
 // Sends one file as a form does. fetch() does not tell how much has left.
