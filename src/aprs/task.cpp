@@ -89,12 +89,12 @@ void weatherCycle(char *sts)
 #ifdef MQTT
     // The sample is published on every attempt with a snapshot, as before,
     // from the same snapshot. The text buffer is reused for it.
-    if (plan.mqtt && clientMQTT.connected())
+    if (plan.mqtt && fw::network::mqttConnected())
     {
         if (fw::wx::renderJson(*frame, false, frame->text, sizeof(frame->text)))
         {
             log_d("Publish MQTT Topic: %s Payload: %s", config.mqtt_topic, frame->text);
-            clientMQTT.publish(config.mqtt_topic, frame->text);
+            fw::network::mqttPublish(config.mqtt_topic, frame->text);
         }
     }
 #endif
@@ -109,7 +109,7 @@ bool publishWeatherAverage()
     auto *frame = fw::wx::reportFrame();
     if (!frame || !fw::aprs::captureWeatherPlan(frame->plan))
         return false;
-    if (!frame->plan.mqtt || !clientMQTT.connected())
+    if (!frame->plan.mqtt || !fw::network::mqttConnected())
         return true;
     if (fw::wx::readSensors(*frame) != fw::data::ReadStatus::Ok)
         return false;
@@ -122,7 +122,7 @@ bool publishWeatherAverage()
     if (fw::wx::renderJson(*frame, true, frame->text, sizeof(frame->text)))
     {
         log_d("Publish MQTT Topic: %s Payload: %s", topic, frame->text);
-        clientMQTT.publish(topic, frame->text);
+        fw::network::mqttPublish(topic, frame->text);
     }
     return true;
 }
@@ -568,10 +568,10 @@ void taskAPRS(void *pvParameters)
             }
 
 #ifdef MQTT
-            if (hasTnc2 && config.en_mqtt && clientMQTT.connected() && (config.mqtt_topic_flag & MQTT_TOPIC_TNC))
+            if (hasTnc2 && config.en_mqtt && fw::network::mqttConnected() && (config.mqtt_topic_flag & MQTT_TOPIC_TNC))
             {
                 log_d("Publish MQTT Topic: %s Payload: %s", config.mqtt_topic, tnc2.c_str());
-                clientMQTT.publish(config.mqtt_topic, tnc2.c_str());
+                fw::network::mqttPublish(config.mqtt_topic, tnc2.c_str());
             }
 #endif
 

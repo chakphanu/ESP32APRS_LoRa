@@ -40,6 +40,7 @@ void checkFactoryResetButton(int BootReason)
 #include "board/power_state.h"
 #include "app/power_activity.h"
 #include "config_persistence.h"
+#include "network/mqtt_link.h"
 #include "network/wifi.h"
 
 void serviceInput()
@@ -101,6 +102,9 @@ void serviceInput()
                     {
                         manualWiFi = false;
                         msgBox("WiFi OFF");
+#ifdef MQTT
+                        fw::network::mqttLink.parked();
+#endif
                         vTaskSuspend(taskNetworkHandle);
                         networkIdle = true;
                         WiFi.disconnect(true); // Disconnect from the network

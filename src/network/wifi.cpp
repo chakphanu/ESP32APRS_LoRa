@@ -11,7 +11,7 @@
 #include "igate_downlink.h"
 #include "link.h"
 #include "millis_timer.h"
-#include "mqtt_connection.h"
+#include "mqtt_link.h"
 #include "network/ntp.h"
 #include "ppp_control.h"
 #include "config/serial_settings.h"
@@ -36,7 +36,6 @@ unsigned long pingTimeout;
 unsigned long timerNetwork_old;
 long timeNetwork;
 
-int mqttRetry = 0;
 long wifiTTL = 0;
 
 // WiFi connect timeout per AP. Increase when connecting takes longer.
@@ -237,19 +236,6 @@ static void onEvent(arduino_event_id_t event, arduino_event_info_t info)
                 vpnConnected = false;
                 vpnTimeout = millis() + 3000;
             }
-
-#ifdef MQTT
-            if (config.en_mqtt)
-            {
-                if (!clientMQTT.connected())
-                {
-                    clientMQTT.disconnect();
-                    clientMQTT.setServer(config.mqtt_host, config.mqtt_port);
-                    clientMQTT.setCallback(mqtt_callback);
-                }
-                mqtt_reconnect();
-            }
-#endif
         }
         break;
     case ARDUINO_EVENT_PPP_GOT_IP:
@@ -314,18 +300,6 @@ static void onEvent(arduino_event_id_t event, arduino_event_info_t info)
             vpnConnected = false;
             vpnTimeout = millis() + 3000;
         }
-#ifdef MQTT
-        if (config.en_mqtt)
-        {
-            if (!clientMQTT.connected())
-            {
-                clientMQTT.disconnect();
-                clientMQTT.setServer(config.mqtt_host, config.mqtt_port);
-                clientMQTT.setCallback(mqtt_callback);
-            }
-            mqtt_reconnect();
-        }
-#endif
         log_d("WiFi Connected");
         break;
     case ARDUINO_EVENT_WIFI_STA_DISCONNECTED:
@@ -353,18 +327,6 @@ static void onEvent(arduino_event_id_t event, arduino_event_info_t info)
                 log_d("WiFi reconnect requested");
                 wifiReconnectRequest = true;
             }
-#ifdef MQTT
-            if (config.en_mqtt)
-            {
-                if (!clientMQTT.connected())
-                {
-                    clientMQTT.disconnect();
-                    clientMQTT.setServer(config.mqtt_host, config.mqtt_port);
-                    clientMQTT.setCallback(mqtt_callback);
-                }
-                mqtt_reconnect();
-            }
-#endif
 #ifdef PPPOS
             if (config.vpn)
             {
@@ -504,12 +466,17 @@ void taskNetwork(void *pvParameters)
         timerNetwork_old = micros();
 
         // Revoke uplink even when the offline path skips the service loop.
-        if (!config.igate_en || (!WiFi.isConnected()
+        const bool linkUp = WiFi.isConnected()
 #ifdef PPPOS
-                                 && !PPP.connected()
+                            || PPP.connected()
 #endif
-                                 ))
+            ;
+        if (!config.igate_en || !linkUp)
             aprsClient.stop();
+#ifdef MQTT
+        if (!linkUp)
+            fw::network::mqttLink.service(false);
+#endif
 
         // Apply WiFi settings saved from the web UI. A short delay lets the
         // HTTP response reach the browser before a possible reconnect.
@@ -772,17 +739,7 @@ void taskNetwork(void *pvParameters)
             }
 
 #ifdef MQTT
-            if (config.en_mqtt)
-            {
-                if (!clientMQTT.connected())
-                {
-                    mqtt_reconnect();
-                }
-                else
-                {
-                    clientMQTT.loop();
-                }
-            }
+            fw::network::mqttLink.service(true);
 #endif
 
             if (millis() > pingTimeout)

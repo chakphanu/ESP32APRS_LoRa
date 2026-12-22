@@ -1,81 +1,137 @@
-#include "mqtt_connection.h"
+#include "mqtt_link.h"
 
 #ifdef MQTT
 #include "main.h"
+#include "config_persistence.h"
 #include "handleATCommand.h"
 
-void mqtt_reconnect()
-{
-    // Loop until we're reconnected
-    if (!clientMQTT.connected())
-    {
-        char idMqtt[13];
-        uint64_t chipid = ESP.getEfuseMac();
-        snprintf(idMqtt, sizeof(idMqtt), "%04X%08X", (uint16_t)(chipid >> 32), (uint32_t)chipid);
-        log_d("Attempting MQTT connection...");
-        bool res = false;
-        if (config.mqtt_user[0] != 0)
-        {
-            res = clientMQTT.connect(idMqtt, config.mqtt_user, config.mqtt_pass);
-        }
-        else
-        {
-            res = clientMQTT.connect(idMqtt);
-        }
-        if (res)
-        {
-            log_d("MQTT Connected");
-            // Once connected, publish an announcement...
-            clientMQTT.publish(config.mqtt_topic, "Connected");
-            // ... and resubscribe
-            clientMQTT.subscribe(config.mqtt_subscribe);
-            delay(3000);
-        }
-        else
-        {
-            log_d("MQTT Failed, rc=%d ", clientMQTT.state());
-        }
-    }
-}
+namespace fw::network {
+
+MqttLink mqttLink(clientMQTT);
 
 namespace {
 
-// Copy the payload at once: it lies in the buffer of the client, where a
-// publish of another task may write while this one waits for the TX queue.
-__attribute__((noinline)) void queueLine(const char *text, size_t length)
+// Runs inside loop() of the client, so in the owner, which may publish here.
+// The payload lies in the buffer of the client and has no NUL after it.
+void received(char *topic, uint8_t *payload, unsigned int length)
 {
-    char line[sizeof(txQueueType::Info)];
-    if (length < sizeof(line))
-        text = static_cast<const char *>(memcpy(line, text, length));
-    // A longer line is refused, and counted, by its length alone.
-    pkgTxPush(text, length, 0, RF_CHANNEL);
+    const char *text = reinterpret_cast<const char *>(payload);
+    log_d("MQTT Message arrived on topic [%s] with length %d", topic, length);
+    if (length < 2 || text[0] != 'A' || text[1] != 'T')
+    {
+        pkgTxPush(text, length, 0, RF_CHANNEL);
+        return;
+    }
+    if (!config.at_cmd_mqtt)
+        return;
+    log_d("AT-Command received: %.*s", int(length), text);
+    // publish() sends nothing if the packet does not fit its buffer.
+    const size_t overhead = MQTT_MAX_HEADER_SIZE + 2 + strlen(config.mqtt_topic);
+    const size_t buffer = clientMQTT.getBufferSize();
+    const String reply = handleATCommand(String(text, strnlen(text, length)), AtSource::Mqtt,
+                                         buffer > overhead ? buffer - overhead : 0);
+    log_d("AT-Command response: %s", reply.c_str());
+    clientMQTT.publish(config.mqtt_topic, reply.c_str());
 }
 
 } // namespace
 
-// The payload has no NUL after it.
-void mqtt_callback(char *topic, byte *payload, unsigned int length)
+bool MqttLink::publish(std::string_view topic, std::string_view payload)
 {
-    const char *text = reinterpret_cast<const char *>(payload);
-    log_d("MQTT Message arrived on topic [%s] with length %d", topic, length);
-    if (length >= 2 && text[0] == 'A' && text[1] == 'T')
+    portENTER_CRITICAL(&mux);
+    const bool queued = online && queue.push(topic, payload);
+    portEXIT_CRITICAL(&mux);
+    return queued;
+}
+
+// A message never outlives its connection.
+void MqttLink::setOnline(bool value)
+{
+    portENTER_CRITICAL(&mux);
+    online = value;
+    if (!value)
+        queue.clear();
+    portEXIT_CRITICAL(&mux);
+}
+
+void MqttLink::service(bool linkUp)
+{
+    if (resetRequested.exchange(false))
+        client.disconnect();
+    // This also closes a socket that the peer has closed.
+    setOnline(client.connected());
+    switch (session.next(config.en_mqtt, linkUp, online))
     {
-        if (config.at_cmd_mqtt)
-        {
-            log_d("AT-Command received: %.*s", int(length), text);
-            // publish() sends nothing if the packet does not fit its buffer.
-            const size_t overhead = MQTT_MAX_HEADER_SIZE + 2 + strlen(config.mqtt_topic);
-            const size_t buffer = clientMQTT.getBufferSize();
-            const String reply = handleATCommand(String(text, strnlen(text, length)), AtSource::Mqtt,
-                                                 buffer > overhead ? buffer - overhead : 0);
-            log_d("AT-Command response: %s", reply.c_str());
-            clientMQTT.publish(config.mqtt_topic, reply.c_str());
-        }
-    }
-    else
-    {
-        queueLine(text, length);
+    case MqttSession::Step::Connect:
+        connect();
+        break;
+    case MqttSession::Step::Serve:
+        client.loop();
+        sendQueued();
+        break;
+    case MqttSession::Step::None:
+        break;
     }
 }
 
+void MqttLink::connect()
+{
+    {
+        const fw::settings::Read read;
+        if (!read)
+            return; // An edit is under way. Try on the next pass.
+        memcpy(settings.host, config.mqtt_host, sizeof(settings.host));
+        memcpy(settings.user, config.mqtt_user, sizeof(settings.user));
+        memcpy(settings.pass, config.mqtt_pass, sizeof(settings.pass));
+        memcpy(settings.topic, config.mqtt_topic, sizeof(settings.topic));
+        memcpy(settings.subscribe, config.mqtt_subscribe, sizeof(settings.subscribe));
+        settings.port = config.mqtt_port;
+    }
+    char id[13];
+    const uint64_t chipid = ESP.getEfuseMac();
+    snprintf(id, sizeof(id), "%04X%08X", (uint16_t)(chipid >> 32), (uint32_t)chipid);
+    log_d("Attempting MQTT connection...");
+    client.setServer(settings.host, settings.port);
+    client.setCallback(received);
+    if (!(settings.user[0] ? client.connect(id, settings.user, settings.pass) : client.connect(id)))
+    {
+        log_d("MQTT Failed, rc=%d ", client.state());
+        return;
+    }
+    log_d("MQTT Connected");
+    client.publish(settings.topic, "Connected");
+    client.subscribe(settings.subscribe);
+    setOnline(true);
+    delay(3000);
+}
+
+void MqttLink::sendQueued()
+{
+    for (;;)
+    {
+        portENTER_CRITICAL(&mux);
+        const auto *message = queue.front();
+        portEXIT_CRITICAL(&mux);
+        if (!message)
+            return;
+        if (!client.publish(message->topic(), message->payload(), message->length()))
+            log_w("MQTT publish failed, message dropped");
+        portENTER_CRITICAL(&mux);
+        queue.pop();
+        portEXIT_CRITICAL(&mux);
+    }
+}
+
+bool mqttPublish(std::string_view topic, std::string_view payload)
+{
+    const bool queued = mqttLink.publish(topic, payload);
+    if (!queued)
+        log_w("MQTT queue refused a message of %u bytes", unsigned(payload.size()));
+    return queued;
+}
+
+bool mqttConnected() { return mqttLink.connected(); }
+void mqttReconnect() { mqttLink.reconnect(); }
+
+} // namespace fw::network
 #endif // MQTT

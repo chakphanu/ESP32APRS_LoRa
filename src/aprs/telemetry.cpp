@@ -407,7 +407,7 @@ bool getBits(int ch)
         break;
     case 8: // MQTT
 #if defined(MQTT)
-        if (clientMQTT.connected())
+        if (fw::network::mqttConnected())
             val = 1;
         else
             val = 0;

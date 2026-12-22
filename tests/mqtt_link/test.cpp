@@ -1,0 +1,269 @@
+#include "../../src/network/mqtt_link.h"
+#include "handleATCommand.h"
+
+#include <algorithm>
+#include <cassert>
+#include <thread>
+
+using fw::network::mqttConnected;
+using fw::network::mqttPublish;
+using fw::network::mqttReconnect;
+using Lines = std::vector<std::string>;
+
+Configuration config;
+PubSubClient clientMQTT;
+bool settingsBusy;
+static Lines queued, commands;
+static size_t replyRoom;
+static uint32_t waited;
+
+void delay(uint32_t ms) { waited += ms; }
+uint32_t millis() { return waited; }
+
+String handleATCommand(String command, AtSource, size_t room)
+{
+    commands.push_back(command);
+    replyRoom = room;
+    return "OK";
+}
+
+bool pkgTxPush(const char *info, size_t length, int delay, uint8_t channel)
+{
+    assert(!delay && channel == RF_CHANNEL);
+    if (length >= sizeof(txQueueType::Info))
+        return false;
+    queued.emplace_back(info, length);
+    return true;
+}
+
+static void service(bool linkUp = true) { fw::network::mqttLink.service(linkUp); }
+
+static Lines sent()
+{
+    Lines lines;
+    lines.swap(clientMQTT.log);
+    return lines;
+}
+
+static const Lines greeting = {"connect 123456789ABC host 1883 :", "station/out Connected", "subscribe station/in"};
+
+static void setup()
+{
+    fw::network::mqttLink.parked();
+    clientMQTT.~PubSubClient();
+    new (&clientMQTT) PubSubClient();
+    config = {};
+    config.en_mqtt = true;
+    strcpy(config.mqtt_host, "host");
+    strcpy(config.mqtt_topic, "station/out");
+    strcpy(config.mqtt_subscribe, "station/in");
+    config.mqtt_port = 1883;
+}
+
+static void online()
+{
+    setup();
+    service();
+    assert(mqttConnected() && sent() == greeting);
+}
+
+static void connecting()
+{
+    setup();
+    config.en_mqtt = false;
+    service();
+    config.en_mqtt = true;
+    service(false);
+    settingsBusy = true;
+    service();
+    settingsBusy = false;
+    assert(!clientMQTT.attempts && !mqttConnected() && !mqttPublish("a", "b"));
+    service();
+    assert(mqttConnected() && sent() == greeting);
+
+    // An edit does not reach into the live connection, a reconnect applies it.
+    strcpy(config.mqtt_host, "other");
+    strcpy(config.mqtt_user, "user");
+    strcpy(config.mqtt_pass, "pass");
+    config.mqtt_port = 1884;
+    assert(!strcmp(clientMQTT.host, "host"));
+    service();
+    assert(sent().empty());
+    assert(mqttPublish("a", "old"));
+    mqttReconnect();
+    service();
+    assert(sent() == (Lines{"disconnect", "connect 123456789ABC other 1884 user:pass", greeting[1], greeting[2]}));
+    service();
+    assert(sent().empty() && mqttConnected());
+}
+
+static void sending()
+{
+    online();
+    assert(mqttPublish("t", "one") && mqttPublish("/N0CALL/WEATHER/average", "") && sent().empty());
+    service();
+    assert(sent() == (Lines{"t one", "/N0CALL/WEATHER/average "}));
+
+    // The queue takes exactly what the client can send.
+    const std::string longest(512 - 5 - 2 - 1, 'x');
+    assert(mqttPublish("t", longest) && !mqttPublish("tt", longest) && !mqttPublish(longest + "xx", ""));
+    service();
+    assert(sent() == Lines{"t " + longest});
+
+    // A full queue refuses the newest message and works on afterwards.
+    Lines expected;
+    for (int i = 0; i < 8; ++i)
+    {
+        assert(mqttPublish("t", std::to_string(i)));
+        expected.push_back("t " + std::to_string(i));
+    }
+    assert(!mqttPublish("t", "8"));
+    service();
+    assert(sent() == expected && mqttPublish("t", "9"));
+    service();
+    assert(sent() == Lines{"t 9"});
+}
+
+static void losing()
+{
+    // The socket breaks during the second publish. Nothing of the old
+    // connection is sent in the new one.
+    online();
+    for (const char *text : {"1", "2", "3"})
+        assert(mqttPublish("t", text));
+    clientMQTT.failAfter = 1;
+    clientMQTT.brokerUp = false;
+    service();
+    assert(sent() == Lines{"t 1"});
+    assert(mqttPublish("t", "4")); // The owner has not noticed yet.
+    service();
+    assert(!mqttConnected() && !mqttPublish("t", "5") && sent().empty());
+    clientMQTT.brokerUp = true;
+    service();
+    assert(mqttConnected() && sent() == greeting);
+    service();
+    assert(sent().empty());
+
+    // A short loss of the link keeps the connection and the queue.
+    assert(mqttPublish("t", "6"));
+    service(false);
+    assert(mqttConnected() && sent().empty());
+    service();
+    assert(sent() == Lines{"t 6"});
+    assert(mqttPublish("t", "7"));
+    clientMQTT.socket = false;
+    service(false);
+    assert(!mqttConnected() && !mqttPublish("t", "8"));
+}
+
+// The task ends while it reads a slot: nothing after the publish runs.
+static void deleting(bool parked, bool socketLost)
+{
+    online();
+    assert(mqttPublish("t", "1") && mqttPublish("t", "2") && mqttPublish("t", "3"));
+    clientMQTT.killAfter = 1;
+    std::thread([] {
+        try
+        {
+            service();
+            assert(false);
+        }
+        catch (Killed)
+        {
+        }
+    }).join();
+    assert(sent() == Lines{"t 1"});
+    if (parked)
+    {
+        fw::network::mqttLink.parked();
+        assert(!mqttConnected() && !mqttPublish("t", "4"));
+    }
+    clientMQTT.socket = !socketLost;
+    service(); // The next owner.
+    const Lines rest = sent();
+    assert(rest == (socketLost ? greeting : parked ? Lines{} : Lines{"t 2", "t 3"}));
+    for (int i = 0; i < 8; ++i)
+        assert(mqttPublish("t", "x"));
+    service();
+    assert(sent().size() == 8);
+}
+
+static void contending()
+{
+    online();
+    constexpr int producers = 3, messages = 2000;
+    std::atomic<int> running{producers};
+    std::atomic<int> accepted{0};
+    std::vector<std::thread> threads;
+    for (int id = 0; id < producers; ++id)
+        threads.emplace_back([&, id] {
+            for (int i = 0; i < messages; ++i)
+            {
+                const std::string text = std::to_string(i) + std::string(1 + (i * 37 + id) % 400, char('a' + id));
+                accepted += mqttPublish(std::string(1, char('A' + id)), text);
+                if (i % 512 == 511)
+                    mqttReconnect();
+                if (i % 7 == 0)
+                    std::this_thread::yield();
+            }
+            --running;
+        });
+    while (running)
+        service();
+    for (auto &thread : threads)
+        thread.join();
+    service();
+
+    int last[producers] = {-1, -1, -1}, received = 0;
+    for (const std::string &line : sent())
+    {
+        const int id = line[0] - 'A';
+        if (line[1] != ' ' || id < 0 || id >= producers)
+            continue; // Connection messages.
+        const int i = std::stoi(line.substr(2));
+        assert(line == std::string(1, char('A' + id)) + " " + std::to_string(i) +
+                           std::string(1 + (i * 37 + id) % 400, char('a' + id)));
+        assert(i > last[id]);
+        last[id] = i;
+        ++received;
+    }
+    assert(received && received <= accepted);
+}
+
+static void receiving()
+{
+    online();
+    const auto receive = [](const std::string &text) {
+        clientMQTT.incoming.push_back(text);
+        service();
+    };
+    receive("N0CALL>APE32L:>hello");
+    receive("A");
+    receive("");
+    assert(queued == (Lines{"N0CALL>APE32L:>hello", "A", ""}) && commands.empty());
+    receive(std::string(299, 'x'));
+    receive(std::string(300, 'x'));
+    assert(queued.size() == 4 && queued.back() == std::string(299, 'x'));
+    queued.pop_back();
+
+    // Commands are neither run nor sent on the air while they are disabled.
+    receive("AT+VER?");
+    assert(queued.size() == 3 && commands.empty() && sent().empty());
+    config.at_cmd_mqtt = true;
+    receive("AT+VER?");
+    assert(queued.size() == 3 && commands == Lines{"AT+VER?"});
+    assert(sent() == Lines{"station/out OK"} && replyRoom == 512 - 5 - 2 - strlen("station/out"));
+}
+
+int main()
+{
+    connecting();
+    sending();
+    losing();
+    for (bool parked : {false, true})
+        for (bool socketLost : {false, true})
+            deleting(parked, socketLost);
+    contending();
+    receiving();
+    puts("MQTT link passed");
+}

@@ -1,0 +1,67 @@
+#pragma once
+
+#include "network/mqtt.h"
+
+#ifdef MQTT
+#include <atomic>
+#include <freertos/FreeRTOS.h>
+#include <string_view>
+#include "config.h"
+#include "mqtt_session.h"
+#include "publish_queue.h"
+
+namespace fw::network {
+
+// taskNetwork owns the client, its socket and its only buffer. Other tasks
+// hand over copies, read the status or request a reset, and never wait.
+class MqttLink
+{
+public:
+    explicit MqttLink(PubSubClient &client) : client(client) {}
+    MqttLink(const MqttLink &) = delete;
+    MqttLink &operator=(const MqttLink &) = delete;
+
+    // Any task. False drops the message: offline, too long or no free slot.
+    bool publish(std::string_view topic, std::string_view payload);
+    bool connected() const { return online; }
+    // Any task. The owner closes the connection and applies the settings.
+    void reconnect() { resetRequested = true; }
+
+    // Owner only, on every pass. Contains all calls to the client.
+    void service(bool linkUp);
+    // Only while the owner is held at its safe point, before it is suspended
+    // or deleted.
+    void parked() { setOnline(false); }
+
+private:
+    // publish() of the client refuses more than fits its buffer.
+    using Queue = PublishQueue<8, MQTT_MAX_PACKET_SIZE - MQTT_MAX_HEADER_SIZE - 2>;
+
+    // The client keeps a pointer to the host name.
+    struct Settings
+    {
+        decltype(config.mqtt_host) host;
+        decltype(config.mqtt_user) user;
+        decltype(config.mqtt_pass) pass;
+        decltype(config.mqtt_topic) topic;
+        decltype(config.mqtt_subscribe) subscribe;
+        uint16_t port;
+    };
+
+    void setOnline(bool value);
+    void connect();
+    void sendQueued();
+
+    PubSubClient &client;
+    MqttSession session;
+    Settings settings{};
+    std::atomic<bool> online{false};
+    std::atomic<bool> resetRequested{false};
+    portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED; // For queue, and online with it.
+    Queue queue;
+};
+
+extern MqttLink mqttLink;
+
+} // namespace fw::network
+#endif

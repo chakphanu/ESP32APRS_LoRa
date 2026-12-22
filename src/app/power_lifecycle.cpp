@@ -23,6 +23,7 @@
 #include "config_persistence.h"
 #include "position/gnss.h"
 #include "network/link.h"
+#include "network/mqtt_link.h"
 #include "network/wifi.h"
 #include "sensor.h"
 #include "sensors/lifecycle.h"
@@ -474,6 +475,9 @@ Reason sleepB(const PowerSettings &settings, fw::sensor::ParkClaim &claim,
         networkIdle = taskNetworkHandle != nullptr;
         return Reason::SocketBusy;
     }
+#ifdef MQTT
+    fw::network::mqttLink.parked();
+#endif
 
     parkedSettings = settings;
     dispatch(Event::EnterB);
