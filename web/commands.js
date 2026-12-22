@@ -50,7 +50,9 @@ function deviceCard() {
   let used = "off"; // The mode of the device.
   const mode = h("select", { id: "commands-mode", onchange: async () => {
     const wanted = mode.value, insecure = wanted === "insecure";
-    if ((insecure && !confirm(text.insecureQuestion)) || !await change("mode", insecure ? { mode: wanted, agreed: true } : { mode: wanted }, text.saved)) mode.value = used;
+    // The save keeps what strangers have changed, and nothing tells it from the changes of the owner.
+    const done = used === "insecure" && !insecure ? text.leftInsecure : text.saved;
+    if ((insecure && !confirm(text.insecureQuestion)) || !await change("mode", insecure ? { mode: wanted, agreed: true } : { mode: wanted }, done)) mode.value = used;
     else used = wanted;
   } }, ...Object.entries(commandModes).map(([value, words]) => h("option", { value }, words)));
   const key = h("input", { id: "commands-key", autocomplete: "off", spellcheck: false, placeholder: "SAT1:..." });

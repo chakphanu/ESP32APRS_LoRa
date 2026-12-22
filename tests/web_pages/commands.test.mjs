@@ -77,6 +77,20 @@ pick(mode, "insecure");
 await wait();
 assert.deepEqual(posts.pop(), ["mode", { mode: "insecure", agreed: true }]);
 assert.ok(mode.value === "insecure" && asked.length === 2);
+// Strangers may have changed settings, and the save has kept them.
+assert.ok(!seen(/look through the pages/));
+pick(mode, "off");
+await wait();
+assert.deepEqual(posts.pop(), ["mode", { mode: "off" }]);
+assert.ok(seen(/^Saved, with all settings.*Other stations may have changed.*look through the pages/));
+device = { ...device, mode: "off" };
+await wait();
+pick(mode, "signed");
+await wait();
+assert.ok(posts.pop() && !seen(/look through the pages/));
+device = { ...device, mode: "insecure" };
+document.body.focus();
+await wait();
 // With the factory password it can still be switched off.
 device = { ...device, factory_password: true };
 document.body.focus();

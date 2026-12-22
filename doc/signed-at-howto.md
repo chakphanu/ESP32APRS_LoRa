@@ -136,6 +136,9 @@ to save again. A signed trial goes on: confirm it, or restart the device.
 If one command of a message fails or sets a value which the web page would refuse, nothing of the message stays, and the
 answer names it. `AT+SAVECONFIG` comes last. Only `AT+RESET` may follow it. Both are the same for signed commands.
 
+When you leave this mode, the device saves all settings in use. Other stations may have changed some of them without a
+save, so look through the pages, or load a settings file that you trust.
+
 The answer comes only once. If you miss it, send the command again as a new message. The device takes 6 messages at once and then one
 every 2 minutes; it ignores the others. It saves 3 times and restarts once, and after that it answers
 `NOT DONE, TRY AGAIN IN ... MIN`. After a restart by such a message, a crash, low power or deep sleep these waits begin at once,
