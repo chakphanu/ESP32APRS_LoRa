@@ -325,6 +325,10 @@ Now the command refuses such a number, and a settings file that has one is put r
 `AT+WIFI_AP_CH`, `AT+RF_LNA` and `AT+PPP_MODEL` also take only numbers that mean something. For every packet toward the
 Internet send 32768 or 34815, no longer 65535.
 
+### AT+WX_TLM_INTERVAL and AT+IGATE_MONICALL are gone
+
+These two settings never did anything, but the commands answered `OK`. Now they answer `ERR: this setting is gone`.
+
 ### AT+WIFI? names the right mode
 
 It used to answer `Mode:STA` for the own network of the device and `Mode:AP` for a client.

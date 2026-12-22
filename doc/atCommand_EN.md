@@ -290,8 +290,6 @@ The commands in one APRS message are checked together, so there the order does n
 |---------|--------|------------|-------------|---------|----------|
 | AT+IGATE_FILTER? | `AT+IGATE_FILTER?` | None | Get Filter | `AT+IGATE_FILTER?` | `m/100` |
 | AT+IGATE_FILTER= | `AT+IGATE_FILTER="<filter>"` | filter: string | Set Filter | `AT+IGATE_FILTER="m/100"` | `OK` |
-| AT+IGATE_MONICALL? | `AT+IGATE_MONICALL?` | None | Get Monitor Callsign (no effect) | `AT+IGATE_MONICALL?` | `*` |
-| AT+IGATE_MONICALL= | `AT+IGATE_MONICALL="<call>"` | call: Callsign | Set Monitor (no effect) | `AT+IGATE_MONICALL="*"` | `OK` |
 | AT+IGATE_BCN? | `AT+IGATE_BCN?` | None | Get Beacon | `AT+IGATE_BCN?` | `1` or `0` |
 | AT+IGATE_BCN= | `AT+IGATE_BCN=<0\|1>` | 0/1: disable/enable | Enable/disable Beacon | `AT+IGATE_BCN=1` | `OK` |
 | AT+IGATE_GPS? | `AT+IGATE_GPS?` | None | Get GPS | `AT+IGATE_GPS?` | `1` or `0` |

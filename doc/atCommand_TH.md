@@ -287,8 +287,6 @@
 |--------|----------|------------|----------|----------|-----------|
 | AT+IGATE_FILTER? | `AT+IGATE_FILTER?` | ไม่มี | อ่าน Filter | `AT+IGATE_FILTER?` | `m/100` |
 | AT+IGATE_FILTER= | `AT+IGATE_FILTER="<filter>"` | filter: สตริง | ตั้ง Filter | `AT+IGATE_FILTER="m/100"` | `OK` |
-| AT+IGATE_MONICALL? | `AT+IGATE_MONICALL?` | ไม่มี | อ่าน Monitor Callsign (ไม่มีผล) | `AT+IGATE_MONICALL?` | `*` |
-| AT+IGATE_MONICALL= | `AT+IGATE_MONICALL="<call>"` | call: Callsign | ตั้ง Monitor (ไม่มีผล) | `AT+IGATE_MONICALL="*"` | `OK` |
 | AT+IGATE_BCN? | `AT+IGATE_BCN?` | ไม่มี | อ่าน Beacon | `AT+IGATE_BCN?` | `1` หรือ `0` |
 | AT+IGATE_BCN= | `AT+IGATE_BCN=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด Beacon | `AT+IGATE_BCN=1` | `OK` |
 | AT+IGATE_GPS? | `AT+IGATE_GPS?` | ไม่มี | อ่าน GPS | `AT+IGATE_GPS?` | `1` หรือ `0` |

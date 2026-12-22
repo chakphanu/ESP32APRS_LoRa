@@ -15,22 +15,21 @@
 #include <WiFi.h>
 
 
-// Settings that never did anything. Old scripts still get the answers of a device that
-// has just started.
-static const char *unusedSetting(const char *cmd)
+// Settings that never did anything. For a switch old scripts still get the answers of a
+// device that has just started. The other two are refused, with the reason.
+static const char *unusedSetting(const char *cmd, AtSource source)
 {
-    static constexpr struct { const char *name, *value; bool flag; } unused[] = {
-        {"AT+TITLE", "0", true}, {"AT+MODEM", "0", true}, {"AT+TRK_SAT", "0", true}, {"AT+TRK_DX", "0", true},
-        {"AT+WX_TLM_INTERVAL", "0", false}, {"AT+IGATE_MONICALL", "", false}};
-
-    for (const auto &item : unused)
+    for (const char *name : {"AT+WX_TLM_INTERVAL", "AT+IGATE_MONICALL"})
+        if (const size_t length = strlen(name); !strncmp(cmd, name, length) && (cmd[length] == '=' || !strcmp(cmd + length, "?")))
+            return source == AtSource::Message ? "ERR" : "ERR: this setting is gone"; // The run of a message stops at the bare word.
+    for (const char *name : {"AT+TITLE", "AT+MODEM", "AT+TRK_SAT", "AT+TRK_DX"})
     {
-        if (strncmp(cmd, item.name, strlen(item.name)))
+        const size_t length = strlen(name);
+        if (strncmp(cmd, name, length))
             continue;
-        const char *rest = cmd + strlen(item.name);
-        if (!strcmp(rest, "?"))
-            return item.value;
-        if (item.flag ? !strcmp(rest, "=0") || !strcmp(rest, "=1") : *rest == '=')
+        if (!strcmp(cmd + length, "?"))
+            return "0";
+        if (!strcmp(cmd + length, "=0") || !strcmp(cmd + length, "=1"))
             return "OK";
     }
     return nullptr;
@@ -186,7 +185,7 @@ String handleATCommand(String cmd, AtSource source, size_t replyLimit)
     if (auto reply = fw::at::settingCommand(fw::at::parse(cmd.c_str()), config, source))
         return std::move(*reply);
 
-    if (const char *reply = unusedSetting(cmd.c_str()))
+    if (const char *reply = unusedSetting(cmd.c_str(), source))
         return reply;
 
     if (cmd == "AT+WIFI?")

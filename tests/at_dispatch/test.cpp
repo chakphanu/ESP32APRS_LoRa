@@ -539,10 +539,14 @@ static void testUnusedSettings()
         expect(prefix + "?", "0");
         expect(prefix + "=2", handleATCommand("AT+NO_SUCH_COMMAND", AtSource::Serial).c_str());
     }
-    expect("AT+WX_TLM_INTERVAL=7", "OK");
-    expect("AT+WX_TLM_INTERVAL?", "0");
-    expect("AT+IGATE_MONICALL=\"N0CALL-1\"", "OK");
-    expect("AT+IGATE_MONICALL?", "");
+    // These two promised more than a switch, so nobody is told OK any more.
+    for (const char *command : {"AT+WX_TLM_INTERVAL=7", "AT+WX_TLM_INTERVAL?", "AT+IGATE_MONICALL=\"N0CALL-1\"", "AT+IGATE_MONICALL?"})
+    {
+        expect(command, "ERR: this setting is gone");
+        assert(handleATCommand(command, AtSource::Message) == "ERR"); // Else the run would go on.
+    }
+    expect("AT+WX_TLM_INTERVALS?", "ERR");
+    expect("AT+IGATE_MONICALL", "ERR");
 }
 
 static void testEditFailure()
