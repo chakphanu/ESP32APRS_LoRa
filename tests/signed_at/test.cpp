@@ -1141,7 +1141,7 @@ static void testSession()
         board.ram["DIGI_EN"] = "1";
         board.batch(5, trial);
         board.pass(100);
-        assert(board.sent.back() == "#005 NOT STARTED, SAVE THE SETTINGS IN USE FIRST" && board.sent.size() == 1);
+        assert(board.sent.back() == "#005 NOT STARTED, UNSAVED SETTINGS, SEND AT+RESET" && board.sent.size() == 1);
         assert(board.flash == old && board.ram["DIGI_EN"] == "1" && board.radio == old && !board.locked && board.session->ready());
         board.batch(6, "AT+SAVECONFIG");
         board.batch(7, trial);
@@ -1651,7 +1651,7 @@ static void testForeignEdits()
         board.pass(3);
         board.ram["DIGI_EN"] = "1";
         board.pass(10);
-        assert(board.sent.back() == "#005 NOT STARTED, SAVE THE SETTINGS IN USE FIRST");
+        assert(board.sent.back() == "#005 NOT STARTED, UNSAVED SETTINGS, SEND AT+RESET");
         assert(board.flash == old && board.radio == old && !board.locked && !board.timer && board.session->ready());
     }
     // No room for the copy: nothing changes.

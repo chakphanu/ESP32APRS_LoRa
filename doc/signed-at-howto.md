@@ -80,7 +80,7 @@ restarts with the old settings.
 
 **If you do not hear the device, do not confirm.** Wait 10 minutes and set `N0CALL-7` back to the old frequency.
 
-If the device answers `NOT STARTED, SAVE THE SETTINGS IN USE FIRST`, somebody has changed a setting without a save. In the mode
+If the device answers `NOT STARTED, UNSAVED SETTINGS, SEND AT+RESET`, somebody has changed a setting without a save. In the mode
 "Insecure" that can be a stranger. Sign and send `AT+RESET`: it drops these changes. Then sign the trial again. Do not send
 `AT+SAVECONFIG` for this, because it would keep the settings of the stranger.
 

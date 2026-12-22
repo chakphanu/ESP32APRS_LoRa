@@ -6,7 +6,7 @@
 
 namespace fw::signed_at {
 namespace {
-constexpr char notSaved[] = "NOT STARTED, SAVE THE SETTINGS IN USE FIRST";
+constexpr char notSaved[] = "NOT STARTED, UNSAVED SETTINGS, SEND AT+RESET";
 constexpr char notMarked[] = "NOT DONE, FLASH FAILED";
 constexpr char noMemory[] = "NOT DONE, NO MEMORY";
 constexpr char confirmedText[] = "CONFIRMED", refusedText[] = "NOT CONFIRMED";
