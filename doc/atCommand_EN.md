@@ -66,7 +66,6 @@ The commands in one APRS message are checked together, so there the order does n
 | AT+RESET | `AT+RESET` or `AT+RESTART` | None | Reboot the system | `AT+RESET` | (device restarts) |
 | AT+CHIPID? | `AT+CHIPID?` | None | Get Chip ID (MAC Address) | `AT+CHIPID?` | `240AC4123456` |
 | AT+SAVECONFIG | `AT+SAVECONFIG` | None | Save configuration to file | `AT+SAVECONFIG` | `Configuration Saved` |
-| LOADCONFIG | `LOADCONFIG` | None | Load configuration from file | `LOADCONFIG` | `Configuration Loaded` |
 
 ---
 
@@ -175,8 +174,8 @@ The commands in one APRS message are checked together, so there the order does n
 | AT+RF_FREQ_OFFSET= | `AT+RF_FREQ_OFFSET=<value>` | value: Hz | Set frequency offset | `AT+RF_FREQ_OFFSET=0` | `OK` |
 | AT+RF_BW? | `AT+RF_BW?` | None | Get Bandwidth (kHz) | `AT+RF_BW?` | `125.00` |
 | AT+RF_BW= | `AT+RF_BW=<value>` | value: kHz | Set Bandwidth | `AT+RF_BW=125.0` | `OK` |
-| AT+RF_BR? | `AT+RF_BR?` | None | Get Bit Rate | `AT+RF_BR?` | `1200.00` |
-| AT+RF_BR= | `AT+RF_BR=<value>` | value: bit rate | Set Bit Rate | `AT+RF_BR=1200.0` | `OK` |
+| AT+RF_BR? | `AT+RF_BR?` | None | Get Bit Rate | `AT+RF_BR?` | `1.20` |
+| AT+RF_BR= | `AT+RF_BR=<value>` | kbps, for example 1.2 | Set Bit Rate | `AT+RF_BR=1.2` | `OK` |
 | AT+RF_SF? | `AT+RF_SF?` | None | Get Spreading Factor | `AT+RF_SF?` | `7` |
 | AT+RF_SF= | `AT+RF_SF=<7-12>` | 7-12: SF | Set SF | `AT+RF_SF=7` | `OK` |
 | AT+RF_CR? | `AT+RF_CR?` | None | Get Coding Rate | `AT+RF_CR?` | `5` |

@@ -63,7 +63,6 @@
 | AT+RESET | `AT+RESET` หรือ `AT+RESTART` | ไม่มี | รีบูตระบบ | `AT+RESET` | (อุปกรณ์รีบูต) |
 | AT+CHIPID? | `AT+CHIPID?` | ไม่มี | อ่าน Chip ID (MAC Address) | `AT+CHIPID?` | `240AC4123456` |
 | AT+SAVECONFIG | `AT+SAVECONFIG` | ไม่มี | บันทึกการตั้งค่า | `AT+SAVECONFIG` | `Configuration Saved` |
-| LOADCONFIG | `LOADCONFIG` | ไม่มี | โหลดการตั้งค่า | `LOADCONFIG` | `Configuration Loaded` |
 
 ---
 
@@ -172,8 +171,8 @@
 | AT+RF_FREQ_OFFSET= | `AT+RF_FREQ_OFFSET=<ค่า>` | ค่า: offset Hz | ตั้ง offset | `AT+RF_FREQ_OFFSET=0` | `OK` |
 | AT+RF_BW? | `AT+RF_BW?` | ไม่มี | อ่าน Bandwidth (kHz) | `AT+RF_BW?` | `125.00` |
 | AT+RF_BW= | `AT+RF_BW=<ค่า>` | ค่า: BW kHz | ตั้ง Bandwidth | `AT+RF_BW=125.0` | `OK` |
-| AT+RF_BR? | `AT+RF_BR?` | ไม่มี | อ่าน Bit Rate | `AT+RF_BR?` | `1200.00` |
-| AT+RF_BR= | `AT+RF_BR=<ค่า>` | ค่า: Bit Rate | ตั้ง Bit Rate | `AT+RF_BR=1200.0` | `OK` |
+| AT+RF_BR? | `AT+RF_BR?` | ไม่มี | อ่าน Bit Rate | `AT+RF_BR?` | `1.20` |
+| AT+RF_BR= | `AT+RF_BR=<ค่า>` | kbps เช่น 1.2 | ตั้ง Bit Rate | `AT+RF_BR=1.2` | `OK` |
 | AT+RF_SF? | `AT+RF_SF?` | ไม่มี | อ่าน Spreading Factor | `AT+RF_SF?` | `7` |
 | AT+RF_SF= | `AT+RF_SF=<7-12>` | 7-12: SF | ตั้ง SF | `AT+RF_SF=7` | `OK` |
 | AT+RF_CR? | `AT+RF_CR?` | ไม่มี | อ่าน Coding Rate | `AT+RF_CR?` | `5` |
