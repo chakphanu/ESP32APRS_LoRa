@@ -163,6 +163,25 @@ bool claimReceiver(const RadioPort &port)
     return guard && (port.rx.disabled() || port.rx.tryPause());
 }
 
+bool receiverRuns(const RadioPort &port)
+{
+    // Leave a frame, the bus of a busy FIFO worker and a radio put to sleep alone.
+    RadioLock guard(fifoMutex, 0);
+    if (!guard || !port.rx.listening())
+        return true;
+    int16_t code = port.hal->checkReceiver();
+    if (code != RADIOLIB_ERR_NONE)
+        code = port.hal->checkReceiver();
+    if (code == RADIOLIB_ERR_NONE)
+    {
+        port.link.checked(millis());
+        return true;
+    }
+    port.rx.disable();
+    port.link.fail(millis(), code);
+    return false;
+}
+
 bool receive(const RadioPort &port)
 {
     port.rx.takeReady();

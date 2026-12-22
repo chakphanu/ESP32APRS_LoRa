@@ -20,8 +20,8 @@ struct FakeRadio {
     Bytes rx,tx;
     Bytes rxNext; // Completes between the length query and the data read.
     Action dio=nullptr,fifo=nullptr;
-    int readResult=0,txResult=0,beginResult=0,receiveResult=0,fixedResult=0,cadResult=RADIOLIB_CHANNEL_FREE;
-    OneError beginOnce,receiveOnce,fixedOnce;
+    int readResult=0,txResult=0,beginResult=0,receiveResult=0,fixedResult=0,checkResult=0,cadResult=RADIOLIB_CHANNEL_FREE;
+    OneError beginOnce,receiveOnce,fixedOnce,checkOnce;
     // The setter that gives a code, by its name in the trace: always or once.
     const char *refuses=nullptr;
     int refusal=0;
@@ -37,7 +37,7 @@ struct FakeRadio {
     size_t fifoChunk=19;
     Action onFifoRead=nullptr;
     bool edgeDuringRead=false;
-    unsigned fifoAdds=0,receives=0,scans=0,begins=0,sleeps=0;
+    unsigned fifoAdds=0,receives=0,scans=0,begins=0,sleeps=0,checks=0;
     bool absent=false,busy=false; // How the chip answers a probe.
     // The chip on the board, 0 for whatever begin() expects. An SX1272 or SX1273
     // is in reset while the pin is high, every other chip while it is low.

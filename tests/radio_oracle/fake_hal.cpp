@@ -41,6 +41,8 @@ template<class T> int16_t RadioHal<T>::fixedPacketLengthMode(uint8_t n){radio->f
 template<class T> int16_t RadioHal<T>::transmit(uint8_t *p,size_t n,uint8_t addr){return radio->transmit(p,n,addr);}
 template<class T> int16_t RadioHal<T>::finishTransmit(){return radio->finishTransmit();}
 template<class T> void RadioHal<T>::release(bool responds){printf("RF%d release %d\n",radio->channel(),responds);}
+// Not in the trace: it only reads.
+template<class T> int16_t RadioHal<T>::checkReceiver(){auto &f=radio->f();++f.checks;const int once=f.checkOnce.take();return once?once:f.checkResult;}
 template<class T> int16_t RadioHal<T>::setEncoding(uint8_t n){printf("RF%d encoding %u\n",radio->channel(),n);return radio->f().setting("encoding");}
 template class RadioHal<SX1272>;
 template class RadioHal<SX1273>;

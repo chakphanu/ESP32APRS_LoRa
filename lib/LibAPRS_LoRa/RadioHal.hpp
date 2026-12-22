@@ -26,6 +26,8 @@ public:
   // Before the driver is replaced: PA off, by a reset when the chip does not obey,
   // and the pins of the RF switch low. responds: false saves the wait for a dead chip.
   virtual void release(bool responds) = 0;
+  // Asks the chip whether it is in receive mode, without a change of anything.
+  virtual int16_t checkReceiver() = 0;
   virtual int16_t sleep() = 0;
   virtual size_t getPacketLength(bool update = true) = 0;
   virtual int16_t readData(uint8_t* data, size_t len) = 0;
@@ -87,6 +89,7 @@ public:
 
   int16_t finishTransmit();
   void release(bool responds);
+  int16_t checkReceiver();
 
   bool fifoAdd(uint8_t* data, int totalLen, int* remLen);
   bool fifoGet(volatile uint8_t* data, int totalLen, volatile int* rcvLen);

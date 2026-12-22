@@ -34,6 +34,7 @@ template<class T> int16_t RadioHal<T>::fixedPacketLengthMode(uint8_t) { return 0
 template<class T> int16_t RadioHal<T>::transmit(uint8_t*,size_t,uint8_t) { return 0; }
 template<class T> int16_t RadioHal<T>::finishTransmit() { return 0; }
 template<class T> void RadioHal<T>::release(bool) {}
+template<class T> int16_t RadioHal<T>::checkReceiver() { return 0; }
 template<class T> int16_t RadioHal<T>::setEncoding(uint8_t) { return 0; }
 
 void checkLive(int n) {

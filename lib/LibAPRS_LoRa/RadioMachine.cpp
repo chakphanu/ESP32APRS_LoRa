@@ -40,7 +40,9 @@ Step RadioMachine::next(const LinkFacts &facts, uint32_t nowMs)
     if (facts.frameReady)
         return Step::Receive;
     if (!facts.txQueued)
-        return deadlinePassed(nowMs, setupDue_) ? Step::Init : Step::None;
+        return deadlinePassed(nowMs, setupDue_)   ? Step::Init
+               : deadlinePassed(nowMs, checkDue_) ? Step::Check
+                                                  : Step::None;
     if (powerRefusal_)
     {
         gate_.reset();
@@ -58,6 +60,7 @@ bool RadioMachine::arm(uint32_t nowMs, uint32_t windowMs)
     if (!dispatch(LinkEvent::Arm, nowMs))
         return false;
     setupDue_ = nowMs + windowMs;
+    checked(nowMs);
     return true;
 }
 

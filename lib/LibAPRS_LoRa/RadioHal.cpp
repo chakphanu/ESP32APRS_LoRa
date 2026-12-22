@@ -1416,6 +1416,13 @@ int16_t RadioHal<SX1282>::setRxBoostedGainMode(bool rxbgm)
     return 0;
 }
 
+// The mode in the status byte of an SX126x or SX128x.
+template <typename T>
+static uint8_t chipMode(uint8_t status)
+{
+    return std::is_base_of_v<SX128x, T> ? status >> 5 : (status >> 4) & 7;
+}
+
 template <typename T>
 int16_t RadioHal<T>::stopPa()
 {
@@ -1430,13 +1437,13 @@ int16_t RadioHal<T>::stopPa()
         }
         else
         {
-            // The same command and modes in both families, but another place in the status.
+            // Command and modes are the same in both families.
             uint8_t mode = RADIOLIB_SX126X_STANDBY_RC, status = 0;
             module.SPIwriteStream(RADIOLIB_SX126X_CMD_SET_STANDBY, &mode, 1);
             if (pinHigh(module.getGpio()))
                 return RADIOLIB_ERR_SPI_CMD_TIMEOUT; // BUSY for a second.
             module.SPIreadStream(RADIOLIB_SX126X_CMD_GET_STATUS, &status, 1);
-            const uint8_t now = std::is_base_of_v<SX128x, T> ? status >> 5 : (status >> 4) & 7;
+            const uint8_t now = chipMode<T>(status);
             state = now == 2 || now == 3 ? RADIOLIB_ERR_NONE : RADIOLIB_ERR_SPI_CMD_FAILED;
         }
         if (state == RADIOLIB_ERR_NONE)
@@ -1494,6 +1501,30 @@ void RadioHal<T>::release(bool responds)
     else
         radio->reset(false);
     module.setRfSwitchState(Module::MODE_IDLE);
+}
+
+template <typename T>
+int16_t RadioHal<T>::checkReceiver()
+{
+    constexpr uint8_t tuning = 4, receiving = 5; // The same in every family.
+    uint8_t status = 0, mode;
+    if constexpr (sx127x)
+    {
+        status = module.SPIgetRegValue(RADIOLIB_SX127X_REG_OP_MODE);
+        mode = status & 7;
+        if (mode == tuning) // Shown at times in FSK although it receives.
+            mode = receiving;
+    }
+    else
+    {
+        if (pinHigh(module.getGpio())) // Never BUSY in receive mode: do not wait for it.
+            return RADIOLIB_ERR_SPI_CMD_TIMEOUT;
+        module.SPIreadStream(RADIOLIB_SX126X_CMD_GET_STATUS, &status, 1);
+        mode = chipMode<T>(status);
+    }
+    if (status == 0x00 || status == 0xFF)
+        return RADIOLIB_ERR_CHIP_NOT_FOUND;
+    return mode == receiving ? RADIOLIB_ERR_NONE : RADIOLIB_ERR_SPI_CMD_FAILED;
 }
 
 // The bodies above are only in this file.

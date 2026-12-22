@@ -69,6 +69,7 @@ struct Chip
     virtual uint8_t answer(uint8_t value) = 0;
     virtual void execute() = 0;
     virtual bool busy() const { return false; }
+    virtual bool receives() const = 0;
 
     void setPa(bool on)
     {
@@ -148,6 +149,7 @@ struct Sx126x : Chip
         enter(Rc);
         raise(sent ? 0x01 : 0x80);
     }
+    bool receives() const override { return mode == Rx; }
     bool busy() const override { return mode == Sleep || now < busyUntil; }
     uint8_t answer(uint8_t value) override
     {
@@ -228,6 +230,7 @@ struct Sx1278 : Chip
     uint8_t registers[128] = {};
 
     explicit Sx1278(const Wiring &w) : Chip(w) { reset(); }
+    bool receives() const override { return (registers[1] & 7) == 5; }
     bool lora() const { return registers[1] & 0x80; }
     void setMode(uint8_t mode)
     {
@@ -546,6 +549,27 @@ static void deafWhileSending(const Radio &radio)
     overrun(radio);
 }
 
+// The chip loses its supply for a moment while it listens.
+static void supplyCut(const Radio &radio)
+{
+    passes(3);
+    const unsigned before = radio.chip->frames;
+    radio.chip->reset();
+    frame(radio); // Not with what the reset left in the chip.
+    if (radio.chip->frames != before + 1)
+        unsafe("the frame was not sent", 0);
+    // With nothing to send the radio must notice it by itself.
+    radio.chip->reset();
+    for (int i = 0; i < 6; i++)
+    {
+        advance(1000000);
+        passes(1);
+    }
+    if (!radio.chip->receives())
+        unsafe("the radio is deaf", 0);
+    recovers(radio);
+}
+
 using Case = void (*)(const Radio &);
 
 // Runs one case in a process of its own, since the driver keeps its state in statics.
@@ -609,6 +633,7 @@ int main(int argc, char **argv)
                 return count;
             };
             check("overrun", overrun, Fault::None, 0);
+            check("supply cut", supplyCut, Fault::None, 0);
             check("deaf while sending", deafWhileSending, Fault::None, 0);
             const uint64_t count = check("session", session, Fault::None, 0);
             for (const Fault kind : {Fault::BadStatus, Fault::NoAnswer, Fault::Ignored, Fault::SlowBusy})

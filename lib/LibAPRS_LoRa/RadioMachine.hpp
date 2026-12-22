@@ -13,7 +13,7 @@ namespace fw::radio {
 enum class LinkEvent : uint8_t { Close, Arm, Pause, TxStart, TxEnd, Fail };
 enum class LinkReason : uint8_t { Initial, Accepted, Refused };
 
-enum class Step : uint8_t { None, Init, Receive, Transmit, FinishTx, DropFrame };
+enum class Step : uint8_t { None, Init, Check, Receive, Transmit, FinishTx, DropFrame };
 
 // Observed by the adapter at the start of a pass.
 struct LinkFacts {
@@ -67,6 +67,8 @@ public:
     // The radio cannot be used and the receiver is off. A radio that worked is
     // due for a setup at once, one whose setup failed after initRetryMs.
     bool fail(uint32_t nowMs, int16_t code);
+    // The chip has just shown that it receives.
+    void checked(uint32_t nowMs) { checkDue_ = nowMs + rxCheckMs; }
     // Only reports an error of the driver: the radio goes on.
     void note(int16_t code);
     // For the scan itself, while Paused.
@@ -99,6 +101,7 @@ private:
     int16_t powerRefusal_ = 0;
     int16_t failure_ = 0; // Of the last fail(), until the receiver runs again.
     std::atomic<uint32_t> published_{0}; // For status() alone. Zero is Off without a code.
+    uint32_t checkDue_ = 0;
     uint32_t setupDue_ = 0; // End of the listen window, or the retry time when Failed.
     Refusals refusals_{};
     Failures failures_{};

@@ -74,6 +74,9 @@ bool receive(const RadioPort &port);
 // Turns the receiver off for a transmit. False when a frame is waiting or being
 // read: keep the queued frame and let the next pass try again.
 bool claimReceiver(const RadioPort &port);
+// False when the chip shows twice that it does not receive, as after a break of its
+// supply. The radio is then Failed and due for a setup at once.
+bool receiverRuns(const RadioPort &port);
 
 // The codes that count only when they come twice, because a chip that works can
 // give them once:

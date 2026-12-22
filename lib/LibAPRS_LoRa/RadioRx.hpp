@@ -14,6 +14,7 @@ class RadioRx
 public:
     void arm() { phase.store(Listening, std::memory_order_release); }
     void disable() { phase.store(Disabled, std::memory_order_release); }
+    bool listening() const { return phase.load(std::memory_order_relaxed) == Listening; }
     bool disabled() const { return phase.load(std::memory_order_relaxed) == Disabled; }
 
     // A packet or FIFO edge already published by the ISR takes precedence.

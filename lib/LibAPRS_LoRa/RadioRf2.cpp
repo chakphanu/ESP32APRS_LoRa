@@ -283,6 +283,9 @@ bool pollRf2()
     using fw::radio::Step;
     fw::radio::LinkFacts facts = rf2Facts();
     Step step = rf2Link.next(facts, millis());
+    // Also before a frame: a chip that lost its settings must not transmit.
+    if ((step == Step::Check || step == Step::Transmit) && !receiverRuns(rf2Port))
+        step = rf2Link.next(facts, millis());
     if (step == Step::Init)
     {
         APRS_init2(&config);

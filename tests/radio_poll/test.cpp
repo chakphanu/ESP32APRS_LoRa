@@ -1083,6 +1083,84 @@ static void oneErrorIsRepeated()
     assert(errorLogs == 0);
 }
 
+// A chip that lost its supply says nothing by itself. The poll asks it: twice before
+// it sets the radio up again, and never while the radio does something.
+static void quietChipIsChecked()
+{
+    using fw::radio::LinkState;
+    failuresExpected = true;
+    for (int channel = 1; channel <= radioCount; channel++)
+        for (const int type : {RF_SX1262, RF_SX1278})
+        {
+            auto &radio = radios[channel - 1];
+            configure(RF_MODE_LoRa, type, false, true);
+            init();
+            unsigned begins = radio.begins, checks = radio.checks;
+            poll("just armed");
+            assert(radio.checks == checks);
+            tick(5000);
+            poll("asks once");
+            poll("not again");
+            assert(radio.checks == checks + 1 && radio.begins == begins);
+            tick(5000);
+            radio.checkOnce = {-707};
+            poll("one wrong answer");
+            assert(radio.checks == checks + 3 && radio.begins == begins);
+            // Setup in the same pass.
+            tick(5000);
+            radio.checkOnce = {};
+            radio.checkResult = -707;
+            poll("lost");
+            assert(radio.begins == begins + 1 && shows(channel, LinkState::Listening, false, 0));
+            // The same before a frame: it goes out after the setup.
+            sendFresh(channel, shortPacket);
+            begins = radio.begins;
+            poll("lost before a frame");
+            assert(radio.begins == begins + 1 && sentOn(channel));
+            radio.checkResult = 0;
+            // On air and with a frame to read the chip is left alone.
+            checks = radio.checks;
+            if (channel == 2)
+            {
+                tick(6000);
+                poll("on air");
+                assert(radio.checks == checks);
+                fire(2, false);
+                poll("sent");
+            }
+            tick(6000);
+            inject(channel, prefixPacket(shortPacket), false);
+            poll("reads a frame");
+            assert(radio.checks == checks && lastBody.size() > 0);
+            // A chip that does not come back is tried every 30 s, not every 5 s.
+            tick(5000);
+            radio.checkResult = -2;
+            radio.beginResult = -2;
+            radio.absent = true;
+            begins = radio.begins;
+            poll("gone");
+            assert(radio.begins <= begins + 1 && shows(channel, LinkState::Failed, false, -2));
+            begins = radio.begins;
+            tick(29000);
+            poll("waits");
+            assert(radio.begins == begins);
+            radio.beginResult = radio.checkResult = 0;
+            radio.absent = false;
+            tick(1000);
+            poll("back");
+            assert(shows(channel, LinkState::Listening, false, 0));
+        }
+    // The poll does not wake a chip that radioSleep() has put to sleep.
+    configure(RF_MODE_LoRa, RF_SX1262, false, true);
+    init();
+    radioSleep();
+    tick(6000);
+    radios[0].checkResult = -707;
+    const unsigned begins = radios[0].begins;
+    poll("asleep");
+    assert(radios[0].begins == begins);
+}
+
 // The first failure is logged at once, repeated ones at most once a minute.
 static void failureLogs()
 {
@@ -1558,6 +1636,7 @@ static const std::map<std::string, void (*)()> cases{
     {"disable-sleeps", disableSleeps},
     {"disable-ends-retries", disableEndsRetries},
     {"silent-scan", silentScan},
+    {"quiet-chip-is-checked", quietChipIsChecked},
     {"shown-status", shownStatus},
     {"cad-is-lora-only", cadIsLoraOnly},
     {"tx-state-during-callback", txStateDuringCallback},

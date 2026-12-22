@@ -135,6 +135,7 @@ static void checkStepOrder()
     assert(link.next(ready(true), 1) == Step::Receive);
     assert(link.next(ready(), 1) == Step::Receive);
     assert(link.next(queued(), 1) == Step::Transmit);
+    link.checked(window - 1);
     assert(link.next(idle(), window - 1) == Step::None);
     // At the deadline a received or a queued frame comes before the setup.
     assert(link.next(idle(), window) == Step::Init);
@@ -150,13 +151,48 @@ static void checkDeadlineAcrossWrap()
     RadioMachine link;
     link.arm(UINT32_MAX - 9, window);
     assert(link.next(idle(), UINT32_MAX) == Step::None);
-    assert(link.next(idle(), window - 11) == Step::None);
+    assert(link.next(idle(), window - 11) != Step::Init);
     assert(link.next(idle(), window - 10) == Step::Init);
     // Each arming restarts the window; a refused one does not.
     assert(!link.arm(window - 10, window));
     assert(link.next(idle(), window - 10) == Step::Init);
     assert(link.pause(window - 10) && link.arm(window - 10, window));
     assert(link.next(idle(), window - 10) == Step::None);
+}
+
+// The chip is asked every rxCheckMs, but only while the radio just listens.
+static void checkReceiverChecks()
+{
+    static_assert(rxCheckMs == 5000);
+    for (const uint32_t start : {1000u, UINT32_MAX - 100})
+    {
+        RadioMachine link;
+        link.arm(start, window);
+        assert(link.next(idle(), start + rxCheckMs - 1) == Step::None);
+        const uint32_t due = start + rxCheckMs;
+        assert(link.next(idle(), due) == Step::Check);
+        assert(link.next(idle(), due + 1) == Step::Check); // Until one was made.
+        assert(link.next(ready(), due) == Step::Receive);
+        assert(link.next(queued(), due) == Step::Transmit);
+        assert(link.next(disabled(idle()), due) == Step::Init);
+        link.checked(due + 1);
+        assert(link.next(idle(), due + rxCheckMs) == Step::None);
+        assert(link.next(idle(), due + rxCheckMs + 1) == Step::Check);
+        // It does not move the end of the listen window.
+        link.checked(start + window - 1);
+        assert(link.next(idle(), start + window) == Step::Init);
+
+        RadioMachine sending;
+        bring(sending, LinkState::Transmitting, start);
+        assert(sending.next(idle(), due) == Step::None);
+        RadioMachine failed;
+        bring(failed, LinkState::Failed, start);
+        assert(failed.next(idle(), due) != Step::Check);
+        RadioMachine waiting; // For a free channel.
+        bringBusy(waiting, start);
+        waiting.cadGate().afterScan(CadScan::Busy, start, 9000);
+        assert(waiting.next(queued(true), due) == Step::None);
+    }
 }
 
 static void checkOnAir()
@@ -245,7 +281,7 @@ static void checkFailed()
         assert(link.next(disabled(queued()), start) == Step::Init);
         assert(link.next(disabled(missing(queued())), start + initRetryMs) == Step::DropFrame);
         assert(link.close(start) && link.arm(start, window));
-        assert(link.next(idle(), start + initRetryMs) == Step::None);
+        assert(link.next(idle(), start + initRetryMs) != Step::Init);
 
         RadioMachine worked;
         bringBusy(worked, start);
@@ -406,6 +442,7 @@ int main()
     checkRuleMatrix();
     checkStepOrder();
     checkDeadlineAcrossWrap();
+    checkReceiverChecks();
     checkOnAir();
     checkCadWait();
     checkCadCancel();

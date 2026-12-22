@@ -48,6 +48,10 @@ private:
 inline constexpr uint32_t rxListenWindowMs = 900000;
 inline constexpr uint32_t rxG3ruhWindowMs = 60000;
 
+// How often the poll asks the chip whether it still receives. A chip that lost its
+// supply for a moment is silent and gives no error.
+inline constexpr uint32_t rxCheckMs = 5000;
+
 // Wait after a failed setup before the poll tries again.
 inline constexpr uint32_t initRetryMs = 30000;
 
