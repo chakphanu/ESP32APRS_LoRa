@@ -28,7 +28,7 @@ struct RadioDrive
 {
     Pa pa;
     int8_t factory;             // Of a new device.
-    int8_t highest = chipLimit; // More could destroy the PA.
+    int8_t highest = chipLimit; // Only if the PA stands less than the chip gives.
     // Straight lines between the points, nothing outside. None: not known.
     const DrivePoint *curve = nullptr;
     uint8_t points = 0;
@@ -44,10 +44,10 @@ inline constexpr RadioDrive radioDrives[] = {{Pa::Fitted, 10, 12}};
 // inferred. From 5 to 22 the line is a guess without data.
 inline constexpr DrivePoint oneWattCurve[] = {{-9, 3}, {-6, 8.6F}, {-5, 10}, {0, 14}, {5, 18}, {22, 33}};
 inline constexpr RadioDrive radioDrives[] = {
-    {Pa::Fitted, 10, 22, oneWattCurve, sizeof(oneWattCurve) / sizeof(oneWattCurve[0])}};
+    {Pa::Fitted, 10, chipLimit, oneWattCurve, sizeof(oneWattCurve) / sizeof(oneWattCurve[0])}};
 #elif defined(APRS_LORA_HT)
-// Known only from the gain that this firmware has always set for it. Ask the owner.
-inline constexpr RadioDrive radioDrives[] = {{Pa::Fitted, 10, 22}};
+// Nobody has told of a PA: only the gain that this firmware has always set for it.
+inline constexpr RadioDrive radioDrives[] = {{Pa::Unknown, 10}};
 #elif defined(NAWS4)
 inline constexpr RadioDrive radioDrives[] = {{Pa::Unknown, 20}, {Pa::Unknown, 20}};
 #elif defined(APRS_LORA_DONGLE) && defined(VHF)

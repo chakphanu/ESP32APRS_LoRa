@@ -11,7 +11,9 @@ PowerText powerText(unsigned radio, int drive, int gain, int maxPower)
     const board::RadioOutput output = board::radioOutput(radio, drive, gain, maxPower);
     const int dBm = output.known ? static_cast<int>(std::lround(output.dBm)) : drive;
     PowerText text{"TX Power", ""};
-    if (board::radioDrive(radio).pa != board::Pa::Fitted)
+    const board::Pa pa = board::radioDrive(radio).pa;
+    // The gain that the user has set speaks for a PA where nobody else has told.
+    if (pa != board::Pa::Fitted && (pa != board::Pa::Unknown || !output.known))
     {
         std::snprintf(text.power, sizeof(text.power), dBm < 0 ? "%d dBm" : "+%d dBm", dBm);
         return text;

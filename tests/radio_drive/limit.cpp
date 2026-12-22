@@ -71,8 +71,15 @@ int main()
     const LoadResult high = start(HIGHEST + 3);
     if (fw::board::radioDrive(1).highest == HIGHEST)
         assert(high.converted && high.lowered == 1 && config.rf.power == HIGHEST);
-    else // The library deals with a power that the chip does not have.
+    else
+    {
+        // The library refuses a power that the chip does not have, and the radio only receives.
+        // It must not start to send because of us, but the owner is told why.
         assert(!high.converted && !high.lowered && config.rf.power == HIGHEST + 3);
+        assert(initialize());
+        fw::radio::startRadios();
+        assert(handed == HIGHEST + 3 && fw::radio::unfitSetting(1) == std::string("power") && !fw::radio::setupHeld(1));
+    }
     config.rf.power = 10;
     assert(!start(10).lowered);
 

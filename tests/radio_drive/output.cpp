@@ -38,6 +38,7 @@ int main()
     assert(gives(10, 28, 18) && shows("TX PA", "10>~28 dBm", 10, 18)); // Measured by the user.
 #elif defined(APRS_LORA_HT)
     assert(gives(10, 25, 15) && shows("TX PA", "10>~25 dBm", 10, 15) && shows("TX PA", "22>~30 dBm", 22, 15));
+    assert(shows("TX Power", "+10 dBm", 10)); // Without a gain nothing speaks for a PA.
 #else
     assert(unknown(10) && gives(10, 30, 20) && gives(17, 27, 10) && gives(17, 30, 20) && gives(-9, 1, 10));
     assert(shows("TX Power", "+10 dBm", 10) && shows("TX Power", "-9 dBm", -9) && shows("TX Power", "+0 dBm", 0));
