@@ -1260,6 +1260,7 @@ static void shownStatus()
         configureLora(false);
         init();
         assert(shows(channel, LinkState::Listening, false, 0));
+        assert(shows(0, LinkState::Off, false, 0) && shows(3, LinkState::Off, false, 0));
         radio.receiveResult = -1; // Reported in the log, but the radio works.
         worksOn(channel, false);
         assert(shows(channel, LinkState::Listening, false, 0));
@@ -1282,7 +1283,6 @@ static void shownStatus()
         poll("disabled");
         assert(shows(channel, LinkState::Off, false, 0));
     }
-    assert(shows(0, LinkState::Off, false, 0) && shows(3, LinkState::Off, false, 0));
 }
 
 static void cadIsLoraOnly()
