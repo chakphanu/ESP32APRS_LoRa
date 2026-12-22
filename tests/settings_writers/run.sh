@@ -10,6 +10,8 @@ import sys
 out = Path(sys.argv[1])
 gnss = Path("../../src/gnss/task.cpp").read_text()
 (out / "gnss.inc").write_text(gnss[gnss.index("unsigned long gnssTimeInterval"):])
+start = gnss.index("static tmElements_t receiverTime")
+(out / "receiver_time.inc").write_text(gnss[start:gnss.index("\n}\n", start) + 3])
 report = Path("../../src/aprs/weather_report.cpp").read_text()
 (out / "weather_report.inc").write_text(report[report.index("namespace {"):])
 PY
@@ -28,7 +30,7 @@ if [ "$1" = gnss_quality ]; then
 fi
 build() {
     "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -pthread \
-        -I../config_save/adapter -I"$tmp" -I../../include -I../../src -I../../src/config -I../../src/gnss \
+        -I../config_save/adapter -I"$tmp" -I../../include -I../../src -I../../src/config -I../../src/gnss -idirafter ../../lib/TimeLib \
         -DSOC_UART_NUM=$uart -DSOC_I2C_NUM=2 $ppp \
         -Wl,--wrap=time,--wrap=calloc,--wrap=vsnprintf,--wrap=__vsnprintf_chk \
         ../../src/weather/adapter.cpp ../../src/weather/fields.cpp ../../src/weather/rain.cpp \

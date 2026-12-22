@@ -63,7 +63,6 @@ unsigned long fakeMillis = 0;
 double distanceResult = 0;
 time_t fakeNow = 1700000000;
 time_t synced = 0;
-int zone = 0;
 unsigned rtcWrites = 0;
 unsigned makeTimeCalls = 0;
 tmElements_t decoded{};
@@ -112,7 +111,7 @@ void reset()
     nvsWrites = 0;
     fakeNow = 1700000000;
     synced = 0;
-    zone = rtcWrites = makeTimeCalls = 0;
+    rtcWrites = makeTimeCalls = 0;
     decoded = {};
     LastLat = LastLng = 0;
     lastTimeStamp = 0;
@@ -528,15 +527,11 @@ void checkWeather()
     gnss.dateValid = false;
     gnss.date = 141123;
     gnss.time = 22150012;
-    columns.timeZone = 5.5;
     logWeather(report);
     assert(makeTimeCalls == 1);
     assert(decoded.Year == 53 && decoded.Month == 11 && decoded.Day == 14);
     assert(decoded.Hour == 22 && decoded.Minute == 15 && decoded.Second == 0);
-    const time_t localTime = time_t(1700000100) + 5 * 3600 + 1800;
-    assert(synced == localTime && lastTimeStamp == synced);
-    assert(fakeNow == localTime - time_t(5.5 * 3600));
-    assert(zone == 19800);
+    assert(synced == 1700000100 && lastTimeStamp == synced && fakeNow == synced);
 #ifdef PCF85063
     assert(rtcWrites == 1);
 #else
@@ -689,11 +684,10 @@ extern "C" time_t __wrap_time(time_t *out)
     return fakeNow;
 }
 
-extern "C" int __wrap_settimeofday(const struct timeval *tv, const timezone *tz)
+extern "C" int __wrap_settimeofday(const struct timeval *tv, const timezone *)
 {
     assert(!settingsLocked);
     fakeNow = tv->tv_sec;
-    zone = tz->tz_minuteswest;
     return 0;
 }
 

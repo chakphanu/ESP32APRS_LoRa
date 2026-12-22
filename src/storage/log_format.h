@@ -15,7 +15,6 @@ struct TelemetryColumns {
     char parameters[5][10];
     char units[5][10]; // Of the sensor rows, like the cells.
     uint16_t thousandths; // Bit set for a sensor row with three digits after the point.
-    float timeZone;
 };
 
 // The leading columns of every row. The position decides whether the motion

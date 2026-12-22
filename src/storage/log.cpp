@@ -5,22 +5,17 @@
 #include "main.h"
 #include "aprs/position.h"
 #include "config_persistence.h"
-#include "core/time_zone.h"
+#include "gnss/clock.h"
 #include "log_format.h"
 #include "parse_aprs.h"
 #include "position/gnss.h"
 #include "storage/log_store.h"
 #include <TinyGPS++.h>
-#include <TimeLib.h>
-#include <sys/time.h>
 #include <LITTLEFS.h>
 #include <nvs.h>
 #include <algorithm>
 #include <cstring>
 #include <new>
-#ifdef PCF85063
-#include "pcf85063.h"
-#endif
 
 namespace {
 
@@ -30,40 +25,22 @@ using fw::sensor::SensorSnapshot;
 using fw::storage::LogKind;
 using fw::storage::TelemetryColumns;
 
-time_t syncClock(const PositionData &gnss, float timeZone)
+// The time now, after a look at the receiver.
+time_t syncClock(const PositionData &gnss)
 {
-    time_t nowTime;
     if (gnss.timeValid)
     {
         // Decode the committed receiver date/time like TinyGPS++.
-        tmElements_t timeinfo;
-        timeinfo.Year = gnss.year() - 1970;
-        timeinfo.Month = gnss.month();
-        timeinfo.Day = gnss.day();
-        timeinfo.Hour = gnss.hour();
-        timeinfo.Minute = gnss.minute();
-        timeinfo.Second = gnss.second();
-        time_t timeGps = makeTime(timeinfo) + fw::zoneSeconds(timeZone);
-        time(&nowTime);
-        int tdiff = abs(timeGps - nowTime);
-        if (timeGps > 1700000000 && tdiff > 2)
-        {
-            nowTime = timeGps;
-            setTime(nowTime);
-            time_t rtc = nowTime - fw::zoneSeconds(timeZone);
-            timeval tv = {rtc, 0};
-            timezone tz = {(int)fw::zoneSeconds(timeZone), 0};
-            settimeofday(&tv, &tz);
-#ifdef PCF85063
-            pcf85063SaveSystemTime();
-#endif
-        }
+        tmElements_t utc{};
+        utc.Year = gnss.year() - 1970;
+        utc.Month = gnss.month();
+        utc.Day = gnss.day();
+        utc.Hour = gnss.hour();
+        utc.Minute = gnss.minute();
+        utc.Second = gnss.second();
+        fw::gnss::syncClock(utc);
     }
-    else
-    {
-        time(&nowTime);
-    }
-    return nowTime;
+    return time(nullptr);
 }
 
 // Without a current speed/course reading (motionValid false) the receiver
@@ -276,7 +253,6 @@ void logTelemetry(TelemetryPlan &plan, LogKind kind,
                 if (channels[i] > 0 && channels[i] <= SENSOR_NUMBER)
                     std::memcpy(columns.units[i], config.sensor[channels[i] - 1].unit, sizeof(columns.units[i]));
             columns.thousandths = fw::sensor::thousandthRows(config.sensor);
-            columns.timeZone = config.timeZone;
             plan.inputsVersion = fw::sensor::requestedInputsVersion();
             plan.captured = true;
         }
@@ -295,7 +271,7 @@ void logTelemetry(TelemetryPlan &plan, LogKind kind,
         gnssStatus = fw::gnss::copyLatest(gnss);
         fix = &gnss.value;
     }
-    const time_t nowTime = syncClock(*fix, columns.timeZone);
+    const time_t nowTime = syncClock(*fix);
 
     struct tm tmstruct;
     getLocalTime(&tmstruct, 100);
@@ -344,7 +320,7 @@ void logWeather(const fw::storage::WeatherLog &report)
     if (report.gnssBusy)
         time(&nowTime);
     else
-        nowTime = syncClock(report.gnss, report.columns.timeZone);
+        nowTime = syncClock(report.gnss);
     struct tm tmstruct;
     getLocalTime(&tmstruct, 100);
 

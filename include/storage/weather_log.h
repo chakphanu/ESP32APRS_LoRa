@@ -11,7 +11,6 @@ struct WeatherColumns {
     char units[SENSOR_NUMBER][11];
     uint16_t shortAverage; // Bit set if average interval <= sampling interval.
     uint16_t thousandths;  // Bit set for a row with three digits after the point.
-    float timeZone;
 };
 
 // Synchronous borrow. The report owner keeps every input alive through logWeather.

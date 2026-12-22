@@ -1,4 +1,4 @@
-#include "core/time_zone.h"
+#include "gnss/clock.h"
 #include "web/live.h"
 #include "config.h"
 #include "config_persistence.h"
@@ -55,7 +55,6 @@ const char GNSS_PORT[5][6] = {"NONE", "UART0", "UART1", "UART2", "TCP"};
 constexpr unsigned SERIAL_8N1 = 0x800001c;
 unsigned long timerGPS, timerGPS_old, gnssNmeaSent;
 bool firstGpsTime = true;
-time_t startTime;
 
 
 static std::vector<std::string> logs;
@@ -234,9 +233,17 @@ static struct : Stream
     bool connected() { return true; }
     void connect(IPAddress, unsigned, unsigned) { assert(false); }
 } gnssClient;
-static time_t getGpsTime() { return 0; }
-static void setTime(time_t) { assert(false); }
-[[maybe_unused]] static int year() { return 2026; }
+static tmElements_t synced{};
+bool fw::gnss::syncClock(const tmElements_t &utc)
+{
+    synced = utc;
+    return true;
+}
+#ifdef GNSS_QUALITY_TEST
+#include "receiver_time.inc"
+#else
+static tmElements_t receiverTime() { assert(false); return {}; }
+#endif
 static unsigned long micros() { return 0; }
 static unsigned long currentMillis = 0;
 unsigned long millis()
@@ -324,9 +331,7 @@ SerialPort prepareGnssUart(const settings::SerialSettings &s)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wsign-compare"
 #pragma GCC diagnostic ignored "-Wunused-parameter"
-#define timezone struct timezone
 #include "gnss.inc"
-#undef timezone
 #pragma GCC diagnostic pop
 
 // Observe the linked formatter with either libc entry point.
@@ -856,6 +861,9 @@ static void testGnssQuality()
     runGps(3);
     assert(copyPosition().revision == 5);
     assert(nmeaLines.size() == 5);
+    // The clock gets the time as the receiver sends it, without the time zone.
+    assert(synced.Year == 2094 - 1970 && synced.Month == 3 && synced.Day == 23);
+    assert(synced.Hour == 12 && synced.Minute == 35 && synced.Second == 21);
 }
 #endif
 

@@ -1,4 +1,5 @@
 #include "gnss/task.h"
+#include "gnss/clock.h"
 #include "gnss/quality.h"
 #include "quality_internal.h"
 #include "parser.h"
@@ -6,46 +7,29 @@
 #include "app/tasks.h"
 #include "bus/uart.h"
 #include "config_persistence.h"
-#include "core/time_zone.h"
 #include "main.h"
 #include "web/live.h"
-#include <TimeLib.h>
 #include <WiFi.h>
 #include <WiFiClient.h>
-#include <sys/time.h>
-
-#ifdef PCF85063
-#include "pcf85063.h"
-#endif
 
 // The application defines the client to preserve startup order.
 extern WiFiClient gnssClient;
 
 unsigned long timerGPS, timerGPS_old;
-bool firstGpsTime = true;
-time_t startTime = 0;
-
 // NMEA lines pushed to the GNSS terminal (diagnostics)
 unsigned long gnssNmeaSent = 0;
 
-// Local time from the parser. Only the time sync in taskGPS reads it.
-static time_t getGpsTime()
+// From the parser. Only the time sync in taskGPS reads it.
+static tmElements_t receiverTime()
 {
-    time_t time;
-    tmElements_t timeinfo;
-    if (gps.time.isValid())
-    {
-        timeinfo.Year = (gps.date.year()) - 1970;
-        timeinfo.Month = gps.date.month();
-        timeinfo.Day = gps.date.day();
-        timeinfo.Hour = gps.time.hour();
-        timeinfo.Minute = gps.time.minute();
-        timeinfo.Second = gps.time.second();
-        time_t timeStamp = makeTime(timeinfo);
-        time = timeStamp + fw::zoneSeconds(config.timeZone);
-        return time;
-    }
-    return 0;
+    tmElements_t time{};
+    time.Year = gps.date.year() - 1970;
+    time.Month = gps.date.month();
+    time.Day = gps.date.day();
+    time.Hour = gps.time.hour();
+    time.Minute = gps.time.minute();
+    time.Second = gps.time.second();
+    return time;
 }
 
 unsigned long gnssTimeInterval = 0;
@@ -349,30 +333,8 @@ void taskGPS(void *pvParameters)
                     if (millis() > gnssTimeInterval)
                     {
                         gnssTimeInterval = millis() + 10000;
-                        time_t nowTime;
-                        time_t timeGps = getGpsTime(); // Local gps time
-                        time(&nowTime);
-                        int tdiff = abs(timeGps - nowTime);
-                        if (timeGps > 1700000000 && tdiff > 2) // && timeGps < 2347462800)
-                        {
-                            setTime(timeGps);
-                            time_t rtc = timeGps - fw::zoneSeconds(config.timeZone);
-                            timeval tv = {rtc, 0};
-                            timezone tz = {static_cast<int>(fw::zoneSeconds(config.timeZone)), 0};
-                            settimeofday(&tv, &tz);
-#ifdef PCF85063
-                            pcf85063SaveSystemTime();
-#endif
-                            log_d("\nSET GPS Timestamp = %u Year=%d\n", timeGps, year());
-                            // firstGpsTime = false;
-                            firstGpsTime = false;
-                            if (startTime == 0)
-                                startTime = timeGps;
-                        }
-                        // else
-                        // {
-                        //     startTime = 0;
-                        // }
+                        if (fw::gnss::syncClock(receiverTime()))
+                            log_d("The clock was set by the GNSS receiver");
                     }
                 }
             }

@@ -337,6 +337,9 @@ with a time. Now it is right to the second. `AT+TIME=` had the same error.
 
 ### AT+TIME refuses a wrong time
 
+Outside UTC the clock was also set again every ten seconds, because the time of the receiver was compared in local
+time. Now it is set only if it is more than two seconds wrong. The uptime on the display no longer jumps by the time zone.
+
 `AT+TIME=` took every text and set the clock to it. Now it needs an existing date from 2024 to 2099 and an existing time,
 else it answers `ERR` and the clock stays as it is.
 
