@@ -21,7 +21,8 @@ header ภายในโมดูลอยู่ข้างไฟล์ที�
 | GNSS | `gnss/task.cpp`, `gnss/quality.cpp`, `gnss/parser.h` | taskGPS เป็นเจ้าของ TinyGPS++ เพียงรายเดียว (`gps` ประกาศใน `gnss/parser.h` และนิยามใน `main.cpp` เพื่อคงลำดับ constructor) ตรวจการเลือก UART, การเริ่ม TCP และ NMEA ภายใน task นี้ ส่วน WebSocket ดู `web/webservice.cpp` |
 | ตำแหน่งที่เผยแพร่ | `include/position/data.h`, `include/position/gnss.h`, `include/position/ui.h`, `position/ui.cpp`, `aprs/position_read.h` | `gnss/quality.cpp` เผยแพร่ `PositionData` พร้อม `locationSeq`, validity bits และอายุ fix 10 s ผู้อ่านใช้ `copyLatest` หรือ `capturePosition` (รอไม่เกินสอง tick) ถือ `LocationCursor` ของตนเอง และแสดง `--` เมื่อ Busy ค่า SAT/HDOP ใช้ได้เมื่อ `qualityValid` และ speed/course เมื่อ `motionValid` เท่านั้น (`captureFixQuality` คืน Empty เมื่อไม่มี reading) ดู[ผลตรวจ](benchmarks/phase5-snapshot-publication.md) |
 | Settings | `config/init.cpp`, `config/persistence.cpp`, `config/save_slot.h`, `config/config.cpp` | ผู้แก้ไขข้อมูลทำ snapshot ระหว่างถือ `Edit` แล้วปล่อย lock ให้ loop เขียน Flash ตรวจลำดับหยุดรับงานใน `Pause` |
-| Web | `web/webservice.cpp`, `web/config_files.cpp`, `web/realtime.h`, `web/assets.cpp`, `web/api.cpp`, `web/request_guard.cpp`, `web/firmware_upload.cpp` | แยกการเขียนไฟล์ผ่านหน้า storage จากการบันทึก JSON ใช้สำเนาที่มีอายุเพียงพอสำหรับการตอบกลับแบบ async แก้ CSS และ JavaScript ใน `web/` ที่ root แล้ว `tools/web_assets.py` จะบีบอัดเข้า Flash ทุกครั้งที่ build ห้ามแก้ header ที่สร้างในโฟลเดอร์ build ดู[กติกาหน้าเว็บใหม่](#กติกาหน้าเว็บใหม่) |
+| กฎของ settings | `include/settings/schema.h`, `include/settings/groups.h`, `settings/schema.cpp`, `settings/radio.cpp`, `settings/server.cpp` | ตารางเดียวบอกชนิด ช่วง และตัวเลือกของแต่ละค่า ไม่มี I/O และ lock ขีดจำกัดของชิปต้องตรงกับ RadioLib ซึ่ง `tests/radio_limits` ตรวจกับโค้ดจริงของ library |
+| Web | `web/webservice.cpp`, `web/config_files.cpp`, `web/realtime.h`, `web/assets.cpp`, `web/api.cpp`, `web/api_settings.cpp`, `web/request_guard.cpp`, `web/firmware_upload.cpp` | แยกการเขียนไฟล์ผ่านหน้า storage จากการบันทึก JSON ใช้สำเนาที่มีอายุเพียงพอสำหรับการตอบกลับแบบ async แก้ CSS และ JavaScript ใน `web/` ที่ root แล้ว `tools/web_assets.py` จะบีบอัดเข้า Flash ทุกครั้งที่ build ห้ามแก้ header ที่สร้างในโฟลเดอร์ build ดู[กติกาหน้าเว็บใหม่](#กติกาหน้าเว็บใหม่) |
 | วิทยุ | `radio/poll.cpp`, `radio/power.cpp` และ `lib/LibAPRS_LoRa/` ที่ root | งาน poll เรียก radio driver และ AX.25 ใน library ดู[ผังไฟล์ สถานะ และการลองใหม่](#วิทยุ-rf1-และ-rf2) ตรวจ timing ของแต่ละโหมดกับ hardware ที่ตรงรุ่น |
 | APRS รับและส่ง | `aprs/task.cpp`, `aprs/rx.cpp`, `aprs/tx.cpp`, `aprs/raw.cpp` | คิวรับถือ frame และ RF metadata ชุดเดียวกัน คิวส่งคัดลอกข้อความ คิวรับกำหนดความลึกใน `aprs/rx.cpp` และคิวส่งกำหนดขนาดใน `include/aprs/tx.h` |
 | ถอด packet และเก็บประวัติ | `aprs/packet.cpp`, `aprs/packet_type.cpp`, `aprs/parse_aprs.cpp`, `aprs/parse_{packet,position,mice,nmea,weather,telemetry,comment}.cpp`, `aprs/history.cpp`, `aprs/telemetry_owner.cpp` | ใช้ buffer ของผู้เรียกทำ TNC2 parser รับเฉพาะ packet และเขียนผลลง `pbuf_t` ของผู้เรียก อายุ pointer ระบุใน `include/pbuf.h` แต่ละ task ที่เพิ่มประวัติถือ `HistoryWorkspace` ของตัวเอง ดู[ผลทดสอบ parser](benchmarks/phase4-aprs-parser.md) การอ่านแถวและค่า telemetry ใช้ mutex เดียวกัน แยกจาก lock ของ messaging |
@@ -290,7 +291,7 @@ loop ต่อ byte หลังตรวจ assembly แล้ว รักษ�
 | `radio` | `poll.inc`, `power.cpp` | เรียกวิทยุจาก task และแปลงกำลังส่งเพื่อแสดงผล การควบคุมชิปและ DSP ยังอยู่ใน `lib/LibAPRS_LoRa/` |
 | `sensors` | `sensor.cpp`, `weather.cpp` | การอ่านเซ็นเซอร์ สะสมค่าฝนและสร้างข้อมูลสภาพอากาศ |
 | `storage` | `log.inc`, `sd.inc` | เขียน log และตรวจสถานะ SD card |
-| `web` | `webservice.cpp`, `realtime.h`, `assets.cpp`, `api.cpp`, `json_object.h`, `request_guard.cpp`, `firmware_upload.cpp` | HTTP, WebSocket, สแนปช็อต RF ล่าสุด อายุของ response และไฟล์ static ที่มี ETag |
+| `web` | `webservice.cpp`, `realtime.h`, `assets.cpp`, `api.cpp`, `api_settings.cpp`, `json_object.h`, `request_guard.cpp`, `firmware_upload.cpp` | HTTP, WebSocket, สแนปช็อต RF ล่าสุด อายุของ response และไฟล์ static ที่มี ETag |
 
 ### กติกาหน้าเว็บใหม่
 
@@ -310,6 +311,10 @@ loop ต่อ byte หลังตรวจ assembly แล้ว รักษ�
   `tests/web_escape/settings.py` ตรวจทั้งการเรียกและขนาดของแต่ละแถว
 - คัดลอกค่าที่ใช้ภายใต้ `fw::settings::Read` แล้วปล่อยก่อนจัด JSON ลง buffer ขนาดคงที่
   คำตอบที่ยาวเกินให้แจ้งข้อผิดพลาด ห้ามส่งข้อความที่ถูกตัด
+- เพิ่มหน้า settings โดยเพิ่มกลุ่มใน `src/settings/` และหนึ่งแถวใน `bindings` ของ `web/api_settings.cpp`
+  ห้ามเขียนช่วงหรือตัวเลือกซ้ำใน JavaScript `web/form.js` วาดฟอร์มจากคำตอบของอุปกรณ์
+- `/api/v1/settings` ต้อง login ทุกเส้นทางรวมการอ่าน ค่าลับใช้ `Kind::Secret` ซึ่งส่งเฉพาะว่าตั้งไว้หรือไม่
+- ค่าเก่าที่ชิปปฏิเสธต้องคงเดิม แสดงพร้อมเครื่องหมาย และไม่ขวางการบันทึกค่าอื่น ห้ามแทนด้วยค่าอื่นเอง
 - แสดงข้อความจากอากาศผ่าน text node เท่านั้น เก็บข้อความบนหน้าเว็บทั้งหมดใน `web/text.js`
 
 ### ขอบเขตข้อมูลและการคอมไพล์
