@@ -22,6 +22,16 @@ for name, content in [*modules.items(), ("app.html", (web / "app.html").read_tex
 # Every text is in text.js, and none is left over.
 defined = set(re.findall(r"\b(\w+): [\"\[]", texts.split("export const states")[0]))
 used = set(re.findall(r"(?<!/)\btext\.(\w+)", code))
+
+# Every setting has a label, every issue its words, and none is left over.
+schema = "\n".join(p.read_text(encoding="ascii") for p in Path("../../src/settings").glob("*.cpp"))
+table = {name: set(re.findall(r"\b(\w+): \"", body))
+         for name, body in re.findall(r"export const (\w+) = \{(.*?)\};", texts, re.S)}
+settings = set(re.findall(r'^    \{"(\w+)", (?:nullptr|"[^"]+"), Kind::', schema, re.M))
+assert len(settings) > 20
+assert table["labels"] == settings and table["helps"] <= settings, table["labels"] ^ settings
+names = re.search(r"issueNames\[\] = \{\"\", (.*?)\};", schema, re.S)[1]
+assert table["issues"] == set(re.findall(r'"(\w+)"', names))
 entries = dict(re.findall(r'\["(\w+)"(?:, "(\w+)")?\]', app))
 assert len(entries) > 10
 assert used | set(entries) == defined, (used | set(entries)) ^ defined

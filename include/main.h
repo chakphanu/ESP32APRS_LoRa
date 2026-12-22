@@ -345,13 +345,6 @@ const char ACTIVATE[8][10] = {"OFF", "TRACKER", "IGATE", "DIGI", "WX", "TELEMETR
 // const char SENSOR_PORT[12][15] = {"UART0_CSV", "UART1_CSV", "ADC", "I2C_0","I2C_1","CNT_0","CNT_1","MODBUS","M701_Modbus","M702_Modbus","BME280_I2C0","BME280_I2C1"};
 const char WX_SENSOR[26][19] = {"Wind Course", "Wind Speed", "Wind Gust", "Temperature", "Rain 1hr", "Rain 24hr", "Rain Midnight", "Humidity", "Barometric", "Luminosity", "Snow", "Soil Temperature", "Soil Humidity", "Water Temperature", "Water TDS", "Water Level", "PM 2.5", "PM 10", "Co2", "CH2O", "TVOC", "UV", "SOUND", "VBAT", "IBAT", "VSOLAR"};
 const char MIC_E_MSG[9][10] = {"Emergency", "Priority", "Special", "Committed", "Returning", "InService", "En Route", "Off Duty", "UnUsed"};
-const float BR1[] = {1.2, 2.4, 4.8, 9.6, 12.5, 19.2, 25, 38.4, 50, 57.6, 76.8, 100, 115.2, 150.0, 153.6, 200, 250, 300};
-const float BW1[] = {2.6, 3.1, 3.9, 5.2, 6.3, 7.8, 10.4, 12.5, 15.6, 20.8, 25, 31.3, 41.7, 50, 62.5, 83.3, 100, 125, 166.7, 200, 250};
-const float BR2[] = {4.8, 5.8, 7.3, 9.7, 11.7, 14.6, 19.5, 23.4, 29.3, 39.0, 46.9, 58.6, 78.2, 93.8, 117.3, 156.2, 187.2, 234.3, 312.0, 373.6, 467.0};
-const float BW2[] = {4.8, 5.8, 7.3, 9.7, 11.7, 14.6, 19.5, 23.4, 29.3, 39.0, 46.9, 58.6, 78.2, 93.8, 117.3, 156.2, 187.2, 232.3, 312.0, 373.6, 467.0};
-const float LORA_BW[] = {7.8, 10.4, 15.6, 20.8, 31.25, 41.7, 62.5, 125, 250, 500};
-const char SHAPING[5][7] = {"NONE", "BT=0.3", "BT=0.5", "BT=0.7", "BT=1.0"};
-const char ENCODING[3][11] = {"NRZ", "MANCHESTER", "WHITENING"};
 
 uint8_t checkSum(uint8_t *ptr, size_t count);
 // void saveEEPROM();

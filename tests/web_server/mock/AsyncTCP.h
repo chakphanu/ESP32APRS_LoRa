@@ -13,16 +13,25 @@ class AsyncClient
 public:
     using Event = void (*)(void *, AsyncClient *);
     using Data = void (*)(void *, AsyncClient *, void *, size_t);
+    using Ack = void (*)(void *, AsyncClient *, size_t, uint32_t);
     static inline std::string output;
     static inline unsigned alive = 0;
     Event gone = nullptr;
     Data data = nullptr;
+    Ack acked = nullptr;
+    size_t unacked = 0;
     void *owner = nullptr;
 
     AsyncClient() { ++alive; }
     ~AsyncClient() { --alive; }
     void onError(void (*)(void *, AsyncClient *, int8_t), void *) {}
-    void onAck(void (*)(void *, AsyncClient *, size_t, uint32_t), void *) {}
+    void onAck(Ack callback, void *) { acked = callback; }
+    // The other side has taken what was written since the last call.
+    void acknowledge()
+    {
+        if (acked && gone)
+            acked(owner, this, std::exchange(unacked, 0), 0);
+    }
     void onTimeout(void (*)(void *, AsyncClient *, uint32_t), void *) {}
     void onPoll(Event, void *) {}
     void onDisconnect(Event callback, void *argument) { gone = callback; owner = argument; }
@@ -33,6 +42,7 @@ public:
     size_t write(const char *text, size_t length)
     {
         output.append(text, length);
+        unacked += length;
         return length;
     }
     // As in the library, the disconnect callback deletes this client.

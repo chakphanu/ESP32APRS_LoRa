@@ -10,6 +10,8 @@ namespace fw::web {
 //   GET system  host, version and the optional parts of this build
 //   GET state   what is enabled, and the network connections
 //   GET gnss    the position the device uses; null means not known now
+//   GET radio   the state of each radio, the RadioLib code that explains why it
+//               failed, and whether it only receives
 //
 // These are public. They must not name the WiFi network or return a password,
 // a key or a user name. tests/web_api fills the settings with marked secrets

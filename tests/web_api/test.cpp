@@ -5,6 +5,7 @@
 #include "network/aprs_is.h"
 #include "network/mqtt.h"
 #include "position/gnss.h"
+#include "RadioStatus.hpp"
 #include "wireguard_vpn.h"
 #include <ESPAsyncWebServer.h>
 #include <PPP.h>
@@ -29,6 +30,13 @@ fw::data::ReadStatus fw::gnss::copyLatest(fw::position::PositionSnapshot &out)
     if (positionStatus == fw::data::ReadStatus::Ok)
         out.value = current;
     return positionStatus;
+}
+
+static fw::radio::RadioStatus radioMock[2] = {};
+fw::radio::RadioStatus APRS_radioStatus(uint8_t channel)
+{
+    assert(!held && (channel == 1 || channel == 2));
+    return radioMock[channel - 1];
 }
 
 static AsyncWebServer server;
@@ -72,17 +80,42 @@ static void testObject()
     assert(!tight.finish() && fits.finish() == 8 && !std::strcmp(nine, "{\"a\":12}"));
 }
 
+static void testRadio()
+{
+    using fw::radio::LinkState;
+    assert(has(get("/api/v1/radio"), "{\"radio\":\"off\",\"radio_code\":0,\"radio_rx_only\":false"));
+    radioMock[0] = {LinkState::Failed, false, -2};
+    radioMock[1] = {LinkState::Listening, true, -13};
+    const std::string both = get("/api/v1/radio");
+    assert(has(both, "{\"radio\":\"failed\",\"radio_code\":-2,\"radio_rx_only\":false"));
+#ifdef RF2
+    assert(has(both, ",\"radio2\":\"listening\",\"radio2_code\":-13,\"radio2_rx_only\":true}"));
+    assert(has(get("/api/v1/system"), "\"radio2\":true"));
+#else
+    assert(!has(both, "radio2") && has(get("/api/v1/system"), "\"radio2\":false"));
+#endif
+    // The page has words for each of these names.
+    const char *names[] = {"off", "listening", "paused", "transmitting", "failed"};
+    for (unsigned i = 0; i < 5; ++i)
+    {
+        radioMock[0].state = static_cast<LinkState>(i);
+        assert(has(get("/api/v1/radio"), ("\"radio\":\"" + std::string(names[i]) + "\"").c_str()));
+    }
+    assert(static_cast<unsigned>(LinkState::Failed) == 4);
+}
+
 int main()
 {
     testObject();
     fw::web::registerApi(server);
+    testRadio();
 
     // Public on purpose. A route that changes something, sends something or
     // returns a secret needs a login and must not be added to this list.
     std::string known;
     for (const auto &route : server.routes)
         known += route.first + " ";
-    assert(known == "/api/v1/gnss /api/v1/state /api/v1/system ");
+    assert(known == "/api/v1/gnss /api/v1/radio /api/v1/state /api/v1/system ");
 
     for (auto &station : config.wifi_sta)
     {
@@ -106,7 +139,7 @@ int main()
     // The longest host name, without an end and with every byte escaped.
     std::memset(config.host_name, 1, sizeof(config.host_name));
     const std::string longest = get("/api/v1/system");
-    assert(has(longest, "\\u0001\",\"version\"") && has(longest, "\"vpn\":true,\"mqtt\":true}"));
+    assert(has(longest, "\\u0001\",\"version\"") && has(longest, "\"vpn\":true,\"mqtt\":true,\"radio2\":"));
     std::strcpy(config.host_name, "my \"node\"");
 
     assert(get("/api/v1/state") == "{\"igate\":false,\"digi\":false,\"wx\":false,\"tracker\":false,\"aprs_is\":false,"

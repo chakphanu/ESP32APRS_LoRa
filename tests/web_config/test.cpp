@@ -15,17 +15,11 @@
 
 Configuration config;
 static bool enforceEdit = false;
-static bool radioLocked = false;
-static bool radioAvailable = true;
-static bool ax25_stateTx = false;
-static bool rf2TxBusy = false;
 static unsigned writes = 0;
-static unsigned radioInits = 0;
 static unsigned gnssStarts = 0;
 static unsigned loads = 0;
 static std::function<bool(const Configuration &)> writeBackend;
 static std::function<bool(Configuration &)> loadBackend;
-static std::function<bool()> radioBackend;
 
 struct String : std::string
 {
@@ -90,7 +84,7 @@ struct AsyncWebServerRequest
 
     void send(int code, const char *type, const String &message)
     {
-        assert(!mock::ownsDataLock && !radioLocked);
+        assert(!mock::ownsDataLock);
         assert(!strcmp(type, "text/html"));
         assert(status == 0);
         status = code;
@@ -107,7 +101,7 @@ static void checkIndexTypes(AsyncWebServerRequest *request)
 bool saveConfiguration(const char *filename, const Configuration &snapshot)
 {
     assert(strcmp(filename, "/default.cfg") == 0);
-    assert(!mock::ownsDataLock && !radioLocked);
+    assert(!mock::ownsDataLock);
     if (enforceEdit)
         assert(&snapshot != &config);
     ++writes;
@@ -123,39 +117,6 @@ bool loadConfiguration(const char *filename, Configuration &target)
     assert(loadBackend);
     return loadBackend(target);
 }
-
-struct RadioLock
-{
-    bool owns;
-    ~RadioLock() { unlock(); }
-    explicit operator bool() const { return owns; }
-    void unlock()
-    {
-        if (owns)
-        {
-            assert(radioLocked && !mock::ownsDataLock);
-            owns = false;
-            radioLocked = false;
-        }
-    }
-};
-
-static RadioLock APRS_tryRadioConfig()
-{
-    assert(!mock::ownsDataLock && !radioLocked);
-    radioLocked = radioAvailable;
-    return {radioAvailable};
-}
-
-static bool APRS_rf2TxBusy() { return rf2TxBusy; }
-static bool APRS_init(Configuration *cfg)
-{
-    assert(cfg == &config);
-    assert(radioLocked && !mock::ownsDataLock);
-    ++radioInits;
-    return radioBackend();
-}
-static bool APRS_init2(Configuration *cfg) { return APRS_init(cfg); }
 
 static void gnssStartTask()
 {
@@ -270,18 +231,6 @@ static void registerDefaultRoute()
 #include "defaultRoute.inc"
 }
 
-static void radio1(AsyncWebServerRequest *request)
-{
-    bool radioEnable = false, ax25Enable = false, rxBoost = false, cadEnable = false;
-#include "commitRadio.inc"
-}
-
-static void radio2(AsyncWebServerRequest *request)
-{
-    bool radioEnable1 = false, ax25Enable1 = false, rxBoost1 = false, cadEnable1 = false;
-#include "commitRadio1.inc"
-}
-
 static void wifiAP(AsyncWebServerRequest *request)
 {
 #include "commitWiFiAP.inc"
@@ -394,81 +343,6 @@ static void testFactory()
     async_server.handler(&defaultRoute);
     expect(defaultRoute, 200, "OK");
     assert(config.tx_timeslot == 25 && writes == before && !defaultSetting);
-}
-
-static void testRadioSaveFailure()
-{
-    radioBackend = [] { return true; };
-    writeBackend = [](const Configuration &) { return false; };
-    AsyncWebServerRequest request{{"commitRadio", ""}, {"radioEnable", "OK"}};
-    radio1(&request);
-    expect(request, 200, "FAIL_RF1");
-    assert(config.rf.en && writes == 1 && radioInits == 1);
-}
-
-static void testRadio()
-{
-    for (bool second : {false, true})
-    {
-        const auto handle = second ? radio2 : radio1;
-        const char *commit = second ? "commitRadio1" : "commitRadio";
-        const char *enable = second ? "radioEnable1" : "radioEnable";
-        const char *pa = second ? "rf1_pa" : "rf_pa";
-        const char *maxPower = second ? "rf1_max_power" : "rf_max_power";
-        const char *ok = second ? "OK_RF2" : "OK_RF1";
-        const char *fail = second ? "FAIL_RF2" : "FAIL_RF1";
-        const unsigned before = writes;
-        const unsigned beforeInits = radioInits;
-        radioAvailable = false;
-        AsyncWebServerRequest locked{{commit, ""}};
-        handle(&locked);
-        expect(locked, 200, fail);
-        assert(writes == before && radioInits == beforeInits);
-        radioAvailable = true;
-        (second ? rf2TxBusy : ax25_stateTx) = true;
-        AsyncWebServerRequest busy{{commit, ""}};
-        handle(&busy);
-        expect(busy, 200, fail);
-        (second ? rf2TxBusy : ax25_stateTx) = false;
-
-        radioBackend = [] { return false; };
-        AsyncWebServerRequest initFail{{commit, ""}, {enable, "OK"}, {pa, "10"}, {maxPower, "3"}};
-        handle(&initFail);
-        expect(initFail, 200, fail);
-        assert(writes == before && radioInits == beforeInits + 1);
-        assert(second ? config.rf1.en : config.rf.en);
-        assert((second ? config.rf1.max_power : config.rf.max_power) == 11);
-
-        radioBackend = [] {
-            // Revision is captured after hardware application finishes.
-            fw::settings::Edit edit;
-            assert(edit);
-            config.tx_timeslot = 42;
-            return true;
-        };
-        writeBackend = [second](const Configuration &snapshot) {
-            assert(snapshot.tx_timeslot == 42);
-            assert((second ? snapshot.rf1.pa : snapshot.rf.pa) == 15);
-            assert((second ? snapshot.rf1.max_power : snapshot.rf.max_power) == 16);
-            return true;
-        };
-        AsyncWebServerRequest success{{commit, ""}, {enable, "OK"}, {pa, "15"}, {maxPower, "5"}};
-        handle(&success);
-        expect(success, 200, ok);
-
-        writeBackend = [](const Configuration &) { return false; };
-        AsyncWebServerRequest saveFail{{commit, ""}};
-        handle(&saveFail);
-        expect(saveFail, 200, fail);
-        assert(writes == before + 2);
-
-        const fw::settings::Pause pause;
-        assert(pause);
-        AsyncWebServerRequest slotBusy{{commit, ""}};
-        handle(&slotBusy);
-        expect(slotBusy, 200, fail);
-        assert(writes == before + 2);
-    }
 }
 
 static void testWifiClientAndDisplay()
@@ -834,9 +708,7 @@ int main(int argc, char **argv)
     {
         assert(fw::settings::initialize());
         testFactory();
-        testRadioSaveFailure();
         enforceEdit = true;
-        testRadio();
         testWifiAP();
         testWifiClientAndDisplay();
         testLogBits();

@@ -1,4 +1,5 @@
 #include "api.h"
+#include "api_reply.h"
 #include "json_object.h"
 #include "config.h"
 #include "config_persistence.h"
@@ -9,6 +10,7 @@
 #include "wireguard_vpn.h"
 #include <Arduino.h>
 #include <ESPAsyncWebServer.h>
+#include <RadioStatus.hpp>
 #include <cstring>
 #include <ctime>
 #include <memory>
@@ -56,6 +58,11 @@ void describeSystem(JsonObject &json, const Shown &shown)
 #else
     json.flag("mqtt", false);
 #endif
+#ifdef RF2
+    json.flag("radio2", true);
+#else
+    json.flag("radio2", false);
+#endif
 }
 
 void describeState(JsonObject &json, const Shown &shown)
@@ -94,6 +101,25 @@ void describeGnss(JsonObject &json, const Shown &shown)
     json.real("hdop", known.quality, value.quality.hdop(), 2);
 }
 
+#ifdef RF2
+constexpr uint8_t radios = 2;
+#else
+constexpr uint8_t radios = 1;
+#endif
+
+void describeRadio(JsonObject &json, const Shown &)
+{
+    constexpr const char *states[] = {"off", "listening", "paused", "transmitting", "failed"};
+    constexpr const char *names[][3] = {{"radio", "radio_code", "radio_rx_only"}, {"radio2", "radio2_code", "radio2_rx_only"}};
+    for (uint8_t i = 0; i < radios; ++i)
+    {
+        const radio::RadioStatus now = APRS_radioStatus(i + 1);
+        json.text(names[i][0], states[static_cast<unsigned>(now.state)]);
+        json.number(names[i][1], now.code);
+        json.flag(names[i][2], now.receiveOnly);
+    }
+}
+
 struct Route
 {
     const char *path;
@@ -104,6 +130,7 @@ constexpr Route routes[] = {
     {"/api/v1/system", describeSystem},
     {"/api/v1/state", describeState},
     {"/api/v1/gnss", describeGnss},
+    {"/api/v1/radio", describeRadio},
 };
 
 // Holds one answer until the response has sent its last byte.
@@ -112,14 +139,6 @@ struct Answer
     char text[384];
     size_t length;
 };
-
-void sendBusy(AsyncWebServerRequest *request)
-{
-    AsyncWebServerResponse *response =
-        request->beginResponse(503, "application/json", "{\"error\":\"Device busy, please retry\"}");
-    response->addHeader("Retry-After", "1");
-    request->send(response);
-}
 
 void sendAnswer(AsyncWebServerRequest *request, const Route &route)
 {
@@ -131,7 +150,7 @@ void sendAnswer(AsyncWebServerRequest *request, const Route &route)
     route.describe(json, shown);
     answer->length = json.finish();
     if (!answer->length)
-        return request->send(500, "application/json", "{\"error\":\"The answer is too long\"}");
+        return sendError(request, 500, "{\"error\":\"The answer is too long\"}");
 
     AsyncWebServerResponse *response = request->beginResponse(
         "application/json", answer->length, [answer](uint8_t *out, size_t capacity, size_t index) -> size_t {

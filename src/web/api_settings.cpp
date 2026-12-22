@@ -1,0 +1,396 @@
+#include "api_settings.h"
+#include "api_reply.h"
+#include "json_object.h"
+#include "login.h"
+#include "app/power_activity.h"
+#include "config.h"
+#include "config_persistence.h"
+#include "settings/groups.h"
+#include <Arduino.h>
+#include <ArduinoJson.h>
+#include <ESPAsyncWebServer.h>
+#include <LibAPRSesp.h>
+#include <esp_random.h>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
+#include <new>
+
+namespace fw::web {
+namespace {
+
+using namespace fw::settings;
+
+constexpr char prefix[] = "/api/v1/settings/";
+constexpr size_t maxBody = 2048;
+
+enum class Restart : uint8_t { Nothing, Radio1, Radio2 };
+
+struct Binding
+{
+    const char *key;
+    const Group &group;
+    void *live; // where the draft of the group is in the configuration
+    Restart restart;
+};
+
+const Binding bindings[] = {
+    {"radio", radioGroup, &config.rf, Restart::Radio1},
+#ifdef RF2
+    {"radio2", radioGroup, &config.rf1, Restart::Radio2},
+#endif
+    {"transmit", transmitGroup, &config.tx_timeslot, Restart::Nothing},
+    {"server", serverGroup, &config.aprs_port, Restart::Nothing},
+};
+
+// Tags of an earlier boot are not valid, and a tag tells nothing about a secret.
+uint32_t salt;
+
+// Holds one answer until the response has sent its last byte. It formats one
+// field at a time from its own copy of the settings.
+struct Reply
+{
+    const Binding &binding;
+    alignas(8) uint8_t draft[maxDraft] = {};
+    Issue issues[maxFields] = {};
+    uint32_t tag = 0;
+    const char *error = nullptr;
+    bool stored = false, saved = false, applied = false;
+
+    explicit Reply(const Binding &of) : binding(of) {}
+    size_t fill(uint8_t *out, size_t capacity);
+
+private:
+    void nextLine();
+    size_t describe(unsigned index);
+    char line_[512];
+    size_t length_ = 0, used_ = 0;
+    unsigned next_ = 0;
+};
+
+size_t Reply::describe(unsigned index)
+{
+    const Field &field = binding.group.fields[index];
+    const Limits limits = limitsOf(binding.group, index, draft);
+    // Room for the characters that nextLine() adds.
+    JsonObject json(line_, sizeof(line_) - 16);
+    json.text("key", field.key);
+    if (field.unit)
+        json.text("unit", field.unit);
+    if (field.drives)
+        json.flag("drives", true);
+    if (!limits.active)
+        json.flag("active", false);
+    if (issues[index] != Issue::None)
+        json.text("issue", issueName(issues[index]));
+
+    if (field.store == Store::Chars)
+    {
+        size_t length;
+        const char *text = textOf(field, draft, length);
+        if (field.kind == Kind::Secret)
+            json.flag("set", length > 0);
+        else
+            json.text("value", text, length);
+        json.number("max", field.size - 1);
+        return json.finish();
+    }
+    const double value = numberOf(field, draft);
+    if (field.kind == Kind::Flag)
+    {
+        json.flag("value", value != 0);
+        return json.finish();
+    }
+    json.real("value", static_cast<float>(value));
+    if (limits.options.count)
+    {
+        json.beginList("options");
+        for (unsigned i = 0; i < limits.options.count; ++i)
+            json.item(limits.options.items[i].value, limits.options.items[i].label);
+        json.endList();
+        return json.finish();
+    }
+    json.real("min", limits.min);
+    json.real("max", limits.max);
+    if (field.whole)
+        json.number("step", limits.step ? limits.step : 1);
+    return json.finish();
+}
+
+void Reply::nextLine()
+{
+    const unsigned count = binding.group.count;
+    used_ = length_ = 0;
+    if (next_ > count)
+        return;
+    if (!next_)
+    {
+        JsonObject json(line_, sizeof(line_) - 16);
+        char text[9];
+        snprintf(text, sizeof(text), "%08x", static_cast<unsigned>(tag));
+        json.text("tag", text);
+        if (error)
+            json.text("error", error);
+        if (stored)
+        {
+            json.flag("saved", saved);
+            json.flag("applied", applied);
+        }
+        length_ = json.finish() - 1; // the list of the fields goes before the end
+        length_ += sprintf(line_ + length_, ",\"fields\":[");
+    }
+    else
+    {
+        length_ = describe(next_ - 1);
+        if (!length_)
+            next_ = count; // The browser reports the open list as an error.
+        else
+            length_ += sprintf(line_ + length_, next_ < count ? "," : "]}");
+    }
+    ++next_;
+}
+
+size_t Reply::fill(uint8_t *out, size_t capacity)
+{
+    size_t done = 0;
+    while (done < capacity)
+    {
+        if (used_ == length_)
+            nextLine();
+        if (!length_)
+            break;
+        const size_t left = length_ - used_, room = capacity - done;
+        const size_t count = left < room ? left : room;
+        std::memcpy(out + done, line_ + used_, count);
+        used_ += count;
+        done += count;
+    }
+    return done;
+}
+
+void sendReply(AsyncWebServerRequest *request, const std::shared_ptr<Reply> &reply, int status)
+{
+    AsyncWebServerResponse *response = request->beginChunkedResponse(
+        "application/json", [reply](uint8_t *out, size_t capacity, size_t) { return reply->fill(out, capacity); });
+    response->setCode(status);
+    response->addHeader("Cache-Control", "no-store");
+    request->send(response);
+}
+
+// One body at a time, kept in the request, which frees it. All of this runs in
+// the task of the web server.
+AsyncWebServerRequest *bodyOwner = nullptr;
+
+void receiveBody(AsyncWebServerRequest *request, uint8_t *data, size_t size, size_t index, size_t total)
+{
+    if (!index && !bodyOwner && total <= maxBody)
+    {
+        request->_tempObject = std::calloc(1, total + 1);
+        if (!request->_tempObject)
+            return;
+        bodyOwner = request;
+        request->onDisconnect([request] {
+            if (bodyOwner == request)
+                bodyOwner = nullptr;
+        });
+    }
+    if (bodyOwner == request && index + size <= total)
+        std::memcpy(static_cast<char *>(request->_tempObject) + index, data, size);
+}
+
+Value valueOf(JsonVariantConst sent)
+{
+    if (sent.is<bool>())
+        return {Value::Type::Flag, sent.as<bool>() ? 1.0 : 0.0, nullptr};
+    if (sent.is<double>())
+        return {Value::Type::Number, sent.as<double>(), nullptr};
+    if (sent.is<const char *>())
+        return {Value::Type::Text, 0, sent.as<const char *>()};
+    return {};
+}
+
+enum class Edits { Malformed, Refused, Good };
+
+// Applies the values of the client to the draft of the reply.
+Edits applyBody(const char *body, const void *before, Reply &reply)
+{
+    const Group &group = reply.binding.group;
+    JsonDocument document;
+    if (deserializeJson(document, body, DeserializationOption::NestingLimit(2)))
+        return Edits::Malformed;
+    const JsonObjectConst values = document["values"];
+    if (values.isNull())
+        return Edits::Malformed;
+    uint32_t changed = 0;
+    for (const JsonPairConst pair : values)
+    {
+        const unsigned index = find(group, pair.key().c_str());
+        if (index == group.count)
+            return Edits::Malformed;
+        changed |= 1u << index;
+        reply.issues[index] = assign(group.fields[index], reply.draft, valueOf(pair.value()));
+    }
+    return accept(group, before, reply.draft, changed, reply.issues) ? Edits::Good : Edits::Refused;
+}
+
+enum class Stored { Busy, Changed, Done };
+
+Stored store(const Reply &reply)
+{
+    const Binding &binding = reply.binding;
+    Edit edit;
+    if (!edit)
+        return Stored::Busy;
+    if (tagOf(binding.group, binding.live, salt) != reply.tag)
+        return Stored::Changed;
+    copyFields(binding.group, binding.live, reply.draft);
+    return Stored::Done;
+}
+
+// Holds the radio from the change of its settings until they are in the chip,
+// so its poll task never sees new settings with the old setup.
+Stored storeRadio(Reply &reply)
+{
+    auto radio = APRS_tryRadioConfig();
+#ifdef RF2
+    const bool second = reply.binding.restart == Restart::Radio2;
+#else
+    constexpr bool second = false;
+#endif
+    if (!radio)
+        return Stored::Busy;
+#ifdef RF2
+    if (second && APRS_rf2TxBusy())
+        return Stored::Busy;
+#endif
+    if (!second && ax25_stateTx)
+        return Stored::Busy;
+    const Stored result = store(reply);
+    if (result != Stored::Done)
+        return result;
+#ifdef RF2
+    if (second)
+        reply.applied = APRS_init2(&config);
+#endif
+    if (!second)
+        reply.applied = APRS_init(&config);
+    return result;
+}
+
+// Reads the group and sets the tag. No lock is held afterwards.
+bool readLive(Reply &reply)
+{
+    const Read read;
+    if (!read)
+        return false;
+    copyFields(reply.binding.group, reply.draft, reply.binding.live);
+    return true;
+}
+
+bool load(Reply &reply)
+{
+    if (!readLive(reply))
+        return false;
+    const Group &group = reply.binding.group;
+    reply.tag = tagOf(group, reply.draft, salt);
+    for (unsigned i = 0; i < group.count; ++i)
+        reply.issues[i] = check(group, i, reply.draft);
+    return true;
+}
+
+// The settings changed after the client read them. Show it the present ones.
+void sendChanged(AsyncWebServerRequest *request, const std::shared_ptr<Reply> &reply)
+{
+    if (!load(*reply))
+        return sendBusy(request);
+    reply->error = "The settings were changed elsewhere";
+    sendReply(request, reply, 412);
+}
+
+void save(AsyncWebServerRequest *request, const std::shared_ptr<Reply> &reply)
+{
+    const Stored result = reply->binding.restart == Restart::Nothing ? store(*reply) : storeRadio(*reply);
+    if (result == Stored::Busy)
+        return sendBusy(request);
+    if (result == Stored::Changed)
+        return sendChanged(request, reply);
+    if (reply->binding.restart == Restart::Nothing)
+        reply->applied = true;
+    // Valid settings are kept even when the radio does not answer now.
+    reply->saved = fw::settings::save();
+    reply->stored = true;
+    reply->tag = tagOf(reply->binding.group, reply->draft, salt);
+    sendReply(request, reply, 200);
+}
+
+void edit(AsyncWebServerRequest *request, const std::shared_ptr<Reply> &reply, bool store)
+{
+    if (request->contentLength() > maxBody)
+        return sendError(request, 413, "{\"error\":\"The request is too long\"}");
+    if (!request->_tempObject)
+        return bodyOwner ? sendBusy(request) : sendError(request, 400, "{\"error\":\"Send the values as JSON\"}");
+    // The next request may come before this connection is closed.
+    bodyOwner = nullptr;
+    if (store)
+    {
+        const AsyncWebHeader *match = request->getHeader("If-Match");
+        if (!match)
+            return sendError(request, 428, "{\"error\":\"Send the tag of the settings in If-Match\"}");
+        char present[11];
+        snprintf(present, sizeof(present), "\"%08x\"", static_cast<unsigned>(reply->tag));
+        if (match->value() != present)
+            return sendChanged(request, reply);
+    }
+    alignas(8) uint8_t before[maxDraft];
+    std::memcpy(before, reply->draft, sizeof(before));
+    switch (applyBody(static_cast<const char *>(request->_tempObject), before, *reply))
+    {
+    case Edits::Malformed: return sendError(request, 400, "{\"error\":\"Not JSON, or no such setting\"}");
+    case Edits::Refused:
+        if (!store)
+            break;
+        reply->error = "A value was refused. Nothing was stored";
+        return sendReply(request, reply, 422);
+    case Edits::Good:
+        if (!store)
+            break;
+        return save(request, reply);
+    }
+    sendReply(request, reply, 200);
+}
+
+void handleSettings(AsyncWebServerRequest *request)
+{
+    if (!loggedIn(request))
+        return request->requestAuthentication();
+    fw::power::noteStandbyActivity();
+    const char *name = request->url().c_str() + sizeof(prefix) - 1;
+    const size_t length = std::strcspn(name, "/");
+    const bool checkOnly = !std::strcmp(name + length, "/check");
+    const Binding *binding = nullptr;
+    for (const Binding &known : bindings)
+        if (std::strlen(known.key) == length && !std::strncmp(known.key, name, length))
+            binding = &known;
+    if (!binding || (name[length] && !checkOnly))
+        return sendError(request, 404, "{\"error\":\"No such settings\"}");
+    if (request->method() != (checkOnly ? HTTP_POST : HTTP_GET) && (checkOnly || request->method() != HTTP_PATCH))
+        return sendError(request, 405, "{\"error\":\"Use GET, PATCH, or POST to /check\"}");
+
+    std::shared_ptr<Reply> reply(new (std::nothrow) Reply(*binding));
+    if (!reply || !load(*reply))
+        return sendBusy(request);
+    if (request->method() == HTTP_GET)
+        return sendReply(request, reply, 200);
+    edit(request, reply, !checkOnly);
+}
+
+} // namespace
+
+void registerSettingsApi(AsyncWebServer &server)
+{
+    salt = esp_random();
+    // The star takes every path with this prefix.
+    server.on("/api/v1/settings/*", HTTP_GET | HTTP_POST | HTTP_PATCH, handleSettings, nullptr, receiveBody);
+}
+
+} // namespace fw::web

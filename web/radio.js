@@ -1,0 +1,87 @@
+// The settings and the state of each radio.
+import { h, api, get, pill, poll } from "./core.js";
+import { text, radioStates, radioReasons, modeHints, presets as names } from "./text.js";
+import { settingsForm } from "./form.js";
+
+const aisMode = 3, aisServer = { server: "aprs.nakhonthai.net", port: 24580 };
+const fsk = { bitrate: 9.6, bandwidth: 15.6, shaping: 2, encoding: 0 };
+const presets = {
+  uhf: { mode: 1, freq: 433.775, bandwidth: 125, sf: 12, cr: 5, sync: 18, ax25: false },
+  vhf: { mode: 1, freq: 144.41, bandwidth: 10.4, sf: 8, cr: 5, sync: 18, ax25: true },
+  cb: { mode: 1, freq: 923, bandwidth: 125, sf: 12, cr: 5, sync: 18, ax25: true },
+  g3ruh: { mode: 2, freq: 433.275, ...fsk, ax25: true },
+  ais: { mode: aisMode, freq: 161.975, ...fsk },
+};
+
+function output(value) {
+  const dBm = Math.min(value("power") + value("pa_gain"), value("max_power"));
+  const mW = 10 ** (dBm / 10);
+  return text.output + " " + dBm + " dBm, " + (mW < 1000 ? mW.toPrecision(3) + " mW" : (mW / 1000).toPrecision(3) + " W");
+}
+
+function radioCard(group, title, onMode) {
+  const state = pill(h("span"), false, "-"), reason = h("p", { className: "error" });
+  const hint = h("p", { className: "dim" }), power = h("p", { className: "dim" });
+  const form = settingsForm(group, title, (value) => {
+    hint.textContent = modeHints[value("mode")] || "";
+    power.textContent = output(value);
+    onMode();
+  });
+  form.form.before(h("div", { className: "state" }, state), reason, h("div", { className: "presets" }, text.presets,
+    Object.keys(presets).map((key) => h("button", { type: "button", onclick: () => form.fill(presets[key]) }, names[key]))), hint, power);
+  form.show = (now) => {
+    const name = now[group], failed = name === "failed", code = now[group + "_code"], only = now[group + "_rx_only"];
+    // Off with a code: a new start after a failure, its result is not known yet.
+    pill(state, name !== "off" && !failed, name === "off" && code ? text.starting : only && !failed ? text.rxOnly : radioStates[name]);
+    state.classList.toggle("bad", failed || only);
+    reason.textContent = failed || only ? (only && !failed ? text.rxOnlyReason + " " : "") +
+      (radioReasons[code] || text.radioError) + " (" + code + ")" : "";
+  };
+  return form;
+}
+
+// The AIS server is a setting of the IGate, so only a click changes it.
+function aisCard() {
+  const now = h("p"), message = h("p", { role: "status" });
+  const address = aisServer.server + ":" + aisServer.port;
+  const use = h("button", { type: "button", onclick: change }, text.useAisServer + " " + address);
+  const node = h("section", { className: "card", hidden: true }, h("h2", null, text.aisServer), h("p", { className: "dim" }, text.aisHelp), now, use, message);
+  let tag, loaded = false;
+  function draw(answer) {
+    const [server, port] = ["server", "port"].map((key) => answer.fields.find((field) => field.key === key).value);
+    tag = answer.tag;
+    now.textContent = text.presentServer + " " + server + ":" + port;
+    use.hidden = server + ":" + port === address;
+  }
+  const fail = (e) => { message.className = "error"; message.textContent = e.message; };
+  async function change() {
+    use.disabled = true;
+    try {
+      const answer = await api("PATCH", "settings/server", { values: aisServer }, tag);
+      draw(answer);
+      message.className = answer.saved ? "dim" : "error";
+      message.textContent = answer.error || (answer.saved ? text.saved : text.notSaved);
+    } catch (e) {
+      fail(e);
+    }
+    use.disabled = false;
+  }
+  node.show = (on) => {
+    node.hidden = !on;
+    if (on && !loaded) {
+      loaded = true;
+      get("settings/server").then(draw).catch((e) => { loaded = false; fail(e); });
+    }
+  };
+  return node;
+}
+
+export default async function radio(page) {
+  const { radio2 } = await get("system");
+  const ais = aisCard(), forms = [];
+  const onMode = () => ais.show(forms.some((form) => form.value("mode") === aisMode));
+  forms.push(radioCard("radio", radio2 ? text.radio1 : text.radio, onMode));
+  if (radio2) forms.push(radioCard("radio2", text.radio2, onMode));
+  page.append(ais, ...forms.map((form) => form.node), settingsForm("transmit", text.transmit).node);
+  poll(page, "radio", 3, (now) => forms.forEach((form) => form.show(now)));
+}

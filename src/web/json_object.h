@@ -4,6 +4,7 @@
 #include <cstdarg>
 #include <cstddef>
 #include <cstdio>
+#include <cstring>
 
 namespace fw::web {
 
@@ -13,21 +14,17 @@ class JsonObject
 {
 public:
     template <size_t N>
-    explicit JsonObject(char (&out)[N]) : out_(out), capacity_(N) { print("{"); }
+    explicit JsonObject(char (&out)[N]) : JsonObject(out, N) {}
+    JsonObject(char *out, size_t capacity) : out_(out), capacity_(capacity) { print("{"); }
 
     void text(const char *key, const char *value)
     {
+        text(key, value, std::strlen(value));
+    }
+    void text(const char *key, const char *value, size_t length)
+    {
         name(key);
-        print("\"");
-        for (; *value; ++value)
-        {
-            const unsigned char c = *value;
-            if (c == '"' || c == '\\')
-                print("\\%c", c);
-            else
-                print(c < 32 ? "\\u%04x" : "%c", c);
-        }
-        print("\"");
+        quote(value, length);
     }
     void flag(const char *key, bool value)
     {
@@ -49,6 +46,37 @@ public:
             print("null");
     }
 
+    // As a person writes it: 10.4 and not 10.39999962.
+    void real(const char *key, float value)
+    {
+        name(key);
+        shortest(value);
+    }
+    void beginList(const char *key)
+    {
+        name(key);
+        print("[");
+        first_ = true;
+    }
+    // One [value] or [value, "label"] of a list.
+    void item(float value, const char *label)
+    {
+        print(first_ ? "[" : ",[");
+        first_ = false;
+        shortest(value);
+        if (label)
+        {
+            print(",");
+            quote(label, std::strlen(label));
+        }
+        print("]");
+    }
+    void endList()
+    {
+        print("]");
+        first_ = false;
+    }
+
     // Close the object. Returns its length, or 0 when it did not fit.
     size_t finish()
     {
@@ -57,6 +85,26 @@ public:
     }
 
 private:
+    void quote(const char *value, size_t length)
+    {
+        print("\"");
+        for (; length; --length, ++value)
+        {
+            const unsigned char c = *value;
+            if (c == '"' || c == '\\')
+                print("\\%c", c);
+            else
+                print(c < 32 ? "\\u%04x" : "%c", c);
+        }
+        print("\"");
+    }
+    void shortest(float value)
+    {
+        if (std::isfinite(value))
+            print("%.7g", double(value));
+        else
+            print("null");
+    }
     void name(const char *key)
     {
         print(first_ ? "\"%s\":" : ",\"%s\":", key);

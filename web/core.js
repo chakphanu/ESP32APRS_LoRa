@@ -12,18 +12,31 @@ export function h(tag, props, ...children) {
   return node;
 }
 
-// One request at a time: the device has little memory for connections.
+// One request at a time: the device has little memory for connections. An answer
+// that explains a refusal by its fields is not an error; it has "error" set.
 let queue = Promise.resolve();
-export function get(path) {
+export function api(method, path, body, tag) {
   const run = async () => {
-    const response = await fetch("/api/v1/" + path, { signal: AbortSignal.timeout(10000) });
-    if (!response.ok) throw new Error("HTTP " + response.status);
-    return response.json();
+    for (let tries = 1; ; tries++) {
+      const response = await fetch("/api/v1/" + path, {
+        method, headers: tag ? { "If-Match": '"' + tag + '"' } : {}, body: body && JSON.stringify(body),
+        // The user may have to log in first, and the start of a radio takes time.
+        signal: AbortSignal.timeout(path.startsWith("settings") ? 120000 : 10000),
+      });
+      if (response.status === 503 && tries < 4) {
+        await new Promise((done) => setTimeout(done, 1000));
+        continue;
+      }
+      const answer = await response.json().catch(() => ({}));
+      if (!response.ok && !answer.fields) throw new Error(answer.error || "HTTP " + response.status);
+      return answer;
+    }
   };
   const result = queue.then(run, run);
   queue = result.catch(() => {});
   return result;
 }
+export const get = (path) => api("GET", path);
 
 // Ask again while the page is shown and visible. The next request starts after
 // the answer to the last one, so a slow device never gets a backlog.
