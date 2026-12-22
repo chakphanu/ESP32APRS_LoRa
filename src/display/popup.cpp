@@ -141,9 +141,12 @@ void drawMessage()
     drawHeading(layout.message, "MESSAGE");
     if (!smallPanel)
     {
-        printAt(layout.number, "{");
-        print(view.number);
-        print("}");
+        if (view.number[0])
+        {
+            printAt(layout.number, "{");
+            print(view.number);
+            print("}");
+        }
         display.setTextColor(WHITE);
         printAt(layout.recipient, "To: ");
         print(view.recipient);

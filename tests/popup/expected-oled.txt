@@ -294,10 +294,9 @@ rendered 7e8519f1
   2,30 small 1 "To: WU2Z"
   2,40 small 1 "Msg: Testing"
 N0CALL-7>APRS::WU2Z     :A message without a number that does not fit into one line of the panel
-rendered 4c84d989
+rendered 4445cb89
   20,13 bold 1 "N0CALL-7"
   36,18 small 0 "MESSAGE"
-  84,18 small 0 "{}"
   2,30 small 1 "To: WU2Z"
   2,40 small 1 "Msg: A message without a number that does not fit into one line of the panel"
 N0CALL-7>APRS::WU2Z     :\xe0\xb8\xaa\xe0\xb8\xa7\xe0\xb8\xb1{12345
@@ -308,10 +307,9 @@ rendered 6fffc3aa
   2,30 small 1 "To: WU2Z"
   2,40 small 1 "Msg: \xe0\xb8\xaa\xe0\xb8\xa7\xe0\xb8\xb1"
 N0CALL-7>APRS::WU2Z     :
-rendered 8c7608cf
+rendered 8436facf
   20,13 bold 1 "N0CALL-7"
   36,18 small 0 "MESSAGE"
-  84,18 small 0 "{}"
   2,30 small 1 "To: WU2Z"
   2,40 small 1 "Msg: "
 N0CALL-7>APRS::WU2Z     :ack003
