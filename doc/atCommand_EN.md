@@ -500,7 +500,9 @@ Add 32 to the mask to also append them to the monthly files in flash, as older v
 | AT+LOG? | `AT+LOG?` | None | Get the log mask | `AT+LOG?` | `9` |
 | AT+LOG= | `AT+LOG=<mask>` | Sum of 1: tracker, 2: IGate, 4: Digi, 8: weather, 32: also save to flash | Set the log mask | `AT+LOG=9` | `OK` |
 | AT+LOGSTAT? | `AT+LOGSTAT?` | None | Get the RAM log size, bytes used, rows of each log, and dropped rows | `AT+LOGSTAT?` | `SIZE:65536,USED:1234,TRK:12,IGATE:0,DIGI:0,WX:3,EVICTED:0,REJECTED:0,NOMEM:0` |
-| AT+LOGREAD= | `AT+LOGREAD=<log>,<rows>` | log: trk, igate, digi, wx; rows: 1 to 20 | Get the header and the newest rows, at most 2 KiB. Not available in APRS messages | `AT+LOGREAD=trk,5` | CSV lines, `EMPTY` or `ERR` |
+| AT+LOGREAD= | `AT+LOGREAD=<log>,<rows>` | log: trk, igate, digi, wx; rows: 1 to 20 | Get the newest rows below their header, see below. Not available in APRS messages | `AT+LOGREAD=trk,5` | `ROWS:5/5` and CSV lines, `EMPTY` or `ERR` |
+
+The reply holds whole lines only. Its first line is `ROWS:<sent>/<found>`: if the first number is smaller, the oldest rows were left out because the reply was full. Serial and classic Bluetooth carry 2,048 bytes. BLE carries one notification, the negotiated MTU less 3 (at most 252 bytes, 20 without a larger MTU). MQTT carries one packet, on NAWS4 512 bytes less 7 and the topic. When not even the newest row fits below its header, the rows come without it and the first line ends in `,NOHEADER`. `ROWS:0/5` means that the newest row alone is too long; read it on serial or the Storage page.
 
 ---
 

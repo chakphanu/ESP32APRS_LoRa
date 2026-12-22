@@ -11,7 +11,7 @@
 #include <WiFi.h>
 
 
-String handleATCommand(String cmd)
+String handleATCommand(String cmd, size_t replyLimit)
 {
     cmd.trim();
     if (!cmd.startsWith("AT"))
@@ -109,7 +109,7 @@ String handleATCommand(String cmd)
     }
 
 #ifdef LOG_FILE
-    if (auto reply = fw::at::logCommand(cmd))
+    if (auto reply = fw::at::logCommand(cmd, replyLimit))
         return std::move(*reply);
 #endif
 

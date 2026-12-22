@@ -53,7 +53,9 @@ tracker ที่ตื่นจาก deep sleep จึงเห็นเฉพ
 - Storage มีตาราง **RAM LOG** แสดงจำนวนแถวและเวลาแรกกับล่าสุด VIEW แสดง 100 แถวล่าสุด
   DOWNLOAD ให้ทุกแถวเป็น `trk-ram.csv`, `igate-ram.csv`, `digi-ram.csv` หรือ `wx-ram.csv`
   และ CLEAR RAM LOG ลบเฉพาะใน RAM
-- คำสั่ง AT ดู[ตารางคำสั่ง](atCommand_TH.md#คำสั่ง-log)
+- `AT+LOGREAD` ตอบเฉพาะบรรทัดที่ครบ และบอกจำนวนแถวที่ส่งกับที่พบในบรรทัดแรก แต่ละช่องทางส่งเพียง
+  ความยาวที่รับได้ให้ `handleATCommand()` กฎการตัดแถวมีที่เดียวใน `log_commands.cpp`
+  ดู[ตารางคำสั่ง](atCommand_TH.md#คำสั่ง-log)
 
 ## ผลตรวจ
 

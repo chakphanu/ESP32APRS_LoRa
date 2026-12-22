@@ -238,7 +238,7 @@ void taskAPRS(void *pvParameters)
                 { // AT COMMAND
                     String cmd = NuSerial.readStringUntil('\n');
                     cmd.trim();
-                    String ret = handleATCommand(String((char *)cmd.c_str()));
+                    String ret = handleATCommand(String((char *)cmd.c_str()), bleReplyLimit());
                     if (ret != "")
                         NuSerial.println(ret);
                     log_d("AT-Command response: %s", ret.c_str());

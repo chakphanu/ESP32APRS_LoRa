@@ -28,6 +28,7 @@ constexpr size_t logHeaderLimit(LogKind kind)
 struct LogCursor {
     LogKind kind = LogKind::Tracker;
     uint32_t lost = 0; // Rows evicted or cleared before this reader reached them.
+    bool atHeader = false; // The last line read was a header.
     // Used by LogRing only.
     uint32_t row = 0;    // Number of the next row of the kind.
     uint32_t end = 0;

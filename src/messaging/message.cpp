@@ -2,9 +2,6 @@
 
 #include <Arduino.h>
 #include <handleATCommand.h>
-#ifdef LOG_FILE
-#include "commands/log_commands.h"
-#endif
 #include "message.h"
 #include "history.h"
 #include <parse_aprs.h>
@@ -464,13 +461,8 @@ void handleIncomingAPRS(const String &line)
                     sendAPRSAck(fromCall, msgNo);
                     if (config.at_cmd_msg)
                     {
-#ifdef LOG_FILE
-                        // Too long for one message, and it would be retried.
-                        String response = fw::at::isLogRead(decrypted) ? String("ERR")
-                                                                       : handleATCommand(decrypted);
-#else
-                        String response = handleATCommand(decrypted);
-#endif
+                        // No room for log rows: a long message is dropped and retried.
+                        String response = handleATCommand(decrypted, 0);
                         if (response != "")
                             sendAPRSMessage(fromCall, response, config.msg_encrypt);
                     }

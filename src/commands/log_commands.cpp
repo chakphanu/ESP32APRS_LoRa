@@ -12,7 +12,6 @@ using namespace fw::storage;
 
 constexpr char readPrefix[] = "AT+LOGREAD=";
 constexpr long maxRows = 20;
-constexpr size_t maxReply = 2048;
 
 String statistics()
 {
@@ -26,40 +25,56 @@ String statistics()
     return out;
 }
 
-// The newest rows that fit the reply, below their header.
-String readRows(LogKind kind, uint32_t rows)
+// Fill out with the first line and the newest rows, all or nothing.
+bool collect(LogKind kind, uint32_t rows, uint32_t found, bool headers, size_t limit, String &out)
 {
     char line[logLineCapacity];
-    for (; rows; --rows)
-    {
-        size_t total = 0;
-        LogCursor cursor = logStore().open(kind, rows);
-        while (const size_t length = logStore().next(cursor, line))
-            total += length;
-        if (total <= maxReply)
-            break;
-    }
-    String out;
-    if (!rows || !out.reserve(maxReply))
-        return "ERR";
+    snprintf(line, sizeof(line), "ROWS:%u/%u%s\r\n", unsigned(rows), unsigned(found),
+             headers ? "" : ",NOHEADER");
+    out = line;
+    uint32_t sent = 0;
     LogCursor cursor = logStore().open(kind, rows);
-    // A row pushed since the measurement may be longer.
     while (const size_t length = logStore().next(cursor, line))
-        if (out.length() + length > maxReply || !out.concat(line, length))
-            break;
-    out.trim(); // The caller ends the reply with its own line end.
-    return out.length() ? out : String("EMPTY");
+    {
+        if (cursor.atHeader && !headers)
+            continue;
+        if (out.length() + length > limit || !out.concat(line, length))
+            return false;
+        sent += !cursor.atHeader;
+    }
+    return sent == rows; // Fewer if a push took some in the meantime.
+}
+
+String readRows(LogKind kind, uint32_t rows, size_t limit)
+{
+    if (limit < strlen("ROWS:0/20"))
+        return "ERR";
+    const uint32_t stored = logStore().stats().rows[size_t(kind)];
+    const uint32_t found = rows < stored ? rows : stored;
+    if (!found)
+        return "EMPTY";
+    // The caller ends the reply with its own line end, so the last one goes.
+    limit += 2;
+    String out;
+    if (!out.reserve(limit))
+        return "ERR";
+    for (const bool headers : {true, false})
+        for (uint32_t count = found; count; --count)
+            if (collect(kind, count, found, headers, limit, out))
+            {
+                out.remove(out.length() - 2);
+                return out;
+            }
+    return "ROWS:0/" + String(unsigned(found));
 }
 
 } // namespace
 
-bool isLogRead(const String &cmd) { return cmd.startsWith(readPrefix); }
-
-std::optional<String> logCommand(const String &cmd)
+std::optional<String> logCommand(const String &cmd, size_t replyLimit)
 {
     if (cmd == "AT+LOGSTAT?")
         return statistics();
-    if (!isLogRead(cmd))
+    if (!cmd.startsWith(readPrefix))
         return std::nullopt;
     const char *name = cmd.c_str() + sizeof(readPrefix) - 1;
     const char *comma = std::strchr(name, ',');
@@ -73,7 +88,7 @@ std::optional<String> logCommand(const String &cmd)
     {
         const char *known = logName(LogKind(i));
         if (std::strlen(known) == size_t(comma - name) && !std::strncmp(name, known, comma - name))
-            return readRows(LogKind(i), rows < maxRows ? rows : maxRows);
+            return readRows(LogKind(i), rows < maxRows ? rows : maxRows, replyLimit);
     }
     return String("ERR");
 }

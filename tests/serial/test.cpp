@@ -330,7 +330,7 @@ fw::power::Snapshot fw::power::readLifecycleSnapshot()
     return currentSnapshot;
 }
 
-String handleATCommand(String cmd)
+String handleATCommand(String cmd, size_t)
 {
     assert(!settingsHeld);
     events.push_back("AT:" + std::string(cmd.c_str()));

@@ -30,4 +30,22 @@ void bluetooth_init()
 #endif
     }
 }
+
+#if !defined(CONFIG_IDF_TARGET_ESP32)
+size_t bleReplyLimit()
+{
+    const NimBLEServer *server = NimBLEDevice::getServer();
+    if (!server)
+        return 0;
+    constexpr size_t notifyHeader = 3;
+    size_t limit = BLE_ATT_ATTR_MAX_LEN;
+    for (const uint16_t peer : server->getPeerDevices())
+    {
+        const size_t mtu = server->getPeerMTU(peer);
+        const size_t room = mtu > notifyHeader ? mtu - notifyHeader : 0;
+        limit = room < limit ? room : limit;
+    }
+    return limit;
+}
+#endif
 #endif

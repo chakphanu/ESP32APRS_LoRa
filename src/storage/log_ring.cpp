@@ -180,7 +180,8 @@ size_t LogRing::next(LogCursor &cursor, char (&out)[logLineCapacity]) const
     const Entry row = load(cursor.offset);
     const char *text = data + cursor.offset + sizeof(Entry);
     size_t length = row.length;
-    if (row.header != cursor.header)
+    cursor.atHeader = row.header != cursor.header;
+    if (cursor.atHeader)
     {
         length = headerText(cursor.kind, row.header, row.headerAt * size_t{4}, text);
         cursor.header = row.header;

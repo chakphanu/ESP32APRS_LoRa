@@ -318,6 +318,35 @@ static void testEditFailure()
 }
 
 #ifdef LOG_FILE
+// Whatever the transport carries, the reply is whole lines, and the first one
+// tells how many rows are in it.
+static void testReplyLimit()
+{
+    using namespace fw::storage;
+    logStore().clear();
+    const std::string header = std::string(300, 'h') + "\r\n";
+    const char *rows[] = {"2026-01,a\r\n", "2026-02,b\r\n", "2026-03,c\r\n"};
+    for (const char *row : rows)
+        assert(logStore().push(LogKind::Weather, header.data(), header.size(), row, strlen(row), 0) ==
+               LogStore::Result::Stored);
+    const auto read = [](size_t limit) {
+        const String reply = handleATCommand("AT+LOGREAD=wx,3", limit);
+        assert(reply.length() <= limit || reply == "ERR");
+        return std::string(reply.c_str());
+    };
+    const std::string all = "2026-01,a\r\n2026-02,b\r\n2026-03,c";
+    const size_t whole = 10 + header.size() + all.size();
+    assert(read(whole) == "ROWS:3/3\r\n" + header + all);
+    assert(read(whole - 1) == "ROWS:2/3\r\n" + header + all.substr(11));
+    // One BLE notification: the header alone would leave no row.
+    assert(read(252) == "ROWS:3/3,NOHEADER\r\n" + all);
+    assert(read(19 + 9) == "ROWS:1/3,NOHEADER\r\n2026-03,c");
+    assert(read(19 + 8) == "ROWS:0/3" && read(9) == "ROWS:0/3");
+    assert(read(8) == "ERR" && read(0) == "ERR"); // An APRS message has no room.
+    for (size_t limit = 0; limit < whole + 5; ++limit)
+        read(limit);
+}
+
 static void testRamLog()
 {
     using namespace fw::storage;
@@ -332,9 +361,9 @@ static void testRamLog()
     for (const char *row : {"1,a\r\n", "2,b\r\n", "3,c\r\n"})
         push(LogKind::Tracker, "head\r\n", row);
     push(LogKind::Weather, "wx\r\n", "9\r\n");
-    expect("AT+LOGREAD=trk,2", "head\r\n2,b\r\n3,c");
-    expect("AT+LOGREAD=trk,999999", "head\r\n1,a\r\n2,b\r\n3,c");
-    expect("AT+LOGREAD=wx,1", "wx\r\n9");
+    expect("AT+LOGREAD=trk,2", "ROWS:2/2\r\nhead\r\n2,b\r\n3,c");
+    expect("AT+LOGREAD=trk,999999", "ROWS:3/3\r\nhead\r\n1,a\r\n2,b\r\n3,c");
+    expect("AT+LOGREAD=wx,1", "ROWS:1/1\r\nwx\r\n9");
     for (const char *bad : {"AT+LOGREAD=trk", "AT+LOGREAD=trk,", "AT+LOGREAD=trk,0", "AT+LOGREAD=trk,-1",
                             "AT+LOGREAD=trk,2x", "AT+LOGREAD=tr,2", "AT+LOGREAD=,2", "AT+LOGREAD=trkx,2"})
         expect(bad, "ERR");
@@ -343,7 +372,9 @@ static void testRamLog()
     for (char fill = 'a'; fill < 'k'; ++fill)
         push(LogKind::Weather, "wx\r\n", std::string(500, fill) + "\r\n");
     const String reply = handleATCommand("AT+LOGREAD=wx,20");
-    assert(reply.length() == 4 + 4 * 502 - 2 && reply.startsWith("wx\r\ngggg") && reply.endsWith("jjj"));
+    assert(reply.length() == 11 + 4 + 4 * 502 - 2 && reply.startsWith("ROWS:4/11\r\nwx\r\ngggg") &&
+           reply.endsWith("jjj"));
+    testReplyLimit();
     assert(handleATCommand("AT+LOGSTAT?").startsWith("SIZE:65536,"));
     fw::settings::editAvailable = true;
 }

@@ -500,7 +500,9 @@
 | AT+LOG? | `AT+LOG?` | ไม่มี | อ่าน log mask | `AT+LOG?` | `9` |
 | AT+LOG= | `AT+LOG=<mask>` | ผลรวมของ 1: tracker, 2: IGate, 4: Digi, 8: weather, 32: บันทึกลง flash ด้วย | ตั้ง log mask | `AT+LOG=9` | `OK` |
 | AT+LOGSTAT? | `AT+LOGSTAT?` | ไม่มี | อ่านขนาด RAM log, ไบต์ที่ใช้, จำนวนแถวแต่ละ log และแถวที่ทิ้ง | `AT+LOGSTAT?` | `SIZE:65536,USED:1234,TRK:12,IGATE:0,DIGI:0,WX:3,EVICTED:0,REJECTED:0,NOMEM:0` |
-| AT+LOGREAD= | `AT+LOGREAD=<log>,<แถว>` | log: trk, igate, digi, wx; แถว: 1 ถึง 20 | อ่าน header และแถวล่าสุด ไม่เกิน 2 KiB ใช้ผ่านข้อความ APRS ไม่ได้ | `AT+LOGREAD=trk,5` | บรรทัด CSV, `EMPTY` หรือ `ERR` |
+| AT+LOGREAD= | `AT+LOGREAD=<log>,<แถว>` | log: trk, igate, digi, wx; แถว: 1 ถึง 20 | อ่านแถวล่าสุดใต้ header ดูรายละเอียดด้านล่าง ใช้ผ่านข้อความ APRS ไม่ได้ | `AT+LOGREAD=trk,5` | `ROWS:5/5` กับบรรทัด CSV, `EMPTY` หรือ `ERR` |
+
+คำตอบมีเฉพาะบรรทัดที่ครบ บรรทัดแรกคือ `ROWS:<ส่ง>/<พบ>` ถ้าเลขแรกน้อยกว่า แสดงว่าตัดแถวเก่าที่สุดออกเพราะคำตอบเต็ม Serial และ Bluetooth classic ส่งได้ 2,048 ไบต์ BLE ส่งได้หนึ่ง notification คือ MTU ที่ตกลงกันลบ 3 (สูงสุด 252 ไบต์ หรือ 20 ไบต์ถ้าไม่ได้ขยาย MTU) MQTT ส่งได้หนึ่ง packet บน NAWS4 คือ 512 ไบต์ลบ 7 และความยาว topic ถ้าแถวล่าสุดกับ header ไม่พอดี จะส่งแถวโดยไม่มี header และบรรทัดแรกลงท้ายด้วย `,NOHEADER` ส่วน `ROWS:0/5` แปลว่าแถวล่าสุดแถวเดียวก็ยาวเกิน ให้อ่านผ่าน serial หรือหน้า Storage
 
 ---
 
