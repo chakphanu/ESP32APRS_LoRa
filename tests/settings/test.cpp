@@ -139,6 +139,11 @@ static void testTable()
     assert(assign(host, &server, text("aprs.nakhonthai.net")) == Issue::None);
     assert(!std::strcmp(server.host, "aprs.nakhonthai.net") && !std::strcmp(server.between, "N0CALL"));
     assert(assign(host, &server, Value{}) == Issue::None && !server.host[0] && !server.host[19]);
+    // Spaces around a copied name are not part of it.
+    for (const char *copied : {" aprs.example", "aprs.example  ", " aprs.example "})
+        assert(assign(host, &server, text(copied)) == Issue::None && !std::strcmp(server.host, "aprs.example"));
+    assert(assign(host, &server, text("a b")) == Issue::BadText && !std::strcmp(server.host, "aprs.example"));
+    assert(assign(host, &server, text("   ")) == Issue::None && !server.host[0]);
     // A text without its end is not read beyond its array.
     std::memset(server.host, 'x', sizeof(server.host));
     size_t length;

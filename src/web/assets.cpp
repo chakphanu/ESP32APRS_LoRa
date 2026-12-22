@@ -23,6 +23,9 @@ void sendAsset(AsyncWebServerRequest *request, const Asset &asset)
         : request->beginResponse_P(200, asset.type, asset.data, asset.size);
     if (!current)
         response->addHeader("Content-Encoding", "gzip");
+    // No other site can show the page in a frame and lead the clicks of the user.
+    if (!current && !std::strcmp(asset.type, "text/html"))
+        response->addHeader("X-Frame-Options", "DENY");
     response->addHeader("ETag", asset.etag);
     response->addHeader("Cache-Control", "no-cache");
     request->send(response);

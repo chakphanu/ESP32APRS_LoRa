@@ -40,6 +40,7 @@ enum Trait : uint16_t
     Pin = 2048,   // a pin of the chip, or -1 for none
     Station = 4096, // like Call, but with the SSID in the same text: "HS5TQA-12"
     HexDigits = 8192, // a text of hexadecimal digits only
+    Host = 16384, // the name or address of a server: spaces around it are left out
 };
 
 struct Field

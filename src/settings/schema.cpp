@@ -59,7 +59,15 @@ Issue assignText(const Field &field, void *draft, const Value &value)
     const char *text = value.type == Value::Type::Null ? "" : value.text;
     if (value.type != Value::Type::Text && value.type != Value::Type::Null)
         return Issue::WrongType;
-    const size_t length = std::strlen(text);
+    size_t length = std::strlen(text);
+    if (field.traits & Host)
+    {
+        // They come along when a name is copied from another page.
+        for (; *text == ' '; ++text)
+            --length;
+        while (length && text[length - 1] == ' ')
+            --length;
+    }
     if (length >= field.size || (field.max && length > field.max))
         return Issue::TooLong;
     const bool call = field.traits & (Call | Station), symbol = field.traits & Symbol;
@@ -68,10 +76,12 @@ Issue assignText(const Field &field, void *draft, const Value &value)
         return Issue::Missing;
     if (symbol && !isSymbol(text, length))
         return Issue::BadText;
-    for (const char *c = text; *c; ++c)
+    for (const char *c = text; c < text + length; ++c)
         if (call && c == text + base)
             continue; // the dash before the SSID
         else if (call ? !isLetter(*c) && !isDigit(*c) : static_cast<unsigned char>(*c) < 0x20 || *c == 0x7f)
+            return Issue::BadText;
+        else if (field.traits & Host && *c == ' ')
             return Issue::BadText;
         else if ((field.traits & Digits && !isDigit(*c)) || (field.traits & HexDigits && !isHexDigit(*c)))
             return Issue::BadText;

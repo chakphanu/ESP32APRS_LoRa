@@ -291,7 +291,7 @@ export const helps = {
   callsign: "Call sign without the SSID.", beacon: "Sends the position by itself.", use_gnss: "GPS is the position of the GNSS receiver, Fix the one below.", rf_to_inet: "Switch RF to Internet gateway.", inet_to_rf: "Switch Internet to RF gateway.",
   tx_timeslot: "Delay between consecutive RF transmissions, for all radios.", timestamp: "Sends the time with the position.",
   compress: "Sends the position in fewer characters.", slow_speed: "Up to this speed the station stands.",
-  fast_speed: "From this speed on a report goes out every Max Interval.",
+  fast_speed: "Higher than Low Speed. From this speed on a report goes out every Max Interval.",
   standing_interval: "Between two reports of a station that stands.", moving_interval: "The longest time between two reports while moving.",
   turn_interval: "The shortest time between two reports, used at a turn.", bt_service: "Of the service. Any UUID with 36 characters.",
   network: "The name of the network.", share: "WiFi NAT: shares the connection of the modem by WiFi.",

@@ -22,7 +22,7 @@ constexpr auto login = place(loginRows);
 
 constexpr Field clockRows[] = {
     {"time_zone", "h", Kind::Number, -12, 14, 0, SETTINGS_MEMBER(Configuration, timeZone)},
-    {"ntp_server", nullptr, Kind::Text, 0, 0, Needed, SETTINGS_MEMBER(Configuration, ntp_host)},
+    {"ntp_server", nullptr, Kind::Text, 0, 0, Needed | Host, SETTINGS_MEMBER(Configuration, ntp_host)},
 };
 constexpr auto clock = place(clockRows);
 

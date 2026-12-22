@@ -7,7 +7,7 @@ namespace {
 constexpr size_t start = offsetof(Configuration, aprs_port);
 
 constexpr Field fields[] = {
-    {"server", nullptr, Kind::Text, 0, 0, 0, Store::Chars,
+    {"server", nullptr, Kind::Text, 0, 0, Host, Store::Chars,
      offsetof(Configuration, igate_host) - start, sizeof(Configuration::igate_host)},
     {"port", nullptr, Kind::Number, 1, 65535, Whole, Store::U16, 0, sizeof(Configuration::aprs_port)},
 };

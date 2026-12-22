@@ -20,13 +20,16 @@ int main(int argc, char **argv)
     fw::web::registerAssets(server);
     assert(!server.routes.empty());
 
+    unsigned pages = 0;
     for (const auto &route : server.routes)
     {
         AsyncWebServerRequest first;
         route.second(&first);
         const auto &full = *first.response;
         assert(first.sent == 1 && full.status == 200 && full.size > 0 && !full.type.empty());
-        assert(full.headers.size() == 3 && full.headers.at("Content-Encoding") == "gzip");
+        const bool page = full.type == "text/html";
+        pages += page;
+        assert(full.headers.size() == 3U + page && (!page || full.headers.at("X-Frame-Options") == "DENY") && full.headers.at("Content-Encoding") == "gzip");
         assert(full.headers.at("Cache-Control") == "no-cache");
         const String etag = full.headers.at("ETag");
         assert(etag.size() == 20 && etag.compare(0, 3, "W/\"") == 0 && etag.back() == '"');
@@ -55,5 +58,6 @@ int main(int argc, char **argv)
             .write(reinterpret_cast<const char *>(full.data), full.size);
         std::ofstream(argv[1] + route.first + ".headers") << full.type << '\n' << etag << '\n';
     }
+    assert(pages == 1);
     std::printf("Web asset responses passed, %zu files\n", server.routes.size());
 }

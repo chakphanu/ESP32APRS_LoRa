@@ -7,7 +7,7 @@ namespace {
 
 constexpr Field rows[] = {
     {"enable", nullptr, Kind::Flag, 0, 1, Whole | Drives, SETTINGS_MEMBER(Configuration, vpn)},
-    {"server", nullptr, Kind::Text, 0, 0, 0, SETTINGS_MEMBER(Configuration, wg_peer_address)},
+    {"server", nullptr, Kind::Text, 0, 0, Host, SETTINGS_MEMBER(Configuration, wg_peer_address)},
     {"port", nullptr, Kind::Number, 1, 65534, Whole, SETTINGS_MEMBER(Configuration, wg_port)}, // the own one is one higher
     {"vpn_address", nullptr, Kind::Text, 0, 0, Ip, SETTINGS_MEMBER(Configuration, wg_local_address)},
     {"netmask", nullptr, Kind::Text, 0, 0, Ip, SETTINGS_MEMBER(Configuration, wg_netmask_address)},

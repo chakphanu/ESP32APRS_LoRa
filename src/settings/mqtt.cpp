@@ -9,7 +9,7 @@ namespace {
 
 constexpr Field brokerRows[] = {
     {"enable", nullptr, Kind::Flag, 0, 1, Whole | Drives, SETTINGS_MEMBER(Configuration, en_mqtt)},
-    {"server", nullptr, Kind::Text, 0, 0, 0, SETTINGS_MEMBER(Configuration, mqtt_host)},
+    {"server", nullptr, Kind::Text, 0, 0, Host, SETTINGS_MEMBER(Configuration, mqtt_host)},
     {"port", nullptr, Kind::Number, 1, 65535, Whole, SETTINGS_MEMBER(Configuration, mqtt_port)},
     {"user", nullptr, Kind::Text, 0, 0, 0, SETTINGS_MEMBER(Configuration, mqtt_user)},
     {"password", nullptr, Kind::Secret, 0, 0, 0, SETTINGS_MEMBER(Configuration, mqtt_pass)},
