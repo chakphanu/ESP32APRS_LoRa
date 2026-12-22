@@ -397,6 +397,34 @@ static void igateCase()
     out += gated ? "gated\n" : "refused\n";
 }
 
+// Rules of the message cipher that no recorded line shows.
+static void cipherRules()
+{
+    using namespace fw::messages;
+    const std::string digits = "00112233445566778899aAbBcCdDeEfF";
+    MessageKey key;
+    assert(parseKey(digits.c_str(), key) && key.bytes[0] == 0 && key.bytes[10] == 0xaa && key.bytes[15] == 0xff);
+    // A key of any other length is refused, and nothing is sent with it.
+    for (const std::string &text : {std::string(), digits.substr(0, 1), digits.substr(0, 31), digits + "0"})
+        assert(!parseKey(text.c_str(), key));
+
+    // Without its last block the text itself ends where the padding should be.
+    const auto cut = [&](const std::string &text) {
+        char base64[128], plain[128];
+        assert(text.size() == 48);
+        assert(encryptText(text, key, "W1AW", 7, base64, sizeof(base64)) == 88);
+        const size_t length = decryptText({base64, 64}, key, "W1AW", 7, plain, sizeof(plain));
+        assert(length == strlen(plain));
+        return std::string(plain, length);
+    };
+    const std::string text(45, 'x');
+    assert(cut(text + "\3\3\3") == text);
+    assert(cut(text + "x\3\3").empty() && cut(text + "\3x\3").empty());
+    assert(cut(text + "xx" + std::string(1, '\0')).empty() && cut(text + "xx\x11").empty());
+    // A block has 16 bytes, so 17 equal ones are no padding.
+    assert(cut(std::string(31, 'x') + std::string(17, '\x11')).empty());
+}
+
 struct Kind
 {
     const char *name;
@@ -412,6 +440,7 @@ int main(int argc, char **argv)
     const unsigned groups = all ? atoi(argv[1]) : 4;
     const uint64_t seed = argc > 2 ? strtoull(argv[2], nullptr, 10) : 1;
     msgQueue = messageRows;
+    cipherRules();
     out.reserve(1 << 20);
     for (const auto &kind : kinds)
     {
