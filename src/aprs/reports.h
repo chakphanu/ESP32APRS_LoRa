@@ -8,12 +8,9 @@
 // Position reports of the three roles, ready for the TX queue. They write into
 // storage of the caller and return the length, or zero with an empty text when
 // the line does not fit. taskAPRS only. `extra` and `telemetry` go before the
-// configured comment.
-//
-// Both tracker reports read only the given GNSS publication. The fixed one uses
-// it for the Mic-E altitude, which has always come from the receiver.
+// configured comment. The fixed tracker report reads only the settings.
 size_t trackerReport(const fw::position::PositionData &fix, std::string_view extra, char *out, size_t capacity);
-size_t fixedTrackerReport(const fw::position::PositionData &gnss, std::string_view extra, char *out, size_t capacity);
+size_t fixedTrackerReport(std::string_view extra, char *out, size_t capacity);
 
 struct StationPosition
 {

@@ -109,6 +109,15 @@ static void highSpeed()
     check(report(1200), "N0CALL-9>APE32A:!1345.00N/10030.00E>Test");
 }
 
+static void fixedAltitude()
+{
+    setup(true, 7);
+    config.trk_lat = 13.75;
+    config.trk_lon = 100.5;
+    config.trk_alt = 61;
+    check(fixedTrackerLine("").c_str(), "N0CALL-9>QSTUP0:`l:\x1cl \x1c>/\"4T}Test");
+}
+
 static void emptyPath()
 {
     setup();
@@ -133,6 +142,7 @@ int main()
     compressedTime();
     digitOverlay();
     highSpeed();
+    fixedAltitude();
     emptyPath();
     emptySymbol();
     puts("Known report lines passed");

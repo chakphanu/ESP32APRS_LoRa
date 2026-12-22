@@ -23,9 +23,12 @@ static String trackerLine(const fw::position::PositionData &fix, const char *ext
     return reportLine(trackerReport, fix, extra);
 }
 
-static String fixedTrackerLine(const fw::position::PositionData &fix, const char *extra)
+static String fixedTrackerLine(const char *extra)
 {
-    return reportLine(fixedTrackerReport, fix, extra);
+    char line[sizeof(txQueueType::Info)];
+    const size_t length = fixedTrackerReport(extra, line, sizeof(line));
+    assert(length && length == strlen(line));
+    return line;
 }
 
 static String igateLine(double lat, double lon, double alt, const char *extra)

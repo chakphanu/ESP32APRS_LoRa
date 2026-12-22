@@ -179,13 +179,13 @@ size_t trackerReport(const fw::position::PositionData &fix, std::string_view ext
     return line.length();
 }
 
-size_t fixedTrackerReport(const fw::position::PositionData &gnss, std::string_view extra, char *out, size_t capacity)
+size_t fixedTrackerReport(std::string_view extra, char *out, size_t capacity)
 {
     LineWriter line(out, capacity);
     const Symbol symbol = symbolOf(config.trk_symbol, {'/', '['});
     if (trackerUsesMice())
     {
-        appendMice(line, {config.trk_lat, config.trk_lon, 0, 0, (int)gnss.altitudeM(), config.trk_mice_type, symbol});
+        appendMice(line, {config.trk_lat, config.trk_lon, 0, 0, (int)config.trk_alt, config.trk_mice_type, symbol});
     }
     else
     {

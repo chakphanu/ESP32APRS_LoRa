@@ -129,12 +129,13 @@ bool publishWeatherAverage()
 #endif
 
 // Format and queue one position report. The line lives on the stack of these
-// leaf calls, not in the frame of the task.
-__attribute__((noinline)) void queueTrackerReport(size_t (*format)(const fw::position::PositionData &, std::string_view, char *, size_t),
-                                                  const fw::position::PositionData &fix, std::string_view extra)
+// leaf calls, not in the frame of the task. Without a fix the tracker reports
+// the position of its settings.
+__attribute__((noinline)) void queueTrackerReport(const fw::position::PositionData *fix, std::string_view extra)
 {
     char line[sizeof(txQueueType::Info)];
-    const size_t length = format(fix, extra, line, sizeof(line));
+    const size_t length = fix ? trackerReport(*fix, extra, line, sizeof(line))
+                              : fixedTrackerReport(extra, line, sizeof(line));
     log_d("TRACKER RAW: %s\n", line);
     if (length)
         pkgTxPush(line, length, 0, fw::aprs::trackerChannels());
@@ -171,10 +172,7 @@ void taskAPRS(void *pvParameters)
     pinMode(fw::board::bpfTaskOutputPin, OUTPUT);
     digitalWrite(fw::board::bpfTaskOutputPin, HIGH);
 #endif
-    APRS_init(&config);
-#ifdef RF2
-    APRS_init2(&config);
-#endif
+    fw::radio::startRadios();
     // APRS_setCallsign(config.igate_mycall, config.igate_ssid);
     sendTimer = millis() - (config.igate_interval * 1000) + 30000;
     // igateTLM.TeleTimeout = millis() + 60000; // 1Min
@@ -475,7 +473,7 @@ void taskAPRS(void *pvParameters)
 
                 if (trackerGps) // TRACKER by GPS
                 {
-                    queueTrackerReport(trackerReport, fix, extraText);
+                    queueTrackerReport(&fix, extraText);
 #ifdef LOG_FILE
                     if (config.log & LOG_TRACKER)
                     {
@@ -485,7 +483,7 @@ void taskAPRS(void *pvParameters)
                 }
                 else // TRACKER by FIX position
                 {
-                    queueTrackerReport(fixedTrackerReport, fix, extraText);
+                    queueTrackerReport(nullptr, extraText);
 #ifdef LOG_FILE
                     if (config.log & LOG_TRACKER)
                     {

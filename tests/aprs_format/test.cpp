@@ -247,7 +247,7 @@ static void trackerCase()
         LastLng = fix.longitude + rnd.between(-0.02, 0.02);
     }
     lastTimeStamp = rnd.one(4) ? 0 : nowSec - time_t(rnd.below(400));
-    const String line = rnd.one(4) ? fixedTrackerLine(fix, extra()) : trackerLine(fix, extra());
+    const String line = rnd.one(4) ? fixedTrackerLine(extra()) : trackerLine(fix, extra());
     print("line ", line.c_str(), line.length());
     trackerState();
 }
@@ -258,9 +258,8 @@ static void fixedCase()
     config.trk_lat = latitude();
     config.trk_lon = longitude();
     config.trk_alt = altitude();
-    fw::position::PositionData fix{};
-    fix.altitudeCm = std::floor(altitude() * 100);
-    const String line = fixedTrackerLine(fix, extra());
+    altitude(); // Keeps the sequence of the recorded cases.
+    const String line = fixedTrackerLine(extra());
     print("line ", line.c_str(), line.length());
 }
 

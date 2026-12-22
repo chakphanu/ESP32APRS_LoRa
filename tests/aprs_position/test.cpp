@@ -488,7 +488,8 @@ static void emptyMatchesNoFix()
     assert(copies == 1 && SB_SPEED == 0 && tx_counter == 1 && packets.empty());
     assert(tx_interval == config.trk_slowinterval && EVENT_TX_POSITION == 0);
 
-    // Fixed Mic-E before any publication carries altitude 0, as the parser did.
+    // A fixed Mic-E report carries the altitude of the settings, 42 m, and
+    // nothing of the receiver.
     reset();
     positionStatus = fw::data::ReadStatus::Empty;
     config.trk_gps = false;
@@ -507,7 +508,7 @@ static void emptyMatchesNoFix()
     publishFix(fix);
     EVENT_TX_POSITION = 1;
     trackerTick();
-    assert(packets == empty && empty.size() == 1 && empty[0].find("\"3r}") != String::npos);
+    assert(packets == empty && empty.size() == 1 && empty[0].find("\"4A}") != String::npos);
 }
 
 // Run one SmartBeacon tick with a due beacon, then IGate and Digi, from one
