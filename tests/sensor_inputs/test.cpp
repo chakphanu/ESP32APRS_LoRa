@@ -648,7 +648,8 @@ bool modbusPzemFunction() {
     return ok;
 }
 
-// Only a temperature is below zero in a register.
+// Only a temperature of a known module is below zero in a register. What a generic register
+// means is known to its equation alone.
 bool modbusSigned() {
     setupModbus(-1);
     config.sensor[1].enable = false;
@@ -665,13 +666,21 @@ bool modbusSigned() {
     reads(PORT_M701, SENSOR_TEMPERATURE, -50);
     reads(PORT_M702, SENSOR_TEMPERATURE, -5);
     for (const uint16_t type : {SENSOR_TEMPERATURE, SENSOR_SOIL_TEMPERATURE, SENSOR_WATER_TEMPERATURE}) {
-        reads(PORT_MODBUS_16, type, -50);
-        reads(PORT_MODBUS_32, type, int32_t(0xffceffce));
+        reads(PORT_MODBUS_16, type, 65486);
+        reads(PORT_MODBUS_32, type, 0xffceffce);
     }
     reads(PORT_M701, SENSOR_CO2, 65486);
     reads(PORT_M702, SENSOR_HUMIDITY, 6548.6);
     reads(PORT_MODBUS_16, SENSOR_WATER_LEVEL, 65486);
     reads(PORT_MODBUS_32, SENSOR_VOLTAGE, 0xffceffce);
+    // A module with 0.01 degrees a step from -400 on uses the upper half.
+    const uint16_t offset[] = {42500};
+    modbus.responseWords = offset;
+    setupRow(0, PORT_MODBUS_16, 5000, 1);
+    config.sensor[0].type = SENSOR_TEMPERATURE;
+    config.sensor[0].eqns[1] = 0.01f;
+    config.sensor[0].eqns[2] = -400;
+    ok &= sampleRow(0) && std::fabs(sen[0].sample - 25) < 1e-4;
     modbus.responseWords = nullptr;
     return ok;
 }

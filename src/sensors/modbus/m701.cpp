@@ -16,7 +16,8 @@ ModbusMeasurement measurement(uint16_t type)
     case SENSOR_TVOC: return {2};
     case SENSOR_PM25: return {3};
     case SENSOR_PM100: return {4};
-    case SENSOR_TEMPERATURE: return {5};
+    // Below zero in two's complement. Not checked with a real module.
+    case SENSOR_TEMPERATURE: return {5, -1, ModbusScale::Unit, true};
     case SENSOR_HUMIDITY: return {6};
     default: return {-1};
     }

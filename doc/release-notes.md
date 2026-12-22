@@ -163,11 +163,11 @@ A chip that answers with something that is not a number, or an equation whose re
 now counts as a failed read. The last good reading stays until it is old, and the next try is
 after 30 seconds.
 
-### Temperatures below zero over Modbus
+### Temperatures below zero of the M701 and M702
 
-A Modbus register is read as a number with a sign if the type of the sensor is a temperature.
--5.0 degrees used to show as 6548.6. This holds for the M701, the M702 and both generic Modbus inputs. All
-other types are read without a sign, as before. This is not yet tested with a real module.
+These modules send a temperature below zero as a number with a sign. -5.0 degrees of an M702 used to show as
+6548.6. This is not yet tested with a real module. The generic Modbus inputs still read a register
+without a sign.
 
 ### APRS weather is rounded
 

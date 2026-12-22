@@ -130,12 +130,11 @@ bool fw::sensor::readModbusSensor(const Reading &reading)
             continue;
         const uint16_t first = modbus.getResponseBuffer(measurement.firstRegister);
         const uint16_t low = measurement.lowRegister >= 0 ? modbus.getResponseBuffer(measurement.lowRegister) : 0;
-        const Unit unit = quantityOf(inputs.sensor[i].type).unit;
-        const double value = measurement.decode(first, low, unit);
+        const double value = measurement.decode(first, low);
         if (generic)
             reading.publishRaw(i, value);
         else
-            reading.publish(i, Measured::in(unit, value));
+            reading.publish(i, Measured::in(quantityOf(inputs.sensor[i].type).unit, value));
     }
     return true;
 }
