@@ -23,6 +23,7 @@ inline constexpr Profile ownProfile = {
     .panel = {.reset = 21},
     // Vext in the schematic HTIT-WB32LA(F)_V3.1. The pull-ups of the panel's bus hang on it, too.
     .panelSupply = 36,
+    .header = pinMask(2, 3, 4, 5, 6, 7, 19, 20, 26, 33, 34, 38, 39, 40, 41, 42, 45, 46, 47, 48),
 };
 
 } // namespace fw::board

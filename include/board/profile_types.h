@@ -197,6 +197,8 @@ struct Profile {
     PinMask taken = 0;     // For nothing: no I2C, UART or analog input
     PinMask notSerial = 0; // Only for I2C
     PinMask notAnalog = 0; // Not for an analog input
+    // The pins that the maker or a devkit leaves to the user. 0: nobody has told.
+    PinMask header = 0;
 
     constexpr bool hasRailFor(RailUse use) const
     {

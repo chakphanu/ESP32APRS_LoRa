@@ -132,6 +132,9 @@ export const radioStates = {
 export const presets = { uhf: "UHF", vhf: "VHF", cb: "AS923", g3ruh: "G3RUH", ais: "AIS" };
 
 // By the key of a setting.
+// The groups of settings that name a pin.
+export const pinUsers = { radio_pins: "RF", radio2_pins: "RF2", uart: "UART", i2c: "I2C_", modbus: "MODBUS", modem: "PPP", power: "PWR GPIO" };
+
 export const labels = {
   enable: "Enable", chip: "Chip Type", mode: "Modem", freq: "Frequency", freq_offset: "Offset Freq", power: "TX Power (internal PA)",
   pa_gain: "PA", max_power: "Max Power", lna_gain: "LNA", rx_boost: "RX Boost",

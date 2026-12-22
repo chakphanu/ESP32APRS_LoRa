@@ -13,7 +13,7 @@ globalThis.fetch = async (url, { method }) => {
   }
   assert.equal(method, "GET");
   const fields = url.includes("uart/") ? [{ key: "enable", value: false, ...(url.endsWith("2") ? { used: "gnss" } : { used: "of later" }) }, { key: "baud_rate", value: 0, options: [[0], [9600]] }]
-    : url.endsWith("/radio_pins") ? [{ key: "cs_pin", fixed: true, value: 18, min: -1, max: 39 }, { key: "irq_pin", value: 26, min: -1, max: 39 }]
+    : url.endsWith("/radio_pins") ? [{ key: "cs_pin", fixed: true, value: 18, min: -1, max: 39 }, { key: "irq_pin", also: "uart/3", value: 26, min: -1, max: 39 }]
     : [{ key: "gnss_port", value: 4, options: [[0], [1], [2], [4]] }, { key: "enable", value: true }];
   return new Response(JSON.stringify({ tag: "1", fields }));
 };
@@ -69,7 +69,7 @@ for (const group of ["uart/3", "i2c/2", "modem", "radio2_pins"]) assert.ok(asked
 assert.ok(!asked.includes("settings/wiring"));
 
 // The pins are read again after the switch was saved, and not before.
-system = { uarts: 1, i2c_buses: 1, modem: false, radio2: false, wired_pins: true };
+system = { uarts: 1, i2c_buses: 1, modem: false, radio2: false, wired_pins: true, free_pins: [2, 39] };
 const wired = await show();
 const reads = () => asked.filter((path) => path === "settings/radio_pins").length;
 assert.equal(reads(), 1);
@@ -88,6 +88,9 @@ assert.equal(reads(), 2);
 const fixed = byId("radio_pins-cs_pin");
 assert.ok(fixed.disabled && !byId("radio_pins-irq_pin").disabled);
 assert.equal(byId("radio_pins-cs_pin-used").textContent, "Wired on the board.");
-assert.equal(byId("radio_pins-irq_pin-used").textContent, "");
+// Who else has a pin. The number of a port is that of the chip.
+assert.equal(byId("radio_pins-irq_pin-used").textContent, "UART2 has this pin, too.");
+assert.match(wired.textContent, /Free on the headers: 2, 39\./);
+assert.ok(!page.textContent.includes("Free on the headers"));
 console.log("Hardware page passed");
 process.exit(0);

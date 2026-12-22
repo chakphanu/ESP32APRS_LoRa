@@ -41,6 +41,7 @@ inline constexpr Profile ownProfile = {
     // BOOT 0, PPS 7, panel and QWIIC 8 and 9, CS of the SD card 10, GNSS wake 16, button 2 17, LED 18.
     .notSerial = pinMask(0, 7, 8, 9, 10, 16, 17, 18),
     .notAnalog = pinMask(5, 6), // GNSS
+    .header = pinMask(2, 39, 42, 43, 44, 45, 46, 47, 48),
 };
 
 } // namespace fw::board

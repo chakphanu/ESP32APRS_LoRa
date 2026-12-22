@@ -4,6 +4,7 @@
 #include "json_object.h"
 #include "board/profile.h"
 #include "config.h"
+#include "config/pin_uses.h"
 #include "config/wiring.h"
 #include "config_persistence.h"
 #include "network/aprs_is.h"
@@ -62,6 +63,11 @@ constexpr uint8_t radios = 1;
 
 bool describeSystem(JsonObject &json, const Shown &shown)
 {
+    board::PinMask pins = 0;
+    if (const settings::Read read; read)
+        pins = settings::freePins(config);
+    else
+        return false;
     json.text("host", shown.host[0] ? shown.host : "ESP32APRS_LoRa");
     json.text("version", VERSION VERSION_BUILD);
 #ifdef NO_WIREGUARD
@@ -110,6 +116,11 @@ bool describeSystem(JsonObject &json, const Shown &shown)
 #endif
     json.flag("display", display::present);
     json.flag("wired_pins", settings::wiredPins.count > 0);
+    json.beginList("free_pins");
+    for (int pin = 0; pin < 64; ++pin)
+        if (pins >> pin & 1)
+            json.item(pin);
+    json.endList();
     json.number("uarts", settings::uartCount);
     json.number("i2c_buses", settings::i2cCount);
     return true;

@@ -13,6 +13,8 @@ inline constexpr Profile ownProfile = {
     .power = {-1, false},
     .wired = Wired::Radio | Wired::Uart0 | Wired::I2c,
     .panel = {.reset = 16},
+    // From lists of its pins: no schematic was found.
+    .header = pinMask(12, 13, 17, 22, 23, 25, 32, 33, 34, 35, 36, 39),
 };
 
 } // namespace fw::board

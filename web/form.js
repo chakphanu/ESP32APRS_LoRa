@@ -1,8 +1,8 @@
 // Draws a group of settings from the description that the device sends, and
 // saves the changed values. The rules live in the device: this file only shows
 // its limits and asks it again when a value changes them.
-import { h, api, keep, words } from "./core.js";
-import { text, labels, ownLabels, choices, usualSymbols } from "./text.js";
+import { h, api, fill, keep, words } from "./core.js";
+import { text, labels, ownLabels, choices, pinUsers, usualSymbols } from "./text.js";
 import { help } from "./help.js";
 
 // 0x12 and 18 are the same number. Anything else goes to the device as it is,
@@ -14,6 +14,12 @@ const decimal = (value) => (typeof value === "number" ? "= " + value : "");
 // A number that stands for something has its words in choices or on the page. A
 // switch with two words, such as LOW and HIGH, is a choice as well.
 const optionsOf = (field) => field.options || choices[field.key]?.map((name, i) => [i, name]).slice(0, (field.max ?? 1) + 1);
+
+// Who else has a pin: "uart/1", where the ports of the chip count from 0, or a part of the board.
+function alsoHas(user) {
+  const [group, number] = user.split("/"), name = pinUsers[group];
+  return name ? fill(help.pinAlso, { name: name + (["uart", "i2c"].includes(group) ? number - 1 : "") }) : help.pinTaken;
+}
 
 // The kind of control that a field needs. The limits may change it: a chip has a
 // range for its power and another one has a list.
@@ -215,7 +221,8 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
     return row;
   }
 
-  const tellUse = (row, now) => { row.used.textContent = row.field.fixed ? help.fixedPin : (!now && help.usedBy[row.field.used]) || ""; };
+  const tellUse = (row, now) => { row.used.textContent = [row.field.fixed && help.fixedPin, row.field.also && alsoHas(row.field.also),
+    !now && help.usedBy[row.field.used]].filter(Boolean).join(" "); };
 
   // The answer belongs to the values that were sent with the request. What it
   // says of a value that the user has changed again meanwhile is out of date.
@@ -257,6 +264,7 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
       row.unit.textContent = decimal(now);
     }
     // The device has not seen the new value yet.
+    row.field.also = undefined;
     tellUse(row, now);
     row.field.issue = undefined;
     row.node.ariaInvalid = null;

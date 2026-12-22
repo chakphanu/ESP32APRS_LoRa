@@ -34,7 +34,7 @@ function parts(system) {
 export default async function mod(page) {
   const system = await get("system");
   let ports = parts(system), custom;
-  page.append(h("p", { className: "dim" }, help.pinsHelp));
+  page.append(h("p", { className: "dim" }, help.pinsHelp + (system.free_pins?.length ? " " + fill(help.freePins, { pins: system.free_pins.join(", ") }) : "")));
   if (system.wired_pins) {
     const wiring = settingsForm("wiring", text.wiring, { warn, onDraw: () => {
       const now = wiring.stored("custom_wiring")?.value;

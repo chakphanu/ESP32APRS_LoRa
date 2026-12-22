@@ -10,6 +10,7 @@ inline constexpr Profile ownProfile = {
     .radio = {{.chip = RF_SX1262, .pins = {8, 10, 6, 7, 5, 4, 3}, .drive = {Pa::None}}},
     .display = false,
     .wired = Wired::Radio, // Inside the module
+    .header = pinMask(0, 1, 2, 9, 18, 19, 20, 21),
 };
 
 } // namespace fw::board

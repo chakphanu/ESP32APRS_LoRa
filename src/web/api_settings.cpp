@@ -8,6 +8,7 @@
 #include "aprs/task.h"
 #include "config.h"
 #include "config/groups.h"
+#include "config/pin_uses.h"
 #include "config_persistence.h"
 #include "gnss/task.h"
 #include "messaging/owner_acts.h"
@@ -106,6 +107,7 @@ struct Reply
     Problem problem;
     const char *used = nullptr; // what uses it while it is off
     uint32_t fixed = 0;         // one bit for each field that the board has wired
+    PinUser others[maxFields] = {}; // who else has the pin of each field
     bool stored = false, saved = false, changed = false;
 
     Reply(const LiveGroup &of, unsigned number)
@@ -130,7 +132,7 @@ size_t Reply::describe(unsigned index)
     json.text("key", field.key);
     if (field.unit)
         json.text("unit", field.unit);
-    if (field.traits & Drives)
+    if (field.traits & (Drives | Pin)) // Who else has a pin depends on the pin.
         json.flag("drives", true);
     if (field.traits & Advanced)
         json.flag("advanced", true);
@@ -140,6 +142,12 @@ size_t Reply::describe(unsigned index)
         json.flag("hex", true);
     if (!limits.active)
         json.flag("active", false);
+    if (others[index].group)
+    {
+        char user[24];
+        snprintf(user, sizeof(user), "%s/%u", others[index].group, others[index].row + 1u);
+        json.text("also", user);
+    }
     if (issues[index] != Issue::None)
         json.text("issue", issueName(issues[index]));
 
@@ -287,6 +295,13 @@ Edits applyBody(const char *body, Reply &reply)
     return accept(group, reply.before, reply.draft, changed, reply.issues) ? Edits::Good : Edits::Refused;
 }
 
+// Under a lock of the settings.
+void findOthers(Reply &reply)
+{
+    for (unsigned i = 0; i < reply.in.group.count; ++i)
+        reply.others[i] = otherPinUser(config, reply.in, reply.row, i, reply.draft);
+}
+
 enum class Stored { Busy, Changed, Done };
 
 Stored store(Reply &reply)
@@ -309,6 +324,7 @@ Stored store(Reply &reply)
     }
     writeLive(group, reply.live, reply.draft, reply.row);
     reply.used = usedAnyway(reply.in.key, reply.row);
+    findOthers(reply);
     if (reply.changed)
         reportAgain(reply.effect.reports);
     // With the same lock: no wait for another one, and nobody else's change in between.
@@ -334,6 +350,7 @@ bool copyLive(Reply &reply)
     for (unsigned i = 0; i < reply.in.group.count; ++i)
         if (!config.custom_wiring && isWired(reply.in, i, reply.row))
             reply.fixed |= 1u << i;
+    findOthers(reply);
     return true;
 }
 
@@ -399,6 +416,8 @@ void edit(AsyncWebServerRequest *request, const std::shared_ptr<Reply> &reply, c
             break;
         return save(request, reply);
     }
+    if (const Read read; read) // Only told, so an answer without it is better than none.
+        findOthers(*reply);
     sendReply(request, reply, 200);
 }
 

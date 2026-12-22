@@ -22,6 +22,7 @@ inline constexpr Profile ownProfile = {
     .leds = {18, 18},
     .panel = {38, 39, 40, 41, 42, 21},
     .panelSupply = 3, // Also the GNSS.
+    .header = pinMask(4, 5, 6, 7, 17, 26, 37, 43, 44, 45, 46),
 };
 
 } // namespace fw::board

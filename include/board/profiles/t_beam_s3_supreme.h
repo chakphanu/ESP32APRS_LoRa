@@ -28,6 +28,7 @@ inline constexpr Profile ownProfile = {
               {PmuOutput::DC3}},  // M.2 socket
     .railCount = 8,
     .bmeAddress = 0x77,
+    .header = pinMask(2, 3, 21, 38, 39, 43, 44, 45, 46, 48),
 };
 
 } // namespace fw::board

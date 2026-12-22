@@ -37,7 +37,7 @@ source = source.replace(table, table + '    {"secret", secretGroup, AT(path[3])}
 open(sys.argv[1], "w").write(source.replace("namespace fw::settings {\n", '#include "secret_group.h"\nnamespace fw::settings {\n', 1))
 PY
 "${CXX:-c++}" $flags $board -I. -Wall -Wextra -Werror -Wno-overloaded-virtual -Wno-unused-parameter -Wno-maybe-uninitialized \
-    test.cpp "$tmp/groups.cpp" ../../src/web/api_settings.cpp ../../src/web/api_device.cpp ../../src/web/json_body.cpp ../../src/web/request_guard.cpp ../../src/web/login.cpp ../../src/web/used_anyway.cpp ../../src/config/serial_settings.cpp ../../src/settings/*.cpp "$tmp"/*.o -o "$tmp/test"
+    test.cpp "$tmp/groups.cpp" ../../src/config/pin_uses.cpp ../../src/web/api_settings.cpp ../../src/web/api_device.cpp ../../src/web/json_body.cpp ../../src/web/request_guard.cpp ../../src/web/login.cpp ../../src/web/used_anyway.cpp ../../src/config/serial_settings.cpp ../../src/settings/*.cpp "$tmp"/*.o -o "$tmp/test"
 "$tmp/test" > "$tmp/answers"
 "$tmp/test" limits > "$tmp/limits.now"
 python3 limits.py "$tmp/limits.now"

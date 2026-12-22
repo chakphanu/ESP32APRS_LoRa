@@ -7,6 +7,7 @@
 #include "app/restart.h"
 #include "aprs/telemetry.h"
 #include "config/factory_key.h"
+#include "config/pin_uses.h"
 #include "config/wiring.h"
 #include "config.h"
 #include "config_persistence.h"
@@ -985,6 +986,39 @@ static void testHardware()
            refused("i2c/2", "scl_pin", "{\"scl_pin\":23}") && !saves && !fw::settings::wiredOtherwise(config));
     assert(set("radio_pins", "{\"cs_pin\":18}").status == 200 && set("radio_pins", "{\"tx_switch_pin\":4}").status == 200);
     assert(set("i2c/1", "{\"sda_pin\":15}").status == 200 && config.i2c_sda_pin == 15);
+    // Who else has a pin, for the values on the page. A port that is off has none.
+    const auto check = [](const char *group, const char *values) {
+        return talk(request("POST " + api + group + "/check", login, "{\"values\":" + std::string(values) + "}"));
+    };
+    const auto also = [](const Answer &answer, const char *key, const char *user) {
+        return answer.status == 200 && answer.field(key).find("\"also\":\"" + std::string(user) + "\"") != std::string::npos;
+    };
+    config.rf.en = true;
+    config.rf1.en = config.modbus_enable = config.ppp_enable = config.i2c_enable = false;
+    config.uart0_enable = config.uart1_enable = config.uart2_enable = false;
+    config.i2c1_enable = true;
+    config.pwr_gpio = -1;
+    assert(!check("uart/3", "{\"rx_pin\":18}").has("also"));
+    assert(also(check("uart/3", "{\"enable\":true,\"rx_pin\":18}"), "rx_pin", "radio_pins/1"));
+    assert(also(check("uart/3", "{\"enable\":true,\"rx_pin\":13,\"tx_pin\":13}"), "tx_pin", "uart/3"));
+    assert(also(check("uart/3", "{\"enable\":true,\"tx_pin\":22}"), "tx_pin", "i2c/2"));
+    assert(also(check("power", "{\"power_pin\":35}"), "power_pin", "board/1")); // The interrupt of the PMU
+    assert(also(check("power", "{\"power_pin\":32}"), "power_pin", "board/1"));  // Not on a header
+    assert(!check("power", "{\"power_pin\":25}").has("also") && !check("power", "{\"power_pin\":-1}").has("also"));
+    // The pins that the board has for a part are right for it, and only for it.
+    assert(!get("radio_pins").has("also") && !get("i2c/2").has("also") && !check("radio_pins", "{\"irq_pin\":33}").has("also"));
+    config.uart1_enable = true;
+    assert(!get("uart/2").has("also"));
+    assert(also(set("uart/3", "{\"enable\":true,\"rx_pin\":34,\"tx_pin\":-1,\"baud_rate\":9600}"), "rx_pin", "uart/2"));
+    assert(also(get("uart/2"), "rx_pin", "uart/3"));
+    config.uart0_enable = config.uart1_enable = config.uart2_enable = false;
+    // T-Beam V1.2: 2, 12 and 15 are free as well, but the chip looks at them at its start.
+    using fw::board::pinMask;
+    assert(fw::settings::freePins(config) == pinMask(13, 14, 25, 36, 39));
+    config.i2c_enable = true, config.i2c_sda_pin = 13, config.i2c_sck_pin = 14;
+    config.pwr_gpio = 25;
+    assert(fw::settings::freePins(config) == pinMask(36, 39));
+    config.pwr_gpio = -1;
     assert(set("wiring", "{\"custom_wiring\":true}").status == 200 && set("radio_pins", "{\"cs_pin\":5}").status == 200 && config.rf.nss_gpio == 5);
     assert(set("wiring", "{\"custom_wiring\":false}").status == 200 && config.rf.nss_gpio == 18);
     reset();

@@ -1,5 +1,6 @@
 #include "api.h"
 #include "board/profile.h"
+#include "config/pin_uses.h"
 #include "json_object.h"
 #include "config.h"
 #include "config_persistence.h"
@@ -93,6 +94,9 @@ static std::string get(const std::string &path, int status = 200, size_t step = 
     assert(text.size() == response.length);
     return text;
 }
+
+// config/pin_uses.cpp has a test of its own.
+fw::board::PinMask fw::settings::freePins(const Configuration &) { return fw::board::pinMask(0, 39, 47); }
 
 static bool has(const std::string &text, const char *part) { return text.find(part) != std::string::npos; }
 
@@ -279,7 +283,7 @@ int main()
     const std::string longest = get("/api/v1/system");
     assert(has(longest, "\\u0001\",\"version\"") && has(longest, "\"vpn\":true,\"mqtt\":true,\"bluetooth\":true,\"radio2\":"));
     const std::string wired = fw::board::profile.wired ? "true" : "false";
-    assert(has(longest, (",\"modem\":true,\"log\":false,\"display\":false,\"wired_pins\":" + wired + ",\"uarts\":3,\"i2c_buses\":2}").c_str()));
+    assert(has(longest, (",\"modem\":true,\"log\":false,\"display\":false,\"wired_pins\":" + wired + ",\"free_pins\":[0,39,47],\"uarts\":3,\"i2c_buses\":2}").c_str()));
     std::strcpy(config.host_name, "my \"node\"");
 
     assert(get("/api/v1/state") == "{\"commands_insecure\":false,\"igate\":false,\"digi\":false,\"wx\":false,\"tracker\":false,\"aprs_is\":false,"

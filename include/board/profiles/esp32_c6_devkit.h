@@ -10,6 +10,7 @@ inline constexpr Profile ownProfile = {
     .file = "HTCT62",
     .radio = {{.chip = RF_SX1262, .pins = {8, 10, 6, 7, 5, 4, 3}, .drive = {Pa::Own}}},
     .display = false,
+    .header = pinMask(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 15, 18, 19, 20, 21, 22, 23),
 };
 
 } // namespace fw::board

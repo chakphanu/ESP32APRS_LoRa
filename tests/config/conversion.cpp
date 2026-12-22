@@ -2,6 +2,7 @@
 // The numbers of the rows are in old_rows.cpp.
 #include "config.h"
 #include "LITTLEFS.h"
+#include "config/pin_uses.h"
 #include "normalize.h"
 #include "sensors/quantity.h"
 #include "sensors/raw_inputs.h"
@@ -369,10 +370,31 @@ void testChecked()
 }
 
 #ifdef TEST_FACTORY_CONFIG
+// Nothing of a new device shares a pin.
+void testFactoryPins()
+{
+    unsigned shared = 0;
+    for (const LiveGroup &in : liveGroups())
+        for (unsigned row = 0; row < (in.rows ? in.rows : 1); ++row)
+        {
+            alignas(8) uint8_t draft[maxDraft];
+            readLive(in.group, reinterpret_cast<const char *>(&config) + in.offset + row * in.rowSize, draft, row);
+            for (unsigned i = 0; i < in.group.count; ++i)
+                if (const PinUser other = otherPinUser(config, in, row, i, draft); other.group)
+                {
+                    printf("%s/%u %s: pin %g is also that of %s/%u\n", in.key, row + 1, in.group.fields[i].key,
+                           numberOf(in.group.fields[i], draft), other.group, other.row + 1);
+                    ++shared;
+                }
+        }
+    assert(!shared);
+}
+
 void testFactory()
 {
     memset(static_cast<void *>(&config), 0, sizeof(config));
     defaultConfig(config);
+    testFactoryPins();
     const std::string file = stored(config);
     assert(!load().converted);
 

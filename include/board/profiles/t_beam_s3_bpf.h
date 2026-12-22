@@ -29,6 +29,7 @@ inline constexpr Profile ownProfile = {
               {PmuOutput::ALDO4, RailUse::Gnss},
               {PmuOutput::DC3}},
     .railCount = 7,
+    .header = pinMask(2, 15, 17, 38, 40, 41, 42, 43, 44, 45, 46, 47, 48),
 };
 
 } // namespace fw::board

@@ -95,6 +95,12 @@ public:
         shortest(y);
         print("]");
     }
+    void item(int value)
+    {
+        print(first_ ? "" : ",");
+        first_ = false;
+        print("%d", value);
+    }
     void item(const char *text)
     {
         print(first_ ? "" : ",");

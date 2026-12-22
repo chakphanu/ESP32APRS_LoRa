@@ -52,9 +52,12 @@ while read -r line; do
     "${CXX:-c++}" $flags -I. -I"$tmp" -I"$json" -I../../include -I../../src -c ../../src/config/json_fields.cpp -o "$tmp/json.o" &
     "${CXX:-c++}" $flags -I. -I"$tmp" -I"$json" -I../../include -I../../src/config -c conversion.cpp -o "$tmp/test.o" &
     "${CXX:-c++}" $flags -I. -I"$tmp" -I"$json" -I../../include -I../../src/config -c golden.cpp -o "$tmp/golden.o" &
+    for source in ../../src/settings/*.cpp ../../src/config/groups.cpp ../../src/config/pin_uses.cpp; do
+        "${CXX:-c++}" $flags -I. -I"$tmp" -I../../include -I../../src -c "$source" -o "$tmp/pins_$(basename "$source" .cpp).o" &
+    done
     "${CXX:-c++}" $flags -I. -I../../include -c ../../src/config/normalize.cpp -o "$tmp/units.o"
     wait
-    "${CXX:-c++}" $flags "$tmp/defaults.o" "$tmp/board_defaults.o" "$tmp/config.o" "$tmp/json.o" "$tmp/test.o" "$tmp/units.o" -o "$tmp/factory"
+    "${CXX:-c++}" $flags "$tmp/defaults.o" "$tmp/board_defaults.o" "$tmp/config.o" "$tmp/json.o" "$tmp/test.o" "$tmp/units.o" "$tmp"/pins_*.o -o "$tmp/factory"
     "${CXX:-c++}" $flags "$tmp/defaults.o" "$tmp/board_defaults.o" "$tmp/config.o" "$tmp/json.o" "$tmp/golden.o" "$tmp/units.o" -o "$tmp/golden/$name"
     printf '%s: ' "$name"
     "$tmp/factory"

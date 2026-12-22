@@ -13,6 +13,7 @@ inline constexpr Profile ownProfile = {
     .power = {-1, false},
     .wired = Wired::Radio | Wired::Uart0 | Wired::I2c,
     .leds = {25},
+    .header = pinMask(0, 4, 12, 34, 36, 39),
 };
 
 } // namespace fw::board
