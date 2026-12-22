@@ -21,6 +21,7 @@
 #include "position/gnss.h"
 #include "position/ui.h"
 #include "api.h"
+#include "api_device.h"
 #include "api_settings.h"
 #include "file_table.h"
 #include "assets.h"
@@ -265,11 +266,6 @@ void setMainPage(AsyncWebServerRequest *request)
 		"//document.getElementById(tabName).style.display = \"block\";\n"
 		"if (tabName == 'DashBoard') {\n"
 		"loadTab(\"/dashboard\");\n");
-#ifndef NO_WIREGUARD
-	strcat(webString,
-		"} else if (tabName == 'VPN') {\n"
-		"loadTab(\"/vpn\");\n");
-#endif
 #ifdef MQTT
 	strcat(webString,
 		"} else if (tabName == 'MQTT') {\n"
@@ -434,9 +430,6 @@ void setMainPage(AsyncWebServerRequest *request)
 		"<div class=\"row\">\n"
 		"<ul class=\"nav nav-tabs\" style=\"margin: 5px;\">\n"
 		"<button class=\"nav-tabs\" onclick=\"selectTab(event, 'DashBoard')\">DashBoard</button>\n");
-#ifndef NO_WIREGUARD
-	strcat(webString, "<button class=\"nav-tabs\" onclick=\"selectTab(event, 'VPN')\">VPN</button>\n");
-#endif
 #ifdef MQTT
 	strcat(webString, "<button class=\"nav-tabs\" onclick=\"selectTab(event, 'MQTT')\">MQTT</button>\n");
 #endif
@@ -2064,301 +2057,6 @@ void handle_format(AsyncWebServerRequest *request)
 
 	request->send(200, "text/html", html); // send to someones browser when asked
 }
-
-#ifndef NO_WIREGUARD
-void handle_vpn(AsyncWebServerRequest *request)
-{
-	if (!fw::web::loggedIn(request))
-	{
-		return request->requestAuthentication();
-	}
-	fw::power::noteStandbyActivity();
-
-	if (request->hasArg("commitVPN"))
-	{
-		fw::settings::Edit edit;
-		if (!edit)
-			return sendSaveResult(request, false);
-		bool vpnEn = false;
-		for (size_t i = 0; i < request->args(); i++)
-		{
-			// Serial.print("SERVER ARGS ");
-			// Serial.print(request->argName(i));
-			// Serial.print("=");
-			// Serial.println(request->arg(i));
-
-			if (request->argName(i) == "vpnEnable")
-			{
-				if (request->arg(i) != "")
-				{
-					// if (isValidNumber(request->arg(i)))
-					if (strcmp(request->arg(i).c_str(), "OK") == 0)
-						vpnEn = true;
-				}
-			}
-
-			// if (request->argName(i) == "taretime") {
-			//	if (request->arg(i) != "")
-			//	{
-			//		//if (isValidNumber(request->arg(i)))
-			//		if (strcmp(request->arg(i).c_str(), "OK") == 0)
-			//			taretime = true;
-			//	}
-			// }
-			if (request->argName(i) == "wg_port")
-			{
-				if (request->arg(i) != "")
-				{
-					config.wg_port = request->arg(i).toInt();
-				}
-			}
-
-			if (request->argName(i) == "wg_public_key")
-			{
-				if (request->arg(i) != "")
-				{
-					strlcpy(config.wg_public_key, request->arg(i).c_str(), sizeof(config.wg_public_key));
-					config.wg_public_key[44] = 0;
-				}
-			}
-
-
-			if (request->argName(i) == "wg_peer_address")
-			{
-				if (request->arg(i) != "")
-				{
-					strlcpy(config.wg_peer_address, request->arg(i).c_str(), sizeof(config.wg_peer_address));
-				}
-			}
-
-			if (request->argName(i) == "wg_local_address")
-			{
-				if (request->arg(i) != "")
-				{
-					strlcpy(config.wg_local_address, request->arg(i).c_str(), sizeof(config.wg_local_address));
-				}
-			}
-
-			if (request->argName(i) == "wg_netmask_address")
-			{
-				if (request->arg(i) != "")
-				{
-					strlcpy(config.wg_netmask_address, request->arg(i).c_str(), sizeof(config.wg_netmask_address));
-				}
-			}
-
-			if (request->argName(i) == "wg_gw_address")
-			{
-				if (request->arg(i) != "")
-				{
-					strlcpy(config.wg_gw_address, request->arg(i).c_str(), sizeof(config.wg_gw_address));
-				}
-			}
-		}
-
-		fw::web::takeSecret(request, "wg_private_key", config.wg_private_key, sizeof(config.wg_private_key));
-		config.vpn = vpnEn;
-		sendSaveResult(request, edit.save());
-	}
-	else
-	{
-		// Using dynamic memory allocation instead of String
-		char *html = allocateStringMemory(8192); // Initial buffer size, adjust as needed
-		if (!html)
-		{
-			request->send(503, "text/html", "<h3>Device busy, please reload</h3>");
-			return; // Memory allocation failed
-		}
-
-		strcpy(html,
-		"<script type=\"text/javascript\">\n"
-		"$('form').submit(function (e) {\n"
-		"e.preventDefault();\n"
-		"var data = new FormData(e.currentTarget);\n"
-		"if(e.currentTarget.id===\"formVPN\") document.getElementById(\"submitVPN\").disabled=true;\n"
-		"$.ajax({\n"
-		"url: '/vpn',\n"
-		"type: 'POST',\n"
-		"data: data,\n"
-		"contentType: false,\n"
-		"processData: false,\n"
-		"success: function (data) {\n"
-		"alert(\"Submited Successfully\");\n"
-		"},\n"
-		"error: function (data) {\n"
-		"alert(\"An error occurred.\");\n"
-		"}\n"
-		"});\n"
-		"});\n");
-
-		// Get MAC address and remove colons
-		String ESP32_ID = WiFi.macAddress();
-		ESP32_ID.replace(":", "");
-		char temp_buffer[512];
-		snprintf(temp_buffer, sizeof(temp_buffer), "function loadVPNConfig() {\nconst url = \"http://hs1.hs5tqa.ampr.org:81/wg/create\";\nconst espID = {'name': '%s'};\n", ESP32_ID.c_str());
-		strcat(html, temp_buffer);
-		strcat(html,
-		"fetch(url,{\n"
-		"method: 'POST',\n"
-		"body: JSON.stringify(espID),\n"
-		"headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Allow-Origin': '*','Access-Control-Allow-Methods': 'POST,GET,OPTIONS'}\n"
-		"})\n"
-		".then(response => response.json())\n"
-		".then(data => {\n"
-		"console.log(\"VPN Data:\", data);\n"
-		"document.getElementById(\"wg_enable\").checked = true;\n"
-		"document.getElementById(\"wg_peer_address\").value = data.Enpoint.split(\":\")[0];\n"
-		"document.getElementById(\"wg_port\").value = data.Enpoint.split(\":\")[1];\n"
-		"document.getElementById(\"wg_local_address\").value = data.Address;\n"
-		"document.getElementById(\"wg_netmask_address\").value = \"255.255.255.0\";\n"
-		"document.getElementById(\"wg_gw_address\").value = data.Gateway;\n"
-		"document.getElementById(\"wg_public_key\").value = data.PublicKey;\n"
-		"document.getElementById(\"wg_private_key\").value = data.PrivateKey;\n"
-		"})\n"
-		".catch(err => console.error(\"VPN API Error:\", err));\n}\n"
-		"</script>\n");
-		// ===== JavaScript AJAX =====
-		// strcat(html, "<script>\n");
-		// strcat(html, "function loadVPNConfig() {\n");
-		// strcat(html, "  $.ajax({\n");
-		// strcat(html, "    url: '/api/vpnreq',\n");
-		// strcat(html, "    method: 'GET',\n");
-		// strcat(html, "    dataType: 'json',\n");
-		// strcat(html, "    success: function(data) {\n");
-		// strcat(html, "       console.log(data);\n");
-		// strcat(html, "       let ep = data.Enpoint.split(':');\n");
-		// strcat(html, "       $('#wg_peer_address').val(ep[0]);\n");
-		// strcat(html, "       $('#wg_port').val(ep[1]);\n");
-		// strcat(html, "       $('#wg_local_address').val(data.Address);\n");
-		// strcat(html, "       $('#wg_public_key').val(data.PublicKey);\n");
-		// strcat(html, "       $('#wg_private_key').val(data.PrivateKey);\n");
-		// strcat(html, "    },\n");
-		// strcat(html, "    error: function(e) {\n");
-		// strcat(html, "       alert('เนเธซเธฅเธ”เธเนเธญเธกเธนเธฅ VPN เนเธกเนเธชเธณเน€เธฃเนเธ');\n");
-		// strcat(html, "       console.log(e);\n");
-		// strcat(html, "    }\n");
-		// strcat(html, "  });\n");
-		// strcat(html, "}\n");
-		// strcat(html, "</script>");
-
-		// strcat(html, "<h2>System Setting</h2>\n");
-		strcat(html,
-		"<form accept-charset=\"UTF-8\" action=\"#\" class=\"form-horizontal\" id=\"fromVPN\" method=\"post\">\n"
-		"<table>\n"
-		"<th colspan=\"2\"><span><b>Wireguard Configuration</b></span></th>\n"
-		"<tr>");
-
-		// Handle sync flag
-		if (config.vpn)
-		{
-			strcat(html,
-		"<td align=\"right\"><b>Enable</b></td>\n"
-		"<td style=\"text-align: left;\"><label class=\"switch\"><input type=\"checkbox\" id=\"wg_enable\" name=\"vpnEnable\" value=\"OK\" checked><span class=\"slider round\"></span></label></td>\n");
-		}
-		else
-		{
-			strcat(html,
-		"<td align=\"right\"><b>Enable</b></td>\n"
-		"<td style=\"text-align: left;\"><label class=\"switch\"><input type=\"checkbox\" id=\"wg_enable\" name=\"vpnEnable\" value=\"OK\" ><span class=\"slider round\"></span></label></td>\n");
-		}
-		strcat(html, "</tr>\n");
-
-		strcat(html,
-		"<tr>\n"
-		"<td align=\"right\"><b>Server Address</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input  size=\"20\" maxlength=\"32\" id=\"wg_peer_address\" name=\"wg_peer_address\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.wg_peer_address).text);
-		strcat(html, temp_buffer);
-		strcat(html, "</tr>\n");
-
-		strcat(html,
-		"<tr>\n"
-		"<td align=\"right\"><b>Server Port</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input id=\"wg_port\" size=\"5\" name=\"wg_port\" type=\"number\" value=\"%d\" /></td>\n", config.wg_port);
-		strcat(html, temp_buffer);
-		strcat(html, "</tr>\n");
-
-		strcat(html,
-		"<tr>\n"
-		"<td align=\"right\"><b>Local Address</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input id=\"wg_local_address\" name=\"wg_local_address\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.wg_local_address).text);
-		strcat(html, temp_buffer);
-		strcat(html, "</tr>\n");
-
-		strcat(html,
-		"<tr>\n"
-		"<td align=\"right\"><b>Netmask</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input id=\"wg_netmask_address\" name=\"wg_netmask_address\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.wg_netmask_address).text);
-		strcat(html, temp_buffer);
-		strcat(html, "</tr>\n");
-
-		strcat(html,
-		"<tr>\n"
-		"<td align=\"right\"><b>Gateway</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input id=\"wg_gw_address\" name=\"wg_gw_address\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.wg_gw_address).text);
-		strcat(html, temp_buffer);
-		strcat(html, "</tr>\n");
-
-		strcat(html,
-		"<tr>\n"
-		"<td align=\"right\"><b>Public Server Key</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input size=\"50\" maxlength=\"44\" id=\"wg_public_key\" name=\"wg_public_key\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.wg_public_key).text);
-		strcat(html, temp_buffer);
-		strcat(html, "</tr>\n");
-
-		strcat(html,
-		"<tr>\n"
-		"<td align=\"right\"><b>Private Client Key</b></td>\n");
-		strcat(html, "<td style=\"text-align: left;\">");
-		strcat(html, fw::web::secretInput("wg_private_key", config.wg_private_key[0], 44).text);
-		strcat(html, "</td>\n");
-		strcat(html, "</tr>\n");
-
-		strcat(html,
-		"<tr><td colspan=\"2\" align=\"right\">\n"
-		"<div><button class=\"button\" type='submit' id='submitVPN'  name=\"commitVPN\"> Apply Change </button></div>\n"
-		"<input type=\"hidden\" name=\"commitVPN\"/>\n"
-		"</td></tr></table><br />\n"
-		"</form><br /><br />");
-
-		strcat(html,
-		"<form accept-charset=\"UTF-8\" action=\"#\" class=\"form-horizontal\" id=\"fromGetVPN\" method=\"post\">\n"
-		"<table>\n"
-		"<th colspan=\"2\"><span><b>Helper: Free VPN Wireguard for Web Service</b></span></th>\n"
-		"<tr><td align=\"left\">1. Click New Register button to get VPN config from web service.</td></tr>\n"
-		"<tr><td align=\"left\">2. The VPN config will fill in the form automatically.</td></tr>\n"
-		"<tr><td align=\"left\">3. Click Apply Change and reboot again.</td></tr>\n"
-		"<tr><td align=\"left\">4. Enjoy your free VPN service!</td></tr>\n");
-
-		// Check if local address starts with "10.44."
-		String wg_local_addr = String(config.wg_local_address);
-		if (wg_local_addr.startsWith("10.44."))
-		{
-			int lastoct = wg_local_addr.substring(wg_local_addr.lastIndexOf('.') + 1).toInt();
-			// String url="http://"+String(config.wg_peer_address)+":"+String(8000+lastoct);
-			// strcat(html, "<tr><td>Your External Host IP: <a href=\"");
-			// snprintf(temp_buffer, sizeof(temp_buffer), "%s\">%s</a></td></tr>\n", url.c_str(), url.c_str());
-			// strcat(html, temp_buffer);
-			int thirdoct = wg_local_addr.substring(wg_local_addr.indexOf('.', wg_local_addr.indexOf('.') + 1) + 1, wg_local_addr.lastIndexOf('.')).toInt();
-			String url_base = "http://hs" + String(thirdoct) + ".hs5tqa.ampr.org:" + String((thirdoct * 10000) + 8000 + lastoct);
-			snprintf(temp_buffer, sizeof(temp_buffer), "<tr><td>Your External by AMPR URL: <a href=\"%s\" target=\"_blank\">%s</a></td></tr>\n", url_base.c_str(), url_base.c_str());
-			strcat(html, temp_buffer);
-			url_base = "http://vpn.nakhonthai.net:" + String((thirdoct * 10000) + 8000 + lastoct);
-			snprintf(temp_buffer, sizeof(temp_buffer), "<tr><td>Fast Direct URL: <a href=\"%s\" target=\"_blank\">%s</a></td></tr>\n", url_base.c_str(), url_base.c_str());
-			strcat(html, temp_buffer);
-		}
-		strcat(html,
-		"<tr><td><button type=\"button\" onclick=\"loadVPNConfig()\">New Register</button></td></tr>\n"
-		"</table><br />\n"
-		"</form>");
-
-		// request->send(200, "text/html", html); // send to someones browser when asked
-		AsyncWebServerResponse *response = beginHtmlResponse(request, html, strlen(html));
-		response->addHeader("VPN", "content");
-		response->addHeader("Cache-Control", "no-cache");
-		request->send(response);
-	}
-}
-#endif // !NO_WIREGUARD
 
 #ifdef MQTT
 void handle_mqtt(AsyncWebServerRequest *request)
@@ -7691,8 +7389,8 @@ void webService()
 	async_server.on("/logout", HTTP_GET, [](AsyncWebServerRequest *request)
 					{ handle_logout(request); });
 #ifndef NO_WIREGUARD
-	async_server.on("/vpn", HTTP_GET | HTTP_POST, [](AsyncWebServerRequest *request)
-					{ handle_vpn(request); });
+	async_server.on("/vpn", HTTP_GET, [](AsyncWebServerRequest *request)
+					{ request->redirect("/app#/vpn"); });
 #endif
 #ifdef MQTT
 	async_server.on("/mqtt", HTTP_GET | HTTP_POST, [](AsyncWebServerRequest *request)
@@ -7748,6 +7446,7 @@ void webService()
 	async_server.on("/storage", HTTP_GET | HTTP_POST, [](AsyncWebServerRequest *request)
 					{ handle_storage(request); });
 #ifdef LOG_FILE
+	fw::web::registerDeviceApi(async_server);
 	async_server.on("/logram", HTTP_GET, fw::web::handleRamLog);
 #endif
 	async_server.on("/download", HTTP_GET | HTTP_POST, [](AsyncWebServerRequest *request)

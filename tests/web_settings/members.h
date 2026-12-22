@@ -143,6 +143,9 @@ inline std::vector<Member> membersOf(Configuration &c)
     }
     path = "wifi_own";
     bit("enable", c.wifi_mode, WIFI_AP_FIX), add("network", c.wifi_ap_ssid), add("wifi_password", c.wifi_ap_pass);
+    path = "vpn";
+    add("enable", c.vpn), add("server", c.wg_peer_address), add("port", c.wg_port), add("vpn_address", c.wg_local_address);
+    add("netmask", c.wg_netmask_address), add("gateway", c.wg_gw_address), add("public_key", c.wg_public_key), add("private_key", c.wg_private_key);
     path = "bluetooth";
     add("enable", c.bt_master), add("bt_mode", c.bt_mode), add("bt_name", c.bt_name), add("bt_pin", c.bt_pin);
     add("bt_service", c.bt_uuid), add("bt_receive", c.bt_uuid_rx), add("bt_send", c.bt_uuid_tx);

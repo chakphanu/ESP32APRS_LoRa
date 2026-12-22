@@ -77,7 +77,7 @@ for call in re.finditer(r'\bs?n?printf\(', source):
     if longest > int(size):
         failed.append(f'line {line}: a row of {longest} bytes in {size}')
 # A page never gets a stored password or key, only whether there is one.
-SECRETS = r'\bconfig\.(wg_private_key|http_password|ppp_pin|mqtt_pass|msg_key)\b'
+SECRETS = r'\bconfig\.(http_password|ppp_pin|mqtt_pass|msg_key)\b'
 inputs = set()
 for use in re.finditer(SECRETS, source):
     call = source[source.rindex('\n', 0, use.start()) + 1:source.index('\n', use.end())]
@@ -85,6 +85,6 @@ for use in re.finditer(SECRETS, source):
         inputs.add(use[1])
     elif not re.match(r'\s*fw::web::takeSecret\(', call):
         failed.append(f'secret in: {call.strip()}')
-assert len(inputs) == 5, inputs
+assert len(inputs) == 4, inputs
 print('\n'.join(failed) or f'Stored text is escaped, {rows} rows')
 sys.exit(bool(failed))

@@ -71,6 +71,9 @@ const Binding bindings[] = {
     {"wifi", wifiGroup, &config, 0, false, 0, 0, wifiConfigApplyRequest},
     {"wifi_station", wifiStationGroup, config.wifi_sta, 0, false, 5, sizeof(wifiSTA), wifiConfigApplyRequest},
     {"wifi_own", wifiOwnGroup, &config, 0, false, 0, 0, wifiConfigApplyRequest},
+#ifndef NO_WIREGUARD
+    {"vpn", vpnGroup, &config, 0},
+#endif
 #ifdef BLUETOOTH
     {"bluetooth", bluetoothGroup, &config, 0},
 #endif

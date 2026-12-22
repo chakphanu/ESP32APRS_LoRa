@@ -14,7 +14,8 @@ for unsafe in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write",
     assert unsafe not in code, unsafe
 
 # The pages work without the Internet. A link that the user follows is fine.
-linked = {"https://www.openstreetmap.org/"}
+# The free VPN service is asked only when the user wants it.
+linked = {"https://www.openstreetmap.org/", "http://hs1.hs5tqa.ampr.org", "http://vpn.nakhonthai.net", ".hs5tqa.ampr.org"}
 for name, content in [*modules.items(), ("app.html", (web / "app.html").read_text()), ("app.css", (web / "app.css").read_text())]:
     for address in re.findall(r"(?:https?:)?//[\w.-]+\.\w+/?", content):
         assert address in linked, (name, address)

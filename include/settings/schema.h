@@ -9,7 +9,7 @@ namespace fw::settings {
 
 enum class Kind : uint8_t { Flag, Number, Text, Secret };
 enum class Store : uint8_t { Bool, U8, I8, U16, I32, F32, Chars };
-enum class Issue : uint8_t { None, WrongType, OutOfRange, NotAnOption, TooLong, BadText, Missing, TooShort };
+enum class Issue : uint8_t { None, WrongType, OutOfRange, NotAnOption, TooLong, BadText, Missing, TooShort, BadAddress, BadKey };
 
 struct Option
 {
@@ -35,6 +35,8 @@ enum Trait : uint16_t
     Ssid = 64,    // of the call sign in the field before; both have at most 9 characters
     Needed = 128, // a text that must not be empty
     Digits = 256, // a text of digits only
+    Ip = 512,     // an IPv4 address
+    Key = 1024,   // a WireGuard key: 32 bytes in base64
 };
 
 struct Field
@@ -58,6 +60,7 @@ struct Limits
     Options options{};  // when present, only these values
     bool active = true; // false: not used with these values, so not checked
     bool hex = false;   // people know the number in hexadecimal
+    bool needed = false; // a text must not be empty
 };
 
 // Where a field is in the live side.
@@ -78,7 +81,7 @@ struct Group
     void (*write)(void *live, const void *draft, unsigned row) = nullptr;
     const Place *places = nullptr; // one for each field, when the draft is packed
 };
-inline constexpr unsigned maxFields = 32, maxDraft = 160;
+inline constexpr unsigned maxFields = 32, maxDraft = 192;
 
 // A value that a client sent. Null clears a text.
 struct Value

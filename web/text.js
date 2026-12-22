@@ -59,6 +59,11 @@ export const text = {
   joinWarning: "Used at once. The device may leave the present network, and then this page no longer answers. It gets another address in another network: the display or the router shows it. See above for the case that no network works.",
   ownWarning: "Used at once. You are in this network and lose the connection. Join it again and open the page:",
   ownOffWarning: "Used at once. You are in this network and lose the connection. The device can then only be reached in a network that it has joined.",
+  vpnWarning: "The VPN uses the change after a restart. If this browser reaches the device through the VPN and a value is wrong, the device can then only be reached in its WiFi network.",
+  vpnFree: "Free VPN service", vpnRegister: "Get the values",
+  vpnFreeHelp: "The service at hs5tqa.ampr.org gives the device a VPN address. It gets the hardware address of the device as its name and knows the private key. The browser needs the Internet for it. Check the values above, save them and restart the device.",
+  vpnAsking: "Asking...", vpnFilled: "The values are filled in above. They are not saved yet.", vpnFailed: "The service did not give the values.",
+  vpnPublic: "This address can be reached from everywhere at",
   afterRestart: "Bluetooth uses the change after a restart.",
 };
 
@@ -131,6 +136,7 @@ export const labels = {
   telemetry_every: "Send telemetry", pass_message: "Messages", pass_position: "Positions", pass_object: "Objects", pass_item: "Items",
   pass_weather: "Weather", pass_telemetry: "Telemetry", pass_status: "Status", pass_query: "Queries", pass_buoy: "Buoys", pass_mice: "Mic-E positions", pass_thirdparty: "Packets of another network", pass_all: "Everything",
   sensor: "Sensor", precision: "Precision", offset: "Offset",
+  vpn_address: "Address in the VPN", netmask: "Netmask", gateway: "Gateway", public_key: "Public key of the server", private_key: "Private key of the device",
   wifi_power: "WiFi power", network: "Name of the network", wifi_password: "Password",
   bt_mode: "Data", bt_name: "Name of the device", bt_pin: "PIN", bt_service: "UUID of the service", bt_receive: "UUID for receiving", bt_send: "UUID for sending",
   tx_timeslot: "Pause between transmissions", server: "Server", port: "Port",
@@ -172,7 +178,7 @@ export const helps = {
 };
 export const issues = {
   wrong_type: "This is not a valid value.", out_of_range: "Outside the possible range.",
-  not_an_option: "Not possible with the present settings.", too_long: "Too long.", bad_text: "Contains a character that is not allowed here.", missing: "Must not be empty.", too_short: "Too short.",
+  not_an_option: "Not possible with the present settings.", too_long: "Too long.", bad_text: "Contains a character that is not allowed here.", missing: "Must not be empty.", too_short: "Too short.", bad_address: "This is not an address like 192.168.1.2.", bad_key: "This is not a key. It has 44 characters and ends with =.",
 };
 
 // By the number of the option.

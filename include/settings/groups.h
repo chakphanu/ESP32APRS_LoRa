@@ -51,6 +51,10 @@ inline constexpr uint8_t channelCount = 5;
 extern const Group wifiGroup;
 extern const Group wifiStationGroup;
 extern const Group wifiOwnGroup;
+#ifndef NO_WIREGUARD
+// The live side is the whole Configuration.
+extern const Group vpnGroup;
+#endif
 #ifdef BLUETOOTH
 extern const Group bluetoothGroup;
 #endif

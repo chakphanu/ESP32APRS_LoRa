@@ -27,7 +27,7 @@ source = source.replace(table, table + '    {"secret", secretGroup, &secretLive,
 open(sys.argv[1], "w").write(source.replace("namespace fw::web {\n", '#include "secret_group.h"\nnamespace fw::web {\n', 1))
 PY
 "${CXX:-c++}" $flags -I. -Wall -Wextra -Werror -Wno-overloaded-virtual -Wno-unused-parameter -Wno-maybe-uninitialized \
-    test.cpp "$tmp/api_settings.cpp" ../../src/web/json_body.cpp ../../src/web/request_guard.cpp ../../src/settings/*.cpp "$tmp"/*.o -o "$tmp/test"
+    test.cpp "$tmp/api_settings.cpp" ../../src/web/api_device.cpp ../../src/web/json_body.cpp ../../src/web/request_guard.cpp ../../src/settings/*.cpp "$tmp"/*.o -o "$tmp/test"
 "$tmp/test" > "$tmp/answers"
 python3 - "$tmp/answers" <<'PY'
 import json

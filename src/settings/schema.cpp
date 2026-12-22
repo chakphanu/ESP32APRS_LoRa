@@ -32,6 +32,7 @@ void storeNumber(const Field &field, void *draft, double value)
     }
 }
 
+bool isDigit(char c) { return c >= '0' && c <= '9'; }
 bool isLetter(char c) { return (c | 0x20) >= 'a' && (c | 0x20) <= 'z'; }
 
 bool isSymbol(const char *text, size_t length)
@@ -54,9 +55,9 @@ Issue assignText(const Field &field, void *draft, const Value &value)
     if (symbol && !isSymbol(text, length))
         return Issue::BadText;
     for (const char *c = text; *c; ++c)
-        if (call ? !isLetter(*c) && !(*c >= '0' && *c <= '9') : static_cast<unsigned char>(*c) < 0x20 || *c == 0x7f)
+        if (call ? !isLetter(*c) && !isDigit(*c) : static_cast<unsigned char>(*c) < 0x20 || *c == 0x7f)
             return Issue::BadText;
-        else if (field.traits & Digits && !(*c >= '0' && *c <= '9'))
+        else if (field.traits & Digits && !isDigit(*c))
             return Issue::BadText;
     if (length && length < (call ? 3 : field.min))
         return Issue::TooShort;
@@ -70,7 +71,34 @@ Issue assignText(const Field &field, void *draft, const Value &value)
     return Issue::None;
 }
 
-constexpr const char *issueNames[] = {"", "wrong_type", "out_of_range", "not_an_option", "too_long", "bad_text", "missing", "too_short"};
+constexpr const char *issueNames[] = {"", "wrong_type", "out_of_range", "not_an_option", "too_long", "bad_text", "missing", "too_short", "bad_address", "bad_key"};
+
+// Four decimal numbers up to 255. The network library reads 010 as 8.
+bool isAddress(const char *text, size_t length)
+{
+    const char *const end = text + length;
+    for (int part = 0; part < 4; ++part)
+    {
+        unsigned value = 0, digits = 0;
+        const bool zero = text < end && *text == '0';
+        for (; text < end && isDigit(*text) && digits < 3; ++text, ++digits)
+            value = value * 10 + (*text - '0');
+        if (!digits || (zero && digits > 1) || value > 255 || (part < 3 && (text == end || *text++ != '.')))
+            return false;
+    }
+    return text == end;
+}
+
+// 32 bytes are 43 characters and one to fill up.
+bool isKey(const char *text, size_t length)
+{
+    if (length != 44 || text[43] != '=')
+        return false;
+    for (unsigned i = 0; i < 43; ++i)
+        if (!isLetter(text[i]) && !isDigit(text[i]) && text[i] != '+' && text[i] != '/')
+            return false;
+    return true;
+}
 
 } // namespace
 
@@ -139,11 +167,19 @@ Issue assign(const Field &field, void *draft, const Value &value)
 Issue check(const Group &group, unsigned index, const void *draft)
 {
     const Field &field = group.fields[index];
-    if (field.store == Store::Chars)
-        return Issue::None;
     const Limits limits = limitsOf(group, index, draft);
     if (!limits.active)
         return Issue::None;
+    if (field.store == Store::Chars)
+    {
+        size_t length;
+        const char *text = textOf(field, draft, length);
+        if (!length)
+            return limits.needed ? Issue::Missing : Issue::None;
+        if (field.traits & Ip && !isAddress(text, length))
+            return Issue::BadAddress;
+        return field.traits & Key && !isKey(text, length) ? Issue::BadKey : Issue::None;
+    }
     const double value = numberOf(field, draft);
     if (!limits.options.count)
     {

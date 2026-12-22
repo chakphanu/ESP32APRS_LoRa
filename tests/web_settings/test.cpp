@@ -1,6 +1,7 @@
 // Runs whole requests for the settings through the real web server library, the
 // guard, the API and the tables.
 #include "aprs/task.h"
+#include "api_device.h"
 #include "api_settings.h"
 #include "app/power_activity.h"
 #include "config.h"
@@ -292,13 +293,19 @@ static void testStations()
     reset();
 }
 
+static const std::string goodKey = "\"" + std::string(43, 'k') + "=\"";
+
 // Another value that the field takes, for the try number n. Empty when there is none left.
 static std::string another(JsonObjectConst field, unsigned n)
 {
     const std::string key = field["key"];
     const JsonVariantConst value = field["value"];
     if (field["set"].is<bool>())
-        return n ? "" : key == "bt_pin" ? "\"012345\"" : "\"Z9Z9Z9Z9\"";
+        return n ? "" : key == "bt_pin" ? "\"012345\"" : key == "private_key" ? goodKey : "\"Z9Z9Z9Z9\"";
+    if (key == "public_key")
+        return n ? "" : goodKey;
+    if (key == "vpn_address" || key == "netmask" || key == "gateway")
+        return n ? "" : "\"10.44.1.2\"";
     if (field["max"] == 36)
         return n ? "" : "\"0000abcd-ba2a-46c9-ae49-01b0961f68bb\"";
     if (value.is<bool>())
@@ -327,6 +334,13 @@ static void testMembers()
 {
     reset();
     static Configuration start, before;
+    // On needs all the other values, so the test begins with it on.
+    config.vpn = true;
+    for (auto *text : {config.wg_local_address, config.wg_netmask_address, config.wg_gw_address})
+        std::strcpy(text, "10.0.0.1");
+    std::strcpy(config.wg_peer_address, "vpn");
+    for (auto *key : {config.wg_public_key, config.wg_private_key})
+        std::memset(key, 'a', 43), std::strcpy(key + 43, "=");
     // From one FSK mode to the other every other value stays good.
     config.rf.mode = config.rf1.mode = RF_MODE_GFSK;
     config.rf.bw = 156.2F;
@@ -401,7 +415,7 @@ static void testLogin()
     for (const char *group : {"radio", "radio2", "transmit", "server", "weather", "weather_sources", "sensor/1", "igate", "igate_beacon",
                               "igate_channel/1", "rf_to_inet", "inet_to_rf", "digi", "digi_beacon", "digi_channel/1",
                               "digi_filter", "tracker", "tracker_position", "tracker_channel/1", "telemetry",
-                              "telemetry_number/1", "telemetry_bit/8", "wifi", "wifi_station/1", "wifi_own", "bluetooth", "none"})
+                              "telemetry_number/1", "telemetry_bit/8", "wifi", "wifi_station/1", "wifi_own", "bluetooth", "vpn", "none"})
         for (const std::string &headers : {std::string(), std::string("Authorization: Basic admin:no\r\n")})
         {
             assert(talk(request("GET " + api + group, headers)).status == 401);
@@ -429,7 +443,7 @@ static void testRead()
     assert(get("transmit").has("\"value\":2000"));
     // Every group, for the check of the keys.
     for (const char *group : {"weather", "weather_sources", "sensor/1", "igate", "igate_beacon", "igate_channel/1", "rf_to_inet", "digi", "digi_beacon", "tracker",
-                              "tracker_position", "telemetry", "telemetry_number/5", "telemetry_bit/1", "wifi", "wifi_station/5", "wifi_own", "bluetooth"})
+                              "tracker_position", "telemetry", "telemetry_number/5", "telemetry_bit/1", "wifi", "wifi_station/5", "wifi_own", "bluetooth", "vpn"})
         assert(get(group).status == 200);
     for (const char *path : {"none", "radio/none", "radio/check/more", "", "radi", "radio2x"})
         assert(get(path).status == 404);
@@ -674,6 +688,37 @@ static void testWifi()
     reset();
 }
 
+// The network library stops the device over and over with a VPN that has no good key.
+static void testVpn()
+{
+    config = {};
+    std::strcpy(config.http_username, "admin");
+    std::strcpy(config.http_password, "pw");
+    config.wg_port = 51820;
+    const auto send = [](const std::string &values) { return patch("vpn", get("vpn").tag(), values); };
+    const Answer empty = send("{\"enable\":true}");
+    assert(empty.status == 422 && !config.vpn);
+    for (const char *key : {"server", "vpn_address", "netmask", "gateway", "public_key"})
+        assert(empty.field(key).find("\"issue\":\"missing\"") != std::string::npos);
+    assert(empty.field("private_key") == "{\"key\":\"private_key\",\"issue\":\"missing\",\"set\":false,\"max\":44}");
+    for (const char *address : {"1.2.3", "1.2.3.4.5", "1.2.3.256", "1.2.3.", "1..2.3", "vpn", "1.2.3.4 ", "010.2.3.4", "1.2.3.0004", "1.2.3.a"})
+        assert(send(std::string("{\"vpn_address\":\"") + address + "\"}").has("\"issue\":\"bad_address\""));
+    for (const std::string &key : {std::string(44, 'a'), std::string(42, 'a') + "=", std::string(42, 'a') + "!=", std::string("hunter2")})
+        assert(send("{\"private_key\":\"" + key + "\"}").has("\"issue\":\"bad_key\"") && !config.wg_private_key[0]);
+    const std::string rest = "\"server\":\"vpn\",\"vpn_address\":\"10.44.1.2\",\"netmask\":\"255.255.255.0\",\"gateway\":\"10.44.1.1\",\"public_key\":" + goodKey;
+    assert(send("{\"enable\":true," + rest + "}").status == 422 && !config.vpn);
+    const Answer done = send("{\"enable\":true," + rest + ",\"private_key\":" + goodKey + "}");
+    assert(done.status == 200 && config.vpn && std::strlen(config.wg_private_key) == 44);
+    assert(done.field("private_key") == "{\"key\":\"private_key\",\"set\":true,\"max\":44}");
+    // Nothing that is needed can be taken away while it is on.
+    assert(send("{\"private_key\":\"\"}").status == 422 && send("{\"enable\":false,\"private_key\":null}").status == 200 && !config.wg_private_key[0]);
+
+    const std::string path = "/api/v1/device/id";
+    assert(talk(request("GET " + path, "")).status == 401);
+    assert(talk(request("GET " + path, login)).body == "{\"id\":\"0ABC0001FE7F\"}");
+    reset();
+}
+
 // Nothing of the other settings gets into an answer.
 static void testSecrets()
 {
@@ -705,6 +750,7 @@ int main()
     std::strcpy(config.http_password, "pw");
     fw::web::guardRequests(server);
     fw::web::registerSettingsApi(server);
+    fw::web::registerDeviceApi(server);
     server.onNotFound([](AsyncWebServerRequest *request) { request->send(404); });
     server.begin();
     reset();
@@ -720,6 +766,7 @@ int main()
     testChangedMeanwhile();
     testSecretField();
     testWifi();
+    testVpn();
     testSecrets();
     std::cerr << "Settings API passed\n";
 }
