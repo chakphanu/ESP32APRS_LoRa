@@ -88,6 +88,7 @@ export default {
   shortOnly: "This chip can send with 17 dBm all the time, but with 20 dBm only for 1 % of it. Use 17 for frequent sending.",
   unfitHeld: "The settings do not fit together: {name}. The radio keeps its old settings and sends nothing until they fit.",
   unfitUsed: "The settings do not fit together: {name}. The radio sends with them all the same. Check them and save.",
+  unfitReceives: "The settings do not fit together: {name}. Check them and save.",
   powerLowered: "The stored power was more than this board allows, so the device has lowered it.",
   uploadFailed: "The connection was lost during the upload.",
   isLatest: "You are using the latest version.",

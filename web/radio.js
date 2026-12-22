@@ -85,7 +85,7 @@ function radioCard(group, title, { pa, output_curve: curve }, onMode, first) {
     unfit.hidden = !key || starting;
     unfit.classList.toggle("error", held);
     const which = { name: ownLabels[group + "." + key] || labels[key] };
-    unfit.textContent = unfit.hidden ? "" : held ? fill(help.unfitHeld, which) : fill(help.unfitUsed, which);
+    unfit.textContent = unfit.hidden ? "" : held ? fill(help.unfitHeld, which) : only ? fill(help.unfitReceives, which) : fill(help.unfitUsed, which);
     reason.textContent = failed || only ? (only && !failed ? help.rxOnlyReason + " " : "") +
       (help.radioReasons[code] || help.radioError) + " (" + code + ")" : "";
     transmits = !only && !held && (name === "listening" || name === "paused" || name === "transmitting");

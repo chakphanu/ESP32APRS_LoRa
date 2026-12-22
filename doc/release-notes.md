@@ -210,9 +210,11 @@ of some LoRa32 boards, now refuses GPIO 16 and 17, which stop the device.
 
 After `AT+RF_TYPE` or `AT+RF_MODE` the other radio settings may not fit yet. The radio then keeps
 its old settings, sends nothing and is shown as pending, until all of them fit. Before, the radio was set up with the mix. This does not cover a
-restart: saved settings are used at the start as they are. Nor does it cover a radio that you switch off and on again.
+restart: saved settings are used at the start as they are. Nor does it cover a radio that you switch off and on again,
+but one that has been off since the start does wait.
 To see what a radio waits for, ask `AT+RF_STATUS?` or `AT+RF1_STATUS?`. The answer is for example `waiting for RF_BW`.
-The page Radio names that setting too, and says whether the radio waits or sends all the same.
+The page Radio names that setting too, and says whether the radio waits or sends all the same. On the display the
+radio page then shows the setting in place of the power.
 
 ### The radio goes on in Mode A
 
@@ -320,8 +322,8 @@ maker, or is "not known". No setting has changed.
 ### T-Beam BPF: at most 12 dBm from the radio chip
 
 This board has a power amplifier that takes 10 dBm, and 12 at most. The firmware set 20 dBm. A new
-device now starts with 10. A stored power above 12 becomes 12 at the first start, with a line in the
-log, and the web page and `AT+RF_POWER` refuse more. The other boards keep their power.
+device now starts with 10. A stored power above 12 becomes 12 at the first start, and the page Radio
+says so. The web page and `AT+RF_POWER` refuse more. The other boards keep their power.
 
 ### Boards with a power amplifier show two powers
 
