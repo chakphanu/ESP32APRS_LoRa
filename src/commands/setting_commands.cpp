@@ -417,17 +417,19 @@ template <typename T> bool writeInteger(char *at, double number)
     return true;
 }
 
+// One pair of quotes around the whole value goes. Another quote belongs to the value.
 bool writeText(char *at, size_t size, const char *value)
 {
-    size_t used = 0;
-    for (; *value; ++value)
-        if (*value != '"')
-        {
-            if (used == size - 1)
-                return false;
-            at[used++] = *value;
-        }
-    std::memset(at + used, 0, size - used); // The display reads both characters of a symbol.
+    size_t length = std::strlen(value);
+    if (length >= 2 && *value == '"' && value[length - 1] == '"')
+    {
+        ++value;
+        length -= 2;
+    }
+    if (length >= size)
+        return false;
+    std::memcpy(at, value, length);
+    std::memset(at + length, 0, size - length); // The display reads both characters of a symbol.
     return true;
 }
 

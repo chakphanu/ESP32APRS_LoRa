@@ -337,9 +337,19 @@ static void testDispatch()
     expect("AT+WIFI_SCAN", "Scan Complete: -1 networks found.\n");
     assert(WiFi.scans == 3 && WiFi.deletes == 3);
 
+    // One pair around the whole value goes. Every other quote belongs to it.
     expect("AT+WIFI_AP_SSID=\"Lab \"AP\"=1?\"", "OK");
-    assert(!strcmp(config.wifi_ap_ssid, "Lab AP=1?"));
-    expect("AT+WIFI_AP_SSID?", "Lab AP=1?");
+    assert(!strcmp(config.wifi_ap_ssid, "Lab \"AP\"=1?"));
+    expect("AT+WIFI_AP_SSID?", "Lab \"AP\"=1?");
+    static constexpr const char *quoted[][2] = {{"pass\"word", "pass\"word"}, {"\"password", "\"password"}, {"password\"", "password\""}, {"\"pass\"word\"", "pass\"word"},
+                                                {"\"\"password\"\"", "\"password\""}, {"\"\"", ""}};
+    for (const auto &pair : quoted)
+    {
+        expect(String("AT+WIFI0PASS=") + pair[0], "OK");
+        expect("AT+WIFI0PASS?", pair[1]);
+    }
+    expect("AT+TRK_SYMBOL=\"/\"\"", "OK"); // The rain cloud is a quote.
+    expect("AT+TRK_SYMBOL?", "/\"");
     setting("AT+SYNCTIME", "1", "1", config.synctime, true);
     setting("AT+SYNCTIME", "0", "0", config.synctime, false);
 

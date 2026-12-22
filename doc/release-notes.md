@@ -329,6 +329,11 @@ Internet send 32768 or 34815, no longer 65535.
 
 These two settings never did anything, but the commands answered `OK`. Now they answer `ERR: this setting is gone`.
 
+### AT commands keep a quote inside a text
+
+AT cut every `"` out of a text, so a WiFi password with a `"` was stored wrong. Now only one pair around the
+whole value is left out. A password that itself begins and ends with `"` needs one more pair.
+
 ### AT+WIFI? names the right mode
 
 It used to answer `Mode:STA` for the own network of the device and `Mode:AP` for a client.

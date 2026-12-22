@@ -737,6 +737,8 @@ The reply holds whole lines only. Its first line is `ROWS:<sent>/<found>`: if th
 
 - **Read command:** Ends with `?` e.g., `AT+TIME?`
 - **Set command:** Ends with `=<value>` e.g., `AT+TIMEZONE=7.0`
+- **Quotes:** One pair of `"` around the whole value is left out. Any other `"` belongs to the value. So a
+  password that itself begins and ends with `"` needs one more pair.
 - **Execute command:** No `?` or `=` e.g., `AT+RESET`
 
 ### Boolean Values
