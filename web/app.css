@@ -154,6 +154,7 @@ table { width: 100%; border-collapse: collapse; }
 th { background: var(--tint); font-weight: 600; }
 th, td { padding: .3rem .5rem; border: 1px solid var(--line); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 tr:nth-child(even) td { background: var(--zebra); }
+td .words { white-space: normal; }
 th:first-child, td:first-child { text-align: left; white-space: normal; overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: flex-end; padding-top: .75rem; }
 .actions span { flex: 1; }

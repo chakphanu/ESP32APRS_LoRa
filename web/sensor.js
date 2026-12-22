@@ -36,7 +36,7 @@ export default async function sensors(page) {
   poll(page, "sensors", 5, (now) => {
     const title = (sensor, i) => "SENSOR#" + (i + 1) + " " + sensor.name;
     const shown = now.sensors.map((sensor, i) => sensor.enabled && h("tr", { className: sensor.old ? "old" : "" },
-      [title(sensor, i), reading(sensor.value, sensor, sensor.served ? text.unknown : text.notServed), reading(sensor.average, sensor), ago(sensor)]
+      [title(sensor, i), reading(sensor.value, sensor, sensor.served ? text.unknown : h("span", { className: "words" }, text.notServed)), reading(sensor.average, sensor), ago(sensor)]
         .map((words) => h("td", null, words)))).filter(Boolean);
     rows.replaceChildren(...shown);
     table.hidden = !(none.hidden = shown.length > 0);
