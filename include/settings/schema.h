@@ -85,6 +85,8 @@ struct Group
     void (*read)(const void *live, void *draft, unsigned row) = nullptr;
     void (*write)(void *live, const void *draft, unsigned row) = nullptr;
     const Place *places = nullptr; // one for each field, when the draft is packed
+    // Sets the values that follow from others, before the draft of a client is checked.
+    void (*settle)(void *draft) = nullptr;
 };
 inline constexpr unsigned maxFields = 32, maxDraft = 192;
 

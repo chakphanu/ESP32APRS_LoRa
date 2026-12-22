@@ -63,6 +63,10 @@ The settings are converted once, at the first start with this version:
 
 The file keeps for every row whether you should look at it, and why.
 
+The type decides on the unit from now on, and the sensor page shows beside the equation the unit that it has to give.
+Only the type Other has a unit of your own. It is for the plain inputs (ADC, counter, GPIO, Modbus, MCP342x and
+ADS1115).
+
 **Save a copy of the settings before the update, and load that copy if you go back to an older version.** An older
 version does not convert the settings back. Its INA219 readings are then 1000 times too large and those of an ADS1115 8000
 or 16000 times. Counters are too large by their sample time. It also drops the factors of the telemetry channels and rounds small numbers. If you update again after

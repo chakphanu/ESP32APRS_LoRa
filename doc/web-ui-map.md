@@ -435,6 +435,8 @@ The switch, the sensor channel and Sample or Average of a field are one choice n
 
 ### Sensor Config: SENSOR#1 to #10
 
+The type decides on the unit, so Unit is there only for the type Other. The unit of the others stands beside EQNS.
+
 | Old label | Now | Setting |
 |---|---|---|
 | SENSOR#n: switch | Enable | `sensor.enable` |

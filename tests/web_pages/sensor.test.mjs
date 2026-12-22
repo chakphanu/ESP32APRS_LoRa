@@ -26,8 +26,8 @@ globalThis.fetch = async (url, { method, body }) => {
   const now = { ...stored, ...(body ? JSON.parse(body).values : {}) };
   const number = (key, max, more) => ({ key, value: now[key], ...more, min: 0, max, step: 1 });
   return new Response(JSON.stringify(answers[url.split("/api/v1/")[1]] || { tag: "1", fields: [
-    { key: "name", value: now.name, max: 14 }, { key: "unit", value: now.unit, max: 9 },
-    number("type", 28), number("input", 34, { drives: true }),
+    { key: "name", value: now.name, max: 14 }, { key: "unit", value: now.unit, max: 7, active: now.type === 9 },
+    number("type", 9, { drives: true }), number("factor_a", 9), number("factor_b", 9), number("factor_c", 9), number("input", 34, { drives: true }),
     number("address", 65535, now.input >= 10 && now.input <= 13 ? { hex: true } : {})] }));
 };
 async function open(name) {
@@ -60,7 +60,15 @@ async function open(name) {
   assert.deepEqual([at("address").type, at("address").value, unit()], ["number", "119", ""]);
   pick(at("type"), 1);
   await settle();
-  assert.deepEqual([at("name").value, at("unit").value], ["Co2", "ppm"], "from the table of the device");
+  assert.equal(at("name").value, "Co2", "from the table of the device");
+  const equation = at("factor_b").parent.parent.parent.children.find((n) => n.className === "unit");
+  assert.deepEqual([at("unit").parent.parent.hidden, equation.textContent], [true, "= ppm"], "the type decides on the unit");
+  pick(at("type"), 9);
+  await settle();
+  type(at("unit"), "psi");
+  leave(at("unit"));
+  await settle();
+  assert.deepEqual([at("unit").parent.parent.hidden, equation.textContent], [false, "= psi"], "the last type has a unit of the user");
 }
 {
   const values = (await open("wx")).filter((n) => n.tagName === "DD").map((n) => [n.className, n.textContent]);

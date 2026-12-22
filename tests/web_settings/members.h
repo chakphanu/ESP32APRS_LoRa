@@ -94,7 +94,8 @@ inline std::vector<Member> membersOf(Configuration &c)
     {
         SensorInfo &sensor = c.sensor[i];
         path = "sensor/" + std::to_string(i + 1);
-        add("enable", sensor.enable), add("type", sensor.type), add("name", sensor.parm), add("unit", sensor.unit);
+        add("enable", sensor.enable), add("name", sensor.parm), add("unit", sensor.unit);
+        all.push_back({path, "type", {{&sensor.type, sizeof(sensor.type)}, {sensor.unit, sizeof(sensor.unit)}}}); // It decides on the unit.
         add("input", sensor.port), add("address", sensor.address), add("sample_time", sensor.samplerate);
         add("average_time", sensor.averagerate), add("factor_a", sensor.eqns[0]), add("factor_b", sensor.eqns[1]);
         add("factor_c", sensor.eqns[2]);

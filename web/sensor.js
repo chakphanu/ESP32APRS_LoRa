@@ -20,14 +20,21 @@ export default async function sensors(page) {
   page.append(readings);
   const first = await get("sensors"), { types } = await get("sensor_types");
   const onEdit = (key, now) => {
-    if (key === "type" && types[now]?.name) return types[now];
+    if (key === "type" && types[now]?.name) return { name: types[now].name };
     if (key === "input") return { address: now >= 10 && now <= 13 ? first.bme_address : addresses[now] || 0 };
   };
   const parts = first.sensors.map((sensor, i) => later("", () => {
     const path = "sensor/" + (i + 1), at = (...keys) => keys.map((key) => path + "." + key);
+    // What the equation has to give. The last type has a unit of the user.
+    const unit = h("span", { className: "unit" }), equation = factors(path);
+    equation.cells.push(unit);
+    const onDraw = (value) => {
+      const type = value("type"), words = type === types.length - 1 ? value("unit") : types[type]?.unit;
+      unit.textContent = words ? "= " + words : "";
+    };
     const place = h("div", null, [...at("enable", "type", "name", "unit", "input", "address"),
-      { label: text.sampling, cells: at("sample_time", "average_time"), help: help.samplingHelp }, factors(path)].map(main.build));
-    place.prepend(main.add(path, { onEdit }).node);
+      { label: text.sampling, cells: at("sample_time", "average_time"), help: help.samplingHelp }, equation].map(main.build));
+    place.prepend(main.add(path, { onEdit, onDraw }).node);
     return place;
   }));
   const main = sheet(text.sensorTitle, parts);

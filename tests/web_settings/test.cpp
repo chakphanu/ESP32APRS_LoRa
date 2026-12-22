@@ -298,6 +298,23 @@ static void testRows()
     assert(sensorResets == 1 && typeAtReset == 6 && !asked && !config.sensor[8].type && !config.sensor[0].type);
     assert(patch("sensor/10", last.tag(), "{\"type\":1}").status == 412 && sensorResets == 1);
 
+    // The type decides on the unit. Only the last type has one of the user, and only at an
+    // input that does not know what it measures.
+    const Answer hidden = check("sensor/10", "{\"type\":20,\"unit\":\"bananas\"}");
+    assert(hidden.field("unit") == "{\"key\":\"unit\",\"active\":false,\"value\":\"A\",\"max\":7}");
+    config.sensor[9].port = PORT_BME280_I2C0;
+    Answer now = get("sensor/10");
+    assert(now.field("type").find("\"max\":31") != std::string::npos);
+    assert(patch("sensor/10", now.tag(), "{\"type\":32}").status == 422);
+    assert(patch("sensor/10", now.tag(), "{\"type\":32,\"input\":2,\"unit\":\"psi\"}").status == 200);
+    assert(config.sensor[9].type == SENSOR_OTHER && !std::strcmp(config.sensor[9].unit, "psi"));
+    now = get("sensor/10");
+    assert(patch("sensor/10", now.tag(), "{\"input\":10}").status == 422 && patch("sensor/10", now.tag(), "{\"type\":14}").status == 200);
+    assert(!std::strcmp(config.sensor[9].unit, "%VWC"));
+
+    config.sensor[9].type = 8;
+    sensorResets = 1;
+
     std::strcpy(config.wx_mycall, "N0CALL");
     config.wx_interval = 600;
     config.wx_lon = 100.50177F;
@@ -449,6 +466,8 @@ static void testMembers()
     config.rf1.bw = 50;
     config.rf.pa = config.rf1.pa = 1;
     std::strcpy(config.msg_key, "00112233445566778899AABBCCDDEEFF"); // encryption needs one
+    for (SensorInfo &sensor : config.sensor)
+        sensor.port = PORT_ADC, sensor.type = SENSOR_NONE, sensor.unit[0] = 0;
     start = config;
     const std::vector<Member> members = membersOf(config);
     std::string shown;
@@ -456,6 +475,9 @@ static void testMembers()
     for (const Member &member : members)
     {
         config = start;
+        if (member.key == "unit")
+            for (SensorInfo &sensor : config.sensor)
+                sensor.type = SENSOR_OTHER; // The others have no unit of the user.
         const Answer now = get(member.path);
         assert(now.status == 200);
         JsonDocument answer;

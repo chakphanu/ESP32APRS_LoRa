@@ -308,14 +308,16 @@ static void testSensor()
 {
     SensorInfo sensor{};
     const auto put = [&](const char *key, const Value &value) { return set(sensorGroup, &sensor, key, value); };
+    assert(put("type", number(32)) == Issue::OutOfRange && put("input", number(PORT_ADC)) == Issue::None);
     assert(put("type", number(32)) == Issue::None && put("type", number(33)) == Issue::OutOfRange);
-    assert(put("input", number(34)) == Issue::None && put("input", number(35)) == Issue::OutOfRange);
+    assert(put("unit", text("psi")) == Issue::None && put("input", number(34)) == Issue::None && sensor.port == PORT_ADC);
+    assert(put("type", number(31)) == Issue::None && put("input", number(34)) == Issue::None && put("input", number(35)) == Issue::OutOfRange);
     assert(put("unit", text("\xc2\xb5g/m\xc2\xb3")) == Issue::None && put("unit", text("12345678")) == Issue::TooLong);
     assert(put("name", text("SoilMoisture")) == Issue::None && put("address", number(65535)) == Issue::None);
     assert(put("factor_a", number(1)) == Issue::None && put("factor_b", number(-2.5)) == Issue::None);
     assert(put("factor_c", number(1e7)) == Issue::OutOfRange && put("factor_c", number(3)) == Issue::None);
     assert(put("sample_time", number(5)) == Issue::None && put("average_time", number(600)) == Issue::None);
-    assert(put("enable", flag(true)) == Issue::None && sensor.enable && sensor.type == 32 && sensor.port == 34);
+    assert(put("enable", flag(true)) == Issue::None && sensor.enable && sensor.type == 31 && sensor.port == 34);
     // Only the address of an I2C device is known in hexadecimal: not a pin, a
     // register or the channel of a converter.
     const unsigned address = find(sensorGroup, "address");

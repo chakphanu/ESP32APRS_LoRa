@@ -174,9 +174,9 @@ weather_sources.battery_volt  0 1 2 3 4 5 6 7 8 9 10 1001 1002 1003 1004 1005 10
 weather_sources.battery_current  0 1 2 3 4 5 6 7 8 9 10 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010
 weather_sources.solar_volt  0 1 2 3 4 5 6 7 8 9 10 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010
 sensor.enable  flag
-sensor.type  0..32 /1
+sensor.type  0..31 /1
 sensor.name  text 14
-sensor.unit  text 7
+sensor.unit  text 7 unused
 sensor.input  0..34 /1
 sensor.address  0..65535 /1
 sensor.sample_time  0..65535 /1 s
