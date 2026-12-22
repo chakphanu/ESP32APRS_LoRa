@@ -8,6 +8,9 @@
 #include "aprs/packet_type.h"
 #include "parse_aprs.h"
 
+// Each test thread is one producer.
+static thread_local fw::aprs::HistoryWorkspace workspace;
+
 namespace
 {
 constexpr unsigned extensionFlags = F_CSRSPD | F_PHG | F_RNG | F_ALT | F_B91TLM;
@@ -218,7 +221,7 @@ void snapshotWeb(bool wrapped)
                             std::string(":K1PHG-1  :Meet at club")})
     {
         const auto raw = line(wrapped, info);
-        int idx = pkgListUpdate(wrapped ? "N0GW" : "K1ABC-1", raw.c_str(),
+        int idx = pkgListUpdate(workspace, wrapped ? "N0GW" : "K1ABC-1", raw.c_str(),
                                 pkgType(strchr(raw.c_str(), ':') + 1), true, nullptr);
         assert(idx >= 0);
         pbuf_t frame{};
@@ -247,7 +250,7 @@ void snapshotWeb(bool wrapped)
     const std::string raw = "K1ABC-1>APRS,WIDE1-1,WIDE2-1,PATH3,PATH4,PATH5,PATH6:" +
         position + std::string(240, 'X');
     assert(raw.size() > sizeof(pbuf_t::data) - 1);
-    int idx = pkgListUpdate("K1ABC-1", raw.c_str(), FILTER_POSITION, true, nullptr);
+    int idx = pkgListUpdate(workspace, "K1ABC-1", raw.c_str(), FILTER_POSITION, true, nullptr);
     assert(idx >= 0);
     pkgListType snapshot{};
     pbuf_t frame{};
@@ -266,7 +269,7 @@ template <typename Matches>
 void checkWebBoundary(bool wrapped, const char *info, Matches matches, TelemetryType *stored = nullptr)
 {
     const auto raw = line(wrapped, info);
-    int idx = pkgListUpdate(wrapped ? "N0GW" : "K1ABC-1", raw.c_str(),
+    int idx = pkgListUpdate(workspace, wrapped ? "N0GW" : "K1ABC-1", raw.c_str(),
                             pkgType(strchr(raw.c_str(), ':') + 1), true, nullptr);
     assert(idx >= 0);
     pbuf_t frame{};

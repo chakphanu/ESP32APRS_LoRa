@@ -27,7 +27,9 @@ static void acceptExternalTncPacket(const char *call, const char *line, size_t l
     const uint16_t type = payload.info && !std::memchr(line, 0, payload.info - line)
                               ? pkgType(payload.info, payload.end - payload.info)
                               : 0;
-    pkgListUpdate(call, line, type, 1);
+    // Only taskSerial calls this function.
+    static fw::aprs::HistoryWorkspace history;
+    pkgListUpdate(history, call, line, type, 1);
     if (config.rf2inet && aprsWriteLine(line))
         status.rf2inet++;
 }

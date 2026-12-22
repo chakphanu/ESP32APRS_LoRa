@@ -8,6 +8,9 @@
 #include "parse_aprs.h"
 #include "../../src/display/ui.h"
 
+// Each test thread is one producer.
+static thread_local fw::aprs::HistoryWorkspace workspace;
+
 namespace
 {
 unsigned failures = 0;
@@ -230,7 +233,7 @@ void checkCase(pbuf_t &aprs, const Message &c, bool wrapped, const char *termina
         checkPopupCopies(c, aprs, raw);
     }
 
-    const int idx = pkgListUpdate(wrapped ? "N0GW" : "W1AW", raw.c_str(),
+    const int idx = pkgListUpdate(workspace, wrapped ? "N0GW" : "W1AW", raw.c_str(),
         pkgType(strchr(raw.c_str(), ':') + 1), true, nullptr);
     assert(idx >= 0);
     pkgListType pkg{};

@@ -15,6 +15,7 @@
 #include <new>
 #include <string>
 
+static fw::aprs::HistoryWorkspace workspace;
 static TelemetryType telemetry[TLMLISTSIZE]{};
 TelemetryType *Telemetry = telemetry;
 static pkgListType records[PKGLISTSIZE]{};
@@ -81,7 +82,7 @@ static int receive(const std::string &line, const char *call = "N0CALL-1", bool 
     info.snr = -10;
     info.freqErr = -12345;
     info.rfch = 1;
-    const int index = pkgListUpdate(call, line.c_str(), pkgType(strchr(line.c_str(), ':') + 1), !rf, &info);
+    const int index = pkgListUpdate(workspace, call, line.c_str(), pkgType(strchr(line.c_str(), ':') + 1), !rf, &info);
     assert(index >= 0);
     return index;
 }

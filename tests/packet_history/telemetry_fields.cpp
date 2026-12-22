@@ -6,6 +6,9 @@
 #include "parse_aprs.h"
 #include "pbuf.h"
 
+// Each test thread is one producer.
+static thread_local fw::aprs::HistoryWorkspace workspace;
+
 namespace
 {
 std::string frameLine(bool wrapped, const std::string &body)
@@ -33,7 +36,7 @@ void parseFields(pbuf_t &frame, const std::string &line, bool includeNul = false
 TelemetryType receiveFields(const std::string &line, bool wrapped)
 {
     const rfRxInfoType rf{2, -87.5, 3.25, 125};
-    const int idx = pkgListUpdate(wrapped ? "N0GW" : "K1ABC-1", line.c_str(),
+    const int idx = pkgListUpdate(workspace, wrapped ? "N0GW" : "K1ABC-1", line.c_str(),
                                   pkgType(strchr(line.c_str(), ':') + 1), wrapped, wrapped ? nullptr : &rf);
     assert(idx >= 0);
     pkgListType record{};

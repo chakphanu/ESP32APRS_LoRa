@@ -37,6 +37,8 @@
 #endif
 
 AX25Msg incomingPacket;
+// Only taskAPRS adds received packets to the history with this one.
+static fw::aprs::HistoryWorkspace rxHistory;
 long sendTimer = 0;
 long timeAprs;
 unsigned long timerAPRS_old;
@@ -583,7 +585,7 @@ void taskAPRS(void *pvParameters)
                 else
                     snprintf(call, sizeof(call), "%s", incomingPacket.src.call);
 
-                const int idx = pkgListUpdate(call, tnc2.c_str(), rxType, 0, &rxInfo);
+                const int idx = pkgListUpdate(rxHistory, call, tnc2.c_str(), rxType, 0, &rxInfo);
 #if defined OLED || defined ST7735_160x80
                 if (idx >= 0 && config.rx_display && config.dispRF && (rxType & config.dispFilter))
                     pushRxDisp(tnc2.c_str(), tnc2.length());

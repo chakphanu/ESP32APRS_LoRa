@@ -488,6 +488,7 @@ void taskNetwork(void *pvParameters)
 
     ax25frame frame;
     char raw[300];
+    static fw::aprs::HistoryWorkspace isHistory; // Only taskNetwork uses it.
     for (;;)
     {
         unsigned long now = millis();
@@ -740,7 +741,7 @@ void taskNetwork(void *pvParameters)
                             {
                                 handleIncomingAPRS(String(raw));
                             }
-                            int idx = pkgListUpdate(srcCall, raw, type, 1);
+                            int idx = pkgListUpdate(isHistory, srcCall, raw, type, 1);
 #if defined OLED || defined ST7735_160x80
                             if (idx >= 0 && config.rx_display && config.dispINET && (type & config.dispFilter))
                                 pushRxDisp(raw, rawSize);

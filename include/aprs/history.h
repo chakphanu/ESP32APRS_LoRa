@@ -2,7 +2,9 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <time.h>
+#include <memory>
 #include "radio/rx_info.h"
 #include "aprs/telemetry_owner.h"
 
@@ -80,8 +82,26 @@ struct StationRow
 
 struct pbuf_t;
 
-int pkgListUpdate(const char *call, const char *raw, uint16_t type, bool channel,
-                  const rfRxInfoStruct *rf = nullptr);
+namespace fw::aprs
+{
+struct FreeDeleter
+{
+    void operator()(void *ptr) const { free(ptr); }
+};
+
+// Parser memory of one task that adds packets to the history. The first packet
+// with telemetry allocates it and later packets use it again. Two tasks never
+// share one, so it needs no lock. Keep it in static storage: a task that is
+// deleted runs no destructors, and its successor continues with the same one.
+struct HistoryWorkspace
+{
+    std::unique_ptr<pbuf_t, FreeDeleter> frame;
+};
+}
+
+// The history copies call and raw. Nothing keeps a pointer into the workspace.
+int pkgListUpdate(fw::aprs::HistoryWorkspace &workspace, const char *call, const char *raw,
+                  uint16_t type, bool channel, const rfRxInfoStruct *rf = nullptr);
 
 // Consume a pending history notification when its deadline is reached.
 bool takeLastHeard(uint32_t tick);

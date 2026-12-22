@@ -9,6 +9,9 @@
 #include "aprs/packet_type.h"
 #include "parse_aprs.h"
 
+// Each test thread is one producer.
+static thread_local fw::aprs::HistoryWorkspace workspace;
+
 namespace
 {
 unsigned failures = 0;
@@ -174,7 +177,7 @@ void checkIcon(pbuf_t &aprs, char table, char code, const std::string &file, con
 bool decodeFrame(pbuf_t &aprs, const std::string &raw, bool list)
 {
     ParseAPRS aprsParse;
-    const int idx = pkgListUpdate("N0WX", raw.c_str(), pkgType(strchr(raw.c_str(), ':') + 1), true, nullptr);
+    const int idx = pkgListUpdate(workspace, "N0WX", raw.c_str(), pkgType(strchr(raw.c_str(), ':') + 1), true, nullptr);
     assert(idx >= 0);
     pkgListType pkg{};
     if (list)

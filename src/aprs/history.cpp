@@ -210,9 +210,8 @@ bool displayTelemetry(TelemetryType &row, const char *raw, size_t length, const 
 
 // Parses a stored TNC2 packet ("src>dst,path:info") with the APRS parser so the
 // telemetry values/definitions of the packet can be read.
-static bool pkgRawToAprs(const char *raw, size_t len, struct pbuf_t *aprs, ParseAPRS &aprsParse)
+static bool pkgRawToAprs(const char *raw, size_t len, struct pbuf_t *aprs)
 {
-    memset(aprs, 0, sizeof(struct pbuf_t));
     aprs->buf_len = sizeof(aprs->data);
     aprs->packet_len = (int)len;
     memcpy(aprs->data, raw, len);
@@ -243,7 +242,7 @@ static bool pkgRawToAprs(const char *raw, size_t len, struct pbuf_t *aprs, Parse
     aprs->dstname_len = end_ssid - start_dst;
     aprs->dstcall_end = &aprs->data[end_ssid];
     aprs->srccall_end = &aprs->data[start_dst];
-    return aprsParse.parse_aprs(aprs);
+    return ParseAPRS::parse_aprs(aprs);
 }
 
 // Match the whole call including SSID. A prefix can describe another station.
@@ -349,13 +348,9 @@ int snapshotStations(StationRow (&rows)[6], bool byCount)
     return count;
 }
 
-struct HistoryFree
-{
-    void operator()(void *ptr) const { free(ptr); }
-};
-
 // All internal RF metadata comes from the queue item, never from a live radio.
-int pkgListUpdate(const char *call, const char *raw, uint16_t type, bool channel, const rfRxInfoType *rf)
+int pkgListUpdate(fw::aprs::HistoryWorkspace &workspace, const char *call, const char *raw,
+                  uint16_t type, bool channel, const rfRxInfoType *rf)
 {
     const bool wrappedRf = !channel && (type & FILTER_THIRDPARTY);
     if ((!pkgList && !wrappedRf) || *call == 0)
@@ -382,13 +377,14 @@ int pkgListUpdate(const char *call, const char *raw, uint16_t type, bool channel
         fw::aprs::objectName(payload, object);
 
     TelemetryOwner owner{};
-    std::unique_ptr<pbuf_t, HistoryFree> parsed;
+    const pbuf_t *parsed = nullptr;
     if (Telemetry && fw::aprs::mayHaveTelemetry(payload) && fw::aprs::telemetryOwner(payload, owner))
     {
-        parsed.reset(static_cast<pbuf_t *>(malloc(sizeof(pbuf_t))));
-        ParseAPRS parser;
-        if (parsed && !pkgRawToAprs(raw, prefix, parsed.get(), parser))
-            parsed.reset();
+        auto &frame = workspace.frame;
+        if (!frame)
+            frame.reset(static_cast<pbuf_t *>(malloc(sizeof(pbuf_t))));
+        if (frame && pkgRawToAprs(raw, prefix, frame.get()))
+            parsed = frame.get();
     }
 
     const time_t tlmStamp = parsed ? now() : 0;
@@ -405,7 +401,7 @@ int pkgListUpdate(const char *call, const char *raw, uint16_t type, bool channel
 
     const time_t stamp = time(NULL);
     // Declare before guard so the replaced buffer is freed after unlock.
-    std::unique_ptr<char, HistoryFree> replacement;
+    std::unique_ptr<char, fw::aprs::FreeDeleter> replacement;
     for (;;)
     {
         {

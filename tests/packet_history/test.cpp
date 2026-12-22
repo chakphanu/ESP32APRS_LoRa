@@ -16,6 +16,8 @@
 
 using fw::aprs::TelemetryKind;
 
+// Each test thread is one producer.
+static thread_local fw::aprs::HistoryWorkspace workspace;
 static TelemetryType telemetry[TLMLISTSIZE]{};
 TelemetryType *Telemetry = telemetry;
 static pkgListType records[PKGLISTSIZE]{};
@@ -57,7 +59,7 @@ static int receive(const char *line, bool channel = true)
     assert(end && end - line < (int)sizeof(call));
     memcpy(call, line, end - line);
     const rfRxInfoType info{1, -90, 5, 30};
-    return pkgListUpdate(call, line, pkgType(strchr(line, ':') + 1), channel, &info);
+    return pkgListUpdate(workspace, call, line, pkgType(strchr(line, ':') + 1), channel, &info);
 }
 
 static TelemetryType snapshot(int idx, const char *expectedRaw)
@@ -291,11 +293,12 @@ static void testRFAndOverlay()
 
     // A failed resize leaves the original history row and cache intact.
     resizeCalls = 0;
-    failAtCall = 2;
+    failAtCall = 1;
     assert(receive("K1ABC-1>APRS:T#004,123,000,000,000,000,00000000,long") == -1);
     failAtCall = 0;
     assert(snapshot(idx, old).seq == 3);
     // A failed parser allocation must not associate the row with some old slot.
+    workspace.frame.reset();
     resizeCalls = 0;
     failAtCall = 1;
     assert(receive(newer) == idx);
@@ -695,8 +698,7 @@ static void testDigitalFields()
         const auto row = snapshot(receive(line), line);
         assert(!row.bits_valid && row.BITS == 0 && row.BITS_FLAG == 128);
     }
-    // The callers zero their parser workspace before each use. A shorter
-    // sample following a comment must have neither a comment nor digital bits.
+    // A shorter sample following a comment must have neither a comment nor digital bits.
     const char *shorter = "K1ABC-1>APRS:T#001,001,002,003,004,005";
     for (bool includeNul : {false, true})
     {
@@ -805,6 +807,63 @@ static void testConcurrentPublishers()
     resetTables();
 }
 
+// Two producers with their own workspace, each alternating a long packet with
+// a short one of the first and the last station in a full telemetry cache.
+static void testWorkspaceReuse()
+{
+#if PKGLISTSIZE > 4
+    resetTables();
+    char line[64];
+    for (int i = 0; i < TLMLISTSIZE; ++i)
+    {
+        snprintf(line, sizeof(line), "K%d>APRS:T#001,001,002,003,004,005", i);
+        receive(line);
+    }
+    // Keep the cache and give the history rows to the stations of this test.
+    for (auto &record : records)
+    {
+        std::free(record.raw);
+        record = {};
+    }
+    std::atomic<int> warm{0};
+    std::atomic<bool> start{false};
+    auto producer = [&](int station) {
+        const std::string call = "K" + std::to_string(station);
+        const std::string longLine = call + ">APRS::" + call + std::string(9 - call.size(), ' ') +
+            ":PARM.First,Second,Third,Fourth,Fifth,B1,B2,B3,B4,B5,B6,B7,B8";
+        // Both share a history row, which is allocated again when the length changes.
+        std::string values = call + ">APRS:T#003,011,012,013,014,015,10000000";
+        values.resize(longLine.size(), 'x');
+        const std::string status = call + ">APRS:>|ss112233| status";
+        const auto send = [&](const std::string &text) { return receive(text.c_str()); };
+        send(longLine);
+        send(values);
+        send(status);
+        ++warm;
+        while (!start.load()) {}
+        for (int i = 0; i < 5000; ++i)
+        {
+            auto row = snapshot(send(longLine), longLine.c_str());
+            assert(!strcmp(row.owner.callsign, call.c_str()) && !strcmp(row.PARM[4], "Fifth"));
+            row = snapshot(send(values), values.c_str());
+            assert(row.seq == 3 && row.VAL[4] == 15 && row.bits_valid && row.BITS == 128 && row.ch_mask == 31);
+            row = snapshot(send(status), status.c_str());
+            assert(row.seq == 7544 && row.VAL[0] == 1472 && row.VAL[2] == 1656 && !row.VAL[3] && !row.VAL[4]);
+            assert(!row.bits_valid && !row.BITS && row.ch_mask == 7 && !strcmp(row.PARM[4], "Fifth"));
+        }
+    };
+    std::thread first(producer, 0), last(producer, TLMLISTSIZE - 1);
+    while (warm != 2) {}
+    resizeCalls = 0;
+    start = true;
+    first.join();
+    last.join();
+    assert(resizeCalls == 0);
+    assert(!strcmp(telemetry[0].owner.callsign, "K0"));
+    resetTables();
+#endif
+}
+
 void testTelemetryMetadataFields();
 void testComments();
 void testMessages();
@@ -825,28 +884,28 @@ int main()
 #if PKGLISTSIZE == 1
     char line[] = "W1AW>APRS:>First";
     failResize = true;
-    assert(pkgListUpdate("W1AW", line, FILTER_STATUS, false, &info) == -1);
+    assert(pkgListUpdate(workspace, "W1AW", line, FILTER_STATUS, false, &info) == -1);
     assert(!record.raw && !record.pkg && !takeLastHeard(1042));
     failResize = false;
-    assert(pkgListUpdate("W1AW", line, FILTER_STATUS, false, &info) == 0);
+    assert(pkgListUpdate(workspace, "W1AW", line, FILTER_STATUS, false, &info) == 0);
     char *owned = record.raw;
     line[0] = 'X';
     assert(!strcmp(owned, "W1AW>APRS:>First") && record.length == sizeof(line));
     resizeCalls = 0;
     failResize = true;
-    assert(pkgListUpdate("W1AW", "W1AW>APRS:>Again", FILTER_STATUS, false, &info) == 0);
+    assert(pkgListUpdate(workspace, "W1AW", "W1AW>APRS:>Again", FILTER_STATUS, false, &info) == 0);
     assert(resizeCalls == 0 && record.raw == owned && record.pkg == 2);
     assert(!strcmp(owned, "W1AW>APRS:>Again"));
 
     const rfRxInfoType other{2, -50, 2, 40};
-    assert(pkgListUpdate("W1AW", "W1AW>APRS:>A longer status", FILTER_STATUS, false, &other) == -1);
-    assert(pkgListUpdate("N0CALL", "N0CALL>APRS:>New source", FILTER_STATUS, true) == -1);
+    assert(pkgListUpdate(workspace, "W1AW", "W1AW>APRS:>A longer status", FILTER_STATUS, false, &other) == -1);
+    assert(pkgListUpdate(workspace, "N0CALL", "N0CALL>APRS:>New source", FILTER_STATUS, true) == -1);
     assert(resizeCalls == 2 && record.raw == owned && record.length == sizeof(line));
     assert(record.pkg == 2 && !strcmp(record.calsign, "W1AW"));
     assert(!record.channel && record.rfch == 1 && record.rssi == info.rssi);
     assert(!strcmp(record.raw, "W1AW>APRS:>Again"));
     failResize = false;
-    assert(pkgListUpdate("N0CALL", "N0CALL>APRS:>New source", FILTER_STATUS, true) == 0);
+    assert(pkgListUpdate(workspace, "N0CALL", "N0CALL>APRS:>New source", FILTER_STATUS, true) == 0);
     assert(!strcmp(record.calsign, "N0CALL") && record.pkg == 1 && record.channel);
     assert(!strcmp(record.raw, "N0CALL>APRS:>New source"));
     assert(takeLastHeard(1042));
@@ -869,12 +928,12 @@ int main()
 #endif
 #if PKGLISTSIZE > 1
     // A callsign without SSID must not inherit a different station's metadata.
-    assert(pkgListUpdate("W1AW-1", "W1AW-1>APRS:>First", FILTER_STATUS, false, &info) == 0);
-    assert(pkgListUpdate("W1AW", "W1AW>APRS:>Second", FILTER_STATUS, false, &info) == 1);
+    assert(pkgListUpdate(workspace, "W1AW-1", "W1AW-1>APRS:>First", FILTER_STATUS, false, &info) == 0);
+    assert(pkgListUpdate(workspace, "W1AW", "W1AW>APRS:>Second", FILTER_STATUS, false, &info) == 1);
     assert(!strcmp(records[0].calsign, "W1AW-1") && !strcmp(records[1].calsign, "W1AW"));
-    assert(pkgListUpdate("W1AW", "W1AW>APRS:)HOME!1", FILTER_ITEM, false, &info) == 2);
-    assert(pkgListUpdate("W1AW", "W1AW>APRS:)HOME2!2", FILTER_ITEM, false, &info) == 3);
-    assert(pkgListUpdate("W1AW", "W1AW>APRS:)HOME!3", FILTER_ITEM, false, &info) == 2);
+    assert(pkgListUpdate(workspace, "W1AW", "W1AW>APRS:)HOME!1", FILTER_ITEM, false, &info) == 2);
+    assert(pkgListUpdate(workspace, "W1AW", "W1AW>APRS:)HOME2!2", FILTER_ITEM, false, &info) == 3);
+    assert(pkgListUpdate(workspace, "W1AW", "W1AW>APRS:)HOME!3", FILTER_ITEM, false, &info) == 2);
     for (auto &item : records)
     {
         std::free(item.raw);
@@ -883,8 +942,8 @@ int main()
 #endif
     const char *parm = "W1AW>APRS::W1AW     :PARM.RxTraffic";
     const char *data = "W1AW>APRS:T#001,042,000,000,000,000,00000000";
-    assert(pkgListUpdate("W1AW", parm, FILTER_STATUS, false, &info) == 0);
-    assert(pkgListUpdate("W1AW", data, FILTER_STATUS, false, &info) == 0);
+    assert(pkgListUpdate(workspace, "W1AW", parm, FILTER_STATUS, false, &info) == 0);
+    assert(pkgListUpdate(workspace, "W1AW", data, FILTER_STATUS, false, &info) == 0);
     pkgListType copy{};
     char raw[100];
     TelemetryType tlm{};
@@ -907,11 +966,11 @@ int main()
     assert(telemetry[0].VAL[0] == 42 && !telemetry[0].PARM[1][0]);
     const char *a = "W1AW>APRS:>A", *b = "W1AW>APRS:>Long frame";
     const rfRxInfoType second{2, -55, 6, 11};
-    assert(pkgListUpdate("W1AW", a, FILTER_STATUS, false, &info) == 0);
+    assert(pkgListUpdate(workspace, "W1AW", a, FILTER_STATUS, false, &info) == 0);
     assert(!strcmp(copy.raw, data));
     auto writer = [&](const char *line, const rfRxInfoType *rf) {
         for (int i = 0; i < 10000; ++i)
-            assert(pkgListUpdate("W1AW", line, FILTER_STATUS, false, rf) == 0);
+            assert(pkgListUpdate(workspace, "W1AW", line, FILTER_STATUS, false, rf) == 0);
     };
     std::thread first(writer, a, &info), next(writer, b, &second);
     for (int i = 0; i < 10000; ++i)
@@ -937,6 +996,7 @@ int main()
     testDigitalFields();
     testParserPointers();
     testConcurrentPublishers();
+    testWorkspaceReuse();
     testTelemetryMetadataFields();
     resetTables();
     testComments();

@@ -220,8 +220,8 @@ void mockLog(const char *format, ...)
     logs.emplace_back(text);
 }
 
-int pkgListUpdate(const char *call, const char *raw, uint16_t type, bool channel,
-                  const rfRxInfoType *rf)
+int pkgListUpdate(fw::aprs::HistoryWorkspace &, const char *call, const char *raw, uint16_t type,
+                  bool channel, const rfRxInfoType *rf)
 {
     assert(channel && rf == nullptr);
     // History owns its copy of the arguments.
