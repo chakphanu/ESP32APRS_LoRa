@@ -54,9 +54,8 @@ bool groupedTarget(const SensorInfo &trigger, const SensorInfo &row)
 
     switch (trigger.port) {
     case PORT_ADC:
-        return row.type == SENSOR_VOLTAGE || row.type == SENSOR_BAT_VOLTAGE ||
-               row.type == SENSOR_CURRENT || row.type == SENSOR_POWER ||
-               row.type == SENSOR_TEMPERATURE || row.type == SENSOR_WATER_TEMPERATURE;
+        // With the right equation a voltage stands for any quantity. Rain is a sum.
+        return row.type != SENSOR_NONE && row.type < quantityCount && row.type != SENSOR_RAIN;
     case PORT_M701: case PORT_M702: case PORT_PZEM:
         return row.address == trigger.address &&
                modbusMeasurement(trigger.port, row.type).firstRegister >= 0;

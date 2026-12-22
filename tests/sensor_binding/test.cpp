@@ -56,8 +56,12 @@ void typeGroups()
         std::initializer_list<uint16_t> types;
     };
     const Group groups[] = {
-        {PORT_ADC, {SENSOR_VOLTAGE, SENSOR_BAT_VOLTAGE, SENSOR_CURRENT, SENSOR_POWER,
-                    SENSOR_TEMPERATURE, SENSOR_WATER_TEMPERATURE}},
+        // A voltage can stand for anything but rain, which adds up.
+        {PORT_ADC, {SENSOR_CO2, SENSOR_CH2O, SENSOR_TVOC, SENSOR_PM25, SENSOR_PM100, SENSOR_TEMPERATURE, SENSOR_HUMIDITY,
+                    SENSOR_PRESSURE, SENSOR_WIND_SPD, SENSOR_WIND_DIR, SENSOR_LUMINOSITY, SENSOR_SOIL_TEMPERATURE,
+                    SENSOR_SOIL_MOISTURE, SENSOR_WATER_TEMPERATURE, SENSOR_WATER_TDS, SENSOR_WATER_LEVEL,
+                    SENSOR_WATER_FLOW, SENSOR_VOLTAGE, SENSOR_CURRENT, SENSOR_POWER, SENSOR_ENERGY, SENSOR_FREQ,
+                    SENSOR_PF, SENSOR_SAT_NUM, SENSOR_SAT_HDOP, SENSOR_BAT_VOLTAGE, SENSOR_BAT_PERCENT}},
         {PORT_M701, {SENSOR_CO2, SENSOR_CH2O, SENSOR_TVOC, SENSOR_PM25, SENSOR_PM100,
                      SENSOR_TEMPERATURE, SENSOR_HUMIDITY}},
         {PORT_M702, {SENSOR_TVOC, SENSOR_PM25, SENSOR_PM100, SENSOR_TEMPERATURE, SENSOR_HUMIDITY}},
@@ -334,11 +338,13 @@ void served()
         }
     };
     check(uniform(PORT_ADC, SENSOR_VOLTAGE), 0x3ff);
-    check(uniform(PORT_ADC, SENSOR_CO2), 0);
+    check(uniform(PORT_ADC, SENSOR_SOIL_MOISTURE), 0x3ff);
+    check(uniform(PORT_ADC, SENSOR_RAIN), 0);
     check(uniform(PORT_DS1820, SENSOR_TEMPERATURE), 0);
     check(uniform(PORT_CNT_0, SENSOR_RAIN), 1); // One row has the counter.
     check(uniform(PORT_MODBUS_16, SENSOR_CO2), 0x3ff);
     auto mixed = uniform(PORT_ADC, SENSOR_VOLTAGE);
+    mixed.sensor[2].port = PORT_UART0;
     mixed.sensor[4].enable = false;
     mixed.sensor[9].port = PORT_SAT_NUM; // A satellite row fills rows on any input.
     mixed.sensor[2].type = SENSOR_SAT_HDOP;

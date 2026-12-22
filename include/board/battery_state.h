@@ -2,8 +2,8 @@
 
 namespace fw::board {
 
-// The last voltage that the board has measured, in V. A sensor row never writes it, since
-// the cut-off of a BUOY reads it. Not valid while the newest try has failed.
+// The last voltage in V that measureBattery() has got, for the battery service or for a
+// sensor row. Not valid while the newest try of the service has failed.
 struct BatterySnapshot {
     float voltage;
     bool maintenanceValid;

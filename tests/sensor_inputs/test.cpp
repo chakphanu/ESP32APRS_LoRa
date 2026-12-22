@@ -2869,7 +2869,7 @@ int main(int argc, char **argv) {
         config.sensor[2].type = SENSOR_WATER_TEMPERATURE;
         config.sensor[4].type = SENSOR_TEMPERATURE;
         config.sensor[5].enable = false;
-        config.sensor[6].type = SENSOR_HUMIDITY;
+        config.sensor[6].type = SENSOR_RAIN;
         config.sensor[7].type = SENSOR_WATER_TEMPERATURE;
         initialize(true);
         const auto disabled = sen[5];
@@ -2898,7 +2898,7 @@ int main(int argc, char **argv) {
         setupRow(0, PORT_ADC, 8, 1);
         setupRow(1, PORT_ADC, 4, 2);
         setupRow(2, PORT_ADC, 5, 3);
-        config.sensor[0].type = SENSOR_HUMIDITY;
+        config.sensor[0].type = SENSOR_RAIN;
         initialize(true);
         fw::board::adcReadHook = [](uint16_t pin, uint32_t &value) {
             value = 0;
@@ -2985,7 +2985,7 @@ int main(int argc, char **argv) {
         config.sensor[3].type = SENSOR_WATER_TEMPERATURE;
         config.sensor[3].eqns[1] = 2;
         config.sensor[4].enable = false;
-        config.sensor[5].type = SENSOR_HUMIDITY;
+        config.sensor[5].type = SENSOR_RAIN;
         delay_hook = [] {
             if (millis() == 11200)
                 sen[0].timeTick = 18000;

@@ -196,8 +196,15 @@ telemetry get the larger number. If the row already has a factor for this, set i
 
 ### Inputs that do not fit the type
 
-The sensor page says when an input can give no reading for a sensor, for example an ADC pin with the type Co2.
+The sensor page says when an input can give no reading for a sensor, for example a BMP280 with the type Humidity.
 It showed two dashes before, the same as for a sensor that does not answer.
+
+### An ADC pin can measure anything but rain
+
+A sensor on an ADC pin can have every type now except Rain, for example SoilMoisture for a soil probe. The
+equation turns millivolts into the unit of the type. Temperature and WaterTemp are still for an NTC thermistor;
+for a sensor such as the LM35 choose SoilTemp, which can also feed the air temperature. Until now such a sensor
+got no reading and had to be set up as a voltage.
 
 ### A BUOY stays on with a battery sensor
 
