@@ -102,6 +102,8 @@ answers.set("settings/vpn", [200, '{"tag":"1","fields":[{"key":"server","value":
 answers.set("settings/transmit", [200, '{"tag":"1","fields":[]}']);
 globalThis.location = { hash: "#/radio", hostname: "device" };
 globalThis.localStorage = {};
+let loads = 0;
+globalThis.location.reload = () => { loads++; };
 globalThis.matchMedia = () => ({ matches: false });
 const listeners = {}, moved = () => listeners.hashchange();
 globalThis.addEventListener = (name, run) => { listeners[name] = run; };
@@ -118,6 +120,8 @@ answers.set("system", [200, '{"host":"x","version":"1","radio2":false}']);
 button("Try again").click();
 for (let i = 0; i < 8; i++) await settle();
 assert.ok(!main.textContent.includes("could not") && main.textContent.includes("Receiving"), main.textContent);
+button("TH/EN").click();
+assert.deepEqual([localStorage.lang, loads, document.documentElement.lang], ["th", 1, "en"]);
 // The tabs keep the old names and order. A page without a tab leaves that of its
 // parent active and links back to it.
 const nav = [...document.body.all()].find((n) => n.tagName === "NAV"), active = () => nav.children.filter((n) => n.ariaCurrent).map((n) => n.textContent);

@@ -1,6 +1,6 @@
 import { h, get, poll, hasChanges } from "./core.js";
 import { text } from "./text.js";
-import { help } from "./help.js";
+import { help, language } from "./help.js";
 
 // The tabs, with the names and the order that users know from the old pages. Each is a
 // module of the same name.
@@ -22,6 +22,12 @@ const version = h("span");
 function toggleTheme() {
   const dark = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   root.dataset.theme = localStorage.theme = (root.dataset.theme || dark) === "dark" ? "light" : "dark";
+}
+
+// The browser asks first if there are changes that are not saved.
+function changeLanguage() {
+  localStorage.lang = language === "th" ? "en" : "th";
+  location.reload();
 }
 
 let last, shown;
@@ -68,9 +74,11 @@ function drawMenu(system) {
   show();
 }
 
+root.lang = language;
 if (localStorage.theme) root.dataset.theme = localStorage.theme;
 document.body.append(
-  h("header", null, h("h1", null, product, " ", host), h("p", null, h("button", { type: "button", onclick: toggleTheme }, text.theme), h("a", { href: "/logout" }, text.logout))),
+  h("header", null, h("h1", null, product, " ", host), h("p", null, h("button", { type: "button", onclick: toggleTheme }, text.theme),
+    h("button", { type: "button", onclick: changeLanguage }, text.language), h("a", { href: "/logout" }, text.logout))),
   insecure, tabs, main, h("p", { className: "lost" }, help.offline), h("footer", null, product + " Web Configuration ", version));
 
 // The device may be busy for a moment, so ask until it answers.

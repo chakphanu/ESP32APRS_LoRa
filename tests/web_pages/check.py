@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 
 web = Path("../../web")
-modules = {p.name: p.read_text(encoding="ascii") for p in web.glob("*.js") }
+modules = {p.name: p.read_text(encoding="ascii") for p in web.glob("*.js") if p.name != "help.th.js"}
 texts, helps = modules.pop("text.js"), modules.pop("help.en.js")
 code = "\n".join(modules.values())
 app = modules["app.js"]
@@ -101,7 +101,7 @@ assert '"%s"' % own.replace(", ", ".") in modules["reach.js"], own
 # A sheet names its settings by group and key.
 for key in re.findall(r'"(?:igate|igate_beacon|server|weather|transmit)\.(\w+)"', code):
     assert key in settings, key
-for file in re.findall(r'from "\./([\w.]+)"', code) + re.findall(r'(?:src|href)="/([\w.]+)"', (web / "app.html").read_text()):
+for file in re.findall(r'from "\./([\w.]+)"', code) + re.findall(r'import\("\./([\w.]+)"\)', code) + re.findall(r'(?:src|href)="/([\w.]+)"', (web / "app.html").read_text()):
     assert (web / file).is_file(), file
 # The browser refuses what the policy does not name. A link needs no entry.
 policy = {name: set(rest) for name, *rest in (part.split() for part in re.search(r'Security-Policy" content="(.*?)"', (web / "app.html").read_text())[1].split(";"))}

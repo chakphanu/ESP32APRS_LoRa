@@ -1,7 +1,7 @@
 // The names on the pages: settings, headings, buttons, options, units and states. They are
 // English in every language, as in the old pages. The explanations are in help.en.js.
 export const text = {
-  menu: "Pages", logout: "[LOG OUT]", theme: "Theme", loading: "Loading...",
+  menu: "Pages", logout: "[LOG OUT]", theme: "Theme", language: "TH/EN", loading: "Loading...",
 
   // The names of the tabs.
   dashboard: "DashBoard", messages: "MSG", radio: "Radio", igate: "IGATE", digi: "DIGI", tracker: "TRACKER", wx: "WX", tlm: "TLM",
