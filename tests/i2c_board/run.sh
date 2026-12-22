@@ -17,7 +17,7 @@ for cxx in "${CXX:-g++}" "${CLANGXX:-clang++}"; do
             one_w) board="-DT_BEAM_S3_1W -DOLED" ;;
             bv5dj) board="-DBV5DJ_BOARD -DOLED" ;;
             c3) board="-DOLED" ;;
-            old_c6|new_c6) board="-DHT_CT62 -DOLED -DCONFIG_IDF_TARGET_ESP32C6=1" ;;
+            old_c6|new_c6) board="-DESP32_C6_DEVKIT -DHT_CT62 -DOLED -DCONFIG_IDF_TARGET_ESP32C6=1" ;;
         esac
         case "$target" in
             c3) core="-DESP_IDF_VERSION=50302 -DSOC_I2C_NUM=1 -DSOC_HP_I2C_NUM=1 -DTEST_CONTROLLERS=1" ;;

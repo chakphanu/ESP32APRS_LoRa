@@ -65,7 +65,7 @@ run_profile() {
 run_profile lora-tracker c3 "-DLORA_TRACKER -DPPPOS -DSTRIP_PIN=1" -1 -1 -1 -1
 run_profile ht-ct62 c3 "-DHT_CT62 -DPPPOS" -1 -1 -1 -1
 run_profile esp32c3-mini c3 "-DESP32C3_MINI -DOLED" 5 6 -1 -1
-run_profile esp32-c6-devkit c6 "-DHT_CT62 -DOLED -DSH1106" -1 -1 -1 -1
+run_profile esp32-c6-devkit c6 "-DESP32_C6_DEVKIT -DHT_CT62 -DOLED -DSH1106" -1 -1 -1 -1
 run_profile ttgo-t1 old_dual "-DTTGO_T1 -DDMD" 22 21 -1 -1
 run_profile ttgo-lora32-v1 old_dual "-DTTGO_LORA32_V1 -DOLED" 4 15 -1 -1
 run_profile ttgo-lora32-v1_6 old_dual "-DTTGO_LORA32_V1_6 -DOLED" 21 22 -1 -1
@@ -73,7 +73,7 @@ run_profile ttgo-lora32-v21 old_dual "-DTTGO_LORA32_V21 -DOLED" 21 22 -1 -1
 run_profile ttgo-t-beam-v1_2 old_dual "-DTTGO_T_Beam_V1_2 -DOLED" 13 14 21 22
 run_profile esp32-diy-lora-gps old_dual "-DESP32_DIY_LoRa_GPS -DOLED" 4 15 -1 -1
 run_profile ttgo-lora32-v1_8MB new_dual "-DTTGO_LORA32_V1 -DOLED -DBLUETOOTH -DPPPOS -DCONFIG_IDF_TARGET_ESP32=1" 4 15 -1 -1
-run_profile esp32-sh1106_8MB new_dual "-DTTGO_LORA32_V1 -DOLED -DSH1106 -DBLUETOOTH -DPPPOS -DCONFIG_IDF_TARGET_ESP32=1" 4 15 -1 -1
+run_profile esp32-sh1106_8MB new_dual "-DESP32_SH1106 -DTTGO_LORA32_V1 -DOLED -DSH1106 -DBLUETOOTH -DPPPOS -DCONFIG_IDF_TARGET_ESP32=1" 4 15 -1 -1
 run_profile t-beam-s3-supreme new_dual "-DT_BEAM_S3_SUPREME -DCONFIG_IDF_TARGET_ESP32S3=1 -DOLED -DSH1106 -DBLUETOOTH -DPPPOS" 17 18 42 41
 run_profile t-beam-s3-bpf new_dual "-DT_BEAM_S3_BPF -DCONFIG_IDF_TARGET_ESP32S3=1 -DOLED -DSH1106 -DBLUETOOTH -DPPPOS" 8 9 -1 -1
 run_profile t-beam-s3-1w new_dual "-DT_BEAM_S3_1W -DCONFIG_IDF_TARGET_ESP32S3=1 -DARDUINO_USB_MODE=1 -DCORE_DEBUG_LEVEL=4 -DARDUINO_USB_CDC_ON_BOOT=1 -DOLED -DSH1106 -DBLUETOOTH -DPPPOS" 8 9 -1 -1

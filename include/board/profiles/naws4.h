@@ -1,0 +1,22 @@
+#pragma once
+
+// NAWS4: a weather station with two radios on one bus and a modem on uart1. No public
+// schematic. The AXP152 is on i2c.
+
+#define FW_HAS_AXP152 1
+
+namespace fw::board {
+
+inline constexpr Profile ownProfile = {
+    .name = "NAWS4,ESP32-S3 DIY",
+    .file = "NAWS4",
+    .radio = {{.chip = RF_SX1278, .pins = {17, 11, 15, 10, 9, 7}, .offset = 2500},
+              {.chip = RF_SX1278, .pins = {16, 11, 15, 10, 46, 6, 5}, .vhf = true, .offset = 1300, .maxOutput = 30}},
+    .uart0 = {44, 43, true},
+    .uart1 = {42, 41, false, 115200},
+    .i2c = {13, 14},
+    .i2c1 = {21, 47},
+    .display = false,
+};
+
+} // namespace fw::board

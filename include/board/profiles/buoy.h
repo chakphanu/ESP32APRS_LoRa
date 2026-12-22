@@ -1,0 +1,21 @@
+#pragma once
+
+// A buoy: another kind of device on one of the other boards. By its pins it was made for
+// the HT-CT62.
+
+#define FW_IS_BUOY 1
+#undef FW_HAS_BATTERY_ADC
+#define FW_HAS_BATTERY_ADC 1
+
+namespace fw::board {
+
+constexpr Profile asBuoy(Profile board)
+{
+    board.radio[0].on = true;
+    board.uart1 = {19, 18, true};
+    board.gnss = true;
+    board.power = {2, true};
+    return board;
+}
+
+} // namespace fw::board

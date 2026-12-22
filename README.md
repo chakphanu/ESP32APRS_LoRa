@@ -73,6 +73,23 @@ See the [firmware architecture and module ownership guide (Thai)](doc/firmware-a
 8. Click (→) to upload firmware and reboot again
 9. After reboot display monitor and reconfig
 
+## Building for another board
+
+An environment in `platformio.ini` names its board with a flag such as `-DHT_CT62`,
+and `include/board/profile.h` selects the profile of that board in
+`include/board/profiles`. The profile has its name, the pins that the maker has wired,
+the radio chip and the parts that need code of their own (`FW_HAS_...`). For a board that
+is not in the list, choose one of these ways:
+
+- Add `-DOWN_BOARD` to the `build_flags` of your environment. Nothing is known about the
+  board then, the radio starts off, and you set the pins on the web page.
+- Copy the profile that is closest to `include/board/profiles/<your_board>.h`, change it,
+  add two lines for it to `include/board/profile.h`, and use its flag in your environment.
+  To add the board for everybody, also add it to the lists in `tests/board_profile/test.py`
+  and `tests/radio_drive/boards.py`.
+
+An environment of your own that has one of the names in `profile.h` builds as before.
+
 ## KISS frame format
 
 Serial and Bluetooth KISS data frames normally omit the two AX.25 FCS bytes.

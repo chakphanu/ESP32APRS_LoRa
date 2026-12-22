@@ -1,0 +1,22 @@
+#pragma once
+
+// The radio chips by the number that the settings have for them. A saved file has these
+// numbers: never change one.
+#define RF_SX1231 1
+#define RF_SX1233 2
+#define RF_SX1261 3
+#define RF_SX1262 4
+#define RF_SX1268 5
+#define RF_SX1272 6
+#define RF_SX1273 7
+#define RF_SX1276 8
+#define RF_SX1278 9
+#define RF_SX1279 10
+#define RF_SX1280 11
+#define RF_SX1281 12
+#define RF_SX1282 13
+
+#define RF_SX123x 21
+#define RF_SX126x 22
+#define RF_SX127x 23
+#define RF_SX128x 24

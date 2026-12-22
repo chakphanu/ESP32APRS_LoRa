@@ -13,6 +13,7 @@
 
 #include <Arduino.h>
 #include "command_mode.h"
+#include "radio/chips.h"
 #include "sensor.h"
 
 #define COMMENT_SIZE 25
@@ -41,24 +42,6 @@
 
 // #include "HardwareSerial.h"
 // #include "EEPROM.h"
-#define RF_SX1231 1
-#define RF_SX1233 2
-#define RF_SX1261 3
-#define RF_SX1262 4
-#define RF_SX1268 5
-#define RF_SX1272 6
-#define RF_SX1273 7
-#define RF_SX1276 8
-#define RF_SX1278 9
-#define RF_SX1279 10
-#define RF_SX1280 11
-#define RF_SX1281 12
-#define RF_SX1282 13
-
-#define RF_SX123x 21
-#define RF_SX126x 22
-#define RF_SX127x 23
-#define RF_SX128x 24
 
 // SX126x TCXO reference voltage. Most modules are fitted with an 1.6 V TCXO;
 // the LilyGo T-Beam-1W PA module needs 3.0 V (spec 2.85 V - 3.15 V).
