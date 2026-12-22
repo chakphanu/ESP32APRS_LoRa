@@ -308,6 +308,20 @@ int parse_aprs_wx(pbuf_t *pb, char const *input, unsigned int const input_len, W
 	{
 		const char *field = rest + read;
 		const char tag = *field;
+		// The raw rain counter of a station has no unit and no given width. Its
+		// digits stay in the comment.
+		if (tag == '#')
+		{
+			unsigned int length = 1;
+			while (read + length < rest_len && decimalDigit(field[length]))
+				++length;
+			if (length == 1)
+				break;
+			memmove(rest + written, field, length);
+			written += length;
+			read += length;
+			continue;
+		}
 		const WeatherFieldFormat format = weatherFieldFormat(field, rest_len - read, seenFields);
 		const unsigned int width = format.width;
 		const bool signedValue = tag == 't' || tag == 'T' || tag == 'm' || tag == 'w' || tag == 'I';

@@ -98,7 +98,7 @@ N0CALL-7>APRS:@092345z4903.50N
 N0CALL-7>APRS:=
  result=0 type=8000 flags=0
 truncated 1413: 5150467810a5aa2d
-changed 9800: 11dc83e4a68ac3eb
+changed 9800: 416f30ff080694f5
 # Compressed positions (chapter 9)
 N0CALL-7>APRS:=/5L!!<*e7>  sTComment
  result=1 type=8001 flags=2 symbol="/>" lat=49.5 lng=-72.75 resolution=0.291 comment=@28+8"TComment"
@@ -133,7 +133,7 @@ N0CALL-7>APRS:!/5L \x7f<*e7>7P[
 N0CALL-7>APRS:!/5L!!<*e7\xff\x80\xfe\xffx
  result=1 type=8001 flags=2 symbol="/\xff" lat=49.5 lng=-72.75 resolution=0.291 comment=@28+1"x"
 truncated 298: 497dcdef229d2c89
-changed 3200: fbfae5915107cdbf
+changed 3200: afd1747607303451
 # Mic-E (chapter 10)
 N0CALL-7>S32U6T:`(_fn"Oj/
  result=1 type=8001 flags=a symbol="/j" lat=33.4273 lng=-12.129 course=251 speed=37.04
@@ -218,7 +218,7 @@ N0CALL-7>S32U6T:`(_fn"\x1bj/ bad
 N0CALL-7>S32U6T:`(_fn"O
  result=0 type=8000 flags=0
 truncated 716: 9df4bebc013f979b
-changed 8200: c7c11ab43244ada4
+changed 8200: c02f63503c96dda4
 # Objects and items (chapter 11)
 N0CALL-7>APRS:;LEADER   *092345z4903.50N/07201.75W>088/036
  result=1 type=8002 flags=a symbol="/>" lat=49.0583 lng=-72.0292 course=88 speed=66.672 name=@15+6"LEADER" data="N0CALL-7>APRS:;LEADER   *092345z4903.50N/07201.75W>\x0088/036\x00"
@@ -265,7 +265,7 @@ N0CALL-7>APRS:)ABC!#903.50N/07201.75WA
 N0CALL-7>APRS:)ABCDEFGHI!/5L!!<
  result=0 type=8000 flags=0
 truncated 752: e3e84c8f748ea7b5
-changed 4400: 0d8b527afc535758
+changed 4400: 93e29b71487120f8
 # Messages (chapter 14)
 N0CALL-7>APRS::WU2Z     :Testing
  result=1 type=8008 flags=0 symbol="/]" comment=@15+17"WU2Z     :Testing" to=@15+4"WU2Z" body=@25+7"Testing"
@@ -312,7 +312,7 @@ N0CALL-7>APRS::WA1XYZ-11:?APRSD
 N0CALL-7>APRS::WU2Z     :|ss11| literal /A=001234
  result=1 type=8008 flags=0 symbol="/]" comment=@15+34"WU2Z     :|ss11| literal /A=001234" to=@15+4"WU2Z" body=@25+24"|ss11| literal /A=001234"
 truncated 460: e6a249ddf73b44e5
-changed 4400: 3ebb90603e9cd30f
+changed 4400: fad1ffbee4a348ce
 # Telemetry (chapter 13)
 N0CALL-7>APRS:T#005,199,000,255,073,123,01101001
  result=1 type=8040 flags=800 symbol="/?" seq=5 a1=199 a3=255 a4=73 a5=123 bits=105 bits_set=1
@@ -371,7 +371,7 @@ N0CALL-7>APRS:!4903.50N/07201.75W>|ss1|
 N0CALL-7>APRS:!4903.50N/07201.75W>|ss1122334455"!!| nine pairs
  result=1 type=8001 flags=2 symbol="/>" lat=49.0583 lng=-72.0292 comment=@34+28"|ss1122334455"!!| nine pairs"
 truncated 1019: 7ac5e4afcf937dc5
-changed 5600: 68ec2606718797b2
+changed 5600: abaea61ad1b323a2
 # Weather (chapter 12) and local fields
 N0CALL-7>APRS:_10090556c220s004g005t077r000p000P000h50b09900wRSW
  result=1 type=8020 flags=0 symbol="/_" comment=@15+12"10090556wRSW" wx=1ff wind_dir=220 wind_speed=6.43738 gust=8.04672 temp=25 humidity=50 pressure=990 data="N0CALL-7>APRS:_10090556wRSW\x00004g005t077r000p000P000h50b09900wRSW\x00"
@@ -399,6 +399,10 @@ N0CALL-7>APRS:_10090556c220s004g005t077s012h50
  result=1 type=8020 flags=0 symbol="/_" comment=@15+8"10090556" wx=88f wind_dir=220 wind_speed=6.43738 gust=8.04672 temp=25 humidity=50 snow=305 data="N0CALL-7>APRS:_10090556\x00220s004g005t077s012h50\x00"
 N0CALL-7>APRS:!/5L!!<*e7_7P[g005t077s012h50
  result=1 type=8021 flags=2 symbol="/_" lat=49.5 lng=-72.75 resolution=0.291 fix=1 wx=88f wind_dir=88 wind_speed=67.1017 gust=8.04672 temp=25 humidity=50 snow=305 data="N0CALL-7>APRS:!/5L!!<*e7_7P[\x00005t077s012h50\x00"
+N0CALL-7>APRS:!4903.50N/07201.75W_220/004g005t077#123h50b09900
+ result=1 type=8021 flags=2 symbol="/_" lat=49.0583 lng=-72.0292 comment=@34+4"#123" wx=18f wind_dir=220 wind_speed=6.43738 gust=8.04672 temp=25 humidity=50 pressure=990 data="N0CALL-7>APRS:!4903.50N/07201.75W_#123\x0004g005t077#123h50b09900\x00"
+N0CALL-7>APRS:!4903.50N/07201.75W_220/004g005t077#h50
+ result=1 type=8021 flags=2 symbol="/_" lat=49.0583 lng=-72.0292 comment=@34+4"#h50" wx=f wind_dir=220 wind_speed=6.43738 gust=8.04672 temp=25 data="N0CALL-7>APRS:!4903.50N/07201.75W_#h50\x0004g005t077#h50\x00"
 N0CALL-7>APRS:!4903.50N/07201.75W_PHG5132/A=000100 no weather
  result=1 type=8001 flags=32 symbol="/_" lat=49.0583 lng=-72.0292 altitude=30.48 phg="5132" comment=@34+11" no weather" data="N0CALL-7>APRS:!4903.50N/07201.75W_ no weather\x00eather\x00 weather\x00"
 N0CALL-7>APRS:!4903.50N/07201.75W_course is not wind
@@ -433,8 +437,8 @@ N0CALL-7>APRS:$ULTW0000000001FF000427C70002CCD30001026E003A050F00040000
  result=1 type=8020 flags=0 symbol="\\s" comment=@25+46"0001FF000427C70002CCD30001026E003A050F00040000"
 N0CALL-7>APRS:_
  result=1 type=8000 flags=0 symbol="/_"
-truncated 1254: 93248ab6e2ba88eb
-changed 6000: cda94f7f96f8e77e
+truncated 1341: 77d294d87e3f6136
+changed 6400: 000159c0de3fb392
 # Wave reports
 N0CALL-7>APRS:!4903.50N\\07201.75WNT2500W120Z09C10B370 buoy
  result=1 type=a001 flags=2 symbol="\\N" lat=49.0583 lng=-72.0292 comment=@34+5" buoy" wave=1f wave_temp=25 hs=120 tz=9 tc=10 bat=3.7 data="N0CALL-7>APRS:!4903.50N\\07201.75WN buoy\x00120Z09C10B370 buoy\x00"
@@ -449,7 +453,7 @@ N0CALL-7>APRS:!\\5L!!<*e7N7P[T2500W120 text Z09
 N0CALL-7>APRS:!4903.50N\\07201.75WNab
  result=1 type=8001 flags=2 symbol="\\N" lat=49.0583 lng=-72.0292 comment=@34+2"ab"
 truncated 194: e8cdfb17094dacb5
-changed 1200: df2bcfa7f1a21b79
+changed 1200: 5c17b31e25b7a5d7
 # NMEA (chapter 5 and 20)
 N0CALL-7>GPSMV:$GPRMC,063909,A,3349.4302,N,11700.3721,W,43.022,89.3,291099,13.6,E*52
  result=1 type=8001 flags=2 symbol="/>" lat=33.8238 lng=-117.006 comment=@26+58"09,A,3349.4302,N,11700.3721,W,43.022,89.3,291099,13.6,E*52"
@@ -500,7 +504,7 @@ N0CALL-7>APRS:$GPGLL,2554.459,N,08020.187,W,154027.281,A
 N0CALL-7>GPSZZ:$GPGGA,102705,5157.9762,N,00029.3256,W,1,04,2.0,75.7,M,47.6,M,,*62
  result=1 type=8001 flags=2 symbol="\\s" lat=51.9663 lng=-0.48876 comment=@26+55"05,5157.9762,N,00029.3256,W,1,04,2.0,75.7,M,47.6,M,,*62"
 truncated 1107: 50f802504a02b14a
-changed 4800: ac6b315323b0665d
+changed 4800: 8f2bbaa3c557f89a
 # Status, queries and other types
 N0CALL-7>APRS:>Net Control Center
  result=1 type=8100 flags=0 symbol="/B" comment=@15+18"Net Control Center"
@@ -531,7 +535,7 @@ CW1234>APRS:@092345z4903.50N/07201.75W_220/004g005t077
 CWABC>APRS:>not cwop
  result=1 type=8100 flags=0 symbol="/B" comment=@12+8"not cwop"
 truncated 247: 1fa0c2d570be5f22
-changed 2800: ce395644119cd7bb
+changed 2800: 7fc40cfbac7efc4a
 # Third party (chapter 17)
 N0CALL-7>APRS:}W1AW-1>APRS,TCPIP,N0CALL-7*:!4903.50N/07201.75W-Test
  result=1 type=1 flags=2 symbol="/-" lat=49.0583 lng=-72.0292 comment=@63+4"Test" header=21,26,26,43 to=@22+4"APRS"
@@ -552,4 +556,4 @@ N0CALL-7>APRS:}W1AW-1 no header
 N0CALL-7>APRS:}
  result=0 type=8000 flags=0
 truncated 297: 668435885bbfa2e7
-changed 1800: a0c471d99a61eb82
+changed 1800: ef986a88b4872156
