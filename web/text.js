@@ -349,7 +349,7 @@ export const choices = {
   type: ["None", "CO2", "Formaldehyde", "TVOC", "PM 2.5", "PM 10", "Temperature", "Humidity", "Pressure", "Wind speed",
     "Wind direction", "Rain", "Solar radiation", "Soil temperature", "Soil moisture", "Water temperature",
     "Dissolved solids in water", "Water level", "Water flow", "Voltage", "Current", "Power", "Energy", "Frequency",
-    "Power factor", "Satellites", "HDOP", "Battery voltage", "Battery level", "UV index", "Sound level", "Snow", "Other"],
+    "Power factor", "Satellites", "HDOP", "Battery voltage", "Battery level"],
   input: ["UART 0, CSV", "UART 1, CSV", "Analog pin", "I2C 0", "I2C 1", "Counter 0", "Counter 1", "Digital pin", "M701, Modbus",
     "M702, Modbus", "BME280, I2C 0", "BME280, I2C 1", "BMP280, I2C 0", "BMP280, I2C 1", "Si7021, I2C 0", "Si7021, I2C 1",
     "CCS811, I2C 0", "CCS811, I2C 1", "GNSS satellites", "GNSS HDOP", "SHTxx, I2C 0", "SHTxx, I2C 1", "Battery of the device",
