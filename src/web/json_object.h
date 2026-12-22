@@ -4,6 +4,7 @@
 #include <cstdarg>
 #include <cstddef>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 namespace fw::web {
@@ -46,6 +47,16 @@ public:
             print("null");
     }
 
+    // The same with every digit that a float or a longer number may need.
+    void real(const char *key, bool known, double value)
+    {
+        name(key);
+        if (known && std::isfinite(value))
+            print("%.9g", value);
+        else
+            print("null");
+    }
+
     // As a person writes it: 10.4 and not 10.39999962.
     void real(const char *key, float value)
     {
@@ -70,6 +81,17 @@ public:
             quote(label, std::strlen(label));
         }
         print("]");
+    }
+    // An object of a list. The calls up to endItem() write into it.
+    void beginItem()
+    {
+        print(first_ ? "{" : ",{");
+        first_ = true;
+    }
+    void endItem()
+    {
+        print("}");
+        first_ = false;
     }
     void endList()
     {
@@ -100,10 +122,19 @@ private:
     }
     void shortest(float value)
     {
-        if (std::isfinite(value))
-            print("%.7g", double(value));
-        else
-            print("null");
+        if (!std::isfinite(value))
+            return print("null");
+        // The shortest number within one step of the float: ArduinoJson reads
+        // 161.975 as the float next to it. Nine digits are enough for each.
+        char text[20];
+        for (int digits = 6; digits <= 9; ++digits)
+        {
+            std::snprintf(text, sizeof(text), "%.*g", digits, double(value));
+            const float back = std::strtof(text, nullptr);
+            if (back >= std::nextafter(value, -INFINITY) && back <= std::nextafter(value, INFINITY))
+                break;
+        }
+        print("%s", text);
     }
     void name(const char *key)
     {

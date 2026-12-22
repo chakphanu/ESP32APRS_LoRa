@@ -7,6 +7,9 @@
 #include "network/mqtt.h"
 #include "position/gnss.h"
 #include "position/ui.h"
+#include "sensors/monitor.h"
+#include "settings/groups.h"
+#include "weather/live.h"
 #include "wireguard_vpn.h"
 #include <Arduino.h>
 #include <ESPAsyncWebServer.h>
@@ -44,7 +47,7 @@ bool copyShown(Shown &out)
     return true;
 }
 
-void describeSystem(JsonObject &json, const Shown &shown)
+bool describeSystem(JsonObject &json, const Shown &shown)
 {
     json.text("host", shown.host[0] ? shown.host : "ESP32APRS_LoRa");
     json.text("version", VERSION VERSION_BUILD);
@@ -63,9 +66,10 @@ void describeSystem(JsonObject &json, const Shown &shown)
 #else
     json.flag("radio2", false);
 #endif
+    return true;
 }
 
-void describeState(JsonObject &json, const Shown &shown)
+bool describeState(JsonObject &json, const Shown &shown)
 {
     json.flag("igate", shown.igate);
     json.flag("digi", shown.digi);
@@ -85,9 +89,10 @@ void describeState(JsonObject &json, const Shown &shown)
     // connected() may close the socket, which belongs to another task.
     json.flag("mqtt", clientMQTT.state() == MQTT_CONNECTED);
 #endif
+    return true;
 }
 
-void describeGnss(JsonObject &json, const Shown &shown)
+bool describeGnss(JsonObject &json, const Shown &shown)
 {
     position::PositionSnapshot snapshot{};
     const auto known = position::uiFields(gnss::copyLatest(snapshot), snapshot.value);
@@ -99,6 +104,7 @@ void describeGnss(JsonObject &json, const Shown &shown)
     json.real("alt", known.altitude, value.altitudeM(), 1);
     json.real("satellites", known.quality, value.quality.satellites, 0);
     json.real("hdop", known.quality, value.quality.hdop(), 2);
+    return true;
 }
 
 #ifdef RF2
@@ -107,7 +113,7 @@ constexpr uint8_t radios = 2;
 constexpr uint8_t radios = 1;
 #endif
 
-void describeRadio(JsonObject &json, const Shown &)
+bool describeRadio(JsonObject &json, const Shown &)
 {
     constexpr const char *states[] = {"off", "listening", "paused", "transmitting", "failed"};
     constexpr const char *names[][3] = {{"radio", "radio_code", "radio_rx_only"}, {"radio2", "radio2_code", "radio2_rx_only"}};
@@ -118,47 +124,93 @@ void describeRadio(JsonObject &json, const Shown &)
         json.number(names[i][1], now.code);
         json.flag(names[i][2], now.receiveOnly);
     }
+    return true;
+}
+
+// A bound field without a value is null. A field without a sensor is absent.
+bool describeWeather(JsonObject &json, const Shown &shown)
+{
+    wx::Live live;
+    if (!wx::captureLive(live))
+        return false;
+    json.flag("enabled", shown.weather);
+    for (unsigned i = 0; i < wx::fieldCount; ++i)
+        if (live.bound & (uint32_t{1} << i))
+        {
+            const bool known = live.valid & (uint32_t{1} << i);
+            json.real(settings::weatherSourcesGroup.fields[i].key, known ? live.values[i] : NAN);
+        }
+    return true;
+}
+
+bool describeSensors(JsonObject &json, const Shown &)
+{
+    sensor::DetailedMonitor monitor;
+    sensor::captureMonitor(monitor);
+    if (!monitor.labelsAvailable)
+        return false;
+    // The usual address of a BME280 or BMP280 on this board.
+#ifdef TTGO_T_Beam_S3_SUPREME_V3
+    json.number("bme_address", 0x77);
+#else
+    json.number("bme_address", 0x76);
+#endif
+    const uint32_t now = millis();
+    json.beginList("sensors");
+    for (unsigned i = 0; i < SENSOR_NUMBER; ++i)
+    {
+        const auto &row = monitor.snapshot.value.rows[i];
+        const bool known = monitor.sampleValid(i);
+        json.beginItem();
+        json.flag("enabled", monitor.labels[i].enabled);
+        json.text("name", monitor.labels[i].parm);
+        json.text("unit", monitor.labels[i].unit);
+        json.real("value", known, row.sample);
+        json.real("average", monitor.averageValid(i), row.average);
+        json.real("age", known, (now - row.sampledMs) / 1000, 0);
+        json.endItem();
+    }
+    json.endList();
+    return true;
 }
 
 struct Route
 {
     const char *path;
-    void (*describe)(JsonObject &json, const Shown &shown);
+    size_t capacity; // for the longest answer
+    bool (*describe)(JsonObject &json, const Shown &shown); // false: busy
 };
 
 constexpr Route routes[] = {
-    {"/api/v1/system", describeSystem},
-    {"/api/v1/state", describeState},
-    {"/api/v1/gnss", describeGnss},
-    {"/api/v1/radio", describeRadio},
-};
-
-// Holds one answer until the response has sent its last byte.
-struct Answer
-{
-    char text[384];
-    size_t length;
+    {"/api/v1/system", 384, describeSystem},
+    {"/api/v1/state", 384, describeState},
+    {"/api/v1/gnss", 384, describeGnss},
+    {"/api/v1/radio", 384, describeRadio},
+    {"/api/v1/weather", 1024, describeWeather},
+    {"/api/v1/sensors", 3072, describeSensors},
 };
 
 void sendAnswer(AsyncWebServerRequest *request, const Route &route)
 {
     Shown shown;
-    std::shared_ptr<Answer> answer(new (std::nothrow) Answer);
-    if (!answer || !copyShown(shown))
+    // It lives until the response has sent its last byte.
+    std::shared_ptr<char[]> text(new (std::nothrow) char[route.capacity]);
+    if (!text || !copyShown(shown))
         return sendBusy(request);
-    JsonObject json(answer->text);
-    route.describe(json, shown);
-    answer->length = json.finish();
-    if (!answer->length)
+    JsonObject json(text.get(), route.capacity);
+    if (!route.describe(json, shown))
+        return sendBusy(request);
+    const size_t length = json.finish();
+    if (!length)
         return sendError(request, 500, "{\"error\":\"The answer is too long\"}");
 
     AsyncWebServerResponse *response = request->beginResponse(
-        "application/json", answer->length, [answer](uint8_t *out, size_t capacity, size_t index) -> size_t {
-            if (index >= answer->length)
+        "application/json", length, [text, length](uint8_t *out, size_t capacity, size_t index) -> size_t {
+            if (index >= length)
                 return 0;
-            const size_t left = answer->length - index;
+            const size_t left = length - index;
             const size_t count = left < capacity ? left : capacity;
-            std::memcpy(out, answer->text + index, count);
+            std::memcpy(out, text.get() + index, count);
             return count;
         });
     response->addHeader("Cache-Control", "no-store");

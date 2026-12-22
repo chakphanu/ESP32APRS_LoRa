@@ -40,14 +40,6 @@ with Path(sys.argv[1]).open('w') as out:
     for action in ['startSensorTask', 'stopSensorTask']:
         print(re.search(r'^(?:void|bool) ' + action + r'\(\)\n\{.*?^\}', lifecycle, re.M | re.S).group(), file=out)
 
-# Keep the production POST handoff unchanged.
-outdir = Path(sys.argv[1]).parent
-web = (project / "src/web/webservice.cpp").read_text()
-post = web.split("void handle_sensor(AsyncWebServerRequest *request)", 1)[1].split("void handle_", 1)[0]
-assert "sensorInit(" not in post
-assert post.count("fw::sensor::requestReset();") == 1
-assert post.index("fw::sensor::requestReset();") < post.index("config.sensor[x].enable = false;")
-assert post.index("config.sensor[x].enable = false;") < post.index("sendSaveResult(request, edit.save());")
-publish = re.search(r"fw::sensor::requestReset\(\);", post).group()
-save = re.search(r"sendSaveResult\(request, edit.save\(\)\);", post).group()
-(outdir / "post.inc").write_text(publish + "\n" + save + "\n")
+# The Web asks for the reset under the settings lock and before the first change.
+store = (project / "src/web/api_settings.cpp").read_text().split("\nStored store(", 1)[1].split("\n}", 1)[0]
+assert store.index("Edit edit;") < store.index("fw::sensor::requestReset();") < store.index("writeLive(")

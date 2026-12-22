@@ -28,10 +28,23 @@ schema = "\n".join(p.read_text(encoding="ascii") for p in Path("../../src/settin
 table = {name: set(re.findall(r"\b(\w+): \"", body))
          for name, body in re.findall(r"export const (\w+) = \{(.*?)\};", texts, re.S)}
 settings = set(re.findall(r'^    \{"(\w+)", (?:nullptr|"[^"]+"), Kind::', schema, re.M))
-assert len(settings) > 20
+fields = set(re.findall(r'"(\w+)"', re.search(r"sourceKeys\[\] = \{(.*?)\};", schema, re.S)[1]))
+assert len(settings) > 20 and len(fields) == 26 and not settings & fields
+settings |= fields
+assert table["weatherUnits"] == fields
 assert table["labels"] == settings and table["helps"] <= settings, table["labels"] ^ settings
 names = re.search(r"issueNames\[\] = \{\"\", (.*?)\};", schema, re.S)[1]
 assert table["issues"] == set(re.findall(r'"(\w+)"', names))
+# The words for the numbers of an option, which the firmware only counts.
+choices = {name: len(re.findall(r'"[^"]*"', body))
+           for name, body in re.findall(r"^  (\w+): \[(.*?)\]", texts.split("export const choices")[1], re.M | re.S)}
+sensor = Path("../../include/sensor.h").read_text(encoding="utf-8")
+paths = re.search(r"#define PATH_LEN (\d+)", Path("../../include/webservice.h").read_text(encoding="utf-8", errors="replace"))[1]
+ports = [int(n) for n in re.findall(r"^#define PORT_\w+\s+(\d+)", sensor, re.M)]
+types = [int(n) for n in re.findall(r"^#define SENSOR_(?!NAME_NUM|PORT_NUM)\w+\s+(\d+)", sensor, re.M)]
+assert ports == list(range(len(ports))) and types == list(range(len(types)))
+assert choices == {"path": int(paths), "type": len(types), "input": len(ports)}, choices
+assert modules["sensor.js"].count("[\"") == len(types) - 1
 entries = dict(re.findall(r'\["(\w+)"(?:, "(\w+)")?\]', app))
 assert len(entries) > 10
 assert used | set(entries) == defined, (used | set(entries)) ^ defined

@@ -32,6 +32,8 @@ void storeNumber(const Field &field, void *draft, double value)
     }
 }
 
+bool isLetter(char c) { return (c | 0x20) >= 'a' && (c | 0x20) <= 'z'; }
+
 Issue assignText(const Field &field, void *draft, const Value &value)
 {
     const char *text = value.type == Value::Type::Null ? "" : value.text;
@@ -40,17 +42,23 @@ Issue assignText(const Field &field, void *draft, const Value &value)
     const size_t length = std::strlen(text);
     if (length >= field.size)
         return Issue::TooLong;
+    const bool call = field.traits & Call;
+    if (call && !length)
+        return Issue::Missing;
     for (const char *c = text; *c; ++c)
-        if (static_cast<unsigned char>(*c) < 0x20 || *c == 0x7f)
+        if (call ? !isLetter(*c) && !(*c >= '0' && *c <= '9') : static_cast<unsigned char>(*c) < 0x20 || *c == 0x7f)
             return Issue::BadText;
     // Clear the rest, because tagOf() reads the whole array.
     char *target = static_cast<char *>(draft) + field.offset;
     std::memset(target, 0, field.size);
     std::memcpy(target, text, length);
+    if (call)
+        for (char *c = target; *c; ++c)
+            *c = isLetter(*c) ? *c & ~0x20 : *c;
     return Issue::None;
 }
 
-constexpr const char *issueNames[] = {"", "wrong_type", "out_of_range", "not_an_option", "too_long", "bad_text"};
+constexpr const char *issueNames[] = {"", "wrong_type", "out_of_range", "not_an_option", "too_long", "bad_text", "missing"};
 
 } // namespace
 
@@ -144,13 +152,23 @@ bool accept(const Group &group, const void *before, const void *draft, uint32_t 
     return good;
 }
 
-void copyFields(const Group &group, void *to, const void *from)
+static void copyFields(const Group &group, void *to, const void *from)
 {
     for (unsigned i = 0; i < group.count; ++i)
     {
         const Field &field = group.fields[i];
         std::memcpy(static_cast<char *>(to) + field.offset, static_cast<const char *>(from) + field.offset, field.size);
     }
+}
+
+void readLive(const Group &group, const void *live, void *draft)
+{
+    group.read ? group.read(live, draft) : copyFields(group, draft, live);
+}
+
+void writeLive(const Group &group, void *live, const void *draft)
+{
+    group.write ? group.write(live, draft) : copyFields(group, live, draft);
 }
 
 uint32_t tagOf(const Group &group, const void *draft, uint32_t salt)

@@ -70,12 +70,11 @@ public:
 };
 }
 
-void sendSaveResult(void *, bool result) { saved = result; }
 void postReset()
 {
     fw::settings::Edit edit;
-    void *request = nullptr;
-#include "post.inc"
+    fw::sensor::requestReset();
+    saved = edit.save();
 }
 
 void barrier(Stage stage)

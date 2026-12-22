@@ -9,7 +9,7 @@ namespace fw::settings {
 
 enum class Kind : uint8_t { Flag, Number, Text, Secret };
 enum class Store : uint8_t { Bool, U8, I8, U16, I32, F32, Chars };
-enum class Issue : uint8_t { None, WrongType, OutOfRange, NotAnOption, TooLong, BadText };
+enum class Issue : uint8_t { None, WrongType, OutOfRange, NotAnOption, TooLong, BadText, Missing };
 
 struct Option
 {
@@ -30,6 +30,7 @@ enum Trait : uint8_t
     Drives = 2,   // the limits of other fields depend on this one
     Advanced = 4, // seldom changed, so a page shows it apart from the others
     Hex = 8,      // people know this number in hexadecimal
+    Call = 16,    // a call sign: letters and digits, stored in upper case, not empty
 };
 
 struct Field
@@ -57,7 +58,10 @@ struct Group
     const Field *fields;
     uint8_t count; // at most maxFields
     uint16_t size; // of the draft, at most maxDraft
-    void (*narrow)(unsigned index, const void *draft, Limits &limits); // may be nullptr
+    void (*narrow)(unsigned index, const void *draft, Limits &limits) = nullptr;
+    // For a draft that is not laid out like the configuration.
+    void (*read)(const void *live, void *draft) = nullptr;
+    void (*write)(void *live, const void *draft) = nullptr;
 };
 inline constexpr unsigned maxFields = 32, maxDraft = 128;
 
@@ -89,24 +93,26 @@ Issue check(const Group &group, unsigned index, const void *draft);
 // was not sent does not count, so it stays as it is and keeps its issue.
 bool accept(const Group &group, const void *before, const void *draft, uint32_t changed, Issue *issues);
 
-// Copies only the fields of the group. Other members of the same struct stay.
-void copyFields(const Group &group, void *to, const void *from);
+// Copy only the fields of the group. Other members of the same struct stay.
+void readLive(const Group &group, const void *live, void *draft);
+void writeLive(const Group &group, void *live, const void *draft);
 // Changes when a value of the group changes. It covers secrets, so salt it with
 // a random number of this boot.
 uint32_t tagOf(const Group &group, const void *draft, uint32_t salt);
 
 const char *issueName(Issue issue);
 
-template <typename T> constexpr Store storeOf();
-template <> constexpr Store storeOf<bool>() { return Store::Bool; }
-template <> constexpr Store storeOf<uint8_t>() { return Store::U8; }
-template <> constexpr Store storeOf<int8_t>() { return Store::I8; }
-template <> constexpr Store storeOf<uint16_t>() { return Store::U16; }
-template <> constexpr Store storeOf<int32_t>() { return Store::I32; }
-template <> constexpr Store storeOf<float>() { return Store::F32; }
+template <typename T> struct StoreOf;
+template <size_t N> struct StoreOf<char[N]> { static constexpr Store value = Store::Chars; };
+template <> struct StoreOf<bool> { static constexpr Store value = Store::Bool; };
+template <> struct StoreOf<uint8_t> { static constexpr Store value = Store::U8; };
+template <> struct StoreOf<int8_t> { static constexpr Store value = Store::I8; };
+template <> struct StoreOf<uint16_t> { static constexpr Store value = Store::U16; };
+template <> struct StoreOf<int32_t> { static constexpr Store value = Store::I32; };
+template <> struct StoreOf<float> { static constexpr Store value = Store::F32; };
 
 // Type, offset and size of a member, so a table row cannot disagree with it.
 #define SETTINGS_MEMBER(type, member)                                                 \
-    fw::settings::storeOf<decltype(type::member)>(), offsetof(type, member), sizeof(type::member)
+    fw::settings::StoreOf<decltype(type::member)>::value, offsetof(type, member), sizeof(type::member)
 
 } // namespace fw::settings

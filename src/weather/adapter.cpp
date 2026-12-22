@@ -6,6 +6,7 @@
 #include "config.h"
 #include "config_persistence.h"
 #include <Arduino.h>
+#include <freertos/FreeRTOS.h>
 #include <cmath>
 #include <new>
 #include <stdlib.h>

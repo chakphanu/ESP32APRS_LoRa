@@ -64,7 +64,7 @@ static Result change(RadioConfig &radio, std::initializer_list<std::pair<const c
     }
     result.good = accept(radioGroup, &before, &draft, changed, result.issues);
     if (result.good)
-        copyFields(radioGroup, &radio, &draft);
+        writeLive(radioGroup, &radio, &draft);
     return result;
 }
 
@@ -72,7 +72,7 @@ static Issue at(const Result &result, const char *key) { return result.issues[fi
 
 static void testTable()
 {
-    for (const Group *group : {&radioGroup, &transmitGroup, &serverGroup})
+    for (const Group *group : {&radioGroup, &transmitGroup, &serverGroup, &weatherGroup, &weatherSourcesGroup, &sensorGroup})
         for (unsigned i = 0; i < group->count; ++i)
         {
             assert(find(*group, group->fields[i].key) == i);
@@ -160,13 +160,101 @@ static void testChanges()
     // The pins are not in the group.
     RadioConfig live = lora(RF_SX1262);
     live.nss_gpio = 33;
-    copyFields(radioGroup, &live, &radio);
+    writeLive(radioGroup, &live, &radio);
     assert(live.power == 17 && live.nss_gpio == 33);
 
     const uint32_t tag = tagOf(radioGroup, &radio, 1);
     assert(tag == tagOf(radioGroup, &radio, 1) && tag != tagOf(radioGroup, &radio, 2));
     radio.cad = !radio.cad;
     assert(tag != tagOf(radioGroup, &radio, 1));
+}
+
+// Every field of a group, written with one value and read back.
+static Issue set(const Group &group, void *live, const char *key, const Value &value)
+{
+    alignas(8) unsigned char draft[maxDraft] = {}, before[maxDraft];
+    readLive(group, live, draft);
+    std::memcpy(before, draft, sizeof(before));
+    const unsigned index = find(group, key);
+    assert(index < group.count);
+    Issue issues[maxFields] = {};
+    issues[index] = assign(group.fields[index], draft, value);
+    if (accept(group, before, draft, 1u << index, issues))
+        writeLive(group, live, draft);
+    return issues[index];
+}
+
+static void testWeather()
+{
+    static Configuration config{};
+    config.wx_flage = 77;
+    config.wx_interval = 600;
+    std::strcpy(config.wx_mycall, "N0CALL");
+    const auto station = [](const char *key, const Value &value) { return set(weatherGroup, &config.wx_en, key, value); };
+    assert(station("callsign", text("e0test")) == Issue::None && !std::strcmp(config.wx_mycall, "E0TEST"));
+    for (const char *bad : {"E0 TEST", "E0TEST-1", "E0TEST>", "\xc3\xa9"})
+        assert(station("callsign", text(bad)) == Issue::BadText);
+    assert(station("callsign", text("")) == Issue::Missing && station("callsign", Value{}) == Issue::Missing);
+    assert(station("callsign", text("E0TESTTEST")) == Issue::TooLong && !std::strcmp(config.wx_mycall, "E0TEST"));
+    assert(station("comment", text("Rain or shine")) == Issue::None && station("object", text("Wx-1")) == Issue::None);
+    assert(!std::strcmp(config.wx_comment, "Rain or shine") && !std::strcmp(config.wx_object, "Wx-1"));
+    assert(station("interval", number(0)) == Issue::OutOfRange && station("interval", number(60)) == Issue::None);
+    assert(station("path", number(17)) == Issue::OutOfRange && station("ssid", number(16)) == Issue::OutOfRange);
+    assert(station("latitude", number(-90.1)) == Issue::OutOfRange && station("latitude", number(13.75631)) == Issue::None);
+    assert(station("longitude", number(100.50177)) == Issue::None && station("altitude", number(12.5)) == Issue::None);
+    assert(station("enable", flag(true)) == Issue::None && station("via_rf2", flag(true)) == Issue::None);
+    assert(config.wx_en && config.wx_2rf2 && !config.wx_2rf && !config.wx_2inet && config.wx_interval == 60);
+    assert(config.wx_lat == 13.75631F && config.wx_lon == 100.50177F && config.wx_alt == 12.5F && config.wx_flage == 77);
+    // The fixed position does not count while the receiver gives it.
+    config.wx_lat = 500;
+    const unsigned latitude = find(weatherGroup, "latitude");
+    assert(check(weatherGroup, latitude, &config.wx_en) == Issue::OutOfRange);
+    config.wx_gps = true;
+    assert(check(weatherGroup, latitude, &config.wx_en) == Issue::None);
+    assert(limitsOf(weatherGroup, find(weatherGroup, "use_gnss"), &config.wx_en).active);
+}
+
+static void testSources()
+{
+    static Configuration config{};
+    const auto source = [](const char *key, double value) { return set(weatherSourcesGroup, &config, key, number(value)); };
+    // Turned off, but it remembers its sensor. Nobody touches it here.
+    config.wx_sensor_ch[7] = 4;
+    config.wx_sensor_avg[7] = true;
+    const auto is = [](unsigned i, bool enable, unsigned channel, bool average) {
+        return config.wx_sensor_enable[i] == enable && config.wx_sensor_ch[i] == channel && config.wx_sensor_avg[i] == average;
+    };
+    assert(source("temperature", 3) == Issue::None && is(3, true, 3, false));
+    assert(source("solar_volt", 1010) == Issue::None && is(25, true, 10, true));
+    assert(source("temperature", 0) == Issue::None && is(3, false, 3, false));
+    for (const double bad : {11.0, 1000.0, 1011.0, 2001.0})
+        assert(source("rain", bad) == Issue::NotAnOption && is(4, false, 0, false));
+    assert(is(7, false, 4, true));
+    // What an old file may hold is shown as it is and stays.
+    config.wx_sensor_enable[8] = config.wx_sensor_avg[8] = true;
+    config.wx_sensor_ch[8] = 255;
+    config.wx_sensor_enable[9] = true;
+    uint16_t draft[26];
+    readLive(weatherSourcesGroup, &config, draft);
+    assert(draft[8] == 1255 && draft[9] == 0 && check(weatherSourcesGroup, 8, draft) == Issue::NotAnOption);
+    assert(source("snow", 2) == Issue::None && is(8, true, 255, true) && is(9, true, 0, false));
+}
+
+static void testSensor()
+{
+    SensorInfo sensor{};
+    const auto put = [&](const char *key, const Value &value) { return set(sensorGroup, &sensor, key, value); };
+    assert(put("type", number(28)) == Issue::None && put("type", number(29)) == Issue::OutOfRange);
+    assert(put("input", number(34)) == Issue::None && put("input", number(35)) == Issue::OutOfRange);
+    assert(put("unit", text("\xc2\xb5g/m\xc2\xb3")) == Issue::None && put("unit", text("0123456789")) == Issue::TooLong);
+    assert(put("name", text("SoilMoisture")) == Issue::None && put("address", number(65535)) == Issue::None);
+    assert(put("factor_a", number(1)) == Issue::None && put("factor_b", number(-2.5)) == Issue::None);
+    assert(put("factor_c", number(1e7)) == Issue::OutOfRange && put("factor_c", number(3)) == Issue::None);
+    assert(put("sample_time", number(5)) == Issue::None && put("average_time", number(600)) == Issue::None);
+    assert(put("enable", flag(true)) == Issue::None && sensor.enable && sensor.type == 28 && sensor.port == 34);
+    assert(sensor.address == 65535 && sensor.samplerate == 5 && sensor.averagerate == 600);
+    assert(sensor.eqns[0] == 1 && sensor.eqns[1] == -2.5F && sensor.eqns[2] == 3);
+    assert(!std::strcmp(sensor.unit, "\xc2\xb5g/m\xc2\xb3") && !std::strcmp(sensor.parm, "SoilMoisture"));
 }
 
 // Values that the old page or an AT command could store.
@@ -229,6 +317,9 @@ int main()
     testTable();
     testChips();
     testChanges();
+    testWeather();
+    testSources();
+    testSensor();
     testOldFiles();
     std::puts("Settings rules and old settings files passed");
 }

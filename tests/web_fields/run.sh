@@ -11,10 +11,9 @@ out = Path(sys.argv[1])
 src = Path('../../src/web/webservice.cpp').read_text()
 fields = Path('../../include/config.h').read_text()
 pairs = [('myCall', 'igate_mycall'), ('igateObject', 'igate_object'),
-         ('myCall', 'digi_mycall'), ('Object', 'wx_object'),
-         ('myCall', 'wx_mycall'), ('myCall', 'tlm0_mycall'),
+         ('myCall', 'digi_mycall'), ('myCall', 'tlm0_mycall'),
          ('myCall', 'trk_mycall'), ('trackerObject', 'trk_item')]
-blocks = re.findall(r'^\t{3}if \(request->argName\(i\) == "(?:myCall|igateObject|Object|trackerObject)"\)\n.*?^\t{3}\}', src, re.M | re.S)
+blocks = re.findall(r'^\t{3}if \(request->argName\(i\) == "(?:myCall|igateObject|trackerObject)"\)\n.*?^\t{3}\}', src, re.M | re.S)
 assert len(blocks) == len(pairs)
 for (_, field), block in zip(pairs, blocks):
     if f"strlcpy(config.{field}, name.c_str(), sizeof(config.{field}))" not in block:

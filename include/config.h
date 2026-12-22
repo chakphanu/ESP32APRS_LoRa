@@ -179,7 +179,6 @@ typedef struct Config_Struct
 	bool igate_loc2rf2;
 	bool digi_loc2rf2;
 	bool trk_loc2rf2;
-	bool wx_2rf2;
 	bool tlm0_2rf2;
 	bool msg_rf2;
 #endif
@@ -284,6 +283,9 @@ typedef struct Config_Struct
 	// WX
 	bool wx_en;
 	bool wx_2rf;
+#ifdef RF2
+	bool wx_2rf2;
+#endif
 	bool wx_2inet;
 	bool wx_timestamp;
 	uint8_t wx_ssid;

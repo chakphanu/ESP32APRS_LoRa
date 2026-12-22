@@ -6,6 +6,8 @@
 #include "network/mqtt.h"
 #include "position/gnss.h"
 #include "RadioStatus.hpp"
+#include "sensors/snapshot.h"
+#include "weather/live.h"
 #include "wireguard_vpn.h"
 #include <ESPAsyncWebServer.h>
 #include <PPP.h>
@@ -21,6 +23,7 @@ static fw::position::PositionData current{};
 // A settings guard that refuses while busy and shows if it is still held.
 fw::settings::Edit::Edit(bool) : locked_(!busy) { held = locked_; }
 fw::settings::Edit::~Edit() { held = false; }
+bool fw::settings::editsAvailable() { return true; }
 bool aprsUplinkActive() { assert(!held); return uplink; }
 bool aprsFeedActive() { assert(!held); return feed; }
 bool wireguard_active() { assert(!held); return tunnel; }
@@ -38,6 +41,27 @@ fw::radio::RadioStatus APRS_radioStatus(uint8_t channel)
     assert(!held && (channel == 1 || channel == 2));
     return radioMock[channel - 1];
 }
+
+static fw::wx::Live live{};
+static bool liveBusy = false;
+bool fw::wx::captureLive(Live &out)
+{
+    assert(!held);
+    out = live;
+    return !liveBusy;
+}
+static fw::data::ReadStatus sensorStatus = fw::data::ReadStatus::Ok;
+static fw::sensor::SensorSnapshot readings{};
+uint32_t fw::sensor::requestedInputsVersion() { return 1; }
+fw::data::ReadStatus fw::sensor::copySamples(SampleSnapshot &, uint32_t) { return sensorStatus; }
+fw::data::ReadStatus fw::sensor::copyLatest(SensorSnapshot &out, uint32_t)
+{
+    assert(!held);
+    if (sensorStatus == fw::data::ReadStatus::Ok)
+        out = readings;
+    return sensorStatus;
+}
+unsigned long millis() { return 5000; }
 
 static AsyncWebServer server;
 
@@ -80,6 +104,20 @@ static void testObject()
     assert(!tight.finish() && fits.finish() == 8 && !std::strcmp(nine, "{\"a\":12}"));
 }
 
+static void testNumbers()
+{
+    const struct { float value; const char *text; } cases[] = {
+        {161.975F, "161.975"}, {std::nextafter(161.975F, 0.0F), "161.975"}, {10.4F, "10.4"}, {100.50177F, "100.50177"},
+        {-13.75631F, "-13.75631"}, {0, "0"}, {65535, "65535"}, {-999999, "-999999"}, {INFINITY, "null"}, {NAN, "null"}};
+    for (const auto &item : cases)
+    {
+        char room[40];
+        fw::web::JsonObject json(room);
+        json.real("n", item.value);
+        assert(json.finish() && room == "{\"n\":" + std::string(item.text) + "}");
+    }
+}
+
 static void testRadio()
 {
     using fw::radio::LinkState;
@@ -104,18 +142,73 @@ static void testRadio()
     assert(static_cast<unsigned>(LinkState::Failed) == 4);
 }
 
+static void testWeather()
+{
+    assert(get("/api/v1/weather") == "{\"enabled\":false}");
+    live.bound = 1u << 3 | 1u << 4 | 1u << 8;
+    live.valid = 1u << 3 | 1u << 4 | 1u << 9;
+    live.values[3] = -2.25F;
+    live.values[8] = live.values[9] = 5; // not valid, and not bound
+    assert(get("/api/v1/weather") == "{\"enabled\":false,\"temperature\":-2.25,\"rain\":0,\"pressure\":null}");
+    liveBusy = true;
+    get("/api/v1/weather", 503);
+    liveBusy = false;
+    live.bound = live.valid = (1u << fw::wx::fieldCount) - 1;
+    for (float &value : live.values)
+        value = -1.17549435e-38F;
+    get("/api/v1/weather"); // the longest answer
+}
+
+static void testSensors()
+{
+    std::strcpy(config.sensor[0].parm, "Temp <b>");
+    std::strcpy(config.sensor[0].unit, "C");
+    config.sensor[0].enable = config.sensor[1].enable = config.sensor[2].enable = true;
+    readings.value.visible = 0x0b;  // row 3 has a reading and is off
+    readings.value.averaged = 0x02;
+    readings.value.rows[0] = {0, 9, 2000, 0, 1, 1};
+    readings.value.rows[1] = {101325.125, 101300.5, 4999, 0, 1, 1};
+    readings.value.rows[3] = {77, 77, 1, 1, 1, 1};
+    const std::string text = get("/api/v1/sensors");
+    assert(has(text, "{\"bme_address\":118,\"sensors\":[{\"enabled\":true,\"name\":\"Temp <b>\",\"unit\":\"C\",\"value\":0,\"average\":null,\"age\":3},"
+                     "{\"enabled\":true,\"name\":\"\",\"unit\":\"\",\"value\":101325.125,\"average\":101300.5,\"age\":0},"
+                     "{\"enabled\":true,\"name\":\"\",\"unit\":\"\",\"value\":null,\"average\":null,\"age\":null},"
+                     "{\"enabled\":false,\"name\":\"\",\"unit\":\"\",\"value\":null,"));
+    assert(!has(text, "77"));
+    for (const auto status : {fw::data::ReadStatus::Empty, fw::data::ReadStatus::Busy, fw::data::ReadStatus::ConfigChanged})
+    {
+        sensorStatus = status;
+        const std::string none = get("/api/v1/sensors");
+        assert(has(none, "Temp") && !has(none, "\"value\":0") && !has(none, "\"age\":3"));
+    }
+    sensorStatus = fw::data::ReadStatus::Ok;
+    // The longest answer.
+    readings.value.visible = readings.value.averaged = 0x3ff;
+    for (unsigned i = 0; i < SENSOR_NUMBER; ++i)
+    {
+        config.sensor[i].enable = true;
+        std::memset(config.sensor[i].parm, 1, sizeof(config.sensor[i].parm));
+        std::memset(config.sensor[i].unit, 1, sizeof(config.sensor[i].unit));
+        readings.value.rows[i] = {-1.23456789e-300, -1.23456789e-300, 5001, 0, 1, 1};
+    }
+    get("/api/v1/sensors");
+}
+
 int main()
 {
     testObject();
+    testNumbers();
     fw::web::registerApi(server);
     testRadio();
+    testWeather();
+    testSensors();
 
     // Public on purpose. A route that changes something, sends something or
     // returns a secret needs a login and must not be added to this list.
     std::string known;
     for (const auto &route : server.routes)
         known += route.first + " ";
-    assert(known == "/api/v1/gnss /api/v1/radio /api/v1/state /api/v1/system ");
+    assert(known == "/api/v1/gnss /api/v1/radio /api/v1/sensors /api/v1/state /api/v1/system /api/v1/weather ");
 
     for (auto &station : config.wifi_sta)
     {

@@ -2,9 +2,7 @@
 // saves the changed values. The rules live in the device: this file only shows
 // its limits and asks it again when a value changes them.
 import { h, api } from "./core.js";
-import { text, labels, helps, issues } from "./text.js";
-
-const known = (field, value) => field.options.some(([option]) => option === value);
+import { text, labels, helps, issues, choices } from "./text.js";
 
 // 0x12 and 18 are the same number. Anything else goes to the device as it is,
 // and comes back refused.
@@ -12,13 +10,16 @@ const toHex = (value) => (typeof value === "number" ? "0x" + value.toString(16).
 const fromHex = (words) => (/^(0x[\da-f]+|\d+)$/i.test(words.trim()) ? Number(words) : words);
 const decimal = (value) => (typeof value === "number" ? "= " + value : "");
 
-function input(field, value, id, onchange) {
-  const common = { id, onchange };
-  if (field.options)
+// A number that stands for something has its words in choices or on the page.
+const optionsOf = (field) => field.options || choices[field.key]?.map((name, i) => [i, name]).slice(0, field.max + 1);
+
+function input(field, value, id, onchange, nameOf) {
+  const common = { id, onchange }, options = optionsOf(field);
+  if (options)
     return h("select", common,
       // A refused value stays visible instead of changing to another one.
-      known(field, value) ? null : h("option", { value, selected: true }, value + " (!)"),
-      field.options.map(([option, name]) => h("option", { value: option, selected: option === value }, name || String(option))));
+      options.some(([option]) => option === value) ? null : h("option", { value, selected: true }, value + " (!)"),
+      options.map(([option, name]) => h("option", { value: option, selected: option === value }, name || nameOf(option))));
   if (typeof value === "boolean") return h("input", { ...common, type: "checkbox", className: "switch", checked: value });
   if (field.hex) return h("input", { ...common, type: "text", autocomplete: "off", value: toHex(value) });
   if ("min" in field) return h("input", { ...common, type: "number", min: field.min, max: field.max, step: field.step || "any", value });
@@ -29,13 +30,15 @@ function input(field, value, id, onchange) {
 
 function read(node, field) {
   if (node.type === "checkbox") return node.checked;
-  if (field.options || node.type === "number") return node.value === "" ? null : Number(node.value);
+  if (node.tagName === "SELECT" || node.type === "number") return node.value === "" ? null : Number(node.value);
   return field.hex ? fromHex(node.value) : node.value;
 }
 
 // onDraw(value) runs after each change; value(key) gives what the form shows.
+// onEdit(key, now) may give other values that fit to the one the user entered.
+// nameOf(option) gives the words for an option. Without a title there is no card.
 // note(key, words) replaces the words for a refused value that is stored.
-export function settingsForm(group, title, onDraw = () => {}) {
+export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {}, nameOf = String } = {}) {
   const path = "settings/" + group;
   const rows = new Map(), edits = new Map();
   let tag;
@@ -47,7 +50,7 @@ export function settingsForm(group, title, onDraw = () => {}) {
   // The device checks the values. The browser would refuse to send any change
   // while the form shows a stored value that is out of range.
   const form = h("form", { noValidate: true, onsubmit: submit }, list, advanced, h("div", { className: "actions" }, message, undo, save));
-  const node = h("section", { className: "card" }, h("h2", null, title), form);
+  const node = h("section", { className: title ? "card" : "" }, title && h("h2", null, title), form);
 
   const value = (key) => (edits.has(key) ? edits.get(key) : rows.get(key)?.field.value);
   const values = () => ({ values: Object.fromEntries(edits) });
@@ -67,10 +70,10 @@ export function settingsForm(group, title, onDraw = () => {}) {
       const old = rows.get(field.key);
       const shown = JSON.stringify([field, edits.get(field.key)]);
       if (old && old.shown === shown) continue;
-      const id = group + "-" + field.key;
+      const id = group.replace("/", "-") + "-" + field.key;
       const row = { field, shown };
       const now = edits.has(field.key) ? edits.get(field.key) : field.value;
-      row.node = input(field, now, id, () => change(field.key));
+      row.node = input(field, now, id, () => change(field.key), nameOf);
       row.unit = h("span", { className: "unit" }, field.hex ? decimal(now) : field.unit);
       row.error = h("small", { className: "error" }, field.issue && issues[field.issue]);
       row.line = h("div", { className: field.issue ? "field refused" : "field", hidden: field.active === false },
@@ -112,7 +115,9 @@ export function settingsForm(group, title, onDraw = () => {}) {
     say("");
     save.disabled = undo.disabled = false;
     onDraw(value);
-    if (row.field.drives) await check();
+    const more = onEdit(key, now);
+    if (more) await fill(more);
+    else if (row.field.drives) await check();
   }
 
   // Fills in several values for the user to look at and save. A width that the
@@ -122,12 +127,14 @@ export function settingsForm(group, title, onDraw = () => {}) {
     for (const key in wanted) edits.set(key, wanted[key]);
     await check();
     if (!rows.size) return;
+    let moved = false;
     for (const key in wanted) {
       const { options } = rows.get(key).field;
-      if (options && key !== "mode" && !options.some(([option]) => option === wanted[key]))
-        edits.set(key, options.reduce((best, [option]) => (Math.abs(option - wanted[key]) < Math.abs(best - wanted[key]) ? option : best), options[0][0]));
+      if (!options || key === "mode" || options.some(([option]) => option === wanted[key])) continue;
+      moved = true;
+      edits.set(key, options.reduce((best, [option]) => (Math.abs(option - wanted[key]) < Math.abs(best - wanted[key]) ? option : best), options[0][0]));
     }
-    await check();
+    if (moved) await check();
   }
 
   async function submit(event) {

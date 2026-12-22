@@ -6,13 +6,16 @@
 #include "config.h"
 #include "config_persistence.h"
 #include "request_guard.h"
+#include "sensors/lifecycle.h"
 #include <ESPAsyncWebServer.h>
 #include <iostream>
 
 Configuration config;
 bool settingsHeld = false;
 static bool settingsBusy = false, saveWorks = true;
-static unsigned saves = 0;
+static unsigned saves = 0, sensorResets = 0;
+static int32_t typeAtReset = -1;
+bool initInterval = false;
 static AsyncWebServer &server = *new AsyncWebServer(80);
 
 void fw::power::noteStandbyActivity() {}
@@ -26,6 +29,13 @@ fw::settings::Edit::~Edit()
 {
     if (locked_)
         settingsHeld = false;
+}
+// Under the settings lock and before the first change of a row.
+void fw::sensor::requestReset()
+{
+    assert(settingsHeld);
+    ++sensorResets;
+    typeAtReset = config.sensor[9].type;
 }
 bool fw::settings::save()
 {
@@ -152,11 +162,61 @@ static void reset()
     radioMock = {};
 }
 
+// Each row of a list has its own path, tag and values.
+static void testRows()
+{
+    for (auto &sensor : config.sensor)
+        sensor = {};
+    std::strcpy(config.sensor[9].parm, "Tenth");
+    config.sensor[9].type = 6;
+    sensorResets = 0;
+    initInterval = false;
+    const Answer last = get("sensor/10");
+    assert(last.field("name") == "{\"key\":\"name\",\"value\":\"Tenth\",\"max\":14}");
+    assert(last.field("factor_a").find("\"advanced\":true") != std::string::npos && !get("sensor/1").has("Tenth"));
+    for (const char *path : {"sensor", "sensor/", "sensor/0", "sensor/11", "sensor/-1", "sensor/1x", "sensor/ 1", "sensor/1/",
+                             "sensor/99999999999999999999", "sensor/check", "radio/1", "weather/1"})
+        assert(get(path).status == 404);
+    assert(talk(request("GET " + api + "sensor/1", "")).status == 401 && get("sensor/1/check").status == 405);
+    assert(check("sensor/10", "{\"type\":29}").field("type").find("\"issue\":\"out_of_range\"") != std::string::npos);
+    assert(patch("sensor/10", last.tag(), "{\"type\":29}").status == 422 && !sensorResets && !saves);
+    assert(patch("sensor/10", last.tag(), "{\"type\":8,\"unit\":\"hPa\",\"enable\":true}").has("\"saved\":true,\"applied\":true"));
+    assert(config.sensor[9].type == 8 && config.sensor[9].enable && !std::strcmp(config.sensor[9].unit, "hPa"));
+    assert(sensorResets == 1 && typeAtReset == 6 && !initInterval && !config.sensor[8].type && !config.sensor[0].type);
+    assert(patch("sensor/10", last.tag(), "{\"type\":1}").status == 412 && sensorResets == 1);
+
+    std::strcpy(config.wx_mycall, "N0CALL");
+    config.wx_interval = 600;
+    config.wx_lon = 100.50177F;
+    const Answer station = get("weather");
+    // A float keeps every digit that it has, and no more.
+    assert(station.field("longitude") == "{\"key\":\"longitude\",\"unit\":\"\xc2\xb0\",\"value\":100.50177,\"min\":-180,\"max\":180}");
+    assert(patch("weather", station.tag(), "{\"callsign\":\"e0test\",\"via_rf2\":true}").status == 200);
+    assert(!std::strcmp(config.wx_mycall, "E0TEST") && config.wx_2rf2 && initInterval && sensorResets == 1);
+    assert(patch("weather", get("weather").tag(), "{\"callsign\":\"\"}").has("\"issue\":\"missing\""));
+    initInterval = false;
+    const Answer sources = get("weather_sources");
+    assert(sources.field("co2").find("\"value\":0,\"options\":[[0],[1],") != std::string::npos);
+    assert(patch("weather_sources", sources.tag(), "{\"co2\":1010,\"rain\":2}").status == 200 && initInterval);
+    assert(config.wx_sensor_ch[18] == 10 && config.wx_sensor_avg[18] && config.wx_sensor_ch[4] == 2 && !config.wx_sensor_avg[4]);
+    assert(patch("weather_sources", sources.tag(), "{}").status == 412);
+    // The longest answers.
+    std::memset(config.sensor[0].parm, 1, sizeof(config.sensor[0].parm));
+    std::memset(config.wx_comment, 1, sizeof(config.wx_comment));
+    for (const char *group : {"sensor/1", "weather", "weather_sources"})
+    {
+        const std::string body = get(group).body;
+        assert(body.substr(body.size() - 3) == "}]}");
+    }
+    config.sensor[0].parm[0] = config.wx_comment[0] = 0;
+    reset();
+}
+
 // Reading needs a login as well, and no refused request changes anything.
 static void testLogin()
 {
     const std::string body = "{\"values\":{\"power\":5}}", tag = get("radio").tag(), match = "If-Match: \"" + tag + "\"\r\n";
-    for (const char *group : {"radio", "radio2", "transmit", "server", "none"})
+    for (const char *group : {"radio", "radio2", "transmit", "server", "weather", "weather_sources", "sensor/1", "none"})
         for (const std::string &headers : {std::string(), std::string("Authorization: Basic admin:no\r\n")})
         {
             assert(talk(request("GET " + api + group, headers)).status == 401);
@@ -333,7 +393,7 @@ static void testSecrets()
     mark(config.mqtt_pass);
     mark(config.msg_key);
     mark(config.igate_mycall);
-    for (const char *group : {"radio", "radio2", "transmit", "server"})
+    for (const char *group : {"radio", "radio2", "transmit", "server", "weather", "weather_sources", "sensor/3"})
     {
         const std::string tag = get(group).tag();
         for (const Answer &answer : {get(group), check(group, "{}"), patch(group, tag, "{}"), patch(group, "0", "{}")})
@@ -355,6 +415,7 @@ int main()
     testCheck();
     testStore();
     testRefused();
+    testRows();
     testOneBody();
     testSecrets();
     std::cerr << "Settings API passed\n";

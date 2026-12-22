@@ -11,7 +11,9 @@ namespace fw::web {
 //   PATCH GROUP        stores {"values":{...}} when the tag in If-Match is still
 //                      the present one, and restarts what the group belongs to
 //
-// Groups: radio, radio2 (when built), transmit, server. A value that is not sent
+// Groups: radio, radio2 (when built), transmit, server, weather, weather_sources
+// and sensor/1 to sensor/10. In weather_sources 0 means no sensor, 3 the newest
+// value of sensor 3 and 1003 its average. A value that is not sent
 // stays as it is, even when it is refused now; its field then has an "issue". A
 // secret is never sent, only whether one is set.
 //

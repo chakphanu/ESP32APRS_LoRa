@@ -3,8 +3,10 @@
 #include "json_object.h"
 #include "login.h"
 #include "app/power_activity.h"
+#include "aprs/task.h"
 #include "config.h"
 #include "config_persistence.h"
+#include "sensors/lifecycle.h"
 #include "settings/groups.h"
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -24,7 +26,8 @@ using namespace fw::settings;
 constexpr char prefix[] = "/api/v1/settings/";
 constexpr size_t maxBody = 2048;
 
-enum class Restart : uint8_t { Nothing, Radio1, Radio2 };
+// What has to learn of a change. Reports starts the timers of taskAPRS again.
+enum class Restart : uint8_t { Nothing, Radio1, Radio2, Reports, Sensors };
 
 struct Binding
 {
@@ -32,6 +35,9 @@ struct Binding
     const Group &group;
     void *live; // where the draft of the group is in the configuration
     Restart restart;
+    // A list has a path for each row, such as sensor/1 to sensor/10.
+    uint8_t rows = 0;
+    uint16_t rowSize = 0;
 };
 
 const Binding bindings[] = {
@@ -41,6 +47,9 @@ const Binding bindings[] = {
 #endif
     {"transmit", transmitGroup, &config.tx_timeslot, Restart::Nothing},
     {"server", serverGroup, &config.aprs_port, Restart::Nothing},
+    {"weather", weatherGroup, &config.wx_en, Restart::Reports},
+    {"weather_sources", weatherSourcesGroup, &config, Restart::Reports},
+    {"sensor", sensorGroup, config.sensor, Restart::Sensors, SENSOR_NUMBER, sizeof(SensorInfo)},
 };
 
 // Tags of an earlier boot are not valid, and a tag tells nothing about a secret.
@@ -51,13 +60,14 @@ uint32_t salt;
 struct Reply
 {
     const Binding &binding;
+    void *const live; // read and written only under the settings lock
     alignas(8) uint8_t draft[maxDraft] = {};
     Issue issues[maxFields] = {};
     uint32_t tag = 0;
     const char *error = nullptr;
     bool stored = false, saved = false, applied = false;
 
-    explicit Reply(const Binding &of) : binding(of) {}
+    Reply(const Binding &of, unsigned row) : binding(of), live(static_cast<char *>(of.live) + row * of.rowSize) {}
     size_t fill(uint8_t *out, size_t capacity);
 
 private:
@@ -245,9 +255,16 @@ Stored store(const Reply &reply)
     Edit edit;
     if (!edit)
         return Stored::Busy;
-    if (tagOf(binding.group, binding.live, salt) != reply.tag)
+    alignas(8) uint8_t present[maxDraft];
+    readLive(binding.group, reply.live, present);
+    if (tagOf(binding.group, present, salt) != reply.tag)
         return Stored::Changed;
-    copyFields(binding.group, binding.live, reply.draft);
+    // Before the first change: the worker looks at it when this lock is free.
+    if (binding.restart == Restart::Sensors)
+        fw::sensor::requestReset();
+    writeLive(binding.group, reply.live, reply.draft);
+    if (binding.restart == Restart::Reports)
+        initInterval = true;
     return Stored::Done;
 }
 
@@ -282,18 +299,18 @@ Stored storeRadio(Reply &reply)
 }
 
 // Reads the group and sets the tag. No lock is held afterwards.
-bool readLive(Reply &reply)
+bool copyLive(Reply &reply)
 {
     const Read read;
     if (!read)
         return false;
-    copyFields(reply.binding.group, reply.draft, reply.binding.live);
+    readLive(reply.binding.group, reply.live, reply.draft);
     return true;
 }
 
 bool load(Reply &reply)
 {
-    if (!readLive(reply))
+    if (!copyLive(reply))
         return false;
     const Group &group = reply.binding.group;
     reply.tag = tagOf(group, reply.draft, salt);
@@ -313,12 +330,14 @@ void sendChanged(AsyncWebServerRequest *request, const std::shared_ptr<Reply> &r
 
 void save(AsyncWebServerRequest *request, const std::shared_ptr<Reply> &reply)
 {
-    const Stored result = reply->binding.restart == Restart::Nothing ? store(*reply) : storeRadio(*reply);
+    const Restart restart = reply->binding.restart;
+    const bool radio = restart == Restart::Radio1 || restart == Restart::Radio2;
+    const Stored result = radio ? storeRadio(*reply) : store(*reply);
     if (result == Stored::Busy)
         return sendBusy(request);
     if (result == Stored::Changed)
         return sendChanged(request, reply);
-    if (reply->binding.restart == Restart::Nothing)
+    if (!radio)
         reply->applied = true;
     // Valid settings are kept even when the radio does not answer now.
     reply->saved = fw::settings::save();
@@ -370,17 +389,28 @@ void handleSettings(AsyncWebServerRequest *request)
     fw::power::noteStandbyActivity();
     const char *name = request->url().c_str() + sizeof(prefix) - 1;
     const size_t length = std::strcspn(name, "/");
-    const bool checkOnly = !std::strcmp(name + length, "/check");
+    const char *rest = name + length;
     const Binding *binding = nullptr;
     for (const Binding &known : bindings)
         if (std::strlen(known.key) == length && !std::strncmp(known.key, name, length))
             binding = &known;
-    if (!binding || (name[length] && !checkOnly))
+    unsigned long row = 0;
+    if (binding && binding->rows)
+    {
+        // From 1, as on the page. Zero and a missing number are refused below.
+        char *end = nullptr;
+        row = rest[0] && rest[1] >= '0' && rest[1] <= '9' ? std::strtoul(rest + 1, &end, 10) - 1 : binding->rows;
+        rest = end ? end : rest;
+        if (row >= binding->rows)
+            binding = nullptr;
+    }
+    const bool checkOnly = !std::strcmp(rest, "/check");
+    if (!binding || (rest[0] && !checkOnly))
         return sendError(request, 404, "{\"error\":\"No such settings\"}");
     if (request->method() != (checkOnly ? HTTP_POST : HTTP_GET) && (checkOnly || request->method() != HTTP_PATCH))
         return sendError(request, 405, "{\"error\":\"Use GET, PATCH, or POST to /check\"}");
 
-    std::shared_ptr<Reply> reply(new (std::nothrow) Reply(*binding));
+    std::shared_ptr<Reply> reply(new (std::nothrow) Reply(*binding, row));
     if (!reply || !load(*reply))
         return sendBusy(request);
     if (request->method() == HTTP_GET)

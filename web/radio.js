@@ -33,11 +33,11 @@ function radioCard(group, title, onMode) {
     if (sent !== wanted) form.note("power", text.stored + " " + wanted + " dBm, " + text.chipSends + " " + sent + " dBm.");
     power.textContent = output(form.value, sent);
   }
-  const form = settingsForm(group, title, (value) => {
+  const form = settingsForm(group, title, { onDraw: (value) => {
     hint.textContent = modeHints[value("mode")] || "";
     showPower();
     onMode();
-  });
+  } });
   form.form.before(h("div", { className: "state" }, state), reason, h("div", { className: "presets" }, text.presets,
     Object.keys(presets).map((key) => h("button", { type: "button", onclick: () => form.fill(presets[key]) }, names[key]))), hint, power);
   form.show = (now) => {

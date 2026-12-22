@@ -85,6 +85,15 @@ export function facts(title, names) {
   return node;
 }
 
+// A closed part that builds its content when it is opened first. Settings need a
+// login, so a page that anyone may read asks for them only then.
+export function later(title, build) {
+  const node = h("details", { className: "card", ontoggle: () => {
+    if (node.open && node.children.length === 1) node.append(build());
+  } }, h("summary", null, title));
+  return node;
+}
+
 export function pill(node, on, text) {
   node.className = "pill " + (on ? "on" : "off");
   node.textContent = text;

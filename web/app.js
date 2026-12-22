@@ -5,7 +5,7 @@ import { text, states } from "./text.js";
 // the old pages; the others are modules of the same name.
 const pages = [
   ["dashboard", "DashBoard"], ["messages", "MSG"], ["packets"], ["gnss"], ["radio"], ["igate", "IGATE"], ["digi", "DIGI"],
-  ["tracker", "TRACKER"], ["wx", "WX"], ["tlm", "TLM"], ["sensor", "SENSOR"], ["vpn", "VPN"], ["mqtt", "MQTT"],
+  ["tracker", "TRACKER"], ["wx"], ["tlm", "TLM"], ["sensor"], ["vpn", "VPN"], ["mqtt", "MQTT"],
   ["wifi", "WiFi"], ["mod", "MOD"], ["system", "System"], ["files", "File"], ["about", "About"],
 ];
 const start = "packets";
@@ -34,7 +34,7 @@ async function show() {
   try {
     const module = await import("./" + name + ".js");
     page.replaceChildren();
-    if (page.isConnected) module.default(page);
+    if (page.isConnected) await module.default(page);
   } catch (e) {
     page.replaceChildren(h("p", { className: "card error" }, text.pageFailed));
   }

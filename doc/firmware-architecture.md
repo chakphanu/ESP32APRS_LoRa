@@ -21,7 +21,7 @@ header ภายในโมดูลอยู่ข้างไฟล์ที�
 | GNSS | `gnss/task.cpp`, `gnss/quality.cpp`, `gnss/parser.h` | taskGPS เป็นเจ้าของ TinyGPS++ เพียงรายเดียว (`gps` ประกาศใน `gnss/parser.h` และนิยามใน `main.cpp` เพื่อคงลำดับ constructor) ตรวจการเลือก UART, การเริ่ม TCP และ NMEA ภายใน task นี้ ส่วน WebSocket ดู `web/webservice.cpp` |
 | ตำแหน่งที่เผยแพร่ | `include/position/data.h`, `include/position/gnss.h`, `include/position/ui.h`, `position/ui.cpp`, `aprs/position_read.h` | `gnss/quality.cpp` เผยแพร่ `PositionData` พร้อม `locationSeq`, validity bits และอายุ fix 10 s ผู้อ่านใช้ `copyLatest` หรือ `capturePosition` (รอไม่เกินสอง tick) ถือ `LocationCursor` ของตนเอง และแสดง `--` เมื่อ Busy ค่า SAT/HDOP ใช้ได้เมื่อ `qualityValid` และ speed/course เมื่อ `motionValid` เท่านั้น (`captureFixQuality` คืน Empty เมื่อไม่มี reading) ดู[ผลตรวจ](benchmarks/phase5-snapshot-publication.md) |
 | Settings | `config/init.cpp`, `config/persistence.cpp`, `config/save_slot.h`, `config/config.cpp` | ผู้แก้ไขข้อมูลทำ snapshot ระหว่างถือ `Edit` แล้วปล่อย lock ให้ loop เขียน Flash ตรวจลำดับหยุดรับงานใน `Pause` |
-| กฎของ settings | `include/settings/schema.h`, `include/settings/groups.h`, `settings/schema.cpp`, `settings/radio.cpp`, `settings/server.cpp` | ตารางเดียวบอกชนิด ช่วง และตัวเลือกของแต่ละค่า ไม่มี I/O และ lock ขีดจำกัดของชิปต้องตรงกับ RadioLib ซึ่ง `tests/radio_limits` ตรวจกับโค้ดจริงของ library |
+| กฎของ settings | `include/settings/schema.h`, `include/settings/groups.h`, `settings/schema.cpp`, `settings/radio.cpp`, `settings/server.cpp`, `settings/weather.cpp`, `settings/sensor.cpp` | ตารางเดียวบอกชนิด ช่วง และตัวเลือกของแต่ละค่า ไม่มี I/O และ lock ขีดจำกัดของชิปต้องตรงกับ RadioLib ซึ่ง `tests/radio_limits` ตรวจกับโค้ดจริงของ library |
 | Web | `web/webservice.cpp`, `web/config_files.cpp`, `web/realtime.h`, `web/assets.cpp`, `web/api.cpp`, `web/api_settings.cpp`, `web/request_guard.cpp`, `web/firmware_upload.cpp` | แยกการเขียนไฟล์ผ่านหน้า storage จากการบันทึก JSON ใช้สำเนาที่มีอายุเพียงพอสำหรับการตอบกลับแบบ async แก้ CSS และ JavaScript ใน `web/` ที่ root แล้ว `tools/web_assets.py` จะบีบอัดเข้า Flash ทุกครั้งที่ build ห้ามแก้ header ที่สร้างในโฟลเดอร์ build ดู[กติกาหน้าเว็บใหม่](#กติกาหน้าเว็บใหม่) |
 | วิทยุ | `radio/poll.cpp`, `radio/power.cpp` และ `lib/LibAPRS_LoRa/` ที่ root | งาน poll เรียก radio driver และ AX.25 ใน library ดู[ผังไฟล์ สถานะ และการลองใหม่](#วิทยุ-rf1-และ-rf2) ตรวจ timing ของแต่ละโหมดกับ hardware ที่ตรงรุ่น |
 | APRS รับและส่ง | `aprs/task.cpp`, `aprs/rx.cpp`, `aprs/tx.cpp` | คิวรับถือ frame และ RF metadata ชุดเดียวกัน คิวส่งคัดลอกข้อความ คิวรับกำหนดความลึกใน `aprs/rx.cpp` และคิวส่งกำหนดขนาดใน `include/aprs/tx.h` |
@@ -313,6 +313,10 @@ loop ต่อ byte หลังตรวจ assembly แล้ว รักษ�
   คำตอบที่ยาวเกินให้แจ้งข้อผิดพลาด ห้ามส่งข้อความที่ถูกตัด
 - เพิ่มหน้า settings โดยเพิ่มกลุ่มใน `src/settings/` และหนึ่งแถวใน `bindings` ของ `web/api_settings.cpp`
   ห้ามเขียนช่วงหรือตัวเลือกซ้ำใน JavaScript `web/form.js` วาดฟอร์มจากคำตอบของอุปกรณ์
+- รายการที่มีหลายแถวใช้หนึ่งเส้นทางต่อแถว เช่น `sensor/1` ถึง `sensor/10` แต่ละแถวมี tag ของตัวเอง
+  หน้าเว็บโหลด settings เมื่อผู้ใช้เปิดส่วนนั้น การดูค่าสดจึงไม่ถาม login
+- ค่าสดของ sensor และสภาพอากาศอ่านจาก snapshot ผ่าน `fw::sensor::captureMonitor()` และ `fw::wx::captureLive()`
+  ค่าที่ไม่มีหรือใช้ไม่ได้ส่งเป็น `null` และแสดง `--` ห้ามแทนด้วย 0
 - `/api/v1/settings` ต้อง login ทุกเส้นทางรวมการอ่าน ค่าลับใช้ `Kind::Secret` ซึ่งส่งเฉพาะว่าตั้งไว้หรือไม่
 - ค่าเก่าที่ชิปปฏิเสธต้องคงเดิม แสดงพร้อมเครื่องหมาย และไม่ขวางการบันทึกค่าอื่น ห้ามแทนด้วยค่าอื่นเอง
 - แสดงข้อความจากอากาศผ่าน text node เท่านั้น เก็บข้อความบนหน้าเว็บทั้งหมดใน `web/text.js`

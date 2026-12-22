@@ -28,6 +28,14 @@ export const text = {
   radio1: "Radio 1", radio2: "Radio 2", transmit: "Transmission", presets: "Fill in:", output: "Output with the amplifier:",
   stored: "Stored", chipSends: "the chip sends",
   starting: "Starting", rxOnly: "Receiving only", rxOnlyReason: "Nothing is transmitted.", radioError: "The radio reported an error.",
+  off: "Off", average: "average", now: "Now", averageColumn: "Average", age: "Age",
+  weatherNow: "Weather now", weatherOff: "The weather report is off. The values are shown all the same.",
+  noFields: "No field has a sensor yet. Choose them below.", station: "Station and report", sources: "Sensors of the fields",
+  weatherHelp: "The values as the next report sends them. The gust is the highest of the last five reports.",
+  sourcesHelp: "Each field takes the newest value of a sensor or its average.",
+  sensorsNow: "Readings", oneSensor: "Sensor", noSensors: "No sensor is on yet. Turn one on below.", unknown: "--",
+  sensorHelp: "Each reading v becomes a * v * v + b * v + c.",
+
   aisServer: "Server for AIS", aisHelp: "Ships are sent to an APRS-IS server of their own. It replaces the server of the IGate.",
   presentServer: "Present server:", useAisServer: "Use",
 };
@@ -70,6 +78,17 @@ export const labels = {
   pa_gain: "Amplifier gain", max_power: "Amplifier limit", lna_gain: "Receive amplifier gain", rx_boost: "Receive boost",
   bandwidth: "Bandwidth", preamble: "Preamble", sf: "Spreading factor", cr: "Coding rate", sync: "Sync word",
   ax25: "AX.25 frames", cad: "Listen before transmit", bitrate: "Bit rate", shaping: "Shaping", encoding: "Encoding",
+  callsign: "Call sign", ssid: "SSID", object: "Object name", comment: "Comment", path: "Path", interval: "Interval",
+  timestamp: "Time stamp", via_rf: "Send by radio 1", via_rf2: "Send by radio 2", via_inet: "Send to the Internet",
+  use_gnss: "Position of the GNSS receiver", latitude: "Latitude", longitude: "Longitude", altitude: "Altitude",
+  type: "Type", name: "Name", unit: "Unit", input: "Input", address: "Address, register or pin", sample_time: "Read every",
+  average_time: "Average over", factor_a: "Factor a", factor_b: "Factor b", factor_c: "Factor c",
+  wind_dir: "Wind direction", wind_speed: "Wind speed", wind_gust: "Wind gust", temperature: "Temperature", rain: "Rain",
+  rain_24h: "Rain in 24 hours", rain_midnight: "Rain since midnight", humidity: "Humidity", pressure: "Pressure at the station",
+  luminosity: "Solar radiation", snow: "Snow", soil_temp: "Soil temperature", soil_moisture: "Soil moisture",
+  water_temp: "Water temperature", water_tds: "Dissolved solids in water", water_level: "Water level", pm25: "PM 2.5",
+  pm10: "PM 10", co2: "CO2", ch2o: "Formaldehyde", tvoc: "TVOC", uv: "UV index", sound: "Sound", battery_volt: "Battery voltage",
+  battery_current: "Battery current", solar_volt: "Solar cell voltage",
   tx_timeslot: "Pause between transmissions", server: "Server", port: "Port",
 };
 export const helps = {
@@ -84,8 +103,37 @@ export const helps = {
   ax25: "On for the FSK modems. Off for the LoRa APRS trackers and IGates of CA2RXU.",
   cad: "Waits while another LoRa station is on the channel.",
   bitrate: "9.6 for G3RUH and AIS.",
+  object: "3 to 9 characters. Empty to report as the station itself.", interval: "Between two reports.",
+  timestamp: "An object always has one.", latitude: "Negative in the south.", longitude: "Negative in the west.",
+  altitude: "Above sea level. It also turns the pressure into that at sea level.",
+  type: "Fills in the usual name and unit.", input: "Fills in the usual address.", sample_time: "0 reads as often as possible.",
+  rain_24h: "Only for the log. A report does not carry it.", rain_midnight: "Only for the log. A report does not carry it.",
 };
 export const issues = {
-  wrong_type: "This is not a valid value.", out_of_range: "Outside the range of this chip or setting.",
-  not_an_option: "The chip cannot do this with the present settings.", too_long: "Too long.", bad_text: "Contains a control character.",
+  wrong_type: "This is not a valid value.", out_of_range: "Outside the possible range.",
+  not_an_option: "Not possible with the present settings.", too_long: "Too long.", bad_text: "Contains a character that is not allowed here.", missing: "Must not be empty.",
+};
+
+// By the number of the option.
+export const choices = {
+  path: ["Off", "DST-TRACE 1", "DST-TRACE 2", "DST-TRACE 3", "DST-TRACE 4", "TRACE1-1", "TRACE2-2", "TRACE3-3", "WIDE1-1",
+    "RFONLY", "RELAY", "GATE", "ECHO", "User defined 1", "User defined 2", "User defined 3", "User defined 4"],
+  type: ["None", "CO2", "Formaldehyde", "TVOC", "PM 2.5", "PM 10", "Temperature", "Humidity", "Pressure", "Wind speed",
+    "Wind direction", "Rain", "Solar radiation", "Soil temperature", "Soil moisture", "Water temperature",
+    "Dissolved solids in water", "Water level", "Water flow", "Voltage", "Current", "Power", "Energy", "Frequency",
+    "Power factor", "Satellites", "HDOP", "Battery voltage", "Battery level"],
+  input: ["UART 0, CSV", "UART 1, CSV", "Analog pin", "I2C 0", "I2C 1", "Counter 0", "Counter 1", "Digital pin", "M701, Modbus",
+    "M702, Modbus", "BME280, I2C 0", "BME280, I2C 1", "BMP280, I2C 0", "BMP280, I2C 1", "Si7021, I2C 0", "Si7021, I2C 1",
+    "CCS811, I2C 0", "CCS811, I2C 1", "GNSS satellites", "GNSS HDOP", "SHTxx, I2C 0", "SHTxx, I2C 1", "Battery of the device",
+    "PZEM", "Modbus, 16 bit", "Modbus, 32 bit", "DS18x20, 1-Wire", "INA219, I2C 0", "INA219, I2C 1", "MCP342x, I2C 0",
+    "CPU temperature", "ADS1115, I2C 0", "ADS1115, I2C 1", "AHT20, I2C 0", "AHT20, I2C 1"],
+};
+
+// By the key of a weather field.
+export const weatherUnits = {
+  wind_dir: "\u00b0", wind_speed: "km/h", wind_gust: "km/h", temperature: "\u00b0C", rain: "mm", rain_24h: "mm",
+  rain_midnight: "mm", humidity: "%", pressure: "hPa", luminosity: "W/m\u00b2", snow: "mm", soil_temp: "\u00b0C",
+  soil_moisture: "%", water_temp: "\u00b0C", water_tds: "ppm", water_level: "mm", pm25: "\u00b5g/m\u00b3",
+  pm10: "\u00b5g/m\u00b3", co2: "ppm", ch2o: "\u00b5g/m\u00b3", tvoc: "\u00b5g/m\u00b3", uv: "", sound: "dB",
+  battery_volt: "V", battery_current: "mA", solar_volt: "V",
 };

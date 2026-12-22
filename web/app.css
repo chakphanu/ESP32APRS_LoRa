@@ -73,6 +73,12 @@ input:not([type=checkbox]), select { width: min(100% - 4rem, 18rem); }
 .refused input, .refused select { border-color: var(--bad); }
 summary { padding: .5rem 0; cursor: pointer; border-top: 1px solid var(--line); font-weight: 600; }
 .unit { margin-left: .5rem; color: var(--dim); }
+details.card > summary { padding: 0; border: 0; }
+.card + details.card { margin-top: -.5rem; }
+table { width: 100%; border-collapse: collapse; }
+th { color: var(--dim); font-weight: 400; }
+th, td { padding: .3rem .5rem; border-top: 1px solid var(--line); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+th:first-child, td:first-child { padding-left: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: flex-end; padding-top: .75rem; }
 .actions span { flex: 1; }
 .presets { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
@@ -100,4 +106,6 @@ code, pre { font: .85rem/1.5 ui-monospace, Consolas, monospace; word-break: brea
   nav { display: none; position: fixed; inset: 3.6rem 0 0; z-index: 1; overflow: auto; }
   .open nav { display: block; }
   .field { grid-template-columns: minmax(0, 1fr); }
+  table { font-size: .9rem; }
+  th, td { padding: .3rem .25rem; }
 }

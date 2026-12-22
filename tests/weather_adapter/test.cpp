@@ -7,6 +7,7 @@
 #include "position/gnss.h"
 #include "reports.h"
 #include "core.h"
+#include <freertos/FreeRTOS.h>
 #include <cassert>
 #include <cmath>
 #include <cstdio>
