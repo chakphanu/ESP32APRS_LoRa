@@ -1324,7 +1324,6 @@ void event_lastHeard(bool gethtml)
 	for (int i = 0; i < PKGLISTSIZE; i++)
 	{
 		pkgListType pkg;
-		memset(&aprs, 0, sizeof(aprs));
 		if (snapshotPacket(i, pkg, aprs.data, sizeof(aprs.data)) && pkg.time > 0)
 		{
 			int packet = pkg.pkg;
@@ -11887,6 +11886,8 @@ static bool aprsDecodePkg(const pkgListType &pkg, struct pbuf_t &aprs, ParseAPRS
 	if (pkg.raw == NULL || pkg.length == 0)
 		return false;
 
+	// The caller reads the result also when a check below refuses the packet
+	// before the parser, which clears the result itself, has run.
 	memset(&aprs, 0, sizeof(pbuf_t));
 	size_t len = pkg.length - 1;
 	if (len > sizeof(aprs.data) - 1)

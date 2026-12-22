@@ -40,7 +40,7 @@ for source in ../../src/aprs/parse_*.cpp; do
 done
 for slots in 20 30; do
     "${CXX:-c++}" -std=gnu++17 -g -O1 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-format-truncation \
-        -Wno-sign-compare -Wno-unused-variable -fsanitize=address,undefined \
+        -Wno-sign-compare -Wno-unused-variable -ftrivial-auto-var-init=pattern -fsanitize=address,undefined \
         -pthread -funsigned-char -DPKGLISTSIZE=$slots -DTLMLISTSIZE=5 \
         -I../packet_history -I../ax25/host -I../realtime -I../../include -I../../src/aprs -I../../src/web \
         -I"$lib" -I"$tmp" test.cpp ../../src/aprs/history.cpp ../../src/aprs/packet_type.cpp \

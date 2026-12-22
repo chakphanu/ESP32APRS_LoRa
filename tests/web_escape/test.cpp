@@ -197,6 +197,12 @@ int main(int argc, char **argv)
     page = detail(receive("N0CALL-3>APRS:T#001,1,2,3,4,5,00000000", "N0CALL-3"));
     expectDetail(page, "CH1 &lt;b&gt;P", "<b>");
     expectDetail(page, "1&lt;u&gt;", "<u>");
+    // The destination is too long for the page, so the parser never runs. The
+    // build fills variables without a value with a pattern, which would show here.
+    page = detail(receive("W1AW>LONGDESTINATION:>hi", "N0CALL-5"));
+    expectDetail(page, "unparsed", "Comment");
+    for (const char *type : {"Position", "Object", "Message", "Telemetry"})
+        expectDetail(page, "unparsed", type);
     // A quote must not end the attribute of the map link.
     page = detail(receive("N0'x'y>APRS:!1345.00N/10030.00E-", "N0CALL-4"));
     expectDetail(page, "station/N0&#39;x&#39;y/'>", "N0'x");
