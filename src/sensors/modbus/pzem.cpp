@@ -4,7 +4,9 @@ namespace fw::sensor::pzem {
 
 ModbusQuery query(uint16_t address)
 {
-    return {address, 0, 9};
+    // The PZEM-004T v3 has its measurements in the input registers. Its holding registers
+    // are the alarm threshold and the address.
+    return {address, 0, 9, ModbusFunction::ReadInput};
 }
 
 ModbusMeasurement measurement(uint16_t type)

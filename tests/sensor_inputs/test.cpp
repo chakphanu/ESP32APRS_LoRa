@@ -576,6 +576,78 @@ bool modbusGroupRetry() {
         deReleasedOnSamePin(20);
 }
 
+// What the modules at the slave addresses answer to a read function.
+uint8_t pzemAnswer(int slave, int function) {
+    switch (slave) {
+    case 5: return function == 4 ? ModbusMaster::ku8MBSuccess : ModbusMaster::ku8MBIllegalDataAddress;
+    case 6: return function == 3 ? ModbusMaster::ku8MBSuccess : ModbusMaster::ku8MBIllegalFunction;
+    case 7: return function == 3 ? ModbusMaster::ku8MBSuccess : ModbusMaster::ku8MBIllegalDataAddress;
+    case 8: return ModbusMaster::ku8MBIllegalFunction;
+    case 9: return 4; // Another exception: the function is not the reason.
+    default: return ModbusMaster::ku8MBResponseTimedOut;
+    }
+}
+
+bool modbusPzemFunction() {
+    setupModbus();
+    config.sensor[1].enable = false;
+    config.sensor[0].type = SENSOR_VOLTAGE;
+    modbus.answer = pzemAnswer;
+    bool ok = true;
+    // Reads of one row: whether it succeeds, and the functions that are sent.
+    const auto reads = [&](uint8_t port, uint16_t slave, bool success, std::vector<int> functions) {
+        config.sensor[0].port = port;
+        config.sensor[0].address = slave;
+        events.clear();
+        ok &= sampleRow(0) == success && !fw::bus::modbusActive && !modbus.pre && !modbus.post;
+        std::vector<int> sent;
+        int de = 0;
+        for (const Event &event : events) {
+            if (!std::strcmp(event.kind, "mb.function")) sent.push_back(event.value);
+            if (!std::strcmp(event.kind, "write") && event.bus == 20) {
+                ok &= !(event.value && de); // Released before the next request.
+                de = event.value;
+            }
+        }
+        ok &= sent == functions && de == 0 && count("write", 20, 1) == functions.size() &&
+              count("mb.length", slave, 9) == functions.size();
+        if (!ok) std::printf("PZEM slave %d\n", slave);
+    };
+    reads(PORT_PZEM, 5, true, {4});
+    reads(PORT_PZEM, 6, true, {4, 3});
+    reads(PORT_PZEM, 7, true, {4, 3});
+    // Each slave keeps its own function.
+    reads(PORT_PZEM, 6, true, {3});
+    reads(PORT_PZEM, 5, true, {4});
+    reads(PORT_PZEM, 7, true, {3});
+    // Neither works, or no answer at all: one more request at most and never a second wait.
+    reads(PORT_PZEM, 8, false, {4, 3});
+    reads(PORT_PZEM, 8, false, {4, 3});
+    reads(PORT_PZEM, 9, false, {4});
+    reads(PORT_PZEM, 10, false, {4});
+    // Another module at a known address.
+    modbus.answer = [](int, int function) { return pzemAnswer(5, function); };
+    reads(PORT_PZEM, 6, true, {3, 4});
+    reads(PORT_PZEM, 6, true, {4});
+    modbus.answer = [](int, int function) { return pzemAnswer(6, function); };
+    for (const uint8_t port : {PORT_M701, PORT_M702, PORT_MODBUS_16, PORT_MODBUS_32}) {
+        config.sensor[0].port = port;
+        config.sensor[0].address = 5000;
+        if (port == PORT_M701 || port == PORT_M702) {
+            config.sensor[0].address = 5;
+            config.sensor[0].type = SENSOR_TVOC;
+        }
+        events.clear();
+        ok &= sampleRow(0) && count("mb.function") == 1 && count("mb.function", 5, 3) == 1;
+        modbus.answer = [](int, int) -> uint8_t { return ModbusMaster::ku8MBIllegalFunction; };
+        events.clear();
+        ok &= !sampleRow(0) && count("mb.function") == 1;
+        modbus.answer = [](int, int function) { return pzemAnswer(6, function); };
+    }
+    modbus.answer = nullptr;
+    return ok;
+}
+
 bool modbusUnsupportedTrigger() {
     setupModbus();
     config.sensor[0].type = SENSOR_NONE;
@@ -2303,6 +2375,8 @@ int main(int argc, char **argv) {
         ok = modbusGroupRetry();
     } else if (test == "mb_unsupported_trigger") {
         ok = modbusUnsupportedTrigger();
+    } else if (test == "mb_pzem_function") {
+        ok = modbusPzemFunction();
     } else if (test == "mb_generic_targets") {
         ok = modbusGenericTargets();
     } else if (test == "mb_slave_ids") {

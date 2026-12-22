@@ -4,15 +4,23 @@
 
 namespace fw::sensor {
 
+enum class ModbusFunction : uint8_t
+{
+    ReadHolding = 0x03,
+    ReadInput = 0x04
+};
+
 struct ModbusQuery
 {
     uint16_t slave;
     uint16_t start;
     uint16_t count;
+    // If the module refuses ReadInput, the reader tries ReadHolding.
+    ModbusFunction function = ModbusFunction::ReadHolding;
 
     bool valid() const
     {
-        // FC03 requires a reply, so broadcast is not a read target.
+        // A read requires a reply, so broadcast is not a read target.
         // Retain byte-sized vendor IDs, including the PZEM general ID.
         return count != 0 && slave != 0 && slave <= UINT8_MAX;
     }

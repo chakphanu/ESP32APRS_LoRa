@@ -13,6 +13,7 @@
 #include "bus/uart.h"
 #include <Arduino.h>
 #include <ModbusMaster.h>
+#include <bitset>
 
 extern ModbusMaster modbus;
 
@@ -57,6 +58,41 @@ private:
 
 fw::bus::ModbusLease *ModbusTransaction::activeLease_ = nullptr;
 
+using fw::sensor::ModbusFunction;
+using fw::sensor::ModbusQuery;
+
+uint8_t request(const ModbusQuery &query, ModbusFunction function)
+{
+    return function == ModbusFunction::ReadInput ? modbus.readInputRegisters(query.start, query.count)
+                                                 : modbus.readHoldingRegisters(query.start, query.count);
+}
+
+// Some modules know only one of the two functions for the same registers. One that
+// refuses a function answers at once, so the other one is tried in the same read and
+// kept for this slave. Without an answer there is no second wait.
+bool readRegisters(const ModbusQuery &query)
+{
+    if (query.function != ModbusFunction::ReadInput)
+        return request(query, query.function) == modbus.ku8MBSuccess;
+
+    static std::bitset<UINT8_MAX + 1> holding; // Slaves that need ReadHolding.
+    const bool first = holding[query.slave];
+    for (const bool useHolding : {first, !first})
+    {
+        if (useHolding != first)
+            delay(5); // More than the 3.5 characters of silence between frames at 9600 baud.
+        const uint8_t result = request(query, useHolding ? ModbusFunction::ReadHolding : ModbusFunction::ReadInput);
+        if (result == modbus.ku8MBSuccess)
+        {
+            holding[query.slave] = useHolding;
+            return true;
+        }
+        if (result != modbus.ku8MBIllegalFunction && result != modbus.ku8MBIllegalDataAddress)
+            return false;
+    }
+    return false;
+}
+
 } // namespace
 
 void fw::sensor::prepareModbus(const SensorInputs &inputs)
@@ -79,7 +115,7 @@ bool fw::sensor::readModbusSensor(const Reading &reading)
         return false;
     if (sensor.port == PORT_MODBUS_16)
         log_d("Modbus Reg=%d", query.start);
-    if (modbus.readHoldingRegisters(query.start, query.count) != modbus.ku8MBSuccess)
+    if (!readRegisters(query))
         return false;
 
     const bool generic = sensor.port == PORT_MODBUS_16 || sensor.port == PORT_MODBUS_32;

@@ -71,6 +71,12 @@ position of the IGate. Only popups change, not what is forwarded or listed.
 A value that was set before now has an effect. If popups are missing, check this
 setting.
 
+### PZEM energy meters
+
+The PZEM-004T v3 is now read with Modbus function 0x04, as its data sheet says. A module that
+refuses it is read with 0x03, as before. If a PZEM stops working with this version, please
+report it. This is not yet tested with a real module.
+
 ### Position telemetry is rounded
 
 A value is rounded to the nearest step. It used to be cut, so it can now be one step higher.

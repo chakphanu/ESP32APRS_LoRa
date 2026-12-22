@@ -230,7 +230,11 @@ struct Adafruit_INA219 : FixedAllocation {
 };
 struct ModbusMaster {
     static constexpr int ku8MBSuccess = 0;
+    static constexpr int ku8MBIllegalFunction = 1;
+    static constexpr int ku8MBIllegalDataAddress = 2;
+    static constexpr int ku8MBResponseTimedOut = 0xe2;
     uint8_t result = ku8MBSuccess;
+    uint8_t (*answer)(int slave, int function) = nullptr; // Overrides result.
     int slave = 0;
     const uint16_t *responseWords = nullptr;
     Stream *stream = nullptr;
@@ -244,14 +248,17 @@ struct ModbusMaster {
     }
     void preTransmission(void (*callback)()) { pre = callback; }
     void postTransmission(void (*callback)()) { post = callback; }
-    uint8_t readHoldingRegisters(int address, int length) {
+    uint8_t readHoldingRegisters(int address, int length) { return transact(3, address, length); }
+    uint8_t readInputRegisters(int address, int length) { return transact(4, address, length); }
+    uint8_t transact(int function, int address, int length) {
+        events.push_back({"mb.function", slave, function, false, millis()});
         events.push_back({"mb.read", slave, address, false, millis()});
         events.push_back({"mb.length", slave, length, false, millis()});
         if (pre) pre();
         ioPoint("mb.flush", slave);
         if (post) post();
         ioPoint("mb.response", slave);
-        return result;
+        return answer ? answer(slave, function) : result;
     }
     uint16_t getResponseBuffer(int i) {
         ioPoint("mb.buffer", i);

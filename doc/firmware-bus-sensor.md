@@ -169,7 +169,7 @@ repeated START ผ่าน endpoint ของอุปกรณ์ ส่วน
 | เมื่อเปลี่ยน | ไปที่ | ขอบเขต |
 |---|---|---|
 | คำสั่งหรือการแปลงค่าของชิป I2C | `i2c/<รุ่น>.cpp` | ดู [การตรวจ I2C](benchmarks/phase4-i2c-sensors.md) แบ่ง driver ตามชื่อชิป ใช้ instance ตามแหล่งจริง |
-| การอ่าน register ของ M701, M702 หรือ PZEM | `modbus/m701.cpp`, `modbus/m702.cpp`, `modbus/pzem.cpp` | แต่ละรุ่นเลือก block, word order และ scale ส่วน `modbus.cpp` ถือ lease, DE และ ModbusMaster ดู [ผลทดสอบ](benchmarks/phase4-sensor-modbus.md) |
+| การอ่าน register ของ M701, M702 หรือ PZEM | `modbus/m701.cpp`, `modbus/m702.cpp`, `modbus/pzem.cpp` | แต่ละรุ่นเลือก block, word order และ scale ส่วน `modbus.cpp` ถือ lease, DE และ ModbusMaster PZEM อ่านด้วย function 0x04 และลอง 0x03 ในรอบเดียวกันเมื่อโมดูลตอบ exception 1 หรือ 2 แล้วจำต่อ slave (REQUIRES HARDWARE MEASUREMENT) ดู [ผลทดสอบ](benchmarks/phase4-sensor-modbus.md) |
 | การแปลงอุณหภูมิ NTC | `ntc.cpp` | สมการล้วน ใช้จาก `adc.cpp` และ `fan.cpp` ตามวงจรของบอร์ด |
 | การใช้ ADC และควบคุมพัดลม | `adc.cpp`, `fan.cpp` | การรวมช่องตามขาแยกจากการตัดสิน duty และการตั้ง LEDC บน 1W |
 | การอ่านจากบอร์ด | `battery.cpp`, `cpu_temperature.cpp`, `gnss.cpp`, `logic.cpp` | ใช้แหล่งข้อมูลของแต่ละบอร์ด มีเพียงคำประกาศที่แชร์ผ่าน `local_inputs.h` |
