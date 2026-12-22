@@ -1,4 +1,5 @@
 #include "tx_internal.h"
+#include "app/restart.h"
 #include "app/statistics.h"
 #include "board/power_state.h"
 #include "config.h"
@@ -164,10 +165,10 @@ static bool refusesPackets(uint8_t channel, const RadioConfig &radio)
 
 // The library encodes with the settings of the last setup. While the stored ones are
 // others, the packet waits for the next setup, and in a rest for its end: false leaves it
-// for a later pass.
+// for a later pass. Before a restart nothing may follow the frame on air.
 static bool handToRadio(uint8_t channel, const RadioConfig &radio, txQueueType &entry)
 {
-    if (APRS_radioResting())
+    if (systemRebootPending || APRS_radioResting())
         return false;
     const fw::radio::SameSettings same(channel);
     if (!same || !transmits(radio))

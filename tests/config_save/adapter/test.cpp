@@ -471,7 +471,7 @@ static void testPauseGuard()
 struct Restarted {};
 static volatile bool systemRebootPending = false;
 
-static void log_e(const char *, const char *) {}
+static void log_e(const char *, const char * = nullptr) {}
 static void delay(unsigned ms)
 {
     assert(!mock::ownsDataLock && ms == 200);
@@ -481,6 +481,19 @@ static void esp_restart()
     assert(systemRebootPending && !mock::ownsDataLock);
     throw Restarted{};
 }
+
+// The radios rest at once here; tests/restart lets them wait.
+enum class RadioRest { Asleep };
+enum class RestAnswer { Resting };
+static RestAnswer APRS_rest(RadioRest)
+{
+    assert(systemRebootPending && !mock::ownsDataLock);
+    return RestAnswer::Resting;
+}
+static constexpr int ESP_OK = 0;
+static int esp_task_wdt_status(void *) { return -1; }
+static void esp_task_wdt_reset() {}
+unsigned long millis() { return 0; }
 
 #include "restart.inc"
 

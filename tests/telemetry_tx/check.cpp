@@ -7,6 +7,7 @@
 #include <limits>
 #include <string>
 #include <vector>
+#include "../../src/config/factory_intervals.h"
 #include "../../src/config/board_defaults.h"
 #include "aprs/telemetry_internal.h"
 #include "aprs/telemetry_frame.h"
@@ -193,6 +194,7 @@ bool aprsWriteLine(const char *data, size_t len)
 bool aprsWriteLine(const char *data) { return aprsWriteLine(data, strlen(data)); }
 
 bool APRS_radioResting() { return false; }
+volatile bool systemRebootPending = false;
 fw::radio::RadioStatus APRS_radioStatus(uint8_t) { return {fw::radio::LinkState::Listening, false, 0}; }
 bool APRS_txUnderWay(uint8_t channel) { return channel == 1 ? ax25_stateTx.load() : rf2Busy; }
 void APRS_sendTNC2Pkt(uint8_t *data, size_t len, uint32_t)
@@ -252,6 +254,7 @@ static String tickDigi()
     return std::string("POS") + text;
 }
 
+namespace factory = fw::settings::factory; // For the lines out of defaults.cpp.
 static void reset(uint8_t mask, unsigned occupied = 0)
 {
     config = {};

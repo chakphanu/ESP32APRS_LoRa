@@ -51,6 +51,7 @@ static std::vector<std::string> rf;
 static uint32_t rfQueuedMs;
 static bool radioFailed[2] = {};
 static bool resting = false; // Asleep: every radio is Off then.
+volatile bool systemRebootPending = false;
 bool APRS_radioResting() { return resting; }
 fw::radio::RadioStatus APRS_radioStatus(uint8_t channel)
 {
@@ -410,6 +411,30 @@ static void testRest()
     assert(rf.size() == PKGTXSIZE - others && std::count(rf.begin(), rf.end(), line) == 1);
 }
 
+// Before a restart no packet follows the frame on air.
+static void testRestart()
+{
+    rf.clear();
+    systemRebootPending = true;
+    assert(push(line, RF_CHANNEL));
+#ifdef RF2
+    assert(push(line, RF2_CHANNEL));
+#endif
+    pollAfter();
+    assert(rf.empty() && !ax25_stateTx && !txIdle());
+#ifdef RF2
+    assert(!tx2IsPending());
+#endif
+    systemRebootPending = false;
+    pollAfter();
+    assert(rf.size() == 1);
+    finish();
+#ifdef RF2
+    dequeueSecondRadio(false);
+#endif
+    assert(txIdle());
+}
+
 // A failed radio keeps one frame. That stops neither the Internet nor other packets,
 // and nothing stays awake for it.
 static void testFailedRadio()
@@ -515,6 +540,7 @@ int main()
     testSettingUp();
     testFailedRadio();
     testRest();
+    testRestart();
     testConcurrentProducers();
 #ifdef RF2
     constexpr int radios = 2;
