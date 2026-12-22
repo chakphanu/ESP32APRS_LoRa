@@ -155,7 +155,27 @@ static bool initRadio(const RadioPort &port, const RadioSetup &s, const Configur
     }
     if (state != RADIOLIB_ERR_NONE)
         return setupFailed(port, state);
-    port.link.setReceiveOnly(receiveOnly ? RADIOLIB_ERR_INVALID_OUTPUT_POWER : RADIOLIB_ERR_NONE);
+    // The first refusal that forbids to transmit.
+    int16_t refusal = receiveOnly ? RADIOLIB_ERR_INVALID_OUTPUT_POWER : RADIOLIB_ERR_NONE;
+    // forTx: a frame on air depends on it. The radio must not transmit with anything
+    // else than the configuration, so a refusal leaves it a receiver. The other
+    // settings are only reported; each transmit sets its own packet length. A chip
+    // that does not obey twice is a failure, whatever it was asked for, and is asked
+    // no more: it could hold the poll for a second each time.
+    int16_t lost = RADIOLIB_ERR_NONE;
+    const auto set = [&](bool forTx, auto call) {
+        if (lost != RADIOLIB_ERR_NONE)
+            return;
+        const int16_t code = confirmed(call);
+        if (code == RADIOLIB_ERR_NONE)
+            return;
+        if (chipLost(code))
+            lost = code;
+        else
+            port.link.note(code);
+        if (forTx && refusal == RADIOLIB_ERR_NONE)
+            refusal = code;
+    };
     if (!fsk)
         port.link.cadGate().setScanLimit(fw::radio::cadScanLimitMs(s.sf, settings.bandwidthKhz));
 
@@ -164,16 +184,16 @@ static bool initRadio(const RadioPort &port, const RadioSetup &s, const Configur
         if (settings.mode == RF_MODE_G3RUH)
         {
             uint8_t syncWord[] = {0xd9};
-            hal->setSyncWord(syncWord, sizeof(syncWord));
-            hal->setCRC(0);
+            set(true, [&] { return hal->setSyncWord(syncWord, sizeof(syncWord)); });
+            set(true, [&] { return hal->setCRC(0); });
         }
         else
         {
             uint8_t syncWordRX[] = {0x84, 0xB5, 0x12, 0xAD};
-            hal->setSyncWord(syncWordRX, 4);
+            set(true, [&] { return hal->setSyncWord(syncWordRX, 4); });
         }
-        hal->setDataShaping(s.shaping);
-        hal->setEncoding(s.encoding);
+        set(true, [&] { return hal->setDataShaping(s.shaping); });
+        set(true, [&] { return hal->setEncoding(s.encoding); });
         if (RadioSlot::isSX127x(settings.type))
         {
             if (useFifo)
@@ -192,31 +212,31 @@ static bool initRadio(const RadioPort &port, const RadioSetup &s, const Configur
                 hal->setFifoFullAction(port.onFifo);
                 if (port.onFifoTxDone)
                     port.slot.attachFifoTxDone(*hal, s.dio0, port.onFifoTxDone);
-                hal->fixedPacketLengthMode(0);
+                set(false, [&] { return hal->fixedPacketLengthMode(0); });
             }
             else
             {
-                hal->fixedPacketLengthMode(RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK);
+                set(false, [&] { return hal->fixedPacketLengthMode(RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK); });
                 hal->setDio0Action(port.onPacket);
             }
         }
         else if (RadioSlot::isSX126x(settings.type))
         {
-            hal->fixedPacketLengthMode(RADIOLIB_SX126X_MAX_PACKET_LENGTH);
+            set(false, [&] { return hal->fixedPacketLengthMode(RADIOLIB_SX126X_MAX_PACKET_LENGTH); });
             hal->setDio0Action(port.onPacket);
         }
     }
     else if (settings.mode == RF_MODE_AIS)
     {
         uint8_t syncWord[] = {0xcc, 0xcc};
-        hal->setSyncWord(syncWord, 2);
-        hal->setCRC(0);
-        hal->setDataShaping(s.shaping);
-        hal->setEncoding(s.encoding);
+        set(true, [&] { return hal->setSyncWord(syncWord, 2); });
+        set(true, [&] { return hal->setCRC(0); });
+        set(true, [&] { return hal->setDataShaping(s.shaping); });
+        set(true, [&] { return hal->setEncoding(s.encoding); });
         if (RadioSlot::isSX126x(settings.type))
-            hal->fixedPacketLengthMode(RADIOLIB_SX126X_MAX_PACKET_LENGTH);
+            set(false, [&] { return hal->fixedPacketLengthMode(RADIOLIB_SX126X_MAX_PACKET_LENGTH); });
         else
-            hal->fixedPacketLengthMode(RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK);
+            set(false, [&] { return hal->fixedPacketLengthMode(RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK); });
         hal->setDio0Action(port.onPacket);
     }
     else
@@ -224,11 +244,17 @@ static bool initRadio(const RadioPort &port, const RadioSetup &s, const Configur
         hal->setDio0Action(port.onPacket);
     }
 
-    hal->setCurrentLimit(RadioSlot::isSX127x(settings.type) ? 140 : port.sx126xCurrentLimit);
-    hal->setOutputPower(power);
+    // Without its own limit the PA keeps the one of begin().
+    set(false, [&] { return hal->setCurrentLimit(RadioSlot::isSX127x(settings.type) ? 140 : port.sx126xCurrentLimit); });
+    set(true, [&] { return hal->setOutputPower(power); });
+    if (lost != RADIOLIB_ERR_NONE)
+        return setupFailed(port, lost);
+    port.link.setReceiveOnly(refusal);
     port.rearm();
-    hal->setRxBoostedGainMode(settings.rxBoost);
-    return !powerRefused && port.link.state() == fw::radio::LinkState::Listening;
+    const int16_t boosted = confirmed([&] { return hal->setRxBoostedGainMode(settings.rxBoost); });
+    if (boosted != RADIOLIB_ERR_NONE)
+        port.link.note(boosted); // The radio works with either gain.
+    return !powerRefused && refusal == RADIOLIB_ERR_NONE && port.link.state() == fw::radio::LinkState::Listening;
 }
 
 bool APRS_init(Configuration *cfg)

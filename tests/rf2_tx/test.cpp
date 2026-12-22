@@ -109,10 +109,13 @@ static void failures()
     assert(!pass() && !rf2TxActive && radio.fixedLength == 0 && !rxState1.disabled());
     radio.txResult = 0;
     // Setting the length fails: nothing is sent and the receiver is set up again.
+    failuresExpected = true;
     radio.fixedResult = -1;
     queueFrame(31);
     assert(!pass() && !rf2TxActive && radio.tx.empty() && !rxState1.disabled());
     radio.fixedResult = 0;
+    failuresExpected = false;
+    errorLogs = 0;
 }
 
 static void channelActivity()

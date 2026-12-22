@@ -667,6 +667,7 @@ static void failedRestore()
                 configure(mode, type, fifo, true);
                 init();
                 radios[0].fixedResult = type == RF_SX1278 ? RADIOLIB_ERR_SPI_WRITE_FAILED : code;
+                radios[0].fixedSkip = 1; // The length of the frame.
                 const unsigned receives = radios[0].receives, begins = radios[0].begins;
                 sendFresh(1, secondPacket);
                 poll("sent, restore fails");
@@ -687,10 +688,10 @@ static const int doubtfulCodes[] = {-1, -4, -8, -9, -10, -12, -13, -17, -18, -19
 // of an older command, so it counts when it comes twice.
 static const int refusedCommand[] = {-705, -706, -707};
 
-static void worksOn(int channel, bool fsk)
+static void worksWith(int channel, const Bytes &frame)
 {
     const int before = rxCallbacks;
-    inject(channel, fsk ? fixtureG3ruh(secondPacket) : prefixPacket(secondPacket), false);
+    inject(channel, frame, false);
     poll("receives");
     assert(rxCallbacks == before + 1);
     sendFresh(channel, shortPacket);
@@ -700,6 +701,11 @@ static void worksOn(int channel, bool fsk)
     if (channel == 2)
         finishRf2();
 #endif
+}
+
+static void worksOn(int channel, bool fsk)
+{
+    worksWith(channel, fsk ? fixtureG3ruh(secondPacket) : prefixPacket(secondPacket));
 }
 
 // RadioLib ends a setup at the first error and leaves the rest of the chip at its
@@ -816,6 +822,122 @@ static void refusedPower()
                 }
 }
 
+static Bytes fskPacket(int mode)
+{
+    return mode == RF_MODE_G3RUH ? fixtureG3ruh(secondPacket) : transform(ax25Packet(secondPacket), false, false);
+}
+
+static void quietLog(const char *why)
+{
+    tick(60000);
+    poll(why);
+    tick(60000);
+    errorLogs = 0;
+}
+
+// begin() has set the radio up, but a setter after it can still fail. A radio does
+// not transmit with another modulation than the configured one, and one whose chip
+// does not obey is set up again.
+static void refusedSetter()
+{
+    using fw::radio::LinkState;
+    failuresExpected = true;
+    struct Setter { const char *name; bool modulation; };
+    constexpr Setter setters[] = {{"sync", true}, {"crc", true}, {"shaping", true}, {"encoding", true},
+                                  {"power", true}, {"limit", false}, {"boost", false}};
+    for (int channel = 1; channel <= radioCount; channel++)
+        for (const int type : {RF_SX1262, RF_SX1278})
+            for (const int mode : {RF_MODE_G3RUH, RF_MODE_GFSK})
+                for (const Setter &setter : setters)
+                {
+                    auto &radio = radios[channel - 1];
+                    // GFSK leaves the CRC as begin() set it until a frame is sent.
+                    const bool setUp = mode == RF_MODE_G3RUH || strcmp(setter.name, "crc") != 0;
+                    configure(mode, type, false, true);
+                    init();
+                    quietLog("reports of the case before");
+                    radio.refuses = setter.name;
+
+                    // A setting that the chip does not have.
+                    radio.refusal = -103;
+                    const unsigned begins = radio.begins;
+                    const bool refused = setter.modulation && setUp;
+                    assert(initChannel(channel) == !refused);
+                    assert(shows(channel, LinkState::Listening, refused, refused ? -103 : 0));
+                    failurePass("listening");
+                    assert(errorLogs == (setUp ? 1 : 0));
+                    inject(channel, fskPacket(mode), false);
+                    const int before = rxCallbacks;
+                    failurePass("receives");
+                    assert(rxCallbacks == before + 1);
+                    if (refused)
+                    {
+                        sendFresh(channel, shortPacket);
+                        failurePass("dropped");
+                        assert(!sentOn(channel) && !txBusy(channel) && radio.begins == begins + 1);
+                    }
+
+                    // One doubtful result is repeated and changes nothing.
+                    quietLog("reports of the refusal");
+                    radio.refusal = 0;
+                    radio.refusedOnce = {type == RF_SX1278 ? -16 : -707};
+                    assert(initChannel(channel));
+                    worksWith(channel, fskPacket(mode));
+                    assert(errorLogs == 0 || !setUp);
+                    radio.refusedOnce = {};
+
+                    // Two in a row: the chip does not obey.
+                    quietLog("no reports");
+                    radio.refusal = type == RF_SX1278 ? -16 : -707;
+                    const bool lost = setUp && strcmp(setter.name, "boost") != 0;
+                    radio.currentLimit = 0;
+                    assert(initChannel(channel) == !lost);
+                    // Each further setter could wait for seconds: they are left out.
+                    assert((radio.currentLimit == 0) == (lost && strcmp(setter.name, "limit") != 0 &&
+                                                         strcmp(setter.name, "power") != 0));
+                    assert(shows(channel, lost ? LinkState::Failed : LinkState::Listening, false, lost ? radio.refusal : 0));
+                    radio.refusal = 0;
+                    radio.refuses = nullptr;
+                    assert(initChannel(channel));
+                    worksWith(channel, fskPacket(mode));
+                }
+}
+
+// RF1 sets the modulation of an FSK frame just before it sends it. When that fails
+// the frame is reported as not sent, and the radio listens again.
+static void refusedFrameSetter()
+{
+    failuresExpected = true;
+    for (const int type : {RF_SX1262, RF_SX1278})
+        for (const int mode : {RF_MODE_G3RUH, RF_MODE_GFSK})
+            for (const char *name : {"sync", "crc", "fixed"})
+            {
+                auto &radio = radios[0];
+                configure(mode, type, false, true);
+                init();
+                quietLog("reports of the case before");
+                radio.refuses = name;
+                for (const bool once : {true, false})
+                {
+                    const OneError code{type == RF_SX1278 ? -16 : -707};
+                    radio.refusedOnce = once ? code : OneError{-103};
+                    if (strcmp(name, "fixed") == 0)
+                        radio.fixedOnce = radio.refusedOnce;
+                    const int reported = txCallbacks;
+                    const unsigned begins = radio.begins;
+                    sendFresh(1, shortPacket);
+                    failurePass("sends or refuses");
+                    assert(sentOn(1) == once && txCallbacks == reported + 1 && lastTxSuccess == once);
+                    assert(!ax25_stateTx && radio.begins == begins);
+                    failurePass("logs");
+                    assert(errorLogs == (once ? 0 : 1));
+                    assert(shows(1, fw::radio::LinkState::Listening, false, 0));
+                }
+                radio.refuses = nullptr;
+                worksWith(1, fskPacket(mode));
+            }
+}
+
 // Without the FIFO worker an SX127x could neither receive nor give the receiver
 // free for a transmit. No memory for it ends the setup like a lost chip.
 static void fifoWorkerMissing()
@@ -904,6 +1026,7 @@ static void doubtfulRestore()
                 configure(mode, type, false, true);
                 init();
                 radios[0].fixedResult = code;
+                radios[0].fixedSkip = 1;
                 const unsigned receives = radios[0].receives, begins = radios[0].begins;
                 sendFresh(1, secondPacket);
                 poll("sent, restore in doubt");
@@ -1423,6 +1546,8 @@ static const std::map<std::string, void (*)()> cases{
     {"failed-restore", failedRestore},
     {"refused-setting", refusedSetting},
     {"refused-power", refusedPower},
+    {"refused-setter", refusedSetter},
+    {"refused-frame-setter", refusedFrameSetter},
     {"fifo-worker-missing", fifoWorkerMissing},
     {"one-error-is-repeated", oneErrorIsRepeated},
     {"doubtful-rearm", doubtfulRearm},

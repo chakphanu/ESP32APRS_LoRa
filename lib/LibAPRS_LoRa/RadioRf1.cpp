@@ -217,11 +217,22 @@ public:
     TxFifoLoan &operator=(const TxFifoLoan &) = delete;
 };
 
+// Sets one part of the modulation of a frame.
+template <typename Call>
+static bool setForTx(Call call)
+{
+    const int16_t code = confirmed(call);
+    if (code != RADIOLIB_ERR_NONE)
+        rf1Link.note(code);
+    return code == RADIOLIB_ERR_NONE;
+}
+
 // Sends a fixed-length FSK frame and keeps the channel for the frame tail.
 static bool transmitFixed(size_t length, uint8_t *syncWord, uint8_t syncLength)
 {
     TxFifoLoan loan(pollWork.frame, length);
-    radioHal->setSyncWord(syncWord, syncLength);
+    if (!setForTx([&] { return radioHal->setSyncWord(syncWord, syncLength); }))
+        return false;
     const bool sent = radioHal->transmit(pollWork.frame, length) == RADIOLIB_ERR_NONE;
     delay(fw::radio::txHoldMs);
     return sent;
@@ -255,11 +266,11 @@ static int16_t restoreFskRx()
 static bool transmitG3ruh(size_t length, int16_t &restored)
 {
     fw::radio::encodeG3ruh(pollWork.frame, length); // Send LSB first
-    radioHal->setCRC(0);
-    radioHal->fixedPacketLengthMode(length);
+    const bool ready = setForTx([] { return radioHal->setCRC(0); }) &&
+                       setForTx([&] { return radioHal->fixedPacketLengthMode(length); });
     // The 0x7E flags after NRZI, scrambling and bit reversal.
     uint8_t syncWordTX[] = {0xf5, 0xd4, 0xd9, 0x59, 0x7, 0xc2, 0x1, 0x3f};
-    const bool sent = transmitFixed(length, syncWordTX, 8);
+    const bool sent = ready && transmitFixed(length, syncWordTX, 8);
     syncWordTX[0] = 0xd9;
     radioHal->setSyncWord(syncWordTX, 1);
     restored = confirmed(restoreFskRx);
@@ -269,10 +280,10 @@ static bool transmitG3ruh(size_t length, int16_t &restored)
 static bool transmitGfsk(size_t length, int16_t &restored)
 {
     fw::radio::encodeGfsk(pollWork.frame, length); // Send LSB first
-    radioHal->fixedPacketLengthMode(length);
-    radioHal->setCRC(1);
+    const bool ready = setForTx([&] { return radioHal->fixedPacketLengthMode(length); }) &&
+                       setForTx([] { return radioHal->setCRC(1); });
     uint8_t syncWordTX[] = {0x84, 0xB5, 0x12, 0xAD};
-    const bool sent = transmitFixed(length, syncWordTX, 4);
+    const bool sent = ready && transmitFixed(length, syncWordTX, 4);
     restored = confirmed(restoreFskRx);
     return sent;
 }

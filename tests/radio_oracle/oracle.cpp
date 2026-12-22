@@ -380,6 +380,7 @@ static void mixedCase(){
     txBoth(secondPacket,true,false);
 }
 static void fixedFailCase(){
+    failuresExpected=true;
     configure(RF_MODE_GFSK,RF_SX1278,true,true);init();
     send(2,secondPacket);radios[1].fixedResult=-4;
     poll("fixed length mode fails TX and rearm");assert(!APRS_rf2TxBusy());
