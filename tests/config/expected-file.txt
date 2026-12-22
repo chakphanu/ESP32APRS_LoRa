@@ -602,7 +602,7 @@ input: pppPin "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""    <not 
 input: pppSerial 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 input: pppSerialBaudrate 0 | 0 | 0 | 200 | 40000 | 3000000000 | 0 | 1 | 7 | 0 | 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 input: pppModel 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
-input: pppFlow 0 | 0 | 255 | 200 | 64 | 0 | 0 | 0 | 0 | 0 | 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: pppFlow 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 input: pppGNSS false | false | true | true | true | true | true | true | true | true | true    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 input: pppNAPT false | false | true | true | true | true | true | true | true | true | true    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 input: trkMicEType 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0

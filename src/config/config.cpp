@@ -1330,7 +1330,10 @@ static bool loadConfigFile(const char *filename, Configuration &config, size_t &
         config.ppp_serial_baudrate = doc["pppSerialBaudrate"];
         config.ppp_model = doc["pppModel"];
         // Prefer the key written by this firmware, including an explicit zero.
-        config.ppp_flow_ctrl = doc["pppFlow"] | (doc["pppFlowCtrl"] | 0);
+        if (doc["pppFlow"].isNull())
+            config.ppp_flow_ctrl = doc["pppFlowCtrl"];
+        else
+            config.ppp_flow_ctrl = doc["pppFlow"];
         config.ppp_gnss = doc["pppGNSS"];
         config.ppp_napt = doc["pppNAPT"];
 #endif
