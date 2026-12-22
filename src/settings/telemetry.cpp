@@ -7,8 +7,8 @@ namespace {
 
 constexpr Field systemRows[] = {
     {"enable", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, tlm0_en)},
-    {"callsign", nullptr, Kind::Text, 0, 0, Call, SETTINGS_MEMBER(Configuration, tlm0_mycall)},
-    {"ssid", nullptr, Kind::Number, 0, 15, Whole, SETTINGS_MEMBER(Configuration, tlm0_ssid)},
+    {"callsign", nullptr, Kind::Text, 0, 0, Call | Drives, SETTINGS_MEMBER(Configuration, tlm0_mycall)},
+    {"ssid", nullptr, Kind::Number, 0, 15, Whole | Ssid, SETTINGS_MEMBER(Configuration, tlm0_ssid)},
     {"path", nullptr, Kind::Number, 0, 16, Whole, SETTINGS_MEMBER(Configuration, tlm0_path)},
     {"comment", nullptr, Kind::Text, 0, 0, 0, SETTINGS_MEMBER(Configuration, tlm0_comment)},
     // Zero would send without a pause.

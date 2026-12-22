@@ -7,6 +7,7 @@
 #include <atomic>
 #include "aprs_is_session.h"
 #include "config.h"
+#include "network/aprs_is.h"
 
 namespace fw::network {
 
@@ -19,13 +20,14 @@ class AprsIsLink
     AprsIsSession session;
     std::atomic<Event> active{Event::None};
     std::atomic<bool> stopRequested{false};
+    std::atomic<AprsIsState> reason{AprsIsState::Connecting}; // while the link is not active
     uint16_t port = 0;
     char host[sizeof(config.igate_host)] = {};
     char filter[sizeof(config.igate_filter)] = {};
     StaticSemaphore_t storage;
     const SemaphoreHandle_t mutex = xSemaphoreCreateMutexStatic(&storage);
 
-    void close();
+    void close(AprsIsState why);
     Event service();
 
 public:
@@ -33,6 +35,7 @@ public:
     bool stopNetworkTask(TaskHandle_t &task);
     bool connected() const;
     bool receiving() const;
+    AprsIsState state() const;
     Event poll(char (&raw)[300]);
     bool writeLine(const char *data, size_t len);
     bool writeLine(const char *text);

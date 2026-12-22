@@ -7,7 +7,7 @@ export const text = {
   digi: "Digipeater", tracker: "Tracker", wx: "Weather", tlm: "Telemetry", sensor: "Sensors", vpn: "VPN",
   mqtt: "MQTT", wifi: "WiFi", mod: "Hardware", system: "System", files: "Files", about: "About",
 
-  connected: "Connected", disconnected: "Not connected, trying again", pause: "Pause", resume: "Resume", clear: "Clear",
+  connected: "Connected", notConnected: "Not connected", disconnected: "Not connected, trying again", pause: "Pause", resume: "Resume", clear: "Clear",
 
   signal: "Signal", rssi: "RSSI", snr: "SNR", freqError: "Frequency error", source: "Received by",
   livePackets: "Live packets", noPackets: "Waiting for packets. They appear here when the radio receives them.",
@@ -56,6 +56,14 @@ export const text = {
 export const states = {
   igate: "IGATE", digi: "DIGI", wx: "WX", tracker: "TRACKER", aprs_is: "APRS-IS", aprs_is_rx: "APRS-IS (RX only)",
   vpn: "VPN", ppp: "PPPoS", mqtt: "MQTT",
+};
+
+// Why the IGate has no connection, or only half of one.
+export const linkStates = {
+  bad_call: "The call sign and its SSID cannot be used on APRS-IS.", connecting: "Connecting.",
+  no_server: "The server cannot be reached. Check its name, the port and the network. The next try follows by itself.",
+  no_answer: "The server does not answer the login. Check the port.", lost: "The connection was lost. The next try follows by itself.",
+  read_only: "The server does not take packets from this call sign.",
 };
 
 export const radioStates = {
@@ -128,6 +136,7 @@ export const helps = {
   ax25: "On for the FSK modems. Off for the LoRa APRS trackers and IGates of CA2RXU.",
   cad: "Waits while another LoRa station is on the channel.",
   bitrate: "9.6 for G3RUH and AIS.",
+  ssid: "Call sign and SSID have at most 9 characters together, such as HS5TQA-15.",
   object: "3 to 9 characters. Empty to report as the station itself.", interval: "Between two reports.",
   latitude: "Negative in the south.", longitude: "Negative in the west.",
   altitude: "Above sea level. The weather station also turns its pressure into that at sea level.",
@@ -148,7 +157,7 @@ export const helps = {
 };
 export const issues = {
   wrong_type: "This is not a valid value.", out_of_range: "Outside the possible range.",
-  not_an_option: "Not possible with the present settings.", too_long: "Too long.", bad_text: "Contains a character that is not allowed here.", missing: "Must not be empty.",
+  not_an_option: "Not possible with the present settings.", too_long: "Too long.", bad_text: "Contains a character that is not allowed here.", missing: "Must not be empty.", too_short: "Too short.",
 };
 
 // By the number of the option.

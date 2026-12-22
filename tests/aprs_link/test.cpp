@@ -105,6 +105,26 @@ static void checkChangedSettings()
         assert(output.find("user " + std::string(config.igate_mycall) + "-" + std::to_string(config.igate_ssid) + " ") == 0);
         assert(output.find(" filter " + std::string(config.igate_filter) + "\r\n") != std::string::npos);
     }
+    online = false; // the server closes
+    link.poll(raw);
+    assert(link.state() == AprsIsState::Lost);
+    now += 60000;
+    link.poll(raw);
+    assert(link.state() == AprsIsState::Connecting);
+    now += 10000;
+    link.poll(raw);
+    assert(link.state() == AprsIsState::NoAnswer && !online);
+    // A call sign that does not fit with its SSID says so, with and without a connection.
+    login();
+    strcpy(config.igate_mycall, "HS5TQABC");
+    link.poll(raw);
+    assert(link.state() == AprsIsState::BadCall && !online);
+    now += 60000;
+    link.poll(raw);
+    assert(link.state() == AprsIsState::BadCall && !online);
+    config.igate_en = false;
+    link.poll(raw);
+    assert(link.state() == AprsIsState::Off);
     config = before;
     link.poll(raw);
     puts("A changed server, port, filter or call sign connects again");
@@ -117,14 +137,14 @@ int main()
     AprsIsLink link;
     now = UINT32_MAX - 1000;
     link.poll(raw);
-    assert(attempts == 1 && !link.connected() && output.empty());
+    assert(attempts == 1 && !link.connected() && output.empty() && link.state() == AprsIsState::NoServer);
     accept = true;
     now += 4999;
     link.poll(raw);
     assert(attempts == 1);
     ++now;
     link.poll(raw);
-    assert(attempts == 2 && !link.connected());
+    assert(attempts == 2 && !link.connected() && link.state() == AprsIsState::Connecting);
     input = "# aprsc 2.";
     link.poll(raw);
     assert(output.empty());
@@ -134,7 +154,7 @@ int main()
     output.clear();
     assert(!link.writeLine("W1AW>APRS:>test"));
     input = "# logresp HS5TQA-10 verified, server T2TEST\r\n";
-    assert(link.poll(raw) == Event::Verified && link.connected());
+    assert(link.poll(raw) == Event::Verified && link.connected() && link.state() == AprsIsState::Verified);
     assert(link.writeLine("line trailing data", 4) && output == "line\r\n");
     input = "W1AW>APRS:>hello\r";
     assert(link.poll(raw) == Event::None);
@@ -155,7 +175,7 @@ int main()
     input = "# aprsc 2.1\r\n";
     link.poll(raw);
     input = "# logresp HS5TQA-10 unverified, server T2TEST\r\n";
-    assert(link.poll(raw) == Event::ReadOnly);
+    assert(link.poll(raw) == Event::ReadOnly && link.state() == AprsIsState::ReadOnly);
     assert(link.receiving() && !link.connected() && !link.writeLine("offline"));
     TaskHandle_t network = &attempts;
     busy = true;

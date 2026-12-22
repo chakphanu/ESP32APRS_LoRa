@@ -56,6 +56,8 @@ Issue assignText(const Field &field, void *draft, const Value &value)
     for (const char *c = text; *c; ++c)
         if (call ? !isLetter(*c) && !(*c >= '0' && *c <= '9') : static_cast<unsigned char>(*c) < 0x20 || *c == 0x7f)
             return Issue::BadText;
+    if (call && length < 3)
+        return Issue::TooShort;
     // Clear the rest, because tagOf() reads the whole array.
     char *target = static_cast<char *>(draft) + field.offset;
     std::memset(target, 0, field.size);
@@ -66,7 +68,7 @@ Issue assignText(const Field &field, void *draft, const Value &value)
     return Issue::None;
 }
 
-constexpr const char *issueNames[] = {"", "wrong_type", "out_of_range", "not_an_option", "too_long", "bad_text", "missing"};
+constexpr const char *issueNames[] = {"", "wrong_type", "out_of_range", "not_an_option", "too_long", "bad_text", "missing", "too_short"};
 
 } // namespace
 
@@ -82,6 +84,13 @@ Limits limitsOf(const Group &group, unsigned index, const void *draft)
 {
     Limits limits{group.fields[index].min, group.fields[index].max};
     limits.hex = group.fields[index].traits & Hex;
+    if (group.fields[index].traits & Ssid)
+    {
+        // APRS-IS takes no longer name than "HS5TQAB-1" or "HS5TQA-15".
+        size_t length;
+        textOf(group.fields[index - 1], draft, length);
+        limits.max = length <= 6 ? 15 : length == 7 ? 9 : 0;
+    }
     if (group.narrow)
         group.narrow(index, draft, limits);
     return limits;

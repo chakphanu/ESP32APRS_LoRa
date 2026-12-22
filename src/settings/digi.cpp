@@ -7,8 +7,8 @@ namespace {
 constexpr Field stationRows[] = {
     {"enable", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, digi_en)},
     {"backup", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, digi_auto)},
-    {"callsign", nullptr, Kind::Text, 0, 0, Call, SETTINGS_MEMBER(Configuration, digi_mycall)},
-    {"ssid", nullptr, Kind::Number, 0, 15, Whole, SETTINGS_MEMBER(Configuration, digi_ssid)},
+    {"callsign", nullptr, Kind::Text, 0, 0, Call | Drives, SETTINGS_MEMBER(Configuration, digi_mycall)},
+    {"ssid", nullptr, Kind::Number, 0, 15, Whole | Ssid, SETTINGS_MEMBER(Configuration, digi_ssid)},
     {"repeat_delay", "ms", Kind::Number, 0, 10000, Whole, SETTINGS_MEMBER(Configuration, digi_delay)},
 };
 constexpr auto station = place(stationRows);

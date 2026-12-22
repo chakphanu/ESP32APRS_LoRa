@@ -7,9 +7,10 @@
 
 namespace fw::network {
 
-void AprsIsLink::close()
+void AprsIsLink::close(AprsIsState why)
 {
     active = Event::None;
+    reason = why;
     socket.stop();
     session.failed(millis());
 }
@@ -21,7 +22,7 @@ AprsIsLink::Event AprsIsLink::service()
         active = Event::None;
         stopRequested = false;
         if (!session.offline())
-            close();
+            close(AprsIsState::Connecting);
         return Event::None;
     }
 
@@ -37,10 +38,11 @@ AprsIsLink::Event AprsIsLink::service()
             if (!valid || !memchr(host, 0, sizeof(host)) || !memchr(filter, 0, sizeof(filter)) ||
                 !socket.connect(host, port, 3000))
             {
-                close();
+                close(valid ? AprsIsState::NoServer : AprsIsState::BadCall);
                 return Event::None;
             }
             socket.setNoDelay(true);
+            reason = AprsIsState::Connecting;
             session.connected(millis(), call);
         }
         return Event::None;
@@ -48,10 +50,15 @@ AprsIsLink::Event AprsIsLink::service()
     // Nobody tells of a change of these settings.
     if (!valid || !session.matches(call) || port != config.aprs_port ||
         strncmp(host, config.igate_host, sizeof(host)) ||
-        strncmp(filter, config.igate_filter, sizeof(filter)) ||
-        !socket.connected() || session.timedOut(millis()))
+        strncmp(filter, config.igate_filter, sizeof(filter)))
     {
-        close();
+        close(valid ? AprsIsState::Connecting : AprsIsState::BadCall);
+        return Event::None;
+    }
+    const bool silent = session.timedOut(millis());
+    if (silent || !socket.connected())
+    {
+        close(silent ? AprsIsState::NoAnswer : AprsIsState::Lost);
         return Event::None;
     }
 
@@ -72,7 +79,7 @@ AprsIsLink::Event AprsIsLink::service()
             const size_t length = session.login(login, aprsParse.passCode(config.igate_mycall),
                                                 VERSION VERSION_BUILD, filter);
             if (stopRequested || !length || socket.write((const uint8_t *)login, length) != length)
-                close();
+                close(AprsIsState::Lost);
         }
         else if (event == Event::Verified || event == Event::ReadOnly)
         {
@@ -97,7 +104,7 @@ bool AprsIsLink::stopNetworkTask(TaskHandle_t &task)
         vTaskDelete(task);
         task = nullptr;
     }
-    close();
+    close(AprsIsState::Connecting);
     xSemaphoreGive(mutex);
     return true;
 }
@@ -111,6 +118,16 @@ bool AprsIsLink::connected() const
 bool AprsIsLink::receiving() const
 {
     return config.igate_en && !stopRequested && active != Event::None;
+}
+
+AprsIsState AprsIsLink::state() const
+{
+    if (!config.igate_en)
+        return AprsIsState::Off;
+    const Event now = active;
+    return stopRequested || now == Event::None ? reason.load()
+         : now == Event::Verified             ? AprsIsState::Verified
+                                              : AprsIsState::ReadOnly;
 }
 
 AprsIsLink::Event AprsIsLink::poll(char (&raw)[300])
@@ -155,6 +172,7 @@ bool AprsIsLink::writeLine(const char *text) { return writeLine(text, strlen(tex
 using fw::network::aprsClient;
 
 bool aprsFeedActive() { return aprsClient.receiving(); }
+AprsIsState aprsIsState() { return aprsClient.state(); }
 bool aprsUplinkActive() { return aprsClient.connected(); }
 bool aprsWriteLine(const char *text) { return aprsClient.writeLine(text); }
 bool aprsWriteLine(const char *data, size_t len) { return aprsClient.writeLine(data, len); }

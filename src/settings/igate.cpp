@@ -6,8 +6,8 @@ namespace {
 
 constexpr Field stationRows[] = {
     {"enable", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, igate_en)},
-    {"callsign", nullptr, Kind::Text, 0, 0, Call, SETTINGS_MEMBER(Configuration, igate_mycall)},
-    {"ssid", nullptr, Kind::Number, 0, 15, Whole, SETTINGS_MEMBER(Configuration, igate_ssid)},
+    {"callsign", nullptr, Kind::Text, 0, 0, Call | Drives, SETTINGS_MEMBER(Configuration, igate_mycall)},
+    {"ssid", nullptr, Kind::Number, 0, 15, Whole | Ssid, SETTINGS_MEMBER(Configuration, igate_ssid)},
     {"rf_to_inet", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, rf2inet)},
     {"inet_to_rf", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, inet2rf)},
     {"server_filter", nullptr, Kind::Text, 0, 0, 0, SETTINGS_MEMBER(Configuration, igate_filter)},

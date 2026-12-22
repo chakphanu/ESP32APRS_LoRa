@@ -27,6 +27,8 @@ fw::settings::Edit::Edit(bool) : locked_(!busy) { held = locked_; }
 fw::settings::Edit::~Edit() { held = false; }
 bool fw::settings::editsAvailable() { return true; }
 bool aprsUplinkActive() { assert(!held); return uplink; }
+static AprsIsState linkState = AprsIsState::Off;
+AprsIsState aprsIsState() { assert(!held); return linkState; }
 bool aprsFeedActive() { assert(!held); return feed; }
 bool wireguard_active() { assert(!held); return tunnel; }
 fw::data::ReadStatus fw::gnss::copyLatest(fw::position::PositionSnapshot &out)
@@ -244,13 +246,17 @@ int main()
     std::strcpy(config.host_name, "my \"node\"");
 
     assert(get("/api/v1/state") == "{\"igate\":false,\"digi\":false,\"wx\":false,\"tracker\":false,\"aprs_is\":false,"
-                                   "\"aprs_is_rx\":false,\"vpn\":false,\"ppp\":false,\"mqtt\":false}");
+                                   "\"aprs_is_rx\":false,\"aprs_is_state\":\"off\",\"vpn\":false,\"ppp\":false,\"mqtt\":false}");
     config.igate_en = config.digi_en = config.wx_en = config.trk_en = config.gnss_enable = true;
     feed = tunnel = PPP.up = true;
+    linkState = AprsIsState::ReadOnly;
     broker = true;
-    assert(has(get("/api/v1/state"), "\"tracker\":true,\"aprs_is\":false,\"aprs_is_rx\":true,\"vpn\":true,\"ppp\":true,\"mqtt\":true}"));
+    assert(has(get("/api/v1/state"), "\"tracker\":true,\"aprs_is\":false,\"aprs_is_rx\":true,\"aprs_is_state\":\"read_only\",\"vpn\":true,\"ppp\":true,\"mqtt\":true}"));
     uplink = true;
-    assert(has(get("/api/v1/state"), "\"aprs_is\":true,\"aprs_is_rx\":false"));
+    linkState = AprsIsState::Verified;
+    assert(has(get("/api/v1/state"), "\"aprs_is\":true,\"aprs_is_rx\":false,\"aprs_is_state\":\"verified\""));
+    linkState = AprsIsState::NoServer;
+    assert(has(get("/api/v1/state"), "\"aprs_is_state\":\"no_server\""));
 
     const char *unknown = "\"lat\":null,\"lon\":null,\"alt\":null,\"satellites\":null,\"hdop\":null}";
     assert(has(get("/api/v1/gnss"), "{\"enabled\":true,\"time\":") && has(get("/api/v1/gnss"), unknown));

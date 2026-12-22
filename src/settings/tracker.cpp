@@ -6,8 +6,8 @@ namespace {
 
 constexpr Field reportRows[] = {
     {"enable", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, trk_en)},
-    {"callsign", nullptr, Kind::Text, 0, 0, Call, SETTINGS_MEMBER(Configuration, trk_mycall)},
-    {"ssid", nullptr, Kind::Number, 0, 15, Whole, SETTINGS_MEMBER(Configuration, trk_ssid)},
+    {"callsign", nullptr, Kind::Text, 0, 0, Call | Drives, SETTINGS_MEMBER(Configuration, trk_mycall)},
+    {"ssid", nullptr, Kind::Number, 0, 15, Whole | Ssid, SETTINGS_MEMBER(Configuration, trk_ssid)},
     {"object", nullptr, Kind::Text, 0, 0, 0, SETTINGS_MEMBER(Configuration, trk_item)},
     {"path", nullptr, Kind::Number, 0, 16, Whole, SETTINGS_MEMBER(Configuration, trk_path)},
     {"comment", nullptr, Kind::Text, 0, 0, 0, SETTINGS_MEMBER(Configuration, trk_comment)},

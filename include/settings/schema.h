@@ -9,7 +9,7 @@ namespace fw::settings {
 
 enum class Kind : uint8_t { Flag, Number, Text, Secret };
 enum class Store : uint8_t { Bool, U8, I8, U16, I32, F32, Chars };
-enum class Issue : uint8_t { None, WrongType, OutOfRange, NotAnOption, TooLong, BadText, Missing };
+enum class Issue : uint8_t { None, WrongType, OutOfRange, NotAnOption, TooLong, BadText, Missing, TooShort };
 
 struct Option
 {
@@ -30,8 +30,9 @@ enum Trait : uint8_t
     Drives = 2,   // the limits of other fields depend on this one
     Advanced = 4, // seldom changed, so a page shows it apart from the others
     Hex = 8,      // shown in hexadecimal; narrow() may choose it too
-    Call = 16,    // a call sign: letters and digits, stored in upper case, not empty
+    Call = 16,    // a call sign: 3 or more letters and digits, stored in upper case
     Symbol = 32,  // an APRS symbol: the table or an overlay, then the code
+    Ssid = 64,    // of the call sign in the field before; both have at most 9 characters
 };
 
 struct Field

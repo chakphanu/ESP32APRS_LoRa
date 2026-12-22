@@ -236,6 +236,19 @@ static void testWeather()
         assert(station("callsign", text(bad)) == Issue::BadText);
     assert(station("callsign", text("")) == Issue::Missing && station("callsign", Value{}) == Issue::Missing);
     assert(station("callsign", text("E0TESTTEST")) == Issue::TooLong && !std::strcmp(config.wx_mycall, "E0TEST"));
+    assert(station("callsign", text("E0")) == Issue::TooShort);
+    // The call sign, the dash and the SSID have nine characters at most.
+    for (const Group *group : {&weatherGroup, &igateGroup, &digiGroup, &trackerGroup, &telemetryGroup})
+    {
+        alignas(8) uint8_t draft[maxDraft] = {};
+        const unsigned call = find(*group, "callsign"), ssid = find(*group, "ssid");
+        for (const auto &[name, longest] : {std::pair<const char *, float>{"E0A", 15}, {"E0TEST", 15}, {"E0TESTA", 9}, {"E0TESTAB", 0}, {"E0TESTABC", 0}})
+        {
+            assert(assign(group->fields[call], draft, text(name)) == Issue::None && limitsOf(*group, ssid, draft).max == longest);
+            assert(assign(group->fields[ssid], draft, number(longest)) == Issue::None && check(*group, ssid, draft) == Issue::None);
+            assert(assign(group->fields[ssid], draft, number(longest + 1)) != Issue::None || check(*group, ssid, draft) == Issue::OutOfRange);
+        }
+    }
     assert(station("comment", text("Rain or shine")) == Issue::None && station("object", text("Wx-1")) == Issue::None);
     assert(!std::strcmp(config.wx_comment, "Rain or shine") && !std::strcmp(config.wx_object, "Wx-1"));
     assert(station("interval", number(0)) == Issue::OutOfRange && station("interval", number(60)) == Issue::None);

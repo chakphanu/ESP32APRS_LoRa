@@ -13,8 +13,8 @@ constexpr size_t start = offsetof(Configuration, wx_en);
 
 constexpr Field stationFields[] = {
     {"enable", nullptr, Kind::Flag, 0, 1, Whole, STATION_MEMBER(wx_en)},
-    {"callsign", nullptr, Kind::Text, 0, 0, Call, STATION_MEMBER(wx_mycall)},
-    {"ssid", nullptr, Kind::Number, 0, 15, Whole, STATION_MEMBER(wx_ssid)},
+    {"callsign", nullptr, Kind::Text, 0, 0, Call | Drives, STATION_MEMBER(wx_mycall)},
+    {"ssid", nullptr, Kind::Number, 0, 15, Whole | Ssid, STATION_MEMBER(wx_ssid)},
     {"object", nullptr, Kind::Text, 0, 0, 0, STATION_MEMBER(wx_object)},
     {"comment", nullptr, Kind::Text, 0, 0, 0, STATION_MEMBER(wx_comment)},
     {"path", nullptr, Kind::Number, 0, 16, Whole, STATION_MEMBER(wx_path)},

@@ -80,6 +80,8 @@ bool describeState(JsonObject &json, const Shown &shown)
     const bool uplink = aprsUplinkActive();
     json.flag("aprs_is", uplink);
     json.flag("aprs_is_rx", !uplink && aprsFeedActive());
+    static const char *const names[] = {"off", "bad_call", "connecting", "no_server", "no_answer", "lost", "read_only", "verified"};
+    json.text("aprs_is_state", names[static_cast<unsigned>(aprsIsState())]);
 #ifndef NO_WIREGUARD
     json.flag("vpn", wireguard_active());
 #endif

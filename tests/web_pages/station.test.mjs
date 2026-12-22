@@ -10,6 +10,7 @@ const sent = [];
 globalThis.fetch = async (url, { method, body }) => {
   const path = url.split("/api/v1/")[1];
   if (path === "sensors") return new Response(JSON.stringify({ sensors }));
+  if (path === "state") return new Response(JSON.stringify({ igate: true, aprs_is: false, aprs_is_rx: false, aprs_is_state: "no_server" }));
   sent.push([method, path.replace("settings/", ""), body && JSON.parse(body).values]);
   const now = { ...stored, ...(body ? JSON.parse(body).values : {}) };
   const text = (key, max) => ({ key, value: now[key], max }), number = (key) => ({ key, value: now[key], min: -9999, max: 9999 });
@@ -30,6 +31,7 @@ async function open(words) {
 await (await import(process.env.WEB + "/igate.js")).default(page);
 await settle();
 assert.deepEqual(sent.map(([, group]) => group), ["igate", "server"], "the other parts load when they are opened");
+assert.match(page.textContent, /^APRS-ISNot connected The server cannot be reached\./);
 
 const card = await open("Position and status");
 const symbol = byId("igate_beacon-symbol"), list = byId(symbol.getAttribute("list"));
