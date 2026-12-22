@@ -202,7 +202,7 @@ export const labels = {
   own_path: "PATH_1 to PATH_4", power_mode: "Power Mode", sleep_time: "Sleep Interval", standby_delay: "StandBy Delay", power_pin: "PWR GPIO", power_high: "Output Active",
   wait_tracker: "Tracker", wait_igate: "IGate", wait_digi: "Digi", wait_weather: "Weather", wait_telemetry: "Telemetry", wait_wifi: "WiFi",
   log_tracker: "Tracker", log_igate: "IGate", log_digi: "DIGI", log_weather: "Weather", log_flash: "Save to flash",
-  flip: "Flip Rotate", brightness: "TFT Brightness", off_after: "OLED/TFT Sleep", popup_time: "Popup Delay", show_sent: "TX Display", show_heard: "RX Display",
+  flip: "Flip Rotate", brightness: "TFT Brightness", off_after: "OLED/TFT Sleep", popup_time: "Popup Delay", popup_distance: "Filter DX", show_sent: "TX Display", show_heard: "RX Display",
   show_radio: "RF", show_inet: "Internet", head_up: "Head Up",
   tx_timeslot: "TX Time Slot", server: "Server Host", port: "Server Port",
 };
@@ -267,6 +267,7 @@ export const helps = {
   power_high: "The level that switches it on.", sleep_time: "How long mode B and C sleep.",
   log_flash: "Off, the log is lost at a restart. On, it stays, but writing wears the memory and can delay packets.",
   flip: "Turns the picture around.", popup_time: "How long a packet stays on the display.",
+  popup_distance: "No popup for a station farther away than this. 0 shows all.",
   off_after: "The display goes dark after this time.", show_sent: "Shows sent packets that pass the filter.",
   show_heard: "Shows heard packets that pass the filter.", head_up: "The compass turns with the direction of movement.",
   wait_wifi: "Nobody uses WiFi any more.",

@@ -71,7 +71,7 @@ export default async function system(page) {
   page.append(paths.node);
 
   if (has.display) {
-    const display = sheet(text.display, [...own("display", "enable", "flip", "show_sent", "show_heard", "head_up", "brightness", "popup_time", "off_after"),
+    const display = sheet(text.display, [...own("display", "enable", "flip", "show_sent", "show_heard", "head_up", "brightness", "popup_time", "off_after", "popup_distance"),
       { label: text.rxChannel, cells: own("display", "show_radio", "show_inet") }, filterItems("display_filter", text.shown)]);
     display.add("display", { warn: () => text.displayWarning });
     display.add("display_filter");

@@ -209,7 +209,7 @@ inline std::vector<Member> membersOf(Configuration &c)
     bit("log_flash", c.log, 32);
     path = "display";
     add("enable", c.oled_enable), add("flip", c.disp_flip), add("brightness", c.disp_brightness), add("off_after", c.oled_timeout);
-    add("popup_time", c.dispDelay), add("show_sent", c.tx_display), add("show_heard", c.rx_display), add("show_radio", c.dispRF);
+    add("popup_time", c.dispDelay), add("popup_distance", c.filterDistant), add("show_sent", c.tx_display), add("show_heard", c.rx_display), add("show_radio", c.dispRF);
     add("show_inet", c.dispINET), add("head_up", c.h_up);
     return all;
 }

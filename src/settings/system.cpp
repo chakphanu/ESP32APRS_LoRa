@@ -111,6 +111,7 @@ constexpr Field displayRows[] = {
 #endif
     {"off_after", "s", Kind::Number, 0, 3600, Whole, SETTINGS_MEMBER(Configuration, oled_timeout)},
     {"popup_time", "s", Kind::Number, 0, 60, Whole, SETTINGS_MEMBER(Configuration, dispDelay)},
+    {"popup_distance", "km", Kind::Number, 0, 20000, Whole, SETTINGS_MEMBER(Configuration, filterDistant)},
     {"show_sent", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, tx_display)},
     {"show_heard", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, rx_display)},
     {"show_radio", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, dispRF)},

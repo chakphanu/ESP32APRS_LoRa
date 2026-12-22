@@ -678,7 +678,7 @@ The switch, the sensor channel and Sample or Average of a field are one choice n
 | OLED/TFT Sleep |  | `display.off_after` |
 | RX Channel: RF | RF | `display.show_radio` |
 | RX Channel: Internet | Internet | `display.show_inet` |
-| Filter DX | Removed: nothing reads it | - |
+| Filter DX |  | `display.popup_distance` |
 
 ### Display Setting: Filter popup display
 
