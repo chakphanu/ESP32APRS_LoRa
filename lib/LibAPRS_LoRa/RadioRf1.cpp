@@ -276,7 +276,9 @@ static bool transmitGfsk(size_t length)
 // blocks, so it ends within this pass. Returns true when one was attempted.
 static bool transmitRf1(bool useCad)
 {
-    disableInterrupt();
+    // An RX event or a busy FIFO worker keeps the frame queued.
+    if (!claimReceiver(rf1Port))
+        return false;
     if (!rf1Link.pause(millis()) || (useCad && !cadChannelReady(radioHal, rf1Link.cadGate())))
     {
         // Keep the frame queued and stay in RX until the channel clears

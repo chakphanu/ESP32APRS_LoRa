@@ -152,18 +152,6 @@ void startRx1()
     radioHal1->startReceive();
 }
 
-static bool tryClaimRf2Tx()
-{
-    // takeFifo() returns the state to Listening while the worker uses SPI.
-    // Wait for the next poll if the worker is still in that interval.
-    if (fifoTaskHandle1)
-    {
-        RadioLock guard(fifoMutex, 0);
-        return guard && rxState1.tryPause();
-    }
-    return rxState1.tryPause();
-}
-
 static int16_t startRf2Tx(uint8_t *packet, size_t len)
 {
     // SX127x startTransmit does not set the payload length in fixed mode.
@@ -237,7 +225,7 @@ constexpr RadioPort rf2Port{
 static bool startRf2Frame(bool useCad)
 {
     // An RX event or a busy FIFO worker keeps the frame queued.
-    if (!tryClaimRf2Tx())
+    if (!claimReceiver(rf2Port))
         return false;
     size_t length = 0;
     uint8_t *frame = nullptr;

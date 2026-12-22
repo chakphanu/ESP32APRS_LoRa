@@ -65,6 +65,9 @@ rfRxInfoType readSignal(IRadioHal *hal, uint8_t channel, uint8_t type,
                         uint8_t mode, float gainDb, bool boost, float bandwidth);
 int deliverTnc2(const char *text, size_t length);
 bool receive(const RadioPort &port);
+// Turns the receiver off for a transmit. False when a frame is waiting or being
+// read: keep the queued frame and let the next pass try again.
+bool claimReceiver(const RadioPort &port);
 
 // RadioRf1.cpp
 extern TaskHandle_t fifoTaskHandle;

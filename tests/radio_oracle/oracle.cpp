@@ -22,7 +22,8 @@ static Bytes lastBody;
 struct Worker {void (*fn)(void *)=nullptr; void *arg=nullptr; int channel=0;};
 static Worker workers[2];
 struct WorkerYield {};
-uint32_t millis(){return clockMs;}
+static void (*onMillis)()=nullptr;
+uint32_t millis(){if(onMillis)onMillis();return clockMs;}
 static void (*onDelay)(unsigned long)=nullptr;
 void delay(unsigned long n){printf("delay %lu\n",n);clockMs+=n;if(onDelay)onDelay(n);}
 long random(long low,long high){assert(low<high);printf("random %ld %ld -> %ld\n",low,high,low);return low;}

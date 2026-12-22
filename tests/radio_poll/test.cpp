@@ -353,6 +353,75 @@ static void finishRf2()
 }
 #endif
 
+// A frame completes after the poll saw an idle receiver with a frame to send.
+// It is delivered first; the queued frame goes out in the pass after that.
+static void frameBeforeClaim()
+{
+    for (const bool cad : {false, true})
+        for (int channel = 1; channel <= radioCount; channel++)
+        {
+            configureLora(cad);
+            init();
+            radios[channel - 1].rx = prefixPacket(secondPacket);
+            sendFresh(channel, shortPacket);
+            const int before = rxCallbacks;
+            // Each poll step reads the clock once between its check and the claim.
+            static int reads, landing;
+            reads = 0;
+            landing = channel;
+            onMillis = [] {
+                if (++reads == landing)
+                    fire(landing, false);
+            };
+            poll("frame lands before the claim");
+            onMillis = nullptr;
+            assert(!sentOn(channel) && rxCallbacks == before);
+            poll("frame delivered");
+            assert(!sentOn(channel) && rxCallbacks == before + 1);
+            poll("queued frame sent");
+            assert(sentOn(channel));
+#ifdef RF2
+            if (channel == 2)
+                finishRf2();
+#endif
+        }
+}
+
+// The poll does not wait for a FIFO worker that is reading a frame.
+static void claimWhileFifoBusy()
+{
+    configure(RF_MODE_GFSK, RF_SX1278, true, true);
+    init();
+    for (int channel = 1; channel <= radioCount; channel++)
+    {
+        radios[channel - 1].rx = transform(ax25Packet(secondPacket), false, false);
+        sendFresh(channel, shortPacket);
+        static int busy;
+        busy = channel;
+        radios[channel - 1].onFifoRead = [] {
+            const int owner = taskId;
+            taskId = 0;
+            poll("while the worker reads");
+            assert(!sentOn(busy));
+            taskId = owner;
+        };
+        const int before = rxCallbacks;
+        while (radios[channel - 1].fifoOffset < radios[channel - 1].rx.size())
+        {
+            fire(channel, true);
+            runWorker(channel);
+        }
+        poll("frame delivered");
+        assert(rxCallbacks == before + 1 && !sentOn(channel));
+        poll("queued frame sent");
+        assert(sentOn(channel));
+#ifdef RF2
+        if (channel == 2)
+            finishRf2();
+#endif
+    }
+}
+
 // Each radio is set up again after 900 s (60 s in G3RUH mode) without a frame.
 // The deadline is inclusive and holds across the wrap of the clock.
 static void receiveDeadline()
@@ -594,6 +663,8 @@ static const std::map<std::string, void (*)()> cases{
     {"receive-deadline", receiveDeadline},
     {"queued-frame-at-deadline", queuedFrameAtDeadline},
     {"ready-frame-at-deadline", readyFrameAtDeadline},
+    {"frame-before-claim", frameBeforeClaim},
+    {"claim-while-fifo-busy", claimWhileFifoBusy},
     {"enable-creates-radio", enableCreatesRadio},
     {"disable-during-cad-wait", disableDuringCadWait},
     {"cad-is-lora-only", cadIsLoraOnly},
