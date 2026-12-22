@@ -136,11 +136,36 @@ static void modeChanges()
     checkSignal(radioRecvStatus(), 1, -84, 7.25f, 174);
 }
 
+// The RF1 case of lostState() in tests/rf2_tx.
+static void lostState()
+{
+    configure(RF_MODE_LoRa, RF_SX1262, false, true);
+    init();
+    for (const bool closed : {true, false})
+    {
+        closed ? rf1Link.close(clockMs) : rf1Link.pause(clockMs);
+        const uint8_t rejected = rf1Link.rejected();
+        first.tx.clear();
+        send(1, secondPacket);
+        assert(!APRS_poll() && first.tx.empty() && ax25_stateTx && !rxState.disabled());
+        assert(rf1Link.rejected() == uint8_t(rejected + 1));
+        assert(APRS_poll() && !first.tx.empty() && !ax25_stateTx);
+
+        closed ? rf1Link.close(clockMs) : rf1Link.pause(clockMs);
+        const int received = rxCallbacks;
+        inject(1, prefixPacket(secondPacket), false);
+        APRS_poll();
+        assert(rxCallbacks == received + 1 && !rxState.disabled());
+        assert(rf1Link.state() == fw::radio::LinkState::Listening);
+    }
+}
+
 static void runTests()
 {
     packetEvents();
     fifoEvents();
     modeChanges();
+    lostState();
     puts("Radio RX passed: dual IRQ, FIFO overlap, rearm, RF metadata, gain and mode changes");
 }
 

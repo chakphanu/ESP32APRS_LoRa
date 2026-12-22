@@ -5,8 +5,13 @@
 // refused an event has lost track of the radio.
 void checkLinks()
 {
-#ifdef RF2
     using fw::radio::LinkState;
+    const LinkState rf1 = rf1Link.state();
+    assert(rf1Link.rejected() == 0);
+    // The RF1 transmit blocks, so it never outlasts a pass.
+    assert(rf1 != LinkState::Paused && rf1 != LinkState::Transmitting);
+    assert((rf1 == LinkState::Off) == (radioHal == nullptr));
+#ifdef RF2
     const LinkState rf2 = rf2Link.state();
     assert(rf2Link.rejected() == 0);
     assert(rf2 != LinkState::Paused);

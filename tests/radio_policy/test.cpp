@@ -68,7 +68,7 @@ static void checkDeadlines()
     assert(deadlinePassed(5, UINT32_MAX - 5) && !deadlinePassed(UINT32_MAX - 6, UINT32_MAX - 5));
     assert(!deadlinePassed(UINT32_MAX - 5, 5));
     assert(listenWindowMs(true) == 60000 && listenWindowMs(false) == 900000);
-    assert(rxInitRetryMs == 600000 && txHoldMs == 100 && txFifoPrimeMs == 10);
+    assert(txHoldMs == 100 && txFifoPrimeMs == 10);
     assert(cadBackoffMinMs == 200 && cadBackoffMaxMs == 800 && cadWaitTimeoutMs == 3000);
 }
 

@@ -36,7 +36,6 @@ private:
 
 // Receive watchdog. Arming a receiver restarts its window; when RF1 sees no
 // frame before the deadline and has nothing to send, the poll re-creates it.
-inline constexpr uint32_t rxInitRetryMs = 600000;
 inline constexpr uint32_t rxListenWindowMs = 900000;
 inline constexpr uint32_t rxG3ruhWindowMs = 60000;
 

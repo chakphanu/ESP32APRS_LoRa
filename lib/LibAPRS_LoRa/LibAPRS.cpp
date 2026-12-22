@@ -131,7 +131,7 @@ static unsigned long b91val[4] = {23601572L, 259358L, 2851L, 32L};
 static long valtable[] = {1193046471L, 119304647L, 11930465L, 1988411L, 198841L, 19884L, 1988L, 199L, 20L, 2L};
 
 static RadioRx rxState;
-unsigned long rxTimeout = 0;
+static fw::radio::RadioMachine rf1Link{{true, true, false}};
 
 #define MAX_RFBUFF 255
 
@@ -266,9 +266,6 @@ RadioRestoreGuard::~RadioRestoreGuard()
     }
 }
 
-// LoRa CAD gate of RF1, owned by the poll under radioMutex.
-static fw::radio::CadGate cadGate;
-
 // Performs a single CAD scan when the gate allows one. Returns false while
 // the frame has to wait for a free channel.
 static bool cadChannelReady(IRadioHal *hal, fw::radio::CadGate &gate)
@@ -356,7 +353,7 @@ void startRx()
         //      radioHal->fixedPacketLengthMode(RADIOLIB_SX126X_MAX_PACKET_LENGTH);
         //}
     }
-    rxTimeout = millis() + fw::radio::listenWindowMs(rf1Settings.mode == RF_MODE_G3RUH);
+    rf1Link.arm(millis(), fw::radio::listenWindowMs(rf1Settings.mode == RF_MODE_G3RUH));
     // else if (rf1Settings.mode == RF_MODE_AIS)
     //{
     //  uint8_t syncWord[] = {0xcc, 0xcc, 0xcc};
@@ -662,10 +659,11 @@ struct InitSlot
 };
 
 // RF1 also drops a pending SX127x refill request with its interrupts.
-static void disableRf1Irq()
+static void stopRf1()
 {
     disableInterrupt();
     flagAddFifo = false;
+    rf1Link.close(millis());
 }
 
 #ifdef RF2
@@ -811,7 +809,7 @@ bool APRS_init(Configuration *cfg)
     constexpr float sx126xLimit = 120;
 #endif
     const InitSlot slot{"RF1", radioSlot, radioHal, fifoTaskHandle, taskADDFifo, "taskADDFifo",
-                        setFlag, fifoGet, nullptr, disableRf1Irq, startRx, sx126xLimit,
+                        setFlag, fifoGet, nullptr, stopRf1, startRx, sx126xLimit,
                         cfg->rf_en, cfg->rf_type, cfg->rf_mode,
                         cfg->rf_nss_gpio, cfg->rf_dio0_gpio, cfg->rf_reset_gpio, cfg->rf_dio1_gpio,
                         cfg->rf_rx_gpio, cfg->rf_tx_gpio, cfg->rf_freq, cfg->rf_freq_offset,
@@ -976,6 +974,7 @@ struct RxSlot
     uint8_t channel;
     IRadioHal *hal;
     RadioRx *rx;
+    fw::radio::RadioMachine *link;
     uint8_t *fifoBuff;
     const int *fifoLen;
     const float *fifoRssi;
@@ -989,7 +988,7 @@ struct RxSlot
 
 static RxSlot rf1RxSlot()
 {
-    return {1, radioHal, &rxState, rxBuff, &rxBuffLen, &fifoRssi,
+    return {1, radioHal, &rxState, &rf1Link, rxBuff, &rxBuffLen, &fifoRssi,
             rf1Settings.type, rf1Settings.mode, rf1Settings.dio1, rf1Settings.ax25,
             radioRecvStatus, startRx};
 }
@@ -997,7 +996,7 @@ static RxSlot rf1RxSlot()
 #ifdef RF2
 static RxSlot rf2RxSlot()
 {
-    return {2, radioHal1, &rxState1, rx1Buff, &rx1BuffLen, &fifoRssi1,
+    return {2, radioHal1, &rxState1, &rf2Link, rx1Buff, &rx1BuffLen, &fifoRssi1,
             rf2Settings.type, rf2Settings.mode, rf2Settings.dio1, rf2Settings.ax25,
             radioRecvStatus1, startRx1};
 }
@@ -1215,39 +1214,30 @@ static bool transmitGfsk(size_t length)
     return sent;
 }
 
-// Re-creates the RF1 radio when it is missing or its receive deadline passed
-// without a transmit in progress.
-static void checkRf1Receiver()
+// Delivers the frame that RadioRx published for this radio.
+static bool receive(const RxSlot &slot)
 {
-    if (rf1Settings.enabled && (!radioHal || (!ax25_stateTx && fw::radio::deadlinePassed(millis(), rxTimeout))))
-    {
-        rxTimeout = millis() + fw::radio::rxInitRetryMs;
-        APRS_init(&config);
-    }
+    slot.rx->takeReady();
+    slot.link->pause(millis());
+    const bool received = receiveFrame(slot);
+    LED_Status(0, 0, 0);
+    return received;
 }
 
-// Sends the queued RF1 frame unless LoRa CAD keeps it waiting.
-// Returns true when a transmit was attempted.
-static bool transmitRf1()
+// Sends the queued RF1 frame unless LoRa CAD keeps it waiting. The transmit
+// blocks, so it ends within this pass. Returns true when one was attempted.
+static bool transmitRf1(bool useCad)
 {
-    if (rf1Settings.cad && rf1Settings.mode == RF_MODE_LoRa && radioHal != NULL)
-    {
-        disableInterrupt();
-        if (!cadChannelReady(radioHal, cadGate))
-        {
-            // Keep the frame queued and stay in RX until the channel clears
-            startRx();
-            return false;
-        }
-    }
-    else
-    {
-        cadGate.reset();
-    }
-
     disableInterrupt();
+    if (!rf1Link.pause(millis()) || (useCad && !cadChannelReady(radioHal, rf1Link.cadGate())))
+    {
+        // Keep the frame queued and stay in RX until the channel clears
+        startRx();
+        return false;
+    }
     LED_Status(200, 0, 0);
     const size_t length = loadTxFrame(rf1Settings.mode);
+    rf1Link.startTx(millis());
     bool txSuccess;
     if (rf1Settings.mode == RF_MODE_G3RUH)
         txSuccess = transmitG3ruh(length);
@@ -1255,6 +1245,7 @@ static bool transmitRf1()
         txSuccess = transmitGfsk(length);
     else
         txSuccess = length > 0 && radioHal->transmit(pollWork.frame, length) == RADIOLIB_ERR_NONE;
+    rf1Link.endTx(txSuccess ? fw::radio::LinkReason::TxDone : fw::radio::LinkReason::TxFailed, millis());
     LED_Status(0, 0, 0);
     aprs_tx_callback(txSuccess);
     ax25_stateTx = false;
@@ -1262,19 +1253,27 @@ static bool transmitRf1()
     return true;
 }
 
-// A completed RX frame takes precedence over a queued transmit.
+static fw::radio::LinkFacts rf1Facts()
+{
+    return {rf1Settings.enabled, radioHal != nullptr, rxState.ready(), ax25_stateTx, false,
+            rf1Settings.cad && rf1Settings.mode == RF_MODE_LoRa};
+}
+
 static bool pollRf1()
 {
-    if (!rf1Settings.enabled || !radioHal)
-        return false;
-    if (rxState.takeReady())
+    using fw::radio::Step;
+    fw::radio::LinkFacts facts = rf1Facts();
+    Step step = rf1Link.next(facts, millis());
+    if (step == Step::Init)
     {
-        const bool received = receiveFrame(rf1RxSlot());
-        LED_Status(0, 0, 0);
-        return received;
+        APRS_init(&config);
+        facts = rf1Facts();
+        step = rf1Link.next(facts, millis());
     }
-    if (ax25_stateTx)
-        return transmitRf1();
+    if (step == Step::Receive)
+        return receive(rf1RxSlot());
+    if (step == Step::Transmit)
+        return transmitRf1(facts.useCad);
     return false;
 }
 
@@ -1344,14 +1343,8 @@ static bool pollRf2()
     switch (step)
     {
     case Step::Receive:
-    {
         log_d("RF2 Received");
-        rxState1.takeReady();
-        rf2Link.pause(millis());
-        const bool received = receiveFrame(rf2RxSlot());
-        LED_Status(0, 0, 0);
-        return received;
-    }
+        return receive(rf2RxSlot());
     case Step::Transmit:
         return startRf2Frame(facts.useCad);
     case Step::FinishTx:
@@ -1380,7 +1373,6 @@ bool APRS_poll(void)
         if (fifoGuard)
             radioReadSettings(&settingsSeen, captureSettings);
     }
-    checkRf1Receiver();
     bool ret = pollRf1();
 #ifdef RF2
     if (pollRf2())
