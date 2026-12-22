@@ -22,7 +22,7 @@ Step RadioMachine::next(const LinkFacts &facts, uint32_t nowMs)
         return deadlinePassed(nowMs, listenUntil_) ? Step::Init : Step::None;
     if (!facts.useCad)
         gate_.reset();
-    else if (!rules_.scanEveryPass && gate_.deferred(nowMs))
+    else if (gate_.deferred(nowMs))
         return Step::None;
     return Step::Transmit;
 }

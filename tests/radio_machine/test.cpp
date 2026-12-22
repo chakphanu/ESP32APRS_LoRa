@@ -6,8 +6,8 @@
 using namespace fw::radio;
 
 // The rules LibAPRS uses for the two radios.
-static constexpr LinkRules rf1{true, false};
-static constexpr LinkRules rf2{false, true};
+static constexpr LinkRules rf1{false};
+static constexpr LinkRules rf2{true};
 static constexpr uint32_t window = 60000;
 
 static LinkFacts idle()
@@ -178,8 +178,8 @@ static void checkCadWait()
     {
         RadioMachine link(rules);
         bringBusy(link, 1000);
-        // During the backoff RF1 pauses on every pass, RF2 keeps listening.
-        assert(link.next(queued(true), 1199) == (rules.scanEveryPass ? Step::Transmit : Step::None));
+        // The radio keeps listening during the backoff.
+        assert(link.next(queued(true), 1199) == Step::None);
         assert(link.next(queued(true), 1200) == Step::Transmit);
         // A received frame in between does not end the wait.
         assert(link.next(ready(true), 1100) == Step::Receive);

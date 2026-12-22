@@ -19,7 +19,6 @@ enum class Step : uint8_t { None, Init, Receive, Transmit, FinishTx, DropFrame }
 
 // Differences between RF1 and RF2 that exist today.
 struct LinkRules {
-    bool scanEveryPass;  // Pause and rearm on each pass of a CAD backoff.
     bool dropWhenOff;    // Discard the queued frame while disabled.
 };
 

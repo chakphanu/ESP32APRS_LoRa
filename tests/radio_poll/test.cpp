@@ -281,6 +281,40 @@ static void cadOffEndsWait()
     }
 }
 
+static void configureLora(bool cad);
+
+// During a backoff the receiver stays on: the passes neither scan nor rearm,
+// and a frame is received without ending the wait.
+static void listensDuringCadWait()
+{
+    configureLora(true);
+    for (auto &radio : radios)
+        radio.cadResult = RADIOLIB_LORA_DETECTED;
+    init();
+    for (int channel = 1; channel <= radioCount; channel++)
+    {
+        auto &radio = radios[channel - 1];
+        radio.tx.clear();
+        send(channel, shortPacket);
+        poll("channel busy");
+        const unsigned scans = radio.scans, receives = radio.receives;
+        for (int pass = 0; pass < 19; pass++)
+        {
+            tick(10);
+            poll("backoff");
+        }
+        assert(radio.scans == scans && radio.receives == receives && radio.tx.empty());
+        const int before = rxCallbacks;
+        inject(channel, prefixPacket(secondPacket), false);
+        poll("receives in the backoff");
+        assert(rxCallbacks == before + 1 && radio.scans == scans);
+        tick(10);
+        radio.cadResult = RADIOLIB_CHANNEL_FREE;
+        poll("backoff over");
+        assert(radio.scans == scans + 1 && !radio.tx.empty());
+    }
+}
+
 static void configureLora(bool cad)
 {
     configure(RF_MODE_LoRa, RF_SX1262, false, true);
@@ -565,6 +599,7 @@ static const std::map<std::string, void (*)()> cases{
     {"cad-is-lora-only", cadIsLoraOnly},
     {"tx-state-during-callback", txStateDuringCallback},
     {"send-after-sleep", sendAfterSleep},
+    {"listens-during-cad-wait", listensDuringCadWait},
 #ifdef RF2
     {"rf2-missed-dequeue", rf2MissedDequeue},
     {"rf2-receive-after-tx", rf2ReceiveAfterTx},
