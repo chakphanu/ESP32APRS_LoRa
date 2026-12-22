@@ -15,6 +15,31 @@ struct RadioSetup
     uint8_t preamble, shaping, encoding;
 };
 
+// The codes that tell of a chip which is not there. Every other code can come
+// from one that is, and a station may work in spite of it:
+// - INVALID_*: the chip answered, RadioLib refused a setting such as the power.
+// - SPI_CMD_TIMEOUT, _INVALID, _FAILED: mostly the status of an SX126x or SX128x
+//   for the command before, for example a TCXO voltage on a board with a crystal.
+// - UNKNOWN, WRONG_MODEM: a register was read with an unexpected value.
+static bool chipLost(int16_t code)
+{
+    return code == RADIOLIB_ERR_CHIP_NOT_FOUND    // No answer, or only 0x00 or 0xFF.
+        || code == RADIOLIB_ERR_SPI_WRITE_FAILED; // An SX127x register does not read back.
+}
+
+bool chipUsable(const RadioPort &port, int16_t code)
+{
+    if (code == RADIOLIB_ERR_NONE)
+        return true;
+    if (chipLost(code))
+    {
+        port.link.fail(millis(), code);
+        return false;
+    }
+    port.link.note(code);
+    return true;
+}
+
 // Asks a chip that failed for a sign of life. RadioLib would search a silent
 // SX126x for 10 s or more, which stops the poll and the other radio. Like
 // RadioLib this takes a constant 0x00 or 0xFF for a missing chip.
@@ -103,11 +128,9 @@ static bool initRadio(const RadioPort &port, const RadioSetup &s, const Configur
         state = hal->begin(s.freq + (s.freqOffset / 1000000.0), settings.bandwidthKhz, s.sf, s.cr, s.sync, s.power, s.preamble, 1, RF_TCXO_VOLTAGE);
         log_d("RF%u LoRa begin, code %d", port.channel, state);
     }
-    if (state != RADIOLIB_ERR_NONE)
-    {
-        port.link.fail(millis(), state);
+    // After a refused setting the rest is still set and the receiver started.
+    if (!chipUsable(port, state))
         return false;
-    }
 
     if (settings.mode == RF_MODE_G3RUH || settings.mode == RF_MODE_GFSK)
     {
@@ -178,7 +201,7 @@ static bool initRadio(const RadioPort &port, const RadioSetup &s, const Configur
     hal->setOutputPower(s.power);
     port.rearm();
     hal->setRxBoostedGainMode(settings.rxBoost);
-    return port.link.state() == fw::radio::LinkState::Listening;
+    return state == RADIOLIB_ERR_NONE && port.link.state() == fw::radio::LinkState::Listening;
 }
 
 bool APRS_init(Configuration *cfg)

@@ -10,8 +10,8 @@ namespace fw::radio {
 
 // Paused: the receiver is disarmed and the poll owns the chip. A pass must
 // not end in Paused; every path leaves it by arming, transmitting or closing.
-// Failed: a driver exists, but its setup or receiver start failed. The radio
-// neither receives nor transmits until a new setup succeeds.
+// Failed: a driver exists, but its chip is lost. The radio neither receives nor
+// transmits until a new setup finds the chip.
 // A frame held back by a CAD backoff is not a state: cadGate() knows it.
 enum class LinkState : uint8_t { Off, Listening, Paused, Transmitting, Failed };
 enum class LinkEvent : uint8_t { Close, Arm, Pause, TxStart, TxEnd, Fail };
@@ -36,7 +36,7 @@ struct Refusals {
     LinkEvent event; // The last refused event and the state that refused it.
     LinkState state;
 };
-// Calls of fail() with the RadioLib code of the last one.
+// Calls of fail() and note() with the RadioLib code of the last one.
 struct Failures {
     uint16_t count;
     int16_t code;
@@ -71,6 +71,8 @@ public:
     // The radio cannot be used and the receiver is off. A radio that worked is
     // due for a setup at once, one whose setup failed after initRetryMs.
     bool fail(uint32_t nowMs, int16_t code);
+    // Only reports an error of the driver: the radio goes on.
+    void note(int16_t code);
     // For the scan itself, while Paused.
     CadGate &cadGate() { return gate_; }
     bool startTx(uint32_t nowMs) { return dispatch(LinkEvent::TxStart, nowMs); }

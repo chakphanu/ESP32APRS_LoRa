@@ -254,6 +254,20 @@ static void checkFailureReports()
     const Failures second = link.takeFailures(start + reportIntervalMs);
     assert(second.count == 2 && second.code == -705);
     assert(link.takeFailures(start + 2 * reportIntervalMs).count == 0);
+
+    // note() reports in the same way and leaves the radio as it is.
+    for (const bool listening : {false, true})
+    {
+        RadioMachine noted;
+        if (listening)
+            assert(noted.arm(start, window));
+        const auto before = noted.snapshot();
+        noted.note(-13);
+        assert(noted.state() == before.state && noted.snapshot().sinceMs == before.sinceMs);
+        assert(noted.next(idle(), start) == Step::None && noted.refusals().count == 0);
+        const Failures reported = noted.takeFailures(start);
+        assert(reported.count == 1 && reported.code == -13);
+    }
 }
 
 // A fault that repeats on every pass gives one report per minute.

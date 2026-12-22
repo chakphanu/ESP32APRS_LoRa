@@ -56,8 +56,13 @@ bool RadioMachine::fail(uint32_t nowMs, int16_t code)
     if (!dispatch(LinkEvent::Fail, nowMs))
         return false;
     setupDue_ = worked ? nowMs : nowMs + initRetryMs;
-    failures_ = {saturatedNext(failures_.count), code};
+    note(code);
     return true;
+}
+
+void RadioMachine::note(int16_t code)
+{
+    failures_ = {saturatedNext(failures_.count), code};
 }
 
 RadioMachine::Decision RadioMachine::rule(LinkState state, LinkEvent event)

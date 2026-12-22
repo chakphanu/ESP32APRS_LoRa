@@ -446,8 +446,8 @@ static void failurePass(const char *label)
     poll(label);
 }
 
-// A failed setup ends there. It is repeated after 30 s, not on each pass, and
-// the other radio works meanwhile.
+// The setup of a lost chip ends there. It is repeated after 30 s, not on each
+// pass, and the other radio works meanwhile.
 static void failedInitRetries()
 {
     failuresExpected = true;
@@ -457,7 +457,7 @@ static void failedInitRetries()
             auto &radio = radios[channel - 1];
             configure(fsk ? RF_MODE_G3RUH : RF_MODE_LoRa, fsk ? RF_SX1278 : RF_SX1262, false, true);
             init();
-            radio.beginResult = -10;
+            radio.beginResult = fsk ? RADIOLIB_ERR_SPI_WRITE_FAILED : RADIOLIB_ERR_CHIP_NOT_FOUND;
             const unsigned receives = radio.receives, begins = radio.begins;
             assert(!initChannel(channel));
             assert(radio.receives == receives && radio.begins == begins + 1);
@@ -554,43 +554,44 @@ static void failedRadioDropsFrame()
     }
 }
 
-// startReceive() fails on a radio that worked: the next pass sets it up.
+// startReceive() loses a chip that worked: the next pass sets it up.
 static void failedRearm()
 {
     failuresExpected = true;
     for (int channel = 1; channel <= radioCount; channel++)
-    {
-        auto &radio = radios[channel - 1];
-        configureLora(false);
-        init();
-        const int before = rxCallbacks;
-        inject(channel, prefixPacket(secondPacket), false);
-        radio.receiveResult = -705;
-        const unsigned begins = radio.begins;
-        poll("frame delivered, rearm fails");
-        assert(rxCallbacks == before + 1 && radio.begins == begins);
-        sendFresh(channel, shortPacket); // Kept: the retry is due at once.
-        radio.receiveResult = 0;
-        poll("set up again");
-        assert(radio.begins == begins + 1 && sentOn(channel));
+        for (const int lost : {RADIOLIB_ERR_CHIP_NOT_FOUND, RADIOLIB_ERR_SPI_WRITE_FAILED})
+        {
+            auto &radio = radios[channel - 1];
+            configureLora(false);
+            init();
+            const int before = rxCallbacks;
+            inject(channel, prefixPacket(secondPacket), false);
+            radio.receiveResult = lost;
+            const unsigned begins = radio.begins, receives = radio.receives;
+            poll("frame delivered, rearm fails");
+            assert(rxCallbacks == before + 1 && radio.begins == begins && radio.receives == receives + 1);
+            sendFresh(channel, shortPacket); // Kept: the retry is due at once.
+            radio.receiveResult = 0;
+            poll("set up again");
+            assert(radio.begins == begins + 1 && sentOn(channel));
 #ifdef RF2
-        if (channel == 2)
-            finishRf2();
+            if (channel == 2)
+                finishRf2();
 #endif
-        // The setup itself cannot start the receiver: wait before the next one.
-        radio.receiveResult = -705;
-        assert(!initChannel(channel));
-        for (int pass = 0; pass < 100; pass++)
-            failurePass("waiting");
-        assert(radio.begins == begins + 2);
-        radio.receiveResult = 0;
-        tick(30000);
-        poll("retry");
-        assert(radio.begins == begins + 3);
-    }
+            // The setup itself cannot start the receiver: wait before the next one.
+            radio.receiveResult = lost;
+            assert(!initChannel(channel));
+            for (int pass = 0; pass < 100; pass++)
+                failurePass("waiting");
+            assert(radio.begins == begins + 2);
+            radio.receiveResult = 0;
+            tick(30000);
+            poll("retry");
+            assert(radio.begins == begins + 3);
+        }
 }
 
-// The packet length of the receiver cannot be restored after a transmit.
+// The chip is lost when the receive length is restored after a transmit.
 static void failedRestore()
 {
     failuresExpected = true;
@@ -600,7 +601,7 @@ static void failedRestore()
             {
                 configure(mode, type, fifo, true);
                 init();
-                radios[0].fixedResult = -20;
+                radios[0].fixedResult = type == RF_SX1278 ? RADIOLIB_ERR_SPI_WRITE_FAILED : RADIOLIB_ERR_CHIP_NOT_FOUND;
                 const unsigned receives = radios[0].receives, begins = radios[0].begins;
                 sendFresh(1, secondPacket);
                 poll("sent, restore fails");
@@ -609,6 +610,104 @@ static void failedRestore()
                 radios[0].fixedResult = 0;
                 poll("set up again");
                 assert(radios[0].begins == begins + 1 && radios[0].receives == receives + 1);
+            }
+}
+
+// RadioLib codes of a chip that is there: refused settings, among them the TX
+// power, bandwidth, bit rate and TCXO voltage, and codes that a working chip
+// can give too. See chipLost().
+static const int carryOnCodes[] = {-1, -4, -8, -9, -10, -12, -13, -17, -18, -19, -20, -23,
+                                   -101, -102, -103, -104, -105, -106, -107, -703, -705, -706, -707};
+
+static void worksOn(int channel, bool fsk)
+{
+    const int before = rxCallbacks;
+    inject(channel, fsk ? fixtureG3ruh(secondPacket) : prefixPacket(secondPacket), false);
+    poll("receives");
+    assert(rxCallbacks == before + 1);
+    sendFresh(channel, shortPacket);
+    poll("transmits");
+    assert(sentOn(channel));
+#ifdef RF2
+    if (channel == 2)
+        finishRf2();
+#endif
+}
+
+// A setup that refuses a setting still sets the rest and starts the receiver.
+// The radio works, is not set up again because of it, and one line is logged.
+static void refusedSetting()
+{
+    failuresExpected = true;
+    for (int channel = 1; channel <= radioCount; channel++)
+        for (const bool fsk : {false, true})
+            for (const int code : carryOnCodes)
+            {
+                auto &radio = radios[channel - 1];
+                configure(fsk ? RF_MODE_G3RUH : RF_MODE_LoRa, fsk ? RF_SX1278 : RF_SX1262, false, true);
+                init();
+                tick(60000);
+                init();
+                poll("reports of the code before");
+                tick(60000);
+                init();
+                errorLogs = 0;
+                radio.beginResult = code;
+                const unsigned receives = radio.receives, begins = radio.begins;
+                assert(!initChannel(channel));
+                assert(radio.receives == receives + 1 && radio.begins == begins + 1);
+                failurePass("listening");
+                assert(errorLogs == 1);
+                worksOn(channel, fsk);
+                for (int pass = 0; pass < 4000; pass++)
+                    failurePass("no retry");
+                assert(radio.begins == begins + 1 && errorLogs == 1);
+                worksOn(channel, fsk);
+                radio.beginResult = 0;
+            }
+}
+
+// The same codes from startReceive(): the radio listens as if it had started.
+static void doubtfulRearm()
+{
+    failuresExpected = true;
+    for (int channel = 1; channel <= radioCount; channel++)
+        for (const int code : carryOnCodes)
+        {
+            auto &radio = radios[channel - 1];
+            configureLora(false);
+            init();
+            const unsigned begins = radio.begins;
+            radio.receiveResult = code;
+            worksOn(channel, false);
+            worksOn(channel, false);
+            assert(radio.begins == begins);
+            assert(initChannel(channel)); // The setup itself went well.
+            worksOn(channel, false);
+            assert(radio.begins == begins + 1);
+            radio.receiveResult = 0;
+        }
+}
+
+// The same codes when RF1 restores the receive length: it listens again.
+static void doubtfulRestore()
+{
+    failuresExpected = true;
+    for (const int mode : {RF_MODE_G3RUH, RF_MODE_GFSK})
+        for (const int type : {RF_SX1262, RF_SX1278})
+            for (const int code : carryOnCodes)
+            {
+                configure(mode, type, false, true);
+                init();
+                radios[0].fixedResult = code;
+                const unsigned receives = radios[0].receives, begins = radios[0].begins;
+                sendFresh(1, secondPacket);
+                poll("sent, restore in doubt");
+                assert(sentOn(1) && lastTxSuccess && !ax25_stateTx);
+                assert(radios[0].receives == receives + 1 && radios[0].begins == begins);
+                radios[0].fixedResult = 0;
+                failurePass("listening");
+                assert(radios[0].begins == begins);
             }
 }
 
@@ -906,6 +1005,9 @@ static const std::map<std::string, void (*)()> cases{
     {"failed-radio-drops-frame", failedRadioDropsFrame},
     {"failed-rearm", failedRearm},
     {"failed-restore", failedRestore},
+    {"refused-setting", refusedSetting},
+    {"doubtful-rearm", doubtfulRearm},
+    {"doubtful-restore", doubtfulRestore},
     {"failure-logs", failureLogs},
     {"enable-creates-radio", enableCreatesRadio},
     {"disable-during-cad-wait", disableDuringCadWait},

@@ -98,11 +98,9 @@ void startRx()
 
     rxState.arm();
     // put module back to listen mode
-    const int16_t state = radioHal->startReceive();
-    if (state != RADIOLIB_ERR_NONE)
+    if (!chipUsable(rf1Port, radioHal->startReceive()))
     {
         disableInterrupt();
-        rf1Link.fail(millis(), state);
         return;
     }
     rf1Link.arm(millis(), fw::radio::listenWindowMs(rf1Settings.mode == RF_MODE_G3RUH));
@@ -308,10 +306,8 @@ static bool transmitRf1(bool useCad)
     LED_Status(0, 0, 0);
     aprs_tx_callback(txSuccess);
     ax25_stateTx = false;
-    if (restored == RADIOLIB_ERR_NONE)
+    if (chipUsable(rf1Port, restored))
         startRx();
-    else
-        rf1Link.fail(millis(), restored);
     return true;
 }
 

@@ -148,11 +148,9 @@ void startRx1()
 
     rxState1.arm();
     // put module back to listen mode
-    const int16_t state = radioHal1->startReceive();
-    if (state != RADIOLIB_ERR_NONE)
+    if (!chipUsable(rf2Port, radioHal1->startReceive()))
     {
         disableInterrupt1();
-        rf2Link.fail(millis(), state);
         return;
     }
     rf2Link.arm(millis(), fw::radio::listenWindowMs(rf2Settings.mode == RF_MODE_G3RUH));

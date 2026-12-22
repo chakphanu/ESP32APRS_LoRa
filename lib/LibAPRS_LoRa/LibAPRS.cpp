@@ -307,7 +307,7 @@ static void logReports(const char *radio, const RadioReports &reports)
         log_e("[%s] Refused %u radio events, last event %u in state %u", radio, (unsigned int)reports.refusals.count,
               (unsigned int)reports.refusals.event, (unsigned int)reports.refusals.state);
     if (reports.failures.count)
-        log_e("[%s] Radio failed %u times, last code %d", radio, (unsigned int)reports.failures.count,
+        log_e("[%s] %u radio errors, last code %d", radio, (unsigned int)reports.failures.count,
               (int)reports.failures.code);
 }
 
