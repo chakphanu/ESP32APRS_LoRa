@@ -303,3 +303,68 @@ The switch, the sensor channel and Sample or Average of a field are one choice n
 | EQNS b | b | `digi_channel.factor_b` |
 | EQNS c | c | `digi_channel.factor_c` |
 | Offset |  | `digi_channel.offset` |
+
+## TRACKER
+
+### [TRACKER] Tracker Position Mode
+
+| Old label | Now | Setting |
+|---|---|---|
+| Enable |  | `tracker.enable` |
+| Station Callsign |  | `tracker.callsign` |
+| Station SSID |  | `tracker.ssid` |
+| Item/Obj Name |  | `tracker.object` |
+| PATH |  | `tracker.path` |
+| Text Comment |  | `tracker.comment` |
+| Text Status |  | `tracker.status` |
+| Text Status: Interval | Text Status Interval | `tracker.status_interval` |
+| Smart Beacon |  | `tracker_position.smart` |
+| Compress |  | `tracker.compress` |
+| Mic-E Type |  | `tracker.mice_type` |
+| Time Stamp |  | `tracker.timestamp` |
+| TX Channel: RF, RF1 | RF1 | `tracker.via_rf` |
+| TX Channel: RF2 | RF2 | `tracker.via_rf2` |
+| TX Channel: Internet | Internet | `tracker.via_inet` |
+| Option: Telemetry | Removed: nothing read it. The interval under Telemetry turns the telemetry on | - |
+| Option: Altutude | Altitude | `tracker.send_altitude` |
+| RSSI Request |  | `tracker.ask_rssi` |
+| SNR Request |  | `tracker.ask_snr` |
+| Frequency Error Request |  | `tracker.ask_freq_error` |
+
+### POSITION
+
+| Old label | Now | Setting |
+|---|---|---|
+| Interval |  | `tracker_position.interval` |
+| Location: Fix, GPS | Location | `tracker_position.use_gnss` |
+| Symbol Icon: Table, Symbol | Symbol Icon | `tracker_position.symbol` |
+| Latitude |  | `tracker_position.latitude` |
+| Longitude |  | `tracker_position.longitude` |
+| Altitude |  | `tracker_position.altitude` |
+
+### Smart beacon configuration
+
+| Old label | Now | Setting |
+|---|---|---|
+| Move Symbol: Table, Symbol | Move Symbol | `tracker_position.symbol_moving` |
+| Stop Symbol: Table, Symbol | Stop Symbol | `tracker_position.symbol_standing` |
+| High Speed |  | `tracker_position.fast_speed` |
+| Low Speed |  | `tracker_position.slow_speed` |
+| Slow Interval |  | `tracker_position.standing_interval` |
+| Max Interval |  | `tracker_position.moving_interval` |
+| Min Interval |  | `tracker_position.turn_interval` |
+| Min Angle |  | `tracker_position.turn_angle` |
+
+### Telemetry (v=0->8280)
+
+| Old label | Now | Setting |
+|---|---|---|
+| Interval |  | `tracker.telemetry_every` |
+| CH A1 to A5: Sensor | Sensor | `tracker_channel.sensor` |
+| Name |  | `tracker_channel.name` |
+| Unit |  | `tracker_channel.unit` |
+| Precision |  | `tracker_channel.precision` |
+| EQNS a | a | `tracker_channel.factor_a` |
+| EQNS b | b | `tracker_channel.factor_b` |
+| EQNS c | c | `tracker_channel.factor_c` |
+| Offset |  | `tracker_channel.offset` |

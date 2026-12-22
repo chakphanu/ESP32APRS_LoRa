@@ -44,9 +44,8 @@ export const text = {
   toInet: "Filter RF to Internet", toRf: "Filter Internet to RF",
   numbers: "Numbers", numbersHelp: "The device sends a whole number v from 0 to 255. A receiver shows a * v * v + b * v + c.",
   bits: "Bits", bitsHelp: "A receiver shows the unit for a bit that is active.",
-  whereWhen: "Position and time of the reports",
   filterHelp: "A packet passes when one of its kinds is on.",
-  channels: "Telemetry in the position", channel: "Channel",
+  channel: "Channel",
   channelsHelp: "The station sends (reading + offset) * 10 ^ precision as a whole number v from 0 to 8280. A receiver shows a * v * v + b * v + c.",
 
   aisServer: "Server for AIS", aisHelp: "Ships are sent to an APRS-IS server of their own. It replaces the server of the IGate.",
@@ -102,7 +101,9 @@ export const text = {
   gnssPort: "GNSS receiver", radioPins: "Pins of the radio", radio2Pins: "Pins of radio 2",
   uarts: "Serial ports", i2cBuses: "I2C buses", commandPorts: "AT commands", tnc: "TNC for another program", modbus: "Modbus", modem: "Mobile modem",
   pinsHelp: "-1 stands for no pin. The pins of the flash memory are refused.", neverUsed: "Not set",
-  digiTitle: "[DIGI] Digital Repeater Mode", digiFilter: "Filter repeater",
+  digiTitle: "[DIGI] Digital Repeater Mode", digiFilter: "Filter repeater", trackerTitle: "[TRACKER] Tracker Position Mode",
+  option: "Option", optionHelp: "Altitude sends the height. Another station of this kind answers a request with what it measured.",
+  smartPart: "Smart beacon configuration",
 };
 
 // Why the IGate has no connection, or only half of one.
@@ -158,11 +159,11 @@ export const labels = {
   battery_current: "IBAT", solar_volt: "VSOLAR",
   rf_to_inet: "RF2INET", inet_to_rf: "INET2RF", server_filter: "Server Filter",
   names_interval: "Send the names every", counter: "Number", state: "State", active_high: "Active when on",
-  compress: "Compressed position", mice_type: "Mic-E message", send_altitude: "Send the altitude", ask_rssi: "Ask for the RSSI",
-  ask_snr: "Ask for the SNR", ask_freq_error: "Ask for the frequency error",
-  smart: "SmartBeacon", symbol_moving: "Symbol while moving", symbol_standing: "Symbol while standing", slow_speed: "Standing up to",
-  fast_speed: "Full rate from", standing_interval: "Interval while standing", moving_interval: "Longest interval while moving",
-  turn_interval: "Shortest interval at a turn", turn_angle: "Turn",
+  compress: "Compress", mice_type: "Mic-E Type", send_altitude: "Altitude", ask_rssi: "RSSI Request",
+  ask_snr: "SNR Request", ask_freq_error: "Frequency Error Request",
+  smart: "Smart Beacon", symbol_moving: "Move Symbol", symbol_standing: "Stop Symbol", slow_speed: "Low Speed",
+  fast_speed: "High Speed", standing_interval: "Slow Interval", moving_interval: "Max Interval",
+  turn_interval: "Min Interval", turn_angle: "Min Angle",
   backup: "Auto Enable", repeat_delay: "Repeat Delay",
   beacon: "Beacon", symbol: "Station Symbol", phg: "PHG Text", status: "Text Status", status_interval: "Text Status Interval",
   telemetry_every: "Interval", pass_message: "Message", pass_position: "Position", pass_object: "Object", pass_item: "Item",
@@ -188,7 +189,7 @@ export const labels = {
 };
 // Where the old page has another word for a setting that several groups have.
 export const ownLabels = {
-  "weather.object": "Object Name", "radio2.mode": "Modem Mode", "radio2.bandwidth": "Band Width",
+  "weather.object": "Object Name", "radio2.mode": "Modem Mode", "radio2.bandwidth": "Band Width", "tracker_position.symbol": "Symbol Icon",
 };
 export const helps = {
   freq_offset: "Corrects the crystal. The radio uses the sum of both.",
@@ -211,8 +212,7 @@ export const helps = {
   server_filter: "What the server sends besides the messages, such as m/10 for 10 km around the station.",
   counter: "Fills in the usual name, unit and factor. The packets are counted since the last report.",
   names_interval: "The names, units and factors of the values below.",
-  mice_type: "The shortest report. Not with an object name or a time stamp.",
-  ask_rssi: "Another station of this kind answers with what it measured.",
+  mice_type: "The shortest report. Needs Compress, and no object name or time stamp.",
   smart: "Sends more often at speed and at a turn.", turn_angle: "A larger change of the course sends at once.",
   backup: "Repeats also when it is off, as long as APRS-IS is not connected.",
   repeat_delay: "A random wait before a packet is repeated. 0 waits up to 100 ms.",
@@ -234,6 +234,10 @@ export const helps = {
   rain_24h: "Only for the log. A report does not carry it.", rain_midnight: "Only for the log. A report does not carry it.",
   callsign: "Call sign without the SSID.", beacon: "Sends the position by itself.", use_gnss: "GPS is the position of the GNSS receiver, Fix the one below.", rf_to_inet: "Switch RF to Internet gateway.", inet_to_rf: "Switch Internet to RF gateway.",
   tx_timeslot: "Delay between consecutive RF transmissions, for all radios.", timestamp: "Sends the time with the position.",
+  compress: "Sends the position in fewer characters.", slow_speed: "Up to this speed the station stands.",
+  fast_speed: "From this speed on a report goes out every Max Interval.",
+  standing_interval: "Between two reports of a station that stands.", moving_interval: "The longest time between two reports while moving.",
+  turn_interval: "The shortest time between two reports, used at a turn.",
 };
 export const issues = {
   wrong_type: "This is not a valid value.", out_of_range: "Outside the possible range.",

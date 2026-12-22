@@ -49,14 +49,8 @@ const onEdit = (key, now) => {
   if (key === "precision") return { factor_b: Number((10 ** -now).toFixed(5)) };
   if (key === "offset") return { factor_c: 0 - now };
 };
-export const channelsCard = (group) => rowsCard(text.channels, text.channelsHelp, 5, (row) => {
-  const place = h("div");
-  sensorNames().then((nameOf) => place.append(settingsForm(group + "/" + row, null, { nameOf, onEdit }).node));
-  return place;
-});
-
-// The same channels as part of a sheet. page() gives the sheet.
-export const channelItems = (group, page) => Array.from({ length: 5 }, (_, i) => later("CH A" + (i + 1), () => {
+// page() gives the sheet that they are a part of.
+const channelItems = (group, page) => Array.from({ length: 5 }, (_, i) => later("CH A" + (i + 1), () => {
   const path = group + "/" + (i + 1);
   const place = h("div", null, [...own(path, "sensor", "name", "unit", "precision"), factors(path), path + ".offset"].map(page().build));
   sensorNames().then((nameOf) => place.prepend(page().add(path, { nameOf, onEdit }).node));
