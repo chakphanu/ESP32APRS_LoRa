@@ -416,10 +416,10 @@ rendered e06bcae0
   2,46 small 1 "CH5:5.0"
   4,55 small 1 "BIT"
 N0CALL-7>APRS:T#005,12.25,-0.04,1000.5,99999,7
-rendered 51aa54ab
+rendered cb34a405
   20,13 bold 1 "N0CALL-7"
   40,18 small 0 "TELEMETRY"
-  2,28 small 1 "Battery:12.3Volt"
+  2,28 small 1 "Battery:12.2Volt"
   65,28 small 1 "CH2:-0.0"
   2,37 small 1 "CH3:1000.5"
   65,37 small 1 "CH4:99999"

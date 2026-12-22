@@ -341,31 +341,19 @@ PopupResult dispWindow(String line)
                 display.setTextColor(WHITE);
                 display.setCursor(0, 12);
 
-                if (fmod(tlm.VAL[0], 1) == 0)
-                    display.print(tlm.VAL[0], 0);
-                else
-                    display.print(tlm.VAL[0], 1);
+                display.printf(fmod(tlm.VAL[0], 1) == 0 ? "%.0f" : "%.1f", tlm.VAL[0]);
                 display.print(tlm.UNIT[0]);
                 display.setCursor(20, 12);
-                if (fmod(tlm.VAL[1], 1) == 0)
-                    display.print(tlm.VAL[1], 0);
-                else
-                    display.print(tlm.VAL[1], 1);
+                display.printf(fmod(tlm.VAL[1], 1) == 0 ? "%.0f" : "%.1f", tlm.VAL[1]);
                 display.print(tlm.UNIT[1]);
                 display.setCursor(0, 22);
-                if (fmod(tlm.VAL[2], 1) == 0)
-                    display.print(tlm.VAL[2], 0);
-                else
-                    display.print(tlm.VAL[2], 1);
+                display.printf(fmod(tlm.VAL[2], 1) == 0 ? "%.0f" : "%.1f", tlm.VAL[2]);
                 display.print(tlm.UNIT[2]);
                 display.setCursor(21, 22);
-                if (fmod(tlm.VAL[3], 1) == 0)
-                    display.print(tlm.VAL[3], 0);
-                else
-                    display.print(tlm.VAL[3], 1);
+                display.printf(fmod(tlm.VAL[3], 1) == 0 ? "%.0f" : "%.1f", tlm.VAL[3]);
                 display.print(tlm.UNIT[3]);
                 display.setCursor(0, 32);
-                display.print(tlm.VAL[4], 1);
+                display.printf("%.1f", tlm.VAL[4]);
                 display.print(tlm.UNIT[4]);
 
                 return flushPopup();
@@ -519,16 +507,19 @@ PopupResult dispWindow(String line)
             {
                 String str;
                 int l = 0;
+                char number[32];
                 display.setCursor(0, x += 10);
                 display.print("LAT:");
-                str = String(aprs.lat, 5);
+                snprintf(number, sizeof(number), "%.5f", aprs.lat);
+                str = number;
                 l = str.length() * 6;
                 display.setCursor(70 - l, x);
                 display.print(str);
 
                 display.setCursor(0, x += 9);
                 display.print("LON:");
-                str = String(aprs.lng, 5);
+                snprintf(number, sizeof(number), "%.5f", aprs.lng);
+                str = number;
                 l = str.length() * 6;
                 display.setCursor(70 - l, x);
                 display.print(str);
@@ -537,7 +528,8 @@ PopupResult dispWindow(String line)
 
                 display.setCursor(0, x += 9);
                 display.print("DX: ");
-                str = baseAvailable ? String(dist, 5) + "Km" : String(fw::position::kUiUnavailable);
+                snprintf(number, sizeof(number), dist > 999 ? "%.fKm" : "%.1fKm", dist);
+                str = baseAvailable ? number : fw::position::kUiUnavailable;
                 l = str.length() * 6;
                 display.setCursor(70 - l, x);
                 display.print(str);
@@ -621,39 +613,27 @@ PopupResult dispWindow(String line)
                 display.print(tlm.PARM[0]);
                 display.print(":");
 
-                if (fmod(tlm.VAL[0], 1) == 0)
-                    display.print(tlm.VAL[0], 0);
-                else
-                    display.print(tlm.VAL[0], 1);
+                display.printf(fmod(tlm.VAL[0], 1) == 0 ? "%.0f" : "%.1f", tlm.VAL[0]);
                 display.print(tlm.UNIT[0]);
                 display.setCursor(65, 28);
                 display.print(tlm.PARM[1]);
                 display.print(":");
-                if (fmod(tlm.VAL[1], 1) == 0)
-                    display.print(tlm.VAL[1], 0);
-                else
-                    display.print(tlm.VAL[1], 1);
+                display.printf(fmod(tlm.VAL[1], 1) == 0 ? "%.0f" : "%.1f", tlm.VAL[1]);
                 display.print(tlm.UNIT[1]);
                 display.setCursor(2, 37);
                 display.print(tlm.PARM[2]);
                 display.print(":");
-                if (fmod(tlm.VAL[2], 1) == 0)
-                    display.print(tlm.VAL[2], 0);
-                else
-                    display.print(tlm.VAL[2], 1);
+                display.printf(fmod(tlm.VAL[2], 1) == 0 ? "%.0f" : "%.1f", tlm.VAL[2]);
                 display.print(tlm.UNIT[2]);
                 display.setCursor(65, 37);
                 display.print(tlm.PARM[3]);
                 display.print(":");
-                if (fmod(tlm.VAL[3], 1) == 0)
-                    display.print(tlm.VAL[3], 0);
-                else
-                    display.print(tlm.VAL[3], 1);
+                display.printf(fmod(tlm.VAL[3], 1) == 0 ? "%.0f" : "%.1f", tlm.VAL[3]);
                 display.print(tlm.UNIT[3]);
                 display.setCursor(2, 46);
                 display.print(tlm.PARM[4]);
                 display.print(":");
-                display.print(tlm.VAL[4], 1);
+                display.printf("%.1f", tlm.VAL[4]);
                 display.print(tlm.UNIT[4]);
 
                 if (tlm.bits_valid)
@@ -878,16 +858,19 @@ PopupResult dispWindow(String line)
             {
                 String str;
                 int l = 0;
+                char number[32];
                 display.setCursor(50, x += 10);
                 display.print("LAT:");
-                str = String(aprs.lat, 5);
+                snprintf(number, sizeof(number), "%.5f", aprs.lat);
+                str = number;
                 l = str.length() * 6;
                 display.setCursor(128 - l, x);
                 display.print(str);
 
                 display.setCursor(50, x += 9);
                 display.print("LON:");
-                str = String(aprs.lng, 5);
+                snprintf(number, sizeof(number), "%.5f", aprs.lng);
+                str = number;
                 l = str.length() * 6;
                 display.setCursor(128 - l, x);
                 display.print(str);
@@ -1015,39 +998,27 @@ PopupResult dispWindow(String line)
                 display.print(tlm.PARM[0]);
                 display.print(":");
 
-                if (fmod(tlm.VAL[0], 1) == 0)
-                    display.print(tlm.VAL[0], 0);
-                else
-                    display.print(tlm.VAL[0], 1);
+                display.printf(fmod(tlm.VAL[0], 1) == 0 ? "%.0f" : "%.1f", tlm.VAL[0]);
                 display.print(tlm.UNIT[0]);
                 display.setCursor(81, 28);
                 display.print(tlm.PARM[1]);
                 display.print(":");
-                if (fmod(tlm.VAL[1], 1) == 0)
-                    display.print(tlm.VAL[1], 0);
-                else
-                    display.print(tlm.VAL[1], 1);
+                display.printf(fmod(tlm.VAL[1], 1) == 0 ? "%.0f" : "%.1f", tlm.VAL[1]);
                 display.print(tlm.UNIT[1]);
                 display.setCursor(2, 37);
                 display.print(tlm.PARM[2]);
                 display.print(":");
-                if (fmod(tlm.VAL[2], 1) == 0)
-                    display.print(tlm.VAL[2], 0);
-                else
-                    display.print(tlm.VAL[2], 1);
+                display.printf(fmod(tlm.VAL[2], 1) == 0 ? "%.0f" : "%.1f", tlm.VAL[2]);
                 display.print(tlm.UNIT[2]);
                 display.setCursor(81, 37);
                 display.print(tlm.PARM[3]);
                 display.print(":");
-                if (fmod(tlm.VAL[3], 1) == 0)
-                    display.print(tlm.VAL[3], 0);
-                else
-                    display.print(tlm.VAL[3], 1);
+                display.printf(fmod(tlm.VAL[3], 1) == 0 ? "%.0f" : "%.1f", tlm.VAL[3]);
                 display.print(tlm.UNIT[3]);
                 display.setCursor(2, 46);
                 display.print(tlm.PARM[4]);
                 display.print(":");
-                display.print(tlm.VAL[4], 1);
+                display.printf("%.1f", tlm.VAL[4]);
                 display.print(tlm.UNIT[4]);
 
                 if (tlm.bits_valid)
@@ -1159,29 +1130,22 @@ PopupResult dispWindow(String line)
                 {
                     display.setCursor(68, x += 10);
                     display.drawYBitmap(61, x, &Temperature_Symbol[0], 5, 8, WHITE);
-                    display.print(aprs.wave_report.Temp, 2);
-                    display.print("C");
+                    display.printf("%.2fC", aprs.wave_report.Temp);
                 }
                 if (aprs.wave_report.flags & O_HS)
                 {
                     display.setCursor(68, x += 9);
-                    display.print("Hs: ");
-                    display.print(aprs.wave_report.Hs / 100, 1);
-                    display.print("M");
+                    display.printf("Hs:%0.1f M", aprs.wave_report.Hs / 100);
                 }
                 if (aprs.wave_report.flags & O_TZ)
                 {
                     display.setCursor(68, x += 9);
-                    display.print("Tz: ");
-                    display.print(aprs.wave_report.Tz, 1);
-                    display.print("S");
+                    display.printf("Tz: %0.1f S", aprs.wave_report.Tz);
                 }
                 if (aprs.wave_report.flags & O_BAT)
                 {
                     display.setCursor(68, x += 9);
-                    display.print("BAT: ");
-                    display.print(aprs.wave_report.Bat, 2);
-                    display.print("V");
+                    display.printf("BAT: %0.2fV", aprs.wave_report.Bat);
                 }
             }
 
@@ -1193,8 +1157,7 @@ PopupResult dispWindow(String line)
                 {
                     display.setCursor(68, x += 10);
                     display.drawYBitmap(61, x, &Temperature_Symbol[0], 5, 8, WHITE);
-                    display.print(aprs.wx_report.temp, 2);
-                    display.print("C");
+                    display.printf("%.1fC", aprs.wx_report.temp);
                 }
                 if (aprs.wx_report.flags & W_HUM)
                 {
@@ -1206,27 +1169,23 @@ PopupResult dispWindow(String line)
                 {
                     display.setCursor(68, x += 9);
                     display.drawYBitmap(61, x, &Pressure_Symbol[0], 5, 8, WHITE);
-                    display.print(aprs.wx_report.pressure, 1);
-                    display.print("hPa");
+                    display.printf("%.1fhPa", aprs.wx_report.pressure);
                 }
                 if (aprs.wx_report.flags & W_R24H)
                 {
                     display.setCursor(68, x += 9);
                     display.drawYBitmap(61, x, &Rain_Symbol[0], 5, 8, WHITE);
-                    display.print(aprs.wx_report.rain_24h, 1);
-                    display.print("mm");
+                    display.printf("%.1fmm.", aprs.wx_report.rain_24h);
                 }
                 if (aprs.wx_report.flags & W_PAR)
                 {
                     display.setCursor(61, x += 9);
                     display.printf("%c", 0x0f);
                     display.setCursor(68, x);
-                    display.print(aprs.wx_report.luminosity);
-                    display.print("W/m");
+                    display.printf("%dW/m", aprs.wx_report.luminosity);
                     if (aprs.wx_report.flags & W_UV)
                     {
-                        display.print("UV:");
-                        display.print(aprs.wx_report.uv);
+                        display.printf(" UV%d", aprs.wx_report.uv);
                     }
                 }
                 if (aprs.wx_report.flags & W_WS)
@@ -1236,10 +1195,7 @@ PopupResult dispWindow(String line)
                     int dirIdx = ((aprs.wx_report.wind_dir + 22) / 45) % 8;
                     if (dirIdx > 8)
                         dirIdx = 8;
-                    display.print(aprs.wx_report.wind_speed, 1);
-                    display.print("kPh(");
-                    display.print(directions[dirIdx]);
-                    display.print(")");
+                    display.printf("%.1fkPh(%s)", aprs.wx_report.wind_speed, directions[dirIdx]);
                 }
                 if (aprs.flags & F_HASPOS)
                 {
@@ -1273,8 +1229,7 @@ PopupResult dispWindow(String line)
                     display.setCursor(4, 65);
                     if (baseAvailable)
                     {
-                        display.print(dist, 1);
-                        display.print("Km");
+                        display.printf(dist > 999 ? "%.fKm" : "%.1fKm", dist);
                     }
                     else
                         display.print(fw::position::kUiUnavailable);
@@ -1289,15 +1244,18 @@ PopupResult dispWindow(String line)
             {
                 String str;
                 int l = 0;
+                char number[32];
                 display.setCursor(60, x += 10);
                 display.print("LAT:");
-                str = String(aprs.lat, 5);
+                snprintf(number, sizeof(number), "%.5f", aprs.lat);
+                str = number;
                 display.setCursor(85, x);
                 display.print(str);
 
                 display.setCursor(60, x += 9);
                 display.print("LON:");
-                str = String(aprs.lng, 5);
+                snprintf(number, sizeof(number), "%.5f", aprs.lng);
+                str = number;
                 display.setCursor(85, x);
                 display.print(str);
 
@@ -1330,8 +1288,7 @@ PopupResult dispWindow(String line)
                 display.print("DX:");
                 if (baseAvailable)
                 {
-                    display.print(dist, 1);
-                    display.print("Km");
+                    display.printf(dist > 999 ? "%.fKm" : "%.1fKm", dist);
                 }
                 else
                     display.print(fw::position::kUiUnavailable);
@@ -1339,25 +1296,17 @@ PopupResult dispWindow(String line)
                 if (aprs.flags & F_CSRSPD)
                 {
                     display.setCursor(61, x += 9);
-                    display.print("SPD: ");
-                    display.print(aprs.speed, 1);
-                    display.print("Kph");
+                    display.printf("SPD %.1fkPh", aprs.speed);
                     int dirIdx = ((aprs.course + 22) / 45) % 8;
                     if (dirIdx > 8)
                         dirIdx = 8;
                     display.setCursor(61, x += 9);
-                    display.print("CSD: ");
-                    display.print(aprs.course);
-                    display.print("(");
-                    display.print(directions[dirIdx]);
-                    display.print(")");
+                    display.printf("CSD %d(%s)", aprs.course, directions[dirIdx]);
                 }
                 if (aprs.flags & F_ALT)
                 {
                     display.setCursor(61, x += 9);
-                    display.print("ALT: ");
-                    display.print(aprs.altitude, 1);
-                    display.print("M");
+                    display.printf("ALT %.1fM", aprs.altitude);
                 }
                 if (aprs.flags & F_PHG)
                 {
@@ -1365,31 +1314,23 @@ PopupResult dispWindow(String line)
                     if (phg.heightFeet >= 0)
                     {
                         display.setCursor(61, x += 9);
-                        display.print("PHG: ");
-                        display.print(int(phg.heightMeters()));
-                        display.print("M");
+                        display.printf("PHG %dM.", int(phg.heightMeters()));
                     }
                     if (phg.powerWatts >= 0)
                     {
                         display.setCursor(61, x += 9);
-                        display.print("PWR: ");
-                        display.print(int(phg.powerWatts));
-                        display.print("Watt");
+                        display.printf("PWR %dWatt", int(phg.powerWatts));
                     }
                     if (phg.gainDb >= 0)
                     {
                         display.setCursor(61, x += 9);
-                        display.print("ANT: ");
-                        display.print(int(phg.gainDb));
-                        display.print("dBi");
+                        display.printf("ANT %ddBi", int(phg.gainDb));
                     }
                 }
                 if (aprs.flags & F_RNG)
                 {
                     display.setCursor(61, x += 9);
-                    display.print("RNG: ");
-                    display.print(aprs.radio_range);
-                    display.print("Km");
+                    display.printf("RNG %dKm", aprs.radio_range);
                 }
             }
             return flushPopup();

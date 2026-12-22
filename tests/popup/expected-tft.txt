@@ -1,15 +1,15 @@
 @base 49.0 -72.0
 N0CALL-7>APRS,WIDE1-1:!4903.50N/07201.75W>088/036/A=001234 text
-rendered 9882e514
+rendered 0c463539
   20,13 bold f800 "N0CALL-7"
   60,18 small 7ff "LAT:"
   85,18 small 7ff "49.05833"
   60,27 small 7ff "LON:"
   85,27 small 7ff "-72.02917"
   0,70 small fc00 "DX:6.8Km"
-  61,36 small ffff "SPD: 66.7Kph"
-  61,45 small ffff "CSD: 88(E)"
-  61,54 small ffff "ALT: 376.1M"
+  61,36 small ffff "SPD 66.7kPh"
+  61,45 small ffff "CSD 88(E)"
+  61,54 small ffff "ALT 376.1M"
 N0CALL-7>APRS:!4903.50N/07201.75W-Test
 rendered 9cb229c4
   20,13 bold f800 "N0CALL-7"
@@ -19,15 +19,15 @@ rendered 9cb229c4
   85,27 small 7ff "-72.02917"
   0,70 small fc00 "DX:6.8Km"
 N0CALL-15>APRS:!4903.50S/07201.75E>360/999 fast
-rendered 01de35ae
+rendered 3ceee77b
   20,13 bold f800 "N0CALL-15"
   60,18 small 7ff "LAT:"
   85,18 small 7ff "-49.05833"
   60,27 small 7ff "LON:"
   85,27 small 7ff "72.02917"
-  0,70 small fc00 "DX:17405.7Km"
-  61,36 small ffff "SPD: 1850.1Kph"
-  61,45 small ffff "CSD: 360(N)"
+  0,70 small fc00 "DX:17406Km"
+  61,36 small ffff "SPD 1850.1kPh"
+  61,45 small ffff "CSD 360(N)"
 N0CALL-7>APRS:!4903.50N/07201.75W>.../...
 rendered f0b05e58
   20,13 bold f800 "N0CALL-7"
@@ -45,78 +45,78 @@ rendered a981fed2
   85,27 small 7ff "-72.02500"
   0,70 small fc00 "DX:6.7Km"
 N0CALL-7>APRS:!4903.50N/07201.75W#PHG5132
-rendered baf8d9f4
+rendered 7052c7ec
   20,13 bold f800 "N0CALL-7"
   60,18 small 7ff "LAT:"
   85,18 small 7ff "49.05833"
   60,27 small 7ff "LON:"
   85,27 small 7ff "-72.02917"
   0,70 small fc00 "DX:6.8Km"
-  61,36 small ffff "PHG: 6M"
-  61,45 small ffff "PWR: 25Watt"
-  61,54 small ffff "ANT: 3dBi"
+  61,36 small ffff "PHG 6M."
+  61,45 small ffff "PWR 25Watt"
+  61,54 small ffff "ANT 3dBi"
 N0CALL-7>APRS:!4903.50N/07201.75W#PHG5132/A=-00123
-rendered b8ccf1ad
+rendered bf61eefd
   20,13 bold f800 "N0CALL-7"
   60,18 small 7ff "LAT:"
   85,18 small 7ff "49.05833"
   60,27 small 7ff "LON:"
   85,27 small 7ff "-72.02917"
   0,70 small fc00 "DX:6.8Km"
-  61,36 small ffff "ALT: -37.5M"
-  61,45 small ffff "PHG: 6M"
-  61,54 small ffff "PWR: 25Watt"
-  61,63 small ffff "ANT: 3dBi"
+  61,36 small ffff "ALT -37.5M"
+  61,45 small ffff "PHG 6M."
+  61,54 small ffff "PWR 25Watt"
+  61,63 small ffff "ANT 3dBi"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W>RNG0050
-rendered 0b4dadd7
+rendered 53b3839f
   20,13 bold f800 "N0CALL-7"
   60,18 small 7ff "LAT:"
   85,18 small 7ff "49.05833"
   60,27 small 7ff "LON:"
   85,27 small 7ff "-72.02917"
   0,70 small fc00 "DX:6.8Km"
-  61,36 small ffff "RNG: 80Km"
+  61,36 small ffff "RNG 80Km"
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036RNG0050
-rendered 944da364
+rendered e12a8195
   20,13 bold f800 "N0CALL-7"
   60,18 small 7ff "LAT:"
   85,18 small 7ff "49.05833"
   60,27 small 7ff "LON:"
   85,27 small 7ff "-72.02917"
   0,70 small fc00 "DX:6.8Km"
-  61,36 small ffff "SPD: 66.7Kph"
-  61,45 small ffff "CSD: 88(E)"
-  61,54 small ffff "RNG: 80Km"
+  61,36 small ffff "SPD 66.7kPh"
+  61,45 small ffff "CSD 88(E)"
+  61,54 small ffff "RNG 80Km"
 N0CALL-7>APRS:!/5L!!<*e7>7P[ text
-rendered d2355701
+rendered 898a9888
   20,13 bold f800 "N0CALL-7"
   60,18 small 7ff "LAT:"
   85,18 small 7ff "49.50000"
   60,27 small 7ff "LON:"
   85,27 small 7ff "-72.75001"
   0,70 small fc00 "DX:77.8Km"
-  61,36 small ffff "SPD: 67.1Kph"
-  61,45 small ffff "CSD: 88(E)"
+  61,36 small ffff "SPD 67.1kPh"
+  61,45 small ffff "CSD 88(E)"
 N0CALL-7>APRS:=/5L!!<*e7>{?!
-rendered de69f326
+rendered bb6abd6a
   20,13 bold f800 "N0CALL-7"
   60,18 small 7ff "LAT:"
   85,18 small 7ff "49.50000"
   60,27 small 7ff "LON:"
   85,27 small 7ff "-72.75001"
   0,70 small fc00 "DX:77.8Km"
-  61,36 small ffff "RNG: 32Km"
+  61,36 small ffff "RNG 32Km"
 N0CALL-7>S32U6T:`(_fn"Oj/"4T}QTH text
-rendered 3b0047e9
+rendered 1fb1a55c
   20,13 bold f800 "N0CALL-7"
   60,18 small 7ff "LAT:"
   85,18 small 7ff "33.42733"
   60,27 small 7ff "LON:"
   85,27 small 7ff "-12.12900"
-  0,70 small fc00 "DX:5147.4Km"
-  61,36 small ffff "SPD: 37.0Kph"
-  61,45 small ffff "CSD: 251(W)"
-  61,54 small ffff "ALT: 61.0M"
+  0,70 small fc00 "DX:5147Km"
+  61,36 small ffff "SPD 37.0kPh"
+  61,45 small ffff "CSD 251(W)"
+  61,54 small ffff "ALT 61.0M"
 N0CALL-7>APRS:!4903.50NS07201.75W#overlay
 rendered 0abbef4d
   20,13 bold f800 "N0CALL-7"
@@ -137,31 +137,31 @@ N0CALL-7>APRS:!0000.00N/00000.00E-null
 rendered 4cb86ce0
   20,13 bold f800 "N0CALL-7"
 N0CALL-7>APRS:$GPRMC,063909,A,3349.4302,N,11700.3721,W,43.022,89.3,291099,13.6,E*52
-rendered e202bcb4
+rendered d2c970e9
   20,13 bold f800 "N0CALL-7"
   60,18 small 7ff "LAT:"
   85,18 small 7ff "33.82384"
   60,27 small 7ff "LON:"
   85,27 small 7ff "-117.00620"
-  0,70 small fc00 "DX:4038.8Km"
-  61,36 small ffff "SPD: 79.7Kph"
-  61,45 small ffff "CSD: 89(E)"
+  0,70 small fc00 "DX:4039Km"
+  61,36 small ffff "SPD 79.7kPh"
+  61,45 small ffff "CSD 89(E)"
 N0CALL-7>APRS:$GPRMC,063909,V,3349.4302,N,11700.3721,W,43.022,89.3,291099,13.6,E*52
 rendered 37e6cdb4
   20,13 bold f800 "N0CALL-7"
 N0CALL-7>APRS:!4900.05N/07200.05W[088/005/A=100000
-rendered f6c77d23
+rendered 8082c986
   20,13 bold f800 "N0CALL-7"
   60,18 small 7ff "LAT:"
   85,18 small 7ff "49.00083"
   60,27 small 7ff "LON:"
   85,27 small 7ff "-72.00083"
   0,70 small fc00 "DX:0.1Km"
-  61,36 small ffff "SPD: 9.3Kph"
-  61,45 small ffff "CSD: 88(E)"
-  61,54 small ffff "ALT: 30480.0M"
+  61,36 small ffff "SPD 9.3kPh"
+  61,45 small ffff "CSD 88(E)"
+  61,54 small ffff "ALT 30480.0M"
 N0CALL-7>APRS:;LEADER   *092345z4903.50N/07201.75W>088/036
-rendered 07037b5f
+rendered ef29a82e
   20,13 bold f800 "LEADER"
   53,17 small 0 "By N0CALL-7"
   60,27 small ffff "LAT:"
@@ -169,8 +169,8 @@ rendered 07037b5f
   60,36 small ffff "LON:"
   85,36 small ffff "-72.02917"
   0,70 small fc00 "DX:6.8Km"
-  61,45 small ffff "SPD: 66.7Kph"
-  61,54 small ffff "CSD: 88(E)"
+  61,45 small ffff "SPD 66.7kPh"
+  61,54 small ffff "CSD 88(E)"
 N0CALL-7>APRS:;LEADER   _092345z4903.50N/07201.75W>088/036
 skipped
 N0CALL-7>APRS:)AID #2!4903.50N/07201.75WA
@@ -183,30 +183,30 @@ rendered 2daf9acc
   85,36 small ffff "-72.02917"
   0,70 small fc00 "DX:6.8Km"
 N0CALL-15>APRS:;LEADER   *092345z4903.50N/07201.75W_220/004g005t077h50b09900
-rendered 45f08fd7
+rendered 3d22a434
   20,13 bold f800 "LEADER"
   53,17 small 0 "By N0CALL-15"
-  68,27 small ffff "25.00C"
+  68,27 small ffff "25.0C"
   122,27 small ffff "50.0%"
   68,36 small ffff "990.0hPa"
   68,45 small ffff "6.4kPh(SW)"
   4,65 small ffff "6.8Km"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_220/004g005t077r000p001P000h50b09900wRSW
-rendered 3d01c09f
+rendered d9cdb028
   20,13 bold f800 "N0CALL-7"
-  68,18 small ffff "25.00C"
+  68,18 small ffff "25.0C"
   122,18 small ffff "50.0%"
   68,27 small ffff "990.0hPa"
-  68,36 small ffff "0.3mm"
+  68,36 small ffff "0.3mm."
   68,45 small ffff "6.4kPh(SW)"
   4,65 small ffff "6.8Km"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_360/120g005t-05p999h00b10325L012
-rendered a5d00044
+rendered 7644f4ff
   20,13 bold f800 "N0CALL-7"
-  68,18 small ffff "-20.56C"
+  68,18 small ffff "-20.6C"
   122,18 small ffff "100.0%"
   68,27 small ffff "1032.5hPa"
-  68,36 small ffff "253.7mm"
+  68,36 small ffff "253.7mm."
   61,45 small ffff "\x0f"
   68,45 small ffff "12W/m"
   68,54 small ffff "193.1kPh(N)"
@@ -223,12 +223,12 @@ rendered 9b6c4b7e
   68,26 small ffff "0.0kPh(E)"
   4,65 small ffff "6.8Km"
 N0CALL-7>APRS:_10090556c220s004g005t077r000p000P000h50b09900wRSW
-rendered 1b0854ed
+rendered dc7f9cc6
   20,13 bold f800 "N0CALL-7"
-  68,18 small ffff "25.00C"
+  68,18 small ffff "25.0C"
   122,18 small ffff "50.0%"
   68,27 small ffff "990.0hPa"
-  68,36 small ffff "0.0mm"
+  68,36 small ffff "0.0mm."
   68,45 small ffff "6.4kPh(SW)"
   20,30 small ffff "NO\x0aPOSITION"
 N0CALL-7>APRS:_10090556c000s000g000t...h..b.....
@@ -245,18 +245,18 @@ rendered 1b7c6f88
   85,27 small 7ff "-72.02917"
   0,70 small fc00 "DX:6.8Km"
 N0CALL-7>APRS:!4903.50N/07201.75W_220/004g005t077h50L045
-rendered 5c4e6907
+rendered e65f6810
   20,13 bold f800 "N0CALL-7"
-  68,18 small ffff "25.00C"
+  68,18 small ffff "25.0C"
   122,18 small ffff "50.0%"
   61,27 small ffff "\x0f"
   68,27 small ffff "45W/m"
   68,36 small ffff "6.4kPh(SW)"
   4,65 small ffff "6.8Km"
 N0CALL-7>APRS:!4903.50N/07201.75W_220/004g005t-01h00
-rendered 9100bf42
+rendered c098020d
   20,13 bold f800 "N0CALL-7"
-  68,18 small ffff "-18.33C"
+  68,18 small ffff "-18.3C"
   122,18 small ffff "100.0%"
   68,27 small ffff "6.4kPh(SW)"
   4,65 small ffff "6.8Km"
@@ -273,9 +273,9 @@ rendered e35619c9
   68,17 small ffff "45W/m"
   20,30 small ffff "NO\x0aPOSITION"
 N0CALL-7>APRS:!/5L!!<*e7_7P[g005t077h50b09900
-rendered bd0d9286
+rendered 33d17a7d
   20,13 bold f800 "N0CALL-7"
-  68,18 small ffff "25.00C"
+  68,18 small ffff "25.0C"
   122,18 small ffff "50.0%"
   68,27 small ffff "990.0hPa"
   68,36 small ffff "67.1kPh(E)"
@@ -429,10 +429,10 @@ rendered 906ade69
   2,46 small ffff "CH5:5.0"
   4,55 small ffff "BIT"
 N0CALL-7>APRS:T#005,12.25,-0.04,1000.5,99999,7
-rendered 06f4158a
+rendered aec1059d
   20,13 bold f800 "N0CALL-7"
   50,18 small 0 "TELEMETRY"
-  2,28 small ffff "Battery:12.3Volt"
+  2,28 small ffff "Battery:12.2Volt"
   81,28 small ffff "CH2:-0.0"
   2,37 small ffff "CH3:1000.5"
   81,37 small ffff "CH4:99999"
@@ -535,7 +535,7 @@ N0CALL1234567>APRS:!4903.50N/07201.75W-long call
 skipped
 @heading 45
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036
-rendered a0d32165
+rendered 24a9e770
   20,13 bold f800 "N0CALL-7"
   60,18 small 7ff "LAT:"
   85,18 small 7ff "49.05833"
@@ -543,12 +543,12 @@ rendered a0d32165
   85,27 small 7ff "-72.02917"
   0,17 small 7ff "H"
   0,70 small fc00 "DX:6.8Km"
-  61,36 small ffff "SPD: 66.7Kph"
-  61,45 small ffff "CSD: 88(E)"
+  61,36 small ffff "SPD 66.7kPh"
+  61,45 small ffff "CSD 88(E)"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_220/004g005t077h50b09900
-rendered 3c44e691
+rendered 5c3f93fa
   20,13 bold f800 "N0CALL-7"
-  68,18 small ffff "25.00C"
+  68,18 small ffff "25.0C"
   122,18 small ffff "50.0%"
   68,27 small ffff "990.0hPa"
   68,36 small ffff "6.4kPh(SW)"
@@ -556,7 +556,7 @@ rendered 3c44e691
   4,65 small ffff "6.8Km"
 @heading 300
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036
-rendered 669c3133
+rendered c87920aa
   20,13 bold f800 "N0CALL-7"
   60,18 small 7ff "LAT:"
   85,18 small 7ff "49.05833"
@@ -564,31 +564,31 @@ rendered 669c3133
   85,27 small 7ff "-72.02917"
   0,17 small 7ff "H"
   0,70 small fc00 "DX:6.8Km"
-  61,36 small ffff "SPD: 66.7Kph"
-  61,45 small ffff "CSD: 88(E)"
+  61,36 small ffff "SPD 66.7kPh"
+  61,45 small ffff "CSD 88(E)"
 @heading none
 @base none
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036
-rendered 3c5e0abb
+rendered 61611db2
   20,13 bold f800 "N0CALL-7"
   60,18 small 7ff "LAT:"
   85,18 small 7ff "49.05833"
   60,27 small 7ff "LON:"
   85,27 small 7ff "-72.02917"
   0,70 small fc00 "DX:--"
-  61,36 small ffff "SPD: 66.7Kph"
-  61,45 small ffff "CSD: 88(E)"
+  61,36 small ffff "SPD 66.7kPh"
+  61,45 small ffff "CSD 88(E)"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_220/004g005t077h50b09900
-rendered eeb97d4b
+rendered 7a69c0d4
   20,13 bold f800 "N0CALL-7"
-  68,18 small ffff "25.00C"
+  68,18 small ffff "25.0C"
   122,18 small ffff "50.0%"
   68,27 small ffff "990.0hPa"
   68,36 small ffff "6.4kPh(SW)"
   4,65 small ffff "--"
 @heading 45
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036
-rendered 898c2585
+rendered a0912850
   20,13 bold f800 "N0CALL-7"
   60,18 small 7ff "LAT:"
   85,18 small 7ff "49.05833"
@@ -596,8 +596,8 @@ rendered 898c2585
   85,27 small 7ff "-72.02917"
   0,17 small 7ff "H"
   0,70 small fc00 "DX:--"
-  61,36 small ffff "SPD: 66.7Kph"
-  61,45 small ffff "CSD: 88(E)"
+  61,36 small ffff "SPD 66.7kPh"
+  61,45 small ffff "CSD 88(E)"
 @heading none
 @tx 0 N0CALL-7 POSITION\nIGATE
 rendered 663e44d8
