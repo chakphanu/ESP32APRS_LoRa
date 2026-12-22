@@ -39,6 +39,12 @@ struct Transfer {
             {
                 sent = 0;
                 length = logStore().next(cursor, line);
+                if (!length && cursor.lost)
+                {
+                    length = snprintf(line, sizeof(line), "# %u rows were overwritten or cleared during the transfer\r\n",
+                                      unsigned(cursor.lost));
+                    cursor.lost = 0;
+                }
                 finished = !length;
                 if (finished)
                     break;

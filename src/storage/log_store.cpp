@@ -90,6 +90,7 @@ LogCursor LogStore::open(LogKind kind, uint32_t wanted)
         const std::lock_guard<TaskMutex> lock(mutex);
         ready = ring.skip(cursor, wanted, skipSteps);
     }
+    cursor.lost = 0; // The reader has not started.
     return cursor;
 }
 

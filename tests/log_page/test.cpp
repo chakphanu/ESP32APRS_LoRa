@@ -104,7 +104,7 @@ void refusals()
 }
 
 // Rows written while a slow client reads push out the ones it wanted. It
-// still gets whole rows, and none that came later.
+// still gets whole rows, none that came later, and the number it missed.
 void overtaken()
 {
     auto slow = get({{"kind", "trk"}, {"download", "1"}});
@@ -113,7 +113,8 @@ void overtaken()
     for (unsigned n = 150; n < 150 + 2200; ++n)
         push(LogKind::Tracker, "head\r\n", rowText(n));
     text += readAll(*slow, 50);
-    assert(text == "head\r\n" + rowText(0));
+    assert(text == "head\r\n" + rowText(0) +
+                       "# 149 rows were overwritten or cleared during the transfer\r\n");
 }
 
 void table()
