@@ -555,8 +555,10 @@ static void testOwner(const char *how)
 static void testModes()
 {
     assert(uploadKey(smallKey) == Upload::Ok);
+    // Into another character of the alphabet of the batches, so that it still looks like one.
     const auto damage = [](std::vector<std::string> parts) {
-        parts.back().back() ^= 1;
+        char &last = parts.back().back();
+        last = last == '!' ? '"' : last - 1;
         return parts;
     };
     unsigned number = 0;
@@ -594,6 +596,10 @@ static void testModes()
         pass(60);
         assert(commandsRun.size() == (mode == CommandMode::Signed) && info().next == (mode != CommandMode::Off));
     }
+    // A space is in no batch, so with one it is chat.
+    std::vector<std::string> spaced = messagesOf(trialPackets);
+    spaced.back().back() = ' ';
+    assert(uploadKey(lossKey) == Upload::Ok && offerAll(spaced) == Taken::Chat);
     // Insecure takes signed ones too. They keep their own confirmation.
     assert(uploadKey(lossKey) == Upload::Ok && offerAll(damage(messagesOf(trialPackets))) == Taken::Yes);
     pass(20);
