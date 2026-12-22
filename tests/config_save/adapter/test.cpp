@@ -490,6 +490,7 @@ static RestAnswer APRS_rest(RadioRest)
     assert(systemRebootPending && !mock::ownsDataLock);
     return RestAnswer::Resting;
 }
+static void APRS_resume() {}
 static constexpr int ESP_OK = 0;
 static int esp_task_wdt_status(void *) { return -1; }
 static void esp_task_wdt_reset() {}

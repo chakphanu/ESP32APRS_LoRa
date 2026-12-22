@@ -107,7 +107,8 @@ void restRadios()
 }
 // Off for good only before the deep sleep. The device goes on after the other cut.
 void darkenDisplay(bool forGood) { operations.push_back(forGood ? Operation::PanelOff : Operation::PanelDark); }
-void APRS_resume() { operations.push_back(Operation::RadioGoesOn); }
+void APRS_resume() { assert(false); } // Not without releaseRadios(), which lets the packets go.
+void releaseRadios() { operations.push_back(Operation::RadioGoesOn); }
 bool fw::board::tryPowerOff(const PowerControl &control, const fw::radio::RestClaim &rest)
 {
     assert(control.gpio == config.pwr_gpio && control.active == config.pwr_active && rest.mayCut());

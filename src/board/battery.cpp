@@ -59,7 +59,7 @@ void cutPower(BatteryShutdown shutdown)
     }
     // It is not known whether this pin feeds the radio. If it does, the setup fails, is
     // reported and repeated until the supply is back.
-    APRS_resume();
+    releaseRadios();
 }
 }
 #endif

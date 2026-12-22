@@ -18,12 +18,13 @@ struct Restarted {};
 
 uint32_t millis() { return now; }
 void delay(uint32_t ms) { now += ms; }
+void APRS_resume() { assert(!radiosHeld); resting = false; }
 void esp_restart() { throw Restarted{}; }
 void fw::settings::pauseForShutdown() { paused = true; }
 RestAnswer APRS_rest(RadioRest level)
 {
     // First nobody may write to the flash, and no packet may follow the one on air.
-    assert(paused && systemRebootPending && level == RadioRest::Asleep);
+    assert(paused && systemRebootPending && radiosHeld && level == RadioRest::Asleep);
     askedAt = now;
     if (int32_t(now - freeAt) < 0)
         return RestAnswer::OnAir;
@@ -76,5 +77,15 @@ int main()
             const uint32_t never = restartWhile(1000000, start);
             assert(never >= 10200 && never < 10300 && !resting && errorLogs == 2);
         }
+    // The cut of a buoy: no frame begins before the radios are released.
+    watched = false;
+    now = 0;
+    freeAt = 4000;
+    systemRebootPending = paused = true;
+    resting = radiosHeld = false;
+    restRadios();
+    assert(resting && radiosHeld);
+    releaseRadios();
+    assert(!resting && !radiosHeld);
     puts("A planned restart waits for the radios, and not for ever");
 }

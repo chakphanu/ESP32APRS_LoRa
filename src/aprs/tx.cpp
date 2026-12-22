@@ -203,7 +203,7 @@ static bool refusesPackets(uint8_t channel, const RadioConfig &radio)
 // for a later pass. Before a restart nothing may follow the frame on air.
 static bool handToRadio(uint8_t channel, const RadioConfig &radio, txQueueType &entry)
 {
-    if (systemRebootPending || APRS_radioResting())
+    if (systemRebootPending || radiosHeld || APRS_radioResting())
         return false;
     const fw::radio::SameSettings same(channel);
     if (!same || !transmits(radio))

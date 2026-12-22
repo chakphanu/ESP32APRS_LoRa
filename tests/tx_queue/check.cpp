@@ -55,6 +55,7 @@ static uint32_t rfQueuedMs;
 static bool radioFailed[2] = {};
 static bool resting = false; // Asleep: every radio is Off then.
 volatile bool systemRebootPending = false;
+std::atomic<bool> radiosHeld{false};
 bool APRS_radioResting() { return resting; }
 fw::radio::RadioStatus APRS_radioStatus(uint8_t channel)
 {
@@ -418,11 +419,12 @@ static void testRest()
     assert(rf.size() == PKGTXSIZE - others && std::count(rf.begin(), rf.end(), line) == 1);
 }
 
-// Before a restart no packet follows the frame on air.
-static void testRestart()
+// Before a restart no packet follows the frame on air. The same before a cut of the supply,
+// after which they go out.
+static void testRestart(bool cut)
 {
     rf.clear();
-    systemRebootPending = true;
+    (cut ? radiosHeld = true : systemRebootPending = true);
     assert(push(line, RF_CHANNEL));
 #ifdef RF2
     assert(push(line, RF2_CHANNEL));
@@ -432,7 +434,7 @@ static void testRestart()
 #ifdef RF2
     assert(!tx2IsPending());
 #endif
-    systemRebootPending = false;
+    systemRebootPending = radiosHeld = false;
     pollAfter();
     assert(rf.size() == 1);
     finish();
@@ -672,7 +674,8 @@ int main()
     testSettingUp();
     testFailedRadio();
     testRest();
-    testRestart();
+    testRestart(false);
+    testRestart(true);
     testHeard();
     testLostInSleep();
     testConcurrentProducers();

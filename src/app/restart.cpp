@@ -9,8 +9,17 @@
 // frame 9 s at CR 4/5. Slower ones and a radio that does not end are cut.
 constexpr uint32_t radioWaitMs = 10000;
 
+std::atomic<bool> radiosHeld{false};
+
+void releaseRadios()
+{
+    radiosHeld = false;
+    APRS_resume();
+}
+
 void restRadios()
 {
+    radiosHeld = true;
     const uint32_t start = millis();
     while (APRS_rest(RadioRest::Asleep) != RestAnswer::Resting)
     {
@@ -33,7 +42,7 @@ void systemRestart(const char *reason)
 {
     fw::settings::pauseForShutdown();
     log_e("System restart: %s", reason);
-    systemRebootPending = true; // From here on taskAPRS hands no packet to a radio.
+    systemRebootPending = true;
     restRadios();
     delay(200); // let the UART drain before the reset
     esp_restart();
