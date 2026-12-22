@@ -10,7 +10,7 @@ constexpr uint32_t displayTimeoutMs = 200;
 bool initialized = false;
 bool bootRequested = false;
 uint8_t savedRotation = 0;
-bool switchedOff = false; // And no order to switch it on has reached it since.
+bool switchedOff = true; // No order to switch the panel on is known to have reached it since.
 
 void sendCommand(uint8_t command)
 {
@@ -51,6 +51,8 @@ bool beginWithLease(bool probe)
             return false;
     }
 
+    // begin() switches the panel on, but does not tell whether the order has arrived.
+    switchedOff = true;
 #ifdef SH1106
     // The legacy SH1106 driver owns a static buffer and begins Wire internally.
     // Its void initialization routine cannot report device acknowledgement.

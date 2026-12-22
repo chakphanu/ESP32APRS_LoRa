@@ -30,7 +30,7 @@ int deniedAt = 0;
 bool wrongWire = false;
 bool bindingPresent = true;
 uint8_t probeResult = 0;
-int probes = 0;
+int probes = 0, switchOrders = 0;
 bool probeActive = false;
 std::string wireBytes;
 
@@ -75,7 +75,7 @@ size_t TwoWire::write(uint8_t value) {
 uint8_t TwoWire::endTransmission(bool stop) {
     assert(leased && this == &Wire && probeActive && stop);
     probeActive = false;
-    ++probes;
+    ++(wireBytes.empty() ? probes : switchOrders);
 #ifdef OLED
     if (!wireBytes.empty()) {
         assert(wireBytes == std::string("\0\xAF", 2));
@@ -590,9 +590,15 @@ int main(int argc, char **argv) {
         probeResult = 0;
         untilDrawn();
         assert(display.panelOn);
-        const int sent = probes;
+        const int sent = switchOrders;
         run(20000);
-        assert(probes == sent);
+        assert(switchOrders == sent);
+        // The order of the setup is lost: the first picture brings it again.
+        invalidateOledPower();
+        assert(restoreOled());
+        display.panelOn = false;
+        untilDrawn();
+        assert(display.panelOn);
         toDark();
         pressDisplayButton();
         serviceDisplay();
