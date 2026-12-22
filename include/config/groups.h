@@ -36,4 +36,9 @@ struct Refused
 // a value that is not in use now does not count. Hold a Read, or call it before the tasks.
 unsigned checkSettings(const Config_Struct &config, void (*found)(const Refused &));
 
+// The same for a change from before to now. It counts only what the change has caused:
+// a value that it set, or one that was not refused before. found gets the context.
+unsigned checkChange(const Config_Struct &before, const Config_Struct &now, void (*found)(const Refused &, void *context),
+                     void *context);
+
 } // namespace fw::settings

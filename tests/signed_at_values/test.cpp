@@ -1,0 +1,106 @@
+#include "Arduino.h"
+#include "config.h"
+#include "config/groups.h"
+#include "handleATCommand.h"
+#include "main.h"
+#include "signed_commands.h"
+#include "stdlib_noniso.h"
+#include <string>
+
+using namespace fw::signed_at;
+using namespace fw::settings;
+
+Configuration config;
+static Configuration before, flash;
+
+// The host C library lacks these two ESP32 integer conversion functions.
+extern "C" char *itoa(int value, char *out, int base) { return ltoa(value, out, base); }
+extern "C" char *utoa(unsigned int value, char *out, int base) { return ultoa(value, out, base); }
+
+bool fw::settings::save()
+{
+    flash = config;
+    return true;
+}
+
+// As in src/messaging/signed_at.cpp.
+struct Handler final : Executor
+{
+    void run(const char *command, char *reply, size_t size) override
+    {
+        snprintf(reply, size, "%s", handleATCommand(command, AtSource::Message, 0).c_str());
+    }
+    bool accept(char *problem, size_t size) override
+    {
+        std::string all;
+        checkChange(before, config, [](const Refused &refused, void *out) {
+            auto &text = *static_cast<std::string *>(out);
+            if (text.empty())
+                text = std::string(refused.in.key) + " " + refused.field.key + " " + issueName(refused.issue);
+        }, &all);
+        if (all.empty())
+            return true;
+        config = before;
+        snprintf(problem, size, "%s", all.c_str());
+        return false;
+    }
+};
+
+static std::string send(const std::string &commands, Source source)
+{
+    Handler handler;
+    before = config;
+    return runCommands(1, commands.c_str(), handler, source).reply;
+}
+
+static bool unchanged(const Configuration &old) { return !memcmp(&config, &old, sizeof(old)) && !memcmp(&flash, &old, sizeof(old)); }
+
+static void checkIntervals()
+{
+    static Configuration old;
+    config.trk_gps = false; // So that the plain interval of the tracker counts.
+    old = flash = config;
+    const struct { const char *interval, *switches; int min; } reports[] = {
+        {"DIGI_INTERVAL", "AT+DIGI_EN=1^AT+DIGI_BCN=1^", 10}, {"IGATE_INTERVAL", "AT+IGATE_BCN=1^", 10}, {"TRK_INTERVAL", "AT+TRK_EN=1^", 5},
+        {"WX_INTERVAL", "AT+WX_EN=1^", 10}, {"TLM0_DATA_INTERVAL", "AT+TLM0_EN=1^", 10}, {"TLM0_INFO_INTERVAL", "AT+TLM0_EN=1^", 10}};
+    for (const Source source : {Source::Plain, Source::Signed})
+        for (const auto &report : reports)
+            // 65536 becomes 0 in the setting.
+            for (const std::string value : {"0", "1", "", "x", "-65536", "65536", std::to_string(report.min - 1).c_str(), std::to_string(report.min).c_str()})
+            {
+                const bool good = value == std::to_string(report.min);
+                const std::string reply = send(std::string(report.switches) + "AT+" + report.interval + "=" + value + "^AT+SAVECONFIG", source);
+                if ((reply.find("NOT DONE, ") == std::string::npos) != good || (!good && !unchanged(old)))
+                {
+                    printf("%s=%s: %s\n", report.interval, value.c_str(), reply.c_str());
+                    abort();
+                }
+                assert(!good || reply.find("Configuration Saved") != std::string::npos);
+                config = flash = old;
+            }
+    // The three intervals of SmartBeacon.
+    config.trk_gps = config.trk_smartbeacon = true;
+    old = flash = config;
+    for (const char *name : {"TRK_SLOWINTERVAL", "TRK_MAXINTERVAL", "TRK_MININTERVAL"})
+        assert(send(std::string("AT+") + name + "=0^AT+SAVECONFIG", Source::Plain).find("NOT DONE, tracker_position ") == 0 && unchanged(old));
+    // The way around: the interval first, while nobody uses it, and then the switch.
+    assert(send("AT+TRK_INTERVAL=0^AT+SAVECONFIG", Source::Plain).find("Saved") != std::string::npos);
+    old = config;
+    assert(send("AT+TRK_SMARTBEACON=0^AT+SAVECONFIG", Source::Plain) == "NOT DONE, tracker_position interval out_of_range" && unchanged(old));
+    assert(send("AT+TRK_GPS=0", Source::Plain) == "NOT DONE, tracker_position interval out_of_range" && unchanged(old));
+}
+
+int main()
+{
+    // Only a few settings matter here, so there is no need for the factory settings of a board.
+    config.digi_interval = config.igate_interval = config.wx_interval = config.trk_interval = 600;
+    config.tlm0_data_interval = config.tlm0_info_interval = 600;
+    config.trk_slowinterval = 600;
+    config.trk_maxinterval = 30;
+    config.trk_mininterval = 10;
+    config.trk_lspeed = 3;
+    config.trk_hspeed = 80;
+    config.trk_minangle = 25;
+    checkIntervals();
+    puts("Commands of messages keep the rules of the settings");
+}

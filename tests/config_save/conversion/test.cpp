@@ -66,7 +66,7 @@ int main()
         Edit edit;
         config.trk_interval = 90;
     }
-    assert(captureSettings());
+    assert(copySettings(Copy::Trial));
     checkFile(60);
     assert(saveAndUnlock() && hasKey());
     checkFile(90);

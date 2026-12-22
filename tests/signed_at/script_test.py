@@ -146,6 +146,7 @@ with tempfile.TemporaryDirectory() as folder:
                           ("spaces", "AT+TITLE=" + " " * 150 + "x")):
         stopped(text, *sign, command)
     stopped("last command", *sign, "AT+RESET", "AT")
+    stopped("after all settings", *sign, "AT+DIGI_EN=1", "AT+SAVECONFIG", "AT+DIGI_BCN=1")
     stopped("on trial", *sign, "AT+RF_FREQ=433.775", "AT+SAVECONFIG")
     stopped("holds 189 if it needs a trial", *sign, "AT+RF_FREQ=433.775", "AT+TITLE=" + "x" * 162)
     stopped("not a callsign", "sign", "--yes", "--key", key, "--from", "n0call", "--to", "N0CALL-100", "AT")

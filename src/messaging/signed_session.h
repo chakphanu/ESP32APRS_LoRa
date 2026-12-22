@@ -51,12 +51,15 @@ public:
     // now on. False if one runs. During a trial none can run.
     virtual bool holdUpdates() = 0;
     virtual void releaseUpdates() = 0;
+    // Around the commands of a batch that changes settings. Begin copies them for
+    // accept() and undo. False without memory.
+    virtual bool beginBatch() = 0;
+    virtual void undoBatch() = 0;
+    virtual void endBatch() = 0;
     // Untouched: nobody has edited the settings since lockSettings(). Capture: copy
-    // them, into the room of an earlier copy if there is one, so only the first can
-    // fail. Restore: go back to the copy.
+    // them, into the room of an earlier copy if there is one, so only the first can fail.
     virtual bool settingsUntouched() = 0;
     virtual bool captureSettings() = 0;
-    virtual void restoreSettings() = 0;
     // Write the copy to flash and unlock. False if not certain: they stay locked.
     virtual bool keepSettings() = 0;
     // No radio has a frame, which would keep the new settings from its chip.
@@ -80,7 +83,7 @@ protected:
 };
 
 enum class Phase : uint8_t { Idle, Announced, Applying, OnTrial, Saving, Restarting };
-enum class Signal : uint8_t { Init, Restart, Trial, Busy, GiveUp, Edited, NoMemory, Changed, Applied, Failed, Confirm, Saved, NotSaved, Timeout };
+enum class Signal : uint8_t { Init, Restart, Trial, Busy, GiveUp, Edited, NoMemory, Undone, Changed, Applied, Failed, Confirm, Saved, NotSaved, Timeout };
 enum class Cause : uint8_t { Initial, Requested, ReplySent, RadioBusy, SettingsEdited, SettingsFailed, Confirmed, SaveFailed, NoConfirmation, NotPossible };
 
 class Session
@@ -125,6 +128,8 @@ private:
     void change(uint32_t now);
     void apply(uint32_t now);
     void fail(uint32_t now);
+    void cancelRestart(Source source);
+    void endUnchanged(Signal signal, uint32_t now);
     void giveUp(Signal signal, const char *reason, uint32_t now);
     void keep(uint32_t now);
     void send(Signal signal, uint32_t now);

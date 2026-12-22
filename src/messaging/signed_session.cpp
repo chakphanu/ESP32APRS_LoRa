@@ -8,6 +8,7 @@ namespace fw::signed_at {
 namespace {
 constexpr char notSaved[] = "NOT STARTED, SAVE THE SETTINGS IN USE FIRST";
 constexpr char notMarked[] = "NOT DONE, FLASH FAILED";
+constexpr char noMemory[] = "NOT DONE, NO MEMORY";
 constexpr char confirmedText[] = "CONFIRMED", refusedText[] = "NOT CONFIRMED";
 using Decision = fsm::Decision<Phase, Cause>;
 
@@ -32,8 +33,8 @@ Decision decide(Phase phase, Signal signal)
             return Decision::transition(Phase::Idle, Cause::SettingsFailed);
         if (signal == Signal::Changed)
             return Decision::transition(Phase::Applying, Cause::ReplySent);
-        if (signal == Signal::Failed)
-            return Decision::transition(Phase::Restarting, Cause::SettingsFailed);
+        if (signal == Signal::Undone)
+            return Decision::transition(Phase::Idle, Cause::SettingsFailed);
         break;
     case Phase::Applying:
         if (signal == Signal::Applied)
@@ -72,6 +73,13 @@ public:
     {
         board.run(command, reply, size);
         board.ranPlain(sender, command, reply);
+    }
+    bool accept(char *problem, size_t size) override
+    {
+        const bool good = board.accept(problem, size);
+        if (!good)
+            board.ranPlain(sender, "all of them", "UNDONE");
+        return good;
     }
 
 private:
@@ -211,26 +219,32 @@ void Session::run(const Event &event, uint32_t now)
         return start(event, now);
 
     const bool restarts = plan == Plan::Run && restartsDevice(event.text);
-    if (restarts && !board.holdUpdates())
-    {
+    const bool changes = plan == Plan::Run && changesSettings(event.text);
+    const auto refuse = [&](const char *reason) {
         if (event.source == Source::Plain)
-            limits.giveBack(savesSettings(event.text), true);
-        return answer(event.sender, event.source, event.index, "NOT DONE, FIRMWARE UPDATE RUNS");
-    }
+            limits.giveBack(savesSettings(event.text), restarts);
+        answer(event.sender, event.source, event.index, reason);
+    };
+    if (restarts && !board.holdUpdates())
+        return refuse("NOT DONE, FIRMWARE UPDATE RUNS");
     if (restarts && event.source == Source::Plain && !board.markRestart())
     {
         board.releaseUpdates();
-        limits.giveBack(savesSettings(event.text), true);
-        return answer(event.sender, event.source, event.index, notMarked);
+        return refuse(notMarked);
+    }
+    if (changes && !board.beginBatch())
+    {
+        if (restarts)
+            cancelRestart(event.source);
+        return refuse(noMemory);
     }
     const Outcome outcome = runAll(board, event.sender, event.index, event.text, event.source);
+    if (changes)
+        board.endBatch();
     if (restarts && !outcome.restart)
-    {
-        // A command before the restart failed. A trial keeps its mark.
-        board.releaseUpdates();
-        if (event.source == Source::Plain && machine.state() == Phase::Idle)
-            board.unmarkRestart();
-    }
+        cancelRestart(event.source); // A command before it failed, or a value was refused.
+    if (outcome.refused && event.source == Source::Plain)
+        limits.giveBack(savesSettings(event.text), restarts);
     board.reply(event.sender, outcome.reply, event.source == Source::Signed);
     if (outcome.restart)
     {
@@ -238,6 +252,14 @@ void Session::run(const Event &event, uint32_t now)
         queued = now;
         idle = false;
     }
+}
+
+// A trial keeps its mark.
+void Session::cancelRestart(Source source)
+{
+    board.releaseUpdates();
+    if (source == Source::Plain && machine.state() == Phase::Idle)
+        board.unmarkRestart();
 }
 
 void Session::start(const Event &event, uint32_t now)
@@ -312,8 +334,8 @@ void Session::keep(uint32_t now)
         answerTrial("NOT SAVED YET, TRYING AGAIN");
 }
 
-// Nothing was changed yet.
-void Session::giveUp(Signal signal, const char *reason, uint32_t now)
+// The settings are the old ones, and no radio has seen others.
+void Session::endUnchanged(Signal signal, uint32_t now)
 {
     send(signal, now);
     board.restartAfter(0);
@@ -323,6 +345,11 @@ void Session::giveUp(Signal signal, const char *reason, uint32_t now)
         limits.giveBack(true, true);
         board.unmarkRestart();
     }
+}
+
+void Session::giveUp(Signal signal, const char *reason, uint32_t now)
+{
+    endUnchanged(signal, now);
     answerTrial(reason);
 }
 
@@ -337,17 +364,22 @@ void Session::change(uint32_t now)
     }
     if (!board.settingsUntouched())
         return giveUp(Signal::Edited, notSaved, now);
-    if (!board.captureSettings())
-        return giveUp(Signal::NoMemory, "NO MEMORY", now);
+    // The second one only takes the room for later.
+    if (!board.beginBatch() || !board.captureSettings())
+    {
+        board.endBatch();
+        return giveUp(Signal::NoMemory, noMemory, now);
+    }
     const Outcome outcome = runAll(board, sender, trial.index, commands, trialSource);
     if (!outcome.complete)
+        board.undoBatch(); // At once, so that the radio keeps the old settings.
+    board.endBatch();
+    if (!outcome.complete)
     {
-        // At once, so that the radio keeps the old settings and the answer leaves with them.
-        board.restoreSettings();
-        fail(now);
+        endUnchanged(Signal::Undone, now);
         return board.reply(sender, outcome.reply, trialSource == Source::Signed);
     }
-    board.captureSettings(); // What a confirmation saves. It has the room by now.
+    board.captureSettings(); // What a confirmation saves.
     board.applyWifi();
     strcpy(result, outcome.reply);
     looked = now;

@@ -14,6 +14,7 @@
 #include <memory>
 #include <new>
 #include <type_traits>
+#include <utility>
 
 namespace fw::settings {
 namespace {
@@ -52,9 +53,11 @@ uint64_t markOf(const Configuration &settings)
 enum class Writer : uint8_t { Idle, Writing, Stopped };
 std::atomic<Writer> writer{Writer::Idle};
 
-// The settings on trial, while saves are locked. In heap, because it is needed
-// for ten minutes at a time.
-std::unique_ptr<Configuration, decltype(&std::free)> captured(nullptr, std::free);
+// By Copy. In heap, because they are seldom needed.
+using Stored = std::unique_ptr<Configuration, decltype(&std::free)>;
+Stored copies[] = {{nullptr, std::free}, {nullptr, std::free}, {nullptr, std::free}};
+static_assert(sizeof(copies) / sizeof(copies[0]) == static_cast<size_t>(Copy::Trial) + 1);
+Stored &stored(Copy copy) { return copies[static_cast<size_t>(copy)]; }
 
 constexpr unsigned queueTimeoutMs = 1500;
 
@@ -169,12 +172,12 @@ bool Edit::save()
     return false;
 }
 
-bool Edit::write(bool useCaptured)
+bool Edit::write(bool trial)
 {
     if (!locked_)
         return false;
 
-    const Slot::Ticket ticket = slot ? slot->submit(useCaptured ? *captured : config) : 0;
+    const Slot::Ticket ticket = slot ? slot->submit(trial ? *stored(Copy::Trial) : config) : 0;
     if (!ticket)
     {
         unlock();
@@ -333,7 +336,8 @@ bool savesLocked()
 
 void unlockSaves()
 {
-    captured.reset();
+    dropCopy(Copy::Old);
+    dropCopy(Copy::Trial);
     locked = false;
 }
 
@@ -343,32 +347,47 @@ bool settingsUntouched()
     return lock && markOf(config) == savedMark;
 }
 
-bool captureSettings()
+bool copySettings(Copy to)
 {
-    if (!captured)
+    Stored &copy = stored(to);
+    if (!copy)
     {
         void *const storage = allocateStorage(alignof(Configuration), sizeof(Configuration));
         if (!storage)
             return false;
-        captured.reset(new (storage) Configuration);
+        copy.reset(new (storage) Configuration);
     }
     Edit lock(true);
     if (lock)
-        *captured = config;
+        *copy = config;
     return static_cast<bool>(lock);
 }
 
-void restoreSettings()
+void moveCopy(Copy from, Copy to) { stored(to) = std::move(stored(from)); }
+void dropCopy(Copy copy) { stored(copy).reset(); }
+
+void restoreSettings(Copy from)
 {
     Edit edit;
-    if (edit && captured)
-        config = *captured;
+    if (edit && stored(from))
+        config = *stored(from);
+}
+
+bool keepOrRestore(Copy before, bool (*good)(const Configuration &before, const Configuration &now, void *context), void *context)
+{
+    Edit edit;
+    if (!edit)
+        return false;
+    if (!stored(before) || good(*stored(before), config, context))
+        return true;
+    config = *stored(before);
+    return false;
 }
 
 bool saveAndUnlock()
 {
     Edit edit(true);
-    if (!captured || !edit.write(true))
+    if (!stored(Copy::Trial) || !edit.write(true))
         return false;
     unlockSaves();
     return true;

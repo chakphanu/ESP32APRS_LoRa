@@ -556,6 +556,45 @@ static void testRestartWhilePaused()
     assert(resume());
 }
 
+// Changes that belong together are taken or undone as one.
+static void testCopies()
+{
+    setRevision(210);
+    assert(copySettings(Copy::Batch));
+    setRevision(211);
+    static bool asked;
+    asked = false;
+    const auto answer = [](bool good) {
+        return keepOrRestore(Copy::Batch, [](const Configuration &before, const Configuration &now, void *context) {
+            assertRevision(before, 210);
+            assertRevision(now, 211);
+            asked = true;
+            return *static_cast<bool *>(context);
+        }, &good);
+    };
+    assert(answer(true) && asked);
+    assertRevision(config, 211);
+    const uint32_t watched = generation();
+    assert(!answer(false));
+    assertRevision(config, 210);
+    assert(generation() != watched);
+
+    // From a batch to the old settings of a trial. The end of the trial drops them.
+    moveCopy(Copy::Batch, Copy::Old);
+    setRevision(212);
+    restoreSettings(Copy::Batch);
+    assertRevision(config, 212);
+    restoreSettings(Copy::Old);
+    assertRevision(config, 210);
+    unlockSaves();
+    setRevision(202);
+    restoreSettings(Copy::Old);
+    assertRevision(config, 202);
+    // Without a copy there is nothing to compare or to undo.
+    asked = false;
+    assert(keepOrRestore(Copy::Batch, [](const Configuration &, const Configuration &, void *) { return !(asked = true); }, nullptr) && !asked);
+}
+
 // Settings that a restart would change must not be locked in, and nothing may
 // be written while they are locked.
 static void testLockedSaves()
@@ -580,14 +619,14 @@ static void testLockedSaves()
         setRevision(202);
         assert(!edit.save());
     }
-    assert(captureSettings() && writes == before);
+    assert(copySettings(Copy::Trial) && writes == before);
     // A failed trial goes back to the copy, and everybody who watches the settings sees it.
     {
         Edit edit;
         setRevision(206);
     }
     const uint32_t watched = generation();
-    restoreSettings();
+    restoreSettings(Copy::Trial);
     assertRevision(config, 202);
     assert(generation() != watched);
     {
@@ -595,14 +634,14 @@ static void testLockedSaves()
         setRevision(203);
     }
     // The next copy takes the place of this one.
-    assert(captureSettings());
-    restoreSettings();
+    assert(copySettings(Copy::Trial));
+    restoreSettings(Copy::Trial);
     assertRevision(config, 203);
     {
         Edit edit;
         setRevision(202);
     }
-    assert(captureSettings() && writes == before);
+    assert(copySettings(Copy::Trial) && writes == before);
     {
         Edit edit;
         setRevision(204);
@@ -626,6 +665,7 @@ static void testLockedSaves()
     unlockSaves();
     assert(save());
 
+    testCopies();
     // Something is only in RAM, down to the last byte of the settings.
     for (const size_t at : {size_t{0}, sizeof(config) / 2, sizeof(config) - 1})
     {
@@ -803,9 +843,9 @@ int main(int argc, char **argv)
         testLockedSaves();
         testPublishedStandby();
         testReadGeneration();
-        // Two reloads and one captured copy each allocate once, like the initial
+        // Two reloads and two copies each allocate once, like the initial
         // slot (including the failed PSRAM attempt, if any).
-        assert(psramAllocations + internalAllocations == 4 * allocations);
+        assert(psramAllocations + internalAllocations == 5 * allocations);
         testStoppedWrites();
     }
 

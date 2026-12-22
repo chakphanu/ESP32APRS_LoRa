@@ -3,6 +3,7 @@
 #include "config.h"
 #include "settings/groups.h"
 #include "settings/ports.h"
+#include <cstring>
 
 namespace fw::settings {
 namespace {
@@ -85,24 +86,64 @@ LiveGroups liveGroups()
     return {groups, groups + sizeof(groups) / sizeof(groups[0])};
 }
 
+namespace {
+
+const char *sideOf(const LiveGroup &in, const Configuration &config, unsigned row)
+{
+    return reinterpret_cast<const char *>(&config) + in.offset + row * in.rowSize;
+}
+
+template <typename Look> void eachRow(Look look)
+{
+    for (const LiveGroup &in : liveGroups())
+        for (unsigned row = 0; row < (in.rows ? in.rows : 1); ++row)
+            look(in, row);
+}
+
+// Whether both drafts have the same value.
+bool same(const Field &field, const void *a, const void *b)
+{
+    if (field.store != Store::Chars)
+        return numberOf(field, a) == numberOf(field, b);
+    size_t sizeA, sizeB;
+    const char *const textA = textOf(field, a, sizeA), *const textB = textOf(field, b, sizeB);
+    return sizeA == sizeB && !std::memcmp(textA, textB, sizeA);
+}
+
+} // namespace
+
 unsigned checkSettings(const Configuration &config, void (*found)(const Refused &))
 {
     unsigned count = 0;
-    alignas(8) uint8_t draft[maxDraft];
-    for (const LiveGroup &in : liveGroups())
-    {
-        const char *live = reinterpret_cast<const char *>(&config) + in.offset;
-        for (unsigned row = 0; row < (in.rows ? in.rows : 1); ++row)
+    eachRow([&](const LiveGroup &in, unsigned row) {
+        alignas(8) uint8_t draft[maxDraft];
+        readLive(in.group, sideOf(in, config, row), draft, row);
+        for (unsigned i = 0; i < in.group.count; ++i)
+            if (const Issue issue = check(in.group, i, draft); issue != Issue::None)
+            {
+                found({in, static_cast<uint8_t>(row), in.group.fields[i], issue});
+                ++count;
+            }
+    });
+    return count;
+}
+
+unsigned checkChange(const Configuration &before, const Configuration &now, void (*found)(const Refused &, void *context), void *context)
+{
+    unsigned count = 0;
+    eachRow([&](const LiveGroup &in, unsigned row) {
+        alignas(8) uint8_t draft[maxDraft], old[maxDraft];
+        readLive(in.group, sideOf(in, now, row), draft, row);
+        readLive(in.group, sideOf(in, before, row), old, row);
+        for (unsigned i = 0; i < in.group.count; ++i)
         {
-            readLive(in.group, live + row * in.rowSize, draft, row);
-            for (unsigned i = 0; i < in.group.count; ++i)
-                if (const Issue issue = check(in.group, i, draft); issue != Issue::None)
-                {
-                    found({in, static_cast<uint8_t>(row), in.group.fields[i], issue});
-                    ++count;
-                }
+            const Issue issue = check(in.group, i, draft);
+            if (issue == Issue::None || (same(in.group.fields[i], draft, old) && check(in.group, i, old) != Issue::None))
+                continue;
+            found({in, static_cast<uint8_t>(row), in.group.fields[i], issue}, context);
+            ++count;
         }
-    }
+    });
     return count;
 }
 

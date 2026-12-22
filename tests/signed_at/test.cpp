@@ -601,6 +601,16 @@ struct Fake final : Executor
 {
     std::vector<std::string> ran;
     const char *save = "OK";
+    bool good = true;
+    unsigned asked = 0;
+    bool accept(char *problem, size_t size) override
+    {
+        ++asked;
+        ran.push_back("?");
+        if (!good)
+            snprintf(problem, size, "digi_beacon interval out_of_range");
+        return good;
+    }
     void run(const char *command, char *reply, size_t size) override
     {
         ran.push_back(command);
@@ -621,7 +631,14 @@ static void testCommands()
         if (reply != outcome.reply)
             printf("%s: %s\n", commands, outcome.reply);
         assert(outcome.complete == (!strstr(outcome.reply, "ERR") && !strstr(outcome.reply, "Failed")));
-        assert(reply == outcome.reply && fake.ran.size() == ran && outcome.restart == restart);
+        assert(reply == outcome.reply && fake.ran.size() == ran + 1 && fake.asked == 1 && outcome.restart == restart && !outcome.refused);
+        // A value that is not allowed: nothing is saved, and no restart.
+        fake = {};
+        fake.good = false;
+        const Outcome refused = runCommands(10, commands, fake);
+        assert(std::string(refused.reply) == "#00A NOT DONE, digi_beacon interval out_of_range" && refused.refused);
+        assert(!refused.complete && !refused.restart && fake.ran.back() == "?" && fake.asked == 1);
+        assert(!std::count(fake.ran.begin(), fake.ran.end(), "AT+SAVECONFIG"));
     };
     check("AT+DIGI_EN=1", "#00A 1/1 OK", 1);
     check("AT+DIGI_EN=1^AT+DIGI_EN?^AT", "#00A 3/3 OK^1^OK", 3);
@@ -632,7 +649,8 @@ static void testCommands()
     check("AT+RESTART", "#00A 1/1 RESTART", 0, true);
     check("AT+TRIAL=" HASH "^AT+RF_FREQ=433.775^AT", "#00A 2/2 OK^OK", 2);
     // Nothing of a batch runs if one command is not allowed.
-    for (const char *bad : {"AT+DIGI_EN=1^AT+HTTP_PASSWORD=\"x\"", "AT+RESET^AT", "AT^hello", "AT^", "AT^ATX", "^AT", "", "AT+RESET ^AT", "AT+RF_FREQ=433.775", "AT+CONFIRM=001", "AT+NEW_SECRET=x",
+    for (const char *bad : {"AT+SAVECONFIG^AT+DIGI_EN=1", "AT+DIGI_EN=1^AT+SAVECONFIG^AT+DIGI_EN?^AT+DIGI_INTERVAL=0",
+                            "AT+DIGI_EN=1^AT+HTTP_PASSWORD=\"x\"", "AT+RESET^AT", "AT^hello", "AT^", "AT^ATX", "^AT", "", "AT+RESET ^AT", "AT+RF_FREQ=433.775", "AT+CONFIRM=001", "AT+NEW_SECRET=x",
                             // The start of a trial: with a command that needs none or ends it, too short, too long, not first, twice, alone.
                             "AT+TRIAL=" HASH "^AT+DIGI_EN=1", "AT+TRIAL=" HASH "^AT+RF_FREQ=433.775^AT+SAVECONFIG",
                             "AT+TRIAL=" HASH "^AT+RF_FREQ=433.775^AT+RESET", "AT+TRIAL=" HASH "0^AT+RF_FREQ=433.775",
@@ -678,6 +696,7 @@ struct FakeBoard final : Board
         if (text == "AT+SAVECONFIG")
             return (void)snprintf(reply, size, locked || !save() ? "Failed to Save Configuration" : "Configuration Saved");
         const bool bad = text == "AT+RF_BW=9";
+        assert(equals == std::string::npos || !undo.empty());
         if (equals != std::string::npos && !bad)
             ram[text.substr(3, equals - 3)] = text.substr(equals + 1);
         snprintf(reply, size, bad ? "ERR" : "OK");
@@ -739,13 +758,27 @@ struct FakeBoard final : Board
             captured = ram;
         return memoryLeft;
     }
-    void restoreSettings() override
+    bool beginBatch() override
     {
-        assert(!captured.empty());
-        ram = captured;
+        assert(undo.empty());
+        if (batchFits)
+            undo = ram;
+        return batchFits;
     }
-    Settings captured;
-    bool memoryLeft = true;
+    // The rules have one minimum, of 10.
+    bool accept(char *problem, size_t size) override
+    {
+        const auto now = ram.find("DIGI_INTERVAL"), before = undo.find("DIGI_INTERVAL");
+        if (undo.empty() || now == ram.end() || (before != undo.end() && now->second == before->second) || std::stoi(now->second) >= 10)
+            return true;
+        snprintf(problem, size, "digi_beacon interval out_of_range");
+        ram = undo;
+        return false;
+    }
+    void undoBatch() override { ram = undo; }
+    void endBatch() override { undo.clear(); }
+    Settings captured, undo;
+    bool memoryLeft = true, batchFits = true;
     // The poll task sets the chip up within a second of a change.
     bool setupEnds = true;
     void follow()
@@ -1013,6 +1046,32 @@ static void testSession()
         assert(board.flash == (works ? changed : old) && (board.order.back() == 'R') == !works);
         assert((board.sent.back() == "#005 CONFIRMED") == works && board.radio == board.flash);
     }
+    {
+        // A value that is not allowed: the whole batch is undone, whatever else it does. The old one may be a bad one.
+        FakeBoard board;
+        board.ram["DIGI_INTERVAL"] = board.flash["DIGI_INTERVAL"] = "3";
+        const FakeBoard::Settings before = board.flash;
+        for (const char *bad : {"AT+DIGI_EN=1^AT+DIGI_INTERVAL=0^AT+SAVECONFIG", "AT+DIGI_INTERVAL=0", "AT+DIGI_INTERVAL=9^AT+SAVECONFIG^AT+RESET",
+                                "AT+DIGI_INTERVAL=0^AT+RESET", "AT+DIGI_INTERVAL=0^AT+DIGI_EN=1^AT+RF_BW=9"})
+        {
+            if (strstr(bad, "RF_BW")) // It needs a trial.
+                board.batch(6, trialOf(secret, bad).c_str());
+            else
+                board.batch(6, bad);
+            board.pass(20);
+            assert(board.sent.back() == "#006 NOT DONE, digi_beacon interval out_of_range");
+            assert(board.ram == before && board.flash == before && board.session->ready() && !board.held && !board.locked && !board.timer);
+        }
+        assert(board.order.find_first_of("wRa") == std::string::npos);
+        board.batch(6, "AT+DIGI_EN=1^AT+SAVECONFIG");
+        assert(board.sent.back() == "#006 2/2 OK^Configuration Saved" && board.flash["DIGI_EN"] == "1" && board.flash["DIGI_INTERVAL"] == "3");
+        board.batch(6, "AT+DIGI_INTERVAL=10^AT+SAVECONFIG");
+        assert(board.flash["DIGI_INTERVAL"] == "10");
+        // Without the copy nothing could be undone.
+        board.batchFits = false;
+        board.batch(6, "AT+DIGI_EN=0^AT+SAVECONFIG^AT+RESET");
+        assert(board.sent.back() == "#006 NOT DONE, NO MEMORY" && board.flash["DIGI_EN"] == "1" && !board.held && board.session->ready());
+    }
     // Without a confirmation the old values return after 10 minutes, and after a power cut at any time.
     for (uint32_t cut = 0; cut <= 700; ++cut)
     {
@@ -1038,18 +1097,16 @@ static void testSession()
     }
     for (const bool works : {false, true})
     {
-        // A command that fails, or a radio that refuses the settings: straight back.
+        // A command that fails: nothing has changed. A radio that refuses the settings: a restart brings the old ones.
         FakeBoard board;
         board.radioWorks = works;
         board.batch(5, works ? trialOf(secret, "AT+RF_FREQ=433.775^AT+RF_BW=9^AT").c_str() : trial);
         board.pass(8);
         assert(board.sent.back() == (works ? "#005 1/3 OK^ERR" : "#005 RADIO REFUSED THE SETTINGS"));
-        assert(!board.session->ready() && board.order.back() == 'r' && board.confirm(right) == Taken::Dropped);
-        // After a bad command the answer leaves with the old settings.
-        board.pass(1, false);
-        assert((board.radio == old) == works && (board.ram == old) == works && board.busy);
-        board.pass(10);
-        assert(board.order.back() == 'R' && board.radio == old && board.ram == old && board.flash == old);
+        assert(board.session->ready() == works && board.locked != works && board.order.back() == 'r' && board.confirm(right) == Taken::Dropped);
+        assert((board.radio == old) == works && (board.ram == old) == works && (board.timer == 0) == works);
+        board.pass(12);
+        assert((board.order.back() == 'R') != works && board.radio == old && board.ram == old && board.flash == old);
     }
     {
         // The setup does not end. The time that the device sleeps does not count.
@@ -1262,6 +1319,12 @@ static void testPlainSession()
     {
         // What did not happen does not count.
         FakeBoard board;
+        for (int i = 0; i < 8; ++i)
+        {
+            assert(board.ask("AT+DIGI_EN=1^AT+DIGI_BCN=1^AT+DIGI_INTERVAL=0^AT+SAVECONFIG") == "NOT DONE, digi_beacon interval out_of_range");
+            assert(board.reported.back() == "N0CALL-7 all of them UNDONE" && board.ram == old && board.flash == old);
+            assert(board.ask("AT+DIGI_INTERVAL=0^AT+RESET") == "NOT DONE, digi_beacon interval out_of_range" && !board.marked && !board.held);
+        }
         board.update = true;
         for (int i = 0; i < 5; ++i)
             assert(board.ask("AT+RF_FREQ=433.775") == "NOT STARTED, FIRMWARE UPDATE RUNS" && !board.locked);
@@ -1327,7 +1390,7 @@ static void testForeignEdits()
     board.memoryLeft = false;
     board.batch(5, start.c_str());
     board.pass(20);
-    assert(board.sent.back() == "#005 NO MEMORY" && board.radio == old && board.ram == old);
+    assert(board.sent.back() == "#005 NOT DONE, NO MEMORY" && board.radio == old && board.ram == old);
     assert(board.order == "rr" && !board.locked && !board.timer && board.session->ready());
 }
 

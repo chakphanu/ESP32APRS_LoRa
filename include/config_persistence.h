@@ -2,6 +2,8 @@
 
 #include <stdint.h>
 
+struct Config_Struct;
+
 namespace fw::settings {
 
 // Call once from setup(), before starting tasks. A false result disables
@@ -31,6 +33,7 @@ ReloadResult reload();
 // Serialize edits to the shared config and submission of its snapshot.
 // A busy or paused save slot does not prevent edits to the live configuration.
 // Check ownership before accessing config. Release before doing hardware I/O.
+enum class Copy : uint8_t;
 class Edit
 {
 public:
@@ -49,14 +52,14 @@ public:
     bool save();
 
 private:
-    bool write(bool useCaptured);
+    bool write(bool trial);
     explicit Edit(bool wait);
     friend void service();
     friend bool save();
     friend bool pauseIfIdle();
     friend bool lockIfSaved();
     friend bool settingsUntouched();
-    friend bool captureSettings();
+    friend bool copySettings(Copy to);
     friend bool saveAndUnlock();
     friend bool resume();
     friend ReloadResult reload();
@@ -100,12 +103,20 @@ void unlockSaves();
 bool savesLocked();
 // Whether the live settings are still the saved ones.
 bool settingsUntouched();
-// Copy the live settings for saveAndUnlock(), which saves them without the later
-// edits, or for restoreSettings(), which makes them live again. A second capture
-// replaces the first and needs no memory. False without memory. One task calls these
-// and the lock functions.
-bool captureSettings();
-void restoreSettings();
+// Copies of the live settings. Batch: from before some changes that belong together.
+// Old: from before a trial. Trial: those on trial, for saveAndUnlock(), which saves
+// them without the later edits. Unlocking drops the last two. The functions for copies
+// and the lock are for one task at a time.
+enum class Copy : uint8_t { Batch, Old, Trial };
+// Replaces an earlier copy, which needs no memory. False without memory.
+bool copySettings(Copy to);
+void moveCopy(Copy from, Copy to);
+void dropCopy(Copy copy);
+// Makes the copy live again. Does nothing if there is none.
+void restoreSettings(Copy from);
+// The same, unless the change since the copy is good. Nobody can edit or save the
+// settings in between. good must not lock them.
+bool keepOrRestore(Copy before, bool (*good)(const Config_Struct &before, const Config_Struct &now, void *context), void *context);
 // False, and saves stay locked, if that fails.
 bool saveAndUnlock();
 

@@ -117,10 +117,14 @@ of allowed commands, and restart the device. Wi-Fi names, user names, servers an
    | `AT+DIGI_EN=1` | `1/1 OK` |
    | `AT+DIGI_EN=1^AT+SAVECONFIG` | `2/2 OK^Configuration Saved` |
    | `AT+HTTP_PASSWORD=x` or `AT+WIFI0SSID?` | `0/1 NOT ALLOWED` |
+   | `AT+DIGI_INTERVAL=0^AT+SAVECONFIG` | `NOT DONE, digi_beacon interval out_of_range` |
    | `AT+RF_FREQ=433.900` | `TRIAL, CONFIRM WITH AT!7 WITHIN 10 MIN` |
 
 4. After `TRIAL` the device changes to the new settings. Follow it, wait until you hear it, and send `AT!7` with the
    number from its answer. It answers `CONFIRMED` and has saved the settings. Without that it restarts with the old ones.
+
+A message that sets a value which the web page would refuse changes nothing at all, and the answer names the value.
+`AT+SAVECONFIG` comes after all settings. Both are the same for signed commands.
 
 The answer comes only once. If you miss it, send the command again as a new message. The device takes 6 messages at once and then one
 every 2 minutes; it ignores the others. It saves 3 times and restarts once, and after that it answers

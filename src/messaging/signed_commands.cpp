@@ -91,6 +91,7 @@ bool isRestart(const char *command)
 }
 
 bool isSave(const char *command) { return !strcmp(command, "AT+SAVECONFIG"); }
+bool isSetting(const char *command) { return strchr(command, '='); }
 
 bool any(const char *commands, bool (*matches)(const char *))
 {
@@ -143,7 +144,7 @@ Plan planOf(const char *commands, Source source)
     for (const char *rest = withoutStart(commands, source); nextCommand(rest, command); any = true)
     {
         const Rule rule = ruleOf(command, source);
-        if (rule == Rule::Refused || restart || (source == Source::Plain && save && isSave(command)))
+        if (rule == Rule::Refused || restart || (save && (isSetting(command) || (source == Source::Plain && isSave(command)))))
             return Plan::Refused;
         restart = isRestart(command);
         save = save || isSave(command);
@@ -156,6 +157,7 @@ Plan planOf(const char *commands, Source source)
 
 bool savesSettings(const char *commands) { return any(commands, isSave); }
 bool restartsDevice(const char *commands) { return any(commands, isRestart); }
+bool changesSettings(const char *commands) { return any(commands, isSetting); }
 
 Outcome runCommands(uint32_t index, const char *commands, Executor &executor, Source source)
 {
@@ -163,6 +165,7 @@ Outcome runCommands(uint32_t index, const char *commands, Executor &executor, So
     commands = withoutStart(commands, source);
     char command[commandChars + 1], answer[replyChars + 1];
     unsigned count = 0, done = 0;
+    bool asked = false;
     for (const char *rest = commands; nextCommand(rest, command);)
         ++count;
 
@@ -174,6 +177,13 @@ Outcome runCommands(uint32_t index, const char *commands, Executor &executor, So
         for (const char *rest = commands; nextCommand(rest, command); ++done)
         {
             answer[0] = 0;
+            if (!asked && (isSave(command) || isRestart(command)))
+            {
+                asked = true;
+                outcome.refused = !executor.accept(answer, sizeof(answer));
+                if (outcome.refused)
+                    break;
+            }
             outcome.restart = isRestart(command);
             if (outcome.restart)
                 strcpy(answer, "RESTART");
@@ -184,14 +194,23 @@ Outcome runCommands(uint32_t index, const char *commands, Executor &executor, So
             if (!strcmp(answer, "ERR") || !strncmp(answer, "Failed", 6))
                 break; // For example AT+SAVECONFIG. A restart would lose the change.
         }
-        outcome.complete = done == count;
+        // Also after a command that failed: those before it have changed something.
+        if (!asked)
+            outcome.refused = !executor.accept(answer, sizeof(answer));
+        outcome.complete = done == count && !outcome.refused;
     }
     else
         append(replies, " NOT ALLOWED");
-    if (source == Source::Plain)
-        snprintf(outcome.reply, sizeof(outcome.reply), "%u/%u", done, count);
-    else
-        snprintf(outcome.reply, sizeof(outcome.reply), "#%s %u/%u", number, done, count);
+    if (source == Source::Signed)
+        snprintf(outcome.reply, sizeof(outcome.reply), "#%s ", number);
+    if (outcome.refused)
+    {
+        append(outcome.reply, "NOT DONE, ");
+        append(outcome.reply, answer);
+        return outcome;
+    }
+    snprintf(answer, sizeof(answer), "%u/%u", done, count);
+    append(outcome.reply, answer);
     append(outcome.reply, replies);
     return outcome;
 }

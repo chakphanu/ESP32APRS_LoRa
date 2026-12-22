@@ -6,6 +6,7 @@
 #include "aprs/tx.h"
 #include "bus/uart.h"
 #include "config/factory_login.h"
+#include "config/groups.h"
 #include "config_persistence.h"
 #include "handleATCommand.h"
 #include "message.h"
@@ -210,6 +211,23 @@ void warnOften(uint32_t now)
     }
 }
 
+// A command takes any number, but the web pages know which ones do harm. An interval of 0
+// would keep the transmitter on, also after a restart.
+struct Problem
+{
+    char *text;
+    size_t size;
+};
+bool noProblem(const Configuration &before, const Configuration &now, void *problem)
+{
+    return !fw::settings::checkChange(before, now, [](const fw::settings::Refused &refused, void *context) {
+        auto &first = *static_cast<Problem *>(context);
+        if (first.size)
+            snprintf(first.text, first.size, "%s %s %s", refused.in.key, refused.field.key, fw::settings::issueName(refused.issue));
+        first.size = 0;
+    }, problem);
+}
+
 struct Device final : Board
 {
     HangTimer hang;
@@ -232,8 +250,15 @@ struct Device final : Board
     bool holdUpdates() override { return fw::beginUpdate() != UpdateStart::Busy; }
     void releaseUpdates() override { fw::endUpdate(); }
     bool settingsUntouched() override { return fw::settings::settingsUntouched(); }
-    bool captureSettings() override { return fw::settings::captureSettings(); }
-    void restoreSettings() override { fw::settings::restoreSettings(); }
+    bool beginBatch() override { return fw::settings::copySettings(fw::settings::Copy::Batch); }
+    bool accept(char *problem, size_t size) override
+    {
+        Problem first{problem, size};
+        return fw::settings::keepOrRestore(fw::settings::Copy::Batch, noProblem, &first);
+    }
+    void undoBatch() override { fw::settings::restoreSettings(fw::settings::Copy::Batch); }
+    void endBatch() override { fw::settings::dropCopy(fw::settings::Copy::Batch); }
+    bool captureSettings() override { return fw::settings::copySettings(fw::settings::Copy::Trial); }
     bool keepSettings() override { return fw::settings::saveAndUnlock(); }
     bool radiosFree() override
     {

@@ -1,5 +1,6 @@
 #include "bus/uart.h"
 #include "config.h"
+#include "config/groups.h"
 #include "config_persistence.h"
 #include "esp_random.h"
 #include "esp_system.h"
@@ -17,6 +18,7 @@
 #include <ctime>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 using namespace fw::signed_at;
@@ -89,12 +91,20 @@ std::string handleATCommand(std::string command, AtSource source, size_t)
         fw::settings::Edit edit;
         config.rf.freq = 433775;
     }
+    if (command.find("AT+DIGI_INTERVAL=") == 0)
+    {
+        fw::settings::Edit edit;
+        config.digi_interval = atoi(command.c_str() + 17);
+    }
+    if (command == "AT+SAVECONFIG" && !fw::settings::save())
+        return "Failed to Save Configuration";
     return "OK";
 }
 
 namespace fw::settings {
 static bool locked = false, writable = true, writing = false;
-static Configuration flash, captured;
+static Configuration flash, copies[3];
+static bool copied[3], memoryLeft = true;
 static uint32_t edits = 0;
 uint32_t generation() { return edits; }
 Edit::Edit() : locked_(true) { ++edits; }
@@ -111,22 +121,50 @@ bool lockIfSaved() { return locked = !memcmp(&flash, &config, sizeof(config)); }
 bool savesLocked() { return locked; }
 void unlockSaves() { locked = false; }
 bool settingsUntouched() { return !memcmp(&flash, &config, sizeof(config)); }
-bool captureSettings()
+bool copySettings(Copy to)
 {
-    captured = config;
-    return true;
+    copies[int(to)] = config;
+    return copied[int(to)] = memoryLeft;
 }
-void restoreSettings()
+void dropCopy(Copy copy) { copied[int(copy)] = false; }
+void moveCopy(Copy from, Copy to)
+{
+    copies[int(to)] = copies[int(from)];
+    copied[int(to)] = std::exchange(copied[int(from)], false);
+}
+void restoreSettings(Copy from)
 {
     Edit edit;
-    config = captured;
+    if (copied[int(from)])
+        config = copies[int(from)];
 }
+bool keepOrRestore(Copy before, bool (*good)(const Configuration &, const Configuration &, void *), void *context)
+{
+    if (!copied[int(before)] || good(copies[int(before)], config, context))
+        return true;
+    restoreSettings(before);
+    return false;
+}
+unsigned checkChange(const Configuration &before, const Configuration &now, void (*found)(const Refused &, void *), void *context)
+{
+    static const Field interval{"interval", "s", Kind::Number, 10, 65535, Whole, Store::I32, 0, 4};
+    static const Group group{&interval, 1, 4};
+    static const LiveGroup in{"digi_beacon", group, 0};
+    if (now.digi_interval >= 10 || now.digi_interval == before.digi_interval)
+        return 0;
+    found({in, 0, interval, Issue::OutOfRange}, context);
+    found({in, 0, interval, Issue::NotAnOption}, context); // Only the first one is told.
+    return 2;
+}
+const char *issueName(Issue issue) { return issue == Issue::OutOfRange ? "out_of_range" : "another"; }
 bool saveAndUnlock()
 {
-    flash = captured;
+    assert(copied[int(Copy::Trial)]);
+    flash = copies[int(Copy::Trial)];
     locked = false;
     return true;
 }
+bool save() { return Edit().save(); }
 bool stopWrites() { return !writing; }
 } // namespace fw::settings
 
@@ -512,6 +550,20 @@ static void testModes()
 static void testInsecure()
 {
     assert(setMode(CommandMode::Insecure, true) == Switched::Ok); // Without a key.
+    // An interval of 0 would keep the transmitter on, also after a restart.
+    fw::settings::memoryLeft = false;
+    assert(offer("N0CALL-7", "AT+DIGI_INTERVAL=0^AT+SAVECONFIG", "5") == Taken::Yes);
+    pass(1);
+    assert(sent.back() == "N0CALL-7 NOT DONE, NO MEMORY" && commandsRun.empty());
+    fw::settings::memoryLeft = true;
+    assert(offer("N0CALL-7", "AT+DIGI_INTERVAL=0^AT+SAVECONFIG", "6") == Taken::Yes);
+    pass(1);
+    assert(sent.back() == "N0CALL-7 NOT DONE, digi_beacon interval out_of_range");
+    assert(config.digi_interval == 600 && fw::settings::flash.digi_interval == 600 && !fw::settings::copied[0]);
+    assert(console.lines.back() == "INSECURE command from N0CALL-7: all of them -> UNDONE");
+    pass(4 * 60); // Two more messages may come.
+    commandsRun.clear();
+    sent.clear();
     // The same message from a digipeater, from APRS-IS and as a retry.
     for (const char *number : {"7", "7", "7", "8"})
     {

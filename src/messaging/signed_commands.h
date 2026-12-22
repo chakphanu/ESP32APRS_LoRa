@@ -22,14 +22,16 @@ constexpr size_t trialHashChars = 39; // 192 bits in base 32.
 const char *trialHash(const char *commands);
 
 // What a whole batch is. Refused: it has a command that is not allowed,
-// something after a restart, a command that would save or end a trial together
-// with one that needs it, or not exactly the start that belongs to its commands.
+// something after a restart, a setting after a save, a command that would save or end
+// a trial together with one that needs it, or not exactly the start that belongs to
+// its commands.
 // Plain commands never have that start, and save once at most.
 enum class Plan : uint8_t { Refused, Run, Trial };
 Plan planOf(const char *commands, Source source = Source::Signed);
 // What commands that are not refused do besides a trial.
 bool savesSettings(const char *commands);
 bool restartsDevice(const char *commands);
+bool changesSettings(const char *commands);
 
 class Executor
 {
@@ -37,6 +39,9 @@ public:
     // Write the reply to one command. It must hide passwords and keys, as
     // handleATCommand() does for AtSource::Message.
     virtual void run(const char *command, char *reply, size_t size) = 0;
+    // All settings of the batch have their new values, and nothing has saved them yet.
+    // False, with the reason, if one of them may not have it. Then all have the old ones.
+    virtual bool accept(char *problem, size_t size) = 0;
 
 protected:
     ~Executor() = default;
@@ -46,9 +51,11 @@ struct Outcome
 {
     // "#00A 2/2 OK^1": commands that ran of all, then their replies. The start
     // of a trial does not count as a command. Without the index if they are plain.
+    // "#00A NOT DONE, digi_beacon interval out_of_range": refused.
     char reply[replyChars + 1];
     bool restart;  // The batch ended with AT+RESET. Send the reply first.
     bool complete; // No command failed or was refused.
+    bool refused;  // For its values. Nothing was changed or saved.
 };
 
 // Runs a batch for Plan::Run or Plan::Trial. Nothing of another one runs. A
