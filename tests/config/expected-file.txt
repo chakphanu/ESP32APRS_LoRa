@@ -1,0 +1,723 @@
+keys: txTimeSlot syncTime timeZone ntpHost WiFiMode WiFiPwr WiFiAPCH WiFiAP_SSID WiFiAP_PASS WiFiSTA rfEnable rfType rfFreq rfOffset rfBW rfSF rfCR rfSync rfPwr rfPA rfMaxPwr rfPream rfLNA rfLNAExt rfMode rfAX25 rfBR rfShaping rfEncoding rfRxBoost rfCAD igateEn igateBcn rf2inet inet2rf igatePos2rf igatePos2inet rf2inetFilter inet2rfFiltger igateSSID igatePort igateMycall igateHost igateFilter igateGPS igateTime igateLAT igateLON igateALT igateINV igateSymbol igateObject igatePHG igatePath igateComment igateSTSIntv igateStatus igateTlmAvg igateTlmSen igateTlmPrec igateTlmOffset igateTlmPARM igateTlmUNIT igateTlmEQNS digiEn digiAuto digiPos2rf digiPos2inet digiTime digiSSID digiMycall digiPath digiDelay digiFilter digiBcn digiAlt digiGPS digiLAT digiLON digiINV digiSymbol digiPHG digiComment digiSTSIntv digiStatus digiTlmAvg digiTlmSen digiTlmPrec digiTlmOffset digiTlmPARM digiTlmUNIT digiTlmEQNS trkEn trkPos2rf trkPos2inet trkTime trkSSID trkMycall trkPath trkGPS trkLAT trkLON trkALT trkINV trkSmart trkCompress trkOptAlt trkLog trkOptRSSI trkOptSNR trkOptFreq trkHSpeed trkMaxInv trkMinInv trkMinDir trkSlowInv trkSymbol trkSymbolMove trkSymbolStop trkItem trkComment trkSTSIntv trkStatus trkTlmAvg trkTlmSen trkTlmPrec trkTlmOffset trkTlmPARM trkTlmUNIT trkTlmEQNS wxEn wxTx2rf wxTx2inet wxTime wxSSID wxMycall wxPath wxGPS wxLAT wxLON wxALT wxInv wxFlage wxObject wxComment wxSenEn wxSenAvg wxSenCH tlmEn tlmTx2rf tlmTx2inet tlmSSID tlmMycall tlmPath tlmInfoInv tlmDataInv tlmBIT tlmEQNS tlmPARM tlmUNIT tlmDataCH dspEn dspTOut dspDim dspContrast dspBright dspStartUp dspDelay dspDxFilter dspHUp dspTX dspRX dspFilter dspRF dspINET dspFlip vpnEn vpnPort vpnPeer vpnLocal vpnNetmark vpnGW vpnPubKey vpnPriKey httpUser httpPass path gnssEn gnssCH gnssPPS gnssTCPPort gnssTCPHost gnssAT rfTx rfRx rfRST rfDIO0 rfDIO1 rfDIO2 rfNSS rfSCK rfMISO rfMOSI rfTxAct rfRxAct rfRSTAct rfNSSAct i2cEn i2cSDA i2cSCK i2cFreq i2c1En i2c1SDA i2c1SCK i2c1Freq oneWireEn oneWireIO uart0En uart0BR uart0TX uart0RX uart0RTS uart1En uart1BR uart1TX uart1RX uart1RTS uart2En uart2BR uart2TX uart2RX modbusEn modbusAddr modbusCh modbusDE cnt0En cnt0Act cnt0IO cnt1En cnt1Act cnt1IO extTNCEn extTNCCh extTNCMode pwrEn pwrMode pwrSleep pwrStanby pwrSleepAct pwrIO pwrIOAct btSlave btMaster btMode btPower btPin btName btUUID btUUIDRx btUUIDTx logFile sensorUnits Sensor pppEn pppAPN pppRST pppRSTAct pppTX pppRX pppRTS pppDTR pppCTS pppRI pppPWR pppPWRAct pppRSTDelay pppPin pppSerial pppSerialBaudrate pppModel pppFlow pppGNSS pppNAPT trkMicEType trkTlmInv digiTlmInv igateTlmInv hostName resetTimeout cmdOnMqtt cmdByMessage cmdOnBluetooth cmdOnUart msgEnable msgMycall msgRf msgInet msgPath msgEncrypt msgAESKey msgRetry msgInterval    <aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+keys: txTimeSlot syncTime timeZone ntpHost WiFiMode WiFiPwr WiFiAPCH WiFiAP_SSID WiFiAP_PASS WiFiSTA rfEnable rfType rfFreq rfOffset rfBW rfSF rfCR rfSync rfPwr rfPA rfMaxPwr rfPream rfLNA rfLNAExt rfMode rfAX25 rfBR rfShaping rfEncoding rfRxBoost rfCAD igateEn igateBcn rf2inet inet2rf igatePos2rf igatePos2inet rf2inetFilter inet2rfFiltger igateSSID igatePort igateMycall igateHost igateFilter igateGPS igateTime igateLAT igateLON igateALT igateINV igateSymbol igateObject igatePHG igatePath igateComment igateSTSIntv igateStatus igateTlmAvg igateTlmSen igateTlmPrec igateTlmOffset igateTlmPARM igateTlmUNIT igateTlmEQNS digiEn digiAuto digiPos2rf digiPos2inet digiTime digiSSID digiMycall digiPath digiDelay digiFilter digiBcn digiAlt digiGPS digiLAT digiLON digiINV digiSymbol digiPHG digiComment digiSTSIntv digiStatus digiTlmAvg digiTlmSen digiTlmPrec digiTlmOffset digiTlmPARM digiTlmUNIT digiTlmEQNS trkEn trkPos2rf trkPos2inet trkTime trkSSID trkMycall trkPath trkGPS trkLAT trkLON trkALT trkINV trkSmart trkCompress trkOptAlt trkLog trkOptRSSI trkOptSNR trkOptFreq trkHSpeed trkMaxInv trkMinInv trkMinDir trkSlowInv trkSymbol trkSymbolMove trkSymbolStop trkItem trkComment trkSTSIntv trkStatus trkTlmAvg trkTlmSen trkTlmPrec trkTlmOffset trkTlmPARM trkTlmUNIT trkTlmEQNS wxEn wxTx2rf wxTx2inet wxTime wxSSID wxMycall wxPath wxGPS wxLAT wxLON wxALT wxInv wxFlage wxObject wxComment wxSenEn wxSenAvg wxSenCH tlmEn tlmTx2rf tlmTx2inet tlmSSID tlmMycall tlmPath tlmInfoInv tlmDataInv tlmBIT tlmEQNS tlmPARM tlmUNIT tlmDataCH dspEn dspTOut dspDim dspContrast dspBright dspStartUp dspDelay dspDxFilter dspHUp dspTX dspRX dspFilter dspRF dspINET dspFlip vpnEn vpnPort vpnPeer vpnLocal vpnNetmark vpnGW vpnPubKey vpnPriKey httpUser httpPass path gnssEn gnssCH gnssPPS gnssTCPPort gnssTCPHost gnssAT rfTx rfRx rfRST rfDIO0 rfDIO1 rfDIO2 rfNSS rfSCK rfMISO rfMOSI rfTxAct rfRxAct rfRSTAct rfNSSAct i2cEn i2cSDA i2cSCK i2cFreq i2c1En i2c1SDA i2c1SCK i2c1Freq oneWireEn oneWireIO uart0En uart0BR uart0TX uart0RX uart0RTS uart1En uart1BR uart1TX uart1RX uart1RTS uart2En uart2BR uart2TX uart2RX modbusEn modbusAddr modbusCh modbusDE cnt0En cnt0Act cnt0IO cnt1En cnt1Act cnt1IO extTNCEn extTNCCh extTNCMode pwrEn pwrMode pwrSleep pwrStanby pwrSleepAct pwrIO pwrIOAct logFile sensorUnits Sensor trkMicEType trkTlmInv digiTlmInv igateTlmInv hostName resetTimeout cmdOnMqtt cmdByMessage cmdOnBluetooth cmdOnUart msgEnable msgMycall msgRf msgInet msgPath msgEncrypt msgAESKey msgRetry msgInterval    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+keys: txTimeSlot syncTime timeZone ntpHost WiFiMode WiFiPwr WiFiAPCH WiFiAP_SSID WiFiAP_PASS WiFiSTA rfEnable rfType rfFreq rfOffset rfBW rfSF rfCR rfSync rfPwr rfPA rfMaxPwr rfPream rfLNA rfLNAExt rfMode rfAX25 rfBR rfShaping rfEncoding rfRxBoost rfCAD igateEn igateBcn rf2inet inet2rf igatePos2rf igatePos2inet rf2inetFilter inet2rfFiltger igateSSID igatePort igateMycall igateHost igateFilter igateGPS igateTime igateLAT igateLON igateALT igateINV igateSymbol igateObject igatePHG igatePath igateComment igateSTSIntv igateStatus igateTlmAvg igateTlmSen igateTlmPrec igateTlmOffset igateTlmPARM igateTlmUNIT igateTlmEQNS digiEn digiAuto digiPos2rf digiPos2inet digiTime digiSSID digiMycall digiPath digiDelay digiFilter digiBcn digiAlt digiGPS digiLAT digiLON digiINV digiSymbol digiPHG digiComment digiSTSIntv digiStatus digiTlmAvg digiTlmSen digiTlmPrec digiTlmOffset digiTlmPARM digiTlmUNIT digiTlmEQNS trkEn trkPos2rf trkPos2inet trkTime trkSSID trkMycall trkPath trkGPS trkLAT trkLON trkALT trkINV trkSmart trkCompress trkOptAlt trkLog trkOptRSSI trkOptSNR trkOptFreq trkHSpeed trkMaxInv trkMinInv trkMinDir trkSlowInv trkSymbol trkSymbolMove trkSymbolStop trkItem trkComment trkSTSIntv trkStatus trkTlmAvg trkTlmSen trkTlmPrec trkTlmOffset trkTlmPARM trkTlmUNIT trkTlmEQNS wxEn wxTx2rf wxTx2inet wxTime wxSSID wxMycall wxPath wxGPS wxLAT wxLON wxALT wxInv wxFlage wxObject wxComment wxSenEn wxSenAvg wxSenCH tlmEn tlmTx2rf tlmTx2inet tlmSSID tlmMycall tlmPath tlmInfoInv tlmDataInv tlmBIT tlmEQNS tlmPARM tlmUNIT tlmDataCH dspEn dspTOut dspDim dspContrast dspBright dspStartUp dspDelay dspDxFilter dspHUp dspTX dspRX dspFilter dspRF dspINET dspFlip vpnEn vpnPort vpnPeer vpnLocal vpnNetmark vpnGW vpnPubKey vpnPriKey httpUser httpPass path gnssEn gnssCH gnssPPS gnssTCPPort gnssTCPHost gnssAT rfTx rfRx rfRST rfDIO0 rfDIO1 rfDIO2 rfNSS rfSCK rfMISO rfMOSI rfTxAct rfRxAct rfRSTAct rfNSSAct i2cEn i2cSDA i2cSCK i2cFreq i2c1En i2c1SDA i2c1SCK i2c1Freq oneWireEn oneWireIO uart0En uart0BR uart0TX uart0RX uart0RTS uart1En uart1BR uart1TX uart1RX uart1RTS uart2En uart2BR uart2TX uart2RX modbusEn modbusAddr modbusCh modbusDE cnt0En cnt0Act cnt0IO cnt1En cnt1Act cnt1IO extTNCEn extTNCCh extTNCMode pwrEn pwrMode pwrSleep pwrStanby pwrSleepAct pwrIO pwrIOAct logFile sensorUnits Sensor pppEn pppAPN pppRST pppRSTAct pppTX pppRX pppRTS pppDTR pppCTS pppRI pppPWR pppPWRAct pppRSTDelay pppPin pppSerial pppSerialBaudrate pppModel pppFlow pppGNSS pppNAPT trkMicEType trkTlmInv digiTlmInv igateTlmInv hostName resetTimeout cmdOnMqtt cmdByMessage cmdOnBluetooth cmdOnUart msgEnable msgMycall msgRf msgInet msgPath msgEncrypt msgAESKey msgRetry msgInterval    <buoy-ht-ct62 buoy-lora-tracker ht-ct62 lora-tracker>
+keys: txTimeSlot syncTime timeZone ntpHost WiFiMode WiFiPwr WiFiAPCH WiFiAP_SSID WiFiAP_PASS WiFiSTA rfEnable rfType rfFreq rfOffset rfBW rfSF rfCR rfSync rfPwr rfPA rfMaxPwr rfPream rfLNA rfLNAExt rfMode rfAX25 rfBR rfShaping rfEncoding rfRxBoost rfCAD igateEn igateBcn rf2inet inet2rf igatePos2rf igatePos2inet rf2inetFilter inet2rfFiltger igateSSID igatePort igateMycall igateHost igateFilter igateGPS igateTime igateLAT igateLON igateALT igateINV igateSymbol igateObject igatePHG igatePath igateComment igateSTSIntv igateStatus igateTlmAvg igateTlmSen igateTlmPrec igateTlmOffset igateTlmPARM igateTlmUNIT igateTlmEQNS digiEn digiAuto digiPos2rf digiPos2inet digiTime digiSSID digiMycall digiPath digiDelay digiFilter digiBcn digiAlt digiGPS digiLAT digiLON digiINV digiSymbol digiPHG digiComment digiSTSIntv digiStatus digiTlmAvg digiTlmSen digiTlmPrec digiTlmOffset digiTlmPARM digiTlmUNIT digiTlmEQNS trkEn trkPos2rf trkPos2inet trkTime trkSSID trkMycall trkPath trkGPS trkLAT trkLON trkALT trkINV trkSmart trkCompress trkOptAlt trkLog trkOptRSSI trkOptSNR trkOptFreq trkHSpeed trkMaxInv trkMinInv trkMinDir trkSlowInv trkSymbol trkSymbolMove trkSymbolStop trkItem trkComment trkSTSIntv trkStatus trkTlmAvg trkTlmSen trkTlmPrec trkTlmOffset trkTlmPARM trkTlmUNIT trkTlmEQNS wxEn wxTx2rf wxTx2inet wxTime wxSSID wxMycall wxPath wxGPS wxLAT wxLON wxALT wxInv wxFlage wxObject wxComment wxSenEn wxSenAvg wxSenCH tlmEn tlmTx2rf tlmTx2inet tlmSSID tlmMycall tlmPath tlmInfoInv tlmDataInv tlmBIT tlmEQNS tlmPARM tlmUNIT tlmDataCH dspEn dspTOut dspDim dspContrast dspBright dspStartUp dspDelay dspDxFilter dspHUp dspTX dspRX dspFilter dspRF dspINET dspFlip vpnEn vpnPort vpnPeer vpnLocal vpnNetmark vpnGW vpnPubKey vpnPriKey httpUser httpPass path gnssEn gnssCH gnssPPS gnssTCPPort gnssTCPHost gnssAT rfTx rfRx rfRST rfDIO0 rfDIO1 rfDIO2 rfNSS rfSCK rfMISO rfMOSI rfTxAct rfRxAct rfRSTAct rfNSSAct i2cEn i2cSDA i2cSCK i2cFreq i2c1En i2c1SDA i2c1SCK i2c1Freq oneWireEn oneWireIO uart0En uart0BR uart0TX uart0RX uart0RTS uart1En uart1BR uart1TX uart1RX uart1RTS uart2En uart2BR uart2TX uart2RX modbusEn modbusAddr modbusCh modbusDE cnt0En cnt0Act cnt0IO cnt1En cnt1Act cnt1IO extTNCEn extTNCCh extTNCMode pwrEn pwrMode pwrSleep pwrStanby pwrSleepAct pwrIO pwrIOAct btSlave btMaster btMode btPower btPin btName logFile sensorUnits Sensor pppEn pppAPN pppRST pppRSTAct pppTX pppRX pppRTS pppDTR pppCTS pppRI pppPWR pppPWRAct pppRSTDelay pppPin pppSerial pppSerialBaudrate pppModel pppFlow pppGNSS pppNAPT trkMicEType trkTlmInv digiTlmInv igateTlmInv hostName resetTimeout cmdOnMqtt cmdByMessage cmdOnBluetooth cmdOnUart msgEnable msgMycall msgRf msgInet msgPath msgEncrypt msgAESKey msgRetry msgInterval    <esp32-sh1106_8MB ttgo-lora32-v1_8MB>
+keys: txTimeSlot syncTime timeZone ntpHost WiFiMode WiFiPwr WiFiAPCH WiFiAP_SSID WiFiAP_PASS WiFiSTA rfEnable rfType rfFreq rfOffset rfBW rfSF rfCR rfSync rfPwr rfPA rfMaxPwr rfPream rfLNA rfLNAExt rfMode rfAX25 rfBR rfShaping rfEncoding rfRxBoost rfCAD rf1Enable rf1Type rf1Freq rf1Offset rf1BW rf1SF rf1CR rf1Sync rf1Pwr rf1PA rf1MaxPwr rf1Pream rf1LNA rf1LNAExt rf1Mode rf1AX25 rf1BR rf1Shaping rf1Encoding rf1RxBoost rf1CAD igateEn igateBcn rf2inet inet2rf igatePos2rf igatePos2inet igatePos2rf2 rf2inetFilter inet2rfFiltger igateSSID igatePort igateMycall igateHost igateFilter igateGPS igateTime igateLAT igateLON igateALT igateINV igateSymbol igateObject igatePHG igatePath igateComment igateSTSIntv igateStatus igateTlmAvg igateTlmSen igateTlmPrec igateTlmOffset igateTlmPARM igateTlmUNIT igateTlmEQNS digiEn digiAuto digiPos2rf digiPos2inet digiPos2rf2 digiTime digiSSID digiMycall digiPath digiDelay digiFilter digiBcn digiAlt digiGPS digiLAT digiLON digiINV digiSymbol digiPHG digiComment digiSTSIntv digiStatus digiTlmAvg digiTlmSen digiTlmPrec digiTlmOffset digiTlmPARM digiTlmUNIT digiTlmEQNS trkEn trkPos2rf trkPos2inet trkPos2rf2 trkTime trkSSID trkMycall trkPath trkGPS trkLAT trkLON trkALT trkINV trkSmart trkCompress trkOptAlt trkLog trkOptRSSI trkOptSNR trkOptFreq trkHSpeed trkMaxInv trkMinInv trkMinDir trkSlowInv trkSymbol trkSymbolMove trkSymbolStop trkItem trkComment trkSTSIntv trkStatus trkTlmAvg trkTlmSen trkTlmPrec trkTlmOffset trkTlmPARM trkTlmUNIT trkTlmEQNS wxEn wxTx2rf wxTx2inet wxTx2rf2 wxTime wxSSID wxMycall wxPath wxGPS wxLAT wxLON wxALT wxInv wxFlage wxObject wxComment wxSenEn wxSenAvg wxSenCH tlmEn tlmTx2rf tlmTx2inet tlmTx2rf2 tlmSSID tlmMycall tlmPath tlmInfoInv tlmDataInv tlmBIT tlmEQNS tlmPARM tlmUNIT tlmDataCH dspEn dspTOut dspDim dspContrast dspBright dspStartUp dspDelay dspDxFilter dspHUp dspTX dspRX dspFilter dspRF dspINET dspFlip vpnEn vpnPort vpnPeer vpnLocal vpnNetmark vpnGW vpnPubKey vpnPriKey httpUser httpPass path gnssEn gnssCH gnssPPS gnssTCPPort gnssTCPHost gnssAT rfTx rfRx rfRST rfDIO0 rfDIO1 rfDIO2 rfNSS rfSCK rfMISO rfMOSI rfTxAct rfRxAct rfRSTAct rfNSSAct rf1Tx rf1Rx rf1RST rf1DIO0 rf1DIO1 rf1DIO2 rf1NSS rf1SCK rf1MISO rf1MOSI rf1TxAct rf1RxAct rf1RSTAct rf1NSSAct i2cEn i2cSDA i2cSCK i2cFreq i2c1En i2c1SDA i2c1SCK i2c1Freq oneWireEn oneWireIO uart0En uart0BR uart0TX uart0RX uart0RTS uart1En uart1BR uart1TX uart1RX uart1RTS uart2En uart2BR uart2TX uart2RX modbusEn modbusAddr modbusCh modbusDE cnt0En cnt0Act cnt0IO cnt1En cnt1Act cnt1IO extTNCEn extTNCCh extTNCMode pwrEn pwrMode pwrSleep pwrStanby pwrSleepAct pwrIO pwrIOAct logFile sensorUnits Sensor pppEn pppAPN pppRST pppRSTAct pppTX pppRX pppRTS pppDTR pppCTS pppRI pppPWR pppPWRAct pppRSTDelay pppPin pppSerial pppSerialBaudrate pppModel pppFlow pppGNSS pppNAPT mqttEnable mqttHost mqttTopic mqttSub mqttTopicFlag mqttSubFlag mqttPort mqttUser mqttPass trkMicEType trkTlmInv digiTlmInv igateTlmInv hostName resetTimeout cmdOnMqtt cmdByMessage cmdOnBluetooth cmdOnUart msgEnable msgMycall msgRf msgInet msgRf2 msgPath msgEncrypt msgAESKey msgRetry msgInterval    <naws4-esp32s3>
+largest: txTimeSlot 22427
+largest: syncTime true
+largest: timeZone 99545.5
+largest: ntpHost "8337.8337.8337.8337"
+largest: WiFiMode 69
+largest: WiFiPwr 89
+largest: WiFiAPCH 18
+largest: WiFiAP_SSID "7260.7260.7260.7260.7260.7260.7"
+largest: WiFiAP_PASS "3296.3296.3296.3296.3296.3296.3296.3296.3296.3296.3296.3296.32"
+largest: WiFiSTA [true,"6065.6065.6065.6065.6065.6065.6","1003.1003.1003.1003.1003.1003.1003.1003.1003.1003.1003.1003.10",true,"430.430.430.430.430.430.430.430","56.56.56.56.56.56.56.56.56.56.56.56.56.56.56.56.56.56.56.56.56",true,"8900.8900.8900.8900.8900.8900.8","8325.8325.8325.8325.8325.8325.8325.8325.8325.8325.8325.8325.83",true,"7456.7456.7456.7456.7456.7456.7","534.534.534.534.534.534.534.534.534.534.534.534.534.534.534.53",true,"6314.6314.6314.6314.6314.6314.6","5993.5993.5993.5993.5993.5993.5993.5993.5993.5993.5993.5993.59"]
+largest: rfEnable true
+largest: rfType 40
+largest: rfFreq 72579.5
+largest: rfOffset 74894
+largest: rfBW 83945.5
+largest: rfSF 4
+largest: rfCR 72
+largest: rfSync 49
+largest: rfPwr 77
+largest: rfPA 28
+largest: rfMaxPwr 29
+largest: rfPream 56
+largest: rfLNA 5
+largest: rfLNAExt 1
+largest: rfMode 50
+largest: rfAX25 true
+largest: rfBR 74454.5
+largest: rfShaping 45
+largest: rfEncoding 86
+largest: rfRxBoost true
+largest: rfCAD true
+largest: igateEn true
+largest: igateBcn true
+largest: rf2inet true
+largest: inet2rf true
+largest: igatePos2rf true
+largest: igatePos2inet true
+largest: rf2inetFilter 50023
+largest: inet2rfFiltger 29166
+largest: igateSSID 69
+largest: igatePort 19314
+largest: igateMycall "5801.5801"
+largest: igateHost "2103.2103.2103.2103"
+largest: igateFilter "4527.4527.4527.4527.4527.4527"
+largest: igateGPS true
+largest: igateTime true
+largest: igateLAT 91086.5
+largest: igateLON 84250.5
+largest: igateALT 98592.5
+largest: igateINV 26626
+largest: igateSymbol "88"
+largest: igateObject "3070.3070"
+largest: igatePHG "6045.60"
+largest: igatePath 82
+largest: igateComment "635.635.635.635.635.635."
+largest: igateSTSIntv 18879
+largest: igateStatus "5102.5102.5102.5102.5102.5102.5102.5102.5102.5102"
+largest: igateTlmAvg [true,true,true,true,true]
+largest: igateTlmSen [86,48,42,88,93]
+largest: igateTlmPrec [96,26,92,22,23]
+largest: igateTlmOffset [94302.5,90344.5,70322.5,95140.5,90439.5]
+largest: igateTlmPARM ["8091.8091","6861.6861","695.695.6","5233.5233","9986.9986"]
+largest: igateTlmUNIT ["3640.36","9342.93","404.404","8018.80","8865.88"]
+largest: igateTlmEQNS [86540.5,99098.5,90320.5,98694.5,74133.5,97875.5,96697.5,87103.5,95198.5,79800.5,96278.5,93488.5,75098.5,73852.5,96111.5]
+largest: digiEn true
+largest: digiAuto true
+largest: digiPos2rf true
+largest: digiPos2inet true
+largest: digiTime true
+largest: digiSSID 37
+largest: digiMycall "5881.5881"
+largest: digiPath 90
+largest: digiDelay 41657
+largest: digiFilter 16683
+largest: digiBcn true
+largest: digiAlt 98599.5
+largest: digiGPS true
+largest: digiLAT 87475.5
+largest: digiLON 91607.5
+largest: digiINV 15287
+largest: digiSymbol "50"
+largest: digiPHG "4400.44"
+largest: digiComment "9615.9615.9615.9615.9615"
+largest: digiSTSIntv 3667
+largest: digiStatus "926.926.926.926.926.926.926.926.926.926.926.926.9"
+largest: digiTlmAvg [true,true,true,true,true]
+largest: digiTlmSen [13,79,1,99,70]
+largest: digiTlmPrec [32,94,92,70,39]
+largest: digiTlmOffset [86559.5,93785.5,77139.5,79557.5,85062.5]
+largest: digiTlmPARM ["6243.6243","9685.9685","6239.6239","9785.9785","1978.1978"]
+largest: digiTlmUNIT ["3824.38","4886.48","8668.86","4602.46","2457.24"]
+largest: digiTlmEQNS [93908.5,96994.5,72936.5,74334.5,80397.5,92459.5,73057.5,88823.5,94566.5,83200.5,71639.5,89553.5,93291.5,83373.5,98254.5]
+largest: trkEn true
+largest: trkPos2rf true
+largest: trkPos2inet true
+largest: trkTime true
+largest: trkSSID 73
+largest: trkMycall "3195.3195"
+largest: trkPath 66
+largest: trkGPS true
+largest: trkLAT 95988.5
+largest: trkLON 74128.5
+largest: trkALT 97466.5
+largest: trkINV 29192
+largest: trkSmart true
+largest: trkCompress true
+largest: trkOptAlt true
+largest: trkLog true
+largest: trkOptRSSI true
+largest: trkOptSNR true
+largest: trkOptFreq true
+largest: trkHSpeed 9623
+largest: trkMaxInv 31
+largest: trkMinInv 81
+largest: trkMinDir 34
+largest: trkSlowInv 52707
+largest: trkSymbol "44"
+largest: trkSymbolMove "13"
+largest: trkSymbolStop "96"
+largest: trkItem "4444.4444"
+largest: trkComment "6004.6004.6004.6004.6004"
+largest: trkSTSIntv 37064
+largest: trkStatus "1564.1564.1564.1564.1564.1564.1564.1564.1564.1564"
+largest: trkTlmAvg [true,true,true,true,true]
+largest: trkTlmSen [63,93,39,73,68]
+largest: trkTlmPrec [77,47,65,91,86]
+largest: trkTlmOffset [75534.5,83496.5,95954.5,79540.5,73287.5]
+largest: trkTlmPARM ["9552.9552","2470.2470","1196.1196","2826.2826","7465.7465"]
+largest: trkTlmUNIT ["9811.98","5365.53","6863.68","5849.58","7978.79"]
+largest: trkTlmEQNS [78999.5,95313.5,83675.5,84285.5,79214.5,75640.5,97106.5,78676.5,77093.5,81235.5,80217.5,87343.5,76261.5,82147.5,71424.5]
+largest: wxEn true
+largest: wxTx2rf true
+largest: wxTx2inet true
+largest: wxTime true
+largest: wxSSID 21
+largest: wxMycall "5154.5154"
+largest: wxPath 58
+largest: wxGPS true
+largest: wxLAT 93052.5
+largest: wxLON 89112.5
+largest: wxALT 72610.5
+largest: wxInv 47658
+largest: wxFlage 91509
+largest: wxObject "4677.4677"
+largest: wxComment "1049.1049.1049.1049.1049"
+largest: wxSenEn [true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true]
+largest: wxSenAvg [true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true]
+largest: wxSenCH [58,28,10,56,13,71,41,71,92,82,71,29,55,45,72,54,84,94,21,31,90,20,22,84,5,3]
+largest: tlmEn true
+largest: tlmTx2rf true
+largest: tlmTx2inet true
+largest: tlmSSID 4
+largest: tlmMycall "8056.8056"
+largest: tlmPath 95
+largest: tlmInfoInv 5061
+largest: tlmDataInv 34025
+largest: tlmBIT 98
+largest: tlmEQNS [74411.5,89549.5,87511.5,92785.5,88802.5,87396.5,90110.5,75144.5,93193.5,98367.5,92520.5,72238.5,98500.5,85410.5,87089.5]
+largest: tlmPARM ["5148.5148","5626.5626","3744.3744","7094.7094","3269.3269","2435.2435","3689.3689","9423.9423","6350.6350","4648.4648","1253.1253","7587.7587","5241.5241"]
+largest: tlmUNIT ["1935.19","2777.27","8131.81","1109.11","7014.70","8816.88","2842.28","5932.59","5405.54","635.635","7665.76","4263.42","2045.20"]
+largest: tlmDataCH [26,8,42,80,85,51,73,99,20,94,56,86,32]
+largest: dspEn true
+largest: dspTOut 132550
+largest: dspDim 92
+largest: dspContrast 56
+largest: dspBright 53
+largest: dspStartUp 23
+largest: dspDelay 130029
+largest: dspDxFilter 372667
+largest: dspHUp true
+largest: dspTX true
+largest: dspRX true
+largest: dspFilter 45954
+largest: dspRF true
+largest: dspINET true
+largest: dspFlip true
+largest: vpnEn true
+largest: vpnPort 35256
+largest: vpnPeer "6137.6137.6137.6137.6137.6137.6"
+largest: vpnLocal "6334.6334.6334."
+largest: vpnNetmark "9082.9082.9082."
+largest: vpnGW "4193.4193.4193."
+largest: vpnPubKey "3826.3826.3826.3826.3826.3826.3826.3826.3826"
+largest: vpnPriKey "1667.1667.1667.1667.1667.1667.1667.1667.1667"
+largest: httpUser "5692.5692.5692.5692.5692.5692.5"
+largest: httpPass "2641.2641.2641.2641.2641.2641.2641.2641.2641.2641.2641.2641.264"
+largest: path ["882.882.882.882.882.882.882.882.882.882.882.882.882.882.882.882.882.882","3060.3060.3060.3060.3060.3060.3060.3060.3060.3060.3060.3060.3060.3060.3","8910.8910.8910.8910.8910.8910.8910.8910.8910.8910.8910.8910.8910.8910.8","2248.2248.2248.2248.2248.2248.2248.2248.2248.2248.2248.2248.2248.2248.2"]
+largest: gnssEn true
+largest: gnssCH 55
+largest: gnssPPS 33
+largest: gnssTCPPort 44608
+largest: gnssTCPHost "9189.9189.9189.9189"
+largest: gnssAT "431.431.431.431.431.431.431.4"
+largest: rfTx 24
+largest: rfRx 34
+largest: rfRST 82
+largest: rfDIO0 68
+largest: rfDIO1 42
+largest: rfDIO2 64
+largest: rfNSS 55
+largest: rfSCK 75
+largest: rfMISO 42
+largest: rfMOSI 79
+largest: rfTxAct true
+largest: rfRxAct true
+largest: rfRSTAct true
+largest: rfNSSAct true
+largest: i2cEn true
+largest: i2cSDA 85
+largest: i2cSCK 98
+largest: i2cFreq 736340
+largest: i2c1En true
+largest: i2c1SDA 82
+largest: i2c1SCK 93
+largest: i2c1Freq 768807
+largest: oneWireEn true
+largest: oneWireIO 47
+largest: uart0En true
+largest: uart0BR 500726
+largest: uart0TX 56
+largest: uart0RX 46
+largest: uart0RTS 1
+largest: uart1En true
+largest: uart1BR 379681
+largest: uart1TX 37
+largest: uart1RX 83
+largest: uart1RTS 78
+largest: uart2En true
+largest: uart2BR 394680
+largest: uart2TX 70
+largest: uart2RX 92
+largest: modbusEn true
+largest: modbusAddr 57
+largest: modbusCh 6
+largest: modbusDE 92
+largest: cnt0En true
+largest: cnt0Act true
+largest: cnt0IO 14
+largest: cnt1En true
+largest: cnt1Act true
+largest: cnt1IO 7
+largest: extTNCEn true
+largest: extTNCCh 34
+largest: extTNCMode 26
+largest: pwrEn true
+largest: pwrMode 51
+largest: pwrSleep 28911
+largest: pwrStanby 7523
+largest: pwrSleepAct 96
+largest: pwrIO 53
+largest: pwrIOAct true
+largest: btSlave true    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+largest: btMaster true    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+largest: btMode 57    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+largest: btPower 89    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+largest: btPin 176074    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+largest: btName "8281.8281.8281.8281"    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+largest: btUUID "9715.9715.9715.9715.9715.9715.9715.9"    <aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+largest: btUUIDRx "4619.4619.4619.4619.4619.4619.4619.4"    <aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+largest: btUUIDTx "4013.4013.4013.4013.4013.4013.4013.4"    <aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+largest: logFile 38363
+largest: sensorUnits 1
+largest: Sensor [true,25,51294,31952,14995,70161.5,89211.5,91245.5,7832,"1002.1002.1002","3328.3328",true,21,53318,41669,2747,90485.5,77859.5,73986.5,48784,"7571.7571.7571","6165.6165",true,74,32486,2392,10690,83792.5,73553.5,94327.5,18702,"916.916.916.91","7038.7038",true,40,54073,515,51789,89488.5,72038.5,79653.5,31199,"7609.7609.7609","9439.9439",true,35,572,42290,40867,97425.5,77188.5,77122.5,20436,"7710.7710.7710","2557.2557",true,22,17491,32066,4044,82679.5,91073.5,74363.5,20649,"4750.4750.4750","8488.8488",true,13,25729,11759,25746,87760.5,89178.5,72028.5,30891,"9257.9257.9257","9379.9379",true,53,48558,29141,40939,73285.5,82419.5,84368.5,10770,"7868.7868.7868","5914.5914",true,2,13396,26026,12944,79666.5,93841.5,97495.5,15593,"7947.7947.7947","6858.6858",true,72,11685,12303,33793,81478.5,96640.5,95290.5,31288,"7373.7373.7373","251.251.2"]
+largest: pppEn true    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+largest: pppAPN "1445.1445.1445.1445.1445.1445.1"    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+largest: pppRST 62    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+largest: pppRSTAct true    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+largest: pppTX 81    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+largest: pppRX 7    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+largest: pppRTS 14    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+largest: pppDTR 46    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+largest: pppCTS 47    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+largest: pppRI 57    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+largest: pppPWR 83    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+largest: pppPWRAct true    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+largest: pppRSTDelay 31724    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+largest: pppPin "4304.43"    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+largest: pppSerial 6    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+largest: pppSerialBaudrate 109811    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+largest: pppModel 76    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+largest: pppFlow 74    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+largest: pppGNSS true    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+largest: pppNAPT true    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+largest: trkMicEType 6
+largest: trkTlmInv 78
+largest: digiTlmInv 100
+largest: igateTlmInv 8
+largest: hostName "4431.4431.4431.4431.4431.4431.4"
+largest: resetTimeout 28768
+largest: cmdOnMqtt true
+largest: cmdByMessage "signed"
+largest: cmdOnBluetooth true
+largest: cmdOnUart 17
+largest: msgEnable true
+largest: msgMycall "7163.7163"
+largest: msgRf true
+largest: msgInet true
+largest: msgPath 1
+largest: msgEncrypt true
+largest: msgAESKey "5906.5906.5906.5906.5906.5906.59"
+largest: msgRetry 1
+largest: msgInterval 1
+input: missing | null | -1 | 200 | 40000 | 3000000000 | 0.5 | true | "7" | "text" | []
+input: txTimeSlot 2000 | 2000 | 65535 | 200 | 40000 | 2000 | 2000 | 2000 | 2000 | 2000 | 2000
+input: syncTime false | false | true | true | true | true | true | true | true | true | true
+input: timeZone 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
+input: ntpHost "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: WiFiMode 0 | 0 | 0 | -56 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: WiFiPwr 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: WiFiAPCH 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: WiFiAP_SSID "ESP32LoRa" | "ESP32LoRa" | "ESP32LoRa" | "ESP32LoRa" | "ESP32LoRa" | "ESP32LoRa" | "ESP32LoRa" | "ESP32LoRa" | "7" | "text" | "ESP32LoRa"
+input: WiFiAP_PASS "aprsthnetwork" | "aprsthnetwork" | "aprsthnetwork" | "aprsthnetwork" | "aprsthnetwork" | "aprsthnetwork" | "aprsthnetwork" | "aprsthnetwork" | "7" | "text" | "aprsthnetwork"
+input: WiFiSTA[0] false | false | true | true | true | true | true | true | true | true | true
+input: WiFiSTA[1] "APRSTH" | "APRSTH" | "APRSTH" | "APRSTH" | "APRSTH" | "APRSTH" | "APRSTH" | "APRSTH" | "7" | "text" | "APRSTH"
+input: WiFiSTA[2] "aprsthnetwork" | "aprsthnetwork" | "aprsthnetwork" | "aprsthnetwork" | "aprsthnetwork" | "aprsthnetwork" | "aprsthnetwork" | "aprsthnetwork" | "7" | "text" | "aprsthnetwork"
+input: rfEnable false | false | true | true | true | true | true | true | true | true | true
+input: rfType 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: rfFreq 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
+input: rfOffset 0 | 0 | -1 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: rfBW 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
+input: rfSF 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: rfCR 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: rfSync 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: rfPwr 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: rfPA 0 | 0 | 0 | 30 | 30 | 0 | 0 | 1 | 7 | 0 | 0
+input: rfMaxPwr 30 | 30 | 30 | 31 | 60 | 30 | 30 | 2 | 8 | 30 | 30
+input: rfPream 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: rfLNA 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: rfLNAExt 0 | 0 | 0 | 30 | 30 | 0 | 0 | 1 | 7 | 0 | 0
+input: rfMode 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: rfAX25 false | false | true | true | true | true | true | true | true | true | true
+input: rfBR 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
+input: rfShaping 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: rfEncoding 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: rfRxBoost false | false | true | true | true | true | true | true | true | true | true
+input: rfCAD true | true | true | true | true | true | true | true | true | true | true
+input: igateEn false | false | true | true | true | true | true | true | true | true | true
+input: igateBcn false | false | true | true | true | true | true | true | true | true | true
+input: rf2inet false | false | true | true | true | true | true | true | true | true | true
+input: inet2rf false | false | true | true | true | true | true | true | true | true | true
+input: igatePos2rf false | false | true | true | true | true | true | true | true | true | true
+input: igatePos2inet false | false | true | true | true | true | true | true | true | true | true
+input: rf2inetFilter 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: inet2rfFiltger 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: igateSSID 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: igatePort 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: igateMycall "NOCALL" | "NOCALL" | "NOCALL" | "NOCALL" | "NOCALL" | "NOCALL" | "NOCALL" | "NOCALL" | "7" | "text" | "NOCALL"
+input: igateHost "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: igateFilter "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: igateGPS false | false | true | true | true | true | true | true | true | true | true
+input: igateTime false | false | false | false | false | false | false | true | false | false | false
+input: igateLAT 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
+input: igateLON 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
+input: igateALT 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
+input: igateINV 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: igateSymbol "" | "" | "" | "" | "" | "" | "" | "" | "7" | "te" | ""
+input: igateObject "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: igatePHG "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: igatePath 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: igateComment "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: igateSTSIntv 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: igateStatus "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: igateTlmAvg[*] false | false | true | true | true | true | true | true | true | true | true
+input: igateTlmSen[*] 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: igateTlmPrec[*] 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: igateTlmOffset[*] 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
+input: igateTlmPARM[*] "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: igateTlmUNIT[*] "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: igateTlmEQNS[*] 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
+input: digiEn false | false | true | true | true | true | true | true | true | true | true
+input: digiAuto false | false | true | true | true | true | true | true | true | true | true
+input: digiPos2rf false | false | true | true | true | true | true | true | true | true | true
+input: digiPos2inet false | false | true | true | true | true | true | true | true | true | true
+input: digiTime false | false | true | true | true | true | true | true | true | true | true
+input: digiSSID 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: digiMycall "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: digiPath 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: digiDelay 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: digiFilter 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: digiBcn false | false | true | true | true | true | true | true | true | true | true
+input: digiAlt 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
+input: digiGPS false | false | true | true | true | true | true | true | true | true | true
+input: digiLAT 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
+input: digiLON 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
+input: digiINV 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: digiSymbol "" | "" | "" | "" | "" | "" | "" | "" | "7" | "te" | ""
+input: digiPHG "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: digiComment "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: digiSTSIntv 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: digiStatus "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: digiTlmAvg[*] false | false | true | true | true | true | true | true | true | true | true
+input: digiTlmSen[*] 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: digiTlmPrec[*] 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: digiTlmOffset[*] 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
+input: digiTlmPARM[*] "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: digiTlmUNIT[*] "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: digiTlmEQNS[*] 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
+input: trkEn false | false | true | true | true | true | true | true | true | true | true
+input: trkPos2rf false | false | true | true | true | true | true | true | true | true | true
+input: trkPos2inet false | false | true | true | true | true | true | true | true | true | true
+input: trkTime false | false | true | true | true | true | true | true | true | true | true
+input: trkSSID 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: trkMycall "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: trkPath 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: trkGPS false | false | true | true | true | true | true | true | true | true | true
+input: trkLAT 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
+input: trkLON 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
+input: trkALT 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
+input: trkINV 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: trkSmart false | false | true | true | true | true | true | true | true | true | true
+input: trkCompress false | false | true | true | true | true | true | true | true | true | true
+input: trkOptAlt false | false | true | true | true | true | true | true | true | true | true
+input: trkLog false | false | true | true | true | true | true | true | true | true | true
+input: trkOptRSSI false | false | true | true | true | true | true | true | true | true | true
+input: trkOptSNR false | false | true | true | true | true | true | true | true | true | true
+input: trkOptFreq false | false | true | true | true | true | true | true | true | true | true
+input: trkHSpeed 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: trkMaxInv 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: trkMinInv 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: trkMinDir 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: trkSlowInv 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: trkSymbol "" | "" | "" | "" | "" | "" | "" | "" | "7" | "te" | ""
+input: trkSymbolMove "" | "" | "" | "" | "" | "" | "" | "" | "7" | "te" | ""
+input: trkSymbolStop "" | "" | "" | "" | "" | "" | "" | "" | "7" | "te" | ""
+input: trkItem "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: trkComment "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: trkSTSIntv 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: trkStatus "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: trkTlmAvg[*] false | false | true | true | true | true | true | true | true | true | true
+input: trkTlmSen[*] 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: trkTlmPrec[*] 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: trkTlmOffset[*] 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
+input: trkTlmPARM[*] "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: trkTlmUNIT[*] "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: trkTlmEQNS[*] 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
+input: wxEn false | false | true | true | true | true | true | true | true | true | true
+input: wxTx2rf false | false | true | true | true | true | true | true | true | true | true
+input: wxTx2inet false | false | true | true | true | true | true | true | true | true | true
+input: wxTime false | false | true | true | true | true | true | true | true | true | true
+input: wxSSID 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: wxMycall "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: wxPath 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: wxGPS false | false | true | true | true | true | true | true | true | true | true
+input: wxLAT 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
+input: wxLON 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
+input: wxALT 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
+input: wxInv 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: wxFlage 0 | 0 | 0 | 200 | 40000 | 3000000000 | 0 | 1 | 7 | 0 | 0
+input: wxObject "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: wxComment "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: wxSenEn[*] false | false | true | true | true | true | true | true | true | true | true
+input: wxSenAvg[*] false | false | true | true | true | true | true | true | true | true | true
+input: wxSenCH[*] 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: tlmEn false | false | true | true | true | true | true | true | true | true | true
+input: tlmTx2rf false | false | true | true | true | true | true | true | true | true | true
+input: tlmTx2inet false | false | true | true | true | true | true | true | true | true | true
+input: tlmSSID 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: tlmMycall "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: tlmPath 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: tlmInfoInv 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: tlmDataInv 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: tlmBIT 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: tlmEQNS[*] 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
+input: tlmPARM[*] "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: tlmUNIT[*] "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: tlmDataCH[*] 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: dspEn false | false | true | true | true | true | true | true | true | true | true
+input: dspTOut 0 | 0 | -1 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: dspDim 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: dspContrast 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: dspBright 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: dspStartUp 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: dspDelay 0 | 0 | 0 | 200 | 40000 | 3000000000 | 0 | 1 | 7 | 0 | 0
+input: dspDxFilter 0 | 0 | 0 | 200 | 40000 | 3000000000 | 0 | 1 | 7 | 0 | 0
+input: dspHUp false | false | true | true | true | true | true | true | true | true | true
+input: dspTX false | false | true | true | true | true | true | true | true | true | true
+input: dspRX false | false | true | true | true | true | true | true | true | true | true
+input: dspFilter 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: dspRF false | false | true | true | true | true | true | true | true | true | true
+input: dspINET false | false | true | true | true | true | true | true | true | true | true
+input: dspFlip false | false | true | true | true | true | true | true | true | true | true
+input: vpnEn false | false | true | true | true | true | true | true | true | true | true
+input: vpnPort 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: vpnPeer "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: vpnLocal "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: vpnNetmark "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: vpnGW "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: vpnPubKey "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: vpnPriKey "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: httpUser "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: httpPass "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: path[*] "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: gnssEn false | false | true | true | true | true | true | true | true | true | true
+input: gnssCH 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: gnssPPS 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: gnssTCPPort 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: gnssTCPHost "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: gnssAT "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: rfTx 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: rfRx 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: rfRST 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: rfDIO0 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: rfDIO1 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: rfDIO2 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: rfNSS 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: rfSCK 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: rfMISO 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: rfMOSI 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: rfTxAct false | false | true | true | true | true | true | true | true | true | true
+input: rfRxAct false | false | true | true | true | true | true | true | true | true | true
+input: rfRSTAct false | false | true | true | true | true | true | true | true | true | true
+input: rfNSSAct false | false | true | true | true | true | true | true | true | true | true
+input: i2cEn false | false | true | true | true | true | true | true | true | true | true
+input: i2cSDA 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: i2cSCK 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: i2cFreq 0 | 0 | 0 | 200 | 40000 | 3000000000 | 0 | 1 | 7 | 0 | 0
+input: i2c1En false | false | true | true | true | true | true | true | true | true | true
+input: i2c1SDA 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: i2c1SCK 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: i2c1Freq 0 | 0 | 0 | 200 | 40000 | 3000000000 | 0 | 1 | 7 | 0 | 0
+input: oneWireEn false | false | true | true | true | true | true | true | true | true | true
+input: oneWireIO 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: uart0En false | false | true | true | true | true | true | true | true | true | true
+input: uart0BR 0 | 0 | 0 | 200 | 40000 | 3000000000 | 0 | 1 | 7 | 0 | 0
+input: uart0TX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: uart0RX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: uart0RTS 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: uart1En false | false | true | true | true | true | true | true | true | true | true
+input: uart1BR 0 | 0 | 0 | 200 | 40000 | 3000000000 | 0 | 1 | 7 | 0 | 0
+input: uart1TX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: uart1RX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: uart1RTS 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: uart2En false | false | false | false | false | false | false | true | false | false | false
+input: uart2BR 0 | 0 | 0 | 200 | 40000 | 3000000000 | 0 | 1 | 7 | 0 | 0
+input: uart2TX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: uart2RX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: modbusEn false | false | true | true | true | true | true | true | true | true | true
+input: modbusAddr 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: modbusCh 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: modbusDE 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: cnt0En false | false | true | true | true | true | true | true | true | true | true
+input: cnt0Act false | false | true | true | true | true | true | true | true | true | true
+input: cnt0IO 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: cnt1En false | false | true | true | true | true | true | true | true | true | true
+input: cnt1Act false | false | true | true | true | true | true | true | true | true | true
+input: cnt1IO 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: extTNCEn false | false | true | true | true | true | true | true | true | true | true
+input: extTNCCh 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: extTNCMode 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: pwrEn false | false | true | true | true | true | true | true | true | true | true
+input: pwrMode 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: pwrSleep 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: pwrStanby 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: pwrSleepAct 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: pwrIO 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: pwrIOAct false | false | true | true | true | true | true | true | true | true | true
+input: btSlave false | false | true | true | true | true | true | true | true | true | true    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+input: btMaster false | false | true | true | true | true | true | true | true | true | true    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+input: btMode 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+input: btPower 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+input: btPin 0 | 0 | 0 | 200 | 40000 | 3000000000 | 0 | 1 | 7 | 0 | 0    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+input: btName "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+input: btUUID "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""    <aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+input: btUUIDRx "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""    <aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+input: btUUIDTx "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""    <aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+input: logFile 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: sensorUnits 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1
+input: Sensor[0] false | false | true | true | true | true | true | true | true | true | true
+input: Sensor[1] 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: Sensor[2] 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: Sensor[3] 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: Sensor[4] 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: Sensor[5] 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
+input: Sensor[6] 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
+input: Sensor[7] 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
+input: Sensor[8] 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: Sensor[9] "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: Sensor[10] "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: pppEn false | false | true | true | true | true | true | true | true | true | true    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: pppAPN "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: pppRST 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: pppRSTAct false | false | true | true | true | true | true | true | true | true | true    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: pppTX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: pppRX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: pppRTS 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: pppDTR 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: pppCTS 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: pppRI 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: pppPWR 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: pppPWRAct false | false | true | true | true | true | true | true | true | true | true    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: pppRSTDelay 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: pppPin "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: pppSerial 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: pppSerialBaudrate 0 | 0 | 0 | 200 | 40000 | 3000000000 | 0 | 1 | 7 | 0 | 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: pppModel 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: pppFlow 0 | 0 | 255 | 200 | 64 | 0 | 0 | 0 | 0 | 0 | 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: pppGNSS false | false | true | true | true | true | true | true | true | true | true    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: pppNAPT false | false | true | true | true | true | true | true | true | true | true    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: trkMicEType 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: trkTlmInv 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: digiTlmInv 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: igateTlmInv 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: hostName "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: resetTimeout 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: cmdOnMqtt false | false | true | true | true | true | true | true | true | true | true
+input: cmdByMessage "off" | "off" | "off" | "off" | "off" | "off" | "off" | "off" | "off" | "off" | "off"
+input: cmdOnBluetooth false | false | true | true | true | true | true | true | true | true | true
+input: cmdOnUart 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: msgEnable true | true | true | true | true | true | true | true | true | true | true
+input: msgMycall "NOCALL" | "NOCALL" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: msgRf true | true | true | true | true | true | true | true | true | true | true
+input: msgInet true | true | true | true | true | true | true | true | true | true | true
+input: msgPath 9 | 9 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: msgEncrypt false | false | true | true | true | true | true | true | true | true | true
+input: msgAESKey "8EC8233E91D59B0164C24E771BA66307" | "8EC8233E91D59B0164C24E771BA66307" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
+input: msgRetry 3 | 3 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: msgInterval 30 | 30 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+largest: rf1Enable true    <naws4-esp32s3>
+largest: rf1Type 47    <naws4-esp32s3>
+largest: rf1Freq 90634.5    <naws4-esp32s3>
+largest: rf1Offset 102258    <naws4-esp32s3>
+largest: rf1BW 71450.5    <naws4-esp32s3>
+largest: rf1SF 21    <naws4-esp32s3>
+largest: rf1CR 93    <naws4-esp32s3>
+largest: rf1Sync 22    <naws4-esp32s3>
+largest: rf1Pwr 94    <naws4-esp32s3>
+largest: rf1PA 9    <naws4-esp32s3>
+largest: rf1MaxPwr 43    <naws4-esp32s3>
+largest: rf1Pream 52    <naws4-esp32s3>
+largest: rf1LNA 14    <naws4-esp32s3>
+largest: rf1LNAExt 9    <naws4-esp32s3>
+largest: rf1Mode 93    <naws4-esp32s3>
+largest: rf1AX25 true    <naws4-esp32s3>
+largest: rf1BR 89861.5    <naws4-esp32s3>
+largest: rf1Shaping 32    <naws4-esp32s3>
+largest: rf1Encoding 41    <naws4-esp32s3>
+largest: rf1RxBoost true    <naws4-esp32s3>
+largest: rf1CAD true    <naws4-esp32s3>
+largest: igatePos2rf2 true    <naws4-esp32s3>
+largest: digiPos2rf2 true    <naws4-esp32s3>
+largest: trkPos2rf2 true    <naws4-esp32s3>
+largest: wxTx2rf2 true    <naws4-esp32s3>
+largest: tlmTx2rf2 true    <naws4-esp32s3>
+largest: rf1Tx 81    <naws4-esp32s3>
+largest: rf1Rx 7    <naws4-esp32s3>
+largest: rf1RST 37    <naws4-esp32s3>
+largest: rf1DIO0 87    <naws4-esp32s3>
+largest: rf1DIO1 45    <naws4-esp32s3>
+largest: rf1DIO2 99    <naws4-esp32s3>
+largest: rf1NSS 36    <naws4-esp32s3>
+largest: rf1SCK 16    <naws4-esp32s3>
+largest: rf1MISO 85    <naws4-esp32s3>
+largest: rf1MOSI 56    <naws4-esp32s3>
+largest: rf1TxAct true    <naws4-esp32s3>
+largest: rf1RxAct true    <naws4-esp32s3>
+largest: rf1RSTAct true    <naws4-esp32s3>
+largest: rf1NSSAct true    <naws4-esp32s3>
+largest: mqttEnable true    <naws4-esp32s3>
+largest: mqttHost "7595.7595.7595.7595.7595.7595.7595.7595.7595.7595.7595.7595.75"    <naws4-esp32s3>
+largest: mqttTopic "9918.9918.9918.9918.9918.9918.9918.9918.9918.9918.9918.9918.99"    <naws4-esp32s3>
+largest: mqttSub "3173.3173.3173.3173.3173.3173.3173.3173.3173.3173.3173.3173.31"    <naws4-esp32s3>
+largest: mqttTopicFlag 519    <naws4-esp32s3>
+largest: mqttSubFlag 40727    <naws4-esp32s3>
+largest: mqttPort 16310    <naws4-esp32s3>
+largest: mqttUser "8671.8671.8671.8671.8671.8671.8"    <naws4-esp32s3>
+largest: mqttPass "5634.5634.5634.5634.5634.5634.5634.5634.5634.5634.5634.5634.56"    <naws4-esp32s3>
+largest: msgRf2 true    <naws4-esp32s3>
+kept if the file lacks it: msgRf2 true    <naws4-esp32s3>
+input: rf1Enable false | false | true | true | true | true | true | true | true | true | true    <naws4-esp32s3>
+input: rf1Type 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <naws4-esp32s3>
+input: rf1Freq 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0    <naws4-esp32s3>
+input: rf1Offset 0 | 0 | -1 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0    <naws4-esp32s3>
+input: rf1BW 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0    <naws4-esp32s3>
+input: rf1SF 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <naws4-esp32s3>
+input: rf1CR 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <naws4-esp32s3>
+input: rf1Sync 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <naws4-esp32s3>
+input: rf1Pwr 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <naws4-esp32s3>
+input: rf1PA 0 | 0 | 0 | 30 | 30 | 0 | 0 | 1 | 7 | 0 | 0    <naws4-esp32s3>
+input: rf1MaxPwr 30 | 30 | 30 | 31 | 60 | 30 | 30 | 2 | 8 | 30 | 30    <naws4-esp32s3>
+input: rf1Pream 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <naws4-esp32s3>
+input: rf1LNA 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <naws4-esp32s3>
+input: rf1LNAExt 0 | 0 | 0 | 30 | 30 | 0 | 0 | 1 | 7 | 0 | 0    <naws4-esp32s3>
+input: rf1Mode 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <naws4-esp32s3>
+input: rf1AX25 false | false | true | true | true | true | true | true | true | true | true    <naws4-esp32s3>
+input: rf1BR 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0    <naws4-esp32s3>
+input: rf1Shaping 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <naws4-esp32s3>
+input: rf1Encoding 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <naws4-esp32s3>
+input: rf1RxBoost false | false | true | true | true | true | true | true | true | true | true    <naws4-esp32s3>
+input: rf1CAD true | true | true | true | true | true | true | true | true | true | true    <naws4-esp32s3>
+input: igatePos2rf2 false | false | true | true | true | true | true | true | true | true | true    <naws4-esp32s3>
+input: digiPos2rf2 false | false | true | true | true | true | true | true | true | true | true    <naws4-esp32s3>
+input: trkPos2rf2 false | false | true | true | true | true | true | true | true | true | true    <naws4-esp32s3>
+input: wxTx2rf2 false | false | true | true | true | true | true | true | true | true | true    <naws4-esp32s3>
+input: tlmTx2rf2 false | false | true | true | true | true | true | true | true | true | true    <naws4-esp32s3>
+input: rf1Tx 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <naws4-esp32s3>
+input: rf1Rx 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <naws4-esp32s3>
+input: rf1RST 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <naws4-esp32s3>
+input: rf1DIO0 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <naws4-esp32s3>
+input: rf1DIO1 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <naws4-esp32s3>
+input: rf1DIO2 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <naws4-esp32s3>
+input: rf1NSS 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <naws4-esp32s3>
+input: rf1SCK 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <naws4-esp32s3>
+input: rf1MISO 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <naws4-esp32s3>
+input: rf1MOSI 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <naws4-esp32s3>
+input: rf1TxAct false | false | true | true | true | true | true | true | true | true | true    <naws4-esp32s3>
+input: rf1RxAct false | false | true | true | true | true | true | true | true | true | true    <naws4-esp32s3>
+input: rf1RSTAct false | false | true | true | true | true | true | true | true | true | true    <naws4-esp32s3>
+input: rf1NSSAct false | false | true | true | true | true | true | true | true | true | true    <naws4-esp32s3>
+input: mqttEnable false | false | true | true | true | true | true | true | true | true | true    <naws4-esp32s3>
+input: mqttHost "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""    <naws4-esp32s3>
+input: mqttTopic "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""    <naws4-esp32s3>
+input: mqttSub "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""    <naws4-esp32s3>
+input: mqttTopicFlag 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0    <naws4-esp32s3>
+input: mqttSubFlag 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0    <naws4-esp32s3>
+input: mqttPort 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0    <naws4-esp32s3>
+input: mqttUser "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""    <naws4-esp32s3>
+input: mqttPass "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""    <naws4-esp32s3>
+input: msgRf2 false | false | true | true | true | true | true | true | true | true | true    <naws4-esp32s3>

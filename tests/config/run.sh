@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+# GOLDEN=--record writes the expected files.
 cd "$(dirname "$0")"
 json=${1:-../../.pio/libdeps/t_beam_s3_1w/ArduinoJson/src}
 tmp=$(mktemp -d)
@@ -22,6 +23,7 @@ done
 boards=../i2c_board
 grep '^run_profile .*\"' "$boards/run_factory.sh" >"$tmp/profiles"
 test "$(wc -l <"$tmp/profiles")" -ge 24
+mkdir "$tmp/golden"
 while read -r line; do
     name=$(printf '%s\n' "$line" | cut -d' ' -f2)
     flags=$(printf '%s\n' "$line" | cut -d'"' -f2)
@@ -32,9 +34,12 @@ while read -r line; do
         -c ../../src/config/init.cpp -o "$tmp/init.o" &
     "${CXX:-c++}" $flags -I. -I"$tmp" -I"$json" -I../../include -c ../../src/config/config.cpp -o "$tmp/config.o" &
     "${CXX:-c++}" $flags -I. -I"$tmp" -I"$json" -I../../include -c sensor_units.cpp -o "$tmp/test.o" &
+    "${CXX:-c++}" $flags -I. -I"$tmp" -I../../include -c golden.cpp -o "$tmp/golden.o" &
     "${CXX:-c++}" $flags -I. -I../../include -c ../../src/config/sensor_units.cpp -o "$tmp/units.o"
     wait
     "${CXX:-c++}" $flags "$tmp/init.o" "$tmp/config.o" "$tmp/test.o" "$tmp/units.o" -o "$tmp/factory"
+    "${CXX:-c++}" $flags "$tmp/init.o" "$tmp/config.o" "$tmp/golden.o" "$tmp/units.o" -o "$tmp/golden/$name"
     printf '%s: ' "$name"
     "$tmp/factory"
 done <"$tmp/profiles"
+python3 golden.py ${GOLDEN:-} "$tmp/golden"

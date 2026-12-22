@@ -1,0 +1,502 @@
+2024-12-v0.4: not converted
+2024-12-v0.4: rfPA is new: 0
+2024-12-v0.4: rfMaxPwr is new: 30
+2024-12-v0.4: rfLNAExt is new: 0
+2024-12-v0.4: rfRxBoost is new: false
+2024-12-v0.4: rfCAD is new: true
+2024-12-v0.4: igateTime is new: false
+2024-12-v0.4: igateSTSIntv is new: 0
+2024-12-v0.4: igateStatus is new: ""
+2024-12-v0.4: digiAuto is new: false
+2024-12-v0.4: digiSTSIntv is new: 0
+2024-12-v0.4: digiStatus is new: ""
+2024-12-v0.4: trkOptSNR is new: false
+2024-12-v0.4: trkOptFreq is new: false
+2024-12-v0.4: trkSTSIntv is new: 0
+2024-12-v0.4: trkStatus is new: ""
+2024-12-v0.4: wxSenEn [false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false] becomes [false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false]
+2024-12-v0.4: wxSenAvg [true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true] becomes [true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false]
+2024-12-v0.4: wxSenCH [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0] becomes [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+2024-12-v0.4: uart2En is new: false
+2024-12-v0.4: uart2BR is new: 0
+2024-12-v0.4: uart2TX is new: 0
+2024-12-v0.4: uart2RX is new: 0
+2024-12-v0.4: btSlave is new: false    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+2024-12-v0.4: btMaster is new: false    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+2024-12-v0.4: btMode is new: 0    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+2024-12-v0.4: btPower is new: 0    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+2024-12-v0.4: btPin is new: 0    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+2024-12-v0.4: btName is new: ""    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+2024-12-v0.4: btUUID is new: ""    <aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+2024-12-v0.4: btUUIDRx is new: ""    <aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+2024-12-v0.4: btUUIDTx is new: ""    <aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+2024-12-v0.4: sensorUnits is new: 1
+2024-12-v0.4: pppEn is new: false    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2024-12-v0.4: pppAPN is new: ""    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2024-12-v0.4: pppRST is new: 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2024-12-v0.4: pppRSTAct is new: false    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2024-12-v0.4: pppTX is new: 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2024-12-v0.4: pppRX is new: 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2024-12-v0.4: pppRTS is new: 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2024-12-v0.4: pppDTR is new: 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2024-12-v0.4: pppCTS is new: 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2024-12-v0.4: pppRI is new: 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2024-12-v0.4: pppPWR is new: 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2024-12-v0.4: pppPWRAct is new: false    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2024-12-v0.4: pppRSTDelay is new: 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2024-12-v0.4: pppPin is new: ""    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2024-12-v0.4: pppSerial is new: 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2024-12-v0.4: pppSerialBaudrate is new: 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2024-12-v0.4: pppModel is new: 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2024-12-v0.4: pppFlow is new: 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2024-12-v0.4: pppGNSS is new: false    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2024-12-v0.4: pppNAPT is new: false    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2024-12-v0.4: trkMicEType is new: 0
+2024-12-v0.4: trkTlmInv is new: 0
+2024-12-v0.4: digiTlmInv is new: 0
+2024-12-v0.4: igateTlmInv is new: 0
+2024-12-v0.4: hostName is new: ""
+2024-12-v0.4: resetTimeout is new: 0
+2024-12-v0.4: cmdOnMqtt is new: false
+2024-12-v0.4: cmdByMessage is new: "off"
+2024-12-v0.4: cmdOnBluetooth is new: false
+2024-12-v0.4: cmdOnUart is new: 0
+2024-12-v0.4: msgEnable is new: true
+2024-12-v0.4: msgMycall is new: "NOCALL"
+2024-12-v0.4: msgRf is new: true
+2024-12-v0.4: msgInet is new: true
+2024-12-v0.4: msgPath is new: 9
+2024-12-v0.4: msgEncrypt is new: false
+2024-12-v0.4: msgAESKey is new: "8EC8233E91D59B0164C24E771BA66307"
+2024-12-v0.4: msgRetry is new: 3
+2024-12-v0.4: msgInterval is new: 30
+2025-08-v0.6: converted
+2025-08-v0.6: rfPA is new: 0
+2025-08-v0.6: rfMaxPwr is new: 30
+2025-08-v0.6: rfLNAExt is new: 0
+2025-08-v0.6: rfRxBoost is new: false
+2025-08-v0.6: rfCAD is new: true
+2025-08-v0.6: igateTime is new: false
+2025-08-v0.6: igateTlmPrec [0,1,0,0,0] becomes [0,4,0,0,0]
+2025-08-v0.6: digiAuto is new: false
+2025-08-v0.6: trkOptSNR is new: false
+2025-08-v0.6: trkOptFreq is new: false
+2025-08-v0.6: trkTlmPrec [1,0,0,0,0] becomes [4,0,0,0,0]
+2025-08-v0.6: trkTlmOffset [2.5,0,0,0,0] becomes [0.0025,0,0,0,0]
+2025-08-v0.6: sensorUnits is new: 1
+2025-08-v0.6: Sensor [true,2,0,10,60,0,1,0,19,"Battery","V",true,27,64,10,60,0,1,5,20,"Current","mA",false,0,2,10,600,0,1,0,4,"PM2.5","μg/m³",false,0,2,10,600,0,1,0,5,"PM10.0","μg/m³",false,0,2,10,600,0,1,0,1,"CO2","ppm",false,0,2,10,600,0,1,0,2,"CH2O","μg/m³",false,0,2,10,600,0,1,0,3,"TVOC","μg/m³",false,0,2,10,600,0,1,0,8,"Pressure","hPa(mBar)",false,0,2,10,600,0,0.2,0,11,"Rain","mm.",false,0,2,10,600,0,1,0,9,"Wind Speed","kPh"] becomes [true,2,0,10,60,0,1,0,19,"Battery","V",true,27,64,10,60,0,1,0.005,20,"Current","A",false,0,2,10,600,0,1,0,4,"PM2.5","μg/m³",false,0,2,10,600,0,1,0,5,"PM10.0","μg/m³",false,0,2,10,600,0,1,0,1,"CO2","ppm",false,0,2,10,600,0,1,0,2,"CH2O","μg/m³",false,0,2,10,600,0,1,0,3,"TVOC","μg/m³",false,0,2,10,600,0,1,0,8,"Pressure","hPa(mBar)",false,0,2,10,600,0,0.2,0,11,"Rain","mm.",false,0,2,10,600,0,1,0,9,"Wind Speed","kPh"]
+2025-08-v0.6: pppNAPT is new: false    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2025-08-v0.6: resetTimeout is new: 0
+2025-08-v0.6: cmdOnMqtt is new: false
+2025-08-v0.6: cmdByMessage is new: "off"
+2025-08-v0.6: cmdOnBluetooth is new: false
+2025-08-v0.6: cmdOnUart is new: 0
+2025-08-v0.6: msgEnable is new: true
+2025-08-v0.6: msgMycall is new: "NOCALL"
+2025-08-v0.6: msgRf is new: true
+2025-08-v0.6: msgInet is new: true
+2025-08-v0.6: msgPath is new: 9
+2025-08-v0.6: msgEncrypt is new: false
+2025-08-v0.6: msgAESKey is new: "8EC8233E91D59B0164C24E771BA66307"
+2025-08-v0.6: msgRetry is new: 3
+2025-08-v0.6: msgInterval is new: 30
+2025-08-v0.6: mqttEnable is dropped    <not naws4-esp32s3>
+2025-08-v0.6: mqttHost is dropped    <not naws4-esp32s3>
+2025-08-v0.6: mqttTopic is dropped    <not naws4-esp32s3>
+2025-08-v0.6: mqttSub is dropped    <not naws4-esp32s3>
+2025-08-v0.6: mqttPort is dropped    <not naws4-esp32s3>
+2026-02-v0.7: converted
+2026-02-v0.7: rfPA is new: 0
+2026-02-v0.7: rfMaxPwr is new: 30
+2026-02-v0.7: rfLNAExt is new: 0
+2026-02-v0.7: rfCAD is new: true
+2026-02-v0.7: igateTime is new: false
+2026-02-v0.7: igateTlmPrec [0,1,0,0,0] becomes [0,4,0,0,0]
+2026-02-v0.7: trkOptSNR is new: false
+2026-02-v0.7: trkOptFreq is new: false
+2026-02-v0.7: trkTlmPrec [1,0,0,0,0] becomes [4,0,0,0,0]
+2026-02-v0.7: trkTlmOffset [2.5,0,0,0,0] becomes [0.0025,0,0,0,0]
+2026-02-v0.7: sensorUnits is new: 1
+2026-02-v0.7: Sensor [true,2,0,10,60,0,1,0,19,"Battery","V",true,27,64,10,60,0,1,5,20,"Current","mA",false,0,2,10,600,0,1,0,4,"PM2.5","μg/m³",false,0,2,10,600,0,1,0,5,"PM10.0","μg/m³",false,0,2,10,600,0,1,0,1,"CO2","ppm",false,0,2,10,600,0,1,0,2,"CH2O","μg/m³",false,0,2,10,600,0,1,0,3,"TVOC","μg/m³",false,0,2,10,600,0,1,0,8,"Pressure","hPa(mBar)",false,0,2,10,600,0,0.2,0,11,"Rain","mm.",false,0,2,10,600,0,1,0,9,"Wind Speed","kPh"] becomes [true,2,0,10,60,0,1,0,19,"Battery","V",true,27,64,10,60,0,1,0.005,20,"Current","A",false,0,2,10,600,0,1,0,4,"PM2.5","μg/m³",false,0,2,10,600,0,1,0,5,"PM10.0","μg/m³",false,0,2,10,600,0,1,0,1,"CO2","ppm",false,0,2,10,600,0,1,0,2,"CH2O","μg/m³",false,0,2,10,600,0,1,0,3,"TVOC","μg/m³",false,0,2,10,600,0,1,0,8,"Pressure","hPa(mBar)",false,0,2,10,600,0,0.2,0,11,"Rain","mm.",false,0,2,10,600,0,1,0,9,"Wind Speed","kPh"]
+2026-02-v0.7: cmdByMessage is new: "off"
+2026-02-v0.7: mqttEnable is dropped    <not naws4-esp32s3>
+2026-02-v0.7: mqttHost is dropped    <not naws4-esp32s3>
+2026-02-v0.7: mqttTopic is dropped    <not naws4-esp32s3>
+2026-02-v0.7: mqttSub is dropped    <not naws4-esp32s3>
+2026-02-v0.7: mqttTopicFlag is dropped    <not naws4-esp32s3>
+2026-02-v0.7: mqttSubFlag is dropped    <not naws4-esp32s3>
+2026-02-v0.7: mqttPort is dropped    <not naws4-esp32s3>
+2026-02-v0.7: mqttUser is dropped    <not naws4-esp32s3>
+2026-02-v0.7: mqttPass is dropped    <not naws4-esp32s3>
+2026-02-v0.7: cmdOnMsg is dropped
+2026-12-19-v0.9: converted
+2026-12-19-v0.9: igateTime is new: false
+2026-12-19-v0.9: igateTlmPrec [0,1,0,0,0] becomes [0,4,0,0,0]
+2026-12-19-v0.9: trkTlmPrec [1,0,0,0,0] becomes [4,0,0,0,0]
+2026-12-19-v0.9: trkTlmOffset [2.5,0,0,0,0] becomes [0.0025,0,0,0,0]
+2026-12-19-v0.9: sensorUnits is new: 1
+2026-12-19-v0.9: Sensor [true,2,0,10,60,0,1,0,19,"Battery","V",true,27,64,10,60,0,1,5,20,"Current","mA",false,0,2,10,600,0,1,0,4,"PM2.5","μg/m³",false,0,2,10,600,0,1,0,5,"PM10.0","μg/m³",false,0,2,10,600,0,1,0,1,"CO2","ppm",false,0,2,10,600,0,1,0,2,"CH2O","μg/m³",false,0,2,10,600,0,1,0,3,"TVOC","μg/m³",false,0,2,10,600,0,1,0,8,"Pressure","hPa(mBar)",false,0,2,10,600,0,0.2,0,11,"Rain","mm.",false,0,2,10,600,0,1,0,9,"Wind Speed","kPh"] becomes [true,2,0,10,60,0,1,0,19,"Battery","V",true,27,64,10,60,0,1,0.005,20,"Current","A",false,0,2,10,600,0,1,0,4,"PM2.5","μg/m³",false,0,2,10,600,0,1,0,5,"PM10.0","μg/m³",false,0,2,10,600,0,1,0,1,"CO2","ppm",false,0,2,10,600,0,1,0,2,"CH2O","μg/m³",false,0,2,10,600,0,1,0,3,"TVOC","μg/m³",false,0,2,10,600,0,1,0,8,"Pressure","hPa(mBar)",false,0,2,10,600,0,0.2,0,11,"Rain","mm.",false,0,2,10,600,0,1,0,9,"Wind Speed","kPh"]
+2026-12-19-v0.9: cmdByMessage is new: "off"
+2026-12-19-v0.9: mqttEnable is dropped    <not naws4-esp32s3>
+2026-12-19-v0.9: mqttHost is dropped    <not naws4-esp32s3>
+2026-12-19-v0.9: mqttTopic is dropped    <not naws4-esp32s3>
+2026-12-19-v0.9: mqttSub is dropped    <not naws4-esp32s3>
+2026-12-19-v0.9: mqttTopicFlag is dropped    <not naws4-esp32s3>
+2026-12-19-v0.9: mqttSubFlag is dropped    <not naws4-esp32s3>
+2026-12-19-v0.9: mqttPort is dropped    <not naws4-esp32s3>
+2026-12-19-v0.9: mqttUser is dropped    <not naws4-esp32s3>
+2026-12-19-v0.9: mqttPass is dropped    <not naws4-esp32s3>
+2026-12-19-v0.9: cmdOnMsg is dropped
+2026-12-22-sensor-units: not converted
+2026-12-22-sensor-units: mqttEnable is dropped    <not naws4-esp32s3>
+2026-12-22-sensor-units: mqttHost is dropped    <not naws4-esp32s3>
+2026-12-22-sensor-units: mqttTopic is dropped    <not naws4-esp32s3>
+2026-12-22-sensor-units: mqttSub is dropped    <not naws4-esp32s3>
+2026-12-22-sensor-units: mqttTopicFlag is dropped    <not naws4-esp32s3>
+2026-12-22-sensor-units: mqttSubFlag is dropped    <not naws4-esp32s3>
+2026-12-22-sensor-units: mqttPort is dropped    <not naws4-esp32s3>
+2026-12-22-sensor-units: mqttUser is dropped    <not naws4-esp32s3>
+2026-12-22-sensor-units: mqttPass is dropped    <not naws4-esp32s3>
+2025-08-v0.6: btSlave is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+2025-08-v0.6: btMaster is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+2025-08-v0.6: btMode is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+2025-08-v0.6: btPower is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+2025-08-v0.6: btPin is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+2025-08-v0.6: btName is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+2025-08-v0.6: btUUID is dropped    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+2025-08-v0.6: btUUIDRx is dropped    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+2025-08-v0.6: btUUIDTx is dropped    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+2025-08-v0.6: pppEn is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2025-08-v0.6: pppAPN is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2025-08-v0.6: pppRST is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2025-08-v0.6: pppRSTAct is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2025-08-v0.6: pppTX is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2025-08-v0.6: pppRX is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2025-08-v0.6: pppRTS is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2025-08-v0.6: pppDTR is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2025-08-v0.6: pppCTS is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2025-08-v0.6: pppRI is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2025-08-v0.6: pppPWR is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2025-08-v0.6: pppPWRAct is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2025-08-v0.6: pppRSTDelay is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2025-08-v0.6: pppPin is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2025-08-v0.6: pppSerial is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2025-08-v0.6: pppSerialBaudrate is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2025-08-v0.6: pppModel is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2025-08-v0.6: pppFlow is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2025-08-v0.6: pppGNSS is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-02-v0.7: btSlave is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+2026-02-v0.7: btMaster is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+2026-02-v0.7: btMode is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+2026-02-v0.7: btPower is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+2026-02-v0.7: btPin is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+2026-02-v0.7: btName is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+2026-02-v0.7: btUUID is dropped    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+2026-02-v0.7: btUUIDRx is dropped    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+2026-02-v0.7: btUUIDTx is dropped    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+2026-02-v0.7: pppEn is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-02-v0.7: pppAPN is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-02-v0.7: pppRST is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-02-v0.7: pppRSTAct is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-02-v0.7: pppTX is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-02-v0.7: pppRX is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-02-v0.7: pppRTS is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-02-v0.7: pppDTR is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-02-v0.7: pppCTS is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-02-v0.7: pppRI is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-02-v0.7: pppPWR is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-02-v0.7: pppPWRAct is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-02-v0.7: pppRSTDelay is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-02-v0.7: pppPin is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-02-v0.7: pppSerial is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-02-v0.7: pppSerialBaudrate is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-02-v0.7: pppModel is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-02-v0.7: pppFlow is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-02-v0.7: pppGNSS is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-02-v0.7: pppNAPT is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-19-v0.9: btSlave is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+2026-12-19-v0.9: btMaster is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+2026-12-19-v0.9: btMode is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+2026-12-19-v0.9: btPower is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+2026-12-19-v0.9: btPin is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+2026-12-19-v0.9: btName is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+2026-12-19-v0.9: btUUID is dropped    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+2026-12-19-v0.9: btUUIDRx is dropped    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+2026-12-19-v0.9: btUUIDTx is dropped    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+2026-12-19-v0.9: pppEn is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-19-v0.9: pppAPN is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-19-v0.9: pppRST is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-19-v0.9: pppRSTAct is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-19-v0.9: pppTX is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-19-v0.9: pppRX is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-19-v0.9: pppRTS is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-19-v0.9: pppDTR is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-19-v0.9: pppCTS is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-19-v0.9: pppRI is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-19-v0.9: pppPWR is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-19-v0.9: pppPWRAct is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-19-v0.9: pppRSTDelay is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-19-v0.9: pppPin is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-19-v0.9: pppSerial is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-19-v0.9: pppSerialBaudrate is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-19-v0.9: pppModel is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-19-v0.9: pppFlow is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-19-v0.9: pppGNSS is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-19-v0.9: pppNAPT is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-22-sensor-units: btSlave is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+2026-12-22-sensor-units: btMaster is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+2026-12-22-sensor-units: btMode is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+2026-12-22-sensor-units: btPower is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+2026-12-22-sensor-units: btPin is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+2026-12-22-sensor-units: btName is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+2026-12-22-sensor-units: btUUID is dropped    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+2026-12-22-sensor-units: btUUIDRx is dropped    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+2026-12-22-sensor-units: btUUIDTx is dropped    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+2026-12-22-sensor-units: pppEn is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-22-sensor-units: pppAPN is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-22-sensor-units: pppRST is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-22-sensor-units: pppRSTAct is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-22-sensor-units: pppTX is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-22-sensor-units: pppRX is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-22-sensor-units: pppRTS is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-22-sensor-units: pppDTR is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-22-sensor-units: pppCTS is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-22-sensor-units: pppRI is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-22-sensor-units: pppPWR is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-22-sensor-units: pppPWRAct is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-22-sensor-units: pppRSTDelay is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-22-sensor-units: pppPin is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-22-sensor-units: pppSerial is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-22-sensor-units: pppSerialBaudrate is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-22-sensor-units: pppModel is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-22-sensor-units: pppFlow is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-22-sensor-units: pppGNSS is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-22-sensor-units: pppNAPT is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2024-12-v0.4: rf1Enable is new: false    <naws4-esp32s3>
+2024-12-v0.4: rf1Type is new: 0    <naws4-esp32s3>
+2024-12-v0.4: rf1Freq is new: 0    <naws4-esp32s3>
+2024-12-v0.4: rf1Offset is new: 0    <naws4-esp32s3>
+2024-12-v0.4: rf1BW is new: 0    <naws4-esp32s3>
+2024-12-v0.4: rf1SF is new: 0    <naws4-esp32s3>
+2024-12-v0.4: rf1CR is new: 0    <naws4-esp32s3>
+2024-12-v0.4: rf1Sync is new: 0    <naws4-esp32s3>
+2024-12-v0.4: rf1Pwr is new: 0    <naws4-esp32s3>
+2024-12-v0.4: rf1PA is new: 0    <naws4-esp32s3>
+2024-12-v0.4: rf1MaxPwr is new: 30    <naws4-esp32s3>
+2024-12-v0.4: rf1Pream is new: 0    <naws4-esp32s3>
+2024-12-v0.4: rf1LNA is new: 0    <naws4-esp32s3>
+2024-12-v0.4: rf1LNAExt is new: 0    <naws4-esp32s3>
+2024-12-v0.4: rf1Mode is new: 0    <naws4-esp32s3>
+2024-12-v0.4: rf1AX25 is new: false    <naws4-esp32s3>
+2024-12-v0.4: rf1BR is new: 0    <naws4-esp32s3>
+2024-12-v0.4: rf1Shaping is new: 0    <naws4-esp32s3>
+2024-12-v0.4: rf1Encoding is new: 0    <naws4-esp32s3>
+2024-12-v0.4: rf1RxBoost is new: false    <naws4-esp32s3>
+2024-12-v0.4: rf1CAD is new: true    <naws4-esp32s3>
+2024-12-v0.4: igatePos2rf2 is new: false    <naws4-esp32s3>
+2024-12-v0.4: digiPos2rf2 is new: false    <naws4-esp32s3>
+2024-12-v0.4: trkPos2rf2 is new: false    <naws4-esp32s3>
+2024-12-v0.4: wxTx2rf2 is new: false    <naws4-esp32s3>
+2024-12-v0.4: tlmTx2rf2 is new: false    <naws4-esp32s3>
+2024-12-v0.4: rf1Tx is new: 0    <naws4-esp32s3>
+2024-12-v0.4: rf1Rx is new: 0    <naws4-esp32s3>
+2024-12-v0.4: rf1RST is new: 0    <naws4-esp32s3>
+2024-12-v0.4: rf1DIO0 is new: 0    <naws4-esp32s3>
+2024-12-v0.4: rf1DIO1 is new: 0    <naws4-esp32s3>
+2024-12-v0.4: rf1DIO2 is new: 0    <naws4-esp32s3>
+2024-12-v0.4: rf1NSS is new: 0    <naws4-esp32s3>
+2024-12-v0.4: rf1SCK is new: 0    <naws4-esp32s3>
+2024-12-v0.4: rf1MISO is new: 0    <naws4-esp32s3>
+2024-12-v0.4: rf1MOSI is new: 0    <naws4-esp32s3>
+2024-12-v0.4: rf1TxAct is new: false    <naws4-esp32s3>
+2024-12-v0.4: rf1RxAct is new: false    <naws4-esp32s3>
+2024-12-v0.4: rf1RSTAct is new: false    <naws4-esp32s3>
+2024-12-v0.4: rf1NSSAct is new: false    <naws4-esp32s3>
+2024-12-v0.4: mqttEnable is new: false    <naws4-esp32s3>
+2024-12-v0.4: mqttHost is new: ""    <naws4-esp32s3>
+2024-12-v0.4: mqttTopic is new: ""    <naws4-esp32s3>
+2024-12-v0.4: mqttSub is new: ""    <naws4-esp32s3>
+2024-12-v0.4: mqttTopicFlag is new: 0    <naws4-esp32s3>
+2024-12-v0.4: mqttSubFlag is new: 0    <naws4-esp32s3>
+2024-12-v0.4: mqttPort is new: 0    <naws4-esp32s3>
+2024-12-v0.4: mqttUser is new: ""    <naws4-esp32s3>
+2024-12-v0.4: mqttPass is new: ""    <naws4-esp32s3>
+2024-12-v0.4: msgRf2 is new: false    <naws4-esp32s3>
+2025-08-v0.6: rf1Enable is new: false    <naws4-esp32s3>
+2025-08-v0.6: rf1Type is new: 0    <naws4-esp32s3>
+2025-08-v0.6: rf1Freq is new: 0    <naws4-esp32s3>
+2025-08-v0.6: rf1Offset is new: 0    <naws4-esp32s3>
+2025-08-v0.6: rf1BW is new: 0    <naws4-esp32s3>
+2025-08-v0.6: rf1SF is new: 0    <naws4-esp32s3>
+2025-08-v0.6: rf1CR is new: 0    <naws4-esp32s3>
+2025-08-v0.6: rf1Sync is new: 0    <naws4-esp32s3>
+2025-08-v0.6: rf1Pwr is new: 0    <naws4-esp32s3>
+2025-08-v0.6: rf1PA is new: 0    <naws4-esp32s3>
+2025-08-v0.6: rf1MaxPwr is new: 30    <naws4-esp32s3>
+2025-08-v0.6: rf1Pream is new: 0    <naws4-esp32s3>
+2025-08-v0.6: rf1LNA is new: 0    <naws4-esp32s3>
+2025-08-v0.6: rf1LNAExt is new: 0    <naws4-esp32s3>
+2025-08-v0.6: rf1Mode is new: 0    <naws4-esp32s3>
+2025-08-v0.6: rf1AX25 is new: false    <naws4-esp32s3>
+2025-08-v0.6: rf1BR is new: 0    <naws4-esp32s3>
+2025-08-v0.6: rf1Shaping is new: 0    <naws4-esp32s3>
+2025-08-v0.6: rf1Encoding is new: 0    <naws4-esp32s3>
+2025-08-v0.6: rf1RxBoost is new: false    <naws4-esp32s3>
+2025-08-v0.6: rf1CAD is new: true    <naws4-esp32s3>
+2025-08-v0.6: igatePos2rf2 is new: false    <naws4-esp32s3>
+2025-08-v0.6: digiPos2rf2 is new: false    <naws4-esp32s3>
+2025-08-v0.6: trkPos2rf2 is new: false    <naws4-esp32s3>
+2025-08-v0.6: wxTx2rf2 is new: false    <naws4-esp32s3>
+2025-08-v0.6: tlmTx2rf2 is new: false    <naws4-esp32s3>
+2025-08-v0.6: rf1Tx is new: 0    <naws4-esp32s3>
+2025-08-v0.6: rf1Rx is new: 0    <naws4-esp32s3>
+2025-08-v0.6: rf1RST is new: 0    <naws4-esp32s3>
+2025-08-v0.6: rf1DIO0 is new: 0    <naws4-esp32s3>
+2025-08-v0.6: rf1DIO1 is new: 0    <naws4-esp32s3>
+2025-08-v0.6: rf1DIO2 is new: 0    <naws4-esp32s3>
+2025-08-v0.6: rf1NSS is new: 0    <naws4-esp32s3>
+2025-08-v0.6: rf1SCK is new: 0    <naws4-esp32s3>
+2025-08-v0.6: rf1MISO is new: 0    <naws4-esp32s3>
+2025-08-v0.6: rf1MOSI is new: 0    <naws4-esp32s3>
+2025-08-v0.6: rf1TxAct is new: false    <naws4-esp32s3>
+2025-08-v0.6: rf1RxAct is new: false    <naws4-esp32s3>
+2025-08-v0.6: rf1RSTAct is new: false    <naws4-esp32s3>
+2025-08-v0.6: rf1NSSAct is new: false    <naws4-esp32s3>
+2025-08-v0.6: mqttTopicFlag is new: 0    <naws4-esp32s3>
+2025-08-v0.6: mqttSubFlag is new: 0    <naws4-esp32s3>
+2025-08-v0.6: mqttUser is new: ""    <naws4-esp32s3>
+2025-08-v0.6: mqttPass is new: ""    <naws4-esp32s3>
+2025-08-v0.6: msgRf2 is new: false    <naws4-esp32s3>
+2026-02-v0.7: rf1Enable is new: false    <naws4-esp32s3>
+2026-02-v0.7: rf1Type is new: 0    <naws4-esp32s3>
+2026-02-v0.7: rf1Freq is new: 0    <naws4-esp32s3>
+2026-02-v0.7: rf1Offset is new: 0    <naws4-esp32s3>
+2026-02-v0.7: rf1BW is new: 0    <naws4-esp32s3>
+2026-02-v0.7: rf1SF is new: 0    <naws4-esp32s3>
+2026-02-v0.7: rf1CR is new: 0    <naws4-esp32s3>
+2026-02-v0.7: rf1Sync is new: 0    <naws4-esp32s3>
+2026-02-v0.7: rf1Pwr is new: 0    <naws4-esp32s3>
+2026-02-v0.7: rf1PA is new: 0    <naws4-esp32s3>
+2026-02-v0.7: rf1MaxPwr is new: 30    <naws4-esp32s3>
+2026-02-v0.7: rf1Pream is new: 0    <naws4-esp32s3>
+2026-02-v0.7: rf1LNA is new: 0    <naws4-esp32s3>
+2026-02-v0.7: rf1LNAExt is new: 0    <naws4-esp32s3>
+2026-02-v0.7: rf1Mode is new: 0    <naws4-esp32s3>
+2026-02-v0.7: rf1AX25 is new: false    <naws4-esp32s3>
+2026-02-v0.7: rf1BR is new: 0    <naws4-esp32s3>
+2026-02-v0.7: rf1Shaping is new: 0    <naws4-esp32s3>
+2026-02-v0.7: rf1Encoding is new: 0    <naws4-esp32s3>
+2026-02-v0.7: rf1RxBoost is new: false    <naws4-esp32s3>
+2026-02-v0.7: rf1CAD is new: true    <naws4-esp32s3>
+2026-02-v0.7: igatePos2rf2 is new: false    <naws4-esp32s3>
+2026-02-v0.7: digiPos2rf2 is new: false    <naws4-esp32s3>
+2026-02-v0.7: trkPos2rf2 is new: false    <naws4-esp32s3>
+2026-02-v0.7: wxTx2rf2 is new: false    <naws4-esp32s3>
+2026-02-v0.7: tlmTx2rf2 is new: false    <naws4-esp32s3>
+2026-02-v0.7: rf1Tx is new: 0    <naws4-esp32s3>
+2026-02-v0.7: rf1Rx is new: 0    <naws4-esp32s3>
+2026-02-v0.7: rf1RST is new: 0    <naws4-esp32s3>
+2026-02-v0.7: rf1DIO0 is new: 0    <naws4-esp32s3>
+2026-02-v0.7: rf1DIO1 is new: 0    <naws4-esp32s3>
+2026-02-v0.7: rf1DIO2 is new: 0    <naws4-esp32s3>
+2026-02-v0.7: rf1NSS is new: 0    <naws4-esp32s3>
+2026-02-v0.7: rf1SCK is new: 0    <naws4-esp32s3>
+2026-02-v0.7: rf1MISO is new: 0    <naws4-esp32s3>
+2026-02-v0.7: rf1MOSI is new: 0    <naws4-esp32s3>
+2026-02-v0.7: rf1TxAct is new: false    <naws4-esp32s3>
+2026-02-v0.7: rf1RxAct is new: false    <naws4-esp32s3>
+2026-02-v0.7: rf1RSTAct is new: false    <naws4-esp32s3>
+2026-02-v0.7: rf1NSSAct is new: false    <naws4-esp32s3>
+2026-02-v0.7: msgRf2 is new: false    <naws4-esp32s3>
+2026-12-19-v0.9: rf1Enable is new: false    <naws4-esp32s3>
+2026-12-19-v0.9: rf1Type is new: 0    <naws4-esp32s3>
+2026-12-19-v0.9: rf1Freq is new: 0    <naws4-esp32s3>
+2026-12-19-v0.9: rf1Offset is new: 0    <naws4-esp32s3>
+2026-12-19-v0.9: rf1BW is new: 0    <naws4-esp32s3>
+2026-12-19-v0.9: rf1SF is new: 0    <naws4-esp32s3>
+2026-12-19-v0.9: rf1CR is new: 0    <naws4-esp32s3>
+2026-12-19-v0.9: rf1Sync is new: 0    <naws4-esp32s3>
+2026-12-19-v0.9: rf1Pwr is new: 0    <naws4-esp32s3>
+2026-12-19-v0.9: rf1PA is new: 0    <naws4-esp32s3>
+2026-12-19-v0.9: rf1MaxPwr is new: 30    <naws4-esp32s3>
+2026-12-19-v0.9: rf1Pream is new: 0    <naws4-esp32s3>
+2026-12-19-v0.9: rf1LNA is new: 0    <naws4-esp32s3>
+2026-12-19-v0.9: rf1LNAExt is new: 0    <naws4-esp32s3>
+2026-12-19-v0.9: rf1Mode is new: 0    <naws4-esp32s3>
+2026-12-19-v0.9: rf1AX25 is new: false    <naws4-esp32s3>
+2026-12-19-v0.9: rf1BR is new: 0    <naws4-esp32s3>
+2026-12-19-v0.9: rf1Shaping is new: 0    <naws4-esp32s3>
+2026-12-19-v0.9: rf1Encoding is new: 0    <naws4-esp32s3>
+2026-12-19-v0.9: rf1RxBoost is new: false    <naws4-esp32s3>
+2026-12-19-v0.9: rf1CAD is new: true    <naws4-esp32s3>
+2026-12-19-v0.9: igatePos2rf2 is new: false    <naws4-esp32s3>
+2026-12-19-v0.9: digiPos2rf2 is new: false    <naws4-esp32s3>
+2026-12-19-v0.9: trkPos2rf2 is new: false    <naws4-esp32s3>
+2026-12-19-v0.9: wxTx2rf2 is new: false    <naws4-esp32s3>
+2026-12-19-v0.9: tlmTx2rf2 is new: false    <naws4-esp32s3>
+2026-12-19-v0.9: rf1Tx is new: 0    <naws4-esp32s3>
+2026-12-19-v0.9: rf1Rx is new: 0    <naws4-esp32s3>
+2026-12-19-v0.9: rf1RST is new: 0    <naws4-esp32s3>
+2026-12-19-v0.9: rf1DIO0 is new: 0    <naws4-esp32s3>
+2026-12-19-v0.9: rf1DIO1 is new: 0    <naws4-esp32s3>
+2026-12-19-v0.9: rf1DIO2 is new: 0    <naws4-esp32s3>
+2026-12-19-v0.9: rf1NSS is new: 0    <naws4-esp32s3>
+2026-12-19-v0.9: rf1SCK is new: 0    <naws4-esp32s3>
+2026-12-19-v0.9: rf1MISO is new: 0    <naws4-esp32s3>
+2026-12-19-v0.9: rf1MOSI is new: 0    <naws4-esp32s3>
+2026-12-19-v0.9: rf1TxAct is new: false    <naws4-esp32s3>
+2026-12-19-v0.9: rf1RxAct is new: false    <naws4-esp32s3>
+2026-12-19-v0.9: rf1RSTAct is new: false    <naws4-esp32s3>
+2026-12-19-v0.9: rf1NSSAct is new: false    <naws4-esp32s3>
+2026-12-19-v0.9: msgRf2 is new: false    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1Enable is new: false    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1Type is new: 0    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1Freq is new: 0    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1Offset is new: 0    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1BW is new: 0    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1SF is new: 0    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1CR is new: 0    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1Sync is new: 0    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1Pwr is new: 0    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1PA is new: 0    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1MaxPwr is new: 30    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1Pream is new: 0    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1LNA is new: 0    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1LNAExt is new: 0    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1Mode is new: 0    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1AX25 is new: false    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1BR is new: 0    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1Shaping is new: 0    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1Encoding is new: 0    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1RxBoost is new: false    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1CAD is new: true    <naws4-esp32s3>
+2026-12-22-sensor-units: igatePos2rf2 is new: false    <naws4-esp32s3>
+2026-12-22-sensor-units: digiPos2rf2 is new: false    <naws4-esp32s3>
+2026-12-22-sensor-units: trkPos2rf2 is new: false    <naws4-esp32s3>
+2026-12-22-sensor-units: wxTx2rf2 is new: false    <naws4-esp32s3>
+2026-12-22-sensor-units: tlmTx2rf2 is new: false    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1Tx is new: 0    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1Rx is new: 0    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1RST is new: 0    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1DIO0 is new: 0    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1DIO1 is new: 0    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1DIO2 is new: 0    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1NSS is new: 0    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1SCK is new: 0    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1MISO is new: 0    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1MOSI is new: 0    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1TxAct is new: false    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1RxAct is new: false    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1RSTAct is new: false    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1NSSAct is new: false    <naws4-esp32s3>
+2026-12-22-sensor-units: msgRf2 is new: false    <naws4-esp32s3>
+2024-12-v0.4: rfTx 21 becomes -1    <t-beam-s3-1w>
+2024-12-v0.4: rfRx -1 becomes 21    <t-beam-s3-1w>
+2025-08-v0.6: rfTx 21 becomes -1    <t-beam-s3-1w>
+2025-08-v0.6: rfRx -1 becomes 21    <t-beam-s3-1w>
+2026-02-v0.7: rfTx 21 becomes -1    <t-beam-s3-1w>
+2026-02-v0.7: rfRx -1 becomes 21    <t-beam-s3-1w>
+2026-12-19-v0.9: rfTx 21 becomes -1    <t-beam-s3-1w>
+2026-12-19-v0.9: rfRx -1 becomes 21    <t-beam-s3-1w>
+2026-12-22-sensor-units: rfTx 21 becomes -1    <t-beam-s3-1w>
+2026-12-22-sensor-units: rfRx -1 becomes 21    <t-beam-s3-1w>
