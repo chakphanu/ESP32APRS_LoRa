@@ -11,6 +11,7 @@
 #include "aprs/telemetry_frame.h"
 #include "aprs/path.h"
 #include "aprs/encoding.h"
+#include "aprs/task.h"
 #include "aprs/tx_internal.h"
 #include "app/statistics.h"
 #include "app/power_activity.h"
@@ -209,6 +210,16 @@ void APRS_sendTNC2Pkt2(uint8_t *data, size_t len)
 static void tick()
 {
 #include "tick.inc"
+}
+
+// The start of each pass of taskAPRS.
+static std::atomic<uint8_t> reportRequests{0};
+void reportAgain(uint8_t reports) { reportRequests |= reports; }
+static uint32_t tickInterval, trkSTSInterval, iGatetickInterval, igateSTSInterval, DiGiInterval, digiSTSInterval, WxInterval;
+static unsigned int tx_counter;
+static void takeReports()
+{
+#include "again.inc"
 }
 
 // These blocks run only after a role has a position report to send.
@@ -1188,7 +1199,7 @@ static void testPathLookup()
     CHECK(fw::aprs::getPathView(13).empty());
     const fw::aprs::TelemetryAddress address{"N0CALL", 1, 13, fw::aprs::getPathView(13), {}};
     char header[40];
-    const std::string expectedHeader = "N0CALL-1>APE32L,::N0CALL-1 :";
+    const std::string expectedHeader = "N0CALL-1>APE32L::N0CALL-1 :";
     CHECK(fw::aprs::formatTelemetryHeader(address, true, header, sizeof(header)) == expectedHeader.size());
     CHECK(header == expectedHeader);
     finishCase();
@@ -1301,6 +1312,75 @@ static void testTlm0Sequence()
         }
         finishCase();
     }
+}
+
+// Only the station whose settings changed reports again, once for several changes.
+static void testReportAgain()
+{
+    caseName = "changed settings report again";
+    reset(INET_CHANNEL);
+    using Due = std::vector<uint32_t>;
+    const auto restart = [](uint8_t reports) {
+        tickInterval = trkSTSInterval = iGatetickInterval = igateSTSInterval = DiGiInterval = digiSTSInterval = WxInterval = 1;
+        systemTLM.ParmTimeout = systemTLM.TeleTimeout = 1;
+        tx_interval = 600;
+        tx_counter = 7;
+        TLM_SEQ = IGATE_TLM_SEQ = DIGI_TLM_SEQ = 41;
+        reportAgain(reports);
+        takeReports();
+        return Due{tickInterval, trkSTSInterval, iGatetickInterval, igateSTSInterval, DiGiInterval,
+                   digiSTSInterval, WxInterval, uint32_t(systemTLM.ParmTimeout), uint32_t(systemTLM.TeleTimeout)};
+    };
+    const uint32_t at = nowMs;
+    CHECK((restart(AllReports) == Due{at + 10000, at + 15000, at + 10000, at + 15000, at + 10000, at + 15000, 1, at + 20000, at + 30000}));
+    CHECK(tx_counter == 590 && TLM_SEQ == 41);
+    CHECK((restart(TrackerReports) == Due{1, at + 35000, 1, 1, 1, 1, 1, 1, 1}) && tx_counter == 570);
+    CHECK((restart(IgateReports) == Due{1, 1, at + 30000, at + 35000, 1, 1, 1, 1, 1}) && tx_counter == 7);
+    CHECK((restart(DigiReports) == Due{1, 1, 1, 1, at + 30000, at + 35000, 1, 1, 1}));
+    CHECK((restart(WeatherReport) == Due{1, 1, 1, 1, 1, 1, at + 30000, 1, 1}));
+    CHECK((restart(SystemTelemetry) == Due{1, 1, 1, 1, 1, 1, 1, at + 20000, at + 30000}));
+    CHECK(restart(IgateNames) == Due(9, 1) && IGATE_TLM_SEQ == 100 && TLM_SEQ == 41 && DIGI_TLM_SEQ == 41);
+    CHECK(restart(DigiNames) == Due(9, 1) && DIGI_TLM_SEQ == 100 && IGATE_TLM_SEQ == 41);
+    CHECK(restart(TrackerNames) == Due(9, 1) && TLM_SEQ == 100 && DIGI_TLM_SEQ == 41);
+    CHECK(restart(0) == Due(9, 1));
+    // A short interval does not wrap, and a number that brings its names already stays.
+    tx_interval = 5;
+    TLM_SEQ = 200;
+    reportAgain(TrackerReports | TrackerNames);
+    takeReports();
+    CHECK(tx_counter == 0 && TLM_SEQ == 200);
+    finishCase();
+
+    // Three changes of a counter with 5 s between them, when the next number is due.
+    caseName = "names go out before the first new number";
+    reset(INET_CHANNEL);
+    config.tlm0_info_interval = 3600;
+    systemTLM.ParmTimeout = nowMs + 3000000;
+    systemTLM.TeleTimeout = nowMs + 3000;
+    Lines sent;
+    std::vector<unsigned> seconds;
+    for (unsigned second = 0; second < 100; ++second)
+    {
+        if (second == 0 || second == 5 || second == 10)
+        {
+            config.tml0_data_channel[0] = second ? 7 : 1;
+            strcpy(config.tlm0_PARM[0], second == 10 ? "Battery" : "Wrong");
+            reportAgain(SystemTelemetry);
+        }
+        takeReports();
+        tick();
+        for (auto &slot : slots)
+            if (slot.Channel)
+            {
+                sent.push_back(slot.Info);
+                seconds.push_back(second);
+                slot.Channel = 0;
+            }
+        nowMs += 1000;
+    }
+    CHECK((seconds == std::vector<unsigned>{31, 31, 31, 31, 41}));
+    CHECK(sent.size() == 5 && sent[0].find("PARM.Battery,") != std::string::npos && sent[4].find(":T#") != std::string::npos);
+    finishCase();
 }
 
 struct RoleFixture
@@ -1979,6 +2059,7 @@ int main()
     testPathLookup();
     testFormatterBuffer();
     testTlm0Sequence();
+    testReportAgain();
     for (const auto &role : roles)
         testRoleSequence(role);
     testRoleInteractions();

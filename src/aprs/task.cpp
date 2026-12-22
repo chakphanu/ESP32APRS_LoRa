@@ -28,6 +28,7 @@
 #include "web/events.h"
 #include <KISS.h>
 #include <LibAPRSesp.h>
+#include <atomic>
 
 #ifdef BLUETOOTH
 #if !defined(CONFIG_IDF_TARGET_ESP32)
@@ -154,6 +155,9 @@ __attribute__((noinline)) void queueStationReport(size_t (*format)(const Station
 
 } // namespace
 
+static std::atomic<uint8_t> reportRequests{0};
+void reportAgain(uint8_t reports) { reportRequests |= reports; }
+
 void taskAPRS(void *pvParameters)
 {
 #ifdef BLUETOOTH
@@ -184,7 +188,7 @@ void taskAPRS(void *pvParameters)
     msgInterval = millis() + 30000;
 
     tx_interval = config.trk_interval;
-    initInterval = true;
+    reportAgain(AllReports);
     // Only taskAPRS owns this scratch line. Queues and history keep their own copies.
     String tnc2;
     if (!tnc2.reserve(fw::aprs::tnc2Capacity))
@@ -199,24 +203,43 @@ void taskAPRS(void *pvParameters)
         // wdtSensorTimer = now;
         time_t timeStamp;
         time(&timeStamp);
-        if (initInterval)
+        if (const uint8_t asked = reportRequests.exchange(0))
         {
-            tickInterval = DiGiInterval = iGatetickInterval = millis() + 10000;
-            igateSTSInterval = digiSTSInterval = trkSTSInterval = millis() + 15000;
-            systemTLM.ParmTimeout = millis() + 20000;
-            systemTLM.TeleTimeout = millis() + 30000;
-            initInterval = false;
-            // tx_interval = config.trk_interval;
-            //  if (config.pwr_en)
-            //  {
-            //      if (config.pwr_mode == MODE_A || config.pwr_mode == MODE_B) // CPU and Radio active, power down control
-            //      {
-            //              tx_interval = config.pwr_stanby_delay;
-            //              tx_counter = 10;
-            //      }
-            //  }else{
-            tx_counter = tx_interval - 10;
-            //}
+            const bool start = (asked & AllReports) == AllReports;
+            // A user changes one part after the other.
+            const uint32_t wait = start ? 10000 : 30000, first = millis() + wait;
+            if (asked & TrackerReports)
+            {
+                if (start)
+                    tickInterval = first;
+                tx_counter = tx_interval > wait / 1000 ? tx_interval - wait / 1000 : 0;
+                trkSTSInterval = first + 5000;
+            }
+            if (asked & IgateReports)
+            {
+                iGatetickInterval = first;
+                igateSTSInterval = first + 5000;
+            }
+            if (asked & DigiReports)
+            {
+                DiGiInterval = first;
+                digiSTSInterval = first + 5000;
+            }
+            if ((asked & WeatherReport) && !start)
+                WxInterval = first;
+            if (asked & SystemTelemetry)
+            {
+                // The names go first, or a receiver shows the new numbers with the old ones.
+                systemTLM.ParmTimeout = millis() + 20000;
+                systemTLM.TeleTimeout = millis() + 30000;
+            }
+            // A sequence number that ends with 00 brings the names.
+            if (asked & IgateNames)
+                IGATE_TLM_SEQ = (IGATE_TLM_SEQ + 99) / 100 * 100;
+            if (asked & DigiNames)
+                DIGI_TLM_SEQ = (DIGI_TLM_SEQ + 99) / 100 * 100;
+            if (asked & TrackerNames)
+                TLM_SEQ = (TLM_SEQ + 99) / 100 * 100;
         }
         timerAPRS = micros() - timerAPRS_old;
         vTaskDelay(10 / portTICK_PERIOD_MS);

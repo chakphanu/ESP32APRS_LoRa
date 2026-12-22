@@ -1,5 +1,6 @@
 // Runs whole requests for the settings through the real web server library, the
 // guard, the API and the tables.
+#include "aprs/task.h"
 #include "api_settings.h"
 #include "app/power_activity.h"
 #include "config.h"
@@ -17,7 +18,8 @@ static bool settingsBusy = false, saveWorks = true;
 SecretLive secretLive{};
 static unsigned saves = 0, sensorResets = 0;
 static int32_t typeAtReset = -1;
-bool initInterval = false;
+static uint8_t asked = 0; // of the reports
+void reportAgain(uint8_t reports) { asked |= reports; }
 static AsyncWebServer &server = *new AsyncWebServer(80);
 
 void fw::power::noteStandbyActivity() {}
@@ -177,7 +179,7 @@ static void testRows()
     std::strcpy(config.sensor[9].parm, "Tenth");
     config.sensor[9].type = 6;
     sensorResets = 0;
-    initInterval = false;
+    asked = 0;
     const Answer last = get("sensor/10");
     assert(last.field("name") == "{\"key\":\"name\",\"value\":\"Tenth\",\"max\":14}");
     assert(last.field("factor_a").find("\"advanced\":true") != std::string::npos && !get("sensor/1").has("Tenth"));
@@ -189,7 +191,7 @@ static void testRows()
     assert(patch("sensor/10", last.tag(), "{\"type\":29}").status == 422 && !sensorResets && !saves);
     assert(patch("sensor/10", last.tag(), "{\"type\":8,\"unit\":\"hPa\",\"enable\":true}").has("\"saved\":true"));
     assert(config.sensor[9].type == 8 && config.sensor[9].enable && !std::strcmp(config.sensor[9].unit, "hPa"));
-    assert(sensorResets == 1 && typeAtReset == 6 && !initInterval && !config.sensor[8].type && !config.sensor[0].type);
+    assert(sensorResets == 1 && typeAtReset == 6 && !asked && !config.sensor[8].type && !config.sensor[0].type);
     assert(patch("sensor/10", last.tag(), "{\"type\":1}").status == 412 && sensorResets == 1);
 
     std::strcpy(config.wx_mycall, "N0CALL");
@@ -199,12 +201,12 @@ static void testRows()
     // A float keeps every digit that it has, and no more.
     assert(station.field("longitude") == "{\"key\":\"longitude\",\"unit\":\"\xc2\xb0\",\"value\":100.50177,\"min\":-180,\"max\":180}");
     assert(patch("weather", station.tag(), "{\"callsign\":\"e0test\",\"via_rf2\":true}").status == 200);
-    assert(!std::strcmp(config.wx_mycall, "E0TEST") && config.wx_2rf2 && initInterval && sensorResets == 1);
+    assert(!std::strcmp(config.wx_mycall, "E0TEST") && config.wx_2rf2 && asked == WeatherReport && sensorResets == 1);
     assert(patch("weather", get("weather").tag(), "{\"callsign\":\"\"}").has("\"issue\":\"missing\""));
-    initInterval = false;
+    asked = 0;
     const Answer sources = get("weather_sources");
     assert(sources.field("co2").find("\"value\":0,\"options\":[[0],[1],") != std::string::npos);
-    assert(patch("weather_sources", sources.tag(), "{\"co2\":1010,\"rain\":2}").status == 200 && initInterval);
+    assert(patch("weather_sources", sources.tag(), "{\"co2\":1010,\"rain\":2}").status == 200 && asked == WeatherReport);
     assert(config.wx_sensor_ch[18] == 10 && config.wx_sensor_avg[18] && config.wx_sensor_ch[4] == 2 && !config.wx_sensor_avg[4]);
     assert(patch("weather_sources", sources.tag(), "{}").status == 412);
     // The longest answers.
@@ -226,20 +228,20 @@ static void testStations()
 {
     std::strcpy(config.igate_symbol, "L&");
     config.igate_interval = 600;
-    initInterval = false;
+    asked = 0;
     const Answer beacon = get("igate_beacon");
     assert(beacon.field("symbol") == "{\"key\":\"symbol\",\"value\":\"L&\",\"max\":2}");
     assert(patch("igate_beacon", beacon.tag(), "{\"symbol\":\"/>\",\"status\":\"hello\",\"via_rf2\":true}").status == 200);
-    assert(!std::strcmp(config.igate_symbol, "/>") && !std::strcmp(config.igate_status, "hello") && config.igate_loc2rf2 && initInterval);
+    assert(!std::strcmp(config.igate_symbol, "/>") && !std::strcmp(config.igate_status, "hello") && config.igate_loc2rf2 && asked == IgateReports);
     assert(patch("igate_beacon", beacon.tag(), "{}").status == 412);
     assert(check("igate_beacon", "{\"use_gnss\":true}").field("latitude").find("\"active\":false") != std::string::npos);
 
-    initInterval = false;
+    asked = 0;
     const Answer third = get("igate_channel/3");
     assert(third.field("sensor").find("\"options\":[[0],[1],") != std::string::npos);
     assert(patch("igate_channel/3", third.tag(), "{\"name\":\"Volt\",\"sensor\":7,\"factor_c\":-2.5}").status == 200);
     assert(!std::strcmp(config.igate_tlm_PARM[2], "Volt") && config.igate_tlm_sensor[2] == 7 && config.igate_tlm_EQNS[2][2] == -2.5F);
-    assert(!config.igate_tlm_sensor[1] && !config.igate_tlm_sensor[3] && !config.igate_tlm_EQNS[3][0] && !initInterval);
+    assert(!config.igate_tlm_sensor[1] && !config.igate_tlm_sensor[3] && !config.igate_tlm_EQNS[3][0] && asked == IgateNames);
     assert(!get("igate_channel/2").has("Volt") && get("igate_channel/3").has("Volt"));
     assert(get("igate_channel/6").status == 404 && get("igate_channel").status == 404 && get("igate/1").status == 404);
 
@@ -248,26 +250,34 @@ static void testStations()
     assert(patch("inet_to_rf", get("inet_to_rf").tag(), "{\"pass_message\":true}").status == 200 && config.inet2rfFilter == 4);
 
     std::strcpy(config.digi_mycall, "N0CALL");
+    asked = 0;
     assert(patch("digi", get("digi").tag(), "{\"backup\":true,\"callsign\":\"e0rpt\",\"repeat_delay\":1500}").status == 200);
-    assert(config.digi_auto && !config.digi_en && !std::strcmp(config.digi_mycall, "E0RPT") && config.digi_delay == 1500 && initInterval);
+    assert(config.digi_auto && !config.digi_en && !std::strcmp(config.digi_mycall, "E0RPT") && config.digi_delay == 1500 && asked == DigiReports);
     assert(patch("digi_channel/5", get("digi_channel/5").tag(), "{\"unit\":\"mA\"}").status == 200);
-    assert(!std::strcmp(config.digi_tlm_UNIT[4], "mA") && !config.igate_tlm_UNIT[4][0]);
-    assert(patch("digi_filter", get("digi_filter").tag(), "{\"pass_position\":true}").status == 200 && config.digiFilter == 128);
+    assert(!std::strcmp(config.digi_tlm_UNIT[4], "mA") && !config.igate_tlm_UNIT[4][0] && asked == (DigiReports | DigiNames));
+    // Nothing goes on the air for a save without a change, or for a filter.
+    asked = 0;
+    assert(patch("digi", get("digi").tag(), "{\"repeat_delay\":1500}").status == 200 && !asked);
+    assert(patch("digi_filter", get("digi_filter").tag(), "{\"pass_position\":true}").status == 200 && config.digiFilter == 128 && !asked);
     assert(config.inet2rfFilter == 4);
 
     std::strcpy(config.trk_mycall, "N0CALL");
     config.trk_smartbeacon = true;
-    config.trk_gps = initInterval = false;
-    assert(patch("tracker", get("tracker").tag(), "{\"object\":\"Car 1\",\"ask_rssi\":true}").status == 200 && initInterval);
+    config.trk_gps = false;
+    asked = 0;
+    assert(patch("tracker", get("tracker").tag(), "{\"object\":\"Car 1\",\"ask_rssi\":true}").status == 200 && asked == TrackerReports);
     assert(!std::strcmp(config.trk_item, "Car 1") && config.trk_rssi && !config.trk_snr);
     assert(check("tracker_position", "{\"use_gnss\":true}").field("interval").find("\"active\":false") != std::string::npos);
     assert(patch("tracker_channel/1", get("tracker_channel/1").tag(), "{\"sensor\":3}").status == 200 && config.trk_tlm_sensor[0] == 3);
 
     std::strcpy(config.tlm0_mycall, "N0CALL");
+    asked = 0;
     assert(patch("telemetry", get("telemetry").tag(), "{\"interval\":9}").status == 422);
     assert(patch("telemetry", get("telemetry").tag(), "{\"interval\":60,\"names_interval\":600}").status == 200 && config.tlm0_data_interval == 60);
     assert(patch("telemetry_bit/8", get("telemetry_bit/8").tag(), "{\"state\":5,\"active_high\":true}").status == 200);
-    assert(config.tml0_data_channel[12] == 5 && config.tlm0_BITS_Active == 0x80);
+    assert(config.tml0_data_channel[12] == 5 && config.tlm0_BITS_Active == 0x80 && asked == SystemTelemetry);
+    asked = 0;
+    assert(patch("telemetry_number/1", get("telemetry_number/1").tag(), "{\"name\":\"Volt\"}").status == 200 && asked == SystemTelemetry);
     assert(get("telemetry_number/6").status == 404 && get("telemetry_bit/9").status == 404);
     assert(patch("inet_to_rf", get("inet_to_rf").tag(), "{\"pass_all\":true}").status == 400);
     reset();

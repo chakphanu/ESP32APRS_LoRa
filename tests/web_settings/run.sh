@@ -19,7 +19,7 @@ import sys
 source = open("../../src/web/api_settings.cpp").read()
 table = "const Binding bindings[] = {\n"
 assert source.count(table) == 1
-source = source.replace(table, table + '    {"secret", secretGroup, &secretLive, Restart::Nothing},\n')
+source = source.replace(table, table + '    {"secret", secretGroup, &secretLive, 0},\n')
 open(sys.argv[1], "w").write(source.replace("namespace fw::web {\n", '#include "secret_group.h"\nnamespace fw::web {\n', 1))
 PY
 "${CXX:-c++}" $flags -I. -Wall -Wextra -Werror -Wno-overloaded-virtual -Wno-unused-parameter -Wno-maybe-uninitialized \

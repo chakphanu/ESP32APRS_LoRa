@@ -11,6 +11,9 @@ def block(path, start, end):
     finish = content.index(end)
     return start + content[:finish]
 
+again = block("src/aprs/task.cpp", "        if (const uint8_t asked = reportRequests.exchange(0))\n",
+              "        timerAPRS = micros()")
+(build / "again.inc").write_text(again)
 tick = block("src/aprs/task.cpp", "        if (config.tlm0_en)\n", "\n    }\n}")
 assert tick.rstrip().endswith("        }")
 assert tick.count("sendTelemetry_0_metadata()") == 1

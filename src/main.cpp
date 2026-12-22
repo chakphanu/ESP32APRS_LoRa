@@ -571,7 +571,6 @@ RTC_DATA_ATTR statusType statOld;
 WiFiClient gnssClient;
 
 unsigned long iGatetickInterval;
-bool initInterval = true;
 
 // Preserve the AP address and String constructor order in the application.
 IPAddress ap_ip(192, 168, 4, 1);

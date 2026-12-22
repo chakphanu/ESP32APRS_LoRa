@@ -25,16 +25,15 @@ using namespace fw::settings;
 constexpr char prefix[] = "/api/v1/settings/";
 constexpr size_t maxBody = 2048;
 
-// What has to learn of a change. Reports starts the timers of taskAPRS again. The radio
-// follows its settings by itself, see radio/setup.h.
-enum class Restart : uint8_t { Nothing, Reports, Sensors };
-
 struct Binding
 {
     const char *key;
     const Group &group;
     void *live; // where the draft of the group is in the configuration
-    Restart restart;
+    uint8_t reports; // what goes out again soon, as bits of Reports
+    // A new sensor starts with its new settings. Radios and the APRS-IS link find a change
+    // by themselves.
+    bool sensors = false;
     // A list has a path for each row, such as sensor/1 to sensor/10. Without a
     // size of the rows the group knows where each one is.
     uint8_t rows = 0;
@@ -42,30 +41,30 @@ struct Binding
 };
 
 const Binding bindings[] = {
-    {"radio", radioGroup, &config.rf, Restart::Nothing},
+    {"radio", radioGroup, &config.rf, 0},
 #ifdef RF2
-    {"radio2", radioGroup, &config.rf1, Restart::Nothing},
+    {"radio2", radioGroup, &config.rf1, 0},
 #endif
-    {"transmit", transmitGroup, &config.tx_timeslot, Restart::Nothing},
-    {"server", serverGroup, &config.aprs_port, Restart::Nothing},
-    {"weather", weatherGroup, &config.wx_en, Restart::Reports},
-    {"weather_sources", weatherSourcesGroup, &config, Restart::Reports},
-    {"sensor", sensorGroup, config.sensor, Restart::Sensors, SENSOR_NUMBER, sizeof(SensorInfo)},
-    {"igate", igateGroup, &config, Restart::Reports},
-    {"igate_beacon", igateBeaconGroup, &config, Restart::Reports},
-    {"igate_channel", channelGroup, config.igate_tlm_avg, Restart::Nothing, channelCount},
-    {"rf_to_inet", uplinkFilterGroup, &config.rf2inetFilter, Restart::Nothing},
-    {"inet_to_rf", filterGroup, &config.inet2rfFilter, Restart::Nothing},
-    {"digi", digiGroup, &config, Restart::Reports},
-    {"digi_beacon", digiBeaconGroup, &config, Restart::Reports},
-    {"digi_channel", channelGroup, config.digi_tlm_avg, Restart::Nothing, channelCount},
-    {"digi_filter", filterGroup, &config.digiFilter, Restart::Nothing},
-    {"tracker", trackerGroup, &config, Restart::Reports},
-    {"tracker_position", trackerPositionGroup, &config, Restart::Reports},
-    {"tracker_channel", channelGroup, config.trk_tlm_avg, Restart::Nothing, channelCount},
-    {"telemetry", telemetryGroup, &config, Restart::Reports},
-    {"telemetry_number", telemetryNumberGroup, &config, Restart::Nothing, telemetryNumbers},
-    {"telemetry_bit", telemetryBitGroup, &config, Restart::Nothing, telemetryBits},
+    {"transmit", transmitGroup, &config.tx_timeslot, 0},
+    {"server", serverGroup, &config.aprs_port, 0},
+    {"weather", weatherGroup, &config.wx_en, WeatherReport},
+    {"weather_sources", weatherSourcesGroup, &config, WeatherReport},
+    {"sensor", sensorGroup, config.sensor, 0, true, SENSOR_NUMBER, sizeof(SensorInfo)},
+    {"igate", igateGroup, &config, IgateReports},
+    {"igate_beacon", igateBeaconGroup, &config, IgateReports},
+    {"igate_channel", channelGroup, config.igate_tlm_avg, IgateNames, false, channelCount},
+    {"rf_to_inet", uplinkFilterGroup, &config.rf2inetFilter, 0},
+    {"inet_to_rf", filterGroup, &config.inet2rfFilter, 0},
+    {"digi", digiGroup, &config, DigiReports},
+    {"digi_beacon", digiBeaconGroup, &config, DigiReports},
+    {"digi_channel", channelGroup, config.digi_tlm_avg, DigiNames, false, channelCount},
+    {"digi_filter", filterGroup, &config.digiFilter, 0},
+    {"tracker", trackerGroup, &config, TrackerReports},
+    {"tracker_position", trackerPositionGroup, &config, TrackerReports},
+    {"tracker_channel", channelGroup, config.trk_tlm_avg, TrackerNames, false, channelCount},
+    {"telemetry", telemetryGroup, &config, SystemTelemetry},
+    {"telemetry_number", telemetryNumberGroup, &config, SystemTelemetry, false, telemetryNumbers},
+    {"telemetry_bit", telemetryBitGroup, &config, SystemTelemetry, false, telemetryBits},
 };
 
 // Tags of an earlier boot are not valid, and a tag tells nothing about a secret.
@@ -290,11 +289,11 @@ Stored store(const Reply &reply)
     if (tagOf(binding.group, present, salt) != reply.tag)
         return Stored::Changed;
     // Before the first change: the worker looks at it when this lock is free.
-    if (binding.restart == Restart::Sensors)
+    if (binding.sensors)
         fw::sensor::requestReset();
     writeLive(binding.group, reply.live, reply.draft, reply.row);
-    if (binding.restart == Restart::Reports)
-        initInterval = true;
+    if (tagOf(binding.group, reply.draft, salt) != reply.tag)
+        reportAgain(binding.reports);
     return Stored::Done;
 }
 
