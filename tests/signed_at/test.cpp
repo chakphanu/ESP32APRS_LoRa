@@ -19,6 +19,7 @@ struct Signed
     std::vector<std::string> parts; // As the script prints them: commands first.
 };
 #include "cases.inc"
+#include "rules.inc"
 
 struct Flash final : IndexStore
 {
@@ -434,33 +435,35 @@ static void testRandomInput()
 struct Fake final : Executor
 {
     std::vector<std::string> ran;
+    const char *save = "OK";
     void run(const char *command, char *reply, size_t size) override
     {
         ran.push_back(command);
         const std::string text = command;
-        snprintf(reply, size, "%s", text == "AT+BAD" ? "ERR" : text == "AT+LONG?" ? std::string(200, 'L').c_str()
+        snprintf(reply, size, "%s", text == "AT+SAVECONFIG" ? save : text == "AT+DIM=9" ? "ERR" : text == "AT+LONG?" ? std::string(200, 'L').c_str()
                                     : text == "AT+ODD?" ? "a{b|c~d\r\n" : text.back() == '?' ? "1" : "OK");
     }
 };
 
 static void testCommands()
 {
-    const auto check = [](const char *commands, const std::string &reply, size_t ran, bool restart = false) {
+    const auto check = [](const char *commands, const std::string &reply, size_t ran, bool restart = false, const char *save = "OK") {
         Fake fake;
+        fake.save = save;
         const Outcome outcome = runCommands(10, commands, fake);
         if (reply != outcome.reply)
             printf("%s: %s\n", commands, outcome.reply);
         assert(reply == outcome.reply && fake.ran.size() == ran && outcome.restart == restart);
     };
-    check("AT+IGATE_EN=1", "#00A 1/1 OK", 1);
-    check("AT+IGATE_EN=1^AT+IGATE_EN?^AT", "#00A 3/3 OK^1^OK", 3);
-    check("AT+IGATE_EN=1^AT+BAD^AT+SAVECONFIG", "#00A 1/3 OK^ERR", 2);
+    check("AT+DIGI_EN=1", "#00A 1/1 OK", 1);
+    check("AT+DIGI_EN=1^AT+DIGI_EN?^AT", "#00A 3/3 OK^1^OK", 3);
+    check("AT+DIGI_EN=1^AT+DIM=9^AT+SAVECONFIG", "#00A 1/3 OK^ERR", 2);
     check("AT+LONG?^AT", "#00A 2/2 " + std::string(58, 'L'), 2);
     check("AT+ODD?", "#00A 1/1 a.b.c.d..", 1);
     check("AT+SAVECONFIG^AT+RESET", "#00A 2/2 OK^RESTART", 1, true);
     check("AT+RESTART", "#00A 1/1 RESTART", 0, true);
     // Nothing of a batch runs if one command is not allowed.
-    for (const char *bad : {"AT+IGATE_EN=1^AT+HTTP_PASSWORD=\"x\"", "AT+RESET^AT", "AT^hello", "AT^", "AT^ATX", "^AT", ""})
+    for (const char *bad : {"AT+DIGI_EN=1^AT+HTTP_PASSWORD=\"x\"", "AT+RESET^AT", "AT^hello", "AT^", "AT^ATX", "^AT", "", "AT+RESET ^AT", "AT^AT+RF_FREQ=433.775", "AT+NEW_SECRET=x"})
     {
         Fake fake;
         const Outcome outcome = runCommands(1, bad, fake);
@@ -468,10 +471,14 @@ static void testCommands()
     }
     const std::string many = [] { std::string text = "AT"; while (text.size() + 3 <= commandChars) text += "^AT"; return text; }();
     check(many.c_str(), "#00A 83/83 OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK", 83);
-#include "secrets.inc"
-    for (const std::string &name : secretQueries)
-        assert(allowed(name.c_str()) && !allowed((name.substr(0, name.size() - 1) + "=x").c_str()));
-    assert(secretQueries.size() == 11 && allowed("AT+MQTT_USER=x") && allowed("AT+WIFI0SSID=x"));
+    check("AT+SAVECONFIG^AT+RESET", "#00A 0/2 Failed to Save Configuration", 1, false, "Failed to Save Configuration");
+
+    for (const auto &[command, rule] : scriptRules)
+        assert(ruleOf(command) == rule);
+    for (const char *bad : {"", "at", "AT ", "ATX", "AT+", "AT+?", "AT+=1", "AT+NEW_SECRET=x", "AT+RESET ", "AT+SAVECONFIG=1", "AT+DIGI_=1",
+                            "AT+digi_en=1", "AT+DIGI_EN", "AT+DIGI_EN =1", "AT+EN=1", "AT+DIGI_EN AUTO=1", "AT+DIGI_EN? ", "AT+WIFI_SCAN"})
+        assert(ruleOf(bad) == Rule::Refused);
+    assert(ruleOf("AT+DIGI_EN=1") == Rule::Run && ruleOf("AT+RF_FREQ=433.775") == Rule::Trial);
 }
 
 int main()

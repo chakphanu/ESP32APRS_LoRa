@@ -40,15 +40,15 @@ def batch(name, path, sender, to, *commands):
 
 small = key("smallKey", 5)
 long_commands = ["AT+IGATE_COMMENT=" + "two  spaces, a colon: and a percent %s" + "x" * 30,
-                 "AT+TRK_COMMENT=" + "y" * 90, "AT+IGATE_EN?"]
+                 "AT+TRK_COMMENT=" + "y" * 90, "AT+DIGI_EN?"]
 joined = "^".join(long_commands)
 # Put a space at the end of the first part, where messages lose it.
 long_commands[0] = long_commands[0][:61] + " " + long_commands[0][62:]
-batch("one", small, "N0CALL-7", "N0CALL-10", "AT+IGATE_EN=1")
+batch("one", small, "N0CALL-7", "N0CALL-10", "AT+DIGI_EN=1")
 batch("three", small, "N0CALL-7", "N0CALL-10", *long_commands)
-batch("other", small, "K1ABC", "N0CALL-10", "AT+IGATE_EN=0", "AT+SAVECONFIG")
-batch("elsewhere", small, "N0CALL-7", "N0CALL-11", "AT+IGATE_EN=0")
-batch("full", small, "N0CALL-7", "N0CALL-10", "AT+X=" + "z" * 243)
+batch("other", small, "K1ABC", "N0CALL-10", "AT+DIGI_EN=0", "AT+SAVECONFIG")
+batch("elsewhere", small, "N0CALL-7", "N0CALL-11", "AT+DIGI_EN=0")
+batch("full", small, "N0CALL-7", "N0CALL-10", "AT+TITLE=" + "z" * 239)
 out.append(f"static const char smallKeyLater[] = {text(run('export', '--key', small).strip())};")
 big = key("bigKey", 10)
 run("skip", "--key", big, "1023")
@@ -79,8 +79,16 @@ assert nodes[1].hex() == "a1cd035833e0e90059603f26e07ad2aad152338e7a5e5984bcd5f7
 (work / "cases.inc").write_text("\n".join(out) + "\n")
 assert not re.search(r"[{|~]", "".join(run("resend", "--key", small, "001")))
 
-# The queries that handleATCommand() answers with "***". Setting one must not be allowed.
-handler = (root / "src/commands/handleATCommand.cpp").read_text()
-secret = re.findall(r'if \(cmd == "(AT\+\w+\?)"\)\s*\{?\s*return secret\(', handler)
-(work / "secrets.inc").write_text(
-    "const std::vector<std::string> secretQueries{" + ", ".join(map(text, secret)) + "};\n")
+# Every command that the handler knows, with the rule of the script. The device must agree.
+sources = "".join((root / "src/commands" / name).read_text() for name in ("handleATCommand.cpp", "log_commands.cpp"))
+names = set(re.findall(r'"AT\+([A-Z0-9_]+)', sources))
+radio = re.findall(r'key == "([A-Z0-9_]+)"', (root / "src/commands/radio_commands.cpp").read_text())
+names |= {prefix + name for prefix in ("RF_", "RF1_") for name in radio}
+unknown = (tool.SETTINGS | tool.TRIAL_SETTINGS) - names
+assert not unknown, f"No such command: {unknown}"
+commands = [f"AT+{name}{end}" for name in sorted(names) for end in ("", "?", "=1", "?x")]
+(work / "rules.inc").write_text("static const struct { const char *command; Rule rule; } scriptRules[] = {\n" + "".join(
+    f"    {{{text(c)}, Rule::{tool.rule_of(c).capitalize()}}},\n" for c in commands) + "};\n")
+# The queries that handleATCommand() answers with "***". Setting one must be refused.
+secret = re.findall(r'if \(cmd == "AT\+(\w+)\?"\)\s*\{?\s*return secret\(', sources)
+assert len(secret) == 11 and not set(secret) & (tool.SETTINGS | tool.TRIAL_SETTINGS)

@@ -8,6 +8,11 @@
 namespace fw::signed_at {
 constexpr size_t replyChars = 67; // The longest APRS message text.
 
+// Refused: not in the list of allowed commands. Trial: can cut the connection
+// to the device, so it must not become permanent without a confirmation.
+enum class Rule : uint8_t { Refused, Run, Trial };
+Rule ruleOf(const char *command);
+
 class Executor
 {
 public:
@@ -27,9 +32,7 @@ struct Outcome
 };
 
 // A batch with a command that is not allowed does not run at all. A command
-// that answers "ERR" ends the batch.
+// that fails ends the batch.
 Outcome runCommands(uint32_t index, const char *commands, Executor &executor);
 
-// False for commands that would tell a password to everybody who listens.
-bool allowed(const char *command);
 } // namespace fw::signed_at

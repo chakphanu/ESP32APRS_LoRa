@@ -36,14 +36,29 @@ CHAINS = 26  # 24 for the message hash, 2 for its checksum.
 OTS_TYPE = 8  # LMOTS_SHA256_N24_W8
 LMS_TYPES = {5: 0x0A, 10: 0x0B}  # Tree height: LMS_SHA256_M24_H5 and _H10
 
-# These must match src/messaging/signed_batch.h and signed_commands.cpp.
+# These must match src/messaging/signed_batch.h and signed_commands.cpp. A test compares them.
 LABEL = "ESP32APRS signed AT 1"
 PART_CHARS = 62
 COMMAND_PARTS = 4
 SEPARATOR = "^"
 DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUV"
-SECRET_SETTINGS = re.compile(
-    r"AT\+(WIFI(\d|_AP_)PASS|BT_PIN|HTTP_PASSWORD|WG_PRIVATE_KEY|PPP_PIN|MQTT_PASS)=")
+TLM = "TLM_AVG TLM_INTERVAL TLM_OFFSET TLM_PRECISION TLM_SENSOR"
+STATION = f"ALT BCN COMMENT GPS INTERVAL LAT LOC2INET LOC2RF LON PATH PHG STATUS STS_INTERVAL SYMBOL TIMESTAMP {TLM}"
+RADIO = "EN MODE FREQ FREQ_OFFSET BW BR SF CR SYNC POWER PREAMABLE LNA AX25 SHAPING ENCODING RX_BOOST CAD"
+SETTINGS = {prefix + name for prefix, names in (
+    ("IGATE_", f"{STATION} FILTER OBJECT"),
+    ("DIGI_", f"{STATION} AUTO DELAY EN"),
+    ("TRK_", "ALT ALTITUDE COMMENT COMPRESS DX EN GPS HSPEED INTERVAL ITEM LAT LOC2INET LOC2RF LOG LON LSPEED MAXINTERVAL "
+             "MICE_TYPE MINANGLE MININTERVAL PATH RSSI SAT SLOWINTERVAL SMARTBEACON STATUS STS_INTERVAL SYMBOL SYMMOVE "
+             f"SYMSTOP TIMESTAMP {TLM}"),
+    ("WX_", "2INET 2RF ALT COMMENT EN FLAGE GPS INTERVAL LAT LON OBJECT PATH SENSOR_AVG SENSOR_CH SENSOR_ENABLE TIMESTAMP "
+            "TLM_INTERVAL"),
+    ("TLM0_", "2INET 2RF COMMENT DATA_INTERVAL EN INFO_INTERVAL PATH"),
+    ("", "RF2INET INET2RF RF2INETFILTER INET2RFFILTER DIGIFILTER CONTRAST DIM DISP_BRIGHTNESS DISPFILTER DISP_FLIP DISPINET "
+         "DISPRF H_UP OLED_TIMEOUT RX_DISPLAY TX_DISPLAY TITLE TIMEZONE")) for name in names.split()}
+TRIAL_SETTINGS = {prefix + name for prefix, names in (
+    ("RF_", RADIO), ("RF1_", RADIO),
+    ("", "IGATE_EN TX_TIMESLOT WIFI_MODE WIFI_POWER WIFI_AP_CH WIFI0EN WIFI1EN WIFI2EN WIFI3EN WIFI4EN")) for name in names.split()}
 
 
 class Stop(Exception):
@@ -151,6 +166,15 @@ def callsign(text):
     return call
 
 
+def rule_of(command):
+    if command in ("AT", "AT+SAVECONFIG", "AT+RESET", "AT+RESTART") or re.fullmatch(r"AT\+[A-Z0-9_]+\?", command):
+        return "run"
+    name = re.match(r"AT\+([A-Z0-9_]+)=", command)
+    if name and name[1] in SETTINGS:
+        return "run"
+    return "trial" if name and name[1] in TRIAL_SETTINGS else "refused"
+
+
 def join_commands(commands):
     cleaned = [c.strip() for c in commands]
     for command in cleaned:
@@ -158,14 +182,12 @@ def join_commands(commands):
             raise Stop(f"'{command}' does not start with AT or is not plain ASCII")
         if re.search(r"[{|~^]", command):
             raise Stop(f"'{command}' has one of {{ | ~ ^, which these messages cannot carry")
-        if SECRET_SETTINGS.match(command):
-            raise Stop("Refusing to send a password or key: anyone can read these messages")
+        if rule_of(command) == "refused":
+            raise Stop(f"The device does not take '{command}' this way. See doc/firmware-signed-at.md for the list")
+        if rule_of(command) == "trial":
+            raise Stop(f"'{command}' can cut the connection to the device, so it is not possible yet")
     if any(c in ("AT+RESET", "AT+RESTART") for c in cleaned[:-1]):
         raise Stop("AT+RESET must be the last command")
-    if any(c.startswith("AT+LOGREAD") for c in cleaned):
-        raise Stop("AT+LOGREAD does not fit in a message")
-    if "AT+AT_CMD_MSG=1" in cleaned:
-        raise Stop("Signed commands can be switched on only in the web settings")
     text = SEPARATOR.join(cleaned)
     if len(text) > COMMAND_PARTS * PART_CHARS:
         raise Stop(f"{len(text)} characters of commands: one batch holds {COMMAND_PARTS * PART_CHARS}")

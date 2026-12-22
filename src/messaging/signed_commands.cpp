@@ -24,6 +24,45 @@ bool nextCommand(const char *&text, char (&out)[commandChars + 1])
     return true;
 }
 
+// Settings that a signed command may change. Everything else is refused, so a
+// new command stays out until somebody adds it here. The reasons are in
+// doc/firmware-signed-at.md. tools/signed_at.py has the same list.
+constexpr struct Group
+{
+    const char *prefix, *names;
+    Rule rule;
+} groups[] = {
+    {"IGATE_", "ALT BCN COMMENT FILTER GPS INTERVAL LAT LOC2INET LOC2RF LON OBJECT PATH PHG STATUS STS_INTERVAL SYMBOL "
+               "TIMESTAMP TLM_AVG TLM_INTERVAL TLM_OFFSET TLM_PRECISION TLM_SENSOR", Rule::Run},
+    {"DIGI_", "ALT AUTO BCN COMMENT DELAY EN GPS INTERVAL LAT LOC2INET LOC2RF LON PATH PHG STATUS STS_INTERVAL SYMBOL "
+              "TIMESTAMP TLM_AVG TLM_INTERVAL TLM_OFFSET TLM_PRECISION TLM_SENSOR", Rule::Run},
+    {"TRK_", "ALT ALTITUDE COMMENT COMPRESS DX EN GPS HSPEED INTERVAL ITEM LAT LOC2INET LOC2RF LOG LON LSPEED MAXINTERVAL "
+             "MICE_TYPE MINANGLE MININTERVAL PATH RSSI SAT SLOWINTERVAL SMARTBEACON STATUS STS_INTERVAL SYMBOL SYMMOVE "
+             "SYMSTOP TIMESTAMP TLM_AVG TLM_INTERVAL TLM_OFFSET TLM_PRECISION TLM_SENSOR", Rule::Run},
+    {"WX_", "2INET 2RF ALT COMMENT EN FLAGE GPS INTERVAL LAT LON OBJECT PATH SENSOR_AVG SENSOR_CH SENSOR_ENABLE TIMESTAMP "
+            "TLM_INTERVAL", Rule::Run},
+    {"TLM0_", "2INET 2RF COMMENT DATA_INTERVAL EN INFO_INTERVAL PATH", Rule::Run},
+    {"", "RF2INET INET2RF RF2INETFILTER INET2RFFILTER DIGIFILTER CONTRAST DIM DISP_BRIGHTNESS DISPFILTER DISP_FLIP DISPINET "
+         "DISPRF H_UP OLED_TIMEOUT RX_DISPLAY TX_DISPLAY TITLE TIMEZONE", Rule::Run},
+    // These can cut the connection to the device.
+    {"RF_", "EN MODE FREQ FREQ_OFFSET BW BR SF CR SYNC POWER PREAMABLE LNA AX25 SHAPING ENCODING RX_BOOST CAD", Rule::Trial},
+    {"RF1_", "EN MODE FREQ FREQ_OFFSET BW BR SF CR SYNC POWER PREAMABLE LNA AX25 SHAPING ENCODING RX_BOOST CAD", Rule::Trial},
+    {"", "IGATE_EN TX_TIMESLOT WIFI_MODE WIFI_POWER WIFI_AP_CH WIFI0EN WIFI1EN WIFI2EN WIFI3EN WIFI4EN", Rule::Trial},
+};
+
+bool listed(const char *names, const char *name, size_t size)
+{
+    for (;;)
+    {
+        const size_t length = strcspn(names, " ");
+        if (length == size && !memcmp(names, name, size))
+            return true;
+        if (!names[length])
+            return false;
+        names += length + 1;
+    }
+}
+
 bool isRestart(const char *command)
 {
     return !strcmp(command, "AT+RESET") || !strcmp(command, "AT+RESTART");
@@ -42,20 +81,25 @@ void append(char (&reply)[replyChars + 1], const char *text)
 }
 } // namespace
 
-bool allowed(const char *command)
+Rule ruleOf(const char *command)
 {
-    // Every setting that handleATCommand() answers with "***" when asked.
-    static constexpr const char *secrets[] = {
-        "WIFI0PASS=", "WIFI1PASS=", "WIFI2PASS=", "WIFI3PASS=", "WIFI4PASS=", "WIFI_AP_PASS=",
-        "BT_PIN=", "HTTP_PASSWORD=", "WG_PRIVATE_KEY=", "PPP_PIN=", "MQTT_PASS="};
-    if (strncmp(command, "AT", 2))
-        return false;
+    if (!strcmp(command, "AT") || !strcmp(command, "AT+SAVECONFIG") || isRestart(command))
+        return Rule::Run;
     if (strncmp(command, "AT+", 3))
-        return !command[2];
-    for (const char *name : secrets)
-        if (!strncmp(command + 3, name, strlen(name)))
-            return false;
-    return true;
+        return Rule::Refused;
+    const char *const name = command + 3;
+    const size_t size = strspn(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_");
+    if (size && name[size] == '?' && !name[size + 1])
+        return Rule::Run; // A query. Passwords and keys answer "***".
+    if (!size || name[size] != '=')
+        return Rule::Refused;
+    for (const Group &group : groups)
+    {
+        const size_t prefix = strlen(group.prefix);
+        if (size > prefix && !memcmp(name, group.prefix, prefix) && listed(group.names, name + prefix, size - prefix))
+            return group.rule;
+    }
+    return Rule::Refused;
 }
 
 Outcome runCommands(uint32_t index, const char *commands, Executor &executor)
@@ -65,7 +109,7 @@ Outcome runCommands(uint32_t index, const char *commands, Executor &executor)
     bool valid = true, restart = false;
     for (const char *rest = commands; nextCommand(rest, command); ++count)
     {
-        valid = valid && allowed(command) && !restart; // Nothing can follow a restart.
+        valid = valid && ruleOf(command) == Rule::Run && !restart; // Nothing can follow a restart.
         restart = isRestart(command);
     }
 
@@ -84,8 +128,8 @@ Outcome runCommands(uint32_t index, const char *commands, Executor &executor)
                 executor.run(command, answer, sizeof(answer));
             append(replies, done ? "^" : " ");
             append(replies, answer);
-            if (!strcmp(answer, "ERR"))
-                break;
+            if (!strcmp(answer, "ERR") || !strncmp(answer, "Failed", 6))
+                break; // For example AT+SAVECONFIG. A restart would lose the change.
         }
     }
     else

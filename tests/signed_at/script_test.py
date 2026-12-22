@@ -109,10 +109,11 @@ with tempfile.TemporaryDirectory() as folder:
     assert run("resend", "--key", key, batch, "z", "--tnc2")[1] == f"N0CALL>APE32L::N0CALL-10:#{batch}0AT\n"
 
     # Bad input does not use up an index.
-    for text, command in (("password", 'AT+HTTP_PASSWORD="x"'), ("password", "AT+WIFI_AP_PASS=x"), ("password", "AT+WIFI3PASS=x"),
-                          ("cannot carry", "AT+X=a{b"), ("cannot carry", "AT+X=a^b"), ("start with AT", "hello"),
-                          ("plain ASCII", "AT+X=\u0e01"), ("web settings", "AT+AT_CMD_MSG=1"), ("holds 248", "AT+" + "x" * 246),
-                          ("spaces", "AT+X=" + " " * 150 + "x"), ("LOGREAD", "AT+LOGREAD=trk,1")):
+    for text, command in (("does not take", 'AT+HTTP_PASSWORD="x"'), ("does not take", "AT+LOGREAD=trk,1"),
+                          ("does not take", "AT+AT_CMD_MSG=1"), ("cut the connection", "AT+RF_FREQ=433.775"),
+                          ("cannot carry", "AT+TITLE=a{b"), ("cannot carry", "AT+TITLE=a^b"), ("start with AT", "hello"),
+                          ("plain ASCII", "AT+TITLE=\u0e01"), ("holds 248", "AT+TITLE=" + "x" * 240),
+                          ("spaces", "AT+TITLE=" + " " * 150 + "x")):
         stopped(text, *sign, command)
     stopped("last command", *sign, "AT+RESET", "AT")
     stopped("not a callsign", "sign", "--key", key, "--from", "n0call", "--to", "N0CALL-100", "AT")
