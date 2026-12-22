@@ -1459,13 +1459,19 @@ int16_t RadioHal<T>::transmit(uint8_t *data, size_t len, uint8_t addr)
     int16_t state = radio->standby();
     if (state != RADIOLIB_ERR_NONE)
         return state;
-    // The limits of RadioLib.
-    const uint32_t onAirMs = radio->getTimeOnAir(len) / 1000;
-    uint32_t limitMs = onAirMs * 5;
-    if constexpr (sx127x)
+    // Longer than any frame of an SX128x. Its getTimeOnAir() asks the chip for the
+    // modem and divides by zero when the answer is lost.
+    uint32_t limitMs = 15000;
+    if constexpr (!std::is_base_of_v<SX128x, T>)
     {
-        const bool lora = module.SPIgetRegValue(RADIOLIB_SX127X_REG_OP_MODE, 7, 7) == RADIOLIB_SX127X_LORA;
-        limitMs = lora ? onAirMs * 3 / 2 : 5 + limitMs;
+        // The limits of RadioLib.
+        const uint32_t onAirMs = radio->getTimeOnAir(len) / 1000;
+        limitMs = onAirMs * 5;
+        if constexpr (sx127x)
+        {
+            const bool lora = module.SPIgetRegValue(RADIOLIB_SX127X_REG_OP_MODE, 7, 7) == RADIOLIB_SX127X_LORA;
+            limitMs = lora ? onAirMs * 3 / 2 : 5 + limitMs;
+        }
     }
     state = radio->startTransmit(data, len, addr);
     if (state != RADIOLIB_ERR_NONE)

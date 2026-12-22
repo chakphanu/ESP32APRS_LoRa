@@ -109,8 +109,11 @@ struct Chip
     }
 };
 
-struct Sx126x : Chip
+// An SX126x, or an SX128x: that one has other numbers for some commands and
+// another place for the fields of the status.
+struct StreamChip : Chip
 {
+    const bool sx128x;
     enum Mode { Sleep = 0, Rc = 2, Rx = 5, Tx = 6, Cad = 7 } mode = Rc;
     std::vector<uint8_t> registers = std::vector<uint8_t>(65536);
     uint8_t packetType = 0, commandStatus = 1, ramp = 0;
@@ -121,7 +124,17 @@ struct Sx126x : Chip
 
     const char *const version;
 
-    Sx126x(const Wiring &w, uint8_t type) : Chip(w), version(type == RF_SX1268 ? "SX1268 V2D 2D02" : "SX1261 V2D 2D02") { reset(); }
+    StreamChip(const Wiring &w, uint8_t type)
+        : Chip(w), sx128x(RadioSlot::isSX128x(type)), version(type == RF_SX1268 ? "SX1268 V2D 2D02" : "SX1261 V2D 2D02") { reset(); }
+    // The number of the command in an SX126x.
+    uint8_t command() const
+    {
+        static const std::map<uint8_t, uint8_t> numbers{{0x8D, 0x08}, {0x97, 0x02}, {0x15, 0x12}, {0x03, 0x11},
+                                                        {0x19, 0x1D}, {0x18, 0x0D}, {0x1D, 0x14}, {0x9D, 0x00}};
+        const auto found = numbers.find(in[0]);
+        return sx128x && found != numbers.end() ? found->second : in[0];
+    }
+    uint8_t statusByte(uint8_t result) const { return sx128x ? mode << 5 | result << 2 : mode << 4 | result << 1; }
     void enter(Mode next)
     {
         mode = next;
@@ -151,7 +164,7 @@ struct Sx126x : Chip
     {
         const bool sent = mode == Tx;
         enter(Rc);
-        raise(sent ? 0x01 : 0x80);
+        raise(sent ? 0x01 : sx128x ? 0x1000 : 0x80);
     }
     bool receives() const override { return mode == Rx; }
     bool busy() const override { return mode == Sleep || now < busyUntil; }
@@ -159,11 +172,11 @@ struct Sx126x : Chip
     {
         in.push_back(value);
         const size_t i = in.size() - 1;
-        const uint8_t command = in[0];
+        const uint8_t command = this->command();
         if (i == 1 || command == 0xC0)
         {
             if (current == Fault::BadStatus)
-                return mode << 4 | 5 << 1;
+                return statusByte(5);
             if (current == Fault::NoAnswer)
                 return 0;
         }
@@ -175,7 +188,7 @@ struct Sx126x : Chip
             return 0;
         if (i > 3 && command == 0x1D)
             return registers[((in[1] << 8 | in[2]) + i - 4) & 0xFFFF];
-        return mode << 4 | commandStatus << 1;
+        return statusByte(commandStatus);
     }
     void execute() override
     {
@@ -191,7 +204,7 @@ struct Sx126x : Chip
         }
         if (a[0] != 0xC0)
             commandStatus = 1;
-        switch (a[0])
+        switch (command())
         {
         case 0x80: return enter(Rc);
         case 0x82: return enter(Rx);
@@ -201,7 +214,7 @@ struct Sx126x : Chip
             if (ramp != RADIOLIB_SX126X_PA_RAMP_1700U)
                 unsafe("PA on with a short ramp", ramp);
 #endif
-            if (!dio2)
+            if (!dio2 && !sx128x)
                 unsafe("PA on without the switch of DIO2", 0);
             enter(Tx);
             doneAt = now + txUs;
@@ -410,15 +423,15 @@ static void configure(RadioConfig &c, const Chip &chip, uint8_t type, uint8_t mo
     c.reset_gpio = w.reset;
     c.rx_gpio = w.lna;
     c.tx_gpio = w.txen;
-    c.freq = 433.775;
+    c.freq = RadioSlot::isSX128x(type) ? 2400.3 : 433.775;
     c.freq_offset = 0;
-    c.bw = mode == RF_MODE_LoRa ? 125 : 39;
+    c.bw = mode != RF_MODE_LoRa ? 39 : RadioSlot::isSX128x(type) ? 203.125 : 125;
     c.sf = 7;
     c.cr = 5;
     c.sync = 0x12;
     c.power = 10;
     c.preamble = 8;
-    c.br = 9.6;
+    c.br = RadioSlot::isSX128x(type) ? 125 : 9.6;
     c.encoding = 0;
     c.shaping = 1;
     c.rx_boost = true;
@@ -518,12 +531,12 @@ static void board(uint8_t type)
 #endif
     static const Wiring second{25, 5, 6, 7, 26, 27};
     level[first.cs] = level[second.cs] = 1;
-    Chip *chip = RadioSlot::isSX127x(type) ? static_cast<Chip *>(new Sx1278(first)) : new Sx126x(first, type);
+    Chip *chip = RadioSlot::isSX127x(type) ? static_cast<Chip *>(new Sx1278(first)) : new StreamChip(first, type);
     chips.push_back(chip);
     configure(config.rf, *chip, type, RF_MODE_LoRa);
     radios.push_back({chip, config.rf, APRS_init, APRS_sendTNC2Pkt, rf1Port, type});
 #ifdef RF2
-    chips.push_back(new Sx126x(second, RF_SX1268));
+    chips.push_back(new StreamChip(second, RF_SX1268));
     configure(config.rf1, *chips[1], RF_SX1268, RF_MODE_LoRa);
     radios.push_back({chips[1], config.rf1, APRS_init2, APRS_sendTNC2Pkt2, rf2Port, RF_SX1268});
 #endif
@@ -550,7 +563,7 @@ static void overrun(const Radio &radio)
 // The chip takes no standby while it sends: only its reset ends that.
 static void deafWhileSending(const Radio &radio)
 {
-    auto *chip = dynamic_cast<Sx126x *>(radio.chip);
+    auto *chip = dynamic_cast<StreamChip *>(radio.chip);
     if (!chip)
         return;
     chip->refusesStandby = true;
@@ -568,7 +581,7 @@ static void setupOnly(const Radio &radio)
 // A frame ends just before the interrupt of the chip is switched to TX.
 static void lateReceive(const Radio &radio)
 {
-    auto *chip = dynamic_cast<Sx126x *>(radio.chip);
+    auto *chip = dynamic_cast<StreamChip *>(radio.chip);
     if (!chip)
         return;
     radio.config.cad = false; // A scan would have ended the receiver before.
@@ -639,7 +652,7 @@ int main(int argc, char **argv)
 #elif defined(RF2)
     const std::vector<uint8_t> types{RF_SX1262};
 #else
-    const std::vector<uint8_t> types{RF_SX1262, RF_SX1268, RF_SX1278};
+    const std::vector<uint8_t> types{RF_SX1262, RF_SX1268, RF_SX1278, RF_SX1280};
 #endif
 #ifdef RF2
     const size_t channels = 2;

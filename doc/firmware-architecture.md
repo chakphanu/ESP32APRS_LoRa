@@ -573,7 +573,7 @@ code คงอยู่จนเปิดรับได้อีกครั้
 | `radio_oracle` | ลำดับการเรียก HAL ทุกโหมดเทียบ trace ใน `golden/` สำหรับ build ช่องเดียว สองช่อง และ T-Beam 1W |
 | `radio_setup` | คำขอ setup หลังแก้ settings, เฟรมที่ค้าง และคำขอซ้ำระหว่าง setup |
 | `radio_poll` | ลำดับงาน, CAD, watchdog, ชิปหาย, การปิดใช้งาน, setting ที่ถูกปฏิเสธ และการแก้รุ่นชิป |
-| `radio_pa` | RadioLib จริงบน SX1262, SX1268 และ SX1278 จำลอง ตรวจ PA, LNA และ switch ทุกขณะ โดยใส่ความผิดพลาดหนึ่งครั้งที่ทุก SPI transfer ยังไม่มี SX128x |
+| `radio_pa` | RadioLib จริงบน SX1262, SX1268, SX1278 และ SX1280 จำลอง ตรวจ PA, LNA และ switch ทุกขณะ โดยใส่ความผิดพลาดหนึ่งครั้งที่ทุก SPI transfer |
 | `radio_rx`, `rf2_tx` | การรับ, FIFO, การส่ง RF2, timeout และ machine ที่สถานะผิด |
 | `radio_payload`, `radio_codec`, `radio_slot`, `radio_hal`, `radio_settings` | ส่วนย่อยแยกตามไฟล์ |
 
