@@ -1,4 +1,5 @@
 #include "config_files.h"
+#include "config.h"
 #include "config_paths.h"
 #include "config_persistence.h"
 #include <ESPAsyncWebServer.h>
@@ -69,6 +70,12 @@ void failUpload(AsyncWebServerRequest *request, UploadState &state, UploadStatus
     cleanupUpload(request);
 }
 
+bool loggedIn(AsyncWebServerRequest *request)
+{
+    return request->authenticate(config.http_username, config.http_password);
+}
+
+// A request has this state only after its login was accepted.
 UploadState *uploadState(AsyncWebServerRequest *request)
 {
     return static_cast<UploadState *>(request->_tempObject);
@@ -133,7 +140,8 @@ void handleUpload(AsyncWebServerRequest *request, const String &filename,
     auto *state = uploadState(request);
     if (!state)
     {
-        if (index != 0)
+        // Without a state no chunk of this request reaches the file system.
+        if (index != 0 || !loggedIn(request))
             return;
         void *storage = std::malloc(sizeof(UploadState));
         if (!storage)
@@ -196,6 +204,8 @@ void handleUpload(AsyncWebServerRequest *request, const String &filename,
 void finishUpload(AsyncWebServerRequest *request)
 {
     auto *state = uploadState(request);
+    if (!state && !loggedIn(request))
+        return request->requestAuthentication();
     if (state && state->status == UploadStatus::Ready)
         publishUpload(request, *state);
     else

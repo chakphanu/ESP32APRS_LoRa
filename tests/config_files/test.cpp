@@ -1,4 +1,5 @@
 #include "ESPAsyncWebServer.h"
+#include "config.h"
 #include "config_persistence.h"
 #include "../../src/config/save_slot.h"
 #include <cassert>
@@ -9,10 +10,7 @@ fs::LITTLEFSFS LITTLEFS;
 #ifdef SDCARD
 fs::LITTLEFSFS SD;
 #endif
-struct {
-    const char *http_username = "mock";
-    const char *http_password = "mock";
-} config;
+Configuration config{"user", "password"};
 
 static fw::settings::SaveSlot<int> slot;
 namespace fw::settings {
@@ -338,6 +336,42 @@ static void reservedStagingFiles()
     assert(LITTLEFS.files.at(primary) == newValue);
 }
 
+static void refusedUpload()
+{
+    for (const String &name : {String("default.cfg"), String("last.cfg"), String("example.txt")})
+    {
+        reset();
+        LITTLEFS.onOpen = [] { assert(false && "A refused upload opened a file"); };
+        LITTLEFS.onRemove = [] { assert(false && "A refused upload removed a file"); };
+        AsyncWebServerRequest stranger;
+        stranger.loggedIn = false;
+        chunk(stranger, name, 0, newValue.substr(0, 4), false);
+        assert(!stranger._tempObject && !stranger.disconnectCallback);
+        chunk(stranger, name, 4, newValue.substr(4), true);
+        // One request may carry a second file.
+        chunk(stranger, name, 0, newValue, true);
+        oldFilesIntact();
+
+        // The refused request is still open and must not hold the staged file.
+        LITTLEFS.onOpen = LITTLEFS.onRemove = nullptr;
+        AsyncWebServerRequest owner;
+        chunk(owner, name, 0, newValue.substr(0, 4), false);
+        chunk(stranger, name, 0, "{\"other\":3}", true);
+        chunk(owner, name, 4, newValue.substr(4), true);
+        reply(stranger, 401);
+        reply(owner, 200);
+        assert(LITTLEFS.files.at("/" + name) == newValue);
+    }
+
+    reset();
+    AsyncWebServerRequest empty;
+    empty.loggedIn = false;
+    reply(empty, 401);
+    AsyncWebServerRequest noFile;
+    reply(noFile, 500);
+    oldFilesIntact();
+}
+
 #ifdef SDCARD
 static void sdDeletion()
 {
@@ -362,6 +396,7 @@ int main(int argc, char **argv)
         {"failure", failedImport}, {"delete_format", busyDeleteAndFormat},
         {"ordinary", ordinaryUpload}, {"ordinary_failure", ordinaryFailure},
         {"reserved", reservedStagingFiles}, {"invalid_names", invalidFileNames},
+        {"refused", refusedUpload},
 #ifdef SDCARD
         {"sd", sdDeletion},
 #endif

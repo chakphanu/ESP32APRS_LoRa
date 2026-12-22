@@ -25,7 +25,11 @@ struct AsyncWebServerRequest
     {
         disconnectCallback = std::move(callback);
     }
-    bool authenticate(const char *, const char *) { return true; }
+    bool loggedIn = true;
+    bool authenticate(const char *user, const char *password)
+    {
+        return loggedIn && String(user) == "user" && String(password) == "password";
+    }
     void requestAuthentication() { send(401, "", ""); }
     bool hasArg(const String &name)
     {
