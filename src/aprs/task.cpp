@@ -12,6 +12,7 @@
 #include "handleATCommand.h"
 #include "messaging/signed_at.h"
 #include "igate.h"
+#include "intervals.h"
 #include "message.h"
 #include "network/aprs_is.h"
 #include "network/mqtt.h"
@@ -180,7 +181,7 @@ void taskAPRS(void *pvParameters)
 #endif
     fw::radio::startRadios();
     // APRS_setCallsign(config.igate_mycall, config.igate_ssid);
-    sendTimer = millis() - (config.igate_interval * 1000) + 30000;
+    sendTimer = millis() - (fw::aprs::igateInterval() * 1000) + 30000;
     // igateTLM.TeleTimeout = millis() + 60000; // 1Min
 
     timeAprs = 0;
@@ -188,7 +189,7 @@ void taskAPRS(void *pvParameters)
 
     msgInterval = millis() + 30000;
 
-    tx_interval = config.trk_interval;
+    tx_interval = fw::aprs::trackerInterval();
     reportAgain(AllReports);
     // Only taskAPRS owns this scratch line. Queues and history keep their own copies.
     String tnc2;
@@ -196,7 +197,7 @@ void taskAPRS(void *pvParameters)
         log_w("TNC2 reserve failed, growing the buffer on demand");
     AFSKInitAct = true;
     WxIntervalAvg = millis() + (600 * 1000);
-    WxInterval = millis() + (config.wx_interval * 1000);
+    WxInterval = millis() + (fw::aprs::weatherInterval() * 1000);
     log_d("Task APRS init susses....");
     for (;;)
     {
@@ -371,7 +372,7 @@ void taskAPRS(void *pvParameters)
                     {
                         if (tx_counter > tx_interval)
                         {
-                            if (tx_counter > config.trk_mininterval)
+                            if (tx_counter > fw::aprs::turnInterval())
                                 EVENT_TX_POSITION = 4;
                         }
                         else
@@ -388,7 +389,7 @@ void taskAPRS(void *pvParameters)
                     // if (tx_counter > config.trk_slowinterval)
                     //{
                     EVENT_TX_POSITION = 6;
-                    tx_interval = config.trk_interval;
+                    tx_interval = fw::aprs::trackerInterval();
                     //}
                 }
 
@@ -418,17 +419,17 @@ void taskAPRS(void *pvParameters)
                     {
                         // Without motion the rate falls back to the slow
                         // interval: no stop beacon and no corner pegging.
-                        tx_interval = config.trk_slowinterval;
+                        tx_interval = fw::aprs::standingInterval();
                     }
                     else if (config.trk_smartbeacon) // SMART BEACON CAL
                     {
                         if (SB_SPEED < config.trk_lspeed && SB_SPEED_OLD > config.trk_lspeed) // Speed slow down to STOP
                         {                                                                     // STOPING
                             SB_SPEED_OLD = 0;
-                            if (tx_counter > config.trk_mininterval)
+                            if (tx_counter > fw::aprs::turnInterval())
                             {
                                 EVENT_TX_POSITION = 7;
-                                tx_interval = config.trk_slowinterval;
+                                tx_interval = fw::aprs::standingInterval();
                             }
                         }
                         else
@@ -442,7 +443,7 @@ void taskAPRS(void *pvParameters)
                         if (fix.valid && (!fix.qualityValid || fix.quality.hdop() < 10))
                         {
                             EVENT_TX_POSITION = 8;
-                            tx_interval = config.trk_interval;
+                            tx_interval = fw::aprs::trackerInterval();
                         }
                     }
                 }
@@ -461,7 +462,7 @@ void taskAPRS(void *pvParameters)
                 if (config.trk_tlm_interval > 0)
                 {
                     trkTlmInvCount++;
-                    if ((trkTlmInvCount >= config.trk_tlm_interval) || (TLM_SEQ == 0) || (config.trk_smartbeacon && (tx_interval == config.trk_slowinterval)))
+                    if ((trkTlmInvCount >= config.trk_tlm_interval) || (TLM_SEQ == 0) || (config.trk_smartbeacon && (tx_interval == fw::aprs::standingInterval())))
                     {
                         fw::aprs::PositionTelemetryPlan plan;
                         if (fw::aprs::capturePositionTelemetryPlan(
@@ -672,7 +673,7 @@ void taskAPRS(void *pvParameters)
                     {
                         char telemetryText[fw::aprs::telemetryBase91Capacity];
                         fw::aprs::LineWriter telemetry(telemetryText, sizeof(telemetryText));
-                        iGatetickInterval = millis() + (config.igate_interval * 1000);
+                        iGatetickInterval = millis() + (fw::aprs::igateInterval() * 1000);
                         Sleep_Activate &= ~ACTIVATE_IGATE;
                         fw::power::noteStandbyActivity(5000);
                         if (config.igate_tlm_interval > 0)
@@ -698,9 +699,9 @@ void taskAPRS(void *pvParameters)
                             }
                         }
                         if (config.igate_gps)
-                            sprintf(sts, "POSITION GPS\nINTERVAL %ds", config.igate_interval);
+                            sprintf(sts, "POSITION GPS\nINTERVAL %ds", int(fw::aprs::igateInterval()));
                         else
-                            sprintf(sts, "POSITION FIX\nINTERVAL %ds", config.igate_interval);
+                            sprintf(sts, "POSITION FIX\nINTERVAL %ds", int(fw::aprs::igateInterval()));
 
                         queueStationReport(igateReport, position, telemetryText, fw::aprs::igateChannels());
 #if defined OLED || defined ST7735_160x80
@@ -753,7 +754,7 @@ void taskAPRS(void *pvParameters)
                 fw::position::PositionData fix{};
                 if (millis() > DiGiInterval && (!config.digi_gps || fw::aprs::readGnss(fix)))
                 {
-                    DiGiInterval = millis() + (config.digi_interval * 1000);
+                    DiGiInterval = millis() + (fw::aprs::digiInterval() * 1000);
                     StationPosition position{};
                     bool positioned = false;
                     if (config.digi_gps)
@@ -810,9 +811,9 @@ void taskAPRS(void *pvParameters)
                             }
                         }
                         if (config.digi_gps)
-                            sprintf(sts, "POSITION GPS\nINTERVAL %ds", config.digi_interval);
+                            sprintf(sts, "POSITION GPS\nINTERVAL %ds", int(fw::aprs::digiInterval()));
                         else
-                            sprintf(sts, "POSITION FIX\nINTERVAL %ds", config.digi_interval);
+                            sprintf(sts, "POSITION FIX\nINTERVAL %ds", int(fw::aprs::digiInterval()));
 
                         queueStationReport(digiReport, position, telemetryText, fw::aprs::digiChannels());
 #if defined OLED || defined ST7735_160x80
@@ -902,13 +903,13 @@ void taskAPRS(void *pvParameters)
         {
             if (systemTLM.ParmTimeout < millis())
             {
-                systemTLM.ParmTimeout = millis() + (config.tlm0_info_interval * 1000);
+                systemTLM.ParmTimeout = millis() + (fw::aprs::telemetryNamesInterval() * 1000);
                 sendTelemetry_0_metadata();
             }
 
             if (systemTLM.TeleTimeout < millis())
             {
-                systemTLM.TeleTimeout = millis() + (config.tlm0_data_interval * 1000);
+                systemTLM.TeleTimeout = millis() + (fw::aprs::telemetryInterval() * 1000);
                 Sleep_Activate &= ~ACTIVATE_TELEMETRY;
                 fw::power::noteStandbyActivity(5000);
                 if (systemTLM.Sequence >= 999)

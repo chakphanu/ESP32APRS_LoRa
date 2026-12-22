@@ -1,4 +1,5 @@
 #include "reports.h"
+#include "intervals.h"
 #include "position_text.h"
 #include "weather.h"
 #include "weather/report.h"
@@ -33,7 +34,7 @@ bool fw::aprs::captureWeatherPlan(fw::wx::ReportPlan &plan)
 
         fw::wx::readBindings(plan.bindings);
         plan.inputsVersion = fw::sensor::requestedInputsVersion();
-        plan.interval = config.wx_interval;
+        plan.interval = weatherInterval();
 
         plan.gnss = config.wx_gps;
         plan.lat = config.wx_lat;

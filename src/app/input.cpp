@@ -39,6 +39,7 @@ void checkFactoryResetButton(int BootReason)
 #include "app/tasks.h"
 #include "power_lifecycle.h"
 #include "aprs/beacon.h"
+#include "aprs/intervals.h"
 #include "board/power.h"
 #include "board/power_state.h"
 #include "app/power_activity.h"
@@ -137,7 +138,7 @@ void serviceInput()
                     delay(100);
                 }
                 EVENT_TX_POSITION = 6;
-                tx_interval = config.trk_interval;
+                tx_interval = fw::aprs::trackerInterval();
             }
         }
         else

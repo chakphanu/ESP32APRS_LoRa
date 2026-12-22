@@ -6,6 +6,7 @@
 #include <vector>
 #include "main.h"
 #include "aprs/beacon.h"
+#include "aprs/intervals.h"
 #include "aprs/position.h"
 #include "aprs/reports.h"
 #include "aprs/station.h"

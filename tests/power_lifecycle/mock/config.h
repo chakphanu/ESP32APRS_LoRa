@@ -16,6 +16,7 @@ struct Settings
     uint8_t disp_brightness = 25;
     bool trk_en = false, trk_gps = false, igate_gps = false, digi_en = false, digi_gps = false;
     int trk_slowinterval = 60, trk_interval = 60, igate_interval = 60, digi_interval = 60;
+    int trk_maxinterval = 60, trk_mininterval = 60, wx_interval = 60, tlm0_data_interval = 60, tlm0_info_interval = 60;
     bool igate_en = true;
     char igate_mycall[10] = "HS5TQA";
     char igate_filter[30] = "r/12/101/25";

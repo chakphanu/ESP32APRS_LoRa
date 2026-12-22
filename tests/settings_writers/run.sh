@@ -28,7 +28,7 @@ if [ "$1" = gnss_quality ]; then
 fi
 build() {
     "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -pthread \
-        -I../config_save/adapter -I"$tmp" -I../../include -I../../src/config -I../../src/gnss \
+        -I../config_save/adapter -I"$tmp" -I../../include -I../../src -I../../src/config -I../../src/gnss \
         -DSOC_UART_NUM=$uart -DSOC_I2C_NUM=2 $ppp \
         -Wl,--wrap=time,--wrap=calloc,--wrap=vsnprintf,--wrap=__vsnprintf_chk \
         ../../src/weather/adapter.cpp ../../src/weather/fields.cpp ../../src/weather/rain.cpp \

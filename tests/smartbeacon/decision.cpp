@@ -1,5 +1,6 @@
 #include "smartbeacon.h"
 #include "aprs/beacon.h"
+#include "aprs/intervals.h"
 #include "config.h"
 #include <cassert>
 #include <cstdio>
@@ -23,6 +24,30 @@ static bool turn(int from, int to, unsigned seconds, unsigned speed = 40)
     return EVENT_TX_POSITION == 3;
 }
 
+// Whatever the settings hold, nobody sends without a pause.
+static void checkShortest()
+{
+    using namespace fw::aprs;
+    for (const unsigned value : {0u, 1u, 255u})
+    {
+        config.igate_interval = config.digi_interval = config.wx_interval = config.trk_interval = value;
+        config.tlm0_data_interval = config.tlm0_info_interval = value;
+        config.trk_slowinterval = config.trk_maxinterval = config.trk_mininterval = value;
+        for (const uint32_t interval : {igateInterval(), digiInterval(), weatherInterval(), telemetryInterval(), telemetryNamesInterval(), movingInterval()})
+            assert(interval == (value < 10 ? 10 : value));
+        assert(trackerInterval() == (value < 5 ? 5 : value) && standingInterval() == (value < 60 ? 60 : value));
+        assert(turnInterval() == (value ? value : 1));
+    }
+    config.igate_interval = 65535;
+    assert(igateInterval() * 1000 == 65535000);
+    // The tracker with zeros in all three settings: standing, moving, fast and in a turn.
+    config.trk_slowinterval = config.trk_maxinterval = config.trk_mininterval = 0;
+    assert(!turn(0, 0, 100, 0) && tx_interval == 60);
+    assert(!turn(0, 0, 100, 79) && tx_interval >= 5);
+    assert(!turn(0, 0, 100, 90) && tx_interval == 10);
+    assert(!turn(0, 90, 1) && tx_interval == 1);
+}
+
 int main()
 {
     config.trk_lspeed = 5;
@@ -38,5 +63,6 @@ int main()
     assert(!turn(359, 0, 6));
     assert(!turn(350, 30, 6, 5) && tx_interval == 300);
     assert(!turn(350, 30, 6, 80) && tx_interval == 120);
+    checkShortest();
     puts("SmartBeacon decision boundaries passed");
 }

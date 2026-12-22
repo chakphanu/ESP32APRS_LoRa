@@ -36,6 +36,6 @@ defaults = block("src/config/defaults.cpp", "    // Telemetry_0\n", "    //--Pos
 (build / "defaults.inc").write_text(defaults)
 decl = block("include/main.h", "typedef struct dataTLM_struct\n", "} dataTLMType;")
 (build / "main.h").write_text(
-    '#pragma once\n#include "Arduino.h"\n#include "config.h"\n'
+    '#pragma once\n#include "Arduino.h"\n#include "config.h"\n#include "aprs/intervals.h"\n'
     + decl + "} dataTLMType;\n"
 )
