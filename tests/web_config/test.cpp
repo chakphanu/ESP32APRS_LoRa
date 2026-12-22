@@ -1,3 +1,4 @@
+#include "secret_field.h"
 #include "config_persistence.h"
 #include "config.h"
 #include "network/ntp.h"
@@ -92,6 +93,17 @@ struct AsyncWebServerRequest
         writesWhenSent = writes;
     }
 };
+
+// The rules for the text are in tests/web_forms. Here it counts which value goes
+// where, and that the lock is held.
+bool fw::web::takeSecret(AsyncWebServerRequest *request, const char *name, char *stored, size_t size)
+{
+    assert(mock::ownsDataLock);
+    for (const auto &arg : request->arguments)
+        if (arg.first == name)
+            strlcpy(stored, arg.second.c_str(), size);
+    return true;
+}
 
 static void checkIndexTypes(AsyncWebServerRequest *request)
 {
@@ -352,12 +364,14 @@ static void testWifiClientAndDisplay()
         assert(snapshot.wifi_mode & WIFI_STA_FIX);
         assert(!snapshot.wifi_sta[0].enable && snapshot.wifi_sta[1].enable);
         assert(!strcmp(snapshot.wifi_sta[1].wifi_ssid, "Station"));
+        assert(!strcmp(snapshot.wifi_sta[1].wifi_pass, "one") && !strcmp(snapshot.wifi_sta[4].wifi_pass, "four"));
         assert(snapshot.wifi_power == 60 && appliedWifiPower == WIFI_POWER_15dBm);
         assert(wifiApplyCalls == 0 && wifiPowerCalls == 1);
         return true;
     };
     AsyncWebServerRequest station{{"commitWiFiClient", ""}, {"wificlient", "OK"},
-                                  {"wifiStation1", "OK"}, {"wifi_ssid1", "Station"}, {"wifi_pwr", "60"}};
+                                  {"wifiStation1", "OK"}, {"wifi_ssid1", "Station"}, {"wifi_pass1", "one"},
+                                  {"wifi_pass4", "four"}, {"wifi_pwr", "60"}};
     wifiApplyBackend = [&] { expect(station, 200, "Setup completed successfully"); };
     wifiClient(&station);
     expect(station, 200, "Setup completed successfully");
@@ -453,9 +467,10 @@ static void testWifiAP()
     writeBackend = [](const Configuration &snapshot) {
         assert(snapshot.wifi_mode & WIFI_AP_FIX);
         assert(!strcmp(snapshot.wifi_ap_ssid, "Field station"));
+        assert(!strcmp(snapshot.wifi_ap_pass, "field pass"));
         return true;
     };
-    AsyncWebServerRequest request{{"commitWiFiAP", ""}, {"wifiAP", "OK"}, {"wifi_ssidAP", "Field station"}};
+    AsyncWebServerRequest request{{"commitWiFiAP", ""}, {"wifiAP", "OK"}, {"wifi_ssidAP", "Field station"}, {"wifi_passAP", "field pass"}};
     wifiAP(&request);
     expect(request, 200, "Setup completed successfully");
     assert(writes == before + 1);
