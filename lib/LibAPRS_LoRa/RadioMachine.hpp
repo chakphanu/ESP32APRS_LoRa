@@ -2,18 +2,14 @@
 
 #include "../../include/core/fsm.h"
 #include "RadioPolicy.hpp"
+#include "RadioStatus.hpp"
+#include <atomic>
 
 // Lifecycle of one radio. LibAPRS owns one RadioMachine per radio and calls it
 // only while holding radioMutex. next() picks the work of a poll pass from the
 // observed facts. The adapter does that work and reports it as events.
 namespace fw::radio {
 
-// Paused: the receiver is disarmed and the poll owns the chip. A pass must
-// not end in Paused; every path leaves it by arming, transmitting or closing.
-// Failed: a driver exists, but its chip is lost or not completely set up. The
-// radio neither receives nor transmits until a new setup succeeds.
-// A frame held back by a CAD backoff is not a state: cadGate() knows it.
-enum class LinkState : uint8_t { Off, Listening, Paused, Transmitting, Failed };
 enum class LinkEvent : uint8_t { Close, Arm, Pause, TxStart, TxEnd, Fail };
 enum class LinkReason : uint8_t { Initial, Accepted, Refused };
 
@@ -75,9 +71,11 @@ public:
     void note(int16_t code);
     // For the scan itself, while Paused.
     CadGate &cadGate() { return gate_; }
-    // Set by every setup: true when the chip has no TX power that may be used.
-    // Frames to send are then dropped, everything else goes on.
-    void setReceiveOnly(bool on) { receiveOnly_ = on; }
+    // Set by every setup: the code that refused the TX power, or 0. After a refusal
+    // frames to send are dropped, everything else goes on.
+    void setReceiveOnly(int16_t refusal);
+    // The radio is disabled: no earlier error is left to show.
+    void switchedOff();
     bool startTx(uint32_t nowMs) { return dispatch(LinkEvent::TxStart, nowMs); }
     bool endTx(uint32_t nowMs) { return dispatch(LinkEvent::TxEnd, nowMs); }
 
@@ -87,14 +85,20 @@ public:
     Refusals takeRefusals(uint32_t nowMs);
     Failures takeFailures(uint32_t nowMs);
 
+    // Any task, without the lock.
+    RadioStatus status() const;
+
 private:
     using Decision = fw::fsm::Decision<LinkState, LinkReason>;
     static Decision rule(LinkState state, LinkEvent event);
-    bool dispatch(LinkEvent event, uint32_t nowMs);
+    bool dispatch(LinkEvent event, uint32_t nowMs, int16_t code = 0);
+    void publish();
 
     fw::fsm::Machine<LinkState, LinkEvent, LinkReason> machine_{LinkState::Off, LinkEvent::Close, LinkReason::Initial, 0};
     CadGate gate_;
-    bool receiveOnly_ = false;
+    int16_t powerRefusal_ = 0;
+    int16_t failure_ = 0; // Of the last fail(), until the receiver runs again.
+    std::atomic<uint32_t> published_{0}; // For status() alone. Zero is Off without a code.
     uint32_t setupDue_ = 0; // End of the listen window, or the retry time when Failed.
     Refusals refusals_{};
     Failures failures_{};

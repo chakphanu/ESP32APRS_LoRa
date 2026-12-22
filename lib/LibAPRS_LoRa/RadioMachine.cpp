@@ -41,7 +41,7 @@ Step RadioMachine::next(const LinkFacts &facts, uint32_t nowMs)
         return Step::Receive;
     if (!facts.txQueued)
         return deadlinePassed(nowMs, setupDue_) ? Step::Init : Step::None;
-    if (receiveOnly_)
+    if (powerRefusal_)
     {
         gate_.reset();
         return Step::DropFrame;
@@ -64,7 +64,7 @@ bool RadioMachine::arm(uint32_t nowMs, uint32_t windowMs)
 bool RadioMachine::fail(uint32_t nowMs, int16_t code)
 {
     const bool worked = state() != LinkState::Off;
-    if (!dispatch(LinkEvent::Fail, nowMs))
+    if (!dispatch(LinkEvent::Fail, nowMs, code))
         return false;
     setupDue_ = worked ? nowMs : nowMs + initRetryMs;
     note(code);
@@ -108,13 +108,45 @@ RadioMachine::Decision RadioMachine::rule(LinkState state, LinkEvent event)
     return Decision::reject(LinkReason::Refused);
 }
 
-bool RadioMachine::dispatch(LinkEvent event, uint32_t nowMs)
+bool RadioMachine::dispatch(LinkEvent event, uint32_t nowMs, int16_t code)
 {
     const auto outcome = machine_.dispatch(event, nowMs, rule);
     if (outcome != fw::fsm::Outcome::Rejected)
+    {
+        if (event == LinkEvent::Fail || event == LinkEvent::Arm)
+            failure_ = code;
+        publish();
         return true;
+    }
     refusals_ = {saturatedNext(refusals_.count), event, state()};
     return false;
+}
+
+void RadioMachine::setReceiveOnly(int16_t refusal)
+{
+    powerRefusal_ = refusal;
+    publish();
+}
+
+void RadioMachine::switchedOff()
+{
+    failure_ = 0;
+    setReceiveOnly(0);
+}
+
+// One word, so that a reader never mixes two states of the radio.
+void RadioMachine::publish()
+{
+    const int16_t code = failure_ ? failure_ : powerRefusal_;
+    published_.store(static_cast<uint32_t>(static_cast<uint16_t>(code)) << 16 |
+                     (powerRefusal_ ? 1u << 8 : 0) | static_cast<uint32_t>(state()),
+                     std::memory_order_relaxed);
+}
+
+RadioStatus RadioMachine::status() const
+{
+    const uint32_t word = published_.load(std::memory_order_relaxed);
+    return {static_cast<LinkState>(word & 0xFF), (word & 1u << 8) != 0, static_cast<int16_t>(word >> 16)};
 }
 
 Refusals RadioMachine::takeRefusals(uint32_t nowMs)

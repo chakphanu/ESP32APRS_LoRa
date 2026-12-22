@@ -107,6 +107,7 @@ static bool initRadio(const RadioPort &port, const RadioSetup &s, const Configur
             port.hal->sleep();
         port.slot.clear();
         port.hal = nullptr;
+        port.link.switchedOff();
         return true;
     }
 
@@ -153,7 +154,7 @@ static bool initRadio(const RadioPort &port, const RadioSetup &s, const Configur
     }
     if (state != RADIOLIB_ERR_NONE)
         return setupFailed(port, state);
-    port.link.setReceiveOnly(receiveOnly);
+    port.link.setReceiveOnly(receiveOnly ? RADIOLIB_ERR_INVALID_OUTPUT_POWER : RADIOLIB_ERR_NONE);
     if (!fsk)
         port.link.cadGate().setScanLimit(fw::radio::cadScanLimitMs(s.sf, settings.bandwidthKhz));
 
@@ -254,3 +255,14 @@ bool APRS_init2(Configuration *cfg)
     return ret;
 }
 #endif
+
+fw::radio::RadioStatus APRS_radioStatus(uint8_t channel)
+{
+    if (channel == 1)
+        return rf1Port.link.status();
+#ifdef RF2
+    if (channel == 2)
+        return rf2Port.link.status();
+#endif
+    return {};
+}

@@ -1,7 +1,9 @@
 #include "RadioMachine.hpp"
+#include <atomic>
 #include <cassert>
 #include <cstdio>
 #include <initializer_list>
+#include <thread>
 
 using namespace fw::radio;
 
@@ -111,6 +113,10 @@ static void checkRuleMatrix()
             assert(accepted || (refusals.event == events[e] && refusals.state == states[s]));
             assert(link.state() == (accepted ? states[expected[s][e]] : states[s]));
             assert(link.snapshot().sinceMs == (link.state() == states[s] ? since : 2000));
+            // Every change is published, and only a failure has a code.
+            const RadioStatus shown = link.status();
+            assert(shown.state == link.state() && !shown.receiveOnly);
+            assert(shown.code == (states[s] == LinkState::Failed || (accepted && events[e] == LinkEvent::Fail) ? -2 : 0));
         }
 }
 
@@ -209,7 +215,7 @@ static void checkCadCancel()
 static void checkReceiveOnly()
 {
     RadioMachine link;
-    link.setReceiveOnly(true);
+    link.setReceiveOnly(-13);
     assert(link.next(missing(queued()), 0) == Step::Init);
     bringBusy(link, 1000);
     assert(link.next(ready(true), 1010) == Step::Receive);
@@ -218,7 +224,7 @@ static void checkReceiveOnly()
     assert(!link.cadGate().deferred(1010)); // The next frame gets a full wait.
     assert(link.next(queued(), 1000 + window) == Step::DropFrame);
     assert(link.next(idle(), 1000 + window) == Step::Init);
-    link.setReceiveOnly(false);
+    link.setReceiveOnly(0);
     assert(link.next(queued(), 1010) == Step::Transmit);
 }
 
@@ -322,8 +328,81 @@ static void checkIndependentRadios()
     assert(first.close(40) && second.state() == LinkState::Listening);
 }
 
+static bool shows(const RadioMachine &link, LinkState state, bool receiveOnly, int code)
+{
+    const RadioStatus shown = link.status();
+    return shown.state == state && shown.receiveOnly == receiveOnly && shown.code == code;
+}
+
+// The code stays until a setup succeeds. Reading, log reports and errors of a
+// radio that goes on do not touch it.
+static void checkStatus()
+{
+    RadioMachine link;
+    assert(shows(link, LinkState::Off, false, 0));
+    link.note(-707);
+    assert(shows(link, LinkState::Off, false, 0));
+    assert(link.fail(0, -2));
+    for (int i = 0; i < 2; i++)
+        assert(shows(link, LinkState::Failed, false, -2));
+    link.note(-1);
+    assert(link.takeFailures(0).code == -1);
+    assert(!link.fail(1, -5)); // Refused: it keeps the first code.
+    assert(shows(link, LinkState::Failed, false, -2));
+
+    // A retry shows Off with the old code while it runs, then its own result.
+    assert(link.close(10) && shows(link, LinkState::Off, false, -2));
+    assert(link.fail(20, INT16_MIN) && shows(link, LinkState::Failed, false, INT16_MIN));
+    assert(link.close(30));
+    link.setReceiveOnly(-13);
+    assert(shows(link, LinkState::Off, true, INT16_MIN));
+    assert(link.arm(40, window) && shows(link, LinkState::Listening, true, -13));
+    assert(link.pause(50) && shows(link, LinkState::Paused, true, -13));
+
+    // A failure explains more than the refused power, which then comes back.
+    assert(link.fail(60, -16) && shows(link, LinkState::Failed, true, -16));
+    assert(link.close(70) && link.arm(70, window) && shows(link, LinkState::Listening, true, -13));
+    assert(link.close(80));
+    link.setReceiveOnly(0);
+    assert(link.arm(80, window) && shows(link, LinkState::Listening, false, 0));
+
+    // Nothing is left to explain when the radio is switched off.
+    link.setReceiveOnly(-13);
+    assert(link.fail(90, -2) && link.close(90));
+    link.switchedOff();
+    assert(shows(link, LinkState::Off, false, 0));
+}
+
+// The poll task changes the radio while other tasks read. The three values that a
+// reader gets always belong together.
+static void checkConcurrentReaders()
+{
+    RadioMachine link;
+    std::atomic<bool> done{false};
+    const auto read = [&] {
+        while (!done)
+        {
+            const RadioStatus shown = link.status();
+            assert(shown.state != LinkState::Failed || shown.code == -2 || shown.code == -707);
+            assert(shown.state != LinkState::Listening || shown.code == (shown.receiveOnly ? -13 : 0));
+        }
+    };
+    std::thread first(read), second(read);
+    for (uint32_t i = 0; i < 20000; i++)
+    {
+        assert(link.fail(i, i % 2 ? -2 : -707) && link.close(i));
+        link.setReceiveOnly(i % 3 ? 0 : -13);
+        assert(link.arm(i, window) && link.pause(i) && link.startTx(i) && link.endTx(i));
+    }
+    done = true;
+    first.join();
+    second.join();
+}
+
 int main()
 {
+    checkStatus();
+    checkConcurrentReaders();
     checkRuleMatrix();
     checkStepOrder();
     checkDeadlineAcrossWrap();

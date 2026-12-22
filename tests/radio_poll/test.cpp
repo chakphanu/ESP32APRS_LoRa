@@ -1241,6 +1241,50 @@ static void silentScan()
         }
 }
 
+static bool shows(int channel, fw::radio::LinkState state, bool receiveOnly, int code)
+{
+    const fw::radio::RadioStatus shown = APRS_radioStatus(channel);
+    return shown.state == state && shown.receiveOnly == receiveOnly && shown.code == code;
+}
+
+// What the web page reads. It never takes a lock, so it answers during a setup too.
+static void shownStatus()
+{
+    using fw::radio::LinkState;
+    failuresExpected = true;
+    for (const int channel : {0, 1, 2, 3, 255})
+        assert(shows(channel, LinkState::Off, false, 0));
+    for (int channel = 1; channel <= radioCount; channel++)
+    {
+        auto &radio = radios[channel - 1];
+        configureLora(false);
+        init();
+        assert(shows(channel, LinkState::Listening, false, 0));
+        radio.receiveResult = -1; // Reported in the log, but the radio works.
+        worksOn(channel, false);
+        assert(shows(channel, LinkState::Listening, false, 0));
+        radio.receiveResult = 0;
+        for (const int code : {-2, -707})
+        {
+            radio.beginResult = code;
+            assert(!initChannel(channel));
+            assert(shows(channel, LinkState::Failed, false, code));
+        }
+        radio.beginResult = 0;
+        config.rf.power = 30;
+#ifdef RF2
+        config.rf1.power = 30;
+#endif
+        assert(!initChannel(channel));
+        assert(shows(channel, LinkState::Listening, true, RADIOLIB_ERR_INVALID_OUTPUT_POWER));
+        assert(shows(3 - channel, radioCount == 2 ? LinkState::Listening : LinkState::Off, false, 0));
+        enable(false);
+        poll("disabled");
+        assert(shows(channel, LinkState::Off, false, 0));
+    }
+    assert(shows(0, LinkState::Off, false, 0) && shows(3, LinkState::Off, false, 0));
+}
+
 static void cadIsLoraOnly()
 {
     configureLora(true);
@@ -1386,6 +1430,7 @@ static const std::map<std::string, void (*)()> cases{
     {"disable-sleeps", disableSleeps},
     {"disable-ends-retries", disableEndsRetries},
     {"silent-scan", silentScan},
+    {"shown-status", shownStatus},
     {"cad-is-lora-only", cadIsLoraOnly},
     {"tx-state-during-callback", txStateDuringCallback},
     {"send-after-sleep", sendAfterSleep},
