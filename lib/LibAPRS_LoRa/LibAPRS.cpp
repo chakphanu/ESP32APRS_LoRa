@@ -636,173 +636,183 @@ void APRS_setFreq(float freq)
     // radioHal->startReceive();
 }
 
+// The configuration of one radio and the objects APRS_init or APRS_init2
+// apply it to. Both radios share the bus pins of RF1.
+struct InitSlot
+{
+    const char *label;
+    RadioSlot &slot;
+    IRadioHal *&hal;
+    TaskHandle_t &fifoTask;
+    void (*fifoWorker)(void *);
+    const char *fifoTaskName;
+    void (*onPacket)();
+    void (*onFifo)();
+    void (*onFifoTxDone)(); // RF2 only: TX done arrives on DIO0 in FIFO mode
+    void (*disableIrq)();
+    void (*rearm)();
+    float sx126xCurrentLimit;
+    bool enabled;
+    uint8_t type, mode;
+    int8_t nss, dio0, reset, dio1, rxEn, txEn;
+    float freq;
+    int32_t freqOffset;
+    float bw, br;
+    uint8_t sf, cr, sync;
+    int8_t power;
+    uint8_t preamble, shaping, encoding;
+    bool rxBoost;
+};
+
+// RF1 also drops a pending SX127x refill request with its interrupts.
+static void disableRf1Irq()
+{
+    disableInterrupt();
+    flagAddFifo = false;
+}
+
+static bool initRadio(const InitSlot &s, const Configuration *cfg)
+{
+    bool ret = true;
+    int state = -1;
+
+    s.disableIrq();
+    const bool useFifo = s.enabled && RadioSlot::usesFifo(s.type, s.mode, s.dio1);
+    if (!useFifo && s.fifoTask != nullptr)
+    {
+        vTaskDelete(s.fifoTask);
+        s.fifoTask = nullptr;
+    }
+    if (!s.enabled)
+    {
+        if (s.hal)
+            s.hal->sleep();
+        s.slot.clear();
+        s.hal = nullptr;
+        return ret;
+    }
+
+    pinMode(s.nss, OUTPUT);
+    spi.begin(cfg->rf_sclk_gpio, cfg->rf_miso_gpio, cfg->rf_mosi_gpio);
+    IRadioHal *hal = s.slot.configure(spi, s.type, useFifo, s.nss, s.dio0, s.reset, s.dio1);
+    s.hal = hal;
+
+    if (s.rxEn != -1 || s.txEn != -1)
+    {
+        hal->setRfSwitchPins(s.rxEn, s.txEn);
+        log_d("setRfSwitchPins(RxEn->GPIO %d, TxEn->GPIO %d)", s.rxEn, s.txEn);
+    }
+
+    log_d("[%d] Begin... ", s.type);
+    if ((s.type == RF_SX1231) || (s.type == RF_SX1233) || (s.mode == RF_MODE_G3RUH) || (s.mode == RF_MODE_AIS) || (s.mode == RF_MODE_GFSK))
+    {
+        state = hal->beginFSK(s.freq + (s.freqOffset / 1000000.0), s.br, s.br * 0.25f, s.bw, s.power, s.preamble, false, RF_TCXO_VOLTAGE);
+        ret = state == RADIOLIB_ERR_NONE;
+        log_d("%s FSK begin, code %d", s.label, state);
+    }
+    else
+    {
+        state = hal->begin(s.freq + (s.freqOffset / 1000000.0), s.bw, s.sf, s.cr, s.sync, s.power, s.preamble, 1, RF_TCXO_VOLTAGE);
+        ret = state == RADIOLIB_ERR_NONE;
+        log_d("%s LoRa begin, code %d", s.label, state);
+    }
+
+    if (s.mode == RF_MODE_G3RUH || s.mode == RF_MODE_GFSK)
+    {
+        if (s.mode == RF_MODE_G3RUH)
+        {
+            uint8_t syncWord[] = {0xd9};
+            hal->setSyncWord(syncWord, sizeof(syncWord));
+            hal->setCRC(0);
+            if (state != RADIOLIB_ERR_NONE)
+                ret = false;
+        }
+        else
+        {
+            uint8_t syncWordRX[] = {0x84, 0xB5, 0x12, 0xAD};
+            hal->setSyncWord(syncWordRX, 4);
+        }
+        state = hal->setDataShaping(s.shaping);
+        state = hal->setEncoding(s.encoding);
+        if (RadioSlot::isSX127x(s.type))
+        {
+            if (useFifo)
+            { // Use DIO1 pin connected for fifo interrupt
+                if (s.fifoTask == NULL)
+                {
+                    xTaskCreatePinnedToCore(
+                        s.fifoWorker,   /* Function to implement the task */
+                        s.fifoTaskName, /* Name of the task */
+                        2048,           /* Stack size in words */
+                        NULL,           /* Task input parameter */
+                        5,              /* Priority of the task */
+                        &s.fifoTask,    /* Task handle. */
+                        0);             /* Core where the task should run */
+                }
+                hal->setFifoFullAction(s.onFifo);
+                if (s.onFifoTxDone)
+                    s.slot.attachFifoTxDone(*hal, s.dio0, s.onFifoTxDone);
+                hal->fixedPacketLengthMode(0);
+            }
+            else
+            {
+                hal->fixedPacketLengthMode(RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK);
+                hal->setDio0Action(s.onPacket);
+            }
+        }
+        else if (RadioSlot::isSX126x(s.type))
+        {
+            hal->fixedPacketLengthMode(RADIOLIB_SX126X_MAX_PACKET_LENGTH);
+            hal->setDio0Action(s.onPacket);
+        }
+    }
+    else if (s.mode == RF_MODE_AIS)
+    {
+        uint8_t syncWord[] = {0xcc, 0xcc};
+        hal->setSyncWord(syncWord, 2);
+        hal->setCRC(0);
+        if (state != RADIOLIB_ERR_NONE)
+            ret = false;
+        state = hal->setDataShaping(s.shaping);
+        state = hal->setEncoding(s.encoding);
+        if (RadioSlot::isSX126x(s.type))
+            hal->fixedPacketLengthMode(RADIOLIB_SX126X_MAX_PACKET_LENGTH);
+        else
+            hal->fixedPacketLengthMode(RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK);
+        hal->setDio0Action(s.onPacket);
+    }
+    else
+    {
+        hal->setDio0Action(s.onPacket);
+    }
+
+    hal->setCurrentLimit(RadioSlot::isSX127x(s.type) ? 140 : s.sx126xCurrentLimit);
+    hal->setOutputPower(s.power);
+    s.rearm();
+    hal->setRxBoostedGainMode(s.rxBoost);
+    return ret;
+}
+
 bool APRS_init(Configuration *cfg)
 {
     RadioLock lock(radioMutex);
     RadioLock fifoGuard(fifoMutex);
-    captureRf1Settings(config);
-    bool ret = true;
-    int state = -1;
-
-    disableInterrupt();
-    flagAddFifo = false;
-    const bool useFifo = cfg->rf_en && RadioSlot::usesFifo(
-        cfg->rf_type, cfg->rf_mode, cfg->rf_dio1_gpio);
-    if (!useFifo && fifoTaskHandle != nullptr)
-    {
-        vTaskDelete(fifoTaskHandle);
-        fifoTaskHandle = nullptr;
-    }
-    if (!cfg->rf_en)
-    {
-        if (radioHal)
-            radioHal->sleep();
-        radioSlot.clear();
-        radioHal = nullptr;
-    }
-    else
-    {
-        pinMode(cfg->rf_nss_gpio, OUTPUT);
-        spi.begin(cfg->rf_sclk_gpio, cfg->rf_miso_gpio, cfg->rf_mosi_gpio);
-        radioHal = radioSlot.configure(spi, cfg->rf_type, useFifo, cfg->rf_nss_gpio,
-            cfg->rf_dio0_gpio, cfg->rf_reset_gpio, cfg->rf_dio1_gpio);
-
-        if (cfg->rf_rx_gpio != -1 || config.rf_tx_gpio != -1)
-        {
-            radioHal->setRfSwitchPins(config.rf_rx_gpio, config.rf_tx_gpio);
-            log_d("setRfSwitchPins(RxEn->GPIO %d, TxEn->GPIO %d)", config.rf_rx_gpio, config.rf_tx_gpio);
-        }
-
-        log_d("[%d] Begin... ", config.rf_type);
-        if ((cfg->rf_type == RF_SX1231) || (cfg->rf_type == RF_SX1233) || (config.rf_mode == RF_MODE_G3RUH) || (config.rf_mode == RF_MODE_AIS) || (config.rf_mode == RF_MODE_GFSK))
-        {
-            // state = radioHal->beginFSK(config.rf_freq + (config.rf_freq_offset / 1000000.0), config.rf_baudrate, config.rf_bw, config.rf_bw, config.rf_power, config.rf_preamable, 0, 1.6);
-            state = radioHal->beginFSK(cfg->rf_freq + (cfg->rf_freq_offset / 1000000.0), config.rf_br, config.rf_br * 0.25f, config.rf_bw, config.rf_power, config.rf_preamable, false, RF_TCXO_VOLTAGE);
-            if (state == RADIOLIB_ERR_NONE)
-            {
-                ret = true;
-                log_d("FSK begin success!");
-            }
-            else
-            {
-                ret = false;
-                log_d("failed, code %d", state);
-            }
-        }
-        else
-        {
-            state = radioHal->begin(cfg->rf_freq + (cfg->rf_freq_offset / 1000000.0), config.rf_bw, config.rf_sf, config.rf_cr, config.rf_sync, config.rf_power, config.rf_preamable, 1, RF_TCXO_VOLTAGE);
-            if (state == RADIOLIB_ERR_NONE)
-            {
-                ret = true;
-                log_d("[LoRa] Init success!");
-            }
-            else
-            {
-                ret = false;
-                log_d("[LoRa] Init failed, code %d", state);
-            }
-        }
-
-        if (config.rf_mode == RF_MODE_G3RUH || config.rf_mode == RF_MODE_GFSK)
-        {
-            if (config.rf_mode == RF_MODE_G3RUH)
-            {
-                uint8_t syncWord[] = {0xd9};
-                radioHal->setSyncWord(syncWord, sizeof(syncWord));
-                radioHal->setCRC(0);
-                log_d("Set syncWord GFSK(G3RUH) success!");
-                if (state != RADIOLIB_ERR_NONE)
-                {
-                    ret = false;
-                    log_d("Unable to set configuration, code %i", state);
-                }
-            }
-            else
-            {
-                uint8_t syncWordRX[] = {0x84, 0xB5, 0x12, 0xAD};
-                radioHal->setSyncWord(syncWordRX, 4);
-            }
-            state = radioHal->setDataShaping(config.rf_shaping);
-            state = radioHal->setEncoding(config.rf_encoding);
-            if (config.rf_type == RF_SX1272 || config.rf_type == RF_SX1273 || config.rf_type == RF_SX1276 || config.rf_type == RF_SX1278 || config.rf_type == RF_SX1279)
-            {
-
-                if (useFifo)
-                { // Use DIO1 pin connected for fifo interrupt
-                    if (fifoTaskHandle == NULL)
-                    {
-                        xTaskCreatePinnedToCore(
-                            taskADDFifo,     /* Function to implement the task */
-                            "taskADDFifo",   /* Name of the task */
-                            2048,            /* Stack size in words */
-                            NULL,            /* Task input parameter */
-                            5,               /* Priority of the task */
-                            &fifoTaskHandle, /* Task handle. */
-                            0);              /* Core where the task should run */
-                    }
-                    radioHal->setFifoFullAction(fifoGet);
-                    radioHal->fixedPacketLengthMode(0);
-                }
-                else
-                {
-                    radioHal->fixedPacketLengthMode(RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK);
-                    radioHal->setDio0Action(setFlag);
-                }
-            }
-            else if (config.rf_type == RF_SX1261 || config.rf_type == RF_SX1262 || config.rf_type == RF_SX1268 || config.rf_type == RF_SX126x)
-            {
-                radioHal->fixedPacketLengthMode(RADIOLIB_SX126X_MAX_PACKET_LENGTH);
-                radioHal->setDio0Action(setFlag);
-            }
-        }
-        else if (config.rf_mode == RF_MODE_AIS)
-        {
-            // uint8_t syncWord[] = {0xcc, 0xcc, 0xcc, 0xfe}; // Flag HDLC 0x7EAAAAAA, 33,cc,99,
-            uint8_t syncWord[] = {0xcc, 0xcc};
-            radioHal->setSyncWord(syncWord, 2);
-            radioHal->setCRC(0);
-            log_d("Set syncWord FSK AIS success!");
-            if (state != RADIOLIB_ERR_NONE)
-            {
-                ret = false;
-                log_d("Unable to set configuration, code %i", state);
-            }
-            state = radioHal->setDataShaping(config.rf_shaping);
-            state = radioHal->setEncoding(config.rf_encoding);
-            if (config.rf_type == RF_SX1261 || config.rf_type == RF_SX1262 || config.rf_type == RF_SX1268 || config.rf_type == RF_SX126x)
-                radioHal->fixedPacketLengthMode(RADIOLIB_SX126X_MAX_PACKET_LENGTH);
-            else
-                radioHal->fixedPacketLengthMode(RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK);
-
-            radioHal->setDio0Action(setFlag);
-        }
-        else
-        {
-            radioHal->setDio0Action(setFlag);
-        }
-
-        if (config.rf_type == RF_SX1272 || config.rf_type == RF_SX1273 || config.rf_type == RF_SX1276 || config.rf_type == RF_SX1278 || config.rf_type == RF_SX1279)
-        {
-            radioHal->setCurrentLimit(140);
-        }
-        else
-        {
+    captureRf1Settings(*cfg);
 #if defined(T_BEAM_S3_1W)
-            // The 1 W PA module drives the SX1262 at full power; use the chip
-            // maximum overcurrent threshold like the vendor example does.
-            radioHal->setCurrentLimit(140);
+    // The 1 W PA module drives the SX1262 at full power; use the chip
+    // maximum overcurrent threshold like the vendor example does.
+    constexpr float sx126xLimit = 140;
 #else
-            radioHal->setCurrentLimit(120);
+    constexpr float sx126xLimit = 120;
 #endif
-        }
-        
-        radioHal->setOutputPower(config.rf_power);
-        startRx();
-        radioHal->setRxBoostedGainMode(config.rf_rx_boost);
-
-    }
-
+    const InitSlot slot{"RF1", radioSlot, radioHal, fifoTaskHandle, taskADDFifo, "taskADDFifo",
+                        setFlag, fifoGet, nullptr, disableRf1Irq, startRx, sx126xLimit,
+                        cfg->rf_en, cfg->rf_type, cfg->rf_mode,
+                        cfg->rf_nss_gpio, cfg->rf_dio0_gpio, cfg->rf_reset_gpio, cfg->rf_dio1_gpio,
+                        cfg->rf_rx_gpio, cfg->rf_tx_gpio, cfg->rf_freq, cfg->rf_freq_offset,
+                        cfg->rf_bw, cfg->rf_br, cfg->rf_sf, cfg->rf_cr, cfg->rf_sync, cfg->rf_power,
+                        cfg->rf_preamable, cfg->rf_shaping, cfg->rf_encoding, cfg->rf_rx_boost};
+    const bool ret = initRadio(slot, cfg);
     if (!ax25_stateTx)
         ax25_init(&AX25, aprs_rf_callback);
     return ret;
@@ -815,163 +825,15 @@ bool APRS_init2(Configuration *cfg)
     if (rf2TxActive)
         return false;
     RadioLock fifoGuard(fifoMutex);
-    captureRf2Settings(config);
-    bool ret = true;
-    int state = -1;
-
-    disableInterrupt1();
-    const bool useFifo = cfg->rf1_en && RadioSlot::usesFifo(
-        cfg->rf1_type, cfg->rf1_mode, cfg->rf1_dio1_gpio);
-    if (!useFifo && fifoTaskHandle1 != nullptr)
-    {
-        vTaskDelete(fifoTaskHandle1);
-        fifoTaskHandle1 = nullptr;
-    }
-    if (!cfg->rf1_en)
-    {
-        if (radioHal1)
-            radioHal1->sleep();
-        radioSlot1.clear();
-        radioHal1 = nullptr;
-    }
-    else
-    {
-        pinMode(cfg->rf1_nss_gpio, OUTPUT);
-        spi.begin(cfg->rf_sclk_gpio, cfg->rf_miso_gpio, cfg->rf_mosi_gpio);
-        radioHal1 = radioSlot1.configure(spi, cfg->rf1_type, useFifo, cfg->rf1_nss_gpio,
-            cfg->rf1_dio0_gpio, cfg->rf1_reset_gpio, cfg->rf1_dio1_gpio);
-
-        if (cfg->rf1_rx_gpio != -1 || config.rf1_tx_gpio != -1)
-        {
-            radioHal1->setRfSwitchPins(config.rf1_rx_gpio, config.rf1_tx_gpio);
-            log_d("setRfSwitchPins(RxEn->GPIO %d, TxEn->GPIO %d)", config.rf1_rx_gpio, config.rf1_tx_gpio);
-        }
-
-        log_d("[%d] Begin... ", config.rf1_type);
-        if ((cfg->rf1_type == RF_SX1231) || (cfg->rf1_type == RF_SX1233) || (config.rf1_mode == RF_MODE_G3RUH) || (config.rf1_mode == RF_MODE_AIS) || (config.rf1_mode == RF_MODE_GFSK))
-        {
-            // state = radioHal1->beginFSK(config.rf1_freq + (config.rf1_freq_offset / 1000000.0), config.rf_baudrate, config.rf1_bw, config.rf1_bw, config.rf1_power, config.rf1_preamable, 0, 1.6);
-            state = radioHal1->beginFSK(cfg->rf1_freq + (cfg->rf1_freq_offset / 1000000.0), config.rf1_br, config.rf1_br * 0.25f, config.rf1_bw, config.rf1_power, config.rf1_preamable, false, RF_TCXO_VOLTAGE);
-            if (state == RADIOLIB_ERR_NONE)
-            {
-                ret = true;
-                log_d("FSK begin success!");
-            }
-            else
-            {
-                ret = false;
-                log_d("failed, code %d", state);
-            }
-        }
-        else
-        {
-            state = radioHal1->begin(cfg->rf1_freq + (cfg->rf1_freq_offset / 1000000.0), config.rf1_bw, config.rf1_sf, config.rf1_cr, config.rf1_sync, config.rf1_power, config.rf1_preamable, 1, RF_TCXO_VOLTAGE);
-            if (state == RADIOLIB_ERR_NONE)
-            {
-                ret = true;
-                log_d("[LoRa 2] Init success!");
-            }
-            else
-            {
-                ret = false;
-                log_d("[LoRa 2] Init failed, code %d", state);
-            }
-        }
-
-        if (config.rf1_mode == RF_MODE_G3RUH || config.rf1_mode == RF_MODE_GFSK)
-        {
-            if (config.rf1_mode == RF_MODE_G3RUH)
-            {
-                uint8_t syncWord[] = {0xd9};
-                radioHal1->setSyncWord(syncWord, sizeof(syncWord));
-                radioHal1->setCRC(0);
-                log_d("Set syncWord GFSK(G3RUH) success!");
-                if (state != RADIOLIB_ERR_NONE)
-                {
-                    ret = false;
-                    log_d("Unable to set configuration, code %i", state);
-                }
-            }
-            else
-            {
-                uint8_t syncWordRX[] = {0x84, 0xB5, 0x12, 0xAD};
-                radioHal1->setSyncWord(syncWordRX, 4);
-            }
-            state = radioHal1->setDataShaping(config.rf1_shaping);
-            state = radioHal1->setEncoding(config.rf1_encoding);
-            if (config.rf1_type == RF_SX1272 || config.rf1_type == RF_SX1273 || config.rf1_type == RF_SX1276 || config.rf1_type == RF_SX1278 || config.rf1_type == RF_SX1279)
-            {
-
-                if (useFifo)
-                { // Use DIO1 pin connected for fifo interrupt
-                    if (fifoTaskHandle1 == NULL)
-                    {
-                        xTaskCreatePinnedToCore(
-                            taskADDFifo1,     /* Function to implement the task */
-                            "taskADDFifo1",   /* Name of the task */
-                            2048,             /* Stack size in words */
-                            NULL,             /* Task input parameter */
-                            5,                /* Priority of the task */
-                            &fifoTaskHandle1, /* Task handle. */
-                            0);               /* Core where the task should run */
-                    }
-                    radioHal1->setFifoFullAction(fifoGet1);
-                    radioSlot1.attachFifoTxDone(*radioHal1, cfg->rf1_dio0_gpio, setFifoTxDone1);
-                    radioHal1->fixedPacketLengthMode(0);
-                }
-                else
-                {
-                    radioHal1->fixedPacketLengthMode(RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK);
-                    radioHal1->setDio0Action(setFlag1);
-                }
-            }
-            else if (config.rf1_type == RF_SX1261 || config.rf1_type == RF_SX1262 || config.rf1_type == RF_SX1268 || config.rf1_type == RF_SX126x)
-            {
-                radioHal1->fixedPacketLengthMode(RADIOLIB_SX126X_MAX_PACKET_LENGTH);
-                radioHal1->setDio0Action(setFlag1);
-            }
-        }
-        else if (config.rf1_mode == RF_MODE_AIS)
-        {
-            // uint8_t syncWord[] = {0xcc, 0xcc, 0xcc, 0xfe}; // Flag HDLC 0x7EAAAAAA, 33,cc,99,
-            uint8_t syncWord[] = {0xcc, 0xcc};
-            radioHal1->setSyncWord(syncWord, 2);
-            radioHal1->setCRC(0);
-            log_d("Set syncWord FSK AIS success!");
-            if (state != RADIOLIB_ERR_NONE)
-            {
-                ret = false;
-                log_d("Unable to set configuration, code %i", state);
-            }
-            state = radioHal1->setDataShaping(config.rf1_shaping);
-            state = radioHal1->setEncoding(config.rf1_encoding);
-            if (config.rf1_type == RF_SX1261 || config.rf1_type == RF_SX1262 || config.rf1_type == RF_SX1268 || config.rf1_type == RF_SX126x)
-                radioHal1->fixedPacketLengthMode(RADIOLIB_SX126X_MAX_PACKET_LENGTH);
-            else
-                radioHal1->fixedPacketLengthMode(RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK);
-
-            radioHal1->setDio0Action(setFlag1);
-        }
-        else
-        {
-            radioHal1->setDio0Action(setFlag1);
-        }
-
-        if (config.rf1_type == RF_SX1272 || config.rf1_type == RF_SX1273 || config.rf1_type == RF_SX1276 || config.rf1_type == RF_SX1278 || config.rf1_type == RF_SX1279)
-        {
-            radioHal1->setCurrentLimit(140);
-        }
-        else
-        {
-            radioHal1->setCurrentLimit(120);
-        }
-        
-        radioHal1->setOutputPower(config.rf1_power);
-        startRx1();
-        radioHal1->setRxBoostedGainMode(config.rf1_rx_boost);
-        
-    }
-
+    captureRf2Settings(*cfg);
+    const InitSlot slot{"RF2", radioSlot1, radioHal1, fifoTaskHandle1, taskADDFifo1, "taskADDFifo1",
+                        setFlag1, fifoGet1, setFifoTxDone1, disableInterrupt1, startRx1, 120,
+                        cfg->rf1_en, cfg->rf1_type, cfg->rf1_mode,
+                        cfg->rf1_nss_gpio, cfg->rf1_dio0_gpio, cfg->rf1_reset_gpio, cfg->rf1_dio1_gpio,
+                        cfg->rf1_rx_gpio, cfg->rf1_tx_gpio, cfg->rf1_freq, cfg->rf1_freq_offset,
+                        cfg->rf1_bw, cfg->rf1_br, cfg->rf1_sf, cfg->rf1_cr, cfg->rf1_sync, cfg->rf1_power,
+                        cfg->rf1_preamable, cfg->rf1_shaping, cfg->rf1_encoding, cfg->rf1_rx_boost};
+    const bool ret = initRadio(slot, cfg);
     if (!ax25_stateTx)
         ax25_init(&AX25, aprs_rf_callback);
     return ret;

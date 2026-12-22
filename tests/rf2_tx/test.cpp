@@ -108,8 +108,13 @@ static uint8_t *tx2Dequeue(size_t *n, bool start) {
 #include "handlers.inc"
 
 static void initFifo() {
-    auto *cfg = &config;
-    (void)cfg;
+    struct {
+        void (*onFifo)();
+        void (*onFifoTxDone)();
+        RadioSlot &slot;
+        int8_t dio0;
+    } s{fifoGet1, setFifoTxDone1, radioSlot1, config.rf1_dio0_gpio};
+    IRadioHal *hal = radioHal1;
 #include "register.inc"
     syncSettings();
     startRx1();
