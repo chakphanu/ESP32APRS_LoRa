@@ -23,35 +23,43 @@ constexpr bool hasPsram = true;
 #else
 constexpr bool hasPsram = false;
 #endif
+// The library of a build can use eight lines although the board is built without PSRAM.
 #ifdef CONFIG_SPIRAM_MODE_OCT
 constexpr bool eightLines = true;
 #else
 constexpr bool eightLines = false;
 #endif
+// maybeMemoryPins: the memory needs them in some chips of the same build.
 constexpr uint64_t pinsIf(bool used, int first, int last) { return used ? pinRange(first, last) : 0; }
 
 #if defined(CONFIG_IDF_TARGET_ESP32C3)
 inline constexpr int lastPin = 21;
-inline constexpr uint64_t memoryPins = pinRange(14, 17) | pinsIf(fourLines, 12, 13);
+inline constexpr uint64_t memoryPins = pinRange(14, 17) | pinsIf(fourLines, 12, 13), maybeMemoryPins = 0;
 #elif defined(CONFIG_IDF_TARGET_ESP32C6)
 inline constexpr int lastPin = 23;
-inline constexpr uint64_t memoryPins = 0; // They come after the last one.
+inline constexpr uint64_t memoryPins = 0, maybeMemoryPins = 0; // They come after the last one.
 #elif defined(CONFIG_IDF_TARGET_ESP32S3)
 inline constexpr int lastPin = 48;
 // 22 to 25 do not exist. 26 selects the PSRAM.
 inline constexpr uint64_t memoryPins = pinRange(22, 25) | pinRange(27, 32) | pinsIf(hasPsram || eightLines, 26, 26) |
-                                       pinsIf(eightLines, 33, 37);
+                                       pinsIf(hasPsram && eightLines, 33, 37);
+// The startup uses a PSRAM that it finds, whatever the board is built for.
+inline constexpr uint64_t maybeMemoryPins = pinsIf(!hasPsram && eightLines, 33, 37);
 #elif defined(CONFIG_IDF_TARGET_ESP32) || !defined(ARDUINO_ARCH_ESP32) // and the tests
 inline constexpr int lastPin = 39;
-// 24 and 28 to 31 do not exist. A chip with the flash inside (PICO-D4) also needs 16 and 17
-// for it, but nothing here tells which chip it is.
+// 24 and 28 to 31 do not exist. A chip with the flash inside, such as the PICO-D4, needs 16
+// and 17 for it.
 inline constexpr uint64_t memoryPins = pinRange(6, 8) | pinRange(11, 11) | pinsIf(fourLines, 9, 10) |
                                        pinsIf(hasPsram, 16, 17) | pinRange(24, 24) | pinRange(28, 31);
+inline constexpr uint64_t maybeMemoryPins = pinsIf(!hasPsram, 16, 17);
 #else
 #error "Which pins does this chip have?"
 #endif
 
 inline constexpr uint64_t usablePins = pinRange(0, lastPin) & ~memoryPins;
-constexpr bool usablePin(int pin) { return pin >= 0 && pin <= lastPin && (usablePins >> pin & 1); }
+// What this chip needs of maybeMemoryPins. loadBootConfiguration() finds it out before it
+// loads the settings and before other tasks run.
+inline uint64_t foundMemoryPins = 0;
+inline bool usablePin(int pin) { return pin >= 0 && pin <= lastPin && ((usablePins & ~foundMemoryPins) >> pin & 1); }
 
 } // namespace fw::settings

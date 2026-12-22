@@ -166,6 +166,11 @@ The file now has nine digits of each number: 433.775 is `433.774994` there, whic
 On a buoy, and after a power-on reset, the access point is on whatever the setting says. The answer now includes it.
 `AT+WIFI_MODE?` still has the setting.
 
+### Pins of the memory depend on the chip that is there
+
+On NAWS4, GPIO 33 to 37 can be used again if the module has no octal PSRAM. An ESP32 with the flash inside, such as the PICO-D4
+of some LoRa32 boards, now refuses GPIO 16 and 17, which stop the device.
+
 ### AT+WIFI? names the right mode
 
 It used to answer `Mode:STA` for the own network of the device and `Mode:AP` for a client.

@@ -12,7 +12,7 @@ import sys
 
 source = Path("../../src/main.cpp").read_text()
 restart_source = Path("../../src/app/restart.cpp").read_text()
-restart = re.search(r"^void systemRestart\(const char \*reason\)\n\{.*?^\}", restart_source, re.M | re.S)
+restart = re.search(r"^constexpr uint32_t radioWaitMs.*^void systemRestart\(const char \*reason\)\n\{.*?^\}", restart_source, re.M | re.S)
 Path(sys.argv[1]).write_text(restart.group() + "\n")
 
 # Check the order at the actual shutdown entry points. The dynamic guard
@@ -69,7 +69,9 @@ for uart in 2 3; do
         timeout 10s "$tmp/test" "$mode"
     done
 done
-"${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -Iboot/mock -Iadapter -I../../include -I../../src \
-    -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 ../../src/config/boot.cpp boot/test.cpp -o "$tmp/boot"
-"$tmp/boot"
+for chip in -DCONFIG_IDF_TARGET_ESP32 "-DCONFIG_IDF_TARGET_ESP32S3 -DCONFIG_SPIRAM_MODE_OCT"; do
+    "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -Iboot/mock -Iadapter -I../../include -I../../src $chip \
+        -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 ../../src/config/boot.cpp boot/test.cpp -o "$tmp/boot"
+    "$tmp/boot"
+done
 ../power_lifecycle/run.sh
