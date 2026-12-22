@@ -1,8 +1,7 @@
 #pragma once
 
-// Host substitutes for the firmware globals, String and TX queue.
+// Host substitutes for the firmware globals and TX queue.
 #include <AX25.h>
-#include <string>
 #include <string.h>
 
 #define RF_MODE_OFF 0
@@ -30,23 +29,6 @@ struct Configuration
 
 struct txQueueType { char Info[300]; };
 
-extern bool allocationOK;
-
-class String : public std::string
-{
-public:
-    bool reserve(size_t size)
-    {
-        if (allocationOK)
-            std::string::reserve(size);
-        return allocationOK;
-    }
-    bool concat(char ch) { push_back(ch); return true; }
-    bool concat(uint8_t n) { append(std::to_string(n)); return true; }
-    bool concat(const char *s) { append(s); return true; }
-    bool concat(const char *s, size_t n) { append(s, n); return true; }
-};
-
 extern Configuration config;
-int igateProcess(AX25Msg &packet);
+int igateProcess(const AX25Msg &packet);
 bool pkgTxPush(const char *data, size_t size, int delay, uint8_t channel);

@@ -1,11 +1,9 @@
-// Run from the project root:
-// c++ -std=c++11 -Wall -Wextra -Werror -Itests/igate_rf -Iinclude -Ilib/LibAPRS_LoRa src/aprs/igate.cpp tests/igate_rf/test.cpp -o /tmp/test-igate-rf && /tmp/test-igate-rf
 #include "igate.h"
 #include "igate_identity.h"
 #include <cassert>
+#include <string>
 
 Configuration config;
-bool allocationOK = true;
 static bool queueOK = true;
 static int checks = 0;
 static std::string queued;
@@ -131,9 +129,6 @@ int main()
     check(p, body, header + body);
     check(p, body + 'X');
     p.rpt_count = 0;
-    allocationOK = false;
-    check(p, ">hello");
-    allocationOK = true;
     queueOK = false;
     check(p, ">hello");
     queueOK = true;

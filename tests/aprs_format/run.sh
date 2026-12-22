@@ -24,7 +24,7 @@ flags=(-std=gnu++17 -O1 -g -funsigned-char -fsanitize=address,undefined -fno-san
        -ffunction-sections -fdata-sections -I"$build" -I"$here/mock" -I"$here/../realtime"
        -I"$root/include" -I"$root/src" -I"$root/lib/LibAPRS_LoRa" -DBOARD_HAS_PSRAM -DRF2)
 "${CXX:-g++}" "${flags[@]}" -w -c "$build/WString.cpp" -o "$build/WString.o"
-sources=(src/aprs/{position,path,line,station,status,igate}.cpp src/messaging/{message,history}.cpp)
+sources=(src/aprs/{position,path,line,station,status,igate,igate_uplink}.cpp src/messaging/{message,history}.cpp)
 "${CXX:-g++}" "${flags[@]}" -Wl,--gc-sections -Wl,--wrap=time,--wrap=malloc,--wrap=realloc,--wrap=calloc \
     "$here/test.cpp" "${sources[@]/#/$root/}" "$root"/src/aprs/parse_*.cpp "$build/WString.o" -o "$build/check"
 if [[ $# -gt 1 ]]; then
