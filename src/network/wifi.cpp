@@ -33,8 +33,8 @@
 
 using fw::network::aprsClient;
 
-static MillisTimer ntpTimer;
-unsigned long pingTimeout;
+static MillisTimer ntpTimer, pingTimer, vpnTimer;
+static MillisTimer stationTimer; // The next attempt to connect the WiFi station.
 unsigned long timerNetwork_old;
 long timeNetwork;
 
@@ -46,8 +46,6 @@ uint8_t APStationNum = 0;
 
 uint8_t wifiStatus = WL_DISCONNECTED;
 bool vpnConnected = false;
-unsigned long vpnTimeout = 0;
-unsigned long mitiWifiTimeout = 0;
 
 // WiFi current AP tracking for stable reconnection
 int8_t currentAPIndex = -1;
@@ -130,7 +128,7 @@ static void wifiApplyConfig()
     log_d("Applying WiFi configuration");
     wifiReloadAPList();
     fw::network::restartStationRetry();
-    mitiWifiTimeout = 0;
+    stationTimer.restart(millis(), 0);
 
     uint8_t wifiMode = wifiModeEffective();
     const bool hadAccessPoint = WiFi.getMode() & WIFI_MODE_AP;
@@ -214,7 +212,7 @@ static void wifiConnection()
     if (wifiMulti.run() == WL_CONNECTED)
     {
         fw::network::stationConnected();
-        pingTimeout = millis() + 60000;
+        pingTimer.restart(millis(), 60000);
         ntpTimer.restart(millis(), 2000);
         wifiTrackCurrentAP();
     }
@@ -294,7 +292,7 @@ void taskNetwork(void *pvParameters)
     //      PPPOS_init(config.uart1_tx_gpio, config.uart1_rx_gpio, config.uart1_baudrate, 1, ppp_user, ppp_pass);
     //  }
 
-    pingTimeout = millis() + 10000;
+    pingTimer.restart(millis(), 10000);
     unsigned long timeNetworkOld = millis();
     timeNetwork = 0;
 
@@ -366,11 +364,13 @@ void taskNetwork(void *pvParameters)
         if (requests.renewVpn)
         {
             vpnConnected = false;
-            vpnTimeout = requests.renewVpnAt;
+            const uint32_t now = millis();
+            const int32_t left = requests.renewVpnAt - now;
+            vpnTimer.restart(now, left > 0 ? left : 0);
         }
         if (requests.station == fw::network::StationRetry::Request::Rebuild)
         {
-            pingTimeout = millis() + 10000;
+            pingTimer.restart(millis(), 10000);
             if (wifiModeEffective() & WIFI_STA_FIX)
             {
                 log_d("Performing full WiFi reconnection");
@@ -384,7 +384,7 @@ void taskNetwork(void *pvParameters)
                 // Give the driver a moment to finish tearing the old link down
                 // before WiFi.begin() is called again; reconnecting immediately
                 // from the disconnect event used to reset the chip.
-                mitiWifiTimeout = millis() + 500;
+                stationTimer.restart(millis(), 500);
             }
         }
 
@@ -440,9 +440,9 @@ void taskNetwork(void *pvParameters)
         {
             if (WiFi.isConnected() == false)
             {
-                if (millis() > mitiWifiTimeout)
+                if (stationTimer.due(millis()))
                 {
-                    mitiWifiTimeout = millis() + 30000;
+                    stationTimer.restart(millis(), 30000);
                     log_d("WiFi Check Connection! mode=%d status=%d heap=%u",
                           (int)WiFi.getMode(), (int)WiFi.status(), (unsigned int)ESP.getFreeHeap());
 
@@ -512,11 +512,11 @@ void taskNetwork(void *pvParameters)
                     {
                         systemUptime = time(NULL);
                     }
-                    pingTimeout = millis() + 2000;
+                    pingTimer.restart(millis(), 2000);
                     if (config.vpn)
                     {
                         log_d("Setup Wireguard Setup!");
-                        vpnTimeout = millis() + 10000;
+                        vpnTimer.restart(millis(), 10000);
                         if (!wireguard_active())
                         {
                             log_d("Setup Wireguard VPN!");
@@ -545,9 +545,9 @@ void taskNetwork(void *pvParameters)
                 }
             }
 
-            if (millis() > vpnTimeout && !vpnConnected && config.vpn)
+            if (vpnTimer.due(millis()) && !vpnConnected && config.vpn)
             {
-                vpnTimeout = millis() + 10000;
+                vpnTimer.restart(millis(), 10000);
                 log_d("RENEW Device Wireguard VPN!");
                 wireguard_change_device();
                 vpnConnected = true;
@@ -557,7 +557,7 @@ void taskNetwork(void *pvParameters)
                 const auto event = aprsClient.poll(raw);
                 if (event != AprsIsSession::Event::None)
                 {
-                    pingTimeout = millis() + 300000;
+                    pingTimer.restart(millis(), 300000);
                     if (event == AprsIsSession::Event::Verified && config.igate_bcn)
                         iGatetickInterval = millis() + 10000;
                     if (event == AprsIsSession::Event::Packet)
@@ -617,10 +617,10 @@ void taskNetwork(void *pvParameters)
                 }
             }
 
-            if (millis() > pingTimeout)
+            if (pingTimer.due(millis()))
             {
                 bool wifiFlag=0,pppFlag=0;
-                pingTimeout = millis() + 600000;
+                pingTimer.restart(millis(), 600000);
                 if (wifiModeEffective() & WIFI_STA_FIX)
                 {
                     log_d("Ping WiFi to %s\n", WiFi.gatewayIP().toString().c_str());

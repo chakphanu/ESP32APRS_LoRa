@@ -80,6 +80,15 @@ int main()
     assert(!ntp.due(online + 11001));
     assert(ntp.due(online + 11000 + 86400000));
 
+    // The next attempt of the WiFi station. With a good link nobody looks at the
+    // timer for weeks, and then it must be due at once.
+    MillisTimer station;
+    const uint32_t lost = UINT32_MAX - 200;
+    station.restart(lost, 500);
+    assert(!station.due(lost + 499) && station.due(lost + 500));
+    for (uint32_t days = 1; days < 49; ++days)
+        assert(station.due(lost + days * 86400000u));
+
     // The regular restart: off, then turned on after a day, and then changed.
     RegularRestart regular;
     const uint32_t day = 86400000, minute = 60000;
