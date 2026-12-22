@@ -13,6 +13,7 @@ struct Requests
     uint32_t renewVpnAt;
 };
 
+// At each start of taskNetwork.
 void listenToEvents();
 Requests takeRequests();
 

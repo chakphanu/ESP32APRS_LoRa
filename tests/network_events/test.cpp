@@ -102,9 +102,25 @@ static void rules()
     assert(retry.dropped(UINT32_MAX - 1000) && !retry.dropped(3999) && retry.dropped(4000));
 }
 
+// Mode B creates the task again and again.
+static void restarts()
+{
+    for (int i = 0; i < 3; ++i)
+    {
+        listenToEvents();
+        assert(Network.callbacks.size() == 1 && takeRequests().station == Request::None);
+        now += 6000;
+        post(ARDUINO_EVENT_WIFI_STA_CONNECTED);
+        post(ARDUINO_EVENT_WIFI_STA_DISCONNECTED); // Left behind for the next task.
+    }
+    listenToEvents();
+    const auto requests = takeRequests();
+    assert(requests.station == Request::None && !requests.renewVpn);
+    fw::network::restartStationRetry();
+}
+
 static void handler()
 {
-    listenToEvents();
     assert(takeRequests().station == Request::None);
     post(ARDUINO_EVENT_WIFI_STA_CONNECTED);
     auto requests = takeRequests();
@@ -169,6 +185,7 @@ static void contention()
 int main()
 {
     rules();
+    restarts();
     handler();
     contention();
     puts("Network events passed");

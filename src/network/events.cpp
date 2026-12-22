@@ -132,7 +132,17 @@ void onEvent(arduino_event_id_t event, arduino_event_info_t info)
 
 } // namespace
 
-void listenToEvents() { Network.onEvent(onEvent); }
+void listenToEvents()
+{
+    // The core keeps a callback for good and walks its list without a lock, so
+    // a task that is created again after Mode B must not add one more. Only
+    // loop() creates the task.
+    static bool listening = false;
+    if (!listening)
+        Network.onEvent(onEvent);
+    listening = true;
+    takeRequests(); // What the previous task left has no meaning now.
+}
 
 Requests takeRequests()
 {
