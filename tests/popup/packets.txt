@@ -80,7 +80,8 @@ N0CALL-7>APRS::N0CALL-7 :EQNS.0,5.2,0
 N0CALL-7>APRS:{Q1qwerty
 N0CALL-7>APRS:<IGATE,MSG_CNT=43
 N0CALL-7>APRS:}WU2Z-1>APRS,TCPIP,N0CALL-7*:!4903.50N/07201.75W-Third party
-N0C>APRS:!4903.50N/07201.75W-short call
+K1>APRS:!4903.50N/07201.75W-no call
+K1A>APRS:!4903.50N/07201.75W-short call
 N0CALL1234567>APRS:!4903.50N/07201.75W-long call
 # Heading up. The station is in the north: the needle points to the N.
 @heading 45

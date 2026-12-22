@@ -284,7 +284,7 @@ bool loadPacket(const char *line, char (&call)[12])
         line = payload.source;
     }
     const char *const callEnd = strchr(line, '>');
-    if (!callEnd || callEnd - line <= 3 || callEnd - line >= int(sizeof(call)))
+    if (!callEnd || callEnd - line < 3 || callEnd - line >= int(sizeof(call)))
         return false;
     memcpy(call, line, callEnd - line);
     call[callEnd - line] = '\0';

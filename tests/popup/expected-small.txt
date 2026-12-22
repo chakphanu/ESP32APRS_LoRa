@@ -545,8 +545,17 @@ rendered 3c40a91a
   16,25 small 1 "-72.02917"
   0,33 small 1 "DX: "
   40,33 small 1 "6.8Km"
-N0C>APRS:!4903.50N/07201.75W-short call
+K1>APRS:!4903.50N/07201.75W-no call
 skipped
+K1A>APRS:!4903.50N/07201.75W-short call
+rendered d4cf5ebc
+  16,4 small 1 "K1A"
+  0,17 small 1 "LAT:"
+  22,17 small 1 "49.05833"
+  0,25 small 1 "LON:"
+  16,25 small 1 "-72.02917"
+  0,33 small 1 "DX: "
+  40,33 small 1 "6.8Km"
 N0CALL1234567>APRS:!4903.50N/07201.75W-long call
 skipped
 @heading 45
