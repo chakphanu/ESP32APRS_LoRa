@@ -75,14 +75,23 @@ bool receive(const RadioPort &port);
 // read: keep the queued frame and let the next pass try again.
 bool claimReceiver(const RadioPort &port);
 
-// RadioLib reads an SX127x register back and stops after 2 to 5 ms by the clock.
-// A task that is paused in that time gives SPI_WRITE_FAILED for a chip that
-// works, so only a second such result counts. The call must be repeatable.
+// The codes that count only when they come twice, because a chip that works can
+// give them once:
+// - SPI_WRITE_FAILED: RadioLib reads an SX127x register back and stops after 2 to
+//   5 ms by the clock. The task may have been paused in that time.
+// - SPI_CMD_*: an SX126x or SX128x shows the status of the command before.
+inline bool mayPass(int16_t code)
+{
+    return code == RADIOLIB_ERR_SPI_WRITE_FAILED || code == RADIOLIB_ERR_SPI_CMD_TIMEOUT ||
+           code == RADIOLIB_ERR_SPI_CMD_INVALID || code == RADIOLIB_ERR_SPI_CMD_FAILED;
+}
+
+// The call must be repeatable.
 template <typename Call>
 int16_t confirmed(Call call)
 {
     const int16_t code = call();
-    return code == RADIOLIB_ERR_SPI_WRITE_FAILED ? call() : code;
+    return mayPass(code) ? call() : code;
 }
 
 // RadioInit.cpp

@@ -464,6 +464,13 @@ void RadioHal<SX1282>::setDio0Action(void (*func)(void))
     radio->setPacketReceivedAction(func);
 }
 
+// An SX126x or SX128x that cannot enter receive mode, for example because its
+// crystal does not start, tells so only with the next command.
+static int16_t startedReceive(int16_t state, Module &module)
+{
+    return state == RADIOLIB_ERR_NONE ? module.SPIcheckStream() : state;
+}
+
 template<>
 int16_t RadioHal<SX1279>::startReceive(uint8_t len, uint8_t mode)
 {
@@ -503,13 +510,13 @@ int16_t RadioHal<SX1272>::startReceive(uint8_t len, uint8_t mode)
 template<>
 int16_t RadioHal<SX1268>::startReceive(uint8_t len, uint8_t mode)
 {
-    return radio->startReceive(len);
+    return startedReceive(radio->startReceive(len), module);
 }
 
 template<>
 int16_t RadioHal<SX1262>::startReceive(uint8_t len, uint8_t mode)
 {
-    return radio->startReceive(len);
+    return startedReceive(radio->startReceive(len), module);
 }
 
 // template<>
@@ -533,7 +540,7 @@ int16_t RadioHal<SX1262>::startReceive(uint8_t len, uint8_t mode)
 template<>
 int16_t RadioHal<SX1280>::startReceive(uint8_t len, uint8_t mode)
 {
-    return radio->startReceive(len);
+    return startedReceive(radio->startReceive(len), module);
 }
 
 template<>
@@ -545,7 +552,7 @@ int16_t RadioHal<SX1280>::autoLDRO()
 template<>
 int16_t RadioHal<SX1281>::startReceive(uint8_t len, uint8_t mode)
 {
-    return radio->startReceive(len);
+    return startedReceive(radio->startReceive(len), module);
 }
 
 template<>
@@ -557,7 +564,7 @@ int16_t RadioHal<SX1281>::autoLDRO()
 template<>
 int16_t RadioHal<SX1282>::startReceive(uint8_t len, uint8_t mode)
 {
-    return radio->startReceive(len);
+    return startedReceive(radio->startReceive(len), module);
 }
 
 template<>

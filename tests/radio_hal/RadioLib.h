@@ -10,12 +10,18 @@
 #define RADIOLIB_SX126X_PA_RAMP_1700U 0x06
 
 struct ArduinoHal { ArduinoHal(SPIClass &, SPISettings) {} };
-struct Module { Module(ArduinoHal *, int, int, int, int) {} };
+inline int streamResult = RADIOLIB_ERR_NONE;
+struct Module {
+    Module(ArduinoHal *, int, int, int, int) {}
+    int SPIcheckStream() { ++streamChecks; return streamResult; } // GetStatus
+    static inline int streamChecks = 0;
+};
 
 enum class Call { BeginLora, BeginFsk, Ramp };
 inline std::vector<Call> calls;
 inline int ramp = -1;       // Ramp code left in the chip.
 inline int beginResult = RADIOLIB_ERR_NONE;
+inline int receiveResult = RADIOLIB_ERR_NONE;
 
 #define FAKE(name) template<class... A> int name(A...) { return 0; }
 template<int Model>
@@ -33,7 +39,8 @@ struct Chip {
     FAKE(setEncoding) FAKE(setFifoEmptyAction) FAKE(setFifoFullAction) FAKE(setFrequency)
     FAKE(setGain) FAKE(setOOK) FAKE(setOutputPower) FAKE(setPacketReceivedAction)
     FAKE(setRfSwitchPins) FAKE(setRSSIThreshold) FAKE(setRxBoostedGainMode) FAKE(setSyncWord)
-    FAKE(sleep) FAKE(startReceive) FAKE(startTransmit) FAKE(transmit)
+    FAKE(sleep) FAKE(startTransmit) FAKE(transmit)
+    template<class... A> int startReceive(A...) { return receiveResult; }
 private:
     int started(Call call) {
         calls.push_back(call);

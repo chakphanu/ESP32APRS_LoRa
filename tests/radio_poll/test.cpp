@@ -441,6 +441,12 @@ static bool txBusy(int channel)
     return ax25_stateTx;
 }
 
+// The library repeats a call once for the codes that a working chip can give.
+static bool triedTwice(int code)
+{
+    return code == RADIOLIB_ERR_SPI_WRITE_FAILED || (code <= -705 && code >= -707);
+}
+
 static void worksOn(int channel, bool fsk);
 
 static void failurePass(const char *label)
@@ -606,7 +612,7 @@ static void failedRearm()
 {
     failuresExpected = true;
     for (int channel = 1; channel <= radioCount; channel++)
-        for (const int lost : {RADIOLIB_ERR_CHIP_NOT_FOUND, RADIOLIB_ERR_SPI_WRITE_FAILED})
+        for (const int lost : {RADIOLIB_ERR_CHIP_NOT_FOUND, RADIOLIB_ERR_SPI_WRITE_FAILED, -705, -706, -707})
         {
             auto &radio = radios[channel - 1];
             configureLora(false);
@@ -620,7 +626,7 @@ static void failedRearm()
             const unsigned begins = radio.begins, receives = radio.receives, logs = errorLogs;
             poll("frame delivered, rearm fails");
             assert(errorLogs == logs + 1); // No refused event next to it.
-            const unsigned tries = lost == RADIOLIB_ERR_SPI_WRITE_FAILED ? 2 : 1;
+            const unsigned tries = triedTwice(lost) ? 2 : 1;
             assert(rxCallbacks == before + 1 && radio.begins == begins && radio.receives == receives + tries);
             sendFresh(channel, shortPacket); // Kept: the retry is due at once.
             radio.receiveResult = 0;
@@ -650,10 +656,11 @@ static void failedRestore()
     for (const int mode : {RF_MODE_G3RUH, RF_MODE_GFSK})
         for (const int type : {RF_SX1262, RF_SX1278})
             for (const bool fifo : {false, true})
+            for (const int code : {-2, -705, -706, -707})
             {
                 configure(mode, type, fifo, true);
                 init();
-                radios[0].fixedResult = type == RF_SX1278 ? RADIOLIB_ERR_SPI_WRITE_FAILED : RADIOLIB_ERR_CHIP_NOT_FOUND;
+                radios[0].fixedResult = type == RF_SX1278 ? RADIOLIB_ERR_SPI_WRITE_FAILED : code;
                 const unsigned receives = radios[0].receives, begins = radios[0].begins;
                 sendFresh(1, secondPacket);
                 poll("sent, restore fails");
@@ -668,7 +675,11 @@ static void failedRestore()
 // RadioLib codes that a chip which works can give too, or that tell of a refused
 // setting. See chipLost().
 static const int doubtfulCodes[] = {-1, -4, -8, -9, -10, -12, -13, -17, -18, -19, -20, -23,
-                                    -101, -102, -103, -104, -105, -106, -107, -703, -705, -706, -707};
+                                    -101, -102, -103, -104, -105, -106, -107, -703};
+
+// Status of an SX126x or SX128x that did not do the last command. It can be that
+// of an older command, so it counts when it comes twice.
+static const int refusedCommand[] = {-705, -706, -707};
 
 static void worksOn(int channel, bool fsk)
 {
@@ -690,10 +701,12 @@ static void worksOn(int channel, bool fsk)
 // transmits. It is set up again every 30 s, and one line is logged.
 static void refusedSetting()
 {
+    std::vector<int> beginCodes(std::begin(doubtfulCodes), std::end(doubtfulCodes));
+    beginCodes.insert(beginCodes.end(), std::begin(refusedCommand), std::end(refusedCommand));
     failuresExpected = true;
     for (int channel = 1; channel <= radioCount; channel++)
         for (const bool fsk : {false, true})
-            for (const int code : doubtfulCodes)
+            for (const int code : beginCodes)
             {
                 auto &radio = radios[channel - 1];
                 configure(fsk ? RF_MODE_G3RUH : RF_MODE_LoRa, fsk ? RF_SX1278 : RF_SX1262, false, true);
@@ -710,7 +723,7 @@ static void refusedSetting()
                 assert(!initChannel(channel));
                 failurePass("failed");
                 // A refused power is tried again with one that every chip takes.
-                const unsigned tries = code == RADIOLIB_ERR_INVALID_OUTPUT_POWER ? 2 : 1;
+                const unsigned tries = code == RADIOLIB_ERR_INVALID_OUTPUT_POWER || triedTwice(code) ? 2 : 1;
                 assert(radio.receives == receives && radio.begins == begins + tries && errorLogs == 1);
                 begins = radio.begins;
                 sendFresh(channel, shortPacket);
@@ -894,16 +907,18 @@ static void doubtfulRestore()
 }
 
 // RadioLib checks an SX127x register against the clock. A task stall can make it
-// give SPI_WRITE_FAILED for a chip that works. One such result changes nothing:
-// no failure, no log line, and a setup still reports success.
-static void oneSlowRegister()
+// give SPI_WRITE_FAILED for a chip that works, and an SX126x can still show the
+// status of an older command. One such result changes nothing: no failure, no
+// log line, and a setup still reports success.
+static void oneErrorIsRepeated()
 {
-    const OneError slow{RADIOLIB_ERR_SPI_WRITE_FAILED};
     for (int channel = 1; channel <= radioCount; channel++)
         for (const bool fsk : {false, true})
+        for (const int code : {-16, -705, -706, -707})
         {
+            const OneError slow{code};
             auto &radio = radios[channel - 1];
-            configure(fsk ? RF_MODE_G3RUH : RF_MODE_LoRa, RF_SX1278, false, true);
+            configure(fsk ? RF_MODE_G3RUH : RF_MODE_LoRa, code == -16 ? RF_SX1278 : RF_SX1262, false, true);
             init();
             radio.beginOnce = slow;
             unsigned begins = radio.begins;
@@ -919,17 +934,19 @@ static void oneSlowRegister()
         }
     // The receive length after an RF1 transmit.
     for (const int mode : {RF_MODE_G3RUH, RF_MODE_GFSK})
+    for (const int code : {-16, -705, -706, -707})
     {
         auto &radio = radios[0];
-        configure(mode, RF_SX1278, false, true);
+        configure(mode, code == -16 ? RF_SX1278 : RF_SX1262, false, true);
         init();
-        radio.fixedOnce = {RADIOLIB_ERR_SPI_WRITE_FAILED, 1}; // Skip the length of the frame.
+        radio.fixedOnce = {code, 1}; // Skip the length of the frame.
         const unsigned begins = radio.begins, receives = radio.receives;
         sendFresh(1, shortPacket);
         poll("transmits");
         failurePass("listening");
         assert(sentOn(1) && radio.begins == begins && radio.receives == receives + 1);
-        assert(radio.fixedOnce.code == 0 && radio.fixedLength == RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK);
+        assert(radio.fixedOnce.code == 0 &&
+               radio.fixedLength == (code == -16 ? RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK : RADIOLIB_SX126X_MAX_PACKET_LENGTH));
     }
     assert(errorLogs == 0);
 }
@@ -1232,7 +1249,7 @@ static const std::map<std::string, void (*)()> cases{
     {"refused-setting", refusedSetting},
     {"refused-power", refusedPower},
     {"fifo-worker-missing", fifoWorkerMissing},
-    {"one-slow-register", oneSlowRegister},
+    {"one-error-is-repeated", oneErrorIsRepeated},
     {"doubtful-rearm", doubtfulRearm},
     {"doubtful-restore", doubtfulRestore},
     {"failure-logs", failureLogs},

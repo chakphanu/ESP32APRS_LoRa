@@ -22,15 +22,12 @@ static RadioSetup setupOf(const RadioConfig &c)
             c.preamble, c.shaping, c.encoding};
 }
 
-// The codes of a receiver start that tell of a chip which is not there. Every
-// other code can come from one that is, set up and working:
-// - SPI_CMD_TIMEOUT, _INVALID, _FAILED: mostly the status of an SX126x or SX128x
-//   for the command before.
-// - UNKNOWN, WRONG_MODEM: a register was read with an unexpected value.
+// The codes of a receiver start that tell of a chip which is not there or does
+// not obey. The others, such as UNKNOWN and WRONG_MODEM, are only reported.
 static bool chipLost(int16_t code)
 {
-    return code == RADIOLIB_ERR_CHIP_NOT_FOUND    // No answer, or only 0x00 or 0xFF.
-        || code == RADIOLIB_ERR_SPI_WRITE_FAILED; // See confirmed(): a register did not read back twice.
+    return code == RADIOLIB_ERR_CHIP_NOT_FOUND // No answer, or only 0x00 or 0xFF.
+        || mayPass(code);                  // confirmed() has seen it twice.
 }
 
 bool chipUsable(const RadioPort &port, int16_t code)
