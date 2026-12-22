@@ -1,3 +1,4 @@
+#include "web/live.h"
 #include "config.h"
 #include "config_persistence.h"
 #include "bus/uart.h"
@@ -208,17 +209,11 @@ void fw::gnss::updatePosition(TinyGPSPlus &parser)
 static unsigned positionAgeRefreshes = 0;
 void fw::gnss::refreshPositionAge(TinyGPSPlus &) { ++positionAgeRefreshes; }
 #endif
-static struct
+bool fw::web::someoneWatches(Live kind) { assert(kind == Live::Nmea); return true; }
+void fw::web::showLive(Live kind, const char *line, size_t size)
 {
-    bool enabled() { return true; }
-    struct Clients { bool isEmpty() { return false; } };
-    Clients getClients() { return {}; }
-} ws_gnss;
-static void handle_ws_gnss(char *line, int size)
-{
-    // WebSocket textAll consumes a C string, even though the adapter takes size.
-    assert(size <= 200 && line[size] == '\0');
-    nmeaLines.emplace_back(line);
+    assert(kind == Live::Nmea && size <= 200);
+    nmeaLines.emplace_back(line, size);
 #ifdef GNSS_QUALITY_TEST
     assert(!mock::ownsDataLock && !mock::ownsSecondaryLock);
     fw::position::PositionSnapshot snapshot{};

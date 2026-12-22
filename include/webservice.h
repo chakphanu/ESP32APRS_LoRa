@@ -24,7 +24,7 @@
 #include "board/power_state.h"
 #include "aprs/telemetry.h"
 #include "web/events.h"
-#include "web/gnss.h"
+#include "web/live.h"
 
 typedef struct timeZoneName
 {

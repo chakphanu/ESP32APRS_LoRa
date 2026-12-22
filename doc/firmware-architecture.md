@@ -18,7 +18,7 @@ header ภายในโมดูลอยู่ข้างไฟล์ที�
 | งานตามรอบ | `app/maintenance.cpp`, `app/input.cpp`, `display/runtime.cpp` | เริ่มจาก `loop()` คงจุดรับงานบันทึกก่อนและหลังงานที่อาจต้องรอ |
 | อายุของ task และการเริ่มใหม่ | `app/task_lifecycle.cpp`, `app/power_lifecycle.cpp`, `app/restart.cpp`, `app/diag.cpp` | การเริ่ม network และ sensor หลังตื่นใช้พารามิเตอร์ชุดเดียวกับตอน boot ตรวจการคืนสิทธิ์เมื่อเข้า sleep ไม่ได้ |
 | Serial และ Bluetooth | `commands/serial.cpp`, `commands/bt.cpp`, `commands/text.cpp`, `commands/radio_commands.cpp` | parser ของ KISS ในแต่ละ stream อยู่แยกกัน ตัวจัดการ AT กลางอยู่ใน `commands/handleATCommand.cpp` |
-| GNSS | `gnss/task.cpp`, `gnss/quality.cpp`, `gnss/parser.h` | taskGPS เป็นเจ้าของ TinyGPS++ เพียงรายเดียว (`gps` ประกาศใน `gnss/parser.h` และนิยามใน `main.cpp` เพื่อคงลำดับ constructor) ตรวจการเลือก UART, การเริ่ม TCP และ NMEA ภายใน task นี้ ส่วน WebSocket ดู `web/webservice.cpp` |
+| GNSS | `gnss/task.cpp`, `gnss/quality.cpp`, `gnss/parser.h` | taskGPS เป็นเจ้าของ TinyGPS++ เพียงรายเดียว (`gps` ประกาศใน `gnss/parser.h` และนิยามใน `main.cpp` เพื่อคงลำดับ constructor) ตรวจการเลือก UART, การเริ่ม TCP และ NMEA ภายใน task นี้ ส่วนการส่งไปหน้าเว็บดู `web/live.cpp` |
 | ตำแหน่งที่เผยแพร่ | `include/position/data.h`, `include/position/gnss.h`, `include/position/ui.h`, `position/ui.cpp`, `aprs/position_read.h` | `gnss/quality.cpp` เผยแพร่ `PositionData` พร้อม `locationSeq`, validity bits และอายุ fix 10 s ผู้อ่านใช้ `copyLatest` หรือ `capturePosition` (รอไม่เกินสอง tick) ถือ `LocationCursor` ของตนเอง และแสดง `--` เมื่อ Busy ค่า SAT/HDOP ใช้ได้เมื่อ `qualityValid` และ speed/course เมื่อ `motionValid` เท่านั้น (`captureFixQuality` คืน Empty เมื่อไม่มี reading) ดู[ผลตรวจ](benchmarks/phase5-snapshot-publication.md) |
 | Settings | `config/init.cpp`, `config/persistence.cpp`, `config/save_slot.h`, `config/config.cpp` | ผู้แก้ไขข้อมูลทำ snapshot ระหว่างถือ `Edit` แล้วปล่อย lock ให้ loop เขียน Flash ตรวจลำดับหยุดรับงานใน `Pause` |
 | กฎของ settings | `include/settings/schema.h`, `include/settings/groups.h`, `settings/schema.cpp`, `settings/radio.cpp`, `settings/server.cpp`, `settings/weather.cpp`, `settings/sensor.cpp` | ตารางเดียวบอกชนิด ช่วง และตัวเลือกของแต่ละค่า ไม่มี I/O และ lock ขีดจำกัดของชิปต้องตรงกับ RadioLib ซึ่ง `tests/radio_limits` ตรวจกับโค้ดจริงของ library |
@@ -291,7 +291,7 @@ loop ต่อ byte หลังตรวจ assembly แล้ว รักษ�
 | `radio` | `poll.inc`, `power.cpp` | เรียกวิทยุจาก task และแปลงกำลังส่งเพื่อแสดงผล การควบคุมชิปและ DSP ยังอยู่ใน `lib/LibAPRS_LoRa/` |
 | `sensors` | `sensor.cpp`, `weather.cpp` | การอ่านเซ็นเซอร์ สะสมค่าฝนและสร้างข้อมูลสภาพอากาศ |
 | `storage` | `log.inc`, `sd.inc` | เขียน log และตรวจสถานะ SD card |
-| `web` | `webservice.cpp`, `realtime.h`, `assets.cpp`, `api.cpp`, `api_settings.cpp`, `json_object.h`, `request_guard.cpp`, `firmware_upload.cpp` | HTTP, WebSocket, สแนปช็อต RF ล่าสุด อายุของ response และไฟล์ static ที่มี ETag |
+| `web` | `webservice.cpp`, `live.cpp`, `live_queue.h`, `realtime.h`, `assets.cpp`, `api.cpp`, `api_settings.cpp`, `json_object.h`, `request_guard.cpp`, `firmware_upload.cpp` | HTTP, WebSocket, สแนปช็อต RF ล่าสุด อายุของ response และไฟล์ static ที่มี ETag |
 
 ### กติกาหน้าเว็บใหม่
 
@@ -325,6 +325,9 @@ loop ต่อ byte หลังตรวจ assembly แล้ว รักษ�
   ค่าที่ไม่มีหรือใช้ไม่ได้ส่งเป็น `null` และแสดง `--` ห้ามแทนด้วย 0
 - `/api/v1/settings` ต้อง login ทุกเส้นทางรวมการอ่าน ค่าลับใช้ `Kind::Secret` ซึ่งส่งเฉพาะว่าตั้งไว้หรือไม่
 - ค่าเก่าที่ชิปปฏิเสธต้องคงเดิม แสดงพร้อมเครื่องหมาย และไม่ขวางการบันทึกค่าอื่น ห้ามแทนด้วยค่าอื่นเอง
+- ข้อมูลสดที่หน้าเว็บรับโดยไม่ต้องขอมีเจ้าของเดียวคือ task ของ web server (`web/live.cpp`) task อื่นฝากสำเนาด้วย
+  `fw::web::showLive()` และห้ามเรียก `AsyncWebSocket` หรือ `AsyncEventSource` เอง ข้อความออกในรอบ poll ของ client
+  ราวทุกครึ่งวินาที แต่ละ stream รับไม่เกิน 4 client รายที่ห้าแทนรายเก่าสุด
 - แสดงข้อความจากอากาศผ่าน text node เท่านั้น เก็บข้อความบนหน้าเว็บทั้งหมดใน `web/text.js`
 
 ### ขอบเขตข้อมูลและการคอมไพล์
@@ -362,7 +365,7 @@ loop ต่อ byte หลังตรวจ assembly แล้ว รักษ�
 | `pkgList` และ `Telemetry` | `setup()` จองตารางคู่เดิมในตำแหน่ง RTC เดิมสำหรับ pointer เท่านั้น ส่วน `aprs/list.inc` และ `aprs/telemetry_store.inc` ซึ่งรวมเข้า `main.cpp` ใช้ mutex เดียวกันเพื่อคงความสัมพันธ์ของดัชนี |
 | รายการบนจอและเว็บ | จอคัดสูงสุด 6 แถวโดยไม่เรียงตารางจริง เว็บเรียก `snapshotPacket()` ต่อแถวและส่งพื้นที่เก็บข้อความมาเอง ดัชนีอาจถูกใช้ซ้ำเมื่อประวัติเต็ม |
 | `msgQueue` และ `msgID` | `messaging/history.cpp` จัดการ lock และการค้นหา ACK คัดลอกข้อความออกไปจัดรูปแบบแล้วตรวจรายการเดิมซ้ำก่อนนับ retry เว็บถือ `MessageHistorySnapshot` จนจัดหน้าเสร็จ |
-| ข้อมูลรับ RF | `rx.inc` คัดลอกค่า RF ไปกับข้อความในคิว แยก callback ของ KISS ออกจากวิทยุ `taskAPRS` ส่งให้ WebSocket โดยตรงและวางสำเนาล่าสุดสำหรับ HTTP ที่ `web/realtime.h` |
+| ข้อมูลรับ RF | `rx.inc` คัดลอกค่า RF ไปกับข้อความในคิว แยก callback ของ KISS ออกจากวิทยุ `taskAPRS` ฝากข้อความให้หน้าเว็บผ่าน `showLive()` และวางสำเนาล่าสุดสำหรับ HTTP ที่ `web/realtime.h` |
 | การพักหรือหยุด network | `taskNetwork` เปิดช่วงให้หยุดระหว่างรอบงาน หลังคืน resource ของรอบก่อนแล้ว `loop()` ต้องยึดช่วงนี้ก่อน suspend หรือ delete และคืนสิทธิ์เมื่อหยุดไม่สำเร็จ |
 
 ใช้ `fw::TaskMutex` ใน task เท่านั้น โดยแยก lock ของประวัติสถานี ประวัติแชต และช่องข้อมูล HTTP

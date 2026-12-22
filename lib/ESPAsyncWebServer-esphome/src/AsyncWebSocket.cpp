@@ -519,6 +519,7 @@ void AsyncWebSocketClient::_onPoll(){
   } else if(_keepAlivePeriod > 0 && _controlQueue.isEmpty() && _messageQueue.isEmpty() && (millis() - _lastMessageTime) >= _keepAlivePeriod){
     ping((uint8_t *)AWSC_PING_PAYLOAD, AWSC_PING_PAYLOAD_LEN);
   }
+  _server->_poll();
 }
 
 void AsyncWebSocketClient::_runQueue(){
@@ -566,6 +567,9 @@ void AsyncWebSocketClient::_queueControl(AsyncWebSocketControl *controlMessage){
 void AsyncWebSocketClient::close(uint16_t code, const char * message){
   if(_status != WS_CONNECTED)
     return;
+  // ESP32APRS: _onAck() ends the connection when the close frame has arrived, also
+  // for a client that does not answer it.
+  _status = WS_DISCONNECTING;
   if(code){
     uint8_t packetLen = 2;
     if(message != NULL){
@@ -929,8 +933,14 @@ void AsyncWebSocket::closeAll(uint16_t code, const char * message){
 
 void AsyncWebSocket::cleanupClients(uint16_t maxClients)
 {
-  if (count() > maxClients){
-    _clients.front()->close();
+  // ESP32APRS: the first one may be closing already, so take the oldest that is not.
+  size_t extra = count();
+  for(const auto& c: _clients){
+    if(extra <= maxClients) return;
+    if(c->status() == WS_CONNECTED){
+      c->close();
+      --extra;
+    }
   }
 }
 

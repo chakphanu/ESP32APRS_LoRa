@@ -5,6 +5,7 @@
 #include <string>
 #include <thread>
 #include "realtime.h"
+#include "web/live.h"
 
 class String : public std::string
 {
@@ -17,13 +18,13 @@ static struct
     unsigned clients = 0;
     std::string sent;
 
-    size_t count() const { assert(!locked); return clients; }
-    void textAll(const char *text, size_t length)
-    {
-        assert(!locked && clients && strlen(text) == length);
-        sent.assign(text, length);
-    }
 } ws;
+bool fw::web::someoneWatches(Live kind) { assert(!locked && kind == Live::Packet); return ws.clients; }
+void fw::web::showLive(Live kind, const char *text, size_t length)
+{
+    assert(!locked && kind == Live::Packet && ws.clients && strlen(text) == length);
+    ws.sent.assign(text, length);
+}
 
 struct AsyncWebServerRequest
 {

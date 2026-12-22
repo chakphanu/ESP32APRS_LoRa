@@ -20,6 +20,7 @@ public:
     static inline std::string output;
     static inline unsigned alive = 0;
     Event gone = nullptr;
+    Event polled = nullptr;
     Data data = nullptr;
     Ack acked = nullptr;
     size_t unacked = 0;
@@ -37,7 +38,8 @@ public:
     }
     void onTimeout(std::function<void(void *, AsyncClient *, uint32_t)>, void *) {}
     void setNoDelay(bool) {}
-    void onPoll(Event, void *) {}
+    void onPoll(Event callback, void *) { polled = callback; }
+    void poll() { polled(owner, this); }
     void onDisconnect(Event callback, void *argument) { gone = callback; owner = argument; }
     void onData(Data callback, void *) { data = callback; }
     // As AsyncClient::_recv: it uses the client after the callback, so a callback

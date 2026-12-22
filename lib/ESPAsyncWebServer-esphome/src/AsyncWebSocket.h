@@ -25,7 +25,8 @@
 #if defined(ESP32) || defined(LIBRETINY)
 #include <AsyncTCP.h>
 #ifndef WS_MAX_QUEUED_MESSAGES
-#define WS_MAX_QUEUED_MESSAGES 32
+// ESP32APRS: 32 before. Room for all packets that wait for one poll.
+#define WS_MAX_QUEUED_MESSAGES 12
 #endif
 #else
 #include <ESPAsyncTCP.h>
@@ -248,6 +249,7 @@ class AsyncWebSocket: public AsyncWebHandler {
   public:
     typedef LinkedList<AsyncWebSocketClient *> AsyncWebSocketClientLinkedList;
   private:
+    void (*_pollcb)() = nullptr;
     String _url;
     AsyncWebSocketClientLinkedList _clients;
     uint32_t _cNextId;
@@ -316,6 +318,10 @@ class AsyncWebSocket: public AsyncWebHandler {
     size_t printfAll_P(PGM_P formatP, ...)  __attribute__ ((format (printf, 2, 3)));
 
     //event listener
+    // ESP32APRS: runs in the task of the server, about twice a second for each client.
+    // Only that task may use the clients, so it sends there what other tasks left.
+    void onPoll(void (*callback)()){ _pollcb = callback; }
+    void _poll(){ if(_pollcb) _pollcb(); }
     void onEvent(AwsEventHandler handler){
       _eventHandler = handler;
     }

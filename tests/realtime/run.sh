@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 base64=${1:-../../.pio/libdeps/t_beam_s3_1w/base64/src}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-sed -n '/^static fw::web::RealtimeMailbox realtimeInbox;/,/^void handle_ws_gnss(/{ /^void handle_ws_gnss(/!p; }' \
+sed -n '/^static fw::web::RealtimeMailbox realtimeInbox;/,/^\/\/ ----/p' \
     ../../src/web/webservice.cpp > "$tmp/handlers.inc"
 "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -Os -pthread -DRF2 -I"$tmp" -I. -I../ax25/host \
     -I../../include -I../../src/web -I../../lib/LibAPRS_LoRa -isystem "$base64" \

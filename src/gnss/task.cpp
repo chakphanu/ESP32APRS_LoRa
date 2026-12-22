@@ -7,8 +7,7 @@
 #include "bus/uart.h"
 #include "config_persistence.h"
 #include "main.h"
-#include "web/gnss.h"
-#include <ESPAsyncWebServer.h>
+#include "web/live.h"
 #include <TimeLib.h>
 #include <WiFi.h>
 #include <WiFiClient.h>
@@ -222,7 +221,7 @@ void taskGPS(void *pvParameters)
                     // watching the GNSS terminal. The old webServiceBegin
                     // gate kept the terminal empty whenever the web service
                     // had not been started yet.
-                    if (ws_gnss.enabled() && !ws_gnss.getClients().isEmpty())
+                    if (fw::web::someoneWatches(fw::web::Live::Nmea))
                     {
                         if (nmea_idx >= static_cast<int>(sizeof(nmea) - 1))
                         {
@@ -236,7 +235,7 @@ void taskGPS(void *pvParameters)
                             {
                                 if (nmea_idx > 10)
                                 {
-                                    handle_ws_gnss(nmea, nmea_idx);
+                                    fw::web::showLive(fw::web::Live::Nmea, nmea, nmea_idx);
                                     gnssNmeaSent++;
                                 }
                                 nmea_idx = 0;
@@ -266,7 +265,7 @@ void taskGPS(void *pvParameters)
                              c >= 0; c = gnssClient.available() ? gnssClient.read() : -1)
                         {
                             encodeGnssByte(c);
-                            if (ws_gnss.enabled() && !ws_gnss.getClients().isEmpty())
+                            if (fw::web::someoneWatches(fw::web::Live::Nmea))
                             {
                                 if (nmea_idx >= static_cast<int>(sizeof(nmea) - 1))
                                 {
@@ -280,7 +279,7 @@ void taskGPS(void *pvParameters)
                                     {
                                         if (nmea_idx > 10)
                                         {
-                                            handle_ws_gnss(nmea, nmea_idx);
+                                            fw::web::showLive(fw::web::Live::Nmea, nmea, nmea_idx);
                                             gnssNmeaSent++;
                                         }
                                         nmea_idx = 0;

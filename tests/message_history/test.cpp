@@ -1,3 +1,4 @@
+#include "web/live.h"
 #include "history.h"
 #include "message_cipher.h"
 #include "message_text.h"
@@ -60,13 +61,13 @@ constexpr int RF_CHANNEL = 1, INET_CHANNEL = 2, RF2_CHANNEL = 4;
 struct {
     bool subscribed = false;
     std::string last;
-    int count() const { assert(!locked); return subscribed; }
-    void send(const char *text, const char *type, time_t, int retry)
-    {
-        assert(!locked && !strcmp(type, "chatMsg") && retry == 5000);
-        last = text;
-    }
 } message_events;
+bool fw::web::someoneWatches(Live kind) { assert(!locked && kind == Live::Chat); return message_events.subscribed; }
+void fw::web::showLive(Live kind, const char *text, size_t length)
+{
+    assert(!locked && kind == Live::Chat && strlen(text) == length);
+    message_events.last = text;
+}
 
 static std::string sent;
 static unsigned sends;

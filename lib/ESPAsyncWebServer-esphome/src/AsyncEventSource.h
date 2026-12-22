@@ -33,7 +33,8 @@
 #endif // ESP32
 
 #ifndef SSE_MAX_QUEUED_MESSAGES
-#define SSE_MAX_QUEUED_MESSAGES 32
+// ESP32APRS: 32 before. Each one is a whole table of several KB, and a new one follows.
+#define SSE_MAX_QUEUED_MESSAGES 2
 #endif
 
 #include <ESPAsyncWebServer.h>
@@ -120,12 +121,18 @@ class AsyncEventSource: public AsyncWebHandler {
     ArEventHandlerFunction _connectcb;
     ArEventHandlerFunction2 _connectcb2;
     ArEventHandlerFunction2 _disconnectcb;
+    void (*_pollcb)() = nullptr;
   public:
     AsyncEventSource(const String& url);
     ~AsyncEventSource();
 
     const char * url() const { return _url.c_str(); }
     void close();
+    // ESP32APRS: as in AsyncWebSocket. cleanupClients() closes the oldest clients at once,
+    // so call it only from onConnect(), where the client in use is the newest.
+    void onPoll(void (*callback)()){ _pollcb = callback; }
+    void _poll(){ if(_pollcb) _pollcb(); }
+    void cleanupClients(uint16_t maxClients);
     void onConnect(ArEventHandlerFunction cb);
     void onConnect(ArEventHandlerFunction2 cb);
     void onDisconnect(ArEventHandlerFunction2 cb);

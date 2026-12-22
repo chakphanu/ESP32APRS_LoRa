@@ -29,6 +29,7 @@
 #include "html_escape.h"
 #include "login.h"
 #include "chat.h"
+#include "live_clients.h"
 #include "secret_field.h"
 #ifdef LOG_FILE
 #include "log_page.h"
@@ -153,16 +154,10 @@ char *StringToCharPtr(const String &str)
 
 AsyncWebServer async_server(80);
 AsyncWebServer async_websocket(81);
-AsyncWebSocket ws("/ws");
-AsyncWebSocket ws_gnss("/ws_gnss");
 
 #ifdef PPPOS
 #include <PPP.h>
 #endif
-
-// Create an Event Source on /events
-AsyncEventSource lastheard_events("/eventHeard");
-AsyncEventSource message_events("/eventMsg");
 
 char *webString;
 
@@ -1191,9 +1186,8 @@ static void formatAprsSymbolIcon(const char *symbol, char *filename, size_t capa
 
 void event_lastHeard(bool gethtml)
 {
-	// log_d("Event count: %d",lastheard_events.count());
-	// if (lastheard_events.count() == 0)
-	//	return;
+	if (!gethtml && !fw::web::someoneWatches(fw::web::Live::Heard))
+		return;
 
 	struct pbuf_t aprs;
 	ParseAPRS aprsParse;
@@ -1431,7 +1425,7 @@ void event_lastHeard(bool gethtml)
 	// {
 	// 	strcpy(info, html);
 	if (len > 10)
-		lastheard_events.send(html, "lastHeard", millis() / 1000, 1000);
+		fw::web::showLive(fw::web::Live::Heard, html, len);
 	// 	free(info);
 	// }
 
@@ -1440,7 +1434,7 @@ void event_lastHeard(bool gethtml)
 
 String event_chatMessage(bool gethtml)
 {
-	if (!gethtml && !message_events.count())
+	if (!gethtml && !fw::web::someoneWatches(fw::web::Live::Chat))
 		return String();
 
 	MessageHistorySnapshot snapshot;
@@ -1527,8 +1521,7 @@ String event_chatMessage(bool gethtml)
 	if (gethtml)
 		return html;
 	snapshot = {};
-	// The event source copies the data into its own queued messages.
-	message_events.send(html.c_str(), "chatMsg", time(NULL), 5000);
+	fw::web::showLive(fw::web::Live::Chat, html.c_str(), html.length());
 	return String();
 }
 
@@ -6901,9 +6894,9 @@ void handle_ws(const String &tnc2, const rfRxInfoType &rf, bool active)
 	if (active)
 		realtimeInbox.publish(tnc2.c_str(), tnc2.length(), rf);
 
-	// Only taskAPRS calls this function. textAll copies the completed message.
+	// Only taskAPRS calls this function. showLive copies the completed message.
 	static std::unique_ptr<char[]> json;
-	if (!ws.count())
+	if (!fw::web::someoneWatches(fw::web::Live::Packet))
 	{
 		json.reset();
 		return;
@@ -6917,45 +6910,7 @@ void handle_ws(const String &tnc2, const rfRxInfoType &rf, bool active)
 	const size_t length = fw::web::formatRealtime(json.get(), capacity, tnc2.c_str(), tnc2.length(),
 	                                             rf, isLora(rf), active, time(nullptr));
 	if (length)
-		ws.textAll(json.get(), length);
-}
-
-void handle_ws_gnss(char *nmea, size_t size)
-{
-	if (ws_gnss.count() < 1)
-		return;
-
-	ws_gnss.textAll(nmea);
-	// // NMEA lines are shorter than 100 byte; clamp so a corrupted length can
-	// // never overflow the buffers below.
-	// if (size > 200)
-	// 	size = 200;
-
-	// time_t timeStamp;
-	// time(&timeStamp);
-
-	// // taskGPS runs on a few KB of stack and the %f conversions below pull in
-	// // newlib's dtoa (_dtoa_r + _Balloc), which needs a lot of stack on top of
-	// // the output buffer. Keep both buffers in the heap instead.
-	// size_t encSize = encode_base64_length(size) + 1;
-	// size_t jsonSize = encSize + 340;
-	// char *nmea_enc = (char *)calloc(encSize, sizeof(char));
-	// char *jsonMsg = (char *)calloc(jsonSize, sizeof(char));
-	// if (nmea_enc == NULL || jsonMsg == NULL)
-	// {
-	// 	free(nmea_enc);
-	// 	free(jsonMsg);
-	// 	return;
-	// }
-
-	// encode_base64((unsigned char *)nmea, size, (unsigned char *)nmea_enc);
-	// // time_t is 64 bit on ESP-IDF 5: %li consumed only half of it and the %s
-	// // that follows then read an invalid pointer, which crashed in snprintf.
-	// snprintf(jsonMsg, jsonSize, "{\"en\":\"%d\",\"fix\":\"%d\",\"lat\":\"%.5f\",\"lng\":\"%.5f\",\"alt\":\"%.2f\",\"spd\":\"%.2f\",\"csd\":\"%.1f\",\"hdop\":\"%.2f\",\"sat\":\"%d\",\"time\":\"%d\",\"timeStamp\":\"%lli\",\"RAW\":\"%s\"}", (int)config.gnss_enable, (int)gps.location.isValid(), gps.location.lat(), gps.location.lng(), gps.altitude.meters(), gps.speed.kmph(), gps.course.deg(), gps.hdop.hdop(), (int)gps.satellites.value(), (int)gps.time.value(), (long long)timeStamp, nmea_enc);
-	// ws_gnss.textAll(jsonMsg);
-
-	// free(nmea_enc);
-	// free(jsonMsg);
+		fw::web::showLive(fw::web::Live::Packet, json.get(), length);
 }
 
 // ---------------------------------------------------------------------------
@@ -8160,21 +8115,6 @@ void handle_default(AsyncWebServerRequest *request)
 	request->send(200, "text/html", "OK");
 }
 
-void onWsEvent(AsyncWebSocket *server, AsyncWebSocketClient *client, AwsEventType type, void *arg, uint8_t *data, size_t len)
-{
-
-	if (type == WS_EVT_CONNECT)
-	{
-
-		log_d("Websocket client connection received");
-	}
-	else if (type == WS_EVT_DISCONNECT)
-	{
-
-		log_d("Client disconnected");
-	}
-}
-
 bool webServiceBegin = true;
 void webService()
 {
@@ -8186,8 +8126,6 @@ void webService()
 	{
 		return;
 	}
-	ws.onEvent(onWsEvent);
-
 	// The first handler, so it sees every request before a route does.
 	fw::web::guardRequests(async_server);
 
@@ -8274,35 +8212,9 @@ void webService()
 	async_server.on("/check_version", HTTP_GET, [](AsyncWebServerRequest *request)
 					{ handle_check_version(request); });
 
-	lastheard_events.onConnect([](AsyncEventSourceClient *client)
-							   {
-								   if (client->lastId())
-								   {
-#if (CORE_DEBUG_LEVEL > 0)
-									   log_d("Client reconnected! Last message ID that it got is: %u\n", client->lastId());
-#endif
-								   }
-							   });
-	async_server.addHandler(&lastheard_events);
-
-	message_events.onConnect([](AsyncEventSourceClient *client)
-							 {
-								 if (client->lastId())
-								 {
-#if (CORE_DEBUG_LEVEL > 0)
-									 log_d("Client reconnected! Last message ID that it got is: %u\n", client->lastId());
-#endif
-								 }
-								 // send event with message "hello!", id current millis
-								 // and set reconnect delay to 1 second
-								 // String html = event_chatMessage(true);
-								 // client->send(html.c_str(), "chatMsg", time(NULL), 5000);
-							 });
-	async_server.addHandler(&message_events);
+	fw::web::registerLive(async_server, async_websocket);
 
 	async_server.onNotFound(notFound);
 	async_server.begin();
-	async_websocket.addHandler(&ws);
-	async_websocket.addHandler(&ws_gnss);
 	async_websocket.begin();
 }

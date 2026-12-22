@@ -1,3 +1,4 @@
+#include "web/live.h"
 #include "Arduino.h"
 #include "history_storage.h"
 #include "aprs/packet.h"
@@ -38,13 +39,12 @@ static bool captureUiBasePosition(double &lat, double &lon)
 constexpr int RF_MODE_AIS = 3;
 static struct { struct { int mode = 1; } rf; } config;
 static std::string sent;
-static struct {
-    void send(const char *text, const char *type, unsigned long, int)
-    {
-        assert(!strcmp(type, "lastHeard"));
-        sent = text;
-    }
-} lastheard_events;
+bool fw::web::someoneWatches(Live kind) { assert(kind == Live::Heard); return true; }
+void fw::web::showLive(Live kind, const char *text, size_t length)
+{
+    assert(kind == Live::Heard && strlen(text) == length);
+    sent = text;
+}
 
 // The exact size, as on a board without PSRAM.
 static char *allocateStringMemory(size_t size) { return static_cast<char *>(calloc(size, 1)); }

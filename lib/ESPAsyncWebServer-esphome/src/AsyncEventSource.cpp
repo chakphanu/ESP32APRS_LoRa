@@ -222,6 +222,7 @@ void AsyncEventSourceClient::_onPoll(){
   if(!_messageQueue.isEmpty()){
     _runQueue();
   }
+  _server->_poll();
 }
 
 
@@ -351,6 +352,12 @@ void AsyncEventSource::close(){
     if(c->connected())
       c->close();
   }
+}
+
+void AsyncEventSource::cleanupClients(uint16_t maxClients){
+  const size_t length = _clients.length();
+  for(size_t extra = length > maxClients ? length - maxClients : 0; extra; --extra)
+    _clients.front()->close();
 }
 
 // pmb fix
