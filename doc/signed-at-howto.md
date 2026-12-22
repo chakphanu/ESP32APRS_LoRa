@@ -80,6 +80,10 @@ restarts with the old settings.
 
 **If you do not hear the device, do not confirm.** Wait 10 minutes and set `N0CALL-7` back to the old frequency.
 
+If the device answers `NOT STARTED, SAVE THE SETTINGS IN USE FIRST`, somebody has changed a setting without a save. In the mode
+"Insecure" that can be a stranger. Sign and send `AT+RESET` to drop these changes, or `AT+SAVECONFIG` to keep all of them. Then sign
+the trial again.
+
 If you heard the device but missed the answer, the page does not offer the confirmation. Then run `confirm` without
 `--tnc2` and send its line to `N0CALL-10` as a normal message without encryption.
 
@@ -143,6 +147,8 @@ The answer comes only once. If you miss it, send the command again as a new mess
 every 2 minutes; it ignores the others. It saves 3 times and restarts once, and after that it answers
 `NOT DONE, TRY AGAIN IN ... MIN`. After a restart by such a message, a crash, low power or deep sleep these waits begin at once,
 but not after a restart that you order on the web page or an update. Signed commands and the web page have no such limit.
+After a restart the device sends all its reports once more. If you have IGate, digipeater, weather and telemetry on, that is about
+30 frames in ten minutes instead of 15. If that is too much for your channel, use "Require signed".
 
 The device warns as long as this mode is on: a red bar on the web pages, `AT!` in the top right corner of the display
 (`!` on a very small one), the full text at start, and a line at the serial port every 10 minutes. The serial port also
