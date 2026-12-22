@@ -35,7 +35,9 @@ void DD_DDDDDtoDDMMSS(float DD_DDDDD, int *DD, int *MM, int *SS)
     *SS = total % 100;
 }
 
-String compress_position(double nowLat, double nowLng, int alt_feed, double course, uint16_t spdKnot, char table, char symbol, bool gps)
+// motionKnown false leaves the course/speed form blank: a space in the c
+// column means the cs bytes carry no course or speed (APRS101 ch. 9).
+String compress_position(double nowLat, double nowLng, int alt_feed, double course, uint16_t spdKnot, bool motionKnown, char table, char symbol, bool gps)
 {
     String str_comp = "";
 
@@ -133,8 +135,8 @@ String compress_position(double nowLat, double nowLng, int alt_feed, double cour
     else
     {
         // Normal: course and speed
-        aprs_position[9] = (char)('!' + c);
-        aprs_position[10] = (char)('!' + s);
+        aprs_position[9] = motionKnown ? (char)('!' + c) : ' ';
+        aprs_position[10] = motionKnown ? (char)('!' + s) : ' ';
 
         if (gps)
         {
@@ -391,7 +393,17 @@ String trk_gps_postion(const fw::position::PositionData &fix, String comment)
         nowLng = fix.longitude;
 
         uint16_t spdKnot;
-        if (LastLng == 0 || LastLat == 0)
+        bool motionKnown = true;
+        if ((LastLng == 0 || LastLat == 0) && !fix.motionValid)
+        {
+            // No speed/course reading and no previous point to derive one:
+            // Mic-E sends course 0 (unknown) and speed 0, the compressed
+            // form leaves its cs bytes blank.
+            course = 0;
+            spdKnot = 0;
+            motionKnown = false;
+        }
+        else if (LastLng == 0 || LastLat == 0)
         {
             course = fix.courseDeg;
             spdKnot = (uint16_t)fix.speedKnots();
@@ -428,7 +440,7 @@ String trk_gps_postion(const fw::position::PositionData &fix, String comment)
                 // The GNSS fix type needs a current GGA reading; placeholder
                 // or aged satellites never count.
                 const bool gpsFix = fix.qualityValid && fix.quality.satellites > 3;
-                String compPosition = compress_position(nowLat, nowLng, fix.altitudeFeet(), course, spdKnot, aprs_table, aprs_symbol, gpsFix);
+                String compPosition = compress_position(nowLat, nowLng, fix.altitudeFeet(), course, spdKnot, motionKnown, aprs_table, aprs_symbol, gpsFix);
                 char object[10];
                 memset(object, 0x20, 10);
                 memcpy(object, config.trk_item, strlen(config.trk_item));
@@ -578,7 +590,7 @@ String trk_fix_position(const fw::position::PositionData &gnss, String comment)
         // ESP_LOGE("GPS", "Compress=%s", aprs_position);
         if ((strlen(config.trk_item) >= 3) || (config.trk_timestamp) || (config.trk_mice_type == 8))
             {
-                String compPosition = compress_position(config.trk_lat, config.trk_lon, (int)(config.trk_alt * 3.28F), 0, 0, config.trk_symbol[0], config.trk_symbol[1], true);
+                String compPosition = compress_position(config.trk_lat, config.trk_lon, (int)(config.trk_alt * 3.28F), 0, 0, true, config.trk_symbol[0], config.trk_symbol[1], true);
                 char object[10];
                 memset(object, 0x20, 10);
                 memcpy(object, config.trk_item, strlen(config.trk_item));

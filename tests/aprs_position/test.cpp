@@ -652,6 +652,21 @@ static void validityBitsShapeWire()
     // only for a GNSS fix; otherwise the encoder sends its range form.
     assert(firstBeacon(true, 8, slow) == "N0TRK>APE32A:!/Go>4gimE><*QTrack");
     assert(firstBeacon(true, 8, slowNoQuality) == "N0TRK>APE32A:!/Go>4gimE>{+!Track");
+
+    const auto noMotion = [](auto &fix) { fix.motionValid = false; };
+    const auto noMotionNoAltitude = [](auto &fix) {
+        fix.motionValid = false;
+        fix.altitudeCm = 0;
+    };
+    // First point without a motion reading: nothing to derive from either.
+    // Compressed: speed 0 selects the altitude form when there is one, else
+    // c = s = ' ' (no course/speed), T unchanged.
+    assert(firstBeacon(true, 8, noMotion) == "N0TRK>APE32A:!/Go>4gimE><*QTrack");
+    assert(firstBeacon(true, 8, noMotionNoAltitude) == "N0TRK>APE32A:!/Go>4gimE>  _Track");
+    // Mic-E speed/course bytes: 25 kn / 91 deg "nRw", course 0 (unknown) and
+    // speed 0 "l \x1c".
+    assert(firstBeacon(true, 1, keep) == "N0TRK>13PPP0:`lX\x1cnRw>/\"4A}Track");
+    assert(firstBeacon(true, 1, noMotion) == "N0TRK>13PPP0:`lX\x1cl \x1c>/\"4A}Track");
 }
 
 static void coherentReports()
