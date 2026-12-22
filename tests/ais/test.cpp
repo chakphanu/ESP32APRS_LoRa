@@ -15,6 +15,18 @@ extern "C" time_t time(time_t *out) noexcept
     return fixed;
 }
 
+// ais.cpp allocates its ship table with calloc; the linker sends it here.
+static bool heapFull = false;
+static std::vector<size_t> tables;
+extern "C" void *__real_calloc(size_t count, size_t size);
+extern "C" void *__wrap_calloc(size_t count, size_t size)
+{
+    if (heapFull)
+        return nullptr;
+    tables.push_back(count * size);
+    return __real_calloc(count, size);
+}
+
 static int failures = 0;
 static void expect(const char *name, const std::string &got, const std::string &want)
 {
@@ -110,6 +122,72 @@ static void unknownCombinations(const char *name, const std::string &sentence, c
     expect((std::string(name) + " speed unknown").c_str(), convertBits(message), prefix);
 }
 
+static Bytes voyage(uint32_t mmsi, const std::string &name, const std::string &callsign, const std::string &destination)
+{
+    Bytes message(53);
+    setField(message, 0, 6, 5);
+    setField(message, 8, 30, mmsi);
+    setText(message, 70, callsign);
+    setText(message, 112, name);
+    setText(message, 302, destination);
+    return message;
+}
+
+// The comment that a position report of this ship gets.
+static std::string comment(uint32_t mmsi)
+{
+    Bytes message = bits(classA);
+    setField(message, 8, 30, mmsi);
+    const std::string packet = convertBits(message);
+    return packet.size() < head.size() ? "no packet" : packet.substr(head.size() + 7);
+}
+
+// The table holds the 64 ships that were updated last.
+static void shipTable()
+{
+    constexpr uint32_t first = 200000000;
+    constexpr int capacity = 64;
+    auto name = [](int i) { return "SHIP " + std::to_string(i); };
+
+    expect("no table yet", comment(first), "");
+    heapFull = true;
+    expect("voyage without memory", convertBits(voyage(first, "LOST", "A1", "")), "");
+    expect("position without memory", comment(first), "");
+    heapFull = false;
+    expect("no table for positions", std::to_string(tables.size()), "0");
+
+    for (int i = 0; i < capacity; i++)
+        convertBits(voyage(first + i, name(i), "C" + std::to_string(i), i % 2 ? "PORT" : ""));
+    for (int i = 0; i < capacity; i++)
+        expect("ship in a full table", comment(first + i),
+               name(i) + (i % 2 ? ",C" : ", C") + std::to_string(i) + (i % 2 ? ",DX:PORT" : ""));
+    expect("unknown ship", comment(first + capacity), "");
+
+    // An update keeps one entry and makes ship 1 the oldest.
+    convertBits(voyage(first, "RENAMED", "C0", "HARBOR"));
+    expect("updated ship", comment(first), "RENAMED,C0,DX:HARBOR");
+    expect("update replaces no ship", comment(first + 1), name(1) + ",C1,DX:PORT");
+    convertBits(voyage(first + capacity, "NEW", "N1", ""));
+    expect("new ship", comment(first + capacity), "NEW, N1");
+    expect("oldest ship replaced", comment(first + 1), "");
+    expect("updated ship kept", comment(first), "RENAMED,C0,DX:HARBOR");
+    expect("second oldest kept", comment(first + 2), name(2) + ", C2");
+
+    // Ten digits are no MMSI: no entry, and no match with the first nine.
+    convertBits(voyage(1000000000, "TEN DIGITS", "T1", ""));
+    expect("ten digits", comment(1000000000), "");
+    expect("first nine digits", comment(100000000), "");
+    expect("ten digits replace no ship", comment(first + 2), name(2) + ", C2");
+
+    // Every ship replaced in turn, always in the same storage.
+    for (int i = 0; i < 1000; i++)
+        convertBits(voyage(first + 1000 + i, name(i), "X", ""));
+    for (int i = 0; i < 1000; i++)
+        expect("last ships", comment(first + 1000 + i), i < 1000 - capacity ? "" : name(i) + ", X");
+    expect("one allocation", std::to_string(tables.size()), "1");
+    expect("table bytes", std::to_string(tables.empty() ? 0 : tables[0]), "4096");
+}
+
 int main()
 {
     // Unchanged reports.
@@ -150,14 +228,10 @@ int main()
     setField(reserved, 85, 9, 511);
     expect("reserved long range course", convertBits(reserved), longRangeHead + "000/057");
 
+    shipTable();
+
     // Longest names in a type 5 message, then a position from that ship.
-    Bytes voyage(53);
-    setField(voyage, 0, 6, 5);
-    setField(voyage, 8, 30, 371798000);
-    setText(voyage, 70, "CALL567");
-    setText(voyage, 112, "TWENTY CHARACTER SHI");
-    setText(voyage, 302, "TWENTY CHARACTER DES");
-    expect("voyage data", convertBits(voyage), "");
+    expect("voyage data", convertBits(voyage(371798000, "TWENTY CHARACTER SHI", "CALL567", "TWENTY CHARACTER DES")), "");
     expect("longest comment", convert(classA), head + "224/012TWENTY CHARACTER SHI,CALL567,DX:TWENTY CHARACTER DES");
     Bytes unknown = bits(classA);
     setField(unknown, 50, 10, 1023);
@@ -180,7 +254,6 @@ int main()
         for (auto &b : message)
             b = style == 0 ? 0xff : style == 1 ? 0 : next();
         // Few ships, so that names saved by type 5 meet later positions.
-        // Each new ship is kept for ever.
         setField(message, 0, 6, next() % 8 ? next() % 28 : 5);
         if (message.size() >= 5)
             setField(message, 8, 30, 990000000 + next() % 50);

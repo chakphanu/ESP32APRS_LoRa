@@ -659,39 +659,54 @@ int ais_check_length(int type, int length)
 
 struct ship_data_s
 {
-	struct ship_data_s *pnext;
+	uint32_t updated; // Order of the last update, 0 for a free entry.
 	char mssi[9 + 1];
 	char shipname[20 + 1];
 	char callsign[7 + 1];
 	char destination[20 + 1];
 };
 
-// Just use a single linked list for now.
-// If I get ambitious, I might use a hash table.
-// I don't think we need a critical region because all channels
-// should be serialized thru the receive queue.
-
+// The radio poll converts one message at a time, so no lock is needed.
+// Most devices never receive AIS: the table is allocated with the first
+// ship and then kept.
+#define MAX_SHIPS 64
 static struct ship_data_s *ships = NULL;
+static uint32_t ship_updates = 0;
+
+static struct ship_data_s *find_ship(const char *mssi)
+{
+	for (int i = 0; ships != NULL && i < MAX_SHIPS; i++)
+	{
+		if (ships[i].updated != 0 && strcmp(mssi, ships[i].mssi) == 0)
+			return &ships[i];
+	}
+	return NULL;
+}
 
 static void save_ship_data(char *mssi, char *shipname, char *callsign, char *destination)
 {
-	// Get list node, either existing or new.
-	struct ship_data_s *p = ships;
-	while (p != NULL)
-	{
-		if (strcmp(mssi, p->mssi) == 0)
-		{
-			break;
-		}
-		p = p->pnext;
-	}
+	// An MMSI has nine digits. The 30-bit field can hold ten, which would
+	// be stored cut short and match another ship.
+	if (strlen(mssi) >= sizeof(ships->mssi))
+		return;
+	if (ships == NULL)
+		ships = (ship_data_s *)calloc(MAX_SHIPS, sizeof(struct ship_data_s));
+	if (ships == NULL)
+		return; // Positions go out without a name; the next ship tries again.
+
+	struct ship_data_s *p = find_ship(mssi);
 	if (p == NULL)
 	{
-		p = (ship_data_s *)calloc(sizeof(struct ship_data_s), 1);
-		p->pnext = ships;
-		ships = p;
+		// A free entry, else the ship that was updated longest ago.
+		p = ships;
+		for (int i = 1; i < MAX_SHIPS; i++)
+		{
+			if (ships[i].updated < p->updated)
+				p = &ships[i];
+		}
 	}
 
+	p->updated = ++ship_updates;
 	strlcpy(p->mssi, mssi, sizeof(p->mssi));
 	strlcpy(p->shipname, shipname, sizeof(p->shipname));
 	strlcpy(p->callsign, callsign, sizeof(p->callsign));
@@ -714,15 +729,7 @@ static void save_ship_data(char *mssi, char *shipname, char *callsign, char *des
 
 static void get_ship_data(char *mssi, char *comment, int comment_size)
 {
-	struct ship_data_s *p = ships;
-	while (p != NULL)
-	{
-		if (strcmp(mssi, p->mssi) == 0)
-		{
-			break;
-		}
-		p = p->pnext;
-	}
+	const struct ship_data_s *p = find_ship(mssi);
 	if (p != NULL)
 	{
 		if (strlen(p->destination) > 0)
