@@ -76,18 +76,25 @@ int16_t RadioHal<SX1268>::begin()
     return radio->begin();
 }
 
+// The T-Beam 1 W PA module needs a longer PA ramp (>800 us) than the 200 us
+// that RadioLib applies inside setOutputPower(). Call after every begin.
+static void applyPaRamp(SX1262 &radio)
+{
+#if defined(T_BEAM_S3_1W)
+    radio.setPaRampTime(RADIOLIB_SX126X_PA_RAMP_1700U);
+#else
+    (void)radio;
+#endif
+}
+
 template<>
 int16_t RadioHal<SX1262>::begin(float freq, float bw, uint8_t sf, uint8_t cr, uint8_t syncWord, int8_t power, uint16_t preambleLength, uint8_t gain, float tcxoVoltage)
 {
     // 140 mA is the SX1262 maximum OCP setting (150 was rejected by the chip).
     if (power>=17) radio->setCurrentLimit(140);
     int16_t state = radio->begin(freq, bw, sf, cr, syncWord, power, preambleLength, tcxoVoltage);
-#if defined(T_BEAM_S3_1W)
-    // The 1 W PA module needs a longer PA ramp (>800 us) than the 200 us that
-    // RadioLib applies inside setOutputPower().
     if (state == RADIOLIB_ERR_NONE)
-        radio->setPaRampTime(RADIOLIB_SX126X_PA_RAMP_1700U);
-#endif
+        applyPaRamp(*radio);
     return state;
 }
 template<>
@@ -200,7 +207,10 @@ template<>
 int16_t RadioHal<SX1262>::beginFSK(float freq, float br, float freqDev, float rxBw, int8_t power, uint16_t preambleLength, bool enableOOK, float tcxoVoltage, bool useRegulatorLDO)
 {
     if (power>=17) radio->setCurrentLimit(150);
-    return radio->beginFSK(freq, br, freqDev, rxBw, power, preambleLength, tcxoVoltage, useRegulatorLDO);
+    int16_t state = radio->beginFSK(freq, br, freqDev, rxBw, power, preambleLength, tcxoVoltage, useRegulatorLDO);
+    if (state == RADIOLIB_ERR_NONE)
+        applyPaRamp(*radio);
+    return state;
 }
 
 // template<>
