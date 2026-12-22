@@ -22,7 +22,7 @@ header ภายในโมดูลอยู่ข้างไฟล์ที�
 | ตำแหน่งที่เผยแพร่ | `include/position/data.h`, `include/position/gnss.h`, `include/position/ui.h`, `position/ui.cpp`, `aprs/position_read.h` | `gnss/quality.cpp` เผยแพร่ `PositionData` พร้อม `locationSeq`, validity bits และอายุ fix 10 s ผู้อ่านใช้ `copyLatest` หรือ `capturePosition` (รอไม่เกินสอง tick) ถือ `LocationCursor` ของตนเอง และแสดง `--` เมื่อ Busy ค่า SAT/HDOP ใช้ได้เมื่อ `qualityValid` และ speed/course เมื่อ `motionValid` เท่านั้น (`captureFixQuality` คืน Empty เมื่อไม่มี reading) ดู[ผลตรวจ](benchmarks/phase5-snapshot-publication.md) |
 | Settings | `config/init.cpp`, `config/persistence.cpp`, `config/save_slot.h`, `config/config.cpp` | ผู้แก้ไขข้อมูลทำ snapshot ระหว่างถือ `Edit` แล้วปล่อย lock ให้ loop เขียน Flash ตรวจลำดับหยุดรับงานใน `Pause` |
 | Web | `web/webservice.cpp`, `web/config_files.cpp`, `web/realtime.h`, `web/assets.cpp` | แยกการเขียนไฟล์ผ่านหน้า storage จากการบันทึก JSON ใช้สำเนาที่มีอายุเพียงพอสำหรับการตอบกลับแบบ async แก้ CSS และ JavaScript ใน `web/` ที่ root แล้ว `tools/web_assets.py` จะบีบอัดเข้า Flash ทุกครั้งที่ build ห้ามแก้ header ที่สร้างในโฟลเดอร์ build |
-| วิทยุ | `radio/poll.cpp`, `radio/power.cpp` และ `lib/LibAPRS_LoRa/` ที่ root | งาน poll เรียก radio driver และ AX.25 ใน library เดิม ตรวจ timing ของแต่ละโหมดกับ hardware ที่ตรงรุ่น |
+| วิทยุ | `radio/poll.cpp`, `radio/power.cpp` และ `lib/LibAPRS_LoRa/` ที่ root | งาน poll เรียก radio driver และ AX.25 ใน library ดู[ผังไฟล์ สถานะ และการลองใหม่](#วิทยุ-rf1-และ-rf2) ตรวจ timing ของแต่ละโหมดกับ hardware ที่ตรงรุ่น |
 | APRS รับและส่ง | `aprs/task.cpp`, `aprs/rx.cpp`, `aprs/tx.cpp`, `aprs/raw.cpp` | คิวรับถือ frame และ RF metadata ชุดเดียวกัน คิวส่งคัดลอกข้อความ คิวรับกำหนดความลึกใน `aprs/rx.cpp` และคิวส่งกำหนดขนาดใน `include/aprs/tx.h` |
 | ถอด packet และเก็บประวัติ | `aprs/packet.cpp`, `aprs/packet_type.cpp`, `aprs/parse_aprs.cpp`, `aprs/history.cpp`, `aprs/telemetry_owner.cpp` | ใช้ buffer ของผู้เรียกทำ TNC2 การอ่านแถวและค่า telemetry ใช้ mutex เดียวกัน แยกจาก lock ของ messaging |
 | สร้างรายงาน | `aprs/beacon.cpp`, `aprs/encoding.cpp`, `aprs/position.cpp`, `aprs/status.cpp`, `aprs/path.cpp`, `aprs/weather_report.cpp`, `aprs/telemetry.cpp`, `aprs/telemetry_frame.cpp` | รวม helper บีบอัดพิกัดกับตัวสร้าง position ใน translation unit เดียว อ้างอิง implementation ที่ส่งจริงเมื่อตรวจ wire format |
@@ -350,27 +350,122 @@ loop ต่อ byte หลังตรวจ assembly แล้ว รักษ�
 ข้อความ TNC2 เพราะข้อมูลบางส่วน เช่น address flags และไบต์ NUL อาจไม่คงเดิม
 ดู [การทดสอบก่อนและหลังแก้ KISS](benchmarks/phase3-kiss-ownership.md)
 
-## ระยะที่สาม รอบสี่ สถานะ RF1 และ RF2
+## วิทยุ RF1 และ RF2
 
-แต่ละช่องมี `RadioRx` หนึ่งตัวใน `lib/LibAPRS_LoRa/RadioRx.hpp` เมื่อเริ่มรับ
-`APRS_poll()` หรือขั้นตอนเริ่มวิทยุเปิดสถานะ Listening ของช่องนั้น เฟรมที่เสร็จแล้ว
-เปลี่ยนสถานะเป็น Ready ส่วนการเติม FIFO ใช้ FifoPending เพื่อส่งงานให้ worker
-ที่รับผิดชอบช่องนั้น เมื่อ poll รับสิทธิ์อ่าน Ready แล้วช่องจะอยู่ในสถานะ Disabled
-จนกว่าจะเปิดรับใหม่ จึงต้องคัดลอกข้อมูลออกก่อน rearm และไม่ล้าง flag หลัง decode
+`taskAPRSPoll` ใน `src/radio/poll.cpp` เรียก `APRS_poll()` ทุก 10 ms หนึ่งรอบทำงานของทั้งสองวิทยุ
+ภายใต้ `radioMutex` ไฟล์ในตารางอยู่ที่ `lib/LibAPRS_LoRa/`
 
-- ISR แจ้งสถานะเท่านั้น ตรวจ disassembly จาก ELF หลัง link ทั้ง handler และ atomic helper
-  บอร์ด RF2 อาจตัดสินใจ inline ต่างจากบอร์ดช่องเดียว
-- FIFO worker จับ RSSI เมื่ออ่านส่วนแรก เก็บแยกตามช่องจนเผยแพร่เฟรมด้วย release
-  ฝั่ง poll ใช้ acquire ก่อนอ่าน ห้ามเขียนบัฟเฟอร์เดิมซ้ำระหว่างรอ poll
-  FifoPending เป็นสัญญาณว่ามีงานรออยู่ หลาย edge ก่อน worker ทำงานอาจรวมกัน
-- `pollRx` เป็นข้อมูลชั่วคราวของ poll ภายใต้ `radioMutex` สำหรับ callback ที่เรียกทันที
-  `src/aprs/rx.inc` คัดลอกลงรายการคิวพร้อม body ตัว worker และ ISR ไม่เขียน snapshot นี้
-- RF1 ประกาศและถอน TX buffer ภายใต้ `fifoMutex` ก่อนคืนหน่วยความจำ
-  ปล่อย mutex ระหว่างรอ transmit เพื่อให้ worker เติมข้อมูลได้ RF2 ใช้ตัวส่งแยกตามเดิม
+| ไฟล์ | เจ้าของและหน้าที่ |
+|---|---|
+| `LibAPRS.cpp` | lock, `RadioSlot`, SPI และ object อื่นที่มี constructor, `RadioRestoreGuard`, การ scan CAD, API ส่ง packet, HDLC และ `APRS_poll()` |
+| `RadioRf1.cpp` | settings, `RadioRx`, state machine, ISR, FIFO worker, การส่งแบบรอจนจบ, `radioSleep()` และ `pollRf1()` ของ RF1 |
+| `RadioRf2.cpp` | ชุดเดียวกันของ RF2 รวมเฟรมที่รอส่ง, `rf2TxActive`, `rf2TxDone` และ `pollRf2()` |
+| `RadioInit.cpp` | `APRS_init()`, `APRS_init2()`, การตรวจว่าชิปตอบ และการแยก error code ของ RadioLib |
+| `RadioReceive.cpp` | เส้นทางรับที่ใช้ร่วมกัน, `claimReceiver()`, การอ่าน RSSI/SNR และ workspace ของ poll |
+| `RadioMachine.{hpp,cpp}` | กฎลำดับงานและสถานะของวิทยุแบบ Sans-I/O |
+| `RadioPolicy.{hpp,cpp}` | `CadGate` และค่าเวลาทั้งหมดของ poll |
+| `RadioPayload`, `RadioSettings.hpp`, `RadioRx.hpp` | การแปลง payload, สำเนา settings ที่ poll ใช้ และ atomic handoff จาก ISR |
+| `RadioSlot.hpp`, `RadioHal` | พื้นที่ของ driver หนึ่งตัวต่อวิทยุ และการเรียก RadioLib แยกตามรุ่น |
+| `RadioInternal.hpp` | header ภายในที่ไฟล์ข้างต้นใช้ร่วมกัน ห้าม include จากนอก library |
 
-ดู [ผลทดสอบ RF และ FIFO บน T-Beam 1W กับ QEMU](benchmarks/phase3-radio-rx.md)
+โค้ดที่ใช้ร่วมกันเข้าถึงวิทยุผ่าน `RadioPort` ของช่องนั้น (`rf1Port`, `rf2Port`) เท่านั้น
+วาง object ที่มี constructor ไว้ใน `LibAPRS.cpp` เพื่อคงลำดับการเริ่มต้น
+บริการที่ library ขอจากแอปประกาศใน `RadioHooks.h`
 
-### ระยะถัดไป
+### Lock และข้อมูลข้าม task
+
+- ถือ `radioMutex` ก่อน `fifoMutex` เสมอ `RadioMachine`, HAL และ `pollRx` ใช้ภายใต้ `radioMutex`
+- สำเนา settings เขียนขณะถือทั้งสอง lock และอ่านขณะถือ lock ใดก็ได้ poll คัดลอกใหม่หลังแก้ settings เสร็จ
+  โดยไม่รอผู้แก้หรือ FIFO worker
+- `RadioRx`, `rf2TxActive`, `rf2TxDone` และ `ax25_stateTx` เป็น atomic ที่ ISR หรือ task อื่นใช้
+  poll อ่านแล้วส่งเข้า `next()` เป็นข้อเท็จจริง เฟรมรอส่งของ RF2 มี `tx2Mutex` แยก
+- ISR แจ้งสถานะเท่านั้น ตรวจ handler และ atomic helper จาก ELF หลัง link เมื่อแก้ส่วนนี้
+  บอร์ดที่มี RF2 อาจ inline ต่างจากบอร์ดช่องเดียว
+
+`RadioRx` มีหนึ่งตัวต่อวิทยุ เมื่อเปิดรับเป็น Listening เฟรมที่เสร็จแล้วเป็น Ready
+และการเติม FIFO เป็น FifoPending ให้ worker ของช่องนั้น เมื่อ poll รับสิทธิ์อ่าน Ready
+ช่องจะเป็น Disabled จนกว่าจะเปิดรับใหม่ จึงต้องคัดลอกข้อมูลออกก่อน rearm และไม่ล้าง flag หลัง decode
+
+- FIFO worker จับ RSSI เมื่ออ่านส่วนแรก แล้วเผยแพร่เฟรมด้วย release ฝั่ง poll ใช้ acquire ก่อนอ่าน
+  ห้ามเขียนบัฟเฟอร์เดิมซ้ำระหว่างรอ poll หลาย edge ก่อน worker ทำงานอาจรวมกัน
+- `pollRx` เป็นข้อมูลชั่วคราวสำหรับ callback ที่เรียกทันที `src/aprs/rx.cpp` คัดลอกลงคิวพร้อม body
+  worker และ ISR ไม่เขียน snapshot นี้
+- RF1 ให้ worker ยืมเฟรม SX127x ที่ยาวผ่าน `TxFifoLoan` และเอาคืนก่อนใช้ workspace ซ้ำ
+  ห้ามถือ `fifoMutex` ระหว่าง `transmit()` เพราะ worker ต้องเติมข้อมูล RF2 ไม่เติม FIFO ระหว่างส่ง
+
+### State machine ของวิทยุ
+
+แต่ละวิทยุมี `RadioMachine` หนึ่งตัวบน `include/core/fsm.h` ใช้ภายใต้ `radioMutex` เท่านั้น
+`next()` เลือกงานของรอบจากข้อเท็จจริงและเวลา adapter ทำ I/O แล้วรายงานผลเป็น event
+
+| สถานะ | ความหมาย | Event ที่รับ และสถานะถัดไป |
+|---|---|---|
+| Off | ไม่มี HAL object | Arm เป็น Listening, Fail เป็น Failed |
+| Listening | เปิดรับอยู่ รวมช่วงรอ CAD backoff | Pause เป็น Paused, Fail เป็น Failed |
+| Paused | ปิดตัวรับ poll ใช้ชิปอยู่ ต้องไม่ค้างเมื่อจบรอบ | Arm เป็น Listening, TxStart เป็น Transmitting, Fail เป็น Failed |
+| Transmitting | กำลังส่ง ค้างข้ามรอบได้เฉพาะ RF2 | TxEnd เป็น Paused |
+| Failed | มี HAL object แต่ชิปหาย ไม่รับและไม่ส่ง | รอ setup ใหม่ |
+
+Close รับได้ทุกสถานะและไปที่ Off ผู้เรียกต้องไม่ปิดวิทยุที่กำลังส่ง `APRS_init2()` จึงคืนค่าทันที
+เมื่อ `rf2TxActive` ยังตั้งอยู่ event อื่นที่ไม่ตรงตารางถูกปฏิเสธโดยสถานะคงเดิม
+firmware ทำงานต่อและ rearm ซ่อมสถานะจาก Off หรือ Paused ส่วน Transmitting ที่ค้างจบเมื่อครบ 30 วินาทีหรือ setup ใหม่
+
+ลำดับงานในหนึ่งรอบเหมือนกันทั้งสองวิทยุ
+
+1. กำลังส่ง ให้รอจนจบหรือครบ 30 วินาที
+2. ปิดใช้งาน หรือ Failed ที่ยังไม่ถึงเวลาลองใหม่ ให้ทิ้งเฟรมที่รอส่ง RF1 รายงานผ่าน `aprs_tx_callback(false)`
+3. ไม่มี driver หรือถึงเวลาลองใหม่ ให้ setup แล้วเลือกงานต่อในรอบเดิม
+4. มีเฟรมที่รับเสร็จ ให้อ่านก่อนงานส่งและ watchdog
+5. มีเฟรมรอส่ง ให้ตรวจ CAD เมื่อเปิดใช้ใน LoRa แล้วส่ง ระหว่าง backoff 200 ถึง 800 ms วิทยุยังรับอยู่ รอรวมไม่เกิน 3 วินาทีแล้วส่ง
+6. ไม่มีงานและครบเวลา watchdog ให้ setup ใหม่
+
+`claimReceiver()` ปิดตัวรับก่อนส่ง และปฏิเสธเมื่อมีเฟรมรออ่านหรือ FIFO worker กำลังอ่าน เฟรมส่งจะรอรอบถัดไป
+RF1 ส่งแบบรอจนจบในรอบเดียว RF2 ส่งแบบ async
+
+### Watchdog, ความผิดพลาด และการลองใหม่
+
+ทุกครั้งที่เปิดรับจะเริ่มนับเวลาใหม่ 900 วินาที หรือ 60 วินาทีใน G3RUH ถ้าครบโดยไม่มีเฟรมและไม่มีงานส่ง
+poll จะ setup วิทยุนั้นใหม่
+
+ผลของ `begin()`, `startReceive()` และการคืนความยาวรับหลัง RF1 ส่ง FSK ตัดสินที่ `chipUsable()` ใน `RadioInit.cpp`
+
+| Error code | ผล |
+|---|---|
+| `CHIP_NOT_FOUND` (-2) หรือ `SPI_WRITE_FAILED` (-16) สองครั้งติดกัน | ชิปหาย เข้า Failed |
+| `INVALID_*` เช่น กำลังส่งหรือ bandwidth ที่ RadioLib ไม่รับ | ทำ setup ส่วนที่เหลือและเปิดรับต่อ log code ไว้ `APRS_init()` คืน false |
+| `SPI_CMD_*` (-705 ถึง -707), `UNKNOWN`, `WRONG_MODEM` | ทำงานต่อและ log เพราะชิปที่ปกติอาจคืนค่านี้ |
+
+- `confirmed()` เรียกซ้ำหนึ่งครั้งเมื่อได้ -16 เพราะ RadioLib ตรวจ register ของ SX127x ตามนาฬิกา
+  และ task ที่ถูกขัดจังหวะอาจตรวจไม่ทัน การเรียกที่ครอบต้องทำซ้ำได้
+- วิทยุที่เคยเปิดรับได้แล้วชิปหาย setup ใหม่ในรอบถัดไป ถ้า setup เองล้มเหลวให้รอ 30 วินาที
+- RF2 setup ใหม่ทันทีเมื่อคืนความยาวรับหลังส่งไม่สำเร็จ ไม่ว่าได้ code ใด
+- ก่อน setup วิทยุที่ Failed ให้ถาม SX126x หรือ SX128x ก่อนไม่เกินประมาณ 21 ms เพราะ RadioLib ค้นหา
+  SX126x ที่เงียบนาน 10 วินาทีขึ้นไป SX127x เรียก `begin()` ตรง ใช้ไม่เกินประมาณ 160 ms และต้องให้
+  RadioLib คุมขา reset เพราะระดับของ SX1272/73 กลับกับรุ่นอื่น
+- setup ครั้งแรกที่พบ SX126x เงียบยังรอเต็มเวลา และ SX128x ที่ BUSY ค้างจะไม่เข้า Failed
+- event ที่ถูกปฏิเสธและ error code มี log แยกกัน ไม่เกินหนึ่งบรรทัดต่อวิทยุต่อนาที เขียนหลังปล่อย `radioMutex`
+  บอร์ดที่ตั้ง `CORE_DEBUG_LEVEL=0` ไม่มีบรรทัดนี้
+
+### ทดสอบวิทยุ
+
+ทุกชุดรันบน host ด้วย `tests/<ชุด>/run.sh`
+
+| ชุด | สิ่งที่ตรวจ |
+|---|---|
+| `radio_machine`, `radio_policy` | กฎทุกคู่ของสถานะกับ event, deadline ข้ามรอบ `millis()`, CAD และขีดจำกัดของ log |
+| `radio_oracle` | ลำดับการเรียก HAL ทุกโหมดเทียบ trace ใน `golden/` สำหรับ build ช่องเดียว สองช่อง และ T-Beam 1W |
+| `radio_poll` | ลำดับงาน, CAD, watchdog, ชิปหาย, setting ที่ถูกปฏิเสธ และการแก้รุ่นชิป |
+| `radio_rx`, `rf2_tx` | การรับ, FIFO, การส่ง RF2, timeout และ machine ที่สถานะผิด |
+| `radio_payload`, `radio_codec`, `radio_slot`, `radio_hal`, `radio_settings` | ส่วนย่อยแยกตามไฟล์ |
+
+`radio_oracle`, `radio_poll`, `radio_rx` และ `rf2_tx` คอมไพล์ทั้ง library กับ HAL จำลอง
+เปลี่ยน golden เฉพาะเมื่อตั้งใจเปลี่ยน behavior และอธิบายทุกบรรทัดที่ต่างใน commit เดียวกัน
+HAL จำลองไม่ยืนยันเวลา คลื่นวิทยุ หรือการคืนสภาพของชิปจริง
+
+ดู [ขนาด stack และสิ่งที่ต้องวัดบนบอร์ด](benchmarks/phase5-radio-machine.md)
+และ [ผลทดสอบ RF และ FIFO เดิมบน T-Beam 1W กับ QEMU](benchmarks/phase3-radio-rx.md)
+
+## ระยะถัดไป
 
 ดู [เป้าหมาย ลำดับงาน และเกณฑ์ตรวจรับ](firmware-roadmap.md) สำหรับสถานะล่าสุด
 
@@ -378,7 +473,7 @@ loop ต่อ byte หลังตรวจ assembly แล้ว รักษ�
 อย่าแยกฟังก์ชันย่อยเพียงเพื่อลดบรรทัดในไฟล์ โดยเฉพาะลูปต่อไบต์และต่อบิต
 การเปลี่ยนสูตรเซ็นเซอร์ นโยบายคิว เวลา retry และรูปแบบ packet ควรตรวจแยกจากงานจัดโครงสร้าง
 
-### วิธีตรวจระยะที่สอง
+## วิธีตรวจระยะที่สอง
 
 เทียบด้วย `git diff --histogram 88dd884..HEAD` เพื่อให้ Git จับคู่บล็อกเดิมที่ย้ายออกได้ชัด
 ตรวจอย่างน้อย `t_beam_s3_1w`, `NAWS4-ESP32S3`, `lora-tracker`, `ttgo-t-beam-v1_2`,

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Replays the radio scenarios against a fake HAL and compares every trace with
-# the goldens recorded from the pre-split LibAPRS (fanfsm10a, equal to 7b3aaa5).
+# the goldens. They were recorded from 7b3aaa5, before the split of LibAPRS.cpp;
+# a later commit that changes a golden explains each line.
 # Usage: run.sh [tree] [output-dir]. Without an output dir a temp dir is used.
 set -eu
 cd "$(dirname "$0")"
