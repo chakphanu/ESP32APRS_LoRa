@@ -25,7 +25,7 @@ enum class Drawn : uint8_t { Done, Skipped, Refused };
 struct PanelTimes
 {
     uint32_t popup;
-    uint32_t off;     // 0: dark at once, but the button shows its page for the time of a popup.
+    uint32_t off;     // The button shows its page for the time of a popup at least.
     uint32_t refresh; // Of the page.
 };
 
@@ -40,13 +40,16 @@ public:
     bool button(uint32_t now);
     // Somebody has chosen the page to show.
     void select(uint32_t now) { ask(true, now); }
-    // A box was drawn over the panel, outside of next(). It stays as long as a popup.
+    // A box was drawn over the panel, outside of next(). It stays as long as a popup, also
+    // before a page that was asked for, and on a panel that was made dark for a rest which
+    // did not come.
     void covered(uint32_t now);
     // The panel had no power, or a dark one should look different. A popup on it is over.
     void contentLost() { stale = true; }
 
     // Call in every pass. resting: the panel gets black and stays so, and the time of the
     // page stops.
+    // Popups wait until a page that was asked for has been in view for the time of a popup.
     Draw next(PopupKind waiting, const PanelTimes &times, bool resting, uint32_t now);
     // After every drawing that next() has asked for. kind is that of the popup.
     void drawn(Draw what, Drawn result, PopupKind kind, uint32_t now);
@@ -60,6 +63,7 @@ private:
     void ask(bool byButton, uint32_t now);
     void send(PanelEvent event, uint32_t now);
     void stopPageTime(uint32_t now);
+    uint32_t pageTime(uint32_t now) const;
     bool pageOver(const PanelTimes &times, uint32_t now) const;
     bool mayTry(Draw what, uint32_t now) const;
 
@@ -67,7 +71,7 @@ private:
     PanelState below = PanelState::Dark; // A popup or a rest: Dark or Page.
     bool asked = false;                  // Show the page, whatever is in view.
     bool stale = false;                  // The panel does not show this state.
-    bool byButton = false;               // The page, for an off time of 0.
+    bool byButton = false;               // The page: somebody wants to see it.
     uint32_t pageSince = 0, pageUsed = 0; // The time that the page was in view: pageUsed, and since then.
     uint32_t pageDrawn = 0, popupDrawn = 0;
     struct Refusal

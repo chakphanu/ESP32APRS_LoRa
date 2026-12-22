@@ -163,11 +163,27 @@ static void testPopups()
     loop.button();
     loop.run(100000);
     assert(loop.page == 0 && loop.changes() == "d210010 p211010 b271010");
+    // Somebody wants to see the page: what waits comes after the time of a popup.
+    loop.button();
+    loop.add(Kind::Message);
+    loop.add(Kind::Heard);
+    loop.run(1000);
+    loop.button(); // The next page, and its time counts anew.
+    loop.run(100000);
+    assert(loop.page == 1 && loop.changes() == "p311010 d315000 d318000 p321000 b381000");
+    // Also with a time of the page that is shorter.
+    loop.times.off = 1000;
+    loop.button();
+    loop.run(1000);
+    loop.add(Kind::Sent);
+    loop.run(100000);
+    expect(loop.changes(), "p412010 d415010 b418010");
+    loop.times.off = 60000;
     // One without a time.
     loop.times.popup = 0;
     loop.add(Kind::Heard);
     loop.run(100);
-    expect(loop.changes(), "d311010 b311020");
+    expect(loop.changes(), "d513010 b513020");
 }
 
 // A packet that the filter keeps away changes nothing.
@@ -279,23 +295,23 @@ static void testNoTime()
     loop.button();
     loop.run(10000);
     expect(loop.changes(), "p21010 b24010");
-    // A popup in between does not shorten it. The next press shows the next page.
+    // A popup waits until it is over. The next press shows the next page.
     loop.button();
     loop.run(1000);
     loop.add(Kind::Heard);
     loop.run(10000);
-    expect(loop.changes(), "p31010 d32010 p35010 b37010");
+    expect(loop.changes(), "p31010 d34010 b37010");
     loop.button();
     loop.run(2000);
     loop.button();
     loop.run(10000);
     assert(loop.page == 1 && loop.changes() == "p42010 b47000");
-    // A message is a popup here, also over the page of the button.
+    // A message is a popup here, also after the page of the button.
     loop.button();
     loop.run(1000);
     loop.add(Kind::Message);
     loop.run(10000);
-    expect(loop.changes(), "p54010 d55010 b58010");
+    expect(loop.changes(), "p54010 d57010 b60010");
 }
 
 // A box is there for the time of a popup, and then what was there before.
@@ -313,18 +329,26 @@ static void testBox()
     assert(loop.drawings == drawings);
     loop.run(10000);
     assert(loop.drawings == drawings + 1 && loop.state() == State::Dark);
-    // Before the first page, and in a rest.
+    // The page that was asked for comes after it.
     Loop other;
     other.panel.covered(other.now);
-    other.run(1000);
-    expect(other.changes(), "p10");
+    other.run(10000);
+    expect(other.changes(), "p3000");
+    // The panel is dark for a sleep that is refused. The box says so, and then the page goes on.
+    assert(other.panel.next(Kind::None, other.times, true, other.now) == Draw::Black);
+    other.panel.drawn(Draw::Black, Drawn::Done, Kind::None, other.now);
+    assert(other.state() == State::Parked);
+    other.panel.covered(other.now);
+    assert(other.state() == State::Popup);
+    other.picture = 'x';
+    other.run(100000);
+    expect(other.changes(), "p13000 b66000");
+    // A rest makes the box black, too.
+    other.panel.covered(other.now);
+    other.picture = 'x';
     other.resting = true;
     other.run(1000);
-    other.panel.covered(other.now);
-    assert(other.state() == State::Parked);
-    other.resting = false;
-    other.run(100000);
-    expect(other.changes(), "b1010 p2010 b61010");
+    expect(other.changes(), "b110010");
 }
 
 static void testParked()

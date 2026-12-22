@@ -68,6 +68,12 @@ static void testTxQueue()
     pushTxDisp(1, "W1ABCDEFG-150", first);
     assert(!next());
 
+    // Somebody wants to see a page: only the messages to this station stay.
+    pushTxDisp(1, "TX", first);
+    pushTxDisp(2, "TX", first);
+    dropDisplayPackets();
+    assert(!next());
+
     // Two producers race the sole consumer. What it gets is complete, in order and
     // never the same one twice, and the last one of each always arrives.
     std::atomic<unsigned> finished{0};
@@ -166,6 +172,12 @@ static void testToUs()
     message('B');
     removeDisplayPacket(drawn); // That was the one which had to go.
     assert(next() == 'A' && next() == '2' && next() == 'B' && next() == '-');
+    // Somebody wants to see a page: only the messages stay.
+    push("first1");
+    message('A');
+    push("other2");
+    dropDisplayPackets();
+    assert(next() == 'A' && next() == '-');
     // Only messages: the oldest one has to go, and nothing else gets in.
     for (const char name : {'A', 'B', 'C', 'D'})
         message(name);

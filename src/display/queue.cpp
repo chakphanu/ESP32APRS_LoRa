@@ -50,6 +50,15 @@ void removeTxDisplayPacket(uint32_t ticket)
     txPopups.remove(ticket);
 }
 
+void dropDisplayPackets()
+{
+    const QueueGuard guard;
+    while (rxPopups.dropOldest([](const DisplayPacket &packet) { return !packet.toUs; }))
+        ;
+    while (txPopups.dropOldest([](const txDisp &) { return true; }))
+        ;
+}
+
 // A text without a data type can hold a position, as that of an X1J digipeater, or
 // a status (APRS101 pages 18 and 89). pkgType() has no kind for it, or takes a T for
 // telemetry. That stays so, because it also decides what is forwarded.

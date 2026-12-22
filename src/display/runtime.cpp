@@ -96,11 +96,17 @@ void startDisplay()
 #endif
     panel.start(millis());
 }
-void selectDisplayPage() { panel.select(millis()); }
+// Whoever asks for a page wants to see it, and not what waits.
+void selectDisplayPage()
+{
+    dropDisplayPackets();
+    panel.select(millis());
+}
 void displayContentLost() { panel.contentLost(); }
 
 bool pressDisplayButton()
 {
+    dropDisplayPackets();
     // Without a panel the button still counts through the pages, for the long press.
     return panel.button(millis()) || (!panelUsable() && !fw::power::isPowerSaving());
 }

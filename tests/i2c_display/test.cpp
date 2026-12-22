@@ -121,6 +121,10 @@ void removeTxDisplayPacket(uint32_t ticket) {
     assert(!leased && ticket == 7);
     txQueued.pop_front();
 }
+void dropDisplayPackets() {
+    queued.erase(std::remove_if(queued.begin(), queued.end(), [](const DisplayPacket &packet) { return !packet.toUs; }), queued.end());
+    txQueued.clear();
+}
 PopupResult dispWindow(const char *line) {
     if (!strcmp(line, "SKIP")) return PopupResult::Skipped;
 #ifdef OLED
@@ -406,18 +410,25 @@ int main(int argc, char **argv) {
         assert(pressDisplayButton());
         serviceDisplay();
         assert(flushCalls == 3);
-        // It ends a popup, also when the bus is busy, and the next popup follows.
+        run(3000);
+        // It ends a popup, also when the bus is busy. What waits is dropped, but a message to us
+        // comes when the page was there long enough to be read.
         queued.push_back({"RX1"});
         queued.push_back({"RX2"});
+        queued.push_back({"RX3", true});
+        txQueued.push_back({});
+        flushCalls = 3;
         run(100);
-        assert(queued.size() == 1 && flushCalls == 4);
+        assert(queued.size() == 2 && flushCalls == 4);
         assert(!pressDisplayButton());
         allowLease = false;
         run(100);
         allowLease = true;
-        assert(untilDrawn() <= 110 && queued.size() == 1 && flushCalls == 5);
-        run(20);
-        assert(queued.empty() && flushCalls == 6);
+        assert(untilDrawn() <= 110 && queued.size() == 1 && txQueued.empty() && flushCalls == 5);
+        run(2980);
+        assert(queued.size() == 1);
+        run(30);
+        assert(queued.empty());
         toDark();
         // On a dark panel it shows the page for the full time.
         const int before = flushCalls;

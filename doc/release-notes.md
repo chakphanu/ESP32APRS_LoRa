@@ -348,6 +348,8 @@ rest of its time, or the dark panel. **A tracker or an IGate that was always lit
 settings.** Set a longer time if you want to see the page.
 
 - The first press on a dark panel shows the page that was there. Only the next press goes on to the next page.
+- A press takes away the packets that wait for their popup, so the page stays. Messages to your own call sign come after
+  the page was there for the time of a popup.
 - A popup of the device's own packets goes away again, also on a dark panel. Of several of one kind only the newest is
   shown. Each popup stays for at least a second.
 - A message to your own call sign is always shown, also when other packets wait.

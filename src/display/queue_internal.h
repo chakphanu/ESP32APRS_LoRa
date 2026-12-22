@@ -14,4 +14,6 @@ uint32_t peekDisplayPacket(DisplayPacket &packet);
 void removeDisplayPacket(uint32_t ticket);
 uint32_t peekTxDisplayPacket(txDisp &packet);
 void removeTxDisplayPacket(uint32_t ticket);
+// All that wait, but not the messages to this station.
+void dropDisplayPackets();
 #endif

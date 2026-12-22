@@ -1,4 +1,5 @@
 #include "panel_state.h"
+#include <algorithm>
 
 namespace fw::display {
 namespace {
@@ -58,16 +59,26 @@ void Panel::stopPageTime(uint32_t now)
 void Panel::covered(uint32_t now)
 {
     if (machine.state() == PanelState::Parked)
-        return; // Waking draws everything anew.
+    {
+        send(PanelEvent::Wake, now);
+        pageSince = now;
+    }
     stopPageTime(now);
+    if (asked)
+        below = PanelState::Page;
+    asked = stale = false;
     popupDrawn = now;
     send(PanelEvent::PopupDrawn, now);
 }
 
+uint32_t Panel::pageTime(uint32_t now) const
+{
+    return pageUsed + (machine.state() == PanelState::Page ? now - pageSince : 0);
+}
+
 bool Panel::pageOver(const PanelTimes &times, uint32_t now) const
 {
-    const uint32_t off = times.off || !byButton ? times.off : times.popup;
-    return pageUsed + (machine.state() == PanelState::Page ? now - pageSince : 0) >= off;
+    return pageTime(now) >= (byButton ? std::max(times.off, times.popup) : times.off);
 }
 
 bool Panel::mayTry(Draw what, uint32_t now) const
@@ -100,8 +111,9 @@ Draw Panel::next(PopupKind waiting, const PanelTimes &times, bool resting, uint3
     const bool popup = machine.state() == PanelState::Popup;
     if (popup && !stale && now - popupDrawn < times.popup)
         return Draw::Nothing;
+    const bool wanted = byButton && machine.state() == PanelState::Page && pageTime(now) < times.popup;
     // While a refused popup waits, what else is due gets its turn, such as the end of the page.
-    if (waiting != PopupKind::None && mayTry(Draw::Popup, now))
+    if (waiting != PopupKind::None && !wanted && mayTry(Draw::Popup, now))
         return Draw::Popup;
 
     const bool page = (popup ? below : machine.state()) == PanelState::Page;
