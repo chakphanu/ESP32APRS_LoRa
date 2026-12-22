@@ -116,6 +116,10 @@ Draw Panel::next(PopupKind waiting, const PanelTimes &times, bool resting, uint3
 void Panel::drawn(Draw what, Drawn result, PopupKind kind, uint32_t now)
 {
     refusals[static_cast<unsigned>(what)] = {result == Drawn::Refused, now};
+    // The picture may be black already, and only the switch was refused. Meanwhile a longer
+    // time in the settings can make the page due again.
+    if (what == Draw::Black && result == Drawn::Refused)
+        stale = true;
     if (result != Drawn::Done)
         return;
     switch (what)

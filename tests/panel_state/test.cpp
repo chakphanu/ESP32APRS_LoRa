@@ -229,6 +229,20 @@ static void testRefused()
     loop.busy = false;
     loop.run(200);
     assert(loop.picture == 'b');
+    // Only the switch is refused, so the picture is black, and then the settings get a longer
+    // time: the page is back at once, not with its next refresh.
+    loop.button();
+    loop.run(55000);
+    loop.busy = true;
+    loop.run(5050);
+    loop.times.off = 120000;
+    loop.busy = false;
+    const unsigned drawn = loop.drawings;
+    loop.run(20);
+    assert(loop.state() == State::Page && loop.drawings == drawn + 1);
+    loop.times.off = 60000;
+    loop.run(200);
+    assert(loop.picture == 'b');
     // The button is not lost either, and its time counts from the picture on.
     loop.changes();
     loop.busy = true;

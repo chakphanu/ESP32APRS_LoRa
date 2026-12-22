@@ -604,6 +604,18 @@ int main(int argc, char **argv) {
         }
         assert(display.panelOn && deniedAt == acquisitions);
         toDark();
+        // The same, but the settings get a longer time before the second try.
+        pressDisplayButton();
+        run(59000);
+        for (const int page = flushCalls; flushCalls == page; clockMs += 10) {
+            deniedAt = acquisitions + 2;
+            serviceDisplay();
+        }
+        assert(display.panelOn && deniedAt == acquisitions);
+        config.oled_timeout = 120;
+        assert(untilDrawn() == 10 && display.panelOn);
+        config.oled_timeout = 60;
+        toDark();
         // The warning comes and goes while it is dark, also with a busy bus.
         for (int i = 0; i < 2; ++i) {
             const int before = flushCalls, shown = marks;
