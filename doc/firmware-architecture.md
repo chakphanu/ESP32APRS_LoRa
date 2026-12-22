@@ -20,7 +20,7 @@ header ภายในโมดูลอยู่ข้างไฟล์ที�
 | Serial และ Bluetooth | `commands/serial.cpp`, `commands/bt.cpp`, `commands/text.cpp`, `commands/radio_commands.cpp` | parser ของ KISS ในแต่ละ stream อยู่แยกกัน ตัวจัดการ AT กลางอยู่ใน `commands/handleATCommand.cpp` |
 | GNSS | `gnss/task.cpp`, `gnss/quality.cpp`, `gnss/parser.h` | taskGPS เป็นเจ้าของ TinyGPS++ เพียงรายเดียว (`gps` ประกาศใน `gnss/parser.h` และนิยามใน `main.cpp` เพื่อคงลำดับ constructor) ตรวจการเลือก UART, การเริ่ม TCP และ NMEA ภายใน task นี้ ส่วนการส่งไปหน้าเว็บดู `web/live.cpp` |
 | ตำแหน่งที่เผยแพร่ | `include/position/data.h`, `include/position/gnss.h`, `include/position/ui.h`, `position/ui.cpp`, `aprs/position_read.h` | `gnss/quality.cpp` เผยแพร่ `PositionData` พร้อม `locationSeq`, validity bits และอายุ fix 10 s ผู้อ่านใช้ `copyLatest` หรือ `capturePosition` (รอไม่เกินสอง tick) ถือ `LocationCursor` ของตนเอง และแสดง `--` เมื่อ Busy ค่า SAT/HDOP ใช้ได้เมื่อ `qualityValid` และ speed/course เมื่อ `motionValid` เท่านั้น (`captureFixQuality` คืน Empty เมื่อไม่มี reading) ดู[ผลตรวจ](benchmarks/phase5-snapshot-publication.md) |
-| Settings | `config/init.cpp`, `config/persistence.cpp`, `config/save_slot.h`, `config/config.cpp`, `config/sensor_units.cpp` | ผู้แก้ไขข้อมูลทำ snapshot ระหว่างถือ `Edit` แล้วปล่อย lock ให้ loop เขียน Flash ตรวจลำดับหยุดรับงานใน `Pause` |
+| Settings | `config/init.cpp`, `config/persistence.cpp`, `config/save_slot.h`, `config/file.cpp`, `config/json_fields.cpp`, `config/sensor_units.cpp` | ผู้แก้ไขข้อมูลทำ snapshot ระหว่างถือ `Edit` แล้วปล่อย lock ให้ loop เขียน Flash ตรวจลำดับหยุดรับงานใน `Pause` ตารางใน `json_fields.cpp` บอก key, member และค่าเมื่อไฟล์ไม่มี key นั้น ใช้ทั้งตอนอ่านและบันทึก ห้ามเปลี่ยนชื่อ key ไฟล์รุ่นเก่าแปลงที่ `convertOldFile()` ตรวจกับไฟล์ตัวอย่างใน `tests/config` |
 | กฎของ settings | `include/settings/schema.h`, `include/settings/groups.h`, `settings/schema.cpp`, `settings/radio.cpp`, `settings/server.cpp`, `settings/weather.cpp`, `settings/sensor.cpp` | ตารางเดียวบอกชนิด ช่วง และตัวเลือกของแต่ละค่า ไม่มี I/O และ lock ขีดจำกัดของชิปต้องตรงกับ RadioLib ซึ่ง `tests/radio_limits` ตรวจกับโค้ดจริงของ library |
 | Web | `web/webservice.cpp`, `web/config_files.cpp`, `web/realtime.h`, `web/assets.cpp`, `web/api.cpp`, `web/api_settings.cpp`, `web/request_guard.cpp`, `web/firmware_upload.cpp` | แยกการเขียนไฟล์ผ่านหน้า storage จากการบันทึก JSON ใช้สำเนาที่มีอายุเพียงพอสำหรับการตอบกลับแบบ async แก้ CSS และ JavaScript ใน `web/` ที่ root แล้ว `tools/web_assets.py` จะบีบอัดเข้า Flash ทุกครั้งที่ build ห้ามแก้ header ที่สร้างในโฟลเดอร์ build ดู[กติกาหน้าเว็บใหม่](#กติกาหน้าเว็บใหม่) |
 | วิทยุ | `radio/poll.cpp`, `radio/power.cpp` และ `lib/LibAPRS_LoRa/` ที่ root | งาน poll เรียก radio driver และ AX.25 ใน library ดู[ผังไฟล์ สถานะ และการลองใหม่](#วิทยุ-rf1-และ-rf2) ตรวจ timing ของแต่ละโหมดกับ hardware ที่ตรงรุ่น |
@@ -122,7 +122,7 @@ src/
 ```
 
 ผังนี้แสดงเฉพาะไฟล์ที่เกี่ยวข้องกับการย้ายครั้งแรก การอ่านและบันทึกค่าลงไฟล์
-อยู่ใน `src/config/config.cpp` หลังจัดโฟลเดอร์ระยะที่สอง
+อยู่ใน `src/config/file.cpp` และ `src/config/json_fields.cpp`
 
 | งาน | จุดเริ่มอ่าน | ขอบเขตและผู้ถือครองข้อมูล |
 |---|---|---|

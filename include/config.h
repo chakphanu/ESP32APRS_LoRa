@@ -108,7 +108,7 @@ typedef struct wifi_struct
 } wifiSTA;
 
 // The settings of one radio. Saved under the key prefix "rf" for the first one
-// and "rf1" for the second, see saveConfiguration().
+// and "rf1" for the second, see config/json_fields.cpp.
 struct RadioConfig
 {
 	bool en;
