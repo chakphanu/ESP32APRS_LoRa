@@ -27,6 +27,14 @@ void applyReading(SensorData &row, uint16_t sampleSeconds, uint16_t averageSecon
 {
     const double sample = (coefficients[0] * std::pow(raw, 2)) +
                           (coefficients[1] * raw) + coefficients[2];
+    // After a gap longer than the window, every sample in the sum is too old for
+    // the average. Rain keeps its sum: the pulses of the gap are in this sample.
+    if (mode == ReadingMode::Replace && row.visable &&
+        nowMs - uint32_t(row.timeSample) > periodMs(averageSeconds))
+    {
+        row.sum = 0;
+        row.counter = 0;
+    }
     row.visable = true;
     if (mode == ReadingMode::Accumulate)
         row.sample += sample;

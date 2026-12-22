@@ -55,7 +55,7 @@ static void checkWindows()
     assert(row.counter == 1 && row.sum == 1 && row.timeTick == 0);
     assert(!isDue(row, 0) && isDue(row, 1));
     applyReading(row, 0, 0, identity, ReadingMode::Replace, 3, 1);
-    assert(row.average == 2 && row.counter == 0 && row.timeAvg == 1);
+    assert(row.average == 3 && row.counter == 0 && row.timeAvg == 1); // A window of 0 s holds one sample.
 }
 
 static void checkRain()
@@ -78,12 +78,42 @@ static void checkRain()
     assert(row.sample == 6 && row.average == 6);
 }
 
+// Samples from before a gap that is longer than the window are not in the average.
+static void checkGap()
+{
+    for (const uint32_t late : {0u, 1u})
+    {
+        SensorData row{};
+        applyReading(row, 10, 600, identity, ReadingMode::Replace, 4, 700000);
+        assert(row.average == 4 && row.timeAvg == 700000);
+        applyReading(row, 10, 600, identity, ReadingMode::Replace, 100, 710000);
+        finishRead(row, 10, false, 720000);
+        applyReading(row, 10, 600, identity, ReadingMode::Replace, 6, 1310000 + late);
+        assert(row.sample == 6 && row.average == (late ? 6 : 53));
+        assert(row.timeAvg == 1310000 + late && row.sum == 0 && row.counter == 0);
+    }
+
+    // A shorter gap leaves the samples of the window in it.
+    SensorData row{};
+    applyReading(row, 10, 600, identity, ReadingMode::Replace, 4, 700000);
+    applyReading(row, 10, 600, identity, ReadingMode::Replace, 100, 710000);
+    applyReading(row, 10, 600, identity, ReadingMode::Replace, 6, 800000);
+    assert(row.average == 4 && row.sum == 106 && row.counter == 2);
+
+    // The pulses of a gap are in the next sample, so rain keeps its sum.
+    SensorData rain{};
+    applyReading(rain, 10, 600, identity, ReadingMode::Accumulate, 1, 700000);
+    applyReading(rain, 10, 600, identity, ReadingMode::Accumulate, 2, 710000);
+    applyReading(rain, 10, 600, identity, ReadingMode::Accumulate, 6, 1400000);
+    assert(rain.sample == 9 && rain.average == 5 && rain.sum == 0);
+}
+
 static void checkCounterWrap()
 {
     for (auto mode : {ReadingMode::Replace, ReadingMode::Accumulate})
     {
-        SensorData row{true, 2, 3, 10, UINT16_MAX, 0, 0, 0};
-        applyReading(row, 1, 0, identity, mode, 4, 1);
+        SensorData row{true, 2, 3, 10, UINT16_MAX, 1, 0, 0};
+        applyReading(row, 1, 1, identity, mode, 4, 1001);
         assert(row.counter == 0 && row.sum == 0);
         if (mode == ReadingMode::Replace)
             assert(row.sample == 4 && row.average == 14);
@@ -176,6 +206,7 @@ int main()
     checkEquation();
     checkWindows();
     checkRain();
+    checkGap();
     checkCounterWrap();
     checkTimeWrap();
     checkReset();
