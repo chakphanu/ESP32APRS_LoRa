@@ -3,12 +3,12 @@
 #include "weather/report.h"
 #include "config.h"
 #include "config_persistence.h"
+#include "aprs/line.h"
 #include "aprs/position.h"
 #include "aprs/path.h"
 #include "aprs/tx.h"
 #include "main.h"
 #include "position/gnss.h"
-#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -21,54 +21,6 @@ void copyText(char (&out)[N], const char *in, size_t inCapacity)
     memcpy(out, in, length);
     out[length] = '\0';
 }
-
-// Bounded append. After the first overflow every later call fails too.
-class Text
-{
-public:
-    Text(char *out, size_t capacity) : out_(out), capacity_(capacity)
-    {
-        out_[0] = '\0';
-    }
-
-    bool append(const char *format, ...)
-    {
-        if (failed_)
-            return false;
-        va_list args;
-        va_start(args, format);
-        const int written = vsnprintf(out_ + length_, capacity_ - length_, format, args);
-        va_end(args);
-        if (written < 0 || size_t(written) >= capacity_ - length_)
-        {
-            failed_ = true;
-            return false;
-        }
-        length_ += size_t(written);
-        return true;
-    }
-
-    // Never empty: a failed append leaves the previous length.
-    char *tail() { return out_ + length_; }
-    size_t space() const { return capacity_ - length_; }
-    void advance(size_t length) { length_ += length; }
-
-    size_t finish()
-    {
-        if (failed_)
-        {
-            out_[0] = '\0';
-            return 0;
-        }
-        return length_;
-    }
-
-private:
-    char *out_;
-    size_t capacity_;
-    size_t length_ = 0;
-    bool failed_ = false;
-};
 
 } // namespace
 
@@ -192,52 +144,33 @@ size_t fw::aprs::formatWeatherReport(fw::wx::ReportFrame &frame)
     DD_DDDDDtoDDMMSS(lat, &lat_dd, &lat_mm, &lat_ss);
     DD_DDDDDtoDDMMSS(lon, &lon_dd, &lon_mm, &lon_ss);
 
-    Text text(frame.text, sizeof(frame.text));
-    if (plan.ssid == 0)
-        text.append("%s>APE32L", plan.mycall);
-    else
-        text.append("%s-%d>APE32L", plan.mycall, plan.ssid);
-    if (plan.path < 5)
-    {
-        if (plan.path > 0)
-            text.append("-%d", plan.path);
-    }
-    else if (plan.path >= 13 && plan.path <= 16)
-    {
-        text.append(",%s", plan.pathText);
-    }
-    else
-    {
-        const auto path = fw::aprs::getPathView(plan.path);
-        text.append(",%.*s", int(path.size()), path.data());
-    }
-    text.append(":");
+    LineWriter text(frame.text, sizeof(frame.text));
+    // The plan holds its own copy of a user path.
+    const bool userPath = plan.path >= 13 && plan.path <= 16;
+    appendHeader(text, {plan.mycall, plan.ssid, plan.path, userPath ? plan.pathText : getPathView(plan.path)}, "APE32L");
 
     if (plan.objectReport || plan.timestamp)
     {
         const String stamp = getTimeStamp();
         if (plan.objectReport)
-            text.append(";%s*%s", plan.object, stamp.c_str());
+            text.format(";%s*%s", plan.object, stamp.c_str());
         else
-            text.append("@%s", stamp.c_str());
+            text.format("@%s", stamp.c_str());
     }
     else
     {
         text.append("!");
     }
-    text.append("%02d%02d.%02d%c/%03d%02d.%02d%c_", lat_dd, lat_mm, lat_ss, lat_ns,
+    text.format("%02d%02d.%02d%c/%03d%02d.%02d%c_", lat_dd, lat_mm, lat_ss, lat_ns,
                 lon_dd, lon_mm, lon_ss, lon_ew);
 
     // The payload is written in place after the header.
-    const size_t length = fw::wx::renderAprs(frame, text.tail(), text.space());
+    const size_t length = text.ok() ? fw::wx::renderAprs(frame, text.tail(), text.space()) : 0;
     if (!length)
-    {
-        frame.text[0] = '\0';
-        return 0;
-    }
+        text.fail();
     text.advance(length);
-    text.append("%s", plan.comment);
-    return text.finish();
+    text.append(plan.comment);
+    return text.length();
 }
 
 fw::aprs::WeatherAttempt fw::aprs::prepareWeatherReport()

@@ -1,80 +1,32 @@
 #include "telemetry_frame.h"
+#include "aprs/line.h"
 
 #include <cmath>
-#include <cstdio>
-#include <cstring>
 
 namespace fw::aprs {
 
-static char *append(char *out, std::string_view text)
-{
-    if (!text.empty())
-        memcpy(out, text.data(), text.size());
-    return out + text.size();
-}
-
 size_t formatTelemetryHeader(const TelemetryAddress &address, bool metadata, char *out, size_t cap)
 {
-    if (!out || !cap)
-        return 0;
-    out[0] = '\0';
-
-    char ssid[5] = "";
-    size_t ssidLength = 0;
-    if (address.ssid)
-    {
-        const int length = snprintf(ssid, sizeof(ssid), "-%u", unsigned(address.ssid));
-        if (length < 0 || static_cast<size_t>(length) >= sizeof(ssid))
-            return 0;
-        ssidLength = length;
-    }
-    const size_t stationLength = address.source.size() + ssidLength;
-    const bool named = address.name.size() > 3;
-    const size_t addresseeLength = named ? address.name.size() : stationLength;
-    constexpr size_t addresseeWidth = 9;
-    if (metadata && addresseeLength > addresseeWidth)
-        return 0;
-
-    // Destination SSID encodes the trace setting for path indices 1 through 4.
-    std::string_view pathMarker;
-    std::string_view path;
-    char trace = '0';
-    if (address.pathIndex >= 5)
-    {
-        pathMarker = ",";
-        path = address.path;
-    }
-    else if (address.pathIndex)
-    {
-        pathMarker = "-";
-        trace += address.pathIndex;
-        path = std::string_view(&trace, 1);
-    }
-
-    constexpr std::string_view destination = ">APE32L";
-    const size_t length = stationLength + destination.size() + pathMarker.size() +
-                          path.size() + 1 + (metadata ? addresseeWidth + 2 : 0);
-    if (length >= cap)
-        return 0;
-
-    char *cursor = append(out, address.source);
-    cursor = append(cursor, std::string_view(ssid, ssidLength));
-    cursor = append(cursor, destination);
-    cursor = append(cursor, pathMarker);
-    cursor = append(cursor, path);
-    *cursor++ = ':';
+    LineWriter line(out, cap);
+    const Route route{address.source, address.ssid, address.pathIndex, address.path};
+    appendHeader(line, route, "APE32L");
     if (metadata)
     {
-        *cursor++ = ':';
-        const auto addressee = named ? address.name : std::string_view(out, stationLength);
-        cursor = append(cursor, addressee);
-        const size_t padding = addresseeWidth - addresseeLength;
-        memset(cursor, ' ', padding);
-        cursor += padding;
-        *cursor++ = ':';
+        // An object or item reports under its own name.
+        constexpr size_t width = 9;
+        line.append(':');
+        const size_t start = line.length();
+        if (address.name.size() > 3)
+            line.append(address.name);
+        else
+            appendStation(line, route);
+        const size_t length = line.length() - start;
+        if (length > width)
+            line.fail();
+        else
+            line.format("%*s:", int(width - length), "");
     }
-    *cursor = '\0';
-    return length;
+    return line.length();
 }
 
 namespace {
@@ -83,31 +35,22 @@ class TelemetryWriter
 {
 public:
     TelemetryWriter(const TelemetryAddress &address, bool metadata, char *out, size_t cap)
-        : out_(out), cap_(cap), length_(formatTelemetryHeader(address, metadata, out, cap))
+        : line_(out, cap)
     {
+        const size_t length = formatTelemetryHeader(address, metadata, out, cap);
+        if (length)
+            line_.advance(length);
+        else
+            line_.fail();
     }
 
-    void append(std::string_view text)
-    {
-        if (!length_)
-            return;
-        if (text.size() >= cap_ - length_)
-        {
-            fail();
-            return;
-        }
-        fw::aprs::append(out_ + length_, text);
-        length_ += text.size();
-        out_[length_] = '\0';
-    }
+    void append(std::string_view text) { line_.append(text); }
 
     void appendCoefficient(float value)
     {
-        if (!length_)
-            return;
         if (!std::isfinite(value))
         {
-            fail();
+            line_.fail();
             return;
         }
         const float magnitude = std::fabs(value);
@@ -115,7 +58,7 @@ public:
         {
             // Outside the Web range, retain the legacy formatting of large values.
             const char *format = std::trunc(value) == value ? "%.0f" : "%.3f";
-            advance(snprintf(out_ + length_, cap_ - length_, format, double(value)));
+            line_.format(format, double(value));
             return;
         }
 
@@ -125,7 +68,7 @@ public:
             if (integer == 0 && std::signbit(value))
                 append("-0");
             else
-                advance(snprintf(out_ + length_, cap_ - length_, "%d", integer));
+                line_.format("%d", integer);
             return;
         }
 
@@ -146,7 +89,7 @@ public:
                 decimal = static_cast<unsigned>(scaled + 0.5);
                 if (!decimal)
                 {
-                    fail();
+                    line_.fail();
                     return;
                 }
                 scale = 100000;
@@ -161,23 +104,19 @@ public:
                 }
             }
         }
-        advance(snprintf(out_ + length_, cap_ - length_, "%s%u.%0*u",
-                         std::signbit(value) ? "-" : "", decimal / scale,
-                         decimals, decimal % scale));
+        line_.format("%s%u.%0*u", std::signbit(value) ? "-" : "", decimal / scale,
+                     decimals, decimal % scale);
     }
 
     void appendSample(unsigned sequence, const uint8_t (&values)[5])
     {
-        if (!length_)
-            return;
         if (sequence > 999)
         {
-            fail();
+            line_.fail();
             return;
         }
-        advance(snprintf(out_ + length_, cap_ - length_, "T#%03u,%03u,%03u,%03u,%03u,%03u,",
-                         sequence, unsigned(values[0]), unsigned(values[1]), unsigned(values[2]),
-                         unsigned(values[3]), unsigned(values[4])));
+        line_.format("T#%03u,%03u,%03u,%03u,%03u,%03u,", sequence, unsigned(values[0]), unsigned(values[1]),
+                     unsigned(values[2]), unsigned(values[3]), unsigned(values[4]));
     }
 
     void appendBits(uint8_t bits)
@@ -191,26 +130,10 @@ public:
         append(std::string_view(text, sizeof(text)));
     }
 
-    size_t length() const { return length_; }
+    size_t length() const { return line_.length(); }
 
 private:
-    void advance(int written)
-    {
-        if (written < 0 || static_cast<size_t>(written) >= cap_ - length_)
-            fail();
-        else
-            length_ += written;
-    }
-
-    void fail()
-    {
-        length_ = 0;
-        out_[0] = '\0';
-    }
-
-    char *out_;
-    size_t cap_;
-    size_t length_;
+    LineWriter line_;
 };
 
 } // namespace

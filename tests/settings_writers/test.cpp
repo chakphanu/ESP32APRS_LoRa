@@ -28,6 +28,7 @@ public:
     explicit String(int value) : std::string(std::to_string(value)) {}
 };
 
+#include "aprs/line.h"
 #include "weather.h"
 #include "weather/report.h"
 #include <string_view>
