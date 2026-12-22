@@ -1,0 +1,441 @@
+#!/usr/bin/env python3
+"""Sign AT commands for an ESP32APRS device and print them as APRS messages.
+
+The signature is LMS (RFC 8554) with SHA-256/192 and W=8 (RFC 9858, NIST
+SP 800-208). It stays safe against a quantum computer and needs only Python 3.
+
+    signed_at.py keygen --key my.key
+    signed_at.py export --key my.key > device-key.txt     (upload this file)
+    signed_at.py sign --key my.key --from N0CALL --to N0CALL-10 \\
+        "AT+IGATE_EN=1" "AT+SAVECONFIG"
+    signed_at.py resend --key my.key 004 BDz              (parts the device misses)
+    signed_at.py status --key my.key
+
+Every signature uses up one index of the key. Using an index twice lets others
+forge commands. Never copy the key file to a second computer to sign there, and
+never sign with a restored backup before "skip" (see its help).
+
+The commands travel as readable text. Never put a password in one.
+"""
+import argparse
+import base64
+import contextlib
+import fcntl
+import hashlib
+import json
+import os
+import re
+import secrets
+import sys
+import tempfile
+from multiprocessing import Pool
+from pathlib import Path
+
+N = 24  # Bytes of a SHA-256/192 hash.
+CHAINS = 26  # 24 for the message hash, 2 for its checksum.
+OTS_TYPE = 8  # LMOTS_SHA256_N24_W8
+LMS_TYPES = {5: 0x0A, 10: 0x0B}  # Tree height: LMS_SHA256_M24_H5 and _H10
+
+# These must match src/messaging/signed_batch.h and signed_commands.cpp.
+LABEL = "ESP32APRS signed AT 1"
+PART_CHARS = 62
+COMMAND_PARTS = 4
+SEPARATOR = "^"
+DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUV"
+SECRET_SETTINGS = re.compile(
+    r"AT\+(WIFI(\d|_AP_)PASS|BT_PIN|HTTP_PASSWORD|WG_PRIVATE_KEY|PPP_PIN|MQTT_PASS)=")
+
+
+class Stop(Exception):
+    """A reason to stop that the user can act on."""
+
+
+# ---------- LMS, RFC 8554 ----------
+
+def digest(*parts):
+    return hashlib.sha256(b"".join(parts)).digest()[:N]
+
+
+def u32(value):
+    return value.to_bytes(4, "big")
+
+
+def chain(prefix, i, value, start, end):
+    """Hash one Winternitz chain from step start to step end."""
+    head = prefix + i.to_bytes(2, "big")
+    sha = hashlib.sha256
+    for j in range(start, end):
+        value = sha(head + bytes((j,)) + value).digest()[:N]
+    return value
+
+
+def chain_start(key_id, seed, q, i):
+    # RFC 8554, Appendix A.
+    return digest(key_id, u32(q), i.to_bytes(2, "big"), b"\xff", seed)
+
+
+def leaf(job):
+    key_id, seed, height, q = job
+    prefix = key_id + u32(q)
+    ends = [chain(prefix, i, chain_start(key_id, seed, q, i), 0, 255) for i in range(CHAINS)]
+    return digest(key_id, u32((1 << height) + q), b"\x82\x82", digest(prefix, b"\x80\x80", *ends))
+
+
+def tree(key_id, leaves):
+    """All nodes, numbered as in the RFC: 1 is the root, leaves come last."""
+    count = len(leaves)
+    nodes = [b""] * count + leaves
+    for r in range(count - 1, 0, -1):
+        nodes[r] = digest(key_id, u32(r), b"\x83\x83", nodes[2 * r], nodes[2 * r + 1])
+    return nodes
+
+
+def chain_lengths(key_id, q, randomizer, message):
+    hashed = digest(key_id, u32(q), b"\x81\x81", randomizer, message)
+    return hashed + sum(255 - b for b in hashed).to_bytes(2, "big")
+
+
+def sign_message(key_id, seed, nodes, q, randomizer, message):
+    """The signature without its index and type fields, which the device knows."""
+    prefix = key_id + u32(q)
+    out = [randomizer]
+    for i, steps in enumerate(chain_lengths(key_id, q, randomizer, message)):
+        out.append(chain(prefix, i, chain_start(key_id, seed, q, i), 0, steps))
+    node = len(nodes) // 2 + q
+    while node > 1:
+        out.append(nodes[node ^ 1])
+        node //= 2
+    return b"".join(out)
+
+
+def standard_signature(height, q, short):
+    """The signature with every field of RFC 8554."""
+    ots = N * (1 + CHAINS)
+    return u32(q) + u32(OTS_TYPE) + short[:ots] + u32(LMS_TYPES[height]) + short[ots:]
+
+
+def verify_message(public, q, short, message):
+    height = {t: h for h, t in LMS_TYPES.items()}[int.from_bytes(public[:4], "big")]
+    key_id, root = public[8:24], public[24:]
+    fields = [short[i:i + N] for i in range(0, len(short), N)]
+    if len(short) != N * (1 + CHAINS + height) or q >> height:
+        return False
+    prefix = key_id + u32(q)
+    steps = chain_lengths(key_id, q, fields[0], message)
+    ends = [chain(prefix, i, fields[1 + i], steps[i], 255) for i in range(CHAINS)]
+    node = (1 << height) + q
+    value = digest(key_id, u32(node), b"\x82\x82", digest(prefix, b"\x80\x80", *ends))
+    for other in fields[1 + CHAINS:]:
+        pair = (other, value) if node & 1 else (value, other)
+        node //= 2
+        value = digest(key_id, u32(node), b"\x83\x83", *pair)
+    return value == root
+
+
+# ---------- Messages ----------
+
+def index_text(q):
+    return DIGITS[q >> 10] + DIGITS[q >> 5 & 31] + DIGITS[q & 31]
+
+
+def index_value(text):
+    if len(text) != 3 or any(c not in DIGITS for c in text):
+        raise Stop(f"'{text}' is not a batch number: use the 3 characters after the '#'")
+    return sum(DIGITS.index(c) << shift for c, shift in zip(text, (10, 5, 0)))
+
+
+def callsign(text):
+    call = re.sub(r"-0$", "", text.strip().upper())
+    if not re.fullmatch(r"[A-Z0-9]{1,9}(-[A-Z0-9]{1,2})?", call) or len(call) > 9:
+        raise Stop(f"'{text}' is not a callsign with an optional SSID")
+    return call
+
+
+def join_commands(commands):
+    cleaned = [c.strip() for c in commands]
+    for command in cleaned:
+        if not re.fullmatch(r"AT(\+[ -~]*)?", command):
+            raise Stop(f"'{command}' does not start with AT or is not plain ASCII")
+        if re.search(r"[{|~^]", command):
+            raise Stop(f"'{command}' has one of {{ | ~ ^, which these messages cannot carry")
+        if SECRET_SETTINGS.match(command):
+            raise Stop("Refusing to send a password or key: anyone can read these messages")
+    if any(c in ("AT+RESET", "AT+RESTART") for c in cleaned[:-1]):
+        raise Stop("AT+RESET must be the last command")
+    if any(c.startswith("AT+LOGREAD") for c in cleaned):
+        raise Stop("AT+LOGREAD does not fit in a message")
+    if "AT+AT_CMD_MSG=1" in cleaned:
+        raise Stop("Signed commands can be switched on only in the web settings")
+    text = SEPARATOR.join(cleaned)
+    if len(text) > COMMAND_PARTS * PART_CHARS:
+        raise Stop(f"{len(text)} characters of commands: one batch holds {COMMAND_PARTS * PART_CHARS}")
+    if not all(piece.strip() for piece in split(text)):
+        raise Stop("Too many spaces in a row")
+    return text
+
+
+def signed_text(to, sender, q, commands):
+    return "\n".join((LABEL, to, sender, str(q), commands)).encode("ascii")
+
+
+def encode(data):
+    # Ascii85 uses only "!" to "u". The short form "z" for zeros is not used.
+    return base64.a85encode(data).decode().replace("z", "!!!!!")
+
+
+def split(text):
+    return [text[i:i + PART_CHARS] for i in range(0, len(text), PART_CHARS)]
+
+
+def make_parts(q, commands, short):
+    """Messages by part letter: commands a, b, c, then z for the last; signature A to R."""
+    head = "#" + index_text(q)
+    parts = {}
+    pieces = split(commands)
+    for i, piece in enumerate(pieces):
+        last = i == len(pieces) - 1
+        parts["z" if last else "abcd"[i]] = head + ("0123"[i] if last else "abcd"[i]) + piece
+    for i, piece in enumerate(split(encode(short))):
+        parts[chr(ord("A") + i)] = head + chr(ord("A") + i) + piece
+    return parts
+
+
+# ---------- Key file ----------
+
+def write_durably(path, text):
+    """Replace a file so that a power cut leaves the old or the new one."""
+    fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".")  # Mode 0600.
+    try:
+        with os.fdopen(fd, "w") as out:
+            out.write(text)
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(temporary, path)
+    except BaseException:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(temporary)
+        raise
+    folder = os.open(path.parent, os.O_RDONLY)
+    try:
+        os.fsync(folder)
+    finally:
+        os.close(folder)
+
+
+class KeyFile:
+    """An open and locked key file."""
+
+    def __init__(self, path, data):
+        self.path = path
+        self.data = data
+        self.height = data["height"]
+        self.key_id = bytes.fromhex(data["id"])
+        self.seed = bytes.fromhex(data["seed"])
+        raw = base64.b64decode(data["leaves"])
+        self.nodes = tree(self.key_id, [raw[i:i + N] for i in range(0, len(raw), N)])
+        if len(self.nodes) != 2 << self.height:
+            raise Stop(f"{path} is damaged")
+        # A second record of the index, kept on this computer apart from the
+        # key file. It exposes a key file that was restored from a backup.
+        base = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
+        self.record = base / "esp32aprs-signed-at" / (data["id"] + ".next")
+
+    @property
+    def total(self):
+        return 1 << self.height
+
+    @property
+    def next(self):
+        return self.data["next"]
+
+    def public(self):
+        return u32(LMS_TYPES[self.height]) + u32(OTS_TYPE) + self.key_id + self.nodes[1]
+
+    def recorded(self):
+        try:
+            return int(self.record.read_text())
+        except FileNotFoundError:
+            return 0
+
+    def set_next(self, value):
+        """Store on disk that every index below value is used."""
+        self.data["next"] = value
+        self.save()
+        self.record.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        write_durably(self.record, f"{value}\n")
+
+    def save(self):
+        write_durably(self.path, json.dumps(self.data, indent=1) + "\n")
+
+    def take_index(self):
+        if self.recorded() > self.next:
+            raise Stop(
+                f"{self.path} is older than the last signature made on this computer: it says {self.next}, "
+                f"but indexes below {self.recorded()} are used. Was it restored from a backup?\n"
+                f"Run: skip --key {self.path} {self.recorded()}")
+        if self.next >= self.total:
+            raise Stop("This key has no signatures left. Make a new key and upload it.")
+        q = self.next
+        self.set_next(q + 1)
+        return q
+
+
+@contextlib.contextmanager
+def open_key(name):
+    path = Path(name).resolve()  # Follow a link, so the real file is replaced.
+    if not path.is_file():
+        raise Stop(f"No key file {path}")
+    if path.stat().st_mode & 0o077:
+        raise Stop(f"Others can read {path}. Run: chmod 600 {path}")
+    # The key file is replaced on every change, so the lock is a file of its own.
+    fd = os.open(f"{path}.lock", os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise Stop(f"Another program is using {path}") from None
+        try:
+            key = KeyFile(path, json.loads(path.read_text()))
+        except (ValueError, KeyError, TypeError):
+            raise Stop(f"{path} is not a key file") from None
+        yield key
+    finally:
+        os.close(fd)
+
+
+def key_line(public, next_index):
+    text = f"SAT1:{public.hex()}:{next_index}"
+    return f"{text}:{hashlib.sha256(text.encode()).hexdigest()[:8]}"
+
+
+# ---------- Commands ----------
+
+def left(key):
+    count = key.total - key.next
+    note = " Make a new key soon." if count <= 20 else ""
+    return f"{count} of {key.total} signatures left.{note}"
+
+
+def show(parts, letters, args):
+    for letter in letters:
+        text = parts[letter]
+        if args.tnc2:
+            text = f"{args.source}>APE32L::{args.to:<9}:{text}"
+        print(text)
+
+
+def keygen(args):
+    path = Path(args.key).resolve()
+    if path.exists():
+        raise Stop(f"{path} exists. Keys are never overwritten.")
+    key_id, seed = secrets.token_bytes(16), secrets.token_bytes(N)
+    print("Making the key, this takes a few seconds...", file=sys.stderr)
+    jobs = [(key_id, seed, args.height, q) for q in range(1 << args.height)]
+    with Pool() as pool:
+        leaves = pool.map(leaf, jobs)
+    data = {
+        "warning": "Private key. Do not copy it to sign on two computers. After restoring a backup, run skip first.",
+        "height": args.height, "id": key_id.hex(), "seed": seed.hex(), "next": 0,
+        "leaves": base64.b64encode(b"".join(leaves)).decode(), "batches": {}}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+    key = KeyFile(path, data)
+    key.set_next(0)
+    print(f"{path}: {left(key)}", file=sys.stderr)
+
+
+def export(args):
+    with open_key(args.key) as key:
+        print(key_line(key.public(), max(key.next, key.recorded())))
+
+
+def sign(args):
+    args.to, args.source = callsign(args.to), callsign(args.source)
+    commands = join_commands(args.commands)
+    with open_key(args.key) as key:
+        q = key.take_index()  # On disk before the signature exists.
+        message = signed_text(args.to, args.source, q, commands)
+        short = sign_message(key.key_id, key.seed, key.nodes, q, secrets.token_bytes(N), message)
+        if not verify_message(key.public(), q, short, message):
+            raise Stop(f"The new signature is wrong, so it is not shown. Is {key.path} damaged?")
+        parts = make_parts(q, commands, short)
+        # The same signature cannot be made again, so keep the last few batches.
+        batches = key.data["batches"]
+        batches[index_text(q)] = {"to": args.to, "from": args.source, "parts": parts}
+        while len(batches) > 8:
+            del batches[next(iter(batches))]
+        key.save()
+        print(f"Batch {index_text(q)} from {args.source} to {args.to}: {len(parts)} messages. {left(key)}",
+              file=sys.stderr)
+        show(parts, parts, args)
+
+
+def resend(args):
+    index_value(args.batch)
+    with open_key(args.key) as key:
+        batch = key.data["batches"].get(args.batch)
+    if not batch:
+        raise Stop(f"Batch {args.batch} is not stored. Sign the commands again.")
+    parts = batch["parts"]
+    wanted = args.parts or "".join(parts)
+    unknown = [c for c in wanted if c not in parts]
+    if unknown:
+        raise Stop(f"Batch {args.batch} has no part {' '.join(unknown)}. Its parts are {''.join(parts)}")
+    args.to, args.source = batch["to"], batch["from"]
+    show(parts, wanted, args)
+
+
+def status(args):
+    with open_key(args.key) as key:
+        print(f"Key {key.data['id'][:8]}: {left(key)} Next batch: {key.next} ({index_text(key.next)}).")
+        if key.recorded() > key.next:
+            print(f"WARNING: indexes below {key.recorded()} are used. This file is from a backup. "
+                  f"Run: skip --key {key.path} {key.recorded()}")
+
+
+def skip(args):
+    with open_key(args.key) as key:
+        floor = max(key.next, key.recorded())
+        if not floor <= args.index <= key.total:
+            raise Stop(f"The next index can only go up, from {floor} to {key.total}")
+        key.set_next(args.index)
+        print(left(key))
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    actions = parser.add_subparsers(dest="action", required=True)
+
+    def action(function, text):
+        entry = actions.add_parser(function.__name__, help=text, description=text)
+        entry.set_defaults(run=function)
+        entry.add_argument("--key", required=True, help="private key file")
+        return entry
+
+    entry = action(keygen, "make a new key")
+    entry.add_argument("--height", type=int, choices=sorted(LMS_TYPES), default=10,
+                       help="10: 1024 signatures of 18 messages, 5: 32 of 16 (default 10)")
+    action(export, "print the public key for the device")
+    entry = action(sign, "sign commands and print the messages")
+    entry.add_argument("--from", dest="source", required=True, help="callsign that will send the messages")
+    entry.add_argument("--to", required=True, help="message callsign of the device")
+    entry.add_argument("commands", nargs="+", metavar="COMMAND")
+    entry.add_argument("--tnc2", action="store_true", help="print whole packets, not only the message text")
+    entry = action(resend, "print messages of a batch again, without a new signature")
+    entry.add_argument("batch", help="the 3 characters after the '#'")
+    entry.add_argument("parts", nargs="?", help="letters the device asked for (default: all)")
+    entry.add_argument("--tnc2", action="store_true", help="print whole packets, not only the message text")
+    action(status, "show how many signatures are left")
+    entry = action(skip, "mark all indexes below INDEX as used, for example after restoring a backup")
+    entry.add_argument("index", type=int, metavar="INDEX")
+    args = parser.parse_args(argv)
+    try:
+        args.run(args)
+    except (Stop, OSError) as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

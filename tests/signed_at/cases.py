@@ -1,0 +1,86 @@
+"""Make keys and batches with the real script, for the test of the device code."""
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[2]
+work = Path(sys.argv[1])
+sys.path.insert(0, str(root / "tools"))
+import signed_at as tool  # noqa: E402
+
+os.environ["XDG_STATE_HOME"] = str(work / "state")
+
+
+def run(*args):
+    return subprocess.run([sys.executable, "-B", str(root / "tools/signed_at.py"), *args],
+                          check=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True).stdout
+
+
+def text(value):
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"').replace("??", "?\\?") + '"'
+
+
+out = ["// Made by cases.py"]
+
+
+def key(name, height):
+    path = str(work / f"{name}.key")
+    run("keygen", "--key", path, "--height", str(height))
+    out.append(f"static const char {name}[] = {text(run('export', '--key', path).strip())};")
+    return path
+
+
+def batch(name, path, sender, to, *commands):
+    lines = run("sign", "--key", path, "--from", sender, "--to", to, "--", *commands).splitlines()
+    out.append(f"static const Signed {name} = {{{text(sender)}, {text(to)}, {text('^'.join(commands))}, "
+               f"{{{', '.join(map(text, lines))}}}}};")
+
+
+small = key("smallKey", 5)
+long_commands = ["AT+IGATE_COMMENT=" + "two  spaces, a colon: and a percent %s" + "x" * 30,
+                 "AT+TRK_COMMENT=" + "y" * 90, "AT+IGATE_EN?"]
+joined = "^".join(long_commands)
+# Put a space at the end of the first part, where messages lose it.
+long_commands[0] = long_commands[0][:61] + " " + long_commands[0][62:]
+batch("one", small, "N0CALL-7", "N0CALL-10", "AT+IGATE_EN=1")
+batch("three", small, "N0CALL-7", "N0CALL-10", *long_commands)
+batch("other", small, "K1ABC", "N0CALL-10", "AT+IGATE_EN=0", "AT+SAVECONFIG")
+batch("elsewhere", small, "N0CALL-7", "N0CALL-11", "AT+IGATE_EN=0")
+batch("full", small, "N0CALL-7", "N0CALL-10", "AT+X=" + "z" * 243)
+out.append(f"static const char smallKeyLater[] = {text(run('export', '--key', small).strip())};")
+big = key("bigKey", 10)
+run("skip", "--key", big, "1023")
+batch("last", big, "N0CALL", "N0CALL-10", "AT+RESET")
+
+# RFC 9858, Appendix A.1: the private values of its test case for this
+# parameter set. The public key below is the one printed there.
+key_id, seed = bytes(range(0x20, 0x30)), bytes(range(24))
+nodes = tool.tree(key_id, [tool.leaf((key_id, seed, 5, q)) for q in range(32)])
+public = tool.u32(0x0A) + tool.u32(8) + key_id + nodes[1]
+assert public.hex() == ("0000000a00000008202122232425262728292a2b2c2d2e2f"
+                        "2c571450aed99cfb4f4ac285da14882796618314508b12d2")
+message = b"Test message for SHA256-192\n"
+randomizer = bytes.fromhex("0b5040a18c1b5cabcbc85b047402ec6294a30dd8da8fc3da")
+signature = tool.sign_message(key_id, seed, nodes, 5, randomizer, message)
+assert signature[24:48].hex() == "e13b9f0875f09361dc77fcc4481ea463c073716249719193"
+assert tool.verify_message(public, 5, signature, message)
+for name, data in (("rfcKey", public), ("rfcSignature", signature), ("rfcMessage", message)):
+    out.append(f"static const uint8_t {name}[] = {{{', '.join(map(str, data))}}};")
+
+# RFC 8554, Appendix F, test case 2: the second-level key, which uses 32-byte hashes.
+tool.N, tool.CHAINS = 32, 34
+key_id = bytes.fromhex("215f83b7ccb9acbcd08db97b0d04dc2b")
+seed = bytes.fromhex("a1c4696e2608035a886100d05cd99945eb3370731884a8235e2fb3d4d71f2547")
+nodes = tool.tree(key_id, [tool.leaf((key_id, seed, 5, q)) for q in range(32)])
+assert nodes[1].hex() == "a1cd035833e0e90059603f26e07ad2aad152338e7a5e5984bcd5f7bb4eba40b7"
+
+(work / "cases.inc").write_text("\n".join(out) + "\n")
+assert not re.search(r"[{|~]", "".join(run("resend", "--key", small, "001")))
+
+# The queries that handleATCommand() answers with "***". Setting one must not be allowed.
+handler = (root / "src/commands/handleATCommand.cpp").read_text()
+secret = re.findall(r'if \(cmd == "(AT\+\w+\?)"\)\s*\{?\s*return secret\(', handler)
+(work / "secrets.inc").write_text(
+    "const std::vector<std::string> secretQueries{" + ", ".join(map(text, secret)) + "};\n")

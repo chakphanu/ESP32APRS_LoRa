@@ -1,0 +1,121 @@
+"""The key file of tools/signed_at.py must never let an index be used twice."""
+import contextlib
+import fcntl
+import io
+import os
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import signed_at as tool  # noqa: E402
+
+
+def run(*args):
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = tool.main([str(a) for a in args])
+    return code, out.getvalue(), err.getvalue()
+
+
+def stopped(text, *args):
+    code, out, err = run(*args)
+    assert code == 1 and not out and text in err, (args, code, out, err)
+
+
+with tempfile.TemporaryDirectory() as folder:
+    os.environ["XDG_STATE_HOME"] = folder + "/state"
+    key = Path(folder) / "my.key"
+    sign = ["sign", "--key", key, "--from", "n0call", "--to", "N0CALL-10"]
+    os.umask(0)  # The mode must not depend on it.
+    assert run("keygen", "--key", key, "--height", 5)[0] == 0
+    assert key.stat().st_mode & 0o777 == 0o600
+    stopped("never overwritten", "keygen", "--key", key)
+    backup = Path(folder) / "backup"
+    shutil.copy2(key, backup)
+
+    # The new index is on disk before the signature is made.
+    order = []
+    real_sign, real_write = tool.sign_message, tool.write_durably
+
+    def spy_sign(*args):
+        order.append("sign")
+        assert '"next": 1' in key.read_text()
+        return real_sign(*args)
+
+    def spy_write(path, text):
+        order.append("write")
+        real_write(path, text)
+
+    with mock.patch.object(tool, "sign_message", spy_sign), mock.patch.object(tool, "write_durably", spy_write):
+        code, first, note = run(*sign, "AT")
+    assert code == 0 and order == ["write", "write", "sign", "write"] and "31 of 32" in note
+    assert key.stat().st_mode & 0o777 == 0o600 and len(first.splitlines()) == 17
+    assert first.startswith("#0000AT\n")
+
+    # A failure at any write leaves no signature, and never gives an index back.
+    for fail_at in range(3):
+        calls = []
+
+        def failing(path, text):
+            calls.append(path)
+            if len(calls) == fail_at + 1:
+                raise OSError("disk full")
+            real_write(path, text)
+
+        with mock.patch.object(tool, "write_durably", failing):
+            stopped("disk full", *sign, "AT")
+    code, second, _ = run(*sign, "AT")
+    assert code == 0 and second.startswith("#0030AT\n")  # The first failure came before the index was taken.
+
+    # A restored backup.
+    used = int(second[1:4], 32) + 1
+    current = key.read_bytes()
+    shutil.copy2(backup, key)
+    stopped("backup", *sign, "AT")
+    assert "WARNING" in run("status", "--key", key)[1]
+    assert f":{used}:" in run("export", "--key", key)[1]  # A device must not accept the old ones either.
+    stopped("only go up", "skip", "--key", key, used - 1)
+    assert run("skip", "--key", key, used)[0] == 0
+    assert run(*sign, "AT")[1].startswith("#" + tool.index_text(used))
+    key.write_bytes(current)
+    key.chmod(0o600)
+    assert run("skip", "--key", key, used + 1)[0] == 0
+
+    # Two programs at once, and a file others can read.
+    with open(str(key) + ".lock") as other:
+        fcntl.flock(other, fcntl.LOCK_EX)
+        stopped("Another program", *sign, "AT")
+    key.chmod(0o640)
+    stopped("chmod 600", *sign, "AT")
+    key.chmod(0o600)
+
+    # Parts again, without a new index.
+    before = run("status", "--key", key)[1]
+    batch = second[1:4]
+    assert run("resend", "--key", key, batch)[1] == second
+    lines = second.splitlines()
+    assert run("resend", "--key", key, batch, "zBP")[1].splitlines() == [lines[0], lines[2], lines[16]]
+    stopped("no part Q", "resend", "--key", key, batch, "AQ")
+    stopped("not stored", "resend", "--key", key, "00V")
+    assert run("resend", "--key", key, batch, "z", "--tnc2")[1] == f"N0CALL>APE32L::N0CALL-10:#{batch}0AT\n"
+
+    # Bad input does not use up an index.
+    for text, command in (("password", 'AT+HTTP_PASSWORD="x"'), ("password", "AT+WIFI_AP_PASS=x"), ("password", "AT+WIFI3PASS=x"),
+                          ("cannot carry", "AT+X=a{b"), ("cannot carry", "AT+X=a^b"), ("start with AT", "hello"),
+                          ("plain ASCII", "AT+X=\u0e01"), ("web settings", "AT+AT_CMD_MSG=1"), ("holds 248", "AT+" + "x" * 246),
+                          ("spaces", "AT+X=" + " " * 150 + "x"), ("LOGREAD", "AT+LOGREAD=trk,1")):
+        stopped(text, *sign, command)
+    stopped("last command", *sign, "AT+RESET", "AT")
+    stopped("not a callsign", "sign", "--key", key, "--from", "n0call", "--to", "N0CALL-100", "AT")
+    assert run("status", "--key", key)[1] == before
+
+    # The last signature of the key.
+    assert run("skip", "--key", key, 31)[0] == 0
+    assert "0 of 32" in run(*sign, "AT")[2]
+    stopped("no signatures left", *sign, "AT")
+    key.write_text("{}")
+    stopped("not a key file", "status", "--key", key)
+print("Signing script passed")
