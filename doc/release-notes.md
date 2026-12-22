@@ -203,6 +203,12 @@ A radio that lost its supply for a moment is back within seconds. It used to tak
 
 A restart from the web pages, by AT command or after an update waits for the frame on air, 10 seconds at most.
 
+### The boot button never changes the settings file
+
+The factory settings of the boot button are only for the time until the next restart. At the first
+start after an update they were also written to the file. That no longer happens. Commands by
+message still go off in the file.
+
 ### AT+WIFI? names the right mode
 
 It used to answer `Mode:STA` for the own network of the device and `Mode:AP` for a client.

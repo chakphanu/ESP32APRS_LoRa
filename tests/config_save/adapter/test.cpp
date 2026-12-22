@@ -750,6 +750,22 @@ static void testConverted(bool saved)
     assert(writes == before && settingsUntouched());
 }
 
+// The factory settings of the button are for the RAM: the old file stays and the next start
+// converts it again.
+static void testFactoryButton()
+{
+    setRevision(200);
+    dropOwedSave();
+    setRevision(201);
+    writeBackend = [](const Configuration &) -> bool { std::abort(); };
+    service();
+    service();
+    assert(writes == 0 && !settingsUntouched() && !lockIfSaved());
+    // Somebody who saves them later wants them in the file.
+    setWrite(201, true);
+    assert(save() && writes == 1 && settingsUntouched());
+}
+
 // The settings file could not be loaded but may be good, so nothing may replace it.
 static void testKeptFile()
 {
@@ -811,6 +827,13 @@ int main(int argc, char **argv)
         assert(initialize(Start::Converted));
         testConverted(strcmp(mode, "converted") == 0);
         printf("Save after a conversion passed, %s\n", mode);
+        return 0;
+    }
+    if (strcmp(mode, "factory_button") == 0)
+    {
+        assert(initialize(Start::Converted));
+        testFactoryButton();
+        puts("The factory button changes no file");
         return 0;
     }
     if (strcmp(mode, "kept_file") == 0)

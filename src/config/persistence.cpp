@@ -121,6 +121,13 @@ bool initialize(Start start)
     return true;
 }
 
+void dropOwedSave()
+{
+    const Edit lock(true);
+    if (lock)
+        conversionOwed = false;
+}
+
 bool editsAvailable()
 {
     return dataMutex != nullptr;

@@ -1,5 +1,6 @@
 #pragma once
 namespace fw::settings {
+inline void dropOwedSave() {}
 void service();
 bool editsAvailable();
 void pauseForShutdown();

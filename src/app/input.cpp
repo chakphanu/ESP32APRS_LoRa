@@ -2,6 +2,7 @@
 #include "input.h"
 #include "main.h"
 #include "board/boot_pin.h"
+#include "config_persistence.h"
 #include "display/runtime.h"
 #include "messaging/signed_at.h"
 
@@ -19,6 +20,7 @@ void checkFactoryResetButton(int BootReason)
             if (config.message_commands != fw::CommandMode::Off &&
                 fw::signed_at::setMode(fw::CommandMode::Off) != fw::signed_at::Switched::Ok)
                 log_e("Commands by message are off, but only until the next restart");
+            fw::settings::dropOwedSave();
             defaultConfig(config); // No other task runs yet.
             if (!fw::signed_at::forgetKey())
                 log_e("The key of the signed commands is still stored");

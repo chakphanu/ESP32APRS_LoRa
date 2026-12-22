@@ -18,6 +18,9 @@ enum class Start : uint8_t
     KeepFile,
 };
 bool initialize(Start start = Start::Saved);
+// For the boot button, whose factory settings are only for the RAM: the save of a
+// conversion does not follow. The next start converts the old file again.
+void dropOwedSave();
 
 // False only when the data mutex could not be created during setup.
 // No Edit can succeed in that case, so read-only boot settings remain usable.
@@ -61,6 +64,7 @@ private:
     bool write(bool trial);
     explicit Edit(bool wait);
     friend void service();
+    friend void dropOwedSave();
     friend bool save();
     friend bool pauseIfIdle();
     friend bool lockIfSaved();

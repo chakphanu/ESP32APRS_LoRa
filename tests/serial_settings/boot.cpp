@@ -1,5 +1,6 @@
 #include "config/serial_settings.h"
 #include "config.h"
+#include "config_persistence.h"
 #include <memory>
 
 Configuration config;
@@ -40,6 +41,8 @@ Switched setMode(CommandMode mode)
     return saveWorks ? Switched::Ok : Switched::NotSaved;
 }
 } // namespace fw::signed_at
+static unsigned dropped = 0;
+void fw::settings::dropOwedSave() { ++dropped; }
 
 #include "factory_reset.inc"
 
@@ -70,13 +73,14 @@ int main()
     boot(0);
     assert(!memcmp(static_cast<void *>(&config), static_cast<void *>(loaded.get()), sizeof(config)));
 
-    assert(!keysForgotten);
+    assert(!keysForgotten && !dropped);
 
     // A pressed reset button restores the board defaults.
     config.uart2_enable = false;
     buttonPressed = true;
     boot(0);
     assert(!buttonPressed && config.uart2_enable);
+    assert(dropped == 1); // No later save of a conversion may write them.
     assert(keysForgotten == 1); // The next owner does not take commands of this one.
     assert(!fw::signed_at::flash && !errors); // Only in RAM.
 
