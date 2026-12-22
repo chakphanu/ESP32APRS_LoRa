@@ -4,6 +4,10 @@
 #include "WiFi.h"
 #include "main.h"
 #include "stdlib_noniso.h"
+#ifdef LOG_FILE
+#include "storage/log_store.h"
+#include <string>
+#endif
 
 Configuration config;
 static bool saveSucceeds = true;
@@ -313,6 +317,38 @@ static void testEditFailure()
     fw::settings::editAvailable = true;
 }
 
+#ifdef LOG_FILE
+static void testRamLog()
+{
+    using namespace fw::storage;
+    // The readers work while a settings edit holds the lock.
+    fw::settings::editAvailable = false;
+    expect("AT+LOGSTAT?", "SIZE:0,USED:0,TRK:0,IGATE:0,DIGI:0,WX:0,EVICTED:0,REJECTED:0,NOMEM:0");
+    expect("AT+LOGREAD=trk,5", "EMPTY");
+    const auto push = [](LogKind kind, const char *header, const std::string &row) {
+        assert(logStore().push(kind, header, strlen(header), row.data(), row.size(), 0) ==
+               LogStore::Result::Stored);
+    };
+    for (const char *row : {"1,a\r\n", "2,b\r\n", "3,c\r\n"})
+        push(LogKind::Tracker, "head\r\n", row);
+    push(LogKind::Weather, "wx\r\n", "9\r\n");
+    expect("AT+LOGREAD=trk,2", "head\r\n2,b\r\n3,c");
+    expect("AT+LOGREAD=trk,999999", "head\r\n1,a\r\n2,b\r\n3,c");
+    expect("AT+LOGREAD=wx,1", "wx\r\n9");
+    for (const char *bad : {"AT+LOGREAD=trk", "AT+LOGREAD=trk,", "AT+LOGREAD=trk,0", "AT+LOGREAD=trk,-1",
+                            "AT+LOGREAD=trk,2x", "AT+LOGREAD=tr,2", "AT+LOGREAD=,2", "AT+LOGREAD=trkx,2"})
+        expect(bad, "ERR");
+
+    // Long rows: the newest that fit 2 KiB, whole.
+    for (char fill = 'a'; fill < 'k'; ++fill)
+        push(LogKind::Weather, "wx\r\n", std::string(500, fill) + "\r\n");
+    const String reply = handleATCommand("AT+LOGREAD=wx,20");
+    assert(reply.length() == 4 + 4 * 502 - 2 && reply.startsWith("wx\r\ngggg") && reply.endsWith("jjj"));
+    assert(handleATCommand("AT+LOGSTAT?").startsWith("SIZE:65536,"));
+    fw::settings::editAvailable = true;
+}
+#endif
+
 static void testFeatureCommands()
 {
 #ifdef BLUETOOTH
@@ -339,6 +375,7 @@ static void testFeatureCommands()
 #ifdef LOG_FILE
     setting("AT+LOG", "0", "0", config.log, 0);
     setting("AT+LOG", "33", "33", config.log, 33); // Tracker rows, also to flash.
+    testRamLog();
 #else
     expect("AT+LOG?", "ERR");
 #endif

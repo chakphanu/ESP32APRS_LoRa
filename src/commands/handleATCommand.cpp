@@ -1,6 +1,9 @@
 #include "Arduino.h"
 #include "handleATCommand.h"
 #include "radio_commands.h"
+#ifdef LOG_FILE
+#include "commands/log_commands.h"
+#endif
 #include <utility>
 #include "config.h"
 #include "config_persistence.h"
@@ -104,6 +107,11 @@ String handleATCommand(String cmd)
         sprintf(strTime, "%d-%02d-%02d %02d:%02d:%02d", (tmstruct.tm_year) + 1900, (tmstruct.tm_mon) + 1, tmstruct.tm_mday, tmstruct.tm_hour, tmstruct.tm_min, tmstruct.tm_sec);
         return String(strTime);
     }
+
+#ifdef LOG_FILE
+    if (auto reply = fw::at::logCommand(cmd))
+        return std::move(*reply);
+#endif
 
     fw::settings::Edit edit;
     if (!edit)

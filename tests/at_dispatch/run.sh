@@ -6,7 +6,8 @@ core=${1:-"${PLATFORMIO_CORE_DIR:-$HOME/.platformio}/packages/framework-arduinoe
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 # Use the real config headers with the host Arduino stub.
-mkdir "$tmp/sensors"
+mkdir "$tmp/sensors" "$tmp/commands"
+cp ../../include/commands/log_commands.h "$tmp/commands/"
 cp ../../include/sensors/data.h ../../include/sensors/fan.h "$tmp/sensors/"
 cp ../../include/config.h ../../include/sensor.h ../../include/handleATCommand.h \
     "$core/WString.cpp" "$core/WString.h" "$core/stdlib_noniso.h" "$core/stdlib_noniso.c" "$tmp/"
@@ -16,6 +17,9 @@ touch "$tmp/esp_system.h"
 "${CC:-cc}" -std=gnu11 -Os -I"$tmp" -c "$tmp/stdlib_noniso.c" -o "$tmp/noniso.o"
 for features in '' '-DRF2 -DBLUETOOTH -DPPPOS -DMQTT -DLOG_FILE' '-DBLUETOOTH -DCONFIG_IDF_TARGET_ESP32'; do
     "${CXX:-c++}" -std=gnu++17 -Os $features -I. -I"$tmp" -I../../src/commands \
-        test.cpp ../../src/commands/handleATCommand.cpp ../../src/commands/radio_commands.cpp "$tmp/WString.cpp" "$tmp/noniso.o" -o "$tmp/check"
+        -I../log_store/mock -I../realtime -idirafter ../../include \
+        test.cpp ../../src/commands/handleATCommand.cpp ../../src/commands/radio_commands.cpp \
+        ../../src/commands/log_commands.cpp ../../src/storage/log_store.cpp ../../src/storage/log_ring.cpp \
+        "$tmp/WString.cpp" "$tmp/noniso.o" -o "$tmp/check"
     "$tmp/check"
 done

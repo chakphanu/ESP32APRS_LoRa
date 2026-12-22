@@ -23,6 +23,10 @@
 #include "position/gnss.h"
 #include "position/ui.h"
 #include "config_files.h"
+#ifdef LOG_FILE
+#include "log_page.h"
+#include "storage/log_store.h"
+#endif
 #include "network/ntp.h"
 #include "network/wifi.h"
 #include "network/mqtt.h"
@@ -1639,6 +1643,10 @@ void handle_storage(AsyncWebServerRequest *request)
 // #ifdef NAWS4
 // render:
 // #endif
+#ifdef LOG_FILE
+	if (request->hasArg("ramclear"))
+		fw::storage::logStore().clear();
+#endif
 	if (request->hasArg("delete")
 #ifdef SDCARD
 		|| request->hasArg("sddelete")
@@ -1880,6 +1888,9 @@ void handle_storage(AsyncWebServerRequest *request)
 
 	snprintf(temp_buffer, sizeof(temp_buffer), "</br>Listing directory: </b>%s</div>\n", dirname);
 	strcat(webString, temp_buffer);
+#ifdef LOG_FILE
+	fw::web::appendRamLogTable(webString, 16384);
+#endif
 
 	File root = LITTLEFS.open(dirname);
 	if (!root)
@@ -14243,6 +14254,9 @@ void webService()
 					{ handle_jquery(request); });
 	async_server.on("/storage", HTTP_GET | HTTP_POST, [](AsyncWebServerRequest *request)
 					{ handle_storage(request); });
+#ifdef LOG_FILE
+	async_server.on("/logram", HTTP_GET, fw::web::handleRamLog);
+#endif
 	async_server.on("/download", HTTP_GET | HTTP_POST, [](AsyncWebServerRequest *request)
 					{ handle_download(request); });
 	async_server.on("/delete", HTTP_GET | HTTP_POST, [](AsyncWebServerRequest *request)
