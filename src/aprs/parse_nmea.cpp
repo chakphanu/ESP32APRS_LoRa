@@ -238,7 +238,8 @@ int parse_aprs_nmea(pbuf_t *pb, const char *body, const char *body_end)
 	const char *latp, *lngp;
 	int i, la, lo;
 	char lac, loc;
-	char sym_table, sym_code;
+	// Used when the destination does not name a symbol.
+	char sym_table = pb->symbol[0], sym_code = pb->symbol[1];
 
 	if (memcmp(body, "ULT", 3) == 0)
 	{
