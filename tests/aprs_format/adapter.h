@@ -9,7 +9,7 @@
 #include "messaging/signed_at.h"
 
 // Received lines are not part of this test.
-fw::signed_at::Receiver::Taken fw::signed_at::offer(std::string_view, std::string_view) { return Receiver::Taken::Chat; }
+fw::signed_at::Receiver::Taken fw::signed_at::offer(std::string_view, std::string_view, std::string_view) { return Receiver::Taken::Chat; }
 
 template <typename Position>
 static String reportLine(size_t (*format)(const Position &, std::string_view, char *, size_t),

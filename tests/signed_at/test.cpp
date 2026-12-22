@@ -678,7 +678,10 @@ struct FakeBoard final : Board
     void reply(const char *to, const char *text, bool repeat) override
     {
         assert(strlen(text) <= replyChars && std::string(to) == "N0CALL-7");
-        assert(repeat || strchr(text, '?') || strstr(text, "WRONG") || strstr(text, "CONFIRMED"));
+        // Once is enough for those whom nobody has checked.
+        assert(text[0] == '#' ? repeat || strchr(text, '?') || strstr(text, "WRONG") || strstr(text, "CONFIRMED") : !repeat);
+        // No other device takes it for a command.
+        assert(strncmp(text, "AT", 2));
         sent.push_back(text);
         order += 'r';
         busy = true;
@@ -750,7 +753,27 @@ struct FakeBoard final : Board
         timer = 0; // Like everything else in RAM.
         order += 'R';
         session = std::make_unique<Session>(*this);
+        session->begin(now, true, restarts++);
+        plainReceiver = {};
     }
+    unsigned restarts = 0;
+    PlainReceiver plainReceiver;
+    // A message in the mode Insecure. Every one has a number of its own.
+    Taken plain(const std::string &text, const char *from = "N0CALL-7")
+    {
+        const Taken taken = plainReceiver.receive(from, text, std::to_string(++number), now);
+        for (Event event; (event = plainReceiver.poll(session->ready())).kind != Kind::None;)
+            session->handle(event, now);
+        return taken;
+    }
+    // Also waits until the receiver takes the next message.
+    std::string ask(const std::string &text)
+    {
+        while (plain(text) == Taken::Dropped)
+            pass(60);
+        return sent.empty() ? "" : sent.back();
+    }
+    unsigned number = 0;
     void batch(uint32_t index, const char *commands, Kind kind = Kind::Run)
     {
         Event event;
@@ -994,6 +1017,199 @@ static void testSession()
         board.batch(7, "AT+RESET");
         board.pass(20);
         assert(board.order.back() == 'R' && board.radio == old);
+    }
+}
+
+// The limits of what nobody has signed, also when the clock of the device starts again at 0.
+static void testAllowance()
+{
+    for (const uint32_t start : {0u, 1000u, UINT32_MAX - 90000})
+    {
+        Allowance three(3, 60000);
+        for (int i = 0; i < 3; ++i)
+        {
+            assert(!three.wait(start));
+            three.take();
+        }
+        assert(three.wait(start) == 60000 && three.wait(start + 59999) == 1 && !three.wait(start + 60000));
+        three.take();
+        assert(three.wait(start + 60001) == 59999);
+        three.giveBack();
+        assert(!three.wait(start + 60001));
+        // It never holds more than at the beginning.
+        for (int i = 0; i < 5; ++i)
+            three.giveBack();
+        const uint32_t later = start + 100 * 60000;
+        for (int i = 0; i < 3; ++i)
+        {
+            assert(!three.wait(later));
+            three.take();
+        }
+        assert(three.wait(later) == 60000);
+        three.empty(later + 5000);
+        assert(three.wait(later + 5000) == 60000);
+    }
+}
+
+static void testPlainReceiver()
+{
+    const auto take = [](PlainReceiver &receiver, const char *text, const char *number, uint32_t now, const char *from = "N0CALL-7") {
+        const Taken taken = receiver.receive(from, text, number, now);
+        const Event event = receiver.poll(true);
+        assert(event.kind == Kind::None || event.source == Source::Plain);
+        return std::make_pair(taken, event.kind == Kind::Run ? std::string(event.text) : event.kind == Kind::Confirmed ? "!" + std::to_string(event.index) : "");
+    };
+    using Result = std::pair<Taken, std::string>;
+    // What starts with AT is not always a command.
+    for (const char *chat : {"", "A", "ATTENTION", "AT 5 pm", "ATE", "at+rf_freq?", " AT", "#00AAT+X", "AT!", "AT!x", "AT!12", "AT!A", "Hello AT+X?"})
+    {
+        PlainReceiver receiver;
+        assert(take(receiver, chat, "1", 0) == Result(Taken::Chat, ""));
+    }
+    {
+        PlainReceiver receiver;
+        assert(take(receiver, "AT  ", "", 0) == Result(Taken::Yes, "AT"));
+        assert(take(receiver, "AT+DIM?^AT", "2", 0) == Result(Taken::Yes, "AT+DIM?^AT"));
+        assert(take(receiver, "AT!7 ", "3", 0) == Result(Taken::Yes, "!7"));
+        const std::string longest = "AT+TITLE=" + std::string(replyChars - 9, 'x');
+        assert(take(receiver, longest.c_str(), "4", 0) == Result(Taken::Yes, longest));
+        assert(take(receiver, (longest + "x").c_str(), "5", 0).first == Taken::Chat);
+        assert(take(receiver, "AT", "5", 0, "TOOLONGCALL").first == Taken::Chat);
+    }
+    {
+        // Heard twice it runs once. Another sender, text or number makes it another message.
+        PlainReceiver receiver;
+        assert(take(receiver, "AT+DIM=1", "12", 0) == Result(Taken::Yes, "AT+DIM=1"));
+        for (const uint32_t later : {1u, 30000u, numberedRepeat - 1})
+            for (const char *from : {"N0CALL-7", "n0call-7"})
+                assert(take(receiver, "AT+DIM=1", "12", later, from) == Result(Taken::Yes, ""));
+        assert(take(receiver, "AT+DIM=1", "13", 5000).second == "AT+DIM=1" && take(receiver, "AT+DIM=2", "12", 5000).second == "AT+DIM=2");
+        assert(take(receiver, "AT+DIM=1", "12", 5000, "N0CALL-8").second == "AT+DIM=1");
+        assert(take(receiver, "AT+DIM=1", "12", numberedRepeat).second == "AT+DIM=1");
+        // Without a number a person may ask again a little later.
+        assert(take(receiver, "AT+DIM?", "", numberedRepeat).second == "AT+DIM?");
+        assert(take(receiver, "AT+DIM?", "", numberedRepeat + unnumberedRepeat - 1) == Result(Taken::Yes, ""));
+        assert(take(receiver, "AT+DIM?", "", numberedRepeat + unnumberedRepeat).second == "AT+DIM?");
+    }
+    {
+        // A flood: what is over the limit gets no ACK and does not run, and nobody is forgotten because of it.
+        PlainReceiver receiver;
+        unsigned ran = 0;
+        for (uint32_t now = 0; now < 60 * 60000; now += 1000)
+        {
+            const auto [taken, text] = take(receiver, "AT", std::to_string(now).c_str(), now);
+            assert((taken == Taken::Yes) == !text.empty());
+            ran += !text.empty();
+            if (ran == 1)
+                assert(take(receiver, "AT", "0", now) == Result(Taken::Yes, ""));
+        }
+        assert(ran == plainBurst + 29);
+        std::vector<std::pair<uint32_t, uint32_t>> all; // Number and time.
+        receiver = {};
+        for (uint32_t now = 0; now < 60 * 60000; now += 1000)
+        {
+            if (!take(receiver, "AT", std::to_string(now).c_str(), now).second.empty())
+                all.push_back({now, now});
+            for (const auto &[number, at] : all)
+                if (now - at < numberedRepeat)
+                    assert(take(receiver, "AT", std::to_string(number).c_str(), now) == Result(Taken::Yes, ""));
+        }
+    }
+    {
+        // While the device cannot run it, a command waits and a confirmation does not.
+        PlainReceiver receiver;
+        assert(receiver.receive("N0CALL-7", "AT", "1", 0) == Taken::Yes && receiver.poll(false).kind == Kind::None);
+        assert(receiver.receive("N0CALL-7", "AT!1", "2", 0) == Taken::Dropped); // Its sender tries again.
+        assert(receiver.poll(true).kind == Kind::Run && receiver.poll(true).kind == Kind::None);
+        assert(receiver.receive("N0CALL-7", "AT!1", "2", 0) == Taken::Yes && receiver.poll(false).kind == Kind::Confirmed);
+    }
+}
+
+static void testPlainSession()
+{
+    const FakeBoard::Settings old = FakeBoard().flash;
+    const auto phase = [](const FakeBoard &board) { return board.session->status(board.now).phase; };
+    const auto count = [](const FakeBoard &board, char what) { return std::count(board.order.begin(), board.order.end(), what); };
+    {
+        FakeBoard board;
+        assert(board.ask("AT+DIGI_EN=1^AT+DIGI_EN?") == "2/2 OK^OK" && board.ram["DIGI_EN"] == "1" && board.flash == old);
+        assert(board.ask("AT+SAVECONFIG") == "1/1 Configuration Saved" && board.flash["DIGI_EN"] == "1");
+        // The same list as for signed ones, and never a part of a message with something else in it.
+        for (const char *bad : {"AT+HTTP_PASSWORD=x", "AT+WIFI_SSID=x", "AT+DIGI_MYCALL=x", "AT+AT_CMD_MSG=0", "AT+DIGI_EN=0^AT+HTTP_PASSWORD=x",
+                                "AT+RESET^AT", "AT+RF_FREQ=433.775^AT+SAVECONFIG", "AT+SAVECONFIG^AT+SAVECONFIG", "AT^", "AT+TRIAL=1^AT+RF_FREQ=433.775"})
+            assert(board.ask(bad).find(" NOT ALLOWED") != std::string::npos && board.ram == board.flash && board.flash["DIGI_EN"] == "1");
+        assert(board.ask(("AT+TRIAL=" HASH "^AT+RF_FREQ=1")).find("NOT ALLOWED") != std::string::npos && phase(board) == Phase::Idle);
+    }
+    {
+        // A trial. The number in the answer keeps it, and only while the new settings are in use.
+        FakeBoard board;
+        board.session->begin(board.now, false, 6);
+        assert(board.ask("AT!7") == "NOT CONFIRMED");
+        assert(board.ask("AT+RF_FREQ=433.775") == "TRIAL, CONFIRM WITH AT!7 WITHIN 10 MIN" && phase(board) == Phase::Announced);
+        assert(board.plain("AT!7") == Taken::Yes && board.sent.back() == "NOT CONFIRMED" && phase(board) == Phase::Announced);
+        board.pass(20);
+        assert(board.sent.back() == "CONFIRM WITH AT!7: 1/1 OK" && phase(board) == Phase::OnTrial && board.radio["RF_FREQ"] == "433.775");
+        assert(board.flash == old && board.locked && !board.session->confirmable());
+        assert(board.session->status(board.now).source == Source::Plain && board.session->status(board.now).index == 7);
+        assert(board.ask("AT!8") == "NOT CONFIRMED" && phase(board) == Phase::OnTrial);
+        assert(board.confirm("#007!" + std::string(secretChars, '0')) == Taken::Dropped && phase(board) == Phase::OnTrial);
+        assert(board.ask("AT!7") == "CONFIRMED" && phase(board) == Phase::Idle && board.flash["RF_FREQ"] == "433.775" && !board.locked);
+        assert(board.ask("AT!7") == "CONFIRMED" && count(board, 'w') == 1 && !count(board, 'R'));
+        // It restarted nothing, so the next trial may start at once.
+        assert(board.ask("AT+RF_FREQ=433.5") == "TRIAL, CONFIRM WITH AT!8 WITHIN 10 MIN");
+        board.pass(20);
+        assert(board.ask("AT!7") == "NOT CONFIRMED");
+        // Nobody confirms. The old settings return, and after that the next trial has to wait.
+        board.pass(600);
+        assert(count(board, 'R') == 1 && board.radio["RF_FREQ"] == "433.775" && phase(board) == Phase::Idle);
+        assert(board.ask("AT+RF_FREQ=433.5").find("NOT DONE, TRY AGAIN IN ") == 0 && board.radio["RF_FREQ"] == "433.775");
+    }
+    {
+        // The number of a plain trial does not confirm a signed one.
+        FakeBoard board;
+        const std::string secret(secretChars, '7');
+        board.batch(5, trialOf(secret).c_str());
+        board.pass(20);
+        assert(board.ask("AT!5") == "NOT CONFIRMED" && phase(board) == Phase::OnTrial);
+        assert(board.ask("AT+RF_FREQ=1") == "ANOTHER TRIAL IS RUNNING");
+        assert(board.confirm("#005!" + secret) == Taken::Yes && board.sent.back() == "#005 CONFIRMED");
+    }
+    {
+        // What did not happen does not count.
+        FakeBoard board;
+        board.update = true;
+        for (int i = 0; i < 5; ++i)
+            assert(board.ask("AT+RF_FREQ=433.775") == "NOT STARTED, FIRMWARE UPDATE RUNS" && !board.locked);
+        board.update = false;
+        board.radioFree = false;
+        for (int i = 0; i < 5; ++i)
+        {
+            assert(board.ask("AT+RF_FREQ=433.775").find("TRIAL") == 0);
+            board.pass(130);
+            assert(board.sent.back() == "RADIO BUSY" && phase(board) == Phase::Idle);
+        }
+    }
+    {
+        // Somebody tries to wear out the device for ten days, with everything that is allowed.
+        FakeBoard board;
+        board.now = 0;
+        board.session->begin(0, false, 0);
+        const uint32_t days = 10, start = board.now;
+        uint32_t lastStart = 0;
+        long restarts = 0;
+        for (unsigned i = 0; board.now - start < days * 24 * 3600000; ++i)
+        {
+            board.plain(std::vector<std::string>{"AT+SAVECONFIG", "AT+RESET", "AT+RF_FREQ=433." + std::to_string(i), "AT+DIGI_EN=1^AT+SAVECONFIG^AT+RESET", "AT!1", "AT!2"}[i % 6]);
+            board.pass(30);
+            if (count(board, 'R') != restarts)
+            {
+                assert(++restarts == count(board, 'R'));
+                assert(restarts == 1 || board.now - lastStart >= restartGap);
+                lastStart = board.now;
+            }
+        }
+        printf("Ten days of abuse: %ld restarts, %ld writes, %ld answers\n", restarts, long(count(board, 'w')), long(board.sent.size()));
+        assert(restarts <= long(days * 24 + 1) && count(board, 'w') <= long(writeBurst + days * 24 * 3));
     }
 }
 
@@ -1431,6 +1647,9 @@ int main()
     testRandomInput();
     testCommands();
     testSession();
+    testAllowance();
+    testPlainReceiver();
+    testPlainSession();
     testHangingTask();
     testForeignEdits();
     testConfirmation();

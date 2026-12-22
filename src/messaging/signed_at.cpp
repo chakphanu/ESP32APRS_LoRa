@@ -13,6 +13,7 @@
 #include <WiFi.h>
 #include <atomic>
 #include <esp_mac.h>
+#include <esp_random.h>
 #include <esp_rom_sys.h>
 #include <esp_system.h>
 #include <esp_timer.h>
@@ -179,6 +180,7 @@ struct Device final : Board
 } device;
 
 std::unique_ptr<Receiver> receiver; // Exists while the feature is on and has a key.
+std::unique_ptr<PlainReceiver> plain; // Exists while any station may command the device.
 std::unique_ptr<BatchSender> sender; // Exists from the first pasted batch on.
 Session session(device);
 Confirmation confirmation;
@@ -278,12 +280,21 @@ Info info()
     return out;
 }
 
-Receiver::Taken offer(std::string_view sentBy, std::string_view content)
+Receiver::Taken offer(std::string_view sentBy, std::string_view content, std::string_view number)
 {
     char from[callSize + 1], text[replyChars + 1];
-    if (content.empty() || content[0] != '#' || content.size() >= sizeof(text) || sentBy.size() >= sizeof(from))
+    if (content.empty() || content.size() >= sizeof(text) || sentBy.size() >= sizeof(from))
         return Receiver::Taken::Chat;
     snprintf(from, sizeof(from), "%.*s", static_cast<int>(sentBy.size()), sentBy.data());
+    if (content[0] == 'A' && config.message_commands == CommandMode::Insecure)
+    {
+        std::lock_guard<fw::TaskMutex> lock(guard);
+        if (!plain)
+            plain.reset(new (std::nothrow) PlainReceiver);
+        return plain ? plain->receive(from, content, number, millis()) : Receiver::Taken::Chat;
+    }
+    if (content[0] != '#')
+        return Receiver::Taken::Chat;
     snprintf(text, sizeof(text), "%.*s", static_cast<int>(content.size()), content.data());
     std::lock_guard<fw::TaskMutex> lock(guard);
     if (sender)
@@ -312,7 +323,11 @@ __attribute__((noinline)) static Event nextEvent(uint32_t now)
     std::lock_guard<fw::TaskMutex> lock(guard);
     if (config.message_commands == CommandMode::Off)
         receiver.reset();
+    if (config.message_commands != CommandMode::Insecure)
+        plain.reset();
     Event event = confirmation.poll();
+    if (event.kind == Event::Kind::None && plain)
+        event = plain->poll(session.ready());
     if (event.kind == Event::Kind::None && receiver && session.ready())
     {
         const time_t clock = time(nullptr);
@@ -328,6 +343,13 @@ void service()
     if (now - last < 250)
         return;
     last = now;
+    static bool begun = false;
+    if (!begun)
+    {
+        const esp_reset_reason_t reason = esp_reset_reason();
+        session.begin(now, reason != ESP_RST_POWERON && reason != ESP_RST_EXT, esp_random());
+        begun = true;
+    }
     char text[replyChars + 1], to[callSize] = "";
     const bool idle = ::txIdle();
     const Event event = nextEvent(now);

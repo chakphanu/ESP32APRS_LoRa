@@ -4,6 +4,20 @@ What changes for users, and what to check after an update. Newest first.
 
 ## Unreleased
 
+### AT commands by APRS message: Off, signed or insecure
+
+The old switch MESSAGE let every station run AT commands, and it was on by default. After the
+update no command from a message runs, whatever the switch was. The page Signed commands has
+the new setting "Commands by APRS message":
+
+- Off: every message is only text. This is the default.
+- Require signed: only commands with your signature run. See [signed-at-howto.md](signed-at-howto.md).
+- Insecure (no identity check): commands of every station run, as before but with a list of allowed
+  commands and with limits. Call signs can be faked, so use it only for a short test.
+
+Insecure and Require signed need a web password of your own. Loading a settings file and a
+factory reset set it to Off. `AT+AT_CMD_MSG=` is gone; `AT+AT_CMD_MSG?` answers 0, 1 or 2.
+
 ### Current is in A and power in W
 
 Every sensor of type Current now reads in A and every sensor of type Power in W. The

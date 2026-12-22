@@ -62,9 +62,12 @@ void sendResult(AsyncWebServerRequest *request, const char *problem, unsigned li
 void sendDevice(AsyncWebServerRequest *request)
 {
     const Info now = info();
-    char next[4] = "", trial[4] = "", text[320];
+    char next[4] = "", trial[8] = "", text[320];
     writeIndex(now.next, next);
-    writeIndex(now.trial.index, trial);
+    if (now.trial.source == Source::Plain) // What confirms it.
+        snprintf(trial, sizeof(trial), "AT!%u", static_cast<unsigned>(now.trial.index % 10));
+    else
+        writeIndex(now.trial.index, trial);
     JsonObject json(text);
     json.text("device", now.device);
     json.text("mode", wordOf(config.message_commands));

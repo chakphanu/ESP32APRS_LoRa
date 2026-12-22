@@ -1,6 +1,5 @@
 #include "signed_commands.h"
 
-#include "signed_batch.h"
 #include <cstdio>
 #include <cstring>
 
@@ -66,15 +65,26 @@ bool listed(const char *names, const char *name, size_t size)
 constexpr char trialStart[] = "AT+TRIAL=";
 constexpr size_t trialStartChars = sizeof(trialStart) - 1;
 
-// The commands without the start of a trial.
-const char *withoutStart(const char *commands)
+// The commands without the start of a trial. Plain ones have none.
+const char *withoutStart(const char *commands, Source source)
 {
-    return trialHash(commands) ? commands + trialStartChars + trialHashChars + 1 : commands;
+    return source == Source::Signed && trialHash(commands) ? commands + trialStartChars + trialHashChars + 1 : commands;
 }
 
 bool isRestart(const char *command)
 {
     return !strcmp(command, "AT+RESET") || !strcmp(command, "AT+RESTART");
+}
+
+bool isSave(const char *command) { return !strcmp(command, "AT+SAVECONFIG"); }
+
+bool any(const char *commands, bool (*matches)(const char *))
+{
+    char command[commandChars + 1];
+    while (nextCommand(commands, command))
+        if (matches(command))
+            return true;
+    return false;
 }
 
 // Add as much of the text as fits, without characters APRS messages reserve.
@@ -92,7 +102,7 @@ void append(char (&reply)[replyChars + 1], const char *text)
 
 Rule ruleOf(const char *command)
 {
-    if (!strcmp(command, "AT") || !strcmp(command, "AT+SAVECONFIG") || isRestart(command))
+    if (!strcmp(command, "AT") || isSave(command) || isRestart(command))
         return Rule::Run;
     if (strncmp(command, "AT+", 3))
         return Rule::Refused;
@@ -119,28 +129,31 @@ const char *trialHash(const char *commands)
     return strspn(commands, base32Digits) == trialHashChars && commands[trialHashChars] == separator ? commands : nullptr;
 }
 
-Plan planOf(const char *commands)
+Plan planOf(const char *commands, Source source)
 {
     char command[commandChars + 1];
-    bool trial = false, restart = false, ends = false, any = false;
-    for (const char *rest = withoutStart(commands); nextCommand(rest, command); any = true)
+    bool trial = false, restart = false, save = false, any = false;
+    for (const char *rest = withoutStart(commands, source); nextCommand(rest, command); any = true)
     {
         const Rule rule = ruleOf(command);
-        if (rule == Rule::Refused || restart)
+        if (rule == Rule::Refused || restart || (source == Source::Plain && save && isSave(command)))
             return Plan::Refused;
         restart = isRestart(command);
-        ends = ends || restart || !strcmp(command, "AT+SAVECONFIG");
+        save = save || isSave(command);
         trial = trial || rule == Rule::Trial;
     }
-    if (!any || (trial && ends) || trial != (trialHash(commands) != nullptr))
+    if (!any || (trial && (save || restart)) || (source == Source::Signed && trial != (trialHash(commands) != nullptr)))
         return Plan::Refused;
     return trial ? Plan::Trial : Plan::Run;
 }
 
-Outcome runCommands(uint32_t index, const char *commands, Executor &executor)
+bool savesSettings(const char *commands) { return any(commands, isSave); }
+bool restartsDevice(const char *commands) { return any(commands, isRestart); }
+
+Outcome runCommands(uint32_t index, const char *commands, Executor &executor, Source source)
 {
-    const Plan plan = planOf(commands);
-    commands = withoutStart(commands);
+    const Plan plan = planOf(commands, source);
+    commands = withoutStart(commands, source);
     char command[commandChars + 1], answer[replyChars + 1];
     unsigned count = 0, done = 0;
     for (const char *rest = commands; nextCommand(rest, command);)
@@ -168,7 +181,10 @@ Outcome runCommands(uint32_t index, const char *commands, Executor &executor)
     }
     else
         append(replies, " NOT ALLOWED");
-    snprintf(outcome.reply, sizeof(outcome.reply), "#%s %u/%u", number, done, count);
+    if (source == Source::Plain)
+        snprintf(outcome.reply, sizeof(outcome.reply), "%u/%u", done, count);
+    else
+        snprintf(outcome.reply, sizeof(outcome.reply), "#%s %u/%u", number, done, count);
     append(outcome.reply, replies);
     return outcome;
 }

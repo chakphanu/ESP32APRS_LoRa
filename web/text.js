@@ -71,7 +71,7 @@ export const text = {
   commandsHelp: "This device can run AT commands from APRS messages. Everybody can read a command that is signed with your key, but nobody can change it. This page takes the place of the old MESSAGE switch under AT-COMMAND CHANNEL. Make the key and sign with tools/signed_at.py. The private key never belongs on a web page.",
   runCommands: "Commands by APRS message",
   runCommandsHelp: "Off: every message is only text. Require signed: only commands with your signature run. Insecure: commands of every station run.",
-  insecureQuestion: "Let every station command this device?\n\nAny station, by RF or through APRS-IS, can then change and restart this device. Nobody checks who sends a command, and call signs can be faked.",
+  insecureQuestion: "Let every station command this device?\n\nAny station, by RF or through APRS-IS, can then change and restart this device, and read its settings except passwords and keys. Nobody checks who sends a command, and call signs can be faked.",
   newKey: "New public key", newKeyHelp: "The line that signed_at.py export prints. It replaces the present key.", storeKey: "Store the key", keyStored: "The key is stored.",
   batch: "Batch", line: "Line", oldReturn: "The old settings return by themselves in about",
   sendBatch: "Send a batch to another device", sendHelp: "This device sends the messages one by one and repeats what the other device asks for. It needs no key.",

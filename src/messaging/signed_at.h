@@ -8,8 +8,9 @@
 // Connects the signed command core to flash, messages, radio and AT commands,
 // and gives the web pages what they need. See doc/firmware-signed-at.md.
 namespace fw::signed_at {
-// For handleIncomingAPRS(). Chat: not ours. Dropped: do not acknowledge it.
-Receiver::Taken offer(std::string_view sender, std::string_view text);
+// For handleIncomingAPRS(). number is empty if the message has none. Chat: not
+// ours. Dropped: do not acknowledge it.
+Receiver::Taken offer(std::string_view sender, std::string_view text, std::string_view number);
 // taskAPRS calls this in every loop.
 void service();
 

@@ -1,10 +1,10 @@
 #pragma once
 
-#include <cstddef>
-#include <cstdint>
+#include "signed_batch.h"
 
-// Runs the commands of a batch whose signature is valid, and builds the one
-// reply. What executes a command is supplied by the caller.
+// Runs the commands of a batch whose signature is valid, or of a message in the
+// mode Insecure, and builds the one reply. The same commands are allowed in both.
+// What executes a command is supplied by the caller.
 namespace fw::signed_at {
 constexpr size_t replyChars = 67; // The longest APRS message text.
 
@@ -22,8 +22,12 @@ const char *trialHash(const char *commands);
 // What a whole batch is. Refused: it has a command that is not allowed,
 // something after a restart, a command that would save or end a trial together
 // with one that needs it, or not exactly the start that belongs to its commands.
+// Plain commands never have that start, and save once at most.
 enum class Plan : uint8_t { Refused, Run, Trial };
-Plan planOf(const char *commands);
+Plan planOf(const char *commands, Source source = Source::Signed);
+// What commands that are not refused do besides a trial.
+bool savesSettings(const char *commands);
+bool restartsDevice(const char *commands);
 
 class Executor
 {
@@ -39,7 +43,7 @@ protected:
 struct Outcome
 {
     // "#00A 2/2 OK^1": commands that ran of all, then their replies. The start
-    // of a trial does not count as a command.
+    // of a trial does not count as a command. Without the index if they are plain.
     char reply[replyChars + 1];
     bool restart;  // The batch ended with AT+RESET. Send the reply first.
     bool complete; // No command failed or was refused.
@@ -47,6 +51,6 @@ struct Outcome
 
 // Runs a batch for Plan::Run or Plan::Trial. Nothing of another one runs. A
 // command that fails ends the batch.
-Outcome runCommands(uint32_t index, const char *commands, Executor &executor);
+Outcome runCommands(uint32_t index, const char *commands, Executor &executor, Source source = Source::Signed);
 
 } // namespace fw::signed_at

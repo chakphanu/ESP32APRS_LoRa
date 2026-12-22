@@ -10,8 +10,11 @@ python3 ../signed_at/cases.py "$tmp"
 src=../../src/messaging
 "${CXX:-c++}" -std=gnu++17 -O1 -g -DRF2 -Wall -Wextra -Werror -Wno-unused-variable -fsanitize=address,undefined \
     -fno-sanitize-recover=all -include Arduino.h -Imock -I"$src" -I../../src -I../../include -I"$tmp" \
-    test.cpp ../signed_at/sha256.cpp "$src"/signed_*.cpp "$src/lms.cpp" "$src/batch_sender.cpp" -o "$tmp/test"
+    test.cpp ../signed_at/sha256.cpp "$src"/signed_*.cpp "$src/plain_commands.cpp" "$src/lms.cpp" "$src/batch_sender.cpp" -o "$tmp/test"
 "$tmp/test"
 "$tmp/test" confirmed
 "$tmp/test" forget
 "$tmp/test" update
+"$tmp/test" modes
+"$tmp/test" insecure
+"$tmp/test" restarted

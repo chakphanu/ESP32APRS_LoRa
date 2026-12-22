@@ -160,7 +160,7 @@ static void testDevice()
     device.store = Info::Store::Ready;
     device.next = 1023;
     device.total = 1024;
-    device.trial = {Phase::Restarting, Cause::NoConfirmation, 1023, UINT32_MAX};
+    device.trial = {Phase::Restarting, Cause::NoConfirmation, Source::Signed, 1023, UINT32_MAX};
     config.message_commands = CommandMode::Insecure;
     answer = talk("GET", "commands");
     assert(answer.json["device"] == "0000A1B2C3D4" && answer.json["key"] == "ready" && answer.json["key_id"] == "0a1b2c3d");

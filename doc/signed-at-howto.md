@@ -31,12 +31,12 @@ The file `aprs.key` is the private key. Keep it on this computer only and never 
 2. Open the page Signed commands from the page System, or at `http://<address of N0CALL-10>/app#/commands`.
 3. Note the device ID.
 4. Paste the `SAT1:` line into "New public key" and press "Store the key".
-5. Switch on "Run signed commands".
+5. Set "Commands by APRS message" to "Require signed".
 
-The device that sends needs no key and no switch.
+The device that sends needs no key, and there the setting can stay "Off".
 
-Two things switch the function off again. After you load a settings file, switch it on again. After a factory reset,
-store the key again too.
+Two things set it back to "Off". After you load a settings file, select it again. After a factory reset, store the
+key again too.
 
 ## 3. Sign a batch: a new frequency
 
@@ -96,11 +96,35 @@ has the key can command every device that uses it. You need the web page of each
    ```
 
 2. Store the new `SAT1:` line on the page Signed commands of every device. The old key stops working there.
-3. If you cannot do this now, switch off "Run signed commands" until you can.
+3. If you cannot do this now, set "Commands by APRS message" to "Off" until you can.
 
 A device takes 16 different keys in its life, because it remembers the used signatures of each one.
 
 If you only change to another computer, keep the key and use `takeover`, see [firmware-signed-at.md](firmware-signed-at.md).
+
+## Commands without a signature: Insecure
+
+The mode "Insecure (no identity check)" runs the commands of **every** station, by radio and through APRS-IS. Call
+signs can be faked, so nobody can tell who sent a command. Anybody can read your settings except passwords and keys,
+change them, and restart the device. Use it for a short test, and set it back to "Off" or "Require signed" after that.
+
+1. Set a web password of your own, as in step 2 above.
+2. Set "Commands by APRS message" to "Insecure (no identity check)" and read the question before you agree.
+3. Send a normal message without encryption to the message call sign of the device. The examples show message and answer:
+
+   | You send | The device answers |
+   |---|---|
+   | `AT+DIGI_EN=1` | `1/1 OK` |
+   | `AT+DIGI_EN=1^AT+SAVECONFIG` | `2/2 OK^Configuration Saved` |
+   | `AT+HTTP_PASSWORD=x` | `0/1 NOT ALLOWED` |
+   | `AT+RF_FREQ=433.900` | `TRIAL, CONFIRM WITH AT!7 WITHIN 10 MIN` |
+
+4. After `TRIAL` the device changes to the new settings. Follow it, wait until you hear it, and send `AT!7` with the
+   number from its answer. It answers `CONFIRMED` and has saved the settings. Without that it restarts with the old ones.
+
+The answer comes only once. If you miss it, send the command again as a new message. The device takes 6 messages at once and then one
+every 2 minutes; it ignores the others. It saves 3 times and restarts once, and after that it answers
+`NOT DONE, TRY AGAIN IN ... MIN`. Signed commands and the web page have no such limit.
 
 ## Other commands
 

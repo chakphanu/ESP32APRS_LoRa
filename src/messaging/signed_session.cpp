@@ -6,6 +6,7 @@
 namespace fw::signed_at {
 namespace {
 constexpr char notSaved[] = "NOT STARTED, SAVE THE SETTINGS IN USE FIRST";
+constexpr char confirmedText[] = "CONFIRMED", refusedText[] = "NOT CONFIRMED";
 using Decision = fsm::Decision<Phase, Cause>;
 
 Decision decide(Phase phase, Signal signal)
@@ -58,8 +59,19 @@ void Session::send(Signal signal, uint32_t now)
     machine.dispatch(signal, now, decide);
 }
 
-void Session::answer(const char *to, uint32_t number, const char *text)
+void Session::begin(uint32_t now, bool restarted, uint32_t seed)
 {
+    if (restarted)
+        limits.empty(now);
+    plainTrials = seed;
+}
+
+// A plain answer has no number in front. It starts neither with "AT" nor with "#",
+// so another device never takes it for a command.
+void Session::answer(const char *to, Source source, uint32_t number, const char *text)
+{
+    if (source == Source::Plain)
+        return board.reply(to, text, false);
     char digits[4], reply[replyChars + 1];
     writeIndex(number, digits);
     snprintf(reply, sizeof(reply), "#%s %s", digits, text);
@@ -96,90 +108,126 @@ void Session::handle(const Event &event, uint32_t now)
         board.reply(event.sender, reply, false);
         break;
     case Event::Kind::NotStored:
-        answer(event.sender, event.index, "NOT STORED");
+        answer(event.sender, event.source, event.index, "NOT STORED");
         break;
     case Event::Kind::Expired:
-        answer(event.sender, event.index, "EXPIRED");
+        answer(event.sender, event.source, event.index, "EXPIRED");
         break;
     case Event::Kind::NoClock:
-        answer(event.sender, event.index, "NO CLOCK, SIGN WITHOUT EXPIRY");
+        answer(event.sender, event.source, event.index, "NO CLOCK, SIGN WITHOUT EXPIRY");
         break;
     case Event::Kind::Run:
         run(event, now);
         break;
     case Event::Kind::Confirmed:
-        if (event.index != trial.index)
-            break;
-        if (machine.state() == Phase::OnTrial)
-        {
-            send(Signal::Confirm, now);
-            keep(now);
-        }
-        else if (confirmable() && machine.state() == Phase::Idle)
-        {
-            // Repeated, perhaps because the answer got lost.
-            writeIndex(event.index, digits);
-            snprintf(reply, sizeof(reply), "#%s CONFIRMED", digits);
-            board.reply(sender, reply, false);
-        }
+        confirm(event, now);
         break;
     case Event::Kind::NotConfirmed:
         writeIndex(event.index, digits);
-        snprintf(reply, sizeof(reply), "#%s NOT CONFIRMED", digits);
+        snprintf(reply, sizeof(reply), "#%s %s", digits, refusedText);
         board.reply(event.sender, reply, false);
         break;
     }
 }
 
+void Session::confirm(const Event &event, uint32_t now)
+{
+    const bool right = event.source == trialSource && event.index == trial.index && canConfirm();
+    char digits[4], reply[replyChars + 1];
+    if (right && machine.state() == Phase::OnTrial)
+    {
+        send(Signal::Confirm, now);
+        keep(now);
+    }
+    else if (event.source == Source::Plain)
+    {
+        // The one that is being saved gets its answer after that.
+        if (!right || machine.state() == Phase::Idle)
+            board.reply(event.sender, right ? confirmedText : refusedText, false);
+    }
+    else if (right && machine.state() == Phase::Idle)
+    {
+        // Repeated, perhaps because the answer got lost.
+        writeIndex(event.index, digits);
+        snprintf(reply, sizeof(reply), "#%s %s", digits, confirmedText);
+        board.reply(sender, reply, false);
+    }
+}
+
 void Session::run(const Event &event, uint32_t now)
 {
-    switch (planOf(event.text))
+    const Plan plan = planOf(event.text, event.source);
+    const bool trialAsked = plan == Plan::Trial;
+    if (trialAsked && machine.state() != Phase::Idle)
+        return answer(event.sender, event.source, event.index, "ANOTHER TRIAL IS RUNNING");
+    if (event.source == Source::Plain && plan != Plan::Refused)
     {
-    case Plan::Refused:
-    case Plan::Run:
-    {
-        const Outcome outcome = runCommands(event.index, event.text, board);
-        board.reply(event.sender, outcome.reply, true);
-        if (outcome.restart)
+        const uint32_t wait = limits.take(trialAsked || savesSettings(event.text), trialAsked || restartsDevice(event.text), now);
+        if (wait)
         {
-            send(Signal::Restart, now);
-            queued = now;
-            idle = false;
+            char text[replyChars + 1];
+            snprintf(text, sizeof(text), "NOT DONE, TRY AGAIN IN %u MIN", static_cast<unsigned>(wait / 60000 + 1));
+            return answer(event.sender, event.source, event.index, text);
         }
-        break;
     }
-    case Plan::Trial:
-        if (machine.state() != Phase::Idle)
-            return answer(event.sender, event.index, "ANOTHER TRIAL IS RUNNING");
-        // Flash must have the settings in use: they come back after the trial.
-        // Saving them here would keep what somebody has only tried out so far.
-        if (!board.lockSettings())
-            return answer(event.sender, event.index, notSaved);
+    if (trialAsked)
+        return start(event, now);
+
+    const Outcome outcome = runCommands(event.index, event.text, board, event.source);
+    board.reply(event.sender, outcome.reply, event.source == Source::Signed);
+    if (outcome.restart)
+    {
+        send(Signal::Restart, now);
+        queued = now;
+        idle = false;
+    }
+}
+
+void Session::start(const Event &event, uint32_t now)
+{
+    // Flash must have the settings in use: they come back after the trial.
+    // Saving them here would keep what somebody has only tried out so far.
+    const char *problem = nullptr;
+    if (!board.lockSettings())
+        problem = notSaved;
+    else
+    {
         if (board.updateRuns())
-        {
+            problem = "NOT STARTED, FIRMWARE UPDATE RUNS";
+        else if (!board.restartAfter(changeLimit + hangLimit))
+            problem = "NOT STARTED, NO MEMORY";
+        if (problem)
             board.unlockSettings();
-            return answer(event.sender, event.index, "NOT STARTED, FIRMWARE UPDATE RUNS");
-        }
-        if (!board.restartAfter(changeLimit + hangLimit))
-        {
-            board.unlockSettings();
-            return answer(event.sender, event.index, "NOT STARTED, NO MEMORY");
-        }
+    }
+    if (problem)
+    {
+        if (event.source == Source::Plain)
+            limits.giveBack(true, true);
+        return answer(event.sender, event.source, event.index, problem);
+    }
+
+    char text[replyChars + 1];
+    trialSource = event.source;
+    if (trialSource == Source::Plain)
+    {
+        trial = {};
+        trial.index = ++plainTrials % 10;
+        snprintf(text, sizeof(text), "TRIAL, CONFIRM WITH AT!%u WITHIN %u MIN", static_cast<unsigned>(trial.index),
+                 static_cast<unsigned>(trialTime / 60000));
+    }
+    else
+    {
         trial.index = event.index;
         strcpy(trial.scope, event.scope);
         memcpy(trial.hash, trialHash(event.text), trialHashChars);
-        strcpy(sender, event.sender);
-        strcpy(commands, event.text);
-        {
-            char text[replyChars + 1];
-            snprintf(text, sizeof(text), "TRIAL, CONFIRM WITHIN %u MIN", static_cast<unsigned>(trialTime / 60000));
-            answer(sender, trial.index, text);
-        }
-        queued = now;
-        idle = false;
-        send(Signal::Trial, now);
-        break;
+        snprintf(text, sizeof(text), "TRIAL, CONFIRM WITHIN %u MIN", static_cast<unsigned>(trialTime / 60000));
     }
+    strcpy(sender, event.sender);
+    strcpy(commands, event.text);
+    answerTrial(text);
+    queued = now;
+    idle = false;
+    send(Signal::Trial, now);
 }
 
 void Session::keep(uint32_t now)
@@ -190,11 +238,13 @@ void Session::keep(uint32_t now)
     {
         board.restartAfter(0);
         send(Signal::Saved, now);
-        return answer(sender, trial.index, "CONFIRMED");
+        if (trialSource == Source::Plain)
+            limits.giveBack(false, true); // No restart follows.
+        return answerTrial(confirmedText);
     }
     send(Signal::NotSaved, now);
     if (first)
-        answer(sender, trial.index, "NOT SAVED YET, TRYING AGAIN");
+        answerTrial("NOT SAVED YET, TRYING AGAIN");
 }
 
 // Nothing was changed yet.
@@ -203,7 +253,9 @@ void Session::giveUp(Signal signal, const char *reason, uint32_t now)
     send(signal, now);
     board.restartAfter(0);
     board.unlockSettings();
-    answer(sender, trial.index, reason);
+    if (trialSource == Source::Plain)
+        limits.giveBack(true, true);
+    answerTrial(reason);
 }
 
 void Session::change(uint32_t now)
@@ -220,16 +272,24 @@ void Session::change(uint32_t now)
         board.endChange(false);
         return giveUp(Signal::Edited, notSaved, now);
     }
-    const Outcome outcome = runCommands(trial.index, commands, board);
+    const Outcome outcome = runCommands(trial.index, commands, board, trialSource);
     const bool captured = outcome.complete && board.captureSettings();
     const bool works = board.endChange(captured);
     // With the new settings this shows that they work.
     if (outcome.complete && !captured)
-        answer(sender, trial.index, "NO MEMORY");
+        answerTrial("NO MEMORY");
     else if (outcome.complete && !works)
-        answer(sender, trial.index, "RADIO REFUSED THE SETTINGS");
+        answerTrial("RADIO REFUSED THE SETTINGS");
+    else if (outcome.complete && trialSource == Source::Plain)
+    {
+        // Again with the number: the first answer may be lost, and this is the time to confirm.
+        char text[replyChars + 1];
+        static_assert(16 + 1 + 2 + 48 == replyChars);
+        snprintf(text, sizeof(text), "CONFIRM WITH AT!%u: %.48s", static_cast<unsigned>(trial.index % 10), outcome.reply);
+        answerTrial(text);
+    }
     else
-        board.reply(sender, outcome.reply, true);
+        board.reply(sender, outcome.reply, trialSource == Source::Signed);
     if (captured && works)
     {
         applied = now;
@@ -273,14 +333,18 @@ Session::Status Session::status(uint32_t now) const
     const auto snapshot = machine.snapshot();
     const uint32_t passed = now - applied;
     const bool running = snapshot.state == Phase::OnTrial || snapshot.state == Phase::Saving;
-    return {snapshot.state, snapshot.reason, trial.index, running && passed < trialTime ? (trialTime - passed) / 1000 : 0};
+    return {snapshot.state, snapshot.reason, trialSource, trial.index, running && passed < trialTime ? (trialTime - passed) / 1000 : 0};
+}
+
+bool Session::canConfirm() const
+{
+    const auto snapshot = machine.snapshot();
+    return snapshot.state == Phase::OnTrial || snapshot.state == Phase::Saving ||
+           (snapshot.state == Phase::Idle && snapshot.reason == Cause::Confirmed);
 }
 
 const Trial *Session::confirmable() const
 {
-    const auto snapshot = machine.snapshot();
-    const bool can = snapshot.state == Phase::OnTrial || snapshot.state == Phase::Saving ||
-                     (snapshot.state == Phase::Idle && snapshot.reason == Cause::Confirmed);
-    return can ? &trial : nullptr;
+    return trialSource == Source::Signed && canConfirm() ? &trial : nullptr;
 }
 } // namespace fw::signed_at

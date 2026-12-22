@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/fsm.h"
+#include "plain_commands.h"
 #include "signed_batch.h"
 #include "signed_commands.h"
 #include "signed_confirmation.h"
@@ -16,6 +17,10 @@
 // restarts after 10 minutes. A restart for any other reason, such as a power
 // cut, brings the old values back as well. If the new settings make the task
 // hang, a timer of the board restarts the device a little later.
+//
+// Plain commands, whose sender nobody has checked, go the same way. What they may
+// write and restart is limited, and each answer goes out once. They confirm a trial
+// with its number instead of a secret. A signed trial still needs its secret.
 namespace fw::signed_at {
 constexpr uint32_t trialTime = 10 * 60000; // From the change until the confirmation.
 constexpr uint32_t replySettle = 2000;     // The queue stays empty this long.
@@ -71,6 +76,10 @@ public:
     // a Confirmation is always polled.
     bool ready() const { return machine.state() == Phase::Idle || machine.state() == Phase::OnTrial; }
     void handle(const Event &event, uint32_t now);
+    // Call before the first event. restarted: the device was not switched on just
+    // now, so plain commands may have restarted it. The first plain trial has the
+    // number after seed.
+    void begin(uint32_t now, bool restarted, uint32_t seed);
     // Call at least once per second, also while the feature is switched off.
     void poll(uint32_t now);
 
@@ -78,19 +87,25 @@ public:
     {
         Phase phase;
         Cause cause;
-        uint32_t index;       // Of the trial.
+        Source source;        // Of the trial.
+        uint32_t index;       // Of the trial. The number of a plain one has one decimal digit.
         uint32_t secondsLeft; // Until the old values return. Only on trial.
     };
     Status status(uint32_t now) const;
 
-    // For Confirmation::follow() after every poll(). A trial can be confirmed
+    // For Confirmation::follow() after every poll(). nullptr for a plain trial, which
+    // comes to handle() as an event. A trial can be confirmed
     // only while its settings are in use, so not before the owner has seen them
     // work. After that a repeated confirmation still gets its answer.
     const Trial *confirmable() const;
 
 private:
     void run(const Event &event, uint32_t now);
-    void answer(const char *to, uint32_t index, const char *text);
+    void start(const Event &event, uint32_t now);
+    void confirm(const Event &event, uint32_t now);
+    bool canConfirm() const;
+    void answer(const char *to, Source source, uint32_t index, const char *text);
+    void answerTrial(const char *text) { answer(sender, trialSource, trial.index, text); }
     void change(uint32_t now);
     void giveUp(Signal signal, const char *reason, uint32_t now);
     void keep(uint32_t now);
@@ -99,8 +114,11 @@ private:
 
     Board &board;
     fsm::Machine<Phase, Signal, Cause> machine{Phase::Idle, Signal::Init, Cause::Initial, 0};
+    PlainLimits limits;
+    uint32_t plainTrials = 0;
     // The batch on trial.
     Trial trial;
+    Source trialSource = Source::Signed;
     uint32_t applied = 0, tried = 0; // The change, and the last try to save it.
     char sender[callSize] = {};
     char commands[commandChars + 1] = {};

@@ -1,5 +1,7 @@
 #include "config.h"
 #include "config_persistence.h"
+#include "esp_random.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "app/firmware_update.h"
 #include "handleATCommand.h"
@@ -35,7 +37,15 @@ uint32_t millis() { return now; }
 bool txIdle() { return true; }
 void wifiConfigApplyRequest() {}
 void esp_restart() { ++restarts; }
-void systemRestart(const char *) { assert(!"The session has restarted the device"); }
+static bool mayRestart = false;
+void systemRestart(const char *)
+{
+    assert(mayRestart);
+    ++restarts;
+}
+static esp_reset_reason_t resetReason = ESP_RST_POWERON;
+esp_reset_reason_t esp_reset_reason() { return resetReason; }
+uint32_t esp_random() { return 0; }
 esp_err_t esp_efuse_mac_get_default(uint8_t *mac)
 {
     const uint8_t id[] = {0x00, 0x00, 0xA1, 0xB2, 0xC3, 0xD4}; // N0CALL-10 in cases.py
@@ -160,7 +170,7 @@ static Taken offerAll(const std::vector<std::string> &parts)
 {
     Taken last = Taken::Chat;
     for (const auto &part : parts)
-        last = offer("N0CALL-7", part);
+        last = offer("N0CALL-7", part, "");
     return last;
 }
 
@@ -300,13 +310,131 @@ static void testConfirmed()
     expire(100000);
     assert(!restarts && timer.runs && timer.at == now + hangLimit);
     now = before;
-    assert(offer("N0CALL-7", trialConfirm) == Taken::Yes);
+    assert(offer("N0CALL-7", trialConfirm, "") == Taken::Yes);
     pass(1);
     assert(sent.back() == "N0CALL-7 #001 CONFIRMED" && fw::settings::flash.frequency == 433775 && !fw::settings::locked);
     // Also if the timer has just expired.
     assert(!timer.runs);
     timer.args.callback(timer.args.arg);
     assert(!restarts && !timer.runs && info().trial.phase == Phase::Idle);
+}
+
+// Every mode against signed, damaged, foreign and plain messages.
+static void testModes()
+{
+    assert(uploadKey(smallKey) == Upload::Ok);
+    const auto damage = [](std::vector<std::string> parts) {
+        parts.back().back() ^= 1;
+        return parts;
+    };
+    unsigned number = 0;
+    for (const CommandMode mode : {CommandMode::Off, CommandMode::Signed, CommandMode::Insecure})
+    {
+        assert(setMode(mode, true) == Switched::Ok);
+        commandsRun.clear();
+        sent.clear();
+        const bool insecure = mode == CommandMode::Insecure;
+        // Plain ones: with a number, without one, a command that is not allowed, and chat.
+        assert(offer("K1ABC", "AT+DIGI_EN=1", std::to_string(++number)) == (insecure ? Taken::Yes : Taken::Chat));
+        pass(1);
+        assert(offer("K1ABC", "AT+DIGI_EN?^AT", "") == (insecure ? Taken::Yes : Taken::Chat));
+        pass(1);
+        assert(offer("K1ABC", "AT+HTTP_PASSWORD=x", std::to_string(++number)) == (insecure ? Taken::Yes : Taken::Chat));
+        pass(1);
+        assert(offer("K1ABC", "AT!1", std::to_string(++number)) == (insecure ? Taken::Yes : Taken::Chat));
+        assert(offer("K1ABC", "ATTENTION please", std::to_string(++number)) == Taken::Chat);
+        assert(offer("K1ABC", "Hello", "") == Taken::Chat);
+        pass(20);
+        assert(commandsRun == (insecure ? std::vector<std::string>{"AT+DIGI_EN=1", "AT+DIGI_EN?", "AT"} : std::vector<std::string>{}));
+        assert(sent == (insecure ? std::vector<std::string>{"K1ABC 1/1 OK", "K1ABC 2/2 OK^OK", "K1ABC 0/1 NOT ALLOWED", "K1ABC NOT CONFIRMED"}
+                                 : std::vector<std::string>{}));
+        // A damaged batch and one of another station run in no mode.
+        commandsRun.clear();
+        sent.clear();
+        assert(offerAll(damage(one.parts)) == (mode == CommandMode::Signed ? Taken::Yes : Taken::Chat)); // Used up in the last one.
+        for (const std::string &part : one.parts)
+            offer("K1ABC", part, "");
+        pass(20);
+        assert(commandsRun.empty());
+        // A signed one runs once.
+        sent.clear();
+        offerAll(one.parts);
+        pass(60);
+        assert(commandsRun.size() == (mode == CommandMode::Signed) && info().next == (mode != CommandMode::Off));
+    }
+    // Insecure takes signed ones too. They keep their own confirmation.
+    assert(uploadKey(lossKey) == Upload::Ok && offerAll(damage(messagesOf(trialPackets))) == Taken::Yes);
+    pass(20);
+    assert(commandsRun.empty() && info().trial.phase == Phase::Idle);
+    startTrial();
+    assert(info().trial.source == Source::Signed && offer("N0CALL-7", "AT!1", "99") == Taken::Yes);
+    pass(1);
+    assert(sent.back() == "N0CALL-7 NOT CONFIRMED" && info().trial.phase == Phase::OnTrial);
+    assert(offer("N0CALL-7", trialConfirm, "") == Taken::Yes);
+    pass(1);
+    assert(sent.back() == "N0CALL-7 #001 CONFIRMED" && fw::settings::flash.frequency == 433775);
+}
+
+static void testInsecure()
+{
+    assert(setMode(CommandMode::Insecure, true) == Switched::Ok); // Without a key.
+    // The same message from a digipeater, from APRS-IS and as a retry.
+    for (const char *number : {"7", "7", "7", "8"})
+    {
+        assert(offer("N0CALL-7", "AT+DIGI_EN=1", number) == Taken::Yes);
+        pass(1);
+    }
+    assert(commandsRun.size() == 2 && sent.size() == 2);
+    // A trial, and only the number that the device has told confirms it.
+    commandsRun.clear();
+    assert(offer("N0CALL-7", "AT+RF_FREQ=433.775", "9") == Taken::Yes);
+    pass(10);
+    assert(sent[2] == "N0CALL-7 TRIAL, CONFIRM WITH AT!1 WITHIN 10 MIN" && sent[3] == "N0CALL-7 CONFIRM WITH AT!1: 1/1 OK");
+    assert(config.frequency == 433775 && fw::settings::flash.frequency == 0 && timer.runs);
+    for (const CommandMode mode : {CommandMode::Off, CommandMode::Signed})
+        assert(setMode(mode) == Switched::OnTrial);
+    assert(offer("K1ABC", "AT!2", "1") == Taken::Yes);
+    pass(1);
+    assert(sent.back() == "K1ABC NOT CONFIRMED" && fw::settings::flash.frequency == 0);
+    assert(offer("N0CALL-7", "AT!1", "10") == Taken::Yes);
+    pass(1);
+    assert(sent.back() == "N0CALL-7 CONFIRMED" && fw::settings::flash.frequency == 433775 && !timer.runs && !fw::settings::locked);
+    // Over the limit: no ACK, no answer, and nothing runs.
+    const size_t before = commandsRun.size();
+    unsigned taken = 0;
+    for (int i = 0; i < 20; ++i)
+    {
+        taken += offer("N0CALL-7", "AT", std::to_string(100 + i)) == Taken::Yes;
+        pass(1);
+    }
+    assert(taken == commandsRun.size() - before && taken <= 1);
+    // What still waits when the mode changes does not run.
+    pass(600);
+    assert(offer("N0CALL-7", "AT+DIGI_EN=1", "200") == Taken::Yes && setMode(CommandMode::Signed) == Switched::Ok);
+    pass(10);
+    assert(setMode(CommandMode::Insecure, true) == Switched::Ok);
+    pass(10);
+    assert(commandsRun.size() == before + taken);
+}
+
+// Without this limit, each restart that a stranger causes would allow the next one.
+static void testRestarted()
+{
+    resetReason = ESP_RST_SW;
+    assert(setMode(CommandMode::Insecure, true) == Switched::Ok);
+    pass(1);
+    for (const auto &[command, minutes] : {std::make_pair("AT+RESET", 60), std::make_pair("AT+RF_FREQ=433.775", 60), std::make_pair("AT+SAVECONFIG", 20)})
+    {
+        assert(offer("N0CALL-7", command, "1") == Taken::Yes);
+        pass(1);
+        assert(sent.back() == "N0CALL-7 NOT DONE, TRY AGAIN IN " + std::to_string(minutes) + " MIN");
+    }
+    assert(commandsRun.empty() && !fw::settings::locked);
+    pass(60 * 60);
+    mayRestart = true;
+    assert(offer("N0CALL-7", "AT+SAVECONFIG^AT+RESET", "2") == Taken::Yes);
+    pass(5);
+    assert(sent.back() == "N0CALL-7 2/2 OK^RESTART" && restarts && commandsRun.size() == 1);
 }
 
 int main(int argc, char **argv)
@@ -318,6 +446,12 @@ int main(int argc, char **argv)
         testForget();
     else if (argc > 1 && !strcmp(argv[1], "update"))
         testUpdate();
+    else if (argc > 1 && !strcmp(argv[1], "modes"))
+        testModes();
+    else if (argc > 1 && !strcmp(argv[1], "insecure"))
+        testInsecure();
+    else if (argc > 1 && !strcmp(argv[1], "restarted"))
+        testRestarted();
     else if (argc > 1)
         testConfirmed();
     else

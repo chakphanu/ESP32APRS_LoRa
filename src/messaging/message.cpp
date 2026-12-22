@@ -134,7 +134,7 @@ void handleIncomingAPRS(const char *line)
     if (message.to.size() != strlen(config.msg_mycall) ||
         strncasecmp(message.to.data(), config.msg_mycall, message.to.size()))
         return;
-    const auto taken = fw::signed_at::offer(message.from, message.text);
+    const auto taken = fw::signed_at::offer(message.from, message.text, fw::messages::messageNumber(message.number));
     if (taken == fw::signed_at::Receiver::Taken::Yes && !message.number.empty())
         sendAck(message.from, message.number);
     if (taken != fw::signed_at::Receiver::Taken::Chat)
@@ -172,8 +172,7 @@ void handleIncomingAPRS(const char *line)
         fw::messages::storeReceived(from, message, text);
         if (!message.number.empty())
             sendAck(message.from, message.number);
-        // A callsign and a shared key prove nothing about the sender,
-        // so the text is never run as a command, whatever config says.
+        // Chat never runs as a command. offer() has taken those that may run.
     }
     event_chatMessage(false);
 }

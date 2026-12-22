@@ -98,11 +98,16 @@ protected:
     ~IndexStore() = default;
 };
 
+// Who vouches for commands: a valid signature, or nobody. See plain_commands.h.
+enum class Source : uint8_t { Signed, Plain };
+
 struct Event
 {
-    // The last two come from a Confirmation, the others from a Receiver.
+    Source source = Source::Signed;
+    // The last two come from a Confirmation, the others from a Receiver. A
+    // PlainReceiver sends Run and Confirmed.
     enum class Kind { None, Ask, WrongSignature, NotStored, Expired, NoClock, Run, Confirmed, NotConfirmed } kind = Kind::None;
-    uint32_t index = 0;
+    uint32_t index = 0; // Plain and Confirmed: the number of the trial. Plain and Run: not used.
     char sender[callSize] = {};
     // Run: the commands with separators. Ask: the letters of the missing
     // parts, or "*" for all because some have a wrong version.
