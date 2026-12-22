@@ -86,7 +86,7 @@ class Board:
         for value_of in (lambda number: f"{70000 + number % 30000}.5", lambda number: str(70000 + number % 900000),
                          lambda number: str(300 + number % 60000), lambda number: str(number % 100 + 1)):
             wanted = every(settings, lambda number, old: value_of(number) if isinstance(old, Number) else None)
-            (_, got, _), = self.run(file_of({"sensorUnits": "1", "msgEnable": "true", **wanted}))
+            (_, got, _), = self.run(file_of({"sensorUnits": "2", "msgEnable": "true", **wanted}))
             for key, value in wanted.items():
                 if isinstance(value, list):
                     chosen[key] = [old or (new if new and float(new) == float(item) else None)
@@ -102,7 +102,7 @@ class Board:
         filler = every(settings, fill)
         for key, value in chosen.items():
             chosen[key] = [a or b for a, b in zip(value, filler[key])] if isinstance(value, list) else value or filler[key]
-        chosen["sensorUnits"] = "1"
+        chosen["sensorUnits"] = "2"
         chosen["cmdByMessage"] = '"signed"'
         return file_of(chosen)
 
@@ -156,7 +156,7 @@ def stored(board):
             on = number >> bit & 1
             return json.dumps(str(on)) if isinstance(old, str) and not isinstance(old, Number) else \
                 json.dumps(bool(on)) if isinstance(old, bool) else str(on)
-        board.run(file_of({**every(settings, value_of), "sensorUnits": "1"}))
+        board.run(file_of({**every(settings, value_of), "sensorUnits": "2"}))
 
 
 def old_files(board):

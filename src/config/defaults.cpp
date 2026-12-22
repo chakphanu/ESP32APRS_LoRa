@@ -7,7 +7,6 @@
 
 // What holds for all boards. board_defaults.cpp has what differs. A setting that neither
 // names is off, 0, empty or, for a pin, -1. message_commands is here to make it plain.
-// Non-ASCII unit labels below are UTF-8 bytes, as stored in the configuration.
 void defaultConfig(Configuration &config)
 {
     using namespace fw::settings;
@@ -216,16 +215,16 @@ void defaultConfig(Configuration &config)
     config.gnss_tcp_port = 8080;
     setText(config.gnss_tcp_host, "192.168.0.1");
 
-    setSensor(config.sensor[0], false, 0, 2, SENSOR_TEMPERATURE, "Temperature", "\302\260C");
-    setSensor(config.sensor[1], false, 0, 2, SENSOR_HUMIDITY, "Humidity", "%RH");
-    setSensor(config.sensor[2], false, 0, 2, SENSOR_PM25, "PM2.5", "\316\274g/m\302\263");
-    setSensor(config.sensor[3], false, 0, 2, SENSOR_PM100, "PM10.0", "\316\274g/m\302\263");
-    setSensor(config.sensor[4], false, 0, 2, SENSOR_CO2, "CO2", "ppm");
-    setSensor(config.sensor[5], false, 0, 2, SENSOR_CH2O, "CH2O", "\316\274g/m\302\263");
-    setSensor(config.sensor[6], false, 0, 2, SENSOR_TVOC, "TVOC", "\316\274g/m\302\263");
-    setSensor(config.sensor[7], false, 0, 2, SENSOR_PRESSURE, "Pressure", "hPa(mBar)");
-    setSensor(config.sensor[8], false, 0, 2, SENSOR_RAIN, "Rain", "mm.", 0.2F);
-    setSensor(config.sensor[9], false, 0, 2, SENSOR_WIND_SPD, "Wind Speed", "kPh");
+    setSensor(config.sensor[0], false, 0, 2, SENSOR_TEMPERATURE, "Temperature");
+    setSensor(config.sensor[1], false, 0, 2, SENSOR_HUMIDITY, "Humidity");
+    setSensor(config.sensor[2], false, 0, 2, SENSOR_PM25, "PM2.5");
+    setSensor(config.sensor[3], false, 0, 2, SENSOR_PM100, "PM10.0");
+    setSensor(config.sensor[4], false, 0, 2, SENSOR_CO2, "CO2");
+    setSensor(config.sensor[5], false, 0, 2, SENSOR_CH2O, "CH2O");
+    setSensor(config.sensor[6], false, 0, 2, SENSOR_TVOC, "TVOC");
+    setSensor(config.sensor[7], false, 0, 2, SENSOR_PRESSURE, "Pressure");
+    setSensor(config.sensor[8], false, 0, 2, SENSOR_RAIN, "Rain", 0.2F);
+    setSensor(config.sensor[9], false, 0, 2, SENSOR_WIND_SPD, "Wind Speed");
 
 #if (CORE_DEBUG_LEVEL > 0)
 #ifdef ARDUINO_USB_CDC_ON_BOOT

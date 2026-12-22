@@ -179,9 +179,7 @@ bool read(const Reading &reading, I2cSensorSource source)
     // An input at ground can read a little below 0 for the offset of the chip.
     if (counts < 0)
         counts = 0;
-    if (reading.inputs.sensor[idx].type == SENSOR_VOLTAGE)
-        return reading.publishRaw(idx, computeVolts(counts, gain));
-    return reading.publishRaw(idx, counts);
+    return reading.publishRaw(idx, computeVolts(counts, gain));
 }
 
 void invalidate(int controller)

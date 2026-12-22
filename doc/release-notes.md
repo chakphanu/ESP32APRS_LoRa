@@ -40,42 +40,41 @@ the new setting "Commands by APRS message":
 Insecure and Require signed need a web password of your own. Loading a settings file and a
 factory reset set it to Off. `AT+AT_CMD_MSG=` is gone; `AT+AT_CMD_MSG?` answers 0, 1 or 2.
 
-### Current is in A and power in W
+### Every quantity has one unit
 
-Every sensor of type Current now reads in A and every sensor of type Power in W. The
-INA219 used to read in mA and mW. The sensor page, the screen and the logs show both with
-three decimals. APRS weather (field `I`) and MQTT (`Current`) still send mA. Field `I` is left out
-above 9999 mA; it used to send 9999.
+A type of sensor now has one unit, whatever the sensor: current is in A, power in W, wind in km/h, temperature in
+degrees C and dust in ug/m3. The INA219 used to give mA and mW, and an ADS1115 gave the steps of its converter
+for every type but Voltage; it gives V now. The equation of a row still turns the reading of the input into the unit of
+its type. The screen, the sensor page and the logs show current and power with three decimals. APRS weather (field `I`)
+and MQTT (`Current`) still send mA. Field `I` is left out above 9999 mA; it used to send 9999.
+
+The settings are converted once, at the first start with this version:
+
+- A row whose unit was mA, mV, mW, F, m/s, mph or another known one gets a new equation and the unit of its type.
+- An INA219 row for A or W is told from one for mA or mW by its unit, and without one by the size of its factor.
+- A row of a plain input (ADC, counter, Modbus, MCP342x, ADS1115) that a weather field sends gets the type of this field.
+- The channels of position telemetry get a factor, so that they send the same numbers as before.
+- A row whose unit is not known keeps its equation and its unit.
+- Constant and square of a Rain row on a counter are set to 0. They were added at every reading, with or without rain.
+
+The file keeps for every row whether you should look at it, and why.
+
+**Save a copy of the settings before the update, and load that copy if you go back to an older version.** An older
+version does not convert the settings back. Its INA219 readings are then 1000 times too large and those of an ADS1115 8000
+or 16000 times. It also drops the factors of the telemetry channels and rounds small numbers. If you update again after
+that, no row is converted a second time, and every row is marked for you to check.
+
+Please check:
+
+- What receives field `I` or the MQTT value `Current` from a row that already gave A, such as
+  a PZEM with the factor 1. The value was 1000 times too small and is now right.
+- An INA219 row with a factor for another shunt.
+- Programs that read the log files: the unit of a column can be another one. The header line names it.
 
 The power of an INA219 has the sign of its current now, and it is right above 65.5 W: 24 V and 3 A used to
 show as -59 W. A reading right after the sensor lost its supply is left out instead of shown as 0. The INA219 is
 not tested on hardware with this version, only with the register values of its data sheet. It has to have the
 address 0x40 and the usual shunt of 0.1 ohm; for another shunt use the equation of the sensor.
-
-The device converts its settings once, after the first start with this version:
-
-- INA219 rows with the factor 0.001, or with the unit mA or mW.
-- PZEM current rows with the factor 1000.
-- Current rows of an analog input or Modbus with the unit mA, if weather field `I` uses them.
-- Position telemetry channels of such rows, so that they send the same numbers as before.
-
-Save a copy of the settings before the update. An older version does not convert them back:
-its INA219 readings and their telemetry are then 1000 times too large.
-
-Please check:
-
-- An INA219 row with another factor, for example 0.01 for another shunt. The factor is kept,
-  so the reading is now 1000 times smaller and the factor may have to change.
-- An INA219 row with a square factor, or with a constant and a unit other than mA or mW. It
-  is not converted.
-- A Current row of an analog input or Modbus behind weather field `I`. It has to give A. It is
-  converted only if its unit is exactly `mA`.
-- A telemetry channel of an INA219 or a converted row that has three or more decimals. It
-  is not converted and sends a number 1000 times smaller.
-- What receives field `I` or the MQTT value `Current` from a row that already gave A, such as
-  a PZEM with the factor 1. The value was 1000 times too small and is now right.
-- Programs that read the log files: Current and Power have three decimals, and INA219 values
-  are in the new unit.
 
 ### Old sensor readings are left out
 
@@ -237,7 +236,7 @@ Soil moisture and sound below zero are left out. They used to be sent as 0.
 
 The chip gives ppb, and this number was sent and shown as ug/m3. It is multiplied by 4.5 now. This
 is an approximation, since the right factor depends on the gas. The row, weather field `o` and position
-telemetry get the larger number. If the row already has a factor for this, set it back to 1.
+telemetry get the larger number. A row that already has a factor for this keeps showing what it did.
 
 ### Inputs that do not fit the type
 
@@ -268,7 +267,8 @@ not yet tested on a board.
 The sensor on the battery input and the dashboard show the same voltage now, since both use the factor
 of the dashboard. On the Heltec boards the sensor shows about 0.2 V less than before: it showed
 4.42 V when the dashboard had 4.20 V. On the BUOY it shows 1.67 times as much: 4.20 V where it showed 2.52 V.
-If you corrected the voltage with the equation of the sensor, set the equation back to a = 0, b = 1, c = 0.
+If you corrected the voltage with the equation of the sensor, it still shows what it did. The equation a = 0, b = 1,
+c = 0 gives the voltage of the dashboard.
 On the T-Beam 1W the sensor no longer shows 0 V in the first seconds after the start. The factors are not yet
 checked with a voltmeter on any of these boards.
 

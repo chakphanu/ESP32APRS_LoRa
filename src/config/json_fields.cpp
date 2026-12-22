@@ -3,7 +3,7 @@
 #include "config.h"
 #include "config/factory_key.h"
 #include "factory_intervals.h"
-#include "sensor_units.h"
+#include "normalize.h"
 #include "settings/intervals.h"
 #include "settings/pins.h"
 #include "settings/schema.h"
@@ -16,16 +16,15 @@
 namespace fw::settings {
 namespace {
 
-// Every file from this version on has this key. Without it, rows of current and power
-// can be in mA and mW, see convertSensorUnits().
-constexpr const char *sensorUnitsKey = "sensorUnits";
+// The version of the sensor rows, see normalize.h. The first files have no such key.
+constexpr const char *sensorUnitsKey = "sensorUnits", *sensorsKey = "Sensor";
 
 // Which commands of messages run. The second one is a switch that came before the modes.
 constexpr const char *commandModeKey = "cmdByMessage", *signedSwitchKey = "cmdOnMsgSigned";
 
 enum class Form : uint8_t
 {
-    Mark,        // always 1; read by convertOldFile()
+    UnitsVersion, // always that of this firmware; read by convertOldFile()
     CommandMode, // a word; read by commandModeOf()
     Value,
     List, // of values, or of rows that lie one after the other in the list
@@ -46,6 +45,7 @@ struct Entry
     const Entry *row = nullptr;   // List of rows
     bool pin = false;             // of the chip; -1 instead of one that the memory needs
     uint8_t least = 0;            // instead of a smaller number
+    bool marked = false;          // the unit of a sensor row, see unitMark
 };
 
 void doesNotFitTheTable() {} // Not constexpr, so a call ends the build.
@@ -99,6 +99,11 @@ constexpr Entry pin(Entry out)
     out.pin = true;
     return out;
 }
+constexpr Entry marked(Entry out)
+{
+    out.marked = true;
+    return out;
+}
 constexpr Entry atLeast(int least, Entry out)
 {
     out.least = fit<uint8_t>(least);
@@ -132,8 +137,9 @@ constexpr Entry sensorRow[] = {
     PART(SensorInfo, enable), PART(SensorInfo, port), PART(SensorInfo, address),
     PART(SensorInfo, samplerate), PART(SensorInfo, averagerate),
     PART(SensorInfo, eqns[0]), PART(SensorInfo, eqns[1]), PART(SensorInfo, eqns[2]),
-    PART(SensorInfo, type), PART(SensorInfo, parm), PART(SensorInfo, unit),
+    PART(SensorInfo, type), PART(SensorInfo, parm), marked(PART(SensorInfo, unit)),
 };
+static_assert(sizeof(SensorInfo::unit) >= unitBytes + sizeof(unitMark));
 
 // clang-format off
 #define RADIO(prefix, radio)                                                                            \
@@ -427,8 +433,9 @@ constexpr Entry entries[] = {
 #endif
 #endif
     SAVED("logFile", log),
-    {sensorUnitsKey, Form::Mark},
-    ROWS("Sensor", sensor, sensorRow),
+    {sensorUnitsKey, Form::UnitsVersion},
+    ROWS(sensorsKey, sensor, sensorRow),
+    SAVED("sensorNotes", sensor_notes),
     // PPP modem
 #ifdef PPPOS
     SAVED("pppEn", ppp_enable),
@@ -508,6 +515,21 @@ void writeFloat(JsonVariant target, float value)
     target.set(serialized(text));
 }
 
+void writeUnit(JsonVariant target, const char *unit)
+{
+    char text[unitBytes + sizeof(unitMark)];
+    copyUnit(text, unit);
+    strcat(text, unitMark);
+    target.set(text);
+}
+
+// Where the mark begins, or null.
+const char *markOf(const char *unit)
+{
+    const size_t length = strlen(unit), mark = strlen(unitMark);
+    return length >= mark && !strcmp(unit + length - mark, unitMark) ? unit + length - mark : nullptr;
+}
+
 void writeValue(const Entry &entry, const void *base, JsonVariant target)
 {
     switch (entry.store)
@@ -519,7 +541,12 @@ void writeValue(const Entry &entry, const void *base, JsonVariant target)
     case Store::I32: target.set(at<int32_t>(base, entry)); break;
     case Store::U32: target.set(at<uint32_t>(base, entry)); break;
     case Store::F32: writeFloat(target, at<float>(base, entry)); break;
-    case Store::Chars: target.set(&at<char>(base, entry)); break;
+    case Store::Chars:
+        if (entry.marked)
+            writeUnit(target, &at<char>(base, entry));
+        else
+            target.set(&at<char>(base, entry));
+        break;
     }
 }
 
@@ -561,7 +588,11 @@ void readValue(const Entry &entry, void *base, JsonVariantConst source)
     case Store::I32: readNumber<int32_t>(entry, base, source); break;
     case Store::U32: readNumber<uint32_t>(entry, base, source); break;
     case Store::F32: readNumber<float>(entry, base, source); break;
-    case Store::Chars: strlcpy(&at<char>(base, entry), source | entry.text, entry.size); break;
+    case Store::Chars:
+        strlcpy(&at<char>(base, entry), source | entry.text, entry.size);
+        if (const char *mark = entry.marked ? markOf(&at<char>(base, entry)) : nullptr)
+            (&at<char>(base, entry))[mark - &at<char>(base, entry)] = 0;
+        break;
     }
 }
 
@@ -627,7 +658,16 @@ bool convertOldFile(const JsonDocument &doc, Configuration &config)
         strlcpy(config.msg_key, fw::messages::factoryKey, sizeof(config.msg_key));
         strlcpy(config.msg_mycall, "NOCALL", sizeof(config.msg_mycall));
     }
-    return doc[sensorUnitsKey].isNull() && convertSensorUnits(config);
+    const int version = doc[sensorUnitsKey];
+    if (version >= sensorUnitsVersion)
+        return false;
+    uint16_t markedRows = 0;
+    constexpr unsigned parts = std::extent<decltype(sensorRow)>::value; // The unit is the last one.
+    for (unsigned i = 0; i < SENSOR_NUMBER; ++i)
+        if (markOf(doc[sensorsKey][i * parts + parts - 1] | ""))
+            markedRows |= uint16_t{1} << i;
+    normalizeSettings(config, version, markedRows);
+    return true; // Also without a change, for the version and the marks.
 }
 
 } // namespace
@@ -639,7 +679,7 @@ void toJson(const Configuration &config, JsonDocument &doc)
         const JsonString key(entry.key, true); // The document keeps the pointer.
         switch (entry.form)
         {
-        case Form::Mark: doc[key] = 1; break;
+        case Form::UnitsVersion: doc[key] = sensorUnitsVersion; break;
         case Form::CommandMode: doc[key] = wordOf(config.message_commands); break;
         case Form::Value: writeValue(entry, &config, doc[key].to<JsonVariant>()); break;
         case Form::List:

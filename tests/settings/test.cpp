@@ -310,7 +310,7 @@ static void testSensor()
     const auto put = [&](const char *key, const Value &value) { return set(sensorGroup, &sensor, key, value); };
     assert(put("type", number(32)) == Issue::None && put("type", number(33)) == Issue::OutOfRange);
     assert(put("input", number(34)) == Issue::None && put("input", number(35)) == Issue::OutOfRange);
-    assert(put("unit", text("\xc2\xb5g/m\xc2\xb3")) == Issue::None && put("unit", text("0123456789")) == Issue::TooLong);
+    assert(put("unit", text("\xc2\xb5g/m\xc2\xb3")) == Issue::None && put("unit", text("12345678")) == Issue::TooLong);
     assert(put("name", text("SoilMoisture")) == Issue::None && put("address", number(65535)) == Issue::None);
     assert(put("factor_a", number(1)) == Issue::None && put("factor_b", number(-2.5)) == Issue::None);
     assert(put("factor_c", number(1e7)) == Issue::OutOfRange && put("factor_c", number(3)) == Issue::None);

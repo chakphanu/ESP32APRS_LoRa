@@ -1,0 +1,44 @@
+#id	what	port	type	a	b	c	unit	oldraw	newraw	prec	off	field	newtype	na	nb	nc	nunit	web	log	aprs	mqtt	tlmold	tlm	reason	oldaprs
+H1a	INA219 current, square, 150.4 mA	27	20	0.0001	1	0	mA	150.4	0.1504	0	0	I	20	0.1	1	0	A	0.153 A	0.153	I0153	152.662	152	153	0	I0153
+H1b	INA219 power, square, 100 mW	27	21	0.001	1	0	mW	100	0.1	0	0	-	21	1	1	0	W	0.110 W	0.110	-	-	110	110	0	-
+H1c	INA219 current, constant, factory text A, 150.4 mA	27	20	0	1	-5	A	150.4	0.1504	0	0	I	20	0	1	-0.005	A	0.145 A	0.145	I0145	145.400	145	145	6	I0145
+H1d	INA219 power, constant, factory text W, 1806 mW	27	21	0	1	-5	W	1806	1.806	0	0	-	21	0	1	-0.005	W	1.801 W	1.801	-	-	1801	1801	6	-
+H1e	INA219, A with a corrected factor, 1504 mA	27	20	0	0.00102	0	A	1504	1.504	2	0	I	20	0	1.02	0	A	1.534 A	1.534	I1534	1534.080	153	153	1	I0002
+H1f	INA219, 10 mOhm shunt, A, chip reads 150.4 mA	27	20	0	0.01	0	A	150.4	0.1504	2	0	I	20	0	10	0	A	1.504 A	1.504	I1504	1504.000	150	150	1	I0002
+H1g	INA219, 100 A / 75 mV shunt, A, chip reads 376 mA	27	20	0	0.1333	0	A	376	0.376	1	0	I	20	0	133.3	0	A	50.121 A	50.121	left out	50120.800	501	501	1	I0050
+H1h	INA219 power, 10 mOhm shunt, W, chip reads 1806 mW	27	21	0	0.01	0	W	1806	1.806	1	0	-	21	0	10	0	W	18.060 W	18.060	-	-	180	181	0	-
+H1i	INA219, 200 mOhm shunt, mA, precision 3, chip reads 4.2 mA	27	20	0	0.5	0	mA	4.2	0.0042	3	0	I	20	0	0.5	0	A	0.002 A	0.002	I0002	2.100	2100	2100	0	I0002
+H1j	INA219, mA, precision 4, 0.42 mA	27	20	0	1	0	mA	0.42	0.00042	4	0	I	20	0	1	0	A	0.000 A	0.000	I0000	0.420	4200	4200	0	I0000
+H1k	PZEM current, corrected factor to mA, 1.234 A	23	20	0	1020	0	mA	1.234	1.234	0	0	I	20	0	1.02	0	A	1.259 A	1.259	I1259	1258.680	1258	1259	0	I1259
+H1l	PZEM power in mW, 2.5 W	23	21	0	1000	0	mW	2.5	2.5	0	0	-	21	0	1	0	W	2.500 W	2.500	-	-	2500	2500	0	-
+H1m	Modbus 16, mA with text A, register 1504	24	20	0	1	0	A	1504	1504	0	0	I	20	0	1	0	A	1504.000 A	1504.000	left out	1504000.000	1504	1504	1	I1504
+H1n	Modbus 16, text ma, register 1504	24	20	0	1	0	ma	1504	1504	0	0	I	20	0	0.001	0	A	1.504 A	1.504	I1504	1504.000	1504	1504	0	I1504
+H1o	Modbus 16, text "mA ", register 1504	24	20	0	1	0	mA 	1504	1504	0	0	I	20	0	0.001	0	A	1.504 A	1.504	I1504	1504.000	1504	1504	0	I1504
+H1p	Modbus 16, no text, register 1504	24	20	0	1	0		1504	1504	0	0	I	20	0	0.001	0	A	1.504 A	1.504	I1504	1504.000	1504	1504	6	I1504
+H1q	ADC, type Voltage, mA behind I, 1234 mV	2	19	0	0.5	0	mA	1234	1234	0	0	I	20	0	0.0005	0	A	0.617 A	0.617	I0617	617.000	617	617	5	I0617
+H1r	ADC, gives A, text mA by mistake, 1234 mV	2	20	0	0.0005	0	mA	1234	1234	3	0	I	20	0	0.0000005	0	A	0.001 A	0.001	I0001	0.617	617	617	0	I0001
+C1	CCS811 TVOC, own factor 4.5, 100 ppb	16	3	0	4.5	0	ppb	100	450	0	0	o	3	0	1	0	ug/m3	450 ug/m3	450.00	o0450	-	450	450	4	o0450
+C2	CCS811 TVOC, factor 1, 100 ppb	16	3	0	1	0	ppb	100	450	0	0	o	3	0	1	0	ug/m3	450 ug/m3	450.00	o0450	-	100	450	1	o0100
+C3	CCS811 TVOC, own factor 2 and constant 10, 100 ppb	16	3	0	2	10	ppb	100	450	0	0	o	3	0	0.444444444	10	ug/m3	210 ug/m3	210.00	o0210	-	210	210	4	o0210
+C4	CCS811 TVOC, own factor 4.5 and square, 100 ppb	16	3	0.001	4.5	0	ppb	100	450	0	0	o	3	0.0000493827160	1	0	ug/m3	460 ug/m3	460.00	o0460	-	460	460	4	o0460
+B1	Heltec battery, factory equation, 844.844994 mV	22	27	0	1	0	V	4.424773	4.2	2	0	B	27	0	1	0	V	4.20 V	4.20	B0420	4.20	442	420	1	B0442
+B2	Heltec battery, set with a voltmeter, 844.844994 mV	22	27	0	0.95	0	V	4.424773	4.2	2	0	B	27	0	0.936377	0.27075	V	4.20 V	4.20	B0420	4.20	420	420	4	B0420
+B3	BUOY battery, set with a voltmeter, 1500 mV	22	27	0	1.6667	0	V	2.519992	4.2	2	0	B	27	0	1.00002	0	V	4.20 V	4.20	B0420	4.20	420	420	4	B0420
+A1a	LM35 on an ADC, type Voltage, degC behind t, 250 mV	2	19	0	0.1	0	C	250	250	1	0	t	19	0	0.1	0	C	25.00 C	25.00	t077	25.00	250	250	4	t077
+A1b	Soil moisture on an ADC, type Voltage, % behind M, 1650 mV	2	19	0	0.02	0	%	1650	1650	1	0	M	14	0	0.02	0	%VWC	33.0 %VWC	33.00	M330	-	330	330	5	M330
+A1c	Modbus 16, type Voltage, %RH behind h, register 556	24	19	0	0.1	0	%RH	556	556	1	0	h	7	0	0.1	0	%RH	55.6 %RH	55.60	h56, H556	55.6	556	556	5	h56, H556
+A2	INA219, marked, no key, factor rounded by the old page	27	20	0	0.00002	0	A+	150.4	0.1504	0	0	I	20	0	0.00002	0	A	0.000 A	0.000	I0000	0.003	0	0	3	I0000
+S8a	Wind counter, 0.24 per read of 10 s, 50 pulses in 10 s	5	9	0	0.24	0	kPh	50	5	1	0	c, s	9	0	2.4	0	km/h	12.0 km/h	12.00	s007	12.0	120	120	0	s007
+S8b	Wind counter, sample time 0, 0.24, 5 pulses/s	5	9	0	0.24	0	kPh	-	5	1	0	c, s	9	0	0.24	0	km/h	1.2 km/h	1.20	s001	1.2	-	12	1	-
+A2b	Heltec, type Battery on an ADC pin, 857.142857 mV: raw, not the battery input	2	27	0	0.0049	0	V	857.142857	857.142857	2	0	B	27	0	0.0049	0	V	4.20 V	4.20	B0420	4.20	419	420	0	B0420
+D1	ADS1115 bus 0, soil moisture with a square, 5333 counts	31	14	0.0000001	0.005	0	%VWC	5333	0.3333125	1	0	M	14	25.6	80	0	%VWC	29.5 %VWC	29.51	M295	-	295	295	0	M295
+D2	ADS1115 bus 1, soil moisture with a square, 5333 counts	32	14	0.0000001	0.005	0	%VWC	5333	0.666625	1	0	M	14	6.4	40	0	%VWC	29.5 %VWC	29.51	M295	-	295	295	0	M295
+D3	Modbus 16, temperature in F, register 680	24	6	0	0.1	0	F	680	680	1	0	t	6	0	0.0555555556	-17.7777778	degC	20.00 degC	20.00	t068	20.00	680	680	1	t154
+D4	Modbus 16, type Voltage, psi, no field, register 1234	24	19	0	0.05	0	psi	1234	1234	1	0	-	32	0	0.05	0	psi	61.70 psi	61.70	-	-	617	617	4	-
+D5	Modbus 16, type Voltage, % behind h and M, register 556	24	19	0	0.1	0	%	556	556	1	0	h+M	19	0	0.1	0	%	55.60 %	55.60	h56, H556, M556	55.6	556	556	4	h56, H556, M556
+D6	BME280 temperature, garbled text of the old page, 25.0 degC	10	6	0	1	0	(garbled)	25	25	0	0	t	6	0	1	0	degC	25.00 degC	25.00	t077	25.00	25	25	0	t077
+D7	Key 2: wind counter, 0.24 per read of 10 s, 50 pulses in 10 s	5	9	0	0.24	0	km/h+	50	5	1	0	c, s	9	0	2.4	0	km/h	12.0 km/h	12.00	s007	12.0	120	120	0	s007
+D8	Key 2: INA219 in A, 150.4 mA	27	20	0	1	0	A+	0.1504	0.1504	3	0	I	20	0	1	0	A	0.150 A	0.150	I0150	150.400	150	150	0	I0150
+D9	Rain with a constant, 0.2 mm, 10 pulses in the first read	5	11	0	0.2	0.1	mm	10	10	1	0	-	11	0	0.2	0	mm	2.0 mm	2.00	-	-	21	20	1	-
+D10	Wind counter, marked, no key, 5 pulses/s	5	9	0	2.4	0	km/h+	5	5	1	0	c, s	9	0	2.4	0	km/h	12.0 km/h	12.00	s007	12.0	120	120	3	s007
+D11	Heltec battery, marked, no key	22	27	0	0.936377	0.27075	V+	4.2	4.2	2	0	B	27	0	0.936377	0.27075	V	4.20 V	4.20	B0420	4.20	420	420	3	B0420

@@ -25,7 +25,7 @@ while read -r line; do
     flags="-std=c++17 -O0 -w $flags -DLOG_FILE -DTEST_FACTORY_CONFIG=1 $ports"
     mkdir "$tmp/$name"
     printf '%s\n' ../../src/settings/*.cpp ../../src/config/groups.cpp ../../src/config/file.cpp \
-        ../../src/config/json_fields.cpp ../../src/config/sensor_units.cpp test.cpp complete.cpp | \
+        ../../src/config/json_fields.cpp ../../src/config/normalize.cpp test.cpp complete.cpp | \
         xargs -P "$(nproc)" -I{} sh -c '"$1" $2 -I../config -I"$3" -isystem "$4" -I../../include -I../../src -I../../src/config -c "$5" -o "$3/$6/$(basename "$5").o"' \
         sh "${CXX:-c++}" "$flags" "$tmp" "$json" {} "$name"
     for part in defaults board_defaults; do

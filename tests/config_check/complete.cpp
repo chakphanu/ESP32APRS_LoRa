@@ -3,6 +3,7 @@
 #include "LITTLEFS.h"
 #include "config/groups.h"
 #include "json_fields.h"
+#include "normalize.h"
 #include <cassert>
 #include <cstdio>
 #include <ctime>
@@ -58,10 +59,12 @@ struct Visitor
     template <size_t N> void leaf(char (&text)[N], const std::string &name) const
     {
         const std::string old(text, N);
-        memset(text, 'q', N - 1);
-        text[N - 1] = 0;
+        // The rest of a sensor unit is for the longer texts of older files.
+        const size_t room = std::is_same_v<char[N], decltype(SensorInfo::unit)> && name.find("sensor[") == 0 && name.find(".unit") != name.npos ? unitBytes : N - 1;
+        memset(text, 'q', room);
+        text[room] = 0;
         const std::string before = fileOf(config);
-        text[N - 2] = 'r'; // The last letter that has room.
+        text[room - 1] = 'r'; // The last letter that has room.
         compare(name, before, "not in the file, or cut");
         old.copy(text, N);
     }

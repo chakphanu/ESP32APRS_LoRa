@@ -138,8 +138,8 @@ void setBoardDefaults([[maybe_unused]] Configuration &config)
     config.uart0_enable = false;
     setGnssOnUart1(config, 19, -1);
     setText(config.wifi_ap_ssid, "LoRaTracker");
-    setSensor(config.sensor[0], true, 2, 0, SENSOR_BAT_VOLTAGE, "Battery", "V", 0.00768F);
-    setSensor(config.sensor[1], true, 18, 0, SENSOR_SAT_NUM, "Satellite", "");
+    setSensor(config.sensor[0], true, 2, 0, SENSOR_BAT_VOLTAGE, "Battery", 0.00768F);
+    setSensor(config.sensor[1], true, 18, 0, SENSOR_SAT_NUM, "Satellite");
     config.trk_interval = 10;
     setTrackerChannel(config, 0, 1, 2, "BAT", "V", 0.01F);
     setTrackerChannel(config, 1, 2, 0, "SAT", "", 1);
@@ -284,17 +284,17 @@ void setBoardDefaults([[maybe_unused]] Configuration &config)
     setI2c1(config, 21, 47);
     config.oled_enable = false;
 
-    setSensor(config.sensor[0], true, 15, 0, SENSOR_TEMPERATURE, "Temperature", "\302\260C", 1, 60);
-    setSensor(config.sensor[1], true, 15, 1, SENSOR_HUMIDITY, "Humidity", "%RH", 1, 60);
-    setSensor(config.sensor[2], true, 13, 2, SENSOR_PRESSURE, "Pressure", "hPa", 1, 60);
-    setSensor(config.sensor[3], true, 5, 1, SENSOR_RAIN, "Rain", "mm", 0.2F, 60);
+    setSensor(config.sensor[0], true, 15, 0, SENSOR_TEMPERATURE, "Temperature", 1, 60);
+    setSensor(config.sensor[1], true, 15, 1, SENSOR_HUMIDITY, "Humidity", 1, 60);
+    setSensor(config.sensor[2], true, 13, 2, SENSOR_PRESSURE, "Pressure", 1, 60);
+    setSensor(config.sensor[3], true, 5, 1, SENSOR_RAIN, "Rain", 0.2F, 60);
     // Davis Anemometer PN#6410
-    setSensor(config.sensor[4], true, 6, 2, SENSOR_WIND_SPD, "WindSpeed", "kPh", 0.06F, 60);
-    setSensor(config.sensor[5], true, 29, 0, SENSOR_WIND_DIR, "WindCourse", "\302\260", 0.00271F, 60);
-    setSensor(config.sensor[6], true, 29, 1, SENSOR_LUMINOSITY, "Luminosity", "W/m\302\263", 0.01412F, 60);
-    setSensor(config.sensor[7], true, 27, 0, SENSOR_VOLTAGE, "Voltage", "V", 1, 60);
-    setSensor(config.sensor[8], true, 27, 0, SENSOR_CURRENT, "Current", "A", 1, 60);
-    setSensor(config.sensor[9], true, 29, 3, SENSOR_VOLTAGE, "Voltage", "V", 0.00018F, 60);
+    setSensor(config.sensor[4], true, 6, 2, SENSOR_WIND_SPD, "WindSpeed", 0.06F, 60);
+    setSensor(config.sensor[5], true, 29, 0, SENSOR_WIND_DIR, "WindCourse", 0.00271F, 60);
+    setSensor(config.sensor[6], true, 29, 1, SENSOR_LUMINOSITY, "Luminosity", 0.01412F, 60);
+    setSensor(config.sensor[7], true, 27, 0, SENSOR_VOLTAGE, "Voltage", 1, 60);
+    setSensor(config.sensor[8], true, 27, 0, SENSOR_CURRENT, "Current", 1, 60);
+    setSensor(config.sensor[9], true, 29, 3, SENSOR_VOLTAGE, "Voltage", 0.00018F, 60);
 
     config.en_mqtt = true;
     setText(config.mqtt_topic, "/NAWS4/WEATHER/sample");
@@ -333,8 +333,8 @@ void setBoardDefaults([[maybe_unused]] Configuration &config)
     config.wifi_sta[1].enable = true;
     setText(config.wifi_sta[1].wifi_ssid, "BUOY");
     setText(config.wifi_sta[1].wifi_pass, "aprsthnetwork");
-    setSensor(config.sensor[0], true, 2, 1, SENSOR_TEMPERATURE, "Temperature", "\302\260C");
-    setSensor(config.sensor[1], true, 22, 0, SENSOR_BAT_VOLTAGE, "BAT", "V");
+    setSensor(config.sensor[0], true, 2, 1, SENSOR_TEMPERATURE, "Temperature");
+    setSensor(config.sensor[1], true, 22, 0, SENSOR_BAT_VOLTAGE, "BAT");
     config.sensor[0].averagerate = config.sensor[1].averagerate = 60;
     setTrackerChannel(config, 0, 1, 2, "TEMP", "\302\260C", 0.01F);
     setTrackerChannel(config, 1, 2, 2, "BAT", "V", 0.01F);

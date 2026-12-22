@@ -458,6 +458,7 @@ typedef struct Config_Struct
 
 	uint16_t log = 0;
 
+	uint8_t sensor_notes[SENSOR_NUMBER]; // SensorNote of config/normalize.h
 	SensorInfo sensor[SENSOR_NUMBER];
 
 	bool trk_tlm_avg[5];

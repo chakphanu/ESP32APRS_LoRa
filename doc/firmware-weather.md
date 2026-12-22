@@ -46,7 +46,7 @@ core รับ `SensorSnapshot` ที่คัดลอกแล้ว ปร�
 - sensor ชนิด Current ให้ค่าเป็น A และ Power เป็น W ทุกรุ่น driver แปลงหน่วยของชิปเอง
   field `I` ของ APRS, `Current` ของ MQTT และหน้า weather เป็น mA โดย `project` แปลงที่เดียว
   หน้า sensor, จอ และ log แสดงสองชนิดนี้ด้วยทศนิยมสามตำแหน่งตาม `readingDigits`
-  ไฟล์ settings ที่ไม่มี key `sensorUnits` ถูกแปลงตอนโหลดโดย `config/sensor_units.cpp` แล้วบันทึกหนึ่งครั้ง
+  ไฟล์ settings ที่ key `sensorUnits` ต่ำกว่ารุ่นนี้หรือไม่มี ถูกแปลงตอนโหลดโดย `config/normalize.cpp` แล้วบันทึกหนึ่งครั้ง
   หลังเริ่มระบบ รายการที่ผู้ใช้ต้องตรวจอยู่ใน [release notes](release-notes.md)
 - ตรวจ formatter โดยไม่มี Arduino และทดสอบ adapter กับ caller จริง
   ทวน release ทั้งหกบอร์ดและนับ heap, เวลา และ stack บน 1W แยกจากผลจำลอง

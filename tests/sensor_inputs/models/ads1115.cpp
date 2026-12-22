@@ -442,7 +442,7 @@ bool testAds(const std::string &test)
                 return false;
         }
         config.sensor[1].type = SENSOR_CURRENT;
-        return sampleRow(1) && sen[1].sample == samples[1] &&
+        return sampleRow(1) && sen[1].sample == volts(samples[1]) && // In V for every type.
                !sampleRow(4) && !sen[4].visable && countEvent("ads.begin") == 1 &&
                countEvent("ads.read") == 5 && countEvent("ads.result") == 5 &&
                countEvent("ads.preflight") == 1 && traceClean();
@@ -468,7 +468,7 @@ bool testAds(const std::string &test)
                     !sameRuntime(sen[0], local)) return false;
             }
             config.sensor[1].type = SENSOR_CURRENT;
-            return sampleRow(1) && sen[1].sample == adsMock[1].samples[3] &&
+            return sampleRow(1) && sen[1].sample == adsMock[1].samples[3] * (4.096f / 32768.0f) &&
                    countEvent("ads.read", 0) == 1 && countEvent("ads.read", 1) == 5 &&
                    countEvent("ads.begin", 1) == 1 && countEvent("ads.begin", 1, 0x72) == 0 &&
                    traceClean();

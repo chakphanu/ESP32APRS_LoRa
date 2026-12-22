@@ -13,12 +13,19 @@ done
 python3 writers.py
 for uart in 2 3; do
     "${CXX:-c++}" -std=c++17 -Os -I. -I"$tmp" -I"$json" -I../../include -I../../src -DSOC_UART_NUM=$uart -DSOC_I2C_NUM=2 -DPPPOS \
-        ../../src/config/file.cpp ../../src/config/json_fields.cpp ../../src/config/sensor_units.cpp test.cpp -o "$tmp/test"
+        ../../src/config/file.cpp ../../src/config/json_fields.cpp ../../src/config/normalize.cpp test.cpp -o "$tmp/test"
     "$tmp/test"
 done
-"${CXX:-c++}" -std=c++17 -Os -I. -I"$tmp" -I"$json" -I../../include -I../../src -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 -DPPPOS \
-    ../../src/config/file.cpp ../../src/config/json_fields.cpp ../../src/config/sensor_units.cpp sensor_units.cpp -o "$tmp/units"
-"$tmp/units"
+"${CXX:-c++}" -std=c++17 -Os -I. -I"$tmp" -I"$json" -I../../include -I../../src -I../../src/config -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 -DPPPOS \
+    ../../src/config/file.cpp ../../src/config/json_fields.cpp ../../src/config/normalize.cpp conversion.cpp -o "$tmp/conversion"
+"$tmp/conversion"
+# The battery of these two boards had another factor.
+for board in "" -DHELTEC_HTIT_TRACKER -DBUOY; do
+    "${CXX:-c++}" -std=c++17 -Os $board -I. -I"$tmp" -I"$json" -I../../include -I../../src -DBOOT_PIN=0 -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 -DPPPOS \
+        old_rows.cpp ../../src/config/file.cpp ../../src/config/json_fields.cpp ../../src/config/normalize.cpp ../../src/sensors/rows.cpp \
+        ../../src/weather/aprs.cpp ../../src/weather/json.cpp ../../src/weather/fields.cpp ../../src/weather/rain.cpp -o "$tmp/rows"
+    "$tmp/rows"
+done
 
 # The factory settings of every board, as older firmware has saved them.
 boards=../i2c_board
@@ -43,9 +50,9 @@ while read -r line; do
     done
     "${CXX:-c++}" $flags -I. -I"$tmp" -I"$json" -I../../include -c ../../src/config/file.cpp -o "$tmp/config.o" &
     "${CXX:-c++}" $flags -I. -I"$tmp" -I"$json" -I../../include -I../../src -c ../../src/config/json_fields.cpp -o "$tmp/json.o" &
-    "${CXX:-c++}" $flags -I. -I"$tmp" -I"$json" -I../../include -c sensor_units.cpp -o "$tmp/test.o" &
+    "${CXX:-c++}" $flags -I. -I"$tmp" -I"$json" -I../../include -I../../src/config -c conversion.cpp -o "$tmp/test.o" &
     "${CXX:-c++}" $flags -I. -I"$tmp" -I"$json" -I../../include -I../../src/config -c golden.cpp -o "$tmp/golden.o" &
-    "${CXX:-c++}" $flags -I. -I../../include -c ../../src/config/sensor_units.cpp -o "$tmp/units.o"
+    "${CXX:-c++}" $flags -I. -I../../include -c ../../src/config/normalize.cpp -o "$tmp/units.o"
     wait
     "${CXX:-c++}" $flags "$tmp/defaults.o" "$tmp/board_defaults.o" "$tmp/config.o" "$tmp/json.o" "$tmp/test.o" "$tmp/units.o" -o "$tmp/factory"
     "${CXX:-c++}" $flags "$tmp/defaults.o" "$tmp/board_defaults.o" "$tmp/config.o" "$tmp/json.o" "$tmp/golden.o" "$tmp/units.o" -o "$tmp/golden/$name"
