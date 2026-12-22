@@ -85,15 +85,20 @@ struct Flash final : IndexStore
 } flash;
 
 // Whether a plain command has ordered the restart that comes next.
-bool restartOrdered()
+enum class Mark : uint8_t { None, Ordered, Unreadable };
+Mark readMark()
 {
     nvs_handle_t flash;
-    if (nvs_open(space, NVS_READONLY, &flash) != ESP_OK)
-        return false;
     uint8_t ordered = 0;
-    nvs_get_u8(flash, orderEntry, &ordered);
-    nvs_close(flash);
-    return ordered;
+    esp_err_t result = nvs_open(space, NVS_READONLY, &flash);
+    if (result == ESP_OK)
+    {
+        result = nvs_get_u8(flash, orderEntry, &ordered);
+        nvs_close(flash);
+    }
+    if (result != ESP_OK && result != ESP_ERR_NVS_NOT_FOUND)
+        return Mark::Unreadable;
+    return ordered ? Mark::Ordered : Mark::None;
 }
 
 bool writeOrdered(bool ordered)
@@ -107,12 +112,15 @@ bool writeOrdered(bool ordered)
 }
 
 // Whether strangers may have caused this start, so that their limits must not begin
-// anew. Besides the restarts they order, a command could crash the device, and a
-// device that sleeps would give them new writes each time it wakes.
+// anew. Besides the restarts they order, a command could crash the device or empty a
+// weak battery by sending, and a device that sleeps would give them new writes each time
+// it wakes. If nobody can tell, they wait.
 bool strangersStarted()
 {
-    const bool ordered = restartOrdered();
-    if (ordered)
+    const Mark mark = readMark();
+    if (mark == Mark::Unreadable)
+        return true;
+    if (mark == Mark::Ordered)
         writeOrdered(false); // If that fails, the next start waits too.
     switch (esp_reset_reason())
     {
@@ -123,10 +131,11 @@ bool strangersStarted()
     case ESP_RST_INT_WDT:
     case ESP_RST_TASK_WDT:
     case ESP_RST_WDT:
+    case ESP_RST_BROWNOUT:
     case ESP_RST_DEEPSLEEP:
         return true;
     default:
-        return ordered;
+        return mark == Mark::Ordered;
     }
 }
 

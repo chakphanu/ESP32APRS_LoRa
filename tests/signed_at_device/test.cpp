@@ -178,10 +178,11 @@ void logged(const char *line) { logLines.push_back(line); }
 
 static std::vector<uint8_t> stored;
 static int ordered = -1; // The mark of an ordered restart. -1: never written.
+constexpr int unreadable = -2;
 static bool readable = true;
 esp_err_t nvs_open(const char *, nvs_open_mode_t mode, nvs_handle_t *)
 {
-    return !readable ? ESP_FAIL : mode == NVS_READONLY && stored.empty() && ordered < 0 ? ESP_ERR_NVS_NOT_FOUND : ESP_OK;
+    return !readable || (mode == NVS_READONLY && ordered == unreadable) ? ESP_FAIL : mode == NVS_READONLY && stored.empty() && ordered < 0 ? ESP_ERR_NVS_NOT_FOUND : ESP_OK;
 }
 esp_err_t nvs_get_blob(nvs_handle_t, const char *, void *out, size_t *size)
 {
@@ -745,8 +746,9 @@ static void testRestarted()
     struct Start { esp_reset_reason_t reason; int ordered; bool waits; };
     for (const Start &start : {Start{ESP_RST_POWERON, -1, false}, {ESP_RST_POWERON, 1, false}, {ESP_RST_EXT, 1, false},
                                {ESP_RST_SW, -1, false}, {ESP_RST_SW, 0, false}, {ESP_RST_SW, 1, true}, // From the web page or after an update: no mark.
-                               {ESP_RST_BROWNOUT, 0, false}, {ESP_RST_BROWNOUT, 1, true}, {ESP_RST_PANIC, 0, true},
-                               {ESP_RST_TASK_WDT, 0, true}, {ESP_RST_DEEPSLEEP, 0, true}})
+                               {ESP_RST_BROWNOUT, 0, true}, {ESP_RST_BROWNOUT, 1, true}, {ESP_RST_PANIC, 0, true},
+                               {ESP_RST_TASK_WDT, 0, true}, {ESP_RST_DEEPSLEEP, 0, true},
+                               {ESP_RST_POWERON, unreadable, true}, {ESP_RST_EXT, unreadable, true}, {ESP_RST_SW, unreadable, true}})
     {
         fflush(stdout);
         const pid_t child = fork();
@@ -754,7 +756,7 @@ static void testRestarted()
         {
             resetReason = start.reason;
             ordered = start.ordered;
-            assert(info().store == Info::Store::Empty && setMode(CommandMode::Insecure, true) == Switched::Ok);
+            assert(info().store == (ordered == unreadable ? Info::Store::Failed : Info::Store::Empty) && setMode(CommandMode::Insecure, true) == Switched::Ok);
             pass(1);
             if (start.waits)
                 testWaiting();
