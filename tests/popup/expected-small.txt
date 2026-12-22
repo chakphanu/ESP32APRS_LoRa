@@ -328,85 +328,85 @@ rendered ce622fb8
   10,1 small 0 "MESSAGE"
   2,10 small 1 "Msg: Third party"
 N0CALL-7>APRS:T#005,199,000,255,073,123,01101001
-rendered 930dbf22
+rendered b239cceb
   10,1 small 0 "TELEMETRY"
   0,12 small 1 "199Volt"
   20,12 small 1 "0"
   0,22 small 1 "255"
   21,22 small 1 "73"
-  0,32 small 1 "123.0"
+  0,32 small 1 "123"
 N0CALL-7>APRS:T#001,001,002,003,004,005,10000000
-rendered ab4f593d
+rendered d58473b0
   10,1 small 0 "TELEMETRY"
   0,12 small 1 "1Volt"
   20,12 small 1 "2"
   0,22 small 1 "3"
   21,22 small 1 "4"
-  0,32 small 1 "5.0"
+  0,32 small 1 "5"
 N0CALL-7>APRS:T#001,001,002,003,004,005,01000000
-rendered ab4f593d
+rendered d58473b0
   10,1 small 0 "TELEMETRY"
   0,12 small 1 "1Volt"
   20,12 small 1 "2"
   0,22 small 1 "3"
   21,22 small 1 "4"
-  0,32 small 1 "5.0"
+  0,32 small 1 "5"
 N0CALL-7>APRS:T#001,001,002,003,004,005,00100000
-rendered ab4f593d
+rendered d58473b0
   10,1 small 0 "TELEMETRY"
   0,12 small 1 "1Volt"
   20,12 small 1 "2"
   0,22 small 1 "3"
   21,22 small 1 "4"
-  0,32 small 1 "5.0"
+  0,32 small 1 "5"
 N0CALL-7>APRS:T#001,001,002,003,004,005,00010000
-rendered ab4f593d
+rendered d58473b0
   10,1 small 0 "TELEMETRY"
   0,12 small 1 "1Volt"
   20,12 small 1 "2"
   0,22 small 1 "3"
   21,22 small 1 "4"
-  0,32 small 1 "5.0"
+  0,32 small 1 "5"
 N0CALL-7>APRS:T#001,001,002,003,004,005,00001000
-rendered ab4f593d
+rendered d58473b0
   10,1 small 0 "TELEMETRY"
   0,12 small 1 "1Volt"
   20,12 small 1 "2"
   0,22 small 1 "3"
   21,22 small 1 "4"
-  0,32 small 1 "5.0"
+  0,32 small 1 "5"
 N0CALL-7>APRS:T#001,001,002,003,004,005,00000100
-rendered ab4f593d
+rendered d58473b0
   10,1 small 0 "TELEMETRY"
   0,12 small 1 "1Volt"
   20,12 small 1 "2"
   0,22 small 1 "3"
   21,22 small 1 "4"
-  0,32 small 1 "5.0"
+  0,32 small 1 "5"
 N0CALL-7>APRS:T#001,001,002,003,004,005,00000010
-rendered ab4f593d
+rendered d58473b0
   10,1 small 0 "TELEMETRY"
   0,12 small 1 "1Volt"
   20,12 small 1 "2"
   0,22 small 1 "3"
   21,22 small 1 "4"
-  0,32 small 1 "5.0"
+  0,32 small 1 "5"
 N0CALL-7>APRS:T#001,001,002,003,004,005,00000001
-rendered ab4f593d
+rendered d58473b0
   10,1 small 0 "TELEMETRY"
   0,12 small 1 "1Volt"
   20,12 small 1 "2"
   0,22 small 1 "3"
   21,22 small 1 "4"
-  0,32 small 1 "5.0"
+  0,32 small 1 "5"
 N0CALL-7>APRS:T#005,12.25,-0.04,1000.5,99999,7
-rendered 9a96d088
+rendered ed477455
   10,1 small 0 "TELEMETRY"
   0,12 small 1 "12.2Volt"
   20,12 small 1 "-0.0"
   0,22 small 1 "1000.5"
   21,22 small 1 "99999"
-  0,32 small 1 "7.0"
+  0,32 small 1 "7"
 N0CALL-7>APRS:T#005,,nan,3,,,
 skipped
 N0CALL-7>APRS:;WXSTN    *092345z4903.50N/07201.75W-|ss11223344|
@@ -428,21 +428,21 @@ rendered ce79c8bb
   0,36 small 1 "DX: "
   40,36 small 1 "6.8Km"
 N0CALL-7>APRS::N0CALL-7 :PARM.Battery,Btemp,AirTemp
-rendered ddf3034c
+rendered 61da2d65
   10,1 small 0 "TELEMETRY"
-  0,12 small 1 "0Volt"
-  20,12 small 1 "0"
-  0,22 small 1 "0"
-  21,22 small 1 "0"
-  0,32 small 1 "0.0"
+  0,12 small 1 "--"
+  20,12 small 1 "--"
+  0,22 small 1 "--"
+  21,22 small 1 "--"
+  0,32 small 1 "--"
 N0CALL-7>APRS::N0CALL-7 :EQNS.0,5.2,0
-rendered ddf3034c
+rendered 61da2d65
   10,1 small 0 "TELEMETRY"
-  0,12 small 1 "0Volt"
-  20,12 small 1 "0"
-  0,22 small 1 "0"
-  21,22 small 1 "0"
-  0,32 small 1 "0.0"
+  0,12 small 1 "--"
+  20,12 small 1 "--"
+  0,22 small 1 "--"
+  21,22 small 1 "--"
+  0,32 small 1 "--"
 @symbols
   / 6bf48616
   \ 97aee838

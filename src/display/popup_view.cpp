@@ -146,9 +146,10 @@ void setTelemetry(const TelemetryType &row, const char *call, PopupView &view)
         PopupView::Cell &cell = view.cells[i];
         const float value = row.VAL[i];
         copy(cell.name, row.PARM[i]);
-        // The last channel keeps its decimal.
-        const char *format = i < 4 && fmodf(value, 1) == 0 ? "%.0f%s" : "%.1f%s";
-        snprintf(cell.value, sizeof(cell.value), format, value, row.UNIT[i]);
+        if (row.ch_mask >> i & 1)
+            snprintf(cell.value, sizeof(cell.value), "%.*f%s", fmodf(value, 1) != 0, value, row.UNIT[i]);
+        else
+            copy(cell.value, fw::position::kUiUnavailable);
     }
     view.hasBits = row.bits_valid;
     view.bits = row.BITS;
