@@ -1,23 +1,40 @@
 #include "RadioMachine.hpp"
 
+#include <utility>
+
 namespace fw::radio {
+
+static uint16_t saturatedNext(uint16_t count)
+{
+    return count < UINT16_MAX ? count + 1 : count;
+}
+
+bool ReportLimit::allow(uint32_t nowMs)
+{
+    if (reported_ && nowMs - reportedMs_ < reportIntervalMs)
+        return false;
+    reportedMs_ = nowMs;
+    reported_ = true;
+    return true;
+}
 
 Step RadioMachine::next(const LinkFacts &facts, uint32_t nowMs)
 {
     if (state() == LinkState::Transmitting)
         return asyncTxProgress(facts.txDone, nowMs, machine_.snapshot().sinceMs) == TxProgress::Sending
                    ? Step::None : Step::FinishTx;
-    if (!facts.enabled)
+    const bool failed = state() == LinkState::Failed;
+    if (!facts.enabled || (failed && !deadlinePassed(nowMs, setupDue_)))
     {
         gate_.reset();
         return facts.txQueued ? Step::DropFrame : Step::None;
     }
-    if (!facts.present)
+    if (!facts.present || failed)
         return Step::Init;
     if (facts.frameReady)
         return Step::Receive;
     if (!facts.txQueued)
-        return deadlinePassed(nowMs, listenUntil_) ? Step::Init : Step::None;
+        return deadlinePassed(nowMs, setupDue_) ? Step::Init : Step::None;
     if (!facts.useCad)
         gate_.reset();
     else if (gate_.deferred(nowMs))
@@ -29,7 +46,17 @@ bool RadioMachine::arm(uint32_t nowMs, uint32_t windowMs)
 {
     if (!dispatch(LinkEvent::Arm, nowMs))
         return false;
-    listenUntil_ = nowMs + windowMs;
+    setupDue_ = nowMs + windowMs;
+    return true;
+}
+
+bool RadioMachine::fail(uint32_t nowMs, int16_t code)
+{
+    const bool worked = state() != LinkState::Off;
+    if (!dispatch(LinkEvent::Fail, nowMs))
+        return false;
+    setupDue_ = worked ? nowMs : nowMs + initRetryMs;
+    failures_ = {saturatedNext(failures_.count), code};
     return true;
 }
 
@@ -57,6 +84,10 @@ RadioMachine::Decision RadioMachine::rule(LinkState state, LinkEvent event)
         if (state == LinkState::Transmitting)
             return to(LinkState::Paused);
         break;
+    case LinkEvent::Fail:
+        if (state == LinkState::Off || state == LinkState::Listening || state == LinkState::Paused)
+            return to(LinkState::Failed);
+        break;
     }
     return Decision::reject(LinkReason::Refused);
 }
@@ -66,20 +97,22 @@ bool RadioMachine::dispatch(LinkEvent event, uint32_t nowMs)
     const auto outcome = machine_.dispatch(event, nowMs, rule);
     if (outcome != fw::fsm::Outcome::Rejected)
         return true;
-    const uint16_t count = refusals_.count < UINT16_MAX ? refusals_.count + 1 : UINT16_MAX;
-    refusals_ = {count, event, state()};
+    refusals_ = {saturatedNext(refusals_.count), event, state()};
     return false;
 }
 
 Refusals RadioMachine::takeRefusals(uint32_t nowMs)
 {
-    if (refusals_.count == 0 || (reported_ && nowMs - reportedMs_ < refusalReportMs))
+    if (refusals_.count == 0 || !refusalLimit_.allow(nowMs))
         return {};
-    const Refusals taken = refusals_;
-    refusals_ = {};
-    reportedMs_ = nowMs;
-    reported_ = true;
-    return taken;
+    return std::exchange(refusals_, {});
+}
+
+Failures RadioMachine::takeFailures(uint32_t nowMs)
+{
+    if (failures_.count == 0 || !failureLimit_.allow(nowMs))
+        return {};
+    return std::exchange(failures_, {});
 }
 
 } // namespace fw::radio

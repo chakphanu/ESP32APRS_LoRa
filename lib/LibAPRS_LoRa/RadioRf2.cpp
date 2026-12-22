@@ -145,11 +145,17 @@ void startRx1()
         uint8_t syncWord[] = {0xd9};
         radioHal1->setSyncWord(syncWord, sizeof(syncWord));
     }
-    rf2Link.arm(millis(), fw::radio::listenWindowMs(rf2Settings.mode == RF_MODE_G3RUH));
 
     rxState1.arm();
     // put module back to listen mode
-    radioHal1->startReceive();
+    const int16_t state = radioHal1->startReceive();
+    if (state != RADIOLIB_ERR_NONE)
+    {
+        disableInterrupt1();
+        rf2Link.fail(millis(), state);
+        return;
+    }
+    rf2Link.arm(millis(), fw::radio::listenWindowMs(rf2Settings.mode == RF_MODE_G3RUH));
 }
 
 static int16_t startRf2Tx(uint8_t *packet, size_t len)

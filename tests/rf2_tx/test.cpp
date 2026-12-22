@@ -166,7 +166,7 @@ static void lostState()
         assert(rf2Link.state() == fw::radio::LinkState::Listening);
     }
 
-    tick(fw::radio::refusalReportMs);
+    tick(fw::radio::reportIntervalMs);
     APRS_poll();
     assert(errorLogs == 2 && rf2Link.refusals().count == 0);
 

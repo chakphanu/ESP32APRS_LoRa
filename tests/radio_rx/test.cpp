@@ -143,7 +143,7 @@ static void lostState()
     init();
     // The tests above rearm by hand, which the machines refuse. Report that now.
     APRS_poll();
-    tick(fw::radio::refusalReportMs);
+    tick(fw::radio::reportIntervalMs);
     errorLogs = 0;
     for (const bool closed : {true, false})
     {
@@ -163,7 +163,7 @@ static void lostState()
         assert(rf1Link.state() == fw::radio::LinkState::Listening);
     }
 
-    tick(fw::radio::refusalReportMs);
+    tick(fw::radio::reportIntervalMs);
     APRS_poll();
     assert(errorLogs == 2 && rf1Link.refusals().count == 0);
 

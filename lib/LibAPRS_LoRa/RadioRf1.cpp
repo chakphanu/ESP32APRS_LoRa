@@ -84,7 +84,6 @@ void startRx()
         //      radioHal->fixedPacketLengthMode(RADIOLIB_SX126X_MAX_PACKET_LENGTH);
         //}
     }
-    rf1Link.arm(millis(), fw::radio::listenWindowMs(rf1Settings.mode == RF_MODE_G3RUH));
     // else if (rf1Settings.mode == RF_MODE_AIS)
     //{
     //  uint8_t syncWord[] = {0xcc, 0xcc, 0xcc};
@@ -99,7 +98,14 @@ void startRx()
 
     rxState.arm();
     // put module back to listen mode
-    radioHal->startReceive();
+    const int16_t state = radioHal->startReceive();
+    if (state != RADIOLIB_ERR_NONE)
+    {
+        disableInterrupt();
+        rf1Link.fail(millis(), state);
+        return;
+    }
+    rf1Link.arm(millis(), fw::radio::listenWindowMs(rf1Settings.mode == RF_MODE_G3RUH));
     // we're ready to receive more packets,
     // enable interrupt service routine
     // radioHal->setDio0Action(setFlag);
@@ -225,29 +231,31 @@ static bool transmitFixed(size_t length, uint8_t *syncWord, uint8_t syncLength)
 }
 
 // Returns the RF1 FSK receiver to its variable or FIFO length setup.
-static void restoreFskRx()
+static int16_t restoreFskRx()
 {
+    int16_t state = RADIOLIB_ERR_NONE;
     if (RadioSlot::isSX127x(rf1Settings.type))
     {
         if (rf1Settings.dio1 > -1)
         { // Use DIO1 for fifo interrupt
             radioHal->setFifoFullAction(fifoGet);
-            radioHal->fixedPacketLengthMode(0);
+            state = radioHal->fixedPacketLengthMode(0);
         }
         else
         {
-            radioHal->fixedPacketLengthMode(RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK);
+            state = radioHal->fixedPacketLengthMode(RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK);
             radioHal->setDio0Action(setFlag);
         }
     }
     else if (RadioSlot::isSX126x(rf1Settings.type))
     {
-        radioHal->fixedPacketLengthMode(RADIOLIB_SX126X_MAX_PACKET_LENGTH);
+        state = radioHal->fixedPacketLengthMode(RADIOLIB_SX126X_MAX_PACKET_LENGTH);
         radioHal->setDio0Action(setFlag);
     }
+    return state;
 }
 
-static bool transmitG3ruh(size_t length)
+static bool transmitG3ruh(size_t length, int16_t &restored)
 {
     fw::radio::encodeG3ruh(pollWork.frame, length); // Send LSB first
     radioHal->setCRC(0);
@@ -257,18 +265,18 @@ static bool transmitG3ruh(size_t length)
     const bool sent = transmitFixed(length, syncWordTX, 8);
     syncWordTX[0] = 0xd9;
     radioHal->setSyncWord(syncWordTX, 1);
-    restoreFskRx();
+    restored = restoreFskRx();
     return sent;
 }
 
-static bool transmitGfsk(size_t length)
+static bool transmitGfsk(size_t length, int16_t &restored)
 {
     fw::radio::encodeGfsk(pollWork.frame, length); // Send LSB first
     radioHal->fixedPacketLengthMode(length);
     radioHal->setCRC(1);
     uint8_t syncWordTX[] = {0x84, 0xB5, 0x12, 0xAD};
     const bool sent = transmitFixed(length, syncWordTX, 4);
-    restoreFskRx();
+    restored = restoreFskRx();
     return sent;
 }
 
@@ -288,18 +296,22 @@ static bool transmitRf1(bool useCad)
     LED_Status(200, 0, 0);
     const size_t length = loadTxFrame(rf1Settings.mode);
     rf1Link.startTx(millis());
+    int16_t restored = RADIOLIB_ERR_NONE;
     bool txSuccess;
     if (rf1Settings.mode == RF_MODE_G3RUH)
-        txSuccess = transmitG3ruh(length);
+        txSuccess = transmitG3ruh(length, restored);
     else if (rf1Settings.mode == RF_MODE_GFSK)
-        txSuccess = transmitGfsk(length);
+        txSuccess = transmitGfsk(length, restored);
     else
         txSuccess = length > 0 && radioHal->transmit(pollWork.frame, length) == RADIOLIB_ERR_NONE;
     rf1Link.endTx(millis());
     LED_Status(0, 0, 0);
     aprs_tx_callback(txSuccess);
     ax25_stateTx = false;
-    startRx();
+    if (restored == RADIOLIB_ERR_NONE)
+        startRx();
+    else
+        rf1Link.fail(millis(), restored);
     return true;
 }
 

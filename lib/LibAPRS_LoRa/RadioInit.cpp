@@ -15,12 +15,53 @@ struct RadioSetup
     uint8_t preamble, shaping, encoding;
 };
 
+// Asks a chip that failed for a sign of life. RadioLib would search a silent
+// SX126x for 10 s or more, which stops the poll and the other radio. Like
+// RadioLib this takes a constant 0x00 or 0xFF for a missing chip.
+static bool chipAnswers(uint8_t type, const RadioSetup &s)
+{
+    constexpr uint32_t limitMs = 20;
+    const bool sx127x = RadioSlot::isSX127x(type);
+    // SX127x: read RegVersion. Others: GetStatus, once BUSY (DIO0) is low.
+    const uint8_t command = sx127x ? 0x42 : 0xC0;
+    digitalWrite(s.nss, HIGH);
+    if (!sx127x)
+    {
+        if (s.dio0 >= 0)
+            pinMode(s.dio0, INPUT);
+        if (s.reset >= 0)
+        {
+            pinMode(s.reset, OUTPUT);
+            digitalWrite(s.reset, LOW);
+            delay(1);
+            digitalWrite(s.reset, HIGH);
+        }
+    }
+    const uint32_t start = millis();
+    do
+    {
+        if (sx127x || s.dio0 < 0 || !digitalRead(s.dio0))
+        {
+            spi.beginTransaction(SPISettings(2000000, MSBFIRST, SPI_MODE0));
+            digitalWrite(s.nss, LOW);
+            spi.transfer(command);
+            const uint8_t answer = spi.transfer(0);
+            digitalWrite(s.nss, HIGH);
+            spi.endTransaction();
+            if (answer != 0x00 && answer != 0xFF)
+                return true;
+        }
+        delay(1);
+    } while (millis() - start < limitMs);
+    return false;
+}
+
 // The caller has captured port.settings from *cfg.
 static bool initRadio(const RadioPort &port, const RadioSetup &s, const Configuration *cfg)
 {
     const fw::radio::RadioSettings &settings = port.settings;
-    bool ret = true;
-    int state = -1;
+    const bool failedBefore = port.link.state() == fw::radio::LinkState::Failed;
+    int16_t state = RADIOLIB_ERR_NONE;
 
     port.stop();
     const bool useFifo = settings.enabled && RadioSlot::usesFifo(settings.type, settings.mode, settings.dio1);
@@ -35,7 +76,7 @@ static bool initRadio(const RadioPort &port, const RadioSetup &s, const Configur
             port.hal->sleep();
         port.slot.clear();
         port.hal = nullptr;
-        return ret;
+        return true;
     }
 
     pinMode(s.nss, OUTPUT);
@@ -50,17 +91,22 @@ static bool initRadio(const RadioPort &port, const RadioSetup &s, const Configur
     }
 
     log_d("[%d] Begin... ", settings.type);
-    if ((settings.type == RF_SX1231) || (settings.type == RF_SX1233) || (settings.mode == RF_MODE_G3RUH) || (settings.mode == RF_MODE_AIS) || (settings.mode == RF_MODE_GFSK))
+    if (failedBefore && !chipAnswers(settings.type, s))
+        state = RADIOLIB_ERR_CHIP_NOT_FOUND;
+    else if ((settings.type == RF_SX1231) || (settings.type == RF_SX1233) || (settings.mode == RF_MODE_G3RUH) || (settings.mode == RF_MODE_AIS) || (settings.mode == RF_MODE_GFSK))
     {
         state = hal->beginFSK(s.freq + (s.freqOffset / 1000000.0), s.br, s.br * 0.25f, settings.bandwidthKhz, s.power, s.preamble, false, RF_TCXO_VOLTAGE);
-        ret = state == RADIOLIB_ERR_NONE;
         log_d("RF%u FSK begin, code %d", port.channel, state);
     }
     else
     {
         state = hal->begin(s.freq + (s.freqOffset / 1000000.0), settings.bandwidthKhz, s.sf, s.cr, s.sync, s.power, s.preamble, 1, RF_TCXO_VOLTAGE);
-        ret = state == RADIOLIB_ERR_NONE;
         log_d("RF%u LoRa begin, code %d", port.channel, state);
+    }
+    if (state != RADIOLIB_ERR_NONE)
+    {
+        port.link.fail(millis(), state);
+        return false;
     }
 
     if (settings.mode == RF_MODE_G3RUH || settings.mode == RF_MODE_GFSK)
@@ -70,16 +116,14 @@ static bool initRadio(const RadioPort &port, const RadioSetup &s, const Configur
             uint8_t syncWord[] = {0xd9};
             hal->setSyncWord(syncWord, sizeof(syncWord));
             hal->setCRC(0);
-            if (state != RADIOLIB_ERR_NONE)
-                ret = false;
         }
         else
         {
             uint8_t syncWordRX[] = {0x84, 0xB5, 0x12, 0xAD};
             hal->setSyncWord(syncWordRX, 4);
         }
-        state = hal->setDataShaping(s.shaping);
-        state = hal->setEncoding(s.encoding);
+        hal->setDataShaping(s.shaping);
+        hal->setEncoding(s.encoding);
         if (RadioSlot::isSX127x(settings.type))
         {
             if (useFifo)
@@ -117,10 +161,8 @@ static bool initRadio(const RadioPort &port, const RadioSetup &s, const Configur
         uint8_t syncWord[] = {0xcc, 0xcc};
         hal->setSyncWord(syncWord, 2);
         hal->setCRC(0);
-        if (state != RADIOLIB_ERR_NONE)
-            ret = false;
-        state = hal->setDataShaping(s.shaping);
-        state = hal->setEncoding(s.encoding);
+        hal->setDataShaping(s.shaping);
+        hal->setEncoding(s.encoding);
         if (RadioSlot::isSX126x(settings.type))
             hal->fixedPacketLengthMode(RADIOLIB_SX126X_MAX_PACKET_LENGTH);
         else
@@ -136,7 +178,7 @@ static bool initRadio(const RadioPort &port, const RadioSetup &s, const Configur
     hal->setOutputPower(s.power);
     port.rearm();
     hal->setRxBoostedGainMode(settings.rxBoost);
-    return ret;
+    return port.link.state() == fw::radio::LinkState::Listening;
 }
 
 bool APRS_init(Configuration *cfg)

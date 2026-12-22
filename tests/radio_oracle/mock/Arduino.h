@@ -19,7 +19,7 @@ inline unsigned errorLogs=0;
 #define _BV(x) (1U<<(x))
 #define cli() ((void)0)
 #define sei() ((void)0)
-constexpr int VSPI=1, HSPI=2, FSPI=3, OUTPUT=1, MSBFIRST=1, SPI_MODE0=0, HEX=16;
+constexpr int VSPI=1, HSPI=2, FSPI=3, INPUT=0, OUTPUT=1, LOW=0, HIGH=1, MSBFIRST=1, SPI_MODE0=0, HEX=16;
 class String {
     // The Arduino String short-string storage is inline. Preserve the
     // first bytes for legacy AIS sprintf calls that pass String through varargs.
@@ -39,7 +39,14 @@ public:
     friend String operator+(String a,const String &b){return a+=b;}
 };
 struct SPISettings {SPISettings(int hz,int o,int m){assert(hz==2000000 && o==MSBFIRST && m==SPI_MODE0);}};
-struct SPIClass {explicit SPIClass(int){} void begin(int sclk,int miso,int mosi){printf("SPI %d %d %d\n",sclk,miso,mosi);}};
+uint8_t spiTransfer(uint8_t);
+struct SPIClass {
+    explicit SPIClass(int){}
+    void begin(int sclk,int miso,int mosi){printf("SPI %d %d %d\n",sclk,miso,mosi);}
+    void beginTransaction(const SPISettings &){}
+    void endTransaction(){}
+    uint8_t transfer(uint8_t out){return spiTransfer(out);}
+};
 struct ESPType {int getFreeHeap(){return 123456;}};
 inline ESPType ESP;
 uint32_t millis();
@@ -48,4 +55,6 @@ long random(long,long);
 inline int digitalPinToInterrupt(int pin){return pin;}
 void detachInterrupt(int);
 void pinMode(int,int);
+void digitalWrite(int,int);
+int digitalRead(int);
 #include <freertos/task.h>

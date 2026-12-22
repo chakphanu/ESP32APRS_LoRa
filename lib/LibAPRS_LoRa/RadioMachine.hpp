@@ -10,9 +10,11 @@ namespace fw::radio {
 
 // Paused: the receiver is disarmed and the poll owns the chip. A pass must
 // not end in Paused; every path leaves it by arming, transmitting or closing.
+// Failed: a driver exists, but its setup or receiver start failed. The radio
+// neither receives nor transmits until a new setup succeeds.
 // A frame held back by a CAD backoff is not a state: cadGate() knows it.
-enum class LinkState : uint8_t { Off, Listening, Paused, Transmitting };
-enum class LinkEvent : uint8_t { Close, Arm, Pause, TxStart, TxEnd };
+enum class LinkState : uint8_t { Off, Listening, Paused, Transmitting, Failed };
+enum class LinkEvent : uint8_t { Close, Arm, Pause, TxStart, TxEnd, Fail };
 enum class LinkReason : uint8_t { Initial, Accepted, Refused };
 
 enum class Step : uint8_t { None, Init, Receive, Transmit, FinishTx, DropFrame };
@@ -34,7 +36,23 @@ struct Refusals {
     LinkEvent event; // The last refused event and the state that refused it.
     LinkState state;
 };
-inline constexpr uint32_t refusalReportMs = 60000;
+// Calls of fail() with the RadioLib code of the last one.
+struct Failures {
+    uint16_t count;
+    int16_t code;
+};
+// Each kind of report is given at most once in this time.
+inline constexpr uint32_t reportIntervalMs = 60000;
+
+class ReportLimit {
+public:
+    // True when a report may be given now, which starts the next interval.
+    bool allow(uint32_t nowMs);
+
+private:
+    uint32_t reportedMs_ = 0;
+    bool reported_ = false;
+};
 
 class RadioMachine {
 public:
@@ -50,6 +68,9 @@ public:
     // startTx() is then valid too. Otherwise rearm: that repairs the state from
     // Off and Paused. Transmitting ends only by endTx() or close().
     bool pause(uint32_t nowMs) { return dispatch(LinkEvent::Pause, nowMs); }
+    // The radio cannot be used and the receiver is off. A radio that worked is
+    // due for a setup at once, one whose setup failed after initRetryMs.
+    bool fail(uint32_t nowMs, int16_t code);
     // For the scan itself, while Paused.
     CadGate &cadGate() { return gate_; }
     bool startTx(uint32_t nowMs) { return dispatch(LinkEvent::TxStart, nowMs); }
@@ -57,8 +78,9 @@ public:
 
     // Refusals not reported yet.
     const Refusals &refusals() const { return refusals_; }
-    // Hands them over for one log line, at most once per refusalReportMs.
+    // These hand them over for one log line, or nothing while the limit holds.
     Refusals takeRefusals(uint32_t nowMs);
+    Failures takeFailures(uint32_t nowMs);
 
 private:
     using Decision = fw::fsm::Decision<LinkState, LinkReason>;
@@ -67,10 +89,10 @@ private:
 
     fw::fsm::Machine<LinkState, LinkEvent, LinkReason> machine_{LinkState::Off, LinkEvent::Close, LinkReason::Initial, 0};
     CadGate gate_;
-    uint32_t listenUntil_ = 0;
+    uint32_t setupDue_ = 0; // End of the listen window, or the retry time when Failed.
     Refusals refusals_{};
-    uint32_t reportedMs_ = 0;
-    bool reported_ = false;
+    Failures failures_{};
+    ReportLimit refusalLimit_, failureLimit_;
 };
 
 } // namespace fw::radio

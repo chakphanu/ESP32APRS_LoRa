@@ -287,12 +287,28 @@ void APRS_getHDLC(uint8_t *raw, size_t len)
     ax25_decode(&AX25);
 }
 
-// The numbers are those of LinkEvent and LinkState in RadioMachine.hpp.
-static void logRefusals(const char *radio, const fw::radio::Refusals &refusals)
+struct RadioReports
 {
-    if (refusals.count)
-        log_e("[%s] Refused %u radio events, last event %u in state %u", radio, (unsigned int)refusals.count,
-              (unsigned int)refusals.event, (unsigned int)refusals.state);
+    fw::radio::Refusals refusals;
+    fw::radio::Failures failures;
+};
+
+static RadioReports takeReports(const RadioPort &port)
+{
+    const uint32_t now = millis();
+    return {port.link.takeRefusals(now), port.link.takeFailures(now)};
+}
+
+// The numbers are those of LinkEvent and LinkState in RadioMachine.hpp and the
+// error codes of RadioLib.
+static void logReports(const char *radio, const RadioReports &reports)
+{
+    if (reports.refusals.count)
+        log_e("[%s] Refused %u radio events, last event %u in state %u", radio, (unsigned int)reports.refusals.count,
+              (unsigned int)reports.refusals.event, (unsigned int)reports.refusals.state);
+    if (reports.failures.count)
+        log_e("[%s] Radio failed %u times, last code %d", radio, (unsigned int)reports.failures.count,
+              (int)reports.failures.code);
 }
 
 // One pass over both radios under radioMutex. Returns true on radio activity.
@@ -310,13 +326,13 @@ bool APRS_poll(void)
 #ifdef RF2
     if (pollRf2())
         ret = true;
-    const fw::radio::Refusals rf2Refusals = rf2Port.link.takeRefusals(millis());
+    const RadioReports rf2Reports = takeReports(rf2Port);
 #endif
-    const fw::radio::Refusals rf1Refusals = rf1Port.link.takeRefusals(millis());
+    const RadioReports rf1Reports = takeReports(rf1Port);
     lock.unlock(); // Writing a log line can block on the serial port.
-    logRefusals("RF1", rf1Refusals);
+    logReports("RF1", rf1Reports);
 #ifdef RF2
-    logRefusals("RF2", rf2Refusals);
+    logReports("RF2", rf2Reports);
 #endif
     return ret;
 }

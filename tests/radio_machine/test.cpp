@@ -45,6 +45,11 @@ static void bring(RadioMachine &link, LinkState state, uint32_t now)
 {
     if (state == LinkState::Off)
         return;
+    if (state == LinkState::Failed)
+    {
+        assert(link.fail(now, -2));
+        return;
+    }
     assert(link.arm(now, window));
     if (state == LinkState::Listening)
         return;
@@ -72,6 +77,7 @@ static bool send(RadioMachine &link, LinkEvent event, uint32_t now)
     case LinkEvent::Pause: return link.pause(now);
     case LinkEvent::TxStart: return link.startTx(now);
     case LinkEvent::TxEnd: return link.endTx(now);
+    case LinkEvent::Fail: return link.fail(now, -2);
     }
     return false;
 }
@@ -80,19 +86,20 @@ static bool send(RadioMachine &link, LinkEvent event, uint32_t now)
 static void checkRuleMatrix()
 {
     constexpr LinkState states[] = {LinkState::Off, LinkState::Listening,
-                                    LinkState::Paused, LinkState::Transmitting};
+                                    LinkState::Paused, LinkState::Transmitting, LinkState::Failed};
     constexpr LinkEvent events[] = {LinkEvent::Close, LinkEvent::Arm, LinkEvent::Pause,
-                                    LinkEvent::TxStart, LinkEvent::TxEnd};
-    constexpr int R = -1, Off = 0, Lst = 1, Psd = 2, Air = 3;
-    constexpr int expected[4][5] = {
-        //            Close Arm  Pause Start End
-        /* Off */    {Off, Lst, R, R, R},
-        /* Listen */ {Off, R, Psd, R, R},
-        /* Paused */ {Off, Lst, R, Air, R},
-        /* On air */ {Off, R, R, R, Psd},
+                                    LinkEvent::TxStart, LinkEvent::TxEnd, LinkEvent::Fail};
+    constexpr int R = -1, Off = 0, Lst = 1, Psd = 2, Air = 3, Bad = 4;
+    constexpr int expected[5][6] = {
+        //            Close Arm  Pause Start End Fail
+        /* Off */    {Off, Lst, R, R, R, Bad},
+        /* Listen */ {Off, R, Psd, R, R, Bad},
+        /* Paused */ {Off, Lst, R, Air, R, Bad},
+        /* On air */ {Off, R, R, R, Psd, R},
+        /* Failed */ {Off, R, R, R, R, R},
     };
-    for (int s = 0; s < 4; s++)
-        for (int e = 0; e < 5; e++)
+    for (int s = 0; s < 5; s++)
+        for (int e = 0; e < 6; e++)
         {
             RadioMachine link;
             bring(link, states[s], 1000);
@@ -197,6 +204,58 @@ static void checkCadCancel()
     assert(!off.cadGate().deferred(1001));
 }
 
+// A failed radio waits for its retry. Only a radio that worked is due at once.
+static void checkFailed()
+{
+    for (const uint32_t start : {1000u, UINT32_MAX - 100})
+    {
+        RadioMachine link;
+        assert(link.fail(start, -2));
+        assert(link.next(idle(), start) == Step::None);
+        assert(link.next(queued(), start) == Step::DropFrame);
+        assert(link.next(missing(idle()), start) == Step::None);
+        assert(link.next(idle(), start + initRetryMs - 1) == Step::None);
+        // The setup comes first; it may still send the frame.
+        assert(link.next(queued(), start + initRetryMs) == Step::Init);
+        assert(link.next(idle(), start + initRetryMs) == Step::Init);
+        assert(link.next(disabled(queued()), start + initRetryMs) == Step::DropFrame);
+        assert(link.close(start) && link.arm(start, window));
+        assert(link.next(idle(), start + initRetryMs) == Step::None);
+
+        RadioMachine worked;
+        bringBusy(worked, start);
+        assert(worked.fail(start + 10, -705));
+        assert(worked.next(queued(true), start + 10) == Step::Init);
+        assert(worked.cadGate().deferred(start + 10)); // The frame keeps its wait.
+        // A setup that fails drops it, and the next frame gets a full wait.
+        assert(worked.close(start + 10) && worked.fail(start + 10, -2));
+        assert(worked.next(queued(true), start + 10) == Step::DropFrame);
+        assert(!worked.cadGate().deferred(start + 10));
+    }
+}
+
+static void checkFailureReports()
+{
+    RadioMachine link;
+    const uint32_t start = UINT32_MAX - 5;
+    assert(link.takeFailures(start).count == 0);
+    link.fail(start, -2);
+    const Failures first = link.takeFailures(start);
+    assert(first.count == 1 && first.code == -2);
+    for (const int16_t code : {-2, -705})
+    {
+        link.close(start);
+        link.fail(start, code);
+        assert(link.takeFailures(start + reportIntervalMs - 1).count == 0);
+    }
+    // A refusal has a limit of its own.
+    link.startTx(start);
+    assert(link.takeRefusals(start).count == 1);
+    const Failures second = link.takeFailures(start + reportIntervalMs);
+    assert(second.count == 2 && second.code == -705);
+    assert(link.takeFailures(start + 2 * reportIntervalMs).count == 0);
+}
+
 // A fault that repeats on every pass gives one report per minute.
 static void checkRefusalReports()
 {
@@ -206,18 +265,18 @@ static void checkRefusalReports()
     link.pause(start);
     const Refusals first = link.takeRefusals(start);
     assert(first.count == 1 && first.event == LinkEvent::Pause && first.state == LinkState::Off);
-    assert(link.takeRefusals(start + refusalReportMs).count == 0);
-    for (uint32_t ms = 0; ms < refusalReportMs; ms += 10)
+    assert(link.takeRefusals(start + reportIntervalMs).count == 0);
+    for (uint32_t ms = 0; ms < reportIntervalMs; ms += 10)
     {
         link.startTx(start + ms);
         assert(link.takeRefusals(start + ms).count == 0);
     }
-    const Refusals second = link.takeRefusals(start + refusalReportMs);
-    assert(second.count == refusalReportMs / 10 && second.event == LinkEvent::TxStart);
-    assert(link.takeRefusals(start + refusalReportMs).count == 0);
+    const Refusals second = link.takeRefusals(start + reportIntervalMs);
+    assert(second.count == reportIntervalMs / 10 && second.event == LinkEvent::TxStart);
+    assert(link.takeRefusals(start + reportIntervalMs).count == 0);
     for (int i = 0; i < 70000; i++)
         link.startTx(0);
-    assert(link.takeRefusals(start + 2 * refusalReportMs).count == UINT16_MAX);
+    assert(link.takeRefusals(start + 2 * reportIntervalMs).count == UINT16_MAX);
 }
 
 static void checkIndependentRadios()
@@ -238,6 +297,8 @@ int main()
     checkOnAir();
     checkCadWait();
     checkCadCancel();
+    checkFailed();
+    checkFailureReports();
     checkRefusalReports();
     checkIndependentRadios();
     puts("Radio machine passed");

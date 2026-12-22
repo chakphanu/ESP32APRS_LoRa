@@ -37,6 +37,9 @@ private:
 inline constexpr uint32_t rxListenWindowMs = 900000;
 inline constexpr uint32_t rxG3ruhWindowMs = 60000;
 
+// Wait after a failed setup before the poll tries again.
+inline constexpr uint32_t initRetryMs = 30000;
+
 // Signed difference keeps deadlines valid across a millis() wrap.
 constexpr bool deadlinePassed(uint32_t nowMs, uint32_t deadlineMs)
 {

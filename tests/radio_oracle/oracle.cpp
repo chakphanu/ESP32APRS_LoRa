@@ -28,7 +28,25 @@ static void (*onDelay)(unsigned long)=nullptr;
 void delay(unsigned long n){printf("delay %lu\n",n);clockMs+=n;if(onDelay)onDelay(n);}
 long random(long low,long high){assert(low<high);printf("random %ld %ld -> %ld\n",low,high,low);return low;}
 extern "C" time_t time(time_t *out) noexcept {constexpr time_t fixed=1797856200;if(out)*out=fixed;return fixed;}
+FakeRadio &byCs(int cs){assert(cs==15 || cs==25);return radios[cs==15?0:1];}
 void pinMode(int pin,int mode){printf("pin %d mode %d\n",pin,mode);}
+// A probe selects the chip itself; RadioLib is replaced as a whole.
+static int selectedCs=-1;
+void digitalWrite(int pin,int level){
+    if(pin==15 || pin==25)selectedCs=level==LOW?pin:-1;
+    else printf("pin %d level %d\n",pin,level);
+}
+int digitalRead(int pin){
+#ifdef RF2
+    if(pin==config.rf1_dio0_gpio)return radios[1].busy;
+#endif
+    assert(pin==config.rf_dio0_gpio);return radios[0].busy;
+}
+uint8_t spiTransfer(uint8_t out){
+    assert(selectedCs>=0);
+    printf("RF%d probe %02x\n",selectedCs==15?1:2,out);
+    return byCs(selectedCs).absent?0:0x22;
+}
 void detachInterrupt(int pin){printf("detach %d\n",pin);}
 int xTaskCreatePinnedToCore(void (*fn)(void *),const char *name,unsigned stack,void *arg,int priority,TaskHandle_t *out,int core){
     int channel=strcmp(name,"taskADDFifo1")==0?2:1;
@@ -41,7 +59,6 @@ int xTaskCreatePinnedToCore(void (*fn)(void *),const char *name,unsigned stack,v
 void vTaskDelete(TaskHandle_t p){assert(p->fn);printf("task delete RF%d\n",p->channel);p->fn=nullptr;}
 void vTaskDelay(unsigned){assert(taskId>0);throw WorkerYield{};}
 void runWorker(int channel){auto &w=workers[channel-1];assert(w.fn && taskId==0);taskId=channel;try{w.fn(w.arg);assert(false);}catch(const WorkerYield&){} taskId=0;}
-FakeRadio &byCs(int cs){assert(cs==15 || cs==25);return radios[cs==15?0:1];}
 void fire(int channel,bool viaFifo){
     auto &r=radios[channel-1];Action action=viaFifo?r.fifo:r.dio;
     assert(action);
@@ -135,6 +152,7 @@ static void init(bool expected=true){
 #endif
 }
 void checkLinks(); // library.cpp
+extern bool failuresExpected; // Set by a case that makes a radio fail.
 static void poll(const char *label){
     printf("POLL %s at %u\n",label,clockMs);
     bool value=APRS_poll();
@@ -354,6 +372,7 @@ static void fixedFailCase(){
 }
 #endif
 static void initFailCase(){
+    failuresExpected=true;
     configure(RF_MODE_G3RUH,RF_SX1278,true,true);
     radios[0].beginResult=radios[1].beginResult=-10;
     init(false);radios[0].beginResult=radios[1].beginResult=0;

@@ -422,6 +422,227 @@ static void claimWhileFifoBusy()
     }
 }
 
+static bool initChannel(int channel)
+{
+#ifdef RF2
+    if (channel == 2)
+        return APRS_init2(&config);
+#endif
+    return APRS_init(&config);
+}
+
+static bool txBusy(int channel)
+{
+#ifdef RF2
+    if (channel == 2)
+        return APRS_rf2TxBusy();
+#endif
+    return ax25_stateTx;
+}
+
+static void failurePass(const char *label)
+{
+    tick(10);
+    poll(label);
+}
+
+// A failed setup ends there. It is repeated after 30 s, not on each pass, and
+// the other radio works meanwhile.
+static void failedInitRetries()
+{
+    failuresExpected = true;
+    for (int channel = 1; channel <= radioCount; channel++)
+        for (const bool fsk : {false, true})
+        {
+            auto &radio = radios[channel - 1];
+            configure(fsk ? RF_MODE_G3RUH : RF_MODE_LoRa, fsk ? RF_SX1278 : RF_SX1262, false, true);
+            init();
+            radio.beginResult = -10;
+            const unsigned receives = radio.receives, begins = radio.begins;
+            assert(!initChannel(channel));
+            assert(radio.receives == receives && radio.begins == begins + 1);
+            const uint32_t failedAt = clockMs;
+            while (clockMs - failedAt < 29990)
+                failurePass("waiting for the retry");
+            assert(radio.begins == begins + 1);
+            if (radioCount == 2)
+            {
+                const int before = rxCallbacks;
+                inject(3 - channel, fsk ? fixtureG3ruh(secondPacket) : prefixPacket(secondPacket), false);
+                poll("the other radio receives");
+                assert(rxCallbacks == before + 1);
+            }
+            failurePass("retry fails");
+            assert(radio.begins == begins + 2 && radio.receives == receives);
+            radio.beginResult = 0;
+            tick(29999);
+            poll("before the next retry");
+            assert(radio.begins == begins + 2);
+            tick(1);
+            poll("retry succeeds");
+            assert(radio.begins == begins + 3 && radio.receives == receives + 1);
+            const int before = rxCallbacks;
+            inject(channel, fsk ? fixtureG3ruh(secondPacket) : prefixPacket(secondPacket), false);
+            poll("receives again");
+            assert(rxCallbacks == before + 1);
+        }
+}
+
+// RadioLib searches a silent SX126x for 10 s or more. A retry asks the chip
+// first, so the pass stays short, and finds it when it answers again.
+static void silentChipRetry()
+{
+    failuresExpected = true;
+    for (int channel = 1; channel <= radioCount; channel++)
+        for (const int type : {RF_SX1262, RF_SX1278})
+            for (const bool busy : {false, true})
+            {
+                if (busy && type == RF_SX1278)
+                    continue; // No BUSY pin.
+                auto &radio = radios[channel - 1];
+                configure(RF_MODE_LoRa, type, false, true);
+                init();
+                radio.beginResult = -2;
+                assert(!initChannel(channel));
+                (busy ? radio.busy : radio.absent) = true;
+                const unsigned begins = radio.begins;
+                for (int retry = 0; retry < 3; retry++)
+                {
+                    tick(30000);
+                    const uint32_t start = clockMs;
+                    poll("no answer");
+                    assert(radio.begins == begins && clockMs - start <= 25);
+                }
+                radio.busy = radio.absent = false;
+                radio.beginResult = 0;
+                tick(30000);
+                poll("the chip answers");
+                assert(radio.begins == begins + 1);
+                const int before = rxCallbacks;
+                inject(channel, prefixPacket(secondPacket), false);
+                poll("receives again");
+                assert(rxCallbacks == before + 1);
+            }
+}
+
+// A frame for a radio that failed is reported as not sent, so neither the
+// queue nor a Web save waits for the radio.
+static void failedRadioDropsFrame()
+{
+    failuresExpected = true;
+    for (int channel = 1; channel <= radioCount; channel++)
+    {
+        configureLora(true);
+        init();
+        radios[channel - 1].beginResult = -2;
+        assert(!initChannel(channel));
+        const int before = txCallbacks;
+        sendFresh(channel, shortPacket);
+        poll("dropped");
+        assert(!sentOn(channel) && !txBusy(channel));
+        assert(channel == 2 || (txCallbacks == before + 1 && !lastTxSuccess));
+        radios[channel - 1].beginResult = 0;
+        // Due for a retry: the radio is set up first and then sends the frame.
+        tick(30000);
+        sendFresh(channel, secondPacket);
+        poll("set up and sent");
+        assert(sentOn(channel));
+#ifdef RF2
+        if (channel == 2)
+            finishRf2();
+#endif
+    }
+}
+
+// startReceive() fails on a radio that worked: the next pass sets it up.
+static void failedRearm()
+{
+    failuresExpected = true;
+    for (int channel = 1; channel <= radioCount; channel++)
+    {
+        auto &radio = radios[channel - 1];
+        configureLora(false);
+        init();
+        const int before = rxCallbacks;
+        inject(channel, prefixPacket(secondPacket), false);
+        radio.receiveResult = -705;
+        const unsigned begins = radio.begins;
+        poll("frame delivered, rearm fails");
+        assert(rxCallbacks == before + 1 && radio.begins == begins);
+        sendFresh(channel, shortPacket); // Kept: the retry is due at once.
+        radio.receiveResult = 0;
+        poll("set up again");
+        assert(radio.begins == begins + 1 && sentOn(channel));
+#ifdef RF2
+        if (channel == 2)
+            finishRf2();
+#endif
+        // The setup itself cannot start the receiver: wait before the next one.
+        radio.receiveResult = -705;
+        assert(!initChannel(channel));
+        for (int pass = 0; pass < 100; pass++)
+            failurePass("waiting");
+        assert(radio.begins == begins + 2);
+        radio.receiveResult = 0;
+        tick(30000);
+        poll("retry");
+        assert(radio.begins == begins + 3);
+    }
+}
+
+// The packet length of the receiver cannot be restored after a transmit.
+static void failedRestore()
+{
+    failuresExpected = true;
+    for (const int mode : {RF_MODE_G3RUH, RF_MODE_GFSK})
+        for (const int type : {RF_SX1262, RF_SX1278})
+            for (const bool fifo : {false, true})
+            {
+                configure(mode, type, fifo, true);
+                init();
+                radios[0].fixedResult = -20;
+                const unsigned receives = radios[0].receives, begins = radios[0].begins;
+                sendFresh(1, secondPacket);
+                poll("sent, restore fails");
+                assert(sentOn(1) && lastTxSuccess && !ax25_stateTx);
+                assert(radios[0].receives == receives && radios[0].begins == begins);
+                radios[0].fixedResult = 0;
+                poll("set up again");
+                assert(radios[0].begins == begins + 1 && radios[0].receives == receives + 1);
+            }
+}
+
+// The first failure is logged at once, repeated ones at most once a minute.
+static void failureLogs()
+{
+    failuresExpected = true;
+    for (int channel = 1; channel <= radioCount; channel++)
+    {
+        configureLora(false);
+        init();
+        errorLogs = 0;
+        radios[channel - 1].beginResult = -2;
+        assert(!initChannel(channel));
+        poll("first failure");
+        assert(errorLogs == 1);
+        for (int minute = 1; minute <= 5; minute++)
+        {
+            for (int pass = 0; pass < 6000; pass++)
+                failurePass("failed");
+            assert(errorLogs >= unsigned(minute) && errorLogs <= unsigned(minute) + 1);
+        }
+        radios[channel - 1].beginResult = 0;
+        tick(60000);
+        poll("works again");
+        tick(60000);
+        poll("the last failures are reported");
+        const unsigned logs = errorLogs;
+        tick(60000);
+        poll("quiet");
+        assert(errorLogs == logs);
+    }
+}
+
 // Each radio is set up again after 900 s (60 s in G3RUH mode) without a frame.
 // The deadline is inclusive and holds across the wrap of the clock.
 static void receiveDeadline()
@@ -680,6 +901,12 @@ static const std::map<std::string, void (*)()> cases{
     {"ready-frame-at-deadline", readyFrameAtDeadline},
     {"frame-before-claim", frameBeforeClaim},
     {"claim-while-fifo-busy", claimWhileFifoBusy},
+    {"failed-init-retries", failedInitRetries},
+    {"silent-chip-retry", silentChipRetry},
+    {"failed-radio-drops-frame", failedRadioDropsFrame},
+    {"failed-rearm", failedRearm},
+    {"failed-restore", failedRestore},
+    {"failure-logs", failureLogs},
     {"enable-creates-radio", enableCreatesRadio},
     {"disable-during-cad-wait", disableDuringCadWait},
     {"cad-is-lora-only", cadIsLoraOnly},

@@ -4,7 +4,7 @@
 #define RADIOLIB_SX127X_RXCONTINUOUS 0
 #define RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK 64
 #define RADIOLIB_SX126X_MAX_PACKET_LENGTH 255
-constexpr int RADIOLIB_ERR_NONE=0,RADIOLIB_ERR_NULL_POINTER=-1,RADIOLIB_ERR_CRC_MISMATCH=-2,RADIOLIB_ERR_PACKET_TOO_LONG=-3;
+constexpr int RADIOLIB_ERR_NONE=0,RADIOLIB_ERR_NULL_POINTER=-1,RADIOLIB_ERR_CHIP_NOT_FOUND=-2,RADIOLIB_ERR_CRC_MISMATCH=-2,RADIOLIB_ERR_PACKET_TOO_LONG=-3;
 constexpr int RADIOLIB_CHANNEL_FREE=1,RADIOLIB_PREAMBLE_DETECTED=2,RADIOLIB_LORA_DETECTED=3;
 using Bytes=std::vector<uint8_t>;
 using Action=void (*)();
@@ -12,14 +12,15 @@ struct FakeRadio {
     Bytes rx,tx;
     Bytes rxNext; // Completes between the length query and the data read.
     Action dio=nullptr,fifo=nullptr;
-    int readResult=0,txResult=0,beginResult=0,fixedResult=0,cadResult=RADIOLIB_CHANNEL_FREE;
+    int readResult=0,txResult=0,beginResult=0,receiveResult=0,fixedResult=0,cadResult=RADIOLIB_CHANNEL_FREE;
     float rssi=-100,snr=3.25,freqError=124.5;
     bool irqOnCad=false,irqOnStart=false,irqOnTx=false;
     size_t fifoOffset=0;
     size_t fifoChunk=19;
     Action onFifoRead=nullptr;
     bool edgeDuringRead=false;
-    unsigned fifoAdds=0,receives=0,scans=0;
+    unsigned fifoAdds=0,receives=0,scans=0,begins=0;
+    bool absent=false,busy=false; // How the chip answers a probe.
     Action onReceive=nullptr; // Runs inside startReceive().
     float currentLimit=0;
     int fixedLength=-1;
