@@ -920,6 +920,15 @@ int main()
         assert(record.raw == owned && !strcmp(record.raw, text) && record.length == strlen(text) + 1);
     }
     assert(!resizeCalls && record.capacity == 64);
+    // The storage holds 64 bytes with the NUL, and not one more.
+    std::string full = "N0CALL>APRS:>";
+    full.resize(63, 'x');
+    assert(pkgListUpdate(workspace, "N0CALL", full.c_str(), FILTER_STATUS, false, &info) == 0);
+    assert(!resizeCalls && record.raw == owned && record.raw == full && record.length == 64);
+    assert(pkgListUpdate(workspace, "N0CALL", (full + "x").c_str(), FILTER_STATUS, false, &info) == -1);
+    assert(resizeCalls == 1 && record.raw == owned && record.raw == full && record.length == 64);
+    assert(pkgListUpdate(workspace, "N0CALL", "N0CALL>APRS:>", FILTER_STATUS, false, &info) == 0);
+    resizeCalls = 0;
     // A line that needs more keeps the old row when there is no memory.
     const std::string longest = "N0CALL>APRS:>" + std::string(350, 'x');
     assert(pkgListUpdate(workspace, "N0CALL", longest.c_str(), FILTER_STATUS, false, &info) == -1);
