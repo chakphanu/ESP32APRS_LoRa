@@ -74,7 +74,8 @@ static Issue at(const Result &result, const char *key) { return result.issues[fi
 static void testTable()
 {
     for (const Group *group : {&radioGroup, &transmitGroup, &serverGroup, &weatherGroup, &weatherSourcesGroup, &sensorGroup,
-                               &igateGroup, &igateBeaconGroup, &digiGroup, &digiBeaconGroup, &trackerGroup, &trackerPositionGroup, &filterGroup, &uplinkFilterGroup, &channelGroup})
+                               &igateGroup, &igateBeaconGroup, &digiGroup, &digiBeaconGroup, &trackerGroup, &trackerPositionGroup, &telemetryGroup, &telemetryNumberGroup, &telemetryBitGroup,
+                               &filterGroup, &uplinkFilterGroup, &channelGroup})
     {
         assert(group->count <= maxFields && group->size <= maxDraft);
         for (unsigned i = 0; i < group->count; ++i)
@@ -282,7 +283,7 @@ static void testPlaces()
     static Configuration from, to;
     for (unsigned i = 0; i < sizeof(from); ++i)
         reinterpret_cast<uint8_t *>(&from)[i] = i * 7 + i / 256;
-    for (const Group *group : {&igateGroup, &igateBeaconGroup, &digiGroup, &digiBeaconGroup, &trackerGroup, &trackerPositionGroup})
+    for (const Group *group : {&igateGroup, &igateBeaconGroup, &digiGroup, &digiBeaconGroup, &trackerGroup, &trackerPositionGroup, &telemetryGroup})
     {
         alignas(8) uint8_t draft[maxDraft] = {}, again[maxDraft] = {};
         std::memset(static_cast<void *>(&to), 0, sizeof(to));
@@ -355,6 +356,35 @@ static void testTracker()
     config.trk_compress = false;
     assert(!mice() && set(trackerGroup, &config, "compress", flag(true)) == Issue::None && mice());
     assert(set(trackerGroup, &config, "mice_type", number(9)) == Issue::OutOfRange);
+}
+
+// The numbers and the bits share the arrays, and all bits share one byte.
+static void testTelemetry()
+{
+    static Configuration config;
+    config.tlm0_BITS_Active = 0x81;
+    for (unsigned row = 0; row < telemetryNumbers; ++row)
+    {
+        const auto put = [&](const char *key, const Value &value) { return set(telemetryNumberGroup, &config, key, value, row); };
+        assert(put("counter", number(10 - row)) == Issue::None && put("counter", number(11)) == Issue::OutOfRange);
+        assert(put("name", text(("N" + std::to_string(row)).c_str())) == Issue::None && put("factor_b", number(row + .1)) == Issue::None);
+    }
+    for (unsigned row = 0; row < telemetryBits; ++row)
+    {
+        const auto put = [&](const char *key, const Value &value) { return set(telemetryBitGroup, &config, key, value, row); };
+        const uint8_t before = config.tlm0_BITS_Active;
+        assert(put("state", number(8 - row)) == Issue::None && put("state", number(9)) == Issue::OutOfRange);
+        assert(put("unit", text(("U" + std::to_string(row)).c_str())) == Issue::None && config.tlm0_BITS_Active == before);
+        assert(put("active_high", flag(true)) == Issue::None && config.tlm0_BITS_Active == (before | 1u << row));
+        assert(put("active_high", flag(false)) == Issue::None && config.tlm0_BITS_Active == (before & ~(1u << row)));
+        assert(put("active_high", flag(before >> row & 1)) == Issue::None && config.tlm0_BITS_Active == before);
+    }
+    for (unsigned i = 0; i < 13; ++i)
+    {
+        assert(config.tml0_data_channel[i] == (i < 5 ? 10 - i : 13 - i));
+        assert(config.tlm0_PARM[i] == (i < 5 ? "N" + std::to_string(i) : "") && config.tlm0_UNIT[i] == (i < 5 ? "" : "U" + std::to_string(i - 5)));
+    }
+    assert(config.tlm0_EQNS[4][1] == 4.1F && !config.tlm0_EQNS[4][0] && !config.tlm0_EQNS[4][2]);
 }
 
 static void testFilters()
@@ -475,6 +505,7 @@ int main()
     testSensor();
     testPlaces();
     testTracker();
+    testTelemetry();
     testFilters();
     testChannels();
     testOldFiles();

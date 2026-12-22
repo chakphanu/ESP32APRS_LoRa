@@ -5,7 +5,7 @@ import { text, states } from "./text.js";
 // the old pages; the others are modules of the same name.
 const pages = [
   ["dashboard", "DashBoard"], ["messages", "MSG"], ["packets"], ["gnss"], ["radio"], ["igate"], ["digi"],
-  ["tracker"], ["wx"], ["tlm", "TLM"], ["sensor"], ["vpn", "VPN"], ["mqtt", "MQTT"],
+  ["tracker"], ["wx"], ["tlm"], ["sensor"], ["vpn", "VPN"], ["mqtt", "MQTT"],
   ["wifi", "WiFi"], ["mod", "MOD"], ["system", "System"], ["files", "File"], ["about", "About"],
 ];
 const start = "packets";

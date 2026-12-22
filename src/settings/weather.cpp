@@ -81,14 +81,14 @@ uint16_t sourceOf(const Configuration &config, unsigned field)
     return channel && config.wx_sensor_avg[field] ? average + channel : channel;
 }
 
-void readSources(const void *live, void *draft)
+void readSources(const void *live, void *draft, unsigned)
 {
     Sources &to = *static_cast<Sources *>(draft);
     for (unsigned i = 0; i < fw::wx::fieldCount; ++i)
         to[i] = sourceOf(*static_cast<const Configuration *>(live), i);
 }
 
-void writeSources(void *live, const void *draft)
+void writeSources(void *live, const void *draft, unsigned)
 {
     auto &config = *static_cast<Configuration *>(live);
     const Sources &from = *static_cast<const Sources *>(draft);

@@ -69,8 +69,8 @@ struct Group
     uint16_t size; // of the draft, at most maxDraft
     void (*narrow)(unsigned index, const void *draft, Limits &limits) = nullptr;
     // For a draft that is not laid out like the configuration.
-    void (*read)(const void *live, void *draft) = nullptr;
-    void (*write)(void *live, const void *draft) = nullptr;
+    void (*read)(const void *live, void *draft, unsigned row) = nullptr;
+    void (*write)(void *live, const void *draft, unsigned row) = nullptr;
     const Place *places = nullptr; // one for each field, when the draft is packed
 };
 inline constexpr unsigned maxFields = 32, maxDraft = 160;
@@ -104,7 +104,7 @@ Issue check(const Group &group, unsigned index, const void *draft);
 bool accept(const Group &group, const void *before, const void *draft, uint32_t changed, Issue *issues);
 
 // Copy only the fields of the group. Other members of the same struct stay.
-// Only a group with places uses the row.
+// A group whose rows are not one struct each uses the row.
 void readLive(const Group &group, const void *live, void *draft, unsigned row = 0);
 void writeLive(const Group &group, void *live, const void *draft, unsigned row = 0);
 // Changes when a value of the group changes. It covers secrets, so salt it with

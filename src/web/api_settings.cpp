@@ -63,6 +63,9 @@ const Binding bindings[] = {
     {"tracker", trackerGroup, &config, Restart::Reports},
     {"tracker_position", trackerPositionGroup, &config, Restart::Reports},
     {"tracker_channel", channelGroup, config.trk_tlm_avg, Restart::Nothing, channelCount},
+    {"telemetry", telemetryGroup, &config, Restart::Reports},
+    {"telemetry_number", telemetryNumberGroup, &config, Restart::Nothing, telemetryNumbers},
+    {"telemetry_bit", telemetryBitGroup, &config, Restart::Nothing, telemetryBits},
 };
 
 // Tags of an earlier boot are not valid, and a tag tells nothing about a secret.

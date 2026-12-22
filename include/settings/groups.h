@@ -30,6 +30,12 @@ extern const Group digiBeaconGroup;
 // The tracker: its reports, and where and when it sends them.
 extern const Group trackerGroup;
 extern const Group trackerPositionGroup;
+// The telemetry of the device itself, and one of its numbers or bits. The live side
+// of all three is the whole Configuration.
+extern const Group telemetryGroup;
+extern const Group telemetryNumberGroup;
+extern const Group telemetryBitGroup;
+inline constexpr uint8_t telemetryNumbers = 5, telemetryBits = 8;
 // Which packets pass. The live side is the 16 bits of a filter. Only the way to the
 // Internet can pass all.
 extern const Group filterGroup;

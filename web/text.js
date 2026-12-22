@@ -40,6 +40,8 @@ export const text = {
   aprsServer: "APRS-IS server", beacon: "Position and status", phg: "Fill in PHG:", use: "Use",
   phgParts: ["Power", "Antenna height above the surroundings", "Antenna gain", "Direction"],
   toInet: "Packets from the radio to the Internet", toRf: "Packets from the Internet to the radio",
+  numbers: "Numbers", numbersHelp: "The device sends a whole number v from 0 to 255. A receiver shows a * v * v + b * v + c.",
+  bits: "Bits", bitsHelp: "A receiver shows the unit for a bit that is active.",
   whereWhen: "Position and time of the reports",
   repeated: "Packets that are repeated",
   filterHelp: "A packet passes when one of its kinds is on.",
@@ -100,6 +102,7 @@ export const labels = {
   pm10: "PM 10", co2: "CO2", ch2o: "Formaldehyde", tvoc: "TVOC", uv: "UV index", sound: "Sound", battery_volt: "Battery voltage",
   battery_current: "Battery current", solar_volt: "Solar cell voltage",
   rf_to_inet: "Radio to Internet", inet_to_rf: "Internet to radio", server_filter: "Filter at the server",
+  names_interval: "Send the names every", counter: "Number", state: "State", active_high: "Active when on",
   compress: "Compressed position", mice_type: "Mic-E message", send_altitude: "Send the altitude", ask_rssi: "Ask for the RSSI",
   ask_snr: "Ask for the SNR", ask_freq_error: "Ask for the frequency error",
   smart: "SmartBeacon", symbol_moving: "Symbol while moving", symbol_standing: "Symbol while standing", slow_speed: "Standing up to",
@@ -129,6 +132,8 @@ export const helps = {
   altitude: "Above sea level. The weather station also turns its pressure into that at sea level.",
   type: "Fills in the usual name and unit.", input: "Fills in the usual address.", sample_time: "0 reads as often as possible.",
   server_filter: "What the server sends besides the messages, such as m/10 for 10 km around the station.",
+  counter: "Fills in the usual name, unit and factor. The packets are counted since the last report.",
+  names_interval: "The names, units and factors of the values below.",
   mice_type: "The shortest report. Not with an object name or a time stamp.",
   ask_rssi: "Another station of this kind answers with what it measured.",
   smart: "Sends more often at speed and at a turn.", turn_angle: "A larger change of the course sends at once.",
@@ -147,6 +152,9 @@ export const issues = {
 
 // By the number of the option.
 export const choices = {
+  counter: ["None", "Packets heard", "Packets to the Internet", "Packets to the radio", "Packets repeated", "Packets dropped", "Free memory",
+    "Battery voltage", "CPU temperature", "WiFi signal", "Modem signal"],
+  state: ["None", "IGate on", "Digipeater on", "Weather station on", "Not used", "Connected to APRS-IS", "VPN connected", "Modem connected", "MQTT connected"],
   mice_type: ["Emergency", "Priority", "Special", "Committed", "Returning", "In service", "En route", "Off duty", "Off, no Mic-E"],
   path: ["Off", "DST-TRACE 1", "DST-TRACE 2", "DST-TRACE 3", "DST-TRACE 4", "TRACE1-1", "TRACE2-2", "TRACE3-3", "WIDE1-1",
     "RFONLY", "RELAY", "GATE", "ECHO", "User defined 1", "User defined 2", "User defined 3", "User defined 4"],

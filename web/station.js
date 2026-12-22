@@ -27,6 +27,10 @@ export function beaconCard(group) {
   });
 }
 
+// A list of settings with a path for each row. draw(row) gives the form of one.
+export const rowsCard = (title, help, count, draw) => later(title, () => h("div", null, h("p", { className: "dim" }, help),
+  Array.from({ length: count }, (_, i) => later(text.channel + " " + (i + 1), () => draw(i + 1)))));
+
 // The five channels of the telemetry in a position report. A receiver turns the
 // number back with the factors, so they follow the precision and the offset.
 export function channelsCard(group) {
@@ -34,13 +38,10 @@ export function channelsCard(group) {
     if (key === "precision") return { factor_b: Number((10 ** -now).toFixed(5)) };
     if (key === "offset") return { factor_c: 0 - now };
   };
-  return later(text.channels, () => {
-    const names = sensorNames();
-    return h("div", null, h("p", { className: "dim" }, text.channelsHelp), [1, 2, 3, 4, 5].map((row) => later(text.channel + " " + row, () => {
-      const place = h("div");
-      names.then((nameOf) => place.append(settingsForm(group + "/" + row, null, { nameOf, onEdit }).node));
-      return place;
-    })));
+  return rowsCard(text.channels, text.channelsHelp, 5, (row) => {
+    const place = h("div");
+    sensorNames().then((nameOf) => place.append(settingsForm(group + "/" + row, null, { nameOf, onEdit }).node));
+    return place;
   });
 }
 

@@ -171,7 +171,7 @@ static size_t liveOffset(const Group &group, unsigned index, unsigned row)
 void readLive(const Group &group, const void *live, void *draft, unsigned row)
 {
     if (group.read)
-        return group.read(live, draft);
+        return group.read(live, draft, row);
     for (unsigned i = 0; i < group.count; ++i)
         std::memcpy(static_cast<char *>(draft) + group.fields[i].offset,
                     static_cast<const char *>(live) + liveOffset(group, i, row), group.fields[i].size);
@@ -180,7 +180,7 @@ void readLive(const Group &group, const void *live, void *draft, unsigned row)
 void writeLive(const Group &group, void *live, const void *draft, unsigned row)
 {
     if (group.write)
-        return group.write(live, draft);
+        return group.write(live, draft, row);
     for (unsigned i = 0; i < group.count; ++i)
         std::memcpy(static_cast<char *>(live) + liveOffset(group, i, row),
                     static_cast<const char *>(draft) + group.fields[i].offset, group.fields[i].size);

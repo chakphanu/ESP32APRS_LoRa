@@ -1,10 +1,11 @@
-// web/station.js and the pages that use it: channels, PHG and the usual symbols.
+// web/station.js and the pages that use it: channels, PHG, the usual symbols and
+// the telemetry of the device.
 import assert from "node:assert/strict";
 import { document, byId, button, pick, submit, settle } from "./dom.mjs";
 
 globalThis.location = { hostname: "device" };
 const sensors = [{ name: "Temp" }, { name: "<b>" }, ...Array(8).fill({ name: "" })];
-const stored = { phg: "", symbol: "L&", sensor: 2, precision: 0, offset: 0, factor_b: 1, factor_c: 0 };
+const stored = { phg: "", symbol: "L&", sensor: 2, precision: 0, offset: 0, factor_b: 1, factor_c: 0, counter: 0, name: "", unit: "" };
 const sent = [];
 globalThis.fetch = async (url, { method, body }) => {
   const path = url.split("/api/v1/")[1];
@@ -12,6 +13,7 @@ globalThis.fetch = async (url, { method, body }) => {
   sent.push([method, path.replace("settings/", ""), body && JSON.parse(body).values]);
   const now = { ...stored, ...(body ? JSON.parse(body).values : {}) };
   const text = (key, max) => ({ key, value: now[key], max }), number = (key) => ({ key, value: now[key], min: -9999, max: 9999 });
+  if (path.includes("number")) return new Response(JSON.stringify({ tag: "1", fields: [number("counter"), text("name", 9), text("unit", 7), number("factor_b")] }));
   return new Response(JSON.stringify({ tag: "1", saved: true, fields: path.includes("channel")
     ? [{ key: "sensor", value: now.sensor, options: [...Array(11).keys()].map((n) => [n]) }, number("precision"), number("offset"), number("factor_b"), number("factor_c")]
     : [text("symbol", 2), text("phg", 7)] }));
@@ -58,5 +60,17 @@ assert.equal(at("factor_b").value, "0.00001");
 pick(at("offset"), 40.5);
 await settle();
 assert.equal(at("factor_c").value, "-40.5");
+
+page.replaceChildren();
+await (await import(process.env.WEB + "/tlm.js")).default(page);
+await open("Numbers");
+sent.length = 0;
+await open("Channel 4");
+assert.deepEqual(sent, [["GET", "telemetry_number/4", undefined]]);
+pick(byId("telemetry_number-4-counter"), 7);
+await settle();
+assert.deepEqual(["name", "unit", "factor_b"].map((key) => byId("telemetry_number-4-" + key).value), ["Battery", "V", "0.1"]);
+await open("Bits");
+assert.equal([...page.all()].filter((n) => n.tagName === "SUMMARY" && n.textContent.startsWith("Channel")).length, 5 + 8);
 console.log("Station pages passed");
 process.exit(0);

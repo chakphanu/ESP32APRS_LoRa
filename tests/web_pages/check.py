@@ -43,7 +43,7 @@ paths = re.search(r"#define PATH_LEN (\d+)", Path("../../include/webservice.h").
 ports = [int(n) for n in re.findall(r"^#define PORT_\w+\s+(\d+)", sensor, re.M)]
 types = [int(n) for n in re.findall(r"^#define SENSOR_(?!NAME_NUM|PORT_NUM)\w+\s+(\d+)", sensor, re.M)]
 assert ports == list(range(len(ports))) and types == list(range(len(types)))
-assert choices == {"mice_type": 9, "path": int(paths), "type": len(types), "input": len(ports)}, choices
+assert choices == {"counter": 11, "state": 9, "mice_type": 9, "path": int(paths), "type": len(types), "input": len(ports)}, choices
 assert modules["sensor.js"].count("[\"") == len(types) - 1
 entries = dict(re.findall(r'\["(\w+)"(?:, "(\w+)")?\]', app))
 assert len(entries) > 10

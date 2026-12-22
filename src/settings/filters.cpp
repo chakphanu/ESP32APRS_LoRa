@@ -21,7 +21,7 @@ constexpr uint16_t bits[] = {FILTER_MESSAGE, FILTER_POSITION, FILTER_OBJECT, FIL
 constexpr unsigned count = sizeof(fields) / sizeof(fields[0]), all = count - 1;
 static_assert(count == sizeof(bits) / sizeof(bits[0]));
 
-template <unsigned N> void read(const void *live, void *draft)
+template <unsigned N> void read(const void *live, void *draft, unsigned)
 {
     for (unsigned i = 0; i < N; ++i)
         static_cast<bool *>(draft)[i] = *static_cast<const uint16_t *>(live) & bits[i];
@@ -29,7 +29,7 @@ template <unsigned N> void read(const void *live, void *draft)
 
 // A packet passes when one of its bits is set. A bit that the page does not show
 // goes, or a Mic-E position would pass without pass_position.
-template <unsigned N> void write(void *live, const void *draft)
+template <unsigned N> void write(void *live, const void *draft, unsigned)
 {
     uint16_t value = 0;
     for (unsigned i = 0; i < N; ++i)
