@@ -23,19 +23,7 @@ constexpr bool legacy = true;
 #else
 constexpr bool legacy = false;
 #endif
-#if defined(T_BEAM_S3_1W)
-constexpr bool cached = true;
-#else
-constexpr bool cached = false;
-#endif
-#if defined(HELTEC_HTIT_TRACKER) || defined(HELTEC_V3_GPS)
-constexpr bool heltec = true;
-#else
-constexpr bool heltec = false;
-#endif
-
 unsigned adcReads, voltageReads, percentReads;
-void (*clockHook)() = nullptr;
 void (*readHook)() = nullptr;
 SensorCore *cancelCore = nullptr;
 const Ticket *cancelTicket = nullptr;
@@ -54,20 +42,20 @@ unsigned conversions()
     return adcReads + voltageReads + percentReads;
 }
 
-float rawVoltage(unsigned ordinal)
+// What a voltmeter at the battery shows, by the divider of each board.
+float volts(unsigned ordinal)
 {
-    if (cached)
-        return 3.75F;
-    if (legacy)
-        return double(3950 + ordinal) / 1000;
-    if (heltec)
-        return double(740 + ordinal) / 204.08F;
+#if defined(TTGO_T_Beam_S3_SUPREME_V3)
+    return double(3950 + ordinal) / 1000;
+#elif defined(HELTEC_HTIT_TRACKER) || defined(HELTEC_V3_GPS)
+    return double(740 + ordinal) / 201.15357F;
+#elif defined(T_BEAM_S3_1W)
+    return double(740 + ordinal) / 333.289F;
+#elif defined(BUOY)
+    return double(740 + ordinal) * 0.0028F;
+#else
     return double(740 + ordinal) / 595.24F;
-}
-
-double rowVoltage(float raw)
-{
-    return heltec ? raw + 0.285F : raw;
+#endif
 }
 
 bool sameRow(const SensorData &a, const SensorData &b)
@@ -132,8 +120,7 @@ struct Fixture {
         unsigned ordinal = 0;
         for (int i = 0; i < SENSOR_NUMBER; ++i) {
             if (resolved & (uint16_t{1} << i)) {
-                assert(rows[i].sample == (i == 3 ? 72 : rowVoltage(rawVoltage(++ordinal)) *
-                                                          inputs.sensor[i].eqns[1]));
+                assert(rows[i].sample == (i == 3 ? 72 : double(volts(++ordinal)) * inputs.sensor[i].eqns[1]));
                 assert(rows[i].counter == previous[i].counter + 1);
                 assert(rows[i].sum == previous[i].sum + rows[i].sample);
                 assert(rows[i].timeSample >= 11000);
@@ -143,7 +130,7 @@ struct Fixture {
                 assert(sameRow(rows[i], previous[i]));
             }
         }
-        const unsigned expected = cached ? 0 : ordinal + (legacy && (resolved & 8) ? 1 : 0);
+        const unsigned expected = ordinal + (legacy && (resolved & 8) ? 1 : 0);
         assert(conversions() == expected);
     }
 
@@ -174,11 +161,6 @@ void checkRetained(float expected)
 
 unsigned long adapterClock()
 {
-    if (clockHook) {
-        auto hook = clockHook;
-        clockHook = nullptr;
-        hook();
-    }
     return now_ms;
 }
 
@@ -247,24 +229,21 @@ int main(int argc, char **argv)
         const uint16_t remaining = targets & ~(legacy ? 9 : 1);
         assert(invoke(reading, mode));
         fixture.checkRows(remaining);
-        checkRetained(3.75F);
+        checkRetained(volts(2));
     } else if (std::strcmp(mode, "inflight") == 0) {
         cancelCore = &fixture.core;
         cancelTicket = &ticket;
-        if (cached)
-            clockHook = cancelPending; // Reading::sample reads the clock before applying the value.
-        else
-            readHook = cancelPending;
+        readHook = cancelPending;
         assert(!invoke(reading, mode));
-        assert(!cancelCore && !cancelTicket && !clockHook);
-        assert(conversions() == (cached ? 0U : 1U));
+        assert(!cancelCore && !cancelTicket);
+        assert(conversions() == 1);
         for (int i = 0; i < SENSOR_NUMBER; ++i)
             assert(sameRow(fixture.rows[i], fixture.previous[i]));
-        checkRetained(3.75F);
+        checkRetained(volts(1)); // The battery has this voltage, whatever became of the row.
     } else {
         assert(invoke(reading, mode));
         fixture.checkRows(targets);
-        checkRetained(3.75F);
+        checkRetained(empty ? 3.75F : volts(3));
         if (std::strcmp(mode, "duplicate") == 0) {
             fixture.rememberRows();
             VBat = 3.25F;

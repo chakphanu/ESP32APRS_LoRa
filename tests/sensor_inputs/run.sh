@@ -24,7 +24,7 @@ for board in ${SENSOR_BOARDS:-xtensa xtensa_cdc one_watt supreme axp_supreme axp
     echo "BOARD $board"
     "${CXX:-c++}" -std=c++17 -Os $flags -Imock -I../i2c_device/mock -I"$root/src/sensors" -I"$tmp" -I"$root/include" \
         "$tmp/combined.cpp" models/*.cpp "$root/src/weather/fields.cpp" "$root/src/weather/rain.cpp" "$root/src/sensors/sensor.cpp" "$root/src/sensors/adc.cpp" \
-        "$root/src/board/battery_state.cpp" "$root/src/sensors/battery.cpp" "$root/src/sensors/cpu_temperature.cpp" "$root/src/sensors/gnss.cpp" \
+        "$root/src/board/battery_state.cpp" "$root/src/board/battery_voltage.cpp" "$root/src/sensors/battery.cpp" "$root/src/sensors/cpu_temperature.cpp" "$root/src/sensors/gnss.cpp" \
         "$root/src/sensors/logic.cpp" "$root/src/sensors/fan.cpp" "$root/src/board/fan_pwm.cpp" "$root/src/sensors/pulse.cpp" "$root/src/sensors/pulse_plan.cpp" "$root/src/sensors/ntc.cpp" \
         "$root/src/sensors/modbus.cpp" "$root/src/sensors/modbus/"*.cpp "$root/src/sensors/i2c/"*.cpp \
         "$root/src/sensors/lifecycle.cpp" "$root/src/sensors/snapshot.cpp" "$root/src/sensors/core.cpp" "$root/src/sensors/binding.cpp" "$root/src/sensors/rows.cpp" "$root/src/bus/i2c_device.cpp" "$root/src/config/serial_settings.cpp" -o "$tmp/test"

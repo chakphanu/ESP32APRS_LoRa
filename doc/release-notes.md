@@ -199,6 +199,15 @@ A BUOY with a sensor on the battery input could switch off with a full battery, 
 sensor was too low and replaced the voltage that decides. A sensor no longer changes this voltage. This is
 not yet tested on a board.
 
+### One battery voltage
+
+The sensor on the battery input and the dashboard show the same voltage now, since both use the factor
+of the dashboard. On the Heltec boards the sensor shows about 0.2 V less than before: it showed
+4.42 V when the dashboard had 4.20 V. On the BUOY it shows 1.67 times as much: 4.20 V where it showed 2.52 V.
+If you corrected the voltage with the equation of the sensor, set the equation back to a = 0, b = 1, c = 0.
+On the T-Beam 1W the sensor no longer shows 0 V in the first seconds after the start. The factors are not yet
+checked with a voltmeter on any of these boards.
+
 ### Position telemetry is rounded
 
 A value is rounded to the nearest step. It used to be cut, so it can now be one step higher.

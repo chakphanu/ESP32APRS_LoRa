@@ -2,9 +2,10 @@
 #include <esp_sleep.h>
 #include "main.h"
 #include "board/battery.h"
-#include "board/adc.h"
+#include "board/analog_pins.h"
+#include "board/battery_voltage.h"
 #include "board/led.h"
-#include "board/pmu_bus.h"
+#include "board/pmu_profile.h"
 #include "board/power.h"
 #include "board/battery_state.h"
 #include "battery_state_internal.h"
@@ -36,26 +37,12 @@ static_assert(batteryShutdown(3.3F) == BatteryShutdown::None, "Power off thresho
 
 void serviceBattery()
 {
-#if FW_BOARD_HAS_AXP2101
-    fw::board::beginBatteryMaintenance(true);
-    uint16_t millivolts;
-    if (fw::board::readPmuBattery(&millivolts, nullptr))
-        fw::board::publishMaintenanceVoltage((double)millivolts / 1000);
-#elif defined(HELTEC_HTIT_TRACKER) || defined(HELTEC_V3_GPS) || defined(APRS_LORA_HT) || defined(T_BEAM_S3_1W) || defined(BUOY)
-    fw::board::beginBatteryMaintenance(true);
-    uint32_t millivolts = 0;
-    const bool batteryValid = fw::board::readBatteryMillivolts(fw::board::BatteryUse::Maintenance, millivolts);
-#if defined(HELTEC_HTIT_TRACKER) || defined(HELTEC_V3_GPS)
-    const float batteryVoltage = (double)millivolts / 201.15357F;
-#elif defined(APRS_LORA_HT)
-    const float batteryVoltage = (double)millivolts / 595.24F;
-#elif defined(T_BEAM_S3_1W)
-    const float batteryVoltage = (double)millivolts / 333.289F;
-#elif defined(BUOY)
-    const float batteryVoltage = (double)millivolts * 0.0028F;
-#endif
-    if (batteryValid)
-        fw::board::publishMaintenanceVoltage(batteryVoltage);
+    constexpr bool supported = FW_BOARD_HAS_AXP2101 || fw::board::batteryAdcPin >= 0;
+    fw::board::beginBatteryMaintenance(supported);
+    if constexpr (!supported)
+        return;
+    float batteryVoltage = 0;
+    [[maybe_unused]] const bool batteryValid = fw::board::measureBattery(fw::board::BatteryUse::Maintenance, batteryVoltage);
 #ifdef BUOY
     morseState++;
     // A Busy or Empty GNSS read (also no current SAT reading) skips the
@@ -98,9 +85,6 @@ void serviceBattery()
         }
     }
     fw::settings::service();
-#endif
-#else
-    fw::board::beginBatteryMaintenance(false);
 #endif
 }
 

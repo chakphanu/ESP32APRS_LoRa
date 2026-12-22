@@ -3,6 +3,6 @@
 namespace fw::board {
 
 void beginBatteryMaintenance(bool supported);
-void publishMaintenanceVoltage(float voltage);
+void publishBatteryVoltage(float voltage);
 
 } // namespace fw::board

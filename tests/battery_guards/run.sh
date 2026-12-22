@@ -15,7 +15,7 @@ for board in T_BEAM_S3_1W TTGO_T_Beam_S3_SUPREME_V3 HELTEC_HTIT_TRACKER HELTEC_V
         -DSENSOR_TEST_ADAPTER_CLOCK -DSENSOR_TEST_PULSE_LOCK -pthread \
         -ffunction-sections -fdata-sections -Wl,--gc-sections \
         -I../sensor_inputs/mock -I"$root/include" -I"$root/src/sensors" \
-        test.cpp "$root/src/board/battery_state.cpp" "$root/src/sensors/battery.cpp" \
+        test.cpp "$root/src/board/battery_state.cpp" "$root/src/board/battery_voltage.cpp" "$root/src/sensors/battery.cpp" \
         "$root/src/sensors/sensor.cpp" "$root/src/sensors/core.cpp" \
         "$root/src/sensors/rows.cpp" "$root/src/sensors/binding.cpp" "$root/src/sensors/modbus/"*.cpp \
         -o "$tmp/test"

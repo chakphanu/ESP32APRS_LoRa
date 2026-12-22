@@ -28,7 +28,7 @@ static void checkSnapshots()
     insideCriticalLock = checkOwner;
     // Replace the live values immediately after the read releases its lock.
     afterActivityLock = [] {
-        publishMaintenanceVoltage(3.25F);
+        publishBatteryVoltage(3.25F);
         beginBatteryMaintenance(true);
     };
     const auto retained = batterySnapshot();
@@ -36,7 +36,7 @@ static void checkSnapshots()
     assert(retained.voltage == 3.75F && retained.maintenanceValid);
     const auto reading = batterySnapshot();
     assert(reading.voltage == 3.25F && !reading.maintenanceValid && !VbatRead);
-    publishMaintenanceVoltage(3.5F);
+    publishBatteryVoltage(3.5F);
     const auto updated = batterySnapshot();
     assert(updated.voltage == 3.5F && updated.maintenanceValid);
     beginBatteryMaintenance(false);
@@ -73,7 +73,7 @@ static void checkConcurrentReaders()
     for (unsigned i = 0; i < iterations; ++i) {
         beginBatteryMaintenance(true);
         publishNtcTemperature(i % 2 ? 25.0F : 35.0F);
-        publishMaintenanceVoltage(i % 2 ? 3.5F : 4.0F);
+        publishBatteryVoltage(i % 2 ? 3.5F : 4.0F);
     }
     assert(entries - before == iterations * 3 && !activityLocked);
     web.join();

@@ -2591,22 +2591,21 @@ int main(int argc, char **argv) {
         initialize(true);
         static unsigned calls;
         fw::board::adcReadHook = [](uint16_t, uint32_t &) { return ++calls > 1; };
-#ifdef T_BEAM_S3_1W
-        ok = sampleRow(0) && sen[0].sample == 3.75F && !count("adc") && !calls;
-#else
         ok = !sampleRow(0) && !sen[0].visable && VBat == 3.75F && calls == 1;
         ok &= sampleRow(0) && sen[0].visable && calls == 2;
         const double mv = 1600 + fw::board::batteryAdcPin;
 #if defined(HELTEC_V3_GPS) || defined(HELTEC_HTIT_TRACKER)
-        const float measured = mv / 204.08F;
-        ok &= VBat == 3.75F && sen[0].sample == measured + 0.285F;
+        const float measured = mv / 201.15357F;
         ok &= count("write", fw::board::batteryGatePin, HIGH) == 2 &&
             count("write", fw::board::batteryGatePin, LOW) == 2;
+#elif defined(T_BEAM_S3_1W)
+        const float measured = mv / 333.289F;
+#elif defined(BUOY)
+        const float measured = mv * 0.0028F;
 #else
         const float measured = mv / 595.24F;
-        ok &= VBat == 3.75F && sen[0].sample == measured;
 #endif
-#endif
+        ok &= VBat == measured && sen[0].sample == measured;
 #ifdef T_BEAM_S3_1W
     } else if (test == "startup_fan") {
         const bool first = workerFor(1300);

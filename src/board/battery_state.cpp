@@ -38,7 +38,7 @@ void beginBatteryMaintenance(bool supported)
     VBat_Flag = false;
 }
 
-void publishMaintenanceVoltage(float voltage)
+void publishBatteryVoltage(float voltage)
 {
     const BatteryGuard guard;
     VBat = voltage;
