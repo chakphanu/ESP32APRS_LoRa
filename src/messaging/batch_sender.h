@@ -41,7 +41,7 @@ public:
     // The output of "signed_at.py sign", with or without --tnc2. mycall is the
     // message callsign of this device. target may be empty if the lines are
     // packets, which name it. line gets the number of the wrong line, or 0.
-    // With an error nothing is loaded. Not possible while sending.
+    // With an error the last batch stays. Not possible while sending.
     PasteError load(const char *text, size_t size, const char *target, const char *mycall, unsigned &line);
     // False without a loaded batch, or while sending.
     bool start(uint32_t pace, uint32_t now);
@@ -78,6 +78,8 @@ public:
 
 private:
     bool busy() const { return state == State::Sending || state == State::Waiting || state == State::Confirming; }
+    // load() into a new object.
+    PasteError read(const char *text, size_t size, const char *target, const char *mycall, unsigned &line);
     void finish(State result, uint32_t now);
 
     State state = State::Empty;

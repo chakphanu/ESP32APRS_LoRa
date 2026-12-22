@@ -28,8 +28,18 @@ PasteError BatchSender::load(const char *text, size_t size, const char *target, 
     line = 0;
     if (busy())
         return PasteError::Busy;
-    state = State::Empty;
-    have = 0;
+    // The user may still have to confirm the last batch.
+    std::unique_ptr<BatchSender> next(new (std::nothrow) BatchSender);
+    if (!next)
+        return PasteError::NoMemory;
+    const PasteError error = next->read(text, size, target, mycall, line);
+    if (error == PasteError::None)
+        *this = *next;
+    return error;
+}
+
+PasteError BatchSender::read(const char *text, size_t size, const char *target, const char *mycall, unsigned &line)
+{
     if (size > pasteLimit)
         return PasteError::TooLong;
     char wanted[callSize] = "";

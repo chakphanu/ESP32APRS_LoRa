@@ -1178,7 +1178,9 @@ static void testPaste()
     parts = one.parts;
     parts[7] = changed(parts[7]);
     assert(load(join(parts)) == PasteError::WrongChecksum && !line);
-    assert(!sender.start(defaultPace, 0) && load(all) == PasteError::None && sender.start(defaultPace, 0));
+    // The last good batch stays.
+    assert(sender.progress(0).state == BatchSender::State::Loaded && !strcmp(sender.target(), "N0CALL-10"));
+    assert(load(all) == PasteError::None && sender.start(defaultPace, 0));
     assert(sender.load(all.data(), all.size(), "", "N0CALL-7", line) == PasteError::Busy);
 }
 

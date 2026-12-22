@@ -215,6 +215,10 @@ static void testSending()
     now = talk("GET", "commands/sending");
     assert(now.json["answer"] == wild && now.json["may_confirm"] == true && now.json["state"] == "answered");
     assert(talk("POST", "commands/confirm", json({{"line", "#001"}})).error() == "not_a_part");
+    // A damaged paste, perhaps from another browser, does not take the trial away.
+    assert(talk("POST", "commands/send", json({{"batch", cut}})).error() == "not_a_part 2");
+    now = talk("GET", "commands/sending");
+    assert(now.json["may_confirm"] == true && now.json["batch"] == "001" && now.json["answer"] == wild);
     assert(talk("POST", "commands/confirm", json({{"line", trialConfirmPacket}})).status == 200);
     now = talk("GET", "commands/sending");
     assert(now.json["state"] == "confirming" && now.json["may_confirm"] == false);
