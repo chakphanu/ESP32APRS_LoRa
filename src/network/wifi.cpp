@@ -335,8 +335,9 @@ void taskNetwork(void *pvParameters)
         if (!config.igate_en || !linkUp)
             aprsClient.stop();
 #ifdef MQTT
-        if (!linkUp)
-            fw::network::mqttLink.service(false);
+        // In every pass with the state of the link. The part below also waits for
+        // wifiStatus, which stays down in AP mode until the mode is applied.
+        fw::network::mqttLink.service(linkUp);
 #endif
 
         // Apply WiFi settings saved from the web UI. A short delay lets the
@@ -601,10 +602,6 @@ void taskNetwork(void *pvParameters)
                     }
                 }
             }
-
-#ifdef MQTT
-            fw::network::mqttLink.service(true);
-#endif
 
             if (millis() > pingTimeout)
             {
