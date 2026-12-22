@@ -113,7 +113,7 @@ signs can be faked, so nobody can tell who sent a command. Anybody can read and 
 of allowed commands, and restart the device. That includes cutting it off for good, with a radio that is off or on
 another frequency or mode (`RF_...`, `RF1_...`), without APRS-IS (`IGATE_EN`) or with a long wait before each
 transmission (`TX_TIMESLOT`): a device without Wi-Fi then needs somebody at the device.
-These need a signature: Wi-Fi, the brightness of the display, and what makes the device send more, such as every
+These need a signature: Wi-Fi, the brightness of the display, the power of the radio and its LNA, and what makes the device send more, such as every
 `..._INTERVAL`, `INET2RF`, `TRK_EN`, `WX_EN` and `TLM0_EN`.
 Wi-Fi names, user names, servers and keys stay hidden. Use it for a short test, and set it back to "Off" or "Require signed" after that.
 
