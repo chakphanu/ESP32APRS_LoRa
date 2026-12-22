@@ -1,0 +1,21 @@
+#pragma once
+
+#include <stdint.h>
+#include "weather/binding.h"
+
+namespace fw::wx {
+
+// The weather as an APRS report would carry it now, for readers outside
+// taskAPRS. The units are those of WeatherData. Bit i belongs to field i.
+struct Live {
+    uint32_t bound; // The field has a sensor.
+    uint32_t valid; // Its value is known now.
+    float values[fieldCount];
+};
+
+// Copy the bindings and the latest readings. The gust is the peak of the last
+// five reports and is not known before the first one. Any task, with no settings
+// guard held. False when the settings are being edited.
+bool captureLive(Live &out);
+
+} // namespace fw::wx

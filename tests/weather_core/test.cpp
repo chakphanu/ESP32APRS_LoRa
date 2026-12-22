@@ -859,6 +859,40 @@ void revisionsAreNotMixed()
     assert((view.visable & WX_WIND_GUST) && view.windgust == 2.0F);
 }
 
+// Between reports: every field reads back what a report would carry.
+void liveView()
+{
+    for (size_t field = 0; field < fieldCount; ++field)
+    {
+        SensorSnapshot input{};
+        input.revision = 9;
+        input.value.inputsVersion = 3;
+        input.value.visible = 1;
+        input.value.rows[0].sample = 7;
+        Plan plan;
+        plan.fields[field] = {1, false};
+        Summary summary{};
+        summary.cycle = 1;
+        summary.revision = 8;
+        summary.inputsVersion = 3;
+        summary.gust = 40;
+        summary.rain = 50;
+        const uint32_t flag = uint32_t{1} << field;
+        WeatherData view;
+        float value = -1;
+        project(view, summary, plan, input, Report::Live);
+        const bool derived = flag == WX_RAIN24HR || flag == WX_RAIN_GMT;
+        assert(fieldValue(view, flag, value) == !derived);
+        assert(value == (derived ? -1 : flag == WX_WIND_GUST ? 40 : 7));
+        for (uint32_t other = 1; other <= WX_VSOLAR; other <<= 1)
+            assert(other == flag || !fieldValue(view, other, value));
+        // The gust of other sensors is not one of these.
+        summary.inputsVersion = 2;
+        project(view, summary, plan, input, Report::Live);
+        assert(fieldValue(view, flag, value) == !(derived || flag == WX_WIND_GUST));
+    }
+}
+
 } // namespace
 
 int main()
@@ -882,5 +916,6 @@ int main()
     intervalBoundaryDoesNotDuplicate();
     loggerRuleTruthTable();
     revisionsAreNotMixed();
+    liveView();
     std::puts("weather core OK");
 }

@@ -21,8 +21,20 @@ struct Monitor {
     bool sampleValid(unsigned row) const;
 };
 
+// The same view with averages and times. It is larger, for the Web API.
+struct DetailedMonitor {
+    MonitorLabel labels[SENSOR_NUMBER];
+    SensorSnapshot snapshot;
+    bool labelsAvailable;
+    bool readingsAvailable;
+
+    bool sampleValid(unsigned row) const;
+    bool averageValid(unsigned row) const;
+};
+
 // Capture labels and input version together, then copy the published readings
 // outside the settings lock. The caller owns all data in the result.
 void captureMonitor(Monitor &out);
+void captureMonitor(DetailedMonitor &out);
 
 } // namespace fw::sensor

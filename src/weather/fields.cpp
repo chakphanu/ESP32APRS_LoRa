@@ -10,36 +10,43 @@ constexpr size_t rainIndex = 4;
 static_assert(WX_WIND_GUST == (uint32_t{1} << gustIndex) && WX_RAIN == (uint32_t{1} << rainIndex),
               "Gust and rain bindings moved");
 
-bool assignField(WeatherData &data, uint32_t flag, double value)
+// Calls use with the member that belongs to a flag.
+template <class Data, class Use>
+bool withField(Data &data, uint32_t flag, Use use)
 {
     switch (flag)
     {
-    case WX_WIND_DIR:       return detail::assign(data.winddirection, value);
-    case WX_WIND_SPD:       return detail::assign(data.windspeed, value);
-    case WX_WIND_GUST:      return detail::assign(data.windgust, value);
-    case WX_TEMP:           return detail::assign(data.temperature, value);
-    case WX_RAIN:           return detail::assign(data.rain, value);
-    case WX_HUMIDITY:       return detail::assign(data.humidity, value);
-    case WX_BARO:           return detail::assign(data.barometric, value);
-    case WX_LUMINOSITY:     return detail::assign(data.solar, value);
-    case WX_SNOW:           return detail::assign(data.snow, value);
-    case WX_SOIL_TEMP:      return detail::assign(data.soil_temp, value);
-    case WX_SOIL_MOISTURE:  return detail::assign(data.soil_moisture, value);
-    case WX_WATER_TEMP:     return detail::assign(data.water_temp, value);
-    case WX_WATER_TDS:      return detail::assign(data.water_tds, value);
-    case WX_WATER_LEVEL:    return detail::assign(data.water_level, value);
-    case WX_PM25:           return detail::assign(data.pm25, value);
-    case WX_PM100:          return detail::assign(data.pm100, value);
-    case WX_CO2:            return detail::assign(data.co2, value);
-    case WX_CH2O:           return detail::assign(data.ch2o, value);
-    case WX_TVOC:           return detail::assign(data.tvoc, value);
-    case WX_UV:             return detail::assign(data.uv, value);
-    case WX_SOUND:          return detail::assign(data.sound, value);
-    case WX_VBAT:           return detail::assign(data.vbat, value);
-    case WX_IBAT:           return detail::assign(data.ibat, value);
-    case WX_VSOLAR:         return detail::assign(data.vsolar, value);
+    case WX_WIND_DIR:       return use(data.winddirection);
+    case WX_WIND_SPD:       return use(data.windspeed);
+    case WX_WIND_GUST:      return use(data.windgust);
+    case WX_TEMP:           return use(data.temperature);
+    case WX_RAIN:           return use(data.rain);
+    case WX_HUMIDITY:       return use(data.humidity);
+    case WX_BARO:           return use(data.barometric);
+    case WX_LUMINOSITY:     return use(data.solar);
+    case WX_SNOW:           return use(data.snow);
+    case WX_SOIL_TEMP:      return use(data.soil_temp);
+    case WX_SOIL_MOISTURE:  return use(data.soil_moisture);
+    case WX_WATER_TEMP:     return use(data.water_temp);
+    case WX_WATER_TDS:      return use(data.water_tds);
+    case WX_WATER_LEVEL:    return use(data.water_level);
+    case WX_PM25:           return use(data.pm25);
+    case WX_PM100:          return use(data.pm100);
+    case WX_CO2:            return use(data.co2);
+    case WX_CH2O:           return use(data.ch2o);
+    case WX_TVOC:           return use(data.tvoc);
+    case WX_UV:             return use(data.uv);
+    case WX_SOUND:          return use(data.sound);
+    case WX_VBAT:           return use(data.vbat);
+    case WX_IBAT:           return use(data.ibat);
+    case WX_VSOLAR:         return use(data.vsolar);
     default:              return false;
     }
+}
+
+bool assignField(WeatherData &data, uint32_t flag, double value)
+{
+    return withField(data, flag, [value](auto &member) { return detail::assign(member, value); });
 }
 
 // Store one cycle's gust in the five-cycle ring and return the peak.
@@ -106,8 +113,10 @@ bool advance(History &history, Summary &summary, const Plan &plan,
 void project(WeatherData &out, const Summary &summary, const Plan &plan,
              const fw::sensor::SensorSnapshot &input, Report report)
 {
-    const bool aprs = report == Report::Aprs;
-    const bool matched = summary.matches(input);
+    const bool live = report == Report::Live;
+    const bool aprs = live || report == Report::Aprs;
+    const bool matched = live ? summary.cycle != 0 && summary.inputsVersion == input.value.inputsVersion
+                              : summary.matches(input);
     out = WeatherData{};
     if (matched)
     {
@@ -131,7 +140,7 @@ void project(WeatherData &out, const Summary &summary, const Plan &plan,
 
         double value = 0.0;
         bool visible = readValue(input.value, field, value);
-        if (aprs && (flag == WX_WIND_GUST || flag == WX_RAIN))
+        if (aprs && (flag == WX_WIND_GUST || (flag == WX_RAIN && !live)))
         {
             // The row decides visibility; the value comes from the cycle.
             if (!matched)
@@ -146,6 +155,14 @@ void project(WeatherData &out, const Summary &summary, const Plan &plan,
     // The APRS view clamps its own humidity; shared state is never changed.
     if (aprs && out.humidity > 99.0F)
         out.humidity = 99.0F;
+}
+
+bool fieldValue(const WeatherData &data, uint32_t flag, float &value)
+{
+    return (data.visable & flag) && withField(data, flag, [&value](const auto &member) {
+        value = static_cast<float>(member);
+        return true;
+    });
 }
 
 LogCell logValue(const fw::sensor::Readings &input, Binding field, uint16_t shortAverageRows,

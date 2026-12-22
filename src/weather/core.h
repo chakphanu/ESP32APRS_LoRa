@@ -9,7 +9,9 @@
 
 namespace fw::wx {
 
-enum class Report { Aprs, JsonSample, JsonAverage };
+// Live is the APRS view between two reports: the newest readings, with the gust
+// of the last cycle.
+enum class Report { Aprs, Live, JsonSample, JsonAverage };
 
 static_assert(WX_VSOLAR == (uint32_t{1} << (fieldCount - 1)), "Weather mapping size changed");
 
@@ -92,9 +94,13 @@ bool advance(History &history, Summary &summary, const Plan &plan,
 // APRS uses each binding's average flag, the gust peak and rain of the summary
 // (omitted unless the summary matches the input revision), and clamps the
 // projected humidity to 99. JSON forces sample or average for every field,
-// reads gust directly and never reports rain.
+// reads gust directly and never reports rain. Live reads rain directly and takes
+// the gust of a summary with the same inputs version, whatever its revision.
 void project(WeatherData &out, const Summary &summary, const Plan &plan,
              const fw::sensor::SensorSnapshot &input, Report report);
+
+// Read one projected field back. False for a field without a visible value.
+bool fieldValue(const WeatherData &data, uint32_t flag, float &value);
 
 namespace detail {
 

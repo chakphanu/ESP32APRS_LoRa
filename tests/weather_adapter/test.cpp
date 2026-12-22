@@ -1,4 +1,5 @@
 #include "weather.h"
+#include "weather/live.h"
 #include "weather/report.h"
 #include "config.h"
 #include "config_persistence.h"
@@ -204,6 +205,49 @@ void testFacadesBeforeCycle()
     assert(!getRawWx(small, 1) && small[0] == 0 && small[1] == 'u');
     assert(!getWxJson(small, 1, true) && small[0] == 0 && small[1] == 'u');
     assert(!locked);
+}
+
+bool known(const fw::wx::Live &live, unsigned field) { return live.valid & (1u << field); }
+
+// What the Web shows between reports. It never moves the history or the settings.
+void testLive(bool reported)
+{
+    configure();
+    config.wx_flage = 0;
+    config.wx_sensor_avg[3] = true;  // an average that is not there yet
+    config.wx_sensor_avg[7] = true;
+    config.wx_sensor_enable[5] = config.wx_sensor_enable[16] = config.wx_sensor_enable[25] = true;
+    config.wx_sensor_ch[5] = 5;      // rain in 24 hours: a report never carries it
+    config.wx_sensor_ch[16] = 8;
+    config.wx_sensor_ch[25] = 9;     // no reading
+    config.wx_sensor_ch[20] = 1;     // disabled
+    setRow(7, 12.9);
+    published.value.averaged = 1u << 5;
+    ++published.revision;            // newer than the last report
+    const uint32_t cycle = fw::wx::lastCycle();
+    fw::wx::Live live;
+    waitEdits = 0;
+    assert(fw::wx::captureLive(live) && !waitEdits && !locked && !openSections);
+    assert(live.bound == (0x7u | 1u << 3 | 1u << 4 | 1u << 5 | 1u << 7 | 1u << 8 | 1u << 16 | 1u << 25));
+    assert(known(live, 0) && live.values[0] == 180 && live.values[3] == 20 && live.values[8] == 1013);
+    assert(live.values[7] == 99);    // the average, 1060, limited as in a report
+    assert(live.values[16] == 12);   // whole numbers as in a report
+    assert(known(live, 4) && live.values[4] == 0);
+    assert(!known(live, 5) && !known(live, 25) && !known(live, 20));
+    assert(known(live, 2) == reported && (!reported || live.values[2] == 20));
+
+    published.value.rows[3].sample = NAN;
+    assert(fw::wx::captureLive(live) && !known(live, 3) && known(live, 0));
+    for (const auto status : {ReadStatus::Empty, ReadStatus::Busy, ReadStatus::ConfigChanged})
+    {
+        nextStatus = status;
+        assert(fw::wx::captureLive(live) && live.bound && !live.valid);
+    }
+    nextStatus = ReadStatus::Ok;
+    settingsBusy = true;
+    assert(!fw::wx::captureLive(live) && !live.bound);
+    settingsBusy = false;
+    assert(fw::wx::lastCycle() == cycle && config.wx_flage == 0);
 }
 
 void testNotReady()
@@ -455,10 +499,12 @@ void testPlan()
 int main()
 {
     testFacadesBeforeCycle();
+    testLive(false);
     testNotReady();
     testCycle();
     testGustWindow();
     testGnss();
     testPlan();
+    testLive(true);
     assert(!locked);
 }

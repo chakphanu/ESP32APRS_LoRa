@@ -1,10 +1,12 @@
 #include "weather.h"
+#include "weather/live.h"
 #include "weather/report.h"
 #include "core.h"
 #include "format.h"
 #include "config.h"
 #include "config_persistence.h"
 #include <Arduino.h>
+#include <cmath>
 #include <new>
 #include <stdlib.h>
 #include <time.h>
@@ -26,6 +28,9 @@ static_assert(WX_VSOLAR == (1u << (WX_SENSOR_NUM - 1)), "Weather mapping size ch
 // cycle counter. Renderers read the summary; only advanceCycle writes it.
 fw::wx::History history{};
 fw::wx::Summary summary{};
+// A copy of the summary for other tasks.
+fw::wx::Summary published{};
+portMUX_TYPE publishedMux = portMUX_INITIALIZER_UNLOCKED;
 uint32_t cycleId = 0;
 
 // Legacy t-field conversion differs between the two ESP32 architectures.
@@ -149,6 +154,9 @@ bool advanceCycle(const ReportFrame &frame)
     const Cycle cycle{id, static_cast<int64_t>(now), entries ? dayKey(now) : -1, entries};
     if (!advance(history, summary, frame.plan.bindings, frame.sensors, cycle))
         return false;
+    portENTER_CRITICAL(&publishedMux);
+    published = summary;
+    portEXIT_CRITICAL(&publishedMux);
     cycleId = id;
     return true;
 }
@@ -156,6 +164,35 @@ bool advanceCycle(const ReportFrame &frame)
 uint32_t lastCycle()
 {
     return cycleId;
+}
+
+bool captureLive(Live &out)
+{
+    out = {};
+    FieldPlan plan;
+    {
+        const fw::settings::Read read;
+        if (!read && fw::settings::editsAvailable())
+            return false;
+        readBindings(plan.fields);
+        plan.inputsVersion = fw::sensor::requestedInputsVersion();
+    }
+    for (size_t i = 0; i < fieldCount; ++i)
+        if (plan.fields.fields[i].channel)
+            out.bound |= uint32_t{1} << i;
+
+    fw::sensor::SensorSnapshot input;
+    if (fw::sensor::copyLatest(input, plan.inputsVersion) != ReadStatus::Ok)
+        return true;
+    portENTER_CRITICAL(&publishedMux);
+    const Summary last = published;
+    portEXIT_CRITICAL(&publishedMux);
+    WeatherData view;
+    project(view, last, plan.fields, input, Report::Live);
+    for (size_t i = 0; i < fieldCount; ++i)
+        if (fieldValue(view, uint32_t{1} << i, out.values[i]) && std::isfinite(out.values[i]))
+            out.valid |= uint32_t{1} << i;
+    return true;
 }
 
 size_t renderAprs(ReportFrame &frame, char *out, size_t capacity)

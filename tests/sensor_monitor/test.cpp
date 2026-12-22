@@ -3,7 +3,6 @@
 #include "sensors/monitor.h"
 #include "display/driver.h"
 #include "display/ui.h"
-#include "../../src/web/html_escape.h"
 
 #include <cassert>
 #include <cstdarg>
@@ -92,29 +91,31 @@ int count(const std::string &text, const std::string &token)
     return matches;
 }
 
-int monitorFormat(char *dst, size_t cap, const char *format, ...)
+std::string number(bool known, double value)
 {
-    assert(!settingsHeld);
-    va_list args;
-    va_start(args, format);
-    int size = std::vsnprintf(dst, cap, format, args);
-    va_end(args);
-    assert(size >= 0 && static_cast<size_t>(size) < cap);
-    if (mutation == Mutation::DuringFormat && !mutated && std::strstr(dst, "id=\"sVal0\""))
-        mutate();
-    return size;
+    char text[32];
+    std::snprintf(text, sizeof(text), "%.2f", value);
+    return known ? text : "--";
 }
 
-#define snprintf monitorFormat
-#include "monitor.inc"
-#undef snprintf
-
+// The view of the Web API, which has the averages too.
 std::string renderWeb()
 {
-    char html[4096] = {};
-    char temp_buffer[512];
-    appendSensorMonitor(html, temp_buffer);
-    return html;
+    fw::sensor::DetailedMonitor monitor;
+    fw::sensor::captureMonitor(monitor);
+    if (mutation == Mutation::DuringFormat)
+        mutate();
+    std::string page;
+    for (unsigned i = 0; i < SENSOR_NUMBER; ++i)
+    {
+        const auto &label = monitor.labels[i];
+        const auto &row = monitor.snapshot.value.rows[i];
+        page += std::to_string(i) + "-" + label.parm + (label.enabled ? "" : " disabled>") +
+                " value=\"" + number(monitor.sampleValid(i), row.sample) + "\"" +
+                " average=\"" + number(monitor.averageValid(i), row.average) + "\" " + label.unit + "\n";
+    }
+    assert(!monitor.sampleValid(SENSOR_NUMBER) && !monitor.averageValid(SENSOR_NUMBER));
+    return page;
 }
 
 std::string renderDisplay()
@@ -156,25 +157,19 @@ const char *expectedDisplay =
     "flush\n";
 #endif
 
+// Row 3 has no reading, row 4 is disabled and only even rows have an average.
 std::string expectedWeb()
 {
-    std::string page = "<table>\n<th colspan=\"5\"><span><b>Sensor Monitor</b></span></th>\n";
+    std::string page;
     for (unsigned i = 0; i < SENSOR_NUMBER; ++i)
     {
-        if (i % 5 == 0)
-            page += "<tr>\n";
-        char cell[512];
-        const std::string value = i == 3 || i == 4 ? "--" : std::to_string(10 + i) + ".25";
-        std::snprintf(cell, sizeof(cell),
-                      "<td align=\"center\">\n<fieldset id=\"SenGrp%u\"%s>\n"
-                      "<legend>SEN#%u-Row%u</legend>\n"
-                      "<input id=\"sVal%u\" style=\"text-align:right;\" size=\"5\" type=\"text\" value=\"%s\" readonly/> u%u\n</td>\n",
-                      i + 1, i == 4 ? " disabled" : "", i + 1, i, i, value.c_str(), i);
-        page += cell;
-        if (i % 5 == 4)
-            page += "</tr>\n";
+        const bool valid = i != 3 && i != 4;
+        const std::string row = std::to_string(i);
+        page += row + "-Row" + row + (i == 4 ? " disabled>" : "") +
+                " value=\"" + (valid ? std::to_string(10 + i) + ".25" : "--") + "\"" +
+                " average=\"" + (valid && i % 2 == 0 ? std::to_string(20 + i) + ".25" : "--") + "\" u" + row + "\n";
     }
-    return page + "</table>< /br>\n";
+    return page;
 }
 
 void checkAllUnavailable(const std::string &output, bool web, bool settingsBusy = false)
@@ -258,7 +253,7 @@ void checkRender(std::string (*render)(), bool web, const std::string &expected)
     assert(fullWidth.find("10.25") != std::string::npos);
     assert(fullWidth.find("uuuuuuuuuu") != std::string::npos);
     if (web)
-        assert(fullWidth.find("ppppppppppppppp</legend>") != std::string::npos);
+        assert(fullWidth.find("-ppppppppppppppp value") != std::string::npos);
     checkCapture(false);
 }
 
@@ -302,7 +297,8 @@ uint32_t requestedInputsVersion()
     return requestedVersion;
 }
 
-ReadStatus copySamples(SampleSnapshot &out, uint32_t version)
+template <class Copy>
+ReadStatus copyPublished(uint32_t version, Copy copy)
 {
     assert(!settingsHeld);
     ++copies;
@@ -310,10 +306,29 @@ ReadStatus copySamples(SampleSnapshot &out, uint32_t version)
         return status;
     if (published.value.inputsVersion != version)
         return ReadStatus::ConfigChanged;
-    out = published;
+    copy();
     if (mutation == Mutation::AfterCopy)
         mutate();
     return ReadStatus::Ok;
+}
+
+ReadStatus copySamples(SampleSnapshot &out, uint32_t version)
+{
+    return copyPublished(version, [&] { out = published; });
+}
+
+ReadStatus copyLatest(SensorSnapshot &out, uint32_t version)
+{
+    return copyPublished(version, [&] {
+        out = {};
+        out.value.visible = published.value.visible;
+        out.value.averaged = 0x5555;
+        for (unsigned i = 0; i < SENSOR_NUMBER; ++i)
+        {
+            out.value.rows[i].sample = published.value.sample[i];
+            out.value.rows[i].average = published.value.sample[i] + 10;
+        }
+    });
 }
 
 } // namespace fw::sensor
