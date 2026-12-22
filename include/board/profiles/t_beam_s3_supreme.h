@@ -9,7 +9,7 @@ namespace fw::board {
 inline constexpr Profile ownProfile = {
     .name = "T_BEAM_S3_SUPREME",
     .file = "TBEAM_S3_SUPREME",
-    .radio = {{.chip = RF_SX1262, .pins = {10, 12, 13, 11, 5, 4, 1}}},
+    .radio = {{.chip = RF_SX1262, .pins = {10, 12, 13, 11, 5, 4, 1}, .drive = {Pa::None}}},
     .uart0 = {3, 1},
     .uart1 = {9, 8, true},
     .gnss = true,

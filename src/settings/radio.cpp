@@ -116,10 +116,11 @@ const ChipLimits &limitsOfChip(uint8_t type)
 // The draft does not say which radio it is for.
 constexpr int highestDrive()
 {
-    for (const board::RadioDrive &drive : board::radioDrives)
-        if (drive.highest != board::radioDrives[0].highest)
-            return -1;
-    return board::radioDrives[0].highest;
+#ifdef RF2
+    if (board::radioDrive(1).highest != board::radioDrive(2).highest)
+        return -1;
+#endif
+    return board::radioDrive(1).highest;
 }
 static_assert(highestDrive() >= 0, "Two radios with different limits need groups of their own");
 

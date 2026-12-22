@@ -12,7 +12,9 @@ inline constexpr Profile ownProfile = {
     .name = "APRS LoRa HT,ESP32-S3 DIY",
     .file = "LoRaHT",
     .accessPoint = "LoRa_HT",
-    .radio = {{.chip = RF_SX1268, .pins = {17, 18, 8, 10, 11, 14, 45}, .gain = 15, .maxOutput = 30, .rxGain = 5}},
+    .radio = {{.chip = RF_SX1268, .pins = {17, 18, 8, 10, 11, 14, 45},
+               // Nobody has told of a PA: only this gain, which the firmware has always set.
+               .drive = {Pa::Unknown, 10}, .gain = 15, .maxOutput = 30, .rxGain = 5}},
     .uart1 = {44, 43, true},
     .gnss = true,
     .i2c = {21, 47},

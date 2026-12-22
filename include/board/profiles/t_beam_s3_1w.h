@@ -9,12 +9,17 @@
 
 namespace fw::board {
 
+// The maker's table up to 5, then the end of the graph for 433 MHz, whose drive of 22 is
+// inferred. From 5 to 22 the line is a guess without data.
+inline constexpr DrivePoint oneWattCurve[] = {{-9, 3}, {-6, 8.6F}, {-5, 10}, {0, 14}, {5, 18}, {22, 33}};
+
 inline constexpr Profile ownProfile = {
     .name = "LilyGo T-Beam-1W",
     .file = "TBEAM_S3_1W",
     .radio = {{.chip = RF_SX1262,
                .pins = {tbeam1w::radioCs, tbeam1w::radioSck, tbeam1w::radioMiso, tbeam1w::radioMosi,
                         tbeam1w::radioReset, tbeam1w::radioBusy, tbeam1w::radioDio1, -1, tbeam1w::radioLna, false},
+               .drive = {Pa::Fitted, 10, chipLimit, oneWattCurve, sizeof(oneWattCurve) / sizeof(oneWattCurve[0])},
                .gain = 19, .maxOutput = 36, .rxGain = 15}},
     .uart0 = {44, 43},
     .uart1 = {5, 6, true},

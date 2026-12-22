@@ -6,7 +6,7 @@ namespace fw::board {
 
 inline constexpr Profile ownProfile = {
     .name = "UNKNOWN BOARD",
-    .radio = {{.chip = RF_SX1278, .pins = {18, 5, 19, 27, 14, 26, 33}}},
+    .radio = {{.chip = RF_SX1278, .pins = {18, 5, 19, 27, 14, 26, 33}, .drive = {Pa::Own}}},
     .uart0 = {3, 1},
     .uart1 = {.rx = 12, .on = true},
     .gnss = true,

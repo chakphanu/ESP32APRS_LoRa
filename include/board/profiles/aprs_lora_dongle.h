@@ -8,7 +8,8 @@ inline constexpr Profile ownProfile = {
     .name = "APRS LoRa Dongle,ESP32-S3 DIY",
     .file = "LoRaDongle",
     #ifdef VHF
-    .radio = {{.chip = RF_SX1278, .pins = {11, 18, 8, 10, 12, 13, 14}, .vhf = true, .offset = 1300}},
+    .radio = {{.chip = RF_SX1278, .pins = {11, 18, 8, 10, 12, 13, 14}, .vhf = true, .offset = 1300,
+               .drive = {Pa::Unknown, 20}}},
     #else
     .radio = {{.chip = RF_SX1278, .pins = {11, 18, 8, 10, 12, 13, 14}}},
     #endif

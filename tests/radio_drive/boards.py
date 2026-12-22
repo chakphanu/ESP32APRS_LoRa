@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Every env of platformio.ini needs a row in include/board/radio_drive.h.
+"""The PA and the drive in the profile of every env of platformio.ini.
 
 A new env fails here until somebody has looked up the PA of the board and its highest drive.
 """
@@ -44,15 +44,18 @@ MORE = {
 PROGRAM = """
 #include "board/radio_drive.h"
 #include <cstdio>
-#ifdef FW_BOARD_WITHOUT_RADIO_DRIVE
-#error no row for this board
+#ifdef RF2
+constexpr unsigned radios = 2;
+#else
+constexpr unsigned radios = 1;
 #endif
 int main()
 {
     using namespace fw::board;
     const char *const names[] = {"None", "Fitted", "Own", "Unknown"};
-    for (const RadioDrive &row : radioDrives)
+    for (unsigned radio = 1; radio <= radios; ++radio)
     {
+        const RadioDrive &row = radioDrive(radio);
         printf("%s %d %d", names[static_cast<int>(row.pa)], row.factory, row.highest);
         for (unsigned i = 0; i < row.points; ++i)
             printf(" %g:%g", row.curve[i].chip, row.curve[i].output);
@@ -65,8 +68,6 @@ int main()
 def flags_of(config, name):
     section = config[f"env:{name}"]
     flags = [flag for flag in shlex.split(section.get("build_flags", ""), comments=False) if flag.startswith("-D")]
-    if "c6" in section["board"]:
-        flags.append("-DCONFIG_IDF_TARGET_ESP32C6=1") # As the framework does.
     return flags
 
 

@@ -10,8 +10,9 @@ namespace fw::board {
 inline constexpr Profile ownProfile = {
     .name = "NAWS4,ESP32-S3 DIY",
     .file = "NAWS4",
-    .radio = {{.chip = RF_SX1278, .pins = {17, 11, 15, 10, 9, 7}, .offset = 2500},
-              {.chip = RF_SX1278, .pins = {16, 11, 15, 10, 46, 6, 5}, .vhf = true, .offset = 1300, .maxOutput = 30}},
+    .radio = {{.chip = RF_SX1278, .pins = {17, 11, 15, 10, 9, 7}, .offset = 2500, .drive = {Pa::Unknown, 20}},
+              {.chip = RF_SX1278, .pins = {16, 11, 15, 10, 46, 6, 5}, .vhf = true, .offset = 1300,
+               .drive = {Pa::Unknown, 20}, .maxOutput = 30}},
     .uart0 = {44, 43, true},
     .uart1 = {42, 41, false, 115200},
     .i2c = {13, 14},

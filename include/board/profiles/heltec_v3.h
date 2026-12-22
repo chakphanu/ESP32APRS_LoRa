@@ -9,7 +9,7 @@ namespace fw::board {
 inline constexpr Profile ownProfile = {
     .name = "HELTEC WiFi LoRa32 V3,ESP32-S3 DIY",
     .file = "HELTEC_LoRa32_V3",
-    .radio = {{.chip = RF_SX1262, .pins = {8, 9, 11, 10, 12, 13, 14}}},
+    .radio = {{.chip = RF_SX1262, .pins = {8, 9, 11, 10, 12, 13, 14}, .drive = {Pa::None}}},
     .uart1 = {19, 20, true},
     .i2c = {17, 18},
     .power = {36, false},

@@ -17,12 +17,37 @@ struct RadioPins {
     bool txLevel = true;  // Of the pin that switches TX, if the user names one.
 };
 
+enum class Pa : uint8_t {
+    None,    // None behind the chip, as far as the schematic or the maker tells.
+    Fitted,  // On the board, for good.
+    Own,     // The user has chosen the radio module, which may have one.
+    Unknown, // Nobody has told.
+};
+
+struct DrivePoint {
+    float chip, output;
+};
+
+// More than any chip gives: only the limit of the chip counts.
+inline constexpr int8_t chipLimit = 127;
+
+// The power to set in the chip, in dBm, and what comes out behind it. See radio_drive.h.
+struct RadioDrive {
+    Pa pa = Pa::Unknown;
+    int8_t factory = 10;        // Of a new device.
+    int8_t highest = chipLimit; // Only if the PA stands less than the chip gives.
+    // Straight lines between the points, nothing outside. None: not known.
+    const DrivePoint *curve = nullptr;
+    uint8_t points = 0;
+};
+
 struct Radio {
     uint8_t chip = 0; // See radio/chips.h. 0: not known, the user has to choose.
     RadioPins pins = {};
     bool on = true;
     bool vhf = false;   // Slow and narrow, for the 2 m band
     int32_t offset = 0; // Hz
+    RadioDrive drive = {};
     // As the user can set them: dB of a PA, the most behind it in dBm, dB of an LNA.
     int8_t gain = 0, maxOutput = 22, rxGain = 0;
 };

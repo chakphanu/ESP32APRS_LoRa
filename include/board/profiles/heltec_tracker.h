@@ -9,7 +9,7 @@ namespace fw::board {
 inline constexpr Profile ownProfile = {
     .name = "HELTEC HTIT-TRACKER,ESP32-S3 DIY",
     .file = "HTITTracker",
-    .radio = {{.chip = RF_SX1262, .pins = {8, 9, 11, 10, 12, 13, 14}}},
+    .radio = {{.chip = RF_SX1262, .pins = {8, 9, 11, 10, 12, 13, 14}, .drive = {Pa::None}}},
     .uart1 = {33, 34, true, 115200},
     .gnss = true,
     .power = {3, true},
