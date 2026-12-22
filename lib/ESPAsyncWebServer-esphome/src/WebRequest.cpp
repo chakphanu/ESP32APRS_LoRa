@@ -165,8 +165,9 @@ void AsyncWebServerRequest::_onData(void *buf, size_t len){
           _isPlainPost = true;
         } else if(_contentType == "text/plain" && __is_param_char(((char*)buf)[0])){
           size_t i = 0;
-          while (i<len && __is_param_char(((char*)buf)[i++]));
-          if(i < len && ((char*)buf)[i-1] == '='){
+          // ESP32APRS: the macro names its argument several times, so i++ may not be in it.
+          while (i<len && __is_param_char(((char*)buf)[i])) i++;
+          if(i < len && ((char*)buf)[i] == '='){
             _isPlainPost = true;
           }
         }
@@ -564,20 +565,15 @@ void AsyncWebServerRequest::_parseMultipartPostByte(uint8_t data, bool last){
     } else if(data == '-' && _contentLength == (_parsedLength + 4)){
       _multiParseState = PARSING_FINISHED;
     } else {
-      _multiParseState = WAIT_FOR_RETURN1;
-      itemWriteByte('\r'); itemWriteByte('\n'); itemWriteByte('-');  itemWriteByte('-');
-      uint8_t i; for(i=0; i<_boundary.length(); i++) itemWriteByte(_boundary.c_str()[i]);
-      _parseMultipartPostByte(data, last);
+      // ESP32APRS: the part is done and its buffer is free, so there is no way back into it.
+      _multiParseState = PARSE_ERROR;
     }
   } else if(_multiParseState == EXPECT_FEED2){
     if(data == '\n'){
       _multiParseState = PARSE_HEADERS;
       _itemIsFile = false;
     } else {
-      _multiParseState = WAIT_FOR_RETURN1;
-      itemWriteByte('\r'); itemWriteByte('\n'); itemWriteByte('-');  itemWriteByte('-');
-      uint8_t i; for(i=0; i<_boundary.length(); i++) itemWriteByte(_boundary.c_str()[i]);
-      itemWriteByte('\r'); _parseMultipartPostByte(data, last);
+      _multiParseState = PARSE_ERROR; // ESP32APRS: as above.
     }
   }
 }

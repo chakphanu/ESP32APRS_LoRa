@@ -106,6 +106,44 @@ static void testBodyWithoutLogin()
     assert(!handled);
 }
 
+// A boundary ends a part. What follows it can only be another part or the end:
+// the parser must not go back into a part that it has already handed over.
+static void testAfterBoundary()
+{
+    for (const bool file : {true, false})
+        for (const char *after : {"Y", "-Y", "\rY", "\r\r\n", " \r\n"})
+        {
+            const std::string body = "--XX\r\nContent-Disposition: form-data; name=\"data\"" +
+                                     std::string(file ? "; filename=\"f\"" : "") + "\r\n\r\nabc\r\n--XX" + after +
+                                     std::string(3000, 'z') + "\r\n--XX--\r\n";
+            for (size_t packet : {1u, 100u, 1436u})
+            {
+                uploaded.clear();
+                const int status = talk(request("POST /save", login + parts, body), packet).status;
+                // After a dash the library expects the end, and more bytes get no answer.
+                assert(status == 200 || (after[0] == '-' && !status));
+                assert(uploaded == (file ? "abc" : ""));
+            }
+        }
+}
+
+// Text is a form only when it starts with a name and '='. The look at its start
+// ends with the packet.
+static void testPlainText()
+{
+    const std::string text = "Content-Type: text/plain\r\n";
+    for (const char *body : {"a", "ab", "abc", "abcd", "abcde", "name", "a&", "{\"name\":1}", "[1]", "=", "a{b=1"})
+        for (size_t packet : {1u, 2u, 3u, 1436u})
+        {
+            argument = "none";
+            assert(talk(request("POST /save", login + text, body), packet).status == 200 && argument == "");
+        }
+    for (const char *body : {"name=a", "name=a&x=1"})
+    {
+        assert(talk(request("POST /save", login + text, body)).status == 200 && argument == "a");
+    }
+}
+
 // The head comes before any login check. Its size, its lines and the arguments
 // in its address are limited, because each of them takes heap.
 static void testHead()
@@ -269,6 +307,8 @@ int main()
     server.onNotFound([](AsyncWebServerRequest *request) { request->send(404); });
     server.begin();
     testForms();
+    testAfterBoundary();
+    testPlainText();
     testBodyWithoutLogin();
     testHead();
     testNotModified();

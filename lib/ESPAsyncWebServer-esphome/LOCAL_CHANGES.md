@@ -12,3 +12,6 @@ that the new version has its own fix. The newer places carry the mark `ESP32APRS
 - `WebRequest.cpp` `send(NULL)`, `AsyncWebSocket.cpp` second close frame, `AsyncWebSocket.h` handshake
   without memory: no close of the client inside the data callback, because `AsyncClient::_recv`
   uses the client afterwards. A close in the ack, poll and timeout callbacks is safe.
+- `WebRequest.cpp`, `_parseMultipartPostByte()`: a part that ended at its boundary is not
+  continued when something else follows, because its buffer is already free.
+- `WebRequest.cpp`, text/plain body: look for the first name only inside the packet.
