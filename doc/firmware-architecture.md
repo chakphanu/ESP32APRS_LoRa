@@ -14,7 +14,7 @@ header ภายในโมดูลอยู่ข้างไฟล์ที�
 | งาน | จุดเริ่มอ่าน | สิ่งที่ต้องรักษา |
 |---|---|---|
 | พลังงานและบอร์ด | `board/boot.cpp`, `board/i2c.cpp`, `board/battery.cpp`, `board/power.cpp`, `board/led.cpp`, `drivers/ip5306.cpp`, `drivers/pcf85063.cpp` | แยกการอ่านแบตเตอรี่และการควบคุมไฟจากนโยบายพักระบบ คง GPIO และลำดับเปิดรางไฟตามรุ่น |
-| Storage | `storage/log.cpp`, `storage/sd.cpp`, `config/boot.cpp` | เริ่ม SD และตรวจการเสียบถอดในส่วน storage ส่วนการโหลด settings ใช้ LittleFS ระหว่าง boot |
+| Storage | `storage/log.cpp`, `storage/log_store.cpp`, `storage/sd.cpp`, `config/boot.cpp` | log อยู่ใน RAM และหายเมื่อ reboot, deep sleep หรือไฟดับ เขียน flash เฉพาะเมื่อเปิด `LOG_FLASH` ดู[บันทึก log ใน RAM](firmware-log.md) เริ่ม SD และตรวจการเสียบถอดในส่วน storage ส่วนการโหลด settings ใช้ LittleFS ระหว่าง boot |
 | งานตามรอบ | `app/maintenance.cpp`, `app/input.cpp`, `display/runtime.cpp` | เริ่มจาก `loop()` คงจุดรับงานบันทึกก่อนและหลังงานที่อาจต้องรอ |
 | อายุของ task และการเริ่มใหม่ | `app/task_lifecycle.cpp`, `app/power_lifecycle.cpp`, `app/restart.cpp`, `app/diag.cpp` | การเริ่ม network และ sensor หลังตื่นใช้พารามิเตอร์ชุดเดียวกับตอน boot ตรวจการคืนสิทธิ์เมื่อเข้า sleep ไม่ได้ |
 | Serial และ Bluetooth | `commands/serial.cpp`, `commands/bt.cpp`, `commands/text.cpp`, `commands/radio_commands.cpp` | parser ของ KISS ในแต่ละ stream อยู่แยกกัน ตัวจัดการ AT กลางอยู่ใน `commands/handleATCommand.cpp` |

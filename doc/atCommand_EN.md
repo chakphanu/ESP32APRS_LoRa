@@ -17,6 +17,7 @@ AT Command Reference Guide for ESP32 APRS LoRa Firmware
 - [WEATHER Commands](#weather-commands)
 - [TELEMETRY Commands](#telemetry-commands)
 - [OLED/Display Commands](#oleddisplay-commands)
+- [Log Commands](#log-commands)
 - [Network/Server Commands](#networkserver-commands)
 - [WireGuard Commands](#wireguard-commands)
 - [GNSS/GPS Commands](#gnssgps-commands)
@@ -486,6 +487,20 @@ AT Command Reference Guide for ESP32 APRS LoRa Firmware
 | AT+DISP_FLIP= | `AT+DISP_FLIP=<0\|1>` | 0/1: disable/enable | Enable/disable Flip | `AT+DISP_FLIP=1` | `OK` |
 | AT+DISP_BRIGHTNESS? | `AT+DISP_BRIGHTNESS?` | None | Get Brightness | `AT+DISP_BRIGHTNESS?` | `100` |
 | AT+DISP_BRIGHTNESS= | `AT+DISP_BRIGHTNESS=<value>` | value: % | Set Brightness | `AT+DISP_BRIGHTNESS=100` | `OK` |
+
+---
+
+## Log Commands
+
+Only on boards with a data log. Rows are kept in RAM and are lost on reboot, deep sleep or power loss.
+Add 32 to the mask to also append them to the monthly files in flash, as older versions did.
+
+| Command | Syntax | Parameters | Description | Example | Response |
+|---------|--------|------------|-------------|---------|----------|
+| AT+LOG? | `AT+LOG?` | None | Get the log mask | `AT+LOG?` | `9` |
+| AT+LOG= | `AT+LOG=<mask>` | Sum of 1: tracker, 2: IGate, 4: Digi, 8: weather, 32: also save to flash | Set the log mask | `AT+LOG=9` | `OK` |
+| AT+LOGSTAT? | `AT+LOGSTAT?` | None | Get the RAM log size, bytes used, rows of each log, and dropped rows | `AT+LOGSTAT?` | `SIZE:65536,USED:1234,TRK:12,IGATE:0,DIGI:0,WX:3,EVICTED:0,REJECTED:0,NOMEM:0` |
+| AT+LOGREAD= | `AT+LOGREAD=<log>,<rows>` | log: trk, igate, digi, wx; rows: 1 to 20 | Get the header and the newest rows, at most 2 KiB. Not available in APRS messages | `AT+LOGREAD=trk,5` | CSV lines, `EMPTY` or `ERR` |
 
 ---
 

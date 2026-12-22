@@ -17,6 +17,7 @@
 - [คำสั่ง WEATHER](#คำสั่ง-weather)
 - [คำสั่ง TELEMETRY](#คำสั่ง-telemetry)
 - [คำสั่ง OLED/Display](#คำสั่ง-oleddisplay)
+- [คำสั่ง Log](#คำสั่ง-log)
 - [คำสั่ง Network/Server](#คำสั่ง-networkserver)
 - [คำสั่ง WireGuard](#คำสั่ง-wireguard)
 - [คำสั่ง GNSS/GPS](#คำสั่ง-gnssgps)
@@ -486,6 +487,20 @@
 | AT+DISP_FLIP= | `AT+DISP_FLIP=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด Flip | `AT+DISP_FLIP=1` | `OK` |
 | AT+DISP_BRIGHTNESS? | `AT+DISP_BRIGHTNESS?` | ไม่มี | อ่านความสว่าง | `AT+DISP_BRIGHTNESS?` | `100` |
 | AT+DISP_BRIGHTNESS= | `AT+DISP_BRIGHTNESS=<ค่า>` | ค่า: % | ตั้งความสว่าง | `AT+DISP_BRIGHTNESS=100` | `OK` |
+
+---
+
+## คำสั่ง Log
+
+ใช้ได้เฉพาะบอร์ดที่มี data log แถวเก็บใน RAM และหายเมื่อ reboot, เข้า deep sleep หรือไฟดับ
+บวก 32 ใน mask เพื่อเขียนลงไฟล์รายเดือนใน flash ด้วยแบบรุ่นเดิม
+
+| คำสั่ง | รูปแบบ | พารามิเตอร์ | คำอธิบาย | ตัวอย่าง | ผลตอบกลับ |
+|---------|--------|------------|-------------|---------|----------|
+| AT+LOG? | `AT+LOG?` | ไม่มี | อ่าน log mask | `AT+LOG?` | `9` |
+| AT+LOG= | `AT+LOG=<mask>` | ผลรวมของ 1: tracker, 2: IGate, 4: Digi, 8: weather, 32: บันทึกลง flash ด้วย | ตั้ง log mask | `AT+LOG=9` | `OK` |
+| AT+LOGSTAT? | `AT+LOGSTAT?` | ไม่มี | อ่านขนาด RAM log, ไบต์ที่ใช้, จำนวนแถวแต่ละ log และแถวที่ทิ้ง | `AT+LOGSTAT?` | `SIZE:65536,USED:1234,TRK:12,IGATE:0,DIGI:0,WX:3,EVICTED:0,REJECTED:0,NOMEM:0` |
+| AT+LOGREAD= | `AT+LOGREAD=<log>,<แถว>` | log: trk, igate, digi, wx; แถว: 1 ถึง 20 | อ่าน header และแถวล่าสุด ไม่เกิน 2 KiB ใช้ผ่านข้อความ APRS ไม่ได้ | `AT+LOGREAD=trk,5` | บรรทัด CSV, `EMPTY` หรือ `ERR` |
 
 ---
 
