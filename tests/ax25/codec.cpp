@@ -1,5 +1,6 @@
 // Standalone codec regression tests. No radio, SPI or FreeRTOS required.
 #include "AX25.h"
+#include "CRC-CCIT.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -32,6 +33,185 @@ static bool checkFrame(const char *tnc2, size_t expected, const uint8_t *golden 
     CHECK(hdlcFrame(encoded, expected - 1, &ctx, &frame) == 0);
     CHECK(encoded[expected - 1] == 0x55);
     CHECK(ctx.frame_len == 0);
+    return true;
+}
+
+// Builds an HDLC bit stream, LSB first, without the firmware encoder.
+struct Stream {
+    uint8_t bytes[600] = {};
+    size_t bits = 0;
+    unsigned ones = 0;
+
+    void push(unsigned bit)
+    {
+        bytes[bits / 8] |= bit << (bits % 8);
+        ++bits;
+    }
+    void flag()
+    {
+        for (unsigned j = 0; j < 8; ++j)
+            push((0x7e >> j) & 1);
+        ones = 0;
+    }
+    void data(const uint8_t *p, size_t n)
+    {
+        for (size_t i = 0; i < n; ++i)
+            for (unsigned j = 0; j < 8; ++j)
+            {
+                const unsigned bit = (p[i] >> j) & 1;
+                push(bit);
+                ones = bit ? ones + 1 : 0;
+                if (ones == 5)
+                {
+                    push(0);
+                    ones = 0;
+                }
+            }
+    }
+    size_t size() const { return (bits + 7) / 8; }
+};
+
+static bool decodesTo(Stream &s, size_t length, const AX25Ctx &ctx)
+{
+    uint8_t out[sizeof(s.bytes)];
+    size_t n = 0;
+    hdlcDecodeAX25(out, n, s.bytes, length);
+    return n == ctx.frame_len && memcmp(out, ctx.buf, n) == 0;
+}
+
+static bool rejects(Stream &s, size_t length)
+{
+    uint8_t out[sizeof(s.bytes)];
+    size_t n = 1;
+    hdlcDecodeAX25(out, n, s.bytes, length);
+    return n == 0;
+}
+
+static bool build(AX25Ctx &ctx, const char *tnc2)
+{
+    ax25frame frame;
+    return ax25_encode(frame, tnc2, strlen(tnc2)) && ax25_build_frame(ctx, frame);
+}
+
+// A frame ends at its closing flag, and only there is the FCS checked.
+static bool checkFrameEnd()
+{
+    // 62 information characters. The CRC residue of this frame also matches
+    // after 82 of its 88 bytes.
+    AX25Ctx ctx{};
+    CHECK(build(ctx, "W1AW>APRS,W1BC:>0000000000000000000000000000000000000000000000000000705 end000"));
+    CHECK(ctx.frame_len == 88);
+    constexpr size_t early = 82;
+    uint16_t crc = CRC_CCIT_INIT_VAL;
+    for (size_t i = 0; i < early; ++i)
+        crc = update_crc_ccit(ctx.buf[i], crc);
+    CHECK(crc == 0xf0b8);
+
+    Stream whole;
+    whole.flag();
+    whole.data(ctx.buf, ctx.frame_len);
+    whole.flag();
+    CHECK(decodesTo(whole, whole.size(), ctx));
+    CHECK(checkFrame("W1AW>APRS,W1BC:>0000000000000000000000000000000000000000000000000000705 end000",
+                     whole.size()));
+
+    // Damage after the early match, and input cut after it.
+    uint8_t body[AX25_MAX_FRAME_LEN];
+    memcpy(body, ctx.buf, ctx.frame_len);
+    body[early + 1] ^= 1;
+    Stream damaged;
+    damaged.flag();
+    damaged.data(body, ctx.frame_len);
+    damaged.flag();
+    CHECK(rejects(damaged, damaged.size()));
+    Stream cut;
+    cut.flag();
+    cut.data(ctx.buf, early + 2);
+    CHECK(rejects(cut, cut.size()));
+    cut.flag();
+    CHECK(rejects(cut, cut.size()));
+
+    // Without a closing flag the frame ends where the input ends.
+    Stream open;
+    open.flag();
+    open.data(ctx.buf, ctx.frame_len);
+    CHECK(decodesTo(open, open.size(), ctx));
+    for (unsigned flagBits = 1; flagBits < 8; ++flagBits)
+    {
+        Stream partial = open;
+        for (unsigned j = 0; j < flagBits; ++j)
+            partial.push((0x7e >> j) & 1);
+        CHECK(decodesTo(partial, partial.size(), ctx));
+    }
+    CHECK(rejects(open, open.size() - 2));
+
+    // Preamble flags, then two frames that share one flag.
+    AX25Ctx other{};
+    CHECK(build(other, "HS5TQA-1>APRS,WIDE1-1:>On air"));
+    Stream pair;
+    for (int i = 0; i < 4; ++i)
+        pair.flag();
+    pair.data(ctx.buf, ctx.frame_len);
+    pair.flag();
+    pair.data(other.buf, other.frame_len);
+    pair.flag();
+    CHECK(decodesTo(pair, pair.size(), ctx));
+
+    // A damaged frame ends at its flag, and the next one is still found.
+    Stream second;
+    second.flag();
+    second.data(body, ctx.frame_len);
+    second.flag();
+    second.data(other.buf, other.frame_len);
+    second.flag();
+    CHECK(decodesTo(second, second.size(), other));
+
+    // Noise between two flags, longer than the shortest frame.
+    static const uint8_t noise[14] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14};
+    Stream noisy;
+    noisy.flag();
+    noisy.data(noise, sizeof(noise));
+    noisy.flag();
+    noisy.data(ctx.buf, ctx.frame_len);
+    noisy.flag();
+    CHECK(decodesTo(noisy, noisy.size(), ctx));
+
+    // Seven ones abort a frame. The next flag starts a new one.
+    Stream aborted;
+    aborted.flag();
+    aborted.data(ctx.buf, 40);
+    for (int i = 0; i < 8; ++i)
+        aborted.push(1);
+    CHECK(rejects(aborted, aborted.size()));
+    aborted.flag();
+    aborted.data(other.buf, other.frame_len);
+    aborted.flag();
+    CHECK(decodesTo(aborted, aborted.size(), other));
+
+    // Bit stuffing in the FCS. These end in five ones, so a zero is stuffed
+    // between the last FCS bit and the closing flag.
+    static const char *const stuffed[] = {
+        "W1AW>APRS,W1BC:>0000000000000000000000000000000000000000000000000000028 end000",
+        "W1AW>APRS,W1BC:>0000000000000000000000000000000000000000000000000000043 end000",
+        "W1AW>APRS,W1BC:>0000000000000000000000000000000000000000000000000000064 end000",
+    };
+    for (const char *line : stuffed)
+    {
+        CHECK(build(ctx, line));
+        CHECK((ctx.buf[ctx.frame_len - 1] & 0xf8) == 0xf8);
+        Stream s;
+        s.flag();
+        s.data(ctx.buf, ctx.frame_len);
+        s.flag();
+        CHECK(decodesTo(s, s.size(), ctx));
+        uint8_t tx[255];
+        const size_t n = ax25_encode_tnc2(tx, sizeof(tx), line, strlen(line));
+        CHECK(n == s.size());
+        uint8_t out[255];
+        size_t decoded = 0;
+        hdlcDecodeAX25(out, decoded, tx, n);
+        CHECK(decoded == ctx.frame_len && memcmp(out, ctx.buf, decoded) == 0);
+    }
     return true;
 }
 
@@ -112,6 +292,7 @@ bool runAx25Tests()
     CHECK(ctx.buf[69] & 1);
     const char *extraHop = "W1AW>APRS,W1BC,W2BC,W3BC,W4BC,W5BC,W6BC,W7BC,W8BC,W9BC:>On air";
     CHECK(ax25_encode_tnc2(packet, sizeof(packet), extraHop, strlen(extraHop)) == 0);
+    CHECK(checkFrameEnd());
     return true;
 }
 

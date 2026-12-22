@@ -1411,10 +1411,12 @@ int hdlcDecode(uint8_t *frame_buf, size_t &frame_len, uint8_t *raw, size_t len)
 
 int hdlcDecodeAX25(uint8_t *frame_buf, size_t &frame_len, uint8_t *raw, size_t len)
 {
+    // Segments up to this size are noise; the poller rejects them as well.
+    constexpr size_t tooShort = 10;
     Hdlc hdlcFlag;
-    uint8_t bit = 0;
     size_t idx = 0;
     size_t i = 0;
+    size_t lastByte = 0;
     uint16_t crc_in = CRC_CCIT_INIT_VAL;
 
     hdlcFlag.bitIndex = 0;
@@ -1424,23 +1426,34 @@ int hdlcDecodeAX25(uint8_t *frame_buf, size_t &frame_len, uint8_t *raw, size_t l
     for (i = 0; i < len; i++)
     {
         uint8_t input_byte = raw[i];
-        uint8_t output_byte = 0;
         for (int j = 0; j < 8; j++)
         {
             bool current_bit = (input_byte >> j) & 1;
             if (hdlcParseBit(&hdlcFlag, current_bit, frame_buf, idx, true))
             {
-                if (idx > 0)
+                crc_in = update_crc_ccit(frame_buf[idx - 1], crc_in);
+                lastByte = i;
+            }
+            else if (hdlcFlag.demodulatedBits == HDLC_FLAG ||
+                     (hdlcFlag.demodulatedBits & HDLC_RESET) == HDLC_RESET)
+            {
+                // The FCS is checked where the frame ends, at its closing
+                // flag. A bad frame or an abort starts over.
+                if (hdlcFlag.demodulatedBits == HDLC_FLAG && idx > tooShort && crc_in == 0xF0B8)
                 {
-                    crc_in = update_crc_ccit(frame_buf[idx - 1], crc_in);
-                    if (crc_in == 0xF0B8)
-                    {
-                        frame_len = idx;
-                        return i;
-                    }
+                    frame_len = idx;
+                    return lastByte;
                 }
+                idx = 0;
+                crc_in = CRC_CCIT_INIT_VAL;
             }
         }
+    }
+    // Input that stops before the closing flag ends the frame.
+    if (idx > tooShort && crc_in == 0xF0B8)
+    {
+        frame_len = idx;
+        return lastByte;
     }
     frame_len = 0;
     return i;
