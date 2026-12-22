@@ -78,8 +78,9 @@ See the [firmware architecture and module ownership guide (Thai)](doc/firmware-a
 An environment in `platformio.ini` names its board with a flag such as `-DHT_CT62`,
 and `include/board/profile.h` selects the profile of that board in
 `include/board/profiles`. The profile has its name, the pins that the maker has wired,
-the radio chip and the parts that need code of their own (`FW_HAS_...`). For a board that
-is not in the list, choose one of these ways:
+the radio chip and the parts that need code of their own (`FW_HAS_...`). No other file asks
+for the name of a board, except `src/config/board_defaults.cpp` for choices that are not
+hardware; `tests/domain_layout` checks it. For a board that is not in the list, choose one of these ways:
 
 - Add `-DOWN_BOARD` to the `build_flags` of your environment. Nothing is known about the
   board then, the radio starts off, and you set the pins on the web page.

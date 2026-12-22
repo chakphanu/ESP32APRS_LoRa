@@ -41,12 +41,26 @@ for path in sorted([*own, *(path for path in (root / "tests").iterdir() if path.
         print(f"{path.relative_to(root)}: name is not snake_case or header is not .h")
         bad_names += 1
 
+# A board is known by its profile. The other choices for a new device may ask for its name.
+profile = (root / "include/board/profile.h").read_text(encoding="utf-8")
+board_names = set(re.findall(r"^#(?:el)?if defined\((\w+)\)|^#ifdef (\w+)", profile, re.M))
+board_names = {a or b for a, b in board_names}
+assert {"BUOY", "OWN_BOARD", "T_BEAM_S3_1W"} <= board_names
+board_condition = re.compile(r"^[ \t]*#[ \t]*(?:if|ifdef|ifndef|elif)\b.*\b(?:" + "|".join(sorted(board_names)) + r")\b")
+may_name_boards = {"include/board/profile.h", "src/config/board_defaults.cpp"}
+board_conditions = 0
+
 inc_files = implementation_includes = stale_references = sdk_names = 0
 for directory in ("src", "include", "lib/LibAPRS_LoRa"):
     for path in sorted((root / directory).rglob("*")):
         if path.suffix not in (".c", ".cpp", ".h", ".hpp"):
             continue
+        relative = path.relative_to(root)
+        names_boards = str(relative) in may_name_boards or relative.is_relative_to("include/board/profiles")
         for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            if not names_boards and board_condition.match(line):
+                print(f"{relative}:{number}: the name of a board, use its profile: {line.strip()}")
+                board_conditions += 1
             if sdk_macro.search(line):
                 print(f"{path.relative_to(root)}:{number}: a macro of ESP-IDF: {line.strip()}")
                 sdk_names += 1
@@ -75,6 +89,7 @@ for path in sorted((root / "tests").rglob("*")):
 
 print(f"Domain layout: {inc_files} production .inc files, "
       f"{implementation_includes} implementation includes, "
-      f"{stale_references} stale test references, {sdk_names} names of ESP-IDF macros, {bad_names} bad file names")
-sys.exit(bool(inc_files or implementation_includes or stale_references or sdk_names or bad_names))
+      f"{stale_references} stale test references, {sdk_names} names of ESP-IDF macros, {bad_names} bad file names, "
+      f"{board_conditions} conditions with the name of a board")
+sys.exit(bool(inc_files or implementation_includes or stale_references or sdk_names or bad_names or board_conditions))
 PY
