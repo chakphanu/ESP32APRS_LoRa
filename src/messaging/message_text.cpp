@@ -47,6 +47,18 @@ static bool unwrapThirdParty(std::string_view &line)
            line.substr(inner + 1, 1) == ":";
 }
 
+// The number of a message has one to five letters or digits (APRS101 page 71).
+// Stations with reply-ACKs append "}" and up to two more to theirs.
+static bool isNumber(std::string_view text)
+{
+    const size_t reply = text.find('}');
+    if (reply != std::string_view::npos && (reply != 2 || text.size() > 5))
+        return false;
+    return !text.empty() && text.size() <= 5 && std::all_of(text.begin(), text.end(), [](unsigned char c) {
+        return isalnum(c) || c == '}';
+    });
+}
+
 bool parseMessage(std::string_view line, Incoming &out)
 {
     if (!unwrapThirdParty(line))
@@ -72,16 +84,14 @@ bool parseMessage(std::string_view line, Incoming &out)
         out.number = out.text.substr(brace + 1);
         out.text = trim(out.text.substr(0, brace));
     }
-    out.ack = out.text.substr(0, 3) == "ack";
-    if (out.ack)
+    // Only the whole form "ack12345" or "rej12345" is an answer. A text may begin
+    // with these letters.
+    const std::string_view word = out.text.substr(0, 3);
+    const bool answer = out.number.empty() && isNumber(out.text.substr(std::min<size_t>(3, out.text.size())));
+    out.ack = answer && word == "ack";
+    out.rejected = answer && word == "rej";
+    if (out.ack || out.rejected)
         out.number = out.text.substr(3);
-    // Only the whole form "rej12345", so that a text may begin with these letters.
-    const std::string_view rejectedNumber = out.text.substr(0, 3) == "rej" ? out.text.substr(3) : std::string_view();
-    out.rejected = out.number.empty() && !rejectedNumber.empty() && rejectedNumber.size() <= 5 &&
-                   std::all_of(rejectedNumber.begin(), rejectedNumber.end(),
-                               [](unsigned char c) { return isalnum(c); });
-    if (out.rejected)
-        out.number = rejectedNumber;
     return true;
 }
 

@@ -236,8 +236,19 @@ static void checkAckSender()
     assert(sendAPRSMessage("HS5TQA-12", "hello", false) && slots[0].ack == config.msg_retry);
     handleIncomingAPRS("HS5TQA-123>APRS::W1AW     :ack1");
     assert(slots[0].ack == config.msg_retry);
+    // A text that begins with these letters is a message and gets an answer.
+    const unsigned before = sends;
+    handleIncomingAPRS("HS5TQA-12>APRS::W1AW     :acknowledged{12");
+    assert(sends == before + 1 && sent == "W1AW>APE32L,WIDE1-1::HS5TQA-12:ack12");
+    assert(slots[1].rxtx && slots[1].msgID == 12 && !strcmp(slots[1].text, "acknowledged"));
+    handleIncomingAPRS("HS5TQA-12>APRS::W1AW     :ack1{13");
+    assert(slots[0].ack == config.msg_retry && slots[2].rxtx && !strcmp(slots[2].text, "ack1"));
+    // The numbers of a reply-ACK: ours, and one of the other station.
     handleIncomingAPRS("HS5TQA-12>APRS::W1AW     :ack1");
     assert(slots[0].ack == -2);
+    assert(pkgMsgUpdate("HS5TQA-12", "hello", 45, 2) >= 0);
+    handleIncomingAPRS("HS5TQA-12>APRS::W1AW     :ack45}AB");
+    assert(std::any_of(slots, slots + PKGLISTSIZE, [](const msgType &row) { return row.msgID == 45 && row.ack == -2; }));
     clearHistory();
 }
 
