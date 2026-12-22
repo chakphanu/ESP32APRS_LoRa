@@ -165,6 +165,4 @@ log ของ tracker, IGate และ Digi ใช้ `copyLatest` กับก�
 ## งานที่ยังเปิด
 
 - topic ของ MQTT sample ยังอ่าน `config.mqtt_topic` โดยไม่ถือ guard ตาม HEAD
-- รายงาน APRS ของ tracker ใน `aprs/position.cpp` ยังใช้ course/speed และ SAT ดิบ
-  โดยไม่ตรวจ `motionValid` หรือ `qualityValid` การแก้จะเปลี่ยน packet บนอากาศจึงรอเจ้าของตัดสิน
 - stack high-water, เวลา และ heap ของรอบจริง REQUIRES HARDWARE MEASUREMENT
