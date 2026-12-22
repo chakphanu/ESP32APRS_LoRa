@@ -1365,7 +1365,19 @@ static void testPlainSession()
         board.pass(20);
         assert(board.ask("AT!5") == "NOT CONFIRMED" && phase(board) == Phase::OnTrial);
         assert(board.ask("AT+RF_FREQ=1") == "ANOTHER TRIAL IS RUNNING");
+        // Nor does a restart without a signature end it. That uses up no restart and runs nothing.
+        const auto before = board.ram;
+        for (const char *restart : {"AT+RESET", "AT+DIGI_EN=1^AT+RESTART"})
+            assert(board.ask(restart) == "ANOTHER TRIAL IS RUNNING" && phase(board) == Phase::OnTrial && board.ram == before && !board.marked && !board.held);
         assert(board.confirm("#005!" + secret) == Taken::Yes && board.sent.back() == "#005 CONFIRMED");
+        assert(board.ask("AT+RESET") == "1/1 RESTART");
+    }
+    {
+        // It is not refused in a plain trial, which it ends.
+        FakeBoard board;
+        board.ask("AT+RF_FREQ=433.775");
+        board.pass(20);
+        assert(phase(board) == Phase::OnTrial && board.ask("AT+RESET").find("ANOTHER") == std::string::npos);
     }
     {
         // What did not happen does not count.
@@ -1436,7 +1448,12 @@ static void testFailedCommand()
             }
             const FakeBoard::Settings ram = board.ram, flash = board.flash;
             const std::string start = source == Source::Signed ? "#006 NOT DONE, " : "NOT DONE, ";
-            const auto fails = [&](const char *commands, const char *why) {
+            const auto fails = [&](std::string text, const char *why) {
+                // A stranger may not ask for a restart in the trial of the owner.
+                const size_t restart = text.rfind("^AT+RESET");
+                if (source == Source::Plain && onTrial && restart != std::string::npos)
+                    text.resize(restart);
+                const char *const commands = text.c_str();
                 board.order.clear();
                 board.reported.clear();
                 if (source == Source::Signed)

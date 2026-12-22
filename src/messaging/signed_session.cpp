@@ -205,7 +205,9 @@ void Session::run(const Event &event, uint32_t now)
     // Strangers must not use up a signature of the owner. Questions disturb nothing.
     if (event.source == Source::Signed && (trialAsked || changes || (plan == Plan::Run && (savesSettings(event.text) || restartsDevice(event.text)))))
         endPlainTrial(now);
-    if (trialAsked && machine.state() != Phase::Idle)
+    // A stranger's restart would end a trial of the owner, and use up that signature.
+    const bool endsSigned = event.source == Source::Plain && plan == Plan::Run && restartsDevice(event.text) && trialSource == Source::Signed;
+    if ((trialAsked || endsSigned) && machine.state() != Phase::Idle)
         return answer(event.sender, event.source, event.index, "ANOTHER TRIAL IS RUNNING");
     if (event.source == Source::Plain && plan != Plan::Refused)
     {
