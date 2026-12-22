@@ -181,6 +181,7 @@ class AsyncWebSocketClient {
 
   public:
     void *_tempObject;
+    uint8_t rank = 0; // ESP32APRS: see cleanupClients()
 
     AsyncWebSocketClient(AsyncWebServerRequest *request, AsyncWebSocket *server);
     ~AsyncWebSocketClient();

@@ -25,10 +25,12 @@ String generateDigestHash(const char *, const char *, const char *) { return "";
 static AsyncServer *server;
 static std::string &output = AsyncClient::output;
 
-static AsyncClient *open(Live kind)
+static const char ownPage[] = "Host: device.local:81\r\nOrigin: http://Device.local\r\n";
+
+static AsyncClient *open(Live kind, const std::string &from = "Host: a\r\n")
 {
     static const char *const paths[] = {"/ws", "/ws_gnss"};
-    std::string text = std::string("GET ") + paths[int(kind)] + " HTTP/1.1\r\nHost: a\r\n" +
+    std::string text = std::string("GET ") + paths[int(kind)] + " HTTP/1.1\r\n" + from +
                        "Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: a\r\n\r\n";
     auto *client = new AsyncClient;
     server->accept(server->owner, client);
@@ -160,6 +162,69 @@ static void testFullStream()
     }
 }
 
+// Pages of other sites get nothing. The name counts, not the port.
+static void testOrigin()
+{
+    const std::string host = "Host: device.local:81\r\nOrigin: ";
+    for (const std::string &from :
+         {std::string(ownPage), host + "http://device.local:8080\r\n", std::string("Host: 10.0.0.7:81\r\nOrigin: http://10.0.0.7\r\n"),
+          std::string("Host: [fe80::1]:81\r\nOrigin: http://[fe80::1]\r\n"), std::string("Host: device.local:81\r\n")})
+    {
+        output.clear();
+        AsyncClient *client = open(Live::Packet, from);
+        assert(sent(" 101 ") && someoneWatches(Live::Packet));
+        client->close();
+    }
+    for (const std::string &from :
+         {host + "http://evil.example\r\n", host + "http://device.local.evil.example\r\n", host + "http://device.loca\r\n", host + "null\r\n",
+          host + "\r\n", host + "http://\r\n", std::string("Host: [fe80::1]:81\r\nOrigin: http://[fe80::2]\r\n"),
+          std::string("Host: [fe80::1]:81\r\nOrigin: http://[fe80\r\n"), std::string("Origin: http://device.local\r\n")})
+        for (const Live kind : {Live::Packet, Live::Nmea})
+        {
+            output.clear();
+            AsyncClient *client = open(kind, from);
+            assert(!sent(" 101 ") && !someoneWatches(kind));
+            client->close();
+        }
+    assert(!AsyncClient::alive);
+}
+
+// Programs that answer every ping do not keep the page of the owner out, but pages keep
+// their places from each other and from programs.
+static void testOwnPageFirst()
+{
+    for (const Live kind : {Live::Packet, Live::Nmea})
+    {
+        std::vector<AsyncClient *> clients{open(kind, ownPage)};
+        for (int i = 0; i < 3; ++i)
+            clients.push_back(open(kind));
+        for (int i = 0; i < 3; ++i)
+        {
+            output.clear();
+            clients.push_back(open(kind, ownPage));
+            assert(sent("\x88\x02\x03\xf5"));
+            clients[1]->acknowledge(); // the oldest program
+            clients.erase(clients.begin() + 1);
+            assert(AsyncClient::alive == 4);
+        }
+        for (const char *from : {ownPage, "Host: a\r\n"})
+        {
+            output.clear();
+            AsyncClient *fifth = open(kind, from);
+            assert(sent("\x88\x02\x03\xf5"));
+            fifth->acknowledge();
+            assert(AsyncClient::alive == 4);
+        }
+        output.clear();
+        show(kind, "still here");
+        clients.back()->poll();
+        assert(sent("still here"));
+        for (AsyncClient *client : clients)
+            client->close();
+        assert(!AsyncClient::alive && !someoneWatches(kind));
+    }
+}
+
 // The fifth client of a stream takes the place of the oldest one that is silent.
 static void testManyClients()
 {
@@ -242,6 +307,8 @@ int main()
     testStreams();
     testBounds();
     testFullStream();
+    testOrigin();
+    testOwnPageFirst();
     testManyClients();
     testClientsComeAndGo();
     std::cout << "Live streams passed\n";
