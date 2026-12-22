@@ -7,6 +7,7 @@
 #include "RadioSlot.hpp"
 #include "RadioRx.hpp"
 #include "ModemBits.hpp"
+#include "RadioPayload.hpp"
 #include "../../include/radio/rx_info.h"
 #include "../../include/app/statistics.h"
 #include "../../include/board/led.h"
@@ -633,17 +634,11 @@ int APRS_getTNC2Pkt(uint8_t *raw, String info)
     return ax25_encode_tnc2(raw, 250, info.c_str(), info.length());
 }
 
+static int deliverTnc2(const char *text, size_t length);
+
 int APRS_getTNC2(String info)
 {
-    // Local TNC2 reception needs the AX.25 body and FCS, not a stuffed TX packet.
-    ax25frame frame;
-    if (!ax25_encode(frame, info.c_str(), info.length()))
-        return 0;
-    ax25_init(&AX25, aprs_rf_callback);
-    if (!ax25_build_frame(AX25, frame))
-        return 0;
-    ax25_decode(&AX25);
-    return AX25.frame_len;
+    return deliverTnc2(info.c_str(), info.length());
 }
 
 void APRS_setFreq(float freq)
@@ -1081,6 +1076,179 @@ void APRS_getHDLC(uint8_t *raw, size_t len)
     ax25_decode(&AX25);
 }
 
+// One RX workspace serves both radios because APRS_poll handles them in turn
+// under radioMutex. Decode results borrow it only until the frame is delivered.
+static fw::radio::PollWorkspace pollWork;
+
+static void deliverAx25(const uint8_t *frame, size_t length)
+{
+    ax25_init(&AX25, aprs_rf_callback);
+    AX25.frame_len = length;
+    memcpy(AX25.buf, frame, length);
+    ax25_decode(&AX25);
+}
+
+static int deliverTnc2(const char *text, size_t length)
+{
+    // Local TNC2 reception needs the AX.25 body and FCS, not a stuffed TX packet.
+    ax25frame frame;
+    if (!ax25_encode(frame, text, length))
+        return 0;
+    ax25_init(&AX25, aprs_rf_callback);
+    if (!ax25_build_frame(AX25, frame))
+        return 0;
+    ax25_decode(&AX25);
+    return AX25.frame_len;
+}
+
+// Facts of one radio slot that the shared receive path needs.
+struct RxSlot
+{
+    uint8_t channel;
+    IRadioHal *hal;
+    RadioRx *rx;
+    uint8_t *fifoBuff;
+    const int *fifoLen;
+    const float *fifoRssi;
+    unsigned long *timeout;
+    uint8_t type;
+    uint8_t mode;
+    int8_t dio1;
+    bool ax25;
+    rfRxInfoType (*status)();
+    void (*rearm)();
+};
+
+static RxSlot rf1RxSlot()
+{
+    return {1, radioHal, &rxState, rxBuff, &rxBuffLen, &fifoRssi, &rxTimeout,
+            config.rf_type, config.rf_mode, config.rf_dio1_gpio, config.rf_ax25,
+            radioRecvStatus, startRx};
+}
+
+#ifdef RF2
+static RxSlot rf2RxSlot()
+{
+    return {2, radioHal1, &rxState1, rx1Buff, &rx1BuffLen, &fifoRssi1, &rxTimeout1,
+            config.rf1_type, config.rf1_mode, config.rf1_dio1_gpio, config.rf1_ax25,
+            radioRecvStatus1, startRx1};
+}
+#endif
+
+// Fixed-length FSK frames come from the chip or from the FIFO worker buffer.
+// They are bit-reversed into the workspace so the receiver can be rearmed
+// before decoding.
+static size_t readFskFrame(const RxSlot &slot)
+{
+    int numBytes;
+    if (!RadioSlot::usesFifo(slot.type, slot.mode, slot.dio1))
+    {
+        pollRx = slot.status();
+        numBytes = slot.hal->getPacketLength();
+        slot.hal->readData(slot.fifoBuff, numBytes);
+    }
+    else
+    {
+        pollRx = {slot.channel, *slot.fifoRssi, 0, 0};
+        numBytes = *slot.fifoLen;
+    }
+    if (numBytes > MAX_RFBUFF)
+        numBytes = MAX_RFBUFF;
+    flipBit(slot.fifoBuff, pollWork.frame, numBytes);
+    LED_Status(0, 200, 0);
+    slot.rearm();
+    return numBytes;
+}
+
+static void deliverPayload(const fw::radio::Payload &payload)
+{
+    if (payload.kind == fw::radio::PayloadKind::Ax25)
+        deliverAx25(payload.bytes, payload.size);
+    else if (payload.kind == fw::radio::PayloadKind::Tnc2)
+        deliverTnc2(reinterpret_cast<const char *>(payload.bytes), payload.size);
+}
+
+static void receiveAis(const RxSlot &slot)
+{
+    int numBytes = slot.hal->getPacketLength();
+    if (numBytes > MAX_RFBUFF)
+        numBytes = MAX_RFBUFF;
+    if (numBytes <= 0)
+        return;
+    pollRx = slot.status();
+    if (slot.hal->readData(pollWork.frame, numBytes) != RADIOLIB_ERR_NONE)
+        return;
+    LED_Status(0, 200, 0);
+    fw::radio::prepareAis(pollWork.frame, numBytes);
+    size_t offset = 0;
+    size_t remaining = numBytes;
+    do
+    {
+        const fw::radio::AisFrame ais = fw::radio::nextAis(pollWork.frame + offset, remaining);
+        if (ais.bytes)
+        {
+            char nmea[256];
+            ais_to_nmea(ais.bytes, ais.size, nmea, sizeof(nmea));
+            log_d("AIS NMEA: %s", nmea);
+            String aisRaw = ais2aprs(nmea);
+            if (aisRaw.length() > 0)
+                deliverTnc2(aisRaw.c_str(), aisRaw.length());
+        }
+        if (!ais.consumed || ais.consumed > remaining)
+            break;
+        remaining -= ais.consumed;
+        offset += ais.consumed;
+    } while (remaining >= 10);
+}
+
+// Reads, rearms and decodes one completed frame. Returns true for a LoRa
+// frame read without error, as the poll reports activity for those only.
+static bool receiveFrame(const RxSlot &slot)
+{
+    bool received = false;
+    if (slot.mode == RF_MODE_G3RUH)
+    {
+        *slot.timeout = millis() + 30000;
+        const size_t length = readFskFrame(slot);
+        deliverPayload(fw::radio::decodeG3ruh(pollWork, length));
+    }
+    else if (slot.mode == RF_MODE_AIS)
+    {
+        *slot.timeout = millis() + 300000;
+        receiveAis(slot);
+        slot.rearm();
+    }
+    else if (slot.mode == RF_MODE_GFSK)
+    {
+        const size_t length = readFskFrame(slot);
+        deliverPayload(fw::radio::decodeGfsk(pollWork, length, slot.ax25));
+    }
+    else if (slot.mode == RF_MODE_LoRa)
+    {
+        LED_Status(0, 200, 0);
+        const int numBytes = slot.hal->getPacketLength();
+        const int state = slot.hal->readData(pollWork.frame, numBytes);
+        pollRx = slot.status();
+        slot.rearm();
+        if (state == RADIOLIB_ERR_NONE)
+        {
+            log_d("[LoRa%u] Received packet! %d Byte", slot.channel, numBytes);
+            const fw::radio::Payload payload = fw::radio::decodeLora(pollWork, numBytes);
+            if (numBytes > 10 && payload.kind == fw::radio::PayloadKind::Empty && pollWork.frame[0] == 0x7E)
+                log_d("[LoRa%u] HDLC decode failed! %d Byte", slot.channel, numBytes);
+            deliverPayload(payload);
+            received = true;
+        }
+        else
+        {
+            log_d("[LoRa%u] Receive failed, code %d", slot.channel, state);
+        }
+    }
+    if (slot.rx->disabled())
+        slot.rearm(); // An unknown mode left the receiver disabled.
+    return received;
+}
+
 bool APRS_poll(void)
 {
     RadioLock lock(radioMutex);
@@ -1098,246 +1266,8 @@ bool APRS_poll(void)
         {
             rxTimeout = millis() + 900000;
 
-            // LED_Status(0, 200, 0);
-
-            uint8_t *byteArr = (uint8_t *)calloc(MAX_RFBUFF, sizeof(uint8_t));
-            if (byteArr)
-            {
-                int numBytes = 0;
-                int state = -1;
-                if (config.rf_mode == RF_MODE_G3RUH)
-                {
-                    rxTimeout = millis() + 30000;
-                    uint8_t *outputBuff = (uint8_t *)calloc(MAX_RFBUFF, sizeof(uint8_t));
-                    state = RADIOLIB_ERR_NULL_POINTER;
-                    if (outputBuff)
-                    {
-                        if (!RadioSlot::usesFifo(config.rf_type, config.rf_mode, config.rf_dio1_gpio))
-                        {
-                            pollRx = radioRecvStatus();
-                            numBytes = radioHal->getPacketLength();
-                            memset(byteArr, 0, MAX_RFBUFF);
-                            state = radioHal->readData(&rxBuff[0], numBytes);
-                            // printHex(rxBuff, numBytes);
-                        }
-                        else
-                        {
-                            pollRx = {1, fifoRssi, 0, 0};
-                            numBytes = rxBuffLen;
-                        }
-                        if (numBytes > MAX_RFBUFF)
-                            numBytes = MAX_RFBUFF;
-                        uint8_t *buff = (uint8_t *)calloc(numBytes, sizeof(uint8_t));
-                        if (buff)
-                        {
-                            flipBit(rxBuff, buff, numBytes);
-                            LED_Status(0, 200, 0);
-                            startRx();
-
-                            // printHex(rxBuff, rxBuffLen);
-                            // int s=0;
-                            int scn = numBytes;
-                            if (scn > 10)
-                                scn = 10;
-                            for (int s = 0; s < scn; s++)
-                            {
-                                memset(outputBuff, 0, MAX_RFBUFF);
-                                lfsr_descramble(&buff[s], outputBuff, numBytes - s);
-                                memset(byteArr, 0, MAX_RFBUFF);
-                                NRZIDecode(outputBuff, byteArr, numBytes - s);
-                                int num = numBytes - s;
-                                size_t frame_len = 0;
-                                int idx = hdlcDecodeAX25(outputBuff, frame_len, &byteArr[0], num);
-                                if (frame_len > 10)
-                                {
-                                    // LED_Status(0, 200, 0);
-                                    // printHex(buff, numBytes);
-                                    // printHex(byteArr, num);
-                                    log_d("[GFSK] RSSI:%.0f dBm", pollRx.rssi);
-                                    ax25_init(&AX25, aprs_rf_callback);
-                                    AX25.frame_len = frame_len;
-                                    memcpy(AX25.buf, outputBuff, frame_len);
-                                    ax25_decode(&AX25);
-                                    log_d("[GFSK] Received packet! %d Byte IDX:%d", frame_len, s);
-                                    break;
-                                }
-                            }
-                            free(buff);
-                        }
-                        free(outputBuff);
-                    }
-                }
-                else if (config.rf_mode == RF_MODE_AIS)
-                {
-                    rxTimeout = millis() + 300000;
-                    numBytes = radioHal->getPacketLength();
-                    if (numBytes > MAX_RFBUFF)
-                        numBytes = MAX_RFBUFF;
-                    if (numBytes > 0)
-                    {
-                        uint8_t *rawBuff = (uint8_t *)calloc(numBytes, sizeof(uint8_t));
-                        if (rawBuff)
-                        {
-                            pollRx = radioRecvStatus();
-                            state = radioHal->readData(rawBuff, numBytes);
-                            if (state == RADIOLIB_ERR_NONE)
-                            {
-                                LED_Status(0, 200, 0);
-                                flipBit(rawBuff, byteArr, numBytes);
-                                NRZIDecode(byteArr, rawBuff, numBytes);
-                                // printHex(rawBuff, numBytes);
-                                size_t frame_len = 0;
-                                int offset = 0;
-                                int remaining = numBytes;
-                                do
-                                {
-                                    frame_len = 0;
-                                    int consumed = hdlcDecode(byteArr, frame_len, &rawBuff[offset], remaining);
-                                    if (frame_len > 2)
-                                    {
-                                        frame_len -= 2; // remove FCS 2byte
-                                        char nmea[256];
-                                        ais_to_nmea((unsigned char *)byteArr, frame_len, nmea, sizeof(nmea));
-                                        log_d("AIS NMEA: %s", nmea);
-                                        String aisRaw = ais2aprs(nmea);
-                                        if (aisRaw.length() > 0)
-                                        {
-                                            // log_d("%s",aisRaw.c_str());
-                                            APRS_getTNC2(aisRaw);
-                                        }
-                                    }
-                                    remaining -= consumed;
-                                    offset += consumed;
-                                } while (remaining >= 10);
-                            }
-                            free(rawBuff);
-                        }
-                    }
-                    startRx();
-                }
-                else if (config.rf_mode == RF_MODE_GFSK)
-                {
-                    uint8_t *outputBuff = (uint8_t *)calloc(MAX_RFBUFF, sizeof(uint8_t));
-                    if (outputBuff)
-                    {
-                        if (!RadioSlot::usesFifo(config.rf_type, config.rf_mode, config.rf_dio1_gpio))
-                        {
-                            pollRx = radioRecvStatus();
-                            numBytes = radioHal->getPacketLength();
-                            memset(byteArr, 0, MAX_RFBUFF);
-                            state = radioHal->readData(&rxBuff[0], numBytes);
-                            // printHex(rxBuff, numBytes);
-                        }
-                        else
-                        {
-                            pollRx = {1, fifoRssi, 0, 0};
-                            numBytes = rxBuffLen;
-                        }
-                        if (numBytes > MAX_RFBUFF)
-                            numBytes = MAX_RFBUFF;
-                        flipBit(rxBuff, byteArr, numBytes);
-                        LED_Status(0, 200, 0);
-                        startRx();
-                        if (config.rf_ax25)
-                        {
-                            // printHex(rxBuff, rxBuffLen);
-                            size_t frame_len = 0;
-                            int idx = hdlcDecodeAX25(outputBuff, frame_len, &byteArr[0], numBytes);
-                            if (frame_len > 10)
-                            {
-                                // LED_Status(0, 200, 0);
-                                // printHex(buff, numBytes);
-                                // printHex(byteArr, num);
-                                log_d("[GFSK] RSSI:%.0f dBm", pollRx.rssi);
-                                ax25_init(&AX25, aprs_rf_callback);
-                                AX25.frame_len = frame_len;
-                                memcpy(AX25.buf, outputBuff, frame_len);
-                                ax25_decode(&AX25);
-                                log_d("[GFSK AX.25] Received packet! %d Byte", frame_len);
-                            }
-                        }
-                        else
-                        {
-                            String str = "";
-                            for (int i = 0; i < numBytes; i++)
-                            {
-                                str += String((char)byteArr[i]);
-                                // str.setCharAt(i,byteArr[i+3]);
-                            }
-                            int size = APRS_getTNC2(str);
-                            log_d("[GFSK] Received packet! %d Byte", size);
-                        }
-                        free(outputBuff);
-                    }
-                }
-                else if (config.rf_mode == RF_MODE_LoRa)
-                {
-                    LED_Status(0, 200, 0);
-                    numBytes = radioHal->getPacketLength();
-                    state = radioHal->readData(&byteArr[0], numBytes);
-                    pollRx = radioRecvStatus();
-                    startRx();
-                    if (state == RADIOLIB_ERR_NONE)
-                    {
-                        log_d("[LoRa] Received packet! %d Byte\n", numBytes);
-                        // packet was successfully received
-                        // log_d("[LoRa] Received packet! %d Byte\n", numBytes);
-                        if (numBytes > 10)
-                        {
-                            
-                            // Check AX.25 protocol with HDLC 7E Flage
-                            if (byteArr[0] == 0x7E) //AX.25 with HDLC 0x7E flag
-                            {
-                                // parseBit(byteArr, numBytes);
-                                uint8_t *outputBuff = (uint8_t *)calloc(numBytes, sizeof(uint8_t));
-                                if (outputBuff)
-                                {
-                                    size_t frame_len = 0;
-                                    int idx = hdlcDecodeAX25(outputBuff, frame_len, &byteArr[0], numBytes);
-                                    if (frame_len > 10)
-                                    {
-                                        ax25_init(&AX25, aprs_rf_callback);
-                                        AX25.frame_len = frame_len;
-                                        memcpy(AX25.buf, outputBuff, frame_len);
-                                        ax25_decode(&AX25);
-                                        log_d("[LoRa AX.25] Packet size %d Byte", frame_len);
-                                    }else{
-                                        log_d("[LoRa] HDLC decode failed! %d/ %d Byte", frame_len, numBytes);
-                                    }
-                                    free(outputBuff);
-                                }
-                            }
-                            else if (byteArr[0] == '<' && byteArr[1] == 0xFF && byteArr[2] == 0x01) //LoRa_APRS projects by richonguzman/CA2RXU
-                            {
-                                // Get TNC2 Raw text
-                                String str = "";
-                                for (int i = 0; i < numBytes - 3; i++)
-                                {
-                                    str += String((char)byteArr[i + 3]);
-                                    // str.setCharAt(i,byteArr[i+3]);
-                                }
-                                int size = APRS_getTNC2(str);
-                                log_d("[LoRa TNC2] Packet size %d Byte", size);
-                            }
-                        }
-                        ret = true;
-                    }
-                    else if (state == RADIOLIB_ERR_CRC_MISMATCH)
-                    {
-                        // packet was received, but is malformed
-                        log_d("[LoRa] CRC error!");
-                    }
-                    else
-                    {
-                        // some other error occurred
-                        log_d("[LoRa] Failed, code %d", state);
-                        // Serial.println(state);
-                    }
-                }
-                free(byteArr);
-            }
-            if (rxState.disabled())
-                startRx(); // Recover if an RX workspace allocation failed.
+            if (receiveFrame(rf1RxSlot()))
+                ret = true;
             LED_Status(0, 0, 0);
         }
         else
@@ -1625,244 +1555,8 @@ bool APRS_poll(void)
             rxTimeout1 = millis() + 900000;
 
             log_d("RF2 Received");
-
-            // LED_Status(0, 200, 0);
-
-            uint8_t *byteArr = (uint8_t *)calloc(MAX_RFBUFF, sizeof(uint8_t));
-            if (byteArr)
-            {
-                int numBytes = 0;
-                int state = -1;
-                if (config.rf1_mode == RF_MODE_G3RUH)
-                {
-                    rxTimeout1 = millis() + 30000;
-                    uint8_t *outputBuff = (uint8_t *)calloc(MAX_RFBUFF, sizeof(uint8_t));
-                    state = RADIOLIB_ERR_NULL_POINTER;
-                    if (outputBuff)
-                    {
-                        if (!RadioSlot::usesFifo(config.rf1_type, config.rf1_mode, config.rf1_dio1_gpio))
-                        {
-                            pollRx = radioRecvStatus1();
-                            numBytes = radioHal1->getPacketLength();
-                            memset(byteArr, 0, MAX_RFBUFF);
-                            state = radioHal1->readData(&rx1Buff[0], numBytes);
-                            // printHex(rx1Buff, numBytes);
-                        }
-                        else
-                        {
-                            pollRx = {2, fifoRssi1, 0, 0};
-                            numBytes = rx1BuffLen;
-                        }
-                        if (numBytes > MAX_RFBUFF)
-                            numBytes = MAX_RFBUFF;
-                        uint8_t *buff = (uint8_t *)calloc(numBytes, sizeof(uint8_t));
-                        if (buff)
-                        {
-                            flipBit(rx1Buff, buff, numBytes);
-                            LED_Status(0, 200, 0);
-                            startRx1();
-
-                            // printHex(rx1Buff, rx1BuffLen);
-                            // int s=0;
-                            int scn = numBytes;
-                            if (scn > 10)
-                                scn = 10;
-                            for (int s = 0; s < scn; s++)
-                            {
-                                memset(outputBuff, 0, MAX_RFBUFF);
-                                lfsr_descramble(&buff[s], outputBuff, numBytes - s);
-                                memset(byteArr, 0, MAX_RFBUFF);
-                                NRZIDecode(outputBuff, byteArr, numBytes - s);
-                                int num = numBytes - s;
-                                size_t frame_len = 0;
-                                int idx = hdlcDecodeAX25(outputBuff, frame_len, &byteArr[0], num);
-                                if (frame_len > 10)
-                                {
-                                    // LED_Status(0, 200, 0);
-                                    // printHex(buff, numBytes);
-                                    // printHex(byteArr, num);
-                                    log_d("[GFSK] RSSI:%.0f dBm", pollRx.rssi);
-                                    ax25_init(&AX25, aprs_rf_callback);
-                                    AX25.frame_len = frame_len;
-                                    memcpy(AX25.buf, outputBuff, frame_len);
-                                    ax25_decode(&AX25);
-                                    log_d("[GFSK] Received packet! %d Byte IDX:%d", frame_len, s);
-                                    break;
-                                }
-                            }
-                            free(buff);
-                        }
-                        free(outputBuff);
-                    }
-                }
-                else if (config.rf1_mode == RF_MODE_AIS)
-                {
-                    rxTimeout1 = millis() + 300000;
-                    numBytes = radioHal1->getPacketLength();
-                    if (numBytes > MAX_RFBUFF)
-                        numBytes = MAX_RFBUFF;
-                    if (numBytes > 0)
-                    {
-                        uint8_t *rawBuff = (uint8_t *)calloc(numBytes, sizeof(uint8_t));
-                        if (rawBuff)
-                        {
-                            pollRx = radioRecvStatus1();
-                            state = radioHal1->readData(rawBuff, numBytes);
-                            if (state == RADIOLIB_ERR_NONE)
-                            {
-                                LED_Status(0, 200, 0);
-                                flipBit(rawBuff, byteArr, numBytes);
-                                NRZIDecode(byteArr, rawBuff, numBytes);
-                                // printHex(rawBuff, numBytes);
-                                size_t frame_len = 0;
-                                int offset = 0;
-                                int remaining = numBytes;
-                                do
-                                {
-                                    frame_len = 0;
-                                    int consumed = hdlcDecode(byteArr, frame_len, &rawBuff[offset], remaining);
-                                    if (frame_len > 2)
-                                    {
-                                        frame_len -= 2; // remove FCS 2byte
-                                        char nmea[256];
-                                        ais_to_nmea((unsigned char *)byteArr, frame_len, nmea, sizeof(nmea));
-                                        log_d("AIS NMEA: %s", nmea);
-                                        String aisRaw = ais2aprs(nmea);
-                                        if (aisRaw.length() > 0)
-                                        {
-                                            // log_d("%s",aisRaw.c_str());
-                                            APRS_getTNC2(aisRaw);
-                                        }
-                                    }
-                                    remaining -= consumed;
-                                    offset += consumed;
-                                } while (remaining >= 10);
-                            }
-                            free(rawBuff);
-                        }
-                    }
-                    startRx1();
-                }
-                else if (config.rf1_mode == RF_MODE_GFSK)
-                {
-                    uint8_t *outputBuff = (uint8_t *)calloc(MAX_RFBUFF, sizeof(uint8_t));
-                    if (outputBuff)
-                    {
-                        if (!RadioSlot::usesFifo(config.rf1_type, config.rf1_mode, config.rf1_dio1_gpio))
-                        {
-                            pollRx = radioRecvStatus1();
-                            numBytes = radioHal1->getPacketLength();
-                            memset(byteArr, 0, MAX_RFBUFF);
-                            state = radioHal1->readData(&rx1Buff[0], numBytes);
-                            // printHex(rx1Buff, numBytes);
-                        }
-                        else
-                        {
-                            pollRx = {2, fifoRssi1, 0, 0};
-                            numBytes = rx1BuffLen;
-                        }
-                        if (numBytes > MAX_RFBUFF)
-                            numBytes = MAX_RFBUFF;
-                        flipBit(rx1Buff, byteArr, numBytes);
-                        LED_Status(0, 200, 0);
-                        startRx1();
-                        if (config.rf1_ax25)
-                        {
-                            // printHex(rx1Buff, rxBuffLen);
-                            size_t frame_len = 0;
-                            int idx = hdlcDecodeAX25(outputBuff, frame_len, &byteArr[0], numBytes);
-                            if (frame_len > 10)
-                            {
-                                // LED_Status(0, 200, 0);
-                                // printHex(buff, numBytes);
-                                // printHex(byteArr, num);
-                                log_d("[GFSK] RSSI:%.0f dBm", pollRx.rssi);
-                                ax25_init(&AX25, aprs_rf_callback);
-                                AX25.frame_len = frame_len;
-                                memcpy(AX25.buf, outputBuff, frame_len);
-                                ax25_decode(&AX25);
-                                log_d("[GFSK AX.25] Received packet! %d Byte", frame_len);
-                            }
-                        }
-                        else
-                        {
-                            String str = "";
-                            for (int i = 0; i < numBytes; i++)
-                            {
-                                str += String((char)byteArr[i]);
-                                // str.setCharAt(i,byteArr[i+3]);
-                            }
-                            int size = APRS_getTNC2(str);
-                            log_d("[GFSK] Received packet! %d Byte", size);
-                        }
-                        free(outputBuff);
-                    }
-                }
-                else if (config.rf1_mode == RF_MODE_LoRa)
-                {
-                    LED_Status(0, 200, 0);
-                    numBytes = radioHal1->getPacketLength();
-                    state = radioHal1->readData(&byteArr[0], numBytes);
-                    pollRx = radioRecvStatus1();
-                    startRx1();
-                    if (state == RADIOLIB_ERR_NONE)
-                    {
-                        log_d("[LoRa1] Received packet! %d Byte\n", numBytes);
-                        // packet was successfully received
-                        // log_d("[LoRa] Received packet! %d Byte\n", numBytes);
-                        if (numBytes > 10)
-                        {
-                            // Check AX.25 protocol with HDLC 7E Flage
-                            if (byteArr[0] == 0x7E)
-                            {
-                                // parseBit(byteArr, numBytes);
-                                uint8_t *outputBuff = (uint8_t *)calloc(numBytes, sizeof(uint8_t));
-                                if (outputBuff)
-                                {
-                                    size_t frame_len = 0;
-                                    int idx = hdlcDecodeAX25(outputBuff, frame_len, &byteArr[0], numBytes);
-                                    if (frame_len > 10)
-                                    {
-                                        ax25_init(&AX25, aprs_rf_callback);
-                                        AX25.frame_len = frame_len;
-                                        memcpy(AX25.buf, outputBuff, frame_len);
-                                        ax25_decode(&AX25);
-                                        log_d("[LoRa1 AX.25] Packet size %d Byte", frame_len);
-                                    }
-                                    free(outputBuff);
-                                }
-                            }
-                            else if (byteArr[0] == '<' && byteArr[1] == 0xFF && byteArr[2] == 0x01)
-                            {
-                                // Get TNC2 Raw text
-                                String str = "";
-                                for (int i = 0; i < numBytes - 3; i++)
-                                {
-                                    str += String((char)byteArr[i + 3]);
-                                    // str.setCharAt(i,byteArr[i+3]);
-                                }
-                                int size = APRS_getTNC2(str);
-                                log_d("[LoRa TNC2] Packet size %d Byte", size);
-                            }
-                        }
-                        ret = true;
-                    }
-                    else if (state == RADIOLIB_ERR_CRC_MISMATCH)
-                    {
-                        // packet was received, but is malformed
-                        log_d("[LoRa1] CRC error!");
-                    }
-                    else
-                    {
-                        // some other error occurred
-                        log_d("[LoRa1] Failed, code %d", state);
-                        // Serial.println(state);
-                    }
-                }
-                free(byteArr);
-            }
-            if (rxState1.disabled())
-                startRx1(); // Recover if an RX workspace allocation failed.
+            if (receiveFrame(rf2RxSlot()))
+                ret = true;
             LED_Status(0, 0, 0);
         }
     }
