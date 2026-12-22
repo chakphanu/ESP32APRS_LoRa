@@ -66,6 +66,23 @@ export const text = {
   vpnPublic: "This address can be reached from everywhere at",
   broker: "Broker", topics: "Topics",
   afterRestart: "Bluetooth uses the change after a restart.",
+
+  commands: "Signed commands", thisDevice: "This device", deviceId: "Device ID", key: "Key", signatures: "Signatures used", nextBatch: "Next batch",
+  noKey: "None yet", keyFailed: "The memory cannot be read. Do not store a key now.",
+  factoryPassword: "Set a web password of your own first, on the page System. With the factory password anybody in the network could store a key.",
+  commandsHelp: "This device runs AT commands from APRS messages if they are signed with your key. Everybody can read them, but nobody can change them. Make the key and sign with tools/signed_at.py. The private key never belongs on a web page.",
+  runCommands: "Run signed commands", runCommandsHelp: "Off, every message is only text.",
+  newKey: "New public key", newKeyHelp: "The line that signed_at.py export prints. It replaces the present key.", storeKey: "Store the key", keyStored: "The key is stored.",
+  batch: "Batch", line: "Line", oldReturn: "The old settings return by themselves in about",
+  sendBatch: "Send a batch to another device", sendHelp: "This device sends the messages one by one and repeats what the other device asks for. It needs no key.",
+  batchText: "Batch", batchHelp: "Everything that signed_at.py sign --tnc2 prints, signed for the message call sign of this device.",
+  batchTo: "To", batchToHelp: "Only needed for a batch that was signed without --tnc2.",
+  pace: "Time between messages", paces: ["10 s, for SF12", "5 s", "2 s, for SF9 and faster"], paceHelp: "A digipeater repeats every message and needs the time.",
+  send: "Send", stop: "Stop", messagesSent: "messages sent", partsAsked: "requests for missing parts", lastAnswer: "Last answer:",
+  confirmTrial: "Keep the new settings",
+  confirmWarning: "Anybody can fake the answer above. Keep the new settings only after you have heard the device itself with them. If you do not hear it, do nothing: the old settings return 10 minutes after the change.",
+  heardDevice: "I have heard the device", heardHelp: "For example its beacon, with the new settings.",
+  confirmLine: "Confirmation", confirmLineHelp: "The line that signed_at.py confirm prints for this batch.",
   hardwareWarning: "Restart the device after the save. Until then it may use only a part of the change. If you cannot reach it afterwards, press its reset button or switch it off and on. Its own network is then on for at least a minute. Join it and open",
   gnssPort: "GNSS receiver", radioPins: "Pins of the radio", radio2Pins: "Pins of radio 2",
   uarts: "Serial ports", i2cBuses: "I2C buses", commandPorts: "AT commands", tnc: "TNC for another program", modbus: "Modbus", modem: "Mobile modem",
@@ -246,4 +263,25 @@ export const weatherUnits = {
   soil_moisture: "%", water_temp: "\u00b0C", water_tds: "ppm", water_level: "mm", pm25: "\u00b5g/m\u00b3",
   pm10: "\u00b5g/m\u00b3", co2: "ppm", ch2o: "\u00b5g/m\u00b3", tvoc: "\u00b5g/m\u00b3", uv: "", sound: "dB",
   battery_volt: "V", battery_current: "mA", solar_volt: "V",
+};
+
+// The signed commands: what the device says about a request, a batch and a trial.
+export const commandProblems = {
+  bad_key: "This is not the line that signed_at.py export prints.", keys_full: "This device has had 16 keys and takes no more.",
+  flash_failed: "The memory cannot be read or written. The present key stays in use.", factory_password: "Set a web password of your own first.",
+  on_trial: "New settings are on trial. Wait for the end of it.", not_saved: "In use now, but not saved: it is lost after a restart.",
+  busy_sending: "A batch is still being sent.", no_memory: "Not enough memory. Try again.", too_long: "Longer than 4096 characters.",
+  no_parts: "There is no batch here, or none was sent since the start.", not_a_part: "This is not a line that signed_at.py prints.",
+  two_batches: "This belongs to another batch.", two_versions: "This part is there twice, with a difference.",
+  missing_part: "A part is missing. Copy everything that signed_at.py prints.", wrong_checksum: "A character was changed. Copy the batch again.",
+  wrong_sender: "Signed for another sender than the message call sign of this device.", wrong_target: "Enter the call sign of the other device, as it is in the batch.",
+  too_early: "The device has not answered with the new settings yet.",
+};
+export const sendStates = {
+  sending: "Sending", waiting: "Waiting for the answer", answered: "Answered", refused: "Refused", no_answer: "No answer",
+  cancelled: "Stopped", confirming: "Sending the confirmation",
+};
+export const trialStates = {
+  announced: "New settings follow.", on_trial: "New settings are on trial. Nothing can be saved until the trial ends.",
+  saving: "Confirmed. The device saves the new settings.", restarting: "The device restarts with the old settings.",
 };

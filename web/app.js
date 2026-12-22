@@ -4,7 +4,7 @@ import { text, states } from "./text.js";
 // The pages in the order of the menu. A page with a tab name is still one of
 // the old pages; the others are modules of the same name.
 const pages = [
-  ["dashboard", "DashBoard"], ["messages", "MSG"], ["packets"], ["gnss"], ["radio"], ["igate"], ["digi"],
+  ["dashboard", "DashBoard"], ["messages", "MSG"], ["commands"], ["packets"], ["gnss"], ["radio"], ["igate"], ["digi"],
   ["tracker"], ["wx"], ["tlm"], ["sensor"], ["vpn"], ["mqtt"],
   ["wifi"], ["mod"], ["system", "System"], ["files", "File"], ["about", "About"],
 ];

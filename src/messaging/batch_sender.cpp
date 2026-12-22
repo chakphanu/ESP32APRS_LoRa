@@ -103,7 +103,7 @@ PasteError BatchSender::load(const char *text, size_t size, const char *target, 
     if (last < 0 || commands != bit(last + 1) - 1 || !signatureSize)
         return PasteError::MissingPart;
 
-    std::unique_ptr<char[]> joined(new (std::nothrow) char[(commandParts + signatureParts) * partChars]);
+    std::unique_ptr<char[]> joined(new (std::nothrow) char[(commandParts + signatureParts) * partChars]());
     if (!joined)
         return PasteError::NoMemory;
     char *const start = joined.get(), *const second = start + commandParts * partChars;
@@ -115,6 +115,7 @@ PasteError BatchSender::load(const char *text, size_t size, const char *target, 
         return PasteError::WrongChecksum;
 
     lastCommand = static_cast<uint8_t>(last);
+    trial = trialHash(start + headChars);
     strcpy(to, wanted);
     state = State::Loaded;
     return PasteError::None;
@@ -301,6 +302,7 @@ BatchSender::Progress BatchSender::progress(uint32_t now) const
 {
     const bool ran = state != State::Empty && state != State::Loaded;
     return {state, index, static_cast<uint8_t>(__builtin_popcount(have)), static_cast<uint8_t>(__builtin_popcount(pending)),
-            requests, sent, ran ? ((busy() ? now : ended) - started) / 1000 : 0, answer};
+            requests, sent, ran ? ((busy() ? now : ended) - started) / 1000 : 0, answer,
+            trial && changed && !busy() && strcmp(answer, "CONFIRMED")};
 }
 } // namespace fw::signed_at

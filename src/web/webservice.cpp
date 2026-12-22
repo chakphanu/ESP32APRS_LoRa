@@ -21,6 +21,7 @@
 #include "position/gnss.h"
 #include "position/ui.h"
 #include "api.h"
+#include "api_commands.h"
 #include "api_device.h"
 #include "api_settings.h"
 #include "file_table.h"
@@ -5030,6 +5031,7 @@ void webService()
 	fw::web::registerAssets(async_server);
 	fw::web::registerApi(async_server);
 	fw::web::registerSettingsApi(async_server);
+	fw::web::registerCommandsApi(async_server);
 	fw::web::registerDeviceApi(async_server);
 	async_server.on("/storage", HTTP_GET | HTTP_POST, [](AsyncWebServerRequest *request)
 					{ handle_storage(request); });

@@ -1,0 +1,92 @@
+// web/commands.js: what the page offers, and that nothing is confirmed by itself.
+import assert from "node:assert/strict";
+import { document, byId, button, type, pick, settle } from "./dom.mjs";
+
+let device = { device: "0000A1B2C3D4", on: false, factory_password: true, key: "none", key_id: "", used: 0, total: 0, next_batch: "000",
+  trial: "idle", trial_batch: "000", seconds_left: 0 };
+let sending = { state: "empty", batch: "000", to: "", parts: 0, left: 0, requests: 0, sent: 0, seconds: 0, answer: "", may_confirm: false };
+let posts = [], problem = "";
+globalThis.fetch = async (url, { method, body }) => {
+  if (method === "POST") {
+    posts.push([url.replace("/api/v1/commands/", ""), JSON.parse(body)]);
+    return new Response(JSON.stringify(problem ? { error: problem } : {}), { status: problem ? 422 : 200 });
+  }
+  return new Response(JSON.stringify(url.endsWith("sending") ? sending : device));
+};
+// The polls follow each other at once, so a test sees the next answer.
+const realTimeout = setTimeout;
+globalThis.setTimeout = (run, ms) => realTimeout(run, ms > 100 ? 1 : ms);
+const wait = async () => { for (let i = 0; i < 6; i++) await settle(); };
+
+const page = document.createElement("div");
+document.body.replaceChildren(page);
+(await import(process.env.WEB + "/commands.js")).default(page);
+await wait();
+const hiddenAbove = (node) => { for (; node; node = node.parent) if (node.hidden) return true; return false; };
+const seen = (words) => [...page.all()].some((n) => !n.children.length && words.test(n.textContent) && !hiddenAbove(n));
+
+// The factory password: neither a key nor the switch.
+assert.ok(seen(/0000A1B2C3D4/) && seen(/None yet/) && seen(/web password of your own/));
+assert.ok(button("Store the key").disabled && byId("commands-on").disabled);
+device = { ...device, factory_password: false, key: "ready", key_id: "0a1b2c3d", used: 10, total: 1024, next_batch: "00A" };
+await wait();
+assert.ok(seen(/0a1b2c3d/) && seen(/^10 \/ 1024$/) && seen(/^00A$/) && !seen(/web password of your own/));
+type(byId("commands-key"), "  SAT1:abc \n");
+button("Store the key").click();
+await wait();
+assert.deepEqual(posts.pop(), ["key", { key: "SAT1:abc" }]);
+assert.equal(byId("commands-key").value, "");
+// A refusal leaves the switch as it was and says why.
+problem = "on_trial";
+pick(byId("commands-on"), true);
+document.body.focus();
+await wait();
+assert.deepEqual(posts.pop(), ["switch", { on: true }]);
+assert.ok(!byId("commands-on").checked && seen(/New settings are on trial/));
+problem = "";
+device = { ...device, trial: "on_trial", trial_batch: "009", seconds_left: 541 };
+await wait();
+assert.ok(seen(/Batch 009: .*Nothing can be saved.* 10 min/));
+
+// A batch goes out as it was pasted.
+const pasted = 'N0CALL-7>APE32L::N0CALL-10:#00Aa"\\<b>\nnext';
+type(byId("commands-batch"), pasted);
+pick(byId("commands-pace"), 2000);
+problem = "not_a_part 2";
+button("Send").click();
+await wait();
+assert.deepEqual(posts.pop(), ["send", { batch: pasted, to: "", pace: 2000 }]);
+assert.ok(seen(/^Line 2: This is not a line/));
+problem = "";
+sending = { state: "sending", batch: "00A", to: "N0CALL-10", parts: 20, left: 15, requests: 1, sent: 6, seconds: 60, answer: "", may_confirm: false };
+await wait();
+assert.ok(button("Send").disabled && !button("Stop").disabled && seen(/6 messages sent, 1 requests/));
+assert.ok([...page.all()].some((n) => n.style.width === "25%"));
+
+// The answer is text from the air. The confirmation appears after the change only.
+sending = { ...sending, state: "answered", left: 0, answer: "TRIAL, CONFIRM WITHIN 10 MIN" };
+await wait();
+assert.ok(hiddenAbove(byId("commands-confirm")) && seen(/^TRIAL, CONFIRM/));
+sending = { ...sending, answer: "1/1 <img src=x>", may_confirm: true };
+await wait();
+assert.ok(seen(/^1\/1 <img src=x>$/) && ![...page.all()].some((n) => n.tagName === "IMG"));
+const keep = button("Keep the new settings");
+assert.ok(!hiddenAbove(keep) && keep.disabled && seen(/Anybody can fake the answer/));
+type(byId("commands-confirm"), "#00A!secret");
+keep.click();
+await wait();
+assert.equal(posts.length, 0);
+pick(byId("commands-heard"), true);
+await wait();
+assert.ok(!keep.disabled);
+// Another batch needs to be heard again.
+sending = { ...sending, batch: "00B" };
+await wait();
+assert.ok(keep.disabled && !byId("commands-heard").checked);
+pick(byId("commands-heard"), true);
+keep.click();
+await wait();
+assert.deepEqual(posts.pop(), ["confirm", { line: "#00A!secret" }]);
+assert.ok(keep.disabled && !byId("commands-heard").checked);
+console.log("Signed commands page passed");
+process.exit(0);

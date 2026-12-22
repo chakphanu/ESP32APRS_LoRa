@@ -1257,6 +1257,7 @@ static void testSender()
     assert(sent.size() == confirmLimit && sender.progress(now).state == State::NoAnswer);
     assert(sender.receive("N0CALL-10", trial, now) && confirm(right) == PasteError::None); // A late repeat of the first answer.
     sender.cancel(now);
+    assert(!sender.progress(now).mayConfirm); // This batch is no trial, so a page does not offer it.
     // Without any answer it stops after a few rounds. With endless requests it stops too.
     const uint32_t start = now;
     assert(sender.start(defaultPace, now));
@@ -1343,7 +1344,8 @@ static void channel(unsigned sf, uint32_t pace, unsigned loss, bool whole)
                 ++sent;
             }
             const auto progress = sender.progress(now);
-            if (progress.state == State::Answered && whole && !confirming && !strncmp(progress.answer, "1/1", 3))
+            assert(progress.mayConfirm == (whole && progress.state == State::Answered && !strncmp(progress.answer, "1/1", 3)));
+            if (progress.mayConfirm && !confirming)
             {
                 confirming = true;
                 assert(sender.confirm(trialConfirmPacket, strlen(trialConfirmPacket), now) == PasteError::None);

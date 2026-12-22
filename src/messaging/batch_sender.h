@@ -71,6 +71,7 @@ public:
         uint16_t sent;    // Messages, with repeats.
         uint32_t seconds; // Since start(), until the answer.
         const char *answer; // The last one, or "". Valid until the next call.
+        bool mayConfirm;    // A trial whose settings may be in use. confirm() would start.
     };
     Progress progress(uint32_t now) const;
     const char *target() const { return to; }
@@ -88,6 +89,7 @@ private:
     uint16_t sent = 0;
     uint32_t gap = defaultPace, started = 0, lastSent = 0, ended = 0;
     uint8_t confirms = 0;
+    bool trial = false;   // The batch starts one.
     bool changed = false; // An answer came that is not the announcement of a trial.
     char answer[replyChars + 1] = {};
     char secret[secretChars + 1] = {};
