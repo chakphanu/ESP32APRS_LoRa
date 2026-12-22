@@ -19,7 +19,6 @@
 | src/weather/core.h และ fields.cpp | readValue จาก Readings, advance, project, Summary และ Cycle | advance ครั้งเดียวต่อ cycle id ส่วน project ไม่เปลี่ยน state |
 | src/weather/rain.cpp | กฎ delta ตาม sourceEpoch, ประวัติ 24 ชั่วโมงและยอดตั้งแต่เที่ยงคืน UTC | ใช้เวลาที่รับมา และพื้นที่ที่ผู้เรียกเป็นเจ้าของ |
 | src/weather/aprs.cpp และ json.cpp | สร้าง payload ลง buffer ที่มี capacity พร้อมคืนความยาว | รับข้อมูลแบบ const ไม่อ่าน clock, config หรือบัส |
-| src/weather/csv.cpp | parseCsv แปลงข้อความ MQTT เดิมเป็นค่าตัวเลข | ไม่มีผู้เรียกใน production เหลือเฉพาะ test |
 | src/weather/adapter.cpp | History, Summary ล่าสุด, cycle id, ReportFrame, ที่เก็บฝน และ facade เดิม | ไม่ถือ settings guard ระหว่าง copyLatest, จอง หรือจัดข้อความ |
 | src/aprs/weather_report.cpp | จับ ReportPlan, เลือกตำแหน่ง, TNC2 header และรอบ MQTT average | ไม่มี String หรือ heap ในทางรายงาน |
 

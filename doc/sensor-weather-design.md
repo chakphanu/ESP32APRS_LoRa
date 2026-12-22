@@ -164,7 +164,6 @@ log ของ tracker, IGate และ Digi ใช้ `copyLatest` กับก�
 
 ## งานที่ยังเปิด
 
-- `src/weather/csv.cpp` `parseCsv` ไม่มีผู้เรียกใน production เหลือเฉพาะ test ต้องตัดสินว่าเก็บหรือลบ
 - topic ของ MQTT sample ยังอ่าน `config.mqtt_topic` โดยไม่ถือ guard ตาม HEAD
 - ค่า SAT/HDOP ดิบยังใช้ใน `weather_report.cpp` และผู้ใช้อื่นโดยไม่ตรวจ `qualityValid`
   การเปลี่ยนจะกระทบ wire และ log จึงต้องตัดสินรายจุด

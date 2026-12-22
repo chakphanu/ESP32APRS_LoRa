@@ -6,7 +6,6 @@
 #include "position/gnss.h"
 #include "reports.h"
 #include "core.h"
-#include "csv.h"
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -187,24 +186,6 @@ std::string replaced(std::string text, const char *from, const char *to)
     const size_t at = text.find(from);
     assert(at != std::string::npos);
     return text.replace(at, std::strlen(from), to);
-}
-
-void testCsv()
-{
-    constexpr auto stream = "prefix MQTT:2026-12-21,08:30,1.5,12.5,123,405,101.25,23.75,88,4.1,5.2,-145.5,93,14.25";
-    WeatherData raw{};
-    raw.visable = WX_PM25;
-    assert(!fw::wx::parseCsv(nullptr, raw));
-    assert(!fw::wx::parseCsv("plain sensor input", raw));
-    assert(raw.visable == WX_PM25);
-    assert(fw::wx::parseCsv(stream, raw));
-    assert(raw.rain == 1.5F && raw.windspeed == 12.5F && raw.winddirection == 123);
-    assert(raw.solar == 405 && raw.barometric == 1012.5F);
-    assert(raw.temperature == 23.75F && raw.humidity == 88 && raw.windgust == 14.25F);
-    assert(raw.vbat == 4.1F && raw.vsolar == 5.2F && raw.ibat == -145.5F && raw.pbat == 93);
-    assert((raw.visable & (WX_PM25 | WX_RAIN | WX_TEMP)) == (WX_PM25 | WX_RAIN | WX_TEMP));
-    assert(fw::wx::parseCsv("MQTT:date,time,2.5,,90", raw));
-    assert(raw.rain == 2.5F && raw.winddirection == 90 && !raw.windspeed && !raw.windgust);
 }
 
 // Before any cycle the facades project without a summary: gust and rain are
@@ -474,7 +455,6 @@ void testPlan()
 
 int main()
 {
-    testCsv();
     testFacadesBeforeCycle();
     testNotReady();
     testCycle();
