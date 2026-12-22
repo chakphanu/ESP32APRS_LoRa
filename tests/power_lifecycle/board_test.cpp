@@ -29,7 +29,7 @@ void boardLog() { ++logs; }
 #include "board/pmu_bus.h"
 #include "radio/rest_claim.h"
 using fw::radio::RestClaim;
-RestAnswer APRS_rest(RadioRest) { return RestAnswer::Busy; }
+RestAnswer APRS_rest(RadioRest, bool *) { return RestAnswer::Busy; }
 void APRS_resume() {}
 XPowersAXP152 PMU;
 

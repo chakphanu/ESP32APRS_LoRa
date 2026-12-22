@@ -5,6 +5,7 @@
 #undef main
 #include <map>
 #include "RadioPolicy.hpp"
+#include "radio/rest_claim.h"
 
 void fifoAdd(); // ISR of the RF1 transmit FIFO
 extern const SemaphoreHandle_t radioMutex, fifoMutex;
@@ -2231,6 +2232,57 @@ static void restReportsDrop()
     }
 }
 
+// A claim ends the rest that it began, and no other.
+static void restClaims()
+{
+    using fw::radio::RestClaim;
+    configureLora(false);
+    init();
+    {
+        RestClaim parked;
+        assert(parked.ask(RadioRest::Asleep));
+        parked.commit();
+    }
+    assert(APRS_radioResting());
+    {
+        RestClaim button; // The supply is off already, and the button is let go.
+        assert(button.ask(RadioRest::Asleep) && button);
+    }
+    assert(APRS_radioResting());
+    APRS_resume();
+    {
+        RestClaim first;
+        assert(first.ask(RadioRest::Hold));
+        {
+            RestClaim second;
+            assert(second.ask(RadioRest::Hold) && second.ask(RadioRest::Asleep));
+        }
+        assert(APRS_radioResting());
+    }
+    assert(!APRS_radioResting());
+    poll("goes on");
+    // More is refused: the first right stays, and its end lets the radios go on.
+    {
+        RestClaim raised;
+        assert(raised.ask(RadioRest::Hold));
+        taskId = 7;
+        assert(xSemaphoreTakeRecursive(radioMutex, 0));
+        taskId = 0;
+        assert(!raised.ask(RadioRest::Asleep) && raised && APRS_radioResting());
+        taskId = 7;
+        xSemaphoreGiveRecursive(radioMutex);
+        taskId = 0;
+    }
+    assert(!APRS_radioResting());
+    {
+        RestClaim refused;
+        sendFresh(1, shortPacket);
+        assert(!refused.ask(RadioRest::Asleep) && !refused);
+    }
+    poll("sends");
+    worksOn(1, false);
+}
+
 // A frame that is queued in a short rest goes out after it.
 static void sendAfterRest()
 {
@@ -2411,6 +2463,7 @@ static const std::map<std::string, void (*)()> cases{
     {"rest-while-failed", restWhileFailed},
     {"frame-enters-rest", frameEntersRest},
     {"rest-reports-drop", restReportsDrop},
+    {"rest-claims", restClaims},
     {"listens-during-cad-wait", listensDuringCadWait},
 #ifdef RF2
     {"rf2-missed-dequeue", rf2MissedDequeue},

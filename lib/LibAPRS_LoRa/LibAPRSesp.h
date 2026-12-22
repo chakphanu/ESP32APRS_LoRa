@@ -68,7 +68,8 @@ enum class RestAnswer : uint8_t {
 // Asleep drops the frame that waits for a radio that has failed, Hold keeps it. One that
 // another task hands over at the same moment stays for the time after the rest: look at
 // APRS_txUnderWay() again before the supply goes.
-RestAnswer APRS_rest(RadioRest level);
+// began: set when the radios did not rest before this call.
+RestAnswer APRS_rest(RadioRest level, bool *began = nullptr);
 // The supply must be stable. The next pass of the poll sets a radio up that was asleep.
 void APRS_resume();
 bool APRS_radioResting(); // Any task, without a lock.

@@ -657,12 +657,15 @@ void FakePMU::setRail(unsigned bit, bool enabled)
 void FakeWiFi::disconnect(bool) {}
 void FakeWiFi::persistent(bool) {}
 void FakeWiFi::mode(int mode) { assert(mode == WIFI_OFF); record(Event::WiFiOff); }
-RestAnswer APRS_rest(RadioRest level)
+RestAnswer APRS_rest(RadioRest level, bool *began)
 {
     assert(!activityLocked && !readHeld && !pmuHeld && !restoreGuardHeld && level == RadioRest::Asleep);
     if (radioAnswer != RestAnswer::Resting)
         return radioAnswer;
-    radioRests = true;
+    if (std::exchange(radioRests, true))
+        return RestAnswer::Resting;
+    if (began)
+        *began = true;
     record(Event::RadioRests, pwr_status);
     if (onRadioRest)
         std::exchange(onRadioRest, nullptr)();

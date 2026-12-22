@@ -5,8 +5,8 @@
 namespace fw::radio {
 
 // The right to cut the supply of the radios or to stop the CPU: it holds only while the
-// radios rest. Its end lets them go on, unless commit() has handed that over to
-// APRS_resume(). Used by loopTask alone.
+// radios rest. The end of the claim that began the rest lets them go on, unless commit()
+// has handed that over to APRS_resume(). Used by loopTask alone.
 class RestClaim
 {
 public:
@@ -22,11 +22,15 @@ public:
     // For a cut that does not look at the radios.
     static RestClaim unasked() { return RestClaim(true); }
 
-    // Never waits. False: ask again later.
+    // Never waits. False: ask again later. What was granted before stays.
     bool ask(RadioRest level)
     {
-        granted_ = ours_ = APRS_rest(level) == RestAnswer::Resting;
-        return granted_;
+        bool began = false;
+        if (APRS_rest(level, &began) != RestAnswer::Resting)
+            return false;
+        granted_ = true;
+        ours_ = ours_ || began;
+        return true;
     }
     explicit operator bool() const { return granted_; }
     void commit() { ours_ = false; }

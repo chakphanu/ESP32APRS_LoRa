@@ -2,7 +2,7 @@
 #include <cstdint>
 enum class RadioRest : uint8_t { None, Hold, Asleep };
 enum class RestAnswer : uint8_t { Resting, OnAir, Receiving, Busy };
-RestAnswer APRS_rest(RadioRest level);
+RestAnswer APRS_rest(RadioRest level, bool *began = nullptr);
 void APRS_resume();
 bool APRS_poll();
 

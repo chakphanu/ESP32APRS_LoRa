@@ -129,7 +129,7 @@ RestAnswer mayRest(const RadioPort &port, const fw::radio::LinkFacts &facts)
     return port.rx.ready() || port.rx.pending() ? RestAnswer::Receiving : RestAnswer::Resting;
 }
 
-RestAnswer APRS_rest(RadioRest level)
+RestAnswer APRS_rest(RadioRest level, bool *began)
 {
     RadioLock lock(radioMutex, 0);
     if (!lock)
@@ -154,6 +154,8 @@ RestAnswer APRS_rest(RadioRest level)
         restLevel = before;
         return answer;
     }
+    if (began)
+        *began = before == RadioRest::None;
     if (level == RadioRest::Asleep)
     {
         if (rf1Waits)
