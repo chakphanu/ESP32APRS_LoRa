@@ -53,7 +53,7 @@ LoRa_IN มี VBUS อีกทางผ่าน D15 จึงต้องแ�
   [T-Beam S3 Supreme](https://github.com/Xinyuan-LilyGO/LilyGo-LoRa-Series/blob/master/schematic/T-Beam-S3-Supreme/T-Beam-S3-Core.pdf)
   ใช้ ALDO3 วิทยุของ T-Beam BPF ไม่ได้ใช้ไฟจาก PMU แต่เปิดด้วย GPIO16 ซึ่งการพักไม่แตะ
   บอร์ดอื่นยังไม่ทราบ จึงตัดไฟตามเดิมโดยไม่ถามวิทยุใน Mode A
-- ตารางใน `src/board/pmu_rails.cpp` บอกว่ารางไฟของ AXP2101 แต่ละรางจ่ายให้อะไรในแต่ละบอร์ด
+- `rails` ใน profile ของบอร์ด (`include/board/profiles/`) บอกว่ารางไฟของ AXP2101 แต่ละรางจ่ายให้อะไรในแต่ละบอร์ด
   `setupPower()` และการพักใช้ตารางเดียวกัน โค้ดการพักบอกเฉพาะหน้าที่ที่ต้องคงไฟ
   Mode A คง GNSS และวิทยุที่ใช้งาน Mode B คงเฉพาะวิทยุที่ใช้งาน ส่วน Mode C ตัดทุกราง
   ALDO3 ของ BPF จ่ายให้ขาต่อภายนอก จึงคงไว้ใน Mode A และ B ด้วยตามที่เคยเป็น

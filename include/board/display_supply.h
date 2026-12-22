@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdint.h>
+#include "board/profile.h"
 
 namespace fw::board {
 
@@ -8,21 +9,14 @@ namespace fw::board {
 enum class DisplaySupply : uint8_t {
     None,       // Nothing, as far as known.
     ControlPin, // pwr_gpio
-    PmuRail     // ALDO1 of the AXP2101
+    PmuRail
 };
 
-constexpr DisplaySupply displaySupply([[maybe_unused]] int8_t controlPin)
+constexpr DisplaySupply displaySupply(int8_t controlPin)
 {
-#if defined(T_BEAM_S3_SUPREME)
-    return DisplaySupply::PmuRail; // It also feeds the magnetometer and the BME280.
-#elif defined(HELTEC_HTIT_TRACKER)
-    return controlPin == 3 ? DisplaySupply::ControlPin : DisplaySupply::None; // Also the GNSS.
-#elif defined(HELTEC_V3_GPS)
-    // Vext in the schematic HTIT-WB32LA(F)_V3.1. The pull-ups of the panel's bus hang on it, too.
-    return controlPin == 36 ? DisplaySupply::ControlPin : DisplaySupply::None;
-#else
-    return DisplaySupply::None;
-#endif
+    if (profile.hasRailFor(RailUse::Panel))
+        return DisplaySupply::PmuRail;
+    return controlPin >= 0 && controlPin == profile.panelSupply ? DisplaySupply::ControlPin : DisplaySupply::None;
 }
 
 } // namespace fw::board

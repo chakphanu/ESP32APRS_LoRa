@@ -16,6 +16,11 @@ inline constexpr Profile ownProfile = {
     .i2c1 = {21, 22},
     .pmu = {1, 35},
     .atPort = 2,
+    .rails = {{PmuOutput::DC5}, // Nothing, but it has always been on. So has DC3.
+              {PmuOutput::ALDO3, RailUse::Gnss},
+              {PmuOutput::ALDO2, RailUse::Radio},
+              {PmuOutput::DC3}},
+    .railCount = 4,
 };
 
 } // namespace fw::board

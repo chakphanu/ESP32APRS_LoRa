@@ -17,6 +17,15 @@ inline constexpr Profile ownProfile = {
     .i2c1 = {42, 41},
     .pmu = {1, 40},
     .atPort = 4,
+    .rails = {{PmuOutput::DC5},                   // M.2 socket
+              {PmuOutput::ALDO1, RailUse::Panel}, // and BME280, magnetometer
+              {PmuOutput::ALDO3, RailUse::Radio},
+              {PmuOutput::BLDO2}, // Pin header
+              {PmuOutput::ALDO2}, // Sensors
+              {PmuOutput::ALDO4, RailUse::Gnss},
+              {PmuOutput::BLDO1}, // SD card
+              {PmuOutput::DC3}},  // M.2 socket
+    .railCount = 8,
     .bmeAddress = 0x77,
 };
 

@@ -1,11 +1,10 @@
 #include "board/pmu_rails.h"
 #include <Arduino.h>
-#include "board/display_supply.h"
 #include "board/i2c_recovery.h"
 #include "board/pmu.h"
 #include "board/pmu_bus.h"
 #include "board/profile.h"
-#include "board/radio_supply.h"
+#include <array>
 
 namespace fw::board {
 
@@ -14,74 +13,50 @@ namespace {
 
 using Pmu = decltype(PMU);
 
-// Only what a sleep has to tell apart.
-enum class Role : uint8_t {
-    Other,
-    Radio,
-    Gnss,
-    Panel,
-    Header // Off in a deep sleep only: nobody knows what hangs on it.
-};
-
 struct Rail
 {
     const char *name;
-    Role role;
+    RailUse use;
     uint16_t (Pmu::*voltage)();
     bool (Pmu::*setVoltage)(uint16_t);
     bool (Pmu::*enable)();
     bool (Pmu::*disable)();
 };
 
-#define PMU_RAIL(role, name) \
-    {#name, Role::role, &Pmu::get##name##Voltage, &Pmu::set##name##Voltage, &Pmu::enable##name, &Pmu::disable##name}
-
-// From the schematics and the tables of LilyGO, in the order in which they are switched.
-constexpr Rail rails[] = {
-#if defined(T_BEAM_S3_SUPREME)
-    PMU_RAIL(Other, DC5),   // M.2 socket
-    PMU_RAIL(Panel, ALDO1), // and BME280, magnetometer
-    PMU_RAIL(Radio, ALDO3),
-    PMU_RAIL(Other, BLDO2), // Pin header
-    PMU_RAIL(Other, ALDO2), // Sensors
-    PMU_RAIL(Gnss, ALDO4),
-    PMU_RAIL(Other, BLDO1), // SD card
-    PMU_RAIL(Other, DC3),   // M.2 socket
-#elif defined(T_BEAM_S3_BPF)
-    // The radio has its supply from GPIO16. BLDO1 feeds nothing.
-    // The other rails of the pin header have always gone off in every sleep.
-    PMU_RAIL(Other, DC5),
-    PMU_RAIL(Other, ALDO1),
-    PMU_RAIL(Header, ALDO3),
-    PMU_RAIL(Other, BLDO2),
-    PMU_RAIL(Other, ALDO2), // SD card
-    PMU_RAIL(Gnss, ALDO4),
-    PMU_RAIL(Other, DC3),
-#elif defined(TTGO_T_Beam_V1_2)
-    PMU_RAIL(Other, DC5),   // Nothing, but it has always been on. So has DC3.
-    PMU_RAIL(Gnss, ALDO3),
-    PMU_RAIL(Radio, ALDO2),
-    PMU_RAIL(Other, DC3),
-#endif
-};
+constexpr Rail railOf(PmuRail wanted)
+{
+#define PMU_RAIL(name) \
+    case PmuOutput::name: \
+        return {#name, wanted.use, &Pmu::get##name##Voltage, &Pmu::set##name##Voltage, &Pmu::enable##name, &Pmu::disable##name}
+    switch (wanted.output)
+    {
+        PMU_RAIL(DC3);
+        PMU_RAIL(DC5);
+        PMU_RAIL(ALDO1);
+        PMU_RAIL(ALDO2);
+        PMU_RAIL(ALDO3);
+        PMU_RAIL(ALDO4);
+        PMU_RAIL(BLDO1);
+        PMU_RAIL(BLDO2);
+    }
 #undef PMU_RAIL
+    return {};
+}
 
-constexpr uint8_t railCount = sizeof(rails) / sizeof(rails[0]);
+constexpr uint8_t railCount = profile.railCount;
 constexpr uint16_t railMillivolts = 3300;
 
-constexpr bool feeds(Role role)
-{
-    for (const Rail &rail : rails)
-        if (rail.role == role)
-            return true;
-    return false;
-}
-static_assert(feeds(Role::Radio) == (radioSupply(-1) == RadioSupply::PmuRail), "See board/radio_supply.h");
-static_assert(feeds(Role::Panel) == (displaySupply(-1) == DisplaySupply::PmuRail), "See board/display_supply.h");
+// The rails of the profile, in its order, with the functions of the driver.
+constexpr std::array<Rail, railCount> rails = [] {
+    std::array<Rail, railCount> all{};
+    for (uint8_t i = 0; i < railCount; ++i)
+        all[i] = railOf(profile.rails[i]);
+    return all;
+}();
 
 // Bit i: rails[i] did not come on at the start, nor since. No wake waits for it.
 uint32_t refusedRails = 0;
-static_assert(sizeof(rails) / sizeof(rails[0]) <= 32);
+static_assert(railCount <= 32);
 
 void logRefusal([[maybe_unused]] const Rail &rail)
 {
@@ -125,12 +100,12 @@ bool cutPmuRails(KeptRails kept, bool deepSleep)
     bool success = true;
     for (const Rail &rail : rails)
     {
-        if ((rail.role == Role::Radio && kept.radio) || (rail.role == Role::Gnss && kept.gnss) ||
-            (rail.role == Role::Header && !deepSleep))
+        if ((rail.use == RailUse::Radio && kept.radio) || (rail.use == RailUse::Gnss && kept.gnss) ||
+            (rail.use == RailUse::Header && !deepSleep))
             continue;
         const bool disabled = (PMU.*rail.disable)();
         // A failed write may still have reached the chip.
-        if (rail.role == Role::Panel)
+        if (rail.use == RailUse::Panel)
             noteDisplayPowerOff();
         if (!disabled)
         {

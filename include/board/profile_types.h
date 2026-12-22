@@ -68,6 +68,23 @@ struct Pmu {
     int8_t irq = -1;
 };
 
+// The outputs of an AXP2101 that a board may use. DC1 is not among them: it feeds the ESP32.
+enum class PmuOutput : uint8_t { DC3, DC5, ALDO1, ALDO2, ALDO3, ALDO4, BLDO1, BLDO2 };
+
+// Only what a sleep has to tell apart.
+enum class RailUse : uint8_t {
+    Other,
+    Radio,
+    Gnss,
+    Panel,
+    Header // Off in a deep sleep only: nobody knows what hangs on it.
+};
+
+struct PmuRail {
+    PmuOutput output = {};
+    RailUse use = RailUse::Other;
+};
+
 struct Supply {
     int8_t pin = -1;
     bool level = true; // That switches it on
@@ -130,6 +147,11 @@ struct Profile {
     SdCard sd = {};
     Encoder encoder = {};
     int8_t radioEnable = -1; // Supply of the radio, high from its start on
+    // What pwr_gpio switches off if it is this pin.
+    int8_t radioSupply = -1, panelSupply = -1;
+    // In the order in which they are switched, all with 3.3 V. The PMU keeps the others off.
+    PmuRail rails[8] = {};
+    uint8_t railCount = 0;
     int8_t pmuReset = -1;
     uint8_t bmeAddress = 0x76; // The web page proposes it for a BME280.
     uint16_t cpuMhz = 0; // Set at the start. 0: as the build has it
@@ -141,6 +163,14 @@ struct Profile {
     PinMask taken = 0;     // For nothing: no I2C, UART or analog input
     PinMask notSerial = 0; // Only for I2C
     PinMask notAnalog = 0; // Not for an analog input
+
+    constexpr bool hasRailFor(RailUse use) const
+    {
+        for (uint8_t i = 0; i < railCount; ++i)
+            if (rails[i].use == use)
+                return true;
+        return false;
+    }
 };
 
 } // namespace fw::board

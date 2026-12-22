@@ -29,6 +29,7 @@ inline constexpr Profile ownProfile = {
     .atPort = 4,
     .battery = {4, -1, 333.289F},
     .fan = {tbeam1w::fanPwm, 14},
+    .radioSupply = tbeam1w::radioPower,
     // The module and its supply. The board can power it also with the radio off in the settings.
     .taken = pinMask(tbeam1w::radioCs, tbeam1w::radioSck, tbeam1w::radioMiso, tbeam1w::radioMosi, tbeam1w::radioReset,
                      tbeam1w::radioBusy, tbeam1w::radioDio1, tbeam1w::radioLna, tbeam1w::radioPower, tbeam1w::fanPwm),

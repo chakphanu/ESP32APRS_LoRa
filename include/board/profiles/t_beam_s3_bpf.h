@@ -19,6 +19,15 @@ inline constexpr Profile ownProfile = {
     .pmu = {0, 4},
     .atPort = 4,
     .radioEnable = 16, // LDO and TCXO
+    // BLDO1 feeds nothing. The other rails of the pin header have always gone off in every sleep.
+    .rails = {{PmuOutput::DC5},
+              {PmuOutput::ALDO1},
+              {PmuOutput::ALDO3, RailUse::Header},
+              {PmuOutput::BLDO2},
+              {PmuOutput::ALDO2}, // SD card
+              {PmuOutput::ALDO4, RailUse::Gnss},
+              {PmuOutput::DC3}},
+    .railCount = 7,
 };
 
 } // namespace fw::board
