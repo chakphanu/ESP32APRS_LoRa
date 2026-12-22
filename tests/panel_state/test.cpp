@@ -243,7 +243,7 @@ static void testRefused()
     assert(loop.picture == 'b');
 }
 
-// With a time of 0 the panel is dark, but the button shows a page until a packet is heard.
+// With a time of 0 the panel is dark, but the button shows a page for the time of a popup.
 static void testNoTime()
 {
     Loop loop(1000, {3000, 0, 10000});
@@ -255,15 +255,54 @@ static void testNoTime()
     loop.run(10000);
     expect(loop.changes(), "d1010 b4010 d11010 b14010");
     loop.button();
-    loop.run(7200000);
-    expect(loop.changes(), "p21010");
-    assert(loop.state() == State::Page);
-    loop.add(Kind::Sent);
     loop.run(10000);
-    expect(loop.changes(), "d7221010 p7224010");
+    expect(loop.changes(), "p21010 b24010");
+    // A popup in between does not shorten it. The next press shows the next page.
+    loop.button();
+    loop.run(1000);
     loop.add(Kind::Heard);
     loop.run(10000);
-    expect(loop.changes(), "d7231010 b7234010");
+    expect(loop.changes(), "p31010 d32010 p35010 b37010");
+    loop.button();
+    loop.run(2000);
+    loop.button();
+    loop.run(10000);
+    assert(loop.page == 1 && loop.changes() == "p42010 b47000");
+    // A message is a popup here, also over the page of the button.
+    loop.button();
+    loop.run(1000);
+    loop.add(Kind::Message);
+    loop.run(10000);
+    expect(loop.changes(), "p54010 d55010 b58010");
+}
+
+// A box is there for the time of a popup, and then what was there before.
+static void testBox()
+{
+    Loop loop;
+    loop.run(20000);
+    loop.panel.covered(loop.now);
+    assert(loop.state() == State::Popup);
+    loop.run(100000);
+    expect(loop.changes(), "p10 b63010");
+    const unsigned drawings = loop.drawings;
+    loop.panel.covered(loop.now);
+    loop.run(2990);
+    assert(loop.drawings == drawings);
+    loop.run(10000);
+    assert(loop.drawings == drawings + 1 && loop.state() == State::Dark);
+    // Before the first page, and in a rest.
+    Loop other;
+    other.panel.covered(other.now);
+    other.run(1000);
+    expect(other.changes(), "p10");
+    other.resting = true;
+    other.run(1000);
+    other.panel.covered(other.now);
+    assert(other.state() == State::Parked);
+    other.resting = false;
+    other.run(100000);
+    expect(other.changes(), "b61010");
 }
 
 static void testParked()
@@ -339,7 +378,7 @@ static void testWalks()
         Loop loop(walk % 2 ? UINT32_MAX - random() % 200000 : random());
         for (int step = 0; step < 300; ++step)
         {
-            switch (random() % 8)
+            switch (random() % 9)
             {
             case 0: loop.button(); break;
             case 1: case 2: loop.add(static_cast<Kind>(1 + random() % 3), random() % 3 == 0); break;
@@ -347,7 +386,8 @@ static void testWalks()
             case 4: loop.busy = random() % 2; break;
             case 5: loop.popupsBusy = random() % 2; break;
             case 6: loop.panel.contentLost(); break;
-            case 7: break;
+            case 7: loop.panel.covered(loop.now); break;
+            case 8: break;
             }
             loop.run(random() % 3 ? random() % 300 : random() % 20000);
         }
@@ -378,6 +418,7 @@ int main()
     testSkipped();
     testRefused();
     testNoTime();
+    testBox();
     testParked();
     testWalks();
     puts("Panel states passed");

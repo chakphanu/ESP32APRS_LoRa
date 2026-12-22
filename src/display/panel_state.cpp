@@ -55,10 +55,18 @@ void Panel::stopPageTime(uint32_t now)
         pageUsed += now - pageSince;
 }
 
-bool Panel::pageOver(uint32_t off, uint32_t now) const
+void Panel::covered(uint32_t now)
 {
-    if (!off)
-        return !byButton;
+    if (machine.state() == PanelState::Parked)
+        return; // Waking draws everything anew.
+    stopPageTime(now);
+    popupDrawn = now;
+    send(PanelEvent::PopupDrawn, now);
+}
+
+bool Panel::pageOver(const PanelTimes &times, uint32_t now) const
+{
+    const uint32_t off = times.off || !byButton ? times.off : times.popup;
     return pageUsed + (machine.state() == PanelState::Page ? now - pageSince : 0) >= off;
 }
 
@@ -97,7 +105,7 @@ Draw Panel::next(PopupKind waiting, const PanelTimes &times, bool resting, uint3
 
     const bool page = (popup ? below : machine.state()) == PanelState::Page;
     Draw due = Draw::Nothing;
-    if (page && !pageOver(times.off, now))
+    if (page && !pageOver(times, now))
         due = popup || stale || now - pageDrawn >= times.refresh ? Draw::Page : Draw::Nothing;
     else if (page || popup || stale)
         due = Draw::Black;
@@ -121,16 +129,13 @@ void Panel::drawn(Draw what, Drawn result, PopupKind kind, uint32_t now)
         send(PanelEvent::PageDrawn, now);
         break;
     case Draw::Popup:
-        stopPageTime(now);
-        if (kind != PopupKind::Sent)
-            byButton = false;
+        covered(now);
         if (kind == PopupKind::Message)
         {
             below = PanelState::Page;
+            byButton = false;
             pageUsed = 0;
         }
-        popupDrawn = now;
-        send(PanelEvent::PopupDrawn, now);
         break;
     case Draw::Black:
         send(PanelEvent::BlackDrawn, now);

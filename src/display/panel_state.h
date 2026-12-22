@@ -25,7 +25,7 @@ enum class Drawn : uint8_t { Done, Skipped, Refused };
 struct PanelTimes
 {
     uint32_t popup;
-    uint32_t off;     // 0: dark at once, but a page that the button shows stays until the next heard packet.
+    uint32_t off;     // 0: dark at once, but the button shows its page for the time of a popup.
     uint32_t refresh; // Of the page.
 };
 
@@ -40,6 +40,8 @@ public:
     bool button(uint32_t now);
     // Somebody has chosen the page to show.
     void select(uint32_t now) { ask(true, now); }
+    // A box was drawn over the panel, outside of next(). It stays as long as a popup.
+    void covered(uint32_t now);
     // The panel had no power. A popup on it is over.
     void contentLost() { stale = true; }
 
@@ -54,14 +56,14 @@ private:
     void ask(bool byButton, uint32_t now);
     void send(PanelEvent event, uint32_t now);
     void stopPageTime(uint32_t now);
-    bool pageOver(uint32_t off, uint32_t now) const;
+    bool pageOver(const PanelTimes &times, uint32_t now) const;
     bool mayTry(Draw what, uint32_t now) const;
 
     fsm::Machine<PanelState, PanelEvent, PanelReason> machine{PanelState::Dark, PanelEvent::Init, PanelReason::Initial, 0};
     PanelState below = PanelState::Dark; // A popup or a rest: Dark or Page.
     bool asked = false;                  // Show the page, whatever is in view.
     bool stale = false;                  // The panel does not show this state.
-    bool byButton = false;               // The page, for a time of 0.
+    bool byButton = false;               // The page, for an off time of 0.
     uint32_t pageSince = 0, pageUsed = 0; // The time that the page was in view: pageUsed, and since then.
     uint32_t pageDrawn = 0, popupDrawn = 0;
     struct Refusal
