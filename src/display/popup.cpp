@@ -382,9 +382,12 @@ PopupResult dispWindow(const char *line)
 #endif
     clearPanel();
     timeHalfSec = millis() + config.dispDelay * 1000;
-    drawSymbol(view.symbol);
+    // On the small panel a text needs the place of the symbol and the title.
     if (!smallPanel || view.body == PopupView::Body::Weather || view.body == PopupView::Body::Station)
+    {
+        drawSymbol(view.symbol);
         drawTitle();
+    }
     switch (view.body)
     {
     case PopupView::Body::Status:
