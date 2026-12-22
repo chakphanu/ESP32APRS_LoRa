@@ -1,0 +1,96 @@
+#ifdef LOG_FILE
+#include "storage/log_store.h"
+#include <esp_heap_caps.h>
+#include <mutex>
+
+namespace fw::storage {
+
+bool LogStore::prepare(uint32_t nowMs)
+{
+    {
+        const std::lock_guard<TaskMutex> lock(mutex);
+        if (ring.attached())
+            return true;
+        if (failed && nowMs - failedMs < retryMs)
+            return false;
+    }
+    // The fallback names internal RAM: a plain malloc of this size may try
+    // the PSRAM again.
+    size_t bytes = LogRing::headerBytes + psramBytes;
+    void *memory = heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!memory)
+    {
+        bytes = LogRing::headerBytes + internalBytes;
+        memory = heap_caps_malloc(bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    }
+    bool ready;
+    {
+        const std::lock_guard<TaskMutex> lock(mutex);
+        // Another task may have been first.
+        ready = ring.attached();
+        if (!ready && ring.attach(memory, bytes))
+            return true;
+        failed = !ready;
+        failedMs = nowMs;
+    }
+    heap_caps_free(memory);
+    return ready;
+}
+
+LogStore::Result LogStore::push(LogKind kind, const char *header, size_t headerLength,
+                                const char *row, size_t rowLength, uint32_t nowMs)
+{
+    const bool ready = prepare(nowMs);
+    const std::lock_guard<TaskMutex> lock(mutex);
+    if (!ready)
+    {
+        ++unallocated;
+        return Result::NoMemory;
+    }
+    if (!ring.push(kind, header, headerLength, row, rowLength))
+    {
+        ++rejected;
+        return Result::Rejected;
+    }
+    return Result::Stored;
+}
+
+LogCursor LogStore::open(LogKind kind)
+{
+    const std::lock_guard<TaskMutex> lock(mutex);
+    return ring.open(kind);
+}
+
+size_t LogStore::next(LogCursor &cursor, char (&out)[logLineCapacity])
+{
+    const std::lock_guard<TaskMutex> lock(mutex);
+    const bool gap = cursor.gap;
+    const size_t length = ring.next(cursor, out);
+    if (cursor.gap && !gap)
+        ++gaps;
+    return length;
+}
+
+void LogStore::clear()
+{
+    const std::lock_guard<TaskMutex> lock(mutex);
+    ring.clear();
+}
+
+LogStats LogStore::stats()
+{
+    const std::lock_guard<TaskMutex> lock(mutex);
+    LogStats out{};
+    out.capacity = ring.capacity();
+    out.bytesUsed = ring.bytesUsed();
+    for (size_t kind = 0; kind < logKindCount; ++kind)
+        out.rows[kind] = ring.rows(LogKind(kind));
+    out.evicted = ring.evictedRows();
+    out.rejected = rejected;
+    out.unallocated = unallocated;
+    out.gaps = gaps;
+    return out;
+}
+
+} // namespace fw::storage
+#endif // LOG_FILE

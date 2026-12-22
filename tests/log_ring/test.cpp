@@ -1,5 +1,5 @@
 #undef NDEBUG
-#include "log_ring.h"
+#include "storage/log_ring.h"
 #include <cassert>
 #include <cstdio>
 #include <memory>

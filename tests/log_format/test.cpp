@@ -1,6 +1,6 @@
 #include <Arduino.h>
 #include "log_format.h"
-#include "log_ring.h"
+#include "storage/log_ring.h"
 #include "main.h"
 #include <cfloat>
 #include <functional>

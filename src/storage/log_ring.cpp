@@ -1,5 +1,5 @@
 #ifdef LOG_FILE
-#include "log_ring.h"
+#include "storage/log_ring.h"
 #include <cstring>
 
 namespace fw::storage {
