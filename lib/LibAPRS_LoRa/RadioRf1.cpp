@@ -8,7 +8,7 @@ static fw::radio::RadioSettings rf1Settings;
 TaskHandle_t fifoTaskHandle;
 static IRadioHal *radioHal = nullptr;
 static RadioRx rxState;
-static fw::radio::RadioMachine rf1Link{{true, true, false}};
+static fw::radio::RadioMachine rf1Link{{true, false}};
 
 static uint8_t rxBuff[MAX_RFBUFF];
 static int rxBuffLen = 0;

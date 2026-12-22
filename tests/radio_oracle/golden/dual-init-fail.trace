@@ -56,6 +56,26 @@ RF1 power 10
 RF1 sync 1 d9
 RF1 receive 0 0
 RF1 boost 1
+pin 25 mode 1
+SPI 13 12 11
+detach 22
+detach 24
+RF2 destroy
+RF2 chip(1278,24,23,22)
+RF2 pins 26 27
+RF2 beginFSK 434.124786 4.80 1.20 62.50 5 12 0 1.60 0
+RF2 sync 1 d9
+RF2 crc 0 1d0f 1021 1
+RF2 shaping 2
+RF2 encoding 1
+RF2 attach fifo full
+RF2 attach packet
+RF2 fixed 0
+RF2 limit 140.00
+RF2 power 5
+RF2 sync 1 d9
+RF2 receive 0 0
+RF2 boost 0
 POLL result 0 txState 0 rxCb 0 txCb 0 counts 0 0 rf2Busy 0
 task delete RF1
 pin 15 mode 1

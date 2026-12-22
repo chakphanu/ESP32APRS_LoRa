@@ -190,6 +190,18 @@ RF1 limit 120.00
 RF1 power 10
 RF1 receive 0 0
 RF1 boost 1
+pin 25 mode 1
+SPI 13 12 11
+detach 22
+RF2 destroy
+RF2 chip(1262,22,23,24)
+RF2 pins 26 27
+RF2 begin 434.124786 62.50 10 6 52 5 12 1 1.60
+RF2 attach packet
+RF2 limit 120.00
+RF2 power 5
+RF2 receive 0 0
+RF2 boost 0
 POLL result 0 txState 0 rxCb 4 txCb 3 counts 6 1 rf2Busy 0
 RF2 destroy
 RF1 destroy

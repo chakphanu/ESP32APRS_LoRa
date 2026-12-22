@@ -12,7 +12,7 @@ static RadioRx rxState1;
 static uint8_t rx1Buff[MAX_RFBUFF];
 static int rx1BuffLen = 0;
 static float fifoRssi1;
-static fw::radio::RadioMachine rf2Link{{false, false, true}};
+static fw::radio::RadioMachine rf2Link{{false, true}};
 
 // Pending frame for the second radio. It is transmitted from APRS_poll() so
 // that all radioHal1 and SPI accesses stay in the poll task.

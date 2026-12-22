@@ -319,8 +319,8 @@ static void finishRf2()
 }
 #endif
 
-// RF1 is set up again after 900 s (60 s in G3RUH mode) without a frame. The
-// deadline is inclusive and holds across the wrap of the clock.
+// Each radio is set up again after 900 s (60 s in G3RUH mode) without a frame.
+// The deadline is inclusive and holds across the wrap of the clock.
 static void receiveDeadline()
 {
     for (const int mode : {RF_MODE_LoRa, RF_MODE_G3RUH})
@@ -328,13 +328,17 @@ static void receiveDeadline()
         clockMs = UINT32_MAX - 1000;
         configure(mode, RF_SX1262, false, true);
         init();
-        const unsigned before = radios[0].receives;
+        unsigned before[radioCount];
+        for (int i = 0; i < radioCount; i++)
+            before[i] = radios[i].receives;
         tick(mode == RF_MODE_G3RUH ? 59999 : 899999);
         poll("before the deadline");
-        assert(radios[0].receives == before);
+        for (int i = 0; i < radioCount; i++)
+            assert(radios[i].receives == before[i]);
         tick(1);
         poll("at the deadline");
-        assert(radios[0].receives == before + 1);
+        for (int i = 0; i < radioCount; i++)
+            assert(radios[i].receives == before[i] + 1);
     }
 }
 
@@ -344,26 +348,41 @@ static void queuedFrameAtDeadline()
     configureLora(false);
     init();
     tick(900001);
-    sendFresh(1, shortPacket);
+    for (int channel = 1; channel <= radioCount; channel++)
+        sendFresh(channel, shortPacket);
     const unsigned before = radios[0].receives;
+#ifdef RF2
+    const unsigned before2 = radios[1].receives;
+#endif
     poll("queued at the deadline");
     assert(sentOn(1) && txCallbacks == 1);
     assert(radios[0].receives == before + 1); // Only the rearm after the transmit.
+#ifdef RF2
+    assert(sentOn(2) && radios[1].receives == before2);
+    tick(29999); // On air past the old deadline as well.
+    poll("RF2 on air");
+    assert(APRS_rf2TxBusy());
+    finishRf2();
+    assert(radios[1].receives == before2 + 1);
+#endif
 }
 
 // A frame that completed before the deadline pass is delivered. Its rearm
 // restarts the window, so the radio is not set up again.
 static void readyFrameAtDeadline()
 {
-    configureLora(false);
-    init();
-    tick(900001);
-    inject(1, prefixPacket(secondPacket), false);
-    const unsigned before = radios[0].receives;
-    poll("ready at the deadline");
-    assert(rxCallbacks == 1 && radios[0].receives == before + 1);
-    poll("next pass");
-    assert(radios[0].receives == before + 1);
+    for (int channel = 1; channel <= radioCount; channel++)
+    {
+        configureLora(false);
+        init();
+        tick(900001);
+        inject(channel, prefixPacket(secondPacket), false);
+        const unsigned before = radios[channel - 1].receives;
+        poll("ready at the deadline");
+        assert(rxCallbacks == channel && radios[channel - 1].receives == before + 1);
+        poll("next pass");
+        assert(radios[channel - 1].receives == before + 1);
+    }
 }
 
 // A radio that does not exist yet is set up by the poll, which then sends the

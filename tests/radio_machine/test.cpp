@@ -6,8 +6,8 @@
 using namespace fw::radio;
 
 // The rules LibAPRS uses for the two radios.
-static constexpr LinkRules rf1{true, true, false};
-static constexpr LinkRules rf2{false, false, true};
+static constexpr LinkRules rf1{true, false};
+static constexpr LinkRules rf2{false, true};
 static constexpr uint32_t window = 60000;
 
 static LinkFacts idle()
@@ -128,8 +128,7 @@ static void checkStepOrder()
         assert(link.next(queued(), 1) == Step::Transmit);
         assert(link.next(idle(), window - 1) == Step::None);
         // At the deadline a received or a queued frame comes before the setup.
-        const Step expired = rules.watchdog ? Step::Init : Step::None;
-        assert(link.next(idle(), window) == expired);
+        assert(link.next(idle(), window) == Step::Init);
         assert(link.next(queued(), window) == Step::Transmit);
         assert(link.next(ready(), window) == Step::Receive);
         assert(link.next(ready(true), window) == Step::Receive);
