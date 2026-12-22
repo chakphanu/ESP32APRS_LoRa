@@ -3,6 +3,7 @@
 #include "maintenance.h"
 #include "diag.h"
 #include "power_lifecycle.h"
+#include "regular_restart.h"
 #include "app/restart.h"
 #include "app/statistics.h"
 #include "aprs/task.h"
@@ -14,7 +15,6 @@
 #include "millis_timer.h"
 #include "network/wifi.h"
 
-long autoResetTimeout = 0;
 static MillisTimer maintenanceTimer;
 uint8_t heapCount = 0;
 
@@ -22,7 +22,6 @@ void initMaintenanceTimers()
 {
     maintenanceTimer.restart(millis(), 10000);
     upTimeStamp = millis() / 1000;
-    autoResetTimeout = millis() + ((long)config.reset_timeout * 60000);
 }
 
 void serviceMaintenance()
@@ -43,9 +42,9 @@ void serviceMaintenance()
         log_d("Free heap: %s KB \tMin Heap: %s KB \tWiFi:%s ,RSSI:%s dBm", String((float)ESP.getFreeHeap() / 1000, 1).c_str(), String((float)ESP.getMinFreeHeap() / 1000, 1).c_str(), String(WiFi.SSID()).c_str(), String(WiFi.RSSI()).c_str());
         // log_d("Free Heap: %s KB \tMin Heap: %s KB \tWiFi:%s ,RSSI:%s dBm ,BAT: %0.3fV ,Temp: %0.2fC", String((float)ESP.getFreeHeap() / 1000, 1).c_str(), String(WiFi.SSID()).c_str(), String(WiFi.RSSI()).c_str(), VBat, TempNTC);
 
-        if ((config.reset_timeout > 0) && (millis() > autoResetTimeout))
+        static RegularRestart regularRestart;
+        if (regularRestart.due(maintenanceNowMs, config.reset_timeout))
         {
-            autoResetTimeout = millis() + (config.reset_timeout * 60000);
             log_d("Auto Reset System, free heap %u byte", (unsigned int)ESP.getFreeHeap());
             // Never stop WiFi or suspend the scheduler here: blocking WiFi calls
             // under a suspended scheduler corrupt the task lists and turn a

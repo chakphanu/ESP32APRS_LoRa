@@ -1,4 +1,5 @@
 #include "millis_timer.h"
+#include "regular_restart.h"
 #include <assert.h>
 #include <stdio.h>
 
@@ -78,5 +79,15 @@ int main()
     ntp.restart(online + 11000, 86400000);
     assert(!ntp.due(online + 11001));
     assert(ntp.due(online + 11000 + 86400000));
+
+    // The regular restart: off, then turned on after a day, and then changed.
+    RegularRestart regular;
+    const uint32_t day = 86400000, minute = 60000;
+    for (uint32_t now = 0; now < day; now += 10000)
+        assert(!regular.due(now, 0));
+    assert(!regular.due(day, 60) && !regular.due(day + 60 * minute - 1, 60) && regular.due(day + 60 * minute, 60));
+    assert(!regular.due(day + 60 * minute, 1) && regular.due(day + 61 * minute, 1) && !regular.due(day + 61 * minute, 0));
+    // The longest time is longer than half of what the clock can count.
+    assert(!regular.due(day, 65535) && !regular.due(day + 65535 * minute - 1, 65535) && regular.due(day + 65535 * minute, 65535));
     puts("Periodic timer rollover tests passed");
 }
