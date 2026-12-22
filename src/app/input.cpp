@@ -14,6 +14,11 @@ void checkFactoryResetButton(int BootReason)
         pinMode(BOOT_PIN, INPUT_PULLUP);
         if (digitalRead(BOOT_PIN) == LOW)
         {
+            // The factory settings stay in RAM, but whoever presses this button wants no
+            // commands of strangers, and least of all again after the next restart.
+            if (config.message_commands != fw::CommandMode::Off &&
+                fw::signed_at::setMode(fw::CommandMode::Off) != fw::signed_at::Switched::Ok)
+                log_e("Commands by message are off, but only until the next restart");
             defaultConfig(config); // No other task runs yet.
             if (!fw::signed_at::forgetKey())
                 log_e("The key of the signed commands is still stored");

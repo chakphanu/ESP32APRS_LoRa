@@ -346,7 +346,7 @@ void receiveRadio()
 void taskSerial(void *) {}
 void gnssStartTask() {}
 void defaultConfig(Settings &) {}
-namespace fw::signed_at { bool forgetKey() { return true; } }
+namespace fw::signed_at { bool forgetKey() { return true; } enum class Switched : uint8_t { Ok }; Switched setMode(CommandMode, bool) { return Switched::Ok; } }
 void LED_Status(uint8_t, uint8_t, uint8_t) {}
 void pinMode(int, int) {}
 void ledcWrite(int, uint32_t) {}

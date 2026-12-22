@@ -20,13 +20,24 @@ int digitalRead(int)
 void delay(unsigned) {}
 void LED_Status(int, int, int) {}
 void log_d(const char *) {}
-void log_e(const char *) {}
+static unsigned errors = 0;
+void log_e(const char *) { ++errors; }
 static unsigned keysForgotten = 0;
 namespace fw::signed_at {
 bool forgetKey()
 {
     ++keysForgotten;
     return true;
+}
+enum class Switched { Ok, NotSaved };
+static bool saveWorks = true;
+static std::unique_ptr<Configuration> flash; // What the last save has stored.
+Switched setMode(CommandMode mode)
+{
+    config.message_commands = mode;
+    if (saveWorks)
+        flash = std::make_unique<Configuration>(config);
+    return saveWorks ? Switched::Ok : Switched::NotSaved;
 }
 } // namespace fw::signed_at
 
@@ -67,5 +78,23 @@ int main()
     boot(0);
     assert(!buttonPressed && config.uart2_enable);
     assert(keysForgotten == 1); // The next owner does not take commands of this one.
+    assert(!fw::signed_at::flash && !errors); // Only in RAM.
+
+    // Off is stored, with the settings of before and not with the factory ones.
+    for (const fw::CommandMode mode : {fw::CommandMode::Signed, fw::CommandMode::Insecure})
+    {
+        config.message_commands = mode;
+        config.uart2_enable = false;
+        buttonPressed = true;
+        boot(0);
+        assert(config.message_commands == fw::CommandMode::Off && config.uart2_enable && !errors);
+        const auto stored = std::move(fw::signed_at::flash);
+        assert(stored && stored->message_commands == fw::CommandMode::Off && !stored->uart2_enable);
+    }
+    fw::signed_at::saveWorks = false;
+    config.message_commands = fw::CommandMode::Insecure;
+    buttonPressed = true;
+    boot(0);
+    assert(config.message_commands == fw::CommandMode::Off && errors == 1);
     puts("NAWS4 factory reset and start with PPP on UART2 passed");
 }

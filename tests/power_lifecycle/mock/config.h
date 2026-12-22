@@ -1,4 +1,5 @@
 #pragma once
+#include "command_mode.h"
 #include <cstdint>
 
 constexpr int MODE_A = 0, MODE_B = 1, MODE_C = 2;
@@ -6,6 +7,7 @@ constexpr uint8_t ACTIVATE_OFF = 0, ACTIVATE_WIFI = 1 << 7;
 
 struct Settings
 {
+    fw::CommandMode message_commands = fw::CommandMode::Off;
     bool pwr_en = true, gnss_enable = false, ext_tnc_enable = false;
     struct { int8_t dio1_gpio = 14; } rf;
     struct { bool en = true; } rf1;
