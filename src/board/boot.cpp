@@ -32,17 +32,9 @@ void initEarlyHardware()
     if (board.leds.tx >= 0)
         pinMode(board.leds.tx, OUTPUT);
 
-// pinMode(0, INPUT);
-// pinMode(1, INPUT);
-//  Set the CPU frequency to 80 MHz for power optimization
-// setCpuFrequencyMhz(80);
-#ifdef NAWS4
-    setCpuFrequencyMhz(160);
-#endif
-
-#if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2) || defined(NAWS4)
+    if constexpr (board.cpuMhz > 0)
+        setCpuFrequencyMhz(board.cpuMhz);
     setupPower();
-#endif
 
     forEachPin(board.inputs, [](int pin) { pinMode(pin, INPUT); });
     if (!fw::board::prepareAnalogPins())
@@ -84,11 +76,12 @@ void restoreRtcClock()
 
 void initBoardPins()
 {
-#ifdef BUOY
-    pinMode(BOOT_PIN, OUTPUT_OPEN_DRAIN);
-    digitalWrite(BOOT_PIN, LOW);
-    timeLEDoff = 500;
-    timeLEDon = 10;
-#endif
+    if constexpr (FW_IS_BUOY) // Its LED is on the pin of the button.
+    {
+        pinMode(BOOT_PIN, OUTPUT_OPEN_DRAIN);
+        digitalWrite(BOOT_PIN, LOW);
+        timeLEDoff = 500;
+        timeLEDon = 10;
+    }
     forEachPin(fw::board::profile.pullUps, [](int pin) { pinMode(pin, INPUT_PULLUP); });
 }

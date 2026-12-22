@@ -20,6 +20,7 @@ inline constexpr Profile ownProfile = {
     .display = false,
     .sd = {18, 48},
     .pmuReset = 3,
+    .cpuMhz = 160,
 };
 
 } // namespace fw::board

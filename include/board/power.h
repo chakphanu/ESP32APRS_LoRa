@@ -2,10 +2,15 @@
 
 #include <stdint.h>
 
-#ifdef NAWS4
+#include "board/profile.h"
+
+// Of a board with a PMU, at the start.
+#if FW_HAS_AXP152
 bool setupPower();
-#elif defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
+#elif FW_HAS_AXP2101
 void setupPower();
+#else
+inline void setupPower() {}
 #endif
 
 void PowerOn();
