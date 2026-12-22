@@ -495,3 +495,117 @@ The switch, the sensor channel and Sample or Average of a field are one choice n
 | UUID RX |  | `bluetooth.bt_receive` |
 | UUID TX |  | `bluetooth.bt_send` |
 | MODE |  | `bluetooth.bt_mode` |
+
+## MOD
+
+### UART0, UART1 (and UART2) Modify
+
+| Old label | Now | Setting |
+|---|---|---|
+| Enable |  | `uart.enable` |
+| RX GPIO |  | `uart.rx_pin` |
+| TX GPIO |  | `uart.tx_pin` |
+| Baudrate |  | `uart.baud_rate` |
+| RTS/DE GPIO | Removed: nothing reads it | - |
+
+### 1-Wire Bus Modify
+
+| Old label | Now | Setting |
+|---|---|---|
+| Enable, GPIO | Removed: the firmware has no driver for it yet | - |
+
+### RF GPIO Modify
+
+| Old label | Now | Setting |
+|---|---|---|
+| RX ANTENNA |  | `radio_pins.rx_switch_pin` |
+| TX ANTENNA |  | `radio_pins.tx_switch_pin` |
+| RESET GPIO |  | `radio_pins.reset_pin` |
+| NSS/CS GPIO |  | `radio_pins.cs_pin` |
+| Active LOW, HIGH of these four | Removed: nothing reads it | - |
+| IRQ/DIO1 GPIO |  | `radio_pins.irq_pin` |
+| BUSY/DIO0 GPIO |  | `radio_pins.busy_pin` |
+| SCLK GPIO |  | `radio_pins.sclk_pin` |
+| MISO GPIO |  | `radio_pins.miso_pin` |
+| MOSI GPIO |  | `radio_pins.mosi_pin` |
+
+### RF2 GPIO Modify
+
+| Old label | Now | Setting |
+|---|---|---|
+| RX ANTENNA |  | `radio2_pins.rx_switch_pin` |
+| TX ANTENNA |  | `radio2_pins.tx_switch_pin` |
+| RESET GPIO |  | `radio2_pins.reset_pin` |
+| NSS/CS GPIO |  | `radio2_pins.cs_pin` |
+| Active LOW, HIGH of these four | Removed: nothing reads it | - |
+| IRQ/DIO1 GPIO |  | `radio2_pins.irq_pin` |
+| BUSY/DIO0 GPIO |  | `radio2_pins.busy_pin` |
+| SCLK, MISO, MOSI GPIO | Removed: radio 2 uses the pins of radio 1 | - |
+
+### I2C_0(OLED) and I2C_1 Modify
+
+| Old label | Now | Setting |
+|---|---|---|
+| Enable |  | `i2c.enable` |
+| SDA GPIO |  | `i2c.sda_pin` |
+| SCL GPIO |  | `i2c.scl_pin` |
+| Frequency |  | `i2c.clock` |
+
+### Counter_0 and Counter_1 Modify
+
+| Old label | Now | Setting |
+|---|---|---|
+| Enable, INPUT GPIO, Active | Removed: nothing reads it | - |
+
+### GNSS Modify
+
+| Old label | Now | Setting |
+|---|---|---|
+| Enable |  | `gnss.enable` |
+| PORT |  | `gnss.gnss_port` |
+| AT Command |  | `gnss.gnss_command` |
+| TCP Host |  | `gnss.server` |
+| TCP Port |  | `gnss.port` |
+
+### MODBUS Modify
+
+| Old label | Now | Setting |
+|---|---|---|
+| Enable |  | `modbus.enable` |
+| PORT |  | `modbus.uart` |
+| Address |  | `modbus.modbus_address` |
+| DE |  | `modbus.de_pin` |
+
+### External TNC Modify
+
+| Old label | Now | Setting |
+|---|---|---|
+| Enable |  | `tnc.enable` |
+| PORT |  | `tnc.uart_or_usb` |
+| MODE |  | `tnc.protocol` |
+
+### AT-COMMAND CHANNEL
+
+| Old label | Now | Setting |
+|---|---|---|
+| MQTT |  | `commands.by_mqtt` |
+| MESSAGE | On the page "Signed commands", which has a link here | - |
+| BLUETOOTH | Removed: nothing reads it | - |
+| UART PORT |  | `commands.uart_or_usb` |
+
+### PPP Over Serial (GSM/4G-LTE)
+
+| Old label | Now | Setting |
+|---|---|---|
+| Enable |  | `modem.enable` |
+| GNSS |  | `modem.modem_gnss` |
+| NAPT |  | `modem.share` |
+| APN |  | `modem.apn` |
+| PIN |  | `modem.sim_pin` |
+| RX GPIO |  | `modem.rx_pin` |
+| TX GPIO |  | `modem.tx_pin` |
+| RESET GPIO |  | `modem.reset_pin` |
+| Active: LOW, HIGH | Active | `modem.reset_high` |
+| RESET DELAY |  | `modem.reset_time` |
+| PORT |  | `modem.modem_uart` |
+| Baudrate |  | `modem.baud_rate` |

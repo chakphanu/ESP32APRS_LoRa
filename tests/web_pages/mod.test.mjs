@@ -34,7 +34,7 @@ assert.deepEqual(asked.filter((path) => path !== "system").sort(), groups.map((g
 const words = (id) => byId(id).children.map((option) => option.textContent);
 assert.deepEqual(words("gnss-gnss_port"), ["None", "UART 0", "UART 1", "Server"]);
 assert.deepEqual(words("uart-2-baud_rate"), ["Not set", "9600"]);
-assert.match(page.textContent, /UART 0.*UART 1.*I2C 0/s);
+assert.match(page.textContent, /UART0 Modify.*UART1 Modify.*I2C_0.*AT-COMMAND CHANNEL.*Signed commands/s);
 assert.ok(!page.textContent.includes("192.168.4.1"));
 const on = byId("uart-1-enable");
 on.checked = true;
