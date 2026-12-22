@@ -621,34 +621,6 @@ void APRS_setFreq(float freq)
     // radioHal->startReceive();
 }
 
-// The configuration of one radio and the objects APRS_init or APRS_init2
-// apply it to. Both radios share the bus pins of RF1.
-struct InitSlot
-{
-    const char *label;
-    RadioSlot &slot;
-    IRadioHal *&hal;
-    TaskHandle_t &fifoTask;
-    void (*fifoWorker)(void *);
-    const char *fifoTaskName;
-    void (*onPacket)();
-    void (*onFifo)();
-    void (*onFifoTxDone)(); // RF2 only: TX done arrives on DIO0 in FIFO mode
-    void (*stop)(); // Ends interrupts before the driver is replaced.
-    void (*rearm)();
-    float sx126xCurrentLimit;
-    bool enabled;
-    uint8_t type, mode;
-    int8_t nss, dio0, reset, dio1, rxEn, txEn;
-    float freq;
-    int32_t freqOffset;
-    float bw, br;
-    uint8_t sf, cr, sync;
-    int8_t power;
-    uint8_t preamble, shaping, encoding;
-    bool rxBoost;
-};
-
 // RF1 also drops a pending SX127x refill request with its interrupts.
 static void stopRf1()
 {
@@ -665,31 +637,91 @@ static void stopRf2()
 }
 #endif
 
-static bool initRadio(const InitSlot &s, const Configuration *cfg)
+// The state and callbacks of one radio. Setup and the receive path are shared
+// and reach either radio only through this.
+struct RadioPort
 {
+    uint8_t channel;
+    RadioSlot &slot;
+    IRadioHal *&hal;
+    RadioRx &rx;
+    fw::radio::RadioMachine &link;
+    const fw::radio::RadioSettings &settings;
+    uint8_t *fifoBuff;
+    const int &fifoLen;
+    const float &fifoRssi;
+    TaskHandle_t &fifoTask;
+    void (*fifoWorker)(void *);
+    const char *fifoTaskName;
+    void (*onPacket)();
+    void (*onFifo)();
+    void (*onFifoTxDone)(); // RF2 only: TX done arrives on DIO0 in FIFO mode
+    void (*stop)(); // Ends interrupts before the driver is replaced.
+    void (*rearm)();
+    rfRxInfoType (*status)();
+    float sx126xCurrentLimit;
+};
+
+#if defined(T_BEAM_S3_1W)
+// The 1 W PA module drives the SX1262 at full power; use the chip
+// maximum overcurrent threshold like the vendor example does.
+static constexpr float rf1CurrentLimit = 140;
+#else
+static constexpr float rf1CurrentLimit = 120;
+#endif
+
+static constexpr RadioPort rf1Port{
+    1, radioSlot, radioHal, rxState, rf1Link, rf1Settings, rxBuff, rxBuffLen, fifoRssi,
+    fifoTaskHandle, taskADDFifo, "taskADDFifo", setFlag, fifoGet, nullptr,
+    stopRf1, startRx, radioRecvStatus, rf1CurrentLimit};
+
+#ifdef RF2
+static constexpr RadioPort rf2Port{
+    2, radioSlot1, radioHal1, rxState1, rf2Link, rf2Settings, rx1Buff, rx1BuffLen, fifoRssi1,
+    fifoTaskHandle1, taskADDFifo1, "taskADDFifo1", setFlag1, fifoGet1, setFifoTxDone1,
+    stopRf2, startRx1, radioRecvStatus1, 120};
+#endif
+
+// The settings that only the driver setup needs. RadioSettings has the others.
+// Both radios share the bus pins of RF1.
+struct RadioSetup
+{
+    int8_t nss, dio0, reset, rxEn, txEn;
+    float freq;
+    int32_t freqOffset;
+    float br;
+    uint8_t sf, cr, sync;
+    int8_t power;
+    uint8_t preamble, shaping, encoding;
+};
+
+// The caller has captured port.settings from *cfg.
+static bool initRadio(const RadioPort &port, const RadioSetup &s, const Configuration *cfg)
+{
+    const fw::radio::RadioSettings &settings = port.settings;
     bool ret = true;
     int state = -1;
 
-    s.stop();
-    const bool useFifo = s.enabled && RadioSlot::usesFifo(s.type, s.mode, s.dio1);
-    if (!useFifo && s.fifoTask != nullptr)
+    port.stop();
+    const bool useFifo = settings.enabled && RadioSlot::usesFifo(settings.type, settings.mode, settings.dio1);
+    if (!useFifo && port.fifoTask != nullptr)
     {
-        vTaskDelete(s.fifoTask);
-        s.fifoTask = nullptr;
+        vTaskDelete(port.fifoTask);
+        port.fifoTask = nullptr;
     }
-    if (!s.enabled)
+    if (!settings.enabled)
     {
-        if (s.hal)
-            s.hal->sleep();
-        s.slot.clear();
-        s.hal = nullptr;
+        if (port.hal)
+            port.hal->sleep();
+        port.slot.clear();
+        port.hal = nullptr;
         return ret;
     }
 
     pinMode(s.nss, OUTPUT);
     spi.begin(cfg->rf_sclk_gpio, cfg->rf_miso_gpio, cfg->rf_mosi_gpio);
-    IRadioHal *hal = s.slot.configure(spi, s.type, useFifo, s.nss, s.dio0, s.reset, s.dio1);
-    s.hal = hal;
+    IRadioHal *hal = port.slot.configure(spi, settings.type, useFifo, s.nss, s.dio0, s.reset, settings.dio1);
+    port.hal = hal;
 
     if (s.rxEn != -1 || s.txEn != -1)
     {
@@ -697,23 +729,23 @@ static bool initRadio(const InitSlot &s, const Configuration *cfg)
         log_d("setRfSwitchPins(RxEn->GPIO %d, TxEn->GPIO %d)", s.rxEn, s.txEn);
     }
 
-    log_d("[%d] Begin... ", s.type);
-    if ((s.type == RF_SX1231) || (s.type == RF_SX1233) || (s.mode == RF_MODE_G3RUH) || (s.mode == RF_MODE_AIS) || (s.mode == RF_MODE_GFSK))
+    log_d("[%d] Begin... ", settings.type);
+    if ((settings.type == RF_SX1231) || (settings.type == RF_SX1233) || (settings.mode == RF_MODE_G3RUH) || (settings.mode == RF_MODE_AIS) || (settings.mode == RF_MODE_GFSK))
     {
-        state = hal->beginFSK(s.freq + (s.freqOffset / 1000000.0), s.br, s.br * 0.25f, s.bw, s.power, s.preamble, false, RF_TCXO_VOLTAGE);
+        state = hal->beginFSK(s.freq + (s.freqOffset / 1000000.0), s.br, s.br * 0.25f, settings.bandwidthKhz, s.power, s.preamble, false, RF_TCXO_VOLTAGE);
         ret = state == RADIOLIB_ERR_NONE;
-        log_d("%s FSK begin, code %d", s.label, state);
+        log_d("RF%u FSK begin, code %d", port.channel, state);
     }
     else
     {
-        state = hal->begin(s.freq + (s.freqOffset / 1000000.0), s.bw, s.sf, s.cr, s.sync, s.power, s.preamble, 1, RF_TCXO_VOLTAGE);
+        state = hal->begin(s.freq + (s.freqOffset / 1000000.0), settings.bandwidthKhz, s.sf, s.cr, s.sync, s.power, s.preamble, 1, RF_TCXO_VOLTAGE);
         ret = state == RADIOLIB_ERR_NONE;
-        log_d("%s LoRa begin, code %d", s.label, state);
+        log_d("RF%u LoRa begin, code %d", port.channel, state);
     }
 
-    if (s.mode == RF_MODE_G3RUH || s.mode == RF_MODE_GFSK)
+    if (settings.mode == RF_MODE_G3RUH || settings.mode == RF_MODE_GFSK)
     {
-        if (s.mode == RF_MODE_G3RUH)
+        if (settings.mode == RF_MODE_G3RUH)
         {
             uint8_t syncWord[] = {0xd9};
             hal->setSyncWord(syncWord, sizeof(syncWord));
@@ -728,39 +760,39 @@ static bool initRadio(const InitSlot &s, const Configuration *cfg)
         }
         state = hal->setDataShaping(s.shaping);
         state = hal->setEncoding(s.encoding);
-        if (RadioSlot::isSX127x(s.type))
+        if (RadioSlot::isSX127x(settings.type))
         {
             if (useFifo)
             { // Use DIO1 pin connected for fifo interrupt
-                if (s.fifoTask == NULL)
+                if (port.fifoTask == NULL)
                 {
                     xTaskCreatePinnedToCore(
-                        s.fifoWorker,   /* Function to implement the task */
-                        s.fifoTaskName, /* Name of the task */
+                        port.fifoWorker,   /* Function to implement the task */
+                        port.fifoTaskName, /* Name of the task */
                         2048,           /* Stack size in words */
                         NULL,           /* Task input parameter */
                         5,              /* Priority of the task */
-                        &s.fifoTask,    /* Task handle. */
+                        &port.fifoTask,    /* Task handle. */
                         0);             /* Core where the task should run */
                 }
-                hal->setFifoFullAction(s.onFifo);
-                if (s.onFifoTxDone)
-                    s.slot.attachFifoTxDone(*hal, s.dio0, s.onFifoTxDone);
+                hal->setFifoFullAction(port.onFifo);
+                if (port.onFifoTxDone)
+                    port.slot.attachFifoTxDone(*hal, s.dio0, port.onFifoTxDone);
                 hal->fixedPacketLengthMode(0);
             }
             else
             {
                 hal->fixedPacketLengthMode(RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK);
-                hal->setDio0Action(s.onPacket);
+                hal->setDio0Action(port.onPacket);
             }
         }
-        else if (RadioSlot::isSX126x(s.type))
+        else if (RadioSlot::isSX126x(settings.type))
         {
             hal->fixedPacketLengthMode(RADIOLIB_SX126X_MAX_PACKET_LENGTH);
-            hal->setDio0Action(s.onPacket);
+            hal->setDio0Action(port.onPacket);
         }
     }
-    else if (s.mode == RF_MODE_AIS)
+    else if (settings.mode == RF_MODE_AIS)
     {
         uint8_t syncWord[] = {0xcc, 0xcc};
         hal->setSyncWord(syncWord, 2);
@@ -769,21 +801,21 @@ static bool initRadio(const InitSlot &s, const Configuration *cfg)
             ret = false;
         state = hal->setDataShaping(s.shaping);
         state = hal->setEncoding(s.encoding);
-        if (RadioSlot::isSX126x(s.type))
+        if (RadioSlot::isSX126x(settings.type))
             hal->fixedPacketLengthMode(RADIOLIB_SX126X_MAX_PACKET_LENGTH);
         else
             hal->fixedPacketLengthMode(RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK);
-        hal->setDio0Action(s.onPacket);
+        hal->setDio0Action(port.onPacket);
     }
     else
     {
-        hal->setDio0Action(s.onPacket);
+        hal->setDio0Action(port.onPacket);
     }
 
-    hal->setCurrentLimit(RadioSlot::isSX127x(s.type) ? 140 : s.sx126xCurrentLimit);
+    hal->setCurrentLimit(RadioSlot::isSX127x(settings.type) ? 140 : port.sx126xCurrentLimit);
     hal->setOutputPower(s.power);
-    s.rearm();
-    hal->setRxBoostedGainMode(s.rxBoost);
+    port.rearm();
+    hal->setRxBoostedGainMode(settings.rxBoost);
     return ret;
 }
 
@@ -792,21 +824,11 @@ bool APRS_init(Configuration *cfg)
     RadioLock lock(radioMutex);
     RadioLock fifoGuard(fifoMutex);
     captureRf1Settings(*cfg);
-#if defined(T_BEAM_S3_1W)
-    // The 1 W PA module drives the SX1262 at full power; use the chip
-    // maximum overcurrent threshold like the vendor example does.
-    constexpr float sx126xLimit = 140;
-#else
-    constexpr float sx126xLimit = 120;
-#endif
-    const InitSlot slot{"RF1", radioSlot, radioHal, fifoTaskHandle, taskADDFifo, "taskADDFifo",
-                        setFlag, fifoGet, nullptr, stopRf1, startRx, sx126xLimit,
-                        cfg->rf_en, cfg->rf_type, cfg->rf_mode,
-                        cfg->rf_nss_gpio, cfg->rf_dio0_gpio, cfg->rf_reset_gpio, cfg->rf_dio1_gpio,
-                        cfg->rf_rx_gpio, cfg->rf_tx_gpio, cfg->rf_freq, cfg->rf_freq_offset,
-                        cfg->rf_bw, cfg->rf_br, cfg->rf_sf, cfg->rf_cr, cfg->rf_sync, cfg->rf_power,
-                        cfg->rf_preamable, cfg->rf_shaping, cfg->rf_encoding, cfg->rf_rx_boost};
-    const bool ret = initRadio(slot, cfg);
+    const RadioSetup setup{cfg->rf_nss_gpio, cfg->rf_dio0_gpio, cfg->rf_reset_gpio,
+                           cfg->rf_rx_gpio, cfg->rf_tx_gpio, cfg->rf_freq, cfg->rf_freq_offset,
+                           cfg->rf_br, cfg->rf_sf, cfg->rf_cr, cfg->rf_sync, cfg->rf_power,
+                           cfg->rf_preamable, cfg->rf_shaping, cfg->rf_encoding};
+    const bool ret = initRadio(rf1Port, setup, cfg);
     if (!ax25_stateTx)
         ax25_init(&AX25, aprs_rf_callback);
     return ret;
@@ -820,14 +842,11 @@ bool APRS_init2(Configuration *cfg)
         return false;
     RadioLock fifoGuard(fifoMutex);
     captureRf2Settings(*cfg);
-    const InitSlot slot{"RF2", radioSlot1, radioHal1, fifoTaskHandle1, taskADDFifo1, "taskADDFifo1",
-                        setFlag1, fifoGet1, setFifoTxDone1, stopRf2, startRx1, 120,
-                        cfg->rf1_en, cfg->rf1_type, cfg->rf1_mode,
-                        cfg->rf1_nss_gpio, cfg->rf1_dio0_gpio, cfg->rf1_reset_gpio, cfg->rf1_dio1_gpio,
-                        cfg->rf1_rx_gpio, cfg->rf1_tx_gpio, cfg->rf1_freq, cfg->rf1_freq_offset,
-                        cfg->rf1_bw, cfg->rf1_br, cfg->rf1_sf, cfg->rf1_cr, cfg->rf1_sync, cfg->rf1_power,
-                        cfg->rf1_preamable, cfg->rf1_shaping, cfg->rf1_encoding, cfg->rf1_rx_boost};
-    const bool ret = initRadio(slot, cfg);
+    const RadioSetup setup{cfg->rf1_nss_gpio, cfg->rf1_dio0_gpio, cfg->rf1_reset_gpio,
+                           cfg->rf1_rx_gpio, cfg->rf1_tx_gpio, cfg->rf1_freq, cfg->rf1_freq_offset,
+                           cfg->rf1_br, cfg->rf1_sf, cfg->rf1_cr, cfg->rf1_sync, cfg->rf1_power,
+                           cfg->rf1_preamable, cfg->rf1_shaping, cfg->rf1_encoding};
+    const bool ret = initRadio(rf2Port, setup, cfg);
     if (!ax25_stateTx)
         ax25_init(&AX25, aprs_rf_callback);
     return ret;
@@ -959,62 +978,28 @@ static int deliverTnc2(const char *text, size_t length)
     return AX25.frame_len;
 }
 
-// Facts of one radio slot that the shared receive path needs.
-struct RxSlot
-{
-    uint8_t channel;
-    IRadioHal *hal;
-    RadioRx *rx;
-    fw::radio::RadioMachine *link;
-    uint8_t *fifoBuff;
-    const int *fifoLen;
-    const float *fifoRssi;
-    uint8_t type;
-    uint8_t mode;
-    int8_t dio1;
-    bool ax25;
-    rfRxInfoType (*status)();
-    void (*rearm)();
-};
-
-static RxSlot rf1RxSlot()
-{
-    return {1, radioHal, &rxState, &rf1Link, rxBuff, &rxBuffLen, &fifoRssi,
-            rf1Settings.type, rf1Settings.mode, rf1Settings.dio1, rf1Settings.ax25,
-            radioRecvStatus, startRx};
-}
-
-#ifdef RF2
-static RxSlot rf2RxSlot()
-{
-    return {2, radioHal1, &rxState1, &rf2Link, rx1Buff, &rx1BuffLen, &fifoRssi1,
-            rf2Settings.type, rf2Settings.mode, rf2Settings.dio1, rf2Settings.ax25,
-            radioRecvStatus1, startRx1};
-}
-#endif
-
 // Fixed-length FSK frames come from the chip or from the FIFO worker buffer.
 // They are bit-reversed into the workspace so the receiver can be rearmed
 // before decoding.
-static size_t readFskFrame(const RxSlot &slot)
+static size_t readFskFrame(const RadioPort &port)
 {
     int numBytes;
-    if (!RadioSlot::usesFifo(slot.type, slot.mode, slot.dio1))
+    if (!RadioSlot::usesFifo(port.settings.type, port.settings.mode, port.settings.dio1))
     {
-        pollRx = slot.status();
-        numBytes = slot.hal->getPacketLength();
-        slot.hal->readData(slot.fifoBuff, numBytes);
+        pollRx = port.status();
+        numBytes = port.hal->getPacketLength();
+        port.hal->readData(port.fifoBuff, numBytes);
     }
     else
     {
-        pollRx = {slot.channel, *slot.fifoRssi, 0, 0};
-        numBytes = *slot.fifoLen;
+        pollRx = {port.channel, port.fifoRssi, 0, 0};
+        numBytes = port.fifoLen;
     }
     if (numBytes > MAX_RFBUFF)
         numBytes = MAX_RFBUFF;
-    flipBit(slot.fifoBuff, pollWork.frame, numBytes);
+    flipBit(port.fifoBuff, pollWork.frame, numBytes);
     LED_Status(0, 200, 0);
-    slot.rearm();
+    port.rearm();
     return numBytes;
 }
 
@@ -1026,15 +1011,15 @@ static void deliverPayload(const fw::radio::Payload &payload)
         deliverTnc2(reinterpret_cast<const char *>(payload.bytes), payload.size);
 }
 
-static void receiveAis(const RxSlot &slot)
+static void receiveAis(const RadioPort &port)
 {
-    int numBytes = slot.hal->getPacketLength();
+    int numBytes = port.hal->getPacketLength();
     if (numBytes > MAX_RFBUFF)
         numBytes = MAX_RFBUFF;
     if (numBytes <= 0)
         return;
-    pollRx = slot.status();
-    if (readPacket(*slot.hal, numBytes) != RADIOLIB_ERR_NONE)
+    pollRx = port.status();
+    if (readPacket(*port.hal, numBytes) != RADIOLIB_ERR_NONE)
         return;
     LED_Status(0, 200, 0);
     fw::radio::prepareAis(pollWork.frame, numBytes);
@@ -1060,47 +1045,47 @@ static void receiveAis(const RxSlot &slot)
 
 // Reads, rearms and decodes one completed frame. Returns true for a LoRa
 // frame read without error, as the poll reports activity for those only.
-static bool receiveFrame(const RxSlot &slot)
+static bool receiveFrame(const RadioPort &port)
 {
     bool received = false;
-    if (slot.mode == RF_MODE_G3RUH)
+    if (port.settings.mode == RF_MODE_G3RUH)
     {
-        const size_t length = readFskFrame(slot);
+        const size_t length = readFskFrame(port);
         deliverPayload(fw::radio::decodeG3ruh(pollWork, length));
     }
-    else if (slot.mode == RF_MODE_AIS)
+    else if (port.settings.mode == RF_MODE_AIS)
     {
-        receiveAis(slot);
-        slot.rearm();
+        receiveAis(port);
+        port.rearm();
     }
-    else if (slot.mode == RF_MODE_GFSK)
+    else if (port.settings.mode == RF_MODE_GFSK)
     {
-        const size_t length = readFskFrame(slot);
-        deliverPayload(fw::radio::decodeGfsk(pollWork, length, slot.ax25));
+        const size_t length = readFskFrame(port);
+        deliverPayload(fw::radio::decodeGfsk(pollWork, length, port.settings.ax25));
     }
-    else if (slot.mode == RF_MODE_LoRa)
+    else if (port.settings.mode == RF_MODE_LoRa)
     {
         LED_Status(0, 200, 0);
-        const int numBytes = slot.hal->getPacketLength();
-        const int state = readPacket(*slot.hal, numBytes);
-        pollRx = slot.status();
-        slot.rearm();
+        const int numBytes = port.hal->getPacketLength();
+        const int state = readPacket(*port.hal, numBytes);
+        pollRx = port.status();
+        port.rearm();
         if (state == RADIOLIB_ERR_NONE)
         {
-            log_d("[LoRa%u] Received packet! %d Byte", slot.channel, numBytes);
+            log_d("[LoRa%u] Received packet! %d Byte", port.channel, numBytes);
             const fw::radio::Payload payload = fw::radio::decodeLora(pollWork, numBytes);
             if (numBytes > 10 && payload.kind == fw::radio::PayloadKind::Empty && pollWork.frame[0] == 0x7E)
-                log_d("[LoRa%u] HDLC decode failed! %d Byte", slot.channel, numBytes);
+                log_d("[LoRa%u] HDLC decode failed! %d Byte", port.channel, numBytes);
             deliverPayload(payload);
             received = true;
         }
         else
         {
-            log_d("[LoRa%u] Receive failed, code %d", slot.channel, state);
+            log_d("[LoRa%u] Receive failed, code %d", port.channel, state);
         }
     }
-    if (slot.rx->disabled())
-        slot.rearm(); // An unknown mode left the receiver disabled.
+    if (port.rx.disabled())
+        port.rearm(); // An unknown mode left the receiver disabled.
     return received;
 }
 
@@ -1206,11 +1191,11 @@ static bool transmitGfsk(size_t length)
 }
 
 // Delivers the frame that RadioRx published for this radio.
-static bool receive(const RxSlot &slot)
+static bool receive(const RadioPort &port)
 {
-    slot.rx->takeReady();
-    slot.link->pause(millis());
-    const bool received = receiveFrame(slot);
+    port.rx.takeReady();
+    port.link.pause(millis());
+    const bool received = receiveFrame(port);
     LED_Status(0, 0, 0);
     return received;
 }
@@ -1264,7 +1249,7 @@ static bool pollRf1()
         step = rf1Link.next(facts, millis());
     }
     if (step == Step::Receive)
-        return receive(rf1RxSlot());
+        return receive(rf1Port);
     if (step == Step::Transmit)
         return transmitRf1(facts.useCad);
     return false;
@@ -1337,7 +1322,7 @@ static bool pollRf2()
     {
     case Step::Receive:
         log_d("RF2 Received");
-        return receive(rf2RxSlot());
+        return receive(rf2Port);
     case Step::Transmit:
         return startRf2Frame(facts.useCad);
     case Step::FinishTx:
