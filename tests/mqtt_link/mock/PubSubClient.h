@@ -22,6 +22,7 @@ public:
     int failAfter = -1, killAfter = -1; // Publishes until the socket breaks or the task dies.
     bool stuck = false;                 // Connected, but every write times out.
     unsigned timeouts = 0;
+    void (*onPublish)() = nullptr;      // What another task does meanwhile.
     const char *host = nullptr;
     uint16_t port = 0, timeout = 15;
 
@@ -73,6 +74,8 @@ public:
         *out++ = ' ';
         memcpy(out, payload, length);
         log.emplace_back(buffer, out + length);
+        if (onPublish)
+            onPublish();
         return true;
     }
     bool loop()

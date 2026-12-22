@@ -17,8 +17,13 @@ static std::atomic<uint32_t> now{100000};
 uint32_t millis() { return now; }
 #ifdef PPPOS
 static int pppDeferred;
+static uint32_t pppDelay;
 pppType pppStatus;
-void deferPppRestart(uint32_t) { ++pppDeferred; }
+void deferPppRestart(uint32_t delayMs)
+{
+    ++pppDeferred;
+    pppDelay = delayMs;
+}
 #endif
 
 static void post(arduino_event_id_t event)
@@ -122,6 +127,12 @@ static void restarts()
 static void handler()
 {
     assert(takeRequests().station == Request::None);
+    for (int i = 0; i < 5; ++i) // Forgotten as soon as the station is up again.
+    {
+        now += 6000;
+        post(ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+    }
+    takeRequests();
     post(ARDUINO_EVENT_WIFI_STA_CONNECTED);
     auto requests = takeRequests();
     assert(requests.station == Request::None && requests.renewVpn && requests.renewVpnAt == now + 3000);
@@ -131,7 +142,11 @@ static void handler()
     {
         now += 6000;
         post(ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
-        assert(takeRequests().station == Request::Reconnect);
+        requests = takeRequests();
+        assert(requests.station == Request::Reconnect);
+#ifdef PPPOS
+        assert(requests.renewVpn && requests.renewVpnAt == now + 1000);
+#endif
     }
     now += 6000;
     post(ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
@@ -151,7 +166,7 @@ static void handler()
     WiFi.up = false;
     post(ARDUINO_EVENT_PPP_LOST_IP);
     post(ARDUINO_EVENT_PPP_DISCONNECTED);
-    assert(pppDeferred == 2);
+    assert(pppDeferred == 2 && pppDelay == 60000);
 #endif
 }
 

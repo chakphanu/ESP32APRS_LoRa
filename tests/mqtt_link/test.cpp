@@ -142,6 +142,20 @@ static void sending()
     assert(sent() == expected && mqttPublish("t", "9"));
     service();
     assert(sent() == Lines{"t 9"});
+
+    // A producer that is as fast as the socket does not hold the task.
+    assert(mqttPublish("t", "more"));
+    static unsigned added;
+    added = 0;
+    clientMQTT.onPublish = [] {
+        assert(++added < 100);
+        mqttPublish("t", "more");
+    };
+    service();
+    clientMQTT.onPublish = nullptr;
+    assert(sent().size() == 8);
+    service();
+    assert(sent() == Lines{"t more"});
 }
 
 static void losing()
