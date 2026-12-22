@@ -111,9 +111,9 @@ static void emptySymbol()
 {
     setup();
     config.trk_symbol[0] = config.igate_symbol[0] = config.digi_symbol[0] = 0;
-    check(report(36), "N0CALL-9>APE32A:!1345.00NTest");
-    check(igateLine(13.75, 100.5, 0, "").c_str(), "N0CALL>APE32L:!1345.00N");
-    check(digiLine(13.75, 100.5, 0, "").c_str(), "N0CALL>APE32L:!1345.00N");
+    check(report(36), "N0CALL-9>APE32A:!1345.00N/10030.00E[088/036Test");
+    check(igateLine(13.75, 100.5, 0, "").c_str(), "N0CALL>APE32L:!1345.00NL10030.00Ez");
+    check(digiLine(13.75, 100.5, 0, "").c_str(), "N0CALL>APE32L:!1345.00NL10030.00E#");
 }
 
 int main()

@@ -14,7 +14,12 @@ constexpr char trackerDestination[] = "APE32A";
 constexpr char stationDestination[] = "APE32L";
 constexpr uint8_t miceOff = 8;
 
-Symbol symbolOf(const char (&setting)[3]) { return {setting[0], setting[1]}; }
+// A position without a symbol cannot be decoded. Use the factory symbol of
+// the role if the setting is empty.
+Symbol symbolOf(const char (&setting)[3], Symbol factory)
+{
+    return setting[0] && setting[1] ? Symbol{setting[0], setting[1]} : factory;
+}
 bool isName(const char *setting) { return strlen(setting) >= 3; }
 
 // The course/speed field has three digits. A faster reading is a receiver
@@ -70,11 +75,11 @@ Motion trackerMotion(const fw::position::PositionData &fix, time_t now)
 Symbol trackerSymbol()
 {
     if (!config.trk_smartbeacon)
-        return symbolOf(config.trk_symbol);
+        return symbolOf(config.trk_symbol, {'/', '['});
     if (SB_SPEED >= config.trk_lspeed)
-        return symbolOf(config.trk_symmove);
+        return symbolOf(config.trk_symmove, {'/', '>'});
     SB_SPEED = 0;
-    return symbolOf(config.trk_symstop);
+    return symbolOf(config.trk_symstop, {'\\', '>'});
 }
 
 // A slow station reports its altitude, or its range without a good fix.
@@ -179,7 +184,7 @@ size_t trackerReport(const fw::position::PositionData &fix, std::string_view ext
 size_t fixedTrackerReport(const fw::position::PositionData &gnss, std::string_view extra, char *out, size_t capacity)
 {
     LineWriter line(out, capacity);
-    const Symbol symbol = symbolOf(config.trk_symbol);
+    const Symbol symbol = symbolOf(config.trk_symbol, {'/', '['});
     if (trackerUsesMice())
     {
         appendMice(line, {config.trk_lat, config.trk_lon, 0, 0, (int)gnss.altitudeM(), config.trk_mice_type, symbol});
@@ -208,12 +213,12 @@ size_t fixedTrackerReport(const fw::position::PositionData &gnss, std::string_vi
 size_t igateReport(const StationPosition &position, std::string_view telemetry, char *out, size_t capacity)
 {
     return stationReport(igateRoute(), config.igate_object, config.igate_timestamp, position,
-                         symbolOf(config.igate_symbol), config.igate_phg, telemetry, config.igate_comment,
+                         symbolOf(config.igate_symbol, {'L', 'z'}), config.igate_phg, telemetry, config.igate_comment,
                          out, capacity);
 }
 
 size_t digiReport(const StationPosition &position, std::string_view telemetry, char *out, size_t capacity)
 {
-    return stationReport(digiRoute(), "", config.digi_timestamp, position, symbolOf(config.digi_symbol),
+    return stationReport(digiRoute(), "", config.digi_timestamp, position, symbolOf(config.digi_symbol, {'L', '#'}),
                          config.digi_phg, telemetry, config.digi_comment, out, capacity);
 }
