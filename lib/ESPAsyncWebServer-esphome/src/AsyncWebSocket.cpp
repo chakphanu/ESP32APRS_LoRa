@@ -610,6 +610,15 @@ void AsyncWebSocketClient::_onData(void *pbuf, size_t plen){
   uint8_t *data = (uint8_t*)pbuf;
   while(plen > 0){
     if(!_pstate){
+      // ESP32APRS: a head that goes on after this packet made plen wrap, and the
+      // unmasking wrote over the heap. The rest of such a packet is dropped.
+      size_t head = 2;
+      if(plen >= 2){
+        const uint8_t shortLen = data[1] & 0x7F;
+        head += (shortLen == 126 ? 2 : shortLen == 127 ? 8 : 0) + ((data[1] & 0x80) ? 4 : 0);
+      }
+      if(plen < head)
+        break;
       const uint8_t *fdata = data;
       _pinfo.index = 0;
       _pinfo.final = (fdata[0] & 0x80) != 0;
@@ -635,8 +644,9 @@ void AsyncWebSocketClient::_onData(void *pbuf, size_t plen){
       }
     }
 
-    const size_t datalen = std::min((size_t)(_pinfo.len - _pinfo.index), plen);
-    const auto datalast = data[datalen];
+    // ESP32APRS: a length of 2^32 became 0 and never ended; no byte after the packet is read.
+    const size_t datalen = std::min<uint64_t>(_pinfo.len - _pinfo.index, plen);
+    const uint8_t datalast = datalen < plen ? data[datalen] : 0;
 
     if(_pinfo.masked){
       for(size_t i=0;i<datalen;i++)
@@ -658,11 +668,11 @@ void AsyncWebSocketClient::_onData(void *pbuf, size_t plen){
     } else if((datalen + _pinfo.index) == _pinfo.len){
       _pstate = 0;
       if(_pinfo.opcode == WS_DISCONNECT){
-        if(datalen){
+        if(datalen >= 2){ // ESP32APRS: the code has two bytes and the text has no end mark
           uint16_t reasonCode = (uint16_t)(data[0] << 8) + data[1];
           char * reasonString = (char*)(data+2);
           if(reasonCode > 1001){
-            _server->_handleEvent(this, WS_EVT_ERROR, (void *)&reasonCode, (uint8_t*)reasonString, strlen(reasonString));
+            _server->_handleEvent(this, WS_EVT_ERROR, (void *)&reasonCode, (uint8_t*)reasonString, datalen - 2);
           }
         }
         if(_status == WS_DISCONNECTING){
@@ -688,7 +698,7 @@ void AsyncWebSocketClient::_onData(void *pbuf, size_t plen){
     }
 
     // restore byte as _handleEvent may have added a null terminator i.e., data[len] = 0;
-    if (datalen > 0)
+    if (datalen > 0 && datalen < plen)
       data[datalen] = datalast;
 
     data += datalen;

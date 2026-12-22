@@ -4,6 +4,8 @@
 
 struct IPAddress
 {
+    IPAddress() = default;
+    explicit IPAddress(uint32_t) {}
     operator int() const { return 0; }
     String toString() const { return "192.0.2.1"; }
 };
@@ -36,6 +38,20 @@ public:
     void onPoll(Event, void *) {}
     void onDisconnect(Event callback, void *argument) { gone = callback; owner = argument; }
     void onData(Data callback, void *) { data = callback; }
+    // As AsyncClient::_recv: it uses the client after the callback, so a callback
+    // must not close it.
+    void receive(void *bytes, size_t length)
+    {
+        ackNow = true;
+        data(owner, this, bytes, length);
+        if (ackNow)
+            ++received;
+    }
+    bool ackNow = true;
+    unsigned received = 0;
+    void ackLater() { ackNow = false; }
+    size_t add(const char *text, size_t length) { return write(text, length); }
+    bool send() { return true; }
     void setRxTimeout(uint32_t) {}
     bool canSend() const { return true; }
     size_t space() const { return 5744; }
@@ -53,6 +69,7 @@ public:
     }
     void free() {}
     bool connected() const { return gone; }
+    uint16_t remotePort() const { return 0; }
     IPAddress remoteIP() const { return {}; }
     IPAddress localIP() const { return {}; }
 };

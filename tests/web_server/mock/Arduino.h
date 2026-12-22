@@ -1,6 +1,7 @@
 #pragma once
 #include "WString.h"
 #include <cassert>
+#include <cstdarg>
 #include <cstdio>
 #include <ctime>
 #include <functional>
@@ -18,6 +19,7 @@ typedef const char *PGM_P;
 #define memcpy_P memcpy
 #define strlen_P strlen
 #define strcpy_P strcpy
+#define vsnprintf_P vsnprintf
 #define log_d(...) (void)snprintf(nullptr, 0, __VA_ARGS__)
 #define log_e(...) (void)snprintf(nullptr, 0, __VA_ARGS__)
 
@@ -35,6 +37,8 @@ struct Stream : Print
 struct Chip { unsigned getFreeSketchSpace() { return 0x1e0000; } };
 inline Chip ESP;
 inline void delay(unsigned) {}
+inline unsigned long millis() { return 0; }
+#define ets_printf(...) (void)snprintf(nullptr, 0, __VA_ARGS__)
 
 // The tests have one task.
 #define ESP_IDF_VERSION_VAL(major, minor, patch) ((major) * 10000 + (minor) * 100 + (patch))

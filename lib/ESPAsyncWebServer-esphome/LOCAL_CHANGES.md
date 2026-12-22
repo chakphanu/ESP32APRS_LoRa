@@ -1,0 +1,11 @@
+# Changes of this project to ESPAsyncWebServer-esphome 3.3.0
+
+The base is commit 43a95a5. Take these over when the library is updated, or check
+that the new version has its own fix. The newer places carry the mark `ESP32APRS`.
+`sh tests/web_server/run.sh` runs the real sources and fails without them.
+
+- 62ac82d `WebRequest.cpp`: release the multipart buffer when an upload disconnects early.
+- 6c43f58 `WebRequest.cpp`, `ESPAsyncWebServer.h`: limit the head of a request, answer 431.
+- ef81543 `WebResponses.cpp`: no Content-Length with a 304.
+- 63e44c4 `WebRequest.cpp`: answer an empty first line instead of closing the client in use.
+- `AsyncWebSocket.cpp`, `_onData()`: read and unmask only the bytes of the packet.

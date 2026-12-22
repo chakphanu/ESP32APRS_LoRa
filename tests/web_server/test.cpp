@@ -2,11 +2,13 @@
 // front of the routes as in the firmware.
 #include "login.h"
 #include "request_guard.h"
+#include <AsyncWebSocket.h>
 #include <ESPAsyncWebServer.h>
 
 // Never deleted, as in the firmware. The library does not own its handlers.
 static AsyncWebServer &server = *new AsyncWebServer(80);
 static unsigned handled = 0;
+void *pxCurrentTCB = &handled; // the one task, for the locks of the library
 static std::string argument, uploaded;
 
 bool checkBasicAuthentication(const char *hash, const char *name, const char *password)
@@ -37,7 +39,7 @@ static Answer talk(const std::string &request, size_t packet = 1436)
     for (size_t at = 0; at < request.size() && AsyncClient::alive; at += packet)
     {
         std::vector<char> data(request.begin() + at, request.begin() + std::min(at + packet, request.size()));
-        client->data(client->owner, client, data.data(), data.size());
+        client->receive(data.data(), data.size());
     }
     const size_t peak = String::peak - before;
     if (AsyncClient::alive)
@@ -48,9 +50,9 @@ static Answer talk(const std::string &request, size_t packet = 1436)
     return {text.size() > 9 ? std::atoi(text.c_str() + 9) : 0, text, peak};
 }
 
-static std::string request(const char *line, const std::string &headers, const std::string &body = "")
+static std::string request(const std::string &line, const std::string &headers, const std::string &body = "")
 {
-    return std::string(line) + " HTTP/1.1\r\nHost: 192.168.1.5\r\n" + headers +
+    return line + " HTTP/1.1\r\nHost: 192.168.1.5\r\n" + headers +
            (body.empty() ? "" : "Content-Length: " + std::to_string(body.size()) + "\r\n") + "\r\n" + body;
 }
 
@@ -131,7 +133,7 @@ static void testHead()
     assert(refused(request("GET /save", login + lines)));
     for (int i = 0; i < 1000; ++i)
         arguments += "a&";
-    assert(refused(request(("GET /app?" + arguments).c_str(), login)));
+    assert(refused(request("GET /app?" + arguments, login)));
 
     // What a browser sends still passes.
     lines.clear();
@@ -152,6 +154,79 @@ static void testNotModified()
     assert(talk(request("GET /none", "")).has("Content-Length: 0\r\n"));
 }
 
+// No part of a request may close the client while its data is in use, wherever
+// the packets end.
+static void testEverySplit()
+{
+    const std::string body = part("name", "value") + part("data", "file", true) + "--XX--\r\n";
+    struct
+    {
+        std::string request;
+        int status;
+    } const cases[] = {
+        {"\r\n", 431}, {"\r\n\r\n", 431}, {"\n" + request("GET /save", login), 431}, {"GET\r\n\r\n", 0},
+        {request("GET /save?" + std::string(5000, 'x'), ""), 431},
+        {request("GET /save", "", ""), 200}, {request("GET /none", ""), 404},
+        {request("POST /save", form, "name=a"), 401}, {request("POST /save", parts, body), 401},
+        {request("POST /save", login + form + "Expect: 100-continue\r\n", "name=a"), 100},
+        {request("POST /save", login + parts, body), 200}, {request("GET /save", form, "name=a"), 405},
+        {request("GET /ws", "Upgrade: websocket\r\n"), 400},
+        {request("GET /ws", "Upgrade: websocket\r\nSec-WebSocket-Version: 1\r\nSec-WebSocket-Key: a\r\n"), 400},
+    };
+    for (const auto &[text, status] : cases)
+        for (size_t at = 1; at <= text.size(); ++at)
+        {
+            const int got = talk(text, at).status;
+            assert(!status || got == status);
+        }
+}
+
+static const std::string upgrade = "Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: a\r\n";
+static AsyncWebSocket &socket = *new AsyncWebSocket("/ws");
+
+static AsyncClient *openSocket()
+{
+    auto *client = new AsyncClient;
+    AsyncServer::last->accept(AsyncServer::last->owner, client);
+    std::string text = request("GET /ws", upgrade);
+    client->receive(&text[0], text.size());
+    client->acknowledge(); // The library makes the socket when the answer has arrived.
+    assert(AsyncClient::alive == 1 && socket.count() == 1);
+    return client;
+}
+
+// A frame of a browser, which masks its payload.
+static std::string frame(int opcode, const std::string &payload)
+{
+    std::string text{char(0x80 | opcode), char(0x80 | payload.size()), 1, 2, 3, 4};
+    for (size_t i = 0; i < payload.size(); ++i)
+        text += char(payload[i] ^ (i % 4 + 1));
+    return text;
+}
+
+// Any client can open the socket. Its frames may end anywhere and lie about
+// their length, but only the bytes of the packet are used.
+static void testSocketFrames()
+{
+    const std::string huge("\x81\xff\0\0\0\1\0\0\0\0\1\2\3\4", 14), longer("\x81\xfe\x7f\xff\1\2\3\4", 8);
+    const std::string all[] = {frame(1, "text"), frame(1, ""), frame(9, "ping"), frame(2, std::string(125, 'x')),
+                               frame(8, ""), frame(8, "\x0f"), frame(8, "\x0f\xa1reason"), huge, huge + "text", longer + "text"};
+    for (const std::string &sent : all)
+        for (size_t at = 1; at <= sent.size(); ++at)
+        {
+            auto *client = openSocket();
+            for (const std::string &part : {sent.substr(0, at), sent.substr(at)})
+                if (!part.empty())
+                {
+                    std::vector<char> data(part.begin(), part.end());
+                    client->receive(data.data(), data.size());
+                }
+            assert(AsyncClient::alive == 1);
+            client->close();
+            assert(!AsyncClient::alive && !socket.count());
+        }
+}
+
 int main()
 {
     fw::web::guardRequests(server);
@@ -167,11 +242,14 @@ int main()
         response->addHeader("ETag", "\"1\"");
         request->send(response);
     });
+    server.addHandler(&socket);
     server.onNotFound([](AsyncWebServerRequest *request) { request->send(404); });
     server.begin();
     testForms();
     testBodyWithoutLogin();
     testHead();
     testNotModified();
+    testEverySplit();
+    testSocketFrames();
     std::puts("Web server requests passed");
 }
