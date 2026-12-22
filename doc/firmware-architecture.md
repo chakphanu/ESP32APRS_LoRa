@@ -435,7 +435,7 @@ API, LoadCFG และ Factory `taskAPRSPoll` เห็น generation ใหม�
 | ไฟล์ | เจ้าของและหน้าที่ |
 |---|---|
 | `LibAPRS.cpp` | lock, `RadioSlot`, SPI และ object อื่นที่มี constructor, `RadioRestoreGuard`, การ scan CAD, API ส่ง packet, HDLC และ `APRS_poll()` |
-| `RadioRf1.cpp` | settings, `RadioRx`, state machine, ISR, FIFO worker, การส่งแบบรอจนจบ, `radioSleep()` และ `pollRf1()` ของ RF1 |
+| `RadioRf1.cpp` | settings, `RadioRx`, state machine, ISR, FIFO worker, การส่งแบบรอจนจบ, การทิ้งเฟรมที่รอ และ `pollRf1()` ของ RF1 |
 | `RadioRf2.cpp` | ชุดเดียวกันของ RF2 รวมเฟรมที่รอส่ง, `rf2TxActive`, `rf2TxDone` และ `pollRf2()` |
 | `RadioInit.cpp` | `APRS_init()`, `APRS_init2()`, การตรวจว่าชิปตอบ และการแยก error code ของ RadioLib |
 | `RadioReceive.cpp` | เส้นทางรับที่ใช้ร่วมกัน, `claimReceiver()`, การอ่าน RSSI/SNR และ workspace ของ poll |
