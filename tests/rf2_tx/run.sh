@@ -1,8 +1,11 @@
-#!/bin/sh
+#!/usr/bin/env bash
+# RF2 transmit through APRS_poll, compiled from the whole library against the
+# fake HAL of tests/radio_oracle. Usage: run.sh [tree]
 set -eu
 cd "$(dirname "$0")"
+tree=$(realpath "${1:-../..}")
 tmp=$(mktemp -d)
-trap 'rm -r "$tmp"' EXIT
-python3 extract.py "$tmp"
-"${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -I"$tmp" -I../../lib/LibAPRS_LoRa test.cpp ../../lib/LibAPRS_LoRa/RadioPolicy.cpp -o "$tmp/check"
-"$tmp/check"
+trap 'rm -rf "$tmp"' EXIT
+../radio_oracle/build.sh "$tree" test.cpp "$tmp/check" -DRF2
+if ! "$tmp/check" >"$tmp/trace"; then tail -5 "$tmp/trace"; exit 1; fi
+grep passed "$tmp/trace"

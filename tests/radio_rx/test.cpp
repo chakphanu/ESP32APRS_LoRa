@@ -1,101 +1,48 @@
-#include <cassert>
-#include <cmath>
-#include <cstdio>
-#include <cstring>
-#include <initializer_list>
+// Interrupt handlers, FIFO service and signal readings of both radios, one
+// call at a time. tests/radio_oracle covers them through whole poll passes.
+#define main oracle_main
+#include "oracle.cpp"
+#undef main
+#include "LibAPRS.cpp"
 
-#define IRAM_ATTR
-#define ICACHE_RAM_ATTR
-#define log_d(...) ((void)0)
-#include "RadioRx.hpp"
-#include "RadioPolicy.hpp"
-#include "RadioSettings.hpp"
-#include "types.h"
-#include "radio/rx_info.h"
+static FakeRadio &first = radios[0], &second = radios[1];
 
-// Inject interrupts synchronously inside the HAL call to make edge timing repeatable.
-static bool fifoMutex;
-struct RadioLock
-{
-    explicit RadioLock(bool &held) { assert(&held == &fifoMutex && !held); held = true; }
-    ~RadioLock() { fifoMutex = false; }
-};
-
-struct IRadioHal
-{
-    float level, snr, error;
-    unsigned reads = 0, qualityReads = 0, errorReads = 0, starts = 0, chunks = 0;
-    bool lora = true, complete = false;
-    void (*duringRead)() = nullptr;
-    void (*duringStart)() = nullptr;
-
-    float getRSSI(bool packet, bool skipReceive)
-    {
-        assert(packet == lora && skipReceive != lora);
-        ++reads;
-        return level;
-    }
-    float getSNR() { assert(lora); ++qualityReads; return snr; }
-    float getFrequencyError() { assert(lora); ++errorReads; return error; }
-    void setSyncWord(uint8_t *word, size_t n) { assert(n == 1 && word[0] == 0xd9); }
-    void startReceive()
-    {
-        ++starts;
-        if (duringStart)
-            duringStart();
-    }
-    bool fifoGet(uint8_t *data, int limit, int *length)
-    {
-        assert(fifoMutex && *length < limit);
-        data[(*length)++] = ++chunks;
-        if (duringRead)
-            duringRead();
-        return complete;
-    }
-};
-
-static IRadioHal first{-89.5f, 4.5f, -810}, second{-67, -3.5f, 222};
-static IRadioHal *radioHal = &first, *radioHal1 = &second;
-static RadioRx rxState, rxState1;
-static uint8_t rxBuff[MAX_RFBUFF], rx1Buff[MAX_RFBUFF];
-static int rxBuffLen, rx1BuffLen;
-static float fifoRssi, fifoRssi1;
-static unsigned long rxTimeout, rxTimeout1;
-static bool fifoTaskHandle = true, fifoTaskHandle1 = true;
-static std::atomic<bool> rf2TxActive{false};
-static std::atomic<uint32_t> rf2TxDone{0};
-static unsigned long millis() { return 123; }
-
-// Poll-side radio settings (RF1 and RF2) as LibAPRS keeps them.
-static fw::radio::RadioSettings rf1Settings = [] {
-    fw::radio::RadioSettings s;
-    s.type = RF_SX1262; s.mode = RF_MODE_LoRa; s.lnaExtDb = 8; s.rxBoost = true; s.bandwidthKhz = 125;
-    return s;
-}();
-static fw::radio::RadioSettings rf2Settings = [] {
-    fw::radio::RadioSettings s;
-    s.type = RF_SX1276; s.mode = RF_MODE_LoRa; s.lnaExtDb = 3; s.rxBoost = true; s.bandwidthKhz = 250;
-    return s;
-}();
-
-#include "handlers.inc"
-
-static void checkSignal(const rfRxInfoType &sample, uint8_t channel, float rssi,
-                        float snr = 0, float error = 0)
+static void checkSignal(const rfRxInfoType &sample, uint8_t channel, float rssi, float snr = 0, float error = 0)
 {
     assert(sample.rfch == channel && std::fabs(sample.rssi - rssi) < 0.001f);
     assert(sample.snr == snr && sample.freqErr == error);
 }
 
+static void setSignal(FakeRadio &radio, float rssi, float snr = 0, float error = 0)
+{
+    radio.rssi = rssi;
+    radio.snr = snr;
+    radio.freqError = error;
+}
+
 static void packetEvents()
 {
-    // Edges while disabled, repeated edges and the RF2 TX completion IRQ.
+    // Edges before the setup are ignored.
     setFlag();
     fifoGet1();
     assert(rxState.disabled() && rxState1.disabled());
-    first.duringStart = setFlag;
+
+    configure(RF_MODE_LoRa, RF_SX1262, false, false);
+    config.rf1_type = RF_SX1276;
+    config.rf_lna_ext = 8;
+    config.rf1_lna_ext = 3;
+    config.rf1_bw = 250;
+    config.rf1_rx_boost = true;
+    init();
+    setSignal(first, -89.5f, 4.5f, -810);
+    setSignal(second, -67, -3.5f, 222);
+
+    // An edge inside startReceive() counts, and only once.
+    first.onReceive = setFlag;
     startRx();
-    first.duringStart = nullptr;
+    first.onReceive = nullptr;
+    assert(rxState.takeReady() && !rxState.takeReady());
+    startRx();
     startRx1();
     rf2TxActive = true;
     setFlag1();
@@ -111,7 +58,7 @@ static void packetEvents()
     checkSignal(radioRecvStatus1(), 2, -70, -3.5f, 222);
 
     // SX126x fallback: 125 kHz noise floor with 6 dB NF is -117.0309 dBm.
-    first.level = second.level = -127;
+    first.rssi = second.rssi = -127;
     for (const auto type : {RF_SX1261, RF_SX1262, RF_SX1268, RF_SX126x})
     {
         rf1Settings.type = type;
@@ -123,81 +70,82 @@ static void packetEvents()
     checkSignal(radioRecvStatus1(), 2, -130, -3.5f, 222);
     rf2Settings.type = RF_SX1262;
     checkSignal(radioRecvStatus1(), 2, -122.5206f, -3.5f, 222);
-    assert(first.qualityReads == first.reads && first.errorReads == first.reads);
-    assert(second.qualityReads == second.reads && second.errorReads == second.reads);
 }
 
 static void fifoEvents()
 {
-    rf1Settings.type = RF_SX1276;
-    rf2Settings.type = RF_SX1278;
-    rf1Settings.mode = RF_MODE_GFSK;
-    rf2Settings.mode = RF_MODE_G3RUH;
-    first.lora = second.lora = false;
-    first.level = -97;
-    second.level = -80;
+    configure(RF_MODE_GFSK, RF_SX1276, true, true);
+    config.rf1_type = RF_SX1278;
+    config.rf1_mode = RF_MODE_G3RUH;
+    config.rf_lna_ext = 8;
+    config.rf1_lna_ext = 3;
+    init();
+    // No SNR or frequency error on frames that are not LoRa.
+    setSignal(first, -97, 4.5f, -810);
+    setSignal(second, -80, -3.5f, 222);
     checkSignal(radioRecvStatus(), 1, -105);
     checkSignal(radioRecvStatus1(), 2, -83);
-    const unsigned a = first.reads, b = second.reads;
-    startRx();
-    startRx1();
+
+    first.rx = {1, 2};
+    second.rx = {3, 4};
+    first.fifoChunk = second.fifoChunk = 1;
     fifoGet();
     fifoGet1();
-    first.duringRead = fifoGet;
+    first.onFifoRead = fifoGet;
     serviceRxFifo();
     assert(rxState.pending() && rxState1.pending());
     assert(rxBuffLen == 1 && rx1BuffLen == 0 && !rxState.takeReady());
-    second.complete = true;
+    // A later chunk must keep the signal from the first transfer.
+    serviceRxFifo1();
+    first.rssi = second.rssi = -45;
+    fifoGet1();
     serviceRxFifo1();
     assert(rxState1.takeReady() && !rxState1.takeReady());
-    assert(rx1BuffLen == 1 && fifoRssi1 == -83 && rxState.pending());
-    // A later chunk in RF1 must keep the signal from the first transfer.
-    first.level = -45;
-    first.complete = true;
+    assert(rx1BuffLen == 2 && fifoRssi1 == -83 && rxState.pending());
     serviceRxFifo();
     assert(!rxState.pending() && rxState.takeReady() && !rxState.takeReady());
     assert(rxBuffLen == 2 && rxBuff[0] == 1 && rxBuff[1] == 2 && fifoRssi == -105);
-    assert(first.reads == a + 1 && second.reads == b + 1);
 
     // Rearm clears the old length. Disable cancels a queued edge before SPI.
-    first.duringRead = nullptr;
     startRx();
     startRx1();
     assert(rxBuffLen == 0 && rx1BuffLen == 0 && !rxBuff[0] && !rx1Buff[0]);
+    first.rx = {4};
     fifoGet();
     fifoGet1();
     disableInterrupt1();
     serviceRxFifo1();
-    assert(second.chunks == 1 && rxState1.disabled());
+    assert(second.fifoOffset == 0 && rx1BuffLen == 0 && rxState1.disabled());
     serviceRxFifo();
     assert(rxState.takeReady() && fifoRssi == -53 && rxBuffLen == 1);
     disableInterrupt();
-    assert(!fifoMutex && rxState.disabled());
+    assert(rxState.disabled());
 }
 
 static void modeChanges()
 {
-    first.level = -127;
-    first.lora = false;
-    // No LoRa fallback, SNR or frequency error on non-LoRa frames.
+    // The noise floor fallback is for LoRa only.
+    setSignal(first, -127, 7.25f, 174);
     for (const auto mode : {RF_MODE_GFSK, RF_MODE_G3RUH, RF_MODE_AIS})
-        checkSignal(readSignal(&first, 1, RF_SX1262, mode, 8, true, 125), 1, -137);
+        checkSignal(readSignal(radioHal, 1, RF_SX1262, mode, 8, true, 125), 1, -137);
     rf1Settings.mode = RF_MODE_LoRa;
-    first.lora = true;
-    first.level = -76;
-    first.snr = 7.25f;
-    first.error = 174;
+    first.rssi = -76;
     startRx();
     setFlag();
     assert(rxState.takeReady());
     checkSignal(radioRecvStatus(), 1, -84, 7.25f, 174);
-    assert(first.starts == 4 && second.starts == 3);
 }
 
-int main()
+static void runTests()
 {
     packetEvents();
     fifoEvents();
     modeChanges();
     puts("Radio RX passed: dual IRQ, FIFO overlap, rearm, RF metadata, gain and mode changes");
 }
+
+#ifdef ESP_PLATFORM
+extern "C" void app_main() { runTests(); puts("TEST_END"); }
+#else
+int main() { runTests(); }
+#endif

@@ -19,7 +19,8 @@ struct FakeRadio {
     size_t fifoChunk=19;
     Action onFifoRead=nullptr;
     bool edgeDuringRead=false;
-    unsigned fifoAdds=0,receives=0;
+    unsigned fifoAdds=0,receives=0,scans=0;
+    Action onReceive=nullptr; // Runs inside startReceive().
     float currentLimit=0;
     int fixedLength=-1;
 };
@@ -52,7 +53,7 @@ struct Chip {
     int transmit(uint8_t *p,size_t n,uint8_t addr){f().tx.assign(p,p+n);emitBytes(channel(),"transmit",p,n);if(f().irqOnTx){fire(channel(),true);runWorker(channel());}if(f().dio)fire(channel(),false);printf("RF%d tx result %d addr %u\n",channel(),f().txResult,addr);return f().txResult;}
     int startTransmit(uint8_t *p,size_t n,uint8_t addr){f().tx.assign(p,p+n);emitBytes(channel(),"startTransmit",p,n);printf("RF%d tx result %d addr %u\n",channel(),f().txResult,addr);if(f().irqOnStart)fire(channel(),false);return f().txResult;}
     int finishTransmit(){printf("RF%d finishTransmit\n",channel());return 0;}
-    int scanChannel(){printf("RF%d CAD %d\n",channel(),f().cadResult);if(f().irqOnCad){f().irqOnCad=false;fire(channel(),false);}return f().cadResult;}
+    int scanChannel(){++f().scans;printf("RF%d CAD %d\n",channel(),f().cadResult);if(f().irqOnCad){f().irqOnCad=false;fire(channel(),false);}return f().cadResult;}
 };
 using SX1272=Chip<1272>;using SX1273=Chip<1273>;using SX1276=Chip<1276>;using SX1278=Chip<1278>;using SX1279=Chip<1279>;
 using SX1262=Chip<1262>;using SX1268=Chip<1268>;using SX1280=Chip<1280>;using SX1281=Chip<1281>;using SX1282=Chip<1282>;
