@@ -1,0 +1,19 @@
+#pragma once
+
+#include <stdint.h>
+
+struct AX25FrameView;
+
+// Services the radio library takes from the application. The firmware
+// implements them in src/ (LED in main.cpp, frame callbacks in src/aprs,
+// statistics in src/radio/hooks.cpp); host tests and the radio oracle
+// provide their own. The library includes no application header.
+
+// Status LED colour; called from the poll task under radioMutex.
+void LED_Status(uint8_t r, uint8_t g, uint8_t b);
+// A decoded RF frame; the view is valid only during the call.
+void aprs_rf_callback(const AX25FrameView &frame);
+// An RF1 transmit finished; success is false when the HAL failed.
+void aprs_tx_callback(bool success);
+// A TNC2 packet was handed to a radio queue (true) or dropped (false).
+void radioNoteTxQueued(bool queued);

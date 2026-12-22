@@ -50,6 +50,7 @@ void aprs_rf_callback(const AX25FrameView &frame){
     emitBytes(pollRx.rfch,"callback body",frame.data,frame.length);
     printf("RF%u callback rpt %u signal %.3f %.3f %.3f\n",pollRx.rfch,frame.rptCount,pollRx.rssi,pollRx.snr,pollRx.freqErr);
 }
+void radioNoteTxQueued(bool queued){if(queued)status.txCount++;else status.dropCount++;}
 void aprs_tx_callback(bool success){++txCallbacks;lastTxSuccess=success;printf("RF1 callback tx %d\n",success);}
 static const std::string shortPacket="N0CALL-1>APE32L,WIDE1-1:!1300.00N/10000.00E>abc";
 static const std::string longPacket=shortPacket+std::string(90,'X');

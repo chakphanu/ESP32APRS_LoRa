@@ -3,15 +3,13 @@
 #include "AX25.h"
 #include "LibAPRSesp.h"
 #include "ais.h"
-#include <WiFiClient.h>
 #include "RadioSlot.hpp"
 #include "RadioRx.hpp"
 #include "ModemBits.hpp"
 #include "RadioPayload.hpp"
 #include "RadioPolicy.hpp"
 #include "../../include/radio/rx_info.h"
-#include "../../include/app/statistics.h"
-#include "../../include/board/led.h"
+#include "RadioHooks.h"
 
 // A poll can re-enter APRS_init on timeout. FIFO workers must still be
 // able to refill SX127x during a blocking transmit in the poll task.
@@ -38,14 +36,10 @@ rfRxInfoType pollRx{};
 // float _freq;
 
 AX25Ctx AX25;
-extern void aprs_rf_callback(const AX25FrameView &frame);
-extern void aprs_tx_callback(bool success);
 
 uint8_t chip_type = RF_SX1262;
 
 extern Configuration config;
-
-extern WiFiClient aprsClient;
 
 // Radio::Radio()
 #if CONFIG_IDF_TARGET_ESP32C3
@@ -556,7 +550,7 @@ void APRS_sendTNC2Pkt(uint8_t *raw, size_t length)
     if (!config.rf_ax25 && config.rf_mode != RF_MODE_LoRa)
     {
         ax25_sendBuf(raw, length);
-        status.txCount++;
+        radioNoteTxQueued(true);
         return;
     }
 
@@ -566,11 +560,11 @@ void APRS_sendTNC2Pkt(uint8_t *raw, size_t length)
     if (!len)
     {
         log_w("RF1: cannot encode complete packet (%u bytes)", length);
-        status.dropCount++;
+        radioNoteTxQueued(false);
         return;
     }
     ax25_sendBuf(packet, len);
-    status.txCount++;
+    radioNoteTxQueued(true);
 }
 
 #ifdef RF2
@@ -587,10 +581,10 @@ void APRS_sendTNC2Pkt2(uint8_t *raw, size_t length)
     if (!len || !tx2Enqueue(packet, len))
     {
         log_w("RF2: cannot encode or queue complete packet (%u bytes)", length);
-        status.dropCount++;
+        radioNoteTxQueued(false);
         return;
     }
-    status.txCount++;
+    radioNoteTxQueued(true);
 }
 #endif
 
