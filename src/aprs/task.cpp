@@ -315,8 +315,10 @@ void taskAPRS(void *pvParameters)
                 //   Check interval timeout
                 if (config.trk_smartbeacon && trackerGps)
                 {
-                    const auto &quality = position.get()->quality;
-                    if ((quality.satellites > 3) && (quality.hdop() < 10))
+                    // Placeholder SAT/HDOP (no GGA yet, or aged out) is not a
+                    // reading and never passes the quality gate.
+                    const auto &fix = *position.get();
+                    if (fix.qualityValid && (fix.quality.satellites > 3) && (fix.quality.hdop() < 10))
                     {
                         if (tx_counter > tx_interval)
                         {
@@ -345,7 +347,14 @@ void taskAPRS(void *pvParameters)
                 {
                     const auto &fix = *position.get();
                     SB_SPEED_OLD = SB_SPEED;
-                    if (fix.quality.satellites > 3 && fix.quality.hdop() < 10)
+                    if (!fix.motionValid)
+                    {
+                        // No current speed/course reading (no RMC with a fix,
+                        // or aged out): forget the old speed and keep the
+                        // heading out of corner pegging.
+                        SB_SPEED = 0;
+                    }
+                    else if (fix.qualityValid && fix.quality.satellites > 3 && fix.quality.hdop() < 10)
                     {
                         SB_SPEED = (unsigned char)fix.speedKmh();
                         if (fix.speedKmh() > config.trk_lspeed)
@@ -356,7 +365,13 @@ void taskAPRS(void *pvParameters)
                         if (SB_SPEED > 0)
                             SB_SPEED--;
                     }
-                    if (config.trk_smartbeacon) // SMART BEACON CAL
+                    if (config.trk_smartbeacon && !fix.motionValid)
+                    {
+                        // Without motion the rate falls back to the slow
+                        // interval: no stop beacon and no corner pegging.
+                        tx_interval = config.trk_slowinterval;
+                    }
+                    else if (config.trk_smartbeacon) // SMART BEACON CAL
                     {
                         if (SB_SPEED < config.trk_lspeed && SB_SPEED_OLD > config.trk_lspeed) // Speed slow down to STOP
                         {                                                                     // STOPING
@@ -374,7 +389,8 @@ void taskAPRS(void *pvParameters)
                     }
                     else if (tx_counter > tx_interval)
                     { // send gps location
-                        if (fix.valid && fix.quality.hdop() < 10)
+                        // An unknown HDOP does not hold back a valid fix.
+                        if (fix.valid && (!fix.qualityValid || fix.quality.hdop() < 10))
                         {
                             EVENT_TX_POSITION = 8;
                             tx_interval = config.trk_interval;

@@ -215,6 +215,8 @@ static void reset()
     fix.speedCentiKnots = 2500;
     fix.courseDeg = 91.75;
     fix.quality = {6, 90};
+    // A current receiver: GGA and RMC readings, not placeholders.
+    fix.qualityValid = fix.motionValid = true;
     publishFix(fix);
 }
 
@@ -502,7 +504,10 @@ static void emptyMatchesNoFix()
     tickInterval = nowMs - 1;
     SB_SPEED = 8;
     trackerTick();
-    assert(copies == 1 && SB_SPEED == 7 && tx_counter == 1 && packets.empty());
+    // No motion reading yet: the old speed is dropped and the rate falls
+    // back to the slow interval.
+    assert(copies == 1 && SB_SPEED == 0 && tx_counter == 1 && packets.empty());
+    assert(tx_interval == config.trk_slowinterval && EVENT_TX_POSITION == 0);
 
     // Fixed Mic-E before any publication carries altitude 0, as the parser did.
     reset();
@@ -557,21 +562,58 @@ static bool sameWire(const WireResult &a, const WireResult &b)
     return a.sent == b.sent && a.logRows == b.logRows && a.state == b.state;
 }
 
-// The SAT/HDOP and speed/course bits are for display only: APRS output,
-// logs and SmartBeacon state do not depend on them. An aged-out fix is
-// published as valid = false with the receiver values kept, which APRS
-// handles like a lost fix did before the age rule.
-static void validityBitsKeepWire()
+// SmartBeacon uses SAT/HDOP and speed/course only while their validity bits
+// say they are current readings. An aged-out fix is published as
+// valid = false with the receiver values kept, which APRS handles like a
+// lost fix did before the age rule.
+static void validityBitsGateSmartBeacon()
 {
-    const auto current = runWire([](auto &fix) { fix.qualityValid = fix.motionValid = true; });
-    const auto placeholders = runWire([](auto &fix) { fix.qualityValid = fix.motionValid = false; });
-    assert(!current.sent.empty() && sameWire(current, placeholders));
+    // Quality is current, motion is not: the old speed is dropped, the stale
+    // course stays out of corner pegging, no stop beacon, slow interval.
+    reset();
+    config.trk_smartbeacon = true;
+    auto fix = publication.value;
+    fix.motionValid = false;
+    fix.courseDeg = 200;
+    publishFix(fix);
+    tickInterval = nowMs - 1;
+    tx_counter = 20;
+    SB_SPEED = SB_SPEED_OLD = 40;
+    SB_HEADING = last_heading = 10;
+    trackerTick();
+    assert(SB_SPEED == 0 && SB_HEADING == 10 && tx_interval == config.trk_slowinterval);
+    assert(EVENT_TX_POSITION == 0 && packets.empty());
+    // The same pass with current motion pegs the corner.
+    reset();
+    config.trk_smartbeacon = true;
+    fix.motionValid = true;
+    publishFix(fix);
+    tickInterval = nowMs - 1;
+    tx_counter = 20;
+    SB_SPEED = SB_SPEED_OLD = 40;
+    SB_HEADING = last_heading = 10;
+    trackerTick();
+    assert(SB_SPEED == 46 && SB_HEADING == 200 && packets.size() == 1);
+
+    // Placeholder or aged SAT/HDOP fails the quality gate even when the kept
+    // values would pass: no interval beacon, and the speed decays.
+    reset();
+    config.trk_smartbeacon = true;
+    fix = publication.value;
+    fix.qualityValid = false;
+    publishFix(fix);
+    tickInterval = nowMs - 1;
+    tx_counter = 70;
+    SB_SPEED = 8;
+    trackerTick();
+    assert(SB_SPEED == 7 && SB_HEADING == 0 && EVENT_TX_POSITION == 0 && packets.empty());
 
     const auto lost = runWire([](auto &fix) { fix.valid = false; });
     const auto aged = runWire([](auto &fix) {
         fix.valid = fix.altitudeValid = fix.qualityValid = fix.motionValid = false;
     });
-    assert(sameWire(lost, aged));
+    assert(lost.sent == aged.sent && lost.logRows == aged.logRows);
+    const auto current = runWire([](auto &) {});
     assert(!sameWire(current, aged));
 }
 
@@ -625,7 +667,7 @@ static void coherentReports()
 
     busyDefers();
     emptyMatchesNoFix();
-    validityBitsKeepWire();
+    validityBitsGateSmartBeacon();
 
     // Fixed IGate and Digi beacons never read GNSS. The fixed tracker reads
     // it once for the Mic-E altitude.
