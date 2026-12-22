@@ -368,3 +368,40 @@ The switch, the sensor channel and Sample or Average of a field are one choice n
 | EQNS b | b | `tracker_channel.factor_b` |
 | EQNS c | c | `tracker_channel.factor_c` |
 | Offset |  | `tracker_channel.offset` |
+
+## TLM
+
+### System Telemetry
+
+| Old label | Now | Setting |
+|---|---|---|
+| Enable |  | `telemetry.enable` |
+| Station Callsign |  | `telemetry.callsign` |
+| Station SSID |  | `telemetry.ssid` |
+| PATH |  | `telemetry.path` |
+| Text Comment |  | `telemetry.comment` |
+| Info Interval |  | `telemetry.names_interval` |
+| Data Interval |  | `telemetry.interval` |
+| TX Channel: RF, RF1 | RF1 | `telemetry.via_rf` |
+| TX Channel: RF2 | RF2 | `telemetry.via_rf2` |
+| TX Channel: Internet | Internet | `telemetry.via_inet` |
+
+### Channel A1 to A5
+
+| Old label | Now | Setting |
+|---|---|---|
+| Sensor Type |  | `telemetry_number.counter` |
+| Parameter |  | `telemetry_number.name` |
+| Unit |  | `telemetry_number.unit` |
+| EQNS a | a | `telemetry_number.factor_a` |
+| EQNS b | b | `telemetry_number.factor_b` |
+| EQNS c | c | `telemetry_number.factor_c` |
+
+### Channel B1 to B8
+
+| Old label | Now | Setting |
+|---|---|---|
+| Type |  | `telemetry_bit.state` |
+| Parameter |  | `telemetry_bit.name` |
+| Unit |  | `telemetry_bit.unit` |
+| Active: LOW, HIGH | Active | `telemetry_bit.active_high` |

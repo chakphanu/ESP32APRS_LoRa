@@ -42,8 +42,8 @@ export const text = {
   phg: "PHG", usualSymbols: "Usual symbols",
   phgParts: ["Radio TX Power", "Height", "Antenna Gain", "Antenna/Direction"],
   toInet: "Filter RF to Internet", toRf: "Filter Internet to RF",
-  numbers: "Numbers", numbersHelp: "The device sends a whole number v from 0 to 255. A receiver shows a * v * v + b * v + c.",
-  bits: "Bits", bitsHelp: "A receiver shows the unit for a bit that is active.",
+  numbers: "Channel A1 to A5", numbersHelp: "The device sends a whole number v from 0 to 255. A receiver shows a * v * v + b * v + c.",
+  bits: "Channel B1 to B8", bitsHelp: "A receiver shows the unit for a bit that is active.",
   filterHelp: "A packet passes when one of its kinds is on.",
   channel: "Channel",
   channelsHelp: "The station sends (reading + offset) * 10 ^ precision as a whole number v from 0 to 8280. A receiver shows a * v * v + b * v + c.",
@@ -103,7 +103,7 @@ export const text = {
   pinsHelp: "-1 stands for no pin. The pins of the flash memory are refused.", neverUsed: "Not set",
   digiTitle: "[DIGI] Digital Repeater Mode", digiFilter: "Filter repeater", trackerTitle: "[TRACKER] Tracker Position Mode",
   option: "Option", optionHelp: "Altitude sends the height. Another station of this kind answers a request with what it measured.",
-  smartPart: "Smart beacon configuration",
+  smartPart: "Smart beacon configuration", tlmTitle: "System Telemetry",
 };
 
 // Why the IGate has no connection, or only half of one.
@@ -158,7 +158,7 @@ export const labels = {
   pm10: "PM 10", co2: "Co2", ch2o: "CH2O", tvoc: "TVOC", uv: "UV", sound: "SOUND", battery_volt: "VBAT",
   battery_current: "IBAT", solar_volt: "VSOLAR",
   rf_to_inet: "RF2INET", inet_to_rf: "INET2RF", server_filter: "Server Filter",
-  names_interval: "Send the names every", counter: "Number", state: "State", active_high: "Active when on",
+  names_interval: "Info Interval", counter: "Sensor Type", state: "Type", active_high: "Active",
   compress: "Compress", mice_type: "Mic-E Type", send_altitude: "Altitude", ask_rssi: "RSSI Request",
   ask_snr: "SNR Request", ask_freq_error: "Frequency Error Request",
   smart: "Smart Beacon", symbol_moving: "Move Symbol", symbol_standing: "Stop Symbol", slow_speed: "Low Speed",
@@ -190,6 +190,7 @@ export const labels = {
 // Where the old page has another word for a setting that several groups have.
 export const ownLabels = {
   "weather.object": "Object Name", "radio2.mode": "Modem Mode", "radio2.bandwidth": "Band Width", "tracker_position.symbol": "Symbol Icon",
+  "telemetry.interval": "Data Interval", "telemetry_number.name": "Parameter", "telemetry_bit.name": "Parameter",
 };
 export const helps = {
   freq_offset: "Corrects the crystal. The radio uses the sum of both.",

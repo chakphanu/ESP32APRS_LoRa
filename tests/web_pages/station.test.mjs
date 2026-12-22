@@ -96,14 +96,13 @@ assert.deepEqual(sent.at(-1), ["PATCH", "igate_channel/3", { precision: 5, facto
 
 page.replaceChildren();
 await (await import(process.env.WEB + "/tlm.js")).default(page);
-await open("Numbers");
+await settle();
 sent.length = 0;
-await open("Channel 4");
+await open("Channel A4");
 assert.deepEqual(sent, [["GET", "telemetry_number/4", undefined]]);
 pick(byId("telemetry_number-4-counter"), 7);
 await settle();
 assert.deepEqual(["name", "unit", "factor_b"].map((key) => byId("telemetry_number-4-" + key).value), ["Battery", "V", "0.1"]);
-await open("Bits");
-assert.equal([...page.all()].filter((n) => n.tagName === "SUMMARY" && n.textContent.startsWith("Channel")).length, 5 + 8);
+assert.equal([...page.all()].filter((n) => n.tagName === "SUMMARY" && /^Channel [AB]\d$/.test(n.textContent)).length, 5 + 8);
 console.log("Station pages passed");
 process.exit(0);

@@ -1,7 +1,8 @@
 // The telemetry of the device itself.
+import { h, later } from "./core.js";
 import { text } from "./text.js";
-import { settingsForm } from "./form.js";
-import { rowsCard } from "./station.js";
+import { sheet } from "./form.js";
+import { factors, txChannel } from "./station.js";
 
 // The usual words by the number of the counter. The voltage is sent ten times as
 // high and the signal without its sign.
@@ -12,7 +13,20 @@ const usual = [null, packets("AllCount"), packets("RF->INET"), packets("INET->RF
 
 export default function telemetry(page) {
   const onEdit = (key, now) => (key === "counter" ? usual[now] : null);
-  page.append(settingsForm("telemetry", text.tlm).node,
-    rowsCard(text.numbers, text.numbersHelp, 5, (row) => settingsForm("telemetry_number/" + row, null, { onEdit }).node),
-    rowsCard(text.bits, text.bitsHelp, 8, (row) => settingsForm("telemetry_bit/" + row, null).node));
+  // A channel loads when it is opened.
+  const channels = (count, name, group, items, options) => Array.from({ length: count }, (_, i) => later(text.channel + " " + name + (i + 1), () => {
+    const path = group + "/" + (i + 1);
+    const place = h("div", null, items(path).map(main.build));
+    place.prepend(main.add(path, options).node);
+    return place;
+  }));
+  const main = sheet(text.tlmTitle, [
+    ...["enable", "callsign", "ssid", "path", "comment", "names_interval", "interval"].map((key) => "telemetry." + key), txChannel("telemetry"),
+    { title: text.numbers, items: [h("p", { className: "dim" }, text.numbersHelp),
+      ...channels(5, "A", "telemetry_number", (path) => [path + ".counter", path + ".name", path + ".unit", factors(path)], { onEdit })] },
+    { title: text.bits, items: [h("p", { className: "dim" }, text.bitsHelp),
+      ...channels(8, "B", "telemetry_bit", (path) => ["state", "name", "unit", "active_high"].map((key) => path + "." + key))] },
+  ]);
+  main.add("telemetry");
+  page.append(main.node);
 }
