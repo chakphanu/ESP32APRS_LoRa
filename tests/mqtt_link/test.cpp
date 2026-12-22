@@ -94,6 +94,14 @@ static void connecting()
     assert(sent() == (Lines{"disconnect", "connect 123456789ABC other 1884 user:pass", greeting[1], greeting[2]}));
     service();
     assert(sent().empty() && mqttConnected());
+
+    // A command switches it off without asking for a reconnect.
+    assert(mqttPublish("a", "old"));
+    config.en_mqtt = false;
+    service();
+    assert(sent() == Lines{"disconnect"} && !mqttConnected());
+    service();
+    assert(sent().empty());
 }
 
 static void sending()

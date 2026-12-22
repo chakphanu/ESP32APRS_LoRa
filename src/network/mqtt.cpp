@@ -75,6 +75,10 @@ void MqttLink::service(bool linkUp)
         client.loop();
         sendQueued();
         break;
+    case MqttSession::Step::Close:
+        client.disconnect();
+        setOnline(false);
+        break;
     case MqttSession::Step::None:
         break;
     }

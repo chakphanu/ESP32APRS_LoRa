@@ -10,7 +10,7 @@ namespace fw::network {
 class MqttSession
 {
 public:
-    enum class Step : uint8_t { None, Connect, Serve };
+    enum class Step : uint8_t { None, Connect, Serve, Close };
 
     Step next(uint32_t now, bool enabled, bool linkUp, bool connected)
     {
@@ -18,7 +18,7 @@ public:
         {
             restart();
             online_ = connected;
-            return Step::None;
+            return connected && !enabled ? Step::Close : Step::None;
         }
         if (!connected && online_)
             failed(now); // Lost while the link was up.
