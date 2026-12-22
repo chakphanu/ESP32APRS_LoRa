@@ -1,6 +1,7 @@
 #include "message_text.h"
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cstdlib>
 #include <strings.h>
 
@@ -93,6 +94,18 @@ bool parseMessage(std::string_view line, Incoming &out)
     if (out.ack || out.rejected)
         out.number = out.text.substr(3);
     return true;
+}
+
+std::string_view messageNumber(std::string_view number) { return number.substr(0, number.find('}')); }
+
+// We write our numbers in decimal without leading zeros, and an answer repeats
+// the text of the number.
+bool ownId(std::string_view number, uint16_t &id)
+{
+    number = messageNumber(number);
+    const char *const end = number.data() + number.size();
+    const auto read = std::from_chars(number.data(), end, id);
+    return read.ec == std::errc() && read.ptr == end && (number[0] != '0' || number.size() == 1);
 }
 
 uint16_t Incoming::id() const { return number.empty() ? 0 : atol(number.data()); }

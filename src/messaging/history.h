@@ -1,9 +1,12 @@
 #pragma once
 
 #include "message.h"
+#include "message_text.h"
 
 namespace fw::messages {
 uint16_t nextId();
+// Add a received message, or renew it if this is a repeat of it.
+int storeReceived(const char *call, const Incoming &message, std::string_view text);
 int acknowledge(const char *call, uint16_t id);
 // The addressee refused the message: it has failed, unless an ACK came first.
 int reject(const char *call, uint16_t id);

@@ -14,7 +14,8 @@ typedef struct
     bool rxtx; // true=rx,false=tx
     bool encrypted; // How it was sent. A repeat goes out the same way.
 	uint8_t type;
-	uint16_t msgID;
+	uint16_t msgID; // Ours. Of a received message the leading digits, for display.
+	char number[6]; // Received: the number as its sender wrote it, or empty.
 	char callsign[10];
 	size_t length;
 	char *text;	
@@ -34,7 +35,8 @@ bool snapshotMessages(MessageHistorySnapshot &out);
 // Longest text a message may have, as the chat page accepts it.
 constexpr size_t messageTextMax = 255;
 
-int pkgMsgUpdate(const char *call, std::string_view text, uint16_t msg_id, int8_t ack, bool rxtx = false, bool encrypted = false);
+// Add or renew a message of ours.
+int pkgMsgUpdate(const char *call, std::string_view text, uint16_t msg_id, int8_t ack, bool encrypted = false);
 // False when nothing was sent: empty, too long for one line, or no usable key.
 bool sendAPRSMessage(const char *toCall, const char *message, bool encrypt);
 inline bool sendAPRSMessage(const String &toCall, const String &message, bool encrypt)

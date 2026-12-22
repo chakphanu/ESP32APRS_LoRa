@@ -11,15 +11,27 @@ namespace {
 fw::TaskMutex historyMutex;
 
 // The caller holds historyMutex. Match the entire station including its SSID.
-// Received messages without a decimal number all have id 0: only a repeated
-// text is the same message.
-int findLocked(const char *call, uint16_t id, bool rx, std::string_view text = {})
+int findSentLocked(const char *call, uint16_t id)
 {
     for (int i = 0; i < PKGLISTSIZE; ++i)
     {
         const msgType &row = msgQueue[i];
-        if (row.text && row.msgID == id && row.rxtx == rx && !strcasecmp(row.callsign, call) &&
-            (id || !rx || text == row.text))
+        if (row.text && !row.rxtx && row.msgID == id && !strcasecmp(row.callsign, call))
+            return i;
+    }
+    return -1;
+}
+
+// A sender repeats a message with the same number and text (APRS101 page 71).
+// Another text is another message: the sender has started again with its numbers.
+int findReceivedLocked(const msgType &next, std::string_view text)
+{
+    using fw::messages::messageNumber;
+    for (int i = 0; i < PKGLISTSIZE; ++i)
+    {
+        const msgType &row = msgQueue[i];
+        if (row.text && row.rxtx && messageNumber(row.number) == messageNumber(next.number) &&
+            !strcasecmp(row.callsign, next.callsign) && text == row.text)
             return i;
     }
     return -1;
@@ -42,19 +54,13 @@ bool due(const msgType &row, time_t now, uint16_t interval)
 {
     return row.text && !row.rxtx && row.ack > 0 && now - row.time > interval;
 }
-} // namespace
 
-int pkgMsgUpdate(const char *call, std::string_view text, uint16_t id, int8_t ack, bool rx, bool encrypted)
+// Takes the row of the same message, or else the oldest one.
+int store(const char *call, msgType next, std::string_view text)
 {
     if (!call || !*call || text.empty())
         return -1;
-
-    msgType next{};
     next.time = time(nullptr);
-    next.msgID = id;
-    next.ack = ack;
-    next.rxtx = rx;
-    next.encrypted = encrypted;
     next.length = text.size() + 1;
     memcpy(next.callsign, call, strnlen(call, sizeof(next.callsign) - 1));
 
@@ -65,7 +71,7 @@ int pkgMsgUpdate(const char *call, std::string_view text, uint16_t id, int8_t ac
             std::lock_guard<fw::TaskMutex> guard(historyMutex);
             if (!msgQueue)
                 return -1;
-            int index = findLocked(next.callsign, id, rx, text);
+            int index = next.rxtx ? findReceivedLocked(next, text) : findSentLocked(next.callsign, next.msgID);
             if (index < 0)
                 index = oldestLocked();
             msgType &row = msgQueue[index];
@@ -93,6 +99,16 @@ int pkgMsgUpdate(const char *call, std::string_view text, uint16_t id, int8_t ac
         memcpy(replacement.get(), text.data(), text.size());
         replacement[text.size()] = '\0';
     }
+}
+} // namespace
+
+int pkgMsgUpdate(const char *call, std::string_view text, uint16_t id, int8_t ack, bool encrypted)
+{
+    msgType next{};
+    next.msgID = id;
+    next.ack = ack;
+    next.encrypted = encrypted;
+    return store(call, next, text);
 }
 
 bool snapshotMessages(MessageHistorySnapshot &out)
@@ -172,12 +188,22 @@ uint16_t nextId()
     return ++msgID;
 }
 
+int storeReceived(const char *call, const Incoming &message, std::string_view text)
+{
+    msgType next{};
+    next.msgID = message.id();
+    message.number.copy(next.number, sizeof(next.number) - 1);
+    next.ack = -1;
+    next.rxtx = true;
+    return store(call, next, text);
+}
+
 int acknowledge(const char *call, uint16_t id)
 {
     std::lock_guard<fw::TaskMutex> guard(historyMutex);
     if (!msgQueue || !call || !*call)
         return -1;
-    int index = findLocked(call, id, false);
+    int index = findSentLocked(call, id);
     if (index >= 0)
         msgQueue[index].ack = -2;
     return index;
@@ -188,7 +214,7 @@ int reject(const char *call, uint16_t id)
     std::lock_guard<fw::TaskMutex> guard(historyMutex);
     if (!msgQueue || !call || !*call)
         return -1;
-    const int index = findLocked(call, id, false);
+    const int index = findSentLocked(call, id);
     if (index < 0 || msgQueue[index].ack <= 0)
         return -1;
     msgQueue[index].ack = 0;

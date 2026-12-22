@@ -23,6 +23,12 @@ struct Incoming
     uint16_t id() const;
 };
 
+// The number that names the message, without what a reply-ACK adds to it.
+std::string_view messageNumber(std::string_view number);
+
+// The message of ours that an answer names. False if none of ours has this number.
+bool ownId(std::string_view number, uint16_t &id);
+
 // False when the line holds no message, or a message of a station to itself.
 bool parseMessage(std::string_view line, Incoming &out);
 

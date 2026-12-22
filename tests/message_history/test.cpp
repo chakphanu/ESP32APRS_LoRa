@@ -178,6 +178,13 @@ static void clearHistory()
     msgID = 0;
 }
 
+static Incoming numbered(const char *number)
+{
+    Incoming message{};
+    message.number = number;
+    return message;
+}
+
 static void checkSnapshots()
 {
     MessageHistorySnapshot snapshot;
@@ -185,7 +192,7 @@ static void checkSnapshots()
     msgQueue = slots;
     assert(snapshotMessages(snapshot) && !snapshot.count);
     assert(pkgMsgUpdate("HS5TQA-1", "hello", 7, 2) == 0);
-    assert(pkgMsgUpdate("HS5TQA-1", "peer reply", 7, -1, true) == 1);
+    assert(storeReceived("HS5TQA-1", numbered("7"), "peer reply") == 1);
     slots[0].time = 100;
     slots[1].time = 50;
     assert(snapshotMessages(snapshot) && snapshot.count == 2);
@@ -340,6 +347,46 @@ static void checkUnnumbered()
     clearHistory();
 }
 
+// Page 71: the number is a text of one to five letters or digits. It names the
+// message of its sender, so 1A, 1B, 1 and 001 are four of them.
+static void checkNumberText()
+{
+    const char *const numbers[] = {"1A", "1B", "1", "001", "1a", "ABCDE", "12345"};
+    const auto receive = [](const std::string &text, const std::string &number) {
+        handleIncomingAPRS(("HS5TQA-1>APRS::W1AW     :" + text + "{" + number).c_str());
+        assert(sent == "W1AW>APE32L,WIDE1-1::HS5TQA-1 :ack" + number);
+    };
+    int row = 0;
+    for (const char *number : numbers)
+    {
+        receive(std::string("text ") + number, number);
+        receive(std::string("text ") + number, number); // Repeated: one row, but an ACK again.
+        assert(slots[row].text && slots[row].text == std::string("text ") + number);
+        assert(!slots[++row].text);
+    }
+    // The sender starts again with its numbers. Both texts are messages.
+    receive("later", "1A");
+    assert(!strcmp(slots[0].text, "text 1A") && !strcmp(slots[row].text, "later") && !slots[row + 1].text);
+    ++row;
+    // A repeat may acknowledge more behind the brace than the first one.
+    receive("reply", "45}");
+    receive("reply", "45}AB");
+    assert(!strcmp(slots[row].text, "reply") && !slots[row + 1].text);
+    clearHistory();
+
+    // Our own numbers are decimal. Only the same text names one.
+    msgID = 11;
+    assert(sendAPRSMessage("HS5TQA-1", "hello", false) && slots[0].msgID == 12);
+    for (const char *answer : {"ack12A", "ack012", "ack1", "rej12A", "rej012", "ackA12", "ack65548", "ack99999"})
+    {
+        handleIncomingAPRS(("HS5TQA-1>APRS::W1AW     :" + std::string(answer)).c_str());
+        assert(slots[0].ack == config.msg_retry && !slots[1].text);
+    }
+    handleIncomingAPRS("HS5TQA-1>APRS::W1AW     :ack12}AB");
+    assert(slots[0].ack == -2);
+    clearHistory();
+}
+
 static void checkWeb()
 {
     const std::string body(255, 'A');
@@ -362,7 +409,7 @@ static void checkWeb()
     assert(message_events.last == table.c_str());
     message_events.subscribed = false;
     // A received message and its sender are text, never markup.
-    assert(pkgMsgUpdate("<b>\"&'", "<img src=x onerror=\"a('b')\">\r\n\t&\\", 78, -1, true) >= 0);
+    assert(storeReceived("<b>\"&'", numbered("78"), "<img src=x onerror=\"a('b')\">\r\n\t&\\") >= 0);
     table = event_chatMessage(true);
     assert(strstr(table.c_str(), "<td>&lt;b&gt;&#34;&amp;&#39;</td>"));
     assert(strstr(table.c_str(), ">&lt;img src=x onerror=&#34;a(&#39;b&#39;)&#34;&gt;&#9;&amp;&#92;</td>"));
@@ -571,6 +618,7 @@ int main()
     checkReservedReceived();
     checkRejected();
     checkUnnumbered();
+    checkNumberText();
     checkThirdParty();
     checkCommandsAreText();
     checkWeb();

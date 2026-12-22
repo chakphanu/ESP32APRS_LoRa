@@ -79,7 +79,7 @@ bool sendAPRSMessage(const char *toCall, const char *message, bool encrypt)
     if (!length || reserved || strlen(message) > messageTextMax)
     {
         // Nothing can go out, now or on a retry: list the message as failed.
-        pkgMsgUpdate(toCall, message, id, 0, false);
+        pkgMsgUpdate(toCall, message, id, 0);
         ++status.dropCount;
         log_w("Message to %s does not fit a line, has a reserved character or cannot be encrypted", toCall);
         event_chatMessage(false);
@@ -87,7 +87,7 @@ bool sendAPRSMessage(const char *toCall, const char *message, bool encrypt)
     }
     // Publish history before enqueueing so an immediate ACK can find it.
     const int8_t retries = config.msg_retry == 0 ? -2 : config.msg_retry;
-    pkgMsgUpdate(toCall, message, id, retries, false, encrypt);
+    pkgMsgUpdate(toCall, message, id, retries, encrypt);
     queueLine(line, length);
     log_d("Send APRS Message to %s msgID %d TNC2: %s", toCall, id, line);
     event_chatMessage(false);
@@ -146,8 +146,11 @@ void handleIncomingAPRS(const char *line)
     {
         // A longer call cannot be in the table, and its start is another station.
         const auto finish = message.ack ? fw::messages::acknowledge : fw::messages::reject;
-        const int i = message.from.size() < sizeof(from) ? finish(from, message.id()) : -1;
-        log_d("Message %s from %s msgNo %d msgQueue %i", message.ack ? "ACK" : "REJ", from, message.id(), i);
+        uint16_t id = 0;
+        const bool ours = message.from.size() < sizeof(from) && fw::messages::ownId(message.number, id);
+        const int i = ours ? finish(from, id) : -1;
+        log_d("Message %s from %s msgNo %.*s msgQueue %i", message.ack ? "ACK" : "REJ", from,
+              int(message.number.size()), message.number.data(), i);
         (void)i;
     }
     else
@@ -166,7 +169,7 @@ void handleIncomingAPRS(const char *line)
         text = fw::messages::trim(text);
         if (text.empty())
             return;
-        pkgMsgUpdate(from, text, message.id(), -1, true); // RX Message
+        fw::messages::storeReceived(from, message, text);
         if (!message.number.empty())
             sendAck(message.from, message.number);
         // A callsign and a shared key prove nothing about the sender,
