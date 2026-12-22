@@ -47,6 +47,16 @@ void initSdCard()
     }
 }
 
+// The card is on the bus of the radios.
+static bool radioSelected()
+{
+#ifdef RF2
+    if (digitalRead(config.rf1.nss_gpio) == LOW)
+        return true;
+#endif
+    return digitalRead(config.rf.nss_gpio) == LOW;
+}
+
 // The card detect switch is active low.
 // Mount and unmount the card on transitions.
 void checkSDCard()
@@ -62,7 +72,7 @@ void checkSDCard()
         if (!sdCardMounted)
         {
             log_d("SD Card insert detected, mounting...");
-            while(digitalRead(config.rf.nss_gpio) == LOW || digitalRead(config.rf1.nss_gpio) == LOW) // Wait for both NSS pins to be high.
+            while (radioSelected())
             {
                 log_d("Waiting for SPI NSS pin to be HIGH...");
                 delay(100);
@@ -86,7 +96,7 @@ void checkSDCard()
         if (sdCardMounted)
         {
             log_d("SD Card remove detected, unmounting...");
-            while(digitalRead(config.rf.nss_gpio) == LOW || digitalRead(config.rf1.nss_gpio) == LOW) // Wait for both NSS pins to be high.
+            while (radioSelected())
             {
                 log_d("Waiting for SPI NSS pin to be HIGH...");
                 delay(100);
