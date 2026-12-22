@@ -3,7 +3,7 @@ pin 15 mode 1
 SPI 13 12 11
 RF1 chip(1278,4,3,-1)
 RF1 pins 21 4294967295
-RF1 beginFSK 433.776184 9.60 2.40 125.00 10 8 0 1.60 0
+RF1 beginFSK 433.776184 9.60 2.40 125.00 10 32 0 1.60 0
 RF1 sync 1 d9
 RF1 crc 0 1d0f 1021 1
 RF1 shaping 1
@@ -20,7 +20,7 @@ pin 25 mode 1
 SPI 13 12 11
 RF2 chip(1278,24,23,-1)
 RF2 pins 26 27
-RF2 beginFSK 434.124786 4.80 1.20 62.50 5 12 0 1.60 0
+RF2 beginFSK 434.124786 4.80 1.20 62.50 5 32 0 1.60 0
 RF2 sync 1 d9
 RF2 crc 0 1d0f 1021 1
 RF2 shaping 2

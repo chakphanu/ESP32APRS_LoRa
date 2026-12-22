@@ -66,6 +66,13 @@ constexpr uint32_t listenWindowMs(bool g3ruh)
     return g3ruh ? rxG3ruhWindowMs : rxListenWindowMs;
 }
 
+// Preamble of an FSK frame in bits. The receivers of RadioLib look for 16 bits, so
+// the stored default of 8 is never heard. An SX128x has at most 32.
+constexpr uint8_t fskPreambleBits(uint8_t stored, bool sx128x)
+{
+    return stored < 32 || sx128x ? 32 : stored;
+}
+
 // Fixed-length FSK transmit on RF1: time for the FIFO worker to prime a long
 // SX127x frame, and the hold after transmit() before the receiver returns.
 inline constexpr uint32_t txFifoPrimeMs = 10;

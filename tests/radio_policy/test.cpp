@@ -94,8 +94,20 @@ static void checkScanLimit()
     assert(gate.scanLimitMs() == 534);
 }
 
+// Between two SX1262 a preamble of 8 bits was heard in 0 of 40 frames, one of 16 to
+// 32 in 15 of 16.
+static void checkFskPreamble()
+{
+    for (int stored = 0; stored <= 255; stored++)
+    {
+        assert(fskPreambleBits(stored, false) == (stored > 32 ? stored : 32));
+        assert(fskPreambleBits(stored, true) == 32); // The most that an SX128x has.
+    }
+}
+
 int main()
 {
+    checkFskPreamble();
     checkScanLimit();
     checkFreeAndFailedScans();
     checkBusyBackoffAndGiveUp();

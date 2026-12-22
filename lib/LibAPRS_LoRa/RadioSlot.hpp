@@ -26,6 +26,11 @@ public:
         return type == RF_SX1261 || type == RF_SX1262 || type == RF_SX1268 || type == RF_SX126x;
     }
 
+    static bool isSX128x(uint8_t type)
+    {
+        return type >= RF_SX1280 && type <= RF_SX1282;
+    }
+
     static bool usesFixedFsk(uint8_t type, uint8_t mode)
     {
         return isSX127x(type) && (mode == RF_MODE_G3RUH || mode == RF_MODE_GFSK);

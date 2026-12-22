@@ -130,11 +130,14 @@ static bool initRadio(const RadioPort &port, const RadioSetup &s, const Configur
     if (askFirst && !chipAnswers(s))
         return setupFailed(port, RADIOLIB_ERR_CHIP_NOT_FOUND);
     const bool fsk = (settings.type == RF_SX1231) || (settings.type == RF_SX1233) || (settings.mode == RF_MODE_G3RUH) || (settings.mode == RF_MODE_AIS) || (settings.mode == RF_MODE_GFSK);
+    // AIS is only received, which does not use this length.
+    const bool fskTx = settings.mode == RF_MODE_G3RUH || settings.mode == RF_MODE_GFSK;
+    const uint8_t preamble = fskTx ? fw::radio::fskPreambleBits(s.preamble, RadioSlot::isSX128x(settings.type)) : s.preamble;
     const auto begin = [&](int8_t dBm) -> int16_t {
         const float freq = s.freq + (s.freqOffset / 1000000.0);
         const int16_t code = confirmed([&] {
-            return fsk ? hal->beginFSK(freq, s.br, s.br * 0.25f, settings.bandwidthKhz, dBm, s.preamble, false, RF_TCXO_VOLTAGE)
-                       : hal->begin(freq, settings.bandwidthKhz, s.sf, s.cr, s.sync, dBm, s.preamble, 1, RF_TCXO_VOLTAGE);
+            return fsk ? hal->beginFSK(freq, s.br, s.br * 0.25f, settings.bandwidthKhz, dBm, preamble, false, RF_TCXO_VOLTAGE)
+                       : hal->begin(freq, settings.bandwidthKhz, s.sf, s.cr, s.sync, dBm, preamble, 1, RF_TCXO_VOLTAGE);
         });
         log_d("RF%u %s begin %d dBm, code %d", port.channel, fsk ? "FSK" : "LoRa", dBm, code);
         return code;

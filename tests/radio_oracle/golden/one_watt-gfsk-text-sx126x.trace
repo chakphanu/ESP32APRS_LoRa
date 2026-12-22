@@ -3,7 +3,7 @@ pin 15 mode 1
 SPI 13 12 11
 RF1 chip(1262,1,3,4)
 RF1 pins 21 4294967295
-RF1 beginFSK 433.776184 9.60 2.40 125.00 10 8 0 3.00 0
+RF1 beginFSK 433.776184 9.60 2.40 125.00 10 32 0 3.00 0
 RF1 sync 4 84b512ad
 RF1 shaping 1
 RF1 encoding 0
