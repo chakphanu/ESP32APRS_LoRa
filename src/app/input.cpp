@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include "input.h"
+#include "encoder.h"
 #include "main.h"
 #include "board/boot_pin.h"
 #include "config_persistence.h"
@@ -57,22 +58,7 @@ void checkFactoryResetButton(int BootReason)
 
 void serviceInput()
 {
-#if FW_HAS_ENCODER
-    if (encoder0PosPrev != encoder0Pos)
-    {
-        if (encoder0Pos > 7)
-        {
-            encoder0Pos = 0;
-        }
-        if (encoder0Pos < 0)
-        {
-            encoder0Pos = 7;
-        }
-        curTab = (uint8_t)encoder0Pos; // Set current tab
-        encoder0PosPrev = encoder0Pos;
-        selectDisplayPage();
-    }
-#endif
+    serviceEncoder();
     if (digitalRead(BOOT_PIN) == LOW)
     {
         btn_count++;

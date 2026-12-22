@@ -30,7 +30,7 @@ assert source.count('startSensorTask();') == 0
 assert power.count('startSensorTask();') == 1
 assert boot_tasks.index('startNetworkTask();') < boot_tasks.index('startSensorTask();')
 loop = source.split('void loop()\n{', 1)[1].split('\n}', 1)[0]
-assert re.search(r'#ifndef BUOY\s+serviceInput\(\);\s+#endif', loop)
+assert loop.count('serviceInput();') == 1
 assert loop.rstrip().endswith('servicePowerLifecycle();')
 header = (project / 'include/main.h').read_text()
 sizes = re.findall(r'^#define STACK_TASK_SENSOR (\d+)', header, re.M)

@@ -1,13 +1,8 @@
 #pragma once
 
-#include "board/profile.h"
-
-#if FW_HAS_ENCODER
-extern int encoder0Pos;
-extern int encoder0PosPrev;
-#endif
-
-#ifndef BUOY
+#ifdef BUOY // It has an LED on the pin of the button.
+inline void serviceInput() {}
+#else
 void serviceInput();
 #endif
 

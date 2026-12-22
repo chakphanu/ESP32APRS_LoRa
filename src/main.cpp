@@ -15,6 +15,7 @@
 #include "app/maintenance.h"
 #include "app/diag.h"
 #include "app/packet_storage.h"
+#include "app/encoder.h"
 #include "app/input.h"
 #include "app/tasks.h"
 #include "app/power_lifecycle.h"
@@ -64,60 +65,6 @@
 #include <time.h>
 
 NetworkUDP aprsUDP;
-
-#if FW_HAS_ENCODER
-// #include "AiEsp32RotaryEncoder.h"
-
-// #define ROTARY_ENCODER_STEPS 4
-// AiEsp32RotaryEncoder rotaryEncoder = AiEsp32RotaryEncoder(ROTARY_ENCODER_A_PIN, ROTARY_ENCODER_B_PIN, ROTARY_ENCODER_BUTTON_PIN, -1, ROTARY_ENCODER_STEPS);
-const int8_t KNOBDIR[] = {
-    0, -1, 1, 0,
-    1, 0, 0, -1,
-    -1, 0, 0, 1,
-    0, 1, -1, 0};
-
-volatile int8_t _oldState;
-
-volatile long _position;        // Internal position (4 times _positionExt)
-volatile long _positionExt;     // External position
-volatile long _positionExtPrev; // External position (used only for direction checking)
-
-portMUX_TYPE muxKey = portMUX_INITIALIZER_UNLOCKED;
-unsigned long keyPeriadTime;
-int encoder0Pos = 0;
-int encoder0PosPrev = 0;
-int posNow = 0;
-void IRAM_ATTR doEncoder()
-{
-    portENTER_CRITICAL_ISR(&muxKey);
-    int sig1 = digitalRead(fw::board::profile.encoder.a);
-    int sig2 = digitalRead(fw::board::profile.encoder.b);
-    int8_t thisState = sig1 | (sig2 << 1);
-
-    if (_oldState != thisState)
-    {
-        _position += KNOBDIR[thisState | (_oldState << 2)];
-        _oldState = thisState;
-        // Serial.printf("Key:%d\n", _position >> 2);
-        _positionExt = _position >> 2;
-        if (_positionExtPrev != _positionExt)
-        {
-            if (_positionExtPrev > _positionExt)
-            {
-                encoder0Pos--;
-            }
-            else if (_positionExtPrev < _positionExt)
-            {
-                encoder0Pos++;
-            }
-            _positionExtPrev = _positionExt;
-            // Serial.printf("Key:%d\n", _positionExt);
-        }
-    }
-    portEXIT_CRITICAL_ISR(&muxKey);
-}
-#endif
-
 
 // #if !defined(CONFIG_IDF_TARGET_ESP32C3) && !defined(CONFIG_IDF_TARGET_ESP32C6)
 
@@ -177,6 +124,34 @@ void LED_Status(uint8_t r, uint8_t g, uint8_t b)
     // portEXIT_CRITICAL_ISR(&ledMux);
 }
 #endif
+
+namespace {
+// The pixel is white for a moment at the start.
+#ifdef STRIP_PIN
+void showStart()
+{
+    strip.begin();
+    LED_Status(200, 200, 200);
+}
+void showStarted() { LED_Status(0, 0, 0); }
+#else
+void showStart() {}
+void showStarted() {}
+#endif
+
+// The card may take its time, so the settings are served before and after it.
+#ifdef SDCARD
+void serviceSdCard()
+{
+    fw::settings::service();
+    checkSDCard(); // Check for SD card insertion/removal automatically.
+    fw::settings::service();
+}
+#else
+void initSdCard() {}
+void serviceSdCard() {}
+#endif
+} // namespace
 
 #include <Wire.h>
 
@@ -394,23 +369,12 @@ void setup()
     Sleep_Activate = config.pwr_sleep_activate;
     PowerOn();
 
-#ifdef SDCARD
     initSdCard();
-#endif
     logBootDiagnostics();
-#ifdef STRIP_PIN
-    strip.begin();
-    LED_Status(200, 200, 200);
-#endif
-
-#ifdef PCF85063
+    showStart();
     restoreRtcClock();
-#endif
     pinMode(BOOT_PIN, INPUT_PULLUP);
-
-#ifdef STRIP_PIN
-    LED_Status(0, 0, 0);
-#endif
+    showStarted();
     initBoardPins();
     initSecondaryI2c();
 
@@ -455,10 +419,7 @@ void setup()
     // esp_task_wdt_add(taskAPRSPollHandle);
     //  esp_task_wdt_add(NULL);
     //  esp_task_wdt_status(NULL);
-#if FW_HAS_ENCODER
-    attachInterrupt(fw::board::profile.encoder.a, doEncoder, CHANGE);
-    attachInterrupt(fw::board::profile.encoder.b, doEncoder, CHANGE);
-#endif
+    startEncoder();
 
     initMaintenanceTimers();
 
@@ -466,9 +427,7 @@ void setup()
         curTab = 0;
     else
         curTab = 6;
-#if FW_HAS_ENCODER
-    encoder0PosPrev = encoder0Pos = curTab;
-#endif
+    setEncoderPage(curTab);
 }
 
 int pkgCount = 0;
@@ -493,21 +452,13 @@ void loop()
 {
     fw::settings::service();
     serviceMaintenance();
-#ifdef BUOY
     serviceBuoyHeartbeat();
-#endif
     vTaskDelay(10 / portTICK_PERIOD_MS);
-#ifndef BUOY
     serviceInput();
-#endif
 #if defined OLED || defined ST7735_160x80
     serviceDisplay();
 #endif
-#ifdef SDCARD
-    fw::settings::service();
-    checkSDCard(); // Check for SD card insertion/removal automatically.
-    fw::settings::service();
-#endif
+    serviceSdCard();
     servicePowerLifecycle();
 }
 
