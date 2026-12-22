@@ -1,5 +1,9 @@
 #pragma once
-void radioSleep();
+#include <cstdint>
+enum class RadioRest : uint8_t { None, Hold, Asleep };
+enum class RestAnswer : uint8_t { Resting, OnAir, Receiving, Busy };
+RestAnswer APRS_rest(RadioRest level);
+void APRS_resume();
 bool APRS_poll();
 
 class RadioRestoreGuard

@@ -85,6 +85,7 @@ void guards()
             blocked(state, event, Reason::SensorBusy, Outcome::Deferred);
             blocked(state, event, Reason::I2cBusy, Outcome::Deferred);
             blocked(state, event, Reason::PmuUnavailable, Outcome::Deferred);
+            blocked(state, event, Reason::RadioBusy, Outcome::Deferred);
         }
         blocked(state, Event::EnterA, Reason::SettingsBusy, Outcome::Deferred);
         blocked(state, Event::EnterA, Reason::ConfigChanged, Outcome::Rejected);
@@ -100,9 +101,11 @@ void guards()
             blocked(state, event, Reason::SensorBusy, Outcome::Deferred);
             blocked(state, event, Reason::I2cBusy, Outcome::Deferred);
             blocked(state, event, Reason::PmuUnavailable, Outcome::Deferred);
+            blocked(state, event, Reason::RadioBusy, Outcome::Deferred);
             blocked(state, event, Reason::ConfigChanged, Outcome::Rejected);
         }
     }
+    blocked(State::ParkedA, Event::Shutdown, Reason::RadioBusy, Outcome::Deferred);
     blocked(State::ParkedA, Event::WakeCheckA, Reason::BatteryCut, Outcome::Deferred);
     blocked(State::ParkedA, Event::WakeCheckA, Reason::TxBusy, Outcome::Deferred);
     for (State state : {State::RestoreA, State::RestoreB}) {

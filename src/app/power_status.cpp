@@ -64,6 +64,7 @@ const char *name(Reason value)
     case Reason::I2cBusy: return "I2cBusy";
     case Reason::PmuUnavailable: return "PmuUnavailable";
     case Reason::I2cResumeFailed: return "I2cResumeFailed";
+    case Reason::RadioBusy: return "RadioBusy";
     }
     return "Unknown";
 }

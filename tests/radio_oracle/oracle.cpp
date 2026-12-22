@@ -462,8 +462,9 @@ static void modeCase(const std::string &mode){
         assert(!ax25_stateTx);poll("oversize enqueue rejected");
     }
     poll("idle");
-    radioSleep();
+    assert(APRS_rest(RadioRest::Asleep)==RestAnswer::Resting);
     poll("sleep no rx");
+    APRS_resume();
     config.rf.en=false;
 #ifdef RF2
     config.rf1.en=false;

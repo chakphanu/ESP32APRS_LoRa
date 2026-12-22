@@ -161,12 +161,11 @@ RF1 receive 0 0
 POLL result 1 txState 0 rxCb 3 txCb 4 counts 4 0
 POLL idle at 1410
 POLL result 0 txState 0 rxCb 3 txCb 4 counts 4 0
-RF1 sleep
-POLL sleep no rx at 1410
-POLL result 0 txState 0 rxCb 3 txCb 4 counts 4 0
 RF1 release 1
-task delete RF1
 RF1 sleep
 detach 1
 RF1 destroy
+POLL sleep no rx at 1410
+POLL result 0 txState 0 rxCb 3 txCb 4 counts 4 0
+task delete RF1
 RF1 init 1

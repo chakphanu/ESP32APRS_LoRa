@@ -1485,15 +1485,6 @@ static void quietChipIsChecked()
             poll("back");
             assert(shows(channel, LinkState::Listening, false, 0));
         }
-    // The poll does not wake a chip that radioSleep() has put to sleep.
-    configure(RF_MODE_LoRa, RF_SX1262, false, true);
-    init();
-    radioSleep();
-    tick(6000);
-    radios[0].checkResult = -707;
-    const unsigned begins = radios[0].begins;
-    poll("asleep");
-    assert(radios[0].begins == begins);
 }
 
 // The first failure is logged at once, repeated ones at most once a minute.
@@ -2149,18 +2140,24 @@ static void restWhileFailed()
         }
 }
 
-// The radio stays usable for a frame that is queued after radioSleep().
-static void sendAfterSleep()
+// A frame that is queued in a short rest goes out after it.
+static void sendAfterRest()
 {
-    configureLora(false);
-    init();
-    radioSleep();
-    sendFresh(1, shortPacket);
-    poll("queued after sleep");
-    assert(sentOn(1));
-    inject(1, prefixPacket(secondPacket), false);
-    poll("receives again");
-    assert(rxCallbacks == 1);
+    for (const RadioRest level : {RadioRest::Hold, RadioRest::Asleep})
+        for (int channel = 1; channel <= radioCount; channel++)
+        {
+            configureLora(false);
+            init();
+            assert(APRS_rest(level) == RestAnswer::Resting);
+            sendFresh(channel, shortPacket);
+            poll("in the rest");
+            assert(!sentOn(channel));
+            resumeWith(false);
+            poll("after the rest");
+            assert(sentOn(channel));
+            finishIfRf2(channel);
+            worksOn(channel, false);
+        }
 }
 
 #ifdef RF2
@@ -2314,7 +2311,7 @@ static const std::map<std::string, void (*)()> cases{
     {"shown-status", shownStatus},
     {"cad-is-lora-only", cadIsLoraOnly},
     {"tx-state-during-callback", txStateDuringCallback},
-    {"send-after-sleep", sendAfterSleep},
+    {"send-after-rest", sendAfterRest},
     {"rest-keeps-quiet", restKeepsQuiet},
     {"rest-takes-settings", restTakesSettings},
     {"rest-refused", restRefused},

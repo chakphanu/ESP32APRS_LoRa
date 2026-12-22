@@ -121,7 +121,6 @@ void APRS_sendTNC2Pkt(uint8_t *raw, size_t length, uint32_t queuedMs = millis())
 int APRS_getTNC2Pkt(uint8_t *raw,String info);
 
 int freeMemory();
-void radioSleep();
 
 void taskADDFifo(void *pvParameters);
 bool APRS_checkValidCallsign(const char *callsign);

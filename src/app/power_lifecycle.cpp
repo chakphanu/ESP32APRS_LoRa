@@ -22,6 +22,7 @@
 #include "aprs/beacon.h"
 #include "config_persistence.h"
 #include "position/gnss.h"
+#include "radio/rest_claim.h"
 #include "network/link.h"
 #include "network/mqtt_link.h"
 #include "network/wifi.h"
@@ -107,6 +108,7 @@ using fw::power::Reason;
 using fw::power::Rule;
 using fw::power::State;
 using fw::fsm::Outcome;
+using fw::radio::RestClaim;
 
 // Owned by loopTask. Maintain the settings used to cut power until restoration.
 Machine machine(State::Awake, Event::Init, Reason::None, 0);
@@ -207,7 +209,7 @@ bool disablePmuRails(bool disableGnss, bool deepSleep = false)
         if (!disabled)
         {
             success = false;
-            // Once radioSleep has run, finish every remaining rail attempt.
+            // Once the radio sleeps, finish every remaining rail attempt.
             if (!deepSleep)
                 break;
         }
@@ -300,6 +302,7 @@ void restorePower(const PowerSettings &current)
         return;
     }
     delay(100);
+    APRS_resume();
     fw::board::verifyI2cAfterSettle();
     if (!fw::bus::resumeI2c())
     {
@@ -409,6 +412,15 @@ Reason revalidatePark(const PowerSettings &expected, uint32_t nextCheck)
     return Reason::None;
 }
 
+// The last question before a deep sleep. A packet may have been queued since the first
+// look at the queue, but none can start now.
+Reason restRadio(RestClaim &rest)
+{
+    if (!rest.ask(RadioRest::Asleep))
+        return Reason::RadioBusy;
+    return txIdle() ? Reason::None : Reason::TxBusy;
+}
+
 Reason enterA(const PowerSettings &settings, fw::sensor::ParkClaim &claim, uint32_t nextCheck)
 {
     fw::bus::I2cPause pause;
@@ -425,7 +437,7 @@ Reason enterA(const PowerSettings &settings, fw::sensor::ParkClaim &claim, uint3
     pause.commit();
     parkedSettings = settings;
     log_d("System to save mode A %d Sec", settings.sleepSeconds);
-    if (!fw::board::tryPowerOff(settings.control))
+    if (!fw::board::tryPowerOff(settings.control, RestClaim::unasked()))
         return Reason::BoardRailFailed;
     if (!disablePmuRails(false))
         return Reason::PmuRailFailed;
@@ -487,7 +499,7 @@ Reason sleepB(const PowerSettings &settings, fw::sensor::ParkClaim &claim,
     i2cPause.commit();
     stopSensorTask(); // The admission check above guarantees deletion of the acknowledged handle.
 
-    if (!fw::board::tryPowerOff(settings.control))
+    if (!fw::board::tryPowerOff(settings.control, RestClaim::unasked()))
         return Reason::BoardRailFailed;
     WiFi.disconnect(true);
     WiFi.persistent(false);
@@ -542,18 +554,22 @@ Reason sleepC(const PowerSettings &settings, uint32_t nextCheck)
     const Reason current = revalidatePowerSettings(settings);
     if (current != Reason::None)
         return current;
+    RestClaim rest;
+    const Reason radio = restRadio(rest);
+    if (radio != Reason::None)
+        return radio;
     if (Sleep_Activate != ACTIVATE_OFF || timeSleep.load() != nextCheck ||
         !fw::power::standbyDue(millis()))
         return Reason::Activity;
 
     claim.commit();
     i2cPause.commit();
+    rest.commit(); // After a failed cut restorePower() lets the radio go on.
     parkedSettings = settings;
     log_d("System to SLEEP Mode %d Sec", settings.sleepSeconds);
-    if (!fw::board::tryPowerOff(settings.control))
+    if (!fw::board::tryPowerOff(settings.control, rest))
         return Reason::BoardRailFailed;
     dispatch(Event::EnterC);
-    radioSleep();
     if (!disablePmuRails(true, true))
     {
         log_e("Deep sleep PMU rail operation failed");
@@ -580,7 +596,8 @@ public:
     ShutdownPause &operator=(const ShutdownPause &) = delete;
 };
 
-Reason revalidateShutdown(const PowerSettings &expected, unsigned long deadline, uint32_t nextCheck)
+Reason revalidateShutdown(const PowerSettings &expected, unsigned long deadline, uint32_t nextCheck,
+                          RestClaim &rest)
 {
     const Reason pmu = checkPmu(false);
     if (pmu != Reason::None)
@@ -593,14 +610,18 @@ Reason revalidateShutdown(const PowerSettings &expected, unsigned long deadline,
     if (controlChanged(current.control, expected.control) || current.mode != expected.mode ||
         current.enabled != expected.enabled)
         return Reason::ConfigChanged;
+    const Reason radio = restRadio(rest);
+    if (radio != Reason::None)
+        return radio;
     if (timeSleep.load() != nextCheck || !fw::power::shutdownActivityUnchanged(deadline))
         return Reason::Activity;
     return Reason::None;
 }
 
-Reason finishShutdown(const PowerSettings &settings)
+Reason finishShutdown(const PowerSettings &settings, RestClaim &rest)
 {
-    if (!fw::board::tryPowerOff(settings.control))
+    rest.commit(); // After a failed cut restorePower() lets the radio go on.
+    if (!fw::board::tryPowerOff(settings.control, rest))
         return Reason::BoardRailFailed;
     dispatch(Event::Shutdown);
     esp_deep_sleep_start();
@@ -611,15 +632,16 @@ Reason shutdownButton(const PowerSettings &settings, unsigned long deadline, uin
 {
     // Preserve the button's existing wait for saves before closing admission.
     const ShutdownPause pause;
+    RestClaim rest;
     if (machine.state() == State::ParkedA)
     {
         // The same loop already owns the gate and the acknowledged sensor.
         if (controlChanged(settings.control, parkedSettings.control))
             return Reason::ConfigChanged;
-        const Reason reason = revalidateShutdown(settings, deadline, nextCheck);
+        const Reason reason = revalidateShutdown(settings, deadline, nextCheck, rest);
         if (reason != Reason::None)
             return reason;
-        return finishShutdown(settings);
+        return finishShutdown(settings, rest);
     }
 
     fw::sensor::ParkClaim claim;
@@ -628,13 +650,13 @@ Reason shutdownButton(const PowerSettings &settings, unsigned long deadline, uin
     fw::bus::I2cPause i2cPause;
     if (!i2cPause)
         return Reason::I2cBusy;
-    const Reason reason = revalidateShutdown(settings, deadline, nextCheck);
+    const Reason reason = revalidateShutdown(settings, deadline, nextCheck, rest);
     if (reason != Reason::None)
         return reason;
     claim.commit();
     i2cPause.commit();
     parkedSettings = settings;
-    return finishShutdown(settings);
+    return finishShutdown(settings, rest);
 }
 #endif
 

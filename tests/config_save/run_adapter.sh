@@ -45,9 +45,9 @@ shutdown_pause = re.search(r"^class ShutdownPause\n\{.*?^\};", power_lifecycle, 
 assert "ShutdownPause() { fw::settings::pauseForShutdown(); }" in shutdown_pause
 assert "~ShutdownPause() { fw::settings::resume(); }" in shutdown_pause
 shutdown_button = re.search(r"^Reason shutdownButton\(.*?^\}", power_lifecycle, re.M | re.S).group()
-assert shutdown_button.index("const ShutdownPause pause;") < shutdown_button.index("return finishShutdown(settings);")
+assert shutdown_button.index("const ShutdownPause pause;") < shutdown_button.index("return finishShutdown(settings, rest);")
 finish_shutdown = re.search(r"^Reason finishShutdown\(.*?^\}", power_lifecycle, re.M | re.S).group()
-assert finish_shutdown.index("fw::board::tryPowerOff(settings.control)") < finish_shutdown.index("esp_deep_sleep_start()")
+assert finish_shutdown.index("fw::board::tryPowerOff(settings.control, ") < finish_shutdown.index("esp_deep_sleep_start()")
 button_wifi = inputs.split("else if (curTab == 6)", 1)[1].split("else if (curTab == 1)", 1)[0]
 assert button_wifi.index("fw::settings::Pause") < button_wifi.index("networkIdle.exchange(false)")
 assert button_wifi.index("networkIdle.exchange(false)") < button_wifi.index("vTaskSuspend(taskNetworkHandle)")
@@ -55,7 +55,7 @@ assert button_wifi.index("networkIdle.exchange(false)") < button_wifi.index("vTa
 # by tests/power_lifecycle/run.sh.
 PY
 "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -DBUOY -I../adc_battery/mock -I../../include \
-    -I../power_lifecycle/mock buoy_test.cpp ../../src/board/battery.cpp ../../src/board/battery_state.cpp -o "$tmp/buoy"
+    -I../power_lifecycle/mock buoy_test.cpp ../../src/board/battery.cpp ../../src/board/battery_voltage.cpp ../../src/board/battery_state.cpp -o "$tmp/buoy"
 "$tmp/buoy"
 for uart in 2 3; do
     psram=""

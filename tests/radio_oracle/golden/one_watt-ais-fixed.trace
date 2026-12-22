@@ -65,11 +65,10 @@ POLL oversize enqueue rejected at 1000
 POLL result 0 txState 0 rxCb 1 txCb 2 counts 2 1
 POLL idle at 1000
 POLL result 0 txState 0 rxCb 1 txCb 2 counts 2 1
-RF1 sleep
-POLL sleep no rx at 1000
-POLL result 0 txState 0 rxCb 1 txCb 2 counts 2 1
 RF1 release 1
 RF1 sleep
 detach 4
 RF1 destroy
+POLL sleep no rx at 1000
+POLL result 0 txState 0 rxCb 1 txCb 2 counts 2 1
 RF1 init 1

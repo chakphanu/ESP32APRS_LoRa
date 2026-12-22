@@ -12,7 +12,7 @@ int main()
     const char *reasons[] = {"None", "InvalidTransition", "BatteryCut", "SettingsBusy", "TxBusy", "PauseBusy",
                              "ConfigChanged", "NetworkBusy", "ManualSuspend", "SocketBusy", "ClockBusy",
                              "BoardRailFailed", "GpioBusy", "PmuRailFailed", "CreateFailed", "Activity", "SensorBusy",
-                             "I2cBusy", "PmuUnavailable", "I2cResumeFailed"};
+                             "I2cBusy", "PmuUnavailable", "I2cResumeFailed", "RadioBusy"};
     const char *outcomes[] = {"Changed", "Unchanged", "Rejected", "Deferred", "Retry", "Reentrant"};
     char text[kPowerStatusCapacity];
     size_t longest = 0;

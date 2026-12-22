@@ -154,7 +154,7 @@ static bool receiveFrame(const RadioPort &port)
 // Delivers the frame that RadioRx published for this radio.
 bool claimReceiver(const RadioPort &port)
 {
-    // A receiver that is already off, as after radioSleep(), has no frame to lose.
+    // A receiver that is already off has no frame to lose.
     if (!port.fifoTask)
         return port.rx.disabled() || port.rx.tryPause();
     // takeFifo() returns the state to Listening while the worker uses SPI.
@@ -165,7 +165,7 @@ bool claimReceiver(const RadioPort &port)
 
 bool receiverRuns(const RadioPort &port)
 {
-    // Leave a frame, the bus of a busy FIFO worker and a radio put to sleep alone.
+    // Leave a frame and the bus of a busy FIFO worker alone.
     RadioLock guard(fifoMutex, 0);
     if (!guard || !port.rx.listening())
         return true;

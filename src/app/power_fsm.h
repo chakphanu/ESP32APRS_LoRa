@@ -28,7 +28,7 @@ struct Rule {
             if (reason == Reason::None)
                 return Decision::transition(event == Event::EnterA ? State::ParkedA : State::SleepingB, reason);
             if (reason == Reason::BatteryCut || reason == Reason::TxBusy || reason == Reason::Activity ||
-                reason == Reason::SensorBusy || reason == Reason::I2cBusy || reason == Reason::PmuUnavailable)
+                reason == Reason::SensorBusy || reason == Reason::I2cBusy || reason == Reason::PmuUnavailable || reason == Reason::RadioBusy)
                 return Decision::defer(reason);
             if (reason == Reason::SettingsBusy && event == Event::EnterA)
                 return Decision::defer(reason);
@@ -61,7 +61,7 @@ struct Rule {
             if (reason == Reason::PauseBusy || reason == Reason::SettingsBusy)
                 return Decision::retry(reason);
             if (reason == Reason::TxBusy || reason == Reason::Activity || reason == Reason::SensorBusy ||
-                reason == Reason::I2cBusy || reason == Reason::PmuUnavailable)
+                reason == Reason::I2cBusy || reason == Reason::PmuUnavailable || reason == Reason::RadioBusy)
                 return Decision::defer(reason);
             if (reason == Reason::ConfigChanged)
                 return Decision::reject(reason);

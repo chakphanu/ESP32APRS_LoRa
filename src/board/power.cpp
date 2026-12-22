@@ -6,6 +6,7 @@
 #include "board/pmu.h"
 #include "board/pmu_bus.h"
 #include "pmu_pins.h"
+#include "radio/rest_claim.h"
 #include <Wire.h>
 #include "sensor.h"
 
@@ -1012,10 +1013,10 @@ bool powerOffRails()
 
 } // namespace
 
-bool fw::board::tryPowerOff(const PowerControl &control)
+bool fw::board::tryPowerOff(const PowerControl &control, const fw::radio::RestClaim &rest)
 {
     log_d("PowerOff");
-    if (!powerOffRails())
+    if (!rest || !powerOffRails())
         return false;
 
     if (control.gpio >= 0)
@@ -1034,6 +1035,6 @@ void PowerOff()
 
 void PowerOff(const PowerControl &control)
 {
-    if (!fw::board::tryPowerOff(control))
+    if (!fw::board::tryPowerOff(control, fw::radio::RestClaim::unasked()))
         log_e("PowerOff PMU operation failed");
 }

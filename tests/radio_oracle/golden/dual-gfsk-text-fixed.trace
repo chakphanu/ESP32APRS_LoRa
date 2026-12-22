@@ -136,16 +136,15 @@ RF1 receive 0 0
 POLL result 1 txState 0 rxCb 4 txCb 2 counts 2 2 rf2Busy 0
 POLL idle at 1200
 POLL result 0 txState 0 rxCb 4 txCb 2 counts 2 2 rf2Busy 0
-RF1 sleep
-POLL sleep no rx at 1200
-POLL result 0 txState 0 rxCb 4 txCb 2 counts 2 2 rf2Busy 0
 RF1 release 1
 RF1 sleep
 detach 4
 RF1 destroy
-RF1 init 1
 RF2 release 1
 RF2 sleep
 detach 24
 RF2 destroy
+POLL sleep no rx at 1200
+POLL result 0 txState 0 rxCb 4 txCb 2 counts 2 2 rf2Busy 0
+RF1 init 1
 RF2 init 1

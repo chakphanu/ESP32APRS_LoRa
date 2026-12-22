@@ -27,6 +27,10 @@ void boardLog() { ++logs; }
 #include "mock_bus.h"
 #include "bus/i2c.h"
 #include "board/pmu_bus.h"
+#include "radio/rest_claim.h"
+using fw::radio::RestClaim;
+RestAnswer APRS_rest(RadioRest) { return RestAnswer::Busy; }
+void APRS_resume() {}
 XPowersAXP152 PMU;
 
 static void recordRail(unsigned rail, bool on)
@@ -138,7 +142,7 @@ static void checkBootFallback()
     PowerOn();
     checkControl(true, live, config.disp_brightness);
     trace.clear();
-    assert(fw::board::tryPowerOff(live));
+    assert(fw::board::tryPowerOff(live, RestClaim::unasked()));
     checkControl(false, live, 0);
     trace.clear();
     uint8_t nextRail = 0;
@@ -164,7 +168,7 @@ static void checkIncompleteBoot()
     uint8_t nextRail = 0;
     assert(!pwr_status && trace.empty());
     assert(!RestoreBoardRails(nextRail) && nextRail == 0);
-    assert(!fw::board::tryPowerOff({40, true}));
+    assert(!fw::board::tryPowerOff({40, true}, RestClaim::unasked()));
     assert(test::pmuCalls == calls && trace.empty());
 }
 
@@ -353,7 +357,7 @@ int main(int argc, char **argv)
         test::otherTask = true;
         uint8_t pending = 0;
         assert(!RestoreBoardRails(pending) && pending == 0);
-        assert(!fw::board::tryPowerOff(live));
+        assert(!fw::board::tryPowerOff(live, RestClaim::unasked()));
         PowerOff(live);
         assert(pwr_status && trace.empty());
         pwr_status = false;
@@ -367,7 +371,7 @@ int main(int argc, char **argv)
     // GPIO/status, and allows a complete restore before another attempt.
     pwr_status = true;
     PMU.failedDisableRail = 2;
-    assert(!fw::board::tryPowerOff(live));
+    assert(!fw::board::tryPowerOff(live, RestClaim::unasked()));
     assert(trace.size() == 4 && trace.front().operation == Operation::Backlight);
     for (unsigned rail = 0; rail < 3; ++rail)
         assert(trace[rail + 1].operation == Operation::RailDisable &&
@@ -380,7 +384,7 @@ int main(int argc, char **argv)
     assert(RestoreBoardRails(nextRail) && nextRail == 5);
     assert(trace.size() == 5 && pwr_status);
     trace.clear();
-    assert(fw::board::tryPowerOff(live));
+    assert(fw::board::tryPowerOff(live, RestClaim::unasked()));
     checkControl(false, live, 0);
     test::checkClean();
 

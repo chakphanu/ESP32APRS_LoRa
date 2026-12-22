@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 #include <thread>
+#include <utility>
 #include <condition_variable>
 
 #include "Arduino.h"
@@ -26,6 +27,7 @@
 #include "board/power.h"
 #include "board/pmu.h"
 #include "board/pmu_bus.h"
+#include "radio/rest_claim.h"
 #include "config_persistence.h"
 #include "radio/setup.h"
 #include "config/standby_delay.h"
@@ -94,7 +96,7 @@ enum class Event
     NetworkCreate, SensorCreate, NetworkFail, SensorFail, NetworkDelete, SensorDelete,
     SensorPark, SensorResume, Init, UnpoweredSensor,
     PowerOn, PowerOff, Cpu, Pause, PauseDenied, Unpause, WiFiOff,
-    Rail, RailAttempt, ControlOn, ControlOff, LightSleep, DeepSleep, RadioSleep, TimerWake, GpioWake,
+    Rail, RailAttempt, ControlOn, ControlOff, LightSleep, DeepSleep, RadioRests, RadioGoesOn, TimerWake, GpioWake,
     RestoreGuardTry, RestoreGuardAcquire, RestoreGuardRelease, DisplayOn, BoardRailAttempt, SensorInvalidate,
     GateClose, GateOpen, GateDenied, PmuLease, PmuRelease, PmuDenied, VerifyBus, VerifySettledBus, RestoreDevices, DisplayRailOff
 };
@@ -266,6 +268,9 @@ void restoreI2cDevices() { assert(!gateHeld && !pmuHeld && !restoreGuardHeld); r
 }
 
 bool pendingInet = false;
+RestAnswer radioAnswer = RestAnswer::Resting;
+bool radioRests = false;
+void (*onRadioRest)() = nullptr;
 int lightResult = 0;
 unsigned cpu = 160;
 uint64_t wakeUs;
@@ -560,8 +565,9 @@ void PowerOff(const PowerControl &control)
     record(Event::PowerOff);
 }
 void PowerOff() { PowerOff({config.pwr_gpio, config.pwr_active}); }
-bool fw::board::tryPowerOff(const PowerControl &control)
+bool fw::board::tryPowerOff(const PowerControl &control, const fw::radio::RestClaim &rest)
 {
+    assert(rest);
     assert(gateHeld && !pmuHeld && !restoreGuardHeld);
 #ifdef NAWS4
     if (!::powerControlReady)
@@ -651,7 +657,27 @@ void FakePMU::setRail(unsigned bit, bool enabled)
 void FakeWiFi::disconnect(bool) {}
 void FakeWiFi::persistent(bool) {}
 void FakeWiFi::mode(int mode) { assert(mode == WIFI_OFF); record(Event::WiFiOff); }
-void radioSleep() { record(Event::RadioSleep); }
+RestAnswer APRS_rest(RadioRest level)
+{
+    assert(!activityLocked && !readHeld && !pmuHeld && !restoreGuardHeld && level == RadioRest::Asleep);
+    if (radioAnswer != RestAnswer::Resting)
+        return radioAnswer;
+    radioRests = true;
+    record(Event::RadioRests, pwr_status);
+    if (onRadioRest)
+        std::exchange(onRadioRest, nullptr)();
+    return RestAnswer::Resting;
+}
+void APRS_resume()
+{
+    assert(!readHeld && !pmuHeld && !restoreGuardHeld);
+    if (!radioRests)
+        return;
+    // Mode A does not ask the radio yet, so there it runs without a supply already.
+    check(pwr_status || powerSnapshotForTest().state == fw::power::State::ParkedA, "The radio goes on without its supply");
+    radioRests = false;
+    record(Event::RadioGoesOn);
+}
 fw::settings::Read::Read() : held(readAllowed && !readHeld)
 {
     assert(!activityLocked);
@@ -860,7 +886,7 @@ void normalC()
     catch (const DeepSleep &) {}
     CHECK_POWER(Awake, EnterC, None, Unchanged, 0);
     check(count(Event::DeepSleep) == 1 && !pwr_status && wakeUs == 2000000, "Expected deep sleep C");
-    ordered({Event::Pause, Event::PowerOff, Event::RadioSleep, Event::GpioWake,
+    ordered({Event::Pause, Event::RadioRests, Event::PowerOff, Event::GpioWake,
              Event::TimerWake, Event::DeepSleep});
 }
 
@@ -1335,7 +1361,7 @@ void buoyLowC(bool missingWorker)
     check(count(Event::DeepSleep) == 1 && !pwr_status &&
           !count(Event::PowerOn) && !count(Event::NetworkCreate) && !count(Event::SensorCreate),
           "BUOY low battery blocked Mode C or restarted a worker");
-    ordered({Event::Pause, Event::PowerOff, Event::RadioSleep, Event::TimerWake, Event::DeepSleep});
+    ordered({Event::Pause, Event::RadioRests, Event::PowerOff, Event::TimerWake, Event::DeepSleep});
 }
 
 void buoyLowRetry()
@@ -1607,6 +1633,7 @@ void cutFailed(int mode, bool boardFailure)
     check(awake() && !gateHeld && !pauseHeld && count(Event::VerifyBus) == 1 &&
           count(Event::RestoreDevices) == 1 && !count(Event::UnpoweredSensor),
           "Cut failure did not restore a ready system");
+    check(!radioRests && count(Event::RadioGoesOn) == (mode == MODE_C), "Cut failure left the radio at rest");
 }
 
 void resumeFailed()
@@ -1662,7 +1689,7 @@ void deepCutFailed()
     CHECK_POWER(Awake, EnterC, PmuRailFailed, Unchanged, 0);
     check(count(Event::DeepSleep) == 1 && PMU.rails == (1u << 3) && gateHeld,
           "Irreversible C did not attempt later rails or retain gate");
-    ordered({Event::RadioSleep, Event::Rail, Event::DeepSleep});
+    ordered({Event::RadioRests, Event::PowerOff, Event::Rail, Event::DeepSleep});
 }
 
 void shutdownActivityAdmission()
@@ -1709,6 +1736,64 @@ void lateSettingsEdit(int mode, bool networkClaim)
     const auto snap = powerSnapshotForTest();
     check(snap.reason == fw::power::Reason::ConfigChanged && snap.lastOutcome == fw::fsm::Outcome::Rejected,
           "Late settings change reason was lost");
+}
+
+// Whatever the radio answers, it decides before the cut. A packet that is queued just
+// then, or a tracker beacon, keeps the device awake and gives the radio back.
+void radioRestC(bool button, bool parked)
+{
+    begin(MODE_C);
+    if (parked)
+    {
+        config.pwr_mode = MODE_A;
+        servicePower();
+    }
+    const auto attempt = [&] {
+        trace.clear();
+        try
+        {
+#ifndef BUOY
+            if (button)
+            {
+                curTab = 4;
+                pressButton(201);
+                return;
+            }
+#endif
+            advance(1001);
+        }
+        catch (const DeepSleep &) {}
+    };
+    const auto refused = [&](fw::power::Reason reason) {
+        check(!count(Event::PowerOff) && !count(Event::DeepSleep) && !pauseHeld && gateHeld == parked &&
+              fw::sensor::parked() == parked && !radioRests, "A refused rest changed something");
+        const auto snap = powerSnapshotForTest();
+        check(snap.lastEvent == (button ? fw::power::Event::Shutdown : fw::power::Event::EnterC) &&
+              snap.reason == reason && snap.lastOutcome == fw::fsm::Outcome::Deferred, "The reason is not shown");
+        if (button && !parked)
+            servicePower(); // The sensor worker sees that it may go on.
+        fw::power::initActivity(now, 0);
+    };
+    for (const RestAnswer answer : {RestAnswer::OnAir, RestAnswer::Receiving, RestAnswer::Busy})
+    {
+        radioAnswer = answer;
+        attempt();
+        refused(fw::power::Reason::RadioBusy);
+    }
+    radioAnswer = RestAnswer::Resting;
+    onRadioRest = [] { pendingInet = true; };
+    attempt();
+    refused(fw::power::Reason::TxBusy);
+    check(count(Event::RadioGoesOn) == 1, "The radio did not go on");
+    pendingInet = false;
+    onRadioRest = [] { timeSleep.store(now + 5000); };
+    attempt();
+    refused(fw::power::Reason::Activity);
+    now += 5000;
+    fw::power::initActivity(now, 0);
+    attempt();
+    check(count(Event::DeepSleep) == 1 && radioRests && !pwr_status, "Did not sleep after the refusals");
+    ordered({Event::RadioRests, Event::PowerOff, Event::DeepSleep});
 }
 
 #ifndef BUOY
@@ -1759,6 +1844,8 @@ void buttonCutFailure(bool parked)
     check(awake() && !gateHeld && !pauseHeld && !count(Event::DeepSleep) &&
           count(Event::VerifyBus) == 1 && count(Event::RestoreDevices) == 1,
           "Button power failure did not complete a reversible restoration");
+    check(!radioRests, "Button power failure left the radio at rest");
+    ordered({Event::RadioRests, Event::VerifyBus, Event::PowerOn, Event::RadioGoesOn});
 }
 
 void buttonPmuDenied()
@@ -1935,6 +2022,9 @@ int main(int argc, char **argv)
 #endif
         else if (test == "normal_b") normal(MODE_B);
         else if (test == "normal_c") normalC();
+        else if (test == "radio_rest_c") radioRestC(false, false);
+        else if (test == "radio_rest_button") radioRestC(true, false);
+        else if (test == "radio_rest_button_parked") radioRestC(true, true);
         else if (test == "a_to_b") switchCase(MODE_A, MODE_B);
         else if (test == "a_to_c") switchCase(MODE_A, MODE_C);
         else if (test == "a_to_off") switchCase(MODE_A, -1);

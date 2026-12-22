@@ -222,16 +222,15 @@ POLL oversize enqueue rejected at 1300
 POLL result 0 txState 0 rxCb 6 txCb 3 counts 6 2 rf2Busy 0
 POLL idle at 1300
 POLL result 0 txState 0 rxCb 6 txCb 3 counts 6 2 rf2Busy 0
-RF1 sleep
-POLL sleep no rx at 1300
-POLL result 0 txState 0 rxCb 6 txCb 3 counts 6 2 rf2Busy 0
 RF1 release 1
 RF1 sleep
 detach 1
 RF1 destroy
-RF1 init 1
 RF2 release 1
 RF2 sleep
 detach 22
 RF2 destroy
+POLL sleep no rx at 1300
+POLL result 0 txState 0 rxCb 6 txCb 3 counts 6 2 rf2Busy 0
+RF1 init 1
 RF2 init 1
