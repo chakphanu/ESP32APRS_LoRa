@@ -23,21 +23,21 @@ last 35.179051333 5.018574083 1613821247 0
 line -2>APE32A-1:;A\81",}"   *132031z4151.53S/04222.47EQ087/000|!!!!!!!!!!!!| ?RSSI ?SNR ?FREQ#%$`>{<A~$2 0\b8^'
 last -41.858891342 42.374459356 1739478698 8
 tracker 0 e2cfcb937c720708
-tracker 1 5ac68b34239887ba
+tracker 1 c3064815316be386
 tracker 2 96e0d94c82581367
 tracker 3 6c3cc4a39c67b38d
-tracker 4 d2a9112d2f867bde
+tracker 4 c28258c69fe28a41
 tracker 5 7de272c61e089d46
 tracker 6 4f9bdec8381d2ba6
-tracker 7 093066cd1bb67621
+tracker 7 67123d8b615008ad
 tracker 8 7fbef81af85bc52f
 tracker 9 0b9d5b7961bf80fc
-tracker 10 bfc040189053559b
+tracker 10 b5f4594afa9dc339
 tracker 11 543b290661fbe9f5
 tracker 12 b06a08b2af99b5da
 tracker 13 cef1f7ca4eb3ba5f
-tracker 14 2e2e3d11a184b0cd
-tracker 15 999c1e071de0b859
+tracker 14 23d4cf42258e4871
+tracker 15 d87b60ac7fb8be86
 line KJSA>APE32A,GATE:/211941zj84_9:6gdD!!_
 line KV-12>APE32A,RFONLY:;<`;;?%)!!*270946z4113.11N/00702.97EP^,.%5<]|9]^4#=9
 line -12>APE32A,WIDE1-1:)A%*!/Kesa&d4uiLcQ ?RSSI ?SNR ?FREQ#

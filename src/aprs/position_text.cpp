@@ -139,15 +139,20 @@ MiceText::MiceText(const MicePosition &position)
     else
         degrees -= 72;
 
+    // Speeds from 200 knots continue below the printable tens. The format ends
+    // at 799; a faster position goes out with speed and course unknown.
+    const bool known = position.knots < 800;
+    const unsigned knots = known ? position.knots : 0, course = known ? position.course : 0;
+
     const int altitude = position.altitudeM + 10000;
     char *out = info;
     *out++ = '`'; // Current GPS data.
     *out++ = char(degrees);
     *out++ = char(lon.minutes + (lon.minutes <= 9 ? 88 : 28));
     *out++ = char(lon.hundredths + 28);
-    *out++ = char(position.knots / 10 + 'l');
-    *out++ = char(position.knots % 10 * 10 + position.course / 100 + 32);
-    *out++ = char(position.course % 100 + 28);
+    *out++ = char(knots / 10 + (knots < 200 ? 'l' : 28));
+    *out++ = char(knots % 10 * 10 + course / 100 + 32);
+    *out++ = char(course % 100 + 28);
     *out++ = position.symbol.code;
     *out++ = position.symbol.table;
     *out++ = char(altitude / 8281 + '!');

@@ -86,11 +86,15 @@ static void highSpeed()
     setup(true, 7);
     check(report(199), "N0CALL-9>QSTUP0:`l:\x1c\x7fzt>/\"3r}Test");
     setup(true, 7);
-    check(report(250), "N0CALL-9>QSTUP0:`l:\x1c\x85 t>/\"3r}Test");
+    check(report(250), "N0CALL-9>QSTUP0:`l:\x1c\x35 t>/\"3r}Test");
+    setup(true, 7);
+    check(report(799), "N0CALL-9>QSTUP0:`l:\x1c\x6bzt>/\"3r}Test");
+    setup(true, 7);
+    check(report(800), "N0CALL-9>QSTUP0:`l:\x1cl \x1c>/\"3r}Test");
     setup();
     check(report(999), "N0CALL-9>APE32A:!1345.00N/10030.00E>088/999Test");
     setup();
-    check(report(1200), "N0CALL-9>APE32A:!1345.00N/10030.00E>088/1200Test");
+    check(report(1200), "N0CALL-9>APE32A:!1345.00N/10030.00E>Test");
 }
 
 static void emptyPath()

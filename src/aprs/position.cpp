@@ -17,6 +17,13 @@ constexpr uint8_t miceOff = 8;
 Symbol symbolOf(const char (&setting)[3]) { return {setting[0], setting[1]}; }
 bool isName(const char *setting) { return strlen(setting) >= 3; }
 
+// The course/speed field has three digits. A faster reading is a receiver
+// error and is left out like a missing one.
+bool hasMotion(const fw::position::PositionData &fix)
+{
+    return fix.motionValid && fix.speedKnots() < 1000;
+}
+
 struct Motion
 {
     unsigned course; // As from courseDegrees().
@@ -32,7 +39,7 @@ Motion trackerMotion(const fw::position::PositionData &fix, time_t now)
     if (LastLng == 0 || LastLat == 0)
     {
         // Without a speed/course reading there is nothing to derive one from.
-        if (fix.motionValid)
+        if (hasMotion(fix))
             motion = {courseDegrees(fix.courseDeg), (uint16_t)fix.speedKnots(), true};
     }
     else
@@ -156,7 +163,7 @@ size_t trackerReport(const fw::position::PositionData &fix, std::string_view ext
         {
             // Without a speed/course reading the CSE/SPD extension is omitted.
             char extension[24] = "";
-            if (fix.motionValid)
+            if (hasMotion(fix))
                 snprintf(extension, sizeof(extension), "%03u/%03d", courseDegrees(fix.courseDeg), (int)fix.speedKnots());
             appendHeader(line, trackerRoute(), trackerDestination);
             appendPrefix(line, config.trk_item, config.trk_timestamp);
