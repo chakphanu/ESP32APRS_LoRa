@@ -214,15 +214,15 @@ typedef struct dataTLM_struct
 //
 // Two sets are used because the Xtensa windowed register ABI spills much more
 // than RISC-V:  task size used-Xtensa used-RISC-V
-//   taskAPRS     8192/7424   4936      2812
+//   taskAPRS     8448/7424   4936      2812
 //     (APRS messages can request a save. The loop owns file operations.)
 //     Xtensa peak measured on T-Beam S3 1W at 2310bef with WX and tracker
 //     logging on: a tracker beacon whose LittleFS log append took 72 ms. See
 //     doc/benchmarks/phase5-snapshot-publication.md.
 //     The RISC-V value is older than the message lines on the stack.
-//     Both are older than the signed commands. A signed AT+SAVECONFIG is
-//     the deepest path now. Its static frame sum with LittleFS is 6,400 bytes on
-//     the S3, 6,352 on the ESP32 and 5,760 on the C3, so 28% of it stay free.
+//     Both are older than the commands of APRS messages. A save by such a command
+//     is the deepest path now. Its static frame sum with LittleFS is 6,560 bytes on
+//     the S3, 6,464 on the ESP32 and 5,888 on the C3, so at least 26% of it stay free.
 //     Static sums leave out the panic handler. No high-water mark yet.
 //   taskNetwork  6144/5632   4512      4424
 //   taskSensor   3584/3072   2260      1976
@@ -241,7 +241,7 @@ typedef struct dataTLM_struct
 // Keep at least ~500 bytes free so a rare deeper path cannot trip the canary;
 // logTaskStacks() logs an error below STACK_TASK_WARN.
 #if defined(__XTENSA__)
-#define STACK_TASK_APRS 8192
+#define STACK_TASK_APRS 8448
 #define STACK_TASK_NETWORK 6144
 #define STACK_TASK_SENSOR 3584
 #define STACK_TASK_APRSPOLL 4096
