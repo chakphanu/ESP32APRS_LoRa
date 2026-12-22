@@ -491,7 +491,8 @@ boards whose schematic is known.
 
 While it is off, these pins are fixed: the pages show them only, and a command that would change one, such as
 `AT+RF_NSS_GPIO=5`, answers `ERR`. Send `AT+CUSTOM_WIRING=1` before it, also in the same message. The pins on the
-headers and the pins of boards without a known schematic can be changed as before.
+headers and the pins of boards without a known schematic can be changed as before. A radio pin that a board
+does not have stays at -1, too: `AT+RF_TX_GPIO=21` answers `ERR` on the T-Beam 1W, where that pin switches the LNA.
 
 The page MOD names the pins on the headers that are still free, on boards where they are known. A pin that another
 port, bus or radio in use has as well, or a part of the board, is marked with who has it. It can be saved all the same.

@@ -29,6 +29,9 @@ struct WiredPins
         if (pin >= 0)
             items[count++] = {offset, pin};
     }
+    // Nor can a radio of the maker get a pin that it does not have. Another pin of the board
+    // in its place, such as that of the LNA, would switch at the wrong time.
+    constexpr void addRadio(size_t offset, int8_t pin) { items[count++] = {offset, pin}; }
 };
 
 inline constexpr WiredPins wiredPins = [] {
@@ -36,15 +39,16 @@ inline constexpr WiredPins wiredPins = [] {
     constexpr const board::Profile &board = board::profile;
     WiredPins out;
     const auto addRadio = [&](size_t radio, const board::RadioPins &pins) {
-        out.add(radio + offsetof(RadioConfig, nss_gpio), pins.cs);
-        out.add(radio + offsetof(RadioConfig, sclk_gpio), pins.sclk);
-        out.add(radio + offsetof(RadioConfig, miso_gpio), pins.miso);
-        out.add(radio + offsetof(RadioConfig, mosi_gpio), pins.mosi);
-        out.add(radio + offsetof(RadioConfig, reset_gpio), pins.reset);
-        out.add(radio + offsetof(RadioConfig, dio0_gpio), pins.dio0);
-        out.add(radio + offsetof(RadioConfig, dio1_gpio), pins.dio1);
-        out.add(radio + offsetof(RadioConfig, dio2_gpio), pins.dio2);
-        out.add(radio + offsetof(RadioConfig, rx_gpio), pins.rxEnable);
+        out.addRadio(radio + offsetof(RadioConfig, nss_gpio), pins.cs);
+        out.addRadio(radio + offsetof(RadioConfig, sclk_gpio), pins.sclk);
+        out.addRadio(radio + offsetof(RadioConfig, miso_gpio), pins.miso);
+        out.addRadio(radio + offsetof(RadioConfig, mosi_gpio), pins.mosi);
+        out.addRadio(radio + offsetof(RadioConfig, reset_gpio), pins.reset);
+        out.addRadio(radio + offsetof(RadioConfig, dio0_gpio), pins.dio0);
+        out.addRadio(radio + offsetof(RadioConfig, dio1_gpio), pins.dio1);
+        out.addRadio(radio + offsetof(RadioConfig, dio2_gpio), pins.dio2);
+        out.addRadio(radio + offsetof(RadioConfig, rx_gpio), pins.rxEnable);
+        out.addRadio(radio + offsetof(RadioConfig, tx_gpio), -1); // The chip switches TX, or the LNA pin does.
     };
     if (board.wired & Wired::Radio)
         addRadio(offsetof(Configuration, rf), board.radio[0].pins);

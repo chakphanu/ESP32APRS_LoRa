@@ -984,7 +984,7 @@ static void testHardware()
         assert(!get(path).has("\"fixed\":true"));
     assert(refused("radio_pins", "cs_pin", "{\"cs_pin\":5}") && refused("uart/2", "rx_pin", "{\"rx_pin\":-1}") &&
            refused("i2c/2", "scl_pin", "{\"scl_pin\":23}") && !saves && !fw::settings::wiredOtherwise(config));
-    assert(set("radio_pins", "{\"cs_pin\":18}").status == 200 && set("radio_pins", "{\"tx_switch_pin\":4}").status == 200);
+    assert(set("radio_pins", "{\"cs_pin\":18}").status == 200 && refused("radio_pins", "tx_switch_pin", "{\"tx_switch_pin\":4}"));
     assert(set("i2c/1", "{\"sda_pin\":15}").status == 200 && config.i2c_sda_pin == 15);
     // Who else has a pin, for the values on the page. A port that is off has none.
     const auto check = [](const char *group, const char *values) {

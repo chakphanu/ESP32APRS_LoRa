@@ -22,6 +22,14 @@ using namespace fw::settings;
 
 static int8_t &pinAt(Configuration &settings, const WiredPin &pin) { return reinterpret_cast<int8_t *>(&settings)[pin.offset]; }
 
+// What the board does not have there. Also pins that it leaves open are fixed in the radio.
+static int8_t otherThan(const WiredPin &pin)
+{
+    if (pin.offset == offsetof(Configuration, pwr_active))
+        return !pin.value;
+    return pin.value == -1 ? 21 : -1;
+}
+
 // A restart, with a change of the file.
 template <typename Change> static bool customAfter(const Configuration &before, Change change)
 {
@@ -78,7 +86,7 @@ static void testCommands()
     using fw::at::Form;
     constexpr const char *names[] = {
         "RF_NSS_GPIO", "RF_SCLK_GPIO", "RF_MISO_GPIO", "RF_MOSI_GPIO", "RF_RESET_GPIO", "RF_DIO0_GPIO", "RF_DIO1_GPIO", "RF_DIO2_GPIO",
-        "RF_RX_GPIO", "UART0_RX_GPIO", "UART0_TX_GPIO", "UART1_RX_GPIO", "UART1_TX_GPIO", "I2C_SDA_PIN", "I2C_SCK_PIN",
+        "RF_RX_GPIO", "RF_TX_GPIO", "UART0_RX_GPIO", "UART0_TX_GPIO", "UART1_RX_GPIO", "UART1_TX_GPIO", "I2C_SDA_PIN", "I2C_SCK_PIN",
         "I2C1_SDA_PIN", "I2C1_SCK_PIN", "PWR_GPIO", "PWR_ACTIVE"};
     unsigned refused = 0;
     for (const char *name : names)
@@ -86,7 +94,7 @@ static void testCommands()
         const String present = at(name, Form::Query);
         assert(present != "ERR");
         assert(at(name, Form::Set, present.c_str()) == "OK"); // What it has already.
-        const char *const other = std::strcmp(name, "PWR_ACTIVE") ? "-1" : present == "1" ? "0" : "1";
+        const char *const other = !std::strcmp(name, "PWR_ACTIVE") ? (present == "1" ? "0" : "1") : present == "-1" ? "21" : "-1";
         const auto before = std::make_unique<Configuration>(config);
         const bool fixed = at(name, Form::Set, other) == "ERR";
         // In a message as well, unless the switch comes before.
@@ -103,6 +111,20 @@ static void testCommands()
     assert(refused == wiredPins.count);
 }
 
+// The pins of the LNA and of the radio supply must not switch with TX.
+static void testTransmitPin()
+{
+#ifdef T_BEAM_S3_1W
+    for (const AtSource source : {AtSource::Serial, AtSource::Message})
+        for (const char *pin : {"21", "40"})
+            assert(at("RF_TX_GPIO", fw::at::Form::Set, pin, source) == "ERR" && config.rf.tx_gpio == -1);
+    // Older firmware could store it. The device goes on with it, and the page tells.
+    config.rf.tx_gpio = config.rf.rx_gpio;
+    assert(customAfter(config, older));
+    config.rf.tx_gpio = -1;
+#endif
+}
+
 int main()
 {
     assert(wiredPins.count == WIRED);
@@ -115,6 +137,7 @@ int main()
     assert(customAfter(config, asItIs) && !customAfter(config, older) && !customAfter(config, off));
     config.custom_wiring = false;
     testCommands();
+    testTransmitPin();
     // No page shows DIO2 of the radio.
     unsigned shown = 0;
     for (const WiredPin &pin : wiredPins)
@@ -124,7 +147,7 @@ int main()
     for (const WiredPin &pin : wiredPins)
     {
         int8_t &stored = pinAt(config, pin);
-        stored = pin.offset == offsetof(Configuration, pwr_active) ? !pin.value : -1;
+        stored = otherThan(pin);
         assert(wiredOtherwise(config));
         // Whatever the file says, or if it is from a version without the setting.
         assert(customAfter(config, asItIs) && customAfter(config, older) && customAfter(config, off));
@@ -135,7 +158,7 @@ int main()
         set(false);
         assert(!config.custom_wiring && !wiredOtherwise(config));
 
-        stored = pin.offset == offsetof(Configuration, pwr_active) ? !pin.value : -1;
+        stored = otherThan(pin);
         config.custom_wiring = true;
         assert(at("CUSTOM_WIRING", fw::at::Form::Query) == "1");
         assert(at("CUSTOM_WIRING", fw::at::Form::Set, "2") == "ERR" && stored != pin.value);
