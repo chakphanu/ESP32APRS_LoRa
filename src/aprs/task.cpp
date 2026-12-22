@@ -674,9 +674,9 @@ void taskAPRS(void *pvParameters)
                             }
                         }
                         if (config.igate_gps)
-                            sprintf(sts, "POSITION GPS\nINTERVAL %ds", tx_interval);
+                            sprintf(sts, "POSITION GPS\nINTERVAL %ds", config.igate_interval);
                         else
-                            sprintf(sts, "POSITION FIX\nINTERVAL %ds", tx_interval);
+                            sprintf(sts, "POSITION FIX\nINTERVAL %ds", config.igate_interval);
 
                         queueStationReport(igateReport, position, telemetryText, fw::aprs::igateChannels());
 #if defined OLED || defined ST7735_160x80
@@ -786,9 +786,9 @@ void taskAPRS(void *pvParameters)
                             }
                         }
                         if (config.digi_gps)
-                            sprintf(sts, "POSITION GPS\nINTERVAL %ds", tx_interval);
+                            sprintf(sts, "POSITION GPS\nINTERVAL %ds", config.digi_interval);
                         else
-                            sprintf(sts, "POSITION FIX\nINTERVAL %ds", tx_interval);
+                            sprintf(sts, "POSITION FIX\nINTERVAL %ds", config.digi_interval);
 
                         queueStationReport(digiReport, position, telemetryText, fw::aprs::digiChannels());
 #if defined OLED || defined ST7735_160x80

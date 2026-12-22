@@ -733,7 +733,7 @@ static void coherentReports()
     fprintf(stderr, "APRS position snapshot and deadline checks passed\n");
 }
 
-// The popup shows the whole station name.
+// The popup shows the whole station name and the interval of the role.
 static void popups()
 {
     reset();
@@ -747,6 +747,17 @@ static void popups()
     strcpy(config.trk_item, "BALLOON 1");
     trackerTick();
     assert(popupName == "BALLOON 1");
+
+    // Every role shows its own interval.
+    config.trk_gps = false;
+    EVENT_TX_POSITION = 1;
+    trackerTick();
+    assert(popupText == "POSITION FIX\nINTERVAL 60s");
+    igateTick();
+    assert(popupName == "TX IGATE" && popupText == "POSITION GPS\nINTERVAL 30s");
+    config.digi_gps = false;
+    digiTick();
+    assert(popupName == "TX DIGI POS" && popupText == "POSITION FIX\nINTERVAL 40s");
 }
 
 int main()
