@@ -112,33 +112,19 @@ int parse_aprs_mice(pbuf_t *pb, const unsigned char *body, const unsigned char *
 	}
 	// fprintf(stderr, "\ttranslated dstcall: %s\n", dstcall);
 
-	// position ambiquity is going to get ignored now,
-	// it's not needed in this application.
-
-	if (dstcall[5] == '_')
+	// '_' stands for a digit that was not sent.
+	for (i = 5; i >= 2; i--)
 	{
-		dstcall[5] = '5';
-		posambiguity = 1;
-	}
-	if (dstcall[4] == '_')
-	{
-		dstcall[4] = '5';
-		posambiguity = 2;
-	}
-	if (dstcall[3] == '_')
-	{
-		dstcall[3] = '5';
-		posambiguity = 3;
-	}
-	if (dstcall[2] == '_')
-	{
-		dstcall[2] = '3';
-		posambiguity = 4;
+		if (dstcall[i] == '_')
+		{
+			dstcall[i] = '0';
+			posambiguity = 6 - i;
+		}
 	}
 	if (dstcall[1] == '_' || dstcall[0] == '_')
 	{
 		return refuse(pb, "Mic-E ambiguity in the degrees");
-	} // cannot use posamb here
+	}
 
 	// convert to degrees, minutes and decimal degrees,
 	//  and then to a float lat
@@ -148,7 +134,7 @@ int parse_aprs_mice(pbuf_t *pb, const unsigned char *body, const unsigned char *
 	{
 		return refuse(pb, "Mic-E latitude");
 	}
-	lat = lat_min > 59 ? NAN : (float)lat_deg + (float)lat_min / 60.0 + (float)lat_min_frag / 6000.0;
+	lat = positionDegrees(lat_deg, lat_min * 100 + lat_min_frag, posambiguity);
 
 	// check the north/south direction and correct the latitude if necessary
 	if (d_start[3] <= 0x4c)
@@ -174,32 +160,9 @@ int parse_aprs_mice(pbuf_t *pb, const unsigned char *body, const unsigned char *
 	/* ... and minute decimals */
 	lng_min_frag = body[2] - 28;
 
-	/* apply position ambiguity to longitude */
-	switch (posambiguity)
-	{
-	case 0:
-		/* use everything */
-		lng = (float)lng_deg + (float)lng_min / 60.0 + (float)lng_min_frag / 6000.0;
-		break;
-	case 1:
-		/* ignore last number of lng_min_frag */
-		lng = (float)lng_deg + (float)lng_min / 60.0 + (float)(lng_min_frag - lng_min_frag % 10 + 5) / 6000.0;
-		break;
-	case 2:
-		/* ignore lng_min_frag */
-		lng = (float)lng_deg + ((float)lng_min + 0.5) / 60.0;
-		break;
-	case 3:
-		/* ignore lng_min_frag and last number of lng_min */
-		lng = (float)lng_deg + (float)(lng_min - lng_min % 10 + 5) / 60.0;
-		break;
-	case 4:
-		/* minute is unused -> add 0.5 degrees to longitude */
-		lng = (float)lng_deg + 0.5;
-		break;
-	default:
-		return refuse(pb, "Mic-E ambiguity");
-	}
+	// The ambiguity of the latitude applies to the longitude too (page 53).
+	lng = positionDegrees(lng_deg, lng_min * 100 + lng_min_frag, posambiguity);
+	pb->pos_ambiguity = posambiguity;
 
 	/* check the longitude E/W sign */
 	if (d_start[5] >= 0x50)

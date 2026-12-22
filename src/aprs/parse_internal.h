@@ -59,6 +59,7 @@ inline int refuse(pbuf_t *pb, const char *reason)
 int parsePacket(pbuf_t *pb);
 
 // parse_position.cpp
+float positionDegrees(unsigned degrees, unsigned hundredths, unsigned ambiguity);
 int pbuf_fill_pos(pbuf_t *pb, float lat, float lng, char sym_table, char sym_code);
 int parse_aprs_compressed(pbuf_t *pb, const char *body, const char *body_end);
 int parse_aprs_uncompressed(pbuf_t *pb, const char *body, const char *body_end);

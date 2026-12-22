@@ -131,6 +131,7 @@ void report(const pbuf_t &frame, const pbuf_t &before, int result)
     fixedText("symbol", frame.symbol, sizeof(frame.symbol));
     number("lat", frame.lat);
     number("lng", frame.lng);
+    number("ambiguity", frame.pos_ambiguity);
     number("resolution", frame.pos_resolution);
     number("fix", frame.gps_fix_status);
     number("range", frame.radio_range);

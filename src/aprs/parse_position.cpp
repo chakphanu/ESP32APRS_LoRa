@@ -1,7 +1,19 @@
 #include "parse_internal.h"
+#include <initializer_list>
 #include <math.h>
 
 namespace fw::aprs {
+
+// Degrees and hundredths of a minute. With ambiguity the last digits count for
+// nothing, and every point of the area is as good. Take the middle.
+float positionDegrees(unsigned degrees, unsigned hundredths, unsigned ambiguity)
+{
+	static const unsigned short areas[] = {1, 10, 100, 1000, 6000};
+	if (hundredths >= 6000)
+		return NAN;
+	const unsigned area = areas[ambiguity];
+	return degrees + (hundredths - hundredths % area + area / 2) / 6000.0;
+}
 
 // Report the symbol and a possible position. An impossible one drops the
 // position and keeps the packet. The null position means that the station does
@@ -183,31 +195,24 @@ int parse_aprs_uncompressed(pbuf_t *pb, const char *body, const char *body_end)
 	/* make a local copy, so we can overwrite it at will. */
 	memcpy(posbuf, body, 19);
 	posbuf[19] = 0;
-	// fprintf(stderr, "\tposbuf: %s\n", posbuf);
 
-	// position ambiquity is going to get ignored now,
-	// it's not needed in this application.
+	// Blanks replace the last digits of the minutes. The level of the latitude
+	// applies to the longitude as well (page 24).
+	unsigned ambiguity = 0;
+	for (char *minutes : {posbuf + 2, posbuf + 12})
+	{
+		static const char digits[] = {4, 3, 1, 0};
+		for (unsigned i = 0; i < 4; ++i)
+		{
+			char &digit = minutes[int(digits[i])];
+			if (digit != ' ')
+				continue;
+			digit = '0';
+			if (ambiguity < i + 1)
+				ambiguity = i + 1;
+		}
+	}
 
-	/* lat */
-	if (posbuf[2] == ' ')
-		posbuf[2] = '3';
-	if (posbuf[3] == ' ')
-		posbuf[3] = '5';
-	if (posbuf[5] == ' ')
-		posbuf[5] = '5';
-	if (posbuf[6] == ' ')
-		posbuf[6] = '5';
-	/* lng */
-	if (posbuf[12] == ' ')
-		posbuf[12] = '3';
-	if (posbuf[13] == ' ')
-		posbuf[13] = '5';
-	if (posbuf[15] == ' ')
-		posbuf[15] = '5';
-	if (posbuf[16] == ' ')
-		posbuf[16] = '5';
-
-	// fprintf(stderr, "\tafter filling amb: %s\n", posbuf);
 	/* 3210.70N/13132.15E# */
 	if (sscanf(posbuf, "%2u%2u.%2u%c%c%3u%2u.%2u%c%c",
 			   &lat_deg, &lat_min, &lat_min_frag, &lat_hemi, &sym_table,
@@ -229,11 +234,9 @@ int parse_aprs_uncompressed(pbuf_t *pb, const char *body, const char *body_end)
 	else if (lng_hemi != 'E' && lng_hemi != 'e')
 		return 0; /* neither west or east? bail out ... */
 
-	lat = (float)lat_deg + (float)lat_min / 60.0 + (float)lat_min_frag / 6000.0;
-	lng = (float)lng_deg + (float)lng_min / 60.0 + (float)lng_min_frag / 6000.0;
-
-	if (lat_min > 59 || lng_min > 59)
-		lat = NAN;
+	lat = positionDegrees(lat_deg, lat_min * 100 + lat_min_frag, ambiguity);
+	lng = positionDegrees(lng_deg, lng_min * 100 + lng_min_frag, ambiguity);
+	pb->pos_ambiguity = ambiguity;
 
 	/* Finally apply south/west indicators */
 	if (issouth)

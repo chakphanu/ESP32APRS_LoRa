@@ -224,6 +224,9 @@ struct AprsResult {
 	float lat;	/* with F_HASPOS: degrees, north and east are positive */
 	float lng;
 
+	/// Digits of the minutes that the station left out, 0 to 4: the position is
+	/// the middle of an area of 0.1, 1, 10 or 60 minutes each way.
+	uint8_t pos_ambiguity;
 	/// Position resolution in meters.
 	double pos_resolution;
 
