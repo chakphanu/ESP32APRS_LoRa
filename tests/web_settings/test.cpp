@@ -6,20 +6,29 @@
 #include "config.h"
 #include "config_persistence.h"
 #include "request_guard.h"
+#include "secret_group.h"
 #include "sensors/lifecycle.h"
 #include <ESPAsyncWebServer.h>
+#include <functional>
 #include <iostream>
 
 Configuration config;
 bool settingsHeld = false;
 static bool settingsBusy = false, saveWorks = true;
+SecretLive secretLive{};
 static unsigned saves = 0, sensorResets = 0;
 static int32_t typeAtReset = -1;
 bool initInterval = false;
 static AsyncWebServer &server = *new AsyncWebServer(80);
 
 void fw::power::noteStandbyActivity() {}
-fw::settings::Edit::Edit() : Edit(true) {}
+// What another task does just before this one gets the lock.
+static std::function<void()> beforeEdit;
+fw::settings::Edit::Edit() : Edit(true)
+{
+    if (const auto change = std::exchange(beforeEdit, nullptr))
+        change();
+}
 fw::settings::Edit::Edit(bool) : locked_(!settingsBusy && !settingsHeld)
 {
     if (locked_)
@@ -363,18 +372,93 @@ static void testRefused()
     reset();
 }
 
+// Sends the bytes and keeps the connection.
+static AsyncClient *hold(const std::string &text)
+{
+    auto *client = new AsyncClient;
+    AsyncServer::last->accept(AsyncServer::last->owner, client);
+    std::vector<char> data(text.begin(), text.end());
+    client->data(client->owner, client, data.data(), data.size());
+    return client;
+}
+
 // One body at a time. A client that stops in the middle does not keep the place.
 static void testOneBody()
 {
-    const std::string whole = request("POST " + api + "radio/check", login, "{\"values\":{\"power\":5}}");
-    auto *slow = new AsyncClient;
-    AsyncServer::last->accept(AsyncServer::last->owner, slow);
-    std::vector<char> half(whole.begin(), whole.end() - 5);
-    slow->data(slow->owner, slow, half.data(), half.size());
+    const std::string values = "{\"values\":{\"power\":5}}", whole = request("POST " + api + "radio/check", login, values);
+    AsyncClient *slow = hold(whole.substr(0, whole.size() - 5));
     assert(check("radio", "{}").status == 503);
     assert(get("radio").status == 200);
     slow->close();
     assert(check("radio", "{}").status == 200);
+
+    // Neither does one that has its answer, whatever the answer is, or one whose
+    // body is too long anyway.
+    const std::string match = login + "If-Match: \"" + get("radio").tag() + "\"\r\n";
+    const std::string tooLong = request("POST " + api + "radio/check", login, std::string(3000, ' '));
+    for (const std::string &text :
+         {whole, request("POST " + api + "none/check", login, values), request("POST " + api + "radio", login, values),
+          request("PATCH " + api + "radio", login, values), request("PATCH " + api + "radio", match, values),
+          request("PATCH " + api + "radio", match, "{\"values\":{\"power\":99}}"), tooLong.substr(0, tooLong.size() - 9)})
+    {
+        AsyncClient *client = hold(text);
+        assert(check("radio", "{}").status == 200);
+        client->close();
+    }
+    settingsBusy = true;
+    AsyncClient *client = hold(whole);
+    settingsBusy = false;
+    assert(check("radio", "{}").status == 200);
+    client->close();
+
+    // More bytes than announced do not get into the memory of the body.
+    std::string more = whole;
+    more.replace(more.find("Content-Length: ") + 16, 2, "4");
+    hold(more)->close();
+    assert(check("radio", "{}").status == 200);
+    reset();
+}
+
+// Another task changes the group after the tag was compared for the first time.
+static void testChangedMeanwhile()
+{
+    const std::string tag = get("radio").tag();
+    beforeEdit = [] { config.rf.power = 7; };
+    const Answer answer = patch("radio", tag, "{\"freq\":434.1}");
+    assert(answer.status == 412 && answer.field("power").find("\"value\":7") != std::string::npos);
+    assert(config.rf.freq == 433.775F && config.rf.power == 7 && !saves);
+    reset();
+}
+
+static const fw::settings::Field secretFields[] = {
+    {"password", nullptr, fw::settings::Kind::Secret, 0, 0, 0, SETTINGS_MEMBER(SecretLive, password)},
+    {"name", nullptr, fw::settings::Kind::Text, 0, 0, 0, SETTINGS_MEMBER(SecretLive, name)}};
+const fw::settings::Group secretGroup = {secretFields, 2, sizeof(SecretLive)};
+
+// A secret goes only into the device. The page learns whether there is one.
+static void testSecretField()
+{
+    const std::string set = "{\"key\":\"password\",\"set\":true,\"max\":15}", none = "{\"key\":\"password\",\"set\":false,\"max\":15}";
+    assert(get("secret").field("password") == none);
+    std::strcpy(secretLive.password, "hunter2");
+    const auto hidden = [&](const Answer &answer, int status, const std::string &field) {
+        assert(answer.status == status && answer.field("password") == field);
+        assert(!answer.has("hunter") && answer.head.find("hunter") == std::string::npos);
+    };
+    const std::string tag = get("secret").tag();
+    hidden(get("secret"), 200, set);
+    hidden(check("secret", "{\"password\":\"hunter3\"}"), 200, set);
+    hidden(patch("secret", tag, "{\"password\":\"hunter4 is much too long\"}"), 422,
+           "{\"key\":\"password\",\"issue\":\"too_long\",\"set\":true,\"max\":15}");
+    hidden(patch("secret", "0", "{\"password\":\"hunter3\"}"), 412, set);
+    // Another field leaves it alone, and only an empty text clears it.
+    hidden(patch("secret", tag, "{\"name\":\"x\"}"), 200, set);
+    assert(!std::strcmp(secretLive.password, "hunter2"));
+    hidden(patch("secret", get("secret").tag(), "{\"password\":\"hunter3\"}"), 200, set);
+    assert(!std::strcmp(secretLive.password, "hunter3"));
+    hidden(patch("secret", get("secret").tag(), "{\"password\":\"\"}"), 200, none);
+    assert(!secretLive.password[0]);
+    assert(talk(request("GET " + api + "secret", "")).status == 401);
 }
 
 // Nothing of the other settings gets into an answer.
@@ -417,6 +501,8 @@ int main()
     testRefused();
     testRows();
     testOneBody();
+    testChangedMeanwhile();
+    testSecretField();
     testSecrets();
     std::cerr << "Settings API passed\n";
 }

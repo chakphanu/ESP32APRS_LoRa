@@ -13,8 +13,17 @@ for source in WebServer WebRequest WebResponses WebHandlers; do
     "${CXX:-c++}" $flags -w -c "$library/$source.cpp" -o "$tmp/$source.o" &
 done
 wait
-"${CXX:-c++}" $flags -Wall -Wextra -Werror -Wno-overloaded-virtual -Wno-unused-parameter -Wno-maybe-uninitialized \
-    test.cpp ../../src/web/api_settings.cpp ../../src/web/request_guard.cpp ../../src/settings/*.cpp "$tmp"/*.o -o "$tmp/test"
+# No group has a secret yet, so the test adds one to the table.
+python3 - "$tmp/api_settings.cpp" <<'PY'
+import sys
+source = open("../../src/web/api_settings.cpp").read()
+table = "const Binding bindings[] = {\n"
+assert source.count(table) == 1
+source = source.replace(table, table + '    {"secret", secretGroup, &secretLive, Restart::Nothing},\n')
+open(sys.argv[1], "w").write(source.replace("namespace fw::web {\n", '#include "secret_group.h"\nnamespace fw::web {\n', 1))
+PY
+"${CXX:-c++}" $flags -I. -Wall -Wextra -Werror -Wno-overloaded-virtual -Wno-unused-parameter -Wno-maybe-uninitialized \
+    test.cpp "$tmp/api_settings.cpp" ../../src/web/request_guard.cpp ../../src/settings/*.cpp "$tmp"/*.o -o "$tmp/test"
 "$tmp/test" > "$tmp/answers"
 python3 - "$tmp/answers" <<'PY'
 import json
@@ -24,6 +33,8 @@ keys = set()
 for line in open(sys.argv[1]):
     answer = json.loads(line)
     assert len(answer["tag"]) == 8
+    if answer["fields"][0]["key"] == "password":
+        continue  # the group of the test
     for field in answer["fields"]:
         keys.add(field["key"])
         assert "options" in field or "min" in field or "max" in field or field["value"] in (True, False), field

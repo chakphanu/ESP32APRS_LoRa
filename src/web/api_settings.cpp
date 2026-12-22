@@ -191,8 +191,8 @@ void sendReply(AsyncWebServerRequest *request, const std::shared_ptr<Reply> &rep
     request->send(response);
 }
 
-// One body at a time, kept in the request, which frees it. All of this runs in
-// the task of the web server.
+// One body at a time. The request keeps it until the handler takes it, and frees
+// it when the client leaves before. All of this runs in the task of the web server.
 AsyncWebServerRequest *bodyOwner = nullptr;
 
 void receiveBody(AsyncWebServerRequest *request, uint8_t *data, size_t size, size_t index, size_t total)
@@ -210,6 +210,19 @@ void receiveBody(AsyncWebServerRequest *request, uint8_t *data, size_t size, siz
     }
     if (bodyOwner == request && index + size <= total)
         std::memcpy(static_cast<char *>(request->_tempObject) + index, data, size);
+}
+
+using Body = std::unique_ptr<void, decltype(&std::free)>;
+
+// Also an answer that refuses the request makes room for the next one: the client
+// may keep its connection.
+Body takeBody(AsyncWebServerRequest *request)
+{
+    if (bodyOwner == request)
+        bodyOwner = nullptr;
+    Body body(request->_tempObject, std::free);
+    request->_tempObject = nullptr;
+    return body;
 }
 
 Value valueOf(JsonVariantConst sent)
@@ -346,14 +359,12 @@ void save(AsyncWebServerRequest *request, const std::shared_ptr<Reply> &reply)
     sendReply(request, reply, 200);
 }
 
-void edit(AsyncWebServerRequest *request, const std::shared_ptr<Reply> &reply, bool store)
+void edit(AsyncWebServerRequest *request, const std::shared_ptr<Reply> &reply, const Body &body, bool store)
 {
     if (request->contentLength() > maxBody)
         return sendError(request, 413, "{\"error\":\"The request is too long\"}");
-    if (!request->_tempObject)
+    if (!body)
         return bodyOwner ? sendBusy(request) : sendError(request, 400, "{\"error\":\"Send the values as JSON\"}");
-    // The next request may come before this connection is closed.
-    bodyOwner = nullptr;
     if (store)
     {
         const AsyncWebHeader *match = request->getHeader("If-Match");
@@ -366,7 +377,7 @@ void edit(AsyncWebServerRequest *request, const std::shared_ptr<Reply> &reply, b
     }
     alignas(8) uint8_t before[maxDraft];
     std::memcpy(before, reply->draft, sizeof(before));
-    switch (applyBody(static_cast<const char *>(request->_tempObject), before, *reply))
+    switch (applyBody(static_cast<const char *>(body.get()), before, *reply))
     {
     case Edits::Malformed: return sendError(request, 400, "{\"error\":\"Not JSON, or no such setting\"}");
     case Edits::Refused:
@@ -384,6 +395,7 @@ void edit(AsyncWebServerRequest *request, const std::shared_ptr<Reply> &reply, b
 
 void handleSettings(AsyncWebServerRequest *request)
 {
+    const Body body = takeBody(request);
     if (!loggedIn(request))
         return request->requestAuthentication();
     fw::power::noteStandbyActivity();
@@ -415,7 +427,7 @@ void handleSettings(AsyncWebServerRequest *request)
         return sendBusy(request);
     if (request->method() == HTTP_GET)
         return sendReply(request, reply, 200);
-    edit(request, reply, !checkOnly);
+    edit(request, reply, body, !checkOnly);
 }
 
 } // namespace
