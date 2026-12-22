@@ -47,7 +47,7 @@ std::vector<Case> readCases()
             item[names[i]] = cells[i];
         cases.push_back(item);
     }
-    assert(cases.size() == 43);
+    assert(cases.size() == 51);
     return cases;
 }
 
@@ -64,7 +64,7 @@ std::string unitOf(std::string text)
 std::vector<unsigned> fieldsOf(const std::string &letters)
 {
     static const std::map<std::string, std::vector<unsigned>> fields = {
-        {"-", {}}, {"I", {24}}, {"o", {20}}, {"B", {23}}, {"t", {3}}, {"M", {12}}, {"h", {7}}, {"h+M", {7, 12}}, {"c, s", {1}}};
+        {"-", {}}, {"I", {24}}, {"o", {20}}, {"B", {23}}, {"t", {3}}, {"M", {12}}, {"h", {7}}, {"h+M", {7, 12}}, {"I+V", {24, 25}}, {"c, s", {1}}};
     return fields.at(letters);
 }
 
@@ -72,11 +72,11 @@ std::vector<unsigned> fieldsOf(const std::string &letters)
 bool ofThisBoard(const std::string &id)
 {
 #if defined(HELTEC_HTIT_TRACKER)
-    return id != "B3";
+    return id != "B3" && id != "E3" && id != "E4";
 #elif defined(BUOY)
-    return id != "B1" && id != "B2";
+    return id != "B1" && id != "B2" && id != "E1" && id != "E2" && id != "E8";
 #else
-    return id != "B1" && id != "B2" && id != "B3";
+    return id != "B1" && id != "B2" && id != "B3" && (id < "E1" || id > "E4") && id != "E8";
 #endif
 }
 
@@ -129,7 +129,7 @@ unsigned check(const Case &item)
     static Configuration before, after;
     before = {};
     SensorInfo &old = before.sensor[row];
-    old.enable = true;
+    old.enable = id != "E6";
     old.port = numberOf(item.at("port"));
     old.type = numberOf(item.at("type"));
     old.samplerate = id == "S8b" ? 0 : 10;
@@ -212,7 +212,7 @@ unsigned check(const Case &item)
     assert(saveConfiguration(file, after));
     static Configuration again;
     assert(!loadConfiguration(file, again).converted);
-const std::string converted = LITTLEFS.files.at(file);
+    const std::string converted = LITTLEFS.files.at(file);
     assert(saveConfiguration(file, again) && LITTLEFS.files.at(file) == converted);
     return bad;
 }

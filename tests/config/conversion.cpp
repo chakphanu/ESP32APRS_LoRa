@@ -318,6 +318,56 @@ void testPowerLoss()
     expectConverted(wanted, true);
 }
 
+// An old file, the notes on the page, Checked for one after the other, each with a save, and
+// a power cut at any place of it. Only the notes change, and no row is converted again.
+void testChecked()
+{
+    const Settings before = mixed();
+    setRow(*before, 7, PORT_ADC, SENSOR_SOIL_MOISTURE, 0, 1, 0, "");
+    setRow(*before, 8, PORT_CNT_0, SENSOR_WIND_SPD, 0, 0.24f, 0, "kPh");
+    before->sensor[8].samplerate = 0;
+    Loaded loaded = loadOld(*before);
+    assert(loaded.converted && saveConfiguration(primary, *loaded.settings));
+    std::string file = LITTLEFS.files.at(primary);
+    const auto withoutNotes = [](std::string text) {
+        const size_t at = text.find("\"sensorNotes\":[");
+        return text.erase(at, text.find(']', at) - at);
+    };
+    const std::string values = withoutNotes(file);
+    unsigned checked = 0;
+    for (unsigned row = 0; row < SENSOR_NUMBER; ++row)
+    {
+        loaded = load();
+        assert(!loaded.converted);
+        if (!loaded.settings->sensor_notes[row])
+            continue;
+        ++checked;
+        loaded.settings->sensor_notes[row] = 0;
+        assert(saveConfiguration(primary, *loaded.settings));
+        const std::string now = LITTLEFS.files.at(primary);
+        assert(now != file && withoutNotes(now) == values);
+        for (size_t size = 0; size < now.size(); size += 97)
+        {
+            const std::string part = now.substr(0, size);
+            LITTLEFS = {}; // While the new file is written next to the old one.
+            LITTLEFS.files[primary] = LITTLEFS.files[backup] = file;
+            LITTLEFS.files[stage] = part;
+            expectConverted(file, false);
+            LITTLEFS = {}; // While it is copied over the main file.
+            LITTLEFS.files[primary] = part;
+            LITTLEFS.files[backup] = now;
+            expectConverted(now, false);
+        }
+        LITTLEFS = {}; // Between the two: the note is there again, and the values are the same.
+        LITTLEFS.files[primary] = file;
+        LITTLEFS.files[backup] = now;
+        expectConverted(file, false);
+        LITTLEFS = {};
+        LITTLEFS.files[primary] = LITTLEFS.files[backup] = file = now;
+    }
+    assert(checked == 5 && file.find("\"sensorNotes\":[0,0,0,0,0,0,0,0,0,0]") != std::string::npos);
+}
+
 #ifdef TEST_FACTORY_CONFIG
 void testFactory()
 {
@@ -398,6 +448,16 @@ void testEveryRow()
                     assert(row.port == old.port && strlen(row.unit) <= unitBytes);
                     assert(row.type == old.type || (note != SensorNote::None && fw::sensor::givesRawNumber(port, row.type)));
                     assert(!strcmp(row.unit, fw::sensor::unitText(fw::sensor::quantityOf(row.type).unit)) || note != SensorNote::None);
+                    // What the weather report sends for the same reading, field I in mA.
+                    if (field < WX_SENSOR_NUM && note != SensorNote::NumberChanged)
+                    {
+                        const double raw = 1234, now = newReading(old, raw);
+                        const double sent = double(old.eqns[0]) * raw * raw + double(old.eqns[1]) * raw + old.eqns[2];
+                        const double value = double(row.eqns[0]) * now * now + double(row.eqns[1]) * now + row.eqns[2];
+                        assert(std::fabs(value * (field == 24 ? 1000 : 1) - sent) <= 1e-5 * std::fabs(sent) || port == PORT_CCS811_I2C0 || port == PORT_CCS811_I2C1);
+                        assert(port != PORT_ADC || type == SENSOR_TEMPERATURE || type == SENSOR_WATER_TEMPERATURE || type == SENSOR_RAIN || type == SENSOR_VOLTAGE ||
+                               type == SENSOR_CURRENT || type == SENSOR_POWER || type == SENSOR_BAT_VOLTAGE);
+                    }
                     // This driver gave a wrong number, so the row has to change.
                     if ((port == PORT_CCS811_I2C0 || port == PORT_CCS811_I2C1) && type == SENSOR_TVOC)
                         continue;
@@ -442,6 +502,7 @@ int main()
     testRepeats();
     testCoefficients();
     testPowerLoss();
+    testChecked();
     puts("Units of older sensor settings passed");
 #endif
 }

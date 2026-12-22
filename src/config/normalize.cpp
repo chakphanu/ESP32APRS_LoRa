@@ -102,7 +102,7 @@ static_assert(sizeof(fieldTypes) / sizeof(fieldTypes[0]) == WX_SENSOR_NUM && WX_
 // The weather fields that send a row.
 struct Fields
 {
-    bool any = false, current = false, sameUnit = true;
+    bool any = false, current = false, others = false, sameUnit = true;
     uint16_t type = 0; // Of the first one.
 };
 
@@ -116,7 +116,7 @@ Fields fieldsOf(const Configuration &settings, unsigned row)
         if (!fields.any)
             fields.type = fieldTypes[i];
         fields.any = true;
-        fields.current |= i == currentField;
+        (i == currentField ? fields.current : fields.others) = true;
         fields.sameUnit &= sensor::quantityOf(fieldTypes[i]).unit == sensor::quantityOf(fields.type).unit;
     }
     return fields;
@@ -144,8 +144,9 @@ public:
         b_ *= scale_.factor;
         c_ = c_ * scale_.factor + scale_.constant;
         // What the weather report sends for the same reading. Field I took the number as mA.
-        const double before = fields_.current && version_ == 0 ? milli : 1;
-        if (fields_.any && (scale_.factor != before || scale_.constant != 0))
+        const double current = version_ == 0 ? milli : 1;
+        if ((fields_.current && scale_.factor != current) || (fields_.others && scale_.factor != 1) ||
+            (fields_.any && scale_.constant != 0))
             name(SensorNote::NumberChanged);
         store();
         char unit[unitBytes + 1];
@@ -194,6 +195,10 @@ private:
     {
         switch (row_.port)
         {
+        case PORT_ADC:
+            if (row_.enable && raw_ && !adcGave(row_.type))
+                name(SensorNote::NumberChanged); // It sends something for the first time.
+            break;
         case PORT_INA219_I2C0:
         case PORT_INA219_I2C1:
             if (version_ == 0 && (row_.type == SENSOR_CURRENT || row_.type == SENSOR_POWER))
@@ -207,7 +212,12 @@ private:
         case PORT_CCS811_I2C0:
         case PORT_CCS811_I2C1:
             if (row_.type == SENSOR_TVOC) // From ppb to ug/m3.
-                replaceReading(4.5, 0, row_.eqns[1] != 1);
+            {
+                const bool own = row_.eqns[1] != 1;
+                replaceReading(4.5, 0, own);
+                // This text was only what the chip gives. Another one is that of an own factor.
+                unitKnown_ = !own || !strcasecmp(text_.text, "ppb");
+            }
             break;
         case PORT_BATTERY:
             if (row_.type == SENSOR_BAT_VOLTAGE)
@@ -273,17 +283,25 @@ private:
             c_ *= factor;
             name(SensorNote::NumberChanged);
         }
-        unitKnown_ = true;
+    }
+
+    // Older versions had no value for the other types.
+    static bool adcGave(uint16_t type)
+    {
+        return type == SENSOR_VOLTAGE || type == SENSOR_CURRENT || type == SENSOR_POWER || type == SENSOR_BAT_VOLTAGE;
     }
 
     void convertBattery()
     {
+        // A factor that only turns V into the unit of the text corrects nothing.
+        const Scale *known = scaleOf(text_, Unit::Volt);
+        [[maybe_unused]] const bool own = own_ && (a_ != 0 || c_ != 0 || std::fabs(b_ * (known ? known->factor : 1) - 1) > 1e-6);
 #if defined(HELTEC_HTIT_TRACKER) || defined(HELTEC_V3_GPS)
         // The row had 204.08 mV for a volt and 0.285 V more. See batteryVolts().
         constexpr double factor = 204.08 / 201.15357;
-        replaceReading(factor, -0.285 * factor, own_);
+        replaceReading(factor, -0.285 * factor, own);
 #elif defined(BUOY)
-        replaceReading(595.24 * 0.0028, 0, own_);
+        replaceReading(595.24 * 0.0028, 0, own);
 #endif
     }
 
