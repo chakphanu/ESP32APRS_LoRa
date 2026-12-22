@@ -508,8 +508,9 @@ so nothing changes on the air. An older version does not know the factor and dro
 ### An ADC pin can measure anything but rain
 
 A sensor on an ADC pin can have every type now except Rain, for example SoilMoisture for a soil probe. The
-equation turns millivolts into the unit of the type. Temperature and WaterTemp are still for an NTC thermistor;
-for a sensor such as the LM35 choose SoilTemp, which can also feed the air temperature. Until now such a sensor
+equation turns millivolts into the unit of the type. Temperature and WaterTemp are still for an NTC thermistor
+of 10 kOhm with a resistor of 10 kOhm: the NTC to ground and B 3950, but on the T-Beam 1W the NTC to 3.3 V and B 3380,
+like the one of its fan. For a sensor such as the LM35 choose SoilTemp, which can also feed the air temperature. Until now such a sensor
 got no reading and had to be set up as a voltage.
 
 ### A BUOY stays on with a battery sensor

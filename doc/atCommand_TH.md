@@ -91,8 +91,8 @@
 
 | คำสั่ง | ไวยากรณ์ | พารามิเตอร์ | คำอธิบาย | ตัวอย่าง | การตอบกลับ |
 |--------|----------|------------|----------|----------|-----------|
-| AT+WIFI_AP_CH? | `AT+WIFI_AP_CH?` | ไม่มี | อ่านช่อง AP | `AT+WIFI_AP_CH?` | `1` |
-| AT+WIFI_AP_CH= | `AT+WIFI_AP_CH=<1-13>` | 1-13: ช่องสัญญาณ | ตั้งค่าช่อง AP | `AT+WIFI_AP_CH=6` | `OK` |
+| AT+WIFI_AP_CH? | `AT+WIFI_AP_CH?` | ไม่มี | อ่านช่อง AP (ไม่มีผล) | `AT+WIFI_AP_CH?` | `1` |
+| AT+WIFI_AP_CH= | `AT+WIFI_AP_CH=<1-13>` | 1-13: ช่องสัญญาณ | ตั้งค่าช่อง AP (ไม่มีผล) | `AT+WIFI_AP_CH=6` | `OK` |
 | AT+WIFI_AP_SSID? | `AT+WIFI_AP_SSID?` | ไม่มี | อ่านชื่อ AP | `AT+WIFI_AP_SSID?` | `ESP32APRS` |
 | AT+WIFI_AP_SSID= | `AT+WIFI_AP_SSID="<ชื่อ>"` | ชื่อ: SSID | ตั้งชื่อ AP | `AT+WIFI_AP_SSID="MyAP"` | `OK` |
 | AT+WIFI_AP_PASS? | `AT+WIFI_AP_PASS?` | ไม่มี | อ่านรหัสผ่าน AP | `AT+WIFI_AP_PASS?` | `12345678` |
@@ -121,19 +121,19 @@
 | AT+TIME= | `AT+TIME="YYYY-MM-DD HH:MM:SS"` | สตริงวันที่/เวลา | ตั้งเวลา | `AT+TIME="2024-02-23 14:30:00"` | `Set Time: 2024-02-23 14:30:00` |
 | AT+TIMEZONE? | `AT+TIMEZONE?` | ไม่มี | อ่านเขตเวลา | `AT+TIMEZONE?` | `7.000000` |
 | AT+TIMEZONE= | `AT+TIMEZONE=<ค่า>` | ค่า: ชั่วโมง (float) | ตั้งเขตเวลา | `AT+TIMEZONE=7.0` | `OK` |
-| AT+SYNCTIME? | `AT+SYNCTIME?` | ไม่มี | อ่านสถานะ NTP | `AT+SYNCTIME?` | `1` หรือ `0` |
-| AT+SYNCTIME= | `AT+SYNCTIME=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด NTP | `AT+SYNCTIME=1` | `OK` |
+| AT+SYNCTIME? | `AT+SYNCTIME?` | ไม่มี | อ่านสถานะ NTP (ไม่มีผล) | `AT+SYNCTIME?` | `1` หรือ `0` |
+| AT+SYNCTIME= | `AT+SYNCTIME=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด NTP (ไม่มีผล) | `AT+SYNCTIME=1` | `OK` |
 
 ---
 
 ## คำสั่ง Bluetooth
 
-> **หมายเหตุ:** คำสั่งเหล่านี้ใช้งานได้เฉพาะเมื่อเปิดฟีเจอร์ BLUETOOTH
+> **หมายเหตุ:** คำสั่งเหล่านี้ใช้งานได้เฉพาะเมื่อเปิดฟีเจอร์ BLUETOOTH บน ESP32 รุ่นแรก (`ttgo-lora32-v1_8MB`, `esp32-sh1106_8MB`) บันทึกค่าได้ แต่ Bluetooth ยังใช้งานไม่ได้
 
 | คำสั่ง | ไวยากรณ์ | พารามิเตอร์ | คำอธิบาย | ตัวอย่าง | การตอบกลับ |
 |--------|----------|------------|----------|----------|-----------|
-| AT+BT_SLAVE? | `AT+BT_SLAVE?` | ไม่มี | อ่านสถานะ Slave | `AT+BT_SLAVE?` | `1` หรือ `0` |
-| AT+BT_SLAVE= | `AT+BT_SLAVE=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด Slave | `AT+BT_SLAVE=1` | `OK` |
+| AT+BT_SLAVE? | `AT+BT_SLAVE?` | ไม่มี | อ่านสถานะ Slave (ไม่มีผล) | `AT+BT_SLAVE?` | `1` หรือ `0` |
+| AT+BT_SLAVE= | `AT+BT_SLAVE=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด Slave (ไม่มีผล) | `AT+BT_SLAVE=1` | `OK` |
 | AT+BT_MASTER? | `AT+BT_MASTER?` | ไม่มี | อ่านสถานะ Master | `AT+BT_MASTER?` | `1` หรือ `0` |
 | AT+BT_MASTER= | `AT+BT_MASTER=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด Master | `AT+BT_MASTER=1` | `OK` |
 | AT+BT_MODE? | `AT+BT_MODE?` | ไม่มี | อ่านโหมด Bluetooth | `AT+BT_MODE?` | `0` |
@@ -142,8 +142,8 @@
 | AT+BT_NAME= | `AT+BT_NAME="<ชื่อ>"` | ชื่อ: สตริง | ตั้งชื่ออุปกรณ์ | `AT+BT_NAME="MyAPRS"` | `OK` |
 | AT+BT_PIN? | `AT+BT_PIN?` | ไม่มี | อ่าน PIN | `AT+BT_PIN?` | `1234` |
 | AT+BT_PIN= | `AT+BT_PIN=<ค่า>` | ค่า: PIN | ตั้ง PIN | `AT+BT_PIN=1234` | `OK` |
-| AT+BT_POWER? | `AT+BT_POWER?` | ไม่มี | อ่านกำลังส่ง | `AT+BT_POWER?` | `0` |
-| AT+BT_POWER= | `AT+BT_POWER=<ค่า>` | ค่า: กำลังส่ง | ตั้งกำลังส่ง | `AT+BT_POWER=0` | `OK` |
+| AT+BT_POWER? | `AT+BT_POWER?` | ไม่มี | อ่านกำลังส่ง (ไม่มีผล) | `AT+BT_POWER?` | `0` |
+| AT+BT_POWER= | `AT+BT_POWER=<ค่า>` | ค่า: กำลังส่ง | ตั้งกำลังส่ง (ไม่มีผล) | `AT+BT_POWER=0` | `OK` |
 | AT+BT_UUID? | `AT+BT_UUID?` | ไม่มี | อ่าน UUID (ESP32-S3/C3) | `AT+BT_UUID?` | `00001801-...` |
 | AT+BT_UUID= | `AT+BT_UUID="<uuid>"` | uuid: สตริง | ตั้ง UUID | `AT+BT_UUID="00001801..."` | `OK` |
 | AT+BT_UUID_RX? | `AT+BT_UUID_RX?` | ไม่มี | อ่าน UUID RX | `AT+BT_UUID_RX?` | (UUID) |
@@ -184,8 +184,8 @@
 | AT+RF_POWER= | `AT+RF_POWER=<ค่า>` | ค่า: dBm | ตั้งกำลังส่ง | `AT+RF_POWER=17` | `OK` |
 | AT+RF_PREAMABLE? | `AT+RF_PREAMABLE?` | ไม่มี | อ่าน Preamble Length | `AT+RF_PREAMABLE?` | `8` |
 | AT+RF_PREAMABLE= | `AT+RF_PREAMABLE=<ค่า>` | ค่า: ความยาว | ตั้ง Preamble | `AT+RF_PREAMABLE=8` | `OK` |
-| AT+RF_LNA? | `AT+RF_LNA?` | ไม่มี | อ่าน LNA Gain | `AT+RF_LNA?` | `0` |
-| AT+RF_LNA= | `AT+RF_LNA=<ค่า>` | 0-6: 0 คืออัตโนมัติ (SX127x) | ตั้ง LNA Gain | `AT+RF_LNA=0` | `OK` |
+| AT+RF_LNA? | `AT+RF_LNA?` | ไม่มี | อ่าน LNA Gain (ไม่มีผล) | `AT+RF_LNA?` | `0` |
+| AT+RF_LNA= | `AT+RF_LNA=<ค่า>` | 0-6: 0 คืออัตโนมัติ (SX127x) | ตั้ง LNA Gain (ไม่มีผล gain ของ LNA ที่อยู่หน้าชิปตั้งได้ที่ LNA ในหน้า Radio) | `AT+RF_LNA=0` | `OK` |
 | AT+RF_AX25? | `AT+RF_AX25?` | ไม่มี | อ่านโหมด AX.25 | `AT+RF_AX25?` | `1` หรือ `0` |
 | AT+RF_AX25= | `AT+RF_AX25=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด AX.25 | `AT+RF_AX25=1` | `OK` |
 | AT+RF_SHAPING? | `AT+RF_SHAPING?` | ไม่มี | อ่าน Shaping | `AT+RF_SHAPING?` | `0` |
@@ -226,8 +226,8 @@
 | AT+RF_RESET_GPIO= | `AT+RF_RESET_GPIO=<ค่า>` | ค่า: GPIO | ตั้ง Reset GPIO | `AT+RF_RESET_GPIO=14` | `OK` |
 | AT+RF_DIO0_GPIO? | `AT+RF_DIO0_GPIO?` | ไม่มี | อ่าน DIO0 GPIO | `AT+RF_DIO0_GPIO?` | `2` |
 | AT+RF_DIO0_GPIO= | `AT+RF_DIO0_GPIO=<ค่า>` | ค่า: GPIO | ตั้ง DIO0 GPIO | `AT+RF_DIO0_GPIO=2` | `OK` |
-| AT+RF_DIO2_GPIO? | `AT+RF_DIO2_GPIO?` | ไม่มี | อ่าน DIO2 GPIO | `AT+RF_DIO2_GPIO?` | `0` |
-| AT+RF_DIO2_GPIO= | `AT+RF_DIO2_GPIO=<ค่า>` | ค่า: GPIO | ตั้ง DIO2 GPIO | `AT+RF_DIO2_GPIO=0` | `OK` |
+| AT+RF_DIO2_GPIO? | `AT+RF_DIO2_GPIO?` | ไม่มี | อ่าน DIO2 GPIO (ไม่มีผล) | `AT+RF_DIO2_GPIO?` | `0` |
+| AT+RF_DIO2_GPIO= | `AT+RF_DIO2_GPIO=<ค่า>` | ค่า: GPIO | ตั้ง DIO2 GPIO (ไม่มีผล) | `AT+RF_DIO2_GPIO=0` | `OK` |
 | AT+RF_NSS_GPIO? | `AT+RF_NSS_GPIO?` | ไม่มี | อ่าน NSS GPIO | `AT+RF_NSS_GPIO?` | `5` |
 | AT+RF_NSS_GPIO= | `AT+RF_NSS_GPIO=<ค่า>` | ค่า: GPIO | ตั้ง NSS GPIO | `AT+RF_NSS_GPIO=5` | `OK` |
 | AT+RF_SCLK_GPIO? | `AT+RF_SCLK_GPIO?` | ไม่มี | อ่าน SCLK GPIO | `AT+RF_SCLK_GPIO?` | `18` |
@@ -236,14 +236,14 @@
 | AT+RF_MISO_GPIO= | `AT+RF_MISO_GPIO=<ค่า>` | ค่า: GPIO | ตั้ง MISO GPIO | `AT+RF_MISO_GPIO=19` | `OK` |
 | AT+RF_MOSI_GPIO? | `AT+RF_MOSI_GPIO?` | ไม่มี | อ่าน MOSI GPIO | `AT+RF_MOSI_GPIO?` | `23` |
 | AT+RF_MOSI_GPIO= | `AT+RF_MOSI_GPIO=<ค่า>` | ค่า: GPIO | ตั้ง MOSI GPIO | `AT+RF_MOSI_GPIO=23` | `OK` |
-| AT+RF_TX_ACTIVE? | `AT+RF_TX_ACTIVE?` | ไม่มี | อ่าน TX Active State | `AT+RF_TX_ACTIVE?` | `1` หรือ `0` |
-| AT+RF_TX_ACTIVE= | `AT+RF_TX_ACTIVE=<0\|1>` | 0/1: Low/High | ตั้ง TX Active | `AT+RF_TX_ACTIVE=1` | `OK` |
-| AT+RF_RX_ACTIVE? | `AT+RF_RX_ACTIVE?` | ไม่มี | อ่าน RX Active State | `AT+RF_RX_ACTIVE?` | `1` หรือ `0` |
-| AT+RF_RX_ACTIVE= | `AT+RF_RX_ACTIVE=<0\|1>` | 0/1: Low/High | ตั้ง RX Active | `AT+RF_RX_ACTIVE=1` | `OK` |
-| AT+RF_RESET_ACTIVE? | `AT+RF_RESET_ACTIVE?` | ไม่มี | อ่าน Reset Active | `AT+RF_RESET_ACTIVE?` | `1` หรือ `0` |
-| AT+RF_RESET_ACTIVE= | `AT+RF_RESET_ACTIVE=<0\|1>` | 0/1: Low/High | ตั้ง Reset Active | `AT+RF_RESET_ACTIVE=1` | `OK` |
-| AT+RF_NSS_ACTIVE? | `AT+RF_NSS_ACTIVE?` | ไม่มี | อ่าน NSS Active | `AT+RF_NSS_ACTIVE?` | `1` หรือ `0` |
-| AT+RF_NSS_ACTIVE= | `AT+RF_NSS_ACTIVE=<0\|1>` | 0/1: Low/High | ตั้ง NSS Active | `AT+RF_NSS_ACTIVE=1` | `OK` |
+| AT+RF_TX_ACTIVE? | `AT+RF_TX_ACTIVE?` | ไม่มี | อ่าน TX Active State (ไม่มีผล) | `AT+RF_TX_ACTIVE?` | `1` หรือ `0` |
+| AT+RF_TX_ACTIVE= | `AT+RF_TX_ACTIVE=<0\|1>` | 0/1: Low/High | ตั้ง TX Active (ไม่มีผล) | `AT+RF_TX_ACTIVE=1` | `OK` |
+| AT+RF_RX_ACTIVE? | `AT+RF_RX_ACTIVE?` | ไม่มี | อ่าน RX Active State (ไม่มีผล) | `AT+RF_RX_ACTIVE?` | `1` หรือ `0` |
+| AT+RF_RX_ACTIVE= | `AT+RF_RX_ACTIVE=<0\|1>` | 0/1: Low/High | ตั้ง RX Active (ไม่มีผล) | `AT+RF_RX_ACTIVE=1` | `OK` |
+| AT+RF_RESET_ACTIVE? | `AT+RF_RESET_ACTIVE?` | ไม่มี | อ่าน Reset Active (ไม่มีผล) | `AT+RF_RESET_ACTIVE?` | `1` หรือ `0` |
+| AT+RF_RESET_ACTIVE= | `AT+RF_RESET_ACTIVE=<0\|1>` | 0/1: Low/High | ตั้ง Reset Active (ไม่มีผล) | `AT+RF_RESET_ACTIVE=1` | `OK` |
+| AT+RF_NSS_ACTIVE? | `AT+RF_NSS_ACTIVE?` | ไม่มี | อ่าน NSS Active (ไม่มีผล) | `AT+RF_NSS_ACTIVE?` | `1` หรือ `0` |
+| AT+RF_NSS_ACTIVE= | `AT+RF_NSS_ACTIVE=<0\|1>` | 0/1: Low/High | ตั้ง NSS Active (ไม่มีผล) | `AT+RF_NSS_ACTIVE=1` | `OK` |
 
 > **หมายเหตุ:** คำสั่ง RF1 (เช่น `AT+RF1_FREQ`, `AT+RF1_GPIO`, `AT+RF1_CAD`) ใช้สำหรับ RF ช่องที่ 2 (ถ้ามี)
 
@@ -417,8 +417,8 @@
 | AT+TRK_COMPRESS= | `AT+TRK_COMPRESS=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด Compression | `AT+TRK_COMPRESS=1` | `OK` |
 | AT+TRK_ALTITUDE? | `AT+TRK_ALTITUDE?` | ไม่มี | อ่าน Altitude Report | `AT+TRK_ALTITUDE?` | `1` หรือ `0` |
 | AT+TRK_ALTITUDE= | `AT+TRK_ALTITUDE=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด Altitude | `AT+TRK_ALTITUDE=1` | `OK` |
-| AT+TRK_LOG? | `AT+TRK_LOG?` | ไม่มี | อ่าน Logging | `AT+TRK_LOG?` | `1` หรือ `0` |
-| AT+TRK_LOG= | `AT+TRK_LOG=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด Logging | `AT+TRK_LOG=1` | `OK` |
+| AT+TRK_LOG? | `AT+TRK_LOG?` | ไม่มี | อ่าน Logging (ไม่มีผล) | `AT+TRK_LOG?` | `1` หรือ `0` |
+| AT+TRK_LOG= | `AT+TRK_LOG=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด Logging (ไม่มีผล) | `AT+TRK_LOG=1` | `OK` |
 | AT+TRK_RSSI? | `AT+TRK_RSSI?` | ไม่มี | อ่าน RSSI Report | `AT+TRK_RSSI?` | `1` หรือ `0` |
 | AT+TRK_RSSI= | `AT+TRK_RSSI=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด RSSI | `AT+TRK_RSSI=1` | `OK` |
 | AT+TRK_SAT? | `AT+TRK_SAT?` | ไม่มี | อ่าน Satellite Report (ไม่มีผล) | `AT+TRK_SAT?` | `1` หรือ `0` |
@@ -506,8 +506,8 @@
 | AT+OLED_TIMEOUT= | `AT+OLED_TIMEOUT=<ค่า>` | ค่า: วินาที | ตั้ง Timeout | `AT+OLED_TIMEOUT=60` | `OK` |
 | AT+DIM? | `AT+DIM?` | ไม่มี | อ่านระดับ Dimming | `AT+DIM?` | `0` |
 | AT+DIM= | `AT+DIM=<ค่า>` | ค่า: ระดับ | ตั้ง Dimming | `AT+DIM=0` | `OK` |
-| AT+CONTRAST? | `AT+CONTRAST?` | ไม่มี | อ่าน Contrast | `AT+CONTRAST?` | `0` |
-| AT+CONTRAST= | `AT+CONTRAST=<ค่า>` | ค่า: ระดับ | ตั้ง Contrast | `AT+CONTRAST=0` | `OK` |
+| AT+CONTRAST? | `AT+CONTRAST?` | ไม่มี | อ่าน Contrast (ไม่มีผล) | `AT+CONTRAST?` | `0` |
+| AT+CONTRAST= | `AT+CONTRAST=<ค่า>` | ค่า: ระดับ | ตั้ง Contrast (ไม่มีผล) | `AT+CONTRAST=0` | `OK` |
 | AT+STARTUP? | `AT+STARTUP?` | ไม่มี | อ่านหน้าจอเริ่มต้น | `AT+STARTUP?` | `0` |
 | AT+STARTUP= | `AT+STARTUP=<ค่า>` | ค่า: ประเภท | ตั้งหน้าจอเริ่มต้น | `AT+STARTUP=0` | `OK` |
 | AT+H_UP? | `AT+H_UP?` | ไม่มี | อ่าน H-up Display | `AT+H_UP?` | `1` หรือ `0` |
@@ -593,8 +593,8 @@
 |--------|----------|------------|----------|----------|-----------|
 | AT+GNSS_ENABLE? | `AT+GNSS_ENABLE?` | ไม่มี | อ่านสถานะ GNSS | `AT+GNSS_ENABLE?` | `1` หรือ `0` |
 | AT+GNSS_ENABLE= | `AT+GNSS_ENABLE=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด GNSS | `AT+GNSS_ENABLE=1` | `OK` |
-| AT+GNSS_PPS_GPIO? | `AT+GNSS_PPS_GPIO?` | ไม่มี | อ่าน PPS GPIO | `AT+GNSS_PPS_GPIO?` | `0` |
-| AT+GNSS_PPS_GPIO= | `AT+GNSS_PPS_GPIO=<ค่า>` | ค่า: GPIO | ตั้ง PPS GPIO | `AT+GNSS_PPS_GPIO=0` | `OK` |
+| AT+GNSS_PPS_GPIO? | `AT+GNSS_PPS_GPIO?` | ไม่มี | อ่าน PPS GPIO (ไม่มีผล) | `AT+GNSS_PPS_GPIO?` | `0` |
+| AT+GNSS_PPS_GPIO= | `AT+GNSS_PPS_GPIO=<ค่า>` | ค่า: GPIO | ตั้ง PPS GPIO (ไม่มีผล) | `AT+GNSS_PPS_GPIO=0` | `OK` |
 | AT+GNSS_CHANNEL? | `AT+GNSS_CHANNEL?` | ไม่มี | อ่าน Channel | `AT+GNSS_CHANNEL?` | `0` |
 | AT+GNSS_CHANNEL= | `AT+GNSS_CHANNEL=<ค่า>` | ค่า: channel | ตั้ง Channel | `AT+GNSS_CHANNEL=0` | `OK` |
 | AT+GNSS_TCP_PORT? | `AT+GNSS_TCP_PORT?` | ไม่มี | อ่าน TCP Port | `AT+GNSS_TCP_PORT?` | `0` |
@@ -618,8 +618,8 @@
 | AT+I2C_SDA_PIN= | `AT+I2C_SDA_PIN=<ค่า>` | ค่า: GPIO | ตั้ง SDA Pin | `AT+I2C_SDA_PIN=21` | `OK` |
 | AT+I2C_SCK_PIN? | `AT+I2C_SCK_PIN?` | ไม่มี | อ่าน SCK Pin | `AT+I2C_SCK_PIN?` | `22` |
 | AT+I2C_SCK_PIN= | `AT+I2C_SCK_PIN=<ค่า>` | ค่า: GPIO | ตั้ง SCK Pin | `AT+I2C_SCK_PIN=22` | `OK` |
-| AT+I2C_RST_PIN? | `AT+I2C_RST_PIN?` | ไม่มี | อ่าน Reset Pin | `AT+I2C_RST_PIN?` | `0` |
-| AT+I2C_RST_PIN= | `AT+I2C_RST_PIN=<ค่า>` | ค่า: GPIO | ตั้ง Reset Pin | `AT+I2C_RST_PIN=0` | `OK` |
+| AT+I2C_RST_PIN? | `AT+I2C_RST_PIN?` | ไม่มี | อ่าน Reset Pin (ไม่มีผล) | `AT+I2C_RST_PIN?` | `0` |
+| AT+I2C_RST_PIN= | `AT+I2C_RST_PIN=<ค่า>` | ค่า: GPIO | ตั้ง Reset Pin (ไม่มีผล) | `AT+I2C_RST_PIN=0` | `OK` |
 | AT+I2C_FREQ? | `AT+I2C_FREQ?` | ไม่มี | อ่านความถี่ | `AT+I2C_FREQ?` | `400000` |
 | AT+I2C_FREQ= | `AT+I2C_FREQ=<ค่า>` | ค่า: Hz | ตั้งความถี่ | `AT+I2C_FREQ=400000` | `OK` |
 
@@ -650,8 +650,8 @@
 | AT+UART0_TX_GPIO= | `AT+UART0_TX_GPIO=<ค่า>` | ค่า: GPIO | ตั้ง TX GPIO | `AT+UART0_TX_GPIO=1` | `OK` |
 | AT+UART0_RX_GPIO? | `AT+UART0_RX_GPIO?` | ไม่มี | อ่าน RX GPIO | `AT+UART0_RX_GPIO?` | `3` |
 | AT+UART0_RX_GPIO= | `AT+UART0_RX_GPIO=<ค่า>` | ค่า: GPIO | ตั้ง RX GPIO | `AT+UART0_RX_GPIO=3` | `OK` |
-| AT+UART0_RTS_GPIO? | `AT+UART0_RTS_GPIO?` | ไม่มี | อ่าน RTS GPIO | `AT+UART0_RTS_GPIO?` | `0` |
-| AT+UART0_RTS_GPIO= | `AT+UART0_RTS_GPIO=<ค่า>` | ค่า: GPIO | ตั้ง RTS GPIO | `AT+UART0_RTS_GPIO=0` | `OK` |
+| AT+UART0_RTS_GPIO? | `AT+UART0_RTS_GPIO?` | ไม่มี | อ่าน RTS GPIO (ไม่มีผล) | `AT+UART0_RTS_GPIO?` | `0` |
+| AT+UART0_RTS_GPIO= | `AT+UART0_RTS_GPIO=<ค่า>` | ค่า: GPIO | ตั้ง RTS GPIO (ไม่มีผล) | `AT+UART0_RTS_GPIO=0` | `OK` |
 
 ### UART1
 
@@ -663,8 +663,8 @@
 | AT+UART1_TX_GPIO= | `AT+UART1_TX_GPIO=<ค่า>` | ค่า: GPIO | ตั้ง TX GPIO | `AT+UART1_TX_GPIO=0` | `OK` |
 | AT+UART1_RX_GPIO? | `AT+UART1_RX_GPIO?` | ไม่มี | อ่าน RX GPIO | `AT+UART1_RX_GPIO?` | `0` |
 | AT+UART1_RX_GPIO= | `AT+UART1_RX_GPIO=<ค่า>` | ค่า: GPIO | ตั้ง RX GPIO | `AT+UART1_RX_GPIO=0` | `OK` |
-| AT+UART1_RTS_GPIO? | `AT+UART1_RTS_GPIO?` | ไม่มี | อ่าน RTS GPIO | `AT+UART1_RTS_GPIO?` | `0` |
-| AT+UART1_RTS_GPIO= | `AT+UART1_RTS_GPIO=<ค่า>` | ค่า: GPIO | ตั้ง RTS GPIO | `AT+UART1_RTS_GPIO=0` | `OK` |
+| AT+UART1_RTS_GPIO? | `AT+UART1_RTS_GPIO?` | ไม่มี | อ่าน RTS GPIO (ไม่มีผล) | `AT+UART1_RTS_GPIO?` | `0` |
+| AT+UART1_RTS_GPIO= | `AT+UART1_RTS_GPIO=<ค่า>` | ค่า: GPIO | ตั้ง RTS GPIO (ไม่มีผล) | `AT+UART1_RTS_GPIO=0` | `OK` |
 
 ### UART2
 
@@ -724,8 +724,8 @@
 | AT+MQTT_PORT= | `AT+MQTT_PORT=<ค่า>` | ค่า: port | ตั้ง Port | `AT+MQTT_PORT=1883` | `OK` |
 | AT+MQTT_TOPIC_FLAG? | `AT+MQTT_TOPIC_FLAG?` | ไม่มี | อ่าน Topic Flag | `AT+MQTT_TOPIC_FLAG?` | `0` |
 | AT+MQTT_TOPIC_FLAG= | `AT+MQTT_TOPIC_FLAG=<ค่า>` | ผลบวก: 1 packet, 2 weather | ตั้ง Topic Flag | `AT+MQTT_TOPIC_FLAG=0` | `OK` |
-| AT+MQTT_SUBSCRIBE_FLAG? | `AT+MQTT_SUBSCRIBE_FLAG?` | ไม่มี | อ่าน Subscribe Flag | `AT+MQTT_SUBSCRIBE_FLAG?` | `0` |
-| AT+MQTT_SUBSCRIBE_FLAG= | `AT+MQTT_SUBSCRIBE_FLAG=<ค่า>` | ค่า: flag | ตั้ง Subscribe Flag | `AT+MQTT_SUBSCRIBE_FLAG=0` | `OK` |
+| AT+MQTT_SUBSCRIBE_FLAG? | `AT+MQTT_SUBSCRIBE_FLAG?` | ไม่มี | อ่าน Subscribe Flag (ไม่มีผล) | `AT+MQTT_SUBSCRIBE_FLAG?` | `0` |
+| AT+MQTT_SUBSCRIBE_FLAG= | `AT+MQTT_SUBSCRIBE_FLAG=<ค่า>` | ค่า: flag | ตั้ง Subscribe Flag (ไม่มีผล) | `AT+MQTT_SUBSCRIBE_FLAG=0` | `OK` |
 
 ---
 

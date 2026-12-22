@@ -94,8 +94,8 @@ The commands in one APRS message are checked together, so there the order does n
 
 | Command | Syntax | Parameters | Description | Example | Response |
 |---------|--------|------------|-------------|---------|----------|
-| AT+WIFI_AP_CH? | `AT+WIFI_AP_CH?` | None | Get AP channel | `AT+WIFI_AP_CH?` | `1` |
-| AT+WIFI_AP_CH= | `AT+WIFI_AP_CH=<1-13>` | 1-13: channel | Set AP channel | `AT+WIFI_AP_CH=6` | `OK` |
+| AT+WIFI_AP_CH? | `AT+WIFI_AP_CH?` | None | Get AP channel (no effect) | `AT+WIFI_AP_CH?` | `1` |
+| AT+WIFI_AP_CH= | `AT+WIFI_AP_CH=<1-13>` | 1-13: channel | Set AP channel (no effect) | `AT+WIFI_AP_CH=6` | `OK` |
 | AT+WIFI_AP_SSID? | `AT+WIFI_AP_SSID?` | None | Get AP SSID | `AT+WIFI_AP_SSID?` | `ESP32APRS` |
 | AT+WIFI_AP_SSID= | `AT+WIFI_AP_SSID="<ssid>"` | ssid: string | Set AP SSID | `AT+WIFI_AP_SSID="MyAP"` | `OK` |
 | AT+WIFI_AP_PASS? | `AT+WIFI_AP_PASS?` | None | Get AP password | `AT+WIFI_AP_PASS?` | `12345678` |
@@ -124,19 +124,19 @@ The commands in one APRS message are checked together, so there the order does n
 | AT+TIME= | `AT+TIME="YYYY-MM-DD HH:MM:SS"` | datetime string | Set time | `AT+TIME="2024-02-23 14:30:00"` | `Set Time: 2024-02-23 14:30:00` |
 | AT+TIMEZONE? | `AT+TIMEZONE?` | None | Get timezone | `AT+TIMEZONE?` | `7.000000` |
 | AT+TIMEZONE= | `AT+TIMEZONE=<value>` | value: hours (float) | Set timezone | `AT+TIMEZONE=7.0` | `OK` |
-| AT+SYNCTIME? | `AT+SYNCTIME?` | None | Get NTP sync status | `AT+SYNCTIME?` | `1` or `0` |
-| AT+SYNCTIME= | `AT+SYNCTIME=<0\|1>` | 0/1: disable/enable | Enable/disable NTP | `AT+SYNCTIME=1` | `OK` |
+| AT+SYNCTIME? | `AT+SYNCTIME?` | None | Get NTP sync status (no effect) | `AT+SYNCTIME?` | `1` or `0` |
+| AT+SYNCTIME= | `AT+SYNCTIME=<0\|1>` | 0/1: disable/enable | Enable/disable NTP (no effect) | `AT+SYNCTIME=1` | `OK` |
 
 ---
 
 ## Bluetooth Commands
 
-> **Note:** These commands are available only when BLUETOOTH feature is enabled
+> **Note:** These commands are available only when BLUETOOTH feature is enabled. On the classic ESP32 (`ttgo-lora32-v1_8MB`, `esp32-sh1106_8MB`) they are stored, but Bluetooth does not work there.
 
 | Command | Syntax | Parameters | Description | Example | Response |
 |---------|--------|------------|-------------|---------|----------|
-| AT+BT_SLAVE? | `AT+BT_SLAVE?` | None | Get Slave status | `AT+BT_SLAVE?` | `1` or `0` |
-| AT+BT_SLAVE= | `AT+BT_SLAVE=<0\|1>` | 0/1: disable/enable | Enable/disable Slave | `AT+BT_SLAVE=1` | `OK` |
+| AT+BT_SLAVE? | `AT+BT_SLAVE?` | None | Get Slave status (no effect) | `AT+BT_SLAVE?` | `1` or `0` |
+| AT+BT_SLAVE= | `AT+BT_SLAVE=<0\|1>` | 0/1: disable/enable | Enable/disable Slave (no effect) | `AT+BT_SLAVE=1` | `OK` |
 | AT+BT_MASTER? | `AT+BT_MASTER?` | None | Get Master status | `AT+BT_MASTER?` | `1` or `0` |
 | AT+BT_MASTER= | `AT+BT_MASTER=<0\|1>` | 0/1: disable/enable | Enable/disable Master | `AT+BT_MASTER=1` | `OK` |
 | AT+BT_MODE? | `AT+BT_MODE?` | None | Get Bluetooth mode | `AT+BT_MODE?` | `0` |
@@ -145,8 +145,8 @@ The commands in one APRS message are checked together, so there the order does n
 | AT+BT_NAME= | `AT+BT_NAME="<name>"` | name: string | Set device name | `AT+BT_NAME="MyAPRS"` | `OK` |
 | AT+BT_PIN? | `AT+BT_PIN?` | None | Get PIN | `AT+BT_PIN?` | `1234` |
 | AT+BT_PIN= | `AT+BT_PIN=<value>` | value: PIN | Set PIN | `AT+BT_PIN=1234` | `OK` |
-| AT+BT_POWER? | `AT+BT_POWER?` | None | Get power | `AT+BT_POWER?` | `0` |
-| AT+BT_POWER= | `AT+BT_POWER=<value>` | value: power | Set power | `AT+BT_POWER=0` | `OK` |
+| AT+BT_POWER? | `AT+BT_POWER?` | None | Get power (no effect) | `AT+BT_POWER?` | `0` |
+| AT+BT_POWER= | `AT+BT_POWER=<value>` | value: power | Set power (no effect) | `AT+BT_POWER=0` | `OK` |
 | AT+BT_UUID? | `AT+BT_UUID?` | None | Get UUID (ESP32-S3/C3) | `AT+BT_UUID?` | `00001801-...` |
 | AT+BT_UUID= | `AT+BT_UUID="<uuid>"` | uuid: string | Set UUID | `AT+BT_UUID="00001801..."` | `OK` |
 | AT+BT_UUID_RX? | `AT+BT_UUID_RX?` | None | Get RX UUID | `AT+BT_UUID_RX?` | (UUID) |
@@ -187,8 +187,8 @@ The commands in one APRS message are checked together, so there the order does n
 | AT+RF_POWER= | `AT+RF_POWER=<value>` | value: dBm | Set power | `AT+RF_POWER=17` | `OK` |
 | AT+RF_PREAMABLE? | `AT+RF_PREAMABLE?` | None | Get Preamble Length | `AT+RF_PREAMABLE?` | `8` |
 | AT+RF_PREAMABLE= | `AT+RF_PREAMABLE=<value>` | value: length | Set Preamble | `AT+RF_PREAMABLE=8` | `OK` |
-| AT+RF_LNA? | `AT+RF_LNA?` | None | Get LNA Gain | `AT+RF_LNA?` | `0` |
-| AT+RF_LNA= | `AT+RF_LNA=<value>` | 0-6: 0 is automatic (SX127x) | Set LNA Gain | `AT+RF_LNA=0` | `OK` |
+| AT+RF_LNA? | `AT+RF_LNA?` | None | Get LNA Gain (no effect) | `AT+RF_LNA?` | `0` |
+| AT+RF_LNA= | `AT+RF_LNA=<value>` | 0-6: 0 is automatic (SX127x) | Set LNA Gain (no effect: the gain of an LNA before the chip is LNA on the page Radio) | `AT+RF_LNA=0` | `OK` |
 | AT+RF_AX25? | `AT+RF_AX25?` | None | Get AX.25 mode | `AT+RF_AX25?` | `1` or `0` |
 | AT+RF_AX25= | `AT+RF_AX25=<0\|1>` | 0/1: disable/enable | Enable/disable AX.25 | `AT+RF_AX25=1` | `OK` |
 | AT+RF_SHAPING? | `AT+RF_SHAPING?` | None | Get Shaping | `AT+RF_SHAPING?` | `0` |
@@ -229,8 +229,8 @@ at the end of a script that changes the radio.
 | AT+RF_RESET_GPIO= | `AT+RF_RESET_GPIO=<value>` | value: GPIO | Set Reset GPIO | `AT+RF_RESET_GPIO=14` | `OK` |
 | AT+RF_DIO0_GPIO? | `AT+RF_DIO0_GPIO?` | None | Get DIO0 GPIO | `AT+RF_DIO0_GPIO?` | `2` |
 | AT+RF_DIO0_GPIO= | `AT+RF_DIO0_GPIO=<value>` | value: GPIO | Set DIO0 GPIO | `AT+RF_DIO0_GPIO=2` | `OK` |
-| AT+RF_DIO2_GPIO? | `AT+RF_DIO2_GPIO?` | None | Get DIO2 GPIO | `AT+RF_DIO2_GPIO?` | `0` |
-| AT+RF_DIO2_GPIO= | `AT+RF_DIO2_GPIO=<value>` | value: GPIO | Set DIO2 GPIO | `AT+RF_DIO2_GPIO=0` | `OK` |
+| AT+RF_DIO2_GPIO? | `AT+RF_DIO2_GPIO?` | None | Get DIO2 GPIO (no effect) | `AT+RF_DIO2_GPIO?` | `0` |
+| AT+RF_DIO2_GPIO= | `AT+RF_DIO2_GPIO=<value>` | value: GPIO | Set DIO2 GPIO (no effect) | `AT+RF_DIO2_GPIO=0` | `OK` |
 | AT+RF_NSS_GPIO? | `AT+RF_NSS_GPIO?` | None | Get NSS GPIO | `AT+RF_NSS_GPIO?` | `5` |
 | AT+RF_NSS_GPIO= | `AT+RF_NSS_GPIO=<value>` | value: GPIO | Set NSS GPIO | `AT+RF_NSS_GPIO=5` | `OK` |
 | AT+RF_SCLK_GPIO? | `AT+RF_SCLK_GPIO?` | None | Get SCLK GPIO | `AT+RF_SCLK_GPIO?` | `18` |
@@ -239,14 +239,14 @@ at the end of a script that changes the radio.
 | AT+RF_MISO_GPIO= | `AT+RF_MISO_GPIO=<value>` | value: GPIO | Set MISO GPIO | `AT+RF_MISO_GPIO=19` | `OK` |
 | AT+RF_MOSI_GPIO? | `AT+RF_MOSI_GPIO?` | None | Get MOSI GPIO | `AT+RF_MOSI_GPIO?` | `23` |
 | AT+RF_MOSI_GPIO= | `AT+RF_MOSI_GPIO=<value>` | value: GPIO | Set MOSI GPIO | `AT+RF_MOSI_GPIO=23` | `OK` |
-| AT+RF_TX_ACTIVE? | `AT+RF_TX_ACTIVE?` | None | Get TX Active State | `AT+RF_TX_ACTIVE?` | `1` or `0` |
-| AT+RF_TX_ACTIVE= | `AT+RF_TX_ACTIVE=<0\|1>` | 0/1: Low/High | Set TX Active | `AT+RF_TX_ACTIVE=1` | `OK` |
-| AT+RF_RX_ACTIVE? | `AT+RF_RX_ACTIVE?` | None | Get RX Active State | `AT+RF_RX_ACTIVE?` | `1` or `0` |
-| AT+RF_RX_ACTIVE= | `AT+RF_RX_ACTIVE=<0\|1>` | 0/1: Low/High | Set RX Active | `AT+RF_RX_ACTIVE=1` | `OK` |
-| AT+RF_RESET_ACTIVE? | `AT+RF_RESET_ACTIVE?` | None | Get Reset Active | `AT+RF_RESET_ACTIVE?` | `1` or `0` |
-| AT+RF_RESET_ACTIVE= | `AT+RF_RESET_ACTIVE=<0\|1>` | 0/1: Low/High | Set Reset Active | `AT+RF_RESET_ACTIVE=1` | `OK` |
-| AT+RF_NSS_ACTIVE? | `AT+RF_NSS_ACTIVE?` | None | Get NSS Active | `AT+RF_NSS_ACTIVE?` | `1` or `0` |
-| AT+RF_NSS_ACTIVE= | `AT+RF_NSS_ACTIVE=<0\|1>` | 0/1: Low/High | Set NSS Active | `AT+RF_NSS_ACTIVE=1` | `OK` |
+| AT+RF_TX_ACTIVE? | `AT+RF_TX_ACTIVE?` | None | Get TX Active State (no effect) | `AT+RF_TX_ACTIVE?` | `1` or `0` |
+| AT+RF_TX_ACTIVE= | `AT+RF_TX_ACTIVE=<0\|1>` | 0/1: Low/High | Set TX Active (no effect) | `AT+RF_TX_ACTIVE=1` | `OK` |
+| AT+RF_RX_ACTIVE? | `AT+RF_RX_ACTIVE?` | None | Get RX Active State (no effect) | `AT+RF_RX_ACTIVE?` | `1` or `0` |
+| AT+RF_RX_ACTIVE= | `AT+RF_RX_ACTIVE=<0\|1>` | 0/1: Low/High | Set RX Active (no effect) | `AT+RF_RX_ACTIVE=1` | `OK` |
+| AT+RF_RESET_ACTIVE? | `AT+RF_RESET_ACTIVE?` | None | Get Reset Active (no effect) | `AT+RF_RESET_ACTIVE?` | `1` or `0` |
+| AT+RF_RESET_ACTIVE= | `AT+RF_RESET_ACTIVE=<0\|1>` | 0/1: Low/High | Set Reset Active (no effect) | `AT+RF_RESET_ACTIVE=1` | `OK` |
+| AT+RF_NSS_ACTIVE? | `AT+RF_NSS_ACTIVE?` | None | Get NSS Active (no effect) | `AT+RF_NSS_ACTIVE?` | `1` or `0` |
+| AT+RF_NSS_ACTIVE= | `AT+RF_NSS_ACTIVE=<0\|1>` | 0/1: Low/High | Set NSS Active (no effect) | `AT+RF_NSS_ACTIVE=1` | `OK` |
 
 > **Note:** RF1 commands (e.g., `AT+RF1_FREQ`, `AT+RF1_GPIO`, `AT+RF1_CAD`) are for RF channel 2 (if available)
 
@@ -420,8 +420,8 @@ at the end of a script that changes the radio.
 | AT+TRK_COMPRESS= | `AT+TRK_COMPRESS=<0\|1>` | 0/1: disable/enable | Enable/disable Compression | `AT+TRK_COMPRESS=1` | `OK` |
 | AT+TRK_ALTITUDE? | `AT+TRK_ALTITUDE?` | None | Get Altitude Report | `AT+TRK_ALTITUDE?` | `1` or `0` |
 | AT+TRK_ALTITUDE= | `AT+TRK_ALTITUDE=<0\|1>` | 0/1: disable/enable | Enable/disable Altitude | `AT+TRK_ALTITUDE=1` | `OK` |
-| AT+TRK_LOG? | `AT+TRK_LOG?` | None | Get Logging | `AT+TRK_LOG?` | `1` or `0` |
-| AT+TRK_LOG= | `AT+TRK_LOG=<0\|1>` | 0/1: disable/enable | Enable/disable Logging | `AT+TRK_LOG=1` | `OK` |
+| AT+TRK_LOG? | `AT+TRK_LOG?` | None | Get Logging (no effect) | `AT+TRK_LOG?` | `1` or `0` |
+| AT+TRK_LOG= | `AT+TRK_LOG=<0\|1>` | 0/1: disable/enable | Enable/disable Logging (no effect) | `AT+TRK_LOG=1` | `OK` |
 | AT+TRK_RSSI? | `AT+TRK_RSSI?` | None | Get RSSI Report | `AT+TRK_RSSI?` | `1` or `0` |
 | AT+TRK_RSSI= | `AT+TRK_RSSI=<0\|1>` | 0/1: disable/enable | Enable/disable RSSI | `AT+TRK_RSSI=1` | `OK` |
 | AT+TRK_SAT? | `AT+TRK_SAT?` | None | Get Satellite Report (no effect) | `AT+TRK_SAT?` | `1` or `0` |
@@ -509,8 +509,8 @@ at the end of a script that changes the radio.
 | AT+OLED_TIMEOUT= | `AT+OLED_TIMEOUT=<value>` | value: seconds | Set Timeout | `AT+OLED_TIMEOUT=60` | `OK` |
 | AT+DIM? | `AT+DIM?` | None | Get Dimming Level | `AT+DIM?` | `0` |
 | AT+DIM= | `AT+DIM=<value>` | value: level | Set Dimming | `AT+DIM=0` | `OK` |
-| AT+CONTRAST? | `AT+CONTRAST?` | None | Get Contrast | `AT+CONTRAST?` | `0` |
-| AT+CONTRAST= | `AT+CONTRAST=<value>` | value: level | Set Contrast | `AT+CONTRAST=0` | `OK` |
+| AT+CONTRAST? | `AT+CONTRAST?` | None | Get Contrast (no effect) | `AT+CONTRAST?` | `0` |
+| AT+CONTRAST= | `AT+CONTRAST=<value>` | value: level | Set Contrast (no effect) | `AT+CONTRAST=0` | `OK` |
 | AT+STARTUP? | `AT+STARTUP?` | None | Get Startup Screen | `AT+STARTUP?` | `0` |
 | AT+STARTUP= | `AT+STARTUP=<value>` | value: type | Set Startup Screen | `AT+STARTUP=0` | `OK` |
 | AT+H_UP? | `AT+H_UP?` | None | Get H-up Display | `AT+H_UP?` | `1` or `0` |
@@ -596,8 +596,8 @@ The reply holds whole lines only. Its first line is `ROWS:<sent>/<found>`: if th
 |---------|--------|------------|-------------|---------|----------|
 | AT+GNSS_ENABLE? | `AT+GNSS_ENABLE?` | None | Get GNSS status | `AT+GNSS_ENABLE?` | `1` or `0` |
 | AT+GNSS_ENABLE= | `AT+GNSS_ENABLE=<0\|1>` | 0/1: disable/enable | Enable/disable GNSS | `AT+GNSS_ENABLE=1` | `OK` |
-| AT+GNSS_PPS_GPIO? | `AT+GNSS_PPS_GPIO?` | None | Get PPS GPIO | `AT+GNSS_PPS_GPIO?` | `0` |
-| AT+GNSS_PPS_GPIO= | `AT+GNSS_PPS_GPIO=<value>` | value: GPIO | Set PPS GPIO | `AT+GNSS_PPS_GPIO=0` | `OK` |
+| AT+GNSS_PPS_GPIO? | `AT+GNSS_PPS_GPIO?` | None | Get PPS GPIO (no effect) | `AT+GNSS_PPS_GPIO?` | `0` |
+| AT+GNSS_PPS_GPIO= | `AT+GNSS_PPS_GPIO=<value>` | value: GPIO | Set PPS GPIO (no effect) | `AT+GNSS_PPS_GPIO=0` | `OK` |
 | AT+GNSS_CHANNEL? | `AT+GNSS_CHANNEL?` | None | Get Channel | `AT+GNSS_CHANNEL?` | `0` |
 | AT+GNSS_CHANNEL= | `AT+GNSS_CHANNEL=<value>` | value: channel | Set Channel | `AT+GNSS_CHANNEL=0` | `OK` |
 | AT+GNSS_TCP_PORT? | `AT+GNSS_TCP_PORT?` | None | Get TCP Port | `AT+GNSS_TCP_PORT?` | `0` |
@@ -621,8 +621,8 @@ The reply holds whole lines only. Its first line is `ROWS:<sent>/<found>`: if th
 | AT+I2C_SDA_PIN= | `AT+I2C_SDA_PIN=<value>` | value: GPIO | Set SDA Pin | `AT+I2C_SDA_PIN=21` | `OK` |
 | AT+I2C_SCK_PIN? | `AT+I2C_SCK_PIN?` | None | Get SCK Pin | `AT+I2C_SCK_PIN?` | `22` |
 | AT+I2C_SCK_PIN= | `AT+I2C_SCK_PIN=<value>` | value: GPIO | Set SCK Pin | `AT+I2C_SCK_PIN=22` | `OK` |
-| AT+I2C_RST_PIN? | `AT+I2C_RST_PIN?` | None | Get Reset Pin | `AT+I2C_RST_PIN?` | `0` |
-| AT+I2C_RST_PIN= | `AT+I2C_RST_PIN=<value>` | value: GPIO | Set Reset Pin | `AT+I2C_RST_PIN=0` | `OK` |
+| AT+I2C_RST_PIN? | `AT+I2C_RST_PIN?` | None | Get Reset Pin (no effect) | `AT+I2C_RST_PIN?` | `0` |
+| AT+I2C_RST_PIN= | `AT+I2C_RST_PIN=<value>` | value: GPIO | Set Reset Pin (no effect) | `AT+I2C_RST_PIN=0` | `OK` |
 | AT+I2C_FREQ? | `AT+I2C_FREQ?` | None | Get Frequency | `AT+I2C_FREQ?` | `400000` |
 | AT+I2C_FREQ= | `AT+I2C_FREQ=<value>` | value: Hz | Set Frequency | `AT+I2C_FREQ=400000` | `OK` |
 
@@ -653,8 +653,8 @@ The reply holds whole lines only. Its first line is `ROWS:<sent>/<found>`: if th
 | AT+UART0_TX_GPIO= | `AT+UART0_TX_GPIO=<value>` | value: GPIO | Set TX GPIO | `AT+UART0_TX_GPIO=1` | `OK` |
 | AT+UART0_RX_GPIO? | `AT+UART0_RX_GPIO?` | None | Get RX GPIO | `AT+UART0_RX_GPIO?` | `3` |
 | AT+UART0_RX_GPIO= | `AT+UART0_RX_GPIO=<value>` | value: GPIO | Set RX GPIO | `AT+UART0_RX_GPIO=3` | `OK` |
-| AT+UART0_RTS_GPIO? | `AT+UART0_RTS_GPIO?` | None | Get RTS GPIO | `AT+UART0_RTS_GPIO?` | `0` |
-| AT+UART0_RTS_GPIO= | `AT+UART0_RTS_GPIO=<value>` | value: GPIO | Set RTS GPIO | `AT+UART0_RTS_GPIO=0` | `OK` |
+| AT+UART0_RTS_GPIO? | `AT+UART0_RTS_GPIO?` | None | Get RTS GPIO (no effect) | `AT+UART0_RTS_GPIO?` | `0` |
+| AT+UART0_RTS_GPIO= | `AT+UART0_RTS_GPIO=<value>` | value: GPIO | Set RTS GPIO (no effect) | `AT+UART0_RTS_GPIO=0` | `OK` |
 
 ### UART1
 
@@ -666,8 +666,8 @@ The reply holds whole lines only. Its first line is `ROWS:<sent>/<found>`: if th
 | AT+UART1_TX_GPIO= | `AT+UART1_TX_GPIO=<value>` | value: GPIO | Set TX GPIO | `AT+UART1_TX_GPIO=0` | `OK` |
 | AT+UART1_RX_GPIO? | `AT+UART1_RX_GPIO?` | None | Get RX GPIO | `AT+UART1_RX_GPIO?` | `0` |
 | AT+UART1_RX_GPIO= | `AT+UART1_RX_GPIO=<value>` | value: GPIO | Set RX GPIO | `AT+UART1_RX_GPIO=0` | `OK` |
-| AT+UART1_RTS_GPIO? | `AT+UART1_RTS_GPIO?` | None | Get RTS GPIO | `AT+UART1_RTS_GPIO?` | `0` |
-| AT+UART1_RTS_GPIO= | `AT+UART1_RTS_GPIO=<value>` | value: GPIO | Set RTS GPIO | `AT+UART1_RTS_GPIO=0` | `OK` |
+| AT+UART1_RTS_GPIO? | `AT+UART1_RTS_GPIO?` | None | Get RTS GPIO (no effect) | `AT+UART1_RTS_GPIO?` | `0` |
+| AT+UART1_RTS_GPIO= | `AT+UART1_RTS_GPIO=<value>` | value: GPIO | Set RTS GPIO (no effect) | `AT+UART1_RTS_GPIO=0` | `OK` |
 
 ### UART2
 
@@ -727,8 +727,8 @@ The reply holds whole lines only. Its first line is `ROWS:<sent>/<found>`: if th
 | AT+MQTT_PORT= | `AT+MQTT_PORT=<value>` | value: port | Set Port | `AT+MQTT_PORT=1883` | `OK` |
 | AT+MQTT_TOPIC_FLAG? | `AT+MQTT_TOPIC_FLAG?` | None | Get Topic Flag | `AT+MQTT_TOPIC_FLAG?` | `0` |
 | AT+MQTT_TOPIC_FLAG= | `AT+MQTT_TOPIC_FLAG=<value>` | sum: 1 packets, 2 weather | Set Topic Flag | `AT+MQTT_TOPIC_FLAG=0` | `OK` |
-| AT+MQTT_SUBSCRIBE_FLAG? | `AT+MQTT_SUBSCRIBE_FLAG?` | None | Get Subscribe Flag | `AT+MQTT_SUBSCRIBE_FLAG?` | `0` |
-| AT+MQTT_SUBSCRIBE_FLAG= | `AT+MQTT_SUBSCRIBE_FLAG=<value>` | value: flag | Set Subscribe Flag | `AT+MQTT_SUBSCRIBE_FLAG=0` | `OK` |
+| AT+MQTT_SUBSCRIBE_FLAG? | `AT+MQTT_SUBSCRIBE_FLAG?` | None | Get Subscribe Flag (no effect) | `AT+MQTT_SUBSCRIBE_FLAG?` | `0` |
+| AT+MQTT_SUBSCRIBE_FLAG= | `AT+MQTT_SUBSCRIBE_FLAG=<value>` | value: flag | Set Subscribe Flag (no effect) | `AT+MQTT_SUBSCRIBE_FLAG=0` | `OK` |
 
 ---
 
