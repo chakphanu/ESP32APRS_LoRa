@@ -24,7 +24,7 @@ header ภายในโมดูลอยู่ข้างไฟล์ที�
 | Web | `web/webservice.cpp`, `web/config_files.cpp`, `web/realtime.h`, `web/assets.cpp`, `web/api.cpp`, `web/request_guard.cpp`, `web/firmware_upload.cpp` | แยกการเขียนไฟล์ผ่านหน้า storage จากการบันทึก JSON ใช้สำเนาที่มีอายุเพียงพอสำหรับการตอบกลับแบบ async แก้ CSS และ JavaScript ใน `web/` ที่ root แล้ว `tools/web_assets.py` จะบีบอัดเข้า Flash ทุกครั้งที่ build ห้ามแก้ header ที่สร้างในโฟลเดอร์ build ดู[กติกาหน้าเว็บใหม่](#กติกาหน้าเว็บใหม่) |
 | วิทยุ | `radio/poll.cpp`, `radio/power.cpp` และ `lib/LibAPRS_LoRa/` ที่ root | งาน poll เรียก radio driver และ AX.25 ใน library ดู[ผังไฟล์ สถานะ และการลองใหม่](#วิทยุ-rf1-และ-rf2) ตรวจ timing ของแต่ละโหมดกับ hardware ที่ตรงรุ่น |
 | APRS รับและส่ง | `aprs/task.cpp`, `aprs/rx.cpp`, `aprs/tx.cpp`, `aprs/raw.cpp` | คิวรับถือ frame และ RF metadata ชุดเดียวกัน คิวส่งคัดลอกข้อความ คิวรับกำหนดความลึกใน `aprs/rx.cpp` และคิวส่งกำหนดขนาดใน `include/aprs/tx.h` |
-| ถอด packet และเก็บประวัติ | `aprs/packet.cpp`, `aprs/packet_type.cpp`, `aprs/parse_aprs.cpp`, `aprs/history.cpp`, `aprs/telemetry_owner.cpp` | ใช้ buffer ของผู้เรียกทำ TNC2 การอ่านแถวและค่า telemetry ใช้ mutex เดียวกัน แยกจาก lock ของ messaging |
+| ถอด packet และเก็บประวัติ | `aprs/packet.cpp`, `aprs/packet_type.cpp`, `aprs/parse_aprs.cpp`, `aprs/parse_{packet,position,mice,nmea,weather,telemetry,comment}.cpp`, `aprs/history.cpp`, `aprs/telemetry_owner.cpp` | ใช้ buffer ของผู้เรียกทำ TNC2 parser รับเฉพาะ packet และเขียนผลลง `pbuf_t` ของผู้เรียก อายุ pointer ระบุใน `include/pbuf.h` แต่ละ task ที่เพิ่มประวัติถือ `HistoryWorkspace` ของตัวเอง ดู[ผลทดสอบ parser](benchmarks/phase4-aprs-parser.md) การอ่านแถวและค่า telemetry ใช้ mutex เดียวกัน แยกจาก lock ของ messaging |
 | สร้างรายงาน | `aprs/beacon.cpp`, `aprs/encoding.cpp`, `aprs/position.cpp`, `aprs/status.cpp`, `aprs/path.cpp`, `aprs/weather_report.cpp`, `aprs/telemetry.cpp`, `aprs/telemetry_frame.cpp` | รวม helper บีบอัดพิกัดกับตัวสร้าง position ใน translation unit เดียว อ้างอิง implementation ที่ส่งจริงเมื่อตรวจ wire format |
 | iGate และข้อความ | `aprs/igate.cpp`, `aprs/digirepeater.cpp`, `messaging/message.cpp`, `messaging/history.cpp` | ตรวจ policy การส่งต่อ packet แยกจากการเปิด socket และการจัดการ ACK/retry |
 | คำสั่ง AT ที่ลงลายเซ็น | `messaging/lms.cpp`, `messaging/signed_batch.cpp`, `messaging/signed_commands.cpp` | แกนแบบ Sans-I/O ที่ยังไม่มีผู้เรียก ข้อความ APRS จึงรันคำสั่งไม่ได้ ดู[รูปแบบและข้อจำกัด](firmware-signed-at.md) |
@@ -274,7 +274,7 @@ loop ต่อ byte หลังตรวจ assembly แล้ว รักษ�
 | Domain | ไฟล์หลัก | หน้าที่และข้อมูลที่ถือครอง |
 |---|---|---|
 | `app` | `diag.inc` | อ่าน stack watermark ของ task จาก handle ที่ application สร้าง |
-| `aprs` | `packet_type.cpp`, `encoding.cpp`, `parse_aprs.cpp` | จำแนก packet, จัดรูปแบบ Base91 และพิกัด และถอดข้อมูล APRS |
+| `aprs` | `packet_type.cpp`, `encoding.cpp`, `parse_*.cpp` | จำแนก packet, จัดรูปแบบ Base91 และพิกัด และถอดข้อมูล APRS |
 | `aprs` | `rx.inc`, `tx.inc`, `raw.inc`, `packet.cpp` | สแนปช็อตข้อมูลรับ, คิวส่งและ mutex, ประวัติ Digi ระยะสั้น, บัฟเฟอร์ raw และการประกอบ TNC2 |
 | `aprs` | `list.inc`, `telemetry_store.inc`, `telemetry.inc` | จัดการประวัติสถานีและตาราง telemetry ที่จองครั้งเดียวใน `setup()` และประกอบ telemetry |
 | `aprs` | `beacon.inc`, `comp.inc`, `position.inc`, `status.inc`, `path.inc`, `weather_report.inc` | การตัดสินใจส่ง beacon, การบีบอัดพิกัดและ Mic-E, ข้อความตำแหน่งและรายงาน |
