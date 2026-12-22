@@ -68,6 +68,7 @@ export default {
   powerWarning: "In mode B and C the device cannot be reached while it sleeps. It stays awake only for the StandBy Delay, so this must be long enough to log in and change the settings.",
   ownPathsHelp: "For the choice of the path of a report. Such as WIDE1-1,WIDE2-1.",
   pinsHelp: "-1 stands for no pin. The pins of the flash memory are refused.",
+  fixedPin: "Wired on the board.",
   optionHelp: "Altitude sends the height. Another station of this kind answers a request with what it measured.",
   samplingHelp: "0 reads as often as possible.",
   topicFlagHelp: "What goes to the topic: heard packets, and the weather of this station.",
@@ -171,7 +172,7 @@ export default {
     network: "The name of the network.", share: "WiFi NAT: shares the connection of the modem by WiFi.",
     modem_gnss: "Uses the GNSS receiver of the modem.", by_mqtt: "Runs AT commands that arrive by MQTT.",
     reset_time: "How long the reset lasts.", ntp_server: "The time server.", power_pin: "Switches the power of the other parts.",
-    custom_wiring: "On for a board that you have wired in another way. If you switch it off, the radio, the GNSS receiver and the other parts of the board get their own pins back. It comes on by itself when a stored pin is not the one of the board.",
+    custom_wiring: "On for a board that you have wired in another way: only then can the pins of its parts be changed. If you switch it off, the radio, the GNSS receiver and the other parts of the board get their own pins back. It comes on by itself when a stored pin is not the one of the board.",
     power_high: "The level that switches it on.", sleep_time: "How long mode B and C sleep.",
     log_flash: "Off, the log is lost at a restart. On, it stays, but writing wears the memory and can delay packets.",
     flip: "Turns the picture around.", popup_time: "How long a packet stays on the display.",
@@ -203,7 +204,7 @@ export default {
 
   issues: {
     wrong_type: "This is not a valid value.", out_of_range: "Outside the possible range.",
-    not_an_option: "Not possible with the present settings.", too_long: "Too long.", bad_text: "Contains a character that is not allowed here.", missing: "Must not be empty.", too_short: "Too short.", bad_address: "This is not an address like 192.168.1.2.", bad_key: "This is not a key. It has 44 characters and ends with =.", bad_pin: "The chip has no such pin, or its memory is on it.",
+    not_an_option: "Not possible with the present settings.", too_long: "Too long.", bad_text: "Contains a character that is not allowed here.", missing: "Must not be empty.", too_short: "Too short.", bad_address: "This is not an address like 192.168.1.2.", bad_key: "This is not a key. It has 44 characters and ends with =.", bad_pin: "The chip has no such pin, or its memory is on it.", fixed_pin: "The board has this pin wired. Switch on Custom wiring under MOD first.",
   },
 
   // The signed commands: what the device says about a request, a batch and a trial.

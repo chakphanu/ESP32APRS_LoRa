@@ -533,6 +533,9 @@ std::optional<String> settingCommand(const Request &request, Configuration &conf
     char *const value = memberOf(target, *changed);
     if (!write(setting, value, request.value) || !possible(setting, value) || !settings::takeForm(config, *changed))
         return "ERR";
+    // Of a message too: AT+CUSTOM_WIRING=1 has to come before the pins.
+    if (setting.is != Is::Wiring && !config.custom_wiring && settings::wiredOtherwise(*changed))
+        return "ERR";
     // The commands of a message are checked together, after the last one.
     if (source != AtSource::Message && !fits(setting, config, *changed))
         return "ERR";

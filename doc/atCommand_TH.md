@@ -698,7 +698,7 @@
 | AT+PWR_ACTIVE? | `AT+PWR_ACTIVE?` | ไม่มี | อ่าน Power Active | `AT+PWR_ACTIVE?` | `1` หรือ `0` |
 | AT+PWR_ACTIVE= | `AT+PWR_ACTIVE=<0\|1>` | 0/1: Low/High | ตั้ง Power Active | `AT+PWR_ACTIVE=1` | `OK` |
 | AT+CUSTOM_WIRING? | `AT+CUSTOM_WIRING?` | ไม่มี | อ่านว่าบอร์ดต่อสายต่างจากของผู้ผลิตหรือไม่ | `AT+CUSTOM_WIRING?` | `1` หรือ `0` |
-| AT+CUSTOM_WIRING= | `AT+CUSTOM_WIRING=<0\|1>` | 0/1: ปิด/เปิด | ค่า 0 คืนขาเดิมของบอร์ดให้อุปกรณ์บนบอร์ด ค่านี้เป็น 1 เองเมื่อขาที่บันทึกไว้ไม่ตรงกับของบอร์ด | `AT+CUSTOM_WIRING=0` | `OK` |
+| AT+CUSTOM_WIRING= | `AT+CUSTOM_WIRING=<0\|1>` | 0/1: ปิด/เปิด | ค่า 0 คืนขาเดิมของบอร์ดให้อุปกรณ์บนบอร์ด และคำสั่งที่จะเปลี่ยนขาเหล่านี้จะตอบ `ERR` ค่านี้เป็น 1 เองเมื่อขาที่บันทึกไว้ไม่ตรงกับของบอร์ด | `AT+CUSTOM_WIRING=0` | `OK` |
 
 ---
 

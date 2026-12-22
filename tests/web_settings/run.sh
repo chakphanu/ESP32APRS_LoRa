@@ -7,10 +7,12 @@ trap 'rm -rf "$tmp"' EXIT
 library=../../lib/ESPAsyncWebServer-esphome/src
 # The real settings in place of the ones that tests/web_server has.
 cp ../../include/config.h ../../include/sensor.h "$tmp/"
-flags="-std=gnu++17 -O1 -g -fsanitize=address,undefined -DESP32 -DOWN_BOARD -DRF2 -DBLUETOOTH -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 -DPPPOS -DMQTT -DLOG_FILE -DST7735_160x80
+flags="-std=gnu++17 -O1 -g -fsanitize=address,undefined -DESP32 -DRF2 -DBLUETOOTH -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 -DPPPOS -DMQTT -DLOG_FILE -DST7735_160x80
     -I$tmp -Imock -I../web_server/mock -I$library -isystem $json -I../../include -I../../src -I../../src/web"
+# A board with wired pins.
+board=-DTTGO_T_Beam_V1_2
 for source in WebServer WebRequest WebResponses WebHandlers; do
-    "${CXX:-c++}" $flags -w -c "$library/$source.cpp" -o "$tmp/$source.o" &
+    "${CXX:-c++}" $flags $board -w -c "$library/$source.cpp" -o "$tmp/$source.o" &
 done
 wait
 mkdir "$tmp/freertos"
@@ -34,12 +36,12 @@ assert effects and len(set(effects)) == len(effects) and set(effects) <= set(key
 source = source.replace(table, table + '    {"secret", secretGroup, AT(path[3])},\n')
 open(sys.argv[1], "w").write(source.replace("namespace fw::settings {\n", '#include "secret_group.h"\nnamespace fw::settings {\n', 1))
 PY
-"${CXX:-c++}" $flags -I. -Wall -Wextra -Werror -Wno-overloaded-virtual -Wno-unused-parameter -Wno-maybe-uninitialized \
+"${CXX:-c++}" $flags $board -I. -Wall -Wextra -Werror -Wno-overloaded-virtual -Wno-unused-parameter -Wno-maybe-uninitialized \
     test.cpp "$tmp/groups.cpp" ../../src/web/api_settings.cpp ../../src/web/api_device.cpp ../../src/web/json_body.cpp ../../src/web/request_guard.cpp ../../src/web/login.cpp ../../src/web/used_anyway.cpp ../../src/config/serial_settings.cpp ../../src/settings/*.cpp "$tmp"/*.o -o "$tmp/test"
 "$tmp/test" > "$tmp/answers"
 "$tmp/test" limits > "$tmp/limits.now"
 python3 limits.py "$tmp/limits.now"
-for board in "" -DOLED "-DOLED -DAPRS_LORA_HT"; do
+for board in -DOWN_BOARD "-DOWN_BOARD -DOLED" "-DOLED -DAPRS_LORA_HT"; do
     "${CXX:-c++}" $flags $board -Wall -Wextra -Werror used.cpp ../../src/web/used_anyway.cpp ../../src/config/serial_settings.cpp -o "$tmp/used"
     "$tmp/used"
 done

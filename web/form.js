@@ -178,6 +178,7 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
       old.replaceWith(row.node);
     }
     put(row.node, field, now, nameOf, offers);
+    row.node.disabled = Boolean(field.fixed);
     row.node.ariaInvalid = field.issue ? "true" : null;
     row.node.setAttribute("aria-describedby", (help.settings[field.key] ? row.id + "-help " : "") + row.id + "-used " + row.id + "-error");
     tellUse(row, now);
@@ -214,7 +215,7 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
     return row;
   }
 
-  const tellUse = (row, now) => { row.used.textContent = (!now && help.usedBy[row.field.used]) || ""; };
+  const tellUse = (row, now) => { row.used.textContent = row.field.fixed ? help.fixedPin : (!now && help.usedBy[row.field.used]) || ""; };
 
   // The answer belongs to the values that were sent with the request. What it
   // says of a value that the user has changed again meanwhile is out of date.

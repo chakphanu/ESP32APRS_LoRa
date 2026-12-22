@@ -98,7 +98,7 @@ Issue assignText(const Field &field, void *draft, const Value &value)
     return Issue::None;
 }
 
-constexpr const char *issueNames[] = {"", "wrong_type", "out_of_range", "not_an_option", "too_long", "bad_text", "missing", "too_short", "bad_address", "bad_key", "bad_pin"};
+constexpr const char *issueNames[] = {"", "wrong_type", "out_of_range", "not_an_option", "too_long", "bad_text", "missing", "too_short", "bad_address", "bad_key", "bad_pin", "fixed_pin"};
 
 // Four decimal numbers up to 255. The network library reads 010 as 8.
 bool isAddress(const char *text, size_t length)

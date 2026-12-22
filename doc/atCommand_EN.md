@@ -701,7 +701,7 @@ The reply holds whole lines only. Its first line is `ROWS:<sent>/<found>`: if th
 | AT+PWR_ACTIVE? | `AT+PWR_ACTIVE?` | None | Get Power Active | `AT+PWR_ACTIVE?` | `1` or `0` |
 | AT+PWR_ACTIVE= | `AT+PWR_ACTIVE=<0\|1>` | 0/1: Low/High | Set Power Active | `AT+PWR_ACTIVE=1` | `OK` |
 | AT+CUSTOM_WIRING? | `AT+CUSTOM_WIRING?` | None | Whether the board is wired in another way than by its maker | `AT+CUSTOM_WIRING?` | `1` or `0` |
-| AT+CUSTOM_WIRING= | `AT+CUSTOM_WIRING=<0\|1>` | 0/1: Off/On | 0 gives the parts of the board their own pins back. It is 1 by itself when a stored pin is not the one of the board | `AT+CUSTOM_WIRING=0` | `OK` |
+| AT+CUSTOM_WIRING= | `AT+CUSTOM_WIRING=<0\|1>` | 0/1: Off/On | 0 gives the parts of the board their own pins back, and a command that would change one of these pins answers `ERR`. It is 1 by itself when a stored pin is not the one of the board | `AT+CUSTOM_WIRING=0` | `OK` |
 
 ---
 

@@ -471,6 +471,10 @@ update it is on by itself for a device whose stored pins are not those of its bo
 off, it gives the radio, the GNSS receiver and the other parts of the board their own pins back. It is there for
 boards whose schematic is known.
 
+While it is off, these pins are fixed: the pages show them only, and a command that would change one, such as
+`AT+RF_NSS_GPIO=5`, answers `ERR`. Send `AT+CUSTOM_WIRING=1` before it, also in the same message. The pins on the
+headers and the pins of boards without a known schematic can be changed as before.
+
 ### T-Beam Supreme: the page proposes the right address for a BME280
 
 The BME280 on this board answers at 0x77, and the sensor page proposed 0x76. A sensor that is

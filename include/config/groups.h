@@ -24,6 +24,9 @@ struct LiveGroups
 };
 LiveGroups liveGroups();
 
+// Whether the board has wired what this field stands for; see config/wiring.h.
+bool isWired(const LiveGroup &in, unsigned index, unsigned row);
+
 struct Refused
 {
     const LiveGroup &in;

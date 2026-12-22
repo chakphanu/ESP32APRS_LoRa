@@ -13,6 +13,7 @@ globalThis.fetch = async (url, { method }) => {
   }
   assert.equal(method, "GET");
   const fields = url.includes("uart/") ? [{ key: "enable", value: false, ...(url.endsWith("2") ? { used: "gnss" } : { used: "of later" }) }, { key: "baud_rate", value: 0, options: [[0], [9600]] }]
+    : url.endsWith("/radio_pins") ? [{ key: "cs_pin", fixed: true, value: 18, min: -1, max: 39 }, { key: "irq_pin", value: 26, min: -1, max: 39 }]
     : [{ key: "gnss_port", value: 4, options: [[0], [1], [2], [4]] }, { key: "enable", value: true }];
   return new Response(JSON.stringify({ tag: "1", fields }));
 };
@@ -82,5 +83,11 @@ await settle();
 await open(wired);
 assert.ok(custom);
 assert.equal(reads(), 2);
+
+// What the board has wired is shown only.
+const fixed = byId("radio_pins-cs_pin");
+assert.ok(fixed.disabled && !byId("radio_pins-irq_pin").disabled);
+assert.equal(byId("radio_pins-cs_pin-used").textContent, "Wired on the board.");
+assert.equal(byId("radio_pins-irq_pin-used").textContent, "");
 console.log("Hardware page passed");
 process.exit(0);

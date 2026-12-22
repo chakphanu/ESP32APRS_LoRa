@@ -105,6 +105,7 @@ struct Reply
     uint32_t tag = 0;
     Problem problem;
     const char *used = nullptr; // what uses it while it is off
+    uint32_t fixed = 0;         // one bit for each field that the board has wired
     bool stored = false, saved = false, changed = false;
 
     Reply(const LiveGroup &of, unsigned number)
@@ -133,6 +134,8 @@ size_t Reply::describe(unsigned index)
         json.flag("drives", true);
     if (field.traits & Advanced)
         json.flag("advanced", true);
+    if (fixed & 1u << index)
+        json.flag("fixed", true);
     if (limits.hex)
         json.flag("hex", true);
     if (!limits.active)
@@ -275,6 +278,10 @@ Edits applyBody(const char *body, Reply &reply)
         changed |= 1u << index;
         reply.issues[index] = assign(group.fields[index], reply.draft, valueOf(pair.value()));
     }
+    for (unsigned i = 0; i < group.count; ++i)
+        if (reply.issues[i] == Issue::None && (reply.fixed & changed & 1u << i) &&
+            numberOf(group.fields[i], reply.draft) != numberOf(group.fields[i], reply.before))
+            reply.issues[i] = Issue::FixedPin;
     if (changed && group.settle) // A request without values changes nothing.
         group.settle(reply.draft);
     return accept(group, reply.before, reply.draft, changed, reply.issues) ? Edits::Good : Edits::Refused;
@@ -323,6 +330,10 @@ bool copyLive(Reply &reply)
         return false;
     readLive(reply.in.group, reply.live, reply.draft, reply.row);
     reply.used = usedAnyway(reply.in.key, reply.row);
+    reply.fixed = 0;
+    for (unsigned i = 0; i < reply.in.group.count; ++i)
+        if (!config.custom_wiring && isWired(reply.in, i, reply.row))
+            reply.fixed |= 1u << i;
     return true;
 }
 

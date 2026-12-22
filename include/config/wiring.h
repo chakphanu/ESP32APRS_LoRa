@@ -5,7 +5,8 @@
 #include <cstddef>
 
 // Which pins in the settings the board has wired, by its profile. With the setting
-// custom_wiring the user has wired something else and all pins are free.
+// custom_wiring the user has wired something else and all pins are free. Without it the
+// stored pins are those of the board, and neither a command nor a page changes them.
 namespace fw::settings {
 
 // All of them have one byte in the configuration.
@@ -74,6 +75,15 @@ inline constexpr WiredPins wiredPins = [] {
     }
     return out;
 }();
+
+// offset is in the configuration.
+constexpr bool isWired(size_t offset)
+{
+    for (const WiredPin &pin : wiredPins)
+        if (pin.offset == offset)
+            return true;
+    return false;
+}
 
 inline int8_t storedPin(const Configuration &config, const WiredPin &pin)
 {

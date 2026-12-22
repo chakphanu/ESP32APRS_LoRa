@@ -1,6 +1,7 @@
 #include "config/groups.h"
 
 #include "config.h"
+#include "config/wiring.h"
 #include "settings/groups.h"
 #include "settings/ports.h"
 #include "display/present.h"
@@ -86,6 +87,15 @@ const LiveGroup groups[] = {
 LiveGroups liveGroups()
 {
     return {groups, groups + sizeof(groups) / sizeof(groups[0])};
+}
+
+bool isWired(const LiveGroup &in, unsigned index, unsigned row)
+{
+    const Group &group = in.group;
+    if (const Place *const places = group.places)
+        return isWired(size_t(in.offset) + places[index].offset + row * places[index].stride);
+    // With a read() of its own a group is not laid out like the configuration.
+    return !group.read && isWired(size_t(in.offset) + row * in.rowSize + group.fields[index].offset);
 }
 
 namespace {

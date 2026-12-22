@@ -7,6 +7,7 @@
 #include "app/restart.h"
 #include "aprs/telemetry.h"
 #include "config/factory_key.h"
+#include "config/wiring.h"
 #include "config.h"
 #include "config_persistence.h"
 #include "members.h"
@@ -266,6 +267,7 @@ static void reset()
     config.tx_timeslot = 2000;
     std::strcpy(config.igate_host, "a.example");
     config.aprs_port = 14580;
+    config.custom_wiring = true; // The board of this test has wired pins.
     saves = 0;
 }
 
@@ -477,6 +479,7 @@ static void testMembers()
     std::strcpy(config.msg_key, "00112233445566778899AABBCCDDEEFF"); // encryption needs one
     for (SensorInfo &sensor : config.sensor)
         sensor.port = PORT_ADC, sensor.type = SENSOR_NONE, sensor.unit[0] = 0;
+    fw::settings::restoreWiring(config); // Nothing is left for the switch to put back.
     start = config;
     const std::vector<Member> members = membersOf(config);
     std::string shown;
@@ -966,6 +969,25 @@ static void testHardware()
 {
     reset();
     const auto set = [](const char *group, const char *values) { return patch(group, get(group).tag(), values); };
+    // The pins of the board. A pin of the headers is free.
+    const auto refused = [&](const char *group, const char *key, const char *values) {
+        const Answer answer = set(group, values);
+        return answer.status == 422 && answer.field(key).find("\"fixed\":true,\"issue\":\"fixed_pin\"") != std::string::npos;
+    };
+    assert(!get("radio_pins").has("fixed"));
+    fw::settings::restoreWiring(config);
+    config.custom_wiring = false;
+    for (const char *path : {"radio_pins", "uart/2", "i2c/2"})
+        assert(get(path).has("\"fixed\":true"));
+    for (const char *path : {"radio2_pins", "uart/1", "uart/3", "i2c/1", "power", "radio"})
+        assert(!get(path).has("\"fixed\":true"));
+    assert(refused("radio_pins", "cs_pin", "{\"cs_pin\":5}") && refused("uart/2", "rx_pin", "{\"rx_pin\":-1}") &&
+           refused("i2c/2", "scl_pin", "{\"scl_pin\":23}") && !saves && !fw::settings::wiredOtherwise(config));
+    assert(set("radio_pins", "{\"cs_pin\":18}").status == 200 && set("radio_pins", "{\"tx_switch_pin\":4}").status == 200);
+    assert(set("i2c/1", "{\"sda_pin\":15}").status == 200 && config.i2c_sda_pin == 15);
+    assert(set("wiring", "{\"custom_wiring\":true}").status == 200 && set("radio_pins", "{\"cs_pin\":5}").status == 200 && config.rf.nss_gpio == 5);
+    assert(set("wiring", "{\"custom_wiring\":false}").status == 200 && config.rf.nss_gpio == 18);
+    reset();
     // A pin that does not exist, one of the flash memory, and none.
     assert(set("radio_pins", "{\"cs_pin\":24}").field("cs_pin").find("\"issue\":\"bad_pin\"") != std::string::npos);
     assert(set("i2c/2", "{\"sda_pin\":6}").status == 422 && set("i2c/2", "{\"sda_pin\":40}").status == 422 && !saves);

@@ -54,13 +54,54 @@ static void set(bool custom)
     assert(false);
 }
 
-static String at(const char *name, fw::at::Form form, const char *value = "")
+static String at(const char *name, fw::at::Form form, const char *value = "", AtSource source = AtSource::Serial)
 {
     fw::at::Request request{};
     request.name = name;
     request.form = form;
     request.value = value;
-    return *fw::at::settingCommand(request, config, AtSource::Serial);
+    return *fw::at::settingCommand(request, config, source);
+}
+
+// Each wired pin has one field on the pages, and one command, that is fixed with it.
+static unsigned fieldsWired()
+{
+    unsigned count = 0;
+    for (const LiveGroup &in : liveGroups())
+        for (unsigned row = 0; row < (in.rows ? in.rows : 1); ++row)
+            for (unsigned i = 0; i < in.group.count; ++i)
+                count += isWired(in, i, row);
+    return count;
+}
+
+static void testCommands()
+{
+    using fw::at::Form;
+    constexpr const char *names[] = {
+        "RF_NSS_GPIO", "RF_SCLK_GPIO", "RF_MISO_GPIO", "RF_MOSI_GPIO", "RF_RESET_GPIO", "RF_DIO0_GPIO", "RF_DIO1_GPIO", "RF_DIO2_GPIO",
+        "RF_RX_GPIO", "UART0_RX_GPIO", "UART0_TX_GPIO", "UART1_RX_GPIO", "UART1_TX_GPIO", "I2C_SDA_PIN", "I2C_SCK_PIN",
+        "I2C1_SDA_PIN", "I2C1_SCK_PIN", "PWR_GPIO", "PWR_ACTIVE"};
+    unsigned refused = 0;
+    for (const char *name : names)
+    {
+        const String present = at(name, Form::Query);
+        assert(present != "ERR");
+        assert(at(name, Form::Set, present.c_str()) == "OK"); // What it has already.
+        const char *const other = std::strcmp(name, "PWR_ACTIVE") ? "-1" : present == "1" ? "0" : "1";
+        const auto before = std::make_unique<Configuration>(config);
+        const bool fixed = at(name, Form::Set, other) == "ERR";
+        // In a message as well, unless the switch comes before.
+        assert((at(name, Form::Set, other, AtSource::Message) == "ERR") == fixed);
+        if (fixed)
+        {
+            ++refused;
+            assert(at(name, Form::Query) == present);
+            assert(at("CUSTOM_WIRING", Form::Set, "1", AtSource::Message) == "OK");
+            assert(at(name, Form::Set, other, AtSource::Message) == "OK" && at(name, Form::Query) == other);
+        }
+        config = *before;
+    }
+    assert(refused == wiredPins.count);
 }
 
 int main()
@@ -74,6 +115,12 @@ int main()
     config.custom_wiring = true;
     assert(customAfter(config, asItIs) && !customAfter(config, older) && !customAfter(config, off));
     config.custom_wiring = false;
+    testCommands();
+    // No page shows DIO2 of the radio.
+    unsigned shown = 0;
+    for (const WiredPin &pin : wiredPins)
+        shown += pin.offset != offsetof(Configuration, rf) + offsetof(RadioConfig, dio2_gpio);
+    assert(fieldsWired() == shown);
 
     for (const WiredPin &pin : wiredPins)
     {

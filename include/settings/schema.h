@@ -9,7 +9,7 @@ namespace fw::settings {
 
 enum class Kind : uint8_t { Flag, Number, Text, Secret };
 enum class Store : uint8_t { Bool, U8, I8, U16, I32, U32, F32, Chars };
-enum class Issue : uint8_t { None, WrongType, OutOfRange, NotAnOption, TooLong, BadText, Missing, TooShort, BadAddress, BadKey, BadPin };
+enum class Issue : uint8_t { None, WrongType, OutOfRange, NotAnOption, TooLong, BadText, Missing, TooShort, BadAddress, BadKey, BadPin, FixedPin };
 
 struct Option
 {
