@@ -20,6 +20,8 @@ public:
     std::vector<std::string> incoming; // One per loop().
     bool brokerUp = true;
     int failAfter = -1, killAfter = -1; // Publishes until the socket breaks or the task dies.
+    bool stuck = false;                 // Connected, but every write times out.
+    unsigned timeouts = 0;
     const char *host = nullptr;
     uint16_t port = 0, timeout = 15;
 
@@ -62,6 +64,11 @@ public:
             socket = false;
         if (!socket || MQTT_MAX_HEADER_SIZE + 2 + strlen(topic) + length > sizeof(buffer))
             return false;
+        if (stuck)
+        {
+            ++timeouts;
+            return false;
+        }
         char *out = stpcpy(buffer, topic);
         *out++ = ' ';
         memcpy(out, payload, length);

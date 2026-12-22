@@ -165,6 +165,23 @@ static void losing()
     service();
     assert(sent().empty());
 
+    // A socket that hangs costs one timeout in each pass, also when it closes.
+    for (const char *text : {"1", "2", "3", "4"})
+        assert(mqttPublish("t", text));
+    clientMQTT.stuck = true;
+    service();
+    assert(clientMQTT.timeouts == 1 && sent().empty());
+    clientMQTT.stuck = false;
+    service();
+    assert(sent() == (Lines{"t 2", "t 3", "t 4"}));
+    assert(mqttPublish("t", "1") && mqttPublish("t", "2"));
+    clientMQTT.stuck = true;
+    config.en_mqtt = false;
+    service();
+    assert(clientMQTT.timeouts == 2 && sent() == Lines{"disconnect"} && !mqttConnected());
+    clientMQTT.stuck = false;
+    online();
+
     // A short loss of the link keeps the connection and the queue.
     assert(mqttPublish("t", "6"));
     service(false);

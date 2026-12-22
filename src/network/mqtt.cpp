@@ -134,11 +134,17 @@ void MqttLink::sendQueued()
         portEXIT_CRITICAL(&mux);
         if (!message)
             return;
-        if (!client.publish(message->topic(), message->payload(), message->length()))
-            log_w("MQTT publish failed, message dropped");
+        const bool written = client.publish(message->topic(), message->payload(), message->length());
         portENTER_CRITICAL(&mux);
         queue.pop();
         portEXIT_CRITICAL(&mux);
+        if (!written)
+        {
+            // Every message fits, so this is the socket. It can take ten
+            // seconds to fail: do not try the next message in the same pass.
+            log_w("MQTT publish failed, message dropped");
+            return;
+        }
     }
 }
 
