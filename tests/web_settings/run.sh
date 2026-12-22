@@ -47,3 +47,21 @@ labels = re.search(r"export const labels = \{(.*?)\};", open("../../web/text.js"
 labels = set(re.findall(r'\b(\w+): "', labels))
 assert keys == labels and len(keys) > 90, keys ^ labels
 PY
+# The map of the old pages has the present labels.
+"$tmp/test" settings > "$tmp/settings"
+python3 - "$tmp/settings" <<'PY'
+import re
+import sys
+
+text = open("../../web/text.js").read()
+labels = dict(re.findall(r'\b(\w+): "([^"]*)"', re.search(r"export const labels = \{(.*?)\};", text, re.S)[1]))
+own = dict(re.findall(r'"(\w+\.\w+)": "([^"]*)"', text))
+settings = set(open(sys.argv[1]).read().split())
+found = re.findall(r"^\| (.*?) \| (.*?) \| `(.*?)` \|$", open("../../doc/web-ui-map.md").read(), re.M)
+for old, now, name in found:
+    assert name in settings, name
+    label = own.get(name) or labels[name.split(".")[1]]
+    assert (now or old) == label, (name, old, now, label)
+assert len({name for _, _, name in found}) == len(found), "a setting is there twice"
+print("The map has %d of %d settings" % (len(found), len(settings)))
+PY

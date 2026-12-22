@@ -2,7 +2,7 @@
 // saves the changed values. The rules live in the device: this file only shows
 // its limits and asks it again when a value changes them.
 import { h, api } from "./core.js";
-import { text, labels, helps, issues, choices, usualSymbols } from "./text.js";
+import { text, labels, ownLabels, helps, issues, choices, usualSymbols } from "./text.js";
 
 // 0x12 and 18 are the same number. Anything else goes to the device as it is,
 // and comes back refused.
@@ -10,8 +10,9 @@ const toHex = (value) => (typeof value === "number" ? "0x" + value.toString(16).
 const fromHex = (words) => (/^(0x[\da-f]+|\d+)$/i.test(words.trim()) ? Number(words) : words);
 const decimal = (value) => (typeof value === "number" ? "= " + value : "");
 
-// A number that stands for something has its words in choices or on the page.
-const optionsOf = (field) => field.options || choices[field.key]?.map((name, i) => [i, name]).slice(0, field.max + 1);
+// A number that stands for something has its words in choices or on the page. A
+// switch with two words, such as LOW and HIGH, is a choice as well.
+const optionsOf = (field) => field.options || choices[field.key]?.map((name, i) => [i, name]).slice(0, (field.max ?? 1) + 1);
 
 // The kind of control that a field needs. The limits may change it: a chip has a
 // range for its power and another one has a list.
@@ -32,6 +33,7 @@ function put(node, field, value, nameOf) {
   }
   const options = optionsOf(field);
   if (options) {
+    if (typeof value === "boolean") value = Number(value);
     const all = options.map(([option, name]) => [option, name || choices[field.key]?.[option] || nameOf(option)]);
     // A refused value stays visible instead of changing to another one.
     if (!options.some(([option]) => option === value)) all.unshift([value, value + " (!)"]);
@@ -46,6 +48,7 @@ function put(node, field, value, nameOf) {
 
 function read(node, field) {
   if (node.type === "checkbox") return node.checked;
+  if (typeof field.value === "boolean") return node.value === "1";
   if (node.tagName === "SELECT" || node.type === "number") return node.value === "" ? null : Number(node.value);
   return field.hex ? fromHex(node.value) : node.value;
 }
@@ -96,11 +99,14 @@ function saveBar(title, ...content) {
 }
 
 // One section for several groups, in the order of the list. "group.key" stands for
-// a setting, { title, items } for a part with a heading and a node for itself.
+// a setting, { title, items } for a part with a heading, { label, cells } for several
+// settings in one row and a node for itself.
 // add() returns the form of a group; what has no place in the list is in its node.
 export function sheet(title, items) {
   const slots = new Map(), top = h("div");
   const build = (item) => {
+    if (item.cells) return h("div", { className: "field cells", role: "group", ariaLabel: item.label }, h("span", null, item.label),
+      h("div", null, item.cells.map(build), item.help && h("small", null, item.help)));
     if (item.items) return h("fieldset", { className: item.className || "" }, h("legend", null, item.title), item.items.map(build));
     if (typeof item !== "string") return item;
     const slot = h("div", { hidden: true });
@@ -129,6 +135,7 @@ export function sheet(title, items) {
 // bar and place come from a sheet, which shows every setting where the user looks for it.
 export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {}, nameOf = String, warn = () => "", bar, place } = {}) {
   const path = "settings/" + group;
+  const labelOf = (key) => ownLabels[group.split("/")[0] + "." + key] || labels[key];
   const rows = new Map(), edits = new Map(), entered = new Set();
   let tag;
   const list = h("div", null, text.loading), more = h("div");
@@ -182,7 +189,7 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
   function symbolList(key) {
     const usual = usualSymbols(group, key);
     if (!usual.length) return null;
-    const node = h("select", { className: "usual", ariaLabel: text.usualSymbols + ", " + labels[key], onchange: () => {
+    const node = h("select", { className: "usual", ariaLabel: text.usualSymbols + ", " + labelOf(key), onchange: () => {
       if (node.value) fill({ [key]: node.value });
       node.value = "";
     } }, h("option", { value: "" }, text.usualSymbols), usual.map(([value, name]) => h("option", { value }, value + "  " + name)));
@@ -193,7 +200,7 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
     const id = group.replace("/", "-") + "-" + field.key;
     const row = { id, node: h("span"), unit: h("span", { className: "unit" }), error: h("small", { id: id + "-error", className: "error" }) };
     row.remove = "set" in field && !field.needed && removeButton(field.key);
-    row.line = h("div", { className: "field" }, h("label", { htmlFor: id }, labels[field.key]),
+    row.line = h("div", { className: "field" }, h("label", { htmlFor: id }, labelOf(field.key)),
       h("div", null, row.node, row.unit, row.remove || null, symbolList(field.key), helps[field.key] && h("small", { id: id + "-help" }, helps[field.key]), row.error));
     if (!place?.(group + "." + field.key, row.line)) (field.advanced && !inSheet ? more : list).append(row.line);
     if (field.advanced) advanced.hidden = false;
@@ -306,5 +313,6 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
   load();
   const stored = (key) => (edits.has(key) ? undefined : rows.get(key)?.field);
   const note = (key, words) => { rows.get(key).error.textContent = words; };
-  return { node, form: bar.form, fill, value, stored, note };
+  const line = (key) => rows.get(key).line, refused = (key) => Boolean(rows.get(key)?.field.issue);
+  return { node, form: bar.form, fill, value, stored, refused, note, line };
 }

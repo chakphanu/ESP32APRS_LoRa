@@ -1,0 +1,236 @@
+# Where the settings of the old web pages are
+
+The new pages keep the tabs, the sections, the order and the labels of the old ones. This
+table has every field of the old pages once. *Now* is empty where the label is still the
+same. *Setting* is the name in the settings API (`/api/v1/settings/<group>`); a group with
+several rows, such as the ten sensors, stands here once. tests/web_settings compares the
+labels with `web/text.js`.
+
+On every page: "Apply Change" saves a section and says so beside the button, "Undo" brings
+back what is stored. A field that the device refuses is marked and explained.
+
+## Radio
+
+### Radio Module
+
+| Old label | Now | Setting |
+|---|---|---|
+| Enable |  | `radio.enable` |
+| Chip Type |  | `radio.chip` |
+| Modem |  | `radio.mode` |
+| Frequency |  | `radio.freq` |
+| Offset Freq |  | `radio.freq_offset` |
+| PA |  | `radio.pa_gain` |
+| Max Power |  | `radio.max_power` |
+| TX Power |  | `radio.power` |
+| LNA |  | `radio.lna_gain` |
+| RX Boost |  | `radio.rx_boost` |
+| CAD |  | `radio.cad` |
+| Preamble Length |  | `radio.preamble` |
+| BW |  | `radio.bandwidth` |
+| AX.25 Protocol |  | `radio.ax25` |
+| TX Time Slot |  | `transmit.tx_timeslot` |
+
+### LoRa Modem Configuration
+
+| Old label | Now | Setting |
+|---|---|---|
+| Spread Factor |  | `radio.sf` |
+| Sync Word |  | `radio.sync` |
+| Coding Rate |  | `radio.cr` |
+| Buttons VHF, UHF, AS923 | The same buttons | - |
+
+### GFSK Modem Configuration
+
+| Old label | Now | Setting |
+|---|---|---|
+| Baud Rate |  | `radio.bitrate` |
+| Shaping |  | `radio.shaping` |
+| Encoding |  | `radio.encoding` |
+
+### Radio Module 2
+
+| Old label | Now | Setting |
+|---|---|---|
+| Enable |  | `radio2.enable` |
+| Chip Type |  | `radio2.chip` |
+| Modem Mode |  | `radio2.mode` |
+| Frequency |  | `radio2.freq` |
+| Offset Freq |  | `radio2.freq_offset` |
+| PA |  | `radio2.pa_gain` |
+| Max Power |  | `radio2.max_power` |
+| TX Power |  | `radio2.power` |
+| LNA |  | `radio2.lna_gain` |
+| RX Boost |  | `radio2.rx_boost` |
+| CAD |  | `radio2.cad` |
+| Preamble Length |  | `radio2.preamble` |
+| Band Width |  | `radio2.bandwidth` |
+| AX.25 Protocol |  | `radio2.ax25` |
+
+### LoRa Modem Configuration of radio 2
+
+| Old label | Now | Setting |
+|---|---|---|
+| Spread Factor |  | `radio2.sf` |
+| Sync Word |  | `radio2.sync` |
+| Coding Rate |  | `radio2.cr` |
+| Buttons VHF, UHF, AS923 | The same buttons | - |
+
+### GFSK Modem Configuration of radio 2
+
+| Old label | Now | Setting |
+|---|---|---|
+| Baud Rate |  | `radio2.bitrate` |
+| Shaping |  | `radio2.shaping` |
+| Encoding |  | `radio2.encoding` |
+
+## IGATE
+
+### [IGATE] Internet Gateway Mode
+
+| Old label | Now | Setting |
+|---|---|---|
+| Enable |  | `igate.enable` |
+| Station Callsign |  | `igate.callsign` |
+| Station SSID |  | `igate.ssid` |
+| Station Symbol: Table, Symbol | Station Symbol | `igate_beacon.symbol` |
+| Item/Obj Name |  | `igate_beacon.object` |
+| PATH |  | `igate_beacon.path` |
+| Server Host |  | `server.server` |
+| Server Port |  | `server.port` |
+| Server Filter |  | `igate.server_filter` |
+| Text Comment |  | `igate_beacon.comment` |
+| Text Status |  | `igate_beacon.status` |
+| Text Status: Interval | Text Status Interval | `igate_beacon.status_interval` |
+| RF2INET |  | `igate.rf_to_inet` |
+| INET2RF |  | `igate.inet_to_rf` |
+| Time Stamp |  | `igate_beacon.timestamp` |
+
+### POSITION
+
+| Old label | Now | Setting |
+|---|---|---|
+| Beacon |  | `igate_beacon.beacon` |
+| Interval |  | `igate_beacon.interval` |
+| Location: Fix, GPS | Location | `igate_beacon.use_gnss` |
+| TX Channel: RF, RF1 | RF1 | `igate_beacon.via_rf` |
+| TX Channel: RF2 | RF2 | `igate_beacon.via_rf2` |
+| TX Channel: Internet | Internet | `igate_beacon.via_inet` |
+| Latitude |  | `igate_beacon.latitude` |
+| Longitude |  | `igate_beacon.longitude` |
+| Altitude |  | `igate_beacon.altitude` |
+
+### PHG
+
+| Old label | Now | Setting |
+|---|---|---|
+| Radio TX Power, Antenna Gain, Height, Antenna/Direction | The same choices; they fill in PHG Text | - |
+| PHG Text |  | `igate_beacon.phg` |
+
+### Telemetry (v=0->8280)
+
+| Old label | Now | Setting |
+|---|---|---|
+| Interval |  | `igate_beacon.telemetry_every` |
+| CH A1 to A5: Sensor | Sensor | `igate_channel.sensor` |
+| Name |  | `igate_channel.name` |
+| Unit |  | `igate_channel.unit` |
+| Precision |  | `igate_channel.precision` |
+| EQNS a | a | `igate_channel.factor_a` |
+| EQNS b | b | `igate_channel.factor_b` |
+| EQNS c | c | `igate_channel.factor_c` |
+| Offset |  | `igate_channel.offset` |
+
+### [IGATE] Filter: Filter RF to Internet
+
+| Old label | Now | Setting |
+|---|---|---|
+| Message |  | `rf_to_inet.pass_message` |
+| Status |  | `rf_to_inet.pass_status` |
+| Telemetry |  | `rf_to_inet.pass_telemetry` |
+| Weather |  | `rf_to_inet.pass_weather` |
+| Object |  | `rf_to_inet.pass_object` |
+| Item |  | `rf_to_inet.pass_item` |
+| Query |  | `rf_to_inet.pass_query` |
+| Buoy |  | `rf_to_inet.pass_buoy` |
+| Position |  | `rf_to_inet.pass_position` |
+| ALL |  | `rf_to_inet.pass_all` |
+| (new) | Mic-E | `rf_to_inet.pass_mice` |
+| (new) | Third party | `rf_to_inet.pass_thirdparty` |
+
+### [IGATE] Filter: Filter Internet to RF
+
+| Old label | Now | Setting |
+|---|---|---|
+| Message |  | `inet_to_rf.pass_message` |
+| Status |  | `inet_to_rf.pass_status` |
+| Telemetry |  | `inet_to_rf.pass_telemetry` |
+| Weather |  | `inet_to_rf.pass_weather` |
+| Object |  | `inet_to_rf.pass_object` |
+| Item |  | `inet_to_rf.pass_item` |
+| Query |  | `inet_to_rf.pass_query` |
+| Buoy |  | `inet_to_rf.pass_buoy` |
+| Position |  | `inet_to_rf.pass_position` |
+| (new) | Mic-E | `inet_to_rf.pass_mice` |
+| (new) | Third party | `inet_to_rf.pass_thirdparty` |
+
+## WX
+
+### [WX] Weather Station
+
+| Old label | Now | Setting |
+|---|---|---|
+| Enable |  | `weather.enable` |
+| Station Callsign |  | `weather.callsign` |
+| Station SSID |  | `weather.ssid` |
+| Object Name |  | `weather.object` |
+| PATH |  | `weather.path` |
+| Text Comment |  | `weather.comment` |
+| Time Stamp |  | `weather.timestamp` |
+
+### POSITION
+
+| Old label | Now | Setting |
+|---|---|---|
+| Interval |  | `weather.interval` |
+| Location: Fix, GPS | Location | `weather.use_gnss` |
+| TX Channel: RF, RF1 | RF1 | `weather.via_rf` |
+| TX Channel: RF2 | RF2 | `weather.via_rf2` |
+| TX Channel: Internet | Internet | `weather.via_inet` |
+| Latitude |  | `weather.latitude` |
+| Longitude |  | `weather.longitude` |
+| Altitude |  | `weather.altitude` |
+
+### SENSOR: Selection
+
+The switch, the sensor channel and Sample or Average of a field are one choice now, such as
+"SENSOR#1 Temp (average)" or "NONE". Fields without a sensor are under "Show unused".
+
+| Old label | Now | Setting |
+|---|---|---|
+| Wind Course |  | `weather_sources.wind_dir` |
+| Wind Speed |  | `weather_sources.wind_speed` |
+| Wind Gust |  | `weather_sources.wind_gust` |
+| Temperature |  | `weather_sources.temperature` |
+| Rain 1hr |  | `weather_sources.rain` |
+| Rain 24hr |  | `weather_sources.rain_24h` |
+| Rain Midnight |  | `weather_sources.rain_midnight` |
+| Humidity |  | `weather_sources.humidity` |
+| Barometric |  | `weather_sources.pressure` |
+| Luminosity |  | `weather_sources.luminosity` |
+| Snow |  | `weather_sources.snow` |
+| Soil Temperature |  | `weather_sources.soil_temp` |
+| Soil Humidity |  | `weather_sources.soil_moisture` |
+| Water Temperature |  | `weather_sources.water_temp` |
+| Water TDS |  | `weather_sources.water_tds` |
+| Water Level |  | `weather_sources.water_level` |
+| PM 2.5 |  | `weather_sources.pm25` |
+| PM 10 |  | `weather_sources.pm10` |
+| Co2 |  | `weather_sources.co2` |
+| CH2O |  | `weather_sources.ch2o` |
+| TVOC |  | `weather_sources.tvoc` |
+| UV |  | `weather_sources.uv` |
+| SOUND |  | `weather_sources.sound` |
+| VBAT |  | `weather_sources.battery_volt` |
+| IBAT |  | `weather_sources.battery_current` |
+| VSOLAR |  | `weather_sources.solar_volt` |

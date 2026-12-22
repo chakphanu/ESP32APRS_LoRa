@@ -57,6 +57,7 @@ body {
 header, footer { background: var(--bar); color: #fff; text-align: center; }
 header { padding: .75rem 1rem .4rem; }
 h1 { margin: 0; font-size: 1.75rem; line-height: 1.3; overflow-wrap: anywhere; }
+h1 small { font-size: 1rem; font-weight: 400; }
 header p { display: flex; gap: 1rem; justify-content: flex-end; align-items: center; margin: 0; font-size: .8rem; }
 header a { color: #fff; }
 header button { min-height: 1.75rem; padding: 0 .6rem; background: transparent; border-color: #fff; color: #fff; }
@@ -80,11 +81,12 @@ dl { display: grid; grid-template-columns: auto 1fr; gap: .2rem 1rem; margin: 0;
 dt { color: var(--dim); }
 dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
-button, input, select { font: inherit; color: inherit; min-height: 2.25rem; padding: .2rem .6rem; background: var(--card); border: 1px solid var(--edge); border-radius: .25rem; }
+button, input, select, textarea { font: inherit; color: inherit; min-height: 2.25rem; padding: .2rem .6rem; background: var(--card); border: 1px solid var(--edge); border-radius: .25rem; }
 button { cursor: pointer; background: var(--tint); }
 button:disabled { opacity: .55; cursor: default; }
 .primary { background: var(--button); color: #fff; border-color: transparent; }
 input:not([type=checkbox]), select { width: min(100% - 4rem, 20rem); }
+textarea { width: 100%; background: var(--card); }
 .switch { appearance: none; width: 2.75rem; min-height: 1.5rem; margin: 0; padding: 2px; border: 0; border-radius: 1rem; background: var(--edge); vertical-align: middle; cursor: pointer; }
 .switch::before { content: ""; display: block; width: 1.25rem; height: 1.25rem; border-radius: 50%; background: #fff; }
 .switch:checked { background: var(--good); }
@@ -92,19 +94,26 @@ input:not([type=checkbox]), select { width: min(100% - 4rem, 20rem); }
 /* A row of the old tables: the name at the right of its column, then the value. */
 .field { display: grid; grid-template-columns: 13rem minmax(0, 1fr); border-top: 1px solid var(--line); }
 .field > * { padding: .4rem .75rem; }
-.field > label { border-right: 1px solid var(--line); font-weight: 600; text-align: right; }
+.field > :first-child { border-right: 1px solid var(--line); font-weight: 600; text-align: right; }
 .field[hidden] { display: none; }
 .field:nth-child(even of :not([hidden])) { background: var(--zebra); }
 .field small { display: block; color: var(--dim); }
-.refused input, .refused select { border-color: var(--bad); }
+.refused input, .refused select, .refused textarea { border-color: var(--bad); }
 .hint { margin: 0; padding: 0 .75rem .4rem 13.75rem; }
 .hint:empty { display: none; }
 fieldset { min-width: 0; margin: .75rem 0; padding: 0 .75rem .5rem; border: 1px solid var(--frame); }
 fieldset > .dim { margin: .4rem 0; }
 fieldset > .presets { margin-top: .6rem; }
 legend { padding: 0 .5rem; color: var(--link); font-weight: 700; }
-fieldset .field > label { font-weight: 400; }
-fieldset .field:first-of-type { border-top: 0; }
+fieldset .field > :first-child { font-weight: 400; }
+fieldset > .field:first-of-type { border-top: 0; }
+/* Several settings in one row. */
+.cells > div { display: flex; flex-wrap: wrap; gap: .3rem 1.25rem; align-items: center; }
+.cells .field { display: flex; padding: 0; gap: .4rem; align-items: center; border: 0; background: none !important; }
+.cells .field > * { padding: 0; border: 0; }
+.cells .field[hidden], .cells:not(:has(.field:not([hidden]))) { display: none; }
+.cells input:not(.switch) { width: 7rem; }
+.cells > div > small { flex-basis: 100%; }
 /* A part without a setting that is in use, such as LoRa while the modem is GFSK. */
 fieldset:has(> .field):not(:has(> .field:not([hidden]))) { display: none; }
 .many .field { background: none !important; border: 0; grid-template-columns: 1fr auto; align-items: center; }
@@ -115,8 +124,13 @@ fieldset:has(> .field):not(:has(> .field:not([hidden]))) { display: none; }
 .many .field small:empty { display: none; }
 @media (min-width: 40rem) {
   .many { columns: 3; column-gap: 2rem; }
-  .many .field { break-inside: avoid; }
+  .pairs { columns: 2; column-gap: 1.5rem; }
+  .many .field, .pairs .field { break-inside: avoid; }
 }
+/* Many short rows, a name and a choice each. */
+.pairs .field { grid-template-columns: 8.5rem minmax(0, 1fr); }
+.pairs select { width: 100%; }
+.pairs .unit:empty { display: none; }
 summary { padding: .5rem 0; cursor: pointer; border-top: 1px solid var(--line); font-weight: 600; }
 .field .usual { margin-top: .3rem; }
 .warning { padding: .5rem .75rem; border-left: 3px solid var(--bad); }
@@ -160,7 +174,9 @@ code, pre { font: .85rem/1.5 ui-monospace, Consolas, monospace; word-break: brea
   nav { flex-wrap: nowrap; overflow-x: auto; padding-inline: .4rem; scrollbar-width: none; }
   nav a { padding: .5rem .8rem; font-size: 1rem; }
   .field { grid-template-columns: minmax(0, 1fr); }
-  .field > label { padding-bottom: 0; border: 0; text-align: left; }
+  .field > :first-child { padding-bottom: 0; border: 0; text-align: left; }
+  .pairs .field { align-items: center; }
+  .pairs .field > * { padding: .25rem .4rem; }
   .hint { padding-left: .75rem; }
   /* A switch stands beside its name. */
   .flag, .many .field { grid-template-columns: 1fr auto; align-items: center; padding: .25rem .75rem; }

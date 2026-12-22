@@ -6,11 +6,26 @@ import { positionItems, sensorNames } from "./station.js";
 
 export default function weather(page) {
   const values = h("dl"), hint = h("p", { className: "dim" });
-  const sources = h("fieldset", null, h("legend", null, text.sources), h("p", { className: "dim" }, text.sourcesHelp));
+  const used = h("div", { className: "pairs" }), unused = h("div", { className: "pairs" });
+  const more = h("details", { className: "card" }, h("summary", null, text.showUnused), unused);
+  const sources = h("fieldset", null, h("legend", null, text.sources), h("p", { className: "dim" }, text.sourcesHelp), used, more);
   const main = sheet(text.wxTitle, ["enable", "callsign", "ssid", "object", "path", "comment", "timestamp"].map((key) => "weather." + key)
     .concat(positionItems("weather"), sources));
   main.add("weather");
-  sensorNames().then((nameOf) => sources.append(main.add("weather_sources", { nameOf }).node));
+  // Fields with a sensor stand first, both parts in the usual order. Nothing moves
+  // while the user makes changes, and a refused field is always to be seen.
+  const sort = () => {
+    const stored = fields.map((key) => form.stored(key));
+    if (stored.every(Boolean)) fields.forEach((key, i) => (stored[i].value || stored[i].issue ? used : unused).append(form.line(key)));
+    else if (fields.some((key) => form.refused(key))) more.open = true;
+    more.hidden = !unused.children.length;
+  };
+  const fields = Object.keys(weatherUnits);
+  let form;
+  sensorNames().then((nameOf) => {
+    form = main.add("weather_sources", { nameOf, onDraw: sort });
+    sources.append(form.node);
+  });
   page.append(main.node, card(text.weatherNow, values, hint, h("p", { className: "dim" }, text.weatherHelp)));
 
   poll(page, "weather", 5, ({ enabled, old, ...fields }) => {

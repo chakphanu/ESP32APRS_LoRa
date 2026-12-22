@@ -1,7 +1,7 @@
 // web/sensor.js and web/wx.js: readings that are too old, and the address of an
 // I2C device.
 import assert from "node:assert/strict";
-import { document, byId, type, leave, pick, settle } from "./dom.mjs";
+import { document, byId, type, leave, pick, settle, submit } from "./dom.mjs";
 
 globalThis.location = { hostname: "device" };
 const sensor = { enabled: true, name: "<b>", unit: "C", digits: 2, value: 21.5, average: null, age: 9, old: false };
@@ -11,7 +11,16 @@ const answers = {
   weather: { enabled: true, temperature: 21.5, humidity: 40, pressure: null, old: ["humidity"] },
 };
 const stored = { type: 6, name: "", unit: "", input: 7, address: 4 };
-globalThis.fetch = async (url, { body }) => {
+let sources = { wind_dir: 0, temperature: 1002, rain: 0, pressure: 77 };
+globalThis.fetch = async (url, { method, body }) => {
+  if (url.includes("weather_sources")) {
+    const now = { ...sources, ...(body ? JSON.parse(body).values : {}) };
+    if (method === "PATCH") sources = now;
+    // The device sends all fields; the test names those that it does not use.
+    const keys = Object.keys((await import(process.env.WEB + "/text.js")).weatherUnits);
+    return new Response(JSON.stringify({ tag: "1", saved: true, fields: keys.map((key) => (
+      { key, value: now[key] || 0, options: [[0], [2], [1002]], ...([0, 2, 1002].includes(now[key] || 0) ? {} : { issue: "not_an_option" }) })) }));
+  }
   const now = { ...stored, ...(body ? JSON.parse(body).values : {}) };
   const number = (key, max, more) => ({ key, value: now[key], ...more, min: 0, max, step: 1 });
   return new Response(JSON.stringify(answers[url.split("/api/v1/")[1]] || { tag: "1", fields: [
@@ -50,6 +59,21 @@ async function open(name) {
 {
   const values = (await open("wx")).filter((n) => n.tagName === "DD").map((n) => [n.className, n.textContent]);
   assert.deepEqual(values, [["", "21.5 \u00b0C"], ["old", "40 %, old"], ["", "--"]]);
+}
+{
+  // Fields without a sensor are folded, a refused one never is.
+  const all = await open("wx"), [used, unused] = all.filter((n) => n.className === "pairs");
+  const keys = (part) => part.children.map((n) => n.children[0].htmlFor.slice(16));
+  assert.deepEqual(keys(used), ["temperature", "pressure"]);
+  assert.deepEqual([keys(unused).length, ...keys(unused).slice(0, 2)], [24, "wind_dir", "wind_speed"]);
+  assert.equal(byId("weather_sources-temperature").children[2].textContent, "SENSOR#2 <b> (average)");
+  const rain = byId("weather_sources-rain");
+  pick(rain, 2);
+  await settle();
+  assert.ok(keys(unused).includes("rain"), "a row stays while the user works with it");
+  submit(rain);
+  await settle();
+  assert.deepEqual(keys(used), ["temperature", "rain", "pressure"], "the usual order");
 }
 console.log("Sensor and weather pages passed");
 process.exit(0);

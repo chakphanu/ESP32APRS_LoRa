@@ -237,4 +237,21 @@ async function save(node) { submit(node); await settle(); }
   await save(at("preamble"));
   assert.equal(stored.preamble, 9);
 }
+// A switch with two words is a choice, and still sends true or false.
+{
+  const sent = [];
+  globalThis.fetch = async (url, { method, body }) => {
+    const on = body ? JSON.parse(body).values.power_high : false;
+    if (method === "PATCH") sent.push(JSON.parse(body).values);
+    return new Response(JSON.stringify({ tag: "1", saved: true, fields: [{ key: "power_high", value: on }] }));
+  };
+  document.body.replaceChildren(settingsForm("power", "x").node);
+  await settle();
+  const node = byId("power-power_high");
+  assert.deepEqual([node.value, ...node.options.map((o) => o.textContent)], ["0", "LOW", "HIGH"]);
+  pick(node, 1);
+  submit(node);
+  await settle();
+  assert.deepEqual([sent, node.value], [[{ power_high: true }], "1"]);
+}
 console.log("Settings form passed");

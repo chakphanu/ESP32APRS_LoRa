@@ -11,10 +11,11 @@ const pages = [
 const inside = { packets: "dashboard", gnss: "dashboard", commands: "system" };
 const start = "packets";
 
+const product = "ESP32APRS_LoRa";
 const root = document.documentElement;
 const main = h("main");
 const tabs = h("nav", { ariaLabel: text.menu });
-const host = h("h1");
+const host = h("small");
 const version = h("span");
 
 function toggleTheme() {
@@ -49,7 +50,9 @@ async function show() {
 }
 
 function drawMenu(system) {
-  document.title = host.textContent = system.host;
+  document.title = system.host;
+  // The name of a new device is that of the product.
+  host.textContent = system.host === product ? "" : system.host;
   version.textContent = "V" + system.version;
   tabs.replaceChildren(...pages.filter((p) => system[p[0]] !== false).map((p) => h("a", { id: "tab-" + p[0], href: address(p) }, text[p[0]])));
   addEventListener("hashchange", show);
@@ -58,8 +61,8 @@ function drawMenu(system) {
 
 if (localStorage.theme) root.dataset.theme = localStorage.theme;
 document.body.append(
-  h("header", null, host, h("p", null, h("button", { type: "button", onclick: toggleTheme }, text.theme), h("a", { href: "/logout" }, text.logout))),
-  tabs, main, h("footer", null, "ESP32APRS_LoRa Web Configuration ", version));
+  h("header", null, h("h1", null, product, " ", host), h("p", null, h("button", { type: "button", onclick: toggleTheme }, text.theme), h("a", { href: "/logout" }, text.logout))),
+  tabs, main, h("footer", null, product + " Web Configuration ", version));
 
 // The device may be busy for a moment, so ask until it answers.
 (async () => {

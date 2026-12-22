@@ -956,8 +956,15 @@ static void testSecrets()
     }
 }
 
-int main()
+int main(int argc, char **)
 {
+    // The names alone, for the check of doc/web-ui-map.md.
+    if (argc > 1)
+    {
+        for (const Member &member : membersOf(config))
+            std::cout << member.path.substr(0, member.path.find('/')) << '.' << member.key << '\n';
+        return 0;
+    }
     std::strcpy(config.http_username, "admin");
     std::strcpy(config.http_password, "pw");
     fw::web::guardRequests(server);

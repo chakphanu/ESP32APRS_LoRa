@@ -11,9 +11,13 @@ export const sensorNames = () => get("sensors").catch(() => ({ sensors: [] })).t
   return value ? ["SENSOR#" + sensor, sensors[sensor - 1]?.name, value > average && "(" + text.average + ")"].filter(Boolean).join(" ") : text.none;
 });
 
-// The settings of the position that a station sends, for a sheet.
+// Rows of a sheet that several pages have: one row for the ways that a report takes,
+// one for the factors of a channel, and the position that a station sends.
+const own = (group, ...keys) => keys.map((key) => group + "." + key);
+export const txChannel = (group) => ({ label: text.txChannel, cells: own(group, "via_rf", "via_rf2", "via_inet") });
+export const factors = (group) => ({ label: "EQNS", cells: own(group, "factor_a", "factor_b", "factor_c"), help: text.factorsHelp });
 export const positionItems = (group) => ({ title: text.positionPart,
-  items: ["beacon", "interval", "use_gnss", "via_rf", "via_rf2", "via_inet", "latitude", "longitude", "altitude"].map((key) => group + "." + key) });
+  items: [...own(group, "beacon", "interval", "use_gnss"), txChannel(group), ...own(group, "latitude", "longitude", "altitude")] });
 
 // The four digits of a PHG text stand for steps of power, height, gain and direction.
 const steps = [
@@ -64,7 +68,7 @@ export const channelsCard = (group) => rowsCard(text.channels, text.channelsHelp
 // The same channels as part of a sheet. page() gives the sheet.
 export const channelItems = (group, page) => Array.from({ length: 5 }, (_, i) => later("CH A" + (i + 1), () => {
   const path = group + "/" + (i + 1);
-  const place = h("div", null, ["sensor", "name", "unit", "precision", "factor_a", "factor_b", "factor_c", "offset"].map((key) => page().build(path + "." + key)));
+  const place = h("div", null, [...own(path, "sensor", "name", "unit", "precision"), factors(path), path + ".offset"].map(page().build));
   sensorNames().then((nameOf) => place.prepend(page().add(path, { nameOf, onEdit }).node));
   return place;
 }));

@@ -38,7 +38,7 @@ export const text = {
   sensorsNow: "Readings", oneSensor: "Sensor", noSensors: "No sensor is on yet. Turn one on below.", unknown: "--",
   sensorHelp: "Each reading v becomes a * v * v + b * v + c.",
 
-  igateTitle: "[IGATE] Internet Gateway Mode", igateFilter: "[IGATE] Filter", positionPart: "POSITION", telemetryPart: "Telemetry (v=0->8280)",
+  igateTitle: "[IGATE] Internet Gateway Mode", igateFilter: "[IGATE] Filter", positionPart: "POSITION", txChannel: "TX Channel", factorsHelp: "a * v * v + b * v + c", showUnused: "Show unused", telemetryPart: "Telemetry (v=0->8280)",
   beacon: "Position and status", phg: "PHG", usualSymbols: "Usual symbols",
   phgParts: ["Radio TX Power", "Height", "Antenna Gain", "Antenna/Direction"],
   toInet: "Filter RF to Internet", toRf: "Filter Internet to RF",
@@ -146,10 +146,10 @@ export const labels = {
   bandwidth: "BW", preamble: "Preamble Length", sf: "Spread Factor", cr: "Coding Rate", sync: "Sync Word",
   ax25: "AX.25 Protocol", cad: "CAD", bitrate: "Baud Rate", shaping: "Shaping", encoding: "Encoding",
   callsign: "Station Callsign", ssid: "Station SSID", object: "Item/Obj Name", comment: "Text Comment", path: "PATH", interval: "Interval",
-  timestamp: "Time Stamp", via_rf: "TX Channel: RF1", via_rf2: "TX Channel: RF2", via_inet: "TX Channel: Internet",
-  use_gnss: "Location: GPS", latitude: "Latitude", longitude: "Longitude", altitude: "Altitude",
+  timestamp: "Time Stamp", via_rf: "RF1", via_rf2: "RF2", via_inet: "Internet",
+  use_gnss: "Location", latitude: "Latitude", longitude: "Longitude", altitude: "Altitude",
   type: "Type", name: "Name", unit: "Unit", input: "Input", address: "Address, register or pin", sample_time: "Read every",
-  average_time: "Average over", factor_a: "EQNS a", factor_b: "EQNS b", factor_c: "EQNS c",
+  average_time: "Average over", factor_a: "a", factor_b: "b", factor_c: "c",
   wind_dir: "Wind Course", wind_speed: "Wind Speed", wind_gust: "Wind Gust", temperature: "Temperature", rain: "Rain 1hr",
   rain_24h: "Rain 24hr", rain_midnight: "Rain Midnight", humidity: "Humidity", pressure: "Barometric",
   luminosity: "Luminosity", snow: "Snow", soil_temp: "Soil Temperature", soil_moisture: "Soil Humidity",
@@ -185,6 +185,10 @@ export const labels = {
   flip: "Turn the picture around", brightness: "Brightness", off_after: "Off after", popup_time: "Show a packet for", show_sent: "Show sent packets", show_heard: "Show heard packets",
   show_radio: "From the radio", show_inet: "From the Internet", head_up: "Direction as seen from the course",
   tx_timeslot: "TX Time Slot", server: "Server Host", port: "Server Port",
+};
+// Where the old page has another word for a setting that several groups have.
+export const ownLabels = {
+  "weather.object": "Object Name", "radio2.mode": "Modem Mode", "radio2.bandwidth": "Band Width",
 };
 export const helps = {
   freq_offset: "Corrects the crystal. The radio uses the sum of both.",
@@ -226,22 +230,27 @@ export const helps = {
   rx_switch_pin: "For the antenna switch or a receive amplifier.", tx_switch_pin: "For the antenna switch or a transmit amplifier.",
   host_name: "Used in the network after a restart.", restart_every: "0 never restarts by itself.", time_zone: "Difference to UTC, such as 7 or 5.5.",
   standby_delay: "How long it stays awake after a start, a packet or the use of a page.",
+  battery_current: "The reading must be in A. The report has mA.",
   rain_24h: "Only for the log. A report does not carry it.", rain_midnight: "Only for the log. A report does not carry it.",
-  callsign: "Call sign without the SSID.", beacon: "Sends the position by itself.", use_gnss: "On, the position of the GNSS receiver. Off, the fixed one (Fix) below.", rf_to_inet: "Switch RF to Internet gateway.", inet_to_rf: "Switch Internet to RF gateway.",
-  tx_timeslot: "Delay between consecutive RF transmissions, for all radios.", timestamp: "Sends the time with the position.", via_rf: "Sends by radio 1.", via_rf2: "Sends by radio 2.", via_inet: "Sends to APRS-IS.",
+  callsign: "Call sign without the SSID.", beacon: "Sends the position by itself.", use_gnss: "GPS is the position of the GNSS receiver, Fix the one below.", rf_to_inet: "Switch RF to Internet gateway.", inet_to_rf: "Switch Internet to RF gateway.",
+  tx_timeslot: "Delay between consecutive RF transmissions, for all radios.", timestamp: "Sends the time with the position.",
 };
 export const issues = {
   wrong_type: "This is not a valid value.", out_of_range: "Outside the possible range.",
   not_an_option: "Not possible with the present settings.", too_long: "Too long.", bad_text: "Contains a character that is not allowed here.", missing: "Must not be empty.", too_short: "Too short.", bad_address: "This is not an address like 192.168.1.2.", bad_key: "This is not a key. It has 44 characters and ends with =.", bad_pin: "The chip has no such pin, or its flash memory is on it.",
 };
 
-// By the number of the option.
+// By the number of the option. LOW and HIGH, Fix and GPS are those of a switch.
 export const choices = {
   counter: ["None", "Packets heard", "Packets to the Internet", "Packets to the radio", "Packets repeated", "Packets dropped", "Free memory",
     "Battery voltage", "CPU temperature", "WiFi signal", "Modem signal"],
   state: ["None", "IGate on", "Digipeater on", "Weather station on", "Not used", "Connected to APRS-IS", "VPN connected", "Modem connected", "MQTT connected"],
   bt_mode: ["None", "TNC2", "KISS"],
   power_mode: ["A, stays on", "B, light sleep", "C, deep sleep"],
+  use_gnss: ["Fix", "GPS"],
+  active_high: ["LOW", "HIGH"],
+  power_high: ["LOW", "HIGH"],
+  reset_high: ["LOW", "HIGH"],
   uart: ["None", "UART 0", "UART 1", "UART 2"],
   uart_or_usb: ["None", "UART 0", "UART 1", "UART 2", "USB"],
   gnss_port: ["None", "UART 0", "UART 1", "UART 2", "Server"],

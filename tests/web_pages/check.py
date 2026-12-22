@@ -44,8 +44,11 @@ paths = re.search(r"#define PATH_LEN (\d+)", Path("../../include/webservice.h").
 ports = [int(n) for n in re.findall(r"^#define PORT_\w+\s+(\d+)", sensor, re.M)]
 types = [int(n) for n in re.findall(r"^#define SENSOR_(?!NAME_NUM|PORT_NUM)\w+\s+(\d+)", sensor, re.M)]
 assert ports == list(range(len(ports))) and types == list(range(len(types)))
-assert choices == {"counter": 11, "state": 9, "bt_mode": 3, "power_mode": 3, "uart": 4, "uart_or_usb": 5, "gnss_port": 5, "modem_uart": 3, "protocol": 4, "mice_type": 9, "path": int(paths), "type": len(types), "input": len(ports)}, choices
+assert choices == {"counter": 11, "state": 9, "bt_mode": 3, "power_mode": 3, "use_gnss": 2, "active_high": 2, "power_high": 2, "reset_high": 2, "uart": 4, "uart_or_usb": 5, "gnss_port": 5, "modem_uart": 3, "protocol": 4, "mice_type": 9, "path": int(paths), "type": len(types), "input": len(ports)}, choices
 assert modules["sensor.js"].count("[\"") == len(types) - 1
+groups = set(re.findall(r'^    \{"(\w+)", \w+Group, ', Path("../../src/web/api_settings.cpp").read_text(encoding="ascii"), re.M))
+for group, key in re.findall(r'"(\w+)\.(\w+)": "', texts):
+    assert group in groups and key in settings, (group, key)
 entries = dict(re.findall(r'\["(\w+)"(?:, "(\w+)")?\]', app))
 inside = dict(re.findall(r'(\w+): "(\w+)"', re.search(r"const inside = \{(.*?)\};", app)[1]))
 assert set(inside.values()) <= set(entries) and not set(inside) & set(entries)
