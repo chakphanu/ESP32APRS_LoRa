@@ -1636,6 +1636,59 @@ void cutFailed(int mode, bool boardFailure)
     check(!radioRests && count(Event::RadioGoesOn) == (mode == MODE_C), "Cut failure left the radio at rest");
 }
 
+// A cut that fails has not touched the supply of the radios. They go on at once, however
+// long the rails of the sensors stay stuck.
+void cutFailedStuckRail(bool button)
+{
+    begin(button ? MODE_A : MODE_C);
+    boardOffAllowed = false;
+    simulateBoardRails = true;
+    failedBoardRail = 2;
+#ifndef BUOY
+    if (button)
+    {
+        curTab = 4;
+        pressButton(201);
+    }
+    else
+#endif
+        servicePower();
+    check(count(Event::RadioRests) == 1 && count(Event::RadioGoesOn) == 1 && !radioRests && pwr_status,
+          "The radio waits for a rail that is not its own");
+    ordered({Event::RadioRests, Event::RadioGoesOn, Event::VerifyBus});
+    for (int i = 0; i < 20; ++i)
+        advance(1001);
+    check(powerSnapshotForTest().state == fw::power::State::RestoreA ||
+          powerSnapshotForTest().state == fw::power::State::RestoreB, "The rail is not stuck");
+}
+
+// After a cut the radios wait for their supply, but not for ever: then they go on, and
+// a setup that fails is reported and repeated.
+void restoreFailsForLong(int mode)
+{
+    begin(mode);
+    if (mode == MODE_B)
+        onLightReturn = [] { radioRests = true; };
+    PMU.failedRail = 3;
+    servicePower();
+    if (mode == MODE_A)
+    {
+        radioRests = true;
+        advance();
+    }
+    for (int failed = 1; failed < 5; ++failed)
+    {
+        check(radioRests, "The radio did not wait for its supply");
+        advance(1001);
+    }
+    check(!radioRests && count(Event::RadioGoesOn) == 1, "The radio is silent for ever");
+    radioRests = true; // The next sleep counts anew.
+    PMU.failedRail = -1;
+    advance(1001);
+    checkWake(mode);
+    check(!radioRests, "The radio did not go on after the restore");
+}
+
 void resumeFailed()
 {
     begin(MODE_B);
@@ -1845,7 +1898,7 @@ void buttonCutFailure(bool parked)
           count(Event::VerifyBus) == 1 && count(Event::RestoreDevices) == 1,
           "Button power failure did not complete a reversible restoration");
     check(!radioRests, "Button power failure left the radio at rest");
-    ordered({Event::RadioRests, Event::VerifyBus, Event::PowerOn, Event::RadioGoesOn});
+    ordered({Event::RadioRests, Event::RadioGoesOn, Event::VerifyBus, Event::PowerOn});
 }
 
 void buttonPmuDenied()
@@ -2038,6 +2091,10 @@ int main(int argc, char **argv)
         else if (test == "restart_both") restartFailure("both");
         else if (test == "rail_a") railOrder(MODE_A);
         else if (test == "rail_b") railOrder(MODE_B);
+        else if (test == "rail_long_a") restoreFailsForLong(MODE_A);
+        else if (test == "rail_long_b") restoreFailsForLong(MODE_B);
+        else if (test == "cut_stuck_c") cutFailedStuckRail(false);
+        else if (test == "cut_stuck_button") cutFailedStuckRail(true);
         else if (test == "rail_fail_a") railFailure(MODE_A);
         else if (test == "rail_fail_b") railFailure(MODE_B);
         else if (test == "pins_a") pinsCase(MODE_A, false);

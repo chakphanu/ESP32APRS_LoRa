@@ -129,6 +129,10 @@ bool restoreClockPending = false;
 bool boardPowered = false;
 uint8_t nextBoardRail = 0;
 uint8_t nextPmuRail = 0;
+// The radios wait for this many failed restores in a row and then go on in any case: a
+// device must not stay silent for a rail that may not even be theirs.
+constexpr uint8_t restoresBeforeRadio = 5;
+uint8_t failedRestores = 0;
 
 Outcome dispatchAt(Event event, uint32_t now, Reason reason = Reason::None)
 {
@@ -299,6 +303,11 @@ void restorePower(const PowerSettings &current)
     {
         lastRetryAttempt = millis();
         dispatchAt(Event::RestoreResult, lastRetryAttempt, reason);
+        if (reason != Reason::BatteryCut && ++failedRestores == restoresBeforeRadio)
+        {
+            log_e("Power restore keeps failing, the radios go on");
+            APRS_resume(); // Without a supply their setup fails, is reported and repeated.
+        }
         return;
     }
     delay(100);
@@ -334,6 +343,7 @@ void beginRestore(Event event, const PowerSettings &current, Reason reason = Rea
     boardPowered = false;
     nextBoardRail = 0;
     nextPmuRail = 0;
+    failedRestores = 0;
     fw::board::verifyI2cAfterWake();
     restorePower(current);
 }
@@ -564,11 +574,11 @@ Reason sleepC(const PowerSettings &settings, uint32_t nextCheck)
 
     claim.commit();
     i2cPause.commit();
-    rest.commit(); // After a failed cut restorePower() lets the radio go on.
     parkedSettings = settings;
     log_d("System to SLEEP Mode %d Sec", settings.sleepSeconds);
     if (!fw::board::tryPowerOff(settings.control, rest))
-        return Reason::BoardRailFailed;
+        return Reason::BoardRailFailed; // The radios still have their supply and go on.
+    rest.commit();
     dispatch(Event::EnterC);
     if (!disablePmuRails(true, true))
     {
@@ -620,9 +630,9 @@ Reason revalidateShutdown(const PowerSettings &expected, unsigned long deadline,
 
 Reason finishShutdown(const PowerSettings &settings, RestClaim &rest)
 {
-    rest.commit(); // After a failed cut restorePower() lets the radio go on.
     if (!fw::board::tryPowerOff(settings.control, rest))
-        return Reason::BoardRailFailed;
+        return Reason::BoardRailFailed; // The radios still have their supply and go on.
+    rest.commit();
     dispatch(Event::Shutdown);
     esp_deep_sleep_start();
     return Reason::None;
