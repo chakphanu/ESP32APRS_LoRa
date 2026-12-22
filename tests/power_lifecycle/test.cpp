@@ -271,19 +271,33 @@ bool radioRests = false, radioInUse = false;
 unsigned errorLogs = 0;
 void countError() { ++errorLogs; }
 bool controlOff = false; // GPIO40, which is the supply of the radio on the T-Beam 1W only.
-#if defined(T_BEAM_S3_1W) || defined(TTGO_T_Beam_V1_2)
+// What the schematics say, by the numbers of the mock: DC5, ALDO1, ALDO3, BLDO2, ALDO2,
+// ALDO4, BLDO1, DC3.
+constexpr unsigned rail(unsigned number) { return 1u << number; }
+#if defined(T_BEAM_S3_SUPREME)
+constexpr unsigned radioRail = rail(2), gnssRail = rail(5), usedRails = 0xff;
+#elif defined(TTGO_T_Beam_V1_2)
+constexpr unsigned radioRail = rail(4), gnssRail = rail(2), usedRails = rail(0) | rail(2) | rail(4) | rail(7);
+#elif defined(T_BEAM_S3_BPF)
+constexpr unsigned radioRail = 0, gnssRail = rail(5), usedRails = 0xff & ~rail(6);
+#else
+constexpr unsigned radioRail = 0, gnssRail = 0, usedRails = 0;
+#endif
+constexpr unsigned idleRails = 0xff & ~usedRails; // Nobody touches them.
+constexpr int railCount = __builtin_popcount(usedRails);
+constexpr int anyRail = 0; // One that every board with a PMU has, and that feeds no radio.
+#ifdef T_BEAM_S3_1W
 constexpr bool standbyCutsRadio = true;
 #else
-constexpr bool standbyCutsRadio = false;
+constexpr bool standbyCutsRadio = radioRail != 0;
 #endif
+
 bool radioSupplied()
 {
-#if defined(T_BEAM_S3_1W)
+#ifdef T_BEAM_S3_1W
     return !controlOff;
-#elif defined(TTGO_T_Beam_V1_2)
-    return PMU.rails & 1u << 4; // ALDO2
 #else
-    return PMU.rails & 1u << 2; // ALDO3 on the Supreme. The others have none that is known.
+    return (PMU.rails & radioRail) == radioRail;
 #endif
 }
 void (*onRadioRest)() = nullptr;
@@ -646,7 +660,7 @@ bool FakePMU::enableRail(unsigned bit)
     if (static_cast<int>(bit) == failedRail)
         return false;
     setRail(bit, true);
-    if (contendAfterRail && bit == 1)
+    if (contendAfterRail && bit == 0)
         radioHalBusy = true;
     return true;
 }
@@ -1059,7 +1073,7 @@ void railOrder(int mode)
 void railFailure(int mode)
 {
     begin(mode);
-    PMU.failedRail = 3;
+    PMU.failedRail = anyRail;
     servicePower();
     if (mode == MODE_A) advance();
     if (mode == MODE_A)
@@ -1078,7 +1092,7 @@ void railFailure(int mode)
     advance(1);
     checkWake(mode);
     check(count(Event::Cpu) == 2, "Retried CPU change");
-    check(count(Event::RailAttempt) == 9, "Retried an already enabled PMU rail");
+    check(count(Event::RailAttempt) == railCount + 1, "Retried an already enabled PMU rail");
 }
 
 void changePins()
@@ -1516,7 +1530,7 @@ void radioGuardRailRetry()
     contendAfterRail = true;
     servicePower();
     checkWake(MODE_B);
-    check(count(Event::RailAttempt) == 8 && count(Event::PowerOn) == 1 &&
+    check(count(Event::RailAttempt) == railCount && count(Event::PowerOn) == 1 &&
           count(Event::Cpu) == 2 && radioHalBusy && !restoreGuardHeld,
           "Radio contention during PMU I2C blocked restoration or repeated completed steps");
 }
@@ -1643,8 +1657,8 @@ void cutFailed(int mode, bool boardFailure)
         boardOffAllowed = false;
     else
     {
-        PMU.failedDisable = 3;
-        PMU.failedRail = 3;
+        PMU.failedDisable = anyRail;
+        PMU.failedRail = anyRail;
     }
     servicePower();
     check(!count(Event::LightSleep) && !count(Event::DeepSleep), "Cut failure entered sleep");
@@ -1694,7 +1708,7 @@ void restoreFailsForLong(int mode)
     begin(mode);
     if (mode == MODE_B)
         onLightReturn = [] { radioRests = true; };
-    PMU.failedRail = 3;
+    PMU.failedRail = anyRail;
     supplyStaysOff = true;
     servicePower();
     if (mode == MODE_A)
@@ -1763,10 +1777,10 @@ void displayDisableFailed()
 void deepCutFailed()
 {
     begin(MODE_C);
-    PMU.failedDisable = 3;
+    PMU.failedDisable = anyRail;
     try { servicePower(); } catch (const DeepSleep &) {}
     CHECK_POWER(Awake, EnterC, PmuRailFailed, Unchanged, 0);
-    check(count(Event::DeepSleep) == 1 && PMU.rails == (1u << 3) && gateHeld,
+    check(count(Event::DeepSleep) == 1 && PMU.rails == (idleRails | rail(anyRail)) && gateHeld,
           "Irreversible C did not attempt later rails or retain gate");
     ordered({Event::RadioRests, Event::PowerOff, Event::Rail, Event::DeepSleep});
 }
@@ -1829,7 +1843,7 @@ void radioKeptA()
     check(controlOff, "The control pin is not the supply of this radio");
 #endif
 #if FW_BOARD_HAS_AXP2101
-    check(PMU.rails == (standbyCutsRadio ? 1u << 2 | 1u << 4 | 1u << 5 : 1u << 2 | 1u << 5), "Wrong rails in Mode A");
+    check(PMU.rails == (idleRails | radioRail | gnssRail), "Wrong rails in Mode A");
 #endif
     servicePower();
     check(fw::power::isPowerSaving() && !count(Event::PowerOn), "The radio alone ended Mode A");
@@ -1843,6 +1857,29 @@ void radioKeptA()
     advance(1001);
     checkWake(MODE_A);
     check(!count(Event::RadioRests) && !count(Event::RadioGoesOn) && !controlOff, "The radio was disturbed");
+}
+
+// Which rails are on in each mode, without a radio in use. Mode B does not ask the radio
+// yet, so it keeps the rail.
+void railsPerMode()
+{
+    begin(MODE_A);
+    servicePower();
+    check(PMU.rails == (idleRails | gnssRail), "Wrong rails in Mode A");
+    advance();
+    checkWake(MODE_A);
+    check(PMU.rails == 0xff, "Wrong rails after Mode A");
+    trace.clear();
+    config.pwr_mode = MODE_B;
+    fw::power::initActivity(now, 0);
+    onLightReturn = [] { check(PMU.rails == (idleRails | radioRail), "Wrong rails in Mode B"); };
+    advance(1001);
+    check(count(Event::LightSleep) == 1 && PMU.rails == 0xff, "Wrong rails after Mode B");
+    onLightReturn = nullptr;
+    config.pwr_mode = MODE_C;
+    fw::power::initActivity(now, 0);
+    try { advance(1001); } catch (const DeepSleep &) {}
+    check(count(Event::DeepSleep) == 1 && PMU.rails == idleRails, "Wrong rails in Mode C");
 }
 
 // Another control pin feeds something else, so the radios are not asked.
@@ -2205,6 +2242,7 @@ int main(int argc, char **argv)
         else if (test == "normal_b") normal(MODE_B);
         else if (test == "normal_c") normalC();
         else if (test == "radio_kept_a") radioKeptA();
+        else if (test == "rails_per_mode") railsPerMode();
         else if (test == "radio_other_pin_a") otherPinA();
         else if (test == "radio_unused_a") radioUnusedA(false);
         else if (test == "radio_unused_button") radioUnusedA(true);

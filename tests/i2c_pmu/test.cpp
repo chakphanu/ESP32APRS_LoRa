@@ -2,6 +2,7 @@
 #include "config.h"
 #include "board/battery.h"
 #include "board/pmu.h"
+#include "board/i2c_recovery.h"
 #include "board/pmu_bus.h"
 #include "board/power.h"
 #include "board/power_state.h"
@@ -30,6 +31,7 @@ bool pwr_status = true;
 bool VbatRead = false, VBat_Flag = false;
 float VBat = 1.25F, TempNTC = 0;
 void boardLog() {}
+void fw::board::noteDisplayRailOff() { assert(false); }
 void pinMode(int, int) {}
 void digitalWrite(int, int) {}
 void ledcWrite(int, uint32_t) {}
@@ -93,6 +95,23 @@ static void checkBattery()
     test::checkClean();
 }
 
+// What setupPower() leaves on, from the schematics.
+static void checkRails()
+{
+    constexpr unsigned always = 1u << DC3 | 1u << DC5 | 1u << ALDO2 | 1u << ALDO3;
+#if defined(TTGO_T_Beam_V1_2)
+    constexpr unsigned used = always;
+#elif defined(T_BEAM_S3_BPF)
+    constexpr unsigned used = always | 1u << ALDO1 | 1u << ALDO4 | 1u << BLDO2;
+    PMU.rails &= ~(1u << BLDO1); // Feeds nothing and is left alone.
+#else
+    constexpr unsigned used = always | 1u << ALDO1 | 1u << ALDO4 | 1u << BLDO1 | 1u << BLDO2;
+#endif
+    assert(PMU.rails == used);
+    for (unsigned rail = 0; rail < 13; ++rail)
+        assert(!(used & 1u << rail) || PMU.millivolts[rail] == 3300);
+}
+
 void checkSensorOffline();
 void checkSensor(unsigned controller);
 
@@ -134,6 +153,7 @@ int main(int argc, char **argv)
     assert(test::buses[controller].sda == sda && test::buses[controller].scl == scl);
     assert(test::buses[controller].repeatedBegins == 1);
     assert(test::buses[1 - controller].starts == 0 && test::delays.empty());
+    checkRails();
     test::checkClean();
     if (sensor)
         checkSensor(controller);

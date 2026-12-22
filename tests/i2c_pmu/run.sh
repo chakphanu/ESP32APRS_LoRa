@@ -37,7 +37,7 @@ for board in T_BEAM_S3_SUPREME T_BEAM_S3_BPF TTGO_T_Beam_V1_2; do
     "${CXX:-g++}" -std=c++17 -Os -Wall -Wextra -Werror $flags -ffunction-sections -fdata-sections -Wl,--gc-sections \
         -Imock -I../i2c_device/mock -I../i2c_owner/mock -I../power_lifecycle/mock -I"$source/include" \
         test.cpp mock_bus.cpp "$source/src/board/battery.cpp" "$source/src/board/battery_voltage.cpp" "$tmp/battery_state.o" "$tmp/sensor/"*.o \
-        "$source/src/board/power.cpp" "$source/src/board/pmu_bus.cpp" "$source/src/bus/i2c.cpp" \
+        "$source/src/board/power.cpp" "$source/src/board/pmu_rails.cpp" "$source/src/board/pmu_bus.cpp" "$source/src/bus/i2c.cpp" \
         "$source/src/bus/i2c_lifecycle.cpp" "$source/src/bus/i2c_device.cpp" -o "$tmp/pmu"
     "$tmp/pmu"
     "$tmp/pmu" failed_approval

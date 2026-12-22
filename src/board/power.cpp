@@ -7,6 +7,7 @@
 #include "board/display_supply.h"
 #include "board/i2c_recovery.h"
 #include "board/pmu_bus.h"
+#include "board/pmu_rails.h"
 #include "pmu_pins.h"
 #include "radio/rest_claim.h"
 #include <Wire.h>
@@ -248,59 +249,7 @@ void setupPower()
     //! DC1 ESP32S3 Core VDD , Don't change
     // PMU.setDC1Voltage(3300);
 
-    //! DC3 Radio & Pixels VDD , Don't change
-    PMU.setDC3Voltage(3300);
-
-    //! ALDO2 MICRO TF Card VDD, Don't change
-    PMU.setALDO2Voltage(3300);
-
-    //! ALDO4 GNSS VDD, Don't change
-    PMU.setALDO4Voltage(3300);
-
-    //! BLDO1 MIC VDD, Don't change
-    PMU.setBLDO1Voltage(3300);
-
-    //! The following supply voltages can be controlled by the user
-    // DC5 IMAX=2A
-    // 1200mV
-    // 1400~3700mV,100mV/step,24steps
-    PMU.setDC5Voltage(3300);
-
-    // ALDO1 IMAX=300mA
-    // 500~3500mV, 100mV/step,31steps
-    PMU.setALDO1Voltage(3300);
-
-    // ALDO3 IMAX=300mA
-    // 500~3500mV, 100mV/step,31steps
-    PMU.setALDO3Voltage(3300);
-
-    // BLDO2 IMAX=300mA
-    // 500~3500mV, 100mV/step,31steps
-    PMU.setBLDO2Voltage(3300);
-
-    //! END
-
-    // Turn on the power that needs to be used
-    //! DC1 ESP32S3 Core VDD , Don't change
-    // PMU.enableDC3();
-
-    //! External pin power supply
-    PMU.enableDC5();
-    PMU.enableALDO1();
-    PMU.enableALDO3();
-    PMU.enableBLDO2();
-
-    //! ALDO2 MICRO TF Card VDD
-    PMU.enableALDO2();
-
-    //! ALDO4 GNSS VDD
-    PMU.enableALDO4();
-
-    //! BLDO1 MIC VDD
-    PMU.enableBLDO1();
-
-    //! DC3 Radio & Pixels VDD
-    PMU.enableDC3();
+    fw::board::setUpPmuRails();
 
     // power off when not in use
     PMU.disableDC2();
@@ -470,58 +419,7 @@ void setupPower()
     PMU.setDC1Voltage(3300); // ESP32-S3
     PMU.enableDC1();         // Enable DC1
 
-    //! DC3 Radio & Pixels VDD , Don't change
-    PMU.setDC3Voltage(3300); // External pin header
-
-    //! ALDO2 MICRO TF Card VDD, Don't change
-    PMU.setALDO2Voltage(3300); // SD Card
-
-    //! ALDO4 GNSS VDD, Don't change
-    PMU.setALDO4Voltage(3300); // GNSS
-
-    //! BLDO1 MIC VDD, Don't change
-    PMU.setBLDO1Voltage(3300);
-
-    //! The following supply voltages can be controlled by the user
-    // DC5 IMAX=2A
-    // 1200mV
-    // 1400~3700mV,100mV/step,24steps
-    PMU.setDC5Voltage(3300); // External pin header
-
-    // ALDO1 IMAX=300mA
-    // 500~3500mV, 100mV/step,31steps
-    PMU.setALDO1Voltage(3300); // External pin header
-
-    // ALDO3 IMAX=300mA
-    // 500~3500mV, 100mV/step,31steps
-    PMU.setALDO3Voltage(3300); // External pin header
-
-    // BLDO2 IMAX=300mA
-    // 500~3500mV, 100mV/step,31steps
-    PMU.setBLDO2Voltage(3300); // External pin header
-
-    //! END
-
-    // Turn on the power that needs to be used
-    //! DC1 ESP32S3 Core VDD , Don't change
-    // PMU.enableDC3();
-
-    //! External pin power supply
-    PMU.enableDC5();
-    PMU.enableALDO1();
-    PMU.enableALDO3();
-    PMU.enableBLDO2(); // SD Card
-
-    //! ALDO2 MICRO TF Card VDD
-    PMU.enableALDO2();
-
-    //! ALDO4 GNSS VDD
-    PMU.enableALDO4(); // GNSS
-
-    PMU.enableBLDO2();
-
-    //! DC3 Radio & Pixels VDD
-    PMU.enableDC3();
+    fw::board::setUpPmuRails();
 
     // power off when not in use
     PMU.disableDC2();
@@ -690,59 +588,7 @@ void setupPower()
     //! DC1 ESP32S3 Core VDD , Don't change
     // PMU.setDC1Voltage(3300);
 
-    //! DC3 Radio & Pixels VDD , Don't change
-    PMU.setDC3Voltage(3300);
-
-    //! ALDO2 MICRO TF Card VDD, Don't change
-    PMU.setALDO2Voltage(3300);
-
-    //! ALDO4 GNSS VDD, Don't change
-    PMU.setALDO4Voltage(3300);
-
-    //! BLDO1 MIC VDD, Don't change
-    PMU.setBLDO1Voltage(3300);
-
-    //! The following supply voltages can be controlled by the user
-    // DC5 IMAX=2A
-    // 1200mV
-    // 1400~3700mV,100mV/step,24steps
-    PMU.setDC5Voltage(3300);
-
-    // ALDO1 IMAX=300mA
-    // 500~3500mV, 100mV/step,31steps
-    PMU.setALDO1Voltage(3300);
-
-    // ALDO3 IMAX=300mA
-    // 500~3500mV, 100mV/step,31steps
-    PMU.setALDO3Voltage(3300);
-
-    // BLDO2 IMAX=300mA
-    // 500~3500mV, 100mV/step,31steps
-    PMU.setBLDO2Voltage(3300);
-
-    //! END
-
-    // Turn on the power that needs to be used
-    //! DC1 ESP32S3 Core VDD , Don't change
-    // PMU.enableDC3();
-
-    //! External pin power supply
-    PMU.enableDC5();
-    PMU.enableALDO1();
-    PMU.enableALDO3();
-    PMU.enableBLDO2();
-
-    //! ALDO2 MICRO TF Card VDD
-    PMU.enableALDO2();
-
-    //! ALDO4 GNSS VDD
-    PMU.enableALDO4();
-
-    //! BLDO1 MIC VDD
-    PMU.enableBLDO1();
-
-    //! DC3 Radio & Pixels VDD
-    PMU.enableDC3();
+    fw::board::setUpPmuRails();
 
     // power off when not in use
     PMU.disableALDO1();

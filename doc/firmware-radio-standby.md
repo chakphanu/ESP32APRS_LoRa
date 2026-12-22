@@ -44,7 +44,11 @@ LoRa_IN มี VBUS อีกทางผ่าน D15 จึงต้องแ�
   [T-Beam V1.2](https://github.com/Xinyuan-LilyGO/LilyGo-LoRa-Series/blob/master/schematic/LilyGo_TBeam_V1.2-lastest.pdf)
   ใช้ ALDO2 (`LORA_VCC`) ส่วน
   [T-Beam S3 Supreme](https://github.com/Xinyuan-LilyGO/LilyGo-LoRa-Series/blob/master/schematic/T-Beam-S3-Supreme/T-Beam-S3-Core.pdf)
-  ใช้ ALDO3 ซึ่งดับเฉพาะใน deep sleep บอร์ดอื่นยังไม่ทราบ จึงตัดไฟตามเดิมโดยไม่ถามวิทยุใน Mode A
+  ใช้ ALDO3 วิทยุของ T-Beam BPF ไม่ได้ใช้ไฟจาก PMU แต่เปิดด้วย GPIO16 ซึ่งการพักไม่แตะ
+  บอร์ดอื่นยังไม่ทราบ จึงตัดไฟตามเดิมโดยไม่ถามวิทยุใน Mode A
+- ตารางใน `src/board/pmu_rails.cpp` บอกว่ารางไฟของ AXP2101 แต่ละรางจ่ายให้อะไรในแต่ละบอร์ด
+  `setupPower()` และการพักใช้ตารางเดียวกัน โค้ดการพักบอกเฉพาะหน้าที่ที่ต้องคงไฟ
+  Mode A คง GNSS และวิทยุที่ใช้งาน Mode B คงวิทยุ ส่วน Mode C ตัดทุกราง
 - ก่อนนอน B หยุด I/O ภายใต้สิทธิ์ของ radio ตรวจคิวกับ IRQ ซ้ำ
   ถ้ามีงานเข้าก่อนตรวจครั้งสุดท้าย ให้คืนระบบก่อนนอน
   หลัง esp_light_sleep_start คืนค่า รวมทางพลาดและ timer ให้คืนขา EXT0 จาก RTC

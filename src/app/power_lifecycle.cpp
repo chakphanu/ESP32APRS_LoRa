@@ -18,6 +18,7 @@
 #include "board/pmu_bus.h"
 #include "board/i2c_recovery.h"
 #include "board/pmu_pins.h"
+#include "board/pmu_rails.h"
 #include "board/radio_supply.h"
 #include "aprs/tx.h"
 #include "aprs/beacon.h"
@@ -189,68 +190,6 @@ void startMissingTasks()
                tasksMissing() ? Reason::CreateFailed : Reason::None);
 }
 
-bool disablePmuRails(bool disableGnss, bool deepSleep = false, bool keepRadio = false)
-{
-#if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
-    const fw::bus::I2cVendorLease lease(fw::board::pmuDevice(), 0);
-    if (!lease)
-        return false;
-    using Pmu = decltype(PMU);
-    static constexpr bool (Pmu::*rails[])() = {
-        &Pmu::disableDC5, &Pmu::disableALDO1, &Pmu::disableALDO3, &Pmu::disableBLDO2,
-        &Pmu::disableALDO2, &Pmu::disableALDO4, &Pmu::disableBLDO1, &Pmu::disableDC3
-    };
-    bool success = true;
-    for (auto rail : rails)
-    {
-        if ((rail == &Pmu::disableALDO3 && !deepSleep) ||
-            (rail == &Pmu::disableALDO4 && !disableGnss) ||
-            (rail == &Pmu::disableALDO2 && keepRadio))
-            continue;
-        const bool disabled = (PMU.*rail)();
-        // A failed write may still have reached the chip.
-        if (rail == &Pmu::disableALDO1)
-            fw::board::noteDisplayRailOff();
-        if (!disabled)
-        {
-            success = false;
-            // Once the radio sleeps, finish every remaining rail attempt.
-            if (!deepSleep)
-                break;
-        }
-    }
-    return success;
-#else
-    (void)disableGnss;
-    (void)deepSleep;
-    (void)keepRadio;
-    return true;
-#endif
-}
-
-bool enablePmuRails()
-{
-#if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
-    using Pmu = decltype(PMU);
-    static constexpr bool (Pmu::*rails[])() = {
-        &Pmu::enableDC5, &Pmu::enableALDO1, &Pmu::enableALDO3, &Pmu::enableBLDO2,
-        &Pmu::enableALDO2, &Pmu::enableALDO4, &Pmu::enableBLDO1, &Pmu::enableDC3
-    };
-    if (nextPmuRail == sizeof(rails) / sizeof(rails[0]))
-        return true;
-    const fw::bus::I2cVendorLease lease(fw::board::pmuDevice(), 0);
-    if (!lease)
-        return false;
-    while (nextPmuRail < sizeof(rails) / sizeof(rails[0]))
-    {
-        if (!(PMU.*rails[nextPmuRail])())
-            return false;
-        ++nextPmuRail;
-    }
-#endif
-    return true;
-}
-
 Reason restoreClock()
 {
     if (!restoreClockPending)
@@ -298,7 +237,7 @@ void restorePower()
     Reason reason = lowBatteryCut() ? Reason::BatteryCut : restoreClock();
     if (reason == Reason::None)
         reason = restoreBoardPower();
-    if (reason == Reason::None && !enablePmuRails())
+    if (reason == Reason::None && !fw::board::restorePmuRails(nextPmuRail))
         reason = Reason::PmuRailFailed;
     if (reason != Reason::None)
     {
@@ -465,7 +404,7 @@ Reason enterA(const PowerSettings &settings, fw::sensor::ParkClaim &claim, uint3
                    : fw::board::tryPowerOff(control, RestClaim::unasked())))
         return Reason::BoardRailFailed;
     rest.commit();
-    if (!disablePmuRails(false, false, supply == RadioSupply::PmuRail && keepRadio))
+    if (!fw::board::cutPmuRails({keepRadio, true}, false))
         return Reason::PmuRailFailed;
     setCpuFrequencyMhz(80);
     restoreClockPending = true;
@@ -540,7 +479,7 @@ Reason sleepB(const PowerSettings &settings, fw::sensor::ParkClaim &claim,
     esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
 #endif
 #if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
-    if (!disablePmuRails(true))
+    if (!fw::board::cutPmuRails({true, false}, false))
         return Reason::PmuRailFailed;
     gpio_wakeup_enable((gpio_num_t)PMU_IRQ, GPIO_INTR_LOW_LEVEL);
 #elif defined(__XTENSA__)
@@ -604,7 +543,7 @@ Reason sleepC(const PowerSettings &settings, uint32_t nextCheck)
         return Reason::BoardRailFailed; // The radios still have their supply and go on.
     rest.commit();
     dispatch(Event::EnterC);
-    if (!disablePmuRails(true, true))
+    if (!fw::board::cutPmuRails({false, false}, true))
     {
         log_e("Deep sleep PMU rail operation failed");
         dispatch(Event::EnterC, Reason::PmuRailFailed);

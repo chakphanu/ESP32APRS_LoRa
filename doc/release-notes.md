@@ -202,6 +202,19 @@ its old settings, sends nothing and is shown as pending, until all of them fit. 
 the first setting that does not. Before, the radio was set up with the mix. This does not cover a
 restart: saved settings are used at the start as they are.
 
+### The radio goes on in Mode A
+
+On the T-Beam 1W and the T-Beam V1.2 Mode A switched the radio off with the other parts, so the device heard
+nothing until it woke up. A radio that is enabled keeps its supply now. It receives, and a packet is sent at once;
+both wake the device. This takes more current in Mode A, which is not yet measured. For the old saving disable the
+radio or use Mode C.
+
+### The T-Beam V1.2 switches the right parts off
+
+The sleep used the supplies of the T-Beam Supreme on the V1.2 as well. Mode B switched its radio off, so that no packet
+could wake it, and left the GNSS on. Now it is the other way round. On the Supreme Mode A now switches off a radio that
+is disabled. Both follow the schematics of LilyGO. They are not measured on a board.
+
 ### A radio is back sooner
 
 A radio that lost its supply for a moment is back within seconds. It used to take up to 30 seconds.
@@ -214,13 +227,6 @@ A restart from the web pages, by AT command or after an update waits for the fra
 
 The factory settings of the boot button are only for the time until the next restart. At the first
 start after an update they were also written to the file. That no longer happens. Commands by
-### The radio goes on in Mode A
-
-On the T-Beam 1W and the T-Beam V1.2 Mode A switched the radio off with the other parts, so the device heard
-nothing until it woke up. A radio that is enabled keeps its supply now. It receives, and a packet is sent at once;
-both wake the device. This takes more current in Mode A, which is not yet measured. For the old saving disable the
-radio or use Mode C.
-
 message still go off in the file.
 
 ### The IGate sends messages on RF only where they can arrive
