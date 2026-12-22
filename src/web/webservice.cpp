@@ -1060,77 +1060,6 @@ void handle_sidebar(AsyncWebServerRequest *request)
 	request->send(response);
 }
 
-void handle_symbol(AsyncWebServerRequest *request)
-{
-	int i;
-	int sel = -1;
-	for (i = 0; i < request->args(); i++)
-	{
-		if (request->argName(i) == "sel")
-		{
-			if (request->arg(i) != "")
-			{
-				if (isValidNumber(request->arg(i)))
-				{
-					// The tracker has three selectors: default, moving and stopped.
-					const int selected = request->arg(i).toInt();
-					sel = selected >= 0 && selected <= 2 ? selected : -1;
-				}
-			}
-		}
-	}
-
-	char *web = allocateStringMemory(22000); // Initial buffer size, adjust as needed
-	if (web)
-	{
-		strcat(web, "<table border=\"1\" align=\"center\">\n");
-		strcat(web, "<tr><th colspan=\"16\">Table '/'</th></tr>\n");
-		strcat(web, "<tr>\n");
-		char lnk[200];
-		for (i = 33; i < 129; i++)
-		{
-			memset(lnk, 0, sizeof(lnk));
-			//<td><img onclick="window.opener.setValue(113,2);" src="http://aprs.nakhonthai.net/symbols/icons/113-2.png"></td>
-			if (sel == -1)
-				sprintf(lnk, "<td><img onclick=\"window.opener.setValue(%d,1);\" src=\"http://aprs.nakhonthai.net/symbols/icons/%d-1.png\"></td>", i, i);
-			else
-				sprintf(lnk, "<td><img onclick=\"window.opener.setValue(%d,%d,1);\" src=\"http://aprs.nakhonthai.net/symbols/icons/%d-1.png\"></td>", sel, i, i);
-			strcat(web, lnk);
-
-			if (((i % 16) == 0) && (i < 126))
-				strcat(web, "</tr>\n<tr>\n");
-		}
-		strcat(web, "</tr>");
-		strcat(web, "</table>\n<br />");
-		strcat(web, "<table border=\"1\" align=\"center\">\n");
-		strcat(web, "<tr><th colspan=\"16\">Table '\\'</th></tr>\n");
-		strcat(web, "<tr>\n");
-		for (i = 33; i < 129; i++)
-		{
-			memset(lnk, 0, sizeof(lnk));
-			if (sel == -1)
-				sprintf(lnk, "<td><img onclick=\"window.opener.setValue(%d,2);\" src=\"http://aprs.nakhonthai.net/symbols/icons/%d-2.png\"></td>", i, i);
-			else
-				sprintf(lnk, "<td><img onclick=\"window.opener.setValue(%d,%d,2);\" src=\"http://aprs.nakhonthai.net/symbols/icons/%d-2.png\"></td>", sel, i, i);
-			strcat(web, lnk);
-			if (((i % 16) == 0) && (i < 126))
-				strcat(web, "</tr>\n<tr>\n");
-		}
-		strcat(web, "</tr>");
-		strcat(web, "</table>\n");
-		size_t len = strlen(web);
-		// Transfer ownership until the response completes or the client disconnects.
-		AsyncWebServerResponse *response = beginHtmlResponse(request, web, len);
-		response->addHeader("Symbol", "content");
-		response->addHeader("Cache-Control", "no-cache");
-		request->send(response);
-	}
-	else
-	{
-		request->send(503, "text/html", "<h3>Device busy, please reload</h3>");
-	}
-}
-
 void handle_sysinfo(AsyncWebServerRequest *request)
 {
 	// Using dynamic memory allocation instead of String
@@ -8274,10 +8203,6 @@ void webService()
 	// web client handlers
 	async_server.on("/", HTTP_GET, [](AsyncWebServerRequest *request)
 					{ setMainPage(request); });
-	async_server.on("/symbol", HTTP_GET, [](AsyncWebServerRequest *request)
-					{ handle_symbol(request); });
-	// async_server.on("/symbol2", HTTP_GET | HTTP_POST, [](AsyncWebServerRequest *request)
-	// 				{ handle_symbol2(request); });
 	async_server.on("/logout", HTTP_GET, [](AsyncWebServerRequest *request)
 					{ handle_logout(request); });
 #ifndef NO_WIREGUARD

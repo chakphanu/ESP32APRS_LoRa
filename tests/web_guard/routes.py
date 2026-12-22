@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 
 SOURCES = sorted(Path("../../src/web").glob("*.cpp"))
-PUBLIC = {"/symbol", "/logout", "/aprsinfo", "/realtime", "/sysinfo"}
+PUBLIC = {"/logout", "/aprsinfo", "/realtime", "/sysinfo"}
 # Old addresses that only name the new page.
 MOVED = {"/tnc2": "/app#/packets", "/gnss": "/app#/gnss", "/radio": "/app#/radio",
          "/wx": "/app#/wx", "/sensor": "/app#/sensor", "/igate": "/app#/igate",

@@ -94,7 +94,7 @@ bool fromOwnSite(const RequestSource &source)
 
 bool readsQuery(const char *path)
 {
-    for (const char *known : {"/", "/app", "/aprsinfo", "/symbol", "/download", "/logram"})
+    for (const char *known : {"/", "/app", "/aprsinfo", "/download", "/logram"})
         if (!std::strcmp(path, known))
             return true;
     return !std::strncmp(path, "/api/", 5);
