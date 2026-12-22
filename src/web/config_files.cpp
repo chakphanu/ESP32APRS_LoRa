@@ -223,7 +223,7 @@ void finishUpload(AsyncWebServerRequest *request)
 {
     auto *state = uploadState(request);
     if (!state && !loggedIn(request))
-        return request->requestAuthentication();
+        return askLogin(request);
     if (state && state->status == UploadStatus::Ready)
         publishUpload(request, *state);
     else

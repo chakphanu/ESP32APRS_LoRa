@@ -103,7 +103,7 @@ void setTime(AsyncWebServerRequest *request)
 {
     const Body body = takeBody(request);
     if (!loggedIn(request))
-        return request->requestAuthentication();
+        return askLogin(request);
     fw::power::noteStandbyActivity();
     if (refuseBody(request, body, maxBody))
         return;
@@ -121,7 +121,7 @@ void setTime(AsyncWebServerRequest *request)
 template <void (*handle)(AsyncWebServerRequest *)> void withLogin(AsyncWebServerRequest *request)
 {
     if (!loggedIn(request))
-        return request->requestAuthentication();
+        return askLogin(request);
     fw::power::noteStandbyActivity();
     handle(request);
 }

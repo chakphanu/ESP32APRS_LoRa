@@ -177,6 +177,7 @@ static std::string dechunk(const std::string &text)
 
 static Answer talk(const std::string &request, size_t packet = 1436)
 {
+    testTime += 600000; // The wrong passwords before are forgotten.
     auto *client = new AsyncClient;
     const unsigned others = AsyncClient::alive - 1;
     AsyncClient::output.clear();

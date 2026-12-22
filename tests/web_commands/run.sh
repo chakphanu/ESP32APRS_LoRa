@@ -17,7 +17,7 @@ for source in WebServer WebRequest WebResponses WebHandlers; do
 done
 wait
 "${CXX:-c++}" $flags -Wall -Wextra -Werror -Wno-overloaded-virtual -Wno-unused-parameter -Wno-unused-variable -Wno-maybe-uninitialized \
-    test.cpp ../../src/web/api_commands.cpp ../../src/web/json_body.cpp ../../src/web/request_guard.cpp ../signed_at/sha256.cpp \
+    test.cpp ../../src/web/api_commands.cpp ../../src/web/json_body.cpp ../../src/web/request_guard.cpp ../../src/web/login.cpp ../signed_at/sha256.cpp \
     "$core"/signed_batch.cpp "$core"/signed_commands.cpp "$core"/signed_confirmation.cpp "$core"/lms.cpp "$core"/batch_sender.cpp \
     "$tmp"/*.o -o "$tmp/test"
 "$tmp/test"

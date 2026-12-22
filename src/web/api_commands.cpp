@@ -137,7 +137,7 @@ void handleCommands(AsyncWebServerRequest *request)
 {
     const Body body = takeBody(request);
     if (!loggedIn(request))
-        return request->requestAuthentication();
+        return askLogin(request);
     fw::power::noteStandbyActivity();
     const char *const command = request->url().c_str() + sizeof(path) - 1;
     if (request->method() == HTTP_GET && !*command)

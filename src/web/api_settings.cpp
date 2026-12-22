@@ -409,7 +409,7 @@ void handleSettings(AsyncWebServerRequest *request)
 {
     const Body body = takeBody(request);
     if (!loggedIn(request))
-        return request->requestAuthentication();
+        return askLogin(request);
     fw::power::noteStandbyActivity();
     const char *name = request->url().c_str() + sizeof(prefix) - 1;
     const size_t length = std::strcspn(name, "/");

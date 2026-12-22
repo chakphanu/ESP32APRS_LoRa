@@ -147,7 +147,7 @@ void handleFiles(AsyncWebServerRequest *request)
 {
     const Body body = takeBody(request);
     if (!loggedIn(request))
-        return request->requestAuthentication();
+        return askLogin(request);
     fw::power::noteStandbyActivity();
     if (request->method() == HTTP_GET)
         sendFiles(request);
@@ -168,7 +168,7 @@ void sendFile(AsyncWebServerRequest *request, fs::FS &files)
 void handleDownload(AsyncWebServerRequest *request)
 {
     if (!loggedIn(request))
-        return request->requestAuthentication();
+        return askLogin(request);
     fw::power::noteStandbyActivity();
     if (!request->hasArg("card"))
         return sendFile(request, LITTLEFS);

@@ -102,7 +102,7 @@ void handleMessages(AsyncWebServerRequest *request)
 {
     const Body body = takeBody(request);
     if (!loggedIn(request))
-        return request->requestAuthentication();
+        return askLogin(request);
     fw::power::noteStandbyActivity();
     if (request->method() == HTTP_GET)
         return sendChat(request);

@@ -38,7 +38,8 @@ struct Chip { unsigned getFreeSketchSpace() { return 0x1e0000; } };
 inline Chip ESP;
 inline void delay(unsigned) {}
 void ledcWrite(int pin, uint32_t duty); // only for a display with a light
-inline unsigned long millis() { return 0; }
+inline unsigned long testTime = 0;
+inline unsigned long millis() { return testTime; }
 #define ets_printf(...) (void)snprintf(nullptr, 0, __VA_ARGS__)
 
 // The tests have one task.

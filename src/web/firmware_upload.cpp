@@ -90,7 +90,7 @@ void handleFirmware(AsyncWebServerRequest *request, const String &filename,
 void finishFirmware(AsyncWebServerRequest *request)
 {
     if (!loggedIn(request))
-        return request->requestAuthentication();
+        return askLogin(request);
     if (refusedRequest == request)
     {
         refusedRequest = nullptr;

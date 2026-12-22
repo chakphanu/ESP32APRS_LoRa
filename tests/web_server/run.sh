@@ -9,5 +9,5 @@ for source in WebServer WebRequest WebResponses WebHandlers AsyncWebSocket Async
     "${CXX:-c++}" $flags -w -c "$library/$source.cpp" -o "$tmp/$source.o"
 done
 "${CXX:-c++}" $flags -Wall -Wextra -Werror -Wno-overloaded-virtual -Wno-unused-parameter \
-    test.cpp ../../src/web/request_guard.cpp "$tmp"/*.o -o "$tmp/test"
+    test.cpp ../../src/web/request_guard.cpp ../../src/web/login.cpp "$tmp"/*.o -o "$tmp/test"
 "$tmp/test"

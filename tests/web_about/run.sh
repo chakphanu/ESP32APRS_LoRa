@@ -16,7 +16,7 @@ for source in WebServer WebRequest WebResponses WebHandlers; do
 done
 wait
 "${CXX:-c++}" $flags -Wall -Wextra -Werror -Wno-overloaded-virtual -Wno-unused-parameter -Wno-maybe-uninitialized \
-    test.cpp ../../src/web/api_about.cpp ../../src/web/firmware_online.cpp ../../src/web/json_body.cpp ../../src/web/request_guard.cpp \
+    test.cpp ../../src/web/api_about.cpp ../../src/web/firmware_online.cpp ../../src/web/json_body.cpp ../../src/web/request_guard.cpp ../../src/web/login.cpp \
     ../../src/app/firmware_update.cpp "$tmp"/*.o -o "$tmp/test"
 "$tmp/test" > "$tmp/answers"
 python3 -c 'import json, sys; [json.loads(line) for line in open(sys.argv[1], encoding="latin-1")]' "$tmp/answers"

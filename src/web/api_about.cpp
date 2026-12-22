@@ -126,7 +126,7 @@ void describeModem(JsonObject &json)
 void sendAbout(AsyncWebServerRequest *request)
 {
     if (!loggedIn(request))
-        return request->requestAuthentication();
+        return askLogin(request);
     fw::power::noteStandbyActivity();
     // Each byte of a name from outside may need six characters.
     constexpr size_t capacity = 1024 + 6 * (32 + sizeof(pppType));

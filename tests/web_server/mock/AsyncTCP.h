@@ -6,9 +6,10 @@
 struct IPAddress
 {
     IPAddress() = default;
-    explicit IPAddress(uint32_t) {}
-    operator int() const { return 0; }
+    explicit IPAddress(uint32_t from) : value(from) {}
+    operator uint32_t() const { return value; }
     String toString() const { return "192.0.2.1"; }
+    uint32_t value = 0;
 };
 
 class AsyncClient
@@ -74,7 +75,9 @@ public:
     void free() {}
     bool connected() const { return bool(gone); }
     uint16_t remotePort() const { return 0; }
-    IPAddress remoteIP() const { return {}; }
+    static inline uint32_t peer = 0; // the address of the next client
+    IPAddress remoteIP() const { return IPAddress(from); }
+    uint32_t from = peer;
     IPAddress localIP() const { return {}; }
 };
 

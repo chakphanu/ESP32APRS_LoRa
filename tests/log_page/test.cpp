@@ -3,6 +3,7 @@
 #include "app/power_activity.h"
 #include "config.h"
 #include "json_object.h"
+#include "login.h"
 #include "storage/log_store.h"
 #include <ESPAsyncWebServer.h>
 #include <cassert>
@@ -12,6 +13,10 @@
 using namespace fw::storage;
 
 Configuration config{};
+
+// The check itself is in tests/web_login.
+bool fw::web::loggedIn(AsyncWebServerRequest *request) { return request->authenticate("", ""); }
+void fw::web::askLogin(AsyncWebServerRequest *request) { request->requestAuthentication(); }
 void fw::power::noteStandbyActivity() {}
 
 namespace {

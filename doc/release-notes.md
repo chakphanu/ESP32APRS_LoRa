@@ -13,6 +13,8 @@ keeps the pages, so they open faster, and they no longer ask for the login to lo
 - A field with a wrong value is marked and explained, and nothing of that section is saved.
 - The addresses of the old pages lead to the new ones. `/delete`, `/format`, `/ota_url` and
   `/check_version` are gone; scripts use `POST /api/v1/files` and `/api/v1/device/update`.
+- After five wrong passwords a client has to wait before the next try, first 2 seconds and at last
+  a minute (status 429). Pages that are logged in go on.
 - `/update` now answers with status 500 and the reason if it refuses a firmware file, and
   with 200 as plain text before the restart if it installs one.
 

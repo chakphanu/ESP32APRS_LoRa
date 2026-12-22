@@ -30,6 +30,10 @@ bool savesLocked() { return locked; }
 #include "config_files.h"
 #include "login.h"
 
+// The check itself is in tests/web_login.
+bool fw::web::loggedIn(AsyncWebServerRequest *request) { return request->authenticate(config.http_username, config.http_password); }
+void fw::web::askLogin(AsyncWebServerRequest *request) { request->requestAuthentication(); }
+
 using fw::web::FileResult;
 using fw::web::formatStorage;
 using fw::web::removeStorageFile;

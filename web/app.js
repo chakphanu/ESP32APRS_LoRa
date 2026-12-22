@@ -42,7 +42,7 @@ async function show() {
     page.replaceChildren();
     if (page.isConnected) await module.default(page);
   } catch (e) {
-    page.replaceChildren(h("div", { className: "card" }, h("p", { className: "error" }, text.pageFailed),
+    page.replaceChildren(h("div", { className: "card" }, h("p", { className: "error" }, text.pageFailed), h("p", { className: "dim" }, e.message),
       h("button", { type: "button", onclick: show }, text.again)));
   }
 }

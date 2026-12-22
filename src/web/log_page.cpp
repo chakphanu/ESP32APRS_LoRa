@@ -107,7 +107,7 @@ void rowTime(LogKind kind, uint32_t wanted, char (&out)[20])
 void handleRamLog(AsyncWebServerRequest *request)
 {
     if (!loggedIn(request))
-        return request->requestAuthentication();
+        return askLogin(request);
     fw::power::noteStandbyActivity();
 
     LogKind kind;

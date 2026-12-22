@@ -199,7 +199,7 @@ void startUpdate(AsyncWebServerRequest *request)
 {
     const Body body = takeBody(request);
     if (!loggedIn(request))
-        return request->requestAuthentication();
+        return askLogin(request);
     fw::power::noteStandbyActivity();
     if (refuseBody(request, body, maxBody))
         return;
@@ -235,7 +235,7 @@ void startUpdate(AsyncWebServerRequest *request)
 void sendProgress(AsyncWebServerRequest *request)
 {
     if (!loggedIn(request))
-        return request->requestAuthentication();
+        return askLogin(request);
     char text[128];
     JsonObject json(text);
     json.flag("running", fw::updateRuns());
@@ -248,7 +248,7 @@ void sendProgress(AsyncWebServerRequest *request)
 void sendRelease(AsyncWebServerRequest *request)
 {
     if (!loggedIn(request))
-        return request->requestAuthentication();
+        return askLogin(request);
     fw::power::noteStandbyActivity();
     HttpGetClient http;
     const bool answers = http.begin(releaseUrl, 5000) && http.status == 200;

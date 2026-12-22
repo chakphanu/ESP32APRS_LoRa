@@ -52,6 +52,7 @@ class RequestGuard : public AsyncWebHandler
 public:
     bool canHandle(AsyncWebServerRequest *request) override
     {
+        newRequest(request);
         if (refusal(request) == Refusal::None)
             return false;
         request->addInterestingHeader("ANY");
@@ -64,7 +65,7 @@ public:
         if (reason == Refusal::OtherSite)
             return request->send(403, "text/plain", "Refused: the request comes from another site");
         if (reason == Refusal::NoLogin)
-            return request->requestAuthentication();
+            return askLogin(request);
         AsyncWebServerResponse *response =
             request->beginResponse(405, "text/plain", "Refused: send changes with POST");
         response->addHeader("Allow", "POST");
