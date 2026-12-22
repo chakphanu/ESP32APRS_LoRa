@@ -49,6 +49,13 @@ int main()
     assert(compressedRange(30).c == '{');
     assert(compressed(91, -181, moving).substr(1, 8) == "!!!!!!!!" && compressed(-91, 181, moving).substr(1, 8) == "{{{{{{{{");
 
+    // Chapter 7: 360 is due north and 000 is unknown.
+    assert(courseDegrees(0) == 360 && courseDegrees(0.99) == 360 && courseDegrees(360) == 360);
+    assert(courseDegrees(1) == 1 && courseDegrees(359.99) == 359);
+    assert(courseDegrees(-1) == 0 && courseDegrees(655.35) == 0);
+    // Compressed, north is zero. '{' would announce a range.
+    assert(compressedMotion(360, 36, true).c == '!' && compressedMotion(359, 36, true).c == 'z');
+
     // Chapter 10: 33 25.64 N, 112 07.74 W, Returning, 20 knots, 251 degrees.
     const MiceText mice({33.4273333f, -112.129f, 20, 251, 61, 4, {'/', 'j'}});
     assert(!strcmp(mice.destination, "S32UVT") && !strncmp(mice.info, "`(_fn\"Oj/", 9));

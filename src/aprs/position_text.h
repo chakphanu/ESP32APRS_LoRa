@@ -32,12 +32,17 @@ void appendCoordinates(LineWriter &line, float latitude, float longitude, Symbol
 // "/A=001234", in feet.
 void appendAltitude(LineWriter &line, int feet);
 
+// Whole degrees as APRS sends them: 1 to 360 with 360 for due north, and 0 for
+// a course that is not known. A value that is not a direction gives 0.
+unsigned courseDegrees(double course);
+
 // The c, s and T bytes of a compressed position (APRS101 chapter 9).
 struct CompressedData
 {
     char c, s, type;
 };
-CompressedData compressedMotion(double course, unsigned knots, bool currentFix);
+// Course as from courseDegrees().
+CompressedData compressedMotion(unsigned course, unsigned knots, bool currentFix);
 // Blank c and s: neither course nor speed is known.
 CompressedData compressedNothing(bool currentFix);
 CompressedData compressedAltitude(int feet);

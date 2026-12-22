@@ -46,6 +46,13 @@ void appendCoordinates(LineWriter &line, float latitude, float longitude, Symbol
                 longitude < 0 ? 'W' : 'E', symbol.code, extension);
 }
 
+unsigned courseDegrees(double course)
+{
+    if (!(course >= 0 && course < 361))
+        return 0;
+    return course < 1 ? 360 : (unsigned)course;
+}
+
 void appendAltitude(LineWriter &line, int feet) { line.format("/A=%06d", feet); }
 
 namespace {
@@ -74,9 +81,10 @@ void appendBase91Angle(char *out, long value)
 
 } // namespace
 
-CompressedData compressedMotion(double course, unsigned knots, bool currentFix)
+CompressedData compressedMotion(unsigned course, unsigned knots, bool currentFix)
 {
-    return {base91((int)(course / 4.0)), base91((int)(log((double)knots + 1.0) / log(1.08))), motionType(currentFix)};
+    // North is zero here: 360 / 4 would be '{', which announces a range.
+    return {base91(course % 360 / 4), base91((int)(log((double)knots + 1.0) / log(1.08))), motionType(currentFix)};
 }
 
 CompressedData compressedNothing(bool currentFix) { return {' ', ' ', motionType(currentFix)}; }

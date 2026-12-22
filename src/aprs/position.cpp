@@ -19,7 +19,7 @@ bool isName(const char *setting) { return strlen(setting) >= 3; }
 
 struct Motion
 {
-    double course;
+    unsigned course; // As from courseDegrees().
     uint16_t knots;
     bool known;
 };
@@ -33,12 +33,14 @@ Motion trackerMotion(const fw::position::PositionData &fix, time_t now)
     {
         // Without a speed/course reading there is nothing to derive one from.
         if (fix.motionValid)
-            motion = {fix.courseDeg, (uint16_t)fix.speedKnots(), true};
+            motion = {courseDegrees(fix.courseDeg), (uint16_t)fix.speedKnots(), true};
     }
     else
     {
         double distance = aprsParse.distance(LastLng, LastLat, fix.longitude, fix.latitude);
-        motion.course = aprsParse.direction(LastLng, LastLat, fix.longitude, fix.latitude);
+        // Two equal positions have no direction between them.
+        if (distance > 0)
+            motion.course = courseDegrees(aprsParse.direction(LastLng, LastLat, fix.longitude, fix.latitude));
         motion.known = true;
         if (distance > 50.0F)
             distance = 0;
@@ -145,7 +147,7 @@ size_t trackerReport(const fw::position::PositionData &fix, std::string_view ext
         const Motion motion = trackerMotion(fix, now);
         if (trackerUsesMice())
         {
-            appendMice(line, {(float)fix.latitude, (float)fix.longitude, motion.knots, (uint16_t)motion.course,
+            appendMice(line, {(float)fix.latitude, (float)fix.longitude, motion.knots, motion.course,
                               (int)fix.altitudeM(), config.trk_mice_type, symbol});
         }
         else if (config.trk_compress)
@@ -163,7 +165,7 @@ size_t trackerReport(const fw::position::PositionData &fix, std::string_view ext
             // Without a speed/course reading the CSE/SPD extension is omitted.
             char extension[24] = "";
             if (fix.motionValid)
-                snprintf(extension, sizeof(extension), "%03d/%03d", (int)fix.courseDeg, (int)fix.speedKnots());
+                snprintf(extension, sizeof(extension), "%03u/%03d", courseDegrees(fix.courseDeg), (int)fix.speedKnots());
             appendHeader(line, trackerRoute(), trackerDestination);
             appendPrefix(line, config.trk_item, config.trk_timestamp);
             appendCoordinates(line, fix.latitude, fix.longitude, symbol, extension);
