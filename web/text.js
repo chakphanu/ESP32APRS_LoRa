@@ -68,7 +68,7 @@ export const text = {
   commands: "Signed commands", thisDevice: "This device", deviceId: "Device ID", key: "Key", signatures: "Signatures used", nextBatch: "Next batch",
   noKey: "None yet", keyFailed: "The memory cannot be read. Do not store a key now.",
   factoryPassword: "Set a web password of your own first, on the page System. With the factory password anybody in the network could store a key.",
-  commandsHelp: "This device runs AT commands from APRS messages if they are signed with your key. Everybody can read them, but nobody can change them. Make the key and sign with tools/signed_at.py. The private key never belongs on a web page.",
+  commandsHelp: "This device runs AT commands from APRS messages if they are signed with your key. Everybody can read them, but nobody can change them. It takes the place of the old MESSAGE switch under AT-COMMAND CHANNEL. Make the key and sign with tools/signed_at.py. The private key never belongs on a web page.",
   runCommands: "Run signed commands", runCommandsHelp: "Off, every message is only text.",
   newKey: "New public key", newKeyHelp: "The line that signed_at.py export prints. It replaces the present key.", storeKey: "Store the key", keyStored: "The key is stored.",
   batch: "Batch", line: "Line", oldReturn: "The old settings return by themselves in about",

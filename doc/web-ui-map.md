@@ -695,3 +695,10 @@ The switch, the sensor channel and Sample or Average of a field are one choice n
 | Position |  | `display_filter.pass_position` |
 | (new) | Mic-E | `display_filter.pass_mice` |
 | (new) | Third party | `display_filter.pass_thirdparty` |
+
+## System, Signed commands
+
+### (new)
+
+The old MESSAGE switch under AT-COMMAND CHANNEL ran commands of anybody who knew the call sign.
+"Run signed commands" takes its place. System and MOD have a link to the page, and it is no tab of its own.
