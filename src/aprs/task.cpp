@@ -10,7 +10,7 @@
 #include "display/queue.h"
 #include "digirepeater.h"
 #include "downlink.h"
-#include "handleATCommand.h"
+#include "at_command.h"
 #include "messaging/signed_at.h"
 #include "igate.h"
 #include "intervals.h"

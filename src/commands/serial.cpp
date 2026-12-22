@@ -11,7 +11,7 @@
 #include "bus/serial_target.h"
 #include "bus/uart.h"
 #include "config_persistence.h"
-#include "handleATCommand.h"
+#include "at_command.h"
 #include "main.h"
 #include "network/aprs_is.h"
 

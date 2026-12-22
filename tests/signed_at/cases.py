@@ -96,7 +96,7 @@ assert nodes[1].hex() == "a1cd035833e0e90059603f26e07ad2aad152338e7a5e5984bcd5f7
 assert not re.search(r"[{|~]", "".join(run("resend", "--key", small, "001")))
 
 # Every command that the handler knows, with the rule of the script. The device must agree.
-sources = "".join((root / "src/commands" / name).read_text() for name in ("handleATCommand.cpp", "log_commands.cpp"))
+sources = "".join((root / "src/commands" / name).read_text() for name in ("at_command.cpp", "log_commands.cpp"))
 names = set(re.findall(r'"AT\+([A-Z0-9_]+)', sources))
 table = re.findall(r'^    (SETTING|SECRET|PIN|ROW|RADIO|RADIO_PIN)\("([A-Z0-9_]+)"', (root / "src/commands/setting_commands.cpp").read_text(), re.M)
 names |= {name for kind, name in table if not kind.startswith("RADIO")}

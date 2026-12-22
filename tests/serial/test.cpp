@@ -13,7 +13,7 @@
 #include "board/bus_pins.h"
 #include "bus/serial_target.h"
 #include "bus/uart.h"
-#include "handleATCommand.h"
+#include "at_command.h"
 #include "main.h"
 #include "network/aprs_is.h"
 #include "stdlib_noniso.h"
