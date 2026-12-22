@@ -93,7 +93,7 @@ struct Bluetooth
 };
 constexpr Field bluetoothFields[] = {
     {"enable", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Bluetooth, enable)},
-    {"bt_mode", nullptr, Kind::Number, 0, 2, Whole, SETTINGS_MEMBER(Bluetooth, protocol)},
+    {"bt_mode", nullptr, Kind::Number, 0, 3, Whole, SETTINGS_MEMBER(Bluetooth, protocol)},
     {"bt_name", nullptr, Kind::Text, 0, 0, Needed, SETTINGS_MEMBER(Bluetooth, name)},
     {"bt_pin", nullptr, Kind::Secret, 6, 6, Digits, SETTINGS_MEMBER(Bluetooth, pin)},
 #if !defined(CONFIG_IDF_TARGET_ESP32)

@@ -173,7 +173,7 @@ export default {
     standing_interval: "Between two reports of a station that stands.", moving_interval: "The longest time between two reports while moving.",
     turn_interval: "The shortest time between two reports, used at a turn.", bt_service: "Of the service. Any UUID with 36 characters.",
     network: "The name of the network.", share: "WiFi NAT: shares the connection of the modem by WiFi.",
-    modem_gnss: "Uses the GNSS receiver of the modem.", by_mqtt: "Runs AT commands that arrive by MQTT.",
+    modem_gnss: "Uses the GNSS receiver of the modem.", by_mqtt: "Runs AT commands that arrive by MQTT.", by_bluetooth: "Runs AT commands that arrive by Bluetooth, if its mode is AT.",
     reset_time: "How long the reset lasts.", ntp_server: "The time server.", power_pin: "Switches the power of the other parts.",
     custom_wiring: "On for a board that you have wired in another way: only then can the pins of its parts be changed. If you switch it off, the radio, the GNSS receiver and the other parts of the board get their own pins back. It comes on by itself when a stored pin is not the one of the board.",
     power_high: "The level that switches it on.", sleep_time: "How long mode B and C sleep.",

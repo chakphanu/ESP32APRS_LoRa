@@ -335,6 +335,14 @@ that is sent does not change.
 A clock set by GNSS was up to about a minute wrong, and so were the times in the log files and in beacons
 with a time. Now it is right to the second. `AT+TIME=` had the same error.
 
+### AT+AT_CMD_BLUETOOTH has an effect
+
+`AT+AT_CMD_BLUETOOTH=0` was stored, but AT commands by Bluetooth ran all the same. Now they do not, and get no answer.
+Every new device has 1. If you have set 0 before, the commands stop with this update; the switch BLUETOOTH on the
+page MOD brings them back.
+
+The mode AT of Bluetooth can be chosen on the page WiFi, too. Before, only `AT+BT_MODE=3` set it.
+
 ### AT+TIME refuses a wrong time
 
 Outside UTC the clock was also set again every ten seconds, because the time of the receiver was compared in local

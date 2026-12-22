@@ -137,7 +137,7 @@
 | AT+BT_MASTER? | `AT+BT_MASTER?` | ไม่มี | อ่านสถานะ Master | `AT+BT_MASTER?` | `1` หรือ `0` |
 | AT+BT_MASTER= | `AT+BT_MASTER=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด Master | `AT+BT_MASTER=1` | `OK` |
 | AT+BT_MODE? | `AT+BT_MODE?` | ไม่มี | อ่านโหมด Bluetooth | `AT+BT_MODE?` | `0` |
-| AT+BT_MODE= | `AT+BT_MODE=<ค่า>` | ค่า: โหมด | ตั้งโหมด Bluetooth | `AT+BT_MODE=0` | `OK` |
+| AT+BT_MODE= | `AT+BT_MODE=<ค่า>` | 0: ไม่ใช้, 1: TNC2, 2: KISS, 3: คำสั่ง AT | ตั้งโหมด Bluetooth | `AT+BT_MODE=0` | `OK` |
 | AT+BT_NAME? | `AT+BT_NAME?` | ไม่มี | อ่านชื่ออุปกรณ์ | `AT+BT_NAME?` | `ESP32APRS` |
 | AT+BT_NAME= | `AT+BT_NAME="<ชื่อ>"` | ชื่อ: สตริง | ตั้งชื่ออุปกรณ์ | `AT+BT_NAME="MyAPRS"` | `OK` |
 | AT+BT_PIN? | `AT+BT_PIN?` | ไม่มี | อ่าน PIN | `AT+BT_PIN?` | `1234` |
@@ -739,7 +739,7 @@
 | AT+AT_CMD_MQTT= | `AT+AT_CMD_MQTT=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด AT via MQTT | `AT+AT_CMD_MQTT=1` | `OK` |
 | AT+AT_CMD_MSG? | `AT+AT_CMD_MSG?` | ไม่มี | อ่านว่ารันคำสั่งจากข้อความ APRS แบบใด `0` ไม่รัน, `1` เฉพาะที่ลงลายเซ็น, `2` ทั้งหมดโดยไม่ตรวจผู้ส่ง เปลี่ยนได้จากหน้าเว็บเท่านั้น จึงไม่มี `AT+AT_CMD_MSG=` | `AT+AT_CMD_MSG?` | `0`, `1` หรือ `2` |
 | AT+AT_CMD_BLUETOOTH? | `AT+AT_CMD_BLUETOOTH?` | ไม่มี | อ่าน AT via Bluetooth | `AT+AT_CMD_BLUETOOTH?` | `1` หรือ `0` |
-| AT+AT_CMD_BLUETOOTH= | `AT+AT_CMD_BLUETOOTH=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด AT via BT | `AT+AT_CMD_BLUETOOTH=1` | `OK` |
+| AT+AT_CMD_BLUETOOTH= | `AT+AT_CMD_BLUETOOTH=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด AT via BT ใช้กับ `AT+BT_MODE=3` | `AT+AT_CMD_BLUETOOTH=1` | `OK` |
 | AT+AT_CMD_UART? | `AT+AT_CMD_UART?` | ไม่มี | อ่าน AT via UART | `AT+AT_CMD_UART?` | `0` |
 | AT+AT_CMD_UART= | `AT+AT_CMD_UART=<ค่า>` | ค่า: UART channel | ตั้ง AT via UART | `AT+AT_CMD_UART=0` | `OK` |
 

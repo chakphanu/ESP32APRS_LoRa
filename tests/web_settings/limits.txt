@@ -302,7 +302,7 @@ mqtt_topics.mqtt_packets  flag
 mqtt_topics.mqtt_weather  flag
 mqtt_topics.subscribe  text 62
 bluetooth.enable  flag
-bluetooth.bt_mode  0..2 /1
+bluetooth.bt_mode  0..3 /1
 bluetooth.bt_name  text 19 needed
 bluetooth.bt_pin  text 6
 bluetooth.bt_service  text 36 needed
@@ -339,6 +339,7 @@ i2c.scl_pin  -1..39 /1
 i2c.clock  1000..800000 /1 Hz
 commands.uart_or_usb  0 1 2 3 4
 commands.by_mqtt  flag
+commands.by_bluetooth  flag
 tnc.enable  flag
 tnc.uart_or_usb  0 1 2 3 4
 tnc.protocol  0..3 /1

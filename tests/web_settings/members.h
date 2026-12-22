@@ -182,7 +182,7 @@ inline std::vector<Member> membersOf(Configuration &c)
     path = "i2c/2";
     add("enable", c.i2c1_enable), add("sda_pin", c.i2c1_sda_pin), add("scl_pin", c.i2c1_sck_pin), add("clock", c.i2c1_freq);
     path = "commands";
-    add("uart_or_usb", c.at_cmd_uart), add("by_mqtt", c.at_cmd_mqtt);
+    add("uart_or_usb", c.at_cmd_uart), add("by_mqtt", c.at_cmd_mqtt), add("by_bluetooth", c.at_cmd_bluetooth);
     path = "tnc";
     add("enable", c.ext_tnc_enable), add("uart_or_usb", c.ext_tnc_channel), add("protocol", c.ext_tnc_mode);
     path = "modbus";

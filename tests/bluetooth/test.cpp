@@ -102,6 +102,10 @@ int main()
 
     // One line at a time, and without an answer nothing is written.
     answer = "OK";
+    config.at_cmd_bluetooth = false;
+    receive(3, "AT+SF=12\r\nAT");
+    assert(command.empty() && port.output.empty() && port.input == "AT");
+    config.at_cmd_bluetooth = true;
     receive(3, "AT+SF=12\r\nAT");
     assert(command == "AT+SF=12" && source == AtSource::Bluetooth && port.output == "OK\r\n" && port.input == "AT");
 #ifdef CONFIG_IDF_TARGET_ESP32

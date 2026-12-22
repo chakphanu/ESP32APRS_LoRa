@@ -27,7 +27,7 @@ void defaultConfig(Configuration &config)
 
     // Blutooth
 #ifdef BLUETOOTH
-    config.bt_mode = 1; // 0-None,1-TNC2RAW,2-KISS
+    config.bt_mode = 1; // 0-None,1-TNC2RAW,2-KISS,3-AT
     config.bt_power = 3;
     setText(config.bt_name, "ESP32APRS_LoRa");
 #if !defined(CONFIG_IDF_TARGET_ESP32)

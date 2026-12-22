@@ -697,6 +697,7 @@ static void testFeatureCommands()
 {
 #ifdef BLUETOOTH
     setting("AT+BT_MODE", "2", "2", config.bt_mode, 2);
+    setting("AT+BT_MODE", "3", "3", config.bt_mode, 3); // AT commands
 #if !defined(CONFIG_IDF_TARGET_ESP32)
     expect("AT+BT_UUID?", "");
 #else

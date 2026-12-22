@@ -628,7 +628,7 @@ Only on boards whose wiring is known.
 |---|---|---|
 | MQTT |  | `commands.by_mqtt` |
 | MESSAGE | On the page "Signed commands", which has a link here | - |
-| BLUETOOTH | Removed: nothing reads it | - |
+| BLUETOOTH |  | `commands.by_bluetooth` |
 | UART PORT |  | `commands.uart_or_usb` |
 
 ### PPP Over Serial (GSM/4G-LTE)

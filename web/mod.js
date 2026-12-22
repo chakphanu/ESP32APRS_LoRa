@@ -26,7 +26,7 @@ function parts(system) {
     section("GNSS Modify", "gnss", ["enable", "gnss_port", "gnss_command", "server", "port"]),
     section("MODBUS Modify", "modbus", ["enable", "uart", "modbus_address", "de_pin"]),
     section("External TNC Modify", "tnc", ["enable", "uart_or_usb", "protocol"]),
-    section("AT-COMMAND CHANNEL", "commands", ["by_mqtt", "uart_or_usb"], signed),
+    section("AT-COMMAND CHANNEL", "commands", ["by_mqtt", "by_bluetooth", "uart_or_usb"], signed),
     system.modem ? section("PPP Over Serial (GSM/4G-LTE)", "modem",
       ["enable", "modem_gnss", "share", "apn", "sim_pin", "rx_pin", "tx_pin", "reset_pin", "reset_high", "reset_time", "modem_uart", "baud_rate"]) : null);
 }

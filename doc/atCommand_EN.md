@@ -140,7 +140,7 @@ The commands in one APRS message are checked together, so there the order does n
 | AT+BT_MASTER? | `AT+BT_MASTER?` | None | Get Master status | `AT+BT_MASTER?` | `1` or `0` |
 | AT+BT_MASTER= | `AT+BT_MASTER=<0\|1>` | 0/1: disable/enable | Enable/disable Master | `AT+BT_MASTER=1` | `OK` |
 | AT+BT_MODE? | `AT+BT_MODE?` | None | Get Bluetooth mode | `AT+BT_MODE?` | `0` |
-| AT+BT_MODE= | `AT+BT_MODE=<value>` | value: mode | Set Bluetooth mode | `AT+BT_MODE=0` | `OK` |
+| AT+BT_MODE= | `AT+BT_MODE=<value>` | 0: none, 1: TNC2, 2: KISS, 3: AT commands | Set Bluetooth mode | `AT+BT_MODE=0` | `OK` |
 | AT+BT_NAME? | `AT+BT_NAME?` | None | Get device name | `AT+BT_NAME?` | `ESP32APRS` |
 | AT+BT_NAME= | `AT+BT_NAME="<name>"` | name: string | Set device name | `AT+BT_NAME="MyAPRS"` | `OK` |
 | AT+BT_PIN? | `AT+BT_PIN?` | None | Get PIN | `AT+BT_PIN?` | `1234` |
@@ -742,7 +742,7 @@ The reply holds whole lines only. Its first line is `ROWS:<sent>/<found>`: if th
 | AT+AT_CMD_MQTT= | `AT+AT_CMD_MQTT=<0\|1>` | 0/1: disable/enable | Enable/disable AT via MQTT | `AT+AT_CMD_MQTT=1` | `OK` |
 | AT+AT_CMD_MSG? | `AT+AT_CMD_MSG?` | None | Which commands from APRS messages run: `0` none, `1` signed ones, `2` all without an identity check. Only the web page can change it, so there is no `AT+AT_CMD_MSG=` | `AT+AT_CMD_MSG?` | `0`, `1` or `2` |
 | AT+AT_CMD_BLUETOOTH? | `AT+AT_CMD_BLUETOOTH?` | None | Get AT via Bluetooth | `AT+AT_CMD_BLUETOOTH?` | `1` or `0` |
-| AT+AT_CMD_BLUETOOTH= | `AT+AT_CMD_BLUETOOTH=<0\|1>` | 0/1: disable/enable | Enable/disable AT via BT | `AT+AT_CMD_BLUETOOTH=1` | `OK` |
+| AT+AT_CMD_BLUETOOTH= | `AT+AT_CMD_BLUETOOTH=<0\|1>` | 0/1: disable/enable | Enable/disable AT via BT, for `AT+BT_MODE=3` | `AT+AT_CMD_BLUETOOTH=1` | `OK` |
 | AT+AT_CMD_UART? | `AT+AT_CMD_UART?` | None | Get AT via UART | `AT+AT_CMD_UART?` | `0` |
 | AT+AT_CMD_UART= | `AT+AT_CMD_UART=<value>` | value: UART channel | Set AT via UART | `AT+AT_CMD_UART=0` | `OK` |
 

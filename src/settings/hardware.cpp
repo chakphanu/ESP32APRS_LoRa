@@ -5,7 +5,7 @@
 #include "settings/ports.h"
 
 // Settings that nothing reads are not here: the counters, the RTS pins of the UARTs, the
-// levels of the radio pins, the 1-Wire pin and the switch for commands by Bluetooth.
+// levels of the radio pins and the 1-Wire pin.
 namespace fw::settings {
 namespace {
 
@@ -75,6 +75,9 @@ constexpr Field commandRows[] = {
     {"uart_or_usb", nullptr, Kind::Number, 0, notUart, Whole, SETTINGS_MEMBER(Configuration, at_cmd_uart)},
 #ifdef MQTT
     {"by_mqtt", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, at_cmd_mqtt)},
+#endif
+#ifdef BLUETOOTH
+    {"by_bluetooth", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, at_cmd_bluetooth)},
 #endif
 };
 constexpr auto commands = place(commandRows);

@@ -84,6 +84,8 @@ void serviceBluetooth()
     else if (config.bt_mode == 3)
     { // AT COMMAND
         String cmd = port().readStringUntil('\n');
+        if (!config.at_cmd_bluetooth)
+            return; // Read all the same, so that it does not run when the switch goes on.
         cmd.trim();
         const String ret = handleATCommand(cmd.c_str(), AtSource::Bluetooth, replyLimit());
         if (ret != "")
