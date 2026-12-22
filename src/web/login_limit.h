@@ -8,9 +8,10 @@ namespace fw::web {
 // Slows down a client that guesses the password. After five wrong ones it has to wait,
 // first 2 s and at last a minute, and may then try once more. Nobody is shut out for good.
 //
-// Each address counts for itself, so a stranger does not keep the owner out. The table
-// is small: clients that find no place in it count together. A login that worked goes on
-// even while others try from the same address, for example behind one router.
+// Each address counts for itself, so strangers do not keep the owner out. The table is
+// small, and a new address takes the place of the one that was wrong the longest ago. Who has
+// more addresses than places can guess faster, but this shuts nobody out. A login that worked
+// goes on even while others try from the same address, for example behind one router.
 //
 // Without lock and clock: one task asks, and brings the time in milliseconds.
 class LoginLimit
@@ -38,13 +39,14 @@ public:
             if (known.address == address && known.login == login)
                 known = {};
         Client *client = const_cast<Client *>(find(address, now));
-        for (size_t i = 0; !client && i < places; ++i)
-            if (!counts(clients_[i], now))
-                client = &clients_[i];
         if (!client)
-            client = &clients_[places];
-        if (!counts(*client, now))
+        {
+            client = &clients_[0];
+            for (Client &other : clients_)
+                if (counts(*client, now) && (!counts(other, now) || now - other.last > now - client->last))
+                    client = &other;
             client->wrong = 0;
+        }
         client->address = address;
         client->last = now;
         if (client->wrong < 100)
@@ -67,13 +69,14 @@ public:
         *place = {address, login, now, true};
         // Only a new login ends the wait. The requests of an old one would end it for a
         // stranger at the same address too.
-        for (size_t i = 0; i < places; ++i)
-            if (clients_[i].address == address)
-                clients_[i] = {};
+        for (Client &client : clients_)
+            if (client.address == address)
+                client = {};
     }
 
+    static constexpr size_t places = 32;
+
 private:
-    static constexpr size_t places = 8;
     struct Client
     {
         uint32_t address, last;
@@ -94,21 +97,15 @@ private:
     }
     static bool counts(const Client &client, uint32_t now) { return client.wrong && now - client.last < forgetAfter; }
 
-    // The place of the client, or the common one if all others are taken.
     const Client *find(uint32_t address, uint32_t now) const
     {
-        bool full = true;
-        for (size_t i = 0; i < places; ++i)
-        {
-            if (!counts(clients_[i], now))
-                full = false;
-            else if (clients_[i].address == address)
-                return &clients_[i];
-        }
-        return full && counts(clients_[places], now) ? &clients_[places] : nullptr;
+        for (const Client &client : clients_)
+            if (counts(client, now) && client.address == address)
+                return &client;
+        return nullptr;
     }
 
-    Client clients_[places + 1] = {};
+    Client clients_[places] = {};
     Login logins_[4] = {};
 };
 

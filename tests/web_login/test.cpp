@@ -143,20 +143,23 @@ static void testLogins()
     assert(many.wait(1, 2, 7));
 }
 
-// More addresses than places share one count, so changing the address does not help.
+// More addresses than places push each other out. They cannot keep a new one out.
 static void testManyAddresses()
 {
     LoginLimit limit;
-    unsigned looked = 0;
-    for (uint32_t address = 1; address <= 1000; ++address)
+    for (uint32_t address = 1; address <= LoginLimit::places; ++address)
         for (int i = 0; i < 5; ++i)
-            if (!limit.wait(address, 0, 1000))
-                limit.wrong(address, 0, 1000), ++looked;
-    assert(looked == 9 * 5);
-    limit.right(500, 9, 1000);
-    assert(!limit.wait(500, 9, 1000) && limit.wait(501, 0, 1000));
-    // Later there is place again.
-    assert(!limit.wait(501, 0, 1000 + LoginLimit::forgetAfter));
+            limit.wrong(address, 0, 1000 + address);
+    assert(limit.wait(1, 0, 1100) && limit.wait(LoginLimit::places, 0, 1100) && !limit.wait(500, 0, 1100));
+    limit.wrong(1, 0, 1099); // so 2 is the oldest one
+    limit.wrong(500, 0, 1100);
+    assert(!limit.wait(500, 0, 1100) && !limit.wait(2, 0, 1100) && limit.wait(1, 0, 1100) && limit.wait(3, 0, 1100));
+    // One of them alone waits as before.
+    for (int i = 0; i < 4; ++i)
+        limit.wrong(500, 0, 1100);
+    assert(limit.wait(500, 0, 1100) == 2000 && limit.wait(3, 0, 1100));
+    limit.right(500, 9, 1100);
+    assert(!limit.wait(500, 1, 1100));
 }
 
 static void testNonces()
