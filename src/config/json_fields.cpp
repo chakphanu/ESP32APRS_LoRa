@@ -48,7 +48,7 @@ struct Entry
     uint8_t least = 0;            // instead of a smaller number
 };
 
-void doesNotFitTheTable(); // Not constexpr, so a call ends the build.
+void doesNotFitTheTable() {} // Not constexpr, so a call ends the build.
 template <typename T, typename Number> constexpr T fit(Number number)
 {
     if (static_cast<Number>(static_cast<T>(number)) != number)
