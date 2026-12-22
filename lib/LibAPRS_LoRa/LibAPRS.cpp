@@ -161,16 +161,16 @@ static size_t ax25TxCapacity(uint8_t type, uint8_t mode, bool canRefill, size_t 
 // Both radios require a complete packet. The FIFO and tx2Enqueue copy it
 // before the caller's buffer goes out of scope.
 static size_t buildRadioPacket(uint8_t *out, const uint8_t *raw, size_t length,
-                               bool ax25, uint8_t type, uint8_t mode, bool secondary)
+                               fw::radio::FrameFormat format, bool secondary)
 {
-    if (ax25)
+    if (format.ax25)
     {
-        const bool canRefill = !secondary && config.rf.dio1_gpio > -1 && fifoTaskHandle != nullptr;
-        const size_t prefix = !secondary && mode == RF_MODE_G3RUH ? G3RUH_TX_FLAGS : 0;
-        const size_t capacity = ax25TxCapacity(type, mode, canRefill, prefix);
+        const bool canRefill = !secondary && format.fifoRefill && fifoTaskHandle != nullptr;
+        const size_t prefix = !secondary && format.mode == RF_MODE_G3RUH ? G3RUH_TX_FLAGS : 0;
+        const size_t capacity = ax25TxCapacity(format.type, format.mode, canRefill, prefix);
         return ax25_encode_tnc2(out, capacity, (const char *)raw, length);
     }
-    if (mode != RF_MODE_LoRa || length > MAX_RFBUFF - 3)
+    if (format.mode != RF_MODE_LoRa || length > MAX_RFBUFF - 3)
         return 0;
     out[0] = 0x3C;
     out[1] = 0xff;
@@ -181,7 +181,8 @@ static size_t buildRadioPacket(uint8_t *out, const uint8_t *raw, size_t length,
 
 void APRS_sendTNC2Pkt(uint8_t *raw, size_t length)
 {
-    if (!config.rf.ax25 && config.rf.mode != RF_MODE_LoRa)
+    const fw::radio::FrameFormat format = rf1Format;
+    if (!format.ax25 && format.mode != RF_MODE_LoRa)
     {
         ax25_sendBuf(raw, length);
         radioNoteTxQueued(true);
@@ -189,8 +190,7 @@ void APRS_sendTNC2Pkt(uint8_t *raw, size_t length)
     }
 
     uint8_t packet[MAX_RFBUFF];
-    const size_t len = buildRadioPacket(packet, raw, length, config.rf.ax25,
-                                        config.rf.type, config.rf.mode, false);
+    const size_t len = buildRadioPacket(packet, raw, length, format, false);
     if (!len)
     {
         log_w("RF1: cannot encode complete packet (%u bytes)", length);
@@ -206,12 +206,12 @@ void APRS_sendTNC2Pkt(uint8_t *raw, size_t length)
 // here but sent from APRS_poll() so radioHal1 is only touched by the poll task.
 void APRS_sendTNC2Pkt2(uint8_t *raw, size_t length)
 {
-    if (!config.rf1.en)
+    const fw::radio::FrameFormat format = rf2Format;
+    if (!format.enabled)
         return;
 
     uint8_t packet[MAX_RFBUFF];
-    const size_t len = buildRadioPacket(packet, raw, length, config.rf1.ax25,
-                                        config.rf1.type, config.rf1.mode, true);
+    const size_t len = buildRadioPacket(packet, raw, length, format, true);
     if (!len || !tx2Enqueue(packet, len))
     {
         log_w("RF2: cannot encode or queue complete packet (%u bytes)", length);

@@ -5,6 +5,7 @@
 
 // Poll-side copy of the radio settings; see RadioSettings.hpp.
 static fw::radio::RadioSettings rf1Settings;
+std::atomic<fw::radio::FrameFormat> rf1Format{fw::radio::FrameFormat{}};
 TaskHandle_t fifoTaskHandle;
 static IRadioHal *radioHal = nullptr;
 static RadioRx rxState;
@@ -21,6 +22,7 @@ static std::atomic<uint32_t> flagAddFifo{0};
 void captureRf1Settings(const Configuration &c)
 {
     rf1Settings = settingsOf(c.rf, c.rf);
+    rf1Format = fw::radio::FrameFormat(rf1Settings);
 }
 
 IRAM_ATTR void fifoAdd(void)

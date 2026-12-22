@@ -96,9 +96,12 @@ bool APRS_rf2TxBusy(void)
     return busy;
 }
 
+std::atomic<fw::radio::FrameFormat> rf2Format{fw::radio::FrameFormat{}};
+
 void captureRf2Settings(const Configuration &c)
 {
     rf2Settings = settingsOf(c.rf1, c.rf);
+    rf2Format = fw::radio::FrameFormat(rf2Settings);
 }
 
 IRAM_ATTR void fifoGet1(void)

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <stdint.h>
 
 namespace fw::radio {
@@ -30,5 +31,19 @@ struct RadioSettings {
     int8_t power = 0;
     uint8_t preamble = 0, shaping = 0, encoding = 0;
 };
+
+// What a task that queues a frame has to know of the settings above. One word, since
+// that task must not wait for the locks: the poll holds them for a whole frame.
+struct FrameFormat {
+    uint8_t type = 0;
+    uint8_t mode = 0;
+    bool ax25 = false;
+    bool enabled : 1;
+    bool fifoRefill : 1; // DIO1 is there to ask for the rest of a long frame.
+    constexpr FrameFormat() : enabled(false), fifoRefill(false) {}
+    explicit FrameFormat(const RadioSettings &s)
+        : type(s.type), mode(s.mode), ax25(s.ax25), enabled(s.enabled), fifoRefill(s.dio1 > -1) {}
+};
+static_assert(std::atomic<FrameFormat>::is_always_lock_free, "Read by any task");
 
 } // namespace fw::radio

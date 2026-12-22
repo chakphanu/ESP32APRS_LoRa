@@ -47,7 +47,6 @@ struct RadioPort
     float sx126xCurrentLimit;
 };
 
-extern Configuration config;
 extern SPIClass spi;
 extern AX25Ctx AX25;
 extern rfRxInfoType pollRx;
@@ -118,6 +117,7 @@ bool setUpRf2();
 // RadioRf1.cpp
 extern TaskHandle_t fifoTaskHandle;
 extern const RadioPort rf1Port;
+extern std::atomic<fw::radio::FrameFormat> rf1Format; // Of the captured settings.
 void captureRf1Settings(const Configuration &c); // Also needs fifoMutex.
 bool pollRf1();
 
@@ -126,6 +126,7 @@ bool pollRf1();
 extern RadioSlot radioSlot1; // In LibAPRS.cpp, like radioSlot.
 extern const RadioPort rf2Port;
 extern std::atomic<bool> rf2TxActive; // Set until the poll has finished the transmit.
+extern std::atomic<fw::radio::FrameFormat> rf2Format;
 void captureRf2Settings(const Configuration &c); // Also needs fifoMutex.
 bool pollRf2();
 bool tx2Enqueue(uint8_t *data, size_t len); // Any task, no lock needed.

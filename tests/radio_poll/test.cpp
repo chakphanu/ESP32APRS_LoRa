@@ -665,6 +665,43 @@ static void retryDuringChange()
         }
 }
 
+// A frame is encoded for what the chip has, not for settings on their way to it.
+static void encodesForTheChip()
+{
+    for (int channel = 1; channel <= radioCount; channel++)
+    {
+#ifdef RF2
+        RadioConfig &stored = channel == 1 ? config.rf : config.rf1;
+#else
+        RadioConfig &stored = config.rf;
+#endif
+        configure(RF_MODE_LoRa, RF_SX1262, false, false);
+        init();
+        settingsChange = true;
+        stored.mode = RF_MODE_G3RUH;
+        stored.ax25 = true;
+        stored.en = false;
+        sendFresh(channel, shortPacket);
+        poll("sent as LoRa");
+        assert(radios[channel - 1].tx == prefixPacket(shortPacket));
+#ifdef RF2
+        if (channel == 2)
+            finishRf2();
+#endif
+        settingsChange = false;
+        // The setup of the change brings the new format.
+        stored.en = true;
+        assert(initChannel(channel));
+        sendFresh(channel, shortPacket);
+        poll("sent as G3RUH");
+        assert(sentOn(channel) && radios[channel - 1].tx != prefixPacket(shortPacket));
+#ifdef RF2
+        if (channel == 2)
+            finishRf2();
+#endif
+    }
+}
+
 // startReceive() loses a chip that worked: the next pass sets it up.
 static void failedRearm()
 {
@@ -1311,7 +1348,8 @@ static void readyFrameAtDeadline()
 }
 
 // A radio that does not exist yet is set up by the poll, which then sends the
-// queued frame in the same pass. RF2 accepts a frame only once it is enabled.
+// queued frame in the same pass. RF2 accepts a frame only once the poll has seen
+// that it is enabled.
 static void enableCreatesRadio()
 {
     configureLora(false);
@@ -1321,10 +1359,14 @@ static void enableCreatesRadio()
     enable(true);
 #ifdef RF2
     sendFresh(2, secondPacket);
+    assert(!txBusy(2));
 #endif
     poll("create and send");
     assert(sentOn(1) && txCallbacks == 1);
 #ifdef RF2
+    assert(!sentOn(2));
+    sendFresh(2, secondPacket);
+    poll("send");
     assert(sentOn(2));
     finishRf2();
 #endif
@@ -1680,6 +1722,7 @@ static const std::map<std::string, void (*)()> cases{
     {"corrected-type", correctedType},
     {"failed-radio-drops-frame", failedRadioDropsFrame},
     {"retry-during-change", retryDuringChange},
+    {"encodes-for-the-chip", encodesForTheChip},
     {"failed-rearm", failedRearm},
     {"failed-restore", failedRestore},
     {"refused-setting", refusedSetting},
