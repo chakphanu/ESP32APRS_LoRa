@@ -229,7 +229,8 @@ void drawCompass(uint16_t textColour, bool headingUp, double heading)
     }
     const At dial = weather ? layout.weatherCompass : layout.stationCompass;
     const Scale &scale = weather ? layout.weatherScale : layout.stationScale;
-    compass_label(dial.x, dial.y, layout.compassRadius, heading, layout.colour.compass);
+    const double north = heading > 0 ? 360 - heading : 0;
+    compass_label(dial.x, dial.y, layout.compassRadius, north, layout.colour.compass);
     if (headingUp)
         printAt({0, 17}, "H");
     if (view.hasBearing)

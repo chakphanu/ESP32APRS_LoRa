@@ -541,7 +541,7 @@ N0CALL1234567>APRS:!4903.50N/07201.75W-long call
 skipped
 @heading 45
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036
-rendered 6f71ef25
+rendered f049ca5d
   20,13 bold f800 "N0CALL-7"
   0,17 small 7ff "H"
   60,18 small 7ff "LAT:"
@@ -552,7 +552,7 @@ rendered 6f71ef25
   61,45 small ffff "CSD 88(E)"
   0,70 small fc00 "DX:6.8Km"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_220/004g005t077h50b09900
-rendered 5c3f93fa
+rendered c1410442
   20,13 bold f800 "N0CALL-7"
   0,17 small ffff "H"
   68,18 small ffff "25.0C"
@@ -560,9 +560,27 @@ rendered 5c3f93fa
   68,27 small ffff "990.0hPa"
   68,36 small ffff "6.4kPh(SW)"
   4,65 small ffff "6.8Km"
+N0CALL-7>APRS:!5000.00N/07200.00W>
+rendered 4c7079fd
+  20,13 bold f800 "N0CALL-7"
+  0,17 small 7ff "H"
+  60,18 small 7ff "LAT:"
+  85,18 small 7ff "50.00000"
+  60,27 small 7ff "LON:"
+  85,27 small 7ff "-72.00000"
+  0,70 small fc00 "DX:111.1Km"
 @heading 300
+N0CALL-7>APRS:!5000.00N/07200.00W>
+rendered e1f89858
+  20,13 bold f800 "N0CALL-7"
+  0,17 small 7ff "H"
+  60,18 small 7ff "LAT:"
+  85,18 small 7ff "50.00000"
+  60,27 small 7ff "LON:"
+  85,27 small 7ff "-72.00000"
+  0,70 small fc00 "DX:111.1Km"
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036
-rendered 7b42ff4d
+rendered 823c38fb
   20,13 bold f800 "N0CALL-7"
   0,17 small 7ff "H"
   60,18 small 7ff "LAT:"
@@ -594,7 +612,7 @@ rendered 7a69c0d4
   4,65 small ffff "--"
 @heading 45
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036
-rendered 6b647e85
+rendered 1f0500fd
   20,13 bold f800 "N0CALL-7"
   0,17 small 7ff "H"
   60,18 small 7ff "LAT:"

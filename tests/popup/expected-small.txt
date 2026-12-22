@@ -527,7 +527,25 @@ rendered d6e3acc4
   28,18 small 1 "50.0%"
   28,27 small 1 "990.0hPa"
   28,36 small 1 "6.4kPh(SW)"
+N0CALL-7>APRS:!5000.00N/07200.00W>
+rendered 332cce8f
+  16,4 small 1 "N0CALL-7"
+  0,18 small 1 "LAT:"
+  22,18 small 1 "50.00000"
+  0,27 small 1 "LON:"
+  16,27 small 1 "-72.00000"
+  0,36 small 1 "DX: "
+  28,36 small 1 "111.1Km"
 @heading 300
+N0CALL-7>APRS:!5000.00N/07200.00W>
+rendered 332cce8f
+  16,4 small 1 "N0CALL-7"
+  0,18 small 1 "LAT:"
+  22,18 small 1 "50.00000"
+  0,27 small 1 "LON:"
+  16,27 small 1 "-72.00000"
+  0,36 small 1 "DX: "
+  28,36 small 1 "111.1Km"
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036
 rendered afe8a3d3
   16,4 small 1 "N0CALL-7"
