@@ -112,7 +112,7 @@ N0CALL-7>APRS:@092345z4903.50N
 N0CALL-7>APRS:=
  result=0 type=8000 flags=0
 truncated 1553: e3e841b926845238
-changed 11200: 303f9b825c7cd7fd
+changed 11200: 12f7d759fd20c294
 # Compressed positions (chapter 9)
 N0CALL-7>APRS:=/5L!!<*e7>  sTComment
  result=1 type=8001 flags=2 symbol="/>" lat=49.5 lng=-72.75 resolution=0.291 comment=@28+8"TComment"
@@ -236,7 +236,7 @@ N0CALL-7>S32U6T:`(_fn"\x1bj/ bad
 N0CALL-7>S32U6T:`(_fn"O
  result=0 type=8000 flags=0
 truncated 757: 050539f881140c45
-changed 8600: 3f4532578f7565ca
+changed 8600: c0e215cccebd9e64
 # Objects and items (chapter 11)
 N0CALL-7>APRS:;LEADER   *092345z4903.50N/07201.75W>088/036
  result=1 type=8002 flags=a symbol="/>" lat=49.0583 lng=-72.0292 course=88 speed=66.672 name=@15+6"LEADER" data="N0CALL-7>APRS:;LEADER   *092345z4903.50N/07201.75W>\x0088/036\x00"
@@ -349,7 +349,7 @@ N0CALL-7>APRS:T#005,1.5,-2.25,,1e3,x,00000000
 N0CALL-7>APRS:T#001,nan,0x10,inf,-.5,1.2.3,01101001
  result=1 type=8040 flags=800 symbol="/?" seq=1 a4=-0.5 valid=8 bits=105 bits_set=1
 N0CALL-7>APRS:T#001,199,  7,000 ,255
- result=1 type=8040 flags=800 symbol="/?" seq=1 a1=199 a4=255 valid=13
+ result=1 type=8040 flags=800 symbol="/?" seq=1 a1=199 a2=7 a4=255 valid=15
 N0CALL-7>APRS:T#MIC199,000,255,073,123,01101001
  result=1 type=8040 flags=800 symbol="/?" a1=199 a3=255 a4=73 a5=123 valid=31 bits=105 bits_set=1
 N0CALL-7>APRS:T#MIC,199,000,255,073,123,01101001
@@ -396,8 +396,8 @@ N0CALL-7>APRS:!4903.50N/07201.75W>|ss1|
  result=1 type=8001 flags=2 symbol="/>" lat=49.0583 lng=-72.0292 comment=@34+5"|ss1|"
 N0CALL-7>APRS:!4903.50N/07201.75W>|ss1122334455"!!| nine pairs
  result=1 type=8001 flags=2 symbol="/>" lat=49.0583 lng=-72.0292 comment=@34+28"|ss1122334455"!!| nine pairs"
-truncated 1078: 9963f5a34ad0142c
-changed 6000: 084f1f6646ff2cf3
+truncated 1078: ddaa4858f8e9dc62
+changed 6000: a3b6539cfb0b859b
 # Weather (chapter 12) and local fields
 N0CALL-7>APRS:_10090556c220s004g005t077r000p000P000h50b09900wRSW
  result=1 type=8020 flags=0 symbol="/_" comment=@15+12"10090556wRSW" wx=1ff wind_dir=220 wind_speed=6.43738 gust=8.04672 temp=25 humidity=50 pressure=990 data="N0CALL-7>APRS:_10090556wRSW\x00004g005t077r000p000P000h50b09900wRSW\x00"

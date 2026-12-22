@@ -156,7 +156,9 @@ int parse_aprs_telem(pbuf_t *pb, const char *body, const char *body_end)
 			const char *stop = comma ? comma : body_end;
 			while (stop > p && (stop[-1] == ' ' || stop[-1] == '\0'))
 				--stop;
-			const bool negative = *p == '-';
+			while (p < stop && *p == ' ')
+				++p;
+			const bool negative = p < stop && *p == '-';
 			const double value = decimalNumber(p + negative, stop);
 			if (!isnan(value))
 			{
