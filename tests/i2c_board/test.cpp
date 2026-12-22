@@ -141,7 +141,7 @@ void expectPmuPins(uint64_t mask)
 #elif defined(TTGO_T_Beam_V1_2)
     const auto pmu = pinBit(21) | pinBit(22) | pinBit(35);
     assert((mask & pmu) == pmu);
-#elif defined(APRS_LORA_HT) && defined(IP5306)
+#elif FW_HAS_IP5306
     assert((mask & (pinBit(21) | pinBit(47))) == (pinBit(21) | pinBit(47)));
 #else
     (void)mask;
@@ -288,7 +288,7 @@ void rtcChecks()
 }
 #endif
 
-#ifdef IP5306
+#if FW_HAS_IP5306
 void ipChecks()
 {
     auto *regs = buses[0].registers[IP5306_I2C_ADDRESS];
@@ -328,7 +328,7 @@ void ipChecks()
 void normal()
 {
     factorySettings();
-#ifdef IP5306
+#if FW_HAS_IP5306
     buses[0].registers[IP5306_I2C_ADDRESS][0] = 0xB1;
     config.i2c_enable = false;
 #endif
@@ -374,7 +374,7 @@ void normal()
 #ifdef PCF85063
     rtcChecks();
 #endif
-#ifdef IP5306
+#if FW_HAS_IP5306
     ipChecks();
 #endif
 }
@@ -387,7 +387,7 @@ void disabled()
     config.i2c1_enable = false;
     initBuses();
     expectDisplay(false, false);
-#ifdef IP5306
+#if FW_HAS_IP5306
     assert(buses[0].running);
 #else
     assert(buses[0].running == (pmuBus == 0));
@@ -429,7 +429,7 @@ void conflict()
 #ifdef PCF85063
     rtcChecks();
 #endif
-#ifdef IP5306
+#if FW_HAS_IP5306
     assert(transfers == 0);
     assert(!ip5306IsPresent());
     assert(transfers == 0);
@@ -465,7 +465,7 @@ void beginFailure()
 #if defined(OLED) && !defined(T_BEAM_S3_SUPREME) && !defined(TTGO_T_Beam_V1_2)
     expectDisplay(true, true);
 #endif
-#ifdef IP5306
+#if FW_HAS_IP5306
     assert(ip5306IsPresent());
 #endif
 #ifdef PCF85063
@@ -480,7 +480,7 @@ void noMutex()
     expectPmuPins(serialPins());
     expectDisplay(false, false);
     assert(buses[0].begins == 0 && transfers == 0);
-#ifdef IP5306
+#if FW_HAS_IP5306
     assert(!ip5306IsPresent());
 #endif
 #ifdef PCF85063
@@ -554,7 +554,7 @@ void pinClaim()
 #ifdef OLED
     expectDisplay(true, true);
 #endif
-#ifdef IP5306
+#if FW_HAS_IP5306
     assert(ip5306IsPresent());
 #endif
 }
@@ -1057,7 +1057,7 @@ void factoryProfile(char **argv)
     }
     if (config.modbus_enable)
         assert(!(mask & pinBit(config.modbus_de_gpio)));
-#ifdef IP5306
+#if FW_HAS_IP5306
     assert(buses[0].registers[IP5306_I2C_ADDRESS][0] & IP5306_SYS_CTL0_BOOST_OUTPUT_EN);
 #endif
 }

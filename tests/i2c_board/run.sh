@@ -13,7 +13,7 @@ for cxx in "${CXX:-g++}" "${CLANGXX:-clang++}"; do
             supreme) board="-DT_BEAM_S3_SUPREME -DOLED" ;;
             ttgo) board="-DTTGO_T_Beam_V1_2 -DOLED" ;;
             naws) board="-DNAWS4 -DRF2 -DPCF85063" ;;
-            ht) board="-DAPRS_LORA_HT -DIP5306 -DOLED" ;;
+            ht) board="-DAPRS_LORA_HT -DOLED" ;;
             one_w) board="-DT_BEAM_S3_1W -DOLED" ;;
             bv5dj) board="-DBV5DJ_BOARD -DOLED" ;;
             c3) board="-DOWN_BOARD -DOLED" ;;

@@ -1,11 +1,12 @@
 #include <Arduino.h>
 #include "board/bus_pins.h"
 #include "board/i2c.h"
+#include "board/profile.h"
 #include "config.h"
 #include "pmu_pins.h"
 #include "bus_pins_internal.h"
 
-#ifdef IP5306
+#if FW_HAS_IP5306
 #include "ip5306.h"
 #endif
 
@@ -55,7 +56,7 @@ void reportStatus(int controller, I2cStatus status)
         log_e("I2C%d unavailable at boot (status %u)", controller, static_cast<unsigned>(status));
 }
 
-#if defined(OLED) || (defined(IP5306) && defined(APRS_LORA_HT))
+#if defined(OLED) || FW_HAS_IP5306
 bool hasBootMapping(I2cStatus status, int sda, int scl)
 {
     // A pin claim can prevent startup after the owner has reserved the
@@ -101,14 +102,13 @@ void initPrimaryI2c()
     }
 #endif
 
-#ifdef IP5306
-    // The APRS LoRa HT has the IP5306 on SDA=21 and SCL=47. An unrelated
-    // user-configured I2C mapping must not receive power-management writes.
+#if FW_HAS_IP5306
+    // The chip is on the pins of the profile. An unrelated user-configured I2C
+    // mapping must not receive power-management writes.
     I2cDevice device;
-#ifdef APRS_LORA_HT
-    if (sda == ip5306Sda && scl == ip5306Scl && hasBootMapping(status, sda, scl))
+    constexpr fw::board::I2c wired = fw::board::profile.i2c;
+    if (sda == wired.sda && scl == wired.scl && hasBootMapping(status, sda, scl))
         device = I2cDevice::approved(0, IP5306_I2C_ADDRESS);
-#endif
     ip5306Begin(device);
 #endif
 }

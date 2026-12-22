@@ -3,8 +3,9 @@
 */
 
 #include "ip5306.h"
+#include "board/profile.h"
 
-#ifdef IP5306
+#if FW_HAS_IP5306
 
 #include <Arduino.h>
 
@@ -85,4 +86,4 @@ bool ip5306Begin(I2cDevice device)
     return true;
 }
 
-#endif // IP5306
+#endif // FW_HAS_IP5306

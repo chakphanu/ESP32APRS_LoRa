@@ -1,4 +1,5 @@
 #include "board/i2c_recovery.h"
+#include "board/profile.h"
 #include "bus/i2c.h"
 #include "app/power_activity.h"
 #include "board/power_state.h"
@@ -51,7 +52,7 @@ void expectDevices(int display, int boost)
     (void)display;
     assert(displayRestores == 0);
 #endif
-#if defined(APRS_LORA_HT) && defined(IP5306)
+#if FW_HAS_IP5306
     assert(boostSets == boost);
 #else
     (void)boost;
@@ -380,7 +381,7 @@ bool restoreOled()
 }
 #endif
 
-#if defined(APRS_LORA_HT) && defined(IP5306)
+#if FW_HAS_IP5306
 bool ip5306SetBoostOutputEnable(bool enable)
 {
     assert(enable);

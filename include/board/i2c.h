@@ -1,5 +1,6 @@
 #pragma once
 
+#include "board/profile.h"
 #include "bus/i2c_device.h"
 
 void initPrimaryI2c();
@@ -10,7 +11,7 @@ namespace fw::board {
 // Whether bus 0 runs. The IP5306 or a display that is on needs it, whatever the setting is.
 constexpr bool primaryI2cEnabled([[maybe_unused]] bool setting, [[maybe_unused]] bool displayOn)
 {
-#if defined IP5306
+#if FW_HAS_IP5306
     return true;
 #elif defined OLED
     return setting || displayOn;

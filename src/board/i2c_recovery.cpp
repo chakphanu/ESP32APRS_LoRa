@@ -1,5 +1,6 @@
 #include "board/i2c_recovery.h"
 #include "app/power_activity.h"
+#include "board/profile.h"
 #include "board/power_state.h"
 #include "bus/i2c.h"
 #include "pmu_pins.h"
@@ -7,7 +8,7 @@
 #if defined OLED || defined ST7735_160x80
 #include "display/runtime.h"
 #endif
-#if defined(APRS_LORA_HT) && defined(IP5306)
+#if FW_HAS_IP5306
 #include "ip5306.h"
 #endif
 
@@ -35,7 +36,7 @@ Recovery recovery[controllerCount]{};
 #ifdef OLED
 uint8_t displayAttempts = 0;
 #endif
-#if defined(APRS_LORA_HT) && defined(IP5306)
+#if FW_HAS_IP5306
 uint8_t boostAttempts = 0;
 #endif
 
@@ -54,7 +55,7 @@ void scheduleDeviceRestore(int controller)
 #ifdef OLED
     displayAttempts = maxAttempts;
 #endif
-#if defined(APRS_LORA_HT) && defined(IP5306)
+#if FW_HAS_IP5306
     boostAttempts = maxAttempts;
 #endif
 }
@@ -121,7 +122,7 @@ void restoreI2cDevices()
 #ifdef OLED
     pending |= displayAttempts != 0;
 #endif
-#if defined(APRS_LORA_HT) && defined(IP5306)
+#if FW_HAS_IP5306
     pending |= boostAttempts != 0;
 #endif
 
@@ -132,7 +133,7 @@ void restoreI2cDevices()
     if (displayAttempts)
         displayAttempts = restoreOled() ? 0 : displayAttempts - 1;
 #endif
-#if defined(APRS_LORA_HT) && defined(IP5306)
+#if FW_HAS_IP5306
     // The driver retains the boot-approved IP5306 binding and updates only
     // the boost-output enable bit, skipping an already enabled register.
     if (boostAttempts)

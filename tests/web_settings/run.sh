@@ -39,7 +39,7 @@ PY
 "$tmp/test" > "$tmp/answers"
 "$tmp/test" limits > "$tmp/limits.now"
 python3 limits.py "$tmp/limits.now"
-for board in "" -DOLED "-DOLED -DIP5306"; do
+for board in "" -DOLED "-DOLED -DAPRS_LORA_HT"; do
     "${CXX:-c++}" $flags $board -Wall -Wextra -Werror used.cpp ../../src/web/used_anyway.cpp ../../src/config/serial_settings.cpp -o "$tmp/used"
     "$tmp/used"
 done

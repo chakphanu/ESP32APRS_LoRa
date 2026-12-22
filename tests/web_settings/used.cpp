@@ -1,5 +1,6 @@
 // What is in use although its setting is off, for boards with other displays and chips.
 #include "config.h"
+#include "board/profile.h"
 #include "config/serial_settings.h"
 #include "network/wifi.h"
 #include "used_anyway.h"
@@ -38,7 +39,7 @@ int main()
     fw::settings::publishSerialSettings();
     assert(is("uart", 0, "modem") && is("uart", 1, nullptr));
 
-#if defined IP5306
+#if FW_HAS_IP5306
     const char *const display = "power_chip", *const none = "power_chip";
 #elif defined OLED
     const char *const display = "display", *const none = nullptr;

@@ -96,8 +96,8 @@ uint64_t commonReservedPins(bool sdUsesSpi)
 #ifdef PMU_IRQ
     mask |= pinBit(PMU_IRQ);
 #endif
-#if defined(APRS_LORA_HT) && defined(IP5306)
-    mask |= pinBit(ip5306Sda) | pinBit(ip5306Scl);
+#if FW_HAS_IP5306
+    mask |= pinBit(fw::board::profile.i2c.sda) | pinBit(fw::board::profile.i2c.scl);
 #endif
     return mask;
 }
