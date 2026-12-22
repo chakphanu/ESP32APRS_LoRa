@@ -1,6 +1,9 @@
 #include "link.h"
 #include <Arduino.h>
+#include <chrono>
+#include <fcntl.h>
 #include <functional>
+#include <unistd.h>
 #include "parse_aprs.h"
 
 Settings config;
@@ -9,7 +12,7 @@ ParseAPRS aprsParse;
 std::string input, output, server;
 bool busy;
 bool online = false, accept = false, shortWrite = false;
-int attempts;
+int attempts, socketFd;
 size_t budget = SIZE_MAX;
 int deleted;
 
@@ -180,9 +183,43 @@ static void checkSilence()
     puts("A silent connection ends, and one with lines to read does not");
 }
 
+// A server that takes nothing any more holds the writer up for a moment only, once. No part
+// of the line is on the way, so it can go whole over the next connection.
+static void checkFullBuffer(int fullPipe)
+{
+    using Event = AprsIsSession::Event;
+    using Clock = std::chrono::steady_clock;
+    char raw[300]{};
+    AprsIsLink link;
+    link.poll(raw);
+    input = "# aprsc 2.1\r\n";
+    link.poll(raw);
+    input = "# logresp HS5TQA-10 verified, server T2TEST\r\n";
+    assert(link.poll(raw) == Event::Verified && link.writeLine("line"));
+    output.clear();
+    const int writable = socketFd;
+    socketFd = fullPipe;
+    auto start = Clock::now();
+    assert(!link.writeLine("line") && output.empty() && !link.connected());
+    const auto waited = Clock::now() - start;
+    assert(waited >= std::chrono::milliseconds(1400) && waited < std::chrono::milliseconds(2000));
+    start = Clock::now();
+    assert(!link.writeLine("line") && Clock::now() - start < std::chrono::milliseconds(100));
+    socketFd = writable;
+    link.poll(raw);
+    assert(!online);
+    puts("A full send buffer ends the connection after 1.5 seconds");
+}
+
 int main()
 {
     using Event = AprsIsSession::Event;
+    int free[2], full[2];
+    assert(!pipe(free) && !pipe(full) && !fcntl(full[1], F_SETFL, O_NONBLOCK));
+    const char fill[4096] = {};
+    while (write(full[1], fill, sizeof(fill)) > 0)
+        ;
+    socketFd = free[1];
     char raw[300]{};
     AprsIsLink link;
     now = UINT32_MAX - 1000;
@@ -215,7 +252,7 @@ int main()
     assert(link.poll(raw) == Event::Packet && !strcmp(raw, "W1AW>APRS:>next"));
     shortWrite = true;
     output.clear();
-    assert(!link.writeLine("line") && !link.connected() && output == "lin");
+    assert(!link.writeLine("line") && !link.connected() && output == "line\r");
     link.poll(raw);
     assert(!online);
     now += 5000;
@@ -246,6 +283,7 @@ int main()
     budget = SIZE_MAX;
     checkChangedSettings();
     checkSilence();
+    checkFullBuffer(full[1]);
     puts("Read-only login, Mode B busy/deferred deletion, wake and short login passed");
     puts("Offline TCP link passed: retry, split banner, login, gate, split RX, long line, short write");
 }

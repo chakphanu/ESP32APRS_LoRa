@@ -16,6 +16,7 @@ public:
     void stop() { online = false; input.clear(); }
     void setNoDelay(bool) {}
     bool connected() { return online; }
+    int fd() const { return -1; }
     int available() { return input.size(); }
     int read() {
         if (input.empty()) return -1;

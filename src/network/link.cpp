@@ -1,6 +1,7 @@
 #include "link.h"
 
 #include <Arduino.h>
+#include <sys/select.h>
 #include "igate_identity.h"
 #include "network/aprs_is.h"
 #include "parse_aprs.h"
@@ -149,6 +150,20 @@ AprsIsLink::Event AprsIsLink::poll(char (&raw)[300])
     return event;
 }
 
+// lwIP calls a socket writable when more than two segments fit into its send buffer. A line
+// then goes in at once. NetworkClient::write() alone would try for ten seconds.
+static bool hasRoom(int socket)
+{
+    constexpr long waitMs = 1500;
+    if (socket < 0)
+        return false;
+    fd_set set;
+    FD_ZERO(&set);
+    FD_SET(socket, &set);
+    timeval wait{waitMs / 1000, waitMs % 1000 * 1000};
+    return select(socket + 1, nullptr, &set, nullptr, &wait) > 0;
+}
+
 // The age limit of a packet ends here: TCP repeats a line until it is acknowledged, and the
 // socket does not say how long one has waited. A line written before the link goes silent can
 // thus arrive as late as the silence lasts, up to the two minutes after which it is closed.
@@ -160,8 +175,10 @@ bool AprsIsLink::writeLine(const char *data, size_t len)
     bool sent = false;
     if (connected() && socket.connected())
     {
-        sent = socket.write((const uint8_t *)data, len) == len &&
-               socket.write((const uint8_t *)"\r\n", 2) == 2;
+        memcpy(wire, data, len);
+        memcpy(wire + len, "\r\n", 2);
+        // One write: after the first of two the socket may not be writable any more.
+        sent = hasRoom(socket.fd()) && socket.write((const uint8_t *)wire, len + 2) == len + 2;
         if (!sent)
             stop();
     }

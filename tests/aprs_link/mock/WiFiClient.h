@@ -7,7 +7,7 @@
 
 extern std::string input, output, server;
 extern bool online, accept, shortWrite;
-extern int attempts;
+extern int attempts, socketFd;
 extern size_t budget;
 
 class WiFiClient {
@@ -16,6 +16,7 @@ public:
     void stop() { online = false; input.clear(); }
     void setNoDelay(bool) {}
     bool connected() { return online; }
+    int fd() const { return online ? socketFd : -1; }
     int available() { return input.size(); }
     int read() {
         if (input.empty()) return -1;

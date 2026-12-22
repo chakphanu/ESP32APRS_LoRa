@@ -24,6 +24,7 @@ class AprsIsLink
     uint16_t port = 0;
     char host[sizeof(config.igate_host)] = {};
     char filter[sizeof(config.igate_filter)] = {};
+    char wire[512]; // The line on its way out with its CRLF, under the mutex.
     StaticSemaphore_t storage;
     const SemaphoreHandle_t mutex = xSemaphoreCreateMutexStatic(&storage);
 
