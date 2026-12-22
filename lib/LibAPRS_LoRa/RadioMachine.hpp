@@ -42,10 +42,12 @@ public:
 
     Step next(const LinkFacts &facts, uint32_t nowMs);
 
+    // Valid in every state. The caller must not close a radio that is on air.
     bool close(uint32_t nowMs) { return dispatch(LinkEvent::Close, nowMs); }
     bool arm(uint32_t nowMs, uint32_t windowMs);
     // Reports that the receiver is off. Transmit only when this returns true;
-    // startTx() is then valid too. Otherwise rearm, which repairs the state.
+    // startTx() is then valid too. Otherwise rearm: that repairs the state from
+    // Off and Paused. Transmitting ends only by endTx() or close().
     bool pause(uint32_t nowMs) { return dispatch(LinkEvent::Pause, nowMs); }
     // For the scan itself, while Paused. arm() reads the result.
     CadGate &cadGate() { return gate_; }

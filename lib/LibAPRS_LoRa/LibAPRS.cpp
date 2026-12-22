@@ -1264,7 +1264,9 @@ static bool pollRf1()
     using fw::radio::Step;
     fw::radio::LinkFacts facts = rf1Facts();
     Step step = rf1Link.next(facts, millis());
-    if (step == Step::Init)
+    // transmitRf1 reports the end of its own transmit. A machine still on air
+    // here missed it, so set the radio up again.
+    if (step == Step::Init || step == Step::FinishTx)
     {
         APRS_init(&config);
         facts = rf1Facts();

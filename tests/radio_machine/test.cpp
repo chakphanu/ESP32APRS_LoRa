@@ -92,7 +92,7 @@ static void checkRuleMatrix()
         /* Listen */ {Off, R, Psd, R, R},
         /* Wait */   {Off, R, Psd, R, R},
         /* Paused */ {Off, Lst, R, Air, R},
-        /* On air */ {R, R, R, R, Psd},
+        /* On air */ {Off, R, R, R, Psd},
     };
     for (const LinkRules rules : {rf1, rf2})
         for (int s = 0; s < 5; s++)

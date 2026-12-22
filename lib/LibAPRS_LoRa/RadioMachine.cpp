@@ -39,7 +39,8 @@ bool RadioMachine::arm(uint32_t nowMs, uint32_t windowMs)
 
 RadioMachine::Decision RadioMachine::rule(LinkState state, LinkEvent event, LinkReason reason) const
 {
-    if (state == LinkState::Transmitting && event != LinkEvent::TxEnd)
+    // A new setup ends any state, also a transmit whose end was never reported.
+    if (state == LinkState::Transmitting && event != LinkEvent::TxEnd && event != LinkEvent::Close)
         return Decision::reject(LinkReason::OnAir);
     switch (event)
     {

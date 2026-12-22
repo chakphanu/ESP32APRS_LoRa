@@ -165,6 +165,29 @@ static void lostState()
         assert(rxCallbacks == received + 1 && !rxState1.disabled());
         assert(rf2Link.state() == fw::radio::LinkState::Listening);
     }
+
+    // On air without a frame: the timeout or a setup from outside repairs it.
+    for (const bool setup : {false, true})
+    {
+        rf2TxDone = false;
+        assert(rf2Link.pause(clockMs) && rf2Link.startTx(clockMs));
+        queueFrame(30);
+        tick(fw::radio::rf2TxTimeoutMs);
+        assert(!APRS_poll() && frameQueued(30));
+        if (setup)
+            assert(APRS_init2(&config));
+        else
+        {
+            tick(1);
+            APRS_poll();
+        }
+        assert(rf2Link.state() == fw::radio::LinkState::Listening && !rxState1.disabled());
+        assert(APRS_poll() && rf2TxActive && radio.tx.size() == 30);
+        // A real transmit still refuses the setup.
+        assert(!APRS_init2(&config) && rf2Link.state() == fw::radio::LinkState::Transmitting);
+        radio.dio();
+        assert(APRS_poll() && !rf2TxActive && !rxState1.disabled());
+    }
 }
 
 static void runTests()
