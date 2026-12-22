@@ -61,14 +61,22 @@ LoRa_IN มี VBUS อีกทางผ่าน D15 จึงต้องแ�
 - Mode B หยุด CPU จึงถามวิทยุทุกครั้ง วิทยุที่ใช้งานได้ `RadioRest::Hold` และคงไฟ
   วิทยุที่ไม่ใช้งานและทราบแหล่งไฟได้ `RadioRest::Asleep` ก่อนตัดไฟ
   วิทยุที่ไม่เคยเสียไฟทำงานต่อทันทีหลังตื่น ไม่รอรางไฟอื่น ส่วนบอร์ดที่ยังไม่ทราบแหล่งไฟรอจนคืนไฟแล้ว
-  บอร์ดที่มี AXP2101 ยังไม่ตั้งขาวิทยุให้ปลุกระบบ
+- เฟรมที่รับได้ปลุก Mode B ทุกบอร์ด `APRS_wakePins()` บอกขาที่ขึ้น HIGH เมื่อรับเฟรมเสร็จ
+  คือ DIO0 ของ SX127x และ DIO1 ของ SX126x, SX128x และ FIFO mode เฉพาะวิทยุที่กำลังรับ
+  ใช้ `gpio_wakeup_enable()` แบบ level เหมือนกันทุกชิป เพราะ EXT0 ใช้ได้ขาเดียวและไม่มีบน C3
+  ส่วน `esp_deep_sleep_enable_gpio_wakeup()` ใช้ได้เฉพาะ deep sleep
+- ขาที่ค้าง HIGH หรือสัญญาณรบกวนต้องไม่ทำให้เครื่องตื่นตลอด `src/app/false_wakes.h` ยอมให้ปลุก
+  โดยไม่มี packet สองครั้งติดกัน จากนั้นให้หลับเต็มเวลาครั้งเว้นครั้งจนกว่าจะรับ packet ได้
+- PMU ดึงขา IRQ ลง LOW ตั้งแต่เหตุการณ์แรกจนกว่าจะล้างสถานะ จึงล้างก่อนหลับทุกครั้ง
+  และไม่ใช้ขานี้ปลุกถ้ายัง LOW อยู่
 - ESP-IDF ปล่อยทุกขาของ C3 และ C6 ลอยใน light sleep (`CONFIG_ESP_SLEEP_GPIO_RESET_WORKAROUND`)
   `APRS_rest()` จึงให้ NSS, RESET และขาสวิตช์สายอากาศคงระดับเดิม ยังไม่ได้วัดบนบอร์ด C3 หรือ C6
 - Mode C และปุ่มปิดเครื่องพักวิทยุด้วย `Asleep` ก่อนตัดไฟ `systemRestart()` และแบตเตอรี่ต่ำของ BUOY
   เลื่อนไม่ได้ จึงรอเฟรมไม่เกิน 10 วินาทีด้วย `restRadios()` แล้วทำต่อ
   BUOY ที่มีจอจะดับจอก่อนตัดไฟ และไม่เปิดอีกใน deep sleep
-- หลัง esp_light_sleep_start คืนค่า รวมทางพลาดและ timer ให้คืนขา EXT0 จาก RTC
-  ตาม [ข้อกำหนดของ ESP-IDF สำหรับ S3](https://docs.espressif.com/projects/esp-idf/en/v5.5.2/esp32s3/api-reference/system/sleep_modes.html#external-wakeup-ext0)
+- การปลุกด้วย level เปลี่ยนชนิด interrupt ของขาวิทยุ ถ้าปล่อยไว้ ISR จะทำงานไม่หยุด `RadioWake` จึงปิด
+  interrupt ก่อนหลับ แล้วคืนแบบ rising edge หลัง esp_light_sleep_start คืนค่า รวมทางพลาดและ timer
+  ดู [การปลุกด้วย GPIO ของ ESP-IDF](https://docs.espressif.com/projects/esp-idf/en/v5.5.2/esp32s3/api-reference/system/sleep_modes.html#gpio-wakeup-light-sleep-only)
   `APRS_resume()` อ่านระดับขาแทน interrupt ที่หายไป จึงอ่านเฟรมที่ปลุกเครื่องก่อนตั้งค่าใหม่
 - งานวิทยุจัดการสิทธิ์ส่งจากสถานะของอุปกรณ์วิทยุและการคืนไฟที่เกี่ยวข้อง
   พัดลมใช้ FSM แยกใน sensor worker ตัดสินจาก NTC และการสั่ง PWM

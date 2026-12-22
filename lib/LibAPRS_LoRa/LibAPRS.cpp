@@ -201,6 +201,20 @@ RestAnswer APRS_rest(RadioRest level, bool *began)
     return answer;
 }
 
+uint64_t APRS_wakePins()
+{
+    RadioLock lock(radioMutex);
+    const auto pinOf = [](const RadioPort &port) -> uint64_t {
+        const int8_t pin = port.link.state() == fw::radio::LinkState::Listening ? port.slot.receivePin() : -1;
+        return pin >= 0 ? 1ULL << pin : 0;
+    };
+#ifdef RF2
+    return pinOf(rf1Port) | pinOf(rf2Port);
+#else
+    return pinOf(rf1Port);
+#endif
+}
+
 // The interrupt of a frame that ended in a light sleep is lost, but its pin is high.
 static void findMissedFrame(const RadioPort &port)
 {

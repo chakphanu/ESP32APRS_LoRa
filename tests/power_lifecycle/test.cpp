@@ -26,6 +26,8 @@
 #include "board/adc.h"
 #include "board/power.h"
 #include "board/pmu.h"
+#include "board/pmu_pins.h"
+#include "app/statistics.h"
 #include "board/pmu_bus.h"
 #include "radio/rest_claim.h"
 #include "config_persistence.h"
@@ -386,8 +388,22 @@ namespace fw::signed_at { bool forgetKey() { return true; } enum class Switched 
 void LED_Status(uint8_t, uint8_t, uint8_t) {}
 void pinMode(int, int) {}
 void ledcWrite(int, uint32_t) {}
-int digitalRead(int)
+constexpr int radioPin = 14, buttonPin = 9;
+#ifdef PMU_IRQ
+constexpr int pmuPin = PMU_IRQ;
+#else
+constexpr int pmuPin = -1;
+#endif
+// What the chip does with a pin. A level interrupt that is on would never end.
+struct PinSetup { bool interrupt; int type; bool wakes; };
+PinSetup radioSetup{true, GPIO_INTR_POSEDGE, false};
+[[maybe_unused]] bool pmuWakes = false, radioPinHigh = false, pmuEvent = false, pmuPinStuck = false, frameInSleep = false;
+int digitalRead(int pin)
 {
+    if (pin == radioPin)
+        return radioPinHigh;
+    if (pmuPin >= 0 && pin == pmuPin)
+        return pmuEvent || pmuPinStuck ? LOW : HIGH;
     if (buttonReadsRemaining > 0)
     {
         --buttonReadsRemaining;
@@ -701,6 +717,20 @@ void FakeWiFi::persistent(bool) {}
 void FakeWiFi::mode(int mode) { assert(mode == WIFI_OFF); record(Event::WiFiOff); }
 bool APRS_radioResting() { return radioRests; }
 bool APRS_radioInUse() { return radioInUse; }
+statusType status{};
+static bool radioReceives = true, radioPinStuck = false;
+uint64_t APRS_wakePins()
+{
+    check(radioRests, "The radio works while its pins are read");
+    return radioInUse && radioReceives && restLevel == RadioRest::Hold ? 1ull << radioPin : 0;
+}
+#if FW_BOARD_HAS_AXP2101
+void FakePMU::clearIrqStatus()
+{
+    assert(pmuHeld);
+    pmuEvent = false;
+}
+#endif
 static bool supplyStaysOff = false;
 RestAnswer APRS_rest(RadioRest level, bool *began)
 {
@@ -725,7 +755,13 @@ void APRS_resume()
     const bool parked = powerSnapshotForTest().state == fw::power::State::ParkedA;
     const bool held = restLevel == RadioRest::Hold && standbyCutsRadio;
     check(supplyStaysOff || ((pwr_status || parked || held) && radioSupplied()), "The radio goes on without its supply");
-    check(count(Event::RadioWake) == 0 || count(Event::PinBack) > 0, "The radio goes on without its interrupt");
+    check(radioSetup.interrupt && radioSetup.type == GPIO_INTR_POSEDGE && !radioSetup.wakes,
+          "The radio goes on without its interrupt");
+    if (radioInUse && radioReceives && radioPinHigh && !radioPinStuck)
+    {
+        ++status.rxCount; // The next pass of the poll reads the frame.
+        radioPinHigh = false;
+    }
     radioRests = false;
     record(Event::RadioGoesOn);
 }
@@ -756,19 +792,12 @@ fw::settings::Pause::~Pause()
 
 void esp_sleep_pd_config(int, int) {}
 // A source stays armed until it is disabled, also over a light sleep.
-enum WakeSource : unsigned { ByRadio = 1, ByButton = 2, ByTimer = 4, ByGpio = 8 };
+enum WakeSource : unsigned { ByButton = 2, ByTimer = 4, ByGpio = 8 };
 unsigned armed = 0;
 int esp_sleep_disable_wakeup_source(int source)
 {
     assert(source == ESP_SLEEP_WAKEUP_ALL);
     armed = 0;
-    return ESP_OK;
-}
-int esp_sleep_enable_ext0_wakeup(int pin, int)
-{
-    assert(pin >= 0);
-    armed |= ByRadio;
-    record(Event::RadioWake, pin);
     return ESP_OK;
 }
 int rtc_gpio_deinit(gpio_num_t pin)
@@ -779,7 +808,33 @@ int rtc_gpio_deinit(gpio_num_t pin)
 }
 void esp_sleep_enable_ext1_wakeup(int, int) { armed |= ByButton; record(Event::GpioWake); }
 void esp_deep_sleep_enable_gpio_wakeup(int, int) { armed |= ByGpio; record(Event::GpioWake); }
-void gpio_wakeup_enable(gpio_num_t, int) { record(Event::GpioWake); }
+void gpio_wakeup_enable(gpio_num_t pin, int level)
+{
+    if (pin == radioPin)
+    {
+        check(level == GPIO_INTR_HIGH_LEVEL && !radioSetup.interrupt, "The interrupt of the radio would never end");
+        radioSetup.type = level;
+        radioSetup.wakes = true;
+        record(Event::RadioWake, pin);
+        return;
+    }
+    check(level == GPIO_INTR_LOW_LEVEL && (pin == pmuPin || pin == buttonPin), "A wrong pin wakes");
+    if (pin == pmuPin)
+    {
+        check(digitalRead(pin) == HIGH, "An old event of the PMU ends the sleep at once");
+        pmuWakes = true;
+    }
+    record(Event::GpioWake);
+}
+void gpio_wakeup_disable(gpio_num_t pin) { (pin == radioPin ? radioSetup.wakes : pmuWakes) = false; }
+void gpio_set_intr_type(gpio_num_t pin, int type) { assert(pin == radioPin); radioSetup.type = type; }
+void gpio_intr_disable(gpio_num_t pin) { assert(pin == radioPin); radioSetup.interrupt = false; }
+void gpio_intr_enable(gpio_num_t pin)
+{
+    assert(pin == radioPin);
+    check(radioSetup.type == GPIO_INTR_POSEDGE, "The interrupt of the radio never ends");
+    radioSetup.interrupt = true;
+}
 void esp_sleep_enable_timer_wakeup(uint64_t value) { armed |= ByTimer; wakeUs = value; record(Event::TimerWake); }
 void esp_sleep_enable_gpio_wakeup() { armed |= ByGpio; }
 int esp_light_sleep_start()
@@ -791,9 +846,14 @@ int esp_light_sleep_start()
     check(radioRests, "The CPU stops while a radio works");
     check(!radioInUse || (restLevel == RadioRest::Hold && radioSupplied()), "A radio in use was stopped in Mode B");
     check(radioInUse || radioSupplied() == (restLevel == RadioRest::Hold), "Wrong supply of a radio without a use");
-    check((armed & ByTimer) && (radioInUse || !(armed & ByRadio)), "Wrong wake sources in Mode B");
+    check((armed & ByTimer) && (radioInUse || !radioSetup.wakes), "Wrong wake sources in Mode B");
     record(Event::LightSleep);
-    if (!lightResult) now += wakeUs / 1000;
+    if (radioSetup.wakes && (radioPinHigh || frameInSleep))
+    {
+        radioPinHigh = true;
+        now += 5;
+    }
+    else if (!lightResult) now += wakeUs / 1000;
     if (onLightReturn) onLightReturn();
     wakeNeedsAdcRefresh = true;
     return lightResult;
@@ -1941,12 +2001,10 @@ void radioKeptB()
                              [&](const Entry &e) { return e.event == Event::PinBack && e.value == pin; });
     };
     check(back(0) == 1, "The button stays with the RTC");
-#if !FW_BOARD_HAS_AXP2101
-    check(count(Event::RadioWake) == 1 && back(14) == 1, "The radio pin stays with the RTC");
 #endif
-#endif
-    // A factory setting of some boards. There is no pin that could wake.
-    config.rf.dio1_gpio = -1;
+    check(count(Event::RadioWake) == 1, "The radio cannot wake the device");
+    // It has no such pin, or it has failed.
+    radioReceives = false;
     trace.clear();
     fw::power::initActivity(now, 0);
     advance(1001);
@@ -1972,6 +2030,61 @@ void wakeSourcesOver()
     trace.clear();
     try { shutdownFromButton(); } catch (const DeepSleep &) {}
     check(count(Event::DeepSleep) == 1 && !armed, "Something wakes a device that was switched off");
+#endif
+}
+
+// A packet ends the sleep and is read. A pin that stays high, or noise without a packet, wakes
+// the device twice and then only every other time.
+void radioWakesB()
+{
+    begin(MODE_B);
+    radioInUse = true;
+    const auto sleep = [] {
+        trace.clear();
+        fw::power::initActivity(now, 0);
+        const uint32_t before = now;
+        advance(1001);
+        check(count(Event::LightSleep) == 1, "No sleep");
+        checkWake(MODE_B);
+        return now - before > 2000;
+    };
+    for (int i = 0; i < 5; ++i)
+    {
+        frameInSleep = true;
+        const uint32_t packets = status.rxCount;
+        check(!sleep() && status.rxCount == packets + 1, "The packet did not wake the device");
+        frameInSleep = false;
+        if (i & 1)
+            check(sleep(), "Something else ended the sleep");
+    }
+    radioPinStuck = radioPinHigh = true;
+    check(!sleep() && !sleep(), "The first two wakes are allowed");
+    int whole = 0;
+    for (int i = 0; i < 10; ++i)
+        whole += sleep();
+    check(whole == 5, "A stuck pin keeps the device awake");
+    radioPinStuck = radioPinHigh = false;
+    frameInSleep = true;
+    while (sleep())
+        ;
+    check(!sleep() && !sleep() && !sleep(), "A packet does not wake the device any more");
+}
+
+// The PMU holds its pin low from its first event on, such as a cable that was plugged in.
+void pmuEventB()
+{
+#if FW_BOARD_HAS_AXP2101
+    begin(MODE_B);
+    pmuEvent = true;
+    servicePower();
+    checkWake(MODE_B);
+    check(!pmuEvent && pmuWakes, "The PMU cannot wake the device");
+    trace.clear();
+    fw::power::initActivity(now, 0);
+    pmuPinStuck = true;
+    advance(1001);
+    checkWake(MODE_B);
+    check(count(Event::LightSleep) == 1 && !pmuWakes, "A stuck pin of the PMU ends every sleep");
 #endif
 }
 
@@ -2387,6 +2500,8 @@ int main(int argc, char **argv)
         else if (test == "radio_kept_b") radioKeptB();
         else if (test == "radio_unused_b") radioUnusedB();
         else if (test == "wake_sources_over") wakeSourcesOver();
+        else if (test == "radio_wakes_b") radioWakesB();
+        else if (test == "pmu_event_b") pmuEventB();
         else if (test == "rail_radio_kept") radioKeptRailFail();
         else if (test == "rails_per_mode") railsPerMode();
         else if (test == "radio_other_pin_a") otherPinA();

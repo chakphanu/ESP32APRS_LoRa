@@ -1966,6 +1966,52 @@ static void restKeepsQuiet()
         }
 }
 
+// The pin that a received frame raises, also where the other one goes to the chip, too.
+static void wakePins()
+{
+    const auto bits = [](int first, [[maybe_unused]] int second) {
+#ifdef RF2
+        return 1ull << first | 1ull << second;
+#else
+        return 1ull << first;
+#endif
+    };
+    const struct { int mode, type; bool fifo; uint64_t pins; } cases[] = {
+        {RF_MODE_LoRa, RF_SX1262, false, bits(1, 22)},
+        {RF_MODE_LoRa, RF_SX1278, false, bits(4, 24)},
+        {RF_MODE_LoRa, RF_SX1278, true, bits(4, 24)}, // The BPF has both pins.
+        {RF_MODE_GFSK, RF_SX1278, true, bits(1, 22)},
+        {RF_MODE_GFSK, RF_SX1278, false, bits(4, 24)},
+    };
+    for (const auto &c : cases)
+    {
+        configure(c.mode, c.type, c.fifo, true);
+        init();
+        assert(APRS_rest(RadioRest::Hold) == RestAnswer::Resting && APRS_wakePins() == c.pins);
+        assert(APRS_rest(RadioRest::Asleep) == RestAnswer::Resting && !APRS_wakePins());
+        resumeWith(false);
+        poll("goes on");
+    }
+    // A radio that has failed or is off wakes nobody.
+    failuresExpected = true;
+    configureLora(false);
+    init();
+    for (auto &radio : radios)
+        radio.absent = true;
+    for (int channel = 1; channel <= radioCount; channel++)
+        assert(!initChannel(channel) && isState(channel, fw::radio::LinkState::Failed));
+    assert(!APRS_wakePins());
+    for (auto &radio : radios)
+        radio.absent = false;
+    enable(false);
+    initChannel(1);
+#ifdef RF2
+    initChannel(2);
+#endif
+    poll("off");
+    assert(!APRS_wakePins());
+}
+
 // One setup after a sleep, with the settings that came in the meantime. The same
 // after a hold in which the settings changed.
 static void restTakesSettings()
@@ -2576,6 +2622,7 @@ static const std::map<std::string, void (*)()> cases{
     {"tx-state-during-callback", txStateDuringCallback},
     {"send-after-rest", sendAfterRest},
     {"rest-keeps-quiet", restKeepsQuiet},
+    {"wake-pins", wakePins},
 #if CONFIG_ESP_SLEEP_GPIO_RESET_WORKAROUND
     {"rest-keeps-pins", restKeepsPins},
 #endif

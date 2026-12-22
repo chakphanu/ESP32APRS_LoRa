@@ -41,6 +41,9 @@ public:
         return usesFixedFsk(type, mode) && dio1 > -1;
     }
 
+    // High from the end of a frame until it is read. In FIFO mode from its first bytes on.
+    int8_t receivePin() const { return std::holds_alternative<std::monostate>(driver) ? -1 : interruptPin; }
+
     void clear()
     {
         if (std::holds_alternative<std::monostate>(driver))

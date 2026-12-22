@@ -11,7 +11,9 @@
 #include "app/tasks.h"
 #include "power_lifecycle.h"
 #include "power_fsm.h"
+#include "false_wakes.h"
 #include "app/power_activity.h"
+#include "app/statistics.h"
 #include "power_activity_internal.h"
 #include "board/power.h"
 #include "board/adc.h"
@@ -92,7 +94,6 @@ struct PowerSettings
     bool enabled;
     uint8_t mode;
     uint16_t sleepSeconds;
-    int8_t radioWakePin;
 };
 
 bool readPowerSettings(PowerSettings &settings)
@@ -102,7 +103,7 @@ bool readPowerSettings(PowerSettings &settings)
         return false;
 
     settings = {{config.pwr_gpio, config.pwr_active}, config.pwr_en, config.pwr_mode,
-                config.pwr_sleep_interval, config.rf.dio1_gpio};
+                config.pwr_sleep_interval};
     return true;
 }
 
@@ -339,8 +340,7 @@ Reason revalidatePowerSettings(const PowerSettings &expected)
         return Reason::SettingsBusy;
     if (!current.enabled || current.mode != expected.mode ||
         controlChanged(current.control, expected.control) ||
-        current.sleepSeconds != expected.sleepSeconds ||
-        current.radioWakePin != expected.radioWakePin)
+        current.sleepSeconds != expected.sleepSeconds)
         return Reason::ConfigChanged;
     return Reason::None;
 }
@@ -435,6 +435,65 @@ Reason enterA(const PowerSettings &settings, fw::sensor::ParkClaim &claim, uint3
     return Reason::None;
 }
 
+fw::power::FalseWakes falseWakes;
+
+// Lets the pins of the radios wake a light sleep, on every chip and with any pin. That takes
+// a level, which replaces the edge of their interrupt and would raise it without end.
+class RadioWake
+{
+public:
+    explicit RadioWake(uint64_t pins) : pins_(pins)
+    {
+        each([](gpio_num_t pin) {
+            gpio_intr_disable(pin);
+            gpio_wakeup_enable(pin, GPIO_INTR_HIGH_LEVEL);
+        });
+    }
+    // Before the radios go on: APRS_resume() looks at the level for a frame that came meanwhile.
+    ~RadioWake()
+    {
+        each([](gpio_num_t pin) {
+            gpio_wakeup_disable(pin);
+            gpio_set_intr_type(pin, GPIO_INTR_POSEDGE);
+            gpio_intr_enable(pin);
+        });
+    }
+    RadioWake(const RadioWake &) = delete;
+    RadioWake &operator=(const RadioWake &) = delete;
+    bool raised() const
+    {
+        bool high = false;
+        each([&](gpio_num_t pin) { high |= digitalRead(pin) == HIGH; });
+        return high;
+    }
+
+private:
+    template <typename Action> void each(Action action) const
+    {
+        for (int pin = 0; pin < 64; ++pin)
+            if (pins_ >> pin & 1)
+                action(static_cast<gpio_num_t>(pin));
+    }
+    const uint64_t pins_;
+};
+
+#if FW_BOARD_HAS_AXP2101
+// The PMU holds its pin low from its first event until somebody clears it. An old event
+// must not end every sleep at once.
+void armPmu()
+{
+    {
+        const fw::bus::I2cVendorLease lease(fw::board::pmuDevice(), 0);
+        if (lease)
+            PMU.clearIrqStatus();
+    }
+    if (digitalRead(PMU_IRQ) == HIGH)
+        gpio_wakeup_enable((gpio_num_t)PMU_IRQ, GPIO_INTR_LOW_LEVEL);
+    else
+        gpio_wakeup_disable((gpio_num_t)PMU_IRQ);
+}
+#endif
+
 Reason sleepB(const PowerSettings &settings, fw::sensor::ParkClaim &claim,
               TaskHandle_t parkedSensor, uint32_t nextCheck)
 {
@@ -514,19 +573,12 @@ Reason sleepB(const PowerSettings &settings, fw::sensor::ParkClaim &claim,
     esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
 #endif
     esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL); // They stay armed from sleep to sleep.
-#if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
     if (!fw::board::cutPmuRails({radio.inUse, false}, false))
         return Reason::PmuRailFailed;
-    gpio_wakeup_enable((gpio_num_t)PMU_IRQ, GPIO_INTR_LOW_LEVEL);
-#elif defined(__XTENSA__)
-    const gpio_num_t radioPin = (gpio_num_t)settings.radioWakePin;
-    const bool radioWakes = radio.inUse && radioPin >= 0 &&
-                            esp_sleep_enable_ext0_wakeup(radioPin, HIGH) == ESP_OK;
-#else
-    if (radio.inUse && settings.radioWakePin >= 0)
-        esp_deep_sleep_enable_gpio_wakeup((1 << settings.radioWakePin), ESP_GPIO_WAKEUP_GPIO_HIGH);
-#endif
     delay(100);
+#if FW_BOARD_HAS_AXP2101
+    armPmu();
+#endif
 #ifdef __XTENSA__
     esp_sleep_enable_ext1_wakeup(0x1, ESP_EXT1_WAKEUP_ALL_LOW);
 #else
@@ -534,16 +586,16 @@ Reason sleepB(const PowerSettings &settings, fw::sensor::ParkClaim &claim,
 #endif
     esp_sleep_enable_timer_wakeup((uint64_t)settings.sleepSeconds * uS_TO_S_FACTOR);
     esp_sleep_enable_gpio_wakeup();
-    esp_light_sleep_start();
+    {
+        const RadioWake wake(falseWakes.mayArm(status.rxCount) ? APRS_wakePins() : 0);
+        esp_light_sleep_start();
+        if (wake.raised())
+            falseWakes.wokenByRadio();
+    }
     // Maintenance can read the battery before the sensor task is recreated.
     fw::board::invalidateAdcAfterSleep();
 #ifdef __XTENSA__
-    // The sleep leaves these pins with the RTC, where neither digitalRead() nor an
-    // interrupt sees them.
-#if !FW_BOARD_HAS_AXP2101
-    if (radioWakes)
-        rtc_gpio_deinit(radioPin);
-#endif
+    // The sleep leaves the button with the RTC, where digitalRead() does not see it.
     rtc_gpio_deinit(GPIO_NUM_0);
 #endif
     return Reason::None;

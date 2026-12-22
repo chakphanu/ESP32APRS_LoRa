@@ -56,6 +56,7 @@ struct FakePMU
         return charging;
     }
     int readRegister(uint8_t reg) const;
+    void clearIrqStatus();
     void setRail(unsigned, bool);
     int failedRail = -1;
     int failedDisable = -1;

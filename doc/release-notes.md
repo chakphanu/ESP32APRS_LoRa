@@ -223,9 +223,12 @@ radio or use Mode C.
 
 ### The radio goes on in Mode B
 
-A radio that is enabled keeps its supply in Mode B as well, on the T-Beam 1W and the T-Beam V1.2. On the 1W a packet
-can now wake the device, as the settings page says, and that packet is read. The V1.2, the Supreme and the BPF still
-wake only by time, by the button and by the PMU. A packet that came during their sleep is read after it.
+A radio that is enabled keeps its supply in Mode B as well, on the T-Beam 1W and the T-Beam V1.2. On every board a
+packet can now wake the device, as the settings page says, and that packet is read. If something wakes it twice in a
+row without a packet, such as noise, every other sleep takes its full time until a packet comes.
+
+On the V1.2, the Supreme and the BPF an event of the power chip, such as a cable that was plugged in, no longer ends
+every later sleep at once.
 
 On every board the sleep now waits for the end of a transmit and of a packet that is being read. None of this is
 measured on a board yet, and it was not tried on an ESP32-C3 or ESP32-C6, where the pins of the radio need a special

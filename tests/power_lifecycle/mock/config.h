@@ -9,7 +9,6 @@ struct Settings
 {
     fw::CommandMode message_commands = fw::CommandMode::Off;
     bool pwr_en = true, gnss_enable = false, ext_tnc_enable = false;
-    struct { int8_t dio1_gpio = 14; } rf;
     struct { bool en = true; } rf1;
     uint8_t pwr_mode = MODE_A;
     uint16_t pwr_sleep_interval = 2, pwr_stanby_delay = 2;

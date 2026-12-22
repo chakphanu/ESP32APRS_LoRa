@@ -6,6 +6,7 @@ RestAnswer APRS_rest(RadioRest level, bool *began = nullptr);
 void APRS_resume();
 bool APRS_radioResting();
 bool APRS_radioInUse();
+uint64_t APRS_wakePins();
 bool APRS_poll();
 
 class RadioRestoreGuard
