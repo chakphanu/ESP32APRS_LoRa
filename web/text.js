@@ -37,7 +37,7 @@ export const text = {
   sensorsNow: "Readings", oneSensor: "Sensor", noSensors: "No sensor is on yet. Turn one on below.", unknown: "--",
   sensorHelp: "Each reading v becomes a * v * v + b * v + c.",
 
-  aprsServer: "APRS-IS server", beacon: "Position and status", phg: "Fill in PHG:", use: "Use",
+  aprsServer: "APRS-IS server", beacon: "Position and status", phg: "Fill in PHG:", use: "Use", usualSymbols: "Usual symbols",
   phgParts: ["Power", "Antenna height above the surroundings", "Antenna gain", "Direction"],
   toInet: "Packets from the radio to the Internet", toRf: "Packets from the Internet to the radio",
   numbers: "Numbers", numbersHelp: "The device sends a whole number v from 0 to 255. A receiver shows a * v * v + b * v + c.",
@@ -119,7 +119,7 @@ export const labels = {
   backup: "On without the Internet", repeat_delay: "Longest delay",
   beacon: "Send the position", symbol: "Symbol", phg: "Power, height, gain", status: "Status text", status_interval: "Status interval",
   telemetry_every: "Send telemetry", pass_message: "Messages", pass_position: "Positions", pass_object: "Objects", pass_item: "Items",
-  pass_weather: "Weather", pass_telemetry: "Telemetry", pass_status: "Status", pass_query: "Queries", pass_buoy: "Buoys", pass_all: "Everything",
+  pass_weather: "Weather", pass_telemetry: "Telemetry", pass_status: "Status", pass_query: "Queries", pass_buoy: "Buoys", pass_mice: "Mic-E positions", pass_thirdparty: "Packets of another network", pass_all: "Everything",
   sensor: "Sensor", precision: "Precision", offset: "Offset",
   tx_timeslot: "Pause between transmissions", server: "Server", port: "Port",
 };
@@ -149,10 +149,11 @@ export const helps = {
   smart: "Sends more often at speed and at a turn.", turn_angle: "A larger change of the course sends at once.",
   backup: "Repeats also when it is off, as long as APRS-IS is not connected.",
   repeat_delay: "A random wait before a packet is repeated. 0 waits up to 100 ms.",
-  symbol: "The table / or \\ or an overlay letter, then the code. Clear the field to see the usual ones.",
+  symbol: "The table / or \\ or an overlay letter, then the code.",
   phg: "Such as PHG5130. Empty sends none.", status_interval: "10 or less sends none.",
   telemetry_every: "0 sends none, 1 with every position, 5 with every fifth.", precision: "Digits after the point.",
   offset: "Added to the reading, so that it is not below zero.",
+  pass_mice: "Short reports of trackers. They also pass as positions.", pass_thirdparty: "Packets that a gateway has packed into its own.",
   rain_24h: "Only for the log. A report does not carry it.", rain_midnight: "Only for the log. A report does not carry it.",
 };
 export const issues = {
@@ -179,14 +180,17 @@ export const choices = {
     "CPU temperature", "ADS1115, I2C 0", "ADS1115, I2C 1", "AHT20, I2C 0", "AHT20, I2C 1"],
 };
 
-const symbols = {
-  "L&": "LoRa IGate", "L#": "LoRa digipeater", "/&": "Gateway", "/#": "Digipeater", "/r": "Antenna", "/-": "House", "/_": "Weather station",
-  "/>": "Car", "/[": "Person", "/b": "Bicycle", "/<": "Motorcycle", "/v": "Van", "/k": "Truck", "/u": "Large truck", "/j": "Jeep",
-  "/f": "Fire engine", "/a": "Ambulance", "/;": "Camp", "/s": "Ship", "/Y": "Sailing boat", "/'": "Small aircraft", "/X": "Helicopter", "/O": "Balloon",
-};
-// Usual values of a text that has a fixed form.
-export const suggestions = {
-  symbol: symbols, symbol_moving: symbols, symbol_standing: symbols,
+const symbols = [
+  ["/-", "House"], ["/r", "Antenna"], ["/_", "Weather station"], ["/#", "Digipeater"], ["/&", "Gateway"], ["Lz", "LoRa IGate"], ["L&", "LoRa gateway"], ["L#", "LoRa digipeater"],
+  ["/>", "Car"], ["/[", "Person"], ["/b", "Bicycle"], ["/<", "Motorcycle"], ["/v", "Van"], ["/k", "Truck"], ["/u", "Large truck"], ["/j", "Jeep"],
+  ["/f", "Fire engine"], ["/a", "Ambulance"], ["/;", "Camp"], ["/s", "Ship"], ["/Y", "Sailing boat"], ["/'", "Small aircraft"], ["/X", "Helicopter"], ["/O", "Balloon"],
+  ["\\>", "Car, standing"],
+];
+// The setting of a new device comes first.
+const factory = { igate_beacon: "Lz", digi_beacon: "L#", symbol: "/[", symbol_moving: "/>", symbol_standing: "\\>" };
+export const usualSymbols = (group, key) => {
+  const first = factory[group] || factory[key];
+  return first && key.startsWith("symbol") ? [...symbols].sort((a, b) => (b[0] === first) - (a[0] === first)) : [];
 };
 
 // By the first digit from the end of a PHG text.

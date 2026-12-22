@@ -356,6 +356,10 @@ static void testPlaces()
     for (const char *bad : {"/", "l&", "/ ", "->", "/\x7f"})
         assert(put("symbol", text(bad)) == Issue::BadText);
     assert(put("symbol", text("")) == Issue::Missing && put("symbol", text("/>>")) == Issue::TooLong);
+    // No station can lose its symbol, also not the ones of the SmartBeacon.
+    for (const auto &[group, key] : {std::pair<const Group *, const char *>{&igateBeaconGroup, "symbol"}, {&digiBeaconGroup, "symbol"},
+                                     {&trackerPositionGroup, "symbol"}, {&trackerPositionGroup, "symbol_moving"}, {&trackerPositionGroup, "symbol_standing"}})
+        assert(set(*group, &config, key, text("")) == Issue::Missing && set(*group, &config, key, text("/")) == Issue::BadText);
     assert(put("interval", number(9)) == Issue::OutOfRange && put("telemetry_every", number(256)) == Issue::OutOfRange);
     assert(put("status", text("on air")) == Issue::None && put("latitude", number(-13.5)) == Issue::None && put("via_rf2", flag(true)) == Issue::None);
     const auto active = [&](const char *key) { readLive(igateBeaconGroup, &config, draft); return limitsOf(igateBeaconGroup, find(igateBeaconGroup, key), draft).active; };
@@ -436,17 +440,18 @@ static void testFilters()
     readLive(uplinkFilterGroup, &live, draft);
     assert(numberOf(uplinkFilterGroup.fields[find(uplinkFilterGroup, "pass_all")], draft) == 1);
     assert(!limitsOf(uplinkFilterGroup, 0, draft).active && limitsOf(uplinkFilterGroup, uplinkFilterGroup.count - 1, draft).active);
-    assert(set(uplinkFilterGroup, &live, "pass_all", flag(false)) == Issue::None && live == FILTER_MESSAGE);
+    assert(set(uplinkFilterGroup, &live, "pass_all", flag(false)) == Issue::None && live == (FILTER_MESSAGE | FILTER_MICE | FILTER_THIRDPARTY));
+    assert(set(uplinkFilterGroup, &live, "pass_mice", flag(false)) == Issue::None && live == (FILTER_MESSAGE | FILTER_THIRDPARTY));
+    assert(set(uplinkFilterGroup, &live, "pass_thirdparty", flag(false)) == Issue::None && live == FILTER_MESSAGE);
     readLive(uplinkFilterGroup, &live, draft);
     assert(limitsOf(uplinkFilterGroup, 0, draft).active);
     assert(set(uplinkFilterGroup, &live, "pass_weather", flag(true)) == Issue::None);
     assert(live == (FILTER_MESSAGE | FILTER_WX));
-    // The other way has no switch for all packets, so it does not keep one either.
+    // The other way has no switch for all packets. A bit without a field stays.
     assert(find(filterGroup, "pass_all") == filterGroup.count);
-    live = FILTER_ENABLE_ALL | FILTER_BUOY | FILTER_POSITION;
-    readLive(filterGroup, &live, draft);
-    writeLive(filterGroup, &live, draft);
-    assert(live == (FILTER_BUOY | FILTER_POSITION));
+    live = FILTER_ENABLE_ALL | FILTER_BUOY | FILTER_POSITION | 1 << 12;
+    assert(set(filterGroup, &live, "pass_buoy", flag(false)) == Issue::None);
+    assert(live == (FILTER_ENABLE_ALL | FILTER_POSITION | 1 << 12));
 }
 
 // Each row of a channel table has its own values, for each of the stations.

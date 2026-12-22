@@ -130,6 +130,7 @@ inline std::vector<Member> membersOf(Configuration &c)
         bit("pass_object", *filter, FILTER_OBJECT), bit("pass_item", *filter, FILTER_ITEM);
         bit("pass_weather", *filter, FILTER_WX), bit("pass_telemetry", *filter, FILTER_TELEMETRY);
         bit("pass_status", *filter, FILTER_STATUS), bit("pass_query", *filter, FILTER_QUERY), bit("pass_buoy", *filter, FILTER_BUOY);
+        bit("pass_mice", *filter, FILTER_MICE), bit("pass_thirdparty", *filter, FILTER_THIRDPARTY);
         if (filter == &c.rf2inetFilter)
             bit("pass_all", *filter, FILTER_ENABLE_ALL);
     }

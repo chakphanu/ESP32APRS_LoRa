@@ -34,9 +34,12 @@ assert.deepEqual(sent.map(([, group]) => group), ["igate", "server"], "the other
 assert.match(page.textContent, /^APRS-ISNot connected The server cannot be reached\./);
 
 const card = await open("Position and status");
-const symbol = byId("igate_beacon-symbol"), list = byId(symbol.getAttribute("list"));
-assert.ok(list.tagName === "DATALIST" && list.children.some((n) => n.value === symbol.value));
-assert.equal(byId("igate_beacon-phg").getAttribute("list"), null);
+const symbol = byId("igate_beacon-symbol"), usual = [...card.all()].filter((n) => n.className === "usual");
+assert.equal(usual.length, 1, "only a symbol has the list");
+assert.deepEqual(usual[0].children.slice(0, 2).map((n) => n.textContent), ["Usual symbols", "Lz  LoRa IGate"]);
+pick(usual[0], "/r");
+await settle();
+assert.ok(symbol.value === "/r" && usual[0].value === "");
 const digits = [...card.all()].filter((n) => n.tagName === "SELECT").slice(-4);
 assert.deepEqual(digits.map((n) => n.children.at(-1).textContent), ["81 W", "5120 ft", "9 dB", "North"]);
 [5, 1, 3, 0].forEach((digit, i) => pick(digits[i], digit));
@@ -45,7 +48,7 @@ await settle();
 assert.equal(byId("igate_beacon-phg").value, "PHG5130");
 submit(byId("igate_beacon-phg"));
 await settle();
-assert.deepEqual(sent.at(-1), ["PATCH", "igate_beacon", { phg: "PHG5130" }]);
+assert.deepEqual(sent.at(-1), ["PATCH", "igate_beacon", { symbol: "/r", phg: "PHG5130" }]);
 
 await open("Telemetry in the position");
 sent.length = 0;
