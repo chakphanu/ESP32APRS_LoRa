@@ -211,6 +211,22 @@ rendered db5c1a0d
   61,45 small ffff "CSD 360(N)"
   61,54 small ffff "ALT 60959.7M"
   0,70 small fc00 "14464Km"
+N0CALL-7>APRS:!1345.12N/10030.75E>
+rendered a0e9ab0b
+  20,13 bold f800 "N0CALL-7"
+  60,18 small 7ff "LAT:"
+  85,18 small 7ff "13.75200"
+  60,27 small 7ff "LON:"
+  85,27 small 7ff "100.51250"
+  0,70 small fc00 "12990Km"
+N0CALL-7>APRS:!3345.12N/11730.75W>
+rendered 15a7519a
+  20,13 bold f800 "N0CALL-7"
+  60,18 small 7ff "LAT:"
+  85,18 small 7ff "33.75200"
+  60,27 small 7ff "LON:"
+  85,27 small 7ff "-117.51250"
+  0,70 small fc00 "DX:4080Km"
 N0CALL-7>APRS:;LEADER   *092345z4903.50N/07201.75W>088/036
 rendered ca6ddf8b
   20,13 bold f800 "LEADER"
@@ -392,6 +408,39 @@ rendered 9036722d
   61,18 small ffff "\x0f"
   68,18 small ffff "1999W/mUV12"
   4,65 small ffff "14464Km"
+N0CALL-7>APRS:@092345z4903.50N/07201.75W_220/004g005t077L045u05
+rendered 2292a266
+  20,13 bold f800 "N0CALL-7"
+  68,18 small ffff "25.0C"
+  61,27 small ffff "\x0f"
+  68,27 small ffff "45W/m UV5"
+  68,36 small ffff "6.4kPh(SW)"
+  4,65 small ffff "6.8Km"
+N0CALL-7>APRS:!4903.50N\\07201.75WNT2850W150Z85B372
+rendered ed220b61
+  20,13 bold f800 "N0CALL-7"
+  68,18 small 7ff "28.50C"
+  68,27 small 7ff "Hs:1.5 M"
+  68,36 small 7ff "Tz: 85.0 S"
+  68,45 small 7ff "BAT: 3.72V"
+  60,54 small 7ff "LAT:"
+  85,54 small 7ff "49.05833"
+  60,63 small 7ff "LON:"
+  85,63 small 7ff "-72.02917"
+  0,70 small fc00 "DX:6.8Km"
+N0CALL-7>APRS:;BUOY     *092345z4903.50N\\07201.75WNT0050W1234Z120B411
+rendered fdc16aa7
+  20,13 bold f800 "BUOY"
+  63,17 small 0 "By N0CALL-7"
+  68,27 small ffff "0.50C"
+  68,36 small ffff "Hs:12.3 M"
+  68,45 small ffff "Tz: 120.0 S"
+  68,54 small ffff "BAT: 4.11V"
+  60,63 small ffff "LAT:"
+  85,63 small ffff "49.05833"
+  0,70 small fc00 "DX:6.8Km"
+  60,72 small ffff "LON:"
+  85,72 small ffff "-72.02917"
 N0CALL-7>APRS:>Net Control Center
 rendered bfb54473
   20,13 bold f800 "N0CALL-7"
@@ -605,12 +654,12 @@ rendered 0bf90781
   2,46 small ffff "CH5:639.6"
   4,55 small ffff "BIT"
 @eqns 0 0.01 0
-N0CALL-7>APRS:T#005,412,400,-1,99999,123456
-rendered bb9499a3
+N0CALL-7>APRS:T#005,412,-0.1,-1,99999,123456
+rendered b368c888
   20,13 bold f800 "N0CALL-7"
   50,18 small 0 "TELEMETRY"
   2,28 small ffff "Bat:4.12Volt"
-  81,28 small ffff "CH2:4"
+  81,28 small ffff "CH2:0"
   2,37 small ffff "CH3:-0.01"
   81,37 small ffff "CH4:999.99"
   2,46 small ffff "CH5:1234.56"
@@ -653,6 +702,25 @@ rendered 9cb229c4
   60,27 small 7ff "LON:"
   85,27 small 7ff "-72.02917"
   0,70 small fc00 "DX:6.8Km"
+N0CALL-7>APRS:}WU2Z-1>APRS,TCPIP,N0CALL-7*:T#005,199,000,255,073,123,01101001
+rendered a5430b3c
+  20,13 bold f800 "WU2Z-1"
+  50,18 small 0 "TELEMETRY"
+  2,28 small ffff "Batt:199Volt"
+  81,28 small ffff "CH2:0"
+  2,37 small ffff "CH3:255"
+  81,37 small ffff "CH4:73"
+  2,46 small ffff "CH5:123"
+  4,55 small ffff "BIT"
+N0CALL-7>APRS::WU2Z-11  :UNIT.Volt
+rendered 53e6e707
+  20,13 bold f800 "N0CALL-7"
+  50,18 small 0 "TLM WU2Z-11"
+  2,28 small ffff "Battery:--"
+  81,28 small ffff "CH2:--"
+  2,37 small ffff "CH3:--"
+  81,37 small ffff "CH4:--"
+  2,46 small ffff "CH5:--"
 N0CALL-7>APRS::N0CALL-7 :PARM.Battery,Btemp,AirTemp
 rendered 0e223a22
   20,13 bold f800 "N0CALL-7"
@@ -737,6 +805,18 @@ rendered 5d1bf1c4
   85,27 small 7ff "-72.02917"
   0,70 small fc00 "DX:6.8Km"
 N0CALL1234567>APRS:!4903.50N/07201.75W-long call
+skipped
+N0:CALL>APRS:!4903.50N/07201.75W-colon in the call
+rendered bf2639c4
+  20,13 bold f800 "N0:CALL"
+  60,18 small 7ff "LAT:"
+  85,18 small 7ff "49.05833"
+  60,27 small 7ff "LON:"
+  85,27 small 7ff "-72.02917"
+  0,70 small fc00 "DX:6.8Km"
+N0CALL-7>APRS
+skipped
+N0CALL-7>
 skipped
 @heading 45
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036

@@ -98,6 +98,7 @@ static void leftovers()
     display.flushes = 0;
     now += 1000;
     timeHalfSec = 0;
+    backlight = 0;
 }
 
 static uint32_t pixelHash(uint32_t hash = 2166136261u)
@@ -118,6 +119,9 @@ static void report(PopupResult result)
     }
     assert(timeHalfSec == int(now) + config.dispDelay * 1000);
     assert(display.wraps());
+#ifdef ST7735_160x80
+    assert(backlight == config.disp_brightness);
+#endif
     printf("rendered %08x\n", unsigned(pixelHash()));
     // The order of drawing does not matter, the pixels tell if texts overlap.
     std::stable_sort(display.texts.begin(), display.texts.end(),

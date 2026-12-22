@@ -13,4 +13,5 @@ struct Configuration
 };
 extern Configuration config;
 extern int16_t SB_HEADING;
-inline void ledcWrite(int, int) {}
+inline int backlight;
+inline void ledcWrite(int, int level) { backlight = level; }

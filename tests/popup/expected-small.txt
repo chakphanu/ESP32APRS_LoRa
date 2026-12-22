@@ -189,6 +189,20 @@ rendered be145355
   0,41 small 1 "SPD 1850.1kPh"
   0,49 small 1 "CSD 360(N)"
   0,57 small 1 "ALT 60959.7M"
+N0CALL-7>APRS:!1345.12N/10030.75E>
+rendered d9bb8d21
+  16,4 small 1 "N0CALL-7"
+  0,17 small 1 "LAT:13.75200"
+  0,25 small 1 "LON100.51250"
+  0,33 small 1 "DX: "
+  30,33 small 1 "12990Km"
+N0CALL-7>APRS:!3345.12N/11730.75W>
+rendered 2018dd41
+  16,4 small 1 "N0CALL-7"
+  0,17 small 1 "LAT:33.75200"
+  0,25 small 1 "LO-117.51250"
+  0,33 small 1 "DX: "
+  36,33 small 1 "4080Km"
 N0CALL-7>APRS:;LEADER   *092345z4903.50N/07201.75W>088/036
 rendered b1b7e0ce
   16,4 small 1 "LEADER"
@@ -343,6 +357,35 @@ rendered 66c58403
   16,4 small 1 "N0CALL-15"
   0,17 small 1 "\x0f"
   7,17 small 1 "1999W/mUV12"
+N0CALL-7>APRS:@092345z4903.50N/07201.75W_220/004g005t077L045u05
+rendered ebfc0c4f
+  16,4 small 1 "N0CALL-7"
+  8,17 small 1 "25.0C"
+  0,25 small 1 "\x0f"
+  7,25 small 1 "45W/m UV5"
+  7,33 small 1 "6.4kPh(SW)"
+N0CALL-7>APRS:!4903.50N\\07201.75WNT2850W150Z85B372
+rendered 4ee69c85
+  16,4 small 1 "N0CALL-7"
+  0,17 small 1 "28.50C"
+  0,25 small 1 "Hs:1.5 M"
+  0,33 small 1 "Tz: 85.0 S"
+  0,41 small 1 "BAT: 3.72V"
+  0,49 small 1 "LAT:49.05833"
+  0,57 small 1 "LON-72.02917"
+  0,65 small 1 "DX: "
+  42,65 small 1 "6.8Km"
+N0CALL-7>APRS:;BUOY     *092345z4903.50N\\07201.75WNT0050W1234Z120B411
+rendered 66e16bee
+  16,4 small 1 "BUOY"
+  0,17 small 1 "0.50C"
+  0,25 small 1 "Hs:12.3 M"
+  0,33 small 1 "Tz: 120.0 S"
+  0,41 small 1 "BAT: 4.11V"
+  0,49 small 1 "LAT:49.05833"
+  0,57 small 1 "LON-72.02917"
+  0,65 small 1 "DX: "
+  42,65 small 1 "6.8Km"
 N0CALL-7>APRS:>Net Control Center
 rendered f0e68aa5
   10,1 small 0 "STATUS"
@@ -514,11 +557,11 @@ rendered 7ce92e8f
   36,22 small 1 "379.6"
   0,32 small 1 "639.6"
 @eqns 0 0.01 0
-N0CALL-7>APRS:T#005,412,400,-1,99999,123456
-rendered 34a0d551
+N0CALL-7>APRS:T#005,412,-0.1,-1,99999,123456
+rendered c1425246
   10,1 small 0 "TELEMETRY"
   0,12 small 1 "4.12"
-  36,12 small 1 "4"
+  36,12 small 1 "0"
   0,22 small 1 "-0.01"
   36,22 small 1 "1000"
   0,32 small 1 "1234.56"
@@ -555,6 +598,22 @@ rendered cb661d90
   0,25 small 1 "LON-72.02917"
   0,33 small 1 "DX: "
   42,33 small 1 "6.8Km"
+N0CALL-7>APRS:}WU2Z-1>APRS,TCPIP,N0CALL-7*:T#005,199,000,255,073,123,01101001
+rendered 729cc85b
+  10,1 small 0 "TELEMETRY"
+  0,12 small 1 "199"
+  36,12 small 1 "0"
+  0,22 small 1 "255"
+  36,22 small 1 "73"
+  0,32 small 1 "123"
+N0CALL-7>APRS::WU2Z-11  :UNIT.Volt
+rendered 5b4a39bc
+  0,1 small 0 "T:WU2Z-11"
+  0,12 small 1 "--"
+  36,12 small 1 "--"
+  0,22 small 1 "--"
+  36,22 small 1 "--"
+  0,32 small 1 "--"
 N0CALL-7>APRS::N0CALL-7 :PARM.Battery,Btemp,AirTemp
 rendered 28742507
   10,1 small 0 "TELEMETRY"
@@ -635,6 +694,17 @@ rendered d2a94fa9
   0,33 small 1 "DX: "
   42,33 small 1 "6.8Km"
 N0CALL1234567>APRS:!4903.50N/07201.75W-long call
+skipped
+N0:CALL>APRS:!4903.50N/07201.75W-colon in the call
+rendered db8e69a8
+  16,4 small 1 "N0:CALL"
+  0,17 small 1 "LAT:49.05833"
+  0,25 small 1 "LON-72.02917"
+  0,33 small 1 "DX: "
+  42,33 small 1 "6.8Km"
+N0CALL-7>APRS
+skipped
+N0CALL-7>
 skipped
 @heading 45
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036
