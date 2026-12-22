@@ -98,9 +98,9 @@ assert not re.search(r"[{|~]", "".join(run("resend", "--key", small, "001")))
 # Every command that the handler knows, with the rule of the script. The device must agree.
 sources = "".join((root / "src/commands" / name).read_text() for name in ("handleATCommand.cpp", "log_commands.cpp"))
 names = set(re.findall(r'"AT\+([A-Z0-9_]+)', sources))
-table = re.findall(r'^    (SETTING|SECRET|RADIO)\("([A-Z0-9_]+)"', (root / "src/commands/setting_commands.cpp").read_text(), re.M)
-names |= {name for kind, name in table if kind != "RADIO"}
-names |= {prefix + name for prefix in ("RF_", "RF1_") for kind, name in table if kind == "RADIO"}
+table = re.findall(r'^    (SETTING|SECRET|PIN|ROW|RADIO|RADIO_PIN)\("([A-Z0-9_]+)"', (root / "src/commands/setting_commands.cpp").read_text(), re.M)
+names |= {name for kind, name in table if not kind.startswith("RADIO")}
+names |= {prefix + name for prefix in ("RF_", "RF1_") for kind, name in table if kind.startswith("RADIO")}
 # The lists still have commands that no firmware has answered: their code was a comment.
 never = {f"{station}_TLM_{part}" for station in ("TRK", "DIGI", "IGATE") for part in ("AVG", "SENSOR", "PRECISION", "OFFSET")}
 never |= {"WX_SENSOR_ENABLE", "WX_SENSOR_AVG", "WX_SENSOR_CH"}

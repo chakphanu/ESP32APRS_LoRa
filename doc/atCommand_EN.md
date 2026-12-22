@@ -38,6 +38,24 @@ every channel.
 
 ---
 
+## Refused Values
+
+A command that sets a value answers `ERR` and changes nothing if the web page would refuse the value:
+
+- A number has only decimal digits, a sign and a point. `433.775MHz`, `0x12` and an empty value are refused,
+  and so is a number outside of the range, such as an interval of 0 or `AT+RF_SF=13`.
+- A text that is too long is not cut. A call sign has 3 or more letters and digits, without the SSID. A symbol has
+  two characters. A WiFi password has 8 or more characters, or none.
+- A pin is -1 for none, or one that the chip has and does not need for its memory.
+- The bandwidth, the frequency and the power must be possible with the chip and the mode of the radio.
+  So set `AT+RF_TYPE` and `AT+RF_MODE` first and then the others.
+- A command must not make another setting wrong. For example, set the interval before you switch
+  SmartBeacon off, and the server before you switch MQTT on.
+
+The commands in one APRS message are checked together, so there the order does not matter.
+
+---
+
 ## Basic Commands
 
 | Command | Syntax | Parameters | Description | Example | Response |
@@ -68,8 +86,8 @@ every channel.
 |---------|--------|------------|-------------|---------|----------|
 | AT+WIFI_MODE? | `AT+WIFI_MODE?` | None | Get WiFi mode | `AT+WIFI_MODE?` | `1` (0=OFF, 1=AP, 2=STA, 3=AP+STA) |
 | AT+WIFI_MODE= | `AT+WIFI_MODE=<0-3>` | 0-3: WiFi mode | Set WiFi mode | `AT+WIFI_MODE=1` | `OK` |
-| AT+WIFI_POWER? | `AT+WIFI_POWER?` | None | Get WiFi power | `AT+WIFI_POWER?` | `20` (dBm) |
-| AT+WIFI_POWER= | `AT+WIFI_POWER=<value>` | value: power dBm | Set WiFi power | `AT+WIFI_POWER=20` | `OK` |
+| AT+WIFI_POWER? | `AT+WIFI_POWER?` | None | Get WiFi power | `AT+WIFI_POWER?` | `44` (11 dBm) |
+| AT+WIFI_POWER= | `AT+WIFI_POWER=<value>` | value: quarters of a dBm: -4, 8, 20, 28, 34, 44, 52, 60, 68, 74, 76 or 78 | Set WiFi power | `AT+WIFI_POWER=44` | `OK` |
 
 ### WiFi AP Settings
 
@@ -80,7 +98,7 @@ every channel.
 | AT+WIFI_AP_SSID? | `AT+WIFI_AP_SSID?` | None | Get AP SSID | `AT+WIFI_AP_SSID?` | `ESP32APRS` |
 | AT+WIFI_AP_SSID= | `AT+WIFI_AP_SSID="<ssid>"` | ssid: string | Set AP SSID | `AT+WIFI_AP_SSID="MyAP"` | `OK` |
 | AT+WIFI_AP_PASS? | `AT+WIFI_AP_PASS?` | None | Get AP password | `AT+WIFI_AP_PASS?` | `12345678` |
-| AT+WIFI_AP_PASS= | `AT+WIFI_AP_PASS="<pass>"` | pass: password | Set AP password | `AT+WIFI_AP_PASS="mypass"` | `OK` |
+| AT+WIFI_AP_PASS= | `AT+WIFI_AP_PASS="<pass>"` | pass: password | Set AP password | `AT+WIFI_AP_PASS="mypassword"` | `OK` |
 
 ### WiFi STA Profiles (5 profiles: 0-4)
 
@@ -91,7 +109,7 @@ every channel.
 | AT+WIFI[n]SSID? | `AT+WIFI[n]SSID?` | n: 0-4 | Get profile SSID | `AT+WIFI0SSID?` | `MyNetwork` |
 | AT+WIFI[n]SSID= | `AT+WIFI[n]SSID="<ssid>"` | n: 0-4, ssid: string | Set profile SSID | `AT+WIFI0SSID="Home"` | `OK` |
 | AT+WIFI[n]PASS? | `AT+WIFI[n]PASS?` | n: 0-4 | Get profile password | `AT+WIFI0PASS?` | `secret123` |
-| AT+WIFI[n]PASS= | `AT+WIFI[n]PASS="<pass>"` | n: 0-4, pass: string | Set profile password | `AT+WIFI0PASS="mypass"` | `OK` |
+| AT+WIFI[n]PASS= | `AT+WIFI[n]PASS="<pass>"` | n: 0-4, pass: string | Set profile password | `AT+WIFI0PASS="mypassword"` | `OK` |
 
 > **Note:** Replace `[n]` with 0, 1, 2, 3, or 4 for each WiFi STA profile
 
@@ -145,12 +163,12 @@ every channel.
 |---------|--------|------------|-------------|---------|----------|
 | AT+RF_EN? | `AT+RF_EN?` | None | Get RF status | `AT+RF_EN?` | `1` or `0` |
 | AT+RF_EN= | `AT+RF_EN=<0\|1>` | 0/1: disable/enable | Enable/disable RF | `AT+RF_EN=1` | `OK` |
-| AT+RF_TYPE? | `AT+RF_TYPE?` | None | Get RF type | `AT+RF_TYPE?` | `0` |
-| AT+RF_TYPE= | `AT+RF_TYPE=<value>` | value: type | Set RF type | `AT+RF_TYPE=0` | `OK` |
-| AT+RF_MODE? | `AT+RF_MODE?` | None | Get RF mode | `AT+RF_MODE?` | `0` |
-| AT+RF_MODE= | `AT+RF_MODE=<value>` | value: mode | Set RF mode | `AT+RF_MODE=0` | `OK` |
+| AT+RF_TYPE? | `AT+RF_TYPE?` | None | Get RF type | `AT+RF_TYPE?` | `4` |
+| AT+RF_TYPE= | `AT+RF_TYPE=<value>` | value: 3=SX1261, 4=SX1262, 5=SX1268, 6=SX1272, 7=SX1273, 8=SX1276, 9=SX1278, 10=SX1279, 11=SX1280, 12=SX1281, 13=SX1282 | Set RF type | `AT+RF_TYPE=4` | `OK` |
+| AT+RF_MODE? | `AT+RF_MODE?` | None | Get RF mode | `AT+RF_MODE?` | `1` |
+| AT+RF_MODE= | `AT+RF_MODE=<value>` | value: 1=LoRa, 2=GFSK G3RUH, 3=AIS, 4=(G)FSK | Set RF mode | `AT+RF_MODE=1` | `OK` |
 | AT+RF_FREQ? | `AT+RF_FREQ?` | None | Get frequency (MHz) | `AT+RF_FREQ?` | `144.39000` |
-| AT+RF_FREQ= | `AT+RF_FREQ=<value>` | value: MHz | Set frequency | `AT+RF_FREQ=144.390` | `OK` |
+| AT+RF_FREQ= | `AT+RF_FREQ=<value>` | value: MHz | Set frequency | `AT+RF_FREQ=433.775` | `OK` |
 | AT+RF_FREQ_OFFSET? | `AT+RF_FREQ_OFFSET?` | None | Get frequency offset | `AT+RF_FREQ_OFFSET?` | `0` |
 | AT+RF_FREQ_OFFSET= | `AT+RF_FREQ_OFFSET=<value>` | value: Hz | Set frequency offset | `AT+RF_FREQ_OFFSET=0` | `OK` |
 | AT+RF_BW? | `AT+RF_BW?` | None | Get Bandwidth (kHz) | `AT+RF_BW?` | `125.00` |
@@ -161,8 +179,8 @@ every channel.
 | AT+RF_SF= | `AT+RF_SF=<7-12>` | 7-12: SF | Set SF | `AT+RF_SF=7` | `OK` |
 | AT+RF_CR? | `AT+RF_CR?` | None | Get Coding Rate | `AT+RF_CR?` | `5` |
 | AT+RF_CR= | `AT+RF_CR=<value>` | value: CR | Set Coding Rate | `AT+RF_CR=5` | `OK` |
-| AT+RF_SYNC? | `AT+RF_SYNC?` | None | Get Sync Word | `AT+RF_SYNC?` | `0x12` |
-| AT+RF_SYNC= | `AT+RF_SYNC=<value>` | value: sync word | Set Sync Word | `AT+RF_SYNC=0x12` | `OK` |
+| AT+RF_SYNC? | `AT+RF_SYNC?` | None | Get Sync Word | `AT+RF_SYNC?` | `18` |
+| AT+RF_SYNC= | `AT+RF_SYNC=<value>` | value: 0-255, decimal | Set Sync Word | `AT+RF_SYNC=18` | `OK` |
 | AT+RF_POWER? | `AT+RF_POWER?` | None | Get power | `AT+RF_POWER?` | `17` |
 | AT+RF_POWER= | `AT+RF_POWER=<value>` | value: dBm | Set power | `AT+RF_POWER=17` | `OK` |
 | AT+RF_PREAMABLE? | `AT+RF_PREAMABLE?` | None | Get Preamble Length | `AT+RF_PREAMABLE?` | `8` |

@@ -132,7 +132,7 @@ static std::string at(const char *command)
 {
     fw::settings::Edit edit;
     assert(edit);
-    const auto reply = fw::at::settingCommand(fw::at::parse(command), config, true);
+    const auto reply = fw::at::settingCommand(fw::at::parse(command), config, AtSource::Serial);
     assert(reply);
     return *reply;
 }
@@ -312,7 +312,7 @@ int main()
 {
     assert(fw::settings::initialize());
     defaultConfig(config);
-    config.rf.power = 1;
+    config.rf.power = 2;
     // Boot. Before it nothing is known of the chip, and the poll waits.
     assert(setupPending(1) && !ready(1));
     run(50);
@@ -321,7 +321,7 @@ int main()
     assert(setups[0] == 1 && chipHasAll() && !setupPending(1) && ready(1));
     AFSKInitAct = true;
     run(1000);
-    assert(setups[0] == 1 && polled.power == 1);
+    assert(setups[0] == 1 && polled.power == 2);
     settle();
 
     testAt();

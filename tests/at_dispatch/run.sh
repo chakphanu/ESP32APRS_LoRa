@@ -16,14 +16,16 @@ printf '#define log_e(...) ((void)0)\n#define log_w(...) ((void)0)\n' > "$tmp/es
 touch "$tmp/esp_system.h"
 {
     grep -ohE '"AT\+[A-Z0-9_]+\?"' ../../src/commands/handleATCommand.cpp
-    sed -nE 's/^    (SETTING|SECRET)\("([A-Z0-9_]+)".*/"AT+\2?"/p; s/^    RADIO\("([A-Z0-9_]+)".*/"AT+RF_\1?","AT+RF1_\1?"/p' ../../src/commands/setting_commands.cpp
+    sed -nE 's/^    (SETTING|SECRET|PIN|ROW)\("([A-Z0-9_]+)".*/"AT+\2?"/p; s/^    RADIO(_PIN)?\("([A-Z0-9_]+)".*/"AT+RF_\2?","AT+RF1_\2?"/p' ../../src/commands/setting_commands.cpp
 } | sort -u | sed 's/$/,/' > "$tmp/queries.inc"
 test "$(wc -l < "$tmp/queries.inc")" -gt 250
 "${CC:-cc}" -std=gnu11 -Os -I"$tmp" -c "$tmp/stdlib_noniso.c" -o "$tmp/noniso.o"
-for features in '' '-DRF2 -DBLUETOOTH -DPPPOS -DMQTT -DLOG_FILE' '-DBLUETOOTH -DCONFIG_IDF_TARGET_ESP32'; do
-    "${CXX:-c++}" -std=gnu++17 -Os $features -I. -I"$tmp" -I../../src/commands \
-        -I../log_store/mock -I../realtime -idirafter ../../include \
+for features in '' '-DRF2 -DBLUETOOTH -DPPPOS -DMQTT -DLOG_FILE -DCONFIG_IDF_TARGET_ESP32S3' '-DBLUETOOTH -DCONFIG_IDF_TARGET_ESP32'; do
+    "${CXX:-c++}" -std=gnu++17 -Os $features -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 -DARDUINO=10819 \
+        -DESP_IDF_VERSION=50302 -I. -I"$tmp" -I../../src/commands \
+        -I../log_store/mock -I../realtime -I../../src -idirafter ../../include \
         test.cpp ../../src/commands/handleATCommand.cpp ../../src/commands/setting_commands.cpp \
+        ../../src/config/groups.cpp ../../src/settings/*.cpp \
         ../../src/commands/log_commands.cpp ../../src/storage/log_store.cpp ../../src/storage/log_ring.cpp \
         "$tmp/WString.cpp" "$tmp/noniso.o" -o "$tmp/check"
     "$tmp/check"

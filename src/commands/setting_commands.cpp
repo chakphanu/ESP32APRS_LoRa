@@ -1,31 +1,42 @@
 #include "setting_commands.h"
 
-#include "settings/schema.h"
+#include "config/groups.h"
+#include "settings/groups.h"
+#include "settings/pins.h"
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
+#include <memory>
+#include <new>
 
 namespace fw::at {
 namespace {
 
 using settings::Store;
 
+enum class Is : uint8_t { Plain, Secret, Pin, WifiMode };
+
 struct Setting
 {
     const char *name;
     Store store;
     uint16_t offset, size; // in the configuration, or in the settings of a radio
-    bool secret = false;
-    uint8_t digits = 6; // after the point, in an answer
+    Is is;
+    uint8_t digits; // after the point, in an answer
 };
 
-template <typename T> constexpr Setting setting(const char *name, size_t offset, bool secret = false, uint8_t digits = 6)
+template <typename T> constexpr Setting setting(const char *name, size_t offset, Is is, uint8_t digits = 6)
 {
-    return {name, settings::StoreOf<T>::value, static_cast<uint16_t>(offset), sizeof(T), secret, digits};
+    return {name, settings::StoreOf<T>::value, static_cast<uint16_t>(offset), sizeof(T), is, digits};
 }
 
-#define SETTING(name, member) setting<decltype(Configuration::member)>(name, offsetof(Configuration, member))
-#define SECRET(name, member) setting<decltype(Configuration::member)>(name, offsetof(Configuration, member), true)
-#define RADIO(name, member, ...) setting<decltype(RadioConfig::member)>(name, offsetof(RadioConfig, member), false, ##__VA_ARGS__)
+#define ROW(name, member, is) setting<decltype(Configuration::member)>(name, offsetof(Configuration, member), is)
+#define SETTING(name, member) ROW(name, member, Is::Plain)
+#define SECRET(name, member) ROW(name, member, Is::Secret)
+#define PIN(name, member) ROW(name, member, Is::Pin)
+#define RADIO(name, member, ...) setting<decltype(RadioConfig::member)>(name, offsetof(RadioConfig, member), Is::Plain, ##__VA_ARGS__)
+#define RADIO_PIN(name, member) setting<decltype(RadioConfig::member)>(name, offsetof(RadioConfig, member), Is::Pin)
 
 // After "RF_", and "RF1_" for the second radio. PREAMABLE is the spelling on the wire.
 constexpr Setting radio[] = {
@@ -47,16 +58,16 @@ constexpr Setting radio[] = {
     RADIO("ENCODING", encoding),
     RADIO("RX_BOOST", rx_boost),
     RADIO("CAD", cad),
-    RADIO("TX_GPIO", tx_gpio),
-    RADIO("RX_GPIO", rx_gpio),
-    RADIO("DIO1_GPIO", dio1_gpio),
-    RADIO("RESET_GPIO", reset_gpio),
-    RADIO("DIO0_GPIO", dio0_gpio),
-    RADIO("DIO2_GPIO", dio2_gpio),
-    RADIO("NSS_GPIO", nss_gpio),
-    RADIO("SCLK_GPIO", sclk_gpio),
-    RADIO("MISO_GPIO", miso_gpio),
-    RADIO("MOSI_GPIO", mosi_gpio),
+    RADIO_PIN("TX_GPIO", tx_gpio),
+    RADIO_PIN("RX_GPIO", rx_gpio),
+    RADIO_PIN("DIO1_GPIO", dio1_gpio),
+    RADIO_PIN("RESET_GPIO", reset_gpio),
+    RADIO_PIN("DIO0_GPIO", dio0_gpio),
+    RADIO_PIN("DIO2_GPIO", dio2_gpio),
+    RADIO_PIN("NSS_GPIO", nss_gpio),
+    RADIO_PIN("SCLK_GPIO", sclk_gpio),
+    RADIO_PIN("MISO_GPIO", miso_gpio),
+    RADIO_PIN("MOSI_GPIO", mosi_gpio),
     RADIO("TX_ACTIVE", tx_active),
     RADIO("RX_ACTIVE", rx_active),
     RADIO("RESET_ACTIVE", reset_active),
@@ -66,7 +77,7 @@ constexpr Setting radio[] = {
 constexpr Setting others[] = {
     SETTING("TIMEZONE", timeZone),
     SETTING("SYNCTIME", synctime),
-    SETTING("WIFI_MODE", wifi_mode),
+    ROW("WIFI_MODE", wifi_mode, Is::WifiMode),
     SETTING("WIFI_POWER", wifi_power),
     SETTING("WIFI0EN", wifi_sta[0].enable),
     SETTING("WIFI0SSID", wifi_sta[0].wifi_ssid),
@@ -225,43 +236,43 @@ constexpr Setting others[] = {
     SETTING("HTTP_USERNAME", http_username),
     SECRET("HTTP_PASSWORD", http_password),
     SETTING("GNSS_ENABLE", gnss_enable),
-    SETTING("GNSS_PPS_GPIO", gnss_pps_gpio),
+    PIN("GNSS_PPS_GPIO", gnss_pps_gpio),
     SETTING("GNSS_CHANNEL", gnss_channel),
     SETTING("GNSS_TCP_PORT", gnss_tcp_port),
     SETTING("GNSS_TCP_HOST", gnss_tcp_host),
     SETTING("GNSS_AT_COMMAND", gnss_at_command),
     SETTING("I2C_ENABLE", i2c_enable),
-    SETTING("I2C_SDA_PIN", i2c_sda_pin),
-    SETTING("I2C_SCK_PIN", i2c_sck_pin),
-    SETTING("I2C_RST_PIN", i2c_rst_pin),
+    PIN("I2C_SDA_PIN", i2c_sda_pin),
+    PIN("I2C_SCK_PIN", i2c_sck_pin),
+    PIN("I2C_RST_PIN", i2c_rst_pin),
     SETTING("I2C_FREQ", i2c_freq),
     SETTING("I2C1_ENABLE", i2c1_enable),
-    SETTING("I2C1_SDA_PIN", i2c1_sda_pin),
-    SETTING("I2C1_SCK_PIN", i2c1_sck_pin),
+    PIN("I2C1_SDA_PIN", i2c1_sda_pin),
+    PIN("I2C1_SCK_PIN", i2c1_sck_pin),
     SETTING("I2C1_FREQ", i2c1_freq),
     SETTING("ONEWIRE_ENABLE", onewire_enable),
-    SETTING("ONEWIRE_GPIO", onewire_gpio),
+    PIN("ONEWIRE_GPIO", onewire_gpio),
     SETTING("UART0_ENABLE", uart0_enable),
-    SETTING("UART0_TX_GPIO", uart0_tx_gpio),
-    SETTING("UART0_RX_GPIO", uart0_rx_gpio),
-    SETTING("UART0_RTS_GPIO", uart0_rts_gpio),
+    PIN("UART0_TX_GPIO", uart0_tx_gpio),
+    PIN("UART0_RX_GPIO", uart0_rx_gpio),
+    PIN("UART0_RTS_GPIO", uart0_rts_gpio),
     SETTING("UART1_ENABLE", uart1_enable),
-    SETTING("UART1_TX_GPIO", uart1_tx_gpio),
-    SETTING("UART1_RX_GPIO", uart1_rx_gpio),
-    SETTING("UART1_RTS_GPIO", uart1_rts_gpio),
+    PIN("UART1_TX_GPIO", uart1_tx_gpio),
+    PIN("UART1_RX_GPIO", uart1_rx_gpio),
+    PIN("UART1_RTS_GPIO", uart1_rts_gpio),
     SETTING("UART2_ENABLE", uart2_enable),
-    SETTING("UART2_TX_GPIO", uart2_tx_gpio),
-    SETTING("UART2_RX_GPIO", uart2_rx_gpio),
+    PIN("UART2_TX_GPIO", uart2_tx_gpio),
+    PIN("UART2_RX_GPIO", uart2_rx_gpio),
     SETTING("MODBUS_ENABLE", modbus_enable),
     SETTING("MODBUS_ADDRESS", modbus_address),
     SETTING("MODBUS_CHANNEL", modbus_channel),
-    SETTING("MODBUS_DE_GPIO", modbus_de_gpio),
+    PIN("MODBUS_DE_GPIO", modbus_de_gpio),
     SETTING("COUNTER0_ENABLE", counter0_enable),
     SETTING("COUNTER0_ACTIVE", counter0_active),
-    SETTING("COUNTER0_GPIO", counter0_gpio),
+    PIN("COUNTER0_GPIO", counter0_gpio),
     SETTING("COUNTER1_ENABLE", counter1_enable),
     SETTING("COUNTER1_ACTIVE", counter1_active),
-    SETTING("COUNTER1_GPIO", counter1_gpio),
+    PIN("COUNTER1_GPIO", counter1_gpio),
     SETTING("EXT_TNC_ENABLE", ext_tnc_enable),
     SETTING("EXT_TNC_CHANNEL", ext_tnc_channel),
     SETTING("EXT_TNC_MODE", ext_tnc_mode),
@@ -270,7 +281,7 @@ constexpr Setting others[] = {
     SETTING("PWR_SLEEP_INTERVAL", pwr_sleep_interval),
     SETTING("PWR_STANBY_DELAY", pwr_stanby_delay),
     SETTING("PWR_SLEEP_ACTIVATE", pwr_sleep_activate),
-    SETTING("PWR_GPIO", pwr_gpio),
+    PIN("PWR_GPIO", pwr_gpio),
     SETTING("PWR_ACTIVE", pwr_active),
     SETTING("DISP_FLIP", disp_flip),
     SETTING("DISP_BRIGHTNESS", disp_brightness),
@@ -281,16 +292,16 @@ constexpr Setting others[] = {
     SETTING("PPP_ENABLE", ppp_enable),
     SETTING("PPP_APN", ppp_apn),
     SECRET("PPP_PIN", ppp_pin),
-    SETTING("PPP_RST_GPIO", ppp_rst_gpio),
-    SETTING("PPP_TX_GPIO", ppp_tx_gpio),
-    SETTING("PPP_RX_GPIO", ppp_rx_gpio),
-    SETTING("PPP_RTS_GPIO", ppp_rts_gpio),
-    SETTING("PPP_CTS_GPIO", ppp_cts_gpio),
-    SETTING("PPP_DTR_GPIO", ppp_dtr_gpio),
-    SETTING("PPP_RI_GPIO", ppp_ri_gpio),
+    PIN("PPP_RST_GPIO", ppp_rst_gpio),
+    PIN("PPP_TX_GPIO", ppp_tx_gpio),
+    PIN("PPP_RX_GPIO", ppp_rx_gpio),
+    PIN("PPP_RTS_GPIO", ppp_rts_gpio),
+    PIN("PPP_CTS_GPIO", ppp_cts_gpio),
+    PIN("PPP_DTR_GPIO", ppp_dtr_gpio),
+    PIN("PPP_RI_GPIO", ppp_ri_gpio),
     SETTING("PPP_RST_ACTIVE", ppp_rst_active),
     SETTING("PPP_RST_DELAY", ppp_rst_delay),
-    SETTING("PPP_PWR_GPIO", ppp_pwr_gpio),
+    PIN("PPP_PWR_GPIO", ppp_pwr_gpio),
     SETTING("PPP_PWR_ACTIVE", ppp_pwr_active),
     SETTING("PPP_SERIAL", ppp_serial),
     SETTING("PPP_MODEL", ppp_model),
@@ -320,9 +331,12 @@ constexpr Setting others[] = {
     SETTING("AT_CMD_UART", at_cmd_uart),
 };
 
+#undef ROW
 #undef SETTING
 #undef SECRET
+#undef PIN
 #undef RADIO
+#undef RADIO_PIN
 
 template <size_t N> const Setting *find(const Setting (&table)[N], std::string_view name)
 {
@@ -344,21 +358,25 @@ bool skip(std::string_view &name, std::string_view prefix)
 struct Target
 {
     const Setting *setting;
-    char *base;
+    size_t base; // of the radio
 };
 
-Target targetOf(std::string_view name, Configuration &config)
+Target targetOf(std::string_view name)
 {
-    char *const base = reinterpret_cast<char *>(&config);
     if (const Setting *const found = find(others, name))
-        return {found, base};
+        return {found, 0};
     if (skip(name, "RF_"))
-        return {find(radio, name), base + offsetof(Configuration, rf)};
+        return {find(radio, name), offsetof(Configuration, rf)};
 #ifdef RF2
     if (skip(name, "RF1_"))
-        return {find(radio, name), base + offsetof(Configuration, rf1)};
+        return {find(radio, name), offsetof(Configuration, rf1)};
 #endif
-    return {nullptr, base};
+    return {nullptr, 0};
+}
+
+char *memberOf(const Target &target, Configuration &config)
+{
+    return reinterpret_cast<char *>(&config) + target.base + target.setting->offset;
 }
 
 String read(const Setting &setting, const char *at)
@@ -377,55 +395,112 @@ String read(const Setting &setting, const char *at)
     return String(at);
 }
 
-template <typename T> void writeInteger(char *at, const char *value) { *reinterpret_cast<T *>(at) = static_cast<T>(std::atol(value)); }
+// Decimal digits only. strtod() would also take "nan" and "0x10".
+bool toNumber(const char *text, double &number)
+{
+    char *end;
+    number = std::strtod(text, &end);
+    return end != text && !*end && std::strspn(text, "+-.0123456789") == std::strlen(text);
+}
 
+template <typename T> bool writeInteger(char *at, double number)
+{
+    if (!(number >= std::numeric_limits<T>::min() && number <= std::numeric_limits<T>::max()) || number != std::floor(number))
+        return false;
+    *reinterpret_cast<T *>(at) = static_cast<T>(number);
+    return true;
+}
+
+bool writeText(char *at, size_t size, const char *value)
+{
+    size_t used = 0;
+    for (; *value; ++value)
+        if (*value != '"')
+        {
+            if (used == size - 1)
+                return false;
+            at[used++] = *value;
+        }
+    std::memset(at + used, 0, size - used); // The display reads both characters of a symbol.
+    return true;
+}
+
+// False if the value does not fit the type.
 bool write(const Setting &setting, char *at, const char *value)
 {
+    double number = 0;
+    if (setting.store != Store::Chars && !toNumber(value, number))
+        return false;
     switch (setting.store)
     {
     case Store::Bool:
-        if (std::strcmp(value, "0") && std::strcmp(value, "1"))
-            return false;
         *reinterpret_cast<bool *>(at) = *value == '1';
-        break;
-    case Store::U8: writeInteger<uint8_t>(at, value); break;
-    case Store::I8: writeInteger<int8_t>(at, value); break;
-    case Store::U16: writeInteger<uint16_t>(at, value); break;
-    case Store::I32: writeInteger<int32_t>(at, value); break;
-    case Store::U32: writeInteger<uint32_t>(at, value); break;
-    case Store::F32: *reinterpret_cast<float *>(at) = static_cast<float>(std::atof(value)); break;
-    case Store::Chars:
+        return !value[1] && (*value == '0' || *value == '1');
+    case Store::U8: return writeInteger<uint8_t>(at, number);
+    case Store::I8: return writeInteger<int8_t>(at, number);
+    case Store::U16: return writeInteger<uint16_t>(at, number);
+    case Store::I32: return writeInteger<int32_t>(at, number);
+    case Store::U32: return writeInteger<uint32_t>(at, number);
+    case Store::F32: *reinterpret_cast<float *>(at) = static_cast<float>(number); return true;
+    case Store::Chars: break;
+    }
+    return writeText(at, setting.size, value);
+}
+
+// What no page checks, because the page does not have the setting or shows only a part of it.
+bool possible(const Setting &setting, const char *at)
+{
+    if (setting.is == Is::Pin)
     {
-        size_t used = 0;
-        for (; *value && used < setting.size - 1u; ++value)
-            if (*value != '"')
-                at[used++] = *value;
-        std::memset(at + used, 0, setting.size - used); // The display reads both characters of a symbol.
-        break;
+        const int pin = *reinterpret_cast<const int8_t *>(at);
+        return pin == -1 || (pin >= 0 && settings::usablePin(pin));
     }
-    }
-    return true;
+    return setting.is != Is::WifiMode || *reinterpret_cast<const uint8_t *>(at) <= WIFI_AP_STA_FIX;
+}
+
+// The rules of the web pages for the values together. A change of the chip or the mode of
+// a radio may leave its other values wrong, because each command changes one of them: no
+// order of the commands would be right otherwise. The radio stays off until all fit.
+bool fits(const Setting &setting, const Configuration &before, const Configuration &now)
+{
+    struct Search
+    {
+        const Setting &setting;
+        bool refused;
+    } search{setting, false};
+    settings::checkChange(before, now, [](const settings::Refused &refused, void *context) {
+        auto &search = *static_cast<Search *>(context);
+        if (&refused.in.group != &settings::radioGroup || refused.field.offset == search.setting.offset)
+            search.refused = true;
+    }, &search);
+    return !search.refused;
 }
 
 } // namespace
 
-std::optional<String> settingCommand(const Request &request, Configuration &config, bool tellSecrets)
+std::optional<String> settingCommand(const Request &request, Configuration &config, AtSource source)
 {
     if (request.form != Form::Query && request.form != Form::Set)
         return std::nullopt;
-    const Target target = targetOf(request.name, config);
+    const Target target = targetOf(request.name);
     if (!target.setting)
         return std::nullopt;
-    char *const at = target.base + target.setting->offset;
+    const Setting &setting = *target.setting;
+    char *const at = memberOf(target, config);
     if (request.form == Form::Query)
-        return target.setting->secret && !tellSecrets ? String("***") : read(*target.setting, at);
-    if (!write(*target.setting, at, request.value))
+        return setting.is == Is::Secret && source != AtSource::Serial ? String("***") : read(setting, at);
+
+    // Nobody sees the change before it is found good.
+    const std::unique_ptr<Configuration> changed(new (std::nothrow) Configuration(config));
+    if (!changed)
         return "ERR";
-    if (target.setting->name == std::string_view("FREQ_OFFSET"))
-    {
-        int32_t &offset = *reinterpret_cast<int32_t *>(at);
-        offset = constrain(offset, -RF_FREQ_OFFSET_MAX, RF_FREQ_OFFSET_MAX);
-    }
+    char *const value = memberOf(target, *changed);
+    if (!write(setting, value, request.value) || !possible(setting, value) || !settings::takeForm(config, *changed))
+        return "ERR";
+    // The commands of a message are checked together, after the last one.
+    if (source != AtSource::Message && !fits(setting, config, *changed))
+        return "ERR";
+    std::memcpy(at, value, setting.size);
     return "OK";
 }
 

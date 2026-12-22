@@ -139,13 +139,17 @@ static void testRadioPins(const char *radioName, RadioConfig &radio)
         {"RESET_ACTIVE", radio.reset_active}, {"NSS_ACTIVE", radio.nss_active}};
     const Configuration before = config;
 
-    int value = 20;
+    int value = 11;
     for (const auto &item : pins)
     {
+        const String name = String(radioName) + item.name;
         const String text(++value);
-        setting((String(radioName) + item.name).c_str(), text.c_str(), text.c_str(), item.pin, value);
+        setting(name.c_str(), text.c_str(), text.c_str(), item.pin, value);
+        // No such pin, or the flash memory is on it.
+        for (const char *bad : {"-2", "24", "28", "49", "99", "128", "256", "12.5", "x", ""})
+            expect(name + "=" + bad, "ERR");
     }
-    value = 20;
+    value = 11;
     for (const auto &item : pins)
         assert(item.pin == ++value);
     setting((String(radioName) + "TX_GPIO").c_str(), "-1", "-1", radio.tx_gpio, -1);
@@ -177,9 +181,9 @@ static void testSecondaryRadio()
     setting("AT+RF1_MODE", "4", "4", config.rf1.mode, RF_MODE_GFSK);
     setting("AT+RF1_FREQ", "434.12503", "434.12503", config.rf1.freq, 434.12503f);
     setting("AT+RF1_FREQ_OFFSET", "125", "125", config.rf1.freq_offset, 125);
-    setting("AT+RF1_FREQ_OFFSET", "-1000001", "-1000000", config.rf1.freq_offset, -RF_FREQ_OFFSET_MAX);
-    setting("AT+RF1_FREQ_OFFSET", "1000001", "1000000", config.rf1.freq_offset, RF_FREQ_OFFSET_MAX);
-    setting("AT+RF1_BW", "250", "250.00", config.rf1.bw, 250.0f);
+    setting("AT+RF1_FREQ_OFFSET", "-1000000", "-1000000", config.rf1.freq_offset, -RF_FREQ_OFFSET_MAX);
+    setting("AT+RF1_FREQ_OFFSET", "1000000", "1000000", config.rf1.freq_offset, RF_FREQ_OFFSET_MAX);
+    setting("AT+RF1_BW", "234.3", "234.30", config.rf1.bw, 234.3f);
     setting("AT+RF1_BR", "19.2", "19.20", config.rf1.br, 19.2f);
     setting("AT+RF1_SF", "9", "9", config.rf1.sf, 9);
     setting("AT+RF1_CR", "7", "7", config.rf1.cr, 7);
@@ -190,7 +194,7 @@ static void testSecondaryRadio()
     setting("AT+RF1_AX25", "0", "0", config.rf1.ax25, false);
     setting("AT+RF1_AX25", "1", "1", config.rf1.ax25, true);
     setting("AT+RF1_SHAPING", "2", "2", config.rf1.shaping, 2);
-    setting("AT+RF1_ENCODING", "1", "1", config.rf1.encoding, 1);
+    setting("AT+RF1_ENCODING", "2", "2", config.rf1.encoding, 2);
     setting("AT+RF1_RX_BOOST", "0", "0", config.rf1.rx_boost, false);
     setting("AT+RF1_RX_BOOST", "1", "1", config.rf1.rx_boost, true);
     setting("AT+RF1_CAD", "0", "0", config.rf1.cad, false);
@@ -229,14 +233,11 @@ static void testRadio()
     setting("AT+RF_EN", "1", "1", config.rf.en, true);
     setting("AT+RF_TYPE", "4", "4", config.rf.type, RF_SX1262);
     setting("AT+RF_MODE", "1", "1", config.rf.mode, RF_MODE_LoRa);
-    // Preserve the existing Arduino numeric conversion policy.
-    setting("AT+RF_FREQ", "", "0.00000", config.rf.freq, 0.0f);
-    setting("AT+RF_FREQ_OFFSET", "-125Hz", "-125", config.rf.freq_offset, -125);
     setting("AT+RF_FREQ", "433.37503", "433.37503", config.rf.freq, 433.37503f);
     setting("AT+RF_FREQ_OFFSET", "-125", "-125", config.rf.freq_offset, -125);
-    setting("AT+RF_FREQ_OFFSET", "1000001", "1000000", config.rf.freq_offset, RF_FREQ_OFFSET_MAX);
-    setting("AT+RF_FREQ_OFFSET", "-1000001", "-1000000", config.rf.freq_offset, -RF_FREQ_OFFSET_MAX);
-    setting("AT+RF_BW", "125.5", "125.50", config.rf.bw, 125.5f);
+    setting("AT+RF_FREQ_OFFSET", "1000000", "1000000", config.rf.freq_offset, RF_FREQ_OFFSET_MAX);
+    setting("AT+RF_FREQ_OFFSET", "-1000000", "-1000000", config.rf.freq_offset, -RF_FREQ_OFFSET_MAX);
+    setting("AT+RF_BW", "125", "125.00", config.rf.bw, 125.0f);
     setting("AT+RF_BR", "9.6", "9.60", config.rf.br, 9.6f);
     setting("AT+RF_SF", "12", "12", config.rf.sf, 12);
     setting("AT+RF_CR", "5", "5", config.rf.cr, 5);
@@ -264,7 +265,7 @@ static void testRadio()
     testSecondaryRadio();
     expect("AT+RF_FREQ?", "433.37503");
     expect("AT+RF_FREQ_OFFSET?", "-1000000");
-    expect("AT+RF_BW?", "125.50");
+    expect("AT+RF_BW?", "125.00");
     expect("AT+RF_TYPE?", "4");
     expect("AT+RF_MODE?", "1");
     setting("AT+RF2INETFILTER", "7", "7", config.rf2inetFilter, 7);
@@ -313,8 +314,6 @@ static void testDispatch()
     expect("AT+WIFI_AP_SSID=\"Lab \"AP\"=1?\"", "OK");
     assert(!strcmp(config.wifi_ap_ssid, "Lab AP=1?"));
     expect("AT+WIFI_AP_SSID?", "Lab AP=1?");
-    expect("AT+WIFI_AP_SSID=\"\"", "OK");
-    expect("AT+WIFI_AP_SSID?", "");
     setting("AT+SYNCTIME", "1", "1", config.synctime, true);
     setting("AT+SYNCTIME", "0", "0", config.synctime, false);
 
@@ -352,15 +351,107 @@ static void testTexts()
         expect(String("AT+WIFI3SSID=") + value, "OK");
         expect("AT+WIFI3SSID?", "MyNet");
     }
-    // What does not fit is cut, and the display and the radio read both characters of a symbol.
-    std::memset(config.trk_symbol, 'x', sizeof(config.trk_symbol));
-    expect("AT+TRK_SYMBOL=\"/\"", "OK");
-    assert(!std::memcmp(config.trk_symbol, "/\0", sizeof(config.trk_symbol)));
-    expect("AT+TRK_SYMBOL=/>>", "OK");
-    expect("AT+TRK_SYMBOL?", "/>");
+    // The whole text has to fit. A call sign gets the form that the web page stores.
     const String full(std::string(sizeof(config.igate_host) - 1, 'h').c_str());
-    expect(String("AT+IGATE_HOST=") + full + "more", "OK");
-    expect("AT+IGATE_HOST?", full.c_str());
+    expect(String("AT+IGATE_HOST=") + full, "OK");
+    expect("AT+TRK_SYMBOL=/>", "OK");
+    expect("AT+TRK_MYCALL=n0call", "OK");
+    expect("AT+TRK_SSID=9", "OK");
+    const Configuration before = config;
+    expect(String("AT+IGATE_HOST=") + full + "h", "ERR");
+    for (const char *command : {"TRK_SYMBOL=/", "TRK_SYMBOL=/>>", "TRK_SYMBOL=\"\"", "TRK_SYMBOL=x>", "TRK_MYCALL=", "TRK_MYCALL=N0", "TRK_MYCALL=N0CALL-9",
+                                "TRK_MYCALL=N0CALLABC", "TRK_COMMENT=a\tb", "IGATE_HOST=two words", "WIFI0PASS=1234567", "WIFI_AP_SSID=\"\"",
+                                "WG_PEER_ADDRESS=two words"})
+        expect(String("AT+") + command, "ERR");
+    assert(!std::memcmp(&config, &before, sizeof(config)));
+    expect("AT+TRK_SYMBOL?", "/>");
+    expect("AT+TRK_MYCALL?", "N0CALL");
+    std::memset(config.trk_comment, 'x', sizeof(config.trk_comment));
+    expect("AT+TRK_COMMENT=\"\"", "OK");
+    assert(config.trk_comment[sizeof(config.trk_comment) - 1] == 0);
+}
+
+// The answer to a value, over one channel. A refused one must leave every byte as it was.
+static std::string ask(const char *command, AtSource source)
+{
+    const Configuration before = config;
+    const String reply = handleATCommand(String("AT+") + command, source);
+    assert(reply != "ERR" || !std::memcmp(&config, &before, sizeof(config)));
+    return reply.c_str();
+}
+
+static void refuse(const char *command, AtSource source)
+{
+    if (ask(command, source) != "ERR")
+    {
+        fprintf(stderr, "%s was taken\n", command);
+        std::abort();
+    }
+}
+
+static void testValues()
+{
+    // The value that a setting has is no change, so it would be taken.
+    config.aprs_port = 14580;
+    config.trk_interval = config.igate_interval = config.digi_interval = config.wx_interval = config.tlm0_data_interval = 600;
+    config.i2c_freq = 400000;
+    config.rf.sync = 0x12;
+    config.rf.freq = 433.775F;
+    const Configuration start = config;
+    for (const AtSource source : {AtSource::Serial, AtSource::Bluetooth, AtSource::Mqtt, AtSource::Message})
+    {
+        // Alone each of these is no value for its setting, whatever the others are.
+        for (const char *command : {"RF_FREQ=", "RF_FREQ=nan", "RF_FREQ=inf", "RF_FREQ=0x1B1", "RF_FREQ=433.775MHz", "RF_FREQ=433.7.5", "RF_SF=9-1", "RF_FREQ=-433", "RF_FREQ_OFFSET=-125Hz",
+                                    "RF_FREQ_OFFSET=1000001", "RF_FREQ_OFFSET=-1000001", "RF_SF=4", "RF_SF=13", "RF_SF=9.5", "RF_SYNC=256", "RF_SYNC=-1",
+                                    "RF_POWER=128", "APRS_PORT=0", "APRS_PORT=65536", "TRK_LAT=90.1", "TRK_LON=-180.1", "TRK_INTERVAL=0", "TRK_INTERVAL=65536",
+                                    "IGATE_INTERVAL=9", "DIGI_INTERVAL=", "WX_INTERVAL=1", "TLM0_DATA_INTERVAL=0", "TIMEZONE=15", "WIFI_MODE=4", "WIFI_MODE=255",
+                                    "I2C_FREQ=0", "I2C_RST_PIN=28", "GNSS_PPS_GPIO=24", "COUNTER0_GPIO=99", "IGATE_EN=2", "IGATE_EN=", "IGATE_EN=10", "CONTRAST=256"})
+            refuse(command, source);
+        assert(ask("RF_FREQ=433.775", source) == "OK" && config.rf.freq == 433.775F);
+        assert(ask("RF_FREQ_OFFSET=+125", source) == "OK" && config.rf.freq_offset == 125);
+        assert(ask("I2C_RST_PIN=-1", source) == "OK" && config.i2c_rst_pin == -1);
+        assert(ask("WIFI_MODE=3", source) == "OK" && config.wifi_mode == 3);
+        assert(ask("PWR_SLEEP_ACTIVATE=255", source) == "OK" && config.pwr_sleep_activate == 255);
+        config = start;
+    }
+    for (const AtSource source : {AtSource::Serial, AtSource::Bluetooth, AtSource::Mqtt})
+    {
+        config.rf.type = RF_SX1262;
+        config.rf.mode = RF_MODE_LoRa;
+        config.rf.bw = 125;
+        config.rf.freq = 433.775F;
+        config.rf.freq_offset = 0;
+        config.rf.power = 10;
+        // There is no such width, power or frequency with this chip.
+        for (const char *command : {"RF_BW=11", "RF_BW=125.5", "RF_BW=0", "RF_POWER=23", "RF_POWER=-10", "RF_FREQ=2400", "RF_MODE=5"})
+            refuse(command, source);
+        assert(ask("RF_BW=10.4", source) == "OK" && ask("RF_BW=125", source) == "OK" && ask("RF_POWER=22", source) == "OK");
+        // Another mode needs another width, and then the way is free.
+        assert(ask("RF_MODE=2", source) == "OK" && config.rf.bw == 125);
+        refuse("RF_BW=250", source);
+        assert(ask("RF_BW=11.7", source) == "OK");
+        assert(ask("RF_TYPE=11", source) == "OK" && ask("RF_MODE=1", source) == "OK");
+        refuse("RF_FREQ=434", source);
+        assert(ask("RF_FREQ=2440", source) == "OK" && ask("RF_BW=812.5", source) == "OK");
+
+        // Outside of the radio no command may spoil another setting.
+        config.trk_gps = config.trk_smartbeacon = true;
+        config.trk_interval = 0; // from an old file, and not in use
+        refuse("TRK_SMARTBEACON=0", source);
+        refuse("TRK_GPS=0", source);
+        assert(ask("TRK_INTERVAL=60", source) == "OK" && ask("TRK_SMARTBEACON=0", source) == "OK");
+        std::strcpy(config.trk_mycall, "N0CALL");
+        assert(ask("TRK_SSID=15", source) == "OK");
+        refuse("TRK_MYCALL=N0CALLA", source);
+        assert(ask("TRK_SSID=9", source) == "OK" && ask("TRK_MYCALL=N0CALLA", source) == "OK");
+        refuse("TRK_SSID=10", source);
+        config = start;
+    }
+    // A message may have several commands, and they are checked together.
+    config.trk_gps = config.trk_smartbeacon = true;
+    config.trk_interval = 0;
+    assert(ask("TRK_SMARTBEACON=0", AtSource::Message) == "OK" && ask("TRK_INTERVAL=60", AtSource::Message) == "OK");
+    config = start;
 }
 
 // Settings that never did anything are gone, their commands are not.
@@ -466,7 +557,7 @@ static void testRamLog()
 static void testFeatureCommands()
 {
 #ifdef BLUETOOTH
-    setting("AT+BT_MODE", "3", "3", config.bt_mode, 3);
+    setting("AT+BT_MODE", "2", "2", config.bt_mode, 2);
 #if !defined(CONFIG_IDF_TARGET_ESP32)
     expect("AT+BT_UUID?", "");
 #else
@@ -541,8 +632,9 @@ static void testSecrets()
         assert(hidden == (source == AtSource::Serial ? 0 : secrets));
     }
     // Setting one still works from every channel, and an empty one looks the same.
-    assert(handleATCommand("AT+HTTP_PASSWORD=\"\"", AtSource::Mqtt) == "OK" && !*config.http_password);
-    assert(handleATCommand("AT+HTTP_PASSWORD?", AtSource::Mqtt) == "***");
+    assert(handleATCommand("AT+WIFI_AP_PASS=\"\"", AtSource::Mqtt) == "OK" && !*config.wifi_ap_pass);
+    assert(handleATCommand("AT+WIFI_AP_PASS?", AtSource::Mqtt) == "***");
+    assert(handleATCommand("AT+HTTP_PASSWORD=\"\"", AtSource::Serial) == "ERR");
 }
 
 // No channel for commands decides which ones run from messages, not even to switch them off.
@@ -568,6 +660,7 @@ int main()
     testSecrets();
     testMessageCommandMode();
     testTexts();
+    testValues();
     testUnusedSettings();
     testEditFailure();
     printf("AT dispatch passed: %u commands\n", checks);

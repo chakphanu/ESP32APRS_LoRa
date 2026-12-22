@@ -147,4 +147,39 @@ unsigned checkChange(const Configuration &before, const Configuration &now, void
     return count;
 }
 
+bool takeForm(const Configuration &before, Configuration &now)
+{
+    bool good = true;
+    eachRow([&](const LiveGroup &in, unsigned row) {
+        alignas(8) uint8_t draft[maxDraft], sent[maxDraft];
+        readLive(in.group, sideOf(in, before, row), draft, row);
+        readLive(in.group, sideOf(in, now, row), sent, row);
+        bool text = false;
+        for (unsigned i = 0; i < in.group.count; ++i)
+        {
+            const Field &field = in.group.fields[i];
+            if (same(field, draft, sent))
+                continue;
+            Value value{field.kind == Kind::Flag ? Value::Type::Flag : Value::Type::Number};
+            if (field.store == Store::Chars)
+            {
+                size_t length;
+                value = {Value::Type::Text, 0, textOf(field, sent, length)};
+                text = true;
+                if (length == field.size)
+                {
+                    good = false; // It has no end.
+                    continue;
+                }
+            }
+            else
+                value.number = numberOf(field, sent);
+            good = assign(field, draft, value) == Issue::None && good;
+        }
+        if (text && good)
+            writeLive(in.group, const_cast<char *>(sideOf(in, now, row)), draft, row);
+    });
+    return good;
+}
+
 } // namespace fw::settings

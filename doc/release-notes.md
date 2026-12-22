@@ -127,6 +127,23 @@ puts them right. The file changes with the next save.
 The web pages now take GPIO 9 and 10 of an ESP32 if its flash does not need them, and refuse the
 pins of the PSRAM: 16 and 17 on a T-Beam, 33 to 37 on a T-Beam 1W and other boards with octal PSRAM.
 
+### AT commands refuse impossible values
+
+A command that sets a value now follows the rules of the web pages, on the serial port, over Bluetooth, over MQTT
+and in APRS messages. A refused value answers `ERR` and changes nothing. Commands used to take everything:
+`AT+RF_FREQ=` set 0 MHz, `AT+WX_INTERVAL=65536` an interval of 0, and a text that was too long was cut.
+
+A script has to change if it sends
+
+- a number with a unit or in hexadecimal, such as `AT+RF_SYNC=0x12`, which used to set 0,
+- an offset of the frequency beyond 1 MHz, which used to be set to 1 MHz,
+- a bandwidth that the chip does not have, such as `AT+RF_BW=11`, or one before the mode that needs it,
+- an empty call sign, symbol, host name, web user or web password,
+- a switch before what it needs, such as `AT+EN_MQTT=1` before `AT+MQTT_HOST`.
+
+`doc/atCommand_EN.md` has the rules. Names and passwords of the WiFi networks (`AT+WIFI0SSID=` and so on)
+no longer lose their first letter if they come without quotes.
+
 ### Only a settings file is taken as one
 
 An upload of `default.cfg` or `last.cfg` is refused with a reason if it is damaged or is another JSON file.

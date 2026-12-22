@@ -37,6 +37,23 @@
 
 ---
 
+## ค่าที่ไม่รับ
+
+คำสั่งตั้งค่าจะตอบ `ERR` และไม่เปลี่ยนอะไรเลย ถ้าหน้าเว็บจะไม่รับค่านั้น
+
+- ตัวเลขใช้ได้เฉพาะเลขฐานสิบ เครื่องหมายบวกลบ และจุดทศนิยม จึงไม่รับ `433.775MHz`, `0x12` และค่าว่าง รวมถึง
+  ตัวเลขที่อยู่นอกช่วง เช่น interval เป็น 0 หรือ `AT+RF_SF=13`
+- ข้อความที่ยาวเกินจะไม่ถูกตัด สัญญาณเรียกขานต้องเป็นตัวอักษรหรือตัวเลขอย่างน้อย 3 ตัวโดยไม่รวม SSID
+  สัญลักษณ์ต้องมี 2 ตัวอักษร รหัสผ่าน WiFi ต้องยาวอย่างน้อย 8 ตัวหรือเว้นว่าง
+- ขา GPIO ใช้ -1 เมื่อไม่ต่อ หรือใช้ขาที่ชิปมีจริงและไม่ได้ใช้กับหน่วยความจำของชิป
+- bandwidth ความถี่ และกำลังส่งต้องเป็นค่าที่ชิปและโหมดของวิทยุทำได้ จึงให้ตั้ง `AT+RF_TYPE` และ `AT+RF_MODE`
+  ก่อน แล้วค่อยตั้งค่าอื่น
+- คำสั่งหนึ่งต้องไม่ทำให้ค่าอื่นผิด เช่น ให้ตั้ง interval ก่อนปิด SmartBeacon และตั้ง server ก่อนเปิด MQTT
+
+คำสั่งหลายคำสั่งในข้อความ APRS เดียวกันจะตรวจพร้อมกัน ลำดับจึงไม่มีผล
+
+---
+
 ## คำสั่งพื้นฐาน
 
 | คำสั่ง | ไวยากรณ์ | พารามิเตอร์ | คำอธิบาย | ตัวอย่าง | การตอบกลับ |
@@ -67,8 +84,8 @@
 |--------|----------|------------|----------|----------|-----------|
 | AT+WIFI_MODE? | `AT+WIFI_MODE?` | ไม่มี | อ่านโหมด WiFi | `AT+WIFI_MODE?` | `1` (0=OFF, 1=AP, 2=STA, 3=AP+STA) |
 | AT+WIFI_MODE= | `AT+WIFI_MODE=<0-3>` | 0-3: โหมด WiFi | ตั้งค่าโหมด WiFi | `AT+WIFI_MODE=1` | `OK` |
-| AT+WIFI_POWER? | `AT+WIFI_POWER?` | ไม่มี | อ่านกำลังส่ง WiFi | `AT+WIFI_POWER?` | `20` (dBm) |
-| AT+WIFI_POWER= | `AT+WIFI_POWER=<ค่า>` | ค่า: กำลังส่ง dBm | ตั้งค่ากำลังส่ง WiFi | `AT+WIFI_POWER=20` | `OK` |
+| AT+WIFI_POWER? | `AT+WIFI_POWER?` | ไม่มี | อ่านกำลังส่ง WiFi | `AT+WIFI_POWER?` | `44` (11 dBm) |
+| AT+WIFI_POWER= | `AT+WIFI_POWER=<ค่า>` | ค่า: หน่วยละ 0.25 dBm ใช้ได้เฉพาะ -4, 8, 20, 28, 34, 44, 52, 60, 68, 74, 76 หรือ 78 | ตั้งค่ากำลังส่ง WiFi | `AT+WIFI_POWER=44` | `OK` |
 
 ### WiFi AP Settings
 
@@ -79,7 +96,7 @@
 | AT+WIFI_AP_SSID? | `AT+WIFI_AP_SSID?` | ไม่มี | อ่านชื่อ AP | `AT+WIFI_AP_SSID?` | `ESP32APRS` |
 | AT+WIFI_AP_SSID= | `AT+WIFI_AP_SSID="<ชื่อ>"` | ชื่อ: SSID | ตั้งชื่อ AP | `AT+WIFI_AP_SSID="MyAP"` | `OK` |
 | AT+WIFI_AP_PASS? | `AT+WIFI_AP_PASS?` | ไม่มี | อ่านรหัสผ่าน AP | `AT+WIFI_AP_PASS?` | `12345678` |
-| AT+WIFI_AP_PASS= | `AT+WIFI_AP_PASS="<รหัส>"` | รหัส: รหัสผ่าน | ตั้งรหัสผ่าน AP | `AT+WIFI_AP_PASS="mypass"` | `OK` |
+| AT+WIFI_AP_PASS= | `AT+WIFI_AP_PASS="<รหัส>"` | รหัส: รหัสผ่าน | ตั้งรหัสผ่าน AP | `AT+WIFI_AP_PASS="mypassword"` | `OK` |
 
 ### WiFi STA Profiles (5 โปรไฟล์: 0-4)
 
@@ -90,7 +107,7 @@
 | AT+WIFI[n]SSID? | `AT+WIFI[n]SSID?` | n: 0-4 | อ่าน SSID โปรไฟล์ | `AT+WIFI0SSID?` | `MyNetwork` |
 | AT+WIFI[n]SSID= | `AT+WIFI[n]SSID="<ssid>"` | n: 0-4, ssid: ชื่อ | ตั้ง SSID โปรไฟล์ | `AT+WIFI0SSID="Home"` | `OK` |
 | AT+WIFI[n]PASS? | `AT+WIFI[n]PASS?` | n: 0-4 | อ่านรหัสผ่านโปรไฟล์ | `AT+WIFI0PASS?` | `secret123` |
-| AT+WIFI[n]PASS= | `AT+WIFI[n]PASS="<pass>"` | n: 0-4, pass: รหัส | ตั้งรหัสผ่านโปรไฟล์ | `AT+WIFI0PASS="mypass"` | `OK` |
+| AT+WIFI[n]PASS= | `AT+WIFI[n]PASS="<pass>"` | n: 0-4, pass: รหัส | ตั้งรหัสผ่านโปรไฟล์ | `AT+WIFI0PASS="mypassword"` | `OK` |
 
 > **หมายเหตุ:** แทน `[n]` ด้วย 0, 1, 2, 3, หรือ 4 สำหรับแต่ละโปรไฟล์ WiFi STA
 
@@ -144,12 +161,12 @@
 |--------|----------|------------|----------|----------|-----------|
 | AT+RF_EN? | `AT+RF_EN?` | ไม่มี | อ่านสถานะ RF | `AT+RF_EN?` | `1` หรือ `0` |
 | AT+RF_EN= | `AT+RF_EN=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด RF | `AT+RF_EN=1` | `OK` |
-| AT+RF_TYPE? | `AT+RF_TYPE?` | ไม่มี | อ่านประเภท RF | `AT+RF_TYPE?` | `0` |
-| AT+RF_TYPE= | `AT+RF_TYPE=<ค่า>` | ค่า: ประเภท | ตั้งประเภท RF | `AT+RF_TYPE=0` | `OK` |
-| AT+RF_MODE? | `AT+RF_MODE?` | ไม่มี | อ่านโหมด RF | `AT+RF_MODE?` | `0` |
-| AT+RF_MODE= | `AT+RF_MODE=<ค่า>` | ค่า: โหมด | ตั้งโหมด RF | `AT+RF_MODE=0` | `OK` |
+| AT+RF_TYPE? | `AT+RF_TYPE?` | ไม่มี | อ่านประเภท RF | `AT+RF_TYPE?` | `4` |
+| AT+RF_TYPE= | `AT+RF_TYPE=<ค่า>` | ค่า: 3=SX1261, 4=SX1262, 5=SX1268, 6=SX1272, 7=SX1273, 8=SX1276, 9=SX1278, 10=SX1279, 11=SX1280, 12=SX1281, 13=SX1282 | ตั้งประเภท RF | `AT+RF_TYPE=4` | `OK` |
+| AT+RF_MODE? | `AT+RF_MODE?` | ไม่มี | อ่านโหมด RF | `AT+RF_MODE?` | `1` |
+| AT+RF_MODE= | `AT+RF_MODE=<ค่า>` | ค่า: 1=LoRa, 2=GFSK G3RUH, 3=AIS, 4=(G)FSK | ตั้งโหมด RF | `AT+RF_MODE=1` | `OK` |
 | AT+RF_FREQ? | `AT+RF_FREQ?` | ไม่มี | อ่านความถี่ (MHz) | `AT+RF_FREQ?` | `144.39000` |
-| AT+RF_FREQ= | `AT+RF_FREQ=<ค่า>` | ค่า: ความถี่ MHz | ตั้งความถี่ | `AT+RF_FREQ=144.390` | `OK` |
+| AT+RF_FREQ= | `AT+RF_FREQ=<ค่า>` | ค่า: ความถี่ MHz | ตั้งความถี่ | `AT+RF_FREQ=433.775` | `OK` |
 | AT+RF_FREQ_OFFSET? | `AT+RF_FREQ_OFFSET?` | ไม่มี | อ่าน offset ความถี่ | `AT+RF_FREQ_OFFSET?` | `0` |
 | AT+RF_FREQ_OFFSET= | `AT+RF_FREQ_OFFSET=<ค่า>` | ค่า: offset Hz | ตั้ง offset | `AT+RF_FREQ_OFFSET=0` | `OK` |
 | AT+RF_BW? | `AT+RF_BW?` | ไม่มี | อ่าน Bandwidth (kHz) | `AT+RF_BW?` | `125.00` |
@@ -160,8 +177,8 @@
 | AT+RF_SF= | `AT+RF_SF=<7-12>` | 7-12: SF | ตั้ง SF | `AT+RF_SF=7` | `OK` |
 | AT+RF_CR? | `AT+RF_CR?` | ไม่มี | อ่าน Coding Rate | `AT+RF_CR?` | `5` |
 | AT+RF_CR= | `AT+RF_CR=<ค่า>` | ค่า: CR | ตั้ง Coding Rate | `AT+RF_CR=5` | `OK` |
-| AT+RF_SYNC? | `AT+RF_SYNC?` | ไม่มี | อ่าน Sync Word | `AT+RF_SYNC?` | `0x12` |
-| AT+RF_SYNC= | `AT+RF_SYNC=<ค่า>` | ค่า: Sync Word | ตั้ง Sync Word | `AT+RF_SYNC=0x12` | `OK` |
+| AT+RF_SYNC? | `AT+RF_SYNC?` | ไม่มี | อ่าน Sync Word | `AT+RF_SYNC?` | `18` |
+| AT+RF_SYNC= | `AT+RF_SYNC=<ค่า>` | ค่า: 0-255 เลขฐานสิบ | ตั้ง Sync Word | `AT+RF_SYNC=18` | `OK` |
 | AT+RF_POWER? | `AT+RF_POWER?` | ไม่มี | อ่านกำลังส่ง | `AT+RF_POWER?` | `17` |
 | AT+RF_POWER= | `AT+RF_POWER=<ค่า>` | ค่า: dBm | ตั้งกำลังส่ง | `AT+RF_POWER=17` | `OK` |
 | AT+RF_PREAMABLE? | `AT+RF_PREAMABLE?` | ไม่มี | อ่าน Preamble Length | `AT+RF_PREAMABLE?` | `8` |

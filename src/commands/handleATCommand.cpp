@@ -138,7 +138,7 @@ String handleATCommand(String cmd, AtSource source, size_t replyLimit)
     if (!edit)
         return "ERR";
 
-    if (auto reply = fw::at::settingCommand(fw::at::parse(cmd.c_str()), config, source == AtSource::Serial))
+    if (auto reply = fw::at::settingCommand(fw::at::parse(cmd.c_str()), config, source))
         return std::move(*reply);
 
     if (const char *reply = unusedSetting(cmd.c_str()))

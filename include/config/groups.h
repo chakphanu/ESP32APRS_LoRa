@@ -41,4 +41,9 @@ unsigned checkSettings(const Config_Struct &config, void (*found)(const Refused 
 unsigned checkChange(const Config_Struct &before, const Config_Struct &now, void (*found)(const Refused &, void *context),
                      void *context);
 
+// Looks at each value that differs for itself: its form, and the widest range that a page
+// takes. A good text gets the form that the page would store, such as a call sign in
+// upper case. False if the page would refuse a value.
+bool takeForm(const Config_Struct &before, Config_Struct &now);
+
 } // namespace fw::settings
