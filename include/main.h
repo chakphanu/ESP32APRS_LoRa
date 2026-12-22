@@ -220,7 +220,10 @@ typedef struct dataTLM_struct
 //     logging on: a tracker beacon whose LittleFS log append took 72 ms. See
 //     doc/benchmarks/phase5-snapshot-publication.md.
 //     The RISC-V value is older than the message lines on the stack.
-//     Both are older than the signed commands. @STATIC@
+//     Both are older than the signed commands. A signed AT+SAVECONFIG is
+//     the deepest path now. Its static frame sum with LittleFS is 6,400 bytes on
+//     the S3, 6,352 on the ESP32 and 5,760 on the C3, so 28% of it stay free.
+//     Static sums leave out the panic handler. No high-water mark yet.
 //   taskNetwork  6144/5632   4512      4424
 //   taskSensor   3584/3072   2260      1976
 //   taskAPRSPoll 4096/3840   2688      2248

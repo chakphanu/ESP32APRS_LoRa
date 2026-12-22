@@ -284,6 +284,22 @@ Receiver::Taken offer(std::string_view sentBy, std::string_view content)
     return receiver->receive(config.msg_mycall, from, text, millis());
 }
 
+// What a batch or a confirmation asks for now. Not inlined: the second Event would
+// stay on the stack below the command that service() runs.
+__attribute__((noinline)) static Event nextEvent(uint32_t now)
+{
+    std::lock_guard<fw::TaskMutex> lock(guard);
+    if (!config.at_cmd_msg)
+        receiver.reset();
+    Event event = confirmation.poll();
+    if (event.kind == Event::Kind::None && receiver && session.ready())
+    {
+        const time_t clock = time(nullptr);
+        event = receiver->poll(now, clock > 1700000000 ? clock : 0);
+    }
+    return event;
+}
+
 void service()
 {
     static uint32_t last = 0;
@@ -291,19 +307,11 @@ void service()
     if (now - last < 250)
         return;
     last = now;
-    Event event;
     char text[replyChars + 1], to[callSize] = "";
     const bool idle = ::txIdle();
+    const Event event = nextEvent(now);
     {
         std::lock_guard<fw::TaskMutex> lock(guard);
-        if (!config.at_cmd_msg)
-            receiver.reset();
-        event = confirmation.poll();
-        if (event.kind == Event::Kind::None && receiver && session.ready())
-        {
-            const time_t clock = time(nullptr);
-            event = receiver->poll(now, clock > 1700000000 ? clock : 0);
-        }
         if (sender && sender->poll(now, idle, text))
             strcpy(to, sender->target());
     }
