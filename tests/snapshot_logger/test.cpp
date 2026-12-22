@@ -10,6 +10,7 @@
 #include "LITTLEFS.h"
 #include "parse_aprs.h"
 #include "TimeLib.h"
+#include <new>
 #include <vector>
 
 using fw::data::ReadStatus;
@@ -23,6 +24,13 @@ ParseAPRS aprsParse;
 double LastLat = 0;
 double LastLng = 0;
 time_t lastTimeStamp = 0;
+
+static bool failNew = false;
+
+void *operator new(size_t size, const std::nothrow_t &) noexcept
+{
+    return failNew ? nullptr : std::malloc(size);
+}
 
 namespace {
 
@@ -508,6 +516,13 @@ void checkRamOnly()
 // the motion history and still writes a selected file.
 void checkNoMemory()
 {
+    // No memory for the text of the line: neither store nor file, but counted.
+    reset();
+    failNew = true;
+    simpleWeather();
+    failNew = false;
+    assert(lines.empty() && fw::storage::logStore().stats().unallocated == 1);
+
     heapMock.psram = heapMock.internal = false;
     for (int i = 0; i < 3; ++i)
     {
@@ -518,7 +533,7 @@ void checkNoMemory()
         assert(lines.size() == (i ? 0 : 2) && logErrors == 1);
         assert(LastLat == 13.1 && lastTimeStamp == fakeNow);
     }
-    assert(heapMock.internalCalls == 1 && fw::storage::logStore().stats().unallocated == 3);
+    assert(heapMock.internalCalls == 1 && fw::storage::logStore().stats().unallocated == 4);
 
     fakeMillis += fw::storage::LogStore::retryMs;
     heapMock.internal = true;

@@ -71,6 +71,12 @@ LogStore::Result LogStore::push(LogKind kind, const char *header, size_t headerL
     return Result::Stored;
 }
 
+void LogStore::countUnallocated()
+{
+    const std::lock_guard<TaskMutex> lock(mutex);
+    ++unallocated;
+}
+
 LogCursor LogStore::open(LogKind kind, uint32_t wanted)
 {
     LogCursor cursor;

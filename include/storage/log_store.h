@@ -35,6 +35,8 @@ public:
     // After a failed allocation the next attempt is retryMs later.
     Result push(LogKind kind, const char *header, size_t headerLength,
                 const char *row, size_t rowLength, uint32_t nowMs);
+    // Count a row that the caller dropped without memory to format it.
+    void countUnallocated();
 
     // Readers copy one whole line per call, so a slow client holds no lock.
     // open() starts at the oldest row, or at the last wanted ones.

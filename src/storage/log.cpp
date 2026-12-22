@@ -118,12 +118,15 @@ struct Workspace {
 };
 
 // Allocated by the first row and kept for the boot, so a board that never logs
-// pays nothing. Null when the allocation failed; a later row tries again.
+// pays nothing. Null when the allocation failed: the row is counted as dropped
+// and a later one tries again.
 Workspace *workspace()
 {
     static Workspace *lines = nullptr;
     if (!lines)
         lines = new (std::nothrow) Workspace;
+    if (!lines)
+        fw::storage::logStore().countUnallocated();
     return lines;
 }
 
