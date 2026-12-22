@@ -98,8 +98,8 @@ bool APRS_rf2TxBusy(void)
 
 void captureRf2Settings(const Configuration &c)
 {
-    rf2Settings = {c.rf1_en, c.rf1_type, c.rf1_mode, c.rf1_ax25, c.rf1_cad,
-                   c.rf1_dio1_gpio, static_cast<float>(c.rf1_lna_ext), c.rf1_rx_boost, c.rf1_bw};
+    rf2Settings = {c.rf1.en, c.rf1.type, c.rf1.mode, c.rf1.ax25, c.rf1.cad,
+                   c.rf1.dio1_gpio, static_cast<float>(c.rf1.lna_ext), c.rf1.rx_boost, c.rf1.bw};
 }
 
 IRAM_ATTR void fifoGet1(void)

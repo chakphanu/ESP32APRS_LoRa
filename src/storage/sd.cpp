@@ -20,7 +20,7 @@ void initSdCard()
     if(lastState == LOW)
     {
         log_d("SD Card Switch Detect LOW");
-        SPI.begin(config.rf_sclk_gpio, config.rf_miso_gpio, config.rf_mosi_gpio);
+        SPI.begin(config.rf.sclk_gpio, config.rf.miso_gpio, config.rf.mosi_gpio);
         if (!SD.begin(SD_CS, SPI, 4000000))
         {
             log_d("SD Card Mount Failed (CS:%d SW:%d)", SD_CS, SD_SW);
@@ -62,12 +62,12 @@ void checkSDCard()
         if (!sdCardMounted)
         {
             log_d("SD Card insert detected, mounting...");
-            while(digitalRead(config.rf_nss_gpio) == LOW || digitalRead(config.rf1_nss_gpio) == LOW) // Wait for both NSS pins to be high.
+            while(digitalRead(config.rf.nss_gpio) == LOW || digitalRead(config.rf1.nss_gpio) == LOW) // Wait for both NSS pins to be high.
             {
                 log_d("Waiting for SPI NSS pin to be HIGH...");
                 delay(100);
             }
-            SPI.begin(config.rf_sclk_gpio, config.rf_miso_gpio, config.rf_mosi_gpio);
+            SPI.begin(config.rf.sclk_gpio, config.rf.miso_gpio, config.rf.mosi_gpio);
             if (SD.begin(SD_CS, SPI, 4000000) && (SD.cardType() != CARD_NONE))
             {
                 sdCardMounted = true;
@@ -86,7 +86,7 @@ void checkSDCard()
         if (sdCardMounted)
         {
             log_d("SD Card remove detected, unmounting...");
-            while(digitalRead(config.rf_nss_gpio) == LOW || digitalRead(config.rf1_nss_gpio) == LOW) // Wait for both NSS pins to be high.
+            while(digitalRead(config.rf.nss_gpio) == LOW || digitalRead(config.rf1.nss_gpio) == LOW) // Wait for both NSS pins to be high.
             {
                 log_d("Waiting for SPI NSS pin to be HIGH...");
                 delay(100);

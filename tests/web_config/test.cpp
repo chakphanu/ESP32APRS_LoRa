@@ -402,7 +402,7 @@ static void testRadioSaveFailure()
     AsyncWebServerRequest request{{"commitRadio", ""}, {"radioEnable", "OK"}};
     radio1(&request);
     expect(request, 200, "FAIL_RF1");
-    assert(config.rf_en && writes == 1 && radioInits == 1);
+    assert(config.rf.en && writes == 1 && radioInits == 1);
 }
 
 static void testRadio()
@@ -435,8 +435,8 @@ static void testRadio()
         handle(&initFail);
         expect(initFail, 200, fail);
         assert(writes == before && radioInits == beforeInits + 1);
-        assert(second ? config.rf1_en : config.rf_en);
-        assert((second ? config.rf1_max_power : config.rf_max_power) == 11);
+        assert(second ? config.rf1.en : config.rf.en);
+        assert((second ? config.rf1.max_power : config.rf.max_power) == 11);
 
         radioBackend = [] {
             // Revision is captured after hardware application finishes.
@@ -447,8 +447,8 @@ static void testRadio()
         };
         writeBackend = [second](const Configuration &snapshot) {
             assert(snapshot.tx_timeslot == 42);
-            assert((second ? snapshot.rf1_pa : snapshot.rf_pa) == 15);
-            assert((second ? snapshot.rf1_max_power : snapshot.rf_max_power) == 16);
+            assert((second ? snapshot.rf1.pa : snapshot.rf.pa) == 15);
+            assert((second ? snapshot.rf1.max_power : snapshot.rf.max_power) == 16);
             return true;
         };
         AsyncWebServerRequest success{{commit, ""}, {enable, "OK"}, {pa, "15"}, {maxPower, "5"}};

@@ -746,9 +746,9 @@ void taskNetwork(void *pvParameters)
                                 pushRxDisp(raw, rawSize);
 #endif
                             // Keep the operator's packet filter and the primary RF route.
-                            if (config.inet2rf && (type & config.inet2rfFilter) && config.rf_en &&
-                                (config.rf_mode == RF_MODE_LoRa || config.rf_mode == RF_MODE_G3RUH ||
-                                 config.rf_mode == RF_MODE_GFSK))
+                            if (config.inet2rf && (type & config.inet2rfFilter) && config.rf.en &&
+                                (config.rf.mode == RF_MODE_LoRa || config.rf.mode == RF_MODE_G3RUH ||
+                                 config.rf.mode == RF_MODE_GFSK))
                             {
                                 // History and display have consumed the original Internet line.
                                 const size_t length = formatIgateDownlink(raw, rawSize, sizeof(frame.data),

@@ -6,8 +6,12 @@
 
 struct Configuration
 {
-    bool igate_en = true, rf_en = true, rf1_en = true, trk_en = false;
-    uint8_t rf_mode = 1, rf1_mode = 1;
+    struct
+    {
+        bool en = true;
+        uint8_t mode = 1;
+    } rf, rf1;
+    bool igate_en = true, trk_en = false;
     uint16_t aprs_port = 14580, tx_timeslot = 2000;
 };
 extern Configuration config;

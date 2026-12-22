@@ -1397,7 +1397,7 @@ void blockRestore()
     fifoBusy = restoreBlock == RestoreBlock::Fifo;
     rf2Active = restoreBlock == RestoreBlock::Rf2;
     if (rf2Active)
-        config.rf1_en = false;
+        config.rf1.en = false;
     // The queue is unrelated to the radio transaction and must remain
     // pending when the coordinator succeeds at restoration.
     pendingInet = true;

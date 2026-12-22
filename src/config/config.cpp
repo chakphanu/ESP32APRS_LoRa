@@ -177,49 +177,49 @@ bool saveConfiguration(const char *filename, const Configuration &config)
             wifiArray.add(config.wifi_sta[i].wifi_pass);
         }
 
-        doc["rfEnable"] = config.rf_en;
-        doc["rfType"] = config.rf_type;
-        doc["rfFreq"] = config.rf_freq;
-        doc["rfOffset"] = config.rf_freq_offset;
-        doc["rfBW"] = config.rf_bw;
-        doc["rfSF"] = config.rf_sf;
-        doc["rfCR"] = config.rf_cr;
-        doc["rfSync"] = config.rf_sync;
-        doc["rfPwr"] = config.rf_power;
-        doc["rfPA"] = config.rf_pa;
-        doc["rfMaxPwr"] = config.rf_max_power;
-        doc["rfPream"] = config.rf_preamable;
-        doc["rfLNA"] = config.rf_lna;
-        doc["rfLNAExt"] = config.rf_lna_ext;
-        doc["rfMode"] = config.rf_mode;
-        doc["rfAX25"] = config.rf_ax25;
-        doc["rfBR"] = config.rf_br;
-        doc["rfShaping"] = config.rf_shaping;
-        doc["rfEncoding"] = config.rf_encoding;
-        doc["rfRxBoost"] = config.rf_rx_boost;
-        doc["rfCAD"] = config.rf_cad;
+        doc["rfEnable"] = config.rf.en;
+        doc["rfType"] = config.rf.type;
+        doc["rfFreq"] = config.rf.freq;
+        doc["rfOffset"] = config.rf.freq_offset;
+        doc["rfBW"] = config.rf.bw;
+        doc["rfSF"] = config.rf.sf;
+        doc["rfCR"] = config.rf.cr;
+        doc["rfSync"] = config.rf.sync;
+        doc["rfPwr"] = config.rf.power;
+        doc["rfPA"] = config.rf.pa;
+        doc["rfMaxPwr"] = config.rf.max_power;
+        doc["rfPream"] = config.rf.preamble;
+        doc["rfLNA"] = config.rf.lna;
+        doc["rfLNAExt"] = config.rf.lna_ext;
+        doc["rfMode"] = config.rf.mode;
+        doc["rfAX25"] = config.rf.ax25;
+        doc["rfBR"] = config.rf.br;
+        doc["rfShaping"] = config.rf.shaping;
+        doc["rfEncoding"] = config.rf.encoding;
+        doc["rfRxBoost"] = config.rf.rx_boost;
+        doc["rfCAD"] = config.rf.cad;
 #ifdef RF2
-        doc["rf1Enable"] = config.rf1_en;
-        doc["rf1Type"] = config.rf1_type;
-        doc["rf1Freq"] = config.rf1_freq;
-        doc["rf1Offset"] = config.rf1_freq_offset;
-        doc["rf1BW"] = config.rf1_bw;
-        doc["rf1SF"] = config.rf1_sf;
-        doc["rf1CR"] = config.rf1_cr;
-        doc["rf1Sync"] = config.rf1_sync;
-        doc["rf1Pwr"] = config.rf1_power;
-        doc["rf1PA"] = config.rf1_pa;
-        doc["rf1MaxPwr"] = config.rf1_max_power;
-        doc["rf1Pream"] = config.rf1_preamable;
-        doc["rf1LNA"] = config.rf1_lna;
-        doc["rf1LNAExt"] = config.rf1_lna_ext;
-        doc["rf1Mode"] = config.rf1_mode;
-        doc["rf1AX25"] = config.rf1_ax25;
-        doc["rf1BR"] = config.rf1_br;
-        doc["rf1Shaping"] = config.rf1_shaping;
-        doc["rf1Encoding"] = config.rf1_encoding;
-        doc["rf1RxBoost"] = config.rf1_rx_boost;
-        doc["rf1CAD"] = config.rf1_cad;
+        doc["rf1Enable"] = config.rf1.en;
+        doc["rf1Type"] = config.rf1.type;
+        doc["rf1Freq"] = config.rf1.freq;
+        doc["rf1Offset"] = config.rf1.freq_offset;
+        doc["rf1BW"] = config.rf1.bw;
+        doc["rf1SF"] = config.rf1.sf;
+        doc["rf1CR"] = config.rf1.cr;
+        doc["rf1Sync"] = config.rf1.sync;
+        doc["rf1Pwr"] = config.rf1.power;
+        doc["rf1PA"] = config.rf1.pa;
+        doc["rf1MaxPwr"] = config.rf1.max_power;
+        doc["rf1Pream"] = config.rf1.preamble;
+        doc["rf1LNA"] = config.rf1.lna;
+        doc["rf1LNAExt"] = config.rf1.lna_ext;
+        doc["rf1Mode"] = config.rf1.mode;
+        doc["rf1AX25"] = config.rf1.ax25;
+        doc["rf1BR"] = config.rf1.br;
+        doc["rf1Shaping"] = config.rf1.shaping;
+        doc["rf1Encoding"] = config.rf1.encoding;
+        doc["rf1RxBoost"] = config.rf1.rx_boost;
+        doc["rf1CAD"] = config.rf1.cad;
 #endif
 
         // IGate group
@@ -507,35 +507,35 @@ bool saveConfiguration(const char *filename, const Configuration &config)
         doc["gnssAT"] = config.gnss_at_command;
 
         // MOD RF group
-        doc["rfTx"] = config.rf_tx_gpio;
-        doc["rfRx"] = config.rf_rx_gpio;
-        doc["rfRST"] = config.rf_reset_gpio;
-        doc["rfDIO0"] = config.rf_dio0_gpio;
-        doc["rfDIO1"] = config.rf_dio1_gpio;
-        doc["rfDIO2"] = config.rf_dio2_gpio;
-        doc["rfNSS"] = config.rf_nss_gpio;
-        doc["rfSCK"] = config.rf_sclk_gpio;
-        doc["rfMISO"] = config.rf_miso_gpio;
-        doc["rfMOSI"] = config.rf_mosi_gpio;
-        doc["rfTxAct"] = config.rf_tx_active;
-        doc["rfRxAct"] = config.rf_rx_active;
-        doc["rfRSTAct"] = config.rf_reset_active;
-        doc["rfNSSAct"] = config.rf_nss_active;
+        doc["rfTx"] = config.rf.tx_gpio;
+        doc["rfRx"] = config.rf.rx_gpio;
+        doc["rfRST"] = config.rf.reset_gpio;
+        doc["rfDIO0"] = config.rf.dio0_gpio;
+        doc["rfDIO1"] = config.rf.dio1_gpio;
+        doc["rfDIO2"] = config.rf.dio2_gpio;
+        doc["rfNSS"] = config.rf.nss_gpio;
+        doc["rfSCK"] = config.rf.sclk_gpio;
+        doc["rfMISO"] = config.rf.miso_gpio;
+        doc["rfMOSI"] = config.rf.mosi_gpio;
+        doc["rfTxAct"] = config.rf.tx_active;
+        doc["rfRxAct"] = config.rf.rx_active;
+        doc["rfRSTAct"] = config.rf.reset_active;
+        doc["rfNSSAct"] = config.rf.nss_active;
 #ifdef NAWS4
-        doc["rf1Tx"] = config.rf1_tx_gpio;
-        doc["rf1Rx"] = config.rf1_rx_gpio;
-        doc["rf1RST"] = config.rf1_reset_gpio;
-        doc["rf1DIO0"] = config.rf1_dio0_gpio;
-        doc["rf1DIO1"] = config.rf1_dio1_gpio;
-        doc["rf1DIO2"] = config.rf1_dio2_gpio;
-        doc["rf1NSS"] = config.rf1_nss_gpio;
-        doc["rf1SCK"] = config.rf1_sclk_gpio;
-        doc["rf1MISO"] = config.rf1_miso_gpio;
-        doc["rf1MOSI"] = config.rf1_mosi_gpio;
-        doc["rf1TxAct"] = config.rf1_tx_active;
-        doc["rf1RxAct"] = config.rf1_rx_active;
-        doc["rf1RSTAct"] = config.rf1_reset_active;
-        doc["rf1NSSAct"] = config.rf1_nss_active;
+        doc["rf1Tx"] = config.rf1.tx_gpio;
+        doc["rf1Rx"] = config.rf1.rx_gpio;
+        doc["rf1RST"] = config.rf1.reset_gpio;
+        doc["rf1DIO0"] = config.rf1.dio0_gpio;
+        doc["rf1DIO1"] = config.rf1.dio1_gpio;
+        doc["rf1DIO2"] = config.rf1.dio2_gpio;
+        doc["rf1NSS"] = config.rf1.nss_gpio;
+        doc["rf1SCK"] = config.rf1.sclk_gpio;
+        doc["rf1MISO"] = config.rf1.miso_gpio;
+        doc["rf1MOSI"] = config.rf1.mosi_gpio;
+        doc["rf1TxAct"] = config.rf1.tx_active;
+        doc["rf1RxAct"] = config.rf1.rx_active;
+        doc["rf1RSTAct"] = config.rf1.reset_active;
+        doc["rf1NSSAct"] = config.rf1.nss_active;
 #endif
         // MOD I2C group
         doc["i2cEn"] = config.i2c_enable;
@@ -799,60 +799,60 @@ static bool loadConfigFile(const char *filename, Configuration &config, size_t &
             // log_d("Load WiFiSTA[%i]: SSID=%s Pass=%s",i,config.wifi_sta[i].wifi_ssid,config.wifi_sta[i].wifi_pass);
         }
 
-        config.rf_en = doc["rfEnable"];
-        config.rf_type = doc["rfType"];
-        config.rf_freq = doc["rfFreq"];
-        config.rf_freq_offset = constrain(doc["rfOffset"].as<int>(), -RF_FREQ_OFFSET_MAX, RF_FREQ_OFFSET_MAX);
-        config.rf_bw = doc["rfBW"];
-        config.rf_sf = doc["rfSF"];
-        config.rf_cr = doc["rfCR"];
-        config.rf_sync = doc["rfSync"];
-        config.rf_power = doc["rfPwr"];
-        config.rf_pa = constrain(doc["rfPA"].as<int>(), 0, 30);
-        config.rf_max_power = doc["rfMaxPwr"].as<int>();
-        if (config.rf_max_power < 1)
-            config.rf_max_power = 30; // default when the key is missing (old configs)
-        config.rf_max_power = constrain(config.rf_max_power, 1, 60);
-        if (config.rf_max_power <= config.rf_pa)
-            config.rf_max_power = config.rf_pa + 1;
-        config.rf_preamable = doc["rfPream"];
-        config.rf_lna = doc["rfLNA"];
-        config.rf_lna_ext = constrain(doc["rfLNAExt"].as<int>(), 0, 30);
-        config.rf_mode = doc["rfMode"];
-        config.rf_ax25 = doc["rfAX25"];
-        config.rf_br = doc["rfBR"];
-        config.rf_shaping = doc["rfShaping"];
-        config.rf_encoding = doc["rfEncoding"];
-        config.rf_rx_boost = doc["rfRxBoost"];
-        config.rf_cad = doc["rfCAD"] | true;
+        config.rf.en = doc["rfEnable"];
+        config.rf.type = doc["rfType"];
+        config.rf.freq = doc["rfFreq"];
+        config.rf.freq_offset = constrain(doc["rfOffset"].as<int>(), -RF_FREQ_OFFSET_MAX, RF_FREQ_OFFSET_MAX);
+        config.rf.bw = doc["rfBW"];
+        config.rf.sf = doc["rfSF"];
+        config.rf.cr = doc["rfCR"];
+        config.rf.sync = doc["rfSync"];
+        config.rf.power = doc["rfPwr"];
+        config.rf.pa = constrain(doc["rfPA"].as<int>(), 0, 30);
+        config.rf.max_power = doc["rfMaxPwr"].as<int>();
+        if (config.rf.max_power < 1)
+            config.rf.max_power = 30; // default when the key is missing (old configs)
+        config.rf.max_power = constrain(config.rf.max_power, 1, 60);
+        if (config.rf.max_power <= config.rf.pa)
+            config.rf.max_power = config.rf.pa + 1;
+        config.rf.preamble = doc["rfPream"];
+        config.rf.lna = doc["rfLNA"];
+        config.rf.lna_ext = constrain(doc["rfLNAExt"].as<int>(), 0, 30);
+        config.rf.mode = doc["rfMode"];
+        config.rf.ax25 = doc["rfAX25"];
+        config.rf.br = doc["rfBR"];
+        config.rf.shaping = doc["rfShaping"];
+        config.rf.encoding = doc["rfEncoding"];
+        config.rf.rx_boost = doc["rfRxBoost"];
+        config.rf.cad = doc["rfCAD"] | true;
 
 #ifdef RF2
-        config.rf1_en = doc["rf1Enable"];
-        config.rf1_type = doc["rf1Type"];
-        config.rf1_freq = doc["rf1Freq"];
-        config.rf1_freq_offset = constrain(doc["rf1Offset"].as<int>(), -RF_FREQ_OFFSET_MAX, RF_FREQ_OFFSET_MAX);
-        config.rf1_bw = doc["rf1BW"];
-        config.rf1_sf = doc["rf1SF"];
-        config.rf1_cr = doc["rf1CR"];
-        config.rf1_sync = doc["rf1Sync"];
-        config.rf1_power = doc["rf1Pwr"];
-        config.rf1_pa = constrain(doc["rf1PA"].as<int>(), 0, 30);
-        config.rf1_max_power = doc["rf1MaxPwr"].as<int>();
-        if (config.rf1_max_power < 1)
-            config.rf1_max_power = 30; // default when the key is missing (old configs)
-        config.rf1_max_power = constrain(config.rf1_max_power, 1, 60);
-        if (config.rf1_max_power <= config.rf1_pa)
-            config.rf1_max_power = config.rf1_pa + 1;
-        config.rf1_preamable = doc["rf1Pream"];
-        config.rf1_lna = doc["rf1LNA"];
-        config.rf1_lna_ext = constrain(doc["rf1LNAExt"].as<int>(), 0, 30);
-        config.rf1_mode = doc["rf1Mode"];
-        config.rf1_ax25 = doc["rf1AX25"];
-        config.rf1_br = doc["rf1BR"];
-        config.rf1_shaping = doc["rf1Shaping"];
-        config.rf1_encoding = doc["rf1Encoding"];
-        config.rf1_rx_boost = doc["rf1RxBoost"];
-        config.rf1_cad = doc["rf1CAD"] | true;
+        config.rf1.en = doc["rf1Enable"];
+        config.rf1.type = doc["rf1Type"];
+        config.rf1.freq = doc["rf1Freq"];
+        config.rf1.freq_offset = constrain(doc["rf1Offset"].as<int>(), -RF_FREQ_OFFSET_MAX, RF_FREQ_OFFSET_MAX);
+        config.rf1.bw = doc["rf1BW"];
+        config.rf1.sf = doc["rf1SF"];
+        config.rf1.cr = doc["rf1CR"];
+        config.rf1.sync = doc["rf1Sync"];
+        config.rf1.power = doc["rf1Pwr"];
+        config.rf1.pa = constrain(doc["rf1PA"].as<int>(), 0, 30);
+        config.rf1.max_power = doc["rf1MaxPwr"].as<int>();
+        if (config.rf1.max_power < 1)
+            config.rf1.max_power = 30; // default when the key is missing (old configs)
+        config.rf1.max_power = constrain(config.rf1.max_power, 1, 60);
+        if (config.rf1.max_power <= config.rf1.pa)
+            config.rf1.max_power = config.rf1.pa + 1;
+        config.rf1.preamble = doc["rf1Pream"];
+        config.rf1.lna = doc["rf1LNA"];
+        config.rf1.lna_ext = constrain(doc["rf1LNAExt"].as<int>(), 0, 30);
+        config.rf1.mode = doc["rf1Mode"];
+        config.rf1.ax25 = doc["rf1AX25"];
+        config.rf1.br = doc["rf1BR"];
+        config.rf1.shaping = doc["rf1Shaping"];
+        config.rf1.encoding = doc["rf1Encoding"];
+        config.rf1.rx_boost = doc["rf1RxBoost"];
+        config.rf1.cad = doc["rf1CAD"] | true;
 #endif
 
         // IGate group
@@ -1111,44 +1111,44 @@ static bool loadConfigFile(const char *filename, Configuration &config, size_t &
         strlcpy(config.gnss_at_command, doc["gnssAT"] | "", sizeof(config.gnss_at_command));
 
         // MOD RF group
-        config.rf_tx_gpio = doc["rfTx"];
-        config.rf_rx_gpio = doc["rfRx"];
+        config.rf.tx_gpio = doc["rfTx"];
+        config.rf.rx_gpio = doc["rfRx"];
 #if defined(T_BEAM_S3_1W)
         // Older builds stored the module Ctrl pin (LNA power) as the TX enable
         // and left the RX enable disabled; the pin now belongs to the RX role.
-        if (config.rf_tx_gpio == 21 && config.rf_rx_gpio == -1)
+        if (config.rf.tx_gpio == 21 && config.rf.rx_gpio == -1)
         {
-            config.rf_tx_gpio = -1;
-            config.rf_rx_gpio = 21;
+            config.rf.tx_gpio = -1;
+            config.rf.rx_gpio = 21;
         }
 #endif
-        config.rf_reset_gpio = doc["rfRST"];
-        config.rf_dio0_gpio = doc["rfDIO0"];
-        config.rf_dio1_gpio = doc["rfDIO1"];
-        config.rf_dio2_gpio = doc["rfDIO2"];
-        config.rf_nss_gpio = doc["rfNSS"];
-        config.rf_sclk_gpio = doc["rfSCK"];
-        config.rf_miso_gpio = doc["rfMISO"];
-        config.rf_mosi_gpio = doc["rfMOSI"];
-        config.rf_tx_active = doc["rfTxAct"];
-        config.rf_rx_active = doc["rfRxAct"];
-        config.rf_reset_active = doc["rfRSTAct"];
-        config.rf_nss_active = doc["rfNSSAct"];
+        config.rf.reset_gpio = doc["rfRST"];
+        config.rf.dio0_gpio = doc["rfDIO0"];
+        config.rf.dio1_gpio = doc["rfDIO1"];
+        config.rf.dio2_gpio = doc["rfDIO2"];
+        config.rf.nss_gpio = doc["rfNSS"];
+        config.rf.sclk_gpio = doc["rfSCK"];
+        config.rf.miso_gpio = doc["rfMISO"];
+        config.rf.mosi_gpio = doc["rfMOSI"];
+        config.rf.tx_active = doc["rfTxAct"];
+        config.rf.rx_active = doc["rfRxAct"];
+        config.rf.reset_active = doc["rfRSTAct"];
+        config.rf.nss_active = doc["rfNSSAct"];
 #ifdef RF2
-        config.rf1_tx_gpio = doc["rf1Tx"];
-        config.rf1_rx_gpio = doc["rf1Rx"];
-        config.rf1_reset_gpio = doc["rf1RST"];
-        config.rf1_dio0_gpio = doc["rf1DIO0"];
-        config.rf1_dio1_gpio = doc["rf1DIO1"];
-        config.rf1_dio2_gpio = doc["rf1DIO2"];
-        config.rf1_nss_gpio = doc["rf1NSS"];
-        config.rf1_sclk_gpio = doc["rf1SCK"];
-        config.rf1_miso_gpio = doc["rf1MISO"];
-        config.rf1_mosi_gpio = doc["rf1MOSI"];
-        config.rf1_tx_active = doc["rf1TxAct"];
-        config.rf1_rx_active = doc["rf1RxAct"];
-        config.rf1_reset_active = doc["rf1RSTAct"];
-        config.rf1_nss_active = doc["rf1NSSAct"];
+        config.rf1.tx_gpio = doc["rf1Tx"];
+        config.rf1.rx_gpio = doc["rf1Rx"];
+        config.rf1.reset_gpio = doc["rf1RST"];
+        config.rf1.dio0_gpio = doc["rf1DIO0"];
+        config.rf1.dio1_gpio = doc["rf1DIO1"];
+        config.rf1.dio2_gpio = doc["rf1DIO2"];
+        config.rf1.nss_gpio = doc["rf1NSS"];
+        config.rf1.sclk_gpio = doc["rf1SCK"];
+        config.rf1.miso_gpio = doc["rf1MISO"];
+        config.rf1.mosi_gpio = doc["rf1MOSI"];
+        config.rf1.tx_active = doc["rf1TxAct"];
+        config.rf1.rx_active = doc["rf1RxAct"];
+        config.rf1.reset_active = doc["rf1RSTAct"];
+        config.rf1.nss_active = doc["rf1NSSAct"];
 #endif
         // MOD I2C group
         config.i2c_enable = doc["i2cEn"];

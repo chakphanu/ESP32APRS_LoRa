@@ -20,8 +20,8 @@ static std::atomic<uint32_t> flagAddFifo{0};
 
 void captureRf1Settings(const Configuration &c)
 {
-    rf1Settings = {c.rf_en, c.rf_type, c.rf_mode, c.rf_ax25, c.rf_cad,
-                   c.rf_dio1_gpio, static_cast<float>(c.rf_lna_ext), c.rf_rx_boost, c.rf_bw};
+    rf1Settings = {c.rf.en, c.rf.type, c.rf.mode, c.rf.ax25, c.rf.cad,
+                   c.rf.dio1_gpio, static_cast<float>(c.rf.lna_ext), c.rf.rx_boost, c.rf.bw};
 }
 
 IRAM_ATTR void fifoAdd(void)
@@ -73,13 +73,13 @@ void startRx()
         // uint8_t syncWord[] = {0x4, 0x1, 0x43};
         uint8_t syncWord[] = {0xd9};
         radioHal->setSyncWord(syncWord, sizeof(syncWord));
-        // if (config.rf_type == RF_SX1272 || config.rf_type == RF_SX1273 || config.rf_type == RF_SX1276 || config.rf_type == RF_SX1278 || config.rf_type == RF_SX1279)
+        // if (config.rf.type == RF_SX1272 || config.rf.type == RF_SX1273 || config.rf.type == RF_SX1276 || config.rf.type == RF_SX1278 || config.rf.type == RF_SX1279)
         //{
 
         // rxTimeout = millis() + 10000;
         //      radioHal->setFifoFullAction(fifoGet);
         //      radioHal->fixedPacketLengthMode(0);
-        //  }else if (config.rf_type == RF_SX1261 || config.rf_type == RF_SX1262 || config.rf_type == RF_SX1268 || config.rf_type == RF_SX126x)
+        //  }else if (config.rf.type == RF_SX1261 || config.rf.type == RF_SX1262 || config.rf.type == RF_SX1268 || config.rf.type == RF_SX126x)
         //  {
         //      radioHal->fixedPacketLengthMode(RADIOLIB_SX126X_MAX_PACKET_LENGTH);
         //}
@@ -90,7 +90,7 @@ void startRx()
     //  radioHal->setSyncWord(syncWord, 3);
     //      radioHal->setCRC(0);
     //      //radioHal->fixedPacketLengthMode(RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK); // payload[168bit:21Byte]+CRC[2Byte]+Flag7E[1Byte]
-    //      if (config.rf_type == RF_SX1261 || config.rf_type == RF_SX1262 || config.rf_type == RF_SX1268 || config.rf_type == RF_SX126x)
+    //      if (config.rf.type == RF_SX1261 || config.rf.type == RF_SX1262 || config.rf.type == RF_SX1268 || config.rf.type == RF_SX126x)
     //          radioHal->fixedPacketLengthMode(RADIOLIB_SX126X_MAX_PACKET_LENGTH);
     //      else
     //          radioHal->fixedPacketLengthMode(RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK);

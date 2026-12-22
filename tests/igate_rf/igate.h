@@ -16,8 +16,11 @@
 
 struct Configuration
 {
-    bool rf_en = true;
-    uint8_t rf_mode = RF_MODE_LoRa;
+    struct
+    {
+        bool en = true;
+        uint8_t mode = RF_MODE_LoRa;
+    } rf;
     bool inet2rf = false;
     uint16_t inet2rfFilter = FILTER_MESSAGE;
     char igate_mycall[10] = "HS5TQA";

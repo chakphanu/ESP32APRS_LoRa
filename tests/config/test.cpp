@@ -11,7 +11,7 @@ static constexpr const char *stage = "/last.tmp";
 static Configuration makeRevision(bool newer)
 {
     Configuration value{};
-    value.rf_freq_offset = newer ? -456 : 123;
+    value.rf.freq_offset = newer ? -456 : 123;
     value.igate_timestamp = !newer;
     value.uart2_enable = !newer;
     value.ppp_flow_ctrl = newer ? 1 : 2;
@@ -27,7 +27,7 @@ static Configuration makeRevision(bool newer)
 
 static void assertRevision(const Configuration &actual, const Configuration &expected)
 {
-    assert(actual.rf_freq_offset == expected.rf_freq_offset);
+    assert(actual.rf.freq_offset == expected.rf.freq_offset);
     assert(actual.igate_timestamp == expected.igate_timestamp);
     assert(actual.uart2_enable == (expected.uart2_enable && SOC_UART_NUM > 2));
     assert(actual.ppp_flow_ctrl == expected.ppp_flow_ctrl);

@@ -46,51 +46,51 @@ bool loadConfiguration(const char *, Configuration &)
 
 static void assertPrimaryModemUnchanged(const Configuration &before)
 {
-    assert(config.rf_en == before.rf_en);
-    assert(config.rf_type == before.rf_type);
-    assert(config.rf_mode == before.rf_mode);
-    assert(config.rf_freq == before.rf_freq);
-    assert(config.rf_freq_offset == before.rf_freq_offset);
-    assert(config.rf_bw == before.rf_bw);
-    assert(config.rf_br == before.rf_br);
-    assert(config.rf_sf == before.rf_sf);
-    assert(config.rf_cr == before.rf_cr);
-    assert(config.rf_sync == before.rf_sync);
-    assert(config.rf_power == before.rf_power);
-    assert(config.rf_preamable == before.rf_preamable);
-    assert(config.rf_lna == before.rf_lna);
-    assert(config.rf_ax25 == before.rf_ax25);
-    assert(config.rf_shaping == before.rf_shaping);
-    assert(config.rf_encoding == before.rf_encoding);
-    assert(config.rf_rx_boost == before.rf_rx_boost);
-    assert(config.rf_cad == before.rf_cad);
-    assert(config.rf_tx_gpio == before.rf_tx_gpio);
-    assert(config.rf_tx_active == before.rf_tx_active);
+    assert(config.rf.en == before.rf.en);
+    assert(config.rf.type == before.rf.type);
+    assert(config.rf.mode == before.rf.mode);
+    assert(config.rf.freq == before.rf.freq);
+    assert(config.rf.freq_offset == before.rf.freq_offset);
+    assert(config.rf.bw == before.rf.bw);
+    assert(config.rf.br == before.rf.br);
+    assert(config.rf.sf == before.rf.sf);
+    assert(config.rf.cr == before.rf.cr);
+    assert(config.rf.sync == before.rf.sync);
+    assert(config.rf.power == before.rf.power);
+    assert(config.rf.preamble == before.rf.preamble);
+    assert(config.rf.lna == before.rf.lna);
+    assert(config.rf.ax25 == before.rf.ax25);
+    assert(config.rf.shaping == before.rf.shaping);
+    assert(config.rf.encoding == before.rf.encoding);
+    assert(config.rf.rx_boost == before.rf.rx_boost);
+    assert(config.rf.cad == before.rf.cad);
+    assert(config.rf.tx_gpio == before.rf.tx_gpio);
+    assert(config.rf.tx_active == before.rf.tx_active);
 }
 
 #ifdef RF2
 static void assertSecondaryModemUnchanged(const Configuration &before)
 {
-    assert(config.rf1_en == before.rf1_en);
-    assert(config.rf1_type == before.rf1_type);
-    assert(config.rf1_mode == before.rf1_mode);
-    assert(config.rf1_freq == before.rf1_freq);
-    assert(config.rf1_freq_offset == before.rf1_freq_offset);
-    assert(config.rf1_bw == before.rf1_bw);
-    assert(config.rf1_br == before.rf1_br);
-    assert(config.rf1_sf == before.rf1_sf);
-    assert(config.rf1_cr == before.rf1_cr);
-    assert(config.rf1_sync == before.rf1_sync);
-    assert(config.rf1_power == before.rf1_power);
-    assert(config.rf1_preamable == before.rf1_preamable);
-    assert(config.rf1_lna == before.rf1_lna);
-    assert(config.rf1_ax25 == before.rf1_ax25);
-    assert(config.rf1_shaping == before.rf1_shaping);
-    assert(config.rf1_encoding == before.rf1_encoding);
-    assert(config.rf1_rx_boost == before.rf1_rx_boost);
-    assert(config.rf1_cad == before.rf1_cad);
-    assert(config.rf1_tx_gpio == before.rf1_tx_gpio);
-    assert(config.rf1_tx_active == before.rf1_tx_active);
+    assert(config.rf1.en == before.rf1.en);
+    assert(config.rf1.type == before.rf1.type);
+    assert(config.rf1.mode == before.rf1.mode);
+    assert(config.rf1.freq == before.rf1.freq);
+    assert(config.rf1.freq_offset == before.rf1.freq_offset);
+    assert(config.rf1.bw == before.rf1.bw);
+    assert(config.rf1.br == before.rf1.br);
+    assert(config.rf1.sf == before.rf1.sf);
+    assert(config.rf1.cr == before.rf1.cr);
+    assert(config.rf1.sync == before.rf1.sync);
+    assert(config.rf1.power == before.rf1.power);
+    assert(config.rf1.preamble == before.rf1.preamble);
+    assert(config.rf1.lna == before.rf1.lna);
+    assert(config.rf1.ax25 == before.rf1.ax25);
+    assert(config.rf1.shaping == before.rf1.shaping);
+    assert(config.rf1.encoding == before.rf1.encoding);
+    assert(config.rf1.rx_boost == before.rf1.rx_boost);
+    assert(config.rf1.cad == before.rf1.cad);
+    assert(config.rf1.tx_gpio == before.rf1.tx_gpio);
+    assert(config.rf1.tx_active == before.rf1.tx_active);
 }
 #endif
 
@@ -127,37 +127,37 @@ static void setting(const char *name, const char *input, const char *output, con
 static void testSecondaryRadio()
 {
 #ifdef RF2
-    setting("AT+RF1_TX_GPIO", "14", "14", config.rf1_tx_gpio, 14);
-    setting("AT+RF1_TX_ACTIVE", "0", "0", config.rf1_tx_active, false);
-    setting("AT+RF1_EN", "1", "1", config.rf1_en, true);
-    setting("AT+RF1_EN", "0", "0", config.rf1_en, false);
+    setting("AT+RF1_TX_GPIO", "14", "14", config.rf1.tx_gpio, 14);
+    setting("AT+RF1_TX_ACTIVE", "0", "0", config.rf1.tx_active, false);
+    setting("AT+RF1_EN", "1", "1", config.rf1.en, true);
+    setting("AT+RF1_EN", "0", "0", config.rf1.en, false);
     expect("AT+RF1_EN=2", "ERR");
     expect("AT+RF1_EN=01", "ERR");
     expect("AT+RF1_EN=1?", "ERR");
     expect("AT+RF1_EN= 1", "ERR");
-    assert(!config.rf1_en);
-    setting("AT+RF1_TYPE", "5", "5", config.rf1_type, RF_SX1268);
-    setting("AT+RF1_MODE", "4", "4", config.rf1_mode, RF_MODE_GFSK);
-    setting("AT+RF1_FREQ", "434.12503", "434.12503", config.rf1_freq, 434.12503f);
-    setting("AT+RF1_FREQ_OFFSET", "125", "125", config.rf1_freq_offset, 125);
-    setting("AT+RF1_FREQ_OFFSET", "-1000001", "-1000000", config.rf1_freq_offset, -RF_FREQ_OFFSET_MAX);
-    setting("AT+RF1_FREQ_OFFSET", "1000001", "1000000", config.rf1_freq_offset, RF_FREQ_OFFSET_MAX);
-    setting("AT+RF1_BW", "250", "250.00", config.rf1_bw, 250.0f);
-    setting("AT+RF1_BR", "19.2", "19.20", config.rf1_br, 19.2f);
-    setting("AT+RF1_SF", "9", "9", config.rf1_sf, 9);
-    setting("AT+RF1_CR", "7", "7", config.rf1_cr, 7);
-    setting("AT+RF1_SYNC", "52", "52", config.rf1_sync, 52);
-    setting("AT+RF1_POWER", "17", "17", config.rf1_power, 17);
-    setting("AT+RF1_PREAMABLE", "8", "8", config.rf1_preamable, 8);
-    setting("AT+RF1_LNA", "3", "3", config.rf1_lna, 3);
-    setting("AT+RF1_AX25", "0", "0", config.rf1_ax25, false);
-    setting("AT+RF1_AX25", "1", "1", config.rf1_ax25, true);
-    setting("AT+RF1_SHAPING", "2", "2", config.rf1_shaping, 2);
-    setting("AT+RF1_ENCODING", "1", "1", config.rf1_encoding, 1);
-    setting("AT+RF1_RX_BOOST", "0", "0", config.rf1_rx_boost, false);
-    setting("AT+RF1_RX_BOOST", "1", "1", config.rf1_rx_boost, true);
-    setting("AT+RF1_CAD", "0", "0", config.rf1_cad, false);
-    setting("AT+RF1_CAD", "1", "1", config.rf1_cad, true);
+    assert(!config.rf1.en);
+    setting("AT+RF1_TYPE", "5", "5", config.rf1.type, RF_SX1268);
+    setting("AT+RF1_MODE", "4", "4", config.rf1.mode, RF_MODE_GFSK);
+    setting("AT+RF1_FREQ", "434.12503", "434.12503", config.rf1.freq, 434.12503f);
+    setting("AT+RF1_FREQ_OFFSET", "125", "125", config.rf1.freq_offset, 125);
+    setting("AT+RF1_FREQ_OFFSET", "-1000001", "-1000000", config.rf1.freq_offset, -RF_FREQ_OFFSET_MAX);
+    setting("AT+RF1_FREQ_OFFSET", "1000001", "1000000", config.rf1.freq_offset, RF_FREQ_OFFSET_MAX);
+    setting("AT+RF1_BW", "250", "250.00", config.rf1.bw, 250.0f);
+    setting("AT+RF1_BR", "19.2", "19.20", config.rf1.br, 19.2f);
+    setting("AT+RF1_SF", "9", "9", config.rf1.sf, 9);
+    setting("AT+RF1_CR", "7", "7", config.rf1.cr, 7);
+    setting("AT+RF1_SYNC", "52", "52", config.rf1.sync, 52);
+    setting("AT+RF1_POWER", "17", "17", config.rf1.power, 17);
+    setting("AT+RF1_PREAMABLE", "8", "8", config.rf1.preamble, 8);
+    setting("AT+RF1_LNA", "3", "3", config.rf1.lna, 3);
+    setting("AT+RF1_AX25", "0", "0", config.rf1.ax25, false);
+    setting("AT+RF1_AX25", "1", "1", config.rf1.ax25, true);
+    setting("AT+RF1_SHAPING", "2", "2", config.rf1.shaping, 2);
+    setting("AT+RF1_ENCODING", "1", "1", config.rf1.encoding, 1);
+    setting("AT+RF1_RX_BOOST", "0", "0", config.rf1.rx_boost, false);
+    setting("AT+RF1_RX_BOOST", "1", "1", config.rf1.rx_boost, true);
+    setting("AT+RF1_CAD", "0", "0", config.rf1.cad, false);
+    setting("AT+RF1_CAD", "1", "1", config.rf1.cad, true);
     expect("AT+RF1_FREQ_OFFSET_EXTRA=0", "ERR");
     expect("AT+RF1_FREQ_EXTRA?", "ERR");
     expect("AT+RF1_FREQ?extra", "ERR");
@@ -182,41 +182,41 @@ static void testRadio()
 {
     // Configure the secondary modem first, then write distinct primary values.
     testSecondaryRadio();
-    setting("AT+RF_EN", "1", "1", config.rf_en, true);
-    setting("AT+RF_EN", "0", "0", config.rf_en, false);
+    setting("AT+RF_EN", "1", "1", config.rf.en, true);
+    setting("AT+RF_EN", "0", "0", config.rf.en, false);
     expect("AT+RF_EN=2", "ERR");
     expect("AT+RF_EN=01", "ERR");
     expect("AT+RF_EN=1?", "ERR");
     expect("AT+RF_EN= 1", "ERR");
-    assert(!config.rf_en);
-    setting("AT+RF_EN", "1", "1", config.rf_en, true);
-    setting("AT+RF_TYPE", "4", "4", config.rf_type, RF_SX1262);
-    setting("AT+RF_MODE", "1", "1", config.rf_mode, RF_MODE_LoRa);
+    assert(!config.rf.en);
+    setting("AT+RF_EN", "1", "1", config.rf.en, true);
+    setting("AT+RF_TYPE", "4", "4", config.rf.type, RF_SX1262);
+    setting("AT+RF_MODE", "1", "1", config.rf.mode, RF_MODE_LoRa);
     // Preserve the existing Arduino numeric conversion policy.
-    setting("AT+RF_FREQ", "", "0.00000", config.rf_freq, 0.0f);
-    setting("AT+RF_FREQ_OFFSET", "-125Hz", "-125", config.rf_freq_offset, -125);
-    setting("AT+RF_FREQ", "433.37503", "433.37503", config.rf_freq, 433.37503f);
-    setting("AT+RF_FREQ_OFFSET", "-125", "-125", config.rf_freq_offset, -125);
-    setting("AT+RF_FREQ_OFFSET", "1000001", "1000000", config.rf_freq_offset, RF_FREQ_OFFSET_MAX);
-    setting("AT+RF_FREQ_OFFSET", "-1000001", "-1000000", config.rf_freq_offset, -RF_FREQ_OFFSET_MAX);
-    setting("AT+RF_BW", "125.5", "125.50", config.rf_bw, 125.5f);
-    setting("AT+RF_BR", "9.6", "9.60", config.rf_br, 9.6f);
-    setting("AT+RF_SF", "12", "12", config.rf_sf, 12);
-    setting("AT+RF_CR", "5", "5", config.rf_cr, 5);
-    setting("AT+RF_SYNC", "18", "18", config.rf_sync, 18);
-    setting("AT+RF_POWER", "-4", "-4", config.rf_power, -4);
-    setting("AT+RF_PREAMABLE", "16", "16", config.rf_preamable, 16);
-    setting("AT+RF_LNA", "2", "2", config.rf_lna, 2);
-    setting("AT+RF_AX25", "1", "1", config.rf_ax25, true);
-    setting("AT+RF_AX25", "0", "0", config.rf_ax25, false);
-    setting("AT+RF_SHAPING", "1", "1", config.rf_shaping, 1);
-    setting("AT+RF_ENCODING", "2", "2", config.rf_encoding, 2);
-    setting("AT+RF_RX_BOOST", "1", "1", config.rf_rx_boost, true);
-    setting("AT+RF_RX_BOOST", "0", "0", config.rf_rx_boost, false);
-    setting("AT+RF_CAD", "1", "1", config.rf_cad, true);
-    setting("AT+RF_CAD", "0", "0", config.rf_cad, false);
-    setting("AT+RF_TX_GPIO", "12", "12", config.rf_tx_gpio, 12);
-    setting("AT+RF_TX_ACTIVE", "1", "1", config.rf_tx_active, true);
+    setting("AT+RF_FREQ", "", "0.00000", config.rf.freq, 0.0f);
+    setting("AT+RF_FREQ_OFFSET", "-125Hz", "-125", config.rf.freq_offset, -125);
+    setting("AT+RF_FREQ", "433.37503", "433.37503", config.rf.freq, 433.37503f);
+    setting("AT+RF_FREQ_OFFSET", "-125", "-125", config.rf.freq_offset, -125);
+    setting("AT+RF_FREQ_OFFSET", "1000001", "1000000", config.rf.freq_offset, RF_FREQ_OFFSET_MAX);
+    setting("AT+RF_FREQ_OFFSET", "-1000001", "-1000000", config.rf.freq_offset, -RF_FREQ_OFFSET_MAX);
+    setting("AT+RF_BW", "125.5", "125.50", config.rf.bw, 125.5f);
+    setting("AT+RF_BR", "9.6", "9.60", config.rf.br, 9.6f);
+    setting("AT+RF_SF", "12", "12", config.rf.sf, 12);
+    setting("AT+RF_CR", "5", "5", config.rf.cr, 5);
+    setting("AT+RF_SYNC", "18", "18", config.rf.sync, 18);
+    setting("AT+RF_POWER", "-4", "-4", config.rf.power, -4);
+    setting("AT+RF_PREAMABLE", "16", "16", config.rf.preamble, 16);
+    setting("AT+RF_LNA", "2", "2", config.rf.lna, 2);
+    setting("AT+RF_AX25", "1", "1", config.rf.ax25, true);
+    setting("AT+RF_AX25", "0", "0", config.rf.ax25, false);
+    setting("AT+RF_SHAPING", "1", "1", config.rf.shaping, 1);
+    setting("AT+RF_ENCODING", "2", "2", config.rf.encoding, 2);
+    setting("AT+RF_RX_BOOST", "1", "1", config.rf.rx_boost, true);
+    setting("AT+RF_RX_BOOST", "0", "0", config.rf.rx_boost, false);
+    setting("AT+RF_CAD", "1", "1", config.rf.cad, true);
+    setting("AT+RF_CAD", "0", "0", config.rf.cad, false);
+    setting("AT+RF_TX_GPIO", "12", "12", config.rf.tx_gpio, 12);
+    setting("AT+RF_TX_ACTIVE", "1", "1", config.rf.tx_active, true);
 
     // Repeat secondary commands against the configured primary modem.
     testSecondaryRadio();
@@ -312,7 +312,7 @@ static void testEditFailure()
     expect("AT", "OK");
     expect("AT+WIFI_STATUS?", "WiFi Status: Connected");
     expect("AT+SAVECONFIG", "Failed to Save Configuration");
-    assert(config.rf_freq == before.rf_freq && config.synctime == before.synctime);
+    assert(config.rf.freq == before.rf.freq && config.synctime == before.synctime);
     assert(config.wifi_mode == before.wifi_mode && config.timeZone == before.timeZone);
     fw::settings::editAvailable = true;
 }

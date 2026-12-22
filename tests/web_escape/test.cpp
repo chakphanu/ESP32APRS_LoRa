@@ -35,7 +35,7 @@ static bool captureUiBasePosition(double &lat, double &lon)
 }
 
 constexpr int RF_MODE_AIS = 3;
-static struct { int rf_mode = 1; } config;
+static struct { struct { int mode = 1; } rf; } config;
 static std::string sent;
 static struct {
     void send(const char *text, const char *type, unsigned long, int)

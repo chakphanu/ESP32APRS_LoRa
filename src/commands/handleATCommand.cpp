@@ -1901,267 +1901,267 @@ String handleATCommand(String cmd, size_t replyLimit)
     }
 
     if (cmd == "AT+RF_TX_GPIO?")
-        return String(config.rf_tx_gpio);
+        return String(config.rf.tx_gpio);
     else if (cmd.startsWith("AT+RF_TX_GPIO="))
     {
-        config.rf_tx_gpio = cmd.substring(14).toInt();
+        config.rf.tx_gpio = cmd.substring(14).toInt();
         return "OK";
     }
 
     if (cmd == "AT+RF_RX_GPIO?")
-        return String(config.rf_rx_gpio);
+        return String(config.rf.rx_gpio);
     else if (cmd.startsWith("AT+RF_RX_GPIO="))
     {
-        config.rf_rx_gpio = cmd.substring(14).toInt();
+        config.rf.rx_gpio = cmd.substring(14).toInt();
         return "OK";
     }
 
     if (cmd == "AT+RF_DIO1_GPIO?")
-        return String(config.rf_dio1_gpio);
+        return String(config.rf.dio1_gpio);
     else if (cmd.startsWith("AT+RF_DIO1_GPIO="))
     {
-        config.rf_dio1_gpio = cmd.substring(16).toInt();
+        config.rf.dio1_gpio = cmd.substring(16).toInt();
         return "OK";
     }
 
     if (cmd == "AT+RF_RESET_GPIO?")
-        return String(config.rf_reset_gpio);
+        return String(config.rf.reset_gpio);
     else if (cmd.startsWith("AT+RF_RESET_GPIO="))
     {
-        config.rf_reset_gpio = cmd.substring(17).toInt();
+        config.rf.reset_gpio = cmd.substring(17).toInt();
         return "OK";
     }
 
     if (cmd == "AT+RF_DIO0_GPIO?")
-        return String(config.rf_dio0_gpio);
+        return String(config.rf.dio0_gpio);
     else if (cmd.startsWith("AT+RF_DIO0_GPIO="))
     {
-        config.rf_dio0_gpio = cmd.substring(16).toInt();
+        config.rf.dio0_gpio = cmd.substring(16).toInt();
         return "OK";
     }
 
     if (cmd == "AT+RF_DIO2_GPIO?")
-        return String(config.rf_dio2_gpio);
+        return String(config.rf.dio2_gpio);
     else if (cmd.startsWith("AT+RF_DIO2_GPIO="))
     {
-        config.rf_dio2_gpio = cmd.substring(16).toInt();
+        config.rf.dio2_gpio = cmd.substring(16).toInt();
         return "OK";
     }
 
     if (cmd == "AT+RF_NSS_GPIO?")
-        return String(config.rf_nss_gpio);
+        return String(config.rf.nss_gpio);
     else if (cmd.startsWith("AT+RF_NSS_GPIO="))
     {
-        config.rf_nss_gpio = cmd.substring(15).toInt();
+        config.rf.nss_gpio = cmd.substring(15).toInt();
         return "OK";
     }
 
     if (cmd == "AT+RF_SCLK_GPIO?")
-        return String(config.rf_sclk_gpio);
+        return String(config.rf.sclk_gpio);
     else if (cmd.startsWith("AT+RF_SCLK_GPIO="))
     {
-        config.rf_sclk_gpio = cmd.substring(16).toInt();
+        config.rf.sclk_gpio = cmd.substring(16).toInt();
         return "OK";
     }
 
     if (cmd == "AT+RF_MISO_GPIO?")
-        return String(config.rf_miso_gpio);
+        return String(config.rf.miso_gpio);
     else if (cmd.startsWith("AT+RF_MISO_GPIO="))
     {
-        config.rf_miso_gpio = cmd.substring(16).toInt();
+        config.rf.miso_gpio = cmd.substring(16).toInt();
         return "OK";
     }
 
     if (cmd == "AT+RF_MOSI_GPIO?")
-        return String(config.rf_mosi_gpio);
+        return String(config.rf.mosi_gpio);
     else if (cmd.startsWith("AT+RF_MOSI_GPIO="))
     {
-        config.rf_mosi_gpio = cmd.substring(16).toInt();
+        config.rf.mosi_gpio = cmd.substring(16).toInt();
         return "OK";
     }
 
     if (cmd == "AT+RF_TX_ACTIVE?")
-        return String(config.rf_tx_active ? "1" : "0");
+        return String(config.rf.tx_active ? "1" : "0");
     else if (cmd == "AT+RF_TX_ACTIVE=1")
     {
-        config.rf_tx_active = true;
+        config.rf.tx_active = true;
         return "OK";
     }
     else if (cmd == "AT+RF_TX_ACTIVE=0")
     {
-        config.rf_tx_active = false;
+        config.rf.tx_active = false;
         return "OK";
     }
 
     if (cmd == "AT+RF_RX_ACTIVE?")
-        return String(config.rf_rx_active ? "1" : "0");
+        return String(config.rf.rx_active ? "1" : "0");
     else if (cmd == "AT+RF_RX_ACTIVE=1")
     {
-        config.rf_rx_active = true;
+        config.rf.rx_active = true;
         return "OK";
     }
     else if (cmd == "AT+RF_RX_ACTIVE=0")
     {
-        config.rf_rx_active = false;
+        config.rf.rx_active = false;
         return "OK";
     }
 
     if (cmd == "AT+RF_RESET_ACTIVE?")
-        return String(config.rf_reset_active ? "1" : "0");
+        return String(config.rf.reset_active ? "1" : "0");
     else if (cmd == "AT+RF_RESET_ACTIVE=1")
     {
-        config.rf_reset_active = true;
+        config.rf.reset_active = true;
         return "OK";
     }
     else if (cmd == "AT+RF_RESET_ACTIVE=0")
     {
-        config.rf_reset_active = false;
+        config.rf.reset_active = false;
         return "OK";
     }
 
     if (cmd == "AT+RF_NSS_ACTIVE?")
-        return String(config.rf_nss_active ? "1" : "0");
+        return String(config.rf.nss_active ? "1" : "0");
     else if (cmd == "AT+RF_NSS_ACTIVE=1")
     {
-        config.rf_nss_active = true;
+        config.rf.nss_active = true;
         return "OK";
     }
     else if (cmd == "AT+RF_NSS_ACTIVE=0")
     {
-        config.rf_nss_active = false;
+        config.rf.nss_active = false;
         return "OK";
     }
 
 #ifdef RF2
     if (cmd == "AT+RF1_TX_GPIO?")
-        return String(config.rf1_tx_gpio);
+        return String(config.rf1.tx_gpio);
     else if (cmd.startsWith("AT+RF1_TX_GPIO="))
     {
-        config.rf1_tx_gpio = cmd.substring(15).toInt();
+        config.rf1.tx_gpio = cmd.substring(15).toInt();
         return "OK";
     }
 
     if (cmd == "AT+RF1_RX_GPIO?")
-        return String(config.rf1_rx_gpio);
+        return String(config.rf1.rx_gpio);
     else if (cmd.startsWith("AT+RF1_RX_GPIO="))
     {
-        config.rf1_rx_gpio = cmd.substring(15).toInt();
+        config.rf1.rx_gpio = cmd.substring(15).toInt();
         return "OK";
     }
 
     if (cmd == "AT+RF1_DIO1_GPIO?")
-        return String(config.rf1_dio1_gpio);
+        return String(config.rf1.dio1_gpio);
     else if (cmd.startsWith("AT+RF1_DIO1_GPIO="))
     {
-        config.rf1_dio1_gpio = cmd.substring(17).toInt();
+        config.rf1.dio1_gpio = cmd.substring(17).toInt();
         return "OK";
     }
 
     if (cmd == "AT+RF1_RESET_GPIO?")
-        return String(config.rf1_reset_gpio);
+        return String(config.rf1.reset_gpio);
     else if (cmd.startsWith("AT+RF1_RESET_GPIO="))
     {
-        config.rf1_reset_gpio = cmd.substring(18).toInt();
+        config.rf1.reset_gpio = cmd.substring(18).toInt();
         return "OK";
     }
 
     if (cmd == "AT+RF1_DIO0_GPIO?")
-        return String(config.rf1_dio0_gpio);
+        return String(config.rf1.dio0_gpio);
     else if (cmd.startsWith("AT+RF1_DIO0_GPIO="))
     {
-        config.rf1_dio0_gpio = cmd.substring(17).toInt();
+        config.rf1.dio0_gpio = cmd.substring(17).toInt();
         return "OK";
     }
 
     if (cmd == "AT+RF1_DIO2_GPIO?")
-        return String(config.rf1_dio2_gpio);
+        return String(config.rf1.dio2_gpio);
     else if (cmd.startsWith("AT+RF1_DIO2_GPIO="))
     {
-        config.rf1_dio2_gpio = cmd.substring(17).toInt();
+        config.rf1.dio2_gpio = cmd.substring(17).toInt();
         return "OK";
     }
 
     if (cmd == "AT+RF1_NSS_GPIO?")
-        return String(config.rf1_nss_gpio);
+        return String(config.rf1.nss_gpio);
     else if (cmd.startsWith("AT+RF1_NSS_GPIO="))
     {
-        config.rf1_nss_gpio = cmd.substring(16).toInt();
+        config.rf1.nss_gpio = cmd.substring(16).toInt();
         return "OK";
     }
 
     if (cmd == "AT+RF1_SCLK_GPIO?")
-        return String(config.rf1_sclk_gpio);
+        return String(config.rf1.sclk_gpio);
     else if (cmd.startsWith("AT+RF1_SCLK_GPIO="))
     {
-        config.rf1_sclk_gpio = cmd.substring(17).toInt();
+        config.rf1.sclk_gpio = cmd.substring(17).toInt();
         return "OK";
     }
 
     if (cmd == "AT+RF1_MISO_GPIO?")
-        return String(config.rf1_miso_gpio);
+        return String(config.rf1.miso_gpio);
     else if (cmd.startsWith("AT+RF1_MISO_GPIO="))
     {
-        config.rf1_miso_gpio = cmd.substring(17).toInt();
+        config.rf1.miso_gpio = cmd.substring(17).toInt();
         return "OK";
     }
 
     if (cmd == "AT+RF1_MOSI_GPIO?")
-        return String(config.rf1_mosi_gpio);
+        return String(config.rf1.mosi_gpio);
     else if (cmd.startsWith("AT+RF1_MOSI_GPIO="))
     {
-        config.rf1_mosi_gpio = cmd.substring(17).toInt();
+        config.rf1.mosi_gpio = cmd.substring(17).toInt();
         return "OK";
     }
 
     if (cmd == "AT+RF1_TX_ACTIVE?")
-        return String(config.rf1_tx_active ? "1" : "0");
+        return String(config.rf1.tx_active ? "1" : "0");
     else if (cmd == "AT+RF1_TX_ACTIVE=1")
     {
-        config.rf1_tx_active = true;
+        config.rf1.tx_active = true;
         return "OK";
     }
     else if (cmd == "AT+RF1_TX_ACTIVE=0")
     {
-        config.rf1_tx_active = false;
+        config.rf1.tx_active = false;
         return "OK";
     }
 
     if (cmd == "AT+RF1_RX_ACTIVE?")
-        return String(config.rf1_rx_active ? "1" : "0");
+        return String(config.rf1.rx_active ? "1" : "0");
     else if (cmd == "AT+RF1_RX_ACTIVE=1")
     {
-        config.rf1_rx_active = true;
+        config.rf1.rx_active = true;
         return "OK";
     }
     else if (cmd == "AT+RF1_RX_ACTIVE=0")
     {
-        config.rf1_rx_active = false;
+        config.rf1.rx_active = false;
         return "OK";
     }
 
     if (cmd == "AT+RF1_RESET_ACTIVE?")
-        return String(config.rf1_reset_active ? "1" : "0");
+        return String(config.rf1.reset_active ? "1" : "0");
     else if (cmd == "AT+RF1_RESET_ACTIVE=1")
     {
-        config.rf1_reset_active = true;
+        config.rf1.reset_active = true;
         return "OK";
     }
     else if (cmd == "AT+RF1_RESET_ACTIVE=0")
     {
-        config.rf1_reset_active = false;
+        config.rf1.reset_active = false;
         return "OK";
     }
 
     if (cmd == "AT+RF1_NSS_ACTIVE?")
-        return String(config.rf1_nss_active ? "1" : "0");
+        return String(config.rf1.nss_active ? "1" : "0");
     else if (cmd == "AT+RF1_NSS_ACTIVE=1")
     {
-        config.rf1_nss_active = true;
+        config.rf1.nss_active = true;
         return "OK";
     }
     else if (cmd == "AT+RF1_NSS_ACTIVE=0")
     {
-        config.rf1_nss_active = false;
+        config.rf1.nss_active = false;
         return "OK";
     }
 

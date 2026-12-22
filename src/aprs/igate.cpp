@@ -166,10 +166,10 @@ int igateProcess(AX25Msg &packet)
     // INET-to-RF uses the primary radio. An unwrapped third-party origin
     // was not heard directly, so do not advertise a message return route.
     // https://www.aprs-is.net/q.aspx (Client Generated)
-    const bool txMode = config.rf_mode == RF_MODE_LoRa || config.rf_mode == RF_MODE_G3RUH ||
-                        config.rf_mode == RF_MODE_GFSK;
+    const bool txMode = config.rf.mode == RF_MODE_LoRa || config.rf.mode == RF_MODE_G3RUH ||
+                        config.rf.mode == RF_MODE_GFSK;
     const bool canMessage = !inner && config.inet2rf && (config.inet2rfFilter & FILTER_MESSAGE) &&
-                            config.rf_en && txMode && strlen(config.igate_mycall) <= 6;
+                            config.rf.en && txMode && strlen(config.igate_mycall) <= 6;
     const size_t payloadLen = end - data;
     if (!line.concat(canMessage ? ",qAR," : ",qAO,") || !line.concat(station) ||
         !line.concat(':') || line.length() + payloadLen > maxLine ||

@@ -30,7 +30,7 @@ static bool frameQueued(size_t length)
 static void setup(int mode, int type, int8_t dio1)
 {
     configure(mode, type, true, true);
-    config.rf1_dio1_gpio = dio1;
+    config.rf1.dio1_gpio = dio1;
     init();
 }
 
@@ -119,7 +119,7 @@ static void channelActivity()
 {
     clockMs = UINT32_MAX - 100;
     setup(RF_MODE_LoRa, RF_SX1262, 22);
-    config.rf1_cad = true;
+    config.rf1.cad = true;
     radio.fixedLength = -1;
     // A received frame comes before the scan.
     queueFrame(90);
@@ -137,7 +137,7 @@ static void channelActivity()
     radio.cadResult = RADIOLIB_CHANNEL_FREE;
     assert(pass() && radio.tx.size() == 90 && radio.scans == 2 && radio.fixedLength == -1);
     // RF2 disabled on air: the pass that finishes the frame also shuts it down.
-    config.rf1_en = false;
+    config.rf1.en = false;
     radio.dio();
     assert(pass() && !rf2TxActive && rxState1.disabled() && !radioHal1);
 }

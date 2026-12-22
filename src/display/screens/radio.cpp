@@ -24,16 +24,16 @@ bool radioDisp()
     display.setCursor(21, 1);
     display.print("RADIO");
     display.setTextColor(WHITE);
-    // str = String(config.rf_freq, 3) + " MHz";
+    // str = String(config.rf.freq, 3) + " MHz";
     // x = str.length() * 6;
     // display.setCursor(126 - x, 18);
     display.setCursor(0, 12);
-    display.printf("%.3f Mhz", config.rf_freq);
+    display.printf("%.3f Mhz", config.rf.freq);
     display.setCursor(0, 22);
-    display.printf("BW: %.1fKhz", config.rf_bw);
-    int txPwr = config.rf_power + config.rf_pa;
-    if (txPwr > config.rf_max_power)
-        txPwr = config.rf_max_power;
+    display.printf("BW: %.1fKhz", config.rf.bw);
+    int txPwr = config.rf.power + config.rf.pa;
+    if (txPwr > config.rf.max_power)
+        txPwr = config.rf.max_power;
     if (txPwr >= 0)
         str = "Pwr:+" + String(txPwr) + " dBm";
     else
@@ -58,28 +58,28 @@ bool radioDisp()
 
     display.setCursor(3, 18);
     display.print("Frequency");
-    str = String(config.rf_freq, 3) + " MHz";
+    str = String(config.rf.freq, 3) + " MHz";
     x = str.length() * 6;
     display.setCursor(126 - x, 18);
     display.print(str);
 
     display.setCursor(3, 26);
     display.print("Bandwidth");
-    str = String(config.rf_bw, 2) + " Khz";
+    str = String(config.rf.bw, 2) + " Khz";
     x = str.length() * 6;
     display.setCursor(126 - x, 26);
     display.print(str);
 
     display.setCursor(3, 35);
     display.print("Spread Factor");
-    str = String(config.rf_sf);
+    str = String(config.rf.sf);
     x = str.length() * 6;
     display.setCursor(126 - x, 35);
     display.print(str);
 
     display.setCursor(3, 44);
     display.print("Coding Rate");
-    str = String(config.rf_cr);
+    str = String(config.rf.cr);
     x = str.length() * 6;
     display.setCursor(126 - x, 44);
     display.print(str);
@@ -87,9 +87,9 @@ bool radioDisp()
     display.setCursor(3, 53);
     display.print("TX Power");
     // str = "V" + String(VERSION);
-    int txPwr = config.rf_power + config.rf_pa;
-    if (txPwr > config.rf_max_power)
-        txPwr = config.rf_max_power;
+    int txPwr = config.rf.power + config.rf.pa;
+    if (txPwr > config.rf.max_power)
+        txPwr = config.rf.max_power;
     if (txPwr >= 0)
         str = "+" + String(txPwr) + " dBm";
     else
@@ -108,7 +108,7 @@ bool radioDisp()
     display.setTextSize(1);
     display.setFont(&FreeSansBold9pt7b);
     display.setTextColor(BLACK);
-    if (config.rf_en)
+    if (config.rf.en)
         display.print("RADIO [ON]");
     else
         display.print("RADIO [OFF]");
@@ -119,37 +119,37 @@ bool radioDisp()
 
     display.setCursor(3, 18);
     display.print("Frequency");
-    str = String(config.rf_freq, 3) + " MHz";
+    str = String(config.rf.freq, 3) + " MHz";
     x = str.length() * 6;
     display.setCursor(158 - x, 18);
     display.print(str);
 
     display.setCursor(3, 28);
     display.print("Bandwidth");
-    str = String(config.rf_bw, 2) + " Khz";
+    str = String(config.rf.bw, 2) + " Khz";
     x = str.length() * 6;
     display.setCursor(158 - x, 28);
     display.print(str);
 
     display.setCursor(3, 38);
     display.print("Spread Factor");
-    str = String(config.rf_sf);
+    str = String(config.rf.sf);
     x = str.length() * 6;
     display.setCursor(158 - x, 38);
     display.print(str);
 
     display.setCursor(3, 48);
     display.print("Coding Rate");
-    str = String(config.rf_cr);
+    str = String(config.rf.cr);
     x = str.length() * 6;
     display.setCursor(158 - x, 48);
     display.print(str);
 
     display.setCursor(3, 58);
     display.print("TX Power");
-    int txPwr = config.rf_power + config.rf_pa;
-    if (txPwr > config.rf_max_power)
-        txPwr = config.rf_max_power;
+    int txPwr = config.rf.power + config.rf.pa;
+    if (txPwr > config.rf.max_power)
+        txPwr = config.rf.max_power;
     if (txPwr >= 0)
         str = "+" + String(txPwr) + " dBm";
     else

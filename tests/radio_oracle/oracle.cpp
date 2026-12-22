@@ -40,9 +40,9 @@ void digitalWrite(int pin,int level){
 }
 int digitalRead(int pin){
 #ifdef RF2
-    if(pin==config.rf1_dio0_gpio)return radios[1].busy;
+    if(pin==config.rf1.dio0_gpio)return radios[1].busy;
 #endif
-    assert(pin==config.rf_dio0_gpio);return radios[0].busy;
+    assert(pin==config.rf.dio0_gpio);return radios[0].busy;
 }
 uint8_t spiTransfer(uint8_t out){
     assert(selectedCs>=0);
@@ -129,22 +129,22 @@ static Bytes fixtureAis(){
     return transform(stuffWithCrc(msg),true,false);
 }
 static void configure(int mode,int type,bool fifo,bool ax25){
-    config.rf_en=true;config.rf_mode=mode;config.rf_type=type;config.rf_ax25=ax25;
-    config.rf_nss_gpio=15;config.rf_dio0_gpio=4;config.rf_dio1_gpio=fifo||type==RF_SX1262?1:-1;
-    config.rf_reset_gpio=3;config.rf_rx_gpio=21;config.rf_tx_gpio=-1;
-    config.rf_sclk_gpio=13;config.rf_miso_gpio=12;config.rf_mosi_gpio=11;
-    config.rf_freq=433.775;config.rf_freq_offset=1200;config.rf_bw=125;config.rf_sf=12;
-    config.rf_cr=5;config.rf_sync=0x12;config.rf_power=10;config.rf_preamable=8;
-    config.rf_br=9.6;config.rf_encoding=0;config.rf_shaping=1;config.rf_rx_boost=true;config.rf_lna_ext=3;
-    config.rf_cad=false;
+    config.rf.en=true;config.rf.mode=mode;config.rf.type=type;config.rf.ax25=ax25;
+    config.rf.nss_gpio=15;config.rf.dio0_gpio=4;config.rf.dio1_gpio=fifo||type==RF_SX1262?1:-1;
+    config.rf.reset_gpio=3;config.rf.rx_gpio=21;config.rf.tx_gpio=-1;
+    config.rf.sclk_gpio=13;config.rf.miso_gpio=12;config.rf.mosi_gpio=11;
+    config.rf.freq=433.775;config.rf.freq_offset=1200;config.rf.bw=125;config.rf.sf=12;
+    config.rf.cr=5;config.rf.sync=0x12;config.rf.power=10;config.rf.preamble=8;
+    config.rf.br=9.6;config.rf.encoding=0;config.rf.shaping=1;config.rf.rx_boost=true;config.rf.lna_ext=3;
+    config.rf.cad=false;
 #ifdef RF2
-    config.rf1_en=true;config.rf1_mode=mode;config.rf1_type=type;config.rf1_ax25=ax25;
-    config.rf1_nss_gpio=25;config.rf1_dio0_gpio=24;config.rf1_dio1_gpio=fifo||type==RF_SX1262?22:-1;
-    config.rf1_reset_gpio=23;config.rf1_rx_gpio=26;config.rf1_tx_gpio=27;
-    config.rf1_freq=434.125;config.rf1_freq_offset=-200;config.rf1_bw=62.5;config.rf1_sf=10;
-    config.rf1_cr=6;config.rf1_sync=0x34;config.rf1_power=5;config.rf1_preamable=12;
-    config.rf1_br=4.8;config.rf1_encoding=1;config.rf1_shaping=2;config.rf1_rx_boost=false;config.rf1_lna_ext=1;
-    config.rf1_cad=false;
+    config.rf1.en=true;config.rf1.mode=mode;config.rf1.type=type;config.rf1.ax25=ax25;
+    config.rf1.nss_gpio=25;config.rf1.dio0_gpio=24;config.rf1.dio1_gpio=fifo||type==RF_SX1262?22:-1;
+    config.rf1.reset_gpio=23;config.rf1.rx_gpio=26;config.rf1.tx_gpio=27;
+    config.rf1.freq=434.125;config.rf1.freq_offset=-200;config.rf1.bw=62.5;config.rf1.sf=10;
+    config.rf1.cr=6;config.rf1.sync=0x34;config.rf1.power=5;config.rf1.preamble=12;
+    config.rf1.br=4.8;config.rf1.encoding=1;config.rf1.shaping=2;config.rf1.rx_boost=false;config.rf1.lna_ext=1;
+    config.rf1.cad=false;
 #endif
     radios[0].rssi=-127;radios[1].rssi=-73;radios[1].snr=-5.5;radios[1].freqError=-913;
 }
@@ -219,10 +219,10 @@ static void checkGuard(bool expected){
 }
 static void cadenceCase(){
     configure(RF_MODE_LoRa,RF_SX1262,false,true);
-    config.rf_cad=true;
+    config.rf.cad=true;
     radios[0].cadResult=RADIOLIB_LORA_DETECTED;
 #ifdef RF2
-    config.rf1_cad=true;radios[1].cadResult=RADIOLIB_PREAMBLE_DETECTED;
+    config.rf1.cad=true;radios[1].cadResult=RADIOLIB_PREAMBLE_DETECTED;
 #endif
     init();
     send(1,shortPacket);
@@ -307,10 +307,10 @@ static void asyncCase(){
     assert(APRS_rf2TxBusy());
     poll("finish synchronous IRQ");assert(!APRS_rf2TxBusy());
     radios[1].irqOnStart=false;
-    send(2,shortPacket);poll("start before disable");config.rf1_en=false;
+    send(2,shortPacket);poll("start before disable");config.rf1.en=false;
     fire(2,false);poll("finish TX while disabled");assert(!APRS_rf2TxBusy());
-    config.rf1_en=true;assert(APRS_init2(&config));
-    send(2,shortPacket);config.rf1_en=false;poll("drop pending on disable");assert(!APRS_rf2TxBusy());
+    config.rf1.en=true;assert(APRS_init2(&config));
+    send(2,shortPacket);config.rf1.en=false;poll("drop pending on disable");assert(!APRS_rf2TxBusy());
 }
 static void duringFifoRead(){
     assert(taskId==2);
@@ -339,9 +339,9 @@ static void fifoTakeoverCase(){
 }
 static void mixedCase(){
     configure(RF_MODE_G3RUH,RF_SX1278,true,true);
-    config.rf1_mode=RF_MODE_LoRa;
-    config.rf1_type=RF_SX1262;
-    config.rf1_ax25=false;
+    config.rf1.mode=RF_MODE_LoRa;
+    config.rf1.type=RF_SX1262;
+    config.rf1.ax25=false;
     init();
     send(2,longPacket);poll("RF2 starts long LoRa TX");
     inject(1,fixtureG3ruh(shortPacket),true);poll("RF1 G3RUH RX while RF2 TX active");
@@ -353,8 +353,8 @@ static void mixedCase(){
     inject(2,prefixPacket(secondPacket),false);inject(1,fixtureG3ruh(secondPacket),true);
     poll("mixed receive to independent owners");assert(channelCallbacks[0]==2&&channelCallbacks[1]==1);
     configure(RF_MODE_LoRa,RF_SX1262,false,true);
-    config.rf1_type=RF_SX1278;config.rf1_mode=RF_MODE_GFSK;
-    config.rf1_dio1_gpio=22;
+    config.rf1.type=RF_SX1278;config.rf1.mode=RF_MODE_GFSK;
+    config.rf1.dio1_gpio=22;
     init();
     inject(1,ax25Packet(shortPacket),false);inject(2,transform(ax25Packet(secondPacket),false,false),true);
     poll("mixed reverse RX");assert(channelCallbacks[0]==3&&channelCallbacks[1]==2);
@@ -438,9 +438,9 @@ static void modeCase(const std::string &mode){
     poll("idle");
     radioSleep();
     poll("sleep no rx");
-    config.rf_en=false;
+    config.rf.en=false;
 #ifdef RF2
-    config.rf1_en=false;
+    config.rf1.en=false;
 #endif
     init();
 }

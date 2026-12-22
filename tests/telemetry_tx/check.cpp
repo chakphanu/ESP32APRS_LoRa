@@ -242,11 +242,11 @@ static void reset(uint8_t mask, unsigned occupied = 0)
     config.tlm0_2inet = mask & INET_CHANNEL;
 #ifdef RF2
     config.tlm0_2rf2 = mask & RF2_CHANNEL;
-    config.rf1_en = true;
-    config.rf1_mode = RF_MODE_LoRa;
+    config.rf1.en = true;
+    config.rf1.mode = RF_MODE_LoRa;
 #endif
-    config.igate_en = config.rf_en = true;
-    config.rf_mode = RF_MODE_LoRa;
+    config.igate_en = config.rf.en = true;
+    config.rf.mode = RF_MODE_LoRa;
     config.aprs_port = 24580;
     config.tx_timeslot = 100;
 
@@ -444,9 +444,9 @@ static void testPolicy()
     caseName = "all services disabled before handoff";
     reset(all);
     tick();
-    config.igate_en = config.rf_en = false;
+    config.igate_en = config.rf.en = false;
 #ifdef RF2
-    config.rf1_en = false;
+    config.rf1.en = false;
 #endif
     drain();
     CHECK(writeAttempts == 0);

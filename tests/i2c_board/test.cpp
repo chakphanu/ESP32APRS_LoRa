@@ -571,11 +571,11 @@ void radioPins(bool radioEnabled)
         config.i2c_sda_pin = 30;
         config.i2c_sck_pin = 31;
     }
-    config.rf_en = radioEnabled;
-    config.rf_nss_gpio = 30;
-    config.rf_reset_gpio = 32;
-    config.rf_tx_gpio = 65;
-    config.rf_rx_gpio = -1;
+    config.rf.en = radioEnabled;
+    config.rf.nss_gpio = 30;
+    config.rf.reset_gpio = 32;
+    config.rf.tx_gpio = 65;
+    config.rf.rx_gpio = -1;
     initBuses();
     assert(buses[controller].running == !radioEnabled);
     const auto mask = serialPins();
@@ -595,10 +595,10 @@ void radio2SpiAlias()
     config.i2c1_enable = true;
     config.i2c1_sda_pin = 30;
     config.i2c1_sck_pin = 31;
-    config.rf_en = false;
-    config.rf1_en = true;
-    config.rf_sclk_gpio = 30;
-    config.rf1_sclk_gpio = 32;
+    config.rf.en = false;
+    config.rf1.en = true;
+    config.rf.sclk_gpio = 30;
+    config.rf1.sclk_gpio = 32;
     initBuses();
     assert(!buses[1].running);
     const auto mask = serialPins();
@@ -613,8 +613,8 @@ void invalidConfiguredPin()
     config.i2c_enable = true;
     config.i2c_sda_pin = 65;
     config.i2c_sck_pin = 31;
-    config.rf_en = true;
-    config.rf_tx_gpio = 65;
+    config.rf.en = true;
+    config.rf.tx_gpio = 65;
     initBuses();
     assert(!buses[0].running && buses[0].begins == 0);
     assert(primaryBootError == I2cStatus::PinConflict);
@@ -624,11 +624,11 @@ void configuredControls()
 {
     factorySettings();
     config.pwr_gpio = 46;
-    config.rf_en = false;
-    config.rf_nss_gpio = 45;
-    config.rf_sclk_gpio = 25;
-    config.rf_mosi_gpio = 26;
-    config.rf_miso_gpio = 27;
+    config.rf.en = false;
+    config.rf.nss_gpio = 45;
+    config.rf.sclk_gpio = 25;
+    config.rf.mosi_gpio = 26;
+    config.rf.miso_gpio = 27;
     initBuses();
 
     const uint64_t spi = pinBit(25) | pinBit(26) | pinBit(27);
@@ -642,7 +642,7 @@ void configuredControls()
 #endif
     assert(fw::board::configuredControlPins() == (pinBit(46) | sd));
 
-    config.rf_dio1_gpio = 5;
+    config.rf.dio1_gpio = 5;
     config.pwr_en = true;
     config.pwr_mode = MODE_B;
 #if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
@@ -654,48 +654,48 @@ void configuredControls()
     assert(fw::board::configuredControlPins() == (pinBit(46) | sd));
 
     config.pwr_gpio = 36;
-    config.rf_en = true;
-    config.rf_tx_gpio = 30;
-    config.rf_rx_gpio = 31;
-    config.rf_nss_gpio = 32;
-    config.rf_reset_gpio = 33;
-    config.rf_dio0_gpio = 34;
-    config.rf_dio1_gpio = 35;
-    config.rf_dio2_gpio = 28;
+    config.rf.en = true;
+    config.rf.tx_gpio = 30;
+    config.rf.rx_gpio = 31;
+    config.rf.nss_gpio = 32;
+    config.rf.reset_gpio = 33;
+    config.rf.dio0_gpio = 34;
+    config.rf.dio1_gpio = 35;
+    config.rf.dio2_gpio = 28;
     constexpr uint64_t radio1 = uint64_t{0x3f} << 30;
     const uint64_t power = pinBit(36);
     assert(fw::board::configuredControlPins() == (radio1 | spi | power));
 
 #ifdef RF2
-    config.rf1_en = true;
-    config.rf1_tx_gpio = 20;
-    config.rf1_rx_gpio = 22;
-    config.rf1_nss_gpio = 23;
-    config.rf1_reset_gpio = 24;
-    config.rf1_dio0_gpio = 29;
-    config.rf1_dio1_gpio = 37;
-    config.rf1_dio2_gpio = 44;
-    config.rf1_sclk_gpio = 39;
-    config.rf1_mosi_gpio = 42;
-    config.rf1_miso_gpio = 43;
+    config.rf1.en = true;
+    config.rf1.tx_gpio = 20;
+    config.rf1.rx_gpio = 22;
+    config.rf1.nss_gpio = 23;
+    config.rf1.reset_gpio = 24;
+    config.rf1.dio0_gpio = 29;
+    config.rf1.dio1_gpio = 37;
+    config.rf1.dio2_gpio = 44;
+    config.rf1.sclk_gpio = 39;
+    config.rf1.mosi_gpio = 42;
+    config.rf1.miso_gpio = 43;
     const uint64_t radio2 = pinBit(20) | pinBit(22) | pinBit(23) |
                            pinBit(24) | pinBit(29) | pinBit(37);
     assert(fw::board::configuredControlPins() == (radio1 | radio2 | spi | power));
-    config.rf_en = false;
+    config.rf.en = false;
     assert(fw::board::configuredControlPins() == (radio2 | spi | power));
-    config.rf1_en = false;
+    config.rf1.en = false;
 #endif
 
-    config.rf_en = false;
+    config.rf.en = false;
     assert(fw::board::configuredControlPins() == (power | sd));
 
-    config.rf_en = true;
+    config.rf.en = true;
     config.pwr_gpio = 65;
-    config.rf_tx_gpio = -1;
-    config.rf_rx_gpio = 65;
-    config.rf_sclk_gpio = -1;
-    config.rf_mosi_gpio = 65;
-    config.rf_miso_gpio = 49; // Outside the mocked SoC range.
+    config.rf.tx_gpio = -1;
+    config.rf.rx_gpio = 65;
+    config.rf.sclk_gpio = -1;
+    config.rf.mosi_gpio = 65;
+    config.rf.miso_gpio = 49; // Outside the mocked SoC range.
     assert(fw::board::configuredControlPins() ==
            (pinBit(32) | pinBit(33) | pinBit(34) | pinBit(35)));
 
@@ -712,10 +712,10 @@ void sdOnlyI2c()
     config.i2c_enable = true;
     config.i2c_sda_pin = 30;
     config.i2c_sck_pin = 31;
-    config.rf_en = false;
-    config.rf_sclk_gpio = 30;
-    config.rf_mosi_gpio = 32;
-    config.rf_miso_gpio = 33;
+    config.rf.en = false;
+    config.rf.sclk_gpio = 30;
+    config.rf.mosi_gpio = 32;
+    config.rf.miso_gpio = 33;
     initBuses();
     assert(buses[0].running);
     const uint64_t sd = pinBit(30) | pinBit(32) | pinBit(33);
@@ -747,8 +747,8 @@ void bootPowerAndI2c()
 void gateConflict(int pin)
 {
     factorySettings();
-    config.rf_en = true;
-    config.rf_nss_gpio = pin;
+    config.rf.en = true;
+    config.rf.nss_gpio = pin;
     initBuses();
     assert(adcPins() & pinBit(pin));
     assert(!fw::board::batteryGateAvailable());
@@ -780,18 +780,18 @@ void fixedAnalogPin(int controller, int pin)
 void oneWRadioPin(int controller, int pin, bool rfEnabled)
 {
     factorySettings();
-    config.rf_en = rfEnabled;
+    config.rf.en = rfEnabled;
     config.pwr_gpio = 40;
     // The RF-enabled case deliberately moves the mutable pin settings away
     // from the physical module pins. The disabled case keeps factory pins.
-    config.rf_dio1_gpio = rfEnabled ? 17 : 1;
-    config.rf_reset_gpio = rfEnabled ? 18 : 3;
-    config.rf_mosi_gpio = rfEnabled ? 25 : 11;
-    config.rf_miso_gpio = rfEnabled ? 26 : 12;
-    config.rf_sclk_gpio = rfEnabled ? 27 : 13;
-    config.rf_nss_gpio = rfEnabled ? 28 : 15;
-    config.rf_rx_gpio = rfEnabled ? 29 : 21;
-    config.rf_dio0_gpio = rfEnabled ? 31 : 38;
+    config.rf.dio1_gpio = rfEnabled ? 17 : 1;
+    config.rf.reset_gpio = rfEnabled ? 18 : 3;
+    config.rf.mosi_gpio = rfEnabled ? 25 : 11;
+    config.rf.miso_gpio = rfEnabled ? 26 : 12;
+    config.rf.sclk_gpio = rfEnabled ? 27 : 13;
+    config.rf.nss_gpio = rfEnabled ? 28 : 15;
+    config.rf.rx_gpio = rfEnabled ? 29 : 21;
+    config.rf.dio0_gpio = rfEnabled ? 31 : 38;
     if (controller == 0) {
         config.i2c_sda_pin = pin;
         config.i2c_sck_pin = 30;
@@ -815,7 +815,7 @@ void oneWDisabledSerialPins()
     config.oled_enable = false;
     config.i2c_enable = false;
     config.i2c1_enable = false;
-    config.rf_en = false;
+    config.rf.en = false;
     config.pwr_gpio = -1;
     initBuses();
     assert(approvedI2cPins() == 0);
@@ -837,9 +837,9 @@ void oneWAnalogConflict(bool i2c)
     factorySettings();
     config.oled_enable = false;
     config.i2c_enable = false;
-    config.rf_en = !i2c;
-    config.rf_nss_gpio = 4;
-    config.rf_dio1_gpio = 14;
+    config.rf.en = !i2c;
+    config.rf.nss_gpio = 4;
+    config.rf.dio1_gpio = 14;
     if (i2c) {
         // An approved pair remains a conflict even if board metadata changes.
         buses[0].beginOk = false;
@@ -880,24 +880,24 @@ void expectAdcProfile(uint64_t serialMask)
     assert(adc & pinBit(BOOT_PIN));
     if (config.pwr_gpio >= 0)
         assert(adc & pinBit(config.pwr_gpio));
-    if (config.rf_en) {
-        for (const int pin : {config.rf_nss_gpio, config.rf_reset_gpio,
-                              config.rf_dio0_gpio, config.rf_dio1_gpio})
+    if (config.rf.en) {
+        for (const int pin : {config.rf.nss_gpio, config.rf.reset_gpio,
+                              config.rf.dio0_gpio, config.rf.dio1_gpio})
             assert(pin < 0 || (adc & pinBit(pin)));
     }
-    bool radioSpiEnabled = config.rf_en;
+    bool radioSpiEnabled = config.rf.en;
 #ifdef RF2
-    radioSpiEnabled = radioSpiEnabled || config.rf1_en;
-    if (config.rf1_en)
-        for (const int pin : {config.rf1_nss_gpio, config.rf1_reset_gpio,
-                              config.rf1_dio0_gpio, config.rf1_dio1_gpio})
+    radioSpiEnabled = radioSpiEnabled || config.rf1.en;
+    if (config.rf1.en)
+        for (const int pin : {config.rf1.nss_gpio, config.rf1.reset_gpio,
+                              config.rf1.dio0_gpio, config.rf1.dio1_gpio})
             assert(pin < 0 || (adc & pinBit(pin)));
 #endif
 #ifdef SDCARD
     radioSpiEnabled = true;
 #endif
     if (radioSpiEnabled)
-        for (const int pin : {config.rf_sclk_gpio, config.rf_mosi_gpio, config.rf_miso_gpio})
+        for (const int pin : {config.rf.sclk_gpio, config.rf.mosi_gpio, config.rf.miso_gpio})
             assert(pin < 0 || (adc & pinBit(pin)));
 
 #if defined(T_BEAM_S3_1W)
@@ -928,7 +928,7 @@ void expectAdcProfile(uint64_t serialMask)
     assert(batteryAdcPin == 0 && batteryGatePin == -1 && fanAdcPin == -1);
     assert(!(adc & pinBit(0)));
 #if defined(ESP32C3_MINI)
-    assert(static_cast<bool>(adc & pinBit(1)) == config.rf_en);
+    assert(static_cast<bool>(adc & pinBit(1)) == config.rf.en);
 #elif defined(HT_CT62)
     assert(!(adc & pinBit(1)));
 #elif defined(LORA_TRACKER)
@@ -949,12 +949,12 @@ void expectAdcProfile(uint64_t serialMask)
     assert(!(adc & pinBit(0)));
 #endif
 #if defined(ESP32C3_MINI) && !defined(BUOY)
-    if (!config.rf_en)
+    if (!config.rf.en)
         assert(!(adc & (pinBit(0) | pinBit(1) | pinBit(3) | pinBit(4))));
 #endif
 #if defined(NAWS4)
     assert(adc & pinBit(3));
-    if (!config.rf_en && config.rf1_en)
+    if (!config.rf.en && config.rf1.en)
         assert(!(adc & (pinBit(7) | pinBit(9) | pinBit(17))));
 #elif defined(T_BEAM_S3_BPF)
     assert(adc & pinBit(16));
@@ -991,23 +991,23 @@ void factoryProfile(char **argv)
 #ifdef T_BEAM_S3_1W
     // Check the factory mapping against the schematic, independent of the
     // aggregate pin mask, which cannot detect swapped signal names.
-    assert(config.rf_type == RF_SX1262 && config.rf_en);
-    assert(config.rf_rx_gpio == 21 && config.rf_tx_gpio == -1);
-    assert(config.rf_dio1_gpio == 1 && config.rf_dio0_gpio == 38);
-    assert(config.rf_reset_gpio == 3 && config.rf_nss_gpio == 15);
-    assert(config.rf_sclk_gpio == 13 && config.rf_miso_gpio == 12 && config.rf_mosi_gpio == 11);
+    assert(config.rf.type == RF_SX1262 && config.rf.en);
+    assert(config.rf.rx_gpio == 21 && config.rf.tx_gpio == -1);
+    assert(config.rf.dio1_gpio == 1 && config.rf.dio0_gpio == 38);
+    assert(config.rf.reset_gpio == 3 && config.rf.nss_gpio == 15);
+    assert(config.rf.sclk_gpio == 13 && config.rf.miso_gpio == 12 && config.rf.mosi_gpio == 11);
     assert(config.pwr_gpio == 40 && config.pwr_active);
 #endif
     if (std::strcmp(argv[1], "factory_radio_off") == 0) {
-        config.rf_en = false;
+        config.rf.en = false;
 #ifdef RF2
-        config.rf1_en = false;
+        config.rf1.en = false;
 #endif
     }
 #ifdef RF2
     if (std::strcmp(argv[1], "factory_rf1_only") == 0) {
-        assert(config.rf1_en);
-        config.rf_en = false;
+        assert(config.rf1.en);
+        config.rf.en = false;
     }
 #endif
     const int primarySda = std::atoi(argv[2]);

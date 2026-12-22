@@ -93,11 +93,11 @@ std::optional<String> radioCommand(const Request &request, Configuration &settin
     {
         key.remove_prefix(primary.size());
         const Modem radio{
-            settings.rf_en, settings.rf_type, settings.rf_mode,
-            settings.rf_freq, settings.rf_freq_offset, settings.rf_bw, settings.rf_br,
-            settings.rf_sf, settings.rf_cr, settings.rf_sync, settings.rf_power,
-            settings.rf_preamable, settings.rf_lna, settings.rf_ax25,
-            settings.rf_shaping, settings.rf_encoding, settings.rf_rx_boost, settings.rf_cad};
+            settings.rf.en, settings.rf.type, settings.rf.mode,
+            settings.rf.freq, settings.rf.freq_offset, settings.rf.bw, settings.rf.br,
+            settings.rf.sf, settings.rf.cr, settings.rf.sync, settings.rf.power,
+            settings.rf.preamble, settings.rf.lna, settings.rf.ax25,
+            settings.rf.shaping, settings.rf.encoding, settings.rf.rx_boost, settings.rf.cad};
         return apply(radio, key, request.value);
     }
 #ifdef RF2
@@ -106,11 +106,11 @@ std::optional<String> radioCommand(const Request &request, Configuration &settin
     {
         key.remove_prefix(secondary.size());
         const Modem radio{
-            settings.rf1_en, settings.rf1_type, settings.rf1_mode,
-            settings.rf1_freq, settings.rf1_freq_offset, settings.rf1_bw, settings.rf1_br,
-            settings.rf1_sf, settings.rf1_cr, settings.rf1_sync, settings.rf1_power,
-            settings.rf1_preamable, settings.rf1_lna, settings.rf1_ax25,
-            settings.rf1_shaping, settings.rf1_encoding, settings.rf1_rx_boost, settings.rf1_cad};
+            settings.rf1.en, settings.rf1.type, settings.rf1.mode,
+            settings.rf1.freq, settings.rf1.freq_offset, settings.rf1.bw, settings.rf1.br,
+            settings.rf1.sf, settings.rf1.cr, settings.rf1.sync, settings.rf1.power,
+            settings.rf1.preamble, settings.rf1.lna, settings.rf1.ax25,
+            settings.rf1.shaping, settings.rf1.encoding, settings.rf1.rx_boost, settings.rf1.cad};
         return apply(radio, key, request.value);
     }
 #endif

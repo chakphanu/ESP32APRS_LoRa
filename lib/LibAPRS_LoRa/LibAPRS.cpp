@@ -165,7 +165,7 @@ static size_t buildRadioPacket(uint8_t *out, const uint8_t *raw, size_t length,
 {
     if (ax25)
     {
-        const bool canRefill = !secondary && config.rf_dio1_gpio > -1 && fifoTaskHandle != nullptr;
+        const bool canRefill = !secondary && config.rf.dio1_gpio > -1 && fifoTaskHandle != nullptr;
         const size_t prefix = !secondary && mode == RF_MODE_G3RUH ? G3RUH_TX_FLAGS : 0;
         const size_t capacity = ax25TxCapacity(type, mode, canRefill, prefix);
         return ax25_encode_tnc2(out, capacity, (const char *)raw, length);
@@ -181,7 +181,7 @@ static size_t buildRadioPacket(uint8_t *out, const uint8_t *raw, size_t length,
 
 void APRS_sendTNC2Pkt(uint8_t *raw, size_t length)
 {
-    if (!config.rf_ax25 && config.rf_mode != RF_MODE_LoRa)
+    if (!config.rf.ax25 && config.rf.mode != RF_MODE_LoRa)
     {
         ax25_sendBuf(raw, length);
         radioNoteTxQueued(true);
@@ -189,8 +189,8 @@ void APRS_sendTNC2Pkt(uint8_t *raw, size_t length)
     }
 
     uint8_t packet[MAX_RFBUFF];
-    const size_t len = buildRadioPacket(packet, raw, length, config.rf_ax25,
-                                        config.rf_type, config.rf_mode, false);
+    const size_t len = buildRadioPacket(packet, raw, length, config.rf.ax25,
+                                        config.rf.type, config.rf.mode, false);
     if (!len)
     {
         log_w("RF1: cannot encode complete packet (%u bytes)", length);
@@ -206,12 +206,12 @@ void APRS_sendTNC2Pkt(uint8_t *raw, size_t length)
 // here but sent from APRS_poll() so radioHal1 is only touched by the poll task.
 void APRS_sendTNC2Pkt2(uint8_t *raw, size_t length)
 {
-    if (!config.rf1_en)
+    if (!config.rf1.en)
         return;
 
     uint8_t packet[MAX_RFBUFF];
-    const size_t len = buildRadioPacket(packet, raw, length, config.rf1_ax25,
-                                        config.rf1_type, config.rf1_mode, true);
+    const size_t len = buildRadioPacket(packet, raw, length, config.rf1.ax25,
+                                        config.rf1.type, config.rf1.mode, true);
     if (!len || !tx2Enqueue(packet, len))
     {
         log_w("RF2: cannot encode or queue complete packet (%u bytes)", length);

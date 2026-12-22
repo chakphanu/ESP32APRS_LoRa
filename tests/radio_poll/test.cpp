@@ -242,10 +242,10 @@ static void cadOffEndsWait()
         auto &radio = radios[channel - 1];
         auto setCad = [&](bool on) {
             if (channel == 1)
-                config.rf_cad = on;
+                config.rf.cad = on;
 #ifdef RF2
             else
-                config.rf1_cad = on;
+                config.rf1.cad = on;
 #endif
         };
         radio.cadResult = RADIOLIB_LORA_DETECTED;
@@ -318,17 +318,17 @@ static void listensDuringCadWait()
 static void configureLora(bool cad)
 {
     configure(RF_MODE_LoRa, RF_SX1262, false, true);
-    config.rf_cad = cad;
+    config.rf.cad = cad;
 #ifdef RF2
-    config.rf1_cad = cad;
+    config.rf1.cad = cad;
 #endif
 }
 
 static void enable(bool on)
 {
-    config.rf_en = on;
+    config.rf.en = on;
 #ifdef RF2
-    config.rf1_en = on;
+    config.rf1.en = on;
 #endif
 }
 
@@ -549,10 +549,10 @@ static void correctedType()
                 const auto setType = [&](int type) {
 #ifdef RF2
                     if (channel == 2)
-                        config.rf1_type = type;
+                        config.rf1.type = type;
                     else
 #endif
-                        config.rf_type = type;
+                        config.rf.type = type;
                 };
                 setType(pair.wrong);
                 assert(!initChannel(channel));
@@ -968,9 +968,9 @@ static void disableDuringCadWait()
 static void cadIsLoraOnly()
 {
     configureLora(true);
-    config.rf_mode = RF_MODE_G3RUH;
+    config.rf.mode = RF_MODE_G3RUH;
 #ifdef RF2
-    config.rf1_mode = RF_MODE_G3RUH;
+    config.rf1.mode = RF_MODE_G3RUH;
 #endif
     for (auto &radio : radios)
         radio.cadResult = RADIOLIB_LORA_DETECTED;

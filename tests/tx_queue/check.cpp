@@ -264,9 +264,9 @@ static void testDestinations()
     assert(aprsClient.output == line + "\r\n" && rf.size() == 1);
 #ifdef RF2
     assert(!txIdle() && !tx2IsPending());
-    config.rf1_en = false;
+    config.rf1.en = false;
     assert(txIdle());
-    config.rf1_en = true;
+    config.rf1.en = true;
     rf2TxActive = false;
     assert(push(line, RF2_CHANNEL));
     pollAfter();
@@ -282,7 +282,7 @@ static void testDestinations()
 static void testRetry()
 {
     assert(txIdle());
-    config.rf_en = false;
+    config.rf.en = false;
     ax25_stateTx = true;
     assert(txIdle());
     aprsClient = Socket{};
@@ -293,7 +293,7 @@ static void testRetry()
     aprsClient = Socket{};
     pollAfter();
     assert(txIdle() && aprsClient.output == line + "\r\n");
-    config.rf_en = true;
+    config.rf.en = true;
     assert(!txIdle());
     ax25_stateTx = false;
     assert(txIdle());

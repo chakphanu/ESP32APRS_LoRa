@@ -102,7 +102,7 @@ static bool initRadio(const RadioPort &port, const RadioSetup &s, const Configur
     }
 
     pinMode(s.nss, OUTPUT);
-    spi.begin(cfg->rf_sclk_gpio, cfg->rf_miso_gpio, cfg->rf_mosi_gpio);
+    spi.begin(cfg->rf.sclk_gpio, cfg->rf.miso_gpio, cfg->rf.mosi_gpio);
     IRadioHal *hal = port.slot.configure(spi, settings.type, useFifo, s.nss, s.dio0, s.reset, settings.dio1);
     port.hal = hal;
 
@@ -210,10 +210,10 @@ bool APRS_init(Configuration *cfg)
     RadioLock lock(radioMutex);
     RadioLock fifoGuard(fifoMutex);
     captureRf1Settings(*cfg);
-    const RadioSetup setup{cfg->rf_nss_gpio, cfg->rf_dio0_gpio, cfg->rf_reset_gpio,
-                           cfg->rf_rx_gpio, cfg->rf_tx_gpio, cfg->rf_freq, cfg->rf_freq_offset,
-                           cfg->rf_br, cfg->rf_sf, cfg->rf_cr, cfg->rf_sync, cfg->rf_power,
-                           cfg->rf_preamable, cfg->rf_shaping, cfg->rf_encoding};
+    const RadioSetup setup{cfg->rf.nss_gpio, cfg->rf.dio0_gpio, cfg->rf.reset_gpio,
+                           cfg->rf.rx_gpio, cfg->rf.tx_gpio, cfg->rf.freq, cfg->rf.freq_offset,
+                           cfg->rf.br, cfg->rf.sf, cfg->rf.cr, cfg->rf.sync, cfg->rf.power,
+                           cfg->rf.preamble, cfg->rf.shaping, cfg->rf.encoding};
     const bool ret = initRadio(rf1Port, setup, cfg);
     if (!ax25_stateTx)
         ax25_init(&AX25, aprs_rf_callback);
@@ -228,10 +228,10 @@ bool APRS_init2(Configuration *cfg)
         return false;
     RadioLock fifoGuard(fifoMutex);
     captureRf2Settings(*cfg);
-    const RadioSetup setup{cfg->rf1_nss_gpio, cfg->rf1_dio0_gpio, cfg->rf1_reset_gpio,
-                           cfg->rf1_rx_gpio, cfg->rf1_tx_gpio, cfg->rf1_freq, cfg->rf1_freq_offset,
-                           cfg->rf1_br, cfg->rf1_sf, cfg->rf1_cr, cfg->rf1_sync, cfg->rf1_power,
-                           cfg->rf1_preamable, cfg->rf1_shaping, cfg->rf1_encoding};
+    const RadioSetup setup{cfg->rf1.nss_gpio, cfg->rf1.dio0_gpio, cfg->rf1.reset_gpio,
+                           cfg->rf1.rx_gpio, cfg->rf1.tx_gpio, cfg->rf1.freq, cfg->rf1.freq_offset,
+                           cfg->rf1.br, cfg->rf1.sf, cfg->rf1.cr, cfg->rf1.sync, cfg->rf1.power,
+                           cfg->rf1.preamble, cfg->rf1.shaping, cfg->rf1.encoding};
     const bool ret = initRadio(rf2Port, setup, cfg);
     if (!ax25_stateTx)
         ax25_init(&AX25, aprs_rf_callback);

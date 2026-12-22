@@ -16,7 +16,7 @@ statusType status;
 bool saveConfiguration(const char *, const Configuration &) { return true; }
 bool loadConfiguration(const char *, Configuration &loaded)
 {
-    loaded.rf_mode = 7;
+    loaded.rf.mode = 7;
     return true;
 }
 
@@ -40,32 +40,32 @@ static void editsWhilePolling(uint32_t &seen)
             last = done;
             while (!radioReadSettings(&seen, apply))
                 std::this_thread::yield();
-            assert(copied.rf_mode == 7 || copied.rf_freq_offset == copied.rf_mode * 1000);
+            assert(copied.rf.mode == 7 || copied.rf.freq_offset == copied.rf.mode * 1000);
         }
     });
     for (int i = 0; i < 20000; i++)
     {
         fw::settings::Edit edit;
         assert(edit);
-        config.rf_mode = i % 5;
-        config.rf_freq_offset = (i % 5) * 1000;
+        config.rf.mode = i % 5;
+        config.rf.freq_offset = (i % 5) * 1000;
     }
     {
         fw::settings::Edit edit;
-        config.rf_mode = 6;
-        config.rf_freq_offset = 6000;
+        config.rf.mode = 6;
+        config.rf.freq_offset = 6000;
     }
     done = true;
     poll.join();
-    assert(copied.rf_mode == 6 && copied.rf_freq_offset == 6000);
+    assert(copied.rf.mode == 6 && copied.rf.freq_offset == 6000);
 }
 
 int main()
 {
     assert(fw::settings::initialize());
     uint32_t seen = UINT32_MAX;
-    config.rf_mode = 1;
-    assert(radioReadSettings(&seen, apply) && applies == 1 && copied.rf_mode == 1);
+    config.rf.mode = 1;
+    assert(radioReadSettings(&seen, apply) && applies == 1 && copied.rf.mode == 1);
     // Unchanged generation: nothing to copy.
     assert(radioReadSettings(&seen, apply) && applies == 1);
     {
@@ -82,19 +82,19 @@ int main()
     {
         fw::settings::Edit edit;
         assert(edit);
-        config.rf_mode = 2;
+        config.rf.mode = 2;
         // An edit in progress on another task must not block the poll.
         std::atomic<bool> result{true};
         std::thread poll([&] { result = radioReadSettings(&seen, apply); });
         poll.join();
-        assert(!result && applies == 1 && copied.rf_mode == 1);
+        assert(!result && applies == 1 && copied.rf.mode == 1);
     }
-    assert(radioReadSettings(&seen, apply) && applies == 2 && copied.rf_mode == 2);
+    assert(radioReadSettings(&seen, apply) && applies == 2 && copied.rf.mode == 2);
     assert(radioReadSettings(&seen, apply) && applies == 2);
 
     // A reload publishes its generation after the values.
     assert(fw::settings::reload() == fw::settings::ReloadResult::Loaded);
-    assert(radioReadSettings(&seen, apply) && applies == 3 && copied.rf_mode == 7);
+    assert(radioReadSettings(&seen, apply) && applies == 3 && copied.rf.mode == 7);
 
     editsWhilePolling(seen);
 

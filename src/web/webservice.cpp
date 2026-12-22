@@ -566,27 +566,27 @@ void handle_dashboard(AsyncWebServerRequest *request)
 		"</tr>\n"
 		"<tr>\n"
 		"<td>Frequency</td>\n");
-	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%.3f MHz</td>\n", config.rf_freq);
+	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%.3f MHz</td>\n", config.rf.freq);
 	strcat(webString, temp_buffer);
 	strcat(webString,
 		"</tr>\n"
 		"<tr>\n"
 		"<td>Modem</td>\n");
-	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%s</td>\n", RF_MODE[config.rf_mode]);
+	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%s</td>\n", RF_MODE[config.rf.mode]);
 	strcat(webString, temp_buffer);
 	strcat(webString,
 		"</tr>\n"
 		"<tr>\n"
 		"<td>BW</td>\n");
-	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%.1f Khz</td>\n", config.rf_bw);
+	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%.1f Khz</td>\n", config.rf.bw);
 	strcat(webString, temp_buffer);
 	strcat(webString, "</tr>\n");
-	if (config.rf_mode == RF_MODE_LoRa)
+	if (config.rf.mode == RF_MODE_LoRa)
 	{
 		strcat(webString,
 		"<tr>\n"
 		"<td>SF/CR</td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%d/%d</td>\n", config.rf_sf, config.rf_cr);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%d/%d</td>\n", config.rf.sf, config.rf.cr);
 		strcat(webString, temp_buffer);
 		strcat(webString, "</tr>\n");
 	}
@@ -595,7 +595,7 @@ void handle_dashboard(AsyncWebServerRequest *request)
 		strcat(webString,
 		"<tr>\n"
 		"<td>Baud Rate</td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%.1f Kbps</td>\n", config.rf_br);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%.1f Kbps</td>\n", config.rf.br);
 		strcat(webString, temp_buffer);
 		strcat(webString, "</tr>\n");
 	}
@@ -603,13 +603,13 @@ void handle_dashboard(AsyncWebServerRequest *request)
 	strcat(webString,
 		"<tr>\n"
 		"<td>TX Power</td>\n");
-	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%s</td>\n", txPowerString(config.rf_power, config.rf_pa, config.rf_max_power).c_str());
+	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%s</td>\n", txPowerString(config.rf.power, config.rf.pa, config.rf.max_power).c_str());
 	strcat(webString, temp_buffer);
 	strcat(webString, "</tr>\n");
 
-	float rxGain = (float)config.rf_lna_ext;
-	if (config.rf_rx_boost &&
-		((config.rf_type == RF_SX1261) || (config.rf_type == RF_SX1262) || (config.rf_type == RF_SX1268) || (config.rf_type == RF_SX126x)))
+	float rxGain = (float)config.rf.lna_ext;
+	if (config.rf.rx_boost &&
+		((config.rf.type == RF_SX1261) || (config.rf.type == RF_SX1262) || (config.rf.type == RF_SX1268) || (config.rf.type == RF_SX126x)))
 		rxGain += RF_RX_BOOST_GAIN_DB;
 	strcat(webString,
 		"<tr>\n"
@@ -641,27 +641,27 @@ void handle_dashboard(AsyncWebServerRequest *request)
 		"</tr>\n"
 		"<tr>\n"
 		"<td>Frequency</td>\n");
-	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%.3f MHz</td>\n", config.rf1_freq);
+	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%.3f MHz</td>\n", config.rf1.freq);
 	strcat(webString, temp_buffer);
 	strcat(webString,
 		"</tr>\n"
 		"<tr>\n"
 		"<td>Modem Mode</td>\n");
-	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%s</td>\n", RF_MODE[config.rf1_mode]);
+	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%s</td>\n", RF_MODE[config.rf1.mode]);
 	strcat(webString, temp_buffer);
 	strcat(webString,
 		"</tr>\n"
 		"<tr>\n"
 		"<td>Band Width</td>\n");
-	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%.1f Khz</td>\n", config.rf1_bw);
+	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%.1f Khz</td>\n", config.rf1.bw);
 	strcat(webString, temp_buffer);
 	strcat(webString, "</tr>\n");
-	if (config.rf_mode == RF_MODE_LoRa)
+	if (config.rf.mode == RF_MODE_LoRa)
 	{
 		strcat(webString,
 		"<tr>\n"
 		"<td>SF/CR</td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%d/%d</td>\n", config.rf1_sf, config.rf1_cr);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%d/%d</td>\n", config.rf1.sf, config.rf1.cr);
 		strcat(webString, temp_buffer);
 		strcat(webString, "</tr>\n");
 	}
@@ -670,7 +670,7 @@ void handle_dashboard(AsyncWebServerRequest *request)
 		strcat(webString,
 		"<tr>\n"
 		"<td>Baud Rate</td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%.1f Kbps</td>\n", config.rf1_br);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%.1f Kbps</td>\n", config.rf1.br);
 		strcat(webString, temp_buffer);
 		strcat(webString, "</tr>\n");
 	}
@@ -678,13 +678,13 @@ void handle_dashboard(AsyncWebServerRequest *request)
 	strcat(webString,
 		"<tr>\n"
 		"<td>TX Power</td>\n");
-	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%s</td>\n", txPowerString(config.rf1_power, config.rf1_pa, config.rf1_max_power).c_str());
+	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%s</td>\n", txPowerString(config.rf1.power, config.rf1.pa, config.rf1.max_power).c_str());
 	strcat(webString, temp_buffer);
 	strcat(webString, "</tr>\n");
 
-	float rxGain1 = (float)config.rf1_lna_ext;
-	if (config.rf1_rx_boost &&
-		((config.rf1_type == RF_SX1261) || (config.rf1_type == RF_SX1262) || (config.rf1_type == RF_SX1268) || (config.rf1_type == RF_SX126x)))
+	float rxGain1 = (float)config.rf1.lna_ext;
+	if (config.rf1.rx_boost &&
+		((config.rf1.type == RF_SX1261) || (config.rf1.type == RF_SX1262) || (config.rf1.type == RF_SX1268) || (config.rf1.type == RF_SX126x)))
 		rxGain1 += RF_RX_BOOST_GAIN_DB;
 	strcat(webString,
 		"<tr>\n"
@@ -1500,7 +1500,7 @@ void event_lastHeard(bool gethtml)
 						// strcat(html, "dBV</td></tr>\n");
 					}
 
-					if (config.rf_mode != RF_MODE_AIS)
+					if (config.rf.mode != RF_MODE_AIS)
 					{
 						if (pkg.freqErr == 0)
 						{
@@ -2328,7 +2328,7 @@ void handle_radio(AsyncWebServerRequest *request)
 				{
 					if (isValidNumber(request->arg(i)))
 					{
-						config.rf_type = request->arg(i).toInt();
+						config.rf.type = request->arg(i).toInt();
 					}
 				}
 			}
@@ -2339,8 +2339,8 @@ void handle_radio(AsyncWebServerRequest *request)
 				{
 					if (isValidNumber(request->arg(i)))
 					{
-						config.rf_mode = request->arg(i).toInt();
-						if (config.rf_mode == RF_MODE_AIS)
+						config.rf.mode = request->arg(i).toInt();
+						if (config.rf.mode == RF_MODE_AIS)
 						{
 							sprintf(config.igate_host, "aprs.nakhonthai.net");
 							config.aprs_port = 24580;
@@ -2354,7 +2354,7 @@ void handle_radio(AsyncWebServerRequest *request)
 				if (request->arg(i) != "")
 				{
 					if (isValidNumber(request->arg(i)))
-						config.rf_freq_offset = constrain(request->arg(i).toInt(), -RF_FREQ_OFFSET_MAX, RF_FREQ_OFFSET_MAX);
+						config.rf.freq_offset = constrain(request->arg(i).toInt(), -RF_FREQ_OFFSET_MAX, RF_FREQ_OFFSET_MAX);
 				}
 			}
 
@@ -2363,7 +2363,7 @@ void handle_radio(AsyncWebServerRequest *request)
 				if (request->arg(i) != "")
 				{
 					if (isValidNumber(request->arg(i)))
-						config.rf_pa = constrain(request->arg(i).toInt(), 0, 30);
+						config.rf.pa = constrain(request->arg(i).toInt(), 0, 30);
 				}
 			}
 
@@ -2372,7 +2372,7 @@ void handle_radio(AsyncWebServerRequest *request)
 				if (request->arg(i) != "")
 				{
 					if (isValidNumber(request->arg(i)))
-						config.rf_max_power = constrain(request->arg(i).toInt(), 1, 60);
+						config.rf.max_power = constrain(request->arg(i).toInt(), 1, 60);
 				}
 			}
 
@@ -2381,7 +2381,7 @@ void handle_radio(AsyncWebServerRequest *request)
 				if (request->arg(i) != "")
 				{
 					if (isValidNumber(request->arg(i)))
-						config.rf_lna_ext = constrain(request->arg(i).toInt(), 0, 30);
+						config.rf.lna_ext = constrain(request->arg(i).toInt(), 0, 30);
 				}
 			}
 
@@ -2391,7 +2391,7 @@ void handle_radio(AsyncWebServerRequest *request)
 				{
 					if (isValidNumber(request->arg(i)))
 					{
-						config.rf_power = request->arg(i).toInt();
+						config.rf.power = request->arg(i).toInt();
 					}
 				}
 			}
@@ -2401,7 +2401,7 @@ void handle_radio(AsyncWebServerRequest *request)
 				if (request->arg(i) != "")
 				{
 					if (isValidNumber(request->arg(i)))
-						config.rf_bw = request->arg(i).toFloat();
+						config.rf.bw = request->arg(i).toFloat();
 				}
 			}
 
@@ -2410,7 +2410,7 @@ void handle_radio(AsyncWebServerRequest *request)
 				if (request->arg(i) != "")
 				{
 					if (isValidNumber(request->arg(i)))
-						config.rf_br = request->arg(i).toFloat();
+						config.rf.br = request->arg(i).toFloat();
 				}
 			}
 
@@ -2419,7 +2419,7 @@ void handle_radio(AsyncWebServerRequest *request)
 				if (request->arg(i) != "")
 				{
 					if (isValidNumber(request->arg(i)))
-						config.rf_freq = request->arg(i).toFloat();
+						config.rf.freq = request->arg(i).toFloat();
 				}
 			}
 
@@ -2428,7 +2428,7 @@ void handle_radio(AsyncWebServerRequest *request)
 				if (request->arg(i) != "")
 				{
 					if (isValidNumber(request->arg(i)))
-						config.rf_sync = request->arg(i).toInt();
+						config.rf.sync = request->arg(i).toInt();
 				}
 			}
 			if (request->argName(i) == "rf_sf")
@@ -2436,7 +2436,7 @@ void handle_radio(AsyncWebServerRequest *request)
 				if (request->arg(i) != "")
 				{
 					if (isValidNumber(request->arg(i)))
-						config.rf_sf = request->arg(i).toInt();
+						config.rf.sf = request->arg(i).toInt();
 				}
 			}
 
@@ -2445,7 +2445,7 @@ void handle_radio(AsyncWebServerRequest *request)
 				if (request->arg(i) != "")
 				{
 					if (isValidNumber(request->arg(i)))
-						config.rf_cr = request->arg(i).toInt();
+						config.rf.cr = request->arg(i).toInt();
 				}
 			}
 			if (request->argName(i) == "rf_pream")
@@ -2453,7 +2453,7 @@ void handle_radio(AsyncWebServerRequest *request)
 				if (request->arg(i) != "")
 				{
 					if (isValidNumber(request->arg(i)))
-						config.rf_preamable = request->arg(i).toInt();
+						config.rf.preamble = request->arg(i).toInt();
 				}
 			}
 
@@ -2463,7 +2463,7 @@ void handle_radio(AsyncWebServerRequest *request)
 				{
 					if (isValidNumber(request->arg(i)))
 					{
-						config.rf_shaping = request->arg(i).toInt();
+						config.rf.shaping = request->arg(i).toInt();
 					}
 				}
 			}
@@ -2474,7 +2474,7 @@ void handle_radio(AsyncWebServerRequest *request)
 				{
 					if (isValidNumber(request->arg(i)))
 					{
-						config.rf_encoding = request->arg(i).toInt();
+						config.rf.encoding = request->arg(i).toInt();
 					}
 				}
 			}
@@ -2493,12 +2493,12 @@ void handle_radio(AsyncWebServerRequest *request)
 		// config.noise=noiseEn;
 		// config.agc=agcEn;
 		// The PA output limit must always stay above the PA gain.
-		if (config.rf_max_power <= config.rf_pa)
-			config.rf_max_power = config.rf_pa + 1;
-		config.rf_en = radioEnable;
-		config.rf_ax25 = ax25Enable;
-		config.rf_rx_boost = rxBoost;
-		config.rf_cad = cadEnable;
+		if (config.rf.max_power <= config.rf.pa)
+			config.rf.max_power = config.rf.pa + 1;
+		config.rf.en = radioEnable;
+		config.rf.ax25 = ax25Enable;
+		config.rf.rx_boost = rxBoost;
+		config.rf.cad = cadEnable;
 
 		edit.unlock();
 		const bool initialized = APRS_init(&config);
@@ -2552,7 +2552,7 @@ void handle_radio(AsyncWebServerRequest *request)
 				if (request->arg(i) != "")
 				{
 					if (isValidNumber(request->arg(i)))
-						config.rf1_lna_ext = constrain(request->arg(i).toInt(), 0, 30);
+						config.rf1.lna_ext = constrain(request->arg(i).toInt(), 0, 30);
 				}
 			}
 
@@ -2584,7 +2584,7 @@ void handle_radio(AsyncWebServerRequest *request)
 				{
 					if (isValidNumber(request->arg(i)))
 					{
-						config.rf1_type = request->arg(i).toInt();
+						config.rf1.type = request->arg(i).toInt();
 					}
 				}
 			}
@@ -2595,8 +2595,8 @@ void handle_radio(AsyncWebServerRequest *request)
 				{
 					if (isValidNumber(request->arg(i)))
 					{
-						config.rf1_mode = request->arg(i).toInt();
-						if (config.rf1_mode == RF_MODE_AIS)
+						config.rf1.mode = request->arg(i).toInt();
+						if (config.rf1.mode == RF_MODE_AIS)
 						{
 							sprintf(config.igate_host, "aprs.nakhonthai.net");
 							config.aprs_port = 24580;
@@ -2610,7 +2610,7 @@ void handle_radio(AsyncWebServerRequest *request)
 				if (request->arg(i) != "")
 				{
 					if (isValidNumber(request->arg(i)))
-						config.rf1_freq_offset = constrain(request->arg(i).toInt(), -RF_FREQ_OFFSET_MAX, RF_FREQ_OFFSET_MAX);
+						config.rf1.freq_offset = constrain(request->arg(i).toInt(), -RF_FREQ_OFFSET_MAX, RF_FREQ_OFFSET_MAX);
 				}
 			}
 
@@ -2620,7 +2620,7 @@ void handle_radio(AsyncWebServerRequest *request)
 				{
 					if (isValidNumber(request->arg(i)))
 					{
-						config.rf1_power = request->arg(i).toInt();
+						config.rf1.power = request->arg(i).toInt();
 					}
 				}
 			}
@@ -2630,7 +2630,7 @@ void handle_radio(AsyncWebServerRequest *request)
 				if (request->arg(i) != "")
 				{
 					if (isValidNumber(request->arg(i)))
-						config.rf1_pa = constrain(request->arg(i).toInt(), 0, 30);
+						config.rf1.pa = constrain(request->arg(i).toInt(), 0, 30);
 				}
 			}
 
@@ -2639,7 +2639,7 @@ void handle_radio(AsyncWebServerRequest *request)
 				if (request->arg(i) != "")
 				{
 					if (isValidNumber(request->arg(i)))
-						config.rf1_max_power = constrain(request->arg(i).toInt(), 1, 60);
+						config.rf1.max_power = constrain(request->arg(i).toInt(), 1, 60);
 				}
 			}
 
@@ -2648,7 +2648,7 @@ void handle_radio(AsyncWebServerRequest *request)
 				if (request->arg(i) != "")
 				{
 					if (isValidNumber(request->arg(i)))
-						config.rf1_bw = request->arg(i).toFloat();
+						config.rf1.bw = request->arg(i).toFloat();
 				}
 			}
 
@@ -2657,7 +2657,7 @@ void handle_radio(AsyncWebServerRequest *request)
 				if (request->arg(i) != "")
 				{
 					if (isValidNumber(request->arg(i)))
-						config.rf1_br = request->arg(i).toFloat();
+						config.rf1.br = request->arg(i).toFloat();
 				}
 			}
 
@@ -2666,7 +2666,7 @@ void handle_radio(AsyncWebServerRequest *request)
 				if (request->arg(i) != "")
 				{
 					if (isValidNumber(request->arg(i)))
-						config.rf1_freq = request->arg(i).toFloat();
+						config.rf1.freq = request->arg(i).toFloat();
 				}
 			}
 
@@ -2675,7 +2675,7 @@ void handle_radio(AsyncWebServerRequest *request)
 				if (request->arg(i) != "")
 				{
 					if (isValidNumber(request->arg(i)))
-						config.rf1_sync = request->arg(i).toInt();
+						config.rf1.sync = request->arg(i).toInt();
 				}
 			}
 			if (request->argName(i) == "rf1_sf")
@@ -2683,7 +2683,7 @@ void handle_radio(AsyncWebServerRequest *request)
 				if (request->arg(i) != "")
 				{
 					if (isValidNumber(request->arg(i)))
-						config.rf1_sf = request->arg(i).toInt();
+						config.rf1.sf = request->arg(i).toInt();
 				}
 			}
 
@@ -2692,7 +2692,7 @@ void handle_radio(AsyncWebServerRequest *request)
 				if (request->arg(i) != "")
 				{
 					if (isValidNumber(request->arg(i)))
-						config.rf1_cr = request->arg(i).toInt();
+						config.rf1.cr = request->arg(i).toInt();
 				}
 			}
 			if (request->argName(i) == "rf1_pream")
@@ -2700,7 +2700,7 @@ void handle_radio(AsyncWebServerRequest *request)
 				if (request->arg(i) != "")
 				{
 					if (isValidNumber(request->arg(i)))
-						config.rf1_preamable = request->arg(i).toInt();
+						config.rf1.preamble = request->arg(i).toInt();
 				}
 			}
 
@@ -2710,7 +2710,7 @@ void handle_radio(AsyncWebServerRequest *request)
 				{
 					if (isValidNumber(request->arg(i)))
 					{
-						config.rf1_shaping = request->arg(i).toInt();
+						config.rf1.shaping = request->arg(i).toInt();
 					}
 				}
 			}
@@ -2721,18 +2721,18 @@ void handle_radio(AsyncWebServerRequest *request)
 				{
 					if (isValidNumber(request->arg(i)))
 					{
-						config.rf1_encoding = request->arg(i).toInt();
+						config.rf1.encoding = request->arg(i).toInt();
 					}
 				}
 			}
 		}
 		// The PA output limit must always stay above the PA gain.
-		if (config.rf1_max_power <= config.rf1_pa)
-			config.rf1_max_power = config.rf1_pa + 1;
-		config.rf1_en = radioEnable1;
-		config.rf1_ax25 = ax25Enable1;
-		config.rf1_rx_boost = rxBoost1;
-		config.rf1_cad = cadEnable1;
+		if (config.rf1.max_power <= config.rf1.pa)
+			config.rf1.max_power = config.rf1.pa + 1;
+		config.rf1.en = radioEnable1;
+		config.rf1.ax25 = ax25Enable1;
+		config.rf1.rx_boost = rxBoost1;
+		config.rf1.cad = cadEnable1;
 		edit.unlock();
 		const bool initialized = APRS_init2(&config);
 		radioLock.unlock();
@@ -2936,7 +2936,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<tr>\n"
 		"<td align=\"right\"><b>Enable:</b></td>\n";
 		String radioEnFlag = "";
-		if (config.rf_en)
+		if (config.rf.en)
 			radioEnFlag = "checked";
 		html += "<td style=\"text-align: left;\"><label class=\"switch\"><input type=\"checkbox\" name=\"radioEnable\" value=\"OK\" " + radioEnFlag + "><span class=\"slider round\"></span></label></td>\n";
 		html +=
@@ -2947,7 +2947,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<select name=\"rf_type\" id=\"rf_type\">\n";
 		for (int i = 0; i < 14; i++)
 		{
-			if (config.rf_type == i)
+			if (config.rf.type == i)
 				html += "<option value=\"" + String(i) + "\" selected>" + String(RF_TYPE[i]) + "</option>\n";
 			else
 				html += "<option value=\"" + String(i) + "\" >" + String(RF_TYPE[i]) + "</option>\n";
@@ -2962,25 +2962,25 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<select name=\"rf_mode\" id=\"rf_mode\" onchange=\"rfMode()\">\n";
 		for (int i = 0; i < 5; i++)
 		{
-			if (config.rf_mode == i)
+			if (config.rf.mode == i)
 				html += "<option value=\"" + String(i) + "\" selected>" + String(RF_MODE[i]) + "</option>\n";
 			else
 				html += "<option value=\"" + String(i) + "\" >" + String(RF_MODE[i]) + "</option>\n";
 		}
 		html += "</select> ";
-		if (config.rf_mode == RF_MODE_LoRa)
+		if (config.rf.mode == RF_MODE_LoRa)
 		{
 			html += "<label id=\"mode_desc\"><i>Default frequency [VHF:144.410Mhz,UHF:433.775MHz]</i></label>\n";
 		}
-		else if (config.rf_mode == RF_MODE_G3RUH)
+		else if (config.rf.mode == RF_MODE_G3RUH)
 		{
 			html += "<label id=\"mode_desc\"><i>Works with Yaesu radio VX8-DR/FTM350/FTM400 TX Delay 100mS.</i></label>\n";
 		}
-		else if (config.rf_mode == RF_MODE_GFSK)
+		else if (config.rf.mode == RF_MODE_GFSK)
 		{
 			html += "<label id=\"mode_desc\"><i>D.I.Y (G)FSK</i></label>\n";
 		}
-		else if (config.rf_mode == RF_MODE_AIS)
+		else if (config.rf.mode == RF_MODE_AIS)
 		{
 			html += "<label id=\"mode_desc\"><i>Use frequency [87B]161.975Mhz,[88B]162.025MHz RX Only.</i></label>\n";
 		}
@@ -2991,23 +2991,23 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<tr>\n"
 		"<td align=\"right\"><b>Frequency:</b></td>\n";
 		html += "<td style=\"text-align: left;\"><input type=\"number\" id=\"freq\" name=\"freq\" min=\"" + String(freqMin, 3) + "\" max=\"" + String(freqMax, 3) + "\"\n";
-		html += "step=\"0.001\" value=\"" + String(config.rf_freq, 3) + "\" /> MHz <i>[SX126x:150-960MHz],[SX1278:137-175Mhz,410-525Mhz]</i></td>\n";
+		html += "step=\"0.001\" value=\"" + String(config.rf.freq, 3) + "\" /> MHz <i>[SX126x:150-960MHz],[SX1278:137-175Mhz,410-525Mhz]</i></td>\n";
 		html +=
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>Offset Freq:</b></td>\n"
 		"<td style=\"text-align: left;\"><input type=\"number\" id=\"freq_offset\" name=\"freq_offset\" min=\"-" + String(RF_FREQ_OFFSET_MAX) + "\" max=\"" + String(RF_FREQ_OFFSET_MAX) + "\"\n";
-		html += "step=\"1\" value=\"" + String(config.rf_freq_offset) + "\" /> Hz   <i>[SX1276:137-175Mhz,410-525Mhz,862-1020Mhz]</i></td>\n";
+		html += "step=\"1\" value=\"" + String(config.rf.freq_offset) + "\" /> Hz   <i>[SX1276:137-175Mhz,410-525Mhz,862-1020Mhz]</i></td>\n";
 		html +=
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>PA:</b></td>\n";
-		html += "<td style=\"text-align: left;\"><input type=\"number\" id=\"rf_pa\" name=\"rf_pa\" min=\"0\" max=\"" + String(config.rf_max_power - 1) + "\" step=\"1\" value=\"" + String(config.rf_pa) + "\" /> dBm <i>(RF power amplifier gain, must be below Max Power)</i></td>\n";
+		html += "<td style=\"text-align: left;\"><input type=\"number\" id=\"rf_pa\" name=\"rf_pa\" min=\"0\" max=\"" + String(config.rf.max_power - 1) + "\" step=\"1\" value=\"" + String(config.rf.pa) + "\" /> dBm <i>(RF power amplifier gain, must be below Max Power)</i></td>\n";
 		html +=
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>Max Power:</b></td>\n";
-		html += "<td style=\"text-align: left;\"><input type=\"number\" id=\"rf_max_power\" name=\"rf_max_power\" min=\"" + String(config.rf_pa + 1) + "\" max=\"60\" step=\"1\" value=\"" + String(config.rf_max_power) + "\" /> dBm <i>(maximum PA output, must be greater than PA)</i></td>\n";
+		html += "<td style=\"text-align: left;\"><input type=\"number\" id=\"rf_max_power\" name=\"rf_max_power\" min=\"" + String(config.rf.pa + 1) + "\" max=\"60\" step=\"1\" value=\"" + String(config.rf.max_power) + "\" /> dBm <i>(maximum PA output, must be greater than PA)</i></td>\n";
 		html +=
 		"</tr>\n"
 		"<tr>\n"
@@ -3015,12 +3015,12 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<td style=\"text-align: left;\">\n"
 		"<select name=\"rf_power\" id=\"rf_power\">\n";
 		int pwrMax = 23;
-		if (config.rf_type == RF_SX1272 || config.rf_type == RF_SX1273 || config.rf_type == RF_SX1276 || config.rf_type == RF_SX1278 || config.rf_type == RF_SX1279)
+		if (config.rf.type == RF_SX1272 || config.rf.type == RF_SX1273 || config.rf.type == RF_SX1276 || config.rf.type == RF_SX1278 || config.rf.type == RF_SX1279)
 			pwrMax = 21;
 
 		for (int i = -9; i < pwrMax; i++)
 		{
-			if (config.rf_power == i)
+			if (config.rf.power == i)
 				html += "<option value=\"" + String(i) + "\" selected>" + String(i) + "</option>\n";
 			else
 				html += "<option value=\"" + String(i) + "\" >" + String(i) + "</option>\n";
@@ -3028,21 +3028,21 @@ void handle_radio(AsyncWebServerRequest *request)
 		html +=
 		"</select>\n"
 		" dBm";
-		if (config.rf_pa != 0)
-			html += " <i>*PA +" + String(config.rf_pa) + " dBm => " + txPowerString(config.rf_power, config.rf_pa, config.rf_max_power) + "</i>";
+		if (config.rf.pa != 0)
+			html += " <i>*PA +" + String(config.rf.pa) + " dBm => " + txPowerString(config.rf.power, config.rf.pa, config.rf.max_power) + "</i>";
 		else
-			html += " <i>(" + txPowerText(config.rf_power, config.rf_pa, config.rf_max_power) + ")</i>";
+			html += " <i>(" + txPowerText(config.rf.power, config.rf.pa, config.rf.max_power) + ")</i>";
 		html += "</td>\n"
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>LNA:</b></td>\n";
-		html += "<td style=\"text-align: left;\"><input type=\"number\" id=\"rf_lna_ext\" name=\"rf_lna_ext\" min=\"0\" max=\"30\" step=\"1\" value=\"" + String(config.rf_lna_ext) + "\" /> dBm <i>(external RX amplifier gain, removed from the reported RSSI)</i></td>\n";
+		html += "<td style=\"text-align: left;\"><input type=\"number\" id=\"rf_lna_ext\" name=\"rf_lna_ext\" min=\"0\" max=\"30\" step=\"1\" value=\"" + String(config.rf.lna_ext) + "\" /> dBm <i>(external RX amplifier gain, removed from the reported RSSI)</i></td>\n";
 		html +=
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>RX Boost:</b></td>\n";
 		String boostEnFlag = "";
-		if (config.rf_rx_boost)
+		if (config.rf.rx_boost)
 			boostEnFlag = "checked";
 		html += "<td style=\"text-align: left;\"><label class=\"switch\"><input type=\"checkbox\" name=\"rxBoost\" value=\"OK\" " + boostEnFlag + "><span class=\"slider round\"></span></label> [Internal LNA 2dB] *<i>Support for SX126x only.</i></td>\n";
 		html +=
@@ -3050,7 +3050,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<tr>\n"
 		"<td align=\"right\"><b>CAD:</b></td>\n";
 		String cadEnFlag = "";
-		if (config.rf_cad)
+		if (config.rf.cad)
 			cadEnFlag = "checked";
 		html += "<td style=\"text-align: left;\"><label class=\"switch\"><input type=\"checkbox\" name=\"cad\" value=\"OK\" " + cadEnFlag + "><span class=\"slider round\"></span></label> *<i>Channel activity detection before TX (LoRa mode only).</i></td>\n";
 		html +=
@@ -3058,7 +3058,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<tr>\n"
 		"<td align=\"right\"><b>Preamble Length:</b></td>\n"
 		"<td style=\"text-align: left;\"><input type=\"number\" id=\"rf_pream\" name=\"rf_pream\" min=\"0\" max=\"255\"\n";
-		html += "step=\"1\" value=\"" + String(config.rf_preamable) + "\" /></td>\n";
+		html += "step=\"1\" value=\"" + String(config.rf.preamble) + "\" /></td>\n";
 		html += "</tr>\n";
 
 		html +=
@@ -3066,11 +3066,11 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<td align=\"right\"><b>BW:</b></td>\n"
 		"<td style=\"text-align: left;\">\n"
 		"<select name=\"rf_bw\" id=\"rf_bw\">\n";
-		if (config.rf_mode == RF_MODE_LoRa)
+		if (config.rf.mode == RF_MODE_LoRa)
 		{
 			for (int i = 0; i < sizeof(LORA_BW) / sizeof(float); i++)
 			{
-				if ((config.rf_bw > (LORA_BW[i] - 0.5)) && (config.rf_bw < (LORA_BW[i] + 0.5)))
+				if ((config.rf.bw > (LORA_BW[i] - 0.5)) && (config.rf.bw < (LORA_BW[i] + 0.5)))
 					html += "<option value=\"" + String(LORA_BW[i], 2) + "\" selected>" + String(LORA_BW[i], 1) + "</option>\n";
 				else
 					html += "<option value=\"" + String(LORA_BW[i], 2) + "\" >" + String(LORA_BW[i], 1) + "</option>\n";
@@ -3078,11 +3078,11 @@ void handle_radio(AsyncWebServerRequest *request)
 		}
 		else
 		{
-			if (config.rf_type == RF_SX1272 || config.rf_type == RF_SX1273 || config.rf_type == RF_SX1276 || config.rf_type == RF_SX1278 || config.rf_type == RF_SX1279)
+			if (config.rf.type == RF_SX1272 || config.rf.type == RF_SX1273 || config.rf.type == RF_SX1276 || config.rf.type == RF_SX1278 || config.rf.type == RF_SX1279)
 			{
 				for (int i = 0; i < sizeof(BW1) / sizeof(float); i++)
 				{
-					if ((config.rf_bw > (BW1[i] - 0.5)) && (config.rf_bw < (BW1[i] + 0.5)))
+					if ((config.rf.bw > (BW1[i] - 0.5)) && (config.rf.bw < (BW1[i] + 0.5)))
 						html += "<option value=\"" + String(BW1[i], 1) + "\" selected>" + String(BW1[i], 1) + "</option>\n";
 					else
 						html += "<option value=\"" + String(BW1[i], 1) + "\" >" + String(BW1[i], 1) + "</option>\n";
@@ -3092,7 +3092,7 @@ void handle_radio(AsyncWebServerRequest *request)
 			{
 				for (int i = 0; i < sizeof(BW2) / sizeof(float); i++)
 				{
-					if ((config.rf_bw > (BW2[i] - 0.5)) && (config.rf_bw < (BW2[i] + 0.5)))
+					if ((config.rf.bw > (BW2[i] - 0.5)) && (config.rf.bw < (BW2[i] + 0.5)))
 						html += "<option value=\"" + String(BW2[i], 1) + "\" selected>" + String(BW2[i], 1) + "</option>\n";
 					else
 						html += "<option value=\"" + String(BW2[i], 1) + "\" >" + String(BW2[i], 1) + "</option>\n";
@@ -3106,7 +3106,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<tr>\n"
 		"<td align=\"right\"><b>AX.25 Protocol:</b></td>\n";
 		radioEnFlag = "";
-		if (config.rf_ax25)
+		if (config.rf.ax25)
 			radioEnFlag = "checked";
 		html += "<td style=\"text-align: left;\"><label class=\"switch\"><input type=\"checkbox\" name=\"ax25En\" id=\"ax25En\" value=\"OK\" " + radioEnFlag + "><span class=\"slider round\"></span></label>  <i>*Not applicable to LoRa_APRS projects by richonguzman/CA2RXU. </i></td>\n";
 		html += "</tr>\n";
@@ -3122,7 +3122,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<tr>\n"
 		"<td align=\"right\"><b>LoRa Modem:</b></td>\n"
 		"<td style=\"text-align: left;\">\n";
-		if (config.rf_mode == RF_MODE_LoRa)
+		if (config.rf.mode == RF_MODE_LoRa)
 			html += "<fieldset id=\"loraGrp\">\n";
 		else
 			html += "<fieldset id=\"loraGrp\" disabled>\n";
@@ -3137,7 +3137,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<select name=\"rf_sf\" id=\"rf_sf\">\n";
 		for (int i = 5; i < 13; i++)
 		{
-			if (config.rf_sf == i)
+			if (config.rf.sf == i)
 				html += "<option value=\"" + String(i) + "\" selected>" + String(i) + "</option>\n";
 			else
 				html += "<option value=\"" + String(i) + "\" >" + String(i) + "</option>\n";
@@ -3148,7 +3148,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<tr>\n"
 		"<td align=\"right\" width=\"20%\"><b>Sync Word:</b></td>\n"
 		"<td style=\"text-align: left;\"><input type=\"number\" id=\"rf_sync\" name=\"rf_sync\" min=\"1\" max=\"255\"\n";
-		html += "step=\"1\" value=\"" + String(config.rf_sync) + "\" /></td>\n";
+		html += "step=\"1\" value=\"" + String(config.rf.sync) + "\" /></td>\n";
 		html +=
 		"</tr>\n"
 		"</tr>\n"
@@ -3158,7 +3158,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<select name=\"rf_cr\" id=\"rf_cr\">\n";
 		for (int i = 5; i < 9; i++)
 		{
-			if (config.rf_cr == i)
+			if (config.rf.cr == i)
 				html += "<option value=\"" + String(i) + "\" selected>" + String(i) + "</option>\n";
 			else
 				html += "<option value=\"" + String(i) + "\" >" + String(i) + "</option>\n";
@@ -3175,7 +3175,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<tr>\n"
 		"<td align=\"right\"><b>GFSK Modem:</b></td>\n"
 		"<td style=\"text-align: left;\">\n";
-		if (config.rf_mode != RF_MODE_LoRa)
+		if (config.rf.mode != RF_MODE_LoRa)
 			html += "<fieldset id=\"gfskGrp\">\n";
 		else
 			html += "<fieldset id=\"gfskGrp\" disabled>\n";
@@ -3189,11 +3189,11 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<td style=\"text-align: left;\">\n"
 		"<select name=\"rf_br\" id=\"rf_br\">\n";
 
-		if (config.rf_type == RF_SX1272 || config.rf_type == RF_SX1273 || config.rf_type == RF_SX1276 || config.rf_type == RF_SX1278 || config.rf_type == RF_SX1279)
+		if (config.rf.type == RF_SX1272 || config.rf.type == RF_SX1273 || config.rf.type == RF_SX1276 || config.rf.type == RF_SX1278 || config.rf.type == RF_SX1279)
 		{
 			for (int i = 0; i < sizeof(BR1) / sizeof(float); i++)
 			{
-				if ((config.rf_br > (BR1[i] - 0.5)) && (config.rf_br < (BR1[i] + 0.5)))
+				if ((config.rf.br > (BR1[i] - 0.5)) && (config.rf.br < (BR1[i] + 0.5)))
 					html += "<option value=\"" + String(BR1[i], 1) + "\" selected>" + String(BR1[i], 1) + "</option>\n";
 				else
 					html += "<option value=\"" + String(BR1[i], 1) + "\" >" + String(BR1[i], 1) + "</option>\n";
@@ -3203,7 +3203,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		{
 			for (int i = 0; i < sizeof(BR2) / sizeof(float); i++)
 			{
-				if ((config.rf_br > (BR2[i] - 0.5)) && (config.rf_br < (BR2[i] + 0.5)))
+				if ((config.rf.br > (BR2[i] - 0.5)) && (config.rf.br < (BR2[i] + 0.5)))
 					html += "<option value=\"" + String(BR2[i], 1) + "\" selected>" + String(BR2[i], 1) + "</option>\n";
 				else
 					html += "<option value=\"" + String(BR2[i], 1) + "\" >" + String(BR2[i], 1) + "</option>\n";
@@ -3219,7 +3219,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<select name=\"rf_shaping\" id=\"rf_shaping\">\n";
 		for (int i = 0; i < 5; i++)
 		{
-			if (config.rf_shaping == i)
+			if (config.rf.shaping == i)
 				html += "<option value=\"" + String(i) + "\" selected>" + String(SHAPING[i]) + "</option>\n";
 			else
 				html += "<option value=\"" + String(i) + "\" >" + String(SHAPING[i]) + "</option>\n";
@@ -3234,7 +3234,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<select name=\"rf_encoding\" id=\"rf_encoding\">\n";
 		for (int i = 0; i < 3; i++)
 		{
-			if (config.rf_encoding == i)
+			if (config.rf.encoding == i)
 				html += "<option value=\"" + String(i) + "\" selected>" + String(ENCODING[i]) + "</option>\n";
 			else
 				html += "<option value=\"" + String(i) + "\" >" + String(ENCODING[i]) + "</option>\n";
@@ -3263,7 +3263,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<tr>\n"
 		"<td align=\"right\"><b>Enable:</b></td>\n";
 		String radio1EnFlag = "";
-		if (config.rf1_en)
+		if (config.rf1.en)
 			radio1EnFlag = "checked";
 		html += "<td style=\"text-align: left;\"><label class=\"switch\"><input type=\"checkbox\" name=\"radioEnable1\" value=\"OK\" " + radio1EnFlag + "><span class=\"slider round\"></span></label></td>\n";
 		html +=
@@ -3274,7 +3274,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<select name=\"rf1_type\" id=\"rf1_type\">\n";
 		for (int i = 0; i < 14; i++)
 		{
-			if (config.rf1_type == i)
+			if (config.rf1.type == i)
 				html += "<option value=\"" + String(i) + "\" selected>" + String(RF_TYPE[i]) + "</option>\n";
 			else
 				html += "<option value=\"" + String(i) + "\" >" + String(RF_TYPE[i]) + "</option>\n";
@@ -3289,25 +3289,25 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<select name=\"rf1_mode\" id=\"rf1_mode\" onchange=\"rf1Mode()\">\n";
 		for (int i = 0; i < 5; i++)
 		{
-			if (config.rf1_mode == i)
+			if (config.rf1.mode == i)
 				html += "<option value=\"" + String(i) + "\" selected>" + String(RF_MODE[i]) + "</option>\n";
 			else
 				html += "<option value=\"" + String(i) + "\" >" + String(RF_MODE[i]) + "</option>\n";
 		}
 		html += "</select> ";
-		if (config.rf1_mode == RF_MODE_LoRa)
+		if (config.rf1.mode == RF_MODE_LoRa)
 		{
 			html += "<label id=\"mode_desc1\"><i>Default frequency [VHF:144.410Mhz,UHF:433.775MHz]</i></label>\n";
 		}
-		else if (config.rf1_mode == RF_MODE_G3RUH)
+		else if (config.rf1.mode == RF_MODE_G3RUH)
 		{
 			html += "<label id=\"mode_desc1\"><i>Works with Yaesu radio VX8-DR/FTM350/FTM400 TX Delay 100mS.</i></label>\n";
 		}
-		else if (config.rf1_mode == RF_MODE_GFSK)
+		else if (config.rf1.mode == RF_MODE_GFSK)
 		{
 			html += "<label id=\"mode_desc1\"><i>D.I.Y (G)FSK</i></label>\n";
 		}
-		else if (config.rf1_mode == RF_MODE_AIS)
+		else if (config.rf1.mode == RF_MODE_AIS)
 		{
 			html += "<label id=\"mode_desc1\"><i>Use frequency [87B]161.975Mhz,[88B]162.025MHz RX Only.</i></label>\n";
 		}
@@ -3318,23 +3318,23 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<tr>\n"
 		"<td align=\"right\"><b>Frequency:</b></td>\n";
 		html += "<td style=\"text-align: left;\"><input type=\"number\" id=\"freq1\" name=\"freq1\" min=\"" + String(freq1Min, 3) + "\" max=\"" + String(freq1Max, 3) + "\"\n";
-		html += "step=\"0.001\" value=\"" + String(config.rf1_freq, 3) + "\" /> MHz <i>[SX126x:150-960MHz],[SX1278:137-175Mhz,410-525Mhz]</i></td>\n";
+		html += "step=\"0.001\" value=\"" + String(config.rf1.freq, 3) + "\" /> MHz <i>[SX126x:150-960MHz],[SX1278:137-175Mhz,410-525Mhz]</i></td>\n";
 		html +=
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>Offset Freq:</b></td>\n"
 		"<td style=\"text-align: left;\"><input type=\"number\" id=\"freq1_offset\" name=\"freq1_offset\" min=\"-" + String(RF_FREQ_OFFSET_MAX) + "\" max=\"" + String(RF_FREQ_OFFSET_MAX) + "\"\n";
-		html += "step=\"1\" value=\"" + String(config.rf1_freq_offset) + "\" /> Hz   <i>[SX1276:137-175Mhz,410-525Mhz,862-1020Mhz]</i></td>\n";
+		html += "step=\"1\" value=\"" + String(config.rf1.freq_offset) + "\" /> Hz   <i>[SX1276:137-175Mhz,410-525Mhz,862-1020Mhz]</i></td>\n";
 		html +=
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>PA:</b></td>\n";
-		html += "<td style=\"text-align: left;\"><input type=\"number\" id=\"rf1_pa\" name=\"rf1_pa\" min=\"0\" max=\"" + String(config.rf1_max_power - 1) + "\" step=\"1\" value=\"" + String(config.rf1_pa) + "\" /> dBm <i>(RF power amplifier gain, must be below Max Power)</i></td>\n";
+		html += "<td style=\"text-align: left;\"><input type=\"number\" id=\"rf1_pa\" name=\"rf1_pa\" min=\"0\" max=\"" + String(config.rf1.max_power - 1) + "\" step=\"1\" value=\"" + String(config.rf1.pa) + "\" /> dBm <i>(RF power amplifier gain, must be below Max Power)</i></td>\n";
 		html +=
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>Max Power:</b></td>\n";
-		html += "<td style=\"text-align: left;\"><input type=\"number\" id=\"rf1_max_power\" name=\"rf1_max_power\" min=\"" + String(config.rf1_pa + 1) + "\" max=\"60\" step=\"1\" value=\"" + String(config.rf1_max_power) + "\" /> dBm <i>(maximum PA output, must be greater than PA)</i></td>\n";
+		html += "<td style=\"text-align: left;\"><input type=\"number\" id=\"rf1_max_power\" name=\"rf1_max_power\" min=\"" + String(config.rf1.pa + 1) + "\" max=\"60\" step=\"1\" value=\"" + String(config.rf1.max_power) + "\" /> dBm <i>(maximum PA output, must be greater than PA)</i></td>\n";
 		html +=
 		"</tr>\n"
 		"<tr>\n"
@@ -3342,12 +3342,12 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<td style=\"text-align: left;\">\n"
 		"<select name=\"rf1_power\" id=\"rf1_power\">\n";
 		int pwr1Max = 23;
-		if (config.rf1_type == RF_SX1272 || config.rf1_type == RF_SX1273 || config.rf1_type == RF_SX1276 || config.rf1_type == RF_SX1278 || config.rf1_type == RF_SX1279)
+		if (config.rf1.type == RF_SX1272 || config.rf1.type == RF_SX1273 || config.rf1.type == RF_SX1276 || config.rf1.type == RF_SX1278 || config.rf1.type == RF_SX1279)
 			pwrMax = 21;
 
 		for (int i = -9; i < pwr1Max; i++)
 		{
-			if (config.rf1_power == i)
+			if (config.rf1.power == i)
 				html += "<option value=\"" + String(i) + "\" selected>" + String(i) + "</option>\n";
 			else
 				html += "<option value=\"" + String(i) + "\" >" + String(i) + "</option>\n";
@@ -3355,21 +3355,21 @@ void handle_radio(AsyncWebServerRequest *request)
 		html +=
 		"</select>\n"
 		" dBm";
-		if (config.rf1_pa != 0)
-			html += " <i>*PA +" + String(config.rf1_pa) + " dBm => " + txPowerString(config.rf1_power, config.rf1_pa, config.rf1_max_power) + "</i>";
+		if (config.rf1.pa != 0)
+			html += " <i>*PA +" + String(config.rf1.pa) + " dBm => " + txPowerString(config.rf1.power, config.rf1.pa, config.rf1.max_power) + "</i>";
 		else
-			html += " <i>(" + txPowerText(config.rf1_power, config.rf1_pa, config.rf1_max_power) + ")</i>";
+			html += " <i>(" + txPowerText(config.rf1.power, config.rf1.pa, config.rf1.max_power) + ")</i>";
 		html += "</td>\n"
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>LNA:</b></td>\n";
-		html += "<td style=\"text-align: left;\"><input type=\"number\" id=\"rf1_lna_ext\" name=\"rf1_lna_ext\" min=\"0\" max=\"30\" step=\"1\" value=\"" + String(config.rf1_lna_ext) + "\" /> dBm <i>(external RX amplifier gain, removed from the reported RSSI)</i></td>\n";
+		html += "<td style=\"text-align: left;\"><input type=\"number\" id=\"rf1_lna_ext\" name=\"rf1_lna_ext\" min=\"0\" max=\"30\" step=\"1\" value=\"" + String(config.rf1.lna_ext) + "\" /> dBm <i>(external RX amplifier gain, removed from the reported RSSI)</i></td>\n";
 		html +=
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>RX Boost:</b></td>\n";
 		String boostEnFlag1 = "";
-		if (config.rf1_rx_boost)
+		if (config.rf1.rx_boost)
 			boostEnFlag1 = "checked";
 		html += "<td style=\"text-align: left;\"><label class=\"switch\"><input type=\"checkbox\" name=\"rxBoost1\" value=\"OK\" " + boostEnFlag1 + "><span class=\"slider round\"></span></label></td>\n";
 		html +=
@@ -3377,7 +3377,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<tr>\n"
 		"<td align=\"right\"><b>CAD:</b></td>\n";
 		String cadEnFlag1 = "";
-		if (config.rf1_cad)
+		if (config.rf1.cad)
 			cadEnFlag1 = "checked";
 		html += "<td style=\"text-align: left;\"><label class=\"switch\"><input type=\"checkbox\" name=\"cad1\" value=\"OK\" " + cadEnFlag1 + "><span class=\"slider round\"></span></label></td>\n";
 		html +=
@@ -3385,7 +3385,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<tr>\n"
 		"<td align=\"right\"><b>Preamble Length:</b></td>\n"
 		"<td style=\"text-align: left;\"><input type=\"number\" id=\"rf1_pream\" name=\"rf1_pream\" min=\"0\" max=\"255\"\n";
-		html += "step=\"1\" value=\"" + String(config.rf1_preamable) + "\" /></td>\n";
+		html += "step=\"1\" value=\"" + String(config.rf1.preamble) + "\" /></td>\n";
 		html += "</tr>\n";
 
 		html +=
@@ -3393,11 +3393,11 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<td align=\"right\"><b>Band Width:</b></td>\n"
 		"<td style=\"text-align: left;\">\n"
 		"<select name=\"rf1_bw\" id=\"rf1_bw\">\n";
-		if (config.rf1_mode == RF_MODE_LoRa)
+		if (config.rf1.mode == RF_MODE_LoRa)
 		{
 			for (int i = 0; i < sizeof(LORA_BW) / sizeof(float); i++)
 			{
-				if ((config.rf1_bw > (LORA_BW[i] - 0.5)) && (config.rf1_bw < (LORA_BW[i] + 0.5)))
+				if ((config.rf1.bw > (LORA_BW[i] - 0.5)) && (config.rf1.bw < (LORA_BW[i] + 0.5)))
 					html += "<option value=\"" + String(LORA_BW[i], 2) + "\" selected>" + String(LORA_BW[i], 1) + "</option>\n";
 				else
 					html += "<option value=\"" + String(LORA_BW[i], 2) + "\" >" + String(LORA_BW[i], 1) + "</option>\n";
@@ -3405,11 +3405,11 @@ void handle_radio(AsyncWebServerRequest *request)
 		}
 		else
 		{
-			if (config.rf1_type == RF_SX1272 || config.rf1_type == RF_SX1273 || config.rf1_type == RF_SX1276 || config.rf1_type == RF_SX1278 || config.rf1_type == RF_SX1279)
+			if (config.rf1.type == RF_SX1272 || config.rf1.type == RF_SX1273 || config.rf1.type == RF_SX1276 || config.rf1.type == RF_SX1278 || config.rf1.type == RF_SX1279)
 			{
 				for (int i = 0; i < sizeof(BW1) / sizeof(float); i++)
 				{
-					if ((config.rf1_bw > (BW1[i] - 0.5)) && (config.rf1_bw < (BW1[i] + 0.5)))
+					if ((config.rf1.bw > (BW1[i] - 0.5)) && (config.rf1.bw < (BW1[i] + 0.5)))
 						html += "<option value=\"" + String(BW1[i], 1) + "\" selected>" + String(BW1[i], 1) + "</option>\n";
 					else
 						html += "<option value=\"" + String(BW1[i], 1) + "\" >" + String(BW1[i], 1) + "</option>\n";
@@ -3419,7 +3419,7 @@ void handle_radio(AsyncWebServerRequest *request)
 			{
 				for (int i = 0; i < sizeof(BW2) / sizeof(float); i++)
 				{
-					if ((config.rf1_bw > (BW2[i] - 0.5)) && (config.rf1_bw < (BW2[i] + 0.5)))
+					if ((config.rf1.bw > (BW2[i] - 0.5)) && (config.rf1.bw < (BW2[i] + 0.5)))
 						html += "<option value=\"" + String(BW2[i], 1) + "\" selected>" + String(BW2[i], 1) + "</option>\n";
 					else
 						html += "<option value=\"" + String(BW2[i], 1) + "\" >" + String(BW2[i], 1) + "</option>\n";
@@ -3433,7 +3433,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<tr>\n"
 		"<td align=\"right\"><b>AX.25 Protocol:</b></td>\n";
 		radioEnFlag = "";
-		if (config.rf1_ax25)
+		if (config.rf1.ax25)
 			radioEnFlag = "checked";
 		html += "<td style=\"text-align: left;\"><label class=\"switch\"><input type=\"checkbox\" name=\"ax25En1\" id=\"ax25En1\" value=\"OK\" " + radioEnFlag + "><span class=\"slider round\"></span></label></td>\n";
 		html += "</tr>\n";
@@ -3443,7 +3443,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<tr>\n"
 		"<td align=\"right\"><b>LoRa Modem:</b></td>\n"
 		"<td style=\"text-align: left;\">\n";
-		if (config.rf1_mode == RF_MODE_LoRa)
+		if (config.rf1.mode == RF_MODE_LoRa)
 			html += "<fieldset id=\"loraGrp1\">\n";
 		else
 			html += "<fieldset id=\"loraGrp1\" disabled>\n";
@@ -3458,7 +3458,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<select name=\"rf1_sf\" id=\"rf1_sf\">\n";
 		for (int i = 5; i < 13; i++)
 		{
-			if (config.rf1_sf == i)
+			if (config.rf1.sf == i)
 				html += "<option value=\"" + String(i) + "\" selected>" + String(i) + "</option>\n";
 			else
 				html += "<option value=\"" + String(i) + "\" >" + String(i) + "</option>\n";
@@ -3469,7 +3469,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<tr>\n"
 		"<td align=\"right\" width=\"20%\"><b>Sync Word:</b></td>\n"
 		"<td style=\"text-align: left;\"><input type=\"number\" id=\"rf1_sync\" name=\"rf1_sync\" min=\"1\" max=\"255\"\n";
-		html += "step=\"1\" value=\"" + String(config.rf1_sync) + "\" /></td>\n";
+		html += "step=\"1\" value=\"" + String(config.rf1.sync) + "\" /></td>\n";
 		html +=
 		"</tr>\n"
 		"</tr>\n"
@@ -3479,7 +3479,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<select name=\"rf1_cr\" id=\"rf1_cr\">\n";
 		for (int i = 5; i < 9; i++)
 		{
-			if (config.rf1_cr == i)
+			if (config.rf1.cr == i)
 				html += "<option value=\"" + String(i) + "\" selected>" + String(i) + "</option>\n";
 			else
 				html += "<option value=\"" + String(i) + "\" >" + String(i) + "</option>\n";
@@ -3496,7 +3496,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<tr>\n"
 		"<td align=\"right\"><b>GFSK Modem:</b></td>\n"
 		"<td style=\"text-align: left;\">\n";
-		if (config.rf1_mode != RF_MODE_LoRa)
+		if (config.rf1.mode != RF_MODE_LoRa)
 			html += "<fieldset id=\"gfskGrp1\">\n";
 		else
 			html += "<fieldset id=\"gfskGrp1\" disabled>\n";
@@ -3510,11 +3510,11 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<td style=\"text-align: left;\">\n"
 		"<select name=\"rf1_br\" id=\"rf1_br\">\n";
 
-		if (config.rf1_type == RF_SX1272 || config.rf1_type == RF_SX1273 || config.rf1_type == RF_SX1276 || config.rf1_type == RF_SX1278 || config.rf1_type == RF_SX1279)
+		if (config.rf1.type == RF_SX1272 || config.rf1.type == RF_SX1273 || config.rf1.type == RF_SX1276 || config.rf1.type == RF_SX1278 || config.rf1.type == RF_SX1279)
 		{
 			for (int i = 0; i < sizeof(BR1) / sizeof(float); i++)
 			{
-				if ((config.rf1_br > (BR1[i] - 0.5)) && (config.rf1_br < (BR1[i] + 0.5)))
+				if ((config.rf1.br > (BR1[i] - 0.5)) && (config.rf1.br < (BR1[i] + 0.5)))
 					html += "<option value=\"" + String(BR1[i], 1) + "\" selected>" + String(BR1[i], 1) + "</option>\n";
 				else
 					html += "<option value=\"" + String(BR1[i], 1) + "\" >" + String(BR1[i], 1) + "</option>\n";
@@ -3524,7 +3524,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		{
 			for (int i = 0; i < sizeof(BR2) / sizeof(float); i++)
 			{
-				if ((config.rf1_br > (BR2[i] - 0.5)) && (config.rf1_br < (BR2[i] + 0.5)))
+				if ((config.rf1.br > (BR2[i] - 0.5)) && (config.rf1.br < (BR2[i] + 0.5)))
 					html += "<option value=\"" + String(BR2[i], 1) + "\" selected>" + String(BR2[i], 1) + "</option>\n";
 				else
 					html += "<option value=\"" + String(BR2[i], 1) + "\" >" + String(BR2[i], 1) + "</option>\n";
@@ -3540,7 +3540,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<select name=\"rf1_shaping\" id=\"rf1_shaping\">\n";
 		for (int i = 0; i < 5; i++)
 		{
-			if (config.rf1_shaping == i)
+			if (config.rf1.shaping == i)
 				html += "<option value=\"" + String(i) + "\" selected>" + String(SHAPING[i]) + "</option>\n";
 			else
 				html += "<option value=\"" + String(i) + "\" >" + String(SHAPING[i]) + "</option>\n";
@@ -3555,7 +3555,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		"<select name=\"rf1_encoding\" id=\"rf1_encoding\">\n";
 		for (int i = 0; i < 3; i++)
 		{
-			if (config.rf1_encoding == i)
+			if (config.rf1.encoding == i)
 				html += "<option value=\"" + String(i) + "\" selected>" + String(ENCODING[i]) + "</option>\n";
 			else
 				html += "<option value=\"" + String(i) + "\" >" + String(ENCODING[i]) + "</option>\n";
@@ -4910,28 +4910,28 @@ void handle_mod(AsyncWebServerRequest *request)
 			{
 				if (request->arg(i) != "")
 				{
-					config.rf_rx_active = (bool)request->arg(i).toInt();
+					config.rf.rx_active = (bool)request->arg(i).toInt();
 				}
 			}
 			if (request->argName(i) == "tx_active")
 			{
 				if (request->arg(i) != "")
 				{
-					config.rf_tx_active = (bool)request->arg(i).toInt();
+					config.rf.tx_active = (bool)request->arg(i).toInt();
 				}
 			}
 			if (request->argName(i) == "rst_active")
 			{
 				if (request->arg(i) != "")
 				{
-					config.rf_reset_active = (bool)request->arg(i).toInt();
+					config.rf.reset_active = (bool)request->arg(i).toInt();
 				}
 			}
 			if (request->argName(i) == "nss_active")
 			{
 				if (request->arg(i) != "")
 				{
-					config.rf_nss_active = (bool)request->arg(i).toInt();
+					config.rf.nss_active = (bool)request->arg(i).toInt();
 				}
 			}
 
@@ -4939,63 +4939,63 @@ void handle_mod(AsyncWebServerRequest *request)
 			{
 				if (request->arg(i) != "")
 				{
-					config.rf_rx_gpio = request->arg(i).toInt();
+					config.rf.rx_gpio = request->arg(i).toInt();
 				}
 			}
 			if (request->argName(i) == "rf_tx_gpio")
 			{
 				if (request->arg(i) != "")
 				{
-					config.rf_tx_gpio = request->arg(i).toInt();
+					config.rf.tx_gpio = request->arg(i).toInt();
 				}
 			}
 			if (request->argName(i) == "rf_dio1")
 			{
 				if (request->arg(i) != "")
 				{
-					config.rf_dio1_gpio = request->arg(i).toInt();
+					config.rf.dio1_gpio = request->arg(i).toInt();
 				}
 			}
 			if (request->argName(i) == "rf_reset")
 			{
 				if (request->arg(i) != "")
 				{
-					config.rf_reset_gpio = request->arg(i).toInt();
+					config.rf.reset_gpio = request->arg(i).toInt();
 				}
 			}
 			if (request->argName(i) == "rf_dio0")
 			{
 				if (request->arg(i) != "")
 				{
-					config.rf_dio0_gpio = request->arg(i).toInt();
+					config.rf.dio0_gpio = request->arg(i).toInt();
 				}
 			}
 			if (request->argName(i) == "rf_nss")
 			{
 				if (request->arg(i) != "")
 				{
-					config.rf_nss_gpio = request->arg(i).toInt();
+					config.rf.nss_gpio = request->arg(i).toInt();
 				}
 			}
 			if (request->argName(i) == "rf_sclk")
 			{
 				if (request->arg(i) != "")
 				{
-					config.rf_sclk_gpio = request->arg(i).toInt();
+					config.rf.sclk_gpio = request->arg(i).toInt();
 				}
 			}
 			if (request->argName(i) == "rf_miso")
 			{
 				if (request->arg(i) != "")
 				{
-					config.rf_miso_gpio = request->arg(i).toInt();
+					config.rf.miso_gpio = request->arg(i).toInt();
 				}
 			}
 			if (request->argName(i) == "rf_mosi")
 			{
 				if (request->arg(i) != "")
 				{
-					config.rf_mosi_gpio = request->arg(i).toInt();
+					config.rf.mosi_gpio = request->arg(i).toInt();
 				}
 			}
 		}
@@ -5013,28 +5013,28 @@ void handle_mod(AsyncWebServerRequest *request)
 			{
 				if (request->arg(i) != "")
 				{
-					config.rf1_rx_active = (bool)request->arg(i).toInt();
+					config.rf1.rx_active = (bool)request->arg(i).toInt();
 				}
 			}
 			if (request->argName(i) == "tx1_active")
 			{
 				if (request->arg(i) != "")
 				{
-					config.rf1_tx_active = (bool)request->arg(i).toInt();
+					config.rf1.tx_active = (bool)request->arg(i).toInt();
 				}
 			}
 			if (request->argName(i) == "rst1_active")
 			{
 				if (request->arg(i) != "")
 				{
-					config.rf1_reset_active = (bool)request->arg(i).toInt();
+					config.rf1.reset_active = (bool)request->arg(i).toInt();
 				}
 			}
 			if (request->argName(i) == "nss1_active")
 			{
 				if (request->arg(i) != "")
 				{
-					config.rf1_nss_active = (bool)request->arg(i).toInt();
+					config.rf1.nss_active = (bool)request->arg(i).toInt();
 				}
 			}
 
@@ -5042,63 +5042,63 @@ void handle_mod(AsyncWebServerRequest *request)
 			{
 				if (request->arg(i) != "")
 				{
-					config.rf1_rx_gpio = request->arg(i).toInt();
+					config.rf1.rx_gpio = request->arg(i).toInt();
 				}
 			}
 			if (request->argName(i) == "rf1_tx_gpio")
 			{
 				if (request->arg(i) != "")
 				{
-					config.rf1_tx_gpio = request->arg(i).toInt();
+					config.rf1.tx_gpio = request->arg(i).toInt();
 				}
 			}
 			if (request->argName(i) == "rf1_dio1")
 			{
 				if (request->arg(i) != "")
 				{
-					config.rf1_dio1_gpio = request->arg(i).toInt();
+					config.rf1.dio1_gpio = request->arg(i).toInt();
 				}
 			}
 			if (request->argName(i) == "rf1_reset")
 			{
 				if (request->arg(i) != "")
 				{
-					config.rf1_reset_gpio = request->arg(i).toInt();
+					config.rf1.reset_gpio = request->arg(i).toInt();
 				}
 			}
 			if (request->argName(i) == "rf1_dio0")
 			{
 				if (request->arg(i) != "")
 				{
-					config.rf1_dio0_gpio = request->arg(i).toInt();
+					config.rf1.dio0_gpio = request->arg(i).toInt();
 				}
 			}
 			if (request->argName(i) == "rf1_nss")
 			{
 				if (request->arg(i) != "")
 				{
-					config.rf1_nss_gpio = request->arg(i).toInt();
+					config.rf1.nss_gpio = request->arg(i).toInt();
 				}
 			}
 			if (request->argName(i) == "rf1_sclk")
 			{
 				if (request->arg(i) != "")
 				{
-					config.rf1_sclk_gpio = request->arg(i).toInt();
+					config.rf1.sclk_gpio = request->arg(i).toInt();
 				}
 			}
 			if (request->argName(i) == "rf1_miso")
 			{
 				if (request->arg(i) != "")
 				{
-					config.rf1_miso_gpio = request->arg(i).toInt();
+					config.rf1.miso_gpio = request->arg(i).toInt();
 				}
 			}
 			if (request->argName(i) == "rf1_mosi")
 			{
 				if (request->arg(i) != "")
 				{
-					config.rf1_mosi_gpio = request->arg(i).toInt();
+					config.rf1.mosi_gpio = request->arg(i).toInt();
 				}
 			}
 		}
@@ -5835,88 +5835,88 @@ void handle_mod(AsyncWebServerRequest *request)
 		char *HighFlag = allocateStringMemory(20);
 		strcpy(LowFlag, "");
 		strcpy(HighFlag, "");
-		if (config.rf_rx_active)
+		if (config.rf.rx_active)
 			strcpy(HighFlag, "checked=\"checked\"");
 		else
 			strcpy(LowFlag, "checked=\"checked\"");
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>RX ANTENNA:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf_rx_gpio\" type=\"number\" value=\"%d\" /> Active:<input type=\"radio\" name=\"rx_active\" value=\"0\" %s/>LOW <input type=\"radio\" name=\"rx_active\" value=\"1\" %s/>HIGH </td>\n", config.rf_rx_gpio, LowFlag, HighFlag);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf_rx_gpio\" type=\"number\" value=\"%d\" /> Active:<input type=\"radio\" name=\"rx_active\" value=\"0\" %s/>LOW <input type=\"radio\" name=\"rx_active\" value=\"1\" %s/>HIGH </td>\n", config.rf.rx_gpio, LowFlag, HighFlag);
 		strcat(html, temp_buffer);
 		strcat(html, "</tr>\n");
 
 		strcpy(LowFlag, "");
 		strcpy(HighFlag, "");
-		if (config.rf_tx_active)
+		if (config.rf.tx_active)
 			strcpy(HighFlag, "checked=\"checked\"");
 		else
 			strcpy(LowFlag, "checked=\"checked\"");
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>TX ANTENNA:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf_tx_gpio\" type=\"number\" value=\"%d\" /> Active:<input type=\"radio\" name=\"tx_active\" value=\"0\" %s/>LOW <input type=\"radio\" name=\"tx_active\" value=\"1\" %s/>HIGH </td>\n", config.rf_tx_gpio, LowFlag, HighFlag);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf_tx_gpio\" type=\"number\" value=\"%d\" /> Active:<input type=\"radio\" name=\"tx_active\" value=\"0\" %s/>LOW <input type=\"radio\" name=\"tx_active\" value=\"1\" %s/>HIGH </td>\n", config.rf.tx_gpio, LowFlag, HighFlag);
 		strcat(html, temp_buffer);
 		strcat(html, "</tr>\n");
 
 		strcpy(LowFlag, "");
 		strcpy(HighFlag, "");
-		if (config.rf_reset_active)
+		if (config.rf.reset_active)
 			strcpy(HighFlag, "checked=\"checked\"");
 		else
 			strcpy(LowFlag, "checked=\"checked\"");
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>RESET GPIO:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf_reset\" type=\"number\" value=\"%d\" /> Active:<input type=\"radio\" name=\"rst_active\" value=\"0\" %s/>LOW <input type=\"radio\" name=\"rst_active\" value=\"1\" %s/>HIGH </td>\n", config.rf_reset_gpio, LowFlag, HighFlag);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf_reset\" type=\"number\" value=\"%d\" /> Active:<input type=\"radio\" name=\"rst_active\" value=\"0\" %s/>LOW <input type=\"radio\" name=\"rst_active\" value=\"1\" %s/>HIGH </td>\n", config.rf.reset_gpio, LowFlag, HighFlag);
 		strcat(html, temp_buffer);
 		strcat(html, "</tr>\n");
 
 		strcpy(LowFlag, "");
 		strcpy(HighFlag, "");
-		if (config.rf_nss_active)
+		if (config.rf.nss_active)
 			strcpy(HighFlag, "checked=\"checked\"");
 		else
 			strcpy(LowFlag, "checked=\"checked\"");
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>NSS/CS GPIO:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf_nss\" type=\"number\" value=\"%d\" /> Active:<input type=\"radio\" name=\"nss_active\" value=\"0\" %s/>LOW <input type=\"radio\" name=\"nss_active\" value=\"1\" %s/>HIGH </td>\n", config.rf_nss_gpio, LowFlag, HighFlag);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf_nss\" type=\"number\" value=\"%d\" /> Active:<input type=\"radio\" name=\"nss_active\" value=\"0\" %s/>LOW <input type=\"radio\" name=\"nss_active\" value=\"1\" %s/>HIGH </td>\n", config.rf.nss_gpio, LowFlag, HighFlag);
 		strcat(html, temp_buffer);
 		strcat(html, "</tr>\n");
 
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>IRQ/DIO1 GPIO:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf_dio1\" type=\"number\" value=\"%d\" /></td>\n", config.rf_dio1_gpio);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf_dio1\" type=\"number\" value=\"%d\" /></td>\n", config.rf.dio1_gpio);
 		strcat(html, temp_buffer);
 		strcat(html, "</tr>\n");
 
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>BUSY/DIO0 GPIO:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf_dio0\" type=\"number\" value=\"%d\" /></td>\n", config.rf_dio0_gpio);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf_dio0\" type=\"number\" value=\"%d\" /></td>\n", config.rf.dio0_gpio);
 		strcat(html, temp_buffer);
 		strcat(html, "</tr>\n");
 
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>SCLK GPIO:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf_sclk\" type=\"number\" value=\"%d\" /></td>\n", config.rf_sclk_gpio);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf_sclk\" type=\"number\" value=\"%d\" /></td>\n", config.rf.sclk_gpio);
 		strcat(html, temp_buffer);
 		strcat(html, "</tr>\n");
 
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>MISO GPIO:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf_miso\" type=\"number\" value=\"%d\" /></td>\n", config.rf_miso_gpio);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf_miso\" type=\"number\" value=\"%d\" /></td>\n", config.rf.miso_gpio);
 		strcat(html, temp_buffer);
 		strcat(html, "</tr>\n");
 
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>MOSI GPIO:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf_mosi\" type=\"number\" value=\"%d\" /></td>\n", config.rf_mosi_gpio);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf_mosi\" type=\"number\" value=\"%d\" /></td>\n", config.rf.mosi_gpio);
 		strcat(html, temp_buffer);
 		strcat(html, "</tr>\n");
 
@@ -5937,88 +5937,88 @@ void handle_mod(AsyncWebServerRequest *request)
 
 		strcpy(LowFlag, "");
 		strcpy(HighFlag, "");
-		if (config.rf1_rx_active)
+		if (config.rf1.rx_active)
 			strcpy(HighFlag, "checked=\"checked\"");
 		else
 			strcpy(LowFlag, "checked=\"checked\"");
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>RX ANTENNA:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf1_rx_gpio\" type=\"number\" value=\"%d\" /> Active:<input type=\"radio\" name=\"rx1_active\" value=\"0\" %s/>LOW <input type=\"radio\" name=\"rx1_active\" value=\"1\" %s/>HIGH </td>\n", config.rf1_rx_gpio, LowFlag, HighFlag);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf1_rx_gpio\" type=\"number\" value=\"%d\" /> Active:<input type=\"radio\" name=\"rx1_active\" value=\"0\" %s/>LOW <input type=\"radio\" name=\"rx1_active\" value=\"1\" %s/>HIGH </td>\n", config.rf1.rx_gpio, LowFlag, HighFlag);
 		strcat(html, temp_buffer);
 		strcat(html, "</tr>\n");
 
 		strcpy(LowFlag, "");
 		strcpy(HighFlag, "");
-		if (config.rf1_tx_active)
+		if (config.rf1.tx_active)
 			strcpy(HighFlag, "checked=\"checked\"");
 		else
 			strcpy(LowFlag, "checked=\"checked\"");
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>TX ANTENNA:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf1_tx_gpio\" type=\"number\" value=\"%d\" /> Active:<input type=\"radio\" name=\"tx1_active\" value=\"0\" %s/>LOW <input type=\"radio\" name=\"tx1_active\" value=\"1\" %s/>HIGH </td>\n", config.rf1_tx_gpio, LowFlag, HighFlag);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf1_tx_gpio\" type=\"number\" value=\"%d\" /> Active:<input type=\"radio\" name=\"tx1_active\" value=\"0\" %s/>LOW <input type=\"radio\" name=\"tx1_active\" value=\"1\" %s/>HIGH </td>\n", config.rf1.tx_gpio, LowFlag, HighFlag);
 		strcat(html, temp_buffer);
 		strcat(html, "</tr>\n");
 
 		strcpy(LowFlag, "");
 		strcpy(HighFlag, "");
-		if (config.rf1_reset_active)
+		if (config.rf1.reset_active)
 			strcpy(HighFlag, "checked=\"checked\"");
 		else
 			strcpy(LowFlag, "checked=\"checked\"");
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>RESET GPIO:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf1_reset\" type=\"number\" value=\"%d\" /> Active:<input type=\"radio\" name=\"rst1_active\" value=\"0\" %s/>LOW <input type=\"radio\" name=\"rst1_active\" value=\"1\" %s/>HIGH </td>\n", config.rf1_reset_gpio, LowFlag, HighFlag);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf1_reset\" type=\"number\" value=\"%d\" /> Active:<input type=\"radio\" name=\"rst1_active\" value=\"0\" %s/>LOW <input type=\"radio\" name=\"rst1_active\" value=\"1\" %s/>HIGH </td>\n", config.rf1.reset_gpio, LowFlag, HighFlag);
 		strcat(html, temp_buffer);
 		strcat(html, "</tr>\n");
 
 		strcpy(LowFlag, "");
 		strcpy(HighFlag, "");
-		if (config.rf1_nss_active)
+		if (config.rf1.nss_active)
 			strcpy(HighFlag, "checked=\"checked\"");
 		else
 			strcpy(LowFlag, "checked=\"checked\"");
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>NSS/CS GPIO:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf1_nss\" type=\"number\" value=\"%d\" /> Active:<input type=\"radio\" name=\"nss1_active\" value=\"0\" %s/>LOW <input type=\"radio\" name=\"nss1_active\" value=\"1\" %s/>HIGH </td>\n", config.rf1_nss_gpio, LowFlag, HighFlag);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf1_nss\" type=\"number\" value=\"%d\" /> Active:<input type=\"radio\" name=\"nss1_active\" value=\"0\" %s/>LOW <input type=\"radio\" name=\"nss1_active\" value=\"1\" %s/>HIGH </td>\n", config.rf1.nss_gpio, LowFlag, HighFlag);
 		strcat(html, temp_buffer);
 		strcat(html, "</tr>\n");
 
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>IRQ/DIO1 GPIO:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf1_dio1\" type=\"number\" value=\"%d\" /></td>\n", config.rf1_dio1_gpio);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf1_dio1\" type=\"number\" value=\"%d\" /></td>\n", config.rf1.dio1_gpio);
 		strcat(html, temp_buffer);
 		strcat(html, "</tr>\n");
 
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>BUSY/DIO0 GPIO:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf1_dio0\" type=\"number\" value=\"%d\" /></td>\n", config.rf1_dio0_gpio);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf1_dio0\" type=\"number\" value=\"%d\" /></td>\n", config.rf1.dio0_gpio);
 		strcat(html, temp_buffer);
 		strcat(html, "</tr>\n");
 
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>SCLK GPIO:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf1_sclk\" type=\"number\" value=\"%d\" /></td>\n", config.rf1_sclk_gpio);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf1_sclk\" type=\"number\" value=\"%d\" /></td>\n", config.rf1.sclk_gpio);
 		strcat(html, temp_buffer);
 		strcat(html, "</tr>\n");
 
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>MISO GPIO:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf1_miso\" type=\"number\" value=\"%d\" /></td>\n", config.rf1_miso_gpio);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf1_miso\" type=\"number\" value=\"%d\" /></td>\n", config.rf1.miso_gpio);
 		strcat(html, temp_buffer);
 		strcat(html, "</tr>\n");
 
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>MOSI GPIO:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf1_mosi\" type=\"number\" value=\"%d\" /></td>\n", config.rf1_mosi_gpio);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"-1\" max=\"50\"  name=\"rf1_mosi\" type=\"number\" value=\"%d\" /></td>\n", config.rf1.mosi_gpio);
 		strcat(html, temp_buffer);
 		strcat(html, "</tr>\n");
 
@@ -12555,7 +12555,7 @@ void handle_test(AsyncWebServerRequest *request)
 	// if (request->hasArg("sendBeacon"))
 	// {
 	// 	String tnc2Raw = send_fix_location();
-	// 	if (config.rf_en)
+	// 	if (config.rf.en)
 	// 		pkgTxPush(tnc2Raw.c_str(), tnc2Raw.length(), 0);
 	// 	// APRS_sendTNC2Pkt(tnc2Raw); // Send packet to RF
 	// }
@@ -12568,7 +12568,7 @@ void handle_test(AsyncWebServerRequest *request)
 	// 			if (request->arg(i) != "")
 	// 			{
 	// 				String tnc2Raw = request->arg(i);
-	// 				if (config.rf_en)
+	// 				if (config.rf.en)
 	// 				{
 	// 					pkgTxPush(tnc2Raw.c_str(), tnc2Raw.length(), 0);
 	// 					// APRS_sendTNC2Pkt(request->arg(i)); // Send packet to RF
@@ -12997,7 +12997,7 @@ void handle_about(AsyncWebServerRequest *request)
 		snprintf(temp_str, 512, "<tr><td align=\"right\"><b>Firmware Version: </b></td><td align=\"left\"> V%s%s</td></tr>\n", VERSION, VERSION_BUILD);
 		strcat(webString, temp_str);
 
-		snprintf(temp_str, 512, "<tr><td align=\"right\"><b>RF Module: </b></td><td align=\"left\"> %s</td></tr>\n", RF_TYPE[config.rf_type]);
+		snprintf(temp_str, 512, "<tr><td align=\"right\"><b>RF Module: </b></td><td align=\"left\"> %s</td></tr>\n", RF_TYPE[config.rf.type]);
 		strcat(webString, temp_str);
 
 		snprintf(temp_str, 512, "<tr><td align=\"right\"><b>ESP32 Model: </b></td><td align=\"left\"> %s</td></tr>", ESP.getChipModel());

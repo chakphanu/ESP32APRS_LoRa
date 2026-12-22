@@ -64,18 +64,18 @@ int main()
     config.inet2rf = true;
     for (uint8_t mode : {RF_MODE_LoRa, RF_MODE_G3RUH, RF_MODE_GFSK})
     {
-        config.rf_mode = mode;
+        config.rf.mode = mode;
         check(p, ">hello", tx + ">hello");
     }
     for (uint8_t mode : {RF_MODE_OFF, RF_MODE_AIS})
     {
-        config.rf_mode = mode;
+        config.rf.mode = mode;
         check(p, ">hello", rx + ">hello");
     }
-    config.rf_mode = RF_MODE_LoRa;
-    config.rf_en = false;
+    config.rf.mode = RF_MODE_LoRa;
+    config.rf.en = false;
     check(p, ">hello", rx + ">hello");
-    config.rf_en = true;
+    config.rf.en = true;
     config.inet2rfFilter = 0;
     check(p, ">hello", rx + ">hello");
     config.inet2rfFilter = FILTER_MESSAGE;

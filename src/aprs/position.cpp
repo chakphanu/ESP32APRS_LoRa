@@ -119,7 +119,7 @@ String compress_position(double nowLat, double nowLng, int alt_feed, double cour
             // Send Range
             aprs_position[11] = (char)('!' + 0x00);
             aprs_position[9] = '{'; // special case as original
-            if (!config.rf_power)
+            if (!config.rf.power)
             {
                 s = 10;
             }

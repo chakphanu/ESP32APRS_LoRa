@@ -7,10 +7,11 @@ constexpr uint8_t ACTIVATE_OFF = 0, ACTIVATE_WIFI = 1 << 7;
 struct Settings
 {
     bool pwr_en = true, gnss_enable = false, ext_tnc_enable = false;
-    bool rf1_en = true;
+    struct { int8_t dio1_gpio = 14; } rf;
+    struct { bool en = true; } rf1;
     uint8_t pwr_mode = MODE_A;
     uint16_t pwr_sleep_interval = 2, pwr_stanby_delay = 2;
-    int8_t rf_dio1_gpio = 14, pwr_gpio = 40;
+    int8_t pwr_gpio = 40;
     bool pwr_active = true;
     uint8_t disp_brightness = 25;
     bool trk_en = false, trk_gps = false, igate_gps = false, digi_en = false, digi_gps = false;

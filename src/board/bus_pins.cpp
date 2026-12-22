@@ -62,33 +62,33 @@ constexpr uint64_t fixedControlPins = 0;
 template <typename Include>
 void visitSpiPins(Include include)
 {
-    include(config.rf_sclk_gpio);
-    include(config.rf_miso_gpio);
-    include(config.rf_mosi_gpio);
+    include(config.rf.sclk_gpio);
+    include(config.rf.miso_gpio);
+    include(config.rf.mosi_gpio);
 }
 
 template <typename Include>
 void visitConfiguredControls(bool sdUsesSpi, Include include)
 {
     include(config.pwr_gpio);
-    bool spiEnabled = sdUsesSpi || config.rf_en;
-    if (config.rf_en) {
-        include(config.rf_tx_gpio);
-        include(config.rf_rx_gpio);
-        include(config.rf_nss_gpio);
-        include(config.rf_reset_gpio);
-        include(config.rf_dio0_gpio);
-        include(config.rf_dio1_gpio);
+    bool spiEnabled = sdUsesSpi || config.rf.en;
+    if (config.rf.en) {
+        include(config.rf.tx_gpio);
+        include(config.rf.rx_gpio);
+        include(config.rf.nss_gpio);
+        include(config.rf.reset_gpio);
+        include(config.rf.dio0_gpio);
+        include(config.rf.dio1_gpio);
     }
 
 #ifdef RF2
-    if (config.rf1_en) {
-        include(config.rf1_tx_gpio);
-        include(config.rf1_rx_gpio);
-        include(config.rf1_nss_gpio);
-        include(config.rf1_reset_gpio);
-        include(config.rf1_dio0_gpio);
-        include(config.rf1_dio1_gpio);
+    if (config.rf1.en) {
+        include(config.rf1.tx_gpio);
+        include(config.rf1.rx_gpio);
+        include(config.rf1.nss_gpio);
+        include(config.rf1.reset_gpio);
+        include(config.rf1.dio0_gpio);
+        include(config.rf1.dio1_gpio);
         // Both radio slots use the primary radio's SPI configuration.
         spiEnabled = true;
     }
@@ -229,7 +229,7 @@ uint64_t fw::board::configuredControlPins()
 #if !defined(PMU_IRQ) || PMU_IRQ < 0
     // Mode B still uses the radio DIO1 wake pin when RF is disabled.
     if (config.pwr_en && config.pwr_mode == MODE_B)
-        mask |= pinBit(config.rf_dio1_gpio);
+        mask |= pinBit(config.rf.dio1_gpio);
 #endif
     return mask;
 }

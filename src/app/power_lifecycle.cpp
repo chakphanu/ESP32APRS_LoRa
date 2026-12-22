@@ -95,7 +95,7 @@ bool readPowerSettings(PowerSettings &settings)
         return false;
 
     settings = {{config.pwr_gpio, config.pwr_active}, config.pwr_en, config.pwr_mode,
-                config.pwr_sleep_interval, config.rf_dio1_gpio,
+                config.pwr_sleep_interval, config.rf.dio1_gpio,
                 config.disp_brightness};
     return true;
 }

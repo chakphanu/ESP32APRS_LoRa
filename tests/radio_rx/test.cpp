@@ -28,11 +28,11 @@ static void packetEvents()
     assert(rxState.disabled() && rxState1.disabled());
 
     configure(RF_MODE_LoRa, RF_SX1262, false, false);
-    config.rf1_type = RF_SX1276;
-    config.rf_lna_ext = 8;
-    config.rf1_lna_ext = 3;
-    config.rf1_bw = 250;
-    config.rf1_rx_boost = true;
+    config.rf1.type = RF_SX1276;
+    config.rf.lna_ext = 8;
+    config.rf1.lna_ext = 3;
+    config.rf1.bw = 250;
+    config.rf1.rx_boost = true;
     init();
     setSignal(first, -89.5f, 4.5f, -810);
     setSignal(second, -67, -3.5f, 222);
@@ -75,10 +75,10 @@ static void packetEvents()
 static void fifoEvents()
 {
     configure(RF_MODE_GFSK, RF_SX1276, true, true);
-    config.rf1_type = RF_SX1278;
-    config.rf1_mode = RF_MODE_G3RUH;
-    config.rf_lna_ext = 8;
-    config.rf1_lna_ext = 3;
+    config.rf1.type = RF_SX1278;
+    config.rf1.mode = RF_MODE_G3RUH;
+    config.rf.lna_ext = 8;
+    config.rf1.lna_ext = 3;
     init();
     // No SNR or frequency error on frames that are not LoRa.
     setSignal(first, -97, 4.5f, -810);

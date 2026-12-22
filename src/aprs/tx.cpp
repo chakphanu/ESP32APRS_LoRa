@@ -58,10 +58,10 @@ bool txIdle()
     }
     xSemaphoreGive(txQueueMutex);
 #ifdef RF2
-    if (config.rf1_en && APRS_rf2TxBusy())
+    if (config.rf1.en && APRS_rf2TxBusy())
         return false;
 #endif
-    return idle && (!config.rf_en || !ax25_stateTx);
+    return idle && (!config.rf.en || !ax25_stateTx);
 }
 
 bool pkgTxPush(const char *info, size_t len, int dly, uint8_t Ch, const DigiKey *digi)
@@ -165,7 +165,7 @@ void pkgTxSend()
         else if (age <= entry.Delay)
             continue;
 
-        if (!config.rf_en || config.rf_mode == RF_MODE_AIS)
+        if (!config.rf.en || config.rf.mode == RF_MODE_AIS)
             pending &= ~RF_CHANNEL;
         if (!config.igate_en)
             pending &= ~INET_CHANNEL;
@@ -193,7 +193,7 @@ void pkgTxSend()
             nextSlot = (i + 1) % PKGTXSIZE;
         }
 #ifdef RF2
-        if (!config.rf1_en || config.rf1_mode == RF_MODE_AIS)
+        if (!config.rf1.en || config.rf1.mode == RF_MODE_AIS)
             pending &= ~RF2_CHANNEL;
         if ((pending & RF2_CHANNEL) && !APRS_rf2TxBusy() &&
             (uint32_t)(millis() - lastRf2TxTime) >= config.tx_timeslot)

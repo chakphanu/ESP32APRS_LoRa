@@ -92,6 +92,48 @@ typedef struct wifi_struct
 	char wifi_pass[63];
 } wifiSTA;
 
+// The settings of one radio. Saved under the key prefix "rf" for the first one
+// and "rf1" for the second, see saveConfiguration().
+struct RadioConfig
+{
+	bool en;
+	uint8_t type; // RF_SX1262 and so on
+	uint8_t mode; // RF_MODE_LoRa and so on
+	float freq;	  // MHz
+	int32_t freq_offset; // Hz, added to freq
+	float bw;			 // Band Width for LoRa/GFSK
+	float br;			 // Baud Rate for GFSK
+	uint8_t sf;
+	uint8_t cr;
+	uint8_t sync;
+	int8_t power;
+	int8_t pa; // external PA gain in dB (added to TX power for the mW display)
+	int8_t max_power; // maximum PA output in dBm, must stay above pa
+	uint8_t preamble;
+	uint8_t lna;
+	int8_t lna_ext; // external RX amplifier gain in dB, removed from the reported RSSI
+	bool ax25;
+	uint8_t shaping;
+	uint8_t encoding;
+	bool rx_boost;
+	bool cad;
+
+	int8_t tx_gpio = -1; // LORA ANTENNA TX ENABLE
+	int8_t rx_gpio = -1;
+	int8_t dio1_gpio = 3;
+	int8_t reset_gpio = 5;
+	int8_t dio0_gpio = 4;
+	int8_t dio2_gpio = -1;
+	int8_t nss_gpio = 8;
+	int8_t sclk_gpio = 10; // Both radios use the bus pins of the first one.
+	int8_t miso_gpio = 6;
+	int8_t mosi_gpio = 7;
+	bool tx_active = 1;
+	bool rx_active = 1;
+	bool reset_active = 0;
+	bool nss_active = 0;
+};
+
 typedef struct Config_Struct
 {
 	float timeZone;
@@ -128,50 +170,10 @@ typedef struct Config_Struct
 #endif
 
 	//--RF Module
-	bool rf_en;
-	uint8_t rf_type;
-	uint8_t rf_mode;
-	float rf_freq;
-	int32_t rf_freq_offset; // Hz, added to rf_freq
-	float rf_bw;			// Band Width for LoRa/GFSK
-	float rf_br;			// Baud Rate for GFSK
-	uint8_t rf_sf;
-	uint8_t rf_cr;
-	uint8_t rf_sync;
-	int8_t rf_power;
-	int8_t rf_pa; // external PA gain in dB (added to TX power for the mW display)
-	int8_t rf_max_power; // maximum PA output in dBm, must stay above rf_pa
-	uint8_t rf_preamable;
-	uint8_t rf_lna;
-	int8_t rf_lna_ext; // external RX amplifier gain in dB, removed from the reported RSSI
-	bool rf_ax25;
-	uint8_t rf_shaping;
-	uint8_t rf_encoding;
-	bool rf_rx_boost;
-	bool rf_cad;
+	RadioConfig rf;
 
 #ifdef RF2
-	bool rf1_en;
-	uint8_t rf1_type;
-	uint8_t rf1_mode;
-	float rf1_freq;
-	int32_t rf1_freq_offset; // Hz, added to rf1_freq
-	float rf1_bw;			 // Band Width for LoRa/GFSK
-	float rf1_br;			 // Baud Rate for GFSK
-	uint8_t rf1_sf;
-	uint8_t rf1_cr;
-	uint8_t rf1_sync;
-	int8_t rf1_power;
-	int8_t rf1_pa; // external PA gain in dB (added to TX power for the mW display)
-	int8_t rf1_max_power; // maximum PA output in dBm, must stay above rf1_pa
-	uint8_t rf1_preamable;
-	uint8_t rf1_lna;
-	int8_t rf1_lna_ext; // external RX amplifier gain in dB, removed from the reported RSSI
-	bool rf1_ax25;
-	uint8_t rf1_shaping;
-	uint8_t rf1_encoding;
-	bool rf1_rx_boost;
-	bool rf1_cad;
+	RadioConfig rf1;
 
 	// TX channel selection for the second radio (RF2)
 	bool igate_loc2rf2;
@@ -378,38 +380,6 @@ typedef struct Config_Struct
 	uint16_t gnss_tcp_port;
 	char gnss_tcp_host[20];
 	char gnss_at_command[30];
-
-	int8_t rf_tx_gpio = -1; // LORA ANTENNA TX ENABLE
-	int8_t rf_rx_gpio = -1;
-	int8_t rf_dio1_gpio = 3;
-	int8_t rf_reset_gpio = 5;
-	int8_t rf_dio0_gpio = 4;
-	int8_t rf_dio2_gpio = -1;
-	int8_t rf_nss_gpio = 8;
-	int8_t rf_sclk_gpio = 10;
-	int8_t rf_miso_gpio = 6;
-	int8_t rf_mosi_gpio = 7;
-	bool rf_tx_active = 1;
-	bool rf_rx_active = 1;
-	bool rf_reset_active = 0;
-	bool rf_nss_active = 0;
-
-#ifdef RF2
-	int8_t rf1_tx_gpio = -1; // LORA ANTENNA TX ENABLE
-	int8_t rf1_rx_gpio = -1;
-	int8_t rf1_dio1_gpio = 3;
-	int8_t rf1_reset_gpio = 5;
-	int8_t rf1_dio0_gpio = 4;
-	int8_t rf1_dio2_gpio = -1;
-	int8_t rf1_nss_gpio = 8;
-	int8_t rf1_sclk_gpio = 10;
-	int8_t rf1_miso_gpio = 6;
-	int8_t rf1_mosi_gpio = 7;
-	bool rf1_tx_active = 1;
-	bool rf1_rx_active = 1;
-	bool rf1_reset_active = 0;
-	bool rf1_nss_active = 0;
-#endif
 
 	bool i2c_enable;
 	int8_t i2c_sda_pin = -1;

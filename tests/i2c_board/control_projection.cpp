@@ -8,20 +8,20 @@ BoardConfig config;
 
 int main()
 {
-    config.rf_en = true;
-    config.rf_tx_gpio = -1;
-    config.rf_rx_gpio = 65;
-    config.rf_nss_gpio = 48;
-    config.rf_reset_gpio = 49;
-    config.rf_dio0_gpio = -1;
-    config.rf_dio1_gpio = 65;
-    config.rf_dio2_gpio = 1;
-    config.rf_sclk_gpio = 2;
-    config.rf_miso_gpio = -1;
-    config.rf_mosi_gpio = 65;
+    config.rf.en = true;
+    config.rf.tx_gpio = -1;
+    config.rf.rx_gpio = 65;
+    config.rf.nss_gpio = 48;
+    config.rf.reset_gpio = 49;
+    config.rf.dio0_gpio = -1;
+    config.rf.dio1_gpio = 65;
+    config.rf.dio2_gpio = 1;
+    config.rf.sclk_gpio = 2;
+    config.rf.miso_gpio = -1;
+    config.rf.mosi_gpio = 65;
     config.pwr_gpio = 0;
     assert(fw::board::configuredControlPins() == 0x1000000000005ULL);
-    config.rf_en = false;
+    config.rf.en = false;
     config.pwr_gpio = 65;
 #ifdef SDCARD
     assert(fw::board::configuredControlPins() == 4);
