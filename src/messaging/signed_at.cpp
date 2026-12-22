@@ -184,6 +184,8 @@ private:
             return (void)start(1000);
         systemRebootPending = true;
         esp_rom_printf("Restart: signed AT trial hangs\n");
+        // Not systemRestart(): it waits for the radios, and here a task hangs that may
+        // hold them.
         esp_restart();
     }
 
