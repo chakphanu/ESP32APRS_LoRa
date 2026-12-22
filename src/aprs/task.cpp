@@ -4,7 +4,7 @@
 #include "aprs/station.h"
 #include "aprs/telemetry.h"
 #include "board/power_state.h"
-#include "board/boot_pin.h"
+#include "board/profile.h"
 #include "app/power_activity.h"
 #include "commands/bt.h"
 #include "display/queue.h"
@@ -176,10 +176,11 @@ void taskAPRS(void *pvParameters)
 
     log_d("Task APRS has been start");
 
-#ifdef T_BEAM_S3_BPF
-    pinMode(fw::board::bpfTaskOutputPin, OUTPUT);
-    digitalWrite(fw::board::bpfTaskOutputPin, HIGH);
-#endif
+    if constexpr (fw::board::profile.radioEnable >= 0)
+    {
+        pinMode(fw::board::profile.radioEnable, OUTPUT);
+        digitalWrite(fw::board::profile.radioEnable, HIGH);
+    }
     fw::radio::startRadios();
     // APRS_setCallsign(config.igate_mycall, config.igate_ssid);
     sendTimer = millis() - (fw::aprs::igateInterval() * 1000) + 30000;

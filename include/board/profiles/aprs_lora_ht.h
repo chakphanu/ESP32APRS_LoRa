@@ -20,6 +20,8 @@ inline constexpr Profile ownProfile = {
     .i2c = {21, 47},
     .power = {41, true},
     .atPort = 4,
+    .battery = {3},
+    .encoder = {1, 2, 0},
 };
 
 } // namespace fw::board

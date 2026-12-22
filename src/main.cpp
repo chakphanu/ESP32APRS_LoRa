@@ -58,6 +58,7 @@
 #include "position/gnss.h"
 #include "storage/sd.h"
 #include "board/power.h"
+#include "board/profile.h"
 #include "board/led.h"
 
 #include <time.h>
@@ -89,8 +90,8 @@ int posNow = 0;
 void IRAM_ATTR doEncoder()
 {
     portENTER_CRITICAL_ISR(&muxKey);
-    int sig1 = digitalRead(ROTARY_ENCODER_A_PIN);
-    int sig2 = digitalRead(ROTARY_ENCODER_B_PIN);
+    int sig1 = digitalRead(fw::board::profile.encoder.a);
+    int sig2 = digitalRead(fw::board::profile.encoder.b);
     int8_t thisState = sig1 | (sig2 << 1);
 
     if (_oldState != thisState)
@@ -138,8 +139,6 @@ XPowersAXP2101 PMU;
 
 // #define EEPROM_SIZE 4096
 
-#include "board/led_pins.h"
-
 #ifdef STRIP_PIN
 #include <Adafruit_NeoPixel.h>
 Adafruit_NeoPixel strip = Adafruit_NeoPixel(1, STRIP_PIN, NEO_GRB + NEO_KHZ800);
@@ -153,7 +152,7 @@ void IRAM_ATTR LED_Status(uint8_t r, uint8_t g, uint8_t b)
 }
 #elif defined(APRS_LORA_DONGLE)
 #include <Adafruit_NeoPixel.h>
-Adafruit_NeoPixel strip = Adafruit_NeoPixel(1, PIXELS_PIN, NEO_GRB + NEO_KHZ800);
+Adafruit_NeoPixel strip = Adafruit_NeoPixel(fw::board::profile.pixels.count, fw::board::profile.pixels.pin, NEO_GRB + NEO_KHZ800);
 // portMUX_TYPE ledMux = portMUX_INITIALIZER_UNLOCKED;
 void IRAM_ATTR LED_Status(uint8_t r, uint8_t g, uint8_t b)
 {
@@ -164,7 +163,7 @@ void IRAM_ATTR LED_Status(uint8_t r, uint8_t g, uint8_t b)
 }
 #elif defined(BV5DJ_BOARD)
 #include <Adafruit_NeoPixel.h>
-Adafruit_NeoPixel strip = Adafruit_NeoPixel(2, PIXELS_PIN, NEO_GRB + NEO_KHZ800);
+Adafruit_NeoPixel strip = Adafruit_NeoPixel(fw::board::profile.pixels.count, fw::board::profile.pixels.pin, NEO_GRB + NEO_KHZ800);
 
 // portMUX_TYPE ledMux = portMUX_INITIALIZER_UNLOCKED;
 void LED_Status(uint8_t r, uint8_t g, uint8_t b)
@@ -178,19 +177,20 @@ void LED_Status(uint8_t r, uint8_t g, uint8_t b)
 void LED_Status(uint8_t r, uint8_t g, uint8_t b)
 {
     // portENTER_CRITICAL_ISR(&ledMux);          // ISR start
-    if (LED_TX > -1)
+    constexpr fw::board::Leds leds = fw::board::profile.leds;
+    if (leds.tx >= 0)
     {
         if (r > 0)
-            digitalWrite(LED_TX, HIGH);
+            digitalWrite(leds.tx, HIGH);
         else
-            digitalWrite(LED_TX, LOW);
+            digitalWrite(leds.tx, LOW);
     }
-    if (LED_RX > -1)
+    if (leds.rx >= 0)
     {
         if (g > 0)
-            digitalWrite(LED_RX, HIGH);
+            digitalWrite(leds.rx, HIGH);
         else
-            digitalWrite(LED_RX, LOW);
+            digitalWrite(leds.rx, LOW);
     }
     // portEXIT_CRITICAL_ISR(&ledMux);
 }
@@ -482,8 +482,8 @@ void setup()
     //  esp_task_wdt_add(NULL);
     //  esp_task_wdt_status(NULL);
 #ifdef APRS_LORA_HT
-    attachInterrupt(ROTARY_ENCODER_A_PIN, doEncoder, CHANGE);
-    attachInterrupt(ROTARY_ENCODER_B_PIN, doEncoder, CHANGE);
+    attachInterrupt(fw::board::profile.encoder.a, doEncoder, CHANGE);
+    attachInterrupt(fw::board::profile.encoder.b, doEncoder, CHANGE);
 #endif
 
     initMaintenanceTimers();

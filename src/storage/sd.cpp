@@ -3,31 +3,34 @@
 #ifdef SDCARD
 #include <Arduino.h>
 #include "main.h"
-#include "storage/sd_pins.h"
+#include "board/profile.h"
 #include <SPI.h>
 #include <SD.h>
 
+static constexpr fw::board::SdCard card = fw::board::profile.sd;
+static_assert(card.cs >= 0, "The profile of this board has no pins for an SD card.");
+
 bool sdCardMounted = false;
-bool lastState = true; // Initial state of SD_SW.
+bool lastState = true; // Initial state of the card switch.
 
 // LOW with a card in it. Without a switch there may always be one: it is tried once at the start.
-static bool cardSwitch() { return SD_SW < 0 ? LOW : digitalRead(SD_SW); }
+static bool cardSwitch() { return card.detect < 0 ? LOW : digitalRead(card.detect); }
 
 void initSdCard()
 {
-    // SD Card on shared SPI bus with RF (MOSI/MISO/SCLK from config), CS=SD_CS(18), switch detect=SD_SW(48)
-    if (SD_SW >= 0)
-        pinMode(SD_SW, INPUT_PULLUP);
-    pinMode(SD_CS, OUTPUT);
-    digitalWrite(SD_CS, HIGH);
+    // SD Card on shared SPI bus with RF (MOSI/MISO/SCLK from config), CS and card switch from the profile
+    if (card.detect >= 0)
+        pinMode(card.detect, INPUT_PULLUP);
+    pinMode(card.cs, OUTPUT);
+    digitalWrite(card.cs, HIGH);
     lastState = cardSwitch();
     if(lastState == LOW)
     {
         log_d("SD Card Switch Detect LOW");
         SPI.begin(config.rf.sclk_gpio, config.rf.miso_gpio, config.rf.mosi_gpio);
-        if (!SD.begin(SD_CS, SPI, 4000000))
+        if (!SD.begin(card.cs, SPI, 4000000))
         {
-            log_d("SD Card Mount Failed (CS:%d SW:%d)", SD_CS, SD_SW);
+            log_d("SD Card Mount Failed (CS:%d SW:%d)", card.cs, card.detect);
             sdCardMounted = false;
         }
         else
@@ -81,7 +84,7 @@ void checkSDCard()
                 delay(100);
             }
             SPI.begin(config.rf.sclk_gpio, config.rf.miso_gpio, config.rf.mosi_gpio);
-            if (SD.begin(SD_CS, SPI, 4000000) && (SD.cardType() != CARD_NONE))
+            if (SD.begin(card.cs, SPI, 4000000) && (SD.cardType() != CARD_NONE))
             {
                 sdCardMounted = true;
                 log_d("SD Card inserted, mounted. Size: %llu MB", SD.cardSize() / (1024 * 1024));

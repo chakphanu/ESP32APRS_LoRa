@@ -7,8 +7,8 @@ ulimit -c 0
 for cxx in "${CXX:-g++}" "${CLANGXX:-clang++}"; do
     for target in generic generic_sd bpf supreme ttgo naws ht one_w bv5dj c3 old_c6 new_c6; do
         case "$target" in
-            generic) board="-DOLED" ;;
-            generic_sd) board="-DOLED -DSDCARD" ;;
+            generic) board="-DOWN_BOARD -DOLED" ;;
+            generic_sd) board="-DOWN_BOARD -DOLED -DSDCARD" ;;
             bpf) board="-DT_BEAM_S3_BPF -DOLED" ;;
             supreme) board="-DT_BEAM_S3_SUPREME -DOLED" ;;
             ttgo) board="-DTTGO_T_Beam_V1_2 -DOLED" ;;
@@ -16,7 +16,7 @@ for cxx in "${CXX:-g++}" "${CLANGXX:-clang++}"; do
             ht) board="-DAPRS_LORA_HT -DIP5306 -DOLED" ;;
             one_w) board="-DT_BEAM_S3_1W -DOLED" ;;
             bv5dj) board="-DBV5DJ_BOARD -DOLED" ;;
-            c3) board="-DOLED" ;;
+            c3) board="-DOWN_BOARD -DOLED" ;;
             old_c6|new_c6) board="-DESP32_C6_DEVKIT -DHT_CT62 -DOLED -DCONFIG_IDF_TARGET_ESP32C6=1" ;;
         esac
         case "$target" in

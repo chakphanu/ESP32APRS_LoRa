@@ -27,6 +27,14 @@ inline constexpr Profile ownProfile = {
     .i2c = {8, 9},
     .power = {tbeam1w::radioPower, true},
     .atPort = 4,
+    .battery = {4},
+    .fan = {tbeam1w::fanPwm, 14},
+    // The module and its supply. The board can power it also with the radio off in the settings.
+    .taken = pinMask(tbeam1w::radioCs, tbeam1w::radioSck, tbeam1w::radioMiso, tbeam1w::radioMosi, tbeam1w::radioReset,
+                     tbeam1w::radioBusy, tbeam1w::radioDio1, tbeam1w::radioLna, tbeam1w::radioPower, tbeam1w::fanPwm),
+    // BOOT 0, PPS 7, panel and QWIIC 8 and 9, CS of the SD card 10, GNSS wake 16, button 2 17, LED 18.
+    .notSerial = pinMask(0, 7, 8, 9, 10, 16, 17, 18),
+    .notAnalog = pinMask(5, 6), // GNSS
 };
 
 } // namespace fw::board

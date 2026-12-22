@@ -11,6 +11,7 @@ inline constexpr Profile ownProfile = {
     .uart0 = {3, 1},
     .i2c = {21, 22},
     .power = {-1, false},
+    .leds = {25},
 };
 
 } // namespace fw::board

@@ -11,11 +11,11 @@ for cxx in "${CXX:-g++}" "${CLANGXX:-clang++}"; do
             heltec_tracker) flags="-DCONFIG_IDF_TARGET_ESP32S3=1 -DHELTEC_HTIT_TRACKER";;
             heltec_v3) flags="-DCONFIG_IDF_TARGET_ESP32S3=1 -DHELTEC_V3_GPS";;
             one_w) flags="-DCONFIG_IDF_TARGET_ESP32S3=1 -DT_BEAM_S3_1W";;
-            buoy) flags="-DCONFIG_IDF_TARGET_ESP32C3=1 -DBUOY";;
-            esp32) flags="-DCONFIG_IDF_TARGET_ESP32=1";;
-            c6) flags="-DCONFIG_IDF_TARGET_ESP32C6=1";;
-            no_mutex) flags="-DCONFIG_IDF_TARGET_ESP32S3=1 -DconfigUSE_MUTEXES=0";;
-            no_static) flags="-DCONFIG_IDF_TARGET_ESP32S3=1 -DconfigSUPPORT_STATIC_ALLOCATION=0";;
+            buoy) flags="-DCONFIG_IDF_TARGET_ESP32C3=1 -DBUOY -DHT_CT62";;
+            esp32) flags="-DCONFIG_IDF_TARGET_ESP32=1 -DOWN_BOARD";;
+            c6) flags="-DCONFIG_IDF_TARGET_ESP32C6=1 -DOWN_BOARD";;
+            no_mutex) flags="-DCONFIG_IDF_TARGET_ESP32S3=1 -DconfigUSE_MUTEXES=0 -DOWN_BOARD";;
+            no_static) flags="-DCONFIG_IDF_TARGET_ESP32S3=1 -DconfigSUPPORT_STATIC_ALLOCATION=0 -DOWN_BOARD";;
         esac
         # shellcheck disable=SC2086
         "$cxx" -std=c++17 -Os -g -fno-exceptions -fno-rtti -Wall -Wextra -Werror \

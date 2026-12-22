@@ -5,8 +5,8 @@
 #include "radio/chips.h"
 
 // What a board has. Its header in board/profiles fills in one Profile; the pins are GPIO
-// numbers and -1 is none. All of this goes into the settings of a new device. After that
-// the settings count: code that runs asks them for a pin and never the profile.
+// numbers and -1 is none. What the user can set goes into the settings of a new device. After
+// that the settings count: code that runs asks them for a pin and not the profile.
 namespace fw::board {
 
 struct RadioPins {
@@ -68,6 +68,40 @@ struct Supply {
     bool level = true; // That switches it on
 };
 
+// The parts from here on are on the board for good. No setting has their pins.
+
+struct BatteryAdc {
+    int8_t pin = -1;
+    int8_t gate = -1; // Connects the divider
+};
+
+struct Fan {
+    int8_t pwm = -1, ntc = -1;
+};
+
+struct Leds {
+    int8_t tx = -1, rx = -1;
+};
+
+struct Pixels { // WS2812
+    int8_t pin = -1;
+    uint8_t count = 1;
+};
+
+struct SdCard {
+    int8_t cs = -1;
+    int8_t detect = -1; // Low with a card in it
+};
+
+struct Encoder {
+    int8_t a = -1, b = -1, button = -1;
+};
+
+using PinMask = uint64_t;
+
+template <typename... Pins>
+constexpr PinMask pinMask(Pins... pins) { return ((pins < 0 ? 0 : PinMask{1} << pins) | ... | 0); }
+
 struct Profile {
     const char *name;
     const char *file = ""; // Of its firmware on the server of the author, if there is one.
@@ -79,6 +113,20 @@ struct Profile {
     Supply power = {};
     bool display = true; // On, in a build that has one
     uint8_t atPort = 0;  // Where AT commands come in: 1 to 3 UART0 to UART2, 4 USB
+
+    BatteryAdc battery = {};
+    Fan fan = {};
+    Leds leds = {};
+    Pixels pixels = {};
+    SdCard sd = {};
+    Encoder encoder = {};
+    int8_t radioEnable = -1; // Supply of the radio, high from its start on
+    int8_t pmuReset = -1;
+    PinMask pullUps = 0; // Buttons and other inputs that only need a pull-up at the start
+    // Pins with a part on them that no user may take. The parts above are held back anyway.
+    PinMask taken = 0;     // For nothing: no I2C, UART or analog input
+    PinMask notSerial = 0; // Only for I2C
+    PinMask notAnalog = 0; // Not for an analog input
 };
 
 } // namespace fw::board

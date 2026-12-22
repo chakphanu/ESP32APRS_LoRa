@@ -1,15 +1,13 @@
 #include <Arduino.h>
 #include "board/bus_pins.h"
 #include "board/analog_pins.h"
-#include "board/t_beam_1w_pins.h"
+#include "board/profile.h"
 #include "board/boot_pin.h"
 #include "bus/i2c.h"
 #include "config.h"
 #include "pmu_pins.h"
 #include "bus_pins_internal.h"
-#include "led_pins.h"
 #include "display/pins.h"
-#include "storage/sd_pins.h"
 #include <soc/soc_caps.h>
 
 #if ARDUINO_USB_CDC_ON_BOOT || (!ARDUINO_USB_MODE && (ARDUINO_USB_MSC_ON_BOOT || ARDUINO_USB_DFU_ON_BOOT))
@@ -29,35 +27,9 @@ constexpr uint64_t fixedAnalogPins =
     pinBit(fw::board::batteryAdcPin) | pinBit(fw::board::batteryGatePin) |
     pinBit(fw::board::fanAdcPin);
 
-#ifdef T_BEAM_S3_1W
-// Permanent non-analog connections beyond the RF and power controls.
-constexpr uint64_t oneWNonAnalogPins =
-    (uint64_t{1} << 0) |  // BOOT button
-    (uint64_t{1} << 7) |  // GNSS PPS output
-    (uint64_t{1} << 8) |  // OLED and QWIIC SDA
-    (uint64_t{1} << 9) |  // OLED and QWIIC SCL
-    (uint64_t{1} << 10) | // SD CS
-    (uint64_t{1} << 16) | // GNSS wake-up
-    (uint64_t{1} << 17) | // Button 2
-    (uint64_t{1} << 18);  // On-board LED
-#endif
-
 // Power and display may already have configured pins before the factory
 // reset replaces config. Preserve the boot wiring through that reset.
 uint64_t bootAdcExclusions = 0;
-
-#ifdef T_BEAM_S3_1W
-// Fixed SX1262 module, LNA control, LDO enable and fan connections.
-// The board can power the module even when software RF is disabled.
-namespace pins = fw::board::tbeam1w;
-constexpr uint64_t fixedControlPins =
-    pinBit(pins::radioDio1) | pinBit(pins::radioReset) | pinBit(pins::radioMosi) |
-    pinBit(pins::radioMiso) | pinBit(pins::radioSck) | pinBit(pins::radioCs) |
-    pinBit(pins::radioLna) | pinBit(pins::radioBusy) | pinBit(pins::radioPower) |
-    pinBit(pins::fanPwm);
-#else
-constexpr uint64_t fixedControlPins = 0;
-#endif
 
 template <typename Include>
 void visitSpiPins(Include include)
@@ -106,7 +78,7 @@ uint64_t configuredControlMask(bool sdUsesSpi)
 
 uint64_t fixedReservedPins(int controller)
 {
-    uint64_t mask = fixedControlPins;
+    uint64_t mask = fw::board::profile.taken;
 #ifdef PMU_I2C_SDA
     if (controller != earlyPmuController)
         mask |= pinBit(PMU_I2C_SDA) | pinBit(PMU_I2C_SCL);
@@ -159,41 +131,20 @@ uint64_t bootDisplayPins()
 
 uint64_t adcExclusions()
 {
+    constexpr const fw::board::Profile &board = fw::board::profile;
     uint64_t mask = commonReservedPins(sdUsesSpi) | bootAdcExclusions |
-                    pinBit(BOOT_PIN) | pinBit(LED_TX) | pinBit(LED_RX);
-
-#ifdef T_BEAM_S3_1W
-    mask |= oneWNonAnalogPins | pinBit(5) | pinBit(6); // GNSS UART
-#endif
-#ifdef T_BEAM_S3_BPF
-    mask |= pinBit(fw::board::bpfTaskOutputPin);
-#endif
-#ifdef NAWS4
-    mask |= pinBit(fw::board::naws4PmuRecoveryPin);
-#endif
-#ifdef APRS_LORA_HT
+                    pinBit(BOOT_PIN) | pinBit(board.leds.tx) | pinBit(board.leds.rx) |
+                    pinBit(board.radioEnable) | pinBit(board.pmuReset) |
+                    board.pullUps | board.notSerial | board.notAnalog;
     // Encoder interrupts are attached after starting the worker tasks.
-    mask |= pinBit(ROTARY_ENCODER_A_PIN) | pinBit(ROTARY_ENCODER_B_PIN) |
-            pinBit(ROTARY_ENCODER_BUTTON_PIN);
-#endif
-#ifdef BV5DJ_BOARD
-    mask |= pinBit(BUTTON_LEFT) | pinBit(BUTTON_RIGHT) | pinBit(BUTTON_UP) |
-            pinBit(BUTTON_DOWN) | pinBit(KEEP_ALIVE) | pinBit(GPS_PPS) |
-            pinBit(SD_CS);
-#endif
+    mask |= pinBit(board.encoder.a) | pinBit(board.encoder.b) | pinBit(board.encoder.button);
 #ifdef STRIP_PIN
     mask |= pinBit(STRIP_PIN);
-#elif defined(PIXELS_PIN)
-    mask |= pinBit(PIXELS_PIN);
+#else
+    mask |= pinBit(board.pixels.pin);
 #endif
-#ifdef SDCARD
-#if defined(SD_CS) && !defined(BV5DJ_BOARD)
-    mask |= pinBit(SD_CS);
-#endif
-#ifdef SD_SW
-    mask |= pinBit(SD_SW);
-#endif
-#endif
+    if (sdUsesSpi)
+        mask |= pinBit(board.sd.cs) | pinBit(board.sd.detect);
 #ifdef USB_INT_PHY0_DM_GPIO_NUM
 #if ARDUINO_USB_CDC_ON_BOOT || (!ARDUINO_USB_MODE && (ARDUINO_USB_MSC_ON_BOOT || ARDUINO_USB_DFU_ON_BOOT))
     mask |= pinBit(USB_INT_PHY0_DM_GPIO_NUM) | pinBit(USB_INT_PHY0_DP_GPIO_NUM);
@@ -206,11 +157,7 @@ uint64_t adcExclusions()
 
 uint64_t fw::board::reservedSerialPins()
 {
-    uint64_t mask = commonReservedPins(false) | fixedAnalogPins;
-#ifdef T_BEAM_S3_1W
-    mask |= oneWNonAnalogPins;
-#endif
-    return mask;
+    return commonReservedPins(false) | fixedAnalogPins | profile.notSerial;
 }
 
 uint64_t fw::board::reservedAdcPins()

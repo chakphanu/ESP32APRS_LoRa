@@ -17,6 +17,7 @@ inline constexpr Profile ownProfile = {
     .gnss = true,
     .i2c = {8, 9},
     .atPort = 4,
+    .radioEnable = 16, // LDO and TCXO
 };
 
 } // namespace fw::board

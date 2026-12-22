@@ -18,6 +18,8 @@ inline constexpr Profile ownProfile = {
     .i2c = {13, 14},
     .i2c1 = {21, 47},
     .display = false,
+    .sd = {18, 48},
+    .pmuReset = 3,
 };
 
 } // namespace fw::board

@@ -4,8 +4,7 @@
 #include "board/adc.h"
 #include "board/boot_pin.h"
 #include "board/power.h"
-#include "led_pins.h"
-#include "storage/sd_pins.h"
+#include "board/profile.h"
 
 #ifdef PCF85063
 #include "pcf85063.h"
@@ -15,10 +14,11 @@
 void initEarlyHardware()
 {
     // pinMode(9, INPUT_PULLUP); // BOOT Button
-    if (LED_RX > -1)
-        pinMode(LED_RX, OUTPUT);
-    if (LED_TX > -1)
-        pinMode(LED_TX, OUTPUT);
+    constexpr const fw::board::Profile &board = fw::board::profile;
+    if (board.leds.rx >= 0)
+        pinMode(board.leds.rx, OUTPUT);
+    if (board.leds.tx >= 0)
+        pinMode(board.leds.tx, OUTPUT);
 
 // pinMode(0, INPUT);
 // pinMode(1, INPUT);
@@ -33,9 +33,9 @@ void initEarlyHardware()
 #endif
 
 #ifdef APRS_LORA_HT
-    pinMode(ROTARY_ENCODER_BUTTON_PIN, INPUT);
-    pinMode(ROTARY_ENCODER_A_PIN, INPUT);
-    pinMode(ROTARY_ENCODER_B_PIN, INPUT);
+    pinMode(board.encoder.button, INPUT);
+    pinMode(board.encoder.a, INPUT);
+    pinMode(board.encoder.b, INPUT);
     pinMode(38, INPUT);
     pinMode(40, INPUT);
     pinMode(48, INPUT);
@@ -92,13 +92,10 @@ void initBoardPins()
 #else
 
 #ifdef BV5DJ_BOARD
-    pinMode(BUTTON_LEFT, INPUT_PULLUP);
-    pinMode(BUTTON_RIGHT, INPUT_PULLUP);
-    pinMode(BUTTON_UP, INPUT_PULLUP);
-    pinMode(BUTTON_DOWN, INPUT_PULLUP);
-    pinMode(SD_CS, OUTPUT);
-    pinMode(GPS_PPS, INPUT_PULLUP);
-    pinMode(KEEP_ALIVE, INPUT_PULLUP);
+    for (int pin = 0; pin < 64; ++pin)
+        if (fw::board::profile.pullUps >> pin & 1)
+            pinMode(pin, INPUT_PULLUP);
+    pinMode(fw::board::profile.sd.cs, OUTPUT);
 #endif
 #endif
 }

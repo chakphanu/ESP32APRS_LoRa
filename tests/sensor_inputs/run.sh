@@ -7,10 +7,10 @@ trap 'rm -rf "$tmp"' EXIT
 printf '#include "%s/src/sensors/worker.cpp"\n#include "%s/test.cpp"\n' "$root" "$PWD" > "$tmp/combined.cpp"
 for board in ${SENSOR_BOARDS:-xtensa xtensa_cdc one_watt supreme axp_supreme axp_bpf axp_v12 naws4 c3 tracker heltec ht buoy}; do
     case "$board" in
-        xtensa) flags="-D__XTENSA__ -DSOC_I2C_NUM=2 -DARDUINO_USB_CDC_ON_BOOT=0" ;;
-        xtensa_cdc) flags="-D__XTENSA__ -DSOC_I2C_NUM=2 -DARDUINO_USB_CDC_ON_BOOT=1" ;;
+        xtensa) flags="-D__XTENSA__ -DSOC_I2C_NUM=2 -DARDUINO_USB_CDC_ON_BOOT=0 -DOWN_BOARD" ;;
+        xtensa_cdc) flags="-D__XTENSA__ -DSOC_I2C_NUM=2 -DOWN_BOARD -DARDUINO_USB_CDC_ON_BOOT=1" ;;
         one_watt) flags="-D__XTENSA__ -DSOC_I2C_NUM=2 -DT_BEAM_S3_1W -DARDUINO_USB_CDC_ON_BOOT=1" ;;
-        supreme) flags="-D__XTENSA__ -DSOC_I2C_NUM=2 -DTTGO_T_Beam_S3_SUPREME_V3" ;;
+        supreme) flags="-D__XTENSA__ -DSOC_I2C_NUM=2 -DTTGO_T_Beam_S3_SUPREME_V3 -DOWN_BOARD" ;;
         axp_supreme) flags="-D__XTENSA__ -DSOC_I2C_NUM=2 -DT_BEAM_S3_SUPREME" ;;
         axp_bpf) flags="-D__XTENSA__ -DSOC_I2C_NUM=2 -DT_BEAM_S3_BPF" ;;
         axp_v12) flags="-D__XTENSA__ -DSOC_I2C_NUM=2 -DTTGO_T_Beam_V1_2" ;;
@@ -18,8 +18,8 @@ for board in ${SENSOR_BOARDS:-xtensa xtensa_cdc one_watt supreme axp_supreme axp
         tracker) flags="-D__XTENSA__ -DSOC_I2C_NUM=2 -DHELTEC_HTIT_TRACKER" ;;
         heltec) flags="-D__XTENSA__ -DSOC_I2C_NUM=2 -DHELTEC_V3_GPS" ;;
         ht) flags="-D__XTENSA__ -DSOC_I2C_NUM=2 -DAPRS_LORA_HT" ;;
-        buoy) flags="-DCONFIG_IDF_TARGET_ESP32C3 -DSOC_I2C_NUM=1 -DBUOY" ;;
-        c3) flags="-DCONFIG_IDF_TARGET_ESP32C3 -DSOC_I2C_NUM=1" ;;
+        buoy) flags="-DCONFIG_IDF_TARGET_ESP32C3 -DSOC_I2C_NUM=1 -DBUOY -DHT_CT62" ;;
+        c3) flags="-DCONFIG_IDF_TARGET_ESP32C3 -DSOC_I2C_NUM=1 -DOWN_BOARD" ;;
     esac
     echo "BOARD $board"
     "${CXX:-c++}" -std=c++17 -Os $flags -Imock -I../i2c_device/mock -I"$root/src/sensors" -I"$tmp" -I"$root/include" \

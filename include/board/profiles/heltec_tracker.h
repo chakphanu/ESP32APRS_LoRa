@@ -14,6 +14,8 @@ inline constexpr Profile ownProfile = {
     .gnss = true,
     .power = {3, true},
     .atPort = 4,
+    .battery = {1, 2},
+    .leds = {18, 18},
 };
 
 } // namespace fw::board
