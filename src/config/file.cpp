@@ -209,7 +209,9 @@ bool saveConfiguration(const char *filename, const Configuration &config)
         }
         else
         {
-            log_d("Failed to update %s, %s kept for recovery", filename, fw::config_paths::backupFile);
+            // Without this file the next start uses the copy, which is verified.
+            saved = LITTLEFS.remove(filename) || !LITTLEFS.exists(filename);
+            log_e("Failed to update %s, the settings are in %s", filename, fw::config_paths::backupFile);
         }
 
         if (!saved && LITTLEFS.exists(stage))

@@ -201,51 +201,40 @@ static void testBufferedStageWrites(const Configuration &first, const Configurat
     assertBufferedStageWrites(originalSize);
 }
 
+// The copy for the start fails after last.cfg has the new settings. What a save answers has
+// to be what the next start does: it tells the user, and a trial of signed commands ends by it.
 static void testFailedPrimaryUpdate(const Configuration &first, const Configuration &second,
                                     const std::string &secondBytes)
 {
-    LITTLEFS = {};
-    assert(saveConfiguration(primary, first));
-    const auto firstBytes = LITTLEFS.files.at(primary);
+    enum Fault { NotOpened, Full, Corrupt };
+    for (const Fault fault : {NotOpened, Full, Corrupt})
+        for (const bool removable : {true, false})
+        {
+            LITTLEFS = {};
+            assert(saveConfiguration(primary, first));
+            const auto firstBytes = LITTLEFS.files.at(primary);
+            if (fault == NotOpened)
+                LITTLEFS.failWriteOpen = primary;
+            if (fault == Full)
+            {
+                LITTLEFS.limitedPath = primary;
+                LITTLEFS.limit = 32;
+            }
+            if (fault == Corrupt)
+                LITTLEFS.corruptOnFlush = primary;
+            LITTLEFS.failRemove = !removable;
+            const bool saved = saveConfiguration(primary, second);
+            assert(saved == removable);
+            assert(LITTLEFS.files.at(backup) == secondBytes && !LITTLEFS.exists(stage));
+            assert(LITTLEFS.exists(primary) == !removable);
 
-    // The backup has already been published when opening the primary fails.
-    LITTLEFS.failWriteOpen = primary;
-    assert(!saveConfiguration(primary, second));
-    assert(LITTLEFS.files.at(backup) == secondBytes);
-    assert(LITTLEFS.files.at(primary) == firstBytes);
-    assert(!LITTLEFS.exists(stage));
-
-    rebootFilesystem();
-    // A valid primary currently takes precedence over the newer backup.
-    assertStoredRevision(primary, first);
-    assertStoredRevision(backup, second);
-
-    // A short write damages the primary without changing the published backup.
-    assert(saveConfiguration(primary, first));
-    assertPublished(firstBytes);
-    LITTLEFS.limitedPath = primary;
-    LITTLEFS.limit = 32;
-    assert(!saveConfiguration(primary, second));
-    assert(LITTLEFS.files.at(backup) == secondBytes);
-    assert(LITTLEFS.files.at(primary).size() == 32);
-    assert(!LITTLEFS.exists(stage));
-
-    rebootFilesystem();
-    assertStoredRevision(primary, second);
-    assertPublished(secondBytes);
-
-    // All bytes were written, but verification detects the invalid final brace.
-    assert(saveConfiguration(primary, first));
-    LITTLEFS.corruptOnFlush = primary;
-    assert(!saveConfiguration(primary, second));
-    assert(LITTLEFS.files.at(backup) == secondBytes);
-    assert(LITTLEFS.files.at(primary).size() == secondBytes.size());
-    assert(LITTLEFS.files.at(primary).back() == '!');
-    assert(!LITTLEFS.exists(stage));
-
-    rebootFilesystem();
-    assertStoredRevision(primary, second);
-    assertPublished(secondBytes);
+            rebootFilesystem();
+            // Only a flash that cannot even remove the damaged file starts with settings that
+            // the save did not promise.
+            assertStoredRevision(primary, saved || fault != NotOpened ? second : first);
+            assert(LITTLEFS.files.at(backup) == secondBytes);
+            assert(LITTLEFS.files.at(primary) == (saved || fault != NotOpened ? secondBytes : firstBytes));
+        }
 }
 
 static void testLegacyAndRecovery()

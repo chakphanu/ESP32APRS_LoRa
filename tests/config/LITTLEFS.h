@@ -72,12 +72,13 @@ struct LITTLEFSFS
         }
         return file;
     }
-    bool remove(const char *name) { return files.erase(name); }
+    bool failRemove = false;
+    bool remove(const char *name) { return !failRemove && files.erase(name); }
     bool rename(const char *from, const char *to)
     {
         if (failRename || !exists(from)) return false;
         files[to] = files.at(from);
-        return remove(from);
+        return files.erase(from);
     }
 };
 }

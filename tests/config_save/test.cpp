@@ -253,16 +253,17 @@ static void testFailedSaveAfterClaim()
         LITTLEFS.limitedPath = primaryFails ? primary : stage;
         LITTLEFS.limit = 32;
         const bool result = saveConfiguration(primary, *snapshot);
-        assert(!result && slot.complete(claimed, result));
+        // Without the primary the next start uses the new copy, so that one is a success.
+        assert(result == primaryFails && slot.complete(claimed, result));
         assert(slot.submit(first) == 0);
         assert(!slot.collect(0, saved) && saved);
-        assert(slot.collect(requested, saved) && !saved);
+        assert(slot.collect(requested, saved) && saved == primaryFails);
         assert(!slot.collect(requested, saved));
 
         if (!primaryFails)
             assert(LITTLEFS.files == previous);
         else
-            assert(LITTLEFS.files.at(primary).size() == 32);
+            assert(!LITTLEFS.exists(primary));
         assert(!LITTLEFS.exists(stage));
         const auto persisted = LITTLEFS.files;
         LITTLEFS = {};
