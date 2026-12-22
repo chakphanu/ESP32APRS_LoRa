@@ -22,7 +22,7 @@ globalThis.fetch = async (url, { method, body }) => {
     // The device sends all fields; the test names those that it does not use.
     const keys = Object.keys((await import(process.env.WEB + "/text.js")).weatherUnits);
     return new Response(JSON.stringify({ tag: "1", saved: true, fields: keys.map((key) => (
-      { key, value: now[key] || 0, options: [[0], [2], [1002]], ...([0, 2, 1002].includes(now[key] || 0) ? {} : { issue: "not_an_option" }) })) }));
+      { key, value: now[key] || 0, options: [[0], [2], [3], [4], [1002]], ...([0, 2, 3, 4, 1002].includes(now[key] || 0) ? {} : { issue: "not_an_option" }) })) }));
   }
   if (method === "PATCH") seen = [url.split("settings/")[1], body];
   const now = { ...stored, ...(body ? JSON.parse(body).values : {}) };
@@ -91,8 +91,13 @@ async function open(name) {
   assert.deepEqual(keys(used), ["temperature", "pressure"]);
   assert.deepEqual([keys(unused).length, ...keys(unused).slice(0, 2)], [24, "wind_dir", "wind_speed"]);
   assert.equal(byId("weather_sources-temperature").children[2].textContent, "SENSOR#2 <b> (average)");
+  // Only sensors with the unit of the field are offered. One of another quantity stays.
+  const offered = (key) => byId("weather_sources-" + key).children.map((n) => n.textContent);
+  assert.deepEqual(offered("soil_temp"), ["NONE", "SENSOR#2 <b>", "SENSOR#2 <b> (average)"]);
+  assert.deepEqual([offered("rain"), offered("humidity")], [["NONE", "SENSOR#3 <b>"], ["NONE"]]);
+  assert.deepEqual(offered("uv"), ["NONE"], "not the type with a unit of the user");
   const rain = byId("weather_sources-rain");
-  pick(rain, 2);
+  pick(rain, 3);
   await settle();
   assert.ok(keys(unused).includes("rain"), "a row stays while the user works with it");
   submit(rain);

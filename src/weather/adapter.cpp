@@ -107,8 +107,13 @@ ReportFrame *reportFrame()
 void readBindings(Plan &plan)
 {
     for (size_t i = 0; i < fieldCount; ++i)
-        plan.fields[i] = {config.wx_sensor_enable[i] ? config.wx_sensor_ch[i] : uint8_t{0},
-                     config.wx_sensor_avg[i]};
+    {
+        uint8_t row = config.wx_sensor_enable[i] ? config.wx_sensor_ch[i] : 0;
+        // Nobody knows what such a row measures.
+        if (row && row <= SENSOR_NUMBER && config.sensor[row - 1].type == SENSOR_OTHER)
+            row = 0;
+        plan.fields[i] = {row, config.wx_sensor_avg[i]};
+    }
 }
 
 ReadStatus readSensors(ReportFrame &frame)

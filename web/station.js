@@ -6,9 +6,11 @@ import { help } from "./help.js";
 const average = 1000; // 3 is the newest value of sensor 3 and 1003 its average
 
 // Names the options of a choice of sensors. It works without the names as well.
-export const sensorNames = () => get("sensors").catch(() => ({ sensors: [] })).then(({ sensors }) => (value) => {
-  const sensor = value % average;
-  return value ? ["SENSOR#" + sensor, sensors[sensor - 1]?.name, value > average && "(" + text.average + ")"].filter(Boolean).join(" ") : text.none;
+// sensorOf(option) gives the sensor behind one.
+export const sensorNames = () => get("sensors").catch(() => ({ sensors: [] })).then(({ sensors }) => {
+  const sensorOf = (value) => sensors[value % average - 1];
+  return Object.assign((value) => (value ? ["SENSOR#" + value % average, sensorOf(value)?.name, value > average && "(" + text.average + ")"].filter(Boolean).join(" ") : text.none),
+    { sensorOf });
 });
 
 // Rows of a sheet that several pages have: one row for the ways that a report takes,

@@ -66,7 +66,8 @@ sensor, removes the note.
 
 The type decides on the unit from now on, and the sensor page shows beside the equation the unit that it has to give.
 Only the type Other has a unit of your own. It is for the plain inputs (ADC, counter, GPIO, Modbus, MCP342x and
-ADS1115).
+ADS1115), and no weather field takes it. The weather page offers for each field only the sensors with its unit. A
+sensor of another quantity that is already chosen stays, and the page says so.
 
 **Save a copy of the settings before the update, and load that copy if you go back to an older version.** An older
 version does not convert the settings back. Its INA219 readings are then 1000 times too large and those of an ADS1115 8000

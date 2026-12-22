@@ -246,6 +246,12 @@ void testLive(bool reported)
     assert(!known(live, 5) && !known(live, 25) && !known(live, 20));
     assert(known(live, 2) == reported && (!reported || live.values[2] == 20));
 
+    // A row of the type Other is no weather, whatever the settings say.
+    config.sensor[config.wx_sensor_ch[3] - 1].type = SENSOR_OTHER;
+    assert(fw::wx::captureLive(live) && !(live.bound & 1u << 3) && live.bound & 1u << 8);
+    config.sensor[config.wx_sensor_ch[3] - 1].type = 0;
+    assert(fw::wx::captureLive(live) && live.bound & 1u << 3);
+
     // Late by more than the retry of the sensor: shown and marked.
     const auto rowOf = [&](unsigned field) { return config.wx_sensor_ch[field] - 1u; };
     for (auto &row : published.value.rows)
