@@ -116,6 +116,7 @@ static void checkOwnersSettings()
         assert(send(std::string("AT+DIGI_EN=1^") + command, Source::Plain) == "0/2 NOT ALLOWED" && unchanged(old));
     assert(send("AT+DISP_BRIGHTNESS=100", Source::Signed) == "#001 1/1 OK" && config.disp_brightness == 100);
     assert(send("AT+OLED_ENABLE=0", Source::Signed) == "#001 1/1 OK" && !config.oled_enable);
+    assert(send("AT+OLED_TIMEOUT=-1", Source::Signed).find("#001 NOT DONE, ") == 0 && config.oled_timeout == 60);
     assert(send(std::string("AT+TRIAL=") + std::string(trialHashChars, '0') + "^AT+WIFI_MODE=1", Source::Signed) == "#001 1/1 OK" && config.wifi_mode == 1);
 }
 
