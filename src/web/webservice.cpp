@@ -28,6 +28,7 @@
 #include "firmware_upload.h"
 #include "html_escape.h"
 #include "login.h"
+#include "chat.h"
 #ifdef LOG_FILE
 #include "log_page.h"
 #include "storage/log_store.h"
@@ -2843,39 +2844,7 @@ void handle_msg(AsyncWebServerRequest *request)
 
 	if (request->hasArg("commitChat"))
 	{
-		// Using char arrays instead of String
-		char toCall[10];
-		char msg[256];
-		memset(toCall, 0, sizeof(toCall));
-		memset(msg, 0, sizeof(msg));
-
-		for (uint8_t i = 0; i < request->args(); i++)
-		{
-			if (request->argName(i) == "toCall")
-			{
-				if (request->arg(i) != "")
-				{
-					strncpy(toCall, request->arg(i).c_str(), sizeof(toCall) - 1);
-				}
-			}
-			if (request->argName(i) == "msg")
-			{
-				if (request->arg(i) != "")
-				{
-					strncpy(msg, request->arg(i).c_str(), sizeof(msg) - 1);
-				}
-			}
-		}
-		log_d("Chat to %s | msg %s", toCall, msg);
-		sendAPRSMessage(String(toCall), String(msg), config.msg_encrypt);
-		// Using dynamic memory allocation instead of String
-		char *html = allocateStringMemory(64); // Small buffer for "Send completed"
-		if (html)
-		{
-			strcpy(html, "Send completed");
-			request->send(200, "text/html", html); // send to someones browser when asked
-			free(html);							   // Free the allocated memory
-		}
+		fw::web::sendChat(request);
 	}
 	else if (request->hasArg("commitMSG"))
 	{
@@ -3001,7 +2970,8 @@ void handle_msg(AsyncWebServerRequest *request)
 		"$('form').submit(function (e) {\n"
 		"e.preventDefault();\n"
 		"var data = new FormData(e.currentTarget);\n"
-		"if(e.currentTarget.id===\"formMSG\") document.getElementById(\"submitMSG\").disabled=true;\n");
+		"var form = e.currentTarget;\n"
+		"if(form.id===\"formMSG\") document.getElementById(\"submitMSG\").disabled=true;\n");
 		// strcat(html, "if(e.currentTarget.id===\"formChat\") document.getElementById(\"submitI2C0\").disabled=true;\n");
 		strcat(html,
 		"$.ajax({\n"
@@ -3011,10 +2981,10 @@ void handle_msg(AsyncWebServerRequest *request)
 		"contentType: false,\n"
 		"processData: false,\n"
 		"success: function (data) {\n"
-		"if(e.currentTarget.id===\"formMSG\") alert(\"Submited Successfully\");\n"
+		"if(form.id===\"formMSG\") alert(\"Submited Successfully\");\n"
 		"},\n"
 		"error: function (data) {\n"
-		"if(e.currentTarget.id===\"formMSG\") alert(\"An error occurred.\");\n"
+		"alert(form.id===\"formChat\" && data.responseText || \"An error occurred.\");\n"
 		"}\n"
 		"});\n"
 		"});\n");
