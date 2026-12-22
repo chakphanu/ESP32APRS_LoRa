@@ -51,6 +51,7 @@ struct PopupLayout
     Box sender;
     At senderText;
     Column temperature, humidity, weather, wind, waveTemperature;
+    bool humidityBesideTemperature;
     int16_t wave, place, placeValue, detail;
     bool placeValueEndsThere; // placeValue is the right edge
     bool compass;
@@ -104,6 +105,7 @@ inline constexpr PopupLayout popupLayout = {
     .weather = {61, 68},
     .wind = {61, 68},
     .waveTemperature = {61, 68},
+    .humidityBesideTemperature = true,
     .wave = 68,
     .place = 60,
     .placeValue = 85,
@@ -157,10 +159,11 @@ inline constexpr PopupLayout popupLayout = {
     .sender = {},
     .senderText = {},
     .temperature = {0, 8},
-    .humidity = {20, 28},
-    .weather = {20, 28},
-    .wind = {21, 28},
+    .humidity = {0, 8},
+    .weather = {0, 8},
+    .wind = {0, 8},
     .waveTemperature = {51, 0},
+    .humidityBesideTemperature = false,
     .wave = 0,
     .place = 0,
     .placeValue = 70,
@@ -218,6 +221,7 @@ inline constexpr PopupLayout popupLayout = {
     .weather = {51, 58},
     .wind = {51, 58},
     .waveTemperature = {51, 58},
+    .humidityBesideTemperature = true,
     .wave = 58,
     .place = 50,
     .placeValue = 128,

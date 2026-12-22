@@ -210,7 +210,7 @@ void drawRows(int y)
         if (row.item == PopupItem::Distance && layout.compass)
             continue; // It is below the compass.
         // Humidity shares the line of the temperature, if there is one.
-        const bool beside = i && row.item == PopupItem::Humidity && view.rows[i - 1].item == PopupItem::Temperature;
+        const bool beside = layout.humidityBesideTemperature && i && row.item == PopupItem::Humidity && view.rows[i - 1].item == PopupItem::Temperature;
         if (!beside)
             y += 9;
         drawRow(row, y, beside);
