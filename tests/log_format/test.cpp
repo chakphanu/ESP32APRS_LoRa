@@ -129,6 +129,20 @@ void numbers()
         assert(telemetryRow(columns, &readings) == std::string(PREFIX "7.76,82,") + entry.text + "\r\n");
     }
 
+    // Current and power have three digits after the point.
+    const struct {
+        double value;
+        const char *text;
+    } thousandths[] = {{0.150, "0.150"}, {0.0004, "0.000"}, {0.0005, "0.001"}, {-9.9996, "-10.000"},
+                       {99.9994, "99.999"}, {NAN, "nan"}};
+    columns.thousandths = 1;
+    for (const auto &entry : thousandths)
+    {
+        const Readings readings = readingsOf({entry.value});
+        assert(telemetryRow(columns, &readings) == std::string(PREFIX "7.76,82,") + entry.text + "\r\n");
+    }
+    columns.thousandths = 0xfffe;
+
     // A huge value is either whole or drops the row.
     for (double value : {DBL_MAX, -DBL_MAX, 1e200})
     {

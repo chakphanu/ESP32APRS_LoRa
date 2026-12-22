@@ -206,6 +206,7 @@ void logTelemetry(TelemetryPlan &plan, LogKind kind,
             std::memcpy(columns.averages, averages, sizeof(columns.averages));
             std::memcpy(columns.parameters, parameters, sizeof(columns.parameters));
             std::memcpy(columns.units, units, sizeof(columns.units));
+            columns.thousandths = fw::sensor::thousandthRows(config.sensor);
             columns.timeZone = config.timeZone;
             plan.inputsVersion = fw::sensor::requestedInputsVersion();
             plan.captured = true;

@@ -36,7 +36,7 @@ bool sensorDisp()
             display.setCursor(0, y);
             display.printf("%i:", i + 1);
             if (monitor.sampleValid(i))
-                str = String(monitor.snapshot.value.sample[i], 2) + String(monitor.labels[i].unit);
+                str = String(monitor.snapshot.value.sample[i], monitor.labels[i].digits) + String(monitor.labels[i].unit);
             else
                 str = "--";
             x = str.length() * 6;
@@ -70,7 +70,7 @@ bool sensorDisp()
             display.setCursor(2, y);
             display.print(String(monitor.labels[i].parm).substring(0, 12));
             if (monitor.sampleValid(i))
-                str = String(monitor.snapshot.value.sample[i], 2) + String(monitor.labels[i].unit);
+                str = String(monitor.snapshot.value.sample[i], monitor.labels[i].digits) + String(monitor.labels[i].unit);
             else
                 str = "--";
             x = str.length() * 6;
@@ -106,7 +106,7 @@ bool sensorDisp()
             display.setCursor(2, y);
             display.print(String(monitor.labels[i].parm).substring(0, 15));
             if (monitor.sampleValid(i))
-                str = String(monitor.snapshot.value.sample[i], 2) + String(monitor.labels[i].unit);
+                str = String(monitor.snapshot.value.sample[i], monitor.labels[i].digits) + String(monitor.labels[i].unit);
             else
                 str = "--";
             x = str.length() * 6;

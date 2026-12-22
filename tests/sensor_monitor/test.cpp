@@ -73,6 +73,7 @@ void reset()
         std::snprintf(settings.unit, sizeof(settings.unit), "u%u", i);
         published.value.sample[i] = 10.25 + i;
     }
+    config.sensor[2].type = SENSOR_CURRENT;
 }
 
 void checkCapture(bool settingsBusy)
@@ -130,7 +131,7 @@ const char *expectedDisplay =
     "18,1 [SENSOR]\n"
     "0,12 [1:]\n29,12 [10.25u0]\n"
     "0,21 [2:]\n29,21 [11.25u1]\n"
-    "0,30 [3:]\n29,30 [12.25u2]\n"
+    "0,30 [3:]\n23,30 [12.250u2]\n"
     "0,39 [4:]\n59,39 [--]\n"
     "0,48 [6:]\n29,48 [15.25u5]\n"
     "flush\n";
@@ -140,7 +141,7 @@ const char *expectedDisplay =
     "20,7 [SENSOR]\n119,7 [7]\n"
     "2,18 [Row0]\n84,18 [10.25u0]\n"
     "2,27 [Row1]\n84,27 [11.25u1]\n"
-    "2,36 [Row2]\n84,36 [12.25u2]\n"
+    "2,36 [Row2]\n78,36 [12.250u2]\n"
     "2,45 [Row3]\n114,45 [--]\n"
     "2,54 [Row5]\n84,54 [15.25u5]\n"
     "flush\n";
@@ -150,7 +151,7 @@ const char *expectedDisplay =
     "35,7 [SENSOR]\n150,7 [7]\n"
     "2,18 [Row0]\n116,18 [10.25u0]\n"
     "2,27 [Row1]\n116,27 [11.25u1]\n"
-    "2,36 [Row2]\n116,36 [12.25u2]\n"
+    "2,36 [Row2]\n110,36 [12.250u2]\n"
     "2,45 [Row3]\n146,45 [--]\n"
     "2,54 [Row5]\n116,54 [15.25u5]\n"
     "2,63 [Row6]\n116,63 [16.25u6]\n"

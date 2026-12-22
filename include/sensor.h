@@ -96,6 +96,27 @@ typedef struct SensorInfo_Struct
     char parm[15];          // Parameter/name text of sensor
 } SensorInfo;
 
+namespace fw::sensor {
+
+// Digits after the point of a reading for people. Current is in A and power in W,
+// so a small load needs the thousandths.
+constexpr int readingDigits(uint16_t type)
+{
+    return type == SENSOR_CURRENT || type == SENSOR_POWER ? 3 : 2;
+}
+
+// One bit for each row that is shown with thousandths.
+inline uint16_t thousandthRows(const SensorInfo (&rows)[SENSOR_NUMBER])
+{
+    uint16_t mask = 0;
+    for (unsigned row = 0; row < SENSOR_NUMBER; ++row)
+        if (readingDigits(rows[row].type) == 3)
+            mask |= uint16_t{1} << row;
+    return mask;
+}
+
+} // namespace fw::sensor
+
 void taskSensor(void *pvParameters);
 void sensorInvalidate();
 void initModbus();

@@ -9,6 +9,7 @@ namespace fw::sensor {
 struct MonitorLabel {
     char parm[16];
     char unit[11];
+    unsigned int digits; // After the point, for the screen and the web page.
     bool enabled;
 };
 

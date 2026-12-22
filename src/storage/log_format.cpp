@@ -47,24 +47,25 @@ public:
             used += size;
     }
 
-    // Two decimals with the rounding of String(value, 2), which differs from
-    // printf: 0.125 gives 0.13.
-    void number(double value)
+    // Two or three decimals with the rounding of String(value, digits), which
+    // differs from printf: 0.125 gives 0.13.
+    void number(double value, bool thousandths)
     {
         if (!fits)
             return;
         // dtostrf takes no capacity, so find its length first.
+        const unsigned digits = thousandths ? 3 : 2;
         size_t size = 3; // "nan", or "inf" for either sign.
         if (std::isfinite(value))
         {
-            size = value < 0 ? 5 : 4; // Sign, first digit, point, two decimals.
-            const double rounded = std::fabs(value) + 1.0 / 200.0;
+            size = (value < 0 ? 3 : 2) + digits; // Sign, first digit, point, decimals.
+            const double rounded = std::fabs(value) + (thousandths ? 1.0 / 2000.0 : 1.0 / 200.0);
             for (double power = 10; rounded >= power; power *= 10)
                 ++size;
         }
         if (size >= capacity - used)
             return fail();
-        dtostrf(value, 4, 2, out + used);
+        dtostrf(value, 4, digits, out + used);
         used += size;
     }
 
@@ -100,11 +101,11 @@ void appendBase(Text &text, const RowBase &base)
 
 // One sensor column. A row without a valid value leaves the cell empty, never
 // 0 or a stale value; the column count stays the same.
-void appendCell(Text &text, bool valid, double value)
+void appendCell(Text &text, bool valid, double value, bool thousandths)
 {
     text.append(",");
     if (valid)
-        text.number(value);
+        text.number(value, thousandths);
 }
 
 // The settings may hold a full-width name without a terminator.
@@ -172,7 +173,7 @@ size_t formatTelemetryRow(char *out, size_t capacity, const RowBase &base,
             val = columns.averages[i] && observation.averagedMs > 0
                 ? observation.average : observation.sample;
         }
-        appendCell(text, valid, val);
+        appendCell(text, valid, val, columns.thousandths >> row & 1);
     }
     return text.endLine();
 }
@@ -191,7 +192,7 @@ size_t formatWeatherRow(char *out, size_t capacity, const RowBase &base, const W
         const bool valid = report.sensors.revision != 0 &&
             fw::wx::logValue(report.sensors.value, field, report.columns.shortAverage, val) ==
                 fw::wx::LogCell::Value;
-        appendCell(text, valid, val);
+        appendCell(text, valid, val, report.columns.thousandths >> (field.channel - 1u) & 1);
     }
     return text.endLine();
 }

@@ -200,6 +200,7 @@ bool describeSensors(JsonObject &json, const Shown &)
         json.flag("enabled", monitor.labels[i].enabled);
         json.text("name", monitor.labels[i].parm);
         json.text("unit", monitor.labels[i].unit);
+        json.number("digits", monitor.labels[i].digits);
         json.real("value", known, row.sample);
         json.real("average", monitor.averageValid(i), row.average);
         json.real("age", known, (now - row.sampledMs) / 1000, 0);

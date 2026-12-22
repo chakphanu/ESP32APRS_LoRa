@@ -27,7 +27,7 @@ void fw::sensor::dumpSensorData(const SensorInputs &inputs)
     {
         if (inputs.sensor[i].enable && sen[i].visable)
         {
-            log_d("SENSOR#%d %s: %.1f %s\tAvg: %.1f %s", i+1, inputs.sensor[i].parm, sen[i].sample, inputs.sensor[i].unit, sen[i].average, inputs.sensor[i].unit);
+            log_d("SENSOR#%d %s: %.3f %s\tAvg: %.3f %s", i+1, inputs.sensor[i].parm, sen[i].sample, inputs.sensor[i].unit, sen[i].average, inputs.sensor[i].unit);
         }
     }
 }

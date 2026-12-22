@@ -173,16 +173,17 @@ static void testSensors()
     std::strcpy(config.sensor[0].parm, "Temp <b>");
     std::strcpy(config.sensor[0].unit, "C");
     config.sensor[0].enable = config.sensor[1].enable = config.sensor[2].enable = true;
+    config.sensor[1].type = SENSOR_POWER;
     readings.value.visible = 0x0b;  // row 3 has a reading and is off
     readings.value.averaged = 0x02;
     readings.value.rows[0] = {0, 9, 5000u - 40001u, 0, 1, 1, 10}; // the clock wrapped in between
     readings.value.rows[1] = {101325.125, 101300.5, 4999, 0, 1, 1, 10};
     readings.value.rows[3] = {77, 77, 1, 1, 1, 1, 10};
     const std::string text = get("/api/v1/sensors");
-    assert(has(text, "{\"bme_address\":118,\"sensors\":[{\"enabled\":true,\"name\":\"Temp <b>\",\"unit\":\"C\",\"value\":0,\"average\":null,\"age\":40,\"old\":true},"
-                     "{\"enabled\":true,\"name\":\"\",\"unit\":\"\",\"value\":101325.125,\"average\":101300.5,\"age\":0,\"old\":false},"
-                     "{\"enabled\":true,\"name\":\"\",\"unit\":\"\",\"value\":null,\"average\":null,\"age\":null,\"old\":false},"
-                     "{\"enabled\":false,\"name\":\"\",\"unit\":\"\",\"value\":null,"));
+    assert(has(text, "{\"bme_address\":118,\"sensors\":[{\"enabled\":true,\"name\":\"Temp <b>\",\"unit\":\"C\",\"digits\":2,\"value\":0,\"average\":null,\"age\":40,\"old\":true},"
+                     "{\"enabled\":true,\"name\":\"\",\"unit\":\"\",\"digits\":3,\"value\":101325.125,\"average\":101300.5,\"age\":0,\"old\":false},"
+                     "{\"enabled\":true,\"name\":\"\",\"unit\":\"\",\"digits\":2,\"value\":null,\"average\":null,\"age\":null,\"old\":false},"
+                     "{\"enabled\":false,\"name\":\"\",\"unit\":\"\",\"digits\":2,\"value\":null,"));
     assert(!has(text, "77"));
     for (const auto status : {fw::data::ReadStatus::Empty, fw::data::ReadStatus::Busy, fw::data::ReadStatus::ConfigChanged})
     {

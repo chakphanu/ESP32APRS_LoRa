@@ -87,6 +87,7 @@ bool fw::aprs::captureWeatherPlan(fw::wx::ReportPlan &plan)
             if (sensor.averagerate <= sensor.samplerate)
                 columns.shortAverage |= uint16_t(1u << row);
         }
+        columns.thousandths = fw::sensor::thousandthRows(config.sensor);
         columns.timeZone = config.timeZone;
 
         plan.flagsStale = fw::wx::reportFlagsStale(plan.objectReport);
