@@ -39,6 +39,8 @@ bool testGnss(const std::string &test)
     }
 
     if (test == "gnss_before_fix") {
+        // A GGA without a fix is a reading (qualityValid): zero satellites
+        // are sampled. Before any GGA the producer returns Empty instead.
         if (!sampleRow(0) || snapshots != 1 || !sen[0].visable ||
             !sen[1].visable || sen[0].sample != 0 || sen[1].sample != 0)
             return false;

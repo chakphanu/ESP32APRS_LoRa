@@ -31,6 +31,7 @@ fw::data::ReadStatus copyLatest(fw::position::PositionSnapshot &out);
 fw::data::ReadStatus capturePosition(fw::position::PositionSnapshot &out);
 
 // SAT and HDOP from one publication with the same wait and output contract.
+// A publication without qualityValid (no GGA yet, or aged out) reads as Empty.
 fw::data::ReadStatus captureFixQuality(FixQuality &out);
 
 } // namespace fw::gnss

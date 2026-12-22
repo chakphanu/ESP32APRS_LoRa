@@ -396,6 +396,10 @@ void checkRmcOnlyReceiver()
     const auto value = latest().value;
     assert(value.valid && value.motionValid && value.speedCentiKnots == 0 && value.courseDeg == 0);
     assert(!value.qualityValid && matches(value.quality, 0, 0));
+    // Placeholder SAT/HDOP is no reading: Empty, output untouched.
+    FixQuality quality{77, 7777};
+    assert(captureFixQuality(quality) == ReadStatus::Empty && matches(quality, 77, 7777));
+    assert(matches(fixQuality(), 0, 0));
     std::puts("RMC-only receiver validity passed");
 }
 
@@ -471,6 +475,11 @@ void checkFixAge()
     assert(silent.revision == silentFrom.revision + 1 && silent.publishedMs == nowMs);
     assert(!silent.value.valid && !silent.value.altitudeValid);
     assert(!silent.value.qualityValid && !silent.value.motionValid);
+    // The kept SAT/HDOP (9, 0.80) is not reported once aged out.
+    assert(matches(silent.value.quality, 9, 80));
+    FixQuality aged{77, 7777};
+    assert(captureFixQuality(aged) == ReadStatus::Empty && matches(aged, 77, 7777));
+    assert(matches(fixQuality(), 0, 0));
     assert(silent.value.timeValid && silent.value.locationSeq == silentFrom.value.locationSeq);
     assert(!cursor.advance(ReadStatus::Ok, silent.value));
     // Repeated passes publish nothing new.

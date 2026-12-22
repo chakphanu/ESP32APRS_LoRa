@@ -19,7 +19,8 @@ inline FixQuality fixQuality()
     return result;
 }
 
-// Same output contract as the producer: untouched unless Ok.
+// Same output contract as the producer: untouched unless Ok. The producer
+// also returns Empty while qualityValid is false.
 inline fw::data::ReadStatus captureFixQuality(FixQuality &out)
 {
     const FixQuality result = fake::current;

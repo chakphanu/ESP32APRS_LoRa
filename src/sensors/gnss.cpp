@@ -19,8 +19,9 @@ bool fw::sensor::readGnss(const Reading &reading)
         return false;
     }
 
-    // SAT and HDOP from one publication. Busy or Empty is a failed read: the
-    // rows keep their previous sample and retry, never record a zero.
+    // SAT and HDOP from one publication. Busy or Empty (also no current
+    // SAT/HDOP reading) is a failed read: the rows publish no new sample,
+    // keep their previous one and retry, never record a placeholder zero.
     fw::gnss::FixQuality quality;
     if (fw::gnss::captureFixQuality(quality) != fw::data::ReadStatus::Ok)
         return false;

@@ -58,7 +58,8 @@ void serviceBattery()
         fw::board::publishMaintenanceVoltage(batteryVoltage);
 #ifdef BUOY
     morseState++;
-    // A Busy GNSS read skips the satellite letter instead of flashing S0.
+    // A Busy or Empty GNSS read (also no current SAT reading) skips the
+    // satellite letter instead of flashing S0 or a stale count.
     bool morseReady = true;
     if (morseState == 1 && batteryValid)
     {

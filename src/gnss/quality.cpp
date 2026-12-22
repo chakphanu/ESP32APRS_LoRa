@@ -128,6 +128,9 @@ fw::data::ReadStatus capturePosition(fw::position::PositionSnapshot &out)
 fw::data::ReadStatus captureFixQuality(FixQuality &out)
 {
     return latestPosition.copyWith([&out](const fw::position::PositionSnapshot &snapshot) {
+        // Placeholder (no GGA yet) or aged SAT/HDOP is no reading.
+        if (!snapshot.value.qualityValid)
+            return fw::data::ReadStatus::Empty;
         out = snapshot.value.quality;
         return fw::data::ReadStatus::Ok;
     }, kPositionReadWaitTicks);
