@@ -345,14 +345,24 @@ bool settingsUntouched()
 
 bool captureSettings()
 {
-    void *const storage = allocateStorage(alignof(Configuration), sizeof(Configuration));
-    if (!storage)
-        return false;
-    captured.reset(new (storage) Configuration);
+    if (!captured)
+    {
+        void *const storage = allocateStorage(alignof(Configuration), sizeof(Configuration));
+        if (!storage)
+            return false;
+        captured.reset(new (storage) Configuration);
+    }
     Edit lock(true);
     if (lock)
         *captured = config;
     return static_cast<bool>(lock);
+}
+
+void restoreSettings()
+{
+    Edit edit;
+    if (edit && captured)
+        config = *captured;
 }
 
 bool saveAndUnlock()

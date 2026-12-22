@@ -27,7 +27,11 @@ constexpr uint32_t replySettle = 2000;     // The queue stays empty this long.
 constexpr uint32_t replyLimit = 60000;     // Then go on, although an answer may be lost.
 constexpr uint32_t saveGap = 30000;        // Before another try to save confirmed settings.
 constexpr uint32_t changeLimit = 120000;   // For the radio to become free, with the time above.
+constexpr uint32_t setupLimit = 60000;     // For the radios to work with the new settings.
 constexpr uint32_t hangLimit = 60000;      // Later than planned. Then the task that calls a Session hangs.
+
+// Of all radios. Pending: at least one chip does not have the settings in use yet.
+enum class Radios : uint8_t { Pending, Work, Refused };
 
 class Board : public Executor
 {
@@ -43,17 +47,19 @@ public:
     virtual void unlockSettings() = 0;
     // A firmware update, which a restart would break. None starts while locked.
     virtual bool updateRuns() = 0;
-    // Between beginChange() and endChange(). Untouched: nobody has edited the
-    // settings since lockSettings(). Capture: copy them for keepSettings().
+    // Untouched: nobody has edited the settings since lockSettings(). Capture: copy
+    // them, into the room of an earlier copy if there is one, so only the first can
+    // fail. Restore: go back to the copy.
     virtual bool settingsUntouched() = 0;
     virtual bool captureSettings() = 0;
+    virtual void restoreSettings() = 0;
     // Write the copy to flash and unlock. False if not certain: they stay locked.
     virtual bool keepSettings() = 0;
-    // Take the radio, so that it never works with half of the new settings.
-    // False if it is busy. endChange() follows every success. It gives the
-    // radio back, after a setup with the new settings if apply is true.
-    virtual bool beginChange() = 0;
-    virtual bool endChange(bool apply) = 0;
+    // No radio has a frame, which would keep the new settings from its chip.
+    virtual bool radiosFree() = 0;
+    // The radios follow the settings by themselves. This tells how that went.
+    virtual Radios radios() = 0;
+    virtual void applyWifi() = 0;
     virtual void restart() = 0;
     // Restart after this time, even if the calling task hangs by then. This
     // replaces an earlier time, and 0 ends it. False if that is not possible.
@@ -65,8 +71,8 @@ protected:
     ~Board() = default;
 };
 
-enum class Phase : uint8_t { Idle, Announced, OnTrial, Saving, Restarting };
-enum class Signal : uint8_t { Init, Restart, Trial, Busy, GiveUp, Edited, Applied, Failed, Confirm, Saved, NotSaved, Timeout };
+enum class Phase : uint8_t { Idle, Announced, Applying, OnTrial, Saving, Restarting };
+enum class Signal : uint8_t { Init, Restart, Trial, Busy, GiveUp, Edited, NoMemory, Changed, Applied, Failed, Confirm, Saved, NotSaved, Timeout };
 enum class Cause : uint8_t { Initial, Requested, ReplySent, RadioBusy, SettingsEdited, SettingsFailed, Confirmed, SaveFailed, NoConfirmation, NotPossible };
 
 class Session
@@ -109,6 +115,8 @@ private:
     void answer(const char *to, Source source, uint32_t index, const char *text);
     void answerTrial(const char *text) { answer(sender, trialSource, trial.index, text); }
     void change(uint32_t now);
+    void apply(uint32_t now);
+    void fail(uint32_t now);
     void giveUp(Signal signal, const char *reason, uint32_t now);
     void keep(uint32_t now);
     void send(Signal signal, uint32_t now);
@@ -121,7 +129,9 @@ private:
     // The batch on trial.
     Trial trial;
     Source trialSource = Source::Signed;
-    uint32_t applied = 0, tried = 0; // The change, and the last try to save it.
+    uint32_t applied = 0, tried = 0; // When the radios worked, and the last try to save.
+    uint32_t looked = 0, waited = 0; // For the radios. The time asleep does not count.
+    char result[replyChars + 1] = {}; // Of the commands, until the radios work.
     char sender[callSize] = {};
     char commands[commandChars + 1] = {};
     // The wait for an answer to leave.

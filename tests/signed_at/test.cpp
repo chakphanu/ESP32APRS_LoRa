@@ -662,7 +662,7 @@ struct FakeBoard final : Board
     Settings flash{{"RF_FREQ", "433.0"}, {"DIGI_EN", "0"}}, ram = flash, radio = flash;
     std::vector<std::string> sent;
     std::string order; // r reply, w write flash, a apply, R restart.
-    bool busy = false, radioFree = true, radioWorks = true, flashWorks = true, locked = false, changing = false;
+    bool busy = false, radioFree = true, radioWorks = true, flashWorks = true, locked = false;
 
     void run(const char *command, char *reply, size_t size) override
     {
@@ -717,27 +717,38 @@ struct FakeBoard final : Board
     }
     bool settingsUntouched() override
     {
-        assert(changing);
         return flash == ram;
     }
     bool captureSettings() override
     {
-        assert(changing);
-        captured = ram;
+        if (memoryLeft)
+            captured = ram;
         return memoryLeft;
+    }
+    void restoreSettings() override
+    {
+        assert(!captured.empty());
+        ram = captured;
     }
     Settings captured;
     bool memoryLeft = true;
-    bool beginChange() override { return !changing && (changing = radioFree); }
-    bool endChange(bool apply) override
+    // The poll task sets the chip up within a second of a change.
+    bool setupEnds = true;
+    void follow()
     {
-        assert(changing);
-        changing = false;
-        if (apply)
-            radio = ram;
-        order += apply ? "a" : "";
-        return radioWorks;
+        if (!setupEnds || radio["RF_FREQ"] == ram["RF_FREQ"])
+            return;
+        radio["RF_FREQ"] = ram["RF_FREQ"];
+        order += 'a';
     }
+    bool radiosFree() override { return radioFree; }
+    Radios radios() override
+    {
+        if (radio["RF_FREQ"] != ram["RF_FREQ"])
+            return Radios::Pending;
+        return radioWorks || radio["RF_FREQ"] == flash["RF_FREQ"] ? Radios::Work : Radios::Refused;
+    }
+    void applyWifi() override {}
     std::vector<std::string> reported;
     void ranPlain(const char *from, const char *command, const char *answer) override
     {
@@ -754,7 +765,7 @@ struct FakeBoard final : Board
     void restart() override
     {
         ram = radio = flash;
-        locked = changing = busy = false;
+        locked = busy = false;
         timer = 0; // Like everything else in RAM.
         order += 'R';
         session = std::make_unique<Session>(*this);
@@ -807,6 +818,7 @@ struct FakeBoard final : Board
         for (uint32_t i = 1; i <= seconds; ++i)
         {
             busy = busy && !(transmit && i >= 5);
+            follow();
             session->poll(now += 1000);
             assert(!timer || now - timerSet < timer); // The session is always first.
         }
@@ -976,7 +988,7 @@ static void testSession()
         board.batch(5, trial);
         board.pass(cut);
         const bool returned = board.order.back() == 'R';
-        assert(board.flash == old && returned == (cut >= 608) && (returned || cut < 7 || board.radio == changed));
+        assert(board.flash == old && returned == (cut >= 609) && (returned || cut < 8 || board.radio == changed));
         board.restart();
         assert(board.radio == old && board.ram == old && !board.locked);
     }
@@ -1001,8 +1013,38 @@ static void testSession()
         board.pass(8);
         assert(board.sent.back() == (works ? "#005 1/3 OK^ERR" : "#005 RADIO REFUSED THE SETTINGS"));
         assert(!board.session->ready() && board.order.back() == 'r' && board.confirm(right) == Taken::Dropped);
+        // After a bad command the answer leaves with the old settings.
+        board.pass(1, false);
+        assert((board.radio == old) == works && (board.ram == old) == works && board.busy);
         board.pass(10);
         assert(board.order.back() == 'R' && board.radio == old && board.ram == old && board.flash == old);
+    }
+    {
+        // The setup does not end. The time that the device sleeps does not count.
+        FakeBoard board;
+        board.setupEnds = false;
+        board.batch(5, trial);
+        board.pass(10);
+        assert(phase(board) == Phase::Applying && board.ram == changed && !board.session->ready() && board.confirm(right) == Taken::Dropped);
+        board.timerSet += 3600000;
+        board.now += 3600000;
+        board.pass(40);
+        assert(phase(board) == Phase::Applying && board.sent.size() == 2);
+        board.pass(20, false);
+        assert(board.sent.back() == "#005 RADIO REFUSED THE SETTINGS" && phase(board) == Phase::Restarting);
+        board.pass(60, false);
+        assert(board.order.back() == 'R' && board.ram == old);
+    }
+    {
+        // Somebody sets the old values before the setup. The trial goes on, and the radio has what is in use.
+        FakeBoard board;
+        board.batch(5, trial);
+        board.pass(7);
+        assert(phase(board) == Phase::Applying && board.ram == changed && board.radio == old);
+        board.ram = old;
+        board.pass(599);
+        assert(phase(board) == Phase::OnTrial && board.radio == old);
+        assert(board.confirm(right) == Taken::Yes && board.flash == changed && board.ram == old && board.radio == board.ram);
     }
     {
         // The radio stays busy: a retry, and then nothing changes.
@@ -1246,14 +1288,15 @@ static void testForeignEdits()
         board.ram["DIGI_EN"] = "1";
         board.pass(10);
         assert(board.sent.back() == "#005 NOT STARTED, SAVE THE SETTINGS IN USE FIRST");
-        assert(board.flash == old && board.radio == old && !board.locked && !board.timer && !board.changing && board.session->ready());
+        assert(board.flash == old && board.radio == old && !board.locked && !board.timer && board.session->ready());
     }
-    // No room for the copy: back to the old settings.
+    // No room for the copy: nothing changes.
     FakeBoard board;
     board.memoryLeft = false;
     board.batch(5, start.c_str());
     board.pass(20);
-    assert(board.sent.back() == "#005 NO MEMORY" && board.radio == old && board.ram == old && board.order.back() == 'R');
+    assert(board.sent.back() == "#005 NO MEMORY" && board.radio == old && board.ram == old);
+    assert(board.order == "rr" && !board.locked && !board.timer && board.session->ready());
 }
 
 // Whatever the new settings do to the task: the old ones come back.
@@ -1271,7 +1314,7 @@ static void testHangingTask()
         const bool changed = passed > 7;
         assert((phase(board) == Phase::OnTrial) == changed && (board.radio == old) != changed);
         const uint32_t total = passed + board.hang();
-        assert(board.radio == old && board.flash == old && !board.timer && total <= (changed ? 7 + 660 : 180));
+        assert(board.radio == old && board.flash == old && !board.timer && total <= (changed ? 8 + 660 : 180));
         assert(!changed || total >= 7 + trialTime / 1000);
     }
     {
@@ -1597,6 +1640,8 @@ static void channel(unsigned sf, uint32_t pace, unsigned loss, bool whole)
                 board.session->handle(device.receiver->poll(now, device.clock), now);
             board.busy = now < free || std::any_of(queue.begin(), queue.end(), [&](const Packet &q) { return !q.toDevice && now >= q.at; });
             board.session->poll(now);
+            if (now % 500 == 0)
+                board.follow();
             changed = changed ? changed : board.order.find('a') != std::string::npos ? now : 0;
             for (; taken < board.sent.size(); ++taken)
                 for (uint32_t copy = 0; copy < (board.sent[taken].find('?') == std::string::npos ? 4u : 1u); ++copy)

@@ -10,6 +10,7 @@
 #include "handleATCommand.h"
 #include "message.h"
 #include "network/wifi.h"
+#include "radio/setup.h"
 #include <LibAPRSesp.h>
 #include <WiFi.h>
 #include <atomic>
@@ -26,6 +27,11 @@
 namespace fw::signed_at {
 namespace {
 constexpr char space[] = "signed-at", entry[] = "book";
+#ifdef RF2
+constexpr uint8_t radioCount = 2;
+#else
+constexpr uint8_t radioCount = 1;
+#endif
 constexpr uint32_t warnEvery = 10 * 60000;
 // Guards everything below except the session, which only taskAPRS uses. RF
 // and APRS-IS messages and web requests arrive in other tasks.
@@ -162,8 +168,6 @@ struct Device final : Board
 {
     HangTimer hang;
 
-    std::unique_ptr<RadioLock> radio;
-
     void run(const char *command, char *reply, size_t size) override
     {
         strlcpy(reply, handleATCommand(command, AtSource::Message, 0).c_str(), size);
@@ -181,32 +185,44 @@ struct Device final : Board
     bool updateRuns() override { return fw::updateRuns(); }
     bool settingsUntouched() override { return fw::settings::settingsUntouched(); }
     bool captureSettings() override { return fw::settings::captureSettings(); }
+    void restoreSettings() override { fw::settings::restoreSettings(); }
     bool keepSettings() override { return fw::settings::saveAndUnlock(); }
-    bool beginChange() override
+    bool radiosFree() override
     {
-        radio.reset(new (std::nothrow) RadioLock(APRS_tryRadioConfig()));
-        bool busy = !radio || !*radio || ax25_stateTx;
-#ifdef RF2
-        busy = busy || APRS_rf2TxBusy();
-#endif
-        if (busy)
-            radio.reset();
-        return !busy;
+        for (uint8_t channel = 1; channel <= radioCount; ++channel)
+            if (APRS_txUnderWay(channel))
+                return false;
+        return true;
     }
-    bool endChange(bool apply) override
+    // Only src/radio/setup.cpp sets the chips up, as for every other writer.
+    Radios radios() override
     {
-        bool works = true;
-        if (apply)
-        {
-            works = APRS_init(&config) || !config.rf.en;
+        const bool wanted[] = {
+            config.rf.en,
 #ifdef RF2
-            works = (APRS_init2(&config) || !config.rf1.en) && works;
+            config.rf1.en,
 #endif
-            WiFi.setTxPower(static_cast<wifi_power_t>(config.wifi_power));
-            wifiConfigApplyRequest();
+        };
+        Radios all = Radios::Work;
+        for (uint8_t i = 0; i < radioCount; ++i)
+        {
+            // Before the status, which belongs to the old settings until then.
+            if (fw::radio::setupPending(i + 1))
+                return Radios::Pending;
+            const fw::radio::RadioStatus now = APRS_radioStatus(i + 1);
+            if (!wanted[i])
+                continue;
+            if (now.state == fw::radio::LinkState::Off)
+                return Radios::Pending; // A setup is running.
+            if (now.state == fw::radio::LinkState::Failed || now.receiveOnly)
+                all = Radios::Refused;
         }
-        radio.reset();
-        return works;
+        return all;
+    }
+    void applyWifi() override
+    {
+        WiFi.setTxPower(static_cast<wifi_power_t>(config.wifi_power));
+        wifiConfigApplyRequest();
     }
     void restart() override { systemRestart("signed AT command"); }
     bool restartAfter(uint32_t ms) override { return hang.set(ms); }

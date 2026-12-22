@@ -101,8 +101,11 @@ bool savesLocked();
 // Whether the live settings are still the saved ones.
 bool settingsUntouched();
 // Copy the live settings for saveAndUnlock(), which saves them without the later
-// edits. False without memory. One task calls these two and the lock functions.
+// edits, or for restoreSettings(), which makes them live again. A second capture
+// replaces the first and needs no memory. False without memory. One task calls these
+// and the lock functions.
 bool captureSettings();
+void restoreSettings();
 // False, and saves stay locked, if that fails.
 bool saveAndUnlock();
 

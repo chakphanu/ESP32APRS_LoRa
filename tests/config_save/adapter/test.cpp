@@ -581,6 +581,28 @@ static void testLockedSaves()
         assert(!edit.save());
     }
     assert(captureSettings() && writes == before);
+    // A failed trial goes back to the copy, and everybody who watches the settings sees it.
+    {
+        Edit edit;
+        setRevision(206);
+    }
+    const uint32_t watched = generation();
+    restoreSettings();
+    assertRevision(config, 202);
+    assert(generation() != watched);
+    {
+        Edit edit;
+        setRevision(203);
+    }
+    // The next copy takes the place of this one.
+    assert(captureSettings());
+    restoreSettings();
+    assertRevision(config, 203);
+    {
+        Edit edit;
+        setRevision(202);
+    }
+    assert(captureSettings() && writes == before);
     {
         Edit edit;
         setRevision(204);

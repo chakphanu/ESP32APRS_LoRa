@@ -22,7 +22,7 @@ constexpr char path[] = "/api/v1/commands";
 constexpr size_t maxBody = pasteLimit + 2048;
 
 // The words of the answers. An index that has none is a programming error.
-const char *const phases[] = {"idle", "announced", "on_trial", "saving", "restarting"};
+const char *const phases[] = {"idle", "announced", "announced", "on_trial", "saving", "restarting"};
 const char *const states[] = {"empty", "loaded", "sending", "waiting", "answered", "refused", "no_answer", "cancelled", "confirming"};
 const char *const stores[] = {"none", "ready", "failed"};
 const char *const uploads[] = {"", "bad_key", "keys_full", "flash_failed", "factory_password"};

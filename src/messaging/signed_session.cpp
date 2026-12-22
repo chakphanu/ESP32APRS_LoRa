@@ -1,5 +1,6 @@
 #include "signed_session.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 
@@ -26,6 +27,14 @@ Decision decide(Phase phase, Signal signal)
             return Decision::transition(Phase::Idle, Cause::RadioBusy);
         if (signal == Signal::Edited)
             return Decision::transition(Phase::Idle, Cause::SettingsEdited);
+        if (signal == Signal::NoMemory)
+            return Decision::transition(Phase::Idle, Cause::SettingsFailed);
+        if (signal == Signal::Changed)
+            return Decision::transition(Phase::Applying, Cause::ReplySent);
+        if (signal == Signal::Failed)
+            return Decision::transition(Phase::Restarting, Cause::SettingsFailed);
+        break;
+    case Phase::Applying:
         if (signal == Signal::Applied)
             return Decision::transition(Phase::OnTrial, Cause::ReplySent);
         if (signal == Signal::Failed)
@@ -287,7 +296,7 @@ void Session::giveUp(Signal signal, const char *reason, uint32_t now)
 
 void Session::change(uint32_t now)
 {
-    if (!board.beginChange())
+    if (!board.radiosFree())
     {
         send(Signal::Busy, now);
         if (now - queued >= changeLimit)
@@ -295,37 +304,58 @@ void Session::change(uint32_t now)
         return;
     }
     if (!board.settingsUntouched())
-    {
-        board.endChange(false);
         return giveUp(Signal::Edited, notSaved, now);
-    }
+    if (!board.captureSettings())
+        return giveUp(Signal::NoMemory, "NO MEMORY", now);
     const Outcome outcome = runAll(board, sender, trial.index, commands, trialSource);
-    const bool captured = outcome.complete && board.captureSettings();
-    const bool works = board.endChange(captured);
-    // With the new settings this shows that they work.
-    if (outcome.complete && !captured)
-        answerTrial("NO MEMORY");
-    else if (outcome.complete && !works)
-        answerTrial("RADIO REFUSED THE SETTINGS");
-    else if (outcome.complete && trialSource == Source::Plain)
+    if (!outcome.complete)
     {
-        // Again with the number: the first answer may be lost, and this is the time to confirm.
-        char text[replyChars + 1];
-        static_assert(16 + 1 + 2 + 48 == replyChars);
-        snprintf(text, sizeof(text), "CONFIRM WITH AT!%u: %.48s", static_cast<unsigned>(trial.index % 10), outcome.reply);
-        answerTrial(text);
+        // At once, so that the radio keeps the old settings and the answer leaves with them.
+        board.restoreSettings();
+        fail(now);
+        return board.reply(sender, outcome.reply, trialSource == Source::Signed);
     }
-    else
-        board.reply(sender, outcome.reply, trialSource == Source::Signed);
-    if (captured && works)
-    {
-        applied = now;
-        board.restartAfter(trialTime + hangLimit);
-        return send(Signal::Applied, now);
-    }
+    board.captureSettings(); // What a confirmation saves. It has the room by now.
+    board.applyWifi();
+    strcpy(result, outcome.reply);
+    looked = now;
+    waited = 0;
+    board.restartAfter(setupLimit + hangLimit);
+    send(Signal::Changed, now);
+}
+
+// The restart brings the old settings back.
+void Session::fail(uint32_t now)
+{
+    board.restartAfter(replyLimit + hangLimit);
     send(Signal::Failed, now);
     queued = now;
     idle = false;
+}
+
+void Session::apply(uint32_t now)
+{
+    waited += std::min<uint32_t>(now - looked, 1000);
+    looked = now;
+    const Radios radios = board.radios();
+    if (radios == Radios::Pending && waited < setupLimit)
+        return;
+    if (radios != Radios::Work)
+    {
+        fail(now);
+        return answerTrial("RADIO REFUSED THE SETTINGS");
+    }
+    applied = now;
+    board.restartAfter(trialTime + hangLimit);
+    send(Signal::Applied, now);
+    // With the new settings this shows that they work.
+    if (trialSource == Source::Signed)
+        return board.reply(sender, result, true);
+    // Again with the number: the first answer may be lost, and this is the time to confirm.
+    char text[replyChars + 1];
+    static_assert(16 + 1 + 2 + 48 == replyChars);
+    snprintf(text, sizeof(text), "CONFIRM WITH AT!%u: %.48s", static_cast<unsigned>(trial.index % 10), result);
+    answerTrial(text);
 }
 
 void Session::poll(uint32_t now)
@@ -339,6 +369,9 @@ void Session::poll(uint32_t now)
     case Phase::OnTrial:
         if (now - applied >= trialTime)
             send(Signal::Timeout, now);
+        break;
+    case Phase::Applying:
+        apply(now);
         break;
     case Phase::Saving:
         if (now - applied >= trialTime)

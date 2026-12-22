@@ -7,8 +7,10 @@
 #include "app/firmware_update.h"
 #include "handleATCommand.h"
 #include "nvs.h"
+#include "radio/setup.h"
 #include "signed_at.h"
 
+#include <LibAPRSesp.h>
 #include <atomic>
 #include <cassert>
 #include <cstdlib>
@@ -28,7 +30,23 @@ struct Signed
 
 // ---- The device ----
 Configuration config;
-std::atomic<bool> ax25_stateTx{false};
+// The chips, and what the poll task finds out about them.
+static RadioConfig chips[2] = {{true, 0}, {true, 0}};
+static unsigned setups = 0;
+static bool chipWorks = true, onAir = false, pollRuns = true;
+static bool setUpChip(int i, const RadioConfig &wanted)
+{
+    chips[i] = wanted;
+    ++setups;
+    return chipWorks;
+}
+bool APRS_init(Configuration *cfg) { return setUpChip(0, cfg->rf); }
+bool APRS_init2(Configuration *cfg) { return setUpChip(1, cfg->rf1); }
+bool APRS_txUnderWay(uint8_t) { return onAir; }
+fw::radio::RadioStatus APRS_radioStatus(uint8_t)
+{
+    return {chipWorks ? fw::radio::LinkState::Listening : fw::radio::LinkState::Failed, false, chipWorks ? int16_t{0} : int16_t{-2}};
+}
 volatile bool systemRebootPending = false;
 static uint32_t now = 1000;
 static std::vector<std::string> sent, commandsRun;
@@ -65,14 +83,20 @@ std::string handleATCommand(std::string command, AtSource source, size_t)
     assert(source == AtSource::Message);
     commandsRun.push_back(command);
     if (command == "AT+RF_FREQ=433.775")
-        config.frequency = 433775;
+    {
+        fw::settings::Edit edit;
+        config.rf.freq = 433775;
+    }
     return "OK";
 }
 
 namespace fw::settings {
 static bool locked = false, writable = true, writing = false;
 static Configuration flash, captured;
-Edit::Edit() : locked_(true) {}
+static uint32_t edits = 0;
+uint32_t generation() { return edits; }
+Edit::Edit() : locked_(true) { ++edits; }
+Edit::Edit(bool) : locked_(true) {}
 Edit::~Edit() {}
 bool Edit::save()
 {
@@ -89,6 +113,11 @@ bool captureSettings()
 {
     captured = config;
     return true;
+}
+void restoreSettings()
+{
+    Edit edit;
+    config = captured;
 }
 bool saveAndUnlock()
 {
@@ -168,7 +197,13 @@ static void pass(unsigned seconds)
 {
     for (unsigned i = 0; i < 4 * seconds; ++i)
     {
-        now += 250;
+        // The poll task runs much more often.
+        for (int step = 0; step < 25; ++step)
+        {
+            now += 10;
+            if (pollRuns)
+                fw::radio::followSettings();
+        }
         service();
     }
 }
@@ -239,7 +274,7 @@ static void startTrial()
     sent.clear();
     assert(offerAll(messagesOf(trialPackets)) == Taken::Yes);
     pass(10);
-    assert(sent.size() == 2 && sent[1] == "N0CALL-7 #001 1/1 OK" && config.frequency == 433775);
+    assert(sent.size() == 2 && sent[1] == "N0CALL-7 #001 1/1 OK" && config.rf.freq == 433775);
     assert(info().trial.phase == Phase::OnTrial && fw::settings::locked && timer.runs);
 }
 
@@ -319,11 +354,64 @@ static void testConfirmed()
     now = before;
     assert(offer("N0CALL-7", trialConfirm, "") == Taken::Yes);
     pass(1);
-    assert(sent.back() == "N0CALL-7 #001 CONFIRMED" && fw::settings::flash.frequency == 433775 && !fw::settings::locked);
+    assert(sent.back() == "N0CALL-7 #001 CONFIRMED" && fw::settings::flash.rf.freq == 433775 && !fw::settings::locked);
     // Also if the timer has just expired.
     assert(!timer.runs);
     timer.args.callback(timer.args.arg);
     assert(!restarts && !timer.runs && info().trial.phase == Phase::Idle);
+}
+
+// The trial goes the way of every other writer, so the chip ends with what config holds.
+static void testRadio()
+{
+    assert(uploadKey(lossKey) == Upload::Ok && setMode(CommandMode::Signed) == Switched::Ok);
+    fw::radio::startRadios();
+    assert(setups == 2);
+    // The frame on air is not cut off, and the settings do not change meanwhile.
+    onAir = true;
+    assert(offerAll(messagesOf(trialPackets)) == Taken::Yes);
+    pass(20);
+    assert(info().trial.phase == Phase::Announced && config.rf.freq == 0 && setups == 2);
+    onAir = false;
+    // The commands have run, but the chip is not set up yet.
+    pollRuns = false;
+    pass(1);
+    assert(info().trial.phase == Phase::Applying && config.rf.freq == 433775 && chips[0].freq == 0 && sent.size() == 1);
+    // Somebody goes back to the old value at once.
+    fw::radio::followSettings();
+    now += 100;
+    {
+        fw::settings::Edit edit;
+        config.rf.freq = 0;
+    }
+    pollRuns = true;
+    pass(2);
+    assert(info().trial.phase == Phase::OnTrial && chips[0].freq == config.rf.freq && !fw::radio::setupPending(1));
+    // And once more to the new value, just before the confirmation at the last moment.
+    pass(596);
+    {
+        fw::settings::Edit edit;
+        config.rf.freq = 433775;
+    }
+    assert(offer("N0CALL-7", trialConfirm, "") == Taken::Yes);
+    pass(1);
+    assert(sent.back() == "N0CALL-7 #001 CONFIRMED" && fw::settings::flash.rf.freq == 433775);
+    assert(chips[0].freq == 433775 && !fw::radio::setupPending(1) && setups == 3);
+    // The chip refuses the settings: no trial, and a restart with the old ones.
+    config = fw::settings::flash;
+    chipWorks = false;
+    mayRestart = true;
+    assert(setMode(CommandMode::Insecure, true) == Switched::Ok);
+    config.rf.freq = fw::settings::flash.rf.freq = 1;
+    {
+        fw::settings::Edit edit;
+    }
+    pass(2);
+    assert(offer("N0CALL-7", "AT+RF_FREQ=433.775", "1") == Taken::Yes);
+    pass(5);
+    assert(sent.back() == "N0CALL-7 RADIO REFUSED THE SETTINGS" && fw::settings::flash.rf.freq == 1);
+    pass(5);
+    assert(restarts);
 }
 
 // Every mode against signed, damaged, foreign and plain messages.
@@ -379,7 +467,7 @@ static void testModes()
     assert(sent.back() == "N0CALL-7 NOT CONFIRMED" && info().trial.phase == Phase::OnTrial);
     assert(offer("N0CALL-7", trialConfirm, "") == Taken::Yes);
     pass(1);
-    assert(sent.back() == "N0CALL-7 #001 CONFIRMED" && fw::settings::flash.frequency == 433775);
+    assert(sent.back() == "N0CALL-7 #001 CONFIRMED" && fw::settings::flash.rf.freq == 433775);
 }
 
 static void testInsecure()
@@ -397,15 +485,15 @@ static void testInsecure()
     assert(offer("N0CALL-7", "AT+RF_FREQ=433.775", "9") == Taken::Yes);
     pass(10);
     assert(sent[2] == "N0CALL-7 TRIAL, CONFIRM WITH AT!1 WITHIN 10 MIN" && sent[3] == "N0CALL-7 CONFIRM WITH AT!1: 1/1 OK");
-    assert(config.frequency == 433775 && fw::settings::flash.frequency == 0 && timer.runs);
+    assert(config.rf.freq == 433775 && fw::settings::flash.rf.freq == 0 && timer.runs);
     for (const CommandMode mode : {CommandMode::Off, CommandMode::Signed})
         assert(setMode(mode) == Switched::OnTrial);
     assert(offer("K1ABC", "AT!2", "1") == Taken::Yes);
     pass(1);
-    assert(sent.back() == "K1ABC NOT CONFIRMED" && fw::settings::flash.frequency == 0);
+    assert(sent.back() == "K1ABC NOT CONFIRMED" && fw::settings::flash.rf.freq == 0);
     assert(offer("N0CALL-7", "AT!1", "10") == Taken::Yes);
     pass(1);
-    assert(sent.back() == "N0CALL-7 CONFIRMED" && fw::settings::flash.frequency == 433775 && !timer.runs && !fw::settings::locked);
+    assert(sent.back() == "N0CALL-7 CONFIRMED" && fw::settings::flash.rf.freq == 433775 && !timer.runs && !fw::settings::locked);
     // Over the limit: no ACK, no answer, and nothing runs.
     const size_t before = commandsRun.size();
     unsigned taken = 0;
@@ -513,6 +601,8 @@ int main(int argc, char **argv)
         testRestarted();
     else if (argc > 1 && !strcmp(argv[1], "warnings"))
         testWarnings();
+    else if (argc > 1 && !strcmp(argv[1], "radio"))
+        testRadio();
     else if (argc > 1)
         testConfirmed();
     else
