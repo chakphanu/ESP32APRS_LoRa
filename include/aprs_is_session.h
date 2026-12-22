@@ -32,7 +32,7 @@ public:
         phase = Phase::ServerId;
         since = now;
         used = 0;
-        heartbeat = false;
+        heartbeat = commented = false;
     }
 
     void failed(uint32_t now)
@@ -71,7 +71,6 @@ public:
         const size_t length = used;
         used = 0;
         // Any line shows that the server is there, even one that is no use here.
-        const uint32_t quietMs = now - since;
         if (receiving())
             since = now;
         if (length < 2 || length >= sizeof(line) || line[length - 1] != '\r')
@@ -110,22 +109,31 @@ public:
             since = now;
             return verified() ? Event::Verified : Event::ReadOnly;
         }
-        // A server that lets more time pass between two of them has no heartbeat to go by.
-        else if (receiving() && quietMs < silenceMs)
-            heartbeat = true;
+        else if (receiving())
+        {
+            // Lines at once are one greeting, and those far apart no heartbeat to go by.
+            const uint32_t gap = now - commentAt;
+            if (commented && gap >= greetingMs && gap < silenceMs)
+                heartbeat = true;
+            commented = true;
+            commentAt = now;
+        }
         return Event::Comment;
     }
 
 private:
     // aprsc sends a comment line every 20 s, whatever else it sends. No specification asks
     // for that, so a server without it may be quiet for as long as the filter lets nothing by.
+    // Only two comment lines after the login, some time apart, show that there is one.
     static constexpr uint32_t silenceMs = 120000;
     static constexpr uint32_t noHeartbeatMs = 1800000;
+    static constexpr uint32_t greetingMs = 5000;
     enum class Phase { Offline, ServerId, LoginResponse, Verified, ReadOnly };
     Phase phase = Phase::Offline;
     uint32_t since = 0; // the phase began, or the last line after the login
     uint32_t retryMs = 0;
-    bool heartbeat = false;
+    bool heartbeat = false, commented = false;
+    uint32_t commentAt = 0; // the last comment line after the login
     size_t used = 0;
     char call[10];
     char line[512]; // 510 content bytes plus CRLF

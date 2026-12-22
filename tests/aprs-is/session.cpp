@@ -37,7 +37,18 @@ static void testSilence(const char (&station)[10])
             assert(feed(session, "W1AW>APRS:>On air\r\n", now) == Event::Packet);
             assert(!session.timedOut(now + noHeartbeat - 1) && session.timedOut(now + noHeartbeat));
 
+            // One comment line may be a greeting, also with packets before and after it, and
+            // so may several at once.
+            for (int i = 0; i < 2; ++i)
+            {
+                now += 500 * i;
+                assert(feed(session, "# Welcome\r\n", now) == Event::Comment);
+                assert(!session.timedOut(now + noHeartbeat - 1) && session.timedOut(now + noHeartbeat));
+            }
             now += 20000;
+            assert(feed(session, "W1AW>APRS:>On air\r\n", now) == Event::Packet);
+            assert(!session.timedOut(now + noHeartbeat - 1));
+
             assert(feed(session, "# aprsc 2.1.0 heartbeat\r\n", now) == Event::Comment);
             assert(!session.timedOut(now + limit - 1) && session.timedOut(now + limit));
             // Every line counts from here, a packet and one that is too long as well.
@@ -65,6 +76,8 @@ static void testSilence(const char (&station)[10])
             {
                 now += 300000;
                 assert(!session.timedOut(now) && feed(session, "# still here\r\n", now) == Event::Comment);
+                // Packets in between do not make a heartbeat of them.
+                assert(feed(session, "W1AW>APRS:>On air\r\n", now + 290000) == Event::Packet);
             }
         }
 }

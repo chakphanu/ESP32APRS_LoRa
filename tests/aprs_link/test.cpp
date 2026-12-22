@@ -147,9 +147,12 @@ static void checkSilence()
         assert(link.receiving());
     };
     login("verified");
-    now += 20000;
-    input = "# aprsc 2.1 heartbeat\r\n";
-    assert(link.poll(raw) == Event::Comment);
+    for (int i = 0; i < 2; ++i)
+    {
+        now += 20000;
+        input = "# aprsc 2.1 heartbeat\r\n";
+        assert(link.poll(raw) == Event::Comment);
+    }
     now += 119999;
     link.poll(raw);
     assert(online && link.connected());
