@@ -1,5 +1,6 @@
 #include "signed_batch.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -34,9 +35,11 @@ bool readNumber(const char *text, int digits, uint32_t &out)
     return true;
 }
 
-// Ascii85 without the short form for zeros. size is a multiple of 5.
-bool decode(const char *text, size_t size, uint8_t *out)
+// Ascii85 without the short form for zeros. size is a multiple of 5. The
+// result is shorter and replaces the text.
+bool decode(char *text, size_t size)
 {
+    uint8_t *out = reinterpret_cast<uint8_t *>(text);
     for (size_t i = 0; i < size; i += 5)
     {
         uint64_t value = 0;
@@ -57,41 +60,6 @@ bool sameStation(const char *a, const char *b)
     return size == strcspn(b, "-") && !memcmp(a, b, size);
 }
 
-struct Part
-{
-    uint32_t index;
-    bool signature, last;
-    unsigned number;
-    const char *text;
-    size_t size;
-};
-
-bool readPart(const char *text, Part &out)
-{
-    if (text[0] != '#' || !readNumber(text + 1, 3, out.index))
-        return false;
-    const char kind = text[4];
-    out.signature = kind >= 'A' && kind < static_cast<char>('A' + signatureParts);
-    out.last = kind >= '0' && kind < static_cast<char>('0' + commandParts);
-    if (!out.signature && !out.last && !(kind >= 'a' && kind < static_cast<char>('a' + commandParts - 1)))
-        return false;
-    out.number = kind - (out.signature ? 'A' : out.last ? '0' : 'a');
-    out.text = text + 5;
-    out.size = strnlen(out.text, partChars + 1);
-    if (!out.size || out.size > partChars)
-        return false;
-    for (size_t i = 0; i < out.size; ++i)
-    {
-        const char c = out.text[i];
-        if (out.signature ? c < '!' || c > 'u' : c < ' ' || c > '}' || c == '{' || c == '|')
-            return false;
-    }
-    if (out.signature || out.number)
-        return true;
-    // Commands start with "AT", which keeps chat such as "#1000 is mine" out.
-    uint32_t expiry;
-    return readNumber(out.text, expiryChars, expiry) && !strncmp(out.text + expiryChars, "AT", 2);
-}
 } // namespace
 
 bool readCall(const char *text, char out[callSize])
@@ -174,29 +142,102 @@ Key replaceKey(const Key &current, const Key &uploaded)
     return result;
 }
 
-bool Receiver::Batch::complete(uint32_t signatureAll) const
+bool Receiver::readPart(const char *text, uint32_t &index, Part &out)
 {
-    return signatureMask == signatureAll && commandCount && commandMask == bit(commandCount) - 1;
+    if (text[0] != '#' || !readNumber(text + 1, 3, index))
+        return false;
+    const char kind = text[4];
+    const bool signature = kind >= 'A' && kind < static_cast<char>('A' + signatureParts);
+    out.last = kind >= '0' && kind < static_cast<char>('0' + commandParts);
+    if (!signature && !out.last && !(kind >= 'a' && kind < static_cast<char>('a' + commandParts - 1)))
+        return false;
+    out.number = static_cast<uint8_t>(signature ? commandParts + (kind - 'A') : kind - (out.last ? '0' : 'a'));
+    text += 5;
+    const size_t size = strnlen(text, partChars + 1);
+    if (!size || size > partChars)
+        return false;
+    for (size_t i = 0; i < size; ++i)
+    {
+        const char c = text[i];
+        if (signature ? c < '!' || c > 'u' : c < ' ' || c > '}' || c == '{' || c == '|')
+            return false;
+    }
+    // Commands start with "AT", which keeps chat such as "#1000 is mine" out.
+    uint32_t number;
+    if (!out.number && (!readNumber(text, expiryChars, number) || !readNumber(text + expiryChars, checkChars, number) ||
+                        strncmp(text + headChars, "AT", 2)))
+        return false;
+    // Spaces at the end of a message get lost on the way. Only the last
+    // command part may be short, so any other one is filled up again.
+    memset(out.text, ' ', partChars);
+    memcpy(out.text, text, size);
+    out.size = static_cast<uint8_t>(signature || out.last ? size : partChars);
+    return true;
+}
+
+size_t Receiver::Batch::find(unsigned number, bool last, size_t from) const
+{
+    while (from < count && (parts[from].number != number || parts[from].last != last))
+        ++from;
+    return from;
+}
+
+void Receiver::Batch::remove(size_t at)
+{
+    const unsigned number = parts[at].number;
+    --count;
+    memmove(&parts[at], &parts[at + 1], (count - at) * sizeof(Part));
+    if (find(number, false, 0) == count && find(number, true, 0) == count)
+        held &= ~bit(number);
+}
+
+// Another version of a part can always come in. If there are too many, the
+// oldest version of the part with the most versions goes. A sender who repeats
+// the right parts gets them in, however many wrong ones came before.
+void Receiver::Batch::makeRoom(unsigned number)
+{
+    if (!(held & bit(number)) || count < __builtin_popcount(held) + spareParts)
+        return;
+    uint8_t versions[commandParts + signatureParts] = {};
+    ++versions[number];
+    for (size_t i = 0; i < count; ++i)
+        ++versions[parts[i].number];
+    const unsigned most = std::max_element(versions, versions + sizeof(versions)) - versions;
+    size_t oldest = 0;
+    while (parts[oldest].number != most)
+        ++oldest;
+    remove(oldest);
 }
 
 void Receiver::Batch::missing(uint32_t signatureAll, char *out) const
 {
+    const char *const start = out;
+    int last = -1, highest = -1;
+    for (size_t i = 0; i < count; ++i)
+    {
+        if (parts[i].last)
+            last = std::max<int>(last, parts[i].number);
+        else if (parts[i].number < commandParts)
+            highest = std::max<int>(highest, parts[i].number);
+    }
     // "z" is the last command part, whichever number it has.
-    for (unsigned i = 0; i < commandParts; ++i)
-        if (!(commandMask & bit(i)) && (commandCount ? i + 1 < commandCount : commandMask >> i))
+    for (int i = 0; i < std::max(last, highest); ++i)
+        if (find(i, false, 0) == count)
             *out++ = static_cast<char>('a' + i);
-    if (!commandCount || !(commandMask & bit(commandCount - 1)))
+    if (last < 0)
         *out++ = 'z';
-    for (unsigned i = 0; i < signatureParts; ++i)
-        if (signatureAll & ~signatureMask & bit(i))
-            *out++ = static_cast<char>('A' + i);
+    for (unsigned i = commandParts; i < commandParts + signatureParts; ++i)
+        if (signatureAll & ~held & bit(i))
+            *out++ = static_cast<char>('A' + i - commandParts);
+    if (out == start)
+        *out++ = '*';
     *out = 0;
 }
 
 Receiver::Receiver(const Key &trusted, const char *deviceId, IndexStore &indexStore)
     : key(trusted), store(indexStore), height(lms::height(trusted.lms)),
       signatureLength(height ? lms::signatureSize(height) / 4 * 5 : 0),
-      signatureAll(bit((signatureLength + partChars - 1) / partChars) - 1)
+      signatureAll((bit((signatureLength + partChars - 1) / partChars) - 1) << commandParts)
 {
     snprintf(device, sizeof(device), "%s", deviceId);
     if (strlen(device) != deviceIdSize - 1)
@@ -205,126 +246,160 @@ Receiver::Receiver(const Key &trusted, const char *deviceId, IndexStore &indexSt
 
 Receiver::Batch *Receiver::batchFor(bool own, const char *sender, uint32_t index, uint32_t now)
 {
-    Batch &batch = batches[own ? 0 : 1];
-    const bool sameSender = batch.used && !strcmp(batch.sender, sender);
-    if (sameSender && batch.index == index)
-        return &batch;
-    if (batch.used)
+    // A stranger can only take the places that are for everybody. Within them
+    // a batch that makes progress keeps its place, and otherwise the one with
+    // the fewest parts goes first.
+    Batch *place = nullptr;
+    for (Batch *batch = batches + (own ? 0 : ownPlaces); batch != batches + places; ++batch)
     {
-        // A newer batch of the same sender replaces the old one. Another
-        // sender has to wait until the current batch looks abandoned.
-        const uint32_t patience = mostlyHere(batch) ? silenceLimit : askAfter;
-        if (sameSender ? index < batch.index : now - batch.heard < patience)
-            return nullptr;
+        if (batch->used && batch->index == index && !strcmp(batch->sender, sender))
+            return batch;
+        if (batch->used && now - batch->progress < staleAfter)
+            continue;
+        const auto worth = [now](const Batch &b) { return b.used ? 1 + __builtin_popcount(b.held) : 0; };
+        if (!place || worth(*batch) < worth(*place) ||
+            (worth(*batch) == worth(*place) && place->used && now - batch->progress > now - place->progress))
+            place = batch;
     }
-    batch = {};
-    batch.used = true;
-    strcpy(batch.sender, sender);
-    batch.index = index;
-    batch.started = batch.heard = now;
-    return &batch;
+    if (place)
+    {
+        *place = {};
+        place->used = true;
+        place->own = own;
+        strcpy(place->sender, sender);
+        place->index = index;
+        place->started = place->heard = place->progress = now;
+    }
+    return place;
 }
 
-bool Receiver::mostlyHere(const Batch &batch) const
-{
-    return 2 * __builtin_popcount(batch.signatureMask) >= __builtin_popcount(signatureAll);
-}
-
-bool Receiver::receive(const char *station, const char *from, const char *text, uint32_t now)
+Receiver::Taken Receiver::receive(const char *station, const char *from, const char *text, uint32_t now)
 {
     Part part;
+    uint32_t index;
     char sender[callSize], mycall[callSize];
-    if (!height || !readCall(station, mycall) || !readPart(text, part) || part.index < key.next || part.index >> height || !readCall(from, sender))
-        return false;
-    if (part.signature)
+    if (!height || !readCall(station, mycall) || !readCall(from, sender) || !readPart(text, index, part) || index < key.next ||
+        index >> height)
+        return Taken::Chat;
+    if (part.number >= commandParts)
     {
-        const size_t start = part.number * partChars;
-        if (start >= signatureLength)
-            return false;
-        const size_t rest = signatureLength - start;
-        if (part.size != (rest < partChars ? rest : partChars))
-            return false;
+        const size_t start = (part.number - commandParts) * partChars;
+        if (start >= signatureLength || part.size != std::min(signatureLength - start, partChars))
+            return Taken::Chat;
     }
 
-    Batch *const batch = batchFor(sameStation(sender, mycall), sender, part.index, now);
+    Batch *const batch = batchFor(sameStation(sender, mycall), sender, index, now);
     if (!batch)
-        return true;
-    const uint32_t mine = bit(part.number);
-    if (part.signature)
-    {
-        char *const place = batch->signature + part.number * partChars;
-        if (batch->signatureMask & mine)
-        {
-            if (memcmp(place, part.text, part.size))
-                batch->signatureDoubt |= mine;
-            return true;
-        }
-        memcpy(place, part.text, part.size);
-        batch->signatureMask |= mine;
-    }
-    else
-    {
-        char *const place = batch->commands + part.number * partChars;
-        const uint8_t count = part.last ? part.number + 1 : 0;
-        const bool fits = part.last ? !batch->commandCount && !(batch->commandMask >> part.number)
-                                    : !batch->commandCount || part.number + 1 < batch->commandCount;
-        if (batch->commandMask & mine || !fits)
-        {
-            const bool same = batch->commandMask & mine && batch->length[part.number] == part.size &&
-                              !memcmp(place, part.text, part.size) &&
-                              part.last == (batch->commandCount == part.number + 1);
-            if (!same)
-                batch->commandDoubt = bit(commandParts) - 1;
-            return true;
-        }
-        // Spaces at the end of a message get lost on the way. Only the last
-        // part may be short, so any other one is filled up again.
-        memset(place, ' ', partChars);
-        memcpy(place, part.text, part.size);
-        batch->length[part.number] = static_cast<uint8_t>(part.size);
-        batch->commandMask |= mine;
-        if (count)
-            batch->commandCount = count;
-    }
+        return Taken::Dropped;
     batch->heard = now;
-    return true;
+    for (size_t i = 0; (i = batch->find(part.number, part.last, i)) < batch->count; ++i)
+        if (batch->parts[i].size == part.size && !memcmp(batch->parts[i].text, part.text, part.size))
+            return Taken::Yes;
+    batch->makeRoom(part.number);
+    batch->parts[batch->count++] = part;
+    batch->changed = true;
+    if (!(batch->held & bit(part.number)))
+    {
+        batch->held |= bit(part.number);
+        batch->progress = now;
+        batch->unheard = 0;
+    }
+    return Taken::Yes;
 }
 
-bool Receiver::verify(const Batch &batch, char *commands, uint32_t &expiry)
+size_t Receiver::match(const Batch &batch, size_t &head)
 {
-    if (!readNumber(batch.commands, expiryChars, expiry))
-        return false;
-    const size_t size = (batch.commandCount - 1) * partChars + batch.length[batch.commandCount - 1] - expiryChars;
-    memcpy(commands, batch.commands + expiryChars, size);
+    if (signatureAll & ~batch.held)
+        return 0;
+    const unsigned signatures = __builtin_popcount(signatureAll);
+    for (unsigned commands = 1; commands <= commandParts; ++commands)
+    {
+        // Walk through all combinations with one version of every part.
+        uint8_t pick[commandParts + signatureParts];
+        size_t size = 0, from = 0;
+        for (int at = 0; at >= 0;)
+        {
+            if (at < static_cast<int>(commands + signatures))
+            {
+                const bool command = at < static_cast<int>(commands), last = at + 1 == static_cast<int>(commands);
+                const size_t found = batch.find(command ? at : at - commands + commandParts, last, from);
+                if (found < batch.count)
+                {
+                    const Part &part = batch.parts[found];
+                    memcpy(command ? commandText + at * partChars : signatureText + (at - commands) * partChars, part.text, part.size);
+                    if (last)
+                        size = at * partChars + part.size;
+                    pick[at++] = static_cast<uint8_t>(found);
+                    from = 0;
+                    continue;
+                }
+            }
+            else
+            {
+                uint8_t hash[32];
+                uint32_t check;
+                lms::sha256({{commandText, expiryChars}, {commandText + headChars, size - headChars}, {signatureText, signatureLength}}, hash);
+                if (readNumber(commandText + expiryChars, checkChars, check) &&
+                    check == (uint32_t{hash[0]} << 24 | hash[1] << 16 | hash[2] << 8 | hash[3]) >> 2)
+                {
+                    head = pick[0];
+                    return size;
+                }
+            }
+            if (--at >= 0)
+                from = pick[at] + 1;
+        }
+    }
+    return 0;
+}
+
+bool Receiver::verify(const Batch &batch, size_t size)
+{
+    uint32_t expiry;
+    readNumber(commandText, expiryChars, expiry);
     // What was signed: label, device, sender, index, expiry and commands, one per line.
     char message[sizeof(label) + deviceIdSize + callSize + 20 + commandChars];
-    const size_t head = snprintf(message, sizeof(message), "%s\n%s\n%s\n%u\n%u\n", label, device, batch.sender,
-                                 static_cast<unsigned>(batch.index), static_cast<unsigned>(expiry));
-    memcpy(message + head, commands, size);
-    commands[size] = 0;
-    return decode(batch.signature, signatureLength, scratch) &&
-           lms::verify(key.lms, batch.index, scratch, message, head + size);
+    const size_t start = snprintf(message, sizeof(message), "%s\n%s\n%s\n%u\n%u\n", label, device, batch.sender,
+                                  static_cast<unsigned>(batch.index), static_cast<unsigned>(expiry));
+    size -= headChars;
+    memcpy(message + start, commandText + headChars, size);
+    return decode(signatureText, signatureLength) &&
+           lms::verify(key.lms, batch.index, reinterpret_cast<uint8_t *>(signatureText), message, start + size);
+}
+
+// Asks and reports of a wrong signature go to senders nobody has checked.
+bool Receiver::mayAnswer(bool own, uint32_t now)
+{
+    auto &answered = answers[own];
+    if (now - answered.since >= 60 * 60000)
+        answered = {now, 0};
+    return answered.count < answerLimit && ++answered.count;
 }
 
 Event Receiver::poll(uint32_t now, uint32_t unixTime)
 {
     Event event;
-    for (unsigned i = 0; i < 2; ++i)
+    for (Batch &batch : batches)
     {
-        Batch &batch = batches[i];
-        if (verifyWait[i] && static_cast<int32_t>(now - verifyAfter[i]) >= 0)
-            verifyWait[i] = false;
         if (!batch.used)
             continue;
         event.index = batch.index;
         strcpy(event.sender, batch.sender);
+        if (batch.waiting && static_cast<int32_t>(now - batch.checkAfter) >= 0)
+            batch.waiting = false;
 
-        if (batch.complete(signatureAll))
+        if (batch.changed && !batch.waiting)
         {
-            if (verifyWait[i])
-                continue;
-            uint32_t expiry;
-            if (verify(batch, event.text, expiry))
+            size_t head;
+            const size_t size = match(batch, head);
+            if (!size)
+                batch.changed = false;
+            if (!size && !(signatureAll & ~batch.held))
+            {
+                batch.waiting = true;
+                batch.checkAfter = now + matchGap;
+            }
+            if (size && verify(batch, size))
             {
                 // Store first. After a power cut the batch may be lost, but it
                 // can never run twice.
@@ -340,36 +415,40 @@ Event Receiver::poll(uint32_t now, uint32_t unixTime)
                     if (other.index < next)
                         other.used = false;
                 // An expired batch is used up as well. The clock could be lost later.
+                uint32_t expiry;
+                readNumber(commandText, expiryChars, expiry);
                 event.kind = unixTime / 3600 >= expiry ? Event::Kind::Expired : Event::Kind::Run;
+                memcpy(event.text, commandText + headChars, size - headChars);
                 return event;
             }
-            event.text[0] = 0;
-            verifyWait[i] = true;
-            verifyAfter[i] = now + verifyGap;
-            if ((batch.signatureDoubt || batch.commandDoubt) && ++batch.failed < verifyLimit)
+            if (size)
             {
-                // Somebody sent a different version of these parts. Get them again.
-                batch.signatureMask &= ~batch.signatureDoubt;
-                batch.commandMask &= ~batch.commandDoubt;
-                if (batch.commandDoubt)
-                    batch.commandCount = 0;
-                batch.signatureDoubt = batch.commandDoubt = 0;
-                batch.heard = now;
+                // This first part has the checksum of a wrong combination.
+                // Another version of it may still be the right one.
+                batch.remove(head);
+                batch.unheard = unheardLimit; // Do not ask for it. A new part ends this.
+                batch.waiting = true;
+                batch.checkAfter = now + verifyGap;
+                if (!batch.told && mayAnswer(batch.own, now))
+                {
+                    event.kind = Event::Kind::WrongSignature;
+                    batch.told = true;
+                    return event;
+                }
                 return Event{};
             }
-            batch.used = false;
-            event.kind = Event::Kind::WrongSignature;
-            return event;
         }
 
-        const uint32_t silence = now - batch.heard;
-        if (silence >= silenceLimit || now - batch.started >= lifeLimit)
+        if (now - batch.progress >= silenceLimit || now - batch.started >= lifeLimit)
             batch.used = false;
-        else if (batch.asked < askLimit && silence >= askAfter << batch.asked && mostlyHere(batch))
+        else if (batch.asked < askLimit && batch.unheard < unheardLimit && now - batch.heard >= askAfter << batch.unheard &&
+                 2 * __builtin_popcount(batch.held & signatureAll) >= __builtin_popcount(signatureAll) && mayAnswer(batch.own, now))
         {
             // With half of the parts here, a stranger cannot make this device
             // send more than it was sent.
             ++batch.asked;
+            ++batch.unheard;
+            batch.heard = now;
             batch.missing(signatureAll, event.text);
             event.kind = Event::Kind::Ask;
             return event;

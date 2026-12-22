@@ -10,25 +10,39 @@
 // up to 62 characters. Parts A to R are the signature, in Ascii85. Parts a to c
 // and one of 0 to 3 are the commands in readable text; the digit marks the last
 // part and tells how many come before it. Before the first command come 4 base
-// 32 digits: the hour since 1970 at which the batch expires.
+// 32 digits, the hour since 1970 at which the batch expires, and 6 more, a
+// checksum of all parts.
+//
+// Anybody can send parts with the callsign of somebody else. So nothing that
+// arrives first shuts out what comes later: other versions of a part stay side
+// by side, the checksum finds the ones that belong together, and only then is
+// the signature checked. The checksum gives no security by itself.
 // See doc/firmware-signed-at.md.
 namespace fw::signed_at {
 constexpr size_t partChars = 62;
 constexpr size_t commandParts = 4;
 constexpr size_t expiryChars = 4;
-constexpr size_t commandChars = partChars * commandParts - expiryChars;
+constexpr size_t checkChars = 6;
+constexpr size_t headChars = expiryChars + checkChars;
+constexpr size_t commandChars = partChars * commandParts - headChars;
 constexpr size_t signatureChars = lms::signatureSize(lms::maxHeight) / 4 * 5;
 constexpr size_t signatureParts = (signatureChars + partChars - 1) / partChars;
 constexpr size_t callSize = 10;
 constexpr size_t deviceIdSize = 13;
 constexpr char separator = '^'; // Between commands. No command may contain it.
 
-constexpr uint32_t askAfter = 90000;          // Silence before asking for missing parts, doubled each time.
-constexpr unsigned askLimit = 3;
+constexpr uint32_t askAfter = 30000;          // Silence before asking for parts, doubled without a new part.
+constexpr unsigned askLimit = 6;              // Per batch. Fewer than the parts it takes to be asked.
+constexpr unsigned unheardLimit = 4;          // Requests without a new part after them.
+constexpr unsigned answerLimit = 30;          // Unsigned answers per hour, for each group of senders.
+constexpr uint32_t staleAfter = 60000;        // Without a new part, a batch can lose its place to another.
 constexpr uint32_t silenceLimit = 10 * 60000; // A batch without a new part ends.
 constexpr uint32_t lifeLimit = 60 * 60000;    // A batch ends in any case.
-constexpr uint32_t verifyGap = 10000;         // After a wrong signature, per sender group.
-constexpr unsigned verifyLimit = 3;           // Per batch.
+constexpr uint32_t matchGap = 5000;           // After parts that do not belong together, per batch.
+constexpr uint32_t verifyGap = 10000;         // After a wrong signature, per batch.
+constexpr unsigned places = 4;                // Batches at the same time.
+constexpr unsigned ownPlaces = 2;             // Of these, only for stations with the callsign of this device.
+constexpr unsigned spareParts = 6;            // Other versions of parts, per batch. At most 2^6 combinations.
 
 struct Key
 {
@@ -58,7 +72,8 @@ struct Event
     enum class Kind { None, Ask, WrongSignature, NotStored, Expired, Run } kind = Kind::None;
     uint32_t index = 0;
     char sender[callSize] = {};
-    // Run: the commands with separators. Ask: the letters of the missing parts.
+    // Run: the commands with separators. Ask: the letters of the missing
+    // parts, or "*" for all because some have a wrong version.
     char text[commandChars + 1] = {};
 };
 
@@ -70,11 +85,12 @@ public:
     Receiver(const Key &key, const char *device, IndexStore &store);
 
     // Offer the text of a message to station, the present callsign of this
-    // device, without its number. False if it is not part of a batch that can
-    // still run, so it is ordinary chat.
-    bool receive(const char *station, const char *sender, const char *text, uint32_t now);
+    // device, without its number. Chat is not part of a batch that can still
+    // run. A dropped part must not be acknowledged: there is no place for it.
+    enum class Taken { Chat, Yes, Dropped };
+    Taken receive(const char *station, const char *sender, const char *text, uint32_t now);
 
-    // Call after receive() and every few seconds. Checks at most one signature.
+    // Call after receive() and every second. Checks at most one signature.
     // unixTime is 0 while the clock of the device is not set. Batches do not
     // expire then.
     Event poll(uint32_t now, uint32_t unixTime);
@@ -82,26 +98,40 @@ public:
     uint32_t next() const { return key.next; }
 
 private:
+    struct Part
+    {
+        uint8_t number; // Command parts 0 to 3, then the signature.
+        bool last;      // The last command part.
+        uint8_t size;
+        char text[partChars];
+    };
     struct Batch
     {
-        bool used;
+        bool used, own;
+        bool changed;             // A new version came since the last check.
+        bool told;                // A wrong signature was reported.
+        bool waiting;             // No check before checkAfter.
+        uint8_t asked, unheard;   // Requests sent: all, and since the last new part.
+        uint8_t count;
         char sender[callSize];
-        uint32_t index, started, heard;
-        uint32_t signatureMask, commandMask;      // Parts held.
-        uint32_t signatureDoubt, commandDoubt;    // Parts that came with two contents.
-        uint8_t commandCount;                     // 0 until the last part is known.
-        uint8_t asked, failed;                    // Requests sent, wrong signatures.
-        uint8_t length[commandParts];
-        char signature[signatureParts * partChars];
-        char commands[partChars * commandParts]; // After the expiry.
+        uint32_t index, started, checkAfter;
+        uint32_t heard, progress; // The last part or request, and the last part that was missing.
+        uint32_t held;            // Mask of part numbers.
+        Part parts[commandParts + signatureParts + spareParts]; // In the order of arrival.
 
-        bool complete(uint32_t signatureAll) const;
+        size_t find(unsigned number, bool last, size_t from) const;
+        void remove(size_t at);
+        void makeRoom(unsigned number);
         void missing(uint32_t signatureAll, char *out) const;
     };
 
+    static bool readPart(const char *text, uint32_t &index, Part &out);
     Batch *batchFor(bool own, const char *sender, uint32_t index, uint32_t now);
-    bool mostlyHere(const Batch &batch) const;
-    bool verify(const Batch &batch, char *commands, uint32_t &expiry);
+    // Puts parts that belong together into commandText and signatureText.
+    // Returns the size of commandText, or 0. head is the first command part.
+    size_t match(const Batch &batch, size_t &head);
+    bool verify(const Batch &batch, size_t size);
+    bool mayAnswer(bool own, uint32_t now);
 
     Key key;
     char device[deviceIdSize];
@@ -109,12 +139,10 @@ private:
     unsigned height;
     size_t signatureLength; // Characters.
     uint32_t signatureAll;  // Mask of all signature parts.
-    // Batches from stations with the callsign of this device, and from others.
-    // Strangers cannot take the place of the owner without using that callsign.
-    Batch batches[2] = {};
-    uint32_t verifyAfter[2] = {};
-    bool verifyWait[2] = {};
-    uint8_t scratch[lms::signatureSize(lms::maxHeight)];
+    Batch batches[places] = {};
+    struct { uint32_t since; unsigned count; } answers[2] = {};
+    char commandText[partChars * commandParts + 1];
+    char signatureText[signatureParts * partChars]; // verify() decodes it in place.
 };
 
 // The canonical form: upper case, no spaces around it, no "-0".

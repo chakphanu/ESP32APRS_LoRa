@@ -1,5 +1,6 @@
 #include "signed_batch.h"
 #include "signed_commands.h"
+#include <algorithm>
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -11,6 +12,7 @@
 using namespace fw;
 using namespace fw::signed_at;
 using Kind = Event::Kind;
+using Taken = Receiver::Taken;
 extern unsigned long hashes;
 
 struct Signed
@@ -49,7 +51,8 @@ struct Device
         key.next = flash.next;
         receiver = std::make_unique<Receiver>(key, id.c_str(), flash);
     }
-    bool offer(const std::string &sender, const std::string &text) { return receiver->receive(call.c_str(), sender.c_str(), text.c_str(), now); }
+    Taken take(const std::string &sender, const std::string &text) { return receiver->receive(call.c_str(), sender.c_str(), text.c_str(), now); }
+    bool offer(const std::string &sender, const std::string &text) { return take(sender, text) != Taken::Chat; }
     Event send(const std::string &sender, const std::vector<std::string> &parts)
     {
         Event result;
@@ -85,6 +88,21 @@ struct Device
     uint32_t clock = signedAt;
     uint32_t now = UINT32_MAX - 60000; // The clock wraps around during the tests.
 };
+
+// Make the checksum fit, as somebody would who changes a part. Commands are in
+// one part here, and the signature is from another batch if there is none.
+static std::vector<std::string> withChecksum(std::vector<std::string> parts, const Signed &rest = {})
+{
+    std::string text = parts[0].substr(5, expiryChars) + parts[0].substr(5 + headChars);
+    for (size_t i = 1; i < std::max(parts.size(), rest.parts.size()); ++i)
+        text += (i < parts.size() ? parts : rest.parts)[i].substr(5);
+    uint8_t hash[32];
+    lms::sha256({{text.data(), text.size()}, {nullptr, 0}, {nullptr, 0}}, hash);
+    const uint32_t check = (uint32_t{hash[0]} << 24 | hash[1] << 16 | hash[2] << 8 | hash[3]) >> 2;
+    for (size_t i = 0; i < checkChars; ++i)
+        parts[0][5 + headChars - 1 - i] = "0123456789ABCDEFGHIJKLMNOPQRSTUV"[check >> 5 * i & 31];
+    return parts;
+}
 
 static void testVectors()
 {
@@ -143,7 +161,7 @@ static void testGoodBatches()
     {
         for (const auto &part : batch->parts)
             assert(part.size() <= 67);
-        assert(batch->parts.size() == (batch->commands.size() + expiryChars + 61) / 62 + (line == bigKey ? 18 : 16));
+        assert(batch->parts.size() == (batch->commands.size() + headChars + 61) / 62 + (line == bigKey ? 18 : 16));
         // In order, backwards, with every part twice, and in lower case callsigns.
         std::vector<std::string> back(batch->parts.rbegin(), batch->parts.rend()), twice = batch->parts;
         twice.insert(twice.end(), batch->parts.begin(), batch->parts.end());
@@ -177,9 +195,14 @@ static void testChangedFields()
             auto parts = one.parts;
             parts[part][i] ^= 1;
             assert(device.send(one.sender, parts).kind != Kind::Run && !device.flash.saves);
-            ++refused;
+            // Again with a checksum that fits, so that the signature decides.
+            device.restart();
+            parts = withChecksum(parts);
+            if (parts != one.parts) // The change was in the checksum.
+                refused += device.send(one.sender, parts).kind == Kind::WrongSignature;
+            assert(!device.flash.saves);
         }
-    assert(refused > 1000);
+    assert(refused > 900);
 
     // Another device with the same key, another sender, another index.
     Device wrong(smallKey, "0000A1B2C3D5");
@@ -281,8 +304,11 @@ static void testLoss()
     assert(device.send(three.sender, {three.parts[3]}).kind == Kind::None);
     ask = device.wait(lifeLimit);
     assert(ask.kind == Kind::Ask && !strcmp(ask.text, "abc"));
-    ask = device.wait(lifeLimit);
-    assert(ask.kind == Kind::Ask && device.wait(lifeLimit).kind == Kind::None);
+    // Without an answer it repeats that a few times, and then forgets the batch.
+    unsigned asks = 1;
+    while (device.wait(lifeLimit).kind == Kind::Ask)
+        ++asks;
+    assert(asks == 4 && device.send(three.sender, {three.parts[0], three.parts[1], three.parts[2]}).kind == Kind::None);
 
     // With less than half of the parts it stays silent, and forgets the batch.
     Device quiet(smallKey);
@@ -294,23 +320,23 @@ static void testLoss()
 static void testOversizeAndChat()
 {
     Device device(bigKey);
-    for (const char *chat : {"", "#", "#0", "#00", "#000", "#000A", "#000a", "#0000", "#000S!!", "#000d!!", "#0004AT", "#000Ahello", "#0000AT", "#0000F89AT", "#0000F8W3AT",
-                             "#0000hello", "#00W0F893AT", "#00a0F893AT", "hello", "AT+RESET", "#000aF893AT{1", "#000aF893AT~", "#V000F893AT", "#HELLO world"})
+    for (const char *chat : {"", "#", "#0", "#00", "#000", "#000A", "#000a", "#0000", "#000S!!", "#000d!!", "#0004AT", "#000Ahello", "#0000AT", "#0000F893000000", "#0000F89300000AT", "#0000F8W3000000AT", "#0000F89300000WAT",
+                             "#0000hello", "#00W0F893000000AT", "#00a0F893000000AT", "hello", "AT+RESET", "#000aF893000000AT{1", "#000aF893000000AT~", "#V000F893000000AT", "#HELLO world"})
         assert(!device.offer("N0CALL", chat));
     const std::string head = "#000";
-    assert(!device.offer("N0CALL", head + "0F893AT" + std::string(57, 'x')));
-    assert(!device.offer("N0CALL", head + "0F893AT" + std::string(100000, 'x')));
+    assert(!device.offer("N0CALL", head + "0F893000000AT" + std::string(51, 'x')));
+    assert(!device.offer("N0CALL", head + "0F893000000AT" + std::string(100000, 'x')));
     assert(!device.offer("N0CALL", head + "A" + std::string(61, '!')) && !device.offer("N0CALL", head + "A" + std::string(63, '!')));
     assert(!device.offer("N0CALL", head + "R" + std::string(62, '!')) && device.offer("N0CALL", head + "R" + std::string(56, '!')));
-    assert(!device.offer("N0CALLN0CALL", head + "0F893AT") && !device.offer("", head + "0F893AT"));
-    assert(device.offer("N0CALL", head + "0F893AT" + std::string(56, 'x')));
+    assert(!device.offer("N0CALLN0CALL", head + "0F893000000AT") && !device.offer("", head + "0F893000000AT"));
+    assert(device.offer("N0CALL", head + "0F893000000AT" + std::string(50, 'x')));
     // A height 5 key has 16 signature parts.
     Device small(smallKey);
     assert(!small.offer("N0CALL", head + "Q" + std::string(62, '!')) && !small.offer("N0CALL", head + "R" + std::string(56, '!')));
     // Characters that stand for more than 32 bits.
     auto parts = one.parts;
     parts[1].replace(5, 62, 62, 'u');
-    assert(small.send(one.sender, parts).kind == Kind::WrongSignature);
+    assert(small.send(one.sender, withChecksum(parts)).kind == Kind::WrongSignature);
     // Nothing is accepted without an identity and a callsign of its own.
     for (const char *shortId : {"", "0000A1B2C3D"})
         assert(!Device(smallKey, shortId).offer(one.sender, one.parts[0]));
@@ -322,127 +348,175 @@ static void testOversizeAndChat()
     assert(!strcmp(id, "0A01B2C3D4E5"));
 }
 
+static std::string changed(std::string part, size_t at = 20)
+{
+    part[at] ^= 1;
+    return part;
+}
+
 static void testFlood()
 {
     // Strangers send parts of batches without end, many between two real ones.
+    // They cannot take the places that are for the callsign of the device.
     Device device(smallKey);
-    unsigned asks = 0;
+    unsigned answers = 0;
     hashes = 0;
     Event result;
     unsigned stranger = 0;
     const uint32_t start = device.now;
     for (const auto &part : one.parts)
     {
-        assert(device.offer(one.sender, part));
+        assert(device.take(one.sender, part) == Taken::Yes);
         for (int i = 0; i < 1000; ++i, ++stranger)
         {
-            auto fake = "#00" + std::string(1, "0123456789ABCDEFGHIJKLMNOPQRSTUV"[stranger % 32]) + one.parts[1 + stranger % 16].substr(4);
-            fake[10] = 'x';
+            auto fake = changed("#00" + std::string(1, "0123456789ABCDEFGHIJKLMNOPQRSTUV"[stranger % 32]) + one.parts[1 + stranger % 16].substr(4));
             device.offer("X" + std::to_string(stranger % 7) + "YZ", fake);
             const Event event = device.receiver->poll(device.now += 10, device.clock);
-            asks += event.kind == Kind::Ask || event.kind == Kind::WrongSignature;
+            answers += event.kind == Kind::Ask || event.kind == Kind::WrongSignature;
             if (event.kind == Kind::Run)
                 result = event;
         }
     }
     assert(result.kind == Kind::Run && one.commands == result.text);
-    // Signature checks are limited by time, not by the number of messages.
-    const unsigned limit = 1 + 2 * ((device.now - start) / verifyGap + 1);
-    printf("Flood: %u foreign messages, %lu hashes, %u answers\n", stranger, hashes, asks);
-    assert(hashes < limit * 26ul * 255 && asks < stranger / 9);
+    printf("Flood: %u foreign messages, %lu hashes, %u answers\n", stranger, hashes, answers);
+    assert(answers <= answerLimit);
 
-    // Complete wrong batches as fast as possible.
+    // Work is limited by time, not by the number of messages: one signature or
+    // 64 combinations in each gap. The worst sender knows the checksum rule.
+    const auto work = [](uint32_t time) { return places * (time / matchGap + 2) * 64 + places * (time / verifyGap + 2) * 26ul * 255; };
+    assert(hashes < work(device.now - start));
     Device busy(smallKey);
     hashes = 0;
+    const uint32_t begin = busy.now;
     for (int i = 0; i < 1000; ++i)
         for (const auto &part : one.parts)
         {
-            busy.offer("X1YZ", part);
+            busy.offer("X1YZ", i % 2 ? changed(part) : part);
             busy.receiver->poll(busy.now += 1, busy.clock);
         }
-    assert(hashes < 4ul * 26 * 255);
     printf("17000 messages in 17 s: %lu hashes\n", hashes);
-    assert(!busy.flash.saves);
+    assert(hashes && hashes < work(busy.now - begin) && !busy.flash.saves);
 
-    // A stranger who stays quiet loses the place to another sender.
-    Device shared(smallKey);
-    assert(shared.offer("X1YZ", "#0080F893AT"));
-    shared.now += askAfter;
-    assert(shared.send(other).kind == Kind::Run);
-    // Once started, no other stranger can take the place, nor can an older batch of its sender.
-    Device kept(smallKey);
-    Event event;
-    for (const auto &part : other.parts)
+    // Answers to senders nobody has checked are limited, and cost more than they send.
+    Device loud(bigKey);
+    unsigned parts = 0;
+    answers = 0;
+    for (uint32_t batch = 0; batch < 100; ++batch)
     {
-        kept.offer(other.sender, part);
-        kept.offer(other.sender, "#0010F893AT");
-        kept.offer("X1YZ", "#0080F893AT");
-        event = kept.receiver->poll(kept.now += 10000, kept.clock);
+        char index[4];
+        writeIndex(batch, index);
+        for (char kind = 'A'; kind < 'A' + 9; ++kind)
+            parts += loud.take("X1YZ", "#" + std::string(index) + kind + std::string(62, '!')) == Taken::Yes;
+        for (int i = 0; i < 1200; ++i)
+            answers += loud.receiver->poll(loud.now += 1000, loud.clock).kind != Kind::None;
     }
-    assert(event.kind == Kind::Run && other.commands == event.text);
-    // A newer batch of the same sender replaces the one it gave up.
-    Device again(smallKey);
-    again.send(one.sender, {one.parts.begin(), one.parts.begin() + 12});
-    assert(again.send(three).kind == Kind::Run);
+    assert(parts == 900 && answers == 400);
+}
+
+static void testPlaces()
+{
+    // One forged part with a higher index, also from the same callsign, does not stop a batch.
+    for (const char *forger : {"N0CALL-7", "N0CALL-15", "X1YZ"})
+        for (const Signed *batch : {&one, &other})
+        {
+            Device device(smallKey);
+            Event event;
+            assert(device.take(forger, "#00VA" + std::string(62, '!')) == Taken::Yes);
+            for (const auto &part : batch->parts)
+            {
+                assert(device.take(batch->sender, part) == Taken::Yes);
+                device.offer(forger, "#00VB" + std::string(62, '!'));
+                event = device.receiver->poll(device.now += 10000, device.clock);
+            }
+            assert(event.kind == Kind::Run && batch->commands == event.text);
+        }
+
+    // Batches that make progress keep their places. What finds none is not reported as taken.
+    const auto part = [](char index, char kind) { return "#00" + std::string(1, index) + kind + std::string(62, '!'); };
+    Device full(smallKey);
+    assert(full.take("X1YZ", part('5', 'A')) == Taken::Yes && full.take("X1YZ", part('6', 'A')) == Taken::Yes);
+    assert(full.take("X1YZ", part('7', 'A')) == Taken::Dropped && full.take("K1ABC", other.parts[0]) == Taken::Dropped);
+    // The callsign of the device has two places more.
+    assert(full.take("N0CALL", part('5', 'A')) == Taken::Yes && full.take("N0CALL-7", part('5', 'A')) == Taken::Yes);
+    assert(full.take("N0CALL-7", one.parts[0]) == Taken::Dropped);
+    full.now += staleAfter - 1;
+    full.offer("X1YZ", part('6', 'B'));
+    assert(full.take("X1YZ", part('5', 'A')) == Taken::Yes); // A repeated part is no progress.
+    assert(full.take("K1ABC", other.parts[0]) == Taken::Dropped);
+    full.now += 1;
+    assert(full.send(other).kind == Kind::Run);
+    // Of the batches without progress, the one with the fewest parts goes.
+    Device old(smallKey);
+    for (char kind = 'A'; kind < 'A' + 8; ++kind)
+        old.send("X1YZ", {part('5', kind)});
+    old.send("X1YZ", {part('6', 'A')});
+    old.now += staleAfter;
+    assert(old.take("X1YZ", part('7', 'A')) == Taken::Yes);
+    const Event ask = old.wait(lifeLimit);
+    assert(ask.kind == Kind::Ask && ask.index == 5 && !strcmp(ask.text, "zIJKLMNOP"));
 }
 
 static void testForgedParts()
 {
-    // Somebody uses the callsign of the sender and is first with a wrong part.
-    for (const size_t bad : {size_t{0}, size_t{4}, three.parts.size() - 2})
+    // Somebody uses the callsign of the sender and is first with a wrong version of a
+    // part, or of six. The right one comes later and the batch runs without a request.
+    for (const Signed *batch : {&one, &three, &full})
+        for (size_t bad = 0; bad < batch->parts.size(); ++bad)
+            for (const size_t count : {1, 6})
+            {
+                Device device(smallKey);
+                for (size_t i = 0; i < count; ++i)
+                    device.offer(batch->sender, changed(batch->parts[(bad + i) % batch->parts.size()]));
+                const Event event = device.send(*batch);
+                assert(event.kind == Kind::Run && batch->commands == event.text);
+            }
     {
+        // The wrong version is there and the right one got lost: it wants all parts again.
         Device device(smallKey);
-        std::string fake = three.parts[bad];
-        fake[20] ^= 1;
-        std::vector<std::string> parts = three.parts;
-        parts.insert(parts.begin(), fake);
-        assert(device.send(three.sender, parts).kind == Kind::None);
-        const Event ask = device.wait(lifeLimit);
-        assert(ask.kind == Kind::Ask && !device.flash.saves);
-        // It wants the disputed parts again. One changed command part puts all of them in doubt.
-        assert(ask.text == (bad ? three.parts[bad].substr(4, 1) : "z"));
-        const Event event = device.send(three.sender, {bad ? three.parts.begin() + bad : three.parts.begin(),
-                                                       bad ? three.parts.begin() + bad + 1 : three.parts.begin() + 4});
-        assert(event.kind == Kind::Run && three.commands == event.text);
-    }
-    {
-        // If the batch is complete before the right version arrives, all parts are needed again.
-        Device device(smallKey);
-        std::string fake = one.parts.back();
-        fake[20] ^= 1;
-        device.offer(one.sender, fake);
-        assert(device.send(one).kind == Kind::WrongSignature && !device.flash.saves);
-        device.now += verifyGap;
+        auto parts = one.parts;
+        parts[5] = changed(parts[5]);
+        assert(device.send(one.sender, parts).kind == Kind::None);
+        assert(!strcmp(device.wait(lifeLimit).text, "*") && !device.flash.saves);
         assert(device.send(one).kind == Kind::Run);
     }
-    // With a forged copy ahead of every part, nothing wrong runs, and checks stay rare.
-    Device device(smallKey);
-    hashes = 0;
-    const uint32_t start = device.now;
-    for (int i = 0; i < 100; ++i)
-        for (const auto &part : one.parts)
+    // Any number of wrong versions before the right one.
+    for (size_t bad = 0; bad < one.parts.size(); ++bad)
+    {
+        Device device(smallKey);
+        for (int i = 0; i < 100; ++i)
         {
-            std::string fake = part;
-            fake[6] ^= 1;
-            for (const auto &text : {fake, part})
-            {
-                device.offer(one.sender, text);
-                assert(device.receiver->poll(device.now += 500, device.clock).kind != Kind::Run);
-            }
+            std::string fake = one.parts[bad];
+            fake[fake.size() - 1] = static_cast<char>('0' + i % 10);
+            fake[fake.size() - 2] = static_cast<char>('A' + i / 10);
+            device.offer(one.sender, fake);
         }
-    assert(hashes && hashes < ((device.now - start) / verifyGap + 1) * 26ul * 255);
-    // Once that stops, a complete batch gets through.
-    device.now += silenceLimit;
-    device.receiver->poll(device.now, device.clock);
-    assert(device.send(one).kind == Kind::Run);
+        assert(device.send(one).kind == Kind::Run);
+    }
 
-    // The last command part under a lower number, which hides a command.
-    Device cut(smallKey);
+    // Commands with a checksum that fits, made by somebody who heard the signature.
+    const auto forge = [](const std::string &commands) {
+        return withChecksum({one.parts[0].substr(0, 5 + headChars) + commands}, one)[0];
+    };
+    assert(forge(one.commands) == one.parts[0]);
+    Device device(smallKey);
+    device.offer(one.sender, forge("AT+DIGI_EN=0"));
+    device.offer(one.sender, forge("AT+RESET"));
+    std::vector<std::string> rest(one.parts.begin() + 1, one.parts.end());
+    assert(device.send(one.sender, rest).kind == Kind::WrongSignature);
+    Event event = device.wait(verifyGap + 1000); // The second one. It reports only the first.
+    assert(event.kind == Kind::None && !device.flash.saves);
+    device.offer(one.sender, one.parts[0]);
+    event = device.wait(verifyGap + 1000);
+    assert(event.kind == Kind::Run && one.commands == event.text);
+
+    // The last command part under a lower number, which would hide a command.
     std::string early = three.parts[3];
     early[4] = '1';
     std::vector<std::string> parts = three.parts;
     parts.insert(parts.begin(), early);
-    assert(cut.send(three.sender, parts).kind == Kind::None && !cut.flash.saves);
+    Device cut(smallKey);
+    event = cut.send(three.sender, parts);
+    assert(event.kind == Kind::Run && three.commands == event.text);
 }
 
 static void testRandomInput()
@@ -458,7 +532,7 @@ static void testRandomInput()
     for (int i = 0; i < 200000; ++i)
     {
         std::string text = "#00" + std::string(1, '0' + random(3)) + kinds[random(sizeof(kinds) - 1)];
-        text += random(2) ? std::string(random(4) ? 62 : 56, '!' + random(85)) : "F893AT" + std::string(random(59), ' ' + random(95));
+        text += random(2) ? std::string(random(4) ? 62 : 56, '!' + random(85)) : "F893000000AT" + std::string(random(53), ' ' + random(95));
         device.offer(random(2) ? "N0CALL" : "K1ABC", text);
         assert(device.receiver->poll(device.now += random(2000), device.clock).kind != Kind::Run);
     }
@@ -502,7 +576,7 @@ static void testCommands()
         assert(fake.ran.empty() && !outcome.restart && strstr(outcome.reply, " NOT ALLOWED"));
     }
     const std::string many = [] { std::string text = "AT"; while (text.size() + 3 <= commandChars) text += "^AT"; return text; }();
-    check(many.c_str(), "#00A 81/81 OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK", 81);
+    check(many.c_str(), "#00A 79/79 OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK^OK", 79);
     check("AT+SAVECONFIG^AT+RESET", "#00A 0/2 Failed to Save Configuration", 1, false, "Failed to Save Configuration");
 
     for (const auto &[command, rule] : scriptRules)
@@ -524,6 +598,7 @@ int main()
     testLoss();
     testOversizeAndChat();
     testFlood();
+    testPlaces();
     testForgedParts();
     testRandomInput();
     testCommands();

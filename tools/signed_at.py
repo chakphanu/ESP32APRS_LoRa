@@ -41,7 +41,9 @@ LMS_TYPES = {5: 0x0A, 10: 0x0B}  # Tree height: LMS_SHA256_M24_H5 and _H10
 LABEL = "ESP32APRS signed AT 3"
 PART_CHARS = 62
 EXPIRY_CHARS = 4
-COMMAND_CHARS = 4 * PART_CHARS - EXPIRY_CHARS
+CHECK_CHARS = 6
+HEAD_CHARS = EXPIRY_CHARS + CHECK_CHARS
+COMMAND_CHARS = 4 * PART_CHARS - HEAD_CHARS
 SEPARATOR = "^"
 DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUV"
 TLM = "TLM_AVG TLM_INTERVAL TLM_OFFSET TLM_PRECISION TLM_SENSOR"
@@ -204,7 +206,7 @@ def join_commands(commands):
     text = SEPARATOR.join(cleaned)
     if len(text) > COMMAND_CHARS:
         raise Stop(f"{len(text)} characters of commands: one batch holds {COMMAND_CHARS}")
-    if not all(piece.strip() for piece in split("x" * EXPIRY_CHARS + text)):
+    if not all(piece.strip() for piece in split("x" * HEAD_CHARS + text)):
         raise Stop("Too many spaces in a row")
     return text
 
@@ -226,11 +228,14 @@ def make_parts(q, expiry, commands, short):
     """Messages by part letter: commands a, b, c, then z for the last; signature A to R."""
     head = "#" + index_text(q)
     parts = {}
-    pieces = split(base32(expiry, EXPIRY_CHARS) + commands)
+    hours, signature = base32(expiry, EXPIRY_CHARS), encode(short)
+    # Tells the device which parts belong together, if others send wrong ones.
+    check = int.from_bytes(hashlib.sha256((hours + commands + signature).encode()).digest()[:4], "big") >> 2
+    pieces = split(hours + base32(check, CHECK_CHARS) + commands)
     for i, piece in enumerate(pieces):
         last = i == len(pieces) - 1
         parts["z" if last else "abcd"[i]] = head + ("0123"[i] if last else "abcd"[i]) + piece
-    for i, piece in enumerate(split(encode(short))):
+    for i, piece in enumerate(split(signature)):
         parts[chr(ord("A") + i)] = head + chr(ord("A") + i) + piece
     return parts
 

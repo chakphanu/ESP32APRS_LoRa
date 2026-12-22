@@ -47,7 +47,7 @@ long_commands = ["AT+IGATE_COMMENT=" + "two  spaces, a colon: and a percent %s" 
                  "AT+TRK_COMMENT=" + "y" * 90, "AT+DIGI_EN?"]
 joined = "^".join(long_commands)
 # Put a space at the end of the first part, where messages lose it.
-cut = tool.PART_CHARS - tool.EXPIRY_CHARS - 1
+cut = tool.PART_CHARS - tool.HEAD_CHARS - 1
 long_commands[0] = long_commands[0][:cut] + " " + long_commands[0][cut + 1:]
 batch("one", small, "N0CALL-7", "N0CALL-10", "AT+DIGI_EN=1")
 batch("three", small, "N0CALL-7", "N0CALL-10", *long_commands)
