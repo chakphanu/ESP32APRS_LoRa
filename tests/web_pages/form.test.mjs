@@ -1,6 +1,6 @@
 // web/form.js with a device that answers when the test lets it.
 import assert from "node:assert/strict";
-import { document, byId, button, type, leave, pick, submit, settle } from "./dom.mjs";
+import { document, byId, button, type, commit, leave, pick, submit, settle } from "./dom.mjs";
 const { settingsForm } = await import(process.env.WEB + "/form.js");
 
 // A device with one group. The limits of freq follow the offset, those of sf the mode.
@@ -145,7 +145,7 @@ async function save(node) { submit(node); await settle(); }
 {
   await open();
   type(at("preamble"), "2");
-  leave(at("preamble"));
+  commit(at("preamble"));
   await save(at("preamble"));
   assert.ok(row("preamble").classList.contains("refused"));
   type(at("preamble"), "9");
