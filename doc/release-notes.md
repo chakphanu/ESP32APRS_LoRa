@@ -21,9 +21,7 @@ keeps the pages, so they open faster, and they no longer ask for the login to lo
 - The MSG page warns while Encryption is on with the key of a new device. That key is public. The
   device does not change it by itself.
 - `/update` now answers with status 500 and the reason if it refuses a firmware file, and
-  with 200 before the restart if it installs one. `/upload` and `/update` answer in JSON like
-  `/api/v1`: `{"done":"..."}` or `{"error":"..."}`, each with a `code` that stays the same when
-  the words change.
+  with 200 as plain text before the restart if it installs one.
 
 ### AT commands by APRS message: Off, signed or insecure
 
@@ -187,13 +185,6 @@ After `AT+RF_TYPE` or `AT+RF_MODE` the other radio settings may not fit yet. The
 its old settings, sends nothing and is shown as pending, until all of them fit. The serial log names
 the first setting that does not. Before, the radio was set up with the mix. This does not cover a
 restart: saved settings are used at the start as they are.
-
-### The radio goes on in Mode A
-
-On the T-Beam 1W and the T-Beam V1.2 Mode A switched the radio off with the other parts, so the device heard
-nothing until it woke up. A radio that is enabled keeps its supply now. It receives, and a packet is sent at once;
-both wake the device. This takes more current in Mode A, which is not yet measured. For the old saving disable the
-radio or use Mode C.
 
 ### A radio is back sooner
 
