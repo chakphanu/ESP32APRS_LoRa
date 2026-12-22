@@ -58,7 +58,7 @@ void defaultConfig()
     config.rf.lna_ext = 0;
     config.rf.mode = 1;
     config.rf.ax25 = true;
-    config.rf.br = 9.7;
+    config.rf.br = 9.6;
     config.rf.dio2_gpio = -1;
     config.rf.shaping = 0x02;  // RADIOLIB_SHAPING_0_5;
     config.rf.encoding = 0x00; // RADIOLIB_ENCODING_NRZ;
@@ -85,7 +85,7 @@ void defaultConfig()
     config.rf.lna = 1;
     config.rf.mode = 1;
     config.rf.ax25 = true;
-    config.rf.br = 9.7;
+    config.rf.br = 9.6;
     config.rf.shaping = 0x02;  // RADIOLIB_SHAPING_0_5;
     config.rf.encoding = 0x00; // RADIOLIB_ENCODING_NRZ;
     config.rf.rx_boost = false;
@@ -104,7 +104,7 @@ void defaultConfig()
     config.rf1.lna = 1;
     config.rf1.mode = 1;
     config.rf1.ax25 = true;
-    config.rf1.br = 9.7;
+    config.rf1.br = 9.6;
     config.rf1.shaping = 0x02;  // RADIOLIB_SHAPING_0_5;
     config.rf1.encoding = 0x00; // RADIOLIB_ENCODING_NRZ;
     config.rf1.rx_boost = false;
