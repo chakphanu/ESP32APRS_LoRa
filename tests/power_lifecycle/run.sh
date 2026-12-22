@@ -66,7 +66,7 @@ for board in supreme v1_2 one_watt c3 buoy naws; do
         fi
     done
 done
-for flags in "-D__XTENSA__ -DT_BEAM_S3_1W" "-U__XTENSA__ -DST7735_LED_K_Pin=8"; do
+for flags in "-D__XTENSA__ -DT_BEAM_S3_1W" "-U__XTENSA__ -DST7735_LED_K_Pin=8" "-D__XTENSA__ -DHELTEC_V3_GPS" "-D__XTENSA__ -DHELTEC_HTIT_TRACKER"; do
     "${CXX:-c++}" -std=c++17 -Os -pthread -Wall -Wextra -Werror $flags -DPOWER_TEST_LOG \
         -Imock -I"$source/include" -I"$source/src" \
         "$source/src/board/power.cpp" board_test.cpp -o "$tmp/board"

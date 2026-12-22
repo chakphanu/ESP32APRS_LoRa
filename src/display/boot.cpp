@@ -4,6 +4,27 @@
 #include "driver.h"
 #include "fonts.h"
 
+#ifdef ST7735_160x80
+void setUpTft()
+{
+    display.initR(ST7735_MODEL); // initialize a ST7735S chip, mini display
+    if (config.disp_flip)
+        display.setRotation(3);
+    else
+        display.setRotation(1);
+#ifdef NV3022B3
+    uint8_t madctl = 0;
+    madctl = ST77XX_MADCTL_MY | ST77XX_MADCTL_RGB;
+    display.sendCommand(ST77XX_MADCTL, &madctl, 1);
+    display.invertDisplay(true);
+#else
+    display.invertDisplay(false);
+#endif
+    display.setAddrWindow(0, 0, 160, 80);
+    display.enableDisplay(true);
+}
+#endif
+
 void initBootDisplay(int BootReason)
 {
     if (config.oled_enable)
@@ -142,21 +163,7 @@ void initBootDisplay(int BootReason)
         TFT_SPI.setFrequency(40000000);
         ledcAttach(ST7735_LED_K_Pin, 10000, 8);
         lightDisplay();
-        display.initR(ST7735_MODEL); // initialize a ST7735S chip, mini display
-        if (config.disp_flip)
-            display.setRotation(3);
-        else
-            display.setRotation(1);
-#ifdef NV3022B3
-        uint8_t madctl = 0;
-        madctl = ST77XX_MADCTL_MY | ST77XX_MADCTL_RGB;
-        display.sendCommand(ST77XX_MADCTL, &madctl, 1);
-        display.invertDisplay(true);
-#else
-        display.invertDisplay(false);
-#endif
-        display.setAddrWindow(0, 0, 160, 80);
-        display.enableDisplay(true);
+        setUpTft();
         if (BootReason != ESP_RST_DEEPSLEEP)
         {
             display.fillScreen(ST77XX_BLACK);

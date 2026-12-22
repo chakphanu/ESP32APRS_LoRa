@@ -721,6 +721,42 @@ int main(int argc, char **argv) {
     pressDisplayButton();
     serviceDisplay();
     assert(backlight == config.disp_brightness);
+    // A sleep that cuts its supply: it is set up again when it has something to show, which
+    // takes a second, and not while the supply is off.
+    int setups = beginCalls;
+    config.message_commands = fw::CommandMode::Off;
+    pressDisplayButton();
+    run(1000);
+    fwPowerSaving = true;
+    darkenDisplay();
+    invalidateTftPower();
+    const int cut = flushCalls;
+    config.message_commands = fw::CommandMode::Insecure;
+    run(1000);
+    config.message_commands = fw::CommandMode::Off;
+    run(1000);
+    assert(beginCalls == setups && flushCalls == cut && backlight == 0);
+    fwPowerSaving = false;
+    serviceDisplay();
+    assert(beginCalls == ++setups && flushCalls == cut + 1 && backlight == config.disp_brightness);
+    toDark();
+    for (int i = 0; i < 2; ++i) {
+        fwPowerSaving = true;
+        darkenDisplay();
+        invalidateTftPower();
+        const int dark = flushCalls;
+        run(1000);
+        fwPowerSaving = false;
+        run(1000);
+        assert(beginCalls == setups && flushCalls == dark && backlight == 0);
+        if (i)
+            config.message_commands = fw::CommandMode::Insecure;
+        else
+            queued.push_back({"RX1"});
+        run(1000);
+        assert(beginCalls == ++setups && flushCalls == dark + 1 && backlight == (i ? 5 : config.disp_brightness));
+        toDark();
+    }
     config.oled_enable = false;
     serviceDisplay();
     assert(backlight == 0);

@@ -257,6 +257,28 @@ void devices()
     assert(displayInvalidations == 0);
 }
 
+// The control pin feeds the panel. An OLED waits for its bus, a TFT for the display itself.
+void pin()
+{
+    gateClosed = powerSaving = true;
+    pwr_status = false;
+    noteDisplayPowerOff();
+#if defined OLED || defined ST7735_160x80
+    assert(displayInvalidations == 1);
+#endif
+    tick(5);
+    expectDevices(0, 0);
+    gateClosed = powerSaving = false;
+    pwr_status = true;
+    restoreI2cDevices();
+    tick(5);
+#ifdef OLED
+    expectDevices(1, 0);
+#else
+    expectDevices(0, 0);
+#endif
+}
+
 void rail()
 {
     gateClosed = true;
@@ -338,6 +360,9 @@ I2cStatus fw::bus::recoverI2c(int controller, uint32_t timeoutMs)
     return bus.result;
 }
 
+#ifdef ST7735_160x80
+void invalidateTftPower() { ++displayInvalidations; }
+#endif
 #ifdef OLED
 void invalidateOledPower()
 {
@@ -380,6 +405,7 @@ int main(int argc, char **argv)
     else if (std::strcmp(scenario, "verify_busy") == 0) verifyBusy();
     else if (std::strcmp(scenario, "devices") == 0) devices();
     else if (std::strcmp(scenario, "rail") == 0) rail();
+    else if (std::strcmp(scenario, "pin") == 0) pin();
     else if (std::strcmp(scenario, "retry") == 0) retry();
     else assert(false);
 }

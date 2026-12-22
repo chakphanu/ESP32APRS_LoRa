@@ -285,6 +285,9 @@ settings.** Set a longer time if you want to see the page.
 - A message to your own call sign is always shown, also when other packets wait.
 - A dark panel is switched off. A TFT used to show the last page with little light; it is quite dark now.
 - The panel also goes off when you switch the display off in the settings, and while the device saves power.
+- On the Heltec V3 and the Heltec Wireless Tracker a sleep can switch off the supply of the panel. It is set up again
+  after that. On the tracker this takes about a second, and only when there is
+  something to show.
 - With "Insecure" commands a dark panel stays on for the mark of the warning, but not if you switch the display off.
 
 None of this has been tried on a panel yet, only in tests on a computer.

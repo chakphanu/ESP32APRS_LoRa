@@ -22,6 +22,10 @@ void startDisplay();
 void serviceDisplay();
 // The panel had no power. What it should show is drawn again.
 void displayContentLost();
+#ifndef OLED
+// The panel has no power from now on, until the device does not save power any more.
+void invalidateTftPower();
+#endif
 #endif
 
 void initBootDisplay(int BootReason);

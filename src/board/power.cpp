@@ -4,6 +4,8 @@
 #include "board/boot_pin.h"
 #include "board/power_state.h"
 #include "board/pmu.h"
+#include "board/display_supply.h"
+#include "board/i2c_recovery.h"
 #include "board/pmu_bus.h"
 #include "pmu_pins.h"
 #include "radio/rest_claim.h"
@@ -1007,6 +1009,8 @@ bool fw::board::tryPowerOff(const PowerControl &control, const fw::radio::RestCl
     {
         pinMode(control.gpio, control.active ? OUTPUT : OUTPUT_OPEN_DRAIN);
         digitalWrite(control.gpio, control.active ? LOW : HIGH);
+        if (displaySupply(control.gpio) == DisplaySupply::ControlPin)
+            noteDisplayPowerOff();
     }
     pwr_status = false;
     return true;

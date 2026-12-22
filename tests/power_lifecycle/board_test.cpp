@@ -4,6 +4,7 @@
 #include "board/power_state.h"
 #include "board/pmu.h"
 
+#include "board/i2c_recovery.h"
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -21,6 +22,8 @@ struct Entry
 };
 static std::vector<Entry> trace;
 static unsigned logs = 0;
+static unsigned panelCuts = 0;
+void fw::board::noteDisplayPowerOff() { ++panelCuts; }
 void boardLog() { ++logs; }
 
 #include "board/pmu_bus.h"
@@ -302,14 +305,22 @@ int main(int argc, char **argv)
     assert((test::delays == std::vector<unsigned long>{10, 1000, 200}));
 #endif
     testClaim();
-    for (int pin : {40, -1})
+    for (int pin : {40, 36, 3, -1})
     {
         for (bool active : {true, false})
         {
             const PowerControl control{static_cast<int8_t>(pin), active};
             trace.clear();
+            panelCuts = 0;
             PowerOff(control);
             checkControl(false, control);
+            #if defined HELTEC_V3_GPS
+            assert(panelCuts == (pin == 36));
+#elif defined HELTEC_HTIT_TRACKER
+            assert(panelCuts == (pin == 3));
+#else
+            assert(!panelCuts);
+#endif
 
             // Restore using the entered pin and polarity despite live edits.
             config.pwr_gpio = 17;

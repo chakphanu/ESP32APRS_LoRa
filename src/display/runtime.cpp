@@ -16,7 +16,15 @@ namespace {
 Panel panel; // Only for loopTask, and for setup() before it.
 
 #ifndef OLED
-bool started = false;
+bool started = false, unpowered = false;
+
+// Only when there is something to show, because it takes a second.
+void wakeTft()
+{
+    if (unpowered)
+        setUpTft();
+    unpowered = false;
+}
 
 // Nobody else writes the light, or a dark panel would show its old picture again.
 constexpr uint8_t markLight = 5;
@@ -47,9 +55,15 @@ bool drawDark(bool marked)
     display.clearDisplay();
     return flushDisplay() && (marked || switchOledOff());
 #else
-    display.fillScreen(BLACK);
-    flushDisplay();
     fullLight = false;
+    marked = marked && !(unpowered && fw::power::isPowerSaving());
+    if (marked)
+        wakeTft();
+    if (!unpowered)
+    {
+        display.fillScreen(BLACK);
+        flushDisplay();
+    }
     setLight(marked ? markLight : 0);
     return true;
 #endif
@@ -60,6 +74,7 @@ bool darkIsMarked() { return displayWarns() && config.oled_enable; }
 } // namespace
 
 #ifndef OLED
+void invalidateTftPower() { unpowered = started; }
 void lightDisplay()
 {
     fullLight = true;
@@ -164,6 +179,10 @@ void serviceDisplay()
 
     const Draw due = panel.next(waiting, times, resting, millis());
     Drawn result = Drawn::Done;
+#ifndef OLED
+    if (due == Draw::Page || due == Draw::Popup)
+        wakeTft();
+#endif
     switch (due)
     {
     case Draw::Nothing:

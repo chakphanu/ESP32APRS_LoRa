@@ -1,10 +1,11 @@
 #include "board/i2c_recovery.h"
+#include "board/display_supply.h"
 #include "app/power_activity.h"
 #include "board/power_state.h"
 #include "bus/i2c.h"
 #include "pmu_pins.h"
 
-#ifdef OLED
+#if defined OLED || defined ST7735_160x80
 #include "display/runtime.h"
 #endif
 #if defined(APRS_LORA_HT) && defined(IP5306)
@@ -88,13 +89,20 @@ void checkController(int controller)
 
 } // namespace
 
-void noteDisplayRailOff()
+void noteDisplayPowerOff()
 {
-#if defined(T_BEAM_S3_SUPREME) && defined(OLED)
-    // Supreme ALDO1 supplies the panel, magnetometer and BME280.
+#ifdef OLED
     invalidateOledPower();
     displayAttempts = maxAttempts;
+#elif defined ST7735_160x80
+    invalidateTftPower(); // It has no bus to wait for.
 #endif
+}
+
+void noteDisplayRailOff()
+{
+    if (displaySupply(-1) == DisplaySupply::PmuRail)
+        noteDisplayPowerOff();
 }
 
 void verifyI2cAfterWake()

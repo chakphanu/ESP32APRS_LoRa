@@ -70,6 +70,8 @@ typedef Adafruit_GFX_Buffer<display_t> GFXBuffer_t;
 extern GFXBuffer_t display;
 extern SPIClass TFT_SPI;
 
+// The registers of the panel, after every loss of its power. Takes about a second.
+void setUpTft();
 // The light behind the panel as in the settings. Only runtime.cpp writes it.
 void lightDisplay();
 

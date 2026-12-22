@@ -2,7 +2,10 @@
 
 namespace fw::board {
 
-// The loop controls the display rail and all recovery decisions.
+// The loop controls the supply of the display and all recovery decisions. After every cut
+// that feeds the panel, see displaySupply(): it has to be set up again.
+void noteDisplayPowerOff();
+// After a cut of the rails of the PMU.
 void noteDisplayRailOff();
 
 // While admission is closed, check the PMU bus first. Check all remaining

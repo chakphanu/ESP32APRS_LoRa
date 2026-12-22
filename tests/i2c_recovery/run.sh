@@ -4,10 +4,11 @@ cd "$(dirname "$0")"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 for cxx in "${CXX:-g++}" "${CLANGXX:-clang++}"; do
-    for target in plain generic supreme bpf ttgo naws ht c3 buoy; do
+    for target in plain generic tft supreme bpf ttgo naws ht c3 buoy; do
         case "$target" in
             plain) flags="-DTEST_PMU=-1" ;;
             generic) flags="-DTEST_PMU=-1 -DOLED" ;;
+            tft) flags="-DTEST_PMU=-1 -DST7735_160x80" ;;
             supreme) flags="-DTEST_PMU=1 -DT_BEAM_S3_SUPREME -DOLED" ;;
             bpf) flags="-DTEST_PMU=0 -DT_BEAM_S3_BPF -DOLED" ;;
             ttgo) flags="-DTEST_PMU=1 -DTTGO_T_Beam_V1_2 -DOLED" ;;
@@ -18,7 +19,7 @@ for cxx in "${CXX:-g++}" "${CLANGXX:-clang++}"; do
         esac
         "$cxx" -std=c++17 -Os -fno-exceptions -fno-rtti -Wall -Wextra -Werror -I../../include $flags \
             test.cpp ../../src/board/i2c_recovery.cpp -o "$tmp/check"
-        for scenario in healthy unapproved fault fault_busy unknown episodes wake wake_fault parked verify_busy devices rail retry; do
+        for scenario in healthy unapproved fault fault_busy unknown episodes wake wake_fault parked verify_busy devices pin rail retry; do
             "$tmp/check" "$scenario"
         done
         printf '%s %s: passed\n' "$cxx" "$target"
