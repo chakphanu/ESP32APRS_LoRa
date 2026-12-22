@@ -118,7 +118,7 @@ inline std::vector<Member> membersOf(Configuration &c)
     {                                                                                                               \
         path = name + std::to_string(i + 1);                                                                        \
         add("sensor", c.member##_sensor[i]), add("name", c.member##_PARM[i]), add("unit", c.member##_UNIT[i]);      \
-        add("precision", c.member##_precision[i]), add("offset", c.member##_offset[i]);                             \
+        add("precision", c.member##_precision[i]), add("factor", c.member##_factor[i]), add("offset", c.member##_offset[i]); \
         add("factor_a", c.member##_EQNS[i][0]), add("factor_b", c.member##_EQNS[i][1]), add("factor_c", c.member##_EQNS[i][2]); \
     }
     CHANNELS("igate_channel/", igate_tlm)

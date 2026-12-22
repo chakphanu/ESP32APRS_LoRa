@@ -105,7 +105,7 @@ void sendTelemetry_trk_metadata(const fw::aprs::PositionTelemetryChannels &) { a
 void sendTelemetry_igate_metadata(const fw::aprs::PositionTelemetryChannels &) { assert(false); }
 void sendTelemetry_digi_metadata(const fw::aprs::PositionTelemetryChannels &) { assert(false); }
 bool fw::aprs::capturePositionTelemetryPlan(PositionTelemetryPlan &, const uint8_t (&)[5],
-                                          const uint8_t (&)[5], const float (&)[5])
+                                          const uint8_t (&)[5], const float (&)[5], const float (&)[5])
 {
     assert(false);
     return false;

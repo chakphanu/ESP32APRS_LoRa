@@ -256,7 +256,10 @@ void defaultConfig(Configuration &config)
     config.pwr_active = 1;
 
     for (int i = 0; i < 5; i++)
+    {
+        config.trk_tlm_factor[i] = config.digi_tlm_factor[i] = config.igate_tlm_factor[i] = 1;
         config.trk_tlm_EQNS[i][1] = config.digi_tlm_EQNS[i][1] = config.igate_tlm_EQNS[i][1] = 1;
+    }
 
     for (int i = 0; i < WX_SENSOR_NUM; i++)
     {

@@ -12,7 +12,7 @@ constexpr size_t start = offsetof(Configuration, igate_tlm_avg);
 #define SAME_PLACE(member) \
     (offsetof(Configuration, digi_tlm_##member) - offsetof(Configuration, digi_tlm_avg) == offsetof(Configuration, igate_tlm_##member) - start && \
      offsetof(Configuration, trk_tlm_##member) - offsetof(Configuration, trk_tlm_avg) == offsetof(Configuration, igate_tlm_##member) - start)
-static_assert(SAME_PLACE(sensor) && SAME_PLACE(PARM) && SAME_PLACE(UNIT) && SAME_PLACE(precision) && SAME_PLACE(offset) && SAME_PLACE(EQNS));
+static_assert(SAME_PLACE(sensor) && SAME_PLACE(PARM) && SAME_PLACE(UNIT) && SAME_PLACE(precision) && SAME_PLACE(factor) && SAME_PLACE(offset) && SAME_PLACE(EQNS));
 
 constexpr uint16_t equation = offsetof(Configuration, igate_tlm_EQNS) - start;
 constexpr Field rows[] = {
@@ -20,6 +20,7 @@ constexpr Field rows[] = {
     {"name", nullptr, Kind::Text, 0, 0, 0, CHANNEL_MEMBER(PARM)},
     {"unit", nullptr, Kind::Text, 0, 0, 0, CHANNEL_MEMBER(UNIT)},
     {"precision", nullptr, Kind::Number, 0, 5, Whole, CHANNEL_MEMBER(precision)},
+    {"factor", nullptr, Kind::Number, -1000000, 1000000, 0, CHANNEL_MEMBER(factor)},
     {"offset", nullptr, Kind::Number, -1000000, 1000000, 0, CHANNEL_MEMBER(offset)},
     {"factor_a", nullptr, Kind::Number, -1000000, 1000000, Advanced, Store::F32, equation, sizeof(float)},
     {"factor_b", nullptr, Kind::Number, -1000000, 1000000, Advanced, Store::F32, equation + sizeof(float), sizeof(float)},
@@ -29,7 +30,7 @@ constexpr Field rows[] = {
 #undef SAME_PLACE
 constexpr uint16_t factors = sizeof(Configuration::igate_tlm_EQNS[0]);
 constexpr auto channel = place(rows, {1, sizeof(Configuration::igate_tlm_PARM[0]), sizeof(Configuration::igate_tlm_UNIT[0]), 1,
-                                      sizeof(float), factors, factors, factors});
+                                      sizeof(float), sizeof(float), factors, factors, factors});
 static_assert(channel.size <= maxDraft);
 
 constexpr auto sensors = [] {

@@ -233,6 +233,12 @@ telemetry get the larger number. If the row already has a factor for this, set i
 The sensor page says when an input can give no reading for a sensor, for example a BMP280 with the type Humidity.
 It showed two dashes before, the same as for a sensor that does not answer.
 
+### A telemetry channel has a factor
+
+Each of the five channels of position telemetry can multiply its reading before it adds the offset, for example
+with 1000 to send A as mA, or with 1.8 and the offset 32 to send Fahrenheit. The factor is 1 after the update,
+so nothing changes on the air. An older version does not know the factor and drops it.
+
 ### An ADC pin can measure anything but rain
 
 A sensor on an ADC pin can have every type now except Rain, for example SoilMoisture for a soil probe. The

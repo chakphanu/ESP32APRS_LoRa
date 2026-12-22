@@ -466,7 +466,8 @@ void taskAPRS(void *pvParameters)
                     {
                         fw::aprs::PositionTelemetryPlan plan;
                         if (fw::aprs::capturePositionTelemetryPlan(
-                                plan, config.trk_tlm_sensor, config.trk_tlm_precision, config.trk_tlm_offset))
+                                plan, config.trk_tlm_sensor, config.trk_tlm_precision, config.trk_tlm_factor,
+                                config.trk_tlm_offset))
                             trkTlmInvCount = 0;
                         else
                             --trkTlmInvCount;
@@ -683,7 +684,8 @@ void taskAPRS(void *pvParameters)
                             {
                                 fw::aprs::PositionTelemetryPlan plan;
                                 if (fw::aprs::capturePositionTelemetryPlan(
-                                        plan, config.igate_tlm_sensor, config.igate_tlm_precision, config.igate_tlm_offset))
+                                        plan, config.igate_tlm_sensor, config.igate_tlm_precision, config.igate_tlm_factor,
+                                        config.igate_tlm_offset))
                                     igateTlmInvCount = 0;
                                 else
                                     --igateTlmInvCount;
@@ -795,7 +797,8 @@ void taskAPRS(void *pvParameters)
                             {
                                 fw::aprs::PositionTelemetryPlan plan;
                                 if (fw::aprs::capturePositionTelemetryPlan(
-                                        plan, config.digi_tlm_sensor, config.digi_tlm_precision, config.digi_tlm_offset))
+                                        plan, config.digi_tlm_sensor, config.digi_tlm_precision, config.digi_tlm_factor,
+                                        config.digi_tlm_offset))
                                     digiTlmInvCount = 0;
                                 else
                                     --digiTlmInvCount;

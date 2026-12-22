@@ -1397,6 +1397,7 @@ struct RoleFixture
     uint8_t &interval;
     uint8_t (&sensors)[5];
     uint8_t (&precision)[5];
+    float (&factor)[5];
     float (&offset)[5];
     bool (&average)[5];
     String (*tick)();
@@ -1410,15 +1411,15 @@ struct RoleFixture
 
 static const RoleFixture roles[] = {
     {"tracker", "", TLM_SEQ, trkTlmInvCount, config.trk_tlm_interval,
-     config.trk_tlm_sensor, config.trk_tlm_precision, config.trk_tlm_offset, config.trk_tlm_avg,
+     config.trk_tlm_sensor, config.trk_tlm_precision, config.trk_tlm_factor, config.trk_tlm_offset, config.trk_tlm_avg,
      tickTracker, "N0TRK>APE32L::N0TRK    :", RF_CHANNEL, {5000, 10000, 15000},
      config.trk_tlm_PARM, config.trk_tlm_UNIT, config.trk_tlm_EQNS},
     {"igate", "POS", IGATE_TLM_SEQ, igateTlmInvCount, config.igate_tlm_interval,
-     config.igate_tlm_sensor, config.igate_tlm_precision, config.igate_tlm_offset, config.igate_tlm_avg,
+     config.igate_tlm_sensor, config.igate_tlm_precision, config.igate_tlm_factor, config.igate_tlm_offset, config.igate_tlm_avg,
      tickIGate, "N0IG>APE32L::N0IG     :", INET_CHANNEL, {3000, 6000, 9000},
      config.igate_tlm_PARM, config.igate_tlm_UNIT, config.igate_tlm_EQNS},
     {"digi", "POS", DIGI_TLM_SEQ, digiTlmInvCount, config.digi_tlm_interval,
-     config.digi_tlm_sensor, config.digi_tlm_precision, config.digi_tlm_offset, config.digi_tlm_avg,
+     config.digi_tlm_sensor, config.digi_tlm_precision, config.digi_tlm_factor, config.digi_tlm_offset, config.digi_tlm_avg,
      tickDigi, "N0DIG>APE32L::N0DIG    :", RF_CHANNEL | INET_CHANNEL, {6000, 11000, 16000},
      config.digi_tlm_PARM, config.digi_tlm_UNIT, config.digi_tlm_EQNS},
 };
@@ -1443,6 +1444,7 @@ static void resetRoles()
         role.interval = 3;
         role.sensors[0] = 1;
         role.sensors[1] = 2;
+        std::fill_n(role.factor, 5, 1.f);
     }
     settingsAvailable = true;
     settingsHeld = settingsBusy = false;
@@ -1820,6 +1822,25 @@ static void testRolePairs(const RoleFixture &role)
     CHECK(txIdle());
     finishCase();
 
+    // 0.1504 A as 150 mA, and 20.00 degC as 68.0 F: the factor comes before the offset.
+    struct Scaled { double sample; float factor, offset; uint8_t precision; const char *pair; };
+    for (const Scaled &item : {Scaled{0.1504, 1000, 0, 0, "\"\\"}, {20, 1.8f, 32, 1, "(L"}, {-0.15, -1000, 0, 0, "\"\\"}, {5, 0, 7, 0, "!("}})
+    {
+        caseName = std::string(role.name) + " factor " + std::to_string(item.factor);
+        resetRoles();
+        role.sequence = 7;
+        role.intervalCount = 2;
+        role.sensors[1] = 0;
+        role.precision[0] = item.precision;
+        role.factor[0] = item.factor;
+        role.factor[1] = 0; // Of another channel.
+        role.offset[0] = item.offset;
+        publication.value.rows[0].sample = item.sample;
+        expectRoleTick(role, (std::string("|!)") + item.pair + "|").c_str(), 8, 0);
+        CHECK(txIdle());
+        finishCase();
+    }
+
     // The value is off by at most half a step. 0.29 * 100 is a little less than 29.
     struct Rounded { double sample; uint8_t precision; const char *pair; };
     for (const Rounded &item : {Rounded{0.29, 2, "!>"}, {0.4, 0, "!!"}, {0.6, 0, "!\""}, {90.6, 0, "\"!"},
@@ -1888,6 +1909,7 @@ static void mutateMapping()
     role.sensors[3] = 1;
     role.precision[0] = 2;
     role.precision[1] = 3;
+    role.factor[0] = role.factor[1] = 3;
     role.offset[0] = 75;
     role.offset[1] = -80;
 }

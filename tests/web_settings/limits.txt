@@ -208,6 +208,7 @@ igate_channel.sensor  0 1 2 3 4 5 6 7 8 9 10
 igate_channel.name  text 9
 igate_channel.unit  text 7
 igate_channel.precision  0..5 /1
+igate_channel.factor  -1000000..1000000
 igate_channel.offset  -1000000..1000000
 igate_channel.factor_a  -1000000..1000000
 igate_channel.factor_b  -1000000..1000000
@@ -216,6 +217,7 @@ digi_channel.sensor  0 1 2 3 4 5 6 7 8 9 10
 digi_channel.name  text 9
 digi_channel.unit  text 7
 digi_channel.precision  0..5 /1
+digi_channel.factor  -1000000..1000000
 digi_channel.offset  -1000000..1000000
 digi_channel.factor_a  -1000000..1000000
 digi_channel.factor_b  -1000000..1000000
@@ -224,6 +226,7 @@ tracker_channel.sensor  0 1 2 3 4 5 6 7 8 9 10
 tracker_channel.name  text 9
 tracker_channel.unit  text 7
 tracker_channel.precision  0..5 /1
+tracker_channel.factor  -1000000..1000000
 tracker_channel.offset  -1000000..1000000
 tracker_channel.factor_a  -1000000..1000000
 tracker_channel.factor_b  -1000000..1000000

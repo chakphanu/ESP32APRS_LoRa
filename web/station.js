@@ -47,7 +47,7 @@ const onEdit = (key, now) => {
 // page() gives the sheet that they are a part of.
 const channelItems = (group, page) => Array.from({ length: 5 }, (_, i) => later("CH A" + (i + 1), () => {
   const path = group + "/" + (i + 1);
-  const place = h("div", null, [...own(path, "sensor", "name", "unit", "precision"), factors(path), path + ".offset"].map(page().build));
+  const place = h("div", null, [...own(path, "sensor", "name", "unit", "precision"), factors(path), ...own(path, "factor", "offset")].map(page().build));
   sensorNames().then((nameOf) => place.prepend(page().add(path, { nameOf, onEdit }).node));
   return place;
 }));

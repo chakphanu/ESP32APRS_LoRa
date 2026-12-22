@@ -165,6 +165,7 @@ bool fw::aprs::capturePositionTelemetryPlan(
     PositionTelemetryPlan &plan,
     const uint8_t (&selectors)[telemetryBase91Channels],
     const uint8_t (&precision)[telemetryBase91Channels],
+    const float (&factor)[telemetryBase91Channels],
     const float (&offset)[telemetryBase91Channels])
 {
     plan = {};
@@ -176,6 +177,7 @@ bool fw::aprs::capturePositionTelemetryPlan(
     if (plan.channels.count)
     {
         memcpy(plan.precision, precision, sizeof(plan.precision));
+        memcpy(plan.factor, factor, sizeof(plan.factor));
         memcpy(plan.offset, offset, sizeof(plan.offset));
         plan.inputsVersion = fw::sensor::requestedInputsVersion();
     }
@@ -204,7 +206,7 @@ void fw::aprs::appendPositionTelemetry(LineWriter &line, uint16_t sequence, cons
 
         const double data = snapshot.value.sample[row];
         const double scale = pow(10.0, static_cast<double>(plan.precision[channel.slot]));
-        double value = (data + plan.offset[channel.slot]) * scale;
+        double value = (data * plan.factor[channel.slot] + plan.offset[channel.slot]) * scale;
         if (!std::isfinite(value))
             return;
         if (value < 0)

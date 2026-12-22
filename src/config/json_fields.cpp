@@ -156,7 +156,9 @@ constexpr Entry sensorRow[] = {
 
 #define CHANNELS(prefix, station)                                                                       \
     SAVED(prefix "TlmAvg", station##_tlm_avg), SAVED(prefix "TlmSen", station##_tlm_sensor),            \
-    SAVED(prefix "TlmPrec", station##_tlm_precision), SAVED(prefix "TlmOffset", station##_tlm_offset),  \
+    SAVED(prefix "TlmPrec", station##_tlm_precision),                                                   \
+    exact(SAVED_OR(prefix "TlmFactor", station##_tlm_factor, 1)),                                       \
+    SAVED(prefix "TlmOffset", station##_tlm_offset),                                                    \
     SAVED(prefix "TlmPARM", station##_tlm_PARM), SAVED(prefix "TlmUNIT", station##_tlm_UNIT),           \
     SAVED(prefix "TlmEQNS", station##_tlm_EQNS)
 // clang-format on

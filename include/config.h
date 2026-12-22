@@ -463,6 +463,7 @@ typedef struct Config_Struct
 	bool trk_tlm_avg[5];
 	uint8_t trk_tlm_sensor[5];
 	uint8_t trk_tlm_precision[5];
+	float trk_tlm_factor[5]; // Before the offset.
 	float trk_tlm_offset[5];
 	char trk_tlm_PARM[5][10];
 	char trk_tlm_UNIT[5][8];
@@ -471,6 +472,7 @@ typedef struct Config_Struct
 	bool digi_tlm_avg[5];
 	uint8_t digi_tlm_sensor[5];
 	uint8_t digi_tlm_precision[5];
+	float digi_tlm_factor[5]; // Before the offset.
 	float digi_tlm_offset[5];
 	char digi_tlm_PARM[5][10];
 	char digi_tlm_UNIT[5][8];
@@ -479,6 +481,7 @@ typedef struct Config_Struct
 	bool igate_tlm_avg[5];
 	uint8_t igate_tlm_sensor[5];
 	uint8_t igate_tlm_precision[5];
+	float igate_tlm_factor[5]; // Before the offset.
 	float igate_tlm_offset[5];
 	char igate_tlm_PARM[5][10];
 	char igate_tlm_UNIT[5][8];

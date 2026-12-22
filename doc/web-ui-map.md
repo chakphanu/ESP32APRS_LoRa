@@ -158,6 +158,7 @@ back what is stored. A field that the device refuses is marked and explained.
 | EQNS a | a | `igate_channel.factor_a` |
 | EQNS b | b | `igate_channel.factor_b` |
 | EQNS c | c | `igate_channel.factor_c` |
+| (new) | Factor | `igate_channel.factor` |
 | Offset |  | `igate_channel.offset` |
 
 ### [IGATE] Filter: Filter RF to Internet
@@ -321,6 +322,7 @@ The switch, the sensor channel and Sample or Average of a field are one choice n
 | EQNS a | a | `digi_channel.factor_a` |
 | EQNS b | b | `digi_channel.factor_b` |
 | EQNS c | c | `digi_channel.factor_c` |
+| (new) | Factor | `digi_channel.factor` |
 | Offset |  | `digi_channel.offset` |
 
 ## TRACKER
@@ -386,6 +388,7 @@ The switch, the sensor channel and Sample or Average of a field are one choice n
 | EQNS a | a | `tracker_channel.factor_a` |
 | EQNS b | b | `tracker_channel.factor_b` |
 | EQNS c | c | `tracker_channel.factor_c` |
+| (new) | Factor | `tracker_channel.factor` |
 | Offset |  | `tracker_channel.offset` |
 
 ## TLM

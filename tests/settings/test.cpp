@@ -469,7 +469,7 @@ static void testFilters()
 static void testChannels()
 {
     static Configuration config;
-    const auto run = [](void *live, uint8_t (&sensor)[5], uint8_t (&precision)[5], float (&offset)[5], char (&name)[5][10],
+    const auto run = [](void *live, uint8_t (&sensor)[5], uint8_t (&precision)[5], float (&factor)[5], float (&offset)[5], char (&name)[5][10],
                         char (&unit)[5][8], float (&factors)[5][3], bool (&average)[5]) {
         for (unsigned row = 0; row < channelCount; ++row)
         {
@@ -477,19 +477,19 @@ static void testChannels()
             const auto put = [&](const char *key, const Value &value) { assert(set(channelGroup, live, key, value, row) == Issue::None); };
             const std::string words = "Name" + std::to_string(row);
             put("sensor", number(row + 1)), put("name", text(words.c_str())), put("unit", text("mA")), put("precision", number(row));
-            put("offset", number(row + .5)), put("factor_a", number(row)), put("factor_b", number(-1. * row)), put("factor_c", number(100));
+            put("factor", number(row * 1000)), put("offset", number(row + .5)), put("factor_a", number(row)), put("factor_b", number(-1. * row)), put("factor_c", number(100));
             assert(set(channelGroup, live, "sensor", number(11), row) == Issue::OutOfRange);
             assert(limitsOf(channelGroup, 0, live).options.count == 11);
         }
         for (unsigned row = 0; row < channelCount; ++row)
         {
-            assert(sensor[row] == row + 1 && precision[row] == row && offset[row] == row + .5F && average[row]);
+            assert(sensor[row] == row + 1 && precision[row] == row && factor[row] == row * 1000.F && offset[row] == row + .5F && average[row]);
             assert(name[row] == "Name" + std::to_string(row) && !std::strcmp(unit[row], "mA"));
             assert(factors[row][0] == row && factors[row][1] == -1.F * row && factors[row][2] == 100);
         }
     };
 #define RUN(station) run(config.station##_tlm_avg, config.station##_tlm_sensor, config.station##_tlm_precision, \
-                         config.station##_tlm_offset, config.station##_tlm_PARM, config.station##_tlm_UNIT, \
+                         config.station##_tlm_factor, config.station##_tlm_offset, config.station##_tlm_PARM, config.station##_tlm_UNIT, \
                          config.station##_tlm_EQNS, config.station##_tlm_avg)
     RUN(igate);
     assert(!config.digi_tlm_sensor[0] && !config.trk_tlm_sensor[4]);
