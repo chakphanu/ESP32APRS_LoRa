@@ -34,10 +34,11 @@ bool snapshotMessages(MessageHistorySnapshot &out);
 constexpr size_t messageTextMax = 255;
 
 int pkgMsgUpdate(const char *call, std::string_view text, uint16_t msg_id, int8_t ack, bool rxtx = false);
-void sendAPRSMessage(const char *toCall, const char *message, bool encrypt);
-inline void sendAPRSMessage(const String &toCall, const String &message, bool encrypt)
+// False when nothing was sent: empty, too long for one line, or no usable key.
+bool sendAPRSMessage(const char *toCall, const char *message, bool encrypt);
+inline bool sendAPRSMessage(const String &toCall, const String &message, bool encrypt)
 {
-    sendAPRSMessage(toCall.c_str(), message.c_str(), encrypt);
+    return sendAPRSMessage(toCall.c_str(), message.c_str(), encrypt);
 }
 void handleIncomingAPRS(const char *line);
 void sendAPRSMessageRetry();

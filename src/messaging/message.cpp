@@ -65,19 +65,27 @@ void sendAck(std::string_view addressee, std::string_view number)
 
 } // namespace
 
-void sendAPRSMessage(const char *toCall, const char *message, bool encrypt)
+bool sendAPRSMessage(const char *toCall, const char *message, bool encrypt)
 {
     const uint16_t id = fw::messages::nextId();
     if (!*toCall || !*message)
-        return;
+        return false;
     char line[sizeof(txQueueType::Info)];
     const size_t length = formatMessage(toCall, message, encrypt, id, line, sizeof(line));
+    if (!length || strlen(message) > messageTextMax)
+    {
+        // Nothing can go out, now or on a retry, so history must not claim it.
+        ++status.dropCount;
+        log_w("Message to %s does not fit a line or cannot be encrypted", toCall);
+        return false;
+    }
     // Publish history before enqueueing so an immediate ACK can find it.
     const int8_t retries = config.msg_retry == 0 ? -2 : config.msg_retry;
     pkgMsgUpdate(toCall, message, id, retries, false);
     queueLine(line, length);
     log_d("Send APRS Message to %s msgID %d TNC2: %s", toCall, id, line);
     event_chatMessage(false);
+    return true;
 }
 
 void sendAPRSMessageRetry()

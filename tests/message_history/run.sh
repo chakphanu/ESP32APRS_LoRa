@@ -8,7 +8,7 @@ trap 'rm -rf "$tmp"' EXIT
 touch "$tmp/main.h" "$tmp/config.h"
 cp ../../include/message.h "$core/WString.cpp" "$core/WString.h" "$core/stdlib_noniso.h" ../ax25/host/pgmspace.h "$tmp/"
 printf '#define memcpy_P memcpy\n' >> "$tmp/pgmspace.h"
-printf '#include <ctime>\n#include "WString.h"\n#define log_d(...) ((void)0)\n' > "$tmp/Arduino.h"
+printf '#include <ctime>\n#include "WString.h"\n#define log_d(...) ((void)0)\n#define log_w(...) ((void)0)\n' > "$tmp/Arduino.h"
 printf '#define log_e(...) ((void)0)\n#define log_w(...) ((void)0)\n' > "$tmp/esp32-hal-log.h"
 sed -n '/^using fw::aprs::LineWriter;/,$p' ../../src/messaging/message.cpp > "$tmp/messages.inc"
 sed -n '/^String event_chatMessage(bool gethtml)/,/^}/p' ../../src/web/webservice.cpp > "$tmp/event.inc"

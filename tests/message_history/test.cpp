@@ -71,6 +71,7 @@ struct {
 static std::string sent;
 static unsigned sends;
 static bool ackOnSend, ackOnFormat;
+static const char *path = "WIDE1-1";
 static void receiveAck()
 {
     handleIncomingAPRS("HS5TQA-1>APRS::W1AW     :ack1");
@@ -80,7 +81,7 @@ fw::aprs::Route fw::aprs::messageRoute()
     assert(!locked);
     if (ackOnFormat)
         receiveAck();
-    return {config.msg_mycall, 0, config.msg_path, "WIDE1-1"};
+    return {config.msg_mycall, 0, config.msg_path, path};
 }
 uint8_t fw::aprs::messageChannels()
 {
@@ -324,12 +325,34 @@ static void checkCommandsAreText()
     clearHistory();
 }
 
+// A message that no line can hold is refused as a whole: it is not shown as
+// sent and no retries are spent on it.
+static void checkTooLong()
+{
+    const std::string text(messageTextMax, 'x');
+    const unsigned before = status.dropCount;
+    path = "WIDE1-1,WIDE2-2,TRACE3-3,HS5TQA-10";
+    assert(!sendAPRSMessage("HS5TQA-1", text.c_str(), false));
+    path = "WIDE1-1";
+    assert(status.dropCount == before + 1);
+    for (const auto &slot : slots)
+        assert(!slot.text);
+    assert(sendAPRSMessage("HS5TQA-1", text.c_str(), false) && status.dropCount == before + 1);
+    assert(slots[0].text == text);
+    // The retry ticket has no room for more, even where the line has.
+    path = "";
+    assert(!sendAPRSMessage("HS5TQA-1", (text + "x").c_str(), false) && !slots[1].text);
+    path = "WIDE1-1";
+    clearHistory();
+}
+
 int main()
 {
     checkSnapshots();
     checkRetries();
     checkCommandsAreText();
     checkWeb();
+    checkTooLong();
     checkConcurrent();
     puts("Message history, ACK, retry, page ownership and concurrency passed");
 }
