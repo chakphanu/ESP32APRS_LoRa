@@ -1,6 +1,5 @@
 #pragma once
 
-#include "display/present.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -16,8 +15,7 @@ typedef struct txDispStruct
 	char info[50];
 } txDisp;
 
-#if FW_HAS_DISPLAY
+// Both exist only with a display.
 // Queue a received TNC2 line of the given pkgType() if the display filter wants it.
 void pushRxDisp(const char *line, size_t length, uint16_t type);
 void pushTxDisp(uint8_t ch, const char *name, char *info);
-#endif

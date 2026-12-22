@@ -14,6 +14,7 @@
 #include "aprs/telemetry_internal.h"
 #include "aprs/tx.h"
 #include "app/power_activity.h"
+#include "display/present.h"
 #include "display/queue.h"
 #include "parse_aprs.h"
 #include "position/gnss.h"

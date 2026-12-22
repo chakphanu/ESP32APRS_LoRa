@@ -456,9 +456,8 @@ void loop()
     serviceBuoyHeartbeat();
     vTaskDelay(10 / portTICK_PERIOD_MS);
     serviceInput();
-#if FW_HAS_DISPLAY
-    serviceDisplay();
-#endif
+    if constexpr (fw::display::present)
+        serviceDisplay();
     serviceSdCard();
     servicePowerLifecycle();
 }

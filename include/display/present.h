@@ -7,3 +7,13 @@
 #else
 #define FW_HAS_DISPLAY 0
 #endif
+
+// The same inside a function: if constexpr (fw::display::present) costs nothing without one.
+namespace fw::display {
+inline constexpr bool present = FW_HAS_DISPLAY;
+#ifdef OLED
+inline constexpr bool oled = true;
+#else
+inline constexpr bool oled = false;
+#endif
+} // namespace fw::display

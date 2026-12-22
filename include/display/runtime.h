@@ -1,6 +1,5 @@
 #pragma once
 
-#include "display/present.h"
 #include <stdint.h>
 
 class String;
@@ -18,24 +17,20 @@ bool pressDisplayButton();
 // unless this is for good.
 void darkenDisplay(bool forGood = false);
 
-#if FW_HAS_DISPLAY
+// These exist only with a display.
 void startDisplay();
 void serviceDisplay();
 // The panel had no power. What it should show is drawn again.
 void displayContentLost();
-#ifndef OLED
-// The panel has no power from now on, until the device does not save power any more.
+// The panel has no power from now on, until the device does not save power any more. Not of an OLED.
 void invalidateTftPower();
-#endif
-#endif
 
 void initBootDisplay(int BootReason);
 void finishBootDisplay();
 
-#ifdef OLED
+// These exist only with an OLED.
 void showFactoryResetMessage();
 // Task context, serialized with display rendering. Call after known rail loss.
 void invalidateOledPower();
 // Try one restore on the boot-approved panel binding; caller schedules retries.
 bool restoreOled();
-#endif

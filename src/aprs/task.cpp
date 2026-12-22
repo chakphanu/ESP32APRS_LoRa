@@ -125,14 +125,14 @@ void weatherCycle(char *sts)
         fw::power::noteStandbyActivity(5000);
         log_d("WX_REPORT: %s", frame->text);
         pkgTxPush(frame->text, attempt.length, 0, plan.channels);
-#ifdef OLED
-        sprintf(sts, "--src call--\n%s\nDelay: %dms.", plan.mycall, (plan.interval * 1000));
-        pushTxDisp(TXCH_RF, "WX REPORT", sts);
-#endif
+        if constexpr (fw::display::oled) // Never on a colour display.
+        {
+            sprintf(sts, "--src call--\n%s\nDelay: %dms.", plan.mycall, (plan.interval * 1000));
+            pushTxDisp(TXCH_RF, "WX REPORT", sts);
+        }
     }
     // On every attempt with a snapshot. The text buffer is reused for it.
     publishWeather(*frame);
-    (void)sts;
 }
 
 // Format and queue one position report. The line lives on the stack of these
@@ -156,6 +156,21 @@ __attribute__((noinline)) void queueStationReport(size_t (*format)(const Station
     log_d("%s_POSITION: %s", format == igateReport ? "IGATE" : "DIGI", line);
     if (length)
         pkgTxPush(line, length, 0, channels);
+}
+
+[[maybe_unused]] void showTrackerReport(bool gps, char *sts)
+{
+    if (gps)
+        sprintf(sts, "POSITION GPS\nSPD %dkPh/%d\nINTERVAL %ds", SB_SPEED, SB_HEADING, tx_interval);
+    else
+        sprintf(sts, "POSITION FIX\nINTERVAL %ds", tx_interval);
+    char name[sizeof(txDisp::name)];
+    fw::aprs::LineWriter label(name, sizeof(name));
+    if (strlen(config.trk_item) > 3)
+        label.append(config.trk_item);
+    else
+        appendStation(label, fw::aprs::trackerRoute());
+    pushTxDisp(TXCH_RF, name, sts);
 }
 
 } // namespace
@@ -442,25 +457,8 @@ void taskAPRS(void *pvParameters)
                 tx_counter = 0;
                 EVENT_TX_POSITION = 0;
                 last_heading = SB_HEADING;
-#if FW_HAS_DISPLAY
-                if (trackerGps)
-                {
-                    sprintf(sts, "POSITION GPS\nSPD %dkPh/%d\nINTERVAL %ds", SB_SPEED, SB_HEADING, tx_interval);
-                    // else
-                    //     sprintf(sts, "POSITION GPS\nGPS INVALID\nINTERVAL %ds", tx_interval);
-                }
-                else
-                {
-                    sprintf(sts, "POSITION FIX\nINTERVAL %ds", tx_interval);
-                }
-                char name[sizeof(txDisp::name)];
-                fw::aprs::LineWriter label(name, sizeof(name));
-                if (strlen(config.trk_item) > 3)
-                    label.append(config.trk_item);
-                else
-                    appendStation(label, fw::aprs::trackerRoute());
-                pushTxDisp(TXCH_RF, name, sts);
-#endif
+                if constexpr (fw::display::present)
+                    showTrackerReport(trackerGps, sts);
             }
         }
 
@@ -498,10 +496,9 @@ void taskAPRS(void *pvParameters)
                     snprintf(call, sizeof(call), "%s", incomingPacket.src.call);
 
                 const int idx = pkgListUpdate(rxHistory, call, tnc2.c_str(), rxType, 0, &rxInfo);
-#if FW_HAS_DISPLAY
-                if (idx >= 0 && config.dispRF)
-                    pushRxDisp(tnc2.c_str(), tnc2.length(), rxType);
-#endif
+                if constexpr (fw::display::present)
+                    if (idx >= 0 && config.dispRF)
+                        pushRxDisp(tnc2.c_str(), tnc2.length(), rxType);
                 if (config.msg_enable && (rxType & FILTER_MESSAGE))
                     handleIncomingAPRS(tnc2.c_str());
 
@@ -587,9 +584,8 @@ void taskAPRS(void *pvParameters)
                             sprintf(sts, "POSITION FIX\nINTERVAL %ds", int(fw::aprs::igateInterval()));
 
                         queueStationReport(igateReport, position, telemetryText, fw::aprs::igateChannels());
-#if FW_HAS_DISPLAY
-                        pushTxDisp(TXCH_RF, "TX IGATE", sts);
-#endif
+                        if constexpr (fw::display::present)
+                            pushTxDisp(TXCH_RF, "TX IGATE", sts);
                     }
                 }
             }
@@ -685,9 +681,8 @@ void taskAPRS(void *pvParameters)
                             sprintf(sts, "POSITION FIX\nINTERVAL %ds", int(fw::aprs::digiInterval()));
 
                         queueStationReport(digiReport, position, telemetryText, fw::aprs::digiChannels());
-#if FW_HAS_DISPLAY
-                        pushTxDisp(TXCH_RF, "TX DIGI POS", sts);
-#endif
+                        if constexpr (fw::display::present)
+                            pushTxDisp(TXCH_RF, "TX DIGI POS", sts);
                     }
                 }
             }
@@ -737,10 +732,11 @@ void taskAPRS(void *pvParameters)
                             log_d("DIGI_REPEAT: %s", tnc2.c_str());
                             log_d("DIGI delay=%d ms.", digiDelay);
                             status.digiCount++;
-#if FW_HAS_DISPLAY
-                            sprintf(sts, "--src call--\n%s\nDelay: %dms.", incomingPacket.src.call, digiDelay);
-                            pushTxDisp(TXCH_DIGI, "DIGI REPEAT", sts);
-#endif
+                            if constexpr (fw::display::present)
+                            {
+                                sprintf(sts, "--src call--\n%s\nDelay: %dms.", incomingPacket.src.call, digiDelay);
+                                pushTxDisp(TXCH_DIGI, "DIGI REPEAT", sts);
+                            }
                         }
                         else if (tnc2.length() < sizeof(txQueueType::Info))
                             status.dropCount++;

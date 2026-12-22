@@ -574,18 +574,18 @@ void taskNetwork(void *pvParameters)
                                 handleIncomingAPRS(raw);
                             }
                             int idx = pkgListUpdate(isHistory, srcCall, raw, type, 1);
-#if FW_HAS_DISPLAY
-                            if (idx >= 0 && config.dispINET)
-                                pushRxDisp(raw, rawSize, type);
-#endif
+                            if constexpr (fw::display::present)
+                                if (idx >= 0 && config.dispINET)
+                                    pushRxDisp(raw, rawSize, type);
                             // History and display have consumed the original Internet line.
                             if (fw::aprs::sendDownlink(raw, rawSize, type))
                             {
-#if FW_HAS_DISPLAY
-                                char sts[50];
-                                snprintf(sts, sizeof(sts), "--SRC CALL--\n%s\n", srcCall);
-                                pushTxDisp(TXCH_3PTY, "TX INET->RF", sts);
-#endif
+                                if constexpr (fw::display::present)
+                                {
+                                    char sts[50];
+                                    snprintf(sts, sizeof(sts), "--SRC CALL--\n%s\n", srcCall);
+                                    pushTxDisp(TXCH_3PTY, "TX INET->RF", sts);
+                                }
                                 log_d("INET2RF: %s\n", raw);
                             }
                         }

@@ -4,11 +4,8 @@
 #include "board/power_state.h"
 #include "bus/i2c.h"
 #include "pmu_pins.h"
-#include "display/present.h"
-
-#if FW_HAS_DISPLAY
 #include "display/runtime.h"
-#endif
+
 #if FW_HAS_IP5306
 #include "ip5306.h"
 #endif

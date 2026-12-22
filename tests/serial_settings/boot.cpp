@@ -1,6 +1,7 @@
 #include "config/serial_settings.h"
 #include "config.h"
 #include "config_persistence.h"
+#include "display/present.h"
 #include <memory>
 
 Configuration config;
@@ -20,6 +21,7 @@ int digitalRead(int)
 }
 void delay(unsigned) {}
 void LED_Status(int, int, int) {}
+void showFactoryResetMessage(); // This board has no display.
 void log_d(const char *) {}
 static unsigned errors = 0;
 void log_e(const char *) { ++errors; }

@@ -4,6 +4,7 @@
 #include "main.h"
 #include "board/boot_pin.h"
 #include "config_persistence.h"
+#include "display/present.h"
 #include "display/runtime.h"
 #include "messaging/signed_at.h"
 
@@ -26,9 +27,8 @@ void checkFactoryResetButton(int BootReason)
             if (!fw::signed_at::forgetKey())
                 log_e("The key of the signed commands is still stored");
             log_d("Manual Default configure!");
-#ifdef OLED
-            showFactoryResetMessage();
-#endif
+            if constexpr (fw::display::oled)
+                showFactoryResetMessage();
             while (digitalRead(BOOT_PIN) == LOW)
             {
                 delay(500);

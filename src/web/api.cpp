@@ -106,11 +106,7 @@ bool describeSystem(JsonObject &json, const Shown &shown)
 #else
     json.flag("log", false);
 #endif
-#if FW_HAS_DISPLAY
-    json.flag("display", true);
-#else
-    json.flag("display", false);
-#endif
+    json.flag("display", display::present);
     json.number("uarts", settings::uartCount);
     json.number("i2c_buses", settings::i2cCount);
     return true;
