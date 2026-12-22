@@ -1,89 +1,98 @@
 #include "board_defaults.h"
 
 #include "main.h"
-#include "board/pmu_pins.h"
-#include "board/radio_drive.h"
-#include "board/t_beam_1w_pins.h"
+#include "board/profile.h"
 
 namespace fw::settings {
 namespace {
 
-struct RadioPins
+void setRadio(RadioConfig &radio, const fw::board::Radio &from)
 {
-    int8_t cs, sclk, miso, mosi, reset;
-    int8_t dio0; // BUSY of an SX126x
-    int8_t dio1 = -1;
-    int8_t rxEnable = -1;
-};
-
-[[maybe_unused]] void setRadio(RadioConfig &radio, uint8_t type, const RadioPins &pins)
-{
-    radio.en = true;
-    radio.type = type;
-    radio.nss_gpio = pins.cs;
-    radio.sclk_gpio = pins.sclk;
-    radio.miso_gpio = pins.miso;
-    radio.mosi_gpio = pins.mosi;
-    radio.reset_gpio = pins.reset;
-    radio.dio0_gpio = pins.dio0;
-    radio.dio1_gpio = pins.dio1;
+    radio.power = from.drive.factory;
+    if (!from.chip)
+        return;
+    radio.pa = from.gain;
+    radio.max_power = from.maxOutput;
+    radio.lna_ext = from.rxGain;
+    radio.freq_offset = from.offset;
+    if (from.vhf)
+    {
+        radio.freq = 144.410;
+        radio.bw = 10.4F;
+        radio.sf = 8;
+        radio.cr = 5;
+    }
+    radio.en = from.on;
+    radio.type = from.chip;
+    radio.nss_gpio = from.pins.cs;
+    radio.sclk_gpio = from.pins.sclk;
+    radio.miso_gpio = from.pins.miso;
+    radio.mosi_gpio = from.pins.mosi;
+    radio.reset_gpio = from.pins.reset;
+    radio.dio0_gpio = from.pins.dio0;
+    radio.dio1_gpio = from.pins.dio1;
+    radio.dio2_gpio = from.pins.dio2;
     radio.tx_gpio = -1;
-    radio.rx_gpio = pins.rxEnable;
-    radio.tx_active = 1;
+    radio.rx_gpio = from.pins.rxEnable;
+    radio.tx_active = from.pins.txLevel;
     radio.rx_active = 1;
     radio.reset_active = 0;
     radio.nss_active = 0;
 }
 
-// Slow and narrow, for the 2 m band.
-[[maybe_unused]] void setVhf(RadioConfig &radio, int32_t offset)
-{
-    radio.freq = 144.410;
-    radio.freq_offset = offset;
-    radio.bw = 10.4F;
-    radio.sf = 8;
-    radio.cr = 5;
-}
+constexpr bool known(const fw::board::Uart &uart) { return uart.rx >= 0 || uart.tx >= 0; }
 
-[[maybe_unused]] void setUart0Pins(Configuration &config, int8_t rx, int8_t tx)
+// What a board has no pins for stays as defaultConfig() has set it.
+void setFromProfile(Configuration &config)
 {
-    config.uart0_rx_gpio = rx;
-    config.uart0_tx_gpio = tx;
-}
+    constexpr const fw::board::Profile &board = fw::board::profile;
+    if (board.accessPoint)
+        setText(config.wifi_ap_ssid, board.accessPoint);
+    setRadio(config.rf, board.radio[0]);
+#ifdef RF2
+    setRadio(config.rf1, board.radio[1]);
+#endif
 
-[[maybe_unused]] void setUart1(Configuration &config, int8_t rx, int8_t tx, uint32_t baud = 9600)
-{
-    config.uart1_enable = true;
-    config.uart1_baudrate = baud;
-    config.uart1_rx_gpio = rx;
-    config.uart1_tx_gpio = tx;
-}
+    if (known(board.uart0))
+    {
+        config.uart0_rx_gpio = board.uart0.rx;
+        config.uart0_tx_gpio = board.uart0.tx;
+        if (board.uart0.on)
+            config.uart0_enable = true;
+        if (board.uart0.baud)
+            config.uart0_baudrate = board.uart0.baud;
+    }
+    if (known(board.uart1))
+    {
+        config.uart1_rx_gpio = board.uart1.rx;
+        config.uart1_tx_gpio = board.uart1.tx;
+        config.uart1_enable = board.uart1.on;
+        if (board.uart1.baud)
+            config.uart1_baudrate = board.uart1.baud;
+    }
+    if (board.gnss)
+    {
+        config.gnss_enable = true;
+        config.gnss_channel = 2;
+    }
 
-[[maybe_unused]] void setGnssOnUart1(Configuration &config, int8_t rx, int8_t tx, uint32_t baud = 9600)
-{
-    config.gnss_enable = true;
-    config.gnss_channel = 2;
-    setUart1(config, rx, tx, baud);
-}
-
-[[maybe_unused]] void setI2c(Configuration &config, int8_t sda, int8_t sck)
-{
-    config.i2c_enable = true;
-    config.i2c_sda_pin = sda;
-    config.i2c_sck_pin = sck;
-}
-
-[[maybe_unused]] void setI2c1(Configuration &config, int8_t sda, int8_t sck)
-{
-    config.i2c1_enable = true;
-    config.i2c1_sda_pin = sda;
-    config.i2c1_sck_pin = sck;
-}
-
-[[maybe_unused]] void setPower(Configuration &config, int8_t pin, bool active)
-{
-    config.pwr_gpio = pin;
-    config.pwr_active = active;
+    if (!board.display)
+        config.oled_enable = config.i2c_enable = false;
+    if (board.i2c.sda >= 0)
+    {
+        config.i2c_enable = board.i2c.on;
+        config.i2c_sda_pin = board.i2c.sda;
+        config.i2c_sck_pin = board.i2c.scl;
+    }
+    if (board.i2c1.sda >= 0)
+    {
+        config.i2c1_enable = true;
+        config.i2c1_sda_pin = board.i2c1.sda;
+        config.i2c1_sck_pin = board.i2c1.scl;
+    }
+    config.pwr_gpio = board.power.pin;
+    config.pwr_active = board.power.level;
+    config.at_cmd_uart = board.atPort;
 }
 
 [[maybe_unused]] void setTrackerChannel(Configuration &config, unsigned index, uint8_t sensor, uint8_t precision,
@@ -100,49 +109,11 @@ struct RadioPins
 
 void setBoardDefaults(Configuration &config)
 {
-    config.rf.power = fw::board::radioDrive(1).factory;
-#ifdef RF2
-    config.rf1.power = fw::board::radioDrive(2).factory;
-#endif
+    setFromProfile(config);
 
-#ifdef TTGO_LORA32_V1
-    setRadio(config.rf, RF_SX1276, {18, 5, 19, 27, 14, 26});
-    setUart0Pins(config, 3, 1);
-    setI2c(config, 4, 15);
-    setPower(config, -1, 0);
-
-#elif defined(TTGO_T1)
-    setRadio(config.rf, RF_SX1278, {27, 14, 2, 15, 26, 25});
-    setUart0Pins(config, 3, 1);
-    config.uart1_rx_gpio = 32;
-    config.uart1_tx_gpio = 33;
-    setI2c(config, 22, 21);
-    setPower(config, -1, 0);
-
-#elif defined(TTGO_LORA32_V1_6)
-    setRadio(config.rf, RF_SX1276, {18, 5, 19, 27, 23, 26, 33});
-    config.rf.dio2_gpio = 32;
-    setUart0Pins(config, 3, 1);
-    setI2c(config, 21, 22);
-    setPower(config, -1, 0);
-
-#elif defined(TTGO_LORA32_V21)
-    setRadio(config.rf, RF_SX1278, {18, 5, 19, 27, 23, 26, 33});
-    config.rf.dio2_gpio = 32;
-    setUart0Pins(config, 3, 1);
-    setI2c(config, 21, 22);
-    setPower(config, -1, 0);
-
-#elif defined(LORA_TRACKER)
-    setRadio(config.rf, RF_SX1262, {8, 10, 6, 7, 5, 4, 3});
-    setPower(config, 2, 0);
-    config.oled_enable = false;
-    config.i2c_enable = false;
-    config.i2c_sda_pin = 21;
-    config.i2c_sck_pin = 20;
+// What is a choice for the use of a device and not a part of its board.
+#if defined(LORA_TRACKER)
     config.uart0_enable = false;
-    setGnssOnUart1(config, 19, -1);
-    setText(config.wifi_ap_ssid, "LoRaTracker");
     setSensor(config.sensor[0], true, 2, 0, SENSOR_BAT_VOLTAGE, "Battery", 0.00768F);
     setSensor(config.sensor[1], true, 18, 0, SENSOR_SAT_NUM, "Satellite");
     config.trk_interval = 10;
@@ -158,114 +129,8 @@ void setBoardDefaults(Configuration &config)
     setText(config.tlm0_mycall, name);
     setText(config.wx_mycall, name);
 
-#elif defined(HT_CT62)
-    setRadio(config.rf, RF_SX1262, {8, 10, 6, 7, 5, 4, 3});
-    config.oled_enable = false;
-    config.i2c_enable = false;
-
-#elif defined(ESP32C3_MINI)
-    setRadio(config.rf, RF_SX1268, {1, 10, 4, 3, -1, 7});
-    config.rf.en = false;
-    setUart0Pins(config, 20, 21);
-    setI2c(config, 5, 6);
-    setPower(config, 8, 0);
-
-#elif defined(ESP32_C6_DEVKIT)
-    setRadio(config.rf, RF_SX1262, {8, 10, 6, 7, 5, 4, 3});
-
-#elif defined(ESP32_DIY_LoRa_GPS)
-    setRadio(config.rf, RF_SX1278, {18, 5, 19, 27, 14, 26, 33});
-    setUart0Pins(config, 3, 1);
-    setI2c(config, 4, 15);
-    setPower(config, 21, 0);
-    setGnssOnUart1(config, 12, -1);
-
-#elif defined(TTGO_T_Beam_V1_2)
-    setRadio(config.rf, RF_SX1278, {18, 5, 19, 27, 23, 26});
-    setUart1(config, 34, 12);
-    setI2c(config, 13, 14);
-    setI2c1(config, PMU_I2C_SDA, PMU_I2C_SCL);
-    config.at_cmd_uart = 2;
-
-#elif defined(T_BEAM_S3_SUPREME)
-    setRadio(config.rf, RF_SX1262, {10, 12, 13, 11, 5, 4, 1});
-    setUart0Pins(config, 3, 1);
-    setGnssOnUart1(config, 9, 8);
-    setI2c(config, 17, 18);
-    setI2c1(config, PMU_I2C_SDA, PMU_I2C_SCL);
-    config.at_cmd_uart = 4;
-
-#elif defined(T_BEAM_S3_BPF)
-    // Pin 39 switches the LNA of the module on for RX.
-    setRadio(config.rf, RF_SX1278, {1, 12, 13, 11, 18, 14, 21, 39});
-    setVhf(config.rf, 0);
-    setUart0Pins(config, 44, 43);
-    setGnssOnUart1(config, 5, 6);
-    setI2c(config, PMU_I2C_SDA, PMU_I2C_SCL);
-    config.at_cmd_uart = 4;
-
-#elif defined(T_BEAM_S3_1W)
-    namespace pins = fw::board::tbeam1w;
-    // The RX/TX RF path is switched by the SX1262 DIO2; the module Ctrl pin
-    // only powers the RX LNA (HIGH in RX, LOW in TX and idle).
-    setRadio(config.rf, RF_SX1262, {pins::radioCs, pins::radioSck, pins::radioMiso, pins::radioMosi, pins::radioReset,
-                                    pins::radioBusy, pins::radioDio1, pins::radioLna});
-    config.rf.tx_active = 0;
-    // SX1262 drive level; the module PA adds ~12 dBm (22 dBm -> 32 dBm).
-    config.rf.pa = 19;
-    config.rf.max_power = 36;
-    config.rf.lna_ext = 15;
-    config.uart0_enable = false;
-    setUart0Pins(config, 44, 43);
-    setGnssOnUart1(config, 5, 6);
-    setI2c(config, 8, 9);
-    config.at_cmd_uart = 4;
-    setPower(config, pins::radioPower, 1);
-
-#elif defined(HELTEC_V3_GPS)
-    setRadio(config.rf, RF_SX1262, {8, 9, 11, 10, 12, 13, 14});
-    setUart1(config, 19, 20);
-    setI2c(config, 17, 18);
-    setPower(config, 36, 0);
-    config.at_cmd_uart = 2;
-
-#elif defined(APRS_LORA_HT)
-    setRadio(config.rf, RF_SX1268, {17, 18, 8, 10, 11, 14, 45});
-    config.rf.pa = 15;
-    config.rf.max_power = 30;
-    config.rf.lna_ext = 5;
-    setGnssOnUart1(config, 44, 43);
-    setI2c(config, 21, 47);
-    setPower(config, 41, 1);
-    setText(config.wifi_ap_ssid, "LoRa_HT");
-    config.at_cmd_uart = 4;
-
-#elif defined(HELTEC_HTIT_TRACKER)
-    setRadio(config.rf, RF_SX1262, {8, 9, 11, 10, 12, 13, 14});
-    setGnssOnUart1(config, 33, 34, 115200);
-    setPower(config, 3, 1);
-    config.at_cmd_uart = 4;
-
-#elif defined(APRS_LORA_DONGLE)
-    setRadio(config.rf, RF_SX1278, {11, 18, 8, 10, 12, 13, 14});
-#ifdef VHF
-    setVhf(config.rf, 1300);
-#endif
-    config.uart0_enable = true;
-    config.uart0_baudrate = 9600;
-    setUart0Pins(config, 44, 43);
-    setGnssOnUart1(config, 4, 5);
-    setI2c(config, 21, 47);
-    setPower(config, 17, 1);
-    config.at_cmd_uart = 4;
-
 #elif defined(NAWS4)
-    setRadio(config.rf, RF_SX1278, {17, 11, 15, 10, 9, 7});
-    config.rf.freq_offset = 2500;
     config.rf.rx_boost = false;
-
-    setRadio(config.rf1, RF_SX1278, {16, 11, 15, 10, 46, 6, 5});
-    setVhf(config.rf1, 1300);
     config.rf1.sync = 0x12;
     config.rf1.preamble = 8;
     config.rf1.lna = 1;
@@ -277,16 +142,8 @@ void setBoardDefaults(Configuration &config)
     config.rf1.rx_boost = false;
 
     config.gnss_channel = 3;
-    config.uart0_enable = true;
-    setUart0Pins(config, 44, 43);
-    config.uart1_baudrate = 115200;
-    config.uart1_rx_gpio = 42;
-    config.uart1_tx_gpio = 41;
     config.uart2_enable = true;
     config.uart2_rx_gpio = 38;
-    setI2c(config, 13, 14);
-    setI2c1(config, 21, 47);
-    config.oled_enable = false;
 
     setSensor(config.sensor[0], true, 15, 0, SENSOR_TEMPERATURE, "Temperature", 1, 60);
     setSensor(config.sensor[1], true, 15, 1, SENSOR_HUMIDITY, "Humidity", 1, 60);
@@ -313,6 +170,7 @@ void setBoardDefaults(Configuration &config)
     config.ppp_rst_active = 1;
     config.ppp_dtr_gpio = 39;
     config.ppp_ri_gpio = 40;
+
 #elif defined(BV5DJ_BOARD)
     // Nobody knows the bus of its radio. The one in config.h has pins of the flash here.
     config.rf.nss_gpio = config.rf.sclk_gpio = config.rf.miso_gpio = config.rf.mosi_gpio = -1;
@@ -321,7 +179,6 @@ void setBoardDefaults(Configuration &config)
 #ifdef BUOY // Together with one of the boards above.
     setText(config.wifi_ap_ssid, "CBBT00");
     config.log |= LOG_TRACKER;
-    setPower(config, 2, 1);
     setText(config.trk_symbol, "\\N");
     config.trk_loc2inet = true;
     config.trk_smartbeacon = false;
@@ -331,8 +188,6 @@ void setBoardDefaults(Configuration &config)
     config.aprs_port = 24580;
     setText(config.igate_mycall, "CBBT0");
     setText(config.trk_mycall, "CBBT0");
-    config.rf.en = true;
-    setGnssOnUart1(config, 19, 18);
     config.wifi_sta[1].enable = true;
     setText(config.wifi_sta[1].wifi_ssid, "BUOY");
     setText(config.wifi_sta[1].wifi_pass, "aprsthnetwork");
