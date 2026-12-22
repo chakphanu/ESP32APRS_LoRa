@@ -7,7 +7,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 python3 generate.py "$tmp/fields.inc"
 mkdir "$tmp/sensors"
-cp ../../include/sensors/data.h ../../include/sensors/fan.h "$tmp/sensors/"
+cp ../../include/sensors/data.h ../../include/sensors/fan.h ../../include/sensors/quantity.h "$tmp/sensors/"
 cp ../../include/config.h ../../include/command_mode.h ../../include/sensor.h "$core/WString.cpp" "$core/WString.h" "$core/stdlib_noniso.h" "$tmp/"
 touch "$tmp/main.h"
 printf '#include <stdint.h>\n' > "$tmp/Arduino.h"
