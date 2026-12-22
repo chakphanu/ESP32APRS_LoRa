@@ -59,6 +59,9 @@ time_t syncClock(const PositionData &gnss, float timeZone)
     return nowTime;
 }
 
+// Without a current speed/course reading (motionValid false) the receiver
+// gives no motion: speed and course keep the caller's values. The position
+// history advances either way.
 void updateMotion(const PositionData &gnss, time_t nowTime,
                   double &speed, double &course)
 {
@@ -66,7 +69,7 @@ void updateMotion(const PositionData &gnss, time_t nowTime,
         lastTimeStamp = nowTime;
     time_t tdiff = nowTime - lastTimeStamp;
     const double spd = gnss.speedKmh();
-    if (spd < 5)
+    if (gnss.motionValid && spd < 5)
     {
         double dist = TinyGPSPlus::distanceBetween(LastLng, LastLat, gnss.longitude, gnss.latitude);
         course = aprsParse.direction(LastLng, LastLat, gnss.longitude, gnss.latitude);
@@ -90,12 +93,24 @@ void updateMotion(const PositionData &gnss, time_t nowTime,
 
 constexpr char commonHeader[] = "dd/mm/yyyy h:m:s,Latitude,Longitude,Speed(kph),Course(\302\260)";
 
+// A fixed station does not move. A receiver row has motion only while its
+// speed/course is a current reading.
+bool motionKnown(const PositionData &row)
+{
+    return row.source == fw::position::Source::Fixed || row.motionValid;
+}
+
+// Unknown motion leaves the speed and course cells empty; the column count
+// stays the same.
 void formatRow(char *data, const struct tm &tmstruct,
-               double lat, double lon, double speed, double course)
+               double lat, double lon, bool known, double speed, double course)
 {
     char datetime[30];
     sprintf(datetime, "%d-%02d-%02d %02d:%02d:%02d", (tmstruct.tm_year) + 1900, (tmstruct.tm_mon) + 1, tmstruct.tm_mday, tmstruct.tm_hour, tmstruct.tm_min, tmstruct.tm_sec);
-    sprintf(data, "%s,%0.5f,%0.5f,%0.2f,%d", datetime, lat, lon, speed, (int)course);
+    if (known)
+        sprintf(data, "%s,%0.5f,%0.5f,%0.2f,%d", datetime, lat, lon, speed, (int)course);
+    else
+        sprintf(data, "%s,%0.5f,%0.5f,,", datetime, lat, lon);
 }
 
 struct TelemetryColumns {
@@ -193,7 +208,7 @@ void logTelemetry(TelemetryPlan &plan, const char *prefix,
     }
 
     char data[200];
-    formatRow(data, tmstruct, row.latitude, row.longitude, speed, course);
+    formatRow(data, tmstruct, row.latitude, row.longitude, motionKnown(row), speed, course);
     for (int i = 0; i < 5; i++)
     {
         if (columns.channels[i] == 0)
@@ -284,7 +299,8 @@ void logWeather(const fw::storage::WeatherLog &report)
     }
 
     char data[500];
-    formatRow(data, tmstruct, report.station.latitude, report.station.longitude, speed, course);
+    formatRow(data, tmstruct, report.station.latitude, report.station.longitude,
+              motionKnown(report.station), speed, course);
     for (size_t i = 0; i < count; i++)
     {
         const auto &field = report.fields[i];

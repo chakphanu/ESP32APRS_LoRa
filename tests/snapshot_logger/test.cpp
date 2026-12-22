@@ -79,6 +79,7 @@ void reset()
     positionSource.value.speedCentiKnots = 540;
     positionSource.value.courseDeg = 90;
     positionSource.value.valid = true;
+    positionSource.value.motionValid = true;
     positionSource.value.source = fw::position::Source::Gnss;
     existing = failOpen = headerMutation = closed = false;
     lines.clear();
@@ -281,6 +282,29 @@ void checkPositionLog(const Role &entry)
     assert(LastLat == 13.1 && LastLng == 100.2 && lastTimeStamp == fakeNow);
     assert(gnssCopies == 0);
 
+    // No current motion reading: empty speed and course cells, same column
+    // count, and the position history still advances.
+    reset();
+    fix = positionSource.value;
+    fix.speedCentiKnots = 54;
+    fix.motionValid = false;
+    distanceResult = 0.02;
+    lastTimeStamp = fakeNow - 20;
+    entry.logPosition(fix);
+    assert(lines.back() == "2023-11-14 22:13:20,13.10000,100.20000,,");
+    assert(LastLat == 13.1 && LastLng == 100.2 && lastTimeStamp == fakeNow);
+
+    // A fixed row keeps its zero motion when the receiver has none, instead
+    // of the speed and course derived from the receiver.
+    reset();
+    positionSource.value.speedCentiKnots = 54;
+    positionSource.value.motionValid = false;
+    distanceResult = 0.02;
+    lastTimeStamp = fakeNow - 20;
+    call(entry);
+    checkRow("0.00,0");
+    assert(LastLat == 13.1 && LastLng == 100.2 && lastTimeStamp == fakeNow);
+
     reset();
     fix = positionSource.value;
     fix.timeValid = true;
@@ -378,6 +402,17 @@ void checkWeather()
     station.courseDeg = 0;
     logWeather(report);
     checkRow("0.00,0,100.25,100.25,11.25,101.25,12.25,12.25,105.25,0.00,104.25,105.25");
+
+    // A GNSS station without a current motion reading: empty speed and
+    // course cells, same column count.
+    reset();
+    auto moving = positionSource.value;
+    moving.motionValid = false;
+    const fw::storage::WeatherLog unknown{samples, moving, moving, fields, WX_SENSOR_NUM, columns};
+    logWeather(unknown);
+    assert(lines.back() == "2023-11-14 22:13:20,13.10000,100.20000,,,100.25,100.25,11.25,101.25,"
+                           "12.25,12.25,105.25,0.00,104.25,105.25");
+    assert(LastLat == 13.1 && LastLng == 100.2);
 
     reset();
     gnss.timeValid = true;
