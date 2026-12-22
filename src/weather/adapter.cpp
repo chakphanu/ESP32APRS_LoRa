@@ -34,13 +34,6 @@ fw::wx::Summary published{};
 portMUX_TYPE publishedMux = portMUX_INITIALIZER_UNLOCKED;
 uint32_t cycleId = 0;
 
-// Legacy t-field conversion differs between the two ESP32 architectures.
-#ifdef __riscv
-constexpr auto negativeTemperature = fw::wx::NegativeTemperature::ClampToZero;
-#else
-constexpr auto negativeTemperature = fw::wx::NegativeTemperature::WrapAsUnsigned;
-#endif
-
 // The ring lives for the boot. Cold allocation can be retried after failure.
 RainEntry *rainStorage()
 {
@@ -210,7 +203,7 @@ bool captureLive(Live &out)
 size_t renderAprs(ReportFrame &frame, char *out, size_t capacity)
 {
     project(frame.view, summary, frame.plan.bindings, frame.sensors, Report::Aprs);
-    return formatAprs(frame.view, mslAltitude, out, capacity, negativeTemperature);
+    return formatAprs(frame.view, mslAltitude, out, capacity);
 }
 
 size_t renderJson(ReportFrame &frame, bool average, char *out, size_t capacity)
@@ -232,7 +225,7 @@ int getRawWx(char *out, size_t capacity)
         emptyOutput(out, capacity);
         return 0;
     }
-    return static_cast<int>(fw::wx::formatAprs(view, mslAltitude, out, capacity, negativeTemperature));
+    return static_cast<int>(fw::wx::formatAprs(view, mslAltitude, out, capacity));
 }
 
 int getRawWx(char *out)

@@ -556,13 +556,10 @@ void legacyByteIdentity()
         WeatherData view{};
         project(view, summary, plan, input, Report::Aprs);
         assert(sameText(before, renderAprs(view)));
-        for (auto negative : {NegativeTemperature::ClampToZero, NegativeTemperature::WrapAsUnsigned})
-        {
-            Rendered a{}, b{};
-            a.length = formatAprs(shared, 0, a.text, sizeof(a.text), negative);
-            b.length = formatAprs(view, 0, b.text, sizeof(b.text), negative);
-            assert(sameText(a, b));
-        }
+        Rendered a{}, b{};
+        a.length = formatAprs(shared, 0, a.text, sizeof(a.text));
+        b.length = formatAprs(view, 0, b.text, sizeof(b.text));
+        assert(sameText(a, b));
         assert(view.rain24hr == shared.rain24hr && view.rainmidnight == shared.rainmidnight);
         assert(view.windgust == shared.windgust && view.humidity == shared.humidity);
 

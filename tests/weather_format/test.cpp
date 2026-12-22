@@ -11,7 +11,6 @@ namespace {
 
 using fw::wx::formatAprs;
 using fw::wx::formatJson;
-using fw::wx::NegativeTemperature;
 
 constexpr int64_t epoch = 1700000000;
 constexpr char emptyAprs[] = ".../...g...t...r...p...P...h..b.....";
@@ -61,13 +60,12 @@ WeatherData sample()
 }
 
 void expect(const WeatherData &data, const char *aprs, const char *json,
-            float altitude = 0, int64_t timestamp = epoch,
-            NegativeTemperature negative = NegativeTemperature::WrapAsUnsigned)
+            float altitude = 0, int64_t timestamp = epoch)
 {
     char output[512];
     unsigned char before[sizeof(data)];
     std::memcpy(before, &data, sizeof(data));
-    const size_t aprsLength = formatAprs(data, altitude, output, sizeof(output), negative);
+    const size_t aprsLength = formatAprs(data, altitude, output, sizeof(output));
     if (std::strcmp(output, aprs) != 0)
         std::fprintf(stderr, "APRS: expected '%s', got '%s'\n", aprs, output);
     assert(aprsLength == std::strlen(aprs));
@@ -156,7 +154,6 @@ void masks()
 
 void cold()
 {
-    // Independent fixture matching the legacy S3 and C3 QEMU cold reports.
     WeatherData data{};
     data.visable = WX_TEMP | WX_RAIN | WX_BARO | WX_SOIL_TEMP | WX_WATER_TEMP | WX_UV;
     data.temperature = data.soil_temp = data.water_temp = -40;
@@ -164,18 +161,14 @@ void cold()
     data.uv = 2;
     const char json[] = "{\"timeStamp\":\"1700000000\",\"Temperature\":\"-40.00\","
                         "\"Rain\":\"0.0\",\"Barometric\":\"1023.32\"}";
-    expect(data, ".../...g...t4294967256r000p...P...h..b10268m4294967256w4294967256u02T-2000",
+    expect(data, ".../...g...t-40r000p...P...h..b10268m-40w-40u02T-2000",
            json, 125.0F);
-    expect(data, ".../...g...t000r000p...P...h..b10268m4294967256w4294967256u02T-2000",
-           json, 125.0F, epoch, NegativeTemperature::ClampToZero);
 
     data.temperature = data.soil_temp = data.water_temp = -20;
     const char json2[] = "{\"timeStamp\":\"1700000000\",\"Temperature\":\"-20.00\","
                          "\"Rain\":\"0.0\",\"Barometric\":\"1023.32\"}";
-    expect(data, ".../...g...t4294967292r000p...P...h..b10253m4294967292w4294967292u02T-200",
+    expect(data, ".../...g...t-04r000p...P...h..b10253m-04w-04u02T-200",
            json2, 125.0F);
-    expect(data, ".../...g...t000r000p...P...h..b10253m4294967292w4294967292u02T-200",
-           json2, 125.0F, epoch, NegativeTemperature::ClampToZero);
 }
 
 void rain()

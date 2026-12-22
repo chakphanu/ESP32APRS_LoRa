@@ -36,6 +36,13 @@ int32_t signedField(double value)
     return static_cast<int32_t>(value);
 }
 
+// Three characters: -99 to -01, then 000 and up.
+int32_t fahrenheitField(float celsius)
+{
+    const int32_t field = signedField(std::round((celsius * 9 / 5) + 32));
+    return field < -99 ? -99 : field;
+}
+
 unsigned int voltageField(float voltage)
 {
     if (!std::isfinite(voltage) || voltage < 0.0F)
@@ -47,8 +54,7 @@ unsigned int voltageField(float voltage)
 
 } // namespace
 
-size_t formatAprs(const WeatherData &data, float altitude, char *out, size_t capacity,
-                  NegativeTemperature negative)
+size_t formatAprs(const WeatherData &data, float altitude, char *out, size_t capacity)
 {
     Writer writer(out, capacity);
     const uint32_t active = data.visable;
@@ -70,12 +76,7 @@ size_t formatAprs(const WeatherData &data, float altitude, char *out, size_t cap
 
     if ((active & WX_TEMP) && data.temperature < 537.0F)
     {
-        const float tempF = std::round((data.temperature * 9 / 5) + 32);
-        // The legacy unsigned cast differs on Xtensa and RISC-V below 0 F.
-        const uint32_t field = tempF < 0 && negative == NegativeTemperature::WrapAsUnsigned
-                               ? static_cast<uint32_t>(signedField(tempF))
-                               : unsignedField(tempF);
-        writer.appendFormat("t%03" PRIu32, field);
+        writer.appendFormat("t%03" PRId32, fahrenheitField(data.temperature));
     }
     else
         writer.append("t...");
@@ -130,13 +131,13 @@ size_t formatAprs(const WeatherData &data, float altitude, char *out, size_t cap
         writer.appendFormat("S%03u", static_cast<unsigned int>(data.snow));
 
     if (active & WX_SOIL_TEMP)
-        writer.appendFormat("m%03" PRIu32, static_cast<uint32_t>(signedField(std::round((data.soil_temp * 9 / 5) + 32))));
+        writer.appendFormat("m%03" PRId32, fahrenheitField(data.soil_temp));
 
     if (active & WX_SOIL_MOISTURE)
         writer.appendFormat("M%03" PRIu32, unsignedField(std::round(data.soil_moisture * 10)));
 
     if (active & WX_WATER_TEMP)
-        writer.appendFormat("w%03" PRIu32, static_cast<uint32_t>(signedField(std::round((data.water_temp * 9 / 5) + 32))));
+        writer.appendFormat("w%03" PRId32, fahrenheitField(data.water_temp));
 
     if (active & WX_WATER_TDS)
         writer.appendFormat("W%03u", static_cast<unsigned int>(data.water_tds));
