@@ -14,8 +14,8 @@ if declaration in boot:
 else:
     declaration = ""
 
-service = task.split("if (WiFi.isConnected() == true || WiFi.softAPgetStationNum()", 1)[0]
-service = service.rsplit("#ifdef PPPOS", 1)[1]
+before_service, after_service = task.split("pppRestart.service();", 1)
+service = before_service.rsplit("#ifdef PPPOS", 1)[1] + "pppRestart.service();" + after_service.split("#endif", 1)[0]
 
 before_ping = task.split('log_d("Ping PPP to ', 1)[0]
 ping = task[before_ping.rindex("#ifdef PPPOS"):].split("#endif", 1)[0]
