@@ -4,10 +4,13 @@
 #ifdef LOG_FILE
 #include "commands/log_commands.h"
 #endif
+#include <optional>
 #include <utility>
 #include "config.h"
 #include "config_persistence.h"
+#include "core/time_zone.h"
 #include "main.h"
+#include "messaging/owner_acts.h"
 #include "network/wifi.h"
 #include <WiFi.h>
 
@@ -31,6 +34,39 @@ static const char *unusedSetting(const char *cmd)
             return "OK";
     }
     return nullptr;
+}
+
+// "2026-12-20 12:34:56", also in quotes or without the seconds.
+static bool readTime(const char *text, tmElements_t &time)
+{
+    if (*text == '"')
+        ++text;
+    int year, month, day, hour, minute, second = 0, used = 0;
+    if (sscanf(text, "%4d-%2d-%2d %2d:%2d%n", &year, &month, &day, &hour, &minute, &used) != 5)
+        return false;
+    text += used;
+    if (*text == ':')
+    {
+        if (sscanf(text, ":%2d%n", &second, &used) != 1)
+            return false;
+        text += used;
+    }
+    if (*text && strcmp(text, "\""))
+        return false;
+    if (year < 2024 || year > 2099 || month < 1 || month > 12)
+        return false;
+    static constexpr uint8_t daysOf[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    const int days = daysOf[month - 1] + (month == 2 && year % 4 == 0); // Right up to 2099.
+    if (day < 1 || day > days || hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59)
+        return false;
+    time = {};
+    time.Year = year - 1970;
+    time.Month = month;
+    time.Day = day;
+    time.Hour = hour;
+    time.Minute = minute;
+    time.Second = second;
+    return true;
 }
 
 String handleATCommand(String cmd, AtSource source, size_t replyLimit)
@@ -64,8 +100,14 @@ String handleATCommand(String cmd, AtSource source, size_t replyLimit)
         return id;
     }
 
+    // An order of the owner ends a trial that a stranger has started. The end of the trial
+    // would take the order back.
+    std::optional<fw::signed_at::OwnerActs> owner;
+
     if(cmd == "AT+SAVECONFIG")
     {
+        if (source != AtSource::Message)
+            owner.emplace();
         if(fw::settings::save())
         {
             return "Configuration Saved";
@@ -135,6 +177,8 @@ String handleATCommand(String cmd, AtSource source, size_t replyLimit)
         return std::move(*reply);
 #endif
 
+    if (source != AtSource::Message && cmd.indexOf('=') > 0)
+        owner.emplace();
     fw::settings::Edit edit;
     if (!edit)
         return "ERR";
@@ -180,35 +224,17 @@ String handleATCommand(String cmd, AtSource source, size_t replyLimit)
 
     if (cmd.startsWith("AT+TIME="))
     {
-        cmd.remove(0, 8);
-        cmd.replace("\"", "");
-        char strTime[20];
-        strlcpy(strTime, cmd.c_str(), sizeof(strTime));
-        String date = getValue(strTime, ' ', 0);
-        String time = getValue(strTime, ' ', 1);
-        int yyyy = getValue(date, '-', 0).toInt();
-        int mm = getValue(date, '-', 1).toInt();
-        int dd = getValue(date, '-', 2).toInt();
-        int hh = getValue(time, ':', 0).toInt();
-        int ii = getValue(time, ':', 1).toInt();
-        int ss = getValue(time, ':', 2).toInt();
-        // int ss = 0;
-
-        tmElements_t timeinfo;
-        timeinfo.Year = yyyy - 1970;
-        timeinfo.Month = mm;
-        timeinfo.Day = dd;
-        timeinfo.Hour = hh;
-        timeinfo.Minute = ii;
-        timeinfo.Second = ss;
-        time_t timeStamp = makeTime(timeinfo);
-        time_t rtc = timeStamp - (config.timeZone * 3600);
+        tmElements_t time;
+        if (!readTime(cmd.c_str() + strlen("AT+TIME="), time))
+            return "ERR";
+        const time_t rtc = makeTime(time) - fw::zoneSeconds(config.timeZone);
         edit.unlock();
         timeval tv = {rtc, 0};
         timezone tz = {(0) + DST_MN, 0};
         settimeofday(&tv, &tz);
-        log_d("Set Time: %s", strTime);
-        return "Set Time: " + String(strTime);
+        char answer[32];
+        snprintf(answer, sizeof(answer), "Set Time: %d-%02d-%02d %02d:%02d:%02d", time.Year + 1970, time.Month, time.Day, time.Hour, time.Minute, time.Second);
+        return answer;
     }
 
     if (cmd == "AT+AT_CMD_MSG?")

@@ -11,7 +11,12 @@ struct tmElements_t
 
 inline time_t makeTime(const tmElements_t &time)
 {
-    assert(time.Year == 56 && time.Month == 12 && time.Day == 20);
-    assert(time.Hour == 12 && time.Minute == 34 && time.Second == 56);
-    return 1797770096;
+    struct tm utc{};
+    utc.tm_year = time.Year + 70;
+    utc.tm_mon = time.Month - 1;
+    utc.tm_mday = time.Day;
+    utc.tm_hour = time.Hour;
+    utc.tm_min = time.Minute;
+    utc.tm_sec = time.Second;
+    return timegm(&utc);
 }

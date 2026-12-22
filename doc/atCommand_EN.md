@@ -47,6 +47,7 @@ A command that sets a value answers `ERR` and changes nothing if the web page wo
 - A text that is too long is not cut. A call sign has 3 or more letters and digits, without the SSID. A symbol has
   two characters. A WiFi password has 8 or more characters, or none.
 - A pin is -1 for none, or one that the chip has and does not need for its memory.
+- `AT+TIME=` takes a date from 2024 to 2099. The seconds may be left out.
 - The bandwidth, the frequency and the power must be possible with the chip and the mode of the radio.
   So set `AT+RF_TYPE` and `AT+RF_MODE` first and then the others. Until they fit, the radio keeps
   its old settings and sends nothing.

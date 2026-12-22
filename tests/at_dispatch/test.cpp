@@ -3,9 +3,11 @@
 #include "handleATCommand.h"
 #include "WiFi.h"
 #include "main.h"
+#include "messaging/owner_acts.h"
 #include "stdlib_noniso.h"
 #include <cstring>
 #include <string>
+#include <utility>
 #ifdef LOG_FILE
 #include "storage/log_store.h"
 #include <string>
@@ -16,6 +18,22 @@ static bool saveSucceeds = true;
 static unsigned saveCalls;
 static unsigned loadCalls;
 static unsigned checks;
+static Configuration beforeTrial;
+
+// The end of a stranger's trial brings the old settings back.
+static bool trialRuns = false, ownerActs = false;
+fw::signed_at::OwnerActs::OwnerActs()
+{
+    assert(!editLocked && !ownerActs);
+    ownerActs = true;
+    if (std::exchange(trialRuns, false))
+        config = beforeTrial;
+}
+fw::signed_at::OwnerActs::~OwnerActs()
+{
+    assert(!editLocked);
+    ownerActs = false;
+}
 
 // The host C library lacks these two ESP32 integer conversion functions.
 extern "C" char *itoa(int value, char *out, int base)
@@ -329,6 +347,18 @@ static void testDispatch()
     expect("AT+TIME?", "2026-12-20 12:34:56");
     expect("AT+TIME=2026-12-20 12:34:56", "Set Time: 2026-12-20 12:34:56");
     assert(mockRtc == 1797770096 - 7 * 3600);
+    // A refused time leaves the clock alone.
+    for (const char *time : {"", "now", "2026-12-20", "12:34:56", "2026-12-20 12", "2026-12-20 12:34:56x", "2026-12-20 12:34:56:00", "2026-12-20T12:34:56",
+                             "26-12-20 12:34:56", "0-0-0 0:0:0", "2023-12-31 23:59:59", "2100-01-01 00:00:00", "2026-13-01 00:00:00", "2026-00-10 00:00:00",
+                             "2026-02-29 00:00:00", "2026-04-31 00:00:00", "2026-04-00 00:00:00", "2026-12-20 24:00:00", "2026-12-20 12:60:00",
+                             "2026-12-20 12:34:60", "2026-12-20 -1:34:56", "2026-12-20 12:34:", "20-12-2026 12:34:56", "1766234096", "12026-12-20 12:34:56"})
+        expect(String("AT+TIME=") + time, "ERR");
+    assert(mockRtc == 1797770096 - 7 * 3600);
+    // The quotes of the documents, no seconds, single digits, and a leap day.
+    expect("AT+TIME=\"2026-12-20 12:34\"", "Set Time: 2026-12-20 12:34:00");
+    assert(mockRtc == 1797770096 - 56 - 7 * 3600);
+    expect("AT+TIME=2028-2-29 1:02:03", "Set Time: 2028-02-29 01:02:03");
+    assert(mockRtc == 1835398923 - 7 * 3600);
 
     for (const char *command : {"AT+RESET", "AT+RESTART"})
     {
@@ -394,6 +424,28 @@ static void refuse(const char *command, AtSource source)
     {
         fprintf(stderr, "%s was taken\n", command);
         std::abort();
+    }
+}
+
+// The order of the owner stays, whenever the trial of a stranger would have ended.
+static void testOwnerWins()
+{
+    config.igate_en = true;
+    config.tx_timeslot = 2000;
+    const Configuration start = beforeTrial = config;
+    for (const AtSource source : {AtSource::Serial, AtSource::Bluetooth, AtSource::Mqtt, AtSource::Message})
+    {
+        const bool owner = source != AtSource::Message;
+        trialRuns = true;
+        config.tx_timeslot = 9;
+        assert(ask("TX_TIMESLOT?", source) == "9" && ask("TIME?", source) != "ERR" && trialRuns);
+        assert(handleATCommand("AT+IGATE_EN=0", source) == "OK" && !config.igate_en);
+        assert(trialRuns == !owner && config.tx_timeslot == (owner ? 2000 : 9));
+        trialRuns = true;
+        saveSucceeds = true;
+        assert(handleATCommand("AT+SAVECONFIG", source) == "Configuration Saved" && trialRuns == !owner);
+        trialRuns = false;
+        config = start;
     }
 }
 
@@ -668,6 +720,7 @@ int main()
     testSecrets();
     testMessageCommandMode();
     testTexts();
+    testOwnerWins();
     testValues();
     testUnusedSettings();
     testEditFailure();

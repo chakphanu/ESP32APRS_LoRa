@@ -34,15 +34,3 @@ inline bool getLocalTime(struct tm *local, unsigned long timeout)
     local->tm_sec = 56;
     return true;
 }
-inline String getValue(String text, char separator, int index)
-{
-    int start = 0;
-    for (int i = 0; i < index; ++i)
-    {
-        start = text.indexOf(separator, start);
-        assert(start >= 0);
-        ++start;
-    }
-    int end = text.indexOf(separator, start);
-    return end < 0 ? text.substring(start) : text.substring(start, end);
-}

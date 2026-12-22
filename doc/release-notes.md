@@ -310,6 +310,11 @@ that is sent does not change.
 A clock set by GNSS was up to about a minute wrong, and so were the times in the log files and in beacons
 with a time. Now it is right to the second. `AT+TIME=` had the same error.
 
+### AT+TIME refuses a wrong time
+
+`AT+TIME=` took every text and set the clock to it. Now it needs an existing date from 2024 to 2099 and an existing time,
+else it answers `ERR` and the clock stays as it is.
+
 ### AT+WIFI? names the right mode
 
 It used to answer `Mode:STA` for the own network of the device and `Mode:AP` for a client.
