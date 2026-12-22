@@ -31,8 +31,11 @@ bool panelReady()
 #endif
 }
 
+// Only a received text goes on in the next line. Everything else ends at the
+// edge instead of running over what is on the left.
 void clearPanel()
 {
+    display.setTextWrap(false);
 #ifdef OLED
     display.clearDisplay();
 #else
@@ -43,6 +46,7 @@ void clearPanel()
 
 PopupResult flushPopup()
 {
+    display.setTextWrap(true); // As the pages expect it.
     return flushDisplay() ? PopupResult::Rendered : PopupResult::Deferred;
 }
 
@@ -127,6 +131,7 @@ void drawText()
     const bool status = view.body == PopupView::Body::Status;
     drawHeading(status ? layout.status : layout.query, status ? "STATUS" : "?QUERY?");
     display.setTextColor(WHITE);
+    display.setTextWrap(true);
     printAt(status ? layout.statusText : layout.queryText, view.text);
 }
 
@@ -146,6 +151,7 @@ void drawMessage()
         print(view.recipient);
     }
     display.setTextColor(WHITE);
+    display.setTextWrap(true);
     printAt(layout.messageText, "Msg: ");
     print(view.text);
 }

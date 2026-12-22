@@ -40,6 +40,7 @@ public:
     void clearDisplay() { fillScreen(0); }
     void display() { ++flushes; }
     void ssd1306_command(uint8_t) {}
+    bool wraps() const { return wrap; }
     void clearTexts()
     {
         texts.clear();

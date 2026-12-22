@@ -87,6 +87,7 @@ static void leftovers()
     display.setFont();
     display.setTextColor(WHITE);
     display.setTextSize(1);
+    display.setTextWrap(true);
     display.setCursor(30, 30);
     display.clearTexts();
     display.flushes = 0;
@@ -111,6 +112,7 @@ static void report(PopupResult result)
         return;
     }
     assert(timeHalfSec == int(now) + config.dispDelay * 1000);
+    assert(display.wraps());
     printf("rendered %08x\n", unsigned(pixelHash()));
     // The order of drawing does not matter, the pixels tell if texts overlap.
     std::stable_sort(display.texts.begin(), display.texts.end(),

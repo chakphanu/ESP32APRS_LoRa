@@ -176,6 +176,18 @@ rendered f1fabbcb
   0,41 small 1 "SPD 9.3kPh"
   0,49 small 1 "CSD 88(E)"
   0,57 small 1 "ALT 30480.0M"
+WWWWWW-15>APRS:!4903.50S/17201.75W>360/999/A=199999 wide
+rendered da9b6279
+  16,4 small 1 "WWWWWW-15"
+  0,17 small 1 "LAT:"
+  16,17 small 1 "-49.05833"
+  0,25 small 1 "LON:"
+  10,25 small 1 "-172.02916"
+  0,33 small 1 "DX: "
+  28,33 small 1 "14464Km"
+  0,41 small 1 "SPD 1850.1kPh"
+  0,49 small 1 "CSD 360(N)"
+  0,57 small 1 "ALT 60959.7M"
 N0CALL-7>APRS:;LEADER   *092345z4903.50N/07201.75W>088/036
 rendered af91d1bb
   16,4 small 1 "LEADER"
@@ -293,6 +305,11 @@ rendered 6bb5c184
   16,4 small 1 "N0CALL-7"
   8,17 small 1 "25.0C"
   8,25 small 1 "6.4kPh(--)"
+N0CALL-7>APRS:!4903.50N/07201.75W_220/120g005t077
+rendered 29588d6c
+  16,4 small 1 "N0CALL-7"
+  8,17 small 1 "25.0C"
+  8,25 small 1 "193.1kPh(SW)"
 N0CALL-7>APRS:>Net Control Center
 rendered f0e68aa5
   10,1 small 0 "STATUS"
@@ -420,7 +437,7 @@ rendered 06c2a9dc
   36,22 small 1 "--"
   0,32 small 1 "5"
 N0CALL-7>APRS:T#005,-1234.5,999999.5,1,2,123456
-rendered 87e607fa
+rendered d0e91fdf
   10,1 small 0 "TELEMETRY"
   0,12 small 1 "-1234.5"
   36,12 small 1 "999999.5"

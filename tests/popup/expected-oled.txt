@@ -17,7 +17,7 @@ rendered 98782311
   50,27 small 1 "LON:-72.02917"
   4,57 small 1 "6.8Km"
 N0CALL-15>APRS:!4903.50S/07201.75E>360/999 fast
-rendered 6c7e3ff3
+rendered ce8b3d3f
   20,13 bold 1 "N0CALL-15"
   50,18 small 1 "LAT:-49.05833"
   50,27 small 1 "LON:"
@@ -145,6 +145,16 @@ rendered e1030406
   51,45 small 1 "CSD 88(E)"
   51,54 small 1 "ALT 30480.0M"
   4,57 small 1 "0.1Km"
+WWWWWW-15>APRS:!4903.50S/17201.75W>360/999/A=199999 wide
+rendered 0c17b014
+  20,13 bold 1 "WWWWWW-15"
+  50,18 small 1 "LAT:-49.05833"
+  50,27 small 1 "LON:"
+  68,27 small 1 "-172.02916"
+  51,36 small 1 "SPD 1850.1kPh"
+  51,45 small 1 "CSD 360(N)"
+  51,54 small 1 "ALT 60959.7M"
+  4,57 small 1 "14464Km"
 N0CALL-7>APRS:;LEADER   *092345z4903.50N/07201.75W>088/036
 rendered a8eef274
   20,13 bold 1 "LEADER"
@@ -166,7 +176,7 @@ rendered 0d4ecc46
   50,36 small 1 "LON:-72.02917"
   4,57 small 1 "6.8Km"
 N0CALL-15>APRS:;LEADER   *092345z4903.50N/07201.75W_220/004g005t077h50b09900
-rendered 54fb2db7
+rendered e8867e54
   20,13 bold 1 "LEADER"
   53,17 small 0 "By N0CALL-15"
   58,27 small 1 "25.0C"
@@ -175,7 +185,7 @@ rendered 54fb2db7
   58,45 small 1 "6.4kPh(SW)"
   4,55 small 1 "6.8Km"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_220/004g005t077r000p001P000h50b09900wRSW
-rendered fbc6ad14
+rendered 517fcfd7
   20,13 bold 1 "N0CALL-7"
   58,18 small 1 "25.0C"
   102,18 small 1 "50.0%"
@@ -184,7 +194,7 @@ rendered fbc6ad14
   58,45 small 1 "6.4kPh(SW)"
   4,55 small 1 "6.8Km"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_360/120g005t-05p999h00b10325L012
-rendered 20cc4fe1
+rendered d8f26e5b
   20,13 bold 1 "N0CALL-7"
   58,18 small 1 "-20.6C"
   102,18 small 1 "100.0%"
@@ -206,7 +216,7 @@ rendered d44c612e
   58,27 small 1 "0.0kPh(E)"
   4,55 small 1 "6.8Km"
 N0CALL-7>APRS:_10090556c220s004g005t077r000p000P000h50b09900wRSW
-rendered 78875f3f
+rendered 91c86574
   20,13 bold 1 "N0CALL-7"
   58,18 small 1 "25.0C"
   102,18 small 1 "50.0%"
@@ -227,7 +237,7 @@ rendered 4ea3d3b5
   50,27 small 1 "LON:-72.02917"
   4,57 small 1 "6.8Km"
 N0CALL-7>APRS:!4903.50N/07201.75W_220/004g005t077h50L045
-rendered 44ec0918
+rendered 7cfbe9ef
   20,13 bold 1 "N0CALL-7"
   58,18 small 1 "25.0C"
   102,18 small 1 "50.0%"
@@ -236,7 +246,7 @@ rendered 44ec0918
   58,36 small 1 "6.4kPh(SW)"
   4,55 small 1 "6.8Km"
 N0CALL-7>APRS:!4903.50N/07201.75W_220/004g005t-01h00
-rendered 6497fcef
+rendered 4caad125
   20,13 bold 1 "N0CALL-7"
   58,18 small 1 "-18.3C"
   102,18 small 1 "100.0%"
@@ -255,7 +265,7 @@ rendered 684bb55e
   58,18 small 1 "45W/m"
   20,30 small 1 "NO\x0aPOSITION"
 N0CALL-7>APRS:!/5L!!<*e7_7P[g005t077h50b09900
-rendered bcb374b4
+rendered a8bf1de3
   20,13 bold 1 "N0CALL-7"
   58,18 small 1 "25.0C"
   102,18 small 1 "50.0%"
@@ -272,6 +282,12 @@ rendered b61601c9
   20,13 bold 1 "N0CALL-7"
   58,18 small 1 "25.0C"
   58,27 small 1 "6.4kPh(--)"
+  4,55 small 1 "6.8Km"
+N0CALL-7>APRS:!4903.50N/07201.75W_220/120g005t077
+rendered e3212ace
+  20,13 bold 1 "N0CALL-7"
+  58,18 small 1 "25.0C"
+  58,27 small 1 "193.1kPh(SW)"
   4,55 small 1 "6.8Km"
 N0CALL-7>APRS:>Net Control Center
 rendered 8eb04046
@@ -551,7 +567,7 @@ rendered 6f9c4a8f
   51,45 small 1 "CSD 88(E)"
   4,57 small 1 "6.8Km"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_220/004g005t077h50b09900
-rendered 54cfd925
+rendered fc9a251a
   20,13 bold 1 "N0CALL-7"
   0,17 small 1 "H"
   58,18 small 1 "25.0C"
@@ -598,7 +614,7 @@ rendered d295c5ef
   51,45 small 1 "CSD 88(E)"
   4,57 small 1 "--"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_220/004g005t077h50b09900
-rendered b9b2f022
+rendered 9be36ca5
   20,13 bold 1 "N0CALL-7"
   58,18 small 1 "25.0C"
   102,18 small 1 "50.0%"
@@ -656,7 +672,7 @@ rendered b11528ff
   40,18 small 0 "TX STATUS"
   50,30 small 1 "unknown"
 @tx 1 LEADER789012 A line that is too long for the column
-rendered 50f29cb4
+rendered 2e4f32e4
   0,14 bold 1 "LEADER789012"
   40,18 small 0 "TX STATUS"
   50,30 small 1 "A line that is too long for the column"

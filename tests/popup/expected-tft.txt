@@ -160,6 +160,17 @@ rendered 8082c986
   61,45 small ffff "CSD 88(E)"
   61,54 small ffff "ALT 30480.0M"
   0,70 small fc00 "DX:0.1Km"
+WWWWWW-15>APRS:!4903.50S/17201.75W>360/999/A=199999 wide
+rendered 6382fe0d
+  20,13 bold f800 "WWWWWW-15"
+  60,18 small 7ff "LAT:"
+  85,18 small 7ff "-49.05833"
+  60,27 small 7ff "LON:"
+  85,27 small 7ff "-172.02916"
+  61,36 small ffff "SPD 1850.1kPh"
+  61,45 small ffff "CSD 360(N)"
+  61,54 small ffff "ALT 60959.7M"
+  0,70 small fc00 "DX:14464Km"
 N0CALL-7>APRS:;LEADER   *092345z4903.50N/07201.75W>088/036
 rendered ca6ddf8b
   20,13 bold f800 "LEADER"
@@ -290,6 +301,12 @@ rendered 70e31cb3
   20,13 bold f800 "N0CALL-7"
   68,18 small ffff "25.0C"
   68,27 small ffff "6.4kPh(--)"
+  4,65 small ffff "6.8Km"
+N0CALL-7>APRS:!4903.50N/07201.75W_220/120g005t077
+rendered e8e65db6
+  20,13 bold f800 "N0CALL-7"
+  68,18 small ffff "25.0C"
+  68,27 small ffff "193.1kPh(SW)"
   4,65 small ffff "6.8Km"
 N0CALL-7>APRS:>Net Control Center
 rendered bfb54473
@@ -680,7 +697,7 @@ rendered f254c1eb
   50,22 small 0 "TX STATUS"
   60,35 small ffff "unknown"
 @tx 1 LEADER789012 A line that is too long for the column
-rendered ec23e07a
+rendered 85fff9cb
   0,14 bold 1f "LEADER789012"
   50,22 small 0 "TX STATUS"
   60,35 small ffff "A line that is too long for the column"
