@@ -49,8 +49,9 @@ struct Wiring
 };
 
 // One fault at one transfer on the bus, counted over both chips.
-enum class Fault { None, BadStatus, NoAnswer, Ignored, SlowBusy };
-static const char *const faultNames[] = {"none", "failed status", "status 0x00", "command ignored", "BUSY for 1.2 s"};
+enum class Fault { None, BadStatus, NoAnswer, Ignored, SlowBusy, WrongData };
+static const char *const faultNames[] = {"none", "failed status", "status 0x00", "command ignored", "BUSY for 1.2 s",
+                                          "0x01 instead of the data"};
 static Fault fault = Fault::None;
 static uint64_t faultAt = 0, transfers = 0;
 
@@ -197,6 +198,8 @@ struct StreamChip : Chip
             if (current == Fault::NoAnswer)
                 return 0;
         }
+        if (i > 1 && current == Fault::WrongData)
+            return 1;
         if (i > 1 && command == 0x11)
             return packetType;
         if (i > 1 && command == 0x12)
@@ -316,6 +319,8 @@ struct Sx1278 : Chip
             return 0;
         if (current == Fault::BadStatus)
             return 0xFF;
+        if (current == Fault::WrongData)
+            return 1;
         const uint8_t first = in[0] & 0x7F;
         return registers[first ? (first + i - 1) & 0x7F : 0];
     }
@@ -610,8 +615,7 @@ static void longFrame(const Radio &radio)
     radio.config.sf = 12;
     radio.setup(&config);
     passes(3);
-    // An SX127x gets 1.5 times the time on air, about 2 s here.
-    radio.chip->txUs = RadioSlot::isSX127x(radio.type) ? 1500000 : 6000000;
+    radio.chip->txUs = 3000000; // Longer than this frame can be, within the limit.
     const unsigned before = radio.chip->frames;
     frame(radio);
     passes(700);
@@ -770,7 +774,7 @@ int main(int argc, char **argv)
                 check("cut in a frame", cutInFrame, Fault::None, 0);
             check("deaf while sending", deafWhileSending, Fault::None, 0);
             const uint64_t count = check("session", session, Fault::None, 0);
-            for (const Fault kind : {Fault::BadStatus, Fault::NoAnswer, Fault::Ignored, Fault::SlowBusy})
+            for (const Fault kind : {Fault::BadStatus, Fault::NoAnswer, Fault::Ignored, Fault::SlowBusy, Fault::WrongData})
                 for (uint64_t at = 1; at <= count; at++)
                     check("session", session, kind, at);
         }

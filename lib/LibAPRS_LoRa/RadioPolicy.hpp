@@ -73,6 +73,25 @@ constexpr uint8_t fskPreambleBits(uint8_t stored, bool sx128x)
     return stored < 32 || sx128x ? 32 : stored;
 }
 
+// How long to wait for the end of an RF1 transmit before the PA is turned off. At
+// least 1.5 times the time on air and 1 s. RadioLib asks the chip for its modem to
+// work that out, and one wrong answer then divides by zero.
+constexpr uint32_t txLimitMs(float onAirMs) { return 1000 + static_cast<uint32_t>(onAirMs * 1.5f); }
+
+// The longest coding (4/8) with low data rate optimization, whatever the chip uses.
+constexpr uint32_t loraTxLimitMs(uint32_t bytes, uint8_t spreadingFactor, float bandwidthKhz, uint8_t preamble)
+{
+    const uint32_t perBlock = 4 * (spreadingFactor - 2);
+    const uint32_t symbols = preamble + 15 + (8 * bytes + 44 + perBlock - 1) / perBlock * 8;
+    return txLimitMs(symbols * static_cast<float>(1UL << spreadingFactor) / bandwidthKhz);
+}
+
+// With 16 bytes for preamble, sync word, length and CRC.
+constexpr uint32_t fskTxLimitMs(uint32_t bytes, float kbps, uint8_t preambleBits)
+{
+    return txLimitMs((8 * (bytes + 16) + preambleBits) / kbps);
+}
+
 // Fixed-length FSK transmit on RF1: time for the FIFO worker to prime a long
 // SX127x frame, and the hold after transmit() before the receiver returns.
 inline constexpr uint32_t txFifoPrimeMs = 10;

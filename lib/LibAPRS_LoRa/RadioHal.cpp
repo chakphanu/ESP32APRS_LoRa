@@ -1530,26 +1530,12 @@ int16_t RadioHal<T>::startTransmit(uint8_t *data, size_t len, uint8_t addr)
 
 // The transmit() of RadioLib moves the RF switch before it turns the PA off.
 template <typename T>
-int16_t RadioHal<T>::transmit(uint8_t *data, size_t len, uint8_t addr)
+int16_t RadioHal<T>::transmit(uint8_t *data, size_t len, uint32_t limitMs)
 {
     int16_t state = radio->standby();
     if (state != RADIOLIB_ERR_NONE)
         return state;
-    // Longer than any frame of an SX128x. Its getTimeOnAir() asks the chip for the
-    // modem and divides by zero when the answer is lost.
-    uint32_t limitMs = 15000;
-    if constexpr (!isSX128x<T>)
-    {
-        // The limits of RadioLib.
-        const uint32_t onAirMs = radio->getTimeOnAir(len) / 1000;
-        limitMs = onAirMs * 5;
-        if constexpr (sx127x)
-        {
-            const bool lora = module.SPIgetRegValue(RADIOLIB_SX127X_REG_OP_MODE, 7, 7) == RADIOLIB_SX127X_LORA;
-            limitMs = lora ? onAirMs * 3 / 2 : 5 + limitMs;
-        }
-    }
-    state = startTransmit(data, len, addr);
+    state = startTransmit(data, len);
     if (state != RADIOLIB_ERR_NONE)
         return state;
     const uint32_t start = millis();

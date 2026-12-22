@@ -1,5 +1,7 @@
 #include "RadioPolicy.hpp"
+#include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <cstdio>
 
 using namespace fw::radio;
@@ -94,6 +96,29 @@ static void checkScanLimit()
     assert(gate.scanLimitMs() == 534);
 }
 
+// Against the formulas of the data sheets: never less than the frame needs, and not
+// so much that a chip which lost the end keeps its PA on for long.
+static void checkTxLimit()
+{
+    for (int sf = 5; sf <= 12; sf++)
+        for (const float khz : {7.8f, 62.5f, 125.0f, 500.0f, 1625.0f})
+            for (int cr = 5; cr <= 8; cr++)
+                for (const int preamble : {8, 255})
+                    for (int bytes = 1; bytes <= 255; bytes++)
+                    {
+                        const double symbolMs = (1 << sf) / khz;
+                        const bool optimized = symbolMs >= 16, low = sf < 7;
+                        const double bits = 8 * bytes - 4 * sf + (low ? 0 : 8) + 16 + 20;
+                        const double blocks = std::ceil(std::max(bits, 0.0) / (4 * (optimized ? sf - 2 : sf)));
+                        const double onAir = (preamble + (low ? 6.25 : 4.25) + 8 + blocks * cr) * symbolMs;
+                        const double limit = loraTxLimitMs(bytes, sf, khz, preamble);
+                        assert(limit >= onAir * 1.5 + 990 && limit <= onAir * 6 + 1000 + 60 * symbolMs);
+                    }
+    static_assert(loraTxLimitMs(255, 12, 125, 8) > 9000 && loraTxLimitMs(255, 12, 125, 8) < 25000);
+    static_assert(fskTxLimitMs(255, 9.6f, 32) == 1343);
+    static_assert(fskTxLimitMs(1, 0.6f, 255) == 1977);
+}
+
 // Between two SX1262 a preamble of 8 bits was heard in 0 of 40 frames, one of 16 to
 // 32 in 15 of 16.
 static void checkFskPreamble()
@@ -107,6 +132,7 @@ static void checkFskPreamble()
 
 int main()
 {
+    checkTxLimit();
     checkFskPreamble();
     checkScanLimit();
     checkFreeAndFailedScans();

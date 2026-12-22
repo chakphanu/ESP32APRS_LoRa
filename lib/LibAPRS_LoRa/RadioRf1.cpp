@@ -232,7 +232,10 @@ static bool setForTx(Call call)
 // Sends the workspace. ended: an error when the PA may still be on.
 static bool transmitFrame(size_t length, int16_t &ended)
 {
-    if (radioHal->transmit(pollWork.frame, length) == RADIOLIB_ERR_NONE)
+    const fw::radio::RadioSettings &s = rf1Settings;
+    const uint32_t limitMs = s.mode == RF_MODE_LoRa ? fw::radio::loraTxLimitMs(length, s.sf, s.bandwidthKhz, s.preamble)
+                                                    : fw::radio::fskTxLimitMs(length, s.br, s.preamble);
+    if (radioHal->transmit(pollWork.frame, length, limitMs) == RADIOLIB_ERR_NONE)
         return true;
     ended = radioHal->finishTransmit();
     return false;
