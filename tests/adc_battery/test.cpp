@@ -51,6 +51,8 @@ uint32_t analogReadMilliVolts(int)
     return readOk ? rawMillivolts : 0;
 }
 
+void keepTelemetryCounts() {}
+
 int main(int argc, char **argv)
 {
 #if defined(NAWS4)

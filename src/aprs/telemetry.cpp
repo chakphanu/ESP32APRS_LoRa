@@ -309,6 +309,17 @@ void sendTelemetry_digi_metadata(const fw::aprs::PositionTelemetryChannels &chan
     queuePositionMetadata(role, channels);
 }
 
+// statOld is retained and status is not. The difference of the two wraps around zero and
+// so carries the counts that are not reported yet across any number of sleeps.
+void keepTelemetryCounts()
+{
+    statOld.allCount -= status.allCount;
+    statOld.rf2inet -= status.rf2inet;
+    statOld.inet2rf -= status.inet2rf;
+    statOld.digiCount -= status.digiCount;
+    statOld.dropCount -= status.dropCount;
+}
+
 uint8_t getState(int ch)
 {
     int val = 0;

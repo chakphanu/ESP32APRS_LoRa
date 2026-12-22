@@ -871,6 +871,8 @@ void keepLostInSleep()
     check(!count(Event::DeepSleep), "The lost packets are counted after the sleep");
     ++lossesKept;
 }
+int countsKept = 0;
+void keepTelemetryCounts() { ++countsKept; }
 void esp_deep_sleep_start()
 {
     check(pauseHeld && gateHeld && !pmuHeld, "Admission not held in deep sleep");
@@ -1027,6 +1029,7 @@ void normalC()
     CHECK_POWER(Awake, EnterC, None, Unchanged, 0);
     check(count(Event::DeepSleep) == 1 && !pwr_status && wakeUs == 2000000, "Expected deep sleep C");
     check(lossesKept == 1, "The lost packets were not counted");
+    check(countsKept == 1, "The telemetry counts were not kept for after the sleep");
     ordered({Event::Pause, Event::RadioRests, Event::PowerOff, Event::GpioWake,
              Event::TimerWake, Event::DeepSleep});
 }

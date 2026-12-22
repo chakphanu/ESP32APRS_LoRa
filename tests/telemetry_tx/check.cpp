@@ -9,6 +9,7 @@
 #include <vector>
 #include "../../src/config/factory_intervals.h"
 #include "../../src/config/board_defaults.h"
+#include "aprs/telemetry.h"
 #include "aprs/telemetry_internal.h"
 #include "aprs/telemetry_frame.h"
 #include "aprs/path.h"
@@ -1122,6 +1123,36 @@ static void testSystemAdapter()
     tick();
     expectQueued(INET_CHANNEL, {"N0CALL-1>APE32L:T#001,255,000,012,000,003,10001000"});
     CHECK(statOld.allCount == 300 && statOld.digiCount == 12 && statOld.dropCount == 10);
+    finishCase();
+
+    // Power Mode C: status starts at zero after each sleep, statOld is retained.
+    caseName = "TLM0 counts across deep sleeps";
+    reset(INET_CHANNEL);
+    config.tml0_data_channel[0] = 5;
+    status.dropCount = 40;
+    getTelemetry_0();
+    CHECK(systemTLM.A1 == 33); // reset() starts both at 7.
+    const auto sleep = [] {
+        keepTelemetryCounts();
+        status = {};
+    };
+    status.dropCount += 2; // not yet reported
+    sleep();
+    status.dropCount = 3;
+    getTelemetry_0();
+    CHECK(systemTLM.A1 == 5);
+    sleep();
+    status.dropCount = 4;
+    getTelemetry_0();
+    CHECK(systemTLM.A1 == 4);
+    // A wake without a report keeps its counts for the next one.
+    sleep();
+    status.dropCount = 6;
+    sleep();
+    sleep();
+    status.dropCount = 1;
+    getTelemetry_0();
+    CHECK(systemTLM.A1 == 7);
     finishCase();
 }
 

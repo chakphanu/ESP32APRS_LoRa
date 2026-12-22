@@ -14,6 +14,7 @@
 #include "false_wakes.h"
 #include "app/power_activity.h"
 #include "app/statistics.h"
+#include "aprs/telemetry.h"
 #include "power_activity_internal.h"
 #include "board/power.h"
 #include "board/adc.h"
@@ -654,6 +655,7 @@ Reason sleepC(const PowerSettings &settings, uint32_t nextCheck)
 #endif
     esp_sleep_enable_timer_wakeup((uint64_t)settings.sleepSeconds * uS_TO_S_FACTOR);
     keepLostInSleep();
+    keepTelemetryCounts();
     esp_deep_sleep_start();
     return Reason::None;
 }

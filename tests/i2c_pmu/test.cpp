@@ -125,6 +125,8 @@ static void checkStoppedBoot(unsigned long ms)
     std::exit(0);
 }
 
+void keepTelemetryCounts() {}
+
 int main(int argc, char **argv)
 {
     assert(fw::bus::initializeI2cOwners());

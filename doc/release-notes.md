@@ -289,6 +289,11 @@ to `ALL`, `QST` or `CQ` does not go out any more. What was held back is counted 
 `inet2rf_not_heard`, `inet2rf_own` and `inet2rf_repeated`. These are not in the number of dropped packets. The IGate
 page shows them with the packets sent, on the card INET2RF.
 
+### Telemetry counts in power Mode C
+
+The counters of the telemetry (all packets, RF2INET, INET2RF, DIGI, DROP) showed 0 from the second deep sleep on.
+Now a report shows what happened since the report before it, sleeps included, 255 at most as before.
+
 ### The IGate notices a dead connection and keeps packets for the next one
 
 A connection to APRS-IS that broke without a word could stay "connected" for good. Now it is closed after two minutes
