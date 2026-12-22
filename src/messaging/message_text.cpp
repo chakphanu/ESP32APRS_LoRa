@@ -1,4 +1,5 @@
 #include "message_text.h"
+#include <algorithm>
 #include <cctype>
 #include <cstdlib>
 #include <strings.h>
@@ -74,6 +75,13 @@ bool parseMessage(std::string_view line, Incoming &out)
     out.ack = out.text.substr(0, 3) == "ack";
     if (out.ack)
         out.number = out.text.substr(3);
+    // Only the whole form "rej12345", so that a text may begin with these letters.
+    const std::string_view rejectedNumber = out.text.substr(0, 3) == "rej" ? out.text.substr(3) : std::string_view();
+    out.rejected = out.number.empty() && !rejectedNumber.empty() && rejectedNumber.size() <= 5 &&
+                   std::all_of(rejectedNumber.begin(), rejectedNumber.end(),
+                               [](unsigned char c) { return isalnum(c); });
+    if (out.rejected)
+        out.number = rejectedNumber;
     return true;
 }
 

@@ -127,11 +127,12 @@ void handleIncomingAPRS(const char *line)
 
     char from[sizeof(msgType::callsign)];
     LineWriter(from, sizeof(from)).append(message.from.substr(0, sizeof(from) - 1));
-    if (message.ack)
+    if (message.ack || message.rejected)
     {
         // A longer call cannot be in the table, and its start is another station.
-        const int i = message.from.size() < sizeof(from) ? fw::messages::acknowledge(from, message.id()) : -1;
-        log_d("Message ACK from %s msgNo %d msgQueue %i", from, message.id(), i);
+        const auto finish = message.ack ? fw::messages::acknowledge : fw::messages::reject;
+        const int i = message.from.size() < sizeof(from) ? finish(from, message.id()) : -1;
+        log_d("Message %s from %s msgNo %d msgQueue %i", message.ack ? "ACK" : "REJ", from, message.id(), i);
         (void)i;
     }
     else

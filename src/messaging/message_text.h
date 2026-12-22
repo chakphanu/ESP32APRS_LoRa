@@ -14,9 +14,10 @@ struct Incoming
     std::string_view from;
     std::string_view to;
     std::string_view text;
-    // What follows '{', or "ack" when this is an acknowledgement.
+    // What follows '{', or "ack" or "rej" when this is one of these answers.
     std::string_view number;
     bool ack;
+    bool rejected; // The addressee cannot accept the message.
 
     // Reads leading digits only. The line must end with a NUL.
     uint16_t id() const;

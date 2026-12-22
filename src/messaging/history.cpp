@@ -179,6 +179,18 @@ int acknowledge(const char *call, uint16_t id)
     return index;
 }
 
+int reject(const char *call, uint16_t id)
+{
+    std::lock_guard<fw::TaskMutex> guard(historyMutex);
+    if (!msgQueue || !call || !*call)
+        return -1;
+    const int index = findLocked(call, id, false);
+    if (index < 0 || msgQueue[index].ack <= 0)
+        return -1;
+    msgQueue[index].ack = 0;
+    return index;
+}
+
 bool readNextRetry(int &index, time_t now, uint16_t interval, Retry &out)
 {
     std::lock_guard<fw::TaskMutex> guard(historyMutex);

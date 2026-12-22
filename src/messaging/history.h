@@ -5,6 +5,8 @@
 namespace fw::messages {
 uint16_t nextId();
 int acknowledge(const char *call, uint16_t id);
+// The addressee refused the message: it has failed, unless an ACK came first.
+int reject(const char *call, uint16_t id);
 
 // A retry is formatted without holding the queue mutex. Recheck its identity
 // before claiming the attempt so a concurrent ACK or eviction can cancel it.

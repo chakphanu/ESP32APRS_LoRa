@@ -268,6 +268,26 @@ static void checkReservedReceived()
 
 static void checkRejected()
 {
+    assert(sendAPRSMessage("HS5TQA-1", "hello", false) && slots[0].ack == config.msg_retry);
+    const unsigned before = sends;
+    // Neither another number nor another station, nor a text of these letters.
+    for (const char *line : {"HS5TQA-1>APRS::W1AW     :rej2", "HS5TQA-2>APRS::W1AW     :rej1",
+                             "HS5TQA-1>APRS::W1AW     :rej", "HS5TQA-1>APRS::W1AW     :rejected 1"})
+        handleIncomingAPRS(line);
+    assert(slots[0].ack == config.msg_retry && sends == before);
+    handleIncomingAPRS("HS5TQA-1>APRS::W1AW     :rej1");
+    assert(!slots[0].ack && !slots[1].text && sends == before); // Failed, no answer to it.
+    slots[0].time = 0;
+    sendAPRSMessageRetry();
+    assert(sends == before);
+    // An ACK that came first stays.
+    slots[0].ack = -2;
+    handleIncomingAPRS("HS5TQA-1>APRS::W1AW     :rej1");
+    assert(slots[0].ack == -2);
+    // A text with a number is a message, whatever its first letters.
+    handleIncomingAPRS("HS5TQA-1>APRS::W1AW     :rejoin{7");
+    assert(sends == before + 1 && slots[1].rxtx && !strcmp(slots[1].text, "rejoin"));
+    clearHistory();
 }
 
 static void checkWeb()
