@@ -188,7 +188,7 @@ bool saveConfiguration(const char *filename, const Configuration &config)
         doc["syncTime"] = config.synctime;
         doc["timeZone"] = config.timeZone;
         doc["ntpHost"] = config.ntp_host;
-        doc["WiFiMode"] = (signed char)config.wifi_mode;
+        doc["WiFiMode"] = config.wifi_mode;
         doc["WiFiPwr"] = config.wifi_power;
         doc["WiFiAPCH"] = config.wifi_ap_ch;
         doc["WiFiAP_SSID"] = config.wifi_ap_ssid;
@@ -845,7 +845,7 @@ static bool loadConfigFile(const char *filename, Configuration &config, size_t &
             return false;
         }
 
-        config.tx_timeslot = doc["txTimeSlot"] | 2000;
+        config.tx_timeslot = doc["txTimeSlot"] | uint16_t{2000};
         config.synctime = doc["syncTime"];
         config.timeZone = doc["timeZone"];
         strlcpy(config.ntp_host, doc["ntpHost"] | "", sizeof(config.ntp_host));
@@ -939,7 +939,7 @@ static bool loadConfigFile(const char *filename, Configuration &config, size_t &
         strlcpy(config.igate_host, doc["igateHost"] | "", sizeof(config.igate_host));
         strlcpy(config.igate_filter, doc["igateFilter"] | "", sizeof(config.igate_filter));
         config.igate_gps = doc["igateGPS"];
-        config.igate_timestamp = doc["igateTime"] | false;
+        config.igate_timestamp = doc["igateTime"];
         config.igate_lat = doc["igateLAT"];
         config.igate_lon = doc["igateLON"];
         config.igate_alt = doc["igateALT"];
@@ -1245,7 +1245,7 @@ static bool loadConfigFile(const char *filename, Configuration &config, size_t &
         config.uart1_rx_gpio = doc["uart1RX"];
         config.uart1_rts_gpio = doc["uart1RTS"];
 #if SOC_UART_NUM > 2
-        config.uart2_enable = doc["uart2En"] | false;
+        config.uart2_enable = doc["uart2En"];
         config.uart2_baudrate = doc["uart2BR"];
         config.uart2_tx_gpio = doc["uart2TX"];
         config.uart2_rx_gpio = doc["uart2RX"];
@@ -1364,6 +1364,9 @@ static bool loadConfigFile(const char *filename, Configuration &config, size_t &
             config.msg_encrypt = false;
             config.msg_rf = true;
             config.msg_inet = true;
+#ifdef RF2
+            config.msg_rf2 = false;
+#endif
             config.msg_retry = 3;
             config.msg_interval = 30;
             config.msg_path = 9;

@@ -308,11 +308,11 @@ largest: msgAESKey "5906.5906.5906.5906.5906.5906.59"
 largest: msgRetry 1
 largest: msgInterval 1
 input: missing | null | -1 | 200 | 40000 | 3000000000 | 0.5 | true | "7" | "text" | []
-input: txTimeSlot 2000 | 2000 | 65535 | 200 | 40000 | 2000 | 2000 | 2000 | 2000 | 2000 | 2000
+input: txTimeSlot 2000 | 2000 | 2000 | 200 | 40000 | 2000 | 2000 | 2000 | 2000 | 2000 | 2000
 input: syncTime false | false | true | true | true | true | true | true | true | true | true
 input: timeZone 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
 input: ntpHost "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
-input: WiFiMode 0 | 0 | 0 | -56 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: WiFiMode 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
 input: WiFiPwr 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
 input: WiFiAPCH 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
 input: WiFiAP_SSID "ESP32LoRa" | "ESP32LoRa" | "ESP32LoRa" | "ESP32LoRa" | "ESP32LoRa" | "ESP32LoRa" | "ESP32LoRa" | "ESP32LoRa" | "7" | "text" | "ESP32LoRa"
@@ -355,7 +355,7 @@ input: igateMycall "NOCALL" | "NOCALL" | "NOCALL" | "NOCALL" | "NOCALL" | "NOCAL
 input: igateHost "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
 input: igateFilter "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
 input: igateGPS false | false | true | true | true | true | true | true | true | true | true
-input: igateTime false | false | false | false | false | false | false | true | false | false | false
+input: igateTime false | false | true | true | true | true | true | true | true | true | true
 input: igateLAT 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
 input: igateLON 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
 input: igateALT 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
@@ -539,7 +539,7 @@ input: uart1BR 0 | 0 | 0 | 200 | 40000 | 3000000000 | 0 | 1 | 7 | 0 | 0
 input: uart1TX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
 input: uart1RX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
 input: uart1RTS 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
-input: uart2En false | false | false | false | false | false | false | true | false | false | false
+input: uart2En false | false | true | true | true | true | true | true | true | true | true
 input: uart2BR 0 | 0 | 0 | 200 | 40000 | 3000000000 | 0 | 1 | 7 | 0 | 0
 input: uart2TX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
 input: uart2RX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
@@ -674,7 +674,6 @@ largest: mqttPort 16310    <naws4-esp32s3>
 largest: mqttUser "8671.8671.8671.8671.8671.8671.8"    <naws4-esp32s3>
 largest: mqttPass "5634.5634.5634.5634.5634.5634.5634.5634.5634.5634.5634.5634.56"    <naws4-esp32s3>
 largest: msgRf2 true    <naws4-esp32s3>
-kept if the file lacks it: msgRf2 true    <naws4-esp32s3>
 input: rf1Enable false | false | true | true | true | true | true | true | true | true | true    <naws4-esp32s3>
 input: rf1Type 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <naws4-esp32s3>
 input: rf1Freq 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0    <naws4-esp32s3>
