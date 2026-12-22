@@ -10,7 +10,7 @@ build() {
     shift
     # A fixed pattern in unset locals makes a use of one visible.
     "${CXX:-c++}" -std=gnu++17 -funsigned-char -ftrivial-auto-var-init=pattern "$@" \
-        -I../weather -I../../include test.cpp ../../src/aprs/parse_aprs.cpp \
+        -I../weather -I../../include test.cpp ../../src/aprs/parse_*.cpp \
         ../../src/aprs/telemetry_owner.cpp -o "$tmp/$out"
     "$tmp/$out" packets.txt 200 > "$tmp/$out.txt"
 }

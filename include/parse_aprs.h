@@ -25,32 +25,13 @@ const uint8_t Wind_Symbol[5] = { 0x1E, 0x0E, 0x1A, 0x30, 0x60 };
 const uint8_t Squre2_Symbol[5] = { 0x0D, 0x0B, 0x00, 0x00, 0x00 };
 const uint8_t Degree_Symbol[5] = { 0x00, 0x06, 0x09, 0x09, 0x06 };
 
+// Stateless. The decoders are in src/aprs/parse_*.cpp.
 class ParseAPRS {
 	public:
-		int parse_aprs(struct pbuf_t* pb);
-		int parse_aprs_message(struct pbuf_t *pb);
-		double direction(double lon0, double lat0, double lon1, double lat1);
-		double distance(double lon0, double lat0, double lon1, double lat1);
-		uint16_t passCode(char *theCall);
-	private:
-		int valid_sym_table_compressed(char c);
-		int valid_sym_table_uncompressed(char c);
-		int pbuf_fill_pos(struct pbuf_t *pb, const float lat, const float lng, const char sym_table, const char sym_code);
-		int get_symbol_from_dstcall_twochar(const char c1, const char c2, char *sym_table, char *sym_code);
-		int get_symbol_from_dstcall(struct pbuf_t *pb, char *sym_table, char *sym_code);
-		int parse_aprs_nmea(struct pbuf_t *pb, const char *body, const char *body_end);
-		int parse_aprs_telem(struct pbuf_t *pb, const char *body, const char *body_end);
-		int parse_aprs_mice(struct pbuf_t *pb, const unsigned char *body, const unsigned char *body_end);
-		int parse_aprs_compressed(struct pbuf_t *pb, const char *body, const char *body_end);
-		int parse_aprs_uncompressed(struct pbuf_t *pb, const char *body, const char *body_end);
-		int parse_aprs_object(struct pbuf_t *pb, const char *body, const char *body_end);
-		int parse_aprs_item(struct pbuf_t *pb, const char *body, const char *body_end);
-		enum class CommentMode { Position, CompressedWeather, Text };
-		int parse_aprs_comment(struct pbuf_t* pb, char const* input, unsigned int const input_len, CommentMode mode = CommentMode::Position);
-		unsigned int parse_aprs_comment_telemetry(struct pbuf_t *pb, char *comment, unsigned int comment_len);
-		char* parse_remove_part(char const* input, unsigned int const input_len, unsigned int const part_so, unsigned int const part_eo, unsigned int* result_len);
-		int parse_aprs_wx(struct pbuf_t* pb, char const* input, unsigned int const input_len, bool compressedPosition = false);
-		int parse_aprs_wave(struct pbuf_t *pb, char const *input, unsigned int const input_len);
+		static int parse_aprs(struct pbuf_t* pb);
+		static double direction(double lon0, double lat0, double lon1, double lat1);
+		static double distance(double lon0, double lat0, double lon1, double lat1);
+		static uint16_t passCode(char *theCall);
 };
 
 // Shared application parser, constructed in main.cpp.

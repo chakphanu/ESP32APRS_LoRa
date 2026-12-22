@@ -15,7 +15,7 @@ fi
     -DLOG_FILE "${flags[@]}" -I"$build" -I"$here/mock" -I"$here/../../include" \
     -I"$root/include" -I"$root/src" -I"$root/lib/LibAPRS_LoRa" \
     "$here/test.cpp" "$root/src/aprs/position.cpp" "$root/src/aprs/path.cpp" \
-    "$root/src/aprs/beacon.cpp" "$root/src/aprs/parse_aprs.cpp" -o "$build/check"
+    "$root/src/aprs/beacon.cpp" "$root"/src/aprs/parse_*.cpp -o "$build/check"
 # The stable report trace must match the one recorded from the pre-snapshot
 # firmware (HEAD e793807 and pubt11a agree on it byte for byte).
 "$build/check" > "$build/trace"

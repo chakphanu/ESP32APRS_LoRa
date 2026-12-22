@@ -34,7 +34,7 @@ for slots in 5 10; do
             "$root/src/aprs/telemetry.cpp" \
             "$root/src/aprs/telemetry_frame.cpp" \
             "$root/src/aprs/tx.cpp" "$root/src/aprs/path.cpp" \
-            "$root/src/aprs/encoding.cpp" "$root/src/aprs/parse_aprs.cpp" \
+            "$root/src/aprs/encoding.cpp" "$root"/src/aprs/parse_*.cpp \
             "$root/src/aprs/telemetry_owner.cpp" "$build/activity.o" "$build/battery_state.o" -o "$build/check"
         if ! timeout 15 "$build/check"; then
             failed=1
