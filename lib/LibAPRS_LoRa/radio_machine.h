@@ -1,8 +1,8 @@
 #pragma once
 
 #include "../../include/core/fsm.h"
-#include "RadioPolicy.hpp"
-#include "RadioStatus.hpp"
+#include "radio_policy.h"
+#include "radio_status.h"
 #include <atomic>
 
 // Lifecycle of one radio. LibAPRS owns one RadioMachine per radio and calls it

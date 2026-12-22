@@ -1,5 +1,5 @@
-// Compiles the production RadioHal.cpp against a recording RadioLib fake.
-#include "../../lib/LibAPRS_LoRa/RadioHal.cpp"
+// Compiles the production radio_hal.cpp against a recording RadioLib fake.
+#include "../../lib/LibAPRS_LoRa/radio_hal.cpp"
 #include <cassert>
 #include <cstdio>
 

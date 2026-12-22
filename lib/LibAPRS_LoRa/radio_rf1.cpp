@@ -1,9 +1,9 @@
-#include "RadioInternal.hpp"
+#include "radio_internal.h"
 
 // The first radio: its state, interrupts, FIFO worker, blocking transmit and
 // poll step. Other files reach it through rf1Port.
 
-// Poll-side copy of the radio settings; see RadioSettings.hpp.
+// Poll-side copy of the radio settings; see radio_settings.h.
 static fw::radio::RadioSettings rf1Settings;
 std::atomic<fw::radio::FrameFormat> rf1Format{fw::radio::FrameFormat{}};
 TaskHandle_t fifoTaskHandle;

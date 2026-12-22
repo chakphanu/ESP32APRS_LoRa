@@ -1,7 +1,7 @@
 // Checks the src side of the radio settings hook: the poll copies the live
 // configuration only after an edit completes, never while one is running,
 // and takes the settings lock only when the generation changed.
-#include "RadioHooks.h"
+#include "radio_hooks.h"
 #include "app/statistics.h"
 #include "config.h"
 #include "config_persistence.h"

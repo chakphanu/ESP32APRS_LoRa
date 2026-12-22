@@ -1,4 +1,4 @@
-#include "RadioInternal.hpp"
+#include "radio_internal.h"
 #if CONFIG_ESP_SLEEP_GPIO_RESET_WORKAROUND
 #include <driver/gpio.h>
 #endif
@@ -434,7 +434,7 @@ static RadioReports takeReports(const RadioPort &port)
     return {port.link.takeRefusals(now), port.link.takeFailures(now)};
 }
 
-// The numbers are those of LinkEvent and LinkState in RadioMachine.hpp and the
+// The numbers are those of LinkEvent and LinkState in radio_machine.h and the
 // error codes of RadioLib.
 static void logReports(const char *radio, const RadioReports &reports)
 {

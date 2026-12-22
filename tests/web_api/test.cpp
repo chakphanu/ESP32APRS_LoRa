@@ -5,7 +5,7 @@
 #include "network/aprs_is.h"
 #include "network/mqtt.h"
 #include "position/gnss.h"
-#include "RadioStatus.hpp"
+#include "radio_status.h"
 #include "radio/setup.h"
 #include "sensors/monitor.h"
 #include "sensors/snapshot.h"

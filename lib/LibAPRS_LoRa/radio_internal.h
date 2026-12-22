@@ -4,14 +4,14 @@
 #include <Arduino.h>
 #include "AX25.h"
 #include "LibAPRSesp.h"
-#include "RadioSlot.hpp"
-#include "RadioRx.hpp"
-#include "RadioPayload.hpp"
-#include "RadioPolicy.hpp"
-#include "RadioMachine.hpp"
-#include "RadioSettings.hpp"
+#include "radio_slot.h"
+#include "radio_rx.h"
+#include "radio_payload.h"
+#include "radio_policy.h"
+#include "radio_machine.h"
+#include "radio_settings.h"
 #include "../../include/radio/rx_info.h"
-#include "RadioHooks.h"
+#include "radio_hooks.h"
 
 // Shared by the files that drive the radios. Nothing outside this library
 // includes it. Unless noted, callers hold radioMutex.
@@ -70,7 +70,7 @@ inline fw::radio::RadioSettings settingsOf(const RadioConfig &c, const RadioConf
             c.preamble, c.shaping, c.encoding};
 }
 
-// RadioReceive.cpp
+// radio_receive.cpp
 extern fw::radio::PollWorkspace pollWork;
 rfRxInfoType readSignal(IRadioHal *hal, uint8_t channel, uint8_t type,
                         uint8_t mode, float gainDb, bool boost, float bandwidth);
@@ -109,7 +109,7 @@ int16_t confirmed(Call call)
     return mayPass(code) ? call() : code;
 }
 
-// RadioInit.cpp
+// radio_init.cpp
 // Takes the RadioLib code of a receiver start or its restore. False when the chip is
 // lost: the radio is then Failed and its receiver must be off. Any other error
 // is only reported and the radio goes on.
@@ -126,7 +126,7 @@ bool setUpRf2();
 // Of one radio that is not resting. Both locks are held.
 RestAnswer mayRest(const RadioPort &port, const fw::radio::LinkFacts &facts);
 
-// RadioRf1.cpp
+// radio_rf1.cpp
 extern TaskHandle_t fifoTaskHandle;
 extern const RadioPort rf1Port;
 extern std::atomic<fw::radio::FrameFormat> rf1Format; // Of the captured settings.
@@ -137,7 +137,7 @@ RestAnswer rf1MayRest(bool &frameWaits); // Both locks are held.
 void dropRf1Frame();
 
 #ifdef RF2
-// RadioRf2.cpp
+// radio_rf2.cpp
 extern RadioSlot radioSlot1; // In LibAPRS.cpp, like radioSlot.
 extern const RadioPort rf2Port;
 extern std::atomic<bool> rf2TxActive; // Set until the poll has finished the transmit.

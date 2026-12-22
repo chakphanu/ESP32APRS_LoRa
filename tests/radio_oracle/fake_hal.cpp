@@ -1,4 +1,4 @@
-#include "RadioHal.hpp"
+#include "radio_hal.h"
 
 bool IRadioHal::fifoGet(volatile uint8_t*,int,volatile int*){return false;}
 template<class T> int16_t RadioHal<T>::begin(float freq,float bw,uint8_t sf,uint8_t cr,uint8_t sync,int8_t power,uint16_t preamble,uint8_t gain,float tcxo){

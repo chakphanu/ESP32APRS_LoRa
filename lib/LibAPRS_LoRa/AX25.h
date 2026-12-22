@@ -7,7 +7,7 @@
 #include <string.h>
 #include <stdbool.h>
 #include "FIFO.h"
-#include "HdlcDecode.hpp"
+#include "hdlc_decode.h"
 
 #define AX25_MIN_FRAME_LEN 18
 #define AX25_MAX_INFO_LEN 255

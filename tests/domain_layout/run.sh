@@ -28,6 +28,19 @@ production_reference = re.compile(
 # passes every host test and breaks every board.
 sdk_macro = re.compile(r'\b(?:un)?likely[ \t]*\(')
 
+# Our own files are snake_case, and a header ends in .h. These came with LibAPRS, or are fonts.
+file_name = re.compile(r'[a-z0-9]+(?:_[a-z0-9]+)*')
+foreign_names = {"AX25.cpp", "AX25.h", "CRC-CCIT.c", "CRC-CCIT.h", "FIFO.h", "HDLC.h", "KISS.cpp", "KISS.h",
+                 "LibAPRS.cpp", "LibAPRSesp.h"}
+bad_names = 0
+own = [path for directory in ("src", "include", "lib/LibAPRS_LoRa") for path in (root / directory).rglob("*")
+       if (path.is_dir() or path.suffix in (".c", ".cpp", ".h", ".hpp")) and path.name not in foreign_names
+       and "Font" not in path.parts]
+for path in sorted([*own, *(path for path in (root / "tests").iterdir() if path.is_dir())]):
+    if path.name != "__pycache__" and (path.suffix == ".hpp" or not file_name.fullmatch(path.stem)):
+        print(f"{path.relative_to(root)}: name is not snake_case or header is not .h")
+        bad_names += 1
+
 inc_files = implementation_includes = stale_references = sdk_names = 0
 for directory in ("src", "include", "lib/LibAPRS_LoRa"):
     for path in sorted((root / directory).rglob("*")):
@@ -62,6 +75,6 @@ for path in sorted((root / "tests").rglob("*")):
 
 print(f"Domain layout: {inc_files} production .inc files, "
       f"{implementation_includes} implementation includes, "
-      f"{stale_references} stale test references, {sdk_names} names of ESP-IDF macros")
-sys.exit(bool(inc_files or implementation_includes or stale_references or sdk_names))
+      f"{stale_references} stale test references, {sdk_names} names of ESP-IDF macros, {bad_names} bad file names")
+sys.exit(bool(inc_files or implementation_includes or stale_references or sdk_names or bad_names))
 PY

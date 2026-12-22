@@ -1,4 +1,4 @@
-#include "RadioInternal.hpp"
+#include "radio_internal.h"
 
 // Sets the driver of either radio up from the configuration.
 

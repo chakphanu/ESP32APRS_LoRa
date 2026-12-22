@@ -3,7 +3,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#include "RadioStatus.hpp"
+#include "radio_status.h"
 
 void APRS_sendTNC2Pkt(uint8_t *data, size_t len, uint32_t queuedMs);
 fw::radio::RadioStatus APRS_radioStatus(uint8_t channel);

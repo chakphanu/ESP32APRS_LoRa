@@ -6,7 +6,7 @@
 #include "network/aprs_is.h"
 #include "radio/setup.h"
 #include <LibAPRSesp.h>
-#include <RadioPolicy.hpp>
+#include <radio_policy.h>
 #include <NetworkUdp.h>
 
 extern NetworkUDP aprsUDP;

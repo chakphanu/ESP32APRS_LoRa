@@ -1,5 +1,5 @@
-#include "RadioInternal.hpp"
-#include "ModemBits.hpp"
+#include "radio_internal.h"
+#include "modem_bits.h"
 #include "ais.h"
 
 // Reads and decodes the frames of either radio.

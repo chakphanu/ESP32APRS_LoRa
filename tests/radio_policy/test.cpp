@@ -1,4 +1,4 @@
-#include "RadioPolicy.hpp"
+#include "radio_policy.h"
 #include <algorithm>
 #include <cassert>
 #include <cmath>

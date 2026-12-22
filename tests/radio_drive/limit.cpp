@@ -2,7 +2,7 @@
 #include "main.h"
 #include "LibAPRSesp.h"
 #include "LITTLEFS.h"
-#include "RadioHooks.h"
+#include "radio_hooks.h"
 #include "app/statistics.h"
 #include "board/radio_drive.h"
 #include "commands/setting_commands.h"

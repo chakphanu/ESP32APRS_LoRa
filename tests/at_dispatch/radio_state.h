@@ -2,7 +2,7 @@
 
 // What src/radio/setup.cpp and the radio library tell about the two radios.
 #include "radio/setup.h"
-#include <RadioStatus.hpp>
+#include <radio_status.h>
 
 inline struct RadioState
 {

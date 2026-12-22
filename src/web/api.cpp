@@ -16,7 +16,7 @@
 #include "wireguard_vpn.h"
 #include <Arduino.h>
 #include <ESPAsyncWebServer.h>
-#include <RadioStatus.hpp>
+#include <radio_status.h>
 #include <cstring>
 #include <ctime>
 #include <memory>

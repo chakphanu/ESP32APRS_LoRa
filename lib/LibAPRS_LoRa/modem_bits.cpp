@@ -1,4 +1,4 @@
-#include "ModemBits.hpp"
+#include "modem_bits.h"
 
 static inline int G3RUHScramble(uint32_t in, uint32_t *state)
 {

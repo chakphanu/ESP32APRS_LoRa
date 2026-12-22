@@ -2,7 +2,7 @@
 // frame leaves with settings that the chip does not have.
 #include "main.h"
 #include "LibAPRSesp.h"
-#include "RadioHooks.h"
+#include "radio_hooks.h"
 #include "app/power_activity.h"
 #include "app/statistics.h"
 #include "board/power_state.h"

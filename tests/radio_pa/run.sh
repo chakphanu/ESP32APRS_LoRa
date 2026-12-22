@@ -24,7 +24,7 @@ for variant in one_watt single dual; do
     if [ "$variant" = dual ]; then board=-DRF2; fi
     if [ "$variant" = one_watt ]; then board="-DT_BEAM_S3_1W -DCONFIG_IDF_TARGET_ESP32S3=1"; fi
     # shellcheck disable=SC2086
-    "${CXX:-g++}" $flags $board test.cpp "$lib/RadioHal.cpp" "${sources[@]}" "$lib/CRC-CCIT.c" "$tmp"/*.o -o "$tmp/$variant"
+    "${CXX:-g++}" $flags $board test.cpp "$lib/radio_hal.cpp" "${sources[@]}" "$lib/CRC-CCIT.c" "$tmp"/*.o -o "$tmp/$variant"
     timeout 300 "$tmp/$variant" || failed=1
 done
 if [ "$failed" -ne 0 ]; then echo "Radio PA FAILED"; exit 1; fi

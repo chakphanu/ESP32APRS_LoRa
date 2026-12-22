@@ -1,7 +1,7 @@
 // Runs the real RadioLib and the real driver on a simulated chip and compares
 // what begin() accepts with the limits on the radio page.
-#include "../../lib/LibAPRS_LoRa/RadioHal.hpp"
-#include "../../lib/LibAPRS_LoRa/RadioPolicy.hpp"
+#include "../../lib/LibAPRS_LoRa/radio_hal.h"
+#include "../../lib/LibAPRS_LoRa/radio_policy.h"
 #include "config.h"
 #include "settings/groups.h"
 #include <cassert>

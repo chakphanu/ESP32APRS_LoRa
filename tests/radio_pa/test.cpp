@@ -15,10 +15,10 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include "LibAPRS.cpp"
-#include "RadioReceive.cpp"
-#include "RadioRf1.cpp"
-#include "RadioRf2.cpp"
-#include "RadioInit.cpp"
+#include "radio_receive.cpp"
+#include "radio_rf1.cpp"
+#include "radio_rf2.cpp"
+#include "radio_init.cpp"
 
 // Declared but never defined in production; the host linker needs it.
 bool IRadioHal::fifoGet(volatile uint8_t *, int, volatile int *) { return false; }

@@ -1,6 +1,6 @@
-#include "RadioPayload.hpp"
-#include "HdlcDecode.hpp"
-#include "ModemBits.hpp"
+#include "radio_payload.h"
+#include "hdlc_decode.h"
+#include "modem_bits.h"
 
 namespace fw::radio {
 namespace {

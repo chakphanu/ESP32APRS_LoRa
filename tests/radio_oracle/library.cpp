@@ -1,10 +1,10 @@
 // The files that drive the radios as one unit, so the tests reach their
 // statics, with a check of the state machines. Keep in step with sources.sh.
 #include "LibAPRS.cpp"
-#include "RadioReceive.cpp"
-#include "RadioRf1.cpp"
-#include "RadioRf2.cpp"
-#include "RadioInit.cpp"
+#include "radio_receive.cpp"
+#include "radio_rf1.cpp"
+#include "radio_rf2.cpp"
+#include "radio_init.cpp"
 
 // A radio that fails is logged, which every other case treats as an error.
 bool failuresExpected = false;

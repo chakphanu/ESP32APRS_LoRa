@@ -11,7 +11,7 @@ for source in Module ArduinoHal Hal protocols/PhysicalLayer/PhysicalLayer utils/
     modules/SX127x/SX1279 modules/SX128x/SX128x modules/SX128x/SX1280 modules/SX128x/SX1281 modules/SX128x/SX1282; do
     "${CXX:-c++}" $flags -w -c "$library/$source.cpp" -o "$tmp/$(basename "$source").o" &
 done
-"${CXX:-c++}" $flags -w -c ../../lib/LibAPRS_LoRa/RadioHal.cpp -o "$tmp/RadioHal.o"
+"${CXX:-c++}" $flags -w -c ../../lib/LibAPRS_LoRa/radio_hal.cpp -o "$tmp/radio_hal.o"
 wait
 "${CXX:-c++}" $flags -Wall -Wextra -Wno-unused-parameter -Wno-reorder test.cpp \
     ../../src/settings/schema.cpp ../../src/settings/radio.cpp "$tmp"/*.o -o "$tmp/test"

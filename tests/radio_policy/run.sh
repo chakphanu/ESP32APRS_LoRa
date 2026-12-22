@@ -9,5 +9,5 @@ if [ "${SAN:-0}" = 1 ]; then
     set -- "$@" -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
 fi
 # The policy must compile without Arduino, RadioLib or FreeRTOS.
-"${CXX:-c++}" "$@" -Wall -Wextra -Werror test.cpp "$lib/RadioPolicy.cpp" -o "$tmp/check"
+"${CXX:-c++}" "$@" -Wall -Wextra -Werror test.cpp "$lib/radio_policy.cpp" -o "$tmp/check"
 "$tmp/check"

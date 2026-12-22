@@ -2,7 +2,7 @@
 
 #include "radio/setup.h"
 #include "setting_commands.h"
-#include <RadioStatus.hpp>
+#include <radio_status.h>
 
 namespace fw::at {
 

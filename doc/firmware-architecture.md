@@ -223,7 +223,9 @@ loop ต่อ byte หลังตรวจ assembly แล้ว รักษ�
 
 ## กติกาการแยกระยะแรกและระยะที่สอง
 
-- จัดกลุ่มตามหน้าที่ ใช้ชื่อไฟล์แบบ `snake_case` เก็บ header ภายในใกล้ implementation
+- จัดกลุ่มตามหน้าที่ ใช้ชื่อไฟล์แบบ `snake_case` และ header ลงท้าย `.h` เท่านั้น
+  ไฟล์ที่มาจาก LibAPRS และ vendored library คงชื่อเดิม ส่วน mock ใช้ชื่อของสิ่งที่แทน
+  `tests/domain_layout` ปฏิเสธชื่อที่ผิดและมีรายการยกเว้น เก็บ header ภายในใกล้ implementation
   และเก็บสัญญาที่หลาย domain ใช้ร่วมกันไว้ใน `include/` หลีกเลี่ยงการเพิ่ม global ไว้ใน header
 - ใช้ `.cpp` เมื่อแยกคอมไพล์ได้โดยมีขอบเขตข้อมูลชัดเจน ไฟล์ `.inc` เป็นส่วนภายในของ
   translation unit เดิม ให้ include เพียงครั้งเดียวจากจุดเดิมใน `main.cpp`
@@ -440,19 +442,19 @@ API, LoadCFG และ Factory `taskAPRSPoll` เห็น generation ใหม�
 | ไฟล์ | เจ้าของและหน้าที่ |
 |---|---|
 | `LibAPRS.cpp` | lock, `RadioSlot`, SPI และ object อื่นที่มี constructor, `RadioRestoreGuard`, การ scan CAD, API ส่ง packet, HDLC และ `APRS_poll()` |
-| `RadioRf1.cpp` | settings, `RadioRx`, state machine, ISR, FIFO worker, การส่งแบบรอจนจบ, การทิ้งเฟรมที่รอ และ `pollRf1()` ของ RF1 |
-| `RadioRf2.cpp` | ชุดเดียวกันของ RF2 รวมเฟรมที่รอส่ง, `rf2TxActive`, `rf2TxDone` และ `pollRf2()` |
-| `RadioInit.cpp` | `APRS_init()`, `APRS_init2()`, การตรวจว่าชิปตอบ และการแยก error code ของ RadioLib |
-| `RadioReceive.cpp` | เส้นทางรับที่ใช้ร่วมกัน, `claimReceiver()`, การอ่าน RSSI/SNR และ workspace ของ poll |
-| `RadioMachine.{hpp,cpp}` | กฎลำดับงานและสถานะของวิทยุแบบ Sans-I/O |
-| `RadioPolicy.{hpp,cpp}` | `CadGate` และค่าเวลาทั้งหมดของ poll |
-| `RadioPayload`, `RadioSettings.hpp`, `RadioRx.hpp` | การแปลง payload, สำเนา settings ที่ poll ใช้ และ atomic handoff จาก ISR |
-| `RadioSlot.hpp`, `RadioHal` | พื้นที่ของ driver หนึ่งตัวต่อวิทยุ และการเรียก RadioLib แยกตามรุ่น |
-| `RadioInternal.hpp` | header ภายในที่ไฟล์ข้างต้นใช้ร่วมกัน ห้าม include จากนอก library |
+| `radio_rf1.cpp` | settings, `RadioRx`, state machine, ISR, FIFO worker, การส่งแบบรอจนจบ, การทิ้งเฟรมที่รอ และ `pollRf1()` ของ RF1 |
+| `radio_rf2.cpp` | ชุดเดียวกันของ RF2 รวมเฟรมที่รอส่ง, `rf2TxActive`, `rf2TxDone` และ `pollRf2()` |
+| `radio_init.cpp` | `APRS_init()`, `APRS_init2()`, การตรวจว่าชิปตอบ และการแยก error code ของ RadioLib |
+| `radio_receive.cpp` | เส้นทางรับที่ใช้ร่วมกัน, `claimReceiver()`, การอ่าน RSSI/SNR และ workspace ของ poll |
+| `radio_machine.{h,cpp}` | กฎลำดับงานและสถานะของวิทยุแบบ Sans-I/O |
+| `radio_policy.{h,cpp}` | `CadGate` และค่าเวลาทั้งหมดของ poll |
+| `radio_payload.{h,cpp}`, `radio_settings.h`, `radio_rx.h` | การแปลง payload, สำเนา settings ที่ poll ใช้ และ atomic handoff จาก ISR |
+| `radio_slot.h`, `radio_hal.{h,cpp}` | พื้นที่ของ driver หนึ่งตัวต่อวิทยุ และการเรียก RadioLib แยกตามรุ่น |
+| `radio_internal.h` | header ภายในที่ไฟล์ข้างต้นใช้ร่วมกัน ห้าม include จากนอก library |
 
 โค้ดที่ใช้ร่วมกันเข้าถึงวิทยุผ่าน `RadioPort` ของช่องนั้น (`rf1Port`, `rf2Port`) เท่านั้น
 วาง object ที่มี constructor ไว้ใน `LibAPRS.cpp` เพื่อคงลำดับการเริ่มต้น
-บริการที่ library ขอจากแอปประกาศใน `RadioHooks.h`
+บริการที่ library ขอจากแอปประกาศใน `radio_hooks.h`
 
 ### Lock และข้อมูลข้าม task
 
@@ -582,7 +584,7 @@ RF1 ตั้ง CRC, ความยาว และ sync word ใหม่ก�
   เริ่มนับใหม่เมื่อเปิดรับได้เท่านั้น การพักหรือการแก้ settings ไม่เริ่มนับใหม่
 - เฟรมที่ส่งไม่จบเพราะชิปหายจะส่งซ้ำอีกหนึ่งครั้งหลัง setup ถ้าชิปยังดีอยู่จะไม่ส่งซ้ำ เพราะเฟรมอาจออกอากาศแล้ว
   เฟรมออกครบสองครั้งได้เฉพาะเมื่อไฟตกหลังเฟรมจบแต่ก่อนอ่านขา IRQ คือไม่เกิน 1 ms บน RF1 หรือหนึ่งรอบ poll บน RF2
-  อายุสูงสุดของเฟรมอยู่ที่ `txAgeLimitMs` ใน `RadioPolicy.hpp` ใช้ร่วมกันทั้งคิวของ `taskAPRS` และวิทยุ
+  อายุสูงสุดของเฟรมอยู่ที่ `txAgeLimitMs` ใน `radio_policy.h` ใช้ร่วมกันทั้งคิวของ `taskAPRS` และวิทยุ
 - เฟรมที่รอวิทยุ Failed ไม่กันการแก้ settings, การพักเครื่อง และการส่งทางอินเทอร์เน็ต ใช้ `APRS_txUnderWay()` ตรวจ
   ถ้ารูปแบบเฟรมเปลี่ยนให้ทิ้งเฟรมเดิม เมื่อคิวของ `taskAPRS` เต็ม packet เก่าสุดที่รอวิทยุนั้นเสียสิทธิ์ส่งทางวิทยุ
 - RF2 setup ใหม่ทันทีเมื่อคืนความยาวรับหลังส่งไม่สำเร็จ ไม่ว่าได้ code ใด
@@ -608,7 +610,7 @@ RF1 ตั้ง CRC, ความยาว และ sync word ใหม่ก�
 
 ### สถานะสำหรับ task อื่น
 
-`APRS_radioStatus(channel)` ใน `RadioStatus.hpp` คืนสถานะ, `receiveOnly` และ code ที่อธิบาย Failed หรือ
+`APRS_radioStatus(channel)` ใน `radio_status.h` คืนสถานะ, `receiveOnly` และ code ที่อธิบาย Failed หรือ
 receive-only เรียกได้จากทุก task โดยไม่รอ lock machine เผยแพร่ทั้งสามค่าเป็น atomic หนึ่งคำทุกครั้งที่เปลี่ยน
 ใช้แสดงผลเท่านั้น ห้ามใช้ตัดสินงานของวิทยุ
 

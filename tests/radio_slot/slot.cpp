@@ -1,13 +1,13 @@
 // Keep the actual config constants, without pulling in application hardware.
 #define MAIN_H
-#include "RadioSlot.hpp"
+#include "radio_slot.h"
 #include <cstdio>
 #include <type_traits>
 
 static_assert(!std::is_move_constructible_v<RadioSlot>);
 static_assert(!std::is_copy_constructible_v<RadioSlot>);
 
-// Stub only the specializations normally linked from RadioHal.cpp.
+// Stub only the specializations normally linked from radio_hal.cpp.
 bool IRadioHal::fifoGet(volatile uint8_t*, int, volatile int*) { return false; }
 template<class T> int16_t RadioHal<T>::begin(float,float,uint8_t,uint8_t,uint8_t,int8_t,uint16_t,uint8_t,float) { return 0; }
 template<class T> int16_t RadioHal<T>::begin() { return 0; }

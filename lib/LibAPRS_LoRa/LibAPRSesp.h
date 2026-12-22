@@ -12,7 +12,7 @@
 #include "CRC-CCIT.h"
 #include "HDLC.h"
 #include "AX25.h"
-#include "RadioStatus.hpp"
+#include "radio_status.h"
 
 #include "../../include/config.h"
 

@@ -1,7 +1,7 @@
 #pragma once
 
 #include <variant>
-#include "RadioHal.hpp"
+#include "radio_hal.h"
 #include "../../include/config.h"
 
 // One fixed storage area per physical radio. Reconstruct in place so a reset

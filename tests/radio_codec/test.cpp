@@ -1,4 +1,4 @@
-#include "ModemBits.hpp"
+#include "modem_bits.h"
 #include "AX25.h"
 #include <cassert>
 #include <cstdio>

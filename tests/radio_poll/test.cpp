@@ -4,7 +4,7 @@
 #include "oracle.cpp"
 #undef main
 #include <map>
-#include "RadioPolicy.hpp"
+#include "radio_policy.h"
 #include "radio/rest_claim.h"
 #if CONFIG_ESP_SLEEP_GPIO_RESET_WORKAROUND
 #include <driver/gpio.h>

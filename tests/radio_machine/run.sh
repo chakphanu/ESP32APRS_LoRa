@@ -9,7 +9,7 @@ if [ "${SAN:-0}" = 1 ]; then
     set -- "$@" -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
 fi
 # The machine must compile without Arduino, RadioLib or FreeRTOS.
-build() { "${CXX:-c++}" "$@" -pthread -Wall -Wextra -Werror test.cpp "$lib/RadioMachine.cpp" "$lib/RadioPolicy.cpp" -o "$tmp/check"; }
+build() { "${CXX:-c++}" "$@" -pthread -Wall -Wextra -Werror test.cpp "$lib/radio_machine.cpp" "$lib/radio_policy.cpp" -o "$tmp/check"; }
 build "$@"
 "$tmp/check"
 # Other tasks read the status while the poll changes it.
