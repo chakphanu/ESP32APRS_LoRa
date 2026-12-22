@@ -313,7 +313,7 @@ typedef struct Config_Struct
 	uint16_t wx_interval;
 	// int8_t wx_channel = 0;
 	// uint8_t wx_type[32]; //Sensor number 32
-	uint32_t wx_flage;
+	uint32_t wx_flage; // Fields of a report. Nothing reads it; the file and AT keep it.
 	char wx_object[10];
 	char wx_comment[COMMENT_SIZE];
 

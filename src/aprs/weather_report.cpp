@@ -59,7 +59,7 @@ bool fw::aprs::captureWeatherPlan(fw::wx::ReportPlan &plan)
             memset(plan.object, 0x20, capacity);
             memcpy(plan.object, config.wx_object, plan.objectLength);
         }
-        // Object reports always carry a timestamp; the stored flag follows below.
+        // An object always has one. The setting stays as it is, for reports without an object.
         plan.timestamp = plan.objectReport || config.wx_timestamp;
 
         plan.channels = 0;
@@ -89,11 +89,7 @@ bool fw::aprs::captureWeatherPlan(fw::wx::ReportPlan &plan)
         }
         columns.thousandths = fw::sensor::thousandthRows(config.sensor);
         columns.timeZone = config.timeZone;
-
-        plan.flagsStale = fw::wx::reportFlagsStale(plan.objectReport);
     }
-    if (plan.flagsStale)
-        fw::wx::forceReportFlags(plan.objectReport);
     return true;
 }
 

@@ -920,7 +920,6 @@ static void testGnssStartRace()
 
 static void configureWeather()
 {
-    config.wx_flage = 0;
     config.wx_timestamp = false;
     config.wx_gps = false;
     config.wx_lat = 13.0F;
@@ -987,17 +986,15 @@ static void testWeatherWire()
 {
     configureWeather();
     assert(runReport() == std::string("N0CALL>APE32L:!1300.00N/10000.00E_") + expectedRaw + "WX");
-    assert(config.wx_flage == UINT32_MAX);
     checkRaw();
-    config.wx_flage = 0;
     checkJson();
-    assert(config.wx_flage == UINT32_MAX);
 
-    assert(!config.wx_timestamp);
     strcpy(config.wx_object, "WX-OBJ");
     checkObject();
-    assert(config.wx_timestamp);
+    // The time stamp of the object does not stay.
     config.wx_object[0] = 0;
+    assert(runReport() == std::string("N0CALL>APE32L:!1300.00N/10000.00E_") + expectedRaw + "WX");
+    config.wx_timestamp = true;
     assert(runReport() == std::string("N0CALL>APE32L:@142213z1300.00N/10000.00E_") + expectedRaw + "WX");
 
     // SAT and HDOP come from the same GNSS publication as the position.
@@ -1087,7 +1084,7 @@ static void testWeatherContention()
     strcpy(config.wx_object, "WX-OBJ");
     {
         // A held edit makes the plan capture fail at once: no report, no copy
-        // of sensors and no forced flags. The facades return empty output.
+        // of sensors. The facades return empty output.
         Edit edit;
         assert(edit);
         std::thread worker([] {
@@ -1097,29 +1094,35 @@ static void testWeatherContention()
             assert(!getWxJson(out, false) && !out[0]);
         });
         worker.join();
-        assert(config.wx_flage == 0 && !config.wx_timestamp);
     }
-
-    // Forcing stale flags is a separate edit that waits for the writer and
-    // stays out of the snapshot that writer saves.
-    whileEditing([] { fw::wx::forceReportFlags(true); },
-                 [] { assert(config.wx_flage == 0 && !config.wx_timestamp); },
-                 [](const Configuration &saved) {
-                     assert(saved.wx_flage == 0 && !saved.wx_timestamp);
-                     assert(config.wx_flage == UINT32_MAX && config.wx_timestamp);
-                 });
-    assert(config.wx_flage == UINT32_MAX && config.wx_timestamp);
-    config.wx_flage = 0;
-    config.wx_timestamp = false;
     checkObject();
-    assert(config.wx_flage == UINT32_MAX && config.wx_timestamp);
 }
 
-static void editFlags()
+static void editComment()
 {
     Edit edit;
     assert(edit);
-    config.wx_flage = 0;
+    strcpy(config.wx_comment, "NEW");
+}
+
+// A trial of signed commands starts only while the settings are the saved ones.
+static bool trialStarts()
+{
+    const bool started = fw::settings::lockIfSaved();
+    fw::settings::unlockSaves();
+    return started;
+}
+
+static void testWeatherKeepsSettings()
+{
+    configureWeather();
+    strcpy(config.wx_object, "WX-OBJ");
+    inspectSnapshot = [](const Configuration &) {};
+    assert(fw::settings::save() && trialStarts());
+    checkObject();
+    checkRaw();
+    checkJson();
+    assert(trialStarts());
 }
 
 static void testUartInterleaving()
@@ -1139,15 +1142,15 @@ static void testUartInterleaving()
 
 static void testWeatherInterleaving()
 {
-    // The flags are forced before formatting starts; an edit made while the
-    // report is formatted is kept.
+    // An edit made while the report is formatted is kept, for the next one.
     configureWeather();
-    nextFormat = editFlags;
-    runReport();
-    assert(config.wx_flage == 0);
-    nextFormat = editFlags;
+    nextFormat = editComment;
+    const std::string report = runReport();
+    assert(report.substr(report.size() - 2) == "WX" && !strcmp(config.wx_comment, "NEW"));
+    configureWeather();
+    nextFormat = editComment;
     checkJson();
-    assert(config.wx_flage == 0);
+    assert(!strcmp(config.wx_comment, "NEW"));
 }
 
 static void testNoMutex()
@@ -1165,13 +1168,10 @@ static void testNoMutex()
 
     configureWeather();
     runReport();
-    assert(config.wx_flage == 0);
     checkRaw();
     checkJson();
-    assert(config.wx_flage == 0);
     strcpy(config.wx_object, "WX-OBJ");
     checkObject();
-    assert(!config.wx_timestamp && config.wx_flage == 0);
 }
 
 int main(int argc, char **argv)
@@ -1193,6 +1193,8 @@ int main(int argc, char **argv)
         testUartInterleaving();
     else if (mode == "wx_interleaving")
         testWeatherInterleaving();
+    else if (mode == "wx_keeps_settings")
+        testWeatherKeepsSettings();
     else if (mode == "no_mutex")
         testNoMutex();
     else if (mode == "gnss_failure")

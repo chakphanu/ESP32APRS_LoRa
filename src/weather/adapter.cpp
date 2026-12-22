@@ -64,17 +64,11 @@ struct FieldPlan {
 
 bool captureFields(FieldPlan &plan)
 {
-    bool stale;
-    {
-        const fw::settings::Read read;
-        if (!read && fw::settings::editsAvailable())
-            return false;
-        fw::wx::readBindings(plan.fields);
-        plan.inputsVersion = fw::sensor::requestedInputsVersion();
-        stale = fw::wx::reportFlagsStale(false);
-    }
-    if (stale)
-        fw::wx::forceReportFlags(false);
+    const fw::settings::Read read;
+    if (!read && fw::settings::editsAvailable())
+        return false;
+    fw::wx::readBindings(plan.fields);
+    plan.inputsVersion = fw::sensor::requestedInputsVersion();
     return true;
 }
 
@@ -115,22 +109,6 @@ void readBindings(Plan &plan)
     for (size_t i = 0; i < fieldCount; ++i)
         plan.fields[i] = {config.wx_sensor_enable[i] ? config.wx_sensor_ch[i] : uint8_t{0},
                      config.wx_sensor_avg[i]};
-}
-
-bool reportFlagsStale(bool objectReport)
-{
-    return config.wx_flage != UINT32_MAX || (objectReport && !config.wx_timestamp);
-}
-
-void forceReportFlags(bool objectReport)
-{
-    // Persisted for the settings pages; the report itself uses its plan.
-    fw::settings::Edit edit;
-    if (!edit)
-        return;
-    config.wx_flage = UINT32_MAX;
-    if (objectReport)
-        config.wx_timestamp = true;
 }
 
 ReadStatus readSensors(ReportFrame &frame)

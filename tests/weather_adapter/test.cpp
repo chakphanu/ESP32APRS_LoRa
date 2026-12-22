@@ -196,9 +196,8 @@ void testFacadesBeforeCycle()
     char buffer[500];
     tryLocks = waitEdits = copies = 0;
     assert(getRawWx(buffer, sizeof(buffer)) == int(noHistory.size()) && buffer == noHistory);
-    // One try-lock for the plan, then one edit for the stale flags.
-    assert(tryLocks == 1 && waitEdits == 1 && copies == 1 && config.wx_flage == UINT32_MAX);
-    assert(getRawWx(buffer, sizeof(buffer)) && tryLocks == 2 && waitEdits == 1);
+    // One try-lock for the plan, and no edit.
+    assert(tryLocks == 1 && waitEdits == 0 && copies == 1 && config.wx_flage == 0);
     assert(getWxJson(buffer, sizeof(buffer), false) && buffer == std::string(expectedJson));
     assert(fw::wx::lastCycle() == 0 && internalAttempts == 0 && psramAttempts == 0);
 
@@ -538,7 +537,7 @@ void testGnss()
 void testPlan()
 {
     configure();
-    // Object reports force the stored timestamp after the plan guard.
+    // Object reports have a time stamp, whatever the setting says.
     std::strcpy(config.wx_object, "WX-OBJ");
     config.wx_path = 13;
     std::strcpy(config.path[0], "WIDE2-2");
@@ -550,7 +549,7 @@ void testPlan()
     tryLocks = waitEdits = 0;
     auto attempt = fw::aprs::prepareWeatherReport();
     const auto &plan = attempt.frame->plan;
-    assert(tryLocks == 1 && waitEdits == 1 && config.wx_timestamp && plan.timestamp);
+    assert(tryLocks == 1 && waitEdits == 0 && !config.wx_timestamp && plan.timestamp);
     assert(plan.objectReport && plan.objectLength == 6 && std::strcmp(plan.object, "WX-OBJ   ") == 0);
     assert(std::strcmp(plan.columns.units[1], "0123456789") == 0);
     assert((plan.columns.shortAverage & 3) == 1);
@@ -560,8 +559,8 @@ void testPlan()
     config.wx_path = 1;
     config.wx_ssid = 9;
     attempt = fw::aprs::prepareWeatherReport();
-    assert(tryLocks == 2 && waitEdits == 1);
-    assert(attempt.frame->text == std::string("N0CALL-9>APE32L-1:@142213z1300.00N/10000.00E_") +
+    assert(tryLocks == 2 && waitEdits == 0);
+    assert(attempt.frame->text == std::string("N0CALL-9>APE32L-1:!1300.00N/10000.00E_") +
                                       expectedRaw + "WX");
     assert(std::strlen(attempt.frame->text) == attempt.length);
 
@@ -569,6 +568,7 @@ void testPlan()
     // user path and a 10-byte callsign.
     config.wx_path = 14;
     config.wx_ssid = 0;
+    config.wx_timestamp = true;
     std::memset(config.path[1], 'P', sizeof(config.path[1]));
     std::memset(config.path[2], 'X', sizeof(config.path[2]));
     std::memcpy(config.wx_mycall, "AB1CDEFGHI", sizeof(config.wx_mycall));

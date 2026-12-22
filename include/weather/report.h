@@ -41,7 +41,6 @@ struct ReportPlan {
     uint8_t channels; // RF_CHANNEL, INET_CHANNEL and RF2_CHANNEL bits.
     bool mqtt;        // MQTT enabled with the WX topic selected.
     bool log;         // LOG_WX selected.
-    bool flagsStale;  // reportFlagsStale() under the plan guard.
 
     fw::storage::WeatherColumns columns;
 };
@@ -66,15 +65,6 @@ ReportFrame *reportFrame();
 // guard (or runs without a settings mutex) and captures the rest of its plan
 // under the same guard.
 void readBindings(Plan &plan);
-
-// True if the stored wx_flage, or wx_timestamp of an object report, differs
-// from the value every report forces. Settings guard held, like readBindings.
-bool reportFlagsStale(bool objectReport);
-
-// Force the stored wx_flage to all fields, and wx_timestamp on for an object
-// report, in one edit. Call with no settings guard held, only after
-// reportFlagsStale returned true. The plan in use is not affected.
-void forceReportFlags(bool objectReport);
 
 // Copy the latest sensor snapshot for frame.plan. The frame is unchanged
 // unless the result is Ok. Call with no settings guard held.

@@ -42,6 +42,11 @@ position telemetry and MQTT, and its cell in the logs is empty. The screen of th
 device shows `--`, and the sensor page still shows the reading and marks it as old. It comes
 back by itself with the next good reading.
 
+### The time stamp of weather reports follows the setting
+
+A weather object switched the setting "time stamp" on, also for later reports without an object.
+An object still has a time, but the setting stays as it is.
+
 ### Filter DX works
 
 The setting was on the display part of the old web page, but nothing read it. Now a station that is
