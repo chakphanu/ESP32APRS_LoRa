@@ -689,7 +689,7 @@ static void testCommands()
                                    "IGATE_INTERVAL", "DIGI_STS_INTERVAL", "TRK_SLOWINTERVAL", "WX_INTERVAL", "TLM0_INFO_INTERVAL", "TLM0_DATA_INTERVAL",
                                    "TRK_EN", "TRK_GPS", "TRK_SMARTBEACON", "TRK_HSPEED", "TRK_LSPEED", "TRK_MINANGLE", "WX_EN", "TLM0_EN",
                                    "IGATE_LOC2RF", "DIGI_LOC2RF", "TRK_LOC2RF", "WX_2RF", "TLM0_2RF",
-                                   "RF_POWER", "RF1_POWER", "RF_LNA", "RF1_LNA"})
+                                   "RF_EN", "RF1_EN", "RF_POWER", "RF1_POWER", "RF_LNA", "RF1_LNA"})
         for (const char *end : {"=0", "=1", "=255", "=", "?"})
         {
             const std::string command = "AT+" + name + end;
@@ -710,7 +710,7 @@ static void testCommands()
     // No other command of strangers leads there. A new one has to be looked at.
     for (const auto &[command, rule] : scriptRules)
         if (ruleOf(command, Source::Plain) != Rule::Refused)
-            for (const char *part : {"WIFI", "OLED", "BRIGHT", "CONTRAST", "DIM", "PWR", "HTTP", "PASS", "AP_", "INTERVAL", "2RF", "POWER", "LNA", "PA_"})
+            for (const char *part : {"WIFI", "OLED", "BRIGHT", "CONTRAST", "DIM", "PWR", "HTTP", "PASS", "AP_", "INTERVAL", "2RF", "RF_EN=", "RF1_EN=", "POWER", "LNA", "PA_"})
                 assert(!strstr(command, part));
     assert(ruleOf("AT+TIME=1", Source::Plain) == Rule::Refused && ruleOf("AT+RF_FREQ=1", Source::Plain) == Rule::Trial);
     assert(ruleOf("AT+DIGI_EN=1") == Rule::Run && ruleOf("AT+RF_FREQ=433.775") == Rule::Trial);

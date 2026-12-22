@@ -27,9 +27,9 @@ bool nextCommand(const char *&text, char (&out)[commandChars + 1])
 // new command stays out until somebody adds it here. The reasons are in
 // doc/firmware-signed-at.md. tools/signed_at.py has the same list.
 // signedOnly: not without a signature. A stranger must not lock the owner out of the
-// web pages or hide the warning on the display, nor fill the channel: what sets how
-// often or how strongly this station sends, or puts one more of its reports on the
-// air, is here too.
+// web pages or hide the warning on the display, nor switch a transmitter on or fill
+// the channel: what sets how often or how strongly this station sends, or puts one
+// more of its reports on the air, is here too.
 constexpr struct Group
 {
     const char *prefix, *names, *signedOnly;
@@ -48,8 +48,8 @@ constexpr struct Group
     {"", "RF2INET RF2INETFILTER DIGIFILTER DISPFILTER DISP_FLIP DISPINET DISPRF H_UP RX_DISPLAY TX_DISPLAY TITLE TIMEZONE",
      "INET2RF INET2RFFILTER CONTRAST DIM DISP_BRIGHTNESS OLED_ENABLE OLED_TIMEOUT", Rule::Run},
     // These can cut the connection to the device.
-    {"RF_", "EN MODE FREQ FREQ_OFFSET BW BR SF CR SYNC PREAMABLE AX25 SHAPING ENCODING RX_BOOST CAD", "POWER LNA", Rule::Trial},
-    {"RF1_", "EN MODE FREQ FREQ_OFFSET BW BR SF CR SYNC PREAMABLE AX25 SHAPING ENCODING RX_BOOST CAD", "POWER LNA", Rule::Trial},
+    {"RF_", "MODE FREQ FREQ_OFFSET BW BR SF CR SYNC PREAMABLE AX25 SHAPING ENCODING RX_BOOST CAD", "EN POWER LNA", Rule::Trial},
+    {"RF1_", "MODE FREQ FREQ_OFFSET BW BR SF CR SYNC PREAMABLE AX25 SHAPING ENCODING RX_BOOST CAD", "EN POWER LNA", Rule::Trial},
     {"", "IGATE_EN TX_TIMESLOT", "WIFI_MODE WIFI_POWER WIFI0EN WIFI1EN WIFI2EN WIFI3EN WIFI4EN", Rule::Trial},
 };
 

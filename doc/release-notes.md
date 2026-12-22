@@ -39,7 +39,7 @@ the new setting "Commands by APRS message":
   commands and with limits. Call signs can be faked, so use it only for a short test. The web pages,
   the display and the serial port warn as long as it is on. A stranger can cut off the radio and
   APRS-IS for good, and a device without Wi-Fi then needs somebody at the device. What makes the
-  device send more, such as the intervals, needs a signature.
+  device send more, such as the intervals, or switches a radio on or off needs a signature.
 
 Insecure and Require signed need a web password of your own. Loading a settings file and a
 factory reset set it to Off. `AT+AT_CMD_MSG=` is gone; `AT+AT_CMD_MSG?` answers 0, 1 or 2.
