@@ -763,6 +763,9 @@ struct FakeBoard final : Board
         return radioWorks || radio["RF_FREQ"] == flash["RF_FREQ"] ? Radios::Work : Radios::Refused;
     }
     void applyWifi() override {}
+    bool marked = false, markWorks = true;
+    bool markRestart() override { return marked = markWorks; }
+    void unmarkRestart() override { marked = false; }
     std::vector<std::string> reported;
     void ranPlain(const char *from, const char *command, const char *answer) override
     {
@@ -783,7 +786,8 @@ struct FakeBoard final : Board
         timer = 0; // Like everything else in RAM.
         order += 'R';
         session = std::make_unique<Session>(*this);
-        session->begin(now, true, restarts++);
+        session->begin(now, marked, restarts++);
+        marked = false;
         plainReceiver = {};
     }
     unsigned restarts = 0;

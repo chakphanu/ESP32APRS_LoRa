@@ -65,6 +65,10 @@ public:
     virtual Radios radios() = 0;
     virtual void applyWifi() = 0;
     virtual void restart() = 0;
+    // Remember over a restart that a plain command has caused it, whatever ends the
+    // device before that. False, and no restart may follow, if that is not possible.
+    virtual bool markRestart() = 0;
+    virtual void unmarkRestart() = 0;
     // Restart after this time, even if the calling task hangs by then. This
     // replaces an earlier time, and 0 ends it. False if that is not possible.
     virtual bool restartAfter(uint32_t ms) = 0;
@@ -88,8 +92,8 @@ public:
     // a Confirmation is always polled.
     bool ready() const { return machine.state() == Phase::Idle || machine.state() == Phase::OnTrial; }
     void handle(const Event &event, uint32_t now);
-    // Call before the first event. restarted: the device was not switched on just
-    // now, so plain commands may have restarted it. The first plain trial has the
+    // Call before the first event. restarted: a plain command has, or may have, caused
+    // the last restart, so the next one has to wait. The first plain trial has the
     // number after seed.
     void begin(uint32_t now, bool restarted, uint32_t seed);
     // Call at least once per second, also while the feature is switched off.

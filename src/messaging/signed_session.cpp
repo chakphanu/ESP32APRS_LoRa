@@ -7,6 +7,7 @@
 namespace fw::signed_at {
 namespace {
 constexpr char notSaved[] = "NOT STARTED, SAVE THE SETTINGS IN USE FIRST";
+constexpr char notMarked[] = "NOT DONE, FLASH FAILED";
 constexpr char confirmedText[] = "CONFIRMED", refusedText[] = "NOT CONFIRMED";
 using Decision = fsm::Decision<Phase, Cause>;
 
@@ -216,9 +217,20 @@ void Session::run(const Event &event, uint32_t now)
             limits.giveBack(savesSettings(event.text), true);
         return answer(event.sender, event.source, event.index, "NOT DONE, FIRMWARE UPDATE RUNS");
     }
+    if (restarts && event.source == Source::Plain && !board.markRestart())
+    {
+        board.releaseUpdates();
+        limits.giveBack(savesSettings(event.text), true);
+        return answer(event.sender, event.source, event.index, notMarked);
+    }
     const Outcome outcome = runAll(board, event.sender, event.index, event.text, event.source);
     if (restarts && !outcome.restart)
-        board.releaseUpdates(); // A command before the restart failed.
+    {
+        // A command before the restart failed. A trial keeps its mark.
+        board.releaseUpdates();
+        if (event.source == Source::Plain && machine.state() == Phase::Idle)
+            board.unmarkRestart();
+    }
     board.reply(event.sender, outcome.reply, event.source == Source::Signed);
     if (outcome.restart)
     {
@@ -241,6 +253,11 @@ void Session::start(const Event &event, uint32_t now)
             problem = "NOT STARTED, FIRMWARE UPDATE RUNS";
         else if (!board.restartAfter(changeLimit + hangLimit))
             problem = "NOT STARTED, NO MEMORY";
+        else if (event.source == Source::Plain && !board.markRestart())
+        {
+            board.restartAfter(0);
+            problem = notMarked;
+        }
         if (problem)
             board.unlockSettings();
     }
@@ -284,7 +301,10 @@ void Session::keep(uint32_t now)
         board.restartAfter(0);
         send(Signal::Saved, now);
         if (trialSource == Source::Plain)
+        {
             limits.giveBack(false, true); // No restart follows.
+            board.unmarkRestart();
+        }
         return answerTrial(confirmedText);
     }
     send(Signal::NotSaved, now);
@@ -299,7 +319,10 @@ void Session::giveUp(Signal signal, const char *reason, uint32_t now)
     board.restartAfter(0);
     board.unlockSettings();
     if (trialSource == Source::Plain)
+    {
         limits.giveBack(true, true);
+        board.unmarkRestart();
+    }
     answerTrial(reason);
 }
 

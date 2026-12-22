@@ -15,6 +15,8 @@
 #include <cassert>
 #include <cstdlib>
 #include <ctime>
+#include <sys/wait.h>
+#include <unistd.h>
 #include <vector>
 
 using namespace fw::signed_at;
@@ -135,13 +137,16 @@ static std::vector<std::string> logLines;
 void logged(const char *line) { logLines.push_back(line); }
 
 static std::vector<uint8_t> stored;
+static int ordered = -1; // The mark of an ordered restart. -1: never written.
 static bool readable = true;
 esp_err_t nvs_open(const char *, nvs_open_mode_t mode, nvs_handle_t *)
 {
-    return !readable ? ESP_FAIL : mode == NVS_READONLY && stored.empty() ? ESP_ERR_NVS_NOT_FOUND : ESP_OK;
+    return !readable ? ESP_FAIL : mode == NVS_READONLY && stored.empty() && ordered < 0 ? ESP_ERR_NVS_NOT_FOUND : ESP_OK;
 }
 esp_err_t nvs_get_blob(nvs_handle_t, const char *, void *out, size_t *size)
 {
+    if (stored.empty())
+        return ESP_ERR_NVS_NOT_FOUND;
     assert(*size >= stored.size());
     *size = stored.size();
     memcpy(out, stored.data(), stored.size());
@@ -151,6 +156,21 @@ esp_err_t nvs_set_blob(nvs_handle_t, const char *, const void *value, size_t siz
 {
     const auto *bytes = static_cast<const uint8_t *>(value);
     stored.assign(bytes, bytes + size);
+    return ESP_OK;
+}
+static bool flashWorks = true;
+esp_err_t nvs_get_u8(nvs_handle_t, const char *, uint8_t *out)
+{
+    if (ordered < 0)
+        return ESP_ERR_NVS_NOT_FOUND;
+    *out = ordered;
+    return ESP_OK;
+}
+esp_err_t nvs_set_u8(nvs_handle_t, const char *, uint8_t value)
+{
+    if (!flashWorks)
+        return ESP_FAIL;
+    ordered = value;
     return ESP_OK;
 }
 esp_err_t nvs_commit(nvs_handle_t) { return ESP_OK; }
@@ -584,23 +604,77 @@ static void testWarnings()
 }
 
 // Without this limit, each restart that a stranger causes would allow the next one.
-static void testRestarted()
+static void testWaiting()
 {
-    resetReason = ESP_RST_SW;
-    assert(setMode(CommandMode::Insecure, true) == Switched::Ok);
-    pass(1);
+    assert(ordered <= 0); // Read once.
     for (const auto &[command, minutes] : {std::make_pair("AT+RESET", 60), std::make_pair("AT+RF_FREQ=433.775", 60), std::make_pair("AT+SAVECONFIG", 20)})
     {
         assert(offer("N0CALL-7", command, "1") == Taken::Yes);
         pass(1);
         assert(sent.back() == "N0CALL-7 NOT DONE, TRY AGAIN IN " + std::to_string(minutes) + " MIN");
     }
-    assert(commandsRun.empty() && !fw::settings::locked);
+    assert(commandsRun.empty() && !fw::settings::locked && ordered <= 0);
     pass(60 * 60);
+}
+
+static void testRestart()
+{
     mayRestart = true;
-    assert(offer("N0CALL-7", "AT+SAVECONFIG^AT+RESET", "2") == Taken::Yes);
+    // A mark that cannot be stored would be missing after the restart.
+    flashWorks = false;
+    for (const char *command : {"AT+RESET", "AT+RF_FREQ=433.775"})
+    {
+        assert(offer("N0CALL-7", command, "2") == Taken::Yes);
+        pass(5);
+        assert(sent.back() == "N0CALL-7 NOT DONE, FLASH FAILED" && !restarts && !fw::settings::locked && !timer.runs && !fw::updateRuns());
+    }
+    flashWorks = true;
+    // It is there from the start of a trial until its confirmation, as the device could crash meanwhile.
+    assert(offer("N0CALL-7", "AT+RF_FREQ=433.775", "3") == Taken::Yes);
+    pass(1);
+    assert(ordered == 1);
+    pass(10);
+    const std::string &told = sent.back();
+    assert(offer("N0CALL-7", told.substr(told.find("AT!"), 4), "4") == Taken::Yes);
+    pass(1);
+    assert(sent.back() == "N0CALL-7 CONFIRMED" && ordered == 0);
+    pass(600);
+    assert(offer("N0CALL-7", "AT+SAVECONFIG^AT+RESET", "5") == Taken::Yes);
     pass(5);
-    assert(sent.back() == "N0CALL-7 2/2 OK^RESTART" && restarts && commandsRun.size() == 1);
+    assert(sent.back() == "N0CALL-7 2/2 OK^RESTART" && restarts && ordered == 1);
+}
+
+// Everything starts anew with the device, so each start has a process of its own.
+static void testRestarted()
+{
+    struct Start { esp_reset_reason_t reason; int ordered; bool waits; };
+    for (const Start &start : {Start{ESP_RST_POWERON, -1, false}, {ESP_RST_POWERON, 1, false}, {ESP_RST_EXT, 1, false},
+                               {ESP_RST_SW, -1, false}, {ESP_RST_SW, 0, false}, {ESP_RST_SW, 1, true}, // From the web page or after an update: no mark.
+                               {ESP_RST_BROWNOUT, 0, false}, {ESP_RST_BROWNOUT, 1, true}, {ESP_RST_PANIC, 0, true},
+                               {ESP_RST_TASK_WDT, 0, true}, {ESP_RST_DEEPSLEEP, 0, true}})
+    {
+        fflush(stdout);
+        const pid_t child = fork();
+        if (!child)
+        {
+            resetReason = start.reason;
+            ordered = start.ordered;
+            assert(info().store == Info::Store::Empty && setMode(CommandMode::Insecure, true) == Switched::Ok);
+            pass(1);
+            if (start.waits)
+                testWaiting();
+            testRestart();
+            _exit(0);
+        }
+        int status = 0;
+        assert(waitpid(child, &status, 0) == child && status == 0);
+    }
+    // The owner orders a restart with a signature. Strangers get no wait for that, and no mark is needed.
+    assert(uploadKey(lossKey) == Upload::Ok && setMode(CommandMode::Signed) == Switched::Ok);
+    mayRestart = true;
+    startTrial();
+    pass(620);
+    assert(restarts && ordered == -1);
 }
 
 int main(int argc, char **argv)

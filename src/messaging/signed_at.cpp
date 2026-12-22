@@ -26,7 +26,7 @@
 
 namespace fw::signed_at {
 namespace {
-constexpr char space[] = "signed-at", entry[] = "book";
+constexpr char space[] = "signed-at", entry[] = "book", orderEntry[] = "ordered";
 #ifdef RF2
 constexpr uint8_t radioCount = 2;
 #else
@@ -78,6 +78,52 @@ struct Flash final : IndexStore
         return true;
     }
 } flash;
+
+// Whether a plain command has ordered the restart that comes next.
+bool restartOrdered()
+{
+    nvs_handle_t flash;
+    if (nvs_open(space, NVS_READONLY, &flash) != ESP_OK)
+        return false;
+    uint8_t ordered = 0;
+    nvs_get_u8(flash, orderEntry, &ordered);
+    nvs_close(flash);
+    return ordered;
+}
+
+bool writeOrdered(bool ordered)
+{
+    nvs_handle_t flash;
+    if (nvs_open(space, NVS_READWRITE, &flash) != ESP_OK)
+        return false;
+    const bool written = nvs_set_u8(flash, orderEntry, ordered) == ESP_OK && nvs_commit(flash) == ESP_OK;
+    nvs_close(flash);
+    return written;
+}
+
+// Whether strangers may have caused this start, so that their limits must not begin
+// anew. Besides the restarts they order, a command could crash the device, and a
+// device that sleeps would give them new writes each time it wakes.
+bool strangersStarted()
+{
+    const bool ordered = restartOrdered();
+    if (ordered)
+        writeOrdered(false); // If that fails, the next start waits too.
+    switch (esp_reset_reason())
+    {
+    case ESP_RST_POWERON:
+    case ESP_RST_EXT:
+        return false;
+    case ESP_RST_PANIC:
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT:
+    case ESP_RST_DEEPSLEEP:
+        return true;
+    default:
+        return ordered;
+    }
+}
 
 // Restarts the device when taskAPRS hangs in a trial. Runs in the timer task,
 // so it takes no lock and does not wait.
@@ -227,6 +273,8 @@ struct Device final : Board
         wifiConfigApplyRequest();
     }
     void restart() override { systemRestart("signed AT command"); }
+    bool markRestart() override { return writeOrdered(true); }
+    void unmarkRestart() override { writeOrdered(false); }
     bool restartAfter(uint32_t ms) override { return hang.set(ms); }
     void ranPlain(const char *from, const char *command, const char *answer) override
     {
@@ -403,8 +451,7 @@ void service()
     static bool begun = false;
     if (!begun)
     {
-        const esp_reset_reason_t reason = esp_reset_reason();
-        session.begin(now, reason != ESP_RST_POWERON && reason != ESP_RST_EXT, esp_random());
+        session.begin(now, strangersStarted(), esp_random());
         begun = true;
     }
     warnOften(now);

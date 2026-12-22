@@ -124,7 +124,8 @@ of allowed commands, and restart the device. Wi-Fi names, user names, servers an
 
 The answer comes only once. If you miss it, send the command again as a new message. The device takes 6 messages at once and then one
 every 2 minutes; it ignores the others. It saves 3 times and restarts once, and after that it answers
-`NOT DONE, TRY AGAIN IN ... MIN`. Signed commands and the web page have no such limit.
+`NOT DONE, TRY AGAIN IN ... MIN`. After a restart by such a message, a crash or deep sleep these waits begin at once,
+but not after a restart that you order on the web page or an update. Signed commands and the web page have no such limit.
 
 The device warns as long as this mode is on: a red bar on the web pages, `AT!` in the top right corner of the display
 (`!` on a very small one), the full text at start, and a line at the serial port every 10 minutes. The serial port also
