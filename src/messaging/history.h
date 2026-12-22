@@ -18,5 +18,6 @@ struct Retry
 };
 
 bool readNextRetry(int &index, time_t now, uint16_t interval, Retry &out);
-bool claimRetry(int index, time_t now, uint16_t interval, const Retry &retry);
+// An attempt that cannot be sent is the last one: the message counts as failed.
+bool claimRetry(int index, time_t now, uint16_t interval, const Retry &retry, bool sendable = true);
 } // namespace fw::messages

@@ -200,7 +200,7 @@ bool readNextRetry(int &index, time_t now, uint16_t interval, Retry &out)
     return true;
 }
 
-bool claimRetry(int index, time_t now, uint16_t interval, const Retry &retry)
+bool claimRetry(int index, time_t now, uint16_t interval, const Retry &retry, bool sendable)
 {
     std::lock_guard<fw::TaskMutex> guard(historyMutex);
     if (!msgQueue || index < 0 || index >= PKGLISTSIZE)
@@ -211,7 +211,8 @@ bool claimRetry(int index, time_t now, uint16_t interval, const Retry &retry)
         strcmp(row.text, retry.text))
         return false;
     // Keep the original interval and final-attempt rules.
-    if (--row.ack > 0)
+    row.ack = sendable ? row.ack - 1 : 0;
+    if (row.ack > 0)
         row.time = now + interval;
     return true;
 }

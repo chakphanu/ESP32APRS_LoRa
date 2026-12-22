@@ -325,23 +325,34 @@ static void checkCommandsAreText()
     clearHistory();
 }
 
-// A message that no line can hold is refused as a whole: it is not shown as
-// sent and no retries are spent on it.
+// A message that no line can hold is refused as a whole. The chat page shows it
+// as failed (TF), and no retry is spent on it.
 static void checkTooLong()
 {
     const std::string text(messageTextMax, 'x');
-    const unsigned before = status.dropCount;
-    path = "WIDE1-1,WIDE2-2,TRACE3-3,HS5TQA-10";
+    const char *const longPath = "WIDE1-1,WIDE2-2,TRACE3-3,HS5TQA-10";
+    const unsigned dropped = status.dropCount, before = sends;
+    path = longPath;
     assert(!sendAPRSMessage("HS5TQA-1", text.c_str(), false));
     path = "WIDE1-1";
-    assert(status.dropCount == before + 1);
-    for (const auto &slot : slots)
-        assert(!slot.text);
-    assert(sendAPRSMessage("HS5TQA-1", text.c_str(), false) && status.dropCount == before + 1);
-    assert(slots[0].text == text);
+    assert(status.dropCount == dropped + 1 && sends == before);
+    assert(slots[0].text == text && !slots[0].ack && !slots[0].rxtx);
+    int index = 0;
+    Retry ticket;
+    assert(!readNextRetry(index, time(nullptr) + 100000, 30, ticket));
+    assert(sendAPRSMessage("HS5TQA-1", text.c_str(), false) && status.dropCount == dropped + 1);
+    assert(slots[1].text == text && slots[1].ack == config.msg_retry && sends == before + 1);
+
+    // The path became longer since: the next retry ends the message.
+    slots[1].time = 100;
+    slots[1].ack = 3;
+    path = longPath;
+    sendAPRSMessageRetry();
+    assert(!slots[1].ack && status.dropCount == dropped + 2 && sends == before + 1);
+
     // The retry ticket has no room for more, even where the line has.
     path = "";
-    assert(!sendAPRSMessage("HS5TQA-1", (text + "x").c_str(), false) && !slots[1].text);
+    assert(!sendAPRSMessage("HS5TQA-1", (text + "x").c_str(), false) && !slots[2].ack);
     path = "WIDE1-1";
     clearHistory();
 }

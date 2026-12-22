@@ -74,9 +74,11 @@ bool sendAPRSMessage(const char *toCall, const char *message, bool encrypt)
     const size_t length = formatMessage(toCall, message, encrypt, id, line, sizeof(line));
     if (!length || strlen(message) > messageTextMax)
     {
-        // Nothing can go out, now or on a retry, so history must not claim it.
+        // Nothing can go out, now or on a retry: list the message as failed.
+        pkgMsgUpdate(toCall, message, id, 0, false);
         ++status.dropCount;
         log_w("Message to %s does not fit a line or cannot be encrypted", toCall);
+        event_chatMessage(false);
         return false;
     }
     // Publish history before enqueueing so an immediate ACK can find it.
@@ -99,7 +101,7 @@ void sendAPRSMessageRetry()
             continue;
         char line[sizeof(txQueueType::Info)];
         const size_t length = formatMessage(retry.callsign, retry.text, config.msg_encrypt, retry.id, line, sizeof(line));
-        if (!fw::messages::claimRetry(i, timeStamp, interval, retry))
+        if (!fw::messages::claimRetry(i, timeStamp, interval, retry, length != 0))
             continue;
         queueLine(line, length);
         log_d("Retry APRS Message msgQueue[%i] to %s msgID %d ack left %i TNC2: %s",
