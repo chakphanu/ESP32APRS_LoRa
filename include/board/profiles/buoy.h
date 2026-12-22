@@ -16,7 +16,7 @@ constexpr Profile asBuoy(Profile board)
     board.uart1 = {19, 18, true};
     board.gnss = true;
     board.power = {2, true};
-    board.battery = {0};
+    board.battery = {0, -1, 1 / double{0.0028F}};
     return board;
 }
 

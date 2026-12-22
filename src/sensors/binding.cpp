@@ -1,4 +1,5 @@
 #include "devices.h"
+#include "board/profile.h"
 #include "modbus.h"
 #include "i2c/axp2101.h"
 #include "sensors/monitor.h"
@@ -22,8 +23,7 @@ bool batteryTarget(const SensorInfo &row)
     if (row.type == SENSOR_BAT_PERCENT)
         return true;
 #endif
-#if defined(TTGO_T_Beam_S3_SUPREME_V3) || defined(HELTEC_HTIT_TRACKER) || \
-    defined(HELTEC_V3_GPS) || defined(APRS_LORA_HT) || defined(T_BEAM_S3_1W) || defined(BUOY)
+#if defined(TTGO_T_Beam_S3_SUPREME_V3) || FW_HAS_BATTERY_ADC
     return row.port == PORT_BATTERY && row.type == SENSOR_BAT_VOLTAGE;
 #else
     (void)row;

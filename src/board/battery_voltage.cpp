@@ -17,21 +17,6 @@ bool readVolts(BatteryUse, float &out)
     return true;
 }
 #else
-// The divider before the ADC. No factor is checked with a voltmeter on a board yet.
-[[maybe_unused]] float batteryVolts(double millivolts)
-{
-#if defined(HELTEC_HTIT_TRACKER) || defined(HELTEC_V3_GPS)
-    // 390k and 100k are 204.08. This is 1.5 % more, from the author of the firmware.
-    return millivolts / 201.15357F;
-#elif defined(T_BEAM_S3_1W)
-    return millivolts / 333.289F;
-#elif defined(BUOY)
-    return millivolts * 0.0028F;
-#else // APRS_LORA_HT
-    return millivolts / 595.24F;
-#endif
-}
-
 bool readVolts(BatteryUse use, float &out)
 {
     if constexpr (batteryAdcPin < 0)
@@ -39,7 +24,7 @@ bool readVolts(BatteryUse use, float &out)
     uint32_t millivolts;
     if (!readBatteryMillivolts(use, millivolts))
         return false;
-    out = batteryVolts(millivolts);
+    out = millivolts / profile.battery.scale;
     return true;
 }
 #endif

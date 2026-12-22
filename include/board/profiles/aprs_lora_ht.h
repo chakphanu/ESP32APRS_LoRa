@@ -20,7 +20,7 @@ inline constexpr Profile ownProfile = {
     .i2c = {21, 47},
     .power = {41, true},
     .atPort = 4,
-    .battery = {3},
+    .battery = {3, -1, 595.24F, true},
     .encoder = {1, 2, 0},
 };
 

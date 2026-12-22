@@ -104,12 +104,7 @@ bool ownsAdc(uint8_t pin, adc::Channel channel)
 
 bool ownsEarlyInput(uint8_t pin)
 {
-#ifdef APRS_LORA_HT
-    return pin == batteryAdcPin && ownsGpio(pin);
-#else
-    (void)pin;
-    return false;
-#endif
+    return profile.battery.early && pin == batteryAdcPin && ownsGpio(pin);
 }
 
 bool arduinoGpio(uint8_t pin)
@@ -312,10 +307,11 @@ bool prepareAnalogPins()
 {
     if (initialized || xPortInIsrContext())
         return false;
-#ifdef APRS_LORA_HT
-    bus::UartPinExclusion pins(pinBit(batteryAdcPin));
-    return pins && prepareGpio(batteryAdcPin, ANALOG);
-#else
+    if constexpr (profile.battery.early)
+    {
+        bus::UartPinExclusion pins(pinBit(batteryAdcPin));
+        return pins && prepareGpio(batteryAdcPin, ANALOG);
+    }
     if constexpr (batteryGatePin >= 0)
     {
         bus::UartPinExclusion pins(gateBit | pinBit(batteryAdcPin));
@@ -328,7 +324,6 @@ bool prepareAnalogPins()
         return gateReady;
     }
     return true;
-#endif
 }
 
 bool initializeAdc()

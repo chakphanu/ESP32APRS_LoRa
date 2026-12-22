@@ -73,6 +73,9 @@ struct Supply {
 struct BatteryAdc {
     int8_t pin = -1;
     int8_t gate = -1; // Connects the divider
+    // mV at the pin for each V of the battery. Not checked with a voltmeter on any board yet.
+    double scale = 0;
+    bool early = false; // The pin is made an analog input before the ADC starts.
 };
 
 struct Fan {

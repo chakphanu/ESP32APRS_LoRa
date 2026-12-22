@@ -14,7 +14,8 @@ inline constexpr Profile ownProfile = {
     .i2c = {17, 18},
     .power = {36, false},
     .atPort = 2,
-    .battery = {1, 37},
+    // 390k and 100k are 204.08. This is 1.5 % more, from the author of the firmware.
+    .battery = {1, 37, 201.15357F},
     .leds = {35},
 };
 
