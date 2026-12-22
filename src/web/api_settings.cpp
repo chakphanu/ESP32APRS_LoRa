@@ -7,6 +7,7 @@
 #include "aprs/task.h"
 #include "config.h"
 #include "config_persistence.h"
+#include "network/mqtt.h"
 #include "network/wifi.h"
 #include "sensors/lifecycle.h"
 #include "settings/groups.h"
@@ -73,6 +74,10 @@ const Binding bindings[] = {
     {"wifi_own", wifiOwnGroup, &config, 0, false, 0, 0, wifiConfigApplyRequest},
 #ifndef NO_WIREGUARD
     {"vpn", vpnGroup, &config, 0},
+#endif
+#ifdef MQTT
+    {"mqtt", mqttGroup, &config, 0, false, 0, 0, network::mqttReconnect},
+    {"mqtt_topics", mqttTopicsGroup, &config, 0, false, 0, 0, network::mqttReconnect},
 #endif
 #ifdef BLUETOOTH
     {"bluetooth", bluetoothGroup, &config, 0},

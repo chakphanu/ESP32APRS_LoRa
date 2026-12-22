@@ -71,26 +71,6 @@
 
 #define RF_NONE 0
 
-#ifdef MQTT
-#define MQTT_TOPIC_NONE 0
-#define MQTT_TOPIC_TNC (1 << 0)
-#define MQTT_TOPIC_WX (1 << 1)
-#define MQTT_TOPIC_SENSOR (1 << 2)
-#define MQTT_TOPIC_TELEMETRY (1 << 3)
-#define MQTT_TOPIC_STATUS (1 << 4)
-#define MQTT_TOPIC_IGATE (1 << 5)
-#define MQTT_TOPIC_DIGI (1 << 6)
-#define MQTT_TOPIC_TRACKER (1 << 7)
-#define MQTT_TOPIC_MESSAGE (1 << 8)
-#define MQTT_TOPIC_ALL 0xFFFF
-
-#define MQTT_SUBSCRIBE_NONE 0
-#define MQTT_SUBSCRIBE_CMD (1 << 0)
-#define MQTT_SUBSCRIBE_TNC (1 << 1)
-#define MQTT_SUBSCRIBE_MESSAGE (1 << 2)
-#define MQTT_SUBSCRIBE_ALL 0xFFFF
-#endif
-
 #define uS_TO_S_FACTOR 1000000 /* Conversion factor for micro seconds to seconds */
 
 #define TXCH_TCP 0

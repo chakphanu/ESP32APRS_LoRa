@@ -7,6 +7,7 @@
 #include "config.h"
 #include "config_persistence.h"
 #include "members.h"
+#include "network/mqtt.h"
 #include "request_guard.h"
 #include "secret_group.h"
 #include "sensors/lifecycle.h"
@@ -29,6 +30,12 @@ void wifiConfigApplyRequest()
     // The network may go away soon after this, so the change is saved before.
     assert(!settingsHeld && saves);
     ++wifiChanges;
+}
+static unsigned mqttChanges = 0;
+void fw::network::mqttReconnect()
+{
+    assert(!settingsHeld && saves);
+    ++mqttChanges;
 }
 static AsyncWebServer &server = *new AsyncWebServer(80);
 
@@ -339,6 +346,8 @@ static void testMembers()
     for (auto *text : {config.wg_local_address, config.wg_netmask_address, config.wg_gw_address})
         std::strcpy(text, "10.0.0.1");
     std::strcpy(config.wg_peer_address, "vpn");
+    config.en_mqtt = true;
+    std::strcpy(config.mqtt_host, "broker");
     for (auto *key : {config.wg_public_key, config.wg_private_key})
         std::memset(key, 'a', 43), std::strcpy(key + 43, "=");
     // From one FSK mode to the other every other value stays good.
@@ -415,7 +424,7 @@ static void testLogin()
     for (const char *group : {"radio", "radio2", "transmit", "server", "weather", "weather_sources", "sensor/1", "igate", "igate_beacon",
                               "igate_channel/1", "rf_to_inet", "inet_to_rf", "digi", "digi_beacon", "digi_channel/1",
                               "digi_filter", "tracker", "tracker_position", "tracker_channel/1", "telemetry",
-                              "telemetry_number/1", "telemetry_bit/8", "wifi", "wifi_station/1", "wifi_own", "bluetooth", "vpn", "none"})
+                              "telemetry_number/1", "telemetry_bit/8", "wifi", "wifi_station/1", "wifi_own", "bluetooth", "vpn", "mqtt", "mqtt_topics", "none"})
         for (const std::string &headers : {std::string(), std::string("Authorization: Basic admin:no\r\n")})
         {
             assert(talk(request("GET " + api + group, headers)).status == 401);
@@ -443,7 +452,7 @@ static void testRead()
     assert(get("transmit").has("\"value\":2000"));
     // Every group, for the check of the keys.
     for (const char *group : {"weather", "weather_sources", "sensor/1", "igate", "igate_beacon", "igate_channel/1", "rf_to_inet", "digi", "digi_beacon", "tracker",
-                              "tracker_position", "telemetry", "telemetry_number/5", "telemetry_bit/1", "wifi", "wifi_station/5", "wifi_own", "bluetooth", "vpn"})
+                              "tracker_position", "telemetry", "telemetry_number/5", "telemetry_bit/1", "wifi", "wifi_station/5", "wifi_own", "bluetooth", "vpn", "mqtt", "mqtt_topics"})
         assert(get(group).status == 200);
     for (const char *path : {"none", "radio/none", "radio/check/more", "", "radi", "radio2x"})
         assert(get(path).status == 404);
@@ -719,6 +728,22 @@ static void testVpn()
     reset();
 }
 
+static void testMqtt()
+{
+    std::strcpy(config.mqtt_pass, "hunter2");
+    config.mqtt_host[0] = 0;
+    config.en_mqtt = false;
+    config.mqtt_topic_flag = 1 << 4 | 2;
+    saves = mqttChanges = 0;
+    assert(get("mqtt").has("\"set\":true") && !get("mqtt").has("hunter"));
+    assert(patch("mqtt", get("mqtt").tag(), "{\"enable\":true}").field("server").find("\"issue\":\"missing\"") != std::string::npos && !mqttChanges);
+    assert(patch("mqtt", get("mqtt").tag(), "{\"enable\":true,\"server\":\"broker\",\"port\":1883}").status == 200 && config.en_mqtt && mqttChanges == 1);
+    assert(!std::strcmp(config.mqtt_pass, "hunter2"));
+    assert(patch("mqtt_topics", get("mqtt_topics").tag(), "{\"mqtt_packets\":true,\"mqtt_weather\":false,\"topic\":\"/a\"}").status == 200);
+    assert(config.mqtt_topic_flag == (1 << 4 | 1) && mqttChanges == 2);
+    reset();
+}
+
 // Nothing of the other settings gets into an answer.
 static void testSecrets()
 {
@@ -767,6 +792,7 @@ int main()
     testSecretField();
     testWifi();
     testVpn();
+    testMqtt();
     testSecrets();
     std::cerr << "Settings API passed\n";
 }

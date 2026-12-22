@@ -55,6 +55,11 @@ extern const Group wifiOwnGroup;
 // The live side is the whole Configuration.
 extern const Group vpnGroup;
 #endif
+#ifdef MQTT
+// The broker, and what goes to it and comes from it. As for the VPN.
+extern const Group mqttGroup;
+extern const Group mqttTopicsGroup;
+#endif
 #ifdef BLUETOOTH
 extern const Group bluetoothGroup;
 #endif

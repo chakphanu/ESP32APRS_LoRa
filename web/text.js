@@ -64,6 +64,7 @@ export const text = {
   vpnFreeHelp: "The service at hs5tqa.ampr.org gives the device a VPN address. It gets the hardware address of the device as its name and knows the private key. The browser needs the Internet for it. Check the values above, save them and restart the device.",
   vpnAsking: "Asking...", vpnFilled: "The values are filled in above. They are not saved yet.", vpnFailed: "The service did not give the values.",
   vpnPublic: "This address can be reached from everywhere at",
+  broker: "Broker", topics: "Topics",
   afterRestart: "Bluetooth uses the change after a restart.",
 };
 
@@ -137,6 +138,7 @@ export const labels = {
   pass_weather: "Weather", pass_telemetry: "Telemetry", pass_status: "Status", pass_query: "Queries", pass_buoy: "Buoys", pass_mice: "Mic-E positions", pass_thirdparty: "Packets of another network", pass_all: "Everything",
   sensor: "Sensor", precision: "Precision", offset: "Offset",
   vpn_address: "Address in the VPN", netmask: "Netmask", gateway: "Gateway", public_key: "Public key of the server", private_key: "Private key of the device",
+  user: "User", password: "Password", topic: "Send to", subscribe: "Listen to", mqtt_packets: "Send heard packets", mqtt_weather: "Send the weather",
   wifi_power: "WiFi power", network: "Name of the network", wifi_password: "Password",
   bt_mode: "Data", bt_name: "Name of the device", bt_pin: "PIN", bt_service: "UUID of the service", bt_receive: "UUID for receiving", bt_send: "UUID for sending",
   tx_timeslot: "Pause between transmissions", server: "Server", port: "Port",
@@ -173,6 +175,8 @@ export const helps = {
   offset: "Added to the reading, so that it is not below zero.",
   pass_mice: "Short reports of trackers. They also pass as positions.", pass_thirdparty: "Packets that a gateway has packed into its own.",
   wifi_password: "8 to 62 characters. An empty one means a network without a password.",
+  user: "Empty when the broker asks for none.",
+  subscribe: "The radio sends what arrives here. A text that starts with AT is a command, and runs only when commands by MQTT are on. Empty listens to nothing.",
   bt_pin: "6 digits. Without one everybody can connect.",
   rain_24h: "Only for the log. A report does not carry it.", rain_midnight: "Only for the log. A report does not carry it.",
 };

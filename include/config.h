@@ -508,6 +508,9 @@ typedef struct Config_Struct
 
 	// MQTT Config
 #ifdef MQTT	
+// The bits of mqtt_topic_flag that something reads.
+#define MQTT_TOPIC_TNC (1 << 0)
+#define MQTT_TOPIC_WX (1 << 1)
 	bool en_mqtt;
 	char mqtt_host[63];
 	char mqtt_topic[63];

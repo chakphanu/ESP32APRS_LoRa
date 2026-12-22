@@ -146,6 +146,11 @@ inline std::vector<Member> membersOf(Configuration &c)
     path = "vpn";
     add("enable", c.vpn), add("server", c.wg_peer_address), add("port", c.wg_port), add("vpn_address", c.wg_local_address);
     add("netmask", c.wg_netmask_address), add("gateway", c.wg_gw_address), add("public_key", c.wg_public_key), add("private_key", c.wg_private_key);
+    path = "mqtt";
+    add("enable", c.en_mqtt), add("server", c.mqtt_host), add("port", c.mqtt_port), add("user", c.mqtt_user), add("password", c.mqtt_pass);
+    path = "mqtt_topics";
+    add("topic", c.mqtt_topic), add("subscribe", c.mqtt_subscribe), bit("mqtt_packets", c.mqtt_topic_flag, 1);
+    bit("mqtt_weather", c.mqtt_topic_flag, 2);
     path = "bluetooth";
     add("enable", c.bt_master), add("bt_mode", c.bt_mode), add("bt_name", c.bt_name), add("bt_pin", c.bt_pin);
     add("bt_service", c.bt_uuid), add("bt_receive", c.bt_uuid_rx), add("bt_send", c.bt_uuid_tx);
