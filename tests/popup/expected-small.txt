@@ -3,9 +3,9 @@ N0CALL-7>APRS,WIDE1-1:!4903.50N/07201.75W>088/036/A=001234 text
 rendered aaaee995
   16,4 small 1 "N0CALL-7"
   0,17 small 1 "LAT:"
-  22,17 small 1 "49.05833"
+  22,17 small 1 "49.05833" OVERLAPS
   0,25 small 1 "LON:"
-  16,25 small 1 "-72.02917"
+  16,25 small 1 "-72.02917" OVERLAPS
   0,33 small 1 "DX: "
   40,33 small 1 "6.8Km"
   0,41 small 1 "SPD 66.7kPh"
@@ -15,18 +15,18 @@ N0CALL-7>APRS:!4903.50N/07201.75W-Test
 rendered c9400e7d
   16,4 small 1 "N0CALL-7"
   0,17 small 1 "LAT:"
-  22,17 small 1 "49.05833"
+  22,17 small 1 "49.05833" OVERLAPS
   0,25 small 1 "LON:"
-  16,25 small 1 "-72.02917"
+  16,25 small 1 "-72.02917" OVERLAPS
   0,33 small 1 "DX: "
   40,33 small 1 "6.8Km"
 N0CALL-15>APRS:!4903.50S/07201.75E>360/999 fast
 rendered 23785f93
   16,4 small 1 "N0CALL-15"
   0,17 small 1 "LAT:"
-  16,17 small 1 "-49.05833"
+  16,17 small 1 "-49.05833" OVERLAPS
   0,25 small 1 "LON:"
-  22,25 small 1 "72.02917"
+  22,25 small 1 "72.02917" OVERLAPS
   0,33 small 1 "DX: "
   28,33 small 1 "17406Km"
   0,41 small 1 "SPD 1850.1kPh"
@@ -35,36 +35,36 @@ N0CALL-7>APRS:!4903.50N/07201.75W>.../...
 rendered aaaee995
   16,4 small 1 "N0CALL-7"
   0,17 small 1 "LAT:"
-  22,17 small 1 "49.05833"
+  22,17 small 1 "49.05833" OVERLAPS
   0,25 small 1 "LON:"
-  16,25 small 1 "-72.02917"
+  16,25 small 1 "-72.02917" OVERLAPS
   0,33 small 1 "DX: "
   40,33 small 1 "6.8Km"
 N0CALL-7>APRS:!4903.  N/07201.75W-
 rendered d48bcbba
   16,4 small 1 "N0CALL-7"
   0,17 small 1 "LAT:"
-  22,17 small 1 "49.05833"
+  22,17 small 1 "49.05833" OVERLAPS
   0,25 small 1 "LON:"
-  16,25 small 1 "-72.02500"
+  16,25 small 1 "-72.02500" OVERLAPS
   0,33 small 1 "DX: "
   46,33 small 1 "~7Km"
 N0CALL-7>APRS:!49  .  N/072  .  W-
 rendered 705fc3c6
   16,4 small 1 "N0CALL-7"
   0,17 small 1 "LAT:"
-  22,17 small 1 "49.50000"
+  22,17 small 1 "49.50000" OVERLAPS
   0,25 small 1 "LON:"
-  16,25 small 1 "-72.50000"
+  16,25 small 1 "-72.50000" OVERLAPS
   0,33 small 1 "DX: "
   40,33 small 1 "~66Km"
 N0CALL-7>APRS:!4903.50N/07201.75W#PHG5132
 rendered 5da66d9d
   16,4 small 1 "N0CALL-7"
   0,17 small 1 "LAT:"
-  22,17 small 1 "49.05833"
+  22,17 small 1 "49.05833" OVERLAPS
   0,25 small 1 "LON:"
-  16,25 small 1 "-72.02917"
+  16,25 small 1 "-72.02917" OVERLAPS
   0,33 small 1 "DX: "
   40,33 small 1 "6.8Km"
   0,41 small 1 "PHG 6M."
@@ -74,9 +74,9 @@ N0CALL-7>APRS:!4903.50N/07201.75W#PHG5132/A=-00123
 rendered 5da66d9d
   16,4 small 1 "N0CALL-7"
   0,17 small 1 "LAT:"
-  22,17 small 1 "49.05833"
+  22,17 small 1 "49.05833" OVERLAPS
   0,25 small 1 "LON:"
-  16,25 small 1 "-72.02917"
+  16,25 small 1 "-72.02917" OVERLAPS
   0,33 small 1 "DX: "
   40,33 small 1 "6.8Km"
   0,41 small 1 "ALT -37.5M"
@@ -87,9 +87,9 @@ N0CALL-7>APRS:@092345z4903.50N/07201.75W>RNG0050
 rendered aaaee995
   16,4 small 1 "N0CALL-7"
   0,17 small 1 "LAT:"
-  22,17 small 1 "49.05833"
+  22,17 small 1 "49.05833" OVERLAPS
   0,25 small 1 "LON:"
-  16,25 small 1 "-72.02917"
+  16,25 small 1 "-72.02917" OVERLAPS
   0,33 small 1 "DX: "
   40,33 small 1 "6.8Km"
   0,41 small 1 "RNG 80Km"
@@ -97,9 +97,9 @@ N0CALL-7>APRS:!4903.50N/07201.75W>088/036RNG0050
 rendered aaaee995
   16,4 small 1 "N0CALL-7"
   0,17 small 1 "LAT:"
-  22,17 small 1 "49.05833"
+  22,17 small 1 "49.05833" OVERLAPS
   0,25 small 1 "LON:"
-  16,25 small 1 "-72.02917"
+  16,25 small 1 "-72.02917" OVERLAPS
   0,33 small 1 "DX: "
   40,33 small 1 "6.8Km"
   0,41 small 1 "SPD 66.7kPh"
@@ -109,9 +109,9 @@ N0CALL-7>APRS:!/5L!!<*e7>7P[ text
 rendered 2ba13569
   16,4 small 1 "N0CALL-7"
   0,17 small 1 "LAT:"
-  22,17 small 1 "49.50000"
+  22,17 small 1 "49.50000" OVERLAPS
   0,25 small 1 "LON:"
-  16,25 small 1 "-72.75001"
+  16,25 small 1 "-72.75001" OVERLAPS
   0,33 small 1 "DX: "
   34,33 small 1 "77.8Km"
   0,41 small 1 "SPD 67.1kPh"
@@ -120,9 +120,9 @@ N0CALL-7>APRS:=/5L!!<*e7>{?!
 rendered 2ba13569
   16,4 small 1 "N0CALL-7"
   0,17 small 1 "LAT:"
-  22,17 small 1 "49.50000"
+  22,17 small 1 "49.50000" OVERLAPS
   0,25 small 1 "LON:"
-  16,25 small 1 "-72.75001"
+  16,25 small 1 "-72.75001" OVERLAPS
   0,33 small 1 "DX: "
   34,33 small 1 "77.8Km"
   0,41 small 1 "RNG 32Km"
@@ -130,9 +130,9 @@ N0CALL-7>S32U6T:`(_fn"Oj/"4T}QTH text
 rendered ef4de660
   16,4 small 1 "N0CALL-7"
   0,17 small 1 "LAT:"
-  22,17 small 1 "33.42733"
+  22,17 small 1 "33.42733" OVERLAPS
   0,25 small 1 "LON:"
-  16,25 small 1 "-12.12900"
+  16,25 small 1 "-12.12900" OVERLAPS
   0,33 small 1 "DX: "
   34,33 small 1 "5147Km"
   0,41 small 1 "SPD 37.0kPh"
@@ -142,18 +142,18 @@ N0CALL-7>APRS:!4903.50NS07201.75W#overlay
 rendered e13ccf7a
   16,4 small 1 "N0CALL-7"
   0,17 small 1 "LAT:"
-  22,17 small 1 "49.05833"
+  22,17 small 1 "49.05833" OVERLAPS
   0,25 small 1 "LON:"
-  16,25 small 1 "-72.02917"
+  16,25 small 1 "-72.02917" OVERLAPS
   0,33 small 1 "DX: "
   40,33 small 1 "6.8Km"
 N0CALL-7>APRS:!4903.50N\\07201.75W>alternate
 rendered 7aa81041
   16,4 small 1 "N0CALL-7"
   0,17 small 1 "LAT:"
-  22,17 small 1 "49.05833"
+  22,17 small 1 "49.05833" OVERLAPS
   0,25 small 1 "LON:"
-  16,25 small 1 "-72.02917"
+  16,25 small 1 "-72.02917" OVERLAPS
   0,33 small 1 "DX: "
   40,33 small 1 "6.8Km"
 N0CALL-7>APRS:!0000.00N/00000.00E-null
@@ -163,9 +163,9 @@ N0CALL-7>APRS:$GPRMC,063909,A,3349.4302,N,11700.3721,W,43.022,89.3,291099,13.6,E
 rendered 20e5e781
   16,4 small 1 "N0CALL-7"
   0,17 small 1 "LAT:"
-  22,17 small 1 "33.82384"
+  22,17 small 1 "33.82384" OVERLAPS
   0,25 small 1 "LON:"
-  10,25 small 1 "-117.00620"
+  10,25 small 1 "-117.00620" OVERLAPS
   0,33 small 1 "DX: "
   34,33 small 1 "4039Km"
   0,41 small 1 "SPD 79.7kPh"
@@ -177,9 +177,9 @@ N0CALL-7>APRS:!4900.05N/07200.05W[088/005/A=100000
 rendered f1fabbcb
   16,4 small 1 "N0CALL-7"
   0,17 small 1 "LAT:"
-  22,17 small 1 "49.00083"
+  22,17 small 1 "49.00083" OVERLAPS
   0,25 small 1 "LON:"
-  16,25 small 1 "-72.00083"
+  16,25 small 1 "-72.00083" OVERLAPS
   0,33 small 1 "DX: "
   40,33 small 1 "0.1Km"
   0,41 small 1 "SPD 9.3kPh"
@@ -189,9 +189,9 @@ WWWWWW-15>APRS:!4903.50S/17201.75W>360/999/A=199999 wide
 rendered da9b6279
   16,4 small 1 "WWWWWW-15"
   0,17 small 1 "LAT:"
-  16,17 small 1 "-49.05833"
+  16,17 small 1 "-49.05833" OVERLAPS
   0,25 small 1 "LON:"
-  10,25 small 1 "-172.02916"
+  10,25 small 1 "-172.02916" OVERLAPS
   0,33 small 1 "DX: "
   28,33 small 1 "14464Km"
   0,41 small 1 "SPD 1850.1kPh"
@@ -201,9 +201,9 @@ N0CALL-7>APRS:;LEADER   *092345z4903.50N/07201.75W>088/036
 rendered af91d1bb
   16,4 small 1 "LEADER"
   0,17 small 1 "LAT:"
-  22,17 small 1 "49.05833"
+  22,17 small 1 "49.05833" OVERLAPS
   0,25 small 1 "LON:"
-  16,25 small 1 "-72.02917"
+  16,25 small 1 "-72.02917" OVERLAPS
   0,33 small 1 "DX: "
   40,33 small 1 "6.8Km"
   0,41 small 1 "SPD 66.7kPh"
@@ -214,9 +214,9 @@ N0CALL-7>APRS:)AID #2!4903.50N/07201.75WA
 rendered 1baa7a01
   16,4 small 1 "AID #2"
   0,17 small 1 "LAT:"
-  22,17 small 1 "49.05833"
+  22,17 small 1 "49.05833" OVERLAPS
   0,25 small 1 "LON:"
-  16,25 small 1 "-72.02917"
+  16,25 small 1 "-72.02917" OVERLAPS
   0,33 small 1 "DX: "
   40,33 small 1 "6.8Km"
 N0CALL-15>APRS:;LEADER   *092345z4903.50N/07201.75W_220/004g005t077h50b09900
@@ -269,9 +269,9 @@ N0CALL-7>APRS:@092345z4903.50N/07201.75W_
 rendered 7a05afa5
   16,4 small 1 "N0CALL-7"
   0,17 small 1 "LAT:"
-  22,17 small 1 "49.05833"
+  22,17 small 1 "49.05833" OVERLAPS
   0,25 small 1 "LON:"
-  16,25 small 1 "-72.02917"
+  16,25 small 1 "-72.02917" OVERLAPS
   0,33 small 1 "DX: "
   40,33 small 1 "6.8Km"
 N0CALL-7>APRS:!4903.50N/07201.75W_220/004g005t077h50L045
@@ -318,7 +318,26 @@ N0CALL-7>APRS:!4903.50N/07201.75W_220/120g005t077
 rendered 29588d6c
   16,4 small 1 "N0CALL-7"
   8,17 small 1 "25.0C"
-  8,25 small 1 "193.1kPh(SW)"
+  8,25 small 1 "193.1kPh(SW)" CUT
+N0CALL-15>APRS:!4903.50S/17201.75W_225/999g999t-99r999p999P999h00b10850l999u12
+rendered f08105b6
+  16,4 small 1 "N0CALL-15"
+  8,17 small 1 "-72.8C"
+  8,25 small 1 "100%"
+  8,33 small 1 "1085.0hPa"
+  8,41 small 1 "253.7mm."
+  0,49 small 1 "\x0f"
+  8,49 small 1 "1999W/m UV12"
+  8,57 small 1 "1607.7kPh(SW)"
+N0CALL-15>APRS:!4903.50S/17201.75W_225/120g999
+rendered 47c29b0b
+  16,4 small 1 "N0CALL-15"
+  8,17 small 1 "193.1kPh(SW)" CUT
+N0CALL-15>APRS:!4903.50S/17201.75W_.../...g...t...l999u12
+rendered 9caa92fd
+  16,4 small 1 "N0CALL-15"
+  0,17 small 1 "\x0f"
+  8,17 small 1 "1999W/m UV12" CUT
 N0CALL-7>APRS:>Net Control Center
 rendered f0e68aa5
   10,1 small 0 "STATUS"
@@ -449,28 +468,43 @@ N0CALL-7>APRS:T#005,-1234.5,999999.5,1,2,123456
 rendered d0e91fdf
   10,1 small 0 "TELEMETRY"
   0,12 small 1 "-1234.5"
-  36,12 small 1 "999999.5"
+  36,12 small 1 "999999.5" OVERLAPS CUT
   0,22 small 1 "1"
   36,22 small 1 "2"
   0,32 small 1 "123456"
 N0CALL-7>APRS:T#005,,nan,3,,,
 skipped
+N0CALL-7>APRS:T#005,1000.5,99999,-99999.5,-123456,-1234567.5
+rendered 7566e5c4
+  10,1 small 0 "TELEMETRY"
+  0,12 small 1 "1000.599999"
+  0,22 small 1 "-99999.5"
+  36,22 small 1 "-123456" OVERLAPS CUT
+  0,32 small 1 "-1234567.5"
+N0CALL-7>APRS:T#005,3e10,1,123456789012345,-123456789012,99999999999999999999
+rendered f173d3ca
+  10,1 small 0 "TELEMETRY"
+  0,12 small 1 "--"
+  36,12 small 1 "1"
+  0,22 small 1 "123456788103168" CUT
+  36,22 small 1 "-123456790528" OVERLAPS CUT
+  0,32 small 1 "100000002004087" CUT
 N0CALL-7>APRS:;WXSTN    *092345z4903.50N/07201.75W-|ss11223344|
 rendered cac001b1
   16,4 small 1 "WXSTN"
   0,17 small 1 "LAT:"
-  22,17 small 1 "49.05833"
+  22,17 small 1 "49.05833" OVERLAPS
   0,25 small 1 "LON:"
-  16,25 small 1 "-72.02917"
+  16,25 small 1 "-72.02917" OVERLAPS
   0,33 small 1 "DX: "
   40,33 small 1 "6.8Km"
 N0CALL-7>APRS:!4903.50N/07201.75W-|ss11223344!"|
 rendered c9400e7d
   16,4 small 1 "N0CALL-7"
   0,17 small 1 "LAT:"
-  22,17 small 1 "49.05833"
+  22,17 small 1 "49.05833" OVERLAPS
   0,25 small 1 "LON:"
-  16,25 small 1 "-72.02917"
+  16,25 small 1 "-72.02917" OVERLAPS
   0,33 small 1 "DX: "
   40,33 small 1 "6.8Km"
 N0CALL-7>APRS::N0CALL-7 :PARM.Battery,Btemp,AirTemp
@@ -540,9 +574,9 @@ N0CALL-7>APRS:}WU2Z-1>APRS,TCPIP,N0CALL-7*:!4903.50N/07201.75W-Third party
 rendered 3c40a91a
   16,4 small 1 "WU2Z-1"
   0,17 small 1 "LAT:"
-  22,17 small 1 "49.05833"
+  22,17 small 1 "49.05833" OVERLAPS
   0,25 small 1 "LON:"
-  16,25 small 1 "-72.02917"
+  16,25 small 1 "-72.02917" OVERLAPS
   0,33 small 1 "DX: "
   40,33 small 1 "6.8Km"
 K1>APRS:!4903.50N/07201.75W-no call
@@ -551,9 +585,9 @@ K1A>APRS:!4903.50N/07201.75W-short call
 rendered d4cf5ebc
   16,4 small 1 "K1A"
   0,17 small 1 "LAT:"
-  22,17 small 1 "49.05833"
+  22,17 small 1 "49.05833" OVERLAPS
   0,25 small 1 "LON:"
-  16,25 small 1 "-72.02917"
+  16,25 small 1 "-72.02917" OVERLAPS
   0,33 small 1 "DX: "
   40,33 small 1 "6.8Km"
 N0CALL1234567>APRS:!4903.50N/07201.75W-long call
@@ -563,9 +597,9 @@ N0CALL-7>APRS:!4903.50N/07201.75W>088/036
 rendered aaaee995
   16,4 small 1 "N0CALL-7"
   0,17 small 1 "LAT:"
-  22,17 small 1 "49.05833"
+  22,17 small 1 "49.05833" OVERLAPS
   0,25 small 1 "LON:"
-  16,25 small 1 "-72.02917"
+  16,25 small 1 "-72.02917" OVERLAPS
   0,33 small 1 "DX: "
   40,33 small 1 "6.8Km"
   0,41 small 1 "SPD 66.7kPh"
@@ -581,9 +615,9 @@ N0CALL-7>APRS:!5000.00N/07200.00W>
 rendered ef3093d5
   16,4 small 1 "N0CALL-7"
   0,17 small 1 "LAT:"
-  22,17 small 1 "50.00000"
+  22,17 small 1 "50.00000" OVERLAPS
   0,25 small 1 "LON:"
-  16,25 small 1 "-72.00000"
+  16,25 small 1 "-72.00000" OVERLAPS
   0,33 small 1 "DX: "
   28,33 small 1 "111.1Km"
 @heading 300
@@ -591,18 +625,18 @@ N0CALL-7>APRS:!5000.00N/07200.00W>
 rendered ef3093d5
   16,4 small 1 "N0CALL-7"
   0,17 small 1 "LAT:"
-  22,17 small 1 "50.00000"
+  22,17 small 1 "50.00000" OVERLAPS
   0,25 small 1 "LON:"
-  16,25 small 1 "-72.00000"
+  16,25 small 1 "-72.00000" OVERLAPS
   0,33 small 1 "DX: "
   28,33 small 1 "111.1Km"
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036
 rendered aaaee995
   16,4 small 1 "N0CALL-7"
   0,17 small 1 "LAT:"
-  22,17 small 1 "49.05833"
+  22,17 small 1 "49.05833" OVERLAPS
   0,25 small 1 "LON:"
-  16,25 small 1 "-72.02917"
+  16,25 small 1 "-72.02917" OVERLAPS
   0,33 small 1 "DX: "
   40,33 small 1 "6.8Km"
   0,41 small 1 "SPD 66.7kPh"
@@ -613,9 +647,9 @@ N0CALL-7>APRS:!4903.50N/07201.75W>088/036
 rendered 68aa7a33
   16,4 small 1 "N0CALL-7"
   0,17 small 1 "LAT:"
-  22,17 small 1 "49.05833"
+  22,17 small 1 "49.05833" OVERLAPS
   0,25 small 1 "LON:"
-  16,25 small 1 "-72.02917"
+  16,25 small 1 "-72.02917" OVERLAPS
   0,33 small 1 "DX: "
   58,33 small 1 "--"
   0,41 small 1 "SPD 66.7kPh"
@@ -632,9 +666,9 @@ N0CALL-7>APRS:!4903.50N/07201.75W>088/036
 rendered 68aa7a33
   16,4 small 1 "N0CALL-7"
   0,17 small 1 "LAT:"
-  22,17 small 1 "49.05833"
+  22,17 small 1 "49.05833" OVERLAPS
   0,25 small 1 "LON:"
-  16,25 small 1 "-72.02917"
+  16,25 small 1 "-72.02917" OVERLAPS
   0,33 small 1 "DX: "
   58,33 small 1 "--"
   0,41 small 1 "SPD 66.7kPh"

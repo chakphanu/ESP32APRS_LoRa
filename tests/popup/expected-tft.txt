@@ -316,6 +316,28 @@ rendered e8e65db6
   68,18 small ffff "25.0C"
   68,27 small ffff "193.1kPh(SW)"
   4,65 small ffff "6.8Km"
+N0CALL-15>APRS:!4903.50S/17201.75W_225/999g999t-99r999p999P999h00b10850l999u12
+rendered ebc46354
+  20,13 bold f800 "N0CALL-15"
+  68,18 small ffff "-72.8C"
+  122,18 small ffff "100%"
+  68,27 small ffff "1085.0hPa"
+  68,36 small ffff "253.7mm."
+  61,45 small ffff "\x0f"
+  68,45 small ffff "1999W/m UV12"
+  68,54 small ffff "1607.7kPh(SW)"
+  4,65 small ffff "14464Km"
+N0CALL-15>APRS:!4903.50S/17201.75W_225/120g999
+rendered 04139536
+  20,13 bold f800 "N0CALL-15"
+  68,18 small ffff "193.1kPh(SW)"
+  4,65 small ffff "14464Km"
+N0CALL-15>APRS:!4903.50S/17201.75W_.../...g...t...l999u12
+rendered ffaea4bd
+  20,13 bold f800 "N0CALL-15"
+  61,18 small ffff "\x0f"
+  68,18 small ffff "1999W/m UV12"
+  4,65 small ffff "14464Km"
 N0CALL-7>APRS:>Net Control Center
 rendered bfb54473
   20,13 bold f800 "N0CALL-7"
@@ -488,6 +510,24 @@ rendered 6eafff91
   2,46 small ffff "CH5:123456"
 N0CALL-7>APRS:T#005,,nan,3,,,
 skipped
+N0CALL-7>APRS:T#005,1000.5,99999,-99999.5,-123456,-1234567.5
+rendered 77709e6d
+  20,13 bold f800 "N0CALL-7"
+  50,18 small 0 "TELEMETRY"
+  2,28 small ffff "Batte:1000.5"
+  81,28 small ffff "CH2:99999"
+  2,37 small ffff "CH3:-99999.5"
+  81,37 small ffff "CH4:-123456"
+  2,46 small ffff "CH5:-1234567.5"
+N0CALL-7>APRS:T#005,3e10,1,123456789012345,-123456789012,99999999999999999999
+rendered f866befd
+  20,13 bold f800 "N0CALL-7"
+  50,18 small 0 "TELEMETRY"
+  2,28 small ffff "Battery:--"
+  81,28 small ffff "CH2:1"
+  2,37 small ffff "123456788103168"
+  81,37 small ffff "-123456790528" OVERLAPS
+  2,46 small ffff "CH5:100000002004087"
 N0CALL-7>APRS:;WXSTN    *092345z4903.50N/07201.75W-|ss11223344|
 rendered 56da3b8d
   20,13 bold f800 "WXSTN"
@@ -716,6 +756,6 @@ rendered f254c1eb
 rendered 85fff9cb
   0,14 bold 1f "LEADER789012"
   50,22 small 0 "TX STATUS"
-  60,35 small ffff "A line that is too long for the column"
+  60,35 small ffff "A line that is too long for the column" CUT
   3,52 italic f800 "SEND"
   15,67 italic f800 "RF"

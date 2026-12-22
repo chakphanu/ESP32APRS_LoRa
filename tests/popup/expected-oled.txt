@@ -135,7 +135,7 @@ rendered eb170a6f
   50,18 small 1 "LAT:"
   80,18 small 1 "33.82384"
   50,27 small 1 "LON:"
-  68,27 small 1 "-117.00620"
+  68,27 small 1 "-117.00620" OVERLAPS
   51,36 small 1 "SPD 79.7kPh"
   51,45 small 1 "CSD 89(E)"
   4,57 small 1 "4039Km"
@@ -154,10 +154,10 @@ rendered e1030406
   4,57 small 1 "0.1Km"
 WWWWWW-15>APRS:!4903.50S/17201.75W>360/999/A=199999 wide
 rendered 0c17b014
-  20,13 bold 1 "WWWWWW-15"
+  20,13 bold 1 "WWWWWW-15" CUT
   50,18 small 1 "LAT:-49.05833"
   50,27 small 1 "LON:"
-  68,27 small 1 "-172.02916"
+  68,27 small 1 "-172.02916" OVERLAPS
   51,36 small 1 "SPD 1850.1kPh"
   51,45 small 1 "CSD 360(N)"
   51,54 small 1 "ALT 60959.7M"
@@ -294,8 +294,30 @@ N0CALL-7>APRS:!4903.50N/07201.75W_220/120g005t077
 rendered e3212ace
   20,13 bold 1 "N0CALL-7"
   58,18 small 1 "25.0C"
-  58,27 small 1 "193.1kPh(SW)"
+  58,27 small 1 "193.1kPh(SW)" CUT
   4,55 small 1 "6.8Km"
+N0CALL-15>APRS:!4903.50S/17201.75W_225/999g999t-99r999p999P999h00b10850l999u12
+rendered 453c5cd6
+  20,13 bold 1 "N0CALL-15"
+  58,18 small 1 "-72.8C"
+  102,18 small 1 "100%"
+  58,27 small 1 "1085.0hPa"
+  58,36 small 1 "253.7mm."
+  51,45 small 1 "\x0f"
+  58,45 small 1 "1999W/m UV12" CUT
+  58,54 small 1 "1607.7kPh(SW)" CUT
+  4,55 small 1 "14464Km"
+N0CALL-15>APRS:!4903.50S/17201.75W_225/120g999
+rendered 0d9118f6
+  20,13 bold 1 "N0CALL-15"
+  58,18 small 1 "193.1kPh(SW)" CUT
+  4,55 small 1 "14464Km"
+N0CALL-15>APRS:!4903.50S/17201.75W_.../...g...t...l999u12
+rendered de228d3a
+  20,13 bold 1 "N0CALL-15"
+  51,18 small 1 "\x0f"
+  58,18 small 1 "1999W/m UV12" CUT
+  4,55 small 1 "14464Km"
 N0CALL-7>APRS:>Net Control Center
 rendered 8eb04046
   20,13 bold 1 "N0CALL-7"
@@ -471,6 +493,24 @@ rendered f5839253
   2,46 small 1 "CH5:123456"
 N0CALL-7>APRS:T#005,,nan,3,,,
 skipped
+N0CALL-7>APRS:T#005,1000.5,99999,-99999.5,-123456,-1234567.5
+rendered 9f3c8dc0
+  20,13 bold 1 "N0CALL-7"
+  40,18 small 0 "TELEMETRY"
+  2,28 small 1 "Bat:1000.5"
+  65,28 small 1 "CH2:99999"
+  2,37 small 1 "C:-99999.5"
+  65,37 small 1 "CH:-123456"
+  2,46 small 1 "CH5:-1234567.5"
+N0CALL-7>APRS:T#005,3e10,1,123456789012345,-123456789012,99999999999999999999
+rendered b7bbdda7
+  20,13 bold 1 "N0CALL-7"
+  40,18 small 0 "TELEMETRY"
+  2,28 small 1 "Battery:--"
+  65,28 small 1 "CH2:1"
+  2,37 small 1 "123456788103168"
+  65,37 small 1 "-123456790528" OVERLAPS CUT
+  2,46 small 1 "CH5:100000002004087"
 N0CALL-7>APRS:;WXSTN    *092345z4903.50N/07201.75W-|ss11223344|
 rendered f47c794b
   20,13 bold 1 "WXSTN"
@@ -687,8 +727,8 @@ rendered b11528ff
   50,30 small 1 "unknown"
 @tx 1 LEADER789012 A line that is too long for the column
 rendered 2e4f32e4
-  0,14 bold 1 "LEADER789012"
+  0,14 bold 1 "LEADER789012" CUT
   40,18 small 0 "TX STATUS"
-  50,30 small 1 "A line that is too long for the column"
+  50,30 small 1 "A line that is too long for the column" CUT
   3,42 italic 1 "SEND"
   15,57 italic 1 "RF"

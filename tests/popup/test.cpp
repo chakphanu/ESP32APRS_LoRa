@@ -129,7 +129,7 @@ static void report(PopupResult result)
                 printf("\\x%02x", c);
             else
                 putchar(c);
-        puts("\"");
+        printf("\"%s%s\n", text.overlaps ? " OVERLAPS" : "", text.cut ? " CUT" : "");
     }
     if (getenv("SHOW"))
         for (int y = 0; y < SCREEN_HEIGHT; ++y, putchar('\n'))
