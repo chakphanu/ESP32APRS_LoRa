@@ -24,8 +24,12 @@ const char *usedAnyway(const char *key, unsigned row)
             return "power_chip";
         return board::primaryI2cEnabled(false, config.oled_enable) ? "display" : nullptr;
     }
-    if (!std::strcmp(key, "wifi_own") && (wifiModeEffective() & WIFI_AP_FIX))
-        return wifiForceAP ? "power_on" : "always";
+    if (!std::strcmp(key, "wifi_own"))
+    {
+        if (wifiForceAP)
+            return "power_on";
+        return wifiModeEffective() & ~config.wifi_mode & WIFI_AP_FIX ? "always" : nullptr;
+    }
     return nullptr;
 }
 

@@ -55,6 +55,9 @@ int main()
     wifiForceAP = true;
     assert(is("wifi_own", 0, "power_on") && is("wifi", 0, nullptr) && is("wifi_station", 0, nullptr));
     wifiForceAP = false;
+    config.wifi_mode = WIFI_AP_STA_FIX;
+    assert(is("wifi_own", 0, nullptr));
+    config.wifi_mode = WIFI_STA_FIX;
     alwaysOpen = true;
     assert(is("wifi_own", 0, "always"));
     std::cout << "Ports in use although off passed\n";

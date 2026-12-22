@@ -300,6 +300,7 @@ Stored store(Reply &reply)
     if (reply.effect.sensors)
         fw::sensor::requestReset();
     writeLive(group, reply.live, reply.draft, reply.row);
+    reply.used = usedAnyway(reply.in.key, reply.row);
     reply.changed = !sameValues(group, reply.draft, reply.before);
     if (reply.changed)
         reportAgain(reply.effect.reports);

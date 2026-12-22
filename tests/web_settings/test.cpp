@@ -800,6 +800,10 @@ static void testWifi()
     assert(!std::strcmp(config.wifi_ap_pass, "hunter22") && !std::strcmp(config.wifi_ap_ssid, "Own"));
     // Open although it is off: said only while the value in the answer is off.
     assert(!get("wifi_own").has("\"used\""));
+    config.wifi_mode = WIFI_AP_STA_FIX;
+    assert(!check("wifi_own", "{\"enable\":false}").has("\"used\""));
+    assert(!patch("wifi_own", get("wifi_own").tag(), "{\"enable\":false}").has("\"used\"") && config.wifi_mode == WIFI_STA_FIX);
+    wifiChanges = 2;
     wifiForceAP = true;
     assert(get("wifi_own").field("enable") == "{\"key\":\"enable\",\"value\":false,\"used\":\"power_on\"}");
     assert(!check("wifi_own", "{\"enable\":true}").has("\"used\"") && !get("wifi").has("\"used\""));
