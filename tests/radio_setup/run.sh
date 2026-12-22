@@ -21,7 +21,7 @@ done
 # it, or needs a look at how it takes the settings lock.
 cd ../..
 writers=$(grep -rlE '\bconfig\.rf1?(\.[a-z0-9_]+)? *=[^=]' src lib --include=*.cpp --include=*.h | sort | tr '\n' ' ')
-test "$writers" = "src/config/config.cpp src/config/init.cpp src/web/webservice.cpp " || {
+test "$writers" = "src/config/config.cpp src/config/init.cpp " || {
     echo "New writer of the radio settings: $writers"
     exit 1
 }
