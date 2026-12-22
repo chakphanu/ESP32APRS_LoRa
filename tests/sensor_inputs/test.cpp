@@ -1656,6 +1656,47 @@ bool snapshotPhysical()
            current.value.rows[0].sourceEpoch != second;
 }
 
+// The copy for reports hides a row whose sample is overdue. It is back with the
+// next sample, and the copy for the screen never lost it.
+bool snapshotCurrent()
+{
+    using fw::sensor::SampleSnapshot;
+    setupRow(0, PORT_ADC, 4, 10);
+    setupRow(1, PORT_ADC, 5, 600);
+    initialize(false);
+    SensorSnapshot sent{}, shown{};
+    SampleSnapshot numbers{}, screen{};
+    const auto visible = [&](uint16_t rows) {
+        const auto version = captureVersion();
+        return fw::sensor::copyCurrent(sent, version) == SnapshotStatus::Ok &&
+               fw::sensor::copyCurrent(numbers, version) == SnapshotStatus::Ok &&
+               copyLatest(shown, version) == SnapshotStatus::Ok &&
+               fw::sensor::copySamples(screen, version) == SnapshotStatus::Ok &&
+               sent.value.visible == rows && numbers.value.visible == rows &&
+               shown.value.visible == 3 && screen.value.visible == 3 &&
+               sent.value.rows[0].sample == shown.value.rows[0].sample;
+    };
+    if (!sampleRow(0) || !sampleRow(1))
+        return false;
+    now_ms = sen[0].timeSample + 40000;
+    bool ok = visible(3);
+    ++now_ms;
+    ok &= visible(2);
+    {
+        // A longer period counts from the next sample on, and so does a shorter one.
+        fw::settings::Edit edit;
+        config.sensor[0].samplerate = 600;
+        config.sensor[1].samplerate = 10;
+    }
+    ok &= loadInputs() && visible(2);
+    ok &= sampleRow(0) && visible(3);
+    now_ms = sen[1].timeSample + 630001;
+    ok &= sent.value.rows[0].sampleSeconds == 600 && visible(1);
+    // Refused like the copies of all rows.
+    ok &= fw::sensor::copyCurrent(sent, 0) == SnapshotStatus::ConfigChanged;
+    return ok;
+}
+
 bool snapshotImmutable()
 {
     settingsAvailable = false;
@@ -1689,6 +1730,8 @@ int main(int argc, char **argv) {
         ok = snapshotContention();
     } else if (test == "snapshot_reset") {
         ok = snapshotReset();
+    } else if (test == "snapshot_current") {
+        ok = snapshotCurrent();
     } else if (test == "snapshot_physical") {
         ok = snapshotPhysical();
     } else if (test == "snapshot_immutable") {

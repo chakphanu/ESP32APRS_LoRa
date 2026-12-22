@@ -175,10 +175,9 @@ static void testSensors()
     config.sensor[0].enable = config.sensor[1].enable = config.sensor[2].enable = true;
     readings.value.visible = 0x0b;  // row 3 has a reading and is off
     readings.value.averaged = 0x02;
-    config.sensor[0].samplerate = 10;
-    readings.value.rows[0] = {0, 9, 5000u - 40001u, 0, 1, 1}; // the clock wrapped in between
-    readings.value.rows[1] = {101325.125, 101300.5, 4999, 0, 1, 1};
-    readings.value.rows[3] = {77, 77, 1, 1, 1, 1};
+    readings.value.rows[0] = {0, 9, 5000u - 40001u, 0, 1, 1, 10}; // the clock wrapped in between
+    readings.value.rows[1] = {101325.125, 101300.5, 4999, 0, 1, 1, 10};
+    readings.value.rows[3] = {77, 77, 1, 1, 1, 1, 10};
     const std::string text = get("/api/v1/sensors");
     assert(has(text, "{\"bme_address\":118,\"sensors\":[{\"enabled\":true,\"name\":\"Temp <b>\",\"unit\":\"C\",\"value\":0,\"average\":null,\"age\":40,\"old\":true},"
                      "{\"enabled\":true,\"name\":\"\",\"unit\":\"\",\"value\":101325.125,\"average\":101300.5,\"age\":0,\"old\":false},"
@@ -199,7 +198,7 @@ static void testSensors()
         config.sensor[i].enable = true;
         std::memset(config.sensor[i].parm, 1, sizeof(config.sensor[i].parm));
         std::memset(config.sensor[i].unit, 1, sizeof(config.sensor[i].unit));
-        readings.value.rows[i] = {-1.23456789e-300, -1.23456789e-300, 5001, 0, 1, 1};
+        readings.value.rows[i] = {-1.23456789e-300, -1.23456789e-300, 5001, 0, 1, 1, 10};
     }
     get("/api/v1/sensors");
 }

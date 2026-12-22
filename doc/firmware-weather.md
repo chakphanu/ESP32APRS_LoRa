@@ -19,7 +19,7 @@
 | src/weather/core.h และ fields.cpp | readValue จาก Readings, advance, project, Summary และ Cycle | advance ครั้งเดียวต่อ cycle id ส่วน project ไม่เปลี่ยน state |
 | src/weather/rain.cpp | กฎ delta ตาม sourceEpoch, ประวัติ 24 ชั่วโมงและยอดตั้งแต่เที่ยงคืน UTC | ใช้เวลาที่รับมา และพื้นที่ที่ผู้เรียกเป็นเจ้าของ |
 | src/weather/aprs.cpp และ json.cpp | สร้าง payload ลง buffer ที่มี capacity พร้อมคืนความยาว | รับข้อมูลแบบ const ไม่อ่าน clock, config หรือบัส |
-| src/weather/adapter.cpp | History, Summary ล่าสุด, cycle id, ReportFrame, ที่เก็บฝน และ facade เดิม | ไม่ถือ settings guard ระหว่าง copyLatest, จอง หรือจัดข้อความ |
+| src/weather/adapter.cpp | History, Summary ล่าสุด, cycle id, ReportFrame, ที่เก็บฝน และ facade เดิม | ไม่ถือ settings guard ระหว่าง copyCurrent, จอง หรือจัดข้อความ |
 | src/aprs/weather_report.cpp | จับ ReportPlan, เลือกตำแหน่ง, TNC2 header และรอบ MQTT average | ไม่มี String หรือ heap ในทางรายงาน |
 
 **แนวทาง abstraction** ใช้โครงสร้างข้อมูลและฟังก์ชันพารามิเตอร์ชัดเจน
@@ -41,6 +41,8 @@ core รับ `SensorSnapshot` ที่คัดลอกแล้ว ปร�
   การใช้ timestamp และกฎเลือกค่าของ logger ก่อนปรับ policy ภายหลัง
 - ทดสอบ Busy, Empty, ConfigChanged, render ซ้ำโดยไม่ advance, ข้อความยาวตามด้วยสั้น
   ใน `frame.text` และฝนข้าม calibration กับขอบ interval
+- ค่าที่เกินกำหนด (อายุเกินคาบอ่านบวก 30 s ตาม `sampleOverdue`) ไม่อยู่ในรายงาน MQTT และ log
+  แต่ละรูปแบบแสดงเหมือนแถวที่ไม่ valid ฝนที่ตกระหว่างนั้นนับครั้งเดียวเมื่อตัวนับกลับมา
 - ตรวจ formatter โดยไม่มี Arduino และทดสอบ adapter กับ caller จริง
   ทวน release ทั้งหกบอร์ดและนับ heap, เวลา และ stack บน 1W แยกจากผลจำลอง
   ห้ามส่ง packet จริงในงานวัดนี้

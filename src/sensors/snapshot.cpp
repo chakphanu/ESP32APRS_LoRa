@@ -113,6 +113,7 @@ void flushSnapshots()
                 dest.average = source.average;
                 dest.sampledMs = source.timeSample;
                 dest.averagedMs = source.timeAvg;
+                dest.sampleSeconds = source.sampleSeconds;
                 dest.sampleSeq = identities[row].sampleSeq;
                 dest.sourceEpoch = identities[row].sourceEpoch;
                 if (source.visable)
@@ -146,15 +147,20 @@ void copyInto(SampleSnapshot &out, const SensorSnapshot &value)
         out.value.sample[i] = value.value.rows[i].sample;
 }
 
+enum class Rows { Visible, Current };
+
 template <class Output>
-fw::data::ReadStatus copyPublished(Output &out, uint32_t expected)
+fw::data::ReadStatus copyPublished(Output &out, uint32_t expected, Rows rows)
 {
     using Status = fw::data::ReadStatus;
-    return latest.copyWith([&out, expected](const SensorSnapshot &value) {
+    return latest.copyWith([&out, expected, rows](const SensorSnapshot &value) {
         if (!expected || value.value.inputsVersion != expected ||
             resetRequested() || resetPublicationPending())
             return Status::ConfigChanged;
         copyInto(out, value);
+        // The clock is read under the lock, so no sample is newer than it.
+        if (rows == Rows::Current)
+            out.value.visible = value.value.current(millis());
         return Status::Ok;
     });
 }
@@ -163,12 +169,22 @@ fw::data::ReadStatus copyPublished(Output &out, uint32_t expected)
 
 fw::data::ReadStatus copyLatest(SensorSnapshot &out, uint32_t expectedInputsVersion)
 {
-    return copyPublished(out, expectedInputsVersion);
+    return copyPublished(out, expectedInputsVersion, Rows::Visible);
 }
 
 fw::data::ReadStatus copySamples(SampleSnapshot &out, uint32_t expectedInputsVersion)
 {
-    return copyPublished(out, expectedInputsVersion);
+    return copyPublished(out, expectedInputsVersion, Rows::Visible);
+}
+
+fw::data::ReadStatus copyCurrent(SensorSnapshot &out, uint32_t expectedInputsVersion)
+{
+    return copyPublished(out, expectedInputsVersion, Rows::Current);
+}
+
+fw::data::ReadStatus copyCurrent(SampleSnapshot &out, uint32_t expectedInputsVersion)
+{
+    return copyPublished(out, expectedInputsVersion, Rows::Current);
 }
 
 } // namespace fw::sensor

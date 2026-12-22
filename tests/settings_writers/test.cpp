@@ -411,6 +411,11 @@ fw::data::ReadStatus fw::sensor::copyLatest(SensorSnapshot &out, uint32_t expect
     return fw::data::ReadStatus::Ok;
 }
 
+fw::data::ReadStatus fw::sensor::copyCurrent(SensorSnapshot &out, uint32_t expected)
+{
+    return copyLatest(out, expected);
+}
+
 // GNSS fix of the weather report; the quality build links the real producer.
 static fw::position::PositionSnapshot weatherFix{};
 #ifndef GNSS_QUALITY_TEST

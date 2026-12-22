@@ -24,7 +24,6 @@ struct Monitor {
 // The same view with averages and times. It is larger, for the Web API.
 struct DetailedMonitor {
     MonitorLabel labels[SENSOR_NUMBER];
-    uint16_t sampleSeconds[SENSOR_NUMBER];
     SensorSnapshot snapshot;
     bool labelsAvailable;
     bool readingsAvailable;

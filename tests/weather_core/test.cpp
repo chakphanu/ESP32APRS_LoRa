@@ -492,7 +492,7 @@ void snapshotReadEquivalence()
     // the bit set. The snapshot rule uses the average; the legacy rule did not.
     Readings readings{};
     readings.visible = readings.averaged = 1;
-    readings.rows[0] = {1.5, 2.5, 0, 0, 1, 1};
+    readings.rows[0] = {1.5, 2.5, 0, 0, 1, 1, 0};
     double value = 0;
     assert(readValue(readings, {1, true}, value) && value == 2.5);
     assert(readValue(readings, {1, false}, value) && value == 1.5);
@@ -733,7 +733,7 @@ void sourceEpochRebasesOnlyThatRow()
     // Moving the binding to another channel is also a new source.
     station.plan.fields[4] = {8, false};
     station.readings.visible |= 1u << 7;
-    station.readings.rows[7] = {70.0, 0, 0, 0, 1, 1};
+    station.readings.rows[7] = {70.0, 0, 0, 0, 1, 1, 0};
     station.step(500.5);
     assert(std::fabs(station.summary.rain24hr - 13.5F) < 1e-5F);
     assert(station.summary.rain == 70.0F && station.history.rainChannel == 8);

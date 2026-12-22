@@ -86,7 +86,7 @@ bool readLatest(Report report, WeatherData &view)
     if (!captureFields(plan))
         return false;
     fw::sensor::SensorSnapshot input;
-    if (fw::sensor::copyLatest(input, plan.inputsVersion) != ReadStatus::Ok)
+    if (fw::sensor::copyCurrent(input, plan.inputsVersion) != ReadStatus::Ok)
         return false;
     fw::wx::project(view, summary, plan.fields, input, report);
     return true;
@@ -135,7 +135,7 @@ void forceReportFlags(bool objectReport)
 
 ReadStatus readSensors(ReportFrame &frame)
 {
-    return fw::sensor::copyLatest(frame.sensors, frame.plan.inputsVersion);
+    return fw::sensor::copyCurrent(frame.sensors, frame.plan.inputsVersion);
 }
 
 bool advanceCycle(const ReportFrame &frame)
@@ -164,15 +164,12 @@ bool captureLive(Live &out)
 {
     out = {};
     FieldPlan plan;
-    uint16_t sampleSeconds[SENSOR_NUMBER];
     {
         const fw::settings::Read read;
         if (!read && fw::settings::editsAvailable())
             return false;
         readBindings(plan.fields);
         plan.inputsVersion = fw::sensor::requestedInputsVersion();
-        for (unsigned row = 0; row < SENSOR_NUMBER; ++row)
-            sampleSeconds[row] = config.sensor[row].samplerate;
     }
     for (size_t i = 0; i < fieldCount; ++i)
         if (plan.fields.fields[i].channel)
@@ -194,7 +191,7 @@ bool captureLive(Live &out)
         out.valid |= uint32_t{1} << i;
         // A value is visible only with a sensor that exists.
         const unsigned row = plan.fields.fields[i].channel - 1u;
-        if (fw::sensor::sampleOverdue(now - input.value.rows[row].sampledMs, sampleSeconds[row]))
+        if (input.value.rows[row].overdue(now))
             out.old |= uint32_t{1} << i;
     }
     return true;

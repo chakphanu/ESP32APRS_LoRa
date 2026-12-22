@@ -35,6 +35,7 @@ void applyReading(SensorData &row, uint16_t sampleSeconds, uint16_t averageSecon
     row.sum += sample;
     ++row.counter;
     row.timeSample = nowMs;
+    row.sampleSeconds = sampleSeconds;
     row.timeTick = nowMs + periodMs(sampleSeconds);
     if (nowMs - uint32_t(row.timeAvg) > periodMs(averageSeconds))
     {

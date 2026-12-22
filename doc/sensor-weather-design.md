@@ -28,7 +28,7 @@ flowchart LR
     end
     subgraph A["taskAPRS"]
         R["ReportPlan (one Read guard)"] --> F["ReportFrame"]
-        L -->|copyLatest| F
+        L -->|copyCurrent| F
         P -->|capturePosition| F
         F -->|advance once| H["History + Summary"]
         H --> V["project"]
@@ -50,7 +50,7 @@ flowchart LR
 |---|---|---|
 | อุณหภูมิและความชื้นตอบใน transaction เดียว | Sensor | ประกาศสองแถวพร้อมกันเป็น revision 41 |
 | ตัวนับฝนพร้อม | Sensor | ประกาศ revision 42 ช่อง 7 เป็น 12.6 mm แถวอื่นคงเวลาวัดเดิม |
-| ถึงรอบ WX | taskAPRS | จับ plan ใต้ `Read` ครั้งเดียว ปล่อย guard แล้ว `copyLatest` ได้ revision 42 |
+| ถึงรอบ WX | taskAPRS | จับ plan ใต้ `Read` ครั้งเดียว ปล่อย guard แล้ว `copyCurrent` ได้ revision 42 |
 | เลื่อนประวัติ | Weather | `advance` ครั้งเดียว เพิ่มฝน 0.6 mm และเลื่อนหน้าต่าง gust |
 | สร้าง APRS, MQTT sample และ log | ผู้จัดรูปสามราย | ใช้ frame เดียวกัน เลือก sample หรือ average ตามกฎของตน |
 | JSON average ทุก 600 s หรือ render ซ้ำ | taskAPRS | ใช้ `project` อย่างเดียว ไม่เลื่อนประวัติและไม่นับฝนซ้ำ |
@@ -79,7 +79,8 @@ revision เดียวกันแปลว่าเป็นภาพที�
 |---|---|---|
 | `Latest<T>` | `include/rtos/latest.h` | static FreeRTOS mutex หนึ่งตัวต่อเจ้าของ ช่องเดียว ผู้อ่านเลือกเวลารอได้ |
 | `ReadStatus { Ok, Empty, Busy, ConfigChanged }`, `Snapshot<T>` | `include/core/snapshot.h` | ค่าพร้อม revision และ `publishedMs` |
-| `copyLatest`, `copySamples`, `requestedInputsVersion` | `include/sensors/snapshot.h` | สำเนาทั้งชุดหรือแบบย่อ ตรวจ `inputsVersion` |
+| `copyLatest`, `copySamples`, `requestedInputsVersion` | `include/sensors/snapshot.h` | สำเนาทั้งชุดหรือแบบย่อ ตรวจ `inputsVersion` ใช้กับจอและหน้าเว็บ |
+| `copyCurrent` | `include/sensors/snapshot.h` | สำเนาเดียวกันโดยไม่มีแถวที่เกินกำหนด ใช้กับทุกอย่างที่ส่งออกหรือลง log |
 | `capturePosition`, `captureFixQuality`, `kPositionReadWaitTicks = 2` | `include/position/gnss.h` | รอไม่เกินสอง tick แล้วคืน Busy |
 | `LocationCursor` | `include/position/data.h` | ผู้อ่านถือ `locationSeq` ที่เห็นล่าสุดเอง |
 | `ReportPlan`, `ReportFrame`, `readSensors`, `advanceCycle`, `renderAprs`, `renderJson` | `include/weather/report.h` | รอบ WX ของ taskAPRS |
@@ -95,7 +96,7 @@ revision เดียวกันแปลว่าเป็นภาพที�
    `requestedInputsVersion()`, `wx_interval`, ตำแหน่งคงที่, mycall/ssid/path, comment, object,
    timestamp, ช่องทางส่ง, MQTT, `LOG_WX` และคอลัมน์ของ logger ถ้า `Read` ล้มเหลวขณะ
    `editsAvailable()` ให้ข้ามรอบและลองใหม่ใน 10 s
-2. **ปล่อย guard ก่อนทุกอย่าง** `copyLatest`, `time()`, การจอง, การจัดข้อความ และ I/O
+2. **ปล่อย guard ก่อนทุกอย่าง** `copyCurrent`, `time()`, การจอง, การจัดข้อความ และ I/O
    ทำหลังปล่อย `Read` ถ้า `wx_flage` หรือ `wx_timestamp` ที่บันทึกไว้ไม่ตรง จึงขอ `Edit`
    แยกหนึ่งครั้ง รายงานใช้ค่าจาก plan จึงไม่ขึ้นกับลำดับการเขียน
 3. **อ่าน sensor** `readSensors` คัดลอกลง frame เฉพาะ `Ok` ที่ version ตรงกับ plan
@@ -120,6 +121,7 @@ revision เดียวกันแปลว่าเป็นภาพที�
 | GNSS `Busy`, `Empty` หรือไม่มี fix | ไม่ส่ง APRS ไม่บันทึก ไม่เลื่อนประวัติ ลองใหม่ใน 10 s ไม่ใช้พิกัดเก่า |
 | แถว SAT/HDOP เมื่อ `captureFixQuality` คืน `Empty` | แถวเป็น invalid และล้าง sample, average กับหน้าต่างเฉลี่ย ลองใหม่ใน 30 s ค่าแรกหลังกลับมาเริ่ม average ใหม่ |
 | แถว SAT/HDOP เมื่อ `Busy` หรือ sensor อื่นอ่านไม่สำเร็จ | คงค่าเดิมไว้และลองใหม่ใน 30 s |
+| ค่าอายุเกินคาบอ่านบวก 30 s (`sampleOverdue`) | จอและหน้าเว็บยังแสดง หน้าเว็บบอกว่าเก่า ส่วน APRS, position telemetry, MQTT และ log ถือว่าแถวไม่ valid ถ้าไม่เหลือค่าเลย รายงานออกเหมือนไม่มี sensor ที่ valid ค่าใหม่ทำให้แถวกลับมาเอง คาบที่ใช้คือคาบตอนอ่านค่านั้น |
 | จองประวัติฝนไม่ได้ | ไม่นับฝนรอบนั้น แล้วลองจองใหม่ |
 
 การอ่านที่ถูกปฏิเสธไม่แตะ frame เดิม ทุกครั้งที่ลองใหม่เป็นรอบใหม่ที่จับ plan และ snapshot ใหม่
@@ -146,7 +148,7 @@ average otherwise, including when binding.average is false
 ~~~
 
 กฎนี้ต่างจาก APRS และ JSON แต่เป็นงานย้ายโครงสร้าง ไม่ใช่การแก้ behavior
-log ของ tracker, IGate และ Digi ใช้ `copyLatest` กับกฎ `*_tlm_avg` เดิม
+log ของ tracker, IGate และ Digi ใช้ `copyCurrent` กับกฎ `*_tlm_avg` เดิม
 (เลือก average เมื่อ `averagedMs > 0`) ถ้าแถวไม่ valid หรือ snapshot ไม่พร้อม ช่องนั้นว่าง
 โดยจำนวนคอลัมน์และ header คงเดิม กฎนี้ใช้กับ log ทุกไฟล์แทนค่า `0.00` เดิม ถ้า `Read` ไม่ว่างจะใช้สำเนา plan
 ล่าสุดของไฟล์นั้น (3 x 112 B ใน `.bss`)

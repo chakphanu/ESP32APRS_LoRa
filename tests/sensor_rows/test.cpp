@@ -34,7 +34,7 @@ static void checkWindows()
     SensorData row{};
     applyReading(row, 1, 2, identity, ReadingMode::Replace, 4, 1000);
     assert(row.sample == 4 && row.sum == 4 && row.counter == 1);
-    assert(row.timeSample == 1000 && row.timeTick == 2000 && row.timeAvg == 0);
+    assert(row.timeSample == 1000 && row.timeTick == 2000 && row.timeAvg == 0 && row.sampleSeconds == 1);
     assert(!isDue(row, 2000) && isDue(row, 2001));
     applyReading(row, 1, 2, identity, ReadingMode::Replace, 8, 2000);
     assert(row.sample == 8 && row.sum == 12 && row.counter == 2 && row.timeAvg == 0);

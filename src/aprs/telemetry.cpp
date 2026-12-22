@@ -189,7 +189,7 @@ void fw::aprs::appendPositionTelemetry(LineWriter &line, uint16_t sequence, cons
         return;
 
     fw::sensor::SampleSnapshot snapshot;
-    if (fw::sensor::copySamples(snapshot, plan.inputsVersion) != fw::data::ReadStatus::Ok)
+    if (fw::sensor::copyCurrent(snapshot, plan.inputsVersion) != fw::data::ReadStatus::Ok)
         return;
 
     uint16_t values[telemetryBase91Channels];

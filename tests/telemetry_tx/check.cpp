@@ -83,7 +83,7 @@ uint32_t fw::sensor::requestedInputsVersion()
     return settingsAvailable ? requestedVersion : 1;
 }
 
-fw::data::ReadStatus fw::sensor::copySamples(SampleSnapshot &out, uint32_t expectedInputsVersion)
+fw::data::ReadStatus fw::sensor::copyCurrent(SampleSnapshot &out, uint32_t expectedInputsVersion)
 {
     assert(!settingsHeld);
     ++snapshotCopies;
@@ -98,7 +98,7 @@ fw::data::ReadStatus fw::sensor::copySamples(SampleSnapshot &out, uint32_t expec
     for (unsigned row = 0; row < SENSOR_NUMBER; ++row)
         out.value.sample[row] = publication.value.rows[row].sample;
     out.value.inputsVersion = publication.value.inputsVersion;
-    out.value.visible = publication.value.visible;
+    out.value.visible = publication.value.current(nowMs);
     out.revision = publication.revision;
     out.publishedMs = publication.publishedMs;
     if (afterSnapshotCopy)
@@ -1453,6 +1453,11 @@ static void resetRoles()
     setVisible(1);
     publication.value.rows[0].sample = -10;
     publication.value.rows[1].sample = 8300;
+    for (auto &row : publication.value.rows)
+    {
+        row.sampledMs = nowMs;
+        row.sampleSeconds = 600;
+    }
 }
 
 static String expectRoleTick(const RoleFixture &role, const char *comment,
@@ -1705,6 +1710,16 @@ static void testRoleSequence(const RoleFixture &role)
     role.sequence = 7;
     role.intervalCount = 2;
     publication.value.visible &= ~(uint16_t{1} << 1);
+    expectRoleTick(role, "", 8, 0);
+    CHECK(txIdle());
+    finishCase();
+
+    // The block has no sign for a missing number, so it goes as a whole.
+    caseName = std::string(role.name) + " sample overdue";
+    resetRoles();
+    role.sequence = 7;
+    role.intervalCount = 2;
+    publication.value.rows[1].sampledMs = nowMs - 630001;
     expectRoleTick(role, "", 8, 0);
     CHECK(txIdle());
     finishCase();

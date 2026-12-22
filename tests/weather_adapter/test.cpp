@@ -90,6 +90,14 @@ ReadStatus fw::sensor::copyLatest(SensorSnapshot &out, uint32_t expected)
     return ReadStatus::Ok;
 }
 
+ReadStatus fw::sensor::copyCurrent(SensorSnapshot &out, uint32_t expected)
+{
+    const auto status = copyLatest(out, expected);
+    if (status == ReadStatus::Ok)
+        out.value.visible = out.value.current(millis());
+    return status;
+}
+
 ReadStatus fw::gnss::capturePosition(fw::position::PositionSnapshot &out)
 {
     assert(!locked);
@@ -144,6 +152,8 @@ void setRow(unsigned row, double sample)
     value.rows[row].sample = sample;
     value.rows[row].average = sample + 1000;
     value.rows[row].sourceEpoch = 1;
+    value.rows[row].sampledMs = millis();
+    value.rows[row].sampleSeconds = 10;
     value.visible |= uint16_t(1u << row);
 }
 
@@ -237,17 +247,15 @@ void testLive(bool reported)
     assert(!known(live, 5) && !known(live, 25) && !known(live, 20));
     assert(known(live, 2) == reported && (!reported || live.values[2] == 20));
 
-    // Late by more than the retry of the sensor: the report still sends it.
+    // Late by more than the retry of the sensor: shown and marked.
     const auto rowOf = [&](unsigned field) { return config.wx_sensor_ch[field] - 1u; };
-    for (auto &sensor : config.sensor)
-        sensor.samplerate = 10;
     for (auto &row : published.value.rows)
         row.sampledMs = millis() - 40000;
     published.value.rows[rowOf(3)].sampledMs = millis() - 40001;
     assert(fw::wx::captureLive(live) && live.old == 1u << 3 && known(live, 3));
-    config.sensor[rowOf(3)].samplerate = 11;
+    published.value.rows[rowOf(3)].sampleSeconds = 11;
     assert(fw::wx::captureLive(live) && !live.old);
-    config.sensor[rowOf(3)].samplerate = 10;
+    published.value.rows[rowOf(3)].sampleSeconds = 10;
 
     published.value.rows[3].sample = NAN;
     assert(fw::wx::captureLive(live) && !known(live, 3) && known(live, 0) && !live.old);
@@ -370,6 +378,69 @@ void testGustWindow()
         assert(getRawWx(buffer, sizeof(buffer)) && std::strstr(buffer, "g028"));
     }
     assert(std::strstr(fw::aprs::prepareWeatherReport().frame->text, "g006"));
+}
+
+// An overdue reading is left out like one that never came. The others go on.
+void testOverdue()
+{
+    configure();
+    char buffer[500];
+    constexpr unsigned gustRow = 2, temperatureRow = 3, rainRow = 4;
+    auto &rows = published.value.rows;
+    const auto age = [&](unsigned row, uint32_t ms) { rows[row].sampledMs = millis() - ms; };
+    const auto report = [&] { return fw::aprs::prepareWeatherReport().frame; };
+
+    age(temperatureRow, 40000);
+    assert(std::strstr(report()->text, "t068"));
+    age(temperatureRow, 40001);
+    auto *frame = report();
+    assert(std::strstr(frame->text, "t...r000p...P...h60b") && std::strstr(frame->text, "H600"));
+    assert(!std::strchr(frame->text, 'T'));
+    assert(fw::wx::renderJson(*frame, false, buffer, sizeof(buffer)));
+    assert(!std::strstr(buffer, "Temperature") && std::strstr(buffer, "\"Humidity\":\"60.0\""));
+    published.value.averaged = 0x3ff; // The average of an overdue row is as old.
+    frame = report();
+    assert(fw::wx::renderJson(*frame, true, buffer, sizeof(buffer)));
+    assert(!std::strstr(buffer, "Temperature") && std::strstr(buffer, "\"Humidity\":\"1060.0\""));
+    published.value.averaged = 0;
+    assert(getRawWx(buffer, sizeof(buffer)) && std::strstr(buffer, "t..."));
+    assert(getWxJson(buffer, sizeof(buffer), false) && !std::strstr(buffer, "Temperature"));
+    age(temperatureRow, 0);
+    assert(std::strstr(report()->text, "t068"));
+
+    // Rain that fell while the counter was overdue counts once, when it is back.
+    rows[rainRow].sample = 1;
+    frame = report();
+    const float before = frame->view.rain24hr;
+    assert(std::strstr(frame->text, "r004"));
+    age(rainRow, 40001);
+    rows[rainRow].sample = 2.5; // Not read by anything: the row is out.
+    for (int i = 0; i < 2; ++i)
+    {
+        frame = report();
+        assert(std::strstr(frame->text, "r...") && frame->view.rain24hr == before);
+    }
+    age(rainRow, 0);
+    frame = report();
+    assert(std::strstr(frame->text, "r010") && frame->view.rain24hr == before + 1.5F);
+    assert(report()->view.rain24hr == before + 1.5F);
+
+    // An overdue gust does not fill the window of five reports again.
+    rows[gustRow].sample = 45;
+    assert(std::strstr(report()->text, "g028"));
+    age(gustRow, 40001);
+    for (int i = 0; i < 5; ++i)
+        assert(std::strstr(report()->text, "g..."));
+    age(gustRow, 0);
+    rows[gustRow].sample = 10;
+    assert(std::strstr(report()->text, "g006"));
+
+    // Nothing left: the same report as with no valid sensor at all.
+    for (unsigned row = 0; row < SENSOR_NUMBER; ++row)
+        age(row, 40001);
+    const std::string overdue = report()->text;
+    published.value.visible = 0;
+    assert(overdue == report()->text && overdue == std::string(fixedHeader) + ".../...g...t...r...p...P...h..b.....WX");
 }
 
 void testGnss()
@@ -516,6 +587,7 @@ int main()
     testNotReady();
     testCycle();
     testGustWindow();
+    testOverdue();
     testGnss();
     testPlan();
     testLive(true);

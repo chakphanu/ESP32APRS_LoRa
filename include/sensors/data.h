@@ -14,6 +14,7 @@ typedef struct SensorData_Struct
     unsigned long int timeSample;
     unsigned long int timeAvg;
     unsigned long int timeTick;
+    uint16_t sampleSeconds = 0; // Period when the sample was taken.
 } SensorData;
 
 namespace fw::sensor {
@@ -22,7 +23,8 @@ namespace fw::sensor {
 constexpr uint32_t readRetryMs = 30000;
 
 // True when a new sample was due and the first retry has not brought one either.
-// The row still counts as valid: a report goes on with its last sample.
+// The row stays valid for the screen and the web page, which mark such a value.
+// Everything that the device sends or logs leaves it out: see copyCurrent().
 constexpr bool sampleOverdue(uint32_t ageMs, uint16_t sampleSeconds)
 {
     return ageMs > uint32_t(sampleSeconds) * 1000 + readRetryMs;

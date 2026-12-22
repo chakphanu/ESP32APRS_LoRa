@@ -28,13 +28,13 @@ bool DetailedMonitor::averageValid(unsigned row) const
 
 bool DetailedMonitor::sampleOld(unsigned row, uint32_t nowMs) const
 {
-    return sampleValid(row) && sampleOverdue(nowMs - snapshot.value.rows[row].sampledMs, sampleSeconds[row]);
+    return sampleValid(row) && snapshot.value.rows[row].overdue(nowMs);
 }
 
 namespace {
 
 // Returns false with empty labels while the settings are being edited.
-bool captureLabels(MonitorLabel (&labels)[SENSOR_NUMBER], uint32_t &version, uint16_t *sampleSeconds = nullptr)
+bool captureLabels(MonitorLabel (&labels)[SENSOR_NUMBER], uint32_t &version)
 {
     const fw::settings::Read read;
     if (!read && fw::settings::editsAvailable())
@@ -51,8 +51,6 @@ bool captureLabels(MonitorLabel (&labels)[SENSOR_NUMBER], uint32_t &version, uin
         static_assert(sizeof(label.parm) == sizeof(settings.parm) + 1);
         static_assert(sizeof(label.unit) == sizeof(settings.unit) + 1);
         label.enabled = settings.enable;
-        if (sampleSeconds)
-            sampleSeconds[row] = settings.samplerate;
         std::memcpy(label.parm, settings.parm, sizeof(settings.parm));
         std::memcpy(label.unit, settings.unit, sizeof(settings.unit));
         label.parm[sizeof(settings.parm)] = '\0';
@@ -75,7 +73,7 @@ void captureMonitor(Monitor &out)
 void captureMonitor(DetailedMonitor &out)
 {
     uint32_t version;
-    out.labelsAvailable = captureLabels(out.labels, version, out.sampleSeconds);
+    out.labelsAvailable = captureLabels(out.labels, version);
     out.readingsAvailable = out.labelsAvailable &&
                             copyLatest(out.snapshot, version) == fw::data::ReadStatus::Ok;
 }

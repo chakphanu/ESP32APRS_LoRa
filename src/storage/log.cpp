@@ -216,7 +216,7 @@ void logTelemetry(TelemetryPlan &plan, LogKind kind,
     const TelemetryColumns &columns = plan.columns;
 
     SensorSnapshot snapshot;
-    const bool available = fw::sensor::copyLatest(snapshot, plan.inputsVersion) == ReadStatus::Ok;
+    const bool available = fw::sensor::copyCurrent(snapshot, plan.inputsVersion) == ReadStatus::Ok;
     fw::position::PositionSnapshot gnss{};
     auto gnssStatus = ReadStatus::Ok;
     const PositionData *fix = &row;

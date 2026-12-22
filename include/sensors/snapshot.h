@@ -12,6 +12,11 @@ struct Observation {
     uint32_t averagedMs;
     uint32_t sampleSeq;
     uint32_t sourceEpoch;
+    uint16_t sampleSeconds; // Period when the sample was taken.
+
+    bool overdue(uint32_t nowMs) const {
+        return sampleOverdue(nowMs - sampledMs, sampleSeconds);
+    }
 };
 
 struct Readings {
@@ -25,6 +30,14 @@ struct Readings {
     }
     bool hasAverage(unsigned row) const {
         return row < SENSOR_NUMBER && (averaged & (uint16_t{1} << row));
+    }
+    // The visible rows without those whose sample is overdue.
+    uint16_t current(uint32_t nowMs) const {
+        uint16_t rowsNow = visible;
+        for (unsigned row = 0; row < SENSOR_NUMBER; ++row)
+            if (rows[row].overdue(nowMs))
+                rowsNow &= ~(uint16_t{1} << row);
+        return rowsNow;
     }
 };
 
@@ -58,5 +71,10 @@ uint32_t requestedInputsVersion();
 fw::data::ReadStatus copyLatest(SensorSnapshot &out, uint32_t expectedInputsVersion);
 
 fw::data::ReadStatus copySamples(SampleSnapshot &out, uint32_t expectedInputsVersion);
+
+// The same for everything that the device sends or logs: a row whose sample is
+// overdue is not visible in the copy.
+fw::data::ReadStatus copyCurrent(SensorSnapshot &out, uint32_t expectedInputsVersion);
+fw::data::ReadStatus copyCurrent(SampleSnapshot &out, uint32_t expectedInputsVersion);
 
 } // namespace fw::sensor

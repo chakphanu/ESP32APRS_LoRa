@@ -84,7 +84,7 @@ void reset()
         row.sample = 10.25 + i;
         row.average = 100.25 + i;
         row.averagedMs = i == 2 ? 0 : 200;
-        row.sampledMs = 100;
+        row.sampledMs = uint32_t(millis());
     }
     positionSource = {};
     positionSource.revision = 1;
@@ -209,6 +209,13 @@ void checkTelemetry(const Role &entry)
     expectedVersion = 3;
     call(entry);
     checkRow("0.00,0,,,,");
+
+    // An overdue row leaves its cell empty, the others keep theirs.
+    reset();
+    role(entry.channels, entry.averages, entry.parameters, entry.units);
+    published.value.rows[1].sampledMs -= fw::sensor::readRetryMs + 1;
+    call(entry);
+    checkRow("0.00,0,10.25,,12.25,");
 
     // Settings busy after a capture: the row uses the last captured plan
     // (version 3 from the previous call), not the live settings.
@@ -564,7 +571,7 @@ uint32_t fw::sensor::requestedInputsVersion()
     return expectedVersion;
 }
 
-ReadStatus fw::sensor::copyLatest(SensorSnapshot &out, uint32_t version)
+ReadStatus fw::sensor::copyCurrent(SensorSnapshot &out, uint32_t version)
 {
     assert(!settingsLocked);
     ++sensorCopies;
@@ -573,6 +580,7 @@ ReadStatus fw::sensor::copyLatest(SensorSnapshot &out, uint32_t version)
     if (version != published.value.inputsVersion)
         return ReadStatus::ConfigChanged;
     out = published;
+    out.value.visible = published.value.current(millis());
     return ReadStatus::Ok;
 }
 
