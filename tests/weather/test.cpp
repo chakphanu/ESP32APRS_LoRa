@@ -304,7 +304,7 @@ static void testCompressedPosition()
             assert((packet.flags & movementFlags) == F_ALT && fabs(packet.altitude - 376.1232) < 0.001);
             checkComment("");
             read("{+!");
-            assert(!(packet.flags & movementFlags) && packet.radio_range == 6);
+            assert((packet.flags & movementFlags) == F_RNG && packet.radio_range == 6);
             assert(!packet.gps_fix_status && !packet.altitude && !packet.speed && !packet.course);
             read("!!_");
             assert((packet.flags & movementFlags) == F_CSRSPD);

@@ -140,6 +140,7 @@ int parse_aprs_compressed(pbuf_t *pb, const char *body, const char *body_end)
 		else if (c1 == 90)
 		{
 			pb->radio_range = 2 * pow(1.08, s1) * MPH_TO_KMH;
+			pb->flags |= F_RNG;
 		}
 		else if (weather)
 		{
