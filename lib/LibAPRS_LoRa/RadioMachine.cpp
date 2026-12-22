@@ -71,9 +71,22 @@ bool RadioMachine::dispatch(LinkEvent event, uint32_t nowMs, LinkReason reason)
     const auto outcome = machine_.dispatch(event, nowMs, [this, reason](LinkState state, LinkEvent input) {
         return rule(state, input, reason);
     });
-    if (outcome == fw::fsm::Outcome::Rejected)
-        ++rejected_;
-    return outcome != fw::fsm::Outcome::Rejected;
+    if (outcome != fw::fsm::Outcome::Rejected)
+        return true;
+    const uint16_t count = refusals_.count < UINT16_MAX ? refusals_.count + 1 : UINT16_MAX;
+    refusals_ = {count, event, state()};
+    return false;
+}
+
+Refusals RadioMachine::takeRefusals(uint32_t nowMs)
+{
+    if (refusals_.count == 0 || (reported_ && nowMs - reportedMs_ < refusalReportMs))
+        return {};
+    const Refusals taken = refusals_;
+    refusals_ = {};
+    reportedMs_ = nowMs;
+    reported_ = true;
+    return taken;
 }
 
 } // namespace fw::radio

@@ -1364,6 +1364,14 @@ static bool pollRf2()
 }
 #endif
 
+// The numbers are those of LinkEvent and LinkState in RadioMachine.hpp.
+static void logRefusals(const char *radio, const fw::radio::Refusals &refusals)
+{
+    if (refusals.count)
+        log_e("[%s] Refused %u radio events, last event %u in state %u", radio, (unsigned int)refusals.count,
+              (unsigned int)refusals.event, (unsigned int)refusals.state);
+}
+
 // One pass over both radios under radioMutex. Returns true on radio activity.
 bool APRS_poll(void)
 {
@@ -1379,6 +1387,13 @@ bool APRS_poll(void)
 #ifdef RF2
     if (pollRf2())
         ret = true;
+    const fw::radio::Refusals rf2Refusals = rf2Link.takeRefusals(millis());
+#endif
+    const fw::radio::Refusals rf1Refusals = rf1Link.takeRefusals(millis());
+    lock.unlock(); // Writing a log line can block on the serial port.
+    logRefusals("RF1", rf1Refusals);
+#ifdef RF2
+    logRefusals("RF2", rf2Refusals);
 #endif
     return ret;
 }

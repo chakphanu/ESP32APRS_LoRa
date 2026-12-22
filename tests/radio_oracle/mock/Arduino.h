@@ -14,7 +14,8 @@ using byte = uint8_t;
 #define DRAM_ATTR
 #define log_d(...) ((void)0)
 #define log_w(...) ((void)0)
-#define log_e(...) ((void)0)
+inline unsigned errorLogs=0;
+#define log_e(...) (++errorLogs)
 #define _BV(x) (1U<<(x))
 #define cli() ((void)0)
 #define sei() ((void)0)

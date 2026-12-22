@@ -62,7 +62,7 @@ static void bring(RadioMachine &link, LinkState state, uint32_t now)
     {
         assert(link.startTx(now));
     }
-    assert(link.state() == state && link.rejected() == 0);
+    assert(link.state() == state && link.refusals().count == 0);
 }
 
 static bool send(RadioMachine &link, LinkEvent event, uint32_t now)
@@ -103,7 +103,9 @@ static void checkRuleMatrix()
                 const uint32_t since = link.snapshot().sinceMs;
                 const bool accepted = send(link, events[e], 2000);
                 assert(accepted == (expected[s][e] != R));
-                assert(link.rejected() == (accepted ? 0 : 1));
+                const Refusals &refusals = link.refusals();
+                assert(refusals.count == (accepted ? 0 : 1));
+                assert(accepted || (refusals.event == events[e] && refusals.state == states[s]));
                 assert(link.state() == (accepted ? states[expected[s][e]] : states[s]));
                 assert(link.snapshot().sinceMs == (link.state() == states[s] ? since : 2000));
             }
@@ -188,7 +190,7 @@ static void checkCadWait()
         assert(!link.cadGate().afterScan(CadScan::Busy, 3999, 1) && link.arm(3999, window));
         assert(link.pause(4000) && link.cadGate().beforeScan(4000) == CadStep::GiveUp);
         assert(link.startTx(4000) && link.endTx(LinkReason::TxDone, 4100) && link.arm(4100, window));
-        assert(link.state() == LinkState::Listening && link.rejected() == 0);
+        assert(link.state() == LinkState::Listening && link.refusals().count == 0);
     }
 }
 
@@ -210,6 +212,29 @@ static void checkCadCancel()
     }
 }
 
+// A fault that repeats on every pass gives one report per minute.
+static void checkRefusalReports()
+{
+    RadioMachine link(rf1);
+    assert(link.takeRefusals(0).count == 0);
+    const uint32_t start = UINT32_MAX - 100;
+    link.pause(start);
+    const Refusals first = link.takeRefusals(start);
+    assert(first.count == 1 && first.event == LinkEvent::Pause && first.state == LinkState::Off);
+    assert(link.takeRefusals(start + refusalReportMs).count == 0);
+    for (uint32_t ms = 0; ms < refusalReportMs; ms += 10)
+    {
+        link.startTx(start + ms);
+        assert(link.takeRefusals(start + ms).count == 0);
+    }
+    const Refusals second = link.takeRefusals(start + refusalReportMs);
+    assert(second.count == refusalReportMs / 10 && second.event == LinkEvent::TxStart);
+    assert(link.takeRefusals(start + refusalReportMs).count == 0);
+    for (int i = 0; i < 70000; i++)
+        link.startTx(0);
+    assert(link.takeRefusals(start + 2 * refusalReportMs).count == UINT16_MAX);
+}
+
 static void checkIndependentRadios()
 {
     RadioMachine first(rf1), second(rf2);
@@ -228,6 +253,7 @@ int main()
     checkOnAir();
     checkCadWait();
     checkCadCancel();
+    checkRefusalReports();
     checkIndependentRadios();
     puts("Radio machine passed");
 }

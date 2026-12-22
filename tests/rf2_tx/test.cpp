@@ -150,10 +150,10 @@ static void lostState()
     for (const bool closed : {true, false})
     {
         closed ? rf2Link.close(clockMs) : rf2Link.pause(clockMs);
-        const uint8_t rejected = rf2Link.rejected();
         queueFrame(30);
         assert(!APRS_poll() && frameQueued(30) && !rf2TxActive && !rxState1.disabled());
-        assert(rf2Link.rejected() == uint8_t(rejected + 1));
+        // The first refusal is logged, later ones wait for a minute to pass.
+        assert(errorLogs == 1);
         assert(APRS_poll() && rf2TxActive && radio.tx.size() == 30);
         radio.dio();
         assert(APRS_poll() && !rf2TxActive && !rxState1.disabled());
@@ -165,6 +165,10 @@ static void lostState()
         assert(rxCallbacks == received + 1 && !rxState1.disabled());
         assert(rf2Link.state() == fw::radio::LinkState::Listening);
     }
+
+    tick(fw::radio::refusalReportMs);
+    APRS_poll();
+    assert(errorLogs == 2 && rf2Link.refusals().count == 0);
 
     // On air without a frame: the timeout or a setup from outside repairs it.
     for (const bool setup : {false, true})

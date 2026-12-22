@@ -141,14 +141,18 @@ static void lostState()
 {
     configure(RF_MODE_LoRa, RF_SX1262, false, true);
     init();
+    // The tests above rearm by hand, which the machines refuse. Report that now.
+    APRS_poll();
+    tick(fw::radio::refusalReportMs);
+    errorLogs = 0;
     for (const bool closed : {true, false})
     {
         closed ? rf1Link.close(clockMs) : rf1Link.pause(clockMs);
-        const uint8_t rejected = rf1Link.rejected();
         first.tx.clear();
         send(1, secondPacket);
         assert(!APRS_poll() && first.tx.empty() && ax25_stateTx && !rxState.disabled());
-        assert(rf1Link.rejected() == uint8_t(rejected + 1));
+        // The first refusal is logged, later ones wait for a minute to pass.
+        assert(errorLogs == 1);
         assert(APRS_poll() && !first.tx.empty() && !ax25_stateTx);
 
         closed ? rf1Link.close(clockMs) : rf1Link.pause(clockMs);
@@ -158,6 +162,10 @@ static void lostState()
         assert(rxCallbacks == received + 1 && !rxState.disabled());
         assert(rf1Link.state() == fw::radio::LinkState::Listening);
     }
+
+    tick(fw::radio::refusalReportMs);
+    APRS_poll();
+    assert(errorLogs == 2 && rf1Link.refusals().count == 0);
 
     // Still on air: the poll waits as long as for an RF2 transmit, then sets
     // the radio up again. A setup from outside repairs it at once.

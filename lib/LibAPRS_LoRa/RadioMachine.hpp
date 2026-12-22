@@ -33,6 +33,15 @@ struct LinkFacts {
     bool useCad;
 };
 
+// Events that a machine refused. A refusal means that the adapter and the
+// machine disagree about the radio.
+struct Refusals {
+    uint16_t count;  // Zero when there is nothing to report.
+    LinkEvent event; // The last refused event and the state that refused it.
+    LinkState state;
+};
+inline constexpr uint32_t refusalReportMs = 60000;
+
 class RadioMachine {
 public:
     constexpr explicit RadioMachine(LinkRules rules) : rules_(rules) {}
@@ -54,8 +63,10 @@ public:
     bool startTx(uint32_t nowMs) { return dispatch(LinkEvent::TxStart, nowMs); }
     bool endTx(LinkReason result, uint32_t nowMs) { return dispatch(LinkEvent::TxEnd, nowMs, result); }
 
-    // Events refused since start, modulo 256. The host tests require zero.
-    uint8_t rejected() const { return rejected_; }
+    // Refusals not reported yet.
+    const Refusals &refusals() const { return refusals_; }
+    // Hands them over for one log line, at most once per refusalReportMs.
+    Refusals takeRefusals(uint32_t nowMs);
 
 private:
     using Decision = fw::fsm::Decision<LinkState, LinkReason>;
@@ -66,7 +77,9 @@ private:
     CadGate gate_;
     uint32_t listenUntil_ = 0;
     LinkRules rules_;
-    uint8_t rejected_ = 0;
+    Refusals refusals_{};
+    uint32_t reportedMs_ = 0;
+    bool reported_ = false;
 };
 
 } // namespace fw::radio
