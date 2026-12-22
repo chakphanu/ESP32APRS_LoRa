@@ -213,8 +213,11 @@ void factorySettings()
 
 void initBuses()
 {
+    // The settings stay as loaded. A trial of signed commands compares them with the saved ones.
+    const auto loaded = config;
     initPrimaryI2c();
     initSecondaryI2c();
+    assert(!memcmp(static_cast<const void *>(&config), static_cast<const void *>(&loaded), sizeof(config)));
     clean();
 }
 
@@ -349,7 +352,6 @@ void normal()
     assert(serialPins() == mask);
     config = oldConfig;
 #ifdef OLED
-    assert(config.i2c_enable);
     expectDisplay(true, true);
     // Runtime edits must not rebind the boot display.
     config.i2c_enable = false;
@@ -387,9 +389,8 @@ void disabled()
     initBuses();
     expectDisplay(false, false);
 #ifdef IP5306
-    assert(config.i2c_enable && buses[0].running);
+    assert(buses[0].running);
 #else
-    assert(!config.i2c_enable);
     assert(buses[0].running == (pmuBus == 0));
 #endif
     if (pmuBus >= 0) {

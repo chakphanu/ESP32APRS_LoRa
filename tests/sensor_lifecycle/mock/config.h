@@ -1,3 +1,7 @@
 #pragma once
 #include "../../../src/sensors/inputs.h"
-extern SensorInputs config;
+struct Configuration : SensorInputs
+{
+    bool oled_enable;
+};
+extern Configuration config;

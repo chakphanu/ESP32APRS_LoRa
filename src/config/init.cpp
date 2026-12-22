@@ -554,15 +554,13 @@ void defaultConfig()
         config.wx_sensor_ch[i] = 0;
     }
 
-    // #ifdef OLED
-    //     config.i2c_enable = true;
-    //     config.i2c_sda_pin = -1;
-    //     config.i2c_sck_pin = -1;
-    // #else
+#ifdef OLED
+    config.i2c_enable = true; // For the display.
+#else
     config.i2c_enable = false;
+#endif
     config.i2c_sda_pin = -1;
     config.i2c_sck_pin = -1;
-    // #endif
 
     config.i2c_freq = 400000;
     config.i2c1_enable = false;

@@ -9,7 +9,7 @@ for arch in -D__XTENSA__ -U__XTENSA__; do
     "$tmp/test"
     flags="-DSOC_I2C_NUM=1"
     if [ "$arch" = "-D__XTENSA__" ]; then
-        flags="-DSOC_I2C_NUM=2 -DT_BEAM_S3_1W"
+        flags="-DSOC_I2C_NUM=2 -DT_BEAM_S3_1W -DOLED"
     fi
     "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -Wno-unused-parameter "$arch" $flags \
         -I"$tmp" -Imock -I../power_lifecycle/mock -I../../include \

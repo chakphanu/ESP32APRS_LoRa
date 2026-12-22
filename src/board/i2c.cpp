@@ -80,15 +80,6 @@ void initPrimaryI2c()
 {
     fw::board::captureBootAdcExclusions();
 
-#ifdef IP5306
-    // The IP5306 is wired to I2C0, so the bus has to be enabled.
-    config.i2c_enable = true;
-#endif
-#ifdef OLED
-    if (config.oled_enable)
-        config.i2c_enable = true;
-#endif
-
     int sda = config.i2c_sda_pin;
     int scl = config.i2c_sck_pin;
 #ifdef BV5DJ_BOARD
@@ -100,7 +91,7 @@ void initPrimaryI2c()
         scl = 22;
 #endif
 
-    const auto status = approveBootBus(0, config.i2c_enable, sda, scl, config.i2c_freq);
+    const auto status = approveBootBus(0, fw::board::primaryI2cEnabled(config.i2c_enable, config.oled_enable), sda, scl, config.i2c_freq);
     reportStatus(0, status);
 
 #ifdef OLED

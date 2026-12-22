@@ -63,6 +63,13 @@ channel, so one old reading leaves out all of them.
 A weather object switched the setting "time stamp" on, also for later reports without an object.
 An object still has a time, but the setting stays as it is.
 
+### The start does not change settings any more
+
+The device wrote its own choices into the settings: I2C on for a display, a UART on for GNSS or
+off for the modem. The next save stored them. Now the pages and AT show what you have set, so a UART
+that GNSS uses can be shown as off. It works as before. A UART that an older version has switched off
+for the modem stays off in the file: switch it on yourself when you stop using the modem.
+
 ### Filter DX works
 
 The setting was on the display part of the old web page, but nothing read it. Now a station that is

@@ -7,6 +7,7 @@
 #include "config_persistence.h"
 #include "board/power_state.h"
 #include "board/bus_pins.h"
+#include "board/i2c.h"
 #include <Arduino.h>
 #include <freertos/task.h>
 
@@ -38,7 +39,8 @@ InputDifferences compareInputs(const SensorInputs &active, const decltype(config
                                bool received)
 {
     InputDifferences diff;
-    const bool bus0Changed = active.i2c_enable != nextConfig.i2c_enable ||
+    const bool bus0Changed =
+        active.i2c_enable != fw::board::primaryI2cEnabled(nextConfig.i2c_enable, nextConfig.oled_enable) ||
         active.i2c_sda_pin != nextConfig.i2c_sda_pin || active.i2c_sck_pin != nextConfig.i2c_sck_pin ||
         active.i2c_freq != nextConfig.i2c_freq;
     const bool bus1Changed = active.i2c1_enable != nextConfig.i2c1_enable ||
@@ -125,7 +127,7 @@ bool refreshInputs(bool &reset, SensorRowChanges &rowChanges, bool &changed,
             if (diff.rowsToCopy & (uint16_t{1} << i))
                 activeInputs.sensor[i] = config.sensor[i];
         activeInputs.controlPins = controlPins;
-        activeInputs.i2c_enable = config.i2c_enable;
+        activeInputs.i2c_enable = fw::board::primaryI2cEnabled(config.i2c_enable, config.oled_enable);
         activeInputs.i2c_sda_pin = config.i2c_sda_pin;
         activeInputs.i2c_sck_pin = config.i2c_sck_pin;
         activeInputs.i2c_freq = config.i2c_freq;

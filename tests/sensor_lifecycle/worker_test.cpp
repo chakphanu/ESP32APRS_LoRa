@@ -15,7 +15,7 @@
 #include "config.h"
 #include "board/bus_pins.h"
 
-SensorInputs config{};
+Configuration config{};
 SensorData sen[SENSOR_NUMBER];
 
 enum class Stage { Delay, FanInit, Driver0, Driver1, Init, Fan, Row0, Row1 };
@@ -194,6 +194,7 @@ void syncI2cInputs(const SensorInputs &inputs)
     assert(i2cInvalidations && !active && !reader && !lock0 && !parked());
     if (mutexAvailable)
         assert(inputs.sensor[1].address == config.sensor[1].address);
+    assert(inputs.i2c_enable);
     ++i2cSyncs;
     i2cInputsCurrent = true;
 }
@@ -339,8 +340,12 @@ void run(Stage stage, Action mode)
     mutexAvailable = mode != Action::NoMutex;
     initializations = fullInitializations = row1Calls = row0Calls = delayCalls = saves = now = 0;
     writerTicks = driver0Calls = driver1Calls = fanWhileBusy = 0;
-    config = SensorInputs{};
+    config = Configuration{};
+#ifdef OLED
+    config.oled_enable = true; // Runs the bus alone.
+#else
     config.i2c_enable = true;
+#endif
     config.i2c1_enable = true;
     for (int i = 0; i < 2; ++i)
     {
