@@ -4,7 +4,8 @@ cd "$(dirname "$0")"
 tmp=$(mktemp -d /tmp/web_config.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 cp ../../include/config.h ../../include/sensor.h "$tmp/"
-touch "$tmp/main.h"
+# The test has its own request type.
+touch "$tmp/main.h" "$tmp/ESPAsyncWebServer.h"
 python3 - "$tmp" <<'PY'
 from pathlib import Path
 import re
@@ -60,7 +61,7 @@ for uart in 2 3; do
         psram="-DBOARD_HAS_PSRAM"
     fi
     "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -pthread \
-        -I../config_save/adapter -I"$tmp" -I../../include -I../../src/config \
+        -I../config_save/adapter -I"$tmp" -I../../include -I../../src/config -I../../src/web \
         -DRF2 -DLOG_FILE -DST7735_LED_K_Pin=1 -DST7735_160x80 \
         -DSOC_UART_NUM=$uart -DSOC_I2C_NUM=2 -DPPPOS $psram \
         ../../src/config/persistence.cpp ../../src/config/serial_settings.cpp ../../src/network/ntp.cpp test.cpp -o "$tmp/test"

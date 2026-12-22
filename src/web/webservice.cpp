@@ -27,6 +27,7 @@
 #include "config_files.h"
 #include "firmware_upload.h"
 #include "html_escape.h"
+#include "login.h"
 #ifdef LOG_FILE
 #include "log_page.h"
 #include "storage/log_store.h"
@@ -204,7 +205,7 @@ void handle_logout(AsyncWebServerRequest *request)
 
 void setMainPage(AsyncWebServerRequest *request)
 {
-	if (!request->authenticate(config.http_username, config.http_password))
+	if (!fw::web::loggedIn(request))
 	{
 		return request->requestAuthentication();
 	}
@@ -523,7 +524,7 @@ void setMainPage(AsyncWebServerRequest *request)
 
 void handle_dashboard(AsyncWebServerRequest *request)
 {
-	if (!request->authenticate(config.http_username, config.http_password))
+	if (!fw::web::loggedIn(request))
 	{
 		return request->requestAuthentication();
 	}
@@ -874,7 +875,7 @@ void handle_dashboard(AsyncWebServerRequest *request)
 
 void handle_sidebar(AsyncWebServerRequest *request)
 {
-	if (!request->authenticate(config.http_username, config.http_password))
+	if (!fw::web::loggedIn(request))
 	{
 		return request->requestAuthentication();
 	}
@@ -1634,7 +1635,7 @@ String event_chatMessage(bool gethtml)
 
 void handle_storage(AsyncWebServerRequest *request)
 {
-	if (!request->authenticate(config.http_username, config.http_password))
+	if (!fw::web::loggedIn(request))
 	{
 		return request->requestAuthentication();
 	}
@@ -2056,7 +2057,7 @@ void handle_storage(AsyncWebServerRequest *request)
 
 void handle_download(AsyncWebServerRequest *request)
 {
-	if (!request->authenticate(config.http_username, config.http_password))
+	if (!fw::web::loggedIn(request))
 	{
 		return request->requestAuthentication();
 	}
@@ -2161,7 +2162,7 @@ void handle_download(AsyncWebServerRequest *request)
 
 void handle_delete(AsyncWebServerRequest *request)
 {
-	if (!request->authenticate(config.http_username, config.http_password))
+	if (!fw::web::loggedIn(request))
 	{
 		return request->requestAuthentication();
 	}
@@ -2210,7 +2211,7 @@ void handle_delete(AsyncWebServerRequest *request)
 
 void handle_format(AsyncWebServerRequest *request)
 {
-	if (!request->authenticate(config.http_username, config.http_password))
+	if (!fw::web::loggedIn(request))
 	{
 		return request->requestAuthentication();
 	}
@@ -2242,7 +2243,7 @@ void handle_format(AsyncWebServerRequest *request)
 
 void handle_radio(AsyncWebServerRequest *request)
 {
-	if (!request->authenticate(config.http_username, config.http_password))
+	if (!fw::web::loggedIn(request))
 	{
 		return request->requestAuthentication();
 	}
@@ -3593,7 +3594,7 @@ void handle_radio(AsyncWebServerRequest *request)
 #ifndef NO_WIREGUARD
 void handle_vpn(AsyncWebServerRequest *request)
 {
-	if (!request->authenticate(config.http_username, config.http_password))
+	if (!fw::web::loggedIn(request))
 	{
 		return request->requestAuthentication();
 	}
@@ -3894,7 +3895,7 @@ void handle_vpn(AsyncWebServerRequest *request)
 #ifdef MQTT
 void handle_mqtt(AsyncWebServerRequest *request)
 {
-	if (!request->authenticate(config.http_username, config.http_password))
+	if (!fw::web::loggedIn(request))
 	{
 		return request->requestAuthentication();
 	}
@@ -4252,7 +4253,7 @@ void handle_mqtt(AsyncWebServerRequest *request)
 
 void handle_msg(AsyncWebServerRequest *request)
 {
-	if (!request->authenticate(config.http_username, config.http_password))
+	if (!fw::web::loggedIn(request))
 	{
 		return request->requestAuthentication();
 	}
@@ -4606,7 +4607,7 @@ void handle_msg(AsyncWebServerRequest *request)
 
 void handle_mod(AsyncWebServerRequest *request)
 {
-	if (!request->authenticate(config.http_username, config.http_password))
+	if (!fw::web::loggedIn(request))
 	{
 		return request->requestAuthentication();
 	}
@@ -6659,7 +6660,7 @@ void handle_mod(AsyncWebServerRequest *request)
 
 void handle_system(AsyncWebServerRequest *request)
 {
-	if (!request->authenticate(config.http_username, config.http_password))
+	if (!fw::web::loggedIn(request))
 	{
 		return request->requestAuthentication();
 	}
@@ -7994,7 +7995,7 @@ void handle_system(AsyncWebServerRequest *request)
 
 void handle_igate(AsyncWebServerRequest *request)
 {
-	if (!request->authenticate(config.http_username, config.http_password))
+	if (!fw::web::loggedIn(request))
 	{
 		return request->requestAuthentication();
 	}
@@ -9042,7 +9043,7 @@ void handle_igate(AsyncWebServerRequest *request)
 
 void handle_digi(AsyncWebServerRequest *request)
 {
-	if (!request->authenticate(config.http_username, config.http_password))
+	if (!fw::web::loggedIn(request))
 	{
 		return request->requestAuthentication();
 	}
@@ -9815,7 +9816,7 @@ void handle_digi(AsyncWebServerRequest *request)
 
 void handle_wx(AsyncWebServerRequest *request)
 {
-	if (!request->authenticate(config.http_username, config.http_password))
+	if (!fw::web::loggedIn(request))
 	{
 		return request->requestAuthentication();
 	}
@@ -10297,7 +10298,7 @@ void handle_wx(AsyncWebServerRequest *request)
 
 void handle_tlm(AsyncWebServerRequest *request)
 {
-	if (!request->authenticate(config.http_username, config.http_password))
+	if (!fw::web::loggedIn(request))
 	{
 		return request->requestAuthentication();
 	}
@@ -10763,7 +10764,7 @@ static void appendSensorMonitor(char *html, char (&temp_buffer)[512])
 
 void handle_sensor(AsyncWebServerRequest *request)
 {
-	if (!request->authenticate(config.http_username, config.http_password))
+	if (!fw::web::loggedIn(request))
 	{
 		return request->requestAuthentication();
 	}
@@ -11153,7 +11154,7 @@ void handle_sensor(AsyncWebServerRequest *request)
 
 void handle_tracker(AsyncWebServerRequest *request)
 {
-	if (!request->authenticate(config.http_username, config.http_password))
+	if (!fw::web::loggedIn(request))
 	{
 		return request->requestAuthentication();
 	}
@@ -12016,7 +12017,7 @@ void handle_tracker(AsyncWebServerRequest *request)
 
 void handle_wireless(AsyncWebServerRequest *request)
 {
-	if (!request->authenticate(config.http_username, config.http_password))
+	if (!fw::web::loggedIn(request))
 	{
 		return request->requestAuthentication();
 	}
@@ -12731,7 +12732,7 @@ static void ota_url_task(void *pvParameters)
 
 void handle_ota_url(AsyncWebServerRequest *request)
 {
-	if (!request->authenticate(config.http_username, config.http_password)) {
+	if (!fw::web::loggedIn(request)) {
 		return request->requestAuthentication();
 	}
 	if (!request->hasParam("url", true)) {
@@ -12765,7 +12766,7 @@ void handle_ota_url(AsyncWebServerRequest *request)
 
 void handle_check_version(AsyncWebServerRequest *request)
 {
-	if (!request->authenticate(config.http_username, config.http_password))
+	if (!fw::web::loggedIn(request))
 	{
 		return request->requestAuthentication();
 	}
@@ -12807,7 +12808,7 @@ void handle_check_version(AsyncWebServerRequest *request)
 
 void handle_about(AsyncWebServerRequest *request)
 {
-	if (!request->authenticate(config.http_username, config.http_password))
+	if (!fw::web::loggedIn(request))
 	{
 		return request->requestAuthentication();
 	}
@@ -13736,7 +13737,7 @@ void handle_aprsinfo(AsyncWebServerRequest *request)
 }
 void handle_default(AsyncWebServerRequest *request)
 {
-	if (!request->authenticate(config.http_username, config.http_password))
+	if (!fw::web::loggedIn(request))
 	{
 		return request->requestAuthentication();
 	}

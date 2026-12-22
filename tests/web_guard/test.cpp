@@ -2,6 +2,7 @@
 #include "request_guard.h"
 #include <ESPAsyncWebServer.h>
 #include <Update.h>
+#include <config.h>
 #include <app/restart.h>
 
 using namespace fw::web;
@@ -147,6 +148,24 @@ static void testFirmware()
     assert(Update.image == "ok" && restarts == 2);
 }
 
+// Empty credentials are a login like any other. They open nothing by themselves.
+static void testEmptyCredentials()
+{
+    config = {"", ""};
+    const unsigned before = restarts;
+    for (const char *none : {"", "admin:admin", "x:"})
+    {
+        Upload stranger(none);
+        stranger.chunk(0, "bad", true);
+        assert(stranger.finish().status == 401);
+    }
+    assert(!Update.running && restarts == before);
+    Upload owner(":");
+    owner.chunk(0, "new", true);
+    assert(Update.image == "new" && restarts == before + 1);
+    config = ConfigMock{};
+}
+
 int main()
 {
     guardRequests(server);
@@ -154,5 +173,6 @@ int main()
     testSource();
     testGet();
     testFirmware();
+    testEmptyCredentials();
     std::puts("Web request guard and firmware upload passed");
 }

@@ -19,6 +19,7 @@ bool resume() { return slot.resume(); }
 }
 
 #include "config_files.h"
+#include "login.h"
 #include "handle_delete.inc"
 #include "handle_format.inc"
 #include "storage.inc"

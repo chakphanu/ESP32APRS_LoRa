@@ -2,6 +2,7 @@
 #include "config.h"
 #include "config_paths.h"
 #include "config_persistence.h"
+#include "login.h"
 #include <ESPAsyncWebServer.h>
 #include <LITTLEFS.h>
 #include <cstdlib>
@@ -68,11 +69,6 @@ void failUpload(AsyncWebServerRequest *request, UploadState &state, UploadStatus
 {
     state.status = status;
     cleanupUpload(request);
-}
-
-bool loggedIn(AsyncWebServerRequest *request)
-{
-    return request->authenticate(config.http_username, config.http_password);
 }
 
 // A request has this state only after its login was accepted.

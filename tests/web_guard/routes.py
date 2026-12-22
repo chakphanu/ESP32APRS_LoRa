@@ -10,8 +10,7 @@ SOURCES = sorted(Path("../../src/web").glob("*.cpp"))
 PUBLIC = {"/symbol", "/logout", "/aprsinfo", "/realtime", "/sysinfo"}
 # Old addresses that only name the new page.
 MOVED = {"/tnc2": "/app#/packets", "/gnss": "/app#/gnss"}
-LOGIN = re.compile(r"\{\s*(?:if \(!(?:request->authenticate\(config\.http_username, config\.http_password\)"
-                   r"|loggedIn\(request\))\)\s*\{?\s*return request->requestAuthentication\(\);)")
+LOGIN = re.compile(r"\{\s*if \(!(?:fw::web::)?loggedIn\(request\)\)\s*\{?\s*return request->requestAuthentication\(\);")
 SECRETS = ("wifi_ap_pass", "wifi_ap_ssid", "wifi_pass", "wifi_ssid", "wifi_sta", "bt_pin", "http_password", "http_username",
            "wg_private_key", "ppp_pin", "ppp_user", "ppp_pass", "mqtt_pass", "mqtt_user", "msg_key", "SSID()", "psk(")
 
@@ -44,6 +43,11 @@ for path, method, handler in routes:
             assert secret not in content, (path, secret)
     else:
         assert LOGIN.match(content) or named[1] == "finishUpload", (path, "needs login")
+
+# One check for all, so one behavior for an empty name or password.
+for name, source in text.items():
+    assert "authenticate(" not in source, (name, "use loggedIn()")
+    assert name == "webservice.cpp" or "http_username" not in source, name
 
 # The guard sees a request before any route does.
 start = code.index("void webService()")

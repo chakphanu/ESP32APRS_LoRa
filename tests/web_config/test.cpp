@@ -248,6 +248,7 @@ static void log_d(const char *)
 }
 
 static bool defaultSetting = false;
+#include "login.h"
 #include "sendSaveResult.inc"
 #include "handleDefault.inc"
 

@@ -2,6 +2,7 @@
 #include "app/power_activity.h"
 #include "config.h"
 #include "log_page.h"
+#include "login.h"
 #include "storage/log_store.h"
 #include <ESPAsyncWebServer.h>
 #include <cassert>

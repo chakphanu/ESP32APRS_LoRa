@@ -1,7 +1,7 @@
 #ifdef LOG_FILE
 #include "log_page.h"
 #include "app/power_activity.h"
-#include "config.h"
+#include "login.h"
 #include "storage/log_store.h"
 #include <Arduino.h>
 #include <ESPAsyncWebServer.h>
@@ -105,7 +105,7 @@ void rowTime(LogKind kind, uint32_t wanted, char (&out)[20])
 
 void handleRamLog(AsyncWebServerRequest *request)
 {
-    if (!request->authenticate(config.http_username, config.http_password))
+    if (!loggedIn(request))
         return request->requestAuthentication();
     fw::power::noteStandbyActivity();
 

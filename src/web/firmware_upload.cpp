@@ -1,7 +1,7 @@
 #include "firmware_upload.h"
 #include "app/restart.h"
 #include "bus/uart.h"
-#include "config.h"
+#include "login.h"
 #include <ESPAsyncWebServer.h>
 #include <Update.h>
 
@@ -11,11 +11,6 @@ namespace {
 // All callbacks run in the AsyncTCP task, so these need no lock.
 AsyncWebServerRequest *updateOwner = nullptr;
 bool updateDone = false;
-
-bool loggedIn(AsyncWebServerRequest *request)
-{
-    return request->authenticate(config.http_username, config.http_password);
-}
 
 void printError()
 {
