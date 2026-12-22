@@ -8,7 +8,7 @@ namespace fw::wx {
 
 enum class LogCell : uint8_t {
     Skip,    // No column: the field is disabled or its channel is out of range.
-    Invalid, // Column with value 0, as the legacy logger wrote for a missing row.
+    Invalid, // Column without a valid value: the logger leaves its cell empty.
     Value,   // Column with the selected value.
 };
 

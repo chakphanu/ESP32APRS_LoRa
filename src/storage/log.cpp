@@ -113,6 +113,15 @@ void formatRow(char *data, const struct tm &tmstruct,
         sprintf(data, "%s,%0.5f,%0.5f,,", datetime, lat, lon);
 }
 
+// One sensor column. A row without a valid value leaves the cell empty, never
+// 0 or a stale value; the column count stays the same.
+void appendCell(char *data, bool valid, double value)
+{
+    strcat(data, ",");
+    if (valid)
+        strcat(data, String(value, 2).c_str());
+}
+
 struct TelemetryColumns {
     uint8_t channels[5];
     bool averages[5];
@@ -213,19 +222,16 @@ void logTelemetry(TelemetryPlan &plan, const char *prefix,
     {
         if (columns.channels[i] == 0)
             continue;
-        strcat(data, ",");
-        unsigned row = columns.channels[i] - 1;
-        if (row >= SENSOR_NUMBER)
-            continue;
-        // An unavailable snapshot is written as 0.00, as the legacy rows were.
+        const unsigned row = columns.channels[i] - 1;
+        const bool valid = available && snapshot.value.valid(row);
         double val = 0;
-        if (available && snapshot.value.valid(row))
+        if (valid)
         {
             const auto &observation = snapshot.value.rows[row];
             val = columns.averages[i] && observation.averagedMs > 0
                 ? observation.average : observation.sample;
         }
-        strcat(data, String(val, 2).c_str());
+        appendCell(data, valid, val);
     }
     f.println(data);
     f.close();
@@ -306,13 +312,11 @@ void logWeather(const fw::storage::WeatherLog &report)
         const auto &field = report.fields[i];
         if (field.channel == 0 || field.channel > SENSOR_NUMBER)
             continue;
-        strcat(data, ",");
-        if (report.sensors.revision == 0)
-            continue;
-        // Invalid rows are written as 0.00, as the legacy logger did.
         double val = 0;
-        fw::wx::logValue(report.sensors.value, field, report.columns.shortAverage, val);
-        strcat(data, String(val, 2).c_str());
+        const bool valid = report.sensors.revision != 0 &&
+            fw::wx::logValue(report.sensors.value, field, report.columns.shortAverage, val) ==
+                fw::wx::LogCell::Value;
+        appendCell(data, valid, val);
     }
     f.println(data);
     f.close();

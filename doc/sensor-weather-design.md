@@ -147,7 +147,8 @@ average otherwise, including when binding.average is false
 
 กฎนี้ต่างจาก APRS และ JSON แต่เป็นงานย้ายโครงสร้าง ไม่ใช่การแก้ behavior
 log ของ tracker, IGate และ Digi ใช้ `copyLatest` กับกฎ `*_tlm_avg` เดิม
-(เลือก average เมื่อ `averagedMs > 0`) ถ้า snapshot ไม่พร้อมจะเขียน `0.00` ตาม HEAD เดิม ถ้า `Read` ไม่ว่างจะใช้สำเนา plan
+(เลือก average เมื่อ `averagedMs > 0`) ถ้าแถวไม่ valid หรือ snapshot ไม่พร้อม ช่องนั้นว่าง
+โดยจำนวนคอลัมน์และ header คงเดิม กฎนี้ใช้กับ log ทุกไฟล์แทนค่า `0.00` เดิม ถ้า `Read` ไม่ว่างจะใช้สำเนา plan
 ล่าสุดของไฟล์นั้น (3 x 112 B ใน `.bss`)
 
 ## ความต่างจาก HEAD เดิมที่ตั้งใจ

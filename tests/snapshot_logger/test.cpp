@@ -174,7 +174,7 @@ void checkTelemetry(const Role &entry)
     assert(filename == entry.filename);
     assert(lines.size() == 2 && closed);
     assert(lines[0] == std::string(header) + ",C1(U1),C2(U2),C3(U3),C4(U4)");
-    checkRow("0.00,0,10.25,101.25,12.25,0.00");
+    checkRow("0.00,0,10.25,101.25,12.25,");
     assert(LastLat == 13.1 && LastLng == 100.2 && lastTimeStamp == fakeNow);
     assert(requested == 1 && sensorCopies == 1 && gnssCopies == 1);
 
@@ -185,8 +185,8 @@ void checkTelemetry(const Role &entry)
         sensorStatus = status;
         call(entry);
         assert(lines.size() == 2 && closed);
-        // Unavailable readings keep the legacy 0.00 cells.
-        checkRow("0.00,0,0.00,0.00,0.00,0.00");
+        // Unavailable readings leave every cell empty.
+        checkRow("0.00,0,,,,");
         assert(requested == 1 && sensorCopies == 1 && gnssCopies == 1);
     }
 
@@ -194,19 +194,19 @@ void checkTelemetry(const Role &entry)
     role(entry.channels, entry.averages, entry.parameters, entry.units);
     expectedVersion = 3;
     call(entry);
-    checkRow("0.00,0,0.00,0.00,0.00,0.00");
+    checkRow("0.00,0,,,,");
 
     // Settings busy after a capture: the row uses the last captured plan
     // (version 3 from the previous call), not the live settings.
     reset();
     role(entry.channels, entry.averages, entry.parameters, entry.units);
     call(entry);
-    checkRow("0.00,0,10.25,101.25,12.25,0.00");
+    checkRow("0.00,0,10.25,101.25,12.25,");
     reset();
     settingsBusy = true;
     call(entry);
     assert(lines.size() == 2 && lines[0] == std::string(header) + ",C1(U1),C2(U2),C3(U3),C4(U4)");
-    checkRow("0.00,0,10.25,101.25,12.25,0.00");
+    checkRow("0.00,0,10.25,101.25,12.25,");
     assert(requested == 0 && sensorCopies == 1 && gnssCopies == 1);
     reset();
     role(entry.channels, entry.averages, entry.parameters, entry.units);
@@ -215,21 +215,21 @@ void checkTelemetry(const Role &entry)
     reset();
     settingsBusy = true;
     call(entry);
-    checkRow("0.00,0,0.00,0.00,0.00,0.00");
+    checkRow("0.00,0,,,,");
     assert(requested == 0 && sensorCopies == 1);
 
     reset();
     mutexAvailable = false;
     role(entry.channels, entry.averages, entry.parameters, entry.units);
     call(entry);
-    checkRow("0.00,0,10.25,101.25,12.25,0.00");
+    checkRow("0.00,0,10.25,101.25,12.25,");
 
     reset();
     role(entry.channels, entry.averages, entry.parameters, entry.units);
     existing = true;
     call(entry);
     assert(lines.size() == 1 && closed);
-    checkRow("0.00,0,10.25,101.25,12.25,0.00");
+    checkRow("0.00,0,10.25,101.25,12.25,");
 
     reset();
     failOpen = true;
@@ -267,7 +267,7 @@ void checkPositionLog(const Role &entry)
     headerMutation = true;
     entry.logPosition(fix);
     assert(lines.size() == 2 && closed && filename == entry.filename);
-    checkRow("7.76,82,10.25,101.25,12.25,0.00");
+    checkRow("7.76,82,10.25,101.25,12.25,");
     assert(LastLat == 13.25 && LastLng == 100.5 && lastTimeStamp == fakeNow);
     assert(requested == 1 && sensorCopies == 1 && gnssCopies == 0);
 
@@ -349,7 +349,7 @@ void checkWeather()
     assert(filename == "/wx_112023.csv");
     assert(lines.size() == 2 && closed);
     assert(lines[0] == std::string(header) + ",Wind Course(u0),Wind Speed(u0),Wind Gust(u1),Temperature(u1),Rain 1hr(u2),Rain 24hr(u2),Rain Midnight(u5),Humidity(u3),Barometric(u4),Luminosity(u5)");
-    checkRow("7.76,82,100.25,100.25,11.25,101.25,12.25,12.25,105.25,0.00,104.25,105.25");
+    checkRow("7.76,82,100.25,100.25,11.25,101.25,12.25,12.25,105.25,,104.25,105.25");
     assert(LastLat == 13.1 && LastLng == 100.2);
     assert(requested == 0 && sensorCopies == 0 && gnssCopies == 0);
 
@@ -364,7 +364,7 @@ void checkWeather()
     reset();
     samples.value.averaged = uint16_t((samples.value.averaged & ~1u) | (1u << 2));
     logWeather(report);
-    checkRow("7.76,82,10.25,10.25,11.25,101.25,102.25,102.25,105.25,0.00,104.25,105.25");
+    checkRow("7.76,82,10.25,10.25,11.25,101.25,102.25,102.25,105.25,,104.25,105.25");
     samples = published;
 
     reset();
@@ -372,19 +372,19 @@ void checkWeather()
     distanceResult = 0.02;
     lastTimeStamp = fakeNow - 20;
     logWeather(report);
-    checkRow("3.60,33,100.25,100.25,11.25,101.25,12.25,12.25,105.25,0.00,104.25,105.25");
+    checkRow("3.60,33,100.25,100.25,11.25,101.25,12.25,12.25,105.25,,104.25,105.25");
 
     reset();
     distanceResult = 60;
     lastTimeStamp = fakeNow - 20;
     logWeather(report);
-    checkRow("0.00,33,100.25,100.25,11.25,101.25,12.25,12.25,105.25,0.00,104.25,105.25");
+    checkRow("0.00,33,100.25,100.25,11.25,101.25,12.25,12.25,105.25,,104.25,105.25");
 
     reset();
     distanceResult = 0.1;
     lastTimeStamp = fakeNow - 20;
     logWeather(report);
-    checkRow("1.00,90,100.25,100.25,11.25,101.25,12.25,12.25,105.25,0.00,104.25,105.25");
+    checkRow("1.00,90,100.25,100.25,11.25,101.25,12.25,12.25,105.25,,104.25,105.25");
 
     reset();
     report.gnssBusy = true;
@@ -392,7 +392,7 @@ void checkWeather()
     LastLng = 4;
     lastTimeStamp = 5;
     logWeather(report);
-    checkRow("7.76,82,100.25,100.25,11.25,101.25,12.25,12.25,105.25,0.00,104.25,105.25");
+    checkRow("7.76,82,100.25,100.25,11.25,101.25,12.25,12.25,105.25,,104.25,105.25");
     assert(LastLat == 3 && LastLng == 4 && lastTimeStamp == 5);
 
     reset();
@@ -401,7 +401,7 @@ void checkWeather()
     station.speedCentiKnots = 0;
     station.courseDeg = 0;
     logWeather(report);
-    checkRow("0.00,0,100.25,100.25,11.25,101.25,12.25,12.25,105.25,0.00,104.25,105.25");
+    checkRow("0.00,0,100.25,100.25,11.25,101.25,12.25,12.25,105.25,,104.25,105.25");
 
     // A GNSS station without a current motion reading: empty speed and
     // course cells, same column count.
@@ -411,7 +411,7 @@ void checkWeather()
     const fw::storage::WeatherLog unknown{samples, moving, moving, fields, WX_SENSOR_NUM, columns};
     logWeather(unknown);
     assert(lines.back() == "2023-11-14 22:13:20,13.10000,100.20000,,,100.25,100.25,11.25,101.25,"
-                           "12.25,12.25,105.25,0.00,104.25,105.25");
+                           "12.25,12.25,105.25,,104.25,105.25");
     assert(LastLat == 13.1 && LastLng == 100.2);
 
     reset();
