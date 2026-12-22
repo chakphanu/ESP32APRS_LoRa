@@ -162,6 +162,7 @@ void report(const pbuf_t &frame, const pbuf_t &before, int result)
     number("seq", tlm.seq);
     for (int i = 0; i < 5; ++i)
         number(("a" + std::to_string(i + 1)).c_str(), tlm.val[i]);
+    number("valid", tlm.valid);
     number("bits", tlm.bits);
     number("bits_set", tlm.bits_set);
     number("sense", tlm.bitsFlag);

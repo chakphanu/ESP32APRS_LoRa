@@ -267,28 +267,6 @@ static Field sentenceField(const char *text, const char *end, int index)
 	return {text, stop};
 }
 
-// Digits with at most one point, or not a number. The names, exponents and
-// other bases that the C library takes do not belong here.
-static double decimalNumber(const char *text, const char *end)
-{
-	double value = 0, scale = 0;
-	bool digits = false;
-	for (; text < end; ++text)
-	{
-		if (*text == '.' && !scale)
-		{
-			scale = 1;
-			continue;
-		}
-		if (!decimalDigit(*text))
-			return NAN;
-		digits = true;
-		value = value * 10 + (*text - '0');
-		scale *= 10;
-	}
-	return !digits ? NAN : scale ? value / scale : value;
-}
-
 // "ddmm.mm" or "dddmm.mm" and the hemisphere, or not a number.
 static float coordinate(Field value, Field hemisphere, int degreeDigits, char positive, char negative)
 {

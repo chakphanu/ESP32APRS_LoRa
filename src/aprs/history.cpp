@@ -127,8 +127,8 @@ static void applyTelemetry(TelemetryType &row, const pbuf_t *aprs)
         row.seq = aprs->telemetry.seq;
         row.ch_mask = (aprs->flags & F_B91TLM)
                                      ? (uint8_t)((1u << aprs->b91_ch) - 1u)
-                                     : 0x1F;
-        if (row.ch_mask == 0)
+                                     : aprs->telemetry.valid;
+        if (row.ch_mask == 0 && (aprs->flags & F_B91TLM))
             row.ch_mask = 0x01;
     }
 }

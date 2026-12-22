@@ -1,5 +1,6 @@
 #include "parse_internal.h"
 #include <algorithm>
+#include <math.h>
 
 namespace fw::aprs {
 
@@ -84,7 +85,8 @@ static void parseTelemetryEquations(const char *body, const char *end, float (&c
 		const size_t len = nextTelemetryField(cursor, end, field);
 		memcpy(number, field, len);
 		number[len] = '\0';
-		coefficient = len ? atof(number) : 0;
+		const double value = atof(number);
+		coefficient = isfinite(value) ? value : 0;
 	}
 }
 
@@ -148,11 +150,22 @@ int parse_aprs_telem(pbuf_t *pb, const char *body, const char *body_end)
 		}
 		for (int ch = 0; ch < 5 && p < body_end; ++ch)
 		{
-			pb->telemetry.val[ch] = atof(p);
-			p = (char *)memchr(p, ',', body_end - p);
-			if (!p)
+			// Three digits in the standard. Stations send fractions and negative
+			// values as well, but anything else is no value.
+			const char *comma = (const char *)memchr(p, ',', body_end - p);
+			const char *stop = comma ? comma : body_end;
+			while (stop > p && (stop[-1] == ' ' || stop[-1] == '\0'))
+				--stop;
+			const bool negative = *p == '-';
+			const double value = decimalNumber(p + negative, stop);
+			if (!isnan(value))
+			{
+				pb->telemetry.val[ch] = negative ? -value : value;
+				pb->telemetry.valid |= 1u << ch;
+			}
+			if (!comma)
 				return 1;
-			++p;
+			p = (char *)comma + 1;
 		}
 		if (parseTelemetryBits(p, body_end, pb->telemetry.bits))
 		{

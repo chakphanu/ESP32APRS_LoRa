@@ -92,5 +92,6 @@ int parse_aprs_comment(pbuf_t *pb, const char *input, unsigned int input_len,
 char *parse_remove_part(const char *input, unsigned int input_len, unsigned int part_so,
 						unsigned int part_eo, unsigned int *result_len);
 int decimalField(const char *text, unsigned int len);
+double decimalNumber(const char *text, const char *end);
 
 } // namespace fw::aprs

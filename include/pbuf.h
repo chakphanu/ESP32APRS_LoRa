@@ -170,6 +170,8 @@ typedef struct
 	/// Id of report.
 	unsigned int seq;
 	float val[5];
+	/// Bit n is set if the T# report has a number for val[n].
+	uint8_t valid;
 	/// Telemetry bits as ASCII 0s and 1s. Unknowns are marked with question marks.
 	uint8_t bits;
 	uint8_t bitsFlag;

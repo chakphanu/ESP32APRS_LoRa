@@ -1,4 +1,5 @@
 #include "parse_internal.h"
+#include <math.h>
 
 namespace fw::aprs {
 
@@ -31,6 +32,28 @@ int decimalField(const char *text, unsigned int len)
 		value = value * 10 + text[i] - '0';
 	}
 	return value;
+}
+
+// Digits with at most one point, or not a number. The names, exponents and
+// other bases that the C library takes do not belong here.
+double decimalNumber(const char *text, const char *end)
+{
+	double value = 0, scale = 0;
+	bool digits = false;
+	for (; text < end; ++text)
+	{
+		if (*text == '.' && !scale)
+		{
+			scale = 1;
+			continue;
+		}
+		if (!decimalDigit(*text))
+			return NAN;
+		digits = true;
+		value = value * 10 + (*text - '0');
+		scale *= 10;
+	}
+	return !digits ? NAN : scale ? value / scale : value;
 }
 
 int parse_aprs_comment(pbuf_t *pb, char const *input, unsigned int const input_len, CommentMode mode)

@@ -536,8 +536,6 @@ int parsePacket(pbuf_t *pb)
 		{
 			pb->packettype |= T_TELEMETRY;
 			rc = parse_aprs_telem(pb, body, body_end);
-			if (!(pb->flags & F_TLM))
-				parse_aprs_comment(pb, body, (unsigned int)(body_end - body), CommentMode::Text);
 			return rc;
 		}
 		return 0; // too short

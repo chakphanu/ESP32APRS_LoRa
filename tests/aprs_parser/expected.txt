@@ -112,7 +112,7 @@ N0CALL-7>APRS:@092345z4903.50N
 N0CALL-7>APRS:=
  result=0 type=8000 flags=0
 truncated 1553: e3e841b926845238
-changed 11200: e3846035921934fa
+changed 11200: 303f9b825c7cd7fd
 # Compressed positions (chapter 9)
 N0CALL-7>APRS:=/5L!!<*e7>  sTComment
  result=1 type=8001 flags=2 symbol="/>" lat=49.5 lng=-72.75 resolution=0.291 comment=@28+8"TComment"
@@ -147,7 +147,7 @@ N0CALL-7>APRS:!/5L \x7f<*e7>7P[
 N0CALL-7>APRS:!/5L!!<*e7\xff\x80\xfe\xffx
  result=1 type=8001 flags=2 symbol="/\xff" lat=49.5 lng=-72.75 resolution=0.291 comment=@28+1"x"
 truncated 298: 497dcdef229d2c89
-changed 3200: d9da242f12df76c1
+changed 3200: 23711606f0ff9bfc
 # Mic-E (chapter 10)
 N0CALL-7>S32U6T:`(_fn"Oj/
  result=1 type=8001 flags=a symbol="/j" lat=33.4273 lng=-12.129 course=251 speed=37.04
@@ -236,7 +236,7 @@ N0CALL-7>S32U6T:`(_fn"\x1bj/ bad
 N0CALL-7>S32U6T:`(_fn"O
  result=0 type=8000 flags=0
 truncated 757: 050539f881140c45
-changed 8600: 510b960b449d28f8
+changed 8600: 3f4532578f7565ca
 # Objects and items (chapter 11)
 N0CALL-7>APRS:;LEADER   *092345z4903.50N/07201.75W>088/036
  result=1 type=8002 flags=a symbol="/>" lat=49.0583 lng=-72.0292 course=88 speed=66.672 name=@15+6"LEADER" data="N0CALL-7>APRS:;LEADER   *092345z4903.50N/07201.75W>\x0088/036\x00"
@@ -287,7 +287,7 @@ N0CALL-7>APRS:)ABC!#903.50N/07201.75WA
 N0CALL-7>APRS:)ABCDEFGHI!/5L!!<
  result=0 type=8000 flags=0
 truncated 839: 7de9e8afe5abf8cc
-changed 4800: 6264efab9b5f58e7
+changed 4800: 20e9462c78df2dbb
 # Messages (chapter 14)
 N0CALL-7>APRS::WU2Z     :Testing
  result=1 type=8008 flags=0 symbol="/]" comment=@15+17"WU2Z     :Testing" to=@15+4"WU2Z" body=@25+7"Testing"
@@ -334,28 +334,32 @@ N0CALL-7>APRS::WA1XYZ-11:?APRSD
 N0CALL-7>APRS::WU2Z     :|ss11| literal /A=001234
  result=1 type=8008 flags=0 symbol="/]" comment=@15+34"WU2Z     :|ss11| literal /A=001234" to=@15+4"WU2Z" body=@25+24"|ss11| literal /A=001234"
 truncated 460: e6a249ddf73b44e5
-changed 4400: 2c0b5a74e653c663
+changed 4400: 85f31ebe6a253f9d
 # Telemetry (chapter 13)
 N0CALL-7>APRS:T#005,199,000,255,073,123,01101001
- result=1 type=8040 flags=800 symbol="/?" seq=5 a1=199 a3=255 a4=73 a5=123 bits=105 bits_set=1
+ result=1 type=8040 flags=800 symbol="/?" seq=5 a1=199 a3=255 a4=73 a5=123 valid=31 bits=105 bits_set=1
 N0CALL-7>APRS:T#005,199,000,255,073,123,01101001 comment
- result=1 type=8040 flags=800 symbol="/?" comment=@48+8" comment" seq=5 a1=199 a3=255 a4=73 a5=123 bits=105 bits_set=1
+ result=1 type=8040 flags=800 symbol="/?" comment=@48+8" comment" seq=5 a1=199 a3=255 a4=73 a5=123 valid=31 bits=105 bits_set=1
 N0CALL-7>APRS:T#005,199,000,255,073,123,0110100
- result=1 type=8040 flags=800 symbol="/?" comment=@40+7"0110100" seq=5 a1=199 a3=255 a4=73 a5=123
+ result=1 type=8040 flags=800 symbol="/?" comment=@40+7"0110100" seq=5 a1=199 a3=255 a4=73 a5=123 valid=31
 N0CALL-7>APRS:T#005,199,000,255,073,123
- result=1 type=8040 flags=800 symbol="/?" seq=5 a1=199 a3=255 a4=73 a5=123
+ result=1 type=8040 flags=800 symbol="/?" seq=5 a1=199 a3=255 a4=73 a5=123 valid=31
 N0CALL-7>APRS:T#005,1.5,-2.25,,1e3,x,00000000
- result=1 type=8040 flags=800 symbol="/?" seq=5 a1=1.5 a2=-2.25 a4=1000 bits_set=1
+ result=1 type=8040 flags=800 symbol="/?" seq=5 a1=1.5 a2=-2.25 valid=3 bits_set=1
+N0CALL-7>APRS:T#001,nan,0x10,inf,-.5,1.2.3,01101001
+ result=1 type=8040 flags=800 symbol="/?" seq=1 a4=-0.5 valid=8 bits=105 bits_set=1
+N0CALL-7>APRS:T#001,199,  7,000 ,255
+ result=1 type=8040 flags=800 symbol="/?" seq=1 a1=199 a4=255 valid=13
 N0CALL-7>APRS:T#MIC199,000,255,073,123,01101001
- result=1 type=8040 flags=800 symbol="/?" a1=199 a3=255 a4=73 a5=123 bits=105 bits_set=1
+ result=1 type=8040 flags=800 symbol="/?" a1=199 a3=255 a4=73 a5=123 valid=31 bits=105 bits_set=1
 N0CALL-7>APRS:T#MIC,199,000,255,073,123,01101001
- result=1 type=8040 flags=800 symbol="/?" a1=199 a3=255 a4=73 a5=123 bits=105 bits_set=1
+ result=1 type=8040 flags=800 symbol="/?" a1=199 a3=255 a4=73 a5=123 valid=31 bits=105 bits_set=1
 N0CALL-7>APRS:T#99999,199,000,255,073,123,11111111
- result=1 type=8040 flags=800 symbol="/?" seq=99999 a1=199 a3=255 a4=73 a5=123 bits=255 bits_set=1
+ result=1 type=8040 flags=800 symbol="/?" seq=99999 a1=199 a3=255 a4=73 a5=123 valid=31 bits=255 bits_set=1
 N0CALL-7>APRS:T#99999999999,199,000,255,073,123,11111111
- result=1 type=8040 flags=800 symbol="/?" seq=2.14748e+09 a1=199 a3=255 a4=73 a5=123 bits=255 bits_set=1
+ result=1 type=8040 flags=800 symbol="/?" seq=2.14748e+09 a1=199 a3=255 a4=73 a5=123 valid=31 bits=255 bits_set=1
 N0CALL-7>APRS:T#-99999999999,199,000,255,073,123,11111111
- result=1 type=8040 flags=800 symbol="/?" seq=2.14748e+09 a1=199 a3=255 a4=73 a5=123 bits=255 bits_set=1
+ result=1 type=8040 flags=800 symbol="/?" seq=2.14748e+09 a1=199 a3=255 a4=73 a5=123 valid=31 bits=255 bits_set=1
 N0CALL-7>APRS:T#005 no commas in this one
  result=1 type=8040 flags=800 symbol="/?" seq=5
 N0CALL-7>APRS:T#005,199
@@ -392,8 +396,8 @@ N0CALL-7>APRS:!4903.50N/07201.75W>|ss1|
  result=1 type=8001 flags=2 symbol="/>" lat=49.0583 lng=-72.0292 comment=@34+5"|ss1|"
 N0CALL-7>APRS:!4903.50N/07201.75W>|ss1122334455"!!| nine pairs
  result=1 type=8001 flags=2 symbol="/>" lat=49.0583 lng=-72.0292 comment=@34+28"|ss1122334455"!!| nine pairs"
-truncated 1019: 7ac5e4afcf937dc5
-changed 5600: ba8dd7c0dd8ab558
+truncated 1078: 9963f5a34ad0142c
+changed 6000: 084f1f6646ff2cf3
 # Weather (chapter 12) and local fields
 N0CALL-7>APRS:_10090556c220s004g005t077r000p000P000h50b09900wRSW
  result=1 type=8020 flags=0 symbol="/_" comment=@15+12"10090556wRSW" wx=1ff wind_dir=220 wind_speed=6.43738 gust=8.04672 temp=25 humidity=50 pressure=990 data="N0CALL-7>APRS:_10090556wRSW\x00004g005t077r000p000P000h50b09900wRSW\x00"
@@ -460,7 +464,7 @@ N0CALL-7>APRS:$ULTW0000000001FF000427C70002CCD30001026E003A050F00040000
 N0CALL-7>APRS:_
  result=1 type=8000 flags=0 symbol="/_"
 truncated 1341: 77d294d87e3f6136
-changed 6400: 5bbf4ccd3a88a88d
+changed 6400: 71f3a73fd50f51b0
 # Wave reports
 N0CALL-7>APRS:!4903.50N\\07201.75WNT2500W120Z09C10B370 buoy
  result=1 type=a001 flags=2 symbol="\\N" lat=49.0583 lng=-72.0292 comment=@34+5" buoy" wave=1f wave_temp=25 hs=120 tz=9 tc=10 bat=3.7 data="N0CALL-7>APRS:!4903.50N\\07201.75WN buoy\x00120Z09C10B370 buoy\x00"
@@ -475,7 +479,7 @@ N0CALL-7>APRS:!\\5L!!<*e7N7P[T2500W120 text Z09
 N0CALL-7>APRS:!4903.50N\\07201.75WNab
  result=1 type=8001 flags=2 symbol="\\N" lat=49.0583 lng=-72.0292 comment=@34+2"ab"
 truncated 194: e8cdfb17094dacb5
-changed 1200: 7975bf3a83646d09
+changed 1200: 90f49e283f711458
 # NMEA (chapter 5 and 20)
 N0CALL-7>GPSMV:$GPRMC,063909,A,3349.4302,N,11700.3721,W,43.022,89.3,291099,13.6,E*52
  result=1 type=8001 flags=a symbol="/>" lat=33.8238 lng=-117.006 course=89 speed=79.6767
@@ -558,7 +562,7 @@ N0CALL-7>APRS:$GPGLL,2554.459,N,08020.187,W,154027.281,A
 N0CALL-7>GPSZZ:$GPGGA,102705,5157.9762,N,00029.3256,W,1,04,2.0,75.7,M,47.6,M,,*62
  result=1 type=8001 flags=2 symbol="/'" lat=51.9663 lng=-0.48876
 truncated 1853: 09dacec56163efc3
-changed 8000: 6604b1e98670f195
+changed 8000: 85eadcf1a4a8b795
 # Status, queries and other types
 N0CALL-7>APRS:>Net Control Center
  result=1 type=8100 flags=0 symbol="/B" comment=@15+18"Net Control Center"
@@ -589,7 +593,7 @@ CW1234>APRS:@092345z4903.50N/07201.75W_220/004g005t077
 CWABC>APRS:>not cwop
  result=1 type=8100 flags=0 symbol="/B" comment=@12+8"not cwop"
 truncated 247: 1fa0c2d570be5f22
-changed 2800: 3f3be3c9257931ba
+changed 2800: c334f6987df90a96
 # Third party (chapter 17)
 N0CALL-7>APRS:}W1AW-1>APRS,TCPIP,N0CALL-7*:!4903.50N/07201.75W-Test
  result=1 type=1 flags=2 symbol="/-" lat=49.0583 lng=-72.0292 comment=@63+4"Test" header=21,26,26,43 to=@22+4"APRS"
@@ -600,7 +604,7 @@ N0CALL-7>APRS:}W1AW-1>APRS::WU2Z     :Testing{003
 N0CALL-7>APRS:}W1AW-1>APRS:;LEADER   *092345z4903.50N/07201.75W>
  result=1 type=2 flags=2 symbol="/>" lat=49.0583 lng=-72.0292 name=@28+6"LEADER" header=21,26,26,27 to=@22+4"APRS"
 N0CALL-7>APRS:}W1AW-1>APRS:T#005,199,000,255,073,123,01101001
- result=1 type=40 flags=800 symbol="/?" header=21,26,26,27 to=@22+4"APRS" seq=5 a1=199 a3=255 a4=73 a5=123 bits=105 bits_set=1
+ result=1 type=40 flags=800 symbol="/?" header=21,26,26,27 to=@22+4"APRS" seq=5 a1=199 a3=255 a4=73 a5=123 valid=31 bits=105 bits_set=1
 N0CALL-7>APRS:}W1AW-1>APRS:}K1ABC>APRS:>nested
  result=1 type=1000 flags=0 header=21,26,26,27 to=@22+4"APRS"
 N0CALL-7>APRS:}W1AW-1>APRS:}K1ABC
@@ -609,5 +613,5 @@ N0CALL-7>APRS:}W1AW-1 no header
  result=0 type=8000 flags=0
 N0CALL-7>APRS:}
  result=0 type=8000 flags=0
-truncated 297: 668435885bbfa2e7
-changed 1800: 3d5efec38f569bcd
+truncated 297: ead6e72a8a2c67a1
+changed 1800: 210a3ac5d5daadaa
