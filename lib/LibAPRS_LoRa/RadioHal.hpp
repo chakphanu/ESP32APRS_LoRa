@@ -1,5 +1,6 @@
 #include "Arduino.h"
 #include <RadioLib.h>
+#include <type_traits>
 #ifndef RADIOHAL_HPP
 #define RADIOHAL_HPP
 
@@ -36,7 +37,8 @@ public:
   virtual int16_t setCurrentLimit(float currentLimit) = 0;
   virtual int16_t setOutputPower(int8_t power) = 0;
   virtual int16_t setRxBoostedGainMode(bool rxbgm) = 0;
-  virtual int16_t scanChannel() = 0;
+  // One LoRa CAD. SPI_CMD_TIMEOUT when the chip gives no result within limitMs.
+  virtual int16_t scanChannel(uint32_t limitMs) = 0;
 };
 
 
@@ -100,9 +102,26 @@ public:
   //   radio->setFifoEmptyAction(func);
   // }
 
-  int16_t scanChannel()
+  // The scanChannel() of RadioLib, which waits for the interrupt without a limit.
+  int16_t scanChannel(uint32_t limitMs)
   {
-    return radio->scanChannel();
+    constexpr bool sx127x = std::is_base_of_v<SX127x, T>;
+    const int16_t state = radio->startChannelScan();
+    if (state != RADIOLIB_ERR_NONE)
+      return state;
+    const uint32_t start = millis();
+    for (;;)
+    {
+      // Take the time first: the task may be paused before it reads the pin.
+      const bool late = millis() - start > limitMs;
+      if (pinHigh(module.getIrq()))
+        return sx127x ? RADIOLIB_CHANNEL_FREE : radio->getChannelScanResult();
+      if (late)
+        return RADIOLIB_ERR_SPI_CMD_TIMEOUT;
+      delay(1);
+      if (sx127x && pinHigh(module.getGpio()))
+        return RADIOLIB_PREAMBLE_DETECTED;
+    }
   }
 
   int16_t sleep()
@@ -155,6 +174,11 @@ public:
 
 
 private:
+  static bool pinHigh(uint32_t pin)
+  {
+    return pin != RADIOLIB_NC && digitalRead(pin);
+  }
+
   // Each object borrows the preceding member. The SPI overload of Module
   // would allocate a separate ArduinoHal with no matching release.
   ArduinoHal hal;

@@ -12,6 +12,13 @@ inline constexpr uint32_t cadBackoffMinMs = 200;
 inline constexpr uint32_t cadBackoffMaxMs = 800;
 inline constexpr uint32_t cadWaitTimeoutMs = 3000;
 
+// A scan takes 2 symbols on an SX126x or SX127x and 8 on an SX128x, and about one
+// more to evaluate them. The limit only ends the wait for a chip that died.
+constexpr uint32_t cadScanLimitMs(uint8_t spreadingFactor, float bandwidthKhz)
+{
+    return 10 + static_cast<uint32_t>(16 * (1UL << spreadingFactor) / bandwidthKhz);
+}
+
 enum class CadScan : uint8_t { Free, Busy, Failed };
 enum class CadStep : uint8_t { Wait, Scan, GiveUp };
 
@@ -25,11 +32,15 @@ public:
     // Returns true when the frame may be sent. A busy channel starts a
     // backoff of backoffMs from nowMs; a failed scan never blocks.
     bool afterScan(CadScan scan, uint32_t nowMs, uint32_t backoffMs);
-    void reset();
+    void reset(); // Keeps the scan limit.
+    // The setup sets the limit for the modulation that the chip really has.
+    void setScanLimit(uint32_t limitMs) { scanLimitMs_ = limitMs; }
+    uint32_t scanLimitMs() const { return scanLimitMs_; }
 
 private:
     uint32_t deferUntil_ = 0; // Zero denotes no outstanding backoff.
     uint32_t waitSince_ = 0;  // Zero denotes no wait in progress.
+    uint32_t scanLimitMs_ = 0;
 };
 
 // Receive watchdog. Arming a receiver restarts its window; when a radio sees no

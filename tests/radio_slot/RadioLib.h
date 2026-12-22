@@ -2,6 +2,8 @@
 #include "Arduino.h"
 #define RADIOLIB_NC UINT32_MAX
 #define RADIOLIB_SX127X_RXCONTINUOUS 0
+constexpr int RADIOLIB_ERR_NONE = 0, RADIOLIB_ERR_SPI_CMD_TIMEOUT = -705;
+constexpr int RADIOLIB_PREAMBLE_DETECTED = -14, RADIOLIB_CHANNEL_FREE = -15;
 
 inline int hals, modules, chips, created, destroyed;
 struct ArduinoHal {
@@ -15,9 +17,12 @@ struct Module {
     int cs, irq, reset, gpio;
     Module(ArduinoHal *h, int c, int i, int r, int g)
         : hal(h), cs(c), irq(i), reset(r), gpio(g) { ++modules; }
+    uint32_t getIrq() const { return irq; }
+    uint32_t getGpio() const { return gpio; }
     ~Module() { assert(modules > chips); --modules; }
 };
 
+struct SX127x;
 template<int Model>
 struct Chip {
     Module *mod;
@@ -29,7 +34,8 @@ struct Chip {
     int transmit(uint8_t*, size_t, uint8_t) { return 0; }
     int startTransmit(uint8_t*, size_t, uint8_t) { return 0; }
     int finishTransmit() { return 0; }
-    int scanChannel() { return 0; }
+    int startChannelScan() { return 0; }
+    int getChannelScanResult() { return 0; }
     int readData(uint8_t*, size_t) { return 0; }
     float getSNR() { return 0; }
     int setSyncWord(uint8_t*, uint8_t) { return 0; }

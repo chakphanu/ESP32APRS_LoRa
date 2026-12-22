@@ -27,7 +27,7 @@ static RadioSetup setupOf(const RadioConfig &c)
 static bool chipLost(int16_t code)
 {
     return code == RADIOLIB_ERR_CHIP_NOT_FOUND // No answer, or only 0x00 or 0xFF.
-        || mayPass(code);                  // confirmed() has seen it twice.
+        || mayPass(code);                          // confirmed() has seen it twice.
 }
 
 bool chipUsable(const RadioPort &port, int16_t code)
@@ -154,6 +154,8 @@ static bool initRadio(const RadioPort &port, const RadioSetup &s, const Configur
     if (state != RADIOLIB_ERR_NONE)
         return setupFailed(port, state);
     port.link.setReceiveOnly(receiveOnly);
+    if (!fsk)
+        port.link.cadGate().setScanLimit(fw::radio::cadScanLimitMs(s.sf, settings.bandwidthKhz));
 
     if (settings.mode == RF_MODE_G3RUH || settings.mode == RF_MODE_GFSK)
     {

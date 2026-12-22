@@ -1,10 +1,14 @@
 #pragma once
 #include "Arduino.h"
+#include <type_traits>
 #include <vector>
 
 #define RADIOLIB_NC UINT32_MAX
 #define RADIOLIB_SX127X_RXCONTINUOUS 0
 #define RADIOLIB_ERR_NONE 0
+#define RADIOLIB_ERR_SPI_CMD_TIMEOUT (-705)
+#define RADIOLIB_PREAMBLE_DETECTED (-14)
+#define RADIOLIB_CHANNEL_FREE (-15)
 // SX126x SetTxParams ramp codes, same values as RadioLib SX126x.h.
 #define RADIOLIB_SX126X_PA_RAMP_200U 0x04
 #define RADIOLIB_SX126X_PA_RAMP_1700U 0x06
@@ -12,7 +16,10 @@
 struct ArduinoHal { ArduinoHal(SPIClass &, SPISettings) {} };
 inline int streamResult = RADIOLIB_ERR_NONE;
 struct Module {
-    Module(ArduinoHal *, int, int, int, int) {}
+    int irq, gpio;
+    Module(ArduinoHal *, int, int i, int, int g) : irq(i), gpio(g) {}
+    uint32_t getIrq() const { return irq; }
+    uint32_t getGpio() const { return gpio; }
     int SPIcheckStream() { ++streamChecks; return streamResult; } // GetStatus
     static inline int streamChecks = 0;
 };
@@ -24,8 +31,11 @@ inline int beginResult = RADIOLIB_ERR_NONE;
 inline int receiveResult = RADIOLIB_ERR_NONE;
 
 #define FAKE(name) template<class... A> int name(A...) { return 0; }
+inline int scans, scanStart, scanResult;
+struct SX127x {};
+struct NoBase {};
 template<int Model>
-struct Chip {
+struct Chip : std::conditional_t<Model / 10 == 127, SX127x, NoBase> {
     explicit Chip(Module *) {}
     // RadioLib ends both begins with setOutputPower(), which selects 200 us.
     template<class... A> int begin(A...) { return started(Call::BeginLora); }
@@ -35,11 +45,13 @@ struct Chip {
     FAKE(autoLDRO) FAKE(clearFifoFullAction) FAKE(disableAddressFiltering) FAKE(disableBitSync)
     FAKE(fifoAdd) FAKE(fifoGet) FAKE(finishTransmit) FAKE(fixedPacketLengthMode) FAKE(forceLDRO)
     FAKE(getFrequencyError) FAKE(getPacketLength) FAKE(getRSSI) FAKE(getSNR) FAKE(readData)
-    FAKE(scanChannel) FAKE(setCRC) FAKE(setCurrentLimit) FAKE(setDataShaping) FAKE(setDIOMapping)
+    FAKE(setCRC) FAKE(setCurrentLimit) FAKE(setDataShaping) FAKE(setDIOMapping)
     FAKE(setEncoding) FAKE(setFifoEmptyAction) FAKE(setFifoFullAction) FAKE(setFrequency)
     FAKE(setGain) FAKE(setOOK) FAKE(setOutputPower) FAKE(setPacketReceivedAction)
     FAKE(setRfSwitchPins) FAKE(setRSSIThreshold) FAKE(setRxBoostedGainMode) FAKE(setSyncWord)
     FAKE(sleep) FAKE(startTransmit) FAKE(transmit)
+    int startChannelScan() { ++scans; return scanStart; }
+    int getChannelScanResult() { return scanResult; }
     template<class... A> int startReceive(A...) { return receiveResult; }
 private:
     int started(Call call) {

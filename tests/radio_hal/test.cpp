@@ -43,9 +43,60 @@ static void checkReceive(SPIClass &spi, bool asks)
     receiveResult = streamResult = 0;
 }
 
+// The scan ends with the interrupt, or with an error when the chip died and
+// gives none. RadioLib would wait for ever.
+template<typename Chip>
+static void checkScan(SPIClass &spi, bool sx127x)
+{
+    constexpr int irq = 2, gpio = 4;
+    RadioHal<Chip> hal(spi, 1, irq, 3, gpio);
+    for (const uint32_t start : {1000u, UINT32_MAX - 20}) {
+        const auto scan = [&](uint32_t irqAfter, uint32_t gpioAfter) {
+            clockMs = start;
+            highFrom[irq] = start + irqAfter;
+            highFrom[gpio] = start + gpioAfter;
+            return hal.scanChannel(100);
+        };
+        scanStart = 0;
+        for (const int result : {-15, -702}) {
+            scanResult = result;
+            // Only an SX127x tells on the other pin that it detected a preamble.
+            assert(scan(68, 9999) == (sx127x ? RADIOLIB_CHANNEL_FREE : result));
+            assert(clockMs == start + 68);
+            assert(scan(68, 30) == (sx127x ? RADIOLIB_PREAMBLE_DETECTED : result));
+            assert(scan(100, 9999) == (sx127x ? RADIOLIB_CHANNEL_FREE : result));
+        }
+        assert(scan(9999, 9999) == RADIOLIB_ERR_SPI_CMD_TIMEOUT);
+        assert(clockMs - start >= 100 && clockMs - start <= 102);
+        // The task was paused past the limit, but the interrupt came in time.
+        stallMs = 500;
+        scanResult = RADIOLIB_CHANNEL_FREE;
+        assert(scan(68, 9999) == RADIOLIB_CHANNEL_FREE && stallMs == 0);
+        scanStart = -707;
+        assert(scan(9999, 9999) == -707 && clockMs == start);
+    }
+    // An SX127x without DIO1 has no second pin.
+    RadioHal<Chip> single(spi, 1, irq, 3, -1);
+    scanStart = 0;
+    clockMs = 1000;
+    highFrom[irq] = 1068;
+    scanResult = RADIOLIB_CHANNEL_FREE;
+    assert(single.scanChannel(100) == RADIOLIB_CHANNEL_FREE && clockMs == 1068);
+}
+
 int main()
 {
     SPIClass spi;
+    checkScan<SX1272>(spi, true);
+    checkScan<SX1273>(spi, true);
+    checkScan<SX1276>(spi, true);
+    checkScan<SX1278>(spi, true);
+    checkScan<SX1279>(spi, true);
+    checkScan<SX1262>(spi, false);
+    checkScan<SX1268>(spi, false);
+    checkScan<SX1280>(spi, false);
+    checkScan<SX1281>(spi, false);
+    checkScan<SX1282>(spi, false);
     checkReceive<SX1272>(spi, false);
     checkReceive<SX1273>(spi, false);
     checkReceive<SX1276>(spi, false);
@@ -76,5 +127,5 @@ int main()
     const auto count = calls.size();
     hal.setOutputPower(22);
     assert(ramp == expectedRamp && calls.size() == count);
-    std::puts("RadioHal passed: SX1262 PA ramp, receiver start");
+    std::puts("RadioHal passed: SX1262 PA ramp, receiver start, channel scan");
 }

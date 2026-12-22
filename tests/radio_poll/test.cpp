@@ -1202,6 +1202,45 @@ static void rf2DisableOnAir()
 }
 #endif
 
+// A chip that dies in a scan must not hold the poll. The frame is tried without a
+// scan, as after any scan that failed, and the next receiver start finds the fault.
+static void silentScan()
+{
+    failuresExpected = true;
+    for (int channel = 1; channel <= radioCount; channel++)
+        for (const int type : {RF_SX1262, RF_SX1278})
+        {
+            auto &radio = radios[channel - 1];
+            configure(RF_MODE_LoRa, type, false, true);
+            RadioConfig *settings = &config.rf;
+#ifdef RF2
+            if (channel == 2)
+                settings = &config.rf1;
+#endif
+            settings->cad = true;
+            settings->sf = 12;
+            settings->bw = 125;
+            init();
+            // Not set up again: the chip still has SF12, and so has the limit.
+            settings->sf = 7;
+            settings->bw = 500;
+            sendFresh(channel, shortPacket);
+            radio.silentCad = true;
+            radio.txResult = -705;
+            radio.receiveResult = -705;
+            const uint32_t start = clockMs;
+            const int results = txCallbacks;
+            poll("dies in the scan");
+            assert(clockMs - start >= 534 && clockMs - start <= 540);
+            failurePass("failed");
+            poll("reports the failure");
+            assert(errorLogs > 0);
+            assert(channel == 2 || (txCallbacks == results + 1 && !lastTxSuccess));
+            radio.silentCad = false;
+            radio.txResult = radio.receiveResult = 0;
+        }
+}
+
 static void cadIsLoraOnly()
 {
     configureLora(true);
@@ -1346,6 +1385,7 @@ static const std::map<std::string, void (*)()> cases{
     {"disable-during-cad-wait", disableDuringCadWait},
     {"disable-sleeps", disableSleeps},
     {"disable-ends-retries", disableEndsRetries},
+    {"silent-scan", silentScan},
     {"cad-is-lora-only", cadIsLoraOnly},
     {"tx-state-during-callback", txStateDuringCallback},
     {"send-after-sleep", sendAfterSleep},

@@ -138,7 +138,7 @@ bool cadChannelReady(IRadioHal *hal, fw::radio::CadGate &gate)
         return true;
     }
 
-    const int16_t state = hal->scanChannel();
+    const int16_t state = hal->scanChannel(gate.scanLimitMs());
     if (state == RADIOLIB_CHANNEL_FREE)
         return gate.afterScan(CadScan::Free, 0, 0);
     if (state != RADIOLIB_PREAMBLE_DETECTED && state != RADIOLIB_LORA_DETECTED)

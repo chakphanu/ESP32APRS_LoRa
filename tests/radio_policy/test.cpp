@@ -82,8 +82,21 @@ static void checkAsyncTx()
     assert(asyncTxProgress(false, 30000, UINT32_MAX) == TxProgress::TimedOut);
 }
 
+static void checkScanLimit()
+{
+    // Measured on an SX1262 at SF12 and 125 kHz: 68 ms free, 101 ms detected.
+    static_assert(cadScanLimitMs(12, 125) == 534);
+    static_assert(cadScanLimitMs(7, 500) == 14);
+    static_assert(cadScanLimitMs(12, 7.8f) == 8411 || cadScanLimitMs(12, 7.8f) == 8412);
+    CadGate gate;
+    gate.setScanLimit(534);
+    gate.reset();
+    assert(gate.scanLimitMs() == 534);
+}
+
 int main()
 {
+    checkScanLimit();
     checkFreeAndFailedScans();
     checkBusyBackoffAndGiveUp();
     checkWrap();

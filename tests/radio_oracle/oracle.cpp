@@ -39,6 +39,7 @@ void digitalWrite(int pin,int level){
     if(pin==23)radios[1].resetPin=level;
 }
 int digitalRead(int pin){
+    for(const FakeRadio &radio:radios)if(pin==radio.cadDone || pin==radio.cadDetected)return radio.pinHigh(pin);
 #ifdef RF2
     if(pin==config.rf1.dio0_gpio)return radios[1].busy;
 #endif

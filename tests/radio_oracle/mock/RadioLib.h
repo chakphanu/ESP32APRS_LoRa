@@ -59,6 +59,13 @@ struct FakeRadio {
     Action onReceive=nullptr; // Runs inside startReceive().
     float currentLimit=0;
     int fixedLength=-1;
+    // Pins of a CAD that has run. An SX127x tells on the second that it detected one.
+    int cadDone=-1,cadDetected=-1;
+    bool silentCad=false; // The chip dies in the scan and gives no interrupt.
+    bool pinHigh(int pin) const{
+        const bool other=cadDetected>=0 && cadResult!=RADIOLIB_CHANNEL_FREE;
+        return pin>=0 && !silentCad && pin==(other?cadDetected:cadDone);
+    }
 };
 extern FakeRadio radios[2];
 FakeRadio &byCs(int);
@@ -69,12 +76,16 @@ struct ArduinoHal { ArduinoHal(SPIClass &, SPISettings) {} };
 struct Module {
     int cs,irq,reset,gpio;
     Module(ArduinoHal*,int c,int i,int r,int g):cs(c),irq(i),reset(r),gpio(g){}
+    uint32_t getIrq() const{return irq;}
+    uint32_t getGpio() const{return gpio;}
 };
+struct SX127x {};
+struct OtherChip {};
 template<int Model>
-struct Chip {
+struct Chip : std::conditional_t<Model/10==127,SX127x,OtherChip> {
     static constexpr int model=Model;
     Module *mod;
-    explicit Chip(Module *m):mod(m){printf("RF%d chip(%d,%d,%d,%d)\n",channel(),Model,m->irq,m->reset,m->gpio);f().dio=f().fifo=nullptr;}
+    explicit Chip(Module *m):mod(m){printf("RF%d chip(%d,%d,%d,%d)\n",channel(),Model,m->irq,m->reset,m->gpio);f().dio=f().fifo=nullptr;f().cadDone=f().cadDetected=-1;}
     ~Chip(){printf("RF%d destroy\n",channel());}
     FakeRadio &f(){return byCs(mod->cs);}
     int channel() const{return mod->cs==15 ? 1 : 2;}
@@ -90,7 +101,14 @@ struct Chip {
     int transmit(uint8_t *p,size_t n,uint8_t addr){assert(f().complete);f().tx.assign(p,p+n);emitBytes(channel(),"transmit",p,n);if(f().irqOnTx){fire(channel(),true);runWorker(channel());}if(f().dio)fire(channel(),false);printf("RF%d tx result %d addr %u\n",channel(),f().txResult,addr);return f().txResult;}
     int startTransmit(uint8_t *p,size_t n,uint8_t addr){assert(f().complete);f().tx.assign(p,p+n);emitBytes(channel(),"startTransmit",p,n);printf("RF%d tx result %d addr %u\n",channel(),f().txResult,addr);if(f().irqOnStart)fire(channel(),false);return f().txResult;}
     int finishTransmit(){printf("RF%d finishTransmit\n",channel());return 0;}
-    int scanChannel(){++f().scans;printf("RF%d CAD %d\n",channel(),f().cadResult);if(f().irqOnCad){f().irqOnCad=false;fire(channel(),false);}return f().cadResult;}
+    int startChannelScan(){
+        ++f().scans;printf("RF%d CAD %d\n",channel(),f().cadResult);
+        if(f().irqOnCad){f().irqOnCad=false;fire(channel(),false);}
+        if(f().cadResult<0)return f().cadResult;
+        f().cadDone=mod->irq;f().cadDetected=Model/10==127?mod->gpio:-1;
+        return 0;
+    }
+    int getChannelScanResult(){return f().cadResult;}
 };
 using SX1272=Chip<1272>;using SX1273=Chip<1273>;using SX1276=Chip<1276>;using SX1278=Chip<1278>;using SX1279=Chip<1279>;
 using SX1262=Chip<1262>;using SX1268=Chip<1268>;using SX1280=Chip<1280>;using SX1281=Chip<1281>;using SX1282=Chip<1282>;
