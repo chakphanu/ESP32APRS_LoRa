@@ -115,7 +115,7 @@ void logTracker(const fw::position::PositionData &fix) { logs.push_back(fix); }
 void logIGate(const fw::position::PositionData &fix) { logs.push_back(fix); }
 void logDigi(const fw::position::PositionData &fix) { logs.push_back(fix); }
 
-void tracker_status(char *) { assert(false); }
+void tracker_status(const char *) { assert(false); }
 void sendTelemetry_trk_metadata(const fw::aprs::PositionTelemetryChannels &) { assert(false); }
 void sendTelemetry_igate_metadata(const fw::aprs::PositionTelemetryChannels &) { assert(false); }
 void sendTelemetry_digi_metadata(const fw::aprs::PositionTelemetryChannels &) { assert(false); }

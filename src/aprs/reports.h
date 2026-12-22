@@ -12,9 +12,9 @@ String trk_fix_position(const fw::position::PositionData &gnss, String comment);
 String igate_position(double lat, double lon, double alt, String comment);
 String digi_position(double lat, double lon, double alt, String comment);
 
-void tracker_status(char *text);
-void igate_status(char *text);
-void digi_status(char *text);
+void tracker_status(const char *text);
+void igate_status(const char *text);
+void digi_status(const char *text);
 
 namespace fw::wx {
 struct ReportPlan;
