@@ -351,17 +351,19 @@ static void queuedFrameAtDeadline()
     assert(radios[0].receives == before + 1); // Only the rearm after the transmit.
 }
 
-// The deadline is checked before the received frame, so the setup drops a
-// frame that completed in the same pass.
+// A frame that completed before the deadline pass is delivered. Its rearm
+// restarts the window, so the radio is not set up again.
 static void readyFrameAtDeadline()
 {
     configureLora(false);
     init();
     tick(900001);
     inject(1, prefixPacket(secondPacket), false);
+    const unsigned before = radios[0].receives;
     poll("ready at the deadline");
+    assert(rxCallbacks == 1 && radios[0].receives == before + 1);
     poll("next pass");
-    assert(rxCallbacks == 0);
+    assert(radios[0].receives == before + 1);
 }
 
 // A radio that does not exist yet is set up by the poll, which then sends the

@@ -127,11 +127,11 @@ static void checkStepOrder()
         assert(link.next(ready(), 1) == Step::Receive);
         assert(link.next(queued(), 1) == Step::Transmit);
         assert(link.next(idle(), window - 1) == Step::None);
-        // At the deadline only a queued frame prevents a new setup of RF1.
+        // At the deadline a received or a queued frame comes before the setup.
         const Step expired = rules.watchdog ? Step::Init : Step::None;
         assert(link.next(idle(), window) == expired);
         assert(link.next(queued(), window) == Step::Transmit);
-        assert(link.next(ready(), window) == (rules.watchdog ? Step::Init : Step::Receive));
+        assert(link.next(ready(), window) == Step::Receive);
         assert(link.next(ready(true), window) == Step::Receive);
         // next() decides and never moves the machine.
         assert(link.state() == LinkState::Listening && link.snapshot().sinceMs == 0);

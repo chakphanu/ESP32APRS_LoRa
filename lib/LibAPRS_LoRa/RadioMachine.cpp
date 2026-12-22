@@ -16,12 +16,10 @@ Step RadioMachine::next(const LinkFacts &facts, uint32_t nowMs)
     }
     if (!facts.present)
         return Step::Init;
-    if (rules_.watchdog && !facts.txQueued && deadlinePassed(nowMs, listenUntil_))
-        return Step::Init;
     if (facts.frameReady)
         return Step::Receive;
     if (!facts.txQueued)
-        return Step::None;
+        return rules_.watchdog && deadlinePassed(nowMs, listenUntil_) ? Step::Init : Step::None;
     if (!facts.useCad)
         gate_.reset();
     else if (!rules_.scanEveryPass && gate_.deferred(nowMs))
