@@ -81,6 +81,11 @@ bool editsAvailable()
     return dataMutex != nullptr;
 }
 
+uint64_t generation()
+{
+    return editGeneration;
+}
+
 Edit::Edit() : Edit(true)
 {
     if (locked_)

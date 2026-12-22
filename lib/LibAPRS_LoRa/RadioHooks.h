@@ -3,6 +3,7 @@
 #include <stdint.h>
 
 struct AX25FrameView;
+struct Config_Struct;
 
 // Services the radio library takes from the application. The firmware
 // implements them in src/ (LED in main.cpp, frame callbacks in src/aprs,
@@ -17,3 +18,7 @@ void aprs_rf_callback(const AX25FrameView &frame);
 void aprs_tx_callback(bool success);
 // A TNC2 packet was handed to a radio queue (true) or dropped (false).
 void radioNoteTxQueued(bool queued);
+// Calls apply() with the live configuration when it changed since *seen and
+// stores the new settings generation in *seen. Must not block: returns false
+// without calling apply() while another task edits the settings.
+bool radioReadSettings(uint64_t *seen, void (*apply)(const Config_Struct &settings));

@@ -8,6 +8,7 @@
 #include "ModemBits.hpp"
 #include "RadioPayload.hpp"
 #include "RadioPolicy.hpp"
+#include "RadioSettings.hpp"
 #include "../../include/radio/rx_info.h"
 #include "RadioHooks.h"
 
@@ -40,6 +41,35 @@ AX25Ctx AX25;
 uint8_t chip_type = RF_SX1262;
 
 extern Configuration config;
+
+// Poll-side copies of the radio settings; see RadioSettings.hpp.
+static fw::radio::RadioSettings rf1Settings;
+#ifdef RF2
+static fw::radio::RadioSettings rf2Settings;
+#endif
+static uint64_t settingsSeen = UINT64_MAX; // No generation seen yet: the first read copies.
+
+static void captureRf1Settings(const Configuration &c)
+{
+    rf1Settings = {c.rf_en, c.rf_type, c.rf_mode, c.rf_ax25, c.rf_cad,
+                   c.rf_dio1_gpio, static_cast<float>(c.rf_lna_ext), c.rf_rx_boost, c.rf_bw};
+}
+
+#ifdef RF2
+static void captureRf2Settings(const Configuration &c)
+{
+    rf2Settings = {c.rf1_en, c.rf1_type, c.rf1_mode, c.rf1_ax25, c.rf1_cad,
+                   c.rf1_dio1_gpio, static_cast<float>(c.rf1_lna_ext), c.rf1_rx_boost, c.rf1_bw};
+}
+#endif
+
+static void captureSettings(const Configuration &c)
+{
+    captureRf1Settings(c);
+#ifdef RF2
+    captureRf2Settings(c);
+#endif
+}
 
 // Radio::Radio()
 #if CONFIG_IDF_TARGET_ESP32C3
@@ -308,10 +338,10 @@ void startRx()
 {
     rxBuffLen = 0;
     // LoRa and AIS read into a separate packet buffer.
-    if (config.rf_mode == RF_MODE_G3RUH || config.rf_mode == RF_MODE_GFSK)
+    if (rf1Settings.mode == RF_MODE_G3RUH || rf1Settings.mode == RF_MODE_GFSK)
         memset(rxBuff, 0, sizeof(rxBuff));
 
-    if (config.rf_mode == RF_MODE_G3RUH)
+    if (rf1Settings.mode == RF_MODE_G3RUH)
     {
         // uint8_t syncWord[] = {0x45,0x13,0xf2,0xb7}; //VX8-DR Delay 100mS,Last byte[0xec,0xef,0xb9,0x8d,0x45,0x13,0xf2,0xb7,0xd3,0x27,0xda,0xef,0x42]
         // uint8_t syncWord[] = {0x3f,0xed}; //FTM350 Delay 100mS,Last byte[0xf5,0xd4,0xd9,0x59,0x7,0xc2,0x1,0x3f,0xed,0x9f,0xd1,0xcc,0xa,0xd8,0x56,0x17,0xb4,0x8e]
@@ -329,8 +359,8 @@ void startRx()
         //      radioHal->fixedPacketLengthMode(RADIOLIB_SX126X_MAX_PACKET_LENGTH);
         //}
     }
-    rxTimeout = millis() + fw::radio::listenWindowMs(config.rf_mode == RF_MODE_G3RUH);
-    // else if (config.rf_mode == RF_MODE_AIS)
+    rxTimeout = millis() + fw::radio::listenWindowMs(rf1Settings.mode == RF_MODE_G3RUH);
+    // else if (rf1Settings.mode == RF_MODE_AIS)
     //{
     //  uint8_t syncWord[] = {0xcc, 0xcc, 0xcc};
     //  radioHal->setSyncWord(syncWord, 3);
@@ -377,8 +407,8 @@ static rfRxInfoType readSignal(IRadioHal *hal, uint8_t channel, uint8_t type,
 
 static rfRxInfoType radioRecvStatus()
 {
-    return readSignal(radioHal, 1, config.rf_type, config.rf_mode,
-                      config.rf_lna_ext, config.rf_rx_boost, config.rf_bw);
+    return readSignal(radioHal, 1, rf1Settings.type, rf1Settings.mode,
+                      rf1Settings.lnaExtDb, rf1Settings.rxBoost, rf1Settings.bandwidthKhz);
 }
 
 #ifdef RF2
@@ -426,15 +456,15 @@ void startRx1()
 {
     rx1BuffLen = 0;
     // LoRa and AIS read into a separate packet buffer.
-    if (config.rf1_mode == RF_MODE_G3RUH || config.rf1_mode == RF_MODE_GFSK)
+    if (rf2Settings.mode == RF_MODE_G3RUH || rf2Settings.mode == RF_MODE_GFSK)
         memset(rx1Buff, 0, sizeof(rx1Buff));
 
-    if (config.rf1_mode == RF_MODE_G3RUH)
+    if (rf2Settings.mode == RF_MODE_G3RUH)
     {
         uint8_t syncWord[] = {0xd9};
         radioHal1->setSyncWord(syncWord, sizeof(syncWord));
     }
-    rxTimeout1 = millis() + fw::radio::listenWindowMs(config.rf1_mode == RF_MODE_G3RUH);
+    rxTimeout1 = millis() + fw::radio::listenWindowMs(rf2Settings.mode == RF_MODE_G3RUH);
 
     rxState1.arm();
     // put module back to listen mode
@@ -456,7 +486,7 @@ static bool tryClaimRf2Tx()
 static int16_t startRf2Tx(uint8_t *packet, size_t len)
 {
     // SX127x startTransmit does not set the payload length in fixed mode.
-    if (RadioSlot::usesFixedFsk(config.rf1_type, config.rf1_mode))
+    if (RadioSlot::usesFixedFsk(rf2Settings.type, rf2Settings.mode))
     {
         if (len > RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK)
             return RADIOLIB_ERR_PACKET_TOO_LONG;
@@ -469,9 +499,9 @@ static int16_t startRf2Tx(uint8_t *packet, size_t len)
 
 static void resumeRf2Rx()
 {
-    if (RadioSlot::usesFixedFsk(config.rf1_type, config.rf1_mode))
+    if (RadioSlot::usesFixedFsk(rf2Settings.type, rf2Settings.mode))
     {
-        const uint8_t length = config.rf1_dio1_gpio >= 0 ? 0 : RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK;
+        const uint8_t length = rf2Settings.dio1 >= 0 ? 0 : RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK;
         if (radioHal1->fixedPacketLengthMode(length) != RADIOLIB_ERR_NONE)
         {
             APRS_init2(&config);
@@ -483,8 +513,8 @@ static void resumeRf2Rx()
 
 static rfRxInfoType radioRecvStatus1()
 {
-    return readSignal(radioHal1, 2, config.rf1_type, config.rf1_mode,
-                      config.rf1_lna_ext, config.rf1_rx_boost, config.rf1_bw);
+    return readSignal(radioHal1, 2, rf2Settings.type, rf2Settings.mode,
+                      rf2Settings.lnaExtDb, rf2Settings.rxBoost, rf2Settings.bandwidthKhz);
 }
 
 static void serviceRxFifo1()
@@ -610,6 +640,7 @@ bool APRS_init(Configuration *cfg)
 {
     RadioLock lock(radioMutex);
     RadioLock fifoGuard(fifoMutex);
+    captureRf1Settings(config);
     bool ret = true;
     int state = -1;
 
@@ -784,6 +815,7 @@ bool APRS_init2(Configuration *cfg)
     if (rf2TxActive)
         return false;
     RadioLock fifoGuard(fifoMutex);
+    captureRf2Settings(config);
     bool ret = true;
     int state = -1;
 
@@ -1080,7 +1112,7 @@ struct RxSlot
 static RxSlot rf1RxSlot()
 {
     return {1, radioHal, &rxState, rxBuff, &rxBuffLen, &fifoRssi,
-            config.rf_type, config.rf_mode, config.rf_dio1_gpio, config.rf_ax25,
+            rf1Settings.type, rf1Settings.mode, rf1Settings.dio1, rf1Settings.ax25,
             radioRecvStatus, startRx};
 }
 
@@ -1088,7 +1120,7 @@ static RxSlot rf1RxSlot()
 static RxSlot rf2RxSlot()
 {
     return {2, radioHal1, &rxState1, rx1Buff, &rx1BuffLen, &fifoRssi1,
-            config.rf1_type, config.rf1_mode, config.rf1_dio1_gpio, config.rf1_ax25,
+            rf2Settings.type, rf2Settings.mode, rf2Settings.dio1, rf2Settings.ax25,
             radioRecvStatus1, startRx1};
 }
 #endif
@@ -1232,7 +1264,7 @@ class TxFifoLoan
 public:
     TxFifoLoan(uint8_t *frame, size_t length)
     {
-        if (RadioSlot::isSX127x(config.rf_type) && fifoTaskHandle && length > RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK)
+        if (RadioSlot::isSX127x(rf1Settings.type) && fifoTaskHandle && length > RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK)
         {
             publishTxFifo(frame, length);
             radioHal->setFifoFullAction(fifoAdd);
@@ -1261,9 +1293,9 @@ static bool transmitFixed(size_t length, uint8_t *syncWord, uint8_t syncLength)
 // Returns the RF1 FSK receiver to its variable or FIFO length setup.
 static void restoreFskRx()
 {
-    if (RadioSlot::isSX127x(config.rf_type))
+    if (RadioSlot::isSX127x(rf1Settings.type))
     {
-        if (config.rf_dio1_gpio > -1)
+        if (rf1Settings.dio1 > -1)
         { // Use DIO1 for fifo interrupt
             radioHal->setFifoFullAction(fifoGet);
             radioHal->fixedPacketLengthMode(0);
@@ -1274,7 +1306,7 @@ static void restoreFskRx()
             radioHal->setDio0Action(setFlag);
         }
     }
-    else if (RadioSlot::isSX126x(config.rf_type))
+    else if (RadioSlot::isSX126x(rf1Settings.type))
     {
         radioHal->fixedPacketLengthMode(RADIOLIB_SX126X_MAX_PACKET_LENGTH);
         radioHal->setDio0Action(setFlag);
@@ -1310,7 +1342,7 @@ static bool transmitGfsk(size_t length)
 // without a transmit in progress.
 static void checkRf1Receiver()
 {
-    if (config.rf_en && (!radioHal || (!ax25_stateTx && fw::radio::deadlinePassed(millis(), rxTimeout))))
+    if (rf1Settings.enabled && (!radioHal || (!ax25_stateTx && fw::radio::deadlinePassed(millis(), rxTimeout))))
     {
         rxTimeout = millis() + fw::radio::rxInitRetryMs;
         APRS_init(&config);
@@ -1321,7 +1353,7 @@ static void checkRf1Receiver()
 // Returns true when a transmit was attempted.
 static bool transmitRf1()
 {
-    if (config.rf_cad && config.rf_mode == RF_MODE_LoRa && radioHal != NULL)
+    if (rf1Settings.cad && rf1Settings.mode == RF_MODE_LoRa && radioHal != NULL)
     {
         disableInterrupt();
         if (!cadChannelReady(radioHal, cadGate))
@@ -1338,11 +1370,11 @@ static bool transmitRf1()
 
     disableInterrupt();
     LED_Status(200, 0, 0);
-    const size_t length = loadTxFrame(config.rf_mode);
+    const size_t length = loadTxFrame(rf1Settings.mode);
     bool txSuccess;
-    if (config.rf_mode == RF_MODE_G3RUH)
+    if (rf1Settings.mode == RF_MODE_G3RUH)
         txSuccess = transmitG3ruh(length);
-    else if (config.rf_mode == RF_MODE_GFSK)
+    else if (rf1Settings.mode == RF_MODE_GFSK)
         txSuccess = transmitGfsk(length);
     else
         txSuccess = length > 0 && radioHal->transmit(pollWork.frame, length) == RADIOLIB_ERR_NONE;
@@ -1356,7 +1388,7 @@ static bool transmitRf1()
 // A completed RX frame takes precedence over a queued transmit.
 static bool pollRf1()
 {
-    if (!config.rf_en || !radioHal)
+    if (!rf1Settings.enabled || !radioHal)
         return false;
     if (rxState.takeReady())
     {
@@ -1376,10 +1408,10 @@ static bool pollRf1()
 static bool pollRf2Tx()
 {
     bool ret = false;
-    if (config.rf1_en && !radioHal1)
+    if (rf2Settings.enabled && !radioHal1)
         APRS_init2(&config);
     // An AT command can disable RF2 between startTransmit and TX done.
-    if (radioHal1 && (config.rf1_en || rf2TxActive))
+    if (radioHal1 && (rf2Settings.enabled || rf2TxActive))
     {
         if (rf2TxActive)
         {
@@ -1389,7 +1421,7 @@ static bool pollRf2Tx()
                 radioHal1->finishTransmit();
                 rf2TxActive = false;
                 log_d("[RF2] TX %s in %lums", done ? "done" : "timeout", millis() - rf2TxStart);
-                if (config.rf1_en)
+                if (rf2Settings.enabled)
                     resumeRf2Rx();
                 else
                     APRS_init2(&config);
@@ -1398,7 +1430,7 @@ static bool pollRf2Tx()
         }
         else if (tx2IsPending())
         {
-            const bool useCad = config.rf1_cad && config.rf1_mode == RF_MODE_LoRa;
+            const bool useCad = rf2Settings.cad && rf2Settings.mode == RF_MODE_LoRa;
             if (!useCad)
                 cadGate1.reset();
 
@@ -1447,7 +1479,7 @@ static bool pollRf2Tx()
 
 static bool pollRf2Rx()
 {
-    if (!config.rf1_en || !radioHal1 || rf2TxActive || !rxState1.takeReady())
+    if (!rf2Settings.enabled || !radioHal1 || rf2TxActive || !rxState1.takeReady())
         return false;
     log_d("RF2 Received");
     const bool received = receiveFrame(rf2RxSlot());
@@ -1460,6 +1492,13 @@ static bool pollRf2Rx()
 bool APRS_poll(void)
 {
     RadioLock lock(radioMutex);
+    {
+        // Never wait for an edit or the FIFO worker: keep the previous copy
+        // and refresh on a later pass.
+        RadioLock fifoGuard(fifoMutex, 0);
+        if (fifoGuard)
+            radioReadSettings(&settingsSeen, captureSettings);
+    }
     checkRf1Receiver();
     bool ret = pollRf1();
 #ifdef RF2

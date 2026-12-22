@@ -9,6 +9,7 @@
 #define log_d(...) ((void)0)
 #include "RadioRx.hpp"
 #include "RadioPolicy.hpp"
+#include "RadioSettings.hpp"
 #include "types.h"
 #include "radio/rx_info.h"
 
@@ -65,14 +66,17 @@ static std::atomic<bool> rf2TxActive{false};
 static std::atomic<uint32_t> rf2TxDone{0};
 static unsigned long millis() { return 123; }
 
-static struct
-{
-    uint8_t rf_type = RF_SX1262, rf1_type = RF_SX1276;
-    uint8_t rf_mode = RF_MODE_LoRa, rf1_mode = RF_MODE_LoRa;
-    float rf_lna_ext = 8, rf1_lna_ext = 3;
-    bool rf_rx_boost = true, rf1_rx_boost = true;
-    float rf_bw = 125, rf1_bw = 250;
-} config;
+// Poll-side radio settings (RF1 and RF2) as LibAPRS keeps them.
+static fw::radio::RadioSettings rf1Settings = [] {
+    fw::radio::RadioSettings s;
+    s.type = RF_SX1262; s.mode = RF_MODE_LoRa; s.lnaExtDb = 8; s.rxBoost = true; s.bandwidthKhz = 125;
+    return s;
+}();
+static fw::radio::RadioSettings rf2Settings = [] {
+    fw::radio::RadioSettings s;
+    s.type = RF_SX1276; s.mode = RF_MODE_LoRa; s.lnaExtDb = 3; s.rxBoost = true; s.bandwidthKhz = 250;
+    return s;
+}();
 
 #include "handlers.inc"
 
@@ -110,14 +114,14 @@ static void packetEvents()
     first.level = second.level = -127;
     for (const auto type : {RF_SX1261, RF_SX1262, RF_SX1268, RF_SX126x})
     {
-        config.rf_type = type;
+        rf1Settings.type = type;
         checkSignal(radioRecvStatus(), 1, -122.5309f, 4.5f, -810);
     }
-    config.rf_rx_boost = false;
+    rf1Settings.rxBoost = false;
     checkSignal(radioRecvStatus(), 1, -120.5309f, 4.5f, -810);
     // SX1276 uses its actual RSSI even with the boost flag set.
     checkSignal(radioRecvStatus1(), 2, -130, -3.5f, 222);
-    config.rf1_type = RF_SX1262;
+    rf2Settings.type = RF_SX1262;
     checkSignal(radioRecvStatus1(), 2, -122.5206f, -3.5f, 222);
     assert(first.qualityReads == first.reads && first.errorReads == first.reads);
     assert(second.qualityReads == second.reads && second.errorReads == second.reads);
@@ -125,10 +129,10 @@ static void packetEvents()
 
 static void fifoEvents()
 {
-    config.rf_type = RF_SX1276;
-    config.rf1_type = RF_SX1278;
-    config.rf_mode = RF_MODE_GFSK;
-    config.rf1_mode = RF_MODE_G3RUH;
+    rf1Settings.type = RF_SX1276;
+    rf2Settings.type = RF_SX1278;
+    rf1Settings.mode = RF_MODE_GFSK;
+    rf2Settings.mode = RF_MODE_G3RUH;
     first.lora = second.lora = false;
     first.level = -97;
     second.level = -80;
@@ -178,7 +182,7 @@ static void modeChanges()
     // No LoRa fallback, SNR or frequency error on non-LoRa frames.
     for (const auto mode : {RF_MODE_GFSK, RF_MODE_G3RUH, RF_MODE_AIS})
         checkSignal(readSignal(&first, 1, RF_SX1262, mode, 8, true, 125), 1, -137);
-    config.rf_mode = RF_MODE_LoRa;
+    rf1Settings.mode = RF_MODE_LoRa;
     first.lora = true;
     first.level = -76;
     first.snr = 7.25f;

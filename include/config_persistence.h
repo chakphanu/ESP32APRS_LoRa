@@ -12,6 +12,10 @@ bool initialize();
 // No Edit can succeed in that case, so read-only boot settings remain usable.
 bool editsAvailable();
 
+// Changes whenever an Edit or a reload may have written the live
+// configuration. Read it only while holding an Edit or a Read.
+uint64_t generation();
+
 enum class ReloadResult { Loaded, Busy, Failed };
 
 // Reload /default.cfg (including backend recovery) when no save is owed.

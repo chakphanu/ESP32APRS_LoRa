@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include "RadioRx.hpp"
 #include "RadioPolicy.hpp"
+#include "RadioSettings.hpp"
 #include "modes.inc"
 
 #ifndef IRAM_ATTR
@@ -17,6 +18,15 @@ struct Config {
     bool rf1_en = true, rf1_cad = false;
 };
 static Config config;
+// APRS_poll copies the live settings at the start of each pass.
+static fw::radio::RadioSettings rf2Settings;
+static void syncSettings() {
+    rf2Settings.enabled = config.rf1_en;
+    rf2Settings.type = config.rf1_type;
+    rf2Settings.mode = config.rf1_mode;
+    rf2Settings.cad = config.rf1_cad;
+    rf2Settings.dio1 = config.rf1_dio1_gpio;
+}
 static RadioRx rxState1;
 static std::atomic<bool> rf2TxActive{false};
 static std::atomic<uint32_t> rf2TxDone{0};
@@ -101,10 +111,11 @@ static void initFifo() {
     auto *cfg = &config;
     (void)cfg;
 #include "register.inc"
+    syncSettings();
     startRx1();
 }
 #include "tx.inc"
-static bool pollTx() { return pollRf2Tx(); }
+static bool pollTx() { syncSettings(); return pollRf2Tx(); }
 static void runTests() {
     initFifo();
     assert(radio.dio1 && radio.length == 0);
