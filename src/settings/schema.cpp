@@ -102,7 +102,7 @@ Issue assign(const Field &field, void *draft, const Value &value)
     // Written so that a value that is not a number fails too.
     if (!(value.number >= field.min && value.number <= field.max))
         return Issue::OutOfRange;
-    if (field.whole && value.number != std::floor(value.number))
+    if ((field.traits & Whole) && value.number != std::floor(value.number))
         return Issue::WrongType;
     storeNumber(field, draft, value.number);
     return Issue::None;

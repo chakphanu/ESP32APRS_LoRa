@@ -6,6 +6,12 @@ import { text, labels, helps, issues } from "./text.js";
 
 const known = (field, value) => field.options.some(([option]) => option === value);
 
+// 0x12 and 18 are the same number. Anything else goes to the device as it is,
+// and comes back refused.
+const toHex = (value) => (typeof value === "number" ? "0x" + value.toString(16).toUpperCase().padStart(2, "0") : value);
+const fromHex = (words) => (/^(0x[\da-f]+|\d+)$/i.test(words.trim()) ? Number(words) : words);
+const decimal = (value) => (typeof value === "number" ? "= " + value : "");
+
 function input(field, value, id, onchange) {
   const common = { id, onchange };
   if (field.options)
@@ -14,6 +20,7 @@ function input(field, value, id, onchange) {
       known(field, value) ? null : h("option", { value, selected: true }, value + " (!)"),
       field.options.map(([option, name]) => h("option", { value: option, selected: option === value }, name || String(option))));
   if (typeof value === "boolean") return h("input", { ...common, type: "checkbox", className: "switch", checked: value });
+  if (field.hex) return h("input", { ...common, type: "text", autocomplete: "off", value: toHex(value) });
   if ("min" in field) return h("input", { ...common, type: "number", min: field.min, max: field.max, step: field.step || "any", value });
   if ("set" in field)
     return h("input", { ...common, type: "password", autocomplete: "new-password", maxLength: field.max, value: value || "", placeholder: field.set ? text.unchanged : "" });
@@ -23,7 +30,7 @@ function input(field, value, id, onchange) {
 function read(node, field) {
   if (node.type === "checkbox") return node.checked;
   if (field.options || node.type === "number") return node.value === "" ? null : Number(node.value);
-  return node.value;
+  return field.hex ? fromHex(node.value) : node.value;
 }
 
 // onDraw(value) runs after each change; value(key) gives what the form shows.
@@ -35,10 +42,11 @@ export function settingsForm(group, title, onDraw = () => {}) {
   const save = h("button", { className: "primary", disabled: true }, text.save);
   const undo = h("button", { type: "button", disabled: true, onclick: () => { edits.clear(); load(); } }, text.undo);
   const message = h("span", { role: "status" });
-  const list = h("div", null, text.loading);
+  const list = h("div", null, text.loading), more = h("div");
+  const advanced = h("details", { hidden: true }, h("summary", null, text.advanced), more);
   // The device checks the values. The browser would refuse to send any change
   // while the form shows a stored value that is out of range.
-  const form = h("form", { noValidate: true, onsubmit: submit }, list, h("div", { className: "actions" }, message, undo, save));
+  const form = h("form", { noValidate: true, onsubmit: submit }, list, advanced, h("div", { className: "actions" }, message, undo, save));
   const node = h("section", { className: "card" }, h("h2", null, title), form);
 
   const value = (key) => (edits.has(key) ? edits.get(key) : rows.get(key)?.field.value);
@@ -50,7 +58,10 @@ export function settingsForm(group, title, onDraw = () => {}) {
   }
 
   function draw(answer) {
-    if (!rows.size) list.replaceChildren();
+    if (!rows.size) {
+      list.replaceChildren();
+      more.replaceChildren();
+    }
     tag = answer.tag;
     for (const field of answer.fields) {
       const old = rows.get(field.key);
@@ -58,15 +69,19 @@ export function settingsForm(group, title, onDraw = () => {}) {
       if (old && old.shown === shown) continue;
       const id = group + "-" + field.key;
       const row = { field, shown };
-      row.node = input(field, edits.has(field.key) ? edits.get(field.key) : field.value, id, () => change(field.key));
+      const now = edits.has(field.key) ? edits.get(field.key) : field.value;
+      row.node = input(field, now, id, () => change(field.key));
+      row.unit = h("span", { className: "unit" }, field.hex ? decimal(now) : field.unit);
       row.error = h("small", { className: "error" }, field.issue && issues[field.issue]);
       row.line = h("div", { className: field.issue ? "field refused" : "field", hidden: field.active === false },
         h("label", { htmlFor: id }, labels[field.key]),
-        h("div", null, row.node, field.unit && h("span", { className: "unit" }, field.unit),
+        h("div", null, row.node, row.unit,
           helps[field.key] && h("small", null, helps[field.key]), row.error));
       const focused = old && old.node === document.activeElement;
       if (old) old.line.replaceWith(row.line);
-      else list.append(row.line);
+      else (field.advanced ? more : list).append(row.line);
+      if (field.advanced) advanced.hidden = false;
+      if (field.advanced && field.issue) advanced.open = true;
       if (focused) row.node.focus();
       rows.set(field.key, row);
     }
@@ -85,7 +100,13 @@ export function settingsForm(group, title, onDraw = () => {}) {
 
   async function change(key) {
     const row = rows.get(key);
-    edits.set(key, read(row.node, row.field));
+    const now = read(row.node, row.field);
+    edits.set(key, now);
+    row.shown = ""; // so an undo draws it again
+    if (row.field.hex) {
+      row.node.value = toHex(now);
+      row.unit.textContent = decimal(now);
+    }
     row.error.textContent = "";
     row.line.classList.remove("refused");
     say("");
@@ -133,6 +154,7 @@ export function settingsForm(group, title, onDraw = () => {}) {
     } catch (e) {
       list.replaceChildren(h("p", { className: "error" }, e.message), h("button", { type: "button", onclick: load }, text.again));
       rows.clear();
+      advanced.hidden = true;
     }
   }
   load();

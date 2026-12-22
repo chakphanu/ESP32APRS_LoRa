@@ -77,8 +77,12 @@ size_t Reply::describe(unsigned index)
     json.text("key", field.key);
     if (field.unit)
         json.text("unit", field.unit);
-    if (field.drives)
+    if (field.traits & Drives)
         json.flag("drives", true);
+    if (field.traits & Advanced)
+        json.flag("advanced", true);
+    if (field.traits & Hex)
+        json.flag("hex", true);
     if (!limits.active)
         json.flag("active", false);
     if (issues[index] != Issue::None)
@@ -112,7 +116,7 @@ size_t Reply::describe(unsigned index)
     }
     json.real("min", limits.min);
     json.real("max", limits.max);
-    if (field.whole)
+    if (field.traits & Whole)
         json.number("step", limits.step ? limits.step : 1);
     return json.finish();
 }

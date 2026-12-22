@@ -175,6 +175,7 @@ static void testRead()
     assert(first.status == 200 && first.tag() != second.tag());
     assert(first.field("freq") == "{\"key\":\"freq\",\"unit\":\"MHz\",\"value\":433.775,\"min\":150,\"max\":960}");
     assert(first.field("sf") == "{\"key\":\"sf\",\"value\":12,\"min\":5,\"max\":12,\"step\":1}");
+    assert(first.field("sync") == "{\"key\":\"sync\",\"advanced\":true,\"hex\":true,\"value\":18,\"min\":0,\"max\":255,\"step\":1}");
     assert(first.field("enable") == "{\"key\":\"enable\",\"value\":true}");
     assert(first.field("bitrate").find("\"active\":false") != std::string::npos);
     assert(second.field("power").find("\"options\":[[2],[3],") != std::string::npos && !second.has("[18]"));

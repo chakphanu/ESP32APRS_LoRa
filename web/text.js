@@ -22,7 +22,7 @@ export const text = {
   // By the quality number of the GGA sentence.
   qualities: ["No fix", "GPS", "DGPS", "PPS", "RTK fixed", "RTK float", "Estimated", "Manual", "Simulation"],
 
-  save: "Save", undo: "Undo", again: "Try again", saving: "Saving...", saved: "Saved", unchanged: "(unchanged)",
+  save: "Save", undo: "Undo", again: "Try again", saving: "Saving...", saved: "Saved", unchanged: "(unchanged)", advanced: "Advanced",
   notSaved: "In use now, but not saved: it is lost after a restart. Save again.",
   notApplied: "Saved, but the radio did not start with it. Its state above tells why.",
   radio1: "Radio 1", radio2: "Radio 2", transmit: "Transmission", presets: "Fill in:", output: "Output with the amplifier:",
@@ -80,7 +80,7 @@ export const helps = {
   lna_gain: "Of an external amplifier. It is taken off the shown RSSI.",
   rx_boost: "About 2 dB more sensitivity for a little more current.",
   bandwidth: "In the FSK modems the width of the receiver.",
-  cr: "5 means 4/5 and 8 means 4/8.", sync: "18 for LoRa APRS.",
+  cr: "5 means 4/5 and 8 means 4/8.", sync: "0x12 for LoRa APRS. 18 is the same number and works too.",
   ax25: "On for the FSK modems. Off for the LoRa APRS trackers and IGates of CA2RXU.",
   cad: "Waits while another LoRa station is on the channel.",
   bitrate: "9.6 for G3RUH and AIS.",

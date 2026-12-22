@@ -12,27 +12,27 @@ enum Id : uint8_t
 };
 
 constexpr Field fields[] = {
-    {"enable", nullptr, Kind::Flag, 0, 1, true, false, SETTINGS_MEMBER(RadioConfig, en)},
-    {"chip", nullptr, Kind::Number, 0, 255, true, true, SETTINGS_MEMBER(RadioConfig, type)},
-    {"mode", nullptr, Kind::Number, 0, 255, true, true, SETTINGS_MEMBER(RadioConfig, mode)},
-    {"freq", "MHz", Kind::Number, 0, 2500, false, false, SETTINGS_MEMBER(RadioConfig, freq)},
-    {"freq_offset", "Hz", Kind::Number, -RF_FREQ_OFFSET_MAX, RF_FREQ_OFFSET_MAX, true, true,
+    {"enable", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(RadioConfig, en)},
+    {"chip", nullptr, Kind::Number, 0, 255, Whole | Drives, SETTINGS_MEMBER(RadioConfig, type)},
+    {"mode", nullptr, Kind::Number, 0, 255, Whole | Drives, SETTINGS_MEMBER(RadioConfig, mode)},
+    {"freq", "MHz", Kind::Number, 0, 2500, 0, SETTINGS_MEMBER(RadioConfig, freq)},
+    {"freq_offset", "Hz", Kind::Number, -RF_FREQ_OFFSET_MAX, RF_FREQ_OFFSET_MAX, Whole | Drives | Advanced,
      SETTINGS_MEMBER(RadioConfig, freq_offset)},
-    {"power", "dBm", Kind::Number, -128, 127, true, false, SETTINGS_MEMBER(RadioConfig, power)},
-    {"pa_gain", "dB", Kind::Number, 0, 30, true, true, SETTINGS_MEMBER(RadioConfig, pa)},
-    {"max_power", "dBm", Kind::Number, 1, 60, true, false, SETTINGS_MEMBER(RadioConfig, max_power)},
-    {"lna_gain", "dB", Kind::Number, 0, 30, true, false, SETTINGS_MEMBER(RadioConfig, lna_ext)},
-    {"rx_boost", nullptr, Kind::Flag, 0, 1, true, false, SETTINGS_MEMBER(RadioConfig, rx_boost)},
-    {"bandwidth", "kHz", Kind::Number, 0, 2000, false, false, SETTINGS_MEMBER(RadioConfig, bw)},
-    {"preamble", nullptr, Kind::Number, 0, 255, true, false, SETTINGS_MEMBER(RadioConfig, preamble)},
-    {"sf", nullptr, Kind::Number, 5, 12, true, false, SETTINGS_MEMBER(RadioConfig, sf)},
-    {"cr", nullptr, Kind::Number, 5, 8, true, false, SETTINGS_MEMBER(RadioConfig, cr)},
-    {"sync", nullptr, Kind::Number, 0, 255, true, false, SETTINGS_MEMBER(RadioConfig, sync)},
-    {"ax25", nullptr, Kind::Flag, 0, 1, true, false, SETTINGS_MEMBER(RadioConfig, ax25)},
-    {"cad", nullptr, Kind::Flag, 0, 1, true, false, SETTINGS_MEMBER(RadioConfig, cad)},
-    {"bitrate", "kbps", Kind::Number, 0, 2000, false, false, SETTINGS_MEMBER(RadioConfig, br)},
-    {"shaping", nullptr, Kind::Number, 0, 255, true, false, SETTINGS_MEMBER(RadioConfig, shaping)},
-    {"encoding", nullptr, Kind::Number, 0, 255, true, false, SETTINGS_MEMBER(RadioConfig, encoding)},
+    {"power", "dBm", Kind::Number, -128, 127, Whole, SETTINGS_MEMBER(RadioConfig, power)},
+    {"pa_gain", "dB", Kind::Number, 0, 30, Whole | Drives | Advanced, SETTINGS_MEMBER(RadioConfig, pa)},
+    {"max_power", "dBm", Kind::Number, 1, 60, Whole | Advanced, SETTINGS_MEMBER(RadioConfig, max_power)},
+    {"lna_gain", "dB", Kind::Number, 0, 30, Whole | Advanced, SETTINGS_MEMBER(RadioConfig, lna_ext)},
+    {"rx_boost", nullptr, Kind::Flag, 0, 1, Whole | Advanced, SETTINGS_MEMBER(RadioConfig, rx_boost)},
+    {"bandwidth", "kHz", Kind::Number, 0, 2000, 0, SETTINGS_MEMBER(RadioConfig, bw)},
+    {"preamble", nullptr, Kind::Number, 0, 255, Whole | Advanced, SETTINGS_MEMBER(RadioConfig, preamble)},
+    {"sf", nullptr, Kind::Number, 5, 12, Whole, SETTINGS_MEMBER(RadioConfig, sf)},
+    {"cr", nullptr, Kind::Number, 5, 8, Whole, SETTINGS_MEMBER(RadioConfig, cr)},
+    {"sync", nullptr, Kind::Number, 0, 255, Whole | Advanced | Hex, SETTINGS_MEMBER(RadioConfig, sync)},
+    {"ax25", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(RadioConfig, ax25)},
+    {"cad", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(RadioConfig, cad)},
+    {"bitrate", "kbps", Kind::Number, 0, 2000, 0, SETTINGS_MEMBER(RadioConfig, br)},
+    {"shaping", nullptr, Kind::Number, 0, 255, Whole | Advanced, SETTINGS_MEMBER(RadioConfig, shaping)},
+    {"encoding", nullptr, Kind::Number, 0, 255, Whole | Advanced, SETTINGS_MEMBER(RadioConfig, encoding)},
 };
 static_assert(sizeof(fields) / sizeof(fields[0]) == FieldCount && FieldCount <= maxFields);
 static_assert(sizeof(RadioConfig) <= maxDraft);
@@ -181,7 +181,7 @@ void narrow(unsigned index, const void *draft, Limits &limits)
 }
 
 constexpr Field transmitFields[] = {
-    {"tx_timeslot", "ms", Kind::Number, 0, 60000, true, false, Store::U16, 0, sizeof(Configuration::tx_timeslot)}};
+    {"tx_timeslot", "ms", Kind::Number, 0, 60000, Whole, Store::U16, 0, sizeof(Configuration::tx_timeslot)}};
 
 } // namespace
 

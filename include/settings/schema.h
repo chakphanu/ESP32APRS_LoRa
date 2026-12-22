@@ -23,14 +23,22 @@ struct Options
     uint8_t count = 0;
 };
 
+// What else is true of a field. A row of a table adds up the ones it needs.
+enum Trait : uint8_t
+{
+    Whole = 1,    // no digits after the point
+    Drives = 2,   // the limits of other fields depend on this one
+    Advanced = 4, // seldom changed, so a page shows it apart from the others
+    Hex = 8,      // people know this number in hexadecimal
+};
+
 struct Field
 {
     const char *key;  // the name in JSON, and the key of the label on the page
     const char *unit; // nullptr without a unit
     Kind kind;
     float min, max; // the widest range, which fits the type; narrow() may reduce it
-    bool whole;  // no digits after the point
-    bool drives; // the limits of other fields depend on this one
+    uint8_t traits;
     Store store;
     uint16_t offset, size; // in the draft
 };

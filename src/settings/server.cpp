@@ -7,9 +7,9 @@ namespace {
 constexpr size_t start = offsetof(Configuration, aprs_port);
 
 constexpr Field fields[] = {
-    {"server", nullptr, Kind::Text, 0, 0, true, false, Store::Chars,
+    {"server", nullptr, Kind::Text, 0, 0, 0, Store::Chars,
      offsetof(Configuration, igate_host) - start, sizeof(Configuration::igate_host)},
-    {"port", nullptr, Kind::Number, 1, 65535, true, false, Store::U16, 0, sizeof(Configuration::aprs_port)},
+    {"port", nullptr, Kind::Number, 1, 65535, Whole, Store::U16, 0, sizeof(Configuration::aprs_port)},
 };
 constexpr size_t draftSize = fields[0].offset + fields[0].size;
 static_assert(offsetof(Configuration, igate_host) > start && draftSize <= maxDraft);
