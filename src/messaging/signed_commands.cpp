@@ -63,6 +63,15 @@ bool listed(const char *names, const char *name, size_t size)
     }
 }
 
+constexpr char trialStart[] = "AT+TRIAL=";
+constexpr size_t trialStartChars = sizeof(trialStart) - 1;
+
+// The commands without the start of a trial.
+const char *withoutStart(const char *commands)
+{
+    return trialHash(commands) ? commands + trialStartChars + trialHashChars + 1 : commands;
+}
+
 bool isRestart(const char *command)
 {
     return !strcmp(command, "AT+RESET") || !strcmp(command, "AT+RESTART");
@@ -102,16 +111,19 @@ Rule ruleOf(const char *command)
     return Rule::Refused;
 }
 
-Plan planOf(const char *commands, uint32_t &confirms)
+const char *trialHash(const char *commands)
 {
-    constexpr char confirm[] = "AT+CONFIRM=";
-    constexpr size_t start = sizeof(confirm) - 1;
-    if (!strncmp(commands, confirm, start))
-        return readIndex(commands + start, confirms) && !commands[start + 3] ? Plan::Confirm : Plan::Refused;
+    if (strncmp(commands, trialStart, trialStartChars))
+        return nullptr;
+    commands += trialStartChars;
+    return strspn(commands, base32Digits) == trialHashChars && commands[trialHashChars] == separator ? commands : nullptr;
+}
 
+Plan planOf(const char *commands)
+{
     char command[commandChars + 1];
     bool trial = false, restart = false, ends = false, any = false;
-    for (const char *rest = commands; nextCommand(rest, command); any = true)
+    for (const char *rest = withoutStart(commands); nextCommand(rest, command); any = true)
     {
         const Rule rule = ruleOf(command);
         if (rule == Rule::Refused || restart)
@@ -120,11 +132,15 @@ Plan planOf(const char *commands, uint32_t &confirms)
         ends = ends || restart || !strcmp(command, "AT+SAVECONFIG");
         trial = trial || rule == Rule::Trial;
     }
-    return !any || (trial && ends) ? Plan::Refused : trial ? Plan::Trial : Plan::Run;
+    if (!any || (trial && ends) || trial != (trialHash(commands) != nullptr))
+        return Plan::Refused;
+    return trial ? Plan::Trial : Plan::Run;
 }
 
 Outcome runCommands(uint32_t index, const char *commands, Executor &executor)
 {
+    const Plan plan = planOf(commands);
+    commands = withoutStart(commands);
     char command[commandChars + 1], answer[replyChars + 1];
     unsigned count = 0, done = 0;
     for (const char *rest = commands; nextCommand(rest, command);)
@@ -133,8 +149,6 @@ Outcome runCommands(uint32_t index, const char *commands, Executor &executor)
     Outcome outcome{};
     char number[4], replies[replyChars + 1] = "";
     writeIndex(index, number);
-    uint32_t confirms;
-    const Plan plan = planOf(commands, confirms);
     if (plan == Plan::Run || plan == Plan::Trial)
     {
         for (const char *rest = commands; nextCommand(rest, command); ++done)

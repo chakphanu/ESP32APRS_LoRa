@@ -137,14 +137,14 @@ with tempfile.TemporaryDirectory() as folder:
 
     # Bad input does not use up an index.
     for text, command in (("does not take", 'AT+HTTP_PASSWORD="x"'), ("does not take", "AT+LOGREAD=trk,1"),
-                          ("does not take", "AT+AT_CMD_MSG=1"), ("does not take", "AT+CONFIRM=1"), ("does not exist yet", "AT+CONFIRM=00V"),
+                          ("does not take", "AT+AT_CMD_MSG=1"), ("does not take", "AT+CONFIRM=000"), ("does not take", "AT+TRIAL=" + "0" * 39),
                           ("cannot carry", "AT+TITLE=a{b"), ("cannot carry", "AT+TITLE=a^b"), ("start with AT", "hello"),
                           ("plain ASCII", "AT+TITLE=\u0e01"), ("holds 238", "AT+TITLE=" + "x" * 240),
                           ("spaces", "AT+TITLE=" + " " * 150 + "x")):
         stopped(text, *sign, command)
     stopped("last command", *sign, "AT+RESET", "AT")
     stopped("on trial", *sign, "AT+RF_FREQ=433.775", "AT+SAVECONFIG")
-    stopped("only command", *sign, "AT+CONFIRM=000", "AT")
+    stopped("holds 189 if it needs a trial", *sign, "AT+RF_FREQ=433.775", "AT+TITLE=" + "x" * 162)
     stopped("not a callsign", "sign", "--yes", "--key", key, "--from", "n0call", "--to", "N0CALL-100", "AT")
     assert run("status", "--key", key)[1] == before
 
@@ -171,10 +171,36 @@ with tempfile.TemporaryDirectory() as folder:
     stopped("Not enough", "takeover", "--key", second_copy, "--last", "00O", "--yes")
     os.environ["XDG_STATE_HOME"] = here
 
-    # A trial names the command that confirms it.
-    trial = run(*sign, "AT+RF_FREQ=433.775")
-    assert "10 minutes" in trial[2] and f'"AT+CONFIRM={trial[1][1:4]}"' in trial[2]
-    assert run(*sign, f"AT+CONFIRM={trial[1][1:4]}")[0] == 0
+    # A trial: the secret gets to disk with the index, before the signature, and only "confirm" shows it.
+    known = []
+
+    def spy_trial(*args):
+        stored = json.loads(key.read_text())
+        known.append(stored["batches"][tool.index_text(stored["next"] - 1)]["secret"])
+        return real_sign(*args)
+
+    with mock.patch.object(tool, "sign_message", spy_trial):
+        code, trial, note = run(*sign, "AT+RF_FREQ=433.775")
+        assert code == 0 and run(*sign, "AT+RF_FREQ=433.775")[0] == 0
+    batch, secret = trial[1:4], known[0]
+    assert re.fullmatch("[0-9A-V]{32}", secret) and secret != known[1]
+    assert "10 minutes" in note and "ONLY" in note and f"confirm --key {key} {batch}" in note and secret not in trial + note
+    stored = json.loads(key.read_text())
+    text = f"ESP32APRS confirm trial 3\n{stored['id']}\nA1B2C3D4E5F6\n{int(batch, 32)}\n{secret}"
+    expected = int(hashlib.sha256(text.encode()).hexdigest()[:48], 16)
+    signed = "".join(line[5:] for line in trial.splitlines()[:2])[10:]
+    assert int(re.fullmatch(r"AT\+TRIAL=([0-9A-V]{39})\^AT\+RF_FREQ=433.775", signed)[1], 32) == expected
+    stopped("Use --yes", "confirm", "--key", key, batch)
+    with mock.patch.object(sys, "stdin", Terminal("n\n")):
+        stopped("Nothing was done", "confirm", "--key", key, batch)
+    for _ in range(2):
+        code, line, note = run("confirm", "--yes", "--key", key, batch)
+        assert code == 0 and line == f"#{batch}!{secret}\n" and "ONLY if you have seen" in note
+    assert run("confirm", "--yes", "--key", key, batch, "--tnc2")[1] == f"N0CALL>APE32L::N0CALL-10:{line}"
+    assert run("resend", "--key", key, batch)[1] == trial
+    assert run(*sign, "AT")[0] == 0
+    stopped("not a trial", "confirm", "--yes", "--key", key, tool.index_text(int(batch, 32) + 2))
+    stopped("not a trial", "confirm", "--yes", "--key", key, "00V")
 
     # The last signature of the key.
     assert run("skip", "--key", key, 31)[0] == 0

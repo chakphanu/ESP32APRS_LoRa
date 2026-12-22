@@ -32,7 +32,7 @@ PasteError BatchSender::load(const char *text, size_t size, const char *target, 
     have = 0;
     if (size > pasteLimit)
         return PasteError::TooLong;
-    char own[callSize], wanted[callSize] = "";
+    char wanted[callSize] = "";
     if (!readCall(mycall, own))
         return PasteError::WrongSender;
     if (*target && !readCall(target, wanted))
@@ -136,6 +136,42 @@ bool BatchSender::start(uint32_t pace, uint32_t now)
     return true;
 }
 
+PasteError BatchSender::confirm(const char *text, size_t size, uint32_t now)
+{
+    if (busy())
+        return PasteError::Busy;
+    if (state == State::Empty || state == State::Loaded)
+        return PasteError::NoParts;
+    char buffer[160], from[callSize], address[callSize];
+    while (size && strchr(" \t\r\n", *text))
+        ++text, --size;
+    while (size && strchr(" \t\r\n", text[size - 1]))
+        --size;
+    if (size >= sizeof(buffer))
+        return PasteError::NotAPart;
+    memcpy(buffer, text, size);
+    buffer[size] = 0;
+    char *content = buffer;
+    const bool packet = *content != '#';
+    uint32_t number;
+    const char *found;
+    if ((packet && !readPacket(buffer, from, address, content)) || !readConfirmation(content, number, found))
+        return PasteError::NotAPart;
+    if (packet && strcmp(from, own))
+        return PasteError::WrongSender;
+    if (packet && strcmp(address, to))
+        return PasteError::WrongTarget;
+    if (number != index)
+        return PasteError::TwoBatches;
+    strcpy(secret, found);
+    confirms = 0;
+    answer[0] = 0;
+    started = now;
+    lastSent = now - confirmGap;
+    state = State::Confirming;
+    return PasteError::None;
+}
+
 void BatchSender::finish(State result, uint32_t now)
 {
     state = result;
@@ -157,6 +193,23 @@ bool BatchSender::poll(uint32_t now, bool txIdle, char out[replyChars + 1])
     {
         finish(State::NoAnswer, now);
         return false;
+    }
+    if (state == State::Confirming)
+    {
+        if (!txIdle || now - lastSent < confirmGap)
+            return false;
+        if (confirms >= confirmLimit)
+        {
+            finish(State::NoAnswer, now);
+            return false;
+        }
+        char digits[4];
+        writeIndex(index, digits);
+        snprintf(out, replyChars + 1, "#%s!%s", digits, secret);
+        ++confirms;
+        ++sent;
+        lastSent = now;
+        return true;
     }
     if (state == State::Waiting)
     {
@@ -204,9 +257,15 @@ bool BatchSender::receive(const char *from, const char *text, uint32_t now)
         return false;
     if (text[4] == ' ')
     {
+        // Repeats of the first answers may still come. They must not hide a later one.
+        const bool confirmed = !strcmp(text + 5, "CONFIRMED");
+        if (!confirmed && (!strcmp(answer, "CONFIRMED") || (*answer && !strncmp(text + 5, "TRIAL", 5))))
+            return true;
         snprintf(answer, sizeof(answer), "%s", text + 5);
+        if (state == State::Confirming && !confirmed)
+            return true;
         const bool ran = (answer[0] >= '0' && answer[0] <= '9' && !strstr(answer, "NOT ALLOWED")) || !strncmp(answer, "TRIAL", 5) ||
-                         !strncmp(answer, "CONFIRMED", 9);
+                         confirmed;
         if (busy())
             finish(ran ? State::Answered : State::Refused, now);
         else
@@ -226,7 +285,7 @@ bool BatchSender::receive(const char *from, const char *text, uint32_t now)
         else if (*c >= 'A' && *c < static_cast<char>('A' + signatureParts))
             wanted |= bit(commandParts + (*c - 'A')) & have;
     }
-    if (busy() && wanted)
+    if (busy() && state != State::Confirming && wanted)
     {
         ++requests;
         pending |= wanted;

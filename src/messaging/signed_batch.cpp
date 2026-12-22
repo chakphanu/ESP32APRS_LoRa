@@ -92,9 +92,8 @@ void writeDeviceId(uint64_t mac, char out[deviceIdSize])
 
 void writeIndex(uint32_t index, char out[4])
 {
-    static constexpr char digits[] = "0123456789ABCDEFGHIJKLMNOPQRSTUV";
     for (int i = 2; i >= 0; --i, index >>= 5)
-        out[i] = digits[index & 31];
+        out[i] = base32Digits[index & 31];
     out[3] = 0;
 }
 
@@ -469,6 +468,10 @@ Event Receiver::poll(uint32_t now, uint32_t unixTime)
                 readNumber(commandText, expiryChars, expiry);
                 event.kind = unixTime / 3600 >= expiry ? Event::Kind::Expired : Event::Kind::Run;
                 memcpy(event.text, commandText + headChars, size - headChars);
+                for (size_t i = 0; i < lms::keyIdSize; ++i)
+                    snprintf(event.scope + 2 * i, 3, "%02x", key.lms[lms::keyIdAt + i]);
+                snprintf(event.scope + 2 * lms::keyIdSize, sizeof(event.scope) - 2 * lms::keyIdSize, "\n%s\n%u\n", device,
+                         static_cast<unsigned>(batch.index));
                 return event;
             }
             if (size)

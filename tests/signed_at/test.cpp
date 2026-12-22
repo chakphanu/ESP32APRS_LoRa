@@ -1,6 +1,7 @@
 #include "batch_sender.h"
 #include "signed_batch.h"
 #include "signed_commands.h"
+#include "signed_confirmation.h"
 #include "signed_session.h"
 #include <algorithm>
 #include <cassert>
@@ -600,6 +601,8 @@ struct Fake final : Executor
     }
 };
 
+#define HASH "0123456789ABCDEFGHIJKLMNOPQRSTUV0123456"
+
 static void testCommands()
 {
     const auto check = [](const char *commands, const std::string &reply, size_t ran, bool restart = false, const char *save = "OK") {
@@ -618,8 +621,14 @@ static void testCommands()
     check("AT+ODD?", "#00A 1/1 a.b.c.d..", 1);
     check("AT+SAVECONFIG^AT+RESET", "#00A 2/2 OK^RESTART", 1, true);
     check("AT+RESTART", "#00A 1/1 RESTART", 0, true);
+    check("AT+TRIAL=" HASH "^AT+RF_FREQ=433.775^AT", "#00A 2/2 OK^OK", 2);
     // Nothing of a batch runs if one command is not allowed.
-    for (const char *bad : {"AT+DIGI_EN=1^AT+HTTP_PASSWORD=\"x\"", "AT+RESET^AT", "AT^hello", "AT^", "AT^ATX", "^AT", "", "AT+RESET ^AT", "AT+RF_FREQ=433.775^AT+SAVECONFIG", "AT+RF_FREQ=433.775^AT+RESET", "AT^AT+CONFIRM=001", "AT+CONFIRM=001^AT", "AT+CONFIRM=1", "AT+NEW_SECRET=x"})
+    for (const char *bad : {"AT+DIGI_EN=1^AT+HTTP_PASSWORD=\"x\"", "AT+RESET^AT", "AT^hello", "AT^", "AT^ATX", "^AT", "", "AT+RESET ^AT", "AT+RF_FREQ=433.775", "AT+CONFIRM=001", "AT+NEW_SECRET=x",
+                            // The start of a trial: with a command that needs none or ends it, too short, too long, not first, twice, alone.
+                            "AT+TRIAL=" HASH "^AT+DIGI_EN=1", "AT+TRIAL=" HASH "^AT+RF_FREQ=433.775^AT+SAVECONFIG",
+                            "AT+TRIAL=" HASH "^AT+RF_FREQ=433.775^AT+RESET", "AT+TRIAL=" HASH "0^AT+RF_FREQ=433.775",
+                            "AT+TRIAL=000^AT+RF_FREQ=433.775", "AT+RF_FREQ=433.775^AT+TRIAL=" HASH, "AT+TRIAL=" HASH, "AT+TRIAL=" HASH "^",
+                            "AT+TRIAL=" HASH "^AT+TRIAL=" HASH "^AT+RF_FREQ=433.775"})
     {
         Fake fake;
         const Outcome outcome = runCommands(1, bad, fake);
@@ -644,14 +653,14 @@ struct FakeBoard final : Board
     Settings flash{{"RF_FREQ", "433.0"}, {"DIGI_EN", "0"}}, ram = flash, radio = flash;
     std::vector<std::string> sent;
     std::string order; // r reply, w write flash, a apply, R restart.
-    bool busy = false, radioFree = true, radioWorks = true, flashWorks = true, held = false, changing = false;
+    bool busy = false, radioFree = true, radioWorks = true, flashWorks = true, locked = false, changing = false;
 
     void run(const char *command, char *reply, size_t size) override
     {
         const std::string text = command;
         const size_t equals = text.find('=');
         if (text == "AT+SAVECONFIG")
-            return (void)snprintf(reply, size, held || !saveSettings() ? "Failed to Save Configuration" : "Configuration Saved");
+            return (void)snprintf(reply, size, locked || !save() ? "Failed to Save Configuration" : "Configuration Saved");
         const bool bad = text == "AT+RF_BW=9";
         if (equals != std::string::npos && !bad)
             ram[text.substr(3, equals - 3)] = text.substr(equals + 1);
@@ -660,21 +669,31 @@ struct FakeBoard final : Board
     void reply(const char *to, const char *text, bool repeat) override
     {
         assert(strlen(text) <= replyChars && std::string(to) == "N0CALL-7");
-        assert(repeat == !(strchr(text, '?') || strstr(text, "WRONG")));
+        assert(repeat || strchr(text, '?') || strstr(text, "WRONG") || strstr(text, "CONFIRMED"));
         sent.push_back(text);
         order += 'r';
         busy = true;
     }
     bool txIdle() override { return !busy; }
-    bool saveSettings() override
+    bool save()
     {
-        assert(!held);
         if (flashWorks)
             flash = ram;
         order += 'w';
         return flashWorks;
     }
-    void holdSaves(bool hold) override { held = hold; }
+    bool lockSettings() override
+    {
+        assert(!locked);
+        return locked = flash == ram;
+    }
+    void unlockSettings() override { locked = false; }
+    bool keepSettings() override
+    {
+        assert(locked);
+        locked = !save();
+        return !locked;
+    }
     bool beginChange() override { return !changing && (changing = radioFree); }
     bool endChange(bool apply) override
     {
@@ -688,7 +707,7 @@ struct FakeBoard final : Board
     void restart() override
     {
         ram = radio = flash;
-        held = changing = busy = false;
+        locked = changing = busy = false;
         order += 'R';
         session = std::make_unique<Session>(*this);
     }
@@ -699,9 +718,21 @@ struct FakeBoard final : Board
         event.index = index;
         strcpy(event.sender, "N0CALL-7");
         strcpy(event.text, commands);
+        strcpy(event.scope, "scope");
         assert(session->ready());
         session->handle(event, now);
     }
+    // As the caller does it: the messages come in from other tasks.
+    Taken confirm(const std::string &text, const char *from = "N0CALL-7")
+    {
+        confirmation.follow(session->confirmable());
+        const Taken taken = confirmation.receive(from, text.c_str(), now);
+        for (Event event; (event = confirmation.poll()).kind != Kind::None;)
+            session->handle(event, now);
+        confirmation.follow(session->confirmable());
+        return taken;
+    }
+    Confirmation confirmation;
     // The transmitter sends what waits after 5 seconds.
     void pass(uint32_t seconds, bool transmit = true)
     {
@@ -715,12 +746,21 @@ struct FakeBoard final : Board
     uint32_t now = UINT32_MAX - 300000;
 };
 
+static std::string trialOf(const std::string &secret, const std::string &commands = "AT+RF_FREQ=433.775")
+{
+    char hash[trialHashChars + 1];
+    hashSecret("scope", secret.c_str(), hash);
+    return "AT+TRIAL=" + std::string(hash) + "^" + commands;
+}
+
 static void testSession()
 {
     const FakeBoard::Settings old = FakeBoard().flash;
     FakeBoard::Settings changed = old;
     changed["RF_FREQ"] = "433.775";
-    const char *const trial = "AT+RF_FREQ=433.775";
+    const std::string secret(secretChars, '7'), start = trialOf(secret), right = "#005!" + secret;
+    const char *const trial = start.c_str();
+    const auto phase = [](const FakeBoard &board) { return board.session->status(board.now).phase; };
     {
         // Simple answers and a normal batch.
         FakeBoard board;
@@ -732,7 +772,7 @@ static void testSession()
         board.batch(3, "AT+HTTP_PASSWORD=x");
         board.batch(4, "AT+CONFIRM=003");
         assert((board.sent == std::vector<std::string>{"#001?zBR", "#001 WRONG SIGNATURE", "#001 NOT STORED", "#001 EXPIRED",
-                                                       "#002 2/2 OK^Configuration Saved", "#003 0/1 NOT ALLOWED", "#004 NO SUCH TRIAL"}));
+                                                       "#002 2/2 OK^Configuration Saved", "#003 0/1 NOT ALLOWED", "#004 0/1 NOT ALLOWED"}));
         assert(board.flash["DIGI_EN"] == "1" && board.session->ready());
     }
     {
@@ -750,36 +790,104 @@ static void testSession()
         assert(board.order == "rRrR");
     }
     {
-        // Confirmed. The answers go out before and after the change. Flash changes last.
+        // Confirmed. The answers go out before and after the change. Flash changes last, and only then.
         FakeBoard board;
-        board.ram["DIGI_EN"] = "1"; // Not saved by the user, but in use: this is an old value too.
+        assert(board.confirm(right) == Taken::Dropped && board.sent.back() == "#005 NOT CONFIRMED");
         board.batch(5, trial);
-        assert(board.sent.back() == "#005 TRIAL, NEEDS AT+CONFIRM=005 IN 10 MIN");
-        assert(board.radio == old && board.flash["DIGI_EN"] == "1" && board.held);
+        assert(board.sent.back() == "#005 TRIAL, CONFIRM WITHIN 10 MIN");
+        assert(board.radio == old && board.locked);
         board.pass(4);
         assert(board.ram["RF_FREQ"] == "433.0"); // Not before the answer has left.
-        board.pass(8);
-        assert(board.radio["RF_FREQ"] == "433.775" && board.flash["RF_FREQ"] == "433.0" && board.order == "wrar");
-        assert(board.sent.back() == "#005 1/1 OK" && board.session->status(board.now).phase == Phase::OnTrial);
+        // Too early: the owner cannot have seen the new settings work.
+        assert(board.confirm(right) == Taken::Dropped && phase(board) == Phase::Announced);
+        board.pass(20);
+        assert(board.radio["RF_FREQ"] == "433.775" && board.flash == old && board.order == "rrrar");
+        assert(board.sent.back() == "#005 1/1 OK" && phase(board) == Phase::OnTrial);
         board.batch(6, "AT+SAVECONFIG");
-        assert(board.sent.back() == "#006 0/1 Failed to Save Configuration" && board.flash["RF_FREQ"] == "433.0");
-        board.batch(7, trial);
+        assert(board.sent.back() == "#006 0/1 Failed to Save Configuration" && board.flash == old);
+        board.batch(7, trialOf("0" + secret.substr(1)).c_str());
         assert(board.sent.back() == "#007 ANOTHER TRIAL IS RUNNING");
-        board.batch(8, "AT+CONFIRM=007");
-        assert(board.sent.back() == "#008 NO SUCH TRIAL");
+        assert(board.confirm("#007!0" + secret.substr(1)) == Taken::Dropped && phase(board) == Phase::OnTrial);
+        assert(board.confirm("#006!" + secret) == Taken::Dropped && phase(board) == Phase::OnTrial);
+        Event another;
+        another.kind = Kind::Confirmed;
+        another.index = 4;
+        board.session->handle(another, board.now);
+        assert(phase(board) == Phase::OnTrial);
         board.pass(300);
-        const uint32_t left = board.session->status(board.now).secondsLeft;
-        assert(left > 290 && left < 300);
-        board.flashWorks = false;
-        board.batch(9, "AT+CONFIRM=005");
-        assert(board.sent.back() == "#009 NOT SAVED" && board.held && board.session->status(board.now).secondsLeft == left);
-        board.flashWorks = true;
-        board.batch(10, "AT+CONFIRM=005");
-        assert(board.sent.back() == "#00A CONFIRMED" && !board.held && board.flash["RF_FREQ"] == "433.775");
+        assert(board.confirm(right) == Taken::Yes && board.sent.back() == "#005 CONFIRMED");
+        assert(!board.locked && board.flash == changed && board.order.back() == 'r' && phase(board) == Phase::Idle);
+        // Any number of repeats changes nothing. The answer comes again, but not without end.
+        const size_t before = board.sent.size(), writes = std::count(board.order.begin(), board.order.end(), 'w');
+        board.ram["DIGI_EN"] = "1"; // Somebody tries something out later. A repeat must not keep it.
+        for (int i = 0; i < 1000; ++i)
+            assert(board.confirm(right) == Taken::Yes);
+        assert(board.sent.back() == "#005 CONFIRMED" && board.sent.size() - before <= answerLimit);
+        assert(board.flash == changed && size_t(std::count(board.order.begin(), board.order.end(), 'w')) == writes);
         board.pass(1000);
-        assert(board.order.find('R') == std::string::npos && board.session->status(board.now).phase == Phase::Idle);
-        board.batch(11, "AT+CONFIRM=005");
-        assert(board.sent.back() == "#00B NO SUCH TRIAL");
+        assert(board.order.find('R') == std::string::npos && phase(board) == Phase::Idle);
+        // It says nothing about a later trial, also not with the same index.
+        board.ram = board.flash;
+        const std::string other = "K" + secret.substr(1);
+        board.batch(5, trialOf(other).c_str());
+        board.pass(20);
+        assert(board.confirm(right) == Taken::Dropped && phase(board) == Phase::OnTrial);
+        assert(board.confirm("#005!" + other) == Taken::Yes && phase(board) == Phase::Idle);
+    }
+    {
+        // A flood of wrong ones, also with the callsign of the owner, neither ends the trial nor blocks the right one.
+        FakeBoard board;
+        board.batch(5, trial);
+        board.pass(20);
+        const size_t before = board.sent.size();
+        std::string wrong = right;
+        for (int i = 0; i < 20000; ++i)
+        {
+            char &c = wrong[5 + i % secretChars];
+            c = c == 'V' ? '0' : 'V';
+            board.now += 20;
+            assert(board.confirm(wrong) == Taken::Dropped && phase(board) == Phase::OnTrial);
+        }
+        assert(board.sent.size() - before == answerLimit && board.sent.back() == "#005 NOT CONFIRMED" && board.locked);
+        assert(board.confirm(right) == Taken::Yes && board.sent.back() == "#005 CONFIRMED" && board.flash == changed);
+    }
+    {
+        // Several messages between two polls: a wrong one before or after does not hide the right one.
+        for (const bool first : {false, true})
+        {
+            FakeBoard board;
+            board.batch(5, trial);
+            board.pass(20);
+            board.confirmation.follow(board.session->confirmable());
+            const std::string wrong = "#005!" + std::string(secretChars, '8');
+            board.confirmation.receive("K1ABC", (first ? wrong : right).c_str(), board.now);
+            board.confirmation.receive("K1ABC", (first ? right : wrong).c_str(), board.now);
+            const Event event = board.confirmation.poll();
+            assert(event.kind == Kind::Confirmed && board.confirmation.poll().kind == Kind::NotConfirmed);
+            assert(board.confirmation.poll().kind == Kind::None);
+            // It came in time, but the trial has ended meanwhile.
+            board.pass(600);
+            assert(board.order.back() == 'R');
+            board.session->handle(event, board.now);
+            assert(board.flash == old && board.ram == old && phase(board) == Phase::Idle);
+        }
+    }
+    for (const bool works : {false, true})
+    {
+        // Flash fails. The confirmation counts, and the device tries again by itself until the time is over.
+        FakeBoard board;
+        board.batch(5, trial);
+        board.pass(20);
+        board.flashWorks = false;
+        assert(board.confirm(right) == Taken::Yes && board.sent.back() == "#005 NOT SAVED YET, TRYING AGAIN");
+        const size_t sent = board.sent.size();
+        board.pass(200);
+        assert(board.confirm(right) == Taken::Yes && phase(board) == Phase::Saving && board.locked && board.sent.size() == sent);
+        assert(board.flash == old && board.session->status(board.now).secondsLeft < 400);
+        board.flashWorks = works;
+        board.pass(400);
+        assert(board.flash == (works ? changed : old) && (board.order.back() == 'R') == !works);
+        assert((board.sent.back() == "#005 CONFIRMED") == works && board.radio == board.flash);
     }
     // Without a confirmation the old values return after 10 minutes, and after a power cut at any time.
     for (uint32_t cut = 0; cut <= 700; ++cut)
@@ -790,27 +898,31 @@ static void testSession()
         const bool returned = board.order.back() == 'R';
         assert(board.flash == old && returned == (cut >= 608) && (returned || cut < 7 || board.radio == changed));
         board.restart();
-        assert(board.radio == old && board.ram == old && !board.held);
+        assert(board.radio == old && board.ram == old && !board.locked);
     }
     {
-        // It does not start if the old values are not safe.
+        // Something is only in RAM. A trial would lose it or keep it, so it does not start.
         FakeBoard board;
-        board.flashWorks = false;
+        board.ram["DIGI_EN"] = "1";
         board.batch(5, trial);
         board.pass(100);
-        assert(board.sent.back() == "#005 OLD SETTINGS NOT SAVED" && board.radio == old && !board.held && board.session->ready());
+        assert(board.sent.back() == "#005 NOT STARTED, SAVE THE SETTINGS IN USE FIRST" && board.sent.size() == 1);
+        assert(board.flash == old && board.ram["DIGI_EN"] == "1" && board.radio == old && !board.locked && board.session->ready());
+        board.batch(6, "AT+SAVECONFIG");
+        board.batch(7, trial);
+        assert(board.sent.back() == "#007 TRIAL, CONFIRM WITHIN 10 MIN");
     }
     for (const bool works : {false, true})
     {
         // A command that fails, or a radio that refuses the settings: straight back.
         FakeBoard board;
         board.radioWorks = works;
-        board.batch(5, works ? "AT+RF_FREQ=433.775^AT+RF_BW=9^AT" : trial);
+        board.batch(5, works ? trialOf(secret, "AT+RF_FREQ=433.775^AT+RF_BW=9^AT").c_str() : trial);
         board.pass(8);
         assert(board.sent.back() == (works ? "#005 1/3 OK^ERR" : "#005 RADIO REFUSED THE SETTINGS"));
-        assert(!board.session->ready() && board.order.back() == 'r');
+        assert(!board.session->ready() && board.order.back() == 'r' && board.confirm(right) == Taken::Dropped);
         board.pass(10);
-        assert(board.order.back() == 'R' && board.radio == old && board.ram == old);
+        assert(board.order.back() == 'R' && board.radio == old && board.ram == old && board.flash == old);
     }
     {
         // The radio stays busy: a retry, and then nothing changes.
@@ -818,9 +930,10 @@ static void testSession()
         board.radioFree = false;
         board.batch(5, trial);
         board.pass(60);
-        assert(board.session->status(board.now).phase == Phase::Announced && board.ram == old);
+        assert(phase(board) == Phase::Announced && board.ram == old);
         board.pass(60);
-        assert(board.sent.back() == "#005 RADIO BUSY" && board.session->ready() && !board.held && board.ram == old);
+        assert(board.sent.back() == "#005 RADIO BUSY" && board.session->ready() && !board.locked && board.ram == old);
+        assert(board.confirm(right) == Taken::Dropped);
         board.radioFree = true;
         board.batch(6, trial);
         board.pass(20);
@@ -830,6 +943,63 @@ static void testSession()
         board.pass(20);
         assert(board.order.back() == 'R' && board.radio == old);
     }
+}
+
+// The script and the device must agree about the secret of a real batch.
+static void testConfirmation()
+{
+    std::vector<std::string> parts;
+    for (const char *line = trialPackets; *line; line = strchr(line, '\n') + 1)
+        parts.push_back(std::string(strstr(line, "::") + 12, strchr(line, '\n')));
+    Device device(lossKey);
+    const Event event = device.send("N0CALL-7", parts);
+    assert(event.kind == Kind::Run && planOf(event.text) == Plan::Trial);
+    uint32_t index;
+    const char *secret;
+    assert(readConfirmation(trialConfirm, index, secret) && index == event.index);
+    char hash[trialHashChars + 1];
+    hashSecret(event.scope, secret, hash);
+    assert(!strncmp(hash, trialHash(event.text), trialHashChars));
+
+    // Any other key, device or index gives another hash. So does any other secret.
+    for (size_t i = 0; event.scope[i]; ++i)
+    {
+        std::string scope = event.scope;
+        scope[i] ^= 1;
+        hashSecret(scope.c_str(), secret, hash);
+        assert(strncmp(hash, trialHash(event.text), trialHashChars));
+    }
+    Trial trial;
+    trial.index = index;
+    strcpy(trial.scope, event.scope);
+    memcpy(trial.hash, trialHash(event.text), trialHashChars);
+    Confirmation confirmation;
+    confirmation.follow(&trial);
+    for (size_t i = 0; i < secretChars; ++i)
+        for (const char c : std::string(base32Digits))
+        {
+            std::string text = trialConfirm;
+            const bool same = text[5 + i] == c;
+            text[5 + i] = c;
+            assert(confirmation.receive("N0CALL-7", text.c_str(), 0) == (same ? Taken::Yes : Taken::Dropped));
+        }
+    // Every character of the hash counts.
+    for (size_t i = 0; i < trialHashChars; ++i)
+    {
+        Trial other = trial;
+        other.hash[i] = other.hash[i] == '0' ? '1' : '0';
+        confirmation.follow(&other);
+        assert(confirmation.receive("N0CALL-7", trialConfirm, 0) == Taken::Dropped);
+    }
+    confirmation.follow(&trial);
+    confirmation.follow(nullptr);
+    assert(confirmation.receive("N0CALL-7", trialConfirm, 0) == Taken::Dropped);
+    // Everything else is chat, or a part of a batch.
+    const std::string text = trialConfirm;
+    for (const std::string &other : {std::string(), std::string("#"), std::string("#001"), std::string("#001!"), text.substr(0, text.size() - 1),
+                                     text + "0", text + " ", "#00w" + text.substr(4), "#001 " + text.substr(5), "#001!w" + text.substr(6)})
+        assert(confirmation.receive("N0CALL-7", other.c_str(), 0) == Taken::Chat);
+    assert(device.take("N0CALL-7", text) == Taken::Chat && confirmation.receive("N0CALL-7", parts[0].c_str(), 0) == Taken::Chat);
 }
 
 static std::string join(const std::vector<std::string> &lines, const char *end = "\n")
@@ -894,6 +1064,7 @@ static void testSender()
 {
     using State = BatchSender::State;
     BatchSender sender;
+    assert(sender.confirm(trialConfirm, strlen(trialConfirm), 0) == PasteError::NoParts);
     unsigned line;
     char out[replyChars + 1];
     const std::string text = join(three.parts);
@@ -931,9 +1102,33 @@ static void testSender()
     pass(300);
     assert(sent.empty() && sender.progress(now).state == State::Answered && !strcmp(sender.progress(now).answer, "3/3 OK^OK^1"));
     // The second answer of a trial comes after the first.
-    assert(sender.start(defaultPace, now) && sender.receive("N0CALL-10", "#001 TRIAL, NEEDS AT+CONFIRM=001 IN 10 MIN", now));
+    const char *const trial = "#001 TRIAL, CONFIRM WITHIN 10 MIN";
+    assert(sender.start(defaultPace, now) && sender.receive("N0CALL-10", trial, now));
     assert(sender.progress(now).state == State::Answered && sender.receive("N0CALL-10", "#001 RADIO BUSY", now));
     assert(sender.progress(now).state == State::Refused);
+    assert(sender.receive("N0CALL-10", "#001 1/1 OK", now) && sender.receive("N0CALL-10", trial, now));
+    assert(!strcmp(sender.progress(now).answer, "1/1 OK")); // The first answer again does not hide the second.
+
+    // The confirmation repeats until the device says CONFIRMED.
+    const std::string secret(secretChars, 'V'), right = "#001!" + secret;
+    const auto confirm = [&](const std::string &line) { return sender.confirm(line.data(), line.size(), now); };
+    assert(confirm("#002!" + secret) == PasteError::TwoBatches && confirm(right + "V") == PasteError::NotAPart);
+    assert(confirm(three.parts[0]) == PasteError::NotAPart && confirm("") == PasteError::NotAPart);
+    assert(confirm("N0CALL-7>APE32L::N0CALL-11:" + right) == PasteError::WrongTarget);
+    assert(confirm("N0CALL-8>APE32L::N0CALL-10:" + right) == PasteError::WrongSender);
+    assert(confirm("N0CALL-7>APE32L::N0CALL-10:" + right) == PasteError::None && confirm(right) == PasteError::Busy);
+    sender.cancel(now);
+    assert(confirm(" " + right + "\r\n") == PasteError::None);
+    pass(61);
+    assert((sent == std::vector<std::string>{right, right, right}));
+    assert(sender.receive("N0CALL-10", "#001 1/1 OK", now) && sender.receive("N0CALL-10", "#001 NOT CONFIRMED", now));
+    assert(sender.receive("N0CALL-10", "#001?*", now) && sender.progress(now).state == State::Confirming);
+    assert(sender.receive("N0CALL-10", "#001 CONFIRMED", now) && sender.progress(now).state == State::Answered);
+    assert(sender.receive("N0CALL-10", "#001 1/1 OK", now) && !strcmp(sender.progress(now).answer, "CONFIRMED"));
+    pass(100);
+    assert(sent.empty() && confirm(right) == PasteError::None);
+    pass(600);
+    assert(sent.size() == confirmLimit && sender.progress(now).state == State::NoAnswer);
     // Without any answer it stops after a few rounds. With endless requests it stops too.
     const uint32_t start = now;
     assert(sender.start(defaultPace, now));
@@ -949,88 +1144,134 @@ static void testSender()
     assert(count == sendFactor * three.parts.size() && sender.progress(now).state == State::NoAnswer);
 }
 
-// Both ends over one half duplex channel that loses messages. Prints the cost of a batch.
-static void testLossyChannel()
+// Milliseconds on the air for a message in a LoRa APRS frame: 125 kHz, 4/5,
+// 8 symbols of preamble, 3 bytes in front of a header with one digipeater.
+static uint32_t airtime(unsigned sf, size_t text)
 {
-    constexpr uint32_t air = 4100; // A message at SF12, 125 kHz.
+    const int bits = 8 * (3 + strlen("N0CALL-7>APE32L,WIDE1-1::N0CALL-10:") + text), slow = sf > 10 ? 2 : 0;
+    const int blocks = std::max(0, (bits - 4 * static_cast<int>(sf) + 28 + 16 + 4 * static_cast<int>(sf - slow) - 1) / (4 * static_cast<int>(sf - slow)));
+    return static_cast<uint32_t>((8 + 4.25 + 8 + 5 * blocks) * (1 << sf) / 125 + 0.5);
+}
+
+// Both ends over one half duplex channel that loses messages, as somebody would
+// do it who acts at once. whole: a trial and its confirmation, not only a batch.
+static void channel(unsigned sf, uint32_t pace, unsigned loss, bool whole)
+{
+    using State = BatchSender::State;
+    constexpr int trials = 400;
     std::mt19937 random(1);
-    struct Packet { uint32_t start; bool toDevice, repeat; std::string text; };
-    for (const unsigned loss : {0u, 10u, 20u})
+    struct Packet { uint32_t at; bool toDevice; std::string text; };
+    std::vector<unsigned> messages, seconds, used;
+    unsigned returned = 0, onAir = 0;
+    for (int trial = 0; trial < trials; ++trial)
     {
-        constexpr int trials = 400;
-        std::vector<unsigned> messages, seconds, answers;
-        int completed = 0;
-        for (int trial = 0; trial < trials; ++trial)
+        Device device(lossKey);
+        FakeBoard board;
+        board.now = 0;
+        BatchSender sender;
+        unsigned line, sent = 0;
+        const char *const batch = whole ? trialPackets : lossyPackets;
+        assert(sender.load(batch, strlen(batch), "", "N0CALL-7", line) == PasteError::None);
+        std::vector<Packet> queue, flying; // The device repeats a checked answer every 30 s, 3 times, until it gets an ACK.
+        uint32_t now = 0, free = 0, changed = 0;
+        size_t taken = 0;
+        bool confirming = false, done = false;
+        const auto transmit = [&](bool toDevice, const std::string &text) {
+            // An ACK is only "ack12". The rest of its text here tells what it is for.
+            free = now + airtime(sf, text.compare(0, 3, "ack") ? text.size() : 5);
+            onAir += free - now;
+            flying.push_back({free, toDevice, text});
+        };
+        sender.start(pace, now);
+        for (; !done && now < 3600000 && board.order.find('R') == std::string::npos; now += 100)
         {
-            Device device(lossKey);
-            FakeBoard board;
-            BatchSender sender;
-            unsigned line;
-            assert(sender.load(lossyPackets, strlen(lossyPackets), "", "N0CALL-7", line) == PasteError::None);
-            std::vector<Packet> queue; // Waiting on the device side. The result repeats every 30 s, 3 times, without an ACK.
-            uint32_t now = 0, free = 0;
-            size_t taken = 0;
-            unsigned replies = 0;
-            const auto lost = [&] { return random() % 100 < loss; };
-            std::vector<Packet> flying;
-            sender.start(defaultPace, now);
-            while (sender.progress(now).seconds < 3600 && (sender.progress(now).state == BatchSender::State::Sending || sender.progress(now).state == BatchSender::State::Waiting))
+            for (size_t i = 0; i < flying.size();)
             {
-                for (size_t i = 0; i < flying.size();)
+                if (now < flying[i].at) { ++i; continue; }
+                const Packet packet = flying[i];
+                flying.erase(flying.begin() + i);
+                if (random() % 100 < loss)
+                    continue;
+                if (!packet.toDevice)
                 {
-                    if (now < flying[i].start + air) { ++i; continue; }
-                    const Packet packet = flying[i];
-                    flying.erase(flying.begin() + i);
-                    if (lost())
-                        continue;
-                    if (packet.toDevice)
+                    sender.receive("N0CALL-10", packet.text.c_str(), now);
+                    if (packet.text.find('?') == std::string::npos)
+                        queue.push_back({now, true, "ack" + packet.text});
+                }
+                else if (!packet.text.compare(0, 3, "ack"))
+                    queue.erase(std::remove_if(queue.begin(), queue.end(), [&](const Packet &q) { return "ack" + q.text == packet.text; }), queue.end());
+                else
+                {
+                    board.confirmation.follow(board.session->confirmable());
+                    if (board.confirmation.receive("N0CALL-7", packet.text.c_str(), now) == Taken::Chat)
                         device.offer("N0CALL-7", packet.text);
-                    else
-                        sender.receive("N0CALL-10", packet.text.c_str(), now);
                 }
-                char out[replyChars + 1];
-                if (sender.poll(now, now >= free, out))
-                {
-                    flying.push_back({now, true, false, out});
-                    free = now + air;
-                }
-                device.now = now;
-                board.session->handle(device.receiver->poll(now, device.clock), now);
-                board.session->poll(now);
-                board.busy = false;
-                for (; taken < board.sent.size(); ++taken)
-                {
-                    const bool repeat = board.sent[taken].find('?') == std::string::npos;
-                    for (uint32_t copy = 0; copy < (repeat ? 4u : 1u); ++copy)
-                        queue.push_back({now + copy * 30000, false, repeat, board.sent[taken]});
-                }
-                for (size_t i = 0; i < queue.size(); ++i)
-                    if (now >= queue[i].start && now >= free)
-                    {
-                        queue[i].start = now;
-                        flying.push_back(queue[i]);
-                        queue.erase(queue.begin() + i);
-                        free = now + air;
-                        ++replies;
-                        break;
-                    }
-                now += 100;
+            }
+            char out[replyChars + 1];
+            if (sender.poll(now, now >= free, out))
+            {
+                transmit(true, out);
+                ++sent;
             }
             const auto progress = sender.progress(now);
-            if (progress.state != BatchSender::State::Answered)
-                continue;
-            ++completed;
-            messages.push_back(progress.sent);
-            answers.push_back(replies);
-            seconds.push_back(progress.seconds);
+            if (progress.state == State::Answered && whole && !confirming && !strncmp(progress.answer, "1/1", 3))
+            {
+                confirming = true;
+                assert(sender.confirm(trialConfirmPacket, strlen(trialConfirmPacket), now) == PasteError::None);
+            }
+            else if (progress.state == State::NoAnswer || (progress.state == State::Answered && (!whole || !strcmp(progress.answer, "CONFIRMED"))))
+                done = true;
+
+            device.now = now;
+            board.now = now;
+            board.session->handle(board.confirmation.poll(), now);
+            if (board.session->ready())
+                board.session->handle(device.receiver->poll(now, device.clock), now);
+            board.busy = now < free || std::any_of(queue.begin(), queue.end(), [&](const Packet &q) { return !q.toDevice && now >= q.at; });
+            board.session->poll(now);
+            changed = changed ? changed : board.order.find('a') != std::string::npos ? now : 0;
+            for (; taken < board.sent.size(); ++taken)
+                for (uint32_t copy = 0; copy < (board.sent[taken].find('?') == std::string::npos ? 4u : 1u); ++copy)
+                    queue.push_back({now + copy * 30000, false, board.sent[taken]});
+            for (size_t i = 0; i < queue.size(); ++i)
+                if (now >= queue[i].at && now >= free)
+                {
+                    const Packet packet = queue[i];
+                    queue.erase(queue.begin() + i);
+                    transmit(packet.toDevice, packet.text);
+                    break;
+                }
         }
-        const auto mean = [](const std::vector<unsigned> &v) { double sum = 0; for (unsigned x : v) sum += x; return sum / v.size(); };
-        std::sort(seconds.begin(), seconds.end());
-        std::sort(messages.begin(), messages.end());
-        printf("Loss %2u %%: %d of %d answered, %.1f messages (95 %%: %u) and %.1f answers, %.0f s (95 %%: %u s)\n", loss, completed, trials,
-               mean(messages), messages[messages.size() * 95 / 100], mean(answers), mean(seconds), seconds[seconds.size() * 95 / 100]);
-        assert(completed >= trials * 98 / 100 && (loss || messages.back() == lossy.parts.size()));
+        returned += whole && board.flash["RF_FREQ"] != "433.775";
+        if (sender.progress(now).state != State::Answered || (whole && !confirming) || !done)
+            continue;
+        messages.push_back(sent);
+        seconds.push_back(now / 1000);
+        used.push_back((now - changed) / 1000);
     }
+    for (auto *list : {&messages, &seconds, &used})
+        std::sort(list->begin(), list->end());
+    const auto mean = [](const std::vector<unsigned> &v) { double sum = 0; for (unsigned x : v) sum += x; return sum / v.size(); };
+    const auto high = [](const std::vector<unsigned> &v) { return v[v.size() * 95 / 100]; };
+    printf("%s SF%-2u pace %4.1f s, loss %2u %%: %zu of %d done, %.1f messages (95 %%: %u), %.0f s (95 %%: %u)", whole ? "Trial" : "Batch", sf,
+           pace / 1000.0, loss, messages.size(), trials, mean(messages), high(messages), mean(seconds), high(seconds));
+    if (whole)
+        printf(", confirmed %.0f s (95 %%: %u, most: %u) after the change, %u returned", mean(used), high(used), used.back(), returned);
+    printf(", %.0f s on the air\n", onAir / 1000.0 / trials);
+    assert(messages.size() >= trials * 97 / 100);
+}
+
+static void testLossyChannel()
+{
+    assert(airtime(12, 67) == 4104);
+    for (const bool whole : {false, true})
+        for (const unsigned loss : {0u, 10u, 20u})
+            channel(12, defaultPace, loss, whole);
+    // Without a digipeater nobody repeats the messages, so the pause can be shorter. Faster modes need less.
+    channel(12, 6000, 0, true);
+    channel(12, 6000, 20, true);
+    channel(9, minPace, 0, true);
+    channel(9, minPace, 20, true);
 }
 
 int main()
@@ -1049,6 +1290,7 @@ int main()
     testRandomInput();
     testCommands();
     testSession();
+    testConfirmation();
     testPaste();
     testSender();
     testLossyChannel();

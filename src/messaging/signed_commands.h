@@ -13,12 +13,17 @@ constexpr size_t replyChars = 67; // The longest APRS message text.
 enum class Rule : uint8_t { Refused, Run, Trial };
 Rule ruleOf(const char *command);
 
+// A batch for a trial starts with "AT+TRIAL=<hash>^". The hash belongs to the
+// secret that confirms the trial, see signed_confirmation.h.
+constexpr size_t trialHashChars = 39; // 192 bits in base 32.
+// Points to the hash, or nullptr if the batch does not start this way.
+const char *trialHash(const char *commands);
+
 // What a whole batch is. Refused: it has a command that is not allowed,
-// something after a restart, or a command that would save or end a trial
-// together with one that needs it. Confirm: it is only AT+CONFIRM=<index of
-// the batch on trial>, and confirms gets that index.
-enum class Plan : uint8_t { Refused, Run, Trial, Confirm };
-Plan planOf(const char *commands, uint32_t &confirms);
+// something after a restart, a command that would save or end a trial together
+// with one that needs it, or not exactly the start that belongs to its commands.
+enum class Plan : uint8_t { Refused, Run, Trial };
+Plan planOf(const char *commands);
 
 class Executor
 {
@@ -33,7 +38,8 @@ protected:
 
 struct Outcome
 {
-    // "#00A 2/2 OK^1": commands that ran of all, then their replies.
+    // "#00A 2/2 OK^1": commands that ran of all, then their replies. The start
+    // of a trial does not count as a command.
     char reply[replyChars + 1];
     bool restart;  // The batch ended with AT+RESET. Send the reply first.
     bool complete; // No command failed or was refused.

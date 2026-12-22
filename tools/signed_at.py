@@ -9,6 +9,7 @@ SP 800-208). It stays safe against a quantum computer and needs only Python 3.
     signed_at.py sign --key my.key --from N0CALL --to N0CALL-10 \\
         --device A1B2C3D4E5F6 "AT+DIGI_EN=1" "AT+SAVECONFIG"
     signed_at.py resend --key my.key 004 BDz              (parts the device misses)
+    signed_at.py confirm --key my.key 004                 (keep settings on trial)
     signed_at.py status --key my.key
 
 Every signature uses up one index of the key. Using an index twice lets others
@@ -37,8 +38,11 @@ CHAINS = 26  # 24 for the message hash, 2 for its checksum.
 OTS_TYPE = 8  # LMOTS_SHA256_N24_W8
 LMS_TYPES = {5: 0x0A, 10: 0x0B}  # Tree height: LMS_SHA256_M24_H5 and _H10
 
-# These must match src/messaging/signed_batch.h and signed_commands.cpp. A test compares them.
+# These must match src/messaging/signed_*.h and signed_*.cpp. A test compares them.
 LABEL = "ESP32APRS signed AT 3"
+CONFIRM_LABEL = "ESP32APRS confirm trial 3"
+SECRET_CHARS = 32  # 160 random bits.
+HASH_CHARS = 39  # 192 bits.
 PART_CHARS = 62
 EXPIRY_CHARS = 4
 CHECK_CHARS = 6
@@ -174,11 +178,6 @@ def callsign(text):
     return call
 
 
-def confirmed_index(command):
-    match = re.fullmatch(r"AT\+CONFIRM=([0-9A-V]{3})", command)
-    return index_value(match[1]) if match else None
-
-
 def rule_of(command):
     if command in ("AT", "AT+SAVECONFIG", "AT+RESET", "AT+RESTART") or re.fullmatch(r"AT\+[A-Z0-9_]+\?", command):
         return "run"
@@ -199,6 +198,16 @@ def is_trial(commands):
     return any(rule_of(command) == "trial" for command in commands)
 
 
+def trial_start(hashed):
+    """What a batch for a trial has before its commands."""
+    return f"AT+TRIAL={hashed}{SEPARATOR}"
+
+
+def secret_hash(key_id, device, q, secret):
+    text = f"{CONFIRM_LABEL}\n{key_id.hex()}\n{device}\n{q}\n{secret}"
+    return base32(int.from_bytes(digest(text.encode()), "big"), HASH_CHARS)
+
+
 def join_commands(commands):
     cleaned = [c.strip() for c in commands]
     for command in cleaned:
@@ -206,20 +215,19 @@ def join_commands(commands):
             raise Stop(f"'{command}' does not start with AT or is not plain ASCII")
         if re.search(r"[{|~^]", command):
             raise Stop(f"'{command}' has one of {{ | ~ ^, which these messages cannot carry")
-        if confirmed_index(command) is not None:
-            if len(cleaned) > 1:
-                raise Stop("AT+CONFIRM must be the only command")
-        elif rule_of(command) == "refused":
+        if rule_of(command) == "refused":
             raise Stop(f"The device does not take '{command}' this way. See doc/firmware-signed-at.md for the list")
     if any(c in ("AT+RESET", "AT+RESTART") for c in cleaned[:-1]):
         raise Stop("AT+RESET must be the last command")
     if is_trial(cleaned) and {"AT+SAVECONFIG", "AT+RESET", "AT+RESTART"} & set(cleaned):
-        raise Stop("A setting that can cut the connection is on trial first. Leave out AT+SAVECONFIG and AT+RESET, "
-                   "and confirm it with AT+CONFIRM")
+        raise Stop("A setting that can cut the connection is on trial first. Leave out AT+SAVECONFIG and AT+RESET. "
+                   "The device saves the settings when you confirm them")
     text = SEPARATOR.join(cleaned)
-    if len(text) > COMMAND_CHARS:
-        raise Stop(f"{len(text)} characters of commands: one batch holds {COMMAND_CHARS}")
-    if not all(piece.strip() for piece in split("x" * HEAD_CHARS + text)):
+    start = trial_start("0" * HASH_CHARS) if is_trial(cleaned) else ""
+    if len(start + text) > COMMAND_CHARS:
+        raise Stop(f"{len(text)} characters of commands: one batch holds {COMMAND_CHARS - len(start)}"
+                   f"{' if it needs a trial' if start else ''}")
+    if not all(piece.strip() for piece in split("x" * HEAD_CHARS + start + text)):
         raise Stop("Too many spaces in a row")
     return text
 
@@ -328,7 +336,9 @@ class KeyFile:
     def save(self):
         write_durably(self.path, json.dumps(self.data, indent=1) + "\n")
 
-    def take_index(self):
+    def take_index(self, batch):
+        """Use up the next index. What is known of its batch, with the secret of
+        a trial, gets to disk in the same write."""
         self.require_record()
         if self.recorded() > self.next:
             raise Stop(
@@ -338,6 +348,10 @@ class KeyFile:
         if self.next >= self.total:
             raise Stop("This key has no signatures left. Make a new key and upload it.")
         q = self.next
+        batches = self.data["batches"]
+        batches[index_text(q)] = batch
+        while len(batches) > 8:
+            del batches[next(iter(batches))]
         self.set_next(q + 1)
         return q
 
@@ -447,34 +461,35 @@ def sign(args):
         if trial:
             print("This can cut the connection. The device takes the old settings back after 10 minutes, unless you confirm.",
                   file=sys.stderr)
-        confirms = confirmed_index(commands)
-        if confirms is not None and confirms >= key.next:
-            raise Stop(f"Batch {index_text(confirms)} does not exist yet")
-        confirm(f"This uses 1 of {key.total - key.next} signatures. Sign? [y/N] ", "y", args.yes)
+        ask(f"This uses 1 of {key.total - key.next} signatures. Sign? [y/N] ", "y", args.yes)
         key.data["devices"][args.to] = device
-        q = key.take_index()  # On disk before the signature exists.
+        # Only this file has the secret until the owner confirms the trial.
+        secret = base32(secrets.randbits(5 * SECRET_CHARS), SECRET_CHARS) if trial else None
+        batch = {"to": args.to, "from": args.source, "secret": secret}
+        q = key.take_index(batch)  # On disk before the signature exists.
+        if trial:
+            commands = trial_start(secret_hash(key.key_id, device, q, secret)) + commands
         message = signed_text(device, args.source, q, expiry, commands)
         short = sign_message(key.key_id, key.seed, key.nodes, q, secrets.token_bytes(N), message)
         if not verify_message(key.public(), q, short, message):
             raise Stop(f"The new signature is wrong, so it is not shown. Is {key.path} damaged?")
         parts = make_parts(q, expiry, commands, short)
-        # The same signature cannot be made again, so keep the last few batches.
-        batches = key.data["batches"]
-        batches[index_text(q)] = {"to": args.to, "from": args.source, "parts": parts}
-        while len(batches) > 8:
-            del batches[next(iter(batches))]
+        # The same signature cannot be made again, so keep it for "resend".
+        batch["parts"] = parts
         key.save()
         print(f"Batch {index_text(q)} from {args.source} to {args.to} (device {device}): {len(parts)} messages. {left(key)}",
               file=sys.stderr)
         if trial:
-            print(f'When the device answers with the new settings, sign this next: "AT+CONFIRM={index_text(q)}"', file=sys.stderr)
+            count = len(args.commands)
+            print(f"The device answers twice: TRIAL with the old settings, then {count}/{count} with the new ones. ONLY when you have\n"
+                  f"seen that it still answers with the new ones, run: confirm --key {key.path} {index_text(q)}", file=sys.stderr)
         show(parts, parts, args)
 
 
 def resend(args):
     with open_key(args.key) as key:
         batch = key.data["batches"].get(args.batch)
-    if not batch:
+    if not batch or "parts" not in batch:
         raise Stop(f"Batch {args.batch} is not stored. Sign the commands again.")
     parts = batch["parts"]
     wanted = args.parts or "".join(parts)
@@ -483,6 +498,19 @@ def resend(args):
         raise Stop(f"Batch {args.batch} has no part {' '.join(unknown)}. Its parts are {''.join(parts)}")
     args.to, args.source = batch["to"], batch["from"]
     show(parts, wanted, args)
+
+
+def confirm(args):
+    with open_key(args.key) as key:
+        batch = key.data["batches"].get(args.batch)
+    if not batch or not batch.get("secret"):
+        raise Stop(f"Batch {args.batch} is not a trial, or not one of the last 8 batches")
+    print(f"This makes the settings of batch {args.batch} permanent on {batch['to']}. Send it ONLY if you have seen that the\n"
+          "device still answers since it changed them. If it cannot be reached, do nothing: the old settings come\n"
+          "back 10 minutes after the change. You can send this message again until the device answers CONFIRMED.", file=sys.stderr)
+    ask(f"Has {batch['to']} answered with the new settings? [y/N] ", "y", args.yes)
+    args.to, args.source = batch["to"], batch["from"]
+    show({"!": f"#{args.batch}!{batch['secret']}"}, "!", args)
 
 
 def status(args):
@@ -517,12 +545,12 @@ def takeover(args):
         print(f"Key {key.data['id'][:8]} moves to this computer. Indexes below {index} will never be used here.\n"
               "If the old computer signs with it again, or signed with a higher index, others can forge commands.\n"
               "Delete the key file there first.", file=sys.stderr)
-        confirm("Type MOVE to go on: ", "MOVE", args.yes)
+        ask("Type MOVE to go on: ", "MOVE", args.yes)
         key.set_next(index)
         print(left(key))
 
 
-def confirm(question, answer, already):
+def ask(question, answer, already):
     if already:
         return
     if not sys.stdin.isatty():
@@ -560,6 +588,10 @@ def main(argv=None):
     entry.add_argument("batch", help="the 3 characters after the '#'")
     entry.add_argument("parts", nargs="?", help="letters the device asked for (default: all)")
     entry.add_argument("--tnc2", action="store_true", help="print whole packets, not only the message text")
+    entry = action(confirm, "print the message that keeps the settings of a trial, as often as you like")
+    entry.add_argument("batch", help="the 3 characters after the '#'")
+    entry.add_argument("--yes", action="store_true", help="do not ask, for use in scripts")
+    entry.add_argument("--tnc2", action="store_true", help="print a whole packet, not only the message text")
     action(status, "show how many signatures are left")
     entry = action(skip, "mark all indexes below INDEX as used, for example after restoring a backup")
     entry.add_argument("index", type=int, metavar="INDEX")

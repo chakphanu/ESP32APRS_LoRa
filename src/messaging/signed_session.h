@@ -3,19 +3,22 @@
 #include "core/fsm.h"
 #include "signed_batch.h"
 #include "signed_commands.h"
+#include "signed_confirmation.h"
 
 // What a device does with the events of a Receiver: it answers, runs commands,
 // restarts after the answer has left, and puts settings on trial that can cut
 // the connection. Has no I/O and no clock of its own. One task calls it.
 //
-// A trial never writes its values to flash. The old values are saved before
-// it, and saving stays blocked until a signed AT+CONFIRM=<index of the trial>
-// arrives. Without one the device restarts after 10 minutes. A restart for any
-// other reason, such as a power cut, brings the old values back as well.
+// A trial never writes its values to flash, and neither what was only in RAM
+// before it: it starts only if flash already has the settings in use. Saving
+// stays blocked until the confirmation arrives. Without one the device
+// restarts after 10 minutes. A restart for any other reason, such as a power
+// cut, brings the old values back as well.
 namespace fw::signed_at {
 constexpr uint32_t trialTime = 10 * 60000; // From the change until the confirmation.
 constexpr uint32_t replySettle = 2000;     // The queue stays empty this long.
 constexpr uint32_t replyLimit = 60000;     // Then go on, although an answer may be lost.
+constexpr uint32_t saveGap = 30000;        // Before another try to save confirmed settings.
 constexpr uint32_t changeLimit = 120000;   // For the radio to become free, with the time above.
 
 class Board : public Executor
@@ -25,11 +28,14 @@ public:
     // because nobody has checked who asked for it.
     virtual void reply(const char *to, const char *text, bool repeat) = 0;
     virtual bool txIdle() = 0;
-    // Write the present settings to flash. False if not certain.
-    virtual bool saveSettings() = 0;
-    // While held, no other part of the firmware may write settings to flash.
+    // From now on nobody may write settings to flash. False, and no change, if
+    // flash does not have exactly the settings in use, or a save is on its way.
     // A restart must still be possible.
-    virtual void holdSaves(bool hold) = 0;
+    virtual bool lockSettings() = 0;
+    virtual void unlockSettings() = 0;
+    // Write the settings in use to flash and unlock. False if not certain:
+    // they stay locked.
+    virtual bool keepSettings() = 0;
     // Take the radio, so that it never works with half of the new settings.
     // False if it is busy. endChange() follows every success. It gives the
     // radio back, after a setup with the new settings if apply is true.
@@ -50,7 +56,8 @@ class Session
 public:
     explicit Session(Board &board) : board(board) {}
 
-    // Poll the receiver only when this is true. Parts can always come in.
+    // Poll the receiver only when this is true. Parts can always come in, and
+    // a Confirmation is always polled.
     bool ready() const { return machine.state() == Phase::Idle || machine.state() == Phase::OnTrial; }
     void handle(const Event &event, uint32_t now);
     // Call at least once per second, also while the feature is switched off.
@@ -65,17 +72,24 @@ public:
     };
     Status status(uint32_t now) const;
 
+    // For Confirmation::follow() after every poll(). A trial can be confirmed
+    // only while its settings are in use, so not before the owner has seen them
+    // work. After that a repeated confirmation still gets its answer.
+    const Trial *confirmable() const;
+
 private:
     void run(const Event &event, uint32_t now);
     void answer(const char *to, uint32_t index, const char *text);
     void change(uint32_t now);
+    void keep(uint32_t now);
     void send(Signal signal, uint32_t now);
     bool replyLeft(uint32_t now);
 
     Board &board;
     fsm::Machine<Phase, Signal, Cause> machine{Phase::Idle, Signal::Init, Cause::Initial, 0};
     // The batch on trial.
-    uint32_t index = 0, applied = 0;
+    Trial trial;
+    uint32_t applied = 0, tried = 0; // The change, and the last try to save it.
     char sender[callSize] = {};
     char commands[commandChars + 1] = {};
     // The wait for an answer to leave.

@@ -58,6 +58,12 @@ big_one = key("lossKey", 10)
 batch("lossy", big_one, "N0CALL-7", "N0CALL-10", "AT+DIGI_EN=1", "AT+SAVECONFIG")
 packets = run("resend", "--key", big_one, "000", "--tnc2")
 out.append(f"static const char lossyPackets[] = {text(packets).replace(chr(10), chr(92) + 'n')};")
+# A trial, and the message that confirms it.
+trial = run("sign", "--yes", "--tnc2", "--key", big_one, "--from", "N0CALL-7", "--to", "N0CALL-10", "AT+RF_FREQ=433.775")
+out.append(f"static const char trialPackets[] = {text(trial).replace(chr(10), chr(92) + 'n')};")
+for name, option in (("trialConfirm", []), ("trialConfirmPacket", ["--tnc2"])):
+    line = run("confirm", "--yes", "--key", big_one, *option, "001").strip()
+    out.append(f"static const char {name}[] = {text(line)};")
 out.append(f"static const char smallKeyLater[] = {text(run('export', '--key', small).strip())};")
 big = key("bigKey", 10)
 run("skip", "--key", big, "1023")

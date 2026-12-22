@@ -39,7 +39,9 @@ Decision decide(Phase phase, Signal signal)
         if (signal == Signal::Saved)
             return Decision::transition(Phase::Idle, Cause::Confirmed);
         if (signal == Signal::NotSaved)
-            return Decision::transition(Phase::OnTrial, Cause::SaveFailed); // The time goes on.
+            return Decision::retry(Cause::SaveFailed);
+        if (signal == Signal::Timeout)
+            return Decision::transition(Phase::Restarting, Cause::SaveFailed);
         break;
     case Phase::Restarting:
         break;
@@ -99,13 +101,33 @@ void Session::handle(const Event &event, uint32_t now)
     case Event::Kind::Run:
         run(event, now);
         break;
+    case Event::Kind::Confirmed:
+        if (event.index != trial.index)
+            break;
+        if (machine.state() == Phase::OnTrial)
+        {
+            send(Signal::Confirm, now);
+            keep(now);
+        }
+        else if (confirmable() && machine.state() == Phase::Idle)
+        {
+            // Repeated, perhaps because the answer got lost.
+            writeIndex(event.index, digits);
+            snprintf(reply, sizeof(reply), "#%s CONFIRMED", digits);
+            board.reply(sender, reply, false);
+        }
+        break;
+    case Event::Kind::NotConfirmed:
+        writeIndex(event.index, digits);
+        snprintf(reply, sizeof(reply), "#%s NOT CONFIRMED", digits);
+        board.reply(event.sender, reply, false);
+        break;
     }
 }
 
 void Session::run(const Event &event, uint32_t now)
 {
-    uint32_t confirms = 0;
-    switch (planOf(event.text, confirms))
+    switch (planOf(event.text))
     {
     case Plan::Refused:
     case Plan::Run:
@@ -123,41 +145,39 @@ void Session::run(const Event &event, uint32_t now)
     case Plan::Trial:
         if (machine.state() != Phase::Idle)
             return answer(event.sender, event.index, "ANOTHER TRIAL IS RUNNING");
-        // From here on flash has the old values, whatever happens next.
-        if (!board.saveSettings())
-            return answer(event.sender, event.index, "OLD SETTINGS NOT SAVED");
-        board.holdSaves(true);
-        index = event.index;
+        // Flash must have the settings in use: they come back after the trial.
+        // Saving them here would keep what somebody has only tried out so far.
+        if (!board.lockSettings())
+            return answer(event.sender, event.index, "NOT STARTED, SAVE THE SETTINGS IN USE FIRST");
+        trial.index = event.index;
+        strcpy(trial.scope, event.scope);
+        memcpy(trial.hash, trialHash(event.text), trialHashChars);
         strcpy(sender, event.sender);
         strcpy(commands, event.text);
         {
-            char digits[4], text[replyChars + 1];
-            writeIndex(index, digits);
-            snprintf(text, sizeof(text), "TRIAL, NEEDS AT+CONFIRM=%s IN %u MIN", digits, static_cast<unsigned>(trialTime / 60000));
-            answer(sender, index, text);
+            char text[replyChars + 1];
+            snprintf(text, sizeof(text), "TRIAL, CONFIRM WITHIN %u MIN", static_cast<unsigned>(trialTime / 60000));
+            answer(sender, trial.index, text);
         }
         queued = now;
         idle = false;
         send(Signal::Trial, now);
         break;
-    case Plan::Confirm:
-        if (machine.state() != Phase::OnTrial || confirms != index)
-            return answer(event.sender, event.index, "NO SUCH TRIAL");
-        send(Signal::Confirm, now);
-        board.holdSaves(false);
-        if (board.saveSettings())
-        {
-            send(Signal::Saved, now);
-            answer(event.sender, event.index, "CONFIRMED");
-        }
-        else
-        {
-            board.holdSaves(true);
-            send(Signal::NotSaved, now);
-            answer(event.sender, event.index, "NOT SAVED");
-        }
-        break;
     }
+}
+
+void Session::keep(uint32_t now)
+{
+    tried = now;
+    const bool first = machine.snapshot().retryCount == 0;
+    if (board.keepSettings())
+    {
+        send(Signal::Saved, now);
+        return answer(sender, trial.index, "CONFIRMED");
+    }
+    send(Signal::NotSaved, now);
+    if (first)
+        answer(sender, trial.index, "NOT SAVED YET, TRYING AGAIN");
 }
 
 void Session::change(uint32_t now)
@@ -168,14 +188,14 @@ void Session::change(uint32_t now)
         if (now - queued < changeLimit)
             return;
         send(Signal::GiveUp, now); // Nothing was changed yet.
-        board.holdSaves(false);
-        return answer(sender, index, "RADIO BUSY");
+        board.unlockSettings();
+        return answer(sender, trial.index, "RADIO BUSY");
     }
-    const Outcome outcome = runCommands(index, commands, board);
+    const Outcome outcome = runCommands(trial.index, commands, board);
     const bool works = board.endChange(outcome.complete);
     // With the new settings this shows that they work.
     if (outcome.complete && !works)
-        answer(sender, index, "RADIO REFUSED THE SETTINGS");
+        answer(sender, trial.index, "RADIO REFUSED THE SETTINGS");
     else
         board.reply(sender, outcome.reply, true);
     if (outcome.complete && works)
@@ -200,12 +220,17 @@ void Session::poll(uint32_t now)
         if (now - applied >= trialTime)
             send(Signal::Timeout, now);
         break;
+    case Phase::Saving:
+        if (now - applied >= trialTime)
+            send(Signal::Timeout, now);
+        else if (now - tried >= saveGap)
+            keep(now);
+        break;
     case Phase::Restarting:
-        if (machine.snapshot().reason == Cause::NoConfirmation || replyLeft(now))
+        if (machine.snapshot().reason == Cause::NoConfirmation || machine.snapshot().reason == Cause::SaveFailed || replyLeft(now))
             board.restart();
         break;
     case Phase::Idle:
-    case Phase::Saving:
         break;
     }
 }
@@ -214,7 +239,15 @@ Session::Status Session::status(uint32_t now) const
 {
     const auto snapshot = machine.snapshot();
     const uint32_t passed = now - applied;
-    return {snapshot.state, snapshot.reason, index,
-            snapshot.state == Phase::OnTrial && passed < trialTime ? (trialTime - passed) / 1000 : 0};
+    const bool running = snapshot.state == Phase::OnTrial || snapshot.state == Phase::Saving;
+    return {snapshot.state, snapshot.reason, trial.index, running && passed < trialTime ? (trialTime - passed) / 1000 : 0};
+}
+
+const Trial *Session::confirmable() const
+{
+    const auto snapshot = machine.snapshot();
+    const bool can = snapshot.state == Phase::OnTrial || snapshot.state == Phase::Saving ||
+                     (snapshot.state == Phase::Idle && snapshot.reason == Cause::Confirmed);
+    return can ? &trial : nullptr;
 }
 } // namespace fw::signed_at

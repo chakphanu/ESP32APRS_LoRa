@@ -2,6 +2,7 @@
 
 #include "signed_batch.h"
 #include "signed_commands.h"
+#include "signed_confirmation.h"
 
 // Sends a signed batch that somebody pasted, message by message, and repeats
 // only what the other device misses. It knows no key: it checks that the text
@@ -13,6 +14,8 @@ constexpr uint32_t minPace = 2000, defaultPace = 10000, maxPace = 25000; // Less
 constexpr uint32_t answerWait = 100000;      // Longer than two requests of the other device take.
 constexpr unsigned roundLimit = 3;           // Times that all parts go out without any answer.
 constexpr unsigned sendFactor = 4;           // At most this many messages per part.
+constexpr uint32_t confirmGap = 30000;      // Between repeats of a confirmation.
+constexpr unsigned confirmLimit = 10;        // Times that it goes out.
 constexpr uint32_t sendLimit = 45 * 60000;   // Less than lifeLimit.
 
 enum class PasteError : uint8_t
@@ -21,9 +24,9 @@ enum class PasteError : uint8_t
     Busy,            // Still sending.
     NoMemory,
     TooLong,
-    NoParts,         // Nothing but empty lines.
-    NotAPart,        // This line is no message of a batch.
-    TwoBatches,      // This line has another index, sender or target than the first.
+    NoParts,         // Nothing but empty lines. confirm(): no batch was sent since the start.
+    NotAPart,        // This line is no message of a batch. confirm(): not a confirmation.
+    TwoBatches,      // This line has another index, sender or target than the first. confirm(): another index.
     TwoVersions,     // This line differs from an earlier one for the same part.
     MissingPart,
     WrongChecksum,   // The parts do not belong together, or a character changed.
@@ -41,6 +44,10 @@ public:
     PasteError load(const char *text, size_t size, const char *target, const char *mycall, unsigned &line);
     // False without a loaded batch, or while sending.
     bool start(uint32_t pace, uint32_t now);
+    // Send the line of "signed_at.py confirm" for the batch that was sent last,
+    // until the device answers CONFIRMED. Only the owner can tell that the
+    // device still works with the new settings, so never call it without them.
+    PasteError confirm(const char *text, size_t size, uint32_t now);
     void cancel(uint32_t now);
 
     // The next message for target(), to send once and without a number. False
@@ -50,7 +57,7 @@ public:
     // answer to the batch. It may still be shown as chat.
     bool receive(const char *from, const char *text, uint32_t now);
 
-    enum class State : uint8_t { Empty, Loaded, Sending, Waiting, Answered, Refused, NoAnswer, Cancelled };
+    enum class State : uint8_t { Empty, Loaded, Sending, Waiting, Answered, Refused, NoAnswer, Cancelled, Confirming };
     struct Progress
     {
         State state;
@@ -66,7 +73,7 @@ public:
     const char *target() const { return to; }
 
 private:
-    bool busy() const { return state == State::Sending || state == State::Waiting; }
+    bool busy() const { return state == State::Sending || state == State::Waiting || state == State::Confirming; }
     void finish(State result, uint32_t now);
 
     State state = State::Empty;
@@ -77,7 +84,10 @@ private:
     uint8_t requests = 0, rounds = 0;
     uint16_t sent = 0;
     uint32_t gap = defaultPace, started = 0, lastSent = 0, ended = 0;
+    uint8_t confirms = 0;
     char answer[replyChars + 1] = {};
+    char secret[secretChars + 1] = {};
+    char own[callSize] = {};
     Part parts[commandParts + signatureParts] = {};
 };
 } // namespace fw::signed_at

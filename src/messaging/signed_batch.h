@@ -30,6 +30,7 @@ constexpr size_t signatureParts = (signatureChars + partChars - 1) / partChars;
 constexpr size_t callSize = 10;
 constexpr size_t deviceIdSize = 13;
 constexpr char separator = '^'; // Between commands. No command may contain it.
+constexpr char base32Digits[] = "0123456789ABCDEFGHIJKLMNOPQRSTUV";
 
 constexpr uint32_t askAfter = 30000;          // Silence before asking for parts, doubled without a new part.
 constexpr unsigned askLimit = 6;              // Per batch. Fewer than the parts it takes to be asked.
@@ -96,12 +97,15 @@ protected:
 
 struct Event
 {
-    enum class Kind { None, Ask, WrongSignature, NotStored, Expired, Run } kind = Kind::None;
+    // The last two come from a Confirmation, the others from a Receiver.
+    enum class Kind { None, Ask, WrongSignature, NotStored, Expired, Run, Confirmed, NotConfirmed } kind = Kind::None;
     uint32_t index = 0;
     char sender[callSize] = {};
     // Run: the commands with separators. Ask: the letters of the missing
     // parts, or "*" for all because some have a wrong version.
     char text[commandChars + 1] = {};
+    // Run: the key, the device and the index, one per line.
+    char scope[2 * lms::keyIdSize + 1 + deviceIdSize + 6] = {};
 };
 
 // One message of a batch.
