@@ -1,0 +1,167 @@
+CASE gfsk-fixed
+pin 15 mode 1
+SPI 13 12 11
+RF1 chip(1278,4,3,-1)
+RF1 pins 21 4294967295
+RF1 beginFSK 433.776184 9.60 2.40 125.00 10 8 0 1.60 0
+RF1 sync 4 84b512ad
+RF1 shaping 1
+RF1 encoding 0
+RF1 fixed 64
+RF1 attach packet
+RF1 limit 140.00
+RF1 power 10
+RF1 receive 0 0
+RF1 boost 1
+RF1 init 1
+pin 25 mode 1
+SPI 13 12 11
+RF2 chip(1278,24,23,-1)
+RF2 pins 26 27
+RF2 beginFSK 434.124786 4.80 1.20 62.50 5 12 0 1.60 0
+RF2 sync 4 84b512ad
+RF2 shaping 2
+RF2 encoding 1
+RF2 fixed 64
+RF2 attach packet
+RF2 limit 140.00
+RF2 power 5
+RF2 receive 0 0
+RF2 boost 0
+RF2 init 1
+RF1 inject 51 7e4105516626190639066141191946754911514602c6c00f82466606063a0606397a46060606063a0606513e2191b1820d9f9f
+RF1 IRQ packet
+RF2 inject 51 7e4105516626190639066141191946754911514602c6c00f82466606063a0606397a46060606063a0606513e2191b1820d9f9f
+RF2 IRQ packet
+POLL rx both at 1000
+RF1 rssi 0 1 -127.00
+RF1 length 1 51
+RF1 read 51 7e4105516626190639066141191946754911514602c6c00f82466606063a0606397a46060606063a0606513e2191b1820d9f9f
+RF1 read result 0
+LED 0 200 0
+RF1 receive 0 0
+RF1 callback body 46 82a08a666498609c608682989862ae92888a62406303f021313330302e30304e2f31303030302e3030453e616263
+RF1 callback rpt 1 signal -130.000 0.000 0.000
+LED 0 0 0
+RF2 rssi 0 1 -73.00
+RF2 length 1 51
+RF2 read 51 7e4105516626190639066141191946754911514602c6c00f82466606063a0606397a46060606063a0606513e2191b1820d9f9f
+RF2 read result 0
+LED 0 200 0
+RF2 receive 0 0
+RF2 callback body 46 82a08a666498609c608682989862ae92888a62406303f021313330302e30304e2f31303030302e3030453e616263
+RF2 callback rpt 1 signal -74.000 0.000 0.000
+LED 0 0 0
+POLL result 0 txState 0 rxCb 2 txCb 0 counts 0 0 rf2Busy 0
+RF1 inject 36 7e4105256502020639461551651586c00f7c4302670b7b2717022753077b2717426f9f9f
+RF1 IRQ packet
+RF2 inject 36 7e4105256502020639461551651586c00f7c4302670b7b2717022753077b2717426f9f9f
+RF2 IRQ packet
+POLL rx both at 1000
+RF1 rssi 0 1 -127.00
+RF1 length 1 36
+RF1 read 36 7e4105256502020639461551651586c00f7c4302670b7b2717022753077b2717426f9f9f
+RF1 read result 0
+LED 0 200 0
+RF1 receive 0 0
+RF1 callback body 31 82a0a4a64040609c62a88aa6a86103f03e612073686f7274207265706f7274
+RF1 callback rpt 0 signal -130.000 0.000 0.000
+LED 0 0 0
+RF2 rssi 0 1 -73.00
+RF2 length 1 36
+RF2 read 36 7e4105256502020639461551651586c00f7c4302670b7b2717022753077b2717426f9f9f
+RF2 read result 0
+LED 0 200 0
+RF2 receive 0 0
+RF2 callback body 31 82a0a4a64040609c62a88aa6a86103f03e612073686f7274207265706f7274
+RF2 callback rpt 0 signal -74.000 0.000 0.000
+LED 0 0 0
+POLL result 0 txState 0 rxCb 4 txCb 0 counts 0 0 rf2Busy 0
+RF1 inject 21 000000000000000000000000000000000000000000
+RF1 IRQ packet
+RF2 inject 21 000000000000000000000000000000000000000000
+RF2 IRQ packet
+POLL rx both at 1000
+RF1 rssi 0 1 -127.00
+RF1 length 1 21
+RF1 read 21 000000000000000000000000000000000000000000
+RF1 read result 0
+LED 0 200 0
+RF1 receive 0 0
+LED 0 0 0
+RF2 rssi 0 1 -73.00
+RF2 length 1 21
+RF2 read 21 000000000000000000000000000000000000000000
+RF2 read result 0
+LED 0 200 0
+RF2 receive 0 0
+LED 0 0 0
+POLL result 0 txState 0 rxCb 4 txCb 0 counts 0 0 rf2Busy 0
+SEND RF1 27
+SEND RF2 27
+queued busy 1
+POLL tx start at 1000
+LED 200 0 0
+RF1 fixed 36
+RF1 crc 1 1d0f 1021 1
+RF1 sync 4 84b512ad
+RF1 transmit 36 7e4105256502020639461551651586c00f7c4302670b7b2717022753077b2717426f9f9f
+RF1 IRQ packet
+RF1 tx result 0 addr 0
+delay 100
+RF1 fixed 64
+RF1 attach packet
+LED 0 0 0
+RF1 callback tx 1
+RF1 receive 0 0
+RF2 fixed 36
+RF2 startTransmit 36 7e82a0a4a64040609c62a88aa6a86103f03ec240e6d0dee4e840e4cae0dee4e842f6f9f9
+RF2 tx result 0 addr 0
+POLL result 1 txState 0 rxCb 4 txCb 1 counts 2 0 rf2Busy 1
+RF2 IRQ packet
+POLL tx done at 1100
+RF2 finishTransmit
+RF2 fixed 64
+RF2 receive 0 0
+POLL result 1 txState 0 rxCb 4 txCb 1 counts 2 0 rf2Busy 0
+SEND RF1 27
+SEND RF2 27
+queued busy 1
+POLL tx start at 1100
+LED 200 0 0
+RF1 fixed 36
+RF1 crc 1 1d0f 1021 1
+RF1 sync 4 84b512ad
+RF1 transmit 36 7e4105256502020639461551651586c00f7c4302670b7b2717022753077b2717426f9f9f
+RF1 IRQ packet
+RF1 tx result -7 addr 0
+delay 100
+RF1 fixed 64
+RF1 attach packet
+LED 0 0 0
+RF1 callback tx 0
+RF1 receive 0 0
+RF2 fixed 36
+RF2 startTransmit 36 7e82a0a4a64040609c62a88aa6a86103f03ec240e6d0dee4e840e4cae0dee4e842f6f9f9
+RF2 tx result -7 addr 0
+RF2 fixed 64
+RF2 receive 0 0
+POLL result 1 txState 0 rxCb 4 txCb 2 counts 4 0 rf2Busy 0
+SEND RF1 337
+SEND RF2 337
+queued busy 0
+POLL oversize enqueue rejected at 1200
+POLL result 0 txState 0 rxCb 4 txCb 2 counts 4 2 rf2Busy 0
+POLL idle at 1200
+POLL result 0 txState 0 rxCb 4 txCb 2 counts 4 2 rf2Busy 0
+RF1 sleep
+POLL sleep no rx at 1200
+POLL result 0 txState 0 rxCb 4 txCb 2 counts 4 2 rf2Busy 0
+RF1 sleep
+detach 4
+RF1 destroy
+RF1 init 1
+RF2 sleep
+detach 24
+RF2 destroy
+RF2 init 1

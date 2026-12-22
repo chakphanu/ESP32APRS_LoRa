@@ -1,0 +1,53 @@
+#pragma once
+#include "Arduino.h"
+#define RADIOLIB_NC UINT32_MAX
+#define RADIOLIB_SX127X_RXCONTINUOUS 0
+#define RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK 64
+#define RADIOLIB_SX126X_MAX_PACKET_LENGTH 255
+constexpr int RADIOLIB_ERR_NONE=0,RADIOLIB_ERR_NULL_POINTER=-1,RADIOLIB_ERR_CRC_MISMATCH=-2,RADIOLIB_ERR_PACKET_TOO_LONG=-3;
+constexpr int RADIOLIB_CHANNEL_FREE=1,RADIOLIB_PREAMBLE_DETECTED=2,RADIOLIB_LORA_DETECTED=3;
+using Bytes=std::vector<uint8_t>;
+using Action=void (*)();
+struct FakeRadio {
+    Bytes rx,tx;
+    Action dio=nullptr,fifo=nullptr;
+    int readResult=0,txResult=0,beginResult=0,fixedResult=0,cadResult=RADIOLIB_CHANNEL_FREE;
+    float rssi=-100,snr=3.25,freqError=124.5;
+    bool irqOnCad=false,irqOnStart=false,irqOnTx=false;
+    size_t fifoOffset=0;
+    size_t fifoChunk=19;
+    Action onFifoRead=nullptr;
+    bool edgeDuringRead=false;
+};
+extern FakeRadio radios[2];
+FakeRadio &byCs(int);
+void runWorker(int channel);
+void emitBytes(int channel,const char *label,const uint8_t *p,size_t n);
+void fire(int channel,bool viaFifo);
+struct ArduinoHal { ArduinoHal(SPIClass &, SPISettings) {} };
+struct Module {
+    int cs,irq,reset,gpio;
+    Module(ArduinoHal*,int c,int i,int r,int g):cs(c),irq(i),reset(r),gpio(g){}
+};
+template<int Model>
+struct Chip {
+    Module *mod;
+    explicit Chip(Module *m):mod(m){printf("RF%d chip(%d,%d,%d,%d)\n",channel(),Model,m->irq,m->reset,m->gpio);f().dio=f().fifo=nullptr;}
+    ~Chip(){printf("RF%d destroy\n",channel());}
+    FakeRadio &f(){return byCs(mod->cs);}
+    int channel() const{return mod->cs==15 ? 1 : 2;}
+    int sleep(){printf("RF%d sleep\n",channel());return 0;}
+    size_t getPacketLength(bool update){printf("RF%d length %d %zu\n",channel(),update,f().rx.size());return f().rx.size();}
+    int readData(uint8_t *p,size_t n){assert(n==f().rx.size());std::copy(f().rx.begin(),f().rx.end(),p);emitBytes(channel(),"read",p,n);printf("RF%d read result %d\n",channel(),f().readResult);return f().readResult;}
+    int setDataShaping(uint8_t n){printf("RF%d shaping %u\n",channel(),n);return 0;}
+    int setSyncWord(uint8_t *p,uint8_t n){emitBytes(channel(),"sync",p,n);return 0;}
+    int setFrequency(float n){printf("RF%d frequency %.6f\n",channel(),n);return 0;}
+    void setRfSwitchPins(uint32_t rx,uint32_t tx){printf("RF%d pins %u %u\n",channel(),rx,tx);}
+    float getSNR(){printf("RF%d snr %.2f\n",channel(),f().snr);return f().snr;}
+    int transmit(uint8_t *p,size_t n,uint8_t addr){f().tx.assign(p,p+n);emitBytes(channel(),"transmit",p,n);if(f().irqOnTx){fire(channel(),true);runWorker(channel());}if(f().dio)fire(channel(),false);printf("RF%d tx result %d addr %u\n",channel(),f().txResult,addr);return f().txResult;}
+    int startTransmit(uint8_t *p,size_t n,uint8_t addr){f().tx.assign(p,p+n);emitBytes(channel(),"startTransmit",p,n);printf("RF%d tx result %d addr %u\n",channel(),f().txResult,addr);if(f().irqOnStart)fire(channel(),false);return f().txResult;}
+    int finishTransmit(){printf("RF%d finishTransmit\n",channel());return 0;}
+    int scanChannel(){printf("RF%d CAD %d\n",channel(),f().cadResult);if(f().irqOnCad){f().irqOnCad=false;fire(channel(),false);}return f().cadResult;}
+};
+using SX1272=Chip<1272>;using SX1273=Chip<1273>;using SX1276=Chip<1276>;using SX1278=Chip<1278>;using SX1279=Chip<1279>;
+using SX1262=Chip<1262>;using SX1268=Chip<1268>;using SX1280=Chip<1280>;using SX1281=Chip<1281>;using SX1282=Chip<1282>;

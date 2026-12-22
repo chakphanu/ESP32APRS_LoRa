@@ -1,0 +1,70 @@
+CASE init-fail
+pin 15 mode 1
+SPI 13 12 11
+RF1 chip(1278,4,3,1)
+RF1 pins 21 4294967295
+RF1 beginFSK 433.776184 9.60 2.40 125.00 10 8 0 1.60 0
+RF1 sync 1 d9
+RF1 crc 0 1d0f 1021 1
+RF1 shaping 1
+RF1 encoding 0
+task create RF1 taskADDFifo 2048 5 0
+RF1 attach fifo full
+RF1 fixed 0
+RF1 limit 140.00
+RF1 power 10
+RF1 sync 1 d9
+RF1 receive 0 0
+RF1 boost 1
+RF1 init 0
+advance 60000 -> 61000
+POLL FSK receive timeout reinitialize at 61000
+pin 15 mode 1
+SPI 13 12 11
+detach 1
+RF1 destroy
+RF1 chip(1278,4,3,1)
+RF1 pins 21 4294967295
+RF1 beginFSK 433.776184 9.60 2.40 125.00 10 8 0 1.60 0
+RF1 sync 1 d9
+RF1 crc 0 1d0f 1021 1
+RF1 shaping 1
+RF1 encoding 0
+RF1 attach fifo full
+RF1 fixed 0
+RF1 limit 140.00
+RF1 power 10
+RF1 sync 1 d9
+RF1 receive 0 0
+RF1 boost 1
+POLL result 0 txState 0 rxCb 0 txCb 0 counts 0 0
+task delete RF1
+pin 15 mode 1
+SPI 13 12 11
+detach 1
+RF1 destroy
+RF1 chip(1262,1,3,4)
+RF1 pins 21 4294967295
+RF1 begin 433.776184 125.00 12 5 18 10 8 1 1.60
+RF1 attach packet
+RF1 limit 120.00
+RF1 power 10
+RF1 receive 0 0
+RF1 boost 1
+RF1 init 1
+RF1 inject 30 3cff014e31544553543e415052533a3e612073686f7274207265706f7274
+RF1 IRQ packet
+POLL rx both at 61000
+LED 0 200 0
+RF1 length 1 30
+RF1 read 30 3cff014e31544553543e415052533a3e612073686f7274207265706f7274
+RF1 read result 0
+RF1 rssi 1 0 -127.00
+RF1 snr 3.25
+RF1 freq error 0 124.50
+RF1 receive 0 0
+RF1 callback body 31 82a0a4a64040609c62a88aa6a86103f03e612073686f7274207265706f7274
+RF1 callback rpt 0 signal -118.781 3.250 124.500
+LED 0 0 0
+POLL result 1 txState 0 rxCb 1 txCb 0 counts 0 0
+RF1 destroy

@@ -1,0 +1,115 @@
+CASE cadence
+pin 15 mode 1
+SPI 13 12 11
+RF1 chip(1262,1,3,4)
+RF1 pins 21 4294967295
+RF1 begin 433.776184 125.00 12 5 18 10 8 1 1.60
+RF1 attach packet
+RF1 limit 120.00
+RF1 power 10
+RF1 receive 0 0
+RF1 boost 1
+RF1 init 1
+SEND RF1 47
+RF1 inject 30 3cff014e31544553543e415052533a3e612073686f7274207265706f7274
+RF1 IRQ packet
+POLL IRQ takes priority before CAD at 1000
+LED 0 200 0
+RF1 length 1 30
+RF1 read 30 3cff014e31544553543e415052533a3e612073686f7274207265706f7274
+RF1 read result 0
+RF1 rssi 1 0 -127.00
+RF1 snr 3.25
+RF1 freq error 0 124.50
+RF1 receive 0 0
+RF1 callback body 31 82a0a4a64040609c62a88aa6a86103f03e612073686f7274207265706f7274
+RF1 callback rpt 0 signal -118.781 3.250 124.500
+LED 0 0 0
+POLL result 1 txState 1 rxCb 1 txCb 0 counts 1 0
+POLL CAD busy at 1000
+RF1 CAD 3
+random 200 800 -> 200
+RF1 receive 0 0
+POLL result 0 txState 1 rxCb 1 txCb 0 counts 1 0
+restore guard 1
+advance 100 -> 1100
+POLL CAD backoff no scan at 1100
+RF1 receive 0 0
+POLL result 0 txState 1 rxCb 1 txCb 0 counts 1 0
+RF1 inject 36 7e82a0a4a64040609c62a88aa6a86103f03ec240e6d0dee4e840e4cae0dee4e842f6f9f9
+RF1 IRQ packet
+POLL RX during CAD backoff at 1100
+LED 0 200 0
+RF1 length 1 36
+RF1 read 36 7e82a0a4a64040609c62a88aa6a86103f03ec240e6d0dee4e840e4cae0dee4e842f6f9f9
+RF1 read result 0
+RF1 rssi 1 0 -127.00
+RF1 snr 3.25
+RF1 freq error 0 124.50
+RF1 receive 0 0
+RF1 callback body 31 82a0a4a64040609c62a88aa6a86103f03e612073686f7274207265706f7274
+RF1 callback rpt 0 signal -118.781 3.250 124.500
+LED 0 0 0
+POLL result 1 txState 1 rxCb 2 txCb 0 counts 1 0
+advance 101 -> 1201
+POLL CAD free IRQ ignored during claim at 1201
+RF1 CAD 1
+RF1 IRQ packet
+LED 200 0 0
+RF1 transmit 51 7e82a08a666498609c608682989862ae92888a62406303f041626660605c60609c5e62606060605c60608a7c84898d41b0f9f9
+RF1 IRQ packet
+RF1 tx result 0 addr 0
+LED 0 0 0
+RF1 callback tx 1
+RF1 receive 0 0
+POLL result 1 txState 0 rxCb 2 txCb 1 counts 1 0
+restore guard 1
+SEND RF1 27
+POLL CAD busy again at 1201
+RF1 CAD 3
+random 200 800 -> 200
+RF1 receive 0 0
+POLL result 0 txState 1 rxCb 2 txCb 1 counts 2 0
+advance 2999 -> 4200
+POLL CAD pretimeout at 4200
+RF1 CAD 3
+random 200 800 -> 200
+RF1 receive 0 0
+POLL result 0 txState 1 rxCb 2 txCb 1 counts 2 0
+advance 201 -> 4401
+POLL CAD wait timeout transmits at 4401
+LED 200 0 0
+RF1 transmit 36 7e82a0a4a64040609c62a88aa6a86103f03ec240e6d0dee4e840e4cae0dee4e842f6f9f9
+RF1 IRQ packet
+RF1 tx result 0 addr 0
+LED 0 0 0
+RF1 callback tx 1
+RF1 receive 0 0
+POLL result 1 txState 0 rxCb 2 txCb 2 counts 2 0
+SEND RF1 27
+POLL CAD unsupported sends at 4401
+RF1 CAD -8
+LED 200 0 0
+RF1 transmit 36 7e82a0a4a64040609c62a88aa6a86103f03ec240e6d0dee4e840e4cae0dee4e842f6f9f9
+RF1 IRQ packet
+RF1 tx result 0 addr 0
+LED 0 0 0
+RF1 callback tx 1
+RF1 receive 0 0
+POLL result 1 txState 0 rxCb 2 txCb 3 counts 3 0
+advance 900001 -> 904402
+POLL RF1 receive timeout reinitialize at 904402
+pin 15 mode 1
+SPI 13 12 11
+detach 1
+RF1 destroy
+RF1 chip(1262,1,3,4)
+RF1 pins 21 4294967295
+RF1 begin 433.776184 125.00 12 5 18 10 8 1 1.60
+RF1 attach packet
+RF1 limit 120.00
+RF1 power 10
+RF1 receive 0 0
+RF1 boost 1
+POLL result 0 txState 0 rxCb 2 txCb 3 counts 3 0
+RF1 destroy

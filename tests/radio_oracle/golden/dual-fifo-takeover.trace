@@ -1,0 +1,65 @@
+CASE fifo-takeover
+pin 15 mode 1
+SPI 13 12 11
+RF1 chip(1278,4,3,1)
+RF1 pins 21 4294967295
+RF1 beginFSK 433.776184 9.60 2.40 125.00 10 8 0 1.60 0
+RF1 sync 4 84b512ad
+RF1 shaping 1
+RF1 encoding 0
+task create RF1 taskADDFifo 2048 5 0
+RF1 attach fifo full
+RF1 fixed 0
+RF1 limit 140.00
+RF1 power 10
+RF1 receive 0 0
+RF1 boost 1
+RF1 init 1
+pin 25 mode 1
+SPI 13 12 11
+RF2 chip(1278,24,23,22)
+RF2 pins 26 27
+RF2 beginFSK 434.124786 4.80 1.20 62.50 5 12 0 1.60 0
+RF2 sync 4 84b512ad
+RF2 shaping 2
+RF2 encoding 1
+task create RF2 taskADDFifo1 2048 5 0
+RF2 attach fifo full
+RF2 attach packet
+RF2 fixed 0
+RF2 limit 140.00
+RF2 power 5
+RF2 receive 0 0
+RF2 boost 0
+RF2 init 1
+SEND RF2 47
+queued busy 1
+RF2 IRQ fifo
+RF2 rssi 0 1 -73.00
+POLL RF2 poll while FIFO locked at 1000
+POLL result 0 txState 0 rxCb 0 txCb 0 counts 1 0 rf2Busy 1
+RF2 IRQ fifo
+RF2 fifoGet 19 7e4105256502020639461551651586c00f7c43
+RF2 fifo count 19
+RF2 fifoGet 17 02670b7b2717022753077b2717426f9f9f
+RF2 fifo count 36
+POLL FIFO ready takes priority over TX at 1000
+LED 0 200 0
+RF2 receive 0 0
+RF2 callback body 31 82a0a4a64040609c62a88aa6a86103f03e612073686f7274207265706f7274
+RF2 callback rpt 0 signal -74.000 0.000 0.000
+LED 0 0 0
+POLL result 0 txState 0 rxCb 1 txCb 0 counts 1 0 rf2Busy 1
+POLL TX after FIFO receive at 1000
+RF2 fixed 51
+RF2 startTransmit 51 7e82a08a666498609c608682989862ae92888a62406303f041626660605c60609c5e62606060605c60608a7c84898d41b0f9f9
+RF2 tx result 0 addr 0
+POLL result 1 txState 0 rxCb 1 txCb 0 counts 1 0 rf2Busy 1
+RF2 IRQ packet
+POLL TX complete at 1000
+RF2 finishTransmit
+RF2 fixed 0
+RF2 receive 0 0
+POLL result 1 txState 0 rxCb 1 txCb 0 counts 1 0 rf2Busy 0
+RF2 destroy
+RF1 destroy

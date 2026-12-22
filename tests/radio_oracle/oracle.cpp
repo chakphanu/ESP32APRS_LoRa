@@ -1,0 +1,429 @@
+#include "Arduino.h"
+#include "RadioLib.h"
+#include "WiFiClient.h"
+#include "LibAPRSesp.h"
+#include "radio/rx_info.h"
+#include "app/statistics.h"
+#include <array>
+
+Configuration config;
+statusType status{};
+WiFiClient aprsClient;
+extern rfRxInfoType pollRx;
+FakeRadio radios[2];
+int taskId=0;
+static uint32_t clockMs=1000;
+static int rxCallbacks=0,txCallbacks=0;
+static std::array<int,2> channelCallbacks{};
+static bool lastTxSuccess=false;
+
+struct Worker {void (*fn)(void *)=nullptr; void *arg=nullptr; int channel=0;};
+static Worker workers[2];
+struct WorkerYield {};
+uint32_t millis(){return clockMs;}
+void delay(unsigned long n){printf("delay %lu\n",n);clockMs+=n;}
+long random(long low,long high){assert(low<high);printf("random %ld %ld -> %ld\n",low,high,low);return low;}
+extern "C" time_t time(time_t *out) noexcept {constexpr time_t fixed=1797856200;if(out)*out=fixed;return fixed;}
+void pinMode(int pin,int mode){printf("pin %d mode %d\n",pin,mode);}
+void detachInterrupt(int pin){printf("detach %d\n",pin);}
+int xTaskCreatePinnedToCore(void (*fn)(void *),const char *name,unsigned stack,void *arg,int priority,TaskHandle_t *out,int core){
+    int channel=strcmp(name,"taskADDFifo1")==0?2:1;
+    auto &worker=workers[channel-1];
+    assert(!worker.fn);
+    worker={fn,arg,channel};*out=&worker;
+    printf("task create RF%d %s %u %d %d\n",channel,name,stack,priority,core);
+    return pdPASS;
+}
+void vTaskDelete(TaskHandle_t p){assert(p->fn);printf("task delete RF%d\n",p->channel);p->fn=nullptr;}
+void vTaskDelay(unsigned){assert(taskId>0);throw WorkerYield{};}
+void runWorker(int channel){auto &w=workers[channel-1];assert(w.fn && taskId==0);taskId=channel;try{w.fn(w.arg);assert(false);}catch(const WorkerYield&){} taskId=0;}
+FakeRadio &byCs(int cs){assert(cs==15 || cs==25);return radios[cs==15?0:1];}
+void fire(int channel,bool viaFifo){
+    auto &r=radios[channel-1];Action action=viaFifo?r.fifo:r.dio;
+    assert(action);
+    printf("RF%d IRQ %s\n",channel,viaFifo?"fifo":"packet");action();
+}
+void emitBytes(int channel,const char *label,const uint8_t *p,size_t n){printf("RF%d %s %zu ",channel,label,n);for(size_t i=0;i<n;i++)printf("%02x",p[i]);puts("");}
+void LED_Status(uint8_t r,uint8_t g,uint8_t b){printf("LED %u %u %u\n",r,g,b);}
+void aprs_rf_callback(const AX25FrameView &frame){
+    ++rxCallbacks;++channelCallbacks.at(pollRx.rfch-1);
+    emitBytes(pollRx.rfch,"callback body",frame.data,frame.length);
+    printf("RF%u callback rpt %u signal %.3f %.3f %.3f\n",pollRx.rfch,frame.rptCount,pollRx.rssi,pollRx.snr,pollRx.freqErr);
+}
+void aprs_tx_callback(bool success){++txCallbacks;lastTxSuccess=success;printf("RF1 callback tx %d\n",success);}
+static const std::string shortPacket="N0CALL-1>APE32L,WIDE1-1:!1300.00N/10000.00E>abc";
+static const std::string longPacket=shortPacket+std::string(90,'X');
+static const std::string secondPacket="N1TEST>APRS:>a short report";
+static Bytes bytes(const std::string &s){return Bytes(s.begin(),s.end());}
+static Bytes ax25Packet(const std::string &s){
+    Bytes v(255);
+    size_t n=ax25_encode_tnc2(v.data(),v.size(),s.data(),s.size());
+    assert(n>0);v.resize(n);return v;
+}
+static Bytes prefixPacket(const std::string &s){Bytes out{0x3c,0xff,1};out.insert(out.end(),s.begin(),s.end());return out;}
+static Bytes transform(Bytes v,bool nrzi,bool scramble){
+    bool state=false;
+    uint32_t history=0xffffffff;
+    for(auto &b:v){
+        uint8_t out=0;
+        for(int i=0;i<8;i++){
+            bool bit=(b>>i)&1;
+            if(nrzi){if(!bit)state=!state;bit=state;}
+            if(scramble){bit^=((history>>16)^(history>>11))&1;history=(history<<1)|bit;}
+            out|=bit<<(7-i);
+        }
+        b=out;
+    }
+    return v;
+}
+static Bytes fixtureG3ruh(const std::string &s){
+    Bytes out(7,0x7e);auto frame=ax25Packet(s);out.insert(out.end(),frame.begin(),frame.end());
+    return transform(out,true,true);
+}
+static Bytes stuffWithCrc(Bytes data){
+    uint16_t crc=0xffff;
+    for(auto b:data){for(int j=0;j<8;j++){bool x=((crc^b)&1);crc>>=1;if(x)crc^=0x8408;b>>=1;}}
+    crc=~crc;data.push_back(crc&0xff);data.push_back(crc>>8);
+    Bytes stuffed{0x7e,0x7e,0};
+    unsigned bit=0,ones=0;
+    auto append=[&](bool value){stuffed.back()|=value<<bit;if(++bit==8){bit=0;stuffed.push_back(0);}};
+    for(auto b:data){for(int j=0;j<8;j++){
+        bool value=(b>>j)&1;append(value);
+        if(value){if(++ones==5){append(false);ones=0;}}else ones=0;
+    }}
+    for(int f=0;f<2;f++)for(int j=0;j<8;j++)append((0x7e>>j)&1);
+    return stuffed;
+}
+static Bytes fixtureAis(){
+    Bytes msg(21);
+    auto field=[&](unsigned offset,unsigned n,uint32_t value){for(unsigned i=0;i<n;i++){unsigned bit=offset+i;msg[bit/8]|=((value>>(n-i-1))&1)<<(7-bit%8);}};
+    field(0,6,1);field(8,30,123456789);field(50,10,50);
+    field(61,28,100*600000);field(89,27,13*600000);field(116,12,1234);
+    field(128,9,123);field(137,6,20);
+    return transform(stuffWithCrc(msg),true,false);
+}
+static void configure(int mode,int type,bool fifo,bool ax25){
+    config.rf_en=true;config.rf_mode=mode;config.rf_type=type;config.rf_ax25=ax25;
+    config.rf_nss_gpio=15;config.rf_dio0_gpio=4;config.rf_dio1_gpio=fifo||type==RF_SX1262?1:-1;
+    config.rf_reset_gpio=3;config.rf_rx_gpio=21;config.rf_tx_gpio=-1;
+    config.rf_sclk_gpio=13;config.rf_miso_gpio=12;config.rf_mosi_gpio=11;
+    config.rf_freq=433.775;config.rf_freq_offset=1200;config.rf_bw=125;config.rf_sf=12;
+    config.rf_cr=5;config.rf_sync=0x12;config.rf_power=10;config.rf_preamable=8;
+    config.rf_br=9.6;config.rf_encoding=0;config.rf_shaping=1;config.rf_rx_boost=true;config.rf_lna_ext=3;
+    config.rf_cad=false;
+#ifdef RF2
+    config.rf1_en=true;config.rf1_mode=mode;config.rf1_type=type;config.rf1_ax25=ax25;
+    config.rf1_nss_gpio=25;config.rf1_dio0_gpio=24;config.rf1_dio1_gpio=fifo||type==RF_SX1262?22:-1;
+    config.rf1_reset_gpio=23;config.rf1_rx_gpio=26;config.rf1_tx_gpio=27;
+    config.rf1_freq=434.125;config.rf1_freq_offset=-200;config.rf1_bw=62.5;config.rf1_sf=10;
+    config.rf1_cr=6;config.rf1_sync=0x34;config.rf1_power=5;config.rf1_preamable=12;
+    config.rf1_br=4.8;config.rf1_encoding=1;config.rf1_shaping=2;config.rf1_rx_boost=false;config.rf1_lna_ext=1;
+    config.rf1_cad=false;
+#endif
+    radios[0].rssi=-127;radios[1].rssi=-73;radios[1].snr=-5.5;radios[1].freqError=-913;
+}
+static void init(bool expected=true){
+    bool result=APRS_init(&config);printf("RF1 init %d\n",result);assert(result==expected);
+#ifdef RF2
+    result=APRS_init2(&config);printf("RF2 init %d\n",result);assert(result==expected);
+#endif
+}
+static void poll(const char *label){
+    printf("POLL %s at %u\n",label,clockMs);
+    bool value=APRS_poll();
+    printf("POLL result %d txState %d rxCb %d txCb %d counts %u %u",value,ax25_stateTx.load(),rxCallbacks,txCallbacks,status.txCount,status.dropCount);
+#ifdef RF2
+    printf(" rf2Busy %d",APRS_rf2TxBusy());
+#endif
+    puts("");
+}
+static void tick(uint32_t delta){clockMs+=delta;printf("advance %u -> %u\n",delta,clockMs);}
+static void send(int channel,const std::string &text){
+    Bytes v=bytes(text);printf("SEND RF%d %zu\n",channel,v.size());
+    if(channel==1)APRS_sendTNC2Pkt(v.data(),v.size());
+#ifdef RF2
+    else {APRS_sendTNC2Pkt2(v.data(),v.size());printf("queued busy %d\n",APRS_rf2TxBusy());}
+#endif
+    // Deliberately destroy caller storage after the enqueue operation.
+    std::fill(v.begin(),v.end(),0x5a);
+}
+static void inject(int channel,const Bytes &v,bool fifo,int result=0){
+    auto &r=radios[channel-1];r.rx=v;r.readResult=result;assert(r.fifoOffset==0);
+    emitBytes(channel,"inject",v.data(),v.size());
+    if(fifo){
+        size_t rounds=(v.size()+r.fifoChunk-1)/r.fifoChunk;
+        for(size_t i=0;i<rounds;i++){fire(channel,true);runWorker(channel);}
+    }else fire(channel,false);
+}
+static void rxBoth(const Bytes &packet,bool fifo,bool valid){
+    int before=rxCallbacks;
+    inject(1,packet,fifo);
+#ifdef RF2
+    inject(2,packet,fifo);
+#endif
+    poll("rx both");
+#ifdef RF2
+    assert(rxCallbacks-before==(valid?2:0));
+#else
+    assert(rxCallbacks-before==(valid?1:0));
+#endif
+}
+static void txBoth(const std::string &s,bool success,bool fifo,bool secondaryAccept=true){
+    int before=txCallbacks;radios[0].txResult=radios[1].txResult=success?0:-7;
+    radios[0].irqOnTx=fifo&&s.size()>60;
+    send(1,s);
+#ifdef RF2
+    send(2,s);
+#endif
+    poll("tx start");
+    assert(txCallbacks==before+1 && lastTxSuccess==success);
+#ifdef RF2
+    if(success && secondaryAccept){assert(APRS_rf2TxBusy());fire(2,false);poll("tx done");}
+    assert(!APRS_rf2TxBusy());
+#endif
+    radios[0].irqOnTx=false;
+}
+static void checkGuard(bool expected){
+    RadioRestoreGuard guard;
+    printf("restore guard %d\n",bool(guard));
+    assert(bool(guard)==expected);
+}
+static void cadenceCase(){
+    configure(RF_MODE_LoRa,RF_SX1262,false,true);
+    config.rf_cad=true;
+    radios[0].cadResult=RADIOLIB_LORA_DETECTED;
+#ifdef RF2
+    config.rf1_cad=true;radios[1].cadResult=RADIOLIB_PREAMBLE_DETECTED;
+#endif
+    init();
+    send(1,shortPacket);
+#ifdef RF2
+    send(2,shortPacket);send(2,secondPacket); // Occupied pending slot.
+#endif
+    inject(1,prefixPacket(secondPacket),false);
+#ifdef RF2
+    inject(2,prefixPacket(secondPacket),false);
+#endif
+    poll("IRQ takes priority before CAD");
+    assert(ax25_stateTx && txCallbacks==0);
+    poll("CAD busy");
+    assert(ax25_stateTx && txCallbacks==0);
+    checkGuard(true);
+    tick(100);
+    poll("CAD backoff no scan");
+    inject(1,ax25Packet(secondPacket),false);
+#ifdef RF2
+    inject(2,ax25Packet(secondPacket),false);
+#endif
+    poll("RX during CAD backoff");
+    tick(101);
+    radios[0].cadResult=RADIOLIB_CHANNEL_FREE;
+    radios[0].irqOnCad=true;
+#ifdef RF2
+    radios[1].cadResult=RADIOLIB_CHANNEL_FREE;
+    radios[1].irqOnCad=true;
+#endif
+    poll("CAD free IRQ ignored during claim");
+    assert(!ax25_stateTx && txCallbacks==1 && lastTxSuccess);
+#ifdef RF2
+    assert(APRS_rf2TxBusy());checkGuard(false);
+    fire(2,false);poll("complete CAD TX");assert(!APRS_rf2TxBusy());
+#endif
+    checkGuard(true);
+    send(1,secondPacket);
+    radios[0].cadResult=RADIOLIB_LORA_DETECTED;
+#ifdef RF2
+    send(2,secondPacket);radios[1].cadResult=RADIOLIB_PREAMBLE_DETECTED;
+#endif
+    poll("CAD busy again");tick(2999);poll("CAD pretimeout");
+    assert(ax25_stateTx);
+    tick(201);poll("CAD wait timeout transmits");
+    assert(!ax25_stateTx && txCallbacks==2);
+#ifdef RF2
+    fire(2,false);poll("complete timeout CAD TX");
+#endif
+    send(1,secondPacket);radios[0].cadResult=-8;
+#ifdef RF2
+    send(2,secondPacket);radios[1].cadResult=-8;
+#endif
+    poll("CAD unsupported sends");
+    assert(!ax25_stateTx && txCallbacks==3);
+#ifdef RF2
+    fire(2,false);poll("complete unsupported CAD TX");
+#endif
+    tick(900001);poll("RF1 receive timeout reinitialize");
+}
+#ifdef RF2
+static void asyncCase(){
+    configure(RF_MODE_LoRa,RF_SX1262,false,false);
+    init();
+    send(2,shortPacket);send(2,secondPacket);
+    assert(APRS_rf2TxBusy());checkGuard(true);
+    poll("start async");
+    assert(APRS_rf2TxBusy());checkGuard(false);
+    bool reinit=APRS_init2(&config);printf("RF2 init busy %d\n",reinit);assert(!reinit);
+    send(2,secondPacket);send(2,shortPacket);
+    send(1,shortPacket);
+    poll("RF1 TX while RF2 active");assert(txCallbacks==1);
+    int before=rxCallbacks;
+    inject(1,ax25Packet(secondPacket),false);
+    poll("RF1 RX while RF2 active");assert(rxCallbacks==before+1);
+    tick(30000);poll("RF2 timeout boundary");assert(APRS_rf2TxBusy());
+    tick(1);poll("RF2 timed out");assert(APRS_rf2TxBusy());
+    checkGuard(true);
+    poll("start pending frame");
+    checkGuard(false);
+    fire(2,false);poll("finish second");assert(!APRS_rf2TxBusy());
+    radios[1].irqOnStart=true;send(2,secondPacket);poll("synchronous TX done during start");
+    assert(APRS_rf2TxBusy());
+    poll("finish synchronous IRQ");assert(!APRS_rf2TxBusy());
+    radios[1].irqOnStart=false;
+    send(2,shortPacket);poll("start before disable");config.rf1_en=false;
+    fire(2,false);poll("finish TX while disabled");assert(!APRS_rf2TxBusy());
+    config.rf1_en=true;assert(APRS_init2(&config));
+    send(2,shortPacket);config.rf1_en=false;poll("drop pending on disable");assert(!APRS_rf2TxBusy());
+}
+static void duringFifoRead(){
+    assert(taskId==2);
+    int owner=taskId;taskId=0;
+    poll("RF2 poll while FIFO locked");
+    assert(APRS_rf2TxBusy());
+    taskId=owner;
+}
+static void fifoTakeoverCase(){
+    configure(RF_MODE_GFSK,RF_SX1278,true,true);init();
+    send(2,shortPacket);
+    auto &r=radios[1];
+    r.rx=transform(ax25Packet(secondPacket),false,false);
+    r.onFifoRead=duringFifoRead;
+    r.edgeDuringRead=true;
+    fire(2,true);
+    runWorker(2);
+    assert(r.tx.empty());
+    while(r.fifoOffset<r.rx.size()){
+        fire(2,true);runWorker(2);
+    }
+    poll("FIFO ready takes priority over TX");
+    assert(rxCallbacks==1 && r.tx.empty() && APRS_rf2TxBusy());
+    poll("TX after FIFO receive");assert(!r.tx.empty());
+    fire(2,false);poll("TX complete");assert(!APRS_rf2TxBusy());
+}
+static void mixedCase(){
+    configure(RF_MODE_G3RUH,RF_SX1278,true,true);
+    config.rf1_mode=RF_MODE_LoRa;
+    config.rf1_type=RF_SX1262;
+    config.rf1_ax25=false;
+    init();
+    send(2,longPacket);poll("RF2 starts long LoRa TX");
+    inject(1,fixtureG3ruh(shortPacket),true);poll("RF1 G3RUH RX while RF2 TX active");
+    assert(channelCallbacks[0]==1 && APRS_rf2TxBusy());
+    send(1,longPacket);radios[0].irqOnTx=true;poll("RF1 G3RUH FIFO TX while RF2 TX active");
+    assert(txCallbacks==1 && APRS_rf2TxBusy());
+    radios[0].irqOnTx=false;
+    fire(2,false);poll("RF2 TX complete");
+    inject(2,prefixPacket(secondPacket),false);inject(1,fixtureG3ruh(secondPacket),true);
+    poll("mixed receive to independent owners");assert(channelCallbacks[0]==2&&channelCallbacks[1]==1);
+    configure(RF_MODE_LoRa,RF_SX1262,false,true);
+    config.rf1_type=RF_SX1278;config.rf1_mode=RF_MODE_GFSK;
+    config.rf1_dio1_gpio=22;
+    init();
+    inject(1,ax25Packet(shortPacket),false);inject(2,transform(ax25Packet(secondPacket),false,false),true);
+    poll("mixed reverse RX");assert(channelCallbacks[0]==3&&channelCallbacks[1]==2);
+    txBoth(secondPacket,true,false);
+}
+static void fixedFailCase(){
+    configure(RF_MODE_GFSK,RF_SX1278,true,true);init();
+    send(2,secondPacket);radios[1].fixedResult=-4;
+    poll("fixed length mode fails TX and rearm");assert(!APRS_rf2TxBusy());
+    radios[1].fixedResult=0;
+    send(2,secondPacket);poll("start after reinitialize");
+    radios[1].fixedResult=-4;
+    fire(2,false);poll("rearm fixed mode failure after TX done");
+    assert(!APRS_rf2TxBusy());
+    radios[1].fixedResult=0;
+    inject(2,transform(ax25Packet(secondPacket),false,false),true);
+    poll("RX after reinitialize");assert(rxCallbacks==1);
+}
+#endif
+static void initFailCase(){
+    configure(RF_MODE_G3RUH,RF_SX1278,true,true);
+    radios[0].beginResult=radios[1].beginResult=-10;
+    init(false);radios[0].beginResult=radios[1].beginResult=0;
+    tick(60000);poll("FSK receive timeout reinitialize");
+    configure(RF_MODE_LoRa,RF_SX1262,false,false);init();
+    rxBoth(prefixPacket(secondPacket),false,true);
+}
+static void modeCase(const std::string &mode){
+    bool fifo=mode.find("fifo")!=std::string::npos;
+    bool sx127x=fifo||mode.find("fixed")!=std::string::npos;
+    bool ax25=mode.find("text")==std::string::npos;
+    int rfmode=RF_MODE_LoRa;
+    if(mode.find("g3ruh")==0)rfmode=RF_MODE_G3RUH;
+    else if(mode.find("gfsk")==0)rfmode=RF_MODE_GFSK;
+    else if(mode.find("ais")==0)rfmode=RF_MODE_AIS;
+    configure(rfmode,sx127x?RF_SX1278:RF_SX1262,fifo,ax25);
+    init();
+    if(rfmode==RF_MODE_LoRa){
+        rxBoth(prefixPacket(shortPacket),false,true);rxBoth(ax25Packet(secondPacket),false,true);
+        int before=rxCallbacks;inject(1,prefixPacket(shortPacket),false,RADIOLIB_ERR_CRC_MISMATCH);
+#ifdef RF2
+        inject(2,ax25Packet(secondPacket),false,-8);
+#endif
+        poll("rx failure");assert(rxCallbacks==before);
+        rxBoth(Bytes{0xff,0,1,2,3,4,5,6,7,8,9,10},false,false);
+        rxBoth(Bytes{},false,false);
+    }else if(rfmode==RF_MODE_G3RUH){
+        rxBoth(fixtureG3ruh(shortPacket),fifo,true);
+        rxBoth(fixtureG3ruh(secondPacket),fifo,true);
+        rxBoth(Bytes(25,0),fifo,false);
+    }else if(rfmode==RF_MODE_GFSK){
+        auto wire=[&](const std::string &s){return transform(ax25?ax25Packet(s):bytes(s),false,false);};
+        rxBoth(wire(shortPacket),fifo,true);rxBoth(wire(secondPacket),fifo,true);
+        rxBoth(Bytes(21,0),fifo,false);
+    }else{
+        rxBoth(fixtureAis(),false,true);rxBoth(Bytes(21,0),false,false);
+    }
+    txBoth(sx127x&&!fifo?secondPacket:shortPacket,true,false,ax25 || rfmode==RF_MODE_LoRa);
+    txBoth(secondPacket,false,false);
+    if(fifo)txBoth(longPacket,true,true,false);
+    // Check that a long RX/TX does not contaminate the next shorter turn.
+    if(!sx127x || fifo){
+        if(rfmode==RF_MODE_LoRa)rxBoth(prefixPacket(longPacket),false,true);
+        else if(rfmode==RF_MODE_G3RUH)rxBoth(fixtureG3ruh(longPacket),fifo,true);
+        else if(rfmode==RF_MODE_GFSK)rxBoth(transform(ax25?ax25Packet(longPacket):bytes(longPacket),false,false),fifo,true);
+        if(rfmode!=RF_MODE_AIS)txBoth(secondPacket,true,false,ax25||rfmode==RF_MODE_LoRa);
+    }
+    // Oversize AX.25 or LoRa-text enqueue has a bounded capacity.
+    if(ax25||rfmode==RF_MODE_LoRa){
+        std::string tooLong=shortPacket+std::string(290,'Q');
+        auto dropped=status.dropCount;
+        send(1,tooLong);
+#ifdef RF2
+        send(2,tooLong);assert(status.dropCount==dropped+2 && !APRS_rf2TxBusy());
+#else
+        assert(status.dropCount==dropped+1);
+#endif
+        assert(!ax25_stateTx);poll("oversize enqueue rejected");
+    }
+    poll("idle");
+    radioSleep();
+    poll("sleep no rx");
+    config.rf_en=false;
+#ifdef RF2
+    config.rf1_en=false;
+#endif
+    init();
+}
+int main(int argc,char **argv){
+    setvbuf(stdout,nullptr,_IONBF,0);
+    assert(argc==2);std::string name=argv[1];printf("CASE %s\n",argv[1]);
+    if(name=="cadence")cadenceCase();
+    else if(name=="init-fail")initFailCase();
+#ifdef RF2
+    else if(name=="async")asyncCase();
+    else if(name=="fixed-fail")fixedFailCase();
+    else if(name=="fifo-takeover")fifoTakeoverCase();
+    else if(name=="mixed")mixedCase();
+#endif
+    else modeCase(name);
+}
