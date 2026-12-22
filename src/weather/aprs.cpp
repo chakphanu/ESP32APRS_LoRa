@@ -1,5 +1,6 @@
 #include "format.h"
 #include "pressure.h"
+#include "value.h"
 #include "writer.h"
 
 #include <algorithm>
@@ -64,6 +65,13 @@ void appendOwn(Writer &writer, const char *tag, int digits, bool visible, uint32
         writer.appendFormat("%s%0*" PRIu32, tag, digits, value);
 }
 
+void appendWhole(Writer &writer, const char *tag, int digits, bool visible, float value)
+{
+    uint32_t whole;
+    if (visible && detail::roundWhole(value, whole))
+        appendOwn(writer, tag, digits, true, whole);
+}
+
 // Three characters, down to -99.
 void appendOwnFahrenheit(Writer &writer, const char *tag, bool visible, float celsius)
 {
@@ -91,8 +99,9 @@ size_t formatAprs(const WeatherData &data, float altitude, char *out, size_t cap
     const uint32_t active = data.visable;
 
     // 001 to 360 clockwise from north. 000 would mean an unknown direction.
-    if ((active & WX_WIND_DIR) && data.winddirection < 361)
-        writer.appendFormat("%03u/", data.winddirection ? static_cast<unsigned int>(data.winddirection) : 360u);
+    uint32_t whole;
+    if ((active & WX_WIND_DIR) && data.winddirection < 361.0F && detail::roundWhole(data.winddirection, whole))
+        writer.appendFormat("%03" PRIu32 "/", whole == 0 || whole > 360 ? 360 : whole);
     else
         writer.append(".../");
 
@@ -136,25 +145,26 @@ size_t formatAprs(const WeatherData &data, float altitude, char *out, size_t cap
     appendField(writer, "b", 5, active & WX_BARO, unsignedField(pressure));
 
     // L up to 999, l from 1000 to 1999. More has no field.
-    if ((active & WX_LUMINOSITY) && data.solar < 2000)
-        appendField(writer, data.solar < 1000 ? "L" : "l", 3, true, data.solar % 1000);
+    if ((active & WX_LUMINOSITY) && detail::roundWhole(data.solar, whole) && whole < 2000)
+        appendField(writer, whole < 1000 ? "L" : "l", 3, true, whole % 1000);
 
     // Our own field in millimetres. The one of the standard is the last of all.
-    appendOwn(writer, "S", 3, active & WX_SNOW, data.snow);
+    appendWhole(writer, "S", 3, active & WX_SNOW, data.snow);
     appendOwnFahrenheit(writer, "m", active & WX_SOIL_TEMP, data.soil_temp);
     // Tenths, and 999 is also 100 percent.
     const uint32_t moisture = unsignedField(std::round(std::min(data.soil_moisture, 100.0F) * 10));
     appendOwn(writer, "M", 3, active & WX_SOIL_MOISTURE, moisture == 1000 ? 999 : moisture);
     appendOwnFahrenheit(writer, "w", active & WX_WATER_TEMP, data.water_temp);
     // Usually three digits. The reader looks whether a fourth follows.
-    appendOwn(writer, "W", data.water_tds < 1000 ? 3 : 4, active & WX_WATER_TDS, data.water_tds);
-    appendOwn(writer, "v", 3, active & WX_WATER_LEVEL, data.water_level);
-    appendOwn(writer, "d", 3, active & WX_PM25, data.pm25);
-    appendOwn(writer, "D", 3, active & WX_PM100, data.pm100);
-    appendOwn(writer, data.co2 < 10000 ? "x" : "X", 4, active & WX_CO2, data.co2 < 10000 ? data.co2 : data.co2 / 10);
-    appendOwn(writer, "F", 4, active & WX_CH2O, data.ch2o);
-    appendOwn(writer, "o", 4, active & WX_TVOC, data.tvoc);
-    appendOwn(writer, "u", 2, active & WX_UV, data.uv);
+    appendWhole(writer, "W", data.water_tds < 999.5F ? 3 : 4, active & WX_WATER_TDS, data.water_tds);
+    appendWhole(writer, "v", 3, active & WX_WATER_LEVEL, data.water_level);
+    appendWhole(writer, "d", 3, active & WX_PM25, data.pm25);
+    appendWhole(writer, "D", 3, active & WX_PM100, data.pm100);
+    const bool highCo2 = data.co2 >= 9999.5F;
+    appendWhole(writer, highCo2 ? "X" : "x", 4, active & WX_CO2, highCo2 ? data.co2 / 10 : data.co2);
+    appendWhole(writer, "F", 4, active & WX_CH2O, data.ch2o);
+    appendWhole(writer, "o", 4, active & WX_TVOC, data.tvoc);
+    appendWhole(writer, "u", 2, active & WX_UV, data.uv);
     appendOwn(writer, "n", 3, active & WX_SOUND, unsignedField(std::round(data.sound)));
 
     if (active & WX_TEMP)
@@ -187,7 +197,7 @@ size_t formatAprs(const WeatherData &data, float altitude, char *out, size_t cap
 
     // Snow in inches. Our older firmware takes a second s for the end of the
     // report and would lose every field behind it.
-    appendOwn(writer, "s", 3, active & WX_SNOW, unsignedField(std::round(data.snow / 25.4F)));
+    appendWhole(writer, "s", 3, (active & WX_SNOW) && data.snow > -0.5F, data.snow / 25.4F);
 
     return writer.size();
 }

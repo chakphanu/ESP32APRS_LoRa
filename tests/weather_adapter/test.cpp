@@ -241,7 +241,7 @@ void testLive(bool reported)
     assert(live.bound == (0x7u | 1u << 3 | 1u << 4 | 1u << 5 | 1u << 7 | 1u << 8 | 1u << 16 | 1u << 25));
     assert(known(live, 0) && live.values[0] == 180 && live.values[3] == 20 && live.values[8] == 1013);
     assert(live.values[7] == 100);   // the average, 1060, limited as in a report
-    assert(live.values[16] == 12);   // whole numbers as in a report
+    assert(live.values[16] == 12.9F); // only a report rounds it
     assert(known(live, 4) && live.values[4] == 0);
     assert(!known(live, 5) && !known(live, 25) && !known(live, 20));
     assert(known(live, 2) == reported && (!reported || live.values[2] == 20));

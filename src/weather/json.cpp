@@ -1,5 +1,6 @@
 #include "format.h"
 #include "pressure.h"
+#include "value.h"
 #include "writer.h"
 
 #include <cinttypes>
@@ -19,8 +20,9 @@ size_t formatJson(const WeatherData &data, float altitude, int64_t seconds,
                                   : static_cast<int64_t>(lowSeconds) - INT64_C(4294967296);
     writer.appendFormat("{\"timeStamp\":\"%" PRId32 "\"", static_cast<int32_t>(signedSeconds));
 
-    if (active & WX_WIND_DIR)
-        writer.appendFormat(",\"windCourse\":\"%d\"", static_cast<int>(data.winddirection));
+    uint32_t whole;
+    if ((active & WX_WIND_DIR) && detail::roundWhole(data.winddirection, whole))
+        writer.appendFormat(",\"windCourse\":\"%" PRIu32 "\"", whole);
 
     if (active & WX_WIND_SPD)
         writer.appendFormat(",\"windSpeed\":\"%.1f\"", data.windspeed);
@@ -46,8 +48,8 @@ size_t formatJson(const WeatherData &data, float altitude, int64_t seconds,
     if (active & WX_BARO)
         writer.appendFormat(",\"Barometric\":\"%.2f\"", standardMslPressurePa(data.barometric, altitude) / 100.0F);
 
-    if (active & WX_LUMINOSITY)
-        writer.appendFormat(",\"solarRad\":\"%u\"", static_cast<unsigned int>(data.solar));
+    if ((active & WX_LUMINOSITY) && detail::roundWhole(data.solar, whole))
+        writer.appendFormat(",\"solarRad\":\"%" PRIu32 "\"", whole);
 
     if (active & WX_VBAT)
         writer.appendFormat(",\"Voltage\":\"%.2f\"", data.vbat);

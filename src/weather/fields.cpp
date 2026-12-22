@@ -46,7 +46,10 @@ bool withField(Data &data, uint32_t flag, Use use)
 
 bool assignField(WeatherData &data, uint32_t flag, double value)
 {
-    return withField(data, flag, [value](auto &member) { return detail::assign(member, value); });
+    return withField(data, flag, [value](float &member) {
+        member = detail::toFloat(value);
+        return true;
+    });
 }
 
 // Store one cycle's gust in the five-cycle ring and return the peak.
@@ -69,7 +72,10 @@ float pushGust(History &history, float speed)
 bool readFloat(const fw::sensor::Readings &input, Binding field, float &value)
 {
     double raw;
-    return readValue(input, field, raw) && detail::assign(value, raw);
+    if (!readValue(input, field, raw))
+        return false;
+    value = detail::toFloat(raw);
+    return true;
 }
 
 } // namespace
@@ -159,8 +165,8 @@ void project(WeatherData &out, const Summary &summary, const Plan &plan,
 
 bool fieldValue(const WeatherData &data, uint32_t flag, float &value)
 {
-    return (data.visable & flag) && withField(data, flag, [&value](const auto &member) {
-        value = static_cast<float>(member);
+    return (data.visable & flag) && withField(data, flag, [&value](float member) {
+        value = member;
         return true;
     });
 }

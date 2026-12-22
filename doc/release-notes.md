@@ -142,6 +142,12 @@ A Modbus register is read as a number with a sign if the type of the sensor is a
 -5.0 degrees used to show as 6548.6. This holds for the M701, the M702 and both generic Modbus inputs. All
 other types are read without a sign, as before. This is not yet tested with a real module.
 
+### APRS weather is rounded
+
+Whole numbers in APRS weather, and wind direction and solar radiation in MQTT, are rounded to the
+nearest number. They used to be cut: 12.7 ug/m3 of dust was sent as 12 and is 13 now. The weather page
+shows the value with its decimals.
+
 ### Position telemetry is rounded
 
 A value is rounded to the nearest step. It used to be cut, so it can now be one step higher.

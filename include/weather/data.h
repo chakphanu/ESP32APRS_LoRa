@@ -44,7 +44,7 @@
 typedef struct Weather_Struct
 {
     unsigned long int timeStamp;
-    uint16_t winddirection; // Wind Direction (in degrees)
+    float winddirection;    // Wind Direction (in degrees)
     uint32_t visable;
     float windspeed;        // Wind Speed (kph)
     float windgust;         // Wind Gust	(peak wind speed in kph in the last 5 minutes)
@@ -54,20 +54,20 @@ typedef struct Weather_Struct
     float rainmidnight;     // Rain collector (in mm.) Sine Midnight (GMT+0)
     float humidity;         // Humidity 0-100%RH
     float barometric;       // Barometric pressure (hPa)
-    uint16_t solar;         // Solar radiation/Luminosity (in watts per square meter) L=0-999,l=1000-9999
-    uint16_t snow;          // Snowfall (in mm.) in the last 24 hours
+    float solar;            // Solar radiation/Luminosity (in watts per square meter) L=0-999,l=1000-9999
+    float snow;             // Snowfall (in mm.) in the last 24 hours
     float soil_temp;        // Soil Temperature (Celsius)
-    float soil_moisture; // Soil Moisture (0-40%VWC)
+    float soil_moisture;    // Soil Moisture (0-40%VWC)
     float water_temp;       // Water Temperature (Celsius)
-    uint16_t water_tds;     // Water TDS(Total Dissolved Solids) 0-1000ppm
-    uint16_t water_level;   // Water Level (in mm.)
-    uint16_t pm25;          // Ordure PM 2.5 (0~1000ug/m3)
-    uint16_t pm100;         // Ordure PM 10 (0~1000ug/m3)
-    uint32_t co2;           // Co2 (ppm)
-    uint16_t ch2o;           // F,f Formaldehyde(CH2O) F=0-9999,f,1000-2000 ug/m3
-    uint16_t tvoc;         // (0~2000ug/m3)
-    uint8_t uv;         // UV index 1-11
-    float sound;        // Sound Level dB
+    float water_tds;        // Water TDS(Total Dissolved Solids) 0-1000ppm
+    float water_level;      // Water Level (in mm.)
+    float pm25;             // Ordure PM 2.5 (0~1000ug/m3)
+    float pm100;            // Ordure PM 10 (0~1000ug/m3)
+    float co2;              // Co2 (ppm)
+    float ch2o;             // F,f Formaldehyde(CH2O) F=0-9999,f,1000-2000 ug/m3
+    float tvoc;             // (0~2000ug/m3)
+    float uv;               // UV index 1-11
+    float sound;            // Sound Level dB
     float vbat;             // Battery Voltage (V)
     float vsolar;           // Solar cell Voltage (V)
     float ibat;             // Battery Current (A)

@@ -235,7 +235,7 @@ void edges()
     const struct { uint32_t field; float highest, more; const char *text; } own[] = {
         {WX_SNOW, 999, 1000, "S999s039"}, {WX_SOIL_TEMP, 537, 538, "m999"}, {WX_WATER_TEMP, 537, 538, "w999"},
         {WX_WATER_TDS, 9999, 10000, "W9999"}, {WX_WATER_LEVEL, 999, 1000, "v999"}, {WX_PM25, 999, 1000, "d999"},
-        {WX_PM100, 999, 1000, "D999"}, {WX_CO2, 99999, 100000, "X9999"}, {WX_CH2O, 9999, 10000, "F9999"},
+        {WX_PM100, 999, 1000, "D999"}, {WX_CO2, 99994, 99995, "X9999"}, {WX_CH2O, 9999, 10000, "F9999"},
         {WX_TVOC, 9999, 10000, "o9999"}, {WX_UV, 99, 100, "u99"}, {WX_SOUND, 999, 1000, "n999"},
     };
     for (const auto &c : own)
@@ -243,16 +243,45 @@ void edges()
         {
             data = {};
             data.visable = c.field;
-            data.snow = data.water_tds = data.water_level = data.pm25 = data.pm100 = data.ch2o = data.tvoc = uint16_t(value);
+            data.snow = data.water_tds = data.water_level = data.pm25 = data.pm100 = data.ch2o = data.tvoc = value;
             data.soil_temp = data.water_temp = data.sound = value;
-            data.co2 = uint32_t(value);
-            data.uv = uint8_t(value);
+            data.co2 = data.uv = value;
             const std::string field = value == c.highest ? c.text : c.field == WX_SNOW ? "s039" : "";
             assert(formatAprs(data, 0, text, sizeof(text)));
             if (text != emptyAprs + field)
                 std::fprintf(stderr, "%f: %s\n", value, text);
             assert(text == emptyAprs + field);
         }
+    // Whole numbers are rounded once, and there is no field for one below zero.
+    const struct { uint32_t field; float value; const char *text; } whole[] = {
+        {WX_PM25, 12.7F, "d013"}, {WX_PM100, 12.4F, "D012"}, {WX_PM25, -0.4F, "d000"}, {WX_PM25, -3, ""}, {WX_SNOW, -3, ""},
+        {WX_LUMINOSITY, 999.6F, "l000"}, {WX_LUMINOSITY, 1999.6F, ""}, {WX_WATER_TDS, 999.4F, "W999"}, {WX_WATER_TDS, 999.6F, "W1000"},
+        {WX_CO2, 9999.4F, "x9999"}, {WX_CO2, 9999.6F, "X1000"}, {WX_CO2, 12346, "X1235"}, {WX_UV, 5.5F, "u06"},
+        {WX_SNOW, 12.8F, "S013s001"}, {WX_TVOC, std::numeric_limits<float>::infinity(), ""},
+        {WX_CH2O, std::numeric_limits<float>::quiet_NaN(), ""},
+    };
+    for (const auto &c : whole)
+    {
+        data = {};
+        data.visable = c.field;
+        data.solar = data.snow = data.water_tds = data.pm25 = data.pm100 = data.co2 = data.ch2o = data.tvoc = data.uv = c.value;
+        assert(formatAprs(data, 0, text, sizeof(text)));
+        if (text != emptyAprs + std::string(c.text))
+            std::fprintf(stderr, "%f: %s\n", c.value, text);
+        assert(text == emptyAprs + std::string(c.text));
+    }
+    const struct { float degrees; const char *aprs, *json; } directions[] = {
+        {0.4F, "360/", "\"0\""}, {0.6F, "001/", "\"1\""}, {359.6F, "360/", "\"360\""}, {360.7F, "360/", "\"361\""},
+        {361, ".../", "\"361\""}, {-5, ".../", nullptr}};
+    for (const auto &c : directions)
+    {
+        data = {};
+        data.visable = WX_WIND_DIR;
+        data.winddirection = c.degrees;
+        assert(formatAprs(data, 0, text, sizeof(text)) && !std::strncmp(text, c.aprs, 4));
+        assert(formatJson(data, 0, epoch, text, sizeof(text)) && bool(std::strstr(text, c.json ? c.json : "Course")) == bool(c.json));
+    }
+
     // A full field of soil moisture stands for 100 percent, as with H.
     data = {};
     data.visable = WX_SOIL_MOISTURE | WX_WATER_TEMP;

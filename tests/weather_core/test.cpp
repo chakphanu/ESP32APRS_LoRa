@@ -9,7 +9,6 @@
 #include <cstring>
 #include <initializer_list>
 #include <limits>
-#include <type_traits>
 
 using namespace fw::wx;
 
@@ -105,28 +104,27 @@ struct ProjectionFixture
 
 void projectedValues(const WeatherData &data, bool average, bool aprs)
 {
-    const int integerBase = average ? 20 : 10;
     const float floatBase = average ? 20.5F : 10.75F;
     assert(data.visable == (aprs ? nonDerived : nonRain));
-    assert(data.winddirection == integerBase);
+    assert(data.winddirection == floatBase);
     assert(data.windspeed == floatBase + 1);
     assert(data.windgust == floatBase + 2);
     assert(data.temperature == floatBase + 3);
     assert(data.humidity == (average ? 60.25F : 100.0F));
     assert(data.barometric == floatBase + 8);
-    assert(data.solar == integerBase + 9);
-    assert(data.snow == integerBase + 10);
+    assert(data.solar == floatBase + 9);
+    assert(data.snow == floatBase + 10);
     assert(data.soil_temp == floatBase + 11);
     assert(data.soil_moisture == floatBase + 12);
     assert(data.water_temp == floatBase + 13);
-    assert(data.water_tds == integerBase + 14);
-    assert(data.water_level == integerBase + 15);
-    assert(data.pm25 == integerBase + 16);
-    assert(data.pm100 == integerBase + 17);
-    assert(data.co2 == (average ? 987654u : 123456u));
-    assert(data.ch2o == integerBase + 19);
-    assert(data.tvoc == integerBase + 20);
-    assert(data.uv == (average ? 0x25 : 0x34));
+    assert(data.water_tds == floatBase + 14);
+    assert(data.water_level == floatBase + 15);
+    assert(data.pm25 == floatBase + 16);
+    assert(data.pm100 == floatBase + 17);
+    assert(data.co2 == (average ? 987654.5F : 123456.75F));
+    assert(data.ch2o == floatBase + 19);
+    assert(data.tvoc == floatBase + 20);
+    assert(data.uv == (average ? 0x1425 + 0.5F : 0x1234 + 0.75F));
     assert(data.sound == floatBase + 22);
     assert(data.vbat == floatBase + 23);
     assert(data.ibat == floatBase + 24);
@@ -237,38 +235,13 @@ void partialSourcesAndGust()
 
 void conversions()
 {
-    static_assert(std::is_same_v<decltype(WeatherData::uv), uint8_t>);
     Binding bindings[fieldCount]{};
     SensorData row{};
     row.visable = true;
-    bindings[0] = bindings[18] = bindings[21] = {1, false};
     const legacy::Source source{bindings, fieldCount, &row, 1};
     WeatherData data{};
     legacy::History history{};
     const legacy::RainInput rain{0, -1, 0, nullptr};
-
-    row.sample = 65535.9;
-    legacy::collect(data, history, source, Report::JsonSample, rain);
-    assert(data.visable == (WX_WIND_DIR | WX_CO2 | WX_UV));
-    assert(data.winddirection == 65535 && data.co2 == 65535 && data.uv == 255);
-
-    row.sample = -0.9;
-    legacy::collect(data, history, source, Report::JsonSample, rain);
-    assert(data.visable == (WX_WIND_DIR | WX_CO2 | WX_UV));
-    assert(data.winddirection == 0 && data.co2 == 0 && data.uv == 0);
-
-    row.sample = 4294967295.9;
-    legacy::collect(data, history, source, Report::JsonSample, rain);
-    assert(data.visable == WX_CO2);
-    assert(data.co2 == UINT32_MAX && data.winddirection == 0 && data.uv == 0);
-
-    for (double invalid : {-1.0, 4294967296.0, std::numeric_limits<double>::infinity(),
-                           std::numeric_limits<double>::quiet_NaN()})
-    {
-        row.sample = invalid;
-        legacy::collect(data, history, source, Report::JsonSample, rain);
-        assert(data.visable == 0 && data.co2 == UINT32_MAX);
-    }
 
     bindings[23] = bindings[24] = bindings[25] = {1, false};
     row.sample = std::numeric_limits<double>::quiet_NaN();
