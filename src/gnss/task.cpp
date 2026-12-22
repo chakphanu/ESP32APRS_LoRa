@@ -71,13 +71,12 @@ const char *gnssPortName(int channel)
     return channel >= 0 && channel < 5 ? GNSS_PORT[channel] : "NONE";
 }
 
-void admitReadOnlyGnssUart(SerialSettings &settings)
+void admitGnssUart(SerialSettings &settings)
 {
     const int channel = settings.gnssChannel;
-    // Read-only boot settings cannot record a successful on-demand start.
-    // The bus owner still requires a ready GNSS reservation for every borrow.
-    if (channel >= 2 && channel <= 3 && !settings.uart[channel - 1].enabled &&
-        !fw::settings::editsAvailable())
+    // GNSS starts UART1 and UART2 also when they are switched off. The settings stay
+    // as they are, and the bus owner requires a ready GNSS reservation for every borrow.
+    if (channel >= 2 && channel <= 3)
         settings.uart[channel - 1].enabled = true;
 }
 
@@ -100,7 +99,7 @@ bool sendGnssCommand(bool boot)
     if (boot ? strstr("AT", command) == nullptr : strncmp(command, "AT", 2) != 0)
         return false;
 
-    admitReadOnlyGnssUart(settings);
+    admitGnssUart(settings);
     const auto port = fw::bus::serialPort(settings, SerialRole::Gnss, UartDirection::Tx);
     if (!port)
         return false;
@@ -192,7 +191,7 @@ void taskGPS(void *pvParameters)
             startupPending = advanceGnssStartup(startupCommandSent);
 
         auto settings = fw::settings::serialSettings();
-        admitReadOnlyGnssUart(settings);
+        admitGnssUart(settings);
         const int channel = settings.gnssChannel;
         const auto port = isSerialChannel(channel)
             ? fw::bus::serialPort(settings, SerialRole::Gnss, UartDirection::Rx)
@@ -408,33 +407,6 @@ static void gnssPrepareUart()
     }
 
     const auto &uart = requested.uart[channel - 1];
-    if (!uart.enabled && channel >= 2)
-    {
-        fw::settings::Edit edit;
-        if (edit)
-        {
-            const auto current = fw::settings::serialSettings();
-            const auto &selected = current.uart[channel - 1];
-            // Hardware preparation does not authorize overwriting an edit
-            // made while the driver was being opened.
-            if (current.gnssChannel == channel && selected.baud == uart.baud &&
-                selected.rx == uart.rx && selected.tx == uart.tx &&
-                selected.enabled == uart.enabled &&
-                current.atChannel == requested.atChannel &&
-                current.tncEnabled == requested.tncEnabled &&
-                current.tncChannel == requested.tncChannel &&
-                current.tncMode == requested.tncMode &&
-                current.modbusChannel == requested.modbusChannel &&
-                current.pppUart == requested.pppUart)
-            {
-                if (channel == 2)
-                    config.uart1_enable = true;
-                else
-                    config.uart2_enable = true;
-            }
-        }
-    }
-
     log_d("GNSS source %s RX=%d TX=%d %lu bps",
           gnssPortName(channel), uart.rx, uart.tx, static_cast<unsigned long>(port.effectiveBaud));
 }

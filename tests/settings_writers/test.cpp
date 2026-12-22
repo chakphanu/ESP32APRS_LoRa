@@ -499,7 +499,7 @@ static void testUartWire()
     config.gnss_enable = false;
     publish();
     gnssPrepareUart();
-    assert(!config.uart1_enable && Serial1.begins == 0);
+    assert(Serial1.begins == 0);
 
     config.gnss_enable = true;
     config.gnss_channel = 1;
@@ -524,7 +524,7 @@ static void testUartWire()
 #endif
     publish();
     gnssPrepareUart();
-    assert(!config.uart1_enable && Serial1.begins == 0);
+    assert(Serial1.begins == 0);
     config.ext_tnc_enable = false;
     config.modbus_enable = false;
 #ifdef PPPOS
@@ -532,7 +532,7 @@ static void testUartWire()
 #endif
     publish();
     gnssPrepareUart();
-    assert(config.uart1_enable && Serial1.begins == 1);
+    assert(!config.uart1_enable && Serial1.begins == 1);
     assert(Serial1.baud == 38400 && Serial1.rx == 44 && Serial1.tx == 43);
     gnssPrepareUart();
     assert(Serial1.begins == 1);
@@ -541,12 +541,10 @@ static void testUartWire()
     publish();
     gnssPrepareUart();
 #if SOC_UART_NUM > 2
-    assert(config.uart2_enable && Serial2.begins == 1);
+    assert(!config.uart2_enable && Serial2.begins == 1);
     assert(Serial2.baud == 9600 && Serial2.rx == 6 && Serial2.tx == 5);
     gnssPrepareUart();
     assert(Serial2.begins == 1);
-#else
-    assert(!config.uart2_enable);
 #endif
 
     config.gnss_channel = 2;
@@ -561,10 +559,10 @@ static void testGnssFailure()
     configureUarts();
     failBegin = true;
     gnssPrepareUart();
-    assert(!config.uart1_enable && Serial1.begins == 1);
+    assert(Serial1.begins == 1);
     failBegin = false;
     gnssPrepareUart();
-    assert(config.uart1_enable && Serial1.begins == 2);
+    assert(!config.uart1_enable && Serial1.begins == 2);
 }
 
 static void runGps(int bursts)
@@ -648,10 +646,10 @@ static void testGnssRoleEdit()
         config.ext_tnc_channel = 2;
     };
     gnssPrepareUart();
-    assert(Serial1.begins == 1 && !config.uart1_enable);
+    // The port is reserved for GNSS by then, as after a later edit.
     strcpy(config.gnss_at_command, "AT");
     sendGnssBootCommand();
-    assert(Serial1.output.empty());
+    assert(Serial1.begins == 1 && !config.uart1_enable && Serial1.output == "AT\r\n");
 }
 
 static void testGnssTncModeEdit()
@@ -670,10 +668,10 @@ static void testGnssTncModeEdit()
     gnssPrepareUart();
     sendGnssBootCommand();
     runGps(0);
-    assert(Serial1.begins == 1 && !config.uart1_enable && Serial1.output.empty());
+    assert(Serial1.begins == 1 && !config.uart1_enable && Serial1.output == "AT\r\nAT\r\n");
 }
 
-static void testGnssStartDuringBegin(bool readOnly)
+static void testGnssStartDuringBegin()
 {
     configureUarts();
     strcpy(config.gnss_at_command, "AT");
@@ -681,7 +679,6 @@ static void testGnssStartDuringBegin(bool readOnly)
     onBegin = [] { gnssStartTask(); };
     gnssStartTask();
     assert(taskStarts == 1 && Serial1.begins == 1);
-    assert(config.uart1_enable == !readOnly);
     assert(Serial1.output == "AT\r\n");
 }
 
@@ -742,7 +739,7 @@ static void testGnssChannelDuringCommand()
     };
     onTaskCreate = [] { runGps(1); };
     gnssStartTask();
-    assert(taskStarts == 1 && config.uart1_enable && Serial1.begins == 1);
+    assert(taskStarts == 1 && !config.uart1_enable && Serial1.begins == 1);
     assert(Serial0.output.empty() && Serial1.output == "AT\r\n");
 }
 
@@ -908,12 +905,12 @@ static void testGnssStartRace()
     config.gnss_channel = 3;
     publish();
     gnssStartTask();
-    assert(config.uart2_enable && Serial2.begins == 1);
+    assert(!config.uart2_enable && Serial2.begins == 1);
 #else
     config.uart1_enable = false;
     publish();
     gnssStartTask();
-    assert(config.uart1_enable && Serial1.begins == 1);
+    assert(!config.uart1_enable && Serial1.begins == 1);
 #endif
     assert(taskStarts == 2 && Serial1.output == "AT\r\n");
 }
@@ -1067,14 +1064,13 @@ static void testUartContention()
     config.gnss_channel = 1;
     publish();
     whileEditing(gnssPrepareUart, [] {
-        assert(!config.uart1_enable);
         config.gnss_channel = 2;
         config.uart1_baudrate = 19200;
     }, [](const Configuration &saved) {
         assert(saved.gnss_channel == 2 && saved.uart1_baudrate == 19200);
-        assert(!saved.uart1_enable && config.uart1_enable);
+        assert(!saved.uart1_enable);
     });
-    assert(config.uart1_enable && Serial1.begins == 1 && Serial0.begins == 0);
+    assert(!config.uart1_enable && Serial1.begins == 1 && Serial0.begins == 0);
     assert(Serial1.baud == 19200);
 }
 
@@ -1123,6 +1119,16 @@ static void testWeatherKeepsSettings()
     checkRaw();
     checkJson();
     assert(trialStarts());
+}
+
+static void testGnssKeepsSettings()
+{
+    configureUarts();
+    publish();
+    inspectSnapshot = [](const Configuration &) {};
+    assert(fw::settings::save() && trialStarts());
+    gnssPrepareUart();
+    assert(Serial1.begins == 1 && trialStarts());
 }
 
 static void testUartInterleaving()
@@ -1195,6 +1201,8 @@ int main(int argc, char **argv)
         testWeatherInterleaving();
     else if (mode == "wx_keeps_settings")
         testWeatherKeepsSettings();
+    else if (mode == "gnss_keeps_settings")
+        testGnssKeepsSettings();
     else if (mode == "no_mutex")
         testNoMutex();
     else if (mode == "gnss_failure")
@@ -1210,9 +1218,9 @@ int main(int argc, char **argv)
     else if (mode == "gnss_tnc_mode_edit")
         testGnssTncModeEdit();
     else if (mode == "gnss_start_begin_race")
-        testGnssStartDuringBegin(false);
+        testGnssStartDuringBegin();
     else if (mode == "gnss_start_no_mutex_race")
-        testGnssStartDuringBegin(true);
+        testGnssStartDuringBegin();
     else if (mode == "gnss_start_channel_begin")
         testGnssChannelDuringStart(false);
     else if (mode == "gnss_start_channel_create")

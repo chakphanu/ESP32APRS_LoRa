@@ -14,7 +14,7 @@ report = Path("../../src/aprs/weather_report.cpp").read_text()
 (out / "weather_report.inc").write_text(report[report.index("namespace {"):])
 PY
 if [ "$#" -eq 0 ]; then
-    set -- wire uart_contention wx_contention uart_interleaving wx_interleaving wx_keeps_settings no_mutex \
+    set -- wire uart_contention wx_contention uart_interleaving wx_interleaving wx_keeps_settings gnss_keeps_settings no_mutex \
         gnss_failure gnss_commands gnss_burst gnss_start_race gnss_role_edit \
         gnss_tcp_transition gnss_full_line gnss_effective_baud gnss_tnc_mode_edit \
         gnss_start_begin_race gnss_start_no_mutex_race gnss_start_channel_begin \
