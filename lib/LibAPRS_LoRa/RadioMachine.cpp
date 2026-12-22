@@ -35,6 +35,11 @@ Step RadioMachine::next(const LinkFacts &facts, uint32_t nowMs)
         return Step::Receive;
     if (!facts.txQueued)
         return deadlinePassed(nowMs, setupDue_) ? Step::Init : Step::None;
+    if (receiveOnly_)
+    {
+        gate_.reset();
+        return Step::DropFrame;
+    }
     if (!facts.useCad)
         gate_.reset();
     else if (gate_.deferred(nowMs))

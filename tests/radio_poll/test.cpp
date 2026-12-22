@@ -4,6 +4,7 @@
 #include "oracle.cpp"
 #undef main
 #include <map>
+#include "RadioPolicy.hpp"
 
 void fifoAdd(); // ISR of the RF1 transmit FIFO
 
@@ -664,11 +665,10 @@ static void failedRestore()
             }
 }
 
-// RadioLib codes of a chip that is there: refused settings, among them the TX
-// power, bandwidth, bit rate and TCXO voltage, and codes that a working chip
-// can give too. See chipLost().
-static const int carryOnCodes[] = {-1, -4, -8, -9, -10, -12, -13, -17, -18, -19, -20, -23,
-                                   -101, -102, -103, -104, -105, -106, -107, -703, -705, -706, -707};
+// RadioLib codes that a chip which works can give too, or that tell of a refused
+// setting. See chipLost().
+static const int doubtfulCodes[] = {-1, -4, -8, -9, -10, -12, -13, -17, -18, -19, -20, -23,
+                                    -101, -102, -103, -104, -105, -106, -107, -703, -705, -706, -707};
 
 static void worksOn(int channel, bool fsk)
 {
@@ -685,14 +685,15 @@ static void worksOn(int channel, bool fsk)
 #endif
 }
 
-// A setup that refuses a setting still sets the rest and starts the receiver.
-// The radio works, is not set up again because of it, and one line is logged.
+// RadioLib ends a setup at the first error and leaves the rest of the chip at its
+// reset values, maybe even the frequency. Such a radio neither receives nor
+// transmits. It is set up again every 30 s, and one line is logged.
 static void refusedSetting()
 {
     failuresExpected = true;
     for (int channel = 1; channel <= radioCount; channel++)
         for (const bool fsk : {false, true})
-            for (const int code : carryOnCodes)
+            for (const int code : doubtfulCodes)
             {
                 auto &radio = radios[channel - 1];
                 configure(fsk ? RF_MODE_G3RUH : RF_MODE_LoRa, fsk ? RF_SX1278 : RF_SX1262, false, true);
@@ -704,18 +705,93 @@ static void refusedSetting()
                 init();
                 errorLogs = 0;
                 radio.beginResult = code;
-                const unsigned receives = radio.receives, begins = radio.begins;
+                const unsigned receives = radio.receives;
+                unsigned begins = radio.begins;
                 assert(!initChannel(channel));
-                assert(radio.receives == receives + 1 && radio.begins == begins + 1);
-                failurePass("listening");
-                assert(errorLogs == 1);
-                worksOn(channel, fsk);
-                for (int pass = 0; pass < 4000; pass++)
-                    failurePass("no retry");
-                assert(radio.begins == begins + 1 && errorLogs == 1);
-                worksOn(channel, fsk);
+                failurePass("failed");
+                // A refused power is tried again with one that every chip takes.
+                const unsigned tries = code == RADIOLIB_ERR_INVALID_OUTPUT_POWER ? 2 : 1;
+                assert(radio.receives == receives && radio.begins == begins + tries && errorLogs == 1);
+                begins = radio.begins;
+                sendFresh(channel, shortPacket);
+                poll("dropped");
+                assert(!sentOn(channel) && !txBusy(channel));
+                tick(29980);
+                poll("before the retry");
+                assert(radio.begins == begins);
+                tick(10);
+                poll("retry fails");
+                assert(radio.receives == receives && radio.begins == begins + tries);
                 radio.beginResult = 0;
+                tick(30000);
+                poll("retry succeeds");
+                worksOn(channel, fsk);
             }
+}
+
+// A refused power is the one setting without which a radio may go on: the rest
+// is then complete. It transmits only with a known power that is not above the
+// one asked for, and receives in any case.
+static void refusedPower()
+{
+    failuresExpected = true;
+    constexpr int types[] = {RF_SX1272, RF_SX1273, RF_SX1276, RF_SX1278, RF_SX1279,
+                             RF_SX1262, RF_SX1268, RF_SX1280, RF_SX1281, RF_SX1282};
+    constexpr int models[] = {1272, 1273, 1276, 1278, 1279, 1262, 1268, 1280, 1281, 1282};
+    for (int channel = 1; channel <= radioCount; channel++)
+        for (size_t i = 0; i < std::size(types); i++)
+            for (const bool fsk : {false, true})
+                for (const int asked : {-20, -18, -10, -9, 0, 1, 2, 10, 13, 14, 17, 18, 19, 20, 21, 22, 23, 30})
+                {
+                    auto &radio = radios[channel - 1];
+                    configure(fsk ? RF_MODE_GFSK : RF_MODE_LoRa, types[i], false, true);
+                    init();
+#ifdef RF2
+                    if (channel == 2)
+                        config.rf1.power = asked;
+                    else
+#endif
+                        config.rf.power = asked;
+                    tick(60000);
+                    poll("reports of the power before");
+                    tick(60000);
+                    errorLogs = 0;
+                    const bool taken = FakeRadio::takesPower(models[i], asked);
+                    const bool sx127x = i < 5;
+                    const unsigned begins = radio.begins;
+                    assert(initChannel(channel) == taken);
+                    assert(radio.begins == begins + (taken ? 1 : 2) && radio.complete);
+                    const int before = rxCallbacks;
+                    failurePass("listening");
+                    assert(errorLogs == (taken ? 0 : 1));
+                    if (!fsk)
+                    {
+                        inject(channel, prefixPacket(secondPacket), false);
+                        poll("receives");
+                        assert(rxCallbacks == before + 1);
+                    }
+                    const int reported = txCallbacks;
+                    sendFresh(channel, shortPacket);
+                    poll("transmits or drops");
+                    assert(sentOn(channel) == (taken || (sx127x && asked > 20)));
+                    if (channel == 1)
+                        assert(txCallbacks == reported + 1 && lastTxSuccess == sentOn(1));
+                    if (!taken)
+                        assert(radio.power == (sentOn(channel) ? 20 : 10));
+#ifdef RF2
+                    if (channel == 2 && sentOn(2) && radio.dio)
+                        finishRf2();
+                    else if (channel == 2 && sentOn(2))
+                    { // Setup gives an SX128x in FSK no interrupt.
+                        tick(fw::radio::rf2TxTimeoutMs + 1);
+                        poll("transmit times out");
+                    }
+#endif
+                    assert(!txBusy(channel));
+                    for (int pass = 0; pass < 4000; pass++)
+                        failurePass("no retry");
+                    assert(radio.begins == begins + (taken ? 1 : 2));
+                }
 }
 
 // The same codes from startReceive(): the radio listens as if it had started.
@@ -723,16 +799,20 @@ static void doubtfulRearm()
 {
     failuresExpected = true;
     for (int channel = 1; channel <= radioCount; channel++)
-        for (const int code : carryOnCodes)
+        for (const int code : doubtfulCodes)
         {
             auto &radio = radios[channel - 1];
             configureLora(false);
             init();
+            tick(60000);
+            poll("reports of the code before");
+            tick(60000);
+            errorLogs = 0;
             const unsigned begins = radio.begins;
             radio.receiveResult = code;
             worksOn(channel, false);
             worksOn(channel, false);
-            assert(radio.begins == begins);
+            assert(radio.begins == begins && errorLogs == 1);
             assert(initChannel(channel)); // The setup itself went well.
             worksOn(channel, false);
             assert(radio.begins == begins + 1);
@@ -746,7 +826,7 @@ static void doubtfulRestore()
     failuresExpected = true;
     for (const int mode : {RF_MODE_G3RUH, RF_MODE_GFSK})
         for (const int type : {RF_SX1262, RF_SX1278})
-            for (const int code : carryOnCodes)
+            for (const int code : doubtfulCodes)
             {
                 configure(mode, type, false, true);
                 init();
@@ -1099,6 +1179,7 @@ static const std::map<std::string, void (*)()> cases{
     {"failed-rearm", failedRearm},
     {"failed-restore", failedRestore},
     {"refused-setting", refusedSetting},
+    {"refused-power", refusedPower},
     {"one-slow-register", oneSlowRegister},
     {"doubtful-rearm", doubtfulRearm},
     {"doubtful-restore", doubtfulRestore},

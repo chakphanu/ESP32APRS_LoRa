@@ -1,11 +1,12 @@
 #pragma once
 #include "Arduino.h"
+#include <optional>
 #include <utility>
 #define RADIOLIB_NC UINT32_MAX
 #define RADIOLIB_SX127X_RXCONTINUOUS 0
 #define RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK 64
 #define RADIOLIB_SX126X_MAX_PACKET_LENGTH 255
-constexpr int RADIOLIB_ERR_NONE=0,RADIOLIB_ERR_NULL_POINTER=-1,RADIOLIB_ERR_CHIP_NOT_FOUND=-2,RADIOLIB_ERR_CRC_MISMATCH=-2,RADIOLIB_ERR_PACKET_TOO_LONG=-3,RADIOLIB_ERR_SPI_WRITE_FAILED=-16;
+constexpr int RADIOLIB_ERR_NONE=0,RADIOLIB_ERR_NULL_POINTER=-1,RADIOLIB_ERR_CHIP_NOT_FOUND=-2,RADIOLIB_ERR_CRC_MISMATCH=-2,RADIOLIB_ERR_PACKET_TOO_LONG=-3,RADIOLIB_ERR_INVALID_OUTPUT_POWER=-13,RADIOLIB_ERR_SPI_WRITE_FAILED=-16;
 constexpr int RADIOLIB_CHANNEL_FREE=1,RADIOLIB_PREAMBLE_DETECTED=2,RADIOLIB_LORA_DETECTED=3;
 using Bytes=std::vector<uint8_t>;
 using Action=void (*)();
@@ -34,8 +35,26 @@ struct FakeRadio {
     int resetPin=-1; // Last level, -1 before the first write.
     static bool resetHigh(int model){return model==1272 || model==1273;}
     bool inReset() const{return fitted && resetPin==(resetHigh(fitted)?1:0);}
+    bool complete=false;      // The last begin() set everything.
+    std::optional<int> power; // dBm, empty while the chip has what its reset left.
+    static bool takesPower(int model,int dBm){
+        if(resetHigh(model))return dBm>=2 && dBm<=20;
+        if(model<1270)return dBm>=-9 && dBm<=22;
+        if(model>=1280)return dBm>=-18 && dBm<=13;
+        return (dBm>=2 && dBm<=17) || dBm==20;
+    }
+    int setPower(int model,int dBm){if(!takesPower(model,dBm))return RADIOLIB_ERR_INVALID_OUTPUT_POWER;power=dBm;return 0;}
     // begin() of a driver ends its reset at the level that suits its own model.
-    int begin(int model){++begins;resetPin=resetHigh(model)?0:1;if(fitted && fitted!=model)return RADIOLIB_ERR_CHIP_NOT_FOUND;const int once=beginOnce.take();return once?once:beginResult;}
+    // Like RadioLib it stops at the first error; the power comes near the end.
+    int begin(int model,int dBm){
+        ++begins;complete=false;power.reset();resetPin=resetHigh(model)?0:1;
+        if(fitted && fitted!=model)return RADIOLIB_ERR_CHIP_NOT_FOUND;
+        int code=beginOnce.take();
+        if(!code)code=beginResult;
+        if(!code)code=setPower(model,dBm);
+        complete=code==0;
+        return code;
+    }
     Action onReceive=nullptr; // Runs inside startReceive().
     float currentLimit=0;
     int fixedLength=-1;
@@ -67,8 +86,8 @@ struct Chip {
     int setFrequency(float n){printf("RF%d frequency %.6f\n",channel(),n);return 0;}
     void setRfSwitchPins(uint32_t rx,uint32_t tx){printf("RF%d pins %u %u\n",channel(),rx,tx);}
     float getSNR(){printf("RF%d snr %.2f\n",channel(),f().snr);return f().snr;}
-    int transmit(uint8_t *p,size_t n,uint8_t addr){f().tx.assign(p,p+n);emitBytes(channel(),"transmit",p,n);if(f().irqOnTx){fire(channel(),true);runWorker(channel());}if(f().dio)fire(channel(),false);printf("RF%d tx result %d addr %u\n",channel(),f().txResult,addr);return f().txResult;}
-    int startTransmit(uint8_t *p,size_t n,uint8_t addr){f().tx.assign(p,p+n);emitBytes(channel(),"startTransmit",p,n);printf("RF%d tx result %d addr %u\n",channel(),f().txResult,addr);if(f().irqOnStart)fire(channel(),false);return f().txResult;}
+    int transmit(uint8_t *p,size_t n,uint8_t addr){assert(f().complete);f().tx.assign(p,p+n);emitBytes(channel(),"transmit",p,n);if(f().irqOnTx){fire(channel(),true);runWorker(channel());}if(f().dio)fire(channel(),false);printf("RF%d tx result %d addr %u\n",channel(),f().txResult,addr);return f().txResult;}
+    int startTransmit(uint8_t *p,size_t n,uint8_t addr){assert(f().complete);f().tx.assign(p,p+n);emitBytes(channel(),"startTransmit",p,n);printf("RF%d tx result %d addr %u\n",channel(),f().txResult,addr);if(f().irqOnStart)fire(channel(),false);return f().txResult;}
     int finishTransmit(){printf("RF%d finishTransmit\n",channel());return 0;}
     int scanChannel(){++f().scans;printf("RF%d CAD %d\n",channel(),f().cadResult);if(f().irqOnCad){f().irqOnCad=false;fire(channel(),false);}return f().cadResult;}
 };

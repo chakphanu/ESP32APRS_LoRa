@@ -86,7 +86,7 @@ int16_t confirmed(Call call)
 }
 
 // RadioInit.cpp
-// Takes the RadioLib code of a setup or receiver start. False when the chip is
+// Takes the RadioLib code of a receiver start or its restore. False when the chip is
 // lost: the radio is then Failed and its receiver must be off. Any other error
 // is only reported and the radio goes on.
 bool chipUsable(const RadioPort &port, int16_t code);

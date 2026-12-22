@@ -204,6 +204,23 @@ static void checkCadCancel()
     assert(!off.cadGate().deferred(1001));
 }
 
+// A radio without a permitted TX power does everything but transmit.
+static void checkReceiveOnly()
+{
+    RadioMachine link;
+    link.setReceiveOnly(true);
+    assert(link.next(missing(queued()), 0) == Step::Init);
+    bringBusy(link, 1000);
+    assert(link.next(ready(true), 1010) == Step::Receive);
+    assert(link.next(idle(), 1010) == Step::None);
+    assert(link.next(queued(true), 1010) == Step::DropFrame);
+    assert(!link.cadGate().deferred(1010)); // The next frame gets a full wait.
+    assert(link.next(queued(), 1000 + window) == Step::DropFrame);
+    assert(link.next(idle(), 1000 + window) == Step::Init);
+    link.setReceiveOnly(false);
+    assert(link.next(queued(), 1010) == Step::Transmit);
+}
+
 // A failed radio waits for its retry. Only a radio that worked is due at once.
 static void checkFailed()
 {
@@ -311,6 +328,7 @@ int main()
     checkOnAir();
     checkCadWait();
     checkCadCancel();
+    checkReceiveOnly();
     checkFailed();
     checkFailureReports();
     checkRefusalReports();

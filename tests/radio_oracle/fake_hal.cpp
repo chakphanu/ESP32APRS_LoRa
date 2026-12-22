@@ -2,11 +2,11 @@
 
 bool IRadioHal::fifoGet(volatile uint8_t*,int,volatile int*){return false;}
 template<class T> int16_t RadioHal<T>::begin(float freq,float bw,uint8_t sf,uint8_t cr,uint8_t sync,int8_t power,uint16_t preamble,uint8_t gain,float tcxo){
-    printf("RF%d begin %.6f %.2f %u %u %u %d %u %u %.2f\n",radio->channel(),freq,bw,sf,cr,sync,power,preamble,gain,tcxo);return radio->f().begin(T::model);
+    printf("RF%d begin %.6f %.2f %u %u %u %d %u %u %.2f\n",radio->channel(),freq,bw,sf,cr,sync,power,preamble,gain,tcxo);return radio->f().begin(T::model,power);
 }
 template<class T> int16_t RadioHal<T>::begin(){return begin(0,0,0,0,0,0,0,0,0);}
 template<class T> int16_t RadioHal<T>::beginFSK(float freq,float br,float dev,float bw,int8_t power,uint16_t preamble,bool ook,float tcxo,bool ldo){
-    printf("RF%d beginFSK %.6f %.2f %.2f %.2f %d %u %d %.2f %d\n",radio->channel(),freq,br,dev,bw,power,preamble,ook,tcxo,ldo);return radio->f().begin(T::model);
+    printf("RF%d beginFSK %.6f %.2f %.2f %.2f %d %u %d %.2f %d\n",radio->channel(),freq,br,dev,bw,power,preamble,ook,tcxo,ldo);return radio->f().begin(T::model,power);
 }
 template<class T> int16_t RadioHal<T>::autoLDRO(){printf("RF%d autoLDRO\n",radio->channel());return 0;}
 template<class T> int16_t RadioHal<T>::forceLDRO(bool e){printf("RF%d forceLDRO %d\n",radio->channel(),e);return 0;}
@@ -26,7 +26,11 @@ template<class T> bool RadioHal<T>::fifoGet(volatile uint8_t *p,int total,volati
     return f.fifoOffset==f.rx.size();
 }
 template<class T> int16_t RadioHal<T>::setCurrentLimit(float n){radio->f().currentLimit=n;printf("RF%d limit %.2f\n",radio->channel(),n);return 0;}
-template<class T> int16_t RadioHal<T>::setOutputPower(int8_t n){printf("RF%d power %d\n",radio->channel(),n);return 0;}
+template<class T> int16_t RadioHal<T>::setOutputPower(int8_t n){
+    printf("RF%d power %d\n",radio->channel(),n);
+    // Production sets only an SX127x here and takes 20 dBm for all above 17.
+    return T::model>=1272 && T::model<=1279?radio->f().setPower(T::model,n>17?20:n):0;
+}
 template<class T> void RadioHal<T>::setFifoEmptyAction(void (*fn)()){radio->f().fifo=fn;printf("RF%d attach fifo empty\n",radio->channel());}
 template<class T> void RadioHal<T>::setFifoFullAction(void (*fn)()){radio->f().fifo=fn;printf("RF%d attach fifo full\n",radio->channel());}
 template<class T> int16_t RadioHal<T>::setRxBoostedGainMode(bool n){printf("RF%d boost %d\n",radio->channel(),n);return 0;}

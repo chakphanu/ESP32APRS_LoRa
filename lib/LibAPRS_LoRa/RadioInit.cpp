@@ -22,11 +22,10 @@ static RadioSetup setupOf(const RadioConfig &c)
             c.preamble, c.shaping, c.encoding};
 }
 
-// The codes that tell of a chip which is not there. Every other code can come
-// from one that is, and a station may work in spite of it:
-// - INVALID_*: the chip answered, RadioLib refused a setting such as the power.
+// The codes of a receiver start that tell of a chip which is not there. Every
+// other code can come from one that is, set up and working:
 // - SPI_CMD_TIMEOUT, _INVALID, _FAILED: mostly the status of an SX126x or SX128x
-//   for the command before, for example a TCXO voltage on a board with a crystal.
+//   for the command before.
 // - UNKNOWN, WRONG_MODEM: a register was read with an unexpected value.
 static bool chipLost(int16_t code)
 {
@@ -45,6 +44,13 @@ bool chipUsable(const RadioPort &port, int16_t code)
     }
     port.link.note(code);
     return true;
+}
+
+// Ends a setup. The poll repeats it after initRetryMs.
+static bool setupFailed(const RadioPort &port, int16_t code)
+{
+    port.link.fail(millis(), code);
+    return false;
 }
 
 // Asks an SX126x or SX128x that failed for a sign of life. RadioLib would search
@@ -90,7 +96,6 @@ static bool initRadio(const RadioPort &port, const RadioSetup &s, const Configur
     // RadioLib searches a silent SX127x for only about 160 ms, and it alone knows
     // the reset level of each model, so those are not asked first.
     const bool askFirst = port.link.state() == fw::radio::LinkState::Failed && !RadioSlot::isSX127x(settings.type);
-    int16_t state = RADIOLIB_ERR_NONE;
 
     port.stop();
     const bool useFifo = settings.enabled && RadioSlot::usesFifo(settings.type, settings.mode, settings.dio1);
@@ -121,24 +126,37 @@ static bool initRadio(const RadioPort &port, const RadioSetup &s, const Configur
 
     log_d("[%d] Begin... ", settings.type);
     if (askFirst && !chipAnswers(s))
-        state = RADIOLIB_ERR_CHIP_NOT_FOUND;
-    else if ((settings.type == RF_SX1231) || (settings.type == RF_SX1233) || (settings.mode == RF_MODE_G3RUH) || (settings.mode == RF_MODE_AIS) || (settings.mode == RF_MODE_GFSK))
-    {
-        state = confirmed([&] {
-            return hal->beginFSK(s.freq + (s.freqOffset / 1000000.0), s.br, s.br * 0.25f, settings.bandwidthKhz, s.power, s.preamble, false, RF_TCXO_VOLTAGE);
+        return setupFailed(port, RADIOLIB_ERR_CHIP_NOT_FOUND);
+    const bool fsk = (settings.type == RF_SX1231) || (settings.type == RF_SX1233) || (settings.mode == RF_MODE_G3RUH) || (settings.mode == RF_MODE_AIS) || (settings.mode == RF_MODE_GFSK);
+    const auto begin = [&](int8_t dBm) -> int16_t {
+        const float freq = s.freq + (s.freqOffset / 1000000.0);
+        const int16_t code = confirmed([&] {
+            return fsk ? hal->beginFSK(freq, s.br, s.br * 0.25f, settings.bandwidthKhz, dBm, s.preamble, false, RF_TCXO_VOLTAGE)
+                       : hal->begin(freq, settings.bandwidthKhz, s.sf, s.cr, s.sync, dBm, s.preamble, 1, RF_TCXO_VOLTAGE);
         });
-        log_d("RF%u FSK begin, code %d", port.channel, state);
-    }
-    else
+        log_d("RF%u %s begin %d dBm, code %d", port.channel, fsk ? "FSK" : "LoRa", dBm, code);
+        return code;
+    };
+    // RadioLib stops at the first error, so only a begin without one has set the
+    // frequency, the modulation and, on a T-Beam 1W, the PA ramp. A refused power
+    // must not cost the receiver: begin again with one that every chip takes.
+    int8_t power = s.power;
+    int16_t state = begin(power);
+    const bool powerRefused = state == RADIOLIB_ERR_INVALID_OUTPUT_POWER;
+    bool receiveOnly = false;
+    if (powerRefused)
     {
-        state = confirmed([&] {
-            return hal->begin(s.freq + (s.freqOffset / 1000000.0), settings.bandwidthKhz, s.sf, s.cr, s.sync, s.power, s.preamble, 1, RF_TCXO_VOLTAGE);
-        });
-        log_d("RF%u LoRa begin, code %d", port.channel, state);
+        port.link.note(state);
+        // An SX127x gives at most 20 dBm, which is less than was asked for. Any
+        // other power would be one that nobody chose: do not transmit.
+        const bool capped = RadioSlot::isSX127x(settings.type) && s.power > 20;
+        power = capped ? 20 : 10;
+        receiveOnly = !capped;
+        state = begin(power);
     }
-    // After a refused setting the rest is still set and the receiver started.
-    if (!chipUsable(port, state))
-        return false;
+    if (state != RADIOLIB_ERR_NONE)
+        return setupFailed(port, state);
+    port.link.setReceiveOnly(receiveOnly);
 
     if (settings.mode == RF_MODE_G3RUH || settings.mode == RF_MODE_GFSK)
     {
@@ -206,10 +224,10 @@ static bool initRadio(const RadioPort &port, const RadioSetup &s, const Configur
     }
 
     hal->setCurrentLimit(RadioSlot::isSX127x(settings.type) ? 140 : port.sx126xCurrentLimit);
-    hal->setOutputPower(s.power);
+    hal->setOutputPower(power);
     port.rearm();
     hal->setRxBoostedGainMode(settings.rxBoost);
-    return state == RADIOLIB_ERR_NONE && port.link.state() == fw::radio::LinkState::Listening;
+    return !powerRefused && port.link.state() == fw::radio::LinkState::Listening;
 }
 
 bool APRS_init(Configuration *cfg)

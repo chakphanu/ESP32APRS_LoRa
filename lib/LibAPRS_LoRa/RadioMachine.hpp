@@ -10,8 +10,8 @@ namespace fw::radio {
 
 // Paused: the receiver is disarmed and the poll owns the chip. A pass must
 // not end in Paused; every path leaves it by arming, transmitting or closing.
-// Failed: a driver exists, but its chip is lost. The radio neither receives nor
-// transmits until a new setup finds the chip.
+// Failed: a driver exists, but its chip is lost or not completely set up. The
+// radio neither receives nor transmits until a new setup succeeds.
 // A frame held back by a CAD backoff is not a state: cadGate() knows it.
 enum class LinkState : uint8_t { Off, Listening, Paused, Transmitting, Failed };
 enum class LinkEvent : uint8_t { Close, Arm, Pause, TxStart, TxEnd, Fail };
@@ -75,6 +75,9 @@ public:
     void note(int16_t code);
     // For the scan itself, while Paused.
     CadGate &cadGate() { return gate_; }
+    // Set by every setup: true when the chip has no TX power that may be used.
+    // Frames to send are then dropped, everything else goes on.
+    void setReceiveOnly(bool on) { receiveOnly_ = on; }
     bool startTx(uint32_t nowMs) { return dispatch(LinkEvent::TxStart, nowMs); }
     bool endTx(uint32_t nowMs) { return dispatch(LinkEvent::TxEnd, nowMs); }
 
@@ -91,6 +94,7 @@ private:
 
     fw::fsm::Machine<LinkState, LinkEvent, LinkReason> machine_{LinkState::Off, LinkEvent::Close, LinkReason::Initial, 0};
     CadGate gate_;
+    bool receiveOnly_ = false;
     uint32_t setupDue_ = 0; // End of the listen window, or the retry time when Failed.
     Refusals refusals_{};
     Failures failures_{};

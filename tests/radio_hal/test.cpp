@@ -38,6 +38,11 @@ int main()
             check(hal, false, power); // Mode change on a live radio.
         }
     }
+    // Setup repeats a begin whose power was refused with another power.
+    beginResult = -13;
+    check(hal, false, 23);
+    beginResult = RADIOLIB_ERR_NONE;
+    check(hal, false, 10);
     // The output power call after begin must not reset the ramp.
     beginResult = RADIOLIB_ERR_NONE;
     check(hal, true, 22);
