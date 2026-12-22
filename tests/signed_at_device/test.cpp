@@ -98,6 +98,8 @@ std::string handleATCommand(std::string command, AtSource source, size_t)
         fw::settings::Edit edit;
         config.digi_interval = atoi(command.c_str() + 17);
     }
+    if (command == "AT+DIGI_EN=9")
+        return "ERR";
     if (command == "AT+SAVECONFIG" && !fw::settings::save())
         return "Failed to Save Configuration";
     return "OK";
@@ -447,6 +449,14 @@ static void testRadio()
     assert(uploadKey(lossKey) == Upload::Ok && setMode(CommandMode::Signed) == Switched::Ok);
     fw::radio::startRadios();
     assert(setups == 2);
+    // Half of a batch never reaches a chip.
+    config.message_commands = fw::settings::flash.message_commands = CommandMode::Insecure;
+    assert(offer("K1ABC", "AT+RF_FREQ=433.775^AT+DIGI_EN=9", "1") == Taken::Yes);
+    pass(20);
+    assert(sent.back() == "K1ABC NOT DONE, ERR: AT+DIGI_EN=9" && commandsRun.size() == 2);
+    assert(setups == 2 && config.rf.freq == 0 && chips[0].freq == 0 && !fw::settings::locked && !timer.runs && !fw::settings::copied[0]);
+    config.message_commands = fw::settings::flash.message_commands = CommandMode::Signed;
+    sent.clear();
     // The frame on air is not cut off, and the settings do not change meanwhile.
     onAir = true;
     assert(offerAll(messagesOf(trialPackets)) == Taken::Yes);

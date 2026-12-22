@@ -160,7 +160,8 @@ Plan planOf(const char *commands, Source source)
     for (const char *rest = withoutStart(commands, source); nextCommand(rest, command); any = true)
     {
         const Rule rule = ruleOf(command, source);
-        if (rule == Rule::Refused || restart || (save && (isSetting(command) || (source == Source::Plain && isSave(command)))))
+        // What fails after a save could not be undone.
+        if (rule == Rule::Refused || restart || (save && !isRestart(command)))
             return Plan::Refused;
         restart = isRestart(command);
         save = save || isSave(command);
@@ -205,17 +206,20 @@ Outcome runCommands(uint32_t index, const char *commands, Executor &executor, So
                 strcpy(answer, "RESTART");
             else
                 executor.run(command, answer, sizeof(answer));
+            outcome.wrote = outcome.wrote || isSave(command);
+            const bool wrong = !strcmp(answer, "ERR"), failed = wrong || !strncmp(answer, "Failed", 6);
             // Half of a change is worse than none.
-            if (!strcmp(answer, "ERR") && changesSettings(commands))
+            if (failed && changesSettings(commands))
             {
                 outcome.refused = true;
-                snprintf(answer, sizeof(answer), "ERR: %.60s", command);
+                if (wrong)
+                    snprintf(answer, sizeof(answer), "ERR: %.60s", command);
                 break;
             }
             append(replies, done ? "^" : " ");
             append(replies, answer);
-            if (!strcmp(answer, "ERR") || !strncmp(answer, "Failed", 6))
-                break; // For example AT+SAVECONFIG. A restart would lose the change.
+            if (failed)
+                break;
         }
         // Also after a command that failed: those before it have changed something.
         if (!asked && !outcome.refused)

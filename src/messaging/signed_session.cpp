@@ -244,7 +244,7 @@ void Session::run(const Event &event, uint32_t now)
     if (restarts && !outcome.restart)
         cancelRestart(event.source); // A command before it failed, or a value was refused.
     if (outcome.refused && event.source == Source::Plain)
-        limits.giveBack(savesSettings(event.text), restarts);
+        limits.giveBack(savesSettings(event.text) && !outcome.wrote, restarts);
     board.reply(event.sender, outcome.reply, event.source == Source::Signed);
     if (outcome.restart)
     {
@@ -254,11 +254,11 @@ void Session::run(const Event &event, uint32_t now)
     }
 }
 
-// A trial keeps its mark.
+// A plain trial keeps its mark.
 void Session::cancelRestart(Source source)
 {
     board.releaseUpdates();
-    if (source == Source::Plain && machine.state() == Phase::Idle)
+    if (source == Source::Plain && !(trialOpen && trialSource == Source::Plain))
         board.unmarkRestart();
 }
 

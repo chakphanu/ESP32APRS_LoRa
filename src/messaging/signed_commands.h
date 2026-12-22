@@ -22,10 +22,10 @@ constexpr size_t trialHashChars = 39; // 192 bits in base 32.
 const char *trialHash(const char *commands);
 
 // What a whole batch is. Refused: it has a command that is not allowed,
-// something after a restart, a setting after a save, a command that would save or end
+// something after a restart, anything but a restart after a save, a command that would save or end
 // a trial together with one that needs it, or not exactly the start that belongs to
 // its commands.
-// Plain commands never have that start, and save once at most.
+// Plain commands never have that start.
 enum class Plan : uint8_t { Refused, Run, Trial };
 Plan planOf(const char *commands, Source source = Source::Signed);
 // What commands that are not refused do besides a trial.
@@ -51,11 +51,13 @@ struct Outcome
 {
     // "#00A 2/2 OK^1": commands that ran of all, then their replies. The start
     // of a trial does not count as a command. Without the index if they are plain.
-    // "#00A NOT DONE, digi_beacon interval out_of_range": refused.
+    // "#00A NOT DONE, digi_beacon interval out_of_range": refused. A command that has
+    // failed is named: "#00A NOT DONE, ERR: AT+DIGI_EN=9".
     char reply[replyChars + 1];
     bool restart;  // The batch ended with AT+RESET. Send the reply first.
     bool complete; // No command failed or was refused.
-    bool refused;  // For a value. Nothing was saved. Undo the settings that did change.
+    bool refused;  // A value or the save failed. Undo the settings that did change.
+    bool wrote;    // A save was tried, also if it failed.
 };
 
 // Runs a batch for Plan::Run or Plan::Trial. Nothing of another one runs. A

@@ -652,10 +652,10 @@ static void testCommands()
         Fake fake;
         const Outcome outcome = runCommands(10, "AT+DIGI_EN=1^AT+DIM=9^AT+SAVECONFIG", fake);
         assert(std::string(outcome.reply) == "#00A NOT DONE, ERR: AT+DIM=9" && outcome.refused && !outcome.complete && !outcome.restart);
-        assert((fake.ran == std::vector<std::string>{"AT+DIGI_EN=1", "AT+DIM=9"}) && !fake.asked);
+        assert((fake.ran == std::vector<std::string>{"AT+DIGI_EN=1", "AT+DIM=9"}) && !fake.asked && !outcome.wrote);
     }
     // Nothing of a batch runs if one command is not allowed.
-    for (const char *bad : {"AT+SAVECONFIG^AT+DIGI_EN=1", "AT+DIGI_EN=1^AT+SAVECONFIG^AT+DIGI_EN?^AT+DIGI_INTERVAL=0",
+    for (const char *bad : {"AT+SAVECONFIG^AT+DIGI_EN=1", "AT+DIGI_EN=1^AT+SAVECONFIG^AT+DIGI_EN?", "AT+SAVECONFIG^AT", "AT+SAVECONFIG^AT+SAVECONFIG",
                             "AT+DIGI_EN=1^AT+HTTP_PASSWORD=\"x\"", "AT+RESET^AT", "AT^hello", "AT^", "AT^ATX", "^AT", "", "AT+RESET ^AT", "AT+RF_FREQ=433.775", "AT+CONFIRM=001", "AT+NEW_SECRET=x",
                             // The start of a trial: with a command that needs none or ends it, too short, too long, not first, twice, alone.
                             "AT+TRIAL=" HASH "^AT+DIGI_EN=1", "AT+TRIAL=" HASH "^AT+RF_FREQ=433.775^AT+SAVECONFIG",
@@ -726,7 +726,7 @@ struct FakeBoard final : Board
         const size_t equals = text.find('=');
         if (text == "AT+SAVECONFIG")
             return (void)snprintf(reply, size, locked || !save() ? "Failed to Save Configuration" : "Configuration Saved");
-        const bool bad = text == "AT+RF_BW=9" || text == "AT+WX_EN=9";
+        const bool bad = text == "AT+RF_BW=9" || text == "AT+WX_EN=9" || text == "AT+WX_EN?";
         assert(equals == std::string::npos || !undo.empty());
         if (equals != std::string::npos && !bad)
             ram[text.substr(3, equals - 3)] = text.substr(equals + 1);
@@ -1417,6 +1417,60 @@ static void testPlainSession()
     }
 }
 
+// One command fails: nothing of the batch stays, wherever it is, and also while a trial runs.
+static void testFailedCommand()
+{
+    const std::string secret(secretChars, '7');
+    for (const Source source : {Source::Signed, Source::Plain})
+        for (const bool onTrial : {false, true})
+        {
+            FakeBoard board;
+            if (onTrial)
+            {
+                board.batch(5, trialOf(secret).c_str());
+                board.pass(20);
+            }
+            const FakeBoard::Settings ram = board.ram, flash = board.flash;
+            const std::string start = source == Source::Signed ? "#006 NOT DONE, " : "NOT DONE, ";
+            const auto fails = [&](const char *commands, const char *why) {
+                board.order.clear();
+                board.reported.clear();
+                if (source == Source::Signed)
+                    board.batch(6, commands);
+                else
+                    board.ask(commands);
+                assert(board.sent.back() == start + why && board.ram == ram && board.flash == flash);
+                assert(source == Source::Signed ? board.reported.empty() : board.reported.back() == "N0CALL-7 all of them UNDONE");
+                assert(!board.held && board.marked == false && board.session->ready() && board.locked == onTrial);
+                board.pass(20);
+                assert(board.ram == ram && board.order.find_first_of("aR") == std::string::npos);
+            };
+            for (const char *bad : {"AT+WX_EN=9^AT+DIGI_EN=1^AT+SAVECONFIG^AT+RESET", "AT+DIGI_EN=1^AT+WX_EN=9^AT+DIGI_BCN=1^AT+SAVECONFIG^AT+RESET", "AT+DIGI_EN=1^AT+WX_EN=9"})
+                fails(bad, "ERR: AT+WX_EN=9");
+            fails("AT+DIGI_EN=1^AT+WX_EN?^AT+DIGI_BCN=1^AT+SAVECONFIG", "ERR: AT+WX_EN?");
+            // The save itself, with everything before it done.
+            board.flashWorks = false;
+            for (const char *bad : {"AT+DIGI_EN=1^AT+SAVECONFIG", "AT+DIGI_EN=1^AT+SAVECONFIG^AT+RESET"})
+                fails(bad, "Failed to Save Configuration");
+            // It may have written, so it counts for a stranger.
+            if (source == Source::Plain)
+            {
+                board.ask("AT+DIGI_EN=1^AT+SAVECONFIG");
+                assert(board.ask("AT+DIGI_EN=1^AT+SAVECONFIG").find("NOT DONE, TRY AGAIN IN ") == 0);
+            }
+            board.flashWorks = true;
+            if (onTrial)
+            {
+                assert(board.confirm("#005!" + secret) == Taken::Yes);
+                assert(board.sent.back() == "#005 CONFIRMED" && board.flash["RF_FREQ"] == "433.775" && board.flash["DIGI_EN"] == "0");
+            }
+        }
+    // A question alone has changed nothing.
+    FakeBoard board;
+    board.batch(6, "AT+DIGI_EN?^AT+WX_EN?^AT");
+    assert(board.sent.back() == "#006 1/3 OK^ERR");
+}
+
 // Off, a save or an update on the web page: the owner does not wait for a stranger.
 static void testOwner()
 {
@@ -1949,6 +2003,7 @@ int main()
     testAllowance();
     testPlainReceiver();
     testPlainSession();
+    testFailedCommand();
     testOwner();
     testHangingTask();
     testForeignEdits();

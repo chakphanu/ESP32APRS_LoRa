@@ -129,8 +129,8 @@ You never have to wait for the end of such a trial. "Off", any save and a firmwa
 once, and the old settings come back. If the page shows a value of the trial, it asks you to look at the old values and
 to save again. A signed trial goes on: confirm it, or restart the device.
 
-A message that sets a value which the web page would refuse changes nothing at all, and the answer names the value.
-`AT+SAVECONFIG` comes after all settings. Both are the same for signed commands.
+If one command of a message fails or sets a value which the web page would refuse, nothing of the message stays, and the
+answer names it. `AT+SAVECONFIG` comes last. Only `AT+RESET` may follow it. Both are the same for signed commands.
 
 The answer comes only once. If you miss it, send the command again as a new message. The device takes 6 messages at once and then one
 every 2 minutes; it ignores the others. It saves 3 times and restarts once, and after that it answers

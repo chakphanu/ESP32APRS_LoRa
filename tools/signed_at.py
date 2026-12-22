@@ -219,8 +219,8 @@ def join_commands(commands):
             raise Stop(f"The device does not take '{command}' this way. See doc/firmware-signed-at.md for the list")
     if any(c in ("AT+RESET", "AT+RESTART") for c in cleaned[:-1]):
         raise Stop("AT+RESET must be the last command")
-    if "AT+SAVECONFIG" in cleaned and any("=" in c for c in cleaned[cleaned.index("AT+SAVECONFIG"):]):
-        raise Stop("AT+SAVECONFIG must come after all settings")
+    if "AT+SAVECONFIG" in cleaned and set(cleaned[cleaned.index("AT+SAVECONFIG") + 1:]) - {"AT+RESET", "AT+RESTART"}:
+        raise Stop("AT+SAVECONFIG must come after all other commands. Only AT+RESET may follow it")
     if is_trial(cleaned) and {"AT+SAVECONFIG", "AT+RESET", "AT+RESTART"} & set(cleaned):
         raise Stop("A setting that can cut the connection is on trial first. Leave out AT+SAVECONFIG and AT+RESET. "
                    "The device saves the settings when you confirm them")
