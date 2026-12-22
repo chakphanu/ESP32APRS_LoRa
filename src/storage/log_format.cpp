@@ -2,7 +2,10 @@
 #include "log_format.h"
 #include "main.h"
 #include "weather/logger.h"
-#include <cstring>
+#include <cmath>
+#include <cstdarg>
+#include <cstdio>
+#include <stdlib_noniso.h>
 
 namespace fw::storage {
 namespace {
@@ -10,6 +13,69 @@ namespace {
 using fw::position::PositionData;
 
 constexpr char commonHeader[] = "dd/mm/yyyy h:m:s,Latitude,Longitude,Speed(kph),Course(\302\260)";
+
+// Appends text to a caller's buffer. The first text that does not fit clears
+// the buffer and turns every later call into a no-op.
+class Text {
+    char *const out;
+    const size_t capacity;
+    size_t used = 0;
+    bool fits;
+
+    void fail()
+    {
+        fits = false;
+        used = 0;
+        if (capacity)
+            out[0] = '\0';
+    }
+
+public:
+    Text(char *out, size_t capacity) : out(out), capacity(capacity), fits(capacity > 0) {}
+
+    __attribute__((format(printf, 2, 3))) void append(const char *format, ...)
+    {
+        if (!fits)
+            return;
+        va_list args;
+        va_start(args, format);
+        const int size = vsnprintf(out + used, capacity - used, format, args);
+        va_end(args);
+        if (size < 0 || size_t(size) >= capacity - used)
+            fail();
+        else
+            used += size;
+    }
+
+    // Two decimals with the rounding of String(value, 2), which differs from
+    // printf: 0.125 gives 0.13.
+    void number(double value)
+    {
+        if (!fits)
+            return;
+        // dtostrf takes no capacity, so find its length first.
+        size_t size = 3; // "nan", or "inf" for either sign.
+        if (std::isfinite(value))
+        {
+            size = value < 0 ? 5 : 4; // Sign, first digit, point, two decimals.
+            const double rounded = std::fabs(value) + 1.0 / 200.0;
+            for (double power = 10; rounded >= power; power *= 10)
+                ++size;
+        }
+        if (size >= capacity - used)
+            return fail();
+        dtostrf(value, 4, 2, out + used);
+        used += size;
+    }
+
+    size_t length() const { return used; }
+
+    size_t endLine()
+    {
+        append("\r\n");
+        return used;
+    }
+};
 
 // A fixed station does not move. A receiver row has motion only while its
 // speed/course is a current reading.
@@ -20,26 +86,32 @@ bool motionKnown(const PositionData &row)
 
 // Unknown motion leaves the speed and course cells empty; the column count
 // stays the same.
-void formatRow(char *data, const RowBase &base)
+void appendBase(Text &text, const RowBase &base)
 {
-    const struct tm &tmstruct = base.time;
-    const double lat = base.position.latitude;
-    const double lon = base.position.longitude;
-    char datetime[30];
-    sprintf(datetime, "%d-%02d-%02d %02d:%02d:%02d", (tmstruct.tm_year) + 1900, (tmstruct.tm_mon) + 1, tmstruct.tm_mday, tmstruct.tm_hour, tmstruct.tm_min, tmstruct.tm_sec);
+    const struct tm &time = base.time;
+    text.append("%d-%02d-%02d %02d:%02d:%02d,%0.5f,%0.5f,", time.tm_year + 1900, time.tm_mon + 1,
+                time.tm_mday, time.tm_hour, time.tm_min, time.tm_sec,
+                double(base.position.latitude), double(base.position.longitude));
     if (motionKnown(base.position))
-        sprintf(data, "%s,%0.5f,%0.5f,%0.2f,%d", datetime, lat, lon, base.speed, (int)base.course);
+        text.append("%0.2f,%d", base.speed, (int)base.course);
     else
-        sprintf(data, "%s,%0.5f,%0.5f,,", datetime, lat, lon);
+        text.append(",");
 }
 
 // One sensor column. A row without a valid value leaves the cell empty, never
 // 0 or a stale value; the column count stays the same.
-void appendCell(char *data, bool valid, double value)
+void appendCell(Text &text, bool valid, double value)
 {
-    strcat(data, ",");
+    text.append(",");
     if (valid)
-        strcat(data, String(value, 2).c_str());
+        text.number(value);
+}
+
+// The settings may hold a full-width name without a terminator.
+template <size_t N, size_t M>
+void appendColumn(Text &text, const char (&name)[N], const char (&unit)[M])
+{
+    text.append(",%.*s(%.*s)", int(N), name, int(M), unit);
 }
 
 size_t weatherFieldCount(const WeatherLog &report)
@@ -49,39 +121,44 @@ size_t weatherFieldCount(const WeatherLog &report)
 
 } // namespace
 
-void formatFileName(char *name, const char *prefix, const struct tm &time)
+size_t formatFileName(char *out, size_t capacity, const char *prefix, const struct tm &time)
 {
-    sprintf(name, "/%s_%02d%d.csv", prefix, (time.tm_mon) + 1, (time.tm_year) + 1900);
+    Text text(out, capacity);
+    text.append("/%s_%02d%d.csv", prefix, time.tm_mon + 1, time.tm_year + 1900);
+    return text.length();
 }
 
-String telemetryHeader(const TelemetryColumns &columns)
+size_t formatTelemetryHeader(char *out, size_t capacity, const TelemetryColumns &columns)
 {
-    String col = commonHeader;
+    Text text(out, capacity);
+    text.append("%s", commonHeader);
     for (int i = 0; i < 5; i++)
     {
         if (columns.channels[i] > 0)
-            col += "," + String(columns.parameters[i]) + "(" + String(columns.units[i]) + ")";
+            appendColumn(text, columns.parameters[i], columns.units[i]);
     }
-    return col;
+    return text.endLine();
 }
 
-String weatherHeader(const WeatherLog &report)
+size_t formatWeatherHeader(char *out, size_t capacity, const WeatherLog &report)
 {
+    Text text(out, capacity);
+    text.append("%s", commonHeader);
     const size_t count = weatherFieldCount(report);
-    String col = commonHeader;
     for (size_t i = 0; i < count; i++)
     {
         unsigned channel = report.fields[i].channel;
         if (channel > 0 && channel <= SENSOR_NUMBER)
-            col += "," + String(WX_SENSOR[i]) + "(" + String(report.columns.units[channel - 1]) + ")";
+            appendColumn(text, WX_SENSOR[i], report.columns.units[channel - 1]);
     }
-    return col;
+    return text.endLine();
 }
 
-void formatTelemetryRow(char *data, const RowBase &base, const TelemetryColumns &columns,
-                        const fw::sensor::Readings *readings)
+size_t formatTelemetryRow(char *out, size_t capacity, const RowBase &base,
+                          const TelemetryColumns &columns, const fw::sensor::Readings *readings)
 {
-    formatRow(data, base);
+    Text text(out, capacity);
+    appendBase(text, base);
     for (int i = 0; i < 5; i++)
     {
         if (columns.channels[i] == 0)
@@ -95,14 +172,16 @@ void formatTelemetryRow(char *data, const RowBase &base, const TelemetryColumns 
             val = columns.averages[i] && observation.averagedMs > 0
                 ? observation.average : observation.sample;
         }
-        appendCell(data, valid, val);
+        appendCell(text, valid, val);
     }
+    return text.endLine();
 }
 
-void formatWeatherRow(char *data, const RowBase &base, const WeatherLog &report)
+size_t formatWeatherRow(char *out, size_t capacity, const RowBase &base, const WeatherLog &report)
 {
+    Text text(out, capacity);
+    appendBase(text, base);
     const size_t count = weatherFieldCount(report);
-    formatRow(data, base);
     for (size_t i = 0; i < count; i++)
     {
         const auto &field = report.fields[i];
@@ -112,8 +191,9 @@ void formatWeatherRow(char *data, const RowBase &base, const WeatherLog &report)
         const bool valid = report.sensors.revision != 0 &&
             fw::wx::logValue(report.sensors.value, field, report.columns.shortAverage, val) ==
                 fw::wx::LogCell::Value;
-        appendCell(data, valid, val);
+        appendCell(text, valid, val);
     }
+    return text.endLine();
 }
 
 } // namespace fw::storage

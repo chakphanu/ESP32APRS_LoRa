@@ -3,8 +3,7 @@
 struct File {
     bool valid=true;
     explicit operator bool() const { return valid; }
-    void println(const char *text);
-    void println(const String &text) { println(text.c_str()); }
+    size_t write(const uint8_t *data, size_t size);
     void close();
 };
 struct MockFS {

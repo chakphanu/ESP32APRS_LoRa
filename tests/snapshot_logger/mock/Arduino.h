@@ -12,16 +12,7 @@
 
 #define timezone struct timezone
 
-class String : public std::string {
-public:
-    using std::string::string;
-    String(const std::string &value) : std::string(value) {}
-    String(double value, int decimals)
-    {
-        char buffer[64];
-        std::snprintf(buffer, sizeof(buffer), "%.*f", decimals, value);
-        assign(buffer);
-    }
-};
+// The File mock checks what the logger writes; errors are not expected.
+#define log_e(...) assert(!"unexpected log_e")
 
 bool getLocalTime(struct tm *out, unsigned wait);

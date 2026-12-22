@@ -1,9 +1,9 @@
 #pragma once
 
 #ifdef LOG_FILE
-#include <Arduino.h>
 #include "config.h"
 #include "storage/weather_log.h"
+#include <cstddef>
 #include <ctime>
 
 namespace fw::storage {
@@ -26,15 +26,22 @@ struct RowBase {
     double course;
 };
 
+// Enough for every header with full-width settings, and for any row whose
+// numbers have a sane size. Both include the CR LF and the terminator.
+constexpr size_t logHeaderCapacity = 640;
+constexpr size_t logRowCapacity = 512;
+
 // Text of the monthly CSV logs. These functions use no clock, settings, lock
-// or file.
-void formatFileName(char *name, const char *prefix, const struct tm &time);
-String telemetryHeader(const TelemetryColumns &columns);
-String weatherHeader(const WeatherLog &report);
+// or file. A header or row is one complete line with its CR LF. Each function
+// returns the length without the terminator. Text that does not fit gives 0
+// and an empty string, never a partial line.
+size_t formatFileName(char *out, size_t capacity, const char *prefix, const struct tm &time);
+size_t formatTelemetryHeader(char *out, size_t capacity, const TelemetryColumns &columns);
+size_t formatWeatherHeader(char *out, size_t capacity, const WeatherLog &report);
 // readings is null while no sensor snapshot is available.
-void formatTelemetryRow(char *data, const RowBase &base, const TelemetryColumns &columns,
-                        const fw::sensor::Readings *readings);
-void formatWeatherRow(char *data, const RowBase &base, const WeatherLog &report);
+size_t formatTelemetryRow(char *out, size_t capacity, const RowBase &base,
+                          const TelemetryColumns &columns, const fw::sensor::Readings *readings);
+size_t formatWeatherRow(char *out, size_t capacity, const RowBase &base, const WeatherLog &report);
 
 } // namespace fw::storage
 #endif // LOG_FILE

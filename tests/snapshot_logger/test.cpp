@@ -557,15 +557,19 @@ File MockFS::open(const char *path, const char *mode)
     return {!failOpen};
 }
 
-void File::println(const char *text)
+// Every write is one complete line.
+size_t File::write(const uint8_t *data, size_t size)
 {
-    assert(!locked);
-    lines.emplace_back(text);
+    assert(!locked && size > 2);
+    const std::string text(reinterpret_cast<const char *>(data), size);
+    assert(text.find("\r\n") == size - 2 && text.find('\0') == std::string::npos);
+    lines.push_back(text.substr(0, size - 2));
     if (headerMutation)
     {
         headerMutation = false;
         mutateMetadata();
     }
+    return size;
 }
 
 void File::close()

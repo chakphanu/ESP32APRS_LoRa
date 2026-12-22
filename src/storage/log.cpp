@@ -13,6 +13,7 @@
 #include <sys/time.h>
 #include <LITTLEFS.h>
 #include <cstring>
+#include <new>
 #ifdef PCF85063
 #include "pcf85063.h"
 #endif
@@ -104,6 +105,51 @@ TelemetryPlan trackerPlan{};
 TelemetryPlan igatePlan{};
 TelemetryPlan digiPlan{};
 
+// One header and one row, written by taskAPRS only and reused by every log.
+struct Workspace {
+    char header[fw::storage::logHeaderCapacity];
+    char row[fw::storage::logRowCapacity];
+};
+
+// Allocated by the first row and kept for the boot, so a board that never logs
+// pays nothing. Null when the allocation failed; a later row tries again.
+Workspace *workspace()
+{
+    static Workspace *lines = nullptr;
+    if (!lines)
+        lines = new (std::nothrow) Workspace;
+    return lines;
+}
+
+void appendFile(const char *name, const Workspace &lines, size_t headerLength, size_t rowLength)
+{
+    if (!headerLength || !rowLength)
+    {
+        log_e("Log row for %s does not fit", name);
+        return;
+    }
+    const bool header = !LITTLEFS.exists(name);
+    File f = LITTLEFS.open(name, "a");
+#ifdef DEBUG
+    log_d("====== Writing to data file =========");
+    log_d("Open File %s", name);
+#endif
+    if (!f)
+    {
+#ifdef DEBUG
+        log_d("Data file open failed");
+#endif
+        return;
+    }
+    if (header)
+        f.write(reinterpret_cast<const uint8_t *>(lines.header), headerLength);
+    f.write(reinterpret_cast<const uint8_t *>(lines.row), rowLength);
+    f.close();
+#ifdef DEBUG
+    log_d("Data file updated");
+#endif
+}
+
 void logTelemetry(TelemetryPlan &plan, const char *prefix,
                   const uint8_t (&channels)[5], const bool (&averages)[5],
                   const char (&parameters)[5][10], const char (&units)[5][8],
@@ -143,8 +189,6 @@ void logTelemetry(TelemetryPlan &plan, const char *prefix,
 
     struct tm tmstruct;
     getLocalTime(&tmstruct, 100);
-    char dfName[30];
-    fw::storage::formatFileName(dfName, prefix, tmstruct);
 
     // Before the first GNSS publication the parser's committed values are zero.
     // A contended read, however, must not overwrite an existing motion history.
@@ -153,31 +197,17 @@ void logTelemetry(TelemetryPlan &plan, const char *prefix,
     if (gnssStatus == ReadStatus::Ok || gnssStatus == ReadStatus::Empty)
         updateMotion(*fix, nowTime, speed, course);
 
-    const bool header = !LITTLEFS.exists(dfName);
-    File f = LITTLEFS.open(dfName, "a");
-#ifdef DEBUG
-    log_d("====== Writing to data file =========");
-    log_d("Open File %s", dfName);
-#endif
-    if (!f)
-    {
-#ifdef DEBUG
-        log_d("Data file open failed");
-#endif
+    Workspace *lines = workspace();
+    if (!lines)
         return;
-    }
-
-    if (header)
-        f.println(fw::storage::telemetryHeader(columns));
-
-    char data[200];
-    fw::storage::formatTelemetryRow(data, {tmstruct, row, speed, course}, columns,
-                                    available ? &snapshot.value : nullptr);
-    f.println(data);
-    f.close();
-#ifdef DEBUG
-    log_d("Data file updated");
-#endif
+    char fileName[32];
+    fw::storage::formatFileName(fileName, sizeof(fileName), prefix, tmstruct);
+    const size_t headerLength =
+        fw::storage::formatTelemetryHeader(lines->header, sizeof(lines->header), columns);
+    const size_t rowLength = fw::storage::formatTelemetryRow(
+        lines->row, sizeof(lines->row), {tmstruct, row, speed, course}, columns,
+        available ? &snapshot.value : nullptr);
+    appendFile(fileName, *lines, headerLength, rowLength);
 }
 
 } // namespace
@@ -209,37 +239,21 @@ void logWeather(const fw::storage::WeatherLog &report)
         nowTime = syncClock(report.gnss, report.columns.timeZone);
     struct tm tmstruct;
     getLocalTime(&tmstruct, 100);
-    char dfName[30];
-    fw::storage::formatFileName(dfName, "wx", tmstruct);
 
     double speed = report.station.speedKmh();
     double course = report.station.courseDeg;
     if (!report.gnssBusy)
         updateMotion(report.gnss, nowTime, speed, course);
 
-    const bool header = !LITTLEFS.exists(dfName);
-    File f = LITTLEFS.open(dfName, "a");
-#ifdef DEBUG
-    log_d("====== Writing to data file =========");
-    log_d("Open File %s", dfName);
-#endif
-    if (!f)
-    {
-#ifdef DEBUG
-        log_d("Data file open failed");
-#endif
+    Workspace *lines = workspace();
+    if (!lines)
         return;
-    }
-
-    if (header)
-        f.println(fw::storage::weatherHeader(report));
-
-    char data[500];
-    fw::storage::formatWeatherRow(data, {tmstruct, report.station, speed, course}, report);
-    f.println(data);
-    f.close();
-#ifdef DEBUG
-    log_d("Data file updated");
-#endif
+    char fileName[32];
+    fw::storage::formatFileName(fileName, sizeof(fileName), "wx", tmstruct);
+    const size_t headerLength =
+        fw::storage::formatWeatherHeader(lines->header, sizeof(lines->header), report);
+    const size_t rowLength = fw::storage::formatWeatherRow(
+        lines->row, sizeof(lines->row), {tmstruct, report.station, speed, course}, report);
+    appendFile(fileName, *lines, headerLength, rowLength);
 }
 #endif // LOG_FILE
