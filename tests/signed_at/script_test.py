@@ -29,7 +29,7 @@ def stopped(text, *args):
 with tempfile.TemporaryDirectory() as folder:
     os.environ["XDG_STATE_HOME"] = folder + "/state"
     key = Path(folder) / "my.key"
-    sign = ["sign", "--key", key, "--from", "n0call", "--to", "N0CALL-10"]
+    sign = ["sign", "--yes", "--key", key, "--from", "n0call", "--to", "N0CALL-10"]
     device = ["--device", "a1b2c3d4e5f6"]
     os.umask(0)  # The mode must not depend on it.
     assert run("keygen", "--key", key, "--height", 5)[0] == 0
@@ -41,6 +41,19 @@ with tempfile.TemporaryDirectory() as folder:
     # The device must be known by its ID. The script remembers it for the callsign.
     stopped("--device", *sign, "AT")
     assert json.loads(key.read_text())["next"] == 0
+
+    # It shows what it is about to sign, and signs only after a "y".
+    class Terminal(io.StringIO):
+        def isatty(self):
+            return True
+
+    ask = ["sign", *sign[2:], *device, "AT+DIGI_EN=1", "AT"]
+    stopped("Use --yes", *ask)
+    for answer in ("", "\n", "n\n", "maybe\n"):
+        with mock.patch.object(sys, "stdin", Terminal(answer)):
+            code, out, err = run(*ask)
+        assert code == 1 and not out and "device A1B2C3D4E5F6" in err and "\n    AT+DIGI_EN=1\n    AT\n" in err
+    assert json.loads(key.read_text())["next"] == 0 and not json.loads(key.read_text())["devices"]
 
     # The new index is on disk before the signature is made.
     order = []
@@ -97,7 +110,7 @@ with tempfile.TemporaryDirectory() as folder:
     with open(lock) as other:
         fcntl.flock(other, fcntl.LOCK_EX)
         stopped("Another program", *sign, "AT")
-        stopped("Another program", "sign", "--key", copy, "--from", "N0CALL", "--to", "N0CALL-10", "AT")
+        stopped("Another program", "sign", "--yes", "--key", copy, "--from", "N0CALL", "--to", "N0CALL-10", "AT")
     copy.unlink()
     key.chmod(0o640)
     stopped("chmod 600", *sign, "AT")
@@ -121,7 +134,7 @@ with tempfile.TemporaryDirectory() as folder:
                           ("spaces", "AT+TITLE=" + " " * 150 + "x")):
         stopped(text, *sign, command)
     stopped("last command", *sign, "AT+RESET", "AT")
-    stopped("not a callsign", "sign", "--key", key, "--from", "n0call", "--to", "N0CALL-100", "AT")
+    stopped("not a callsign", "sign", "--yes", "--key", key, "--from", "n0call", "--to", "N0CALL-100", "AT")
     assert run("status", "--key", key)[1] == before
 
     # Another computer, or another user: no record means no signature.
@@ -129,7 +142,7 @@ with tempfile.TemporaryDirectory() as folder:
     os.environ["XDG_STATE_HOME"] = folder + "/elsewhere"
     second_copy = Path(folder) / "second.key"
     shutil.copy2(key, second_copy)
-    other_sign = ["sign", "--key", second_copy, "--from", "N0CALL", "--to", "N0CALL-10"]
+    other_sign = ["sign", "--yes", "--key", second_copy, "--from", "N0CALL", "--to", "N0CALL-10"]
     stopped("no record", *other_sign, "AT")
     stopped("no record", "export", "--key", second_copy)
     stopped("no record", "skip", "--key", second_copy, 20)

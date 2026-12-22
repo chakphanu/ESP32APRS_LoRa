@@ -411,6 +411,10 @@ def sign(args):
         device = args.device or key.data["devices"].get(args.to)
         if not device:
             raise Stop(f"Give the ID of {args.to} once with --device. The web page of the device shows it")
+        print(f"Sign for {args.to}, device {device}, sent by {args.source}, to run in this order:", file=sys.stderr)
+        for command in commands.split(SEPARATOR):
+            print(f"    {command}", file=sys.stderr)
+        confirm(f"This uses 1 of {key.total - key.next} signatures. Sign? [y/N] ", "y", args.yes)
         key.data["devices"][args.to] = device
         q = key.take_index()  # On disk before the signature exists.
         message = signed_text(device, args.source, q, commands)
@@ -486,7 +490,7 @@ def confirm(question, answer, already):
     if not sys.stdin.isatty():
         raise Stop("Nobody can confirm this. Use --yes in a script.")
     print(question, end="", file=sys.stderr, flush=True)
-    if sys.stdin.readline().strip() != answer:
+    if sys.stdin.readline().strip().lower() != answer.lower():
         raise Stop("Nothing was done")
 
 
@@ -509,6 +513,7 @@ def main(argv=None):
     entry.add_argument("--to", required=True, help="message callsign of the device")
     entry.add_argument("--device", type=device_id, metavar="ID",
                        help="12 characters that identify the device. Needed once for each callsign")
+    entry.add_argument("--yes", action="store_true", help="do not ask before signing, for use in scripts")
     entry.add_argument("commands", nargs="+", metavar="COMMAND")
     entry.add_argument("--tnc2", action="store_true", help="print whole packets, not only the message text")
     entry = action(resend, "print messages of a batch again, without a new signature")
