@@ -196,6 +196,34 @@ static int parse_aprs_message(pbuf_t *pb)
 	return 0;
 }
 
+// The '!' of a position may be any of the first 40 characters, because an X1J
+// digipeater starts with a fixed text (APRS101 page 18). The text can contain
+// the character too, so take the first one that a position follows. Every
+// letter is an overlay in a compressed position. Accept only the two tables
+// there, or a word after an exclamation mark would become a position.
+static int parseEmbeddedPosition(pbuf_t *pb, const char *info, const char *end)
+{
+	for (const char *mark = info; mark < end && mark - info < 40; ++mark)
+	{
+		const char *position = mark + 1;
+		const auto length = end - position;
+		if (*mark != '!' || length < 13)
+			continue;
+		int parsed = 0;
+		if (*position == '/' || *position == '\\')
+			parsed = parse_aprs_compressed(pb, position, end);
+		else if (decimalDigit(*position) && length >= 19)
+			parsed = parse_aprs_uncompressed(pb, position, end);
+		if (parsed)
+		{
+			pb->packettype |= T_POSITION;
+			pb->refusal = NULL;
+			return parsed;
+		}
+	}
+	return 0;
+}
+
 /*
  *	Try to parse an APRS packet.
  *	Returns 1 if position was parsed successfully,
@@ -216,7 +244,6 @@ int parsePacket(pbuf_t *pb)
 	int rc;
 	const char *body;
 	const char *body_end;
-	const char *pos_start;
 	const char *info_start = pb->info_start;
 
 	int look_inside_3rd_party = 1; // Look there once..
@@ -519,36 +546,7 @@ int parsePacket(pbuf_t *pb)
 		break;
 	}
 
-	/* When all else fails, try to look for a !-position that can
-	 * occur anywhere within the 40 first characters according
-	 * to the spec.  (X1J TNC digipeater bugs...)
-	 */
-	pos_start = (char *)memchr(body, '!', body_end - body);
-	if ((pos_start) && pos_start - body <= 39)
-	{
-		poschar = *pos_start;
-		if (isCompressedSymbolTable(poschar))
-		{ /* [\/\\A-Za-j] */
-			/* compressed position packet */
-			int rc = 0;
-			if (body_end - pos_start >= 13)
-			{
-				rc = parse_aprs_compressed(pb, pos_start, body_end);
-				// parse_aprs_comment(pb, body + 19, (unsigned int)(body_end - body - 19));
-			}
-			return rc;
-		}
-		else if (poschar >= 0x30 && poschar <= 0x39)
-		{ /* [0-9] */
-			/* normal uncompressed position */
-			int rc = 0;
-			if (body_end - pos_start >= 19)
-				rc = parse_aprs_uncompressed(pb, pos_start, body_end);
-			return rc;
-		}
-	}
-
-	return 0; // bad
+	return parseEmbeddedPosition(pb, info_start, body_end);
 }
 
 } // namespace fw::aprs
