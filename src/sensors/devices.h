@@ -26,6 +26,8 @@ public:
     bool canSample(int row) const { return core_.canApply(ticket_, row); }
     bool sample(int row, double raw, ReadingMode mode = ReadingMode::Replace) const;
     bool fail(int row) const;
+    // The source has no current value: withdraw the row instead of keeping it.
+    bool invalidate(int row) const;
 
 private:
     SensorCore &core_;

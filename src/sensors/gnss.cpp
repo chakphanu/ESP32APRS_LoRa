@@ -19,20 +19,26 @@ bool fw::sensor::readGnss(const Reading &reading)
         return false;
     }
 
-    // SAT and HDOP from one publication. Busy or Empty (also no current
-    // SAT/HDOP reading) is a failed read: the rows publish no new sample,
-    // keep their previous one and retry, never record a placeholder zero.
+    // SAT and HDOP from one publication. Busy is a failed read: the rows keep
+    // their previous sample and retry. Empty means that the receiver has no
+    // current SAT/HDOP reading, so the rows become invalid until it returns.
     fw::gnss::FixQuality quality;
-    if (fw::gnss::captureFixQuality(quality) != fw::data::ReadStatus::Ok)
+    const auto status = fw::gnss::captureFixQuality(quality);
+    if (status == fw::data::ReadStatus::Busy)
         return false;
+    const bool current = status == fw::data::ReadStatus::Ok;
     for (int i = 0; i < SENSOR_NUMBER; ++i) {
         if (!reading.accepts(i))
             continue;
         const auto type = reading.inputs.sensor[i].type;
-        if (type == SENSOR_SAT_NUM)
+        if (type != SENSOR_SAT_NUM && type != SENSOR_SAT_HDOP)
+            continue;
+        if (!current)
+            reading.invalidate(i);
+        else if (type == SENSOR_SAT_NUM)
             reading.sample(i, quality.satellites);
-        else if (type == SENSOR_SAT_HDOP)
+        else
             reading.sample(i, quality.hdop());
     }
-    return true;
+    return current;
 }

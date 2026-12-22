@@ -27,6 +27,7 @@ struct ReadChanges {
     uint16_t applied = 0;
     uint16_t failed = 0; // Explicitly failed recipients, independent of trigger result.
     uint16_t averaged = 0;
+    uint16_t invalidated = 0; // The failed recipients that lost their measurement.
 };
 
 enum class WorkerEvent : uint8_t {
@@ -87,6 +88,9 @@ public:
     // Defer other due triggers of the same unavailable source without
     // authorizing them as recipients of the current measurement.
     bool fail(const Ticket &ticket, int row, uint32_t nowMs, uint16_t retryDue = 0);
+    // Fail a recipient whose source answered that it has no current value.
+    // The row becomes invalid and drops its sample, average and window.
+    bool invalidate(const Ticket &ticket, int row, uint32_t nowMs);
     bool finishRead(const Ticket &ticket, uint16_t sampleSeconds, bool success, uint32_t nowMs,
                     ReadChanges *changes = nullptr);
 
@@ -115,6 +119,7 @@ private:
     uint16_t resolved_ = 0;
     uint16_t applied_ = 0;
     uint16_t averaged_ = 0;
+    uint16_t invalidated_ = 0;
     InitMode mode_ = InitMode::Cold;
     WorkerPhase parkedPhase_ = WorkerPhase::Boot;
 };

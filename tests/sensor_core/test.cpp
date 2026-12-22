@@ -317,6 +317,49 @@ void failedRows()
     assert(f.rows[1].timeTick == scan + 31004);
 }
 
+void invalidatedRows()
+{
+    Fixture f;
+    f.ready(bit(0) | bit(1) | bit(2));
+    constexpr uint32_t scan = 12000;
+    const SensorData old = {true, 15, 19, 21, 3, 9000, 8000, 11000};
+    f.rows[0] = f.rows[1] = f.rows[2] = f.rows[3] = old;
+    Ticket ticket;
+    assert(f.core.issueRead(0, scan, bit(0) | bit(1) | bit(2), scan, ticket));
+    Ticket wrong = ticket;
+    ++wrong.sequence;
+    assert(!f.core.invalidate(wrong, 0, scan));
+    assert(!f.core.invalidate(ticket, -1, scan));
+    assert(!f.core.invalidate(ticket, SENSOR_NUMBER, scan));
+    assert(!f.core.invalidate(ticket, 3, scan));
+    assert(sameRow(f.rows[0], old) && sameRow(f.rows[3], old));
+
+    // Only the invalidated row loses its measurement. A plain failure keeps it.
+    assert(f.core.invalidate(ticket, 1, scan + 1));
+    SensorData empty{};
+    empty.timeTick = scan + 30001;
+    assert(sameRow(f.rows[1], empty));
+    assert(!f.core.invalidate(ticket, 1, scan + 2) && !f.core.fail(ticket, 1, scan + 2));
+    assert(!f.core.apply(ticket, 1, 1, 60, linear, ReadingMode::Replace, 50, scan + 2));
+    assert(!f.core.cancel(ticket, scan + 2));
+    assert(f.core.fail(ticket, 2, scan + 3));
+    assert(f.rows[2].visable && f.rows[2].sample == 15 && f.rows[2].average == 19);
+    assert(f.core.apply(ticket, 0, 1, 60, linear, ReadingMode::Replace, 20, scan + 4));
+    assert(!f.core.invalidate(ticket, 0, scan + 5));
+    ReadChanges changes;
+    assert(f.core.finishRead(ticket, 1, true, scan + 6, &changes));
+    assert(changes.applied == bit(0) && changes.failed == (bit(1) | bit(2)) &&
+           changes.invalidated == bit(1));
+    assert(sameRow(f.rows[3], old));
+
+    // The next request starts with an empty mask and a new average window.
+    assert(f.core.issueRead(1, scan + 30002, bit(1), scan + 30002, ticket));
+    assert(f.core.apply(ticket, 1, 1, 10, linear, ReadingMode::Replace, 4, scan + 30002));
+    assert(f.core.finishRead(ticket, 1, true, scan + 30003, &changes));
+    assert(changes.invalidated == 0 && changes.averaged == bit(1));
+    assert(f.rows[1].visable && f.rows[1].sample == 4 && f.rows[1].average == 4);
+}
+
 void coupledRetries()
 {
     Fixture f;
@@ -537,6 +580,7 @@ int main()
     initialization();
     reading();
     failedRows();
+    invalidatedRows();
     coupledRetries();
     lifecycle();
     identitiesAndTime();

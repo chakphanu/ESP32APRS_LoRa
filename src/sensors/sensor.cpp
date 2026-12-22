@@ -49,6 +49,11 @@ bool fw::sensor::Reading::fail(int row) const
     return core_.fail(ticket_, row, millis(), retryDue);
 }
 
+bool fw::sensor::Reading::invalidate(int row) const
+{
+    return core_.invalidate(ticket_, row, millis());
+}
+
 bool fw::sensor::readDevice(const Reading &reading)
 {
     const int cfgIdx = reading.trigger();

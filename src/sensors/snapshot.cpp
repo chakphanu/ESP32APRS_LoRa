@@ -83,13 +83,14 @@ void invalidateSnapshotRows()
 
 void recordSnapshotRead(const ReadChanges &changes)
 {
-    if (!changes.applied)
+    const uint16_t changed = changes.applied | changes.invalidated;
+    if (!changed)
         return;
     for (int row = 0; row < SENSOR_NUMBER; ++row)
         if (changes.applied & (uint16_t{1} << row))
             increment(identities[row].sampleSeq);
-    averagedRows |= changes.averaged;
-    dirtyRows |= changes.applied;
+    averagedRows = (averagedRows & ~changes.invalidated) | changes.averaged;
+    dirtyRows |= changed;
     dirty = true;
 }
 

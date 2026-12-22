@@ -172,6 +172,7 @@ void SensorCore::issue(RequestKind kind, int trigger, uint16_t targets, Ticket &
     resolved_ = 0;
     applied_ = 0;
     averaged_ = 0;
+    invalidated_ = 0;
     ticket = pending_;
 }
 
@@ -270,6 +271,16 @@ bool SensorCore::fail(const Ticket &ticket, int row, uint32_t nowMs, uint16_t re
     return true;
 }
 
+bool SensorCore::invalidate(const Ticket &ticket, int row, uint32_t nowMs)
+{
+    if (!canApply(ticket, row))
+        return false;
+    resetRow(rows_[row], false, nowMs);
+    invalidated_ |= rowBit(row);
+    // Replaces the deadline of the reset with the normal retry.
+    return fail(ticket, row, nowMs);
+}
+
 bool SensorCore::finishRead(const Ticket &ticket, uint16_t sampleSeconds, bool success, uint32_t nowMs,
                             ReadChanges *changes)
 {
@@ -279,7 +290,7 @@ bool SensorCore::finishRead(const Ticket &ticket, uint16_t sampleSeconds, bool s
         return false;
     fw::sensor::finishRead(rows_[ticket.trigger], sampleSeconds, success, nowMs);
     if (changes)
-        *changes = {applied_, uint16_t(resolved_ & ~applied_), averaged_};
+        *changes = {applied_, uint16_t(resolved_ & ~applied_), averaged_, invalidated_};
     return true;
 }
 
