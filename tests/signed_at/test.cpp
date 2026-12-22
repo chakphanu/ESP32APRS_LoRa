@@ -677,7 +677,7 @@ static void testCommands()
                             "AT+digi_en=1", "AT+DIGI_EN", "AT+DIGI_EN =1", "AT+EN=1", "AT+DIGI_EN AUTO=1", "AT+DIGI_EN? ", "AT+WIFI_SCAN"})
         assert(ruleOf(bad) == Rule::Refused);
     // Nobody has checked who asks: only what that one may also change, and the time.
-    for (const char *open : {"AT", "AT+TIME?", "AT+DIGI_EN?", "AT+RF_FREQ?", "AT+RF1_FREQ?", "AT+RF_MODE?", "AT+RF1_MODE?", "AT+DIGI_AUTO?", "AT+DISP_FLIP=1", "AT+TX_DISPLAY=0", "AT+IGATE_LAT?", "AT+SAVECONFIG", "AT+RESET"})
+    for (const char *open : {"AT", "AT+TIME?", "AT+DIGI_EN?", "AT+RF_FREQ?", "AT+RF1_FREQ?", "AT+RF_MODE?", "AT+RF1_MODE?", "AT+RF_STATUS?", "AT+RF1_STATUS?", "AT+DIGI_AUTO?", "AT+DISP_FLIP=1", "AT+TX_DISPLAY=0", "AT+IGATE_LAT?", "AT+SAVECONFIG", "AT+RESET"})
         assert(ruleOf(open, Source::Plain) == Rule::Run);
     for (const char *closed : {"AT+WIFI0SSID?", "AT+WIFI_AP_SSID?", "AT+HTTP_USERNAME?", "AT+HTTP_PASSWORD?", "AT+MQTT_HOST?", "AT+MQTT_USER?", "AT+WG_PEER_ADDRESS?",
                                "AT+WG_PRIVATE_KEY?", "AT+PPP_APN?", "AT+PPP_PIN?", "AT+BT_PIN?", "AT+WIFI_STATUS?", "AT+HOST_NAME?", "AT+GNSS_TCP_HOST?", "AT+NEW_SECRET?"})

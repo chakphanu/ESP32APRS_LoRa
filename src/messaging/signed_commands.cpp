@@ -54,7 +54,7 @@ constexpr struct Group
 };
 
 // What plain commands may read besides the settings that they may change.
-constexpr char plainState[] = "TIME DIGI_AUTO DIGI_EN RF_MODE RF1_MODE";
+constexpr char plainState[] = "TIME DIGI_AUTO DIGI_EN RF_MODE RF1_MODE RF_STATUS RF1_STATUS";
 
 bool listed(const char *names, const char *name, size_t size)
 {

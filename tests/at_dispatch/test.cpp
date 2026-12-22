@@ -424,6 +424,8 @@ static void testRadioStatus()
         expect(query, "changing");
         radio.pending = false;
         expect(query, "off");
+        radio.status = {LinkState::Off, false, -2}; // Between a failure and the next try.
+        expect(query, "changing");
         radio.status = {LinkState::Failed, false, -2};
         expect(query, "failed, code -2");
         radio.status = {LinkState::Transmitting, true, -13};

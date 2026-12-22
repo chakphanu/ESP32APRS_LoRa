@@ -27,7 +27,7 @@ std::optional<String> radioCommand(const Request &request)
     const char *const prefix = channel == 1 ? "RF_" : "RF1_";
     if (held && unfit)
         return String("waiting for ") + prefix + radioSettingName(unfit);
-    if (pending)
+    if (pending || (now.state == radio::LinkState::Off && now.code)) // Off with a code: it starts anew after a failure.
         return "changing";
     if (now.state == radio::LinkState::Failed)
         return "failed, code " + String(int(now.code));
