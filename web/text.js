@@ -123,6 +123,7 @@ export const helps = {
   lna_gain: "Of an external amplifier. It is taken off the shown RSSI.",
   rx_boost: "About 2 dB more sensitivity for a little more current.",
   bandwidth: "In the FSK modems the width of the receiver.",
+  preamble: "Symbols with LoRa. Bits with FSK, and at least 32 are sent.",
   cr: "5 means 4/5 and 8 means 4/8.", sync: "0x12 for LoRa APRS. 18 is the same number and works too.",
   ax25: "On for the FSK modems. Off for the LoRa APRS trackers and IGates of CA2RXU.",
   cad: "Waits while another LoRa station is on the channel.",

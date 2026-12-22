@@ -149,9 +149,12 @@ void narrow(unsigned index, const void *draft, Limits &limits)
             limits.options = all(loraWidths);
         break;
     case Preamble:
+        // AIS is only received. For FSK the driver sends at least 32 bits, so it takes
+        // every value, and always 32 with an SX128x.
+        limits.active = lora || (radio.mode != RF_MODE_AIS && !sx128x);
         if (lora && sx127x)
             limits.min = 6;
-        if (sx128x)
+        if (lora && sx128x)
             limits.min = limits.step = 2;
         break;
     case Sf:

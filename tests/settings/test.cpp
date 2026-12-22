@@ -71,6 +71,35 @@ static Result change(RadioConfig &radio, std::initializer_list<std::pair<const c
 
 static Issue at(const Result &result, const char *key) { return result.issues[find(radioGroup, key)]; }
 
+// Symbols for LoRa, bits for FSK, where the driver lengthens a short one.
+static void testPreamble()
+{
+    const unsigned preamble = find(radioGroup, "preamble");
+    RadioConfig radio = lora(RF_SX1278);
+    const auto limits = [&] { return limitsOf(radioGroup, preamble, &radio); };
+    assert(limits().active && limits().min == 6);
+    for (const uint8_t mode : {RF_MODE_G3RUH, RF_MODE_GFSK})
+        for (const uint8_t type : {RF_SX1262, RF_SX1278})
+        {
+            radio.type = type;
+            radio.mode = mode;
+            for (const int stored : {0, 5, 8, 33, 255})
+            {
+                radio.preamble = stored;
+                assert(limits().active && check(radioGroup, preamble, &radio) == Issue::None);
+            }
+        }
+    // Not used, so any stored value passes and stays.
+    radio.preamble = 5;
+    radio.mode = RF_MODE_AIS;
+    assert(!limits().active && check(radioGroup, preamble, &radio) == Issue::None);
+    radio.type = RF_SX1280;
+    radio.mode = RF_MODE_G3RUH;
+    assert(!limits().active && check(radioGroup, preamble, &radio) == Issue::None);
+    radio.mode = RF_MODE_LoRa;
+    assert(limits().active && limits().step == 2 && check(radioGroup, preamble, &radio) != Issue::None);
+}
+
 static void testTable()
 {
     for (const Group *group : {&radioGroup, &transmitGroup, &serverGroup, &weatherGroup, &weatherSourcesGroup, &sensorGroup,
@@ -498,6 +527,7 @@ static void testOldFiles()
 int main()
 {
     testTable();
+    testPreamble();
     testChips();
     testChanges();
     testWeather();

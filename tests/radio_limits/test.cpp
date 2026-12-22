@@ -1,6 +1,7 @@
 // Runs the real RadioLib and the real driver on a simulated chip and compares
 // what begin() accepts with the limits on the radio page.
 #include "../../lib/LibAPRS_LoRa/RadioHal.hpp"
+#include "../../lib/LibAPRS_LoRa/RadioPolicy.hpp"
 #include "config.h"
 #include "settings/groups.h"
 #include <cassert>
@@ -94,7 +95,7 @@ static bool chipTakes(const RadioConfig &radio)
     if (radio.mode == RF_MODE_LoRa)
         return hal->begin(freq, radio.bw, radio.sf, radio.cr, radio.sync, radio.power, radio.preamble, 1,
                           RF_TCXO_VOLTAGE) == RADIOLIB_ERR_NONE;
-    return hal->beginFSK(freq, radio.br, radio.br * 0.25f, radio.bw, radio.power, radio.preamble, false,
+    return hal->beginFSK(freq, radio.br, radio.br * 0.25f, radio.bw, radio.power, fw::radio::fskPreambleBits(radio.preamble, false), false,
                          RF_TCXO_VOLTAGE) == RADIOLIB_ERR_NONE &&
            hal->setDataShaping(radio.shaping) == RADIOLIB_ERR_NONE && hal->setEncoding(radio.encoding) == RADIOLIB_ERR_NONE;
 }
