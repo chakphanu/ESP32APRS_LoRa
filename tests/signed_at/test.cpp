@@ -652,6 +652,13 @@ static void testCommands()
     for (const char *bad : {"", "at", "AT ", "ATX", "AT+", "AT+?", "AT+=1", "AT+NEW_SECRET=x", "AT+RESET ", "AT+SAVECONFIG=1", "AT+DIGI_=1",
                             "AT+digi_en=1", "AT+DIGI_EN", "AT+DIGI_EN =1", "AT+EN=1", "AT+DIGI_EN AUTO=1", "AT+DIGI_EN? ", "AT+WIFI_SCAN"})
         assert(ruleOf(bad) == Rule::Refused);
+    // Nobody has checked who asks: only what that one may also change, and the time.
+    for (const char *open : {"AT", "AT+TIME?", "AT+DIGI_EN?", "AT+RF_FREQ?", "AT+RF1_POWER?", "AT+WIFI_MODE?", "AT+WIFI0EN?", "AT+IGATE_LAT?", "AT+SAVECONFIG", "AT+RESET"})
+        assert(ruleOf(open, Source::Plain) == Rule::Run);
+    for (const char *closed : {"AT+WIFI0SSID?", "AT+WIFI_AP_SSID?", "AT+HTTP_USERNAME?", "AT+HTTP_PASSWORD?", "AT+MQTT_HOST?", "AT+MQTT_USER?", "AT+WG_PEER_ADDRESS?",
+                               "AT+WG_PRIVATE_KEY?", "AT+PPP_APN?", "AT+PPP_PIN?", "AT+BT_PIN?", "AT+WIFI_STATUS?", "AT+HOST_NAME?", "AT+GNSS_TCP_HOST?", "AT+NEW_SECRET?"})
+        assert(ruleOf(closed, Source::Plain) == Rule::Refused && ruleOf(closed) == Rule::Run);
+    assert(ruleOf("AT+TIME=1", Source::Plain) == Rule::Refused && ruleOf("AT+RF_FREQ=1", Source::Plain) == Rule::Trial);
     assert(ruleOf("AT+DIGI_EN=1") == Rule::Run && ruleOf("AT+RF_FREQ=433.775") == Rule::Trial);
 }
 
@@ -1206,7 +1213,7 @@ static void testPlainSession()
         board.batch(1, "AT+DIGI_EN=1");
         assert(board.reported.size() == 3); // Only what nobody has signed.
         // The same list as for signed ones, and never a part of a message with something else in it.
-        for (const char *bad : {"AT+HTTP_PASSWORD=x", "AT+WIFI_SSID=x", "AT+DIGI_MYCALL=x", "AT+AT_CMD_MSG=0", "AT+DIGI_EN=0^AT+HTTP_PASSWORD=x",
+        for (const char *bad : {"AT+MQTT_USER?", "AT+DIGI_EN=0^AT+WIFI0SSID?", "AT+HTTP_PASSWORD=x", "AT+WIFI_SSID=x", "AT+DIGI_MYCALL=x", "AT+AT_CMD_MSG=0", "AT+DIGI_EN=0^AT+HTTP_PASSWORD=x",
                                 "AT+RESET^AT", "AT+RF_FREQ=433.775^AT+SAVECONFIG", "AT+SAVECONFIG^AT+SAVECONFIG", "AT^", "AT+TRIAL=1^AT+RF_FREQ=433.775"})
             assert(board.ask(bad).find(" NOT ALLOWED") != std::string::npos && board.ram == board.flash && board.flash["DIGI_EN"] == "1");
         assert(board.ask(("AT+TRIAL=" HASH "^AT+RF_FREQ=1")).find("NOT ALLOWED") != std::string::npos && phase(board) == Phase::Idle);

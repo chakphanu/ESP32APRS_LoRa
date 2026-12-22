@@ -105,8 +105,8 @@ If you only change to another computer, keep the key and use `takeover`, see [fi
 ## Commands without a signature: Insecure
 
 The mode "Insecure (no identity check)" runs the commands of **every** station, by radio and through APRS-IS. Call
-signs can be faked, so nobody can tell who sent a command. Anybody can read your settings except passwords and keys,
-change them, and restart the device. Use it for a short test, and set it back to "Off" or "Require signed" after that.
+signs can be faked, so nobody can tell who sent a command. Anybody can read and change the settings of the list
+of allowed commands, and restart the device. Wi-Fi names, user names, servers and keys stay hidden. Use it for a short test, and set it back to "Off" or "Require signed" after that.
 
 1. Set a web password of your own, as in step 2 above.
 2. Set "Commands by APRS message" to "Insecure (no identity check)" and read the question before you agree.
@@ -116,7 +116,7 @@ change them, and restart the device. Use it for a short test, and set it back to
    |---|---|
    | `AT+DIGI_EN=1` | `1/1 OK` |
    | `AT+DIGI_EN=1^AT+SAVECONFIG` | `2/2 OK^Configuration Saved` |
-   | `AT+HTTP_PASSWORD=x` | `0/1 NOT ALLOWED` |
+   | `AT+HTTP_PASSWORD=x` or `AT+WIFI0SSID?` | `0/1 NOT ALLOWED` |
    | `AT+RF_FREQ=433.900` | `TRIAL, CONFIRM WITH AT!7 WITHIN 10 MIN` |
 
 4. After `TRIAL` the device changes to the new settings. Follow it, wait until you hear it, and send `AT!7` with the

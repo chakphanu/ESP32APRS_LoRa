@@ -3,7 +3,7 @@
 #include "signed_batch.h"
 
 // Runs the commands of a batch whose signature is valid, or of a message in the
-// mode Insecure, and builds the one reply. The same commands are allowed in both.
+// mode Insecure, and builds the one reply. Both may change the same settings.
 // What executes a command is supplied by the caller.
 namespace fw::signed_at {
 constexpr size_t replyChars = 67; // The longest APRS message text.
@@ -11,7 +11,9 @@ constexpr size_t replyChars = 67; // The longest APRS message text.
 // Refused: not in the list of allowed commands. Trial: can cut the connection
 // to the device, so it must not become permanent without a confirmation.
 enum class Rule : uint8_t { Refused, Run, Trial };
-Rule ruleOf(const char *command);
+// Nobody has checked who sends a plain command. It may only read what it can also
+// change, and the time.
+Rule ruleOf(const char *command, Source source = Source::Signed);
 
 // A batch for a trial starts with "AT+TRIAL=<hash>^". The hash belongs to the
 // secret that confirms the trial, see signed_confirmation.h.

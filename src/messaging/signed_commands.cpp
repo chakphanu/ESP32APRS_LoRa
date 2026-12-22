@@ -49,6 +49,8 @@ constexpr struct Group
     {"", "IGATE_EN TX_TIMESLOT WIFI_MODE WIFI_POWER WIFI0EN WIFI1EN WIFI2EN WIFI3EN WIFI4EN", Rule::Trial},
 };
 
+constexpr char plainState[] = "TIME"; // What plain commands may read besides these settings.
+
 bool listed(const char *names, const char *name, size_t size)
 {
     for (;;)
@@ -60,6 +62,18 @@ bool listed(const char *names, const char *name, size_t size)
             return false;
         names += length + 1;
     }
+}
+
+// The group of a setting, or nullptr if commands may not change it.
+const Group *groupOf(const char *name, size_t size)
+{
+    for (const Group &group : groups)
+    {
+        const size_t prefix = strlen(group.prefix);
+        if (size > prefix && !memcmp(name, group.prefix, prefix) && listed(group.names, name + prefix, size - prefix))
+            return &group;
+    }
+    return nullptr;
 }
 
 constexpr char trialStart[] = "AT+TRIAL=";
@@ -100,7 +114,7 @@ void append(char (&reply)[replyChars + 1], const char *text)
 }
 } // namespace
 
-Rule ruleOf(const char *command)
+Rule ruleOf(const char *command, Source source)
 {
     if (!strcmp(command, "AT") || isSave(command) || isRestart(command))
         return Rule::Run;
@@ -108,17 +122,10 @@ Rule ruleOf(const char *command)
         return Rule::Refused;
     const char *const name = command + 3;
     const size_t size = strspn(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_");
-    if (size && name[size] == '?' && !name[size + 1])
-        return Rule::Run; // A query. Passwords and keys answer "***".
-    if (!size || name[size] != '=')
-        return Rule::Refused;
-    for (const Group &group : groups)
-    {
-        const size_t prefix = strlen(group.prefix);
-        if (size > prefix && !memcmp(name, group.prefix, prefix) && listed(group.names, name + prefix, size - prefix))
-            return group.rule;
-    }
-    return Rule::Refused;
+    const Group *const group = groupOf(name, size);
+    if (size && name[size] == '?' && !name[size + 1]) // Passwords and keys answer "***".
+        return source == Source::Signed || group || listed(plainState, name, size) ? Rule::Run : Rule::Refused;
+    return group && name[size] == '=' ? group->rule : Rule::Refused;
 }
 
 const char *trialHash(const char *commands)
@@ -135,7 +142,7 @@ Plan planOf(const char *commands, Source source)
     bool trial = false, restart = false, save = false, any = false;
     for (const char *rest = withoutStart(commands, source); nextCommand(rest, command); any = true)
     {
-        const Rule rule = ruleOf(command);
+        const Rule rule = ruleOf(command, source);
         if (rule == Rule::Refused || restart || (source == Source::Plain && save && isSave(command)))
             return Plan::Refused;
         restart = isRestart(command);
