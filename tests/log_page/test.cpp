@@ -90,6 +90,17 @@ void refusals()
     assert(get({{"kind", "trk"}})->status == 503);
     first.reset();
     assert(get({{"kind", "trk"}})->status == 200);
+
+    // A client that has everything but keeps its connection holds no turn, and
+    // further calls or its late disconnect do not end the turn of the next one.
+    auto done = get({{"kind", "trk"}});
+    readAll(*done, 5000);
+    auto next = get({{"kind", "trk"}});
+    assert(next->status == 200);
+    assert(done->response->fill(part, sizeof(part), 0) == 0);
+    done.reset();
+    assert(get({{"kind", "trk"}})->status == 503);
+    assert(next->response->fill(part, sizeof(part), 0) == sizeof(part));
 }
 
 // Rows written while a slow client reads push out the ones it wanted. It

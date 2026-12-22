@@ -27,6 +27,7 @@ struct Transfer {
     LogCursor cursor;
     size_t length = 0;
     size_t sent = 0;
+    bool finished = false;
     char line[logLineCapacity];
 
     size_t fill(char *out, size_t capacity)
@@ -38,7 +39,8 @@ struct Transfer {
             {
                 sent = 0;
                 length = logStore().next(cursor, line);
-                if (!length)
+                finished = !length;
+                if (finished)
                     break;
             }
             const size_t left = length - sent;
@@ -52,8 +54,18 @@ struct Transfer {
 };
 
 // Every web callback runs in the AsyncTCP task, so one transfer at a time
-// needs no lock. It ends with its response, also when the client disconnects.
+// needs no lock. The turn ends with the last byte handed out, because a client
+// may keep the connection open after it, or with the response on a disconnect.
 std::weak_ptr<Transfer> active;
+
+size_t fillAndRelease(const std::shared_ptr<Transfer> &transfer, char *out, size_t capacity)
+{
+    const size_t used = transfer->fill(out, capacity);
+    // The library may ask again after the end, when the turn is another's.
+    if (transfer->finished && active.lock() == transfer)
+        active.reset();
+    return used;
+}
 
 bool parseKind(const String &name, LogKind &kind)
 {
@@ -105,7 +117,7 @@ void handleRamLog(AsyncWebServerRequest *request)
     AsyncWebServerResponse *response = request->beginChunkedResponse(
         download ? "text/csv" : "text/plain; charset=utf-8",
         [transfer](uint8_t *out, size_t capacity, size_t) {
-            return transfer->fill(reinterpret_cast<char *>(out), capacity);
+            return fillAndRelease(transfer, reinterpret_cast<char *>(out), capacity);
         });
     if (!response)
         return request->send(503, "text/plain", "Device busy, please retry");
