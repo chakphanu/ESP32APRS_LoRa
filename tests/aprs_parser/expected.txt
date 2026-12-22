@@ -510,7 +510,7 @@ N0CALL-7>GPSMV:$GPGSA,A,3,04,05,,09,12,,,24,,,,,2.5,1.3,2.1*39
 N0CALL-7>GPSMV:$GPRMC,063909,X,3349.4302,N,11700.3721,W
  result=1 type=8001 flags=0 symbol="/>"
 N0CALL-7>GPSMV:$GPRMC,063909,V,3349.4302,N,11700.3721,W
- result=1 type=8001 flags=2 symbol="/>" lat=33.8238 lng=-117.006
+ result=1 type=8001 flags=0 symbol="/>"
 N0CALL-7>GPSMV:$GPGLL,2554.459,Q,08020.187,W,154027.281,A
  result=1 type=8001 flags=0 symbol="/>"
 N0CALL-7>GPSMV:$GPGLL,9954.459,N,08020.187,W,154027.281,A
@@ -520,11 +520,11 @@ N0CALL-7>GPSMV:$GPGLL,25nan,N,08020.187,W,154027.281,A
 N0CALL-7>GPSMV:$GPGLL,2560.000,N,08020.187,W,154027.281,A
  result=1 type=8001 flags=0 symbol="/>"
 N0CALL-7>GPSMV:$GPGLL,2554.459,N,08020.187,W,154027.281,V
- result=1 type=8001 flags=2 symbol="/>" lat=25.9076 lng=-80.3364
+ result=1 type=8001 flags=0 symbol="/>"
 N0CALL-7>GPSMV:$GPGLL,2554.459,N,08020.187,W
  result=1 type=8001 flags=2 symbol="/>" lat=25.9076 lng=-80.3364
 N0CALL-7>GPSMV:$GPGGA,102705,5157.9762,N,00029.3256,W,0,00,,,M,,M,,*62
- result=1 type=8001 flags=2 symbol="/>" lat=51.9663 lng=-0.48876
+ result=1 type=8001 flags=0 symbol="/>"
 N0CALL-7>GPSMV:$GPGGA,,,,,,0,00,,,,,,,*66
  result=1 type=8001 flags=0 symbol="/>"
 N0CALL-7>GPSMV:$GPRMC,063909,A,3349.4302,N,11700.3721,W,0.0,0.0,291099,13.6,E*52/A=001234 my car
@@ -539,8 +539,8 @@ N0CALL-7>APRS:$GPGLL,2554.459,N,08020.187,W,154027.281,A
  result=1 type=8001 flags=2 symbol="\\s" lat=25.9076 lng=-80.3364
 N0CALL-7>GPSZZ:$GPGGA,102705,5157.9762,N,00029.3256,W,1,04,2.0,75.7,M,47.6,M,,*62
  result=1 type=8001 flags=2 symbol="\\s" lat=51.9663 lng=-0.48876
-truncated 1546: b43212b7337a31cb
-changed 6600: 58ab6a776866a7d4
+truncated 1546: 0c3961b540e9b4d7
+changed 6600: ea228cc905797cab
 # Status, queries and other types
 N0CALL-7>APRS:>Net Control Center
  result=1 type=8100 flags=0 symbol="/B" comment=@15+18"Net Control Center"

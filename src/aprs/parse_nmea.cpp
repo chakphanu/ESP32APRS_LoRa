@@ -312,17 +312,17 @@ int parse_aprs_nmea(pbuf_t *pb, const char *body, const char *body_end)
 	if (starts("GPGGA,")) // hhmmss.dd,xxmm.dddd,N,yyymm.dddd,E,quality,...
 	{
 		latitude = 2;
-		valid = true;
+		valid = !field(6).is('0');
 	}
 	else if (starts("GPGLL,")) // xxmm.dddd,N,yyymm.dddd,E,hhmmss.dd,status
 	{
 		latitude = 1;
-		valid = true;
+		valid = !field(6).is('V');
 	}
 	else if (starts("GPRMC,")) // hhmmss.dd,status,xxmm.dddd,N,yyymm.dddd,E,knots,course,...
 	{
 		latitude = 3;
-		valid = field(2).is('A') || field(2).is('V');
+		valid = field(2).is('A');
 		const Field speed = field(7), course = field(8);
 		const double knots = decimalNumber(speed.text, speed.end);
 		const double degrees = decimalNumber(course.text, course.end);
