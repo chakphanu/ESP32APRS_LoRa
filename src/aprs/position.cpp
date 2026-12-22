@@ -425,7 +425,10 @@ String trk_gps_postion(const fw::position::PositionData &fix, String comment)
             //  ESP_LOGE("GPS", "Compress=%s", aprs_position);
             if ((strlen(config.trk_item) >= 3) || (config.trk_timestamp) || (config.trk_mice_type == 8))
             {
-                String compPosition = compress_position(nowLat, nowLng, fix.altitudeFeet(), course, spdKnot, aprs_table, aprs_symbol, (fix.quality.satellites > 3));
+                // The GNSS fix type needs a current GGA reading; placeholder
+                // or aged satellites never count.
+                const bool gpsFix = fix.qualityValid && fix.quality.satellites > 3;
+                String compPosition = compress_position(nowLat, nowLng, fix.altitudeFeet(), course, spdKnot, aprs_table, aprs_symbol, gpsFix);
                 char object[10];
                 memset(object, 0x20, 10);
                 memcpy(object, config.trk_item, strlen(config.trk_item));

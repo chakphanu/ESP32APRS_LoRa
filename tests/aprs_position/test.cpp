@@ -617,6 +617,43 @@ static void validityBitsGateSmartBeacon()
     assert(!sameWire(current, aged));
 }
 
+// One tracker beacon on the first point (no previous position) with the
+// publication changed by `mutate`.
+template <class Mutate>
+static String firstBeacon(bool compress, uint8_t miceType, Mutate mutate)
+{
+    reset();
+    config.trk_compress = compress;
+    config.trk_mice_type = miceType;
+    auto fix = publication.value;
+    mutate(fix);
+    publishFix(fix);
+    EVENT_TX_POSITION = 1;
+    trackerTick();
+    assert(packets.size() == 1);
+    return packets[0];
+}
+
+// Known-answer wire for the SAT/HDOP and speed/course validity bits.
+static void validityBitsShapeWire()
+{
+    // Compressed, normal course/speed form: the T byte (last before the
+    // comment) is '_' (0x3e: current GNSS fix) only with a current SAT
+    // reading of more than three, else '?' (0x1e).
+    const auto keep = [](auto &) {};
+    const auto noQuality = [](auto &fix) { fix.qualityValid = false; };
+    const auto fewSats = [](auto &fix) { fix.quality.satellites = 3; };
+    assert(firstBeacon(true, 8, keep) == "N0TRK>APE32A:!/Go>4gimE>7K_Track");
+    assert(firstBeacon(true, 8, noQuality) == "N0TRK>APE32A:!/Go>4gimE>7K?Track");
+    assert(firstBeacon(true, 8, fewSats) == "N0TRK>APE32A:!/Go>4gimE>7K?Track");
+    const auto slowNoQuality = [](auto &fix) { fix.speedCentiKnots = 0; fix.qualityValid = false; };
+    const auto slow = [](auto &fix) { fix.speedCentiKnots = 0; };
+    // Stopped with altitude: the cs bytes carry the altitude ("<*", T 'Q')
+    // only for a GNSS fix; otherwise the encoder sends its range form.
+    assert(firstBeacon(true, 8, slow) == "N0TRK>APE32A:!/Go>4gimE><*QTrack");
+    assert(firstBeacon(true, 8, slowNoQuality) == "N0TRK>APE32A:!/Go>4gimE>{+!Track");
+}
+
 static void coherentReports()
 {
     for (auto tick : {trackerTick, igateTick, digiTick})
@@ -668,6 +705,7 @@ static void coherentReports()
     busyDefers();
     emptyMatchesNoFix();
     validityBitsGateSmartBeacon();
+    validityBitsShapeWire();
 
     // Fixed IGate and Digi beacons never read GNSS. The fixed tracker reads
     // it once for the Mic-E altitude.
