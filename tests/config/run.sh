@@ -12,11 +12,11 @@ for header in config sensor weather; do
 done
 python3 writers.py
 for uart in 2 3; do
-    "${CXX:-c++}" -std=c++17 -Os -I. -I"$tmp" -I"$json" -I../../include -DSOC_UART_NUM=$uart -DSOC_I2C_NUM=2 -DPPPOS \
+    "${CXX:-c++}" -std=c++17 -Os -I. -I"$tmp" -I"$json" -I../../include -I../../src -DSOC_UART_NUM=$uart -DSOC_I2C_NUM=2 -DPPPOS \
         ../../src/config/file.cpp ../../src/config/json_fields.cpp ../../src/config/sensor_units.cpp test.cpp -o "$tmp/test"
     "$tmp/test"
 done
-"${CXX:-c++}" -std=c++17 -Os -I. -I"$tmp" -I"$json" -I../../include -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 -DPPPOS \
+"${CXX:-c++}" -std=c++17 -Os -I. -I"$tmp" -I"$json" -I../../include -I../../src -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 -DPPPOS \
     ../../src/config/file.cpp ../../src/config/json_fields.cpp ../../src/config/sensor_units.cpp sensor_units.cpp -o "$tmp/units"
 "$tmp/units"
 
@@ -29,6 +29,11 @@ while read -r line; do
     name=$(printf '%s\n' "$line" | cut -d' ' -f2)
     flags=$(printf '%s\n' "$line" | cut -d'"' -f2)
     case "$flags" in *BOOT_PIN*) ;; *) flags="$flags -DBOOT_PIN=0" ;; esac
+    case "$(printf '%s\n' "$line" | cut -d' ' -f3)" in # Decides which pins the memory needs.
+        c3) flags="$flags -DCONFIG_IDF_TARGET_ESP32C3=1" ;;
+        c6) flags="$flags -DCONFIG_IDF_TARGET_ESP32C6=1" ;;
+        old_dual) flags="$flags -DCONFIG_IDF_TARGET_ESP32=1" ;;
+    esac
     flags="-std=c++17 -O0 -w $flags -DTEST_FACTORY_CONFIG=1 -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2"
     for part in defaults board_defaults; do
         "${CXX:-c++}" $flags -DARDUINO=10819 -DESP_IDF_VERSION=50302 -DSOC_I2C_SUPPORTED=1 -DSOC_HP_I2C_NUM=2 -DTEST_CONTROLLERS=2 \

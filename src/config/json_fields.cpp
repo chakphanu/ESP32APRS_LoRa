@@ -2,6 +2,8 @@
 
 #include "config.h"
 #include "sensor_units.h"
+#include "settings/intervals.h"
+#include "settings/pins.h"
 #include "settings/schema.h"
 #include <algorithm>
 #include <cmath>
@@ -41,6 +43,8 @@ struct Entry
     const char *text = "";        // the same for a text
     const Entry *row = nullptr;   // List of rows
     bool exact = false;           // a float with all its digits
+    bool pin = false;             // of the chip; -1 instead of one that the memory needs
+    uint8_t least = 0;            // instead of a smaller number
 };
 
 template <typename T> struct ValuesOf
@@ -86,6 +90,16 @@ constexpr Entry exact(Entry out)
     out.exact = true;
     return out;
 }
+constexpr Entry pin(Entry out)
+{
+    out.pin = true;
+    return out;
+}
+constexpr Entry atLeast(int least, Entry out)
+{
+    out.least = least;
+    return out;
+}
 template <typename Rows, size_t N> constexpr Entry rows(const char *key, size_t offset, const Entry (&row)[N])
 {
     Entry out{key, Form::List};
@@ -101,6 +115,7 @@ template <typename Rows, size_t N> constexpr Entry rows(const char *key, size_t 
 #define PART_OR(type, member, missing) entry<decltype(type::member)>(nullptr, offsetof(type, member), missing)
 #define SAVED(key, member) entry<decltype(Configuration::member)>(key, offsetof(Configuration, member))
 #define SAVED_OR(key, member, missing) entry<decltype(Configuration::member)>(key, offsetof(Configuration, member), missing)
+#define PIN(key, member) pin(SAVED(key, member))
 #define ROWS(key, member, row) rows<decltype(Configuration::member)>(key, offsetof(Configuration, member), row)
 
 constexpr Entry network[] = {
@@ -130,11 +145,11 @@ constexpr Entry sensorRow[] = {
     SAVED(prefix "RxBoost", radio.rx_boost), SAVED_OR(prefix "CAD", radio.cad, true)
 
 #define RADIO_PINS(prefix, radio)                                                                       \
-    SAVED(prefix "Tx", radio.tx_gpio), SAVED(prefix "Rx", radio.rx_gpio),                               \
-    SAVED(prefix "RST", radio.reset_gpio), SAVED(prefix "DIO0", radio.dio0_gpio),                       \
-    SAVED(prefix "DIO1", radio.dio1_gpio), SAVED(prefix "DIO2", radio.dio2_gpio),                       \
-    SAVED(prefix "NSS", radio.nss_gpio), SAVED(prefix "SCK", radio.sclk_gpio),                          \
-    SAVED(prefix "MISO", radio.miso_gpio), SAVED(prefix "MOSI", radio.mosi_gpio),                       \
+    PIN(prefix "Tx", radio.tx_gpio), PIN(prefix "Rx", radio.rx_gpio),                                   \
+    PIN(prefix "RST", radio.reset_gpio), PIN(prefix "DIO0", radio.dio0_gpio),                           \
+    PIN(prefix "DIO1", radio.dio1_gpio), PIN(prefix "DIO2", radio.dio2_gpio),                           \
+    PIN(prefix "NSS", radio.nss_gpio), PIN(prefix "SCK", radio.sclk_gpio),                              \
+    PIN(prefix "MISO", radio.miso_gpio), PIN(prefix "MOSI", radio.mosi_gpio),                           \
     SAVED(prefix "TxAct", radio.tx_active), SAVED(prefix "RxAct", radio.rx_active),                     \
     SAVED(prefix "RSTAct", radio.reset_active), SAVED(prefix "NSSAct", radio.nss_active)
 
@@ -184,7 +199,7 @@ constexpr Entry entries[] = {
     SAVED("igateLAT", igate_lat),
     SAVED("igateLON", igate_lon),
     SAVED("igateALT", igate_alt),
-    SAVED("igateINV", igate_interval),
+    atLeast(shortest::beacon, SAVED_OR("igateINV", igate_interval, 600)),
     SAVED("igateSymbol", igate_symbol),
     SAVED("igateObject", igate_object),
     SAVED("igatePHG", igate_phg),
@@ -212,7 +227,7 @@ constexpr Entry entries[] = {
     SAVED("digiGPS", digi_gps),
     SAVED("digiLAT", digi_lat),
     SAVED("digiLON", digi_lon),
-    SAVED("digiINV", digi_interval),
+    atLeast(shortest::beacon, SAVED_OR("digiINV", digi_interval, 600)),
     SAVED("digiSymbol", digi_symbol),
     SAVED("digiPHG", digi_phg),
     SAVED("digiComment", digi_comment),
@@ -234,7 +249,7 @@ constexpr Entry entries[] = {
     SAVED("trkLAT", trk_lat),
     SAVED("trkLON", trk_lon),
     SAVED("trkALT", trk_alt),
-    SAVED("trkINV", trk_interval),
+    atLeast(shortest::tracker, SAVED_OR("trkINV", trk_interval, 600)),
     SAVED("trkSmart", trk_smartbeacon),
     SAVED("trkCompress", trk_compress),
     SAVED("trkOptAlt", trk_altitude),
@@ -244,10 +259,10 @@ constexpr Entry entries[] = {
     SAVED("trkOptFreq", trk_freqerr),
     SAVED("trkHSpeed", trk_hspeed),
     SAVED_OR("trkLSpeed", trk_lspeed, 2),
-    SAVED("trkMaxInv", trk_maxinterval),
-    SAVED("trkMinInv", trk_mininterval),
+    atLeast(shortest::moving, SAVED_OR("trkMaxInv", trk_maxinterval, 30)),
+    atLeast(shortest::turn, SAVED_OR("trkMinInv", trk_mininterval, 5)),
     SAVED("trkMinDir", trk_minangle),
-    SAVED("trkSlowInv", trk_slowinterval),
+    atLeast(shortest::standing, SAVED_OR("trkSlowInv", trk_slowinterval, 600)),
     SAVED("trkSymbol", trk_symbol),
     SAVED("trkSymbolMove", trk_symmove),
     SAVED("trkSymbolStop", trk_symstop),
@@ -271,7 +286,7 @@ constexpr Entry entries[] = {
     SAVED("wxLAT", wx_lat),
     SAVED("wxLON", wx_lon),
     SAVED("wxALT", wx_alt),
-    SAVED("wxInv", wx_interval),
+    atLeast(shortest::weather, SAVED_OR("wxInv", wx_interval, 600)),
     SAVED("wxFlage", wx_flage),
     SAVED("wxObject", wx_object),
     SAVED("wxComment", wx_comment),
@@ -288,8 +303,8 @@ constexpr Entry entries[] = {
     SAVED("tlmSSID", tlm0_ssid),
     SAVED("tlmMycall", tlm0_mycall),
     SAVED("tlmPath", tlm0_path),
-    SAVED("tlmInfoInv", tlm0_info_interval),
-    SAVED("tlmDataInv", tlm0_data_interval),
+    atLeast(shortest::telemetry, SAVED_OR("tlmInfoInv", tlm0_info_interval, 3600)),
+    atLeast(shortest::telemetry, SAVED_OR("tlmDataInv", tlm0_data_interval, 600)),
     SAVED("tlmBIT", tlm0_BITS_Active),
     SAVED("tlmComment", tlm0_comment),
     SAVED("tlmEQNS", tlm0_EQNS),
@@ -328,7 +343,7 @@ constexpr Entry entries[] = {
     // GNSS
     SAVED("gnssEn", gnss_enable),
     SAVED("gnssCH", gnss_channel),
-    SAVED("gnssPPS", gnss_pps_gpio),
+    PIN("gnssPPS", gnss_pps_gpio),
     SAVED("gnssTCPPort", gnss_tcp_port),
     SAVED("gnssTCPHost", gnss_tcp_host),
     SAVED("gnssAT", gnss_at_command),
@@ -339,47 +354,47 @@ constexpr Entry entries[] = {
 #endif
     // I2C
     SAVED("i2cEn", i2c_enable),
-    SAVED("i2cSDA", i2c_sda_pin),
-    SAVED("i2cSCK", i2c_sck_pin),
+    PIN("i2cSDA", i2c_sda_pin),
+    PIN("i2cSCK", i2c_sck_pin),
     SAVED("i2cFreq", i2c_freq),
 #if SOC_I2C_NUM > 1
     SAVED("i2c1En", i2c1_enable),
-    SAVED("i2c1SDA", i2c1_sda_pin),
-    SAVED("i2c1SCK", i2c1_sck_pin),
+    PIN("i2c1SDA", i2c1_sda_pin),
+    PIN("i2c1SCK", i2c1_sck_pin),
     SAVED("i2c1Freq", i2c1_freq),
 #endif
     // 1-Wire
     SAVED("oneWireEn", onewire_enable),
-    SAVED("oneWireIO", onewire_gpio),
+    PIN("oneWireIO", onewire_gpio),
     // UART
     SAVED("uart0En", uart0_enable),
     SAVED("uart0BR", uart0_baudrate),
-    SAVED("uart0TX", uart0_tx_gpio),
-    SAVED("uart0RX", uart0_rx_gpio),
-    SAVED("uart0RTS", uart0_rts_gpio),
+    PIN("uart0TX", uart0_tx_gpio),
+    PIN("uart0RX", uart0_rx_gpio),
+    PIN("uart0RTS", uart0_rts_gpio),
     SAVED("uart1En", uart1_enable),
     SAVED("uart1BR", uart1_baudrate),
-    SAVED("uart1TX", uart1_tx_gpio),
-    SAVED("uart1RX", uart1_rx_gpio),
-    SAVED("uart1RTS", uart1_rts_gpio),
+    PIN("uart1TX", uart1_tx_gpio),
+    PIN("uart1RX", uart1_rx_gpio),
+    PIN("uart1RTS", uart1_rts_gpio),
 #if SOC_UART_NUM > 2
     SAVED("uart2En", uart2_enable),
     SAVED("uart2BR", uart2_baudrate),
-    SAVED("uart2TX", uart2_tx_gpio),
-    SAVED("uart2RX", uart2_rx_gpio),
+    PIN("uart2TX", uart2_tx_gpio),
+    PIN("uart2RX", uart2_rx_gpio),
 #endif
     // Modbus
     SAVED("modbusEn", modbus_enable),
     SAVED("modbusAddr", modbus_address),
     SAVED("modbusCh", modbus_channel),
-    SAVED("modbusDE", modbus_de_gpio),
+    PIN("modbusDE", modbus_de_gpio),
     // Counter
     SAVED("cnt0En", counter0_enable),
     SAVED("cnt0Act", counter0_active),
-    SAVED("cnt0IO", counter0_gpio),
+    PIN("cnt0IO", counter0_gpio),
     SAVED("cnt1En", counter1_enable),
     SAVED("cnt1Act", counter1_active),
-    SAVED("cnt1IO", counter1_gpio),
+    PIN("cnt1IO", counter1_gpio),
     // External TNC
     SAVED("extTNCEn", ext_tnc_enable),
     SAVED("extTNCCh", ext_tnc_channel),
@@ -387,10 +402,10 @@ constexpr Entry entries[] = {
     // Power control
     SAVED("pwrEn", pwr_en),
     SAVED("pwrMode", pwr_mode),
-    SAVED("pwrSleep", pwr_sleep_interval),
+    SAVED_OR("pwrSleep", pwr_sleep_interval, 600),
     SAVED("pwrStanby", pwr_stanby_delay),
     SAVED("pwrSleepAct", pwr_sleep_activate),
-    SAVED("pwrIO", pwr_gpio),
+    PIN("pwrIO", pwr_gpio),
     SAVED("pwrIOAct", pwr_active),
 #ifdef BLUETOOTH
     SAVED("btSlave", bt_slave),
@@ -412,15 +427,15 @@ constexpr Entry entries[] = {
 #ifdef PPPOS
     SAVED("pppEn", ppp_enable),
     SAVED("pppAPN", ppp_apn),
-    SAVED("pppRST", ppp_rst_gpio),
+    PIN("pppRST", ppp_rst_gpio),
     SAVED("pppRSTAct", ppp_rst_active),
-    SAVED("pppTX", ppp_tx_gpio),
-    SAVED("pppRX", ppp_rx_gpio),
-    SAVED("pppRTS", ppp_rts_gpio),
-    SAVED("pppDTR", ppp_dtr_gpio),
-    SAVED("pppCTS", ppp_cts_gpio),
-    SAVED("pppRI", ppp_ri_gpio),
-    SAVED("pppPWR", ppp_pwr_gpio),
+    PIN("pppTX", ppp_tx_gpio),
+    PIN("pppRX", ppp_rx_gpio),
+    PIN("pppRTS", ppp_rts_gpio),
+    PIN("pppDTR", ppp_dtr_gpio),
+    PIN("pppCTS", ppp_cts_gpio),
+    PIN("pppRI", ppp_ri_gpio),
+    PIN("pppPWR", ppp_pwr_gpio),
     SAVED("pppPWRAct", ppp_pwr_active),
     SAVED("pppRSTDelay", ppp_rst_delay),
     SAVED("pppPin", ppp_pin),
@@ -463,7 +478,7 @@ constexpr Entry entries[] = {
     SAVED("msgEncrypt", msg_encrypt),
     SAVED("msgAESKey", msg_key),
     SAVED("msgRetry", msg_retry),
-    SAVED("msgInterval", msg_interval),
+    atLeast(shortest::retry, SAVED_OR("msgInterval", msg_interval, 30)),
 };
 
 template <typename T> T &at(void *base, const Entry &entry) { return *reinterpret_cast<T *>(static_cast<char *>(base) + entry.offset); }
@@ -510,6 +525,27 @@ template <typename T> void readNumber(const Entry &entry, void *base, JsonVarian
 {
     // Without a value for a missing key, a wrong type reads as the library converts it.
     at<T>(base, entry) = entry.missing && !source.is<T>() ? T(entry.missing) : source.as<T>();
+}
+
+// Older versions and AT took values that stop the program or let the device send without
+// a pause, see settings/pins.h and settings/intervals.h.
+void makeSafe(const Entry &entry, void *base)
+{
+    if (entry.pin && at<int8_t>(base, entry) >= 0 && !usablePin(at<int8_t>(base, entry)))
+    {
+        log_w("Setting %s: the memory needs pin %d", entry.key, at<int8_t>(base, entry));
+        at<int8_t>(base, entry) = -1;
+    }
+    if (!entry.least)
+        return;
+    const bool small = entry.store == Store::U8;
+    if ((small ? at<uint8_t>(base, entry) : at<uint16_t>(base, entry)) >= entry.least)
+        return;
+    log_w("Setting %s raised to %u", entry.key, entry.least);
+    if (small)
+        at<uint8_t>(base, entry) = entry.least;
+    else
+        at<uint16_t>(base, entry) = entry.least;
 }
 
 void readValue(const Entry &entry, void *base, JsonVariantConst source)
@@ -622,11 +658,19 @@ bool fromJson(const JsonDocument &doc, Configuration &config)
     {
         const JsonVariantConst source = doc[entry.key];
         if (entry.form == Form::Value)
+        {
             readValue(entry, &config, source);
+            makeSafe(entry, &config);
+        }
         else if (entry.form == Form::List)
             eachOf(entry, static_cast<void *>(&config), [&](const Entry &part, void *base, unsigned index) {
                 readValue(part, base, source[index]);
             });
+    }
+    if (!config.pwr_sleep_interval)
+    {
+        log_w("Setting pwrSleep set to 600"); // The device would wake up at once, again and again.
+        config.pwr_sleep_interval = 600;
     }
     config.message_commands = commandModeOf(doc);
     limitRadio(config.rf, doc["rfOffset"], doc["rfPA"], doc["rfMaxPwr"], doc["rfLNAExt"]);

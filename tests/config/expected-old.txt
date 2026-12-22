@@ -168,6 +168,16 @@
 2026-12-22-sensor-units: mqttPort is dropped    <not naws4-esp32s3>
 2026-12-22-sensor-units: mqttUser is dropped    <not naws4-esp32s3>
 2026-12-22-sensor-units: mqttPass is dropped    <not naws4-esp32s3>
+2024-12-v0.4: rfDIO0 38 becomes -1    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2024-12-v0.4: rfNSS 15 becomes -1    <buoy buoy-ht-ct62 buoy-lora-tracker esp32c3-mini ht-ct62 lora-tracker>
+2024-12-v0.4: uart0TX 43 becomes -1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+2024-12-v0.4: uart0RX 44 becomes -1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+2024-12-v0.4: pwrIO 40 becomes -1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+2025-08-v0.6: rfDIO0 38 becomes -1    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2025-08-v0.6: rfNSS 15 becomes -1    <buoy buoy-ht-ct62 buoy-lora-tracker esp32c3-mini ht-ct62 lora-tracker>
+2025-08-v0.6: uart0TX 43 becomes -1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+2025-08-v0.6: uart0RX 44 becomes -1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+2025-08-v0.6: pwrIO 40 becomes -1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
 2025-08-v0.6: btSlave is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
 2025-08-v0.6: btMaster is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
 2025-08-v0.6: btMode is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
@@ -196,6 +206,11 @@
 2025-08-v0.6: pppModel is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 2025-08-v0.6: pppFlow is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 2025-08-v0.6: pppGNSS is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-02-v0.7: rfDIO0 38 becomes -1    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2026-02-v0.7: rfNSS 15 becomes -1    <buoy buoy-ht-ct62 buoy-lora-tracker esp32c3-mini ht-ct62 lora-tracker>
+2026-02-v0.7: uart0TX 43 becomes -1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+2026-02-v0.7: uart0RX 44 becomes -1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+2026-02-v0.7: pwrIO 40 becomes -1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
 2026-02-v0.7: btSlave is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
 2026-02-v0.7: btMaster is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
 2026-02-v0.7: btMode is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
@@ -225,6 +240,11 @@
 2026-02-v0.7: pppFlow is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 2026-02-v0.7: pppGNSS is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 2026-02-v0.7: pppNAPT is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-19-v0.9: rfDIO0 38 becomes -1    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2026-12-19-v0.9: rfNSS 15 becomes -1    <buoy buoy-ht-ct62 buoy-lora-tracker esp32c3-mini ht-ct62 lora-tracker>
+2026-12-19-v0.9: uart0TX 43 becomes -1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+2026-12-19-v0.9: uart0RX 44 becomes -1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+2026-12-19-v0.9: pwrIO 40 becomes -1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
 2026-12-19-v0.9: btSlave is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
 2026-12-19-v0.9: btMaster is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
 2026-12-19-v0.9: btMode is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
@@ -254,6 +274,11 @@
 2026-12-19-v0.9: pppFlow is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 2026-12-19-v0.9: pppGNSS is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 2026-12-19-v0.9: pppNAPT is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-22-sensor-units: rfDIO0 38 becomes -1    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2026-12-22-sensor-units: rfNSS 15 becomes -1    <buoy buoy-ht-ct62 buoy-lora-tracker esp32c3-mini ht-ct62 lora-tracker>
+2026-12-22-sensor-units: uart0TX 43 becomes -1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+2026-12-22-sensor-units: uart0RX 44 becomes -1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+2026-12-22-sensor-units: pwrIO 40 becomes -1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
 2026-12-22-sensor-units: btSlave is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
 2026-12-22-sensor-units: btMaster is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
 2026-12-22-sensor-units: btMode is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
@@ -283,6 +308,21 @@
 2026-12-22-sensor-units: pppFlow is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 2026-12-22-sensor-units: pppGNSS is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 2026-12-22-sensor-units: pppNAPT is dropped    <buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2024-12-v0.4: rfMOSI 11 becomes -1    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2024-12-v0.4: i2cSDA 8 becomes -1    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2024-12-v0.4: uart1TX 6 becomes -1    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2025-08-v0.6: rfMOSI 11 becomes -1    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2025-08-v0.6: i2cSDA 8 becomes -1    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2025-08-v0.6: uart1TX 6 becomes -1    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-02-v0.7: rfMOSI 11 becomes -1    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-02-v0.7: i2cSDA 8 becomes -1    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-02-v0.7: uart1TX 6 becomes -1    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-19-v0.9: rfMOSI 11 becomes -1    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-19-v0.9: i2cSDA 8 becomes -1    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-19-v0.9: uart1TX 6 becomes -1    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-22-sensor-units: rfMOSI 11 becomes -1    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-22-sensor-units: i2cSDA 8 becomes -1    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+2026-12-22-sensor-units: uart1TX 6 becomes -1    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 2024-12-v0.4: rf1Enable is new: false    <naws4-esp32s3>
 2024-12-v0.4: rf1Type is new: 0    <naws4-esp32s3>
 2024-12-v0.4: rf1Freq is new: 0    <naws4-esp32s3>

@@ -1,5 +1,6 @@
 #include "placed.h"
 #include "settings/groups.h"
+#include "intervals.h"
 
 namespace fw::settings {
 namespace {
@@ -15,7 +16,7 @@ constexpr Field rows[] = {
     {"encrypt", nullptr, Kind::Flag, 0, 1, Whole | Drives, SETTINGS_MEMBER(Configuration, msg_encrypt)},
     {"aes_key", nullptr, Kind::Secret, 32, 32, HexDigits, SETTINGS_MEMBER(Configuration, msg_key)},
     {"retries", nullptr, Kind::Number, 0, 99, Whole, SETTINGS_MEMBER(Configuration, msg_retry)},
-    {"ack_timeout", "s", Kind::Number, 1, 9999, Whole, SETTINGS_MEMBER(Configuration, msg_interval)},
+    {"ack_timeout", "s", Kind::Number, shortest::retry, 9999, Whole, SETTINGS_MEMBER(Configuration, msg_interval)},
     {"path", nullptr, Kind::Number, 0, 16, Whole, SETTINGS_MEMBER(Configuration, msg_path)},
 };
 constexpr auto table = place(rows);

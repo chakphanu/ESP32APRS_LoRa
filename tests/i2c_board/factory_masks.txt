@@ -38,8 +38,8 @@ aprs-lora-ht factory 0a20000264d08 0a60000264d07 0
 aprs-lora-ht factory_radio_off 0820000200008 0860000200007 0
 aprs-lora-dongle factory 0800000267d00 0a7c0003f7d01 0
 aprs-lora-dongle factory_radio_off 0800000220000 0a7c0003b0001 0
-bv5dj-board factory 0000000600000 0000d0e6034c1 0
-bv5dj-board factory_radio_off 0000000600000 0000d0e6034c1 0
+bv5dj-board factory 0000000600000 0000d0e603001 0
+bv5dj-board factory_radio_off 0000000600000 0000d0e603001 0
 naws4-esp32s3 factory 0c0000023eee0 0c0000023eee9 0
 naws4-esp32s3 factory_radio_off 0800000206000 0800000206009 0
 naws4-esp32s3 factory_rf1_only 0c0000021ec60 0c0000021ec69 0

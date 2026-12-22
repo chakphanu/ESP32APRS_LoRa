@@ -194,58 +194,67 @@ largest: httpPass "2641.2641.2641.2641.2641.2641.2641.2641.2641.2641.2641.2641.2
 largest: path ["882.882.882.882.882.882.882.882.882.882.882.882.882.882.882.882.882.882","3060.3060.3060.3060.3060.3060.3060.3060.3060.3060.3060.3060.3060.3060.3","8910.8910.8910.8910.8910.8910.8910.8910.8910.8910.8910.8910.8910.8910.8","2248.2248.2248.2248.2248.2248.2248.2248.2248.2248.2248.2248.2248.2248.2"]
 largest: gnssEn true
 largest: gnssCH 55
-largest: gnssPPS 33
+largest: gnssPPS 33    <not buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+largest: gnssPPS 1    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
 largest: gnssTCPPort 44608
 largest: gnssTCPHost "9189.9189.9189.9189"
 largest: gnssAT "431.431.431.431.431.431.431.4"
-largest: rfTx 24
-largest: rfRx 34
-largest: rfRST 82
-largest: rfDIO0 68
-largest: rfDIO1 42
-largest: rfDIO2 64
-largest: rfNSS 55
-largest: rfSCK 75
-largest: rfMISO 42
-largest: rfMOSI 79
+largest: rfTx 1
+largest: rfRx 34    <not buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+largest: rfRx 1    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+largest: rfRST 1
+largest: rfDIO0 1
+largest: rfDIO1 42    <aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+largest: rfDIO1 1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+largest: rfDIO2 1
+largest: rfNSS 1
+largest: rfSCK 1
+largest: rfMISO 42    <aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+largest: rfMISO 1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+largest: rfMOSI 1
 largest: rfTxAct true
 largest: rfRxAct true
 largest: rfRSTAct true
 largest: rfNSSAct true
 largest: i2cEn true
-largest: i2cSDA 85
-largest: i2cSCK 98
+largest: i2cSDA 1
+largest: i2cSCK 1
 largest: i2cFreq 736340
 largest: i2c1En true
-largest: i2c1SDA 82
-largest: i2c1SCK 93
+largest: i2c1SDA 1
+largest: i2c1SCK 1
 largest: i2c1Freq 768807
 largest: oneWireEn true
-largest: oneWireIO 47
+largest: oneWireIO 47    <aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+largest: oneWireIO 1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
 largest: uart0En true
 largest: uart0BR 500726
-largest: uart0TX 56
-largest: uart0RX 46
+largest: uart0TX 1
+largest: uart0RX 46    <aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+largest: uart0RX 1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
 largest: uart0RTS 1
 largest: uart1En true
 largest: uart1BR 379681
-largest: uart1TX 37
-largest: uart1RX 83
-largest: uart1RTS 78
+largest: uart1TX 37    <not buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+largest: uart1TX 1    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+largest: uart1RX 1
+largest: uart1RTS 1
 largest: uart2En true
 largest: uart2BR 394680
-largest: uart2TX 70
-largest: uart2RX 92
+largest: uart2TX 1
+largest: uart2RX 1
 largest: modbusEn true
 largest: modbusAddr 57
 largest: modbusCh 6
-largest: modbusDE 92
+largest: modbusDE 1
 largest: cnt0En true
 largest: cnt0Act true
-largest: cnt0IO 14
+largest: cnt0IO 14    <not buoy buoy-ht-ct62 buoy-lora-tracker esp32c3-mini ht-ct62 lora-tracker>
+largest: cnt0IO 1    <buoy buoy-ht-ct62 buoy-lora-tracker esp32c3-mini ht-ct62 lora-tracker>
 largest: cnt1En true
 largest: cnt1Act true
-largest: cnt1IO 7
+largest: cnt1IO 7    <not bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+largest: cnt1IO 1    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 largest: extTNCEn true
 largest: extTNCCh 34
 largest: extTNCMode 26
@@ -254,7 +263,7 @@ largest: pwrMode 51
 largest: pwrSleep 28911
 largest: pwrStanby 7523
 largest: pwrSleepAct 96
-largest: pwrIO 53
+largest: pwrIO 1
 largest: pwrIOAct true
 largest: btSlave true    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
 largest: btMaster true    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
@@ -270,15 +279,19 @@ largest: sensorUnits 1
 largest: Sensor [true,25,51294,31952,14995,340161,209211,571245,7832,"1002.1002.1002","3328.3328",true,21,53318,41669,2747,360485,587859,253986,48784,"7571.7571.7571","6165.6165",true,74,32486,2392,10690,923792,643553,154327,18702,"916.916.916.91","7038.7038",true,40,54073,515,51789,359488,822038,589653,31199,"7609.7609.7609","9439.9439",true,35,572,42290,40867,277425,647188,617122,20436,"7710.7710.7710","2557.2557",true,22,17491,32066,4044,142679,331073,674363,20649,"4750.4750.4750","8488.8488",true,13,25729,11759,25746,597760,389178,822028,30891,"9257.9257.9257","9379.9379",true,53,48558,29141,40939,403285,472419,534368,10770,"7868.7868.7868","5914.5914",true,2,13396,26026,12944,589666,423841,97495,15593,"7947.7947.7947","6858.6858",true,72,11685,12303,33793,261478,126640,185290,31288,"7373.7373.7373","251.251.2"]
 largest: pppEn true    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 largest: pppAPN "1445.1445.1445.1445.1445.1445.1"    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
-largest: pppRST 62    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+largest: pppRST 1    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 largest: pppRSTAct true    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
-largest: pppTX 81    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
-largest: pppRX 7    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
-largest: pppRTS 14    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
-largest: pppDTR 46    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
-largest: pppCTS 47    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
-largest: pppRI 57    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
-largest: pppPWR 83    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+largest: pppTX 1    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+largest: pppRX 7    <aprs-lora-dongle aprs-lora-ht buoy-ht-ct62 buoy-lora-tracker heltec-htit-tracker heltec-v3-gps ht-ct62 lora-tracker naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+largest: pppRX 1    <esp32-sh1106_8MB ttgo-lora32-v1_8MB>
+largest: pppRTS 14    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+largest: pppRTS 1    <buoy-ht-ct62 buoy-lora-tracker ht-ct62 lora-tracker>
+largest: pppDTR 46    <aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+largest: pppDTR 1    <buoy-ht-ct62 buoy-lora-tracker esp32-sh1106_8MB ht-ct62 lora-tracker ttgo-lora32-v1_8MB>
+largest: pppCTS 47    <aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+largest: pppCTS 1    <buoy-ht-ct62 buoy-lora-tracker esp32-sh1106_8MB ht-ct62 lora-tracker ttgo-lora32-v1_8MB>
+largest: pppRI 1    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+largest: pppPWR 1    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 largest: pppPWRAct true    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 largest: pppRSTDelay 31724    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 largest: pppPin "4304.43"    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
@@ -359,7 +372,7 @@ input: igateTime false | false | true | true | true | true | true | true | true 
 input: igateLAT 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
 input: igateLON 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
 input: igateALT 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
-input: igateINV 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: igateINV 600 | 600 | 600 | 200 | 40000 | 600 | 600 | 600 | 600 | 600 | 600
 input: igateSymbol "" | "" | "" | "" | "" | "" | "" | "" | "7" | "te" | ""
 input: igateObject "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
 input: igatePHG "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
@@ -389,7 +402,7 @@ input: digiAlt 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
 input: digiGPS false | false | true | true | true | true | true | true | true | true | true
 input: digiLAT 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
 input: digiLON 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
-input: digiINV 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: digiINV 600 | 600 | 600 | 200 | 40000 | 600 | 600 | 600 | 600 | 600 | 600
 input: digiSymbol "" | "" | "" | "" | "" | "" | "" | "" | "7" | "te" | ""
 input: digiPHG "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
 input: digiComment "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
@@ -413,7 +426,7 @@ input: trkGPS false | false | true | true | true | true | true | true | true | t
 input: trkLAT 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
 input: trkLON 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
 input: trkALT 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
-input: trkINV 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: trkINV 600 | 600 | 600 | 200 | 40000 | 600 | 600 | 600 | 600 | 600 | 600
 input: trkSmart false | false | true | true | true | true | true | true | true | true | true
 input: trkCompress false | false | true | true | true | true | true | true | true | true | true
 input: trkOptAlt false | false | true | true | true | true | true | true | true | true | true
@@ -423,10 +436,10 @@ input: trkOptSNR false | false | true | true | true | true | true | true | true 
 input: trkOptFreq false | false | true | true | true | true | true | true | true | true | true
 input: trkHSpeed 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
 input: trkLSpeed 2 | 2 | 2 | 200 | 2 | 2 | 2 | 2 | 2 | 2 | 2
-input: trkMaxInv 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
-input: trkMinInv 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: trkMaxInv 30 | 30 | 30 | 200 | 30 | 30 | 30 | 30 | 30 | 30 | 30
+input: trkMinInv 5 | 5 | 5 | 200 | 5 | 5 | 5 | 5 | 5 | 5 | 5
 input: trkMinDir 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
-input: trkSlowInv 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: trkSlowInv 600 | 600 | 600 | 200 | 40000 | 600 | 600 | 600 | 600 | 600 | 600
 input: trkSymbol "" | "" | "" | "" | "" | "" | "" | "" | "7" | "te" | ""
 input: trkSymbolMove "" | "" | "" | "" | "" | "" | "" | "" | "7" | "te" | ""
 input: trkSymbolStop "" | "" | "" | "" | "" | "" | "" | "" | "7" | "te" | ""
@@ -452,7 +465,7 @@ input: wxGPS false | false | true | true | true | true | true | true | true | tr
 input: wxLAT 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
 input: wxLON 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
 input: wxALT 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
-input: wxInv 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: wxInv 600 | 600 | 600 | 200 | 40000 | 600 | 600 | 600 | 600 | 600 | 600
 input: wxFlage 0 | 0 | 0 | 200 | 40000 | 3000000000 | 0 | 1 | 7 | 0 | 0
 input: wxObject "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
 input: wxComment "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
@@ -465,8 +478,8 @@ input: tlmTx2inet false | false | true | true | true | true | true | true | true
 input: tlmSSID 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
 input: tlmMycall "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
 input: tlmPath 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
-input: tlmInfoInv 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
-input: tlmDataInv 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: tlmInfoInv 3600 | 3600 | 3600 | 200 | 40000 | 3600 | 3600 | 3600 | 3600 | 3600 | 3600
+input: tlmDataInv 600 | 600 | 600 | 200 | 40000 | 600 | 600 | 600 | 600 | 600 | 600
 input: tlmBIT 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
 input: tlmComment "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
 input: tlmEQNS[*] 0 | 0 | -1 | 200 | 40000 | 3e9 | 0.5 | 1 | 7 | 0 | 0
@@ -501,67 +514,95 @@ input: httpPass "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
 input: path[*] "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
 input: gnssEn false | false | true | true | true | true | true | true | true | true | true
 input: gnssCH 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
-input: gnssPPS 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: gnssPPS 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: gnssPPS 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 input: gnssTCPPort 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
 input: gnssTCPHost "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
 input: gnssAT "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
-input: rfTx 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
-input: rfRx 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
-input: rfRST 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
-input: rfDIO0 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
-input: rfDIO1 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
-input: rfDIO2 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
-input: rfNSS 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
-input: rfSCK 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
-input: rfMISO 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
-input: rfMOSI 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: rfTx 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: rfTx 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: rfRx 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: rfRx 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: rfRST 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: rfRST 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: rfDIO0 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: rfDIO0 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: rfDIO1 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: rfDIO1 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: rfDIO2 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: rfDIO2 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: rfNSS 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: rfNSS 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: rfSCK 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: rfSCK 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: rfMISO 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: rfMISO 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: rfMOSI 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: rfMOSI 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 input: rfTxAct false | false | true | true | true | true | true | true | true | true | true
 input: rfRxAct false | false | true | true | true | true | true | true | true | true | true
 input: rfRSTAct false | false | true | true | true | true | true | true | true | true | true
 input: rfNSSAct false | false | true | true | true | true | true | true | true | true | true
 input: i2cEn false | false | true | true | true | true | true | true | true | true | true
-input: i2cSDA 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
-input: i2cSCK 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: i2cSDA 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: i2cSDA 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: i2cSCK 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: i2cSCK 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 input: i2cFreq 0 | 0 | 0 | 200 | 40000 | 3000000000 | 0 | 1 | 7 | 0 | 0
 input: i2c1En false | false | true | true | true | true | true | true | true | true | true
-input: i2c1SDA 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
-input: i2c1SCK 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: i2c1SDA 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: i2c1SDA 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: i2c1SCK 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: i2c1SCK 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 input: i2c1Freq 0 | 0 | 0 | 200 | 40000 | 3000000000 | 0 | 1 | 7 | 0 | 0
 input: oneWireEn false | false | true | true | true | true | true | true | true | true | true
-input: oneWireIO 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: oneWireIO 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: oneWireIO 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 input: uart0En false | false | true | true | true | true | true | true | true | true | true
 input: uart0BR 0 | 0 | 0 | 200 | 40000 | 3000000000 | 0 | 1 | 7 | 0 | 0
-input: uart0TX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
-input: uart0RX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
-input: uart0RTS 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: uart0TX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: uart0TX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: uart0RX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: uart0RX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: uart0RTS 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: uart0RTS 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 input: uart1En false | false | true | true | true | true | true | true | true | true | true
 input: uart1BR 0 | 0 | 0 | 200 | 40000 | 3000000000 | 0 | 1 | 7 | 0 | 0
-input: uart1TX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
-input: uart1RX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
-input: uart1RTS 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: uart1TX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: uart1TX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: uart1RX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: uart1RX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: uart1RTS 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: uart1RTS 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 input: uart2En false | false | true | true | true | true | true | true | true | true | true
 input: uart2BR 0 | 0 | 0 | 200 | 40000 | 3000000000 | 0 | 1 | 7 | 0 | 0
-input: uart2TX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
-input: uart2RX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: uart2TX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: uart2TX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: uart2RX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: uart2RX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 input: modbusEn false | false | true | true | true | true | true | true | true | true | true
 input: modbusAddr 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
 input: modbusCh 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
-input: modbusDE 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: modbusDE 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: modbusDE 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 input: cnt0En false | false | true | true | true | true | true | true | true | true | true
 input: cnt0Act false | false | true | true | true | true | true | true | true | true | true
-input: cnt0IO 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: cnt0IO 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: cnt0IO 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 input: cnt1En false | false | true | true | true | true | true | true | true | true | true
 input: cnt1Act false | false | true | true | true | true | true | true | true | true | true
-input: cnt1IO 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: cnt1IO 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: cnt1IO 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 input: extTNCEn false | false | true | true | true | true | true | true | true | true | true
 input: extTNCCh 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
 input: extTNCMode 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
 input: pwrEn false | false | true | true | true | true | true | true | true | true | true
 input: pwrMode 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
-input: pwrSleep 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: pwrSleep 600 | 600 | 600 | 200 | 40000 | 600 | 600 | 600 | 600 | 600 | 600
 input: pwrStanby 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
 input: pwrSleepAct 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
-input: pwrIO 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: pwrIO 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: pwrIO 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 input: pwrIOAct false | false | true | true | true | true | true | true | true | true | true
 input: btSlave false | false | true | true | true | true | true | true | true | true | true    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
 input: btMaster false | false | true | true | true | true | true | true | true | true | true    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
@@ -587,15 +628,23 @@ input: Sensor[9] "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
 input: Sensor[10] "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
 input: pppEn false | false | true | true | true | true | true | true | true | true | true    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 input: pppAPN "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
-input: pppRST 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: pppRST 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <aprs-lora-dongle aprs-lora-ht buoy-ht-ct62 buoy-lora-tracker heltec-htit-tracker heltec-v3-gps ht-ct62 lora-tracker naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+input: pppRST 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <esp32-sh1106_8MB ttgo-lora32-v1_8MB>
 input: pppRSTAct false | false | true | true | true | true | true | true | true | true | true    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
-input: pppTX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
-input: pppRX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
-input: pppRTS 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
-input: pppDTR 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
-input: pppCTS 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
-input: pppRI 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
-input: pppPWR 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+input: pppTX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <aprs-lora-dongle aprs-lora-ht buoy-ht-ct62 buoy-lora-tracker heltec-htit-tracker heltec-v3-gps ht-ct62 lora-tracker naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+input: pppTX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <esp32-sh1106_8MB ttgo-lora32-v1_8MB>
+input: pppRX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <aprs-lora-dongle aprs-lora-ht buoy-ht-ct62 buoy-lora-tracker heltec-htit-tracker heltec-v3-gps ht-ct62 lora-tracker naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+input: pppRX 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <esp32-sh1106_8MB ttgo-lora32-v1_8MB>
+input: pppRTS 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <aprs-lora-dongle aprs-lora-ht buoy-ht-ct62 buoy-lora-tracker heltec-htit-tracker heltec-v3-gps ht-ct62 lora-tracker naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+input: pppRTS 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <esp32-sh1106_8MB ttgo-lora32-v1_8MB>
+input: pppDTR 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <aprs-lora-dongle aprs-lora-ht buoy-ht-ct62 buoy-lora-tracker heltec-htit-tracker heltec-v3-gps ht-ct62 lora-tracker naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+input: pppDTR 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <esp32-sh1106_8MB ttgo-lora32-v1_8MB>
+input: pppCTS 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <aprs-lora-dongle aprs-lora-ht buoy-ht-ct62 buoy-lora-tracker heltec-htit-tracker heltec-v3-gps ht-ct62 lora-tracker naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+input: pppCTS 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <esp32-sh1106_8MB ttgo-lora32-v1_8MB>
+input: pppRI 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <aprs-lora-dongle aprs-lora-ht buoy-ht-ct62 buoy-lora-tracker heltec-htit-tracker heltec-v3-gps ht-ct62 lora-tracker naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+input: pppRI 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <esp32-sh1106_8MB ttgo-lora32-v1_8MB>
+input: pppPWR 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <aprs-lora-dongle aprs-lora-ht buoy-ht-ct62 buoy-lora-tracker heltec-htit-tracker heltec-v3-gps ht-ct62 lora-tracker naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+input: pppPWR 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <esp32-sh1106_8MB ttgo-lora32-v1_8MB>
 input: pppPWRAct false | false | true | true | true | true | true | true | true | true | true    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 input: pppRSTDelay 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 input: pppPin "" | "" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""    <not buoy bv5dj-board esp32-c6-devkit esp32-diy-lora-gps esp32c3-mini ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
@@ -623,7 +672,7 @@ input: msgPath 9 | 9 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
 input: msgEncrypt false | false | true | true | true | true | true | true | true | true | true
 input: msgAESKey "8EC8233E91D59B0164C24E771BA66307" | "8EC8233E91D59B0164C24E771BA66307" | "" | "" | "" | "" | "" | "" | "7" | "text" | ""
 input: msgRetry 3 | 3 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
-input: msgInterval 30 | 30 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
+input: msgInterval 30 | 30 | 30 | 200 | 40000 | 30 | 30 | 30 | 30 | 30 | 30
 largest: rf1Enable true    <naws4-esp32s3>
 largest: rf1Type 47    <naws4-esp32s3>
 largest: rf1Freq 90634.5    <naws4-esp32s3>
@@ -650,16 +699,16 @@ largest: digiPos2rf2 true    <naws4-esp32s3>
 largest: trkPos2rf2 true    <naws4-esp32s3>
 largest: wxTx2rf2 true    <naws4-esp32s3>
 largest: tlmTx2rf2 true    <naws4-esp32s3>
-largest: rf1Tx 81    <naws4-esp32s3>
+largest: rf1Tx 1    <naws4-esp32s3>
 largest: rf1Rx 7    <naws4-esp32s3>
 largest: rf1RST 37    <naws4-esp32s3>
-largest: rf1DIO0 87    <naws4-esp32s3>
+largest: rf1DIO0 1    <naws4-esp32s3>
 largest: rf1DIO1 45    <naws4-esp32s3>
-largest: rf1DIO2 99    <naws4-esp32s3>
+largest: rf1DIO2 1    <naws4-esp32s3>
 largest: rf1NSS 36    <naws4-esp32s3>
 largest: rf1SCK 16    <naws4-esp32s3>
-largest: rf1MISO 85    <naws4-esp32s3>
-largest: rf1MOSI 56    <naws4-esp32s3>
+largest: rf1MISO 1    <naws4-esp32s3>
+largest: rf1MOSI 1    <naws4-esp32s3>
 largest: rf1TxAct true    <naws4-esp32s3>
 largest: rf1RxAct true    <naws4-esp32s3>
 largest: rf1RSTAct true    <naws4-esp32s3>

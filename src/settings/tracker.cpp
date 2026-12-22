@@ -1,5 +1,6 @@
 #include "placed.h"
 #include "settings/groups.h"
+#include "intervals.h"
 
 namespace fw::settings {
 namespace {
@@ -43,16 +44,16 @@ constexpr Field positionRows[] = {
     {"altitude", "m", Kind::Number, 0, 10000, 0, SETTINGS_MEMBER(Configuration, trk_alt)},
     {"smart", nullptr, Kind::Flag, 0, 1, Whole | Drives, SETTINGS_MEMBER(Configuration, trk_smartbeacon)},
     // Only for a position that is fixed or sent without SmartBeacon.
-    {"interval", "s", Kind::Number, 5, 65535, Whole, SETTINGS_MEMBER(Configuration, trk_interval)},
+    {"interval", "s", Kind::Number, shortest::tracker, 65535, Whole, SETTINGS_MEMBER(Configuration, trk_interval)},
     {"symbol", nullptr, Kind::Text, 0, 0, Symbol, SETTINGS_MEMBER(Configuration, trk_symbol)},
     // Only for SmartBeacon.
     {"symbol_moving", nullptr, Kind::Text, 0, 0, Symbol, SETTINGS_MEMBER(Configuration, trk_symmove)},
     {"symbol_standing", nullptr, Kind::Text, 0, 0, Symbol, SETTINGS_MEMBER(Configuration, trk_symstop)},
     {"slow_speed", "km/h", Kind::Number, 1, 250, Whole | Drives, SETTINGS_MEMBER(Configuration, trk_lspeed)},
     {"fast_speed", "km/h", Kind::Number, 10, 1000, Whole, SETTINGS_MEMBER(Configuration, trk_hspeed)},
-    {"standing_interval", "s", Kind::Number, 60, 3600, Whole, SETTINGS_MEMBER(Configuration, trk_slowinterval)},
-    {"moving_interval", "s", Kind::Number, 10, 255, Whole, SETTINGS_MEMBER(Configuration, trk_maxinterval)},
-    {"turn_interval", "s", Kind::Number, 1, 100, Whole, SETTINGS_MEMBER(Configuration, trk_mininterval)},
+    {"standing_interval", "s", Kind::Number, shortest::standing, 3600, Whole, SETTINGS_MEMBER(Configuration, trk_slowinterval)},
+    {"moving_interval", "s", Kind::Number, shortest::moving, 255, Whole, SETTINGS_MEMBER(Configuration, trk_maxinterval)},
+    {"turn_interval", "s", Kind::Number, shortest::turn, 100, Whole, SETTINGS_MEMBER(Configuration, trk_mininterval)},
     {"turn_angle", "\u00b0", Kind::Number, 1, 180, Whole, SETTINGS_MEMBER(Configuration, trk_minangle)},
 };
 constexpr auto position = place(positionRows);

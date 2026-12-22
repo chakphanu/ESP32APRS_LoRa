@@ -1,6 +1,7 @@
 #include "settings/groups.h"
 #include "config.h"
 #include "weather/binding.h"
+#include "intervals.h"
 #include <array>
 #include <cstring>
 
@@ -19,7 +20,7 @@ constexpr Field stationFields[] = {
     {"comment", nullptr, Kind::Text, 0, 0, 0, STATION_MEMBER(wx_comment)},
     {"path", nullptr, Kind::Number, 0, 16, Whole, STATION_MEMBER(wx_path)},
     // Zero would send without a pause.
-    {"interval", "s", Kind::Number, 10, 65535, Whole, STATION_MEMBER(wx_interval)},
+    {"interval", "s", Kind::Number, shortest::weather, 65535, Whole, STATION_MEMBER(wx_interval)},
     {"timestamp", nullptr, Kind::Flag, 0, 1, Whole, STATION_MEMBER(wx_timestamp)},
     {"via_rf", nullptr, Kind::Flag, 0, 1, Whole, STATION_MEMBER(wx_2rf)},
 #ifdef RF2

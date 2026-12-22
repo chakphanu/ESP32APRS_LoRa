@@ -1,5 +1,6 @@
 #include "placed.h"
 #include "settings/groups.h"
+#include "intervals.h"
 
 // The telemetry of the device itself: five numbers and eight bits.
 namespace fw::settings {
@@ -12,8 +13,8 @@ constexpr Field systemRows[] = {
     {"path", nullptr, Kind::Number, 0, 16, Whole, SETTINGS_MEMBER(Configuration, tlm0_path)},
     {"comment", nullptr, Kind::Text, 0, 0, 0, SETTINGS_MEMBER(Configuration, tlm0_comment)},
     // Zero would send without a pause.
-    {"interval", "s", Kind::Number, 10, 65535, Whole, SETTINGS_MEMBER(Configuration, tlm0_data_interval)},
-    {"names_interval", "s", Kind::Number, 10, 65535, Whole, SETTINGS_MEMBER(Configuration, tlm0_info_interval)},
+    {"interval", "s", Kind::Number, shortest::telemetry, 65535, Whole, SETTINGS_MEMBER(Configuration, tlm0_data_interval)},
+    {"names_interval", "s", Kind::Number, shortest::telemetry, 65535, Whole, SETTINGS_MEMBER(Configuration, tlm0_info_interval)},
     {"via_rf", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, tlm0_2rf)},
 #ifdef RF2
     {"via_rf2", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, tlm0_2rf2)},

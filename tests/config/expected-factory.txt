@@ -342,7 +342,7 @@ rfRST -1    <buoy esp32c3-mini>
 rfDIO0 7    <buoy esp32c3-mini naws4-esp32s3>
 rfDIO1 -1    <buoy esp32-sh1106_8MB esp32c3-mini naws4-esp32s3 ttgo-lora32-v1 ttgo-lora32-v1_8MB ttgo-t-beam-v1_2 ttgo-t1>
 rfNSS 1    <buoy esp32c3-mini t-beam-s3-bpf>
-rfSCK 10    <buoy buoy-ht-ct62 buoy-lora-tracker bv5dj-board esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+rfSCK 10    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
 rfMISO 4    <buoy esp32c3-mini>
 rfMOSI 3    <buoy esp32c3-mini>
 i2cSDA 5    <buoy esp32c3-mini>
@@ -362,9 +362,9 @@ dspEn false    <buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit ht-ct62 lora-trac
 rfRST 5    <buoy-ht-ct62 buoy-lora-tracker bv5dj-board esp32-c6-devkit ht-ct62 lora-tracker t-beam-s3-supreme>
 rfDIO0 4    <buoy-ht-ct62 buoy-lora-tracker bv5dj-board esp32-c6-devkit ht-ct62 lora-tracker t-beam-s3-supreme>
 rfDIO1 3    <buoy-ht-ct62 buoy-lora-tracker bv5dj-board esp32-c6-devkit ht-ct62 lora-tracker>
-rfNSS 8    <buoy-ht-ct62 buoy-lora-tracker bv5dj-board esp32-c6-devkit heltec-htit-tracker heltec-v3-gps ht-ct62 lora-tracker>
-rfMISO 6    <buoy-ht-ct62 buoy-lora-tracker bv5dj-board esp32-c6-devkit ht-ct62 lora-tracker>
-rfMOSI 7    <buoy-ht-ct62 buoy-lora-tracker bv5dj-board esp32-c6-devkit ht-ct62 lora-tracker>
+rfNSS 8    <buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit heltec-htit-tracker heltec-v3-gps ht-ct62 lora-tracker>
+rfMISO 6    <buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit ht-ct62 lora-tracker>
+rfMOSI 7    <buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit ht-ct62 lora-tracker>
 i2cEn false    <buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit heltec-htit-tracker ht-ct62 lora-tracker>
 i2cSDA -1    <buoy-ht-ct62 bv5dj-board esp32-c6-devkit heltec-htit-tracker ht-ct62>
 i2cSCK -1    <buoy-ht-ct62 bv5dj-board esp32-c6-devkit heltec-htit-tracker ht-ct62>
@@ -377,10 +377,14 @@ wxMycall "02345"    <buoy-lora-tracker lora-tracker>
 tlmMycall "02345"    <buoy-lora-tracker lora-tracker>
 i2cSCK 20    <buoy-lora-tracker lora-tracker>
 msgMycall "02345"    <buoy-lora-tracker lora-tracker>
-5958 bytes    <bv5dj-board>
+5961 bytes    <bv5dj-board>
 rfEnable false    <bv5dj-board esp32c3-mini>
 gnssEn false    <not aprs-lora-dongle aprs-lora-ht buoy buoy-ht-ct62 buoy-lora-tracker esp32-diy-lora-gps heltec-htit-tracker lora-tracker t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
 gnssCH 0    <bv5dj-board esp32-c6-devkit esp32-sh1106_8MB esp32c3-mini heltec-v3-gps ht-ct62 ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
+rfNSS -1    <bv5dj-board>
+rfSCK -1    <bv5dj-board>
+rfMISO -1    <bv5dj-board>
+rfMOSI -1    <bv5dj-board>
 uart1En false    <bv5dj-board esp32-c6-devkit esp32-sh1106_8MB esp32c3-mini ht-ct62 naws4-esp32s3 ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t1>
 uart1TX 19    <bv5dj-board esp32-c6-devkit esp32-sh1106_8MB esp32c3-mini ht-ct62 ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21>
 uart1RX 18    <bv5dj-board esp32-c6-devkit esp32-sh1106_8MB esp32c3-mini ht-ct62 ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21>

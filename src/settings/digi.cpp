@@ -1,5 +1,6 @@
 #include "placed.h"
 #include "settings/groups.h"
+#include "intervals.h"
 
 namespace fw::settings {
 namespace {
@@ -15,7 +16,7 @@ constexpr auto station = place(stationRows);
 
 constexpr Field beaconRows[] = {
     {"beacon", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, digi_bcn)},
-    {"interval", "s", Kind::Number, 10, 65535, Whole, SETTINGS_MEMBER(Configuration, digi_interval)},
+    {"interval", "s", Kind::Number, shortest::beacon, 65535, Whole, SETTINGS_MEMBER(Configuration, digi_interval)},
     {"symbol", nullptr, Kind::Text, 0, 0, Symbol, SETTINGS_MEMBER(Configuration, digi_symbol)},
     {"path", nullptr, Kind::Number, 0, 16, Whole, SETTINGS_MEMBER(Configuration, digi_path)},
     {"comment", nullptr, Kind::Text, 0, 0, 0, SETTINGS_MEMBER(Configuration, digi_comment)},

@@ -63,10 +63,6 @@ aprs-lora-dongle
 
 bv5dj-board
  factory
-  radio_pins cs_pin: bad_pin 8
-  radio_pins sclk_pin: bad_pin 10
-  radio_pins miso_pin: bad_pin 6
-  radio_pins mosi_pin: bad_pin 7
 
 naws4-esp32s3
  factory

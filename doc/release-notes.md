@@ -100,6 +100,28 @@ switch the display off the sensors on this bus stop too. If you use such sensors
 About 30 settings kept their old value, for example the I/O pins of the radio on some boards, the
 MQTT topic options and the beacon of the digipeater. Now a reset gives the settings of a new device.
 
+### Impossible values in a settings file
+
+Older versions and AT took values with which a device hangs or sends without a pause. Now the start
+puts them right. The file changes with the next save.
+
+- Beacon, weather and telemetry intervals below the limit of the web pages are raised to it: 10 s for
+  IGate, digipeater, weather and telemetry, 5 s for the tracker, and 60 s standing, 10 s moving and
+  1 s between turns for SmartBeacon. So is the time between the retries of a message, to 1 s. If you use a
+  shorter one, for example 5 s for the IGate, the device now sends less often.
+- An interval that the file lacks gets the factory value. It was 0.
+- A sleep time of 0 becomes 600 s.
+- A pin that the flash memory or the PSRAM needs is shown as -1, not used. That happens with a file of
+  a board with another chip: check the pins if you load one.
+
+The web pages now take GPIO 9 and 10 of an ESP32 if its flash does not need them, and refuse the
+pins of the PSRAM: 16 and 17 on a T-Beam, 33 to 37 on a T-Beam 1W and other boards with octal PSRAM.
+
+### Known: no firmware for the BV5DJ board
+
+The environment `BV5DJ-board` did not build before and does not build now: the pin that detects its SD
+card is not known, and neither are the pins of its radio.
+
 ### Filter DX works
 
 The setting was on the display part of the old web page, but nothing read it. Now a station that is

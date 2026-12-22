@@ -309,6 +309,9 @@ void setBoardDefaults([[maybe_unused]] Configuration &config)
     config.ppp_rst_active = 1;
     config.ppp_dtr_gpio = 39;
     config.ppp_ri_gpio = 40;
+#elif defined(BV5DJ_BOARD)
+    // Nobody knows the bus of its radio. The one in config.h has pins of the flash here.
+    config.rf.nss_gpio = config.rf.sclk_gpio = config.rf.miso_gpio = config.rf.mosi_gpio = -1;
 #endif
 
 #ifdef BUOY // Together with one of the boards above.
