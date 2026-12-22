@@ -23,19 +23,19 @@ constexpr int markWidth = 15; // "AT!"
 const uint8_t mark[] = {0x39, 0xF4, 0x44, 0x44, 0x44, 0x44, 0x7C, 0x44, 0x44, 0x44, 0x44, 0x40, 0x44, 0x44};
 const char *const lines[] = {"WARNING", "Any station can", "change and restart", "this device by radio.", "Web page to stop it:", "Signed commands"};
 #endif
-
-bool warns() { return config.message_commands == fw::CommandMode::Insecure; }
 } // namespace
+
+bool displayWarns() { return config.message_commands == fw::CommandMode::Insecure; }
 
 void drawWarningMark()
 {
-    if (warns())
+    if (displayWarns())
         display.drawBitmap(SCREEN_WIDTH - markWidth, 0, mark, markWidth, 7, ink, ground);
 }
 
 void showStartWarning()
 {
-    if (!warns())
+    if (!displayWarns())
         return;
 #ifdef OLED
     if (!oledInitialized())

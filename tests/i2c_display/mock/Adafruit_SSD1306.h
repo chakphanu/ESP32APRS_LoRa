@@ -13,6 +13,7 @@ inline void draw() {
     ++drawCalls;
 }
 struct MockOled {
+    bool panelOn = false;
     uint8_t rotation = 0;
     void setRotation(int value) { rotation = value; }
     uint8_t getRotation() const { return rotation; }
@@ -36,8 +37,11 @@ struct MockOled {
         assert(framebuffer);
     }
     void command(uint8_t value) {
-        assert(value == 0xE4);
-        ++commandCalls;
+        assert(value == 0xE4 || value == 0xAE || value == 0xAF);
+        if (value == 0xE4)
+            ++commandCalls;
+        else
+            panelOn = value == 0xAF;
         unauthorized += !leased;
     }
 };
@@ -46,7 +50,7 @@ struct Adafruit_SSD1306 : MockOled {
         assert(vcc == SSD1306_SWITCHCAPVCC && address == 0x3C && !peripheral);
         ++beginCalls;
         unauthorized += !leased;
-        framebuffer = beginSuccess;
+        framebuffer = panelOn = beginSuccess;
         return beginSuccess;
     }
     void ssd1306_command(uint8_t value) { command(value); }

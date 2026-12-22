@@ -38,6 +38,8 @@ bool oledInitialized();
 // void vendor transfers do not report whether the panel acknowledged it.
 // Everything that is shown goes through here, with the mark of warning.h on top.
 bool flushDisplay();
+// Until the next flushDisplay().
+bool switchOledOff();
 bool sendOledCommand(uint8_t command);
 
 #endif

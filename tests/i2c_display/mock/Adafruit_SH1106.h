@@ -6,7 +6,7 @@ struct Adafruit_SH1106 : MockOled {
         assert(vcc == SH1106_SWITCHCAPVCC && address == 0x3C);
         ++beginCalls;
         unauthorized += !leased;
-        framebuffer = true;
+        framebuffer = panelOn = true;
     }
     void SH1106_command(uint8_t value) { command(value); }
 };

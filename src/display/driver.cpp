@@ -10,6 +10,16 @@ constexpr uint32_t displayTimeoutMs = 200;
 bool initialized = false;
 bool bootRequested = false;
 uint8_t savedRotation = 0;
+bool switchedOff = false;
+
+void sendCommand(uint8_t command)
+{
+#ifdef SH1106
+    display.SH1106_command(command);
+#else
+    display.ssd1306_command(command);
+#endif
+}
 
 bool beginWithLease(bool probe)
 {
@@ -92,7 +102,15 @@ bool flushDisplay()
     if (lease.wire() != &Wire)
         return false;
     display.display();
+    if (switchedOff)
+        sendCommand(0xAF);
+    switchedOff = false;
     return true;
+}
+
+bool switchOledOff()
+{
+    return switchedOff = switchedOff || sendOledCommand(0xAE);
 }
 
 bool sendOledCommand(uint8_t command)
@@ -102,11 +120,7 @@ bool sendOledCommand(uint8_t command)
     fw::bus::I2cVendorLease lease(fw::board::displayDevice(SCREEN_ADDRESS), displayTimeoutMs);
     if (lease.wire() != &Wire)
         return false;
-#ifdef SH1106
-    display.SH1106_command(command);
-#else
-    display.ssd1306_command(command);
-#endif
+    sendCommand(command);
     return true;
 }
 #endif

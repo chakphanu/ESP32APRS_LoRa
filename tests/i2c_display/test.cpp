@@ -160,6 +160,12 @@ static void toDark() {
     const int before = flushCalls;
     run(70000);
     assert(flushCalls == before);
+    const bool warns = config.message_commands == fw::CommandMode::Insecure;
+#ifdef OLED
+    assert(display.panelOn == warns);
+#else
+    assert(backlight == (warns ? 5 : 0));
+#endif
 }
 
 int main(int argc, char **argv) {
@@ -454,6 +460,55 @@ int main(int argc, char **argv) {
         assert(restoreOled());
         toDark();
         assert(flushCalls == dark + 1);
+    } else if (scenario == "switched_off") {
+        // Whatever is drawn switches the panel on again.
+        boot();
+        serviceDisplay();
+        assert(display.panelOn);
+        toDark();
+        queued.push_back({"RX1"});
+        untilDrawn();
+        assert(display.panelOn);
+        toDark();
+        msgBox("TEST");
+        assert(display.panelOn);
+        toDark();
+        pressDisplayButton();
+        curTab = 1;
+        serviceDisplay();
+        assert(display.panelOn);
+        // The bus is busy between the black picture and the switch: both again.
+        run(59000);
+        for (const int page = flushCalls; flushCalls == page; clockMs += 10) {
+            deniedAt = acquisitions + 2;
+            serviceDisplay();
+        }
+        assert(display.panelOn && deniedAt == acquisitions);
+        toDark();
+        // The warning comes and goes while it is dark, also with a busy bus.
+        for (int i = 0; i < 2; ++i) {
+            const int before = flushCalls, shown = marks;
+            config.message_commands = fw::CommandMode::Insecure;
+            allowLease = false;
+            run(1000);
+            assert(!display.panelOn && flushCalls == before);
+            allowLease = true;
+            run(200);
+            assert(display.panelOn && flushCalls == before + 1 && marks > shown);
+            toDark();
+            config.message_commands = i ? fw::CommandMode::Off : fw::CommandMode::Signed;
+            run(200);
+            assert(!display.panelOn);
+            toDark();
+        }
+        // On a page the mark is there at once.
+        pressDisplayButton();
+        curTab = 1;
+        serviceDisplay();
+        const int shown = marks;
+        config.message_commands = fw::CommandMode::Insecure;
+        serviceDisplay();
+        assert(marks == shown + 1);
     } else if (scenario == "insecure") {
         // Every picture has the mark: pages, popups, a box, and the blank display that saves the panel.
         config.message_commands = fw::CommandMode::Insecure;
@@ -504,7 +559,6 @@ int main(int argc, char **argv) {
     // Dark is the light behind the panel. A page raises it again as a popup does.
     assert(backlight == config.disp_brightness);
     toDark();
-    assert(backlight == 5);
     curTab = 0;
     assert(!pressDisplayButton());
     serviceDisplay();
@@ -518,6 +572,13 @@ int main(int argc, char **argv) {
     selectDisplayPage();
     serviceDisplay();
     assert(marks == flushCalls - before - 1); // The last clearing of the start does not go through flushDisplay().
+    toDark();
+    config.message_commands = fw::CommandMode::Off;
+    toDark();
+    config.message_commands = fw::CommandMode::Insecure;
+    const int shown = marks;
+    toDark();
+    assert(marks == shown + 1);
 #endif
     assert(!leased && unauthorized == 0);
     printf("PASS %s\n", scenario.c_str());

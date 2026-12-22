@@ -70,13 +70,16 @@ static bool drawPage()
     return shown;
 }
 
-static bool drawBlack()
+// The panel is off, unless it has a warning to show.
+static bool drawDark()
 {
 #ifdef OLED
     display.clearDisplay();
-    return flushDisplay();
+    return flushDisplay() && (displayWarns() || switchOledOff());
 #else
-    ledcWrite(ST7735_LED_K_Pin, 5);
+    display.fillScreen(BLACK);
+    flushDisplay();
+    ledcWrite(ST7735_LED_K_Pin, displayWarns() ? 5 : 0);
     return true;
 #endif
 }
@@ -88,6 +91,13 @@ static Drawn drawnAs(PopupResult result)
 
 void serviceDisplay()
 {
+    static bool warned = false;
+    if (warned != displayWarns())
+    {
+        warned = !warned;
+        panel.contentLost(); // The mark comes or goes, also on a dark panel.
+    }
+
     const bool resting = !panelUsable() || fw::power::isPowerSaving();
     const PanelTimes times{config.dispDelay * 1000u, config.oled_timeout * 1000u, curTab ? 10000u : 1000u};
 
@@ -110,7 +120,7 @@ void serviceDisplay()
         result = drawPage() ? Drawn::Done : Drawn::Refused;
         break;
     case Draw::Black:
-        result = drawBlack() ? Drawn::Done : Drawn::Refused;
+        result = drawDark() ? Drawn::Done : Drawn::Refused;
         break;
     case Draw::Popup:
         result = drawnAs(waiting == PopupKind::Sent ? dispTxWindow(sent) : dispWindow(heard.text));
