@@ -116,7 +116,7 @@ int parse_aprs_compressed(pbuf_t *pb, const char *body, const char *body_end)
 
 	pb->pos_resolution = 0.291;
 
-	const bool weather = sym_code == '_' && (pb->packettype & (T_POSITION | T_OBJECT));
+	const bool weather = sym_code == '_';
 	const unsigned int cmnLen = body_end - body - 13;
 	bool hasCompressedWind = false;
 

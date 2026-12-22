@@ -402,11 +402,11 @@ static void testCompressedWeather()
         assert(packet.course == 88 && fabs(packet.speed - wind) < 0.001);
         assert(packet.flags & F_CSRSPD);
         checkComment("g005t077");
-        read(")HOME!/5L!!<*e7_7P[g005t077");
-        assert(packet.packettype & T_ITEM);
-        assert(packet.course == 88 && fabs(packet.speed - wind) < 0.001);
-        assert(packet.flags & F_CSRSPD);
-        checkComment("g005t077");
+        snprintf(info, sizeof(info), "%s)HOME!/5L!!<*e7_7P[g005t077", wrapper);
+        readFrame(info);
+        assert((packet.packettype & (T_ITEM | T_WX)) == (T_ITEM | T_WX) && (packet.flags & F_HASPOS));
+        assert(wx.flags == (windFlags | weatherFlags) && wx.wind_dir == 88 && !packet.speed);
+        checkComment("");
 
         // The wire may include a NUL terminator in the recorded byte count.
         snprintf(info, sizeof(info), "%s!/5L!!<*e7_7P[g005t077", wrapper);
