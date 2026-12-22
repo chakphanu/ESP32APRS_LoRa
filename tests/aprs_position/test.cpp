@@ -775,7 +775,9 @@ static void standingStill()
         reset();
         config.trk_compress = true;
         config.trk_mice_type = 1;
-        const auto &fix = publication.value;
+        auto fix = publication.value;
+        fix.motionValid = false; // Course and speed from the way.
+        publishFix(fix);
         LastLat = fix.latitude - (moved ? 0.001 : 0); // To the north.
         LastLng = fix.longitude;
         lastTimeStamp = nowSec - 20;

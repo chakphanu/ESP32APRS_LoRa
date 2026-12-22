@@ -36,31 +36,32 @@ struct Motion
     bool known;
 };
 
-// Course and speed from the previous report, or from the receiver for the
-// first one. Also makes this position the previous one.
+// Course and speed from the receiver. Without its reading they come from the way
+// since the previous report, unless that is too short in time or too long to tell.
+// Also makes this position the previous one.
 Motion trackerMotion(const fw::position::PositionData &fix, time_t now)
 {
     Motion motion{};
-    if (LastLng == 0 || LastLat == 0)
+    if (hasMotion(fix))
     {
-        // Without a speed/course reading there is nothing to derive one from.
-        if (hasMotion(fix))
-            motion = {courseDegrees(fix.courseDeg), (uint16_t)fix.speedKnots(), true};
-    }
-    else
-    {
-        double distance = aprsParse.distance(LastLng, LastLat, fix.longitude, fix.latitude);
-        // Two equal positions have no direction between them.
-        if (distance > 0)
-            motion.course = courseDegrees(aprsParse.direction(LastLng, LastLat, fix.longitude, fix.latitude));
+        motion.knots = (uint16_t)fix.speedKnots();
+        // The course of a receiver that stands still has no meaning.
+        motion.course = motion.knots ? courseDegrees(fix.courseDeg) : 0;
         motion.known = true;
-        if (distance > 50.0F)
-            distance = 0;
+    }
+    else if (LastLng != 0 && LastLat != 0)
+    {
+        const double km = aprsParse.distance(LastLng, LastLat, fix.longitude, fix.latitude);
         const time_t elapsed = now - lastTimeStamp;
-        // At most 50 km in 11 seconds, about 8,800 knots. The formats leave out
-        // what they cannot carry.
-        if (elapsed > 10)
-            motion.knots = (uint16_t)(distance / ((double)elapsed / 3600) * 0.53996);
+        if (km <= 50 && elapsed > 10)
+        {
+            // Two equal positions have no direction between them.
+            if (km > 0)
+                motion.course = courseDegrees(aprsParse.direction(LastLng, LastLat, fix.longitude, fix.latitude));
+            // Up to about 8,800 knots. The formats leave out what they cannot carry.
+            motion.knots = (uint16_t)(km / ((double)elapsed / 3600) * 0.53996);
+            motion.known = true;
+        }
     }
     LastLat = fix.latitude;
     LastLng = fix.longitude;

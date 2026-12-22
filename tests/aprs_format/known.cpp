@@ -40,11 +40,14 @@ static void setup(bool compress = false, uint8_t mice = 8)
     lastTimeStamp = 0;
 }
 
+constexpr double noReading = -1;
+
 static std::string report(double knots)
 {
     fw::position::PositionData fix{};
     fix.source = fw::position::Source::Gnss;
-    fix.valid = fix.qualityValid = fix.motionValid = true;
+    fix.valid = fix.qualityValid = true;
+    fix.motionValid = knots != noReading;
     fix.latitude = 13.75;
     fix.longitude = 100.5;
     fix.courseDeg = 88;
@@ -91,22 +94,57 @@ static void highSpeed()
     check(report(799), "N0CALL-9>QSTUP0:`l:\x1c\x6bzt>/\"3r}Test");
     setup(true, 7);
     check(report(800), "N0CALL-9>QSTUP0:`l:\x1cl \x1c>/\"3r}Test");
-    // A later report takes the speed from the way since the last one: 0.02
-    // degrees north in 20 s are 2.22 km and 216 knots. 0.1 degrees are 1,080.
+    // Without a reading a later report takes the speed from the way since the last
+    // one: 0.02 degrees north in 20 s are 2.22 km and 216 knots. 0.1 are 1,080.
     setup(true, 7);
     LastLat = 13.73;
     LastLng = 100.5;
     lastTimeStamp = 1766400000 - 20;
-    check(report(0), "N0CALL-9>QSTUP0:`l:\x1c\x31_X>/\"3r}Test");
+    check(report(noReading), "N0CALL-9>QSTUP0:`l:\x1c\x31_X>/\"3r}Test");
     setup(true, 7);
     LastLat = 13.65;
     LastLng = 100.5;
     lastTimeStamp = 1766400000 - 20;
-    check(report(0), "N0CALL-9>QSTUP0:`l:\x1cl \x1c>/\"3r}Test");
+    check(report(noReading), "N0CALL-9>QSTUP0:`l:\x1cl \x1c>/\"3r}Test");
     setup();
     check(report(999), "N0CALL-9>APE32A:!1345.00N/10030.00E>088/999Test");
     setup();
     check(report(1200), "N0CALL-9>APE32A:!1345.00N/10030.00E>Test");
+}
+
+// The report after one at 13.75 degrees minus the way north, so many seconds ago.
+static std::string next(double way, int seconds, double knots)
+{
+    LastLat = 13.75 - way;
+    LastLng = 100.5;
+    lastTimeStamp = 1766400000 - seconds;
+    return report(knots);
+}
+
+static void laterSpeed()
+{
+    // The receiver knows the speed. The way does not count, however long.
+    for (const double way : {0.0, 0.001, 0.45, 5.0})
+        for (const int seconds : {0, 5, 11, 3600})
+        {
+            setup(true);
+            check(next(way, seconds, 36), "N0CALL-9>APE32A:!/GRNOgrNO>7O_Test");
+            setup(true, 7);
+            check(next(way, seconds, 36), "N0CALL-9>QSTUP0:`l:\x1co\\t>/\"3r}Test");
+        }
+    // Without its reading the way gives course and speed: 0.02 degrees in 200 s.
+    setup(true);
+    check(next(0.02, 200, noReading), "N0CALL-9>APE32A:!/GRNOgrNO>!I_Test");
+    // Unknown is left out, not sent as 0: 10 s or less, more than 50 km, or a
+    // clock that was set back.
+    setup(true);
+    check(next(0.001, 10, noReading), "N0CALL-9>APE32A:!/GRNOgrNO>  _Test");
+    setup(true);
+    check(next(0.5, 240, noReading), "N0CALL-9>APE32A:!/GRNOgrNO>  _Test");
+    setup(true);
+    check(next(0.001, -60, noReading), "N0CALL-9>APE32A:!/GRNOgrNO>  _Test");
+    setup(true);
+    check(next(0, 60, noReading), "N0CALL-9>APE32A:!/GRNOgrNO>!!_Test"); // It stands.
 }
 
 static void fixedAltitude()
@@ -142,6 +180,7 @@ int main()
     compressedTime();
     digitOverlay();
     highSpeed();
+    laterSpeed();
     fixedAltitude();
     emptyPath();
     emptySymbol();
