@@ -437,15 +437,6 @@ static void disableInterrupt1()
         rxState1.disable();
 }
 
-void radioSleep1()
-{
-    RadioLock lock(radioMutex);
-    RadioLock fifoGuard(fifoMutex);
-    rxState1.disable();
-    if (radioHal1)
-        radioHal1->sleep();
-}
-
 void startRx1()
 {
     rx1BuffLen = 0;
