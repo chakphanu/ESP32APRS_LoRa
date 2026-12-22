@@ -305,6 +305,25 @@ rendered fef356a5
   16,4 small 1 "N0CALL-7"
   8,17 small 1 "25.0C"
   7,25 small 1 "193kPh(SW)"
+N0CALL-7>APRS:@092345z4903.50N/07201.75W_220/004g005t077h99H999b09900
+rendered 207f3d99
+  16,4 small 1 "N0CALL-7"
+  8,17 small 1 "25.0C"
+  8,25 small 1 "99.9%"
+  8,33 small 1 "990.0hPa"
+  7,41 small 1 "6.4kPh(SW)"
+N0CALL-7>APRS:@092345z4903.50N/07201.75W_220/004g005t000h50H500b09900
+rendered 9c317c1f
+  16,4 small 1 "N0CALL-7"
+  8,17 small 1 "-17.8C"
+  8,25 small 1 "50.0%"
+  8,33 small 1 "990.0hPa"
+  7,41 small 1 "6.4kPh(SW)"
+N0CALL-7>APRS:@092345z4903.50N/07201.75W_220/004H055
+rendered 3825da9b
+  16,4 small 1 "N0CALL-7"
+  8,17 small 1 "5.5%"
+  7,25 small 1 "6.4kPh(SW)"
 N0CALL-15>APRS:!4903.50S/17201.75W_225/999g999t-99r999p999P999h00b10850l999u12
 rendered f08105b6
   16,4 small 1 "N0CALL-15"

@@ -126,6 +126,8 @@ typedef struct
 	/// Luminosity in watts per square meter.
 	unsigned int luminosity;
 	unsigned char uv;
+	/// The station sent tenths of the humidity, in the field H of this firmware.
+	bool humidity_tenths;
 
 	uint16_t snow;          // Snowfall (in mm.) in the last 24 hours
     float soil_temp;        // Soil Temperature (Celsius)

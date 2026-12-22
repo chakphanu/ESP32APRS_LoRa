@@ -398,6 +398,7 @@ int parse_aprs_wx(pbuf_t *pb, char const *input, unsigned int const input_len, W
 				break;
 			case 'H':
 				wx.humidity = value / 10.0;
+				wx.humidity_tenths = true;
 				wx.flags |= W_HUM;
 				preciseHumidity = true;
 				break;

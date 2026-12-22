@@ -248,10 +248,10 @@ static void testWeatherFieldBoundary()
     checkComment("12201200t123h50");
 
     readFields("_t...T3850h..H523");
-    assert(wx.flags == (W_TEMP | W_HUM) && wx.temp == 25 && fabs(wx.humidity - 52.3) < 0.001);
+    assert(wx.flags == (W_TEMP | W_HUM) && wx.temp == 25 && fabs(wx.humidity - 52.3) < 0.001 && wx.humidity_tenths);
     checkComment("");
     readFields("_T....t077H...h50");
-    assert(wx.flags == (W_TEMP | W_HUM) && wx.temp == 25 && wx.humidity == 50);
+    assert(wx.flags == (W_TEMP | W_HUM) && wx.temp == 25 && wx.humidity == 50 && !wx.humidity_tenths);
     checkComment("");
 
     readFields("_o025o2345o123W034");
