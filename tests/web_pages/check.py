@@ -20,7 +20,7 @@ for name, content in [*modules.items(), ("app.html", (web / "app.html").read_tex
         assert address in linked, (name, address)
 
 # Every text is in text.js, and none is left over.
-defined = set(re.findall(r"\b(\w+): \"", texts.split("export const states")[0]))
+defined = set(re.findall(r"\b(\w+): [\"\[]", texts.split("export const states")[0]))
 used = set(re.findall(r"(?<!/)\btext\.(\w+)", code))
 entries = dict(re.findall(r'\["(\w+)"(?:, "(\w+)")?\]', app))
 assert len(entries) > 10

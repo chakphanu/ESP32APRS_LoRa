@@ -7,9 +7,9 @@ from pathlib import Path
 import re
 
 SOURCES = sorted(Path("../../src/web").glob("*.cpp"))
-PUBLIC = {"/symbol", "/logout", "/gnss", "/aprsinfo", "/realtime", "/sysinfo"}
+PUBLIC = {"/symbol", "/logout", "/aprsinfo", "/realtime", "/sysinfo"}
 # Old addresses that only name the new page.
-MOVED = {"/tnc2": "/app#/packets"}
+MOVED = {"/tnc2": "/app#/packets", "/gnss": "/app#/gnss"}
 LOGIN = re.compile(r"\{\s*(?:if \(!(?:request->authenticate\(config\.http_username, config\.http_password\)"
                    r"|loggedIn\(request\))\)\s*\{?\s*return request->requestAuthentication\(\);)")
 SECRETS = ("wifi_ap_pass", "wifi_ap_ssid", "wifi_pass", "wifi_ssid", "wifi_sta", "bt_pin", "http_password", "http_username",
