@@ -161,9 +161,24 @@ static void restartWith(const LiveGroup &in, unsigned row, unsigned index)
     ++lost;
 }
 
+// The settings can come from a board with more controllers, or from AT.
+static void missingControllers()
+{
+    Configuration settings = config;
+    settings.i2c1_enable = settings.uart2_enable = true;
+    settings.i2c1_sda_pin = settings.i2c1_sck_pin = 1;
+    settings.i2c1_freq = 100000;
+    LITTLEFS = {};
+    assert(saveConfiguration("/default.cfg", settings) && loadConfiguration("/default.cfg", settings));
+    assert(settings.uart2_enable == (SOC_UART_NUM > 2) && settings.i2c1_enable == (SOC_I2C_NUM > 1));
+    assert(settings.i2c1_sda_pin == (SOC_I2C_NUM > 1) && settings.i2c1_sck_pin == (SOC_I2C_NUM > 1));
+    assert(settings.i2c1_freq == (SOC_I2C_NUM > 1 ? 100000u : 0u));
+}
+
 int main()
 {
     defaultConfig(config);
+    missingControllers();
     members(config, Visitor{});
     assert(leaves > 600); // Nothing went wrong with the list of the members.
     for (const LiveGroup &in : liveGroups())

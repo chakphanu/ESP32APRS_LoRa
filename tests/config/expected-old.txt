@@ -35,10 +35,10 @@
 2024-12-v0.4: wxSenAvg [true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true] becomes [true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false]
 2024-12-v0.4: wxSenCH [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0] becomes [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
 2024-12-v0.4: tlmComment is new: ""
-2024-12-v0.4: uart2En is new: false
-2024-12-v0.4: uart2BR is new: 0
-2024-12-v0.4: uart2TX is new: 0
-2024-12-v0.4: uart2RX is new: 0
+2024-12-v0.4: uart2En is new: false    <not buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2024-12-v0.4: uart2BR is new: 0    <not buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2024-12-v0.4: uart2TX is new: 0    <not buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2024-12-v0.4: uart2RX is new: 0    <not buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
 2024-12-v0.4: btSlave is new: false    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
 2024-12-v0.4: btMaster is new: false    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
 2024-12-v0.4: btMode is new: 0    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
@@ -250,11 +250,23 @@
 2024-12-v0.4: uart0TX 43 becomes -1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
 2024-12-v0.4: uart0RX 44 becomes -1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
 2024-12-v0.4: pwrIO 40 becomes -1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+2024-12-v0.4: i2c1En is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2024-12-v0.4: i2c1SDA is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2024-12-v0.4: i2c1SCK is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2024-12-v0.4: i2c1Freq is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
 2025-08-v0.6: rfDIO0 38 becomes -1    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
 2025-08-v0.6: rfNSS 15 becomes -1    <buoy buoy-ht-ct62 buoy-lora-tracker esp32c3-mini ht-ct62 lora-tracker>
 2025-08-v0.6: uart0TX 43 becomes -1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
 2025-08-v0.6: uart0RX 44 becomes -1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
 2025-08-v0.6: pwrIO 40 becomes -1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+2025-08-v0.6: i2c1En is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2025-08-v0.6: i2c1SDA is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2025-08-v0.6: i2c1SCK is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2025-08-v0.6: i2c1Freq is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2025-08-v0.6: uart2En is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2025-08-v0.6: uart2BR is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2025-08-v0.6: uart2TX is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2025-08-v0.6: uart2RX is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
 2025-08-v0.6: btSlave is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
 2025-08-v0.6: btMaster is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
 2025-08-v0.6: btMode is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
@@ -288,6 +300,14 @@
 2026-02-v0.7: uart0TX 43 becomes -1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
 2026-02-v0.7: uart0RX 44 becomes -1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
 2026-02-v0.7: pwrIO 40 becomes -1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+2026-02-v0.7: i2c1En is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2026-02-v0.7: i2c1SDA is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2026-02-v0.7: i2c1SCK is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2026-02-v0.7: i2c1Freq is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2026-02-v0.7: uart2En is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2026-02-v0.7: uart2BR is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2026-02-v0.7: uart2TX is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2026-02-v0.7: uart2RX is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
 2026-02-v0.7: btSlave is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
 2026-02-v0.7: btMaster is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
 2026-02-v0.7: btMode is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
@@ -322,6 +342,14 @@
 2026-12-19-v0.9: uart0TX 43 becomes -1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
 2026-12-19-v0.9: uart0RX 44 becomes -1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
 2026-12-19-v0.9: pwrIO 40 becomes -1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+2026-12-19-v0.9: i2c1En is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2026-12-19-v0.9: i2c1SDA is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2026-12-19-v0.9: i2c1SCK is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2026-12-19-v0.9: i2c1Freq is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2026-12-19-v0.9: uart2En is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2026-12-19-v0.9: uart2BR is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2026-12-19-v0.9: uart2TX is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2026-12-19-v0.9: uart2RX is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
 2026-12-19-v0.9: btSlave is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
 2026-12-19-v0.9: btMaster is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
 2026-12-19-v0.9: btMode is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
@@ -356,6 +384,14 @@
 2026-12-22-sensor-units: uart0TX 43 becomes -1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
 2026-12-22-sensor-units: uart0RX 44 becomes -1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
 2026-12-22-sensor-units: pwrIO 40 becomes -1    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
+2026-12-22-sensor-units: i2c1En is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2026-12-22-sensor-units: i2c1SDA is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2026-12-22-sensor-units: i2c1SCK is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2026-12-22-sensor-units: i2c1Freq is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2026-12-22-sensor-units: uart2En is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2026-12-22-sensor-units: uart2BR is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2026-12-22-sensor-units: uart2TX is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
+2026-12-22-sensor-units: uart2RX is dropped    <buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
 2026-12-22-sensor-units: btSlave is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
 2026-12-22-sensor-units: btMaster is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
 2026-12-22-sensor-units: btMode is dropped    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>

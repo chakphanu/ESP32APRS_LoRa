@@ -29,12 +29,13 @@ while read -r line; do
     name=$(printf '%s\n' "$line" | cut -d' ' -f2)
     flags=$(printf '%s\n' "$line" | cut -d'"' -f2)
     case "$flags" in *BOOT_PIN*) ;; *) flags="$flags -DBOOT_PIN=0" ;; esac
+    ports="-DSOC_UART_NUM=3 -DSOC_I2C_NUM=2"
     case "$(printf '%s\n' "$line" | cut -d' ' -f3)" in # Decides which pins the memory needs.
-        c3) flags="$flags -DCONFIG_IDF_TARGET_ESP32C3=1" ;;
-        c6) flags="$flags -DCONFIG_IDF_TARGET_ESP32C6=1" ;;
+        c3) flags="$flags -DCONFIG_IDF_TARGET_ESP32C3=1"; ports="-DSOC_UART_NUM=2 -DSOC_I2C_NUM=1" ;;
+        c6) flags="$flags -DCONFIG_IDF_TARGET_ESP32C6=1"; ports="-DSOC_UART_NUM=2 -DSOC_I2C_NUM=1" ;;
         old_dual) flags="$flags -DCONFIG_IDF_TARGET_ESP32=1" ;;
     esac
-    flags="-std=c++17 -O0 -w $flags -DTEST_FACTORY_CONFIG=1 -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2"
+    flags="-std=c++17 -O0 -w $flags -DTEST_FACTORY_CONFIG=1 $ports"
     for part in defaults board_defaults; do
         "${CXX:-c++}" $flags -DARDUINO=10819 -DESP_IDF_VERSION=50302 -DSOC_I2C_SUPPORTED=1 -DSOC_HP_I2C_NUM=2 -DTEST_CONTROLLERS=2 \
             -I$boards/mock -I../i2c_device/mock -I../i2c_owner/mock -I../../include -I../../src -I../../lib/TimeLib \
