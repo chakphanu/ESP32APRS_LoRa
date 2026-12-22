@@ -272,7 +272,6 @@ PopupResult dispWindow(String line, uint8_t mode, bool filter)
     {
         // powerWakeup();
         String src_call = line.substring(0, start_val);
-        memset(&aprs, 0, sizeof(pbuf_t));
         aprs.buf_len = sizeof(aprs.data);
         size_t copy_len = line.length();
         if (copy_len > sizeof(aprs.data) - 1)

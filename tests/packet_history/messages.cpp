@@ -213,7 +213,6 @@ void checkCase(pbuf_t &aprs, const Message &c, bool wrapped, const char *termina
     // Retain stale data beyond the current packet to exercise frame reuse.
     for (int mode : {0, 1, 2})
     {
-        memset(&aprs, 0, offsetof(pbuf_t, data));
         memcpy(aprs.data, raw.c_str(), raw.size() + 1);
         // Mode 2 has a non-NUL byte from the reused storage after packet_len.
         if (mode == 2)

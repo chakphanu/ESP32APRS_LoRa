@@ -169,17 +169,6 @@ typedef struct
 	/// Id of report.
 	unsigned int seq;
 	float val[5];
-	/*/// First value.
-	double val1;
-	/// Second value.
-	double val2;
-	/// Third value.
-	double val3;
-	/// Fourth value.
-	double val4;
-	/// Fifth value.
-	double val5;*/
-
 	/// Telemetry bits as ASCII 0s and 1s. Unknowns are marked with question marks.
 	uint8_t bits;
 	uint8_t bitsFlag;
@@ -189,19 +178,6 @@ typedef struct
 typedef struct
 {
 	char val[5][10];
-	///// First value.
-	//char val1[10];
-	///// Second value.
-	//char val2[10];
-	///// Third value.
-	//char val3[10];
-	///// Fourth value.
-	//char val4[10];
-	///// Fifth value.
-	//char val5[10];
-
-	/// Telemetry bits as ASCII 0s and 1s. Unknowns are marked with question marks.
-	//char bits[10];
 } fap_telemetry_unit;
 
 typedef struct
@@ -213,19 +189,6 @@ typedef struct
 typedef struct
 {
 	char val[5][10];
-	///// First value.
-	//char val1[10];
-	///// Second value.
-	//char val2[10];
-	///// Third value.
-	//char val3[10];
-	///// Fourth value.
-	//char val4[10];
-	///// Fifth value.
-	//char val5[10];
-
-	/// Telemetry bits as ASCII 0s and 1s. Unknowns are marked with question marks.
-	//char bits[10];
 } fap_telemetry_parm;
 
 typedef struct {
@@ -238,28 +201,28 @@ typedef struct {
 	int is_rej;
 } aprs_message_t;
 
-struct pbuf_t {
+// What the parser reports. ParseAPRS::parse_aprs() clears it first, so the
+// report depends on the packet alone, also when a caller uses a pbuf_t again.
+//
+// comment, srcname, msg.body and msg.msgid borrow bytes of AprsPacket::data in
+// the same pbuf_t. They are valid until the next packet is loaded there or the
+// pbuf_t ends. A copy of a pbuf_t still points into the original. To keep a
+// text longer, or to hand it to another task, copy the bytes.
+struct AprsResult {
 	uint16_t packettype;	/* bitmask: one or more of T_* */
 	uint16_t flags;		/* bitmask: one or more of F_* */
-	uint8_t srcname_len;	/* parsed length of source (object, item, srcall) name 3..9 */
-	uint8_t dstname_len;   /* parsed length of message destination including SSID */
+	const char *refusal;	/* static text: the check that refused the packet, or NULL */
 
-	int packet_len;		/* the actual length of the TNC2 packet */
-	int buf_len;		/* the length of this buffer */
-
-	char *comment;
-	/// Length of comment.
+	char *comment;		/* NUL terminated, NULL when empty */
 	unsigned int comment_len;
-	
-	const char *srccall_end;   /* source callsign with SSID */
-	const char *dstcall_end_or_ssid;   /* end of dest callsign (without SSID) */
-	const char *dstcall_end;   /* end of dest callsign with SSID */
-	const char *info_start;    /* pointer to start of info field */
-	const char *srcname;       /* source's name (either srccall or object/item name) */
-	const char *dstname;       /* message destination callsign */
-	
-	float lat;	/* if the packet is PT_POSITION, latitude and longitude go here */
-	float lng;	/* .. in degrees, north and east are positive */
+
+	const char *srcname;	/* object or item name, not terminated, or NULL */
+	uint8_t srcname_len;	/* 1..9 */
+
+	aprs_message_t msg;	/* borrowed text, not terminated */
+
+	float lat;	/* with F_HASPOS: degrees, north and east are positive */
+	float lng;
 
 	/// Position resolution in meters.
 	double pos_resolution;
@@ -271,7 +234,7 @@ struct pbuf_t {
 	/// TX power, antenna height, antenna gain and possibly beacon rate.
 	char phg[6];
 
-		/// Altitude in meters.
+	/// Altitude in meters.
 	double altitude;
 	/// Course in degrees, zero is unknown and 360 is north.
 	unsigned short course;
@@ -294,13 +257,32 @@ struct pbuf_t {
 	fap_telemetry_unit tlm_unit;
 	fap_telemetry_eqns tlm_eqns;
 
-	aprs_message_t msg;
-
 	char symbol[3]; /* 2(+1) chars of symbol, if any, NUL for not found */
+};
 
-	const char *refusal; /* static text: the check that refused the packet, or NULL */
+// What the caller provides: one TNC2 line in data and the parts of its header.
+// All pointers point into data. The line has no line end, and data[packet_len]
+// is NUL.
+//
+// The parser changes this part too. It joins the comment in place when it takes
+// a field out, so data is no longer the received line afterwards. For a third
+// party packet the header pointers move to the enclosed header, and for a
+// message dstname is the addressee. Load the line again before another parse.
+struct AprsPacket {
+	int packet_len;		/* length of the line, less than sizeof(data) */
+	int buf_len;		/* the length of this buffer */
+
+	const char *srccall_end;   /* source callsign with SSID */
+	const char *dstcall_end_or_ssid;   /* end of dest callsign (without SSID) */
+	const char *dstcall_end;   /* end of dest callsign with SSID */
+	const char *info_start;    /* pointer to start of info field */
+	const char *dstname;       /* destination callsign, not terminated */
+	uint8_t dstname_len;       /* its length including SSID */
 
 	char data[300];
+};
+
+struct pbuf_t : AprsResult, AprsPacket {
 };
 
 #endif

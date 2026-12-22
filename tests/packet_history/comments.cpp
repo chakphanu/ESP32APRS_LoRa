@@ -29,9 +29,7 @@ std::string line(bool wrapped, const std::string &info)
 
 void load(pbuf_t &frame, const std::string &raw)
 {
-    // Keep trailing storage from the preceding frame, as a reused buffer
-    // can contain data beyond the current NUL. Reset the per-frame metadata.
-    memset(&frame, 0, offsetof(pbuf_t, data));
+    // Keep the preceding frame: its result, and its data beyond the current NUL.
     assert(raw.size() < sizeof(frame.data));
     memcpy(frame.data, raw.c_str(), raw.size() + 1);
     frame.buf_len = sizeof(frame.data);

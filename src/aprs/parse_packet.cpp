@@ -221,10 +221,8 @@ int parsePacket(pbuf_t *pb)
 
 	int look_inside_3rd_party = 1; // Look there once..
 
+	memset(static_cast<AprsResult *>(pb), 0, sizeof(AprsResult));
 	pb->packettype = T_ALL;
-	pb->flags = 0;
-	setComment(pb, NULL, 0);
-	pb->refusal = NULL;
 
 	if (!pb->info_start)
 		return 0;

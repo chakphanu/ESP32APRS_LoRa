@@ -179,7 +179,7 @@ bool decodeFrame(pbuf_t &aprs, const std::string &raw, bool list)
     pkgListType pkg{};
     if (list)
     {
-        memset(&aprs, 0, offsetof(pbuf_t, data));
+        static_cast<AprsResult &>(aprs) = {};
         assert(snapshotPacket(idx, pkg, aprs.data, sizeof(aprs.data)));
         return decodeList(aprs, pkg, aprsParse);
     }

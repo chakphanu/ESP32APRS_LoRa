@@ -207,6 +207,8 @@ void report(const pbuf_t &frame, const pbuf_t &before, int result)
     number("bat", wave.Bat);
 
     // The parser joins the comment in place. It may not touch other bytes.
+    if (frame.comment && frame.comment[frame.comment_len])
+        put(" UNTERMINATED-COMMENT");
     if (memcmp(frame.data, before.data, sizeof(frame.data)))
         put(" data=\"%s\"", escaped(frame.data, frame.packet_len + 1).c_str());
     const size_t used = frame.packet_len + 1;
@@ -227,14 +229,25 @@ void parse(const std::string &raw)
         return;
     }
     const auto before = std::make_unique<pbuf_t>(*frame);
-    ParseAPRS parser;
     // The bytes after the terminator belong to an earlier, longer packet.
     char *stale = frame->data + raw.size() + 1;
     const size_t staleSize = reinterpret_cast<char *>(frame.get() + 1) - stale;
     ASAN_POISON_MEMORY_REGION(stale, staleSize);
-    const int result = parser.parse_aprs(frame.get());
+    const int result = ParseAPRS::parse_aprs(frame.get());
     ASAN_UNPOISON_MEMORY_REGION(stale, staleSize);
+    const size_t start = output.size();
     report(*frame, *before, result);
+
+    // The same packet after all earlier ones in one pbuf_t reports the same.
+    static pbuf_t reused;
+    load(reused, raw);
+    const pbuf_t loaded = reused;
+    const int again = ParseAPRS::parse_aprs(&reused);
+    const std::string fresh = output.substr(start);
+    output.resize(start);
+    report(reused, loaded, again);
+    if (output.substr(start) != fresh)
+        put(" DEPENDS ON THE EARLIER PACKET, fresh:\n%s", fresh.c_str());
 }
 
 struct Random
