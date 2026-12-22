@@ -607,7 +607,7 @@ void taskAPRS(void *pvParameters)
             if (hasTnc2)
             {
                 log_d("RX: %s", tnc2.c_str());
-                fw::aprs::noteHeard(incomingPacket);
+                fw::aprs::noteHeard(incomingPacket, rxInfo.rfch);
                 char call[11];
                 if (incomingPacket.src.ssid > 0)
                     snprintf(call, sizeof(call), "%s-%d", incomingPacket.src.call, incomingPacket.src.ssid);

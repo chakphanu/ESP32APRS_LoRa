@@ -228,9 +228,11 @@ message still go off in the file.
 With INET2RF and the filter for messages on, every message from the server went out on RF. These stay off now:
 
 - A message, an ack or a rej for a station that was not heard on RF in the last 30 minutes, directly or through a
-  digipeater. The SSID counts. A station inside a third-party packet or with TCPIP in its path was not heard.
+  digipeater. The SSID counts. A station inside a third-party packet or with TCPIP in its path was not heard. On a
+  board with two radios only RF1 counts, because the messages go out on it.
 - A message for the device itself. It is taken and answered as before.
-- The same line again within 30 seconds, whatever its path. This holds for every type of packet.
+- The same line again within 30 seconds, whatever its path. This holds for every type of packet, also for an ack: a
+  station that missed the first one and repeats its message at once gets the next ack after the 30 seconds.
 
 After a restart the list of heard stations is empty, so no message goes out until its station is heard again. The
 list has room for 64 stations. Bulletins and announcements (`BLN`, `NWS-`) still go by the filter alone; a message

@@ -21,6 +21,16 @@ SentLines sentLines; // Of taskNetwork alone.
 // Unlike millis() this does not start again after 49 days.
 uint32_t uptimeS() { return static_cast<uint32_t>(esp_timer_get_time() / 1000000); }
 
+// The radio for the lines from APRS-IS. A station heard only on the other one could not
+// receive them. The choice is made here and nowhere else.
+struct DownlinkRadio
+{
+    uint8_t number; // As in rfRxInfoType::rfch.
+    uint8_t queueChannel;
+    const RadioConfig &settings;
+};
+DownlinkRadio downlinkRadio() { return {1, RF_CHANNEL, config.rf}; }
+
 bool transmits(const RadioConfig &radio)
 {
     return radio.en && (radio.mode == RF_MODE_LoRa || radio.mode == RF_MODE_G3RUH || radio.mode == RF_MODE_GFSK);
@@ -63,8 +73,10 @@ Downlink judge(std::string_view line, uint16_t type, uint64_t key)
 
 } // namespace
 
-void noteHeard(const AX25Msg &packet)
+void noteHeard(const AX25Msg &packet, uint8_t radio)
 {
+    if (radio != downlinkRadio().number)
+        return;
     char call[10];
     const std::string_view station = heardStation(packet, call);
     if (station.empty())
@@ -75,8 +87,9 @@ void noteHeard(const AX25Msg &packet)
 
 bool sendDownlink(char (&line)[300], size_t length, uint16_t type)
 {
-    // The operator's packet filter and the primary RF route.
-    if (!config.inet2rf || !(type & config.inet2rfFilter) || !transmits(config.rf))
+    const DownlinkRadio radio = downlinkRadio();
+    // The operator's packet filter and the radio.
+    if (!config.inet2rf || !(type & config.inet2rfFilter) || !transmits(radio.settings))
         return false;
     const uint64_t key = SentLines::keyOf({line, length});
     switch (judge({line, length}, type, key))
@@ -94,7 +107,7 @@ bool sendDownlink(char (&line)[300], size_t length, uint16_t type)
         break;
     }
     const size_t packet = formatIgateDownlink(line, length, sizeof(ax25frame::data), config.igate_mycall, config.igate_ssid);
-    if (!packet || packet >= sizeof(txQueueType::Info) || !pkgTxPush(line, packet, 0, RF_CHANNEL))
+    if (!packet || packet >= sizeof(txQueueType::Info) || !pkgTxPush(line, packet, 0, radio.queueChannel))
         return false;
     sentLines.add(key, uptimeS());
     ++status.inet2rf;

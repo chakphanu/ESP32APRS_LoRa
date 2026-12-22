@@ -113,22 +113,26 @@ static void testGate()
     const std::string message = "K1ABC-3>APRS,TCPIP*,qAC,SERVER::HS1ABC-7 :hello";
     status = {};
     assert(!send(message) && status.inet2rfNotHeard == 1);
-    noteHeard(packet("HS5XYZ", 10, {}, "}HS1ABC-7>APRS,TCPIP,HS5XYZ-10*:>hello"));
-    noteHeard(packet("HS1ABC", 7, {"TCPIP"}));
+    noteHeard(packet("HS5XYZ", 10, {}, "}HS1ABC-7>APRS,TCPIP,HS5XYZ-10*:>hello"), 1);
+    noteHeard(packet("HS1ABC", 7, {"TCPIP"}), 1);
     assert(!send(message) && status.inet2rfNotHeard == 2);
-    noteHeard(packet("HS1ABC", 7, {"WIDE1"}));
+    // The message goes out on RF1. 0 is a packet that no radio has received.
+    for (uint8_t radio : {0, 2})
+        noteHeard(packet("HS1ABC", 7), radio);
+    assert(!send(message) && status.inet2rfNotHeard == 3);
+    noteHeard(packet("HS1ABC", 7, {"WIDE1"}), 1);
     assert(send(message) && sent.back() == "HS5TQA-12>APE32L,RFONLY:}K1ABC-3>APRS,TCPIP,HS5TQA-12*::HS1ABC-7 :hello");
     pass(1800);
     assert(send("K1ABC-3>APRS,qAC,SERVER::HS1ABC-7 :ack5"));
     pass(1);
-    assert(!send("K1ABC-3>APRS,qAC,SERVER::HS1ABC-7 :rej5") && status.inet2rfNotHeard == 3);
+    assert(!send("K1ABC-3>APRS,qAC,SERVER::HS1ABC-7 :rej5") && status.inet2rfNotHeard == 4);
     // The rule is for messages. The filter decides on the rest, as on bulletins.
     assert(send("K1ABC-3>APRS::BLN1     :Meeting") && send("K1ABC-3>APRS:>status") && send("K1ABC-3>APRS::K1ABC-3  :PARM.Volt"));
     config.inet2rfFilter = FILTER_POSITION;
-    assert(!send("K1ABC-3>APRS::BLN1     :Other") && !send(message) && status.inet2rfNotHeard == 3);
+    assert(!send("K1ABC-3>APRS::BLN1     :Other") && !send(message) && status.inet2rfNotHeard == 4);
     config.inet2rfFilter = 0xffff;
 
-    noteHeard(packet("HS1ABC", 7));
+    noteHeard(packet("HS1ABC", 7), 1);
     for (uint8_t mode : {RF_MODE_OFF, RF_MODE_AIS})
     {
         config.rf.mode = mode;
@@ -141,7 +145,7 @@ static void testGate()
     config.inet2rf = false;
     assert(!send(message));
     config.inet2rf = true;
-    assert(!send("K1ABC-3>APRS,NOGATE,qAC,SERVER::HS1ABC-7 :no") && status.inet2rfNotHeard == 3);
+    assert(!send("K1ABC-3>APRS,NOGATE,qAC,SERVER::HS1ABC-7 :no") && status.inet2rfNotHeard == 4);
     queueFull = true;
     assert(!send("K1ABC-3>APRS::HS1ABC-7 :full"));
     queueFull = false;
@@ -173,7 +177,7 @@ static void testOwnCalls()
         return send(line);
     };
     for (uint8_t ssid : {0, 3, 7, 9, 12, 13})
-        noteHeard(packet("HS5TQA", ssid)); // Through a digipeater, or another device of the owner.
+        noteHeard(packet("HS5TQA", ssid), 1); // Through a digipeater, or another device of the owner.
     assert(!to("HS5TQA-9") && !to("HS5TQA-12") && status.inet2rfOwn == 2 && status.inet2rfNotHeard == 0);
     // Only what is switched on belongs to this device.
     for (const char *call : {"HS5TQA", "HS5TQA-3", "HS5TQA-7", "HS5TQA-13"})
@@ -210,7 +214,7 @@ static void testRepeats()
 
     status = {};
     pass(100);
-    noteHeard(packet("HS1ABC", 7));
+    noteHeard(packet("HS1ABC", 7), 1);
     assert(send("K1ABC-3>APRS,TCPIP*,qAC,ONE::HS1ABC-7 :again{4"));
     pass(11);
     assert(!send("K1ABC-3>APRS,TCPIP*,qAC,TWO::HS1ABC-7 :again{4") && status.inet2rfRepeated == 1);
