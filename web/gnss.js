@@ -10,7 +10,7 @@ export default function gnss(page) {
   let r = receiver(), changed = true, paused = false, lines = [];
   const off = h("p", { className: "card", hidden: true }, text.gnssOff, " ", h("a", { href: "/#MOD" }, text.mod));
   const status = pill(h("span"), false, text.disconnected), fix = pill(h("span"), false, text.noFix);
-  const position = facts(text.position, [text.latitude, text.longitude, text.altitude, text.geoid, text.map]);
+  const position = facts(text.position, [text.latitude, "", text.longitude, "", text.altitude, text.geoid, text.map]);
   const motion = facts(text.motion, [text.speed, "", text.course]);
   const quality = facts(text.quality, [text.fix, text.satellites, text.inView, "HDOP / VDOP / PDOP", text.error, text.lastFix]);
   const time = facts(text.time, [text.utc, text.date, text.deviceClock]);
@@ -30,7 +30,7 @@ export default function gnss(page) {
     pill(fix, live, live ? text.hasFix : text.noFix);
     const lat = when(r.lat), lon = when(r.lon), knots = when(r.knots), course = when(r.course);
     const at = lat !== null && lon !== null && [lat.toFixed(5), lon.toFixed(5)];
-    position.set(at && lat.toFixed(5) + "  " + dms(lat, "N", "S") || null, at && lon.toFixed(5) + "  " + dms(lon, "E", "W") || null,
+    position.set(at ? at[0] : null, at ? dms(lat, "N", "S") : "", at ? at[1] : null, at ? dms(lon, "E", "W") : "",
       show(when(r.alt), 1, "m"), show(when(r.geoid), 1, "m"),
       at ? h("a", { target: "_blank", rel: "noreferrer", href: `https://www.openstreetmap.org/?mlat=${at[0]}&mlon=${at[1]}#map=16/${at.join("/")}` }, text.openMap) : null);
     motion.set(knots === null ? null : show(knots * 1.852, 1, "km/h"),
