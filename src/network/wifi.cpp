@@ -63,7 +63,12 @@ static unsigned long wifiForceAPTimeout = 0;
 
 uint8_t wifiModeEffective()
 {
-    return wifiForceAP ? (config.wifi_mode | WIFI_AP_FIX) : config.wifi_mode;
+#ifdef BUOY
+    constexpr bool alwaysAP = true; // The only way in.
+#else
+    constexpr bool alwaysAP = false;
+#endif
+    return alwaysAP || wifiForceAP ? (config.wifi_mode | WIFI_AP_FIX) : config.wifi_mode;
 }
 
 // Rebuild the WiFiMulti AP list from the current configuration

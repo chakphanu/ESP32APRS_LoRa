@@ -85,7 +85,6 @@ void restoreRtcClock()
 void initBoardPins()
 {
 #ifdef BUOY
-    config.wifi_mode |= WIFI_AP_FIX;
     pinMode(BOOT_PIN, OUTPUT_OPEN_DRAIN);
     digitalWrite(BOOT_PIN, LOW);
     timeLEDoff = 500;
