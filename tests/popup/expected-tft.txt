@@ -44,6 +44,14 @@ rendered ef133ad2
   60,27 small 7ff "LON:"
   85,27 small 7ff "-72.02500"
   0,70 small fc00 "DX:~7Km"
+N0CALL-7>APRS:!4903.5 N/07201.7 W-
+rendered 2e98973a
+  20,13 bold f800 "N0CALL-7"
+  60,18 small 7ff "LAT:"
+  85,18 small 7ff "49.05917"
+  60,27 small 7ff "LON:"
+  85,27 small 7ff "-72.02917"
+  0,70 small fc00 "DX:~6.9Km"
 N0CALL-7>APRS:!49  .  N/072  .  W-
 rendered ea8a7bd7
   20,13 bold f800 "N0CALL-7"
@@ -52,6 +60,30 @@ rendered ea8a7bd7
   60,27 small 7ff "LON:"
   85,27 small 7ff "-72.50000"
   0,70 small fc00 "DX:~66Km"
+N0CALL-7>APRS:!4953.9 N/07200.0 W-
+rendered dc31ea64
+  20,13 bold f800 "N0CALL-7"
+  60,18 small 7ff "LAT:"
+  85,18 small 7ff "49.89917"
+  60,27 small 7ff "LON:"
+  85,27 small 7ff "-72.00083"
+  0,70 small fc00 "~99.9Km"
+N0CALL-7>APRS:!4954.0 N/07200.0 W-
+rendered 13825882
+  20,13 bold f800 "N0CALL-7"
+  60,18 small 7ff "LAT:"
+  85,18 small 7ff "49.90083"
+  60,27 small 7ff "LON:"
+  85,27 small 7ff "-72.00083"
+  0,70 small fc00 "DX:~100Km"
+N0CALL-7>APRS:!4753.5 N/07201.7 W-
+rendered 1044903a
+  20,13 bold f800 "N0CALL-7"
+  60,18 small 7ff "LAT:"
+  85,18 small 7ff "47.89250"
+  60,27 small 7ff "LON:"
+  85,27 small 7ff "-72.02917"
+  0,70 small fc00 "DX:~123Km"
 N0CALL-7>APRS:!4903.50N/07201.75W#PHG5132
 rendered 7052c7ec
   20,13 bold f800 "N0CALL-7"

@@ -134,8 +134,10 @@ void setBearing(const PopupInput &input, PopupView &view)
         return;
     }
     const double km = ParseAPRS::distance(input.base->longitude, input.base->latitude, packet.lng, packet.lat);
-    // With ambiguity the station is somewhere in an area (APRS101 page 24).
-    const char *format = km > 999 ? "%.fKm" : packet.pos_ambiguity ? "~%.fKm" : "%.1fKm";
+    // With ambiguity the station is somewhere in an area (APRS101 page 24): 185 m
+    // for one digit, 1.85 km for two.
+    const bool wide = packet.pos_ambiguity > 1 || km >= 99.95;
+    const char *format = km > 999 ? "%.fKm" : !packet.pos_ambiguity ? "%.1fKm" : wide ? "~%.fKm" : "~%.1fKm";
     snprintf(view.distance, sizeof(view.distance), format, km);
     double bearing = ParseAPRS::direction(input.base->longitude, input.base->latitude, packet.lng, packet.lat);
     bearing -= input.heading;
