@@ -20,8 +20,7 @@ static std::atomic<uint32_t> flagAddFifo{0};
 
 void captureRf1Settings(const Configuration &c)
 {
-    rf1Settings = {c.rf.en, c.rf.type, c.rf.mode, c.rf.ax25, c.rf.cad,
-                   c.rf.dio1_gpio, static_cast<float>(c.rf.lna_ext), c.rf.rx_boost, c.rf.bw};
+    rf1Settings = settingsOf(c.rf);
 }
 
 IRAM_ATTR void fifoAdd(void)

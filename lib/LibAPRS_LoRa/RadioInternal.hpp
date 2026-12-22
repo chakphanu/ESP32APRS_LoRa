@@ -59,6 +59,12 @@ extern const SemaphoreHandle_t fifoMutex;
 extern RadioSlot radioSlot;
 bool cadChannelReady(IRadioHal *hal, fw::radio::CadGate &gate);
 
+inline fw::radio::RadioSettings settingsOf(const RadioConfig &c)
+{
+    return {c.en, c.type, c.mode, c.ax25, c.cad, c.dio1_gpio,
+            static_cast<float>(c.lna_ext), c.rx_boost, c.bw};
+}
+
 // RadioReceive.cpp
 extern fw::radio::PollWorkspace pollWork;
 rfRxInfoType readSignal(IRadioHal *hal, uint8_t channel, uint8_t type,

@@ -15,6 +15,13 @@ struct RadioSetup
     uint8_t preamble, shaping, encoding;
 };
 
+static RadioSetup setupOf(const RadioConfig &c)
+{
+    return {c.nss_gpio, c.dio0_gpio, c.reset_gpio, c.rx_gpio, c.tx_gpio,
+            c.freq, c.freq_offset, c.br, c.sf, c.cr, c.sync, c.power,
+            c.preamble, c.shaping, c.encoding};
+}
+
 // The codes that tell of a chip which is not there. Every other code can come
 // from one that is, and a station may work in spite of it:
 // - INVALID_*: the chip answered, RadioLib refused a setting such as the power.
@@ -210,11 +217,7 @@ bool APRS_init(Configuration *cfg)
     RadioLock lock(radioMutex);
     RadioLock fifoGuard(fifoMutex);
     captureRf1Settings(*cfg);
-    const RadioSetup setup{cfg->rf.nss_gpio, cfg->rf.dio0_gpio, cfg->rf.reset_gpio,
-                           cfg->rf.rx_gpio, cfg->rf.tx_gpio, cfg->rf.freq, cfg->rf.freq_offset,
-                           cfg->rf.br, cfg->rf.sf, cfg->rf.cr, cfg->rf.sync, cfg->rf.power,
-                           cfg->rf.preamble, cfg->rf.shaping, cfg->rf.encoding};
-    const bool ret = initRadio(rf1Port, setup, cfg);
+    const bool ret = initRadio(rf1Port, setupOf(cfg->rf), cfg);
     if (!ax25_stateTx)
         ax25_init(&AX25, aprs_rf_callback);
     return ret;
@@ -228,11 +231,7 @@ bool APRS_init2(Configuration *cfg)
         return false;
     RadioLock fifoGuard(fifoMutex);
     captureRf2Settings(*cfg);
-    const RadioSetup setup{cfg->rf1.nss_gpio, cfg->rf1.dio0_gpio, cfg->rf1.reset_gpio,
-                           cfg->rf1.rx_gpio, cfg->rf1.tx_gpio, cfg->rf1.freq, cfg->rf1.freq_offset,
-                           cfg->rf1.br, cfg->rf1.sf, cfg->rf1.cr, cfg->rf1.sync, cfg->rf1.power,
-                           cfg->rf1.preamble, cfg->rf1.shaping, cfg->rf1.encoding};
-    const bool ret = initRadio(rf2Port, setup, cfg);
+    const bool ret = initRadio(rf2Port, setupOf(cfg->rf1), cfg);
     if (!ax25_stateTx)
         ax25_init(&AX25, aprs_rf_callback);
     return ret;

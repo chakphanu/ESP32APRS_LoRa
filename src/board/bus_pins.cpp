@@ -68,27 +68,27 @@ void visitSpiPins(Include include)
 }
 
 template <typename Include>
+void visitRadioControls(const RadioConfig &radio, Include include)
+{
+    include(radio.tx_gpio);
+    include(radio.rx_gpio);
+    include(radio.nss_gpio);
+    include(radio.reset_gpio);
+    include(radio.dio0_gpio);
+    include(radio.dio1_gpio);
+}
+
+template <typename Include>
 void visitConfiguredControls(bool sdUsesSpi, Include include)
 {
     include(config.pwr_gpio);
     bool spiEnabled = sdUsesSpi || config.rf.en;
-    if (config.rf.en) {
-        include(config.rf.tx_gpio);
-        include(config.rf.rx_gpio);
-        include(config.rf.nss_gpio);
-        include(config.rf.reset_gpio);
-        include(config.rf.dio0_gpio);
-        include(config.rf.dio1_gpio);
-    }
+    if (config.rf.en)
+        visitRadioControls(config.rf, include);
 
 #ifdef RF2
     if (config.rf1.en) {
-        include(config.rf1.tx_gpio);
-        include(config.rf1.rx_gpio);
-        include(config.rf1.nss_gpio);
-        include(config.rf1.reset_gpio);
-        include(config.rf1.dio0_gpio);
-        include(config.rf1.dio1_gpio);
+        visitRadioControls(config.rf1, include);
         // Both radio slots use the primary radio's SPI configuration.
         spiEnabled = true;
     }

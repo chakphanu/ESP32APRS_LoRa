@@ -124,6 +124,41 @@ static void setting(const char *name, const char *input, const char *output, con
     assert(fw::settings::editAcquisitions == before + 2);
 }
 
+// Every pin command reaches its own field of the named radio.
+static void testRadioPins(const char *radioName, RadioConfig &radio)
+{
+    const struct { const char *name; int8_t &pin; } pins[] = {
+        {"TX_GPIO", radio.tx_gpio}, {"RX_GPIO", radio.rx_gpio}, {"DIO1_GPIO", radio.dio1_gpio},
+        {"RESET_GPIO", radio.reset_gpio}, {"DIO0_GPIO", radio.dio0_gpio}, {"DIO2_GPIO", radio.dio2_gpio},
+        {"NSS_GPIO", radio.nss_gpio}, {"SCLK_GPIO", radio.sclk_gpio}, {"MISO_GPIO", radio.miso_gpio},
+        {"MOSI_GPIO", radio.mosi_gpio}};
+    const struct { const char *name; bool &level; } levels[] = {
+        {"TX_ACTIVE", radio.tx_active}, {"RX_ACTIVE", radio.rx_active},
+        {"RESET_ACTIVE", radio.reset_active}, {"NSS_ACTIVE", radio.nss_active}};
+    const Configuration before = config;
+
+    int value = 20;
+    for (const auto &item : pins)
+    {
+        const String text(++value);
+        setting((String(radioName) + item.name).c_str(), text.c_str(), text.c_str(), item.pin, value);
+    }
+    value = 20;
+    for (const auto &item : pins)
+        assert(item.pin == ++value);
+    setting((String(radioName) + "TX_GPIO").c_str(), "-1", "-1", radio.tx_gpio, -1);
+    for (const auto &item : levels)
+        for (const char *text : {"1", "0", "1"})
+        {
+            for (const auto &other : levels)
+                other.level = *text == '0';
+            setting((String(radioName) + item.name).c_str(), text, text, item.level, *text == '1');
+            for (const auto &other : levels)
+                assert(other.level == (&other == &item ? *text == '1' : *text == '0'));
+        }
+    config = before;
+}
+
 static void testSecondaryRadio()
 {
 #ifdef RF2
@@ -217,6 +252,11 @@ static void testRadio()
     setting("AT+RF_CAD", "0", "0", config.rf.cad, false);
     setting("AT+RF_TX_GPIO", "12", "12", config.rf.tx_gpio, 12);
     setting("AT+RF_TX_ACTIVE", "1", "1", config.rf.tx_active, true);
+
+    testRadioPins("AT+RF_", config.rf);
+#ifdef RF2
+    testRadioPins("AT+RF1_", config.rf1);
+#endif
 
     // Repeat secondary commands against the configured primary modem.
     testSecondaryRadio();

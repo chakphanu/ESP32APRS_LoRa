@@ -11,6 +11,49 @@
 #include <WiFi.h>
 
 
+// The pins of one radio. The other radio settings are in radio_commands.cpp.
+static std::optional<String> radioPin(const char *cmd, const char *prefix, RadioConfig &radio)
+{
+    static constexpr struct { const char *name; int8_t RadioConfig::*pin; } pins[] = {
+        {"TX_GPIO", &RadioConfig::tx_gpio}, {"RX_GPIO", &RadioConfig::rx_gpio},
+        {"DIO1_GPIO", &RadioConfig::dio1_gpio}, {"RESET_GPIO", &RadioConfig::reset_gpio},
+        {"DIO0_GPIO", &RadioConfig::dio0_gpio}, {"DIO2_GPIO", &RadioConfig::dio2_gpio},
+        {"NSS_GPIO", &RadioConfig::nss_gpio}, {"SCLK_GPIO", &RadioConfig::sclk_gpio},
+        {"MISO_GPIO", &RadioConfig::miso_gpio}, {"MOSI_GPIO", &RadioConfig::mosi_gpio}};
+    static constexpr struct { const char *name; bool RadioConfig::*level; } levels[] = {
+        {"TX_ACTIVE", &RadioConfig::tx_active}, {"RX_ACTIVE", &RadioConfig::rx_active},
+        {"RESET_ACTIVE", &RadioConfig::reset_active}, {"NSS_ACTIVE", &RadioConfig::nss_active}};
+
+    if (strncmp(cmd, prefix, strlen(prefix)))
+        return std::nullopt;
+    cmd += strlen(prefix);
+    for (const auto &item : pins)
+    {
+        if (strncmp(cmd, item.name, strlen(item.name)))
+            continue;
+        const char *rest = cmd + strlen(item.name);
+        if (!strcmp(rest, "?"))
+            return String(radio.*item.pin);
+        if (*rest != '=')
+            return std::nullopt;
+        radio.*item.pin = atol(rest + 1);
+        return "OK";
+    }
+    for (const auto &item : levels)
+    {
+        if (strncmp(cmd, item.name, strlen(item.name)))
+            continue;
+        const char *rest = cmd + strlen(item.name);
+        if (!strcmp(rest, "?"))
+            return radio.*item.level ? "1" : "0";
+        if (strcmp(rest, "=1") && strcmp(rest, "=0"))
+            return std::nullopt;
+        radio.*item.level = rest[1] == '1';
+        return "OK";
+    }
+    return std::nullopt;
+}
+
 String handleATCommand(String cmd, size_t replyLimit)
 {
     cmd.trim();
@@ -1900,272 +1943,13 @@ String handleATCommand(String cmd, size_t replyLimit)
         return "OK";
     }
 
-    if (cmd == "AT+RF_TX_GPIO?")
-        return String(config.rf.tx_gpio);
-    else if (cmd.startsWith("AT+RF_TX_GPIO="))
-    {
-        config.rf.tx_gpio = cmd.substring(14).toInt();
-        return "OK";
-    }
-
-    if (cmd == "AT+RF_RX_GPIO?")
-        return String(config.rf.rx_gpio);
-    else if (cmd.startsWith("AT+RF_RX_GPIO="))
-    {
-        config.rf.rx_gpio = cmd.substring(14).toInt();
-        return "OK";
-    }
-
-    if (cmd == "AT+RF_DIO1_GPIO?")
-        return String(config.rf.dio1_gpio);
-    else if (cmd.startsWith("AT+RF_DIO1_GPIO="))
-    {
-        config.rf.dio1_gpio = cmd.substring(16).toInt();
-        return "OK";
-    }
-
-    if (cmd == "AT+RF_RESET_GPIO?")
-        return String(config.rf.reset_gpio);
-    else if (cmd.startsWith("AT+RF_RESET_GPIO="))
-    {
-        config.rf.reset_gpio = cmd.substring(17).toInt();
-        return "OK";
-    }
-
-    if (cmd == "AT+RF_DIO0_GPIO?")
-        return String(config.rf.dio0_gpio);
-    else if (cmd.startsWith("AT+RF_DIO0_GPIO="))
-    {
-        config.rf.dio0_gpio = cmd.substring(16).toInt();
-        return "OK";
-    }
-
-    if (cmd == "AT+RF_DIO2_GPIO?")
-        return String(config.rf.dio2_gpio);
-    else if (cmd.startsWith("AT+RF_DIO2_GPIO="))
-    {
-        config.rf.dio2_gpio = cmd.substring(16).toInt();
-        return "OK";
-    }
-
-    if (cmd == "AT+RF_NSS_GPIO?")
-        return String(config.rf.nss_gpio);
-    else if (cmd.startsWith("AT+RF_NSS_GPIO="))
-    {
-        config.rf.nss_gpio = cmd.substring(15).toInt();
-        return "OK";
-    }
-
-    if (cmd == "AT+RF_SCLK_GPIO?")
-        return String(config.rf.sclk_gpio);
-    else if (cmd.startsWith("AT+RF_SCLK_GPIO="))
-    {
-        config.rf.sclk_gpio = cmd.substring(16).toInt();
-        return "OK";
-    }
-
-    if (cmd == "AT+RF_MISO_GPIO?")
-        return String(config.rf.miso_gpio);
-    else if (cmd.startsWith("AT+RF_MISO_GPIO="))
-    {
-        config.rf.miso_gpio = cmd.substring(16).toInt();
-        return "OK";
-    }
-
-    if (cmd == "AT+RF_MOSI_GPIO?")
-        return String(config.rf.mosi_gpio);
-    else if (cmd.startsWith("AT+RF_MOSI_GPIO="))
-    {
-        config.rf.mosi_gpio = cmd.substring(16).toInt();
-        return "OK";
-    }
-
-    if (cmd == "AT+RF_TX_ACTIVE?")
-        return String(config.rf.tx_active ? "1" : "0");
-    else if (cmd == "AT+RF_TX_ACTIVE=1")
-    {
-        config.rf.tx_active = true;
-        return "OK";
-    }
-    else if (cmd == "AT+RF_TX_ACTIVE=0")
-    {
-        config.rf.tx_active = false;
-        return "OK";
-    }
-
-    if (cmd == "AT+RF_RX_ACTIVE?")
-        return String(config.rf.rx_active ? "1" : "0");
-    else if (cmd == "AT+RF_RX_ACTIVE=1")
-    {
-        config.rf.rx_active = true;
-        return "OK";
-    }
-    else if (cmd == "AT+RF_RX_ACTIVE=0")
-    {
-        config.rf.rx_active = false;
-        return "OK";
-    }
-
-    if (cmd == "AT+RF_RESET_ACTIVE?")
-        return String(config.rf.reset_active ? "1" : "0");
-    else if (cmd == "AT+RF_RESET_ACTIVE=1")
-    {
-        config.rf.reset_active = true;
-        return "OK";
-    }
-    else if (cmd == "AT+RF_RESET_ACTIVE=0")
-    {
-        config.rf.reset_active = false;
-        return "OK";
-    }
-
-    if (cmd == "AT+RF_NSS_ACTIVE?")
-        return String(config.rf.nss_active ? "1" : "0");
-    else if (cmd == "AT+RF_NSS_ACTIVE=1")
-    {
-        config.rf.nss_active = true;
-        return "OK";
-    }
-    else if (cmd == "AT+RF_NSS_ACTIVE=0")
-    {
-        config.rf.nss_active = false;
-        return "OK";
-    }
-
+    if (auto reply = radioPin(cmd.c_str(), "AT+RF_", config.rf))
+        return std::move(*reply);
 #ifdef RF2
-    if (cmd == "AT+RF1_TX_GPIO?")
-        return String(config.rf1.tx_gpio);
-    else if (cmd.startsWith("AT+RF1_TX_GPIO="))
-    {
-        config.rf1.tx_gpio = cmd.substring(15).toInt();
-        return "OK";
-    }
-
-    if (cmd == "AT+RF1_RX_GPIO?")
-        return String(config.rf1.rx_gpio);
-    else if (cmd.startsWith("AT+RF1_RX_GPIO="))
-    {
-        config.rf1.rx_gpio = cmd.substring(15).toInt();
-        return "OK";
-    }
-
-    if (cmd == "AT+RF1_DIO1_GPIO?")
-        return String(config.rf1.dio1_gpio);
-    else if (cmd.startsWith("AT+RF1_DIO1_GPIO="))
-    {
-        config.rf1.dio1_gpio = cmd.substring(17).toInt();
-        return "OK";
-    }
-
-    if (cmd == "AT+RF1_RESET_GPIO?")
-        return String(config.rf1.reset_gpio);
-    else if (cmd.startsWith("AT+RF1_RESET_GPIO="))
-    {
-        config.rf1.reset_gpio = cmd.substring(18).toInt();
-        return "OK";
-    }
-
-    if (cmd == "AT+RF1_DIO0_GPIO?")
-        return String(config.rf1.dio0_gpio);
-    else if (cmd.startsWith("AT+RF1_DIO0_GPIO="))
-    {
-        config.rf1.dio0_gpio = cmd.substring(17).toInt();
-        return "OK";
-    }
-
-    if (cmd == "AT+RF1_DIO2_GPIO?")
-        return String(config.rf1.dio2_gpio);
-    else if (cmd.startsWith("AT+RF1_DIO2_GPIO="))
-    {
-        config.rf1.dio2_gpio = cmd.substring(17).toInt();
-        return "OK";
-    }
-
-    if (cmd == "AT+RF1_NSS_GPIO?")
-        return String(config.rf1.nss_gpio);
-    else if (cmd.startsWith("AT+RF1_NSS_GPIO="))
-    {
-        config.rf1.nss_gpio = cmd.substring(16).toInt();
-        return "OK";
-    }
-
-    if (cmd == "AT+RF1_SCLK_GPIO?")
-        return String(config.rf1.sclk_gpio);
-    else if (cmd.startsWith("AT+RF1_SCLK_GPIO="))
-    {
-        config.rf1.sclk_gpio = cmd.substring(17).toInt();
-        return "OK";
-    }
-
-    if (cmd == "AT+RF1_MISO_GPIO?")
-        return String(config.rf1.miso_gpio);
-    else if (cmd.startsWith("AT+RF1_MISO_GPIO="))
-    {
-        config.rf1.miso_gpio = cmd.substring(17).toInt();
-        return "OK";
-    }
-
-    if (cmd == "AT+RF1_MOSI_GPIO?")
-        return String(config.rf1.mosi_gpio);
-    else if (cmd.startsWith("AT+RF1_MOSI_GPIO="))
-    {
-        config.rf1.mosi_gpio = cmd.substring(17).toInt();
-        return "OK";
-    }
-
-    if (cmd == "AT+RF1_TX_ACTIVE?")
-        return String(config.rf1.tx_active ? "1" : "0");
-    else if (cmd == "AT+RF1_TX_ACTIVE=1")
-    {
-        config.rf1.tx_active = true;
-        return "OK";
-    }
-    else if (cmd == "AT+RF1_TX_ACTIVE=0")
-    {
-        config.rf1.tx_active = false;
-        return "OK";
-    }
-
-    if (cmd == "AT+RF1_RX_ACTIVE?")
-        return String(config.rf1.rx_active ? "1" : "0");
-    else if (cmd == "AT+RF1_RX_ACTIVE=1")
-    {
-        config.rf1.rx_active = true;
-        return "OK";
-    }
-    else if (cmd == "AT+RF1_RX_ACTIVE=0")
-    {
-        config.rf1.rx_active = false;
-        return "OK";
-    }
-
-    if (cmd == "AT+RF1_RESET_ACTIVE?")
-        return String(config.rf1.reset_active ? "1" : "0");
-    else if (cmd == "AT+RF1_RESET_ACTIVE=1")
-    {
-        config.rf1.reset_active = true;
-        return "OK";
-    }
-    else if (cmd == "AT+RF1_RESET_ACTIVE=0")
-    {
-        config.rf1.reset_active = false;
-        return "OK";
-    }
-
-    if (cmd == "AT+RF1_NSS_ACTIVE?")
-        return String(config.rf1.nss_active ? "1" : "0");
-    else if (cmd == "AT+RF1_NSS_ACTIVE=1")
-    {
-        config.rf1.nss_active = true;
-        return "OK";
-    }
-    else if (cmd == "AT+RF1_NSS_ACTIVE=0")
-    {
-        config.rf1.nss_active = false;
-        return "OK";
-    }
-
+    if (auto reply = radioPin(cmd.c_str(), "AT+RF1_", config.rf1))
+        return std::move(*reply);
 #endif
+
     if (cmd == "AT+I2C_ENABLE?")
         return String(config.i2c_enable ? "1" : "0");
     else if (cmd == "AT+I2C_ENABLE=1")
