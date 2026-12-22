@@ -255,7 +255,7 @@ void batteryGroups()
     inputs.sensor[0].type = SENSOR_NONE;
     for (int row = 1; row < SENSOR_NUMBER; ++row)
         inputs.sensor[row].enable = false;
-#if defined(TTGO_T_Beam_S3_SUPREME_V3) || defined(HELTEC_HTIT_TRACKER) || \
+#if defined(HELTEC_HTIT_TRACKER) || \
     defined(HELTEC_V3_GPS) || defined(APRS_LORA_HT) || defined(T_BEAM_S3_1W) || defined(BUOY)
     expect(inputs, 0, 0x3fe);
 #else
@@ -270,20 +270,12 @@ void batteryGroups()
     percent.sensor[3].port = PORT_UART0;
     for (int row = 4; row < SENSOR_NUMBER; ++row)
         percent.sensor[row].enable = false;
-#ifdef TTGO_T_Beam_S3_SUPREME_V3
-    expect(percent, 0, 0x3f7);
-#else
     expect(percent, 0, 0);
-#endif
     for (uint16_t type = SENSOR_NONE; type <= SENSOR_BAT_PERCENT; ++type) {
         uint16_t expected = 0;
-#if defined(TTGO_T_Beam_S3_SUPREME_V3) || defined(HELTEC_HTIT_TRACKER) || \
+#if defined(HELTEC_HTIT_TRACKER) || \
     defined(HELTEC_V3_GPS) || defined(APRS_LORA_HT) || defined(T_BEAM_S3_1W) || defined(BUOY)
         if (type == SENSOR_BAT_VOLTAGE)
-            expected = 0x3ff;
-#endif
-#ifdef TTGO_T_Beam_S3_SUPREME_V3
-        if (type == SENSOR_BAT_PERCENT)
             expected = 0x3ff;
 #endif
         expect(uniform(PORT_BATTERY, type), 9, expected);

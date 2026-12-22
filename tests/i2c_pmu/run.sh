@@ -44,6 +44,3 @@ for board in T_BEAM_S3_SUPREME T_BEAM_S3_BPF TTGO_T_Beam_V1_2; do
     "$tmp/pmu" missing_chip
     "$tmp/pmu" sensor
 done
-"${CXX:-g++}" -std=c++17 -Os -Wall -Wextra -Werror -DTTGO_T_Beam_S3_SUPREME_V3 \
-    -I"$source/include" legacy_test.cpp "$source/src/board/pmu_bus.cpp" -o "$tmp/legacy"
-"$tmp/legacy"

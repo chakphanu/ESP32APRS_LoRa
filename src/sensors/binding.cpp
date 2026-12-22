@@ -19,11 +19,7 @@ namespace {
 #if !FW_BOARD_HAS_AXP2101
 bool batteryTarget(const SensorInfo &row)
 {
-#if defined(TTGO_T_Beam_S3_SUPREME_V3)
-    if (row.type == SENSOR_BAT_PERCENT)
-        return true;
-#endif
-#if defined(TTGO_T_Beam_S3_SUPREME_V3) || FW_HAS_BATTERY_ADC
+#if FW_HAS_BATTERY_ADC
     return row.port == PORT_BATTERY && row.type == SENSOR_BAT_VOLTAGE;
 #else
     (void)row;

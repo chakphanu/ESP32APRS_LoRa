@@ -2,6 +2,7 @@
 #include "api_dashboard.h"
 #include "api_reply.h"
 #include "json_object.h"
+#include "board/profile.h"
 #include "config.h"
 #include "config_persistence.h"
 #include "network/aprs_is.h"
@@ -204,11 +205,7 @@ bool describeSensors(JsonObject &json, const Shown &)
     if (!monitor.labelsAvailable)
         return false;
     // The usual address of a BME280 or BMP280 on this board.
-#ifdef TTGO_T_Beam_S3_SUPREME_V3
-    json.number("bme_address", 0x77);
-#else
-    json.number("bme_address", 0x76);
-#endif
+    json.number("bme_address", board::profile.bmeAddress);
     const uint32_t now = millis();
     json.beginList("sensors");
     for (unsigned i = 0; i < SENSOR_NUMBER; ++i)

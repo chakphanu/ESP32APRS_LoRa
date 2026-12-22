@@ -11,10 +11,6 @@
 #include "local_inputs.h"
 #include "board/battery_voltage.h"
 
-#ifdef TTGO_T_Beam_S3_SUPREME_V3
-#include "board/pmu_bus.h"
-#endif
-
 bool fw::sensor::readBattery(const Reading &reading)
 {
     bool hasTargets = false;
@@ -33,15 +29,6 @@ bool fw::sensor::readBattery(const Reading &reading)
             if (!fw::board::measureBattery(fw::board::BatteryUse::Sensor, volts) ||
                 !reading.publish(i, Measured::volt(volts)))
                 return false;
-        }
-        else if (reading.inputs.sensor[i].type == SENSOR_BAT_PERCENT)
-        {
-#ifdef TTGO_T_Beam_S3_SUPREME_V3
-            int percent;
-            if (!fw::board::readPmuBattery(nullptr, &percent)) return false;
-            if (!reading.publish(i, Measured::percent(percent)))
-                return false;
-#endif
         }
     }
     // A valid legacy request can have no targets, or only peer recipients.

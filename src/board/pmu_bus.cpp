@@ -31,14 +31,4 @@ bool readPmuBattery(uint16_t *millivolts, int *percent)
 }
 
 } // namespace fw::board
-#elif defined(TTGO_T_Beam_S3_SUPREME_V3)
-namespace fw::board {
-
-// This legacy sensor selector has no independent PMU board initialization.
-bool readPmuBattery(uint16_t *, int *)
-{
-    return false;
-}
-
-} // namespace fw::board
 #endif

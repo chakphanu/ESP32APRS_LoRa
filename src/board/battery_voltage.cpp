@@ -7,7 +7,7 @@
 namespace fw::board {
 namespace {
 
-#if FW_BOARD_HAS_AXP2101 || defined(TTGO_T_Beam_S3_SUPREME_V3)
+#if FW_BOARD_HAS_AXP2101
 bool readVolts(BatteryUse, float &out)
 {
     uint16_t millivolts;

@@ -22,7 +22,7 @@ bool pmuOnline();
 bool powerControlReady();
 #endif
 
-#if defined(NAWS4) || FW_BOARD_HAS_AXP2101 || defined(TTGO_T_Beam_S3_SUPREME_V3)
+#if defined(NAWS4) || FW_BOARD_HAS_AXP2101
 // Outputs are optional and are preserved if the vendor lease is unavailable.
 // XPowers reports the battery's voltage and percentage using its own units
 // and sentinel values.

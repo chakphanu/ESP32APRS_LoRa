@@ -464,6 +464,11 @@ The chip gives ppb, and this number was sent and shown as ug/m3. It is multiplie
 is an approximation, since the right factor depends on the gas. The row, weather field `o` and position
 telemetry get the larger number. A row that already has a factor for this keeps showing what it did.
 
+### T-Beam Supreme: the page proposes the right address for a BME280
+
+The BME280 on this board answers at 0x77, and the sensor page proposed 0x76. A sensor that is
+already set up stays as it is.
+
 ### Inputs that do not fit the type
 
 The sensor page says when an input can give no reading for a sensor, for example a BMP280 with the type Humidity.

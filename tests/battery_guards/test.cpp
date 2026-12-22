@@ -18,12 +18,7 @@ namespace {
 
 using namespace fw::sensor;
 
-#if defined(TTGO_T_Beam_S3_SUPREME_V3)
-constexpr bool legacy = true;
-#else
-constexpr bool legacy = false;
-#endif
-unsigned adcReads, voltageReads, percentReads;
+unsigned adcReads;
 void (*readHook)() = nullptr;
 SensorCore *cancelCore = nullptr;
 const Ticket *cancelTicket = nullptr;
@@ -39,15 +34,13 @@ void cancelPending()
 
 unsigned conversions()
 {
-    return adcReads + voltageReads + percentReads;
+    return adcReads;
 }
 
 // What a voltmeter at the battery shows, by the divider of each board.
 float volts(unsigned ordinal)
 {
-#if defined(TTGO_T_Beam_S3_SUPREME_V3)
-    return double(3950 + ordinal) / 1000;
-#elif defined(HELTEC_HTIT_TRACKER) || defined(HELTEC_V3_GPS)
+#if defined(HELTEC_HTIT_TRACKER) || defined(HELTEC_V3_GPS)
     return double(740 + ordinal) / 201.15357F;
 #elif defined(T_BEAM_S3_1W)
     return double(740 + ordinal) / 333.289F;
@@ -109,7 +102,7 @@ struct Fixture {
     Ticket issue(int trigger = 0, bool empty = false)
     {
         const uint16_t targets = measurementTargets(inputs, trigger);
-        assert(targets == (legacy ? 0xf : 0x7));
+        assert(targets == 0x7);
         Ticket ticket;
         assert(core.issueRead(trigger, now_ms, empty ? 0 : targets, now_ms, ticket));
         return ticket;
@@ -120,7 +113,7 @@ struct Fixture {
         unsigned ordinal = 0;
         for (int i = 0; i < SENSOR_NUMBER; ++i) {
             if (resolved & (uint16_t{1} << i)) {
-                assert(rows[i].sample == (i == 3 ? 72 : double(volts(++ordinal)) * inputs.sensor[i].eqns[1]));
+                assert(rows[i].sample == double(volts(++ordinal)) * inputs.sensor[i].eqns[1]);
                 assert(rows[i].counter == previous[i].counter + 1);
                 assert(rows[i].sum == previous[i].sum + rows[i].sample);
                 assert(rows[i].timeSample >= 11000);
@@ -130,8 +123,7 @@ struct Fixture {
                 assert(sameRow(rows[i], previous[i]));
             }
         }
-        const unsigned expected = ordinal + (legacy && (resolved & 8) ? 1 : 0);
-        assert(conversions() == expected);
+        assert(conversions() == ordinal);
     }
 
     void rememberRows()
@@ -144,8 +136,8 @@ struct Fixture {
 bool invoke(const Reading &reading, const char *mode)
 {
     const bool success = readBattery(reading);
-    std::printf("%s success=%d, ADC=%u, PMU voltage=%u, PMU percent=%u, retained=%.7f\n",
-                mode, success, adcReads, voltageReads, percentReads, double(VBat));
+    std::printf("%s success=%d, ADC=%u, retained=%.7f\n",
+                mode, success, adcReads, double(VBat));
     std::fflush(stdout);
     return success;
 }
@@ -163,21 +155,6 @@ unsigned long adapterClock()
 {
     return now_ms;
 }
-
-namespace fw::board {
-bool readPmuBattery(uint16_t *millivolts, int *percent)
-{
-    if (millivolts)
-        *millivolts = 3950 + ++voltageReads;
-    if (percent) {
-        ++percentReads;
-        *percent = 72;
-    }
-    if (readHook)
-        readHook();
-    return true;
-}
-} // namespace fw::board
 
 int main(int argc, char **argv)
 {
@@ -222,11 +199,8 @@ int main(int argc, char **argv)
         checkRetained(3.75F);
     } else if (std::strcmp(mode, "partial") == 0) {
         assert(reading.publishRaw(0, 42));
-        // Skip a resolved percentage row as well on the legacy PMU.
-        if (legacy)
-            assert(reading.publishRaw(3, 42));
         fixture.rememberRows();
-        const uint16_t remaining = targets & ~(legacy ? 9 : 1);
+        const uint16_t remaining = targets & ~1;
         assert(invoke(reading, mode));
         fixture.checkRows(remaining);
         checkRetained(volts(2));
@@ -257,6 +231,6 @@ int main(int argc, char **argv)
         assert(fixture.core.finishRead(ticket, fixture.inputs.sensor[trigger].samplerate, true, now_ms));
     }
     assert(!ioUnderSettings);
-    std::printf("%s passed (%u ADC, %u PMU voltage, %u PMU percent)\n",
-                mode, adcReads, voltageReads, percentReads);
+    std::printf("%s passed (%u ADC)\n",
+                mode, adcReads);
 }

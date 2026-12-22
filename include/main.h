@@ -46,7 +46,6 @@
 #include "radio/power.h"
 #include "display/queue.h"
 #include "display/pins.h"
-// #if defined(TTGO_T_Beam_S3_SUPREME_V3)  || defined(HELTEC_V3_GPS) || defined(HELTEC_HTIT_TRACKER) || defined(APRS_LORA_HT) || defined(APRS_LORA_DONGLE) || defined(HT_CT62)|| defined(NAWS4)
 // #else
 // #include "soc/rtc_wdt.h"
 // #endif

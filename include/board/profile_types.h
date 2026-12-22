@@ -125,6 +125,7 @@ struct Profile {
     Encoder encoder = {};
     int8_t radioEnable = -1; // Supply of the radio, high from its start on
     int8_t pmuReset = -1;
+    uint8_t bmeAddress = 0x76; // The web page proposes it for a BME280.
     uint16_t cpuMhz = 0; // Set at the start. 0: as the build has it
     // What happens to other pins at the start.
     PinMask pullUps = 0; // Buttons and other inputs

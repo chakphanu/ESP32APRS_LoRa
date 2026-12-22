@@ -16,6 +16,7 @@ inline constexpr Profile ownProfile = {
     .i2c = {17, 18},
     .i2c1 = {42, 41},
     .atPort = 4,
+    .bmeAddress = 0x77,
 };
 
 } // namespace fw::board
