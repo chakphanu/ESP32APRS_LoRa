@@ -16,7 +16,7 @@ namespace fw::web {
 //               settings/weather_sources, as a report would carry them now;
 //               null means no valid reading. Speed is in km/h, temperature in
 //               Celsius, rain, snow and water level in mm, pressure in hPa at
-//               the station
+//               the station, current in A
 //   GET sensors each sensor with its newest value, its average and the age of
 //               the value in seconds; null means not known now
 //

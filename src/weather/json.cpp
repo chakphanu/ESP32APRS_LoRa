@@ -53,7 +53,7 @@ size_t formatJson(const WeatherData &data, float altitude, int64_t seconds,
         writer.appendFormat(",\"Voltage\":\"%.2f\"", data.vbat);
 
     if (active & WX_IBAT)
-        writer.appendFormat(",\"Current\":\"%.3f\"", data.ibat);
+        writer.appendFormat(",\"Current\":\"%.3f\"", data.ibat * 1000.0); // In mA.
 
     if (active & WX_VSOLAR)
         writer.appendFormat(",\"VSolar\":\"%.2f\"", data.vsolar);

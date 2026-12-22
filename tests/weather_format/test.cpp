@@ -53,7 +53,7 @@ WeatherData sample()
     data.uv = 5;
     data.sound = 45.6F;
     data.vbat = 4.123F;
-    data.ibat = -123.6F;
+    data.ibat = -0.1236F;
     data.vsolar = 15.12F;
     data.pbat = 99;
     return data;
@@ -288,20 +288,31 @@ void edges()
 
     data.visable = WX_VBAT | WX_IBAT | WX_VSOLAR;
     data.vbat = 150;
-    data.ibat = 12345;
+    data.ibat = 12.345F; // Has no field in mA, and MQTT has no limit.
     data.vsolar = -5;
-    expect(data, ".../...g...t...r...p...P...h..b.....B9999I9999V0000",
+    expect(data, ".../...g...t...r...p...P...h..b.....B9999V0000",
            "{\"timeStamp\":\"1700000000\",\"Voltage\":\"150.00\",\"Current\":\"12345.000\",\"VSolar\":\"-5.00\"}");
-    data.ibat = -12345;
+    data.ibat = -9.999F;
     expect(data, ".../...g...t...r...p...P...h..b.....B9999I-9999V0000",
-           "{\"timeStamp\":\"1700000000\",\"Voltage\":\"150.00\",\"Current\":\"-12345.000\",\"VSolar\":\"-5.00\"}");
+           "{\"timeStamp\":\"1700000000\",\"Voltage\":\"150.00\",\"Current\":\"-9999.000\",\"VSolar\":\"-5.00\"}");
 
+    const struct { float ampere; const char *field; } currents[] = {
+        {9.999F, "I9999"}, {9.9994F, "I9999"}, {9.9996F, ""}, {-9.9996F, ""}, {0.0004F, "I0000"}, {-0.0004F, "I0000"},
+        {0.0006F, "I0001"}, {-0.0006F, "I-0001"}, {std::numeric_limits<float>::quiet_NaN(), ""}};
+    data.visable = WX_IBAT;
+    for (const auto &c : currents)
+    {
+        data.ibat = c.ampere;
+        assert(formatAprs(data, 0, text, sizeof(text)) && text == emptyAprs + std::string(c.field));
+    }
+
+    data.visable = WX_VBAT | WX_IBAT | WX_VSOLAR;
     data.vbat = std::numeric_limits<float>::quiet_NaN();
     data.ibat = std::numeric_limits<float>::infinity();
     data.vsolar = -std::numeric_limits<float>::infinity();
     char buf[256];
     assert(formatAprs(data, 0, buf, sizeof(buf)) > 0);
-    assert(std::strcmp(buf, ".../...g...t...r...p...P...h..b.....B0000I0000V0000") == 0);
+    assert(std::strcmp(buf, ".../...g...t...r...p...P...h..b.....B0000V0000") == 0);
 
     data.visable = 0;
     expect(data, emptyAprs, "{\"timeStamp\":\"2147483647\"}", 0, INT32_MAX);

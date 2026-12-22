@@ -129,7 +129,7 @@ void projectedValues(const WeatherData &data, bool average, bool aprs)
     assert(data.uv == (average ? 0x25 : 0x34));
     assert(data.sound == floatBase + 22);
     assert(data.vbat == floatBase + 23);
-    assert(data.ibat == (floatBase + 24) * 1000);
+    assert(data.ibat == floatBase + 24);
     assert(data.vsolar == floatBase + 25);
     assert(data.pbat == 73);
     assert(data.timeStamp == 42);
@@ -879,7 +879,7 @@ void liveView()
         project(view, summary, plan, input, Report::Live);
         const bool derived = flag == WX_RAIN24HR || flag == WX_RAIN_GMT;
         assert(fieldValue(view, flag, value) == !derived);
-        assert(value == (derived ? -1 : flag == WX_WIND_GUST ? 40 : flag == WX_IBAT ? 7000 : 7));
+        assert(value == (derived ? -1 : flag == WX_WIND_GUST ? 40 : 7));
         for (uint32_t other = 1; other <= WX_VSOLAR; other <<= 1)
             assert(other == flag || !fieldValue(view, other, value));
         // The gust of other sensors is not one of these.

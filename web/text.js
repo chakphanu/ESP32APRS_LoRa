@@ -365,7 +365,7 @@ export const weatherUnits = {
   rain_midnight: "mm", humidity: "%", pressure: "hPa", luminosity: "W/m\u00b2", snow: "mm", soil_temp: "\u00b0C",
   soil_moisture: "%", water_temp: "\u00b0C", water_tds: "ppm", water_level: "mm", pm25: "\u00b5g/m\u00b3",
   pm10: "\u00b5g/m\u00b3", co2: "ppm", ch2o: "\u00b5g/m\u00b3", tvoc: "\u00b5g/m\u00b3", uv: "", sound: "dB",
-  battery_volt: "V", battery_current: "mA", solar_volt: "V",
+  battery_volt: "V", battery_current: "A", solar_volt: "V",
 };
 
 // The signed commands: what the device says about a request, a batch and a trial.

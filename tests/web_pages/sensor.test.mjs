@@ -9,7 +9,7 @@ const answers = {
   sensor_types: { types: [{ name: "", unit: "" }, { name: "Co2", unit: "ppm" }] },
   sensors: { bme_address: 118, sensors: [sensor, { ...sensor, age: 900, old: true }, { ...sensor, enabled: false },
     { ...sensor, unit: "A", digits: 3, value: 0.15 }] },
-  weather: { enabled: true, temperature: 21.5, humidity: 40, pressure: null, old: ["humidity"] },
+  weather: { enabled: true, temperature: 21.5, humidity: 40, pressure: null, battery_current: 0.0124, old: ["humidity"] },
 };
 const stored = { type: 6, name: "", unit: "", input: 7, address: 4 };
 let sources = { wind_dir: 0, temperature: 1002, rain: 0, pressure: 77 };
@@ -63,7 +63,7 @@ async function open(name) {
 }
 {
   const values = (await open("wx")).filter((n) => n.tagName === "DD").map((n) => [n.className, n.textContent]);
-  assert.deepEqual(values, [["", "21.5 \u00b0C"], ["old", "40 %, old"], ["", "--"]]);
+  assert.deepEqual(values, [["", "21.5 \u00b0C"], ["old", "40 %, old"], ["", "--"], ["", "0.012 A"]]);
 }
 {
   // Fields without a sensor are folded, a refused one never is.

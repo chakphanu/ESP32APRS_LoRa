@@ -35,6 +35,17 @@ fields = set(re.findall(r'"(\w+)"', re.search(r"sourceKeys\[\] = \{(.*?)\};", sc
 assert len(settings) > 20 and len(fields) == 26 and not settings & fields
 settings |= fields
 assert table["weatherUnits"] == fields
+# The units are those of the sensors. A percentage stands without what it is of.
+quantities = Path("../../include/sensors/quantity.h").read_text(encoding="ascii")
+unit = {name: value.encode("ascii").decode("unicode_escape").encode("latin-1").decode("utf-8")
+        for name, value in re.findall(r'case Unit::(\w+): return "(.*?)";', quantities)}
+shown = {key: value.encode("ascii").decode("unicode_escape")
+         for key, value in re.findall(r'(\w+): "(.*?)"', re.search(r"weatherUnits = \{(.*?)\};", texts, re.S)[1])}
+quantity = {"Degree": "wind_dir", "KilometrePerHour": "wind_speed wind_gust", "Celsius": "temperature soil_temp water_temp",
+            "Millimetre": "rain rain_24h rain_midnight snow water_level", "RelativeHumidity": "humidity", "VolumePercent": "soil_moisture",
+            "Hectopascal": "pressure", "WattPerM2": "luminosity", "Ppm": "water_tds co2", "MicrogramPerM3": "pm25 pm10 ch2o tvoc",
+            "None": "uv", "Decibel": "sound", "Volt": "battery_volt solar_volt", "Ampere": "battery_current"}
+assert shown == {key: re.sub("^%.*", "%", unit[name]) for name, keys in quantity.items() for key in keys.split()}
 assert table["labels"] == settings and table["helps"] <= settings, table["labels"] ^ settings
 names = re.search(r"issueNames\[\] = \{\"\", (.*?)\};", schema, re.S)[1]
 assert table["issues"] == set(re.findall(r'"(\w+)"', names))

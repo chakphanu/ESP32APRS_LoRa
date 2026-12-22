@@ -32,7 +32,7 @@ export default function weather(page) {
     const keys = Object.keys(fields);
     values.replaceChildren(...keys.flatMap((key) => [h("dt", null, labels[key]),
       h("dd", { className: old.includes(key) ? "old" : "" }, fields[key] === null ? text.unknown
-        : Number(fields[key].toFixed(2)) + " " + weatherUnits[key] + (old.includes(key) ? ", " + text.old : ""))]));
+        : Number(fields[key].toFixed(key === "battery_current" ? 3 : 2)) + " " + weatherUnits[key] + (old.includes(key) ? ", " + text.old : ""))]));
     hint.textContent = keys.length ? (enabled ? "" : text.weatherOff) : text.noFields;
   });
 }

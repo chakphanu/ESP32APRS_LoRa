@@ -442,7 +442,7 @@ void testOverdue()
     assert(overdue == report()->text && overdue == std::string(fixedHeader) + ".../...g...t...r...p...P...h..b.....WX");
 }
 
-// The sensors give A, and the reports have mA.
+// The sensors and the weather page have A, and the reports have mA.
 void testCurrent()
 {
     configure();
@@ -451,7 +451,7 @@ void testCurrent()
     char buffer[500];
     const struct { double amperes; const char *aprs, *json; } cases[] = {
         {0.150, "I0150", "\"Current\":\"150.000\""}, {-0.0126, "I-0013", "\"Current\":\"-12.600\""},
-        {1.25, "I1250", "\"Current\":\"1250.000\""}, {12, "I9999", "\"Current\":\"12000.000\""}};
+        {1.25, "I1250", "\"Current\":\"1250.000\""}, {12, "H600WX", "\"Current\":\"12000.000\""}};
     for (const auto &entry : cases)
     {
         setRow(8, entry.amperes);
@@ -459,7 +459,7 @@ void testCurrent()
         assert(std::strstr(frame->text, entry.aprs));
         assert(fw::wx::renderJson(*frame, false, buffer, sizeof(buffer)) && std::strstr(buffer, entry.json));
         fw::wx::Live live;
-        assert(fw::wx::captureLive(live) && live.values[24] == float(entry.amperes * 1000));
+        assert(fw::wx::captureLive(live) && live.values[24] == float(entry.amperes));
     }
 }
 

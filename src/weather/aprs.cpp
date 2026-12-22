@@ -177,17 +177,9 @@ size_t formatAprs(const WeatherData &data, float altitude, char *out, size_t cap
 
     if (active & WX_IBAT)
     {
-        float current = std::isfinite(data.ibat) ? data.ibat : 0.0F;
-        if (current > 9999.0F)
-            current = 9999.0F;
-        if (current < -9999.0F)
-            current = -9999.0F;
-
-        const int mA = static_cast<int>(std::round(current));
-        if (mA < 0)
-            writer.appendFormat("I-%04d", -mA);
-        else
-            writer.appendFormat("I%04d", mA);
+        const double milliampere = std::round(data.ibat * 1000.0);
+        // The sign has a place of its own.
+        appendOwn(writer, milliampere < 0 ? "I-" : "I", 4, std::isfinite(milliampere), unsignedField(std::fabs(milliampere)));
     }
 
     if (active & WX_VSOLAR)

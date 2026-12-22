@@ -35,7 +35,8 @@ factory reset set it to Off. `AT+AT_CMD_MSG=` is gone; `AT+AT_CMD_MSG?` answers 
 
 Every sensor of type Current now reads in A and every sensor of type Power in W. The
 INA219 used to read in mA and mW. The sensor page, the screen and the logs show both with
-three decimals. APRS weather (field `I`) and MQTT (`Current`) still send mA.
+three decimals. APRS weather (field `I`) and MQTT (`Current`) still send mA. Field `I` is left out
+above 9999 mA; it used to send 9999.
 
 The device converts its settings once, after the first start with this version:
 

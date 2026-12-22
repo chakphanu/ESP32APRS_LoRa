@@ -148,9 +148,6 @@ void project(WeatherData &out, const Summary &summary, const Plan &plan,
             else if (visible)
                 value = flag == WX_WIND_GUST ? summary.gust : summary.rain;
         }
-        // The sensor gives A. The reports and the weather page have mA.
-        if (flag == WX_IBAT)
-            value *= 1000.0;
         if (visible && assignField(out, flag, value))
             out.visable |= flag;
     }

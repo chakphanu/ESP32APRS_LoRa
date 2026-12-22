@@ -77,8 +77,7 @@ bool assignField(WeatherData &data, uint32_t flag, double value)
     case WX_UV:             return assign(data.uv, value);
     case WX_SOUND:          return assign(data.sound, value);
     case WX_VBAT:           return assign(data.vbat, value);
-    // Not as before: the sensors give A now, and the field is still in mA.
-    case WX_IBAT:           return assign(data.ibat, value * 1000.0);
+    case WX_IBAT:           return assign(data.ibat, value);
     case WX_VSOLAR:         return assign(data.vsolar, value);
     default:              return false;
     }
