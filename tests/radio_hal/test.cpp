@@ -12,12 +12,35 @@ constexpr int expectedRamp = RADIOLIB_SX126X_PA_RAMP_1700U;
 constexpr int expectedRamp = RADIOLIB_SX126X_PA_RAMP_200U;
 #endif
 
+static int begin(IRadioHal &hal, bool fsk, int8_t power)
+{
+    return fsk ? hal.beginFSK(433.0F, 9.6F, 2.4F, 25.0F, power)
+               : hal.begin(433.0F, 125.0F, 12, 5, 0x12, power, 8, 1, 3.0F);
+}
+
+// The PA must not send before the chip has taken the switch and the ramp: any
+// refusal fails the begin, also one that only the next status shows.
+template<typename Chip>
+static void checkPa(SPIClass &spi)
+{
+    constexpr bool hasRamp = expectedRamp != RADIOLIB_SX126X_PA_RAMP_200U;
+    RadioHal<Chip> hal(spi, 1, 2, 3, 4);
+    for (const bool fsk : {false, true}) {
+        switched = false;
+        assert(begin(hal, fsk, 10) == 0 && switched);
+        for (int *result : {&switchResult, &rampResult, &streamResult}) {
+            *result = -707;
+            assert(begin(hal, fsk, 10) == (result == &rampResult && !hasRamp ? 0 : -707));
+            *result = 0;
+        }
+    }
+}
+
 static void check(IRadioHal &hal, bool fsk, int8_t power)
 {
     calls.clear();
     ramp = -1;
-    const int state = fsk ? hal.beginFSK(433.0F, 9.6F, 2.4F, 25.0F, power)
-                          : hal.begin(433.0F, 125.0F, 12, 5, 0x12, power, 8, 1, 3.0F);
+    const int state = begin(hal, fsk, power);
     assert(state == beginResult);
     assert(calls.front() == (fsk ? Call::BeginFsk : Call::BeginLora));
     // A failed begin must not touch the chip again.
@@ -122,6 +145,8 @@ int main()
     checkReceive<SX1280>(spi, true);
     checkReceive<SX1281>(spi, true);
     checkReceive<SX1282>(spi, true);
+    checkPa<SX1262>(spi);
+    checkPa<SX1268>(spi);
     RadioHal<SX1262> hal(spi, 1, 2, 3, 4);
     for (int result : {RADIOLIB_ERR_NONE, -2}) {
         beginResult = result;

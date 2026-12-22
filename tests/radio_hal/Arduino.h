@@ -15,6 +15,8 @@ inline uint32_t millis()
     assert(++reads < 1000000 && "endless wait");
     return clockMs;
 }
+inline void delayMicroseconds(uint32_t) {}
+inline void yield() {}
 inline void delay(uint32_t ms) { clockMs += ms; }
 inline int digitalRead(uint32_t pin)
 {

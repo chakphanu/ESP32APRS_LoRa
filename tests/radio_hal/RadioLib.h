@@ -7,6 +7,14 @@
 #define RADIOLIB_SX127X_RXCONTINUOUS 0
 #define RADIOLIB_ERR_NONE 0
 #define RADIOLIB_ERR_SPI_CMD_TIMEOUT (-705)
+#define RADIOLIB_ERR_SPI_CMD_FAILED (-707)
+#define RADIOLIB_ERR_TX_TIMEOUT (-5)
+#define RADIOLIB_SX127X_REG_OP_MODE 0x01
+#define RADIOLIB_SX127X_STANDBY 0x01
+#define RADIOLIB_SX127X_LORA 0x80
+#define RADIOLIB_SX126X_STANDBY_RC 0x00
+#define RADIOLIB_SX126X_CMD_SET_STANDBY 0x80
+#define RADIOLIB_SX126X_CMD_GET_STATUS 0xC0
 #define RADIOLIB_PREAMBLE_DETECTED (-14)
 #define RADIOLIB_CHANNEL_FREE (-15)
 // SX126x SetTxParams ramp codes, same values as RadioLib SX126x.h.
@@ -21,6 +29,13 @@ struct Module {
     uint32_t getIrq() const { return irq; }
     uint32_t getGpio() const { return gpio; }
     int SPIcheckStream() { ++streamChecks; return streamResult; } // GetStatus
+    // Real transfers are tested by tests/radio_pa.
+    enum { MODE_IDLE };
+    void setRfSwitchState(int) {}
+    template<class... A> int SPIwriteStream(A...) { return 0; }
+    template<class... A> int SPIreadStream(A...) { return 0; }
+    template<class... A> int SPIsetRegValue(A...) { return 0; }
+    template<class... A> int SPIgetRegValue(A...) { return 0; }
     static inline int streamChecks = 0;
 };
 
@@ -28,12 +43,15 @@ enum class Call { BeginLora, BeginFsk, Ramp };
 inline std::vector<Call> calls;
 inline int ramp = -1;       // Ramp code left in the chip.
 inline int beginResult = RADIOLIB_ERR_NONE;
+inline int rampResult, switchResult;
+inline bool switched = false; // DIO2 drives the RF switch.
 inline int receiveResult = RADIOLIB_ERR_NONE;
 
 #define FAKE(name) template<class... A> int name(A...) { return 0; }
 inline int sentPower;
 inline int scans, scanStart, scanResult;
 struct SX127x {};
+struct SX128x;
 struct NoBase {};
 template<int Model>
 struct Chip : std::conditional_t<Model / 10 == 127, SX127x, NoBase> {
@@ -42,7 +60,8 @@ struct Chip : std::conditional_t<Model / 10 == 127, SX127x, NoBase> {
     template<class... A> int begin(A...) { return started(Call::BeginLora); }
     template<class... A> int beginFSK(A...) { return started(Call::BeginFsk); }
     template<class... A> int beginGFSK(A...) { return started(Call::BeginFsk); }
-    int setPaRampTime(uint8_t code) { calls.push_back(Call::Ramp); ramp = code; return 0; }
+    int setPaRampTime(uint8_t code) { calls.push_back(Call::Ramp); ramp = code; return rampResult; }
+    int setDio2AsRfSwitch(bool on) { switched = on; return switchResult; }
     FAKE(autoLDRO) FAKE(clearFifoFullAction) FAKE(disableAddressFiltering) FAKE(disableBitSync)
     FAKE(fifoAdd) FAKE(fifoGet) FAKE(finishTransmit) FAKE(fixedPacketLengthMode) FAKE(forceLDRO)
     FAKE(getFrequencyError) FAKE(getPacketLength) FAKE(getRSSI) FAKE(getSNR) FAKE(readData)
@@ -50,7 +69,7 @@ struct Chip : std::conditional_t<Model / 10 == 127, SX127x, NoBase> {
     FAKE(setEncoding) FAKE(setFifoEmptyAction) FAKE(setFifoFullAction) FAKE(setFrequency)
     FAKE(setGain) FAKE(setOOK) FAKE(setPacketReceivedAction)
     FAKE(setRfSwitchPins) FAKE(setRSSIThreshold) FAKE(setRxBoostedGainMode) FAKE(setSyncWord)
-    FAKE(sleep) FAKE(startTransmit) FAKE(transmit)
+    FAKE(sleep) FAKE(startTransmit) FAKE(standby) FAKE(getTimeOnAir) FAKE(reset) FAKE(transmit)
     int startChannelScan() { ++scans; return scanStart; }
     int getChannelScanResult() { return scanResult; }
     int setOutputPower(int dBm) { sentPower = dBm; return 0; }

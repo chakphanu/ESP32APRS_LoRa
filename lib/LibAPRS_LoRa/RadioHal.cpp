@@ -1,5 +1,27 @@
 #include "RadioHal.hpp"
 
+// An SX126x or SX128x shows only with the next command that it refused the last
+// one. Asks for that status after a call that must not fail unseen.
+static int16_t obeyed(int16_t state, Module &module)
+{
+    return state == RADIOLIB_ERR_NONE ? module.SPIcheckStream() : state;
+}
+
+// Belongs to every begin: what the PA needs before it may send. RadioLib has asked
+// for the switch, but does not see when the chip refuses it.
+template <typename Chip>
+static int16_t preparePa(Chip &radio, Module &module)
+{
+    const int16_t state = obeyed(radio.setDio2AsRfSwitch(true), module);
+#if defined(T_BEAM_S3_1W)
+    // The PA module needs a longer ramp (>800 us) than the 200 us that RadioLib
+    // applies inside setOutputPower().
+    if (state == RADIOLIB_ERR_NONE)
+        return obeyed(radio.setPaRampTime(RADIOLIB_SX126X_PA_RAMP_1700U), module);
+#endif
+    return state;
+}
+
 template<>
 int16_t RadioHal<SX1272>::begin(float freq, float bw, uint8_t sf, uint8_t cr, uint8_t syncWord, int8_t power, uint16_t preambleLength, uint8_t gain, float tcxoVoltage)
 {   
@@ -68,23 +90,13 @@ template<>
 int16_t RadioHal<SX1268>::begin(float freq, float bw, uint8_t sf, uint8_t cr, uint8_t syncWord, int8_t power, uint16_t preambleLength, uint8_t gain, float tcxoVoltage)
 {
     if (power>=17) radio->setCurrentLimit(150);
-    return radio->begin(freq, bw, sf, cr, syncWord, power, preambleLength, tcxoVoltage);
+    const int16_t state = radio->begin(freq, bw, sf, cr, syncWord, power, preambleLength, tcxoVoltage);
+    return state == RADIOLIB_ERR_NONE ? preparePa(*radio, module) : state;
 }
 template<>
 int16_t RadioHal<SX1268>::begin()
 {
     return radio->begin();
-}
-
-// The T-Beam 1 W PA module needs a longer PA ramp (>800 us) than the 200 us
-// that RadioLib applies inside setOutputPower(). Call after every begin.
-static void applyPaRamp(SX1262 &radio)
-{
-#if defined(T_BEAM_S3_1W)
-    radio.setPaRampTime(RADIOLIB_SX126X_PA_RAMP_1700U);
-#else
-    (void)radio;
-#endif
 }
 
 template<>
@@ -94,7 +106,7 @@ int16_t RadioHal<SX1262>::begin(float freq, float bw, uint8_t sf, uint8_t cr, ui
     if (power>=17) radio->setCurrentLimit(140);
     int16_t state = radio->begin(freq, bw, sf, cr, syncWord, power, preambleLength, tcxoVoltage);
     if (state == RADIOLIB_ERR_NONE)
-        applyPaRamp(*radio);
+        state = preparePa(*radio, module);
     return state;
 }
 template<>
@@ -200,7 +212,8 @@ template<>
 int16_t RadioHal<SX1268>::beginFSK(float freq, float br, float freqDev, float rxBw, int8_t power, uint16_t preambleLength, bool enableOOK, float tcxoVoltage, bool useRegulatorLDO)
 {
     if (power>=17) radio->setCurrentLimit(150);
-    return radio->beginFSK(freq, br, freqDev, rxBw, power, preambleLength, tcxoVoltage, useRegulatorLDO);
+    const int16_t state = radio->beginFSK(freq, br, freqDev, rxBw, power, preambleLength, tcxoVoltage, useRegulatorLDO);
+    return state == RADIOLIB_ERR_NONE ? preparePa(*radio, module) : state;
 }
 
 template<>
@@ -209,7 +222,7 @@ int16_t RadioHal<SX1262>::beginFSK(float freq, float br, float freqDev, float rx
     if (power>=17) radio->setCurrentLimit(150);
     int16_t state = radio->beginFSK(freq, br, freqDev, rxBw, power, preambleLength, tcxoVoltage, useRegulatorLDO);
     if (state == RADIOLIB_ERR_NONE)
-        applyPaRamp(*radio);
+        state = preparePa(*radio, module);
     return state;
 }
 
@@ -464,13 +477,6 @@ void RadioHal<SX1282>::setDio0Action(void (*func)(void))
     radio->setPacketReceivedAction(func);
 }
 
-// An SX126x or SX128x that cannot enter receive mode, for example because its
-// crystal does not start, tells so only with the next command.
-static int16_t startedReceive(int16_t state, Module &module)
-{
-    return state == RADIOLIB_ERR_NONE ? module.SPIcheckStream() : state;
-}
-
 template<>
 int16_t RadioHal<SX1279>::startReceive(uint8_t len, uint8_t mode)
 {
@@ -510,13 +516,13 @@ int16_t RadioHal<SX1272>::startReceive(uint8_t len, uint8_t mode)
 template<>
 int16_t RadioHal<SX1268>::startReceive(uint8_t len, uint8_t mode)
 {
-    return startedReceive(radio->startReceive(len), module);
+    return obeyed(radio->startReceive(len), module);
 }
 
 template<>
 int16_t RadioHal<SX1262>::startReceive(uint8_t len, uint8_t mode)
 {
-    return startedReceive(radio->startReceive(len), module);
+    return obeyed(radio->startReceive(len), module);
 }
 
 // template<>
@@ -540,7 +546,7 @@ int16_t RadioHal<SX1262>::startReceive(uint8_t len, uint8_t mode)
 template<>
 int16_t RadioHal<SX1280>::startReceive(uint8_t len, uint8_t mode)
 {
-    return startedReceive(radio->startReceive(len), module);
+    return obeyed(radio->startReceive(len), module);
 }
 
 template<>
@@ -552,7 +558,7 @@ int16_t RadioHal<SX1280>::autoLDRO()
 template<>
 int16_t RadioHal<SX1281>::startReceive(uint8_t len, uint8_t mode)
 {
-    return startedReceive(radio->startReceive(len), module);
+    return obeyed(radio->startReceive(len), module);
 }
 
 template<>
@@ -564,7 +570,7 @@ int16_t RadioHal<SX1281>::autoLDRO()
 template<>
 int16_t RadioHal<SX1282>::startReceive(uint8_t len, uint8_t mode)
 {
-    return startedReceive(radio->startReceive(len), module);
+    return obeyed(radio->startReceive(len), module);
 }
 
 template<>
