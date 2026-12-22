@@ -63,6 +63,7 @@
 #define F_BITS		(1 << 10)
 #define F_TLM		(1 << 11)
 #define F_B91TLM	(1 << 12) // Base-91 comment telemetry was found
+#define F_KILLED	(1 << 13) // The object or item is no longer in use
 
 #define W_WD	(1 << 0)
 #define W_WS	(1 << 1)
@@ -225,7 +226,7 @@ struct AprsResult {
 	float lng;
 
 	/// Digits of the minutes that the station left out, 0 to 4: the position is
-	/// the middle of an area of 0.1, 1, 10 or 60 minutes each way.
+	/// the middle of an area that is 0.1, 1, 10 or 60 minutes wide.
 	uint8_t pos_ambiguity;
 	/// Position resolution in meters.
 	double pos_resolution;

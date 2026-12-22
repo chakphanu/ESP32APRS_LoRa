@@ -23,6 +23,9 @@ static int parse_aprs_object(pbuf_t *pb, const char *body, const char *body_end)
 		return refuse(pb, "object live or killed mark");
 	}
 
+	if (body[9] == '_')
+		pb->flags |= F_KILLED;
+
 	/* check that the timestamp ends with one of the valid timestamp type IDs */
 	char tz_end = body[16];
 	if (tz_end != 'z' && tz_end != 'h' && tz_end != '/')
@@ -94,6 +97,9 @@ static int parse_aprs_item(pbuf_t *pb, const char *body, const char *body_end)
 	{
 		return refuse(pb, "item name length");
 	}
+
+	if (body[i] == '_')
+		pb->flags |= F_KILLED;
 
 	pb->srcname = body;
 	pb->srcname_len = i;
