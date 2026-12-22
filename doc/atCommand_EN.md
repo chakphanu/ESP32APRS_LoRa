@@ -705,8 +705,8 @@ The reply holds whole lines only. Its first line is `ROWS:<sent>/<found>`: if th
 | AT+RESET_TIMEOUT= | `AT+RESET_TIMEOUT=<value>` | value: seconds | Set Reset Timeout | `AT+RESET_TIMEOUT=0` | `OK` |
 | AT+AT_CMD_MQTT? | `AT+AT_CMD_MQTT?` | None | Get AT via MQTT | `AT+AT_CMD_MQTT?` | `1` or `0` |
 | AT+AT_CMD_MQTT= | `AT+AT_CMD_MQTT=<0\|1>` | 0/1: disable/enable | Enable/disable AT via MQTT | `AT+AT_CMD_MQTT=1` | `OK` |
-| AT+AT_CMD_MSG? | `AT+AT_CMD_MSG?` | None | Get AT via Message | `AT+AT_CMD_MSG?` | `1` or `0` |
-| AT+AT_CMD_MSG= | `AT+AT_CMD_MSG=<0\|1>` | 0/1: disable/enable | Enable/disable AT via MSG | `AT+AT_CMD_MSG=1` | `OK` |
+| AT+AT_CMD_MSG? | `AT+AT_CMD_MSG?` | None | Get AT via Message. No command from a message runs in this version, whatever the setting | `AT+AT_CMD_MSG?` | `1` or `0` |
+| AT+AT_CMD_MSG= | `AT+AT_CMD_MSG=0` | 0: disable | Disable AT via MSG. `1` answers `ERR`: only the web settings can enable it | `AT+AT_CMD_MSG=0` | `OK` |
 | AT+AT_CMD_BLUETOOTH? | `AT+AT_CMD_BLUETOOTH?` | None | Get AT via Bluetooth | `AT+AT_CMD_BLUETOOTH?` | `1` or `0` |
 | AT+AT_CMD_BLUETOOTH= | `AT+AT_CMD_BLUETOOTH=<0\|1>` | 0/1: disable/enable | Enable/disable AT via BT | `AT+AT_CMD_BLUETOOTH=1` | `OK` |
 | AT+AT_CMD_UART? | `AT+AT_CMD_UART?` | None | Get AT via UART | `AT+AT_CMD_UART?` | `0` |

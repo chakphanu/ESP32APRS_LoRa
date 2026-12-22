@@ -502,12 +502,28 @@ static void testSecrets()
     assert(handleATCommand("AT+HTTP_PASSWORD?", AtSource::Mqtt) == "***");
 }
 
+// Commands from messages: any channel may switch them off, none may switch them on.
+static void testMessageCommandSwitch()
+{
+    for (const AtSource source : {AtSource::Serial, AtSource::Bluetooth, AtSource::Mqtt, AtSource::Message})
+    {
+        config.at_cmd_msg = false;
+        assert(handleATCommand("AT+AT_CMD_MSG=1", source) == "ERR" && !config.at_cmd_msg);
+        assert(handleATCommand("AT+AT_CMD_MSG?", source) == "0");
+        config.at_cmd_msg = true;
+        assert(handleATCommand("AT+AT_CMD_MSG=1", source) == "ERR" && config.at_cmd_msg);
+        assert(handleATCommand("AT+AT_CMD_MSG?", source) == "1");
+        assert(handleATCommand("AT+AT_CMD_MSG=0", source) == "OK" && !config.at_cmd_msg);
+    }
+}
+
 int main()
 {
     testRadio();
     testDispatch();
     testFeatureCommands();
     testSecrets();
+    testMessageCommandSwitch();
     testEditFailure();
     printf("AT dispatch passed: %u commands\n", checks);
 }

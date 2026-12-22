@@ -333,7 +333,7 @@ void defaultConfig()
 
     config.reset_timeout = 0;
     config.at_cmd_mqtt = true;
-    config.at_cmd_msg = true;
+    config.at_cmd_msg = false;
     config.at_cmd_bluetooth = true;
     config.at_cmd_uart = 4;
 
@@ -579,7 +579,7 @@ void defaultConfig()
 #else
     config.at_cmd_mqtt = false;
 #endif
-    config.at_cmd_msg = true;
+    config.at_cmd_msg = false;
     config.at_cmd_uart = 0;
 
     config.msg_enable = true;
@@ -895,7 +895,6 @@ void defaultConfig()
     config.i2c1_enable = true;
     config.i2c1_sda_pin = PMU_I2C_SDA;
     config.i2c1_sck_pin = PMU_I2C_SCL;
-    config.at_cmd_msg = true;
     config.at_cmd_uart = 2;
 #elif defined(T_BEAM_S3_SUPREME)
     config.rf.en = true;
@@ -928,7 +927,6 @@ void defaultConfig()
     config.i2c1_enable = true;
     config.i2c1_sda_pin = PMU_I2C_SDA;
     config.i2c1_sck_pin = PMU_I2C_SCL;
-    config.at_cmd_msg = true;
     config.at_cmd_uart = 4;
 #elif defined(T_BEAM_S3_BPF)
     config.rf.en = true;
@@ -969,7 +967,6 @@ void defaultConfig()
     config.i2c1_sda_pin = -1;
     config.i2c1_sck_pin = -1;
     config.oled_enable = true;
-    config.at_cmd_msg = true;
     config.at_cmd_uart = 4;
 #elif defined(T_BEAM_S3_1W)
     namespace pins = fw::board::tbeam1w;
@@ -1017,7 +1014,6 @@ void defaultConfig()
     config.i2c1_sda_pin = -1;
     config.i2c1_sck_pin = -1;
     config.oled_enable = true;
-    config.at_cmd_msg = true;
     config.at_cmd_uart = 4;
     config.pwr_gpio = pins::radioPower;
     config.pwr_active = 1;
@@ -1049,7 +1045,6 @@ void defaultConfig()
     config.i2c_sck_pin = 18;
     config.pwr_gpio = 36;
     config.pwr_active = 0;
-    config.at_cmd_msg = true;
     config.at_cmd_uart = 2;
 #elif defined(APRS_LORA_HT)
     config.rf.en = true;
@@ -1081,7 +1076,6 @@ void defaultConfig()
     config.pwr_active = 1;
     sprintf(config.wifi_ap_ssid, "LoRa_HT");
     sprintf(config.wifi_ap_pass, "aprsthnetwork");
-    config.at_cmd_msg = true;
     config.at_cmd_uart = 4;
     config.rf.power = 10;
     config.rf.pa = 15;
@@ -1116,7 +1110,6 @@ void defaultConfig()
     config.i2c_sck_pin = -1;
     config.pwr_gpio = 3;
     config.pwr_active = 1;
-    config.at_cmd_msg = true;
     config.at_cmd_uart = 4;
 #elif defined(APRS_LORA_DONGLE)
     config.rf.en = true;
@@ -1158,7 +1151,6 @@ void defaultConfig()
     config.i2c_sck_pin = 47;
     config.pwr_gpio = 17;
     config.pwr_active = 1;
-    config.at_cmd_msg = true;
     config.at_cmd_uart = 4;
 #elif defined(NAWS4)
     config.rf.tx_gpio = -1; // LORA ANTENNA TX ENABLE

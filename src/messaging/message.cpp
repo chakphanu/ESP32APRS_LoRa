@@ -1,7 +1,6 @@
 
 
 #include <Arduino.h>
-#include <handleATCommand.h>
 #include "message.h"
 #include "history.h"
 #include <parse_aprs.h>
@@ -459,13 +458,8 @@ void handleIncomingAPRS(const String &line)
                         return;
                     pkgMsgUpdate(fromCall.c_str(), decrypted.c_str(), msgNo.toInt(), -1, true); // RX Message
                     sendAPRSAck(fromCall, msgNo);
-                    if (config.at_cmd_msg)
-                    {
-                        // No room for log rows: a long message is dropped and retried.
-                        String response = handleATCommand(decrypted, AtSource::Message, 0);
-                        if (response != "")
-                            sendAPRSMessage(fromCall, response, config.msg_encrypt);
-                    }
+                    // A callsign and a shared key prove nothing about the sender,
+                    // so the text is never run as a command, whatever config says.
                 }
                 event_chatMessage(false);
             }

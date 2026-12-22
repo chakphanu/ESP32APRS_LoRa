@@ -282,8 +282,34 @@ static void testLegacyAndRecovery()
     assert(loadConfiguration(primary, out) && !out.igate_timestamp);
 }
 
+// The old key was on by default, so its value is not a choice the owner made.
+static void testMessageCommandsStayOff()
+{
+    LITTLEFS = {};
+    Configuration in{}, out{};
+    in.at_cmd_msg = true;
+    assert(saveConfiguration(primary, in));
+    assert(loadConfiguration(primary, out) && out.at_cmd_msg);
+
+    JsonDocument doc;
+    assert(!deserializeJson(doc, LITTLEFS.files.at(primary)));
+    assert(doc["cmdOnMsg"].isNull()); // Older firmware reads this file as off.
+    doc.remove("cmdOnMsgSigned");
+    doc["cmdOnMsg"] = true;
+    LITTLEFS.files.at(primary).clear();
+    serializeJson(doc, LITTLEFS.files.at(primary));
+    assert(loadConfiguration(primary, out) && !out.at_cmd_msg);
+
+    // Saving what was loaded keeps it off and drops the old key.
+    assert(saveConfiguration(primary, out));
+    doc.clear();
+    assert(!deserializeJson(doc, LITTLEFS.files.at(primary)));
+    assert(doc["cmdOnMsg"].isNull() && doc["cmdOnMsgSigned"] == false);
+}
+
 int main()
 {
+    testMessageCommandsStayOff();
     testLegacyAndRecovery();
     const auto first = makeRevision(false);
     const auto second = makeRevision(true);

@@ -673,7 +673,7 @@ bool saveConfiguration(const char *filename, const Configuration &config)
         doc["resetTimeout"] = config.reset_timeout;
 
         doc["cmdOnMqtt"] = config.at_cmd_mqtt;
-        doc["cmdOnMsg"] = config.at_cmd_msg;
+        doc["cmdOnMsgSigned"] = config.at_cmd_msg;
         doc["cmdOnBluetooth"] = config.at_cmd_bluetooth;
         doc["cmdOnUart"] = config.at_cmd_uart;
 
@@ -1287,7 +1287,9 @@ static bool loadConfigFile(const char *filename, Configuration &config, size_t &
         strlcpy(config.host_name, doc["hostName"] | "", sizeof(config.host_name));
         config.reset_timeout = doc["resetTimeout"];
         config.at_cmd_mqtt = doc["cmdOnMqtt"];
-        config.at_cmd_msg = doc["cmdOnMsg"];
+        // "cmdOnMsg" was on by default and let any station run commands. A saved
+        // true there says nothing about what the owner wants, so it is not read.
+        config.at_cmd_msg = doc["cmdOnMsgSigned"];
         config.at_cmd_bluetooth = doc["cmdOnBluetooth"];
         config.at_cmd_uart = doc["cmdOnUart"];
 

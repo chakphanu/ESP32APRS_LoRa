@@ -987,7 +987,9 @@ void expectAdcProfile(uint64_t serialMask)
 
 void factoryProfile(char **argv)
 {
+    config.at_cmd_msg = true;
     defaultConfig();
+    assert(!config.at_cmd_msg); // No board lets messages run commands from the start.
 #ifdef T_BEAM_S3_1W
     // Check the factory mapping against the schematic, independent of the
     // aggregate pin mask, which cannot detect swapped signal names.

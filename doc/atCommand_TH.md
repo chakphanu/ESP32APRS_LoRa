@@ -704,8 +704,8 @@
 | AT+RESET_TIMEOUT= | `AT+RESET_TIMEOUT=<ค่า>` | ค่า: วินาที | ตั้ง Reset Timeout | `AT+RESET_TIMEOUT=0` | `OK` |
 | AT+AT_CMD_MQTT? | `AT+AT_CMD_MQTT?` | ไม่มี | อ่าน AT via MQTT | `AT+AT_CMD_MQTT?` | `1` หรือ `0` |
 | AT+AT_CMD_MQTT= | `AT+AT_CMD_MQTT=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด AT via MQTT | `AT+AT_CMD_MQTT=1` | `OK` |
-| AT+AT_CMD_MSG? | `AT+AT_CMD_MSG?` | ไม่มี | อ่าน AT via Message | `AT+AT_CMD_MSG?` | `1` หรือ `0` |
-| AT+AT_CMD_MSG= | `AT+AT_CMD_MSG=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด AT via MSG | `AT+AT_CMD_MSG=1` | `OK` |
+| AT+AT_CMD_MSG? | `AT+AT_CMD_MSG?` | ไม่มี | อ่าน AT via Message รุ่นนี้ไม่รันคำสั่งจากข้อความ ไม่ว่าตั้งค่าไว้อย่างไร | `AT+AT_CMD_MSG?` | `1` หรือ `0` |
+| AT+AT_CMD_MSG= | `AT+AT_CMD_MSG=0` | 0: ปิด | ปิด AT via MSG ค่า `1` ตอบ `ERR` เพราะเปิดได้จากหน้าเว็บเท่านั้น | `AT+AT_CMD_MSG=0` | `OK` |
 | AT+AT_CMD_BLUETOOTH? | `AT+AT_CMD_BLUETOOTH?` | ไม่มี | อ่าน AT via Bluetooth | `AT+AT_CMD_BLUETOOTH?` | `1` หรือ `0` |
 | AT+AT_CMD_BLUETOOTH= | `AT+AT_CMD_BLUETOOTH=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด AT via BT | `AT+AT_CMD_BLUETOOTH=1` | `OK` |
 | AT+AT_CMD_UART? | `AT+AT_CMD_UART?` | ไม่มี | อ่าน AT via UART | `AT+AT_CMD_UART?` | `0` |

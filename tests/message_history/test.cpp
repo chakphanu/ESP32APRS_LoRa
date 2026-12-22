@@ -2,6 +2,7 @@
 #include "app/task_mutex.h"
 #include "html_escape.h"
 #include "stdlib_noniso.h"
+#include <algorithm>
 #include <atomic>
 #include <cassert>
 #include <cstdio>
@@ -46,7 +47,7 @@ extern "C" char *itoa(int n, char *s, int base)
 struct {
     float timeZone = 7;
     bool msg_enable = true, msg_rf = true, msg_inet = true, msg_rf2 = true;
-    bool msg_encrypt = false, at_cmd_msg = false;
+    bool msg_encrypt = false, at_cmd_msg = true; // As saved by older firmware.
     uint8_t msg_retry = 2, msg_path = 5;
     uint16_t msg_interval = 30;
     const char *msg_mycall = "W1AW";
@@ -93,12 +94,21 @@ static bool pkgTxPush(const char *packet, size_t length, int delay, uint8_t chan
     return true;
 }
 
-// The tests exercise plain packets only. Never run commands or encryption.
+// Count commands instead of running them. No message may ever reach this.
 enum class AtSource { Serial, Bluetooth, Mqtt, Message };
-static String handleATCommand(const String &, AtSource, size_t) { abort(); }
-static void hexStringToBytes(const char *, uint8_t *, size_t) { abort(); }
-String aesEncryptBase64WithIV(const String &, const uint8_t *, uint16_t) { abort(); }
-String aesDecryptBase64WithIV(const String &, const uint8_t *, const char *, uint16_t) { abort(); }
+static unsigned commandsRun;
+String handleATCommand(const String &, AtSource, size_t)
+{
+    ++commandsRun;
+    return "OK";
+}
+// A cipher only for this test: "<text" stands for the encrypted text.
+static void hexStringToBytes(const char *, uint8_t *key, size_t size) { memset(key, 0, size); }
+String aesEncryptBase64WithIV(const String &text, const uint8_t *, uint16_t) { return "<" + text; }
+String aesDecryptBase64WithIV(const String &text, const uint8_t *, const char *, uint16_t)
+{
+    return text.startsWith("<") ? text.substring(1) : String();
+}
 #include "event.inc"
 #include "messages.inc"
 
@@ -263,10 +273,43 @@ static void checkConcurrent()
     clearHistory();
 }
 
+static void checkCommandsAreText()
+{
+    static const char *const commands[] = {"AT", "AT+RESET", "AT+AT_CMD_MSG=1", "AT+HTTP_PASSWORD=\"x\"", "AT+WIFI0PASS?"};
+    for (const bool encrypted : {false, true})
+    {
+        config.msg_encrypt = encrypted;
+        unsigned number = 40;
+        for (const char *command : commands)
+        {
+            const unsigned before = sends;
+            const std::string id = std::to_string(number++);
+            handleIncomingAPRS(("HS5TQA-1>APRS::W1AW     :" + std::string(encrypted ? "<" : "") + command + "{" + id).c_str());
+            // Stored and acknowledged like any other text, with no other reply.
+            assert(!commandsRun && sends == before + 1);
+            assert(sent == "W1AW>APE32L,WIDE1-1::HS5TQA-1 :ack" + id);
+            const auto *row = std::find_if(slots, slots + PKGLISTSIZE, [&](const msgType &slot) {
+                return slot.text && slot.msgID == number - 1;
+            });
+            assert(row != slots + PKGLISTSIZE && row->rxtx && !strcmp(row->text, command));
+        }
+        clearHistory();
+    }
+    // Encrypted chat still goes both ways.
+    sendAPRSMessage("HS5TQA-1", "hello", true);
+    assert(sent == "W1AW>APE32L,WIDE1-1::HS5TQA-1 :<hello{1");
+    const unsigned before = sends;
+    handleIncomingAPRS("HS5TQA-1>APRS::W1AW     :not encrypted{9");
+    assert(sends == before);
+    config.msg_encrypt = false;
+    clearHistory();
+}
+
 int main()
 {
     checkSnapshots();
     checkRetries();
+    checkCommandsAreText();
     checkWeb();
     checkConcurrent();
     puts("Message history, ACK, retry, page ownership and concurrency passed");

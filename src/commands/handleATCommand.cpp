@@ -2788,10 +2788,7 @@ String handleATCommand(String cmd, AtSource source, size_t replyLimit)
     if (cmd == "AT+AT_CMD_MSG?")
         return String(config.at_cmd_msg ? "1" : "0");
     else if (cmd == "AT+AT_CMD_MSG=1")
-    {
-        config.at_cmd_msg = true;
-        return "OK";
-    }
+        return "ERR"; // Only the web settings can switch it on.
     else if (cmd == "AT+AT_CMD_MSG=0")
     {
         config.at_cmd_msg = false;
