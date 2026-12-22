@@ -218,7 +218,7 @@ int main()
     ax25_decode(&AX25);
     receive(">Last");
     receive(">Full");
-    assert(status.allCount == 7 && status.dropCount == 2 && status.rxCount == 5);
+    assert(status.allCount == 7 && status.dropCount == 2 && status.rxCount == 5 && radioFrames() == 6); // One came from a PC.
     check(">Signal ?RSSI ?SNR ?FREQ", ">Signal   [RSSI:-85.5dBm] [SNR:5.5dBm] [FREQERR:-120Hz]");
     check(">New ?RSSI", ">New [RSSI:-61.0dBm]", 2);
     check(">Ignore ?RSSI", ">Ignore ?RSSI", 0);

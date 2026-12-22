@@ -714,6 +714,8 @@ void FakeWiFi::mode(int mode) { assert(mode == WIFI_OFF); record(Event::WiFiOff)
 bool APRS_radioResting() { return radioRests; }
 bool APRS_radioInUse() { return radioInUse; }
 statusType status{};
+static uint32_t heard = 0;
+uint32_t radioFrames() { return heard; }
 static bool radioReceives = true, radioPinStuck = false;
 uint64_t APRS_wakePins()
 {
@@ -755,7 +757,7 @@ void APRS_resume()
           "The radio goes on without its interrupt");
     if (radioInUse && radioReceives && radioPinHigh && !radioPinStuck)
     {
-        ++status.rxCount; // The next pass of the poll reads the frame.
+        ++heard; // The next pass of the poll reads the frame.
         radioPinHigh = false;
     }
     radioRests = false;
@@ -2047,8 +2049,8 @@ void radioWakesB()
     for (int i = 0; i < 5; ++i)
     {
         frameInSleep = true;
-        const uint32_t packets = status.rxCount;
-        check(!sleep() && status.rxCount == packets + 1, "The packet did not wake the device");
+        const uint32_t packets = heard;
+        check(!sleep() && heard == packets + 1, "The packet did not wake the device");
         frameInSleep = false;
         if (i & 1)
             check(sleep(), "Something else ended the sleep");
@@ -2057,7 +2059,10 @@ void radioWakesB()
     check(!sleep() && !sleep(), "The first two wakes are allowed");
     int whole = 0;
     for (int i = 0; i < 10; ++i)
+    {
+        ++status.rxCount; // A frame from a PC says nothing about the radio.
         whole += sleep();
+    }
     check(whole == 5, "A stuck pin keeps the device awake");
     radioPinStuck = radioPinHigh = false;
     frameInSleep = true;

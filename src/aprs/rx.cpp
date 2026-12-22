@@ -1,8 +1,11 @@
 #include "rx_internal.h"
 #include "app/statistics.h"
+#include <atomic>
 #include <freertos/queue.h>
 
 static QueueHandle_t rxQueue = nullptr;
+static std::atomic<uint32_t> fromRadio{0};
+uint32_t radioFrames() { return fromRadio; }
 
 uint8_t *packetData;
 
@@ -40,6 +43,7 @@ static void queueRxMessage(const AX25FrameView &frame, const rfRxInfoType &rf)
 void aprs_rf_callback(const AX25FrameView &frame)
 {
     extern rfRxInfoType pollRx;
+    ++fromRadio;
     queueRxMessage(frame, pollRx);
 }
 

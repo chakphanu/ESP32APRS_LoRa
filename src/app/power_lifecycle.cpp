@@ -584,7 +584,7 @@ Reason sleepB(const PowerSettings &settings, fw::sensor::ParkClaim &claim,
     esp_sleep_enable_timer_wakeup((uint64_t)settings.sleepSeconds * uS_TO_S_FACTOR);
     esp_sleep_enable_gpio_wakeup();
     {
-        const RadioWake wake(falseWakes.mayArm(status.rxCount) ? APRS_wakePins() : 0);
+        const RadioWake wake(falseWakes.mayArm(radioFrames()) ? APRS_wakePins() : 0);
         esp_light_sleep_start();
         if (wake.raised())
             falseWakes.wokenByRadio();

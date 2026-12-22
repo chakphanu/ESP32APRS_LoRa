@@ -10,7 +10,7 @@ namespace fw::power {
 class FalseWakes
 {
 public:
-    // Before a sleep. packets: received since the start.
+    // Before a sleep. packets: received by radio since the start.
     bool mayArm(uint32_t packets)
     {
         if (woken_)
