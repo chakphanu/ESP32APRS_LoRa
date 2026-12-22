@@ -275,9 +275,11 @@ void finishBootDisplay()
 {
     if (config.oled_enable)
     {
+#if defined(OLED) || defined(ST7735_160x80)
         // Only now, as the button for the factory settings may have changed the mode.
         if (esp_reset_reason() != ESP_RST_DEEPSLEEP)
             showStartWarning();
+#endif
 #ifdef OLED
         if (oledInitialized())
         {

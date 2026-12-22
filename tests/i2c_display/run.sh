@@ -22,3 +22,23 @@ for variant in ST7735_160x80 NV3022B3; do
         test.cpp ../../src/display/boot.cpp ../../src/display/runtime.cpp ../../src/display/driver.cpp ../../src/display/warning.cpp ../../src/display/screens/system.cpp -o "$temp/test"
     "$temp/test" "$variant"
 done
+# A board without a display has no driver, so the start must not need anything of it.
+"${CXX:-c++}" -std=c++17 -Imock -I../../include -I../../src -c ../../src/display/boot.cpp -o "$temp/boot.o"
+"${CXX:-c++}" -std=c++17 -Imock -I../../include -I../../src -c ../../src/display/warning.cpp -o "$temp/warning.o"
+cat > "$temp/plain.cpp" <<'CPP'
+#include "main.h"
+#include "display/runtime.h"
+Configuration config;
+unsigned long millis() { return 0; }
+void delay(unsigned long) {}
+void LED_Status(int, int, int) {}
+bool showDisp;
+long oledSleepTimeout;
+int main()
+{
+    initBootDisplay(0);
+    finishBootDisplay();
+}
+CPP
+"${CXX:-c++}" -std=c++17 -Imock -I../../include -I../../src "$temp/plain.cpp" "$temp/boot.o" "$temp/warning.o" -o "$temp/plain"
+"$temp/plain"
