@@ -25,6 +25,9 @@ struct Tnc2Payload
 };
 
 Tnc2Payload tnc2Payload(const char *raw, size_t length, bool unwrap = true);
+// The station that sent the packet. On APRS-IS a name has up to nine characters, and the SSID
+// may have letters, as in WHO-IS. A name that is no call sign with an optional SSID gives false.
+bool sourceCall(const Tnc2Payload &payload, char (&call)[10]);
 bool objectName(const Tnc2Payload &payload, char (&name)[10]);
 bool mayHaveTelemetry(const Tnc2Payload &payload);
 // Resolve the owner of a frame known to carry telemetry.

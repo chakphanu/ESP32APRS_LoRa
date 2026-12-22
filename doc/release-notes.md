@@ -261,6 +261,12 @@ than half of the queue. Before, it was lost. Two counters mean something else no
 - DROP also counts the packets heard on RF that found no connection in time, no room in the queue, or a server that
   refuses the passcode. An IGate that is often without a network shows more of them than before.
 
+### Packets of stations with letters in the SSID are read
+
+A packet from APRS-IS whose sender has letters after the `-`, such as `WHO-IS` or a D-STAR gateway, was thrown away, so
+the answers of these services never arrived. Now they are listed, shown and answered as any other. An SSID above 15 is
+shown as it is. For the way to RF the rules above hold.
+
 ### A line with a very long SSID no longer overwrites memory
 
 A line of text from APRS-IS, or from LoRa in the text format, with more than four digits after the `-` of a call sign

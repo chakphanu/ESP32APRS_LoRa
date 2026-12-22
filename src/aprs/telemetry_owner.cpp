@@ -1,4 +1,5 @@
 #include "aprs/telemetry_owner.h"
+#include <cctype>
 #include <cstring>
 
 namespace fw::aprs {
@@ -22,6 +23,19 @@ Tnc2Payload tnc2Payload(const char *raw, size_t length, bool unwrap)
     if (unwrap && payload.info && *payload.info == '}')
         payload = readHeader(payload.info + 1, payload.end - payload.info - 1);
     return payload;
+}
+
+bool sourceCall(const Tnc2Payload &payload, char (&call)[10])
+{
+    const size_t length = payload.sourceEnd - payload.source;
+    if (length < 3 || length >= sizeof(call))
+        return false;
+    for (const char *p = payload.source; p < payload.sourceEnd; ++p)
+        if (!isalnum(static_cast<unsigned char>(*p)) && (*p != '-' || p == payload.source || p + 1 == payload.sourceEnd))
+            return false;
+    memcpy(call, payload.source, length);
+    call[length] = 0;
+    return true;
 }
 
 static bool copyName(char (&dest)[10], const char *name, size_t length, bool trim)

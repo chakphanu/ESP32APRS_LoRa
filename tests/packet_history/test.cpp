@@ -816,8 +816,24 @@ void testComments();
 void testMessages();
 void testWeatherUI();
 
+// The sender of a line from APRS-IS, whose SSID may have letters or be above 15.
+static void sourceCalls()
+{
+    const auto source = [](const std::string &line) {
+        char call[10];
+        return fw::aprs::sourceCall(fw::aprs::tnc2Payload(line.data(), line.size(), false), call) ? std::string(call) : "";
+    };
+    for (const char *call : {"WHO-IS", "W1A", "W1AW", "W1AW-15", "W1AW-31", "HS5TQA-DV", "EL-F5ZXY", "K1ABC-3"})
+        assert(source(std::string(call) + ">APRS,TCPIP*,qAC,SERVER::K1ABC-3  :hello") == call);
+    assert(source("WHO-IS>APRS:}K1ABC>APRS:>inner") == "WHO-IS");
+    for (const char *line : {"HS5TQA-100>APRS:>x", "W1>APRS:>x", "-W1AW>APRS:>x", "W1AW->APRS:>x", "W1AW B>APRS:>x", "W1AW*>APRS:>x",
+                             "W1_W>APRS:>x", ">APRS:>x", "W1AW>:>x", "W1AW:>x", "W1AW>APRS", "W1AW>APRS:", "W1AW,WIDE1>APRS:>x", ""})
+        assert(source(line).empty());
+}
+
 int main()
 {
+    sourceCalls();
     const rfRxInfoType info{1, -90, 5, 30};
     auto &record = records[0];
     StationRow top[6];

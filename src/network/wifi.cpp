@@ -6,6 +6,7 @@
 #include "aprs/beacon.h"
 #include "aprs/downlink.h"
 #include "aprs/packet_type.h"
+#include "aprs/telemetry_owner.h"
 #include "commands/bt.h"
 #include "display/queue.h"
 #include "events.h"
@@ -325,7 +326,6 @@ void taskNetwork(void *pvParameters)
     bluetooth_init(); // Initialize Bluetooth if enabled
 #endif
 
-    ax25frame frame;
     char raw[300];
     static fw::aprs::HistoryWorkspace isHistory; // Only taskNetwork uses it.
     for (;;)
@@ -560,25 +560,14 @@ void taskNetwork(void *pvParameters)
                     {
                         const size_t rawSize = strlen(raw);
                         log_d("INET: %s\n", raw);
-                        if (ax25_encode(frame, raw, rawSize) > 0)
+                        const auto packet = fw::aprs::tnc2Payload(raw, rawSize, false);
+                        char srcCall[10];
+                        if (fw::aprs::sourceCall(packet, srcCall))
                         {
-                            if (frame.header[1].ssidChar == true)
-                            {
-                                log_d("INET_INFO: Invalid AX.25 frame, missing SSID bit in header[1]");
-                                continue;
-                            }
                             status.allCount++;
                             status.isCount++;
-                            char srcCall[15];
-                            memset(srcCall, 0, sizeof(srcCall));
-                            uint8_t srcSSID = (uint8_t)frame.header[1].ssid & 0x1F; // Get SSID (lower 5 bits)
-                            srcSSID >>= 1;                                          // SSID is shifted right by 1 bit in AX.25 header
-                            if (srcSSID == 0)
-                                sprintf(srcCall, "%s", frame.header[1].addr);
-                            else
-                                sprintf(srcCall, "%s-%d", frame.header[1].addr, srcSSID);
 
-                            uint16_t type = pkgType(&frame.data[0]);
+                            uint16_t type = pkgType(packet.info);
                             if (type & FILTER_MESSAGE)
                             {
                                 handleIncomingAPRS(raw);

@@ -259,6 +259,14 @@ static void checkReservedReceived()
     assert(sent == "W1AW>APE32L,WIDE1-1::HS5TQA-1 :ack12");
     assert(slots[0].rxtx && slots[0].msgID == 12 && !strcmp(slots[0].text, "a{b"));
     clearHistory();
+    // A station with letters in its SSID: the ack goes to the whole name, and its own is taken.
+    handleIncomingAPRS("WHO-IS>APJIW4,TCPIP*,qAC,AE5PL-JF::W1AW     :Thailand{AB");
+    assert(sent == "W1AW>APE32L,WIDE1-1::WHO-IS   :ackAB" && !strcmp(slots[0].callsign, "WHO-IS"));
+    assert(sendAPRSMessage("WHO-IS", "HS5TQA", false) && slots[1].ack == config.msg_retry);
+    const std::string answer = "WHO-IS>APJIW4,TCPIP*,qAC,AE5PL-JF::W1AW     :ack" + std::to_string(slots[1].msgID);
+    handleIncomingAPRS(answer.c_str());
+    assert(slots[1].ack == -2);
+    clearHistory();
 }
 
 static void checkRejected()

@@ -150,6 +150,10 @@ static void testGate()
     assert(!send("K1ABC-3>APRS::HS1ABC-7 :full"));
     queueFull = false;
     assert(send("K1ABC-3>APRS::HS1ABC-7 :full"));
+    // A sender with letters in its SSID goes by the same rules.
+    assert(send("WHO-IS>APJIW4,TCPIP*,qAC,AE5PL-JF::HS1ABC-7 :Thailand") &&
+           sent.back() == "HS5TQA-12>APE32L,RFONLY:}WHO-IS>APJIW4,TCPIP,HS5TQA-12*::HS1ABC-7 :Thailand");
+    assert(!send("WHO-IS>APJIW4,TCPIP*,qAC,AE5PL-JF::HS1ABC-8 :Thailand") && status.inet2rfNotHeard == 5);
 }
 
 // A message for this device stays off RF, whoever was heard with its call.
