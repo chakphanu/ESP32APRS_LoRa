@@ -13,19 +13,35 @@ const decimal = (value) => (typeof value === "number" ? "= " + value : "");
 // A number that stands for something has its words in choices or on the page.
 const optionsOf = (field) => field.options || choices[field.key]?.map((name, i) => [i, name]).slice(0, field.max + 1);
 
-function input(field, value, id, onchange, nameOf) {
-  const common = { id, onchange }, options = optionsOf(field);
-  if (options)
-    return h("select", common,
-      // A refused value stays visible instead of changing to another one.
-      options.some(([option]) => option === value) ? null : h("option", { value, selected: true }, value + " (!)"),
-      options.map(([option, name]) => h("option", { value: option, selected: option === value }, name || nameOf(option))));
-  if (typeof value === "boolean") return h("input", { ...common, type: "checkbox", className: "switch", checked: value });
-  if (field.hex) return h("input", { ...common, type: "text", autocomplete: "off", value: toHex(value) });
-  if ("min" in field) return h("input", { ...common, type: "number", min: field.min, max: field.max, step: field.step || "any", value });
-  if ("set" in field)
-    return h("input", { ...common, type: "password", autocomplete: "new-password", maxLength: field.max, value: value || "", placeholder: field.set ? text.unchanged : "" });
-  return h("input", { ...common, type: "text", autocomplete: "off", maxLength: field.max, value });
+// The kind of control that a field needs. The limits may change it: a chip has a
+// range for its power and another one has a list.
+const kindOf = (field) => (optionsOf(field) ? "select" : typeof field.value === "boolean" ? "checkbox"
+  : "min" in field && !field.hex ? "number" : "set" in field ? "password" : "text");
+
+function control(kind, id, field) {
+  if (kind === "select") return h("select", { id });
+  return h("input", { id, type: kind, className: kind === "checkbox" ? "switch" : "",
+    autocomplete: kind === "password" ? "new-password" : "off", ...(field.hex || "min" in field ? {} : { maxLength: field.max }) });
+}
+
+// Shows a value and the limits in a control that the user does not work with.
+function put(node, field, value, nameOf) {
+  if (node.type === "checkbox") {
+    node.checked = value;
+    return;
+  }
+  const options = optionsOf(field);
+  if (options) {
+    const all = options.map(([option, name]) => [option, name || nameOf(option)]);
+    // A refused value stays visible instead of changing to another one.
+    if (!options.some(([option]) => option === value)) all.unshift([value, value + " (!)"]);
+    const shown = JSON.stringify(all);
+    if (node.shown !== shown) node.replaceChildren(...all.map(([option, name]) => h("option", { value: option }, name)));
+    node.shown = shown;
+  } else if (node.type === "number") Object.assign(node, { min: field.min, max: field.max, step: field.step || "any" });
+  if ("set" in field) node.placeholder = field.set ? text.unchanged : "";
+  const words = String((field.hex ? toHex(value) : value) ?? "");
+  if (node.value !== words) node.value = words;
 }
 
 function read(node, field) {
@@ -60,33 +76,59 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
     message.className = bad ? "error" : "dim";
   }
 
-  function draw(answer) {
+  // What the device says of a field. The control itself is not touched while the
+  // user is in it or has typed something that is not a change yet: the answer to
+  // an earlier change may come between two keys.
+  function show(row) {
+    const { field } = row, now = value(field.key);
+    row.error.textContent = field.issue ? issues[field.issue] : "";
+    row.line.classList.toggle("refused", Boolean(field.issue));
+    row.late = row.typing || row.node === document.activeElement;
+    if (row.late) return;
+    const kind = kindOf(field);
+    if (row.kind !== kind) {
+      const old = row.node;
+      row.node = control(kind, row.id, field);
+      row.kind = kind;
+      row.node.addEventListener("input", () => { row.typing = true; });
+      row.node.addEventListener("change", () => { row.typing = false; change(field.key); });
+      row.node.addEventListener("blur", () => {
+        row.typing = false;
+        // After the change event, and when the focus is on the next control.
+        setTimeout(() => { if (row.late) show(row); });
+      });
+      old.replaceWith(row.node);
+    }
+    put(row.node, field, now, nameOf);
+    row.unit.textContent = (field.hex ? decimal(now) : field.unit) || "";
+    row.line.hidden = field.active === false;
+  }
+
+  function add(field) {
+    const id = group.replace("/", "-") + "-" + field.key;
+    const row = { id, node: h("span"), unit: h("span", { className: "unit" }), error: h("small", { className: "error" }) };
+    row.line = h("div", { className: "field" }, h("label", { htmlFor: id }, labels[field.key]),
+      h("div", null, row.node, row.unit, helps[field.key] && h("small", null, helps[field.key]), row.error));
+    (field.advanced ? more : list).append(row.line);
+    if (field.advanced) advanced.hidden = false;
+    rows.set(field.key, row);
+    return row;
+  }
+
+  // The answer belongs to the values that were sent with the request. What it
+  // says of a value that the user has changed again meanwhile is out of date.
+  function draw(answer, sent = edits) {
     if (!rows.size) {
       list.replaceChildren();
       more.replaceChildren();
     }
     tag = answer.tag;
     for (const field of answer.fields) {
-      const old = rows.get(field.key);
-      const shown = JSON.stringify([field, edits.get(field.key)]);
-      if (old && old.shown === shown) continue;
-      const id = group.replace("/", "-") + "-" + field.key;
-      const row = { field, shown };
-      const now = edits.has(field.key) ? edits.get(field.key) : field.value;
-      row.node = input(field, now, id, () => change(field.key), nameOf);
-      row.unit = h("span", { className: "unit" }, field.hex ? decimal(now) : field.unit);
-      row.error = h("small", { className: "error" }, field.issue && issues[field.issue]);
-      row.line = h("div", { className: field.issue ? "field refused" : "field", hidden: field.active === false },
-        h("label", { htmlFor: id }, labels[field.key]),
-        h("div", null, row.node, row.unit,
-          helps[field.key] && h("small", null, helps[field.key]), row.error));
-      const focused = old && old.node === document.activeElement;
-      if (old) old.line.replaceWith(row.line);
-      else (field.advanced ? more : list).append(row.line);
-      if (field.advanced) advanced.hidden = false;
+      const row = rows.get(field.key) || add(field);
+      row.field = field;
+      if (edits.get(field.key) !== sent.get(field.key)) field.issue = undefined;
+      show(row);
       if (field.advanced && field.issue) advanced.open = true;
-      if (focused) row.node.focus();
-      rows.set(field.key, row);
     }
     save.disabled = undo.disabled = !edits.size;
     onDraw(value);
@@ -94,8 +136,9 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
 
   // Asks for the limits that belong to the values in the form. Nothing is stored.
   async function check() {
+    const sent = new Map(edits);
     try {
-      draw(await api("POST", path + "/check", values()));
+      draw(await api("POST", path + "/check", values()), sent);
     } catch (e) {
       say(e.message, true);
     }
@@ -105,11 +148,12 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
     const row = rows.get(key);
     const now = read(row.node, row.field);
     edits.set(key, now);
-    row.shown = ""; // so an undo draws it again
     if (row.field.hex) {
       row.node.value = toHex(now);
       row.unit.textContent = decimal(now);
     }
+    // The device has not seen the new value yet.
+    row.field.issue = undefined;
     row.error.textContent = "";
     row.line.classList.remove("refused");
     say("");

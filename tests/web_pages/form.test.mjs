@@ -1,0 +1,160 @@
+// web/form.js with a device that answers when the test lets it.
+import assert from "node:assert/strict";
+import { document, byId, button, type, leave, pick, submit, settle } from "./dom.mjs";
+const { settingsForm } = await import(process.env.WEB + "/form.js");
+
+// A device with one group. The limits of freq follow the offset, those of sf the mode.
+let stored, version, sent, hold;
+const device = () => {
+  stored = { mode: 1, chip: 4, freq: 433.775, freq_offset: 0, preamble: 8, sync: 18, sf: 12, power: 10 };
+  version = 1;
+  sent = [];
+  hold = null;
+};
+function describe(values) {
+  const range = (key, min, max, more) => ({
+    key, value: values[key], min, max, ...more, ...(values[key] >= min && values[key] <= max ? {} : { issue: "out_of_range" }) });
+  return [
+    { key: "chip", value: values.chip, drives: true, options: [[4, "SX1262"], [9, "SX1278"]] },
+    { key: "mode", value: values.mode, drives: true, options: [[1, "LoRa"], [3, "AIS"]] },
+    range("freq", 150 + values.freq_offset / 1e6, 960 + values.freq_offset / 1e6, { unit: "MHz" }),
+    range("freq_offset", -1e6, 1e6, { unit: "Hz", drives: true, step: 1 }),
+    range("preamble", 5, 65535, { step: 1, advanced: true }),
+    range("sync", 0, 255, { hex: true, step: 1 }),
+    range("sf", 6, 12, { step: 1, ...(values.mode === 1 ? {} : { active: false }) }),
+    values.chip === 9 ? { key: "power", value: values.power, options: [[10], [17], [20]], ...([10, 17, 20].includes(values.power) ? {} : { issue: "not_an_option" }) }
+      : range("power", -9, 22, { step: 1 }),
+  ];
+}
+globalThis.fetch = async (url, { method, headers, body }) => {
+  sent.push([method, url.split("settings/")[1], body && JSON.parse(body).values, headers["If-Match"]]);
+  // The device has taken the request; its answer may take long.
+  let status = 200, answer;
+  const now = { ...stored, ...(body ? JSON.parse(body).values : {}) }, tag = () => String(version);
+  if (method !== "PATCH") answer = { tag: tag(), fields: describe(now) };
+  else if (headers["If-Match"] !== `"${version}"`) [status, answer] = [412, { tag: tag(), error: "changed elsewhere", fields: describe(stored) }];
+  else if (describe(now).some((field) => field.issue && field.key in JSON.parse(body).values))
+    [status, answer] = [422, { tag: tag(), error: "refused", fields: describe(now) }];
+  else {
+    stored = now;
+    version++;
+    answer = { tag: tag(), saved: true, applied: true, fields: describe(now) };
+  }
+  const words = JSON.stringify(answer);
+  if (hold) await hold;
+  return new Response(words, { status });
+};
+const slow = () => { let go; hold = new Promise((done) => { go = done; }); return async () => { hold = null; go(); await settle(); }; };
+
+const at = (key) => byId("radio-" + key);
+const row = (key) => { let node = at(key); while (!node.classList.contains("field")) node = node.parent; return node; };
+const status = () => [...document.body.all()].find((n) => n.getAttribute("role") === "status").textContent;
+async function open(options) {
+  device();
+  const form = settingsForm("radio", "Radio", options);
+  document.body.replaceChildren(form.node);
+  await settle();
+  return form;
+}
+async function save(node) { submit(node); await settle(); }
+
+// The answer to a check comes while the user types the next value.
+{
+  await open();
+  type(at("freq_offset"), "500");
+  leave(at("freq_offset"));
+  const answer = slow(), freq = at("freq");
+  await settle();
+  for (const words of ["4", "43", "434"]) type(freq, words);
+  await answer();
+  assert.equal(at("freq"), freq, "the control in use stays");
+  assert.equal(freq.value, "434");
+  for (const words of ["434.", "434.5", "434.52", "434.525"]) type(freq, words);
+  leave(freq);
+  await settle();
+  assert.equal(freq.value, "434.525");
+  assert.equal(freq.max, 960.0005, "the new limits come when the field is left");
+  await save(freq);
+  assert.deepEqual(sent.at(-1).slice(0, 3), ["PATCH", "radio", { freq_offset: 500, freq: 434.525 }]);
+  assert.equal(stored.freq, 434.525);
+  assert.equal(status(), "Saved");
+}
+// Typed text is kept also when the focus is lost without a change event.
+{
+  await open();
+  type(at("freq"), "434.5");
+  document.activeElement = document.body;
+  pick(at("mode"), 3);
+  await settle();
+  assert.equal(at("freq").value, "434.5");
+}
+// Limits that arrive for a focused control wait, and an unchanged field follows the device.
+{
+  await open();
+  const answer = slow();
+  pick(at("chip"), 9);
+  at("power").focus();
+  await settle();
+  await answer();
+  assert.equal(at("power").type, "number");
+  document.body.focus();
+  await settle();
+  assert.equal(at("power").tagName, "SELECT");
+  assert.deepEqual(at("power").options.map((o) => o.textContent), ["10", "17", "20"]);
+}
+// Hidden rows, and a refused value that stays visible.
+{
+  await open();
+  pick(at("mode"), 3);
+  await settle();
+  assert.ok(row("sf").hidden && !row("freq").hidden);
+  type(at("power"), "19");
+  leave(at("power"));
+  pick(at("chip"), 9);
+  await settle();
+  assert.equal(at("power").value, "19");
+  assert.deepEqual(at("power").options.map((o) => o.textContent), ["19 (!)", "10", "17", "20"]);
+  assert.ok(row("power").classList.contains("refused") && row("power").textContent.includes("Not possible"));
+  await save(at("power"));
+  assert.equal(status(), "refused");
+  assert.equal(stored.power, 10);
+  pick(at("power"), 17);
+  assert.ok(!row("power").classList.contains("refused"));
+  await save(at("power"));
+  assert.deepEqual(stored, { ...stored, power: 17, chip: 9, mode: 3 });
+}
+// An error in the closed part opens it. Undo brings back what is stored.
+{
+  await open();
+  const closed = [...document.body.all()].find((n) => n.tagName === "DETAILS");
+  assert.ok(!closed.open);
+  type(at("preamble"), "2");
+  leave(at("preamble"));
+  await save(at("preamble"));
+  assert.ok(closed.open && row("preamble").classList.contains("refused"));
+  type(at("sync"), "0x34");
+  leave(at("sync"));
+  assert.ok(row("sync").textContent.includes("= 52"));
+  button("Undo").click();
+  await settle();
+  assert.equal(at("preamble").value, "8");
+  assert.equal(at("sync").value, "0x12");
+  assert.ok(button("Save").disabled && button("Undo").disabled && !row("preamble").classList.contains("refused"));
+}
+// Somebody else saved first: nothing is lost on either side.
+{
+  await open();
+  stored.sf = 9;
+  version++;
+  type(at("preamble"), "10");
+  leave(at("preamble"));
+  await save(at("preamble"));
+  assert.deepEqual(sent.at(-1), ["PATCH", "radio", { preamble: 10 }, '"1"']);
+  assert.equal(status(), "changed elsewhere");
+  assert.equal(at("sf").value, "9");
+  assert.equal(at("preamble").value, "10");
+  assert.ok(!button("Save").disabled);
+  await save(at("preamble"));
+  assert.deepEqual([stored.sf, stored.preamble], [9, 10]);
+}
+console.log("Settings form passed");
