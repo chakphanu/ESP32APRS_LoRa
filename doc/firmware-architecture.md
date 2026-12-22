@@ -38,7 +38,7 @@ header ภายในโมดูลอยู่ข้างไฟล์ที�
 | Sensor ในเครื่อง | `sensors/battery.cpp`, `cpu_temperature.cpp`, `gnss.cpp`, `logic.cpp`, `pulse.cpp` | อ่านแบตเตอรี่ อุณหภูมิชิป ดาวเทียม ขาดิจิทัล และตัวนับ pulse แยกตามแหล่งข้อมูล |
 | ADC และพัดลม | `sensors/adc.cpp`, `ntc.cpp`, `fan.cpp` | รวมการอ่านขา ใช้ [ADC owner](benchmarks/phase4-sensor-adc.md) ร่วมกับแบตเตอรี่และพัดลม ใช้สมการ NTC เดียวกัน |
 | สภาพอากาศ | `weather/adapter.cpp`, `weather/fields.cpp`, `weather/rain.cpp`, `weather/aprs.cpp`, `weather/json.cpp`, `include/weather/report.h`, `aprs/weather_report.cpp` | taskAPRS เป็นเจ้าของรอบ WX, ประวัติและ `ReportFrame` เลื่อนประวัติครั้งเดียวต่อรอบแล้ว render APRS, MQTT และ log จาก frame เดียว ดู[ขอบเขต](firmware-weather.md) และ[การส่งข้อมูลข้าม task](sensor-weather-design.md) |
-| Display | `display/boot.cpp`, `display/queue.cpp`, `display/popup.cpp`, `display/compass.cpp`, `display/screens/` | คิวเป็นเจ้าของสำเนา แต่ละหน้าคอมไพล์แยกกัน ใช้ font และ bitmap ร่วมจาก `display/fonts.cpp` และ `display/icons.cpp` |
+| Display | `display/boot.cpp`, `display/queue.cpp`, `display/popup.cpp`, `popup_view.cpp`, `popup_layout.h`, `display/compass.cpp`, `display/screens/` | คิวเป็นเจ้าของสำเนา [popup](benchmarks/phase5-popup.md) จัดข้อความใน `popup_view.cpp` แบบ Sans-I/O เก็บตำแหน่งของแต่ละจอใน `popup_layout.h` และวาดใน `popup.cpp` แต่ละหน้าคอมไพล์แยกกัน ใช้ font และ bitmap ร่วมจาก `display/fonts.cpp` และ `display/icons.cpp` |
 
 บน 1W [Fan FSM](benchmarks/phase4-fan.md) อยู่ใน `src/sensors/fan_fsm.h`
 ใช้ helper กลางของโครงการ `fan.cpp` เป็น adapter ที่อ่าน NTC และสั่ง PWM
