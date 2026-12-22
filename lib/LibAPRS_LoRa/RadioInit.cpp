@@ -177,17 +177,17 @@ static bool initRadio(const RadioPort &port, const RadioSetup &s, const Configur
         {
             if (useFifo)
             { // Use DIO1 pin connected for fifo interrupt
-                if (port.fifoTask == NULL)
-                {
+                // Without its worker the receiver could not be read or released.
+                if (port.fifoTask == NULL &&
                     xTaskCreatePinnedToCore(
                         port.fifoWorker,   /* Function to implement the task */
                         port.fifoTaskName, /* Name of the task */
-                        2048,           /* Stack size in words */
-                        NULL,           /* Task input parameter */
-                        5,              /* Priority of the task */
+                        2048,              /* Stack size in bytes */
+                        NULL,              /* Task input parameter */
+                        5,                 /* Priority of the task */
                         &port.fifoTask,    /* Task handle. */
-                        0);             /* Core where the task should run */
-                }
+                        0) != pdPASS)      /* Core where the task should run */
+                    return setupFailed(port, RADIOLIB_ERR_MEMORY_ALLOCATION_FAILED);
                 hal->setFifoFullAction(port.onFifo);
                 if (port.onFifoTxDone)
                     port.slot.attachFifoTxDone(*hal, s.dio0, port.onFifoTxDone);

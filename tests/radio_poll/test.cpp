@@ -794,6 +794,57 @@ static void refusedPower()
                 }
 }
 
+// Without the FIFO worker an SX127x could neither receive nor give the receiver
+// free for a transmit. No memory for it ends the setup like a lost chip.
+static void fifoWorkerMissing()
+{
+    failuresExpected = true;
+    for (int channel = 1; channel <= radioCount; channel++)
+        for (const int mode : {RF_MODE_G3RUH, RF_MODE_GFSK})
+        {
+            auto &radio = radios[channel - 1];
+            configureLora(false); // Ends the worker of the case before.
+            init();
+            tick(60000);
+            poll("reports of the case before");
+            tick(60000);
+            const RadioConfig first = config.rf;
+            configure(mode, RF_SX1278, true, true);
+            if (channel == 2)
+                config.rf = first; // Only the radio under test has the worker.
+            errorLogs = 0;
+            noTaskMemory = true;
+            const unsigned receives = radio.receives, begins = radio.begins;
+            assert(!initChannel(channel));
+            failurePass("failed");
+            assert(radio.receives == receives && radio.begins == begins + 1 && errorLogs == 1);
+            sendFresh(channel, shortPacket);
+            poll("dropped");
+            assert(!sentOn(channel) && !txBusy(channel));
+            tick(30000);
+            poll("retry fails");
+            assert(radio.receives == receives && radio.begins == begins + 2);
+            noTaskMemory = false;
+            tick(30000);
+            poll("retry succeeds");
+            assert(radio.receives == receives + 1 && radio.begins == begins + 3);
+            if (mode == RF_MODE_G3RUH)
+            {
+                const int before = rxCallbacks;
+                inject(channel, fixtureG3ruh(secondPacket), true);
+                poll("receives through the worker");
+                assert(rxCallbacks == before + 1);
+            }
+            sendFresh(channel, shortPacket);
+            poll("transmits");
+            assert(sentOn(channel));
+#ifdef RF2
+            if (channel == 2)
+                finishRf2();
+#endif
+        }
+}
+
 // The same codes from startReceive(): the radio listens as if it had started.
 static void doubtfulRearm()
 {
@@ -1180,6 +1231,7 @@ static const std::map<std::string, void (*)()> cases{
     {"failed-restore", failedRestore},
     {"refused-setting", refusedSetting},
     {"refused-power", refusedPower},
+    {"fifo-worker-missing", fifoWorkerMissing},
     {"one-slow-register", oneSlowRegister},
     {"doubtful-rearm", doubtfulRearm},
     {"doubtful-restore", doubtfulRestore},

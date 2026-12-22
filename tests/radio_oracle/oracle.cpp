@@ -51,8 +51,10 @@ uint8_t spiTransfer(uint8_t out){
     return chip.absent || chip.inReset()?0:0x22;
 }
 void detachInterrupt(int pin){printf("detach %d\n",pin);}
+static bool noTaskMemory=false;
 int xTaskCreatePinnedToCore(void (*fn)(void *),const char *name,unsigned stack,void *arg,int priority,TaskHandle_t *out,int core){
     int channel=strcmp(name,"taskADDFifo1")==0?2:1;
+    if(noTaskMemory)return errCOULD_NOT_ALLOCATE_REQUIRED_MEMORY;
     auto &worker=workers[channel-1];
     assert(!worker.fn);
     worker={fn,arg,channel};*out=&worker;
