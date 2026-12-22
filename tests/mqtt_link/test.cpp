@@ -7,6 +7,7 @@
 
 using fw::network::mqttConnected;
 using fw::network::mqttPublish;
+using fw::network::mqttRefused;
 using fw::network::mqttReconnect;
 using Lines = std::vector<std::string>;
 
@@ -77,7 +78,8 @@ static void connecting()
     settingsBusy = true;
     service();
     settingsBusy = false;
-    assert(!clientMQTT.attempts && !mqttConnected() && !mqttPublish("a", "b"));
+    // Without a link nothing is refused.
+    assert(!clientMQTT.attempts && !mqttConnected() && !mqttPublish("a", "b") && !mqttRefused());
     service();
     assert(mqttConnected() && sent() == greeting);
 
@@ -137,7 +139,8 @@ static void sending()
         assert(mqttPublish("t", std::to_string(i)));
         expected.push_back("t " + std::to_string(i));
     }
-    assert(!mqttPublish("t", "8"));
+    const uint32_t refused = mqttRefused();
+    assert(!mqttPublish("t", "8") && mqttRefused() == refused + 1);
     service();
     assert(sent() == expected && mqttPublish("t", "9"));
     service();

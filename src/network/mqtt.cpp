@@ -44,8 +44,11 @@ void received(char *topic, uint8_t *payload, unsigned int length)
 bool MqttLink::publish(std::string_view topic, std::string_view payload)
 {
     portENTER_CRITICAL(&mux);
-    const bool queued = online && queue.push(topic, payload);
+    const bool up = online;
+    const bool queued = up && queue.push(topic, payload);
     portEXIT_CRITICAL(&mux);
+    if (up && !queued)
+        ++refusals;
     return queued;
 }
 
@@ -154,11 +157,12 @@ bool mqttPublish(std::string_view topic, std::string_view payload)
 {
     const bool queued = mqttLink.publish(topic, payload);
     if (!queued)
-        log_w("MQTT queue refused a message of %u bytes", unsigned(payload.size()));
+        log_w("MQTT message of %u bytes dropped, %u refused since the start", unsigned(payload.size()), unsigned(mqttRefused()));
     return queued;
 }
 
 bool mqttConnected() { return mqttLink.connected(); }
+uint32_t mqttRefused() { return mqttLink.refused(); }
 void mqttReconnect() { mqttLink.reconnect(); }
 
 } // namespace fw::network

@@ -25,6 +25,7 @@ public:
     // Any task. False drops the message: offline, too long or no free slot.
     bool publish(std::string_view topic, std::string_view payload);
     bool connected() const { return online; }
+    uint32_t refused() const { return refusals; }
     // Any task. The owner closes the connection and applies the settings.
     void reconnect() { resetRequested = true; }
 
@@ -65,6 +66,7 @@ private:
     Settings settings{};
     std::atomic<bool> online{false};
     std::atomic<bool> resetRequested{false};
+    std::atomic<uint32_t> refusals{0};
     portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED; // For queue, and online with it.
     Queue queue;
 };
