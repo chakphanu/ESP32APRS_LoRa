@@ -22,8 +22,8 @@ largest: rfBW 83945.5000
 largest: rfSF 4
 largest: rfCR 72
 largest: rfSync 49
-largest: rfPwr 77    <not aprs-lora-ht t-beam-s3-1w t-beam-s3-bpf>
-largest: rfPwr 1    <aprs-lora-ht t-beam-s3-1w t-beam-s3-bpf>
+largest: rfPwr 77    <not t-beam-s3-bpf>
+largest: rfPwr 1    <t-beam-s3-bpf>
 largest: rfPA 28
 largest: rfMaxPwr 29
 largest: rfPream 56
@@ -267,7 +267,7 @@ largest: pwrEn true
 largest: pwrMode 51
 largest: pwrSleep 28911
 largest: pwrStanby 7523
-largest: pwrSleepAct 96
+largest: pwrSleepAct 1
 largest: pwrIO 1
 largest: pwrIOAct true
 largest: btSlave true    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
@@ -609,7 +609,7 @@ input: pwrEn false | false | true | true | true | true | true | true | true | tr
 input: pwrMode 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
 input: pwrSleep 600 | 600 | 600 | 200 | 40000 | 600 | 600 | 600 | 600 | 600 | 600
 input: pwrStanby 0 | 0 | 0 | 200 | 40000 | 0 | 0 | 1 | 7 | 0 | 0
-input: pwrSleepAct 0 | 0 | 0 | 200 | 0 | 0 | 0 | 1 | 7 | 0 | 0
+input: pwrSleepAct 0 | 0 | 0 | 136 | 0 | 0 | 0 | 1 | 7 | 0 | 0
 input: pwrIO 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | 7 | 0 | 0    <not bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 input: pwrIO 0 | 0 | -1 | 0 | 0 | 0 | 0 | 1 | -1 | 0 | 0    <bv5dj-board esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
 input: pwrIOAct false | false | true | true | true | true | true | true | true | true | true
