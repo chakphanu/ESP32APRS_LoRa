@@ -317,7 +317,7 @@ export const helps = {
 };
 export const issues = {
   wrong_type: "This is not a valid value.", out_of_range: "Outside the possible range.",
-  not_an_option: "Not possible with the present settings.", too_long: "Too long.", bad_text: "Contains a character that is not allowed here.", missing: "Must not be empty.", too_short: "Too short.", bad_address: "This is not an address like 192.168.1.2.", bad_key: "This is not a key. It has 44 characters and ends with =.", bad_pin: "The chip has no such pin, or its flash memory is on it.",
+  not_an_option: "Not possible with the present settings.", too_long: "Too long.", bad_text: "Contains a character that is not allowed here.", missing: "Must not be empty.", too_short: "Too short.", bad_address: "This is not an address like 192.168.1.2.", bad_key: "This is not a key. It has 44 characters and ends with =.", bad_pin: "The chip has no such pin, or its memory is on it.",
 };
 
 // By the number of the option. LOW and HIGH, Fix and GPS are those of a switch.
