@@ -124,6 +124,7 @@ static void checkRuleMatrix()
             const RadioStatus shown = link.status();
             assert(shown.state == link.state() && !shown.receiveOnly);
             assert(shown.code == (states[s] == LinkState::Failed || (accepted && events[e] == LinkEvent::Fail) ? -2 : 0));
+            assert(shown.lost == (shown.code != 0)); // Also while Off, until it receives.
         }
 }
 

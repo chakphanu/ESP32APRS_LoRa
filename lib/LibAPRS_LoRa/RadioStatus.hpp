@@ -2,8 +2,7 @@
 
 #include <stdint.h>
 
-// What other tasks may know about a radio. For display only: nothing in the
-// library decides by it.
+// What other tasks may know about a radio. Nothing in the library decides by it.
 namespace fw::radio {
 
 // Paused: the receiver is disarmed and the poll owns the chip. A pass must
@@ -19,6 +18,7 @@ struct RadioStatus {
     LinkState state;
     bool receiveOnly; // The setup refused the TX power: frames to send are dropped.
     int16_t code;     // RadioLib code that explains Failed or receiveOnly, else 0.
+    bool lost = false; // It has failed and not received since: Failed, or Off after that.
 };
 
 } // namespace fw::radio

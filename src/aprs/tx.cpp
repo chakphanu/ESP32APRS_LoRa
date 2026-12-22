@@ -44,11 +44,11 @@ bool suppressDigi(const AX25Msg &packet, const DigiKey &key)
     return suppress;
 }
 
-// The channels whose radio is Failed. It keeps one frame until it is set up again,
+// The channels whose radio has failed. It keeps one frame until it is set up again,
 // which can take the whole age limit of a packet, or never happen.
 static uint8_t failedChannels()
 {
-    const auto failed = [](uint8_t radio) { return APRS_radioStatus(radio).state == fw::radio::LinkState::Failed; };
+    const auto failed = [](uint8_t radio) { return APRS_radioStatus(radio).lost; };
     uint8_t channels = failed(1) ? RF_CHANNEL : 0;
 #ifdef RF2
     if (failed(2))
@@ -216,6 +216,8 @@ void pkgTxSend()
     static int nextSlot = 0;
     const int start = nextSlot;
     const uint8_t failed = failedChannels();
+    // A radio that rests can take as long.
+    const uint8_t late = APRS_radioResting() ? static_cast<uint8_t>(~INET_CHANNEL) : failed;
     for (int n = 0; txQueue && n < PKGTXSIZE; ++n)
     {
         const int i = (start + n) % PKGTXSIZE;
@@ -239,8 +241,8 @@ void pkgTxSend()
             pending &= ~RF_CHANNEL;
         if (!config.igate_en)
             pending &= ~INET_CHANNEL;
-        // Preserve RF-first ordering for packets routed to both outputs, unless RF1 failed.
-        if ((pending & INET_CHANNEL) && !(pending & RF_CHANNEL & ~failed) && aprsUplinkActive())
+        // Preserve RF-first ordering for packets routed to both outputs, unless RF1 is late.
+        if ((pending & INET_CHANNEL) && !(pending & RF_CHANNEL & ~late) && aprsUplinkActive())
         {
             if (sendQueuedInternet(entry))
                 pending &= ~INET_CHANNEL;

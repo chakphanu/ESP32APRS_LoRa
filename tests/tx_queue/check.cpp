@@ -50,10 +50,13 @@ static bool rejectEncode;
 static std::vector<std::string> rf;
 static uint32_t rfQueuedMs;
 static bool radioFailed[2] = {};
+static bool resting = false; // Asleep: every radio is Off then.
+bool APRS_radioResting() { return resting; }
 fw::radio::RadioStatus APRS_radioStatus(uint8_t channel)
 {
     using fw::radio::LinkState;
-    return {radioFailed[channel - 1] ? LinkState::Failed : LinkState::Listening, false, 0};
+    const bool failed = radioFailed[channel - 1];
+    return {resting ? LinkState::Off : failed ? LinkState::Failed : LinkState::Listening, false, 0, failed};
 }
 bool APRS_txUnderWay(uint8_t channel)
 {
@@ -356,6 +359,39 @@ static void testSettingUp()
 #endif
 }
 
+// In a rest a packet for both ways goes to the Internet at once and keeps its place and
+// its age for the radio. The device may sleep on when only a failed radio waits for it.
+static void testRest()
+{
+    rf.clear();
+    aprsClient = Socket{};
+    resting = ax25_stateTx = true; // The library has a frame, so no other can follow.
+    const uint32_t made = millis();
+    assert(push(line, RF_CHANNEL | INET_CHANNEL));
+    pollAfter(100);
+    assert(aprsClient.output == line + "\r\n" && rf.empty() && !txIdle());
+    // A full queue gives nothing up for a rest, which may be short.
+    while (push(line + "x", RF_CHANNEL))
+        ;
+    pollAfter(100);
+    assert(!push(line, RF_CHANNEL));
+    radioFailed[0] = true;
+    ax25_stateTx = false; // The library has dropped it.
+    assert(txIdle());
+    radioFailed[0] = false;
+    assert(!txIdle());
+    resting = false;
+    while (!txIdle())
+    {
+        const size_t before = rf.size();
+        pollAfter();
+        assert(rf.size() == before || rf.back() != line || rfQueuedMs == made);
+        if (ax25_stateTx)
+            finish();
+    }
+    assert(rf.size() == PKGTXSIZE && std::count(rf.begin(), rf.end(), line) == 1);
+}
+
 // A failed radio keeps one frame. That stops neither the Internet nor other packets,
 // and nothing stays awake for it.
 static void testFailedRadio()
@@ -460,6 +496,7 @@ int main()
     testRetry();
     testSettingUp();
     testFailedRadio();
+    testRest();
     testConcurrentProducers();
 #ifdef RF2
     constexpr int radios = 2;

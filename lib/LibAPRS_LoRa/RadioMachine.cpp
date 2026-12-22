@@ -180,14 +180,14 @@ void RadioMachine::publish()
 {
     const int16_t code = failure_ ? failure_ : powerRefusal_;
     published_.store(static_cast<uint32_t>(static_cast<uint16_t>(code)) << 16 |
-                     (powerRefusal_ ? 1u << 8 : 0) | static_cast<uint32_t>(state()),
+                     (powerRefusal_ ? 1u << 8 : 0) | (lost() ? 1u << 9 : 0) | static_cast<uint32_t>(state()),
                      std::memory_order_relaxed);
 }
 
 RadioStatus RadioMachine::status() const
 {
     const uint32_t word = published_.load(std::memory_order_relaxed);
-    return {static_cast<LinkState>(word & 0xFF), (word & 1u << 8) != 0, static_cast<int16_t>(word >> 16)};
+    return {static_cast<LinkState>(word & 0xFF), (word & 1u << 8) != 0, static_cast<int16_t>(word >> 16), (word & 1u << 9) != 0};
 }
 
 Refusals RadioMachine::takeRefusals(uint32_t nowMs)
