@@ -86,6 +86,7 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
     const { field } = row, now = value(field.key);
     row.error.textContent = field.issue ? issues[field.issue] : "";
     row.line.classList.toggle("refused", Boolean(field.issue));
+    row.node.ariaInvalid = field.issue ? "true" : null;
     row.late = row.typing || row.node === document.activeElement;
     if (row.late) return;
     const kind = kindOf(field);
@@ -103,15 +104,17 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
       old.replaceWith(row.node);
     }
     put(row.node, field, now, nameOf);
+    row.node.ariaInvalid = field.issue ? "true" : null;
+    row.node.setAttribute("aria-describedby", (helps[field.key] ? row.id + "-help " : "") + row.id + "-error");
     row.unit.textContent = (field.hex ? decimal(now) : field.unit) || "";
     row.line.hidden = field.active === false;
   }
 
   function add(field) {
     const id = group.replace("/", "-") + "-" + field.key;
-    const row = { id, node: h("span"), unit: h("span", { className: "unit" }), error: h("small", { className: "error" }) };
+    const row = { id, node: h("span"), unit: h("span", { className: "unit" }), error: h("small", { id: id + "-error", className: "error" }) };
     row.line = h("div", { className: "field" }, h("label", { htmlFor: id }, labels[field.key]),
-      h("div", null, row.node, row.unit, helps[field.key] && h("small", null, helps[field.key]), row.error));
+      h("div", null, row.node, row.unit, helps[field.key] && h("small", { id: id + "-help" }, helps[field.key]), row.error));
     (field.advanced ? more : list).append(row.line);
     if (field.advanced) advanced.hidden = false;
     rows.set(field.key, row);
@@ -157,6 +160,7 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
     }
     // The device has not seen the new value yet.
     row.field.issue = undefined;
+    row.node.ariaInvalid = null;
     row.error.textContent = "";
     row.line.classList.remove("refused");
     say("");

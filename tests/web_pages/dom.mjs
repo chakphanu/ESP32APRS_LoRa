@@ -81,7 +81,11 @@ class Element extends EventTarget {
     document.activeElement = this;
     last.dispatchEvent(new Event("blur"));
   }
-  click() { if (!this.disabled) this.dispatchEvent(new Event("click")); }
+  click() {
+    if (this.disabled) return;
+    this.focus();
+    this.dispatchEvent(new Event("click"));
+  }
   * all() { for (const n of this.children) { yield n; yield* n.all(); } }
 }
 

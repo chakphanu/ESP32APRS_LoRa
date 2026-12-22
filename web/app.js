@@ -22,10 +22,17 @@ function toggleTheme() {
   root.dataset.theme = localStorage.theme = (root.dataset.theme || dark) === "dark" ? "light" : "dark";
 }
 
+const burger = h("button", { className: "burger", ariaLabel: text.menu, ariaExpanded: "false",
+  onclick: () => openMenu(!document.body.classList.contains("open")) }, "\u2261");
+function openMenu(open) {
+  document.body.classList.toggle("open", open);
+  burger.ariaExpanded = String(open);
+}
+
 async function show() {
   const wanted = location.hash.slice(2);
   const name = pages.some((p) => p[0] === wanted && !p[1]) ? wanted : start;
-  document.body.classList.remove("open");
+  openMenu(false);
   for (const link of links.children) link.ariaCurrent = link.hash === "#/" + name ? "page" : null;
   const last = main.firstChild;
   const page = h("div", { className: "page" }, text.loading);
@@ -59,7 +66,7 @@ function drawState(now) {
 if (localStorage.theme) root.dataset.theme = localStorage.theme;
 document.body.append(
   h("header", null,
-    h("button", { className: "burger", ariaLabel: text.menu, onclick: () => document.body.classList.toggle("open") }, "\u2261"),
+    burger,
     host, version, h("button", { onclick: toggleTheme }, text.theme)),
   h("nav", null, state, links), main);
 

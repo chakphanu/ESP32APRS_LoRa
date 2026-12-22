@@ -97,5 +97,11 @@ answers.set("system", [200, '{"host":"x","version":"1","radio2":false}']);
 button("Try again").click();
 for (let i = 0; i < 8; i++) await settle();
 assert.ok(!main.textContent.includes("could not") && main.textContent.includes("Receiving"), main.textContent);
+const burger = [...document.body.all()].find((n) => n.className === "burger");
+for (const open of ["false", "true", "false"]) {
+  assert.equal(burger.ariaExpanded, open);
+  assert.equal(document.body.classList.contains("open"), open === "true");
+  burger.click();
+}
 console.log("API client and page loader passed");
 process.exit(0);

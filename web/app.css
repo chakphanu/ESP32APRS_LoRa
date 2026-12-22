@@ -3,6 +3,7 @@
   --bg: #f4f6f8;
   --card: #ffffff;
   --line: #d8dee4;
+  --edge: #7c8793;
   --text: #1b2430;
   --dim: #5b6875;
   --accent: #0a63b0;
@@ -16,6 +17,7 @@
     --bg: light-dark(#f4f6f8, #12161b);
     --card: light-dark(#ffffff, #1b2128);
     --line: light-dark(#d8dee4, #313a44);
+    --edge: light-dark(#7c8793, #6f7c89);
     --text: light-dark(#1b2430, #e4e9ef);
     --dim: light-dark(#5b6875, #97a4b1);
     --accent: light-dark(#0a63b0, #5cb0ff);
@@ -59,6 +61,7 @@ dt { color: var(--dim); }
 dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 button, input, select { font: inherit; color: inherit; min-height: 2.5rem; padding: .3rem .7rem; background: var(--bg); border: 1px solid var(--line); border-radius: .5rem; }
+input, select { border-color: var(--edge); }
 button { cursor: pointer; }
 button:disabled { opacity: .5; cursor: default; }
 .primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }

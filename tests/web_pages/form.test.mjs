@@ -115,11 +115,16 @@ async function save(node) { submit(node); await settle(); }
   assert.equal(at("power").value, "19");
   assert.deepEqual(at("power").options.map((o) => o.textContent), ["19 (!)", "10", "17", "20"]);
   assert.ok(row("power").classList.contains("refused") && row("power").textContent.includes("Not possible"));
+  // A screen reader finds the reason and the help from the control.
+  assert.equal(at("power").ariaInvalid, "true");
+  const words = at("power").getAttribute("aria-describedby").split(" ").map((id) => byId(id).textContent);
+  assert.ok(words.at(-1).includes("Not possible"));
+  assert.ok(at("freq").getAttribute("aria-describedby").split(" ").every(byId) && !at("freq").ariaInvalid);
   await save(at("power"));
   assert.equal(status(), "refused");
   assert.equal(stored.power, 10);
   pick(at("power"), 17);
-  assert.ok(!row("power").classList.contains("refused"));
+  assert.ok(!row("power").classList.contains("refused") && !at("power").ariaInvalid);
   await save(at("power"));
   assert.deepEqual(stored, { ...stored, power: 17, chip: 9, mode: 3 });
 }
