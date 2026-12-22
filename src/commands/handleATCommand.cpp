@@ -54,6 +54,27 @@ static std::optional<String> radioPin(const char *cmd, const char *prefix, Radio
     return std::nullopt;
 }
 
+// Settings that never did anything. Old scripts still get the answers of a device that
+// has just started.
+static const char *unusedSetting(const char *cmd)
+{
+    static constexpr struct { const char *name, *value; bool flag; } unused[] = {
+        {"AT+TITLE", "0", true}, {"AT+MODEM", "0", true}, {"AT+TRK_SAT", "0", true}, {"AT+TRK_DX", "0", true},
+        {"AT+WX_TLM_INTERVAL", "0", false}, {"AT+IGATE_MONICALL", "", false}};
+
+    for (const auto &item : unused)
+    {
+        if (strncmp(cmd, item.name, strlen(item.name)))
+            continue;
+        const char *rest = cmd + strlen(item.name);
+        if (!strcmp(rest, "?"))
+            return item.value;
+        if (item.flag ? !strcmp(rest, "=0") || !strcmp(rest, "=1") : *rest == '=')
+            return "OK";
+    }
+    return nullptr;
+}
+
 String handleATCommand(String cmd, AtSource source, size_t replyLimit)
 {
     // The answer to a query for a password, PIN or private key.
@@ -168,6 +189,9 @@ String handleATCommand(String cmd, AtSource source, size_t replyLimit)
     if (auto reply = fw::at::radioCommand(fw::at::parse(cmd.c_str()), config))
         return std::move(*reply);
 
+    if (const char *reply = unusedSetting(cmd.c_str()))
+        return reply;
+
     if (cmd == "AT+WIFI?")
     {
         const auto wifiMode = config.wifi_mode;
@@ -252,19 +276,6 @@ String handleATCommand(String cmd, AtSource source, size_t replyLimit)
     else if (cmd == "AT+SYNCTIME=0")
     {
         config.synctime = false;
-        return "OK";
-    }
-
-    if (cmd == "AT+TITLE?")
-        return String(config.title ? "1" : "0");
-    else if (cmd == "AT+TITLE=1")
-    {
-        config.title = true;
-        return "OK";
-    }
-    else if (cmd == "AT+TITLE=0")
-    {
-        config.title = false;
         return "OK";
     }
 
@@ -680,16 +691,6 @@ String handleATCommand(String cmd, AtSource source, size_t replyLimit)
         cmd.remove(0, 14);
         cmd.replace("\"", "");
         strlcpy(config.igate_host, cmd.c_str(), sizeof(config.igate_host));
-        return "OK";
-    }
-
-    if (cmd == "AT+IGATE_MONICALL?")
-        return String(config.igate_moniCall);
-    else if (cmd.startsWith("AT+IGATE_MONICALL="))
-    {
-        cmd.remove(0, 18);
-        cmd.replace("\"", "");
-        strlcpy(config.igate_moniCall, cmd.c_str(), sizeof(config.igate_moniCall));
         return "OK";
     }
 
@@ -1243,32 +1244,6 @@ String handleATCommand(String cmd, AtSource source, size_t replyLimit)
         return "OK";
     }
 
-    if (cmd == "AT+TRK_SAT?")
-        return String(config.trk_sat ? "1" : "0");
-    else if (cmd == "AT+TRK_SAT=1")
-    {
-        config.trk_sat = true;
-        return "OK";
-    }
-    else if (cmd == "AT+TRK_SAT=0")
-    {
-        config.trk_sat = false;
-        return "OK";
-    }
-
-    if (cmd == "AT+TRK_DX?")
-        return String(config.trk_dx ? "1" : "0");
-    else if (cmd == "AT+TRK_DX=1")
-    {
-        config.trk_dx = true;
-        return "OK";
-    }
-    else if (cmd == "AT+TRK_DX=0")
-    {
-        config.trk_dx = false;
-        return "OK";
-    }
-
     if (cmd == "AT+TRK_HSPEED?")
         return String(config.trk_hspeed);
     else if (cmd.startsWith("AT+TRK_HSPEED="))
@@ -1787,19 +1762,6 @@ String handleATCommand(String cmd, AtSource source, size_t replyLimit)
     else if (cmd == "AT+VPN=0")
     {
         config.vpn = false;
-        return "OK";
-    }
-
-    if (cmd == "AT+MODEM?")
-        return String(config.modem ? "1" : "0");
-    else if (cmd == "AT+MODEM=1")
-    {
-        config.modem = true;
-        return "OK";
-    }
-    else if (cmd == "AT+MODEM=0")
-    {
-        config.modem = false;
         return "OK";
     }
 
@@ -2743,14 +2705,6 @@ String handleATCommand(String cmd, AtSource source, size_t replyLimit)
     else if (cmd.startsWith("AT+IGATE_TLM_INTERVAL="))
     {
         config.igate_tlm_interval = cmd.substring(22).toInt();
-        return "OK";
-    }
-
-    if (cmd == "AT+WX_TLM_INTERVAL?")
-        return String(config.wx_tlm_interval);
-    else if (cmd.startsWith("AT+WX_TLM_INTERVAL="))
-    {
-        config.wx_tlm_interval = cmd.substring(19).toInt();
         return "OK";
     }
 

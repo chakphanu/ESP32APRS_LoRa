@@ -270,8 +270,8 @@ every channel.
 |---------|--------|------------|-------------|---------|----------|
 | AT+IGATE_FILTER? | `AT+IGATE_FILTER?` | None | Get Filter | `AT+IGATE_FILTER?` | `m/100` |
 | AT+IGATE_FILTER= | `AT+IGATE_FILTER="<filter>"` | filter: string | Set Filter | `AT+IGATE_FILTER="m/100"` | `OK` |
-| AT+IGATE_MONICALL? | `AT+IGATE_MONICALL?` | None | Get Monitor Callsign | `AT+IGATE_MONICALL?` | `*` |
-| AT+IGATE_MONICALL= | `AT+IGATE_MONICALL="<call>"` | call: Callsign | Set Monitor | `AT+IGATE_MONICALL="*"` | `OK` |
+| AT+IGATE_MONICALL? | `AT+IGATE_MONICALL?` | None | Get Monitor Callsign (no effect) | `AT+IGATE_MONICALL?` | `*` |
+| AT+IGATE_MONICALL= | `AT+IGATE_MONICALL="<call>"` | call: Callsign | Set Monitor (no effect) | `AT+IGATE_MONICALL="*"` | `OK` |
 | AT+IGATE_BCN? | `AT+IGATE_BCN?` | None | Get Beacon | `AT+IGATE_BCN?` | `1` or `0` |
 | AT+IGATE_BCN= | `AT+IGATE_BCN=<0\|1>` | 0/1: disable/enable | Enable/disable Beacon | `AT+IGATE_BCN=1` | `OK` |
 | AT+IGATE_GPS? | `AT+IGATE_GPS?` | None | Get GPS | `AT+IGATE_GPS?` | `1` or `0` |
@@ -391,10 +391,10 @@ every channel.
 | AT+TRK_LOG= | `AT+TRK_LOG=<0\|1>` | 0/1: disable/enable | Enable/disable Logging | `AT+TRK_LOG=1` | `OK` |
 | AT+TRK_RSSI? | `AT+TRK_RSSI?` | None | Get RSSI Report | `AT+TRK_RSSI?` | `1` or `0` |
 | AT+TRK_RSSI= | `AT+TRK_RSSI=<0\|1>` | 0/1: disable/enable | Enable/disable RSSI | `AT+TRK_RSSI=1` | `OK` |
-| AT+TRK_SAT? | `AT+TRK_SAT?` | None | Get Satellite Report | `AT+TRK_SAT?` | `1` or `0` |
-| AT+TRK_SAT= | `AT+TRK_SAT=<0\|1>` | 0/1: disable/enable | Enable/disable Satellite | `AT+TRK_SAT=1` | `OK` |
-| AT+TRK_DX? | `AT+TRK_DX?` | None | Get DX Report | `AT+TRK_DX?` | `1` or `0` |
-| AT+TRK_DX= | `AT+TRK_DX=<0\|1>` | 0/1: disable/enable | Enable/disable DX | `AT+TRK_DX=1` | `OK` |
+| AT+TRK_SAT? | `AT+TRK_SAT?` | None | Get Satellite Report (no effect) | `AT+TRK_SAT?` | `1` or `0` |
+| AT+TRK_SAT= | `AT+TRK_SAT=<0\|1>` | 0/1: disable/enable | Enable/disable Satellite (no effect) | `AT+TRK_SAT=1` | `OK` |
+| AT+TRK_DX? | `AT+TRK_DX?` | None | Get DX Report (no effect) | `AT+TRK_DX?` | `1` or `0` |
+| AT+TRK_DX= | `AT+TRK_DX=<0\|1>` | 0/1: disable/enable | Enable/disable DX (no effect) | `AT+TRK_DX=1` | `OK` |
 | AT+TRK_GPS? | `AT+TRK_GPS?` | None | Get GPS | `AT+TRK_GPS?` | `1` or `0` |
 | AT+TRK_GPS= | `AT+TRK_GPS=<0\|1>` | 0/1: disable/enable | Enable/disable GPS | `AT+TRK_GPS=1` | `OK` |
 | AT+TRK_TIMESTAMP? | `AT+TRK_TIMESTAMP?` | None | Get Timestamp | `AT+TRK_TIMESTAMP?` | `1` or `0` |
@@ -525,8 +525,8 @@ The reply holds whole lines only. Its first line is `ROWS:<sent>/<found>`: if th
 | AT+NTP_HOST= | `AT+NTP_HOST="<host>"` | host: NTP | Set NTP Server | `AT+NTP_HOST="time.google.com"` | `OK` |
 | AT+VPN? | `AT+VPN?` | None | Get VPN | `AT+VPN?` | `1` or `0` |
 | AT+VPN= | `AT+VPN=<0\|1>` | 0/1: disable/enable | Enable/disable VPN | `AT+VPN=1` | `OK` |
-| AT+MODEM? | `AT+MODEM?` | None | Get Modem | `AT+MODEM?` | `1` or `0` |
-| AT+MODEM= | `AT+MODEM=<0\|1>` | 0/1: disable/enable | Enable/disable Modem | `AT+MODEM=1` | `OK` |
+| AT+MODEM? | `AT+MODEM?` | None | Get Modem (no effect) | `AT+MODEM?` | `1` or `0` |
+| AT+MODEM= | `AT+MODEM=<0\|1>` | 0/1: disable/enable | Enable/disable Modem (no effect) | `AT+MODEM=1` | `OK` |
 | AT+HOST_NAME? | `AT+HOST_NAME?` | None | Get Hostname | `AT+HOST_NAME?` | `esp32aprs` |
 | AT+HOST_NAME= | `AT+HOST_NAME="<name>"` | name: hostname | Set Hostname | `AT+HOST_NAME="myaprs"` | `OK` |
 | AT+HTTP_USERNAME? | `AT+HTTP_USERNAME?` | None | Get HTTP User | `AT+HTTP_USERNAME?` | `admin` |

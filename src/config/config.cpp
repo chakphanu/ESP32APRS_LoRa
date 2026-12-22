@@ -377,6 +377,7 @@ bool saveConfiguration(const char *filename, const Configuration &config)
         doc["trkOptSNR"] = config.trk_snr;
         doc["trkOptFreq"] = config.trk_freqerr;
         doc["trkHSpeed"] = config.trk_hspeed;
+        doc["trkLSpeed"] = config.trk_lspeed;
         doc["trkMaxInv"] = config.trk_maxinterval;
         doc["trkMinInv"] = config.trk_mininterval;
         doc["trkMinDir"] = config.trk_minangle;
@@ -462,6 +463,7 @@ bool saveConfiguration(const char *filename, const Configuration &config)
         doc["tlmInfoInv"] = config.tlm0_info_interval;
         doc["tlmDataInv"] = config.tlm0_data_interval;
         doc["tlmBIT"] = config.tlm0_BITS_Active;
+        doc["tlmComment"] = config.tlm0_comment;
         // doc["tlmDataCH"]=config.tml0_data_channel;
         JsonArray tlmEQNS = doc["tlmEQNS"].to<JsonArray>();
         for (int i = 0; i < 5; i++)
@@ -1035,6 +1037,7 @@ static bool loadConfigFile(const char *filename, Configuration &config, size_t &
         config.trk_snr = doc["trkOptSNR"];
         config.trk_freqerr = doc["trkOptFreq"];
         config.trk_hspeed = doc["trkHSpeed"];
+        config.trk_lspeed = doc["trkLSpeed"] | uint8_t{2}; // Older files lack it.
         config.trk_maxinterval = doc["trkMaxInv"];
         config.trk_mininterval = doc["trkMinInv"];
         config.trk_minangle = doc["trkMinDir"];
@@ -1110,6 +1113,7 @@ static bool loadConfigFile(const char *filename, Configuration &config, size_t &
         config.tlm0_info_interval = doc["tlmInfoInv"];
         config.tlm0_data_interval = doc["tlmDataInv"];
         config.tlm0_BITS_Active = doc["tlmBIT"];
+        strlcpy(config.tlm0_comment, doc["tlmComment"] | "", sizeof(config.tlm0_comment));
 
         for (int i = 0; i < 5; i++)
         {

@@ -53,13 +53,13 @@ int runAtFields()
 {
     checked = 0;
 #include "fields.inc"
-    assert(checked == 249);
+    assert(checked == 245);
     return checked;
 }
 
 #ifndef ESP_PLATFORM
 int main()
 {
-    printf("AT field checks passed: %d cases, 62 destinations\n", runAtFields());
+    printf("AT field checks passed: %d cases, 61 destinations\n", runAtFields());
 }
 #endif

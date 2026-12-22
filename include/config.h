@@ -153,7 +153,6 @@ typedef struct Config_Struct
 {
 	float timeZone;
 	bool synctime;
-	bool title;
 
 	// WiFi/BT/RF
 	uint8_t wifi_mode; // WIFI_AP,WIFI_STA,WIFI_AP_STA,WIFI_OFF
@@ -212,7 +211,6 @@ typedef struct Config_Struct
 	char igate_mycall[10];
 	char igate_host[20];
 	//char igate_passcode[6];
-	char igate_moniCall[10];
 	char igate_filter[30];
 	//--Position
 	bool igate_bcn;
@@ -278,8 +276,6 @@ typedef struct Config_Struct
 	bool trk_rssi = false;
 	bool trk_snr = false;
 	bool trk_freqerr = false;
-	bool trk_sat = false;
-	bool trk_dx = false;
 	uint16_t trk_hspeed = 120;
 	uint8_t trk_lspeed = 2;
 	uint8_t trk_maxinterval = 15;
@@ -296,7 +292,7 @@ typedef struct Config_Struct
 	char trk_status[STATUS_SIZE];
 
 	// WX
-	bool wx_en;
+	alignas(4) bool wx_en; // The draft of settings/weather.cpp starts here and has floats.
 	bool wx_2rf;
 #ifdef RF2
 	bool wx_2rf2;
@@ -376,7 +372,6 @@ typedef struct Config_Struct
 
 	// VPN wiregurad
 	bool vpn;
-	bool modem;
 	uint16_t wg_port;
 	char wg_peer_address[32];
 	char wg_local_address[16];
@@ -536,7 +531,6 @@ typedef struct Config_Struct
 	uint8_t trk_tlm_interval;
 	uint8_t digi_tlm_interval;
 	uint8_t igate_tlm_interval;
-	uint8_t wx_tlm_interval;
 	char host_name[32];
 	uint16_t reset_timeout; // minute
 	bool at_cmd_mqtt;

@@ -66,8 +66,6 @@ int main()
         LITTLEFS = {};
         if (!loaded || !saveConfiguration(primary, config))
             return 1;
-        std::cout << LITTLEFS.files.at(primary) << '\t' << converted << '\t' << hashOfMembers() << '\t'
-                  // Members that no file has.
-                  << unsigned(config.trk_lspeed) << '\t' << config.tlm0_comment << '\n';
+        std::cout << LITTLEFS.files.at(primary) << '\t' << converted << '\t' << hashOfMembers() << '\n';
     }
 }

@@ -63,6 +63,12 @@ channel, so one old reading leaves out all of them.
 A weather object switched the setting "time stamp" on, also for later reports without an object.
 An object still has a time, but the setting stays as it is.
 
+### Slow speed and the telemetry comment survive a restart
+
+The slow speed of the tracker and the comment of the system telemetry were never saved. After every
+restart they were 2 km/h and empty. Now they are saved. Set them once more after the update. A new
+device keeps its defaults: 5 km/h and "SYSTEM STATUS".
+
 ### The start does not change settings any more
 
 The device wrote its own choices into the settings: I2C on for a display, a UART on for GNSS or

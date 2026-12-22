@@ -71,12 +71,12 @@ class Board:
         done = subprocess.run([self.path], input="\n".join(commands) + "\n", capture_output=True, text=True, check=True)
         results = []
         for line in done.stdout.splitlines():
-            file, converted, hashed, speed, comment = line.split("\t")
+            file, converted, hashed = line.split("\t")
             self.hashes.append(hashed)
             settings = DECODER.decode(file)
             assert file_of({key: [text_of(item) for item in value] if isinstance(value, list) else text_of(value)
                             for key, value in settings.items()}) == file, self.name
-            results.append((file, settings, converted == "1", f"trk_lspeed {speed}, tlm0_comment {json.dumps(comment)}"))
+            results.append((file, settings, converted == "1"))
         assert len(results) == len(commands), self.name
         return results
 
@@ -86,7 +86,7 @@ class Board:
         for value_of in (lambda number: f"{70000 + number % 30000}.5", lambda number: str(70000 + number % 900000),
                          lambda number: str(300 + number % 60000), lambda number: str(number % 100 + 1)):
             wanted = every(settings, lambda number, old: value_of(number) if isinstance(old, Number) else None)
-            (_, got, _, _), = self.run(file_of({"sensorUnits": "1", "msgEnable": "true", **wanted}))
+            (_, got, _), = self.run(file_of({"sensorUnits": "1", "msgEnable": "true", **wanted}))
             for key, value in wanted.items():
                 if isinstance(value, list):
                     chosen[key] = [old or (new if new == str(item) else None)
@@ -108,20 +108,16 @@ class Board:
 
 
 def factory(board):
-    (_, _, _, fresh), (file, settings, _, members) = board.run("fresh", "factory")
-    yield f"after a start: {fresh}"
-    yield f"not in the file: {members}"
+    (file, settings, _), = board.run("factory")
     yield f"{len(file)} bytes"
     for key, value in settings.items():
         yield f"{key} {text_of(value)}"
     # A reset while the device runs starts from other settings.
     full = board.distinct(settings)
-    _, (_, after, _, members_after) = board.run(full, "factory")
+    _, (_, after, _) = board.run(full, "factory")
     for key, value in after.items():
         if value != settings[key]:
             yield f"kept by a reset: {key}"
-    if members != members_after:
-        yield f"kept by a reset: {members_after}"
 
 
 def rows_of(name, rows):
@@ -134,13 +130,13 @@ def rows_of(name, rows):
 
 
 def stored(board):
-    (_, settings, _, _), = board.run("fresh")
+    (_, settings, _), = board.run("fresh")
     full = board.distinct(settings)
-    (file, values, _, _), (again, _, _, _), (over, _, _, _), (empty, _, _, _) = board.run(full, full, "+{}", "{}")
+    (file, values, _), (again, _, _), (over, _, _), (empty, _, _) = board.run(full, full, "+{}", "{}")
     yield f"keys: {' '.join(values)}"
     for key, value in values.items():
         yield f"largest: {key} {text_of(value)}"
-    (saved_again, _, _, _), = board.run(file)
+    (saved_again, _, _), = board.run(file)
     assert file == again == saved_again, board.name
     if over != empty:
         before, after = DECODER.decode(over), DECODER.decode(empty)
@@ -168,7 +164,7 @@ def old_files(board):
     for path in sorted((HERE / "old").glob("*.json")):
         file = path.read_text().strip()
         before = DECODER.decode(file)
-        (_, after, converted, _), = board.run(file)
+        (_, after, converted), = board.run(file)
         yield f"{path.stem}: {'converted' if converted else 'not converted'}"
         for key, value in after.items():
             if key not in before:

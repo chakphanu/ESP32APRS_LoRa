@@ -11,7 +11,7 @@ pattern = re.compile(
     r'((?:memset\(config\.\w+, 0, sizeof\(config\.\w+\)\);\s*)?str[nl]cpy\(([^,]+), cmd.c_str\(\), sizeof\(\4\)\);)'
 )
 rows = pattern.findall(source)
-assert len(rows) == 62 and len(set(row[3] for row in rows)) == 62
+assert len(rows) == 61 and len(set(row[3] for row in rows)) == 61
 assert len(rows) == len(re.findall(r'\bstr[nl]cpy\(', source))
 with Path(sys.argv[1]).open('w') as out:
     for prefix, parse, copy, dest in rows:

@@ -337,6 +337,23 @@ static void testDispatch()
     assert(loadCalls == 0);
 }
 
+// Settings that never did anything are gone, their commands are not.
+static void testUnusedSettings()
+{
+    for (const char *name : {"TITLE", "MODEM", "TRK_SAT", "TRK_DX"})
+    {
+        const String prefix = String("AT+") + name;
+        expect(prefix + "=1", "OK");
+        expect(prefix + "=0", "OK");
+        expect(prefix + "?", "0");
+        expect(prefix + "=2", handleATCommand("AT+NO_SUCH_COMMAND", AtSource::Serial).c_str());
+    }
+    expect("AT+WX_TLM_INTERVAL=7", "OK");
+    expect("AT+WX_TLM_INTERVAL?", "0");
+    expect("AT+IGATE_MONICALL=\"N0CALL-1\"", "OK");
+    expect("AT+IGATE_MONICALL?", "");
+}
+
 static void testEditFailure()
 {
     fw::settings::editAvailable = false;
@@ -524,6 +541,7 @@ int main()
     testFeatureCommands();
     testSecrets();
     testMessageCommandMode();
+    testUnusedSettings();
     testEditFailure();
     printf("AT dispatch passed: %u commands\n", checks);
 }

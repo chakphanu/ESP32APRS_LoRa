@@ -128,7 +128,6 @@ void defaultConfig()
     sprintf(config.igate_mycall, "NOCALL");
     sprintf(config.igate_host, "aprs.nakhonthai.net");
     // memset(config.aprs_passcode, 0, sizeof(config.aprs_passcode));
-    sprintf(config.igate_moniCall, "%s-%d", config.igate_mycall, config.igate_ssid);
     sprintf(config.igate_filter, "m/10");
     //--Position
     config.igate_gps = false;
@@ -174,8 +173,6 @@ void defaultConfig()
     config.trk_loc2rf = true;
     config.trk_loc2inet = false;
     config.trk_rssi = false;
-    config.trk_sat = false;
-    config.trk_dx = false;
     config.trk_ssid = 7;
     config.trk_timestamp = false;
     sprintf(config.trk_mycall, "NOCALL");
@@ -1368,7 +1365,6 @@ void defaultConfig()
     config.trk_tlm_interval = 0;
     config.digi_tlm_interval = 0;
     config.igate_tlm_interval = 0;
-    config.wx_tlm_interval = 0;
     sprintf(config.host_name, "ESP32APRS_LoRa");
 
 #ifdef NAWS4
@@ -1411,8 +1407,6 @@ void defaultConfig()
     config.trk_smartbeacon = false;
     config.trk_compress = true;
     config.trk_en = true;
-    config.trk_sat = false;
-    config.trk_dx = false;
     config.trk_path = 2;
     config.trk_ssid = 11;
     config.trk_timestamp = false;

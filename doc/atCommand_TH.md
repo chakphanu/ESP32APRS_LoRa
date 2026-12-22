@@ -269,8 +269,8 @@
 |--------|----------|------------|----------|----------|-----------|
 | AT+IGATE_FILTER? | `AT+IGATE_FILTER?` | ไม่มี | อ่าน Filter | `AT+IGATE_FILTER?` | `m/100` |
 | AT+IGATE_FILTER= | `AT+IGATE_FILTER="<filter>"` | filter: สตริง | ตั้ง Filter | `AT+IGATE_FILTER="m/100"` | `OK` |
-| AT+IGATE_MONICALL? | `AT+IGATE_MONICALL?` | ไม่มี | อ่าน Monitor Callsign | `AT+IGATE_MONICALL?` | `*` |
-| AT+IGATE_MONICALL= | `AT+IGATE_MONICALL="<call>"` | call: Callsign | ตั้ง Monitor | `AT+IGATE_MONICALL="*"` | `OK` |
+| AT+IGATE_MONICALL? | `AT+IGATE_MONICALL?` | ไม่มี | อ่าน Monitor Callsign (ไม่มีผล) | `AT+IGATE_MONICALL?` | `*` |
+| AT+IGATE_MONICALL= | `AT+IGATE_MONICALL="<call>"` | call: Callsign | ตั้ง Monitor (ไม่มีผล) | `AT+IGATE_MONICALL="*"` | `OK` |
 | AT+IGATE_BCN? | `AT+IGATE_BCN?` | ไม่มี | อ่าน Beacon | `AT+IGATE_BCN?` | `1` หรือ `0` |
 | AT+IGATE_BCN= | `AT+IGATE_BCN=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด Beacon | `AT+IGATE_BCN=1` | `OK` |
 | AT+IGATE_GPS? | `AT+IGATE_GPS?` | ไม่มี | อ่าน GPS | `AT+IGATE_GPS?` | `1` หรือ `0` |
@@ -390,10 +390,10 @@
 | AT+TRK_LOG= | `AT+TRK_LOG=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด Logging | `AT+TRK_LOG=1` | `OK` |
 | AT+TRK_RSSI? | `AT+TRK_RSSI?` | ไม่มี | อ่าน RSSI Report | `AT+TRK_RSSI?` | `1` หรือ `0` |
 | AT+TRK_RSSI= | `AT+TRK_RSSI=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด RSSI | `AT+TRK_RSSI=1` | `OK` |
-| AT+TRK_SAT? | `AT+TRK_SAT?` | ไม่มี | อ่าน Satellite Report | `AT+TRK_SAT?` | `1` หรือ `0` |
-| AT+TRK_SAT= | `AT+TRK_SAT=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด Satellite | `AT+TRK_SAT=1` | `OK` |
-| AT+TRK_DX? | `AT+TRK_DX?` | ไม่มี | อ่าน DX Report | `AT+TRK_DX?` | `1` หรือ `0` |
-| AT+TRK_DX= | `AT+TRK_DX=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด DX | `AT+TRK_DX=1` | `OK` |
+| AT+TRK_SAT? | `AT+TRK_SAT?` | ไม่มี | อ่าน Satellite Report (ไม่มีผล) | `AT+TRK_SAT?` | `1` หรือ `0` |
+| AT+TRK_SAT= | `AT+TRK_SAT=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด Satellite (ไม่มีผล) | `AT+TRK_SAT=1` | `OK` |
+| AT+TRK_DX? | `AT+TRK_DX?` | ไม่มี | อ่าน DX Report (ไม่มีผล) | `AT+TRK_DX?` | `1` หรือ `0` |
+| AT+TRK_DX= | `AT+TRK_DX=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด DX (ไม่มีผล) | `AT+TRK_DX=1` | `OK` |
 | AT+TRK_GPS? | `AT+TRK_GPS?` | ไม่มี | อ่าน GPS | `AT+TRK_GPS?` | `1` หรือ `0` |
 | AT+TRK_GPS= | `AT+TRK_GPS=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด GPS | `AT+TRK_GPS=1` | `OK` |
 | AT+TRK_TIMESTAMP? | `AT+TRK_TIMESTAMP?` | ไม่มี | อ่าน Timestamp | `AT+TRK_TIMESTAMP?` | `1` หรือ `0` |
@@ -524,8 +524,8 @@
 | AT+NTP_HOST= | `AT+NTP_HOST="<host>"` | host: NTP | ตั้ง NTP Server | `AT+NTP_HOST="time.google.com"` | `OK` |
 | AT+VPN? | `AT+VPN?` | ไม่มี | อ่าน VPN | `AT+VPN?` | `1` หรือ `0` |
 | AT+VPN= | `AT+VPN=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด VPN | `AT+VPN=1` | `OK` |
-| AT+MODEM? | `AT+MODEM?` | ไม่มี | อ่าน Modem | `AT+MODEM?` | `1` หรือ `0` |
-| AT+MODEM= | `AT+MODEM=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด Modem | `AT+MODEM=1` | `OK` |
+| AT+MODEM? | `AT+MODEM?` | ไม่มี | อ่าน Modem (ไม่มีผล) | `AT+MODEM?` | `1` หรือ `0` |
+| AT+MODEM= | `AT+MODEM=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด Modem (ไม่มีผล) | `AT+MODEM=1` | `OK` |
 | AT+HOST_NAME? | `AT+HOST_NAME?` | ไม่มี | อ่าน Hostname | `AT+HOST_NAME?` | `esp32aprs` |
 | AT+HOST_NAME= | `AT+HOST_NAME="<name>"` | name: hostname | ตั้ง Hostname | `AT+HOST_NAME="myaprs"` | `OK` |
 | AT+HTTP_USERNAME? | `AT+HTTP_USERNAME?` | ไม่มี | อ่าน HTTP User | `AT+HTTP_USERNAME?` | `admin` |
