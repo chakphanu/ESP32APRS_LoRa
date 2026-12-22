@@ -1982,6 +1982,8 @@ static void wakePins()
         {RF_MODE_LoRa, RF_SX1278, true, bits(4, 24)}, // The BPF has both pins.
         {RF_MODE_GFSK, RF_SX1278, true, bits(1, 22)},
         {RF_MODE_GFSK, RF_SX1278, false, bits(4, 24)},
+        {RF_MODE_G3RUH, RF_SX1262, false, 0}, // Noise looks like a frame.
+        {RF_MODE_G3RUH, RF_SX1278, true, 0},
     };
     for (const auto &c : cases)
     {

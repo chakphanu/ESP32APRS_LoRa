@@ -74,7 +74,7 @@ RestAnswer APRS_rest(RadioRest level, bool *began = nullptr);
 void APRS_resume();
 bool APRS_radioResting(); // Any task, without a lock.
 // The pins that go high when a radio has received a frame, one bit each. Only of radios that
-// receive. For a light sleep, while they rest with Hold.
+// receive, and not in G3RUH, where noise does it too. For a light sleep, while they rest with Hold.
 uint64_t APRS_wakePins();
 // A radio is enabled, or not yet off. Any task, without a lock.
 bool APRS_radioInUse();

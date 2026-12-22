@@ -227,7 +227,8 @@ radio or use Mode C.
 
 A radio that is enabled keeps its supply in Mode B as well, on the T-Beam 1W and the T-Beam V1.2. On every board a
 packet can now wake the device, as the settings page says, and that packet is read. If something wakes it twice in a
-row without a packet, such as noise, every other sleep takes its full time until a packet comes.
+row without a packet, such as noise, every other sleep takes its full time until a packet comes. In G3RUH mode no packet
+wakes the device, because there noise looks like the start of one too often.
 
 On the V1.2, the Supreme and the BPF an event of the power chip, such as a cable that was plugged in, no longer ends
 every later sleep at once.

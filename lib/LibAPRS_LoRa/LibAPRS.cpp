@@ -205,7 +205,9 @@ uint64_t APRS_wakePins()
 {
     RadioLock lock(radioMutex);
     const auto pinOf = [](const RadioPort &port) -> uint64_t {
-        const int8_t pin = port.link.state() == fw::radio::LinkState::Listening ? port.slot.receivePin() : -1;
+        // The sync word of G3RUH has one byte only, so noise would raise the pin all the time.
+        const bool tells = port.link.state() == fw::radio::LinkState::Listening && port.settings.mode != RF_MODE_G3RUH;
+        const int8_t pin = tells ? port.slot.receivePin() : -1;
         return pin >= 0 ? 1ULL << pin : 0;
     };
 #ifdef RF2
