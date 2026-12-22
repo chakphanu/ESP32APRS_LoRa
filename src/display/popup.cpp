@@ -267,7 +267,10 @@ void drawCompass(uint16_t textColour, bool headingUp, double heading)
     if (weather)
         return printAt(layout.weatherDistance, view.distance);
     display.setTextColor(layout.colour.distance);
-    printAt(layout.stationDistance, layout.stationDistanceLabel);
+    // The label stays only if both end left of the divider.
+    const int length = strlen(layout.stationDistanceLabel) + strlen(view.distance);
+    const bool labelled = layout.stationDistance.x + length * charWidth <= layout.divider + 1;
+    printAt(layout.stationDistance, labelled ? layout.stationDistanceLabel : "");
     print(view.distance);
 }
 

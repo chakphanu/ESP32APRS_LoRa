@@ -19,7 +19,7 @@ rendered 9cb229c4
   85,27 small 7ff "-72.02917"
   0,70 small fc00 "DX:6.8Km"
 N0CALL-15>APRS:!4903.50S/07201.75E>360/999 fast
-rendered 3ceee77b
+rendered 3bea637b
   20,13 bold f800 "N0CALL-15"
   60,18 small 7ff "LAT:"
   85,18 small 7ff "-49.05833"
@@ -27,7 +27,7 @@ rendered 3ceee77b
   85,27 small 7ff "72.02917"
   61,36 small ffff "SPD 1850.1kPh"
   61,45 small ffff "CSD 360(N)"
-  0,70 small fc00 "DX:17406Km"
+  0,70 small fc00 "17406Km"
 N0CALL-7>APRS:!4903.50N/07201.75W>.../...
 rendered f0b05e58
   20,13 bold f800 "N0CALL-7"
@@ -169,7 +169,7 @@ rendered 8082c986
   61,54 small ffff "ALT 30480.0M"
   0,70 small fc00 "DX:0.1Km"
 WWWWWW-15>APRS:!4903.50S/17201.75W>360/999/A=199999 wide
-rendered 6382fe0d
+rendered db5c1a0d
   20,13 bold f800 "WWWWWW-15"
   60,18 small 7ff "LAT:"
   85,18 small 7ff "-49.05833"
@@ -178,7 +178,7 @@ rendered 6382fe0d
   61,36 small ffff "SPD 1850.1kPh"
   61,45 small ffff "CSD 360(N)"
   61,54 small ffff "ALT 60959.7M"
-  0,70 small fc00 "DX:14464Km"
+  0,70 small fc00 "14464Km"
 N0CALL-7>APRS:;LEADER   *092345z4903.50N/07201.75W>088/036
 rendered ca6ddf8b
   20,13 bold f800 "LEADER"
@@ -652,24 +652,24 @@ rendered cb014481
   68,36 small ffff "6.4kPh(SW)"
   4,65 small ffff "6.8Km"
 N0CALL-7>APRS:!5000.00N/07200.00W>
-rendered 4c7079fd
+rendered c402adfd
   20,13 bold f800 "N0CALL-7"
   0,17 small 7ff "H"
   60,18 small 7ff "LAT:"
   85,18 small 7ff "50.00000"
   60,27 small 7ff "LON:"
   85,27 small 7ff "-72.00000"
-  0,70 small fc00 "DX:111.1Km"
+  0,70 small fc00 "111.1Km"
 @heading 300
 N0CALL-7>APRS:!5000.00N/07200.00W>
-rendered e1f89858
+rendered 4b9bec58
   20,13 bold f800 "N0CALL-7"
   0,17 small 7ff "H"
   60,18 small 7ff "LAT:"
   85,18 small 7ff "50.00000"
   60,27 small 7ff "LON:"
   85,27 small 7ff "-72.00000"
-  0,70 small fc00 "DX:111.1Km"
+  0,70 small fc00 "111.1Km"
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036
 rendered 823c38fb
   20,13 bold f800 "N0CALL-7"
