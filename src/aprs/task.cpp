@@ -713,26 +713,15 @@ void taskAPRS(void *pvParameters)
                 }
             }
             // IGATE send to inet
-            if ((newIGatePkg && aprsUplinkActive() == true))
+            if (newIGatePkg)
             {
                 newIGatePkg = false;
-                // if (config.rf2inet && aprsClient.connected())
                 if (config.rf2inet)
                 {
-                    int ret = 0;
                     // IGate Filter RF->INET
-                    if ((config.rf2inetFilter & FILTER_ENABLE_ALL) || (rxType & config.rf2inetFilter))
-                        ret = igateProcess(incomingPacket);
-                    if (ret == 0)
-                    {
+                    const bool wanted = (config.rf2inetFilter & FILTER_ENABLE_ALL) || (rxType & config.rf2inetFilter);
+                    if (!wanted || !igateProcess(incomingPacket))
                         status.dropCount++;
-                        // igateTLM.DROP++;
-                    }
-                    else
-                    {
-                        status.rf2inet++;
-                        // igateTLM.RF2INET++;
-                    }
                 }
             }
         }

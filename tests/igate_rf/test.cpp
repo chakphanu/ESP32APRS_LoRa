@@ -1,5 +1,6 @@
 #include "igate.h"
 #include "igate_identity.h"
+#include "network/aprs_is.h"
 #include <cassert>
 #include <string>
 
@@ -8,9 +9,11 @@ static bool queueOK = true;
 static int checks = 0;
 static std::string queued;
 
-bool pkgTxPush(const char *data, size_t size, int delay, uint8_t channel)
+static AprsIsState linkState = AprsIsState::Verified;
+AprsIsState aprsIsState() { return linkState; }
+
+bool pkgTxPushHeard(const char *data, size_t size)
 {
-    assert(delay == 0 && channel == INET_CHANNEL);
     assert(size < sizeof(txQueueType::Info) && data[size] == 0);
     assert(queued.empty());
     if (queueOK)
@@ -132,6 +135,17 @@ int main()
     queueOK = false;
     check(p, ">hello");
     queueOK = true;
+
+    // A login that is not finished may still come. With a wrong passcode nothing is taken.
+    const std::string gated = "HS1ABC-1>APRS,qAR,HS5TQA-12:>hello";
+    for (AprsIsState state : {AprsIsState::Connecting, AprsIsState::NoServer, AprsIsState::NoAnswer, AprsIsState::Lost})
+    {
+        linkState = state;
+        check(p, ">hello", gated);
+    }
+    linkState = AprsIsState::ReadOnly;
+    check(p, ">hello");
+    linkState = AprsIsState::Verified;
 
     config.igate_ssid = 0;
     check(p, ">hello", "HS1ABC-1>APRS,qAR,HS5TQA:>hello");

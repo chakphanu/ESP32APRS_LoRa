@@ -10,7 +10,6 @@
 #define RF_MODE_AIS 3
 #define RF_MODE_GFSK 4
 #define FILTER_MESSAGE (1 << 2)
-#define INET_CHANNEL (1 << 1)
 #define log_d(...) ((void)0)
 
 struct Configuration
@@ -31,4 +30,4 @@ struct txQueueType { char Info[300]; };
 
 extern Configuration config;
 int igateProcess(const AX25Msg &packet);
-bool pkgTxPush(const char *data, size_t size, int delay, uint8_t channel);
+bool pkgTxPushHeard(const char *data, size_t size);

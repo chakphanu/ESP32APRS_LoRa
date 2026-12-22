@@ -5,6 +5,7 @@
 #include "adapter.h"
 #include "igate.h"
 #include "message.h"
+#include "network/aprs_is.h"
 #include "aprs/beacon.h"
 #include <parse_aprs.h>
 #include <cassert>
@@ -78,6 +79,8 @@ bool pkgTxPush(const char *info, size_t length, int delay, uint8_t channel, cons
     print(label, info, length);
     return true;
 }
+bool pkgTxPushHeard(const char *info, size_t length) { return pkgTxPush(info, length, 0, INET_CHANNEL, nullptr); }
+AprsIsState aprsIsState() { return AprsIsState::Verified; }
 
 // The table of the messages, if the last step has changed it.
 static void printChat()

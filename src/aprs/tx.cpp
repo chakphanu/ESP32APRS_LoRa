@@ -60,15 +60,16 @@ static uint8_t failedChannels()
 
 // A slot can be reused as soon as the radio has copied its frame. Keep
 // power management awake through CAD and transmission after that handoff.
-// Nothing stays awake for a failed radio.
+// Nothing stays awake for a failed radio, or for a login that may never come.
 bool txIdle()
 {
     const uint8_t failed = failedChannels();
+    const bool uplink = aprsUplinkActive();
     xSemaphoreTake(txQueueMutex, portMAX_DELAY);
     bool idle = true;
     for (int i = 0; txQueue && i < PKGTXSIZE; ++i)
     {
-        if (txQueue[i].Channel & ~failed)
+        if ((txQueue[i].Channel & ~failed) && (uplink || !txQueue[i].heard))
         {
             idle = false;
             break;
@@ -82,7 +83,15 @@ bool txIdle()
     return idle && (!config.rf.en || !APRS_txUnderWay(1));
 }
 
-bool pkgTxPush(const char *info, size_t len, int dly, uint8_t Ch, const DigiKey *digi)
+static bool heardMayWait()
+{
+    int waiting = 0;
+    for (int i = 0; i < PKGTXSIZE; ++i)
+        waiting += txQueue[i].Channel && txQueue[i].heard;
+    return waiting < PKGTXSIZE / 2;
+}
+
+static bool push(const char *info, size_t len, int dly, uint8_t Ch, const DigiKey *digi, bool heard)
 {
     // Queue consumers also read Info as a NUL-terminated TNC2 line.
     if (len >= sizeof(txQueue[0].Info))
@@ -103,8 +112,10 @@ bool pkgTxPush(const char *info, size_t len, int dly, uint8_t Ch, const DigiKey 
 
     static int nextWrite = 0;
     bool queued = false;
+    const bool uplink = aprsUplinkActive();
     xSemaphoreTake(txQueueMutex, portMAX_DELAY);
-    for (int n = 0; n < PKGTXSIZE; ++n)
+    const bool room = !heard || uplink || heardMayWait();
+    for (int n = 0; room && n < PKGTXSIZE; ++n)
     {
         const int i = (nextWrite + n) % PKGTXSIZE;
         if (!txQueue[i].Channel)
@@ -116,6 +127,7 @@ bool pkgTxPush(const char *info, size_t len, int dly, uint8_t Ch, const DigiKey 
             entry.Delay = dly > 0 ? dly : 0;
             entry.timeStamp = millis();
             entry.digi = digi ? *digi : DigiKey{};
+            entry.heard = heard;
             entry.Channel = Ch;
             nextWrite = (i + 1) % PKGTXSIZE;
             queued = true;
@@ -127,6 +139,13 @@ bool pkgTxPush(const char *info, size_t len, int dly, uint8_t Ch, const DigiKey 
         log_w("TX queue full");
     return queued;
 }
+
+bool pkgTxPush(const char *info, size_t len, int dly, uint8_t Ch, const DigiKey *digi)
+{
+    return push(info, len, dly, Ch, digi, false);
+}
+
+bool pkgTxPushHeard(const char *info, size_t len) { return push(info, len, 0, INET_CHANNEL, nullptr, true); }
 
 static bool sendQueuedInternet(const txQueueType &entry)
 {
@@ -235,6 +254,7 @@ void pkgTxSend()
         // Only taskAPRS clears pending bits. Keep the slot occupied until
         // handoff completes, without holding the queue mutex across I/O.
         uint8_t pending = original;
+        bool uplinked = false;
         const uint32_t now = millis();
         if (fw::radio::txExpired(now, entry.timeStamp))
             pending = 0;
@@ -248,7 +268,8 @@ void pkgTxSend()
         // Preserve RF-first ordering for packets routed to both outputs, unless RF1 is late.
         if ((pending & INET_CHANNEL) && !(pending & RF_CHANNEL & ~late) && aprsUplinkActive())
         {
-            if (sendQueuedInternet(entry))
+            uplinked = sendQueuedInternet(entry);
+            if (uplinked)
                 pending &= ~INET_CHANNEL;
         }
         if ((pending & RF_CHANNEL) && !ax25_stateTx &&
@@ -278,6 +299,8 @@ void pkgTxSend()
             nextSlot = (i + 1) % PKGTXSIZE;
         }
 #endif
+        if (entry.heard && !pending)
+            ++(uplinked ? status.rf2inet : status.dropCount);
         if (pending != original)
         {
             xSemaphoreTake(txQueueMutex, portMAX_DELAY);

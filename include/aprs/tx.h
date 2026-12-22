@@ -11,6 +11,7 @@
 typedef struct txQueue_struct
 {
 	uint8_t Channel; // Pending destinations. Zero means the slot is free.
+	bool heard; // Received on RF, on its way to APRS-IS.
 	DigiKey digi;
 	uint32_t timeStamp;
 	uint32_t Delay;
@@ -23,5 +24,8 @@ typedef struct txQueue_struct
 #define RF2_CHANNEL (1 << 2)
 
 bool pkgTxPush(const char *info, size_t len, int dly, uint8_t Ch, const DigiKey *digi = nullptr);
+// A packet from RF for APRS-IS. It waits for a login that is not finished, within the age
+// limit, but takes no more than half of the queue meanwhile. The queue counts what became of it.
+bool pkgTxPushHeard(const char *info, size_t len);
 bool txIdle();
 void aprs_tx_callback(bool success);

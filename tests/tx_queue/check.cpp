@@ -508,6 +508,88 @@ static void testFailedRadio()
     }
 }
 
+// Packets heard on RF wait for a login, never in the way of the radio or of a sleep.
+static void testHeard()
+{
+    const auto heard = [](int n) {
+        const std::string text = line + std::to_string(n);
+        return pkgTxPushHeard(text.c_str(), text.size());
+    };
+    constexpr int half = PKGTXSIZE / 2;
+    for (const uint32_t start : {tick.load(), UINT32_MAX - 30000})
+    {
+        tick = start;
+        rf.clear();
+        status = {};
+        aprsClient = Socket{};
+        // With a login each one leaves at the next pass, as many as come.
+        for (int i = 0; i < PKGTXSIZE; ++i)
+            assert(heard(i));
+        assert(!heard(PKGTXSIZE) && !txIdle());
+        pollAfter(100);
+        assert(txIdle() && status.rf2inet == PKGTXSIZE && status.dropCount == 0);
+
+        status = {};
+        aprsClient = Socket{};
+        aprsClient.up = false;
+        for (int i = 0; i < half; ++i)
+            assert(heard(i));
+        assert(!heard(half) && txIdle());
+        // The other half stays for everything else, which leaves as before.
+        for (int i = half; i < PKGTXSIZE; ++i)
+            assert(push(line, RF_CHANNEL));
+        assert(!push(line, RF_CHANNEL));
+        for (int i = half; i < PKGTXSIZE; ++i)
+        {
+            assert(!txIdle());
+            pollAfter();
+            finish();
+        }
+        assert(rf.size() == size_t(PKGTXSIZE - half) && txIdle() && status.rf2inet == 0);
+        // The login comes in time: all of them, each once.
+        aprsClient.up = true;
+        assert(!txIdle());
+        pollAfter(100);
+        std::string got = aprsClient.output;
+        for (int i = 0; i < half; ++i)
+        {
+            const std::string one = line + std::to_string(i) + "\r\n";
+            const size_t at = got.find(one);
+            assert(at != std::string::npos);
+            got.erase(at, one.size());
+        }
+        assert(got.empty() && txIdle() && status.rf2inet == half && status.dropCount == 0);
+
+        // It comes too late, or the write breaks off: counted once, as dropped.
+        aprsClient = Socket{};
+        aprsClient.remaining = 4;
+        assert(heard(0));
+        pollAfter(100);
+        assert(!aprsClient.up && status.dropCount == 0);
+        pollAfter(59900);
+        assert(status.dropCount == 0);
+        aprsClient = Socket{};
+        pollAfter(1);
+        assert(aprsClient.output.empty() && status.dropCount == 1 && status.rf2inet == half);
+        // The IGate is switched off meanwhile.
+        aprsClient.up = false;
+        assert(heard(0));
+        config.igate_en = false;
+        pollAfter(100);
+        config.igate_en = true;
+        assert(status.dropCount == 2);
+        // Our own packets are none of these, also in a slot that held one.
+        for (int i = 0; i < PKGTXSIZE; ++i)
+            assert(push(line, INET_CHANNEL));
+        assert(!txIdle());
+        pollAfter(60001);
+        assert(status.dropCount == 2 && status.rf2inet == half);
+        aprsClient = Socket{};
+        pollAfter(100);
+        assert(txIdle());
+    }
+}
+
 static void testConcurrentProducers()
 {
     config.tx_timeslot = 0;
@@ -547,6 +629,7 @@ int main()
     testFailedRadio();
     testRest();
     testRestart();
+    testHeard();
     testConcurrentProducers();
 #ifdef RF2
     constexpr int radios = 2;
