@@ -12,7 +12,7 @@ constexpr int STACK_TASK_SENSOR = 3584, STACK_TASK_APRSPOLL = 3584;
 constexpr int STACK_TASK_APRS = 5632, STACK_TASK_NETWORK = 5632;
 constexpr int STACK_TASK_SENSOR = 3072, STACK_TASK_APRSPOLL = 2816;
 #endif
-constexpr int STACK_TASK_SERIAL = 3584;
+constexpr int STACK_TASK_SERIAL = 4096;
 
 void taskAPRS(void *);
 void taskAPRSPoll(void *);

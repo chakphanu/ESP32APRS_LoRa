@@ -285,8 +285,10 @@ typedef struct dataTLM_struct
 #endif
 
 // Leave headroom for TNC2/Yaesu history updates and TCP forwarding.
-// See the T-Beam S3 1W measurements in doc/benchmarks/phase5-serial.md.
-#define STACK_TASK_SERIAL 3584
+// AT+LOGSTAT? and AT+LOGREAD left 804 of 3584 bytes free, below the 25% goal.
+// See the T-Beam S3 1W measurements in doc/benchmarks/phase5-serial.md and
+// doc/benchmarks/phase5-ram-log.md.
+#define STACK_TASK_SERIAL 4096
 #define STACK_TASK_WARN 512 // log an error when a task has less free than this
 
 #if defined OLED || defined ST7735_160x80
