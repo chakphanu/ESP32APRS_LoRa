@@ -133,7 +133,9 @@ void setBearing(const PopupInput &input, PopupView &view)
         return;
     }
     const double km = ParseAPRS::distance(input.base->longitude, input.base->latitude, packet.lng, packet.lat);
-    snprintf(view.distance, sizeof(view.distance), km > 999 ? "%.fKm" : "%.1fKm", km);
+    // With ambiguity the station is somewhere in an area (APRS101 page 24).
+    const char *format = packet.pos_ambiguity ? "~%.fKm" : km > 999 ? "%.fKm" : "%.1fKm";
+    snprintf(view.distance, sizeof(view.distance), format, km);
     double bearing = ParseAPRS::direction(input.base->longitude, input.base->latitude, packet.lng, packet.lat);
     bearing -= input.heading;
     view.bearing = bearing < 0 ? bearing + 360 : bearing;

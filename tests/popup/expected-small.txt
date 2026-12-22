@@ -41,14 +41,23 @@ rendered aaaee995
   0,33 small 1 "DX: "
   40,33 small 1 "6.8Km"
 N0CALL-7>APRS:!4903.  N/07201.75W-
-rendered d69982fb
+rendered d48bcbba
   16,4 small 1 "N0CALL-7"
   0,17 small 1 "LAT:"
   22,17 small 1 "49.05833"
   0,25 small 1 "LON:"
   16,25 small 1 "-72.02500"
   0,33 small 1 "DX: "
-  40,33 small 1 "6.7Km"
+  46,33 small 1 "~7Km"
+N0CALL-7>APRS:!49  .  N/072  .  W-
+rendered 705fc3c6
+  16,4 small 1 "N0CALL-7"
+  0,17 small 1 "LAT:"
+  22,17 small 1 "49.50000"
+  0,25 small 1 "LON:"
+  16,25 small 1 "-72.50000"
+  0,33 small 1 "DX: "
+  40,33 small 1 "~66Km"
 N0CALL-7>APRS:!4903.50N/07201.75W#PHG5132
 rendered 5da66d9d
   16,4 small 1 "N0CALL-7"
