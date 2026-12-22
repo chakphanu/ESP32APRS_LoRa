@@ -5,6 +5,7 @@
 
 namespace fw::signed_at {
 namespace {
+constexpr char notSaved[] = "NOT STARTED, SAVE THE SETTINGS IN USE FIRST";
 using Decision = fsm::Decision<Phase, Cause>;
 
 Decision decide(Phase phase, Signal signal)
@@ -22,6 +23,8 @@ Decision decide(Phase phase, Signal signal)
             return Decision::retry(Cause::RadioBusy);
         if (signal == Signal::GiveUp)
             return Decision::transition(Phase::Idle, Cause::RadioBusy);
+        if (signal == Signal::Edited)
+            return Decision::transition(Phase::Idle, Cause::SettingsEdited);
         if (signal == Signal::Applied)
             return Decision::transition(Phase::OnTrial, Cause::ReplySent);
         if (signal == Signal::Failed)
@@ -148,7 +151,7 @@ void Session::run(const Event &event, uint32_t now)
         // Flash must have the settings in use: they come back after the trial.
         // Saving them here would keep what somebody has only tried out so far.
         if (!board.lockSettings())
-            return answer(event.sender, event.index, "NOT STARTED, SAVE THE SETTINGS IN USE FIRST");
+            return answer(event.sender, event.index, notSaved);
         if (!board.restartAfter(changeLimit + hangLimit))
         {
             board.unlockSettings();
@@ -186,26 +189,40 @@ void Session::keep(uint32_t now)
         answer(sender, trial.index, "NOT SAVED YET, TRYING AGAIN");
 }
 
+// Nothing was changed yet.
+void Session::giveUp(Signal signal, const char *reason, uint32_t now)
+{
+    send(signal, now);
+    board.restartAfter(0);
+    board.unlockSettings();
+    answer(sender, trial.index, reason);
+}
+
 void Session::change(uint32_t now)
 {
     if (!board.beginChange())
     {
         send(Signal::Busy, now);
-        if (now - queued < changeLimit)
-            return;
-        send(Signal::GiveUp, now); // Nothing was changed yet.
-        board.restartAfter(0);
-        board.unlockSettings();
-        return answer(sender, trial.index, "RADIO BUSY");
+        if (now - queued >= changeLimit)
+            giveUp(Signal::GiveUp, "RADIO BUSY", now);
+        return;
+    }
+    if (!board.settingsUntouched())
+    {
+        board.endChange(false);
+        return giveUp(Signal::Edited, notSaved, now);
     }
     const Outcome outcome = runCommands(trial.index, commands, board);
-    const bool works = board.endChange(outcome.complete);
+    const bool captured = outcome.complete && board.captureSettings();
+    const bool works = board.endChange(captured);
     // With the new settings this shows that they work.
-    if (outcome.complete && !works)
+    if (outcome.complete && !captured)
+        answer(sender, trial.index, "NO MEMORY");
+    else if (outcome.complete && !works)
         answer(sender, trial.index, "RADIO REFUSED THE SETTINGS");
     else
         board.reply(sender, outcome.reply, true);
-    if (outcome.complete && works)
+    if (captured && works)
     {
         applied = now;
         board.restartAfter(trialTime + hangLimit);

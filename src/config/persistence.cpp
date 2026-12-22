@@ -49,6 +49,10 @@ uint64_t markOf(const Configuration &settings)
 enum class Writer : uint8_t { Idle, Writing, Stopped };
 std::atomic<Writer> writer{Writer::Idle};
 
+// The settings on trial, while saves are locked. In heap, because it is needed
+// for ten minutes at a time.
+std::unique_ptr<Configuration, decltype(&std::free)> captured(nullptr, std::free);
+
 constexpr unsigned queueTimeoutMs = 1500;
 
 void *allocateStorage(size_t alignment, size_t size)
@@ -152,10 +156,18 @@ void Edit::unlock()
 
 bool Edit::save()
 {
+    if (!locked)
+        return write(false);
+    unlock();
+    return false;
+}
+
+bool Edit::write(bool useCaptured)
+{
     if (!locked_)
         return false;
 
-    const Slot::Ticket ticket = slot && !locked ? slot->submit(config) : 0;
+    const Slot::Ticket ticket = slot ? slot->submit(useCaptured ? *captured : config) : 0;
     if (!ticket)
     {
         unlock();
@@ -213,7 +225,7 @@ ReloadResult reload()
         return ReloadResult::Failed;
 
     const Pause pause;
-    if (!pause)
+    if (!pause || locked)
         return ReloadResult::Busy;
 
     void *storage = allocateStorage(alignof(Configuration), sizeof(Configuration));
@@ -308,16 +320,35 @@ bool savesLocked()
 
 void unlockSaves()
 {
+    captured.reset();
     locked = false;
+}
+
+bool settingsUntouched()
+{
+    Edit lock(true);
+    return lock && markOf(config) == savedMark;
+}
+
+bool captureSettings()
+{
+    void *const storage = allocateStorage(alignof(Configuration), sizeof(Configuration));
+    if (!storage)
+        return false;
+    captured.reset(new (storage) Configuration);
+    Edit lock(true);
+    if (lock)
+        *captured = config;
+    return static_cast<bool>(lock);
 }
 
 bool saveAndUnlock()
 {
-    locked = false;
-    if (save())
-        return true;
-    locked = true;
-    return false;
+    Edit edit(true);
+    if (!captured || !edit.write(true))
+        return false;
+    unlockSaves();
+    return true;
 }
 
 bool stopWrites()

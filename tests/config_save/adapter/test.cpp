@@ -572,19 +572,33 @@ static void testLockedSaves()
     }
     assert(lockIfSaved() && savesLocked());
     assert(!save() && writes == before);
-    // An edit works, stays out of flash, and is kept by saveAndUnlock().
+    // saveAndUnlock() writes what was captured. A later edit works, but stays out of flash.
     {
         Edit edit;
         setRevision(202);
         assert(!edit.save());
     }
-    assert(writes == before);
+    assert(captureSettings() && writes == before);
+    {
+        Edit edit;
+        setRevision(204);
+        assert(!edit.save());
+    }
+    readBackend = [](Configuration &) { return false; };
+    assert(reload() == ReloadResult::Busy && writes == before);
     setWrite(202, false);
     assert(!saveAndUnlock() && writes == before + 1);
     assert(!save() && writes == before + 1);
     setWrite(202, true);
     assert(savesLocked() && saveAndUnlock() && !savesLocked() && writes == before + 2);
-    assert(save() && lockIfSaved());
+    assertRevision(config, 204);
+    assert(!lockIfSaved()); // The edit is only in RAM.
+    setRevision(202);
+    assert(lockIfSaved() && settingsUntouched());
+    setRevision(204);
+    assert(!settingsUntouched());
+    setRevision(202);
+    assert(!saveAndUnlock() && savesLocked()); // Nothing was captured.
     unlockSaves();
     assert(save());
 
@@ -714,9 +728,9 @@ int main(int argc, char **argv)
         testLockedSaves();
         testPublishedStandby();
         testReadGeneration();
-        // Each reload allocates one candidate using the same allocator as
-        // the initial slot (including the failed PSRAM attempt, if any).
-        assert(psramAllocations + internalAllocations == 3 * allocations);
+        // Two reloads and one captured copy each allocate once, like the initial
+        // slot (including the failed PSRAM attempt, if any).
+        assert(psramAllocations + internalAllocations == 4 * allocations);
         testStoppedWrites();
     }
 

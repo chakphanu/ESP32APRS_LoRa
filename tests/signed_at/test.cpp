@@ -690,10 +690,26 @@ struct FakeBoard final : Board
     void unlockSettings() override { locked = false; }
     bool keepSettings() override
     {
-        assert(locked);
-        locked = !save();
-        return !locked;
+        assert(locked && !captured.empty());
+        if (flashWorks)
+            flash = captured;
+        order += 'w';
+        locked = !flashWorks;
+        return flashWorks;
     }
+    bool settingsUntouched() override
+    {
+        assert(changing);
+        return flash == ram;
+    }
+    bool captureSettings() override
+    {
+        assert(changing);
+        captured = ram;
+        return memoryLeft;
+    }
+    Settings captured;
+    bool memoryLeft = true;
     bool beginChange() override { return !changing && (changing = radioFree); }
     bool endChange(bool apply) override
     {
@@ -967,6 +983,37 @@ static void testSession()
 }
 
 // The script and the device must agree about the secret of a real batch.
+// What somebody else changes in RAM meanwhile is not signed, so it is not saved.
+static void testForeignEdits()
+{
+    const std::string secret(secretChars, '7'), start = trialOf(secret), right = "#005!" + secret;
+    const FakeBoard::Settings old = FakeBoard().flash;
+    {
+        FakeBoard board;
+        board.batch(5, start.c_str());
+        board.pass(20);
+        board.ram["DIGI_EN"] = "1";
+        assert(board.confirm(right) == Taken::Yes && board.sent.back() == "#005 CONFIRMED");
+        assert(board.flash["RF_FREQ"] == "433.775" && board.flash["DIGI_EN"] == "0" && board.ram["DIGI_EN"] == "1");
+    }
+    {
+        // Between the announcement and the change: there is no way to tell them apart.
+        FakeBoard board;
+        board.batch(5, start.c_str());
+        board.pass(3);
+        board.ram["DIGI_EN"] = "1";
+        board.pass(10);
+        assert(board.sent.back() == "#005 NOT STARTED, SAVE THE SETTINGS IN USE FIRST");
+        assert(board.flash == old && board.radio == old && !board.locked && !board.timer && !board.changing && board.session->ready());
+    }
+    // No room for the copy: back to the old settings.
+    FakeBoard board;
+    board.memoryLeft = false;
+    board.batch(5, start.c_str());
+    board.pass(20);
+    assert(board.sent.back() == "#005 NO MEMORY" && board.radio == old && board.ram == old && board.order.back() == 'R');
+}
+
 // Whatever the new settings do to the task: the old ones come back.
 static void testHangingTask()
 {
@@ -1364,6 +1411,7 @@ int main()
     testCommands();
     testSession();
     testHangingTask();
+    testForeignEdits();
     testConfirmation();
     testPaste();
     testSender();

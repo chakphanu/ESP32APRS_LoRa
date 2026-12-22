@@ -142,6 +142,8 @@ struct Device final : Board
     bool txIdle() override { return ::txIdle(); }
     bool lockSettings() override { return fw::settings::lockIfSaved(); }
     void unlockSettings() override { fw::settings::unlockSaves(); }
+    bool settingsUntouched() override { return fw::settings::settingsUntouched(); }
+    bool captureSettings() override { return fw::settings::captureSettings(); }
     bool keepSettings() override { return fw::settings::saveAndUnlock(); }
     bool beginChange() override
     {

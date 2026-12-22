@@ -46,11 +46,15 @@ public:
     bool save();
 
 private:
+    bool write(bool useCaptured);
     explicit Edit(bool wait);
     friend void service();
     friend bool save();
     friend bool pauseIfIdle();
     friend bool lockIfSaved();
+    friend bool settingsUntouched();
+    friend bool captureSettings();
+    friend bool saveAndUnlock();
     friend bool resume();
     friend ReloadResult reload();
     friend class Read;
@@ -91,7 +95,12 @@ bool lockIfSaved();
 void unlockSaves();
 // Tells whether saves are refused. While a Pause holds, this cannot begin.
 bool savesLocked();
-// Save the live settings and unlock. They stay locked if that fails.
+// Whether the live settings are still the saved ones.
+bool settingsUntouched();
+// Copy the live settings for saveAndUnlock(), which saves them without the later
+// edits. False without memory. One task calls these two and the lock functions.
+bool captureSettings();
+// False, and saves stay locked, if that fails.
 bool saveAndUnlock();
 
 // For a restart from a timer, when the task that should do it hangs. False

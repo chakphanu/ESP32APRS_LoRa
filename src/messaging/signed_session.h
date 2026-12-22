@@ -11,7 +11,8 @@
 //
 // A trial never writes its values to flash, and neither what was only in RAM
 // before it: it starts only if flash already has the settings in use. Saving
-// stays blocked until the confirmation arrives. Without one the device
+// stays blocked until the confirmation arrives. That saves what the batch has
+// changed, but not what somebody else has edited meanwhile. Without one the device
 // restarts after 10 minutes. A restart for any other reason, such as a power
 // cut, brings the old values back as well. If the new settings make the task
 // hang, a timer of the board restarts the device a little later.
@@ -35,8 +36,11 @@ public:
     // A restart must still be possible.
     virtual bool lockSettings() = 0;
     virtual void unlockSettings() = 0;
-    // Write the settings in use to flash and unlock. False if not certain:
-    // they stay locked.
+    // Between beginChange() and endChange(). Untouched: nobody has edited the
+    // settings since lockSettings(). Capture: copy them for keepSettings().
+    virtual bool settingsUntouched() = 0;
+    virtual bool captureSettings() = 0;
+    // Write the copy to flash and unlock. False if not certain: they stay locked.
     virtual bool keepSettings() = 0;
     // Take the radio, so that it never works with half of the new settings.
     // False if it is busy. endChange() follows every success. It gives the
@@ -53,8 +57,8 @@ protected:
 };
 
 enum class Phase : uint8_t { Idle, Announced, OnTrial, Saving, Restarting };
-enum class Signal : uint8_t { Init, Restart, Trial, Busy, GiveUp, Applied, Failed, Confirm, Saved, NotSaved, Timeout };
-enum class Cause : uint8_t { Initial, Requested, ReplySent, RadioBusy, SettingsFailed, Confirmed, SaveFailed, NoConfirmation, NotPossible };
+enum class Signal : uint8_t { Init, Restart, Trial, Busy, GiveUp, Edited, Applied, Failed, Confirm, Saved, NotSaved, Timeout };
+enum class Cause : uint8_t { Initial, Requested, ReplySent, RadioBusy, SettingsEdited, SettingsFailed, Confirmed, SaveFailed, NoConfirmation, NotPossible };
 
 class Session
 {
@@ -86,6 +90,7 @@ private:
     void run(const Event &event, uint32_t now);
     void answer(const char *to, uint32_t index, const char *text);
     void change(uint32_t now);
+    void giveUp(Signal signal, const char *reason, uint32_t now);
     void keep(uint32_t now);
     void send(Signal signal, uint32_t now);
     bool replyLeft(uint32_t now);
