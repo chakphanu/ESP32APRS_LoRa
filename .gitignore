@@ -6,3 +6,8 @@
 
 # Local board and isolated iGate test credentials
 /.env.dev
+
+# Left over by tools
+*.pyc
+*.orig
+/build_*.txt
