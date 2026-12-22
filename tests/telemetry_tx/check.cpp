@@ -1621,10 +1621,10 @@ static void testTrackerPresets()
             prefix + (buoy ? "EQNS.0,0.010,0,0,0.010,0,0,1,0,0,1,0,0,1,0 "
                            : "EQNS.0,0.010,0,0,1,0,0,1,0,0,1,0,0,1,0 ")
         };
-        const String actual = expectRoleTick(role, buoy ? "|!\":l%Q|" : "|!\"%Q!(|", 1, 0);
+        const String actual = expectRoleTick(role, buoy ? "|!\":l%R|" : "|!\"%R!(|", 1, 0);
         expectPositionMetadata(buoy ? RF_CHANNEL | INET_CHANNEL : RF_CHANNEL,
                                expected, role.metadataDelay);
-        const uint16_t values[2] = {uint16_t(buoy ? 2350 : 412), uint16_t(buoy ? 412 : 7)};
+        const uint16_t values[2] = {uint16_t(buoy ? 2350 : 413), uint16_t(buoy ? 413 : 7)};
         const float expectedEqns[5][3] = {
             {0, 0.01f, 0}, {0, buoy ? 0.01f : 1, 0}, {0, 1, 0}, {0, 1, 0}, {0, 1, 0}
         };
@@ -1799,7 +1799,7 @@ static void testRolePairs(const RoleFixture &role)
         role.offset[i] = -0.5f;
     }
     publication.value.rows[0].sample = 0.625;
-    expectRoleTick(role, "|!)!\"!-\"C.d{{|", 8, 0);
+    expectRoleTick(role, "|!)!\"!.\"C.d{{|", 8, 0);
     CHECK(txIdle());
     finishCase();
 
@@ -1814,6 +1814,24 @@ static void testRolePairs(const RoleFixture &role)
     expectRoleTick(role, "|!)!!{{|", 8, 0);
     CHECK(txIdle());
     finishCase();
+
+    // The value is off by at most half a step. 0.29 * 100 is a little less than 29.
+    struct Rounded { double sample; uint8_t precision; const char *pair; };
+    for (const Rounded &item : {Rounded{0.29, 2, "!>"}, {0.4, 0, "!!"}, {0.6, 0, "!\""}, {90.6, 0, "\"!"},
+                                {-0.4, 0, "!!"}, {-0.6, 0, "!!"}, {-20, 0, "!!"},
+                                {8279.4, 0, "{z"}, {8279.6, 0, "{{"}, {8280.4, 0, "{{"}, {8280.6, 0, "{{"}})
+    {
+        caseName = std::string(role.name) + " nearest step to " + std::to_string(item.sample);
+        resetRoles();
+        role.sequence = 7;
+        role.intervalCount = 2;
+        role.sensors[1] = 0;
+        role.precision[0] = item.precision;
+        publication.value.rows[0].sample = item.sample;
+        expectRoleTick(role, (std::string("|!)") + item.pair + "|").c_str(), 8, 0);
+        CHECK(txIdle());
+        finishCase();
+    }
 
     caseName = std::string(role.name) + " missing sample after sensor read failure";
     resetRoles();

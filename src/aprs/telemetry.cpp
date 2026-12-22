@@ -211,7 +211,7 @@ void fw::aprs::appendPositionTelemetry(LineWriter &line, uint16_t sequence, cons
             value = 0;
         else if (value > telemetryBase91Max)
             value = telemetryBase91Max;
-        values[i] = static_cast<uint16_t>(value);
+        values[i] = static_cast<uint16_t>(std::lround(value));
     }
 
     char encoded[telemetryBase91Capacity];
