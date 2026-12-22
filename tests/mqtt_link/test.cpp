@@ -363,6 +363,10 @@ static void receiving()
     service();
     service();
     assert(sent() == (Lines{"station/out OK AT+A?", "t 1", "t 2", "station/out OK AT+B?"}));
+
+    // The value may be a password: it does not go to the log, neither from the command nor from the answer.
+    receive("AT+WIFI0PASS=hidden");
+    assert(commands.back() == "AT+WIFI0PASS=hidden" && logged.find("AT+WIFI0PASS") != std::string::npos && logged.find("hidden") == std::string::npos);
 }
 
 int main()

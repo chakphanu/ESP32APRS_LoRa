@@ -99,7 +99,6 @@ static void serviceLocalAt(Stream &port, fw::bus::SerialEndpoint endpoint)
     String ret = handleATCommand(String((char *)cmd.c_str()), AtSource::Serial);
     if (ret != "")
         port.println(ret);
-    log_d("AT-Command response: %s", ret.c_str());
 }
 
 void taskSerial(void *pvParameters)

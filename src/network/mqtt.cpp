@@ -4,6 +4,7 @@
 #include "main.h"
 #include "config_persistence.h"
 #include "handleATCommand.h"
+#include <algorithm>
 
 extern PubSubClient clientMQTT; // Defined in main.cpp for its constructor order.
 
@@ -29,13 +30,13 @@ void received(char *topic, uint8_t *payload, unsigned int length)
     }
     if (!config.at_cmd_mqtt)
         return;
-    log_d("AT-Command received: %.*s", int(length), text);
     // publish() sends nothing if the packet does not fit its buffer.
     const size_t overhead = MQTT_MAX_HEADER_SIZE + 2 + strlen(config.mqtt_topic);
     const size_t buffer = clientMQTT.getBufferSize();
     const String reply = handleATCommand(String(text, strnlen(text, length)), AtSource::Mqtt,
                                          buffer > overhead ? buffer - overhead : 0);
-    log_d("AT-Command response: %s", reply.c_str());
+    // Only the name: the value may be a password.
+    log_d("%.*s answered with %u bytes", int(std::min(std::string_view(text, length).find('='), size_t{length})), text, unsigned(reply.length()));
     clientMQTT.publish(config.mqtt_topic, reply.c_str());
 }
 
