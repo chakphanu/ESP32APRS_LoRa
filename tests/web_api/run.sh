@@ -8,7 +8,7 @@ touch "$tmp/main.h"
 for radios in "" -DRF2; do
     "${CXX:-c++}" -std=c++17 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
         -DPPPOS -DMQTT -DBLUETOOTH $radios -DVERSION='"0.9"' -DVERSION_BUILD='"e"' \
-        -Imock -I../config_save/adapter -I"$tmp" -I../../include -I../../src/web -I../../lib/LibAPRS_LoRa \
+        -Imock -I../config_save/adapter -I"$tmp" -I../../include -I../../src -I../../src/web -I../../lib/LibAPRS_LoRa \
         test.cpp ../../src/web/api.cpp ../../src/settings/weather.cpp ../../src/settings/schema.cpp ../../src/sensors/monitor.cpp -o "$tmp/test"
     "$tmp/test" >> "$tmp/answers"
 done

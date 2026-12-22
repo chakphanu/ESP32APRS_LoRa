@@ -38,7 +38,7 @@ globalThis.fetch = async (url, { method, headers, body }) => {
   else {
     stored = now;
     version++;
-    answer = { tag: tag(), saved: true, applied: true, fields: describe(now) };
+    answer = { tag: tag(), saved: true, fields: describe(now) };
   }
   const words = JSON.stringify(answer);
   if (hold) await hold;

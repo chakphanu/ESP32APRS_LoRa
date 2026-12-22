@@ -211,7 +211,7 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
       draw(answer, sent);
       if (answer.error) say(answer.error, true);
       else if (!answer.saved) say(text.notSaved, true);
-      else say(!answer.applied ? text.notApplied : edits.size ? text.savedPart : text.saved, !answer.applied);
+      else say(edits.size ? text.savedPart : text.saved);
     } catch (e) {
       busy = false;
       buttons();

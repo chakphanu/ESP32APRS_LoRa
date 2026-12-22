@@ -9,7 +9,9 @@ namespace fw::web {
 //   GET   GROUP        the fields with their limits, values and issues, and a tag
 //   POST  GROUP/check  the same with {"values":{...}} applied, but not stored
 //   PATCH GROUP        stores {"values":{...}} when the tag in If-Match is still
-//                      the present one, and restarts what the group belongs to
+//                      the present one, and restarts what the group belongs to.
+//                      The setup of a radio follows: see radio_pending in
+//                      /api/v1/radio
 //
 // Groups: radio, radio2 (when built), transmit, server, weather, weather_sources
 // and sensor/1 to sensor/10. In weather_sources 0 means no sensor, 3 the newest

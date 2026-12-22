@@ -1,10 +1,10 @@
 // Runs whole requests for the settings through the real web server library, the
 // guard, the API and the tables.
-#include "LibAPRSesp.h"
 #include "api_settings.h"
 #include "app/power_activity.h"
 #include "config.h"
 #include "config_persistence.h"
+#include "radio/setup.h"
 #include "request_guard.h"
 #include "secret_group.h"
 #include "sensors/lifecycle.h"
@@ -17,6 +17,15 @@ bool settingsHeld = false;
 static bool settingsBusy = false, saveWorks = true;
 SecretLive secretLive{};
 static unsigned saves = 0, sensorResets = 0;
+static unsigned setups[2] = {};
+static Configuration atSetup;
+// The poll does the setup as soon as the lock is free, so all values must be there.
+void fw::radio::requestSetup(uint8_t channel)
+{
+    assert(settingsHeld);
+    ++setups[channel - 1];
+    atSetup = config;
+}
 static int32_t typeAtReset = -1;
 bool initInterval = false;
 static AsyncWebServer &server = *new AsyncWebServer(80);
@@ -48,7 +57,7 @@ void fw::sensor::requestReset()
 }
 bool fw::settings::save()
 {
-    assert(!settingsHeld && !radioMock.locked);
+    assert(!settingsHeld);
     ++saves;
     return saveWorks;
 }
@@ -107,7 +116,7 @@ static Answer talk(const std::string &request, size_t packet = 1436)
         client->acknowledge();
     if (AsyncClient::alive > others)
         client->close();
-    assert(!settingsHeld && !radioMock.locked);
+    assert(!settingsHeld);
     const std::string text = AsyncClient::output;
     const size_t end = text.find("\r\n\r\n");
     assert(end != std::string::npos);
@@ -168,7 +177,7 @@ static void reset()
     std::strcpy(config.igate_host, "a.example");
     config.aprs_port = 14580;
     saves = 0;
-    radioMock = {};
+    setups[0] = setups[1] = 0;
 }
 
 // Each row of a list has its own path, tag and values.
@@ -189,7 +198,7 @@ static void testRows()
     assert(talk(request("GET " + api + "sensor/1", "")).status == 401 && get("sensor/1/check").status == 405);
     assert(check("sensor/10", "{\"type\":29}").field("type").find("\"issue\":\"out_of_range\"") != std::string::npos);
     assert(patch("sensor/10", last.tag(), "{\"type\":29}").status == 422 && !sensorResets && !saves);
-    assert(patch("sensor/10", last.tag(), "{\"type\":8,\"unit\":\"hPa\",\"enable\":true}").has("\"saved\":true,\"applied\":true"));
+    assert(patch("sensor/10", last.tag(), "{\"type\":8,\"unit\":\"hPa\",\"enable\":true}").has("\"saved\":true"));
     assert(config.sensor[9].type == 8 && config.sensor[9].enable && !std::strcmp(config.sensor[9].unit, "hPa"));
     assert(sensorResets == 1 && typeAtReset == 6 && !initInterval && !config.sensor[8].type && !config.sensor[0].type);
     assert(patch("sensor/10", last.tag(), "{\"type\":1}").status == 412 && sensorResets == 1);
@@ -235,7 +244,7 @@ static void testLogin()
     const std::string other = "Origin: http://evil.example\r\n";
     assert(talk(request("PATCH " + api + "radio", login + match + other, body)).status == 403);
     assert(talk(request("POST " + api + "radio/check", login + other, body)).status == 403);
-    assert(config.rf.power == 10 && !saves && !radioMock.inits[0]);
+    assert(config.rf.power == 10 && !saves && !setups[0]);
 }
 
 static void testRead()
@@ -283,7 +292,7 @@ static void testCheck()
     assert(answer.field("power").find("\"issue\":\"not_an_option\",\"value\":19,") != std::string::npos);
     assert(answer.field("rx_boost").find("\"active\":false") != std::string::npos);
     assert(check("radio", "{\"mode\":2}").field("bandwidth").find("\"issue\":\"not_an_option\",\"value\":125,") != std::string::npos);
-    assert(config.rf.type == RF_SX1262 && config.rf.mode == RF_MODE_LoRa && !saves && !radioMock.inits[0]);
+    assert(config.rf.type == RF_SX1262 && config.rf.mode == RF_MODE_LoRa && !saves && !setups[0]);
     reset();
 }
 
@@ -294,9 +303,9 @@ static void testStore()
         reset();
         const Answer before = get("radio");
         const Answer answer = patch("radio", before.tag(), "{\"power\":-5,\"freq\":434.1,\"cad\":true}", packet);
-        assert(answer.status == 200 && answer.has("\"saved\":true,\"applied\":true"));
+        assert(answer.status == 200 && answer.has("\"saved\":true"));
         assert(config.rf.power == -5 && config.rf.freq == 434.1F && config.rf.cad && saves == 1);
-        assert(radioMock.inits[0] == 1 && !radioMock.inits[1] && config.rf1.power == 10);
+        assert(setups[0] == 1 && !setups[1] && atSetup.rf.power == -5 && atSetup.rf.cad && config.rf1.power == 10);
         assert(answer.tag() != before.tag() && answer.tag() == get("radio").tag());
         // The old tag is not good for a second change, and the answer shows the first.
         const Answer late = patch("radio", before.tag(), "{\"power\":1}");
@@ -308,15 +317,12 @@ static void testStore()
     const std::string tag = get("radio2").tag();
     config.rf1.nss_gpio = 42;
     assert(patch("radio2", tag, "{\"power\":17}").status == 200);
-    assert(config.rf1.power == 17 && config.rf1.nss_gpio == 42 && radioMock.inits[1] == 1 && !radioMock.inits[0]);
+    assert(config.rf1.power == 17 && config.rf1.nss_gpio == 42 && setups[1] == 1 && !setups[0] && atSetup.rf1.power == 17);
 
-    // Valid settings stay when the radio does not start, and a lost save is told.
-    radioMock.starts = false;
-    assert(patch("radio", get("radio").tag(), "{\"power\":3}").has("\"saved\":true,\"applied\":false"));
-    assert(config.rf.power == 3 && saves == 2);
-    radioMock.starts = true;
+    // A lost save is told, and the radio works with the values all the same.
     saveWorks = false;
-    assert(patch("radio", get("radio").tag(), "{\"power\":4}").has("\"saved\":false,\"applied\":true"));
+    assert(patch("radio", get("radio").tag(), "{\"power\":4}").has("\"saved\":false"));
+    assert(config.rf.power == 4 && setups[0] == 1);
     saveWorks = true;
 
     reset();
@@ -324,11 +330,11 @@ static void testStore()
     assert(patch("transmit", get("transmit").tag(), "{\"tx_timeslot\":60001}").status == 422 && config.tx_timeslot == 500);
     // AIS does not touch the server by itself.
     assert(patch("radio", get("radio").tag(), "{\"mode\":3,\"bandwidth\":14.6,\"freq\":161.975}").status == 200);
-    assert(!std::strcmp(config.igate_host, "a.example") && config.aprs_port == 14580 && radioMock.inits[0] == 1);
+    assert(!std::strcmp(config.igate_host, "a.example") && config.aprs_port == 14580 && setups[0] == 1);
     std::strcpy(config.igate_mycall, "N0CALL");
     assert(patch("server", get("server").tag(), "{\"server\":\"aprs.nakhonthai.net\",\"port\":24580}").status == 200);
     assert(!std::strcmp(config.igate_host, "aprs.nakhonthai.net") && config.aprs_port == 24580);
-    assert(!std::strcmp(config.igate_mycall, "N0CALL") && radioMock.inits[0] == 1);
+    assert(!std::strcmp(config.igate_mycall, "N0CALL") && setups[0] == 1);
     reset();
 }
 
@@ -336,7 +342,7 @@ static void testRefused()
 {
     Configuration &now = config;
     const RadioConfig before = now.rf;
-    const auto unchanged = [&] { return !std::memcmp(&before, &now.rf, sizeof(before)) && !saves && !radioMock.inits[0]; };
+    const auto unchanged = [&] { return !std::memcmp(&before, &now.rf, sizeof(before)) && !saves && !setups[0]; };
     const std::string tag = get("radio").tag();
     // One bad value stores none of them.
     for (const char *values : {"{\"freq\":434,\"power\":23}", "{\"freq\":434,\"sf\":261}", "{\"freq\":434,\"sf\":9.5}",
@@ -354,13 +360,6 @@ static void testRefused()
     const std::string big = "{\"values\":{\"freq\":434}," + std::string(3000, ' ') + "\"x\":1}";
     assert(talk(request("PATCH " + api + "radio", login + "If-Match: \"" + tag + "\"\r\n", big)).status == 413 && unchanged());
 
-    radioMock.txBusy[0] = true;
-    assert(patch("radio", tag, "{\"freq\":434}").status == 503 && unchanged());
-    assert(patch("radio2", get("radio2").tag(), "{\"power\":2}").status == 200);
-    reset();
-    radioMock.available = false;
-    assert(patch("radio", tag, "{\"freq\":434}").status == 503 && unchanged());
-    reset();
 
     // What an old version stored stays until the user changes it.
     config.rf1.power = 19;

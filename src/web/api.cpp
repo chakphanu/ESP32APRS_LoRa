@@ -7,6 +7,7 @@
 #include "network/mqtt.h"
 #include "position/gnss.h"
 #include "position/ui.h"
+#include "radio/setup.h"
 #include "sensors/monitor.h"
 #include "settings/groups.h"
 #include "weather/live.h"
@@ -116,13 +117,17 @@ constexpr uint8_t radios = 1;
 bool describeRadio(JsonObject &json, const Shown &)
 {
     constexpr const char *states[] = {"off", "listening", "paused", "transmitting", "failed"};
-    constexpr const char *names[][3] = {{"radio", "radio_code", "radio_rx_only"}, {"radio2", "radio2_code", "radio2_rx_only"}};
+    constexpr const char *names[][4] = {{"radio", "radio_code", "radio_rx_only", "radio_pending"},
+                                        {"radio2", "radio2_code", "radio2_rx_only", "radio2_pending"}};
     for (uint8_t i = 0; i < radios; ++i)
     {
+        // Before the state: a setup that ends in between shows as pending once more.
+        const bool pending = radio::setupPending(i + 1);
         const radio::RadioStatus now = APRS_radioStatus(i + 1);
         json.text(names[i][0], states[static_cast<unsigned>(now.state)]);
         json.number(names[i][1], now.code);
         json.flag(names[i][2], now.receiveOnly);
+        json.flag(names[i][3], pending);
     }
     return true;
 }

@@ -6,12 +6,12 @@
 #include "aprs/task.h"
 #include "config.h"
 #include "config_persistence.h"
+#include "radio/setup.h"
 #include "sensors/lifecycle.h"
 #include "settings/groups.h"
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <ESPAsyncWebServer.h>
-#include <LibAPRSesp.h>
 #include <esp_random.h>
 #include <cstdlib>
 #include <cstring>
@@ -26,7 +26,7 @@ using namespace fw::settings;
 constexpr char prefix[] = "/api/v1/settings/";
 constexpr size_t maxBody = 2048;
 
-// What has to learn of a change. Reports starts the timers of taskAPRS again.
+// What has to learn of a change. Radio1 and Radio2 get a new setup, Reports starts the timers of taskAPRS again.
 enum class Restart : uint8_t { Nothing, Radio1, Radio2, Reports, Sensors };
 
 struct Binding
@@ -65,7 +65,7 @@ struct Reply
     Issue issues[maxFields] = {};
     uint32_t tag = 0;
     const char *error = nullptr;
-    bool stored = false, saved = false, applied = false;
+    bool stored = false, saved = false;
 
     Reply(const Binding &of, unsigned row) : binding(of), live(static_cast<char *>(of.live) + row * of.rowSize) {}
     size_t fill(uint8_t *out, size_t capacity);
@@ -148,7 +148,6 @@ void Reply::nextLine()
         if (stored)
         {
             json.flag("saved", saved);
-            json.flag("applied", applied);
         }
         length_ = json.finish() - 1; // the list of the fields goes before the end
         length_ += sprintf(line_ + length_, ",\"fields\":[");
@@ -276,39 +275,11 @@ Stored store(const Reply &reply)
     if (binding.restart == Restart::Sensors)
         fw::sensor::requestReset();
     writeLive(binding.group, reply.live, reply.draft);
+    if (binding.restart == Restart::Radio1 || binding.restart == Restart::Radio2)
+        fw::radio::requestSetup(binding.restart == Restart::Radio1 ? 1 : 2);
     if (binding.restart == Restart::Reports)
         initInterval = true;
     return Stored::Done;
-}
-
-// Holds the radio from the change of its settings until they are in the chip,
-// so its poll task never sees new settings with the old setup.
-Stored storeRadio(Reply &reply)
-{
-    auto radio = APRS_tryRadioConfig();
-#ifdef RF2
-    const bool second = reply.binding.restart == Restart::Radio2;
-#else
-    constexpr bool second = false;
-#endif
-    if (!radio)
-        return Stored::Busy;
-#ifdef RF2
-    if (second && APRS_rf2TxBusy())
-        return Stored::Busy;
-#endif
-    if (!second && ax25_stateTx)
-        return Stored::Busy;
-    const Stored result = store(reply);
-    if (result != Stored::Done)
-        return result;
-#ifdef RF2
-    if (second)
-        reply.applied = APRS_init2(&config);
-#endif
-    if (!second)
-        reply.applied = APRS_init(&config);
-    return result;
 }
 
 // Reads the group and sets the tag. No lock is held afterwards.
@@ -343,16 +314,11 @@ void sendChanged(AsyncWebServerRequest *request, const std::shared_ptr<Reply> &r
 
 void save(AsyncWebServerRequest *request, const std::shared_ptr<Reply> &reply)
 {
-    const Restart restart = reply->binding.restart;
-    const bool radio = restart == Restart::Radio1 || restart == Restart::Radio2;
-    const Stored result = radio ? storeRadio(*reply) : store(*reply);
+    const Stored result = store(*reply);
     if (result == Stored::Busy)
         return sendBusy(request);
     if (result == Stored::Changed)
         return sendChanged(request, reply);
-    if (!radio)
-        reply->applied = true;
-    // Valid settings are kept even when the radio does not answer now.
     reply->saved = fw::settings::save();
     reply->stored = true;
     reply->tag = tagOf(reply->binding.group, reply->draft, salt);

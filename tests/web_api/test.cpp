@@ -6,6 +6,7 @@
 #include "network/mqtt.h"
 #include "position/gnss.h"
 #include "RadioStatus.hpp"
+#include "radio/setup.h"
 #include "sensors/snapshot.h"
 #include "weather/live.h"
 #include "wireguard_vpn.h"
@@ -36,6 +37,8 @@ fw::data::ReadStatus fw::gnss::copyLatest(fw::position::PositionSnapshot &out)
 }
 
 static fw::radio::RadioStatus radioMock[2] = {};
+static bool pendingMock[2] = {};
+bool fw::radio::setupPending(uint8_t channel) { return pendingMock[channel - 1]; }
 fw::radio::RadioStatus APRS_radioStatus(uint8_t channel)
 {
     assert(!held && (channel == 1 || channel == 2));
@@ -121,13 +124,14 @@ static void testNumbers()
 static void testRadio()
 {
     using fw::radio::LinkState;
-    assert(has(get("/api/v1/radio"), "{\"radio\":\"off\",\"radio_code\":0,\"radio_rx_only\":false"));
+    assert(has(get("/api/v1/radio"), "{\"radio\":\"off\",\"radio_code\":0,\"radio_rx_only\":false,\"radio_pending\":false"));
+    pendingMock[0] = true;
     radioMock[0] = {LinkState::Failed, false, -2};
     radioMock[1] = {LinkState::Listening, true, -13};
     const std::string both = get("/api/v1/radio");
-    assert(has(both, "{\"radio\":\"failed\",\"radio_code\":-2,\"radio_rx_only\":false"));
+    assert(has(both, "{\"radio\":\"failed\",\"radio_code\":-2,\"radio_rx_only\":false,\"radio_pending\":true"));
 #ifdef RF2
-    assert(has(both, ",\"radio2\":\"listening\",\"radio2_code\":-13,\"radio2_rx_only\":true}"));
+    assert(has(both, ",\"radio2\":\"listening\",\"radio2_code\":-13,\"radio2_rx_only\":true,\"radio2_pending\":false}"));
     assert(has(get("/api/v1/system"), "\"radio2\":true"));
 #else
     assert(!has(both, "radio2") && has(get("/api/v1/system"), "\"radio2\":false"));

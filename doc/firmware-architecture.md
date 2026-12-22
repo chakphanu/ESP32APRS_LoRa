@@ -389,6 +389,11 @@ loop ต่อ byte หลังตรวจ assembly แล้ว รักษ�
 `taskAPRSPoll` ใน `src/radio/poll.cpp` เรียก `APRS_poll()` ทุก 10 ms หนึ่งรอบทำงานของทั้งสองวิทยุ
 ภายใต้ `radioMutex` ไฟล์ในตารางอยู่ที่ `lib/LibAPRS_LoRa/`
 
+task ที่แก้ settings ของวิทยุเรียก `fw::radio::requestSetup(channel)` ใน `src/radio/setup.h` ภายใต้
+settings lock หลังเขียนค่าสุดท้าย แล้วไปต่อได้ทันที ชิปที่ไม่ตอบอาจใช้เวลา setup ถึง 20 วินาที งานนี้จึงห้ามรันใน
+task ของ AsyncTCP `taskAPRSPoll` ส่งเฟรมที่ค้างให้หมดก่อน แล้วจึงเรียก `APRS_init()` ระหว่างรอ poll
+ใช้สำเนา settings เดิม ค่าใหม่กับชิปจึงตรงกันเสมอ `/api/v1/radio` บอกว่ากำลังรอด้วย `radio_pending`
+
 | ไฟล์ | เจ้าของและหน้าที่ |
 |---|---|
 | `LibAPRS.cpp` | lock, `RadioSlot`, SPI และ object อื่นที่มี constructor, `RadioRestoreGuard`, การ scan CAD, API ส่ง packet, HDLC และ `APRS_poll()` |
@@ -542,6 +547,7 @@ code คงอยู่จนเปิดรับได้อีกครั้
 |---|---|
 | `radio_machine`, `radio_policy` | กฎทุกคู่ของสถานะกับ event, deadline ข้ามรอบ `millis()`, CAD, ขีดจำกัดของ log และผู้อ่านสถานะพร้อมกันภายใต้ TSan |
 | `radio_oracle` | ลำดับการเรียก HAL ทุกโหมดเทียบ trace ใน `golden/` สำหรับ build ช่องเดียว สองช่อง และ T-Beam 1W |
+| `radio_setup` | คำขอ setup หลังแก้ settings, เฟรมที่ค้าง และคำขอซ้ำระหว่าง setup |
 | `radio_poll` | ลำดับงาน, CAD, watchdog, ชิปหาย, การปิดใช้งาน, setting ที่ถูกปฏิเสธ และการแก้รุ่นชิป |
 | `radio_rx`, `rf2_tx` | การรับ, FIFO, การส่ง RF2, timeout และ machine ที่สถานะผิด |
 | `radio_payload`, `radio_codec`, `radio_slot`, `radio_hal`, `radio_settings` | ส่วนย่อยแยกตามไฟล์ |

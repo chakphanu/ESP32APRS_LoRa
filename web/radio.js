@@ -46,9 +46,12 @@ function radioCard(group, title, onMode) {
   form.form.before(h("div", { className: "state" }, state), reason, h("div", { className: "presets" }, text.presets,
     Object.keys(presets).map((key) => h("button", { type: "button", onclick: () => form.fill(presets[key]) }, names[key]))), hint, power);
   form.show = (now) => {
-    const name = now[group], failed = name === "failed", code = now[group + "_code"], only = now[group + "_rx_only"];
-    // Off with a code: a new start after a failure, its result is not known yet.
-    pill(state, name !== "off" && !failed, name === "off" && code ? text.starting : only && !failed ? text.rxOnly : radioStates[name]);
+    // The device sets the chip up after it has stored the settings. Off with a
+    // code is a new start after a failure. The result is not known in both cases.
+    const starting = now[group + "_pending"] || (now[group] === "off" && now[group + "_code"]);
+    const name = starting ? "off" : now[group], failed = name === "failed", code = now[group + "_code"];
+    const only = !starting && now[group + "_rx_only"];
+    pill(state, name !== "off" && !failed, starting ? text.starting : only && !failed ? text.rxOnly : radioStates[name]);
     state.classList.toggle("bad", failed || only);
     reason.textContent = failed || only ? (only && !failed ? text.rxOnlyReason + " " : "") +
       (radioReasons[code] || text.radioError) + " (" + code + ")" : "";

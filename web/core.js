@@ -20,7 +20,7 @@ export function api(method, path, body, tag) {
     for (let tries = 1; ; tries++) {
       const response = await fetch("/api/v1/" + path, {
         method, headers: tag ? { "If-Match": '"' + tag + '"' } : {}, body: body && JSON.stringify(body),
-        // The user may have to log in first, and the start of a radio takes time.
+        // The user may have to log in first.
         signal: AbortSignal.timeout(path.startsWith("settings") ? 120000 : 10000),
       });
       if (response.status === 503 && tries < 4) {

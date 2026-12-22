@@ -5,15 +5,15 @@ import { document, byId, button, type, leave, pick, settle } from "./dom.mjs";
 const start = { mode: 1, freq: 433.775, bandwidth: 125, sf: 12, cr: 5, sync: 18, ax25: false, bitrate: 1.2, shaping: 0, encoding: 1,
   power: 10, pa_gain: 0, max_power: 22 };
 const fsk = [[14.6], [19.5], [29.3]], lora = [[62.5], [125], [250]];
-let stored;
+let stored, state = { radio: "off", radio_code: 0, radio_rx_only: false, radio_pending: false };
 const describe = (now) => Object.keys(start).map((key) => ({ key, value: now[key], ...(key === "mode"
   ? { drives: true, options: [[1, "LoRa"], [2, "G3RUH"], [3, "AIS"], [4, "GFSK"]] }
   : key === "bandwidth" ? { options: now.mode === 1 ? lora : fsk } : key === "ax25" ? {} : { min: -1000, max: 1000 }) }));
 globalThis.fetch = async (url, { method, body }) => {
   const path = url.split("/api/v1/")[1], sent = body ? JSON.parse(body).values : {};
   if (method === "PATCH") Object.assign(stored, sent);
-  return new Response(JSON.stringify(path === "system" ? { radio2: false } : path === "radio" ? { radio: "off", radio_code: 0 }
-    : { tag: "1", saved: true, applied: true, fields: path.startsWith("settings/radio") ? describe({ ...stored, ...sent }) : [] }));
+  return new Response(JSON.stringify(path === "system" ? { radio2: false } : path === "radio" ? state
+    : { tag: "1", saved: true, fields: path.startsWith("settings/radio") ? describe({ ...stored, ...sent }) : [] }));
 };
 const { default: radio } = await import(process.env.WEB + "/radio.js");
 const at = (key) => byId("radio-" + key);
@@ -61,5 +61,16 @@ await settle();
 shows({ freq: "433.775" });
 await choose(3);
 shows({ freq: "161.975" });
+
+// The state of the radio follows the save.
+const label = () => [...document.body.all()].find((n) => n.classList.contains("pill")).textContent;
+for (const [change, words] of [[{}, "Off"], [{ radio_pending: true }, "Starting"],
+  [{ radio: "failed", radio_code: -2 }, "Starting"], [{ radio_pending: false }, "Failed"], [{ radio: "off" }, "Starting"],
+  [{ radio: "listening", radio_code: -13, radio_rx_only: true, radio_pending: true }, "Starting"],
+  [{ radio_pending: false }, "Receiving only"], [{ radio_code: 0, radio_rx_only: false }, "Receiving"]]) {
+  state = { ...state, ...change };
+  await open();
+  assert.equal(label(), words);
+}
 console.log("Radio page passed");
 process.exit(0);
