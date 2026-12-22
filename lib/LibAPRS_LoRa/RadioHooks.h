@@ -19,6 +19,7 @@ void aprs_tx_callback(bool success);
 // A TNC2 packet was handed to a radio queue (true) or dropped (false).
 void radioNoteTxQueued(bool queued);
 // Calls apply() with the live configuration when it changed since *seen and
-// stores the new settings generation in *seen. Must not block: returns false
-// without calling apply() while another task edits the settings.
-bool radioReadSettings(uint64_t *seen, void (*apply)(const Config_Struct &settings));
+// stores the new settings generation in *seen. Takes no lock while nothing
+// changed. Must not block: returns false without calling apply() while another
+// task edits the settings, and leaves *seen for the next call.
+bool radioReadSettings(uint32_t *seen, void (*apply)(const Config_Struct &settings));

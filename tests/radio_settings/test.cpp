@@ -1,6 +1,6 @@
 // Checks the src side of the radio settings hook: the poll copies the live
 // configuration only after an edit completes, never while one is running,
-// and only when the settings generation changed.
+// and takes the settings lock only when the generation changed.
 #include "RadioHooks.h"
 #include "app/statistics.h"
 #include "config.h"
@@ -14,7 +14,11 @@ Configuration config;
 statusType status;
 
 bool saveConfiguration(const char *, const Configuration &) { return true; }
-bool loadConfiguration(const char *, Configuration &) { return true; }
+bool loadConfiguration(const char *, Configuration &loaded)
+{
+    loaded.rf_mode = 7;
+    return true;
+}
 
 static Configuration copied;
 static int applies = 0;
@@ -24,14 +28,56 @@ static void apply(const Config_Struct &settings)
     ++applies;
 }
 
+// One task edits two related fields while another polls without a pause. No
+// copy may mix two edits, and the last edit must arrive.
+static void editsWhilePolling(uint32_t &seen)
+{
+    std::atomic<bool> done{false};
+    std::thread poll([&] {
+        bool last = false;
+        while (!last)
+        {
+            last = done;
+            while (!radioReadSettings(&seen, apply))
+                std::this_thread::yield();
+            assert(copied.rf_mode == 7 || copied.rf_freq_offset == copied.rf_mode * 1000);
+        }
+    });
+    for (int i = 0; i < 20000; i++)
+    {
+        fw::settings::Edit edit;
+        assert(edit);
+        config.rf_mode = i % 5;
+        config.rf_freq_offset = (i % 5) * 1000;
+    }
+    {
+        fw::settings::Edit edit;
+        config.rf_mode = 6;
+        config.rf_freq_offset = 6000;
+    }
+    done = true;
+    poll.join();
+    assert(copied.rf_mode == 6 && copied.rf_freq_offset == 6000);
+}
+
 int main()
 {
     assert(fw::settings::initialize());
-    uint64_t seen = UINT64_MAX;
+    uint32_t seen = UINT32_MAX;
     config.rf_mode = 1;
     assert(radioReadSettings(&seen, apply) && applies == 1 && copied.rf_mode == 1);
     // Unchanged generation: nothing to copy.
     assert(radioReadSettings(&seen, apply) && applies == 1);
+    {
+        // It takes no lock either: a reader on another task does not fail it,
+        // and so its poll never makes that reader find the lock busy.
+        fw::settings::Read read;
+        assert(read);
+        std::atomic<bool> result{false};
+        std::thread poll([&] { result = radioReadSettings(&seen, apply); });
+        poll.join();
+        assert(result && applies == 1);
+    }
 
     {
         fw::settings::Edit edit;
@@ -45,6 +91,12 @@ int main()
     }
     assert(radioReadSettings(&seen, apply) && applies == 2 && copied.rf_mode == 2);
     assert(radioReadSettings(&seen, apply) && applies == 2);
+
+    // A reload publishes its generation after the values.
+    assert(fw::settings::reload() == fw::settings::ReloadResult::Loaded);
+    assert(radioReadSettings(&seen, apply) && applies == 3 && copied.rf_mode == 7);
+
+    editsWhilePolling(seen);
 
     radioNoteTxQueued(true);
     radioNoteTxQueued(true);

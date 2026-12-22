@@ -9,6 +9,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <freertos/task.h>
+#include <atomic>
 #include <cstdlib>
 #include <memory>
 #include <new>
@@ -27,7 +28,8 @@ SemaphoreHandle_t dataMutex = nullptr;
 SemaphoreHandle_t completion = nullptr;
 TaskHandle_t receiver{};
 Slot *slot = nullptr;
-uint64_t editGeneration = 0;
+// Written only under dataMutex. 32 bits stay lock-free on every target.
+std::atomic<uint32_t> editGeneration{0};
 
 constexpr unsigned queueTimeoutMs = 1500;
 
@@ -81,7 +83,7 @@ bool editsAvailable()
     return dataMutex != nullptr;
 }
 
-uint64_t generation()
+uint32_t generation()
 {
     return editGeneration;
 }
@@ -194,7 +196,7 @@ ReloadResult reload()
 
     std::unique_ptr<Configuration, decltype(&std::free)> candidate(
         new (storage) Configuration, std::free);
-    uint64_t generation;
+    uint32_t generation;
     {
         Edit lock(true);
         if (!lock)

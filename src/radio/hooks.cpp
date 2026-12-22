@@ -13,17 +13,18 @@ void radioNoteTxQueued(bool queued)
         status.dropCount++;
 }
 
-bool radioReadSettings(uint64_t *seen, void (*apply)(const Config_Struct &settings))
+bool radioReadSettings(uint32_t *seen, void (*apply)(const Config_Struct &settings))
 {
+    // The poll asks every 10 ms. Taking the lock each time would make the
+    // try-locks of other tasks fail now and then.
+    if (fw::settings::generation() == *seen)
+        return true;
     // Try-lock: the radio poll must not wait for a Web or AT edit.
     fw::settings::Read read;
     if (!read)
         return false;
-    const uint64_t generation = fw::settings::generation();
-    if (generation != *seen)
-    {
-        apply(config);
-        *seen = generation;
-    }
+    // Read again under the lock: this is the generation of the copy.
+    *seen = fw::settings::generation();
+    apply(config);
     return true;
 }

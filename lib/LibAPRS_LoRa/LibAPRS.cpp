@@ -47,7 +47,7 @@ static fw::radio::RadioSettings rf1Settings;
 #ifdef RF2
 static fw::radio::RadioSettings rf2Settings;
 #endif
-static uint64_t settingsSeen = UINT64_MAX; // No generation seen yet: the first read copies.
+static uint32_t settingsSeen = UINT32_MAX; // No generation seen yet: the first read copies.
 
 static void captureRf1Settings(const Configuration &c)
 {

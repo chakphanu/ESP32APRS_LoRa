@@ -13,8 +13,11 @@ bool initialize();
 bool editsAvailable();
 
 // Changes whenever an Edit or a reload may have written the live
-// configuration. Read it only while holding an Edit or a Read.
-uint64_t generation();
+// configuration: when an Edit starts and when a reload has finished. An
+// unchanged value means there is nothing new to copy and needs no lock. To
+// copy the configuration, hold an Edit or a Read and store the value read
+// under it; an edit in progress then keeps the values different.
+uint32_t generation();
 
 enum class ReloadResult { Loaded, Busy, Failed };
 
