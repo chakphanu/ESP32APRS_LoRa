@@ -87,8 +87,8 @@ void appendBase91Angle(char *out, long value)
 
 CompressedData compressedMotion(unsigned course, unsigned knots, bool currentFix)
 {
-    // The highest is 1.08^90 - 1, about 1,018 knots.
-    const int speed = (int)(log((double)knots + 1.0) / log(1.08));
+    // The nearest step. The highest is 1.08^90 - 1, about 1,018 knots.
+    const int speed = (int)lround(log((double)knots + 1.0) / log(1.08));
     if (speed > base91Highest)
         return compressedNothing(currentFix);
     // North is zero here: 360 / 4 would be '{', which announces a range.

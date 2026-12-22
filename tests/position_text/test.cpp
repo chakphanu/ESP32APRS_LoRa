@@ -2,6 +2,7 @@
 #include "position_text.h"
 
 #include <cassert>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -37,11 +38,17 @@ int main()
     assert(text([](LineWriter &line) { appendAltitude(line, 1234); }) == "/A=001234");
     assert(text([](LineWriter &line) { appendAltitude(line, -12); }) == "/A=-00012");
 
-    // Chapter 9: 49 30 N, 72 45 W, course 88, speed 36 knots.
+    // Chapter 9, page 40: 49 30 N, 72 45 W, course 88, speed 36.2 knots.
     const CompressedData moving = compressedMotion(88, 36, true);
-    assert(moving.c == '7' && moving.s == 'O');
+    assert(moving.c == '7' && moving.s == 'P');
     // The example cuts the longitude to "<*e7"; this encoder rounds it.
-    assert(compressed(49.5, -72.75, moving) == "/5L!!<*e8>7O_");
+    assert(compressed(49.5, -72.75, moving) == "/5L!!<*e8>7P_");
+    // The nearest speed of the scale, whose steps are 8 percent of the speed and one knot.
+    for (unsigned knots = 0; knots < 1019; ++knots)
+    {
+        const double read = std::pow(1.08, compressedMotion(88, knots, true).s - '!') - 1;
+        assert(std::fabs(read - knots) <= (knots + 1) * 0.0393);
+    }
     // "S]" means 10004.52 feet, and the encoder rounds down.
     const CompressedData high = compressedAltitude(10005);
     assert(high.c == 'S' && high.s == ']' && ((high.type - '!') & 0x18) == 0x10);

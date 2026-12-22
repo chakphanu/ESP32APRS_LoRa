@@ -68,17 +68,17 @@ static void compressedTime()
 {
     setup(true);
     config.trk_timestamp = true;
-    check(report(36), "N0CALL-9>APE32A:/221040z/GRNOgrNO>7O_Test");
+    check(report(36), "N0CALL-9>APE32A:/221040z/GRNOgrNO>7P_Test");
     strcpy(config.trk_item, "LEADER");
     LastLat = LastLng = 0;
-    check(report(36), "N0CALL-9>APE32A:;LEADER   *221040z/GRNOgrNO>7O_Test");
+    check(report(36), "N0CALL-9>APE32A:;LEADER   *221040z/GRNOgrNO>7P_Test");
 }
 
 static void digitOverlay()
 {
     setup(true);
     strcpy(config.trk_symbol, "3>");
-    check(report(36), "N0CALL-9>APE32A:!dGRNOgrNO>7O_Test");
+    check(report(36), "N0CALL-9>APE32A:!dGRNOgrNO>7P_Test");
     setup();
     strcpy(config.trk_symbol, "3>");
     check(report(36), "N0CALL-9>APE32A:!1345.00N310030.00E>088/036Test");
@@ -128,7 +128,7 @@ static void laterSpeed()
         for (const int seconds : {0, 5, 11, 3600})
         {
             setup(true);
-            check(next(way, seconds, 36), "N0CALL-9>APE32A:!/GRNOgrNO>7O_Test");
+            check(next(way, seconds, 36), "N0CALL-9>APE32A:!/GRNOgrNO>7P_Test");
             setup(true, 7);
             check(next(way, seconds, 36), "N0CALL-9>QSTUP0:`l:\x1co\\t>/\"3r}Test");
         }
