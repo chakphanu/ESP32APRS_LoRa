@@ -3,6 +3,7 @@
 #include "config.h"
 #include "settings/groups.h"
 #include "settings/ports.h"
+#include "display/present.h"
 #include <cstring>
 
 namespace fw::settings {
@@ -71,7 +72,7 @@ const LiveGroup groups[] = {
 #ifdef LOG_FILE
     {"log", logGroup, AT(log)},
 #endif
-#if defined OLED || defined ST7735_160x80
+#if FW_HAS_DISPLAY
     {"display", displayGroup, 0},
     {"display_filter", filterGroup, AT(dispFilter)},
 #endif

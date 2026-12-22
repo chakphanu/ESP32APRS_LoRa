@@ -14,6 +14,7 @@
 #include "settings/ports.h"
 #include "weather/live.h"
 #include "wireguard_vpn.h"
+#include "display/present.h"
 #include <Arduino.h>
 #include <ESPAsyncWebServer.h>
 #include <radio_status.h>
@@ -105,7 +106,7 @@ bool describeSystem(JsonObject &json, const Shown &shown)
 #else
     json.flag("log", false);
 #endif
-#if defined OLED || defined ST7735_160x80
+#if FW_HAS_DISPLAY
     json.flag("display", true);
 #else
     json.flag("display", false);

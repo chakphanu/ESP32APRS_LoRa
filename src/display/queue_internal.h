@@ -1,8 +1,9 @@
 #pragma once
 
 #include "display/queue.h"
+#include "display/present.h"
 
-#if defined OLED || defined ST7735_160x80
+#if FW_HAS_DISPLAY
 struct DisplayPacket
 {
     char text[300];

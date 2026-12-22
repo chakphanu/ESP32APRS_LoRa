@@ -2,6 +2,7 @@
 
 #include "display/runtime.h"
 #include "display/queue.h"
+#include "display/present.h"
 
 // Queue heads are consumed only for skipped or rendered records.
 enum class PopupResult : uint8_t
@@ -11,7 +12,7 @@ enum class PopupResult : uint8_t
     Rendered
 };
 
-#if defined OLED || defined ST7735_160x80
+#if FW_HAS_DISPLAY
 PopupResult dispWindow(const char *line);
 PopupResult dispTxWindow(txDisp txs);
 

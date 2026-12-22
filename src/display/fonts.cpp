@@ -1,6 +1,7 @@
 #include "fonts.h"
+#include "display/present.h"
 
-#if defined OLED || defined ST7735_160x80
+#if FW_HAS_DISPLAY
 // Prior extern declarations give these vendor font definitions external linkage.
 #include <Fonts/FreeSansBold9pt7b.h>
 #include <Fonts/FreeSerifItalic9pt7b.h>

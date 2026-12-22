@@ -1,6 +1,8 @@
 #pragma once
 
-#if defined OLED || defined ST7735_160x80
+#include "display/present.h"
+
+#if FW_HAS_DISPLAY
 #include <Adafruit_GFX.h>
 
 extern const GFXfont FreeSansBold9pt7b;

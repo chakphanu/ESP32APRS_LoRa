@@ -1,6 +1,7 @@
 #include "queue_internal.h"
+#include "display/present.h"
 
-#if defined OLED || defined ST7735_160x80
+#if FW_HAS_DISPLAY
 #include <Arduino.h>
 #include <string.h>
 #include "aprs/packet_type.h"

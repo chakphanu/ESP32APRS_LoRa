@@ -1,4 +1,6 @@
-#if defined OLED || defined ST7735_160x80
+#include "display/present.h"
+
+#if FW_HAS_DISPLAY
 #include <Arduino.h>
 #include "aprs/history.h"
 #include "parse_aprs.h"

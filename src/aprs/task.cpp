@@ -8,6 +8,7 @@
 #include "app/power_activity.h"
 #include "commands/bt.h"
 #include "display/queue.h"
+#include "display/present.h"
 #include "digirepeater.h"
 #include "downlink.h"
 #include "at_command.h"
@@ -441,7 +442,7 @@ void taskAPRS(void *pvParameters)
                 tx_counter = 0;
                 EVENT_TX_POSITION = 0;
                 last_heading = SB_HEADING;
-#if defined OLED || defined ST7735_160x80
+#if FW_HAS_DISPLAY
                 if (trackerGps)
                 {
                     sprintf(sts, "POSITION GPS\nSPD %dkPh/%d\nINTERVAL %ds", SB_SPEED, SB_HEADING, tx_interval);
@@ -497,7 +498,7 @@ void taskAPRS(void *pvParameters)
                     snprintf(call, sizeof(call), "%s", incomingPacket.src.call);
 
                 const int idx = pkgListUpdate(rxHistory, call, tnc2.c_str(), rxType, 0, &rxInfo);
-#if defined OLED || defined ST7735_160x80
+#if FW_HAS_DISPLAY
                 if (idx >= 0 && config.dispRF)
                     pushRxDisp(tnc2.c_str(), tnc2.length(), rxType);
 #endif
@@ -586,7 +587,7 @@ void taskAPRS(void *pvParameters)
                             sprintf(sts, "POSITION FIX\nINTERVAL %ds", int(fw::aprs::igateInterval()));
 
                         queueStationReport(igateReport, position, telemetryText, fw::aprs::igateChannels());
-#if defined OLED || defined ST7735_160x80
+#if FW_HAS_DISPLAY
                         pushTxDisp(TXCH_RF, "TX IGATE", sts);
 #endif
                     }
@@ -684,7 +685,7 @@ void taskAPRS(void *pvParameters)
                             sprintf(sts, "POSITION FIX\nINTERVAL %ds", int(fw::aprs::digiInterval()));
 
                         queueStationReport(digiReport, position, telemetryText, fw::aprs::digiChannels());
-#if defined OLED || defined ST7735_160x80
+#if FW_HAS_DISPLAY
                         pushTxDisp(TXCH_RF, "TX DIGI POS", sts);
 #endif
                     }
@@ -736,7 +737,7 @@ void taskAPRS(void *pvParameters)
                             log_d("DIGI_REPEAT: %s", tnc2.c_str());
                             log_d("DIGI delay=%d ms.", digiDelay);
                             status.digiCount++;
-#if defined OLED || defined ST7735_160x80
+#if FW_HAS_DISPLAY
                             sprintf(sts, "--src call--\n%s\nDelay: %dms.", incomingPacket.src.call, digiDelay);
                             pushTxDisp(TXCH_DIGI, "DIGI REPEAT", sts);
 #endif

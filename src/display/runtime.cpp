@@ -6,10 +6,11 @@
 #include "panel_state.h"
 #include "queue_internal.h"
 #include "ui.h"
+#include "display/present.h"
 #include <algorithm>
 #include <iterator>
 
-#if defined OLED || defined ST7735_160x80
+#if FW_HAS_DISPLAY
 using namespace fw::display;
 
 namespace {
@@ -152,7 +153,7 @@ void msgBox(String msg)
 #endif
 }
 
-#if defined OLED || defined ST7735_160x80
+#if FW_HAS_DISPLAY
 static bool drawPage()
 {
     static bool (*const pages[])() = {gpsDisp, statisticsDisp, pkgLastDisp, pkgCountDisp, systemDisp, radioDisp, wifiDisp, sensorDisp};

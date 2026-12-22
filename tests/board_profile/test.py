@@ -91,7 +91,13 @@ def main():
     for folder in ("include", "src"):
         for path in (ROOT / folder).rglob("*.[ch]*"):
             text = path.read_text(errors="replace")
-            if "board/profile" not in str(path) and re.search(r"\bFW_(HAS|IS)_", text):
+            if path.name == "present.h":
+                continue
+            asked = set(re.findall(r"\bFW_(?:HAS|IS)_\w+", text))
+            if "FW_HAS_DISPLAY" in asked:
+                assert '#include "display/present.h"' in text, f"{path} asks for a display without display/present.h"
+                assert not re.search(r"defined ?\(?OLED\)? *\|\| *defined ?\(?ST7735_160x80", text), path
+            if "board/profile" not in str(path) and asked - {"FW_HAS_DISPLAY"}:
                 assert '#include "board/profile.h"' in text, f"{path} asks for a part of the board without board/profile.h"
     files = {path.stem for path in (ROOT / "include/board/profiles").iterdir()}
     assert used == files, f"profiles that no build selects: {files - used}"

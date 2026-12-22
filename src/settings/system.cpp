@@ -1,5 +1,6 @@
 #include "settings/groups.h"
 #include "display/pins.h"
+#include "display/present.h"
 #include "pins.h"
 #include "settings/placed.h"
 
@@ -103,7 +104,7 @@ void writeLog(void *live, const void *draft, unsigned)
 }
 #endif
 
-#if defined OLED || defined ST7735_160x80
+#if FW_HAS_DISPLAY
 constexpr Field displayRows[] = {
     {"enable", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, oled_enable)},
     {"flip", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, disp_flip)},
@@ -133,7 +134,7 @@ extern const Group waitGroup{waitFields, waitCount, waitCount, nullptr, readWait
 #ifdef LOG_FILE
 extern const Group logGroup{logFields, logCount, logCount, nullptr, readLog, writeLog};
 #endif
-#if defined OLED || defined ST7735_160x80
+#if FW_HAS_DISPLAY
 extern const Group displayGroup = display.group();
 #endif
 

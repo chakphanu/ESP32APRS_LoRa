@@ -9,6 +9,7 @@
 #include "aprs/telemetry_owner.h"
 #include "commands/bt.h"
 #include "display/queue.h"
+#include "display/present.h"
 #include "events.h"
 #include "link.h"
 #include "millis_timer.h"
@@ -573,14 +574,14 @@ void taskNetwork(void *pvParameters)
                                 handleIncomingAPRS(raw);
                             }
                             int idx = pkgListUpdate(isHistory, srcCall, raw, type, 1);
-#if defined OLED || defined ST7735_160x80
+#if FW_HAS_DISPLAY
                             if (idx >= 0 && config.dispINET)
                                 pushRxDisp(raw, rawSize, type);
 #endif
                             // History and display have consumed the original Internet line.
                             if (fw::aprs::sendDownlink(raw, rawSize, type))
                             {
-#if defined OLED || defined ST7735_160x80
+#if FW_HAS_DISPLAY
                                 char sts[50];
                                 snprintf(sts, sizeof(sts), "--SRC CALL--\n%s\n", srcCall);
                                 pushTxDisp(TXCH_3PTY, "TX INET->RF", sts);

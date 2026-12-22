@@ -1,5 +1,6 @@
 #pragma once
 
+#include "display/present.h"
 #include <stdint.h>
 
 class String;
@@ -17,7 +18,7 @@ bool pressDisplayButton();
 // unless this is for good.
 void darkenDisplay(bool forGood = false);
 
-#if defined OLED || defined ST7735_160x80
+#if FW_HAS_DISPLAY
 void startDisplay();
 void serviceDisplay();
 // The panel had no power. What it should show is drawn again.

@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include "main.h"
 #include "display/runtime.h"
+#include "display/present.h"
 #include "driver.h"
 #include "fonts.h"
 
@@ -274,7 +275,7 @@ void finishBootDisplay()
 {
     if (config.oled_enable)
     {
-#if defined(OLED) || defined(ST7735_160x80)
+#if FW_HAS_DISPLAY
         // Only now, as the button for the factory settings may have changed the mode.
         if (esp_reset_reason() != ESP_RST_DEEPSLEEP)
             showStartWarning();
@@ -293,7 +294,7 @@ void finishBootDisplay()
 #endif
     }
 
-#if defined(OLED) || defined(ST7735_160x80)
+#if FW_HAS_DISPLAY
     startDisplay();
 #endif
 }

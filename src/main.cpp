@@ -157,6 +157,7 @@ void serviceSdCard() {}
 
 #include "display/driver.h"
 #include "display/runtime.h"
+#include "display/present.h"
 
 #ifdef OLED
 #ifdef SH1106
@@ -455,7 +456,7 @@ void loop()
     serviceBuoyHeartbeat();
     vTaskDelay(10 / portTICK_PERIOD_MS);
     serviceInput();
-#if defined OLED || defined ST7735_160x80
+#if FW_HAS_DISPLAY
     serviceDisplay();
 #endif
     serviceSdCard();

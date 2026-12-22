@@ -11,6 +11,8 @@
 #ifndef MAIN_H
 #define MAIN_H
 
+#include "display/present.h"
+
 // #define VERSION "0.8"
 // #define VERSION_BUILD 'f'
 
@@ -259,7 +261,7 @@ typedef struct dataTLM_struct
 #define STACK_TASK_SERIAL 4096
 #define STACK_TASK_WARN 512 // log an error when a task has less free than this
 
-#if defined OLED || defined ST7735_160x80
+#if FW_HAS_DISPLAY
 const unsigned char LOGO[] PROGMEM =
 	{
 		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,

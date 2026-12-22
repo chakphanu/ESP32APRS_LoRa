@@ -4,8 +4,9 @@
 #include "board/power_state.h"
 #include "bus/i2c.h"
 #include "pmu_pins.h"
+#include "display/present.h"
 
-#if defined OLED || defined ST7735_160x80
+#if FW_HAS_DISPLAY
 #include "display/runtime.h"
 #endif
 #if FW_HAS_IP5306

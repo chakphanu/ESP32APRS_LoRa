@@ -1,6 +1,7 @@
 #pragma once
 
 #include "settings/schema.h"
+#include "display/present.h"
 
 // The tables of the settings. One file in src/settings owns each group.
 namespace fw::settings {
@@ -91,7 +92,7 @@ extern const Group waitGroup;
 #ifdef LOG_FILE
 extern const Group logGroup;
 #endif
-#if defined OLED || defined ST7735_160x80
+#if FW_HAS_DISPLAY
 extern const Group displayGroup;
 #endif
 

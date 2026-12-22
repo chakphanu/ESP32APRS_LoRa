@@ -1,4 +1,6 @@
-#if defined OLED || defined ST7735_160x80
+#include "display/present.h"
+
+#if FW_HAS_DISPLAY
 #include "main.h"
 #include "network/wifi.h"
 #include <TimeLib.h>
