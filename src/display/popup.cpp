@@ -6,6 +6,7 @@
 #include "ui.h"
 #include "parse_aprs.h"
 #include "aprs/beacon.h"
+#include "aprs/phg.h"
 #include "aprs/symbol.h"
 #include "position/ui.h"
 
@@ -764,20 +765,22 @@ PopupResult dispWindow(String line, uint8_t mode, bool filter)
                 }
                 if (aprs.flags & F_PHG)
                 {
-                    int power, height, gain;
-                    unsigned char tmp;
-                    power = (int)aprs.phg[0] - 0x30;
-                    power *= power;
-                    height = (int)aprs.phg[1] - 0x30;
-                    height = 10 << (height + 1);
-                    height = height / 3.2808;
-                    gain = (int)aprs.phg[2] - 0x30;
-                    display.setCursor(0, x += 9);
-                    display.printf("PHG %dM.\n", height);
-                    display.setCursor(0, x += 9);
-                    display.printf("PWR %dWatt\n", power);
-                    display.setCursor(0, x += 9);
-                    display.printf("ANT %ddBi\n", gain);
+                    const auto phg = fw::aprs::decodePhg(aprs.phg);
+                    if (phg.heightFeet >= 0)
+                    {
+                        display.setCursor(0, x += 9);
+                        display.printf("PHG %dM.\n", int(phg.heightMeters()));
+                    }
+                    if (phg.powerWatts >= 0)
+                    {
+                        display.setCursor(0, x += 9);
+                        display.printf("PWR %dWatt\n", int(phg.powerWatts));
+                    }
+                    if (phg.gainDb >= 0)
+                    {
+                        display.setCursor(0, x += 9);
+                        display.printf("ANT %ddBi\n", int(phg.gainDb));
+                    }
                 }
                 if (aprs.flags & F_RNG)
                 {
@@ -1205,20 +1208,22 @@ PopupResult dispWindow(String line, uint8_t mode, bool filter)
                 }
                 if (aprs.flags & F_PHG)
                 {
-                    int power, height, gain;
-                    unsigned char tmp;
-                    power = (int)aprs.phg[0] - 0x30;
-                    power *= power;
-                    height = (int)aprs.phg[1] - 0x30;
-                    height = 10 << (height + 1);
-                    height = height / 3.2808;
-                    gain = (int)aprs.phg[2] - 0x30;
-                    display.setCursor(51, x += 9);
-                    display.printf("PHG %dM.\n", height);
-                    display.setCursor(51, x += 9);
-                    display.printf("PWR %dWatt\n", power);
-                    display.setCursor(51, x += 9);
-                    display.printf("ANT %ddBi\n", gain);
+                    const auto phg = fw::aprs::decodePhg(aprs.phg);
+                    if (phg.heightFeet >= 0)
+                    {
+                        display.setCursor(51, x += 9);
+                        display.printf("PHG %dM.\n", int(phg.heightMeters()));
+                    }
+                    if (phg.powerWatts >= 0)
+                    {
+                        display.setCursor(51, x += 9);
+                        display.printf("PWR %dWatt\n", int(phg.powerWatts));
+                    }
+                    if (phg.gainDb >= 0)
+                    {
+                        display.setCursor(51, x += 9);
+                        display.printf("ANT %ddBi\n", int(phg.gainDb));
+                    }
                 }
                 if (aprs.flags & F_RNG)
                 {
@@ -1710,29 +1715,28 @@ PopupResult dispWindow(String line, uint8_t mode, bool filter)
                 }
                 if (aprs.flags & F_PHG)
                 {
-                    int power, height, gain;
-                    unsigned char tmp;
-                    power = (int)aprs.phg[0] - 0x30;
-                    power *= power;
-                    height = (int)aprs.phg[1] - 0x30;
-                    height = 10 << (height + 1);
-                    height = height / 3.2808;
-                    gain = (int)aprs.phg[2] - 0x30;
-                    display.setCursor(61, x += 9);
-                    // display.printf("PHG %dM.\n", height);
-                    display.print("PHG: ");
-                    display.print(height);
-                    display.print("M");
-                    display.setCursor(61, x += 9);
-                    // display.printf("PWR %dWatt\n", power);
-                    display.print("PWR: ");
-                    display.print(power);
-                    display.print("Watt");
-                    display.setCursor(61, x += 9);
-                    // display.printf("ANT %ddBi\n", gain);
-                    display.print("ANT: ");
-                    display.print(gain);
-                    display.print("dBi");
+                    const auto phg = fw::aprs::decodePhg(aprs.phg);
+                    if (phg.heightFeet >= 0)
+                    {
+                        display.setCursor(61, x += 9);
+                        display.print("PHG: ");
+                        display.print(int(phg.heightMeters()));
+                        display.print("M");
+                    }
+                    if (phg.powerWatts >= 0)
+                    {
+                        display.setCursor(61, x += 9);
+                        display.print("PWR: ");
+                        display.print(int(phg.powerWatts));
+                        display.print("Watt");
+                    }
+                    if (phg.gainDb >= 0)
+                    {
+                        display.setCursor(61, x += 9);
+                        display.print("ANT: ");
+                        display.print(int(phg.gainDb));
+                        display.print("dBi");
+                    }
                 }
                 if (aprs.flags & F_RNG)
                 {
