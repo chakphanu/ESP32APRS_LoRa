@@ -16,6 +16,7 @@ namespace {
 
 TaskMutex heardMutex; // taskAPRS writes, taskNetwork reads.
 HeardStations heardStations; // Empty after every start.
+SentLines sentLines; // Of taskNetwork alone.
 
 // Unlike millis() this does not start again after 49 days.
 uint32_t uptimeS() { return static_cast<uint32_t>(esp_timer_get_time() / 1000000); }
@@ -44,7 +45,7 @@ OwnCalls ownCalls()
     return own;
 }
 
-Downlink judge(std::string_view line, uint16_t type)
+Downlink judgeType(std::string_view line, uint16_t type)
 {
     if (!(type & FILTER_MESSAGE))
         return Downlink::Send;
@@ -52,6 +53,12 @@ Downlink judge(std::string_view line, uint16_t type)
     const OwnCalls own = ownCalls();
     const std::lock_guard<TaskMutex> guard(heardMutex);
     return judgeMessage(info, own, heardStations, uptimeS());
+}
+
+Downlink judge(std::string_view line, uint16_t type, uint64_t key)
+{
+    const Downlink verdict = judgeType(line, type);
+    return verdict == Downlink::Send && sentLines.has(key, uptimeS()) ? Downlink::Repeated : verdict;
 }
 
 } // namespace
@@ -71,7 +78,8 @@ bool sendDownlink(char (&line)[300], size_t length, uint16_t type)
     // The operator's packet filter and the primary RF route.
     if (!config.inet2rf || !(type & config.inet2rfFilter) || !transmits(config.rf))
         return false;
-    switch (judge({line, length}, type))
+    const uint64_t key = SentLines::keyOf({line, length});
+    switch (judge({line, length}, type, key))
     {
     case Downlink::OwnCall:
         ++status.inet2rfOwn;
@@ -79,12 +87,16 @@ bool sendDownlink(char (&line)[300], size_t length, uint16_t type)
     case Downlink::NotHeard:
         ++status.inet2rfNotHeard;
         return false;
+    case Downlink::Repeated:
+        ++status.inet2rfRepeated;
+        return false;
     case Downlink::Send:
         break;
     }
     const size_t packet = formatIgateDownlink(line, length, sizeof(ax25frame::data), config.igate_mycall, config.igate_ssid);
     if (!packet || packet >= sizeof(txQueueType::Info) || !pkgTxPush(line, packet, 0, RF_CHANNEL))
         return false;
+    sentLines.add(key, uptimeS());
     ++status.inet2rf;
     return true;
 }

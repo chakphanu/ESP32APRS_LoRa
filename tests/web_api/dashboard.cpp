@@ -76,15 +76,18 @@ void testDashboard(std::string (*get)(const std::string &path))
     status.inet2rf = 5;
     status.inet2rfNotHeard = 8;
     status.inet2rfOwn = 9;
+    status.inet2rfRepeated = 10;
     status.digiCount = 6;
     status.dropCount = 7;
     status.errorCount = 4294967295;
-    assert(get("/api/v1/statistics") == "{\"radio_rx\":1,\"packet_rx\":2,\"packet_tx\":3,\"rf2inet\":4,\"inet2rf\":5,\"inet2rf_own\":9,\"inet2rf_not_heard\":8,\"digi\":6,\"drop\":7,\"error\":4294967295,"
+    assert(get("/api/v1/statistics") == "{\"radio_rx\":1,\"packet_rx\":2,\"packet_tx\":3,\"rf2inet\":4,\"inet2rf\":5,\"inet2rf_own\":9,\"inet2rf_not_heard\":8,\"inet2rf_repeated\":10,\"digi\":6,\"drop\":7,\"error\":4294967295,"
                                         "\"wifi_rssi\":null,\"heard\":77}");
     WiFi.up = true;
     assert(has(get("/api/v1/statistics"), "\"wifi_rssi\":-61,"));
 
     // The longest answers.
+    std::memset(&status, 0xff, sizeof(status));
+    assert(has(get("/api/v1/statistics"), "\"error\":4294967295,") && has(get("/api/v1/statistics"), "\"heard\":"));
     std::memset(config.igate_host, 1, sizeof(config.igate_host));
     std::memset(config.bt_name, 1, sizeof(config.bt_name));
     config.igate_en = true;

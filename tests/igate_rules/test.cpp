@@ -187,11 +187,57 @@ static void testOwnCalls()
     config.msg_enable = true;
 }
 
+static void testRepeats()
+{
+    const auto key = [](const std::string &line) { return SentLines::keyOf(line); };
+    const uint64_t first = key("K1ABC-3>APRS,TCPIP*,qAC,ONE:>hello, all: of you");
+    assert(first && first == key("K1ABC-3>APRS,WIDE1-1*,qAR,N1TEST:>hello, all: of you") && first == key("K1ABC-3>APRS:>hello, all: of you"));
+    for (const char *other : {"K1ABC-3>APRS:>hello, all: of yoU", "K1ABC>APRS:>hello, all: of you", "K1ABC-3>APRX:>hello, all: of you",
+                              "K1ABC-3>APRS:>hello, all: of you ", "K1ABC-3>APRS:", "K1ABC-3>APRS", ""})
+        assert(key(other) && key(other) != first);
+    SentLines lines;
+    assert(!lines.has(first, 0));
+    lines.add(first, 5);
+    assert(lines.has(first, 35) && !lines.has(first, 36));
+    for (unsigned i = 0; i < SentLines::capacity; ++i)
+        lines.add(1000 + i, 6);
+    assert(!lines.has(first, 6));
+    lines.add(first, 7);
+    unsigned kept = 0;
+    for (unsigned i = 0; i < SentLines::capacity; ++i)
+        kept += lines.has(1000 + i, 7);
+    assert(lines.has(first, 7) && kept == SentLines::capacity - 1);
+
+    status = {};
+    pass(100);
+    noteHeard(packet("HS1ABC", 7));
+    assert(send("K1ABC-3>APRS,TCPIP*,qAC,ONE::HS1ABC-7 :again{4"));
+    pass(11);
+    assert(!send("K1ABC-3>APRS,TCPIP*,qAC,TWO::HS1ABC-7 :again{4") && status.inet2rfRepeated == 1);
+    assert(send("K1ABC-3>APRS,TCPIP*,qAC,TWO::HS1ABC-7 :again{5"));
+    pass(19);
+    // A line that was held back does not make the wait longer.
+    assert(!send("K1ABC-3>APRS::HS1ABC-7 :again{4") && status.inet2rfRepeated == 2);
+    pass(1);
+    assert(send("K1ABC-3>APRS::HS1ABC-7 :again{4"));
+    // Every type of packet, and only what has got into the queue.
+    assert(send("K1ABC-3>APRS:>status") && !send("K1ABC-3>APRS:>status") && status.inet2rfRepeated == 3);
+    queueFull = true;
+    assert(!send("K1ABC-3>APRS:>full"));
+    queueFull = false;
+    assert(send("K1ABC-3>APRS:>full") && status.inet2rfRepeated == 3);
+    // Each line has one reason.
+    assert(!send("K1ABC-3>APRS::HS5TQA-9 :own") && !send("K1ABC-3>APRS::HS5TQA-9 :own"));
+    assert(!send("K1ABC-3>APRS::HS9FAR   :far") && !send("K1ABC-3>APRS::HS9FAR   :far"));
+    assert(status.inet2rfOwn == 2 && status.inet2rfNotHeard == 2 && status.inet2rfRepeated == 3);
+}
+
 int main()
 {
     testHeardStations();
     testAddressee();
     testGate();
     testOwnCalls();
+    testRepeats();
     printf("Rules from APRS-IS to RF passed, %zu stations in %zu bytes\n", HeardStations::capacity, sizeof(HeardStations));
 }

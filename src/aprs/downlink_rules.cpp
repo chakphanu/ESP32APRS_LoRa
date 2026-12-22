@@ -89,6 +89,35 @@ std::string_view addresseeOf(std::string_view info)
     return name;
 }
 
+uint64_t SentLines::keyOf(std::string_view line)
+{
+    // FNV-1a, 64 bits. Two different lines within the same 30 s practically never meet.
+    uint64_t key = 14695981039346656037u;
+    const auto mix = [&](std::string_view part) {
+        for (unsigned char c : part)
+            key = (key ^ c) * 1099511628211u;
+    };
+    const size_t info = std::min(line.find(':'), line.size());
+    mix(line.substr(0, std::min(line.find(','), info)));
+    mix(line.substr(info));
+    return key ? key : 1;
+}
+
+bool SentLines::has(uint64_t key, uint32_t now) const
+{
+    return std::any_of(std::begin(rows), std::end(rows),
+                       [&](const Row &row) { return row.key == key && now - row.sent <= keptS; });
+}
+
+void SentLines::add(uint64_t key, uint32_t now)
+{
+    Row *target = rows;
+    for (Row &row : rows)
+        if (target->key && (!row.key || row.sent < target->sent))
+            target = &row;
+    *target = {key, now};
+}
+
 Downlink judgeMessage(std::string_view info, const OwnCalls &own, const HeardStations &heard, uint32_t now)
 {
     const std::string_view addressee = addresseeOf(info);
