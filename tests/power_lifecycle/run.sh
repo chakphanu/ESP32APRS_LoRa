@@ -44,7 +44,7 @@ for board in supreme one_watt c3 buoy naws; do
         -DVERSION='"1.0"' -DVERSION_BUILD='"x"' \
         -Imock -I"$source/include" -I"$source/src" \
         "$source/src/app/power_lifecycle.cpp" "$source/src/app/power_activity.cpp" \
-        "$source/src/radio/poll.cpp" "$source/src/radio/setup.cpp" "$source/src/app/task_lifecycle.cpp" \
+        "$source/src/radio/poll.cpp" "$source/src/app/task_lifecycle.cpp" \
         "$source/src/sensors/lifecycle.cpp" "$source/src/board/battery_state.cpp" \
         "$source/src/network/link.cpp" "$source/src/app/input.cpp" test.cpp -o "$tmp/test"
     for test in $passes $regressions $naws_cases; do

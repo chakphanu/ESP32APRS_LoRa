@@ -1,25 +1,42 @@
 #pragma once
 
+#include "config_persistence.h"
 #include <cstdint>
 
-// New settings on their way into a radio chip. A setup can take 20 s when the chip
-// does not answer, so the task that stores the settings only asks for it and
-// taskAPRSPoll does it. Channel 1 or 2. Nothing here waits.
+// Keeps the radio chips at the stored settings, whoever wrote them: AT, a web page,
+// a loaded file or the factory settings. A writer only needs a settings::Edit.
+// taskAPRSPoll sees the new generation, waits until the values stay the same for a
+// moment and sets the chip up. That can take 20 s when the chip does not answer.
+// Channel 1 or 2.
 namespace fw::radio {
 
-// Call it under the settings lock, after the last write. The poll keeps its old
-// copy of the settings until it does the setup, so the two always fit.
-void requestSetup(uint8_t channel);
+// The first setup of each radio, before taskAPRSPoll uses them. What cannot be done
+// here is left to the poll.
+void startRadios();
 
-// True from the request until the result is in APRS_radioStatus().
+// For taskAPRSPoll, before each poll. A frame that is queued or on air goes out
+// first, with the settings it was queued for.
+void followSettings();
+
+// True from a change of the settings until the result is in APRS_radioStatus().
+// Also for a moment after any other edit, until the poll has looked at it.
 bool setupPending(uint8_t channel);
 
-// A setup is requested and has not begun, for this or for any radio.
-bool setupWaiting(uint8_t channel);
-bool setupWaiting();
+// Every chip has the stored settings. Call it under the settings lock.
+bool chipsFollow();
 
-// For taskAPRSPoll. A request that comes between the two asks for one more setup.
-void beginSetup(uint8_t channel);
-void endSetup(uint8_t channel);
+// Hold one while a frame is encoded and queued for a radio. If it is true, the
+// stored settings are those of the chip and neither of them can change. It is false
+// while they change, during the setup, and when another task holds the settings.
+class SameSettings
+{
+public:
+    explicit SameSettings(uint8_t channel);
+    explicit operator bool() const { return same_; }
+
+private:
+    settings::Read read_;
+    bool same_;
+};
 
 } // namespace fw::radio

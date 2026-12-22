@@ -391,10 +391,14 @@ loop ต่อ byte หลังตรวจ assembly แล้ว รักษ�
 `taskAPRSPoll` ใน `src/radio/poll.cpp` เรียก `APRS_poll()` ทุก 10 ms หนึ่งรอบทำงานของทั้งสองวิทยุ
 ภายใต้ `radioMutex` ไฟล์ในตารางอยู่ที่ `lib/LibAPRS_LoRa/`
 
-task ที่แก้ settings ของวิทยุเรียก `fw::radio::requestSetup(channel)` ใน `src/radio/setup.h` ภายใต้
-settings lock หลังเขียนค่าสุดท้าย แล้วไปต่อได้ทันที ชิปที่ไม่ตอบอาจใช้เวลา setup ถึง 20 วินาที งานนี้จึงห้ามรันใน
-task ของ AsyncTCP `taskAPRSPoll` ส่งเฟรมที่ค้างให้หมดก่อน แล้วจึงเรียก `APRS_init()` ระหว่างรอ poll
-ใช้สำเนา settings เดิม ค่าใหม่กับชิปจึงตรงกันเสมอ `/api/v1/radio` บอกว่ากำลังรอด้วย `radio_pending`
+task ที่แก้ settings ของวิทยุเขียนผ่าน `fw::settings::Edit` เท่านั้น ไม่ต้องสั่งตั้งชิป ใช้ได้ทั้ง AT, หน้าเว็บ,
+API, LoadCFG และ Factory `taskAPRSPoll` เห็น generation ใหม่ผ่าน `src/radio/setup.h` แล้วเทียบ `RadioConfig`
+กับชุดที่ตั้งชิปครั้งล่าสุด เมื่อค่านิ่ง 300 ms หรือครบ 1 วินาที จะส่งเฟรมที่วิทยุรับไว้แล้วให้หมด จากนั้นเรียก
+`APRS_init()` ด้วยสำเนาของค่าที่เทียบ ชิปที่ไม่ตอบอาจใช้เวลาถึง 20 วินาที งานนี้จึงห้ามรันใน task ของ AsyncTCP
+
+ก่อนส่งเฟรมให้วิทยุ `pkgTxSend()` ต้องถือ `fw::radio::SameSettings` ซึ่งเป็นจริงเมื่อค่าที่เก็บตรงกับชิป และกัน
+ไม่ให้ทั้งสองเปลี่ยนจนวิทยุได้เฟรมครบ ระหว่างเปลี่ยนค่า packet รออยู่ใน `txQueue` `/api/v1/radio` บอกว่ากำลังรอ
+ด้วย `radio_pending`
 
 | ไฟล์ | เจ้าของและหน้าที่ |
 |---|---|

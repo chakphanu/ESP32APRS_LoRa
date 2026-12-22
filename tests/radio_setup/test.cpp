@@ -1,116 +1,289 @@
-// New radio settings reach the chip in taskAPRSPoll, and the poll sees them only
-// after that.
+// Every writer of the radio settings reaches the chip through taskAPRSPoll, and no
+// frame leaves with settings that the chip does not have.
 #include "main.h"
 #include "LibAPRSesp.h"
 #include "RadioHooks.h"
 #include "app/power_activity.h"
 #include "app/statistics.h"
 #include "board/power_state.h"
+#include "commands/radio_commands.h"
 #include "config_persistence.h"
 #include "radio/setup.h"
 #include <cassert>
 #include <functional>
 #include <iostream>
 #include <string>
+#include <thread>
 #include <utility>
 
 using namespace fw::radio;
 
 Configuration config;
 statusType status;
-bool AFSKInitAct = true;
+bool AFSKInitAct = false;
 std::atomic<bool> ax25_stateTx{false};
+#ifdef RF2
 static bool rf2Busy = false;
-static std::string log;
+static unsigned freeAnswers = UINT32_MAX; // then a frame has come
+#endif
 static std::function<void()> duringInit;
+static std::atomic<uint32_t> tick{UINT32_MAX - 2000}; // the clock turns over on the way
+unsigned long millis() { return tick; }
 void fw::power::noteActivity() {}
 
 bool saveConfiguration(const char *, const Configuration &) { return true; }
-bool loadConfiguration(const char *, Configuration &) { return true; }
-
-static int8_t copied = 0; // what the poll works with
-static bool init(uint8_t channel, int8_t power)
+static float freqInFile = 0;
+bool loadConfiguration(const char *, Configuration &loaded)
 {
-    log += "init" + std::to_string(channel) + ":" + std::to_string(power) + " ";
-    assert(setupPending(channel) && !setupWaiting(channel));
+    loaded.rf.freq = freqInFile;
+    return true;
+}
+
+static unsigned setups[2] = {};
+static RadioConfig polled; // what the poll works with; a setup refreshes it, too
+static Configuration chip; // rf and rf1: what each chip was set up with
+static bool ready(uint8_t channel) { return static_cast<bool>(SameSettings(channel)); }
+static bool init(uint8_t channel, const Configuration *cfg)
+{
+    assert(cfg != &config && setupPending(channel) && !ready(channel));
+    ++setups[channel - 1];
     if (duringInit)
         std::exchange(duringInit, nullptr)();
+    if (channel == 1)
+        polled = chip.rf = cfg->rf;
+#ifdef RF2
+    if (channel == 2)
+        chip.rf1 = cfg->rf1;
+#endif
     return false;
 }
-bool APRS_init(Configuration *cfg) { return init(1, cfg->rf.power); }
+bool APRS_init(Configuration *cfg) { return init(1, cfg); }
 #ifdef RF2
-bool APRS_init2(Configuration *cfg) { return init(2, cfg->rf1.power); }
+bool APRS_init2(Configuration *cfg) { return init(2, cfg); }
 #endif
-bool APRS_rf2TxBusy() { return rf2Busy; }
+#ifdef RF2
+bool APRS_rf2TxBusy() { return rf2Busy || !freeAnswers || !freeAnswers--; }
+#endif
+
+static uint32_t seen = UINT32_MAX;
 bool APRS_poll()
 {
-    static uint32_t seen = UINT32_MAX;
-    radioReadSettings(&seen, [](const Config_Struct &settings) { copied = settings.rf.power; });
-    log += "poll:" + std::to_string(copied) + " ";
+    radioReadSettings(&seen, [](const Config_Struct &settings) { polled = settings.rf; });
+    assert(!std::memcmp(&polled, &chip.rf, sizeof(polled)));
     return false;
 }
 
 struct Stop {};
-static int passes;
-void vTaskDelay(TickType_t) { if (!passes--) throw Stop{}; }
-static std::string run(int count = 1)
+static uint32_t endAt;
+void vTaskDelay(TickType_t ticks)
 {
-    log.clear();
-    passes = count;
-    try { taskAPRSPoll(nullptr); } catch (const Stop &) {}
-    return log;
+    if (int32_t(tick - endAt) >= 0)
+        throw Stop{};
+    tick += ticks;
 }
-static void edit(uint8_t channel, int8_t power)
+static void run(uint32_t ms)
+{
+    endAt = tick + ms;
+    try { taskAPRSPoll(nullptr); } catch (const Stop &) {}
+}
+
+static bool chipHasAll()
+{
+    bool same = !std::memcmp(&chip.rf, &config.rf, sizeof(chip.rf));
+#ifdef RF2
+    same = same && !std::memcmp(&chip.rf1, &config.rf1, sizeof(chip.rf1));
+#endif
+    return same;
+}
+static void settle()
+{
+    run(2000);
+    assert(chipHasAll() && !setupPending(1) && ready(1));
+    setups[0] = setups[1] = 0;
+}
+
+static std::string at(const char *command)
 {
     fw::settings::Edit edit;
     assert(edit);
-#ifdef RF2
-    if (channel == 2)
-        config.rf1.power = power;
-#endif
-    if (channel == 1)
-        config.rf.power = power;
-    requestSetup(channel);
+    const auto reply = fw::at::radioCommand(fw::at::parse(command), config);
+    assert(reply);
+    return *reply;
 }
+static void power(int8_t value)
+{
+    fw::settings::Edit edit;
+    config.rf.power = value;
+}
+
+// Serial, Bluetooth, MQTT and messages share one AT handler.
+static void testAt()
+{
+    // Three commands with 50 ms between them are one setup.
+    for (const char *command : {"AT+RF_MODE=2", "AT+RF_BR=9.6", "AT+RF_AX25=1"})
+    {
+        assert(at(command) == "OK" && setupPending(1) && !ready(1));
+        run(50);
+        assert(!setups[0] && setupPending(1) && !ready(1) && polled.mode != 2);
+    }
+    run(400);
+    assert(setups[0] == 1 && chip.rf.mode == 2 && chip.rf.ax25 && polled.mode == 2 && ready(1));
+    settle();
+
+    // A query is an edit as well, but changes nothing.
+    assert(at("AT+RF_MODE?") == "2" && setupPending(1) && ready(1));
+    run(20);
+    assert(!setupPending(1) && !setups[0]);
+
+    // Changed and changed back.
+    at("AT+RF_POWER=3");
+    run(50);
+    at(("AT+RF_POWER=" + std::to_string(chip.rf.power)).c_str());
+    assert(setupPending(1));
+    run(400);
+    assert(!setups[0] && !setupPending(1) && ready(1));
+
+    // A writer that does not stop delays the setup for a second, and no frame gets out.
+    for (int i = 0; i < 25; ++i)
+    {
+        power(i % 2 ? 5 : 6);
+        run(100);
+        assert(!ready(1) && setups[0] <= 2 && setupPending(1));
+        assert(i < 11 || setups[0]);
+    }
+    settle();
+}
+
+// These write all values under one lock: the API, the old pages, Factory, LoadCFG.
+static void testOthers()
+{
+    const auto expectOne = [](float freq) {
+        assert(setupPending(1) && !ready(1) && polled.freq != freq);
+        run(400);
+        assert(setups[0] == 1 && chip.rf.freq == freq && polled.freq == freq && !setupPending(1));
+        settle();
+    };
+    {
+        fw::settings::Edit edit; // as store() of the API does
+        RadioConfig draft = config.rf;
+        draft.freq = 434.5F;
+        config.rf = draft;
+        assert(edit.save());
+    }
+    expectOne(434.5F);
+    {
+        fw::settings::Edit edit; // as /mod does: pins, too
+        config.rf.nss_gpio = 21;
+        config.rf.freq = 435;
+    }
+    expectOne(435);
+    assert(chip.rf.nss_gpio == 21);
+    {
+        fw::settings::Edit edit;
+        defaultConfig();
+    }
+    expectOne(config.rf.freq);
+    assert(chip.rf.nss_gpio == 18);
+    freqInFile = 436;
+    assert(fw::settings::reload() == fw::settings::ReloadResult::Loaded);
+    expectOne(436);
+    // Other settings do not touch the chip or hold a frame back.
+    {
+        fw::settings::Edit edit;
+        config.igate_en = !config.igate_en;
+    }
+    assert(ready(1));
+    run(400);
+    assert(!setups[0]);
+}
+
+// A frame that the radio has leaves first, with the settings it was queued for.
+static void testFrames()
+{
+    ax25_stateTx = true;
+    power(3);
+    run(3000);
+    assert(!setups[0] && setupPending(1) && polled.power != 3 && !ready(1));
+    ax25_stateTx = false;
+    run(10);
+    assert(setups[0] == 1 && polled.power == 3 && ready(1));
+    settle();
+
+    // The handoff keeps the settings and the chip as they are.
+    {
+        power(4);
+        run(280);
+        settle();
+        const SameSettings same(1);
+        assert(same);
+        run(2000);
+        std::thread([] { assert(!fw::settings::Read{}); }).join();
+        assert(!setups[0]);
+    }
+
+    // A change during a setup, which can be long, gets one more.
+    power(7);
+    duringInit = [] {
+        tick += 20000;
+        power(8);
+    };
+    run(320);
+    assert(setups[0] == 1 && chip.rf.power == 7 && setupPending(1) && !ready(1) && polled.power == 7);
+    run(400);
+    assert(setups[0] == 2 && polled.power == 8 && ready(1));
+    settle();
+}
+
+#ifdef RF2
+static void testSecond()
+{
+    rf2Busy = true;
+    assert(at("AT+RF1_POWER=5") == "OK");
+    run(50);
+    assert(setupPending(2) && !ready(2) && !setupPending(1) && ready(1));
+    power(6);
+    run(500);
+    assert(setups[0] == 1 && !setups[1] && !setupPending(1) && setupPending(2)); // does not wait for it
+    rf2Busy = false;
+    run(20);
+    assert(setups[1] == 1 && chip.rf1.power == 5 && !setupPending(2) && ready(2));
+    settle();
+
+    // A frame that is queued just before the setup takes the lock still goes first.
+    at("AT+RF1_POWER=9");
+    run(200);
+    freeAnswers = 1;
+    run(500);
+    assert(!freeAnswers && !setups[1] && setupPending(2));
+    freeAnswers = UINT32_MAX;
+    run(20);
+    assert(setups[1] == 1 && chip.rf1.power == 9);
+    settle();
+}
+#endif
 
 int main()
 {
     assert(fw::settings::initialize());
+    defaultConfig();
     config.rf.power = 1;
-    assert(run(2) == "poll:1 poll:1 " && !setupPending(1));
-    edit(1, 2);
-    assert(setupPending(1) && !setupPending(2));
-    assert(run(2) == "init1:2 poll:2 poll:2 " && !setupPending(1));
-
-    // A queued frame goes out first, with the old settings.
-    ax25_stateTx = true;
-    edit(1, 3);
-    edit(1, 4); // one setup for both
-    assert(run(2) == "poll:2 poll:2 " && setupPending(1));
-    ax25_stateTx = false;
-    assert(run(2) == "init1:4 poll:4 poll:4 " && !setupPending(1));
-
-    // The same for the second radio. The first does not wait for it.
-#ifdef RF2
-    rf2Busy = true;
-    edit(2, 5);
-    edit(1, 6);
-    assert(run() == "init1:6 poll:4 " && setupPending(2) && !setupPending(1));
-    rf2Busy = false;
-    assert(run() == "init2:5 poll:6 " && !setupPending(2));
-#endif
-
-    // A request during a setup, which can be long, asks for another one.
-    edit(1, 7);
-    duringInit = [] { edit(1, 8); };
-    assert(run() == "init1:7 poll:" + std::to_string(copied) + " " && setupPending(1) && copied != 8);
-    assert(run() == "init1:8 poll:8 " && !setupPending(1));
-
-    // Nothing runs while the radios are not started, and nothing is lost.
-    AFSKInitAct = false;
-    edit(1, 9);
-    assert(run(2).empty() && setupPending(1));
+    // Boot. Before it nothing is known of the chip, and the poll waits.
+    assert(setupPending(1) && !ready(1));
+    run(50);
+    assert(!setups[0]);
+    startRadios();
+    assert(setups[0] == 1 && chipHasAll() && !setupPending(1) && ready(1));
     AFSKInitAct = true;
-    assert(run() == "init1:9 poll:9 ");
-    std::cout << "Radio setup requests passed\n";
+    run(1000);
+    assert(setups[0] == 1 && polled.power == 1);
+    settle();
+
+    testAt();
+    testOthers();
+    testFrames();
+#ifdef RF2
+    testSecond();
+#endif
+    assert(tick < 1000000); // turned over
+    std::cout << "Radio settings reach the chip\n";
 }

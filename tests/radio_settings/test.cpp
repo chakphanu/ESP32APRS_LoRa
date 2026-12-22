@@ -5,6 +5,7 @@
 #include "app/statistics.h"
 #include "config.h"
 #include "config_persistence.h"
+#include "radio/setup.h"
 #include <cassert>
 #include <cstdio>
 #include <thread>
@@ -12,6 +13,8 @@
 
 Configuration config;
 statusType status;
+static std::atomic<bool> chipsFollow{true};
+bool fw::radio::chipsFollow() { return ::chipsFollow; }
 
 bool saveConfiguration(const char *, const Configuration &) { return true; }
 bool loadConfiguration(const char *, Configuration &loaded)
@@ -95,6 +98,20 @@ int main()
     // A reload publishes its generation after the values.
     assert(fw::settings::reload() == fw::settings::ReloadResult::Loaded);
     assert(radioReadSettings(&seen, apply) && applies == 3 && copied.rf.mode == 7);
+
+    // Settings that are not in the chips stay unseen until they are.
+    chipsFollow = false;
+    {
+        fw::settings::Edit edit;
+        config.rf.mode = 3;
+    }
+    assert(!radioReadSettings(&seen, apply) && applies == 3 && copied.rf.mode == 7);
+    chipsFollow = true;
+    assert(radioReadSettings(&seen, apply) && applies == 4 && copied.rf.mode == 3);
+    {
+        fw::settings::Edit edit;
+        config.rf.mode = 7;
+    }
 
     editsWhilePolling(seen);
 

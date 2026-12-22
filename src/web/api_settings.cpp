@@ -6,7 +6,6 @@
 #include "aprs/task.h"
 #include "config.h"
 #include "config_persistence.h"
-#include "radio/setup.h"
 #include "sensors/lifecycle.h"
 #include "settings/groups.h"
 #include <Arduino.h>
@@ -26,8 +25,9 @@ using namespace fw::settings;
 constexpr char prefix[] = "/api/v1/settings/";
 constexpr size_t maxBody = 2048;
 
-// What has to learn of a change. Radio1 and Radio2 get a new setup, Reports starts the timers of taskAPRS again.
-enum class Restart : uint8_t { Nothing, Radio1, Radio2, Reports, Sensors };
+// What has to learn of a change. Reports starts the timers of taskAPRS again. The radio
+// follows its settings by itself, see radio/setup.h.
+enum class Restart : uint8_t { Nothing, Reports, Sensors };
 
 struct Binding
 {
@@ -42,9 +42,9 @@ struct Binding
 };
 
 const Binding bindings[] = {
-    {"radio", radioGroup, &config.rf, Restart::Radio1},
+    {"radio", radioGroup, &config.rf, Restart::Nothing},
 #ifdef RF2
-    {"radio2", radioGroup, &config.rf1, Restart::Radio2},
+    {"radio2", radioGroup, &config.rf1, Restart::Nothing},
 #endif
     {"transmit", transmitGroup, &config.tx_timeslot, Restart::Nothing},
     {"server", serverGroup, &config.aprs_port, Restart::Nothing},
@@ -293,8 +293,6 @@ Stored store(const Reply &reply)
     if (binding.restart == Restart::Sensors)
         fw::sensor::requestReset();
     writeLive(binding.group, reply.live, reply.draft, reply.row);
-    if (binding.restart == Restart::Radio1 || binding.restart == Restart::Radio2)
-        fw::radio::requestSetup(binding.restart == Restart::Radio1 ? 1 : 2);
     if (binding.restart == Restart::Reports)
         initInterval = true;
     return Stored::Done;

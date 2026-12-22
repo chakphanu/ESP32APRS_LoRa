@@ -27,6 +27,7 @@
 #include "board/pmu.h"
 #include "board/pmu_bus.h"
 #include "config_persistence.h"
+#include "radio/setup.h"
 #include "config/standby_delay.h"
 #include "LibAPRSesp.h"
 #include "WiFi.h"
@@ -286,6 +287,7 @@ void (*onParkWait)() = nullptr;
 unsigned sensorBusyTicks = 0;
 bool inRadioPoll = false;
 void (*onDelay)() = nullptr;
+void fw::radio::followSettings() {} // see tests/radio_setup
 bool APRS_poll()
 {
     assert(!activityLocked);

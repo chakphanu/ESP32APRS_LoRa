@@ -4,26 +4,6 @@
 #include "board/power_state.h"
 #include "app/power_activity.h"
 
-// Puts requested settings into the chips. A frame that is queued or on air goes
-// out first, with the settings it was queued for.
-static void runSetups()
-{
-    if (fw::radio::setupWaiting(1) && !ax25_stateTx)
-    {
-        fw::radio::beginSetup(1);
-        APRS_init(&config); // APRS_radioStatus() tells how it went.
-        fw::radio::endSetup(1);
-    }
-#ifdef RF2
-    if (fw::radio::setupWaiting(2) && !APRS_rf2TxBusy())
-    {
-        fw::radio::beginSetup(2);
-        APRS_init2(&config);
-        fw::radio::endSetup(2);
-    }
-#endif
-}
-
 void taskAPRSPoll(void *)
 {
     // esp_task_wdt_config_t twdt_config = {
@@ -39,7 +19,7 @@ void taskAPRSPoll(void *)
         if (AFSKInitAct == true)
         {
             // esp_task_wdt_reset();
-            runSetups();
+            fw::radio::followSettings();
             if (APRS_poll())
             {
                 fw::power::noteActivity();

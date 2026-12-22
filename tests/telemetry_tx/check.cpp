@@ -21,6 +21,7 @@
 #include "NetworkUdp.h"
 #include "LibAPRSesp.h"
 #include "config_persistence.h"
+#include "radio/setup.h"
 #include "sensors/snapshot.h"
 
 using Lines = std::vector<std::string>;
@@ -72,6 +73,7 @@ void Edit::unlock()
 }
 bool editsAvailable() { return settingsAvailable; }
 } // namespace fw::settings
+fw::radio::SameSettings::SameSettings(uint8_t) : same_(read_) {}
 
 uint32_t fw::sensor::requestedInputsVersion()
 {

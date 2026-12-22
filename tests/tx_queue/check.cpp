@@ -13,12 +13,20 @@
 #include "app/statistics.h"
 #include "config.h"
 #include "network/aprs_is.h"
+#include "radio/setup.h"
 #include "NetworkUdp.h"
 #include "LibAPRSesp.h"
 
 static std::mutex queueLock;
 const SemaphoreHandle_t txQueueMutex = &queueLock;
 DigiHistory digiHistory;
+
+// The settings of a radio are on their way into its chip.
+static bool settingUp[2] = {};
+static bool settingsHeld = false;
+fw::settings::Edit::Edit(bool) : locked_(!settingsHeld) { settingsHeld = true; }
+fw::settings::Edit::~Edit() { settingsHeld = false; }
+fw::radio::SameSettings::SameSettings(uint8_t channel) : same_(read_ && !settingUp[channel - 1]) {}
 
 #ifdef RF2
 static SemaphoreHandle_t xSemaphoreCreateMutex()
@@ -29,7 +37,7 @@ static SemaphoreHandle_t xSemaphoreCreateMutex()
 #include "rf2.inc"
 void APRS_sendTNC2Pkt2(uint8_t *data, size_t len)
 {
-    assert(tx2Enqueue(data, len));
+    assert(settingsHeld && tx2Enqueue(data, len));
 }
 #endif
 
@@ -41,7 +49,7 @@ static bool rejectEncode;
 static std::vector<std::string> rf;
 void APRS_sendTNC2Pkt(uint8_t *data, size_t len)
 {
-    assert(!ax25_stateTx);
+    assert(settingsHeld && !ax25_stateTx);
     if (!rejectEncode)
     {
         rf.emplace_back(reinterpret_cast<char *>(data), len);
@@ -299,6 +307,38 @@ static void testRetry()
     assert(txIdle());
 }
 
+// While the settings of a radio change, its packets wait and nothing is decided for them.
+static void testSettingUp()
+{
+    rf.clear();
+    aprsClient = Socket{};
+    settingUp[0] = true;
+    assert(push(line, RF_CHANNEL | INET_CHANNEL));
+    pollAfter();
+    config.rf.en = false; // half of the new settings
+    pollAfter();
+    assert(!settingsHeld && !txIdle() && rf.empty() && aprsClient.output.empty());
+    config.rf.en = true;
+    settingUp[0] = false;
+    pollAfter();
+    assert(rf.size() == 1 && rf.front() == line);
+    finish();
+    pollAfter();
+    assert(txIdle() && rf.size() == 1 && aprsClient.output == line + "\r\n");
+#ifdef RF2
+    settingUp[1] = true;
+    assert(push(line, RF_CHANNEL | RF2_CHANNEL));
+    pollAfter();
+    assert(rf.size() == 2 && !tx2IsPending() && !txIdle()); // the other radio does not wait
+    finish();
+    settingUp[1] = false;
+    pollAfter();
+    assert(rf.size() == 2);
+    dequeueSecondRadio(false);
+    assert(txIdle());
+#endif
+}
+
 static void testConcurrentProducers()
 {
     config.tx_timeslot = 0;
@@ -334,6 +374,7 @@ int main()
     testDigi();
     testDestinations();
     testRetry();
+    testSettingUp();
     testConcurrentProducers();
 #ifdef RF2
     constexpr int radios = 2;

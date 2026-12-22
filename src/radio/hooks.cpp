@@ -26,7 +26,7 @@ bool radioReadSettings(uint32_t *seen, void (*apply)(const Config_Struct &settin
         return false;
     // New settings do not fit to the chip before its setup. Until then a frame is
     // received and sent with the old ones.
-    if (fw::radio::setupWaiting())
+    if (!fw::radio::chipsFollow())
         return false;
     // Read again under the lock: this is the generation of the copy.
     *seen = fw::settings::generation();

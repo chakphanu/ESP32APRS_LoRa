@@ -3,6 +3,7 @@
 #include "board/power_state.h"
 #include "config.h"
 #include "network/aprs_is.h"
+#include "radio/setup.h"
 #include <LibAPRSesp.h>
 #include <NetworkUdp.h>
 
@@ -136,6 +137,36 @@ static bool sendQueuedInternet(const txQueueType &entry)
     return true;
 }
 
+static bool transmits(const RadioConfig &radio) { return radio.en && radio.mode != RF_MODE_AIS; }
+
+// Settings on their way decide nothing: the packet waits for them.
+static bool refusesPackets(uint8_t channel, const RadioConfig &radio)
+{
+    const fw::radio::SameSettings same(channel);
+    return same && !transmits(radio);
+}
+
+// The library encodes with the stored settings, so they must be those of the chip
+// until it has the frame. False leaves the packet for a later pass.
+static bool handToRadio(uint8_t channel, const RadioConfig &radio, txQueueType &entry)
+{
+    const fw::radio::SameSettings same(channel);
+    if (!same || !transmits(radio))
+        return false;
+#ifdef RF2
+    if (channel == 2)
+    {
+        APRS_sendTNC2Pkt2((uint8_t *)entry.Info, entry.length);
+        return true;
+    }
+#endif
+    xSemaphoreTake(txQueueMutex, portMAX_DELAY);
+    digiHistory.begin(entry.digi);
+    xSemaphoreGive(txQueueMutex);
+    APRS_sendTNC2Pkt((uint8_t *)entry.Info, entry.length);
+    return true;
+}
+
 void pkgTxSend()
 {
     static uint32_t lastRfTxTime = 0;
@@ -165,7 +196,7 @@ void pkgTxSend()
         else if (age <= entry.Delay)
             continue;
 
-        if (!config.rf.en || config.rf.mode == RF_MODE_AIS)
+        if ((pending & RF_CHANNEL) && refusesPackets(1, config.rf))
             pending &= ~RF_CHANNEL;
         if (!config.igate_en)
             pending &= ~INET_CHANNEL;
@@ -176,13 +207,10 @@ void pkgTxSend()
                 pending &= ~INET_CHANNEL;
         }
         if ((pending & RF_CHANNEL) && !ax25_stateTx &&
-            (uint32_t)(millis() - lastRfTxTime) >= config.tx_timeslot)
+            (uint32_t)(millis() - lastRfTxTime) >= config.tx_timeslot &&
+            handToRadio(1, config.rf, entry))
         {
-            xSemaphoreTake(txQueueMutex, portMAX_DELAY);
-            digiHistory.begin(entry.digi);
-            xSemaphoreGive(txQueueMutex);
             log_d("TX->RF: %s", entry.Info);
-            APRS_sendTNC2Pkt((uint8_t *)entry.Info, entry.length);
             // Encoding may reject the frame before the poll task sees it.
             if (!ax25_stateTx)
                 aprs_tx_callback(false);
@@ -193,13 +221,13 @@ void pkgTxSend()
             nextSlot = (i + 1) % PKGTXSIZE;
         }
 #ifdef RF2
-        if (!config.rf1.en || config.rf1.mode == RF_MODE_AIS)
+        if ((pending & RF2_CHANNEL) && refusesPackets(2, config.rf1))
             pending &= ~RF2_CHANNEL;
         if ((pending & RF2_CHANNEL) && !APRS_rf2TxBusy() &&
-            (uint32_t)(millis() - lastRf2TxTime) >= config.tx_timeslot)
+            (uint32_t)(millis() - lastRf2TxTime) >= config.tx_timeslot &&
+            handToRadio(2, config.rf1, entry))
         {
             log_d("TX->RF2: %s", entry.Info);
-            APRS_sendTNC2Pkt2((uint8_t *)entry.Info, entry.length);
             pending &= ~RF2_CHANNEL;
             lastRf2TxTime = millis();
             nextSlot = (i + 1) % PKGTXSIZE;

@@ -15,6 +15,7 @@
 #include "network/aprs_is.h"
 #include "network/mqtt.h"
 #include "position_read.h"
+#include "radio/setup.h"
 #include "reports.h"
 #include "rx_internal.h"
 #include "serial_mirror.h"
