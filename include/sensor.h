@@ -43,7 +43,11 @@
 #define SENSOR_SAT_HDOP      26
 #define SENSOR_BAT_VOLTAGE    27
 #define SENSOR_BAT_PERCENT  28
-#define SENSOR_NAME_NUM 29
+#define SENSOR_UV  29
+#define SENSOR_SOUND  30
+#define SENSOR_SNOW  31
+#define SENSOR_OTHER  32
+#define SENSOR_NAME_NUM 33
 
 #define PORT_UART0  0
 #define PORT_UART1  1

@@ -207,7 +207,7 @@ static void testSensors()
 
     const std::string types = get("/api/v1/sensor_types");
     assert(types.rfind("{\"types\":[{\"name\":\"\",\"unit\":\"\"},{\"name\":\"Co2\",\"unit\":\"ppm\"},{\"name\":\"CH2O\",\"unit\":\"\u00b5g/m\u00b3\"},", 0) == 0);
-    assert(has(types, "{\"name\":\"BattLevel\",\"unit\":\"%\"}]}"));
+    assert(has(types, "{\"name\":\"Other\",\"unit\":\"\"}]}"));
 }
 
 void testDashboard(std::string (*get)(const std::string &path)); // in dashboard.cpp

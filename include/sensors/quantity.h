@@ -78,6 +78,10 @@ inline constexpr Quantity quantities[] = {
     {"HDOP", Unit::None, 2},
     {"Battery", Unit::Volt, 2},
     {"BattLevel", Unit::Percent, 0},
+    {"UV", Unit::None, 0},
+    {"Sound", Unit::Decibel, 0},
+    {"Snow", Unit::Millimetre, 0},
+    {"Other", Unit::None, 2}, // Name and unit of the user. No weather field takes it.
 };
 inline constexpr size_t quantityCount = sizeof(quantities) / sizeof(quantities[0]);
 

@@ -16,6 +16,7 @@ int main()
         {SENSOR_RAIN, "Rain", "mm", 1}, {SENSOR_LUMINOSITY, "Luminosity", "W/m\u00b2", 0}, {SENSOR_WATER_FLOW, "WaterFlow", "L/min", 2},
         {SENSOR_CURRENT, "Current", "A", 3}, {SENSOR_POWER, "Power", "W", 3}, {SENSOR_ENERGY, "Energy", "Wh", 0},
         {SENSOR_PF, "PF", "", 2}, {SENSOR_SAT_NUM, "Satellite", "", 0}, {SENSOR_BAT_PERCENT, "BattLevel", "%", 0},
+        {SENSOR_UV, "UV", "", 0}, {SENSOR_SOUND, "Sound", "dB", 0}, {SENSOR_SNOW, "Snow", "mm", 0}, {SENSOR_OTHER, "Other", "", 2},
         {SENSOR_NAME_NUM, "", "", 2}, {UINT16_MAX, "", "", 2},
     };
     for (const auto &row : known)

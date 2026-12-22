@@ -291,8 +291,8 @@ static void testRows()
                              "sensor/99999999999999999999", "sensor/check", "radio/1", "weather/1"})
         assert(get(path).status == 404);
     assert(talk(request("GET " + api + "sensor/1", "")).status == 401 && get("sensor/1/check").status == 405);
-    assert(check("sensor/10", "{\"type\":29}").field("type").find("\"issue\":\"out_of_range\"") != std::string::npos);
-    assert(patch("sensor/10", last.tag(), "{\"type\":29}").status == 422 && !sensorResets && !saves);
+    assert(check("sensor/10", "{\"type\":33}").field("type").find("\"issue\":\"out_of_range\"") != std::string::npos);
+    assert(patch("sensor/10", last.tag(), "{\"type\":33}").status == 422 && !sensorResets && !saves);
     assert(patch("sensor/10", last.tag(), "{\"type\":8,\"unit\":\"hPa\",\"enable\":true}").has("\"saved\":true"));
     assert(config.sensor[9].type == 8 && config.sensor[9].enable && !std::strcmp(config.sensor[9].unit, "hPa"));
     assert(sensorResets == 1 && typeAtReset == 6 && !asked && !config.sensor[8].type && !config.sensor[0].type);
