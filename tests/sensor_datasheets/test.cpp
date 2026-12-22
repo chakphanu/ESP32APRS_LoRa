@@ -335,6 +335,74 @@ void testPzem()
     }
 }
 
+// Answers of real meters, as their users published them, with what the display or the log of
+// the other software showed for them. Those programs ask for ten registers and we ask for
+// nine, so the test makes the answer with nine of them itself: the same registers without
+// the last one, the alarm, and a new checksum. No answer with nine was ever recorded.
+void testRealFrames()
+{
+    static Bytes answer;
+    line.answer = [](const Bytes &) { return answer; };
+    const auto check = [&](const Bytes &original, std::initializer_list<double> values) {
+        assert(original.size() == 25 && frame(Bytes(original.begin(), original.end() - 2)) == original);
+        Fixture fixture(PORT_PZEM, original[0], {SENSOR_VOLTAGE, SENSOR_CURRENT, SENSOR_POWER, SENSOR_ENERGY, SENSOR_FREQ, SENSOR_PF});
+        answer = original; // Not what we asked for.
+        assert(!fixture.read(readModbusSensor) && !fixture.rows[0].visable);
+        Bytes nine(original.begin(), original.begin() + 21);
+        nine[2] = 18;
+        answer = frame(nine);
+        assert(fixture.read(readModbusSensor));
+        fixture.expect(values);
+    };
+    // Display: 224.40 V 0.108 A 24.10 W 50.0 Hz 0.99.
+    check({0x01, 0x04, 0x14, 0x08, 0xc4, 0x00, 0x6c, 0x00, 0x00, 0x00, 0xf1, 0x00, 0x00,
+           0x18, 0x3d, 0x00, 0x00, 0x01, 0xf4, 0x00, 0x63, 0x00, 0x00, 0xda, 0x70},
+          {224.4, 0.108, 24.1, 6205, 50, 0.99});
+    // Display: 123 V 90.882 A 3874 W 60 Hz 0.35. The high words are in use.
+    check({0x01, 0x04, 0x14, 0x04, 0xd1, 0x63, 0x02, 0x00, 0x01, 0x97, 0x53, 0x00, 0x00,
+           0x1d, 0x93, 0x00, 0x02, 0x02, 0x57, 0x00, 0x23, 0x00, 0x00, 0xf2, 0x68},
+          {123.3, 90.882, 3873.9, 138643, 59.9, 0.35});
+    // Display: 123 V 90.811 A 3813 W 0.34.
+    check({0x01, 0x04, 0x14, 0x04, 0xd1, 0x62, 0xbb, 0x00, 0x01, 0x94, 0xef, 0x00, 0x00,
+           0x1d, 0xbb, 0x00, 0x02, 0x02, 0x58, 0x00, 0x22, 0x00, 0x00, 0x57, 0x1f},
+          {123.3, 90.811, 3812.7, 138683, 60, 0.34});
+    // Display: 218 V 2.127 A 453 W 0.98.
+    check({0x01, 0x04, 0x14, 0x08, 0x7f, 0x08, 0x4f, 0x00, 0x00, 0x11, 0xaf, 0x00, 0x00,
+           0x1c, 0xa2, 0x00, 0x02, 0x01, 0xf6, 0x00, 0x62, 0x00, 0x00, 0x11, 0xfb},
+          {217.5, 2.127, 452.7, 138402, 50.2, 0.98});
+    // Log: 232.4 V 1.468 A 269.5 W 5420 Wh 50.0 Hz 0.79.
+    check({0x02, 0x04, 0x14, 0x09, 0x14, 0x05, 0xbc, 0x00, 0x00, 0x0a, 0x87, 0x00, 0x00,
+           0x15, 0x2c, 0x00, 0x00, 0x01, 0xf4, 0x00, 0x4f, 0x00, 0x00, 0x2a, 0x3d},
+          {232.4, 1.468, 269.5, 5420, 50, 0.79});
+    // Log: 238.6 V 2.388 A 499.3 W 7492378 Wh 50.0 Hz 0.88.
+    check({0x0a, 0x04, 0x14, 0x09, 0x52, 0x09, 0x54, 0x00, 0x00, 0x13, 0x81, 0x00, 0x00,
+           0x53, 0x1a, 0x00, 0x72, 0x01, 0xf4, 0x00, 0x58, 0x00, 0x00, 0xb3, 0xcd},
+          {238.6, 2.388, 499.3, 7492378, 50, 0.88});
+    // Log: 237.8 V 0.625 A 130.5 W 7624749 Wh 50.0 Hz 0.88.
+    check({0x0b, 0x04, 0x14, 0x09, 0x4a, 0x02, 0x71, 0x00, 0x00, 0x05, 0x19, 0x00, 0x00,
+           0x58, 0x2d, 0x00, 0x74, 0x01, 0xf4, 0x00, 0x58, 0x00, 0x00, 0x8c, 0x55},
+          {237.8, 0.625, 130.5, 7624749, 50, 0.88});
+
+    // Refused. The first one is from a real meter too, damaged on the way: its frequency
+    // would be 24.4 Hz.
+    const Bytes damaged{0x01, 0x04, 0x14, 0x08, 0x32, 0x08, 0xe5, 0x00, 0x00, 0x12, 0xec, 0x00, 0x00,
+                        0x52, 0x08, 0x00, 0x01, 0x00, 0xf4, 0x00, 0x5a, 0x00, 0x00, 0x92, 0xd3};
+    assert(frame(Bytes(damaged.begin(), damaged.end() - 2)) != damaged);
+    Bytes nine(damaged.begin(), damaged.begin() + 21);
+    nine[2] = 18;
+    nine.insert(nine.end(), damaged.end() - 2, damaged.end());
+    // The refusal of a meter that does not know the registers, as recorded. It answers 0x03,
+    // so the same for 0x04 is made here.
+    const Bytes refusal{0x01, 0x83, 0x02, 0xc0, 0xf1};
+    assert(frame({0x01, 0x83, 0x02}) == refusal);
+    for (const Bytes &bad : {damaged, nine, refusal, frame({0x01, 0x84, 0x02})})
+    {
+        Fixture fixture(PORT_PZEM, 0x01, {SENSOR_VOLTAGE, SENSOR_FREQ});
+        answer = bad;
+        assert(!fixture.read(readModbusSensor) && !fixture.rows[0].visable && !fixture.rows[1].visable);
+    }
+}
+
 } // namespace
 
 namespace fw::bus {
@@ -356,5 +424,6 @@ int main()
 {
     testIna219();
     testPzem();
+    testRealFrames();
     std::puts("Registers of the data sheets passed");
 }
