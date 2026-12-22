@@ -19,6 +19,7 @@
 #include "sensors/lifecycle.h"
 #include <ArduinoJson.h>
 #include <ESPAsyncWebServer.h>
+#include <LITTLEFS.h>
 #include <functional>
 #include <iostream>
 #include <sys/time.h>
@@ -1049,14 +1050,20 @@ static void testDevice()
     assert(act("factory").status == 503 && !plainTrial && !ownerActs && config.tx_timeslot == 2000 && keyStored);
     settingsBusy = false;
     saveWorks = false;
-    assert(act("factory").status == 500 && restarts == 1);
+    LITTLEFS.names = {"/broken.cfg", "/trip.csv"};
+    assert(act("factory").status == 500 && restarts == 1 && LITTLEFS.names.size() == 2);
     saveWorks = true;
     // The user has to know that the former owner may still send commands.
     keyStored = keyStuck = true;
     assert(act("factory").has("could not be removed") && restarts == 1);
     keyStuck = false;
+    // An older file of settings may hold the passwords. The other files stay.
+    LITTLEFS.stuck = true;
+    assert(act("factory").has("/broken.cfg") && restarts == 1);
+    LITTLEFS.stuck = false;
     saves = 0;
     assert(act("factory").status == 200 && config.tx_timeslot == 25 && saves == 1 && restarts == 2 && answered && !keyStored);
+    assert(LITTLEFS.names == std::set<std::string>{"/trip.csv"});
     assert(act("reload").status == 200);
     reloadResult = fw::settings::ReloadResult::Busy;
     assert(act("reload").status == 503);

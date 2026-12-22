@@ -220,6 +220,7 @@ export default {
     wrong_method: "ใช้ GET, PATCH หรือ POST ไปที่ /check", no_tag: "ต้องส่ง tag ของค่าตั้งใน If-Match",
     changed_elsewhere: "มีการแก้ค่าตั้งนี้จากที่อื่นแล้ว", value_refused: "มีค่าที่ใช้ไม่ได้ จึงยังไม่ได้บันทึกค่าใดเลย",
     factory_not_saved: "ใช้ค่าโรงงานแล้ว แต่บันทึกไม่สำเร็จ", key_not_removed: "กลับเป็นค่าโรงงานแล้ว แต่ลบ key ของ Signed commands ไม่สำเร็จ",
+    old_file_not_removed: "กลับเป็นค่าโรงงานแล้ว แต่ลบ /broken.cfg ซึ่งเก็บค่าเดิมไว้ไม่สำเร็จ ให้ลบในหน้า File",
     file_unreadable: "อ่านไฟล์ไม่ได้ ไม่มีค่าใดเปลี่ยน", no_time: "ต้องส่งจำนวนวินาทีตั้งแต่ปี 1970 เป็น utc", clock_failed: "ตั้งนาฬิกาไม่สำเร็จ",
     packet_gone: "packet นี้ไม่อยู่ในรายการแล้ว", no_card: "บอร์ดนี้ไม่มี SD card", storage_failed: "อุปกรณ์ทำรายการนี้ไม่สำเร็จ",
     file_reserved: "ชื่อไฟล์นี้สงวนไว้สำหรับการบันทึกค่าตั้ง", not_settings: "ไม่ใช่ไฟล์ค่าตั้งของอุปกรณ์นี้ ไม่มีค่าใดเปลี่ยน",

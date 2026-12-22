@@ -7,12 +7,14 @@
 #include "app/restart.h"
 #include "aprs/telemetry.h"
 #include "config.h"
+#include "config_paths.h"
 #include "config_persistence.h"
 #include "messaging/owner_acts.h"
 #include "messaging/signed_at.h"
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <ESPAsyncWebServer.h>
+#include <LITTLEFS.h>
 #include <WiFi.h>
 #include <sys/time.h>
 #include <memory>
@@ -86,6 +88,10 @@ void resetToFactory(AsyncWebServerRequest *request)
         return sendProblem(request, 500, {"factory_not_saved", "The factory settings are in use now, but could not be saved"});
     if (!forgotten)
         return sendProblem(request, 500, {"key_not_removed", "The settings are the factory ones, but the key of the signed commands could not be removed"});
+    // It may hold the passwords. After the save, because a format makes that fail and keeps
+    // the file system busy.
+    if (LITTLEFS.exists(config_paths::brokenFile) && !LITTLEFS.remove(config_paths::brokenFile))
+        return sendProblem(request, 500, {"old_file_not_removed", "The settings are the factory ones, but /broken.cfg with older settings could not be removed. Delete it on the page File"});
     restartAfterAnswer(request);
 }
 

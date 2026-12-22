@@ -136,6 +136,7 @@ switch the display off the sensors on this bus stop too. If you use such sensors
 
 About 30 settings kept their old value, for example the I/O pins of the radio on some boards, the
 MQTT topic options and the beacon of the digipeater. Now a reset gives the settings of a new device.
+On the web page it also deletes `broken.cfg`, a damaged settings file that may hold your passwords.
 
 ### Impossible values in a settings file
 
