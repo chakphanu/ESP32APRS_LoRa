@@ -38,7 +38,7 @@ bool fw::settings::save()
     return editAvailable && saveSucceeds;
 }
 
-bool loadConfiguration(const char *, Configuration &)
+bool loadConfiguration(const char *, Configuration &, bool *)
 {
     ++loadCalls;
     return true;

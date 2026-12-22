@@ -37,7 +37,7 @@
 #define WX_UV (1<<21)               //u UV Index
 #define WX_SOUND (1<<22)            //n noise of sound Level dB
 #define WX_VBAT (1<<23)             //B Battery Voltage (V)
-#define WX_IBAT (1<<24)             //I Battery Current (A)
+#define WX_IBAT (1<<24)             //I Battery Current (mA)
 #define WX_VSOLAR (1<<25)           //V Solar cell Voltage (V)
 
 

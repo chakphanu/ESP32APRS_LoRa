@@ -36,6 +36,9 @@ std::atomic<bool> locked{false};
 // no field uses count too, so it can only err to the safe side. Used under
 // dataMutex.
 uint64_t savedMark = 0;
+// The live settings were converted from an older file and wait for their only
+// save. Used under dataMutex.
+bool conversionOwed = false;
 
 uint64_t markOf(const Configuration &settings)
 {
@@ -77,6 +80,7 @@ void writeClaimed(Slot::Ticket ticket, const Configuration &snapshot, bool notif
     Edit lock;
     if (!lock || !slot->complete(ticket, saved))
         std::abort();
+    conversionOwed = false; // Tried once, so a full flash does not see a save in every loop.
     // Nobody knows what a failed save has left behind.
     savedMark = saved ? mark : ~mark;
     if (notifyRequester && xSemaphoreGive(completion) != pdTRUE)
@@ -85,7 +89,7 @@ void writeClaimed(Slot::Ticket ticket, const Configuration &snapshot, bool notif
 
 } // namespace
 
-bool initialize()
+bool initialize(bool converted)
 {
     if (dataMutex)
         return slot != nullptr;
@@ -105,6 +109,9 @@ bool initialize()
 
     slot = new (storage) Slot;
     savedMark = markOf(config); // Just loaded, before any other task runs.
+    if (converted)
+        savedMark = ~savedMark;
+    conversionOwed = converted;
     return true;
 }
 
@@ -245,7 +252,8 @@ ReloadResult reload()
 
     // The backend preserves omitted fields and may repair the primary file.
     // Keep the save slot paused but allow edits during the file transaction.
-    if (!loadConfiguration(config_paths::primaryFile, *candidate))
+    bool converted = false;
+    if (!loadConfiguration(config_paths::primaryFile, *candidate, &converted))
         return ReloadResult::Failed;
 
     {
@@ -260,6 +268,9 @@ ReloadResult reload()
             publishStandbyDelay(config.pwr_stanby_delay);
         publishSerialSettings();
         savedMark = markOf(config);
+        if (converted)
+            savedMark = ~savedMark;
+        conversionOwed = converted;
         ++editGeneration;
     }
     return ReloadResult::Loaded;
@@ -277,6 +288,8 @@ void service()
         if (!lock)
             return;
         snapshot = slot->claim(ticket);
+        if (!snapshot && conversionOwed)
+            lock.write(false); // Refused during a pause, and then owed until the next call.
     }
     if (!snapshot)
         return;

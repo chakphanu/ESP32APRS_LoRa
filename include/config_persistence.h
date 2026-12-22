@@ -6,7 +6,10 @@ namespace fw::settings {
 
 // Call once from setup(), before starting tasks. A false result disables
 // saving, but edits remain available if the data mutex was created.
-bool initialize();
+// With converted, the live settings are not the ones of the file: the first
+// service() saves them, so a start that fails leaves the old file alone. If that
+// save fails, the next start converts the file again.
+bool initialize(bool converted = false);
 
 // False only when the data mutex could not be created during setup.
 // No Edit can succeed in that case, so read-only boot settings remain usable.

@@ -43,11 +43,11 @@ bool Ina219Driver::read(const Reading &reading, const bus::I2cVendorLease &lease
     bool triggerSucceeded = !reading.accepts(reading.trigger());
     for (int i = 0; i < SENSOR_NUMBER; ++i) {
         if (!reading.accepts(i)) continue;
-        float value;
+        double value;
         switch (reading.inputs.sensor[i].type) {
         case SENSOR_VOLTAGE: value = node_->getBusVoltage_V(); break;
-        case SENSOR_CURRENT: value = node_->getCurrent_mA(); break;
-        case SENSOR_POWER: value = node_->getPower_mW(); break;
+        case SENSOR_CURRENT: value = node_->getCurrent_mA() / 1000.0; break; // A
+        case SENSOR_POWER: value = node_->getPower_mW() / 1000.0; break;     // W
         default: continue;
         }
         // Vendor success() describes the last operation. Check it before

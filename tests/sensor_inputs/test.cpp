@@ -1163,7 +1163,7 @@ bool fixedLifetimeTest()
     config.sensor[1].type = SENSOR_HUMIDITY;
     config.sensor[3].type = SENSOR_CURRENT;
     initialize(true);
-    bool ok = sampleRow(0) && sampleRow(2) && sen[1].sample == 50 && sen[3].sample == 0;
+    bool ok = sampleRow(0) && sampleRow(2) && sen[1].sample == 50 && sen[3].sample == 0.1505;
     std::strcpy(config.sensor[1].parm, "Humidity");
     std::strcpy(config.sensor[3].unit, "mA");
     config.sensor[3].eqns[1] = 2;
@@ -1342,14 +1342,14 @@ bool fixedReadStatusTest()
 
     fixedMock.inaReadStatus[0][1] = false;
     ok &= !sampleRow(3) && sen[2].sample == 4 && sen[2].counter == 2 &&
-          sen[4].sample == 0 && sen[4].counter == 2 && count("ina.begin") == 1;
+          sen[4].sample == 1.806 && sen[4].counter == 2 && count("ina.begin") == 1;
     expected = oldCurrent;
     expected.timeTick = millis() + 30000;
     ok &= sameRuntime(sen[3], expected);
     fixedMock.inaReadStatus[0][1] = true;
     fixedMock.inaFinite[0][0] = false;
     const auto oldVoltage = sen[2];
-    ok &= sampleRow(3) && sen[3].sample == 0 && sen[3].counter == 2;
+    ok &= sampleRow(3) && sen[3].sample == 0.1505 && sen[3].counter == 2;
     expected = oldVoltage;
     expected.timeTick = millis() + 30000;
     ok &= sameRuntime(sen[2], expected);
@@ -1367,7 +1367,7 @@ bool fixedReadStatusTest()
     ok &= !sampleRow(2) && count("ina.begin") == 2 && count("ina.read") == reads;
     fixedMock.inaCalibrationStatus[0] = true;
     ok &= sampleRow(2) && count("ina.begin") == 3 && count("ina.read") == reads + 3 &&
-          sen[3].sample == 0 && sen[4].sample == 0;
+          sen[3].sample == 0.1505 && sen[4].sample == 1.806; // A and W
     return ok && fixedTraceClean();
 }
 

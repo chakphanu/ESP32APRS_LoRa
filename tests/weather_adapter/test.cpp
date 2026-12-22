@@ -443,6 +443,27 @@ void testOverdue()
     assert(overdue == report()->text && overdue == std::string(fixedHeader) + ".../...g...t...r...p...P...h..b.....WX");
 }
 
+// The sensors give A, and the reports have mA.
+void testCurrent()
+{
+    configure();
+    config.wx_sensor_enable[24] = true;
+    config.wx_sensor_ch[24] = 9;
+    char buffer[500];
+    const struct { double amperes; const char *aprs, *json; } cases[] = {
+        {0.150, "I0150", "\"Current\":\"150.000\""}, {-0.0126, "I-0013", "\"Current\":\"-12.600\""},
+        {1.25, "I1250", "\"Current\":\"1250.000\""}, {12, "I9999", "\"Current\":\"12000.000\""}};
+    for (const auto &entry : cases)
+    {
+        setRow(8, entry.amperes);
+        auto *frame = fw::aprs::prepareWeatherReport().frame;
+        assert(std::strstr(frame->text, entry.aprs));
+        assert(fw::wx::renderJson(*frame, false, buffer, sizeof(buffer)) && std::strstr(buffer, entry.json));
+        fw::wx::Live live;
+        assert(fw::wx::captureLive(live) && live.values[24] == float(entry.amperes * 1000));
+    }
+}
+
 void testGnss()
 {
     configure();
@@ -588,6 +609,7 @@ int main()
     testCycle();
     testGustWindow();
     testOverdue();
+    testCurrent();
     testGnss();
     testPlan();
     testLive(true);

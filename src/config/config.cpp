@@ -10,6 +10,7 @@
 
 #include "config.h"
 #include "config_paths.h"
+#include "sensor_units.h"
 #include <LITTLEFS.h>
 #include "FS.h"
 #include <ArduinoJson.h>
@@ -17,6 +18,10 @@
 #include <cstring>
 
 extern fs::LITTLEFSFS LITTLEFS;
+
+// Every file from this version on has this key. Without it, rows of current and power
+// can be in mA and mW, see convertSensorUnits().
+static constexpr const char *sensorUnitsKey = "sensorUnits";
 
 // Serialize reads, writes and repairs on the same pair of files.
 static SemaphoreHandle_t configMutex()
@@ -613,6 +618,7 @@ bool saveConfiguration(const char *filename, const Configuration &config)
 
         doc["logFile"] = config.log;
 
+        doc[sensorUnitsKey] = 1;
         JsonArray sensor = doc["Sensor"].to<JsonArray>();
         for (int i = 0; i < SENSOR_NUMBER; i++)
         {
@@ -750,7 +756,7 @@ bool saveConfiguration(const char *filename, const Configuration &config)
 }
 
 // Loads the configuration from a file
-static bool loadConfigFile(const char *filename, Configuration &config, size_t &fileSize)
+static bool loadConfigFile(const char *filename, Configuration &config, size_t &fileSize, bool &converted)
 {
 
     if (!LITTLEFS.exists(filename))
@@ -1321,6 +1327,8 @@ static bool loadConfigFile(const char *filename, Configuration &config, size_t &
             strlcpy(config.msg_mycall, doc["msgMycall"] | "", sizeof(config.msg_mycall));
         }
 
+        converted = doc[sensorUnitsKey].isNull() && fw::settings::convertSensorUnits(config);
+
         // Close the file (Curiously, File's destructor doesn't close the file)
         // f.close();
         return true;
@@ -1334,18 +1342,19 @@ static bool loadConfigFile(const char *filename, Configuration &config, size_t &
 
 // Loads the configuration, falling back to the staged copy when the main file
 // is missing, empty or corrupt.
-bool loadConfiguration(const char *filename, Configuration &config)
+bool loadConfiguration(const char *filename, Configuration &config, bool *converted)
 {
     SemaphoreHandle_t cfg_mutex = configMutex();
     if (xSemaphoreTake(cfg_mutex, portMAX_DELAY) != pdTRUE)
         return false;
 
     size_t fileSize = 0;
-    bool loaded = loadConfigFile(filename, config, fileSize);
+    bool changed = false;
+    bool loaded = loadConfigFile(filename, config, fileSize, changed);
     if (!loaded && strcmp(filename, fw::config_paths::backupFile) != 0)
     {
         log_d("%s unusable, trying %s", filename, fw::config_paths::backupFile);
-        loaded = loadConfigFile(fw::config_paths::backupFile, config, fileSize);
+        loaded = loadConfigFile(fw::config_paths::backupFile, config, fileSize, changed);
         if (loaded)
         {
             // Never reserialize into the only good copy. A failed repair
@@ -1355,5 +1364,7 @@ bool loadConfiguration(const char *filename, Configuration &config)
         }
     }
     xSemaphoreGive(cfg_mutex);
+    if (converted)
+        *converted = loaded && changed;
     return loaded;
 }

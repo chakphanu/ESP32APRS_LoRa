@@ -27,12 +27,13 @@ void loadBootConfiguration()
         log_d("Use space:  %lu\n\n", LITTLEFS.usedBytes());
     }
 
-    if (!loadConfiguration(fw::config_paths::primaryFile, config))
+    bool converted = false;
+    if (!loadConfiguration(fw::config_paths::primaryFile, config, &converted))
     {
         log_d("Factory Default");
         defaultConfig();
         saveConfiguration(fw::config_paths::primaryFile, config);
     }
-    if (!fw::settings::initialize())
+    if (!fw::settings::initialize(converted))
         log_e("Configuration persistence unavailable");
 }

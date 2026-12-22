@@ -1,0 +1,46 @@
+# Release notes
+
+What changes for users, and what to check after an update. Newest first.
+
+## Unreleased
+
+### Current is in A and power in W
+
+Every sensor of type Current now reads in A and every sensor of type Power in W. The
+INA219 used to read in mA and mW. The sensor page, the screen and the logs show both with
+three decimals. APRS weather (field `I`) and MQTT (`Current`) still send mA.
+
+The device converts its settings once, after the first start with this version:
+
+- INA219 rows with the factor 0.001, or with the unit mA or mW.
+- PZEM current rows with the factor 1000.
+- Current rows of an analog input or Modbus with the unit mA, if weather field `I` uses them.
+- Position telemetry channels of such rows, so that they send the same numbers as before.
+
+Save a copy of the settings before the update. An older version does not convert them back:
+its INA219 readings and their telemetry are then 1000 times too large.
+
+Please check:
+
+- An INA219 row with another factor, for example 0.01 for another shunt. The factor is kept,
+  so the reading is now 1000 times smaller and the factor may have to change.
+- An INA219 row with a square factor, or with a constant and a unit other than mA or mW. It
+  is not converted.
+- A Current row of an analog input or Modbus behind weather field `I`. It has to give A. It is
+  converted only if its unit is exactly `mA`.
+- A telemetry channel of an INA219 or a converted row that has three or more decimals. It
+  is not converted and sends a number 1000 times smaller.
+- What receives field `I` or the MQTT value `Current` from a row that already gave A, such as
+  a PZEM with the factor 1. The value was 1000 times too small and is now right.
+- Programs that read the log files: Current and Power have three decimals, and INA219 values
+  are in the new unit.
+
+### Old sensor readings are left out
+
+A reading that is older than its interval plus 30 seconds is no longer sent in APRS weather,
+position telemetry and MQTT, and its cell in the logs is empty. The screen and the
+sensor page still show it. It comes back by itself with the next good reading.
+
+### Position telemetry is rounded
+
+A value is rounded to the nearest step. It used to be cut, so it can now be one step higher.

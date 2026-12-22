@@ -17,7 +17,7 @@ static std::atomic<bool> chipsFollow{true};
 bool fw::radio::chipsFollow() { return ::chipsFollow; }
 
 bool saveConfiguration(const char *, const Configuration &) { return true; }
-bool loadConfiguration(const char *, Configuration &loaded)
+bool loadConfiguration(const char *, Configuration &loaded, bool *)
 {
     loaded.rf.mode = 7;
     return true;

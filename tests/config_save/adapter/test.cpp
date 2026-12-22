@@ -31,6 +31,7 @@ static std::thread::id loopTask;
 static unsigned writes = 0;
 static std::function<bool(const Configuration &)> writeBackend;
 static std::function<bool(Configuration &)> readBackend;
+static bool readConverts = false;
 
 bool saveConfiguration(const char *filename, const Configuration &snapshot)
 {
@@ -43,11 +44,12 @@ bool saveConfiguration(const char *filename, const Configuration &snapshot)
     return writeBackend(snapshot);
 }
 
-bool loadConfiguration(const char *filename, Configuration &candidate)
+bool loadConfiguration(const char *filename, Configuration &candidate, bool *converted)
 {
     assert(strcmp(filename, "/default.cfg") == 0);
     assert(&candidate != &config && !mock::ownsDataLock);
-    assert(readBackend);
+    assert(readBackend && converted && !*converted);
+    *converted = readConverts;
     return readBackend(candidate);
 }
 
@@ -630,6 +632,50 @@ static void testLockedSaves()
     unlockSaves();
 }
 
+// The settings of an older file are converted in RAM, at the start or in a reload.
+static void testConverted(bool saved)
+{
+    setRevision(200);
+    const auto expectOneSave = [saved] {
+        const unsigned before = writes;
+        assert(!lockIfSaved() && !settingsUntouched() && writes == before);
+        {
+            const Pause pause; // As for sleep or an upload.
+            assert(pause);
+            service();
+            assert(writes == before);
+        }
+        setWrite(200, saved);
+        service();
+        service();
+        assert(writes == before + 1 && settingsUntouched() == saved && lockIfSaved() == saved);
+        unlockSaves();
+        setWrite(200, true);
+        assert(save() && settingsUntouched());
+        service();
+        assert(writes == before + 2);
+    };
+    expectOneSave();
+
+    readBackend = [](Configuration &) { return true; };
+    readConverts = true;
+    assert(reload() == ReloadResult::Loaded);
+    expectOneSave();
+    // Somebody else saves first.
+    assert(reload() == ReloadResult::Loaded);
+    unsigned before = writes;
+    assert(save());
+    service();
+    assert(writes == before + 1 && settingsUntouched());
+    // The next file needs nothing.
+    assert(reload() == ReloadResult::Loaded);
+    readConverts = false;
+    assert(reload() == ReloadResult::Loaded);
+    before = writes;
+    service();
+    assert(writes == before && settingsUntouched());
+}
+
 // The last test: nothing can be written after it, as before a restart.
 static void testStoppedWrites()
 {
@@ -663,6 +709,13 @@ int main(int argc, char **argv)
     mock::failMutex = strcmp(mode, "no_mutex") == 0;
     mock::failCompletion = strcmp(mode, "no_completion") == 0;
 
+    if (strncmp(mode, "converted", 9) == 0)
+    {
+        assert(initialize(true));
+        testConverted(strcmp(mode, "converted") == 0);
+        printf("Save after a conversion passed, %s\n", mode);
+        return 0;
+    }
     const bool unavailable = failInternal || mock::failMutex || mock::failCompletion;
     assert(initialize() == !unavailable);
     assert(editsAvailable() == !mock::failMutex);

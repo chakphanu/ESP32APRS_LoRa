@@ -24,7 +24,7 @@ bool saveConfiguration(const char *, const Configuration &snapshot)
     return writeBackend(snapshot);
 }
 
-bool loadConfiguration(const char *, Configuration &candidate)
+bool loadConfiguration(const char *, Configuration &candidate, bool *)
 {
     assert(!mock::ownsDataLock && &candidate != &config);
     return readBackend(candidate);

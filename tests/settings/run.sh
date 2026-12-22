@@ -8,5 +8,5 @@ touch "$tmp/FS.h"
 flags="-std=c++17 -O1 -g -I../config -I$tmp -isystem $json -I../../include -I../../src -DRF2 -DBLUETOOTH -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 -DPPPOS"
 "${CXX:-c++}" $flags -w -c ../../src/config/config.cpp -o "$tmp/config.o"
 "${CXX:-c++}" $flags -Wall -Wextra -Werror -Wno-maybe-uninitialized -fsanitize=address,undefined \
-    ../../src/settings/*.cpp test.cpp "$tmp/config.o" -o "$tmp/test"
+    ../../src/config/sensor_units.cpp ../../src/settings/*.cpp test.cpp "$tmp/config.o" -o "$tmp/test"
 "$tmp/test"

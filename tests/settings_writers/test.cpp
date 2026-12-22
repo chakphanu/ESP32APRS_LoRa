@@ -434,7 +434,7 @@ bool saveConfiguration(const char *filename, const Configuration &snapshot)
     inspectSnapshot(snapshot);
     return true;
 }
-bool loadConfiguration(const char *, Configuration &)
+bool loadConfiguration(const char *, Configuration &, bool *)
 {
     std::abort();
 }

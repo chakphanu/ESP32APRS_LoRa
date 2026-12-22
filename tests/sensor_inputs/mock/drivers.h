@@ -225,8 +225,8 @@ struct Adafruit_INA219 : FixedAllocation {
         return value + (fixedMock.distinctValues ? 10 * wire->bus : 0);
     }
     float getBusVoltage_V() { return measure(0, 4); }
-    float getCurrent_mA() { return measure(1, 0); }
-    float getPower_mW() { return measure(2, 0); }
+    float getCurrent_mA() { return measure(1, 150.5F); }
+    float getPower_mW() { return measure(2, 1806); }
 };
 struct ModbusMaster {
     static constexpr int ku8MBSuccess = 0;
