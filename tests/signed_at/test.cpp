@@ -900,7 +900,7 @@ struct FakeBoard final : Board
         strcpy(event.sender, "N0CALL-7");
         strcpy(event.text, commands);
         strcpy(event.scope, "scope");
-        assert(session->ready());
+        assert(session->readyForSigned());
         session->handle(event, now);
     }
     // As the caller does it: the messages come in from other tasks.
@@ -1533,18 +1533,64 @@ static void testOwner()
         ended(board);
     }
     {
-        // A restart in the trial is still due, and nothing may update before it.
+        // A signed restart ends the trial. It is still due, and nothing may update before it.
         FakeBoard board;
         board.ask("AT+RF_FREQ=433.775");
         board.pass(300);
         assert(board.ask("AT+RESET").find("NOT DONE, TRY AGAIN") == 0);
         board.batch(6, "AT+RESET");
-        assert(phase(board) == Phase::Restarting);
-        board.session->endPlainTrial(board.now);
-        assert(phase(board) == Phase::Restarting && board.held && board.marked && board.ram == old && !board.locked);
+        for (int i = 0; i < 2; ++i)
+        {
+            assert(phase(board) == Phase::Restarting && board.held && !board.marked && board.ram == old && !board.locked && !board.timer);
+            assert(!board.session->readyForSigned());
+            board.session->endPlainTrial(board.now);
+        }
         board.pass(10);
         assert(board.order.back() == 'R' && board.radio == old);
     }
+    // A signed batch ends it too, whatever the trial does just now: announced, not set up yet,
+    // running, saving, and before its restart. Neither waits, nor is a signature lost.
+    const std::string secret(secretChars, '7'), trial = trialOf(secret);
+    for (const Phase when : {Phase::Announced, Phase::Applying, Phase::OnTrial, Phase::Saving, Phase::Restarting})
+        for (const std::string &commands : {trial, std::string("AT+DIGI_EN=1"), std::string("AT+DIGI_EN=1^AT+SAVECONFIG"), std::string("AT+SAVECONFIG"),
+                                            std::string("AT+RESET"), std::string("AT+DIGI_EN?"), std::string("AT+HTTP_PASSWORD=x")})
+        {
+            FakeBoard board;
+            board.session->begin(board.now, false, 0);
+            board.setupEnds = when != Phase::Applying;
+            board.radioWorks = when != Phase::Restarting;
+            board.ask("AT+RF_FREQ=433.5");
+            board.pass(when == Phase::Announced ? 0 : when == Phase::Restarting ? 8 : 20);
+            if (when == Phase::Saving)
+            {
+                board.flashWorks = false;
+                board.plain("AT!1");
+                board.flashWorks = true;
+            }
+            assert(phase(board) == when && board.session->status(board.now).source == Source::Plain);
+            board.setupEnds = board.radioWorks = true;
+            board.batch(5, commands.c_str());
+            if (commands == trial)
+            {
+                assert(board.sent.back().find("#005 TRIAL, CONFIRM WITHIN") == 0 && board.ram == old && board.locked && !board.marked);
+                board.pass(20);
+                assert(phase(board) == Phase::OnTrial && board.plain("AT!1") == Taken::Yes && board.sent.back() == "NOT CONFIRMED");
+                assert(board.confirm("#005!" + secret) == Taken::Yes && board.sent.back() == "#005 CONFIRMED");
+                assert(board.flash["RF_FREQ"] == "433.775" && board.ram == board.flash && !board.locked && !board.timer);
+            }
+            else if (commands == "AT+DIGI_EN?" || commands == "AT+HTTP_PASSWORD=x")
+                assert(phase(board) == when && board.marked && board.locked && board.sent.back().find("#005 ") == 0);
+            else
+            {
+                FakeBoard::Settings now = old;
+                now["DIGI_EN"] = commands[3] == 'D' ? "1" : "0";
+                assert(board.ram == now && !board.locked && !board.timer && !board.marked && board.sent.back().find("#005 NOT") == std::string::npos);
+                assert(board.flash == (commands == "AT+DIGI_EN=1" ? old : now));
+                assert(phase(board) == (commands == "AT+RESET" ? Phase::Restarting : Phase::Idle));
+                board.pass(700);
+                assert((board.order.find('R') != std::string::npos) == (commands == "AT+RESET"));
+            }
+        }
     {
         // Not without a trial, and not a signed one, which is the owner's own.
         FakeBoard board;
@@ -1553,8 +1599,7 @@ static void testOwner()
         board.ask("AT+RF_FREQ=433.775");
         board.pass(20);
         board.session->endPlainTrial(board.now);
-        const std::string secret(secretChars, '7');
-        board.batch(5, trialOf(secret).c_str());
+        board.batch(5, trial.c_str());
         for (const uint32_t passed : {0u, 20u})
         {
             board.pass(passed);

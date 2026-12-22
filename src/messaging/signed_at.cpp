@@ -495,7 +495,7 @@ __attribute__((noinline)) static Event nextEvent(uint32_t now)
     Event event = confirmation.poll();
     if (event.kind == Event::Kind::None && plain)
         event = plain->poll(session.ready());
-    if (event.kind == Event::Kind::None && receiver && session.ready())
+    if (event.kind == Event::Kind::None && receiver && session.readyForSigned())
     {
         const time_t clock = time(nullptr);
         event = receiver->poll(now, clock > 1700000000 ? clock : 0);

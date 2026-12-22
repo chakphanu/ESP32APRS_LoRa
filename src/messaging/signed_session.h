@@ -99,6 +99,8 @@ public:
     // Poll the receiver only when this is true. Parts can always come in, and
     // a Confirmation is always polled.
     bool ready() const { return machine.state() == Phase::Idle || machine.state() == Phase::OnTrial; }
+    // The same for signed batches. A plain trial does not keep them waiting.
+    bool readyForSigned() const { return ready() || plainTrialOpen(); }
     void handle(const Event &event, uint32_t now);
     // Call before the first event. restarted: a plain command has, or may have, caused
     // the last restart, so the next one has to wait. The first plain trial has the
@@ -106,8 +108,8 @@ public:
     void begin(uint32_t now, bool restarted, uint32_t seed);
     // Call at least once per second, also while the feature is switched off.
     void poll(uint32_t now);
-    // The owner wants to save or to update: a plain trial ends at once, with the old
-    // settings. A restart that a command has ordered still comes. A signed trial is the
+    // The owner wants to save or to update, or sends a signed batch that changes something:
+    // a plain trial ends at once, with the old settings. A restart that a command has ordered still comes. A signed trial is the
     // owner's own and goes on. Not from another task during the calls above.
     void endPlainTrial(uint32_t now);
 
@@ -132,6 +134,7 @@ private:
     void start(const Event &event, uint32_t now);
     void confirm(const Event &event, uint32_t now);
     bool canConfirm() const;
+    bool plainTrialOpen() const { return trialOpen && trialSource == Source::Plain; }
     void answer(const char *to, Source source, uint32_t index, const char *text);
     void answerTrial(const char *text) { answer(sender, trialSource, trial.index, text); }
     void change(uint32_t now);

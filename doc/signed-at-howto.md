@@ -129,8 +129,8 @@ Wi-Fi names, user names, servers and keys stay hidden. Use it for a short test, 
 4. After `TRIAL` the device changes to the new settings. Follow it, wait until you hear it, and send `AT!7` with the
    number from its answer. It answers `CONFIRMED` and has saved the settings. Without that it restarts with the old ones.
 
-You never have to wait for the end of such a trial. "Off", any save and a firmware update on the web pages end it at
-once, and the old settings come back. If the page shows a value of the trial, it asks you to look at the old values and
+You never have to wait for the end of such a trial. "Off", any save and a firmware update on the web pages, and signed
+commands that change something, end it at once, and the old settings come back. If the page shows a value of the trial, it asks you to look at the old values and
 to save again. A signed trial goes on: confirm it, or restart the device.
 
 If one command of a message fails or sets a value which the web page would refuse, nothing of the message stays, and the

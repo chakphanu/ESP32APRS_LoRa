@@ -201,6 +201,10 @@ void Session::run(const Event &event, uint32_t now)
 {
     const Plan plan = planOf(event.text, event.source);
     const bool trialAsked = plan == Plan::Trial;
+    const bool changes = plan == Plan::Run && changesSettings(event.text);
+    // Strangers must not use up a signature of the owner. Questions disturb nothing.
+    if (event.source == Source::Signed && (trialAsked || changes || (plan == Plan::Run && (savesSettings(event.text) || restartsDevice(event.text)))))
+        endPlainTrial(now);
     if (trialAsked && machine.state() != Phase::Idle)
         return answer(event.sender, event.source, event.index, "ANOTHER TRIAL IS RUNNING");
     if (event.source == Source::Plain && plan != Plan::Refused)
@@ -217,7 +221,6 @@ void Session::run(const Event &event, uint32_t now)
         return start(event, now);
 
     const bool restarts = plan == Plan::Run && restartsDevice(event.text);
-    const bool changes = plan == Plan::Run && changesSettings(event.text);
     const auto refuse = [&](const char *reason) {
         if (event.source == Source::Plain)
             limits.giveBack(savesSettings(event.text), restarts);
@@ -258,7 +261,7 @@ void Session::run(const Event &event, uint32_t now)
 void Session::cancelRestart(Source source)
 {
     board.releaseUpdates();
-    if (source == Source::Plain && !(trialOpen && trialSource == Source::Plain))
+    if (source == Source::Plain && !plainTrialOpen())
         board.unmarkRestart();
 }
 
@@ -394,13 +397,11 @@ void Session::change(uint32_t now)
 // Strangers get no answer and no tokens back: the owner has stopped them.
 void Session::endPlainTrial(uint32_t now)
 {
-    if (!trialOpen || trialSource != Source::Plain)
+    if (!plainTrialOpen())
         return;
     const auto snapshot = machine.snapshot();
     trialOpen = false;
     board.undoTrial(snapshot.state == Phase::Saving || snapshot.reason == Cause::SaveFailed);
-    if (snapshot.state == Phase::Restarting && snapshot.reason == Cause::Requested)
-        return;
     board.restartAfter(0);
     board.unmarkRestart();
     send(Signal::Owner, now);

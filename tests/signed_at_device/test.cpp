@@ -594,6 +594,12 @@ static void testModes()
     assert(uploadKey(lossKey) == Upload::Ok && offerAll(damage(messagesOf(trialPackets))) == Taken::Yes);
     pass(20);
     assert(commandsRun.empty() && info().trial.phase == Phase::Idle);
+    // A trial of a stranger gives way to the one of the owner.
+    assert(offer("K1ABC", "AT+RF_FREQ=433.775", "98") == Taken::Yes);
+    pass(1);
+    assert(info().trial.source == Source::Plain && info().trial.phase == Phase::Announced);
+    commandsRun.clear();
+    sent.clear();
     startTrial();
     assert(info().trial.source == Source::Signed && offer("N0CALL-7", "AT!1", "99") == Taken::Yes);
     pass(1);
