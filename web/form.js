@@ -138,7 +138,7 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
   function add(field) {
     const id = group.replace("/", "-") + "-" + field.key;
     const row = { id, node: h("span"), unit: h("span", { className: "unit" }), error: h("small", { id: id + "-error", className: "error" }) };
-    row.remove = "set" in field && removeButton(field.key);
+    row.remove = "set" in field && !field.needed && removeButton(field.key);
     row.line = h("div", { className: "field" }, h("label", { htmlFor: id }, labels[field.key]),
       h("div", null, row.node, row.unit, row.remove || null, symbolList(field.key), helps[field.key] && h("small", { id: id + "-help" }, helps[field.key]), row.error));
     (field.advanced ? more : list).append(row.line);

@@ -91,6 +91,14 @@
 #define WIFI_STA_FIX 2
 #define WIFI_AP_STA_FIX 3
 
+// The bits of Configuration::log.
+#define LOG_TRACKER (1 << 0)
+#define LOG_IGATE (1 << 1)
+#define LOG_DIGI (1 << 2)
+#define LOG_WX (1 << 3)
+#define LOG_STATUS (1 << 4)
+#define LOG_FLASH (1 << 5) // Also append the rows to monthly files in LittleFS.
+
 typedef struct wifi_struct
 {
 	bool enable;
@@ -342,13 +350,13 @@ typedef struct Config_Struct
 
 	// OLED DISPLAY
 	bool oled_enable;
-	int oled_timeout;
+	int32_t oled_timeout;
 	uint8_t dim;
 	uint8_t contrast;
 	uint8_t startup;
 
 	// Display
-	unsigned int dispDelay;
+	uint32_t dispDelay;
 	unsigned int filterDistant;
 	bool h_up = true;
 	bool tx_display = true;
@@ -552,7 +560,11 @@ typedef struct Config_Struct
 extern Configuration config;
 
 bool saveConfiguration(const char *filename, const Configuration &config);
-bool loadConfiguration(const char *filename, Configuration &config);
+// converted tells whether the settings are now different from the file, because an older
+// version has written it. Save them once after the start.
+bool loadConfiguration(const char *filename, Configuration &config, bool *converted = nullptr);
 void loadBootConfiguration();
+// Fills in the settings of a new device. It saves nothing.
+void defaultConfig();
 
 #endif

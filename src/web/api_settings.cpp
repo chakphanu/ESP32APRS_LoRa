@@ -7,8 +7,10 @@
 #include "aprs/task.h"
 #include "config.h"
 #include "config_persistence.h"
+#include "display/pins.h"
 #include "gnss/task.h"
 #include "network/mqtt.h"
+#include "network/ntp.h"
 #include "network/wifi.h"
 #include "sensors/lifecycle.h"
 #include "settings/groups.h"
@@ -56,6 +58,14 @@ void startGnss()
     }
     gnssStartTask();
 }
+
+void applyClock() { network::applyConfiguredNtp(false); }
+
+#ifdef ST7735_LED_K_Pin
+void applyBrightness() { ledcWrite(ST7735_LED_K_Pin, config.disp_brightness); }
+#else
+constexpr void (*applyBrightness)() = nullptr;
+#endif
 
 const Binding bindings[] = {
     {"radio", radioGroup, &config.rf, 0},
@@ -107,6 +117,19 @@ const Binding bindings[] = {
     {"modbus", modbusGroup, &config, 0},
 #ifdef PPPOS
     {"modem", modemGroup, &config, 0},
+#endif
+    {"device", deviceGroup, &config, 0},
+    {"web_login", loginGroup, &config, 0},
+    {"clock", clockGroup, &config, 0, false, 0, 0, applyClock},
+    {"own_path", ownPathGroup, config.path, 0, false, ownPaths, sizeof(config.path[0])},
+    {"power", powerGroup, &config, 0},
+    {"wait", waitGroup, &config.pwr_sleep_activate, 0},
+#ifdef LOG_FILE
+    {"log", logGroup, &config.log, 0},
+#endif
+#if defined OLED || defined ST7735_160x80
+    {"display", displayGroup, &config, 0, false, 0, 0, applyBrightness},
+    {"display_filter", filterGroup, &config.dispFilter, 0},
 #endif
 };
 
@@ -167,6 +190,8 @@ size_t Reply::describe(unsigned index)
         else
             json.text("value", text, length);
         json.number("max", field.max ? field.max : field.size - 1);
+        if (field.traits & Needed)
+            json.flag("needed", true);
         return json.finish();
     }
     const double value = numberOf(field, draft);

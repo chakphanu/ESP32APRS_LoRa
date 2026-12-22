@@ -4,10 +4,13 @@
 #include "api_device.h"
 #include "api_settings.h"
 #include "app/power_activity.h"
+#include "app/restart.h"
+#include "aprs/telemetry.h"
 #include "config.h"
 #include "config_persistence.h"
 #include "members.h"
 #include "network/mqtt.h"
+#include "network/ntp.h"
 #include "request_guard.h"
 #include "secret_group.h"
 #include "sensors/lifecycle.h"
@@ -15,6 +18,7 @@
 #include <ESPAsyncWebServer.h>
 #include <functional>
 #include <iostream>
+#include <sys/time.h>
 
 Configuration config;
 bool settingsHeld = false;
@@ -43,6 +47,49 @@ void gnssStartTask()
     // It edits the settings on its own when the receiver needs an UART that is off.
     assert(!settingsHeld && saves && config.gnss_enable);
     ++gnssStarts;
+}
+static unsigned clockChanges = 0;
+void fw::network::applyConfiguredNtp(bool fallback)
+{
+    assert(!settingsHeld && saves && !fallback);
+    ++clockChanges;
+}
+static int brightnessPin = -1;
+static uint32_t brightness = 0;
+void ledcWrite(int pin, uint32_t value)
+{
+    assert(!settingsHeld);
+    brightnessPin = pin;
+    brightness = value;
+}
+uint16_t TLM_SEQ, IGATE_TLM_SEQ, DIGI_TLM_SEQ;
+static unsigned restarts = 0;
+static bool answered = false;
+void systemRestart(const char *)
+{
+    // The browser has the whole answer before.
+    answered = AsyncClient::output.find("{}") != std::string::npos;
+    ++restarts;
+}
+static bool onTrial = false;
+bool fw::settings::savesLocked() { return onTrial; }
+static fw::settings::ReloadResult reloadResult = fw::settings::ReloadResult::Loaded;
+fw::settings::ReloadResult fw::settings::reload()
+{
+    assert(!settingsHeld);
+    return reloadResult;
+}
+void defaultConfig()
+{
+    assert(settingsHeld);
+    config.tx_timeslot = 25;
+}
+// In place of the function of the C library.
+static long clockSetTo = 0;
+extern "C" int settimeofday(const timeval *now, const struct timezone *) noexcept
+{
+    clockSetTo = now->tv_sec;
+    return 0;
 }
 static AsyncWebServer &server = *new AsyncWebServer(80);
 
@@ -358,6 +405,7 @@ static void testMembers()
     config.gnss_channel = 4;
     std::strcpy(config.gnss_tcp_host, "10.0.0.2");
     config.gnss_tcp_port = 1;
+    config.pwr_sleep_interval = 1;
     for (auto *baud : {&config.uart0_baudrate, &config.uart1_baudrate, &config.uart2_baudrate, &config.ppp_serial_baudrate})
         *baud = 9600;
     for (auto *key : {config.wg_public_key, config.wg_private_key})
@@ -437,7 +485,8 @@ static void testLogin()
                               "igate_channel/1", "rf_to_inet", "inet_to_rf", "digi", "digi_beacon", "digi_channel/1",
                               "digi_filter", "tracker", "tracker_position", "tracker_channel/1", "telemetry",
                               "telemetry_number/1", "telemetry_bit/8", "wifi", "wifi_station/1", "wifi_own", "bluetooth", "vpn", "mqtt", "mqtt_topics",
-                              "gnss", "radio_pins", "radio2_pins", "uart/3", "i2c/2", "commands", "tnc", "modbus", "modem", "none"})
+                              "gnss", "radio_pins", "radio2_pins", "uart/3", "i2c/2", "commands", "tnc", "modbus", "modem",
+                              "device", "web_login", "clock", "own_path/4", "power", "wait", "log", "display", "display_filter", "none"})
         for (const std::string &headers : {std::string(), std::string("Authorization: Basic admin:no\r\n")})
         {
             assert(talk(request("GET " + api + group, headers)).status == 401);
@@ -466,7 +515,8 @@ static void testRead()
     // Every group, for the check of the keys.
     for (const char *group : {"weather", "weather_sources", "sensor/1", "igate", "igate_beacon", "igate_channel/1", "rf_to_inet", "digi", "digi_beacon", "tracker",
                               "tracker_position", "telemetry", "telemetry_number/5", "telemetry_bit/1", "wifi", "wifi_station/5", "wifi_own", "bluetooth", "vpn", "mqtt", "mqtt_topics",
-                              "gnss", "radio_pins", "radio2_pins", "uart/3", "i2c/2", "commands", "tnc", "modbus", "modem"})
+                              "gnss", "radio_pins", "radio2_pins", "uart/3", "i2c/2", "commands", "tnc", "modbus", "modem",
+                              "device", "web_login", "clock", "own_path/4", "power", "wait", "log", "display", "display_filter"})
         assert(get(group).status == 200);
     for (const char *path : {"none", "radio/none", "radio/check/more", "", "radi", "radio2x"})
         assert(get(path).status == 404);
@@ -796,6 +846,77 @@ static void testHardware()
     reset();
 }
 
+static void testSystem()
+{
+    reset();
+    const auto set = [](const char *group, const char *values) { return patch(group, get(group).tag(), values); };
+    // Nobody can lock the device open by clearing the login.
+    assert(get("web_login").field("web_password") == "{\"key\":\"web_password\",\"set\":true,\"max\":63,\"needed\":true}");
+    for (const char *none : {"{\"web_password\":\"\"}", "{\"web_password\":null}", "{\"web_user\":\"\"}"})
+        assert(set("web_login", none).has("\"issue\":\"missing\"") && !std::strcmp(config.http_password, "pw") && !saves);
+    // The new login counts from the next request on.
+    const std::string old = login;
+    assert(set("web_login", "{\"web_password\":\"new\"}").status == 200 && !std::strcmp(config.http_password, "new"));
+    assert(get("clock").status == 401);
+    std::strcpy(config.http_password, "pw");
+    clockChanges = 0;
+    assert(set("clock", "{\"time_zone\":5.75}").status == 200 && config.timeZone == 5.75F && clockChanges == 1);
+    assert(set("clock", "{\"time_zone\":15}").status == 422 && set("clock", "{\"ntp_server\":\"\"}").status == 422 && clockChanges == 1);
+    std::memset(config.path, 0, sizeof(config.path));
+    assert(set("own_path/4", "{\"own_path\":\"WIDE1-1,WIDE2-1\"}").status == 200 && !std::strcmp(config.path[3], "WIDE1-1,WIDE2-1") && !config.path[2][0]);
+    assert(get("own_path/5").status == 404);
+    // Sleep without an end of it would start the device again and again.
+    config.pwr_en = false;
+    config.pwr_sleep_interval = 0;
+    assert(set("power", "{\"enable\":true}").status == 422 && set("power", "{\"power_mode\":3}").status == 422);
+    assert(set("power", "{\"enable\":true,\"sleep_time\":600}").status == 200 && config.pwr_en);
+    // Nothing clears these two bits, so the device would never sleep.
+    config.pwr_sleep_activate = ACTIVATE_QUERY | ACTIVATE_STATUS | ACTIVATE_WX;
+    assert(set("wait", "{\"wait_tracker\":true}").status == 200 && config.pwr_sleep_activate == (ACTIVATE_WX | ACTIVATE_TRACKER));
+    config.log = 1 << 9 | LOG_STATUS | LOG_FLASH;
+    assert(set("log", "{\"log_flash\":false,\"log_weather\":true}").status == 200 && config.log == (1 << 9 | LOG_STATUS | LOG_WX));
+    assert(set("display", "{\"brightness\":128,\"head_up\":false}").status == 200 && brightnessPin == 21 && brightness == 128 && !config.h_up);
+    reset();
+}
+
+static void testDevice()
+{
+    const std::string path = "POST /api/v1/device/";
+    const auto act = [&](const char *name, const std::string &body = "") { return talk(request(path + name, login, body)); };
+    reset();
+    restarts = 0;
+    for (const char *name : {"restart", "factory", "reload", "time"})
+    {
+        assert(talk(request(path + name, "")).status == 401);
+        assert(talk(request(path + name, login + "Origin: http://evil.example\r\n")).status == 403);
+        const int byGet = talk(request("GET /api/v1/device/" + std::string(name), login)).status;
+        assert(byGet == 404 || byGet == 405);
+    }
+    assert(!restarts && !saves && config.tx_timeslot == 2000 && !clockSetTo);
+    TLM_SEQ = 7;
+    assert(act("restart").body == "{}" && restarts == 1 && answered && !TLM_SEQ && !saves);
+    onTrial = true;
+    assert(act("factory").status == 409 && config.tx_timeslot == 2000);
+    onTrial = false;
+    settingsBusy = true;
+    assert(act("factory").status == 503 && config.tx_timeslot == 2000);
+    settingsBusy = false;
+    saveWorks = false;
+    assert(act("factory").status == 500 && restarts == 1);
+    saveWorks = true;
+    saves = 0;
+    assert(act("factory").status == 200 && config.tx_timeslot == 25 && saves == 1 && restarts == 2 && answered);
+    assert(act("reload").status == 200);
+    reloadResult = fw::settings::ReloadResult::Busy;
+    assert(act("reload").status == 503);
+    reloadResult = fw::settings::ReloadResult::Failed;
+    assert(act("reload").status == 500);
+    for (const char *bad : {"", "{", "{}", "[]", "{\"utc\":5}", "{\"utc\":\"1800000000\"}", "{\"utc\":-1}", "{\"utc\":99999999999}"})
+        assert(act("time", bad).status == 400 && !clockSetTo);
+    assert(act("time", "{\"utc\":1800000000}").status == 200 && clockSetTo == 1800000000 && restarts == 2);
+    reset();
+}
+
 // Nothing of the other settings gets into an answer.
 static void testSecrets()
 {
@@ -812,7 +933,7 @@ static void testSecrets()
     mark(config.mqtt_pass);
     mark(config.msg_key);
     mark(config.igate_mycall);
-    for (const char *group : {"gnss", "radio_pins", "uart/1", "i2c/1", "commands", "tnc", "modbus", "modem",
+    for (const char *group : {"device", "clock", "own_path/1", "power", "wait", "log", "display", "gnss", "radio_pins", "uart/1", "i2c/1", "commands", "tnc", "modbus", "modem",
                               "radio", "radio2", "transmit", "server", "weather", "weather_sources", "sensor/3", "igate_beacon", "igate_channel/5",
                               "rf_to_inet"})
     {
@@ -847,6 +968,8 @@ int main()
     testVpn();
     testMqtt();
     testHardware();
+    testSystem();
+    testDevice();
     testSecrets();
     std::cerr << "Settings API passed\n";
 }

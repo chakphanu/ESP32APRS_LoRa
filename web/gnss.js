@@ -8,7 +8,7 @@ const clock = (v) => v && v.slice(0, 2) + ":" + v.slice(2, 4) + ":" + v.slice(4,
 
 export default function gnss(page) {
   let r = receiver(), changed = true, paused = false, lines = [];
-  const off = h("p", { className: "card", hidden: true }, text.gnssOff, " ", h("a", { href: "/#MOD" }, text.mod));
+  const off = h("p", { className: "card", hidden: true }, text.gnssOff, " ", h("a", { href: "#/mod" }, text.mod));
   const status = pill(h("span"), false, text.disconnected), fix = pill(h("span"), false, text.noFix);
   const position = facts(text.position, [text.latitude, "", text.longitude, "", text.altitude, "", text.geoid, text.map]);
   const motion = facts(text.motion, [text.speed, "", text.course]);

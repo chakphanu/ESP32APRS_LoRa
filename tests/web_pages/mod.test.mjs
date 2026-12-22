@@ -40,7 +40,7 @@ const on = byId("uart-1-enable");
 on.checked = true;
 on.dispatchEvent(new Event("change"));
 await settle();
-assert.match(page.textContent, /Restart the device after the save.*http:\/\/192\.168\.4\.1/s);
+assert.match(page.textContent, /Restart the device under System after the save.*http:\/\/192\.168\.4\.1/s);
 
 system = { uarts: 3, i2c_buses: 2, modem: true, radio2: true };
 await show();

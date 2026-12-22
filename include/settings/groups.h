@@ -78,4 +78,20 @@ extern const Group radio2PinsGroup;
 extern const Group modemGroup;
 #endif
 
+// The device itself. The live side is the whole Configuration, except for one own path,
+// for the byte with what the device waits for, and for the bits of the log.
+extern const Group deviceGroup;
+extern const Group loginGroup;
+extern const Group clockGroup;
+extern const Group ownPathGroup;
+inline constexpr uint8_t ownPaths = 4;
+extern const Group powerGroup;
+extern const Group waitGroup;
+#ifdef LOG_FILE
+extern const Group logGroup;
+#endif
+#if defined OLED || defined ST7735_160x80
+extern const Group displayGroup;
+#endif
+
 } // namespace fw::settings

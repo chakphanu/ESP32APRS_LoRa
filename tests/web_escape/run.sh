@@ -16,7 +16,7 @@ web = Path('../../src/web/webservice.cpp').read_text()
 icon = re.search(r'^static void formatAprsSymbolIcon\(.*?^}', web, re.M | re.S).group()
 heard = web[web.index('void event_lastHeard('):web.index('String event_chatMessage(')]
 start = web.index('static bool aprsDecodePkg(')
-detail = web[start:web.index('void handle_default(')]
+detail = web[start:web.index('bool webServiceBegin')]
 (out / 'pages.inc').write_text('\n'.join([icon, heard, detail]))
 # Scripts may only use innerHTML for these values.
 allowed = {

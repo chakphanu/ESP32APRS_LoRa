@@ -120,22 +120,13 @@ bool saveConfiguration(const char *filename, const Configuration &snapshot)
     return writeBackend(snapshot);
 }
 
-bool loadConfiguration(const char *filename, Configuration &target)
+bool loadConfiguration(const char *filename, Configuration &target, bool *)
 {
     assert(strcmp(filename, "/default.cfg") == 0);
     assert(!mock::ownsDataLock);
     ++loads;
     assert(loadBackend);
     return loadBackend(target);
-}
-
-static unsigned brightnessCalls = 0;
-static uint32_t appliedBrightness = 0;
-static void ledcWrite(int channel, uint32_t brightness)
-{
-    assert(!mock::ownsDataLock && channel == 0);
-    ++brightnessCalls;
-    appliedBrightness = brightness;
 }
 
 static unsigned ntpCalls = 0;
@@ -178,39 +169,8 @@ void configTime(long offset, int dst, const char *host, const char *fallback, co
     applyingNtp.clear();
 }
 
-static void defaultConfig()
-{
-    assert(mock::ownsDataLock);
-    config.tx_timeslot = 25;
-}
-
-static void log_d(const char *)
-{
-    assert(!mock::ownsDataLock);
-}
-
-static bool defaultSetting = false;
 #include "login.h"
 #include "sendSaveResult.inc"
-#include "handleDefault.inc"
-
-constexpr int HTTP_GET = 1, HTTP_POST = 2;
-static struct
-{
-    int methods = 0;
-    std::function<void(AsyncWebServerRequest *)> handler;
-    void on(const char *path, int allowed, std::function<void(AsyncWebServerRequest *)> callback)
-    {
-        assert(!strcmp(path, "/default"));
-        methods = allowed;
-        handler = std::move(callback);
-    }
-} async_server;
-
-static void registerDefaultRoute()
-{
-#include "defaultRoute.inc"
-}
 
 // The shortest form that saves.
 static uint16_t sentSlot = 0;
@@ -223,41 +183,18 @@ static void slotForm(AsyncWebServerRequest *request)
     sendSaveResult(request, edit.save());
 }
 
-static void display(AsyncWebServerRequest *request)
+// What the settings API does with a changed clock.
+static bool saveClock(float zone, const char *host)
 {
-#pragma GCC diagnostic push
-// Existing firmware checks an unsigned display delay against zero.
-#pragma GCC diagnostic ignored "-Wtype-limits"
-#include "commitDISP.inc"
-#pragma GCC diagnostic pop
-}
-
-static void logging(AsyncWebServerRequest *request)
-{
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wunused-variable"
-#include "commitLOG.inc"
-#pragma GCC diagnostic pop
-}
-
-static void timeZone(AsyncWebServerRequest *request)
-{
-#include "updateTimeZone.inc"
-}
-
-static void timeNtp(AsyncWebServerRequest *request)
-{
-#include "updateTimeNtp.inc"
-}
-
-static void factory(AsyncWebServerRequest *request)
-{
-#include "Factory.inc"
-}
-
-static void reload(AsyncWebServerRequest *request)
-{
-#include "LoadCFG.inc"
+    {
+        fw::settings::Edit edit;
+        assert(edit);
+        config.timeZone = zone;
+        strlcpy(config.ntp_host, host, sizeof(config.ntp_host));
+    }
+    const bool saved = fw::settings::save();
+    fw::network::applyConfiguredNtp(false);
+    return saved;
 }
 
 [[maybe_unused]] static char *allocateStringMemory(size_t size)
@@ -275,68 +212,6 @@ static void expect(const AsyncWebServerRequest &request, int status, const char 
         std::abort();
     }
     assert(request.writesWhenSent == writes);
-}
-
-static void testFactory()
-{
-    const unsigned before = writes;
-    AsyncWebServerRequest defaults{{"Factory", ""}};
-    factory(&defaults);
-    expect(defaults, 200, "OK");
-    assert(config.tx_timeslot == 25 && writes == before);
-
-    // A link or an image on another page can only send GET.
-    registerDefaultRoute();
-    assert(async_server.methods == HTTP_POST);
-
-    config.tx_timeslot = 80;
-    AsyncWebServerRequest stranger{};
-    stranger.loggedIn = false;
-    async_server.handler(&stranger);
-    expect(stranger, 401, "");
-    assert(config.tx_timeslot == 80 && writes == before && !defaultSetting);
-
-    AsyncWebServerRequest defaultRoute{};
-    async_server.handler(&defaultRoute);
-    expect(defaultRoute, 200, "OK");
-    assert(config.tx_timeslot == 25 && writes == before && !defaultSetting);
-}
-
-static void testDisplay()
-{
-    writeBackend = [](const Configuration &snapshot) {
-        assert(snapshot.disp_brightness == 128 && appliedBrightness == 128);
-        assert(snapshot.dispFilter == FILTER_MESSAGE && brightnessCalls == 1);
-        return true;
-    };
-    AsyncWebServerRequest lcd{{"commitDISP", ""}, {"dispBright", "128"}, {"filterMessage", "OK"}};
-    display(&lcd);
-    expect(lcd, 200, "Setup completed successfully");
-
-    writeBackend = [](const Configuration &snapshot) {
-        assert(snapshot.disp_brightness == 128 && brightnessCalls == 1);
-        assert(snapshot.dispFilter == 0);
-        return true;
-    };
-    AsyncWebServerRequest omitted{{"commitDISP", ""}};
-    display(&omitted);
-    expect(omitted, 200, "Setup completed successfully");
-}
-
-static void testLogBits()
-{
-    writeBackend = [](const Configuration &) { return true; };
-    // An omitted checkbox clears its bit; a bit without one is kept.
-    config.log = LOG_STATUS | LOG_IGATE | LOG_FLASH | 1 << 9;
-    AsyncWebServerRequest off{{"commitLOG", ""}, {"logTracker", "OK"}};
-    logging(&off);
-    expect(off, 200, "Setup completed successfully");
-    assert(config.log == (LOG_STATUS | LOG_TRACKER | 1 << 9));
-
-    AsyncWebServerRequest on{{"commitLOG", ""}, {"logWeather", "OK"}, {"logFlash", "OK"}};
-    logging(&on);
-    expect(on, 200, "Setup completed successfully");
-    assert(config.log == (LOG_STATUS | LOG_WX | LOG_FLASH | 1 << 9));
 }
 
 static void testResponseAfterWorkerSave()
@@ -394,23 +269,16 @@ static void testTime()
 {
     strcpy(config.ntp_host, "old.ntp");
     writeBackend = [](const Configuration &snapshot) {
-        assert(snapshot.timeZone == 7);
-        assert(ntpOffset == 25200 && ntpHost == "old.ntp");
+        assert(snapshot.timeZone == 7 && !strcmp(snapshot.ntp_host, "old.ntp") && !ntpCalls);
         return true;
     };
-    AsyncWebServerRequest zone{{"updateTimeZone", ""}, {"SetTimeZone", "7"}};
-    timeZone(&zone);
-    expect(zone, 200, "Setup completed successfully");
-    assert(!strcmp(retainedNtpHost, "old.ntp"));
-    assert(fallbackHost.empty());
+    assert(saveClock(7, "old.ntp") && ntpOffset == 25200);
+    assert(!strcmp(retainedNtpHost, "old.ntp") && fallbackHost.empty());
     writeBackend = [](const Configuration &snapshot) {
-        assert(!strcmp(snapshot.ntp_host, "new.ntp"));
-        assert(ntpOffset == 25200 && ntpHost == "new.ntp");
+        assert(!strcmp(snapshot.ntp_host, "new.ntp") && ntpHost == "old.ntp");
         return true;
     };
-    AsyncWebServerRequest ntp{{"updateTimeNtp", ""}, {"SetTimeNtp", "new.ntp"}};
-    timeNtp(&ntp);
-    expect(ntp, 200, "Setup completed successfully");
+    assert(saveClock(7, "new.ntp") && ntpOffset == 25200);
     assert(!strcmp(retainedNtpHost, "new.ntp"));
     assert(ntpCalls == 2 && fallbackHost.empty());
 
@@ -482,9 +350,7 @@ static void testReload()
         assert(config.tx_timeslot == 12);
         return true;
     };
-    AsyncWebServerRequest loaded{{"LoadCFG", ""}};
-    reload(&loaded);
-    expect(loaded, 200, "OK");
+    assert(fw::settings::reload() == fw::settings::ReloadResult::Loaded);
 #ifdef BOARD_HAS_PSRAM
     assert(psramAlignment == alignof(Configuration));
 #else
@@ -496,9 +362,7 @@ static void testReload()
         target.tx_timeslot = 99;
         return false;
     };
-    AsyncWebServerRequest failed{{"LoadCFG", ""}};
-    reload(&failed);
-    expect(failed, 501, "Load config failed.");
+    assert(fw::settings::reload() == fw::settings::ReloadResult::Failed);
     assert(config.tx_timeslot == 31);
 
     loadBackend = [](Configuration &target) {
@@ -512,9 +376,7 @@ static void testReload()
         writer.join();
         return true;
     };
-    AsyncWebServerRequest conflict{{"LoadCFG", ""}};
-    reload(&conflict);
-    expect(conflict, 503, "Device busy, please reload");
+    assert(fw::settings::reload() == fw::settings::ReloadResult::Busy);
     assert(config.tx_timeslot == 55);
 
     loadBackend = [](Configuration &target) {
@@ -523,25 +385,19 @@ static void testReload()
         target.tx_timeslot = 88;
         return true;
     };
-    AsyncWebServerRequest conservative{{"LoadCFG", ""}};
-    reload(&conservative);
-    expect(conservative, 503, "Device busy, please reload");
+    assert(fw::settings::reload() == fw::settings::ReloadResult::Busy);
     assert(config.tx_timeslot == 55);
 
     const unsigned beforeLoads = loads;
     {
         const fw::settings::Pause pause;
         assert(pause);
-        AsyncWebServerRequest busy{{"LoadCFG", ""}};
-        reload(&busy);
-        expect(busy, 503, "Device busy, please reload");
+        assert(fw::settings::reload() == fw::settings::ReloadResult::Busy);
         assert(loads == beforeLoads);
     }
 
     failPsram = failInternal = true;
-    AsyncWebServerRequest noMemory{{"LoadCFG", ""}};
-    reload(&noMemory);
-    expect(noMemory, 501, "Load config failed.");
+    assert(fw::settings::reload() == fw::settings::ReloadResult::Failed);
     assert(loads == beforeLoads);
     failInternal = false;
 
@@ -552,9 +408,7 @@ static void testReload()
         assert(target.tx_timeslot == 55);
         return true;
     };
-    AsyncWebServerRequest fallback{{"LoadCFG", ""}};
-    reload(&fallback);
-    expect(fallback, 200, "OK");
+    assert(fw::settings::reload() == fw::settings::ReloadResult::Loaded);
     assert(internalAlignment == alignof(Configuration));
     assert(internalAllocations == beforeInternal + 1);
     failPsram = false;
@@ -585,31 +439,14 @@ int main(int argc, char **argv)
         slotForm(&request);
         expect(request, 501, "Save config failed.");
         assert(config.tx_timeslot == (mock::failMutex ? 1 : 2));
-        AsyncWebServerRequest load{{"LoadCFG", ""}};
-        reload(&load);
-        expect(load, 501, "Load config failed.");
+        assert(fw::settings::reload() == fw::settings::ReloadResult::Failed);
         assert(loads == 0 && writes == 0);
-        if (mock::failMutex)
-        {
-            AsyncWebServerRequest defaults{{"Factory", ""}};
-            factory(&defaults);
-            expect(defaults, 503, "Device busy, please reload");
-            AsyncWebServerRequest defaultRoute{};
-            handle_default(&defaultRoute);
-            expect(defaultRoute, 503, "Device busy, please reload");
-            assert(!defaultSetting);
-        }
-        else
-            testFactory();
     }
     else
     {
         assert(fw::settings::initialize());
-        testFactory();
         enforceEdit = true;
         testSaveResult();
-        testDisplay();
-        testLogBits();
         testResponseAfterWorkerSave();
         testTime();
         testQueuedNtpUsesLatestSettings();

@@ -1,11 +1,18 @@
 #include "api_device.h"
 #include "api_reply.h"
+#include "json_body.h"
 #include "json_object.h"
 #include "login.h"
 #include "app/power_activity.h"
+#include "app/restart.h"
+#include "aprs/telemetry.h"
+#include "config.h"
+#include "config_persistence.h"
 #include <Arduino.h>
+#include <ArduinoJson.h>
 #include <ESPAsyncWebServer.h>
 #include <WiFi.h>
+#include <sys/time.h>
 
 namespace fw::web {
 namespace {
@@ -26,6 +33,67 @@ void sendId(AsyncWebServerRequest *request)
     request->send(response);
 }
 
+void sendDone(AsyncWebServerRequest *request) { sendError(request, 200, "{}"); }
+
+// The library closes the connection after the answer, or when the browser is gone.
+void restartAfterAnswer(AsyncWebServerRequest *request)
+{
+    request->onDisconnect([] {
+        // They survive a restart. Zero sends the names of the telemetry again.
+        TLM_SEQ = IGATE_TLM_SEQ = DIGI_TLM_SEQ = 0;
+        systemRestart("web request");
+    });
+    sendDone(request);
+}
+
+void resetToFactory(AsyncWebServerRequest *request)
+{
+    if (settings::savesLocked())
+        return sendError(request, 409, "{\"error\":\"New settings are on trial. Wait for the end of it\"}");
+    {
+        settings::Edit edit;
+        if (!edit)
+            return sendBusy(request);
+        defaultConfig();
+    }
+    if (!settings::save())
+        return sendError(request, 500, "{\"error\":\"The factory settings are in use now, but could not be saved\"}");
+    restartAfterAnswer(request);
+}
+
+void reloadSettings(AsyncWebServerRequest *request)
+{
+    switch (settings::reload())
+    {
+    case settings::ReloadResult::Loaded: return sendDone(request);
+    case settings::ReloadResult::Busy: return sendBusy(request);
+    case settings::ReloadResult::Failed: break;
+    }
+    sendError(request, 500, "{\"error\":\"The file could not be read. Nothing was changed\"}");
+}
+
+constexpr size_t maxBody = 64;
+constexpr uint32_t firstTime = 1767225600; // 2026: an earlier time is an error of the browser
+
+void setTime(AsyncWebServerRequest *request)
+{
+    const Body body = takeBody(request);
+    if (!loggedIn(request))
+        return request->requestAuthentication();
+    fw::power::noteStandbyActivity();
+    if (refuseBody(request, body, maxBody))
+        return;
+    JsonDocument document;
+    const bool good = !deserializeJson(document, body.get(), DeserializationOption::NestingLimit(1));
+    const uint32_t utc = good ? document["utc"] | uint32_t{0} : 0;
+    if (utc < firstTime)
+        return sendError(request, 400, "{\"error\":\"Send the seconds since 1970 as utc\"}");
+    const timeval now{static_cast<time_t>(utc), 0};
+    if (settimeofday(&now, nullptr))
+        return sendError(request, 500, "{\"error\":\"The clock could not be set\"}");
+    sendDone(request);
+}
+
 template <void (*handle)(AsyncWebServerRequest *)> void withLogin(AsyncWebServerRequest *request)
 {
     if (!loggedIn(request))
@@ -39,6 +107,10 @@ template <void (*handle)(AsyncWebServerRequest *)> void withLogin(AsyncWebServer
 void registerDeviceApi(AsyncWebServer &server)
 {
     server.on("/api/v1/device/id", HTTP_GET, withLogin<sendId>);
+    server.on("/api/v1/device/restart", HTTP_POST, withLogin<restartAfterAnswer>);
+    server.on("/api/v1/device/factory", HTTP_POST, withLogin<resetToFactory>);
+    server.on("/api/v1/device/reload", HTTP_POST, withLogin<reloadSettings>);
+    server.on("/api/v1/device/time", HTTP_POST, setTime, nullptr, receiveBody<maxBody>);
 }
 
 } // namespace fw::web

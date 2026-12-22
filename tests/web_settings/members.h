@@ -123,7 +123,7 @@ inline std::vector<Member> membersOf(Configuration &c)
 #undef CHANNELS
 
     for (const auto &[name, filter] : {std::pair<const char *, uint16_t *>{"rf_to_inet", &c.rf2inetFilter},
-                                       {"inet_to_rf", &c.inet2rfFilter}, {"digi_filter", &c.digiFilter}})
+                                       {"inet_to_rf", &c.inet2rfFilter}, {"digi_filter", &c.digiFilter}, {"display_filter", &c.dispFilter}})
     {
         path = name;
         bit("pass_message", *filter, FILTER_MESSAGE), bit("pass_position", *filter, FILTER_POSITION);
@@ -186,5 +186,30 @@ inline std::vector<Member> membersOf(Configuration &c)
     add("enable", c.ppp_enable), add("apn", c.ppp_apn), add("sim_pin", c.ppp_pin), add("modem_uart", c.ppp_serial);
     add("baud_rate", c.ppp_serial_baudrate), add("rx_pin", c.ppp_rx_gpio), add("tx_pin", c.ppp_tx_gpio), add("reset_pin", c.ppp_rst_gpio);
     add("reset_high", c.ppp_rst_active), add("reset_time", c.ppp_rst_delay), add("modem_gnss", c.ppp_gnss), add("share", c.ppp_napt);
+    path = "device";
+    add("host_name", c.host_name), add("restart_every", c.reset_timeout);
+    path = "web_login";
+    add("web_user", c.http_username), add("web_password", c.http_password);
+    path = "clock";
+    add("time_zone", c.timeZone), add("ntp_server", c.ntp_host);
+    for (unsigned i = 0; i < 4; ++i)
+    {
+        path = "own_path/" + std::to_string(i + 1);
+        add("own_path", c.path[i]);
+    }
+    path = "power";
+    add("enable", c.pwr_en), add("power_mode", c.pwr_mode), add("sleep_time", c.pwr_sleep_interval);
+    add("standby_delay", c.pwr_stanby_delay), add("power_pin", c.pwr_gpio), add("power_high", c.pwr_active);
+    path = "wait";
+    bit("wait_tracker", c.pwr_sleep_activate, ACTIVATE_TRACKER), bit("wait_igate", c.pwr_sleep_activate, ACTIVATE_IGATE);
+    bit("wait_digi", c.pwr_sleep_activate, ACTIVATE_DIGI), bit("wait_weather", c.pwr_sleep_activate, ACTIVATE_WX);
+    bit("wait_telemetry", c.pwr_sleep_activate, ACTIVATE_TELEMETRY), bit("wait_wifi", c.pwr_sleep_activate, ACTIVATE_WIFI);
+    path = "log";
+    bit("log_tracker", c.log, 1), bit("log_igate", c.log, 2), bit("log_digi", c.log, 4), bit("log_weather", c.log, 8);
+    bit("log_flash", c.log, 32);
+    path = "display";
+    add("enable", c.oled_enable), add("flip", c.disp_flip), add("brightness", c.disp_brightness), add("off_after", c.oled_timeout);
+    add("popup_time", c.dispDelay), add("show_sent", c.tx_display), add("show_heard", c.rx_display), add("show_radio", c.dispRF);
+    add("show_inet", c.dispINET), add("head_up", c.h_up);
     return all;
 }

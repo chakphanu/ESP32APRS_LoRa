@@ -243,7 +243,7 @@ int main()
     const std::string longest = get("/api/v1/system");
     assert(has(longest, "\\u0001\",\"version\"") && has(longest, "\"vpn\":true,\"mqtt\":true,\"bluetooth\":true,\"radio2\":"));
     std::strcpy(config.host_name, "my \"node\"");
-    assert(has(longest, ",\"modem\":true,\"uarts\":3,\"i2c_buses\":2}"));
+    assert(has(longest, ",\"modem\":true,\"log\":false,\"display\":false,\"uarts\":3,\"i2c_buses\":2}"));
 
     assert(get("/api/v1/state") == "{\"igate\":false,\"digi\":false,\"wx\":false,\"tracker\":false,\"aprs_is\":false,"
                                    "\"aprs_is_rx\":false,\"aprs_is_state\":\"off\",\"vpn\":false,\"ppp\":false,\"mqtt\":false}");

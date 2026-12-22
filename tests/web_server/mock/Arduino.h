@@ -37,6 +37,7 @@ struct Stream : Print
 struct Chip { unsigned getFreeSketchSpace() { return 0x1e0000; } };
 inline Chip ESP;
 inline void delay(unsigned) {}
+void ledcWrite(int pin, uint32_t duty); // only for a display with a light
 inline unsigned long millis() { return 0; }
 #define ets_printf(...) (void)snprintf(nullptr, 0, __VA_ARGS__)
 

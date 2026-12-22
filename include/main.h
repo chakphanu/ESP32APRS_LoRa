@@ -61,14 +61,6 @@
 
 #define FORMAT_SPIFFS_IF_FAILED true
 
-#define LOG_NONE 0
-#define LOG_TRACKER (1 << 0)
-#define LOG_IGATE (1 << 1)
-#define LOG_DIGI (1 << 2)
-#define LOG_WX (1 << 3)
-#define LOG_STATUS (1 << 4)
-#define LOG_FLASH (1 << 5) // Also append the rows to monthly files in LittleFS.
-
 #define RF_NONE 0
 
 #define uS_TO_S_FACTOR 1000000 /* Conversion factor for micro seconds to seconds */
@@ -222,13 +214,13 @@ typedef struct dataTLM_struct
 //
 // Two sets are used because the Xtensa windowed register ABI spills much more
 // than RISC-V:  task size used-Xtensa used-RISC-V
-//   taskAPRS     6656/6144   4936      2812
+//   taskAPRS     8192/7424   4936      2812
 //     (APRS messages can request a save. The loop owns file operations.)
 //     Xtensa peak measured on T-Beam S3 1W at 2310bef with WX and tracker
 //     logging on: a tracker beacon whose LittleFS log append took 72 ms. See
 //     doc/benchmarks/phase5-snapshot-publication.md.
-//     The RISC-V value is older than the message lines on the stack. Static
-//     frame sums put a message retry at 4,320 to 4,672 bytes there.
+//     The RISC-V value is older than the message lines on the stack.
+//     Both are older than the signed commands. @STATIC@
 //   taskNetwork  6144/5632   4512      4424
 //   taskSensor   3584/3072   2260      1976
 //   taskAPRSPoll 4096/3840   2688      2248
@@ -246,13 +238,13 @@ typedef struct dataTLM_struct
 // Keep at least ~500 bytes free so a rare deeper path cannot trip the canary;
 // logTaskStacks() logs an error below STACK_TASK_WARN.
 #if defined(__XTENSA__)
-#define STACK_TASK_APRS 6656
+#define STACK_TASK_APRS 8192
 #define STACK_TASK_NETWORK 6144
 #define STACK_TASK_SENSOR 3584
 #define STACK_TASK_APRSPOLL 4096
 #define STACK_TASK_GPS 4096    // NMEA/JSON building pulls in newlib dtoa
 #else
-#define STACK_TASK_APRS 6144
+#define STACK_TASK_APRS 7424
 #define STACK_TASK_NETWORK 5632
 #define STACK_TASK_SENSOR 3072
 #define STACK_TASK_APRSPOLL 3840
@@ -316,7 +308,6 @@ const char WX_SENSOR[26][19] = {"Wind Course", "Wind Speed", "Wind Gust", "Tempe
 
 uint8_t checkSum(uint8_t *ptr, size_t count);
 // void saveEEPROM();
-void defaultConfig();
 void taskAPRSPoll(void *pvParameters);
 //void taskTNC(void *pvParameters);
 //int processPacket(String &tnc2);

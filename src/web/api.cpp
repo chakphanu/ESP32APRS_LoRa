@@ -78,6 +78,16 @@ bool describeSystem(JsonObject &json, const Shown &shown)
 #else
     json.flag("modem", false);
 #endif
+#ifdef LOG_FILE
+    json.flag("log", true);
+#else
+    json.flag("log", false);
+#endif
+#if defined OLED || defined ST7735_160x80
+    json.flag("display", true);
+#else
+    json.flag("display", false);
+#endif
     json.number("uarts", settings::uartCount);
     json.number("i2c_buses", settings::i2cCount);
     return true;
