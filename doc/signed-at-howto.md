@@ -26,13 +26,17 @@ The file `aprs.key` is the private key. Keep it on this computer only and never 
 
 ## 2. Prepare the device that runs the commands
 
-1. Set your own web password. With the factory password the device takes no key.
-2. Open the page Signed commands at `http://<address of N0CALL-10>/app#/commands`.
+1. **Change the web password first**, on the page System. Everybody knows the factory password, so with it the
+   device takes no key and does not switch the function on.
+2. Open the page Signed commands from the page System, or at `http://<address of N0CALL-10>/app#/commands`.
 3. Note the device ID.
 4. Paste the `SAT1:` line into "New public key" and press "Store the key".
 5. Switch on "Run signed commands".
 
 The device that sends needs no key and no switch.
+
+Two things switch the function off again. After you load a settings file, switch it on again. After a factory reset,
+store the key again too.
 
 ## 3. Sign a batch: a new frequency
 
@@ -78,6 +82,25 @@ restarts with the old settings.
 
 If you heard the device but missed the answer, the page does not offer the confirmation. Then run `confirm` without
 `--tnc2` and send its line to `N0CALL-10` as a normal message without encryption.
+
+## Replace a lost key
+
+Do this when the private key is gone, or when somebody else may have it. In the second case do it at once: whoever
+has the key can command every device that uses it. You need the web page of each device; it cannot be done by radio.
+
+1. Make a new key in a new file, and print its public key:
+
+   ```sh
+   tools/signed_at.py keygen --key ~/aprs-new.key
+   tools/signed_at.py export --key ~/aprs-new.key
+   ```
+
+2. Store the new `SAT1:` line on the page Signed commands of every device. The old key stops working there.
+3. If you cannot do this now, switch off "Run signed commands" until you can.
+
+A device takes 16 different keys in its life, because it remembers the used signatures of each one.
+
+If you only change to another computer, keep the key and use `takeover`, see [firmware-signed-at.md](firmware-signed-at.md).
 
 ## Other commands
 
