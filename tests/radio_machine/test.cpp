@@ -135,6 +135,11 @@ static void checkStepOrder()
     assert(link.next(disabled(missing(queued())), 0) == Step::DropFrame);
     assert(link.next(disabled(missing(idle())), 0) == Step::None);
 
+    // A driver may be left after a rest or when new settings came in one.
+    assert(link.next(idle(), 0) == Step::Init);
+    assert(link.next(queued(), 0) == Step::Init);
+    assert(link.next(disabled(missing(ready())), 0) == Step::None);
+
     link.arm(0, window);
     // The setup of a disabled radio puts its chip to sleep and removes the driver.
     assert(link.next(disabled(ready(true)), 1) == Step::Init);
@@ -368,7 +373,7 @@ static void checkFailureReports()
         const auto before = noted.snapshot();
         noted.note(-13);
         assert(noted.state() == before.state && noted.snapshot().sinceMs == before.sinceMs);
-        assert(noted.next(idle(), start) == Step::None && noted.refusals().count == 0);
+        assert(noted.next(idle(), start) == (listening ? Step::None : Step::Init) && noted.refusals().count == 0);
         const Failures reported = noted.takeFailures(start);
         assert(reported.count == 1 && reported.code == -13);
     }
@@ -478,8 +483,85 @@ static void checkConcurrentReaders()
     second.join();
 }
 
+// The question before a rest: is a frame on the air or about to be?
+static void checkTxSoon()
+{
+    for (const uint32_t now : {5000u, UINT32_MAX - 500, 200u})
+    {
+        const LinkFacts frame = queuedAt(now), none = idle();
+        for (const LinkState state : {LinkState::Off, LinkState::Listening, LinkState::Paused, LinkState::Transmitting})
+        {
+            RadioMachine link;
+            bring(link, state, now);
+            assert(link.txSoon(frame, now));
+            // A transmit counts whatever the facts say.
+            const bool onAir = state == LinkState::Transmitting;
+            assert(link.txSoon(none, now) == onAir && link.txSoon(disabled(frame), now) == onAir);
+            assert(link.txSoon(frame, now + txAgeLimitMs));
+            assert(link.txSoon(frame, now + txAgeLimitMs + 1) == onAir);
+            // A new setup, which comes first when it is Off, may give the power back.
+            link.setReceiveOnly(-13);
+            assert(link.txSoon(frame, now) == (onAir || state == LinkState::Off));
+        }
+        RadioMachine link;
+        assert(link.fail(now, -2));
+        const uint32_t due = now + initRetryMs;
+        assert(!link.txSoon(frame, now) && !link.txSoon(frame, due - 1001));
+        assert(link.txSoon(frame, due - 1000) && link.txSoon(frame, due + 5000));
+        link.setReceiveOnly(-13);
+        assert(!link.txSoon(frame, due));
+    }
+}
+
+// Whenever a pass would send a frame, also one that sets the radio up first, the
+// answer before that pass was yes.
+static void checkTxSoonCoversNext()
+{
+    for (const LinkState state : {LinkState::Off, LinkState::Listening, LinkState::Failed})
+        for (int refusal : {0, -13})
+            for (const uint32_t age : {0u, 59999u, 60000u, 60001u})
+                for (const bool enabled : {true, false})
+                    for (uint32_t later = 0; later <= 31000; later += 500)
+                    {
+                        RadioMachine link;
+                        const uint32_t start = 100000;
+                        bring(link, state, start);
+                        link.setReceiveOnly(refusal);
+                        LinkFacts facts = queuedAt(start + later - age);
+                        facts.enabled = enabled;
+                        const bool soon = link.txSoon(facts, start + later);
+                        Step step = link.next(facts, start + later);
+                        if (step == Step::Init && enabled)
+                        {
+                            link.close(start + later);
+                            link.setReceiveOnly(0);
+                            link.arm(start + later, window);
+                            step = link.next(facts, start + later);
+                        }
+                        assert(step != Step::Transmit || soon);
+                    }
+}
+
+// After a rest nothing keeps a radio that failed waiting.
+static void checkRetryNow()
+{
+    RadioMachine link;
+    assert(link.fail(1000, -2) && link.next(idle(), 2000) == Step::None);
+    link.retryNow(2000);
+    assert(link.next(idle(), 2000) == Step::Init);
+    // The error is known until the receiver runs, also after a rest.
+    assert(link.lost() && link.close(2000) && link.lost());
+    assert(link.arm(2100, window) && !link.lost());
+    link.retryNow(2100); // Not for one that works.
+    link.checked(2100);
+    assert(link.next(idle(), 2100) == Step::None);
+}
+
 int main()
 {
+    checkTxSoon();
+    checkTxSoonCoversNext();
+    checkRetryNow();
     checkStatus();
     checkConcurrentReaders();
     checkRuleMatrix();

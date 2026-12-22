@@ -7,6 +7,7 @@
 #include "RadioPolicy.hpp"
 
 void fifoAdd(); // ISR of the RF1 transmit FIFO
+extern const SemaphoreHandle_t radioMutex, fifoMutex;
 
 #ifdef RF2
 static constexpr int radioCount = 2;
@@ -1867,6 +1868,287 @@ static void txStateDuringCallback()
     }
 }
 
+static unsigned halCalls(int channel)
+{
+    const auto &r = radios[channel - 1];
+    return r.receives + r.begins + r.scans + r.checks + r.sleeps + r.fifoAdds + r.tx.size();
+}
+
+// Ends a rest while the interrupt pins of the radios have this level.
+static void resumeWith(bool rf1Pin, bool rf2Pin = false)
+{
+    radios[0].irqPin = rf1Pin;
+    radios[1].irqPin = rf2Pin;
+    APRS_resume();
+    radios[0].irqPin = radios[1].irqPin = -1;
+}
+
+static bool isState(int channel, fw::radio::LinkState state) { return APRS_radioStatus(channel).state == state; }
+
+// Nothing reaches a chip in a rest, whoever calls.
+static void restKeepsQuiet()
+{
+    using fw::radio::LinkState;
+    for (const RadioRest level : {RadioRest::Hold, RadioRest::Asleep})
+        for (const uint32_t start : {1000u, UINT32_MAX - 3000})
+        {
+            configureLora(false);
+            clockMs = start;
+            init();
+            assert(APRS_rest(level) == RestAnswer::Resting && APRS_radioResting());
+            assert(APRS_rest(level) == RestAnswer::Resting);
+            unsigned calls[2];
+            for (int channel = 1; channel <= radioCount; channel++)
+            {
+                assert(radios[channel - 1].sleeps == (level == RadioRest::Asleep ? 1 : 0));
+                assert(isState(channel, level == RadioRest::Asleep ? LinkState::Off : LinkState::Listening));
+                sendFresh(channel, shortPacket);
+                calls[channel - 1] = halCalls(channel);
+            }
+            // The answer stays, whatever comes later.
+            assert(APRS_rest(level) == RestAnswer::Resting && APRS_rest(RadioRest::Hold) == RestAnswer::Resting);
+            for (int pass = 0; pass < 700; pass++)
+            {
+                tick(100); // Past the check, the end of the listen window and a retry.
+                assert(!APRS_poll());
+            }
+            for (int channel = 1; channel <= radioCount; channel++)
+                assert(!initChannel(channel) && halCalls(channel) == calls[channel - 1]);
+            resumeWith(false);
+            assert(!APRS_radioResting());
+            // The frame has become too old in the rest.
+            poll("after the rest");
+            for (int channel = 1; channel <= radioCount; channel++)
+            {
+                assert(!sentOn(channel) && !txBusy(channel) && isState(channel, LinkState::Listening));
+                worksOn(channel, false);
+                radios[channel - 1].sleeps = 0;
+            }
+        }
+}
+
+// One setup after a sleep, with the settings that came in the meantime. The same
+// after a hold in which the settings changed.
+static void restTakesSettings()
+{
+    for (const RadioRest level : {RadioRest::Hold, RadioRest::Asleep})
+        for (const bool changed : {false, true})
+            for (int channel = 1; channel <= radioCount; channel++)
+            {
+                auto &radio = radios[channel - 1];
+                configureLora(false);
+                init();
+                const unsigned begins = radio.begins, sleeps = radio.sleeps;
+                assert(APRS_rest(level) == RestAnswer::Resting);
+                if (changed)
+                {
+                    storedOf(channel).power = 5;
+                    assert(!initChannel(channel));
+                }
+                resumeWith(false);
+                poll("first pass");
+                poll("second pass");
+                const bool setUp = changed || level == RadioRest::Asleep;
+                assert(radio.begins == begins + setUp && (!changed || radio.power == 5));
+                worksOn(channel, false);
+                // Switched off in the rest: it ends asleep and stays so.
+                assert(APRS_rest(level) == RestAnswer::Resting);
+                storedOf(channel).en = false;
+                assert(!initChannel(channel));
+                resumeWith(false);
+                poll("off");
+                assert(radio.sleeps > sleeps && isState(channel, fw::radio::LinkState::Off));
+                const unsigned calls = halCalls(channel);
+                assert(APRS_rest(RadioRest::Asleep) == RestAnswer::Resting);
+                resumeWith(false);
+                poll("still off");
+                assert(halCalls(channel) == calls);
+            }
+}
+
+// Each refusal leaves both radios as they were.
+static void restRefused()
+{
+    for (const RadioRest level : {RadioRest::Hold, RadioRest::Asleep})
+        for (int channel = 1; channel <= radioCount; channel++)
+        {
+            const auto refused = [&](RestAnswer answer) {
+                assert(APRS_rest(level) == answer && !APRS_radioResting());
+                for (int other = 1; other <= radioCount; other++)
+                    assert(radios[other - 1].sleeps == 0 && !isState(other, fw::radio::LinkState::Off));
+            };
+            configureLora(true);
+            for (auto &radio : radios)
+                radio.sleeps = 0;
+            init();
+            // Handed over, and then waiting for a free channel.
+            radios[channel - 1].cadResult = RADIOLIB_LORA_DETECTED;
+            sendFresh(channel, shortPacket);
+            refused(RestAnswer::OnAir);
+            poll("busy channel");
+            refused(RestAnswer::OnAir);
+            radios[channel - 1].cadResult = RADIOLIB_CHANNEL_FREE;
+            while (!sentOn(channel))
+            {
+                tick(100);
+                poll("sends");
+            }
+#ifdef RF2
+            if (channel == 2)
+            {
+                // Its end, already reported, must not get lost in the question.
+                refused(RestAnswer::OnAir);
+                fire(2, false);
+                refused(RestAnswer::OnAir);
+                poll("TX done");
+                assert(!APRS_rf2TxBusy());
+            }
+#endif
+            const int before = rxCallbacks;
+            inject(channel, prefixPacket(secondPacket), false);
+            refused(RestAnswer::Receiving);
+            poll("reads it");
+            assert(rxCallbacks == before + 1);
+            for (const SemaphoreHandle_t lock : {radioMutex, fifoMutex})
+            {
+                taskId = 7;
+                assert(xSemaphoreTakeRecursive(lock, 0));
+                taskId = 0;
+                refused(RestAnswer::Busy);
+                taskId = 7;
+                xSemaphoreGiveRecursive(lock);
+                taskId = 0;
+            }
+            assert(APRS_rest(level) == RestAnswer::Resting);
+            assert(radioMutex->owner == -1 && fifoMutex->owner == -1);
+            resumeWith(false);
+            poll("goes on");
+            for (auto &radio : radios)
+                radio.sleeps = 0;
+        }
+}
+
+// Bytes in the FIFO of an SX127x: the worker reads them before a rest and touches
+// nothing in one.
+static void restWithFifoWorker()
+{
+    for (int channel = 1; channel <= radioCount; channel++)
+        for (const bool edge : {false, true})
+            for (const bool pinHigh : {false, true})
+            {
+                configure(RF_MODE_G3RUH, RF_SX1278, true, true);
+                init();
+                auto &radio = radios[channel - 1];
+                radio.rx = fixtureG3ruh(secondPacket);
+                fire(channel, true);
+                assert(APRS_rest(RadioRest::Hold) == RestAnswer::Receiving);
+                const int before = rxCallbacks;
+                while (radio.fifoOffset < radio.rx.size())
+                {
+                    runWorker(channel);
+                    fire(channel, true);
+                }
+                assert(APRS_rest(RadioRest::Hold) == RestAnswer::Receiving);
+                poll("complete");
+                assert(rxCallbacks == before + 1);
+
+                assert(APRS_rest(RadioRest::Hold) == RestAnswer::Resting);
+                radio.rx = fixtureG3ruh(secondPacket);
+                radio.fifoOffset = 0;
+                if (edge)
+                    fire(channel, true); // The ISR still runs until the CPU stops.
+                runWorker(channel);
+                assert(radio.fifoOffset == 0);
+                pinLevel = pinHigh ? [](int) { return 1; } : [](int) { return 0; };
+                APRS_resume();
+                pinLevel = nullptr;
+                runWorker(channel);
+                assert((radio.fifoOffset > 0) == (edge || pinHigh));
+            }
+}
+
+// A light sleep hides the edge of the interrupt. The pin still tells of the frame.
+static void restFindsMissedFrame()
+{
+    for (int channel = 1; channel <= radioCount; channel++)
+        for (const bool arrived : {false, true})
+        {
+            configureLora(false);
+            init();
+            auto &radio = radios[channel - 1];
+            assert(APRS_rest(RadioRest::Hold) == RestAnswer::Resting);
+            radio.rx = prefixPacket(secondPacket);
+            tick(fw::radio::rxListenWindowMs); // Without a frame the radio is due for a setup.
+            const int before = rxCallbacks;
+            const unsigned begins = radio.begins;
+            resumeWith(arrived && channel == 1, arrived && channel == 2);
+            poll("the frame comes before the setup");
+            assert(rxCallbacks == before + arrived && radio.begins == begins + !arrived);
+        }
+}
+
+// A radio that failed does not keep the device awake, unless its setup is near.
+static void restWhileFailed()
+{
+    failuresExpected = true;
+    for (const RadioRest level : {RadioRest::Hold, RadioRest::Asleep})
+        for (int channel = 1; channel <= radioCount; channel++)
+        {
+            auto &radio = radios[channel - 1];
+            configureLora(false);
+            init();
+            failRadio(channel);
+            const Outcome kept{channel};
+            sendQueuedAt(channel, clockMs);
+            tick(28999);
+            poll("waits for the setup");
+            assert(kept.waits());
+            const bool hold = level == RadioRest::Hold;
+            assert(APRS_rest(level) == RestAnswer::Resting);
+            assert(hold ? kept.waits() : kept.ended(false));
+            tick(1000);
+            radio.beginResult = 0;
+            resumeWith(false);
+            const unsigned begins = radio.begins;
+            poll("set up at once");
+            assert(radio.begins == begins + 1 && sentOn(channel) == hold);
+            if (hold)
+                finishIfRf2(channel);
+            assert(!hold || kept.ended(true));
+            radio.tx.clear();
+            poll("only once");
+            assert(!sentOn(channel));
+
+            failRadio(channel);
+            const Outcome soon{channel};
+            sendQueuedAt(channel, clockMs);
+            tick(29000);
+            assert(APRS_rest(level) == RestAnswer::OnAir && soon.waits());
+            tick(1000);
+            radio.beginResult = 0;
+            poll("sends");
+            assert(sentOn(channel));
+            finishIfRf2(channel);
+
+            // Still dead after the rest: the chip is asked, not searched for 10 s.
+            failRadio(channel);
+            assert(APRS_rest(level) == RestAnswer::Resting);
+            radio.absent = true;
+            resumeWith(false);
+            const unsigned tried = radio.begins;
+            poll("still dead");
+            assert(radio.begins == tried && isState(channel, fw::radio::LinkState::Failed));
+            tick(29999);
+            poll("before the next retry");
+            assert(radio.begins == tried);
+            radio.absent = false;
+            radio.beginResult = 0;
+            tick(1);
+            poll("back");
+            assert(isState(channel, fw::radio::LinkState::Listening));
+        }
+}
+
 // The radio stays usable for a frame that is queued after radioSleep().
 static void sendAfterSleep()
 {
@@ -2033,6 +2315,12 @@ static const std::map<std::string, void (*)()> cases{
     {"cad-is-lora-only", cadIsLoraOnly},
     {"tx-state-during-callback", txStateDuringCallback},
     {"send-after-sleep", sendAfterSleep},
+    {"rest-keeps-quiet", restKeepsQuiet},
+    {"rest-takes-settings", restTakesSettings},
+    {"rest-refused", restRefused},
+    {"rest-with-fifo-worker", restWithFifoWorker},
+    {"rest-finds-missed-frame", restFindsMissedFrame},
+    {"rest-while-failed", restWhileFailed},
     {"listens-during-cad-wait", listensDuringCadWait},
 #ifdef RF2
     {"rf2-missed-dequeue", rf2MissedDequeue},

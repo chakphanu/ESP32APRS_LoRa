@@ -56,6 +56,7 @@ extern rfRxInfoType pollRx;
 extern const SemaphoreHandle_t radioMutex;
 extern const SemaphoreHandle_t fifoMutex;
 extern RadioSlot radioSlot;
+extern std::atomic<RadioRest> restLevel; // Written with both locks held.
 bool cadChannelReady(IRadioHal *hal, fw::radio::CadGate &gate);
 uint32_t txLimitMs(const fw::radio::RadioSettings &s, size_t length); // Of the frame on air.
 
@@ -113,11 +114,17 @@ int16_t confirmed(Call call)
 // lost: the radio is then Failed and its receiver must be off. Any other error
 // is only reported and the radio goes on.
 bool chipUsable(const RadioPort &port, int16_t code);
+// PA off, switch idle, chip asleep, driver removed. Not for a radio on air. Also needs
+// fifoMutex.
+void putToSleep(const RadioPort &port);
 // Set a radio up with the captured settings. RF2 refuses while it transmits.
 bool setUpRf1();
 #ifdef RF2
 bool setUpRf2();
 #endif
+
+// Of one radio that is not resting. Both locks are held.
+RestAnswer mayRest(const RadioPort &port, const fw::radio::LinkFacts &facts);
 
 // RadioRf1.cpp
 extern TaskHandle_t fifoTaskHandle;
@@ -126,6 +133,8 @@ extern std::atomic<fw::radio::FrameFormat> rf1Format; // Of the captured setting
 extern uint32_t rf1QueuedMs; // Of the frame in the FIFO. Read it while ax25_stateTx is set.
 void captureRf1Settings(const Configuration &c); // Also needs fifoMutex.
 bool pollRf1();
+RestAnswer rf1MayRest(); // Both locks are held.
+void dropRf1Frame();
 
 #ifdef RF2
 // RadioRf2.cpp
@@ -135,5 +144,7 @@ extern std::atomic<bool> rf2TxActive; // Set until the poll has finished the tra
 extern std::atomic<fw::radio::FrameFormat> rf2Format;
 void captureRf2Settings(const Configuration &c); // Also needs fifoMutex.
 bool pollRf2();
+RestAnswer rf2MayRest(); // Both locks are held.
+void dropRf2Frame();
 bool tx2Enqueue(uint8_t *data, size_t len, uint32_t queuedMs); // Any task, no lock needed.
 #endif

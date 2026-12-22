@@ -55,6 +55,10 @@ inline constexpr uint32_t rxCheckMs = 5000;
 // Wait after a failed setup before the poll tries again.
 inline constexpr uint32_t initRetryMs = 30000;
 
+// A frame that a setup lets go within this time is worth waiting for before a sleep.
+// The power machine asks again at this pace.
+inline constexpr uint32_t txSoonMs = 1000;
+
 // Signed difference keeps deadlines valid across a millis() wrap.
 constexpr bool deadlinePassed(uint32_t nowMs, uint32_t deadlineMs)
 {

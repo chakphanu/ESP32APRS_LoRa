@@ -57,6 +57,9 @@ public:
     auto snapshot() const { return machine_.snapshot(); }
 
     Step next(const LinkFacts &facts, uint32_t nowMs);
+    // True when a frame is on the air or about to be: next() would not drop it, and no
+    // setup more than txSoonMs away keeps it back.
+    bool txSoon(const LinkFacts &facts, uint32_t nowMs) const;
 
     // Valid in every state. The caller must not close a radio that is on air.
     bool close(uint32_t nowMs) { return dispatch(LinkEvent::Close, nowMs); }
@@ -68,6 +71,10 @@ public:
     // The radio cannot be used and the receiver is off. A radio that worked is
     // due for a setup at once, one whose setup failed after initRetryMs.
     bool fail(uint32_t nowMs, int16_t code);
+    // A radio that has failed is due for a setup now.
+    void retryNow(uint32_t nowMs);
+    // The last setup or use failed and the receiver has not run since, whatever the state.
+    bool lost() const { return failure_ != 0; }
     // The chip has just shown that it receives.
     void checked(uint32_t nowMs) { checkDue_ = nowMs + rxCheckMs; }
     // Only reports an error of the driver: the radio goes on.

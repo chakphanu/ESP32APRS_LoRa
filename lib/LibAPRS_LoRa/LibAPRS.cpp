@@ -123,6 +123,80 @@ RadioRestoreGuard::~RadioRestoreGuard()
     }
 }
 
+std::atomic<RadioRest> restLevel{RadioRest::None};
+
+bool APRS_radioResting() { return restLevel != RadioRest::None; }
+
+RestAnswer mayRest(const RadioPort &port, const fw::radio::LinkFacts &facts)
+{
+    if (port.link.txSoon(facts, millis()))
+        return RestAnswer::OnAir;
+    return port.rx.ready() || port.rx.pending() ? RestAnswer::Receiving : RestAnswer::Resting;
+}
+
+RestAnswer APRS_rest(RadioRest level)
+{
+    RadioLock lock(radioMutex, 0);
+    if (!lock)
+        return RestAnswer::Busy;
+    RadioLock fifoGuard(fifoMutex, 0);
+    if (!fifoGuard)
+        return RestAnswer::Busy;
+    if (level <= restLevel)
+        return RestAnswer::Resting;
+    RestAnswer answer = rf1MayRest();
+#ifdef RF2
+    if (answer == RestAnswer::Resting)
+        answer = rf2MayRest();
+#endif
+    if (answer != RestAnswer::Resting)
+        return answer;
+    restLevel = level;
+    if (level == RadioRest::Asleep)
+    {
+        dropRf1Frame();
+        putToSleep(rf1Port);
+#ifdef RF2
+        dropRf2Frame();
+        putToSleep(rf2Port);
+#endif
+    }
+    return answer;
+}
+
+// The interrupt of a frame that ended in a light sleep is lost, but its pin is high.
+static void findMissedFrame(const RadioPort &port)
+{
+    if (!port.hal || !port.rx.listening())
+        return;
+    if (!port.fifoTask)
+    {
+        if (port.hal->transmitDone())
+            port.rx.onDone();
+    }
+    else if (digitalRead(port.settings.dio1))
+        port.rx.onFifo();
+}
+
+static void goOn(const RadioPort &port)
+{
+    findMissedFrame(port);
+    port.link.retryNow(millis());
+}
+
+void APRS_resume()
+{
+    RadioLock lock(radioMutex);
+    RadioLock fifoGuard(fifoMutex);
+    if (!APRS_radioResting())
+        return;
+    goOn(rf1Port);
+#ifdef RF2
+    goOn(rf2Port);
+#endif
+    restLevel = RadioRest::None;
+}
+
 // Performs a single CAD scan when the gate allows one. Returns false while
 // the frame has to wait for a free channel.
 bool cadChannelReady(IRadioHal *hal, fw::radio::CadGate &gate)
@@ -325,6 +399,8 @@ static void logReports(const char *radio, const RadioReports &reports)
 bool APRS_poll(void)
 {
     RadioLock lock(radioMutex);
+    if (APRS_radioResting())
+        return false;
     {
         // Never wait for an edit or the FIFO worker: keep the previous copy
         // and refresh on a later pass.

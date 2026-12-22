@@ -121,7 +121,7 @@ static size_t rf2FrameLen = 0;
 static bool rf2Repeats = false; // The queued frame has failed once.
 
 // The frame must be gone afterwards. The others hold the mutex only for a copy.
-static void dropRf2Frame()
+void dropRf2Frame()
 {
     size_t length = 0;
     free(tx2Dequeue(&length, false, portMAX_DELAY));
@@ -226,15 +226,19 @@ static rfRxInfoType radioRecvStatus1()
                       rf2Settings.lnaExtDb, rf2Settings.rxBoost, rf2Settings.bandwidthKhz);
 }
 
-static void serviceRxFifo1()
+// False when there is nothing to do.
+static bool serviceRxFifo1()
 {
+    if (!rxState1.pending())
+        return false;
     RadioLock guard(fifoMutex);
-    if (!rxState1.takeFifo() || !radioHal1)
-        return;
+    if (APRS_radioResting() || !rxState1.takeFifo() || !radioHal1)
+        return false;
     if (rx1BuffLen == 0)
         fifoRssi1 = radioRecvStatus1().rssi;
     if (radioHal1->fifoGet(rx1Buff, MAX_RFBUFF, &rx1BuffLen))
         rxState1.finishFifo();
+    return true;
 }
 
 // RF2 has its own nonblocking transmitter and never refills RF1's TX buffer.
@@ -242,9 +246,7 @@ void taskADDFifo1(void *pvParameters)
 {
     for (;;)
     {
-        if (rxState1.pending())
-            serviceRxFifo1();
-        else
+        if (!serviceRxFifo1())
             vTaskDelay(1);
     }
 }
@@ -334,6 +336,12 @@ static fw::radio::LinkFacts rf2Facts()
 {
     return {rf2Settings.enabled, radioHal1 != nullptr, rxState1.ready(), tx2IsPending(), rf2TxEnded(),
             rf2Settings.cad && rf2Settings.mode == RF_MODE_LoRa, tx2QueuedMs};
+}
+
+RestAnswer rf2MayRest()
+{
+    // The facts of a transmit take its end from the ISR, which only the poll may do.
+    return rf2TxActive ? RestAnswer::OnAir : mayRest(rf2Port, rf2Facts());
 }
 
 bool pollRf2()

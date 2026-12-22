@@ -145,23 +145,26 @@ static void lostState()
     APRS_poll();
     tick(fw::radio::reportIntervalMs);
     errorLogs = 0;
-    for (const bool closed : {true, false})
-    {
-        closed ? rf1Link.close(clockMs) : rf1Link.pause(clockMs);
-        first.tx.clear();
-        send(1, secondPacket);
-        assert(!APRS_poll() && first.tx.empty() && ax25_stateTx && !rxState.disabled());
-        // The first refusal is logged, later ones wait for a minute to pass.
-        assert(errorLogs == 1);
-        assert(APRS_poll() && !first.tx.empty() && !ax25_stateTx);
+    // Closed without a setup, as by new settings in a rest: the poll makes it up first.
+    rf1Link.close(clockMs);
+    first.tx.clear();
+    send(1, secondPacket);
+    assert(APRS_poll() && !first.tx.empty() && !ax25_stateTx && errorLogs == 0);
 
-        closed ? rf1Link.close(clockMs) : rf1Link.pause(clockMs);
-        const int received = rxCallbacks;
-        inject(1, prefixPacket(secondPacket), false);
-        APRS_poll();
-        assert(rxCallbacks == received + 1 && !rxState.disabled());
-        assert(rf1Link.state() == fw::radio::LinkState::Listening);
-    }
+    rf1Link.pause(clockMs);
+    first.tx.clear();
+    send(1, secondPacket);
+    assert(!APRS_poll() && first.tx.empty() && ax25_stateTx && !rxState.disabled());
+    // The first refusal is logged, later ones wait for a minute to pass.
+    assert(errorLogs == 1);
+    assert(APRS_poll() && !first.tx.empty() && !ax25_stateTx);
+
+    rf1Link.pause(clockMs);
+    const int received = rxCallbacks;
+    inject(1, prefixPacket(secondPacket), false);
+    APRS_poll();
+    assert(rxCallbacks == received + 1 && !rxState.disabled());
+    assert(rf1Link.state() == fw::radio::LinkState::Listening);
 
     tick(fw::radio::reportIntervalMs);
     APRS_poll();

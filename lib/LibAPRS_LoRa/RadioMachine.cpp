@@ -28,9 +28,9 @@ Step RadioMachine::next(const LinkFacts &facts, uint32_t nowMs)
         gate_.reset();
         return Step::Init;
     }
-    const bool failed = state() == LinkState::Failed;
-    if (!facts.present && facts.enabled && !failed)
+    if (facts.enabled && state() == LinkState::Off)
         return Step::Init;
+    const bool failed = state() == LinkState::Failed;
     if (facts.txQueued && (!facts.enabled || (failed && powerRefusal_) || txExpired(nowMs, facts.txQueuedMs)))
     {
         gate_.reset();
@@ -65,6 +65,24 @@ Step RadioMachine::next(const LinkFacts &facts, uint32_t nowMs)
     else if (gate_.deferred(nowMs))
         return Step::None;
     return Step::Transmit;
+}
+
+bool RadioMachine::txSoon(const LinkFacts &facts, uint32_t nowMs) const
+{
+    if (state() == LinkState::Transmitting)
+        return true;
+    if (!facts.txQueued || !facts.enabled || txExpired(nowMs, facts.txQueuedMs))
+        return false;
+    // The setup of a radio that is Off comes first and may take the power.
+    if (state() == LinkState::Off)
+        return true;
+    return !powerRefusal_ && (state() != LinkState::Failed || deadlinePassed(nowMs + txSoonMs, setupDue_));
+}
+
+void RadioMachine::retryNow(uint32_t nowMs)
+{
+    if (state() == LinkState::Failed)
+        setupDue_ = nowMs;
 }
 
 bool RadioMachine::arm(uint32_t nowMs, uint32_t windowMs)

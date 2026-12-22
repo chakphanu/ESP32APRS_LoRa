@@ -51,6 +51,29 @@ private:
     bool locked_ = false;
 };
 
+// The supply of a radio and the clock of the CPU may stop only while the radios rest.
+enum class RadioRest : uint8_t {
+    None,
+    Hold,  // The chips go on, but nothing talks to them. For a light sleep.
+    Asleep // Receiver and PA off, switch idle, chip asleep: the supply may go.
+};
+enum class RestAnswer : uint8_t {
+    Resting,
+    OnAir,     // A frame is on the air or about to be.
+    Receiving, // A frame has arrived and is not read yet.
+    Busy       // The radios are in use at this moment.
+};
+// Rests both radios or none, and never waits for a lock or a frame. Any other answer
+// than Resting ends within the limits of a transmit or of the age of a packet: ask again
+// later. A chip that does not answer can hold Asleep up for some seconds.
+// Until APRS_resume() the poll does nothing and a setup only takes the settings over.
+// Asleep drops the frame that waits for a radio that has failed, Hold keeps it.
+RestAnswer APRS_rest(RadioRest level);
+// The supply must be stable. The next pass of the poll sets a radio up that was asleep.
+void APRS_resume();
+bool APRS_radioResting(); // Any task, without a lock.
+
+// False when the radio does not work with these settings yet, also in a rest.
 bool APRS_init(Configuration *cfg);
 #ifdef RF2
 bool APRS_init2(Configuration *cfg);

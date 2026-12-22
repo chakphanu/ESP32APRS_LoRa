@@ -58,13 +58,30 @@ static bool chipAnswers(const fw::radio::RadioSettings &s)
     return false;
 }
 
+static void removeDriver(const RadioPort &port)
+{
+    if (port.hal)
+        port.hal->sleep();
+    port.slot.clear();
+    port.hal = nullptr;
+}
+
+void putToSleep(const RadioPort &port)
+{
+    const bool failed = port.link.state() == fw::radio::LinkState::Failed;
+    port.stop();
+    if (port.hal)
+        port.hal->release(!failed);
+    removeDriver(port);
+}
+
 static bool initRadio(const RadioPort &port)
 {
     const fw::radio::RadioSettings &settings = port.settings;
     // RadioLib searches a silent SX127x for only about 160 ms, and it alone knows
     // the reset level of each model, so those are not asked first.
     const bool failed = port.link.state() == fw::radio::LinkState::Failed;
-    const bool askFirst = failed && !RadioSlot::isSX127x(settings.type);
+    const bool askFirst = port.link.lost() && !RadioSlot::isSX127x(settings.type);
 
     port.stop();
     // With the pins of the old driver, before new ones are configured.
@@ -78,10 +95,7 @@ static bool initRadio(const RadioPort &port)
     }
     if (!settings.enabled)
     {
-        if (port.hal)
-            port.hal->sleep();
-        port.slot.clear();
-        port.hal = nullptr;
+        removeDriver(port);
         port.link.switchedOff();
         return true;
     }
@@ -248,6 +262,13 @@ static bool setUp(const RadioPort &port)
     return ret;
 }
 
+// New settings in a rest: the chip still has the others, so it is set up again after it.
+static bool setUpAfterRest(const RadioPort &port)
+{
+    port.link.close(millis());
+    return false;
+}
+
 bool setUpRf1() { return setUp(rf1Port); }
 
 bool APRS_init(Configuration *cfg)
@@ -255,7 +276,7 @@ bool APRS_init(Configuration *cfg)
     RadioLock lock(radioMutex);
     RadioLock fifoGuard(fifoMutex);
     captureRf1Settings(*cfg);
-    return setUpRf1();
+    return APRS_radioResting() ? setUpAfterRest(rf1Port) : setUpRf1();
 }
 
 #ifdef RF2
@@ -268,7 +289,7 @@ bool APRS_init2(Configuration *cfg)
         return false;
     RadioLock fifoGuard(fifoMutex);
     captureRf2Settings(*cfg);
-    return setUpRf2();
+    return APRS_radioResting() ? setUpAfterRest(rf2Port) : setUpRf2();
 }
 #endif
 

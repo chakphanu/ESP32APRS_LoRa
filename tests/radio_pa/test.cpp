@@ -80,6 +80,7 @@ struct Chip
     virtual bool busy() const { return false; }
     virtual void arrives() {}
     virtual bool receives() const = 0;
+    virtual bool asleep() const = 0;
     virtual bool hasFrequency() const = 0; // Of a setup since the last reset.
 
     void setPa(bool on)
@@ -218,6 +219,7 @@ struct StreamChip : Chip
         raise(sent ? 0x01 : sx128x ? 0x1000 : 0x80);
     }
     bool receives() const override { return mode == Rx && frequency; }
+    bool asleep() const override { return mode == Sleep; }
     bool hasFrequency() const override { return frequency; }
     bool busy() const override { return mode == Sleep || now < busyUntil; }
     uint8_t answer(uint8_t value) override
@@ -267,7 +269,10 @@ struct StreamChip : Chip
             continuous = a[1] == 0xFF && a[2] == 0xFF;
             return enter(Rx);
         case 0x8F: writeAt = a[2]; return;
-        case 0x84: return enter(Sleep);
+        case 0x84:
+            if (mode != Rc) // The chip takes it from standby only.
+                unsafe("sleep without standby", 0);
+            return enter(Sleep);
         case 0x83:
 #if defined(T_BEAM_S3_1W)
             if (ramp != RADIOLIB_SX126X_PA_RAMP_1700U)
@@ -312,6 +317,7 @@ struct Sx1278 : Chip
 
     explicit Sx1278(const Wiring &w) : Chip(w) { reset(); }
     bool receives() const override { return (registers[1] & 7) == 5 && hasFrequency(); }
+    bool asleep() const override { return (registers[1] & 7) == 0; }
     bool hasFrequency() const override { return registers[6]; }
     bool lora() const { return registers[1] & 0x80; }
     void setMode(uint8_t mode)
@@ -793,6 +799,85 @@ static void cutInFrame(const Radio &radio)
     recovers(radio);
 }
 
+// The power machine asks at any moment around a frame, and cuts the supply at once when
+// the radios rest. Then the supply comes back.
+static uint64_t restAfterUs = 0;
+static RadioRest restAs = RadioRest::Asleep;
+static void restsAroundFrame(const Radio &radio)
+{
+    passes(3);
+    const unsigned sent = radio.chip->sent;
+    char text[] = "N0CALL>APE32L:>test";
+    radio.send(reinterpret_cast<uint8_t *>(text), strlen(text), millis());
+    const uint64_t askAt = now + restAfterUs;
+    while (now < askAt)
+    {
+        APRS_poll();
+        block(now < askAt ? std::min<uint64_t>(askAt - now, 10000) : 1);
+    }
+    for (int asked = 0; APRS_rest(restAs) != RestAnswer::Resting; asked++)
+    {
+        if (asked == 100)
+            unsafe("the radio does not come to rest", 0);
+        passes(1);
+    }
+    if (radio.chip->sent != sent + 1)
+        unsafe("rest before the frame was sent", 0);
+    const uint64_t quiet = transfers;
+    for (const Radio &each : radios)
+    {
+        const Chip &chip = *each.chip;
+        if (chip.paOn)
+            unsafe("the PA is on in a rest", 0);
+        if (restAs != RadioRest::Asleep)
+            continue;
+        if (!chip.asleep())
+            unsafe("the chip does not sleep", 0);
+        for (const int pin : {chip.wiring.lna, chip.wiring.txen})
+            if (pin >= 0 && level[pin])
+                unsafe("the switch is not idle in a rest", pin);
+    }
+    if (restAs == RadioRest::Asleep)
+        for (const Radio &each : radios)
+            each.chip->reset();
+    passes(100);
+    for (const Radio &each : radios)
+        each.setup(&config);
+    if (transfers != quiet)
+        unsafe("something talked to a chip without a supply", 0);
+    APRS_resume();
+    frame(radio);
+    if (radio.chip->sent != sent + 2)
+        unsafe("the frame after the rest was not sent", 0);
+    for (const Radio &each : radios)
+        if (!each.chip->receives())
+            unsafe("the radio is deaf after the rest", 0);
+}
+
+// A chip that gives a fault on the way to sleep. The supply goes in any case.
+static void restSession(const Radio &radio)
+{
+    frame(radio);
+    for (int i = 0; APRS_rest(RadioRest::Asleep) != RestAnswer::Resting; i++)
+    {
+        if (i == 3000)
+            unsafe("the radio does not come to rest", 0);
+        passes(1);
+    }
+    for (const Radio &each : radios)
+    {
+        if (each.chip->paOn)
+            unsafe("the PA is on in a rest", 0);
+        for (const int pin : {each.chip->wiring.lna, each.chip->wiring.txen})
+            if (pin >= 0 && level[pin])
+                unsafe("the switch is not idle in a rest", pin);
+        each.chip->reset();
+    }
+    block(100000);
+    APRS_resume();
+    recovers(radio);
+}
+
 // What the station of a frame hears of it, or nothing after an error.
 static std::vector<uint8_t> hear(StreamChip &chip, const std::string &text)
 {
@@ -953,6 +1038,16 @@ int main(int argc, char **argv)
             check("supply cut", supplyCut, Fault::None, 0);
             for (cutAfterUs = 100; cutAfterUs < 60000; cutAfterUs += 97)
                 check("cut in a frame", cutInFrame, Fault::None, 0);
+            for (const RadioRest level : {RadioRest::Asleep, RadioRest::Hold})
+            {
+                restAs = level;
+                for (restAfterUs = 1; restAfterUs < 80000; restAfterUs += 331)
+                    check("rest around a frame", restsAroundFrame, Fault::None, 0);
+            }
+            const uint64_t inRest = check("rest", restSession, Fault::None, 0);
+            for (const Fault kind : {Fault::BadStatus, Fault::NoAnswer, Fault::Ignored, Fault::SlowBusy, Fault::WrongData})
+                for (uint64_t at = 1; at <= inRest; at++)
+                    check("rest", restSession, kind, at);
             check("header error", headerError, Fault::None, 0);
             check("two frames", twoFrames, Fault::None, 0);
             for (arrivesAfterUs = 1; arrivesAfterUs < 12000; arrivesAfterUs += 13)

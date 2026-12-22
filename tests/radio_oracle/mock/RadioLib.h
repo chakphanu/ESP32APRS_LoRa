@@ -73,6 +73,7 @@ struct FakeRadio {
     // Pins of a CAD that has run. An SX127x tells on the second that it detected one.
     int cadDone=-1,cadDetected=-1;
     bool lateFrame=false; // An interrupt during TX that is not its end.
+    int irqPin=-1; // Level of the interrupt pin, -1: as at the end of a transmit.
     bool silentCad=false; // The chip dies in the scan and gives no interrupt.
     bool pinHigh(int pin) const{
         const bool other=cadDetected>=0 && cadResult!=RADIOLIB_CHANNEL_FREE;

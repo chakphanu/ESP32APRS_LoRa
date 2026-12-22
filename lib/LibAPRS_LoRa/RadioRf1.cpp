@@ -29,8 +29,11 @@ static void endRf1Frame(bool sent)
     ax25_stateTx = false;
 }
 
-static void dropRf1Frame()
+// Also when there is none.
+void dropRf1Frame()
 {
+    if (!ax25_stateTx)
+        return;
     while (tx_getchar() != -1)
         ;
     endRf1Frame(false);
@@ -137,15 +140,19 @@ static rfRxInfoType radioRecvStatus()
                       rf1Settings.lnaExtDb, rf1Settings.rxBoost, rf1Settings.bandwidthKhz);
 }
 
-static void serviceRxFifo()
+// False when there is nothing to do.
+static bool serviceRxFifo()
 {
+    if (!rxState.pending())
+        return false;
     RadioLock guard(fifoMutex);
-    if (!rxState.takeFifo() || !radioHal)
-        return;
+    if (APRS_radioResting() || !rxState.takeFifo() || !radioHal)
+        return false;
     if (rxBuffLen == 0)
         fifoRssi = radioRecvStatus().rssi;
     if (radioHal->fifoGet(rxBuff, MAX_RFBUFF, &rxBuffLen))
         rxState.finishFifo();
+    return true;
 }
 
 // Do not hold fifoMutex across transmit(): the FIFO worker must run then.
@@ -169,9 +176,7 @@ void taskADDFifo(void *pvParameters)
                 txBufPtr && remLength > 0 && radioHal)
                 radioHal->fifoAdd(txBufPtr, txBuf_len, &remLength);
         }
-        else if (rxState.pending())
-            serviceRxFifo();
-        else
+        else if (!serviceRxFifo())
             vTaskDelay(1);
     }
 }
@@ -381,6 +386,8 @@ static fw::radio::LinkFacts rf1Facts()
     return {rf1Settings.enabled, radioHal != nullptr, rxState.ready(), ax25_stateTx, false,
             rf1Settings.cad && rf1Settings.mode == RF_MODE_LoRa, rf1QueuedMs};
 }
+
+RestAnswer rf1MayRest() { return mayRest(rf1Port, rf1Facts()); }
 
 bool pollRf1()
 {

@@ -161,24 +161,28 @@ static void channelActivity()
 static void lostState()
 {
     setup(RF_MODE_LoRa, RF_SX1262, 22);
-    for (const bool closed : {true, false})
-    {
-        closed ? rf2Link.close(clockMs) : rf2Link.pause(clockMs);
-        queueFrame(30);
-        assert(!APRS_poll() && frameQueued(30) && !rf2TxActive && !rxState1.disabled());
-        // The first refusal is logged, later ones wait for a minute to pass.
-        assert(errorLogs == 1);
-        assert(APRS_poll() && rf2TxActive && radio.tx.size() == 30);
-        radio.dio();
-        assert(APRS_poll() && !rf2TxActive && !rxState1.disabled());
+    // Closed without a setup, as by new settings in a rest: the poll makes it up first.
+    rf2Link.close(clockMs);
+    queueFrame(30);
+    assert(APRS_poll() && rf2TxActive && radio.tx.size() == 30 && errorLogs == 0);
+    radio.dio();
+    assert(APRS_poll() && !rf2TxActive && !rxState1.disabled());
 
-        closed ? rf2Link.close(clockMs) : rf2Link.pause(clockMs);
-        const int received = rxCallbacks;
-        inject(2, prefixPacket(secondPacket), false);
-        APRS_poll();
-        assert(rxCallbacks == received + 1 && !rxState1.disabled());
-        assert(rf2Link.state() == fw::radio::LinkState::Listening);
-    }
+    rf2Link.pause(clockMs);
+    queueFrame(30);
+    assert(!APRS_poll() && frameQueued(30) && !rf2TxActive && !rxState1.disabled());
+    // The first refusal is logged, later ones wait for a minute to pass.
+    assert(errorLogs == 1);
+    assert(APRS_poll() && rf2TxActive && radio.tx.size() == 30);
+    radio.dio();
+    assert(APRS_poll() && !rf2TxActive && !rxState1.disabled());
+
+    rf2Link.pause(clockMs);
+    const int received = rxCallbacks;
+    inject(2, prefixPacket(secondPacket), false);
+    APRS_poll();
+    assert(rxCallbacks == received + 1 && !rxState1.disabled());
+    assert(rf2Link.state() == fw::radio::LinkState::Listening);
 
     tick(fw::radio::reportIntervalMs);
     APRS_poll();

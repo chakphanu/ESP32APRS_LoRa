@@ -16,6 +16,9 @@ void checkLinks()
     using fw::radio::LinkState;
     const LinkState rf1 = rf1Link.state();
     assert((failuresExpected || errorLogs == 0) && rf1Link.refusals().count == 0);
+    // New settings in a rest leave the old driver to the setup after it.
+    if (APRS_radioResting())
+        return;
     // The RF1 transmit blocks, so it never outlasts a pass.
     assert(rf1 != LinkState::Paused && rf1 != LinkState::Transmitting);
     assert((rf1 == LinkState::Off) == (radioHal == nullptr));
