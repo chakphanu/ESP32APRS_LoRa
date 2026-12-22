@@ -73,6 +73,7 @@ unsigned find(const Group &group, const char *key)
 Limits limitsOf(const Group &group, unsigned index, const void *draft)
 {
     Limits limits{group.fields[index].min, group.fields[index].max};
+    limits.hex = group.fields[index].traits & Hex;
     if (group.narrow)
         group.narrow(index, draft, limits);
     return limits;

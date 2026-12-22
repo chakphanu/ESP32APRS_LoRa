@@ -94,6 +94,20 @@ inline constexpr int sensorI2cController(uint8_t port)
     }
 }
 
+// The address of these rows is the one of the device on the I2C bus. The others
+// have a fixed or a found one, and may keep a channel in that field.
+inline constexpr bool configuredI2cAddress(uint8_t port)
+{
+    switch (port)
+    {
+    case PORT_BME280_I2C0: case PORT_BME280_I2C1: case PORT_BMP280_I2C0: case PORT_BMP280_I2C1:
+    case PORT_CCS811_I2C0: case PORT_CCS811_I2C1:
+        return true;
+    default:
+        return false;
+    }
+}
+
 inline bool usesSensorModbus(uint8_t port)
 {
     switch (port)

@@ -16,7 +16,8 @@ enum class I2cDriver : uint8_t {
     Bme, Bmp, Si, Ccs, Ina, Sht, Aht, Mcp, Ads, Count
 };
 
-// The persisted address is a device address only for these three families.
+// The persisted address is a device address only for the families of
+// configuredI2cAddress().
 // ADS and MCP use that field as a channel; SHT selects its address by probe.
 struct I2cSensorSource {
     I2cDriver driver = I2cDriver::Count;

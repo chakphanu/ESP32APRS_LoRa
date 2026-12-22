@@ -252,6 +252,15 @@ static void testSensor()
     assert(put("factor_c", number(1e7)) == Issue::OutOfRange && put("factor_c", number(3)) == Issue::None);
     assert(put("sample_time", number(5)) == Issue::None && put("average_time", number(600)) == Issue::None);
     assert(put("enable", flag(true)) == Issue::None && sensor.enable && sensor.type == 28 && sensor.port == 34);
+    // Only the address of an I2C device is known in hexadecimal: not a pin, a
+    // register or the channel of a converter.
+    const unsigned address = find(sensorGroup, "address");
+    unsigned hexInputs = 0;
+    for (sensor.port = 0; sensor.port < SENSOR_PORT_NUM; ++sensor.port)
+        if (limitsOf(sensorGroup, address, &sensor).hex)
+            ++hexInputs, assert((sensor.port >= PORT_BME280_I2C0 && sensor.port <= PORT_BMP280_I2C1) ||
+                                sensor.port == PORT_CCS811_I2C0 || sensor.port == PORT_CCS811_I2C1);
+    assert(hexInputs == 6 && !limitsOf(sensorGroup, find(sensorGroup, "input"), &sensor).hex);
     assert(sensor.address == 65535 && sensor.samplerate == 5 && sensor.averagerate == 600);
     assert(sensor.eqns[0] == 1 && sensor.eqns[1] == -2.5F && sensor.eqns[2] == 3);
     assert(!std::strcmp(sensor.unit, "\xc2\xb5g/m\xc2\xb3") && !std::strcmp(sensor.parm, "SoilMoisture"));

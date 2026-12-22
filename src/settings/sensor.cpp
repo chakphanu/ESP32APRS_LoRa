@@ -1,5 +1,5 @@
 #include "settings/groups.h"
-#include "sensor.h"
+#include "sensors/inputs.h"
 
 namespace fw::settings {
 namespace {
@@ -11,7 +11,7 @@ constexpr Field fields[] = {
     {"type", nullptr, Kind::Number, 0, SENSOR_NAME_NUM - 1, Whole, SETTINGS_MEMBER(SensorInfo, type)},
     {"name", nullptr, Kind::Text, 0, 0, 0, SETTINGS_MEMBER(SensorInfo, parm)},
     {"unit", nullptr, Kind::Text, 0, 0, 0, SETTINGS_MEMBER(SensorInfo, unit)},
-    {"input", nullptr, Kind::Number, 0, SENSOR_PORT_NUM - 1, Whole, SETTINGS_MEMBER(SensorInfo, port)},
+    {"input", nullptr, Kind::Number, 0, SENSOR_PORT_NUM - 1, Whole | Drives, SETTINGS_MEMBER(SensorInfo, port)},
     {"address", nullptr, Kind::Number, 0, 65535, Whole, SETTINGS_MEMBER(SensorInfo, address)},
     {"sample_time", "s", Kind::Number, 0, 65535, Whole, SETTINGS_MEMBER(SensorInfo, samplerate)},
     {"average_time", "s", Kind::Number, 0, 65535, Whole, SETTINGS_MEMBER(SensorInfo, averagerate)},
@@ -21,8 +21,14 @@ constexpr Field fields[] = {
 };
 static_assert(sizeof(SensorInfo) <= maxDraft);
 
+void narrow(unsigned index, const void *draft, Limits &limits)
+{
+    if (fields[index].offset == offsetof(SensorInfo, address))
+        limits.hex = configuredI2cAddress(static_cast<const SensorInfo *>(draft)->port);
+}
+
 } // namespace
 
-extern const Group sensorGroup{fields, sizeof(fields) / sizeof(fields[0]), sizeof(SensorInfo)};
+extern const Group sensorGroup{fields, sizeof(fields) / sizeof(fields[0]), sizeof(SensorInfo), narrow};
 
 } // namespace fw::settings

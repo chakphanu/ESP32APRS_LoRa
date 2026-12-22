@@ -29,7 +29,7 @@ enum Trait : uint8_t
     Whole = 1,    // no digits after the point
     Drives = 2,   // the limits of other fields depend on this one
     Advanced = 4, // seldom changed, so a page shows it apart from the others
-    Hex = 8,      // people know this number in hexadecimal
+    Hex = 8,      // shown in hexadecimal; narrow() may choose it too
     Call = 16,    // a call sign: letters and digits, stored in upper case, not empty
 };
 
@@ -51,6 +51,7 @@ struct Limits
     uint8_t step = 0;   // when present, only multiples of it
     Options options{};  // when present, only these values
     bool active = true; // false: not used with these values, so not checked
+    bool hex = false;   // people know the number in hexadecimal
 };
 
 struct Group

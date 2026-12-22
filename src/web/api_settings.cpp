@@ -91,7 +91,7 @@ size_t Reply::describe(unsigned index)
         json.flag("drives", true);
     if (field.traits & Advanced)
         json.flag("advanced", true);
-    if (field.traits & Hex)
+    if (limits.hex)
         json.flag("hex", true);
     if (!limits.active)
         json.flag("active", false);
