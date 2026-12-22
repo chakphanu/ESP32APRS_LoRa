@@ -229,6 +229,18 @@ static void checkRetries()
     clearHistory();
 }
 
+// The table holds nine characters of a call. A longer one is another station,
+// even if it starts like the addressee.
+static void checkAckSender()
+{
+    assert(sendAPRSMessage("HS5TQA-12", "hello", false) && slots[0].ack == config.msg_retry);
+    handleIncomingAPRS("HS5TQA-123>APRS::W1AW     :ack1");
+    assert(slots[0].ack == config.msg_retry);
+    handleIncomingAPRS("HS5TQA-12>APRS::W1AW     :ack1");
+    assert(slots[0].ack == -2);
+    clearHistory();
+}
+
 static void checkWeb()
 {
     const std::string body(255, 'A');
@@ -361,6 +373,7 @@ int main()
 {
     checkSnapshots();
     checkRetries();
+    checkAckSender();
     checkCommandsAreText();
     checkWeb();
     checkTooLong();
