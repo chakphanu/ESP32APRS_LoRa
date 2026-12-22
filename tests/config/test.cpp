@@ -10,6 +10,13 @@ static constexpr const char *primary = "/default.cfg";
 static constexpr const char *backup = "/last.cfg";
 static constexpr const char *stage = "/last.tmp";
 
+// With the keys that every settings file has.
+static std::string settingsWith(std::string text)
+{
+    const std::string rest = text.substr(text.find('{') + 1);
+    return "{\"WiFiMode\":1,\"rfMode\":1,\"igateMycall\":\"\"" + std::string(rest.front() == '}' ? "" : ",") + rest;
+}
+
 static Configuration makeRevision(bool newer)
 {
     Configuration value{};
@@ -317,7 +324,7 @@ static void testMessageCommandsStayOff()
     };
     for (const auto &[text, mode] : files)
     {
-        file = text;
+        file = settingsWith(text);
         out.message_commands = CommandMode::Insecure;
         assert(loadConfiguration(primary, out) && out.message_commands == mode);
     }
@@ -341,30 +348,56 @@ static void testBackupSwitchesOff()
     std::string &file = LITTLEFS.files.at(primary);
     const std::string saved = file;
     bool wasOn = false;
-    assert(switchOffMessageCommands(primary, wasOn) && wasOn && file.size() == saved.size() - 3);
+    assert(switchOffMessageCommands(primary, wasOn) == FileCheck::Good && wasOn && file.size() == saved.size() - 3);
     assert(loadConfiguration(primary, out) && out.message_commands == CommandMode::Off && out.at_cmd_mqtt && !std::strcmp(out.msg_mycall, "N0CALL-7"));
     const std::string off = file;
-    assert(switchOffMessageCommands(primary, wasOn) && !wasOn && file == off);
+    assert(switchOffMessageCommands(primary, wasOn) == FileCheck::Good && !wasOn && file == off);
     // Other ways to write the same.
     for (const char *on : {"{ \"cmdOnMsgSigned\" : 1 }", "{\"cmdOnMsgSi\\u0067ned\":true}", "{\"cmdOnMsgSigned\":false,\"cmdOnMsgSigned\":true}",
                            "{\"cmdByMessage\":\"insecure\"}", "{\"cmdByMessage\":\"off\",\"cmdByMessage\":\"insecure\"}",
                            "{\"cmdOnMsgSigned\":true,\"cmdByMessage\":\"signed\"}", "{\"cmdOnMsgSigned\":true,\"cmdByMessage\":null}"})
     {
-        file = on;
-        assert(switchOffMessageCommands(primary, wasOn) && wasOn);
+        file = settingsWith(on);
+        assert(switchOffMessageCommands(primary, wasOn) == FileCheck::Good && wasOn);
         assert(loadConfiguration(primary, out) && out.message_commands == CommandMode::Off);
     }
     file = "{\"cmdOnMsgSigned\":true"; // loadConfiguration() refuses it too.
-    assert(switchOffMessageCommands(primary, wasOn) && !wasOn && file.back() == 'e');
-    assert(!switchOffMessageCommands("/none.cfg", wasOn));
+    assert(switchOffMessageCommands(primary, wasOn) == FileCheck::NotSettings && !wasOn && file.back() == 'e');
+    assert(switchOffMessageCommands("/none.cfg", wasOn) == FileCheck::Failed);
     file = saved;
     LITTLEFS.limit = 100;
-    assert(!switchOffMessageCommands(primary, wasOn));
+    assert(switchOffMessageCommands(primary, wasOn) == FileCheck::Failed);
     LITTLEFS = {};
+}
+
+// Any other JSON would load as a device without a login, and the next save would write
+// it over the good copy.
+static void testOtherJson()
+{
+    const Configuration good = makeRevision(true);
+    for (const char *other : {"{}", "[]", "null", "5", "\"text\"", "true", "{\"a\":1}", "[{\"WiFiMode\":1}]", "", "no JSON",
+                              "{\"WiFiMode\":1,\"rfMode\":1}", "{\"WiFiMode\":1,\"igateMycall\":\"\"}", "{\"rfMode\":1,\"igateMycall\":\"\"}"})
+    {
+        LITTLEFS = {};
+        assert(saveConfiguration(primary, good));
+        const std::string saved = LITTLEFS.files.at(backup);
+        LITTLEFS.files[primary] = other;
+        bool wasOn = true;
+        assert(switchOffMessageCommands(primary, wasOn) == FileCheck::NotSettings && !wasOn && LITTLEFS.files.at(primary) == other);
+        Configuration out{};
+        assert(loadConfiguration(primary, out));
+        assertRevision(out, good);
+        assertPublished(saved);
+        // Without a good copy the live settings stay.
+        LITTLEFS.files = {{primary, other}, {backup, other}};
+        const Configuration live = out;
+        assert(!loadConfiguration(primary, out) && !memcmp(&out, &live, sizeof(out)));
+    }
 }
 
 int main()
 {
+    testOtherJson();
     testMessageCommandsStayOff();
     testBackupSwitchesOff();
     testLegacyAndRecovery();

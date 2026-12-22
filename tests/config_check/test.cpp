@@ -54,7 +54,8 @@ static void load(const std::string &file)
     memset(static_cast<void *>(&config), 0, sizeof(config));
     new (&config) Configuration;
     LITTLEFS = {};
-    LITTLEFS.files["/default.cfg"] = file;
+    // The keys without which it would be no settings file. The ones of the test come later and win.
+    LITTLEFS.files["/default.cfg"] = "{\"WiFiMode\":0,\"rfMode\":0,\"igateMycall\":\"NOCALL\"," + file.substr(1);
     assert(loadConfiguration("/default.cfg", config));
 }
 

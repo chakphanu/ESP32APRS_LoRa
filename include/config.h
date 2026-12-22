@@ -560,9 +560,9 @@ bool saveConfiguration(const char *filename, const Configuration &config);
 bool loadConfiguration(const char *filename, Configuration &config, bool *converted = nullptr);
 // For a settings file from outside. It must not let messages run commands: only the
 // owner allows that, on the web page. wasOn tells that the file is changed now.
-// False if it could not be read or written. A file that is no JSON is left alone,
-// because loadConfiguration() does not take it either.
-bool switchOffMessageCommands(const char *filename, bool &wasOn);
+// NotSettings: the file is left alone, because loadConfiguration() does not take it either.
+enum class FileCheck : uint8_t { Good, NotSettings, Failed };
+FileCheck switchOffMessageCommands(const char *filename, bool &wasOn);
 void loadBootConfiguration();
 // Makes these the settings of a new device, whatever they were. It saves nothing. While
 // other tasks run, fill in a copy and take it over under an Edit.

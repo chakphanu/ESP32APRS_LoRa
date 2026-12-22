@@ -23,7 +23,7 @@ constexpr char uploadStageFile[] = "/cfg-upload.tmp";
 // all run in the AsyncTCP service task. Only that task accesses this owner.
 AsyncWebServerRequest *configUploadOwner = nullptr;
 
-enum class UploadStatus { Idle, Receiving, Ready, Done, Busy, OnTrial, Failed, Reserved };
+enum class UploadStatus { Idle, Receiving, Ready, Done, Busy, OnTrial, Failed, Reserved, NotSettings };
 struct UploadState
 {
     const char *target = nullptr;
@@ -85,7 +85,7 @@ bool switchOffBackup(const char *target)
 {
     bool wasOn;
     return target == config_paths::backupFile || !LITTLEFS.exists(config_paths::backupFile) ||
-           switchOffMessageCommands(config_paths::backupFile, wasOn);
+           switchOffMessageCommands(config_paths::backupFile, wasOn) != FileCheck::Failed;
 }
 
 void publishUpload(AsyncWebServerRequest *request, UploadState &state)
@@ -95,8 +95,9 @@ void publishUpload(AsyncWebServerRequest *request, UploadState &state)
     File staged = LITTLEFS.open(uploadStageFile, FILE_READ);
     const bool complete = staged && state.size != 0 && staged.size() == state.size;
     staged.close();
-    if (!complete || !switchOffMessageCommands(uploadStageFile, state.switchedOff))
-        return failUpload(request, state, UploadStatus::Failed);
+    const FileCheck check = complete ? switchOffMessageCommands(uploadStageFile, state.switchedOff) : FileCheck::Failed;
+    if (check != FileCheck::Good)
+        return failUpload(request, state, check == FileCheck::NotSettings ? UploadStatus::NotSettings : UploadStatus::Failed);
 
     {
         const signed_at::OwnerActs owner;
@@ -253,6 +254,8 @@ void finishUpload(AsyncWebServerRequest *request)
     }
     else if (state && state->status == UploadStatus::Reserved)
         request->send(409, "text/plain", "File reserved for configuration staging");
+    else if (state && state->status == UploadStatus::NotSettings)
+        request->send(400, "text/plain", "This is not a settings file of this device. Nothing has changed");
     else
         request->send(500, "text/plain", "File upload failed");
 }

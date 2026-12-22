@@ -122,6 +122,11 @@ puts them right. The file changes with the next save.
 The web pages now take GPIO 9 and 10 of an ESP32 if its flash does not need them, and refuse the
 pins of the PSRAM: 16 and 17 on a T-Beam, 33 to 37 on a T-Beam 1W and other boards with octal PSRAM.
 
+### Only a settings file is taken as one
+
+An upload of `default.cfg` or `last.cfg` is refused with a reason if it is damaged or is another JSON file.
+The device used to take it and to start without its settings, even though it had a good copy.
+
 ### AT+WIFI? names the right mode
 
 It used to answer `Mode:STA` for the own network of the device and `Mode:AP` for a client.

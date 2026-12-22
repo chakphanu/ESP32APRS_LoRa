@@ -6,4 +6,5 @@ struct Configuration
     const char *http_password;
 };
 extern Configuration config;
-bool switchOffMessageCommands(const char *filename, bool &wasOn);
+enum class FileCheck { Good, NotSettings, Failed };
+FileCheck switchOffMessageCommands(const char *filename, bool &wasOn);

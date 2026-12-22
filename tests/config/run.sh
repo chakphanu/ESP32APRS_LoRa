@@ -43,7 +43,7 @@ while read -r line; do
     "${CXX:-c++}" $flags -I. -I"$tmp" -I"$json" -I../../include -c ../../src/config/file.cpp -o "$tmp/config.o" &
     "${CXX:-c++}" $flags -I. -I"$tmp" -I"$json" -I../../include -I../../src -c ../../src/config/json_fields.cpp -o "$tmp/json.o" &
     "${CXX:-c++}" $flags -I. -I"$tmp" -I"$json" -I../../include -c sensor_units.cpp -o "$tmp/test.o" &
-    "${CXX:-c++}" $flags -I. -I"$tmp" -I../../include -c golden.cpp -o "$tmp/golden.o" &
+    "${CXX:-c++}" $flags -I. -I"$tmp" -I"$json" -I../../include -I../../src/config -c golden.cpp -o "$tmp/golden.o" &
     "${CXX:-c++}" $flags -I. -I../../include -c ../../src/config/sensor_units.cpp -o "$tmp/units.o"
     wait
     "${CXX:-c++}" $flags "$tmp/defaults.o" "$tmp/board_defaults.o" "$tmp/config.o" "$tmp/json.o" "$tmp/test.o" "$tmp/units.o" -o "$tmp/factory"

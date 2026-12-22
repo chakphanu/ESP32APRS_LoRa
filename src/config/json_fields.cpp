@@ -690,6 +690,15 @@ bool fromJson(const JsonDocument &doc, Configuration &config)
     return convertOldFile(doc, config);
 }
 
+// Every version since the first one with such a file has written these keys.
+bool isSettingsFile(const JsonDocument &doc)
+{
+    for (const char *key : {"WiFiMode", "rfMode", "igateMycall"})
+        if (doc[key].isNull())
+            return false;
+    return true;
+}
+
 // "cmdOnMsg" of older firmware was on by default and let any station run commands. A
 // saved true there says nothing about what the owner wants, so it is not read.
 CommandMode commandModeOf(const JsonDocument &doc)

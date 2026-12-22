@@ -220,30 +220,32 @@ bool saveConfiguration(const char *filename, const Configuration &config)
     return false;
 }
 
-bool switchOffMessageCommands(const char *filename, bool &wasOn)
+FileCheck switchOffMessageCommands(const char *filename, bool &wasOn)
 {
     wasOn = false;
     File file = LITTLEFS.open(filename, FILE_READ);
     if (!file)
-        return false;
+        return FileCheck::Failed;
     JsonDocument doc;
     const DeserializationError error = deserializeJson(doc, file);
     file.close();
-    if (error)
-        return error != DeserializationError::NoMemory;
+    if (error == DeserializationError::NoMemory)
+        return FileCheck::Failed;
+    if (error || !fw::settings::isSettingsFile(doc))
+        return FileCheck::NotSettings;
     if (fw::settings::commandModeOf(doc) == fw::CommandMode::Off)
-        return true;
+        return FileCheck::Good;
     fw::settings::switchOffCommands(doc);
     file = LITTLEFS.open(filename, FILE_WRITE);
     if (!file)
-        return false;
+        return FileCheck::Failed;
     ConfigStageWriter writer(file);
     serializeJson(doc, writer);
     const bool drained = writer.drain();
     file.flush();
     file.close();
     wasOn = true;
-    return drained && verifyConfigFile(filename, measureJson(doc));
+    return drained && verifyConfigFile(filename, measureJson(doc)) ? FileCheck::Good : FileCheck::Failed;
 }
 
 // Loads the configuration from a file
@@ -269,6 +271,11 @@ static bool loadConfigFile(const char *filename, Configuration &config, size_t &
         if (error)
         {
             log_d("Failed to read file, using default configuration");
+            return false;
+        }
+        if (!fw::settings::isSettingsFile(doc))
+        {
+            log_e("%s is no settings file", filename);
             return false;
         }
 

@@ -5,6 +5,7 @@
 //   fresh    the settings before any file is loaded
 #include "config.h"
 #include "LITTLEFS.h"
+#include "json_fields.h"
 #include <ctime>
 #include <iostream>
 #include <new>
@@ -32,7 +33,16 @@ bool load(const std::string &file, bool &converted)
 {
     LITTLEFS = {};
     LITTLEFS.files[primary] = file;
-    return loadConfiguration(primary, config, &converted);
+    JsonDocument doc;
+    if (deserializeJson(doc, file))
+        return false;
+    const bool complete = fw::settings::isSettingsFile(doc);
+    if (loadConfiguration(primary, config, &converted) != complete)
+        return false;
+    // Without one of the keys that tell a settings file, only the values are of interest.
+    if (!complete)
+        converted = fw::settings::fromJson(doc, config);
+    return true;
 }
 
 // Changes when a value lands in another member, also if save and load agree about it.

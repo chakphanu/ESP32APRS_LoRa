@@ -6,6 +6,7 @@
 #include <algorithm>
 #define log_d(...) ((void)0)
 #define log_w(...) ((void)0)
+#define log_e(...) ((void)0)
 using StaticSemaphore_t = bool;
 using SemaphoreHandle_t = bool *;
 constexpr int portMAX_DELAY = 1, pdTRUE = 1;

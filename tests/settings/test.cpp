@@ -523,12 +523,12 @@ static void testOldFiles()
     for (const Case &old : cases)
         for (const bool second : {false, true})
         {
-            std::string file = "{" + std::string(old.file) + "}";
+            std::string file = "{" + std::string(old.file) + "}"; // and the keys of every settings file
             if (second)
                 for (size_t from = 0; (from = file.find("\"rf", from)) != std::string::npos; from += 4)
                     file.insert(from + 3, "1");
             LITTLEFS = {};
-            LITTLEFS.files["/default.cfg"] = file;
+            LITTLEFS.files["/default.cfg"] = "{\"WiFiMode\":0,\"rfMode\":0,\"igateMycall\":\"NOCALL\"," + file.substr(1);
             Configuration config{};
             assert(loadConfiguration("/default.cfg", config));
             RadioConfig &radio = second ? config.rf1 : config.rf;

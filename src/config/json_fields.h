@@ -13,6 +13,9 @@ void toJson(const Config_Struct &config, JsonDocument &doc);
 // version has written it in another way, so that it should be saved once.
 bool fromJson(const JsonDocument &doc, Config_Struct &config);
 
+// Whether this is a settings file at all, and not some other JSON.
+bool isSettingsFile(const JsonDocument &doc);
+
 // Which commands of messages the file allows.
 CommandMode commandModeOf(const JsonDocument &doc);
 void switchOffCommands(JsonDocument &doc);

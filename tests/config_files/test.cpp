@@ -10,14 +10,16 @@
 fs::LITTLEFSFS LITTLEFS;
 Configuration config{"user", "password"};
 static bool checkWorks = true, backupWorks = true;
-bool switchOffMessageCommands(const char *path, bool &wasOn)
+FileCheck switchOffMessageCommands(const char *path, bool &wasOn)
 {
     String &file = LITTLEFS.files.at(path);
     const size_t at = file.find("true");
     wasOn = at != String::npos;
     if (wasOn)
         file.replace(at, 4, "false");
-    return checkWorks && (backupWorks || String(path) != "/last.cfg");
+    if (file.find("no settings") != String::npos)
+        return FileCheck::NotSettings;
+    return checkWorks && (backupWorks || String(path) != "/last.cfg") ? FileCheck::Good : FileCheck::Failed;
 }
 
 static fw::settings::SaveSlot<int> slot;
@@ -326,11 +328,11 @@ static void switchInBackup()
     reset();
     LITTLEFS.files[backup] = "{\"on\":true}";
     AsyncWebServerRequest text, last;
-    chunk(text, "default.cfg", 0, "no JSON", true);
+    chunk(text, "default.cfg", 0, newValue, true);
     LITTLEFS.onRename = [] { assert(LITTLEFS.files.at(backup) == "{\"on\":false}"); };
     reply(text, 200);
     LITTLEFS.onRename = nullptr;
-    assert(text.responseText.find("switched on") == std::string::npos && LITTLEFS.files.at(primary) == "no JSON");
+    assert(text.responseText.find("switched on") == std::string::npos && LITTLEFS.files.at(primary) == newValue);
     LITTLEFS.files.erase(backup);
     chunk(last, "default.cfg", 0, newValue, true);
     reply(last, 200);
@@ -346,6 +348,25 @@ static void switchInBackup()
     chunk(other, "note.txt", 0, "true", true);
     reply(other, 200);
     assert(LITTLEFS.files.at("/note.txt") == "true");
+}
+
+// A wrong file does not get in the way of a good one, and the user hears why.
+static void otherFileAsSettings()
+{
+    for (const char *name : {"default.cfg", "last.cfg"})
+    {
+        reset();
+        AsyncWebServerRequest wrong, good;
+        chunk(wrong, name, 0, "no settings", true);
+        reply(wrong, 400);
+        assert(wrong.responseText.find("not a settings file") != String::npos);
+        oldFilesIntact();
+        // A backup that is no settings file cannot switch anything on.
+        LITTLEFS.files[backup] = "no settings";
+        chunk(good, name, 0, newValue, true);
+        reply(good, 200);
+        assert(LITTLEFS.files.at("/" + String(name)) == newValue);
+    }
 }
 
 static void ordinaryUpload()
@@ -458,6 +479,7 @@ int main(int argc, char **argv)
         {"ordinary", ordinaryUpload}, {"ordinary_failure", ordinaryFailure},
         {"reserved", reservedStagingFiles}, {"invalid_names", invalidFileNames},
         {"refused", refusedUpload}, {"trial", trialRunning}, {"switch", switchInBackup},
+        {"other_file", otherFileAsSettings},
     };
     for (const auto &test : tests)
     {
