@@ -53,7 +53,7 @@ unsigned long mitiWifiTimeout = 0;
 int8_t currentAPIndex = -1;
 unsigned long lastAPCheck = 0;
 
-// Set when the web UI saves new WiFi station settings, applied by taskNetwork
+// Set when the web UI saves new WiFi settings, applied by taskNetwork
 static std::atomic<uint32_t> wifiConfigChangedTime{0};
 static std::atomic<bool> wifiConfigChanged{false};
 
@@ -114,6 +114,16 @@ void wifiConfigApplyRequest()
     wifiConfigChanged = true;
 }
 
+// Starts the own network when its interface is new, and gives it the name and the
+// password of the settings. Without a change its clients stay connected.
+static void startAccessPoint(bool fresh)
+{
+    WiFi.AP.begin();
+    if (fresh)
+        WiFi.AP.config(ap_ip, ap_ip, ap_mask, ap_leaseStart, ap_dns);
+    WiFi.AP.create(config.wifi_ap_ssid, config.wifi_ap_pass);
+}
+
 // Apply WiFi station/AP mode changes without rebooting
 static void wifiApplyConfig()
 {
@@ -123,6 +133,7 @@ static void wifiApplyConfig()
     mitiWifiTimeout = 0;
 
     uint8_t wifiMode = wifiModeEffective();
+    const bool hadAccessPoint = WiFi.getMode() & WIFI_MODE_AP;
     if (wifiMode & WIFI_STA_FIX)
     {
         // Keep a working connection only if it still matches the saved settings
@@ -163,6 +174,11 @@ static void wifiApplyConfig()
         if (WiFi.getMode() != mode)
             WiFi.mode(mode);
     }
+    // The driver would open a network of its own name without a password.
+    if (wifiMode & WIFI_AP_FIX)
+        startAccessPoint(!hadAccessPoint);
+    if (wifiMode & WIFI_AP_STA_FIX)
+        WiFi.setTxPower((wifi_power_t)config.wifi_power);
 }
 
 static void wifiConnection()
@@ -259,9 +275,7 @@ void taskNetwork(void *pvParameters)
         log_d("%s", WiFi.softAPIP().toString().c_str());
 #endif
         // Start the Access Point
-        WiFi.AP.begin();
-        WiFi.AP.config(ap_ip, ap_ip, ap_mask, ap_leaseStart, ap_dns);
-        WiFi.AP.create(config.wifi_ap_ssid, config.wifi_ap_pass);
+        startAccessPoint(true);
         if (!WiFi.AP.waitStatusBits(ESP_NETIF_STARTED_BIT, 1000))
         {
             if (auto *console = fw::bus::consoleStream())

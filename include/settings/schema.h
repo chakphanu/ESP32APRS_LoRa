@@ -24,7 +24,7 @@ struct Options
 };
 
 // What else is true of a field. A row of a table adds up the ones it needs.
-enum Trait : uint8_t
+enum Trait : uint16_t
 {
     Whole = 1,    // no digits after the point
     Drives = 2,   // the limits of other fields depend on this one
@@ -33,6 +33,8 @@ enum Trait : uint8_t
     Call = 16,    // a call sign: 3 or more letters and digits, stored in upper case
     Symbol = 32,  // an APRS symbol: the table or an overlay, then the code
     Ssid = 64,    // of the call sign in the field before; both have at most 9 characters
+    Needed = 128, // a text that must not be empty
+    Digits = 256, // a text of digits only
 };
 
 struct Field
@@ -40,8 +42,10 @@ struct Field
     const char *key;  // the name in JSON, and the key of the label on the page
     const char *unit; // nullptr without a unit
     Kind kind;
-    float min, max; // the widest range, which fits the type; narrow() may reduce it
-    uint8_t traits;
+    // The widest range, which fits the type; narrow() may reduce it. Of a text the
+    // lengths that are allowed besides an empty one; a max of 0 is the size.
+    float min, max;
+    uint16_t traits;
     Store store;
     uint16_t offset, size; // in the draft
 };

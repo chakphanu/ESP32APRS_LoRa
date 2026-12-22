@@ -6,7 +6,7 @@ import { text, states } from "./text.js";
 const pages = [
   ["dashboard", "DashBoard"], ["messages", "MSG"], ["packets"], ["gnss"], ["radio"], ["igate"], ["digi"],
   ["tracker"], ["wx"], ["tlm"], ["sensor"], ["vpn", "VPN"], ["mqtt", "MQTT"],
-  ["wifi", "WiFi"], ["mod", "MOD"], ["system", "System"], ["files", "File"], ["about", "About"],
+  ["wifi"], ["mod", "MOD"], ["system", "System"], ["files", "File"], ["about", "About"],
 ];
 const start = "packets";
 

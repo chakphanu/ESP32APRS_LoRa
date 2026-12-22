@@ -46,17 +46,19 @@ Issue assignText(const Field &field, void *draft, const Value &value)
     if (value.type != Value::Type::Text && value.type != Value::Type::Null)
         return Issue::WrongType;
     const size_t length = std::strlen(text);
-    if (length >= field.size)
+    if (length >= field.size || (field.max && length > field.max))
         return Issue::TooLong;
     const bool call = field.traits & Call, symbol = field.traits & Symbol;
-    if ((call || symbol) && !length)
+    if ((call || symbol || field.traits & Needed) && !length)
         return Issue::Missing;
     if (symbol && !isSymbol(text, length))
         return Issue::BadText;
     for (const char *c = text; *c; ++c)
         if (call ? !isLetter(*c) && !(*c >= '0' && *c <= '9') : static_cast<unsigned char>(*c) < 0x20 || *c == 0x7f)
             return Issue::BadText;
-    if (call && length < 3)
+        else if (field.traits & Digits && !(*c >= '0' && *c <= '9'))
+            return Issue::BadText;
+    if (length && length < (call ? 3 : field.min))
         return Issue::TooShort;
     // Clear the rest, because tagOf() reads the whole array.
     char *target = static_cast<char *>(draft) + field.offset;

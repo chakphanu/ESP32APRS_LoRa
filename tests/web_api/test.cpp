@@ -137,7 +137,7 @@ static void testRadio()
     assert(has(both, ",\"radio2\":\"listening\",\"radio2_code\":-13,\"radio2_rx_only\":true,\"radio2_pending\":false}"));
     assert(has(get("/api/v1/system"), "\"radio2\":true"));
 #else
-    assert(!has(both, "radio2") && has(get("/api/v1/system"), "\"radio2\":false"));
+    assert(!has(both, "radio2") && has(get("/api/v1/system"), "\"radio2\":false") && has(get("/api/v1/system"), "\"bluetooth\":true"));
 #endif
     // The page has words for each of these names.
     const char *names[] = {"off", "listening", "paused", "transmitting", "failed"};
@@ -241,7 +241,7 @@ int main()
     // The longest host name, without an end and with every byte escaped.
     std::memset(config.host_name, 1, sizeof(config.host_name));
     const std::string longest = get("/api/v1/system");
-    assert(has(longest, "\\u0001\",\"version\"") && has(longest, "\"vpn\":true,\"mqtt\":true,\"radio2\":"));
+    assert(has(longest, "\\u0001\",\"version\"") && has(longest, "\"vpn\":true,\"mqtt\":true,\"bluetooth\":true,\"radio2\":"));
     std::strcpy(config.host_name, "my \"node\"");
 
     assert(get("/api/v1/state") == "{\"igate\":false,\"digi\":false,\"wx\":false,\"tracker\":false,\"aprs_is\":false,"

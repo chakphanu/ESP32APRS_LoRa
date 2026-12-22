@@ -62,6 +62,11 @@ bool describeSystem(JsonObject &json, const Shown &shown)
 #else
     json.flag("mqtt", false);
 #endif
+#ifdef BLUETOOTH
+    json.flag("bluetooth", true);
+#else
+    json.flag("bluetooth", false);
+#endif
 #ifdef RF2
     json.flag("radio2", true);
 #else

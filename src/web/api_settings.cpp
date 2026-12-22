@@ -7,6 +7,7 @@
 #include "aprs/task.h"
 #include "config.h"
 #include "config_persistence.h"
+#include "network/wifi.h"
 #include "sensors/lifecycle.h"
 #include "settings/groups.h"
 #include <Arduino.h>
@@ -39,6 +40,7 @@ struct Binding
     // size of the rows the group knows where each one is.
     uint8_t rows = 0;
     uint16_t rowSize = 0;
+    void (*apply)() = nullptr; // brings a change into use, after it was saved
 };
 
 const Binding bindings[] = {
@@ -66,6 +68,12 @@ const Binding bindings[] = {
     {"telemetry", telemetryGroup, &config, SystemTelemetry},
     {"telemetry_number", telemetryNumberGroup, &config, SystemTelemetry, false, telemetryNumbers},
     {"telemetry_bit", telemetryBitGroup, &config, SystemTelemetry, false, telemetryBits},
+    {"wifi", wifiGroup, &config, 0, false, 0, 0, wifiConfigApplyRequest},
+    {"wifi_station", wifiStationGroup, config.wifi_sta, 0, false, 5, sizeof(wifiSTA), wifiConfigApplyRequest},
+    {"wifi_own", wifiOwnGroup, &config, 0, false, 0, 0, wifiConfigApplyRequest},
+#ifdef BLUETOOTH
+    {"bluetooth", bluetoothGroup, &config, 0},
+#endif
 };
 
 // Tags of an earlier boot are not valid, and a tag tells nothing about a secret.
@@ -124,7 +132,7 @@ size_t Reply::describe(unsigned index)
             json.flag("set", length > 0);
         else
             json.text("value", text, length);
-        json.number("max", field.size - 1);
+        json.number("max", field.max ? field.max : field.size - 1);
         return json.finish();
     }
     const double value = numberOf(field, draft);
@@ -303,7 +311,10 @@ void save(AsyncWebServerRequest *request, const std::shared_ptr<Reply> &reply)
         return sendChanged(request, reply);
     reply->saved = fw::settings::save();
     reply->stored = true;
-    reply->tag = tagOf(reply->binding.group, reply->draft, salt);
+    const uint32_t now = tagOf(reply->binding.group, reply->draft, salt);
+    if (now != reply->tag && reply->binding.apply)
+        reply->binding.apply();
+    reply->tag = now;
     sendReply(request, reply, 200);
 }
 

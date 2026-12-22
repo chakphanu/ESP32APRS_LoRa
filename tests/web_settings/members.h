@@ -134,5 +134,17 @@ inline std::vector<Member> membersOf(Configuration &c)
         if (filter == &c.rf2inetFilter)
             bit("pass_all", *filter, FILTER_ENABLE_ALL);
     }
+    path = "wifi";
+    bit("enable", c.wifi_mode, WIFI_STA_FIX), add("wifi_power", c.wifi_power);
+    for (unsigned row = 0; row < 5; ++row)
+    {
+        path = "wifi_station/" + std::to_string(row + 1);
+        add("enable", c.wifi_sta[row].enable), add("network", c.wifi_sta[row].wifi_ssid), add("wifi_password", c.wifi_sta[row].wifi_pass);
+    }
+    path = "wifi_own";
+    bit("enable", c.wifi_mode, WIFI_AP_FIX), add("network", c.wifi_ap_ssid), add("wifi_password", c.wifi_ap_pass);
+    path = "bluetooth";
+    add("enable", c.bt_master), add("bt_mode", c.bt_mode), add("bt_name", c.bt_name), add("bt_pin", c.bt_pin);
+    add("bt_service", c.bt_uuid), add("bt_receive", c.bt_uuid_rx), add("bt_send", c.bt_uuid_tx);
     return all;
 }

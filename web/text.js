@@ -22,7 +22,7 @@ export const text = {
   // By the quality number of the GGA sentence.
   qualities: ["No fix", "GPS", "DGPS", "PPS", "RTK fixed", "RTK float", "Estimated", "Manual", "Simulation"],
 
-  save: "Save", undo: "Undo", again: "Try again", saving: "Saving...", saved: "Saved", unchanged: "(unchanged)", advanced: "Advanced",
+  save: "Save", undo: "Undo", again: "Try again", saving: "Saving...", saved: "Saved", unchanged: "(unchanged)", notSet: "(none)", removed: "(removed)", remove: "Remove", advanced: "Advanced",
   notSaved: "In use now, but not saved: it is lost after a restart. Save again.",
   savedPart: "Saved, except what you changed meanwhile.",
   radio1: "Radio 1", radio2: "Radio 2", transmit: "Transmission", presets: "Fill in:", output: "Output with the amplifier:",
@@ -50,6 +50,16 @@ export const text = {
 
   aisServer: "Server for AIS", aisHelp: "Ships are sent to an APRS-IS server of their own. It replaces the server of the IGate.",
   presentServer: "Present server:", useAisServer: "Use",
+
+  reach: "How to reach the device", reachOwn: "This browser is in the network of the device itself, at",
+  reachJoined: "This browser reaches the device at",
+  reachHelp: "If you lose the device, press its reset button or switch it off and on. Its own network is then on for at least a minute, also when it is off below. Join it and open",
+  joinNetworks: "WiFi", networks: "Networks to join", network: "Network", ownNetwork: "Own network of the device", bluetooth: "Bluetooth",
+  networksHelp: "The device joins one of the networks that are on.",
+  joinWarning: "Used at once. The device may leave the present network, and then this page no longer answers. It gets another address in another network: the display or the router shows it. See above for the case that no network works.",
+  ownWarning: "Used at once. You are in this network and lose the connection. Join it again and open the page:",
+  ownOffWarning: "Used at once. You are in this network and lose the connection. The device can then only be reached in a network that it has joined.",
+  afterRestart: "Bluetooth uses the change after a restart.",
 };
 
 // The short labels of the state at the top of the menu.
@@ -121,6 +131,8 @@ export const labels = {
   telemetry_every: "Send telemetry", pass_message: "Messages", pass_position: "Positions", pass_object: "Objects", pass_item: "Items",
   pass_weather: "Weather", pass_telemetry: "Telemetry", pass_status: "Status", pass_query: "Queries", pass_buoy: "Buoys", pass_mice: "Mic-E positions", pass_thirdparty: "Packets of another network", pass_all: "Everything",
   sensor: "Sensor", precision: "Precision", offset: "Offset",
+  wifi_power: "WiFi power", network: "Name of the network", wifi_password: "Password",
+  bt_mode: "Data", bt_name: "Name of the device", bt_pin: "PIN", bt_service: "UUID of the service", bt_receive: "UUID for receiving", bt_send: "UUID for sending",
   tx_timeslot: "Pause between transmissions", server: "Server", port: "Port",
 };
 export const helps = {
@@ -154,6 +166,8 @@ export const helps = {
   telemetry_every: "0 sends none, 1 with every position, 5 with every fifth.", precision: "Digits after the point.",
   offset: "Added to the reading, so that it is not below zero.",
   pass_mice: "Short reports of trackers. They also pass as positions.", pass_thirdparty: "Packets that a gateway has packed into its own.",
+  wifi_password: "8 to 62 characters. An empty one means a network without a password.",
+  bt_pin: "6 digits. Without one everybody can connect.",
   rain_24h: "Only for the log. A report does not carry it.", rain_midnight: "Only for the log. A report does not carry it.",
 };
 export const issues = {
@@ -166,6 +180,7 @@ export const choices = {
   counter: ["None", "Packets heard", "Packets to the Internet", "Packets to the radio", "Packets repeated", "Packets dropped", "Free memory",
     "Battery voltage", "CPU temperature", "WiFi signal", "Modem signal"],
   state: ["None", "IGate on", "Digipeater on", "Weather station on", "Not used", "Connected to APRS-IS", "VPN connected", "Modem connected", "MQTT connected"],
+  bt_mode: ["None", "TNC2", "KISS"],
   mice_type: ["Emergency", "Priority", "Special", "Committed", "Returning", "In service", "En route", "Off duty", "Off, no Mic-E"],
   path: ["Off", "DST-TRACE 1", "DST-TRACE 2", "DST-TRACE 3", "DST-TRACE 4", "TRACE1-1", "TRACE2-2", "TRACE3-3", "WIDE1-1",
     "RFONLY", "RELAY", "GATE", "ECHO", "User defined 1", "User defined 2", "User defined 3", "User defined 4"],

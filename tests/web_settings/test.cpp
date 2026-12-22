@@ -22,6 +22,13 @@ static unsigned saves = 0, sensorResets = 0;
 static int32_t typeAtReset = -1;
 static uint8_t asked = 0; // of the reports
 void reportAgain(uint8_t reports) { asked |= reports; }
+static unsigned wifiChanges = 0;
+void wifiConfigApplyRequest()
+{
+    // The network may go away soon after this, so the change is saved before.
+    assert(!settingsHeld && saves);
+    ++wifiChanges;
+}
 static AsyncWebServer &server = *new AsyncWebServer(80);
 
 void fw::power::noteStandbyActivity() {}
@@ -290,6 +297,10 @@ static std::string another(JsonObjectConst field, unsigned n)
 {
     const std::string key = field["key"];
     const JsonVariantConst value = field["value"];
+    if (field["set"].is<bool>())
+        return n ? "" : key == "bt_pin" ? "\"012345\"" : "\"Z9Z9Z9Z9\"";
+    if (field["max"] == 36)
+        return n ? "" : "\"0000abcd-ba2a-46c9-ae49-01b0961f68bb\"";
     if (value.is<bool>())
         return n ? "" : value.as<bool>() ? "false" : "true";
     if (value.is<const char *>())
@@ -390,7 +401,7 @@ static void testLogin()
     for (const char *group : {"radio", "radio2", "transmit", "server", "weather", "weather_sources", "sensor/1", "igate", "igate_beacon",
                               "igate_channel/1", "rf_to_inet", "inet_to_rf", "digi", "digi_beacon", "digi_channel/1",
                               "digi_filter", "tracker", "tracker_position", "tracker_channel/1", "telemetry",
-                              "telemetry_number/1", "telemetry_bit/8", "none"})
+                              "telemetry_number/1", "telemetry_bit/8", "wifi", "wifi_station/1", "wifi_own", "bluetooth", "none"})
         for (const std::string &headers : {std::string(), std::string("Authorization: Basic admin:no\r\n")})
         {
             assert(talk(request("GET " + api + group, headers)).status == 401);
@@ -418,7 +429,7 @@ static void testRead()
     assert(get("transmit").has("\"value\":2000"));
     // Every group, for the check of the keys.
     for (const char *group : {"weather", "weather_sources", "sensor/1", "igate", "igate_beacon", "igate_channel/1", "rf_to_inet", "digi", "digi_beacon", "tracker",
-                              "tracker_position", "telemetry", "telemetry_number/5", "telemetry_bit/1"})
+                              "tracker_position", "telemetry", "telemetry_number/5", "telemetry_bit/1", "wifi", "wifi_station/5", "wifi_own", "bluetooth"})
         assert(get(group).status == 200);
     for (const char *path : {"none", "radio/none", "radio/check/more", "", "radi", "radio2x"})
         assert(get(path).status == 404);
@@ -620,6 +631,49 @@ static void testSecretField()
     assert(talk(request("GET " + api + "secret", "")).status == 401);
 }
 
+// The networks, and what a change of them starts.
+static void testWifi()
+{
+    std::strcpy(config.wifi_ap_ssid, "Own");
+    std::strcpy(config.wifi_ap_pass, "hunter22");
+    std::strcpy(config.wifi_sta[1].wifi_ssid, "Shack");
+    std::strcpy(config.wifi_sta[1].wifi_pass, "hunter23");
+    config.wifi_mode = WIFI_AP_FIX;
+    config.wifi_power = 44;
+    config.bt_pin = 1234;
+    saves = wifiChanges = 0;
+    for (const char *group : {"wifi_own", "wifi_station/2", "bluetooth"})
+        for (const Answer &answer : {get(group), check(group, "{}"), patch(group, get(group).tag(), "{}"), patch(group, "0", "{}")})
+            assert(answer.has("\"set\":true") && !answer.has("hunter") && !answer.has("1234"));
+    assert(!wifiChanges);
+
+    assert(patch("wifi", get("wifi").tag(), "{\"enable\":true,\"wifi_power\":78}").status == 200);
+    assert(config.wifi_mode == WIFI_AP_STA_FIX && config.wifi_power == 78 && wifiChanges == 1);
+    assert(patch("wifi", get("wifi").tag(), "{\"wifi_power\":77}").status == 422 && wifiChanges == 1);
+    assert(patch("wifi_own", get("wifi_own").tag(), "{\"enable\":false}").status == 200 && config.wifi_mode == WIFI_STA_FIX && wifiChanges == 2);
+    assert(!std::strcmp(config.wifi_ap_pass, "hunter22") && !std::strcmp(config.wifi_ap_ssid, "Own"));
+    // The driver would not start a network like these.
+    assert(patch("wifi_own", get("wifi_own").tag(), "{\"wifi_password\":\"short\"}").has("\"issue\":\"too_short\""));
+    assert(patch("wifi_own", get("wifi_own").tag(), "{\"network\":\"\"}").has("\"issue\":\"missing\""));
+    assert(patch("wifi_own", get("wifi_own").tag(), "{\"wifi_password\":\"\"}").status == 200 && !config.wifi_ap_pass[0]);
+    assert(patch("wifi_station/2", get("wifi_station/2").tag(), "{\"network\":\"Club\"}").status == 200 && wifiChanges == 4);
+    assert(!std::strcmp(config.wifi_sta[1].wifi_ssid, "Club") && !std::strcmp(config.wifi_sta[1].wifi_pass, "hunter23") && !config.wifi_sta[0].wifi_ssid[0]);
+    // A change that could not be saved is in use all the same.
+    saveWorks = false;
+    assert(patch("wifi", get("wifi").tag(), "{\"wifi_power\":8}").has("\"saved\":false") && wifiChanges == 5);
+    saveWorks = true;
+
+    assert(get("bluetooth").field("bt_pin") == "{\"key\":\"bt_pin\",\"set\":true,\"max\":6}");
+    for (const char *pin : {"12345", "1234567", "12345a", "-12345"})
+        assert(patch("bluetooth", get("bluetooth").tag(), std::string("{\"bt_pin\":\"") + pin + "\"}").status == 422 && config.bt_pin == 1234);
+    config.bt_pin = 4000000000u; // from an AT command
+    assert(patch("bluetooth", get("bluetooth").tag(), "{\"enable\":true}").status == 200 && config.bt_pin == 4000000000u);
+    assert(patch("bluetooth", get("bluetooth").tag(), "{\"bt_pin\":\"001234\"}").status == 200 && config.bt_pin == 1234);
+    assert(patch("bluetooth", get("bluetooth").tag(), "{\"bt_pin\":null}").status == 200 && !config.bt_pin && wifiChanges == 5);
+    assert(patch("bluetooth", get("bluetooth").tag(), "{\"bt_send\":\"0000abcd\"}").has("\"issue\":\"too_short\""));
+    reset();
+}
+
 // Nothing of the other settings gets into an answer.
 static void testSecrets()
 {
@@ -665,6 +719,7 @@ int main()
     testOneBody();
     testChangedMeanwhile();
     testSecretField();
+    testWifi();
     testSecrets();
     std::cerr << "Settings API passed\n";
 }

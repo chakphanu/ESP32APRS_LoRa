@@ -43,7 +43,7 @@ paths = re.search(r"#define PATH_LEN (\d+)", Path("../../include/webservice.h").
 ports = [int(n) for n in re.findall(r"^#define PORT_\w+\s+(\d+)", sensor, re.M)]
 types = [int(n) for n in re.findall(r"^#define SENSOR_(?!NAME_NUM|PORT_NUM)\w+\s+(\d+)", sensor, re.M)]
 assert ports == list(range(len(ports))) and types == list(range(len(types)))
-assert choices == {"counter": 11, "state": 9, "mice_type": 9, "path": int(paths), "type": len(types), "input": len(ports)}, choices
+assert choices == {"counter": 11, "state": 9, "bt_mode": 3, "mice_type": 9, "path": int(paths), "type": len(types), "input": len(ports)}, choices
 assert modules["sensor.js"].count("[\"") == len(types) - 1
 entries = dict(re.findall(r'\["(\w+)"(?:, "(\w+)")?\]', app))
 assert len(entries) > 10
@@ -54,6 +54,8 @@ old = Path("../../src/web/webservice.cpp").read_text(encoding="utf-8", errors="r
 tabs = set(re.findall(r"tabName == '(\w+)'", old))
 for name, tab in entries.items():
     assert (tab in tabs) if tab else (name + ".js" in modules), name
+own = re.search(r"IPAddress ap_ip\((.*?)\);", Path("../../src/main.cpp").read_text(encoding="utf-8", errors="replace"))[1]
+assert '"%s"' % own.replace(", ", ".") in modules["reach.js"], own
 assert tabs == set(entries.values()) - {""}, "a page is reachable from only one menu"
 for file in re.findall(r'from "\./([\w.]+)"', code) + re.findall(r'(?:src|href)="/([\w.]+)"', (web / "app.html").read_text()):
     assert (web / file).is_file(), file

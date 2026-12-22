@@ -39,7 +39,7 @@ function put(node, field, value, nameOf) {
     if (node.shown !== shown) node.replaceChildren(...all.map(([option, name]) => h("option", { value: option }, name)));
     node.shown = shown;
   } else if (node.type === "number") Object.assign(node, { min: field.min, max: field.max, step: field.step || "any" });
-  if ("set" in field) node.placeholder = field.set ? text.unchanged : "";
+  if ("set" in field) node.placeholder = value === "" ? text.removed : field.set ? text.unchanged : text.notSet;
   const words = String((field.hex ? toHex(value) : value) ?? "");
   if (node.value !== words) node.value = words;
 }
@@ -54,26 +54,33 @@ function read(node, field) {
 // onEdit(key, now) may give other values that fit to the one the user entered. They
 // do not replace what the user has entered too.
 // nameOf(option) gives the words for an option. Without a title there is no card.
+// warn(value) gives what the user must know before saving the present changes.
 // note(key, words) replaces the words for a refused value that is stored.
-export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {}, nameOf = String } = {}) {
+export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {}, nameOf = String, warn = () => "" } = {}) {
   const path = "settings/" + group;
   const rows = new Map(), edits = new Map(), entered = new Set();
   let tag, busy = false;
   const save = h("button", { className: "primary", disabled: true }, text.save);
   const undo = h("button", { type: "button", disabled: true, onclick: () => { edits.clear(); entered.clear(); load(); } }, text.undo);
   const message = h("span", { role: "status" });
+  const warning = h("p", { className: "warning", role: "alert", hidden: true });
   const list = h("div", null, text.loading), more = h("div");
   const advanced = h("details", { hidden: true }, h("summary", null, text.advanced), more);
   // The device checks the values. The browser would refuse to send any change
   // while the form shows a stored value that is out of range.
-  const form = h("form", { noValidate: true, onsubmit: submit }, list, advanced, h("div", { className: "actions" }, message, undo, save));
+  const form = h("form", { noValidate: true, onsubmit: submit }, list, advanced, warning, h("div", { className: "actions" }, message, undo, save));
   const node = h("section", { className: title ? "card" : "" }, title && h("h2", null, title), form);
 
   const value = (key) => (edits.has(key) ? edits.get(key) : rows.get(key)?.field.value);
   const values = () => ({ values: Object.fromEntries(edits) });
 
   // The tag is known again when the answer to a save is here.
-  const buttons = () => { save.disabled = undo.disabled = busy || !edits.size; };
+  const buttons = () => {
+    save.disabled = undo.disabled = busy || !edits.size;
+    const words = edits.size ? warn(value) : "";
+    if (warning.textContent !== words) warning.textContent = words;
+    warning.hidden = !words;
+  };
 
   function say(words, bad) {
     message.textContent = words;
@@ -109,6 +116,12 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
     row.node.setAttribute("aria-describedby", (helps[field.key] ? row.id + "-help " : "") + row.id + "-error");
     row.unit.textContent = (field.hex ? decimal(now) : field.unit) || "";
     row.line.hidden = field.active === false;
+    if (row.remove) row.remove.hidden = !field.set;
+  }
+
+  // An empty input keeps a stored password, so removing it needs a button.
+  function removeButton(key) {
+    return h("button", { type: "button", className: "remove", hidden: true, onclick: () => fill({ [key]: "" }) }, text.remove);
   }
 
   // Fills in the symbol for a user who does not know its two characters.
@@ -125,8 +138,9 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
   function add(field) {
     const id = group.replace("/", "-") + "-" + field.key;
     const row = { id, node: h("span"), unit: h("span", { className: "unit" }), error: h("small", { id: id + "-error", className: "error" }) };
+    row.remove = "set" in field && removeButton(field.key);
     row.line = h("div", { className: "field" }, h("label", { htmlFor: id }, labels[field.key]),
-      h("div", null, row.node, row.unit, symbolList(field.key), helps[field.key] && h("small", { id: id + "-help" }, helps[field.key]), row.error));
+      h("div", null, row.node, row.unit, row.remove || null, symbolList(field.key), helps[field.key] && h("small", { id: id + "-help" }, helps[field.key]), row.error));
     (field.advanced ? more : list).append(row.line);
     if (field.advanced) advanced.hidden = false;
     rows.set(field.key, row);
@@ -165,7 +179,8 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
   async function change(key) {
     const row = rows.get(key);
     const now = read(row.node, row.field);
-    edits.set(key, now);
+    if ("set" in row.field && !now) edits.delete(key);
+    else edits.set(key, now);
     entered.add(key);
     if (row.field.hex) {
       row.node.value = toHex(now);

@@ -140,28 +140,8 @@ static void gnssStartTask()
     config.uart1_enable = true;
 }
 
-enum wifi_power_t : int8_t { WIFI_POWER_15dBm = 60 };
-static unsigned wifiPowerCalls = 0, wifiApplyCalls = 0, brightnessCalls = 0;
-static std::function<void()> wifiApplyBackend;
-static wifi_power_t appliedWifiPower{};
+static unsigned brightnessCalls = 0;
 static uint32_t appliedBrightness = 0;
-struct WiFiDriver
-{
-    void setTxPower(wifi_power_t power)
-    {
-        assert(!mock::ownsDataLock);
-        appliedWifiPower = power;
-        ++wifiPowerCalls;
-    }
-};
-static WiFiDriver WiFi;
-static void wifiConfigApplyRequest()
-{
-    assert(!mock::ownsDataLock);
-    assert(wifiApplyBackend);
-    wifiApplyBackend();
-    ++wifiApplyCalls;
-}
 static void ledcWrite(int channel, uint32_t brightness)
 {
     assert(!mock::ownsDataLock && channel == 0);
@@ -243,14 +223,15 @@ static void registerDefaultRoute()
 #include "defaultRoute.inc"
 }
 
-static void wifiAP(AsyncWebServerRequest *request)
+// The shortest form that saves.
+static uint16_t sentSlot = 0;
+static void slotForm(AsyncWebServerRequest *request)
 {
-#include "commitWiFiAP.inc"
-}
-
-static void wifiClient(AsyncWebServerRequest *request)
-{
-#include "commitWiFiClient.inc"
+    fw::settings::Edit edit;
+    if (!edit)
+        return sendSaveResult(request, false);
+    config.tx_timeslot = sentSlot;
+    sendSaveResult(request, edit.save());
 }
 
 static void display(AsyncWebServerRequest *request)
@@ -337,47 +318,8 @@ static void testFactory()
     assert(config.tx_timeslot == 25 && writes == before && !defaultSetting);
 }
 
-static void testWifiClientAndDisplay()
+static void testDisplay()
 {
-    config.wifi_sta[0].enable = true;
-    writeBackend = [](const Configuration &snapshot) {
-        assert(snapshot.wifi_mode & WIFI_STA_FIX);
-        assert(!snapshot.wifi_sta[0].enable && snapshot.wifi_sta[1].enable);
-        assert(!strcmp(snapshot.wifi_sta[1].wifi_ssid, "Station"));
-        assert(!strcmp(snapshot.wifi_sta[1].wifi_pass, "one") && !strcmp(snapshot.wifi_sta[4].wifi_pass, "four"));
-        assert(snapshot.wifi_power == 60 && appliedWifiPower == WIFI_POWER_15dBm);
-        assert(wifiApplyCalls == 0 && wifiPowerCalls == 1);
-        return true;
-    };
-    AsyncWebServerRequest station{{"commitWiFiClient", ""}, {"wificlient", "OK"},
-                                  {"wifiStation1", "OK"}, {"wifi_ssid1", "Station"}, {"wifi_pass1", "one"},
-                                  {"wifi_pass4", "four"}, {"wifi_pwr", "60"}};
-    wifiApplyBackend = [&] { expect(station, 200, "Setup completed successfully"); };
-    wifiClient(&station);
-    expect(station, 200, "Setup completed successfully");
-    assert(wifiApplyCalls == 1);
-
-    writeBackend = [](const Configuration &) {
-        assert(wifiApplyCalls == 1);
-        return false;
-    };
-    AsyncWebServerRequest stationFailed{{"commitWiFiClient", ""}};
-    wifiApplyBackend = [&] { expect(stationFailed, 501, "Save config failed."); };
-    wifiClient(&stationFailed);
-    expect(stationFailed, 501, "Save config failed.");
-    assert(wifiApplyCalls == 2);
-
-    {
-        const fw::settings::Pause pause;
-        assert(pause);
-        AsyncWebServerRequest stationBusy{{"commitWiFiClient", ""}};
-        wifiApplyBackend = [&] { expect(stationBusy, 501, "Save config failed."); };
-        wifiClient(&stationBusy);
-        expect(stationBusy, 501, "Save config failed.");
-    }
-    assert(wifiApplyCalls == 3 && wifiPowerCalls == 1);
-    wifiApplyBackend = {};
-
     writeBackend = [](const Configuration &snapshot) {
         assert(snapshot.disp_brightness == 128 && appliedBrightness == 128);
         assert(snapshot.dispFilter == FILTER_MESSAGE && brightnessCalls == 1);
@@ -417,19 +359,20 @@ static void testResponseAfterWorkerSave()
 {
     std::atomic<bool> finished{false};
     const unsigned before = writes;
-    AsyncWebServerRequest request{{"commitWiFiAP", ""}, {"wifiAP", "OK"}, {"wifi_ssidAP", "Original"}};
+    AsyncWebServerRequest request{};
     writeBackend = [&](const Configuration &snapshot) {
-        assert(!finished && !strcmp(snapshot.wifi_ap_ssid, "Original"));
+        assert(!finished && snapshot.tx_timeslot == 41);
         {
             fw::settings::Edit edit;
             assert(edit);
-            strcpy(config.wifi_ap_ssid, "Concurrent");
+            config.tx_timeslot = 42;
         }
-        assert(!strcmp(snapshot.wifi_ap_ssid, "Original"));
+        assert(snapshot.tx_timeslot == 41);
         return true;
     };
+    sentSlot = 41;
     std::thread callback([&] {
-        wifiAP(&request);
+        slotForm(&request);
         finished = true;
     });
     mock::waitFor(&StaticSemaphore_t::finiteWaiting);
@@ -438,41 +381,29 @@ static void testResponseAfterWorkerSave()
     callback.join();
     assert(finished && writes == before + 1);
     expect(request, 200, "Setup completed successfully");
-    assert(!strcmp(config.wifi_ap_ssid, "Concurrent"));
+    assert(config.tx_timeslot == 42);
 }
 
-static void testWifiAP()
+static void testSaveResult()
 {
     const unsigned before = writes;
+    sentSlot = 12;
     writeBackend = [](const Configuration &snapshot) {
-        assert(snapshot.wifi_mode & WIFI_AP_FIX);
-        assert(!strcmp(snapshot.wifi_ap_ssid, "Field station"));
-        assert(!strcmp(snapshot.wifi_ap_pass, "field pass"));
-        return true;
-    };
-    AsyncWebServerRequest request{{"commitWiFiAP", ""}, {"wifiAP", "OK"}, {"wifi_ssidAP", "Field station"}, {"wifi_passAP", "field pass"}};
-    wifiAP(&request);
-    expect(request, 200, "Setup completed successfully");
-    assert(writes == before + 1);
-
-    writeBackend = [](const Configuration &snapshot) {
-        assert(!(snapshot.wifi_mode & WIFI_AP_FIX));
+        assert(snapshot.tx_timeslot == 12);
         return false;
     };
-    AsyncWebServerRequest failed{{"commitWiFiAP", ""}};
-    wifiAP(&failed);
+    AsyncWebServerRequest failed{};
+    slotForm(&failed);
     expect(failed, 501, "Save config failed.");
-    assert(writes == before + 2);
+    assert(writes == before + 1);
 
-    {
-        const fw::settings::Pause pause;
-        assert(pause);
-        AsyncWebServerRequest paused{{"commitWiFiAP", ""}, {"wifiAP", "OK"}};
-        wifiAP(&paused);
-        expect(paused, 501, "Save config failed.");
-        assert(config.wifi_mode & WIFI_AP_FIX);
-        assert(writes == before + 2);
-    }
+    const fw::settings::Pause pause;
+    assert(pause);
+    sentSlot = 13;
+    AsyncWebServerRequest paused{};
+    slotForm(&paused);
+    expect(paused, 501, "Save config failed.");
+    assert(config.tx_timeslot == 13 && writes == before + 1);
 }
 
 static void testGnss()
@@ -670,7 +601,7 @@ static void testReload()
 int main(int argc, char **argv)
 {
     assert(argc == 2);
-    AsyncWebServerRequest ordinary{{"commitWiFiAP", ""}, {"wifiAP", "OK"}};
+    AsyncWebServerRequest ordinary{};
     checkIndexTypes(&ordinary);
     assert(isValidNumber("-12.25") && isValidNumber("1hz") && !isValidNumber("abc"));
     mock::failMutex = !strcmp(argv[1], "no_mutex");
@@ -678,10 +609,12 @@ int main(int argc, char **argv)
     if (mock::failMutex || failInternal)
     {
         assert(!fw::settings::initialize());
-        AsyncWebServerRequest request{{"commitWiFiAP", ""}, {"wifiAP", "OK"}};
-        wifiAP(&request);
+        AsyncWebServerRequest request{};
+        config.tx_timeslot = 1;
+        sentSlot = 2;
+        slotForm(&request);
         expect(request, 501, "Save config failed.");
-        assert(bool(config.wifi_mode & WIFI_AP_FIX) == !mock::failMutex);
+        assert(config.tx_timeslot == (mock::failMutex ? 1 : 2));
         AsyncWebServerRequest load{{"LoadCFG", ""}};
         reload(&load);
         expect(load, 501, "Load config failed.");
@@ -704,8 +637,8 @@ int main(int argc, char **argv)
         assert(fw::settings::initialize());
         testFactory();
         enforceEdit = true;
-        testWifiAP();
-        testWifiClientAndDisplay();
+        testSaveResult();
+        testDisplay();
         testLogBits();
         testResponseAfterWorkerSave();
         testGnss();

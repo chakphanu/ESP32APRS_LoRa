@@ -10,7 +10,7 @@ SOURCES = sorted(Path("../../src/web").glob("*.cpp"))
 PUBLIC = {"/logout", "/aprsinfo", "/realtime", "/sysinfo"}
 # Old addresses that only name the new page.
 MOVED = {"/tnc2": "/app#/packets", "/gnss": "/app#/gnss", "/radio": "/app#/radio",
-         "/wx": "/app#/wx", "/sensor": "/app#/sensor", "/igate": "/app#/igate",
+         "/wx": "/app#/wx", "/sensor": "/app#/sensor", "/igate": "/app#/igate", "/wireless": "/app#/wifi",
          "/digi": "/app#/digi", "/tracker": "/app#/tracker", "/tlm": "/app#/tlm"}
 LOGIN = re.compile(r"\{\s*if \(!(?:fw::web::)?loggedIn\(request\)\)\s*\{?\s*return request->requestAuthentication\(\);")
 SECRETS = ("wifi_ap_pass", "wifi_ap_ssid", "wifi_pass", "wifi_ssid", "wifi_sta", "bt_pin", "http_password", "http_username",
@@ -53,7 +53,7 @@ for name, source in text.items():
 
 # An event stream has no handler of its own. The guard asks for the login of all
 # but the list of heard stations.
-streams = set(re.findall(r'^AsyncEventSource \w+\("([^"]+)"\);', code, re.M))
+streams = set(re.findall(r'\{"([^"]+)"\}', "".join(re.findall(r"^\s*AsyncEventSource (.*);$", code, re.M))))
 private = re.search(r"bool privateStream\(.*?^\}", code, re.M | re.S)[0]
 assert streams == {"/eventHeard", "/eventMsg"} and set(re.findall(r'"(/\w+)"', private)) == streams - {"/eventHeard"}
 

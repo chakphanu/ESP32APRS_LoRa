@@ -7,7 +7,7 @@ trap 'rm -rf "$tmp"' EXIT
 library=../../lib/ESPAsyncWebServer-esphome/src
 # The real settings in place of the ones that tests/web_server has.
 cp ../../include/config.h ../../include/sensor.h "$tmp/"
-flags="-std=gnu++17 -O1 -g -fsanitize=address,undefined -DESP32 -DRF2 -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 -DPPPOS -DMQTT
+flags="-std=gnu++17 -O1 -g -fsanitize=address,undefined -DESP32 -DRF2 -DBLUETOOTH -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 -DPPPOS -DMQTT
     -I$tmp -Imock -I../web_server/mock -I$library -isystem $json -I../../include -I../../src -I../../src/web"
 for source in WebServer WebRequest WebResponses WebHandlers; do
     "${CXX:-c++}" $flags -w -c "$library/$source.cpp" -o "$tmp/$source.o" &

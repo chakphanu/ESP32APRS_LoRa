@@ -45,4 +45,14 @@ extern const Group uplinkFilterGroup;
 extern const Group channelGroup;
 inline constexpr uint8_t channelCount = 5;
 
+
+// WiFi: the networks of others that the device joins, one row for each, and its own
+// network. The live side is the whole Configuration, and a wifiSTA for a row.
+extern const Group wifiGroup;
+extern const Group wifiStationGroup;
+extern const Group wifiOwnGroup;
+#ifdef BLUETOOTH
+extern const Group bluetoothGroup;
+#endif
+
 } // namespace fw::settings

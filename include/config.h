@@ -85,6 +85,12 @@
 // antenna before amplification.
 #define RF_RX_BOOST_GAIN_DB 2.0f
 
+// The bits of wifi_mode.
+#define WIFI_OFF_FIX 0
+#define WIFI_AP_FIX 1
+#define WIFI_STA_FIX 2
+#define WIFI_AP_STA_FIX 3
+
 typedef struct wifi_struct
 {
 	bool enable;

@@ -14,8 +14,7 @@ import sys
 source = Path("../../src/web/webservice.cpp").read_text()
 out = Path(sys.argv[1])
 # Compile the actual submit paths without the unrelated large GET renderers.
-for arg in ("commitWiFiAP", "commitWiFiClient",
-            "commitLOG", "commitDISP", "commitGNSS", "updateTimeZone", "updateTimeNtp",
+for arg in ("commitLOG", "commitDISP", "commitGNSS", "updateTimeZone", "updateTimeNtp",
             "Factory", "LoadCFG"):
     branch = re.search(r'^\t(?:else )?if \(request->hasArg\("' + arg +
                        r'"\)\)\n\t\{.*?^\t\}', source, re.M | re.S)
@@ -44,7 +43,7 @@ number = re.search(r'^boolean isValidNumber\(.*?^\}', text_source, re.M | re.S)
 assert number
 (out / "isValidNumber.inc").write_text(number.group())
 main = Path("../../include/main.h").read_text()
-definitions = re.findall(r'^#define (?:WIFI_AP_FIX|WIFI_STA_FIX|LOG_[A-Z]+) [^\n]+',
+definitions = re.findall(r'^#define LOG_[A-Z]+ [^\n]+',
                          main, re.M)
 (out / "main.h").write_text('#include "aprs/packet_type.h"\n' + "\n".join(definitions) + "\n")
 PY
