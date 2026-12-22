@@ -11,6 +11,7 @@
 #include "devices.h"
 #include "modbus.h"
 #include "bus/uart.h"
+#include "sensors/lifecycle.h"
 #include <Arduino.h>
 #include <ModbusMaster.h>
 #include <bitset>
@@ -24,7 +25,7 @@ using fw::sensor::ModbusQuery;
 
 // Between ModbusMaster and the port. The library takes an answer of any length and leaves
 // the registers that did not come as they were, so an answer goes to it only when it has
-// the number of bytes that was asked for.
+// the number of bytes that was asked for. It also ends a wait before the library does.
 class AnswerFilter : public Stream
 {
 public:
@@ -35,6 +36,7 @@ public:
         slave_ = query.slave;
         function_ = static_cast<uint8_t>(function);
         dataBytes_ = 2 * query.count;
+        waitMs_ = query.waitMs;
         sent_ = false;
     }
 
@@ -59,9 +61,26 @@ public:
     void flush() override
     {
         port_->flush();
+        sentAt_ = millis();
         sent_ = true;
         ready_ = false;
         size_ = next_ = 0;
+    }
+
+    // Between two requests. The rest of a refused answer may still be on its way, and 5 ms
+    // are more than the 3.5 characters between two frames at 9600 baud.
+    void waitForSilence()
+    {
+        for (int ms = 0, silentMs = 0; silentMs < 5 && ms < 100; ++ms)
+        {
+            delay(1);
+            ++silentMs;
+            while (port_->available())
+            {
+                port_->read();
+                silentMs = 0;
+            }
+        }
     }
 
 private:
@@ -81,6 +100,8 @@ private:
             else
                 ready_ = size_ == shortest + dataBytes_;
         }
+        if (!ready_ && uint32_t(millis() - sentAt_) >= waitMs_)
+            refuse(ModbusMaster::ku8MBResponseTimedOut);
     }
 
     // The library ends a request with the code of an exception, whatever the code is.
@@ -94,6 +115,8 @@ private:
     }
 
     Stream *port_ = nullptr;
+    uint32_t sentAt_ = 0;
+    uint16_t waitMs_ = 0;
     uint8_t frame_[shortest + 2 * 16];
     uint8_t slave_ = 0, function_ = 0, dataBytes_ = 0;
     uint8_t size_ = 0, next_ = 0;
@@ -142,28 +165,41 @@ private:
 
 fw::bus::ModbusLease *ModbusTransaction::activeLease_ = nullptr;
 
-uint8_t request(const ModbusQuery &query, ModbusFunction function)
+uint8_t send(const ModbusQuery &query, ModbusFunction function)
 {
     answerFilter.expect(query, function);
     return function == ModbusFunction::ReadInput ? modbus.readInputRegisters(query.start, query.count)
                                                  : modbus.readHoldingRegisters(query.start, query.count);
 }
 
+uint8_t request(const ModbusQuery &query, ModbusFunction function, bool &repeat)
+{
+    const uint8_t result = send(query, function);
+    // The codes from here on are of the library: no answer, a damaged one or a wrong one.
+    if (result < modbus.ku8MBInvalidSlaveID || !repeat || fw::sensor::parkRequested())
+        return result;
+    repeat = false;
+    answerFilter.waitForSilence();
+    return send(query, function);
+}
+
 // Some modules know only one of the two functions for the same registers. One that
 // refuses a function answers at once, so the other one is tried in the same read and
-// kept for this slave. Without an answer there is no second wait.
+// kept for this slave. Without an answer the other function is not tried.
 bool readRegisters(const ModbusQuery &query)
 {
+    bool repeat = query.repeat; // Once for the whole read.
     if (query.function != ModbusFunction::ReadInput)
-        return request(query, query.function) == modbus.ku8MBSuccess;
+        return request(query, query.function, repeat) == modbus.ku8MBSuccess;
 
     static std::bitset<UINT8_MAX + 1> holding; // Slaves that need ReadHolding.
     const bool first = holding[query.slave];
     for (const bool useHolding : {first, !first})
     {
         if (useHolding != first)
-            delay(5); // More than the 3.5 characters of silence between frames at 9600 baud.
-        const uint8_t result = request(query, useHolding ? ModbusFunction::ReadHolding : ModbusFunction::ReadInput);
+            answerFilter.waitForSilence();
+        const uint8_t result =
+            request(query, useHolding ? ModbusFunction::ReadHolding : ModbusFunction::ReadInput, repeat);
         if (result == modbus.ku8MBSuccess)
         {
             holding[query.slave] = useHolding;

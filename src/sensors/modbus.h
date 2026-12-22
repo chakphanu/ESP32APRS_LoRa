@@ -17,6 +17,8 @@ struct ModbusQuery
     uint16_t count;
     // If the module refuses ReadInput, the reader tries ReadHolding.
     ModbusFunction function = ModbusFunction::ReadHolding;
+    uint16_t waitMs = 2000; // For the whole answer. ModbusMaster never waits longer.
+    bool repeat = false;    // Once, if no answer comes or a damaged one.
 
     bool valid() const
     {

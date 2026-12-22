@@ -179,7 +179,12 @@ setting.
 
 The PZEM-004T v3 is now read with Modbus function 0x04, as its data sheet says. A module that
 refuses it is read with 0x03, as before. If a PZEM stops working with this version, please
-report it. This is not tested on hardware, only with the frames that the data sheet describes.
+report it. This is not tested on hardware, only with frames from the data sheet and from users of the meter.
+
+A lost or damaged answer is asked for once more, after half a second instead of two. An answer with
+another number of registers is refused, so a PZEM-003 or PZEM-017 for direct current gives no reading instead
+of a wrong one. Give each meter an address from 1 to 247: 0xF8 reaches every meter, and nobody has
+confirmed that the answer to it is accepted.
 
 ### ADS1115 shows 0 V
 

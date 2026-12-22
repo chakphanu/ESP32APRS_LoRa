@@ -6,6 +6,7 @@
 #include "bus/uart.h"
 #include "i2c/ina219.h"
 #include "modbus.h"
+#include "sensors/lifecycle.h"
 #include <cstdio>
 #include <initializer_list>
 #include <vector>
@@ -14,6 +15,8 @@ using namespace fw::sensor;
 using Bytes = std::vector<uint8_t>;
 
 ModbusMaster modbus;
+static bool parkWanted = false;
+bool fw::sensor::parkRequested() { return parkWanted; }
 
 namespace {
 
@@ -262,6 +265,62 @@ void testPzem()
     damaged = good;
     assert(fixture.read(readModbusSensor));
     fixture.expect({230.5, 70.0});
+
+    // A meter often answers the second request when the first one got lost or came back damaged.
+    static unsigned fails;
+    line.answer = [](const Bytes &) {
+        if (!fails)
+            return reply(0x01, 0x04);
+        --fails;
+        return damaged;
+    };
+    Bytes broken = good;
+    broken[4] ^= 1;
+    for (const Bytes &bad : {Bytes{}, Bytes(good.begin(), good.begin() + 7), broken})
+    {
+        Fixture repeated(PORT_PZEM, 0x01, {SENSOR_VOLTAGE, SENSOR_CURRENT});
+        damaged = bad;
+        fails = 1;
+        line.requests.clear();
+        assert(repeated.read(readModbusSensor) && line.requests.size() == 2);
+        repeated.expect({230.5, 70.0});
+
+        // One repeat, and with it less time than the 2 s that one request took before.
+        fails = 9;
+        line.requests.clear();
+        uint32_t start = nowMs;
+        assert(!repeated.read(readModbusSensor) && line.requests.size() == 2);
+        assert(nowMs - start - 31000 < 1200);
+
+        // Nobody waits for the repeat when the worker has to park.
+        parkWanted = true;
+        line.requests.clear();
+        start = nowMs;
+        assert(!repeated.read(readModbusSensor) && line.requests.size() == 1);
+        assert(nowMs - start - 31000 < 600);
+        parkWanted = false;
+    }
+    // Lost, then refused, then lost again: the repeat is there once for the whole read.
+    {
+        Fixture refusing(PORT_PZEM, 0x30, {SENSOR_VOLTAGE});
+        line.requests.clear();
+        line.answer = [](const Bytes &request) {
+            return line.requests.size() == 2 ? frame({request[0], 0x84, 1}) : Bytes{};
+        };
+        const uint32_t start = nowMs;
+        assert(!refusing.read(readModbusSensor) && line.requests.size() == 3);
+        assert(nowMs - start - 31000 < 2000);
+    }
+    // Other modules may be slower. They keep their time and get no second request.
+    {
+        Fixture slow(PORT_MODBUS_16, 1000, {SENSOR_VOLTAGE});
+        line.requests.clear();
+        line.answer = [](const Bytes &) { return Bytes{}; };
+        const uint32_t start = nowMs;
+        assert(!slow.read(readModbusSensor) && line.requests.size() == 1);
+        assert(nowMs - start - 31000 > 1900);
+    }
+    line.answer = [](const Bytes &) { return damaged; };
 
     // Right in itself, but not the nine registers that were asked for. The first one is
     // from a meter for direct current, which has eight and in another order.

@@ -6,7 +6,8 @@ ModbusQuery query(uint16_t address)
 {
     // The PZEM-004T v3 has its measurements in the input registers. Its holding registers
     // are the alarm threshold and the address.
-    return {address, 0, 9, ModbusFunction::ReadInput};
+    // Users report 160 ms at most until the answer, and now and then none at all.
+    return {address, 0, 9, ModbusFunction::ReadInput, 500, true};
 }
 
 ModbusMeasurement measurement(uint16_t type)

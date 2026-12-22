@@ -620,11 +620,11 @@ bool modbusPzemFunction() {
     reads(PORT_PZEM, 6, true, {3});
     reads(PORT_PZEM, 5, true, {4});
     reads(PORT_PZEM, 7, true, {3});
-    // Neither works, or no answer at all: one more request at most and never a second wait.
+    // Neither works: one request each. No answer at all: one repeat, and not the other function.
     reads(PORT_PZEM, 8, false, {4, 3});
     reads(PORT_PZEM, 8, false, {4, 3});
     reads(PORT_PZEM, 9, false, {4});
-    reads(PORT_PZEM, 10, false, {4});
+    reads(PORT_PZEM, 10, false, {4, 4});
     // Another module at a known address.
     modbus.answer = [](int, int function) { return pzemAnswer(5, function); };
     reads(PORT_PZEM, 6, true, {3, 4});
