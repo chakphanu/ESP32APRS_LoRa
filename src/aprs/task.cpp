@@ -49,55 +49,25 @@ int digiTlmInvCount = 0;
 
 namespace {
 
-// One scheduled WX attempt. Every output is rendered from one frame: one plan,
-// one sensor snapshot, one position and the summary of at most one advance.
-void weatherCycle(char *sts)
-{
-    const auto attempt = fw::aprs::prepareWeatherReport();
-    if (!attempt.sensorsReady())
-    {
-        log_d("WX: not ready (plan %d, sensors %d), retry", int(attempt.planned), int(attempt.sensors));
-        return;
-    }
-    auto *frame = attempt.frame;
-    const auto &plan = frame->plan;
-#ifdef LOG_FILE
-    if (attempt.positioned && plan.log)
-    {
-        const fw::storage::WeatherLog report{frame->sensors, frame->station, frame->gnss,
-                                             plan.bindings.fields, fw::wx::fieldCount,
-                                             plan.columns, frame->gnssBusy};
-        logWeather(report);
-    }
-#endif
-    if (attempt.length)
-    {
-        WxInterval = millis() + (plan.interval * 1000);
-        Sleep_Activate &= ~ACTIVATE_WX;
-        fw::power::noteStandbyActivity(5000);
-        log_d("WX_REPORT: %s", frame->text);
-        pkgTxPush(frame->text, attempt.length, 0, plan.channels);
-#ifdef OLED
-        sprintf(sts, "--src call--\n%s\nDelay: %dms.", plan.mycall, (plan.interval * 1000));
-        pushTxDisp(TXCH_RF, "WX REPORT", sts);
-#endif
-    }
 #ifdef MQTT
-    // The sample is published on every attempt with a snapshot, as before,
-    // from the same snapshot. The text buffer is reused for it.
-    if (plan.mqtt && fw::network::mqttConnected())
-    {
-        if (fw::wx::renderJson(*frame, false, frame->text, sizeof(frame->text)))
-        {
-            log_d("Publish MQTT Topic: %s Payload: %s", config.mqtt_topic, frame->text);
-            fw::network::mqttPublish(config.mqtt_topic, frame->text);
-        }
-    }
-#endif
-    (void)sts;
+void publishTnc2(const String &tnc2)
+{
+    if (!config.en_mqtt || !fw::network::mqttConnected() || !(config.mqtt_topic_flag & MQTT_TOPIC_TNC))
+        return;
+    log_d("Publish MQTT Topic: %s Payload: %s", config.mqtt_topic, tnc2.c_str());
+    fw::network::mqttPublish(config.mqtt_topic, tnc2.c_str());
 }
 
-#ifdef MQTT
+void publishWeather(fw::wx::ReportFrame &frame)
+{
+    if (!frame.plan.mqtt || !fw::network::mqttConnected())
+        return;
+    if (!fw::wx::renderJson(frame, false, frame.text, sizeof(frame.text)))
+        return;
+    log_d("Publish MQTT Topic: %s Payload: %s", config.mqtt_topic, frame.text);
+    fw::network::mqttPublish(config.mqtt_topic, frame.text);
+}
+
 // The 600 s average reads its own snapshot and never advances the history.
 // False asks for a retry in 10 s.
 bool publishWeatherAverage()
@@ -122,7 +92,47 @@ bool publishWeatherAverage()
     }
     return true;
 }
+#else
+void publishTnc2(const String &) {}
+void publishWeather(const fw::wx::ReportFrame &) {}
+bool publishWeatherAverage() { return true; }
 #endif
+
+// One scheduled WX attempt. Every output is rendered from one frame: one plan,
+// one sensor snapshot, one position and the summary of at most one advance.
+void weatherCycle(char *sts)
+{
+    const auto attempt = fw::aprs::prepareWeatherReport();
+    if (!attempt.sensorsReady())
+    {
+        log_d("WX: not ready (plan %d, sensors %d), retry", int(attempt.planned), int(attempt.sensors));
+        return;
+    }
+    auto *frame = attempt.frame;
+    const auto &plan = frame->plan;
+    if (attempt.positioned && plan.log)
+    {
+        const fw::storage::WeatherLog report{frame->sensors, frame->station, frame->gnss,
+                                             plan.bindings.fields, fw::wx::fieldCount,
+                                             plan.columns, frame->gnssBusy};
+        logWeather(report);
+    }
+    if (attempt.length)
+    {
+        WxInterval = millis() + (plan.interval * 1000);
+        Sleep_Activate &= ~ACTIVATE_WX;
+        fw::power::noteStandbyActivity(5000);
+        log_d("WX_REPORT: %s", frame->text);
+        pkgTxPush(frame->text, attempt.length, 0, plan.channels);
+#ifdef OLED
+        sprintf(sts, "--src call--\n%s\nDelay: %dms.", plan.mycall, (plan.interval * 1000));
+        pushTxDisp(TXCH_RF, "WX REPORT", sts);
+#endif
+    }
+    // On every attempt with a snapshot. The text buffer is reused for it.
+    publishWeather(*frame);
+    (void)sts;
+}
 
 // Format and queue one position report. The line lives on the stack of these
 // leaf calls, not in the frame of the task. Without a fix the tracker reports
@@ -413,22 +423,18 @@ void taskAPRS(void *pvParameters)
                 if (trackerGps) // TRACKER by GPS
                 {
                     queueTrackerReport(&fix, extraText);
-#ifdef LOG_FILE
                     if (config.log & LOG_TRACKER)
                     {
                         logTracker(fix);
                     }
-#endif
                 }
                 else // TRACKER by FIX position
                 {
                     queueTrackerReport(nullptr, extraText);
-#ifdef LOG_FILE
                     if (config.log & LOG_TRACKER)
                     {
                         logTracker(fw::position::fixed(config.trk_lat, config.trk_lon, config.trk_alt));
                     }
-#endif
                 }
 
                 log_d("TRACKER EVENT_TX_POSITION=%d\t INTERVAL=%d\n", EVENT_TX_POSITION, tx_interval);
@@ -475,13 +481,8 @@ void taskAPRS(void *pvParameters)
                 mirrorToBluetooth(pkg, inPkg.body, tnc2, hasTnc2);
             }
 
-#ifdef MQTT
-            if (hasTnc2 && config.en_mqtt && fw::network::mqttConnected() && (config.mqtt_topic_flag & MQTT_TOPIC_TNC))
-            {
-                log_d("Publish MQTT Topic: %s Payload: %s", config.mqtt_topic, tnc2.c_str());
-                fw::network::mqttPublish(config.mqtt_topic, tnc2.c_str());
-            }
-#endif
+            if (hasTnc2)
+                publishTnc2(tnc2);
 
             // Classify the decoded field once, including frames too short for TNC2.
             rxType = pkgType(reinterpret_cast<const char *>(incomingPacket.info), incomingPacket.len);
@@ -534,24 +535,20 @@ void taskAPRS(void *pvParameters)
                         {
                             position = {fix.latitude, fix.longitude, fix.altitudeM()};
                             positioned = true;
-#ifdef LOG_FILE
                             if (config.log & LOG_IGATE)
                             {
                                 logIGate(fix);
                             }
-#endif
                         }
                     }
                     else
                     { // IGATE Send fix position
                         position = {config.igate_lat, config.igate_lon, config.igate_alt};
                         positioned = true;
-#ifdef LOG_FILE
                         if (config.log & LOG_IGATE)
                         {
                             logIGate(fw::position::fixed(config.igate_lat, config.igate_lon, config.igate_alt));
                         }
-#endif
                     }
                     if (positioned)
                     {
@@ -637,24 +634,20 @@ void taskAPRS(void *pvParameters)
                         {
                             position = {fix.latitude, fix.longitude, fix.altitudeM()};
                             positioned = true;
-#ifdef LOG_FILE
                             if (config.log & LOG_DIGI)
                             {
                                 logDigi(fix);
                             }
-#endif
                         }
                     }
                     else
                     { // DIGI Send fix position
                         position = {config.digi_lat, config.digi_lon, config.digi_alt};
                         positioned = true;
-#ifdef LOG_FILE
                         if (config.log & LOG_DIGI)
                         {
                             logDigi(fw::position::fixed(config.digi_lat, config.digi_lon, config.digi_alt));
                         }
-#endif
                     }
                     if (positioned)
                     {
@@ -764,14 +757,12 @@ void taskAPRS(void *pvParameters)
                 WxInterval = millis() + (10 * 1000);
                 weatherCycle(sts);
             }
-#ifdef MQTT
             if (millis() > WxIntervalAvg)
             {
                 WxIntervalAvg = millis() + (600 * 1000);
                 if (!publishWeatherAverage())
                     WxIntervalAvg = millis() + (10 * 1000);
             }
-#endif
         }
 
         if (config.tlm0_en)
