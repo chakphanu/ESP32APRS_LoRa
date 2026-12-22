@@ -1,0 +1,72 @@
+#pragma once
+
+#include <Arduino.h>
+#include <cassert>
+
+// An INA219 at 0x40 with the arithmetic of its data sheet (TI SBOS448).
+struct Ina219Chip {
+    uint16_t config = 0x399f, calibration = 0;
+    int16_t shunt = 0;       // 10 uV a step.
+    uint16_t bus = 0;        // 4 mV a step, before the shift by three.
+    uint16_t reg(uint8_t pointer) const
+    {
+        const int32_t current = int32_t(shunt) * calibration / 4096;
+        switch (pointer)
+        {
+        case 0: return config;
+        case 1: return uint16_t(shunt);
+        case 2: return uint16_t(bus << 3 | 2); // Conversion ready.
+        case 3: return uint16_t(std::abs(current) * bus / 5000);
+        case 4: return uint16_t(current);
+        case 5: return calibration;
+        default: assert(false); return 0;
+        }
+    }
+};
+
+struct TwoWire {
+    Ina219Chip chip;
+    bool present = true;
+
+    bool begin() { return true; }
+    void end() {}
+    void setClock(uint32_t) {}
+    uint32_t getTimeOut() { return 50; }
+    void beginTransmission(uint8_t address) { assert(address == 0x40); size_ = 0; }
+    size_t write(const uint8_t *data, size_t size)
+    {
+        assert(size_ + size <= sizeof(sent_));
+        std::memcpy(sent_ + size_, data, size);
+        size_ += size;
+        return size;
+    }
+    uint8_t endTransmission(bool = true)
+    {
+        if (!present)
+            return 2;
+        if (size_)
+            pointer_ = sent_[0];
+        if (size_ == 3)
+        {
+            assert(pointer_ == 0 || pointer_ == 5);
+            (pointer_ ? chip.calibration : chip.config) = uint16_t(sent_[1] << 8 | sent_[2]);
+        }
+        return 0;
+    }
+    uint8_t requestFrom(uint8_t address, uint8_t size, uint8_t)
+    {
+        assert(address == 0x40 && size == 2);
+        at_ = 0;
+        return present ? size : 0;
+    }
+    int read()
+    {
+        const uint16_t value = chip.reg(pointer_);
+        return at_++ ? value & 0xff : value >> 8;
+    }
+
+private:
+    uint8_t sent_[8]{}, pointer_ = 0, at_ = 0;
+    size_t size_ = 0;
+};
+inline TwoWire Wire;

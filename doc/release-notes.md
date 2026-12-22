@@ -38,6 +38,9 @@ INA219 used to read in mA and mW. The sensor page, the screen and the logs show 
 three decimals. APRS weather (field `I`) and MQTT (`Current`) still send mA. Field `I` is left out
 above 9999 mA; it used to send 9999.
 
+The INA219 is not tested on hardware with this version, only with the register values of its data
+sheet.
+
 The device converts its settings once, after the first start with this version:
 
 - INA219 rows with the factor 0.001, or with the unit mA or mW.
@@ -111,7 +114,7 @@ setting.
 
 The PZEM-004T v3 is now read with Modbus function 0x04, as its data sheet says. A module that
 refuses it is read with 0x03, as before. If a PZEM stops working with this version, please
-report it. This is not yet tested with a real module.
+report it. This is not tested on hardware, only with the frames that the data sheet describes.
 
 ### ADS1115 shows 0 V
 
