@@ -83,6 +83,7 @@ export default {
   downloading: "กำลังดาวน์โหลด รอประมาณ 30 วินาที",
   installQuestion: "ติดตั้ง firmware นี้แล้ว restart อุปกรณ์หรือไม่", installHelp: "เลือกไฟล์ที่ตรงกับบอร์ดนี้เท่านั้น อย่าปิดไฟจนกว่าอุปกรณ์จะกลับมา",
   uploadHelp: "ค่าตั้งอยู่ใน default.cfg หลัง upload ไฟล์นี้ ให้กด Load Default ในหน้า System",
+  inetToRfHelp: "นับตั้งแต่เริ่มทำงาน Not heard: ไม่ได้รับสัญญาณของสถานีผู้รับทาง RF ใน 30 นาทีที่ผ่านมา / Own call: message ส่งถึงสถานีนี้เอง / Repeated: บรรทัดเดียวกันเพิ่งส่งไปไม่ถึง 30 วินาที",
 
   // Why the IGate has no connection, or only half of one.
   linkStates: {
@@ -154,7 +155,7 @@ export default {
     standby_delay: "เวลาที่ยังตื่นอยู่หลังเริ่มทำงาน หลังมี packet หรือหลังใช้หน้าเว็บ",
     battery_current: "ค่าที่อ่านได้ต้องเป็น A ในรายงานจะเป็น mA",
     rain_24h: "ใช้ใน log เท่านั้น ไม่อยู่ในรายงาน", rain_midnight: "ใช้ใน log เท่านั้น ไม่อยู่ในรายงาน",
-    callsign: "callsign โดยไม่ต้องใส่ SSID", beacon: "ส่งตำแหน่งเองตามเวลา", use_gnss: "GPS ใช้ตำแหน่งจากตัวรับ GNSS ส่วน Fix ใช้ตำแหน่งที่ใส่ด้านล่าง", rf_to_inet: "เปิด gateway จาก RF ไปอินเทอร์เน็ต", inet_to_rf: "เปิด gateway จากอินเทอร์เน็ตไป RF",
+    callsign: "callsign โดยไม่ต้องใส่ SSID", beacon: "ส่งตำแหน่งเองตามเวลา", use_gnss: "GPS ใช้ตำแหน่งจากตัวรับ GNSS ส่วน Fix ใช้ตำแหน่งที่ใส่ด้านล่าง", rf_to_inet: "เปิด gateway จาก RF ไปอินเทอร์เน็ต", inet_to_rf: "ส่ง packet จาก server ออก RF ตาม filter ส่วน message จะส่งเมื่อรับสัญญาณของสถานีผู้รับทาง RF ได้ภายใน 30 นาทีที่ผ่านมาเท่านั้น หลัง restart จะยังไม่รู้จักสถานีใดจนกว่าจะรับได้อีกครั้ง",
     tx_timeslot: "ระยะเวลาระหว่างการส่ง RF แต่ละครั้ง ใช้กับวิทยุทุกตัว", timestamp: "ส่งเวลาไปกับตำแหน่ง",
     compress: "ส่งตำแหน่งโดยใช้ตัวอักษรน้อยลง", slow_speed: "ความเร็วไม่เกินค่านี้ถือว่าสถานีจอดอยู่",
     fast_speed: "ต้องมากกว่า Low Speed ตั้งแต่ความเร็วนี้ขึ้นไปจะส่งรายงานทุก Max Interval",

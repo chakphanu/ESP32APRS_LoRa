@@ -83,6 +83,7 @@ export default {
   downloading: "Downloading... Please wait ~30 sec",
   installQuestion: "Install this firmware and restart the device?", installHelp: "Choose a file for exactly this board. Keep the power on until the device is back.",
   uploadHelp: "The settings are in default.cfg. After an upload of this file, press Load Default on the page System.",
+  inetToRfHelp: "Counted since the start. Not heard: the addressee was not heard on RF in the last 30 minutes. Own call: the message is for this station. Repeated: the same line went out less than 30 seconds ago.",
 
   // Why the IGate has no connection, or only half of one.
   linkStates: {
@@ -154,7 +155,7 @@ export default {
     standby_delay: "How long it stays awake after a start, a packet or the use of a page.",
     battery_current: "The reading must be in A. The report has mA.",
     rain_24h: "Only for the log. A report does not carry it.", rain_midnight: "Only for the log. A report does not carry it.",
-    callsign: "Call sign without the SSID.", beacon: "Sends the position by itself.", use_gnss: "GPS is the position of the GNSS receiver, Fix the one below.", rf_to_inet: "Switch RF to Internet gateway.", inet_to_rf: "Switch Internet to RF gateway.",
+    callsign: "Call sign without the SSID.", beacon: "Sends the position by itself.", use_gnss: "GPS is the position of the GNSS receiver, Fix the one below.", rf_to_inet: "Switch RF to Internet gateway.", inet_to_rf: "Sends packets from the server on RF as the filter allows. A message goes out only if its addressee was heard on RF in the last 30 minutes. After a restart no station is known until it is heard again.",
     tx_timeslot: "Delay between consecutive RF transmissions, for all radios.", timestamp: "Sends the time with the position.",
     compress: "Sends the position in fewer characters.", slow_speed: "Up to this speed the station stands.",
     fast_speed: "Higher than Low Speed. From this speed on a report goes out every Max Interval.",

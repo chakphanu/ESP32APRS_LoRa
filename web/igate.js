@@ -1,6 +1,6 @@
 // The settings of the IGate.
-import { h, pill, poll } from "./core.js";
-import { text } from "./text.js";
+import { facts, h, pill, poll } from "./core.js";
+import { labels, text } from "./text.js";
 import { help } from "./help.js";
 import { sheet } from "./form.js";
 import { filterItems, phgPart, positionItems, telemetryItems } from "./station.js";
@@ -11,6 +11,11 @@ export default function igate(page) {
     pill(state, now.aprs_is || now.aprs_is_rx, now.aprs_is ? text.connected : now.aprs_is_rx ? text.rxOnly : now.igate ? text.notConnected : text.off);
     reason.textContent = help.linkStates[now.aprs_is_state] || "";
   });
+
+  const downlink = facts(labels.inet_to_rf, [text.sentOnRf, text.notHeard, text.ownCall, text.repeated]);
+  downlink.set("--", "--", "--", "--");
+  downlink.append(h("p", { className: "dim" }, help.inetToRfHelp));
+  poll(page, "statistics", 5, (now) => downlink.set(now.inet2rf, now.inet2rf_not_heard, now.inet2rf_own, now.inet2rf_repeated));
 
   const phg = phgPart("igate_beacon", (wanted) => beacon.fill(wanted));
   const main = sheet(text.igateTitle, [
@@ -28,5 +33,5 @@ export default function igate(page) {
     filterItems("rf_to_inet", text.toInet), filterItems("inet_to_rf", text.toRf)]);
   filter.add("rf_to_inet");
   filter.add("inet_to_rf");
-  page.append(main.node, filter.node);
+  page.append(main.node, filter.node, downlink);
 }

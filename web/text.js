@@ -33,6 +33,7 @@ export const text = {
   old: "old", unlikely: "out of range", otherQuantity: "other quantity", noteSeen: "Checked",
   sensorsNow: "Readings", oneSensor: "Sensor", unknown: "--",
 
+  sentOnRf: "Sent", notHeard: "Not heard", ownCall: "Own call", repeated: "Repeated",
   igateTitle: "[IGATE] Internet Gateway Mode", igateFilter: "[IGATE] Filter", positionPart: "POSITION", txChannel: "TX Channel", factorsHelp: "a * v * v + b * v + c", showUnused: "Show unused", telemetryPart: "Telemetry (v=0->8280)",
   phg: "PHG", usualSymbols: "Usual symbols",
   phgParts: ["Radio TX Power", "Height", "Antenna Gain", "Antenna/Direction"],

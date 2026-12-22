@@ -7,11 +7,12 @@ globalThis.location = { hostname: "device" };
 const sensors = [{ name: "Temp" }, { name: "<b>" }, ...Array(8).fill({ name: "" })];
 const stored = { server: "", phg: "", symbol: "L&", sensor: 2, precision: 0, offset: 0, factor_b: 1, factor_c: 0, counter: 0, name: "", unit: "" };
 const sent = [];
-let refuse;
+let refuse, counted;
 globalThis.fetch = async (url, { method, body }) => {
   const path = url.split("/api/v1/")[1];
   if (path === "sensors") return new Response(JSON.stringify({ sensors }));
   if (path === "state") return new Response(JSON.stringify({ igate: true, aprs_is: false, aprs_is_rx: false, aprs_is_state: "no_server" }));
+  if (path === "statistics") return counted ? new Response(JSON.stringify(counted)) : new Response("", { status: 500 });
   sent.push([method, path.replace("settings/", ""), body && JSON.parse(body).values]);
   const now = { ...stored, ...(body ? JSON.parse(body).values : {}) };
   const text = (key, max) => ({ key, value: now[key], max }), number = (key) => ({ key, value: now[key], min: -9999, max: 9999 });
@@ -30,8 +31,17 @@ async function open(words) {
   await settle();
   return node;
 }
-await (await import(process.env.WEB + "/igate.js")).default(page);
+const igate = (await import(process.env.WEB + "/igate.js")).default;
+const downlink = () => [...page.all()].find((n) => n.tagName === "DL" && n.textContent.includes("Not heard")).textContent;
+igate(page);
 await settle();
+assert.equal(downlink(), "Sent--Not heard--Own call--Repeated--", "no answer yet");
+page.replaceChildren();
+sent.length = 0;
+counted = { inet2rf: 12, inet2rf_own: 0, inet2rf_not_heard: 345, inet2rf_repeated: 6 };
+igate(page);
+for (let i = 0; i < 8; i++) await settle(); // The requests go one after another.
+assert.equal(downlink(), "Sent12Not heard345Own call0Repeated6");
 const groups = ["igate", "server", "igate_beacon", "rf_to_inet", "inet_to_rf"];
 assert.deepEqual(sent.map(([, group]) => group), groups, "the channels load when they are opened");
 assert.match(page.textContent, /^\[IGATE\] Internet Gateway ModeAPRS-ISNot connectedThe server cannot be reached\./);

@@ -237,7 +237,8 @@ With INET2RF and the filter for messages on, every message from the server went 
 After a restart the list of heard stations is empty, so no message goes out until its station is heard again. The
 list has room for 64 stations. Bulletins and announcements (`BLN`, `NWS-`) still go by the filter alone; a message
 to `ALL`, `QST` or `CQ` does not go out any more. What was held back is counted in `/api/v1/statistics`:
-`inet2rf_not_heard`, `inet2rf_own` and `inet2rf_repeated`. These are not in the number of dropped packets.
+`inet2rf_not_heard`, `inet2rf_own` and `inet2rf_repeated`. These are not in the number of dropped packets. The IGate
+page shows them with the packets sent, on the card INET2RF.
 
 ### The IGate notices a dead connection and keeps packets for the next one
 
