@@ -6,6 +6,7 @@
 #include "app/tasks.h"
 #include "bus/uart.h"
 #include "config_persistence.h"
+#include "core/time_zone.h"
 #include "main.h"
 #include "web/live.h"
 #include <TimeLib.h>
@@ -41,7 +42,7 @@ static time_t getGpsTime()
         timeinfo.Minute = gps.time.minute();
         timeinfo.Second = gps.time.second();
         time_t timeStamp = makeTime(timeinfo);
-        time = timeStamp + config.timeZone * SECS_PER_HOUR;
+        time = timeStamp + fw::zoneSeconds(config.timeZone);
         return time;
     }
     return 0;
@@ -355,9 +356,9 @@ void taskGPS(void *pvParameters)
                         if (timeGps > 1700000000 && tdiff > 2) // && timeGps < 2347462800)
                         {
                             setTime(timeGps);
-                            time_t rtc = timeGps - (config.timeZone * SECS_PER_HOUR);
+                            time_t rtc = timeGps - fw::zoneSeconds(config.timeZone);
                             timeval tv = {rtc, 0};
-                            timezone tz = {static_cast<int>(config.timeZone * SECS_PER_HOUR), 0};
+                            timezone tz = {static_cast<int>(fw::zoneSeconds(config.timeZone)), 0};
                             settimeofday(&tv, &tz);
 #ifdef PCF85063
                             pcf85063SaveSystemTime();

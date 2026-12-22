@@ -533,9 +533,9 @@ void checkWeather()
     assert(makeTimeCalls == 1);
     assert(decoded.Year == 53 && decoded.Month == 11 && decoded.Day == 14);
     assert(decoded.Hour == 22 && decoded.Minute == 15 && decoded.Second == 0);
-    const time_t legacyLocalTime = time_t(time_t(1700000100) + columns.timeZone * SECS_PER_HOUR);
-    assert(synced == legacyLocalTime && lastTimeStamp == synced);
-    assert(fakeNow == legacyLocalTime - time_t(5.5 * 3600));
+    const time_t localTime = time_t(1700000100) + 5 * 3600 + 1800;
+    assert(synced == localTime && lastTimeStamp == synced);
+    assert(fakeNow == localTime - time_t(5.5 * 3600));
     assert(zone == 19800);
 #ifdef PCF85063
     assert(rtcWrites == 1);

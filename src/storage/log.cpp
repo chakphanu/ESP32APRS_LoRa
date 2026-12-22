@@ -5,6 +5,7 @@
 #include "main.h"
 #include "aprs/position.h"
 #include "config_persistence.h"
+#include "core/time_zone.h"
 #include "log_format.h"
 #include "parse_aprs.h"
 #include "position/gnss.h"
@@ -42,16 +43,16 @@ time_t syncClock(const PositionData &gnss, float timeZone)
         timeinfo.Hour = gnss.hour();
         timeinfo.Minute = gnss.minute();
         timeinfo.Second = gnss.second();
-        time_t timeGps = makeTime(timeinfo) + timeZone * SECS_PER_HOUR;
+        time_t timeGps = makeTime(timeinfo) + fw::zoneSeconds(timeZone);
         time(&nowTime);
         int tdiff = abs(timeGps - nowTime);
         if (timeGps > 1700000000 && tdiff > 2)
         {
             nowTime = timeGps;
             setTime(nowTime);
-            time_t rtc = nowTime - (time_t)(timeZone * (float)SECS_PER_HOUR);
+            time_t rtc = nowTime - fw::zoneSeconds(timeZone);
             timeval tv = {rtc, 0};
-            timezone tz = {(int)(timeZone * (float)SECS_PER_HOUR), 0};
+            timezone tz = {(int)fw::zoneSeconds(timeZone), 0};
             settimeofday(&tv, &tz);
 #ifdef PCF85063
             pcf85063SaveSystemTime();

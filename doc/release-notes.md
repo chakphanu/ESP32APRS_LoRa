@@ -305,6 +305,11 @@ maker, or is "not known". No setting has changed.
 for an output that nobody has published. The T-Beam 1W used to show 3 to 7 dB too much. The power
 that is sent does not change.
 
+### The clock from GNSS is exact
+
+A clock set by GNSS was up to about a minute wrong, and so were the times in the log files and in beacons
+with a time. Now it is right to the second. `AT+TIME=` had the same error.
+
 ### AT+WIFI? names the right mode
 
 It used to answer `Mode:STA` for the own network of the device and `Mode:AP` for a client.
