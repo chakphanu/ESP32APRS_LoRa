@@ -541,7 +541,7 @@ N0CALL1234567>APRS:!4903.50N/07201.75W-long call
 skipped
 @heading 45
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036
-rendered 24a9e770
+rendered 6f71ef25
   20,13 bold f800 "N0CALL-7"
   0,17 small 7ff "H"
   60,18 small 7ff "LAT:"
@@ -562,7 +562,7 @@ rendered 5c3f93fa
   4,65 small ffff "6.8Km"
 @heading 300
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036
-rendered c87920aa
+rendered 7b42ff4d
   20,13 bold f800 "N0CALL-7"
   0,17 small 7ff "H"
   60,18 small 7ff "LAT:"
@@ -594,7 +594,7 @@ rendered 7a69c0d4
   4,65 small ffff "--"
 @heading 45
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036
-rendered a0912850
+rendered 6b647e85
   20,13 bold f800 "N0CALL-7"
   0,17 small 7ff "H"
   60,18 small 7ff "LAT:"

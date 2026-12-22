@@ -55,7 +55,7 @@ struct PopupLayout
     bool placeValueEndsThere; // placeValue is the right edge
     bool compass;
     int16_t compassRadius;
-    At weatherCompass, stationCompass, stationCompassHeadingUp, stationNeedle;
+    At weatherCompass, stationCompass;
     Scale weatherScale, stationScale;
     At weatherDistance, stationDistance;
     const char *stationDistanceLabel;
@@ -113,8 +113,6 @@ inline constexpr PopupLayout popupLayout = {
     .compassRadius = 20,
     .weatherCompass = {25, 37},
     .stationCompass = {25, 43},
-    .stationCompassHeadingUp = {25, 37},
-    .stationNeedle = {25, 43},
     .weatherScale = {73, 68, 55},
     .stationScale = {},
     .weatherDistance = {4, 65},
@@ -172,8 +170,6 @@ inline constexpr PopupLayout popupLayout = {
     .compassRadius = 0,
     .weatherCompass = {},
     .stationCompass = {},
-    .stationCompassHeadingUp = {},
-    .stationNeedle = {},
     .weatherScale = {},
     .stationScale = {},
     .weatherDistance = {},
@@ -231,8 +227,6 @@ inline constexpr PopupLayout popupLayout = {
     .compassRadius = 15,
     .weatherCompass = {25, 37},
     .stationCompass = {25, 37},
-    .stationCompassHeadingUp = {25, 37},
-    .stationNeedle = {25, 37},
     .weatherScale = {63, 58, 45},
     .stationScale = {55, 55, 45},
     .weatherDistance = {4, 55},

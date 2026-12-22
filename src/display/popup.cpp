@@ -227,16 +227,13 @@ void drawCompass(uint16_t textColour, bool headingUp, double heading)
             printAt({20, 30}, "NO\nPOSITION");
         return;
     }
-    const At dial = weather     ? layout.weatherCompass
-                    : headingUp ? layout.stationCompassHeadingUp
-                                : layout.stationCompass;
-    const At needle = weather ? layout.weatherCompass : layout.stationNeedle;
+    const At dial = weather ? layout.weatherCompass : layout.stationCompass;
     const Scale &scale = weather ? layout.weatherScale : layout.stationScale;
     compass_label(dial.x, dial.y, layout.compassRadius, heading, layout.colour.compass);
     if (headingUp)
         printAt({0, 17}, "H");
     if (view.hasBearing)
-        compass_arrow(needle.x, needle.y, layout.compassRadius - 3, view.bearing, layout.colour.compass);
+        compass_arrow(dial.x, dial.y, layout.compassRadius - 3, view.bearing, layout.colour.compass);
     if (scale.width)
     {
         display.drawFastHLine(1, scale.line, scale.width, WHITE);
