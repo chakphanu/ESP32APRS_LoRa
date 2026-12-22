@@ -123,7 +123,10 @@ void appendCompressed(LineWriter &line, double latitude, double longitude, Symbo
 // After the encoder of RadioLib, https://github.com/jgromes/RadioLib/issues/430
 MiceText::MiceText(const MicePosition &position)
 {
-    const Angle lat(position.latitude), lon(position.longitude);
+    const Angle lat(position.latitude);
+    Angle lon(position.longitude);
+    if (lon.degrees >= 180) // The format ends at 179 degrees and 59.99 minutes.
+        lon.degrees = 179, lon.minutes = 59, lon.hundredths = 99;
     const int digits[6] = {lat.degrees / 10, lat.degrees % 10, lat.minutes / 10,
                            lat.minutes % 10, lat.hundredths / 10, lat.hundredths % 10};
     // Message bits A, B, C, then north, longitude offset and west.

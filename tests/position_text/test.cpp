@@ -63,6 +63,10 @@ int main()
     assert(!strcmp(mice.destination, "S32UVT") && !strncmp(mice.info, "`(_fn\"Oj/", 9));
     assert(!strcmp(mice.info + 9, "\"4T}"));
 
+    // 180 degrees would read as 100. 179 59.99 is the nearest.
+    const MiceText dateLine({0, 180, 0, 0, 0, 7, {'/', 'j'}});
+    assert(!strncmp(dateLine.info, "`kW\x7f", 4));
+
     // Chapter 11, and the time of a tracker in UTC.
     const Timestamp stamp(1700000000);
     assert(!strcmp(stamp.text, "142213z"));

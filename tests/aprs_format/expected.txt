@@ -22,21 +22,21 @@ line 5D>APE32A,TRACE2-2:!3510.74N\5c00501.11E]164/542/A=000000|!!!!!!!!!!!!| ?RS
 last 35.179051333 5.018574083 1613821247 0
 line -2>APE32A-1:;A\81",}"   *132031z4151.53S/04222.47EQ087/000|!!!!!!!!!!!!| ?RSSI ?SNR ?FREQ#%$`>{<A~$2 0\b8^'
 last -41.858891342 42.374459356 1739478698 8
-tracker 0 e35984fb4897d8ce
+tracker 0 191e585e1e02dad3
 tracker 1 fb8f87adaeef6b54
-tracker 2 2886b0b5ac748100
-tracker 3 3b642cdbdf6ba3c8
-tracker 4 8dd764a35094e283
+tracker 2 8702867259dd05ab
+tracker 3 fdf09f6e5af0e70f
+tracker 4 74509339d01c8ea2
 tracker 5 00c9d4d2cf8d771a
-tracker 6 04978adc4b67154b
-tracker 7 3e5d8ff33a625ac2
+tracker 6 2ab219a2c6be7856
+tracker 7 eecd93347a71a1af
 tracker 8 1acaaf76f1096978
-tracker 9 f0aa23be50241af6
+tracker 9 b0987c7d454a0171
 tracker 10 eb85a84947450b65
 tracker 11 693bce60d50b99d0
-tracker 12 642aba2b1a1d3b60
-tracker 13 fd0c09a437af5308
-tracker 14 581112d5d2eb9509
+tracker 12 c1d3c7a423349aab
+tracker 13 0f97c89ef46e02dd
+tracker 14 4f84aed9fe3344b8
 tracker 15 0de5c4b540b7d103
 line KJSA>APE32A,GATE:/211941zj84_9:6gdD!!_
 line KV-12>APE32A,RFONLY:;<`;;?%)!!*270946z4113.11N/00702.97EP^,.%5<]|9]^4#=9
@@ -50,14 +50,14 @@ line H0DHKG-196>7YRV69,RFONLY:`f*Gl \1cU0"<W} ?RSSI ?SNR ?FREQ7]3
 line 9U0QGXA-169>APE32A,ECHO:)];+_!AEDKNj;{{?!!_"({A Za$_(
 line KIG9UH6DP-74>APE32A,TRACE2-2:)#Z0^]!0000.00SA00817.21E(/A=0026381]\e055
 line -5>APE32A,TRACE3-3:/150254z/00!!#5nD.H-Q ?RSSI ?SNR ?FREQ\5c\5c'?_`*),|~=]/
-fixed 0 ff03ad838b75272b
-fixed 1 45a11db5a49a3a5e
+fixed 0 37618dbab135d910
+fixed 1 6856dcd5c4daa8d1
 fixed 2 6fe4979479bb3653
 fixed 3 f71d291ac1686b87
 fixed 4 034dfbfd978e9a6c
 fixed 5 c44b09414283c984
 fixed 6 8c71bec115c3c268
-fixed 7 5dcb25ae109c9f78
+fixed 7 bc2d7f4fa31b5dde
 line N-2>APE32L,TRACE1-1:;7}^\e06"@~ *040415z7756.81N\5c10030.00E~62/A=002357@9.%5)a3zA/.;
 line VH9SY307-15>APE32L,WIDBA1WWIWCE1*WA--W,-DBIWEE,2,C-22BE1IIWCIII*BCBDAWBAE2I*EC*W2-:!1344.00N/08154.71E>92H|!!!!!!!!!!!!| ?RSSI ?SNR ?FREQ+4]\5c5`*.3`\e0[!>&30$
 line BD-7>APE32L,GATE:;!_+6     *120125z5821.47S905415.90E@2P/A=06180148\81{
