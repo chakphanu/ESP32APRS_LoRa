@@ -26,6 +26,9 @@ assert helper
 factory = re.search(r'^void handle_default\(.*?^\}', source, re.M | re.S)
 assert factory
 (out / "handleDefault.inc").write_text(factory.group())
+route = re.search(r'^\tasync_server\.on\("/default",.*?\}\);', source, re.M | re.S)
+assert route
+(out / "defaultRoute.inc").write_text(route.group())
 digi = re.search(r'^\tif \(request->hasArg\("commitDIGI"\)\)\n\t\{.*?^\t\}',
                  source, re.M | re.S)
 assert digi

@@ -14155,6 +14155,10 @@ void handle_aprsinfo(AsyncWebServerRequest *request)
 }
 void handle_default(AsyncWebServerRequest *request)
 {
+	if (!request->authenticate(config.http_username, config.http_password))
+	{
+		return request->requestAuthentication();
+	}
 	fw::settings::Edit edit;
 	if (!edit)
 	{
@@ -14220,7 +14224,8 @@ void webService()
 					{ handle_msg(request); });
 	async_server.on("/mod", HTTP_GET | HTTP_POST, [](AsyncWebServerRequest *request)
 					{ handle_mod(request); });
-	async_server.on("/default", HTTP_GET | HTTP_POST, [](AsyncWebServerRequest *request)
+	// Not by GET, so no link or image on another page can reset the settings.
+	async_server.on("/default", HTTP_POST, [](AsyncWebServerRequest *request)
 					{ handle_default(request); });
 	async_server.on("/igate", HTTP_GET | HTTP_POST, [](AsyncWebServerRequest *request)
 					{ handle_igate(request); });

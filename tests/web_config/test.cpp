@@ -53,6 +53,14 @@ struct AsyncWebServerRequest
     int status = 0;
     std::string body;
     unsigned writesWhenSent = 0;
+    bool loggedIn = true;
+
+    bool authenticate(const char *user, const char *password) const
+    {
+        assert(user == config.http_username && password == config.http_password);
+        return loggedIn;
+    }
+    void requestAuthentication() { send(401, "text/html", ""); }
 
     AsyncWebServerRequest(std::initializer_list<std::pair<String, String>> args) : arguments(args) {}
     bool hasArg(const char *name) const
@@ -243,6 +251,24 @@ static bool defaultSetting = false;
 #include "sendSaveResult.inc"
 #include "handleDefault.inc"
 
+constexpr int HTTP_GET = 1, HTTP_POST = 2;
+static struct
+{
+    int methods = 0;
+    std::function<void(AsyncWebServerRequest *)> handler;
+    void on(const char *path, int allowed, std::function<void(AsyncWebServerRequest *)> callback)
+    {
+        assert(!strcmp(path, "/default"));
+        methods = allowed;
+        handler = std::move(callback);
+    }
+} async_server;
+
+static void registerDefaultRoute()
+{
+#include "defaultRoute.inc"
+}
+
 static void radio1(AsyncWebServerRequest *request)
 {
     bool radioEnable = false, ax25Enable = false, rxBoost = false, cadEnable = false;
@@ -352,9 +378,19 @@ static void testFactory()
     expect(defaults, 200, "OK");
     assert(config.tx_timeslot == 25 && writes == before);
 
+    // A link or an image on another page can only send GET.
+    registerDefaultRoute();
+    assert(async_server.methods == HTTP_POST);
+
     config.tx_timeslot = 80;
+    AsyncWebServerRequest stranger{};
+    stranger.loggedIn = false;
+    async_server.handler(&stranger);
+    expect(stranger, 401, "");
+    assert(config.tx_timeslot == 80 && writes == before && !defaultSetting);
+
     AsyncWebServerRequest defaultRoute{};
-    handle_default(&defaultRoute);
+    async_server.handler(&defaultRoute);
     expect(defaultRoute, 200, "OK");
     assert(config.tx_timeslot == 25 && writes == before && !defaultSetting);
 }
