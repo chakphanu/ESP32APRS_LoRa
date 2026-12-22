@@ -44,4 +44,27 @@ inline size_t escapeHtml(const char *text, size_t length, char *out, size_t capa
     return used;
 }
 
+// Room for a text in which every character needs an entity.
+template <size_t N> struct Escaped
+{
+    char text[N * 5 + 1];
+};
+
+// Text of a setting as printf argument: escaped(config.host_name).text. It lives
+// until the end of the statement. The field needs no terminator.
+template <size_t N> Escaped<N> escaped(const char *text)
+{
+    Escaped<N> result;
+    escapeHtml(text, N, result.text, sizeof(result.text));
+    return result;
+}
+template <size_t N> Escaped<N> escaped(const char (&field)[N])
+{
+    return escaped<N>(static_cast<const char *>(field));
+}
+inline Escaped<1> escaped(char c)
+{
+    return escaped<1>(&c);
+}
+
 } // namespace fw::web

@@ -236,7 +236,7 @@ void setMainPage(AsyncWebServerRequest *request)
 	char temp_buffer[512];
 	if (strlen(config.host_name) > 0)
 	{
-		snprintf(temp_buffer, sizeof(temp_buffer), "<title>%s</title>\n", config.host_name);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<title>%s</title>\n", fw::web::escaped(config.host_name).text);
 		strcat(webString, temp_buffer);
 	}
 	else
@@ -449,7 +449,7 @@ void setMainPage(AsyncWebServerRequest *request)
 	// strcat(webString, "<div style=\"font-size: 8px; text-align: right; padding-right: 8px;\"><a href=\"/logout\">[LOG OUT]</a></div>\n");
 	if (strlen(config.host_name) > 0)
 	{
-		snprintf(temp_buffer, sizeof(temp_buffer), "<h1>%s</h1>\n", config.host_name);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<h1>%s</h1>\n", fw::web::escaped(config.host_name).text);
 		strcat(webString, temp_buffer);
 	}
 	else
@@ -529,7 +529,7 @@ void handle_dashboard(AsyncWebServerRequest *request)
 		return request->requestAuthentication();
 	}
 
-	char temp_buffer[200];
+	char temp_buffer[256];
 	// Using dynamic memory allocation instead of String
 	char *webString = allocateStringMemory(8192); // Initial buffer size, adjust as needed
 	if (!webString)
@@ -713,7 +713,7 @@ void handle_dashboard(AsyncWebServerRequest *request)
 		"<tr>\n"
 		"<td>HOST</td>\n");
 
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%s</td>\n", config.igate_host);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%s</td>\n", fw::web::escaped(config.igate_host).text);
 		strcat(webString, temp_buffer);
 
 		strcat(webString,
@@ -759,7 +759,7 @@ void handle_dashboard(AsyncWebServerRequest *request)
 		"<tr>\n"
 		"<td>SSID</td>\n");
 
-	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%s</td>\n", WiFi.SSID().c_str());
+	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%s</td>\n", fw::web::escaped<32>(WiFi.SSID().c_str()).text);
 	strcat(webString, temp_buffer);
 
 	strcat(webString,
@@ -796,7 +796,7 @@ void handle_dashboard(AsyncWebServerRequest *request)
 		"<tr>\n"
 		"<td>NAME</td>\n");
 
-	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%s</td>\n", config.bt_name);
+	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%s</td>\n", fw::web::escaped(config.bt_name).text);
 	strcat(webString, temp_buffer);
 
 	strcat(webString,
@@ -3797,7 +3797,7 @@ void handle_vpn(AsyncWebServerRequest *request)
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>Server Address</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input  size=\"20\" maxlength=\"32\" id=\"wg_peer_address\" name=\"wg_peer_address\" type=\"text\" value=\"%s\" /></td>\n", config.wg_peer_address);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input  size=\"20\" maxlength=\"32\" id=\"wg_peer_address\" name=\"wg_peer_address\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.wg_peer_address).text);
 		strcat(html, temp_buffer);
 		strcat(html, "</tr>\n");
 
@@ -3811,35 +3811,35 @@ void handle_vpn(AsyncWebServerRequest *request)
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>Local Address</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input id=\"wg_local_address\" name=\"wg_local_address\" type=\"text\" value=\"%s\" /></td>\n", config.wg_local_address);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input id=\"wg_local_address\" name=\"wg_local_address\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.wg_local_address).text);
 		strcat(html, temp_buffer);
 		strcat(html, "</tr>\n");
 
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>Netmask</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input id=\"wg_netmask_address\" name=\"wg_netmask_address\" type=\"text\" value=\"%s\" /></td>\n", config.wg_netmask_address);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input id=\"wg_netmask_address\" name=\"wg_netmask_address\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.wg_netmask_address).text);
 		strcat(html, temp_buffer);
 		strcat(html, "</tr>\n");
 
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>Gateway</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input id=\"wg_gw_address\" name=\"wg_gw_address\" type=\"text\" value=\"%s\" /></td>\n", config.wg_gw_address);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input id=\"wg_gw_address\" name=\"wg_gw_address\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.wg_gw_address).text);
 		strcat(html, temp_buffer);
 		strcat(html, "</tr>\n");
 
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>Public Server Key</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input size=\"50\" maxlength=\"44\" id=\"wg_public_key\" name=\"wg_public_key\" type=\"text\" value=\"%s\" /></td>\n", config.wg_public_key);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input size=\"50\" maxlength=\"44\" id=\"wg_public_key\" name=\"wg_public_key\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.wg_public_key).text);
 		strcat(html, temp_buffer);
 		strcat(html, "</tr>\n");
 
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>Private Client Key</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input size=\"50\" maxlength=\"44\" id=\"wg_private_key\" name=\"wg_private_key\" type=\"text\" value=\"%s\" /></td>\n", config.wg_private_key);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input size=\"50\" maxlength=\"44\" id=\"wg_private_key\" name=\"wg_private_key\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.wg_private_key).text);
 		strcat(html, temp_buffer);
 		strcat(html, "</tr>\n");
 
@@ -4091,7 +4091,7 @@ void handle_mqtt(AsyncWebServerRequest *request)
 		"<tr>\n"
 		"<td align=\"right\"><b>Server Address:</b></td>\n");
 		char temp_buffer[512];
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input  size=\"30\" maxlength=\"32\" name=\"host\" type=\"text\" value=\"%s\" /></td>\n", config.mqtt_host);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input  size=\"30\" maxlength=\"32\" name=\"host\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.mqtt_host).text);
 		strcat(html, temp_buffer);
 		strcat(html, "</tr>\n");
 
@@ -4105,21 +4105,21 @@ void handle_mqtt(AsyncWebServerRequest *request)
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>User:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input maxlength=\"32\" name=\"user\" type=\"text\" value=\"%s\" /></td>\n", config.mqtt_user);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input maxlength=\"32\" name=\"user\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.mqtt_user).text);
 		strcat(html, temp_buffer);
 		strcat(html, "</tr>\n");
 
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>Password:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input size=\"40\" maxlength=\"63\" name=\"pass\" type=\"password\" value=\"%s\" /></td>\n", config.mqtt_pass);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input size=\"40\" maxlength=\"63\" name=\"pass\" type=\"password\" value=\"%s\" /></td>\n", fw::web::escaped(config.mqtt_pass).text);
 		strcat(html, temp_buffer);
 		strcat(html, "</tr>\n");
 
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>Topic:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input size=\"50\" maxlength=\"32\" id=\"topic\" name=\"topic\" type=\"text\" value=\"%s\" /></td>\n", config.mqtt_topic);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input size=\"50\" maxlength=\"32\" id=\"topic\" name=\"topic\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.mqtt_topic).text);
 		strcat(html, temp_buffer);
 		strcat(html, "</tr>\n");
 
@@ -4187,7 +4187,7 @@ void handle_mqtt(AsyncWebServerRequest *request)
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>Subscription:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input size=\"50\" maxlength=\"32\" name=\"subscribe\" type=\"text\" value=\"%s\" /></td>\n", config.mqtt_subscribe);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input size=\"50\" maxlength=\"32\" name=\"subscribe\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.mqtt_subscribe).text);
 		strcat(html, temp_buffer);
 		strcat(html, "</tr>\n");
 
@@ -4478,7 +4478,7 @@ void handle_msg(AsyncWebServerRequest *request)
 		"<tr>\n"
 		"<td align=\"right\"><b>My Callsign:</b></td>\n");
 		char temp_buffer[512];
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input  size=\"20\" maxlength=\"9\" name=\"mycall\" type=\"text\" value=\"%s\" /> *<i>Callsign with SSID (Ex. HS5TQA-12)</i></td>\n", config.msg_mycall);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input  size=\"20\" maxlength=\"9\" name=\"mycall\" type=\"text\" value=\"%s\" /> *<i>Callsign with SSID (Ex. HS5TQA-12)</i></td>\n", fw::web::escaped(config.msg_mycall).text);
 		strcat(html, temp_buffer);
 		strcat(html, "</tr>\n");
 
@@ -4513,7 +4513,7 @@ void handle_msg(AsyncWebServerRequest *request)
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>AES Key:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input  size=\"40\" maxlength=\"33\" name=\"key\" type=\"text\" value=\"%s\" /> *<i>ASCII HEX 16Byte</i></td>\n", config.msg_key);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input  size=\"40\" maxlength=\"33\" name=\"key\" type=\"text\" value=\"%s\" /> *<i>ASCII HEX 16Byte</i></td>\n", fw::web::escaped(config.msg_key).text);
 		strcat(html, temp_buffer);
 		strcat(html, "</tr>\n");
 
@@ -6283,7 +6283,7 @@ void handle_mod(AsyncWebServerRequest *request)
 			}
 			else if (config.gnss_channel == 4)
 			{
-				snprintf(temp_buffer, sizeof(temp_buffer), "<tr><td align=\"right\"><b>Source:</b></td><td style=\"text-align: left;\">TCP %s:%d</td></tr>\n", config.gnss_tcp_host, config.gnss_tcp_port);
+				snprintf(temp_buffer, sizeof(temp_buffer), "<tr><td align=\"right\"><b>Source:</b></td><td style=\"text-align: left;\">TCP %s:%d</td></tr>\n", fw::web::escaped(config.gnss_tcp_host).text, config.gnss_tcp_port);
 				strcat(html, temp_buffer);
 			}
 			if (gnssBaud > 0)
@@ -6294,12 +6294,12 @@ void handle_mod(AsyncWebServerRequest *request)
 			}
 		}
 		strcat(html, "<tr><td align=\"right\"><b>AT Command:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input maxlength=\"30\" size=\"20\" id=\"atc\" name=\"atc\" type=\"text\" value=\"%s\" /></td>\n", config.gnss_at_command);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input maxlength=\"30\" size=\"20\" id=\"atc\" name=\"atc\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.gnss_at_command).text);
 		strcat(html, temp_buffer);
 		strcat(html,
 		"</tr>\n"
 		"<td align=\"right\"><b>TCP Host:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input maxlength=\"20\" size=\"15\" id=\"Host\" name=\"Host\" type=\"text\" value=\"%s\" /></td>\n", config.gnss_tcp_host);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input maxlength=\"20\" size=\"15\" id=\"Host\" name=\"Host\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.gnss_tcp_host).text);
 		strcat(html, temp_buffer);
 		strcat(html,
 		"</tr>\n"
@@ -6549,14 +6549,14 @@ void handle_mod(AsyncWebServerRequest *request)
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>APN:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input maxlength=\"20\" name=\"pppAPN\" type=\"text\" value=\"%s\" /></td>\n", config.ppp_apn);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input maxlength=\"20\" name=\"pppAPN\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.ppp_apn).text);
 		strcat(html, temp_buffer);
 		strcat(html,
 		"</tr>\n"
 		"<tr>\n");
 
 		strcat(html, "<td align=\"right\"><b>PIN:</b></td>\n");
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"0\" max=\"999999\" name=\"pppPin\" type=\"number\" value=\"%s\" /> <i>*PIN of SIM</i></td>\n", config.ppp_pin);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input min=\"0\" max=\"999999\" name=\"pppPin\" type=\"number\" value=\"%s\" /> <i>*PIN of SIM</i></td>\n", fw::web::escaped(config.ppp_pin).text);
 		strcat(html, temp_buffer);
 		strcat(html,
 		"</tr>\n"
@@ -7401,8 +7401,8 @@ void handle_system(AsyncWebServerRequest *request)
 		"<td style=\"text-align: right;\">Host Name:</td>\n");
 
 		// Building form with snprintf to avoid string concatenation
-		char temp_buffer[300];
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><form accept-charset=\"UTF-8\" action=\"#\" enctype='multipart/form-data' id=\"formHostName\" method=\"post\"><input name=\"SetHostName\" type=\"text\" value=\"%s\" />\n", config.host_name);
+		char temp_buffer[544];
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><form accept-charset=\"UTF-8\" action=\"#\" enctype='multipart/form-data' id=\"formHostName\" method=\"post\"><input name=\"SetHostName\" type=\"text\" value=\"%s\" />\n", fw::web::escaped(config.host_name).text);
 		strcat(html, temp_buffer);
 		strcat(html,
 		"<button type='submit' id='updateHostName'  name=\"updateHostName\"> Apply </button>\n"
@@ -7426,7 +7426,7 @@ void handle_system(AsyncWebServerRequest *request)
 		"<tr>\n"
 		"<td style=\"text-align: right;\">NTP Host </td>\n");
 
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><form accept-charset=\"UTF-8\" action=\"#\" enctype='multipart/form-data' id=\"formNTP\" method=\"post\"><input name=\"SetTimeNtp\" type=\"text\" value=\"%s\" />\n", config.ntp_host);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><form accept-charset=\"UTF-8\" action=\"#\" enctype='multipart/form-data' id=\"formNTP\" method=\"post\"><input name=\"SetTimeNtp\" type=\"text\" value=\"%s\" />\n", fw::web::escaped(config.ntp_host).text);
 		strcat(html, temp_buffer);
 		strcat(html,
 		"<button type='submit' id='updateTimeNtp'  name=\"commit\"> NTP Update </button>\n"
@@ -7488,14 +7488,14 @@ void handle_system(AsyncWebServerRequest *request)
 		"<tr>\n"
 		"<td align=\"right\"><b>Web USER:</b></td>\n");
 
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input size=\"32\" maxlength=\"32\" class=\"form-control\" name=\"webauth_user\" type=\"text\" value=\"%s\" /></td>\n", config.http_username);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input size=\"32\" maxlength=\"32\" class=\"form-control\" name=\"webauth_user\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.http_username).text);
 		strcat(html, temp_buffer);
 		strcat(html,
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>Web PASSWORD:</b></td>\n");
 
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input size=\"63\" maxlength=\"63\" class=\"form-control\" name=\"webauth_pass\" type=\"password\" value=\"%s\" /></td>\n", config.http_password);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\"><input size=\"63\" maxlength=\"63\" class=\"form-control\" name=\"webauth_pass\" type=\"password\" value=\"%s\" /></td>\n", fw::web::escaped(config.http_password).text);
 		strcat(html, temp_buffer);
 		strcat(html,
 		"</tr>\n"
@@ -7733,25 +7733,25 @@ void handle_system(AsyncWebServerRequest *request)
 		"<th colspan=\"2\"><span><b>PATH USER Define</b></span></th>\n"
 		"<tr>\n");
 
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td align=\"right\"><b>PATH_1:</b></td>\n<td style=\"text-align: left;\"><input size=\"72\" maxlength=\"72\" class=\"form-control\" name=\"path1\" type=\"text\" value=\"%s\" /></td>\n", config.path[0]);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td align=\"right\"><b>PATH_1:</b></td>\n<td style=\"text-align: left;\"><input size=\"72\" maxlength=\"72\" class=\"form-control\" name=\"path1\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.path[0]).text);
 		strcat(html, temp_buffer);
 		strcat(html,
 		"</tr>\n"
 		"<tr>\n");
 
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td align=\"right\"><b>PATH_2:</b></td>\n<td style=\"text-align: left;\"><input size=\"72\" maxlength=\"72\" class=\"form-control\" name=\"path2\" type=\"text\" value=\"%s\" /></td>\n", config.path[1]);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td align=\"right\"><b>PATH_2:</b></td>\n<td style=\"text-align: left;\"><input size=\"72\" maxlength=\"72\" class=\"form-control\" name=\"path2\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.path[1]).text);
 		strcat(html, temp_buffer);
 		strcat(html,
 		"</tr>\n"
 		"<tr>\n");
 
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td align=\"right\"><b>PATH_3:</b></td>\n<td style=\"text-align: left;\"><input size=\"72\" maxlength=\"72\" class=\"form-control\" name=\"path3\" type=\"text\" value=\"%s\" /></td>\n", config.path[2]);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td align=\"right\"><b>PATH_3:</b></td>\n<td style=\"text-align: left;\"><input size=\"72\" maxlength=\"72\" class=\"form-control\" name=\"path3\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.path[2]).text);
 		strcat(html, temp_buffer);
 		strcat(html,
 		"</tr>\n"
 		"<tr>\n");
 
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td align=\"right\"><b>PATH_4:</b></td>\n<td style=\"text-align: left;\"><input size=\"72\" maxlength=\"72\" class=\"form-control\" name=\"path4\" type=\"text\" value=\"%s\" /></td>\n", config.path[3]);
+		snprintf(temp_buffer, sizeof(temp_buffer), "<td align=\"right\"><b>PATH_4:</b></td>\n<td style=\"text-align: left;\"><input size=\"72\" maxlength=\"72\" class=\"form-control\" name=\"path4\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.path[3]).text);
 		strcat(html, temp_buffer);
 		strcat(html,
 		"</tr>\n"
@@ -8499,7 +8499,7 @@ void handle_igate(AsyncWebServerRequest *request)
 	else
 	{
 		// Allocate initial memory for HTML content
-		char tempHtml[500];						  // Temporary buffer for small HTML snippets
+		char tempHtml[544];						  // Temporary buffer for small HTML snippets
 		char *html = allocateStringMemory(32768); // Start with 8KB buffer
 		if (!html)
 		{
@@ -8614,7 +8614,7 @@ void handle_igate(AsyncWebServerRequest *request)
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>Station Callsign:</b></td>\n");
-		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"7\" size=\"6\" id=\"myCall\" name=\"myCall\" type=\"text\" value=\"%s\" /></td>\n", config.igate_mycall);
+		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"7\" size=\"6\" id=\"myCall\" name=\"myCall\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.igate_mycall).text);
 		strcat(html, tempHtml);
 		strcat(html,
 		"</tr>\n"
@@ -8644,14 +8644,14 @@ void handle_igate(AsyncWebServerRequest *request)
 			table = "1";
 		if (config.igate_symbol[0] == 92)
 			table = "2";
-		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\">Table:<input maxlength=\"1\" size=\"1\" id=\"igateTable\" name=\"igateTable\" type=\"text\" value=\"%c\" style=\"background-color: rgb(97, 239, 170);\" /> Symbol:<input maxlength=\"1\" size=\"1\" id=\"igateSymbol\" name=\"igateSymbol\" type=\"text\" value=\"%c\" style=\"background-color: rgb(97, 239, 170);\" /> <img border=\"1\" style=\"vertical-align: middle;\" id=\"igateImgSymbol\" onclick=\"openWindowSymbol();\" src=\"http://aprs.nakhonthai.net/symbols/icons/%d-%s.png\"> <i>*Click icon for select symbol</i></td>\n",
-				 config.igate_symbol[0], config.igate_symbol[1], (int)config.igate_symbol[1], table);
+		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\">Table:<input maxlength=\"1\" size=\"1\" id=\"igateTable\" name=\"igateTable\" type=\"text\" value=\"%s\" style=\"background-color: rgb(97, 239, 170);\" /> Symbol:<input maxlength=\"1\" size=\"1\" id=\"igateSymbol\" name=\"igateSymbol\" type=\"text\" value=\"%s\" style=\"background-color: rgb(97, 239, 170);\" /> <img border=\"1\" style=\"vertical-align: middle;\" id=\"igateImgSymbol\" onclick=\"openWindowSymbol();\" src=\"http://aprs.nakhonthai.net/symbols/icons/%d-%s.png\"> <i>*Click icon for select symbol</i></td>\n",
+				 fw::web::escaped(config.igate_symbol[0]).text, fw::web::escaped(config.igate_symbol[1]).text, (int)config.igate_symbol[1], table);
 		strcat(html, tempHtml);
 		strcat(html,
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>Item/Obj Name:</b></td>\n");
-		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"9\" size=\"9\" id=\"igateObject\" name=\"igateObject\" type=\"text\" value=\"%s\" /><i> *If not used, leave it blank.In use 3-9 charactor</i></td>\n", config.igate_object);
+		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"9\" size=\"9\" id=\"igateObject\" name=\"igateObject\" type=\"text\" value=\"%s\" /><i> *If not used, leave it blank.In use 3-9 charactor</i></td>\n", fw::web::escaped(config.igate_object).text);
 		strcat(html, tempHtml);
 		strcat(html,
 		"</tr>\n"
@@ -8677,7 +8677,7 @@ void handle_igate(AsyncWebServerRequest *request)
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>Server Host:</b></td>\n");
-		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"20\" size=\"20\" id=\"aprsHost\" name=\"aprsHost\" type=\"text\" value=\"%s\" /> *APRS-IS by T2THAI at <a href=\"http://aprs.nakhonthai.net:14501\" target=\"_t2thai\">aprs.nakhonthai.net:14580</a>,CBAPRS at <a href=\"http://aprs.nakhonthai.net:24501\" target=\"_t2thai\">aprs.nakhonthai.net:24580</a></td>\n", config.igate_host);
+		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"20\" size=\"20\" id=\"aprsHost\" name=\"aprsHost\" type=\"text\" value=\"%s\" /> *APRS-IS by T2THAI at <a href=\"http://aprs.nakhonthai.net:14501\" target=\"_t2thai\">aprs.nakhonthai.net:14580</a>,CBAPRS at <a href=\"http://aprs.nakhonthai.net:24501\" target=\"_t2thai\">aprs.nakhonthai.net:24580</a></td>\n", fw::web::escaped(config.igate_host).text);
 		strcat(html, tempHtml);
 		strcat(html,
 		"</tr>\n"
@@ -8689,19 +8689,19 @@ void handle_igate(AsyncWebServerRequest *request)
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>Server Filter:</b></td>\n");
-		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"30\" size=\"30\" id=\"aprsFilter\" name=\"aprsFilter\" type=\"text\" value=\"%s\" /> *Filter: <a target=\"_blank\" href=\"http://www.aprs-is.net/javAPRSFilter.aspx\">http://www.aprs-is.net/javAPRSFilter.aspx</a></td>\n", config.igate_filter);
+		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"30\" size=\"30\" id=\"aprsFilter\" name=\"aprsFilter\" type=\"text\" value=\"%s\" /> *Filter: <a target=\"_blank\" href=\"http://www.aprs-is.net/javAPRSFilter.aspx\">http://www.aprs-is.net/javAPRSFilter.aspx</a></td>\n", fw::web::escaped(config.igate_filter).text);
 		strcat(html, tempHtml);
 		strcat(html,
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>Text Comment:</b></td>\n");
-		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"25\" size=\"30\" id=\"igateComment\" name=\"igateComment\" type=\"text\" value=\"%s\" /></td>\n", config.igate_comment);
+		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"25\" size=\"30\" id=\"igateComment\" name=\"igateComment\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.igate_comment).text);
 		strcat(html, tempHtml);
 		strcat(html,
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>Text Status:</b></td>\n");
-		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"50\" size=\"60\" id=\"igateStatus\" name=\"igateStatus\" type=\"text\" value=\"%s\" />  Interval:<input min=\"0\" max=\"3600\" step=\"1\" name=\"igateSTSInv\" type=\"number\" value=\"%d\" />Sec.</td>\n", config.igate_status, config.igate_sts_interval);
+		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"50\" size=\"60\" id=\"igateStatus\" name=\"igateStatus\" type=\"text\" value=\"%s\" />  Interval:<input min=\"0\" max=\"3600\" step=\"1\" name=\"igateSTSInv\" type=\"number\" value=\"%d\" />Sec.</td>\n", fw::web::escaped(config.igate_status).text, config.igate_sts_interval);
 		strcat(html, tempHtml);
 		strcat(html,
 		"</tr>\n"
@@ -8824,7 +8824,7 @@ void handle_igate(AsyncWebServerRequest *request)
 		"</select></td>\n"
 		"</tr>\n");
 
-		snprintf(tempHtml, sizeof(tempHtml), "<tr><td align=\"right\"><b>PHG Text</b></td><td align=\"left\"><input name=\"texttouse\" type=\"text\" size=\"6\" style=\"background-color: rgb(97, 239, 170);\" value=\"%s\"/> <input type=\"button\" value=\"Calculate PHG\" onclick=\"javascript:calculatePHGR()\" /></td></tr>\n", config.igate_phg);
+		snprintf(tempHtml, sizeof(tempHtml), "<tr><td align=\"right\"><b>PHG Text</b></td><td align=\"left\"><input name=\"texttouse\" type=\"text\" size=\"6\" style=\"background-color: rgb(97, 239, 170);\" value=\"%s\"/> <input type=\"button\" value=\"Calculate PHG\" onclick=\"javascript:calculatePHGR()\" /></td></tr>\n", fw::web::escaped(config.igate_phg).text);
 		strcat(html, tempHtml);
 		strcat(html,
 		"</table></td>"
@@ -8880,10 +8880,10 @@ void handle_igate(AsyncWebServerRequest *request)
 			}
 			strcat(html, "</select></td>\n");
 
-			snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\">Name: <input maxlength=\"10\" size=\"8\" name=\"param%d\" type=\"text\" value=\"%s\" /></td>\n", ax, config.igate_tlm_PARM[ax]);
+			snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\">Name: <input maxlength=\"10\" size=\"8\" name=\"param%d\" type=\"text\" value=\"%s\" /></td>\n", ax, fw::web::escaped(config.igate_tlm_PARM[ax]).text);
 			strcat(html, tempHtml);
 
-			snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\">Unit: <input maxlength=\"8\" size=\"5\" name=\"unit%d\" type=\"text\" value=\"%s\" /></td>\n", ax, config.igate_tlm_UNIT[ax]);
+			snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\">Unit: <input maxlength=\"8\" size=\"5\" name=\"unit%d\" type=\"text\" value=\"%s\" /></td>\n", ax, fw::web::escaped(config.igate_tlm_UNIT[ax]).text);
 			strcat(html, tempHtml);
 
 			snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\">Precision: <input min=\"0\" max=\"5\" step=\"1\" type=\"number\" style=\"width: 2em\" name=\"precision%d\" type=\"text\" value=\"%d\" onchange=\"selPrecision(%d)\"/></td></tr>\n", ax, config.igate_tlm_precision[ax], ax);
@@ -9391,7 +9391,7 @@ void handle_digi(AsyncWebServerRequest *request)
 			request->send(503, "text/html", "<h3>Device busy, please reload</h3>");
 			return;
 		}
-		char tempHtml[512];
+		char tempHtml[544];
 		strcpy(html,
 		"<script type=\"text/javascript\">\n"
 		"$('form').submit(function (e) {\n"
@@ -9486,7 +9486,7 @@ void handle_digi(AsyncWebServerRequest *request)
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>Station Callsign:</b></td>\n");
-		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"7\" size=\"6\" id=\"myCall\" name=\"myCall\" type=\"text\" value=\"%s\" /></td>\n", config.digi_mycall);
+		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"7\" size=\"6\" id=\"myCall\" name=\"myCall\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.digi_mycall).text);
 		strcat(html, tempHtml);
 		strcat(html,
 		"</tr>\n"
@@ -9516,8 +9516,8 @@ void handle_digi(AsyncWebServerRequest *request)
 			strcpy(table, "1");
 		if (config.digi_symbol[0] == 92)
 			strcpy(table, "2");
-		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\">Table:<input maxlength=\"1\" size=\"1\" id=\"digiTable\" name=\"digiTable\" type=\"text\" value=\"%c\" style=\"background-color: rgb(97, 239, 170);\" /> Symbol:<input maxlength=\"1\" size=\"1\" id=\"digiSymbol\" name=\"digiSymbol\" type=\"text\" value=\"%c\" style=\"background-color: rgb(97, 239, 170);\" /> <img border=\"1\" style=\"vertical-align: middle;\" id=\"digiImgSymbol\" onclick=\"openWindowSymbol();\" src=\"http://aprs.nakhonthai.net/symbols/icons/%d-%s.png\"> <i>*Click icon for select symbol</i></td>\n",
-				 config.digi_symbol[0], config.digi_symbol[1], (int)config.digi_symbol[1], table);
+		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\">Table:<input maxlength=\"1\" size=\"1\" id=\"digiTable\" name=\"digiTable\" type=\"text\" value=\"%s\" style=\"background-color: rgb(97, 239, 170);\" /> Symbol:<input maxlength=\"1\" size=\"1\" id=\"digiSymbol\" name=\"digiSymbol\" type=\"text\" value=\"%s\" style=\"background-color: rgb(97, 239, 170);\" /> <img border=\"1\" style=\"vertical-align: middle;\" id=\"digiImgSymbol\" onclick=\"openWindowSymbol();\" src=\"http://aprs.nakhonthai.net/symbols/icons/%d-%s.png\"> <i>*Click icon for select symbol</i></td>\n",
+				 fw::web::escaped(config.digi_symbol[0]).text, fw::web::escaped(config.digi_symbol[1]).text, (int)config.digi_symbol[1], table);
 		strcat(html, tempHtml);
 
 		strcat(html,
@@ -9544,13 +9544,13 @@ void handle_digi(AsyncWebServerRequest *request)
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>Text Comment:</b></td>\n");
-		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"25\" size=\"30\" id=\"digiComment\" name=\"digiComment\" type=\"text\" value=\"%s\" /></td>\n", config.digi_comment);
+		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"25\" size=\"30\" id=\"digiComment\" name=\"digiComment\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.digi_comment).text);
 		strcat(html, tempHtml);
 		strcat(html,
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>Text Status:</b></td>\n");
-		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"50\" size=\"60\" id=\"digiStatus\" name=\"digiStatus\" type=\"text\" value=\"%s\" />  Interval:<input min=\"0\" max=\"3600\" step=\"1\" name=\"digiSTSInv\" type=\"number\" value=\"%d\" />Sec.</td>\n", config.digi_status, config.digi_sts_interval);
+		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"50\" size=\"60\" id=\"digiStatus\" name=\"digiStatus\" type=\"text\" value=\"%s\" />  Interval:<input min=\"0\" max=\"3600\" step=\"1\" name=\"digiSTSInv\" type=\"number\" value=\"%d\" />Sec.</td>\n", fw::web::escaped(config.digi_status).text, config.digi_sts_interval);
 		strcat(html, tempHtml);
 
 		strcat(html, "</tr>\n");
@@ -9673,7 +9673,7 @@ void handle_digi(AsyncWebServerRequest *request)
 		"</select></td>\n"
 		"</tr>\n");
 
-		snprintf(tempHtml, sizeof(tempHtml), "<tr><td align=\"right\"><b>PHG Text</b></td><td align=\"left\"><input name=\"texttouse\" type=\"text\" size=\"6\" style=\"background-color: rgb(97, 239, 170);\" value=\"%s\"/> <input type=\"button\" value=\"Calculate PHG\" onclick=\"javascript:calculatePHGR()\" /></td></tr>\n", config.digi_phg);
+		snprintf(tempHtml, sizeof(tempHtml), "<tr><td align=\"right\"><b>PHG Text</b></td><td align=\"left\"><input name=\"texttouse\" type=\"text\" size=\"6\" style=\"background-color: rgb(97, 239, 170);\" value=\"%s\"/> <input type=\"button\" value=\"Calculate PHG\" onclick=\"javascript:calculatePHGR()\" /></td></tr>\n", fw::web::escaped(config.digi_phg).text);
 		strcat(html, tempHtml);
 
 		strcat(html,
@@ -9777,9 +9777,9 @@ void handle_digi(AsyncWebServerRequest *request)
 			}
 			strcat(html, "</select></td>\n");
 
-			snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\">Name: <input maxlength=\"10\" size=\"8\" name=\"param%d\" type=\"text\" value=\"%s\" /></td>\n", ax, config.digi_tlm_PARM[ax]);
+			snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\">Name: <input maxlength=\"10\" size=\"8\" name=\"param%d\" type=\"text\" value=\"%s\" /></td>\n", ax, fw::web::escaped(config.digi_tlm_PARM[ax]).text);
 			strcat(html, tempHtml);
-			snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\">Unit: <input maxlength=\"8\" size=\"5\" name=\"unit%d\" type=\"text\" value=\"%s\" /></td>\n", ax, config.digi_tlm_UNIT[ax]);
+			snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\">Unit: <input maxlength=\"8\" size=\"5\" name=\"unit%d\" type=\"text\" value=\"%s\" /></td>\n", ax, fw::web::escaped(config.digi_tlm_UNIT[ax]).text);
 			strcat(html, tempHtml);
 
 			snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\">Precision: <input min=\"0\" max=\"5\" step=\"1\" type=\"number\" style=\"width: 2em\" name=\"precision%d\" type=\"text\" value=\"%d\" onchange=\"selPrecision(%d)\"/></td></tr>\n", ax, config.digi_tlm_precision[ax], ax);
@@ -10085,7 +10085,7 @@ void handle_wx(AsyncWebServerRequest *request)
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>Station Callsign:</b></td>\n");
-		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"7\" size=\"6\" id=\"myCall\" name=\"myCall\" type=\"text\" value=\"%s\" /></td>\n", config.wx_mycall);
+		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"7\" size=\"6\" id=\"myCall\" name=\"myCall\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.wx_mycall).text);
 		strcat(html, tempHtml);
 		strcat(html,
 		"</tr>\n"
@@ -10110,7 +10110,7 @@ void handle_wx(AsyncWebServerRequest *request)
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>Object Name:</b></td>\n");
-		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"9\" size=\"9\" name=\"Object\" type=\"text\" value=\"%s\" /><i> *If not used, leave it blank.In use 3-9 charactor</i></td>\n", config.wx_object);
+		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"9\" size=\"9\" name=\"Object\" type=\"text\" value=\"%s\" /><i> *If not used, leave it blank.In use 3-9 charactor</i></td>\n", fw::web::escaped(config.wx_object).text);
 		strcat(html, tempHtml);
 		strcat(html,
 		"</tr>\n"
@@ -10136,7 +10136,7 @@ void handle_wx(AsyncWebServerRequest *request)
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>Text Comment:</b></td>\n");
-		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"50\" size=\"50\" name=\"Comment\" type=\"text\" value=\"%s\" /></td>\n", config.wx_comment);
+		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"50\" size=\"50\" name=\"Comment\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.wx_comment).text);
 		strcat(html, tempHtml);
 		strcat(html, "</tr>\n");
 
@@ -10523,7 +10523,7 @@ void handle_tlm(AsyncWebServerRequest *request)
 		strcat(html,
 		"</tr>\n"
 		"<tr>\n");
-		snprintf(temp_buf, sizeof(temp_buf), "<td align=\"right\"><b>Station Callsign:</b></td>\n<td style=\"text-align: left;\"><input maxlength=\"7\" size=\"6\" id=\"myCall\" name=\"myCall\" type=\"text\" value=\"%s\" /></td>\n", config.tlm0_mycall);
+		snprintf(temp_buf, sizeof(temp_buf), "<td align=\"right\"><b>Station Callsign:</b></td>\n<td style=\"text-align: left;\"><input maxlength=\"7\" size=\"6\" id=\"myCall\" name=\"myCall\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.tlm0_mycall).text);
 		strcat(html, temp_buf);
 
 		strcat(html,
@@ -10571,7 +10571,7 @@ void handle_tlm(AsyncWebServerRequest *request)
 		"</tr>\n"
 		"<tr>\n");
 		{
-			snprintf(temp_buf, sizeof(temp_buf), "<td align=\"right\"><b>Text Comment:</b></td>\n<td style=\"text-align: left;\"><input maxlength=\"50\" size=\"50\" name=\"Comment\" type=\"text\" value=\"%s\" /></td>\n", config.tlm0_comment);
+			snprintf(temp_buf, sizeof(temp_buf), "<td align=\"right\"><b>Text Comment:</b></td>\n<td style=\"text-align: left;\"><input maxlength=\"50\" size=\"50\" name=\"Comment\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.tlm0_comment).text);
 			strcat(html, temp_buf);
 		}
 		strcat(html, "</tr>\n");
@@ -10632,9 +10632,9 @@ void handle_tlm(AsyncWebServerRequest *request)
 			}
 			strcat(html, "</select></td>\n");
 
-			snprintf(temp_buf, sizeof(temp_buf), "<td style=\"text-align: left;\">Parameter: <input maxlength=\"10\" size=\"8\" name=\"param%d\" type=\"text\" value=\"%s\" /></td>\n", ax, config.tlm0_PARM[ax]);
+			snprintf(temp_buf, sizeof(temp_buf), "<td style=\"text-align: left;\">Parameter: <input maxlength=\"10\" size=\"8\" name=\"param%d\" type=\"text\" value=\"%s\" /></td>\n", ax, fw::web::escaped(config.tlm0_PARM[ax]).text);
 			strcat(html, temp_buf);
-			snprintf(temp_buf, sizeof(temp_buf), "<td style=\"text-align: left;\">Unit: <input maxlength=\"8\" size=\"5\" name=\"unit%d\" type=\"text\" value=\"%s\" /></td>\n", ax, config.tlm0_UNIT[ax]);
+			snprintf(temp_buf, sizeof(temp_buf), "<td style=\"text-align: left;\">Unit: <input maxlength=\"8\" size=\"5\" name=\"unit%d\" type=\"text\" value=\"%s\" /></td>\n", ax, fw::web::escaped(config.tlm0_UNIT[ax]).text);
 			strcat(html, temp_buf);
 			strcat(html, "</tr>\n");
 			snprintf(temp_buf, sizeof(temp_buf), "<tr><td style=\"text-align: right;\">EQNS:</td><td colspan=\"3\" style=\"text-align: left;\">a:<input min=\"-9999\" max=\"9999\" step=\"0.0001\" name=\"eqns%da\" type=\"number\" value=\"%.3f\" />  b:<input min=\"-9999\" max=\"9999\" step=\"0.0001\" name=\"eqns%db\" type=\"number\" value=\"%.3f\" /> c:<input min=\"-9999\" max=\"9999\" step=\"0.0001\" name=\"eqns%dc\" type=\"number\" value=\"%.3f\" /> (av<sup>2</sup>+bv+c)</td></tr>\n",
@@ -10672,9 +10672,9 @@ void handle_tlm(AsyncWebServerRequest *request)
 			}
 			strcat(html, "</select></td>\n");
 
-			snprintf(temp_buf, sizeof(temp_buf), "<td style=\"text-align: left;\">Parameter: <input maxlength=\"10\" size=\"8\" name=\"param%d\" type=\"text\" value=\"%s\" /></td>\n", ax + 5, config.tlm0_PARM[ax + 5]);
+			snprintf(temp_buf, sizeof(temp_buf), "<td style=\"text-align: left;\">Parameter: <input maxlength=\"10\" size=\"8\" name=\"param%d\" type=\"text\" value=\"%s\" /></td>\n", ax + 5, fw::web::escaped(config.tlm0_PARM[ax + 5]).text);
 			strcat(html, temp_buf);
-			snprintf(temp_buf, sizeof(temp_buf), "<td style=\"text-align: left;\">Unit: <input maxlength=\"8\" size=\"5\" name=\"unit%d\" type=\"text\" value=\"%s\" /></td>\n", ax + 5, config.tlm0_UNIT[ax + 5]);
+			snprintf(temp_buf, sizeof(temp_buf), "<td style=\"text-align: left;\">Unit: <input maxlength=\"8\" size=\"5\" name=\"unit%d\" type=\"text\" value=\"%s\" /></td>\n", ax + 5, fw::web::escaped(config.tlm0_UNIT[ax + 5]).text);
 			strcat(html, temp_buf);
 			char LowFlag[20] = "", HighFlag[20] = "";
 			if (config.tlm0_BITS_Active & b)
@@ -10741,12 +10741,12 @@ static void appendSensorMonitor(char *html, char (&temp_buffer)[512])
 				strcat(html, temp_buffer);
 			}
 
-			snprintf(temp_buffer, sizeof(temp_buffer), "<legend>SEN#%d-%s</legend>\n", ax + 1, monitor.labels[ax].parm);
+			snprintf(temp_buffer, sizeof(temp_buffer), "<legend>SEN#%d-%s</legend>\n", ax + 1, fw::web::escaped(monitor.labels[ax].parm).text);
 			strcat(html, temp_buffer);
 			if (monitor.sampleValid(ax))
-				snprintf(temp_buffer, sizeof(temp_buffer), "<input id=\"sVal%d\" style=\"text-align:right;\" size=\"5\" type=\"text\" value=\"%.2f\" readonly/> %s\n", ax, monitor.snapshot.value.sample[ax], monitor.labels[ax].unit);
+				snprintf(temp_buffer, sizeof(temp_buffer), "<input id=\"sVal%d\" style=\"text-align:right;\" size=\"5\" type=\"text\" value=\"%.2f\" readonly/> %s\n", ax, monitor.snapshot.value.sample[ax], fw::web::escaped(monitor.labels[ax].unit).text);
 			else
-				snprintf(temp_buffer, sizeof(temp_buffer), "<input id=\"sVal%d\" style=\"text-align:right;\" size=\"5\" type=\"text\" value=\"--\" readonly/> %s\n", ax, monitor.labels[ax].unit);
+				snprintf(temp_buffer, sizeof(temp_buffer), "<input id=\"sVal%d\" style=\"text-align:right;\" size=\"5\" type=\"text\" value=\"--\" readonly/> %s\n", ax, fw::web::escaped(monitor.labels[ax].unit).text);
 			strcat(html, temp_buffer);
 			strcat(html, "</td>\n");
 			ax++;
@@ -11048,10 +11048,10 @@ void handle_sensor(AsyncWebServerRequest *request)
 			// }
 			strcat(html, "</select></td>\n");
 
-			snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\">Name: <input maxlength=\"15\" size=\"15\" name=\"param%d\" id=\"param%d\" type=\"text\" value=\"%s\" /></td>\n", ax, ax, config.sensor[ax].parm);
+			snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\">Name: <input maxlength=\"15\" size=\"15\" name=\"param%d\" id=\"param%d\" type=\"text\" value=\"%s\" /></td>\n", ax, ax, fw::web::escaped(config.sensor[ax].parm).text);
 			strcat(html, temp_buffer);
 
-			snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\">Unit: <input maxlength=\"10\" size=\"5\" name=\"unit%d\" id=\"unit%d\" type=\"text\" value=\"%s\" /></td>\n", ax, ax, config.sensor[ax].unit);
+			snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"text-align: left;\">Unit: <input maxlength=\"10\" size=\"5\" name=\"unit%d\" id=\"unit%d\" type=\"text\" value=\"%s\" /></td>\n", ax, ax, fw::web::escaped(config.sensor[ax].unit).text);
 			strcat(html, temp_buffer);
 			strcat(html, "</tr>\n");
 			// strcat(html, "<tr><td style=\"text-align: right;\">Port:</td><td colspan=\"3\" style=\"text-align: left;\">a:<input min=\"-999\" max=\"999\" step=\"0.1\" name=\"eqns" + String(ax) + "a\" type=\"number\" value=\"" + String(config.sensor[ax].eqns[0], 3) + "\" />  b:<input min=\"-999\" max=\"999\" step=\"0.1\" name=\"eqns" + String(ax) + "b\" type=\"number\" value=\"" + String(config.sensor[ax].eqns[1], 3) + "\" /> c:<input min=\"-999\" max=\"999\" step=\"0.1\" name=\"eqns" + String(ax) + "c\" type=\"number\" value=\"" + String(config.sensor[ax].eqns[2], 3) + "\" /> (av<sup>2</sup>+bv+c)</td></tr>\n";
@@ -11583,7 +11583,7 @@ void handle_tracker(AsyncWebServerRequest *request)
 	}
 
 	// Allocate initial memory for HTML content
-	char tempHtml[500];
+	char tempHtml[560];
 	char *html = allocateStringMemory(32768); // Start with 8KB buffer
 	if (!html)
 	{
@@ -11696,7 +11696,7 @@ void handle_tracker(AsyncWebServerRequest *request)
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>Station Callsign:</b></td>\n");
-	snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"7\" size=\"6\" id=\"myCall\" name=\"myCall\" type=\"text\" value=\"%s\" /></td>\n", config.trk_mycall);
+	snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"7\" size=\"6\" id=\"myCall\" name=\"myCall\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.trk_mycall).text);
 	strcat(html, tempHtml);
 
 	strcat(html,
@@ -11724,7 +11724,7 @@ void handle_tracker(AsyncWebServerRequest *request)
 	strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>Item/Obj Name:</b></td>\n");
-	snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"9\" size=\"9\" id=\"trackerObject\" name=\"trackerObject\" type=\"text\" value=\"%s\" /><i> *If not used, leave it blank.In use 3-9 charactor</i></td>\n", config.trk_item);
+	snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"9\" size=\"9\" id=\"trackerObject\" name=\"trackerObject\" type=\"text\" value=\"%s\" /><i> *If not used, leave it blank.In use 3-9 charactor</i></td>\n", fw::web::escaped(config.trk_item).text);
 	strcat(html, tempHtml);
 	strcat(html,
 		"</tr>\n"
@@ -11751,13 +11751,13 @@ void handle_tracker(AsyncWebServerRequest *request)
 	strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>Text Comment:</b></td>\n");
-	snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"25\" size=\"30\" id=\"trackerComment\" name=\"trackerComment\" type=\"text\" value=\"%s\" /></td>\n", config.trk_comment);
+	snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"25\" size=\"30\" id=\"trackerComment\" name=\"trackerComment\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.trk_comment).text);
 	strcat(html, tempHtml);
 	strcat(html,
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>Text Status:</b></td>\n");
-	snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"50\" size=\"60\" id=\"trkStatus\" name=\"trkStatus\" type=\"text\" value=\"%s\" />  Interval:<input min=\"0\" max=\"3600\" step=\"1\" name=\"trkSTSInv\" type=\"number\" value=\"%d\" />Sec.</td>\n", config.trk_status, config.trk_sts_interval);
+	snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"50\" size=\"60\" id=\"trkStatus\" name=\"trkStatus\" type=\"text\" value=\"%s\" />  Interval:<input min=\"0\" max=\"3600\" step=\"1\" name=\"trkSTSInv\" type=\"number\" value=\"%d\" />Sec.</td>\n", fw::web::escaped(config.trk_status).text, config.trk_sts_interval);
 	strcat(html, tempHtml);
 	strcat(html,
 		"</tr>\n"
@@ -11875,8 +11875,8 @@ void handle_tracker(AsyncWebServerRequest *request)
 		strcpy(table, "1");
 	if (config.trk_symbol[0] == 92)
 		strcpy(table, "2");
-	snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\">Table:<input maxlength=\"1\" size=\"1\" id=\"trackerTable\" name=\"trackerTable\" type=\"text\" value=\"%c\"%s style=\"background-color: rgb(97, 239, 170);\" /> Symbol:<input maxlength=\"1\" size=\"1\" id=\"trackerSymbol\" name=\"trackerSymbol\" type=\"text\" value=\"%c\"%s style=\"background-color: rgb(97, 239, 170);\" /> <img border=\"1\" style=\"vertical-align: middle;\" id=\"trackerImgSymbol\" onclick=\"openWindowSymbol(0);\" src=\"http://aprs.nakhonthai.net/symbols/icons/%d-%s.png\"> <i>*Click icon for select symbol</i></td>\n",
-			 config.trk_symbol[0], smartRowDis, config.trk_symbol[1], smartRowDis, (int)config.trk_symbol[1], table);
+	snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\">Table:<input maxlength=\"1\" size=\"1\" id=\"trackerTable\" name=\"trackerTable\" type=\"text\" value=\"%s\"%s style=\"background-color: rgb(97, 239, 170);\" /> Symbol:<input maxlength=\"1\" size=\"1\" id=\"trackerSymbol\" name=\"trackerSymbol\" type=\"text\" value=\"%s\"%s style=\"background-color: rgb(97, 239, 170);\" /> <img border=\"1\" style=\"vertical-align: middle;\" id=\"trackerImgSymbol\" onclick=\"openWindowSymbol(0);\" src=\"http://aprs.nakhonthai.net/symbols/icons/%d-%s.png\"> <i>*Click icon for select symbol</i></td>\n",
+			 fw::web::escaped(config.trk_symbol[0]).text, smartRowDis, fw::web::escaped(config.trk_symbol[1]).text, smartRowDis, (int)config.trk_symbol[1], table);
 	strcat(html, tempHtml);
 	strcat(html, "</tr>\n");
 	snprintf(tempHtml, sizeof(tempHtml), "<tr id=\"trkFixLatRow\"><td style=\"text-align: right;\">Latitude:</td><td style=\"text-align: left;\"><input min=\"-90\" max=\"90\" step=\"0.00001\" id=\"trackerPosLat\" name=\"trackerPosLat\" type=\"number\" value=\"%.5f\"%s />degrees (positive for North, negative for South)</td></tr>\n", config.trk_lat, fixRowDis);
@@ -11906,8 +11906,8 @@ void handle_tracker(AsyncWebServerRequest *request)
 		strcpy(table, "1");
 	if (config.trk_symmove[0] == 92)
 		strcpy(table, "2");
-	snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\">Table:<input maxlength=\"1\" size=\"1\" id=\"moveTable\" name=\"moveTable\" type=\"text\" value=\"%c\" style=\"background-color: rgb(97, 239, 170);\" /> Symbol:<input maxlength=\"1\" size=\"1\" id=\"moveSymbol\" name=\"moveSymbol\" type=\"text\" value=\"%c\" style=\"background-color: rgb(97, 239, 170);\" /> <img border=\"1\" style=\"vertical-align: middle;\" id=\"moveImgSymbol\" onclick=\"openWindowSymbol(1);\" src=\"http://aprs.nakhonthai.net/symbols/icons/%d-%s.png\"> <i>*Click icon for select MOVE symbol</i></td>\n",
-			 config.trk_symmove[0], config.trk_symmove[1], (int)config.trk_symmove[1], table);
+	snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\">Table:<input maxlength=\"1\" size=\"1\" id=\"moveTable\" name=\"moveTable\" type=\"text\" value=\"%s\" style=\"background-color: rgb(97, 239, 170);\" /> Symbol:<input maxlength=\"1\" size=\"1\" id=\"moveSymbol\" name=\"moveSymbol\" type=\"text\" value=\"%s\" style=\"background-color: rgb(97, 239, 170);\" /> <img border=\"1\" style=\"vertical-align: middle;\" id=\"moveImgSymbol\" onclick=\"openWindowSymbol(1);\" src=\"http://aprs.nakhonthai.net/symbols/icons/%d-%s.png\"> <i>*Click icon for select MOVE symbol</i></td>\n",
+			 fw::web::escaped(config.trk_symmove[0]).text, fw::web::escaped(config.trk_symmove[1]).text, (int)config.trk_symmove[1], table);
 	strcat(html, tempHtml);
 	strcat(html,
 		"</tr>\n"
@@ -11918,8 +11918,8 @@ void handle_tracker(AsyncWebServerRequest *request)
 		strcpy(table, "1");
 	if (config.trk_symstop[0] == 92)
 		strcpy(table, "2");
-	snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\">Table:<input maxlength=\"1\" size=\"1\" id=\"stopTable\" name=\"stopTable\" type=\"text\" value=\"%c\" style=\"background-color: rgb(97, 239, 170);\" /> Symbol:<input maxlength=\"1\" size=\"1\" id=\"stopSymbol\" name=\"stopSymbol\" type=\"text\" value=\"%c\" style=\"background-color: rgb(97, 239, 170);\" /> <img border=\"1\" style=\"vertical-align: middle;\" id=\"stopImgSymbol\" onclick=\"openWindowSymbol(2);\" src=\"http://aprs.nakhonthai.net/symbols/icons/%d-%s.png\"> <i>*Click icon for select STOP symbol</i></td>\n",
-			 config.trk_symstop[0], config.trk_symstop[1], (int)config.trk_symstop[1], table);
+	snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\">Table:<input maxlength=\"1\" size=\"1\" id=\"stopTable\" name=\"stopTable\" type=\"text\" value=\"%s\" style=\"background-color: rgb(97, 239, 170);\" /> Symbol:<input maxlength=\"1\" size=\"1\" id=\"stopSymbol\" name=\"stopSymbol\" type=\"text\" value=\"%s\" style=\"background-color: rgb(97, 239, 170);\" /> <img border=\"1\" style=\"vertical-align: middle;\" id=\"stopImgSymbol\" onclick=\"openWindowSymbol(2);\" src=\"http://aprs.nakhonthai.net/symbols/icons/%d-%s.png\"> <i>*Click icon for select STOP symbol</i></td>\n",
+			 fw::web::escaped(config.trk_symstop[0]).text, fw::web::escaped(config.trk_symstop[1]).text, (int)config.trk_symstop[1], table);
 	strcat(html, tempHtml);
 	strcat(html, "</tr>\n");
 	snprintf(tempHtml, sizeof(tempHtml), "<tr><td style=\"text-align: right;\">High Speed:</td><td style=\"text-align: left;\"><input size=\"3\" min=\"10\" max=\"1000\" step=\"1\" id=\"hspeed\" name=\"hspeed\" type=\"number\" value=\"%d\" /> km/h</td></tr>\n", config.trk_hspeed);
@@ -11983,9 +11983,9 @@ void handle_tracker(AsyncWebServerRequest *request)
 			strcat(html, tempHtml);
 		}
 		strcat(html, "</select></td>\n");
-		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\">Name: <input maxlength=\"10\" size=\"8\" name=\"param%d\" type=\"text\" value=\"%s\" /></td>\n", ax, config.trk_tlm_PARM[ax]);
+		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\">Name: <input maxlength=\"10\" size=\"8\" name=\"param%d\" type=\"text\" value=\"%s\" /></td>\n", ax, fw::web::escaped(config.trk_tlm_PARM[ax]).text);
 		strcat(html, tempHtml);
-		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\">Unit: <input maxlength=\"8\" size=\"5\" name=\"unit%d\" type=\"text\" value=\"%s\" /></td>\n", ax, config.trk_tlm_UNIT[ax]);
+		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\">Unit: <input maxlength=\"8\" size=\"5\" name=\"unit%d\" type=\"text\" value=\"%s\" /></td>\n", ax, fw::web::escaped(config.trk_tlm_UNIT[ax]).text);
 		strcat(html, tempHtml);
 		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\">Precision: <input min=\"0\" max=\"5\" step=\"1\" type=\"number\" style=\"width: 2em\" name=\"precision%d\" type=\"text\" value=\"%d\" onchange=\"selPrecision(%d)\" /></td></tr>\n", ax, config.trk_tlm_precision[ax], ax);
 		strcat(html, tempHtml);
@@ -12220,8 +12220,8 @@ void handle_wireless(AsyncWebServerRequest *request)
 	else
 	{
 		// Allocate initial memory for HTML content
-		char tempHtml[256];
-		char *html = allocateStringMemory(12288); // Start with 12KB buffer
+		char tempHtml[448];
+		char *html = allocateStringMemory(16384); // Room for settings that are all entities
 		if (!html)
 		{
 			request->send(503, "text/html", "<h3>Device busy, please reload</h3>");
@@ -12280,7 +12280,7 @@ void handle_wireless(AsyncWebServerRequest *request)
 			char *temp_ssid = allocateStringMemory(512);
 			if (temp_ssid)
 			{
-				snprintf(temp_ssid, 512, "<td style=\"text-align: left;\"><input size=\"32\" maxlength=\"32\" class=\"form-control\" id=\"wifi_ssidAP\" name=\"wifi_ssidAP\" type=\"text\" value=\"%s\" /></td>\n", config.wifi_ap_ssid);
+				snprintf(temp_ssid, 512, "<td style=\"text-align: left;\"><input size=\"32\" maxlength=\"32\" class=\"form-control\" id=\"wifi_ssidAP\" name=\"wifi_ssidAP\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.wifi_ap_ssid).text);
 				strcat(html, temp_ssid);
 				free(temp_ssid);
 			}
@@ -12293,7 +12293,7 @@ void handle_wireless(AsyncWebServerRequest *request)
 			char *temp_pass = allocateStringMemory(512);
 			if (temp_pass)
 			{
-				snprintf(temp_pass, 512, "<td style=\"text-align: left;\"><input size=\"63\" maxlength=\"63\" class=\"form-control\" id=\"wifi_passAP\" name=\"wifi_passAP\" type=\"password\" value=\"%s\" /></td>\n", config.wifi_ap_pass);
+				snprintf(temp_pass, 512, "<td style=\"text-align: left;\"><input size=\"63\" maxlength=\"63\" class=\"form-control\" id=\"wifi_passAP\" name=\"wifi_passAP\" type=\"password\" value=\"%s\" /></td>\n", fw::web::escaped(config.wifi_ap_pass).text);
 				strcat(html, temp_pass);
 				free(temp_pass);
 			}
@@ -12361,13 +12361,13 @@ void handle_wireless(AsyncWebServerRequest *request)
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>WiFi SSID:</b></td>\n");
-			snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input size=\"32\" maxlength=\"32\" name=\"wifi_ssid%d\" type=\"text\" value=\"%s\" /></td>\n", n, config.wifi_sta[n].wifi_ssid);
+			snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input size=\"32\" maxlength=\"32\" name=\"wifi_ssid%d\" type=\"text\" value=\"%s\" /></td>\n", n, fw::web::escaped(config.wifi_sta[n].wifi_ssid).text);
 			strcat(html, tempHtml);
 			strcat(html,
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>WiFi PASSWORD:</b></td>\n");
-			snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input size=\"63\" maxlength=\"63\" name=\"wifi_pass%d\" type=\"password\" value=\"%s\" /></td>\n", n, config.wifi_sta[n].wifi_pass);
+			snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input size=\"63\" maxlength=\"63\" name=\"wifi_pass%d\" type=\"password\" value=\"%s\" /></td>\n", n, fw::web::escaped(config.wifi_sta[n].wifi_pass).text);
 			strcat(html, tempHtml);
 			strcat(html,
 		"</tr>\n"
@@ -12407,7 +12407,7 @@ void handle_wireless(AsyncWebServerRequest *request)
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>NAME:</b></td>\n");
-		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"20\" id=\"bt_name\" name=\"bt_name\" type=\"text\" value=\"%s\" /></td>\n", config.bt_name);
+		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"20\" id=\"bt_name\" name=\"bt_name\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.bt_name).text);
 		strcat(html, tempHtml);
 		strcat(html,
 		"</tr>\n"
@@ -12420,19 +12420,19 @@ void handle_wireless(AsyncWebServerRequest *request)
 		strcat(html,
 		"<tr>\n"
 		"<td align=\"right\"><b>UUID:</b></td>\n");
-		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"37\" size=\"38\" id=\"bt_uuid\" name=\"bt_uuid\" type=\"text\" value=\"%s\" /></td>\n", config.bt_uuid);
+		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"37\" size=\"38\" id=\"bt_uuid\" name=\"bt_uuid\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.bt_uuid).text);
 		strcat(html, tempHtml);
 		strcat(html,
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>UUID RX:</b></td>\n");
-		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"37\" size=\"38\" id=\"bt_uuid_rx\" name=\"bt_uuid_rx\" type=\"text\" value=\"%s\" /></td>\n", config.bt_uuid_rx);
+		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"37\" size=\"38\" id=\"bt_uuid_rx\" name=\"bt_uuid_rx\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.bt_uuid_rx).text);
 		strcat(html, tempHtml);
 		strcat(html,
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>UUID TX:</b></td>\n");
-		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"37\" size=\"38\" id=\"bt_uuid_tx\" name=\"bt_uuid_tx\" type=\"text\" value=\"%s\" /></td>\n", config.bt_uuid_tx);
+		snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><input maxlength=\"37\" size=\"38\" id=\"bt_uuid_tx\" name=\"bt_uuid_tx\" type=\"text\" value=\"%s\" /></td>\n", fw::web::escaped(config.bt_uuid_tx).text);
 		strcat(html, tempHtml);
 		strcat(html, "</tr>\n");
 		#endif
@@ -13049,7 +13049,7 @@ void handle_about(AsyncWebServerRequest *request)
 		snprintf(temp_str1, 512, "<tr><td align=\"right\"><b>TX Power:</b></td>\n<td align=\"left\">%s</td></tr>\n", wifipower);
 		strcat(webString, temp_str1);
 
-		snprintf(temp_str1, 512, "<tr><td align=\"right\"><b>SSID:</b></td>\n<td align=\"left\">%s</td></tr>\n", WiFi.SSID().c_str());
+		snprintf(temp_str1, 512, "<tr><td align=\"right\"><b>SSID:</b></td>\n<td align=\"left\">%s</td></tr>\n", fw::web::escaped<32>(WiFi.SSID().c_str()).text);
 		strcat(webString, temp_str1);
 
 		snprintf(temp_str1, 512, "<tr><td align=\"right\"><b>Local IP:</b></td>\n<td align=\"left\">%s</td></tr>\n", WiFi.localIP().toString().c_str());

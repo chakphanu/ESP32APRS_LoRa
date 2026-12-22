@@ -1,10 +1,11 @@
 #!/bin/sh
-# Received text must reach the browser as text on every page that shows it.
+# Received and stored text must reach the browser as text on every page that shows it.
 set -eu
 cd "$(dirname "$0")"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 lib=../../lib/LibAPRS_LoRa
+python3 -B settings.py
 python3 - "$tmp" <<'PY'
 from pathlib import Path
 import re
