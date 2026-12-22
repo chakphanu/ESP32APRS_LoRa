@@ -207,8 +207,8 @@ void collect(WeatherData &data, History &history, const Source &source, Report r
     }
 
     // APRS historically clamps the stored humidity even when the field is missing.
-    if (aprs && data.humidity > 99.0F)
-        data.humidity = 99.0F;
+    if (aprs && data.humidity > 100.0F)
+        data.humidity = 100.0F;
 }
 
 } // namespace fw::wx::legacy

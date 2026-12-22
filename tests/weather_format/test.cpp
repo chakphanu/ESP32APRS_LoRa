@@ -199,6 +199,10 @@ void edges()
     expect(data, "360/...g...t...r...p...P...h00b.....l000X1000H999",
            "{\"timeStamp\":\"1700000000\",\"windCourse\":\"360\",\"Humidity\":\"99.9\",\"solarRad\":\"1000\"}");
 
+    data.visable = WX_HUMIDITY;
+    data.humidity = 0.4F;
+    expect(data, ".../...g...t...r...p...P...h01b.....H004", "{\"timeStamp\":\"1700000000\",\"Humidity\":\"0.4\"}");
+
     data.visable = WX_BARO;
     data.barometric = 1008.25F;
     expect(data, ".../...g...t...r...p...P...h..b10233",

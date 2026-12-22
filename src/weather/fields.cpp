@@ -153,8 +153,8 @@ void project(WeatherData &out, const Summary &summary, const Plan &plan,
     }
 
     // The APRS view clamps its own humidity; shared state is never changed.
-    if (aprs && out.humidity > 99.0F)
-        out.humidity = 99.0F;
+    if (aprs && out.humidity > 100.0F)
+        out.humidity = 100.0F;
 }
 
 bool fieldValue(const WeatherData &data, uint32_t flag, float &value)

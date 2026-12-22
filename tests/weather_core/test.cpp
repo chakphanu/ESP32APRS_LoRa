@@ -112,7 +112,7 @@ void projectedValues(const WeatherData &data, bool average, bool aprs)
     assert(data.windspeed == floatBase + 1);
     assert(data.windgust == floatBase + 2);
     assert(data.temperature == floatBase + 3);
-    assert(data.humidity == (average ? 60.25F : aprs ? 99.0F : 100.0F));
+    assert(data.humidity == (average ? 60.25F : 100.0F));
     assert(data.barometric == floatBase + 8);
     assert(data.solar == integerBase + 9);
     assert(data.snow == integerBase + 10);
@@ -226,11 +226,9 @@ void partialSourcesAndGust()
     assert(data.visable == (WX_WIND_SPD | WX_WIND_GUST));
     assert(data.windgust == 0);
 
-    // Missing humidity is still clamped on a raw report, as before.
-    data.humidity = 100.0F;
     source.fieldCount = 0;
     legacy::collect(data, history, source, Report::Aprs, rain);
-    assert(data.visable == 0 && data.humidity == 99.0F);
+    assert(data.visable == 0);
     source.fields = nullptr;
     source.fieldCount = fieldCount;
     legacy::collect(data, history, source, Report::JsonAverage, rain);
@@ -605,11 +603,12 @@ void advanceOnceRenderTwice()
     assert(advance(history, summary, plan, input, {6, 100600, 7, station.entries}));
     assert(history.nextGust == 2 && history.count == 2);
 
-    // The APRS humidity clamp exists only in the APRS view.
+    // 100 percent reaches the report as such.
     WeatherData json{};
     project(json, summary, plan, input, Report::JsonSample);
     project(first, summary, plan, input, Report::Aprs);
-    assert(json.humidity == 100.0F && first.humidity == 99.0F);
+    assert(json.humidity == 100.0F && first.humidity == 100.0F);
+    assert(strstr(renderAprs(first).text, "h00"));
     assert(input.value.rows[7].sample == 100.0);
 }
 

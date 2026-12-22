@@ -2,6 +2,7 @@
 #include "pressure.h"
 #include "writer.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cinttypes>
 
@@ -96,10 +97,11 @@ size_t formatAprs(const WeatherData &data, float altitude, char *out, size_t cap
     else
         writer.append("P...");
 
-    // h has two digits and 00 is 100 percent. H has three, in tenths.
+    // h has two digits and 00 is 100 percent, so the lowest is 01. H has three,
+    // in tenths.
     const float humidity = data.humidity > 100.0F ? 100.0F : data.humidity;
     if (active & WX_HUMIDITY)
-        writer.appendFormat("h%02" PRIu32, unsignedField(std::round(humidity)) % 100);
+        writer.appendFormat("h%02" PRIu32, unsignedField(std::round(std::max(humidity, 1.0F))) % 100);
     else
         writer.append("h..");
 
