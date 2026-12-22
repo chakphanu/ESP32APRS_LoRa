@@ -120,10 +120,9 @@ size_t formatAprs(const WeatherData &data, float altitude, char *out, size_t cap
     if ((active & WX_LUMINOSITY) && data.solar < 2000)
         appendField(writer, data.solar < 1000 ? "L" : "l", 3, true, data.solar % 1000);
 
-    // The field of the standard is in inches, S is our own in millimetres.
+    // Our own field in millimetres. The one of the standard is the last of all.
     if (active & WX_SNOW)
-        writer.appendFormat("s%03" PRIu32 "S%03u", unsignedField(std::round(data.snow / 25.4F)),
-                            static_cast<unsigned int>(data.snow));
+        writer.appendFormat("S%03u", static_cast<unsigned int>(data.snow));
 
     if (active & WX_SOIL_TEMP)
         writer.appendFormat("m%03" PRId32, fahrenheitField(data.soil_temp));
@@ -200,6 +199,11 @@ size_t formatAprs(const WeatherData &data, float altitude, char *out, size_t cap
 
     if (active & WX_VSOLAR)
         writer.appendFormat("V%04u", voltageField(data.vsolar));
+
+    // Snow in inches. Our older firmware takes a second s for the end of the
+    // report and would lose every field behind it.
+    if (active & WX_SNOW)
+        writer.appendFormat("s%03" PRIu32, unsignedField(std::round(data.snow / 25.4F)));
 
     return writer.size();
 }
