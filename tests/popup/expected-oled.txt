@@ -195,15 +195,15 @@ rendered 20cc4fe1
   58,54 small 1 "193.1kPh(N)"
   4,55 small 1 "6.8Km"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_.../...g005h50
-rendered ac7da7b0
-  102,8 small 1 "50.0%"
+rendered 70d8f050
   20,13 bold 1 "N0CALL-7"
+  58,18 small 1 "50.0%"
   4,55 small 1 "6.8Km"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_090/000g...t...b09900
-rendered 34cd891a
+rendered d44c612e
   20,13 bold 1 "N0CALL-7"
-  58,17 small 1 "990.0hPa"
-  58,26 small 1 "0.0kPh(E)"
+  58,18 small 1 "990.0hPa"
+  58,27 small 1 "0.0kPh(E)"
   4,55 small 1 "6.8Km"
 N0CALL-7>APRS:_10090556c220s004g005t077r000p000P000h50b09900wRSW
 rendered 78875f3f
@@ -215,9 +215,9 @@ rendered 78875f3f
   58,36 small 1 "0.0mm."
   58,45 small 1 "6.4kPh(SW)"
 N0CALL-7>APRS:_10090556c000s000g000t...h..b.....
-rendered daf0f1b8
+rendered 6cba9608
   20,13 bold 1 "N0CALL-7"
-  58,17 small 1 "0.0kPh(N)"
+  58,18 small 1 "0.0kPh(N)"
   20,30 small 1 "NO\x0aPOSITION"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_
 rendered 4ea3d3b5
@@ -243,16 +243,16 @@ rendered 6497fcef
   58,27 small 1 "6.4kPh(SW)"
   4,55 small 1 "6.8Km"
 N0CALL-7>APRS:!4903.50N/07201.75W_.../...g...t...L045
-rendered dc46a365
+rendered 095cd429
   20,13 bold 1 "N0CALL-7"
-  51,17 small 1 "\x0f"
-  58,17 small 1 "45W/m"
+  51,18 small 1 "\x0f"
+  58,18 small 1 "45W/m"
   4,55 small 1 "6.8Km"
 N0CALL-7>APRS:_12201200L045
-rendered 44254662
+rendered 684bb55e
   20,13 bold 1 "N0CALL-7"
-  51,17 small 1 "\x0f"
-  58,17 small 1 "45W/m"
+  51,18 small 1 "\x0f"
+  58,18 small 1 "45W/m"
   20,30 small 1 "NO\x0aPOSITION"
 N0CALL-7>APRS:!/5L!!<*e7_7P[g005t077h50b09900
 rendered bcb374b4
@@ -263,9 +263,9 @@ rendered bcb374b4
   58,36 small 1 "67.1kPh(E)"
   4,55 small 1 "77.8Km"
 N0CALL-7>APRS:!/5L!!<*e7_   b10000
-rendered 70976716
+rendered 37d4d952
   20,13 bold 1 "N0CALL-7"
-  58,17 small 1 "1000.0hPa"
+  58,18 small 1 "1000.0hPa"
   4,55 small 1 "77.8Km"
 N0CALL-7>APRS:>Net Control Center
 rendered 8eb04046

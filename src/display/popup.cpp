@@ -156,7 +156,7 @@ void drawMessage()
 void drawIcon(int x, int y, const uint8_t *icon) { display.drawYBitmap(x, y, icon, 5, 8, WHITE); }
 
 // The colour of the current text is that of places and waves.
-void drawRow(const PopupRow &row, int y)
+void drawRow(const PopupRow &row, int y, bool beside)
 {
     static constexpr char sun[] = {0x0f, 0};
     const auto weather = [&](const Column &column, const uint8_t *icon) {
@@ -172,7 +172,7 @@ void drawRow(const PopupRow &row, int y)
     case PopupItem::Temperature:
         return weather(layout.temperature, Temperature_Symbol);
     case PopupItem::Humidity:
-        return weather(layout.humidity, Humidity_Symbol);
+        return weather(beside ? layout.humidity : layout.weather, Humidity_Symbol);
     case PopupItem::Pressure:
         return weather(layout.weather, Pressure_Symbol);
     case PopupItem::Rain:
@@ -206,11 +206,11 @@ void drawRows(int y)
         const auto &row = view.rows[i];
         if (row.item == PopupItem::Distance && layout.compass)
             continue; // It is below the compass.
-        const bool first = row.item == PopupItem::Temperature || row.item == PopupItem::WaveTemperature ||
-                           (row.item == PopupItem::Place && (i == 0 || view.rows[i - 1].item != PopupItem::Place));
-        if (row.item != PopupItem::Humidity)
-            y += first ? 10 : 9;
-        drawRow(row, y);
+        // Humidity shares the line of the temperature, if there is one.
+        const bool beside = i && row.item == PopupItem::Humidity && view.rows[i - 1].item == PopupItem::Temperature;
+        if (!beside)
+            y += 9;
+        drawRow(row, y, beside);
     }
 }
 
@@ -253,7 +253,7 @@ void drawData(bool headingUp, double heading)
     if (layout.divider)
         display.drawFastVLine(layout.divider, 16, SCREEN_HEIGHT - 16, WHITE);
     uint16_t colour = layout.colour.value;
-    int y = 8;
+    int y = 9;
     if (view.sender[0] && layout.sender.w)
     {
         y += 9;

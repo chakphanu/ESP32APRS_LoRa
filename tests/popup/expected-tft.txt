@@ -212,15 +212,15 @@ rendered 7644f4ff
   68,54 small ffff "193.1kPh(N)"
   4,65 small ffff "6.8Km"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_.../...g005h50
-rendered 18b1c5e8
-  122,8 small ffff "50.0%"
+rendered 79716df0
   20,13 bold f800 "N0CALL-7"
+  68,18 small ffff "50.0%"
   4,65 small ffff "6.8Km"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_090/000g...t...b09900
-rendered 9b6c4b7e
+rendered 5acd7732
   20,13 bold f800 "N0CALL-7"
-  68,17 small ffff "990.0hPa"
-  68,26 small ffff "0.0kPh(E)"
+  68,18 small ffff "990.0hPa"
+  68,27 small ffff "0.0kPh(E)"
   4,65 small ffff "6.8Km"
 N0CALL-7>APRS:_10090556c220s004g005t077r000p000P000h50b09900wRSW
 rendered dc7f9cc6
@@ -232,9 +232,9 @@ rendered dc7f9cc6
   68,36 small ffff "0.0mm."
   68,45 small ffff "6.4kPh(SW)"
 N0CALL-7>APRS:_10090556c000s000g000t...h..b.....
-rendered b0bb4aef
+rendered ce8b9ef7
   20,13 bold f800 "N0CALL-7"
-  68,17 small ffff "0.0kPh(N)"
+  68,18 small ffff "0.0kPh(N)"
   20,30 small ffff "NO\x0aPOSITION"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_
 rendered 1b7c6f88
@@ -261,16 +261,16 @@ rendered c098020d
   68,27 small ffff "6.4kPh(SW)"
   4,65 small ffff "6.8Km"
 N0CALL-7>APRS:!4903.50N/07201.75W_.../...g...t...L045
-rendered 6b592f27
+rendered 629ca593
   20,13 bold f800 "N0CALL-7"
-  61,17 small ffff "\x0f"
-  68,17 small ffff "45W/m"
+  61,18 small ffff "\x0f"
+  68,18 small ffff "45W/m"
   4,65 small ffff "6.8Km"
 N0CALL-7>APRS:_12201200L045
-rendered e35619c9
+rendered 7457991d
   20,13 bold f800 "N0CALL-7"
-  61,17 small ffff "\x0f"
-  68,17 small ffff "45W/m"
+  61,18 small ffff "\x0f"
+  68,18 small ffff "45W/m"
   20,30 small ffff "NO\x0aPOSITION"
 N0CALL-7>APRS:!/5L!!<*e7_7P[g005t077h50b09900
 rendered 33d17a7d
@@ -281,9 +281,9 @@ rendered 33d17a7d
   68,36 small ffff "67.1kPh(E)"
   4,65 small ffff "77.8Km"
 N0CALL-7>APRS:!/5L!!<*e7_   b10000
-rendered e1d54d27
+rendered eeda2f6b
   20,13 bold f800 "N0CALL-7"
-  68,17 small ffff "1000.0hPa"
+  68,18 small ffff "1000.0hPa"
   4,65 small ffff "77.8Km"
 N0CALL-7>APRS:>Net Control Center
 rendered bfb54473
