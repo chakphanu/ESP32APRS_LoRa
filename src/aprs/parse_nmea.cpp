@@ -400,8 +400,7 @@ int parse_aprs_nmea(pbuf_t *pb, const char *body, const char *body_end)
 
 		if (body + 55 > body_end)
 		{
-			log_d("body too short");
-			return 0; /* Too short.. */
+			return refuse(pb, "PNTS sentence too short");
 		}
 		latp = body + 7; /* Over the keyword */
 		/* Accept any registered information code */

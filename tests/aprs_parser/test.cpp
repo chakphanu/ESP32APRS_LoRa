@@ -120,6 +120,8 @@ void fixedText(const char *name, const char *start, size_t length)
 void report(const pbuf_t &frame, const pbuf_t &before, int result)
 {
     put(" result=%d type=%x flags=%x", result, frame.packettype, frame.flags);
+    if (frame.refusal)
+        put(" refusal=\"%s\"", frame.refusal);
     fixedText("symbol", frame.symbol, sizeof(frame.symbol));
     number("lat", frame.lat);
     number("lng", frame.lng);

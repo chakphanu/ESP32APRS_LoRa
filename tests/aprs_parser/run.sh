@@ -5,6 +5,12 @@ set -eu
 cd "$(dirname "$0")"
 tmp=$(mktemp -d)
 trap 'rm -r "$tmp"' EXIT
+# The decoders must build without Arduino.h, which is a mock in the other tests.
+for source in ../../src/aprs/parse_*.cpp; do
+    [ "$source" = ../../src/aprs/parse_aprs.cpp ] ||
+        "${CXX:-c++}" -std=gnu++17 -Wall -Wextra -Werror -funsigned-char -I../../include \
+            -fsyntax-only "$source"
+done
 build() {
     out=$1
     shift

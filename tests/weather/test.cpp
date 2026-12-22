@@ -12,31 +12,22 @@ static ParseAPRS parser;
 static pbuf_t packet;
 
 #ifdef APRS_TRACE_TEST
-static unsigned debugCount;
-static unsigned verboseCount;
-static unsigned blankCount;
-static char lastDebug[160];
-static char lastVerbose[160];
+static unsigned logCount;
+static char lastLog[160];
 
-void recordAprsLog(bool verbose, const char *format, ...)
+void recordAprsLog(bool, const char *format, ...)
 {
-    char *text = verbose ? lastVerbose : lastDebug;
     va_list args;
     va_start(args, format);
-    vsnprintf(text, sizeof(lastDebug), format, args);
+    vsnprintf(lastLog, sizeof(lastLog), format, args);
     va_end(args);
-    if (verbose)
-        ++verboseCount;
-    else
-        ++debugCount;
-    if (!strcmp(text, "\n"))
-        ++blankCount;
+    ++logCount;
 }
 
 static bool readTraceFrame(const char *info)
 {
-    debugCount = verboseCount = blankCount = 0;
-    lastDebug[0] = lastVerbose[0] = '\0';
+    logCount = 0;
+    lastLog[0] = '\0';
     memset(&packet, 0, sizeof(packet));
     packet.buf_len = sizeof(packet.data);
     packet.packet_len = snprintf(packet.data, packet.buf_len, "W1AW>APRS:%s", info);
@@ -52,33 +43,23 @@ static void testPositionTrace()
     assert((packet.flags & (F_HASPOS | F_ALT | F_B91TLM)) == (F_HASPOS | F_ALT | F_B91TLM));
     assert(packet.telemetry.seq == 7544 && packet.telemetry.val[0] == 1472);
     assert(packet.comment_len == 9 && !strcmp(packet.comment, "Home  QTH"));
-    assert(debugCount == 0);
-    assert(verboseCount == 2 && blankCount == 0);
-    assert(!strcmp(lastVerbose, "Base-91 telemetry: seq=7544, 1 channel(s)"));
+    assert(logCount == 0 && !packet.refusal);
 
     assert(readTraceFrame("!/5L!!<*e7>7P[|ss11|"));
     assert((packet.flags & (F_HASPOS | F_B91TLM)) == (F_HASPOS | F_B91TLM));
     assert(packet.telemetry.seq == 7544 && packet.telemetry.val[0] == 1472);
-    assert(debugCount == 0);
-    assert(verboseCount == 2 && blankCount == 0);
-    assert(!strcmp(lastVerbose, "Base-91 telemetry: seq=7544, 1 channel(s)"));
+    assert(logCount == 0 && !packet.refusal);
 
     assert(!readTraceFrame("!490X.50N/07201.75W>"));
-    assert(debugCount == 1 && blankCount == 0);
-    assert(!strcmp(lastDebug, "\tsscanf failed posbuf=490X.50N/07201.75W>"));
-    assert(verboseCount == 1);
-    puts("Position trace levels passed");
+    assert(!strcmp(packet.refusal, "position fields") && logCount == 1);
+    assert(!strcmp(lastLog, "APRS refused, position fields: W1AW>APRS:!490X.50N/07201.75W>"));
+    puts("Refused packet log passed");
 }
 
 static void testWeatherTrace()
 {
-    assert(readTraceFrame("_12201200c180s005g010t050h60b10132"));
-    assert(debugCount == 0 && verboseCount == 2);
-    assert(!strcmp(lastVerbose, "Humidity: 60.0\n"));
-
     assert(readTraceFrame("_12201200c180s005g010t050h60b10132H602"));
-    assert(debugCount == 0 && verboseCount == 2);
-    assert(!strcmp(lastVerbose, "Humidity2: 60.2\n"));
+    assert(logCount == 0);
 }
 #endif
 

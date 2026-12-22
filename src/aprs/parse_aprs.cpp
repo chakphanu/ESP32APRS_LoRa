@@ -11,7 +11,10 @@
 
 int ParseAPRS::parse_aprs(struct pbuf_t *pb)
 {
-	return fw::aprs::parsePacket(pb);
+	const int result = fw::aprs::parsePacket(pb);
+	if (pb->refusal)
+		log_d("APRS refused, %s: %.*s", pb->refusal, pb->packet_len, pb->data);
+	return result;
 }
 
 double ParseAPRS::direction(double lon0, double lat0, double lon1, double lat1)

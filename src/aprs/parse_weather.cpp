@@ -386,7 +386,6 @@ int parse_aprs_wx(pbuf_t *pb, char const *input, unsigned int const input_len, b
 			case 'b':
 				wx.pressure = value / 10.0;
 				wx.flags |= W_BAR;
-				log_v("Barometric: %05d\n", value);
 				break;
 			case 'L': case 'l':
 				if (!highLuminosity || tag == 'l')
@@ -456,13 +455,6 @@ int parse_aprs_wx(pbuf_t *pb, char const *input, unsigned int const input_len, b
 			}
 		}
 		read += width + 1;
-	}
-	if (wx.flags & W_HUM)
-	{
-		if (preciseHumidity)
-			log_v("Humidity2: %0.1f\n", wx.humidity);
-		else
-			log_v("Humidity: %0.1f\n", wx.humidity);
 	}
 
 	// Decode the original comment suffix before joining it to any preserved

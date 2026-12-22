@@ -26,7 +26,8 @@
 #ifndef PBUF_H
 #define PBUF_H
 
-#include <Arduino.h>
+#include <stddef.h>
+#include <stdint.h>
 
 /* maximum length of a callsign on APRS-IS */
 #define CALLSIGNLEN_MAX 9
@@ -296,6 +297,8 @@ struct pbuf_t {
 	aprs_message_t msg;
 
 	char symbol[3]; /* 2(+1) chars of symbol, if any, NUL for not found */
+
+	const char *refusal; /* static text: the check that refused the packet, or NULL */
 
 	char data[300];
 };

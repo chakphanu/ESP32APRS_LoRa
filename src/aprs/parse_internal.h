@@ -1,9 +1,13 @@
 #pragma once
 
 // Shared by the src/aprs/parse_*.cpp files only. Callers use parse_aprs.h.
+// The decoders see the packet and nothing else: no clock, settings, log or
+// Arduino header. tests/aprs_parser compiles them without one.
 
-#include <Arduino.h>
+#include <ctype.h>
 #include <pbuf.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "position_format.h"
 
@@ -43,6 +47,12 @@ inline void setComment(pbuf_t *pb, const char *text, unsigned int length)
 {
 	pb->comment = length ? const_cast<char *>(text) : NULL;
 	pb->comment_len = length;
+}
+
+inline int refuse(pbuf_t *pb, const char *reason)
+{
+	pb->refusal = reason;
+	return 0;
 }
 
 // parse_packet.cpp

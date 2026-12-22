@@ -166,8 +166,6 @@ int parse_aprs_telem(pbuf_t *pb, const char *body, const char *body_end)
 		}
 	}
 
-	// log_d("parse_aprs_telem");
-
 	// pbuf_fill_pos(pb, lat, lng, 0, 0);
 	return 1; // okay
 }
@@ -216,8 +214,6 @@ void decodeCommentTelemetry(pbuf_t *pb, const char *block, unsigned int block_le
 		pb->b91_bits = true;
 	}
 	pb->flags |= F_B91TLM;
-	log_v("Base-91 telemetry: seq=%u, %u channel(s)%s", pb->telemetry.seq, (unsigned)pb->b91_ch,
-		  pb->b91_bits ? ", bits" : "");
 }
 
 /*

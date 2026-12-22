@@ -17,21 +17,17 @@ static int parse_aprs_object(pbuf_t *pb, const char *body, const char *body_end)
 
 	pb->packettype |= T_OBJECT;
 
-	log_d("parse_aprs_object info=%s",body);
-
 	/* check that the object name ends with either * or _ */
 	if (*(body + 9) != '*' && *(body + 9) != '_')
 	{
-		log_d("\tinvalid object kill character");
-		return 0;
+		return refuse(pb, "object live or killed mark");
 	}
 
 	/* check that the timestamp ends with one of the valid timestamp type IDs */
 	char tz_end = body[16];
 	if (tz_end != 'z' && tz_end != 'h' && tz_end != '/')
 	{
-		log_d("\tinvalid object timestamp character: '%c'", tz_end);
-		return 0;
+		return refuse(pb, "object timestamp type");
 	}
 
 	/* check object's name - scan for non-printable characters and the last
@@ -41,8 +37,7 @@ static int parse_aprs_object(pbuf_t *pb, const char *body, const char *body_end)
 	{
 		if (body[i] < 0x20 || body[i] > 0x7e)
 		{
-			log_d("\tobject name has unprintable characters");
-			return 0; // non-printable
+			return refuse(pb, "object name has unprintable characters");
 		}
 		if (body[i] != ' ')
 			namelen = i;
@@ -50,14 +45,11 @@ static int parse_aprs_object(pbuf_t *pb, const char *body, const char *body_end)
 
 	if (namelen < 0)
 	{
-		log_d("\tobject has empty name");
-		return 0;
+		return refuse(pb, "object name is empty");
 	}
 
 	pb->srcname = body;
 	pb->srcname_len = namelen + 1;
-
-	log_d("object name: '%.*s'\n", pb->srcname_len, pb->srcname);
 
 	/* Forward the location parsing onwards */
 	if (isCompressedSymbolTable(body[17]))
@@ -66,9 +58,7 @@ static int parse_aprs_object(pbuf_t *pb, const char *body, const char *body_end)
 	if (body[17] >= '0' && body[17] <= '9')
 		return parse_aprs_uncompressed(pb, body + 17, body_end);
 
-	log_d("no valid position in object");
-
-	return 0;
+	return refuse(pb, "object position");
 }
 
 /*
@@ -84,8 +74,6 @@ static int parse_aprs_item(pbuf_t *pb, const char *body, const char *body_end)
 
 	pb->packettype |= T_ITEM;
 
-	log_d("parse_aprs_item");
-
 	/* check item's name - scan for non-printable characters and the
 	 * ending character ! or _
 	 */
@@ -93,21 +81,18 @@ static int parse_aprs_item(pbuf_t *pb, const char *body, const char *body_end)
 	{
 		if (body[i] < 0x20 || body[i] > 0x7e)
 		{
-			log_d("\titem name has unprintable characters");
-			return 0; /* non-printable */
+			return refuse(pb, "item name has unprintable characters");
 		}
 	}
 
 	if (body[i] != '!' && body[i] != '_')
 	{
-		log_d("\titem name ends with neither ! or _");
-		return 0;
+		return refuse(pb, "item live or killed mark");
 	}
 
 	if (i < 3 || i > 9)
 	{
-		log_d("\titem name has invalid length");
-		return 0;
+		return refuse(pb, "item name length");
 	}
 
 	pb->srcname = body;
@@ -124,9 +109,7 @@ static int parse_aprs_item(pbuf_t *pb, const char *body, const char *body_end)
 		return parse_aprs_uncompressed(pb, body + i, body_end);
 
 	// parse_aprs_comment(pb, body + 29, (unsigned int)(body_end - body - 29));
-	log_d("\tno valid position in item");
-
-	return 0;
+	return refuse(pb, "item position");
 }
 
 // APRS IDs contain 1-5 alphanumeric characters. A reply-ack suffix
@@ -241,6 +224,7 @@ int parsePacket(pbuf_t *pb)
 	pb->packettype = T_ALL;
 	pb->flags = 0;
 	setComment(pb, NULL, 0);
+	pb->refusal = NULL;
 
 	if (!pb->info_start)
 		return 0;
@@ -327,7 +311,6 @@ int parsePacket(pbuf_t *pb)
 			int len = (int)(body_end - body - 9);
 			if (len > 0)
 				parse_aprs_comment(pb, body + 9, (unsigned int)len);
-			log_d("MICE\n");
 			return rc;
 		}
 		return 0; // bad
@@ -513,7 +496,6 @@ int parsePacket(pbuf_t *pb)
 		{
 			pb->packettype |= T_TELEMETRY;
 			rc = parse_aprs_telem(pb, body, body_end);
-			// log_d("\n");
 			if (!(pb->flags & F_TLM))
 				parse_aprs_comment(pb, body, (unsigned int)(body_end - body), CommentMode::Text);
 			return rc;

@@ -61,8 +61,6 @@ int parse_aprs_compressed(pbuf_t *pb, const char *body, const char *body_end)
 	int lng1, lng2, lng3, lng4;
 	float lat, lng;
 
-	log_v("parse_aprs_compressed");
-
 	/* A compressed position is always 13 characters long.
 	 * Make sure we get at least 13 characters and that they are ok.
 	 * Also check the allowed base-91 characters at the same time.
@@ -70,8 +68,7 @@ int parse_aprs_compressed(pbuf_t *pb, const char *body, const char *body_end)
 
 	if ((body_end - body) < 13)
 	{
-		log_d("\ttoo short");
-		return 0; /* too short. */
+		return refuse(pb, "compressed position too short");
 	}
 
 	sym_table = body[0]; /* has been validated before entering this function */
@@ -199,12 +196,9 @@ int parse_aprs_uncompressed(pbuf_t *pb, const char *body, const char *body_end)
 	int issouth = 0;
 	int iswest = 0;
 
-	log_v("parse_aprs_uncompressed");
-
 	if (body_end - body < 19)
 	{
-		log_d("\ttoo short");
-		return 0;
+		return refuse(pb, "position too short");
 	}
 
 	/* make a local copy, so we can overwrite it at will. */
@@ -240,8 +234,7 @@ int parse_aprs_uncompressed(pbuf_t *pb, const char *body, const char *body_end)
 			   &lat_deg, &lat_min, &lat_min_frag, &lat_hemi, &sym_table,
 			   &lng_deg, &lng_min, &lng_min_frag, &lng_hemi, &sym_code) != 10)
 	{
-		log_d("\tsscanf failed posbuf=%s",posbuf);
-		return 0;
+		return refuse(pb, "position fields");
 	}
 
 	if (!isSymbolTable(sym_table))

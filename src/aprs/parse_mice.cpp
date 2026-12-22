@@ -22,20 +22,14 @@ int parse_aprs_mice(pbuf_t *pb, const unsigned char *body, const unsigned char *
 	int i;
 	double speed, course_speed, course_speed_tmp, course;
 
-	log_d("parse_aprs_mice: %.*s", pb->packet_len - 2, pb->data);
-
 	/* check packet length */
 	if (body_end - body < 8)
 		return 0;
-	// log_d("-----------------");
-	// log_d(pb->srccall_end);
-	// log_d(pb->dstcall_end_or_ssid);
 	/* check that the destination call exists and is of the right size for mic-e */
 	d_start = pb->srccall_end + 1;
 	if (pb->dstcall_end_or_ssid - d_start != 6)
 	{
-		log_d(".. bad destcall length! ");
-		return 0; /* eh...? */
+		return refuse(pb, "Mic-E destination length");
 	}
 
 	/* validate destination call:
@@ -45,18 +39,14 @@ int parse_aprs_mice(pbuf_t *pb, const unsigned char *body, const unsigned char *
 	for (i = 0; i < 3; i++)
 		if (!((d_start[i] >= '0' && d_start[i] <= '9') || (d_start[i] >= 'A' && d_start[i] <= 'L') || (d_start[i] >= 'P' && d_start[i] <= 'Z')))
 		{
-			log_d(".. bad destcall characters in posits 1..3");
-			return 0;
+			return refuse(pb, "Mic-E destination characters 1 to 3");
 		}
 
 	for (i = 3; i < 6; i++)
 		if (!((d_start[i] >= '0' && d_start[i] <= '9') || (d_start[i] == 'L') || (d_start[i] >= 'P' && d_start[i] <= 'Z')))
 		{
-			log_d(".. bad destcall characters in posits 4..6");
-			return 0;
+			return refuse(pb, "Mic-E destination characters 4 to 6");
 		}
-
-	log_d("\tpassed dstcall format check");
 
 	/* validate information field (longitude, course, speed and
 	 * symbol table and code are checked). Not bullet proof..
@@ -69,46 +59,36 @@ int parse_aprs_mice(pbuf_t *pb, const unsigned char *body, const unsigned char *
 	 */
 	if (body[0] < 0x26 || body[0] > 0xcf)
 	{
-		log_d("..bad infofield column 1");
-		return 0;
+		return refuse(pb, "Mic-E information byte 1");
 	}
 	if (body[1] < 0x26 || body[1] > 0x93)
 	{
-		log_d("..bad infofield column 2");
-		return 0;
+		return refuse(pb, "Mic-E information byte 2");
 	}
 	if (body[2] < 0x1c || body[2] > 0x7f)
 	{
-		log_d("..bad infofield column 3");
-		return 0;
+		return refuse(pb, "Mic-E information byte 3");
 	}
 	if (body[3] < 0x1c || body[3] > 0x7f)
 	{
-		log_d("..bad infofield column 4");
-		return 0;
+		return refuse(pb, "Mic-E information byte 4");
 	}
 	if (body[4] < 0x1c || body[4] > 0x7d)
 	{
-		log_d("..bad infofield column 5");
-		return 0;
+		return refuse(pb, "Mic-E information byte 5");
 	}
 	if (body[5] < 0x1c || body[5] > 0x7f)
 	{
-		log_d("..bad infofield column 6");
-		return 0;
+		return refuse(pb, "Mic-E information byte 6");
 	}
 	if ((body[6] < 0x21 || body[6] > 0x7b) && body[6] != 0x7d)
 	{
-		log_d("..bad infofield column 7");
-		return 0;
+		return refuse(pb, "Mic-E information byte 7");
 	}
 	if (!isSymbolTable(body[7]))
 	{
-		log_d("..bad symbol table entry on column 8");
-		return 0;
+		return refuse(pb, "Mic-E symbol table");
 	}
-
-	log_d("\tpassed info format check");
 
 	/* make a local copy, we're going to modify it */
 	strncpy(dstcall, d_start, 6);
@@ -157,8 +137,7 @@ int parse_aprs_mice(pbuf_t *pb, const unsigned char *body, const unsigned char *
 	}
 	if (dstcall[1] == '_' || dstcall[0] == '_')
 	{
-		log_d("..bad pos-ambiguity on destcall");
-		return 0;
+		return refuse(pb, "Mic-E ambiguity in the degrees");
 	} // cannot use posamb here
 
 	// convert to degrees, minutes and decimal degrees,
@@ -167,8 +146,7 @@ int parse_aprs_mice(pbuf_t *pb, const unsigned char *body, const unsigned char *
 	if (sscanf(dstcall, "%2u%2u%2u",
 			   &lat_deg, &lat_min, &lat_min_frag) != 3)
 	{
-		log_d("\tsscanf failed");
-		return 0;
+		return refuse(pb, "Mic-E latitude");
 	}
 	lat = (float)lat_deg + (float)lat_min / 60.0 + (float)lat_min_frag / 6000.0;
 
@@ -220,8 +198,7 @@ int parse_aprs_mice(pbuf_t *pb, const unsigned char *body, const unsigned char *
 		lng = (float)lng_deg + 0.5;
 		break;
 	default:
-		log_d(".. posambiguity code BUG!");
-		return 0;
+		return refuse(pb, "Mic-E ambiguity");
 	}
 
 	/* check the longitude E/W sign */
