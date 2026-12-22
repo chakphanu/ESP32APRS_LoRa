@@ -168,7 +168,12 @@ A script has to change if it sends
 - a number with a unit or in hexadecimal, such as `AT+RF_SYNC=0x12`, which used to set 0,
 - an offset of the frequency beyond 1 MHz, which used to be set to 1 MHz,
 - a bandwidth that the chip does not have, such as `AT+RF_BW=11`, or one before the mode that needs it,
-- an empty call sign, symbol, host name, web user or web password,
+- a number with a space before it, such as `AT+RF_FREQ= 433.775`,
+- an empty call sign, symbol, host name, web user or web password, or an empty name for the own WiFi network,
+- a call sign with its SSID, such as `AT+IGATE_MYCALL=N0CALL-10`: send `AT+IGATE_MYCALL=N0CALL` and `AT+IGATE_SSID=10`,
+- a WiFi password of 1 to 7 characters, for the own network too,
+- an interval below the limit of the web pages, see "Impossible values in a settings file" above,
+- `AT+TX_TIMESLOT` above 60000 ms, or `AT+I2C_FREQ` and `AT+I2C1_FREQ` outside of 1000 to 800000 Hz,
 - a switch before what it needs, such as `AT+EN_MQTT=1` before `AT+MQTT_HOST`.
 
 `doc/atCommand_EN.md` has the rules. Names and passwords of the WiFi networks (`AT+WIFI0SSID=` and so on)
