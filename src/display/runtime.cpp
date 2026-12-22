@@ -113,7 +113,7 @@ void serviceDisplay()
                 PopupResult result = PopupResult::Skipped;
                 if (peekDisplayPacket(packet))
                 {
-                    result = dispWindow(String(packet.text));
+                    result = dispWindow(packet.text);
                     if (result != PopupResult::Deferred)
                         receiveDisplayPacket(packet);
                 }

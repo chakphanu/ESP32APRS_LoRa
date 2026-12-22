@@ -73,11 +73,6 @@
 
 #define uS_TO_S_FACTOR 1000000 /* Conversion factor for micro seconds to seconds */
 
-#define TXCH_TCP 0
-#define TXCH_RF 1
-#define TXCH_DIGI 2
-#define TXCH_3PTY 3
-
 // APRS data type identifiers
 #define RADIOLIB_APRS_DATA_TYPE_POSITION_NO_TIME_NO_MSG "!"
 #define RADIOLIB_APRS_DATA_TYPE_GPS_RAW "$"

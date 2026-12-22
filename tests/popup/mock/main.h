@@ -5,11 +5,6 @@
 #include "aprs/history.h"
 #include "aprs/packet_type.h"
 
-#define TXCH_TCP 0
-#define TXCH_RF 1
-#define TXCH_DIGI 2
-#define TXCH_3PTY 3
-
 struct Configuration
 {
     bool rx_display = true, tx_display = true, h_up = false;

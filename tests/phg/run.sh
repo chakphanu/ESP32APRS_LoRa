@@ -4,11 +4,11 @@ cd "$(dirname "$0")"
 tmp=$(mktemp -d)
 trap 'rm -r "$tmp"' EXIT
 # The popup must keep using the checked decoder.
-if grep -n 'phg\[' ../../src/display/popup.cpp; then
-    echo "popup.cpp decodes a PHG character itself" >&2
+if grep -n 'phg\[' ../../src/display/popup*.cpp; then
+    echo "The popup decodes a PHG character itself" >&2
     exit 1
 fi
-[ "$(grep -c 'decodePhg(aprs.phg)' ../../src/display/popup.cpp)" = 3 ]
+[ "$(cat ../../src/display/popup*.cpp | grep -c 'decodePhg(packet.phg)')" = 1 ]
 for sign in -fsigned-char -funsigned-char; do
     "${CXX:-c++}" -std=gnu++17 -Wall -Wextra -Werror "$sign" -g -O1 \
         -fsanitize=address,undefined -fno-sanitize-recover=all -I../../include \

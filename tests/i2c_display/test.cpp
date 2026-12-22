@@ -115,8 +115,8 @@ bool receiveTxDisplayPacket(txDisp &packet) {
     txQueued.pop_front();
     return true;
 }
-PopupResult dispWindow(String line) {
-    if (line == "SKIP") return PopupResult::Skipped;
+PopupResult dispWindow(const char *line) {
+    if (!strcmp(line, "SKIP")) return PopupResult::Skipped;
 #ifdef OLED
     if (!sendOledCommand(0xE4)) return PopupResult::Deferred;
     delay(10);

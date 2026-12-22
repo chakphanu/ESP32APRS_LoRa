@@ -69,6 +69,12 @@ class Print
 public:
     virtual ~Print() = default;
     virtual size_t write(uint8_t c) = 0;
+    size_t write(const uint8_t *text, size_t length)
+    {
+        for (size_t i = 0; i < length; ++i)
+            write(text[i]);
+        return length;
+    }
     size_t print(const char *text)
     {
         size_t n = 0;

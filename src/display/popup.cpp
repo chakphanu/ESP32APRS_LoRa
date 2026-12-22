@@ -1,1342 +1,406 @@
 #if defined OLED || defined ST7735_160x80
 #include "main.h"
-#include "driver.h"
-#include "fonts.h"
-#include "compass.h"
-#include "ui.h"
-#include "parse_aprs.h"
 #include "aprs/beacon.h"
-#include "aprs/phg.h"
 #include "aprs/symbol.h"
+#include "compass.h"
+#include "fonts.h"
+#include "parse_aprs.h"
+#include "popup_layout.h"
+#include "popup_view.h"
 #include "position/ui.h"
+#include "ui.h"
 
-unsigned long disp_delay = 0;
+using namespace fw::display;
 
-static PopupResult flushPopup()
+namespace {
+
+constexpr const PopupLayout &layout = popupLayout;
+constexpr bool smallPanel = SCREEN_HEIGHT < 64;
+
+// Only the display loop uses these. The view borrows text from the packet.
+pbuf_t packet{};
+TelemetryType telemetry{};
+PopupView view{};
+
+bool panelReady()
+{
+#ifdef OLED
+    return oledInitialized();
+#else
+    return true;
+#endif
+}
+
+void clearPanel()
+{
+#ifdef OLED
+    display.clearDisplay();
+#else
+    display.fillScreen(BLACK);
+    ledcWrite(ST7735_LED_K_Pin, config.disp_brightness);
+#endif
+}
+
+PopupResult flushPopup()
 {
     return flushDisplay() ? PopupResult::Rendered : PopupResult::Deferred;
 }
 
+void print(std::string_view text)
+{
+    display.write(reinterpret_cast<const uint8_t *>(text.data()), text.size());
+}
+
+void printAt(At at, std::string_view text)
+{
+    display.setCursor(at.x, at.y);
+    print(text);
+}
+
+// The outline with a white bar for the heading, which is black.
+void drawFrame(const Box &frame, const Box &bar)
+{
+    if (frame.w)
+        display.drawRoundRect(frame.x, frame.y, frame.w, frame.h, frame.radius, WHITE);
+    display.fillRoundRect(bar.x, bar.y, bar.w, bar.h, bar.radius, WHITE);
+}
+
+void drawHeading(At at, std::string_view text)
+{
+    drawFrame(layout.frame, layout.bar);
+    display.setTextColor(BLACK);
+    printAt(at, text);
+}
+
+void drawSymbol(const char (&symbol)[2])
+{
+    char set = symbol[0];
+    uint8_t index = symbol[1] - '!';
+    if (index > 95)
+        index = 0;
+    if (set != '/' && set != '\\' && !fw::aprs::isSymbolOverlay(set))
+    {
+        set = 'N';
+        index = '&' - '!';
+    }
+    display.drawYBitmap(0, 0, set == '/' ? Icon_TableA[index] : Icon_TableB[index], 16, 16, layout.colour.symbol);
+    if (set != '/' && set != '\\')
+    {
+        display.drawChar(5, 4, set, BLACK, WHITE, 1);
+        display.drawChar(6, 5, set, BLACK, WHITE, 1);
+    }
+}
+
+void drawTitle()
+{
+    display.setTextSize(1);
+    display.setTextColor(layout.colour.title);
+    display.setFont(smallPanel ? nullptr : &FreeSansBold9pt7b);
+    printAt(layout.title, view.title);
+    display.setFont();
+}
+
+void drawTelemetry()
+{
+    drawHeading(view.owner[0] ? layout.owner : layout.telemetry, view.owner[0] ? layout.ownerPrefix : "TELEMETRY");
+    print(view.owner);
+    display.setTextColor(WHITE);
+    for (int i = 0; i < 5; ++i)
+    {
+        const auto &cell = view.cells[i];
+        display.setCursor(layout.cells[i].x, layout.cells[i].y);
+        if (layout.cellNames)
+        {
+            print(cell.name);
+            print(":");
+        }
+        print(cell.value);
+    }
+    if (smallPanel || !view.hasBits)
+        return;
+    printAt(layout.bits, "BIT");
+    for (int i = 0; i < 8; ++i)
+    {
+        if (fw::aprs::telemetryBit(view.bits, i))
+            display.fillCircle(30 + i * 12, layout.bits.y + 3, 3, WHITE);
+        else
+            display.drawCircle(30 + i * 12, layout.bits.y + 3, 3, WHITE);
+    }
+}
+
+void drawText()
+{
+    const bool status = view.body == PopupView::Body::Status;
+    drawHeading(status ? layout.status : layout.query, status ? "STATUS" : "?QUERY?");
+    display.setTextColor(WHITE);
+    printAt(status ? layout.statusText : layout.queryText, view.text);
+}
+
+void drawMessage()
+{
+    drawHeading(layout.message, "MESSAGE");
+    if (!smallPanel)
+    {
+        printAt(layout.number, "{");
+        print(view.number);
+        print("}");
+        display.setTextColor(WHITE);
+        printAt(layout.recipient, "To: ");
+        print(view.recipient);
+    }
+    display.setTextColor(WHITE);
+    printAt(layout.messageText, "Msg: ");
+    print(view.text);
+}
+
+void drawIcon(int x, int y, const uint8_t *icon) { display.drawYBitmap(x, y, icon, 5, 8, WHITE); }
+
+// The colour of the current text is that of places and waves.
+void drawRow(const PopupRow &row, int y)
+{
+    static constexpr char sun[] = {0x0f, 0};
+    const auto weather = [&](const Column &column, const uint8_t *icon) {
+        display.setTextColor(WHITE);
+        if (icon)
+            drawIcon(column.icon, y, icon);
+        else
+            printAt({column.icon, int16_t(y)}, sun);
+        printAt({column.text, int16_t(y)}, row.text);
+    };
+    switch (row.item)
+    {
+    case PopupItem::Temperature:
+        return weather(layout.temperature, Temperature_Symbol);
+    case PopupItem::Humidity:
+        return weather(layout.humidity, Humidity_Symbol);
+    case PopupItem::Pressure:
+        return weather(layout.weather, Pressure_Symbol);
+    case PopupItem::Rain:
+        return weather(layout.weather, Rain_Symbol);
+    case PopupItem::Light:
+        return weather(layout.wind, nullptr);
+    case PopupItem::Wind:
+        return weather(layout.wind, Wind_Symbol);
+    case PopupItem::WaveTemperature:
+        drawIcon(layout.waveTemperature.icon, y, Temperature_Symbol);
+        return printAt({layout.waveTemperature.text, int16_t(y)}, row.text);
+    case PopupItem::Wave:
+        return printAt({layout.wave, int16_t(y)}, row.text);
+    case PopupItem::Place:
+    case PopupItem::Distance:
+    {
+        printAt({layout.place, int16_t(y)}, row.label);
+        const int width = layout.placeValueEndsThere ? 6 * strlen(row.text) : 0;
+        return printAt({int16_t(layout.placeValue - width), int16_t(y)}, row.text);
+    }
+    case PopupItem::Detail:
+        display.setTextColor(WHITE);
+        return printAt({layout.detail, int16_t(y)}, row.text);
+    }
+}
+
+void drawRows(int y)
+{
+    for (int i = 0; i < view.rowCount; ++i)
+    {
+        const auto &row = view.rows[i];
+        if (row.item == PopupItem::Distance && layout.compass)
+            continue; // It is below the compass.
+        const bool first = row.item == PopupItem::Temperature || row.item == PopupItem::WaveTemperature ||
+                           (row.item == PopupItem::Place && (i == 0 || view.rows[i - 1].item != PopupItem::Place));
+        if (row.item != PopupItem::Humidity)
+            y += first ? 10 : 9;
+        drawRow(row, y);
+    }
+}
+
+void drawCompass(uint16_t textColour, bool headingUp, double heading)
+{
+    const bool weather = view.body == PopupView::Body::Weather;
+    display.setTextColor(textColour);
+    if (!view.hasPosition)
+    {
+        if (weather)
+            printAt({20, 30}, "NO\nPOSITION");
+        return;
+    }
+    const At dial = weather     ? layout.weatherCompass
+                    : headingUp ? layout.stationCompassHeadingUp
+                                : layout.stationCompass;
+    const At needle = weather ? layout.weatherCompass : layout.stationNeedle;
+    const Scale &scale = weather ? layout.weatherScale : layout.stationScale;
+    compass_label(dial.x, dial.y, layout.compassRadius, heading, layout.colour.compass);
+    if (headingUp)
+        printAt({0, 17}, "H");
+    if (view.hasBearing)
+        compass_arrow(needle.x, needle.y, layout.compassRadius - 3, view.bearing, layout.colour.compass);
+    if (scale.width)
+    {
+        display.drawFastHLine(1, scale.line, scale.width, WHITE);
+        display.drawFastVLine(1, scale.marks, 5, WHITE);
+        display.drawFastVLine(1 + scale.width, scale.marks, 5, WHITE);
+    }
+    if (weather)
+        return printAt(layout.weatherDistance, view.distance);
+    display.setTextColor(layout.colour.distance);
+    printAt(layout.stationDistance, layout.stationDistanceLabel);
+    print(view.distance);
+}
+
+void drawData(bool headingUp, double heading)
+{
+    display.drawFastHLine(0, 16, layout.ruler, WHITE);
+    if (layout.divider)
+        display.drawFastVLine(layout.divider, 16, SCREEN_HEIGHT - 16, WHITE);
+    uint16_t colour = layout.colour.value;
+    int y = 8;
+    if (view.sender[0] && layout.sender.w)
+    {
+        y += 9;
+        const Box &box = layout.sender;
+        display.fillRoundRect(box.x, box.y, box.w, box.h, box.radius, WHITE);
+        display.setTextColor(BLACK);
+        printAt(layout.senderText, "By ");
+        print(view.sender);
+        colour = WHITE;
+    }
+    display.setTextColor(colour);
+    drawRows(y);
+    if (layout.compass)
+        drawCompass(view.body == PopupView::Body::Weather ? uint16_t(WHITE) : colour, headingUp, heading);
+}
+
+// Load the packet of a TNC2 line and leave its sender in call. False if no
+// popup is due.
+bool loadPacket(const char *line, char (&call)[12])
+{
+    size_t length = strlen(line);
+    const auto payload = fw::aprs::tnc2Payload(line, length);
+    if (payload.source && *payload.info != '}')
+    {
+        length -= payload.source - line;
+        line = payload.source;
+    }
+    const char *const callEnd = strchr(line, '>');
+    if (!callEnd || callEnd - line <= 3 || callEnd - line >= int(sizeof(call)))
+        return false;
+    memcpy(call, line, callEnd - line);
+    call[callEnd - line] = '\0';
+
+    packet.buf_len = sizeof(packet.data);
+    packet.packet_len = std::min(length, sizeof(packet.data) - 1);
+    memcpy(packet.data, line, packet.packet_len);
+    packet.data[packet.packet_len] = '\0';
+    // Every offset stays inside the data, also for a malformed line.
+    const char *const colon = strchr(packet.data, ':');
+    const int info = colon ? colon - packet.data : packet.packet_len - 1;
+    int destination = callEnd - line;
+    if (destination >= info)
+        destination = 0;
+    const char *const comma = strchr(packet.data + (callEnd - line), ',');
+    const int end = comma && comma - packet.data <= info ? comma - packet.data : info;
+    const char *const dash = strchr(packet.data + (callEnd - line), '-');
+    packet.srccall_end = packet.data + destination;
+    packet.dstname = packet.data + destination + 1;
+    packet.dstname_len = end > destination ? end - destination : 0;
+    packet.dstcall_end = packet.data + end;
+    packet.dstcall_end_or_ssid = dash && dash - packet.data < destination + 10 ? dash : packet.dstcall_end;
+    packet.info_start = packet.data + info + 1;
+    return ParseAPRS::parse_aprs(&packet) && popupWanted(packet);
+}
+
+} // namespace
+
 PopupResult dispTxWindow(txDisp txs)
 {
-    if (config.tx_display == false)
+    if (!config.tx_display)
         return PopupResult::Skipped;
-#ifdef OLED
-    if (!oledInitialized())
+    if (!panelReady())
         return PopupResult::Deferred;
-#endif
+    const unsigned long deadline = millis() + config.dispDelay * 1000;
+    const TxPopupWords words = txPopupWords(txs.tx_ch);
+    const auto &tx = layout.tx;
 
-#ifdef OLED
-    display.clearDisplay();
+    clearPanel();
+    if (smallPanel)
+        drawFrame(tx.frame, tx.bar);
+    else
+        display.setFont(&FreeSansBold9pt7b);
+    display.setTextColor(tx.name);
+    printAt(tx.title, {txs.name, strnlen(txs.name, sizeof(txs.name) - 1)});
 
-    disp_delay = config.dispDelay * 1000;
-    const unsigned long deadline = millis() + disp_delay;
-
-#ifdef SSD1306_72x40
-    display.fillRect(0, 0, 72, 9, WHITE);
-    display.setTextColor(BLACK);
-    display.setCursor(0, 1);
-
-    txs.name[sizeof(txs.name) - 1] = 0;
-    if (strlen(txs.name))
-    {
-        display.print(txs.name);
-    }
-
-    display.setTextColor(WHITE);
+    display.setTextColor(tx.action);
     display.setFont(&FreeSerifItalic9pt7b);
-
-    if (txs.tx_ch == TXCH_TCP)
-    {
-        display.setCursor(10, 30);
-        display.print("TCP");
-    }
-    else if (txs.tx_ch == TXCH_RF)
-    {
-        display.setCursor(15, 30);
-        display.print("RF");
-    }
-    else if (txs.tx_ch == TXCH_DIGI)
-    {
-        display.setCursor(10, 30);
-        display.print("RPT");
-    }
-    else if (txs.tx_ch == TXCH_3PTY)
-    {
-        display.setCursor(0, 30);
-        display.print("IP>RF");
-    }
-
+    if (txs.tx_ch < std::size(tx.actionX))
+        printAt({tx.actionX[txs.tx_ch], tx.actionY}, smallPanel ? words.brief : words.action);
+    if (!smallPanel)
+        printAt(tx.target, words.target);
     display.setFont();
     display.setTextColor(WHITE);
 
-#else
-    display.setFont(&FreeSansBold9pt7b);
-    display.setCursor(0, 14);
-    txs.name[sizeof(txs.name) - 1] = 0;
-    if (strlen(txs.name))
+    if (!smallPanel)
     {
-        display.printf("%s", txs.name);
+        drawFrame(tx.frame, tx.bar);
+        display.setTextColor(BLACK);
+        printAt(tx.heading, "TX STATUS");
+        display.setTextColor(WHITE);
+        std::string_view rest(txs.info, strnlen(txs.info, sizeof(txs.info))), line;
+        for (At at = tx.lines; nextPopupLine(rest, line); at.y += tx.lineHeight)
+            printAt(at, line);
     }
-
-    display.setFont(&FreeSerifItalic9pt7b);
-
-    if (txs.tx_ch == TXCH_TCP)
-    {
-        display.setCursor(5, 42);
-        display.print("TCP");
-        display.setCursor(15, 57);
-        display.print("IP");
-    }
-    else if (txs.tx_ch == TXCH_RF)
-    {
-        display.setCursor(3, 42);
-        display.print("SEND");
-        display.setCursor(15, 57);
-        display.print("RF");
-    }
-    else if (txs.tx_ch == TXCH_DIGI)
-    {
-        display.setCursor(3, 42);
-        display.print("RPT");
-        display.setCursor(15, 57);
-        display.print("RF");
-    }
-    else if (txs.tx_ch == TXCH_3PTY)
-    {
-        display.setCursor(3, 42);
-        display.print("FWD");
-        display.setCursor(15, 57);
-        display.print("RF");
-    }
-
-    display.setFont();
-    display.setTextColor(WHITE);
-
-    display.drawRoundRect(0, 16, 128, 48, 5, WHITE);
-    display.fillRoundRect(1, 17, 126, 10, 2, WHITE);
-    display.setTextColor(BLACK);
-    display.setCursor(40, 18);
-    display.print("TX STATUS");
-
-    display.setTextColor(WHITE);
-
-    char *pch;
-    int y = 30;
-    pch = strtok(txs.info, "\n");
-    while (pch != NULL)
-    {
-        display.setCursor(50, y);
-        display.printf("%s", pch);
-        pch = strtok(NULL, "\n");
-        y += 9;
-    }
-#endif
-#elif defined(ST7735_160x80)
-    display.fillScreen(ST77XX_BLACK);
-    display.setTextColor(ST77XX_BLUE);
-    ledcWrite(ST7735_LED_K_Pin, config.disp_brightness);
-    disp_delay = config.dispDelay * 1000;
-    const unsigned long deadline = millis() + disp_delay;
-
-    display.setFont(&FreeSansBold9pt7b);
-    display.setCursor(0, 14);
-    txs.name[sizeof(txs.name) - 1] = 0;
-    if (strlen(txs.name))
-    {
-        display.print(txs.name);
-    }
-
-    display.setTextColor(ST77XX_RED);
-    display.setFont(&FreeSerifItalic9pt7b);
-
-    if (txs.tx_ch == TXCH_TCP)
-    {
-        display.setCursor(5, 52);
-        display.print("TCP");
-        display.setCursor(15, 67);
-        display.print("IP");
-    }
-    else if (txs.tx_ch == TXCH_RF)
-    {
-        display.setCursor(3, 52);
-        display.print("SEND");
-        display.setCursor(15, 67);
-        display.print("RF");
-    }
-    else if (txs.tx_ch == TXCH_DIGI)
-    {
-        display.setCursor(3, 52);
-        display.print("RPT");
-        display.setCursor(15, 67);
-        display.print("RF");
-    }
-    else if (txs.tx_ch == TXCH_3PTY)
-    {
-        display.setCursor(3, 52);
-        display.print("FWD");
-        display.setCursor(15, 67);
-        display.print("RF");
-    }
-
-    display.setFont();
-    display.setTextColor(WHITE);
-
-    display.drawRoundRect(0, 18, 160, 62, 5, WHITE);
-    display.fillRoundRect(1, 19, 158, 10, 2, WHITE);
-    display.setTextColor(BLACK);
-    display.setCursor(50, 22);
-    display.print("TX STATUS");
-
-    display.setTextColor(WHITE);
-
-    char *pch;
-    int y = 35;
-    pch = strtok(txs.info, "\n");
-    while (pch != NULL)
-    {
-        display.setCursor(60, y);
-        display.printf("%s", pch);
-        pch = strtok(NULL, "\n");
-        y += 10;
-    }
-#endif
     const PopupResult result = flushPopup();
     if (result == PopupResult::Rendered)
         timeHalfSec = deadline;
     return result;
 }
 
-const char *directions[] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
-
-static void drawPopupSymbol(const char *symbol, uint16_t color)
+PopupResult dispWindow(const char *line)
 {
-    char table = symbol[0];
-    uint8_t symIdx = symbol[1] - '!';
-    if (symIdx > 95)
-        symIdx = 0;
-    if (table != '/' && table != '\\' && !fw::aprs::isSymbolOverlay(table))
-    {
-        table = 'N';
-        symIdx = '&' - '!';
-    }
-
-    const uint8_t *bitmap = table == '/' ? Icon_TableA[symIdx] : Icon_TableB[symIdx];
-    display.drawYBitmap(0, 0, bitmap, 16, 16, color);
-    if (fw::aprs::isSymbolOverlay(table))
-    {
-        display.drawChar(5, 4, table, BLACK, WHITE, 1);
-        display.drawChar(6, 5, table, BLACK, WHITE, 1);
-    }
-}
-
-PopupResult dispWindow(String line)
-{
-    if (config.rx_display == false)
+    if (!config.rx_display)
         return PopupResult::Skipped;
-#ifdef OLED
-    if (!oledInitialized())
+    if (!panelReady())
         return PopupResult::Deferred;
-#endif
+    char call[12];
+    if (!loadPacket(line, call))
+        return PopupResult::Skipped;
 
-    // Distance base for this packet: GNSS fix or fixed IGate position.
-    double lat = 0, lon = 0;
-    bool baseAvailable = false;
-    struct pbuf_t aprs;
-    char text[300];
-    unsigned char x = 0;
-    char itemname[10];
-    const auto payload = fw::aprs::tnc2Payload(line.c_str(), line.length());
-    if (payload.source && payload.source != line.c_str() && *payload.info != '}')
-        line = line.substring(payload.source - line.c_str());
-    int start_val = line.indexOf(">", 0); // Find the first >
-    if (start_val > 3 && start_val < 12)
-    {
-        String src_call = line.substring(0, start_val);
-        aprs.buf_len = sizeof(aprs.data);
-        size_t copy_len = line.length();
-        if (copy_len > sizeof(aprs.data) - 1)
-            copy_len = sizeof(aprs.data) - 1;
-        aprs.packet_len = (int)copy_len;
-        memcpy(aprs.data, line.c_str(), copy_len);
-        aprs.data[copy_len] = '\0';
-        int start_info = line.indexOf(":", 0);
-        int end_ssid = line.indexOf(",", start_val);
-        int start_dst = line.indexOf(">", 2);
-        int start_dstssid = line.indexOf("-", start_dst);
-        // Keep every parse offset inside aprs.data even for malformed input
-        if (start_info < 0 || start_info >= (int)copy_len)
-            start_info = (int)copy_len - 1;
-        if (start_dst < 0 || start_dst >= start_info)
-            start_dst = 0;
-        if ((end_ssid < 0) || (end_ssid > start_info) || (end_ssid >= (int)copy_len))
-            end_ssid = start_info;
-        if (start_dstssid >= (int)copy_len)
-            start_dstssid = -1;
-        if ((start_dstssid > start_dst) && (start_dstssid < start_dst + 10))
-        {
-            aprs.dstcall_end_or_ssid = &aprs.data[start_dstssid];
-        }
-        else
-        {
-            aprs.dstcall_end_or_ssid = &aprs.data[end_ssid];
-        }
-        aprs.info_start = &aprs.data[start_info + 1];
-        aprs.dstname = &aprs.data[start_dst + 1];
-        aprs.dstname_len = (end_ssid > start_dst) ? (end_ssid - start_dst) : 0;
-        aprs.dstcall_end = &aprs.data[end_ssid];
-        aprs.srccall_end = &aprs.data[start_dst];
-
-        if (aprsParse.parse_aprs(&aprs))
-        {
-            // A killed object leaves the screen (APRS101 page 57). The history
-            // keeps the packet.
-            if (aprs.flags & F_KILLED)
-                return PopupResult::Skipped;
-            if ((aprs.packettype & T_POSITION) || (aprs.flags & F_HASPOS))
-                baseAvailable = fw::position::captureUiBasePosition(lat, lon);
-        }
-        else
-        {
-            log_d("APRS PARSE FAIL!");
-            return PopupResult::Skipped;
-        }
-
-        {
+    // Take every value before the first drawing.
+    PopupBase base;
+    const bool haveBase = (packet.flags & F_HASPOS) &&
+                          fw::position::captureUiBasePosition(base.latitude, base.longitude);
+    if (popupNeedsTelemetry(packet))
+        displayTelemetry(telemetry, line, strlen(line), packet);
+    const bool headingUp = config.h_up;
+    const double heading = headingUp ? SB_HEADING : 0;
+    formatPopup({call, packet, &telemetry, haveBase ? &base : nullptr, heading}, view);
 
 #ifdef OLED
-            if (!sendOledCommand(0xE4))
-                return PopupResult::Deferred;
-            delay(10);
-            display.clearDisplay();
-
-            disp_delay = config.dispDelay * 1000;
-            timeHalfSec = millis() + disp_delay;
-            drawPopupSymbol(aprs.symbol, WHITE);
-#ifdef SSD1306_72x40
-            display.setFont();
-
-            display.setTextColor(WHITE);
-
-            if (aprs.packettype & T_TELEMETRY)
-            {
-                TelemetryType tlm{};
-                displayTelemetry(tlm, line.c_str(), copy_len, aprs);
-                display.fillRect(0, 0, 72, 9, WHITE);
-                display.setTextColor(BLACK);
-                const bool differentOwner = tlm.owner.callsign[0] &&
-                    strcmp(tlm.owner.callsign, src_call.c_str()) != 0;
-                if (differentOwner)
-                {
-                    display.setCursor(0, 1);
-                    display.print("T:");
-                    display.print(tlm.owner.callsign);
-                }
-                else
-                {
-                    display.setCursor(10, 1);
-                    display.print("TELEMETRY");
-                }
-                display.setFont();
-                display.setTextColor(WHITE);
-                display.setCursor(0, 12);
-
-                display.printf(fmod(tlm.VAL[0], 1) == 0 ? "%.0f" : "%.1f", tlm.VAL[0]);
-                display.print(tlm.UNIT[0]);
-                display.setCursor(20, 12);
-                display.printf(fmod(tlm.VAL[1], 1) == 0 ? "%.0f" : "%.1f", tlm.VAL[1]);
-                display.print(tlm.UNIT[1]);
-                display.setCursor(0, 22);
-                display.printf(fmod(tlm.VAL[2], 1) == 0 ? "%.0f" : "%.1f", tlm.VAL[2]);
-                display.print(tlm.UNIT[2]);
-                display.setCursor(21, 22);
-                display.printf(fmod(tlm.VAL[3], 1) == 0 ? "%.0f" : "%.1f", tlm.VAL[3]);
-                display.print(tlm.UNIT[3]);
-                display.setCursor(0, 32);
-                display.printf("%.1f", tlm.VAL[4]);
-                display.print(tlm.UNIT[4]);
-
-                return flushPopup();
-            }
-            else if (aprs.packettype & T_STATUS)
-            {
-                display.fillRect(0, 0, 72, 9, WHITE);
-                display.setTextColor(BLACK);
-                display.setCursor(10, 1);
-                display.print("STATUS");
-
-                display.setFont();
-                display.setCursor(0, 10);
-                display.setTextColor(WHITE);
-                display.print(aprs.comment);
-                return flushPopup();
-            }
-            else if (aprs.packettype & T_QUERY)
-            {
-                display.fillRect(0, 0, 72, 9, WHITE);
-                display.setTextColor(BLACK);
-                display.setCursor(10, 1);
-                display.print("?QUERY?");
-                display.setFont();
-                display.setTextColor(WHITE);
-                display.setCursor(2, 10);
-                display.print(aprs.comment);
-                return flushPopup();
-            }
-            else if (aprs.packettype & T_MESSAGE)
-            {
-                if (aprs.msg.is_ack == 1)
-                {
-                }
-                else if (aprs.msg.is_rej == 1)
-                {
-                }
-                else
-                {
-                    display.fillRect(0, 0, 72, 9, WHITE);
-                    display.setTextColor(BLACK);
-                    display.setCursor(10, 1);
-                    display.print("MESSAGE");
-                    display.setFont();
-                    display.setTextColor(WHITE);
-                    text[0] = '\0';
-                    if (aprs.msg.body)
-                    {
-                        memcpy(text, aprs.msg.body, aprs.msg.body_len);
-                        text[aprs.msg.body_len] = '\0';
-                    }
-                    display.setCursor(2, 10);
-                    display.print("Msg: ");
-                    display.println(text);
-                    return flushPopup();
-                }
-                return PopupResult::Skipped;
-            }
-            display.setFont();
-            display.drawFastHLine(0, 16, 70, WHITE);
-            display.setCursor(16, 4);
-            if (aprs.srcname_len > 0)
-            {
-                memset(&itemname, 0, sizeof(itemname));
-                memcpy(&itemname, aprs.srcname, aprs.srcname_len);
-                display.print(itemname);
-            }
-            else
-            {
-                display.print(src_call);
-            }
-
-            x = 8;
-
-
-            if (aprs.packettype & T_WAVE)
-            {
-                if (aprs.wave_report.flags & O_TEMP)
-                {
-                    display.setCursor(0, x += 10);
-                    display.drawYBitmap(51, x, &Temperature_Symbol[0], 5, 8, WHITE);
-                    display.printf("%.2fC", aprs.wave_report.Temp);
-                }
-                if (aprs.wave_report.flags & O_HS)
-                {
-                    display.setCursor(0, x += 9);
-                    display.printf("Hs:");
-                    display.printf("%0.1f M", aprs.wave_report.Hs / 100);
-                }
-                if (aprs.wave_report.flags & O_TZ)
-                {
-                    display.setCursor(0, x += 9);
-                    display.printf("Tz: ");
-                    display.printf("%0.1f S", aprs.wave_report.Tz);
-                }
-                if (aprs.wave_report.flags & O_BAT)
-                {
-                    display.setCursor(0, x += 9);
-                    display.printf("BAT: ");
-                    display.printf("%0.2fV", aprs.wave_report.Bat);
-                }
-            }
-            if (aprs.packettype & T_WX)
-            {
-                if (aprs.wx_report.flags & W_TEMP)
-                {
-                    display.setCursor(8, x += 10);
-                    display.drawYBitmap(0, x, &Temperature_Symbol[0], 5, 8, WHITE);
-                    display.printf("%.1fC", aprs.wx_report.temp);
-                }
-                if (aprs.wx_report.flags & W_HUM)
-                {
-                    display.setCursor(28, x);
-                    display.drawYBitmap(20, x, &Humidity_Symbol[0], 5, 8, WHITE);
-                    display.printf("%0.1f%%", aprs.wx_report.humidity);
-                }
-                if (aprs.wx_report.flags & W_BAR)
-                {
-                    display.setCursor(28, x += 9);
-                    display.drawYBitmap(20, x, &Pressure_Symbol[0], 5, 8, WHITE);
-                    display.printf("%.1fhPa", aprs.wx_report.pressure);
-                }
-                if (aprs.wx_report.flags & W_R24H)
-                {
-                    display.setCursor(28, x += 9);
-                    display.drawYBitmap(20, x, &Rain_Symbol[0], 5, 8, WHITE);
-                    display.printf("%.1fmm.", aprs.wx_report.rain_24h);
-                }
-                if (aprs.wx_report.flags & W_PAR)
-                {
-                    display.setCursor(21, x += 9);
-                    display.printf("%c", 0x0f);
-                    display.setCursor(28, x);
-                    display.printf("%dW/m", aprs.wx_report.luminosity);
-                    if (aprs.wx_report.flags & W_UV)
-                    {
-                        display.printf(" UV%d", aprs.wx_report.uv);
-                    }
-                }
-                if (aprs.wx_report.flags & W_WS)
-                {
-                    display.setCursor(28, x += 9);
-                    display.drawYBitmap(21, x, &Wind_Symbol[0], 5, 8, WHITE);
-                    int dirIdx = ((aprs.wx_report.wind_dir + 22) / 45) % 8;
-                    if (dirIdx > 8)
-                        dirIdx = 8;
-                    display.printf("%.1fkPh(%s)", aprs.wx_report.wind_speed, directions[dirIdx]);
-                }
-            }
-            else if (aprs.flags & F_HASPOS)
-            {
-                String str;
-                int l = 0;
-                char number[32];
-                display.setCursor(0, x += 10);
-                display.print("LAT:");
-                snprintf(number, sizeof(number), "%.5f", aprs.lat);
-                str = number;
-                l = str.length() * 6;
-                display.setCursor(70 - l, x);
-                display.print(str);
-
-                display.setCursor(0, x += 9);
-                display.print("LON:");
-                snprintf(number, sizeof(number), "%.5f", aprs.lng);
-                str = number;
-                l = str.length() * 6;
-                display.setCursor(70 - l, x);
-                display.print(str);
-
-                double dist = baseAvailable ? aprsParse.distance(lon, lat, aprs.lng, aprs.lat) : 0;
-
-                display.setCursor(0, x += 9);
-                display.print("DX: ");
-                snprintf(number, sizeof(number), dist > 999 ? "%.fKm" : "%.1fKm", dist);
-                str = baseAvailable ? number : fw::position::kUiUnavailable;
-                l = str.length() * 6;
-                display.setCursor(70 - l, x);
-                display.print(str);
-                if (aprs.flags & F_CSRSPD)
-                {
-                    display.setCursor(0, x += 9);
-                    display.printf("SPD %.1fkPh\n", aprs.speed);
-                    int dirIdx = ((aprs.course + 22) / 45) % 8;
-                    if (dirIdx > 8)
-                        dirIdx = 8;
-                    display.setCursor(0, x += 9);
-                    display.printf("CSD %d(%s)", aprs.course, directions[dirIdx]);
-                }
-                if (aprs.flags & F_ALT)
-                {
-                    display.setCursor(0, x += 9);
-                    display.printf("ALT %.1fM\n", aprs.altitude);
-                }
-                if (aprs.flags & F_PHG)
-                {
-                    const auto phg = fw::aprs::decodePhg(aprs.phg);
-                    if (phg.heightFeet >= 0)
-                    {
-                        display.setCursor(0, x += 9);
-                        display.printf("PHG %dM.\n", int(phg.heightMeters()));
-                    }
-                    if (phg.powerWatts >= 0)
-                    {
-                        display.setCursor(0, x += 9);
-                        display.printf("PWR %dWatt\n", int(phg.powerWatts));
-                    }
-                    if (phg.gainDb >= 0)
-                    {
-                        display.setCursor(0, x += 9);
-                        display.printf("ANT %ddBi\n", int(phg.gainDb));
-                    }
-                }
-                if (aprs.flags & F_RNG)
-                {
-                    display.setCursor(0, x += 9);
-                    display.printf("RNG %dKm\n", aprs.radio_range);
-                }
-            }
-#else
-            display.setCursor(20, 7);
-            display.setTextSize(1);
-            display.setFont(&FreeSansBold9pt7b);
-
-            if (aprs.srcname_len > 0)
-            {
-                memset(&itemname, 0, sizeof(itemname));
-                memcpy(&itemname, aprs.srcname, aprs.srcname_len);
-                display.print(itemname);
-            }
-            else
-            {
-                display.print(src_call);
-            }
-
-            display.setFont();
-            display.setTextColor(WHITE);
-
-            if (aprs.packettype & T_TELEMETRY)
-            {
-                TelemetryType tlm{};
-                displayTelemetry(tlm, line.c_str(), copy_len, aprs);
-                display.drawRoundRect(0, 16, 128, 48, 5, WHITE);
-                display.fillRoundRect(1, 17, 126, 10, 2, WHITE);
-                display.setTextColor(BLACK);
-                display.setCursor(40, 18);
-                if (tlm.owner.callsign[0] && strcmp(tlm.owner.callsign, src_call.c_str()) != 0)
-                {
-                    display.print("TLM ");
-                    display.print(tlm.owner.callsign);
-                }
-                else
-                    display.print("TELEMETRY");
-                display.setFont();
-                display.setTextColor(WHITE);
-                display.setCursor(2, 28);
-                display.print(tlm.PARM[0]);
-                display.print(":");
-
-                display.printf(fmod(tlm.VAL[0], 1) == 0 ? "%.0f" : "%.1f", tlm.VAL[0]);
-                display.print(tlm.UNIT[0]);
-                display.setCursor(65, 28);
-                display.print(tlm.PARM[1]);
-                display.print(":");
-                display.printf(fmod(tlm.VAL[1], 1) == 0 ? "%.0f" : "%.1f", tlm.VAL[1]);
-                display.print(tlm.UNIT[1]);
-                display.setCursor(2, 37);
-                display.print(tlm.PARM[2]);
-                display.print(":");
-                display.printf(fmod(tlm.VAL[2], 1) == 0 ? "%.0f" : "%.1f", tlm.VAL[2]);
-                display.print(tlm.UNIT[2]);
-                display.setCursor(65, 37);
-                display.print(tlm.PARM[3]);
-                display.print(":");
-                display.printf(fmod(tlm.VAL[3], 1) == 0 ? "%.0f" : "%.1f", tlm.VAL[3]);
-                display.print(tlm.UNIT[3]);
-                display.setCursor(2, 46);
-                display.print(tlm.PARM[4]);
-                display.print(":");
-                display.printf("%.1f", tlm.VAL[4]);
-                display.print(tlm.UNIT[4]);
-
-                if (tlm.bits_valid)
-                {
-                    display.setCursor(4, 55);
-                    display.print("BIT");
-                    for (int i = 0; i < 8; i++)
-                    {
-                        if (fw::aprs::telemetryBit(tlm.BITS, i))
-                        {
-                            display.fillCircle(30 + (i * 12), 58, 3, WHITE);
-                        }
-                        else
-                        {
-                            display.drawCircle(30 + (i * 12), 58, 3, WHITE);
-                        }
-                    }
-                }
-                return flushPopup();
-            }
-            else if (aprs.packettype & T_STATUS)
-            {
-                display.drawRoundRect(0, 16, 128, 48, 5, WHITE);
-                display.fillRoundRect(1, 17, 126, 10, 2, WHITE);
-                display.setTextColor(BLACK);
-                display.setCursor(48, 18);
-                display.print("STATUS");
-
-                display.setFont();
-                display.setCursor(2, 30);
-                display.setTextColor(WHITE);
-                display.print(aprs.comment);
-                return flushPopup();
-            }
-            else if (aprs.packettype & T_QUERY)
-            {
-                display.drawRoundRect(0, 16, 128, 48, 5, WHITE);
-                display.fillRoundRect(1, 17, 126, 10, 2, WHITE);
-                display.setTextColor(BLACK);
-                display.setCursor(48, 18);
-                display.print("?QUERY?");
-                display.setFont();
-                display.setTextColor(WHITE);
-                display.setCursor(2, 30);
-                display.print(aprs.comment);
-                return flushPopup();
-            }
-            else if (aprs.packettype & T_MESSAGE)
-            {
-                if (aprs.msg.is_ack == 1)
-                {
-                }
-                else if (aprs.msg.is_rej == 1)
-                {
-                }
-                else
-                {
-                    display.drawRoundRect(0, 16, 128, 48, 5, WHITE);
-                    display.fillRoundRect(1, 17, 126, 10, 2, WHITE);
-                    display.setTextColor(BLACK);
-                    display.setCursor(36, 18);
-                    display.print("MESSAGE");
-                    display.setCursor(84, 18);
-                    display.print("{");
-                    char txtID[7] = {};
-                    if (aprs.msg.msgid)
-                        memcpy(txtID, aprs.msg.msgid, aprs.msg.msgid_len);
-                    display.printf("%s", txtID);
-                    display.print("}");
-                    display.setFont();
-                    display.setTextColor(WHITE);
-                    display.setCursor(2, 30);
-                    display.print("To: ");
-                    memset(text, 0, sizeof(text));
-                    strncpy(&text[0], aprs.dstname, aprs.dstname_len);
-                    display.print(text);
-                    text[0] = '\0';
-                    if (aprs.msg.body)
-                    {
-                        memcpy(text, aprs.msg.body, aprs.msg.body_len);
-                        text[aprs.msg.body_len] = '\0';
-                    }
-                    display.setCursor(2, 40);
-                    display.print("Msg: ");
-                    display.println(text);
-                    return flushPopup();
-                }
-                return PopupResult::Skipped;
-            }
-            display.setFont();
-            display.drawFastHLine(0, 16, 128, WHITE);
-            display.drawFastVLine(48, 16, 48, WHITE);
-            x = 8;
-
-            if (aprs.srcname_len > 0)
-            {
-                x += 9;
-                display.fillRoundRect(51, 16, 77, 9, 2, WHITE);
-                display.setTextColor(BLACK);
-                display.setCursor(53, x);
-                display.print("By " + src_call);
-                display.setTextColor(WHITE);
-            }
-
-            if (aprs.packettype & T_WAVE)
-            {
-                if (aprs.wave_report.flags & O_TEMP)
-                {
-                    display.setCursor(58, x += 10);
-                    display.drawYBitmap(51, x, &Temperature_Symbol[0], 5, 8, WHITE);
-                    display.printf("%.2fC", aprs.wave_report.Temp);
-                }
-                if (aprs.wave_report.flags & O_HS)
-                {
-                    display.setCursor(58, x += 9);
-                    display.printf("Hs:");
-                    display.printf("%0.1f M", aprs.wave_report.Hs / 100);
-                }
-                if (aprs.wave_report.flags & O_TZ)
-                {
-                    display.setCursor(58, x += 9);
-                    display.printf("Tz: ");
-                    display.printf("%0.1f S", aprs.wave_report.Tz);
-                }
-                if (aprs.wave_report.flags & O_BAT)
-                {
-                    display.setCursor(58, x += 9);
-                    display.printf("BAT: ");
-                    display.printf("%0.2fV", aprs.wave_report.Bat);
-                }
-            }
-            if (aprs.packettype & T_WX)
-            {
-                if (aprs.wx_report.flags & W_TEMP)
-                {
-                    display.setCursor(58, x += 10);
-                    display.drawYBitmap(51, x, &Temperature_Symbol[0], 5, 8, WHITE);
-                    display.printf("%.1fC", aprs.wx_report.temp);
-                }
-                if (aprs.wx_report.flags & W_HUM)
-                {
-                    display.setCursor(102, x);
-                    display.drawYBitmap(95, x, &Humidity_Symbol[0], 5, 8, WHITE);
-                    display.printf("%0.1f%%", aprs.wx_report.humidity);
-                }
-                if (aprs.wx_report.flags & W_BAR)
-                {
-                    display.setCursor(58, x += 9);
-                    display.drawYBitmap(51, x, &Pressure_Symbol[0], 5, 8, WHITE);
-                    display.printf("%.1fhPa", aprs.wx_report.pressure);
-                }
-                if (aprs.wx_report.flags & W_R24H)
-                {
-                    display.setCursor(58, x += 9);
-                    display.drawYBitmap(51, x, &Rain_Symbol[0], 5, 8, WHITE);
-                    display.printf("%.1fmm.", aprs.wx_report.rain_24h);
-                }
-                if (aprs.wx_report.flags & W_PAR)
-                {
-                    display.setCursor(51, x += 9);
-                    display.printf("%c", 0x0f);
-                    display.setCursor(58, x);
-                    display.printf("%dW/m", aprs.wx_report.luminosity);
-                    if (aprs.wx_report.flags & W_UV)
-                    {
-                        display.printf(" UV%d", aprs.wx_report.uv);
-                    }
-                }
-                if (aprs.wx_report.flags & W_WS)
-                {
-                    display.setCursor(58, x += 9);
-                    display.drawYBitmap(51, x, &Wind_Symbol[0], 5, 8, WHITE);
-                    int dirIdx = ((aprs.wx_report.wind_dir + 22) / 45) % 8;
-                    if (dirIdx > 8)
-                        dirIdx = 8;
-                    display.printf("%.1fkPh(%s)", aprs.wx_report.wind_speed, directions[dirIdx]);
-                }
-                if (aprs.flags & F_HASPOS)
-                {
-                    double dtmp = baseAvailable ? aprsParse.direction(lon, lat, aprs.lng, aprs.lat) : 0;
-                    double dist = baseAvailable ? aprsParse.distance(lon, lat, aprs.lng, aprs.lat) : 0;
-                    if (config.h_up == true)
-                    {
-                        double course = SB_HEADING;
-                        if (dtmp >= course)
-                        {
-                            dtmp -= course;
-                        }
-                        else
-                        {
-                            double diff = dtmp - course;
-                            dtmp = diff + 360.0F;
-                        }
-                        compass_label(25, 37, 15, course, WHITE);
-                        display.setCursor(0, 17);
-                        display.printf("H");
-                    }
-                    else
-                    {
-                        compass_label(25, 37, 15, 0.0F, WHITE);
-                    }
-                    if (baseAvailable)
-                        compass_arrow(25, 37, 12, dtmp, WHITE);
-                    display.drawFastHLine(1, 63, 45, WHITE);
-                    display.drawFastVLine(1, 58, 5, WHITE);
-                    display.drawFastVLine(46, 58, 5, WHITE);
-                    display.setCursor(4, 55);
-                    if (!baseAvailable)
-                        display.print(fw::position::kUiUnavailable);
-                    else if (dist > 999)
-                        display.printf("%.fKm", dist);
-                    else
-                        display.printf("%.1fKm", dist);
-                }
-                else
-                {
-                    display.setCursor(20, 30);
-                    display.printf("NO\nPOSITION");
-                }
-            }
-            else if (aprs.flags & F_HASPOS)
-            {
-                String str;
-                int l = 0;
-                char number[32];
-                display.setCursor(50, x += 10);
-                display.print("LAT:");
-                snprintf(number, sizeof(number), "%.5f", aprs.lat);
-                str = number;
-                l = str.length() * 6;
-                display.setCursor(128 - l, x);
-                display.print(str);
-
-                display.setCursor(50, x += 9);
-                display.print("LON:");
-                snprintf(number, sizeof(number), "%.5f", aprs.lng);
-                str = number;
-                l = str.length() * 6;
-                display.setCursor(128 - l, x);
-                display.print(str);
-
-                double dtmp = baseAvailable ? aprsParse.direction(lon, lat, aprs.lng, aprs.lat) : 0;
-                double dist = baseAvailable ? aprsParse.distance(lon, lat, aprs.lng, aprs.lat) : 0;
-                if (config.h_up == true)
-                {
-                    double course = SB_HEADING;
-                    if (dtmp >= course)
-                    {
-                        dtmp -= course;
-                    }
-                    else
-                    {
-                        double diff = dtmp - course;
-                        dtmp = diff + 360.0F;
-                    }
-                    compass_label(25, 37, 15, course, WHITE);
-                    display.setCursor(0, 17);
-                    display.printf("H");
-                }
-                else
-                {
-                    compass_label(25, 37, 15, 0.0F, WHITE);
-                }
-                if (baseAvailable)
-                    compass_arrow(25, 37, 12, dtmp, WHITE);
-                display.drawFastHLine(1, 55, 45, WHITE);
-                display.drawFastVLine(1, 55, 5, WHITE);
-                display.drawFastVLine(46, 55, 5, WHITE);
-                display.setCursor(4, 57);
-                if (!baseAvailable)
-                    display.print(fw::position::kUiUnavailable);
-                else if (dist > 999)
-                    display.printf("%.fKm", dist);
-                else
-                    display.printf("%.1fKm", dist);
-                if (aprs.flags & F_CSRSPD)
-                {
-                    display.setCursor(51, x += 9);
-                    display.printf("SPD %.1fkPh\n", aprs.speed);
-                    int dirIdx = ((aprs.course + 22) / 45) % 8;
-                    if (dirIdx > 8)
-                        dirIdx = 8;
-                    display.setCursor(51, x += 9);
-                    display.printf("CSD %d(%s)", aprs.course, directions[dirIdx]);
-                }
-                if (aprs.flags & F_ALT)
-                {
-                    display.setCursor(51, x += 9);
-                    display.printf("ALT %.1fM\n", aprs.altitude);
-                }
-                if (aprs.flags & F_PHG)
-                {
-                    const auto phg = fw::aprs::decodePhg(aprs.phg);
-                    if (phg.heightFeet >= 0)
-                    {
-                        display.setCursor(51, x += 9);
-                        display.printf("PHG %dM.\n", int(phg.heightMeters()));
-                    }
-                    if (phg.powerWatts >= 0)
-                    {
-                        display.setCursor(51, x += 9);
-                        display.printf("PWR %dWatt\n", int(phg.powerWatts));
-                    }
-                    if (phg.gainDb >= 0)
-                    {
-                        display.setCursor(51, x += 9);
-                        display.printf("ANT %ddBi\n", int(phg.gainDb));
-                    }
-                }
-                if (aprs.flags & F_RNG)
-                {
-                    display.setCursor(51, x += 9);
-                    display.printf("RNG %dKm\n", aprs.radio_range);
-                }
-            }
+    if (!sendOledCommand(0xE4))
+        return PopupResult::Deferred;
+    delay(10);
 #endif
-            return flushPopup();
-#elif defined(ST7735_160x80)
-            display.fillScreen(ST77XX_BLACK);
-            ledcWrite(ST7735_LED_K_Pin, config.disp_brightness);
-            disp_delay = config.dispDelay * 1000;
-            timeHalfSec = millis() + disp_delay;
-
-            drawPopupSymbol(aprs.symbol, ST77XX_BLUE);
-            display.setCursor(20, 7);
-            display.setTextSize(1);
-            display.setTextColor(ST77XX_RED);
-            display.setFont(&FreeSansBold9pt7b);
-
-            if (aprs.srcname_len > 0)
-            {
-                memset(&itemname, 0, sizeof(itemname));
-                memcpy(&itemname, aprs.srcname, aprs.srcname_len);
-                display.print(itemname);
-            }
-            else
-            {
-                display.print(src_call);
-            }
-
-            display.setFont();
-            display.setTextColor(ST77XX_CYAN);
-
-            if (aprs.packettype & T_TELEMETRY)
-            {
-                TelemetryType tlm{};
-                displayTelemetry(tlm, line.c_str(), copy_len, aprs);
-                display.drawRoundRect(0, 16, 160, 64, 5, WHITE);
-                display.fillRoundRect(1, 17, 158, 10, 2, WHITE);
-                display.setTextColor(BLACK);
-                display.setCursor(50, 18);
-                if (tlm.owner.callsign[0] && strcmp(tlm.owner.callsign, src_call.c_str()) != 0)
-                {
-                    display.print("TLM ");
-                    display.print(tlm.owner.callsign);
-                }
-                else
-                    display.print("TELEMETRY");
-                display.setFont();
-                display.setTextColor(WHITE);
-                display.setCursor(2, 28);
-                display.print(tlm.PARM[0]);
-                display.print(":");
-
-                display.printf(fmod(tlm.VAL[0], 1) == 0 ? "%.0f" : "%.1f", tlm.VAL[0]);
-                display.print(tlm.UNIT[0]);
-                display.setCursor(81, 28);
-                display.print(tlm.PARM[1]);
-                display.print(":");
-                display.printf(fmod(tlm.VAL[1], 1) == 0 ? "%.0f" : "%.1f", tlm.VAL[1]);
-                display.print(tlm.UNIT[1]);
-                display.setCursor(2, 37);
-                display.print(tlm.PARM[2]);
-                display.print(":");
-                display.printf(fmod(tlm.VAL[2], 1) == 0 ? "%.0f" : "%.1f", tlm.VAL[2]);
-                display.print(tlm.UNIT[2]);
-                display.setCursor(81, 37);
-                display.print(tlm.PARM[3]);
-                display.print(":");
-                display.printf(fmod(tlm.VAL[3], 1) == 0 ? "%.0f" : "%.1f", tlm.VAL[3]);
-                display.print(tlm.UNIT[3]);
-                display.setCursor(2, 46);
-                display.print(tlm.PARM[4]);
-                display.print(":");
-                display.printf("%.1f", tlm.VAL[4]);
-                display.print(tlm.UNIT[4]);
-
-                if (tlm.bits_valid)
-                {
-                    display.setCursor(4, 55);
-                    display.print("BIT");
-                    for (int i = 0; i < 8; i++)
-                    {
-                        if (fw::aprs::telemetryBit(tlm.BITS, i))
-                        {
-                            display.fillCircle(30 + (i * 12), 58, 3, WHITE);
-                        }
-                        else
-                        {
-                            display.drawCircle(30 + (i * 12), 58, 3, WHITE);
-                        }
-                    }
-                }
-                return flushPopup();
-            }
-            else if (aprs.packettype & T_STATUS)
-            {
-                display.drawRoundRect(0, 16, 160, 64, 5, WHITE);
-                display.fillRoundRect(1, 17, 158, 10, 2, WHITE);
-                display.setTextColor(BLACK);
-                display.setCursor(58, 18);
-                display.print("STATUS");
-
-                display.setFont();
-                display.setCursor(2, 30);
-                display.setTextColor(WHITE);
-                display.print(aprs.comment);
-                return flushPopup();
-            }
-            else if (aprs.packettype & T_QUERY)
-            {
-                display.drawRoundRect(0, 16, 160, 64, 5, WHITE);
-                display.fillRoundRect(1, 17, 158, 10, 2, WHITE);
-                display.setTextColor(BLACK);
-                display.setCursor(58, 18);
-                display.print("?QUERY?");
-                display.setFont();
-                display.setTextColor(WHITE);
-                display.setCursor(2, 30);
-                display.print(aprs.comment);
-                return flushPopup();
-            }
-            else if (aprs.packettype & T_MESSAGE)
-            {
-                if (aprs.msg.is_ack == 1)
-                {
-                }
-                else if (aprs.msg.is_rej == 1)
-                {
-                }
-                else
-                {
-                    display.drawRoundRect(0, 16, 160, 64, 5, WHITE);
-                    display.fillRoundRect(1, 17, 158, 10, 2, WHITE);
-                    display.setTextColor(BLACK);
-                    display.setCursor(58, 18);
-                    display.print("MESSAGE");
-                    display.setCursor(100, 18);
-                    display.print("{");
-                    char txtID[7] = {};
-                    if (aprs.msg.msgid)
-                        memcpy(txtID, aprs.msg.msgid, aprs.msg.msgid_len);
-                    display.print(txtID);
-
-                    display.print("}");
-                    display.setFont();
-                    display.setTextColor(WHITE);
-                    display.setCursor(2, 30);
-                    display.print("To: ");
-                    memset(text, 0, sizeof(text));
-                    strncpy(&text[0], aprs.dstname, aprs.dstname_len);
-                    display.print(text);
-                    text[0] = '\0';
-                    if (aprs.msg.body)
-                    {
-                        memcpy(text, aprs.msg.body, aprs.msg.body_len);
-                        text[aprs.msg.body_len] = '\0';
-                    }
-                    display.setCursor(2, 40);
-                    display.print("Msg: ");
-                    display.println(text);
-                    return flushPopup();
-                }
-                return PopupResult::Skipped;
-            }
-            display.setFont();
-            display.drawFastHLine(0, 16, 160, WHITE);
-            display.drawFastVLine(53, 16, 64, WHITE);
-            x = 8;
-
-            if (aprs.srcname_len > 0)
-            {
-                x += 9;
-                display.fillRoundRect(61, 16, 99, 9, 2, WHITE);
-                display.setTextColor(BLACK);
-                display.setCursor(53, x);
-                display.print("By " + src_call);
-                display.setTextColor(WHITE);
-            }
-
-            if (aprs.packettype & T_WAVE)
-            {
-                if (aprs.wave_report.flags & O_TEMP)
-                {
-                    display.setCursor(68, x += 10);
-                    display.drawYBitmap(61, x, &Temperature_Symbol[0], 5, 8, WHITE);
-                    display.printf("%.2fC", aprs.wave_report.Temp);
-                }
-                if (aprs.wave_report.flags & O_HS)
-                {
-                    display.setCursor(68, x += 9);
-                    display.printf("Hs:%0.1f M", aprs.wave_report.Hs / 100);
-                }
-                if (aprs.wave_report.flags & O_TZ)
-                {
-                    display.setCursor(68, x += 9);
-                    display.printf("Tz: %0.1f S", aprs.wave_report.Tz);
-                }
-                if (aprs.wave_report.flags & O_BAT)
-                {
-                    display.setCursor(68, x += 9);
-                    display.printf("BAT: %0.2fV", aprs.wave_report.Bat);
-                }
-            }
-
-            if (aprs.packettype & T_WX)
-            {
-                display.setFont();
-                display.setTextColor(WHITE);
-                if (aprs.wx_report.flags & W_TEMP)
-                {
-                    display.setCursor(68, x += 10);
-                    display.drawYBitmap(61, x, &Temperature_Symbol[0], 5, 8, WHITE);
-                    display.printf("%.1fC", aprs.wx_report.temp);
-                }
-                if (aprs.wx_report.flags & W_HUM)
-                {
-                    display.setCursor(122, x);
-                    display.drawYBitmap(115, x, &Humidity_Symbol[0], 5, 8, WHITE);
-                    display.printf("%0.1f%%", aprs.wx_report.humidity);
-                }
-                if (aprs.wx_report.flags & W_BAR)
-                {
-                    display.setCursor(68, x += 9);
-                    display.drawYBitmap(61, x, &Pressure_Symbol[0], 5, 8, WHITE);
-                    display.printf("%.1fhPa", aprs.wx_report.pressure);
-                }
-                if (aprs.wx_report.flags & W_R24H)
-                {
-                    display.setCursor(68, x += 9);
-                    display.drawYBitmap(61, x, &Rain_Symbol[0], 5, 8, WHITE);
-                    display.printf("%.1fmm.", aprs.wx_report.rain_24h);
-                }
-                if (aprs.wx_report.flags & W_PAR)
-                {
-                    display.setCursor(61, x += 9);
-                    display.printf("%c", 0x0f);
-                    display.setCursor(68, x);
-                    display.printf("%dW/m", aprs.wx_report.luminosity);
-                    if (aprs.wx_report.flags & W_UV)
-                    {
-                        display.printf(" UV%d", aprs.wx_report.uv);
-                    }
-                }
-                if (aprs.wx_report.flags & W_WS)
-                {
-                    display.setCursor(68, x += 9);
-                    display.drawYBitmap(61, x, &Wind_Symbol[0], 5, 8, WHITE);
-                    int dirIdx = ((aprs.wx_report.wind_dir + 22) / 45) % 8;
-                    if (dirIdx > 8)
-                        dirIdx = 8;
-                    display.printf("%.1fkPh(%s)", aprs.wx_report.wind_speed, directions[dirIdx]);
-                }
-                if (aprs.flags & F_HASPOS)
-                {
-                    double dtmp = baseAvailable ? aprsParse.direction(lon, lat, aprs.lng, aprs.lat) : 0;
-                    double dist = baseAvailable ? aprsParse.distance(lon, lat, aprs.lng, aprs.lat) : 0;
-                    if (config.h_up == true)
-                    {
-                        double course = SB_HEADING;
-                        if (dtmp >= course)
-                        {
-                            dtmp -= course;
-                        }
-                        else
-                        {
-                            double diff = dtmp - course;
-                            dtmp = diff + 360.0F;
-                        }
-                        compass_label(25, 37, 20, course, ST77XX_GREEN);
-                        display.setCursor(0, 17);
-                        display.print("H");
-                    }
-                    else
-                    {
-                        compass_label(25, 37, 20, 0.0F, ST77XX_GREEN);
-                    }
-                    if (baseAvailable)
-                        compass_arrow(25, 37, 17, dtmp, ST77XX_GREEN);
-                    display.drawFastHLine(1, 73, 55, WHITE);
-                    display.drawFastVLine(1, 68, 5, WHITE);
-                    display.drawFastVLine(56, 68, 5, WHITE);
-                    display.setCursor(4, 65);
-                    if (baseAvailable)
-                    {
-                        display.printf(dist > 999 ? "%.fKm" : "%.1fKm", dist);
-                    }
-                    else
-                        display.print(fw::position::kUiUnavailable);
-                }
-                else
-                {
-                    display.setCursor(20, 30);
-                    display.print("NO\nPOSITION");
-                }
-            }
-            else if (aprs.flags & F_HASPOS)
-            {
-                String str;
-                int l = 0;
-                char number[32];
-                display.setCursor(60, x += 10);
-                display.print("LAT:");
-                snprintf(number, sizeof(number), "%.5f", aprs.lat);
-                str = number;
-                display.setCursor(85, x);
-                display.print(str);
-
-                display.setCursor(60, x += 9);
-                display.print("LON:");
-                snprintf(number, sizeof(number), "%.5f", aprs.lng);
-                str = number;
-                display.setCursor(85, x);
-                display.print(str);
-
-                double dtmp = baseAvailable ? aprsParse.direction(lon, lat, aprs.lng, aprs.lat) : 0;
-                double dist = baseAvailable ? aprsParse.distance(lon, lat, aprs.lng, aprs.lat) : 0;
-                if (config.h_up == true)
-                {
-                    double course = SB_HEADING;
-                    if (dtmp >= course)
-                    {
-                        dtmp -= course;
-                    }
-                    else
-                    {
-                        double diff = dtmp - course;
-                        dtmp = diff + 360.0F;
-                    }
-                    compass_label(25, 37, 20, course, ST77XX_GREEN);
-                    display.setCursor(0, 17);
-                    display.print("H");
-                }
-                else
-                {
-                    compass_label(25, 43, 20, 0.0F, ST77XX_GREEN);
-                }
-                if (baseAvailable)
-                    compass_arrow(25, 43, 17, dtmp, ST77XX_GREEN);
-                display.setTextColor(ST77XX_ORANGE);
-                display.setCursor(0, 70);
-                display.print("DX:");
-                if (baseAvailable)
-                {
-                    display.printf(dist > 999 ? "%.fKm" : "%.1fKm", dist);
-                }
-                else
-                    display.print(fw::position::kUiUnavailable);
-                display.setTextColor(WHITE);
-                if (aprs.flags & F_CSRSPD)
-                {
-                    display.setCursor(61, x += 9);
-                    display.printf("SPD %.1fkPh", aprs.speed);
-                    int dirIdx = ((aprs.course + 22) / 45) % 8;
-                    if (dirIdx > 8)
-                        dirIdx = 8;
-                    display.setCursor(61, x += 9);
-                    display.printf("CSD %d(%s)", aprs.course, directions[dirIdx]);
-                }
-                if (aprs.flags & F_ALT)
-                {
-                    display.setCursor(61, x += 9);
-                    display.printf("ALT %.1fM", aprs.altitude);
-                }
-                if (aprs.flags & F_PHG)
-                {
-                    const auto phg = fw::aprs::decodePhg(aprs.phg);
-                    if (phg.heightFeet >= 0)
-                    {
-                        display.setCursor(61, x += 9);
-                        display.printf("PHG %dM.", int(phg.heightMeters()));
-                    }
-                    if (phg.powerWatts >= 0)
-                    {
-                        display.setCursor(61, x += 9);
-                        display.printf("PWR %dWatt", int(phg.powerWatts));
-                    }
-                    if (phg.gainDb >= 0)
-                    {
-                        display.setCursor(61, x += 9);
-                        display.printf("ANT %ddBi", int(phg.gainDb));
-                    }
-                }
-                if (aprs.flags & F_RNG)
-                {
-                    display.setCursor(61, x += 9);
-                    display.printf("RNG %dKm", aprs.radio_range);
-                }
-            }
-            return flushPopup();
-#endif
-        }
+    clearPanel();
+    timeHalfSec = millis() + config.dispDelay * 1000;
+    drawSymbol(view.symbol);
+    if (!smallPanel || view.body == PopupView::Body::Weather || view.body == PopupView::Body::Station)
+        drawTitle();
+    switch (view.body)
+    {
+    case PopupView::Body::Status:
+    case PopupView::Body::Query:
+        drawText();
+        break;
+    case PopupView::Body::Message:
+        drawMessage();
+        break;
+    case PopupView::Body::Telemetry:
+        drawTelemetry();
+        break;
+    case PopupView::Body::Weather:
+    case PopupView::Body::Station:
+        drawData(headingUp, heading);
+        break;
     }
-    return PopupResult::Skipped;
+    return flushPopup();
 }
 #endif

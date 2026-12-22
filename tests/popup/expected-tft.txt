@@ -6,10 +6,10 @@ rendered 0c463539
   85,18 small 7ff "49.05833"
   60,27 small 7ff "LON:"
   85,27 small 7ff "-72.02917"
-  0,70 small fc00 "DX:6.8Km"
   61,36 small ffff "SPD 66.7kPh"
   61,45 small ffff "CSD 88(E)"
   61,54 small ffff "ALT 376.1M"
+  0,70 small fc00 "DX:6.8Km"
 N0CALL-7>APRS:!4903.50N/07201.75W-Test
 rendered 9cb229c4
   20,13 bold f800 "N0CALL-7"
@@ -25,9 +25,9 @@ rendered 3ceee77b
   85,18 small 7ff "-49.05833"
   60,27 small 7ff "LON:"
   85,27 small 7ff "72.02917"
-  0,70 small fc00 "DX:17406Km"
   61,36 small ffff "SPD 1850.1kPh"
   61,45 small ffff "CSD 360(N)"
+  0,70 small fc00 "DX:17406Km"
 N0CALL-7>APRS:!4903.50N/07201.75W>.../...
 rendered f0b05e58
   20,13 bold f800 "N0CALL-7"
@@ -51,10 +51,10 @@ rendered 7052c7ec
   85,18 small 7ff "49.05833"
   60,27 small 7ff "LON:"
   85,27 small 7ff "-72.02917"
-  0,70 small fc00 "DX:6.8Km"
   61,36 small ffff "PHG 6M."
   61,45 small ffff "PWR 25Watt"
   61,54 small ffff "ANT 3dBi"
+  0,70 small fc00 "DX:6.8Km"
 N0CALL-7>APRS:!4903.50N/07201.75W#PHG5132/A=-00123
 rendered bf61eefd
   20,13 bold f800 "N0CALL-7"
@@ -62,11 +62,11 @@ rendered bf61eefd
   85,18 small 7ff "49.05833"
   60,27 small 7ff "LON:"
   85,27 small 7ff "-72.02917"
-  0,70 small fc00 "DX:6.8Km"
   61,36 small ffff "ALT -37.5M"
   61,45 small ffff "PHG 6M."
   61,54 small ffff "PWR 25Watt"
   61,63 small ffff "ANT 3dBi"
+  0,70 small fc00 "DX:6.8Km"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W>RNG0050
 rendered 53b3839f
   20,13 bold f800 "N0CALL-7"
@@ -74,8 +74,8 @@ rendered 53b3839f
   85,18 small 7ff "49.05833"
   60,27 small 7ff "LON:"
   85,27 small 7ff "-72.02917"
-  0,70 small fc00 "DX:6.8Km"
   61,36 small ffff "RNG 80Km"
+  0,70 small fc00 "DX:6.8Km"
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036RNG0050
 rendered e12a8195
   20,13 bold f800 "N0CALL-7"
@@ -83,10 +83,10 @@ rendered e12a8195
   85,18 small 7ff "49.05833"
   60,27 small 7ff "LON:"
   85,27 small 7ff "-72.02917"
-  0,70 small fc00 "DX:6.8Km"
   61,36 small ffff "SPD 66.7kPh"
   61,45 small ffff "CSD 88(E)"
   61,54 small ffff "RNG 80Km"
+  0,70 small fc00 "DX:6.8Km"
 N0CALL-7>APRS:!/5L!!<*e7>7P[ text
 rendered 898a9888
   20,13 bold f800 "N0CALL-7"
@@ -94,9 +94,9 @@ rendered 898a9888
   85,18 small 7ff "49.50000"
   60,27 small 7ff "LON:"
   85,27 small 7ff "-72.75001"
-  0,70 small fc00 "DX:77.8Km"
   61,36 small ffff "SPD 67.1kPh"
   61,45 small ffff "CSD 88(E)"
+  0,70 small fc00 "DX:77.8Km"
 N0CALL-7>APRS:=/5L!!<*e7>{?!
 rendered bb6abd6a
   20,13 bold f800 "N0CALL-7"
@@ -104,8 +104,8 @@ rendered bb6abd6a
   85,18 small 7ff "49.50000"
   60,27 small 7ff "LON:"
   85,27 small 7ff "-72.75001"
-  0,70 small fc00 "DX:77.8Km"
   61,36 small ffff "RNG 32Km"
+  0,70 small fc00 "DX:77.8Km"
 N0CALL-7>S32U6T:`(_fn"Oj/"4T}QTH text
 rendered 1fb1a55c
   20,13 bold f800 "N0CALL-7"
@@ -113,10 +113,10 @@ rendered 1fb1a55c
   85,18 small 7ff "33.42733"
   60,27 small 7ff "LON:"
   85,27 small 7ff "-12.12900"
-  0,70 small fc00 "DX:5147Km"
   61,36 small ffff "SPD 37.0kPh"
   61,45 small ffff "CSD 251(W)"
   61,54 small ffff "ALT 61.0M"
+  0,70 small fc00 "DX:5147Km"
 N0CALL-7>APRS:!4903.50NS07201.75W#overlay
 rendered 0abbef4d
   20,13 bold f800 "N0CALL-7"
@@ -143,9 +143,9 @@ rendered d2c970e9
   85,18 small 7ff "33.82384"
   60,27 small 7ff "LON:"
   85,27 small 7ff "-117.00620"
-  0,70 small fc00 "DX:4039Km"
   61,36 small ffff "SPD 79.7kPh"
   61,45 small ffff "CSD 89(E)"
+  0,70 small fc00 "DX:4039Km"
 N0CALL-7>APRS:$GPRMC,063909,V,3349.4302,N,11700.3721,W,43.022,89.3,291099,13.6,E*52
 rendered 37e6cdb4
   20,13 bold f800 "N0CALL-7"
@@ -156,10 +156,10 @@ rendered 8082c986
   85,18 small 7ff "49.00083"
   60,27 small 7ff "LON:"
   85,27 small 7ff "-72.00083"
-  0,70 small fc00 "DX:0.1Km"
   61,36 small ffff "SPD 9.3kPh"
   61,45 small ffff "CSD 88(E)"
   61,54 small ffff "ALT 30480.0M"
+  0,70 small fc00 "DX:0.1Km"
 N0CALL-7>APRS:;LEADER   *092345z4903.50N/07201.75W>088/036
 rendered ef29a82e
   20,13 bold f800 "LEADER"
@@ -168,9 +168,9 @@ rendered ef29a82e
   85,27 small ffff "49.05833"
   60,36 small ffff "LON:"
   85,36 small ffff "-72.02917"
-  0,70 small fc00 "DX:6.8Km"
   61,45 small ffff "SPD 66.7kPh"
   61,54 small ffff "CSD 88(E)"
+  0,70 small fc00 "DX:6.8Km"
 N0CALL-7>APRS:;LEADER   _092345z4903.50N/07201.75W>088/036
 skipped
 N0CALL-7>APRS:)AID #2!4903.50N/07201.75WA
@@ -213,8 +213,8 @@ rendered 7644f4ff
   4,65 small ffff "6.8Km"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_.../...g005h50
 rendered 18b1c5e8
-  20,13 bold f800 "N0CALL-7"
   122,8 small ffff "50.0%"
+  20,13 bold f800 "N0CALL-7"
   4,65 small ffff "6.8Km"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_090/000g...t...b09900
 rendered 9b6c4b7e
@@ -228,9 +228,9 @@ rendered dc7f9cc6
   68,18 small ffff "25.0C"
   122,18 small ffff "50.0%"
   68,27 small ffff "990.0hPa"
+  20,30 small ffff "NO\x0aPOSITION"
   68,36 small ffff "0.0mm."
   68,45 small ffff "6.4kPh(SW)"
-  20,30 small ffff "NO\x0aPOSITION"
 N0CALL-7>APRS:_10090556c000s000g000t...h..b.....
 rendered b0bb4aef
   20,13 bold f800 "N0CALL-7"
@@ -537,35 +537,35 @@ skipped
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036
 rendered 24a9e770
   20,13 bold f800 "N0CALL-7"
+  0,17 small 7ff "H"
   60,18 small 7ff "LAT:"
   85,18 small 7ff "49.05833"
   60,27 small 7ff "LON:"
   85,27 small 7ff "-72.02917"
-  0,17 small 7ff "H"
-  0,70 small fc00 "DX:6.8Km"
   61,36 small ffff "SPD 66.7kPh"
   61,45 small ffff "CSD 88(E)"
+  0,70 small fc00 "DX:6.8Km"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_220/004g005t077h50b09900
 rendered 5c3f93fa
   20,13 bold f800 "N0CALL-7"
+  0,17 small ffff "H"
   68,18 small ffff "25.0C"
   122,18 small ffff "50.0%"
   68,27 small ffff "990.0hPa"
   68,36 small ffff "6.4kPh(SW)"
-  0,17 small ffff "H"
   4,65 small ffff "6.8Km"
 @heading 300
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036
 rendered c87920aa
   20,13 bold f800 "N0CALL-7"
+  0,17 small 7ff "H"
   60,18 small 7ff "LAT:"
   85,18 small 7ff "49.05833"
   60,27 small 7ff "LON:"
   85,27 small 7ff "-72.02917"
-  0,17 small 7ff "H"
-  0,70 small fc00 "DX:6.8Km"
   61,36 small ffff "SPD 66.7kPh"
   61,45 small ffff "CSD 88(E)"
+  0,70 small fc00 "DX:6.8Km"
 @heading none
 @base none
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036
@@ -575,9 +575,9 @@ rendered 61611db2
   85,18 small 7ff "49.05833"
   60,27 small 7ff "LON:"
   85,27 small 7ff "-72.02917"
-  0,70 small fc00 "DX:--"
   61,36 small ffff "SPD 66.7kPh"
   61,45 small ffff "CSD 88(E)"
+  0,70 small fc00 "DX:--"
 N0CALL-7>APRS:@092345z4903.50N/07201.75W_220/004g005t077h50b09900
 rendered 7a69c0d4
   20,13 bold f800 "N0CALL-7"
@@ -590,48 +590,48 @@ rendered 7a69c0d4
 N0CALL-7>APRS:!4903.50N/07201.75W>088/036
 rendered a0912850
   20,13 bold f800 "N0CALL-7"
+  0,17 small 7ff "H"
   60,18 small 7ff "LAT:"
   85,18 small 7ff "49.05833"
   60,27 small 7ff "LON:"
   85,27 small 7ff "-72.02917"
-  0,17 small 7ff "H"
-  0,70 small fc00 "DX:--"
   61,36 small ffff "SPD 66.7kPh"
   61,45 small ffff "CSD 88(E)"
+  0,70 small fc00 "DX:--"
 @heading none
 @tx 0 N0CALL-7 POSITION\nIGATE
 rendered 663e44d8
   0,14 bold 1f "N0CALL-7"
-  5,52 italic f800 "TCP"
-  15,67 italic f800 "IP"
   50,22 small 0 "TX STATUS"
   60,35 small ffff "POSITION"
   60,45 small ffff "IGATE"
+  5,52 italic f800 "TCP"
+  15,67 italic f800 "IP"
 @tx 1 N0CALL-7 POSITION GPS\nSPD 12kPh/45\nINTERVAL 30s
 rendered 66e70533
   0,14 bold 1f "N0CALL-7"
-  3,52 italic f800 "SEND"
-  15,67 italic f800 "RF"
   50,22 small 0 "TX STATUS"
   60,35 small ffff "POSITION GPS"
   60,45 small ffff "SPD 12kPh/45"
+  3,52 italic f800 "SEND"
   60,55 small ffff "INTERVAL 30s"
+  15,67 italic f800 "RF"
 @tx 2 N0CALL-15 --SRC CALL--\nWU2Z-7\n
 rendered b4ad39c5
   0,14 bold 1f "N0CALL-15"
-  3,52 italic f800 "RPT"
-  15,67 italic f800 "RF"
   50,22 small 0 "TX STATUS"
   60,35 small ffff "--SRC CALL--"
   60,45 small ffff "WU2Z-7"
+  3,52 italic f800 "RPT"
+  15,67 italic f800 "RF"
 @tx 3 N0CALL-7 --SRC CALL--\n\nWU2Z-7
 rendered a5c3f2ff
   0,14 bold 1f "N0CALL-7"
-  3,52 italic f800 "FWD"
-  15,67 italic f800 "RF"
   50,22 small 0 "TX STATUS"
   60,35 small ffff "--SRC CALL--"
   60,45 small ffff "WU2Z-7"
+  3,52 italic f800 "FWD"
+  15,67 italic f800 "RF"
 @tx 9 N0CALL-7 unknown
 rendered f254c1eb
   0,14 bold 1f "N0CALL-7"
@@ -640,7 +640,7 @@ rendered f254c1eb
 @tx 1 LEADER789012 A line that is too long for the column
 rendered ec23e07a
   0,14 bold 1f "LEADER789012"
-  3,52 italic f800 "SEND"
-  15,67 italic f800 "RF"
   50,22 small 0 "TX STATUS"
   60,35 small ffff "A line that is too long for the column"
+  3,52 italic f800 "SEND"
+  15,67 italic f800 "RF"

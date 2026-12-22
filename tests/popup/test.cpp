@@ -8,9 +8,11 @@
 #include "position/ui.h"
 #include "ui.h"
 
+#include <algorithm>
 #include <cassert>
 #include <fstream>
 #include <iostream>
+#include <tuple>
 
 Configuration config;
 int16_t SB_HEADING;
@@ -110,6 +112,9 @@ static void report(PopupResult result)
     }
     assert(timeHalfSec == int(now) + config.dispDelay * 1000);
     printf("rendered %08x\n", unsigned(pixelHash()));
+    // The order of drawing does not matter, the pixels tell if texts overlap.
+    std::stable_sort(display.texts.begin(), display.texts.end(),
+                     [](const Text &a, const Text &b) { return std::tie(a.y, a.x) < std::tie(b.y, b.x); });
     for (auto &text : display.texts)
     {
         // A line break at the end moves only the cursor.

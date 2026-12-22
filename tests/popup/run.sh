@@ -13,7 +13,7 @@ build() {
         -c "../../lib/Adafruit GFX Library/Adafruit_GFX.cpp" -o "$tmp/$panel-gfx.o"
     "${CXX:-c++}" $flags -w -Imock -I"../../lib/Adafruit GFX Library" -I../../include "$@" \
         -c ../../src/display/fonts.cpp -o "$tmp/$panel-fonts.o"
-    "${CXX:-c++}" $flags -Wall -Wextra -Wno-unused -Wno-unused-parameter -Werror -ftrivial-auto-var-init=pattern \
+    "${CXX:-c++}" $flags -Wall -Wextra -Werror -ftrivial-auto-var-init=pattern \
         -Imock -isystem "../../lib/Adafruit GFX Library" -I../../include -I../../src/display "$@" \
         test.cpp ../../src/display/popup*.cpp ../../src/display/compass.cpp ../../src/display/icons.cpp \
         ../../src/aprs/parse_*.cpp ../../src/aprs/telemetry_owner.cpp ../../src/aprs/phg.cpp "$tmp/$panel-gfx.o" "$tmp/$panel-fonts.o" \
@@ -24,9 +24,13 @@ build oled -DOLED &
 oled=$!
 build small -DOLED -DSSD1306_72x40 &
 small=$!
-build tft -DST7735_160x80 -DHELTEC_HTIT_TRACKER
-wait $oled
-wait $small
+build tft -DST7735_160x80 -DHELTEC_HTIT_TRACKER &
+tft=$!
+failed=
+wait $oled || failed=1
+wait $small || failed=1
+wait $tft || failed=1
+[ -z "$failed" ]
 for panel in oled small tft; do
     if [ "${1:-}" = --record ]; then
         cp "$tmp/$panel.txt" "expected-$panel.txt"

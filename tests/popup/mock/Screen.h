@@ -22,6 +22,7 @@ public:
             pixels[y * width() + x] = color;
     }
 
+    using Print::write;
     // Characters that follow each other in one style make one text.
     size_t write(uint8_t c) override
     {

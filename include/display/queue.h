@@ -3,9 +3,14 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#define TXCH_TCP 0
+#define TXCH_RF 1
+#define TXCH_DIGI 2
+#define TXCH_3PTY 3
+
 typedef struct txDispStruct
 {
-	uint8_t tx_ch;
+	uint8_t tx_ch; // TXCH_*
 	char name[13]; // "CALLSIGN9-15"
 	char info[50];
 } txDisp;
