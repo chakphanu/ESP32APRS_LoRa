@@ -8,6 +8,7 @@
 #include "board/power_state.h"
 #include "board/bus_pins.h"
 #include "board/i2c.h"
+#include "board/profile.h"
 #include <Arduino.h>
 #include <freertos/task.h>
 
@@ -340,7 +341,7 @@ void taskSensor(void *pvParameters)
             if (parkAtBoundary() || !pwr_status)
                 continue;
             setupFixedSensors();
-#if defined(T_BEAM_S3_1W)
+#if FW_HAS_FAN
             if (parkAtBoundary())
                 continue;
 #endif
@@ -360,7 +361,7 @@ void taskSensor(void *pvParameters)
             }
         }
 
-#if defined(T_BEAM_S3_1W)
+#if FW_HAS_FAN
         fanTask(); // Temperature controlled cooling fan (1 Hz).
         if (parkAtBoundary())
             continue;

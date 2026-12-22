@@ -1,14 +1,14 @@
 #include "board/fan_pwm.h"
+#include "board/profile.h"
 
-#if defined(T_BEAM_S3_1W)
-#include "board/t_beam_1w_pins.h"
+#if FW_HAS_FAN
 #include <Arduino.h>
 #include <esp32-hal-periman.h>
 
 namespace fw::board {
 namespace {
 
-using tbeam1w::fanPwm;
+constexpr int8_t fanPwm = profile.fan.pwm;
 constexpr uint32_t fanFrequency = 1000;
 constexpr uint8_t fanResolution = 8;
 

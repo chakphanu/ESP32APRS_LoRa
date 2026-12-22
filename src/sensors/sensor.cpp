@@ -15,6 +15,7 @@
 #include "local_inputs.h"
 #include "i2c/axp2101.h"
 #include "board/adc.h"
+#include "board/profile.h"
 #include <Arduino.h>
 #include <cmath>
 
@@ -140,7 +141,7 @@ void fw::sensor::setupFixedSensors()
     if (!fw::board::resumeAnalogPins() && !fw::board::resumeAnalogPins())
         log_e("Could not restore all analog inputs");
 
-#if defined(T_BEAM_S3_1W)
+#if FW_HAS_FAN
     fanInit();
 #endif
 }

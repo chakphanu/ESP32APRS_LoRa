@@ -12,5 +12,5 @@ root=$(realpath ../..)
     "$root/src/sensors/ntc.cpp" -o "$tmp/adapter"
 "$tmp/adapter"
 # The private implementation and production translation unit compile out on other boards.
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I"$root/include" \
+"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -DOWN_BOARD -I"$root/include" \
     -c "$root/src/sensors/fan.cpp" -o "$tmp/non1w.o"

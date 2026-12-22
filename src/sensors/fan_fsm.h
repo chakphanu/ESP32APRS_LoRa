@@ -1,6 +1,5 @@
 #pragma once
 
-#if defined(T_BEAM_S3_1W)
 #include "core/fsm.h"
 #include "sensors/fan.h"
 
@@ -272,4 +271,3 @@ private:
 };
 
 } // namespace fw::sensor
-#endif

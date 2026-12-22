@@ -1,6 +1,5 @@
 #pragma once
 
-#if defined(T_BEAM_S3_1W)
 #include <stdint.h>
 
 namespace fw::board {
@@ -11,4 +10,3 @@ bool fanPwmOwned();
 bool writeFanPwm(uint8_t dutyPercent);
 
 } // namespace fw::board
-#endif

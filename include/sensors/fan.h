@@ -1,6 +1,6 @@
 #pragma once
 
-#if defined(T_BEAM_S3_1W)
+// Only a board with a fan has these.
 #include <stdint.h>
 
 namespace fw::sensor {
@@ -21,4 +21,3 @@ void fanTask();
 void fanStop();
 float getFanTemperature();
 uint8_t getFanDuty();
-#endif

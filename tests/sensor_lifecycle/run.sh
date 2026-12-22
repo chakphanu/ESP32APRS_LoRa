@@ -7,7 +7,7 @@ python3 extract.py "$tmp/lifecycle.inc"
 for arch in -D__XTENSA__ -U__XTENSA__; do
     "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror "$arch" -I"$tmp" -I../power_lifecycle/mock -I../../include ../../src/sensors/lifecycle.cpp test.cpp -o "$tmp/test"
     "$tmp/test"
-    flags="-DSOC_I2C_NUM=1"
+    flags="-DSOC_I2C_NUM=1 -DOWN_BOARD"
     if [ "$arch" = "-D__XTENSA__" ]; then
         flags="-DSOC_I2C_NUM=2 -DT_BEAM_S3_1W -DOLED"
     fi

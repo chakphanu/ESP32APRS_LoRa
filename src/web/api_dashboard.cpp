@@ -4,6 +4,7 @@
 #include "app/statistics.h"
 #include "aprs/history.h"
 #include "board/battery_state.h"
+#include "board/profile.h"
 #include "board/tsens.h"
 #include "config.h"
 #include "config_persistence.h"
@@ -129,7 +130,7 @@ bool describeDevice(JsonObject &json)
     float celsius = 0;
     const bool measured = board::readChipTemperature(celsius);
     json.real("cpu_temperature", measured, celsius, 1);
-#ifdef T_BEAM_S3_1W
+#if FW_HAS_FAN
     const auto fan = sensor::fanSnapshot();
     json.real("fan_temperature", fan.ready, fan.temperature, 1);
     json.number("fan", fan.duty);

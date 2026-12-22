@@ -8,8 +8,10 @@
  Support IS monitor: http://aprs.dprns.com:14501 or http://aprs.hs5tqa.ampr.org:14501
 */
 
-#if defined(T_BEAM_S3_1W)
 #include "fan_fsm.h"
+#include "board/profile.h"
+
+#if FW_HAS_FAN
 #include "board/fan_pwm.h"
 #include "ntc.h"
 #include "board/battery_state.h"
