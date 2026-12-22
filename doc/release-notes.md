@@ -299,10 +299,11 @@ The environment `esp32_c6_devkit` never built: it asked for an SPI bus that the 
 the one that is there now, and the same platform release as the other environments. It builds, but nobody has
 tried it on hardware.
 
-### Known: no firmware for the BV5DJ board
+### The BV5DJ board builds
 
-The environment `BV5DJ-board` did not build before and does not build now: the pin that detects its SD
-card is not known, and neither are the pins of its radio.
+The environment `BV5DJ-board` did not build, because the pin that detects its SD card is not known. It builds
+without that switch now: a card has to be in at the start, and is not noticed later. The pins of its radio are
+not known either and have to be set. Nobody has tried it on hardware.
 
 ### The display goes dark in time
 

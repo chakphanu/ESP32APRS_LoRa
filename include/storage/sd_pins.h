@@ -10,4 +10,5 @@
 
 #ifdef BV5DJ_BOARD
 #define SD_CS 13      // MicroSD card SlaveSelect
+#define SD_SW -1      // The pin of the card switch is not known.
 #endif

@@ -10,13 +10,17 @@
 bool sdCardMounted = false;
 bool lastState = true; // Initial state of SD_SW.
 
+// LOW with a card in it. Without a switch there may always be one: it is tried once at the start.
+static bool cardSwitch() { return SD_SW < 0 ? LOW : digitalRead(SD_SW); }
+
 void initSdCard()
 {
     // SD Card on shared SPI bus with RF (MOSI/MISO/SCLK from config), CS=SD_CS(18), switch detect=SD_SW(48)
-    pinMode(SD_SW, INPUT_PULLUP);
+    if (SD_SW >= 0)
+        pinMode(SD_SW, INPUT_PULLUP);
     pinMode(SD_CS, OUTPUT);
     digitalWrite(SD_CS, HIGH);
-    lastState = (bool)digitalRead(SD_SW); // Initial state from SD_SW
+    lastState = cardSwitch();
     if(lastState == LOW)
     {
         log_d("SD Card Switch Detect LOW");
@@ -61,8 +65,7 @@ static bool radioSelected()
 // Mount and unmount the card on transitions.
 void checkSDCard()
 {
-    // static bool lastState = digitalRead(SD_SW);
-    bool current = (bool)digitalRead(SD_SW);
+    bool current = cardSwitch();
     if (current == lastState)
         return;
 
