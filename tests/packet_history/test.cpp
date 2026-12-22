@@ -469,27 +469,6 @@ static void testBase91Owners()
     resetTables();
 }
 
-struct DigitalDisplay
-{
-    bool label = false;
-    std::string digits;
-
-    void setCursor(int x, int y) { assert(x == 4 && y == 55); }
-    void print(const char *text)
-    {
-        assert(!label && !strcmp(text, "BIT"));
-        label = true;
-    }
-    void circle(int x, int y, int radius, int color, char bit)
-    {
-        assert(label && x == 30 + 12 * (int)digits.size() && y == 58);
-        assert(radius == 3 && color == 1);
-        digits += bit;
-    }
-    void fillCircle(int x, int y, int radius, int color) { circle(x, y, radius, color, '1'); }
-    void drawCircle(int x, int y, int radius, int color) { circle(x, y, radius, color, '0'); }
-};
-
 static void checkDigitalRender(const TelemetryType &sample, const char *digits)
 {
     std::string expected;
@@ -514,19 +493,6 @@ static void checkDigitalRender(const TelemetryType &sample, const char *digits)
 #include "web_bits_0.inc"
     }
     assert(webRow == (digits != nullptr) && web == expected);
-
-    const int WHITE = 1;
-    const auto &tlm = sample;
-    {
-        DigitalDisplay display;
-#include "popup_bits_0.inc"
-        assert(display.label == (digits != nullptr) && display.digits == (digits ? digits : ""));
-    }
-    {
-        DigitalDisplay display;
-#include "popup_bits_1.inc"
-        assert(display.label == (digits != nullptr) && display.digits == (digits ? digits : ""));
-    }
 }
 
 static void testDigitalTelemetry()

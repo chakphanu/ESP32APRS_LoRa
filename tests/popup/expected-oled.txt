@@ -226,6 +226,47 @@ rendered 4ea3d3b5
   80,18 small 1 "49.05833"
   50,27 small 1 "LON:-72.02917"
   4,57 small 1 "6.8Km"
+N0CALL-7>APRS:!4903.50N/07201.75W_220/004g005t077h50L045
+rendered 44ec0918
+  20,13 bold 1 "N0CALL-7"
+  58,18 small 1 "25.0C"
+  102,18 small 1 "50.0%"
+  51,27 small 1 "\x0f"
+  58,27 small 1 "45W/m"
+  58,36 small 1 "6.4kPh(SW)"
+  4,55 small 1 "6.8Km"
+N0CALL-7>APRS:!4903.50N/07201.75W_220/004g005t-01h00
+rendered 6497fcef
+  20,13 bold 1 "N0CALL-7"
+  58,18 small 1 "-18.3C"
+  102,18 small 1 "100.0%"
+  58,27 small 1 "6.4kPh(SW)"
+  4,55 small 1 "6.8Km"
+N0CALL-7>APRS:!4903.50N/07201.75W_.../...g...t...L045
+rendered dc46a365
+  20,13 bold 1 "N0CALL-7"
+  51,17 small 1 "\x0f"
+  58,17 small 1 "45W/m"
+  4,55 small 1 "6.8Km"
+N0CALL-7>APRS:_12201200L045
+rendered 44254662
+  20,13 bold 1 "N0CALL-7"
+  51,17 small 1 "\x0f"
+  58,17 small 1 "45W/m"
+  20,30 small 1 "NO\x0aPOSITION"
+N0CALL-7>APRS:!/5L!!<*e7_7P[g005t077h50b09900
+rendered bcb374b4
+  20,13 bold 1 "N0CALL-7"
+  58,18 small 1 "25.0C"
+  102,18 small 1 "50.0%"
+  58,27 small 1 "990.0hPa"
+  58,36 small 1 "67.1kPh(E)"
+  4,55 small 1 "77.8Km"
+N0CALL-7>APRS:!/5L!!<*e7_   b10000
+rendered 70976716
+  20,13 bold 1 "N0CALL-7"
+  58,17 small 1 "1000.0hPa"
+  4,55 small 1 "77.8Km"
 N0CALL-7>APRS:>Net Control Center
 rendered 8eb04046
   20,13 bold 1 "N0CALL-7"
@@ -294,6 +335,86 @@ rendered 460b95b8
   65,37 small 1 "CH4:73"
   2,46 small 1 "CH5:123.0"
   4,55 small 1 "BIT"
+N0CALL-7>APRS:T#001,001,002,003,004,005,10000000
+rendered d2adfaa0
+  20,13 bold 1 "N0CALL-7"
+  40,18 small 0 "TELEMETRY"
+  2,28 small 1 "Battery:1Volt"
+  65,28 small 1 "CH2:2"
+  2,37 small 1 "CH3:3"
+  65,37 small 1 "CH4:4"
+  2,46 small 1 "CH5:5.0"
+  4,55 small 1 "BIT"
+N0CALL-7>APRS:T#001,001,002,003,004,005,01000000
+rendered 13c59460
+  20,13 bold 1 "N0CALL-7"
+  40,18 small 0 "TELEMETRY"
+  2,28 small 1 "Battery:1Volt"
+  65,28 small 1 "CH2:2"
+  2,37 small 1 "CH3:3"
+  65,37 small 1 "CH4:4"
+  2,46 small 1 "CH5:5.0"
+  4,55 small 1 "BIT"
+N0CALL-7>APRS:T#001,001,002,003,004,005,00100000
+rendered 78601a20
+  20,13 bold 1 "N0CALL-7"
+  40,18 small 0 "TELEMETRY"
+  2,28 small 1 "Battery:1Volt"
+  65,28 small 1 "CH2:2"
+  2,37 small 1 "CH3:3"
+  65,37 small 1 "CH4:4"
+  2,46 small 1 "CH5:5.0"
+  4,55 small 1 "BIT"
+N0CALL-7>APRS:T#001,001,002,003,004,005,00010000
+rendered 10bd4be0
+  20,13 bold 1 "N0CALL-7"
+  40,18 small 0 "TELEMETRY"
+  2,28 small 1 "Battery:1Volt"
+  65,28 small 1 "CH2:2"
+  2,37 small 1 "CH3:3"
+  65,37 small 1 "CH4:4"
+  2,46 small 1 "CH5:5.0"
+  4,55 small 1 "BIT"
+N0CALL-7>APRS:T#001,001,002,003,004,005,00001000
+rendered e6e8e9a0
+  20,13 bold 1 "N0CALL-7"
+  40,18 small 0 "TELEMETRY"
+  2,28 small 1 "Battery:1Volt"
+  65,28 small 1 "CH2:2"
+  2,37 small 1 "CH3:3"
+  65,37 small 1 "CH4:4"
+  2,46 small 1 "CH5:5.0"
+  4,55 small 1 "BIT"
+N0CALL-7>APRS:T#001,001,002,003,004,005,00000100
+rendered d47ab360
+  20,13 bold 1 "N0CALL-7"
+  40,18 small 0 "TELEMETRY"
+  2,28 small 1 "Battery:1Volt"
+  65,28 small 1 "CH2:2"
+  2,37 small 1 "CH3:3"
+  65,37 small 1 "CH4:4"
+  2,46 small 1 "CH5:5.0"
+  4,55 small 1 "BIT"
+N0CALL-7>APRS:T#001,001,002,003,004,005,00000010
+rendered 04566920
+  20,13 bold 1 "N0CALL-7"
+  40,18 small 0 "TELEMETRY"
+  2,28 small 1 "Battery:1Volt"
+  65,28 small 1 "CH2:2"
+  2,37 small 1 "CH3:3"
+  65,37 small 1 "CH4:4"
+  2,46 small 1 "CH5:5.0"
+  4,55 small 1 "BIT"
+N0CALL-7>APRS:T#001,001,002,003,004,005,00000001
+rendered e06bcae0
+  20,13 bold 1 "N0CALL-7"
+  40,18 small 0 "TELEMETRY"
+  2,28 small 1 "Battery:1Volt"
+  65,28 small 1 "CH2:2"
+  2,37 small 1 "CH3:3"
+  65,37 small 1 "CH4:4"
+  2,46 small 1 "CH5:5.0"
+  4,55 small 1 "BIT"
 N0CALL-7>APRS:T#005,12.25,-0.04,1000.5,99999,7
 rendered 51aa54ab
   20,13 bold 1 "N0CALL-7"
@@ -338,6 +459,47 @@ rendered 605bf27c
   2,37 small 1 "CH3:0"
   65,37 small 1 "CH4:0"
   2,46 small 1 "CH5:0.0"
+@symbols
+  / f7f56dd2
+  \ 5989cd6c
+  0 336c6ef2
+  1 fd8fb0c6
+  2 a70d3726
+  3 164d7b8e
+  4 1cda14ba
+  5 90d1b466
+  6 a19c8ace
+  7 1104929a
+  8 d71c8292
+  9 34123166
+  A 20052ab6
+  B b9cd39ca
+  C 71f2953e
+  D 701e886a
+  E 9bf7e1f6
+  F 80f85356
+  G e597fdd6
+  H 600f0b9a
+  I 90ebde72
+  J 3a6fc512
+  K 80ec08fa
+  L 72a6d57a
+  M 7d25f4c6
+  N f4ac01ba
+  O 96ae104a
+  P c67f8302
+  Q 44cfc506
+  R 70dbea72
+  S 1b6efbd6
+  T c0198cf6
+  U 8c890622
+  V d98ac3ca
+  W ff44e12a
+  X 6f39f4d6
+  Y abacbbea
+  Z c0bf9f76
+  a 65281dc5
+  ! 65281dc5
 N0CALL-7>APRS:{Q1qwerty
 rendered f75c8e20
   20,13 bold 1 "N0CALL-7"

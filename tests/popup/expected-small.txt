@@ -281,6 +281,47 @@ rendered 76cf2532
   16,27 small 1 "-72.02917"
   0,36 small 1 "DX: "
   16,36 small 1 "6.82157Km"
+N0CALL-7>APRS:!4903.50N/07201.75W_220/004g005t077h50L045
+rendered e3fe663a
+  30,30 small 0 "N0CALL-7"
+  16,4 small 1 "N0CALL-7"
+  8,18 small 1 "25.0C"
+  28,18 small 1 "50.0%"
+  21,27 small 1 "\x0f"
+  28,27 small 1 "45W/m"
+  28,36 small 1 "6.4kPh(SW)"
+N0CALL-7>APRS:!4903.50N/07201.75W_220/004g005t-01h00
+rendered 068156bc
+  30,30 small 0 "N0CALL-7"
+  16,4 small 1 "N0CALL-7"
+  8,18 small 1 "-18.3C"
+  28,18 small 1 "100.0%"
+  28,27 small 1 "6.4kPh(SW)"
+N0CALL-7>APRS:!4903.50N/07201.75W_.../...g...t...L045
+rendered 889f19dc
+  30,30 small 0 "N0CALL-7"
+  16,4 small 1 "N0CALL-7"
+  21,17 small 1 "\x0f"
+  28,17 small 1 "45W/m"
+N0CALL-7>APRS:_12201200L045
+rendered 889f19dc
+  30,30 small 0 "N0CALL-7"
+  16,4 small 1 "N0CALL-7"
+  21,17 small 1 "\x0f"
+  28,17 small 1 "45W/m"
+N0CALL-7>APRS:!/5L!!<*e7_7P[g005t077h50b09900
+rendered e0923560
+  30,30 small 0 "N0CALL-7"
+  16,4 small 1 "N0CALL-7"
+  8,18 small 1 "25.0C"
+  28,18 small 1 "50.0%"
+  28,27 small 1 "990.0hPa"
+  28,36 small 1 "67.1kPh(E)"
+N0CALL-7>APRS:!/5L!!<*e7_   b10000
+rendered 91395d26
+  30,30 small 0 "N0CALL-7"
+  16,4 small 1 "N0CALL-7"
+  28,17 small 1 "1000.0hPa"
 N0CALL-7>APRS:>Net Control Center
 rendered 2db80c5a
   30,30 small 0 "N0CALL-7"
@@ -343,6 +384,78 @@ rendered 930dbf22
   0,22 small 1 "255"
   21,22 small 1 "73"
   0,32 small 1 "123.0"
+N0CALL-7>APRS:T#001,001,002,003,004,005,10000000
+rendered ab4f593d
+  30,30 small 0 "N0CALL-7"
+  10,1 small 0 "TELEMETRY"
+  0,12 small 1 "1Volt"
+  20,12 small 1 "2"
+  0,22 small 1 "3"
+  21,22 small 1 "4"
+  0,32 small 1 "5.0"
+N0CALL-7>APRS:T#001,001,002,003,004,005,01000000
+rendered ab4f593d
+  30,30 small 0 "N0CALL-7"
+  10,1 small 0 "TELEMETRY"
+  0,12 small 1 "1Volt"
+  20,12 small 1 "2"
+  0,22 small 1 "3"
+  21,22 small 1 "4"
+  0,32 small 1 "5.0"
+N0CALL-7>APRS:T#001,001,002,003,004,005,00100000
+rendered ab4f593d
+  30,30 small 0 "N0CALL-7"
+  10,1 small 0 "TELEMETRY"
+  0,12 small 1 "1Volt"
+  20,12 small 1 "2"
+  0,22 small 1 "3"
+  21,22 small 1 "4"
+  0,32 small 1 "5.0"
+N0CALL-7>APRS:T#001,001,002,003,004,005,00010000
+rendered ab4f593d
+  30,30 small 0 "N0CALL-7"
+  10,1 small 0 "TELEMETRY"
+  0,12 small 1 "1Volt"
+  20,12 small 1 "2"
+  0,22 small 1 "3"
+  21,22 small 1 "4"
+  0,32 small 1 "5.0"
+N0CALL-7>APRS:T#001,001,002,003,004,005,00001000
+rendered ab4f593d
+  30,30 small 0 "N0CALL-7"
+  10,1 small 0 "TELEMETRY"
+  0,12 small 1 "1Volt"
+  20,12 small 1 "2"
+  0,22 small 1 "3"
+  21,22 small 1 "4"
+  0,32 small 1 "5.0"
+N0CALL-7>APRS:T#001,001,002,003,004,005,00000100
+rendered ab4f593d
+  30,30 small 0 "N0CALL-7"
+  10,1 small 0 "TELEMETRY"
+  0,12 small 1 "1Volt"
+  20,12 small 1 "2"
+  0,22 small 1 "3"
+  21,22 small 1 "4"
+  0,32 small 1 "5.0"
+N0CALL-7>APRS:T#001,001,002,003,004,005,00000010
+rendered ab4f593d
+  30,30 small 0 "N0CALL-7"
+  10,1 small 0 "TELEMETRY"
+  0,12 small 1 "1Volt"
+  20,12 small 1 "2"
+  0,22 small 1 "3"
+  21,22 small 1 "4"
+  0,32 small 1 "5.0"
+N0CALL-7>APRS:T#001,001,002,003,004,005,00000001
+rendered ab4f593d
+  30,30 small 0 "N0CALL-7"
+  10,1 small 0 "TELEMETRY"
+  0,12 small 1 "1Volt"
+  20,12 small 1 "2"
+  0,22 small 1 "3"
+  21,22 small 1 "4"
+  0,32 small 1 "5.0"
 N0CALL-7>APRS:T#005,12.25,-0.04,1000.5,99999,7
 rendered dbdb4f09
   30,30 small 0 "N0CALL-7"
@@ -392,6 +505,47 @@ rendered ddf3034c
   0,22 small 1 "0"
   21,22 small 1 "0"
   0,32 small 1 "0.0"
+@symbols
+  / 9ae68df2
+  \ 3dce4c9c
+  0 fe8abe6a
+  1 f3d3136e
+  2 eaf0aa22
+  3 cd5d52ce
+  4 d4dbd766
+  5 a90a8cde
+  6 efc49026
+  7 c7529482
+  8 05cc617a
+  9 302aeae2
+  A 9eaf7262
+  B b7be48ce
+  C 3c1d759e
+  D abcb8fc6
+  E bef9f35a
+  F 53751ea2
+  G a58338f2
+  H 5b301d0a
+  I 77513c2a
+  J addaaf3a
+  K 2a8e567a
+  L fa2f6552
+  M 75f0260e
+  N ceaf537a
+  O 0f5e8946
+  P a030137a
+  Q b05d58de
+  R f3ee6e62
+  S 8356f066
+  T 3e3a8f16
+  U 02ae3e1a
+  V 165be7c2
+  W 343c5a22
+  X 568644a6
+  Y 952f95e6
+  Z 3eef8046
+  a 42f4df51
+  ! 42f4df51
 N0CALL-7>APRS:{Q1qwerty
 rendered 30a2b253
   30,30 small 0 "N0CALL-7"

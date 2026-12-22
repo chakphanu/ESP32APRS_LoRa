@@ -92,6 +92,13 @@ static void leftovers()
     timeHalfSec = 0;
 }
 
+static uint32_t pixelHash(uint32_t hash = 2166136261u)
+{
+    for (const uint16_t pixel : display.pixels)
+        hash = (hash ^ pixel) * 16777619u;
+    return hash;
+}
+
 static void report(PopupResult result)
 {
     static const char *const names[] = {"deferred", "skipped", "rendered"};
@@ -102,10 +109,7 @@ static void report(PopupResult result)
         return;
     }
     assert(timeHalfSec == int(now) + config.dispDelay * 1000);
-    uint32_t hash = 2166136261u;
-    for (const uint16_t pixel : display.pixels)
-        hash = (hash ^ pixel) * 16777619u;
-    printf("rendered %08x\n", unsigned(hash));
+    printf("rendered %08x\n", unsigned(pixelHash()));
     for (auto &text : display.texts)
     {
         // A line break at the end moves only the cursor.
@@ -140,6 +144,26 @@ static PopupResult transmit(unsigned channel, const std::string &name, const std
     strncpy(event.name, name.c_str(), sizeof(event.name));
     strncpy(event.info, info.c_str(), sizeof(event.info) - 1);
     return dispTxWindow(event);
+}
+
+// One hash for every symbol table and overlay, with every code.
+static void symbols()
+{
+    std::string tables = "/\\";
+    for (char c = '0'; c <= '9'; ++c)
+        tables += c;
+    for (char c = 'A'; c <= 'Z'; ++c)
+        tables += c;
+    for (const char table : tables + "a!")
+    {
+        uint32_t hash = 2166136261u;
+        for (char code = '!'; code <= '~'; ++code)
+        {
+            receive(std::string("N0CALL>APRS:!4903.50N") + table + "07201.75W" + code);
+            hash = pixelHash(hash);
+        }
+        printf("  %c %08x\n", table, unsigned(hash));
+    }
 }
 
 static void refusals()
@@ -179,6 +203,8 @@ int main(int, char **argv)
             config.h_up = true, SB_HEADING = heading;
         else if (line == "@heading none")
             config.h_up = false;
+        else if (line == "@symbols")
+            symbols();
         else if (!line.compare(0, 4, "@tx "))
         {
             const size_t space = line.find(' ', 6);

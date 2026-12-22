@@ -244,6 +244,47 @@ rendered 1b7c6f88
   60,27 small 7ff "LON:"
   85,27 small 7ff "-72.02917"
   0,70 small fc00 "DX:6.8Km"
+N0CALL-7>APRS:!4903.50N/07201.75W_220/004g005t077h50L045
+rendered 5c4e6907
+  20,13 bold f800 "N0CALL-7"
+  68,18 small ffff "25.00C"
+  122,18 small ffff "50.0%"
+  61,27 small ffff "\x0f"
+  68,27 small ffff "45W/m"
+  68,36 small ffff "6.4kPh(SW)"
+  4,65 small ffff "6.8Km"
+N0CALL-7>APRS:!4903.50N/07201.75W_220/004g005t-01h00
+rendered 9100bf42
+  20,13 bold f800 "N0CALL-7"
+  68,18 small ffff "-18.33C"
+  122,18 small ffff "100.0%"
+  68,27 small ffff "6.4kPh(SW)"
+  4,65 small ffff "6.8Km"
+N0CALL-7>APRS:!4903.50N/07201.75W_.../...g...t...L045
+rendered 6b592f27
+  20,13 bold f800 "N0CALL-7"
+  61,17 small ffff "\x0f"
+  68,17 small ffff "45W/m"
+  4,65 small ffff "6.8Km"
+N0CALL-7>APRS:_12201200L045
+rendered e35619c9
+  20,13 bold f800 "N0CALL-7"
+  61,17 small ffff "\x0f"
+  68,17 small ffff "45W/m"
+  20,30 small ffff "NO\x0aPOSITION"
+N0CALL-7>APRS:!/5L!!<*e7_7P[g005t077h50b09900
+rendered bd0d9286
+  20,13 bold f800 "N0CALL-7"
+  68,18 small ffff "25.00C"
+  122,18 small ffff "50.0%"
+  68,27 small ffff "990.0hPa"
+  68,36 small ffff "67.1kPh(E)"
+  4,65 small ffff "77.8Km"
+N0CALL-7>APRS:!/5L!!<*e7_   b10000
+rendered e1d54d27
+  20,13 bold f800 "N0CALL-7"
+  68,17 small ffff "1000.0hPa"
+  4,65 small ffff "77.8Km"
 N0CALL-7>APRS:>Net Control Center
 rendered bfb54473
   20,13 bold f800 "N0CALL-7"
@@ -307,6 +348,86 @@ rendered aa732963
   81,37 small ffff "CH4:73"
   2,46 small ffff "CH5:123.0"
   4,55 small ffff "BIT"
+N0CALL-7>APRS:T#001,001,002,003,004,005,10000000
+rendered 30f44e29
+  20,13 bold f800 "N0CALL-7"
+  50,18 small 0 "TELEMETRY"
+  2,28 small ffff "Battery:1Volt"
+  81,28 small ffff "CH2:2"
+  2,37 small ffff "CH3:3"
+  81,37 small ffff "CH4:4"
+  2,46 small ffff "CH5:5.0"
+  4,55 small ffff "BIT"
+N0CALL-7>APRS:T#001,001,002,003,004,005,01000000
+rendered 2cc527e9
+  20,13 bold f800 "N0CALL-7"
+  50,18 small 0 "TELEMETRY"
+  2,28 small ffff "Battery:1Volt"
+  81,28 small ffff "CH2:2"
+  2,37 small ffff "CH3:3"
+  81,37 small ffff "CH4:4"
+  2,46 small ffff "CH5:5.0"
+  4,55 small ffff "BIT"
+N0CALL-7>APRS:T#001,001,002,003,004,005,00100000
+rendered ac58eda9
+  20,13 bold f800 "N0CALL-7"
+  50,18 small 0 "TELEMETRY"
+  2,28 small ffff "Battery:1Volt"
+  81,28 small ffff "CH2:2"
+  2,37 small ffff "CH3:3"
+  81,37 small ffff "CH4:4"
+  2,46 small ffff "CH5:5.0"
+  4,55 small ffff "BIT"
+N0CALL-7>APRS:T#001,001,002,003,004,005,00010000
+rendered 18375f69
+  20,13 bold f800 "N0CALL-7"
+  50,18 small 0 "TELEMETRY"
+  2,28 small ffff "Battery:1Volt"
+  81,28 small ffff "CH2:2"
+  2,37 small ffff "CH3:3"
+  81,37 small ffff "CH4:4"
+  2,46 small ffff "CH5:5.0"
+  4,55 small ffff "BIT"
+N0CALL-7>APRS:T#001,001,002,003,004,005,00001000
+rendered 010c3d29
+  20,13 bold f800 "N0CALL-7"
+  50,18 small 0 "TELEMETRY"
+  2,28 small ffff "Battery:1Volt"
+  81,28 small ffff "CH2:2"
+  2,37 small ffff "CH3:3"
+  81,37 small ffff "CH4:4"
+  2,46 small ffff "CH5:5.0"
+  4,55 small ffff "BIT"
+N0CALL-7>APRS:T#001,001,002,003,004,005,00000100
+rendered b49146e9
+  20,13 bold f800 "N0CALL-7"
+  50,18 small 0 "TELEMETRY"
+  2,28 small ffff "Battery:1Volt"
+  81,28 small ffff "CH2:2"
+  2,37 small ffff "CH3:3"
+  81,37 small ffff "CH4:4"
+  2,46 small ffff "CH5:5.0"
+  4,55 small ffff "BIT"
+N0CALL-7>APRS:T#001,001,002,003,004,005,00000010
+rendered 5f1c3ca9
+  20,13 bold f800 "N0CALL-7"
+  50,18 small 0 "TELEMETRY"
+  2,28 small ffff "Battery:1Volt"
+  81,28 small ffff "CH2:2"
+  2,37 small ffff "CH3:3"
+  81,37 small ffff "CH4:4"
+  2,46 small ffff "CH5:5.0"
+  4,55 small ffff "BIT"
+N0CALL-7>APRS:T#001,001,002,003,004,005,00000001
+rendered 906ade69
+  20,13 bold f800 "N0CALL-7"
+  50,18 small 0 "TELEMETRY"
+  2,28 small ffff "Battery:1Volt"
+  81,28 small ffff "CH2:2"
+  2,37 small ffff "CH3:3"
+  81,37 small ffff "CH4:4"
+  2,46 small ffff "CH5:5.0"
+  4,55 small ffff "BIT"
 N0CALL-7>APRS:T#005,12.25,-0.04,1000.5,99999,7
 rendered 06f4158a
   20,13 bold f800 "N0CALL-7"
@@ -353,6 +474,47 @@ rendered f6b6780d
   2,37 small ffff "CH3:0"
   81,37 small ffff "CH4:0"
   2,46 small ffff "CH5:0.0"
+@symbols
+  / cb39cef8
+  \ 6206bc4a
+  0 5bf5c4d8
+  1 699155a4
+  2 55dc5f48
+  3 a54cdc64
+  4 bcee8034
+  5 1892f6ec
+  6 22262f34
+  7 1006a768
+  8 5f64dc08
+  9 8adc1b20
+  A ad7d99b8
+  B 2af0e65c
+  C 3cf2146c
+  D d9af51e4
+  E 1218f0a8
+  F ea6acda0
+  G d0cb8fd8
+  H 486c2e20
+  I c3cf38c0
+  J 10c70428
+  K 0d129080
+  L 735e8878
+  M cd227cdc
+  N 65d1c568
+  O c8f2386c
+  P 2e85e610
+  Q 68395b7c
+  R 27926788
+  S fee1b3dc
+  T b5fd863c
+  U f3120100
+  V 93d7ed28
+  W 2f747d68
+  X d894fa5c
+  Y 20279c34
+  Z c0f460b4
+  a 1ab29a01
+  ! 1ab29a01
 N0CALL-7>APRS:{Q1qwerty
 rendered e58234c3
   20,13 bold f800 "N0CALL-7"

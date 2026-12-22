@@ -6,7 +6,6 @@
 #include "aprs/history.h"
 #include "aprs/packet_type.h"
 #include "parse_aprs.h"
-#include "../../src/display/ui.h"
 
 // Each test thread is one producer.
 static thread_local fw::aprs::HistoryWorkspace workspace;
@@ -79,132 +78,6 @@ void checkWebRow(const Message &c, const pbuf_t &aprs, const std::string &label)
     check(rows == (c.type == T_MESSAGE ? 1u : 0u), label + " detail row count");
 }
 
-struct PopupTextRun
-{
-    std::string printed;
-    int x;
-    int y;
-    int endX;
-    int endY;
-};
-
-struct PopupOutput
-{
-    std::vector<PopupTextRun> runs;
-    int width = 0;
-    unsigned updates = 0;
-
-    void setCursor(int x, int y)
-    {
-        runs.push_back({{}, x, y, x, y});
-    }
-    void print(const char *text)
-    {
-        auto &run = runs.back();
-        run.printed += text;
-        // Adafruit_GFX classic font, text size 1, with wrapping enabled.
-        for (const char *p = text; *p; ++p)
-        {
-            if (run.endX + 6 > width)
-            {
-                run.endX = 0;
-                run.endY += 8;
-            }
-            run.endX += 6;
-        }
-    }
-    void println(const char *text) { print(text); }
-    void printf(const char *format, const char *text)
-    {
-        assert(!strcmp(format, "%s"));
-        print(text);
-    }
-    void fillRect(int, int, int, int, int) {}
-    void drawRoundRect(int, int, int, int, int, int) {}
-    void fillRoundRect(int, int, int, int, int, int) {}
-    void setTextColor(int) {}
-    void setFont() {}
-    void display() { ++updates; }
-};
-
-PopupResult renderPopup(PopupOutput &display, const pbuf_t &aprs, bool allowFlush = true)
-{
-    constexpr int BLACK = 0;
-    constexpr int WHITE = 1;
-    auto flushPopup = [&display, allowFlush]() {
-        if (!allowFlush)
-            return PopupResult::Deferred;
-        display.display();
-        return PopupResult::Rendered;
-    };
-    char text[300];
-    memset(text, 'X', sizeof(text));
-    switch (display.width)
-    {
-    case 72:
-    {
-#include "popup_message_0.inc"
-    }
-    case 128:
-    {
-#include "popup_message_1.inc"
-    }
-    case 160:
-    {
-#include "popup_message_2.inc"
-    }
-    }
-    return PopupResult::Deferred;
-}
-
-void checkPopupCopies(const Message &c, const pbuf_t &aprs, const std::string &label)
-{
-    if (c.type != T_MESSAGE)
-        return;
-    for (int width : {72, 128, 160})
-    {
-        PopupOutput display;
-        display.width = width;
-        const PopupResult result = renderPopup(display, aprs);
-        const auto screenLabel = label + " popup " + std::to_string(width);
-        if (c.ack || c.rej)
-        {
-            check(result == PopupResult::Skipped, screenLabel + " skipped");
-            check(display.runs.empty() && display.updates == 0, screenLabel + " ack/rej");
-            continue;
-        }
-        check(result == PopupResult::Rendered, screenLabel + " rendered");
-        PopupOutput refused;
-        refused.width = width;
-        check(renderPopup(refused, aprs, false) == PopupResult::Deferred && refused.updates == 0, screenLabel + " refused flush");
-        const size_t expectedRuns = width == 72 ? 3 : 4;
-        check(display.runs.size() == expectedRuns && display.updates == 1, screenLabel + " text runs");
-        if (display.runs.size() != expectedRuns)
-            continue;
-        const auto &title = display.runs[0];
-        const auto &id = display.runs[1];
-        const auto &body = display.runs.back();
-        check(body.printed == std::string("Msg: ") + c.body &&
-            body.x == 2 && body.y == (width == 72 ? 10 : 40), screenLabel + " body");
-        if (width == 72)
-        {
-            check(title.printed == "MESSAGE" && title.x == 10 && title.y == 1 &&
-                id.printed == "{" && id.x == 0 && id.y == 10, screenLabel + " header");
-            continue;
-        }
-        const auto &recipient = display.runs[2];
-        check(recipient.printed == std::string("To: ") + c.to &&
-            recipient.x == 2 && recipient.y == 30, screenLabel + " recipient");
-        const int titleX = width == 128 ? 36 : 58;
-        const int idX = width == 128 ? 84 : 100;
-        check(title.printed == "MESSAGE" && title.x == titleX && title.y == 18 &&
-            title.endX <= idX && title.endY == 18 &&
-            id.printed == std::string("{") + c.id + "}" && id.x == idX && id.y == 18 &&
-            id.endX == idX + 6 * (2 + static_cast<int>(strlen(c.id))) &&
-            id.endY == 18 && id.endX <= (width == 128 ? 126 : 158), screenLabel + " header");
-    }
-}
-
 void checkCase(pbuf_t &aprs, const Message &c, bool wrapped, const char *terminator)
 {
     std::string recipient = c.to;
@@ -230,7 +103,6 @@ void checkCase(pbuf_t &aprs, const Message &c, bool wrapped, const char *termina
         check(matches(aprs.comment, aprs.comment_len, literal.c_str()) &&
             !memcmp(aprs.data, raw.c_str(), raw.size()) &&
             aprs.data[raw.size()] == (mode == 2 ? 'X' : '\0'), raw + " literal");
-        checkPopupCopies(c, aprs, raw);
     }
 
     const int idx = pkgListUpdate(workspace, wrapped ? "N0GW" : "W1AW", raw.c_str(),
