@@ -1,6 +1,8 @@
 #undef NDEBUG
 #include "storage/log_store.h"
 #include <esp_heap_caps.h>
+#include <freertos/task.h>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -119,6 +121,24 @@ void firstUse()
     }
 }
 
+// Readers stand back from the start of a push, not only for its last lock.
+void readersYield()
+{
+    resetHeap(true, true);
+    LogStore store;
+    std::thread reader;
+    duringMalloc = [&] {
+        const unsigned before = taskDelays;
+        reader = std::thread([&] { readAll(store, LogKind::Digi); });
+        for (int i = 0; i < 2000 && taskDelays == before; ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        assert(taskDelays != before);
+    };
+    assert(push(store, LogKind::Digi, "digi", "d") == Result::Stored);
+    duringMalloc = nullptr;
+    reader.join();
+}
+
 // Row n of a kind: number, plan and a filler that depends on both.
 std::string rowText(unsigned n, unsigned plan)
 {
@@ -194,6 +214,7 @@ int main()
     allocationFailure();
     counters();
     firstUse();
+    readersYield();
     producerAndReaders();
     std::puts("log store passed");
 }

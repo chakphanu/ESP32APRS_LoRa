@@ -54,8 +54,8 @@ bool LogStore::prepare(uint32_t nowMs)
 LogStore::Result LogStore::push(LogKind kind, const char *header, size_t headerLength,
                                 const char *row, size_t rowLength, uint32_t nowMs)
 {
+    pushing = true; // prepare() takes the lock too.
     const bool ready = prepare(nowMs);
-    pushing = true;
     const std::lock_guard<TaskMutex> lock(mutex);
     pushing = false;
     if (!ready)
