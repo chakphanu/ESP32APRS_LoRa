@@ -35,11 +35,9 @@ struct Setup
     bool igate;
     char server[sizeof(config.igate_host) + 1];
     uint16_t port;
-#ifdef BLUETOOTH
     bool bluetooth;
     uint8_t bluetoothMode;
     char bluetoothName[sizeof(config.bt_name) + 1];
-#endif
 };
 
 template <size_t N, size_t M> void copyText(char (&to)[N], const char (&from)[M])
@@ -49,24 +47,25 @@ template <size_t N, size_t M> void copyText(char (&to)[N], const char (&from)[M]
     to[M] = '\0';
 }
 
-#ifdef BLUETOOTH
 void copyBluetooth(Setup &out)
 {
-    out.bluetooth = config.bt_master;
-    out.bluetoothMode = config.bt_mode;
-    copyText(out.bluetoothName, config.bt_name);
+    if constexpr (feature::bluetooth)
+    {
+        out.bluetooth = config.bt_master;
+        out.bluetoothMode = config.bt_mode;
+        copyText(out.bluetoothName, config.bt_name);
+    }
 }
 
 void describeBluetooth(JsonObject &json, const Setup &setup)
 {
-    json.flag("bluetooth", setup.bluetooth);
-    json.text("bluetooth_name", setup.bluetoothName);
-    json.number("bluetooth_mode", setup.bluetoothMode);
+    if constexpr (feature::bluetooth)
+    {
+        json.flag("bluetooth", setup.bluetooth);
+        json.text("bluetooth_name", setup.bluetoothName);
+        json.number("bluetooth_mode", setup.bluetoothMode);
+    }
 }
-#else
-void copyBluetooth(Setup &) {}
-void describeBluetooth(JsonObject &, const Setup &) {}
-#endif
 
 #ifdef SDCARD
 void describeCardSize(JsonObject &json)

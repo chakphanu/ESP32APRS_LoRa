@@ -16,6 +16,7 @@
 #include "wireguard_vpn.h"
 
 #include "network/ppp_link.h"
+#include "core/features.h"
 
 extern statusType statOld;
 
@@ -94,11 +95,7 @@ void queuePositionMetadata(const PositionMetadataConfig &role,
     }
 }
 
-#ifdef RF2
-bool telemetryOverSecondRadio() { return config.tlm0_2rf2; }
-#else
-bool telemetryOverSecondRadio() { return false; }
-#endif
+bool telemetryOverSecondRadio() { return fw::feature::rf2 && config.tlm0_2rf2; }
 
 uint8_t systemTelemetryMode()
 {

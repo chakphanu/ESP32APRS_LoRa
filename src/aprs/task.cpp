@@ -33,6 +33,7 @@
 #include <KISS.h>
 #include <LibAPRSesp.h>
 #include <atomic>
+#include "core/features.h"
 
 AX25Msg incomingPacket;
 // Only taskAPRS adds received packets to the history with this one.
@@ -50,54 +51,58 @@ int digiTlmInvCount = 0;
 
 namespace {
 
-#ifdef MQTT
 void publishTnc2(const String &tnc2)
 {
-    if (!config.en_mqtt || !fw::network::mqttConnected() || !(config.mqtt_topic_flag & MQTT_TOPIC_TNC))
-        return;
-    log_d("Publish MQTT Topic: %s Payload: %s", config.mqtt_topic, tnc2.c_str());
-    fw::network::mqttPublish(config.mqtt_topic, tnc2.c_str());
+    if constexpr (fw::feature::mqtt)
+    {
+        if (!config.en_mqtt || !fw::network::mqttConnected() || !(config.mqtt_topic_flag & MQTT_TOPIC_TNC))
+            return;
+        log_d("Publish MQTT Topic: %s Payload: %s", config.mqtt_topic, tnc2.c_str());
+        fw::network::mqttPublish(config.mqtt_topic, tnc2.c_str());
+    }
 }
 
 void publishWeather(fw::wx::ReportFrame &frame)
 {
-    if (!frame.plan.mqtt || !fw::network::mqttConnected())
-        return;
-    if (!fw::wx::renderJson(frame, false, frame.text, sizeof(frame.text)))
-        return;
-    log_d("Publish MQTT Topic: %s Payload: %s", config.mqtt_topic, frame.text);
-    fw::network::mqttPublish(config.mqtt_topic, frame.text);
+    if constexpr (fw::feature::mqtt)
+    {
+        if (!frame.plan.mqtt || !fw::network::mqttConnected())
+            return;
+        if (!fw::wx::renderJson(frame, false, frame.text, sizeof(frame.text)))
+            return;
+        log_d("Publish MQTT Topic: %s Payload: %s", config.mqtt_topic, frame.text);
+        fw::network::mqttPublish(config.mqtt_topic, frame.text);
+    }
 }
 
 // The 600 s average reads its own snapshot and never advances the history.
 // False asks for a retry in 10 s.
 bool publishWeatherAverage()
 {
-    auto *frame = fw::wx::reportFrame();
-    if (!frame || !fw::aprs::captureWeatherPlan(frame->plan))
-        return false;
-    if (!frame->plan.mqtt || !fw::network::mqttConnected())
-        return true;
-    if (fw::wx::readSensors(*frame) != fw::data::ReadStatus::Ok)
-        return false;
-    char topic[100];
-    if (!frame->plan.objectReport)
-        snprintf(topic, sizeof(topic), "/%s/WEATHER/average", frame->plan.mycall);
-    else
-        snprintf(topic, sizeof(topic), "/%.*s/WEATHER/average", int(frame->plan.objectLength),
-                 frame->plan.object);
-    if (fw::wx::renderJson(*frame, true, frame->text, sizeof(frame->text)))
+    if constexpr (fw::feature::mqtt)
     {
-        log_d("Publish MQTT Topic: %s Payload: %s", topic, frame->text);
-        fw::network::mqttPublish(topic, frame->text);
+        auto *frame = fw::wx::reportFrame();
+        if (!frame || !fw::aprs::captureWeatherPlan(frame->plan))
+            return false;
+        if (!frame->plan.mqtt || !fw::network::mqttConnected())
+            return true;
+        if (fw::wx::readSensors(*frame) != fw::data::ReadStatus::Ok)
+            return false;
+        char topic[100];
+        if (!frame->plan.objectReport)
+            snprintf(topic, sizeof(topic), "/%s/WEATHER/average", frame->plan.mycall);
+        else
+            snprintf(topic, sizeof(topic), "/%.*s/WEATHER/average", int(frame->plan.objectLength),
+                     frame->plan.object);
+        if (fw::wx::renderJson(*frame, true, frame->text, sizeof(frame->text)))
+        {
+            log_d("Publish MQTT Topic: %s Payload: %s", topic, frame->text);
+            fw::network::mqttPublish(topic, frame->text);
+        }
+        return true;
     }
     return true;
 }
-#else
-void publishTnc2(const String &) {}
-void publishWeather(const fw::wx::ReportFrame &) {}
-bool publishWeatherAverage() { return true; }
-#endif
 
 // One scheduled WX attempt. Every output is rendered from one frame: one plan,
 // one sensor snapshot, one position and the summary of at most one advance.

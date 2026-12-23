@@ -12,6 +12,7 @@
 #include "position/gnss.h"
 #include <stdio.h>
 #include <string.h>
+#include "core/features.h"
 
 namespace {
 
@@ -23,17 +24,9 @@ void copyText(char (&out)[N], const char *in, size_t inCapacity)
     out[length] = '\0';
 }
 
-#ifdef MQTT
-bool weatherOverMqtt() { return config.en_mqtt && (config.mqtt_topic_flag & MQTT_TOPIC_WX); }
-#else
-bool weatherOverMqtt() { return false; }
-#endif
+bool weatherOverMqtt() { return fw::feature::mqtt && config.en_mqtt && (config.mqtt_topic_flag & MQTT_TOPIC_WX); }
 
-#ifdef RF2
-bool weatherOverSecondRadio() { return config.wx_2rf2; }
-#else
-bool weatherOverSecondRadio() { return false; }
-#endif
+bool weatherOverSecondRadio() { return fw::feature::rf2 && config.wx_2rf2; }
 
 } // namespace
 

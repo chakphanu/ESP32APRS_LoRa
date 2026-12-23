@@ -1,6 +1,5 @@
 #pragma once
 
-#ifdef LOG_FILE
 #include "config.h"
 #include "storage/weather_log.h"
 #include <cstddef>
@@ -44,4 +43,3 @@ size_t formatTelemetryRow(char *out, size_t capacity, const RowBase &base,
 size_t formatWeatherRow(char *out, size_t capacity, const RowBase &base, const WeatherLog &report);
 
 } // namespace fw::storage
-#endif // LOG_FILE

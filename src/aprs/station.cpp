@@ -3,6 +3,7 @@
 #include "aprs/tx.h"
 #include "config.h"
 #include <cstring>
+#include "core/features.h"
 
 namespace {
 
@@ -17,11 +18,6 @@ uint8_t channels(bool rf, bool inet, bool rf2)
 }
 
 // Boards with one radio have no such settings.
-#ifdef RF2
-#define SECOND_RADIO(field) config.field
-#else
-#define SECOND_RADIO(field) false
-#endif
 
 } // namespace
 
@@ -33,20 +29,20 @@ fw::aprs::Route fw::aprs::messageRoute() { return route(config.msg_mycall, 0, co
 
 uint8_t fw::aprs::trackerChannels()
 {
-    return channels(config.trk_loc2rf, config.trk_loc2inet, SECOND_RADIO(trk_loc2rf2));
+    return channels(config.trk_loc2rf, config.trk_loc2inet, fw::feature::rf2 && config.trk_loc2rf2);
 }
 
 uint8_t fw::aprs::igateChannels()
 {
-    return channels(config.igate_loc2rf, config.igate_loc2inet, SECOND_RADIO(igate_loc2rf2));
+    return channels(config.igate_loc2rf, config.igate_loc2inet, fw::feature::rf2 && config.igate_loc2rf2);
 }
 
 uint8_t fw::aprs::digiChannels()
 {
-    return channels(config.digi_loc2rf, config.digi_loc2inet, SECOND_RADIO(digi_loc2rf2));
+    return channels(config.digi_loc2rf, config.digi_loc2inet, fw::feature::rf2 && config.digi_loc2rf2);
 }
 
 uint8_t fw::aprs::messageChannels()
 {
-    return channels(config.msg_rf, config.msg_inet, SECOND_RADIO(msg_rf2));
+    return channels(config.msg_rf, config.msg_inet, fw::feature::rf2 && config.msg_rf2);
 }
