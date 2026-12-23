@@ -26,11 +26,39 @@ struct Recovery {
 };
 Recovery recovery[controllerCount]{};
 
+// What a recovered bus still owes to the display and to the boost converter.
 #ifdef OLED
 uint8_t displayAttempts = 0;
+
+void scheduleDisplayRestore() { displayAttempts = maxAttempts; }
+bool displayRestorePending() { return displayAttempts != 0; }
+void restoreDisplay()
+{
+    if (displayAttempts)
+        displayAttempts = restoreOled() ? 0 : displayAttempts - 1;
+}
+#else
+void scheduleDisplayRestore() {}
+bool displayRestorePending() { return false; }
+void restoreDisplay() {}
 #endif
+
 #if FW_HAS_IP5306
 uint8_t boostAttempts = 0;
+
+void scheduleBoostRestore() { boostAttempts = maxAttempts; }
+bool boostRestorePending() { return boostAttempts != 0; }
+void restoreBoost()
+{
+    // The driver retains the boot-approved IP5306 binding and updates only
+    // the boost-output enable bit, skipping an already enabled register.
+    if (boostAttempts)
+        boostAttempts = ip5306SetBoostOutputEnable(true) ? 0 : boostAttempts - 1;
+}
+#else
+void scheduleBoostRestore() {}
+bool boostRestorePending() { return false; }
+void restoreBoost() {}
 #endif
 
 bool needsRecovery(I2cStatus status)
@@ -45,12 +73,8 @@ void scheduleDeviceRestore(int controller)
 {
     if (controller != 0)
         return;
-#ifdef OLED
-    displayAttempts = maxAttempts;
-#endif
-#if FW_HAS_IP5306
-    boostAttempts = maxAttempts;
-#endif
+    scheduleDisplayRestore();
+    scheduleBoostRestore();
 }
 
 void checkController(int controller)
@@ -82,15 +106,17 @@ void checkController(int controller)
 
 } // namespace
 
+#ifdef OLED
 void noteDisplayPowerOff()
 {
-#ifdef OLED
     invalidateOledPower();
-    displayAttempts = maxAttempts;
-#elif defined ST7735_160x80
-    invalidateTftPower(); // It has no bus to wait for.
-#endif
+    scheduleDisplayRestore();
 }
+#elif defined ST7735_160x80
+void noteDisplayPowerOff() { invalidateTftPower(); } // It has no bus to wait for.
+#else
+void noteDisplayPowerOff() {}
+#endif
 
 void verifyI2cAfterWake()
 {
@@ -111,27 +137,12 @@ void verifyI2cAfterSettle()
 
 void restoreI2cDevices()
 {
-    bool pending = false;
-#ifdef OLED
-    pending |= displayAttempts != 0;
-#endif
-#if FW_HAS_IP5306
-    pending |= boostAttempts != 0;
-#endif
-
+    const bool pending = displayRestorePending() || boostRestorePending();
     if (!pending || !pwr_status || bus::i2cRecoveryStatus(0) != I2cStatus::Ready)
         return;
 
-#ifdef OLED
-    if (displayAttempts)
-        displayAttempts = restoreOled() ? 0 : displayAttempts - 1;
-#endif
-#if FW_HAS_IP5306
-    // The driver retains the boot-approved IP5306 binding and updates only
-    // the boost-output enable bit, skipping an already enabled register.
-    if (boostAttempts)
-        boostAttempts = ip5306SetBoostOutputEnable(true) ? 0 : boostAttempts - 1;
-#endif
+    restoreDisplay();
+    restoreBoost();
 }
 
 void serviceI2cRecovery()

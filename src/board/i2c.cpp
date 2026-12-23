@@ -16,6 +16,7 @@ using fw::bus::I2cDevice;
 using fw::bus::I2cLease;
 using namespace fw::board::detail;
 
+// The mapping that the display uses, as the start approved it.
 #ifdef OLED
 int8_t displaySda = -1;
 int8_t displayScl = -1;
@@ -74,6 +75,33 @@ bool hasBootMapping(I2cStatus status, int sda, int scl)
 }
 #endif
 
+#ifdef OLED
+void keepDisplayMapping(I2cStatus status, int sda, int scl)
+{
+    if (config.oled_enable && hasBootMapping(status, sda, scl)) {
+        displaySda = static_cast<int8_t>(sda);
+        displayScl = static_cast<int8_t>(scl);
+    }
+}
+#else
+void keepDisplayMapping(I2cStatus, int, int) {}
+#endif
+
+#if FW_HAS_IP5306
+// The chip is on the pins of the profile. An unrelated user-configured I2C
+// mapping must not receive power-management writes.
+void startBoost(I2cStatus status, int sda, int scl)
+{
+    I2cDevice device;
+    constexpr fw::board::I2c wired = fw::board::profile.i2c;
+    if (sda == wired.sda && scl == wired.scl && hasBootMapping(status, sda, scl))
+        device = I2cDevice::approved(0, IP5306_I2C_ADDRESS);
+    ip5306Begin(device);
+}
+#else
+void startBoost(I2cStatus, int, int) {}
+#endif
+
 } // namespace
 
 void initPrimaryI2c()
@@ -90,22 +118,8 @@ void initPrimaryI2c()
     const auto status = approveBootBus(0, fw::board::primaryI2cEnabled(config.i2c_enable, config.oled_enable), sda, scl, config.i2c_freq);
     reportStatus(0, status);
 
-#ifdef OLED
-    if (config.oled_enable && hasBootMapping(status, sda, scl)) {
-        displaySda = static_cast<int8_t>(sda);
-        displayScl = static_cast<int8_t>(scl);
-    }
-#endif
-
-#if FW_HAS_IP5306
-    // The chip is on the pins of the profile. An unrelated user-configured I2C
-    // mapping must not receive power-management writes.
-    I2cDevice device;
-    constexpr fw::board::I2c wired = fw::board::profile.i2c;
-    if (sda == wired.sda && scl == wired.scl && hasBootMapping(status, sda, scl))
-        device = I2cDevice::approved(0, IP5306_I2C_ADDRESS);
-    ip5306Begin(device);
-#endif
+    keepDisplayMapping(status, sda, scl);
+    startBoost(status, sda, scl);
 }
 
 void initSecondaryI2c()
@@ -115,13 +129,12 @@ void initSecondaryI2c()
     reportStatus(1, status);
 }
 
+#ifdef OLED
 fw::bus::I2cDevice fw::board::displayDevice(int address)
 {
-#ifdef OLED
     // As for the PMU, loopTask may switch the panel off after it has paused the bus.
     return displaySda >= 0 ? I2cDevice::power(0, address) : I2cDevice{};
-#else
-    (void)address;
-    return {};
-#endif
 }
+#else
+fw::bus::I2cDevice fw::board::displayDevice(int) { return {}; }
+#endif

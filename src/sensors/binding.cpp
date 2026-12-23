@@ -16,28 +16,27 @@ int modbusResponseRegister(uint8_t port, uint16_t type)
 
 namespace {
 
-#if !FW_HAS_AXP2101
-bool batteryTarget(const SensorInfo &row)
+// The rows that one reading of the battery updates.
+#if FW_HAS_AXP2101
+bool batteryGroup(const SensorInfo &trigger, const SensorInfo &row)
 {
-#if FW_HAS_BATTERY_ADC
-    return row.port == PORT_BATTERY && row.type == SENSOR_BAT_VOLTAGE;
-#else
-    (void)row;
-    return false;
-#endif
+    return axp2101BatteryRow(trigger) && axp2101BatteryRow(row);
 }
+#elif FW_HAS_BATTERY_ADC
+// Legacy battery updates historically include disabled rows.
+bool batteryGroup(const SensorInfo &, const SensorInfo &row)
+{
+    return row.port == PORT_BATTERY && row.type == SENSOR_BAT_VOLTAGE;
+}
+#else
+bool batteryGroup(const SensorInfo &, const SensorInfo &) { return false; }
 #endif
 
 bool groupedTarget(const SensorInfo &trigger, const SensorInfo &row)
 {
     if (trigger.port == PORT_BATTERY)
     {
-#if FW_HAS_AXP2101
-        return axp2101BatteryRow(trigger) && axp2101BatteryRow(row);
-#else
-        // Legacy battery updates historically include disabled rows.
-        return batteryTarget(row);
-#endif
+        return batteryGroup(trigger, row);
     }
     if (!row.enable)
         return false;

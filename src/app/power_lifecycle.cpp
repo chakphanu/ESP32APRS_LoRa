@@ -20,8 +20,8 @@
 #include "board/adc.h"
 #include "board/battery_state.h"
 #include "board/power_state.h"
-#include "board/pmu.h"
 #include "board/pmu_bus.h"
+#include "board/pmu_state.h"
 #include "board/i2c_recovery.h"
 #include "board/pmu_rails.h"
 #include "board/profile.h"
@@ -292,41 +292,16 @@ void beginRestore(Event event, Reason reason = Reason::None)
 
 Reason checkPmu(bool checkCharging)
 {
-#if FW_HAS_AXP2101
-    bool charging = false;
+    switch (fw::board::checkPmu(checkCharging))
     {
-        if (!fw::board::pmuOnline())
-            return Reason::PmuUnavailable;
-        const fw::bus::I2cVendorLease lease(fw::board::pmuDevice(), 0);
-        if (!lease)
-            return Reason::PmuUnavailable;
-        // isCharging() collapses a failed STATUS2 read to false.
-        // Only a valid register value can authorize a power transition.
-        const int status = PMU.readRegister(XPOWERS_AXP2101_STATUS2);
-        if (status < 0)
-            return Reason::PmuUnavailable;
-        charging = checkCharging && (status >> 5) == 0x01;
-    }
-    if (charging)
-    {
+    case fw::board::PmuCheck::Unavailable:
+        return Reason::PmuUnavailable;
+    case fw::board::PmuCheck::Charging:
         fw::power::noteStandbyActivity();
         return Reason::Activity;
+    case fw::board::PmuCheck::Allowed:
+        break;
     }
-#elif FW_HAS_AXP152
-    // Only an explicit GPIO-only boot fallback or a prepared PMU can
-    // admit a rail transition.
-    if (!fw::board::powerControlReady())
-        return Reason::PmuUnavailable;
-    if (fw::board::pmuOnline())
-    {
-        const fw::bus::I2cVendorLease lease(fw::board::pmuDevice(), 0);
-        if (!lease)
-            return Reason::PmuUnavailable;
-    }
-    (void)checkCharging;
-#else
-    (void)checkCharging;
-#endif
     return Reason::None;
 }
 
@@ -474,24 +449,6 @@ private:
     const uint64_t pins_;
 };
 
-#if FW_HAS_AXP2101
-// The PMU holds its pin low from its first event until somebody clears it. An old event
-// must not end every sleep at once.
-void armPmu()
-{
-    {
-        const fw::bus::I2cVendorLease lease(fw::board::pmuDevice(), 0);
-        if (lease)
-            PMU.clearIrqStatus();
-    }
-    constexpr auto irq = static_cast<gpio_num_t>(fw::board::profile.pmu.irq);
-    if (digitalRead(irq) == HIGH)
-        gpio_wakeup_enable(irq, GPIO_INTR_LOW_LEVEL);
-    else
-        gpio_wakeup_disable(irq);
-}
-#endif
-
 Reason sleepB(const PowerSettings &settings, fw::sensor::ParkClaim &claim,
               TaskHandle_t parkedSensor, uint32_t nextCheck)
 {
@@ -572,9 +529,7 @@ Reason sleepB(const PowerSettings &settings, fw::sensor::ParkClaim &claim,
     if (!fw::board::cutPmuRails({radio.inUse, false}, false))
         return Reason::PmuRailFailed;
     delay(100);
-#if FW_HAS_AXP2101
-    armPmu();
-#endif
+    fw::board::armPmuWake();
 #ifdef __XTENSA__
     esp_sleep_enable_ext1_wakeup(0x1, ESP_EXT1_WAKEUP_ALL_LOW);
 #else

@@ -23,6 +23,15 @@ using fw::sensor::InitOutcome;
 
 SensorData sen[SENSOR_NUMBER];
 
+namespace {
+// The battery is measured by the PMU where there is one.
+#if FW_HAS_AXP2101
+bool readBoardBattery(const fw::sensor::Reading &reading) { return fw::sensor::readAxp2101Battery(reading); }
+#else
+bool readBoardBattery(const fw::sensor::Reading &reading) { return fw::sensor::readBattery(reading); }
+#endif
+} // namespace
+
 void fw::sensor::dumpSensorData(const SensorInputs &inputs)
 {
     for (int i = 0; i < SENSOR_NUMBER; i++)
@@ -96,11 +105,7 @@ bool fw::sensor::readDevice(const Reading &reading)
     case PORT_SAT_HDOP:
         return readGnss(reading);
     case PORT_BATTERY:
-#if FW_HAS_AXP2101
-        return readAxp2101Battery(reading);
-#else
-        return readBattery(reading);
-#endif
+        return readBoardBattery(reading);
     case PORT_CPU_TEMP:
         return readCpuTemperature(reading);
     case PORT_CNT_0:

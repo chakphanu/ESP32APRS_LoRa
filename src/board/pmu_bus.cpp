@@ -6,14 +6,15 @@
 
 namespace fw::board {
 
+#if FW_HAS_AXP152
+constexpr int pmuAddress = AXP152_SLAVE_ADDRESS;
+#else
+constexpr int pmuAddress = AXP2101_SLAVE_ADDRESS;
+#endif
+
 fw::bus::I2cDevice pmuDevice()
 {
-#if FW_HAS_AXP152
-    constexpr int address = AXP152_SLAVE_ADDRESS;
-#else
-    constexpr int address = AXP2101_SLAVE_ADDRESS;
-#endif
-    return fw::bus::I2cDevice::power(profile.pmu.bus, address);
+    return fw::bus::I2cDevice::power(profile.pmu.bus, pmuAddress);
 }
 
 bool readPmuBattery(uint16_t *millivolts, int *percent)

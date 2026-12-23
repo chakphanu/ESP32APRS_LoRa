@@ -404,6 +404,56 @@ constexpr bool (XPowersAXP152::*powerRails[])() = {
     &XPowersAXP152::enableALDO1, // Pyranometer sensor
     &XPowersAXP152::enableALDO2  // Anemometer sensor
 };
+
+// False: the rails are not on, and pwr_status says so.
+bool enablePmuRails()
+{
+    if (fw::board::pmuOnline())
+    {
+        bool retryAvailable = pmuAvailability == PmuAvailability::Prepared;
+        pmuAvailability = PmuAvailability::Online; // Consume the boot-only recovery opportunity.
+        if (!withPmuLease(retryAvailable, [](const fw::bus::I2cVendorLease &) {
+            for (auto rail : powerRails)
+                if (!(PMU.*rail)())
+                    return false;
+            return true;
+        }))
+        {
+            pwr_status = false;
+            log_e("PowerOn PMU operation failed");
+            return false;
+        }
+    }
+    else if (!fw::board::powerControlReady())
+    {
+        pwr_status = false;
+        log_e("PowerOn PMU setup incomplete");
+        return false;
+    }
+    return true;
+}
+
+bool restorePmuRails(uint8_t &nextRail)
+{
+    if (!fw::board::powerControlReady())
+        return false;
+    if (fw::board::pmuOnline() && nextRail < sizeof(powerRails) / sizeof(powerRails[0]))
+    {
+        const fw::bus::I2cVendorLease lease(fw::board::pmuDevice(), 500);
+        if (!lease)
+            return false;
+        while (nextRail < sizeof(powerRails) / sizeof(powerRails[0]))
+        {
+            if (!(PMU.*powerRails[nextRail])())
+                return false;
+            ++nextRail;
+        }
+    }
+    return true;
+}
+#else
+bool enablePmuRails() { return true; }
+bool restorePmuRails(uint8_t &) { return true; }
 #endif
 
 } // namespace
@@ -421,30 +471,8 @@ void PowerOnGPIO(const PowerControl &control)
 
 void PowerOn()
 {
-#if FW_HAS_AXP152
-    if (fw::board::pmuOnline())
-    {
-        bool retryAvailable = pmuAvailability == PmuAvailability::Prepared;
-        pmuAvailability = PmuAvailability::Online; // Consume the boot-only recovery opportunity.
-        if (!withPmuLease(retryAvailable, [](const fw::bus::I2cVendorLease &) {
-            for (auto rail : powerRails)
-                if (!(PMU.*rail)())
-                    return false;
-            return true;
-        }))
-        {
-            pwr_status = false;
-            log_e("PowerOn PMU operation failed");
-            return;
-        }
-    }
-    else if (!fw::board::powerControlReady())
-    {
-        pwr_status = false;
-        log_e("PowerOn PMU setup incomplete");
+    if (!enablePmuRails())
         return;
-    }
-#endif
 
     const PowerControl control{config.pwr_gpio, config.pwr_active};
     PowerOnGPIO(control);
@@ -454,25 +482,7 @@ void PowerOn()
 
 bool RestoreBoardRails(uint8_t &nextRail)
 {
-#if FW_HAS_AXP152
-    if (!fw::board::powerControlReady())
-        return false;
-    if (fw::board::pmuOnline() && nextRail < sizeof(powerRails) / sizeof(powerRails[0]))
-    {
-        const fw::bus::I2cVendorLease lease(fw::board::pmuDevice(), 500);
-        if (!lease)
-            return false;
-        while (nextRail < sizeof(powerRails) / sizeof(powerRails[0]))
-        {
-            if (!(PMU.*powerRails[nextRail])())
-                return false;
-            ++nextRail;
-        }
-    }
-#else
-    (void)nextRail;
-#endif
-    return true;
+    return restorePmuRails(nextRail);
 }
 
 namespace {
@@ -483,9 +493,9 @@ void powerOffFan()
         fanStop(); // external cooling fan off while the system sleeps
 }
 
+#if FW_HAS_AXP152
 bool powerOffRails()
 {
-#if FW_HAS_AXP152
     if (!fw::board::powerControlReady())
         return false;
     if (fw::board::pmuOnline())
@@ -500,10 +510,16 @@ bool powerOffRails()
                PMU.disableALDO1() && // Pyranometer sensor
                PMU.disableALDO2();   // Anemometer sensor
     }
-#endif
     powerOffFan();
     return true;
 }
+#else
+bool powerOffRails()
+{
+    powerOffFan();
+    return true;
+}
+#endif
 
 } // namespace
 

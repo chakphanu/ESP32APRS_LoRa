@@ -88,9 +88,8 @@ uint64_t commonReservedPins(bool sdUsesSpi)
     // Serial pins cannot be bound to the PMU's own I2C controller.
     uint64_t mask = fw::bus::approvedI2cPins() | fixedReservedPins(-1) |
                     configuredControlMask(sdUsesSpi) | pinBit(fw::board::profile.pmu.irq);
-#if FW_HAS_IP5306
-    mask |= pinBit(fw::board::profile.i2c.sda) | pinBit(fw::board::profile.i2c.scl);
-#endif
+    if (FW_HAS_IP5306)
+        mask |= pinBit(fw::board::profile.i2c.sda) | pinBit(fw::board::profile.i2c.scl);
     return mask;
 }
 

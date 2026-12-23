@@ -18,7 +18,7 @@ run() {
     done
     "${CXX:-c++}" -std=c++17 -Os -pthread -Wall -Wextra -Werror -Wno-unused-function -D__XTENSA__ $2 -DSOC_PM_SUPPORT_RTC_SLOW_MEM_PD=1 \
         -DPOWER_FSM_TEST -DPOWER_STATUS_TEST -DVERSION='"1.0"' -DVERSION_BUILD='"x"' -I../power_lifecycle/mock -I"$root/include" -I"$root/src" \
-        "$root/src/app/power_lifecycle.cpp" "$root/src/board/pmu_rails.cpp" "$root/src/app/power_activity.cpp" \
+        "$root/src/app/power_lifecycle.cpp" "$root/src/board/pmu_rails.cpp" "$root/src/board/pmu_state.cpp" "$root/src/app/power_activity.cpp" \
         "$root/src/radio/poll.cpp" "$root/src/app/task_lifecycle.cpp" "$root/src/sensors/lifecycle.cpp" \
         "$root/src/board/battery_state.cpp" "$root/src/network/link.cpp" "$root/src/app/input.cpp" \
         test.cpp $objects -o "$tmp/test"
