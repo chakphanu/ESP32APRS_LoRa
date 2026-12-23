@@ -16,7 +16,22 @@ using namespace fw::display;
 namespace {
 Panel panel; // Only for loopTask, and for setup() before it.
 
-#ifndef OLED
+#ifdef OLED
+// A display disabled or unavailable at boot has no usable framebuffer.
+bool panelReady() { return oledInitialized(); }
+
+// The panel is off, unless it has a warning to show.
+bool drawDark(bool marked)
+{
+    display.clearDisplay();
+    return flushDisplay() && (marked || switchOledOff());
+}
+
+void noteStart() {}
+void relightIfChanged() {}
+void wakeFor(Draw) {}
+void lightAfter(Draw, Drawn) {}
+#else
 bool started = false, unpowered = false;
 
 // Only when there is something to show, because it takes a second.
@@ -36,26 +51,13 @@ void setLight(uint8_t value)
     light = value;
     ledcWrite(fw::board::profile.panel.light, light);
 }
-#endif
 
 // A display disabled or unavailable at boot has no usable framebuffer.
-bool panelReady()
-{
-#ifdef OLED
-    return oledInitialized();
-#else
-    return started;
-#endif
-}
-bool panelUsable() { return panelReady() && config.oled_enable; }
+bool panelReady() { return started; }
 
 // The panel is off, unless it has a warning to show.
 bool drawDark(bool marked)
 {
-#ifdef OLED
-    display.clearDisplay();
-    return flushDisplay() && (marked || switchOledOff());
-#else
     fullLight = false;
     marked = marked && !(unpowered && fw::power::isPowerSaving());
     if (marked)
@@ -67,8 +69,27 @@ bool drawDark(bool marked)
     }
     setLight(marked ? markLight : 0);
     return true;
-#endif
 }
+
+void noteStart() { started = config.oled_enable; }
+void relightIfChanged()
+{
+    if (fullLight && light != config.disp_brightness)
+        lightDisplay(); // The setting has changed.
+}
+void wakeFor(Draw due)
+{
+    if (due == Draw::Page || due == Draw::Popup)
+        wakeTft();
+}
+void lightAfter(Draw due, Drawn result)
+{
+    if (due != Draw::Black && result == Drawn::Done)
+        lightDisplay();
+}
+#endif
+
+bool panelUsable() { return panelReady() && config.oled_enable; }
 
 // Only the owner switches the display off, so there it needs no warning.
 bool darkIsMarked() { return displayWarns() && config.oled_enable; }
@@ -92,9 +113,7 @@ void lightDisplay()
 
 void startDisplay()
 {
-#ifndef OLED
-    started = config.oled_enable;
-#endif
+    noteStart();
     panel.start(millis());
 }
 // Whoever asks for a page wants to see it, and not what waits.
@@ -133,9 +152,9 @@ bool pressDisplayButton() { return true; }
 void darkenDisplay(bool) {}
 #endif
 
+#ifdef OLED
 void msgBox(String msg)
 {
-#ifdef OLED
     if (!panelUsable() || fw::power::isPowerSaving())
         return;
     int x = msg.length() * 6;
@@ -150,8 +169,10 @@ void msgBox(String msg)
     display.print(msg);
     if (flushDisplay())
         panel.covered(millis());
-#endif
 }
+#else
+void msgBox(String) {}
+#endif
 
 #if FW_HAS_DISPLAY
 static bool drawPage()
@@ -178,10 +199,7 @@ void serviceDisplay()
     }
     if (!panelReady())
         return;
-#ifndef OLED
-    if (fullLight && light != config.disp_brightness)
-        lightDisplay(); // The setting has changed.
-#endif
+    relightIfChanged();
 
     const bool resting = !config.oled_enable || fw::power::isPowerSaving();
     // A popup must be long enough to be seen.
@@ -199,10 +217,7 @@ void serviceDisplay()
 
     const Draw due = panel.next(waiting, times, resting, millis());
     Drawn result = Drawn::Done;
-#ifndef OLED
-    if (due == Draw::Page || due == Draw::Popup)
-        wakeTft();
-#endif
+    wakeFor(due);
     switch (due)
     {
     case Draw::Nothing:
@@ -223,10 +238,7 @@ void serviceDisplay()
             removeDisplayPacket(ticket);
         break;
     }
-#ifndef OLED
-    if (due != Draw::Black && result == Drawn::Done)
-        lightDisplay();
-#endif
+    lightAfter(due, result);
     panel.drawn(due, result, waiting, millis());
 }
 #endif

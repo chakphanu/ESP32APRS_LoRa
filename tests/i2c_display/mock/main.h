@@ -14,4 +14,3 @@ struct Configuration {
     fw::CommandMode message_commands = fw::CommandMode::Off;
 };
 extern Configuration config;
-extern const uint8_t LOGO[];

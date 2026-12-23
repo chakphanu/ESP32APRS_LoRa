@@ -10,8 +10,10 @@
 namespace {
 #ifdef OLED
 constexpr uint16_t ink = WHITE, ground = BLACK;
+bool canDraw() { return oledInitialized(); }
 #else
 constexpr uint16_t ink = ST77XX_WHITE, ground = ST77XX_RED;
+bool canDraw() { return true; }
 #endif
 
 // Above the number of the page, so that it hides nothing there. As a picture it
@@ -39,10 +41,8 @@ void showStartWarning()
 {
     if (!displayWarns())
         return;
-#ifdef OLED
-    if (!oledInitialized())
+    if (!canDraw())
         return;
-#endif
     display.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, BLACK);
     display.setFont();
     display.setTextSize(1);

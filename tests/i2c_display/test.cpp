@@ -37,7 +37,6 @@ TwoWire Wire, otherWire;
 uint8_t curTab = 0;
 Configuration config;
 const GFXfont FreeSansBold9pt7b{}, FreeSerifItalic9pt7b{}, Seven_Segment24pt7b{};
-const uint8_t LOGO[] = {0};
 #ifdef SH1106
 Adafruit_SH1106 display;
 #elif defined(OLED)

@@ -4,8 +4,23 @@
 #include "display/present.h"
 #include "driver.h"
 #include "fonts.h"
+#include "logo.h"
 
 #ifdef ST7735_160x80
+namespace {
+#ifdef NV3022B3
+void setColours()
+{
+    uint8_t madctl = 0;
+    madctl = ST77XX_MADCTL_MY | ST77XX_MADCTL_RGB;
+    display.sendCommand(ST77XX_MADCTL, &madctl, 1);
+    display.invertDisplay(true);
+}
+#else
+void setColours() { display.invertDisplay(false); }
+#endif
+} // namespace
+
 void setUpTft()
 {
     display.initR(ST7735_MODEL); // initialize a ST7735S chip, mini display
@@ -13,54 +28,17 @@ void setUpTft()
         display.setRotation(3);
     else
         display.setRotation(1);
-#ifdef NV3022B3
-    uint8_t madctl = 0;
-    madctl = ST77XX_MADCTL_MY | ST77XX_MADCTL_RGB;
-    display.sendCommand(ST77XX_MADCTL, &madctl, 1);
-    display.invertDisplay(true);
-#else
-    display.invertDisplay(false);
-#endif
+    setColours();
     display.setAddrWindow(0, 0, 160, 80);
     display.enableDisplay(true);
 }
 #endif
 
-void initBootDisplay(int BootReason)
-{
-    if (config.oled_enable)
-    {
 #ifdef OLED
-
-        if (!initializeOled(BootReason != ESP_RST_DEEPSLEEP && config.disp_flip ? 2 : 0))
-        {
-            // Keep the boot button countdown even when the display is unavailable.
-            if (BootReason != ESP_RST_DEEPSLEEP)
-            {
-                delay(1000);
-                LED_Status(255, 0, 0);
-                delay(1000);
-                LED_Status(0, 255, 0);
-                delay(2000);
-            }
-            LED_Status(0, 0, 0);
-            return;
-        }
-
-        // Initialising the UI will init the display too.
-        if (BootReason != ESP_RST_DEEPSLEEP)
-        {
-            if (config.disp_flip)
-                display.setRotation(2);
-            else
-                display.setRotation(0);
-            display.clearDisplay();
-            display.setTextColor(WHITE);
-
-            display.setTextSize(1);
-            display.setFont(&FreeSansBold9pt7b);
-
+namespace {
 #ifdef SSD1306_72x40
+void drawBootCountdown()
+{
             if (config.disp_flip)
                 display.setRotation(2);
             else
@@ -89,8 +67,10 @@ void initBootDisplay(int BootReason)
             // delay(1000);
 // display.drawYBitmap(0, 0, LOGO, 48, 48, WHITE);
 // delay(3000);
+}
 #else
-
+void drawBootCountdown()
+{
             display.setCursor(0, 15);
             display.print("APRS");
             display.setCursor(65, 32);
@@ -130,7 +110,41 @@ void initBootDisplay(int BootReason)
             display.print("After 1");
             flushDisplay();
             delay(1000);
+}
 #endif
+
+// False: without a display, and the start is over.
+bool showBootScreen(int BootReason)
+{
+        if (!initializeOled(BootReason != ESP_RST_DEEPSLEEP && config.disp_flip ? 2 : 0))
+        {
+            // Keep the boot button countdown even when the display is unavailable.
+            if (BootReason != ESP_RST_DEEPSLEEP)
+            {
+                delay(1000);
+                LED_Status(255, 0, 0);
+                delay(1000);
+                LED_Status(0, 255, 0);
+                delay(2000);
+            }
+            LED_Status(0, 0, 0);
+            return false;
+        }
+
+        // Initialising the UI will init the display too.
+        if (BootReason != ESP_RST_DEEPSLEEP)
+        {
+            if (config.disp_flip)
+                display.setRotation(2);
+            else
+                display.setRotation(0);
+            display.clearDisplay();
+            display.setTextColor(WHITE);
+
+            display.setTextSize(1);
+            display.setFont(&FreeSansBold9pt7b);
+
+            drawBootCountdown();
 
             //             if (digitalRead(BOOT_PIN) == LOW)
             //             {
@@ -158,8 +172,13 @@ void initBootDisplay(int BootReason)
         }
         display.setFont();
         display.setTextColor(WHITE);
-#else
-#ifdef ST7735_160x80
+    return true;
+}
+} // namespace
+#elif defined(ST7735_160x80)
+namespace {
+bool showBootScreen(int BootReason)
+{
         constexpr const fw::board::Panel &panel = fw::board::profile.panel;
         TFT_SPI.begin(panel.sclk, -1, panel.mosi, panel.cs);
         TFT_SPI.setFrequency(40000000);
@@ -236,9 +255,21 @@ void initBootDisplay(int BootReason)
             //             }
         }
         LED_Status(0, 0, 0);
+    return true;
+}
+} // namespace
+#else
+namespace {
+bool showBootScreen(int) { return true; }
+} // namespace
 #endif
 
-#endif
+void initBootDisplay(int BootReason)
+{
+    if (config.oled_enable)
+    {
+        if (!showBootScreen(BootReason))
+            return;
     }
     else
     {
@@ -256,46 +287,63 @@ void initBootDisplay(int BootReason)
 }
 
 #ifdef OLED
+namespace {
+#ifdef SSD1306_72x40
+constexpr int resetX = 5, resetY = 25;
+constexpr const char *resetText = "RST!";
+#else
+constexpr int resetX = 10, resetY = 22;
+constexpr const char *resetText = "Factory Reset!";
+#endif
+} // namespace
+
 void showFactoryResetMessage()
 {
     if (!oledInitialized())
         return;
     display.clearDisplay();
-#ifdef SSD1306_72x40
-    display.setCursor(5, 25);
-    display.print("RST!");
-#else
-    display.setCursor(10, 22);
-    display.print("Factory Reset!");
-#endif
+    display.setCursor(resetX, resetY);
+    display.print(resetText);
     flushDisplay();
 }
 #endif
+
+namespace {
+#ifdef OLED
+void blankPanel()
+{
+    if (oledInitialized())
+    {
+        display.clearDisplay();
+        display.setTextSize(1);
+        flushDisplay();
+    }
+}
+#elif defined(ST7735_160x80)
+void blankPanel()
+{
+    display.fillScreen(ST77XX_BLACK);
+    display.setTextSize(1);
+    display.display();
+}
+#else
+void blankPanel() {}
+#endif
+} // namespace
 
 void finishBootDisplay()
 {
     if (config.oled_enable)
     {
-#if FW_HAS_DISPLAY
-        // Only now, as the button for the factory settings may have changed the mode.
-        if (esp_reset_reason() != ESP_RST_DEEPSLEEP)
-            showStartWarning();
-#endif
-#ifdef OLED
-        if (oledInitialized())
+        if constexpr (fw::display::present)
         {
-            display.clearDisplay();
-            display.setTextSize(1);
-            flushDisplay();
+            // Only now, as the button for the factory settings may have changed the mode.
+            if (esp_reset_reason() != ESP_RST_DEEPSLEEP)
+                showStartWarning();
         }
-#elif defined(ST7735_160x80)
-        display.fillScreen(ST77XX_BLACK);
-        display.setTextSize(1);
-        display.display();
-#endif
+        blankPanel();
     }
 
-#if FW_HAS_DISPLAY
-    startDisplay();
-#endif
+    if constexpr (fw::display::present)
+        startDisplay();
 }

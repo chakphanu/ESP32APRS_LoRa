@@ -25,25 +25,29 @@ pbuf_t packet{};
 TelemetryType telemetry{};
 PopupView view{};
 
-bool panelReady()
-{
 #ifdef OLED
-    return oledInitialized();
-#else
+bool panelReady() { return oledInitialized(); }
+void blankPanel() { display.clearDisplay(); }
+// False: the controller did not take the order, and nothing may be drawn now.
+bool wakeController()
+{
+    if (!sendOledCommand(0xE4))
+        return false;
+    delay(10);
     return true;
-#endif
 }
+#else
+bool panelReady() { return true; }
+void blankPanel() { display.fillScreen(BLACK); }
+bool wakeController() { return true; }
+#endif
 
 // Only a received text goes on in the next line. Everything else ends at the
 // edge instead of running over what is on the left.
 void clearPanel()
 {
     display.setTextWrap(false);
-#ifdef OLED
-    display.clearDisplay();
-#else
-    display.fillScreen(BLACK);
-#endif
+    blankPanel();
 }
 
 PopupResult flushPopup()
@@ -398,11 +402,8 @@ PopupResult dispWindow(const char *line)
     const double heading = headingUp ? SB_HEADING : 0;
     formatPopup({call, packet, &telemetry, haveBase ? &base : nullptr, heading}, view);
 
-#ifdef OLED
-    if (!sendOledCommand(0xE4))
+    if (!wakeController())
         return PopupResult::Deferred;
-    delay(10);
-#endif
     clearPanel();
     // On the small panel a text needs the place of the symbol and the title.
     if (!smallPanel || view.body == PopupView::Body::Weather || view.body == PopupView::Body::Station)

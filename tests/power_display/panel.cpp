@@ -13,7 +13,6 @@ std::vector<std::string> printed;
 MockEsp ESP;
 Configuration config;
 const GFXfont FreeSansBold9pt7b{}, FreeSerifItalic9pt7b{}, Seven_Segment24pt7b{};
-const uint8_t LOGO[] = {0};
 TwoWire Wire;
 #ifdef OLED
 Adafruit_SSD1306 display;

@@ -12,14 +12,24 @@ bool bootRequested = false;
 uint8_t savedRotation = 0;
 bool switchedOff = true; // No order to switch the panel on is known to have reached it since.
 
-void sendCommand(uint8_t command)
-{
 #ifdef SH1106
-    display.SH1106_command(command);
-#else
-    display.ssd1306_command(command);
-#endif
+void sendCommand(uint8_t command) { display.SH1106_command(command); }
+
+bool beginPanel(uint8_t address)
+{
+    // The legacy SH1106 driver owns a static buffer and begins Wire internally.
+    // Its void initialization routine cannot report device acknowledgement.
+    display.begin(SH1106_SWITCHCAPVCC, address, fw::board::profile.panel.reset > -1);
+    return true;
 }
+#else
+void sendCommand(uint8_t command) { display.ssd1306_command(command); }
+
+bool beginPanel(uint8_t address)
+{
+    return display.begin(SSD1306_SWITCHCAPVCC, address, fw::board::profile.panel.reset > -1, false);
+}
+#endif
 
 // The vendor function does not tell whether the panel has answered.
 bool switchOn(TwoWire &wire)
@@ -53,14 +63,7 @@ bool beginWithLease(bool probe)
 
     // begin() switches the panel on, but does not tell whether the order has arrived.
     switchedOff = true;
-#ifdef SH1106
-    // The legacy SH1106 driver owns a static buffer and begins Wire internally.
-    // Its void initialization routine cannot report device acknowledgement.
-    display.begin(SH1106_SWITCHCAPVCC, address, fw::board::profile.panel.reset > -1);
-    return true;
-#else
-    return display.begin(SSD1306_SWITCHCAPVCC, address, fw::board::profile.panel.reset > -1, false);
-#endif
+    return beginPanel(address);
 }
 } // namespace
 

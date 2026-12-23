@@ -1,4 +1,5 @@
 #pragma once
+#define PROGMEM
 #include <cassert>
 #include <cstdint>
 #include <string>
