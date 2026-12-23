@@ -65,7 +65,8 @@ inline struct Access
 {
     struct
     {
-        void enableNAPT(bool) {}
+        std::vector<bool> napt;
+        void enableNAPT(bool on) { napt.push_back(on); }
     } AP;
     std::atomic<bool> up{false};
     bool isConnected() { return up; }

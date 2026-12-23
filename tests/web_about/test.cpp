@@ -9,7 +9,7 @@
 #include "firmware_online.h"
 #include "http_get.h"
 #include "job.h"
-#include "network/ppp.h"
+#include "network/modem.h"
 #include "request_guard.h"
 #include <ESPAsyncWebServer.h>
 #include <LITTLEFS.h>
@@ -20,7 +20,8 @@
 
 Configuration config;
 WiFiMock WiFi;
-pppType pppStatus;
+static fw::network::ModemInfo modem;
+fw::network::ModemInfo fw::network::modemInfo() { return modem; }
 std::string WiFiClient::answer, WiFiClient::request, WiFiClient::host;
 int WiFiClient::port = 0;
 bool WiFiClient::reachable = true, WiFiClient::open = false;
@@ -94,7 +95,7 @@ static void runTask()
 static void testLogin()
 {
     WiFi.name = "secret net";
-    std::strcpy(pppStatus.imei, "secret");
+    std::strcpy(modem.imei, "secret");
     for (const char *path : {"about", "job"})
     {
         const std::string answer = talk(std::string("GET /api/v1/device/") + path, "", "");
@@ -112,8 +113,7 @@ static void testLogin()
 static void testAbout()
 {
     config.rf.type = 1;
-    pppStatus = {};
-    pppStatus.rssi = -127;
+    modem = {};
     WiFi.name.clear();
     std::string all = talk("GET /api/v1/device/about");
     assert(has(all, "\"board\":\"LilyGo T-Beam-1W\",\"file\":\"TBEAM_S3_1W\",\"version\":\"0.9\",\"build\":\"e\",\"rf\":\"SX1262\""));
@@ -123,7 +123,7 @@ static void testAbout()
     assert(has(talk("GET /api/v1/device/about"), "\"files_used\":null,\"files\":null"));
     formats = false;
     // The longest texts, each byte escaped, and no terminator in the fields of the modem.
-    std::memset(static_cast<void *>(&pppStatus), 1, sizeof(pppStatus));
+    std::memset(static_cast<void *>(&modem), 1, sizeof(modem));
     WiFi.name = std::string(32, '\1');
     config.rf.type = 200;
     all = talk("GET /api/v1/device/about");

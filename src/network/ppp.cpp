@@ -10,7 +10,7 @@
 #include <cstring>
 #include <atomic>
 
-pppType pppStatus;
+fw::network::ModemInfo pppStatus;
 
 namespace {
 

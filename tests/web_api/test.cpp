@@ -14,13 +14,15 @@
 #include "weather/live.h"
 #include "wireguard_vpn.h"
 #include <ESPAsyncWebServer.h>
-#include <PPP.h>
+#include "network/modem.h"
 #include <cstring>
 #include <iostream>
 
 Configuration config;
 static bool broker = false;
 bool fw::network::mqttConnected() { return broker; }
+static bool modemOnline = false;
+bool fw::network::modemUp() { return modemOnline; }
 static bool busy = false, held = false, uplink = false, feed = false, tunnel = false;
 static fw::data::ReadStatus positionStatus = fw::data::ReadStatus::Empty;
 static fw::position::PositionData current{};
@@ -300,7 +302,7 @@ int main()
     assert(get("/api/v1/state") == "{\"commands_insecure\":false,\"igate\":false,\"digi\":false,\"wx\":false,\"tracker\":false,\"aprs_is\":false,"
                                    "\"aprs_is_rx\":false,\"aprs_is_state\":\"off\",\"vpn\":false,\"ppp\":false,\"mqtt\":false}");
     config.igate_en = config.digi_en = config.wx_en = config.trk_en = config.gnss_enable = true;
-    feed = tunnel = PPP.up = true;
+    feed = tunnel = modemOnline = true;
     linkState = AprsIsState::ReadOnly;
     broker = true;
     assert(has(get("/api/v1/state"), "\"tracker\":true,\"aprs_is\":false,\"aprs_is_rx\":true,\"aprs_is_state\":\"read_only\",\"vpn\":true,\"ppp\":true,\"mqtt\":true}"));

@@ -27,12 +27,14 @@
 #include "wireguard_vpn.h"
 
 #include "core/features.h"
-#include "network/ppp_link.h"
+#include "network/modem.h"
 #include "pcf85063.h"
 
 using fw::network::aprsClient;
+using fw::network::HealthCheck;
 
-static MillisTimer ntpTimer, pingTimer, vpnTimer;
+static MillisTimer ntpTimer, vpnTimer;
+static HealthCheck health;
 static MillisTimer stationTimer; // The next attempt to connect the WiFi station.
 unsigned long timerNetwork_old;
 long timeNetwork;
@@ -215,9 +217,50 @@ static void wifiConnection()
     if (wifiMulti.run() == WL_CONNECTED)
     {
         fw::network::stationConnected();
-        pingTimer.restart(millis(), 60000);
+        health.restart(millis(), HealthCheck::reconnectedMs);
         ntpTimer.restart(millis(), 2000);
         wifiTrackCurrentAP();
+    }
+}
+
+// The links as they are now.
+static fw::network::Links sampleLinks()
+{
+    return {{(wifiModeEffective() & WIFI_STA_FIX) != 0, WiFi.STA.connected(), WiFi.isConnected()},
+            modemInterface(fw::settings::serialSettings().externalUart >= 0)};
+}
+
+// Ping through the modem and then an address of the Internet. Without an answer from
+// there, connect again on each side that had answered.
+static void checkModemLink(PppRestart &pppRestart, bool wifiAnswered)
+{
+    if constexpr (!fw::feature::pppos)
+        return;
+    bool pppAnswered = false;
+    const int16_t pppController = fw::settings::serialSettings().externalUart;
+    if (pppController >= 0 && fw::network::modemUp())
+    {
+        pppAnswered = pingModemItself();
+        if (!pppAnswered)
+            pppRestart.request(pppController);
+    }
+    IPAddress googleIP;
+    googleIP.fromString("8.8.8.8");
+    if (ping_start(googleIP, 2, 0, 0, 10) == true)
+    {
+        log_d("Ping Google Success!!\n");
+    }
+    else
+    {
+        log_d("Ping Google Fail!\n");
+        if (wifiAnswered)
+        {
+            wifiConnection();
+        }
+        if (pppAnswered)
+        {
+            pppRestart.request(pppController);
+        }
     }
 }
 
@@ -293,7 +336,7 @@ void taskNetwork(void *pvParameters)
     //      PPPOS_init(config.uart1_tx_gpio, config.uart1_rx_gpio, config.uart1_baudrate, 1, ppp_user, ppp_pass);
     //  }
 
-    pingTimer.restart(millis(), 10000);
+    health.restart(millis(), HealthCheck::firstMs);
     unsigned long timeNetworkOld = millis();
     timeNetwork = 0;
 
@@ -323,7 +366,7 @@ void taskNetwork(void *pvParameters)
         timerNetwork_old = micros();
 
         // Revoke uplink even when the offline path skips the service loop.
-        const bool linkUp = WiFi.isConnected() || fw::network::pppConnected();
+        const bool linkUp = fw::network::online(sampleLinks());
         if (!config.igate_en || !linkUp)
             aprsClient.stop();
         // In every pass with the state of the link. The part below also waits for
@@ -348,7 +391,7 @@ void taskNetwork(void *pvParameters)
         }
         if (requests.station == fw::network::StationRetry::Request::Rebuild)
         {
-            pingTimer.restart(millis(), 10000);
+            health.restart(millis(), HealthCheck::firstMs);
             if (wifiModeEffective() & WIFI_STA_FIX)
             {
                 log_d("Performing full WiFi reconnection");
@@ -392,7 +435,7 @@ void taskNetwork(void *pvParameters)
             if (APStationNum > 0)
             {
 // config.pwr_sleep_activate |= ACTIVATE_WIFI;
-                if ((WiFi.isConnected() == false) && !fw::network::pppConnected())
+                if (!fw::network::online(sampleLinks()))
                 {
                     vTaskDelay(9 / portTICK_PERIOD_MS);
                     continue;
@@ -446,7 +489,7 @@ void taskNetwork(void *pvParameters)
                 }
             }
         }
-        if ((wifiStatus == WL_CONNECTED) || fw::network::pppConnected())
+        if ((wifiStatus == WL_CONNECTED) || fw::network::modemUp())
         {
             // config.pwr_sleep_activate |= ACTIVATE_WIFI;
             const uint32_t ntpNowMs = millis();
@@ -464,7 +507,7 @@ void taskNetwork(void *pvParameters)
                     time(&systemTime);
                     setTime(systemTime);
                     pcf85063SaveSystemTime();
-                    pingTimer.restart(millis(), 2000);
+                    health.restart(millis(), HealthCheck::clockSetMs);
                     if (config.vpn)
                     {
                         log_d("Setup Wireguard Setup!");
@@ -502,7 +545,7 @@ void taskNetwork(void *pvParameters)
                 const auto event = aprsClient.poll(raw);
                 if (event != AprsIsSession::Event::None)
                 {
-                    pingTimer.restart(millis(), 300000);
+                    health.restart(millis(), HealthCheck::serverHeardMs);
                     if (event == AprsIsSession::Event::Verified && config.igate_bcn)
                         iGatetickInterval = millis() + 10000;
                     if (event == AprsIsSession::Event::Packet)
@@ -541,10 +584,9 @@ void taskNetwork(void *pvParameters)
                 }
             }
 
-            if (pingTimer.due(millis()))
+            if (health.due(millis()))
             {
                 bool wifiFlag=0;
-                pingTimer.restart(millis(), 600000);
                 if (wifiModeEffective() & WIFI_STA_FIX)
                 {
                     log_d("Ping WiFi to %s\n", WiFi.gatewayIP().toString().c_str());
@@ -593,7 +635,7 @@ void taskNetwork(void *pvParameters)
 
 //     }
 // }
-                checkModemLink(pppRestart, wifiFlag, wifiConnection);
+                checkModemLink(pppRestart, wifiFlag);
             }
         }
     } // for loop

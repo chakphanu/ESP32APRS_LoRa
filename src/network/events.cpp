@@ -85,8 +85,24 @@ void onEvent(arduino_event_id_t event, arduino_event_info_t info)
         }
         break;
     default:
-        if (onPppEvent(event, info))
-            renewVpnIn(3000);
+        switch (onPppEvent(event, info))
+        {
+        case ModemEvent::Connected:
+            if (config.vpn && !WiFi.isConnected())
+            {
+                log_d("Setup Wireguard VPN by PPP!");
+                renewVpnIn(3000);
+            }
+            break;
+        case ModemEvent::ShareStart: // The access point shares the modem link.
+            WiFi.AP.enableNAPT(config.ppp_napt);
+            break;
+        case ModemEvent::ShareStop:
+            WiFi.AP.enableNAPT(false);
+            break;
+        case ModemEvent::None:
+            break;
+        }
         break;
     }
 }

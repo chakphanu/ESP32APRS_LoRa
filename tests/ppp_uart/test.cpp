@@ -1,7 +1,7 @@
 #include "config.h"
 #include "config_persistence.h"
 #include "bus/uart.h"
-#include "network/ppp.h"
+#include "core/features.h"
 #include "../../src/network/ppp_control.h"
 #include "PPP.h"
 #include "stdlib_noniso.h"
@@ -18,6 +18,8 @@ Configuration config;
 bool settingsHeld = false;
 MockSerial Serial;
 PPPClass PPP;
+
+bool fw::network::modemUp() { return PPP.connected(); }
 
 namespace {
 

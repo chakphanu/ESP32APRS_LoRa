@@ -1,8 +1,11 @@
 #pragma once
 
-#include "network/ppp.h"
+#include "network/modem.h"
+#include "uplink_policy.h"
 
 #ifdef PPPOS
+extern fw::network::ModemInfo pppStatus; // Defined by the adapter.
+
 // The event callback may defer the normal disconnected retry.
 void deferPppRestart(uint32_t delayMs);
 
@@ -26,9 +29,8 @@ bool PPPOS_Start(int16_t expectedController);
 bool modemEnabled();
 void resetPppStatus();
 bool startVpnOverModem(); // True when the tunnel is set up over the modem.
-// Pings through the modem and then an address of the Internet. Without an answer from
-// there, connects again on each side that had answered.
-void checkModemLink(PppRestart &pppRestart, bool wifiAnswered, void (&reconnectWifi)());
+fw::network::Interface modemInterface(bool enabled);
+bool pingModemItself(); // Its own address, while the netif is up.
 #else
 // Without a modem there is nothing to start again.
 class PppRestart
@@ -40,5 +42,6 @@ public:
 inline bool modemEnabled() { return false; }
 inline void resetPppStatus() {}
 inline bool startVpnOverModem() { return false; }
-inline void checkModemLink(PppRestart &, bool, void (&)()) {}
+inline fw::network::Interface modemInterface(bool) { return {}; }
+inline bool pingModemItself() { return false; }
 #endif

@@ -7,7 +7,7 @@
 #include "app/power_activity.h"
 #include "board/profile.h"
 #include "main.h"
-#include "network/ppp.h"
+#include "network/modem.h"
 #include "network/wifi.h"
 #include <Arduino.h>
 #include <WiFi.h>
@@ -69,14 +69,15 @@ void describeModem(JsonObject &json)
 {
     if constexpr (!fw::feature::pppos)
         return;
-    field(json, "modem_maker", pppStatus.manufacturer);
-    field(json, "modem", pppStatus.model);
-    field(json, "imei", pppStatus.imei);
-    field(json, "imsi", pppStatus.imsi);
-    field(json, "operator", pppStatus.oper);
-    json.real("modem_rssi", pppStatus.rssi > -127, pppStatus.rssi, 0);
-    json.text("modem_ip", IPAddress(pppStatus.ip).toString().c_str());
-    json.text("modem_gateway", IPAddress(pppStatus.gateway).toString().c_str());
+    const network::ModemInfo modem = network::modemInfo();
+    field(json, "modem_maker", modem.manufacturer);
+    field(json, "modem", modem.model);
+    field(json, "imei", modem.imei);
+    field(json, "imsi", modem.imsi);
+    field(json, "operator", modem.oper);
+    json.real("modem_rssi", modem.rssi > -127, modem.rssi, 0);
+    json.text("modem_ip", IPAddress(modem.ip).toString().c_str());
+    json.text("modem_gateway", IPAddress(modem.gateway).toString().c_str());
 }
 
 void sendAbout(AsyncWebServerRequest *request)
@@ -85,7 +86,7 @@ void sendAbout(AsyncWebServerRequest *request)
         return askLogin(request);
     fw::power::noteStandbyActivity();
     // Each byte of a name from outside may need six characters.
-    constexpr size_t capacity = 1024 + 6 * (32 + sizeof(pppType));
+    constexpr size_t capacity = 1024 + 6 * (32 + sizeof(network::ModemInfo));
     const std::shared_ptr<char[]> text(new (std::nothrow) char[capacity]);
     if (!text)
         return sendBusy(request);

@@ -191,7 +191,7 @@ switch กลางแบบกลไก และเพดานจำนวน
 | Board | `board/power.h`, `board/adc.h`, `board/digital_input.h`, `board/bus_pins.h`, `board/profile.h` |
 | Sensor | `include/sensors/quantity.h`, `sensors/snapshot.h`, `sensors/lifecycle.h`; ภายใน domain คือ `SensorCore`/`Ticket`, `Reading`, `src/sensors/family.h`, `src/sensors/driver.h` |
 | ข้าม task | `include/rtos/latest.h` (`Latest<T>`), `core/snapshot.h`, `core/fsm.h`, `core/table.h` |
-| Network | `network/aprs_is.h`, `network/mqtt.h`, `network/ntp.h`, `network/ppp_uart.h` (`modemClaim()`), `src/network/link.h` |
+| Network | `network/aprs_is.h`, `network/mqtt.h`, `network/ntp.h`, `network/modem.h` (`modemUp()`, `ModemInfo`), `network/ppp_uart.h` (`modemClaim()`), `src/network/link.h`, `src/network/uplink_policy.h` |
 | Storage, log | `include/storage/log_store.h`, `storage/log.h`, `storage/weather_log.h` |
 | Display | `include/display/queue.h`, `display/runtime.h`, `display/present.h` |
 | วิทยุ | `lib/LibAPRS_LoRa/LibAPRSesp.h`, `include/radio/`, `src/radio/setup.h` |
@@ -203,7 +203,6 @@ switch กลางแบบกลไก และเพดานจำนวน
 | Domain | สิ่งที่ยังไม่มี |
 |---|---|
 | Composition | binding ของ domain ที่ยังไม่มี ตามแบบ `product_parts.h` |
-| Uplink | สถานะแยก link, IP, route, reachability และ access point; lifecycle ของ provider; snapshot ของ modem แทน `pppStatus` |
 | Radio, display, storage, PMU, RTC, Bluetooth | binding ต่อ domain ใน composition root; `storage` ที่ web ใช้แทน `SD.h`; PMU ที่ไม่เปิดเผยชนิดของ XPowers |
 | Services | hook เริ่ม/พัก/ตื่น/หยุด ของ MQTT, VPN, NTP, log ให้ `app/` เรียก โดยคง task และลำดับเดิม |
 | Settings, web | metadata ของ input และ capability ที่มาจากแผนเดียวกัน |
@@ -221,7 +220,6 @@ switch กลางแบบกลไก และเพดานจำนวน
 | Adapter หรือหนี้ชั่วคราว | ลบในระยะ |
 |---|---|
 | `PubSubClient`, `SerialBT`, `PMU`, pixel เป็น global ใน `main.cpp` | 11-12, 16 |
-| `network/ppp_link.h` ที่ include `PPP.h`, stub ใน `ppp_control.h`, `pppStatus` ใน web | 09 |
 | Wi-Fi health ที่ต่างกันตาม `PPPOS`, `events.cpp` ที่ถาม `feature::pppos` | 10 |
 | `LibAPRSesp.h` include `config.h`; web ใช้ `SD.h` | 11 |
 | encoder, pixel, Bluetooth, fan และ `darkenDisplay()` ยังเรียกโดยไม่ผ่าน `hooks` ของ catalog | 11-12 |

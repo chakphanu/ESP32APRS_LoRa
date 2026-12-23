@@ -15,7 +15,7 @@
 #include <cstring>
 #include "wireguard_vpn.h"
 
-#include "network/ppp_link.h"
+#include "network/modem.h"
 #include "core/features.h"
 
 extern statusType statOld;
@@ -344,7 +344,7 @@ uint8_t getState(int ch)
         break;
     case 10: // GSM/PPP RSSI, positive magnitude (-127 means unknown)
     {
-        const int rssi = fw::network::pppRssi();
+        const int rssi = fw::network::modemRssi();
         val = (rssi <= -127 || rssi >= 0) ? 0 : -rssi;
         break;
     }
@@ -384,7 +384,7 @@ bool getBits(int ch)
         val = wireguard_active();
         break;
     case 7: // 4G LTE
-        val = fw::network::pppConnected() ? 1 : 0;
+        val = fw::network::modemUp() ? 1 : 0;
         break;
     case 8: // MQTT
         val = fw::network::mqttConnected() ? 1 : 0;

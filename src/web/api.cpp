@@ -27,7 +27,7 @@
 #include <ctime>
 #include <memory>
 #include <new>
-#include "network/ppp_link.h"
+#include "network/modem.h"
 
 namespace fw::web {
 namespace {
@@ -115,7 +115,7 @@ bool describeState(JsonObject &json, const Shown &shown)
     if constexpr (feature::vpn)
         json.flag("vpn", wireguard_active());
     if constexpr (feature::pppos)
-        json.flag("ppp", network::pppConnected());
+        json.flag("ppp", network::modemUp());
     if constexpr (feature::mqtt)
         json.flag("mqtt", network::mqttConnected());
     return true;

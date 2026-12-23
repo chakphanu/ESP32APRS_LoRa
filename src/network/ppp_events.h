@@ -2,9 +2,12 @@
 
 #include <WiFi.h>
 
-// Runs in the event task. True when the VPN has to be set up over the modem.
+// What a modem event asks of the rest of the network.
+enum class ModemEvent : uint8_t { None, Connected, ShareStart, ShareStop };
+
+// Runs in the event task.
 #ifdef PPPOS
-bool onPppEvent(arduino_event_id_t event, const arduino_event_info_t &info);
+ModemEvent onPppEvent(arduino_event_id_t event, const arduino_event_info_t &info);
 #else
-inline bool onPppEvent(arduino_event_id_t, const arduino_event_info_t &) { return false; }
+inline ModemEvent onPppEvent(arduino_event_id_t, const arduino_event_info_t &) { return ModemEvent::None; }
 #endif

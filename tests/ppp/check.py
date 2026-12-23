@@ -12,6 +12,8 @@ sys.dont_write_bytecode = True
 import product
 
 PATCH = "symlink://lib_extra/PPP"
+ADAPTER = ("network/ppp", "network/ppp_link")  # The only units that see the vendor type.
+CLIENTS = ("aprs/telemetry", "network/events", "network/wifi", "web/api", "web/api_about")
 
 
 def check_config():
@@ -47,17 +49,17 @@ def check_build(folder, expected):
     # Inspect the compiler dependencies and the linked application instead.
     if not (folder / "firmware.elf").is_file():
         raise SystemExit(f"Build {folder.name} first (missing firmware.elf in {folder})")
-    for unit in ("aprs/telemetry", "network/wifi", "network/ppp", "web/api"):
+    for unit in ADAPTER + CLIENTS:
         path = folder / "src" / f"{unit}.cpp.d"
         # The adapter is left out of a build without PPP, so it has no dependencies.
-        if not expected and unit == "network/ppp" and not path.is_file():
+        if not expected and unit in ADAPTER and not path.is_file():
             continue
         dep = path.read_text().replace("\\", "/")
-        if expected:
+        if expected and unit in ADAPTER:
             if f"{expected}/src/PPP.h" not in dep:
                 raise SystemExit(f"{folder.name}: {unit}.cpp did not use {expected}")
         elif "/PPP/src/PPP.h" in dep:
-            raise SystemExit(f"{folder.name}: unexpected PPP header")
+            raise SystemExit(f"{folder.name}: unexpected PPP header in {unit}.cpp")
     if expected:
         sources = list(folder.glob("lib*/PPP/PPP.cpp.d"))
         if len(sources) != 1 or f"{expected}/src/PPP.cpp" not in sources[0].read_text().replace("\\", "/"):

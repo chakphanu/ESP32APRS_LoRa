@@ -46,7 +46,6 @@
 #include "config/serial_settings.h"
 #include "network/link.h"
 #include "network/wifi.h"
-#include "network/ppp.h"
 #include "network/ppp_uart.h"
 #include "network/wifi_state.h"
 #ifdef MQTT

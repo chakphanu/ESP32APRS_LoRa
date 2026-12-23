@@ -18,7 +18,7 @@ uint32_t millis() { return now; }
 #ifdef PPPOS
 static int pppDeferred;
 static uint32_t pppDelay;
-pppType pppStatus;
+fw::network::ModemInfo pppStatus;
 void deferPppRestart(uint32_t delayMs)
 {
     ++pppDeferred;
@@ -164,9 +164,12 @@ static void handler()
     post(ARDUINO_EVENT_PPP_CONNECTED);
     assert(!takeRequests().renewVpn);
     WiFi.up = false;
+    post(ARDUINO_EVENT_PPP_GOT_IP);
     post(ARDUINO_EVENT_PPP_LOST_IP);
     post(ARDUINO_EVENT_PPP_DISCONNECTED);
     assert(pppDeferred == 2 && pppDelay == 60000);
+    // The access point shares the modem link while it has an address.
+    assert((WiFi.AP.napt == std::vector<bool>{true, false, false}));
 #endif
 }
 

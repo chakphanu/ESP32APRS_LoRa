@@ -63,7 +63,7 @@ assert guarded == sum(len(re.findall(r"\bserver\.on\(", source)) for name, sourc
 # Addresses, networks and the numbers of the modem leave the device only after login.
 for name, source in text.items():
     if name not in {"api_about.cpp", "api_device.cpp"}:
-        assert not re.search(r"localIP|softAPIP|gatewayIP|dnsIP|macAddress|SSID\(\)|\bim[es]i\b|pppStatus\.ip\b", source), (name, "is open to all")
+        assert not re.search(r"localIP|softAPIP|gatewayIP|dnsIP|macAddress|SSID\(\)|\bim[es]i\b|modemInfo\(", source), (name, "is open to all")
 
 # One check for all, so one behavior for an empty name or password.
 for name, source in text.items():
