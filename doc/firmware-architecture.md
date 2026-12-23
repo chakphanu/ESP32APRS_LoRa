@@ -294,203 +294,33 @@ loop ต่อ byte หลังตรวจ assembly แล้ว รักษ�
 
 ## เงื่อนไขของ build ใน `#if`
 
-โค้ดใน function body อ่านเป็นเส้นทางเดียว: ใช้ค่าคงที่ใน `include/core/features.h`, `FW_HAS_...` ของ profile,
-stub ว่างแบบ inline หรือ `secondRadio()` เงื่อนไขระดับไฟล์ (include, ประกาศ, ตาราง, นิยามทั้งก้อน) ใช้ได้
-เมื่อค่าคงที่แทนไม่ได้ ชั้นทั่วไปไม่รู้จัก feature: สิ่งที่อยู่นอกชั้นส่งเข้ามาเป็นข้อมูล เช่น `ExternalUart` ที่ `main.cpp`
-ส่งให้ `initUarts()` `tests/domain_layout` จำกัดจำนวนเงื่อนไขของ key ที่ล้างแล้ว และห้าม `src/bus` เอ่ยถึงโมเด็ม
+โค้ดอ่านเป็นเส้นทางเดียว ใช้ `#if` เฉพาะเมื่อ library หรือ symbol ไม่มีบน target นั้น หรือ API ต่างกันจนคอมไพล์สองฝั่งไม่ได้
+ลำดับที่เลือกใช้คือ:
 
-function body อ่านเป็นเส้นทางเดียวแล้วเกือบทั้งหมด ที่ยังเหลือใน body คือชื่อบอร์ดและ `FW_IS_BUOY` ของค่าจากโรงงานใน
-`board_defaults.cpp`, `offsetof` ของ RF2 หนึ่งที่, debug และ key ของชิป
+1. `if constexpr` กับค่าใน `include/core/features.h` (`fw::feature`), `include/core/chip.h` (`fw::chip`),
+   `include/display/present.h` (`fw::display`) และ `include/board/profile.h` (`hasFan`, `hasEncoder`, `hasIp5306`, profile)
+2. field ของ config มีครบทุก env ตารางกรองแถวตอนคอมไพล์ด้วย `include/core/table.h`
+3. ไฟล์ทั้งไฟล์ของ feature: `tools/build_parts.py` ไม่คอมไพล์เมื่อไม่มี flag โดย flag ใน `platformio.ini` เป็นต้นทางเดียว
+4. API ที่ต่างตามชิป: header เดียวต่อเรื่อง เช่น `include/board/sleep_wake.h`, `src/commands/bt_port.h`
+5. เลือกบอร์ด: `-DFW_BOARD=<ชื่อ>` ชี้ไฟล์ใน `include/board/profiles/` ตรง ๆ
 
-ตารางนี้นับ `src`, `include` และ `lib/LibAPRS_LoRa` ณ commit `344030c` ไม่นับ include guard และ profile ใน
-`include/board/profiles/` เลขบรรทัดจะเลื่อนตามการแก้โค้ด
+ชั้นทั่วไปไม่รู้จัก feature: `ExternalUart` ส่งจาก `main.cpp` ให้ `initUarts()` และ `tests/domain_layout` ห้าม `src/bus` เอ่ยถึงโมเด็ม
+รวมทั้งจำกัดจำนวนเงื่อนไขของแต่ละ key ไม่ให้เพิ่ม
 
-| key (จำนวน) | ไฟล์:บรรทัด | เหตุที่ยังอยู่ |
-|---|---|---|
-| `OLED` (35) | `include/display/present.h:5,14` | ต้นทาง: ค่าคงที่หรือค่าตั้งต้นของ key |
-|  | `src/display/driver.cpp:1`, `src/display/driver.h:5`, `src/main.cpp:152` | include หรือประกาศที่ต้องมี library/type ของ feature |
-|  | `src/board/i2c.cpp:20,59,78,132`, `src/board/i2c_recovery.cpp:30,109` | helper คู่จริง/ว่างระดับไฟล์ |
-|  | `src/display/boot.cpp:37,289,312`, `src/display/popup.cpp:28`, `src/display/runtime.cpp:19,98,155`, `src/display/screens/gps.cpp:48,69`, `src/display/screens/last_heard.cpp:11,42`, `src/display/screens/packet_count.cpp:11,42`, `src/display/screens/radio.cpp:31,56`, `src/display/screens/sensors.cpp:10,45`, `src/display/screens/statistics.cpp:10,41`, `src/display/screens/system.cpp:43,77`, `src/display/screens/wifi.cpp:11,32`, `src/display/warning.cpp:11` | นิยามระดับไฟล์: function หนึ่งชุดต่อชนิดจอ (API คนละ type) |
-| `RF2` (34) | `include/config/second_radio.h:6`, `include/core/features.h:32` | ต้นทาง: ค่าคงที่หรือค่าตั้งต้นของ key |
-|  | `include/config.h:166,274` | layout ของ struct |
-|  | `src/commands/setting_commands.cpp:378` | offsetof ของ rf1 ซึ่งไม่มีใน struct เมื่อปิด RF2 |
-|  | `src/config/json_fields.cpp:657` | helper คู่จริง/ว่างระดับไฟล์ |
-|  | `src/radio/setup.cpp:34` | ตารางที่อ้าง APRS_init2 ซึ่ง library ประกาศเฉพาะ RF2 |
-|  | `src/config/groups.cpp:17,55`, `src/config/json_fields.cpp:193,203,232,257,294,316,369,492`, `src/settings/digi.cpp:30`, `src/settings/igate.cpp:32`, `src/settings/message.cpp:14`, `src/settings/telemetry.cpp:20`, `src/settings/tracker.cpp:20`, `src/settings/weather.cpp:26` | ตารางของค่าที่บันทึก, AT, JSON และหน้าเว็บ (layout ของ settings) |
-|  | `src/aprs/station.cpp:20`, `src/aprs/telemetry.cpp:97`, `src/aprs/tx.cpp:195`, `src/aprs/weather_report.cpp:32` | helper คู่จริง/ว่างระดับไฟล์ |
-|  | `lib/LibAPRS_LoRa/radio_rf2.cpp:3` | ทั้งไฟล์ถูกตัดออก (driver หรือโค้ดที่ต้องมี library) |
-|  | `lib/LibAPRS_LoRa/LibAPRSesp.h:84`, `lib/LibAPRS_LoRa/radio_internal.h:125,142` | ประกาศและ stub ของวิทยุตัวที่สอง กับรายการวิทยุของ build |
-|  | `lib/LibAPRS_LoRa/LibAPRS.cpp:13,322`, `lib/LibAPRS_LoRa/radio_init.cpp:297` | นิยามระดับไฟล์ของวิทยุตัวที่สองที่เรียกฟังก์ชัน static ในไฟล์นั้น ย้ายออกต้องเปิดฟังก์ชันเพิ่ม |
-| `FW_HAS_DISPLAY` (22) | `src/config/groups.cpp:77`, `src/settings/system.cpp:106,136` | ตารางของค่าที่บันทึก, AT, JSON และหน้าเว็บ (layout ของ settings) |
-|  | `src/display/compass.h:5`, `src/display/fonts.h:5`, `src/display/queue_internal.h:6`, `src/display/ui.h:15` | include หรือประกาศที่ต้องมี library/type ของ feature |
-|  | `src/display/compass.cpp:4`, `src/display/fonts.cpp:4`, `src/display/popup.cpp:3`, `src/display/queue.cpp:4`, `src/display/runtime.cpp:13,177`, `src/display/screens/gps.cpp:3`, `src/display/screens/last_heard.cpp:3`, `src/display/screens/packet_count.cpp:3`, `src/display/screens/radio.cpp:3`, `src/display/screens/sensors.cpp:3`, `src/display/screens/statistics.cpp:3`, `src/display/screens/system.cpp:3`, `src/display/screens/wifi.cpp:3`, `src/display/warning.cpp:3` | ทั้งไฟล์ถูกตัดออก (driver หรือโค้ดที่ต้องมี library) |
-| `FW_HAS_AXP2101` (20) | `include/board/profile.h:72` | ต้นทาง: ค่าคงที่หรือค่าตั้งต้นของ key |
-|  | `src/main.cpp:74`, `src/sensors/i2c/axp2101.cpp:4`, `src/sensors/i2c/axp2101.h:16`, `include/board/pmu.h:5`, `include/board/pmu_bus.h:13,25`, `include/board/pmu_state.h:10,17`, `include/board/power.h:10` | include หรือประกาศที่ต้องมี library/type ของ feature |
-|  | `src/board/power.cpp:223`, `src/display/screens/system.cpp:23`, `src/sensors/binding.cpp:20`, `src/sensors/sensor.cpp:28` | helper คู่จริง/ว่างระดับไฟล์ |
-|  | `src/board/battery_voltage.cpp:11`, `src/board/pmu_bus.cpp:4`, `src/board/pmu_rails.cpp:11`, `src/board/pmu_state.cpp:4,12`, `src/board/power.cpp:15` | นิยามระดับไฟล์ที่มีเฉพาะชิ้นส่วนนั้น |
-| `PPPOS` (18) | `include/core/features.h:18` | ต้นทาง: ค่าคงที่หรือค่าตั้งต้นของ key |
-|  | `include/config.h:474` | layout ของ struct |
-|  | `include/network/ppp_link.h:6`, `include/network/ppp_uart.h:7` | include หรือประกาศที่ต้องมี library/type ของ feature |
-|  | `src/commands/setting_commands.cpp:299`, `src/config/groups.cpp:65`, `src/config/json_fields.cpp:445`, `src/settings/hardware.cpp:138,174` | ตารางของค่าที่บันทึก, AT, JSON และหน้าเว็บ (layout ของ settings) |
-|  | `src/network/ppp_control.h:5`, `src/network/ppp_events.h:6` | ประกาศของจริงคู่กับ stub ว่าง (ต้นทางของ API นั้น) |
-|  | `src/network/ppp.cpp:3`, `src/network/ppp_events.cpp:5`, `src/network/ppp_link.cpp:4` | ทั้งไฟล์ถูกตัดออก (driver หรือโค้ดที่ต้องมี library) |
-|  | `src/config/defaults.cpp:28`, `src/config/json_fields.cpp:647`, `src/config/serial_settings.cpp:31`, `src/web/api_about.cpp:62` | helper คู่จริง/ว่างระดับไฟล์ |
-| `ST7735_160x80` (17) | `include/display/present.h:5` | ต้นทาง: ค่าคงที่หรือค่าตั้งต้นของ key |
-|  | `src/display/driver.h:47`, `src/display/popup_layout.h:81`, `src/main.cpp:160` | include หรือประกาศที่ต้องมี library/type ของ feature |
-|  | `src/settings/system.cpp:110` | ตารางของค่าที่บันทึก, AT, JSON และหน้าเว็บ (layout ของ settings) |
-|  | `src/board/i2c_recovery.cpp:115` | helper คู่จริง/ว่างระดับไฟล์ |
-|  | `src/display/boot.cpp:9,178,322`, `src/display/screens/gps.cpp:205`, `src/display/screens/last_heard.cpp:133`, `src/display/screens/packet_count.cpp:130`, `src/display/screens/radio.cpp:112`, `src/display/screens/sensors.cpp:88`, `src/display/screens/statistics.cpp:107`, `src/display/screens/system.cpp:148`, `src/display/screens/wifi.cpp:99` | นิยามระดับไฟล์: function หนึ่งชุดต่อชนิดจอ (API คนละ type) |
-| `MQTT` (16) | `include/core/features.h:6` | ต้นทาง: ค่าคงที่หรือค่าตั้งต้นของ key |
-|  | `include/config.h:502` | layout ของ struct |
-|  | `src/network/mqtt_link.h:5`, `include/network/mqtt.h:3` | ประกาศของจริงคู่กับ stub ว่าง (ต้นทางของ API นั้น) |
-|  | `src/main.cpp:53,428` | include หรือประกาศที่ต้องมี library/type ของ feature |
-|  | `src/commands/setting_commands.cpp:320`, `src/config/groups.cpp:46`, `src/config/json_fields.cpp:467`, `src/settings/hardware.cpp:76`, `src/web/api_settings.cpp:79` | ตารางของค่าที่บันทึก, AT, JSON และหน้าเว็บ (layout ของ settings) |
-|  | `src/network/mqtt.cpp:3`, `src/settings/mqtt.cpp:4` | ทั้งไฟล์ถูกตัดออก (driver หรือโค้ดที่ต้องมี library) |
-|  | `src/aprs/task.cpp:53`, `src/aprs/weather_report.cpp:26`, `src/config/defaults.cpp:13` | helper คู่จริง/ว่าง: อ่าน field หรือเรียก library ที่ไม่มีเมื่อปิด feature |
-| `FW_HAS_AXP152` (16) | `include/board/profile.h:75` | ต้นทาง: ค่าคงที่หรือค่าตั้งต้นของ key |
-|  | `src/main.cpp:76`, `include/board/pmu.h:10`, `include/board/pmu_bus.h:13,19,25`, `include/board/pmu_state.h:10`, `include/board/power.h:8` | include หรือประกาศที่ต้องมี library/type ของ feature |
-|  | `src/board/pmu_bus.cpp:4,9`, `src/board/pmu_state.cpp:4`, `src/board/power.cpp:15,32,111,399,496` | นิยามระดับไฟล์ที่มีเฉพาะชิ้นส่วนนั้น |
-| `LOG_FILE` (15) | `include/core/features.h:12` | ต้นทาง: ค่าคงที่หรือค่าตั้งต้นของ key |
-|  | `src/web/log_page.h:11`, `include/commands/log_commands.h:8`, `include/storage/log.h:5` | ประกาศของจริงคู่กับ stub ว่าง (ต้นทางของ API นั้น) |
-|  | `src/storage/log_format.h:3` | include หรือประกาศที่ต้องมี library/type ของ feature |
-|  | `src/commands/setting_commands.cpp:296`, `src/config/groups.cpp:74`, `src/settings/system.cpp:80,133` | ตารางของค่าที่บันทึก, AT, JSON และหน้าเว็บ (layout ของ settings) |
-|  | `src/commands/log_commands.cpp:1`, `src/storage/log.cpp:3`, `src/storage/log_format.cpp:1`, `src/storage/log_ring.cpp:1`, `src/storage/log_store.cpp:1`, `src/web/log_page.cpp:1` | ทั้งไฟล์ถูกตัดออก (driver หรือโค้ดที่ต้องมี library) |
-| `SSD1306_72x40` (15) | `src/display/driver.h:9,24`, `src/display/popup_layout.h:143` | include หรือประกาศที่ต้องมี library/type ของ feature |
-|  | `src/display/boot.cpp:39,291`, `src/display/screens/gps.cpp:24,48`, `src/display/screens/last_heard.cpp:11`, `src/display/screens/packet_count.cpp:11`, `src/display/screens/radio.cpp:31`, `src/display/screens/sensors.cpp:10`, `src/display/screens/statistics.cpp:10`, `src/display/screens/system.cpp:43`, `src/display/screens/wifi.cpp:11`, `src/display/warning.cpp:21` | นิยามระดับไฟล์: function หนึ่งชุดต่อชนิดจอ (API คนละ type) |
-| `BLUETOOTH` (14) | `include/core/features.h:26` | ต้นทาง: ค่าคงที่หรือค่าตั้งต้นของ key |
-|  | `src/web/api_dashboard.cpp:38`, `include/config.h:148` | layout ของ struct |
-|  | `include/commands/bt.h:6` | ประกาศของจริงคู่กับ stub ว่าง (ต้นทางของ API นั้น) |
-|  | `src/main.cpp:263` | include หรือประกาศที่ต้องมี library/type ของ feature |
-|  | `src/commands/setting_commands.cpp:107`, `src/config/groups.cpp:50`, `src/config/json_fields.cpp:427`, `src/settings/hardware.cpp:79`, `src/settings/wifi.cpp:83,149` | ตารางของค่าที่บันทึก, AT, JSON และหน้าเว็บ (layout ของ settings) |
-|  | `src/commands/bt.cpp:3` | ทั้งไฟล์ถูกตัดออก (driver หรือโค้ดที่ต้องมี library) |
-|  | `src/config/defaults.cpp:43`, `src/web/api_dashboard.cpp:52` | helper คู่จริง/ว่าง: อ่าน field หรือเรียก library ที่ไม่มีเมื่อปิด feature |
-| `FW_IS_BUOY` (13) | `include/board/profile.h:93` | ต้นทาง: ค่าคงที่หรือค่าตั้งต้นของ key |
-|  | `src/app/input.h:5`, `src/app/power_lifecycle.h:10`, `include/board/battery.h:6`, `include/board/led.h:10` | include หรือประกาศที่ต้องมี library/type ของ feature |
-|  | `src/config/board_defaults.cpp:179` | ค่าจากโรงงานของบอร์ด (ตามแผน board profiles) |
-|  | `src/app/input.cpp:44`, `src/app/power_lifecycle.cpp:616,718`, `src/board/battery.cpp:15,29,126`, `src/board/led.cpp:8` | นิยามระดับไฟล์ที่มีเฉพาะ BUOY หรือเฉพาะบอร์ดอื่น |
-| `SDCARD` (11) | `include/core/features.h:39` | ต้นทาง: ค่าคงที่หรือค่าตั้งต้นของ key |
-|  | `src/web/api_dashboard.cpp:19`, `src/web/api_files.cpp:18`, `include/storage/sd.h:3` | include หรือประกาศที่ต้องมี library/type ของ feature |
-|  | `src/storage/sd.cpp:3` | ทั้งไฟล์ถูกตัดออก (driver หรือโค้ดที่ต้องมี library) |
-|  | `src/main.cpp:133`, `src/web/api_dashboard.cpp:71`, `src/web/api_files.cpp:29,76,124,197` | helper คู่จริง/ว่าง: อ่าน field หรือเรียก library ที่ไม่มีเมื่อปิด feature |
-| `FW_HAS_IP5306` (7) | `include/board/profile.h:78` | ต้นทาง: ค่าคงที่หรือค่าตั้งต้นของ key |
-|  | `src/board/i2c.cpp:8`, `src/board/i2c_recovery.cpp:8`, `src/drivers/ip5306.cpp:8` | include หรือประกาศที่ต้องมี library/type ของ feature |
-|  | `src/board/i2c.cpp:59,90`, `src/board/i2c_recovery.cpp:46` | helper คู่จริง/ว่างระดับไฟล์ |
-| `PCF85063` (5) | `src/drivers/pcf85063.cpp:7` | ทั้งไฟล์ถูกตัดออก (driver หรือโค้ดที่ต้องมี library) |
-|  | `include/pcf85063.h:23` | ประกาศของจริงคู่กับ stub ว่าง (ต้นทางของ API นั้น) |
-|  | `src/board/boot.cpp:9,47`, `include/board/boot.h:5` | นิยามระดับไฟล์ที่มีเฉพาะชิ้นส่วนนั้น |
-| `NO_WIREGUARD` (4) | `include/core/features.h:45` | ต้นทาง: ค่าคงที่หรือค่าตั้งต้นของ key |
-|  | `src/config/groups.cpp:43` | ตารางของค่าที่บันทึก, AT, JSON และหน้าเว็บ (layout ของ settings) |
-|  | `src/network/wireguard_vpn.cpp:12`, `src/settings/vpn.cpp:4` | ทั้งไฟล์ถูกตัดออก (driver หรือโค้ดที่ต้องมี library) |
-| `FW_HAS_FAN` (4) | `include/board/profile.h:84` | ต้นทาง: ค่าคงที่หรือค่าตั้งต้นของ key |
-|  | `src/board/fan_pwm.cpp:4`, `src/sensors/fan.cpp:14` | ทั้งไฟล์ถูกตัดออก (driver หรือโค้ดที่ต้องมี library) |
-|  | `src/web/api_dashboard.cpp:81` | helper คู่จริง/ว่างระดับไฟล์ |
-| `NV3022B3` (4) | `src/display/boot.cpp:11`, `src/display/driver.h:47,61`, `src/main.cpp:160` | รุ่นของ panel: ค่าและ helper ระดับไฟล์ของ driver จอ |
-| `STRIP_PIN` (4) | `include/board/status_pixel.h:7` | ต้นทาง: ค่าคงที่หรือค่าตั้งต้นของ key |
-|  | `src/gnss/task.cpp:152`, `src/main.cpp:82,120` | helper คู่จริง/ว่างระดับไฟล์ |
-| `SH1106` (3) | `src/display/driver.cpp:15`, `src/display/driver.h:18`, `src/main.cpp:153` | driver ของจออีกตระกูล: include, object และ helper คู่ระดับไฟล์ |
-| `FW_HAS_ENCODER` (3) | `include/board/profile.h:87` | ต้นทาง: ค่าคงที่หรือค่าตั้งต้นของ key |
-|  | `src/app/encoder.cpp:4`, `src/app/encoder.h:7` | ทั้งไฟล์ถูกตัดออก (driver หรือโค้ดที่ต้องมี library) |
-| `BUOY` (2) | `include/board/profile.h:55,61` | ต้นทาง: ค่าคงที่หรือค่าตั้งต้นของ key |
-| `BOARD_HAS_PSRAM` (2) | `include/core/features.h:52` | ต้นทาง: ค่าคงที่หรือค่าตั้งต้นของ key |
-|  | `src/app/packet_storage.cpp:11` | helper คู่: psramAddToHeap ขึ้นกับ sdkconfig ด้วย |
-| `FW_HAS_PIXELS` (2) | `include/board/profile.h:90` | ต้นทาง: ค่าคงที่หรือค่าตั้งต้นของ key |
-|  | `src/main.cpp:82` | include หรือประกาศที่ต้องมี library/type ของ feature |
-| `FW_HAS_BATTERY_ADC` (2) | `include/board/profile.h:81` | ต้นทาง: ค่าคงที่หรือค่าตั้งต้นของ key |
-|  | `src/sensors/binding.cpp:25` | helper คู่จริง/ว่างระดับไฟล์ |
-| `LORA_TRACKER` (2) | `include/board/profile.h:13` | ต้นทาง: ค่าคงที่หรือค่าตั้งต้นของ key |
-|  | `src/config/board_defaults.cpp:115` | ค่าจากโรงงานที่ไม่ใช่ hardware (ตามแผน board profiles) |
-| `NAWS4` (2) | `include/board/profile.h:45` | ต้นทาง: ค่าคงที่หรือค่าตั้งต้นของ key |
-|  | `src/config/board_defaults.cpp:132` | ค่าจากโรงงานที่ไม่ใช่ hardware (ตามแผน board profiles) |
-| `BV5DJ_BOARD` (2) | `include/board/profile.h:47` | ต้นทาง: ค่าคงที่หรือค่าตั้งต้นของ key |
-|  | `src/config/board_defaults.cpp:174` | ค่าจากโรงงานที่ไม่ใช่ hardware (ตามแผน board profiles) |
+ตารางนี้นับบรรทัด `#if`/`#ifdef`/`#ifndef`/`#elif` ใน `src`, `include` และ `lib/LibAPRS_LoRa` รวม 162 บรรทัด
+(เดิม 418 ที่ `67d7ec4`)
 
-ชั้นทั่วไปที่ยังรู้จัก feature (`include/core/features.h` เป็นต้นทางโดยตั้งใจ):
+| กลุ่ม | จำนวน | ไฟล์ (จำนวน) | เหตุที่ยังอยู่ |
+|---|---|---|---|
+| ต้นทาง: แปลง -D flag หรือค่าตั้งต้นเป็น constexpr | 30 | `include/aprs/history.h` (2), `include/board/boot_pin.h` (1), `include/board/profile.h` (5), `include/board/profiles/aprs_lora_dongle.h` (1), `include/board/status_pixel.h` (1), `include/bus/serial_target.h` (2), `include/core/chip.h` (2), `include/core/features.h` (10), `include/display/present.h` (5), `lib/LibAPRS_LoRa/KISS.h` (1) | ที่เดียวที่ flag กลายเป็นค่าของ C++ |
+| PMU AXP152 กับ AXP2101 | 21 | `include/board/pmu.h` (2), `include/board/pmu_state.h` (2), `include/board/power.h` (2), `src/board/battery_voltage.cpp` (1), `src/board/pmu_bus.cpp` (2), `src/board/pmu_rails.cpp` (1), `src/board/pmu_state.cpp` (2), `src/board/power.cpp` (6), `src/main.cpp` (2), `src/sensors/binding.cpp` (1) | library XPowersLib มีเฉพาะบอร์ดที่มี PMU และ API ของสองชิปต่างกัน |
+| ชิป, ESP-IDF, toolchain | 48 | `include/board/sleep_wake.h` (3), `include/main.h` (1), `lib/LibAPRS_LoRa/LibAPRS.cpp` (4), `src/app/packet_storage.cpp` (1), `src/board/adc_driver.cpp` (4), `src/board/bus_pins.cpp` (3), `src/board/digital_input.cpp` (4), `src/board/ipc_stack.cpp` (1), `src/board/tsens.cpp` (7), `src/bus/i2c.cpp` (4), `src/bus/uart.cpp` (3), `src/commands/bt_port.h` (2), `src/config/boot.cpp` (2), `src/config/defaults.cpp` (1), `src/main.cpp` (1), `src/settings/pins.h` (7) | symbol, header หรือชนิดที่ target อื่นไม่มี |
+| จอ | 14 | `src/display/boot.cpp` (3), `src/display/driver.cpp` (2), `src/display/driver.h` (3), `src/display/runtime.cpp` (2), `src/display/warning.cpp` (1), `src/main.cpp` (3) | library และ object ของจอมีเฉพาะชนิดนั้น รวมถึง guard ทั้งไฟล์ที่ host test พึ่ง |
+| feature ของ platformio.ini | 36 | `include/commands/bt.h` (1), `include/commands/log_commands.h` (1), `include/network/mqtt.h` (1), `include/network/ppp_link.h` (1), `include/network/ppp_uart.h` (1), `include/pcf85063.h` (1), `include/storage/log.h` (1), `include/storage/sd.h` (1), `lib/LibAPRS_LoRa/LibAPRS.cpp` (2), `lib/LibAPRS_LoRa/LibAPRSesp.h` (1), `lib/LibAPRS_LoRa/radio_init.cpp` (1), `lib/LibAPRS_LoRa/radio_internal.h` (2), `lib/LibAPRS_LoRa/radio_rf2.cpp` (1), `src/aprs/tx.cpp` (1), `src/commands/log_commands.cpp` (1), `src/drivers/pcf85063.cpp` (1), `src/main.cpp` (3), `src/network/mqtt_link.h` (1), `src/network/ppp_control.h` (1), `src/network/ppp_events.cpp` (1), `src/network/ppp_events.h` (1), `src/network/wireguard_vpn.cpp` (1), `src/radio/setup.cpp` (1), `src/web/api_dashboard.cpp` (2), `src/web/api_files.cpp` (5), `src/web/log_page.cpp` (1), `src/web/log_page.h` (1) | library ที่บาง env ไม่มี (SD, PubSubClient), คู่จริง/ว่างใน header, และไฟล์ที่ host test คอมไพล์โดยไม่มี flag |
+| อื่น ๆ | 13 | `include/board/battery.h` (1), `lib/LibAPRS_LoRa/KISS.cpp` (2), `src/board/battery.cpp` (3), `src/config/boot.cpp` (1), `src/config/defaults.cpp` (1), `src/gnss/task.cpp` (1), `src/main.cpp` (2), `src/sensors/binding.cpp` (1), `src/sensors/fan.cpp` (1) | ตัวเลือกของผู้ใช้ (STRIP_PIN, BUOY), object ที่มีเฉพาะบางบอร์ด, ค่า debug level |
 
-- bus: ไม่มี
-- config: `config.h` (field ของ RF2, PPPOS, MQTT, BLUETOOTH), `defaults.cpp`, `groups.cpp`, `json_fields.cpp`,
-  `serial_settings.cpp` (PPPOS อ่าน UART ของโมเด็ม), `board_defaults.cpp` (BUOY และชื่อบอร์ดสามชื่อ)
-- board: `i2c.cpp` และ `i2c_recovery.cpp` (helper คู่ของจอและ IP5306), `power.cpp`, `pmu_*.cpp`,
-  `battery_voltage.cpp` (AXP), `battery.cpp` และ `led.cpp` (BUOY), `boot.cpp` (PCF85063), `fan_pwm.cpp` (FAN ทั้งไฟล์)
-
-key ของชิป, ESP-IDF และ toolchain (เลือกโค้ดตามชิปหรือรุ่น library ยังไม่ได้ตรวจทีละที่ว่ารวมได้หรือไม่):
-
-| key (จำนวน) | ไฟล์:บรรทัด |
-|---|---|
-| `ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED` (1) | `src/board/adc_driver.cpp:34` |
-| `ADC_CALI_SCHEME_LINE_FITTING_SUPPORTED` (1) | `src/board/adc_driver.cpp:43` |
-| `ARDUINO_ARCH_ESP32` (1) | `src/settings/pins.h:49` |
-| `ARDUINO_USB_CDC_ON_BOOT` (6) | `src/board/bus_pins.cpp:15,122`, `src/bus/uart.cpp:575,677`, `src/config/defaults.cpp:273`, `include/bus/serial_target.h:11` |
-| `ARDUINO_USB_DFU_ON_BOOT` (2) | `src/board/bus_pins.cpp:15,122` |
-| `ARDUINO_USB_MODE` (3) | `src/board/bus_pins.cpp:15,122`, `src/bus/uart.cpp:691` |
-| `ARDUINO_USB_MSC_ON_BOOT` (2) | `src/board/bus_pins.cpp:15,122` |
-| `CONFIG_ADC_ONESHOT_FORCE_USE_ADC2_ON_C3` (1) | `src/board/adc_driver.cpp:23` |
-| `CONFIG_ESPTOOLPY_FLASHMODE_QIO` (1) | `src/settings/pins.h:17` |
-| `CONFIG_ESP_SLEEP_GPIO_RESET_WORKAROUND` (2) | `lib/LibAPRS_LoRa/LibAPRS.cpp:2,141` |
-| `CONFIG_FREERTOS_UNICORE` (3) | `src/board/digital_input.cpp:10,165`, `src/board/ipc_stack.cpp:31` |
-| `CONFIG_IDF_TARGET_ESP32` (18) | `src/board/adc_driver.cpp:59`, `src/board/tsens.cpp:16,78,91,92`, `src/commands/bt.cpp:8,18,50`, `src/commands/setting_commands.cpp:114`, `src/config/defaults.cpp:49`, `src/config/json_fields.cpp:434`, `src/main.cpp:263`, `src/settings/pins.h:49`, `src/settings/wifi.cpp:90,99,122,136`, `include/config.h:156` |
-| `CONFIG_IDF_TARGET_ESP32C3` (3) | `src/board/adc_driver.cpp:23`, `src/settings/pins.h:33`, `lib/LibAPRS_LoRa/LibAPRS.cpp:36` |
-| `CONFIG_IDF_TARGET_ESP32C6` (3) | `src/bus/i2c.cpp:65`, `src/settings/pins.h:37`, `lib/LibAPRS_LoRa/LibAPRS.cpp:36` |
-| `CONFIG_IDF_TARGET_ESP32S3` (4) | `src/config/boot.cpp:8,21`, `src/settings/pins.h:41`, `lib/LibAPRS_LoRa/LibAPRS.cpp:38` |
-| `CONFIG_SPIRAM_BOOT_INIT` (1) | `src/app/packet_storage.cpp:11` |
-| `CONFIG_SPIRAM_MODE_OCT` (1) | `src/settings/pins.h:24` |
-| `CONFIG_SPIRAM_USE_CAPS_ALLOC` (1) | `src/app/packet_storage.cpp:11` |
-| `CONFIG_SPIRAM_USE_MALLOC` (1) | `src/app/packet_storage.cpp:11` |
-| `ESP_ARDUINO_VERSION` (3) | `src/bus/uart.cpp:29,161`, `include/bus/serial_target.h:18` |
-| `ESP_IDF_VERSION` (1) | `src/bus/i2c.cpp:32` |
-| `ESP_IDF_VERSION_VAL` (1) | `src/bus/i2c.cpp:32` |
-| `MBEDTLS_MD5_ALT` (1) | `include/main.h:152` |
-| `SOC_HP_I2C_NUM` (1) | `src/bus/i2c.cpp:36` |
-| `SOC_I2C_NUM` (3) | `src/bus/i2c.cpp:33`, `src/config/json_fields.cpp:377,752` |
-| `SOC_PM_SUPPORT_RTC_SLOW_MEM_PD` (1) | `src/app/power_lifecycle.cpp:523` |
-| `SOC_TEMP_SENSOR_SUPPORTED` (6) | `src/board/tsens.cpp:9,16,40,78,91,103` |
-| `SOC_UART_HP_NUM` (1) | `src/bus/uart.cpp:29` |
-| `SOC_UART_LP_NUM` (1) | `src/bus/uart.cpp:161` |
-| `SOC_UART_NUM` (3) | `src/bus/uart.cpp:29`, `src/config/json_fields.cpp:397,757` |
-| `USB_INT_PHY0_DM_GPIO_NUM` (1) | `src/board/bus_pins.cpp:121` |
-| `__XTENSA__` (12) | `src/app/diag.cpp:28`, `src/app/maintenance.cpp:55`, `src/app/power_lifecycle.cpp:6,207,522,533,548,604`, `src/app/task_lifecycle.cpp:15,33`, `include/board/boot_pin.h:4`, `include/main.h:241` |
-| `__cplusplus` (8) | `src/network/wireguard_vpn.cpp:34,222`, `include/main.h:147,166`, `include/webservice.h:41,46`, `include/wireguard_vpn.h:5,53` |
-| `__has_include` (3) | `src/board/digital_input.cpp:13,110`, `src/settings/pins.h:5` |
-| `configSUPPORT_STATIC_ALLOCATION` (7) | `src/board/adc.cpp:27,53,72,331`, `src/board/tsens.cpp:16,78,91` |
-| `configUSE_MUTEXES` (7) | `src/board/adc.cpp:27,53,72,331`, `src/board/tsens.cpp:16,78,91` |
-
-ชื่อบอร์ด (ที่เดียวต่อชื่อ คือสายเลือก profile):
-
-| key (จำนวน) | ไฟล์:บรรทัด |
-|---|---|
-| `APRS_LORA_DONGLE` (1) | `include/board/profile.h:43` |
-| `APRS_LORA_HT` (1) | `include/board/profile.h:41` |
-| `ESP32C3_MINI` (1) | `include/board/profile.h:15` |
-| `ESP32_C6_DEVKIT` (1) | `include/board/profile.h:9` |
-| `ESP32_DIY_LoRa_GPS` (1) | `include/board/profile.h:29` |
-| `ESP32_SH1106` (1) | `include/board/profile.h:19` |
-| `HELTEC_HTIT_TRACKER` (1) | `include/board/profile.h:39` |
-| `HELTEC_V3_GPS` (1) | `include/board/profile.h:37` |
-| `HT_CT62` (1) | `include/board/profile.h:11` |
-| `OWN_BOARD` (1) | `include/board/profile.h:49` |
-| `TTGO_LORA32_V1` (1) | `include/board/profile.h:21` |
-| `TTGO_LORA32_V1_6` (1) | `include/board/profile.h:23` |
-| `TTGO_LORA32_V21` (1) | `include/board/profile.h:25` |
-| `TTGO_T1` (1) | `include/board/profile.h:17` |
-| `TTGO_T_Beam_V1_2` (1) | `include/board/profile.h:27` |
-| `T_BEAM_S3_1W` (1) | `include/board/profile.h:35` |
-| `T_BEAM_S3_BPF` (1) | `include/board/profile.h:33` |
-| `T_BEAM_S3_SUPREME` (1) | `include/board/profile.h:31` |
-
-ค่าปรับแต่ง, debug และ `#if 0` (ยังไม่ได้ตรวจว่ารวมได้หรือไม่):
-
-| key (จำนวน) | ไฟล์:บรรทัด |
-|---|---|
-| `BOOT_PIN` (1) | `include/board/boot_pin.h:3` |
-| `CORE_DEBUG_LEVEL` (4) | `src/config/boot.cpp:71`, `src/config/defaults.cpp:272`, `src/network/wifi.cpp:274,459` |
-| `CUSTOM_FRAME_SIZE` (1) | `lib/LibAPRS_LoRa/AX25.h:15` |
-| `DEBUG` (3) | `src/storage/log.cpp:188,194,205` |
-| `KISS_RX_WITH_FCS` (3) | `lib/LibAPRS_LoRa/KISS.cpp:6,47`, `lib/LibAPRS_LoRa/KISS.h:7` |
-| `PKGLISTSIZE` (1) | `include/aprs/history.h:17` |
-| `TLMLISTSIZE` (1) | `include/aprs/history.h:13` |
-| `VHF` (1) | `include/board/profiles/aprs_lora_dongle.h:12` |
-| `WG_CLIENT_PRIVATE_KEY` (1) | `src/network/wireguard_vpn.cpp:48` |
-| `WG_PEER_PUBLIC_KEY` (1) | `src/network/wireguard_vpn.cpp:48` |
-| `_PROTOCOL_KISS` (1) | `lib/LibAPRS_LoRa/KISS.h:1` |
+ที่ลดต่อได้แต่ต้องแก้ host test ด้วย: guard ทั้งไฟล์ที่ย้ายไป `build_parts.py` ได้,
+`src/web/api_files.cpp` กับการ์ด SD หลัง interface เดียว และ PMU หลัง interface ต่อชิป
 
 ## วิทยุ RF1 และ RF2
 
