@@ -18,3 +18,8 @@ for chip in -DCONFIG_IDF_TARGET_ESP32 -DCONFIG_IDF_TARGET_ESP32S3; do
         test.cpp ../../src/commands/bt.cpp ../../src/aprs/telemetry_owner.cpp "$tmp/WString.cpp" "$tmp/Stream.cpp" "$tmp/Print.cpp" "$tmp/noniso.o" -o "$tmp/test"
     "$tmp/test"
 done
+# The stream under the port of the BLE chips, as the library has it.
+nus=../../lib_extra/NuS-NimBLE-Serial/src
+"${CXX:-c++}" -std=gnu++2b -Os -pthread -Inus_mock -I../serial/mock -I"$tmp" -I"$nus" \
+    nus_stream.cpp "$nus/NuStream.cpp" "$tmp/WString.cpp" "$tmp/Stream.cpp" "$tmp/Print.cpp" "$tmp/noniso.o" -o "$tmp/nus"
+"$tmp/nus"

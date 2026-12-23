@@ -4,6 +4,11 @@ What changes for users, and what to check after an update. Newest first.
 
 ## Unreleased
 
+### Bluetooth stopped after an empty write
+
+A phone or any other device that wrote an empty value to the BLE port could stop Bluetooth
+until the next restart. An empty write is now ignored.
+
 ### TNC2 over Bluetooth reads lines
 
 In the TNC2 mode a packet now ends at CR or LF, or after a second without a byte from an app

@@ -33,6 +33,10 @@ void NordicUARTStream::onWrite(
     NimBLECharacteristic *pCharacteristic,
     NimBLEConnInfo &connInfo)
 {
+    // An empty write holds nothing, so no read() would give dataConsumed back.
+    if (pCharacteristic->getLength() == 0)
+        return;
+
     // Wait for previous data to get consumed
     dataConsumed.acquire();
 
