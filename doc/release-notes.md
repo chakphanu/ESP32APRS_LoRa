@@ -25,6 +25,11 @@ last value was sent once more. It now stays left out until it gives a new readin
 In AIS mode a good message could be cut short or lost when a part of it looked like its end.
 A message now ends where its sender ends it.
 
+### DROP after a buoy slept on an empty battery
+
+Packets that still waited to be sent when a buoy went to sleep on an empty battery were not
+counted. They now count as DROP in the next telemetry report.
+
 ### The uptime on the web pages
 
 The uptime on the dashboard began again from 0 after 49.7 days. It now keeps counting, from the

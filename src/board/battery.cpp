@@ -15,6 +15,7 @@
 #if FW_IS_BUOY
 #include "app/restart.h"
 #include "aprs/telemetry.h"
+#include "aprs/tx.h"
 #include "board/pmu_bus.h"
 #include "board/power_state.h"
 #include "config.h"
@@ -56,6 +57,7 @@ void cutPower(BatteryShutdown shutdown)
     {
         esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL); // No packet and no button: the battery is empty.
         esp_sleep_enable_timer_wakeup(600 * uS_TO_S_FACTOR);
+        keepLostInSleep();
         keepTelemetryCounts();
         esp_deep_sleep_start();
     }
