@@ -9,14 +9,29 @@
 */
 
 #include "devices.h"
-#include "modbus.h"
+#include "sensor_drivers.h"
 #include "bus/uart.h"
 #include "sensors/lifecycle.h"
 #include <Arduino.h>
 #include <ModbusMaster.h>
 #include <bitset>
 
-extern ModbusMaster modbus;
+ModbusMaster modbus; // Only the sensor worker, and the boot before it.
+
+namespace fw::sensor::registers {
+
+// The plain registers, of 16 bits on the first port and of 32 on the second.
+const ModbusDriver driver = {
+    [](unsigned index, uint16_t address) {
+        return ModbusQuery{uint16_t(address / 1000), uint16_t(address % 1000),
+                           uint16_t(index ? 2 : 1)};
+    },
+    [](unsigned index, uint16_t) {
+        return index ? ModbusMeasurement{0, 1} : ModbusMeasurement{0};
+    },
+};
+
+} // namespace fw::sensor::registers
 
 namespace {
 
@@ -224,7 +239,12 @@ bool fw::sensor::readModbusSensor(const Reading &reading)
     const auto &inputs = reading.inputs;
     const int row = reading.trigger();
     const auto &sensor = inputs.sensor[row];
-    const ModbusQuery query = modbusQuery(sensor.port, sensor.address);
+    const Family family = familyOfPort(sensor.port);
+    const ModbusDriver *const driver = family == Family::none ? nullptr : modbusDrivers[unsigned(family)];
+    if (!driver)
+        return false;
+    const unsigned index = portIndex(family, sensor.port);
+    const ModbusQuery query = driver->query(index, sensor.address);
     if (!query.valid())
         return false;
 
@@ -236,14 +256,14 @@ bool fw::sensor::readModbusSensor(const Reading &reading)
     if (!readRegisters(query))
         return false;
 
-    const bool generic = sensor.port == PORT_MODBUS_16 || sensor.port == PORT_MODBUS_32;
+    const bool generic = families[unsigned(family)].address == AddressKind::Register;
     if (generic && !reading.accepts(row))
         return false;
     for (int i = generic ? row : 0; i < (generic ? row + 1 : SENSOR_NUMBER); ++i)
     {
         if (!reading.accepts(i))
             continue;
-        const ModbusMeasurement measurement = modbusMeasurement(sensor.port, inputs.sensor[i].type);
+        const ModbusMeasurement measurement = driver->measurement(index, inputs.sensor[i].type);
         if (measurement.firstRegister < 0)
             continue;
         const uint16_t first = modbus.getResponseBuffer(measurement.firstRegister);

@@ -14,6 +14,8 @@ import re
 import sys
 import tomllib
 
+import product_sensors
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 # What a product reads of an env.
 OPTIONS = ("custom_board", "custom_features", "custom_sensors", "custom_firmware_name", "custom_shipping",
@@ -581,8 +583,9 @@ def parts_header(catalog, plan):
 
 
 # What the C++ sources read of the plan: (file name, function(catalog, plan) giving its text).
-HEADERS = (("product_parts.h", parts_header),)
-
+HEADERS = (("product_parts.h", parts_header),
+           ("sensor_families.h", lambda catalog, plan: product_sensors.family_header(catalog)),
+           ("sensor_drivers.h", product_sensors.driver_header))
 
 
 def generate(catalog, plan, folder):

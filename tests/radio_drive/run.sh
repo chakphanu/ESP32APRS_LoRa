@@ -4,6 +4,7 @@ set -eu
 cd "$(dirname "$0")"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+python3 -B ../../tools/product_sensors.py "$tmp"
 export PYTHONDONTWRITEBYTECODE=1
 python3 boards.py "$tmp"
 

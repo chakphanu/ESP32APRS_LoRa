@@ -11,40 +11,26 @@
 #include "../devices.h"
 #include "../i2c_binding.h"
 #include "addressed.h"
-#include "fixed.h"
-#include "aht20.h"
-#include "sht.h"
-#include "mcp342x.h"
-#include "ads1115.h"
+#include "sensor_drivers.h"
 #include <Arduino.h>
 
 using fw::sensor::Reading;
 using fw::sensor::InitOutcome;
-using fw::sensor::I2cDriver;
+using fw::sensor::Family;
 
 InitOutcome fw::sensor::initializeI2cSensor(const SensorInputs &inputs, int row)
 {
     const auto source = fw::sensor::i2cSensorSource(inputs.sensor[row]);
-    if (source.driver == I2cDriver::Count || source.controller >= SOC_I2C_NUM)
+    if (source.family == Family::none || source.controller >= SOC_I2C_NUM)
         return InitOutcome::Attempted;
     if (!(source.controller == 0 ? inputs.i2c_enable : inputs.i2c1_enable))
         return InitOutcome::Attempted;
-    if (isAddressedI2c(source.driver))
+    const unsigned family = unsigned(source.family);
+    if (addressedDrivers[family])
         return initializeAddressedI2c(inputs, source);
-    if (isFixedI2c(source.driver))
-        return initializeFixedI2c(inputs, source);
-    switch (source.driver) {
-    case I2cDriver::Sht:
-        return sht::initialize(inputs, source);
-    case I2cDriver::Aht:
-        return aht20::initialize(inputs, source);
-    case I2cDriver::Mcp:
-        return mcp342x::initialize(inputs, source);
-    case I2cDriver::Ads:
-        return ads1115::initialize(inputs, source);
-    default:
-        return InitOutcome::Attempted;
-    }
+    if (i2cDrivers[family])
+        return i2cDrivers[family]->initialize(inputs, source);
+    return InitOutcome::Attempted; // Not in this product.
 }
 
 bool fw::sensor::readI2cSensor(const Reading &reading)
@@ -52,50 +38,35 @@ bool fw::sensor::readI2cSensor(const Reading &reading)
     const int row = reading.trigger();
     const auto &inputs = reading.inputs;
     const auto source = fw::sensor::i2cSensorSource(inputs.sensor[row]);
-    if (source.driver == I2cDriver::Count || source.controller >= SOC_I2C_NUM)
+    if (source.family == Family::none || source.controller >= SOC_I2C_NUM)
         return false;
-    if (isAddressedI2c(source.driver))
+    const unsigned family = unsigned(source.family);
+    if (addressedDrivers[family])
         return readAddressedI2c(reading, source);
-    if (isFixedI2c(source.driver))
-        return readFixedI2c(reading, source);
-    switch (source.driver) {
-    case I2cDriver::Sht:
-        return sht::read(reading, source);
-    case I2cDriver::Aht:
-        return aht20::read(reading, source);
-    case I2cDriver::Mcp:
-        return mcp342x::read(reading, source);
-    case I2cDriver::Ads:
-        return ads1115::read(reading, source);
-    default:
-        return false;
-    }
+    return i2cDrivers[family] && i2cDrivers[family]->read(reading, source);
 }
 
 void fw::sensor::syncI2cInputs(const SensorInputs &inputs)
 {
     syncAddressedI2c(inputs);
-    syncFixedI2c(inputs);
-    for (int controller = 0; controller < SOC_I2C_NUM; ++controller) {
-        if (controller == 0 && !hasI2cRows(inputs, I2cDriver::Mcp, controller))
-            mcp342x::invalidate(controller);
-        if (!hasI2cRows(inputs, I2cDriver::Aht, controller))
-            aht20::invalidate(controller);
-        if (!hasI2cRows(inputs, I2cDriver::Ads, controller))
-            ads1115::invalidate(controller);
-        if (!hasI2cRows(inputs, I2cDriver::Sht, controller))
-            sht::invalidate(controller);
+    for (unsigned family = 0; family < familyCount; ++family) {
+        if (!i2cDrivers[family])
+            continue;
+        for (int controller = 0;
+             controller < families[family].portCount && controller < SOC_I2C_NUM; ++controller)
+            if (!hasI2cRows(inputs, Family(family), controller))
+                i2cDrivers[family]->invalidate(controller);
     }
 }
 
 void fw::sensor::invalidateI2cDevices()
 {
     invalidateAddressedI2c();
-    invalidateFixedI2c();
-    mcp342x::invalidate(0);
-    for (int controller = 0; controller < SOC_I2C_NUM; ++controller) {
-        aht20::invalidate(controller);
-        ads1115::invalidate(controller);
-        sht::invalidate(controller);
+    for (unsigned family = 0; family < familyCount; ++family) {
+        if (!i2cDrivers[family])
+            continue;
+        for (int controller = 0;
+             controller < families[family].portCount && controller < SOC_I2C_NUM; ++controller)
+            i2cDrivers[family]->invalidate(controller);
     }
 }

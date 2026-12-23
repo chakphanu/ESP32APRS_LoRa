@@ -6,6 +6,7 @@ cd "$(dirname "$0")"
 json=${1:-../../.pio/libdeps/t_beam_s3_1w/ArduinoJson/src}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+python3 -B ../../tools/product_sensors.py "$tmp"
 touch "$tmp/FS.h"
 python3 members.py >"$tmp/members.inc"
 boards=../i2c_board

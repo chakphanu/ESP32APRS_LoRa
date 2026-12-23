@@ -9,9 +9,7 @@
 */
 
 #include "addressed.h"
-#include "bme280.h"
-#include "bmp280.h"
-#include "ccs811.h"
+#include "sensor_drivers.h"
 #include <Arduino.h>
 
 namespace fw::sensor {
@@ -21,35 +19,32 @@ using fw::bus::I2cVendorLease;
 
 // Only the sensor worker accesses these slots. A zero address marks an empty
 // slot, and a zero generation marks an allocated driver that needs to begin.
-// Each occupied slot owns exactly one outer driver of the tagged family.
+// Each occupied slot owns exactly one outer driver of its family.
 struct Slot {
-    union {
-        Adafruit_BME280 *bme;
-        Adafruit_BMP280 *bmp;
-        ccs811::Device *ccs;
-    };
+    void *device;
     uint32_t generation;
-    I2cDriver driver;
+    Family family;
     uint8_t controller;
     uint8_t address;
 
     bool matches(I2cSensorSource source) const
     {
-        return address != 0 && driver == source.driver &&
+        return address != 0 && family == source.family &&
                controller == source.controller && address == source.address;
     }
 };
 
 Slot slots[SENSOR_NUMBER];
 
+// An occupied slot has a family that is in this product.
+const AddressedDriver &driverOf(const Slot &slot)
+{
+    return *addressedDrivers[unsigned(slot.family)];
+}
+
 void release(Slot &slot)
 {
-    switch (slot.driver) {
-    case I2cDriver::Bme: bme280::destroy(slot.bme); break;
-    case I2cDriver::Bmp: bmp280::destroy(slot.bmp); break;
-    case I2cDriver::Ccs: ccs811::destroy(slot.ccs); break;
-    default: break;
-    }
+    driverOf(slot).destroy(slot.device);
     slot = {};
 }
 
@@ -67,23 +62,10 @@ Slot *findOrAllocate(I2cSensorSource source, const I2cVendorLease &lease)
     if (!empty)
         return nullptr;
 
-    switch (source.driver) {
-    case I2cDriver::Bme:
-        empty->bme = bme280::create();
-        if (!empty->bme) return nullptr;
-        break;
-    case I2cDriver::Bmp:
-        empty->bmp = bmp280::create(lease);
-        if (!empty->bmp) return nullptr;
-        break;
-    case I2cDriver::Ccs:
-        empty->ccs = ccs811::create();
-        if (!empty->ccs) return nullptr;
-        break;
-    default:
+    empty->device = addressedDrivers[unsigned(source.family)]->create(lease);
+    if (!empty->device)
         return nullptr;
-    }
-    empty->driver = source.driver;
+    empty->family = source.family;
     empty->controller = static_cast<uint8_t>(source.controller);
     empty->address = lease.address();
     return empty;
@@ -95,21 +77,7 @@ InitOutcome ensureReady(Slot &slot, const I2cVendorLease &lease, uint32_t genera
         return InitOutcome::Succeeded;
 
     slot.generation = 0;
-    bool ready = false;
-    switch (slot.driver) {
-    case I2cDriver::Bme:
-        ready = bme280::begin(*slot.bme, lease);
-        break;
-    case I2cDriver::Bmp:
-        ready = bmp280::begin(*slot.bmp, lease);
-        break;
-    case I2cDriver::Ccs:
-        ready = ccs811::begin(*slot.ccs, lease);
-        break;
-    default:
-        return InitOutcome::Attempted;
-    }
-    if (!ready) {
+    if (!driverOf(slot).begin(slot.device, lease)) {
         log_d("Could not initialize I2C sensor on controller %d at 0x%02x",
               slot.controller, slot.address);
         return InitOutcome::Failed;
@@ -142,23 +110,12 @@ bool readAddressedI2c(const Reading &reading, I2cSensorSource source)
     if (!slot || ensureReady(*slot, lease, generation) != InitOutcome::Succeeded)
         return false;
 
-    switch (slot->driver) {
-    case I2cDriver::Bme:
-        return bme280::read(reading, *slot->bme);
-    case I2cDriver::Bmp:
-        return bmp280::read(reading, *slot->bmp);
-    case I2cDriver::Ccs: {
-        const auto result = ccs811::read(reading, *slot->ccs, source.controller);
-        if (result == ccs811::ReadOutcome::Restart) {
-            slot->generation = 0;
-            ensureReady(*slot, lease, generation);
-            log_d("CCS811 Restart boot");
-        }
-        return result == ccs811::ReadOutcome::Succeeded;
+    const auto result = driverOf(*slot).read(reading, slot->device, source.controller);
+    if (result == ReadOutcome::Restart) {
+        slot->generation = 0;
+        ensureReady(*slot, lease, generation);
     }
-    default:
-        return false;
-    }
+    return result == ReadOutcome::Succeeded;
 }
 
 void syncAddressedI2c(const SensorInputs &inputs)

@@ -16,6 +16,7 @@
 #include <new>
 
 namespace fw::sensor::bmp280 {
+namespace {
 
 Adafruit_BMP280 *create(const fw::bus::I2cVendorLease &lease)
 {
@@ -96,5 +97,19 @@ bool read(const Reading &reading, Adafruit_BMP280 &node)
 
     return dataUpdated;
 }
+
+} // namespace
+
+const AddressedDriver driver = {
+    [](const fw::bus::I2cVendorLease &lease) -> void * { return create(lease); },
+    [](void *device) { destroy(static_cast<Adafruit_BMP280 *>(device)); },
+    [](void *device, const fw::bus::I2cVendorLease &lease) {
+        return begin(*static_cast<Adafruit_BMP280 *>(device), lease);
+    },
+    [](const Reading &reading, void *device, int) {
+        return read(reading, *static_cast<Adafruit_BMP280 *>(device)) ? ReadOutcome::Succeeded
+                                                            : ReadOutcome::Failed;
+    },
+};
 
 } // namespace fw::sensor::bmp280

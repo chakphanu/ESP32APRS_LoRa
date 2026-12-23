@@ -49,7 +49,10 @@ ReadOutcome read(const Reading &reading, Device &node, int controller)
 {
     if (!node.available()) {
         if (controller == 0 && node.checkError())
+        {
+            log_d("CCS811 Restart boot");
             return ReadOutcome::Restart;
+        }
         return ReadOutcome::Failed;
     }
 
@@ -72,5 +75,16 @@ ReadOutcome read(const Reading &reading, Device &node, int controller)
     }
     return ReadOutcome::Failed;
 }
+
+const AddressedDriver driver = {
+    [](const fw::bus::I2cVendorLease &) -> void * { return create(); },
+    [](void *device) { destroy(static_cast<Device *>(device)); },
+    [](void *device, const fw::bus::I2cVendorLease &lease) {
+        return begin(*static_cast<Device *>(device), lease);
+    },
+    [](const Reading &reading, void *device, int controller) {
+        return read(reading, *static_cast<Device *>(device), controller);
+    },
+};
 
 } // namespace fw::sensor::ccs811

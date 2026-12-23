@@ -1,7 +1,7 @@
 #pragma once
 
-#include "../devices.h"
-#include "bus/i2c_device.h"
+#include "../driver.h"
+#include "../family.h"
 
 class Adafruit_INA219;
 
@@ -23,4 +23,12 @@ private:
     uint32_t generation_ = 0;
 };
 
+namespace ina219 {
+
+inline constexpr uint8_t deviceAddress = 0x40;
+inline constexpr uint64_t quantities =
+    quantitySet({SENSOR_VOLTAGE, SENSOR_CURRENT, SENSOR_POWER});
+extern const I2cDriver driver;
+
+} // namespace ina219
 } // namespace fw::sensor

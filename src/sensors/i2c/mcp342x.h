@@ -1,12 +1,10 @@
 #pragma once
 
-#include "../devices.h"
-#include "../i2c_binding.h"
+#include "../driver.h"
 
 namespace fw::sensor::mcp342x {
 
-InitOutcome initialize(const SensorInputs &inputs, I2cSensorSource source);
-bool read(const Reading &reading, I2cSensorSource source);
-void invalidate(int controller);
+inline constexpr uint8_t deviceAddress = 0x68;
+extern const I2cDriver driver;
 
 } // namespace fw::sensor::mcp342x

@@ -27,9 +27,9 @@
 #   ports        sensors: the PORT_... names of include/sensor.h
 #   address      sensors: what the address of a row is. i2c, fixed, probed, channel, pin,
 #                unit (Modbus slave), register (slave * 1000 + register) or unused
-#   header       sensors: from src/, with the functions of the family
+#   header       sensors: from src/, with the facts and the driver of the family
 #                hooks: from src/ or include/, with the declarations of the functions
-#   symbol       sensors: namespace, class or function of the family
+#   symbol       sensors: namespace or function of the family
 #   hooks        { stage = "function" }: what src/main.cpp calls at a stage of setup() or
 #                loop(), see STAGES of tools/product.py. The functions take nothing.
 
@@ -287,7 +287,7 @@ address = "register"
 sources = ["src/sensors/modbus.cpp"]
 libs = ["4-20ma/ModbusMaster@^2.0.1"]
 header = "sensors/modbus.h"
-symbol = "fw::sensor::modbusQuery"
+symbol = "fw::sensor::registers"
 
 [part.m701]
 kind = "sensor"
@@ -295,7 +295,7 @@ requires = ["modbus"]
 ports = ["PORT_M701"]
 address = "unit"
 sources = ["src/sensors/modbus/m701.cpp"]
-header = "sensors/modbus.h"
+header = "sensors/modbus/m701.h"
 symbol = "fw::sensor::m701"
 
 [part.m702]
@@ -304,7 +304,7 @@ requires = ["modbus"]
 ports = ["PORT_M702"]
 address = "unit"
 sources = ["src/sensors/modbus/m702.cpp"]
-header = "sensors/modbus.h"
+header = "sensors/modbus/m702.h"
 symbol = "fw::sensor::m702"
 
 [part.pzem]
@@ -313,7 +313,7 @@ requires = ["modbus"]
 ports = ["PORT_PZEM"]
 address = "unit"
 sources = ["src/sensors/modbus/pzem.cpp"]
-header = "sensors/modbus.h"
+header = "sensors/modbus/pzem.h"
 symbol = "fw::sensor::pzem"
 
 [part.bme280]
@@ -350,7 +350,7 @@ address = "fixed"
 sources = ["src/sensors/i2c/si7021.cpp"]
 libs = ["adafruit/Adafruit Si7021 Library@^1.5.3"]
 header = "sensors/i2c/si7021.h"
-symbol = "fw::sensor::Si7021Driver"
+symbol = "fw::sensor::si7021"
 
 [part.ina219]
 kind = "sensor"
@@ -359,7 +359,7 @@ address = "fixed"
 sources = ["src/sensors/i2c/ina219.cpp"]
 libs = ["adafruit/Adafruit INA219 @ ^1.2.3"]
 header = "sensors/i2c/ina219.h"
-symbol = "fw::sensor::Ina219Driver"
+symbol = "fw::sensor::ina219"
 
 [part.sht]
 kind = "sensor"

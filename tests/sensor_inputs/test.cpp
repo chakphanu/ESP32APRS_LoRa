@@ -43,7 +43,7 @@ HardwareSerial Serial{10};
 #else
 HardwareSerial &Serial = Serial0;
 #endif
-ModbusMaster modbus;
+extern ModbusMaster modbus;
 TinyGPSPlus gps;
 bool settingsHeld = false;
 bool simulatedExternalWriter = false;
@@ -1901,6 +1901,15 @@ int main(int argc, char **argv) {
         ok = snapshotImmutable();
     } else if (test.rfind("gnss_", 0) == 0) {
         ok = sensor_test::testGnss(test);
+    } else if (test == "port_left_out") {
+        // A row that this product cannot read is not tried, and the others work.
+        setupRow(0, SENSOR_PORT_NUM, 1, 5);
+        setupRow(1, PORT_CPU_TEMP, 0, 5);
+        config.sensor[1].type = SENSOR_TEMPERATURE;
+        const bool ran = workerFor(60000);
+        ok = ran && sen[1].visable && !sen[0].visable && sen[0].timeTick <= 20000 &&
+             !(workerCore.snapshot().attempted & 1) && config.sensor[0].enable &&
+             fw::sensor::requestedInputsVersion() != 0;
     } else if (test == "cpu_canceled" || test == "cpu_resolved") {
         using namespace fw::sensor;
         setupRow(0, PORT_CPU_TEMP, 0, 5);

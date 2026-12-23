@@ -1,5 +1,8 @@
 #include "devices.h"
 #include "i2c_binding.h"
+#include "modbus/m701.h"
+#include "modbus/m702.h"
+#include "modbus/pzem.h"
 #include "sensors/monitor.h"
 
 #include <climits>
@@ -8,7 +11,6 @@
 #include <initializer_list>
 
 using fw::sensor::measurementTargets;
-using fw::sensor::modbusResponseRegister;
 
 namespace {
 
@@ -180,7 +182,7 @@ void i2cRouting()
             if (int(port) == p) expected = 1;
         const auto source = fw::sensor::i2cSensorSource(row);
         if (sensorI2cController(row.port) != expected || source.controller != expected ||
-            (source.driver == fw::sensor::I2cDriver::Count) != (expected < 0))
+            (source.family == fw::sensor::Family::none) != (expected < 0))
             std::exit(1);
         ++checks;
     }
@@ -302,21 +304,47 @@ void responseRegisters()
     for (uint16_t type = SENSOR_NONE; type <= SENSOR_BAT_PERCENT; ++type) {
         const int expected701 = type < 8 ? m701[type] : -1;
         const int expected702 = type < 8 ? m702[type] : -1;
-        if (modbusResponseRegister(PORT_M701, type) != expected701 ||
-            modbusResponseRegister(PORT_M702, type) != expected702) {
+        if (fw::sensor::m701::measurement(type).firstRegister != expected701 ||
+            fw::sensor::m702::measurement(type).firstRegister != expected702) {
             std::fprintf(stderr, "incorrect response register for type %u\n", unsigned(type));
             std::exit(1);
         }
         checks += 2;
     }
-    if (modbusResponseRegister(PORT_M701, UINT16_MAX) != -1 ||
-        modbusResponseRegister(PORT_M702, UINT16_MAX) != -1 ||
-        modbusResponseRegister(PORT_PZEM, SENSOR_TVOC) != -1 ||
-        modbusResponseRegister(PORT_PZEM, SENSOR_VOLTAGE) != -1 ||
-        modbusResponseRegister(PORT_MODBUS_16, SENSOR_VOLTAGE) != -1 ||
-        modbusResponseRegister(PORT_MODBUS_32, SENSOR_VOLTAGE) != -1)
+    if (fw::sensor::m701::measurement(UINT16_MAX).firstRegister != -1 ||
+        fw::sensor::m702::measurement(UINT16_MAX).firstRegister != -1 ||
+        fw::sensor::pzem::measurement(SENSOR_TVOC).firstRegister != -1)
         std::exit(1);
-    checks += 6;
+    checks += 3;
+}
+
+// Each port has at most one family, and binding groups the rows of a module by the
+// types of its register map.
+void identity()
+{
+    using namespace fw::sensor;
+    for (unsigned port = 0; port <= UINT8_MAX; ++port) {
+        unsigned owners = 0;
+        for (const auto &family : families)
+            for (unsigned index = 0; index < family.portCount; ++index)
+                owners += family.ports[index] == port;
+        bool unserved = port >= SENSOR_PORT_NUM;
+        for (const auto free : {PORT_UART0, PORT_UART1, PORT_I2C0, PORT_I2C1, PORT_DS1820})
+            unserved |= int(port) == free;
+        if (owners != (unserved ? 0u : 1u) || (familyOfPort(port) == Family::none) != unserved) {
+            std::fprintf(stderr, "port %u has %u families\n", port, owners);
+            std::exit(1);
+        }
+        ++checks;
+    }
+    for (uint16_t type = SENSOR_NONE; type < SENSOR_NAME_NUM; ++type) {
+        const uint64_t bit = uint64_t{1} << type;
+        if (bool(m701::quantities & bit) != (m701::measurement(type).firstRegister >= 0) ||
+            bool(m702::quantities & bit) != (m702::measurement(type).firstRegister >= 0) ||
+            bool(pzem::quantities & bit) != (pzem::measurement(type).firstRegister >= 0))
+            std::exit(1);
+        checks += 3;
+    }
 }
 
 void served()
@@ -358,5 +386,6 @@ int main()
     batteryGroups();
     invalidInputs();
     responseRegisters();
+    identity();
     std::printf("%u recipient/register checks passed\n", checks);
 }

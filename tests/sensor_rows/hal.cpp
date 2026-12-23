@@ -21,7 +21,6 @@ Semaphore lock0{0}, lock1{1};
 TwoWire Wire{0, lock0}, Wire1{1, lock1};
 HardwareSerial Serial0{1}, Serial1{2}, Serial2{3};
 HardwareSerial &Serial = Serial0;
-ModbusMaster modbus;
 namespace fw::sensor { bool parkRequested() { return false; } }
 TinyGPSPlus gps;
 

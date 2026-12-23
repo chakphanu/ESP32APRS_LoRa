@@ -185,7 +185,8 @@ repeated START ผ่าน endpoint ของอุปกรณ์ ส่วน
 
 เริ่มจาก `src/sensors/i2c/adapter.cpp` ที่ติดต่อกับ worker ผ่าน
 `initializeI2cSensor` และ `readI2cSensor` เท่านั้นในขั้นย้าย
-ให้ชนิดของ driver และการคัดเลือก address อยู่กับ `sensors/i2c_binding.h`
+ตัวตนของ family กับการเลือก driver มาจาก header ที่สร้างจาก catalog ([Product line](firmware-product-line.md#sensor-ตัวตนและ-driver))
+ส่วนการคัดเลือก address ของแถวอยู่กับ `sensors/i2c_binding.h`
 การอ่านข้อมูลหลายแถวใช้ผู้รับจาก `binding.cpp` และ ticket เดียวกับการวัดครั้งนั้น
 ย้ายก่อนเปลี่ยนกฎอุปกรณ์จริงเพื่อให้การเทียบลำดับบนสายและการคืนสิทธิ์ทำได้แยกกัน
 

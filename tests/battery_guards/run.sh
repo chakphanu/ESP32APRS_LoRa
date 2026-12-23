@@ -4,6 +4,7 @@ cd "$(dirname "$0")"
 root=$(realpath ../..)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+python3 -B ../../tools/product_sensors.py "$tmp"
 ulimit -c 0
 failed=0
 for board in T_BEAM_S3_1W HELTEC_HTIT_TRACKER HELTEC_V3_GPS APRS_LORA_HT BUOY; do
@@ -18,7 +19,7 @@ for board in T_BEAM_S3_1W HELTEC_HTIT_TRACKER HELTEC_V3_GPS APRS_LORA_HT BUOY; d
     "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror $arch -D"$board" \
         -DSENSOR_TEST_ADAPTER_CLOCK -DSENSOR_TEST_PULSE_LOCK -pthread \
         -ffunction-sections -fdata-sections -Wl,--gc-sections \
-        -I../sensor_inputs/mock -I"$root/include" -I"$root/src/sensors" \
+        -I../sensor_inputs/mock -I"$root/include" -I"$root/src" -I"$root/src/sensors" -I"$tmp" \
         test.cpp "$root/src/board/battery_state.cpp" "$root/src/board/battery_voltage.cpp" "$root/src/sensors/battery.cpp" \
         "$root/src/sensors/sensor.cpp" "$root/src/sensors/core.cpp" \
         "$root/src/sensors/rows.cpp" "$root/src/sensors/binding.cpp" "$root/src/sensors/modbus/"*.cpp \

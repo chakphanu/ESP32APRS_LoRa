@@ -9,6 +9,8 @@
 */
 
 #include "aht20.h"
+#include "../devices.h"
+#include "../i2c_binding.h"
 #include "temperature_humidity.h"
 #include <Arduino.h>
 
@@ -32,7 +34,7 @@ bool validController(int controller)
 bool validSource(I2cSensorSource source)
 {
     return validController(source.controller) &&
-           source.driver == I2cDriver::Aht && source.address == aht20Address;
+           source.family == Family::aht20 && source.address == deviceAddress;
 }
 
 // A failed status transfer may be transient while the chip is busy.
@@ -103,8 +105,6 @@ Measurement decode(const uint8_t (&data)[6])
             (float(h) * 100) / 0x100000};
 }
 
-} // namespace
-
 InitOutcome initialize(const SensorInputs &inputs, I2cSensorSource source)
 {
     if (!validSource(source))
@@ -145,5 +145,9 @@ void invalidate(int controller)
     if (validController(controller))
         generations[controller] = 0;
 }
+
+} // namespace
+
+const I2cDriver driver = {initialize, read, invalidate};
 
 } // namespace fw::sensor::aht20

@@ -9,6 +9,8 @@
 */
 
 #include "mcp342x.h"
+#include "../devices.h"
+#include "../i2c_binding.h"
 #include <Arduino.h>
 #include <MCP342x.h>
 
@@ -34,7 +36,7 @@ uint32_t readyGeneration = 0;
 bool validSource(I2cSensorSource source)
 {
     return source.controller == 0 && source.controller < SOC_I2C_NUM &&
-           source.driver == I2cDriver::Mcp && source.address == mcp342xAddress;
+           source.family == Family::mcp342x && source.address == deviceAddress;
 }
 
 // The vendor's general call uses the global primary controller internally.
@@ -135,8 +137,6 @@ bool convertAndRead(I2cDevice device, uint8_t config, int32_t &value)
     return false;
 }
 
-} // namespace
-
 InitOutcome initialize(const SensorInputs &inputs, I2cSensorSource source)
 {
     if (!validSource(source))
@@ -179,5 +179,9 @@ void invalidate(int controller)
     if (controller == 0)
         readyGeneration = 0;
 }
+
+} // namespace
+
+const I2cDriver driver = {initialize, read, invalidate};
 
 } // namespace fw::sensor::mcp342x

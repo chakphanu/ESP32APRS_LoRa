@@ -16,6 +16,7 @@
 #include <new>
 
 namespace fw::sensor::bme280 {
+namespace {
 
 Adafruit_BME280 *create()
 {
@@ -63,5 +64,19 @@ bool read(const Reading &reading, Adafruit_BME280 &node)
     }
     return false;
 }
+
+} // namespace
+
+const AddressedDriver driver = {
+    [](const fw::bus::I2cVendorLease &) -> void * { return create(); },
+    [](void *device) { destroy(static_cast<Adafruit_BME280 *>(device)); },
+    [](void *device, const fw::bus::I2cVendorLease &lease) {
+        return begin(*static_cast<Adafruit_BME280 *>(device), lease);
+    },
+    [](const Reading &reading, void *device, int) {
+        return read(reading, *static_cast<Adafruit_BME280 *>(device)) ? ReadOutcome::Succeeded
+                                                            : ReadOutcome::Failed;
+    },
+};
 
 } // namespace fw::sensor::bme280

@@ -5,6 +5,7 @@ cd "$(dirname "$0")"
 core=${1:-"${PLATFORMIO_CORE_DIR:-$HOME/.platformio}/packages/framework-arduinoespressif32/cores/esp32"}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+python3 -B ../../tools/product_sensors.py "$tmp"
 # Use the real config headers with the host Arduino stub.
 mkdir "$tmp/sensors" "$tmp/commands"
 cp ../../include/commands/log_commands.h "$tmp/commands/"

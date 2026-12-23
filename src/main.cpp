@@ -42,8 +42,6 @@
 #include <pbuf.h>
 #include <parse_aprs.h>
 
-#include <ModbusMaster.h>
-
 #include "config_persistence.h"
 #include "config/serial_settings.h"
 #include "network/link.h"
@@ -170,9 +168,6 @@ using fw::network::aprsClient;
 
 // Declared for the GNSS domain only in gnss/parser.h.
 TinyGPSPlus gps;
-
-// instantiate ModbusMaster object
-ModbusMaster modbus;
 
 #define PPP_APN "internet"
 #define PPP_USER ""

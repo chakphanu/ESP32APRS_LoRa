@@ -1,12 +1,12 @@
 #pragma once
 
-#include "../devices.h"
-#include "../i2c_binding.h"
+#include "../driver.h"
+#include "../family.h"
 
 namespace fw::sensor::sht {
 
-InitOutcome initialize(const SensorInputs &inputs, I2cSensorSource source);
-bool read(const Reading &reading, I2cSensorSource source);
-void invalidate(int controller);
+inline constexpr uint8_t deviceAddress = 0; // Found by probing.
+inline constexpr uint64_t quantities = quantitySet({SENSOR_TEMPERATURE, SENSOR_HUMIDITY});
+extern const I2cDriver driver;
 
 } // namespace fw::sensor::sht

@@ -1,6 +1,7 @@
-#include "../modbus.h"
+#include "pzem.h"
 
 namespace fw::sensor::pzem {
+namespace {
 
 ModbusQuery query(uint16_t address)
 {
@@ -10,18 +11,11 @@ ModbusQuery query(uint16_t address)
     return {address, 0, 9, ModbusFunction::ReadInput, 500, true};
 }
 
-ModbusMeasurement measurement(uint16_t type)
-{
-    switch (type)
-    {
-    case SENSOR_VOLTAGE: return {0, -1, ModbusScale::Tenth};
-    case SENSOR_CURRENT: return {2, 1, ModbusScale::Thousandth};
-    case SENSOR_POWER: return {4, 3, ModbusScale::Tenth};
-    case SENSOR_ENERGY: return {6, 5};
-    case SENSOR_FREQ: return {7, -1, ModbusScale::Tenth};
-    case SENSOR_PF: return {8, -1, ModbusScale::Hundredth};
-    default: return {-1};
-    }
-}
+} // namespace
+
+const ModbusDriver driver = {
+    [](unsigned, uint16_t address) { return query(address); },
+    [](unsigned, uint16_t type) { return measurement(type); },
+};
 
 } // namespace fw::sensor::pzem

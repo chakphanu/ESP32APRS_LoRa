@@ -9,6 +9,8 @@
 */
 
 #include "sht.h"
+#include "../devices.h"
+#include "../i2c_binding.h"
 #include "sht_profile.h"
 #include "temperature_humidity.h"
 #include <Arduino.h>
@@ -111,8 +113,6 @@ InitOutcome discover(const SensorInputs &inputs, I2cSensorSource source, Slot &s
     return InitOutcome::Failed;
 }
 
-} // namespace
-
 void invalidate(int controller)
 {
     if (validController(controller))
@@ -164,5 +164,9 @@ bool read(const Reading &reading, I2cSensorSource source)
     publishTemperatureHumidity(reading, sample.temperature, sample.humidity);
     return true;
 }
+
+} // namespace
+
+const I2cDriver driver = {initialize, read, invalidate};
 
 } // namespace fw::sensor::sht

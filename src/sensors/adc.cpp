@@ -4,6 +4,7 @@
 #include "board/battery_state.h"
 #include "board/adc.h"
 #include "board/analog_pins.h"
+#include "sensors/support.h"
 
 namespace fw::sensor {
 
@@ -22,7 +23,8 @@ bool syncAdcInputs(const SensorInputs &inputs)
         reserveDigital(inputs.modbus_de_gpio);
     for (const auto &row : inputs.sensor)
     {
-        if (!row.enable || row.address >= 64)
+        // A row that this product cannot read takes no pin.
+        if (!row.enable || row.address >= 64 || !portSupported(row.port))
             continue;
         if (row.port == PORT_ADC)
             requested |= uint64_t{1} << row.address;

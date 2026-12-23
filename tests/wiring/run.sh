@@ -5,6 +5,7 @@ cd "$(dirname "$0")"
 json=${1:-../../.pio/libdeps/t_beam_s3_1w/ArduinoJson/src}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+python3 -B ../../tools/product_sensors.py "$tmp"
 touch "$tmp/FS.h"
 for board in "-DT_BEAM_S3_1W -DFW_BOARD=t_beam_s3_1w -DCONFIG_IDF_TARGET_ESP32S3=1 -DWIRED=16" "-DTTGO_T_Beam_V1_2 -DFW_BOARD=ttgo_t_beam_v1_2 -DWIRED=14" "-DHT_CT62 -DFW_BOARD=ht_ct62 -DCONFIG_IDF_TARGET_ESP32C3=1 -DWIRED=10" "-DHT_CT62 -DFW_BOARD=ht_ct62 -DBUOY -DCONFIG_IDF_TARGET_ESP32C3=1 -DWIRED=0" "-DNAWS4 -DFW_BOARD=naws4 -DCONFIG_IDF_TARGET_ESP32S3=1 -DWIRED=0" "-DOWN_BOARD -DFW_BOARD=own_board -DWIRED=0"; do
     # shellcheck disable=SC2086

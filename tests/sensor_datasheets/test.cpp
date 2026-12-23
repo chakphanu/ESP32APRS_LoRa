@@ -3,7 +3,9 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <ModbusMaster.h>
+#include "bus/i2c_device.h"
 #include "bus/uart.h"
+#include "devices.h"
 #include "i2c/ina219.h"
 #include "modbus.h"
 #include "sensors/lifecycle.h"
@@ -14,7 +16,7 @@
 using namespace fw::sensor;
 using Bytes = std::vector<uint8_t>;
 
-ModbusMaster modbus;
+extern ModbusMaster modbus;
 static bool parkWanted = false;
 bool fw::sensor::parkRequested() { return parkWanted; }
 

@@ -1,20 +1,12 @@
 #pragma once
 
-class Adafruit_BME280;
-
-namespace fw::bus {
-class I2cVendorLease;
-}
-
-namespace fw::sensor {
-class Reading;
-}
+#include "../driver.h"
+#include "../family.h"
 
 namespace fw::sensor::bme280 {
 
-Adafruit_BME280 *create();
-void destroy(Adafruit_BME280 *node);
-bool begin(Adafruit_BME280 &node, const fw::bus::I2cVendorLease &lease);
-bool read(const Reading &reading, Adafruit_BME280 &node);
+inline constexpr uint64_t quantities =
+    quantitySet({SENSOR_TEMPERATURE, SENSOR_HUMIDITY, SENSOR_PRESSURE});
+extern const AddressedDriver driver;
 
 } // namespace fw::sensor::bme280

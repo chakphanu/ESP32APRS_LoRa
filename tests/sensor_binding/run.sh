@@ -3,6 +3,7 @@ set -eu
 cd "$(dirname "$0")"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+python3 -B ../../tools/product_sensors.py "$tmp"
 
 for board in generic c3 axp_supreme axp_bpf axp_v12 naws4 one_watt tracker v3gps aprs_ht buoy; do
     case "$board" in
@@ -19,7 +20,7 @@ for board in generic c3 axp_supreme axp_bpf axp_v12 naws4 one_watt tracker v3gps
         buoy) set -- -DBUOY -DHT_CT62 -DFW_BOARD=ht_ct62 ;;
     esac
     "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror "$@" \
-        -I../../include -I../../src/sensors ../../src/sensors/binding.cpp ../../src/sensors/modbus/*.cpp ../../src/sensors/core.cpp ../../src/sensors/rows.cpp test.cpp -o "$tmp/test"
+        -I../../include -I../../src -I../../src/sensors -I"$tmp" ../../src/sensors/binding.cpp ../../src/sensors/modbus/*.cpp ../../src/sensors/core.cpp ../../src/sensors/rows.cpp test.cpp -o "$tmp/test"
     printf '%s: ' "$board"
     "$tmp/test"
 done

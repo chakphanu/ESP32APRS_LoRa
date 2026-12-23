@@ -1,4 +1,6 @@
 #include "ina219.h"
+#include "../devices.h"
+#include "../i2c_binding.h"
 #include <Arduino.h>
 #include <Adafruit_INA219.h>
 #include <Wire.h>
@@ -105,4 +107,46 @@ bool Ina219Driver::read(const Reading &reading, const bus::I2cVendorLease &lease
     return triggerSucceeded;
 }
 
+namespace ina219 {
+namespace {
+
+// The worker retains each driver on its original controller.
+Ina219Driver drivers[SOC_I2C_NUM];
+
+bool validController(int controller)
+{
+    return controller >= 0 && controller < SOC_I2C_NUM;
+}
+
+InitOutcome initialize(const SensorInputs &inputs, I2cSensorSource source)
+{
+    if (!validController(source.controller))
+        return InitOutcome::Attempted;
+    bus::I2cVendorLease lease(source.device(inputs), sensorI2cTimeoutMs);
+    const auto outcome = drivers[source.controller].ensureReady(lease);
+    if (outcome == InitOutcome::Failed)
+        log_d("Could not initialize I2C sensor on controller %d at 0x%02x",
+              source.controller, source.address);
+    return outcome;
+}
+
+bool read(const Reading &reading, I2cSensorSource source)
+{
+    if (!validController(source.controller))
+        return false;
+    bus::I2cVendorLease lease(source.device(reading.inputs), sensorI2cTimeoutMs);
+    return drivers[source.controller].read(reading, lease);
+}
+
+void invalidate(int controller)
+{
+    if (validController(controller))
+        drivers[controller].invalidate();
+}
+
+} // namespace
+
+const I2cDriver driver = {initialize, read, invalidate};
+
+} // namespace ina219
 } // namespace fw::sensor

@@ -261,6 +261,7 @@ InitOutcome initializeDevice(const SensorInputs &, int row)
     return InitOutcome::Succeeded;
 }
 
+bool portSupported(uint8_t) { return true; }
 uint16_t sharedRetryTriggers(const SensorInputs &, int)
 {
     // This fixture uses two independent simulated inputs.

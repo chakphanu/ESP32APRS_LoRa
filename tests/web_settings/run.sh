@@ -4,6 +4,7 @@ cd "$(dirname "$0")"
 json=${1:-../../.pio/libdeps/t_beam_s3_1w/ArduinoJson/src}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+python3 -B ../../tools/product_sensors.py "$tmp"
 library=../../lib/ESPAsyncWebServer-esphome/src
 # The real settings in place of the ones that tests/web_server has.
 cp ../../include/config.h ../../include/sensor.h "$tmp/"

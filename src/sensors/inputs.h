@@ -2,6 +2,7 @@
 
 #include "sensor.h"
 #include "config/serial_settings.h"
+#include "sensor_families.h"
 #include <cstring>
 
 // Values owned by the sensor worker. Never refer to the live Configuration
@@ -75,47 +76,50 @@ inline bool sameSensorTimingAndName(const SensorInfo &a, const SensorInfo &b)
            std::strncmp(a.parm, b.parm, sizeof(a.parm)) == 0;
 }
 
+namespace fw::sensor {
+
+// Family::none for a port that no family has.
+inline constexpr Family familyOfPort(uint8_t port)
+{
+    for (unsigned family = 0; family < familyCount; ++family)
+        for (unsigned index = 0; index < families[family].portCount; ++index)
+            if (families[family].ports[index] == port)
+                return Family(family);
+    return Family::none;
+}
+
+// The place of a port among those of its family, which on I2C is the controller.
+inline constexpr unsigned portIndex(Family family, uint8_t port)
+{
+    const SensorFamily &identity = families[unsigned(family)];
+    return identity.portCount > 1 && identity.ports[1] == port;
+}
+
+} // namespace fw::sensor
+
 // Classify configured sensor ports independently of controller availability.
 // The bus owner decides whether this target can service the request.
 inline constexpr int sensorI2cController(uint8_t port)
 {
-    switch (port)
-    {
-    case PORT_BME280_I2C0: case PORT_BMP280_I2C0: case PORT_SI7021_I2C0:
-    case PORT_CCS811_I2C0: case PORT_SHT_I2C0: case PORT_INA219_I2C0:
-    case PORT_MCP342x_I2C0: case PORT_ADS1115_I2C0: case PORT_AHT20_I2C0:
-        return 0;
-    case PORT_BME280_I2C1: case PORT_BMP280_I2C1: case PORT_SI7021_I2C1:
-    case PORT_CCS811_I2C1: case PORT_SHT_I2C1: case PORT_INA219_I2C1:
-    case PORT_ADS1115_I2C1: case PORT_AHT20_I2C1:
-        return 1;
-    default:
+    const auto family = fw::sensor::familyOfPort(port);
+    if (family == fw::sensor::Family::none ||
+        !fw::sensor::onI2c(fw::sensor::families[unsigned(family)].address))
         return -1;
-    }
+    return fw::sensor::portIndex(family, port);
 }
 
 // The address of these rows is the one of the device on the I2C bus. The others
 // have a fixed or a found one, and may keep a channel in that field.
 inline constexpr bool configuredI2cAddress(uint8_t port)
 {
-    switch (port)
-    {
-    case PORT_BME280_I2C0: case PORT_BME280_I2C1: case PORT_BMP280_I2C0: case PORT_BMP280_I2C1:
-    case PORT_CCS811_I2C0: case PORT_CCS811_I2C1:
-        return true;
-    default:
-        return false;
-    }
+    const auto family = fw::sensor::familyOfPort(port);
+    return family != fw::sensor::Family::none &&
+           fw::sensor::families[unsigned(family)].address == fw::sensor::AddressKind::I2c;
 }
 
-inline bool usesSensorModbus(uint8_t port)
+inline constexpr bool usesSensorModbus(uint8_t port)
 {
-    switch (port)
-    {
-    case PORT_M701: case PORT_M702: case PORT_PZEM:
-    case PORT_MODBUS_16: case PORT_MODBUS_32:
-        return true;
-    default:
-        return false;
-    }
+    const auto family = fw::sensor::familyOfPort(port);
+    return family != fw::sensor::Family::none &&
+           fw::sensor::onModbus(fw::sensor::families[unsigned(family)].address);
 }

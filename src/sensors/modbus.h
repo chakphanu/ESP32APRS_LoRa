@@ -1,6 +1,6 @@
 #pragma once
 
-#include "devices.h"
+#include "family.h"
 
 namespace fw::sensor {
 
@@ -62,46 +62,26 @@ struct ModbusMeasurement
     }
 };
 
-namespace m701 {
-ModbusQuery query(uint16_t address);
-ModbusMeasurement measurement(uint16_t type);
-}
-
-namespace m702 {
-ModbusQuery query(uint16_t address);
-ModbusMeasurement measurement(uint16_t type);
-}
-
-namespace pzem {
-ModbusQuery query(uint16_t address);
-ModbusMeasurement measurement(uint16_t type);
-}
-
-inline ModbusQuery modbusQuery(uint8_t port, uint16_t address)
+// A module, or the plain registers. index is the place of the port among those of
+// its family.
+struct ModbusDriver
 {
-    switch (port)
-    {
-    case PORT_M701: return m701::query(address);
-    case PORT_M702: return m702::query(address);
-    case PORT_PZEM: return pzem::query(address);
-    case PORT_MODBUS_16: case PORT_MODBUS_32:
-        return {uint16_t(address / 1000), uint16_t(address % 1000),
-                uint16_t(port == PORT_MODBUS_16 ? 1 : 2)};
-    default: return {};
-    }
+    ModbusQuery (*query)(unsigned index, uint16_t address);
+    ModbusMeasurement (*measurement)(unsigned index, uint16_t type);
+};
+
+// The types for which a register map has a register.
+constexpr uint64_t measuredBy(ModbusMeasurement (*map)(uint16_t type))
+{
+    uint64_t set = 0;
+    for (uint16_t type = 0; type < SENSOR_NAME_NUM; ++type)
+        if (map(type).firstRegister >= 0)
+            set |= uint64_t{1} << type;
+    return set;
 }
 
-inline ModbusMeasurement modbusMeasurement(uint8_t port, uint16_t type)
-{
-    switch (port)
-    {
-    case PORT_M701: return m701::measurement(type);
-    case PORT_M702: return m702::measurement(type);
-    case PORT_PZEM: return pzem::measurement(type);
-    case PORT_MODBUS_16: return {0};
-    case PORT_MODBUS_32: return {0, 1};
-    default: return {-1};
-    }
+namespace registers {
+extern const ModbusDriver driver;
 }
 
 } // namespace fw::sensor

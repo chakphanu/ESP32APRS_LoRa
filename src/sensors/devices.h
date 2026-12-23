@@ -51,8 +51,6 @@ uint16_t sharedRetryTriggers(const SensorInputs &inputs, int trigger);
 // this scan, even when a new deadline wraps. Other families retain fanout.
 uint16_t measurementTargets(const SensorInputs &inputs, int trigger, const SensorCore &core,
                             uint32_t scanMs, uint16_t &coveredRows);
-// Offset in an M701 or M702 response, or -1 for an unsupported measurement.
-int modbusResponseRegister(uint8_t port, uint16_t type);
 // Admit the new snapshot after the settings lock has been released.
 bool syncAdcInputs(const SensorInputs &inputs);
 // Release the selected GPIO before an ADC or pulse binding can acquire it.

@@ -6,8 +6,9 @@ libs=${1:-../../.pio/libdeps/t_beam_s3_1w}
 root=../..
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-"${CXX:-c++}" -std=c++17 -Os -DOWN_BOARD -DFW_BOARD=own_board -DARDUINO=10819 -ffunction-sections -fdata-sections \
-    -Imock -I../i2c_device/mock -I"$root/include" -I"$root/src/sensors" -I"$libs/ModbusMaster/src" -I"$libs/Adafruit INA219" -I"$libs/Adafruit BusIO" \
+python3 -B ../../tools/product_sensors.py "$tmp"
+"${CXX:-c++}" -std=c++17 -Os -DOWN_BOARD -DFW_BOARD=own_board -DSOC_I2C_NUM=2 -DARDUINO=10819 -ffunction-sections -fdata-sections \
+    -Imock -I../i2c_device/mock -I"$root/include" -I"$root/src" -I"$root/src/sensors" -I"$tmp" -I"$libs/ModbusMaster/src" -I"$libs/Adafruit INA219" -I"$libs/Adafruit BusIO" \
     test.cpp "$root/src/sensors/i2c/ina219.cpp" "$root/src/sensors/modbus.cpp" "$root/src/sensors/modbus/"*.cpp \
     "$root/src/sensors/sensor.cpp" "$root/src/sensors/binding.cpp" "$root/src/sensors/core.cpp" "$root/src/sensors/rows.cpp" "$root/src/bus/i2c_device.cpp" \
     "$libs/ModbusMaster/src/ModbusMaster.cpp" "$libs/Adafruit INA219/Adafruit_INA219.cpp" \

@@ -1,18 +1,11 @@
 #include "devices.h"
 #include "board/profile.h"
-#include "modbus.h"
 #include "i2c/axp2101.h"
+#include "sensor_drivers.h"
 #include "sensors/monitor.h"
+#include "sensors/support.h"
 
 namespace fw::sensor {
-
-int modbusResponseRegister(uint8_t port, uint16_t type)
-{
-    if (port != PORT_M701 && port != PORT_M702)
-        return -1;
-
-    return modbusMeasurement(port, type).firstRegister;
-}
 
 namespace {
 
@@ -38,7 +31,8 @@ bool groupedTarget(const SensorInfo &trigger, const SensorInfo &row)
     {
         return batteryGroup(trigger, row);
     }
-    if (!row.enable)
+    // The satellite types also come to rows of other ports.
+    if (!row.enable || !portSupported(row.port))
         return false;
 
     // Both satellite ports publish the same two types across all ports.
@@ -47,42 +41,36 @@ bool groupedTarget(const SensorInfo &trigger, const SensorInfo &row)
     if (row.port != trigger.port)
         return false;
 
-    switch (trigger.port) {
-    case PORT_ADC:
+    if (trigger.port == PORT_ADC)
         // With the right equation a voltage stands for any quantity. Rain is a sum.
         return row.type != SENSOR_NONE && row.type < quantityCount && row.type != SENSOR_RAIN;
-    case PORT_M701: case PORT_M702: case PORT_PZEM:
-        return row.address == trigger.address &&
-               modbusMeasurement(trigger.port, row.type).firstRegister >= 0;
-    case PORT_BME280_I2C0: case PORT_BME280_I2C1:
-        return row.address == trigger.address &&
-               (row.type == SENSOR_TEMPERATURE || row.type == SENSOR_HUMIDITY || row.type == SENSOR_PRESSURE);
-    case PORT_BMP280_I2C0: case PORT_BMP280_I2C1:
-        return row.address == trigger.address &&
-               (row.type == SENSOR_TEMPERATURE || row.type == SENSOR_PRESSURE);
-    case PORT_CCS811_I2C0: case PORT_CCS811_I2C1:
-        return row.address == trigger.address &&
-               (row.type == SENSOR_CO2 || row.type == SENSOR_TVOC);
-    case PORT_SI7021_I2C0: case PORT_SI7021_I2C1:
-    case PORT_SHT_I2C0: case PORT_SHT_I2C1:
-    case PORT_AHT20_I2C0: case PORT_AHT20_I2C1:
-        return row.type == SENSOR_TEMPERATURE || row.type == SENSOR_HUMIDITY;
-    case PORT_INA219_I2C0: case PORT_INA219_I2C1:
-        return row.type == SENSOR_VOLTAGE || row.type == SENSOR_CURRENT || row.type == SENSOR_POWER;
-    case PORT_CPU_TEMP:
+    if (trigger.port == PORT_CPU_TEMP)
         return row.type == SENSOR_TEMPERATURE;
-    default:
+
+    const Family family = familyOfPort(trigger.port);
+    if (family == Family::none)
         return false;
-    }
+    const SensorFamily &identity = families[unsigned(family)];
+    // Where a row chooses the address, another one names another device.
+    if ((identity.address == AddressKind::I2c || identity.address == AddressKind::Unit) &&
+        row.address != trigger.address)
+        return false;
+    return row.type < 64 && (identity.quantities >> row.type & 1);
 }
 
 uint16_t rowTargets(const SensorInfo (&rows)[SENSOR_NUMBER], int trigger)
 {
     const auto &source = rows[trigger];
+    if (!portSupported(source.port))
+        return 0;
+    const Family family = familyOfPort(source.port);
+    if (family != Family::none) {
+        // Each of these rows asks for its own register or channel.
+        const AddressKind kind = families[unsigned(family)].address;
+        if (kind == AddressKind::Register || kind == AddressKind::Channel)
+            return uint16_t{1} << trigger;
+    }
     switch (source.port) {
-    case PORT_MODBUS_16: case PORT_MODBUS_32:
-    case PORT_MCP342x_I2C0: case PORT_ADS1115_I2C0: case PORT_ADS1115_I2C1:
-        return uint16_t{1} << trigger;
     case PORT_CNT_0: case PORT_CNT_1: case PORT_LOGIC: {
         const int row = firstEnabledSensor(rows, source.port);
         return row < 0 ? 0 : uint16_t{1} << row;
@@ -100,6 +88,16 @@ uint16_t rowTargets(const SensorInfo (&rows)[SENSOR_NUMBER], int trigger)
 }
 
 } // namespace
+
+bool portSupported(uint8_t port)
+{
+    if (port >= SENSOR_PORT_NUM)
+        return false;
+    // Without a family: the UART and bus numbers, which nothing reads but the satellite
+    // types can fill, and the one-wire stub of readDevice().
+    const Family family = familyOfPort(port);
+    return family == Family::none || selected::byFamily[unsigned(family)];
+}
 
 uint16_t servedRows(const SensorInfo (&rows)[SENSOR_NUMBER])
 {
@@ -143,7 +141,7 @@ uint16_t measurementTargets(const SensorInputs &inputs, int trigger, const Senso
     if (trigger < 0 || trigger >= SENSOR_NUMBER)
         return targets;
     const auto port = inputs.sensor[trigger].port;
-    const bool dueGroup = port == PORT_ADC || (FW_HAS_AXP2101 && port == PORT_BATTERY);
+    const bool dueGroup = port == PORT_ADC || (fw::board::pmuMeasuresBattery && port == PORT_BATTERY);
     if (!dueGroup)
         return targets;
 

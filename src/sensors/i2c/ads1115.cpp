@@ -9,6 +9,8 @@
 */
 
 #include "ads1115.h"
+#include "../devices.h"
+#include "../i2c_binding.h"
 #include <Arduino.h>
 
 namespace fw::sensor::ads1115 {
@@ -50,8 +52,8 @@ bool validController(int controller)
 
 bool validSource(I2cSensorSource source)
 {
-    return validController(source.controller) && source.driver == I2cDriver::Ads &&
-           source.address == ads1115Address;
+    return validController(source.controller) && source.family == Family::ads1115 &&
+           source.address == deviceAddress;
 }
 
 InitOutcome ensureReady(I2cTransaction &transaction, DeviceState &device)
@@ -130,8 +132,6 @@ float computeVolts(int32_t counts, Gain gain)
 // The lowest voltage that the data sheet allows at an input.
 constexpr float minInputV = -0.3f;
 
-} // namespace
-
 InitOutcome initialize(const SensorInputs &inputs, I2cSensorSource source)
 {
     if (!validSource(source))
@@ -187,5 +187,9 @@ void invalidate(int controller)
     if (validController(controller))
         devices[controller] = {};
 }
+
+} // namespace
+
+const I2cDriver driver = {initialize, read, invalidate};
 
 } // namespace fw::sensor::ads1115

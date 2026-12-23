@@ -13,6 +13,7 @@
 #include "devices.h"
 #include "adc.h"
 #include "local_inputs.h"
+#include "sensor_drivers.h"
 #include "i2c/axp2101.h"
 #include "board/adc.h"
 #include "board/profile.h"
@@ -27,7 +28,9 @@ namespace {
 // The battery is measured by the PMU where there is one.
 bool readBoardBattery(const fw::sensor::Reading &reading)
 {
-    if constexpr (FW_HAS_AXP2101)
+    if constexpr (!fw::sensor::selected::battery)
+        return false;
+    else if constexpr (fw::board::pmuMeasuresBattery)
         return fw::sensor::readAxp2101Battery(reading);
     else
         return fw::sensor::readBattery(reading);
@@ -96,25 +99,33 @@ bool fw::sensor::readDevice(const Reading &reading)
         return false;
     const auto &inputs = reading.inputs;
     uint8_t port = inputs.sensor[cfgIdx].port;
+    // A local input that is not in this product leaves the switch and reads nothing.
     switch (port)
     {
     case PORT_ADC:
-        return readAdc(reading);
-    case PORT_M701: case PORT_M702: case PORT_PZEM:
-    case PORT_MODBUS_16: case PORT_MODBUS_32:
-        return readModbusSensor(reading);
+        if constexpr (selected::adc)
+            return readAdc(reading);
+        break;
     case PORT_SAT_NUM:
     case PORT_SAT_HDOP:
-        return readGnss(reading);
+        if constexpr (selected::gnss_sensor)
+            return readGnss(reading);
+        break;
     case PORT_BATTERY:
         return readBoardBattery(reading);
     case PORT_CPU_TEMP:
-        return readCpuTemperature(reading);
+        if constexpr (selected::cpu_temperature)
+            return readCpuTemperature(reading);
+        break;
     case PORT_CNT_0:
     case PORT_CNT_1:
-        return readPulse(reading, port);
+        if constexpr (selected::pulse)
+            return readPulse(reading, port);
+        break;
     case PORT_LOGIC:
-        return readLogic(reading);
+        if constexpr (selected::logic)
+            return readLogic(reading);
+        break;
     case PORT_DS1820:
         // Legacy one-wire stub reports success when enabled without sampling.
         return inputs.onewire_enable;
@@ -122,6 +133,9 @@ bool fw::sensor::readDevice(const Reading &reading)
     default:
         if (sensorI2cController(port) >= 0)
             return readI2cSensor(reading);
+        if constexpr (selected::modbus)
+            if (usesSensorModbus(port))
+                return readModbusSensor(reading);
         log_d("Sensor Not config");
         break;
     }
@@ -134,8 +148,9 @@ InitOutcome fw::sensor::initializeDevice(const SensorInputs &inputs, int row)
     if (row < 0 || row >= SENSOR_NUMBER)
         return InitOutcome::Attempted;
     const auto &sensor = inputs.sensor[row];
-    if (sensor.port == PORT_CNT_0 || sensor.port == PORT_CNT_1)
-        return initializePulse(sensor);
+    if constexpr (selected::pulse)
+        if (sensor.port == PORT_CNT_0 || sensor.port == PORT_CNT_1)
+            return initializePulse(sensor);
     if (sensorI2cController(sensor.port) >= 0)
         return initializeI2cSensor(inputs, row);
     return InitOutcome::Attempted;

@@ -1,8 +1,10 @@
 #include "devices.h"
 #include "pulse.h"
+#include "sensor_drivers.h"
 #include "publication.h"
 #include "row_table.h"
 #include "sensors/lifecycle.h"
+#include "sensors/support.h"
 #include "config.h"
 #include "config_persistence.h"
 #include "board/power_state.h"
@@ -33,6 +35,12 @@ struct InputDifferences {
     bool changed = false;
 };
 
+// The rows that the worker reads. The others of the settings stay as they are.
+bool toRead(const SensorInfo &row)
+{
+    return row.enable && portSupported(row.port);
+}
+
 // Compare precisely the sensor inputs consumed at a transaction boundary.
 // Both readers and the worker use this rule under the same settings guard.
 InputDifferences compareInputs(const SensorInputs &active, const decltype(config) &nextConfig,
@@ -58,7 +66,7 @@ InputDifferences compareInputs(const SensorInputs &active, const decltype(config
         const SensorInfo &next = nextConfig.sensor[i];
         const SensorInfo &previous = active.sensor[i];
         const uint16_t bit = uint16_t{1} << i;
-        if (next.enable)
+        if (toRead(next))
             diff.enabled |= bit;
         const bool rowChanged = !sameSensorIdentity(previous, next);
         const bool transportChanged = (bus0Changed && sensorI2cController(next.port) == 0) ||
@@ -109,7 +117,7 @@ bool refreshInputs(bool &reset, SensorRowChanges &rowChanges, bool &changed,
         // No settings mutex was created at boot, so the boot values are
         // immutable. Reuse their snapshot even across worker recreation.
         for (int i = 0; i < SENSOR_NUMBER; ++i)
-            if (activeInputs.sensor[i].enable)
+            if (toRead(activeInputs.sensor[i]))
                 enabled |= uint16_t{1} << i;
         candidateVersion = 1;
         return true;
@@ -179,9 +187,11 @@ bool acceptInputs(bool &changed, bool acceptReset = true)
     PulsePlan pulses;
     uint16_t replaced = 0;
     if (selectPins) {
-        pulses = planPulses(activeInputs);
-        // The aggregate can change even if its first recipient did not.
-        replaced = changedPulseRows(pulses);
+        if constexpr (selected::pulse) {
+            pulses = planPulses(activeInputs);
+            // The aggregate can change even if its first recipient did not.
+            replaced = changedPulseRows(pulses);
+        }
         // Keep previously published rainfall on an unchanged row. Raw
         // counts from an earlier set of inputs are discarded separately.
         rowChanges.preserveRain |= replaced & pulses.rainRows & ~rowChanges.identity;
@@ -211,19 +221,24 @@ bool acceptInputs(bool &changed, bool acceptReset = true)
 
     // Release obsolete digital inputs before transferring pins to ADC.
     if (selectPins) {
-        const bool releasedLogic = releaseUnusedLogicInput(activeInputs);
-        const bool releasedPulses = releaseChangedPulses(pulses);
+        bool releasedLogic = true, releasedPulses = true;
+        if constexpr (selected::logic)
+            releasedLogic = releaseUnusedLogicInput(activeInputs);
+        if constexpr (selected::pulse)
+            releasedPulses = releaseChangedPulses(pulses);
         digitalReleasePending = !releasedLogic || !releasedPulses;
     }
     static bool adcSyncPending = false;
     if (selectPins || adcSyncPending) {
-        adcSyncPending = !syncAdcInputs(activeInputs);
+        if constexpr (selected::adc)
+            adcSyncPending = !syncAdcInputs(activeInputs);
         if (!adcSyncPending) {
             // An unattempted row must still wait for its normal init order.
             const uint16_t eligible = workerCore.phase() == WorkerPhase::Ready ?
                 enabled : (enabled & workerCore.snapshot().attempted);
-            if (eligible)
-                bindPulseRows(activeInputs, eligible);
+            if constexpr (selected::pulse)
+                if (eligible)
+                    bindPulseRows(activeInputs, eligible);
         }
     }
     return !adcSyncPending;
@@ -265,13 +280,23 @@ bool parkAtBoundary()
     if (fw::sensor::waitAtBoundary())
     {
         workerCore.wake(millis());
-        restartPulseTimes();
+        if constexpr (selected::pulse)
+            restartPulseTimes();
         withdrawSnapshots();
         invalidateI2cDevices();
         return true;
     }
     workerCore.cancelPark(millis());
     return false;
+}
+
+// A counter has to run for a while before it gives a rate.
+bool tooEarly(const SensorInfo &sensor)
+{
+    if constexpr (selected::pulse)
+        return tooEarlyForRate(sensor, millis());
+    else
+        return false;
 }
 
 bool finishMeasurement(const Ticket &ticket, uint16_t sampleSeconds, bool success)
@@ -316,14 +341,16 @@ void initModbus()
     SensorRowChanges rowChanges{};
     uint16_t enabled = 0;
     if (refreshInputs(reset, rowChanges, changed, enabled, false))
-        prepareModbus(activeInputs);
+        if constexpr (selected::modbus)
+            prepareModbus(activeInputs);
 }
 
 void taskSensor(void *pvParameters)
 {
     withdrawSnapshots();
     workerCore.start(millis());
-    restartPulseTimes();
+    if constexpr (selected::pulse)
+        restartPulseTimes();
     invalidateI2cDevices();
     int dp = 0;
     log_d("Sensor Task Init");
@@ -401,7 +428,7 @@ void taskSensor(void *pvParameters)
             if (fw::sensor::resetRequested())
                 break;
             if (!(coveredRows & (uint16_t{1} << i)) && workerCore.due(i, tick) &&
-                !tooEarlyForRate(activeInputs.sensor[i], millis()))
+                !tooEarly(activeInputs.sensor[i]))
             {
                 // A driver may run for seconds. Check the inputs again
                 // before issuing another transaction from this scan.

@@ -12,6 +12,8 @@
 | เลขของ sensor input (`PORT_*`) ซึ่งถูกบันทึกถาวร | `include/sensor.h` |
 | Product choices: board, feature, sensor, ชื่อ firmware | `custom_*` ของแต่ละ env ใน `platformio.ini` |
 | Build decisions: requires, conflicts, sources, libs, defines, registration | `product/catalog.toml` ตัดสินโดย `tools/product.py` |
+| ตัวตนของ sensor family: port และความหมายของ address | `ports`, `address` ของ part ใน catalog |
+| ตัวตนของ sensor family: ชนิดที่อุปกรณ์หนึ่งตัวอ่านได้, address ตายตัว, register map | header ของ family (`quantities`, `deviceAddress`) |
 | การเอาแผนไปใช้กับ PlatformIO | `tools/build_parts.py` |
 | แปลง define เป็นค่า C++ | `include/core/features.h`, `include/display/present.h`, `include/board/profile.h` |
 | Driver state: vendor object, buffer, retry, อายุ resource | adapter ของ domain เช่น `src/sensors/i2c/`, `src/network/`, `src/drivers/` |
@@ -69,7 +71,7 @@ PlatformIO ไม่ถอน library ที่เลิกใช้ออกจ
 ```sh
 python3 tools/product.py explain ht-ct62
 python3 tools/product.py explain reduced_sensors -c tests/product/reduced.ini
-pio run -c tests/product/reduced.ini -e reduced_sensors   # ยังไม่ผ่านจนถึงระยะ 07-08
+pio run -c tests/product/reduced.ini -e reduced_sensors
 ```
 
 ### สิ่งที่ resolver ปฏิเสธ
@@ -107,6 +109,31 @@ stage ที่ไม่มี part เป็นฟังก์ชันว่�
 
 sleep, wake และ shutdown ยังเรียกตรง เพราะมี part เดียวที่มีขั้นนี้และลำดับเทียบกับวิทยุและ rails สำคัญ
 encoder (`app/encoder.h`), pixel, MQTT และ Bluetooth ยังไม่ผ่าน hooks ดูตาราง adapter ชั่วคราว
+
+## Sensor: ตัวตนและ driver
+
+`tools/product_sensors.py` สร้างสอง header จาก catalog แยกกันตามสิ่งที่ต้อง link
+
+| Header | มีอะไร | ใครใช้ |
+|---|---|---|
+| `sensor_families.h` | `Family` และ `families[]` ของ **ทุก** family รวมตัวที่ product ไม่เลือก เป็นข้อมูลล้วน | `inputs.h`, `binding.cpp`, settings |
+| `sensor_drivers.h` | `selected::<part>` และ table `addressedDrivers`, `i2cDrivers`, `modbusDrivers` ที่ชี้เฉพาะ driver ที่เลือก | dispatch ใน `src/sensors/` |
+
+ชนิดของ address ใน catalog บอกด้วยว่า family ต้องมี descriptor แบบใด: `i2c` เป็น `AddressedDriver` (create, destroy,
+begin, read โดย `i2c/addressed.cpp` ถือ slot), `fixed`/`probed`/`channel` เป็น `I2cDriver` (initialize, read,
+invalidate ต่อ controller), `unit`/`register` เป็น `ModbusDriver` (query, measurement) ส่วน `pin` และ `unused` คือ
+input ในเครื่อง ซึ่งมีตัวละหนึ่งและต่างกันจริง จึงเรียกตรงภายใต้ `selected::<part>` แทน table
+
+การเพิ่ม sensor บน I2C หรือ Modbus ที่ใช้ชนิดค่าที่มีอยู่จึงมีสามอย่าง: `PORT_*` ใน `include/sensor.h`, header กับ
+`.cpp` ของ family และ part ใน catalog ไม่ต้องแก้ dispatch (ตัวที่ให้เลขดิบต้องเพิ่มใน `sensors/raw_inputs.h` ด้วย
+และหน้าเว็บยังต้องการชื่อใน `web/text.js`)
+
+family ที่ไม่ได้เลือกยังรักษา port และความหมายของ address ค่าตั้งของแถวไม่ถูกแก้ `portSupported(port)`
+ใน `include/sensors/support.h` ตอบ false สำหรับ port ของ family ที่ไม่ได้เลือกและเลข port ที่ firmware ไม่รู้จัก
+แถวนั้น worker ไม่ init และไม่อ่าน จึงไม่จองบัสหรือขา ไม่ retry และไม่มีค่า แถวดาวเทียมก็ไม่เติมค่าให้ สถานะนี้
+ต่างจากแถวที่ปิด (`enable`), ค่าเก่าค้าง (`missing`) และการอ่านล้มเหลวหรือไม่มีอุปกรณ์ (ยัง retry และไม่มีค่า)
+port UART, I2C ทั่วไป และ DS1820 ไม่มี family จึงทำงานอย่างเดิม
+host test สร้าง header ทั้งสองด้วย `python3 tools/product_sensors.py DIR [SENSOR ...]`
 
 ## Resource ของ hardware
 
@@ -162,7 +189,7 @@ switch กลางแบบกลไก และเพดานจำนวน
 |---|---|
 | บัสและ serial | `include/bus/i2c_device.h` (`I2cDevice`, lease), `bus/i2c.h`, `bus/uart.h` (`ExternalUart`, `ModbusLease`, `serialPort()`), `bus/serial_route.h` |
 | Board | `board/power.h`, `board/adc.h`, `board/digital_input.h`, `board/bus_pins.h`, `board/profile.h` |
-| Sensor | `include/sensors/quantity.h`, `sensors/snapshot.h`, `sensors/lifecycle.h`; ภายใน domain คือ `SensorCore`/`Ticket` และ `Reading` |
+| Sensor | `include/sensors/quantity.h`, `sensors/snapshot.h`, `sensors/lifecycle.h`; ภายใน domain คือ `SensorCore`/`Ticket`, `Reading`, `src/sensors/family.h`, `src/sensors/driver.h` |
 | ข้าม task | `include/rtos/latest.h` (`Latest<T>`), `core/snapshot.h`, `core/fsm.h`, `core/table.h` |
 | Network | `network/aprs_is.h`, `network/mqtt.h`, `network/ntp.h`, `network/ppp_uart.h` (`modemClaim()`), `src/network/link.h` |
 | Storage, log | `include/storage/log_store.h`, `storage/log.h`, `storage/weather_log.h` |
@@ -176,7 +203,6 @@ switch กลางแบบกลไก และเพดานจำนวน
 | Domain | สิ่งที่ยังไม่มี |
 |---|---|
 | Composition | binding ของ domain ที่ยังไม่มี ตามแบบ `product_parts.h` |
-| Sensor | descriptor ต่อ family (ports, ความหมายของ address, create/begin/read/destroy) แทน switch ใน `i2c_binding.h`, `i2c/adapter.cpp`, `i2c/addressed.cpp` |
 | Uplink | สถานะแยก link, IP, route, reachability และ access point; lifecycle ของ provider; snapshot ของ modem แทน `pppStatus` |
 | Radio, display, storage, PMU, RTC, Bluetooth | binding ต่อ domain ใน composition root; `storage` ที่ web ใช้แทน `SD.h`; PMU ที่ไม่เปิดเผยชนิดของ XPowers |
 | Services | hook เริ่ม/พัก/ตื่น/หยุด ของ MQTT, VPN, NTP, log ให้ `app/` เรียก โดยคง task และลำดับเดิม |
@@ -194,8 +220,6 @@ switch กลางแบบกลไก และเพดานจำนวน
 
 | Adapter หรือหนี้ชั่วคราว | ลบในระยะ |
 |---|---|
-| switch ของ sensor และ `header`/`symbol` ใน catalog ที่ยังไม่มีใครใช้ | 07-08 |
-| `ModbusMaster modbus` ใน `main.cpp` (product ที่ถอด `modbus` จะยัง link ไม่ได้จนถึงตอนนั้น) | 07 |
 | `PubSubClient`, `SerialBT`, `PMU`, pixel เป็น global ใน `main.cpp` | 11-12, 16 |
 | `network/ppp_link.h` ที่ include `PPP.h`, stub ใน `ppp_control.h`, `pppStatus` ใน web | 09 |
 | Wi-Fi health ที่ต่างกันตาม `PPPOS`, `events.cpp` ที่ถาม `feature::pppos` | 10 |
