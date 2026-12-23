@@ -20,6 +20,8 @@ inline constexpr bool pppos = true;
 #else
 inline constexpr bool pppos = false;
 #endif
+// A driver that takes a UART for itself is in this build. Only the modem stack does.
+inline constexpr bool externalUartDriver = pppos;
 
 #ifdef BLUETOOTH
 inline constexpr bool bluetooth = true;

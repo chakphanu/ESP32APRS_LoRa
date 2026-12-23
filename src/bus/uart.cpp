@@ -1,5 +1,6 @@
 #include "bus/uart.h"
 #include "board/profile.h"
+#include "core/features.h"
 #include "bus/serial_target.h"
 #include "uart_policy.h"
 
@@ -576,7 +577,8 @@ void initializeUarts(const settings::SerialSettings &s, uint64_t reservedPins, E
 #endif
     const int externalController = controllerOf(selected.external);
     const auto now = millis();
-    reserveExternalAtBoot(externalController, external, now);
+    if constexpr (feature::externalUartDriver)
+        reserveExternalAtBoot(externalController, external, now);
     UartReservation requested[controllerCount];
     bool candidate[controllerCount]{};
     for (int i = 0; i < controllerCount; ++i) {
