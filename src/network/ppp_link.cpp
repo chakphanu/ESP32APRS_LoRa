@@ -2,9 +2,7 @@
 #include "ppp_control.h"
 
 #include "config.h"
-#include "wireguard_vpn.h"
 #include <PPP.h>
-#include <lwip/netif.h>
 #include <cstring>
 
 namespace fw::network {
@@ -25,14 +23,6 @@ void resetPppStatus()
     strcpy(pppStatus.imei, "N/A");
     strcpy(pppStatus.imsi, "N/A");
     strcpy(pppStatus.oper, "N/A");
-}
-
-bool startVpnOverModem()
-{
-    if (!PPP.connected())
-        return false;
-    wireguard_setup((netif *)PPP.netif());
-    return true;
 }
 
 fw::network::Interface modemInterface(bool enabled) { return {enabled, PPP.linkUp(), PPP.connected()}; }

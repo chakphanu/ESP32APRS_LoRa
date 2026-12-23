@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include "board/rtc.h"
 #include "main.h"
 #include "config_persistence.h"
 #include "storage/log.h"
@@ -724,7 +725,7 @@ void setTime(time_t value)
 }
 
 #if FW_HAS_PCF85063
-bool pcf85063SaveSystemTime()
+bool fw::board::keepTime()
 {
     assert(!settingsLocked);
     ++rtcWrites;

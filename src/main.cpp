@@ -42,15 +42,13 @@
 #include <pbuf.h>
 #include <parse_aprs.h>
 
+
 #include "config_persistence.h"
 #include "config/serial_settings.h"
 #include "network/link.h"
 #include "network/wifi.h"
 #include "network/ppp_uart.h"
 #include "network/wifi_state.h"
-#ifdef MQTT
-#include <PubSubClient.h>
-#endif
 #include "aprs/beacon.h"
 
 #include "sensor.h"
@@ -59,105 +57,12 @@
 #include "board/power.h"
 #include "board/profile.h"
 #include "board/led.h"
+#include "display/runtime.h"
 #include "product_parts.h"
 
 #include <time.h>
 
 NetworkUDP aprsUDP;
-
-// #if !defined(CONFIG_IDF_TARGET_ESP32C3) && !defined(CONFIG_IDF_TARGET_ESP32C6)
-
-#include "board/pmu.h"
-
-#if FW_HAS_AXP2101
-XPowersAXP2101 PMU;
-#elif FW_HAS_AXP152
-XPowersAXP152 PMU;
-#endif
-
-// #define EEPROM_SIZE 4096
-
-#if FW_HAS_PIXELS
-#include <Adafruit_NeoPixel.h>
-Adafruit_NeoPixel strip = Adafruit_NeoPixel(fw::board::profile.pixels.count, fw::board::profile.pixels.pin,
-                                            NEO_GRB + NEO_KHZ800);
-// portMUX_TYPE ledMux = portMUX_INITIALIZER_UNLOCKED;
-void IRAM_ATTR LED_Status(uint8_t r, uint8_t g, uint8_t b)
-{
-    // portENTER_CRITICAL_ISR(&ledMux);          // ISR start
-    strip.setPixelColor(0, strip.Color(r, g, b));
-    strip.show();
-    // portEXIT_CRITICAL_ISR(&ledMux);
-}
-
-namespace {
-// A pixel that announces is white for a moment at the start.
-void showStart()
-{
-    if constexpr (fw::board::profile.pixels.announces)
-    {
-        strip.begin();
-        LED_Status(200, 200, 200);
-    }
-}
-void showStarted()
-{
-    if constexpr (fw::board::profile.pixels.announces)
-        LED_Status(0, 0, 0);
-}
-}
-#else
-void LED_Status(uint8_t r, uint8_t g, uint8_t b)
-{
-    // portENTER_CRITICAL_ISR(&ledMux);          // ISR start
-    constexpr fw::board::Leds leds = fw::board::profile.leds;
-    if (leds.tx >= 0)
-    {
-        if (r > 0)
-            digitalWrite(leds.tx, HIGH);
-        else
-            digitalWrite(leds.tx, LOW);
-    }
-    if (leds.rx >= 0)
-    {
-        if (g > 0)
-            digitalWrite(leds.rx, HIGH);
-        else
-            digitalWrite(leds.rx, LOW);
-    }
-    // portEXIT_CRITICAL_ISR(&ledMux);
-}
-
-namespace {
-void showStart() {}
-void showStarted() {}
-}
-#endif
-
-#include <Wire.h>
-
-#include "display/driver.h"
-#include "display/runtime.h"
-
-#ifdef OLED
-#ifdef SH1106
-Adafruit_SH1106 display(fw::board::profile.panel.reset);
-#else
-Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, fw::board::profile.panel.reset);
-#endif
-#endif
-
-#ifdef ST7735_160x80
-#include <SPI.h>
-// SPIClass hspi;
-Adafruit_miniTFTWing ss;
-SPIClass TFT_SPI(HSPI);
-static_assert(fw::board::profile.panel.cs >= 0 && fw::board::profile.panel.dc >= 0 &&
-                  fw::board::profile.panel.sclk >= 0 && fw::board::profile.panel.mosi >= 0,
-              "The profile of this board has no pins for a panel on SPI.");
-GFXBuffer_t display = GFXBuffer_t(SCREEN_HEIGHT, SCREEN_WIDTH,
-                                  display_t(&TFT_SPI, fw::board::profile.panel.cs, fw::board::profile.panel.dc, fw::board::profile.panel.reset));
-#endif
 
 ParseAPRS aprsParse;
 
@@ -249,11 +154,6 @@ unsigned long timerAPRS;
 unsigned long timerSerial;
 
 unsigned long timeLEDoff = 500, timeLEDon = 10;
-
-#if defined(BLUETOOTH) && defined(CONFIG_IDF_TARGET_ESP32)
-#include "BluetoothSerial.h"
-BluetoothSerial SerialBT;
-#endif
 
 int pkgTNC_count = 0;
 
@@ -351,10 +251,10 @@ void setup()
 
     fw::product::startStorage();
     logBootDiagnostics();
-    showStart();
+    startStatusLight();
     fw::product::restoreClock();
     pinMode(BOOT_PIN, INPUT_PULLUP);
-    showStarted();
+    statusLightStarted();
     initBoardPins();
     initSecondaryI2c();
 
@@ -418,12 +318,6 @@ void setup()
 }
 
 int pkgCount = 0;
-
-#ifdef MQTT
-// Preserve the MQTT client constructor order in the application.
-WiFiClient espClient;
-PubSubClient clientMQTT(espClient);
-#endif
 
 long int sleep_timer = 0;
 std::atomic<bool> manualWiFi{false};

@@ -1,9 +1,14 @@
-#ifdef OLED
 #include "driver.h"
 #include "display/runtime.h"
 #include "board/i2c.h"
 #include "bus/i2c_device.h"
 #include <Wire.h>
+
+#ifdef SH1106
+Adafruit_SH1106 display(fw::board::profile.panel.reset);
+#else
+Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, fw::board::profile.panel.reset);
+#endif
 
 namespace {
 constexpr uint32_t displayTimeoutMs = 200;
@@ -138,4 +143,3 @@ bool sendOledCommand(uint8_t command)
     sendCommand(command);
     return true;
 }
-#endif

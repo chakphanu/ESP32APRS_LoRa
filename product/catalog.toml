@@ -71,6 +71,7 @@ kind = "feature"
 default = true
 requires = ["uplink"]
 off_defines = ["NO_WIREGUARD"]
+sources = ["src/network/wireguard_vpn.cpp"]
 
 [part.ppp]
 kind = "feature"
@@ -97,7 +98,7 @@ lib_dirs = ["./lib_extra/NuS-NimBLE-Serial"]
 [part.sd]
 kind = "feature"
 defines = ["SDCARD"]
-sources = ["src/storage/sd.cpp"]
+sources = ["src/storage/sd.cpp", "src/storage/card_volume.cpp"]
 header = "storage/sd.h"
 hooks = { startStorage = "initSdCard", serviceStorage = "serviceSdCard" }
 
@@ -116,6 +117,7 @@ sources = [
 [part.rf2]
 kind = "feature"
 defines = ["RF2"]
+sources = ["lib/LibAPRS_LoRa/radio_rf2.cpp"]
 
 # The use of a buoy: its access policy, the Morse LED and the cut at an empty battery. It
 # brings the wiring of its carrier, include/board/profiles/buoy_carrier.h.
@@ -135,6 +137,7 @@ sources = [
     "src/display/popup.cpp",
     "src/display/queue.cpp",
     "src/display/screens/",
+    "src/display/warning.cpp",
 ]
 header = "display/runtime.h"
 hooks = { serviceScreen = "serviceDisplay" }
@@ -143,6 +146,7 @@ hooks = { serviceScreen = "serviceDisplay" }
 kind = "driver"
 requires = ["display"]
 defines = ["OLED"]
+sources = ["src/display/oled.cpp"]
 
 [part.ssd1306]
 kind = "driver"
@@ -167,6 +171,7 @@ kind = "driver"
 requires = ["display"]
 provides = ["panel"]
 defines = ["ST7735_160x80"]
+sources = ["src/display/st7735.cpp"]
 libs = ["adafruit/Adafruit ST7735 and ST7789 Library@^1.10.4"]
 # The library asks for arduino-libraries/SD, which does not build for the ESP32. Ignoring
 # that name drops the SD library of the core too.
@@ -185,7 +190,7 @@ kind = "driver"
 board = "FW_HAS_AXP2101"
 board_only = true
 provides = ["pmu"]
-sources = ["src/sensors/i2c/axp2101.cpp"]
+sources = ["src/board/axp2101.cpp", "src/sensors/i2c/axp2101.cpp"]
 lib_dirs = ["./lib_extra/XPowersLib"]
 
 [part.axp152]
@@ -193,6 +198,7 @@ kind = "driver"
 board = "FW_HAS_AXP152"
 board_only = true
 provides = ["pmu"]
+sources = ["src/board/axp152.cpp"]
 lib_dirs = ["./lib_extra/XPowersLib"]
 
 [part.ip5306]

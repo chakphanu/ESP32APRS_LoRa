@@ -171,14 +171,7 @@ void msgBox(String msg)
     if (flushDisplay())
         panel.covered(millis());
 }
-#else
-void selectDisplayPage() {}
-bool pressDisplayButton() { return true; }
-void darkenDisplay(bool) {}
-void msgBox(String) {}
-#endif
 
-#if FW_HAS_DISPLAY
 static bool drawPage()
 {
     static bool (*const pages[])() = {gpsDisp, statisticsDisp, pkgLastDisp, pkgCountDisp, systemDisp, radioDisp, wifiDisp, sensorDisp};
@@ -245,4 +238,9 @@ void serviceDisplay()
     lightAfter(due, result);
     panel.drawn(due, result, waiting, millis());
 }
+#else
+void selectDisplayPage() {}
+bool pressDisplayButton() { return true; }
+void darkenDisplay(bool) {}
+void msgBox(String) {}
 #endif

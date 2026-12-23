@@ -1,4 +1,3 @@
-#ifdef LOG_FILE
 #include "commands/log_commands.h"
 #include "storage/log_store.h"
 #include <cstdio>
@@ -94,4 +93,3 @@ std::optional<String> logCommand(const String &cmd, size_t replyLimit)
 }
 
 } // namespace fw::at
-#endif

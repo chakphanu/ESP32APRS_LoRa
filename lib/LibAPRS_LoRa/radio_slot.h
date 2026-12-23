@@ -2,7 +2,7 @@
 
 #include <variant>
 #include "radio_hal.h"
-#include "../../include/config.h"
+#include "../../include/radio/chips.h"
 
 // One fixed storage area per physical radio. Reconstruct in place so a reset
 // also clears the chip's cached settings, even when the model has not changed.

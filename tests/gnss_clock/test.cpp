@@ -1,4 +1,5 @@
 // src/gnss/clock.cpp: the clock is UTC, and so is the receiver, in every time zone.
+#include "board/rtc.h"
 #include "board/profile.h"
 #include "gnss/clock.h"
 #include <cassert>
@@ -21,11 +22,13 @@ extern "C" int __wrap_settimeofday(const struct timeval *now, const struct timez
     ++sets;
     return 0;
 }
-bool pcf85063SaveSystemTime()
+#if FW_HAS_PCF85063
+bool fw::board::keepTime()
 {
     ++saves;
     return true;
 }
+#endif
 void setTime(time_t now) { library = now; }
 time_t makeTime(tmElements_t &fields)
 {

@@ -14,6 +14,7 @@
 #include "signed_at.h"
 
 #include <LibAPRSesp.h>
+#include "radio/chip_settings.h"
 #include <algorithm>
 #include <atomic>
 #include <cassert>
@@ -50,8 +51,20 @@ static bool setUpChip(int i, const RadioConfig &wanted)
     ++setups;
     return chipWorks;
 }
-bool APRS_init(Configuration *cfg) { return setUpChip(0, cfg->rf); }
-bool APRS_init2(Configuration *cfg) { return setUpChip(1, cfg->rf1); }
+// The mock settings have only these three values.
+fw::radio::RadioSettings fw::radio::chipSettings(const Configuration &c, uint8_t channel)
+{
+    const RadioConfig &stored = c.*storedRadio[channel - 1];
+    RadioSettings settings;
+    settings.enabled = stored.en;
+    settings.freq = stored.freq;
+    settings.power = stored.power;
+    return settings;
+}
+bool APRS_init(uint8_t channel, const fw::radio::RadioSettings &settings)
+{
+    return setUpChip(channel - 1, {settings.enabled, static_cast<int>(settings.freq), settings.power});
+}
 bool APRS_txUnderWay(uint8_t) { return onAir; }
 fw::radio::RadioStatus APRS_radioStatus(uint8_t)
 {

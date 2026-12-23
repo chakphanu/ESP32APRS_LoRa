@@ -6,7 +6,7 @@
 namespace fw::radio {
 
 // The settings of one radio. LibAPRS keeps one copy per radio, taken as a whole by
-// APRS_init/APRS_init2 and by the poll after a completed settings edit that leaves
+// APRS_init and by the poll after a completed settings edit that leaves
 // the radios alone. A setup that the poll repeats by itself uses this copy: the live
 // configuration can be in the middle of a change.
 // Writers hold radioMutex and fifoMutex; readers hold either one.

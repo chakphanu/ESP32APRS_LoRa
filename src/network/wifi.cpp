@@ -23,30 +23,19 @@
 #include <TimeLib.h>
 #include <atomic>
 #include <WiFi.h>
-#include <lwip/netif.h>
 #include "wireguard_vpn.h"
 
 #include "core/features.h"
 #include "network/modem.h"
-#include "pcf85063.h"
+#include "board/rtc.h"
 
 using fw::network::aprsClient;
 using fw::network::HealthCheck;
 
-static MillisTimer ntpTimer, vpnTimer;
+static MillisTimer ntpTimer;
 static HealthCheck health;
 static MillisTimer stationTimer; // The next attempt to connect the WiFi station.
 unsigned long timerNetwork_old;
-long timeNetwork;
-
-long wifiTTL = 0;
-
-// WiFi connect timeout per AP. Increase when connecting takes longer.
-const uint32_t connectTimeoutMs = 5000;
-uint8_t APStationNum = 0;
-
-uint8_t wifiStatus = WL_DISCONNECTED;
-bool vpnConnected = false;
 
 // WiFi current AP tracking for stable reconnection
 int8_t currentAPIndex = -1;
@@ -124,6 +113,15 @@ static void startAccessPoint(bool fresh)
     WiFi.AP.create(config.wifi_ap_ssid, config.wifi_ap_pass);
 }
 
+// The driver mode for a mode of the settings.
+static wifi_mode_t driverMode(uint8_t wifiMode)
+{
+    return wifiMode == WIFI_STA_FIX      ? WIFI_MODE_STA
+           : wifiMode == WIFI_AP_FIX     ? WIFI_MODE_AP
+           : wifiMode == WIFI_AP_STA_FIX ? WIFI_MODE_APSTA
+                                         : WIFI_MODE_NULL;
+}
+
 // Apply WiFi station/AP mode changes without rebooting
 static void wifiApplyConfig()
 {
@@ -190,28 +188,8 @@ static void wifiConnection()
     WiFi.persistent(false);
     WiFi.mode(WIFI_OFF); // Switch WiFi off
 
-    wifiTTL = 0;
     delay(1000);
-    uint8_t wifiMode = wifiModeEffective();
-    if (wifiMode == WIFI_STA_FIX)
-    { /**< WiFi station mode */
-        WiFi.mode(WIFI_MODE_STA);
-        // WiFi.setTxPower((wifi_power_t)config.wifi_power);
-    }
-    else if (wifiMode == WIFI_AP_FIX)
-    { /**< WiFi soft-AP mode */
-        WiFi.mode(WIFI_MODE_AP);
-        // WiFi.setTxPower((wifi_power_t)config.wifi_power);
-    }
-    else if (wifiMode == WIFI_AP_STA_FIX)
-    { /**< WiFi station + soft-AP mode */
-        WiFi.mode(WIFI_MODE_APSTA);
-        // WiFi.setTxPower((wifi_power_t)config.wifi_power);
-    }
-    else
-    {
-        WiFi.mode(WIFI_MODE_NULL);
-    }
+    WiFi.mode(driverMode(wifiModeEffective()));
     wifiReloadAPList();
     WiFi.setHostname(config.host_name);
     if (wifiMulti.run() == WL_CONNECTED)
@@ -252,41 +230,13 @@ static void checkModemLink(PppRestart &pppRestart)
         pppRestart.request(pppController);
 }
 
-void taskNetwork(void *pvParameters)
+// The station and the own network at the start of the task.
+static void startWifi(uint8_t wifiMode)
 {
-    int c = 0;
-    // char raw[500];
-    log_d("Task Network has been start");
-    manualWiFi = false;
-
-    // Listen for modem events
-    fw::network::listenToEvents();
-
-    // WiFi.onEvent(Wifi_connected,SYSTEM_EVENT_STA_CONNECTED);
-    // WiFi.onEvent(Get_IPAddress, SYSTEM_EVENT_STA_GOT_IP);
-    // WiFi.onEvent(Wifi_disconnected, SYSTEM_EVENT_STA_DISCONNECTED);
-
-    uint8_t wifiMode = wifiModeEffective();
-    if (wifiMode == WIFI_STA_FIX)
-    {
-        /**< WiFi station mode */
-        WiFi.mode(WIFI_MODE_STA);
+    const wifi_mode_t mode = driverMode(wifiMode);
+    WiFi.mode(mode);
+    if (mode != WIFI_MODE_NULL)
         WiFi.setTxPower((wifi_power_t)config.wifi_power);
-    }
-    else if (wifiMode == WIFI_AP_FIX)
-    { /**< WiFi soft-AP mode */
-        WiFi.mode(WIFI_MODE_AP);
-        WiFi.setTxPower((wifi_power_t)config.wifi_power);
-    }
-    else if (wifiMode == WIFI_AP_STA_FIX)
-    { /**< WiFi station + soft-AP mode */
-        WiFi.mode(WIFI_MODE_APSTA);
-        WiFi.setTxPower((wifi_power_t)config.wifi_power);
-    }
-    else
-    {
-        WiFi.mode(WIFI_MODE_NULL);
-    }
 
     if (wifiMode & WIFI_STA_FIX)
     {
@@ -299,34 +249,218 @@ void taskNetwork(void *pvParameters)
     if (wifiMode & WIFI_AP_FIX)
     {
         manualWiFi = true;
-// Configure WiFi as an access point
-// WiFi.softAP(config.wifi_ap_ssid, config.wifi_ap_pass); // Start HOTspot removing password will disable security
-// WiFi.softAPConfig(local_IP, gateway, subnet);
         log_d("Access point running. IP address: ");
         log_d("%s", WiFi.softAPIP().toString().c_str());
-        // Start the Access Point
         startAccessPoint(true);
         if (!WiFi.AP.waitStatusBits(ESP_NETIF_STARTED_BIT, 1000))
         {
             if (auto *console = fw::bus::consoleStream())
                 console->println("Failed to start AP!");
-            // return;
         }
     }
 
     // A forced AP only waits one minute for a client, then the saved mode returns.
     if (wifiForceAP)
         wifiForceAPTimeout = millis() + 60000;
+}
 
-    // WiFi.setSleep(false);
-    //  if (config.uart1_enable)
-    //  {
-    //      PPPOS_init(config.uart1_tx_gpio, config.uart1_rx_gpio, config.uart1_baudrate, 1, ppp_user, ppp_pass);
-    //  }
+// What the event task asked for since the last pass.
+static void serveRequests()
+{
+    const auto requests = fw::network::takeRequests();
+    if (requests.renewVpn)
+    {
+        if constexpr (fw::feature::vpn)
+            fw::network::vpnRenewAt(requests.renewVpnAt);
+    }
+    if (requests.station == fw::network::StationRetry::Request::Rebuild)
+    {
+        health.restart(millis(), HealthCheck::firstMs);
+        if (wifiModeEffective() & WIFI_STA_FIX)
+        {
+            log_d("Performing full WiFi reconnection");
+            wifiConnection();
+        }
+    }
+    else if (requests.station == fw::network::StationRetry::Request::Reconnect)
+    {
+        if ((wifiModeEffective() & WIFI_STA_FIX) && !WiFi.isConnected() && !systemRebootPending)
+        {
+            // Give the driver a moment to finish tearing the old link down
+            // before WiFi.begin() is called again; reconnecting immediately
+            // from the disconnect event used to reset the chip.
+            stationTimer.restart(millis(), 500);
+        }
+    }
+}
+
+// Forced AP after a hardware reset: if no client joins within one minute, fall back to the
+// WiFi mode saved in the configuration.
+static void serviceForcedAp()
+{
+    if (!wifiForceAP || wifiForceAPTimeout == 0)
+        return;
+    if (WiFi.softAPgetStationNum() > 0)
+    {
+        wifiForceAPTimeout = 0; // a client is using the recovery AP
+        log_d("Forced WiFi AP: client connected, keeping AP for this boot");
+    }
+    else if ((long)(millis() - wifiForceAPTimeout) >= 0)
+    {
+        wifiForceAP = false;
+        wifiForceAPTimeout = 0;
+        log_d("Forced WiFi AP: no client within 60s, restoring configured WiFi mode");
+        wifiApplyConfig();
+    }
+}
+
+// Connects a station that is down when its time has come. True when the station is up.
+static bool serviceStation()
+{
+    if (!(wifiModeEffective() & WIFI_STA_FIX))
+        return false;
+    if (WiFi.isConnected())
+    {
+        if (currentAPIndex < 0 && (millis() - lastAPCheck > 5000))
+        {
+            lastAPCheck = millis();
+            wifiTrackCurrentAP();
+        }
+        return true;
+    }
+    if (!stationTimer.due(millis()))
+        return false;
+    stationTimer.restart(millis(), 30000);
+    log_d("WiFi Check Connection! mode=%d status=%d heap=%u",
+          (int)WiFi.getMode(), (int)WiFi.status(), (unsigned int)ESP.getFreeHeap());
+
+    uint8_t wifiStatus;
+    if (!(WiFi.getMode() & WIFI_MODE_STA))
+    {
+        // The station interface was stopped (mode change or WiFi
+        // switched off). Poking WiFi.begin() into a stopped driver
+        // can reset the chip, so rebuild the interface instead.
+        log_d("WiFi station interface is down, full reconnect");
+        wifiConnection();
+        wifiStatus = WiFi.isConnected() ? WL_CONNECTED : WL_DISCONNECTED;
+    }
+    else if (currentAPIndex >= 0 && currentAPIndex < 5 && config.wifi_sta[currentAPIndex].enable && config.wifi_sta[currentAPIndex].wifi_ssid[0] != 0)
+    {
+        log_d("Reconnecting to current AP: %s", config.wifi_sta[currentAPIndex].wifi_ssid);
+        wifiStatus = WiFi.begin(
+            config.wifi_sta[currentAPIndex].wifi_ssid,
+            config.wifi_sta[currentAPIndex].wifi_pass
+        );
+    }
+    else
+    {
+        // Fallback to wifiMulti only if no current AP or current AP is disabled
+        log_d("Using wifiMulti to find available AP");
+        wifiStatus = wifiMulti.run();
+    }
+    vTaskDelay(2000 / portTICK_PERIOD_MS);
+    return wifiStatus == WL_CONNECTED;
+}
+
+// Sets the clock from the time server once a day, and soon after a new connection.
+static void serviceClock()
+{
+    const uint32_t ntpNowMs = millis();
+    if (!ntpTimer.due(ntpNowMs))
+        return;
+    ntpTimer.restart(ntpNowMs, 86400000);
+    log_d("Contacting Time Server\n");
+    fw::network::applyConfiguredNtp(true);
+    vTaskDelay(1000 / portTICK_PERIOD_MS);
+    struct tm tmstruct;
+    if (!getLocalTime(&tmstruct, 3000))
+    {
+        ntpTimer.restart(millis(), 5000);
+        return;
+    }
+    time_t systemTime;
+    time(&systemTime);
+    setTime(systemTime);
+    fw::board::keepTime();
+    health.restart(millis(), HealthCheck::clockSetMs);
+    if constexpr (fw::feature::vpn)
+        fw::network::vpnClockSet();
+}
+
+// At most one line of APRS-IS in each pass.
+static void serviceAprsIs(char (&raw)[300], fw::aprs::HistoryWorkspace &history)
+{
+    const auto event = aprsClient.poll(raw);
+    if (event == AprsIsSession::Event::None)
+        return;
+    health.restart(millis(), HealthCheck::serverHeardMs);
+    if (event == AprsIsSession::Event::Verified && config.igate_bcn)
+        iGatetickInterval = millis() + 10000;
+    if (event != AprsIsSession::Event::Packet)
+        return;
+    const size_t rawSize = strlen(raw);
+    log_d("INET: %s\n", raw);
+    const auto packet = fw::aprs::tnc2Payload(raw, rawSize, false);
+    char srcCall[10];
+    if (!fw::aprs::sourceCall(packet, srcCall))
+        return;
+    status.allCount++;
+    status.isCount++;
+
+    uint16_t type = pkgType(packet.info);
+    if (type & FILTER_MESSAGE)
+    {
+        handleIncomingAPRS(raw);
+    }
+    int idx = pkgListUpdate(history, srcCall, raw, type, 1);
+    if constexpr (fw::display::present)
+        if (idx >= 0 && config.dispINET)
+            pushRxDisp(raw, rawSize, type);
+    // History and display have consumed the original Internet line.
+    if (fw::aprs::sendDownlink(raw, rawSize, type))
+    {
+        if constexpr (fw::display::present)
+        {
+            char sts[50];
+            snprintf(sts, sizeof(sts), "--SRC CALL--\n%s\n", srcCall);
+            pushTxDisp(TXCH_3PTY, "TX INET->RF", sts);
+        }
+        log_d("INET2RF: %s\n", raw);
+    }
+}
+
+// Rebuilds the station when its gateway stays silent.
+static void checkGateway()
+{
+    if (!fw::network::probeGateway(sampleLinks()))
+        return;
+    log_d("Ping WiFi to %s\n", WiFi.gatewayIP().toString().c_str());
+    IPAddress wifiIP;
+    wifiIP.fromString(String(WiFi.gatewayIP().toString()));
+    if (ping_start(wifiIP, 2, 0, 0, 10) == true)
+    {
+        log_d("Ping WiFi GW Success!!\n");
+    }
+    else
+    {
+        log_d("Ping WiFi Fail!\n");
+        wifiConnection();
+        health.stationRebuilt(millis());
+    }
+}
+
+void taskNetwork(void *pvParameters)
+{
+    log_d("Task Network has been start");
+    manualWiFi = false;
+
+    // Listen for modem events
+    fw::network::listenToEvents();
+
+    const uint8_t wifiMode = wifiModeEffective();
+    startWifi(wifiMode);
 
     health.restart(millis(), HealthCheck::firstMs);
-    unsigned long timeNetworkOld = millis();
-    timeNetwork = 0;
 
     resetPppStatus();
     PppRestart pppRestart;
@@ -341,11 +475,6 @@ void taskNetwork(void *pvParameters)
     static fw::aprs::HistoryWorkspace isHistory; // Only taskNetwork uses it.
     for (;;)
     {
-        unsigned long now = millis();
-        timeNetwork = now - timeNetworkOld;
-        timeNetworkOld = now;
-        // wdtNetworkTimer = millis();
-        // serviceHandle();
         timerNetwork = micros() - timerNetwork_old;
         networkIdle = true;
         vTaskDelay(10 / portTICK_PERIOD_MS);
@@ -358,7 +487,7 @@ void taskNetwork(void *pvParameters)
         if (!config.igate_en || !linkUp)
             aprsClient.stop();
         // In every pass with the state of the link. The part below also waits for
-        // wifiStatus, which stays down in AP mode until the mode is applied.
+        // the station, which stays down in AP mode until the mode is applied.
         fw::network::mqttLink.service(linkUp);
 
         // Apply WiFi settings saved from the web UI. A short delay lets the
@@ -369,260 +498,28 @@ void taskNetwork(void *pvParameters)
             wifiApplyConfig();
         }
 
-        const auto requests = fw::network::takeRequests();
-        if (requests.renewVpn)
-        {
-            vpnConnected = false;
-            const uint32_t now = millis();
-            const int32_t left = requests.renewVpnAt - now;
-            vpnTimer.restart(now, left > 0 ? left : 0);
-        }
-        if (requests.station == fw::network::StationRetry::Request::Rebuild)
-        {
-            health.restart(millis(), HealthCheck::firstMs);
-            if (wifiModeEffective() & WIFI_STA_FIX)
-            {
-                log_d("Performing full WiFi reconnection");
-                wifiConnection();
-            }
-        }
-        else if (requests.station == fw::network::StationRetry::Request::Reconnect)
-        {
-            if ((wifiModeEffective() & WIFI_STA_FIX) && !WiFi.isConnected() && !systemRebootPending)
-            {
-                // Give the driver a moment to finish tearing the old link down
-                // before WiFi.begin() is called again; reconnecting immediately
-                // from the disconnect event used to reset the chip.
-                stationTimer.restart(millis(), 500);
-            }
-        }
-
+        serveRequests();
         pppRestart.service();
+        serviceForcedAp();
 
-        // Forced AP after a hardware reset: if no client joins within one
-        // minute, fall back to the WiFi mode saved in the configuration.
-        if (wifiForceAP && wifiForceAPTimeout != 0)
+        // A client of the access point keeps the task off the air until there is an uplink.
+        if ((wifiModeEffective() & WIFI_AP_FIX) && WiFi.softAPgetStationNum() > 0 &&
+            !fw::network::online(sampleLinks()))
         {
-            if (WiFi.softAPgetStationNum() > 0)
-            {
-                wifiForceAPTimeout = 0; // a client is using the recovery AP
-                log_d("Forced WiFi AP: client connected, keeping AP for this boot");
-            }
-            else if ((long)(millis() - wifiForceAPTimeout) >= 0)
-            {
-                wifiForceAP = false;
-                wifiForceAPTimeout = 0;
-                log_d("Forced WiFi AP: no client within 60s, restoring configured WiFi mode");
-                wifiApplyConfig();
-            }
+            vTaskDelay(9 / portTICK_PERIOD_MS);
+            continue;
         }
-
-        if (wifiModeEffective() & WIFI_AP_FIX)
+        const bool stationUp = serviceStation();
+        if (!stationUp && !fw::network::modemUp())
+            continue;
+        serviceClock();
+        if constexpr (fw::feature::vpn)
+            fw::network::vpnService();
+        serviceAprsIs(raw, isHistory);
+        if (health.due(millis()))
         {
-            APStationNum = WiFi.softAPgetStationNum();
-            if (APStationNum > 0)
-            {
-// config.pwr_sleep_activate |= ACTIVATE_WIFI;
-                if (!fw::network::online(sampleLinks()))
-                {
-                    vTaskDelay(9 / portTICK_PERIOD_MS);
-                    continue;
-                }
-            }
-        }
-        wifiStatus = WL_DISCONNECTED;
-        if (wifiModeEffective() & WIFI_STA_FIX)
-        {
-            if (WiFi.isConnected() == false)
-            {
-                if (stationTimer.due(millis()))
-                {
-                    stationTimer.restart(millis(), 30000);
-                    log_d("WiFi Check Connection! mode=%d status=%d heap=%u",
-                          (int)WiFi.getMode(), (int)WiFi.status(), (unsigned int)ESP.getFreeHeap());
-
-                    if (!(WiFi.getMode() & WIFI_MODE_STA))
-                    {
-                        // The station interface was stopped (mode change or WiFi
-                        // switched off). Poking WiFi.begin() into a stopped driver
-                        // can reset the chip, so rebuild the interface instead.
-                        log_d("WiFi station interface is down, full reconnect");
-                        wifiConnection();
-                        wifiStatus = WiFi.isConnected() ? WL_CONNECTED : WL_DISCONNECTED;
-                    }
-                    else if (currentAPIndex >= 0 && currentAPIndex < 5 && config.wifi_sta[currentAPIndex].enable && config.wifi_sta[currentAPIndex].wifi_ssid[0] != 0)
-                    {
-                        log_d("Reconnecting to current AP: %s", config.wifi_sta[currentAPIndex].wifi_ssid);
-                        wifiStatus = WiFi.begin(
-                            config.wifi_sta[currentAPIndex].wifi_ssid,
-                            config.wifi_sta[currentAPIndex].wifi_pass
-                        );
-                    }
-                    else
-                    {
-                        // Fallback to wifiMulti only if no current AP or current AP is disabled
-                        log_d("Using wifiMulti to find available AP");
-                        wifiStatus = wifiMulti.run();
-                    }
-                    vTaskDelay(2000 / portTICK_PERIOD_MS);
-                }
-            }
-            else
-            {
-                wifiStatus = WL_CONNECTED;
-                if (currentAPIndex < 0 && (millis() - lastAPCheck > 5000))
-                {
-                    lastAPCheck = millis();
-                    wifiTrackCurrentAP();
-                }
-            }
-        }
-        if ((wifiStatus == WL_CONNECTED) || fw::network::modemUp())
-        {
-            // config.pwr_sleep_activate |= ACTIVATE_WIFI;
-            const uint32_t ntpNowMs = millis();
-            if (ntpTimer.due(ntpNowMs))
-            {
-                ntpTimer.restart(ntpNowMs, 86400000);
-// setSyncProvider(getNtpTime);
-                log_d("Contacting Time Server\n");
-                fw::network::applyConfiguredNtp(true);
-                vTaskDelay(1000 / portTICK_PERIOD_MS);
-                struct tm tmstruct;
-                if (getLocalTime(&tmstruct, 3000))
-                {
-                    time_t systemTime;
-                    time(&systemTime);
-                    setTime(systemTime);
-                    pcf85063SaveSystemTime();
-                    health.restart(millis(), HealthCheck::clockSetMs);
-                    if (config.vpn)
-                    {
-                        log_d("Setup Wireguard Setup!");
-                        vpnTimer.restart(millis(), 10000);
-                        if (!wireguard_active())
-                        {
-                            log_d("Setup Wireguard VPN!");
-                            if (WiFi.isConnected())
-                            {
-                                wireguard_setup(NULL);
-                                vpnConnected = true;
-                            }
-                            else if (startVpnOverModem())
-                            {
-                                vpnConnected = true;
-                            }
-                        }
-                    }
-                }
-                else
-                {
-                    ntpTimer.restart(millis(), 5000);
-                }
-            }
-
-            if (vpnTimer.due(millis()) && !vpnConnected && config.vpn)
-            {
-                vpnTimer.restart(millis(), 10000);
-                log_d("RENEW Device Wireguard VPN!");
-                wireguard_change_device();
-                vpnConnected = true;
-            }
-
-            {
-                const auto event = aprsClient.poll(raw);
-                if (event != AprsIsSession::Event::None)
-                {
-                    health.restart(millis(), HealthCheck::serverHeardMs);
-                    if (event == AprsIsSession::Event::Verified && config.igate_bcn)
-                        iGatetickInterval = millis() + 10000;
-                    if (event == AprsIsSession::Event::Packet)
-                    {
-                        const size_t rawSize = strlen(raw);
-                        log_d("INET: %s\n", raw);
-                        const auto packet = fw::aprs::tnc2Payload(raw, rawSize, false);
-                        char srcCall[10];
-                        if (fw::aprs::sourceCall(packet, srcCall))
-                        {
-                            status.allCount++;
-                            status.isCount++;
-
-                            uint16_t type = pkgType(packet.info);
-                            if (type & FILTER_MESSAGE)
-                            {
-                                handleIncomingAPRS(raw);
-                            }
-                            int idx = pkgListUpdate(isHistory, srcCall, raw, type, 1);
-                            if constexpr (fw::display::present)
-                                if (idx >= 0 && config.dispINET)
-                                    pushRxDisp(raw, rawSize, type);
-                            // History and display have consumed the original Internet line.
-                            if (fw::aprs::sendDownlink(raw, rawSize, type))
-                            {
-                                if constexpr (fw::display::present)
-                                {
-                                    char sts[50];
-                                    snprintf(sts, sizeof(sts), "--SRC CALL--\n%s\n", srcCall);
-                                    pushTxDisp(TXCH_3PTY, "TX INET->RF", sts);
-                                }
-                                log_d("INET2RF: %s\n", raw);
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (health.due(millis()))
-            {
-                if (fw::network::probeGateway(sampleLinks()))
-                {
-                    log_d("Ping WiFi to %s\n", WiFi.gatewayIP().toString().c_str());
-                    IPAddress wifiIP;
-                    wifiIP.fromString(String(WiFi.gatewayIP().toString()));
-                    if (ping_start(wifiIP, 2, 0, 0, 10) == true)
-                    {
-                        log_d("Ping WiFi GW Success!!\n");
-                    }
-                    else
-                    {
-                        log_d("Ping WiFi Fail!\n");
-                        wifiConnection();
-                        health.stationRebuilt(millis());
-                    }
-                }
-// if (config.vpn)
-// {
-//     if (!wireguard_active())
-//     {
-//         log_d("Reconnection Wireguard VPN!");
-//         wireguard_remove();
-//         delay(1000);
-//         if(WiFi.isConnected()){
-//                 wireguard_setup(NULL);
-//             }else{
-//                 if(PPP.connected()){
-//                     wireguard_setup((netif *)PPP.netif());
-//                 }
-//             }
-//     }
-//     IPAddress vpnIP;
-//     vpnIP.fromString(String(config.wg_local_address));
-//     log_d("Ping VPN to %s", vpnIP.toString().c_str());
-//     if (ping_start(vpnIP, 2, 0, 0, 10) == true)
-//     {
-//         log_d("VPN Ping Success!");
-//     }
-//     else
-//     {
-//         log_d("VPN Ping Fail!");
-//         wireguard_remove();
-//         delay(1000);
-//         wireguard_setup(NULL);
-
-//     }
-// }
-                checkModemLink(pppRestart);
-            }
+            checkGateway();
+            checkModemLink(pppRestart);
         }
     } // for loop
 }

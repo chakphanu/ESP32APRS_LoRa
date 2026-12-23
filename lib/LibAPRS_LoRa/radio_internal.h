@@ -10,6 +10,7 @@
 #include "radio_policy.h"
 #include "radio_machine.h"
 #include "radio_settings.h"
+#include "../../include/core/features.h"
 #include "../../include/radio/rx_info.h"
 #include "radio_hooks.h"
 
@@ -45,6 +46,15 @@ struct RadioPort
     void (*rearm)();
     rfRxInfoType (*status)();
     float sx126xCurrentLimit;
+    // What the code for all radios does with this one.
+    const std::atomic<fw::radio::FrameFormat> &format; // Of the captured settings.
+    void (*capture)(const fw::radio::RadioSettings &settings); // Also needs fifoMutex.
+    bool (*poll)();
+    RestAnswer (*mayRest)(bool &frameWaits); // Both locks are held.
+    void (*dropFrame)();
+    // Set while a transmit goes on after the pass that started it, while radioMutex
+    // is free. Null on RF1, whose transmit ends within the pass.
+    const std::atomic<bool> *txActive;
 };
 
 extern SPIClass spi;
@@ -59,16 +69,6 @@ extern RadioSlot radioSlot;
 extern std::atomic<RadioRest> restLevel; // Written with both locks held.
 bool cadChannelReady(IRadioHal *hal, fw::radio::CadGate &gate);
 uint32_t txLimitMs(const fw::radio::RadioSettings &s, size_t length); // Of the frame on air.
-
-inline fw::radio::RadioSettings settingsOf(const RadioConfig &c, const RadioConfig &bus)
-{
-    return {c.en, c.type, c.mode, c.ax25, c.cad, c.dio1_gpio,
-            static_cast<float>(c.lna_ext), c.rx_boost, c.bw,
-            bus.sclk_gpio, bus.miso_gpio, bus.mosi_gpio,
-            c.nss_gpio, c.dio0_gpio, c.reset_gpio, c.rx_gpio, c.tx_gpio,
-            c.freq, c.freq_offset, c.br, c.sf, c.cr, c.sync, c.power,
-            c.preamble, c.shaping, c.encoding};
-}
 
 // radio_receive.cpp
 extern fw::radio::PollWorkspace pollWork;
@@ -122,11 +122,8 @@ bool chipUsable(const RadioPort &port, int16_t code);
 // PA off, switch idle, chip asleep, driver removed. Not for a radio on air. Also needs
 // fifoMutex.
 void putToSleep(const RadioPort &port);
-// Set a radio up with the captured settings. RF2 refuses while it transmits.
-bool setUpRf1();
-#ifdef RF2
-bool setUpRf2();
-#endif
+// Set a radio up with the captured settings. Refused while its transmit is under way.
+bool setUp(const RadioPort &port);
 
 // Of one radio that is not resting. Both locks are held.
 RestAnswer mayRest(const RadioPort &port, const fw::radio::LinkFacts &facts);
@@ -136,35 +133,18 @@ extern TaskHandle_t fifoTaskHandle;
 extern const RadioPort rf1Port;
 extern std::atomic<fw::radio::FrameFormat> rf1Format; // Of the captured settings.
 extern uint32_t rf1QueuedMs; // Of the frame in the FIFO. Read it while ax25_stateTx is set.
-void captureRf1Settings(const Configuration &c); // Also needs fifoMutex.
-bool pollRf1();
-RestAnswer rf1MayRest(bool &frameWaits); // Both locks are held.
-void dropRf1Frame();
 
-#ifdef RF2
-// radio_rf2.cpp
-extern RadioSlot radioSlot1; // In LibAPRS.cpp, like radioSlot.
+// radio_rf2.cpp, built only with the second radio. Name these only where radioCount
+// tells that there is one.
 extern const RadioPort rf2Port;
-extern std::atomic<bool> rf2TxActive; // Set until the poll has finished the transmit.
 extern std::atomic<fw::radio::FrameFormat> rf2Format;
-void captureRf2Settings(const Configuration &c); // Also needs fifoMutex.
-bool pollRf2();
-RestAnswer rf2MayRest(bool &frameWaits); // Both locks are held.
-void dropRf2Frame();
 bool tx2Enqueue(uint8_t *data, size_t len, uint32_t queuedMs); // Any task, no lock needed.
-inline bool rf2Enabled() { return rf2Format.load().enabled; }
 
-// The radios of this build, RF1 first, for what every radio gets alike.
+// The radios of this build, RF1 first.
+#ifdef RF2
 constexpr const RadioPort *radioPorts[] = {&rf1Port, &rf2Port};
 #else
-// Without the second radio: it is never on air, has no frame and lets the other one rest.
-constexpr bool rf2TxActive = false;
-inline bool rf2Enabled() { return false; }
-inline void captureRf2Settings(const Configuration &) {}
-inline bool pollRf2() { return false; }
-inline RestAnswer rf2MayRest(bool &) { return RestAnswer::Resting; }
-inline void dropRf2Frame() {}
-
 constexpr const RadioPort *radioPorts[] = {&rf1Port};
 #endif
 constexpr uint8_t radioCount = sizeof(radioPorts) / sizeof(radioPorts[0]);
+static_assert(radioCount == fw::feature::radios, "The application hands over the settings of as many");

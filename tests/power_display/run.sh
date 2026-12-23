@@ -6,13 +6,17 @@ cd "$(dirname "$0")"
 root=../..
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-# run PANEL BOARD CASE...: the display code asks for the panel only, the power code for the board.
+# run PANEL BOARD CASE...: the display code asks for the panel, the power code for the board.
 run() {
     objects=
+    case "$1" in *OLED*) driver=oled.cpp ;; *) driver=st7735.cpp ;; esac
     for file in panel.cpp "$root"/src/display/boot.cpp "$root"/src/display/runtime.cpp "$root"/src/display/panel_state.cpp \
-        "$root"/src/display/driver.cpp "$root"/src/display/warning.cpp; do
+        "$root/src/display/$driver" "$root"/src/display/warning.cpp; do
         object=$tmp/$(basename "$file" .cpp).o
-        "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -Wno-unused-parameter $1 -DT_BEAM_S3_SUPREME -DFW_BOARD=t_beam_s3_supreme -include names.h -I. \
+        # The colour panel needs the pins of a board that has one.
+        case "$driver" in oled.cpp) profile="-DT_BEAM_S3_SUPREME -DFW_BOARD=t_beam_s3_supreme" ;;
+            *) profile="-DHELTEC_HTIT_TRACKER -DFW_BOARD=heltec_tracker" ;; esac
+        "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -Wno-unused-parameter $1 $profile -include names.h -I. \
             -I../i2c_display/mock -I"$root/include" -I"$root/src" -c "$file" -o "$object"
         objects="$objects $object"
     done

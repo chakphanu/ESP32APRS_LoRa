@@ -1,3 +1,5 @@
+#include "board/led.h"
+#include "board/profile.h"
 #include "gnss/clock.h"
 #include "web/live.h"
 #include "config.h"
@@ -198,7 +200,7 @@ public:
     struct { unsigned value() { return 0; } } satellites;
     struct { int32_t value() { return 0; } } hdop;
     struct { bool isValid() { return false; } bool isUpdated() { return false; } } time;
-    struct { double lat() { return 0; } double lng() { return 0; } } location;
+    struct { bool isValid() { return false; } double lat() { return 0; } double lng() { return 0; } } location;
 };
 static TinyGPSPlus gps;
 static fw::gnss::FixQuality gpsQuality{};

@@ -46,6 +46,8 @@ struct MockOled {
     }
 };
 struct Adafruit_SSD1306 : MockOled {
+    Adafruit_SSD1306() = default; // For a test that makes the object itself.
+    Adafruit_SSD1306(int, int, TwoWire *, int) {}
     bool begin(uint8_t vcc, uint8_t address, bool, bool peripheral) {
         assert(vcc == SSD1306_SWITCHCAPVCC && address == 0x3C && !peripheral);
         ++beginCalls;

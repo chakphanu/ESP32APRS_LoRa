@@ -1,5 +1,6 @@
 #pragma once
 
+#include "WiFiClient.h"
 #include <cassert>
 #include <cstdint>
 #include <cstring>
@@ -16,6 +17,10 @@ class PubSubClient
 {
 public:
     using Callback = void (*)(char *, uint8_t *, unsigned int);
+    // The client that the owner builds, for the test to look into.
+    static inline PubSubClient *built = nullptr;
+    PubSubClient() = default;
+    explicit PubSubClient(WiFiClient &) { built = this; }
     std::vector<std::string> log;      // What the broker sees.
     std::vector<std::string> incoming; // One per loop().
     bool brokerUp = true;

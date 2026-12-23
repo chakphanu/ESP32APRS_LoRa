@@ -14,12 +14,6 @@ MockEsp ESP;
 Configuration config;
 const GFXfont FreeSansBold9pt7b{}, FreeSerifItalic9pt7b{}, Seven_Segment24pt7b{};
 TwoWire Wire;
-#ifdef OLED
-Adafruit_SSD1306 display;
-#else
-GFXBuffer_t display;
-SPIClass TFT_SPI;
-#endif
 
 static bool supplied = true;
 static int setUps = 0;    // Of the panel, when it lost its supply.

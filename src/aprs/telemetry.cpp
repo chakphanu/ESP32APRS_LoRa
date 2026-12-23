@@ -10,7 +10,6 @@
 #include "network/aprs_is.h"
 #include "network/mqtt.h"
 #include <WiFi.h>
-#include <lwip/netif.h>
 #include <cmath>
 #include <cstring>
 #include "wireguard_vpn.h"
@@ -381,7 +380,8 @@ bool getBits(int ch)
             val = 1;
         break;
     case 6: // VPN Status
-        val = wireguard_active();
+        if constexpr (fw::feature::vpn)
+            val = wireguard_active();
         break;
     case 7: // 4G LTE
         val = fw::network::modemUp() ? 1 : 0;

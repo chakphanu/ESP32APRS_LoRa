@@ -15,7 +15,7 @@ header ภายในโมดูลอยู่ข้างไฟล์ที�
 
 | งาน | จุดเริ่มอ่าน | สิ่งที่ต้องรักษา |
 |---|---|---|
-| พลังงานและบอร์ด | `board/boot.cpp`, `board/i2c.cpp`, `board/battery.cpp`, `board/power.cpp`, `board/pmu_rails.cpp`, `board/led.cpp`, `drivers/ip5306.cpp`, `drivers/pcf85063.cpp` | แยกการอ่านแบตเตอรี่และการควบคุมไฟจากนโยบายพักระบบ คง GPIO และลำดับเปิดรางไฟตามรุ่น |
+| พลังงานและบอร์ด | `board/boot.cpp`, `board/i2c.cpp`, `board/battery.cpp`, `board/power.cpp`, `board/pmu_rails.cpp`, `board/axp2101.cpp`, `board/axp152.cpp`, `board/led.cpp`, `drivers/ip5306.cpp`, `drivers/pcf85063.cpp` | แยกการอ่านแบตเตอรี่และการควบคุมไฟจากนโยบายพักระบบ คง GPIO และลำดับเปิดรางไฟตามรุ่น |
 | Storage | `storage/log.cpp`, `storage/log_store.cpp`, `storage/sd.cpp`, `config/boot.cpp` | log อยู่ใน RAM และหายเมื่อ reboot, deep sleep หรือไฟดับ เขียน flash เฉพาะเมื่อเปิด `LOG_FLASH` ดู[บันทึก log ใน RAM](firmware-log.md) เริ่ม SD และตรวจการเสียบถอดในส่วน storage ส่วนการโหลด settings ใช้ LittleFS ระหว่าง boot |
 | งานตามรอบ | `app/maintenance.cpp`, `app/input.cpp`, `display/runtime.cpp` | เริ่มจาก `loop()` คงจุดรับงานบันทึกก่อนและหลังงานที่อาจต้องรอ |
 | อายุของ task และการเริ่มใหม่ | `app/task_lifecycle.cpp`, `app/power_lifecycle.cpp`, `app/restart.cpp`, `app/diag.cpp` | การเริ่ม network และ sensor หลังตื่นใช้พารามิเตอร์ชุดเดียวกับตอน boot ตรวจการคืนสิทธิ์เมื่อเข้า sleep ไม่ได้ restart ที่ตั้งใจทุกทางใช้ `systemRestart()` ซึ่งรอเฟรมบนอากาศและพักวิทยุก่อน ไม่เกิน 10 วินาที เฟรม LoRa ที่ยาวกว่านั้นจะถูกตัด เช่น 255 ไบต์ที่ SF12, 125 kHz, CR 4/8 ซึ่งใช้ 14 วินาที |
@@ -68,6 +68,28 @@ header ภายในโมดูลอยู่ข้างไฟล์ที�
    `servicePowerLifecycle()` อยู่ท้ายรอบเพื่อให้การยกเลิก Mode B/C จบการทำงานในรอบนั้น
    ก่อนเริ่มรอบใหม่ ตรวจเหตุการณ์และเวลาที่รอใน `tests/config_save/` และ `tests/sensor_lifecycle/`
 
+### ลำดับที่ setup() ต้องคงไว้
+
+แต่ละแถวบอกว่าการเรียกทางซ้ายต้องมาก่อนการเรียกทางขวาใน `setup()` ของ `src/main.cpp`
+`tests/boot_order/run.sh` อ่านตารางนี้เทียบกับลำดับจริง เมื่อเพิ่มการเรียกที่ต้องรอของอื่น
+ให้เพิ่มชื่อในแถว อุปกรณ์เสริมที่เริ่มไม่สำเร็จเขียน log แล้ว `setup()` ทำต่อ
+ส่วน AXP2101 ที่ไม่ตอบ บอร์ดที่พึ่ง chip นี้วนรอต่อไปตามเดิม
+
+| ต้องมาก่อน | ผู้ใช้ | เหตุผล |
+| --- | --- | --- |
+| `initializeI2cOwners` | `initEarlyHardware`, `initPrimaryI2c` | บัสต้องมีเจ้าของก่อนมีใครขออนุมัติ |
+| `initEarlyHardware` | `initPrimaryI2c`, `PowerOn` | ตั้ง PMU และอนุมัติบัสของ PMU ก่อนเปิดไฟอุปกรณ์ |
+| `loadBootConfiguration` | `initPrimaryI2c`, `PowerOn`, `startStorage`, `initSecondaryI2c`, `initBootDisplay`, `publishSerialSettings`, `initModbus`, `startEncoder`, `startBootTasks` | ค่าตั้งต้องพร้อมก่อนผู้ใช้ค่า |
+| `initPrimaryI2c` | `restoreClock`, `initBootDisplay`, `initializeAdc`, `startBootTasks` | อนุมัติบัสก่อนใช้อุปกรณ์บนบัส และจดขาที่ ADC ต้องเว้นก่อน |
+| `PowerOn` | `startStorage`, `restoreClock`, `initBootDisplay`, `initModbus`, `sendGnssBootCommand`, `startBootTasks` | ไฟมาก่อนการ์ด นาฬิกา จอ sensor GNSS และวิทยุ |
+| `initSecondaryI2c` | `startBootTasks` | อนุมัติบัสที่สองก่อน sensor |
+| `checkFactoryResetButton` | `publishSerialSettings`, `startBootTasks` | การคืนค่าโรงงานแก้ config ก่อนมีผู้อ่าน |
+| `publishSerialSettings` | `initUarts` | UART ใช้สำเนาค่าที่เผยแพร่แล้ว |
+| `initUarts` | `initModbus`, `sendGnssBootCommand`, `startBootTasks` | port ต้องมีเจ้าของก่อนรับส่ง |
+| `initRxQueue`, `allocatePacketStorage`, `countLostInSleep` | `startBootTasks` | task ใช้คิวและตารางตั้งแต่รอบแรก |
+| `initializeAdc`, `initializeDigitalInputs`, `initializeTsens`, `initializeSnapshots`, `initializePositions`, `initModbus` | `startBootTasks` | task อ่านและเผยแพร่ผ่านเจ้าของเหล่านี้ |
+| `startEncoder`, `installGpioIsrService` | `startBootTasks` | core ที่รับ GPIO interrupt ต้องกำหนดก่อน task ผูก handler |
+
 ### จอและทรัพยากรที่ใช้ร่วมกัน
 
 | หน้าจอ | ไฟล์ใน `src/display/screens/` |
@@ -78,8 +100,8 @@ header ภายในโมดูลอยู่ข้างไฟล์ที�
 | Wi-Fi และวิทยุ | `wifi.cpp`, `radio.cpp` |
 | รายการ sensor | `sensors.cpp` |
 
-`src/display/driver.h` ให้ชนิดของจอที่ใช้ตามบอร์ด ส่วน `src/main.cpp` สร้าง instance
-ตามลำดับเดิม หลีกเลี่ยงการ include ไฟล์ font ที่นิยามทั้ง bitmap ในหลายหน่วย
+`src/display/driver.h` ให้ชนิดของจอที่ใช้ตาม product ส่วน `oled.cpp` หรือ `st7735.cpp`
+สร้าง instance หลีกเลี่ยงการ include ไฟล์ font ที่นิยามทั้ง bitmap ในหลายหน่วย
 ให้แต่ละหน้าใช้ declaration จาก `src/display/fonts.h`
 เมื่อเพิ่มหน้าจอ ตรวจทั้งกรณีเปิด OLED, ST7735 และปิดจอ
 
@@ -313,17 +335,17 @@ loop ต่อ byte หลังตรวจ assembly แล้ว รักษ�
 ชั้นทั่วไปไม่รู้จัก feature: `ExternalUart` ส่งจาก `main.cpp` ให้ `initUarts()` และ `tests/domain_layout` ห้าม `src/bus` เอ่ยถึงโมเด็ม
 รวมทั้งจำกัดจำนวนเงื่อนไขของแต่ละ key ไม่ให้เพิ่ม
 
-ตารางนี้นับบรรทัด `#if`/`#ifdef`/`#ifndef`/`#elif` ใน `src`, `include` และ `lib/LibAPRS_LoRa` รวม 168 บรรทัด
+ตารางนี้นับบรรทัด `#if`/`#ifdef`/`#ifndef`/`#elif` ใน `src`, `include` และ `lib/LibAPRS_LoRa` รวม 165 บรรทัด
 (เดิม 418 ที่ `67d7ec4`)
 
 | กลุ่ม | จำนวน | ไฟล์ (จำนวน) | เหตุที่ยังอยู่ |
 |---|---|---|---|
-| ต้นทาง: แปลง -D flag หรือค่าตั้งต้นเป็น constexpr | 31 | `include/aprs/history.h` (2), `include/board/boot_pin.h` (1), `include/board/profile.h` (5), `include/board/profiles/aprs_lora_dongle.h` (1), `include/board/status_pixel.h` (1), `include/bus/serial_target.h` (2), `include/core/chip.h` (3), `include/core/features.h` (10), `include/display/present.h` (5), `lib/LibAPRS_LoRa/KISS.h` (1) | ที่เดียวที่ flag กลายเป็นค่าของ C++ |
-| PMU AXP152 กับ AXP2101 | 22 | `include/board/pmu.h` (2), `include/board/pmu_state.h` (2), `include/board/power.h` (2), `src/board/battery_voltage.cpp` (1), `src/board/pmu_bus.cpp` (2), `src/board/pmu_rails.cpp` (1), `src/board/pmu_state.cpp` (2), `src/board/power.cpp` (6), `src/main.cpp` (2), `src/sensors/binding.cpp` (1), `src/sensors/i2c/axp2101.cpp` (1) | library XPowersLib มีเฉพาะบอร์ดที่มี PMU และ API ของสองชิปต่างกัน |
+| ต้นทาง: แปลง -D flag หรือค่าตั้งต้นเป็น constexpr | 30 | `include/aprs/history.h` (2), `include/board/boot_pin.h` (1), `include/board/profile.h` (6), `include/board/profiles/aprs_lora_dongle.h` (1), `include/bus/serial_target.h` (2), `include/core/chip.h` (3), `include/core/features.h` (9), `include/display/present.h` (5), `lib/LibAPRS_LoRa/KISS.h` (1) | ที่เดียวที่ flag กลายเป็นค่าของ C++ |
+| PMU AXP152 กับ AXP2101 | 14 | `include/board/pmu.h` (2), `include/board/pmu_state.h` (2), `include/board/pmu_switched.h` (1), `include/board/power.h` (2), `src/board/pmu_bus.cpp` (2), `src/board/pmu_rails.cpp` (1), `src/board/pmu_state.cpp` (2), `src/sensors/binding.cpp` (1), `src/sensors/i2c/axp2101.cpp` (1) | library XPowersLib มีเฉพาะบอร์ดที่มี PMU และ API ของสองชิปต่างกัน |
 | ชิป, ESP-IDF, toolchain | 48 | `include/board/sleep_wake.h` (3), `include/main.h` (1), `lib/LibAPRS_LoRa/LibAPRS.cpp` (4), `src/app/packet_storage.cpp` (1), `src/board/adc_driver.cpp` (4), `src/board/bus_pins.cpp` (3), `src/board/digital_input.cpp` (4), `src/board/ipc_stack.cpp` (1), `src/board/tsens.cpp` (7), `src/bus/i2c.cpp` (4), `src/bus/uart.cpp` (3), `src/commands/bt_port.h` (2), `src/config/boot.cpp` (2), `src/config/defaults.cpp` (1), `src/main.cpp` (1), `src/settings/pins.h` (7) | symbol, header หรือชนิดที่ target อื่นไม่มี |
-| จอ | 14 | `src/display/boot.cpp` (3), `src/display/driver.cpp` (2), `src/display/driver.h` (3), `src/display/runtime.cpp` (2), `src/display/warning.cpp` (1), `src/main.cpp` (3) | library และ object ของจอมีเฉพาะชนิดนั้น รวมถึง guard ทั้งไฟล์ที่ host test พึ่ง |
-| feature ของ platformio.ini | 36 | `include/commands/bt.h` (1), `include/commands/log_commands.h` (1), `include/network/mqtt.h` (1), `include/network/modem.h` (1), `include/network/ppp_uart.h` (1), `include/pcf85063.h` (1), `include/storage/log.h` (1), `include/storage/sd.h` (1), `lib/LibAPRS_LoRa/LibAPRS.cpp` (2), `lib/LibAPRS_LoRa/LibAPRSesp.h` (1), `lib/LibAPRS_LoRa/radio_init.cpp` (1), `lib/LibAPRS_LoRa/radio_internal.h` (2), `lib/LibAPRS_LoRa/radio_rf2.cpp` (1), `src/aprs/tx.cpp` (1), `src/commands/log_commands.cpp` (1), `src/drivers/pcf85063.cpp` (1), `src/main.cpp` (3), `src/network/mqtt_link.h` (1), `src/network/ppp_control.h` (1), `src/network/ppp_events.cpp` (1), `src/network/ppp_events.h` (1), `src/network/wireguard_vpn.cpp` (1), `src/radio/setup.cpp` (1), `src/web/api_dashboard.cpp` (2), `src/web/api_files.cpp` (5), `src/web/log_page.cpp` (1), `src/web/log_page.h` (1) | library ที่บาง env ไม่มี (SD, PubSubClient), คู่จริง/ว่างใน header, และไฟล์ที่ host test คอมไพล์โดยไม่มี flag |
-| อื่น ๆ | 17 | `include/board/battery.h` (1), `lib/LibAPRS_LoRa/KISS.cpp` (2), `src/app/encoder.cpp` (1), `src/board/battery.cpp` (3), `src/board/fan_pwm.cpp` (1), `src/board/led.cpp` (1), `src/config/boot.cpp` (1), `src/config/defaults.cpp` (1), `src/drivers/ip5306.cpp` (1), `src/gnss/task.cpp` (1), `src/main.cpp` (2), `src/sensors/binding.cpp` (1), `src/sensors/fan.cpp` (1) | ตัวเลือกของผู้ใช้ (STRIP_PIN, BUOY), object ที่มีเฉพาะบางบอร์ด, ค่า debug level |
+| จอ | 7 | `src/display/boot.cpp` (1), `src/display/driver.h` (3), `src/display/oled.cpp` (2), `src/display/runtime.cpp` (1) | library และ object ของจอมีเฉพาะชนิดนั้น |
+| feature ของ platformio.ini | 30 | `include/commands/bt.h` (1), `include/commands/log_commands.h` (1), `include/network/mqtt.h` (1), `include/network/modem.h` (1), `include/network/ppp_uart.h` (1), `include/storage/log.h` (1), `include/storage/sd.h` (1), `lib/LibAPRS_LoRa/LibAPRS.cpp` (2), `lib/LibAPRS_LoRa/LibAPRSesp.h` (1), `lib/LibAPRS_LoRa/radio_init.cpp` (1), `lib/LibAPRS_LoRa/radio_internal.h` (2), `lib/LibAPRS_LoRa/radio_rf2.cpp` (1), `src/aprs/tx.cpp` (1), `src/commands/log_commands.cpp` (1), `src/network/mqtt_link.h` (1), `src/network/ppp_control.h` (1), `src/network/ppp_events.cpp` (1), `src/network/ppp_events.h` (1), `src/radio/setup.cpp` (1), `src/web/api_dashboard.cpp` (2), `src/web/api_files.cpp` (5), `src/web/log_page.cpp` (1), `src/web/log_page.h` (1) | library ที่บาง env ไม่มี (SD, PubSubClient), คู่จริง/ว่างใน header, และไฟล์ที่ host test คอมไพล์โดยไม่มี flag |
+| อื่น ๆ | 17 | `include/board/battery.h` (1), `include/pcf85063.h` (1), `src/drivers/pcf85063.cpp` (1), `lib/LibAPRS_LoRa/KISS.cpp` (2), `src/app/encoder.cpp` (1), `src/board/battery.cpp` (3), `src/board/fan_pwm.cpp` (1), `src/board/led.cpp` (1), `src/config/boot.cpp` (1), `src/config/defaults.cpp` (1), `src/drivers/ip5306.cpp` (1), `src/main.cpp` (1), `src/sensors/binding.cpp` (1), `src/sensors/fan.cpp` (1) | role BUOY, ชิ้นส่วนและ object ที่มีเฉพาะบางบอร์ด, ค่า debug level |
 
 ที่ลดต่อได้แต่ต้องแก้ host test ด้วย: guard ทั้งไฟล์ที่ย้ายไป `build_parts.py` ได้,
 `src/web/api_files.cpp` กับการ์ด SD หลัง interface เดียว และ PMU หลัง interface ต่อชิป
@@ -336,7 +358,7 @@ loop ต่อ byte หลังตรวจ assembly แล้ว รักษ�
 task ที่แก้ settings ของวิทยุเขียนผ่าน `fw::settings::Edit` เท่านั้น ไม่ต้องสั่งตั้งชิป ใช้ได้ทั้ง AT, หน้าเว็บ,
 API, LoadCFG และ Factory `taskAPRSPoll` เห็น generation ใหม่ผ่าน `src/radio/setup.h` แล้วเทียบ `RadioConfig`
 กับชุดที่ตั้งชิปครั้งล่าสุด เมื่อค่านิ่ง 300 ms หรือครบ 1 วินาที จะส่งเฟรมที่วิทยุรับไว้แล้วให้หมด จากนั้นเรียก
-`APRS_init()` ด้วยสำเนาของค่าที่เทียบ ซึ่งมีที่เก็บประจำเพื่อให้ตั้งชิปได้แม้ heap เหลือน้อย การตั้งชิปแต่ละครั้งถามชิปก่อน ถ้าไม่ตอบภายใน 20 ms จะเลิกและลองใหม่หลัง 1, 2, 5, 10 แล้วทุก 30 วินาที (SX127x ให้ RadioLib หาเอง ราว 160 ms) งานนี้ยังรอชิปและ mutex จึงห้ามรันใน task ของ AsyncTCP
+`APRS_init()` ด้วย `RadioSettings` ที่ `chipSettings()` คัดออกมาจากค่าที่เทียบ สำเนาอยู่บน stack จึงตั้งชิปได้แม้ heap เหลือน้อย การตั้งชิปแต่ละครั้งถามชิปก่อน ถ้าไม่ตอบภายใน 20 ms จะเลิกและลองใหม่หลัง 1, 2, 5, 10 แล้วทุก 30 วินาที (SX127x ให้ RadioLib หาเอง ราว 160 ms) งานนี้ยังรอชิปและ mutex จึงห้ามรันใน task ของ AsyncTCP
 
 ก่อนส่งเฟรมให้วิทยุ `pkgTxSend()` ต้องถือ `fw::radio::SameSettings` ซึ่งเป็นจริงเมื่อค่าที่เก็บตรงกับชิป และกัน
 ไม่ให้ทั้งสองเปลี่ยนจนวิทยุได้เฟรมครบ ระหว่างเปลี่ยนค่า packet รออยู่ใน `txQueue` `/api/v1/radio` บอกว่ากำลังรอ
@@ -361,7 +383,7 @@ API, LoadCFG และ Factory `taskAPRSPoll` เห็น generation ใหม�
 | `LibAPRS.cpp` | lock, `RadioSlot`, SPI และ object อื่นที่มี constructor, `RadioRestoreGuard`, การ scan CAD, API ส่ง packet, HDLC และ `APRS_poll()` |
 | `radio_rf1.cpp` | settings, `RadioRx`, state machine, ISR, FIFO worker, การส่งแบบรอจนจบ, การทิ้งเฟรมที่รอ และ `pollRf1()` ของ RF1 |
 | `radio_rf2.cpp` | ชุดเดียวกันของ RF2 รวมเฟรมที่รอส่ง, `rf2TxActive`, `rf2TxDone` และ `pollRf2()` |
-| `radio_init.cpp` | `APRS_init()`, `APRS_init2()`, การตรวจว่าชิปตอบ และการแยก error code ของ RadioLib |
+| `radio_init.cpp` | `APRS_init()` ของทั้งสองวิทยุ, การตรวจว่าชิปตอบ และการแยก error code ของ RadioLib |
 | `radio_receive.cpp` | เส้นทางรับที่ใช้ร่วมกัน, `claimReceiver()`, การอ่าน RSSI/SNR และ workspace ของ poll |
 | `radio_machine.{h,cpp}` | กฎลำดับงานและสถานะของวิทยุแบบ Sans-I/O |
 | `radio_policy.{h,cpp}` | `CadGate` และค่าเวลาทั้งหมดของ poll |
@@ -407,7 +429,7 @@ API, LoadCFG และ Factory `taskAPRSPoll` เห็น generation ใหม�
 | Transmitting | กำลังส่ง ค้างข้ามรอบได้เฉพาะ RF2 | TxEnd เป็น Paused |
 | Failed | มี HAL object แต่ชิปหายหรือ setup ไม่ครบ ไม่รับและไม่ส่ง | รอ setup ใหม่ |
 
-Close รับได้ทุกสถานะและไปที่ Off ผู้เรียกต้องไม่ปิดวิทยุที่กำลังส่ง `APRS_init2()` จึงคืนค่าทันที
+Close รับได้ทุกสถานะและไปที่ Off ผู้เรียกต้องไม่ปิดวิทยุที่กำลังส่ง `APRS_init(2, ...)` จึงคืนค่าทันที
 เมื่อ `rf2TxActive` ยังตั้งอยู่ event อื่นที่ไม่ตรงตารางถูกปฏิเสธโดยสถานะคงเดิม
 firmware ทำงานต่อและ rearm ซ่อมสถานะจาก Off หรือ Paused ส่วน Transmitting ที่ชิปไม่ได้เริ่มส่งจบในรอบถัดไป
 

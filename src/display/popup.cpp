@@ -24,26 +24,12 @@ pbuf_t packet{};
 TelemetryType telemetry{};
 PopupView view{};
 
-bool panelReady() { return !oled || oledInitialized(); }
-void blankPanel() { wipePanel(); }
-// False: the controller did not take the order, and nothing may be drawn now.
-bool wakeController()
-{
-    if constexpr (oled)
-    {
-        if (!sendOledCommand(0xE4))
-            return false;
-        delay(10);
-    }
-    return true;
-}
-
 // Only a received text goes on in the next line. Everything else ends at the
 // edge instead of running over what is on the left.
 void clearPanel()
 {
     display.setTextWrap(false);
-    blankPanel();
+    wipePanel();
 }
 
 PopupResult flushPopup()
@@ -343,7 +329,7 @@ PopupResult dispTxWindow(txDisp txs)
 {
     if (!config.tx_display)
         return PopupResult::Skipped;
-    if (!panelReady())
+    if (!panelDrawable())
         return PopupResult::Deferred;
     const TxPopupWords words = txPopupWords(txs.tx_ch);
     const auto &tx = layout.tx;
@@ -380,7 +366,7 @@ PopupResult dispWindow(const char *line)
 {
     if (!config.rx_display)
         return PopupResult::Skipped;
-    if (!panelReady())
+    if (!panelDrawable())
         return PopupResult::Deferred;
     char call[12];
     if (!loadPacket(line, call))
@@ -398,7 +384,7 @@ PopupResult dispWindow(const char *line)
     const double heading = headingUp ? SB_HEADING : 0;
     formatPopup({call, packet, &telemetry, haveBase ? &base : nullptr, heading}, view);
 
-    if (!wakeController())
+    if (!wakePanelController())
         return PopupResult::Deferred;
     clearPanel();
     // On the small panel a text needs the place of the symbol and the title.

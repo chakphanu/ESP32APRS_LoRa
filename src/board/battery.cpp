@@ -114,7 +114,7 @@ void serviceBuoyBattery(bool, float) {}
 
 void serviceBattery()
 {
-    constexpr bool supported = FW_HAS_AXP2101 || fw::board::batteryAdcPin >= 0;
+    constexpr bool supported = fw::board::pmuMeasuresBattery || fw::board::batteryAdcPin >= 0;
     fw::board::beginBatteryMaintenance(supported);
     if constexpr (!supported)
         return;

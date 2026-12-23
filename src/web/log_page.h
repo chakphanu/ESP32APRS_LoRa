@@ -8,7 +8,7 @@ namespace fw::web {
 
 class JsonObject;
 
-#ifdef LOG_FILE
+// Only of the part log: call them under if constexpr (feature::logFile).
 // GET /logram?kind=trk|igate|digi|wx shows the newest rows of the RAM log as
 // text. With &download=1 it sends all of them as a CSV file. A last line that
 // starts with # tells how many rows were lost while a slow client read.
@@ -18,10 +18,5 @@ void handleRamLog(AsyncWebServerRequest *request);
 void describeRamLog(JsonObject &json);
 
 void clearRamLog();
-#else
-inline void handleRamLog(AsyncWebServerRequest *) {}
-inline void describeRamLog(JsonObject &) {}
-inline void clearRamLog() {}
-#endif
 
 } // namespace fw::web

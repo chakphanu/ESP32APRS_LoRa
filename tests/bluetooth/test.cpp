@@ -9,7 +9,7 @@
 #include "config.h"
 #ifdef CONFIG_IDF_TARGET_ESP32
 #include <BluetoothSerial.h>
-BluetoothSerial SerialBT;
+extern BluetoothSerial SerialBT; // bt.cpp defines it.
 static MockSerial &port = SerialBT;
 #else
 #include <NimBLEDevice.h>

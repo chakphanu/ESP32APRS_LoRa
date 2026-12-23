@@ -108,7 +108,9 @@ stage ที่ไม่มี part เป็นฟังก์ชันว่�
 | Shutdown และ restart | shutdown ใช้ `darkenDisplay(true)` ก่อน deep sleep; `systemRestart()` พักการเขียน settings และพักวิทยุ ไม่มี part อื่นต้องคืนอะไร |
 
 sleep, wake และ shutdown ยังเรียกตรง เพราะมี part เดียวที่มีขั้นนี้และลำดับเทียบกับวิทยุและ rails สำคัญ
-encoder (`app/encoder.h`), pixel, MQTT และ Bluetooth ยังไม่ผ่าน hooks ดูตาราง adapter ชั่วคราว
+encoder (`app/encoder.h`), pixel และ Bluetooth ยังไม่ผ่าน hooks ดูตาราง adapter ชั่วคราว
+บริการของเครือข่ายไม่ใช้ hooks: `taskNetwork` เรียก `mqttLink.service()`, `vpnClockSet()`,
+`vpnRenewAt()` และ `vpnService()` ตรง (`app/` เรียกเพิ่มแค่ `mqttLink.parked()` ก่อนพัก task)
 
 ## Sensor: ตัวตนและ driver
 
@@ -149,12 +151,12 @@ host test สร้าง header ทั้งสองด้วย `python3 tool
 | USB CDC | core | AT, TNC ผ่าน route | ไม่จอง |
 | Wire, Wire1 | `src/bus/i2c.cpp` | `I2cDevice` | ขาที่อนุมัติตอน boot ถึง reboot; สิทธิ์ใช้บัสต่อ transaction (lease) การกู้บัสเปลี่ยน generation |
 | SPI ของวิทยุ, RF1 และ RF2 | `lib/LibAPRS_LoRa` | poll task ใต้ `radioMutex` | ขาตาม settings เมื่อ RF เปิด; สองวิทยุใช้สายร่วม แยก CS |
-| SD บนสายของวิทยุ | `src/storage/sd.cpp` (`SPI` ของ core) | หน้าเว็บ dashboard และ files, hooks ของ part `sd` | CS จาก profile; ไม่มี lock ของโครงการ ตรวจ CS ของวิทยุเฉพาะตอน mount บน ESP32 เป็น controller เดียวกับวิทยุ HAL จึงเรียง transaction ให้ |
+| SD บนสายของวิทยุ | `src/storage/sd.cpp` (`SPI` ของ core) | หน้าเว็บ dashboard และ files ผ่าน `storage::Volume`, hooks ของ part `sd` | CS จาก profile; ไม่มี lock ของโครงการ ตรวจ CS ของวิทยุเฉพาะตอน mount บน ESP32 เป็น controller เดียวกับวิทยุ HAL จึงเรียง transaction ให้ |
 | SPI ของจอ ST7735 | `src/display/` (`TFT_SPI`) | task ของจอ | ขาจาก profile ถาวร บน S3 ใช้ controller เดียวกับวิทยุ เรียงคิวด้วย lock ของ HAL |
 | GPIO ของ ADC, pulse, logic | `board/adc.cpp`, `board/digital_input.cpp` | sensor worker | `UartPinSet` ถือจน sensor ปล่อย; `UartPinExclusion` เฉพาะช่วง I/O |
 | GPIO ที่ driver ถือเอง | driver (`PPP_MODEM_RST`, fan PWM) | ตัวเอง | ติด tag ใน periman ของ core |
 | Interrupt | radio slot (DIO0/1), `digital_input` (pulse), `app/encoder.cpp` | owner เท่านั้น | วิทยุถอดเมื่อ configure ใหม่; pulse ถอดเมื่อ sensor ปล่อย; encoder ถาวร; PMU IRQ ใช้เป็น wake |
-| Power pin และ PMU rails | `board/power.cpp`, `board/pmu_rails.cpp` | `app/power_lifecycle.cpp` | เปิดตอน boot ปิดและคืนตามลำดับ sleep/wake; I2C ของ PMU ใช้ lease |
+| Power pin และ PMU rails | `board/power.cpp`, `board/pmu_rails.cpp`, `board/axp152.cpp` | `app/power_lifecycle.cpp` | เปิดตอน boot ปิดและคืนตามลำดับ sleep/wake; I2C ของ PMU ใช้ lease |
 
 การชนของค่าคงที่ปฏิเสธตอน build: catalog (`st7735` กับ `sd`) และ `static_assert` บน profile (ขา SD,
 ขาจอบน SPI, ส่วนของบอร์ดทับขา header) การชนของค่าที่ผู้ใช้ตั้งยังตัดสินตอน boot หรือตอนเริ่มใช้โดย owner
@@ -186,8 +188,23 @@ link, IP, route และ reachability แยกกัน และ access point
 - header ของ vendor อยู่ใน adapter `.cpp` หรือ private header ข้างไฟล์ที่ใช้
 - มีเฉพาะ composition root (`main.cpp` และไฟล์ที่ generate) ที่รู้ว่า product เลือก provider ใด
 - `board/profiles/` include เฉพาะ `profile_types.h` และกันเอง
-- `lib/LibAPRS_LoRa` ไม่ include header ของ application
+- `lib/LibAPRS_LoRa` ไม่ include header ของ application ยกเว้น header ที่ไม่พึ่ง domain ใด: `core/features.h`,
+  `core/fsm.h`, `board/profile.h`, `radio/chips.h`, `radio/rx_info.h` ค่า setting รับเป็น
+  `fw::radio::RadioSettings` (`radio_settings.h`) ที่ `src/radio/chip_settings.cpp` สร้างจาก `Configuration`
 - `src/bus` ไม่รู้จักชื่อ feature (`tests/domain_layout` ตรวจอยู่)
+
+## Peripheral หนึ่งชนิดต่อ product
+
+product มีจอ PMU และนาฬิกาอย่างละไม่เกินหนึ่ง จึงเลือกตอน build ด้วยไฟล์ของชิ้นส่วนใน catalog และเรียกตรง
+
+- จอ: `src/display/driver.h` บอกชนิด object และขนาด; `oled.cpp` กับ `st7735.cpp` สร้าง object และมีส่วนที่
+  ต่างกัน หน้าจอกับ popup เรียกชื่อเดียวกัน (`panelDrawable()`, `flushDisplay()`, `wipePanel()`) และรู้เพียง
+  ค่า layout เป็นค่าคงที่
+- PMU: `board/axp2101.cpp` กับ `board/axp152.cpp` สร้าง object และตั้งค่าชิป ผู้เรียกถามความสามารถ
+  (`pmuMeasuresBattery`, `checkPmu()`, `cutPmuRails()`, `enableSwitchedRails()`) ไม่ถามชื่อชิป
+  `board/pmu.h` ที่มีชนิดของ XPowers ใช้เฉพาะใน adapter IP5306 มีเพียง boost output (`drivers/ip5306.cpp`)
+- นาฬิกา: `fw::board::keepTime()` ว่างเมื่อบอร์ดไม่มีชิป
+- ไฟ status: `LED_Status()` ของ `board/led.cpp` เป็น pixel หรือ LED ตามบอร์ด
 
 ## SDK guard อยู่ได้ที่ไหน
 
@@ -205,12 +222,13 @@ switch กลางแบบกลไก และเพดานจำนวน
 | Domain | Contract |
 |---|---|
 | บัสและ serial | `include/bus/i2c_device.h` (`I2cDevice`, lease), `bus/i2c.h`, `bus/uart.h` (`ExternalUart`, `ModbusLease`, `serialPort()`), `bus/serial_route.h` |
-| Board | `board/power.h`, `board/adc.h`, `board/digital_input.h`, `board/bus_pins.h`, `board/profile.h` |
+| Board | `board/power.h`, `board/adc.h`, `board/digital_input.h`, `board/bus_pins.h`, `board/profile.h`, `board/led.h`, `board/rtc.h`, `board/pmu_*.h` |
 | Sensor | `include/sensors/quantity.h`, `sensors/snapshot.h`, `sensors/lifecycle.h`; ภายใน domain คือ `SensorCore`/`Ticket`, `Reading`, `src/sensors/family.h`, `src/sensors/driver.h` |
 | ข้าม task | `include/rtos/latest.h` (`Latest<T>`), `core/snapshot.h`, `core/fsm.h`, `core/table.h` |
 | Network | `network/aprs_is.h`, `network/mqtt.h`, `network/ntp.h`, `network/modem.h` (`modemUp()`, `ModemInfo`), `network/ppp_uart.h` (`modemClaim()`), `src/network/link.h`, `src/network/uplink_policy.h` |
-| Storage, log | `include/storage/log_store.h`, `storage/log.h`, `storage/weather_log.h` |
+| Storage, log | `include/storage/volume.h`, `storage/log_store.h`, `storage/log.h`, `storage/weather_log.h` |
 | Display | `include/display/queue.h`, `display/runtime.h`, `display/present.h` |
+| Bluetooth | `include/commands/bt.h` |
 | วิทยุ | `lib/LibAPRS_LoRa/LibAPRSesp.h`, `include/radio/`, `src/radio/setup.h` |
 | Position, weather | `include/position/`, `include/weather/` |
 | Settings, web | `include/settings/schema.h`, `settings/groups.h`, `include/web/` |
@@ -220,8 +238,8 @@ switch กลางแบบกลไก และเพดานจำนวน
 | Domain | สิ่งที่ยังไม่มี |
 |---|---|
 | Composition | binding ของ domain ที่ยังไม่มี ตามแบบ `product_parts.h` |
-| Radio, display, storage, PMU, RTC, Bluetooth | binding ต่อ domain ใน composition root; `storage` ที่ web ใช้แทน `SD.h`; PMU ที่ไม่เปิดเผยชนิดของ XPowers |
-| Services | hook เริ่ม/พัก/ตื่น/หยุด ของ MQTT, VPN, NTP, log ให้ `app/` เรียก โดยคง task และลำดับเดิม |
+| Radio, display, storage, PMU, RTC, Bluetooth | binding ต่อ domain ใน composition root |
+| Services | hook เริ่ม/พัก/ตื่น/หยุด ของ log ให้ `app/` เรียก โดยคง task และลำดับเดิม |
 | Settings, web | metadata ของ input และ capability ที่มาจากแผนเดียวกัน |
 
 ## ลำดับการย้ายและ adapter ชั่วคราว
@@ -236,10 +254,6 @@ switch กลางแบบกลไก และเพดานจำนวน
 
 | Adapter หรือหนี้ชั่วคราว | ลบในระยะ |
 |---|---|
-| `PubSubClient`, `SerialBT`, `PMU`, pixel เป็น global ใน `main.cpp` | 11-12, 16 |
-| `LibAPRSesp.h` include `config.h`; web ใช้ `SD.h` | 11 |
-| encoder, pixel, Bluetooth, fan และ `darkenDisplay()` ยังเรียกโดยไม่ผ่าน `hooks` ของ catalog | 11-12 |
-| stub `pcf85063SaveSystemTime()` ที่ `network/wifi.cpp` และ `gnss/clock.cpp` เรียกตรง | 11 |
 | ตาราง address ใน `web/sensor.js` | 14 |
 
 ระยะ 17 ตรวจตารางนี้ให้หมด การเปลี่ยน behavior ที่ตั้งใจ (Wi-Fi health, PPP health, VPN renewal)

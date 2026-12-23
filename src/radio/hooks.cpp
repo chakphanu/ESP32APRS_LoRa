@@ -1,5 +1,7 @@
 #include "radio_hooks.h"
 #include "app/statistics.h"
+#include "chip_settings.h"
+#include "core/features.h"
 #include "config.h"
 #include "config_persistence.h"
 #include "setup.h"
@@ -14,7 +16,7 @@ void radioNoteTxQueued(bool queued)
         status.dropCount++;
 }
 
-bool radioReadSettings(uint32_t *seen, void (*apply)(const Config_Struct &settings))
+bool radioReadSettings(uint32_t *seen, void (*apply)(const fw::radio::RadioSettings *settings))
 {
     // The poll asks every 10 ms. Taking the lock each time would make the
     // try-locks of other tasks fail now and then.
@@ -30,6 +32,9 @@ bool radioReadSettings(uint32_t *seen, void (*apply)(const Config_Struct &settin
         return false;
     // Read again under the lock: this is the generation of the copy.
     *seen = fw::settings::generation();
-    apply(config);
+    fw::radio::RadioSettings wanted[fw::feature::radios];
+    for (uint8_t channel = 1; channel <= fw::feature::radios; ++channel)
+        wanted[channel - 1] = fw::radio::chipSettings(config, channel);
+    apply(wanted);
     return true;
 }

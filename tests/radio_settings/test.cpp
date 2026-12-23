@@ -6,6 +6,7 @@
 #include "config.h"
 #include "config_persistence.h"
 #include "radio/setup.h"
+#include <radio_settings.h>
 #include <cassert>
 #include <cstdio>
 #include <thread>
@@ -23,11 +24,11 @@ LoadResult loadConfiguration(const char *, Configuration &loaded)
     return {true};
 }
 
-static Configuration copied;
+static fw::radio::RadioSettings copied; // of radio 1
 static int applies = 0;
-static void apply(const Config_Struct &settings)
+static void apply(const fw::radio::RadioSettings *settings)
 {
-    copied = settings;
+    copied = settings[0];
     ++applies;
 }
 
@@ -43,7 +44,7 @@ static void editsWhilePolling(uint32_t &seen)
             last = done;
             while (!radioReadSettings(&seen, apply))
                 std::this_thread::yield();
-            assert(copied.rf.mode == 7 || copied.rf.freq_offset == copied.rf.mode * 1000);
+            assert(copied.mode == 7 || copied.freqOffset == copied.mode * 1000);
         }
     });
     for (int i = 0; i < 20000; i++)
@@ -60,7 +61,7 @@ static void editsWhilePolling(uint32_t &seen)
     }
     done = true;
     poll.join();
-    assert(copied.rf.mode == 6 && copied.rf.freq_offset == 6000);
+    assert(copied.mode == 6 && copied.freqOffset == 6000);
 }
 
 int main()
@@ -68,7 +69,7 @@ int main()
     assert(fw::settings::initialize());
     uint32_t seen = UINT32_MAX;
     config.rf.mode = 1;
-    assert(radioReadSettings(&seen, apply) && applies == 1 && copied.rf.mode == 1);
+    assert(radioReadSettings(&seen, apply) && applies == 1 && copied.mode == 1);
     // Unchanged generation: nothing to copy.
     assert(radioReadSettings(&seen, apply) && applies == 1);
     {
@@ -90,14 +91,14 @@ int main()
         std::atomic<bool> result{true};
         std::thread poll([&] { result = radioReadSettings(&seen, apply); });
         poll.join();
-        assert(!result && applies == 1 && copied.rf.mode == 1);
+        assert(!result && applies == 1 && copied.mode == 1);
     }
-    assert(radioReadSettings(&seen, apply) && applies == 2 && copied.rf.mode == 2);
+    assert(radioReadSettings(&seen, apply) && applies == 2 && copied.mode == 2);
     assert(radioReadSettings(&seen, apply) && applies == 2);
 
     // A reload publishes its generation after the values.
     assert(fw::settings::reload() == fw::settings::ReloadResult::Loaded);
-    assert(radioReadSettings(&seen, apply) && applies == 3 && copied.rf.mode == 7);
+    assert(radioReadSettings(&seen, apply) && applies == 3 && copied.mode == 7);
 
     // Settings that are not in the chips stay unseen until they are.
     chipsFollow = false;
@@ -105,9 +106,9 @@ int main()
         fw::settings::Edit edit;
         config.rf.mode = 3;
     }
-    assert(!radioReadSettings(&seen, apply) && applies == 3 && copied.rf.mode == 7);
+    assert(!radioReadSettings(&seen, apply) && applies == 3 && copied.mode == 7);
     chipsFollow = true;
-    assert(radioReadSettings(&seen, apply) && applies == 4 && copied.rf.mode == 3);
+    assert(radioReadSettings(&seen, apply) && applies == 4 && copied.mode == 3);
     {
         fw::settings::Edit edit;
         config.rf.mode = 7;

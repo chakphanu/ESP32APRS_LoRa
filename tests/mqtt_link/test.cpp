@@ -11,8 +11,9 @@ using fw::network::mqttRefused;
 using fw::network::mqttReconnect;
 using Lines = std::vector<std::string>;
 
+#define clientMQTT (*PubSubClient::built)
+
 Configuration config;
-PubSubClient clientMQTT;
 bool settingsBusy;
 static Lines queued, commands;
 static size_t replyRoom;

@@ -16,8 +16,8 @@ for variant in single dual one_watt; do
     if [ "$variant" = dual ]; then flags="-DOWN_BOARD -DFW_BOARD=own_board -DRF2"; fi
     if [ "$variant" = one_watt ]; then flags="-DT_BEAM_S3_1W -DFW_BOARD=t_beam_s3_1w -DCONFIG_IDF_TARGET_ESP32S3=1"; fi
     # shellcheck disable=SC2086
-    "${CXX:-g++}" -std=gnu++17 -O2 -funsigned-char -w ${ORACLE_CXXFLAGS:-} $flags -I "$here/mock" -I "$lib" -I "$tree/include" \
-        "$here/oracle.cpp" "$here/library.cpp" "$here/fake_hal.cpp" "${sources[@]}" "$lib/CRC-CCIT.c" -o "$out/$variant"
+    "${CXX:-g++}" -std=gnu++17 -O2 -funsigned-char -w ${ORACLE_CXXFLAGS:-} $flags -I "$here/mock" -I "$lib" -I "$tree/include" -I "$tree/src" \
+        "$here/oracle.cpp" "$tree/src/radio/chip_settings.cpp" "$here/library.cpp" "$here/fake_hal.cpp" "${sources[@]}" "$lib/CRC-CCIT.c" -o "$out/$variant"
     extra=
     if [ "$variant" = dual ]; then extra="async fixed-fail fifo-takeover mixed"; fi
     # The largest trace has less than 100 KB.

@@ -9,5 +9,5 @@ tree=$1 source=$2 output=$3
 shift 3
 . "$oracle/sources.sh"
 "${CXX:-g++}" -std=gnu++17 -O1 -g -funsigned-char -w -fsanitize=address,undefined -fno-sanitize-recover=all "$@" \
-    -I "$oracle" -I "$oracle/mock" -I "$lib" -I "$tree/include" \
-    "$source" "$oracle/fake_hal.cpp" "${sources[@]}" "$lib/CRC-CCIT.c" -o "$output"
+    -I "$oracle" -I "$oracle/mock" -I "$lib" -I "$tree/include" -I "$tree/src" \
+    "$source" "$tree/src/radio/chip_settings.cpp" "$oracle/fake_hal.cpp" "${sources[@]}" "$lib/CRC-CCIT.c" -o "$output"

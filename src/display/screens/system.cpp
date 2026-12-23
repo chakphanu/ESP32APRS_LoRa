@@ -22,7 +22,7 @@ static String upTime()
 // Nothing on a board without that PMU.
 [[maybe_unused]] static void drawPmuBattery(int y, int millivoltsPerVolt)
 {
-    if constexpr (FW_HAS_AXP2101)
+    if constexpr (fw::board::pmuMeasuresBattery)
     {
         display.setCursor(3, y);
         display.print("BAT:");

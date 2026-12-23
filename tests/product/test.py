@@ -78,14 +78,20 @@ UNUSED = {
 
 # Files that a build has only with one of these macros or parts.
 ONLY_WITH = {
-    ("OLED", "ST7735_160x80"): "display/compass display/fonts display/popup display/queue display/screens/",
+    ("OLED", "ST7735_160x80"): "display/compass display/fonts display/popup display/queue display/screens/ "
+                               "display/warning",
+    ("OLED",): "display/oled",
+    ("ST7735_160x80",): "display/st7735",
+    ("vpn",): "network/wireguard_vpn",
     ("BLUETOOTH",): "commands/bt",
     ("LOG_FILE",): "storage/log storage/log_format storage/log_ring storage/log_store commands/log_commands web/log_page",
     ("MQTT",): "network/mqtt settings/mqtt",
     ("PPPOS",): "network/ppp network/ppp_link network/ppp_events",
-    ("SDCARD",): "storage/sd",
+    ("SDCARD",): "storage/sd storage/card_volume",
+    ("RF2",): "lib/LibAPRS_LoRa/radio_rf2.cpp",
     ("pcf85063",): "drivers/pcf85063",
-    ("axp2101",): "sensors/i2c/axp2101",
+    ("axp2101",): "sensors/i2c/axp2101 board/axp2101",
+    ("axp152",): "board/axp152",
     ("ip5306",): "drivers/ip5306",
     ("encoder",): "app/encoder",
     ("fan",): "sensors/fan",

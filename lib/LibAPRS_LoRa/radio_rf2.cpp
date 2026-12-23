@@ -1,9 +1,14 @@
 #include "radio_internal.h"
 
-#ifdef RF2
 // The second radio: its state, interrupts, FIFO worker, frame queue,
 // asynchronous transmit and poll step. Other files reach it through rf2Port.
 
+static void captureRf2Settings(const fw::radio::RadioSettings &settings);
+static bool pollRf2();
+static RestAnswer rf2MayRest(bool &frameWaits);
+
+// Built into the image only with the second radio, see product/catalog.toml.
+static RadioSlot radioSlot1;
 // Poll-side copy of the radio settings; see radio_settings.h.
 static fw::radio::RadioSettings rf2Settings;
 TaskHandle_t fifoTaskHandle1;
@@ -133,15 +138,15 @@ static bool clearRf2Frame()
     return frame != nullptr;
 }
 
-void dropRf2Frame()
+static void dropRf2Frame()
 {
     if (clearRf2Frame())
         radioNoteTxQueued(false);
 }
 
-void captureRf2Settings(const Configuration &c)
+static void captureRf2Settings(const fw::radio::RadioSettings &settings)
 {
-    rf2Settings = settingsOf(c.rf1, c.rf);
+    rf2Settings = settings;
     const fw::radio::FrameFormat format(rf2Settings);
     // A frame that waits for this radio was encoded for the settings before.
     if (!format.encodesLike(rf2Format))
@@ -224,7 +229,7 @@ static void resumeRf2Rx()
         const uint8_t length = rf2Settings.dio1 >= 0 ? 0 : RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK;
         if (radioHal1->fixedPacketLengthMode(length) != RADIOLIB_ERR_NONE)
         {
-            setUpRf2();
+            setUp(rf2Port);
             return;
         }
     }
@@ -271,7 +276,8 @@ static void stopRf2()
 constexpr RadioPort rf2Port{
     2, radioSlot1, radioHal1, rxState1, rf2Link, rf2Settings, rx1Buff, rx1BuffLen, fifoRssi1,
     fifoTaskHandle1, taskADDFifo1, "taskADDFifo1", setFlag1, fifoGet1, setFifoTxDone1,
-    stopRf2, startRx1, radioRecvStatus1, 120};
+    stopRf2, startRx1, radioRecvStatus1, 120,
+    rf2Format, captureRf2Settings, pollRf2, rf2MayRest, dropRf2Frame, &rf2TxActive};
 
 // Ends a transmit. The receiver starts only when the PA is off.
 static void endRf2Tx(bool sent)
@@ -286,7 +292,7 @@ static void endRf2Tx(bool sent)
     rf2Link.endTx(millis());
     // An AT command can disable RF2 between startTransmit and TX done.
     if (!rf2Settings.enabled)
-        setUpRf2();
+        setUp(rf2Port);
     else if (chipUsable(rf2Port, ended))
         resumeRf2Rx();
     // Once more after the next setup, as on RF1.
@@ -349,7 +355,7 @@ static fw::radio::LinkFacts rf2Facts()
             rf2Settings.cad && rf2Settings.mode == RF_MODE_LoRa, tx2QueuedMs};
 }
 
-RestAnswer rf2MayRest(bool &frameWaits)
+static RestAnswer rf2MayRest(bool &frameWaits)
 {
     // The facts of a transmit take its end from the ISR, which only the poll may do.
     if (rf2TxActive)
@@ -362,7 +368,7 @@ RestAnswer rf2MayRest(bool &frameWaits)
     return mayRest(rf2Port, facts);
 }
 
-bool pollRf2()
+static bool pollRf2()
 {
     using fw::radio::Step;
     fw::radio::LinkFacts facts = rf2Facts();
@@ -374,7 +380,7 @@ bool pollRf2()
         return false;
     if (step == Step::Init)
     {
-        setUpRf2();
+        setUp(rf2Port);
         facts = rf2Facts();
         step = rf2Link.next(facts, millis());
     }
@@ -395,4 +401,3 @@ bool pollRf2()
         return false;
     }
 }
-#endif

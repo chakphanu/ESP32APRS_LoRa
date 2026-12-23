@@ -178,7 +178,7 @@ static void lostState()
         first.tx.clear();
         send(1, secondPacket);
         if (setup)
-            APRS_init(&config);
+            setUpRadio(1);
         assert(APRS_poll() && !first.tx.empty() && !ax25_stateTx);
         const int received = rxCallbacks;
         inject(1, prefixPacket(secondPacket), false);

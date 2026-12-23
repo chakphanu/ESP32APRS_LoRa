@@ -173,8 +173,11 @@ String handleATCommand(String cmd, AtSource source, size_t replyLimit)
     if (auto reply = fw::at::radioCommand(fw::at::parse(cmd.c_str())))
         return std::move(*reply);
 
-    if (auto reply = fw::at::logCommand(cmd, replyLimit))
-        return std::move(*reply);
+    if constexpr (fw::feature::logFile)
+    {
+        if (auto reply = fw::at::logCommand(cmd, replyLimit))
+            return std::move(*reply);
+    }
 
     if (source != AtSource::Message && cmd.indexOf('=') > 0)
         owner.emplace();

@@ -25,7 +25,6 @@ constexpr unsigned controller = 1;
 constexpr int sda = 21, scl = 22;
 #endif
 
-XPowersAXP2101 PMU;
 Settings config;
 bool pwr_status = true;
 bool VbatRead = false, VBat_Flag = false;

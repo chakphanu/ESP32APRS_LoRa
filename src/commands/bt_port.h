@@ -18,7 +18,7 @@ namespace {
 auto &port() { return SerialBT; }
 bool linked() { return true; }
 size_t replyLimit() { return atReplyLimit; }
-// main.cpp has started it.
+// Nothing calls SerialBT.begin() yet.
 void startPort() {}
 #else
 auto &port() { return NuSerial; }

@@ -10,9 +10,6 @@ const SemaphoreHandle_t radioMutex = xSemaphoreCreateRecursiveMutexStatic(&radio
 const SemaphoreHandle_t fifoMutex = xSemaphoreCreateRecursiveMutexStatic(&fifoLockStorage);
 
 RadioSlot radioSlot;
-#ifdef RF2
-RadioSlot radioSlot1;
-#endif
 
 // Only APRS_poll writes this snapshot. The synchronous AX.25 callback copies
 // it before the next packet is processed. FIFO workers never write it.
@@ -26,10 +23,10 @@ uint8_t chip_type = RF_SX1262;
 
 static uint32_t settingsSeen = UINT32_MAX; // No generation seen yet: the first read copies.
 
-static void captureSettings(const Configuration &c)
+static void captureSettings(const fw::radio::RadioSettings *settings)
 {
-    captureRf1Settings(c);
-    captureRf2Settings(c);
+    for (uint8_t i = 0; i < radioCount; ++i)
+        radioPorts[i]->capture(settings[i]);
 }
 
 // Radio::Radio()
@@ -93,10 +90,13 @@ RadioRestoreGuard::RadioRestoreGuard()
 
     // RF2 can stay on air after APRS_poll releases radioMutex, even when
     // the live enable setting changes. Only the active handoff matters.
-    if (rf2TxActive)
+    for (const RadioPort *port : radioPorts)
     {
-        xSemaphoreGiveRecursive(radioMutex);
-        return;
+        if (port->txActive && *port->txActive)
+        {
+            xSemaphoreGiveRecursive(radioMutex);
+            return;
+        }
     }
 
     // Match APRS_init's acquisition order without waiting on a FIFO worker.
@@ -123,8 +123,10 @@ bool APRS_radioResting() { return restLevel != RadioRest::None; }
 
 bool APRS_radioInUse()
 {
-    const auto runs = [](uint8_t channel) { return APRS_radioStatus(channel).state != fw::radio::LinkState::Off; };
-    return rf2Enabled() || runs(2) || rf1Format.load().enabled || runs(1);
+    for (const RadioPort *port : radioPorts)
+        if (port->format.load().enabled || APRS_radioStatus(port->channel).state != fw::radio::LinkState::Off)
+            return true;
+    return false;
 }
 
 RestAnswer mayRest(const RadioPort &port, const fw::radio::LinkFacts &facts)
@@ -160,10 +162,10 @@ RestAnswer APRS_rest(RadioRest level, bool *began)
     // First, so that taskAPRS keeps its packets from here on. A frame that it was handing
     // over just now is not among those that wait below, and is sent after the rest.
     restLevel = level;
-    bool rf1Waits = false, rf2Waits = false;
-    RestAnswer answer = rf1MayRest(rf1Waits);
-    if (answer == RestAnswer::Resting)
-        answer = rf2MayRest(rf2Waits);
+    bool frameWaits[radioCount] = {};
+    RestAnswer answer = RestAnswer::Resting;
+    for (uint8_t i = 0; i < radioCount && answer == RestAnswer::Resting; ++i)
+        answer = radioPorts[i]->mayRest(frameWaits[i]);
     if (answer != RestAnswer::Resting)
     {
         restLevel = before;
@@ -173,10 +175,9 @@ RestAnswer APRS_rest(RadioRest level, bool *began)
         *began = before == RadioRest::None;
     if (level == RadioRest::Asleep)
     {
-        if (rf1Waits)
-            dropRf1Frame();
-        if (rf2Waits)
-            dropRf2Frame();
+        for (uint8_t i = 0; i < radioCount; ++i)
+            if (frameWaits[i])
+                radioPorts[i]->dropFrame();
         for (const RadioPort *port : radioPorts)
             putToSleep(*port);
     }
@@ -319,26 +320,27 @@ void APRS_sendTNC2Pkt(uint8_t *raw, size_t length, uint32_t queuedMs)
     radioNoteTxQueued(true);
 }
 
-#ifdef RF2
 // Queue a TNC2 packet for transmission on the second radio. The frame is built
 // here but sent from APRS_poll() so radioHal1 is only touched by the poll task.
 void APRS_sendTNC2Pkt2(uint8_t *raw, size_t length, uint32_t queuedMs)
 {
-    const fw::radio::FrameFormat format = rf2Format;
-    if (!format.enabled)
-        return;
-
-    uint8_t packet[MAX_RFBUFF];
-    const size_t len = buildRadioPacket(packet, raw, length, format, true);
-    if (!len || !tx2Enqueue(packet, len, queuedMs))
+    if constexpr (radioCount > 1)
     {
-        log_w("RF2: cannot encode or queue complete packet (%u bytes)", length);
-        radioNoteTxQueued(false);
-        return;
+        const fw::radio::FrameFormat format = rf2Format;
+        if (!format.enabled)
+            return;
+
+        uint8_t packet[MAX_RFBUFF];
+        const size_t len = buildRadioPacket(packet, raw, length, format, true);
+        if (!len || !tx2Enqueue(packet, len, queuedMs))
+        {
+            log_w("RF2: cannot encode or queue complete packet (%u bytes)", length);
+            radioNoteTxQueued(false);
+            return;
+        }
+        radioNoteTxQueued(true);
     }
-    radioNoteTxQueued(true);
 }
-#endif
 
 int APRS_getTNC2Pkt(uint8_t *raw, String info)
 {
@@ -442,9 +444,10 @@ bool APRS_poll(void)
         if (fifoGuard)
             radioReadSettings(&settingsSeen, captureSettings);
     }
-    bool ret = pollRf1();
-    if (pollRf2())
-        ret = true;
+    bool ret = false;
+    for (const RadioPort *port : radioPorts)
+        if (port->poll())
+            ret = true;
     RadioReports reports[radioCount];
     for (uint8_t i = 0; i < radioCount; ++i)
         reports[i] = takeReports(*radioPorts[i]);

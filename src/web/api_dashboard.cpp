@@ -12,14 +12,11 @@
 #include "config_persistence.h"
 #include "network/wifi.h"
 #include "sensors/fan.h"
+#include "storage/volume.h"
 #include <Arduino.h>
 #include <WiFi.h>
 #include <esp_timer.h>
 #include <cstring>
-#ifdef SDCARD
-#include "storage/sd.h"
-#include <SD.h>
-#endif
 
 namespace fw::web {
 namespace {
@@ -67,15 +64,12 @@ void describeBluetooth(JsonObject &json, const Setup &setup)
     }
 }
 
-#ifdef SDCARD
 void describeCardSize(JsonObject &json)
 {
-    if (sdCardMounted && SD.cardType() != CARD_NONE)
-        json.number("sd_size", SD.cardSize());
+    const storage::Volume *const card = storage::cardReader();
+    if (card && card->kind())
+        json.number("sd_size", card->total());
 }
-#else
-void describeCardSize(JsonObject &) {}
-#endif
 
 void describeFan(JsonObject &json)
 {

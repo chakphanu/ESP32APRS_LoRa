@@ -17,7 +17,7 @@ highest()
     "${CXX:-c++}" -std=c++17 -O1 -w -pthread "-DHIGHEST=$limit" "-DRF_TYPE=$type" "$@" -DBOOT_PIN=0 -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 \
         -I../radio_setup/mock -I../config_save/conversion -I../config_save/adapter -I../config -I"$tmp" -isystem "$json" \
         -I../../include -I../../src -I../../src/config -I../../lib/LibAPRS_LoRa -idirafter ../../lib/TimeLib -include WString.h \
-        ../../src/radio/setup.cpp ../../src/radio/hooks.cpp ../../src/commands/setting_commands.cpp ../../src/config/groups.cpp \
+        ../../src/radio/setup.cpp ../../src/radio/chip_settings.cpp ../../src/radio/hooks.cpp ../../src/commands/setting_commands.cpp ../../src/config/groups.cpp \
         ../../src/settings/*.cpp ../../src/config/file.cpp ../../src/config/json_fields.cpp ../../src/config/normalize.cpp \
         ../../src/config/persistence.cpp ../../src/config/serial_settings.cpp limit.cpp -o "$tmp/limit"
     "$tmp/limit"

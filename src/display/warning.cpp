@@ -1,6 +1,4 @@
 #include "display/present.h"
-
-#if FW_HAS_DISPLAY
 #include "warning.h"
 
 #include <Arduino.h>
@@ -9,7 +7,6 @@
 
 namespace {
 constexpr uint16_t ink = WHITE;
-bool canDraw() { return !fw::display::oled || oledInitialized(); }
 
 // Above the number of the page, so that it hides nothing there. As a picture it
 // leaves the font, the colour and the cursor of a screen alone.
@@ -44,7 +41,7 @@ void showStartWarning()
 {
     if (!displayWarns())
         return;
-    if (!canDraw())
+    if (!panelDrawable())
         return;
     display.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, BLACK);
     display.setFont();
@@ -57,4 +54,3 @@ void showStartWarning()
     if (flushDisplay())
         delay(5000);
 }
-#endif

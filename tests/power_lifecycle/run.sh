@@ -88,8 +88,11 @@ declaration = re.search(r"^class RadioRestoreGuard\n\{.*?^\};", header, re.M | r
 definitions = re.findall(r"^RadioRestoreGuard::~?RadioRestoreGuard\(\)\n\{.*?^\}", source, re.M | re.S)
 active = re.search(r"^std::atomic<bool> rf2TxActive.*?;", (lib / "radio_rf2.cpp").read_text(), re.M).group()
 assert len(definitions) == 2
-Path(sys.argv[2]).write_text(declaration + "\n#ifdef RF2\n" + active + "\n#else\nconstexpr bool rf2TxActive = false;\n#endif\n" +
-                             "\n".join(definitions) + "\n")
+ports = ("struct RadioPort { const std::atomic<bool> *txActive; };\n"
+         "constexpr RadioPort rf1Port{nullptr};\n#ifdef RF2\n" + active + "\n"
+         "constexpr RadioPort rf2Port{&rf2TxActive};\nconstexpr const RadioPort *radioPorts[] = {&rf1Port, &rf2Port};\n"
+         "#else\nconstexpr const RadioPort *radioPorts[] = {&rf1Port};\n#endif\n")
+Path(sys.argv[2]).write_text(declaration + "\n" + ports + "\n".join(definitions) + "\n")
 PY
 for flags in -URF2 -DRF2; do
     "${CXX:-c++}" -std=c++17 -Os -pthread -Wall -Wextra -Werror "$flags" -I"$tmp" \

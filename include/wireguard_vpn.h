@@ -1,45 +1,16 @@
-
-//==============================================================================
-// Wireguard VPN Client demo for LwIP/ESP32
-//==============================================================================
-extern "C" {
-
-//==============================================================================
-//  Multi-include guard
-//==============================================================================
 #pragma once
 
-//==============================================================================
-//  Includes
-//==============================================================================
+#include <stdint.h>
 
-//==============================================================================
-//  Defines
-//==============================================================================
+// The WireGuard tunnel. A build without the feature has no part of it: every call stands
+// under fw::feature::vpn.
+bool wireguard_active(); // The tunnel interface exists.
 
-#define WG_LOCAL_ADDRESS        IPADDR4_INIT_BYTES(192, 168, 44, 202)
-#define WG_LOCAL_NETMASK        IPADDR4_INIT_BYTES(255, 255, 255, 255)
-#define WG_GATEWAY_ADDRESS      IPADDR4_INIT_BYTES(44, 63, 31, 193)
+// For taskNetwork only.
+namespace fw::network {
 
-#define WG_PEER_ADDRESS         IPADDR4_INIT_BYTES(203, 150, 19, 25)
+void vpnClockSet();             // The tunnel is set up once the time of day is known.
+void vpnRenewAt(uint32_t atMs); // The uplink under the tunnel has changed.
+void vpnService();              // In each pass with an uplink.
 
-//==============================================================================
-//  Exported types
-//==============================================================================
-
-//==============================================================================
-//  Exported data
-//==============================================================================
-
-//==============================================================================
-//  Exported functions
-//==============================================================================
-bool wireguard_active();
-void wireguard_remove();
-void wireguard_setup(netif *ppp_netif);
-
-bool wireguard_up();
-
-void wireguard_change_device();
-
-}
+} // namespace fw::network

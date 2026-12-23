@@ -4,6 +4,7 @@
 #include "oracle.cpp"
 #undef main
 #include <map>
+#include "radio_internal.h"
 #include "radio_policy.h"
 #include "radio/rest_claim.h"
 #if CONFIG_ESP_SLEEP_GPIO_RESET_WORKAROUND
@@ -12,12 +13,6 @@
 
 void fifoAdd(); // ISR of the RF1 transmit FIFO
 extern const SemaphoreHandle_t radioMutex, fifoMutex;
-
-#ifdef RF2
-static constexpr int radioCount = 2;
-#else
-static constexpr int radioCount = 1;
-#endif
 
 // Completes `first`, then replaces it by the shorter `next` after the poll
 // has read the length of `first`.
@@ -541,14 +536,7 @@ static void claimWhileFifoBusy()
     }
 }
 
-static bool initChannel(int channel)
-{
-#ifdef RF2
-    if (channel == 2)
-        return APRS_init2(&config);
-#endif
-    return APRS_init(&config);
-}
+static bool initChannel(int channel) { return setUpRadio(channel); }
 
 static bool txBusy(int channel)
 {
@@ -2531,15 +2519,9 @@ static void restReportsDrop()
     }
 }
 
-void captureRf1Settings(const Configuration &c);
-void captureRf2Settings(const Configuration &c);
-static void capture([[maybe_unused]] int channel)
+static void capture(int channel)
 {
-#ifdef RF2
-    if (channel == 2)
-        return captureRf2Settings(config);
-#endif
-    captureRf1Settings(config);
+    radioPorts[channel - 1]->capture(fw::radio::chipSettings(config, channel));
 }
 
 // Decides whether Mode A may take the supply. Another task at the radio changes nothing.

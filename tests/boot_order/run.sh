@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# The core that serves the GPIO interrupts does not depend on a race.
+# setup() keeps its prerequisites in order, and the core that serves the GPIO
+# interrupts does not depend on a race.
 set -euo pipefail
 cd "$(dirname "$0")"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 ulimit -c 0
+python3 -I needs.py ../../doc/firmware-architecture.md ../../src/main.cpp
 python3 -I extract.py "$tmp/production.h"
 for encoder in 0 1; do
     "${CXX:-c++}" -std=gnu++17 -O1 -g -Wall -Wextra -Werror -DFW_HAS_ENCODER="$encoder" \

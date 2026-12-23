@@ -1,7 +1,6 @@
 #include "encoder.h"
 #include "board/profile.h"
 
-#if FW_HAS_ENCODER
 #include <Arduino.h>
 #include "main.h"
 #include "display/runtime.h"
@@ -73,4 +72,3 @@ void showEncoderPage()
     encoder0PosPrev = encoder0Pos;
     selectDisplayPage();
 }
-#endif

@@ -13,8 +13,13 @@ constexpr uint8_t ST77XX_MADCTL_RGB = 0;
 constexpr int INITR_MINI160x80 = 1;
 constexpr int INITR_MINI160x80_PLUGIN = 2;
 
-struct Adafruit_ST7735 {};
+struct SPIClass;
+struct Adafruit_ST7735 {
+    Adafruit_ST7735(SPIClass *, int, int, int) {}
+};
+constexpr int HSPI = 2;
 struct SPIClass {
+    explicit SPIClass(int) {}
     void begin(int, int, int, int) { assert(!leased); }
     void setFrequency(int) { assert(!leased); }
 };

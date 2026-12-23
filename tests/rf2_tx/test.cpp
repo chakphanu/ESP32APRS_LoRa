@@ -107,7 +107,7 @@ static void failures()
     // An SX127x sends each bit twice in Manchester, and the slowest frame takes long.
     config.rf1.encoding = RADIOLIB_ENCODING_MANCHESTER;
     config.rf1.br = 0.6f;
-    assert(APRS_init2(&config));
+    assert(setUpRadio(2));
     assert( txLimitMs(rf2Settings, 64) > 2 * 8 * 64 / 0.6f);
     queueFrame(60);
     assert(pass());
@@ -195,14 +195,14 @@ static void lostState()
         assert(rf2Link.pause(clockMs) && rf2Link.startTx(clockMs));
         queueFrame(30);
         if (setup)
-            assert(APRS_init2(&config));
+            assert(setUpRadio(2));
         else
             assert(!APRS_poll());
         assert(frameQueued(30));
         assert(rf2Link.state() == fw::radio::LinkState::Listening && !rxState1.disabled());
         assert(APRS_poll() && rf2TxActive && radio.tx.size() == 30);
         // A real transmit still refuses the setup.
-        assert(!APRS_init2(&config) && rf2Link.state() == fw::radio::LinkState::Transmitting);
+        assert(!setUpRadio(2) && rf2Link.state() == fw::radio::LinkState::Transmitting);
         radio.dio();
         assert(APRS_poll() && !rf2TxActive && !rxState1.disabled());
     }

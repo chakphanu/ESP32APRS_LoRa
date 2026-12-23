@@ -5,8 +5,9 @@
 
 #include <stdint.h>
 
-// The panel of the build. What only one kind of panel has is declared for all of them, so
-// that code calls it under if constexpr; each driver defines its own.
+// The panel of the build: its driver object, its geometry and what differs between the
+// kinds of panels. oled.cpp and st7735.cpp have the object. What only one kind has is
+// declared for all of them, so that code calls it under if constexpr.
 bool initializeOled(uint8_t rotation);
 bool oledInitialized();
 // A true result means the vendor call ran under an accepted lease. These
@@ -18,6 +19,8 @@ bool switchOledOff();
 bool sendOledCommand(uint8_t command);
 // The registers of the colour panel, after every loss of its power. Takes about a second.
 void setUpTft();
+// The bus and the light of the colour panel, once at the start.
+void startTft();
 // The light behind the colour panel as in the settings. Only runtime.cpp writes it.
 void lightDisplay();
 // The PWM of that light, for runtime.cpp alone.
@@ -52,13 +55,22 @@ extern Adafruit_SSD1306 display;
 #define ST77XX_ORANGE 0xFC00
 
 inline void wipePanel() { display.clearDisplay(); }
+// False: there is no panel to draw on.
+inline bool panelDrawable() { return oledInitialized(); }
+// False: the controller did not take the order, and nothing may be drawn now.
+inline bool wakePanelController()
+{
+    if (!sendOledCommand(0xE4))
+        return false;
+    delay(10);
+    return true;
+}
 inline constexpr uint16_t warningGround = BLACK;
 
 #elif defined(ST7735_160x80)
 #include <Adafruit_GFX_Buffer.h>
 #include <Adafruit_GFX.h>    // Core graphics library
 #include <Adafruit_ST7735.h> // Hardware-specific library for ST7735
-#include "Adafruit_miniTFTWing.h"
 
 inline constexpr int SCREEN_WIDTH = 160;
 inline constexpr int SCREEN_HEIGHT = 80;
@@ -75,6 +87,8 @@ extern GFXBuffer_t display;
 extern SPIClass TFT_SPI;
 
 inline void wipePanel() { display.fillScreen(BLACK); }
+inline bool panelDrawable() { return true; }
+inline bool wakePanelController() { return true; }
 inline bool flushDisplay()
 {
     drawWarningMark();

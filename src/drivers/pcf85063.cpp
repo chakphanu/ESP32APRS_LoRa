@@ -4,6 +4,7 @@
 
 #include "board/profile.h"
 #include "pcf85063.h"
+#include "board/rtc.h"
 
 #if FW_HAS_PCF85063
 #include <Arduino.h>
@@ -141,7 +142,7 @@ bool pcf85063LoadSystemTime()
     return true;
 }
 
-bool pcf85063SaveSystemTime()
+bool fw::board::keepTime()
 {
     time_t utc = time(NULL);
     if (utc < 1700000000) // system clock not synced yet

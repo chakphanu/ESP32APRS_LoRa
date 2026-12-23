@@ -37,14 +37,6 @@ TwoWire Wire, otherWire;
 uint8_t curTab = 0;
 Configuration config;
 const GFXfont FreeSansBold9pt7b{}, FreeSerifItalic9pt7b{}, Seven_Segment24pt7b{};
-#ifdef SH1106
-Adafruit_SH1106 display;
-#elif defined(OLED)
-Adafruit_SSD1306 display;
-#else
-GFXBuffer_t display;
-SPIClass TFT_SPI;
-#endif
 
 unsigned long millis() { return clockMs; }
 void delay(unsigned long ms) { assert(!leased); clockMs += ms; }

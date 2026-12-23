@@ -11,6 +11,8 @@ namespace fw::radio { class RestClaim; }
 namespace fw::board {
 
 // Defined on the boards with a PMU: call these under a condition on the board.
+// For the setup of the chip: it claims the bus of the PMU.
+fw::bus::I2cStatus approvePmuBus();
 fw::bus::I2cDevice pmuDevice();
 // Result of boot-time chip preparation, separate from bus and GPIO readiness.
 bool pmuOnline();

@@ -3,6 +3,47 @@
 #include "board/boot_pin.h"
 #include "board/profile.h"
 
+#if FW_HAS_PIXELS
+#include <Adafruit_NeoPixel.h>
+namespace {
+Adafruit_NeoPixel strip = Adafruit_NeoPixel(fw::board::profile.pixels.count, fw::board::profile.pixels.pin,
+                                            NEO_GRB + NEO_KHZ800);
+}
+
+void IRAM_ATTR LED_Status(uint8_t r, uint8_t g, uint8_t b)
+{
+    strip.setPixelColor(0, strip.Color(r, g, b));
+    strip.show();
+}
+
+void startStatusLight()
+{
+    if constexpr (fw::board::profile.pixels.announces)
+    {
+        strip.begin();
+        LED_Status(200, 200, 200);
+    }
+}
+
+void statusLightStarted()
+{
+    if constexpr (fw::board::profile.pixels.announces)
+        LED_Status(0, 0, 0);
+}
+#else
+void LED_Status(uint8_t r, uint8_t g, uint8_t b)
+{
+    constexpr fw::board::Leds leds = fw::board::profile.leds;
+    if (leds.tx >= 0)
+        digitalWrite(leds.tx, r > 0 ? HIGH : LOW);
+    if (leds.rx >= 0)
+        digitalWrite(leds.rx, g > 0 ? HIGH : LOW);
+}
+
+void startStatusLight() {}
+void statusLightStarted() {}
+#endif
+
 uint8_t led_pin = BOOT_PIN;
 
 #if FW_IS_BUOY

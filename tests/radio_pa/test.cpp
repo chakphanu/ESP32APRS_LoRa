@@ -8,6 +8,8 @@
 #include <RadioLib.h>
 #include "WiFiClient.h"
 #include "LibAPRSesp.h"
+#include "config.h"
+#include "radio/chip_settings.h"
 #include "radio/rx_info.h"
 #include "app/statistics.h"
 #include <map>
@@ -17,7 +19,9 @@
 #include "LibAPRS.cpp"
 #include "radio_receive.cpp"
 #include "radio_rf1.cpp"
+#ifdef RF2
 #include "radio_rf2.cpp"
+#endif
 #include "radio_init.cpp"
 
 // Declared but never defined in production; the host linker needs it.
@@ -537,9 +541,12 @@ static std::vector<std::vector<uint8_t>> heard;
 void aprs_rf_callback(const AX25FrameView &frame) { heard.emplace_back(frame.data, frame.data + frame.length); }
 void aprs_tx_callback(bool) {}
 void radioNoteTxQueued(bool) {}
-bool radioReadSettings(uint32_t *seen, void (*apply)(const Config_Struct &))
+bool radioReadSettings(uint32_t *seen, void (*apply)(const fw::radio::RadioSettings *))
 {
-    apply(config);
+    fw::radio::RadioSettings wanted[fw::feature::radios];
+    for (uint8_t i = 0; i < fw::feature::radios; ++i)
+        wanted[i] = fw::radio::chipSettings(config, i + 1);
+    apply(wanted);
     ++*seen;
     return true;
 }
@@ -577,12 +584,16 @@ struct Radio
 {
     Chip *chip;
     RadioConfig &config;
-    bool (*setup)(Configuration *);
     void (*send)(uint8_t *, size_t, uint32_t queuedMs);
     const RadioPort &port;
     uint8_t type;
 };
 static std::vector<Radio> radios;
+
+static bool setUpRadio(const Radio &radio)
+{
+    return APRS_init(radio.port.channel, fw::radio::chipSettings(config, radio.port.channel));
+}
 
 static void passes(unsigned count)
 {
@@ -625,7 +636,7 @@ static void session(const Radio &radio)
     RadioConfig &c = radio.config;
     const RadioConfig first = c;
     const auto change = [&] {
-        radio.setup(&config);
+        setUpRadio(radio);
         frame(radio);
     };
     change();
@@ -642,7 +653,7 @@ static void session(const Radio &radio)
     if (radio.chip->wiring.txen < 0)
         change(); // Without its TXEN a board with one must not transmit.
     else
-        radio.setup(&config);
+        setUpRadio(radio);
     c = first;
     change();
     // The setup at the end of the listen window.
@@ -673,11 +684,11 @@ static void board(uint8_t type)
     Chip *chip = RadioSlot::isSX127x(type) ? static_cast<Chip *>(new Sx1278(first)) : new StreamChip(first, type);
     chips.push_back(chip);
     configure(config.rf, *chip, type, RF_MODE_LoRa);
-    radios.push_back({chip, config.rf, APRS_init, APRS_sendTNC2Pkt, rf1Port, type});
+    radios.push_back({chip, config.rf, APRS_sendTNC2Pkt, rf1Port, type});
 #ifdef RF2
     chips.push_back(new StreamChip(second, RF_SX1268));
     configure(config.rf1, *chips[1], RF_SX1268, RF_MODE_LoRa);
-    radios.push_back({chips[1], config.rf1, APRS_init2, APRS_sendTNC2Pkt2, rf2Port, RF_SX1268});
+    radios.push_back({chips[1], config.rf1, APRS_sendTNC2Pkt2, rf2Port, RF_SX1268});
 #endif
     if (startsAfterUs)
         for (Chip *each : chips)
@@ -688,7 +699,7 @@ static void board(uint8_t type)
         }
     const uint64_t start = now;
     for (const Radio &radio : radios)
-        radio.setup(&config);
+        setUpRadio(radio);
     setupsUs = now - start;
 }
 
@@ -744,7 +755,7 @@ static void overrun(const Radio &radio)
 static void longFrame(const Radio &radio)
 {
     radio.config.sf = 12;
-    radio.setup(&config);
+    setUpRadio(radio);
     passes(3);
     // 22 bytes, and a little more than the 10 ms that a real chip needs besides.
     const RadioConfig &c = radio.config;
@@ -804,7 +815,7 @@ static void lateReceive(const Radio &radio)
     if (!chip)
         return;
     radio.config.cad = false; // A scan would have ended the receiver before.
-    radio.setup(&config);
+    setUpRadio(radio);
     passes(3);
     chip->lateFrame = true;
     frame(radio);
@@ -932,7 +943,7 @@ static void restsAroundFrame(const Radio &radio)
             each.chip->reset();
     passes(100);
     for (const Radio &each : radios)
-        each.setup(&config);
+        setUpRadio(each);
     if (transfers != quiet)
         unsafe("something talked to a chip without a supply", 0);
     APRS_resume();
@@ -986,7 +997,7 @@ static void restCalledOff(const Radio &radio)
     {
         if (!resetPins)
             each.config.reset_gpio = -1;
-        each.setup(&config);
+        setUpRadio(each);
     }
     frame(radio);
     for (int i = 0; i < 3; i++)

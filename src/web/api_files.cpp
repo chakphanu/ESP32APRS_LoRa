@@ -9,16 +9,13 @@
 #include "login.h"
 #include "app/power_activity.h"
 #include "config.h"
+#include "storage/volume.h"
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <LITTLEFS.h>
 #include <cstring>
 #include <new>
 #include "core/features.h"
-#ifdef SDCARD
-#include "storage/sd.h"
-#include <SD.h>
-#endif
 
 namespace fw::web {
 namespace {
@@ -26,12 +23,12 @@ namespace {
 constexpr size_t longestName = 255; // of the file systems
 constexpr size_t maxBody = 6 * longestName + 64; // Each byte may be escaped.
 
-#ifdef SDCARD
 // It may be pulled out while its list is on the way.
-bool cardPulled() { return !sdCardMounted; }
-#else
-bool cardPulled() { return false; }
-#endif
+bool cardPulled()
+{
+    const storage::Volume *const card = storage::cardReader();
+    return card && !card->files();
+}
 
 struct FileList : JsonList
 {
@@ -73,24 +70,25 @@ struct FileList : JsonList
     }
 };
 
-#ifdef SDCARD
 // The kind and size of the card, or that it is missing. False without a card reader.
 bool describeCard(JsonObject &json, FileList &list)
 {
-    const uint8_t type = sdCardMounted ? SD.cardType() : CARD_NONE;
-    if (type != CARD_NONE)
+    const storage::Volume *const card = storage::cardReader();
+    if (!card)
+        return false;
+    // Taken once: loopTask may unmount the card meanwhile.
+    fs::FS *const files = card->files();
+    const char *const kind = files ? card->kind() : nullptr;
+    if (kind)
     {
-        json.text("type", type == CARD_MMC ? "MMC" : type == CARD_SD ? "SDSC" : type == CARD_SDHC ? "SDHC/SDXC" : "UNKNOWN");
-        json.number("total", SD.cardSize());
-        list.directory = SD.open("/");
+        json.text("type", kind);
+        json.number("total", card->total());
+        list.directory = files->open("/");
     }
     else
         json.flag("missing", true);
     return true;
 }
-#else
-bool describeCard(JsonObject &, FileList &) { return false; }
-#endif
 
 void sendFiles(AsyncWebServerRequest *request)
 {
@@ -108,28 +106,28 @@ void sendFiles(AsyncWebServerRequest *request)
     }
     else
     {
-        json.number("total", LITTLEFS.totalBytes());
-        json.number("used", LITTLEFS.usedBytes());
+        const storage::Volume &flash = storage::internalVolume;
+        json.number("total", flash.total());
+        json.number("used", flash.used());
         json.real("time_zone", config.timeZone);
-        if constexpr (feature::sdCard)
+        if (storage::cardReader())
             json.flag("card", true);
-        describeRamLog(json);
-        list->directory = LITTLEFS.open("/");
+        if constexpr (feature::logFile)
+            describeRamLog(json);
+        list->directory = flash.files()->open("/");
     }
     if (!list->begin(json))
         return sendProblem(request, 500, problems::answerTooLong);
     sendList(request, list);
 }
 
-#ifdef SDCARD
 FileResult removeCardFile(const char *name)
 {
+    const storage::Volume *const card = storage::cardReader();
+    fs::FS *const files = card ? card->files() : nullptr;
     const String file = storagePath(name);
-    return file.length() && sdCardMounted && SD.remove(file) ? FileResult::Ok : FileResult::Failed;
+    return files && file.length() && files->remove(file) ? FileResult::Ok : FileResult::Failed;
 }
-#else
-FileResult removeCardFile(const char *) { return FileResult::Failed; }
-#endif
 
 FileResult removeFile(const char *name, bool card)
 {
@@ -163,7 +161,10 @@ void changeFiles(AsyncWebServerRequest *request, const Body &body)
         }
     }
     else if (good && feature::logFile && (document["clear_log"] | false))
-        clearRamLog();
+    {
+        if constexpr (feature::logFile)
+            clearRamLog();
+    }
     else
         return sendProblem(request, 400, problems::notJson);
 
@@ -194,16 +195,13 @@ void sendFile(AsyncWebServerRequest *request, fs::FS &files)
     request->send(files, file, "application/octet-stream", true);
 }
 
-#ifdef SDCARD
 void sendCardFile(AsyncWebServerRequest *request)
 {
-    if (sdCardMounted)
-        return sendFile(request, SD);
+    const storage::Volume *const card = storage::cardReader();
+    if (fs::FS *const files = card ? card->files() : nullptr)
+        return sendFile(request, *files);
     request->send(404, "text/plain", "No SD card");
 }
-#else
-void sendCardFile(AsyncWebServerRequest *request) { request->send(404, "text/plain", "No SD card"); }
-#endif
 
 void handleDownload(AsyncWebServerRequest *request)
 {
@@ -211,7 +209,7 @@ void handleDownload(AsyncWebServerRequest *request)
         return askLogin(request);
     fw::power::noteStandbyActivity();
     if (!request->hasArg("card"))
-        return storageFormats() ? sendBusy(request) : sendFile(request, LITTLEFS);
+        return storageFormats() ? sendBusy(request) : sendFile(request, *storage::internalVolume.files());
     sendCardFile(request);
 }
 

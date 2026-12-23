@@ -36,7 +36,6 @@ void APRS_resume() {}
 #ifdef NAWS4
 #include "mock_bus.h"
 #include "bus/i2c.h"
-XPowersAXP152 PMU;
 
 static void recordRail(unsigned rail, bool on)
 {

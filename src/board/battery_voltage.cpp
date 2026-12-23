@@ -8,27 +8,26 @@
 namespace fw::board {
 namespace {
 
-#if FW_HAS_AXP2101
-bool readVolts(BatteryUse, float &out)
-{
-    uint16_t millivolts;
-    if (!readPmuBattery(&millivolts, nullptr))
-        return false;
-    out = static_cast<double>(millivolts) / 1000;
-    return true;
-}
-#else
 bool readVolts(BatteryUse use, float &out)
 {
-    if constexpr (batteryAdcPin < 0)
-        return false;
-    uint32_t millivolts;
-    if (!readBatteryMillivolts(use, millivolts))
-        return false;
-    out = millivolts / profile.battery.scale;
+    if constexpr (pmuMeasuresBattery)
+    {
+        uint16_t millivolts;
+        if (!readPmuBattery(&millivolts, nullptr))
+            return false;
+        out = static_cast<double>(millivolts) / 1000;
+    }
+    else
+    {
+        if constexpr (batteryAdcPin < 0)
+            return false;
+        uint32_t millivolts;
+        if (!readBatteryMillivolts(use, millivolts))
+            return false;
+        out = millivolts / profile.battery.scale;
+    }
     return true;
 }
-#endif
 
 } // namespace
 

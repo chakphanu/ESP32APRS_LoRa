@@ -28,7 +28,6 @@ bool PPPOS_Start(int16_t expectedController);
 // For the network task.
 bool modemEnabled();
 void resetPppStatus();
-bool startVpnOverModem(); // True when the tunnel is set up over the modem.
 fw::network::Interface modemInterface(bool enabled);
 #else
 // Without a modem there is nothing to start again.
@@ -40,6 +39,5 @@ public:
 };
 inline bool modemEnabled() { return false; }
 inline void resetPppStatus() {}
-inline bool startVpnOverModem() { return false; }
 inline fw::network::Interface modemInterface(bool) { return {}; }
 #endif

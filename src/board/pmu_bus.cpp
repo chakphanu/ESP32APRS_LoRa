@@ -2,7 +2,9 @@
 #include "board/profile.h"
 
 #if FW_HAS_AXP152 || FW_HAS_AXP2101
+#include <Arduino.h>
 #include "board/pmu.h"
+#include "bus/i2c.h"
 
 namespace fw::board {
 
@@ -11,6 +13,14 @@ constexpr int pmuAddress = AXP152_SLAVE_ADDRESS;
 #else
 constexpr int pmuAddress = AXP2101_SLAVE_ADDRESS;
 #endif
+
+fw::bus::I2cStatus approvePmuBus()
+{
+    const auto status = fw::bus::approveI2c(profile.pmu.bus, true, pmuI2c.sda, pmuI2c.scl, 100000);
+    if (status != fw::bus::I2cStatus::Ready)
+        log_e("PMU I2C approval failed (%d)", static_cast<int>(status));
+    return status;
+}
 
 fw::bus::I2cDevice pmuDevice()
 {

@@ -11,9 +11,8 @@
 #include "CRC-CCIT.h"
 #include "HDLC.h"
 #include "AX25.h"
+#include "radio_settings.h"
 #include "radio_status.h"
-
-#include "../../include/config.h"
 
 // Hold this lock from the first web config write through driver setup.
 class RadioLock {
@@ -78,15 +77,13 @@ uint64_t APRS_wakePins();
 // A radio is enabled, or not yet off. Any task, without a lock.
 bool APRS_radioInUse();
 
-// False when the radio does not work with these settings yet, also in a rest.
-bool APRS_init(Configuration *cfg);
-#ifdef RF2
-bool APRS_init2(Configuration *cfg);
+// Takes the settings of radio 1 or 2 over and sets its chip up. False when the radio does not
+// work with them yet, also in a rest.
+bool APRS_init(uint8_t channel, const fw::radio::RadioSettings &settings);
+// Without the second radio it does nothing.
 void APRS_sendTNC2Pkt2(uint8_t *raw, size_t length, uint32_t queuedMs = millis());
+// Defined only with the second radio: ask under if constexpr (fw::feature::rf2).
 bool APRS_rf2TxBusy(void);
-#else
-inline bool APRS_rf2TxBusy(void) { return false; }
-#endif
 // A frame of radio 1 or 2 is on its way, so its settings must stay. That is not so for
 // a frame that waits for the next setup of a Failed radio.
 bool APRS_txUnderWay(uint8_t channel);

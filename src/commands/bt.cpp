@@ -6,6 +6,10 @@
 #include "config.h"
 #include "bt_port.h"
 
+#ifdef CONFIG_IDF_TARGET_ESP32
+BluetoothSerial SerialBT;
+#endif
+
 void bluetooth_init()
 {
     if (config.bt_master == true)

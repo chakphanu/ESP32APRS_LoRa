@@ -268,8 +268,10 @@ static bool initRadio(const RadioPort &port)
     return !powerRefused && refusal == RADIOLIB_ERR_NONE && port.link.state() == fw::radio::LinkState::Listening;
 }
 
-static bool setUp(const RadioPort &port)
+bool setUp(const RadioPort &port)
 {
+    if (port.txActive && *port.txActive)
+        return false;
     RadioLock fifoGuard(fifoMutex);
     const bool ret = initRadio(port);
     if (!ax25_stateTx)
@@ -284,36 +286,28 @@ static bool setUpAfterRest(const RadioPort &port)
     return false;
 }
 
-bool setUpRf1() { return setUp(rf1Port); }
-
-bool APRS_init(Configuration *cfg)
+bool APRS_init(uint8_t channel, const fw::radio::RadioSettings &settings)
 {
     RadioLock lock(radioMutex);
-    RadioLock fifoGuard(fifoMutex);
-    captureRf1Settings(*cfg);
-    return APRS_radioResting() ? setUpAfterRest(rf1Port) : setUpRf1();
-}
-
-#ifdef RF2
-bool setUpRf2() { return !rf2TxActive && setUp(rf2Port); }
-
-bool APRS_init2(Configuration *cfg)
-{
-    RadioLock lock(radioMutex);
-    if (rf2TxActive)
+    if (channel < 1 || channel > radioCount)
+        return false;
+    const RadioPort &port = *radioPorts[channel - 1];
+    if (port.txActive && *port.txActive)
         return false;
     RadioLock fifoGuard(fifoMutex);
-    captureRf2Settings(*cfg);
-    return APRS_radioResting() ? setUpAfterRest(rf2Port) : setUpRf2();
+    port.capture(settings);
+    return APRS_radioResting() ? setUpAfterRest(port) : setUp(port);
 }
-#endif
 
 bool APRS_txUnderWay(uint8_t channel)
 {
     if (APRS_radioStatus(channel).state == fw::radio::LinkState::Failed)
         return false;
-    if (channel == 2 && radioCount > 1)
-        return APRS_rf2TxBusy();
+    if constexpr (radioCount > 1)
+    {
+        if (channel == 2)
+            return APRS_rf2TxBusy();
+    }
     return ax25_stateTx;
 }
 

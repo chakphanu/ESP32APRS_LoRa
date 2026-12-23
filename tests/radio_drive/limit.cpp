@@ -23,9 +23,9 @@ statusType status;
 unsigned long clockMs = 1000;
 unsigned long millis() { return clockMs; }
 static int handed = -128; // The power that the radio library has got.
-bool APRS_init(Configuration *cfg)
+bool APRS_init(uint8_t, const fw::radio::RadioSettings &settings)
 {
-    handed = cfg->rf.power;
+    handed = settings.power;
     return true;
 }
 bool APRS_txUnderWay(uint8_t) { return false; }
@@ -99,10 +99,10 @@ int main()
         fw::radio::startRadios();
         assert(handed == HIGHEST);
         uint32_t seen = UINT32_MAX;
-        assert(!radioReadSettings(&seen, [](const Config_Struct &) { std::abort(); }));
+        assert(!radioReadSettings(&seen, [](const fw::radio::RadioSettings *) { std::abort(); }));
         assert(at(10) == "OK");
         fw::radio::startRadios();
-        assert(handed == 10 && radioReadSettings(&seen, [](const Config_Struct &) {}));
+        assert(handed == 10 && radioReadSettings(&seen, [](const fw::radio::RadioSettings *) {}));
     }
     printf("Highest drive of %d dBm passed\n", HIGHEST);
 }

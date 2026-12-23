@@ -3,7 +3,9 @@
 #include "LibAPRS.cpp"
 #include "radio_receive.cpp"
 #include "radio_rf1.cpp"
+#ifdef RF2
 #include "radio_rf2.cpp"
+#endif
 #include "radio_init.cpp"
 
 // A radio that fails is logged, which every other case treats as an error.

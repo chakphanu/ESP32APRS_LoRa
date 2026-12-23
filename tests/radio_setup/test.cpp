@@ -9,7 +9,9 @@
 #include "commands/setting_commands.h"
 #include "config_persistence.h"
 #include "radio/setup.h"
+#include "radio/chip_settings.h"
 #include <cassert>
+#include <tuple>
 #include <cstdlib>
 #include <functional>
 #include <iostream>
@@ -59,27 +61,36 @@ void operator delete(void *memory, size_t) noexcept { std::free(memory); }
 void operator delete(void *memory, const std::nothrow_t &) noexcept { std::free(memory); }
 
 static unsigned setups[2] = {};
-static RadioConfig polled; // what the poll works with; a setup refreshes it, too
-static Configuration chip; // rf and rf1: what each chip was set up with
-static bool ready(uint8_t channel) { return static_cast<bool>(SameSettings(channel)); }
-static bool init(uint8_t channel, const Configuration *cfg)
+using fw::radio::RadioSettings;
+static RadioSettings polled; // what the poll works with; a setup refreshes it, too
+static struct { RadioSettings rf, rf1; } chip; // what each chip was set up with
+
+static bool same(const RadioSettings &a, const RadioSettings &b)
 {
-    assert(cfg != &config && setupPending(channel) && !ready(channel));
+    const auto values = [](const RadioSettings &s) {
+        return std::make_tuple(s.enabled, s.type, s.mode, s.ax25, s.cad, s.dio1, s.lnaExtDb, s.rxBoost, s.bandwidthKhz,
+                               s.sclk, s.miso, s.mosi, s.nss, s.dio0, s.reset, s.rxEn, s.txEn, s.freq, s.freqOffset,
+                               s.br, s.sf, s.cr, s.sync, s.power, s.preamble, s.shaping, s.encoding);
+    };
+    return values(a) == values(b);
+}
+static bool isStored(const RadioSettings &settings, uint8_t channel)
+{
+    return same(settings, fw::radio::chipSettings(config, channel));
+}
+static bool ready(uint8_t channel) { return static_cast<bool>(SameSettings(channel)); }
+bool APRS_init(uint8_t channel, const RadioSettings &settings)
+{
+    assert(setupPending(channel) && !ready(channel));
     ++setups[channel - 1];
     if (duringInit)
         std::exchange(duringInit, nullptr)();
     if (channel == 1)
-        polled = chip.rf = cfg->rf;
-#ifdef RF2
-    if (channel == 2)
-        chip.rf1 = cfg->rf1;
-#endif
+        polled = chip.rf = settings;
+    else
+        chip.rf1 = settings;
     return false;
 }
-bool APRS_init(Configuration *cfg) { return init(1, cfg); }
-#ifdef RF2
-bool APRS_init2(Configuration *cfg) { return init(2, cfg); }
-#endif
 static bool failed = false; // RF1
 bool APRS_txUnderWay(uint8_t channel)
 {
@@ -94,8 +105,8 @@ bool APRS_txUnderWay(uint8_t channel)
 static uint32_t seen = UINT32_MAX;
 bool APRS_poll()
 {
-    radioReadSettings(&seen, [](const Config_Struct &settings) { polled = settings.rf; });
-    assert(!std::memcmp(&polled, &chip.rf, sizeof(polled)));
+    radioReadSettings(&seen, [](const RadioSettings *settings) { polled = settings[0]; });
+    assert(same(polled, chip.rf));
     return false;
 }
 
@@ -115,11 +126,11 @@ static void run(uint32_t ms)
 
 static bool chipHasAll()
 {
-    bool same = !std::memcmp(&chip.rf, &config.rf, sizeof(chip.rf));
+    bool all = isStored(chip.rf, 1);
 #ifdef RF2
-    same = same && !std::memcmp(&chip.rf1, &config.rf1, sizeof(chip.rf1));
+    all = all && isStored(chip.rf1, 2);
 #endif
-    return same;
+    return all;
 }
 static void settle()
 {
@@ -171,10 +182,11 @@ static void testAt()
 
     // A mode whose other settings are still missing: the chip keeps the old ones and no
     // frame goes out, until they fit.
-    const RadioConfig fsk = chip.rf;
+    const RadioSettings fsk = chip.rf;
+    const RadioConfig storedFsk = config.rf;
     assert(at("AT+RF_MODE=1") == "OK");
     run(5000);
-    assert(!setups[0] && setupPending(1) && setupHeld(1) && !ready(1) && !std::memcmp(&chip.rf, &fsk, sizeof(fsk)));
+    assert(!setups[0] && setupPending(1) && setupHeld(1) && !ready(1) && same(chip.rf, fsk));
     assert(unfitSetting(1) == std::string("bandwidth"));
     // Back to the old mode.
     assert(at("AT+RF_MODE=2") == "OK");
@@ -185,17 +197,17 @@ static void testAt()
     assert(!setups[0] && setupHeld(1));
     assert(at("AT+RF_BW=500") == "OK");
     run(400);
-    assert(setups[0] == 1 && chip.rf.mode == 1 && chip.rf.bw == 500 && ready(1) && !setupHeld(1) && !unfitSetting(1));
+    assert(setups[0] == 1 && chip.rf.mode == 1 && chip.rf.bandwidthKhz == 500 && ready(1) && !setupHeld(1) && !unfitSetting(1));
     settle();
     // A radio that is off needs nothing, and comes on only with settings that fit.
     at("AT+RF_MODE=2");
     at("AT+RF_EN=0");
     run(400);
-    assert(setups[0] == 1 && !chip.rf.en && !setupPending(1) && !unfitSetting(1));
+    assert(setups[0] == 1 && !chip.rf.enabled && !setupPending(1) && !unfitSetting(1));
     at("AT+RF_EN=1");
     run(2000);
     assert(setups[0] == 1 && setupPending(1) && !ready(1));
-    at(("AT+RF_BW=" + std::to_string(fsk.bw)).c_str());
+    at(("AT+RF_BW=" + std::to_string(fsk.bandwidthKhz)).c_str());
     settle();
     // What the chip already had goes on: old firmware took more.
     {
@@ -204,25 +216,25 @@ static void testAt()
     }
     // The owner is told, but the radio sends: at the start, and after another change.
     startRadios();
-    assert(chip.rf.bw == 11 && unfitSetting(1) == std::string("bandwidth") && !setupHeld(1));
+    assert(chip.rf.bandwidthKhz == 11 && unfitSetting(1) == std::string("bandwidth") && !setupHeld(1));
     run(2000);
     assert(ready(1) && !setupPending(1));
     power(fsk.power + 1);
     run(2000);
-    assert(chip.rf.bw == 11 && chip.rf.power == fsk.power + 1 && ready(1));
+    assert(chip.rf.bandwidthKhz == 11 && chip.rf.power == fsk.power + 1 && ready(1));
     assert(unfitSetting(1) == std::string("bandwidth") && !setupHeld(1));
     // Also after it was off for a while, and after changes in the meantime.
     for (const bool changed : {false, true})
     {
         at("AT+RF_EN=0");
         run(2000);
-        assert(!chip.rf.en && !setupHeld(1) && !unfitSetting(1));
+        assert(!chip.rf.enabled && !setupHeld(1) && !unfitSetting(1));
         if (changed)
             power(fsk.power);
         run(2000);
         at("AT+RF_EN=1");
         run(2000);
-        assert(chip.rf.en && chip.rf.bw == 11 && ready(1) && !setupHeld(1) && unfitSetting(1) == std::string("bandwidth"));
+        assert(chip.rf.enabled && chip.rf.bandwidthKhz == 11 && ready(1) && !setupHeld(1) && unfitSetting(1) == std::string("bandwidth"));
     }
     // One more that does not fit is what the radio waits for, so that one is named.
     {
@@ -234,7 +246,7 @@ static void testAt()
     assert(setupHeld(1) && unfitSetting(1) == std::string("power"));
     {
         fw::settings::Edit edit;
-        config.rf = fsk;
+        config.rf = storedFsk;
     }
     settle();
 
@@ -272,13 +284,13 @@ static void testOthers()
         config.rf.freq = 435;
     }
     expectOne(435);
-    assert(chip.rf.nss_gpio == 21);
+    assert(chip.rf.nss == 21);
     {
         fw::settings::Edit edit;
         defaultConfig(config);
     }
     expectOne(config.rf.freq);
-    assert(chip.rf.nss_gpio == 18);
+    assert(chip.rf.nss == 18);
     freqInFile = 436;
     assert(fw::settings::reload() == fw::settings::ReloadResult::Loaded);
     expectOne(436);

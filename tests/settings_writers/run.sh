@@ -31,7 +31,7 @@ fi
 build() {
     "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -pthread \
         -I../config_save/adapter -I"$tmp" -I../../include -I../../src -I../../src/config -I../../src/gnss -idirafter ../../lib/TimeLib \
-        -DSOC_UART_NUM=$uart -DSOC_I2C_NUM=2 $ppp \
+        -DSOC_UART_NUM=$uart -DSOC_I2C_NUM=2 -DFW_BOARD=own_board $ppp \
         -Wl,--wrap=time,--wrap=calloc,--wrap=vsnprintf,--wrap=__vsnprintf_chk \
         ../../src/weather/adapter.cpp ../../src/weather/fields.cpp ../../src/weather/rain.cpp \
         ../../src/weather/aprs.cpp ../../src/weather/json.cpp \

@@ -18,8 +18,8 @@ for variant in single dual one_watt; do
     if [ "$variant" = one_watt ]; then flags="-DT_BEAM_S3_1W -DFW_BOARD=t_beam_s3_1w -DCONFIG_IDF_TARGET_ESP32S3=1"; fi
     # shellcheck disable=SC2086
     "${CXX:-g++}" -std=gnu++17 -O1 -g -funsigned-char -w -fsanitize=address,undefined -fno-sanitize-recover=all $flags \
-        -I "$oracle" -I "$oracle/mock" -I "$lib" -I "$tree/include" \
-        test.cpp "$oracle/library.cpp" "$oracle/fake_hal.cpp" "${sources[@]}" "$lib/CRC-CCIT.c" -o "$tmp/$variant"
+        -I "$oracle" -I "$oracle/mock" -I "$lib" -I "$tree/include" -I "$tree/src" \
+        test.cpp "$tree/src/radio/chip_settings.cpp" "$oracle/library.cpp" "$oracle/fake_hal.cpp" "${sources[@]}" "$lib/CRC-CCIT.c" -o "$tmp/$variant"
     # One process per case: the library keeps its state in statics.
     for case in $("$tmp/$variant"); do
         if ! timeout 120 "$tmp/$variant" "$case" >/dev/null 2>"$tmp/errors"; then

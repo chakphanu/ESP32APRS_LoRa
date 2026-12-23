@@ -1,4 +1,5 @@
 #include "setup.h"
+#include "chip_settings.h"
 #include "main.h"
 #include "board/radio_drive.h"
 #include "settings/groups.h"
@@ -16,9 +17,6 @@ constexpr uint32_t quietMs = 300, longestMs = 1000;
 
 struct Channel
 {
-    bool (*const setUp)(Configuration *);
-    RadioConfig Configuration::*const stored;
-    const uint8_t number;
     // Written by the poll task under the settings lock.
     RadioConfig chip{}, seen{};
     RadioConfig used{}; // The last ones with the radio on. Off until there are some.
@@ -29,18 +27,11 @@ struct Channel
     std::atomic<bool> changing{false}, waiting{true}, running{false};
 };
 
-Channel channels[] = {
-    {APRS_init, &Configuration::rf, 1},
-#ifdef RF2
-    {APRS_init2, &Configuration::rf1, 2},
-#endif
-};
+// One for each radio of the build, RF1 first.
+Channel channels[fw::feature::radios];
 
-// What a setup reads, so that no other task writes it meanwhile. It has a fixed place
-// because the transmit queue waits for the setup, which so cannot fail for want of
-// heap. One is enough: the poll starts after startRadios() and sets up one radio
-// after the other.
-Configuration setupCopy;
+uint8_t numberOf(const Channel &c) { return static_cast<uint8_t>(&c - channels + 1); }
+const RadioConfig &storedOf(const Channel &c) { return config.*storedRadio[numberOf(c) - 1]; }
 
 // The generation of the values in Channel::seen.
 std::atomic<uint32_t> looked{UINT32_MAX};
@@ -69,7 +60,7 @@ void look(uint32_t now)
         return;
     for (Channel &c : channels)
     {
-        const RadioConfig &stored = config.*c.stored;
+        const RadioConfig &stored = storedOf(c);
         if (same(c.seen, stored))
             continue;
         std::memcpy(&c.seen, &stored, sizeof(stored));
@@ -95,7 +86,7 @@ bool fits(Channel &c)
     if (unfit)
     {
         if (!c.misfit)
-            log_e("RF%u waits: %s does not fit the other settings", c.number, unfit);
+            log_e("RF%u waits: %s does not fit the other settings", numberOf(c), unfit);
         c.unfit = unfit;
     }
     c.misfit = unfit != nullptr;
@@ -104,17 +95,20 @@ bool fits(Channel &c)
 
 void setUp(Channel &c)
 {
-    if (APRS_txUnderWay(c.number))
+    const uint8_t number = numberOf(c);
+    if (APRS_txUnderWay(number))
         return;
+    // A copy, so that no other task writes what the setup reads. It cannot fail for want
+    // of heap, which the transmit queue counts on: it waits for the setup.
+    RadioSettings wanted;
     {
         const settings::Read read;
         // Under the lock no SameSettings can queue a frame.
-        if (!read || settings::generation() != looked || APRS_txUnderWay(c.number))
+        if (!read || settings::generation() != looked || APRS_txUnderWay(number))
             return;
-        setupCopy = config;
+        wanted = chipSettings(config, number);
         // The last place before the chip, whoever has written the power.
-        int8_t &power = (setupCopy.*c.stored).power;
-        power = board::safeDrive(c.number, power);
+        wanted.power = board::safeDrive(number, wanted.power);
         std::memcpy(&c.chip, &c.seen, sizeof(c.chip));
         if (c.chip.en)
             c.used = c.chip;
@@ -123,7 +117,7 @@ void setUp(Channel &c)
         c.running = true;
         c.waiting = c.changing.load();
     }
-    c.setUp(&setupCopy); // APRS_radioStatus() tells how it went.
+    APRS_init(number, wanted); // APRS_radioStatus() tells how it went.
     c.sinceMs = millis();
     c.running = false;
 }
@@ -136,7 +130,7 @@ void startRadios()
     for (Channel &c : channels)
     {
         if (const char *const unfit = c.unfit)
-            log_e("RF%u: %s does not fit the other settings", c.number, unfit);
+            log_e("RF%u: %s does not fit the other settings", numberOf(c), unfit);
         setUp(c);
     }
 }
@@ -175,9 +169,9 @@ bool chipsFollow()
 {
     for (const Channel &c : channels)
     {
-        const RadioConfig &stored = config.*c.stored;
+        const RadioConfig &stored = storedOf(c);
         // Of a power that is too high the chip has only a part.
-        if (!c.known || !same(c.chip, stored) || stored.power != board::safeDrive(c.number, stored.power))
+        if (!c.known || !same(c.chip, stored) || stored.power != board::safeDrive(numberOf(c), stored.power))
             return false;
     }
     return true;
@@ -186,7 +180,7 @@ bool chipsFollow()
 SameSettings::SameSettings(uint8_t channel)
 {
     const Channel &c = channels[channel - 1];
-    same_ = read_ && c.known && !c.running && !c.changing && same(c.chip, config.*c.stored);
+    same_ = read_ && c.known && !c.running && !c.changing && same(c.chip, storedOf(c));
 }
 
 } // namespace fw::radio

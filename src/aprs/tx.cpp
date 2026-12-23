@@ -192,13 +192,14 @@ static bool refusesPackets(uint8_t channel, const RadioConfig &radio)
     return same && !transmits(radio);
 }
 
-#ifdef RF2
-static bool secondRadioBusy() { return APRS_rf2TxBusy(); }
-static void sendOnSecondRadio(uint8_t *info, size_t length, uint32_t queuedMs) { APRS_sendTNC2Pkt2(info, length, queuedMs); }
-#else
-static bool secondRadioBusy() { return true; }
-static void sendOnSecondRadio(uint8_t *, size_t, uint32_t) {}
-#endif
+// Never asked without a second radio.
+static bool secondRadioBusy()
+{
+    if constexpr (fw::feature::rf2)
+        return APRS_rf2TxBusy();
+    else
+        return true;
+}
 
 // The library encodes with the settings of the last setup. While the stored ones are
 // others, the packet waits for the next setup, and in a rest for its end: false leaves it
@@ -210,10 +211,13 @@ static bool handToRadio(uint8_t channel, const RadioConfig &radio, txQueueType &
     const fw::radio::SameSettings same(channel);
     if (!same || !transmits(radio))
         return false;
-    if (fw::feature::rf2 && channel == 2)
+    if constexpr (fw::feature::rf2)
     {
-        sendOnSecondRadio((uint8_t *)entry.Info, entry.length, entry.timeStamp);
-        return true;
+        if (channel == 2)
+        {
+            APRS_sendTNC2Pkt2((uint8_t *)entry.Info, entry.length, entry.timeStamp);
+            return true;
+        }
     }
     xSemaphoreTake(txQueueMutex, portMAX_DELAY);
     digiHistory.begin(entry.digi);

@@ -20,3 +20,16 @@
 #define RF_SX126x 22
 #define RF_SX127x 23
 #define RF_SX128x 24
+
+// The modulation, by the number that the settings have for it.
+#define RF_MODE_OFF 0
+#define RF_MODE_LoRa 1
+#define RF_MODE_G3RUH 2
+#define RF_MODE_AIS 3
+#define RF_MODE_GFSK 4
+#define RF_MODE_DPRS 5
+
+// Approximate sensitivity gain of the SX126x Rx boosted gain mode. It is
+// removed from the measured RSSI so the displayed value is the level at the
+// antenna before amplification.
+#define RF_RX_BOOST_GAIN_DB 2.0f

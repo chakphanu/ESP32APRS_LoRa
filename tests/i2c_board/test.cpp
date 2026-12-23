@@ -8,6 +8,7 @@
 #include "bus/i2c_device.h"
 #include "config.h"
 #include "ip5306.h"
+#include "board/rtc.h"
 #include "pcf85063.h"
 #include "Wire.h"
 #include "esp32-hal-i2c.h"
@@ -281,7 +282,7 @@ void rtcChecks()
     assert(!pcf85063WriteTime(1577836799));
     assert(transfers == before);
     wallClock = knownUtc;
-    assert(pcf85063SaveSystemTime());
+    assert(fw::board::keepTime());
     assert(std::memcmp(regs + 2, clockBytes, sizeof(clockBytes)) == 0);
     clean();
 }
@@ -484,7 +485,7 @@ void noMutex()
 #endif
 #if FW_HAS_PCF85063
     restoreRtcClock();
-    assert(!pcf85063SaveSystemTime());
+    assert(!fw::board::keepTime());
 #endif
     assert(transfers == 0);
 }

@@ -53,13 +53,6 @@ inline constexpr size_t mqttUserSize = fw::feature::mqtt ? 32 : 1;
 // #include "HardwareSerial.h"
 // #include "EEPROM.h"
 
-#define RF_MODE_OFF 0
-#define RF_MODE_LoRa 1
-#define RF_MODE_G3RUH 2
-#define RF_MODE_AIS 3
-#define RF_MODE_GFSK 4
-#define RF_MODE_DPRS 5
-
 #define MODE_A 0
 #define MODE_B 1
 #define MODE_C 2
@@ -67,11 +60,6 @@ inline constexpr size_t mqttUserSize = fw::feature::mqtt ? 32 : 1;
 // Maximum absolute frequency offset in Hz (field is int32_t; the radio's own
 // band check still rejects a resulting frequency outside its tuning range).
 #define RF_FREQ_OFFSET_MAX 1000000
-
-// Approximate sensitivity gain of the SX126x Rx boosted gain mode. It is
-// removed from the measured RSSI so the displayed value is the level at the
-// antenna before amplification.
-#define RF_RX_BOOST_GAIN_DB 2.0f
 
 // The bits of wifi_mode.
 #define WIFI_OFF_FIX 0

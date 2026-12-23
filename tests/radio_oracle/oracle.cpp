@@ -3,6 +3,8 @@
 #include "RadioLib.h"
 #include "WiFiClient.h"
 #include "LibAPRSesp.h"
+#include "config.h"
+#include "radio/chip_settings.h"
 #include "radio/rx_info.h"
 #include "app/statistics.h"
 #include <array>
@@ -97,7 +99,14 @@ void aprs_rf_callback(const AX25FrameView &frame){
     printf("RF%u callback rpt %u signal %.3f %.3f %.3f\n",pollRx.rfch,frame.rptCount,pollRx.rssi,pollRx.snr,pollRx.freqErr);
 }
 static bool settingsChange=false; // The live settings are not those of the chips.
-bool radioReadSettings(uint32_t *seen,void (*apply)(const Config_Struct &)){if(settingsChange)return false;++settingsReads;apply(config);++*seen;return true;}
+bool radioReadSettings(uint32_t *seen,void (*apply)(const fw::radio::RadioSettings *)){
+    if(settingsChange)return false;
+    ++settingsReads;
+    fw::radio::RadioSettings wanted[fw::feature::radios];
+    for(uint8_t i=0;i<fw::feature::radios;i++)wanted[i]=fw::radio::chipSettings(config,i+1);
+    apply(wanted);++*seen;return true;
+}
+static bool setUpRadio(uint8_t channel){return APRS_init(channel,fw::radio::chipSettings(config,channel));}
 void radioNoteTxQueued(bool queued){if(queued)status.txCount++;else status.dropCount++;}
 void aprs_tx_callback(bool success){++txCallbacks;lastTxSuccess=success;txStateInCallback=ax25_stateTx;printf("RF1 callback tx %d\n",success);}
 static const std::string shortPacket="N0CALL-1>APE32L,WIDE1-1:!1300.00N/10000.00E>abc";
@@ -172,9 +181,9 @@ static void configure(int mode,int type,bool fifo,bool ax25){
     radios[0].rssi=-127;radios[1].rssi=-73;radios[1].snr=-5.5;radios[1].freqError=-913;
 }
 static void init(bool expected=true){
-    bool result=APRS_init(&config);printf("RF1 init %d\n",result);assert(result==expected);
+    bool result=setUpRadio(1);printf("RF1 init %d\n",result);assert(result==expected);
 #ifdef RF2
-    result=APRS_init2(&config);printf("RF2 init %d\n",result);assert(result==expected);
+    result=setUpRadio(2);printf("RF2 init %d\n",result);assert(result==expected);
 #endif
 }
 void checkLinks(); // library.cpp
@@ -313,7 +322,7 @@ static void asyncCase(){
     assert(APRS_rf2TxBusy());checkGuard(true);
     poll("start async");
     assert(APRS_rf2TxBusy());checkGuard(false);
-    bool reinit=APRS_init2(&config);printf("RF2 init busy %d\n",reinit);assert(!reinit);
+    bool reinit=setUpRadio(2);printf("RF2 init busy %d\n",reinit);assert(!reinit);
     send(2,secondPacket);send(2,shortPacket);
     send(1,shortPacket);
     poll("RF1 TX while RF2 active");assert(txCallbacks==1);
@@ -334,7 +343,7 @@ static void asyncCase(){
     radios[1].irqOnStart=false;
     send(2,shortPacket);poll("start before disable");config.rf1.en=false;
     fire(2,false);poll("finish TX while disabled");assert(!APRS_rf2TxBusy());
-    config.rf1.en=true;assert(APRS_init2(&config));
+    config.rf1.en=true;assert(setUpRadio(2));
     send(2,shortPacket);config.rf1.en=false;poll("drop pending on disable");assert(!APRS_rf2TxBusy());
 }
 static void duringFifoRead(){

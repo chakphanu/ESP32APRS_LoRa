@@ -22,6 +22,10 @@ static std::atomic<uint32_t> flagAddFifo{0};
 uint32_t rf1QueuedMs = 0;
 static bool rf1Repeats = false; // The queued frame has failed once.
 
+static void captureRf1Settings(const fw::radio::RadioSettings &settings);
+static bool pollRf1();
+static RestAnswer rf1MayRest(bool &frameWaits);
+
 // Ends the queued frame and frees the transmit slot.
 static void endRf1Frame(bool sent)
 {
@@ -31,7 +35,7 @@ static void endRf1Frame(bool sent)
 }
 
 // Also when there is none.
-void dropRf1Frame()
+static void dropRf1Frame()
 {
     if (!ax25_stateTx)
         return;
@@ -41,9 +45,9 @@ void dropRf1Frame()
     endRf1Frame(false);
 }
 
-void captureRf1Settings(const Configuration &c)
+static void captureRf1Settings(const fw::radio::RadioSettings &settings)
 {
-    rf1Settings = settingsOf(c.rf, c.rf);
+    rf1Settings = settings;
     const fw::radio::FrameFormat format(rf1Settings);
     // A frame that waits for this radio was encoded for the settings before.
     if (ax25_stateTx && !format.encodesLike(rf1Format))
@@ -185,7 +189,8 @@ static void stopRf1()
 constexpr RadioPort rf1Port{
     1, radioSlot, radioHal, rxState, rf1Link, rf1Settings, rxBuff, rxBuffLen, fifoRssi,
     fifoTaskHandle, taskADDFifo, "taskADDFifo", setFlag, fifoGet, nullptr,
-    stopRf1, startRx, radioRecvStatus, fw::board::profile.radio[0].currentLimit};
+    stopRf1, startRx, radioRecvStatus, fw::board::profile.radio[0].currentLimit,
+    rf1Format, captureRf1Settings, pollRf1, rf1MayRest, dropRf1Frame, nullptr};
 
 // Copies the queued RF1 frame from the software FIFO into the workspace,
 // after the G3RUH sync flags when needed. Bytes beyond the workspace stay
@@ -372,14 +377,14 @@ static fw::radio::LinkFacts rf1Facts()
             rf1Settings.cad && rf1Settings.mode == RF_MODE_LoRa, rf1QueuedMs};
 }
 
-RestAnswer rf1MayRest(bool &frameWaits)
+static RestAnswer rf1MayRest(bool &frameWaits)
 {
     const fw::radio::LinkFacts facts = rf1Facts();
     frameWaits = facts.txQueued;
     return mayRest(rf1Port, facts);
 }
 
-bool pollRf1()
+static bool pollRf1()
 {
     using fw::radio::Step;
     fw::radio::LinkFacts facts = rf1Facts();
@@ -393,7 +398,7 @@ bool pollRf1()
         return false;
     if (step == Step::Init || step == Step::FinishTx)
     {
-        setUpRf1();
+        setUp(rf1Port);
         facts = rf1Facts();
         step = rf1Link.next(facts, millis());
     }
