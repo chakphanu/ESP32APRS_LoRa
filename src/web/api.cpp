@@ -76,11 +76,7 @@ bool describeSystem(JsonObject &json, const Shown &shown)
 #endif
     json.flag("mqtt", feature::mqtt);
     json.flag("bluetooth", feature::bluetooth);
-#ifdef RF2
-    json.flag("radio2", true);
-#else
-    json.flag("radio2", false);
-#endif
+    json.flag("radio2", feature::rf2);
     json.beginList("radios");
     for (uint8_t i = 1; i <= radios; ++i)
     {

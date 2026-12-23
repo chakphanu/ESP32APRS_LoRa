@@ -7,6 +7,7 @@
 #include "bus/uart.h"
 #include "config/factory_login.h"
 #include "config/groups.h"
+#include "config/second_radio.h"
 #include "config_persistence.h"
 #include "at_command.h"
 #include "message.h"
@@ -298,12 +299,8 @@ struct Device final : Board
     // Only src/radio/setup.cpp sets the chips up, as for every other writer.
     Radios radios() override
     {
-        const bool wanted[] = {
-            config.rf.en,
-#ifdef RF2
-            config.rf1.en,
-#endif
-        };
+        const RadioConfig *const second = secondRadio(config);
+        const bool wanted[] = {config.rf.en, second && second->en};
         Radios all = Radios::Work;
         for (uint8_t i = 0; i < radioCount; ++i)
         {

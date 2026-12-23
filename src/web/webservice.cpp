@@ -29,6 +29,7 @@
 #include "request_guard.h"
 #include <LibAPRSesp.h>
 #include "core/features.h"
+#include "config/second_radio.h"
 
 // Send an HTML page that was built in a heap buffer without asking
 // AsyncWebServer to make yet another copy of it. AsyncWebServerResponse keeps
@@ -68,10 +69,8 @@ static fw::web::RealtimeMailbox realtimeInbox;
 // The modem of the radio that has received the packet.
 static bool isLora(const rfRxInfoType &rf)
 {
-#ifdef RF2
-	if (rf.rfch == 2)
-		return config.rf1.mode == RF_MODE_LoRa;
-#endif
+	if (const auto *const second = secondRadio(config); second && rf.rfch == 2)
+		return second->mode == RF_MODE_LoRa;
 	return config.rf.mode == RF_MODE_LoRa;
 }
 

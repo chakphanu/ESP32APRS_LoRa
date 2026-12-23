@@ -1,5 +1,6 @@
 #include "radio_commands.h"
 
+#include "core/features.h"
 #include "radio/setup.h"
 #include "setting_commands.h"
 #include <radio_status.h>
@@ -13,10 +14,8 @@ std::optional<String> radioCommand(const Request &request)
     uint8_t channel;
     if (request.name == "RF_STATUS")
         channel = 1;
-#ifdef RF2
-    else if (request.name == "RF1_STATUS")
+    else if (fw::feature::rf2 && request.name == "RF1_STATUS")
         channel = 2;
-#endif
     else
         return std::nullopt;
 

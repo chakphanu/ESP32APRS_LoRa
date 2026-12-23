@@ -1,5 +1,6 @@
 #include "telemetry_internal.h"
 #include "aprs/path.h"
+#include "aprs/station.h"
 #include "aprs/tx.h"
 #include "app/statistics.h"
 #include "board/battery_state.h"
@@ -41,30 +42,12 @@ struct PositionMetadataConfig
     const uint8_t &ssid;
     const uint8_t &pathIndex;
     const char (*name)[10];
-    const bool &rf;
-    const bool &inet;
-#ifdef RF2
-    const bool &rf2;
-#endif
+    uint8_t (*channels)(); // Where the role sends.
     const char (&parm)[5][10];
     const char (&unit)[5][8];
     const float (&eqns)[5][3];
     int delays[3];
 };
-
-uint8_t positionTelemetryMode(const PositionMetadataConfig &role)
-{
-    uint8_t sendMode = 0;
-    if (role.rf)
-        sendMode |= RF_CHANNEL;
-    if (role.inet)
-        sendMode |= INET_CHANNEL;
-#ifdef RF2
-    if (role.rf2)
-        sendMode |= RF2_CHANNEL;
-#endif
-    return sendMode;
-}
 
 fw::aprs::TelemetryAddress positionTelemetryAddress(const PositionMetadataConfig &role)
 {
@@ -100,7 +83,7 @@ void queuePositionMetadata(const PositionMetadataConfig &role,
     char frame[sizeof(txQueueType::Info)];
     for (size_t i = 0; i < 3; ++i)
     {
-        const uint8_t sendMode = positionTelemetryMode(role);
+        const uint8_t sendMode = role.channels();
         if (!sendMode)
             continue;
         const size_t length = i == 2
@@ -111,6 +94,12 @@ void queuePositionMetadata(const PositionMetadataConfig &role,
     }
 }
 
+#ifdef RF2
+bool telemetryOverSecondRadio() { return config.tlm0_2rf2; }
+#else
+bool telemetryOverSecondRadio() { return false; }
+#endif
+
 uint8_t systemTelemetryMode()
 {
     uint8_t sendMode = 0;
@@ -118,10 +107,8 @@ uint8_t systemTelemetryMode()
         sendMode |= RF_CHANNEL;
     if (config.tlm0_2inet)
         sendMode |= INET_CHANNEL;
-#ifdef RF2
-    if (config.tlm0_2rf2)
+    if (telemetryOverSecondRadio())
         sendMode |= RF2_CHANNEL;
-#endif
     return sendMode;
 }
 
@@ -271,10 +258,7 @@ void sendTelemetry_trk_metadata(const fw::aprs::PositionTelemetryChannels &chann
 {
     const PositionMetadataConfig role{
         config.trk_mycall, config.trk_ssid, config.trk_path, &config.trk_item,
-        config.trk_loc2rf, config.trk_loc2inet,
-#ifdef RF2
-        config.trk_loc2rf2,
-#endif
+        fw::aprs::trackerChannels,
         config.trk_tlm_PARM, config.trk_tlm_UNIT, config.trk_tlm_EQNS, {5000, 10000, 15000}
     };
     queuePositionMetadata(role, channels);
@@ -284,10 +268,7 @@ void sendTelemetry_igate_metadata(const fw::aprs::PositionTelemetryChannels &cha
 {
     const PositionMetadataConfig role{
         config.igate_mycall, config.igate_ssid, config.igate_path, &config.igate_object,
-        config.igate_loc2rf, config.igate_loc2inet,
-#ifdef RF2
-        config.igate_loc2rf2,
-#endif
+        fw::aprs::igateChannels,
         config.igate_tlm_PARM, config.igate_tlm_UNIT, config.igate_tlm_EQNS, {3000, 6000, 9000}
     };
     queuePositionMetadata(role, channels);
@@ -297,10 +278,7 @@ void sendTelemetry_digi_metadata(const fw::aprs::PositionTelemetryChannels &chan
 {
     const PositionMetadataConfig role{
         config.digi_mycall, config.digi_ssid, config.digi_path, nullptr,
-        config.digi_loc2rf, config.digi_loc2inet,
-#ifdef RF2
-        config.digi_loc2rf2,
-#endif
+        fw::aprs::digiChannels,
         config.digi_tlm_PARM, config.digi_tlm_UNIT, config.digi_tlm_EQNS, {6000, 11000, 16000}
     };
     queuePositionMetadata(role, channels);

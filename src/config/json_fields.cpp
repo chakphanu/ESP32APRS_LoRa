@@ -1,6 +1,7 @@
 #include "json_fields.h"
 
 #include "config.h"
+#include "config/second_radio.h"
 #include "board/profile.h"
 #include "board/radio_drive.h"
 #include "config/factory_key.h"
@@ -653,6 +654,12 @@ void convertModemFlow(const JsonDocument &doc, Configuration &config)
 void convertModemFlow(const JsonDocument &, Configuration &) {}
 #endif
 
+#ifdef RF2
+void messagesOffOnSecondRadio(Configuration &config) { config.msg_rf2 = false; }
+#else
+void messagesOffOnSecondRadio(Configuration &) {}
+#endif
+
 } // namespace
 
 // What older versions have written in another way. True if the settings now differ from
@@ -672,9 +679,7 @@ bool convertOldFile(const JsonDocument &doc, Configuration &config)
         config.msg_encrypt = false;
         config.msg_rf = true;
         config.msg_inet = true;
-#ifdef RF2
-        config.msg_rf2 = false;
-#endif
+        messagesOffOnSecondRadio(config);
         config.msg_retry = 3;
         config.msg_interval = factory::retry;
         config.msg_path = 9;
@@ -740,9 +745,9 @@ bool fromJson(const JsonDocument &doc, Configuration &config, uint8_t *loweredDr
     config.pwr_sleep_activate &= ACTIVATE_WAITS; // With another bit mode C would never sleep.
     config.message_commands = commandModeOf(doc);
     limitRadio(config.rf, doc["rfOffset"], doc["rfPA"], doc["rfMaxPwr"], doc["rfLNAExt"]);
-#ifdef RF2
-    limitRadio(config.rf1, doc["rf1Offset"], doc["rf1PA"], doc["rf1MaxPwr"], doc["rf1LNAExt"]);
-#endif
+    RadioConfig *const second = secondRadio(config);
+    if (second)
+        limitRadio(*second, doc["rf1Offset"], doc["rf1PA"], doc["rf1MaxPwr"], doc["rf1LNAExt"]);
     // Controllers that this chip lacks have no keys. AT still shows their settings.
 #if SOC_I2C_NUM < 2
     config.i2c1_enable = false;
@@ -753,9 +758,8 @@ bool fromJson(const JsonDocument &doc, Configuration &config, uint8_t *loweredDr
     config.uart2_enable = false;
 #endif
     uint8_t lowered = lowerDrive(1, config.rf);
-#ifdef RF2
-    lowered |= lowerDrive(2, config.rf1) << 1;
-#endif
+    if (second)
+        lowered |= lowerDrive(2, *second) << 1;
     if (loweredDrives)
         *loweredDrives = lowered;
     const bool converted = convertOldFile(doc, config);

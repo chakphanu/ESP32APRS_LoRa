@@ -1,5 +1,6 @@
 #include "main.h"
 #include "core/features.h"
+#include "config/second_radio.h"
 #include "board_defaults.h"
 #include "config/factory_key.h"
 #include "config/factory_login.h"
@@ -96,10 +97,11 @@ void defaultConfig(Configuration &config)
     config.rf.shaping = 0x02;  // RADIOLIB_SHAPING_0_5;
     config.rf.rx_boost = true;
     config.rf.cad = true;
-#ifdef RF2
-    config.rf1.cad = true;
-    config.rf1.max_power = 30;
-#endif
+    if (RadioConfig *const second = secondRadio(config))
+    {
+        second->cad = true;
+        second->max_power = 30;
+    }
 
     // IGATE
     config.rf2inet = true;

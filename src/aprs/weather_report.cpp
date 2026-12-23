@@ -29,6 +29,12 @@ bool weatherOverMqtt() { return config.en_mqtt && (config.mqtt_topic_flag & MQTT
 bool weatherOverMqtt() { return false; }
 #endif
 
+#ifdef RF2
+bool weatherOverSecondRadio() { return config.wx_2rf2; }
+#else
+bool weatherOverSecondRadio() { return false; }
+#endif
+
 } // namespace
 
 bool fw::aprs::captureWeatherPlan(fw::wx::ReportPlan &plan)
@@ -74,10 +80,8 @@ bool fw::aprs::captureWeatherPlan(fw::wx::ReportPlan &plan)
             plan.channels |= RF_CHANNEL;
         if (config.wx_2inet)
             plan.channels |= INET_CHANNEL;
-#ifdef RF2
-        if (config.wx_2rf2)
+        if (weatherOverSecondRadio())
             plan.channels |= RF2_CHANNEL;
-#endif
         plan.mqtt = weatherOverMqtt();
         plan.log = (config.log & LOG_WX) != 0;
 

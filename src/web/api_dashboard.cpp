@@ -7,6 +7,7 @@
 #include "board/profile.h"
 #include "board/tsens.h"
 #include "config.h"
+#include "config/second_radio.h"
 #include "config_persistence.h"
 #include "network/wifi.h"
 #include "sensors/fan.h"
@@ -76,9 +77,8 @@ bool copySetup(Setup &out)
     if (!read)
         return false;
     out.radio[0] = config.rf;
-#ifdef RF2
-    out.radio[1] = config.rf1;
-#endif
+    if (const RadioConfig *const second = secondRadio(config))
+        out.radio[radios - 1] = *second;
     out.timeZone = config.timeZone;
     out.igate = config.igate_en;
     copyText(out.server, config.igate_host);

@@ -1,6 +1,7 @@
 #include "board_defaults.h"
 
 #include "main.h"
+#include "config/second_radio.h"
 #include "board/profile.h"
 
 namespace fw::settings {
@@ -49,9 +50,8 @@ void setFromProfile(Configuration &config)
     if (board.accessPoint)
         setText(config.wifi_ap_ssid, board.accessPoint);
     setRadio(config.rf, board.radio[0]);
-#ifdef RF2
-    setRadio(config.rf1, board.radio[1]);
-#endif
+    if (RadioConfig *const second = secondRadio(config))
+        setRadio(*second, board.radio[1]);
 
     if (known(board.uart0))
     {

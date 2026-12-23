@@ -3,6 +3,7 @@
 #ifdef SDCARD
 #include <Arduino.h>
 #include "main.h"
+#include "config/second_radio.h"
 #include "board/profile.h"
 #include <SPI.h>
 #include <SD.h>
@@ -57,10 +58,8 @@ void initSdCard()
 // The card is on the bus of the radios.
 static bool radioSelected()
 {
-#ifdef RF2
-    if (digitalRead(config.rf1.nss_gpio) == LOW)
+    if (const RadioConfig *const second = secondRadio(config); second && digitalRead(second->nss_gpio) == LOW)
         return true;
-#endif
     return digitalRead(config.rf.nss_gpio) == LOW;
 }
 

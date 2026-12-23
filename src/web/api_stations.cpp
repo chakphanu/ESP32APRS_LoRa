@@ -2,6 +2,7 @@
 #include "json_list.h"
 #include "stations.h"
 #include "config.h"
+#include "config/second_radio.h"
 #include "config_persistence.h"
 #include "position/ui.h"
 #include <Arduino.h>
@@ -19,9 +20,8 @@ bool copyView(StationView &out)
         if (!read)
             return false;
         out.lora[0] = config.rf.mode == RF_MODE_LoRa;
-#ifdef RF2
-        out.lora[1] = config.rf1.mode == RF_MODE_LoRa;
-#endif
+        if (const auto *const second = secondRadio(config))
+            out.lora[1] = second->mode == RF_MODE_LoRa;
     }
     out.based = position::captureUiBasePosition(out.latitude, out.longitude);
     return true;

@@ -3,6 +3,8 @@
 #include "app/statistics.h"
 #include "board/power_state.h"
 #include "config.h"
+#include "core/features.h"
+#include "config/second_radio.h"
 #include "network/aprs_is.h"
 #include "radio/setup.h"
 #include <LibAPRSesp.h>
@@ -51,10 +53,8 @@ static uint8_t failedChannels()
 {
     const auto failed = [](uint8_t radio) { return APRS_radioStatus(radio).lost || fw::radio::setupHeld(radio); };
     uint8_t channels = failed(1) ? RF_CHANNEL : 0;
-#ifdef RF2
-    if (failed(2))
+    if (fw::feature::rf2 && failed(2))
         channels |= RF2_CHANNEL;
-#endif
     return channels;
 }
 
@@ -76,10 +76,8 @@ bool txIdle()
         }
     }
     xSemaphoreGive(txQueueMutex);
-#ifdef RF2
-    if (config.rf1.en && APRS_txUnderWay(2))
+    if (const RadioConfig *const second = secondRadio(config); second && second->en && APRS_txUnderWay(2))
         return false;
-#endif
     return idle && (!config.rf.en || !APRS_txUnderWay(1));
 }
 
@@ -118,11 +116,7 @@ static bool push(const char *info, size_t len, int dly, uint8_t Ch, const DigiKe
     }
     if (!info || !memchr(info, '>', len))
         return false;
-#ifdef RF2
-    Ch &= RF_CHANNEL | INET_CHANNEL | RF2_CHANNEL;
-#else
-    Ch &= RF_CHANNEL | INET_CHANNEL;
-#endif
+    Ch &= RF_CHANNEL | INET_CHANNEL | (fw::feature::rf2 ? RF2_CHANNEL : 0);
     if (!txQueue || !Ch)
         return false;
 
@@ -198,6 +192,14 @@ static bool refusesPackets(uint8_t channel, const RadioConfig &radio)
     return same && !transmits(radio);
 }
 
+#ifdef RF2
+static bool secondRadioBusy() { return APRS_rf2TxBusy(); }
+static void sendOnSecondRadio(uint8_t *info, size_t length, uint32_t queuedMs) { APRS_sendTNC2Pkt2(info, length, queuedMs); }
+#else
+static bool secondRadioBusy() { return true; }
+static void sendOnSecondRadio(uint8_t *, size_t, uint32_t) {}
+#endif
+
 // The library encodes with the settings of the last setup. While the stored ones are
 // others, the packet waits for the next setup, and in a rest for its end: false leaves it
 // for a later pass. Before a restart nothing may follow the frame on air.
@@ -208,13 +210,11 @@ static bool handToRadio(uint8_t channel, const RadioConfig &radio, txQueueType &
     const fw::radio::SameSettings same(channel);
     if (!same || !transmits(radio))
         return false;
-#ifdef RF2
-    if (channel == 2)
+    if (fw::feature::rf2 && channel == 2)
     {
-        APRS_sendTNC2Pkt2((uint8_t *)entry.Info, entry.length, entry.timeStamp);
+        sendOnSecondRadio((uint8_t *)entry.Info, entry.length, entry.timeStamp);
         return true;
     }
-#endif
     xSemaphoreTake(txQueueMutex, portMAX_DELAY);
     digiHistory.begin(entry.digi);
     xSemaphoreGive(txQueueMutex);
@@ -256,9 +256,6 @@ static void makeRoom(uint8_t failed)
 void pkgTxSend()
 {
     static uint32_t lastRfTxTime = 0;
-#ifdef RF2
-    static uint32_t lastRf2TxTime = 0;
-#endif
     // Rotate after RF handoff so a newly reused low slot cannot starve an
     // older packet while the radio can accept only one packet per pass.
     static int nextSlot = 0;
@@ -311,19 +308,21 @@ void pkgTxSend()
             lastRfTxTime = millis();
             nextSlot = (i + 1) % PKGTXSIZE;
         }
-#ifdef RF2
-        if ((pending & RF2_CHANNEL) && refusesPackets(2, config.rf1))
-            pending &= ~RF2_CHANNEL;
-        if ((pending & RF2_CHANNEL) && !APRS_rf2TxBusy() &&
-            (uint32_t)(millis() - lastRf2TxTime) >= config.tx_timeslot &&
-            handToRadio(2, config.rf1, entry))
+        if (const RadioConfig *const second = secondRadio(config))
         {
-            log_d("TX->RF2: %s", entry.Info);
-            pending &= ~RF2_CHANNEL;
-            lastRf2TxTime = millis();
-            nextSlot = (i + 1) % PKGTXSIZE;
+            static uint32_t lastRf2TxTime = 0;
+            if ((pending & RF2_CHANNEL) && refusesPackets(2, *second))
+                pending &= ~RF2_CHANNEL;
+            if ((pending & RF2_CHANNEL) && !secondRadioBusy() &&
+                (uint32_t)(millis() - lastRf2TxTime) >= config.tx_timeslot &&
+                handToRadio(2, *second, entry))
+            {
+                log_d("TX->RF2: %s", entry.Info);
+                pending &= ~RF2_CHANNEL;
+                lastRf2TxTime = millis();
+                nextSlot = (i + 1) % PKGTXSIZE;
+            }
         }
-#endif
         if (entry.heard && !pending)
             ++(uplinked ? status.rf2inet : status.dropCount);
         if (pending != original)

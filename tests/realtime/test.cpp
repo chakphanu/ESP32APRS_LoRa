@@ -6,6 +6,7 @@
 #include <thread>
 #include "realtime.h"
 #include "web/live.h"
+#include "config/second_radio.h"
 
 class String : public std::string
 {

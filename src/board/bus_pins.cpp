@@ -5,6 +5,7 @@
 #include "board/boot_pin.h"
 #include "bus/i2c.h"
 #include "config.h"
+#include "config/second_radio.h"
 #include "bus_pins_internal.h"
 #include "display/present.h"
 #include <soc/soc_caps.h>
@@ -57,13 +58,11 @@ void visitConfiguredControls(bool sdUsesSpi, Include include)
     if (config.rf.en)
         visitRadioControls(config.rf, include);
 
-#ifdef RF2
-    if (config.rf1.en) {
-        visitRadioControls(config.rf1, include);
+    if (const RadioConfig *const second = secondRadio(config); second && second->en) {
+        visitRadioControls(*second, include);
         // Both radio slots use the primary radio's SPI configuration.
         spiEnabled = true;
     }
-#endif
     if (spiEnabled)
         visitSpiPins(include);
 }

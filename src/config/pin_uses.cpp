@@ -1,6 +1,7 @@
 #include "config/pin_uses.h"
 
 #include "config.h"
+#include "config/second_radio.h"
 #include "config/wiring.h"
 #include "settings/groups.h"
 #include "settings/pins.h"
@@ -27,14 +28,11 @@ static_assert(!(partsOf(profile) & profile.header), "a part of the board on a fr
 bool inUse(const LiveGroup &in, const Configuration &config, const void *draft)
 {
     // The bus of the first radio is that of both.
+    const RadioConfig *const second = secondRadio(config);
     if (&in.group == &radioPinsGroup)
-#ifdef RF2
-        return config.rf.en || config.rf1.en;
-    if (&in.group == &radio2PinsGroup)
-        return config.rf1.en;
-#else
-        return config.rf.en;
-#endif
+        return config.rf.en || (second && second->en);
+    if (second && &in.group == &radio2PinsGroup)
+        return second->en;
     if (&in.group == &powerGroup)
         return true; // The start switches this pin also without the power saving.
     const unsigned enable = find(in.group, "enable");

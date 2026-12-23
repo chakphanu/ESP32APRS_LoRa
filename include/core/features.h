@@ -27,4 +27,10 @@ inline constexpr bool bluetooth = true;
 inline constexpr bool bluetooth = false;
 #endif
 
+#ifdef RF2
+inline constexpr bool rf2 = true;
+#else
+inline constexpr bool rf2 = false;
+#endif
+
 } // namespace fw::feature
