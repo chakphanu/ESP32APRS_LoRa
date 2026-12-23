@@ -55,3 +55,18 @@ def left_out(build_env, node):
 
 
 env.AddBuildMiddleware(left_out, "*")
+
+SHARED_DIR = env.Dir("$PROJECT_BUILD_DIR").get_abspath()
+
+
+# A srcFilter that leaves the srcDir of its library, as "../port" of libsodium, puts the object
+# beside the folders of the envs, where each env takes what another one has built. Such an
+# object goes into the folder of its env. Added last: what it returns is no source any more.
+def keep_in_env(build_env, node):
+    path = os.path.relpath(node.get_abspath(), SHARED_DIR)
+    if path.split(os.sep)[0] in (env["PIOENV"], os.pardir):
+        return node
+    return build_env.Object(os.path.join("$BUILD_DIR", "outside", path + ".o"), node.srcnode())
+
+
+env.AddBuildMiddleware(keep_in_env, "*")
