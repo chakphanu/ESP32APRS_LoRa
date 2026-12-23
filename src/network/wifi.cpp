@@ -202,7 +202,11 @@ static void wifiConnection()
     WiFi.mode(WIFI_OFF); // Switch WiFi off
 
     delay(1000);
-    WiFi.mode(driverMode(wifiModeEffective()));
+    const uint8_t wifiMode = wifiModeEffective();
+    WiFi.mode(driverMode(wifiMode));
+    // At once: the driver forgot ours and may open a network without a password.
+    if (wifiMode & WIFI_AP_FIX)
+        startAccessPoint(true);
     wifiReloadAPList();
     WiFi.setHostname(config.host_name);
     if (wifiMulti.run() == WL_CONNECTED)
@@ -264,7 +268,8 @@ static void startWifi(uint8_t wifiMode)
         manualWiFi = true;
         log_d("Access point running. IP address: ");
         log_d("%s", WiFi.softAPIP().toString().c_str());
-        startAccessPoint(true);
+        // With a station, wifiConnection() has set the address of this radio start.
+        startAccessPoint(!(wifiMode & WIFI_STA_FIX));
         if (!WiFi.AP.waitStatusBits(ESP_NETIF_STARTED_BIT, 1000))
         {
             if (auto *console = fw::bus::consoleStream())
