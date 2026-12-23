@@ -4,6 +4,13 @@ What changes for users, and what to check after an update. Newest first.
 
 ## Unreleased
 
+### TNC2 over Bluetooth reads lines
+
+In the TNC2 mode a packet now ends at CR or LF, or after a second without a byte from an app
+that sends neither. Before, two packets sent shortly after each other became one. Only a line
+with a `SOURCE>DESTINATION:information` header goes on air, so the bytes of a KISS app are no
+longer transmitted as text.
+
 ### The age of a sensor value on the web page
 
 The age on the sensor page began again from 0 after 49.7 days for a sensor that had stopped

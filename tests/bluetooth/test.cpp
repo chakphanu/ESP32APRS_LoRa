@@ -1,6 +1,7 @@
 #include <cassert>
 #include <cstdio>
 #include <string>
+#include <vector>
 
 #include "aprs/station.h"
 #include "aprs/tx.h"
@@ -25,10 +26,13 @@ void (*onLineEnd)() = nullptr;
 void (*onReadByte)() = nullptr;
 void (*onWriteBytes)() = nullptr;
 MockSerial Serial0, Serial1;
+static uint32_t clockMs;
+static unsigned clockReads;
 unsigned long millis()
 {
-    static unsigned long now = 0;
-    return now += 100; // For the timeout of readString().
+    if (++clockReads > 100)
+        ++clockMs; // Lets code that waits for the time come to an end.
+    return clockMs;
 }
 void mockLog(const char *, ...) {}
 // ESP32's C library supplies these on the device.
@@ -37,14 +41,15 @@ extern "C" char *ultoa(unsigned long, char *, int);
 extern "C" char *itoa(int value, char *out, int base) { return ltoa(value, out, base); }
 extern "C" char *utoa(unsigned int value, char *out, int base) { return ultoa(value, out, base); }
 
-static std::string sent, frame, command, answer;
+static std::string frame, command, answer;
+static std::vector<std::string> sent;
 static uint8_t sentTo;
 static size_t limit;
 static AtSource source;
 uint8_t fw::aprs::igateChannels() { return RF_CHANNEL | INET_CHANNEL; }
 bool pkgTxPush(const char *info, size_t length, int, uint8_t channels, const DigiKey *)
 {
-    sent.assign(info, length);
+    sent.emplace_back(info, length);
     sentTo = channels;
     return true;
 }
@@ -63,13 +68,134 @@ String handleATCommand(String cmd, AtSource from, size_t replyLimit)
     return answer.c_str();
 }
 
+using Lines = std::vector<std::string>;
+
+// One pass of taskAPRS, which must not wait for the port.
+static void pass()
+{
+    clockReads = 0;
+    serviceBluetooth();
+    assert(clockReads <= 100 && "taskAPRS waits in serviceBluetooth");
+}
+
 static void receive(int mode, const std::string &bytes)
 {
     config.bt_mode = mode;
     port.input = bytes;
-    port.output = sent = frame = command = "";
+    port.output = frame = command = "";
+    sent.clear();
     limit = 0;
-    serviceBluetooth();
+    pass();
+}
+
+// More bytes of the same connection, after a while.
+static void more(const std::string &bytes, uint32_t after = 0)
+{
+    clockMs += after;
+    port.input += bytes;
+    pass();
+}
+
+// Forgets the line that an earlier case left behind.
+static void restart()
+{
+    receive(0, "");
+    receive(1, "");
+}
+
+static void tncLines()
+{
+    const std::string a = "N0CALL>APRS:a", b = "N0CALL-7>APRS,WIDE1-1:b";
+
+    // CR or LF ends a line at once, and empty lines are skipped.
+    for (const char *end : {"\r", "\n", "\r\n", "\n\r"})
+    {
+        restart();
+        receive(1, a + end);
+        assert(sent == Lines{a} && sentTo == (RF_CHANNEL | INET_CHANNEL));
+    }
+    receive(1, "\r\n\n\r" + a + "\n\r" + b + "\r\n\r\n");
+    assert((sent == Lines{a, b}) && port.input.empty());
+
+    // A line may come in several writes.
+    receive(1, "N0CALL>AP");
+    assert(sent.empty() && port.input.empty());
+    more("RS:", 999);
+    more("a\n", 999);
+    assert(sent == Lines{a});
+
+    // Without a terminator the line ends after a second of silence, also across the wrap.
+    for (uint32_t start : {uint32_t(5000), UINT32_MAX - 400})
+    {
+        restart();
+        clockMs = start;
+        receive(1, a);
+        more("", 999);
+        assert(sent.empty());
+        more("", 1);
+        assert(sent == Lines{a});
+        more("", 5000);
+        assert(sent == Lines{a});
+        more(b + "\n");
+        assert((sent == Lines{a, b}));
+    }
+
+    // Only a line with a TNC2 header, whichever way it ended.
+    for (const std::string &bad : {std::string("hello"), std::string("x>y"), std::string("AB>APRS:x"),
+                                   std::string("\xC0\0N0CALL>APRS:x\xC0", 17), std::string("\xC0\0\x82\xA0>:\xC0", 7)})
+        for (const char *end : {"\n", ""})
+        {
+            receive(1, bad + end);
+            more("", 1000);
+            assert(sent.empty());
+        }
+
+    // A line that does not fit is dropped whole, also the rest that comes later.
+    receive(1, "N0CALL>APRS:" + std::string(400, 'x'));
+    more("N0CALL>APRS:rest\n" + b + "\n", 500);
+    assert(sent == Lines{b});
+    receive(1, "N0CALL>APRS:" + std::string(400, 'x'));
+    more("", 1000); // Silence ends the long line like any other.
+    assert(sent.empty());
+    more(a + "\n");
+    assert(sent == Lines{a});
+
+    // A pass takes a bounded number of bytes and leaves the rest for the next one.
+    std::string many;
+    while (many.size() < 3000)
+        many += a + "\n";
+    const size_t all = many.size() / (a.size() + 1);
+    receive(1, many);
+    assert(many.size() - port.input.size() == 1024);
+    pass();
+    pass();
+    assert(port.input.empty() && sent.size() == all);
+
+    // Another mode or Bluetooth switched off forgets what was collected.
+    receive(1, "N0CALL>APRS:old");
+    receive(2, "");
+    receive(1, a + "\n");
+    assert(sent == Lines{a});
+    receive(1, "N0CALL>APRS:old");
+    config.bt_master = false;
+    more("er\n");
+    assert(sent.empty() && port.input.empty());
+    config.bt_master = true;
+    more(a + "\n");
+    assert(sent == Lines{a});
+
+#ifndef CONFIG_IDF_TARGET_ESP32
+    // Nothing of one connection reaches the next.
+    receive(1, "N0CALL>APRS:old");
+    nus.peer = false;
+    more("er\nN0CALL>APRS:unread\n");
+    assert(sent.empty() && port.input.empty());
+    more("", 5000);
+    assert(sent.empty());
+    nus.peer = true;
+    more(a + "\n");
+    assert(sent == Lines{a});
+#endif
 }
 
 static std::string mirror(int mode, bool hasTnc2 = true)
@@ -86,15 +212,14 @@ int main()
 {
     const std::string kiss("\xC0\0\0\xC0", 4);
 #ifndef CONFIG_IDF_TARGET_ESP32
-    // Nobody is connected: nothing is read and nothing written.
-    receive(1, "N0CALL>APRS:x");
+    // Nobody is connected: nothing is taken and nothing written.
     config.bt_master = true;
-    assert(sent.empty() && !port.input.empty() && mirror(1).empty() && mirror(2).empty());
-    config.bt_master = false;
+    receive(1, "N0CALL>APRS:x\n");
+    assert(sent.empty() && port.input.empty() && mirror(1).empty() && mirror(2).empty());
     nus.peer = true;
 #endif
-    receive(1, "N0CALL>APRS:x\r\n");
-    assert(sent == "N0CALL>APRS:x\r\n" && sentTo == (RF_CHANNEL | INET_CHANNEL) && command.empty());
+    config.bt_master = true;
+    tncLines();
     receive(2, kiss);
     assert(frame == kiss && sent.empty() && port.input.empty());
     receive(0, "x");
@@ -124,6 +249,7 @@ int main()
     receive(3, "AT\n");
     assert(command == "AT" && port.output.empty());
 
+    config.bt_master = false;
     assert(mirror(1).empty()); // Bluetooth is off.
     config.bt_master = true;
     for (int mode : {1, 3})

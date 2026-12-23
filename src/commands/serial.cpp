@@ -48,9 +48,9 @@ static void acceptExternalTncPacket(const String &raw, bool yaesu)
     // Both consumers read a C string and finish before this returns, so the header
     // must be whole up to the first NUL.
     const char *line = raw.c_str();
-    const auto payload = fw::aprs::tnc2Payload(line, std::strlen(line), false);
+    fw::aprs::Tnc2Payload payload;
     char call[10];
-    if (!fw::aprs::sourceCall(payload, call))
+    if (!fw::tnc::tncPacket(line, payload, call))
         return;
     if (yaesu)
         log_d("Yaesu Packet: CallSign:%s RAW:%s", call, line);
