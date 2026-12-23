@@ -9,6 +9,7 @@
 #include "bus/uart.h"
 #include "config_persistence.h"
 #include "main.h"
+#include "millis_timer.h"
 #include "web/live.h"
 #include <WiFi.h>
 #include <WiFiClient.h>
@@ -34,7 +35,7 @@ static tmElements_t receiverTime()
     return time;
 }
 
-unsigned long gnssTimeInterval = 0;
+static MillisTimer gnssTimeTimer;
 
 static void gnssPrepareUart();
 
@@ -190,7 +191,7 @@ void blinkOnFix()
 void taskGPS(void *pvParameters)
 {
     int c;
-    static unsigned long gnssStatusInterval = 0;
+    static MillisTimer gnssStatusTimer;
     log_d("GNSS Init");
     announceFixLed();
     // Keep the original 200-byte payload capacity plus the NUL required
@@ -319,9 +320,9 @@ void taskGPS(void *pvParameters)
             // no bytes at all = wiring/baud/UART disabled, bytes but checksum
             // errors = wrong baud or noise, good checksums but no fix = antenna
             // or sky view.
-            if (millis() > gnssStatusInterval)
+            if (gnssStatusTimer.due(millis()))
             {
-                gnssStatusInterval = millis() + 30000;
+                gnssStatusTimer.restart(millis(), 30000);
                 const char *gnssName = gnssPortName(channel);
                 int8_t gnssRxPin = -1;
                 unsigned long gnssBaudRate = 9600;
@@ -345,9 +346,9 @@ void taskGPS(void *pvParameters)
             {
                 if (gps.time.isUpdated())
                 {
-                    if (millis() > gnssTimeInterval)
+                    if (gnssTimeTimer.due(millis()))
                     {
-                        gnssTimeInterval = millis() + 10000;
+                        gnssTimeTimer.restart(millis(), 10000);
                         if (fw::gnss::syncClock(receiverTime()))
                             log_d("The clock was set by the GNSS receiver");
                     }

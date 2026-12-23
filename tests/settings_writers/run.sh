@@ -9,7 +9,7 @@ import sys
 
 out = Path(sys.argv[1])
 gnss = Path("../../src/gnss/task.cpp").read_text()
-(out / "gnss.inc").write_text(gnss[gnss.index("unsigned long gnssTimeInterval"):])
+(out / "gnss.inc").write_text('#include "millis_timer.h"\n' + gnss[gnss.index("static MillisTimer gnssTimeTimer;"):])
 start = gnss.index("static tmElements_t receiverTime")
 (out / "receiver_time.inc").write_text(gnss[start:gnss.index("\n}\n", start) + 3])
 report = Path("../../src/aprs/weather_report.cpp").read_text()
