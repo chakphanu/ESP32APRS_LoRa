@@ -13,6 +13,12 @@ interrupted by data. The free memory is about 3 KB less.
 
 To build the firmware yourself you now need PlatformIO Core 6.2.0 or newer (`pio upgrade`).
 
+### The own WiFi network starts with its own password
+
+When WiFi started, the device could show the network of the last settings, or one without a
+password, for less than a tenth of a second before its own. It now starts with the name and the
+password of the settings.
+
 ### Mode B stays awake while a computer is on USB
 
 On boards whose USB port is that of the chip itself (ESP32-S3, C3 and C6) the device no longer

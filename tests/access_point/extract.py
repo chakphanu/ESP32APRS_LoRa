@@ -22,7 +22,8 @@ parts += [take(r"^static std::atomic<[^>]*> %s\{[^}]*\};$" % name, network)
           for name in ("wifiConfigChangedTime", "wifiConfigChanged")]
 parts += [take(r"^%s\([^)]*\)\n\{.*?^\}" % head, network)
           for head in ("uint8_t wifiModeEffective", "static void wifiTrackCurrentAP", "void wifiConfigApplyRequest",
-                       "static void startAccessPoint", "static wifi_mode_t driverMode", "static void radioMode",
+                       "static void startAccessPoint", "static wifi_mode_t driverMode", "static void prepareAccessPoint",
+                       "static void radioMode",
                        "static void wifiApplyConfig", "static void wifiConnection", "static void startWifi",
                        "static void serviceForcedAp", "static bool serviceStation")]
 # A pass of the task loop up to the station, and the Wi-Fi branch of the button.

@@ -11,6 +11,7 @@
 #include "network/tx_power.h"
 
 #define log_d(...) ((void)0)
+#define log_w(...) assert(!"warning")
 enum wifi_mode_t { WIFI_MODE_NULL, WIFI_MODE_STA, WIFI_MODE_AP, WIFI_MODE_APSTA };
 constexpr wifi_mode_t WIFI_OFF = WIFI_MODE_NULL;
 enum wifi_power_t : int {};
@@ -49,6 +50,8 @@ struct Driver
     wifi_mode_t mode = WIFI_MODE_NULL;
     std::string name, pass;
     IPAddress address[5]; // ip, gateway, mask, first lease, dns
+    bool ready = false; // Initialised: it holds what the flash has.
+    wifi_mode_t planned = WIFI_MODE_NULL; // Set while the radio is off.
     int radioStarts = 0, apStarts = 0, addressSets = 0;
     bool apStarted = true; // Cleared to let the start of the access point time out.
     int power = defaultPower;
@@ -62,7 +65,49 @@ struct Driver
 static std::string hostName;
 constexpr const char *defaultName = "esp32-default";
 
+// What an earlier start of the device left in the flash.
+constexpr const char *storedName = "ESP_DEFAULT", *storedPass = "";
+
 static void onAir(const char *where);
+
+bool wifiLowLevelInit(bool persistent)
+{
+    assert(!persistent); // Nothing goes to the flash.
+    if (!driver.ready)
+    {
+        driver.ready = true;
+        driver.name = storedName;
+        driver.pass = storedPass;
+    }
+    return true;
+}
+
+constexpr int ESP_OK = 0, WIFI_IF_AP = 1, WIFI_AUTH_OPEN = 0, WIFI_AUTH_WPA2_PSK = 3, WIFI_CIPHER_TYPE_CCMP = 4;
+struct wifi_config_t
+{
+    struct
+    {
+        uint8_t ssid[32], password[64], ssid_len, channel, max_connection;
+        uint16_t beacon_interval;
+        int authmode, pairwise_cipher;
+    } ap;
+};
+int esp_wifi_set_mode(wifi_mode_t mode)
+{
+    assert(driver.ready && driver.mode == WIFI_MODE_NULL);
+    driver.planned = mode;
+    return ESP_OK;
+}
+int esp_wifi_set_config(int interface, const wifi_config_t *settings)
+{
+    const auto &ap = settings->ap;
+    assert(interface == WIFI_IF_AP && (driver.planned & WIFI_MODE_AP));
+    driver.name.assign(reinterpret_cast<const char *>(ap.ssid), ap.ssid_len);
+    driver.pass = reinterpret_cast<const char *>(ap.password);
+    assert((ap.authmode == WIFI_AUTH_WPA2_PSK) == !driver.pass.empty());
+    assert(ap.channel == 1 && ap.max_connection == 4 && ap.beacon_interval == 100);
+    return ESP_OK;
+}
 
 struct
 {
@@ -110,6 +155,7 @@ struct
         {
             driver.radioStarts++;
             driver.addressSets = 0;
+            wifiLowLevelInit(false);
         }
         // A new station interface gets the name the library holds at this time.
         if ((next & WIFI_MODE_STA) && !(driver.mode & WIFI_MODE_STA))
@@ -119,16 +165,20 @@ struct
         if ((next & WIFI_MODE_AP) && !(driver.mode & WIFI_MODE_AP))
         {
             driver.apStarts++;
-            if (driver.name.empty())
-                driver.name = "ESP_DEFAULT";
+            // On the air from here on, before create().
+            if (driver.name != config.wifi_ap_ssid || driver.pass != config.wifi_ap_pass)
+            {
+                fprintf(stderr, "mode %u: the radio starts with access point '%s', password '%s'\n",
+                        config.wifi_mode, driver.name.c_str(), driver.pass.c_str());
+                exit(1);
+            }
         }
         if (!(next & WIFI_MODE_AP))
             for (IPAddress &part : driver.address)
                 part = IPAddress();
         if (!next)
         {
-            driver.name.clear();
-            driver.pass.clear();
+            driver.ready = false;
             driver.power = defaultPower;
         }
         if (!(next & WIFI_MODE_STA))

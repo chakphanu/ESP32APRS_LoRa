@@ -24,6 +24,7 @@
 #include <atomic>
 #include <WiFi.h>
 #include <WiFiMulti.h>
+#include <esp_wifi.h>
 #include "wireguard_vpn.h"
 
 #include "core/features.h"
@@ -136,6 +137,32 @@ static wifi_mode_t driverMode(uint8_t wifiMode)
                                          : WIFI_MODE_NULL;
 }
 
+// Of the WiFi library, whose own WiFiProv takes it the same way: no header declares it.
+bool wifiLowLevelInit(bool persistent);
+
+// Gives the driver the own network while the radio is off. It would start with the one that its
+// flash holds, the default without a password or that of earlier settings, until create().
+static void prepareAccessPoint()
+{
+    if (WiFi.getMode() != WIFI_MODE_NULL || !wifiLowLevelInit(false))
+        return;
+    wifi_config_t own{};
+    own.ap.ssid_len = strnlen(config.wifi_ap_ssid, sizeof(own.ap.ssid));
+    memcpy(own.ap.ssid, config.wifi_ap_ssid, own.ap.ssid_len);
+    own.ap.channel = 1;
+    own.ap.max_connection = 4;
+    own.ap.beacon_interval = 100;
+    if (config.wifi_ap_pass[0])
+    {
+        own.ap.authmode = WIFI_AUTH_WPA2_PSK;
+        own.ap.pairwise_cipher = WIFI_CIPHER_TYPE_CCMP;
+        strlcpy(reinterpret_cast<char *>(own.ap.password), config.wifi_ap_pass, sizeof(own.ap.password));
+    }
+    // The driver takes these settings only in a mode with an access point.
+    if (esp_wifi_set_mode(WIFI_MODE_APSTA) != ESP_OK || esp_wifi_set_config(WIFI_IF_AP, &own) != ESP_OK)
+        log_w("The access point starts with the settings of the driver");
+}
+
 // The one way to switch the interfaces. A new station interface takes the host
 // name from the library in mode(). A radio that was off has forgotten the
 // transmit power, and takes it only once an interface has started, which the
@@ -143,6 +170,8 @@ static wifi_mode_t driverMode(uint8_t wifiMode)
 static void radioMode(wifi_mode_t mode)
 {
     WiFi.setHostname(config.host_name);
+    if (mode != WIFI_MODE_NULL)
+        prepareAccessPoint();
     WiFi.mode(mode);
     if (mode == WIFI_MODE_NULL)
         return;
@@ -216,7 +245,7 @@ static void wifiConnection()
     delay(1000);
     const uint8_t wifiMode = wifiModeEffective();
     radioMode(driverMode(wifiMode));
-    // At once: the driver forgot ours and may open a network without a password.
+    // At once: a new interface has the address of the library.
     if (wifiMode & WIFI_AP_FIX)
         startAccessPoint(true);
     wifiReloadAPList();
