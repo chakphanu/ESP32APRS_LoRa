@@ -3,9 +3,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "KISS.h"
-#if KISS_RX_WITH_FCS
 #include "CRC-CCIT.h"
-#endif
 
 extern void aprs_msg_callback(const AX25FrameView &frame);
 
@@ -44,16 +42,16 @@ void KissParser::feed(uint8_t byte)
         if (!complete)
             return;
         // Standard KISS omits the FCS. Never infer its presence from payload.
-#if KISS_RX_WITH_FCS
-        if (bytes < AX25_MIN_FRAME_LEN)
-            return;
-        const size_t bodyLength = bytes - 2;
-        const uint16_t expected = fcs_calc(data, bodyLength);
-        if (data[bodyLength] != (expected & 0xff) || data[bodyLength + 1] != (expected >> 8))
-            return;
-#else
-        const size_t bodyLength = bytes;
-#endif
+        size_t bodyLength = bytes;
+        if constexpr (KISS_RX_WITH_FCS)
+        {
+            if (bytes < AX25_MIN_FRAME_LEN)
+                return;
+            bodyLength -= 2;
+            const uint16_t expected = fcs_calc(data, bodyLength);
+            if (data[bodyLength] != (expected & 0xff) || data[bodyLength + 1] != (expected >> 8))
+                return;
+        }
         log_d("[KISS] Received packet! %u bytes", (unsigned)bodyLength);
         ax25_decode_body(data, bodyLength, aprs_msg_callback);
         return;

@@ -271,10 +271,8 @@ void taskNetwork(void *pvParameters)
 // Configure WiFi as an access point
 // WiFi.softAP(config.wifi_ap_ssid, config.wifi_ap_pass); // Start HOTspot removing password will disable security
 // WiFi.softAPConfig(local_IP, gateway, subnet);
-#if (CORE_DEBUG_LEVEL > 0)
         log_d("Access point running. IP address: ");
         log_d("%s", WiFi.softAPIP().toString().c_str());
-#endif
         // Start the Access Point
         startAccessPoint(true);
         if (!WiFi.AP.waitStatusBits(ESP_NETIF_STARTED_BIT, 1000))
@@ -456,9 +454,7 @@ void taskNetwork(void *pvParameters)
             {
                 ntpTimer.restart(ntpNowMs, 86400000);
 // setSyncProvider(getNtpTime);
-#if (CORE_DEBUG_LEVEL > 0)
                 log_d("Contacting Time Server\n");
-#endif
                 fw::network::applyConfiguredNtp(true);
                 vTaskDelay(1000 / portTICK_PERIOD_MS);
                 struct tm tmstruct;
