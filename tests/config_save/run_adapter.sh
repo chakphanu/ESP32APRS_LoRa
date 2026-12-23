@@ -52,8 +52,8 @@ assert shutdown_button.index("const ShutdownPause pause;") < shutdown_button.ind
 finish_shutdown = re.search(r"^Reason finishShutdown\(.*?^\}", power_lifecycle, re.M | re.S).group()
 assert finish_shutdown.index("fw::board::tryPowerOff(settings.control, ") < finish_shutdown.index("esp_deep_sleep_start()")
 button_wifi = inputs.split("else if (curTab == 6)", 1)[1].split("else if (curTab == 1)", 1)[0]
-assert button_wifi.index("fw::settings::Pause") < button_wifi.index("networkIdle.exchange(false)")
-assert button_wifi.index("networkIdle.exchange(false)") < button_wifi.index("vTaskSuspend(taskNetworkHandle)")
+assert button_wifi.index("parkNetwork()") < button_wifi.index("fw::settings::Pause")
+assert button_wifi.index("fw::settings::Pause") < button_wifi.index("vTaskSuspend(taskNetworkHandle)")
 # The coordinator's Pause ownership and rollback are exercised dynamically
 # by tests/power_lifecycle/run.sh.
 PY

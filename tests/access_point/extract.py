@@ -29,7 +29,8 @@ parts += [take(r"^%s\([^)]*\)\n\{.*?^\}" % head, network)
 # A pass of the task loop up to the station, and the Wi-Fi branch of the button.
 loop = take(r"// Apply WiFi settings saved from the web UI.*?const bool stationUp = serviceStation\(\);", network)
 parts.append("static void networkPass()\n{\n    do\n    {\n" + loop + "\n        (void)stationUp;\n    } while (0);\n}")
-press = take(r"const fw::settings::Pause pause;.*?vTaskResume\(taskNetworkHandle\);\n\s*\}", buttons)
+parts.append(take(r"^static bool parkNetwork\([^)]*\)\n\{.*?^\}", buttons))
+press = take(r"const bool parked = parkNetwork\(\);.*?vTaskResume\(taskNetworkHandle\);\n\s*\}", buttons)
 parts.append("static void pressWifiButton()\n{\n" + press + "\n}")
 
 Path(sys.argv[1]).write_text("\n".join(parts) + "\n")

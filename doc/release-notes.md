@@ -19,6 +19,11 @@ When WiFi started, the device could show the network of the last settings, or on
 password, for less than a tenth of a second before its own. It now starts with the name and the
 password of the settings.
 
+### A long press on the WiFi page always counts
+
+The button that switches WiFi off or on sometimes only showed WiFi BUSY, because the network was
+at work for some milliseconds. It now waits up to a second.
+
 ### Mode B stays awake while a computer is on USB
 
 On boards whose USB port is that of the chip itself (ESP32-S3, C3 and C6) the device no longer

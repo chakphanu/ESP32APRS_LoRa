@@ -249,7 +249,13 @@ namespace fw
 {
 namespace bus { Console *consoleStream() { return &console; } }
 namespace feature { constexpr bool buoy = false; }
-namespace settings { struct Pause { explicit operator bool() const { return true; } }; }
+namespace settings
+{
+bool pausable = true;
+int services = 0;
+struct Pause { explicit operator bool() const { return pausable; } };
+void service() { services++; }
+}
 namespace network
 {
 void stationConnected() {}
@@ -280,7 +286,17 @@ void vTaskSuspend(int) { suspended = true; }
 void vTaskResume(int) { suspended = false; }
 void msgBox(const char *) {}
 
-void delay(uint32_t ms) { now += ms; onAir("delay"); }
+static uint32_t passEndsAt = 0; // A pass of taskNetwork that runs beside the button.
+void delay(uint32_t ms)
+{
+    now += ms;
+    if (passEndsAt && now >= passEndsAt)
+    {
+        passEndsAt = 0;
+        networkIdle = true;
+    }
+    onAir("delay");
+}
 void wifiReloadAPList() { onAir("wifiReloadAPList"); }
 
 #include "production.h"
@@ -424,6 +440,32 @@ static void buttonCycles()
             }
         }
     }
+
+    // The button waits for the end of a pass, but not for a long one.
+    for (uint32_t passMs : {2u, 900u, 5000u})
+    {
+        stationResult = WL_CONNECTED;
+        boot(WIFI_AP_FIX, "secret-password");
+        run(1000);
+        networkIdle = false;
+        passEndsAt = now + passMs;
+        const uint32_t start = now;
+        fw::settings::services = 0;
+        pressWifiButton();
+        const bool taken = passMs < 1000;
+        assert(suspended == taken && manualWiFi != taken);
+        assert((driver.mode == WIFI_MODE_NULL) == taken);
+        assert(networkIdle == taken && fw::settings::services > 0 && now - start <= 1000);
+        passEndsAt = 0;
+        networkIdle = true;
+    }
+
+    // Settings that cannot pause leave the task as it was.
+    boot(WIFI_AP_FIX, "secret-password");
+    fw::settings::pausable = false;
+    pressWifiButton();
+    fw::settings::pausable = true;
+    assert(!suspended && manualWiFi && networkIdle);
 
     // A radio that the settings switch off stays off.
     boot(0, "secret-password");

@@ -53,6 +53,23 @@ void checkFactoryResetButton(int BootReason)
     LED_Status(0, 0, 0);
 }
 
+// Claims taskNetwork at its safe point. A pass takes some milliseconds, and seconds only while it
+// connects. The saves that the task may wait for go on meanwhile.
+static bool parkNetwork()
+{
+    constexpr uint32_t waitMs = 1000;
+    if (!taskNetworkHandle)
+        return false;
+    for (const uint32_t start = millis(); !networkIdle.exchange(false);)
+    {
+        if (millis() - start >= waitMs)
+            return false;
+        fw::settings::service();
+        delay(1);
+    }
+    return true;
+}
+
 void serviceInput()
 {
     if constexpr (!fw::feature::buoy)
@@ -92,9 +109,14 @@ void serviceInput()
                 else if (curTab == 6) // Wifi display
                 {
                     {
+                        const bool parked = parkNetwork();
                         const fw::settings::Pause pause;
-                        if (!pause || !taskNetworkHandle || !networkIdle.exchange(false))
+                        if (!parked || !pause)
+                        {
+                            if (parked)
+                                networkIdle = true;
                             msgBox("WiFi BUSY");
+                        }
                         else if (manualWiFi)
                         {
                             manualWiFi = false;
