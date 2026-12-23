@@ -159,6 +159,7 @@ static void wifiApplyConfig()
     stationTimer.restart(millis(), 0);
 
     uint8_t wifiMode = wifiModeEffective();
+    manualWiFi = (wifiMode & WIFI_AP_STA_FIX) != 0; // What the display shows and the button toggles.
     const bool hadAccessPoint = WiFi.getMode() & WIFI_MODE_AP;
     if (wifiMode & WIFI_STA_FIX)
     {
@@ -380,6 +381,8 @@ static bool serviceStation()
         // Fallback to wifiMulti only if no current AP or current AP is disabled
         log_d("Using wifiMulti to find available AP");
         wifiStatus = wifiMulti.run();
+        if (wifiStatus == WL_CONNECTED)
+            wifiTrackCurrentAP(); // Or saved settings applied next would drop it.
     }
     vTaskDelay(2000 / portTICK_PERIOD_MS);
     return wifiStatus == WL_CONNECTED;

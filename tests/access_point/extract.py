@@ -1,4 +1,4 @@
-"""Take the access point and the starts and rebuilds of the radio of taskNetwork."""
+"""Take the access point, the starts and rebuilds of the radio of taskNetwork and the Wi-Fi button."""
 
 from pathlib import Path
 import re
@@ -6,6 +6,7 @@ import sys
 
 network = Path("../../src/network/wifi.cpp").read_text()
 settings = Path("../../include/config.h").read_text()
+buttons = Path("../../src/app/input.cpp").read_text()
 
 
 def take(pattern, text):
@@ -17,9 +18,17 @@ def take(pattern, text):
 parts = [take(r"^#define %s \d+$" % name, settings) for name in ("WIFI_AP_FIX", "WIFI_STA_FIX", "WIFI_AP_STA_FIX")]
 parts += [take(r"^static IPAddress %s\([^)]*\);$" % name, network)
           for name in ("ap_ip", "ap_mask", "ap_leaseStart", "ap_dns")]
-parts += [take(r"^static %s\([^)]*\)\n\{.*?^\}" % head, network)
-          for head in ("void startAccessPoint", "wifi_mode_t driverMode", "void radioMode",
-                       "void wifiApplyConfig",
-                       "void wifiConnection", "void startWifi")]
+parts += [take(r"^static std::atomic<[^>]*> %s\{[^}]*\};$" % name, network)
+          for name in ("wifiConfigChangedTime", "wifiConfigChanged")]
+parts += [take(r"^%s\([^)]*\)\n\{.*?^\}" % head, network)
+          for head in ("uint8_t wifiModeEffective", "static void wifiTrackCurrentAP", "void wifiConfigApplyRequest",
+                       "static void startAccessPoint", "static wifi_mode_t driverMode", "static void radioMode",
+                       "static void wifiApplyConfig", "static void wifiConnection", "static void startWifi",
+                       "static void serviceForcedAp", "static bool serviceStation")]
+# A pass of the task loop up to the station, and the Wi-Fi branch of the button.
+loop = take(r"// Apply WiFi settings saved from the web UI.*?const bool stationUp = serviceStation\(\);", network)
+parts.append("static void networkPass()\n{\n    do\n    {\n" + loop + "\n        (void)stationUp;\n    } while (0);\n}")
+press = take(r"const fw::settings::Pause pause;.*?vTaskResume\(taskNetworkHandle\);\n\s*\}", buttons)
+parts.append("static void pressWifiButton()\n{\n" + press + "\n}")
 
 Path(sys.argv[1]).write_text("\n".join(parts) + "\n")

@@ -1,9 +1,12 @@
+#include <atomic>
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
+
+#include "millis_timer.h"
 
 #define log_d(...) ((void)0)
 enum wifi_mode_t { WIFI_MODE_NULL, WIFI_MODE_STA, WIFI_MODE_AP, WIFI_MODE_APSTA };
@@ -49,6 +52,7 @@ struct Driver
     int power = defaultPower;
     bool staUp = false, apUp = false; // The STARTED bit of each interface.
     bool connected = false;
+    int drops = 0; // Disconnects of a station that was connected.
 } driver;
 
 static void onAir(const char *where);
@@ -122,8 +126,9 @@ struct
         driver.mode = next;
     }
     // wifioff stops the station only; a running access point stays.
-    void disconnect(bool wifiOff, bool, uint32_t = 0)
+    void disconnect(bool wifiOff = false, bool = false, uint32_t = 0)
     {
+        driver.drops += driver.connected;
         driver.connected = false;
         if (wifiOff)
             mode(wifi_mode_t(driver.mode & ~WIFI_MODE_STA));
@@ -138,6 +143,11 @@ struct
         return true;
     }
     bool isConnected() const { return driver.connected; }
+    std::string SSID() const { return driver.connected ? "home" : ""; }
+    wl_status_t status() const { return driver.connected ? WL_CONNECTED : WL_DISCONNECTED; }
+    // The connection comes later, with an event.
+    wl_status_t begin(const char *, const char *) { return WL_DISCONNECTED; }
+    int softAPgetStationNum() const { return 0; }
     IPAddress softAPIP() const { return driver.address[0]; }
 } WiFi;
 
@@ -146,6 +156,12 @@ bool decltype(WiFi.AP)::begin()
     WiFi.mode(wifi_mode_t(driver.mode | WIFI_MODE_AP));
     return waitStatusBits(ESP_NETIF_STARTED_BIT, 1000);
 }
+
+static uint32_t now = 0;
+uint32_t millis() { return now; }
+constexpr int portTICK_PERIOD_MS = 1;
+void vTaskDelay(uint32_t ms) { now += ms; }
+[[maybe_unused]] struct { unsigned getFreeHeap() const { return 0; } } ESP; // Only logged.
 
 static wl_status_t stationResult = WL_CONNECTED;
 static int runs = 0;
@@ -168,28 +184,40 @@ struct Console { void println(const char *) { consoleLines++; } } console;
 namespace fw
 {
 namespace bus { Console *consoleStream() { return &console; } }
+namespace feature { constexpr bool buoy = false; }
+namespace settings { struct Pause { explicit operator bool() const { return true; } }; }
 namespace network
 {
 void stationConnected() {}
 void restartStationRetry() {}
+bool online(int) { return false; }
+struct { void parked() {} } mqttLink;
 }
 }
+int sampleLinks() { return 0; }
+void serveRequests() {}
+struct { void service() {} } pppRestart;
 struct HealthCheck { static constexpr uint32_t reconnectedMs = 0; };
-struct { void restart(uint32_t, uint32_t) {} } health, ntpTimer, stationTimer;
+struct { void restart(uint32_t, uint32_t) {} } health, ntpTimer;
+static MillisTimer stationTimer;
 
 std::string currentAPSSID, currentAPPass;
 int8_t currentAPIndex = -1;
 static int webStarts = 0;
 void webService() { webStarts++; }
 
+unsigned long lastAPCheck = 0;
 bool manualWiFi = false, wifiForceAP = false;
 unsigned long wifiForceAPTimeout = 0;
+std::atomic<bool> networkIdle{true};
+static bool suspended = false;
+int taskNetworkHandle = 1;
+void vTaskSuspend(int) { suspended = true; }
+void vTaskResume(int) { suspended = false; }
+void msgBox(const char *) {}
 
-uint8_t wifiModeEffective() { return config.wifi_mode; }
-uint32_t millis() { return 0; }
-void delay(uint32_t) { onAir("delay"); }
+void delay(uint32_t ms) { now += ms; onAir("delay"); }
 void wifiReloadAPList() { onAir("wifiReloadAPList"); }
-void wifiTrackCurrentAP() {}
 
 #include "production.h"
 
@@ -223,11 +251,22 @@ static void boot(uint8_t mode, const char *password)
 {
     driver = Driver();
     runs = 0;
+    now = 0;
+    suspended = false;
+    manualWiFi = false;
+    wifiForceAPTimeout = 0;
+    wifiConfigChanged = false;
+    stationTimer = MillisTimer();
+    currentAPSSID.clear();
+    currentAPPass.clear();
+    currentAPIndex = -1;
+    lastAPCheck = 0;
+    config.wifi_sta[0] = {true, "home", "key"};
     config.wifi_mode = mode;
     config.wifi_power = 8; // 2 dBm
     snprintf(config.wifi_ap_ssid, sizeof(config.wifi_ap_ssid), "my-aprs");
     snprintf(config.wifi_ap_pass, sizeof(config.wifi_ap_pass), "%s", password);
-    startWifi(mode);
+    startWifi(wifiModeEffective());
     onAir("end of startWifi");
 }
 
@@ -239,6 +278,97 @@ static void expect(uint8_t mode)
         assert(driver.addressSets == 1);
     else
         assert(driver.apStarts == 0 && driver.addressSets == 0);
+}
+
+// taskNetwork for some time, unless the button has parked it.
+static void run(uint32_t ms)
+{
+    for (const uint32_t end = now + ms; now < end; now += 10)
+    {
+        if (suspended)
+            continue;
+        networkPass();
+        onAir("pass of taskNetwork");
+    }
+}
+
+// The radio is in the given mode, and manualWiFi says whether it is on.
+static void expectRadio(const char *what, uint8_t mode)
+{
+    if (driver.mode == driverMode(mode) && manualWiFi == (mode != 0))
+        return;
+    fprintf(stderr, "mode %u, %s: driver mode %d instead of %d, manualWiFi %d\n",
+            config.wifi_mode, what, driver.mode, driverMode(mode), manualWiFi);
+    exit(1);
+}
+
+// The button switches the radio off, and on again after a while.
+static void buttonCycles()
+{
+    for (uint8_t mode : {WIFI_AP_FIX, WIFI_STA_FIX, WIFI_AP_STA_FIX})
+    {
+        for (uint32_t offMs : {0u, 5000u, 60000u})
+        {
+            for (wl_status_t result : {WL_CONNECTED, WL_DISCONNECTED})
+            {
+                stationResult = result;
+                boot(mode, "secret-password");
+                run(10000);
+                expectRadio("before the button", mode);
+                pressWifiButton();
+                assert(suspended && !manualWiFi && driver.mode == WIFI_MODE_NULL);
+                run(offMs);
+                const int apStarts = driver.apStarts;
+                driver.drops = 0;
+                pressWifiButton();
+                run(20000);
+                expectRadio("after the button", mode);
+                if (mode & WIFI_AP_FIX) // Once on the air, its address set once.
+                    assert(driver.apStarts == apStarts + 1 && driver.addressSets == 1);
+                if ((mode & WIFI_STA_FIX) && result == WL_CONNECTED)
+                    assert(driver.connected && driver.drops == 0);
+            }
+        }
+    }
+
+    // A radio that the settings switch off stays off.
+    boot(0, "secret-password");
+    for (int press = 0; press < 3; press++)
+    {
+        pressWifiButton();
+        run(5000);
+        assert(!suspended);
+        expectRadio("button with WiFi off", 0);
+    }
+
+    // The forced access point keeps its one deadline.
+    for (uint8_t saved : {uint8_t(0), uint8_t(WIFI_STA_FIX), uint8_t(WIFI_AP_STA_FIX)})
+    {
+        for (uint32_t offMs : {5000u, 90000u})
+        {
+            stationResult = WL_CONNECTED;
+            wifiForceAP = true;
+            boot(saved, "secret-password");
+            const unsigned long deadline = wifiForceAPTimeout;
+            assert(deadline != 0);
+            run(10000);
+            pressWifiButton();
+            run(offMs);
+            driver.drops = 0;
+            pressWifiButton();
+            run(5000);
+            if (offMs < 60000)
+            {
+                assert(wifiForceAP && wifiForceAPTimeout == deadline);
+                expectRadio("forced AP after the button", saved | WIFI_AP_FIX);
+                run(60000);
+            }
+            assert(!wifiForceAP && wifiForceAPTimeout == 0);
+            expectRadio("after the deadline", saved);
+            if (saved & WIFI_STA_FIX)
+                assert(driver.connected && driver.drops == 0);
+        }
+    }
 }
 
 int main()
@@ -285,6 +415,8 @@ int main()
             assert(driver.mode == driverMode(mode));
         }
     }
+
+    buttonCycles();
 
     driver = Driver();
     driver.apStarted = false;

@@ -24,6 +24,7 @@ namespace fw { namespace network { void restartStationRetry() {} } }
 std::string currentAPSSID, currentAPPass;
 int currentAPIndex = -1;
 int webStarts = 0;
+bool manualWiFi = false;
 
 uint8_t wifiModeEffective() { return config.wifi_mode; }
 uint32_t millis() { return 0; }

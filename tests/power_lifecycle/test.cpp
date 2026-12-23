@@ -1256,7 +1256,9 @@ void manualB()
           !count(Event::PowerOff) && !count(Event::WiFiOff) && !count(Event::LightSleep),
           "Mode B destroyed resources while manual Wi-Fi was off");
 
+    check(wifiApplyRequests == 0, "Manual Wi-Fi OFF asked for the radio");
     pressButton(201);
+    check(wifiApplyRequests == 1, "Manual Wi-Fi ON did not ask the network task for the radio");
     check(network == taskNetworkHandle && !network->parked && manualWiFi && networkIdle,
           "Manual Wi-Fi ON did not resume the original worker");
     trace.clear();

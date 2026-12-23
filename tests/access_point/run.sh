@@ -6,5 +6,5 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 python3 -I extract.py "$tmp/production.h"
 "${CXX:-c++}" -std=gnu++17 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all \
-    -I"$tmp" test.cpp -o "$tmp/test"
+    -I"$tmp" -I../../include test.cpp -o "$tmp/test"
 "$tmp/test"

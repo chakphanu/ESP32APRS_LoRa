@@ -110,6 +110,8 @@ void serviceInput()
                         {
                             manualWiFi = true;
                             msgBox("WiFi ON");
+                            // taskNetwork owns the radio and switches it on as the settings say.
+                            wifiConfigApplyRequest();
                             networkIdle = true;
                             vTaskResume(taskNetworkHandle);
                         }
