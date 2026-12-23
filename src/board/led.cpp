@@ -5,6 +5,7 @@
 
 uint8_t led_pin = BOOT_PIN;
 
+#if FW_IS_BUOY
 // Declare an array named letters that holds addresses of string literals
 // (i.e. an array of pointers to strings composed of dots and dashes)
 // Done to preserve memory because strings are not equal in size. A 2D array
@@ -109,3 +110,4 @@ void flash_morse_text(char *text, size_t len)
         // esp_task_wdt_reset();
     }
 }
+#endif

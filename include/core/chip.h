@@ -2,6 +2,12 @@
 
 // The chip of the build, for code that reads as one path. Code that needs a symbol which
 // only one chip has stays behind the macro of that chip.
+// Without it a macro of the chip is unknown to a file that includes nothing of the core
+// before this, and two files of one build would disagree. The host tests have no such header.
+#if __has_include(<sdkconfig.h>)
+#include <sdkconfig.h>
+#endif
+
 namespace fw::chip {
 
 // The first ESP32 has classic Bluetooth; the later chips have BLE only.
