@@ -7,6 +7,7 @@
 #include "bus/uart.h"
 #include "config/factory_login.h"
 #include "config/groups.h"
+#include "core/features.h"
 #include "config/second_radio.h"
 #include "config_persistence.h"
 #include "at_command.h"
@@ -30,11 +31,7 @@
 namespace fw::signed_at {
 namespace {
 constexpr char space[] = "signed-at", entry[] = "book", orderEntry[] = "ordered";
-#ifdef RF2
-constexpr uint8_t radioCount = 2;
-#else
-constexpr uint8_t radioCount = 1;
-#endif
+constexpr uint8_t radioCount = fw::feature::radios;
 constexpr uint32_t warnEvery = 10 * 60000;
 // Guards the session and what its commands do. taskAPRS holds it while it works, and
 // the owner while a web page saves or updates. Take it before the other one.

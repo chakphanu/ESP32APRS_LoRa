@@ -32,6 +32,7 @@ inline constexpr bool rf2 = true;
 #else
 inline constexpr bool rf2 = false;
 #endif
+inline constexpr unsigned radios = rf2 ? 2 : 1;
 
 #ifdef SDCARD
 inline constexpr bool sdCard = true;

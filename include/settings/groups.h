@@ -52,18 +52,13 @@ inline constexpr uint8_t channelCount = 5;
 extern const Group wifiGroup;
 extern const Group wifiStationGroup;
 extern const Group wifiOwnGroup;
-#ifndef NO_WIREGUARD
+// A group of a feature is declared always and defined only with the feature.
 // The live side is the whole Configuration.
 extern const Group vpnGroup;
-#endif
-#ifdef MQTT
 // The broker, and what goes to it and comes from it. As for the VPN.
 extern const Group mqttGroup;
 extern const Group mqttTopicsGroup;
-#endif
-#ifdef BLUETOOTH
 extern const Group bluetoothGroup;
-#endif
 
 // The hardware. The UARTs and the I2C buses are lists. The live side is the whole
 // Configuration, and a RadioConfig for the pins of a radio.
@@ -77,9 +72,7 @@ extern const Group messageGroup;
 extern const Group radioPinsGroup;
 extern const Group radio2PinsGroup;
 extern const Group wiringGroup;
-#ifdef PPPOS
 extern const Group modemGroup;
-#endif
 
 // The device itself. The live side is the whole Configuration, except for one own path,
 // for the byte with what the device waits for, and for the bits of the log.
@@ -90,11 +83,7 @@ extern const Group ownPathGroup;
 inline constexpr uint8_t ownPaths = 4;
 extern const Group powerGroup;
 extern const Group waitGroup;
-#ifdef LOG_FILE
 extern const Group logGroup;
-#endif
-#if FW_HAS_DISPLAY
 extern const Group displayGroup;
-#endif
 
 } // namespace fw::settings

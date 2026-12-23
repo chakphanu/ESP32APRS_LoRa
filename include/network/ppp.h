@@ -16,6 +16,4 @@ typedef struct pppStruct
 	int rssi;
 } pppType;
 
-#ifdef PPPOS
-extern pppType pppStatus;
-#endif
+extern pppType pppStatus; // Only with a modem.

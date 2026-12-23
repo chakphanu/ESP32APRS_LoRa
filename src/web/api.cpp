@@ -54,11 +54,7 @@ bool copyShown(Shown &out)
     return true;
 }
 
-#ifdef RF2
-constexpr uint8_t radios = 2;
-#else
-constexpr uint8_t radios = 1;
-#endif
+constexpr uint8_t radios = feature::radios;
 
 bool describeSystem(JsonObject &json, const Shown &shown)
 {

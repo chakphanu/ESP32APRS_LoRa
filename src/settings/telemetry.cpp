@@ -1,4 +1,5 @@
 #include "placed.h"
+#include "core/features.h"
 #include "settings/groups.h"
 #include "intervals.h"
 
@@ -29,11 +30,7 @@ constexpr auto system = place(systemRows);
     offsetof(Configuration, member) + first * sizeof(Configuration::member[0]), sizeof(Configuration::member[0])
 constexpr uint16_t nameSize = sizeof(Configuration::tlm0_PARM[0]), unitSize = sizeof(Configuration::tlm0_UNIT[0]);
 constexpr uint16_t factors = sizeof(Configuration::tlm0_EQNS[0]), equation = offsetof(Configuration, tlm0_EQNS);
-#ifdef PPPOS
-constexpr float lastCounter = 10;
-#else
-constexpr float lastCounter = 9; // the modem has the last one
-#endif
+constexpr float lastCounter = fw::feature::pppos ? 10 : 9; // the modem has the last one
 
 constexpr Field numberRows[] = {
     {"counter", nullptr, Kind::Number, 0, lastCounter, Whole, CHANNEL_MEMBER(tml0_data_channel, 0)},

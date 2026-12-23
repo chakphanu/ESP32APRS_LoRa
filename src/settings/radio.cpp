@@ -1,4 +1,5 @@
 #include "settings/groups.h"
+#include "core/features.h"
 #include "config.h"
 #include "board/radio_drive.h"
 #include <algorithm>
@@ -116,10 +117,8 @@ const ChipLimits &limitsOfChip(uint8_t type)
 // The draft does not say which radio it is for.
 constexpr int highestDrive()
 {
-#ifdef RF2
-    if (board::radioDrive(1).highest != board::radioDrive(2).highest)
+    if (fw::feature::rf2 && board::radioDrive(1).highest != board::radioDrive(2).highest)
         return -1;
-#endif
     return board::radioDrive(1).highest;
 }
 static_assert(highestDrive() >= 0, "Two radios with different limits need groups of their own");

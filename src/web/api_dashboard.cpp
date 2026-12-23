@@ -7,6 +7,7 @@
 #include "board/profile.h"
 #include "board/tsens.h"
 #include "config.h"
+#include "core/features.h"
 #include "config/second_radio.h"
 #include "config_persistence.h"
 #include "network/wifi.h"
@@ -23,11 +24,7 @@
 namespace fw::web {
 namespace {
 
-#ifdef RF2
-constexpr unsigned radios = 2;
-#else
-constexpr unsigned radios = 1;
-#endif
+constexpr unsigned radios = feature::radios;
 
 // The settings of this answer, copied so that no lock is held afterwards. It is
 // public: no name of a WiFi network, no user and no password belongs here.
