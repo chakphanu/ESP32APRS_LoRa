@@ -23,6 +23,21 @@ void setMqttDefaults(Configuration &config)
 void setMqttDefaults(Configuration &) {}
 #endif
 
+#ifdef PPPOS
+void setModemDefaults(Configuration &config)
+{
+    fw::settings::setText(config.ppp_apn, "internet");
+    fw::settings::setText(config.ppp_pin, "0000");
+    config.ppp_serial = 1;
+    config.ppp_serial_baudrate = 921600;
+    config.ppp_rst_delay = 1000;
+    config.ppp_pwr_active = 1;
+    config.ppp_napt = true;
+}
+#else
+void setModemDefaults(Configuration &) {}
+#endif
+
 } // namespace
 
 // What holds for all boards. board_defaults.cpp has what differs. A setting that neither
@@ -317,15 +332,7 @@ void defaultConfig(Configuration &config)
 
     setMqttDefaults(config);
 
-#ifdef PPPOS
-    setText(config.ppp_apn, "internet");
-    setText(config.ppp_pin, "0000");
-    config.ppp_serial = 1;
-    config.ppp_serial_baudrate = 921600;
-    config.ppp_rst_delay = 1000;
-    config.ppp_pwr_active = 1;
-    config.ppp_napt = true;
-#endif
+    setModemDefaults(config);
 
     config.trk_mice_type = 7;
     setText(config.host_name, "ESP32APRS_LoRa");

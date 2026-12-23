@@ -14,10 +14,7 @@
 #include <cstring>
 #include "wireguard_vpn.h"
 
-#ifdef PPPOS
-#include <PPP.h>
-#include "network/ppp.h"
-#endif
+#include "network/ppp_link.h"
 
 extern statusType statOld;
 
@@ -370,11 +367,12 @@ uint8_t getState(int ch)
     case 9: // WiFi RSSI, positive magnitude (-67dBm -> 67, use EQNS b=-1)
         val = WiFi.isConnected() ? -(int)WiFi.RSSI() : 0;
         break;
-#ifdef PPPOS
     case 10: // GSM/PPP RSSI, positive magnitude (-127 means unknown)
-        val = (pppStatus.rssi <= -127 || pppStatus.rssi >= 0) ? 0 : -pppStatus.rssi;
+    {
+        const int rssi = fw::network::pppRssi();
+        val = (rssi <= -127 || rssi >= 0) ? 0 : -rssi;
         break;
-#endif
+    }
     }
     if (val < 0)
         val = 0;
@@ -411,12 +409,7 @@ bool getBits(int ch)
         val = wireguard_active();
         break;
     case 7: // 4G LTE
-#ifdef PPPOS
-        if (PPP.connected())
-            val = 1;
-        else
-#endif
-            val = 0;
+        val = fw::network::pppConnected() ? 1 : 0;
         break;
     case 8: // MQTT
         val = fw::network::mqttConnected() ? 1 : 0;

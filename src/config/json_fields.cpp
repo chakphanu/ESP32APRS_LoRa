@@ -641,14 +641,25 @@ bool lowerDrive(unsigned number, RadioConfig &radio)
     return true;
 }
 
+namespace {
+
+#ifdef PPPOS
+void convertModemFlow(const JsonDocument &doc, Configuration &config)
+{
+    if (doc["pppFlow"].isNull())
+        config.ppp_flow_ctrl = doc["pppFlowCtrl"];
+}
+#else
+void convertModemFlow(const JsonDocument &, Configuration &) {}
+#endif
+
+} // namespace
+
 // What older versions have written in another way. True if the settings now differ from
 // the file and should be saved.
 bool convertOldFile(const JsonDocument &doc, Configuration &config)
 {
-#ifdef PPPOS
-    if (doc["pppFlow"].isNull())
-        config.ppp_flow_ctrl = doc["pppFlowCtrl"];
-#endif
+    convertModemFlow(doc, config);
     constexpr int8_t lna = board::profile.radio[0].pins.rxEnable;
     if (board::profile.radio[0].lnaWasTx && config.rf.tx_gpio == lna && config.rf.rx_gpio == -1)
     {

@@ -484,6 +484,29 @@ bool pppPinsAdmitted(int controller, UartPins pins, bool requireStopped)
     return perimanGetPinBusType(pins.aux) == ESP32_BUS_TYPE_GPIO && tag &&
            std::strcmp(tag, "PPP_MODEM_RST") == 0;
 }
+
+// Before the other ports, so that none of them takes the pins of the modem.
+void reservePppAtBoot(int pppController, const PppWiring &ppp, uint32_t now)
+{
+    if (pppController < 0)
+        return;
+    const UartReservation r{UartUse::Ppp, profileOf(ppp)};
+    bool reserved = false;
+    if (validWiring(pppController, r) && !fixedOverlap(r.profile.pins)) {
+        UartPinExclusion claim(pinMask(r.profile.pins));
+        if (claim && pppPinsAdmitted(pppController, r.profile.pins, true)) {
+            // Keep the temporary claim until the permanent reservation
+            // is published. Admission above runs without ownerMux held.
+            Guard lock;
+            reserved = owners[pppController].policy.reserve(r, now) == fsm::Outcome::Changed;
+        }
+    }
+    if (!reserved) {
+        log_e("PPP UART%d wiring unavailable", pppController);
+    }
+}
+#else
+void reservePppAtBoot(int, const PppWiring &, uint32_t) {}
 #endif
 
 // Serialize the single ModbusMaster and reserve its transient DE pin together.
@@ -556,26 +579,7 @@ void initializeUarts(const settings::SerialSettings &s, uint64_t reservedPins, P
 #endif
     const int pppController = controllerOf(selected.ppp);
     const auto now = millis();
-#ifdef PPPOS
-    if (pppController >= 0) {
-        const UartReservation r{UartUse::Ppp, profileOf(ppp)};
-        bool reserved = false;
-        if (validWiring(pppController, r) && !fixedOverlap(r.profile.pins)) {
-            UartPinExclusion claim(pinMask(r.profile.pins));
-            if (claim && pppPinsAdmitted(pppController, r.profile.pins, true)) {
-                // Keep the temporary claim until the permanent reservation
-                // is published. Admission above runs without ownerMux held.
-                Guard lock;
-                reserved = owners[pppController].policy.reserve(r, now) == fsm::Outcome::Changed;
-            }
-        }
-        if (!reserved) {
-            log_e("PPP UART%d wiring unavailable", pppController);
-        }
-    }
-#else
-    (void)ppp;
-#endif
+    reservePppAtBoot(pppController, ppp, now);
     UartReservation requested[controllerCount];
     bool candidate[controllerCount]{};
     for (int i = 0; i < controllerCount; ++i) {
@@ -644,9 +648,9 @@ void initializeUarts(const settings::SerialSettings &s, uint64_t reservedPins, P
     }
 }
 
+#ifdef PPPOS
 bool pppWiringApproved(int controller, PppWiring wiring, bool requireStopped)
 {
-#ifdef PPPOS
     if (controller < 0 || controller >= controllerCount)
         return false;
     const auto profile = profileOf(wiring);
@@ -657,13 +661,10 @@ bool pppWiringApproved(int controller, PppWiring wiring, bool requireStopped)
             return false;
     }
     return pppPinsAdmitted(controller, profile.pins, requireStopped);
-#else
-    (void)controller;
-    (void)wiring;
-    (void)requireStopped;
-    return false;
-#endif
 }
+#else
+bool pppWiringApproved(int, PppWiring, bool) { return false; }
+#endif
 
 SerialPort serialPort(const settings::SerialSettings &s, SerialRole role, UartDirection direction)
 {

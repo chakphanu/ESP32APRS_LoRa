@@ -25,6 +25,17 @@ SerialSettings serialSettings()
     return published;
 }
 
+namespace {
+
+// The UART of the modem, -1 without one.
+#ifdef PPPOS
+int16_t modemUart() { return config.ppp_enable ? static_cast<int16_t>(config.ppp_serial) : int16_t{-1}; }
+#else
+int16_t modemUart() { return -1; }
+#endif
+
+} // namespace
+
 void publishSerialSettings()
 {
     const SerialSettings next{
@@ -42,11 +53,7 @@ void publishSerialSettings()
         config.at_cmd_uart,
         config.gnss_enable ? config.gnss_channel : int8_t{0},
         config.modbus_enable ? config.modbus_channel : int8_t{0},
-#ifdef PPPOS
-        config.ppp_enable ? static_cast<int16_t>(config.ppp_serial) : int16_t{-1},
-#else
-        -1,
-#endif
+        modemUart(),
     };
     const SerialGuard guard;
     published = next;

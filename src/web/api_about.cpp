@@ -76,6 +76,8 @@ void describeModem(JsonObject &json)
     json.text("modem_ip", IPAddress(pppStatus.ip).toString().c_str());
     json.text("modem_gateway", IPAddress(pppStatus.gateway).toString().c_str());
 }
+#else
+void describeModem(JsonObject &) {}
 #endif
 
 void sendAbout(AsyncWebServerRequest *request)
@@ -91,9 +93,7 @@ void sendAbout(AsyncWebServerRequest *request)
     JsonObject json(text.get(), capacity);
     describeChip(json);
     describeWifi(json);
-#ifdef PPPOS
     describeModem(json);
-#endif
     const size_t length = json.finish();
     if (!length)
         return sendProblem(request, 500, problems::answerTooLong);

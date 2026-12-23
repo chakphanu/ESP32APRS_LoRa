@@ -26,9 +26,8 @@
 #include <lwip/netif.h>
 #include "wireguard_vpn.h"
 
-#ifdef PPPOS
-#include <PPP.h>
-#endif
+#include "core/features.h"
+#include "network/ppp_link.h"
 #ifdef PCF85063
 #include "pcf85063.h"
 #endif
@@ -224,6 +223,85 @@ static void wifiConnection()
     }
 }
 
+namespace {
+
+#ifdef PPPOS
+bool modemEnabled() { return config.ppp_enable; }
+
+void resetPppStatus()
+{
+    memset(&pppStatus, 0, sizeof(pppType));
+    strcpy(pppStatus.manufacturer, "N/A");
+    strcpy(pppStatus.model, "N/A");
+    strcpy(pppStatus.imei, "N/A");
+    strcpy(pppStatus.imsi, "N/A");
+    strcpy(pppStatus.oper, "N/A");
+    pppStatus.rssi= -127;
+    pppStatus.ip = 0;
+    pppStatus.gateway = 0;
+}
+
+void startVpnOverModem()
+{
+    if (PPP.connected())
+    {
+        wireguard_setup((netif *)PPP.netif());
+        vpnConnected = true;
+    }
+}
+
+// Ping through the modem and then an address of the Internet. Without an answer from
+// there, connect again on each side that had answered.
+void checkModemLink(PppRestart &pppRestart, bool wifiAnswered)
+{
+    bool pppAnswered = false;
+    const int16_t pppController = fw::settings::serialSettings().pppUart;
+    if (pppController >= 0)
+    {
+        if (PPP.connected())
+        {
+            // IPAddress pppIP(pppStatus.ip);
+            log_d("Ping PPP to %s", PPP.localIP().toString().c_str());
+            if ((PPP.linkUp() == true) && (ping_start(PPP.localIP(), 2, 0, 0, 30) == true))
+            {
+                pppAnswered = true;
+                log_d("PPP Ping Success!!");
+            }
+            else
+            {
+                log_d("PPP Ping Fail!");
+                pppRestart.request(pppController);
+            }
+        }
+    }
+    IPAddress googleIP;
+    googleIP.fromString("8.8.8.8");
+    if (ping_start(googleIP, 2, 0, 0, 10) == true)
+    {
+        log_d("Ping Google Success!!\n");
+    }
+    else
+    {
+        log_d("Ping Google Fail!\n");
+        if (wifiAnswered)
+        {
+            wifiConnection();
+        }
+        if (pppAnswered)
+        {
+            pppRestart.request(pppController);
+        }
+    }
+}
+#else
+bool modemEnabled() { return false; }
+void resetPppStatus() {}
+void startVpnOverModem() {}
+void checkModemLink(PppRestart &, bool) {}
+#endif
+
+} // namespace
+
 void taskNetwork(void *pvParameters)
 {
     int c = 0;
@@ -302,26 +380,12 @@ void taskNetwork(void *pvParameters)
     unsigned long timeNetworkOld = millis();
     timeNetwork = 0;
 
-#ifdef PPPOS
-    //Initialize pppStatus
-    memset(&pppStatus, 0, sizeof(pppType));
-    strcpy(pppStatus.manufacturer, "N/A");
-    strcpy(pppStatus.model, "N/A");
-    strcpy(pppStatus.imei, "N/A");
-    strcpy(pppStatus.imsi, "N/A");
-    strcpy(pppStatus.oper, "N/A");
-    pppStatus.rssi= -127;
-    pppStatus.ip = 0;
-    pppStatus.gateway = 0;
+    resetPppStatus();
     PppRestart pppRestart;
-    pppRestart.request(fw::settings::serialSettings().pppUart);
-#endif
+    if constexpr (fw::feature::pppos)
+        pppRestart.request(fw::settings::serialSettings().pppUart);
 
-#ifdef PPPOS
-    if (config.ppp_enable || (wifiMode & WIFI_AP_STA_FIX))
-#else
-    if (wifiMode & WIFI_AP_STA_FIX)
-#endif
+    if (modemEnabled() || (wifiMode & WIFI_AP_STA_FIX))
         webService();
 #ifdef BLUETOOTH
     bluetooth_init(); // Initialize Bluetooth if enabled
@@ -344,11 +408,7 @@ void taskNetwork(void *pvParameters)
         timerNetwork_old = micros();
 
         // Revoke uplink even when the offline path skips the service loop.
-        const bool linkUp = WiFi.isConnected()
-#ifdef PPPOS
-                            || PPP.connected()
-#endif
-            ;
+        const bool linkUp = WiFi.isConnected() || fw::network::pppConnected();
         if (!config.igate_en || !linkUp)
             aprsClient.stop();
         // In every pass with the state of the link. The part below also waits for
@@ -391,9 +451,7 @@ void taskNetwork(void *pvParameters)
             }
         }
 
-#ifdef PPPOS
         pppRestart.service();
-#endif
 
         // Forced AP after a hardware reset: if no client joins within one
         // minute, fall back to the WiFi mode saved in the configuration.
@@ -419,11 +477,7 @@ void taskNetwork(void *pvParameters)
             if (APStationNum > 0)
             {
 // config.pwr_sleep_activate |= ACTIVATE_WIFI;
-#ifdef PPPOS
-                if ((WiFi.isConnected() == false) && (PPP.connected() == false))
-#else
-                if (WiFi.isConnected() == false)
-#endif
+                if ((WiFi.isConnected() == false) && !fw::network::pppConnected())
                 {
                     vTaskDelay(9 / portTICK_PERIOD_MS);
                     continue;
@@ -477,11 +531,7 @@ void taskNetwork(void *pvParameters)
                 }
             }
         }
-#ifdef PPPOS
-        if ((wifiStatus == WL_CONNECTED) || (PPP.connected()))
-#else
-        if ((wifiStatus == WL_CONNECTED))
-#endif
+        if ((wifiStatus == WL_CONNECTED) || fw::network::pppConnected())
         {
             // config.pwr_sleep_activate |= ACTIVATE_WIFI;
             const uint32_t ntpNowMs = millis();
@@ -518,14 +568,7 @@ void taskNetwork(void *pvParameters)
                             }
                             else
                             {
-#ifdef PPPOS
-                                if (PPP.connected())
-                                {
-
-                                    wireguard_setup((netif *)PPP.netif());
-                                    vpnConnected = true;
-                                }
-#endif
+                                startVpnOverModem();
                             }
                         }
                     }
@@ -589,7 +632,7 @@ void taskNetwork(void *pvParameters)
 
             if (pingTimer.due(millis()))
             {
-                bool wifiFlag=0,pppFlag=0;
+                bool wifiFlag=0;
                 pingTimer.restart(millis(), 600000);
                 if (wifiModeEffective() & WIFI_STA_FIX)
                 {
@@ -639,46 +682,7 @@ void taskNetwork(void *pvParameters)
 
 //     }
 // }
-#ifdef PPPOS
-                const int16_t pppController = fw::settings::serialSettings().pppUart;
-                if (pppController >= 0)
-                {
-                    if (PPP.connected())
-                    {
-                        // IPAddress pppIP(pppStatus.ip);
-                        log_d("Ping PPP to %s", PPP.localIP().toString().c_str());
-                        if ((PPP.linkUp() == true) && (ping_start(PPP.localIP(), 2, 0, 0, 30) == true))
-                        {
-                            pppFlag=1;
-                            log_d("PPP Ping Success!!");
-                        }
-                        else
-                        {
-                            pppFlag=0;
-                            log_d("PPP Ping Fail!");
-                            pppRestart.request(pppController);
-                        }
-                    }
-                }
-                IPAddress googleIP;
-                googleIP.fromString("8.8.8.8");
-                if (ping_start(googleIP, 2, 0, 0, 10) == true)
-                {
-                    log_d("Ping Google Success!!\n");
-                }
-                else
-                {
-                    log_d("Ping Google Fail!\n");
-                    if(wifiFlag==1)
-                    {
-                        wifiConnection();
-                    }
-                    if(pppFlag==1)
-                    {
-                        pppRestart.request(pppController);
-                    }
-                }
-#endif
+                checkModemLink(pppRestart, wifiFlag);
             }
         }
     } // for loop

@@ -2,6 +2,7 @@
 #include "main.h"
 #include "bus/uart.h"
 #include "ppp_control.h"
+#include "core/features.h"
 #include <IPAddress.h>
 #include <WiFi.h>
 #include <freertos/FreeRTOS.h>
@@ -33,18 +34,11 @@ bool stationDropped()
     return asked;
 }
 
-// Runs in the event task. WiFi.begin() here would race with the driver and
-// can panic, and any wait holds back the events that follow.
-void onEvent(arduino_event_id_t event, arduino_event_info_t info)
+#ifdef PPPOS
+void onPppEvent(arduino_event_id_t event, const arduino_event_info_t &info)
 {
-    // The firmware is restarting: ignore the disconnects caused by the shutdown
-    // so no reconnect is queued against a dying WiFi driver.
-    if (systemRebootPending)
-        return;
-
     switch (event)
     {
-#ifdef PPPOS
     case ARDUINO_EVENT_PPP_START:
         log_d("PPP Started");
         break;
@@ -82,8 +76,25 @@ void onEvent(arduino_event_id_t event, arduino_event_info_t info)
     case ARDUINO_EVENT_PPP_STOP:
         log_d("PPP Stopped");
         break;
+    default:
+        break;
+    }
+}
+#else
+void onPppEvent(arduino_event_id_t, const arduino_event_info_t &) {}
 #endif
 
+// Runs in the event task. WiFi.begin() here would race with the driver and
+// can panic, and any wait holds back the events that follow.
+void onEvent(arduino_event_id_t event, arduino_event_info_t info)
+{
+    // The firmware is restarting: ignore the disconnects caused by the shutdown
+    // so no reconnect is queued against a dying WiFi driver.
+    if (systemRebootPending)
+        return;
+
+    switch (event)
+    {
     case ARDUINO_EVENT_WIFI_AP_START:
         log_d("AP Started");
         if (auto *console = fw::bus::consoleStream())
@@ -119,13 +130,12 @@ void onEvent(arduino_event_id_t event, arduino_event_info_t info)
         if (stationDropped())
         {
             log_d("WiFi reconnect requested");
-#ifdef PPPOS
-            if (config.vpn)
+            if (fw::feature::pppos && config.vpn)
                 renewVpnIn(1000);
-#endif
         }
         break;
     default:
+        onPppEvent(event, info);
         break;
     }
 }

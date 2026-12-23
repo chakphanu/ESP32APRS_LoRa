@@ -21,4 +21,12 @@ private:
 // False means the settings lock was busy. Every other outcome consumes
 // the request, including disabled settings, a changed controller or cooldown.
 bool PPPOS_Start(int16_t expectedController);
+#else
+// Without a modem there is nothing to start again.
+class PppRestart
+{
+public:
+    void request(int16_t) {}
+    void service() {}
+};
 #endif

@@ -26,9 +26,7 @@
 #include <ctime>
 #include <memory>
 #include <new>
-#ifdef PPPOS
-#include <PPP.h>
-#endif
+#include "network/ppp_link.h"
 
 namespace fw::web {
 namespace {
@@ -101,11 +99,7 @@ bool describeSystem(JsonObject &json, const Shown &shown)
         json.endItem();
     }
     json.endList();
-#ifdef PPPOS
-    json.flag("modem", true);
-#else
-    json.flag("modem", false);
-#endif
+    json.flag("modem", feature::pppos);
     json.flag("log", feature::logFile);
     json.flag("display", display::present);
     json.flag("wired_pins", settings::wiredPins.count > 0);
@@ -136,9 +130,8 @@ bool describeState(JsonObject &json, const Shown &shown)
 #ifndef NO_WIREGUARD
     json.flag("vpn", wireguard_active());
 #endif
-#ifdef PPPOS
-    json.flag("ppp", PPP.connected());
-#endif
+    if constexpr (feature::pppos)
+        json.flag("ppp", network::pppConnected());
     if constexpr (feature::mqtt)
         json.flag("mqtt", network::mqttConnected());
     return true;

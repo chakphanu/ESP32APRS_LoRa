@@ -15,4 +15,10 @@ inline constexpr bool logFile = true;
 inline constexpr bool logFile = false;
 #endif
 
+#ifdef PPPOS
+inline constexpr bool pppos = true;
+#else
+inline constexpr bool pppos = false;
+#endif
+
 } // namespace fw::feature

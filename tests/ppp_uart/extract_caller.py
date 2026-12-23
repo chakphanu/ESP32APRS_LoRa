@@ -7,19 +7,15 @@ source = Path("../../src/network/wifi.cpp").read_text()
 handler = Path("../../src/network/events.cpp").read_text()
 task = source.split("void taskNetwork(void *pvParameters)", 1)[1]
 
-boot = task.split("pppStatus.gateway = 0;", 1)[1].split("#endif", 1)[0]
 declaration = "PppRestart pppRestart;"
-if declaration in boot:
-    boot = boot.replace(declaration, "")
-else:
-    declaration = ""
+boot = task.split(declaration, 1)[1].split("\n\n", 1)[0]
+boot = boot.replace("if constexpr (fw::feature::pppos)", "")
 
-before_service, after_service = task.split("pppRestart.service();", 1)
-service = before_service.rsplit("#ifdef PPPOS", 1)[1] + "pppRestart.service();" + after_service.split("#endif", 1)[0]
+assert "pppRestart.service();" in task
+service = "pppRestart.service();"
 
-before_ping = task.split('log_d("Ping PPP to ', 1)[0]
-ping = task[before_ping.rindex("#ifdef PPPOS"):].split("#endif", 1)[0]
-ping = ping.removeprefix("#ifdef PPPOS")
+assert "checkModemLink(pppRestart, wifiFlag);" in task
+ping = source.split("void checkModemLink(PppRestart &pppRestart, bool wifiAnswered)\n{", 1)[1].split("\n}\n", 1)[0]
 
 event = handler.split("case ARDUINO_EVENT_PPP_LOST_IP:", 1)[1].split(
     "case ARDUINO_EVENT_PPP_DISCONNECTED:", 1
@@ -36,7 +32,7 @@ void callerService() {{
 {service}
 }}
 void callerPing() {{
-    bool wifiFlag = false, pppFlag = false;
+    const bool wifiAnswered = false;
 {ping}
 }}
 void callerLostIp() {{
