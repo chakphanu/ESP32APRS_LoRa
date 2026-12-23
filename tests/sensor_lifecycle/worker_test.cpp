@@ -8,6 +8,7 @@
 #include "config_persistence.h"
 #include "sensors/lifecycle.h"
 #include "sensors/snapshot.h"
+int64_t esp_timer_get_time() { return int64_t(millis()) * 1000; }
 
 #include "../../include/sensor.h"
 #include "../../src/sensors/devices.h"

@@ -20,6 +20,7 @@
 #include "wireguard_vpn.h"
 #include "display/present.h"
 #include <Arduino.h>
+#include <esp_timer.h>
 #include <ESPAsyncWebServer.h>
 #include <radio_status.h>
 #include <cstring>
@@ -188,6 +189,8 @@ bool describeSensors(JsonObject &json, const Shown &)
     // The usual address of a BME280 or BMP280 on this board.
     json.number("bme_address", board::profile.bmeAddress);
     const uint32_t now = millis();
+    // Seconds, not millis(): a sensor can stay missing for more than 49.7 days.
+    const uint32_t uptimeS = static_cast<uint32_t>(esp_timer_get_time() / 1000000);
     json.beginList("sensors");
     for (unsigned i = 0; i < SENSOR_NUMBER; ++i)
     {
@@ -200,7 +203,7 @@ bool describeSensors(JsonObject &json, const Shown &)
         json.number("digits", monitor.labels[i].digits);
         json.real("value", known, row.sample);
         json.real("average", monitor.averageValid(i), row.average);
-        json.real("age", known, (now - row.sampledMs) / 1000, 0);
+        json.real("age", known, uptimeS - row.sampledS, 0);
         json.flag("old", monitor.sampleOld(i, now));
         json.flag("unlikely", monitor.sampleUnlikely(i));
         json.flag("served", monitor.labels[i].served);

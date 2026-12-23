@@ -26,6 +26,7 @@
 
 std::vector<Event> events;
 unsigned long now_ms = 0, stop_ms = 0;
+int64_t esp_timer_get_time() { return int64_t(now_ms) * 1000; }
 void (*delay_hook)() = nullptr;
 Semaphore lock0{0}, lock1{1};
 SemaphoreHandle_t testMutex0 = &lock0, testMutex1 = &lock1;
@@ -1581,6 +1582,7 @@ bool snapshotTransaction()
         after.value.hasAverage(1) && after.value.rows[1].sample == 7 &&
         after.value.rows[1].average == 7 && after.value.rows[1].sampleSeq == 1 &&
         after.value.rows[1].sampledMs == now_ms &&
+        after.value.rows[1].sampledS == now_ms / 1000 &&
         after.value.rows[1].averagedMs == now_ms && after.value.rows[0].sampleSeq == 0;
     before = after;
     ok &= !finishMeasurement(ticket, 1, false);

@@ -5,6 +5,7 @@
 #include "sensors/lifecycle.h"
 #include <Arduino.h>
 #include <atomic>
+#include <esp_timer.h>
 
 namespace fw::sensor {
 namespace {
@@ -14,6 +15,7 @@ constexpr uint16_t allRows = (uint32_t{1} << SENSOR_NUMBER) - 1;
 struct RowIdentity {
     uint32_t sampleSeq = 0;
     uint32_t sourceEpoch = 1;
+    uint32_t sampledS = 0; // Uptime of the newest sample.
 };
 
 fw::data::Latest<Readings> latest;
@@ -86,9 +88,13 @@ void recordSnapshotRead(const ReadChanges &changes)
     const uint16_t changed = changes.applied | changes.invalidated | changes.missing;
     if (!changed)
         return;
+    const uint32_t uptimeS = static_cast<uint32_t>(esp_timer_get_time() / 1000000);
     for (int row = 0; row < SENSOR_NUMBER; ++row)
         if (changes.applied & (uint16_t{1} << row))
+        {
             increment(identities[row].sampleSeq);
+            identities[row].sampledS = uptimeS;
+        }
     averagedRows = (averagedRows & ~changes.invalidated) | changes.averaged;
     dirtyRows |= changed;
     dirty = true;
@@ -118,6 +124,7 @@ void flushSnapshots()
                 dest.missing = source.missing;
                 dest.sampleSeq = identities[row].sampleSeq;
                 dest.sourceEpoch = identities[row].sourceEpoch;
+                dest.sampledS = identities[row].sampledS;
                 if (source.visable)
                     out.visible |= bit;
                 else

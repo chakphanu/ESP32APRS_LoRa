@@ -211,12 +211,23 @@ static void testSensors()
     readings.value.rows[0] = {0, 9, 5000u - 40001u, 0, 1, 1, 10, false}; // the clock wrapped in between
     readings.value.rows[1] = {101325.125, 101300.5, 4999, 0, 1, 1, 10, false};
     readings.value.rows[3] = {77, 77, 1, 1, 1, 1, 10, false};
+    // The uptime is 3 s here, so these samples are 40 s old and new.
+    readings.value.rows[0].sampledS = 3u - 40u;
+    readings.value.rows[1].sampledS = 3;
     const std::string text = get("/api/v1/sensors");
     assert(has(text, "{\"bme_address\":118,\"sensors\":[{\"enabled\":true,\"name\":\"Temp <b>\",\"unit\":\"C\",\"digits\":2,\"value\":0,\"average\":null,\"age\":40,\"old\":true,\"unlikely\":false,\"served\":true,\"type\":6,\"note\":0},"
                      "{\"enabled\":true,\"name\":\"\",\"unit\":\"\",\"digits\":2,\"value\":101325.125,\"average\":101300.5,\"age\":0,\"old\":false,\"unlikely\":true,\"served\":true,\"type\":8,\"note\":4},"
                      "{\"enabled\":true,\"name\":\"\",\"unit\":\"\",\"digits\":2,\"value\":null,\"average\":null,\"age\":null,\"old\":false,\"unlikely\":false,\"served\":false,\"type\":0,\"note\":0},"
                      "{\"enabled\":false,\"name\":\"\",\"unit\":\"\",\"digits\":2,\"value\":null,"));
     assert(!has(text, "77"));
+    // Missing for 50 days: millis() has wrapped, the age goes on.
+    const auto recent = readings.value.rows[0];
+    constexpr uint32_t days50 = 50u * 86400u;
+    readings.value.rows[0].sampledMs = 5000u - static_cast<uint32_t>(days50 * 1000ull);
+    readings.value.rows[0].sampledS = 3u - days50;
+    readings.value.rows[0].missing = true;
+    assert(has(get("/api/v1/sensors"), "\"age\":4320000,\"old\":true"));
+    readings.value.rows[0] = recent;
     for (const auto status : {fw::data::ReadStatus::Empty, fw::data::ReadStatus::Busy, fw::data::ReadStatus::ConfigChanged})
     {
         sensorStatus = status;

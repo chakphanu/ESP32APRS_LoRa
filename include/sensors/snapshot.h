@@ -15,6 +15,7 @@ struct Observation {
     uint16_t sampleSeconds; // Period when the sample was taken.
     bool atLimit;
     bool missing = false;
+    uint32_t sampledS = 0; // Uptime of the sample: the age of a missing one outlives millis().
 
     bool overdue(uint32_t nowMs) const {
         return missing || sampleOverdue(nowMs - sampledMs, sampleSeconds);

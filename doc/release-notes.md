@@ -4,6 +4,11 @@ What changes for users, and what to check after an update. Newest first.
 
 ## Unreleased
 
+### The age of a sensor value on the web page
+
+The age on the sensor page began again from 0 after 49.7 days for a sensor that had stopped
+answering. It now keeps counting.
+
 ### A frame to send dropped at SF12 with a narrow bandwidth
 
 At SF12 and 31 kHz or less the longest frame takes about a minute, and a frame to send that
