@@ -255,7 +255,7 @@ void startVpnOverModem()
 void checkModemLink(PppRestart &pppRestart, bool wifiAnswered)
 {
     bool pppAnswered = false;
-    const int16_t pppController = fw::settings::serialSettings().pppUart;
+    const int16_t pppController = fw::settings::serialSettings().externalUart;
     if (pppController >= 0)
     {
         if (PPP.connected())
@@ -383,7 +383,7 @@ void taskNetwork(void *pvParameters)
     resetPppStatus();
     PppRestart pppRestart;
     if constexpr (fw::feature::pppos)
-        pppRestart.request(fw::settings::serialSettings().pppUart);
+        pppRestart.request(fw::settings::serialSettings().externalUart);
 
     if (modemEnabled() || (wifiMode & WIFI_AP_STA_FIX))
         webService();

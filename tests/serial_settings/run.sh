@@ -41,15 +41,16 @@ import sys
 out = Path(sys.argv[1])
 setup = Path("../../src/main.cpp").read_text().split("void setup()\n{", 1)[1].split("void loop()\n{", 1)[0]
 calls = re.findall(
-    r"(checkFactoryResetButton\(BootReason\)|fw::settings::publishSerialSettings\(\)|initUarts\(\));",
+    r"(checkFactoryResetButton\(BootReason\)|fw::settings::publishSerialSettings\(\)|initUarts\(fw::network::modemClaim\(\)\));",
     setup,
 )
 assert calls == [
     "checkFactoryResetButton(BootReason)",
     "fw::settings::publishSerialSettings()",
-    "initUarts()",
+    "initUarts(fw::network::modemClaim())",
 ], calls
-assert setup.index("initUarts();") < setup.index("startBootTasks();")
+assert setup.index("initUarts(") < setup.index("startBootTasks();")
+calls[-1] = "initUarts()"  # The harness looks at what the bus owner would see.
 (out / "boot.inc").write_text("\n".join(call + ";" for call in calls) + "\n")
 inputs = Path("../../src/app/input.cpp").read_text()
 reset = re.search(r"^void checkFactoryResetButton\(int BootReason\)\n\{.*?^\}", inputs, re.M | re.S)

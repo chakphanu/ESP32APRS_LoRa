@@ -45,7 +45,7 @@ static bool equal(const SerialSettings &a, const SerialSettings &b)
            a.atChannel == b.atChannel &&
            a.gnssChannel == b.gnssChannel &&
            a.modbusChannel == b.modbusChannel &&
-           a.pppUart == b.pppUart;
+           a.externalUart == b.externalUart;
 }
 
 constexpr SerialSettings first{
@@ -88,8 +88,8 @@ static void setRevision(Configuration &settings, const SerialSettings &revision)
     settings.modbus_enable = revision.modbusChannel != 0;
     settings.modbus_channel = settings.modbus_enable ? revision.modbusChannel : -1;
 #ifdef PPPOS
-    settings.ppp_enable = revision.pppUart != -1;
-    settings.ppp_serial = settings.ppp_enable ? revision.pppUart : 2;
+    settings.ppp_enable = revision.externalUart != -1;
+    settings.ppp_serial = settings.ppp_enable ? revision.externalUart : 2;
 #endif
 }
 
@@ -135,7 +135,7 @@ static void testLiveEdit()
             config.ppp_enable = true;
             config.ppp_serial = value;
         }
-        assert(serialSettings().pppUart == value);
+        assert(serialSettings().externalUart == value);
     }
 #endif
 

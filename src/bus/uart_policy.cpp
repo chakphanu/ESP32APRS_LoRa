@@ -25,8 +25,8 @@ constexpr UartUse roleUse(SerialRole role) noexcept
         return UartUse::Gnss;
     case SerialRole::Modbus:
         return UartUse::Modbus;
-    case SerialRole::Ppp:
-        return UartUse::Ppp;
+    case SerialRole::External:
+        return UartUse::External;
     }
     return UartUse::None;
 }
@@ -62,8 +62,8 @@ UartUse requestedUse(SerialEndpoint endpoint, const RequestedSerialRoutes &route
 {
     if (!physicalUart(endpoint))
         return UartUse::None;
-    if (routes.ppp == endpoint)
-        return UartUse::Ppp;
+    if (routes.external == endpoint)
+        return UartUse::External;
 
     const bool terminal = routes.at == endpoint || routes.tnc == endpoint;
     const bool gnss = routes.gnss == endpoint;
@@ -102,7 +102,7 @@ bool validProfile(const UartReservation &request) noexcept
     if (!validPins(pins) || (pins.rx == -1 && pins.tx == -1))
         return false;
     switch (request.use) {
-    case UartUse::Ppp:
+    case UartUse::External:
         return hasBoth(pins);
     case UartUse::Modbus:
         return hasBoth(pins) && pins.aux == -1;
@@ -238,7 +238,7 @@ UartReason UartPolicy::borrow(const UartBorrowRequest &request, const UartObserv
     if (request.endpoint != endpoint_)
         return UartReason::InvalidEndpoint;
     const UartUse use = roleUse(request.role);
-    if (use == UartUse::None || use == UartUse::Ppp)
+    if (use == UartUse::None || use == UartUse::External)
         return UartReason::RoleConflict;
     if (state() != UartState::Ready)
         return UartReason::NotReady;

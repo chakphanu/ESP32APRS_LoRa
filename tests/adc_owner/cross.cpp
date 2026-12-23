@@ -108,7 +108,7 @@ const char *perimanGetPinBusExtraType(uint8_t p) { checkPin(p); return pins[p].t
 bool perimanSetPinBusExtraType(uint8_t p, const char *tag) { checkPin(p); pins[p].tag = tag; return true; }
 SerialSettings defaults() {
     SerialSettings s{};
-    s.pppUart = -1;
+    s.externalUart = -1;
     for (auto &u : s.uart) u = {9600, -1, -1, false};
     return s;
 }

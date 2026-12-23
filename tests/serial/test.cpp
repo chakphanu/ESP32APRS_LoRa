@@ -84,7 +84,7 @@ using fw::bus::UartDirection;
 SerialStatus portStatus[static_cast<int>(SerialEndpoint::Tcp) + 1];
 unsigned permissions;
 unsigned initializationCalls;
-fw::bus::PppWiring initialWiring;
+fw::bus::ExternalUart initialWiring;
 uint64_t initialPins;
 unsigned timeoutCalls;
 bool settingsAvailable = true;
@@ -294,7 +294,7 @@ fw::bus::SerialPort fw::bus::serialPort(const fw::settings::SerialSettings &s, S
     return {status == SerialStatus::Ready ? port : nullptr, endpoint, status};
 }
 
-void fw::bus::initializeUarts(const fw::settings::SerialSettings &s, uint64_t pins, PppWiring wiring)
+void fw::bus::initializeUarts(const fw::settings::SerialSettings &s, uint64_t pins, ExternalUart wiring)
 {
     ++initializationCalls;
     initialPins = pins;
@@ -765,13 +765,10 @@ static void checkInitialization()
     config.ppp_serial_baudrate = 921600;
 #endif
     fw::settings::publishSerialSettings();
-    initUarts();
+    constexpr fw::bus::ExternalUart claim{6, 7, 8, 921600};
+    initUarts(claim);
     assert(initializationCalls == 1 && initialPins == (uint64_t{1} << 42));
-#ifdef PPPOS
-    assert(initialWiring.rx == 6 && initialWiring.tx == 7 && initialWiring.reset == 8 && initialWiring.baud == 921600);
-#else
-    assert(initialWiring.rx == -1 && initialWiring.tx == -1 && initialWiring.reset == -1 && initialWiring.baud == 0);
-#endif
+    assert(initialWiring.rx == 6 && initialWiring.tx == 7 && initialWiring.aux == 8 && initialWiring.baud == 921600);
     for (int channel = 1; channel <= 4; ++channel)
     {
         run(4, channel, {{""}}, {}, 0);

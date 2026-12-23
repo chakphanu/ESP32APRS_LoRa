@@ -15,7 +15,7 @@ struct UartSettings
 // Requested settings, independent of routing validation and driver readiness.
 // UART indices are physical port numbers, including on two-port targets.
 // GNSS and Modbus use channel 0 when disabled; otherwise preserve their
-// signed channel. PPP uses -1 when disabled or omitted from the build, and
+// signed channel. The external port uses -1 when disabled or omitted from the build, and
 // preserves the full unsigned configuration value when enabled.
 struct SerialSettings
 {
@@ -26,7 +26,7 @@ struct SerialSettings
     uint8_t atChannel;
     int8_t gnssChannel;
     int8_t modbusChannel;
-    int16_t pppUart;
+    int16_t externalUart;
 };
 
 // Read the last complete publication without acquiring the configuration mutex.

@@ -5,7 +5,7 @@
 
 namespace fw::bus {
 
-enum class UartUse : uint8_t { None, Terminal, Gnss, Modbus, Ppp, Conflict };
+enum class UartUse : uint8_t { None, Terminal, Gnss, Modbus, External, Conflict };
 
 // Only enabled, resolved routes are included. Disabled routes are left empty.
 struct RequestedSerialRoutes {
@@ -13,7 +13,7 @@ struct RequestedSerialRoutes {
     SerialEndpoint tnc = SerialEndpoint::Disabled;
     SerialEndpoint gnss = SerialEndpoint::Disabled;
     SerialEndpoint modbus = SerialEndpoint::Disabled;
-    SerialEndpoint ppp = SerialEndpoint::Disabled;
+    SerialEndpoint external = SerialEndpoint::Disabled;
 };
 
 UartUse requestedUse(SerialEndpoint endpoint, const RequestedSerialRoutes &routes) noexcept;
@@ -21,7 +21,7 @@ UartUse requestedUse(SerialEndpoint endpoint, const RequestedSerialRoutes &route
 struct UartPins {
     int8_t rx = -1;
     int8_t tx = -1;
-    int8_t aux = -1; // PPP reset in a UART profile; DE in an external pin claim.
+    int8_t aux = -1; // Reset line in the profile of an external port; DE in an external pin claim.
 };
 
 bool validPins(UartPins pins) noexcept;
@@ -90,7 +90,7 @@ public:
     constexpr UartState state() const noexcept { return machine_.state(); }
     UartSnapshot snapshot() const noexcept;
 
-    // Reserve before any hardware action. PPP must be reserved before ordinary
+    // Reserve before any hardware action. The external port must be reserved before ordinary
     // UARTs. Conflict is never reserved. Repeated identical reservations are safe.
     fsm::Outcome reserve(const UartReservation &request, uint32_t nowMs) noexcept;
 
@@ -104,7 +104,7 @@ public:
 
     // Grant one HardwareSerial stream use. The first borrower of an unclaimed
     // port must match the sole selected group in the current settings snapshot.
-    // Successful repeated borrows need no FSM dispatch. PPP is never a stream.
+    // Successful repeated borrows need no FSM dispatch. The external port is never a stream.
     // A lost or unverified approved mapping takes precedence over request errors.
     UartReason borrow(const UartBorrowRequest &request, const UartObservation &observed,
                       uint32_t nowMs) noexcept;

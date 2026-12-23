@@ -19,7 +19,7 @@ static_assert(resolveSerialRoute(SerialRole::Gnss, 3, kSerialTarget) ==
 static_assert(resolveSerialRoute(SerialRole::Gnss, 4, kSerialTarget) == SerialEndpoint::Tcp);
 static_assert(resolveSerialRoute(SerialRole::Modbus, 3, kSerialTarget) ==
               (SOC_UART_HP_NUM > 2 ? SerialEndpoint::Uart2 : SerialEndpoint::Unsupported));
-static_assert(resolveSerialRoute(SerialRole::Ppp, 2, kSerialTarget) ==
+static_assert(resolveSerialRoute(SerialRole::External, 2, kSerialTarget) ==
               (SOC_UART_HP_NUM > 2 ? SerialEndpoint::Uart2 : SerialEndpoint::Unsupported));
 
 int main() {}

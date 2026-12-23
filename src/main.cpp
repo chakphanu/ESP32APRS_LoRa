@@ -48,6 +48,7 @@
 #include "network/link.h"
 #include "network/wifi.h"
 #include "network/ppp.h"
+#include "network/ppp_uart.h"
 #include "network/wifi_state.h"
 #ifdef MQTT
 #include <PubSubClient.h>
@@ -373,7 +374,7 @@ void setup()
     initBootDisplay(BootReason);
     checkFactoryResetButton(BootReason);
     fw::settings::publishSerialSettings();
-    initUarts();
+    initUarts(fw::network::modemClaim());
     if (!fw::board::initializeAdc())
         log_e("ADC owner initialization failed");
     fw::board::initializeDigitalInputs();

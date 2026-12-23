@@ -214,22 +214,8 @@ void taskSerial(void *pvParameters)
     }
 }
 
-namespace {
-
-#ifdef PPPOS
-fw::bus::PppWiring modemWiring()
-{
-    return {config.ppp_rx_gpio, config.ppp_tx_gpio, config.ppp_rst_gpio,
-            static_cast<uint32_t>(config.ppp_serial_baudrate)};
-}
-#else
-fw::bus::PppWiring modemWiring() { return {}; }
-#endif
-
-} // namespace
-
-void initUarts()
+void initUarts(const fw::bus::ExternalUart &external)
 {
     const auto selected = fw::settings::serialSettings();
-    fw::bus::initializeUarts(selected, fw::board::reservedSerialPins(), modemWiring());
+    fw::bus::initializeUarts(selected, fw::board::reservedSerialPins(), external);
 }

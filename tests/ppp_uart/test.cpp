@@ -21,9 +21,9 @@ PPPClass PPP;
 
 namespace {
 
-using fw::bus::PppWiring;
-constexpr PppWiring wiring{17, 18, 19, 460800};
-PppWiring reserved = wiring;
+using fw::bus::ExternalUart;
+constexpr ExternalUart wiring{17, 18, 19, 460800};
+ExternalUart reserved = wiring;
 constexpr int controller = 1;
 constexpr const char *resetTag = "PPP_MODEM_RST";
 constexpr const char *sampleApn = "unit.invalid";
@@ -98,7 +98,7 @@ void prepare()
     config.ppp_serial = controller;
     config.ppp_rx_gpio = wiring.rx;
     config.ppp_tx_gpio = wiring.tx;
-    config.ppp_rst_gpio = wiring.reset;
+    config.ppp_rst_gpio = wiring.aux;
     config.ppp_rst_active = true;
     config.ppp_rst_delay = 500;
     config.ppp_serial_baudrate = wiring.baud;
@@ -163,7 +163,7 @@ SerialSettings serialSettings()
 {
     assert(!settingsHeld);
     SerialSettings settings{};
-    settings.pppUart = publishedController;
+    settings.externalUart = publishedController;
     return settings;
 }
 
@@ -171,11 +171,14 @@ SerialSettings serialSettings()
 
 namespace fw::bus {
 
-bool pppWiringApproved(int uart, PppWiring candidate, bool requireStopped)
+bool externalUartApproved(int uart, ExternalUart candidate, bool requireStopped)
 {
     assert(!settingsHeld);
+    // The claim names the modem stack as the owner of the pins.
+    assert(candidate.driver == &PPP && candidate.rxType == ESP32_BUS_TYPE_PPP_RX &&
+           candidate.txType == ESP32_BUS_TYPE_PPP_TX && !strcmp(candidate.auxTag, "PPP_MODEM_RST"));
     if (uart != controller || candidate.rx != reserved.rx ||
-        candidate.tx != reserved.tx || candidate.reset != reserved.reset ||
+        candidate.tx != reserved.tx || candidate.aux != reserved.aux ||
         candidate.baud != reserved.baud || rejectEnd ||
         (requireStopped && (rejectStopped || modemRunning)))
         return false;
@@ -185,9 +188,9 @@ bool pppWiringApproved(int uart, PppWiring candidate, bool requireStopped)
         if (state.type != ESP32_BUS_TYPE_INIT && state.bus != &PPP)
             return false;
     }
-    if (candidate.reset >= 0)
+    if (candidate.aux >= 0)
     {
-        const auto &state = pins[candidate.reset];
+        const auto &state = pins[candidate.aux];
         if (state.type != ESP32_BUS_TYPE_INIT &&
             !(state.type == ESP32_BUS_TYPE_GPIO && state.tag &&
               strcmp(state.tag, resetTag) == 0))
@@ -211,7 +214,7 @@ void delay(unsigned long ms)
     timeMs += ms;
     if (loseResetOnDelay)
     {
-        pins[wiring.reset] = {ESP32_BUS_TYPE_UART_RX, &pins, nullptr};
+        pins[wiring.aux] = {ESP32_BUS_TYPE_UART_RX, &pins, nullptr};
         loseResetOnDelay = false;
     }
 }
@@ -219,7 +222,7 @@ void delay(unsigned long ms)
 void pinMode(int pin, int mode)
 {
     record("pinMode");
-    assert(pin >= 0 && pin == reserved.reset && mode == OUTPUT);
+    assert(pin >= 0 && pin == reserved.aux && mode == OUTPUT);
     ++resetCount;
     if (!failResetClaim)
         pins[pin] = {ESP32_BUS_TYPE_GPIO, reinterpret_cast<void *>(pin + 1), nullptr};
@@ -228,7 +231,7 @@ void pinMode(int pin, int mode)
 void digitalWrite(int pin, bool level)
 {
     record("digitalWrite");
-    assert(pin == reserved.reset);
+    assert(pin == reserved.aux);
     assert(pins[pin].type == ESP32_BUS_TYPE_GPIO && pins[pin].tag &&
            strcmp(pins[pin].tag, resetTag) == 0);
     assert(level == (writeCount % 2 == 0));
@@ -320,7 +323,7 @@ bool PPPClass::setPin(const char *pin)
 void PPPClass::setResetPin(int8_t pin, bool active, uint32_t ms)
 {
     record("setResetPin");
-    assert(pin == reserved.reset && active && ms == 500);
+    assert(pin == reserved.aux && active && ms == 500);
     _pin_rst = pin;
 }
 
@@ -621,7 +624,7 @@ int main(int argc, char **argv)
     else if (scenario == "post_end")
         rejectStopped = true;
     else if (scenario == "no_reset")
-        reserved.reset = config.ppp_rst_gpio = -1;
+        reserved.aux = config.ppp_rst_gpio = -1;
     else if (scenario == "reset_claim")
         failResetClaim = true;
     else if (scenario == "reset_tag")

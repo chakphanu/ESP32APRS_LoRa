@@ -89,7 +89,7 @@ for path in sorted((root / "tests").rglob("*")):
 
 # A feature of platformio.ini whose conditions have left the function bodies. What remains
 # are declarations, tables, includes and whole definitions; the number must not grow.
-feature_limits = {"MQTT": 17, "LOG_FILE": 16, "PPPOS": 23, "BLUETOOTH": 15, "RF2": 31, "SDCARD": 12, "NO_WIREGUARD": 5, "FW_HAS_FAN": 6}
+feature_limits = {"MQTT": 17, "LOG_FILE": 16, "PPPOS": 20, "BLUETOOTH": 15, "RF2": 31, "SDCARD": 12, "NO_WIREGUARD": 5, "FW_HAS_FAN": 6}
 feature_conditions = 0
 for feature, limit in feature_limits.items():
     condition = re.compile(rf'^[ \t]*#[ \t]*(?:if|ifdef|ifndef|elif)\b.*\b{feature}\b', re.MULTILINE)
@@ -99,6 +99,13 @@ for feature, limit in feature_limits.items():
     if count > limit:
         print(f"{count} conditions on {feature}, at most {limit}: call a stub or use include/core/features.h")
         feature_conditions += 1
+
+# A generic layer does not know a feature: a driver outside the bus is data to it.
+for directory in ("src/bus", "include/bus"):
+    for path in sorted((root / directory).rglob("*")):
+        if path.is_file() and re.search(r'PPP|[Pp]pp(?![a-z])', path.read_text(encoding="utf-8", errors="replace")):
+            print(f"{path.relative_to(root)}: the bus names the modem, see bus/uart.h ExternalUart")
+            feature_conditions += 1
 
 print(f"Domain layout: {inc_files} production .inc files, "
       f"{implementation_includes} implementation includes, "

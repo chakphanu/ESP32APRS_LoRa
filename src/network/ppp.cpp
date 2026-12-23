@@ -5,6 +5,7 @@
 #include "config.h"
 #include "config_persistence.h"
 #include "bus/uart.h"
+#include "network/ppp_uart.h"
 #include <PPP.h>
 #include <esp32-hal-periman.h>
 #include <cstring>
@@ -21,7 +22,7 @@ std::atomic<uint32_t> restartDeadline{0};
 
 struct PppStartSettings
 {
-    fw::bus::PppWiring wiring;
+    fw::bus::ExternalUart wiring;
     uint8_t controller;
     bool resetActive;
     uint16_t resetDelay;
@@ -42,7 +43,7 @@ bool resetClaimed(int pin)
 
 bool resetModem(const PppStartSettings &request)
 {
-    const int pin = request.wiring.reset;
+    const int pin = request.wiring.aux;
     if (pin >= 0)
     {
         pinMode(pin, OUTPUT);
@@ -67,7 +68,7 @@ void cleanupFailedStart(const PppStartSettings &request)
     // Both PPP implementations retain pin numbers even after a partial
     // setPins failure. end() clears those pins, including a failed claim.
     // Keep the reservation and defer cleanup if any pin has another owner.
-    if (fw::bus::pppWiringApproved(request.controller, request.wiring))
+    if (fw::bus::externalUartApproved(request.controller, request.wiring))
         PPP.end();
 }
 
@@ -79,6 +80,13 @@ void printModemReply(const char *command)
 }
 
 } // namespace
+
+fw::bus::ExternalUart fw::network::modemClaim()
+{
+    return {config.ppp_rx_gpio, config.ppp_tx_gpio, config.ppp_rst_gpio,
+            static_cast<uint32_t>(config.ppp_serial_baudrate),
+            ESP32_BUS_TYPE_PPP_RX, ESP32_BUS_TYPE_PPP_TX, &PPP, resetTag};
+}
 
 void deferPppRestart(uint32_t delayMs)
 {
@@ -101,7 +109,7 @@ void PppRestart::request(int16_t controller)
 
 void PppRestart::service()
 {
-    const int16_t controller = fw::settings::serialSettings().pppUart;
+    const int16_t controller = fw::settings::serialSettings().externalUart;
     if (pendingController_ >= 0)
     {
         if (controller != pendingController_)
@@ -141,8 +149,7 @@ bool PPPOS_Start(int16_t expectedController)
         if (!config.ppp_enable || config.ppp_serial != expectedController)
             return true;
 
-        request.wiring = {config.ppp_rx_gpio, config.ppp_tx_gpio, config.ppp_rst_gpio,
-                          static_cast<uint32_t>(config.ppp_serial_baudrate)};
+        request.wiring = fw::network::modemClaim();
         request.controller = config.ppp_serial;
         request.resetActive = config.ppp_rst_active;
         request.resetDelay = config.ppp_rst_delay;
@@ -173,7 +180,7 @@ bool PPPOS_Start(int16_t expectedController)
               static_cast<unsigned long>((retryMs - (now - lastStartMs)) / 1000));
         return true;
     }
-    if (!fw::bus::pppWiringApproved(request.controller, request.wiring))
+    if (!fw::bus::externalUartApproved(request.controller, request.wiring))
     {
         log_d("PPP wiring not approved");
         return true;
@@ -182,7 +189,7 @@ bool PPPOS_Start(int16_t expectedController)
     startedSinceBoot = true;
     log_d("Starting the modem. It might take a while!");
     PPP.end();
-    if (!fw::bus::pppWiringApproved(request.controller, request.wiring, true))
+    if (!fw::bus::externalUartApproved(request.controller, request.wiring, true))
         return true;
 
     if (!PPP.setApn(request.apn) || !PPP.setPin(request.pin[0] != 0 ? request.pin : nullptr))
@@ -191,14 +198,14 @@ bool PPPOS_Start(int16_t expectedController)
         return true;
     }
 
-    if (!fw::bus::pppWiringApproved(request.controller, request.wiring, true) ||
+    if (!fw::bus::externalUartApproved(request.controller, request.wiring, true) ||
         !resetModem(request) ||
-        !fw::bus::pppWiringApproved(request.controller, request.wiring, true))
+        !fw::bus::externalUartApproved(request.controller, request.wiring, true))
         return true;
 
-    PPP.setResetPin(request.wiring.reset, request.resetActive, request.resetDelay);
+    PPP.setResetPin(request.wiring.aux, request.resetActive, request.resetDelay);
     if (!PPP.setPins(request.wiring.tx, request.wiring.rx) ||
-        !fw::bus::pppWiringApproved(request.controller, request.wiring, true) ||
+        !fw::bus::externalUartApproved(request.controller, request.wiring, true) ||
         perimanGetPinBus(request.wiring.tx, ESP32_BUS_TYPE_PPP_TX) != &PPP ||
         perimanGetPinBus(request.wiring.rx, ESP32_BUS_TYPE_PPP_RX) != &PPP)
     {
@@ -209,7 +216,7 @@ bool PPPOS_Start(int16_t expectedController)
     log_d("PPP Modem Init...");
     log_d("Using UART %d as PPP interface", request.controller);
     if (PPP.begin(modem, request.controller, 115200) &&
-        fw::bus::pppWiringApproved(request.controller, request.wiring))
+        fw::bus::externalUartApproved(request.controller, request.wiring))
     {
         log_d("PPP started successfully");
     }

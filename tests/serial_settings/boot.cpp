@@ -54,7 +54,7 @@ void initUarts()
     assert(config.ppp_enable);
     assert(config.ppp_serial == 2);
     const auto snapshot = serialSettings();
-    assert(snapshot.pppUart == 2);
+    assert(snapshot.externalUart == 2);
     assert(snapshot.uart[2].baud == 9600 && snapshot.uart[2].rx == 38);
 }
 

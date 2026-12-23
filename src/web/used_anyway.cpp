@@ -14,7 +14,7 @@ const char *usedAnyway(const char *key, unsigned row)
     {
         const auto serial = settings::serialSettings();
         // The modem has pins and a speed of its own. See admitGnssUart() for UART 1 and 2.
-        if (serial.pppUart == static_cast<int>(row))
+        if (serial.externalUart == static_cast<int>(row))
             return "modem";
         return row && serial.gnssChannel == static_cast<int>(row) + 1 ? "gnss" : nullptr;
     }

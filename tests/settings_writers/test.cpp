@@ -267,7 +267,7 @@ static bool gnssConflict(const fw::settings::SerialSettings &s)
             s.tncChannel == s.gnssChannel) ||
            s.atChannel == s.gnssChannel ||
            s.modbusChannel == s.gnssChannel ||
-           s.pppUart + 1 == s.gnssChannel;
+           s.externalUart + 1 == s.gnssChannel;
 }
 
 static SerialPort mockGnssPort(const fw::settings::SerialSettings &s, UartDirection direction,

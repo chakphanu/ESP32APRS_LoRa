@@ -27,11 +27,11 @@ SerialSettings serialSettings()
 
 namespace {
 
-// The UART of the modem, -1 without one.
+// The UART of a driver outside the bus, which is the modem; -1 without one.
 #ifdef PPPOS
-int16_t modemUart() { return config.ppp_enable ? static_cast<int16_t>(config.ppp_serial) : int16_t{-1}; }
+int16_t externalUart() { return config.ppp_enable ? static_cast<int16_t>(config.ppp_serial) : int16_t{-1}; }
 #else
-int16_t modemUart() { return -1; }
+int16_t externalUart() { return -1; }
 #endif
 
 } // namespace
@@ -53,7 +53,7 @@ void publishSerialSettings()
         config.at_cmd_uart,
         config.gnss_enable ? config.gnss_channel : int8_t{0},
         config.modbus_enable ? config.modbus_channel : int8_t{0},
-        modemUart(),
+        externalUart(),
     };
     const SerialGuard guard;
     published = next;

@@ -12,11 +12,17 @@ enum class SerialStatus : uint8_t {
     InvalidProfile, DirectionUnavailable
 };
 
-struct PppWiring {
+// A port that a driver outside this bus owns, such as the one of a network stack. The
+// pins are admitted while they are unused or already bound to that driver.
+struct ExternalUart {
     int8_t rx = -1;
     int8_t tx = -1;
-    int8_t reset = -1;
+    int8_t aux = -1; // A GPIO that the driver keeps, such as a reset line.
     uint32_t baud = 0;
+    int rxType = 0; // The peripheral_bus_type_t of each pin once the driver has it.
+    int txType = 0;
+    const void *driver = nullptr; // Its instance in the peripheral manager.
+    const char *auxTag = nullptr; // What the driver calls the GPIO it keeps.
 };
 
 struct SerialPort {
@@ -28,15 +34,16 @@ struct SerialPort {
     explicit operator bool() const { return stream != nullptr; }
 };
 
-// Setup only, before starting serial consumers. Reservations last until reboot.
-void initializeUarts(const settings::SerialSettings &, uint64_t reservedPins, PppWiring = {});
+// Setup only, before starting serial consumers. Reservations last until reboot. The port
+// of an external driver is reserved first, and no other user gets its controller.
+void initializeUarts(const settings::SerialSettings &, uint64_t reservedPins, ExternalUart = {});
 
-// Called by the PPP owner before teardown and again with requireStopped before
-// reset, setPins and begin. The network task serializes its own modem operations.
-bool pppWiringApproved(int controller, PppWiring wiring, bool requireStopped = false);
+// Called by the external driver before teardown and again with requireStopped before it
+// takes the pins. The driver serializes its own operations.
+bool externalUartApproved(int controller, ExternalUart wiring, bool requireStopped = false);
 
 // A stream may be used for one burst or frame; never cache it across settings
-// changes. PPP and Modbus have dedicated access paths.
+// changes. The external port and Modbus have dedicated access paths.
 SerialPort serialPort(const settings::SerialSettings &, SerialRole, UartDirection);
 SerialPort prepareGnssUart(const settings::SerialSettings &);
 

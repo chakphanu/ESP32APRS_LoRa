@@ -55,9 +55,9 @@ void routes()
     assert(requestedUse(uart2, routes) == UartUse::None);
     routes.modbus = resolveSerialRoute(SerialRole::Modbus, 2, usb);
     assert(requestedUse(uart1, routes) == UartUse::Conflict);
-    routes.ppp = resolveSerialRoute(SerialRole::Ppp, 1, usb);
-    assert(requestedUse(uart1, routes) == UartUse::Ppp);
-    routes.ppp = resolveSerialRoute(SerialRole::Ppp, 2, usb);
+    routes.external = resolveSerialRoute(SerialRole::External, 1, usb);
+    assert(requestedUse(uart1, routes) == UartUse::External);
+    routes.external = resolveSerialRoute(SerialRole::External, 2, usb);
     assert(requestedUse(uart1, routes) == UartUse::Conflict);
     routes.at = resolveSerialRoute(SerialRole::At, 4, usb);
     routes.gnss = resolveSerialRoute(SerialRole::Gnss, 4, usb);
@@ -227,7 +227,7 @@ void invalidRequestsStillObserveOwner()
     const UartBorrowRequest mismatches[] = {
         request(SerialRole::At, UartUse::Terminal, UartDirection::Tx, changedProfile),
         request(SerialRole::Gnss, UartUse::Gnss, UartDirection::Rx),
-        request(SerialRole::Ppp, UartUse::Ppp, UartDirection::RxTx),
+        request(SerialRole::External, UartUse::External, UartDirection::RxTx),
         request(SerialRole::At, UartUse::Terminal, UartDirection::Tx, serialProfile, uart0),
         request(SerialRole::At, UartUse::Terminal, static_cast<UartDirection>(255))
     };
@@ -284,19 +284,19 @@ void invalidRequestsStillObserveOwner()
 
 void pppAndPinClaims()
 {
-    constexpr UartReservation ppp{UartUse::Ppp, {{5, 6, 7}, 115200}};
+    constexpr UartReservation ppp{UartUse::External, {{5, 6, 7}, 115200}};
     UartPolicy bridge(uart2);
     UartPolicy serial(uart1);
     assert(bridge.reserve(ppp, 1) == Outcome::Changed);
     assert(bridge.requestStart(terminal, stopped(uart2), 2) == Outcome::Rejected);
     assert(bridge.requestStart(ppp, stopped(uart2), 3) == Outcome::Changed);
     assert(bridge.finishStart(false, stopped(uart2), 4) == Outcome::Changed);
-    assert(bridge.snapshot().reservation.use == UartUse::Ppp);
+    assert(bridge.snapshot().reservation.use == UartUse::External);
     assert(bridge.reserve(terminal, 5) == Outcome::Rejected);
     assert(bridge.requestStart(ppp, stopped(uart2), 6) == Outcome::Changed);
     const auto observed = running(uart2, ppp.profile, 115201);
     assert(bridge.finishStart(true, observed, 7) == Outcome::Changed);
-    assert(bridge.borrow(request(SerialRole::Ppp, UartUse::Ppp, UartDirection::RxTx, ppp.profile, uart2), observed, 8) == UartReason::RoleConflict);
+    assert(bridge.borrow(request(SerialRole::External, UartUse::External, UartDirection::RxTx, ppp.profile, uart2), observed, 8) == UartReason::RoleConflict);
     assert(bridge.borrow(request(SerialRole::Tnc, UartUse::Terminal, UartDirection::RxTx, ppp.profile, uart2), observed, 9) == UartReason::RoleConflict);
     assert(bridge.requestStart(ppp, stopped(uart2), 10) == Outcome::Changed);
     assert(bridge.state() == UartState::Starting);
@@ -317,9 +317,9 @@ void pppAndPinClaims()
     assert(!pinsOverlap(claimed, {-1, -1, -1}));
     assert(!pinsOverlap(claimed, {8, 9, 10}));
     assert(serial.state() == UartState::Closed);
-    assert(validProfile({UartUse::Ppp, {{5, 6, -1}, 115200}}));
-    assert(!validProfile({UartUse::Ppp, {{5, -1, 7}, 115200}}));
-    assert(!validProfile({UartUse::Ppp, {{5, 6, 5}, 115200}}));
+    assert(validProfile({UartUse::External, {{5, 6, -1}, 115200}}));
+    assert(!validProfile({UartUse::External, {{5, -1, 7}, 115200}}));
+    assert(!validProfile({UartUse::External, {{5, 6, 5}, 115200}}));
     assert(!validProfile({UartUse::Terminal, {{5, 6, 7}, 115200}}));
     assert(!validProfile({UartUse::Modbus, {{5, -1, -1}, 9600}}));
     assert(!validProfile({UartUse::Terminal, {{-1, -1, -1}, 9600}}));

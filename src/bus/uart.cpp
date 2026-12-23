@@ -10,10 +10,6 @@
 #include <freertos/FreeRTOS.h>
 #include <cstring>
 
-#ifdef PPPOS
-#include <PPP.h>
-#endif
-
 namespace fw::bus {
 namespace {
 
@@ -76,7 +72,7 @@ RequestedSerialRoutes routes(const settings::SerialSettings &s)
         resolveSerialRoute(SerialRole::Tnc, s.tncEnabled && s.tncMode >= 1 && s.tncMode <= 3 ? s.tncChannel : 0, kSerialTarget),
         resolveSerialRoute(SerialRole::Gnss, s.gnssChannel, kSerialTarget),
         resolveSerialRoute(SerialRole::Modbus, s.modbusChannel, kSerialTarget),
-        resolveSerialRoute(SerialRole::Ppp, s.pppUart, kSerialTarget)
+        resolveSerialRoute(SerialRole::External, s.externalUart, kSerialTarget)
     };
 }
 
@@ -87,7 +83,7 @@ SerialEndpoint routeFor(const RequestedSerialRoutes &r, SerialRole role)
     case SerialRole::Tnc: return r.tnc;
     case SerialRole::Gnss: return r.gnss;
     case SerialRole::Modbus: return r.modbus;
-    case SerialRole::Ppp: return r.ppp;
+    case SerialRole::External: return r.external;
     }
     return SerialEndpoint::Unsupported;
 }
@@ -97,9 +93,9 @@ UartProfile profileOf(const settings::UartSettings &s)
     return {{s.rx, s.tx, -1}, s.baud};
 }
 
-UartProfile profileOf(PppWiring w)
+UartProfile profileOf(ExternalUart w)
 {
-    return {{w.rx, w.tx, w.reset}, w.baud};
+    return {{w.rx, w.tx, w.aux}, w.baud};
 }
 
 bool sameProfile(UartProfile a, UartProfile b)
@@ -159,7 +155,7 @@ bool validWiring(int controller, const UartReservation &request)
         return false;
     if (!boardUseAllowed(request.use, p))
         return false;
-    if (request.use == UartUse::Ppp && request.profile.baud == 0)
+    if (request.use == UartUse::External && request.profile.baud == 0)
         return false;
 #if defined(SOC_UART_LP_NUM) && SOC_UART_LP_NUM > 0 && ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(3, 3, 6)
     if (controller >= SOC_UART_HP_NUM &&
@@ -176,11 +172,11 @@ bool fixedOverlap(UartPins p)
     return fixedPins & pinMask(p);
 }
 
-// Disabled UARTs with a terminal or Modbus setting cannot start on demand. The modem has
-// its own wiring, so the settings of its UART claim nothing.
+// Disabled UARTs with a terminal or Modbus setting cannot start on demand. An external
+// driver has its own wiring, so the settings of its UART claim nothing.
 bool requestedController(const settings::SerialSettings &s, int controller, UartUse use)
 {
-    return s.pppUart != controller &&
+    return s.externalUart != controller &&
            (s.uart[controller].enabled || (controller > 0 && use == UartUse::Gnss));
 }
 
@@ -404,8 +400,8 @@ SerialPort borrowHardware(int controller, SerialRole role, UartUse selectedUse,
         const auto snapshot = owner.policy.snapshot();
         approved = snapshot.reservation;
         if (snapshot.lifecycle.state != UartState::Ready) {
-            const bool conflict = approved.use == UartUse::Ppp ||
-                selectedUse == UartUse::Ppp || selectedUse == UartUse::Conflict;
+            const bool conflict = approved.use == UartUse::External ||
+                selectedUse == UartUse::External || selectedUse == UartUse::Conflict;
             return {nullptr, endpoint, conflict ? SerialStatus::Conflict : SerialStatus::NotReady};
         }
         if (terminalOnly && approved.use != UartUse::Terminal)
@@ -454,15 +450,19 @@ SerialPort borrow(const settings::SerialSettings &s, const RequestedSerialRoutes
                           direction, &profile);
 }
 
-#ifdef PPPOS
-bool pppPin(int pin, peripheral_bus_type_t type)
+// Unused, or bound to the external driver as the given type.
+bool externalPin(int pin, int type, const void *driver)
 {
     return perimanGetPinBusType(pin) == ESP32_BUS_TYPE_INIT ||
-           perimanGetPinBus(pin, type) == &PPP;
+           perimanGetPinBus(pin, static_cast<peripheral_bus_type_t>(type)) == driver;
 }
 
-bool pppPinsAdmitted(int controller, UartPins pins, bool requireStopped)
+bool externalPinsAdmitted(int controller, const ExternalUart &external, bool requireStopped)
 {
+    const UartPins pins = profileOf(external).pins;
+    const auto bound = [](int pin, int type) {
+        return perimanGetPinBus(pin, static_cast<peripheral_bus_type_t>(type));
+    };
     const bool stopped = !installed(controller);
     // Core setup can prebind UART0 before any driver is installed.
     const bool prebound = stopped && controller == 0 &&
@@ -470,44 +470,41 @@ bool pppPinsAdmitted(int controller, UartPins pins, bool requireStopped)
         uart_get_RxPin(0) == pins.rx && uart_get_TxPin(0) == pins.tx &&
         ownedPin(pins.rx, ESP32_BUS_TYPE_UART_RX, 0) &&
         ownedPin(pins.tx, ESP32_BUS_TYPE_UART_TX, 0);
-    if (!consoleSafe(controller, UartUse::Ppp, pins) ||
-        (!prebound && (!pppPin(pins.rx, ESP32_BUS_TYPE_PPP_RX) ||
-                       !pppPin(pins.tx, ESP32_BUS_TYPE_PPP_TX))))
+    if (!external.driver || !consoleSafe(controller, UartUse::External, pins) ||
+        (!prebound && (!externalPin(pins.rx, external.rxType, external.driver) ||
+                       !externalPin(pins.tx, external.txType, external.driver))))
         return false;
     if (!stopped && (requireStopped ||
-        perimanGetPinBus(pins.rx, ESP32_BUS_TYPE_PPP_RX) != &PPP ||
-        perimanGetPinBus(pins.tx, ESP32_BUS_TYPE_PPP_TX) != &PPP))
+        bound(pins.rx, external.rxType) != external.driver ||
+        bound(pins.tx, external.txType) != external.driver))
         return false;
     if (pins.aux == -1 || perimanGetPinBusType(pins.aux) == ESP32_BUS_TYPE_INIT)
         return true;
     const char *tag = perimanGetPinBusExtraType(pins.aux);
-    return perimanGetPinBusType(pins.aux) == ESP32_BUS_TYPE_GPIO && tag &&
-           std::strcmp(tag, "PPP_MODEM_RST") == 0;
+    return perimanGetPinBusType(pins.aux) == ESP32_BUS_TYPE_GPIO && tag && external.auxTag &&
+           std::strcmp(tag, external.auxTag) == 0;
 }
 
-// Before the other ports, so that none of them takes the pins of the modem.
-void reservePppAtBoot(int pppController, const PppWiring &ppp, uint32_t now)
+// Before the other ports, so that none of them takes its pins.
+void reserveExternalAtBoot(int controller, const ExternalUart &external, uint32_t now)
 {
-    if (pppController < 0)
+    if (controller < 0)
         return;
-    const UartReservation r{UartUse::Ppp, profileOf(ppp)};
+    const UartReservation r{UartUse::External, profileOf(external)};
     bool reserved = false;
-    if (validWiring(pppController, r) && !fixedOverlap(r.profile.pins)) {
+    if (validWiring(controller, r) && !fixedOverlap(r.profile.pins)) {
         UartPinExclusion claim(pinMask(r.profile.pins));
-        if (claim && pppPinsAdmitted(pppController, r.profile.pins, true)) {
+        if (claim && externalPinsAdmitted(controller, external, true)) {
             // Keep the temporary claim until the permanent reservation
             // is published. Admission above runs without ownerMux held.
             Guard lock;
-            reserved = owners[pppController].policy.reserve(r, now) == fsm::Outcome::Changed;
+            reserved = owners[controller].policy.reserve(r, now) == fsm::Outcome::Changed;
         }
     }
     if (!reserved) {
-        log_e("PPP UART%d wiring unavailable", pppController);
+        log_e("UART%d: the pins of the external driver are not free", controller);
     }
 }
-#else
-void reservePppAtBoot(int, const PppWiring &, uint32_t) {}
-#endif
 
 // Serialize the single ModbusMaster and reserve its transient DE pin together.
 bool reserveDe(const settings::SerialSettings &s, int pin)
@@ -569,7 +566,7 @@ UartPinExclusion::~UartPinExclusion()
     pins_.release(pins_.mask());
 }
 
-void initializeUarts(const settings::SerialSettings &s, uint64_t reservedPins, PppWiring ppp)
+void initializeUarts(const settings::SerialSettings &s, uint64_t reservedPins, ExternalUart external)
 {
     fixedPins = reservedPins;
     atTaskAtBoot = s.tncEnabled;
@@ -577,13 +574,13 @@ void initializeUarts(const settings::SerialSettings &s, uint64_t reservedPins, P
 #if ARDUINO_USB_CDC_ON_BOOT
     Serial.begin(115200);
 #endif
-    const int pppController = controllerOf(selected.ppp);
+    const int externalController = controllerOf(selected.external);
     const auto now = millis();
-    reservePppAtBoot(pppController, ppp, now);
+    reserveExternalAtBoot(externalController, external, now);
     UartReservation requested[controllerCount];
     bool candidate[controllerCount]{};
     for (int i = 0; i < controllerCount; ++i) {
-        if (i == pppController)
+        if (i == externalController)
             continue;
         auto use = requestedUse(endpointOf(i), selected);
         if (i == 0 && s.uart[0].enabled && !kSerialTarget.usbCdcOnBoot && use == UartUse::None)
@@ -600,7 +597,7 @@ void initializeUarts(const settings::SerialSettings &s, uint64_t reservedPins, P
     bool conflict[controllerCount]{};
     {
         Guard lock;
-        // Existing PPP and board claims take precedence over ordinary UARTs.
+        // Existing external and board claims take precedence over ordinary UARTs.
         for (int i = 0; i < controllerCount; ++i) {
             if (candidate[i] && overlapsOther(i, requested[i].profile.pins)) {
                 candidate[i] = false;
@@ -629,7 +626,7 @@ void initializeUarts(const settings::SerialSettings &s, uint64_t reservedPins, P
                 owners[0].policy.state() == UartState::Closed &&
                 uart1.lifecycle.state == UartState::Reserved &&
                 pins.rx == SOC_RX0 && pins.tx == SOC_TX0 &&
-                (s.pppUart < 0 || !pinsOverlap(pins, profileOf(ppp).pins));
+                (s.externalUart < 0 || !pinsOverlap(pins, profileOf(external).pins));
         }
     }
     // This can only authorize the core's actual prebound pair seen at boot.
@@ -637,7 +634,7 @@ void initializeUarts(const settings::SerialSettings &s, uint64_t reservedPins, P
     if (uart1OnUart0Pins && uart0TransferAllowed)
         uart0TransferAllowed = preboundUart0Pair();
     for (int i = 0; i < controllerCount; ++i) {
-        if (i == pppController)
+        if (i == externalController)
             continue;
         if (candidate[i] && !conflict[i] && s.uart[i].enabled) {
             if (start(i, requested[i], true) != SerialStatus::Ready)
@@ -648,27 +645,23 @@ void initializeUarts(const settings::SerialSettings &s, uint64_t reservedPins, P
     }
 }
 
-#ifdef PPPOS
-bool pppWiringApproved(int controller, PppWiring wiring, bool requireStopped)
+bool externalUartApproved(int controller, ExternalUart external, bool requireStopped)
 {
     if (controller < 0 || controller >= controllerCount)
         return false;
-    const auto profile = profileOf(wiring);
+    const auto profile = profileOf(external);
     {
         Guard lock;
         const auto approved = owners[controller].policy.snapshot().reservation;
-        if (approved.use != UartUse::Ppp || !sameProfile(approved.profile, profile))
+        if (approved.use != UartUse::External || !sameProfile(approved.profile, profile))
             return false;
     }
-    return pppPinsAdmitted(controller, profile.pins, requireStopped);
+    return externalPinsAdmitted(controller, external, requireStopped);
 }
-#else
-bool pppWiringApproved(int, PppWiring, bool) { return false; }
-#endif
 
 SerialPort serialPort(const settings::SerialSettings &s, SerialRole role, UartDirection direction)
 {
-    if (role == SerialRole::Modbus || role == SerialRole::Ppp)
+    if (role == SerialRole::Modbus || role == SerialRole::External)
         return {nullptr, SerialEndpoint::Unsupported, SerialStatus::Unsupported};
     const auto selected = routes(s);
     if (role == SerialRole::Tnc && selected.tnc != SerialEndpoint::Disabled &&

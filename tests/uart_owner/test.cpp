@@ -124,9 +124,14 @@ void *perimanGetPinBus(uint8_t p, peripheral_bus_type_t type) {
 const char *perimanGetPinBusExtraType(uint8_t p) { checkPin(p); return pins[p].tag; }
 bool perimanSetPinBusExtraType(uint8_t p, const char *tag) { checkPin(p); pins[p].tag = tag; return true; }
 bool perimanClearPinBus(uint8_t p) { clearPin(p); return true; }
+ExternalUart modem(int rx, int tx, int aux, uint32_t baud) {
+    return {static_cast<int8_t>(rx), static_cast<int8_t>(tx), static_cast<int8_t>(aux), baud,
+            ESP32_BUS_TYPE_PPP_RX, ESP32_BUS_TYPE_PPP_TX, &PPP, "PPP_MODEM_RST"};
+}
+
 SerialSettings defaults() {
     SerialSettings s{};
-    s.pppUart = -1;
+    s.externalUart = -1;
     for (auto &u : s.uart) u = {9600, -1, -1, false};
     return s;
 }
@@ -218,25 +223,25 @@ void firstFailure() {
 
 void ppp() {
     auto s = defaults();
-    s.pppUart = 1;
+    s.externalUart = 1;
     s.uart[1] = {9600, 5, 6, true};
     s.uart[0] = {9600, 10, 11, true};
-    PppWiring w{11, 12, 13, 921600};
+    ExternalUart w = modem(11, 12, 13, 921600);
     initializeUarts(s, 0, w);
-    assert(pppWiringApproved(1, w, true));
-    assert(!pppWiringApproved(0, w));
+    assert(externalUartApproved(1, w, true));
+    assert(!externalUartApproved(0, w));
     auto changed = w; changed.baud--;
-    assert(!pppWiringApproved(1, changed));
+    assert(!externalUartApproved(1, changed));
     assert(Serial1.begins == 0 && Serial0.begins == 0);
     pins[13].type = ESP32_BUS_TYPE_GPIO;
-    assert(!pppWiringApproved(1, w));
+    assert(!externalUartApproved(1, w));
     pins[13].tag = "PPP_MODEM_RST";
-    assert(pppWiringApproved(1, w));
+    assert(externalUartApproved(1, w));
     attach(11, ESP32_BUS_TYPE_PPP_RX, -1);
     attach(12, ESP32_BUS_TYPE_PPP_TX, -1);
     driver[1].installed = true;
-    assert(pppWiringApproved(1, w) && !pppWiringApproved(1, w, true));
-    s.pppUart = -1; s.gnssChannel = 2;
+    assert(externalUartApproved(1, w) && !externalUartApproved(1, w, true));
+    s.externalUart = -1; s.gnssChannel = 2;
     assert(!prepareGnssUart(s));
     assert(Serial1.begins == 0);
 }
@@ -245,12 +250,12 @@ void ppp() {
 void pppFailed() {
 #if SOC_UART_HP_NUM > 2
     auto s = defaults();
-    s.pppUart = 1;
+    s.externalUart = 1;
     s.uart[1] = {9600, 16, 17, true};
     s.uart[2] = {9600, 16, 17, false};
     s.gnssChannel = 3;
-    initializeUarts(s, 0, {11, 12, -1, 0});
-    assert(!pppWiringApproved(1, {11, 12, -1, 0}));
+    initializeUarts(s, 0, modem(11, 12, -1, 0));
+    assert(!externalUartApproved(1, modem(11, 12, -1, 0)));
     assert(prepareGnssUart(s) && !Serial1.begins && Serial2.begins == 1);
 #endif
 }
@@ -488,12 +493,12 @@ void boardGuard() {
     auto s = defaults();
     s.uart[1] = {9600, 5, -1, false};
     s.gnssChannel = 2;
-    s.pppUart = 2;
-    const PppWiring wiring{11, 12, 6, 921600};
+    s.externalUart = 2;
+    const ExternalUart wiring = modem(11, 12, 6, 921600);
     s.uart[0] = {9600, 44, 43, true};
     s.modbusChannel = 1;
     initializeUarts(s, 0, wiring);
-    assert(!pppWiringApproved(2, wiring));
+    assert(!externalUartApproved(2, wiring));
     assert(prepareGnssUart(s));
     ModbusLease de5(s, 5);
     ModbusLease de6(s, 6);
@@ -726,8 +731,8 @@ void htBlock(bool enabled, bool ppp, bool active) {
     s.uart[1] = {9600, SOC_RX0, SOC_TX0, false};
     s.gnssChannel = 2;
     if (ppp)
-        s.pppUart = 2;
-    initializeUarts(s, 0, {SOC_RX0, -1, -1, 921600});
+        s.externalUart = 2;
+    initializeUarts(s, 0, modem(SOC_RX0, -1, -1, 921600));
     if (active)
         driver[0].installed = true; // Recheck after setup approval.
     assert(!prepareGnssUart(s));
@@ -746,8 +751,8 @@ void htInvalidPppBoot() {
     attach(SOC_TX0, ESP32_BUS_TYPE_UART_TX, 0);
     s.uart[1] = {9600, SOC_RX0, SOC_TX0, true};
     s.gnssChannel = 2;
-    s.pppUart = 2;
-    initializeUarts(s, 0, {SOC_RX0, -1, -1, 921600});
+    s.externalUart = 2;
+    initializeUarts(s, 0, modem(SOC_RX0, -1, -1, 921600));
     assert(!Serial1.begins && !prepareGnssUart(s));
     assert(pinWrites == 0);
 #endif
@@ -760,10 +765,10 @@ void htPppOwner() {
     attach(SOC_TX0, ESP32_BUS_TYPE_UART_TX, 0);
     s.uart[1] = {9600, SOC_RX0, SOC_TX0, true};
     s.gnssChannel = 2;
-    s.pppUart = 0;
-    PppWiring wiring{12, 13, -1, 921600};
+    s.externalUart = 0;
+    ExternalUart wiring = modem(12, 13, -1, 921600);
     initializeUarts(s, 0, wiring);
-    assert(pppWiringApproved(0, wiring));
+    assert(externalUartApproved(0, wiring));
     assert(!Serial1.begins && !prepareGnssUart(s));
     assert(pinWrites == 0);
 #endif
@@ -929,8 +934,8 @@ void exclusionModbus() {
 
 void exclusionPpp() {
     auto s = defaults();
-    s.pppUart = 1;
-    const PppWiring wiring{11, 12, 13, 921600};
+    s.externalUart = 1;
+    const ExternalUart wiring = modem(11, 12, 13, 921600);
     // The boot admission checks must run with PPP already holding the pins.
     whilePinAccess = [] {
         const auto accesses = pinAccesses;
@@ -942,7 +947,7 @@ void exclusionPpp() {
     };
     initializeUarts(s, 0, wiring);
     assert(!whilePinAccess);
-    assert(pppWiringApproved(1, wiring, true));
+    assert(externalUartApproved(1, wiring, true));
     for (int pin : {11, 12, 13}) {
         const auto accesses = pinAccesses;
         UartPinExclusion blocked(gpioMask(pin));
@@ -953,23 +958,23 @@ void exclusionPpp() {
     attach(11, ESP32_BUS_TYPE_PPP_RX, -1);
     attach(12, ESP32_BUS_TYPE_PPP_TX, -1);
     driver[1].installed = true;
-    assert(pppWiringApproved(1, wiring));
+    assert(externalUartApproved(1, wiring));
     UartPinExclusion active(gpioMask(11) | gpioMask(12) | gpioMask(13));
     assert(!active);
 }
 
 void exclusionBoot() {
     auto s = defaults();
-    s.pppUart = 1;
+    s.externalUart = 1;
     s.uart[0] = {9600, SOC_RX0, SOC_TX0, true};
-    const PppWiring wiring{11, 12, 13, 921600};
+    const ExternalUart wiring = modem(11, 12, 13, 921600);
     {
         UartPinExclusion held(gpioMask(13) | gpioMask(SOC_RX0));
         assert(held);
         const auto accesses = pinAccesses;
         initializeUarts(s, 0, wiring);
         assert(pinAccesses == accesses);
-        assert(!pppWiringApproved(1, wiring) && !Serial0.begins && !pinWrites);
+        assert(!externalUartApproved(1, wiring) && !Serial0.begins && !pinWrites);
         UartPinExclusion stillHeld(gpioMask(13));
         assert(!stillHeld);
     }
@@ -980,15 +985,15 @@ void exclusionBoot() {
 
 void exclusionPppFailure() {
     auto s = defaults();
-    s.pppUart = 1;
-    const PppWiring wiring{11, 12, 13, 921600};
+    s.externalUart = 1;
+    const ExternalUart wiring = modem(11, 12, 13, 921600);
     pins[11].type = ESP32_BUS_TYPE_GPIO;
     whilePinAccess = [] {
         UartPinExclusion busy(gpioMask(12) | gpioMask(13));
         assert(!busy);
     };
     initializeUarts(s, 0, wiring);
-    assert(!whilePinAccess && !pppWiringApproved(1, wiring));
+    assert(!whilePinAccess && !externalUartApproved(1, wiring));
     assert(pins[11].type == ESP32_BUS_TYPE_GPIO && !pinWrites && !Serial1.begins);
     UartPinExclusion released(gpioMask(11) | gpioMask(12) | gpioMask(13));
     assert(released);
@@ -1092,6 +1097,16 @@ void pinSetModbus() {
     adc.release(adc.mask());
 }
 
+// Without a driver nothing is reserved, and still no other user gets its controller.
+void externalUnclaimed() {
+    auto s = defaults();
+    s.externalUart = 1;
+    s.uart[1] = {9600, 5, 6, true};
+    initializeUarts(s, 0);
+    assert(!externalUartApproved(1, {}));
+    assert(!Serial1.begins);
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
     const char *name = argv[1];
@@ -1102,6 +1117,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(name, "failure")) firstFailure();
     else if (!strcmp(name, "ppp")) ppp();
     else if (!strcmp(name, "ppp_failed")) pppFailed();
+    else if (!strcmp(name, "external_unclaimed")) externalUnclaimed();
     else if (!strcmp(name, "modbus")) modbus();
     else if (!strcmp(name, "prebound")) prebound();
     else if (!strcmp(name, "implicit")) implicitPin();

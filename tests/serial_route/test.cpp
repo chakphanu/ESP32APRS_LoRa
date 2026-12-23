@@ -72,20 +72,20 @@ static_assert(channelsMatch(Role::Modbus, lpThirdUart, Endpoint::Disabled, Endpo
 static_assert(channelsMatch(Role::Modbus, noLpSerial, Endpoint::Disabled, Endpoint::Uart0,
                             Endpoint::Uart1, Endpoint::Unsupported, Endpoint::Unsupported));
 
-static_assert(channelsMatch(Role::Ppp, threeUarts, Endpoint::Uart0, Endpoint::Uart1,
+static_assert(channelsMatch(Role::External, threeUarts, Endpoint::Uart0, Endpoint::Uart1,
                             Endpoint::Uart2, Endpoint::Unsupported, Endpoint::Unsupported));
-static_assert(channelsMatch(Role::Ppp, threeUartsCdc, Endpoint::Uart0, Endpoint::Uart1,
+static_assert(channelsMatch(Role::External, threeUartsCdc, Endpoint::Uart0, Endpoint::Uart1,
                             Endpoint::Uart2, Endpoint::Unsupported, Endpoint::Unsupported));
-static_assert(channelsMatch(Role::Ppp, twoUarts, Endpoint::Uart0, Endpoint::Uart1,
+static_assert(channelsMatch(Role::External, twoUarts, Endpoint::Uart0, Endpoint::Uart1,
                             Endpoint::Unsupported, Endpoint::Unsupported, Endpoint::Unsupported));
-static_assert(channelsMatch(Role::Ppp, lpThirdUart, Endpoint::Uart0, Endpoint::Uart1,
+static_assert(channelsMatch(Role::External, lpThirdUart, Endpoint::Uart0, Endpoint::Uart1,
                             Endpoint::Unsupported, Endpoint::Unsupported, Endpoint::Unsupported));
-static_assert(channelsMatch(Role::Ppp, noLpSerial, Endpoint::Uart0, Endpoint::Uart1,
+static_assert(channelsMatch(Role::External, noLpSerial, Endpoint::Uart0, Endpoint::Uart1,
                             Endpoint::Unsupported, Endpoint::Unsupported, Endpoint::Unsupported));
 
 constexpr bool invalidChannels()
 {
-    constexpr Role roles[] = {Role::At, Role::Tnc, Role::Gnss, Role::Modbus, Role::Ppp};
+    constexpr Role roles[] = {Role::At, Role::Tnc, Role::Gnss, Role::Modbus, Role::External};
     constexpr int channels[] = {-1, -256, INT_MIN, 5, 255, 256, 257, INT_MAX};
     for (const auto role : roles)
         for (const auto channel : channels)
@@ -122,10 +122,10 @@ static_assert(resolveSerialRoute(Role::At, 4, noUartsCdc) == Endpoint::UsbCdc);
 static_assert(resolveSerialRoute(Role::Gnss, 4, noUarts) == Endpoint::Tcp);
 static_assert(resolveSerialRoute(Role::Tnc, 2, oneUart) == Endpoint::Unsupported);
 static_assert(resolveSerialRoute(Role::Modbus, 1, noUarts) == Endpoint::Unsupported);
-static_assert(resolveSerialRoute(Role::Ppp, 0, noUarts) == Endpoint::Unsupported);
-static_assert(resolveSerialRoute(Role::Ppp, 1, oneUart) == Endpoint::Unsupported);
-static_assert(resolveSerialRoute(Role::Ppp, 3, oversizedCounts) == Endpoint::Unsupported);
-static_assert(resolveSerialRoute(Role::Ppp, INT_MAX, oversizedCounts) == Endpoint::Unsupported);
+static_assert(resolveSerialRoute(Role::External, 0, noUarts) == Endpoint::Unsupported);
+static_assert(resolveSerialRoute(Role::External, 1, oneUart) == Endpoint::Unsupported);
+static_assert(resolveSerialRoute(Role::External, 3, oversizedCounts) == Endpoint::Unsupported);
+static_assert(resolveSerialRoute(Role::External, INT_MAX, oversizedCounts) == Endpoint::Unsupported);
 static_assert(resolveSerialRoute(Role::Modbus, INT_MAX, oversizedCounts) == Endpoint::Unsupported);
 static_assert(!sameLocalPort(4, 4, noUarts));
 static_assert(!sameLocalPort(1, 4, noUarts));

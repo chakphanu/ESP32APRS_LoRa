@@ -4,7 +4,7 @@
 
 namespace fw::bus {
 
-enum class SerialRole : uint8_t { At, Tnc, Gnss, Modbus, Ppp };
+enum class SerialRole : uint8_t { At, Tnc, Gnss, Modbus, External };
 enum class UartDirection : uint8_t { Rx, Tx, RxTx };
 enum class SerialEndpoint : uint8_t { Disabled, Unsupported, Uart0, Uart1, Uart2, UsbCdc, Tcp };
 
@@ -63,8 +63,8 @@ constexpr SerialEndpoint resolveSerialRoute(SerialRole role, int channel, const 
         if (channel > 0 && channel > traits.hpUartCount)
             return SerialEndpoint::Unsupported;
         return detail::uartEndpoint(channel, traits.uartCount, traits.hasSerial2);
-    case SerialRole::Ppp:
-        // PPP uses zero-based hardware UART numbers and does not use HardwareSerial globals.
+    case SerialRole::External:
+        // An external driver uses zero-based hardware UART numbers and does not use HardwareSerial globals.
         if (channel < 0 || channel > 2 || channel >= traits.hpUartCount)
             return SerialEndpoint::Unsupported;
         return detail::uartEndpoint(channel + 1, traits.uartCount, true);
