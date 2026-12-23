@@ -50,7 +50,8 @@ def family_header(catalog):
         address = f"{_namespace(part)}::deviceAddress" if part.address in WITH_DEVICE_ADDRESS else "0"
         quantities = f"{_namespace(part)}::quantities" if part.address in WITH_QUANTITIES else "0"
         rows.append(f"    {{{{{', '.join(part.ports)}}}, {len(part.ports)}, "
-                    f"AddressKind::{part.address.capitalize()},\n     {address}, {quantities}}},\n")
+                    f"AddressKind::{part.address.capitalize()},\n     {address}, {part.usual_address}, "
+                    f"{quantities}}},\n")
     names = "".join(f"    {part.id},\n" for part in _sensors(catalog))
     return (GENERATED + '#include "sensors/family.h"\n' + "".join(includes)
             + "\nnamespace fw::sensor {\n\n"

@@ -206,6 +206,20 @@ product ที่ไม่มี feature ไม่โหลด key ของ fea
 - แถว sensor: ช่วง address ของ I2C (0x08-0x77) และ channel 0-3 ตรวจตอนอ่านค่าเท่านั้น และไม่มีคำสั่ง AT
 - บาง key ถูกเก็บและตั้งด้วย AT ได้ แต่ไม่มี code ใดอ่าน เช่น `WiFiAPCH`, `syncTime`, `btPower`, `pppModel`, `pppFlow`
 
+### หน้าเว็บรู้จัก product จากไหน
+
+ไม่มี catalog ฝั่ง JavaScript หน้าเว็บอ่านจาก firmware ทั้งหมด key เดิมไม่เปลี่ยน มีแต่เพิ่ม
+
+| คำตอบ | บอกอะไร |
+|---|---|
+| `/api/v1/system` | feature ที่ build (`vpn`, `mqtt`, `bluetooth`, `radio2`, `modem`, `log`, `display`); แท็บและส่วนของหน้าที่ไม่มีถูกซ่อน และ group ที่ไม่มีตอบ 404 |
+| `/api/v1/sensor_types` `inputs` | ทุก family ของ catalog: `ports`, `kind`, `address` ที่แถวใหม่ได้, `min`/`max` ที่ตอนอ่านบังคับ, `supported` |
+| `/api/v1/sensors` | แถวที่ firmware ไม่มี driver มี `"supported":false` แถวอื่นไม่มี key นี้ |
+| `/api/v1/state` | สถานะขณะทำงาน (`vpn`, `ppp`, `mqtt`, `aprs_is`) แยกจาก support |
+
+usual address มีเจ้าของเดียว: `usual_address` ของ part ใน catalog และ `bmeAddress` ของ board profile สำหรับ
+family บน I2C ที่ไม่ได้บอก
+
 ## ทิศทางของ include
 
 - `include/core/` ไม่ include domain ใด
@@ -266,7 +280,6 @@ switch กลางแบบกลไก และเพดานจำนวน
 | Composition | binding ของ domain ที่ยังไม่มี ตามแบบ `product_parts.h` |
 | Radio, display, storage, PMU, RTC, Bluetooth | binding ต่อ domain ใน composition root |
 | Services | hook เริ่ม/พัก/ตื่น/หยุด ของ log ให้ `app/` เรียก โดยคง task และลำดับเดิม |
-| Settings, web | metadata ของ input และ capability ที่มาจากแผนเดียวกัน |
 
 ## ลำดับการย้ายและ adapter ชั่วคราว
 
@@ -280,7 +293,6 @@ switch กลางแบบกลไก และเพดานจำนวน
 
 | Adapter หรือหนี้ชั่วคราว | ลบในระยะ |
 |---|---|
-| ตาราง address ใน `web/sensor.js` | 14 |
 
 ระยะ 17 ตรวจตารางนี้ให้หมด การเปลี่ยน behavior ที่ตั้งใจ (Wi-Fi health, PPP health, VPN renewal)
 แยก commit และไม่รวมกับการย้ายโครงสร้าง

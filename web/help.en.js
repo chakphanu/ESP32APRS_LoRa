@@ -21,6 +21,7 @@ export default {
   weatherHelp: "The values as the next report sends them. It leaves out the old ones. The gust is the highest of the last five reports.",
   sourcesHelp: "Each field takes the newest value of a sensor or its average. Only sensors with the right unit are offered.",
   noSensors: "No sensor is on yet. Turn one on above.", notServed: "This input has no reading for this sensor.",
+  notInFirmware: "not in this firmware",
   numbersHelp: "The device sends a whole number v from 0 to 255. A receiver shows a * v * v + b * v + c.",
   bitsHelp: "A receiver shows the unit for a bit that is active.",
   filterHelp: "A packet passes when one of its kinds is on.",

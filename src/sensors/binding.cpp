@@ -2,6 +2,8 @@
 #include "board/profile.h"
 #include "i2c/axp2101.h"
 #include "sensor_drivers.h"
+#include "i2c_binding.h"
+#include "bus/i2c_device.h"
 #include "sensors/monitor.h"
 #include "sensors/support.h"
 
@@ -87,7 +89,51 @@ uint16_t rowTargets(const SensorInfo (&rows)[SENSOR_NUMBER], int trigger)
     return targets;
 }
 
+// The words of product/catalog.toml.
+const char *addressName(AddressKind kind)
+{
+    switch (kind) {
+    case AddressKind::I2c: return "i2c";
+    case AddressKind::Fixed: return "fixed";
+    case AddressKind::Probed: return "probed";
+    case AddressKind::Channel: return "channel";
+    case AddressKind::Pin: return "pin";
+    case AddressKind::Unit: return "unit";
+    case AddressKind::Register: return "register";
+    case AddressKind::Unused: break;
+    }
+    return "unused";
+}
+
+// The ends of what I2cDevice and the external converters take.
+constexpr uint16_t lowestI2c = 0x08, highestI2c = 0x77, highestChannel = 3;
+static_assert(!bus::I2cDevice::approved(0, lowestI2c - 1).isBound() && bus::I2cDevice::approved(0, lowestI2c).isBound());
+static_assert(bus::I2cDevice::approved(0, highestI2c).isBound() && !bus::I2cDevice::approved(0, highestI2c + 1).isBound());
+static_assert(validExternalAdcChannel(highestChannel) && !validExternalAdcChannel(highestChannel + 1));
+
 } // namespace
+
+unsigned inputFamilyCount()
+{
+    return familyCount;
+}
+
+InputFamily inputFamily(unsigned index)
+{
+    const SensorFamily &family = families[index];
+    InputFamily input{{family.ports[0], family.ports[1]}, family.portCount, addressName(family.address),
+                      family.usualAddress, 0, 0, selected::byFamily[index]};
+    if (family.address == AddressKind::I2c) {
+        // Without a usual address of its own it is that of the BME280 and BMP280 of the board.
+        if (!input.usual)
+            input.usual = board::profile.bmeAddress;
+        input.lowest = lowestI2c;
+        input.highest = highestI2c;
+    } else if (family.address == AddressKind::Channel) {
+        input.highest = highestChannel;
+    }
+    return input;
+}
 
 bool portSupported(uint8_t port)
 {

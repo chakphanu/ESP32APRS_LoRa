@@ -7,9 +7,12 @@ globalThis.location = { hostname: "device" };
 const sensor = { enabled: true, name: "<b>", unit: "C", digits: 2, value: 21.5, average: null, age: 9, old: false, unlikely: false, served: true, type: 6, note: 0 };
 const answers = {
   sensor_types: { types: [{ name: "", unit: "" }, { name: "Co2", unit: "ppm" }, ...Array(4).fill({ name: "", unit: "" }), { name: "Temperature", unit: "\u00b0C" },
-    { name: "Humidity", unit: "%RH" }, { name: "Rain", unit: "mm" }, { name: "Other", unit: "" }] },
+    { name: "Humidity", unit: "%RH" }, { name: "Rain", unit: "mm" }, { name: "Other", unit: "" }],
+    // As the device sends them: CCS811 is not in this firmware.
+    inputs: [{ ports: [7], kind: "pin", supported: true }, { ports: [10, 11], kind: "i2c", address: 118, supported: true },
+      { ports: [16, 17], kind: "i2c", address: 90, supported: false }, { ports: [23], kind: "unit", address: 1, supported: true }] },
   sensors: { bme_address: 118, sensors: [sensor, { ...sensor, age: 900, old: true }, { ...sensor, enabled: false, type: 8 },
-    { ...sensor, unit: "A", digits: 3, value: 0.15, type: 9, unlikely: true, note: 6 }, { ...sensor, value: null, age: null, served: false }, { ...sensor, value: null, age: null, type: 0 }] },
+    { ...sensor, unit: "A", digits: 3, value: 0.15, type: 9, unlikely: true, note: 6 }, { ...sensor, value: null, age: null, served: false }, { ...sensor, value: null, age: null, type: 0 }, { ...sensor, value: null, age: null, served: true, supported: false }] },
   weather: { enabled: true, temperature: 21.5, humidity: 40, pressure: null, battery_current: 0.0124, old: ["humidity"] },
 };
 const stored = { type: 6, name: "", unit: "", input: 7, address: 4 };
@@ -30,7 +33,7 @@ globalThis.fetch = async (url, { method, body }) => {
   return new Response(JSON.stringify(answers[url.split("/api/v1/")[1]] || { tag: "1", fields: [
     { key: "name", value: now.name, max: 14 }, { key: "unit", value: now.unit, max: 7, active: now.type === 9 },
     number("type", 9, { drives: true }), number("factor_a", 9), number("factor_b", 9), number("factor_c", 9), number("input", 34, { drives: true }),
-    number("address", 65535, now.input >= 10 && now.input <= 13 ? { hex: true } : {})] }));
+    number("address", 65535, [10, 11, 12, 13, 16, 17].includes(now.input) ? { hex: true } : {})] }));
 };
 async function open(name) {
   const page = document.createElement("div");
@@ -42,8 +45,10 @@ async function open(name) {
 
 {
   const all = await open("sensor"), rows = all.filter((n) => n.tagName === "TR").slice(1);
-  assert.deepEqual(rows.map((n) => [n.className, n.children.at(-1).textContent]), [["", "9 s"], ["old", "15 min, old"], ["", "9 s"], ["", "--"], ["", "--"]]);
-  assert.deepEqual(rows.map((n) => n.children[1].textContent), ["21.50 C", "21.50 C", "0.150 A, out of range", "This input has no reading for this sensor.", "--"]);
+  assert.deepEqual(rows.map((n) => [n.className, n.children.at(-1).textContent]), [["", "9 s"], ["old", "15 min, old"], ["", "9 s"], ["", "--"], ["", "--"], ["", "--"]]);
+  assert.deepEqual(rows.map((n) => n.children[1].textContent), ["21.50 C", "21.50 C", "0.150 A, out of range", "This input has no reading for this sensor.", "--", "not in this firmware"]);
+  const titles = all.filter((n) => n.tagName === "SUMMARY").map((n) => n.textContent);
+  assert.deepEqual([titles[0], titles[6]], ["SENSOR#1 <b>", "SENSOR#7 <b> (not in this firmware)"]);
   const first = all.find((n) => n.tagName === "DETAILS");
   first.open = true;
   first.dispatchEvent(new Event("toggle"));
@@ -57,6 +62,9 @@ async function open(name) {
   leave(at("address"));
   await settle();
   assert.deepEqual([at("address").value, unit()], ["0x77", "= 119"]);
+  const inputs = at("input").children.map((n) => n.textContent);
+  assert.ok(inputs[16].endsWith(" (not in this firmware)") && inputs[17].endsWith(" (not in this firmware)"), inputs[16]);
+  assert.ok(!inputs[10].includes("firmware") && !inputs[18].includes("firmware"), "only the inputs that are left out");
   pick(at("input"), 7); // a pin again; the user's own number stays
   await settle();
   assert.deepEqual([at("address").type, at("address").value, unit()], ["number", "119", ""]);
@@ -72,9 +80,20 @@ async function open(name) {
   await settle();
   assert.deepEqual([at("unit").parent.parent.hidden, equation.textContent], [false, "= psi"], "the last type has a unit of the user");
 
+  // The usual address comes with the description of the input, 0 where there is none.
+  const second = all.filter((n) => n.tagName === "DETAILS")[1];
+  second.open = true;
+  second.dispatchEvent(new Event("toggle"));
+  await settle();
+  for (const [input, address] of [[23, "1"], [16, "0x5A"], [7, "0"]]) {
+    pick(byId("sensor-2-input"), input);
+    await settle();
+    assert.equal(byId("sensor-2-address").value, address, "input " + input);
+  }
+
   // The note of an update, until the user has seen it.
   const notes = all.filter((n) => n.className === "warning" && n.tagName === "DIV");
-  assert.deepEqual(notes.map((n) => n.hidden), [true, true, true, false, true, true]);
+  assert.deepEqual(notes.map((n) => n.hidden), [true, true, true, false, true, true, true]);
   assert.match(notes[3].textContent, /guess whether the equation/);
   notes[3].children[1].dispatchEvent(new Event("click"));
   await settle();

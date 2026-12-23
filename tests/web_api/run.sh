@@ -5,6 +5,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cp ../../include/config.h ../../include/sensor.h "$tmp/"
 touch "$tmp/main.h"
+python3 -B ../../tools/product_sensors.py "$tmp"
 # A PA with a known curve, none, and two radios of which nobody knows it.
 for board in "-DT_BEAM_S3_1W -DFW_BOARD=t_beam_s3_1w" "-DTTGO_T_Beam_V1_2 -DFW_BOARD=ttgo_t_beam_v1_2" "-DNAWS4 -DFW_BOARD=naws4 -DRF2"; do
     "${CXX:-c++}" -std=c++17 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined \

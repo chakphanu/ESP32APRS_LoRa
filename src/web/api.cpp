@@ -14,6 +14,7 @@
 #include "position/ui.h"
 #include "radio/setup.h"
 #include "sensors/monitor.h"
+#include "sensors/support.h"
 #include "settings/groups.h"
 #include "settings/ports.h"
 #include "weather/live.h"
@@ -37,6 +38,7 @@ struct Shown
 {
     char host[sizeof(config.host_name)];
     bool igate, digi, tracker, weather, gnss, insecure;
+    uint8_t ports[SENSOR_NUMBER]; // the input of each sensor row
 };
 
 bool copyShown(Shown &out)
@@ -52,6 +54,8 @@ bool copyShown(Shown &out)
     out.weather = config.wx_en;
     out.gnss = config.gnss_enable;
     out.insecure = config.message_commands == CommandMode::Insecure;
+    for (unsigned i = 0; i < SENSOR_NUMBER; ++i)
+        out.ports[i] = config.sensor[i].port;
     return true;
 }
 
@@ -180,7 +184,7 @@ bool describeWeather(JsonObject &json, const Shown &shown)
     return true;
 }
 
-bool describeSensors(JsonObject &json, const Shown &)
+bool describeSensors(JsonObject &json, const Shown &shown)
 {
     sensor::DetailedMonitor monitor;
     sensor::captureMonitor(monitor);
@@ -209,6 +213,9 @@ bool describeSensors(JsonObject &json, const Shown &)
         json.flag("served", monitor.labels[i].served);
         json.number("type", monitor.labels[i].type);
         json.number("note", monitor.labels[i].note);
+        // Only said of a row whose input this firmware does not have.
+        if (!sensor::portSupported(shown.ports[i]))
+            json.flag("supported", false);
         json.endItem();
     }
     json.endList();
@@ -224,6 +231,28 @@ bool describeSensorTypes(JsonObject &json, const Shown &)
         json.beginItem();
         json.text("name", quantity.name);
         json.text("unit", sensor::unitText(quantity.unit));
+        json.endItem();
+    }
+    json.endList();
+    // Every input by its stored number, also those that this firmware does not have. The
+    // address is the usual one, for a row that gets the input.
+    json.beginList("inputs");
+    for (unsigned i = 0; i < sensor::inputFamilyCount(); ++i)
+    {
+        const sensor::InputFamily family = sensor::inputFamily(i);
+        json.beginItem();
+        json.beginList("ports");
+        for (unsigned port = 0; port < family.portCount; ++port)
+            json.item(int{family.ports[port]});
+        json.endList();
+        json.text("kind", family.address);
+        json.number("address", family.usual);
+        if (family.highest)
+        {
+            json.number("min", family.lowest);
+            json.number("max", family.highest);
+        }
+        json.flag("supported", family.supported);
         json.endItem();
     }
     json.endList();
@@ -244,7 +273,7 @@ constexpr Route routes[] = {
     {"/api/v1/radio", 512, describeRadio},
     {"/api/v1/weather", 1536, describeWeather},
     {"/api/v1/sensors", 3584, describeSensors},
-    {"/api/v1/sensor_types", 1280, describeSensorTypes},
+    {"/api/v1/sensor_types", 3072, describeSensorTypes},
     {"/api/v1/dashboard", 1280, [](JsonObject &json, const Shown &) { return describeDevice(json); }},
     {"/api/v1/statistics", 384, [](JsonObject &json, const Shown &) { return describeStatistics(json); }},
 };

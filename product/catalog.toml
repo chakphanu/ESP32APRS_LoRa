@@ -27,6 +27,8 @@
 #   ports        sensors: the PORT_... names of include/sensor.h
 #   address      sensors: what the address of a row is. i2c, fixed, probed, channel, pin,
 #                unit (Modbus slave), register (slave * 1000 + register) or unused
+#   usual_address  sensors: the address of a new row, where the row chooses it. An i2c
+#                sensor without it gets that of the BME280 and BMP280 of the board.
 #   header       sensors: from src/, with the facts and the driver of the family
 #                hooks: from src/ or include/, with the declarations of the functions
 #   symbol       sensors: namespace or function of the family
@@ -290,6 +292,7 @@ symbol = "fw::sensor::readCpuTemperature"
 kind = "sensor"
 ports = ["PORT_MODBUS_16", "PORT_MODBUS_32"]
 address = "register"
+usual_address = 1000
 sources = ["src/sensors/modbus.cpp"]
 libs = ["4-20ma/ModbusMaster@^2.0.1"]
 header = "sensors/modbus.h"
@@ -318,6 +321,7 @@ kind = "sensor"
 requires = ["modbus"]
 ports = ["PORT_PZEM"]
 address = "unit"
+usual_address = 1
 sources = ["src/sensors/modbus/pzem.cpp"]
 header = "sensors/modbus/pzem.h"
 symbol = "fw::sensor::pzem"
@@ -344,6 +348,7 @@ symbol = "fw::sensor::bmp280"
 kind = "sensor"
 ports = ["PORT_CCS811_I2C0", "PORT_CCS811_I2C1"]
 address = "i2c"
+usual_address = 90
 sources = ["src/sensors/i2c/ccs811.cpp"]
 libs = ["adafruit/Adafruit CCS811 Library@^1.1.3"]
 header = "sensors/i2c/ccs811.h"

@@ -4,10 +4,13 @@
 #include "modbus/m702.h"
 #include "modbus/pzem.h"
 #include "sensors/monitor.h"
+#include "sensors/support.h"
+#include "board/profile.h"
 
 #include <climits>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <initializer_list>
 
 using fw::sensor::measurementTargets;
@@ -347,6 +350,42 @@ void identity()
     }
 }
 
+// What a form is told about each family.
+void inputs()
+{
+    using namespace fw::sensor;
+    const auto check = [](bool good, unsigned index) {
+        ++checks;
+        if (!good) {
+            std::fprintf(stderr, "input family %u\n", index);
+            std::exit(1);
+        }
+    };
+    check(inputFamilyCount() == familyCount, familyCount);
+    for (unsigned i = 0; i < inputFamilyCount(); ++i) {
+        const InputFamily input = inputFamily(i);
+        const Family family = Family(i);
+        const bool i2c = !std::strcmp(input.address, "i2c");
+        const bool channel = !std::strcmp(input.address, "channel");
+        uint16_t usual = 0;
+        if (family == Family::ccs811)
+            usual = 90;
+        else if (family == Family::pzem)
+            usual = 1;
+        else if (family == Family::modbus)
+            usual = 1000;
+        else if (family == Family::bme280 || family == Family::bmp280)
+            usual = fw::board::profile.bmeAddress;
+        check(input.supported && input.usual == usual, i);
+        check(input.portCount == families[i].portCount && familyOfPort(input.ports[0]) == family &&
+              familyOfPort(input.ports[input.portCount - 1]) == family, i);
+        check(input.lowest == (i2c ? 0x08 : 0) && input.highest == (i2c ? 0x77 : channel ? 3 : 0), i);
+    }
+    check(!std::strcmp(inputFamily(unsigned(Family::mcp342x)).address, "channel"), 0);
+    check(!std::strcmp(inputFamily(unsigned(Family::m702)).address, "unit"), 0);
+    check(!std::strcmp(inputFamily(unsigned(Family::battery)).address, "unused"), 0);
+}
+
 void served()
 {
     const auto check = [](const SensorInputs &inputs, uint16_t expected) {
@@ -377,6 +416,7 @@ void served()
 
 int main()
 {
+    inputs();
     served();
     typeGroups();
     sourceGroups();

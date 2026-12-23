@@ -5,11 +5,10 @@ import { help } from "./help.js";
 import { sheet } from "./form.js";
 import { factors } from "./station.js";
 
-// The usual address by the number of the input: CCS811, PZEM and Modbus.
-const addresses = { 16: 90, 17: 90, 23: 1, 24: 1000, 25: 1000 };
-
 const reading = (value, { digits, unit }, none = text.unknown) => (value === null ? none : value.toFixed(digits) + " " + unit);
-const now = (sensor) => reading(sensor.value, sensor, sensor.served ? text.unknown : help.notServed) + (sensor.unlikely ? ", " + text.unlikely : "");
+// A firmware without the driver of an input says so for its rows, and leaves them as they are.
+const missing = ({ supported }) => supported === false;
+const now = (sensor) => reading(sensor.value, sensor, missing(sensor) ? help.notInFirmware : sensor.served ? text.unknown : help.notServed) + (sensor.unlikely ? ", " + text.unlikely : "");
 const ago = ({ age: s, old }) => (s === null ? text.unknown : (s < 120 ? s + " s" : Math.round(s / 60) + " min") + (old ? ", " + text.old : ""));
 
 // Why the user should look at a sensor after an update. A save of the sensor ends it too.
@@ -36,11 +35,13 @@ export default async function sensors(page) {
     [text.oneSensor, text.now, text.averageColumn, text.age].map((name) => h("th", null, name)))), rows);
   const readings = card(text.sensorsNow, table, none, h("p", { className: "dim" }, help.oldHelp + " " + help.unlikelyHelp));
   page.append(readings);
-  const first = await get("sensors"), { types } = await get("sensor_types");
+  const first = await get("sensors"), { types, inputs } = await get("sensor_types");
+  const family = (port) => inputs.find(({ ports }) => ports.includes(port));
   const onEdit = (key, now) => {
     if (key === "type" && types[now]?.name) return { name: types[now].name };
-    if (key === "input") return { address: now >= 10 && now <= 13 ? first.bme_address : addresses[now] || 0 };
+    if (key === "input") return { address: family(now)?.address || 0 };
   };
+  const mark = (option, key) => (key === "input" && family(option)?.supported === false ? " (" + help.notInFirmware + ")" : "");
   const parts = first.sensors.map((sensor, i) => later("", () => {
     const path = "sensor/" + (i + 1), at = (...keys) => keys.map((key) => path + "." + key);
     // What the equation has to give. The last type has a unit of the user.
@@ -52,7 +53,7 @@ export default async function sensors(page) {
     };
     const place = h("div", null, [...at("enable", "type", "name", "unit", "input", "address"),
       { label: text.sampling, cells: at("sample_time", "average_time"), help: help.samplingHelp }, equation].map(main.build));
-    place.prepend(main.add(path, { onEdit, onDraw }).node);
+    place.prepend(main.add(path, { onEdit, onDraw, mark }).node);
     return place;
   }));
   const main = sheet(text.sensorTitle, parts);
@@ -73,7 +74,8 @@ export default async function sensors(page) {
     rows.replaceChildren(...shown);
     table.hidden = !(none.hidden = shown.length > 0);
     sensors.forEach((sensor, i) => {
-      parts[i].firstChild.textContent = title(sensor, i) + (sensor.enabled ? "" : " (" + text.off + ")");
+      parts[i].firstChild.textContent = title(sensor, i) + (sensor.enabled ? "" : " (" + text.off + ")") +
+        (missing(sensor) ? " (" + help.notInFirmware + ")" : "");
       notes[i].show(sensor.note);
     });
   });

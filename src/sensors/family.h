@@ -40,6 +40,7 @@ struct SensorFamily {
     uint8_t portCount;
     AddressKind address;
     uint8_t deviceAddress; // Fixed and Channel
+    uint16_t usualAddress; // Of a new row where the row chooses, 0: none or the board's.
     uint64_t quantities;   // I2c, Fixed, Probed and Unit: the rows of one device
 };
 

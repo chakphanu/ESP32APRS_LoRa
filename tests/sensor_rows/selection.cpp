@@ -5,6 +5,7 @@
 #include "sensor_drivers.h"
 #include "sensors/monitor.h"
 #include "sensors/support.h"
+#include <cstring>
 
 #include <cassert>
 #include <cstdio>
@@ -50,6 +51,13 @@ int main()
     assert(!portSupported(SENSOR_PORT_NUM) && !portSupported(UINT8_MAX));
     for (const uint8_t port : leftOut)
         assert(!portSupported(port));
+    // A form still learns what a left out family takes.
+    assert(inputFamilyCount() == familyCount);
+    for (unsigned i = 0; i < inputFamilyCount(); ++i)
+        assert(inputFamily(i).supported == (Family(i) == Family::bme280));
+    const InputFamily absent = inputFamily(unsigned(Family::ccs811));
+    assert(!std::strcmp(absent.address, "i2c") && absent.ports[0] == PORT_CCS811_I2C0 && absent.portCount == 2);
+    assert(absent.usual == 90 && absent.lowest == 0x08 && absent.highest == 0x77);
     SensorInputs mixed{};
     for (auto &row : mixed.sensor) {
         row.enable = true;

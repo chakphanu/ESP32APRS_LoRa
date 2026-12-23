@@ -305,7 +305,14 @@ def check_bad_catalogs():
         (part("a", 'header = "a.h"\nhooks = { later = "a" }'), "no hook later"),
         ('[part.a]\nkind = "sensor"\n', "a sensor has"),
         ('[part.a]\nkind = "plugin"\n', "unknown kind"),
+        (part("a", "usual_address = 1"), "no usual address"),
     ]
+    # Only where a row chooses its address, and within what that kind takes.
+    row = '[part.a]\nkind = "sensor"\nports = ["PORT_ADC"]\nheader = "a.h"\nsymbol = "a"\naddress = "{}"\nusual_address = {}\n'.format
+    bad += [(row(kind, 1), "no usual address") for kind in ("fixed", "probed", "unused")]
+    bad += [(row(kind, value), "no usual address")
+            for kind, value in (("i2c", 7), ("channel", 4), ("pin", 64), ("unit", 0), ("register", 999))]
+    bad += [(row("unit", "true"), "unknown key or wrong type")]
     for text, wanted in bad:
         fails(lambda: product.parse_catalog(head + text), wanted, error=product.CatalogError)
     fails(lambda: product.parse_catalog("schema = 2"), "schema 1", error=product.CatalogError)

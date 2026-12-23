@@ -10,6 +10,8 @@
 #include "radio_status.h"
 #include "radio/setup.h"
 #include "sensors/monitor.h"
+#include "sensors/support.h"
+#include "sensor_families.h"
 #include "sensors/snapshot.h"
 #include "weather/live.h"
 #include "wireguard_vpn.h"
@@ -77,6 +79,15 @@ fw::data::ReadStatus fw::sensor::copyLatest(SensorSnapshot &out, uint32_t)
     return sensorStatus;
 }
 unsigned long millis() { return 5000; }
+// As long as an answer can get: every family of the catalog with the longest values.
+static bool wholeProduct = true;
+bool fw::sensor::portSupported(uint8_t port) { return wholeProduct || port != PORT_CCS811_I2C0; }
+unsigned fw::sensor::inputFamilyCount() { return familyCount; }
+fw::sensor::InputFamily fw::sensor::inputFamily(unsigned index)
+{
+    const SensorFamily &family = families[index];
+    return {{family.ports[0], family.ports[1]}, family.portCount, "register", 65535, 65535, 65535, wholeProduct && index};
+}
 
 static AsyncWebServer server;
 
@@ -250,7 +261,14 @@ static void testSensors()
 
     const std::string types = get("/api/v1/sensor_types");
     assert(types.rfind("{\"types\":[{\"name\":\"\",\"unit\":\"\"},{\"name\":\"Co2\",\"unit\":\"ppm\"},{\"name\":\"CH2O\",\"unit\":\"\u00b5g/m\u00b3\"},", 0) == 0);
-    assert(has(types, "{\"name\":\"Other\",\"unit\":\"\"}]}"));
+    assert(has(types, "{\"name\":\"Other\",\"unit\":\"\"}],\"inputs\":[{\"ports\":[2],\"kind\":\"register\",\"address\":65535,\"min\":65535,\"max\":65535,\"supported\":false},"));
+    // A row whose input this firmware does not have says so, and no other one.
+    config.sensor[1].port = PORT_CCS811_I2C0;
+    wholeProduct = false;
+    const std::string left = get("/api/v1/sensors");
+    assert(left.find("\"supported\":false") != std::string::npos && left.find("\"supported\":false") == left.rfind("\"supported\":false"));
+    wholeProduct = true;
+    assert(!has(get("/api/v1/sensors"), "supported"));
 }
 
 void testDashboard(std::string (*get)(const std::string &path)); // in dashboard.cpp

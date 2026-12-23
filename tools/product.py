@@ -29,6 +29,9 @@ LISTS = ("requires", "conflicts", "provides", "sources", "lib_dirs", "lib_ignore
          "off_defines", "ports")
 TEXTS = ("kind", "board", "address", "header", "symbol")
 SWITCHES = ("board_only", "default")
+# The addresses that a new row can get, by the kinds where the row chooses one.
+USUAL_ADDRESSES = {"i2c": (0x08, 0x77), "channel": (0, 3), "pin": (0, 63), "unit": (1, 255),
+                   "register": (1000, 65535)}
 # The points of setup() and loop() in src/main.cpp that parts fill, in the order of their call.
 STAGES = ("startStorage", "restoreClock", "serviceScreen", "serviceStorage")
 # Sensors of a product that names none.
@@ -67,6 +70,7 @@ class Part:
     default: bool = False
     ports: tuple = ()
     address: str = ""
+    usual_address: int = 0
     header: str = ""
     symbol: str = ""
     hooks: tuple = ()  # (stage, function)
@@ -158,6 +162,8 @@ def _part(name, table, frameworks):
             values[key] = value
         elif key in SWITCHES and isinstance(value, bool):
             values[key] = value
+        elif key == "usual_address" and type(value) is int:
+            values[key] = value
         elif key == "hooks" and isinstance(value, dict) and all(isinstance(item, str) for item in value.values()):
             values[key] = tuple(value.items())
         elif key == "libs" and isinstance(value, list):
@@ -174,6 +180,10 @@ def _part(name, table, frameworks):
         raise CatalogError(f"part {name}: only a sensor has ports and an address")
     elif bool(part.header) != bool(part.hooks) or part.symbol:
         raise CatalogError(f"part {name}: hooks come with the header that declares them, without a symbol")
+    if "usual_address" in values:
+        low, high = USUAL_ADDRESSES.get(part.address, (1, 0))
+        if not low <= part.usual_address <= high:
+            raise CatalogError(f"part {name}: no usual address, or one out of the range of its kind")
     for stage, _ in part.hooks:
         if part.kind == "sensor" or stage not in STAGES:
             raise CatalogError(f"part {name}: no hook {stage}: {', '.join(STAGES)} of a part that is no sensor")

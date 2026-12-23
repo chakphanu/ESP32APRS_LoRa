@@ -33,7 +33,7 @@ function control(kind, id, field) {
 }
 
 // Shows a value and the limits in a control that the user does not work with.
-function put(node, field, value, nameOf, offers) {
+function put(node, field, value, nameOf, offers, mark) {
   if (node.type === "checkbox") {
     node.checked = value;
     return;
@@ -42,7 +42,7 @@ function put(node, field, value, nameOf, offers) {
   if (options) {
     if (typeof value === "boolean") value = Number(value);
     const all = options.filter(([option]) => option === value || offers(option, field.key))
-      .map(([option, name]) => [option, name || choices[field.key]?.[option] || nameOf(option, field.key)]);
+      .map(([option, name]) => [option, (name || choices[field.key]?.[option] || nameOf(option, field.key)) + mark(option, field.key)]);
     // A refused value stays visible instead of changing to another one.
     if (!options.some(([option]) => option === value)) all.unshift([value, value + " (!)"]);
     const shown = JSON.stringify(all);
@@ -139,12 +139,13 @@ export function sheet(title, items) {
 // onEdit(key, now) may give other values that fit to the one the user entered. They
 // do not replace what the user has entered too.
 // nameOf(option, key) gives the words for an option that has none in choices. Without a title there is no card.
+// mark(option, key) gives what follows the words of an option.
 // offers(option, key) is false for an option to leave out. The one in use always stays.
 // warn(value) gives what the user must know before saving the present changes.
 // note(key, words) replaces the words for a refused value that is stored.
 // nameOfRow is the label of the only setting of a group with rows.
 // bar and place come from a sheet, which shows every setting where the user looks for it.
-export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {}, nameOf = String, offers = () => true, warn = () => "", nameOfRow, bar, place } = {}) {
+export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {}, nameOf = String, offers = () => true, mark = () => "", warn = () => "", nameOfRow, bar, place } = {}) {
   const path = "settings/" + group;
   const labelOf = (key) => nameOfRow || ownLabels[group.split("/")[0] + "." + key] || labels[key];
   const rows = new Map(), edits = new Map(), entered = new Set();
@@ -183,7 +184,7 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
       });
       old.replaceWith(row.node);
     }
-    put(row.node, field, now, nameOf, offers);
+    put(row.node, field, now, nameOf, offers, mark);
     row.node.disabled = Boolean(field.fixed);
     row.node.ariaInvalid = field.issue ? "true" : null;
     row.node.setAttribute("aria-describedby", (help.settings[field.key] ? row.id + "-help " : "") + row.id + "-used " + row.id + "-error");
