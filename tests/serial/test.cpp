@@ -491,6 +491,30 @@ static void invalidHeaders(int channel)
         run(3, channel, {{std::string(header) + " [x]>:\r>Ready\r"}, {""}}, {}, 0);
 }
 
+// The stamp of a Yaesu record is the " [" after SOURCE>DESTINATION[,PATH].
+static void yaesuStamps(int channel)
+{
+    for (const char *call : {"HS1AB", "ABC"})
+        for (const char *path : {"APRS", "X", "APRS,WIDE1-1"})
+        {
+            const std::string header = std::string(call) + ">" + path;
+            const std::string raw = header + ":>Ready";
+            const std::vector<std::string> expected = {
+                historyEvent(call, FILTER_STATUS, raw), "write:" + raw};
+            run(3, channel, {{header + " [01/01 00:00:00] <UI>:\r\n>Ready\r\n"}, {""}}, expected, 1);
+            run(3, channel, {{header + " [x] >:>Ready\r"}}, expected, 1);
+        }
+    // Brackets in the information are not a stamp.
+    for (const char *record : {"N0CALL>APRS:>status [x]>:tail", "HS1AB>APRS:>a [x]>:b"})
+        run(3, channel, {{std::string(record) + "\r"}, {""}}, {}, 0);
+    for (const std::string info : {">see [x]>:", ">see this one [x]>:"})
+    {
+        const std::string raw = "HS1AB>APRS:" + info;
+        run(3, channel, {{"HS1AB>APRS [x]>:\r" + info + "\r"}, {""}},
+            {historyEvent("HS1AB", FILTER_STATUS, raw), "write:" + raw}, 1);
+    }
+}
+
 // A line exists only when its terminator has come.
 static void cutLines(int channel)
 {
@@ -1031,6 +1055,7 @@ int main()
         informationTypes(2, channel);
         informationTypes(3, channel);
         invalidHeaders(channel);
+        yaesuStamps(channel);
         cutLines(channel);
         splitLines(channel);
         droppedLines(channel);

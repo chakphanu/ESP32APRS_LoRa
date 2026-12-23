@@ -4,8 +4,25 @@
 #include <cstdint>
 #include <cstring>
 #include <string_view>
+#include "aprs/telemetry_owner.h"
 
 namespace fw::tnc {
+
+// The stamp of a Yaesu record is the " [" after SOURCE>DESTINATION[,PATH]. Gives its
+// position, or npos when the text before the first " [" is no such header.
+inline size_t yaesuStamp(std::string_view record)
+{
+    const size_t stamp = record.find(" [");
+    const std::string_view header = record.substr(0, stamp);
+    const size_t gt = header.find('>');
+    // A space or ':' tells that the " [" is within the information of a packet.
+    if (stamp == std::string_view::npos || gt == std::string_view::npos || gt + 1 == header.size() ||
+        header.find_first_of(" :") != std::string_view::npos)
+        return std::string_view::npos;
+    const fw::aprs::Tnc2Payload address{header.data(), header.data() + gt, nullptr, nullptr};
+    char call[10];
+    return fw::aprs::sourceCall(address, call) ? stamp : std::string_view::npos;
+}
 
 // The lines of an external TNC, built from the bytes as they arrive. A line exists only
 // when CR or LF has ended it, and empty lines are skipped.
@@ -72,8 +89,7 @@ public:
 private:
     static bool isHeader(std::string_view line)
     {
-        const size_t stamp = line.find(" [");
-        return stamp != std::string_view::npos && stamp > 10 && line.find(">:") == line.size() - 2;
+        return yaesuStamp(line) != std::string_view::npos && line.find(">:") == line.size() - 2;
     }
 
     char line_[kCapacity];

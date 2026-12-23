@@ -196,9 +196,10 @@ void taskSerial(void *pvParameters)
                 info.concat(serialLine.data(), serialLine.size());
 
                 //  log_d("Ext Yaesu Packet >> %s",info.c_str());
-                int ed = info.indexOf(" [");
-                if (info != "" && ed > 10)
+                const size_t stamp = fw::tnc::yaesuStamp(info.c_str());
+                if (stamp != std::string_view::npos)
                 {
+                    int ed = stamp;
                     raw.clear();
                     raw = info.substring(0, ed);
                     int st = info.indexOf(">:");
