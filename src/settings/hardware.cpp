@@ -1,3 +1,5 @@
+#include "core/features.h"
+#include "core/table.h"
 #include "config/wiring.h"
 #include "pins.h"
 #include "settings/groups.h"
@@ -71,15 +73,15 @@ constexpr Field tncRows[] = {
 };
 constexpr auto tnc = place(tncRows);
 
-constexpr Field commandRows[] = {
+constexpr Field allCommandRows[] = {
     {"uart_or_usb", nullptr, Kind::Number, 0, notUart, Whole, SETTINGS_MEMBER(Configuration, at_cmd_uart)},
-#ifdef MQTT
+    fw::table::from<Field>(fw::feature::mqtt),
     {"by_mqtt", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, at_cmd_mqtt)},
-#endif
-#ifdef BLUETOOTH
+    fw::table::from<Field>(fw::feature::bluetooth),
     {"by_bluetooth", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, at_cmd_bluetooth)},
-#endif
+    fw::table::from<Field>(true),
 };
+constexpr auto commandRows = fw::table::kept<allCommandRows>();
 constexpr auto commands = place(commandRows);
 
 template <const auto &table> void narrowPort(unsigned index, const void *, Limits &limits)
@@ -135,7 +137,6 @@ void writeWiring(void *live, const void *draft, unsigned)
         restoreWiring(config);
 }
 
-#ifdef PPPOS
 constexpr Field modemRows[] = {
     {"enable", nullptr, Kind::Flag, 0, 1, Whole | Drives, SETTINGS_MEMBER(Configuration, ppp_enable)},
     {"apn", nullptr, Kind::Text, 0, 0, 0, SETTINGS_MEMBER(Configuration, ppp_apn)},
@@ -157,7 +158,6 @@ void narrowModem(unsigned index, const void *draft, Limits &limits)
     if (index == modem.at("baud_rate"))
         limits.options = baudsFor(modem.flag(0, draft));
 }
-#endif
 
 } // namespace
 
@@ -171,8 +171,6 @@ extern const Group gnssGroup = gnss.group(narrowGnss);
 extern const Group radioPinsGroup{radioPins, radioPinCount, sizeof(RadioConfig)};
 extern const Group radio2PinsGroup{radioPins, radioPinCount - busPinCount, sizeof(RadioConfig)};
 extern const Group wiringGroup{wiring.fields.data(), 1, wiring.size, nullptr, nullptr, writeWiring, wiring.places.data()};
-#ifdef PPPOS
 extern const Group modemGroup = modem.group(narrowModem);
-#endif
 
 } // namespace fw::settings

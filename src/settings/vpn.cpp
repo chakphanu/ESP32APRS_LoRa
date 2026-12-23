@@ -1,7 +1,6 @@
 #include "settings/groups.h"
 #include "settings/placed.h"
 
-#ifndef NO_WIREGUARD
 namespace fw::settings {
 namespace {
 
@@ -30,4 +29,3 @@ void narrow(unsigned index, const void *draft, Limits &limits)
 extern const Group vpnGroup = table.group(narrow);
 
 } // namespace fw::settings
-#endif

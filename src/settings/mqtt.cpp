@@ -1,7 +1,6 @@
 #include "settings/groups.h"
 #include "settings/placed.h"
 
-#ifdef MQTT
 #include <cstring>
 
 namespace fw::settings {
@@ -61,4 +60,3 @@ extern const Group mqttGroup = broker.group(narrowBroker);
 extern const Group mqttTopicsGroup{topicFields, 4, sizeof(Topics), nullptr, readTopics, writeTopics};
 
 } // namespace fw::settings
-#endif

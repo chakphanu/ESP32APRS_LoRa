@@ -16,4 +16,10 @@ inline constexpr bool oled = true;
 #else
 inline constexpr bool oled = false;
 #endif
+// A panel in colour, with a backlight that can be dimmed.
+#ifdef ST7735_160x80
+inline constexpr bool st7735 = true;
+#else
+inline constexpr bool st7735 = false;
+#endif
 } // namespace fw::display

@@ -1,3 +1,6 @@
+#include "core/chip.h"
+#include "core/features.h"
+#include "core/table.h"
 #include "json_fields.h"
 
 #include "config.h"
@@ -178,7 +181,7 @@ static_assert(sizeof(SensorInfo::unit) >= unitBytes + sizeof(unitMark));
 
 // All keys, in the order of the file. Old firmware reads the file too, so no key may
 // change its name. The limits of the values are in src/settings.
-constexpr Entry entries[] = {
+constexpr Entry allEntries[] = {
     SAVED_OR("txTimeSlot", tx_timeslot, 2000),
     SAVED("syncTime", synctime),
     SAVED("timeZone", timeZone),
@@ -190,9 +193,9 @@ constexpr Entry entries[] = {
     SAVED_OR("WiFiAP_PASS", wifi_ap_pass, "aprsthnetwork"),
     ROWS("WiFiSTA", wifi_sta, network),
     RADIO("rf", rf),
-#ifdef RF2
+    fw::table::from<Entry>(fw::feature::rf2),
     RADIO("rf1", rf1),
-#endif
+    fw::table::from<Entry>(true),
     // IGate
     SAVED("igateEn", igate_en),
     SAVED("igateBcn", igate_bcn),
@@ -200,9 +203,9 @@ constexpr Entry entries[] = {
     SAVED("inet2rf", inet2rf),
     SAVED("igatePos2rf", igate_loc2rf),
     SAVED("igatePos2inet", igate_loc2inet),
-#ifdef RF2
+    fw::table::from<Entry>(fw::feature::rf2),
     SAVED("igatePos2rf2", igate_loc2rf2),
-#endif
+    fw::table::from<Entry>(true),
     SAVED("rf2inetFilter", rf2inetFilter),
     SAVED("inet2rfFiltger", inet2rfFilter),
     SAVED("igateSSID", igate_ssid),
@@ -229,9 +232,9 @@ constexpr Entry entries[] = {
     SAVED("digiAuto", digi_auto),
     SAVED("digiPos2rf", digi_loc2rf),
     SAVED("digiPos2inet", digi_loc2inet),
-#ifdef RF2
+    fw::table::from<Entry>(fw::feature::rf2),
     SAVED("digiPos2rf2", digi_loc2rf2),
-#endif
+    fw::table::from<Entry>(true),
     SAVED("digiTime", digi_timestamp),
     SAVED("digiSSID", digi_ssid),
     SAVED("digiMycall", digi_mycall),
@@ -254,9 +257,9 @@ constexpr Entry entries[] = {
     SAVED("trkEn", trk_en),
     SAVED("trkPos2rf", trk_loc2rf),
     SAVED("trkPos2inet", trk_loc2inet),
-#ifdef RF2
+    fw::table::from<Entry>(fw::feature::rf2),
     SAVED("trkPos2rf2", trk_loc2rf2),
-#endif
+    fw::table::from<Entry>(true),
     SAVED("trkTime", trk_timestamp),
     SAVED("trkSSID", trk_ssid),
     SAVED("trkMycall", trk_mycall),
@@ -291,9 +294,9 @@ constexpr Entry entries[] = {
     SAVED("wxEn", wx_en),
     SAVED("wxTx2rf", wx_2rf),
     SAVED("wxTx2inet", wx_2inet),
-#ifdef RF2
+    fw::table::from<Entry>(fw::feature::rf2),
     SAVED("wxTx2rf2", wx_2rf2),
-#endif
+    fw::table::from<Entry>(true),
     SAVED("wxTime", wx_timestamp),
     SAVED("wxSSID", wx_ssid),
     SAVED("wxMycall", wx_mycall),
@@ -313,9 +316,9 @@ constexpr Entry entries[] = {
     SAVED("tlmEn", tlm0_en),
     SAVED("tlmTx2rf", tlm0_2rf),
     SAVED("tlmTx2inet", tlm0_2inet),
-#ifdef RF2
+    fw::table::from<Entry>(fw::feature::rf2),
     SAVED("tlmTx2rf2", tlm0_2rf2),
-#endif
+    fw::table::from<Entry>(true),
     SAVED("tlmSSID", tlm0_ssid),
     SAVED("tlmMycall", tlm0_mycall),
     SAVED("tlmPath", tlm0_path),
@@ -366,20 +369,20 @@ constexpr Entry entries[] = {
     SAVED("customWiring", custom_wiring),
     // Pins of the radios
     RADIO_PINS("rf", rf),
-#ifdef RF2
+    fw::table::from<Entry>(fw::feature::rf2),
     RADIO_PINS("rf1", rf1),
-#endif
+    fw::table::from<Entry>(true),
     // I2C
     SAVED("i2cEn", i2c_enable),
     PIN("i2cSDA", i2c_sda_pin),
     PIN("i2cSCK", i2c_sck_pin),
     SAVED("i2cFreq", i2c_freq),
-#if SOC_I2C_NUM > 1
+    fw::table::from<Entry>(SOC_I2C_NUM > 1),
     SAVED("i2c1En", i2c1_enable),
     PIN("i2c1SDA", i2c1_sda_pin),
     PIN("i2c1SCK", i2c1_sck_pin),
     SAVED("i2c1Freq", i2c1_freq),
-#endif
+    fw::table::from<Entry>(true),
     // 1-Wire
     SAVED("oneWireEn", onewire_enable),
     PIN("oneWireIO", onewire_gpio),
@@ -394,12 +397,12 @@ constexpr Entry entries[] = {
     PIN("uart1TX", uart1_tx_gpio),
     PIN("uart1RX", uart1_rx_gpio),
     PIN("uart1RTS", uart1_rts_gpio),
-#if SOC_UART_NUM > 2
+    fw::table::from<Entry>(SOC_UART_NUM > 2),
     SAVED("uart2En", uart2_enable),
     SAVED("uart2BR", uart2_baudrate),
     PIN("uart2TX", uart2_tx_gpio),
     PIN("uart2RX", uart2_rx_gpio),
-#endif
+    fw::table::from<Entry>(true),
     // Modbus
     SAVED("modbusEn", modbus_enable),
     SAVED("modbusAddr", modbus_address),
@@ -424,25 +427,24 @@ constexpr Entry entries[] = {
     SAVED("pwrSleepAct", pwr_sleep_activate),
     PIN("pwrIO", pwr_gpio),
     SAVED("pwrIOAct", pwr_active),
-#ifdef BLUETOOTH
+    fw::table::from<Entry>(fw::feature::bluetooth),
     SAVED("btSlave", bt_slave),
     SAVED("btMaster", bt_master),
     SAVED("btMode", bt_mode),
     SAVED("btPower", bt_power),
     SAVED("btPin", bt_pin),
     SAVED("btName", bt_name),
-#if !defined(CONFIG_IDF_TARGET_ESP32)
+    fw::table::from<Entry>(fw::feature::bluetooth && !fw::chip::esp32),
     SAVED("btUUID", bt_uuid),
     SAVED("btUUIDRx", bt_uuid_rx),
     SAVED("btUUIDTx", bt_uuid_tx),
-#endif
-#endif
+    fw::table::from<Entry>(true),
     SAVED("logFile", log),
     {sensorUnitsKey, Form::UnitsVersion},
     ROWS(sensorsKey, sensor, sensorRow),
     SAVED("sensorNotes", sensor_notes),
     // PPP modem
-#ifdef PPPOS
+    fw::table::from<Entry>(fw::feature::pppos),
     SAVED("pppEn", ppp_enable),
     SAVED("pppAPN", ppp_apn),
     PIN("pppRST", ppp_rst_gpio),
@@ -463,8 +465,7 @@ constexpr Entry entries[] = {
     SAVED("pppFlow", ppp_flow_ctrl),
     SAVED("pppGNSS", ppp_gnss),
     SAVED("pppNAPT", ppp_napt),
-#endif
-#ifdef MQTT
+    fw::table::from<Entry>(fw::feature::mqtt),
     SAVED("mqttEnable", en_mqtt),
     SAVED("mqttHost", mqtt_host),
     SAVED("mqttTopic", mqtt_topic),
@@ -474,7 +475,7 @@ constexpr Entry entries[] = {
     SAVED("mqttPort", mqtt_port),
     SAVED("mqttUser", mqtt_user),
     SAVED("mqttPass", mqtt_pass),
-#endif
+    fw::table::from<Entry>(true),
     SAVED("trkMicEType", trk_mice_type),
     SAVED("trkTlmInv", trk_tlm_interval),
     SAVED("digiTlmInv", digi_tlm_interval),
@@ -489,15 +490,16 @@ constexpr Entry entries[] = {
     SAVED("msgMycall", msg_mycall),
     SAVED("msgRf", msg_rf),
     SAVED("msgInet", msg_inet),
-#ifdef RF2
+    fw::table::from<Entry>(fw::feature::rf2),
     SAVED("msgRf2", msg_rf2),
-#endif
+    fw::table::from<Entry>(true),
     SAVED("msgPath", msg_path),
     SAVED("msgEncrypt", msg_encrypt),
     SAVED("msgAESKey", msg_key),
     SAVED("msgRetry", msg_retry),
     atLeast(shortest::retry, SAVED_OR("msgInterval", msg_interval, factory::retry)),
 };
+constexpr auto entries = fw::table::kept<allEntries>();
 
 template <typename T> T &at(void *base, const Entry &entry) { return *reinterpret_cast<T *>(static_cast<char *>(base) + entry.offset); }
 template <typename T> const T &at(const void *base, const Entry &entry)
@@ -644,29 +646,15 @@ bool lowerDrive(unsigned number, RadioConfig &radio)
 
 namespace {
 
-#ifdef PPPOS
-void convertModemFlow(const JsonDocument &doc, Configuration &config)
-{
-    if (doc["pppFlow"].isNull())
-        config.ppp_flow_ctrl = doc["pppFlowCtrl"];
-}
-#else
-void convertModemFlow(const JsonDocument &, Configuration &) {}
-#endif
-
-#ifdef RF2
-void messagesOffOnSecondRadio(Configuration &config) { config.msg_rf2 = false; }
-#else
-void messagesOffOnSecondRadio(Configuration &) {}
-#endif
-
 } // namespace
 
 // What older versions have written in another way. True if the settings now differ from
 // the file and should be saved.
 bool convertOldFile(const JsonDocument &doc, Configuration &config)
 {
-    convertModemFlow(doc, config);
+    if constexpr (fw::feature::pppos)
+        if (doc["pppFlow"].isNull())
+            config.ppp_flow_ctrl = doc["pppFlowCtrl"];
     constexpr int8_t lna = board::profile.radio[0].pins.rxEnable;
     if (board::profile.radio[0].lnaWasTx && config.rf.tx_gpio == lna && config.rf.rx_gpio == -1)
     {
@@ -679,7 +667,8 @@ bool convertOldFile(const JsonDocument &doc, Configuration &config)
         config.msg_encrypt = false;
         config.msg_rf = true;
         config.msg_inet = true;
-        messagesOffOnSecondRadio(config);
+        if constexpr (fw::feature::rf2)
+            config.msg_rf2 = false;
         config.msg_retry = 3;
         config.msg_interval = factory::retry;
         config.msg_path = 9;
@@ -749,14 +738,14 @@ bool fromJson(const JsonDocument &doc, Configuration &config, uint8_t *loweredDr
     if (second)
         limitRadio(*second, doc["rf1Offset"], doc["rf1PA"], doc["rf1MaxPwr"], doc["rf1LNAExt"]);
     // Controllers that this chip lacks have no keys. AT still shows their settings.
-#if SOC_I2C_NUM < 2
-    config.i2c1_enable = false;
-    config.i2c1_sda_pin = config.i2c1_sck_pin = 0;
-    config.i2c1_freq = 0;
-#endif
-#if SOC_UART_NUM < 3
-    config.uart2_enable = false;
-#endif
+    if constexpr (SOC_I2C_NUM < 2)
+    {
+        config.i2c1_enable = false;
+        config.i2c1_sda_pin = config.i2c1_sck_pin = 0;
+        config.i2c1_freq = 0;
+    }
+    if constexpr (SOC_UART_NUM < 3)
+        config.uart2_enable = false;
     uint8_t lowered = lowerDrive(1, config.rf);
     if (second)
         lowered |= lowerDrive(2, *second) << 1;

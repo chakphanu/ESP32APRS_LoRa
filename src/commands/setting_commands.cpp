@@ -1,3 +1,6 @@
+#include "core/chip.h"
+#include "core/features.h"
+#include "core/table.h"
 #include "setting_commands.h"
 
 #include "aprs/packet_type.h"
@@ -21,7 +24,7 @@ enum class Is : uint8_t { Plain, Secret, Pin, WifiMode, WifiChannel, Lna, Modem,
 
 struct Setting
 {
-    const char *name;
+    const char *key;
     Store store;
     uint16_t offset, size; // in the configuration, or in the settings of a radio
     Is is;
@@ -81,7 +84,7 @@ constexpr Setting radio[] = {
     RADIO("NSS_ACTIVE", nss_active),
 };
 
-constexpr Setting others[] = {
+constexpr Setting allOthers[] = {
     SETTING("TIMEZONE", timeZone),
     SETTING("SYNCTIME", synctime),
     ROW("WIFI_MODE", wifi_mode, Is::WifiMode),
@@ -104,19 +107,18 @@ constexpr Setting others[] = {
     ROW("WIFI_AP_CH", wifi_ap_ch, Is::WifiChannel),
     SETTING("WIFI_AP_SSID", wifi_ap_ssid),
     SECRET("WIFI_AP_PASS", wifi_ap_pass),
-#ifdef BLUETOOTH
+    fw::table::from<Setting>(fw::feature::bluetooth),
     SETTING("BT_SLAVE", bt_slave),
     SETTING("BT_MASTER", bt_master),
     SETTING("BT_MODE", bt_mode),
     SETTING("BT_NAME", bt_name),
     SECRET("BT_PIN", bt_pin),
     SETTING("BT_POWER", bt_power),
-#if !defined(CONFIG_IDF_TARGET_ESP32)
+    fw::table::from<Setting>(fw::feature::bluetooth && !fw::chip::esp32),
     SETTING("BT_UUID", bt_uuid),
     SETTING("BT_UUID_RX", bt_uuid_rx),
     SETTING("BT_UUID_TX", bt_uuid_tx),
-#endif
-#endif
+    fw::table::from<Setting>(true),
     SETTING("IGATE_EN", igate_en),
     SETTING("RF2INET", rf2inet),
     SETTING("INET2RF", inet2rf),
@@ -293,10 +295,9 @@ constexpr Setting others[] = {
     ROW("CUSTOM_WIRING", custom_wiring, Is::Wiring),
     SETTING("DISP_FLIP", disp_flip),
     SETTING("DISP_BRIGHTNESS", disp_brightness),
-#ifdef LOG_FILE
+    fw::table::from<Setting>(fw::feature::logFile),
     SETTING("LOG", log),
-#endif
-#ifdef PPPOS
+    fw::table::from<Setting>(fw::feature::pppos),
     SETTING("PPP_ENABLE", ppp_enable),
     SETTING("PPP_APN", ppp_apn),
     SECRET("PPP_PIN", ppp_pin),
@@ -316,8 +317,7 @@ constexpr Setting others[] = {
     SETTING("PPP_FLOW_CTRL", ppp_flow_ctrl),
     SETTING("PPP_GNSS", ppp_gnss),
     SETTING("PPP_NAPT", ppp_napt),
-#endif
-#ifdef MQTT
+    fw::table::from<Setting>(fw::feature::mqtt),
     SETTING("EN_MQTT", en_mqtt),
     SETTING("MQTT_HOST", mqtt_host),
     SETTING("MQTT_TOPIC", mqtt_topic),
@@ -327,7 +327,7 @@ constexpr Setting others[] = {
     SETTING("MQTT_PORT", mqtt_port),
     ROW("MQTT_TOPIC_FLAG", mqtt_topic_flag, Is::Topics),
     SETTING("MQTT_SUBSCRIBE_FLAG", mqtt_subscribe_flag),
-#endif
+    fw::table::from<Setting>(true),
     SETTING("TRK_MICE_TYPE", trk_mice_type),
     SETTING("TRK_TLM_INTERVAL", trk_tlm_interval),
     SETTING("DIGI_TLM_INTERVAL", digi_tlm_interval),
@@ -338,6 +338,7 @@ constexpr Setting others[] = {
     SETTING("AT_CMD_BLUETOOTH", at_cmd_bluetooth),
     SETTING("AT_CMD_UART", at_cmd_uart),
 };
+constexpr auto others = fw::table::kept<allOthers>();
 
 #undef ROW
 #undef SETTING
@@ -346,10 +347,10 @@ constexpr Setting others[] = {
 #undef RADIO
 #undef RADIO_PIN
 
-template <size_t N> const Setting *find(const Setting (&table)[N], std::string_view name)
+template <typename Table> const Setting *find(const Table &table, std::string_view name)
 {
     for (const Setting &setting : table)
-        if (name == setting.name)
+        if (name == setting.key)
             return &setting;
     return nullptr;
 }
@@ -375,10 +376,8 @@ Target targetOf(std::string_view name)
         return {found, 0};
     if (skip(name, "RF_"))
         return {find(radio, name), offsetof(Configuration, rf)};
-#ifdef RF2
-    if (skip(name, "RF1_"))
+    if (fw::feature::rf2 && skip(name, "RF1_"))
         return {find(radio, name), offsetof(Configuration, rf1)};
-#endif
     return {nullptr, 0};
 }
 
@@ -510,7 +509,7 @@ const char *radioSettingName(const char *key)
     if (index < settings::radioGroup.count)
         for (const Setting &setting : radio)
             if (setting.offset == settings::radioGroup.fields[index].offset)
-                return setting.name;
+                return setting.key;
     return key;
 }
 

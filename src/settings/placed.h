@@ -30,7 +30,7 @@ template <size_t N> struct Placed
 };
 
 // The rows hold the place in the live side. A list has a stride for each row.
-template <size_t N> constexpr Placed<N> place(const Field (&rows)[N], const uint16_t (&strides)[N])
+template <size_t N> constexpr Placed<N> placeRows(const Field *rows, const uint16_t *strides)
 {
     Placed<N> out;
     for (size_t i = 0; i < N; ++i)
@@ -45,10 +45,19 @@ template <size_t N> constexpr Placed<N> place(const Field (&rows)[N], const uint
     }
     return out;
 }
+template <size_t N> constexpr Placed<N> place(const Field (&rows)[N], const uint16_t (&strides)[N])
+{
+    return placeRows<N>(rows, strides);
+}
 template <size_t N> constexpr Placed<N> place(const Field (&rows)[N])
 {
     const uint16_t strides[N] = {};
-    return place(rows, strides);
+    return placeRows<N>(rows, strides);
+}
+template <size_t N> constexpr Placed<N> place(const std::array<Field, N> &rows)
+{
+    const uint16_t strides[N] = {};
+    return placeRows<N>(rows.data(), strides);
 }
 
 // The fixed position follows use_gnss and counts only without it.

@@ -1,3 +1,4 @@
+#include "core/features.h"
 #include "config/serial_settings.h"
 #include "config.h"
 #include <freertos/FreeRTOS.h>
@@ -28,11 +29,10 @@ SerialSettings serialSettings()
 namespace {
 
 // The UART of a driver outside the bus, which is the modem; -1 without one.
-#ifdef PPPOS
-int16_t externalUart() { return config.ppp_enable ? static_cast<int16_t>(config.ppp_serial) : int16_t{-1}; }
-#else
-int16_t externalUart() { return -1; }
-#endif
+int16_t externalUart()
+{
+    return fw::feature::pppos && config.ppp_enable ? static_cast<int16_t>(config.ppp_serial) : int16_t{-1};
+}
 
 } // namespace
 

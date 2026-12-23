@@ -1,3 +1,5 @@
+#include "core/features.h"
+#include "core/table.h"
 #include "placed.h"
 #include "settings/groups.h"
 #include "intervals.h"
@@ -14,7 +16,7 @@ constexpr Field stationRows[] = {
 };
 constexpr auto station = place(stationRows);
 
-constexpr Field beaconRows[] = {
+constexpr Field allBeaconRows[] = {
     {"beacon", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, digi_bcn)},
     {"interval", "s", Kind::Number, shortest::beacon, 65535, Whole, SETTINGS_MEMBER(Configuration, digi_interval)},
     {"symbol", nullptr, Kind::Text, 0, 0, Symbol, SETTINGS_MEMBER(Configuration, digi_symbol)},
@@ -27,14 +29,15 @@ constexpr Field beaconRows[] = {
     {"longitude", "\u00b0", Kind::Number, -180, 180, 0, SETTINGS_MEMBER(Configuration, digi_lon)},
     {"altitude", "m", Kind::Number, 0, 10000, 0, SETTINGS_MEMBER(Configuration, digi_alt)},
     {"via_rf", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, digi_loc2rf)},
-#ifdef RF2
+    fw::table::from<Field>(fw::feature::rf2),
     {"via_rf2", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, digi_loc2rf2)},
-#endif
+    fw::table::from<Field>(true),
     {"via_inet", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, digi_loc2inet)},
     {"status", nullptr, Kind::Text, 0, 0, 0, SETTINGS_MEMBER(Configuration, digi_status)},
     {"status_interval", "s", Kind::Number, 0, 65535, Whole, SETTINGS_MEMBER(Configuration, digi_sts_interval)},
     {"telemetry_every", nullptr, Kind::Number, 0, 255, Whole, SETTINGS_MEMBER(Configuration, digi_tlm_interval)},
 };
+constexpr auto beaconRows = fw::table::kept<allBeaconRows>();
 constexpr auto beacon = place(beaconRows);
 static_assert(station.size <= maxDraft && beacon.size <= maxDraft);
 

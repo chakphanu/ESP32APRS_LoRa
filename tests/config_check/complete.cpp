@@ -2,6 +2,8 @@
 #include "config.h"
 #include "LITTLEFS.h"
 #include "config/groups.h"
+#include "core/chip.h"
+#include "core/features.h"
 #include "json_fields.h"
 #include "normalize.h"
 #include <cassert>
@@ -36,7 +38,11 @@ static std::string fileOf(const Configuration &settings)
 // Members that this chip or this firmware does not use, so that they have no key.
 static bool unused(const std::string &name)
 {
-    return name == "i2c_rst_pin" || (SOC_I2C_NUM < 2 && name.find("i2c1_") == 0) || (SOC_UART_NUM < 3 && name.find("uart2_") == 0);
+    const auto starts = [&name](const char *prefix) { return name.rfind(prefix, 0) == 0; };
+    return name == "i2c_rst_pin" || (SOC_I2C_NUM < 2 && starts("i2c1_")) || (SOC_UART_NUM < 3 && starts("uart2_")) ||
+           (!fw::feature::rf2 && (starts("rf1.") || name.find("2rf2") != std::string::npos || name == "msg_rf2")) ||
+           (!fw::feature::pppos && starts("ppp_")) || (!fw::feature::mqtt && (starts("mqtt_") || name == "en_mqtt")) ||
+           (!fw::feature::bluetooth && starts("bt_")) || (fw::chip::esp32 && starts("bt_uuid"));
 }
 
 // Changes one value after the other in config and looks whether the file changes too.

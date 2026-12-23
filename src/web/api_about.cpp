@@ -1,3 +1,4 @@
+#include "core/features.h"
 #include "api_about.h"
 #include "api_reply.h"
 #include "json_object.h"
@@ -59,7 +60,6 @@ void describeWifi(JsonObject &json)
     json.text("dns", WiFi.dnsIP().toString().c_str());
 }
 
-#ifdef PPPOS
 template <size_t N> void field(JsonObject &json, const char *key, const char (&value)[N])
 {
     json.text(key, value, strnlen(value, N));
@@ -67,6 +67,8 @@ template <size_t N> void field(JsonObject &json, const char *key, const char (&v
 
 void describeModem(JsonObject &json)
 {
+    if constexpr (!fw::feature::pppos)
+        return;
     field(json, "modem_maker", pppStatus.manufacturer);
     field(json, "modem", pppStatus.model);
     field(json, "imei", pppStatus.imei);
@@ -76,9 +78,6 @@ void describeModem(JsonObject &json)
     json.text("modem_ip", IPAddress(pppStatus.ip).toString().c_str());
     json.text("modem_gateway", IPAddress(pppStatus.gateway).toString().c_str());
 }
-#else
-void describeModem(JsonObject &) {}
-#endif
 
 void sendAbout(AsyncWebServerRequest *request)
 {

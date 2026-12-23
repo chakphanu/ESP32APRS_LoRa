@@ -20,6 +20,7 @@ void mqttReconnect();
 namespace fw::network {
 
 inline bool mqttConnected() { return false; }
+inline void mqttReconnect() {}
 
 } // namespace fw::network
 #endif

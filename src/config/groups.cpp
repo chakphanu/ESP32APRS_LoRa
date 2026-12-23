@@ -1,3 +1,5 @@
+#include "core/features.h"
+#include "core/table.h"
 #include "config/groups.h"
 
 #include "config.h"
@@ -12,11 +14,14 @@ namespace {
 
 #define AT(member) offsetof(Configuration, member)
 
-const LiveGroup groups[] = {
+// A row of the list has a group, also the marker of a section.
+constexpr LiveGroup from(bool have) { return {fw::table::marker(have), radioGroup, 0}; }
+
+constexpr LiveGroup allGroups[] = {
     {"radio", radioGroup, AT(rf)},
-#ifdef RF2
+    from(fw::feature::rf2),
     {"radio2", radioGroup, AT(rf1)},
-#endif
+    from(true),
     {"transmit", transmitGroup, AT(tx_timeslot)},
     {"server", serverGroup, AT(aprs_port)},
     {"weather", weatherGroup, AT(wx_en)},
@@ -40,21 +45,19 @@ const LiveGroup groups[] = {
     {"wifi", wifiGroup, 0},
     {"wifi_station", wifiStationGroup, AT(wifi_sta), 5, sizeof(wifiSTA)},
     {"wifi_own", wifiOwnGroup, 0},
-#ifndef NO_WIREGUARD
+    from(fw::feature::vpn),
     {"vpn", vpnGroup, 0},
-#endif
-#ifdef MQTT
+    from(fw::feature::mqtt),
     {"mqtt", mqttGroup, 0},
     {"mqtt_topics", mqttTopicsGroup, 0},
-#endif
-#ifdef BLUETOOTH
+    from(fw::feature::bluetooth),
     {"bluetooth", bluetoothGroup, 0},
-#endif
+    from(true),
     {"gnss", gnssGroup, 0},
     {"radio_pins", radioPinsGroup, AT(rf)},
-#ifdef RF2
+    from(fw::feature::rf2),
     {"radio2_pins", radio2PinsGroup, AT(rf1)},
-#endif
+    from(true),
     {"wiring", wiringGroup, 0},
     {"uart", uartGroup, 0, uartCount},
     {"i2c", i2cGroup, 0, i2cCount},
@@ -62,23 +65,23 @@ const LiveGroup groups[] = {
     {"message", messageGroup, 0},
     {"tnc", tncGroup, 0},
     {"modbus", modbusGroup, 0},
-#ifdef PPPOS
+    from(fw::feature::pppos),
     {"modem", modemGroup, 0},
-#endif
+    from(true),
     {"device", deviceGroup, 0},
     {"web_login", loginGroup, 0},
     {"clock", clockGroup, 0},
     {"own_path", ownPathGroup, AT(path), ownPaths, sizeof(Configuration::path[0])},
     {"power", powerGroup, 0},
     {"wait", waitGroup, AT(pwr_sleep_activate)},
-#ifdef LOG_FILE
+    from(fw::feature::logFile),
     {"log", logGroup, AT(log)},
-#endif
-#if FW_HAS_DISPLAY
+    from(fw::display::present),
     {"display", displayGroup, 0},
     {"display_filter", filterGroup, AT(dispFilter)},
-#endif
+    from(true),
 };
+constexpr auto groups = fw::table::kept<allGroups>();
 
 #undef AT
 
@@ -86,7 +89,7 @@ const LiveGroup groups[] = {
 
 LiveGroups liveGroups()
 {
-    return {groups, groups + sizeof(groups) / sizeof(groups[0])};
+    return {groups.data(), groups.data() + groups.size()};
 }
 
 bool isWired(const LiveGroup &in, unsigned index, unsigned row)

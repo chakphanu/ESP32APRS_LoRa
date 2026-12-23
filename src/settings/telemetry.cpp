@@ -1,3 +1,4 @@
+#include "core/table.h"
 #include "placed.h"
 #include "core/features.h"
 #include "settings/groups.h"
@@ -7,7 +8,7 @@
 namespace fw::settings {
 namespace {
 
-constexpr Field systemRows[] = {
+constexpr Field allSystemRows[] = {
     {"enable", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, tlm0_en)},
     {"callsign", nullptr, Kind::Text, 0, 0, Call | Drives, SETTINGS_MEMBER(Configuration, tlm0_mycall)},
     {"ssid", nullptr, Kind::Number, 0, 15, Whole | Ssid, SETTINGS_MEMBER(Configuration, tlm0_ssid)},
@@ -17,11 +18,12 @@ constexpr Field systemRows[] = {
     {"interval", "s", Kind::Number, shortest::telemetry, 65535, Whole, SETTINGS_MEMBER(Configuration, tlm0_data_interval)},
     {"names_interval", "s", Kind::Number, shortest::telemetry, 65535, Whole, SETTINGS_MEMBER(Configuration, tlm0_info_interval)},
     {"via_rf", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, tlm0_2rf)},
-#ifdef RF2
+    fw::table::from<Field>(fw::feature::rf2),
     {"via_rf2", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, tlm0_2rf2)},
-#endif
+    fw::table::from<Field>(true),
     {"via_inet", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, tlm0_2inet)},
 };
+constexpr auto systemRows = fw::table::kept<allSystemRows>();
 constexpr auto system = place(systemRows);
 
 // The numbers and the bits share three arrays: the bits follow the five numbers.

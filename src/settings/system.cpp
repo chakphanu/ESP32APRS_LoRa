@@ -1,3 +1,5 @@
+#include "core/features.h"
+#include "core/table.h"
 #include "settings/groups.h"
 #include "display/present.h"
 #include "pins.h"
@@ -77,7 +79,6 @@ void writeWaits(void *live, const void *draft, unsigned)
     *static_cast<uint8_t *>(live) = bits;
 }
 
-#ifdef LOG_FILE
 constexpr Field logFields[] = {
     {"log_tracker", nullptr, Kind::Flag, 0, 1, Whole, Store::Bool, 0, 1},
     {"log_igate", nullptr, Kind::Flag, 0, 1, Whole, Store::Bool, 1, 1},
@@ -101,15 +102,13 @@ void writeLog(void *live, const void *draft, unsigned)
     for (unsigned i = 0; i < logCount; ++i)
         log = static_cast<const bool *>(draft)[i] ? log | logBits[i] : log & ~logBits[i];
 }
-#endif
 
-#if FW_HAS_DISPLAY
-constexpr Field displayRows[] = {
+constexpr Field allDisplayRows[] = {
     {"enable", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, oled_enable)},
     {"flip", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, disp_flip)},
-#ifdef ST7735_160x80
+    fw::table::from<Field>(fw::display::st7735),
     {"brightness", nullptr, Kind::Number, 0, 255, Whole, SETTINGS_MEMBER(Configuration, disp_brightness)},
-#endif
+    fw::table::from<Field>(true),
     {"off_after", "s", Kind::Number, 0, 3600, Whole, SETTINGS_MEMBER(Configuration, oled_timeout)},
     {"popup_time", "s", Kind::Number, 0, 60, Whole, SETTINGS_MEMBER(Configuration, dispDelay)},
     {"popup_distance", "km", Kind::Number, 0, 20000, Whole, SETTINGS_MEMBER(Configuration, filterDistant)},
@@ -119,8 +118,8 @@ constexpr Field displayRows[] = {
     {"show_inet", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, dispINET)},
     {"head_up", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, h_up)},
 };
+constexpr auto displayRows = fw::table::kept<allDisplayRows>();
 constexpr auto display = place(displayRows);
-#endif
 
 } // namespace
 
@@ -130,11 +129,7 @@ extern const Group clockGroup = clock.group();
 extern const Group ownPathGroup{pathRows, 1, pathSize};
 extern const Group powerGroup = power.group(narrowPower);
 extern const Group waitGroup{waitFields, waitCount, waitCount, nullptr, readWaits, writeWaits};
-#ifdef LOG_FILE
 extern const Group logGroup{logFields, logCount, logCount, nullptr, readLog, writeLog};
-#endif
-#if FW_HAS_DISPLAY
 extern const Group displayGroup = display.group();
-#endif
 
 } // namespace fw::settings

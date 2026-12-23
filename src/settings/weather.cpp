@@ -1,3 +1,5 @@
+#include "core/features.h"
+#include "core/table.h"
 #include "settings/groups.h"
 #include "config.h"
 #include "weather/binding.h"
@@ -12,7 +14,7 @@ constexpr size_t start = offsetof(Configuration, wx_en);
 #define STATION_MEMBER(member) \
     StoreOf<decltype(Configuration::member)>::value, offsetof(Configuration, member) - start, sizeof(Configuration::member)
 
-constexpr Field stationFields[] = {
+constexpr Field allStationFields[] = {
     {"enable", nullptr, Kind::Flag, 0, 1, Whole, STATION_MEMBER(wx_en)},
     {"callsign", nullptr, Kind::Text, 0, 0, Call | Drives, STATION_MEMBER(wx_mycall)},
     {"ssid", nullptr, Kind::Number, 0, 15, Whole | Ssid, STATION_MEMBER(wx_ssid)},
@@ -23,15 +25,16 @@ constexpr Field stationFields[] = {
     {"interval", "s", Kind::Number, shortest::weather, 65535, Whole, STATION_MEMBER(wx_interval)},
     {"timestamp", nullptr, Kind::Flag, 0, 1, Whole, STATION_MEMBER(wx_timestamp)},
     {"via_rf", nullptr, Kind::Flag, 0, 1, Whole, STATION_MEMBER(wx_2rf)},
-#ifdef RF2
+    fw::table::from<Field>(fw::feature::rf2),
     {"via_rf2", nullptr, Kind::Flag, 0, 1, Whole, STATION_MEMBER(wx_2rf2)},
-#endif
+    fw::table::from<Field>(true),
     {"via_inet", nullptr, Kind::Flag, 0, 1, Whole, STATION_MEMBER(wx_2inet)},
     {"use_gnss", nullptr, Kind::Flag, 0, 1, Whole | Drives, STATION_MEMBER(wx_gps)},
     {"latitude", "\u00b0", Kind::Number, -90, 90, 0, STATION_MEMBER(wx_lat)},
     {"longitude", "\u00b0", Kind::Number, -180, 180, 0, STATION_MEMBER(wx_lon)},
     {"altitude", "m", Kind::Number, 0, 10000, 0, STATION_MEMBER(wx_alt)},
 };
+constexpr auto stationFields = fw::table::kept<allStationFields>();
 #undef STATION_MEMBER
 constexpr uint8_t stationCount = sizeof(stationFields) / sizeof(stationFields[0]);
 constexpr size_t stationSize = offsetof(Configuration, wx_comment) + sizeof(Configuration::wx_comment) - start;
@@ -108,7 +111,7 @@ void writeSources(void *live, const void *draft, unsigned)
 
 } // namespace
 
-extern const Group weatherGroup{stationFields, stationCount, stationSize, narrowStation};
+extern const Group weatherGroup{stationFields.data(), stationCount, stationSize, narrowStation};
 extern const Group weatherSourcesGroup{sourceFields.data(), sourceFields.size(), sizeof(Sources), narrowSource,
                                        readSources, writeSources};
 

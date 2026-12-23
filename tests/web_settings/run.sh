@@ -23,7 +23,7 @@ python3 - "$tmp/groups.cpp" <<'PY'
 import re
 import sys
 source = open("../../src/config/groups.cpp").read()
-table = "const LiveGroup groups[] = {\n"
+table = "constexpr LiveGroup allGroups[] = {\n"
 assert source.count(table) == 1
 members = open("members.h").read()
 keys = re.findall(r'^    \{"(\w+)", ', source.split(table)[1].split("};")[0], re.M)

@@ -144,7 +144,6 @@ typedef struct Config_Struct
 	char wifi_ap_ssid[32];
 	char wifi_ap_pass[63];
 
-#ifdef BLUETOOTH
 	//--Blue Tooth
 	bool bt_slave;
 	bool bt_master;
@@ -152,17 +151,13 @@ typedef struct Config_Struct
 	char bt_name[20];
 	uint32_t bt_pin;
 	uint8_t bt_power;
-#if !defined(CONFIG_IDF_TARGET_ESP32)
 	char bt_uuid[37];
 	char bt_uuid_rx[37];
 	char bt_uuid_tx[37];
-#endif
-#endif
 
 	//--RF Module
 	RadioConfig rf;
 
-#ifdef RF2
 	RadioConfig rf1;
 
 	// TX channel selection for the second radio (RF2)
@@ -171,7 +166,6 @@ typedef struct Config_Struct
 	bool trk_loc2rf2;
 	bool tlm0_2rf2;
 	bool msg_rf2;
-#endif
 
 	// IGATE
 	bool igate_en;
@@ -270,9 +264,7 @@ typedef struct Config_Struct
 	// WX
 	alignas(4) bool wx_en; // The draft of settings/weather.cpp starts here and has floats.
 	bool wx_2rf;
-#ifdef RF2
 	bool wx_2rf2;
-#endif
 	bool wx_2inet;
 	bool wx_timestamp;
 	uint8_t wx_ssid;
@@ -470,7 +462,6 @@ typedef struct Config_Struct
 	bool wx_sensor_avg[WX_SENSOR_NUM];
 	uint8_t wx_sensor_ch[WX_SENSOR_NUM];
 
-	#ifdef PPPOS
 	bool ppp_enable = false;
 	char ppp_apn[32];
 	char ppp_pin[8];
@@ -491,14 +482,12 @@ typedef struct Config_Struct
 	uint8_t ppp_flow_ctrl = 0;
 	bool ppp_gnss = false;
 	bool ppp_napt = true;
-	#endif
 
 	// MQTT Config
 // The bits of mqtt_topic_flag that something reads.
 #define MQTT_TOPIC_TNC (1 << 0)
 #define MQTT_TOPIC_WX (1 << 1)
 #define MQTT_TOPIC_ALL (MQTT_TOPIC_TNC | MQTT_TOPIC_WX)
-#ifdef MQTT	
 	bool en_mqtt;
 	char mqtt_host[63];
 	char mqtt_topic[63];
@@ -508,7 +497,6 @@ typedef struct Config_Struct
 	uint16_t mqtt_port;
 	uint16_t mqtt_topic_flag;
 	uint16_t mqtt_subscribe_flag;
-#endif
 
 	uint8_t trk_mice_type;
 	uint8_t trk_tlm_interval;

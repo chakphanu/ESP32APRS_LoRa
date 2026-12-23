@@ -1,3 +1,4 @@
+#include "core/chip.h"
 #include "main.h"
 #include "core/features.h"
 #include "display/present.h"
@@ -10,52 +11,50 @@
 
 namespace {
 
-#ifdef MQTT
 void setMqttDefaults(Configuration &config)
 {
-    fw::settings::setText(config.mqtt_host, "mqtt.nakhonthai.net");
-    char strCID[13];
-    uint64_t chipid = ESP.getEfuseMac();
-    sprintf(strCID, "%04X%08X", (uint16_t)(chipid >> 32), (uint32_t)chipid);
-    sprintf(config.mqtt_topic, "/%s/TX", strCID);
-    sprintf(config.mqtt_subscribe, "/%s/RX", strCID);
-    config.mqtt_port = 1883;
+    if constexpr (fw::feature::mqtt)
+    {
+        fw::settings::setText(config.mqtt_host, "mqtt.nakhonthai.net");
+        char strCID[13];
+        uint64_t chipid = ESP.getEfuseMac();
+        sprintf(strCID, "%04X%08X", (uint16_t)(chipid >> 32), (uint32_t)chipid);
+        sprintf(config.mqtt_topic, "/%s/TX", strCID);
+        sprintf(config.mqtt_subscribe, "/%s/RX", strCID);
+        config.mqtt_port = 1883;
+    }
 }
-#else
-void setMqttDefaults(Configuration &) {}
-#endif
 
-#ifdef PPPOS
 void setModemDefaults(Configuration &config)
 {
-    fw::settings::setText(config.ppp_apn, "internet");
-    fw::settings::setText(config.ppp_pin, "0000");
-    config.ppp_serial = 1;
-    config.ppp_serial_baudrate = 921600;
-    config.ppp_rst_delay = 1000;
-    config.ppp_pwr_active = 1;
-    config.ppp_napt = true;
+    if constexpr (fw::feature::pppos)
+    {
+        fw::settings::setText(config.ppp_apn, "internet");
+        fw::settings::setText(config.ppp_pin, "0000");
+        config.ppp_serial = 1;
+        config.ppp_serial_baudrate = 921600;
+        config.ppp_rst_delay = 1000;
+        config.ppp_pwr_active = 1;
+        config.ppp_napt = true;
+    }
 }
-#else
-void setModemDefaults(Configuration &) {}
-#endif
 
-#ifdef BLUETOOTH
 void setBluetoothDefaults(Configuration &config)
 {
-    config.bt_mode = 1; // 0-None,1-TNC2RAW,2-KISS,3-AT
-    config.bt_power = 3;
-    fw::settings::setText(config.bt_name, "ESP32APRS_LoRa");
-#if !defined(CONFIG_IDF_TARGET_ESP32)
-    // Bluetooth BLE
-    fw::settings::setText(config.bt_uuid, "00000001-ba2a-46c9-ae49-01b0961f68bb");
-    fw::settings::setText(config.bt_uuid_rx, "00000002-ba2a-46c9-ae49-01b0961f68bb");
-    fw::settings::setText(config.bt_uuid_tx, "00000003-ba2a-46c9-ae49-01b0961f68bb");
-#endif
+    if constexpr (fw::feature::bluetooth)
+    {
+        config.bt_mode = 1; // 0-None,1-TNC2RAW,2-KISS,3-AT
+        config.bt_power = 3;
+        fw::settings::setText(config.bt_name, "ESP32APRS_LoRa");
+        if constexpr (!fw::chip::esp32)
+        {
+            // Bluetooth BLE
+            fw::settings::setText(config.bt_uuid, "00000001-ba2a-46c9-ae49-01b0961f68bb");
+            fw::settings::setText(config.bt_uuid_rx, "00000002-ba2a-46c9-ae49-01b0961f68bb");
+            fw::settings::setText(config.bt_uuid_tx, "00000003-ba2a-46c9-ae49-01b0961f68bb");
+        }
+    }
 }
-#else
-void setBluetoothDefaults(Configuration &) {}
-#endif
 
 } // namespace
 

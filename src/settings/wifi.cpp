@@ -1,3 +1,6 @@
+#include "core/chip.h"
+#include "core/features.h"
+#include "core/table.h"
 #include "config.h"
 #include "settings/groups.h"
 #include <cstdio>
@@ -80,28 +83,26 @@ void writeOwn(void *live, const void *draft, unsigned)
     std::memcpy(c.wifi_ap_pass, own.password, sizeof(own.password));
 }
 
-#ifdef BLUETOOTH
 struct Bluetooth
 {
     bool enable;
     uint8_t protocol;
     char name[sizeof(Configuration::bt_name)];
     char pin[11]; // any number that an AT command can store
-#if !defined(CONFIG_IDF_TARGET_ESP32)
     char service[sizeof(Configuration::bt_uuid)], receive[sizeof(Configuration::bt_uuid)], send[sizeof(Configuration::bt_uuid)];
-#endif
 };
-constexpr Field bluetoothFields[] = {
+constexpr Field allBluetoothFields[] = {
     {"enable", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Bluetooth, enable)},
     {"bt_mode", nullptr, Kind::Number, 0, 3, Whole, SETTINGS_MEMBER(Bluetooth, protocol)},
     {"bt_name", nullptr, Kind::Text, 0, 0, Needed, SETTINGS_MEMBER(Bluetooth, name)},
     {"bt_pin", nullptr, Kind::Secret, 6, 6, Digits, SETTINGS_MEMBER(Bluetooth, pin)},
-#if !defined(CONFIG_IDF_TARGET_ESP32)
+    fw::table::from<Field>(!fw::chip::esp32),
     {"bt_service", nullptr, Kind::Text, 36, 0, Needed | Advanced, SETTINGS_MEMBER(Bluetooth, service)},
     {"bt_receive", nullptr, Kind::Text, 36, 0, Needed | Advanced, SETTINGS_MEMBER(Bluetooth, receive)},
     {"bt_send", nullptr, Kind::Text, 36, 0, Needed | Advanced, SETTINGS_MEMBER(Bluetooth, send)},
-#endif
+    fw::table::from<Field>(true),
 };
+constexpr auto bluetoothFields = fw::table::kept<allBluetoothFields>();
 static_assert(sizeof(Bluetooth) <= maxDraft);
 
 // 0 stands for no PIN.
@@ -119,11 +120,12 @@ void readBluetooth(const void *live, void *draft, unsigned)
     bt.protocol = c.bt_mode;
     std::memcpy(bt.name, c.bt_name, sizeof(bt.name));
     pinText(c.bt_pin, bt.pin);
-#if !defined(CONFIG_IDF_TARGET_ESP32)
-    std::memcpy(bt.service, c.bt_uuid, sizeof(bt.service));
-    std::memcpy(bt.receive, c.bt_uuid_rx, sizeof(bt.receive));
-    std::memcpy(bt.send, c.bt_uuid_tx, sizeof(bt.send));
-#endif
+    if constexpr (!fw::chip::esp32)
+    {
+        std::memcpy(bt.service, c.bt_uuid, sizeof(bt.service));
+        std::memcpy(bt.receive, c.bt_uuid_rx, sizeof(bt.receive));
+        std::memcpy(bt.send, c.bt_uuid_tx, sizeof(bt.send));
+    }
 }
 void writeBluetooth(void *live, const void *draft, unsigned)
 {
@@ -133,22 +135,20 @@ void writeBluetooth(void *live, const void *draft, unsigned)
     c.bt_mode = bt.protocol;
     std::memcpy(c.bt_name, bt.name, sizeof(bt.name));
     c.bt_pin = std::strtoul(bt.pin, nullptr, 10);
-#if !defined(CONFIG_IDF_TARGET_ESP32)
-    std::memcpy(c.bt_uuid, bt.service, sizeof(bt.service));
-    std::memcpy(c.bt_uuid_rx, bt.receive, sizeof(bt.receive));
-    std::memcpy(c.bt_uuid_tx, bt.send, sizeof(bt.send));
-#endif
+    if constexpr (!fw::chip::esp32)
+    {
+        std::memcpy(c.bt_uuid, bt.service, sizeof(bt.service));
+        std::memcpy(c.bt_uuid_rx, bt.receive, sizeof(bt.receive));
+        std::memcpy(c.bt_uuid_tx, bt.send, sizeof(bt.send));
+    }
 }
-#endif
 
 } // namespace
 
 extern const Group wifiGroup{clientFields, 2, sizeof(Client), narrowClient, readClient, writeClient};
 extern const Group wifiStationGroup{stationFields, 3, sizeof(wifiSTA)};
 extern const Group wifiOwnGroup{ownFields, 3, sizeof(Own), nullptr, readOwn, writeOwn};
-#ifdef BLUETOOTH
-extern const Group bluetoothGroup{bluetoothFields, sizeof(bluetoothFields) / sizeof(bluetoothFields[0]), sizeof(Bluetooth), nullptr,
+extern const Group bluetoothGroup{bluetoothFields.data(), bluetoothFields.size(), sizeof(Bluetooth), nullptr,
                                   readBluetooth, writeBluetooth};
-#endif
 
 } // namespace fw::settings

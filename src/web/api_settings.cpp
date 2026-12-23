@@ -76,10 +76,8 @@ constexpr Effect effects[] = {
     {"wifi", 0, wifiConfigApplyRequest},
     {"wifi_station", 0, wifiConfigApplyRequest},
     {"wifi_own", 0, wifiConfigApplyRequest},
-#ifdef MQTT
     {"mqtt", 0, network::mqttReconnect},
     {"mqtt_topics", 0, network::mqttReconnect},
-#endif
     {"gnss", 0, startGnss},
     {"clock", 0, applyClock},
 };

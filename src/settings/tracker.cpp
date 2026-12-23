@@ -1,3 +1,5 @@
+#include "core/features.h"
+#include "core/table.h"
 #include "placed.h"
 #include "settings/groups.h"
 #include "intervals.h"
@@ -5,7 +7,7 @@
 namespace fw::settings {
 namespace {
 
-constexpr Field reportRows[] = {
+constexpr Field allReportRows[] = {
     {"enable", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, trk_en)},
     {"callsign", nullptr, Kind::Text, 0, 0, Call | Drives, SETTINGS_MEMBER(Configuration, trk_mycall)},
     {"ssid", nullptr, Kind::Number, 0, 15, Whole | Ssid, SETTINGS_MEMBER(Configuration, trk_ssid)},
@@ -17,9 +19,9 @@ constexpr Field reportRows[] = {
     {"mice_type", nullptr, Kind::Number, 0, 8, Whole, SETTINGS_MEMBER(Configuration, trk_mice_type)},
     {"send_altitude", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, trk_altitude)},
     {"via_rf", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, trk_loc2rf)},
-#ifdef RF2
+    fw::table::from<Field>(fw::feature::rf2),
     {"via_rf2", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, trk_loc2rf2)},
-#endif
+    fw::table::from<Field>(true),
     {"via_inet", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, trk_loc2inet)},
     {"status", nullptr, Kind::Text, 0, 0, 0, SETTINGS_MEMBER(Configuration, trk_status)},
     {"status_interval", "s", Kind::Number, 0, 65535, Whole, SETTINGS_MEMBER(Configuration, trk_sts_interval)},
@@ -28,6 +30,7 @@ constexpr Field reportRows[] = {
     {"ask_snr", nullptr, Kind::Flag, 0, 1, Whole | Advanced, SETTINGS_MEMBER(Configuration, trk_snr)},
     {"ask_freq_error", nullptr, Kind::Flag, 0, 1, Whole | Advanced, SETTINGS_MEMBER(Configuration, trk_freqerr)},
 };
+constexpr auto reportRows = fw::table::kept<allReportRows>();
 constexpr auto report = place(reportRows);
 
 void narrowReport(unsigned index, const void *draft, Limits &limits)
