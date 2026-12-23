@@ -12,6 +12,7 @@
 #include "sensors/fan.h"
 #include <Arduino.h>
 #include <WiFi.h>
+#include <esp_timer.h>
 #include <cstring>
 #ifdef SDCARD
 #include "storage/sd.h"
@@ -111,7 +112,8 @@ bool describeDevice(JsonObject &json)
     Setup setup;
     if (!copySetup(setup))
         return false;
-    json.number("uptime", millis() / 1000 - upTimeStamp);
+    // Since the start; millis() would begin again after 49.7 days.
+    json.number("uptime", static_cast<long long>(esp_timer_get_time() / 1000000));
     json.number("ram", ESP.getFreeHeap());
     json.number("ram_size", ESP.getHeapSize());
 #ifdef BOARD_HAS_PSRAM

@@ -282,7 +282,6 @@ typedef struct
     unsigned long timeStamp; // The time the event occured
 } pcnt_evt_t;
 
-unsigned long upTimeStamp = 0;
 // #include "esp_heap_monitor.h"
 
 void checkHeap()

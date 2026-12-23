@@ -26,4 +26,3 @@ extern statusType status;
 // Whole frames from a radio since the start, also those that found no place in the queue. Any task.
 // Not in statusType, whose copy lies before other data in the RTC memory.
 uint32_t radioFrames();
-extern unsigned long upTimeStamp;

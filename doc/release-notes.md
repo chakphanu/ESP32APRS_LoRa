@@ -20,6 +20,11 @@ closed until the next restart. They open now as soon as WiFi is on.
 A sensor that stopped answering could count as fresh again after 49.7 days of uptime, and its
 last value was sent once more. It now stays left out until it gives a new reading.
 
+### The uptime on the web pages
+
+The uptime on the dashboard began again from 0 after 49.7 days. It now keeps counting, from the
+start of the device like the one on the display.
+
 ### New web pages
 
 The pages have the same tabs, names and order as before, in softer colors, with a dark theme and

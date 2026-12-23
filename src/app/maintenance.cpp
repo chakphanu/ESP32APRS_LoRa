@@ -21,7 +21,6 @@ uint8_t heapCount = 0;
 void initMaintenanceTimers()
 {
     maintenanceTimer.restart(millis(), 10000);
-    upTimeStamp = millis() / 1000;
 }
 
 void serviceMaintenance()

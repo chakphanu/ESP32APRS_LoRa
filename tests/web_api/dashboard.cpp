@@ -10,11 +10,13 @@
 #include "sensors/fan.h"
 #include <LITTLEFS.h>
 #include <WiFi.h>
+#include <esp_timer.h>
 #include <cassert>
 #include <string>
 
 statusType status{};
-unsigned long upTimeStamp = 2;
+static int64_t startedUs = 3000000;
+int64_t esp_timer_get_time() { return startedUs; }
 static fw::board::BatterySnapshot battery{};
 fw::board::BatterySnapshot fw::board::batterySnapshot() { return battery; }
 static bool warm = false;
@@ -64,6 +66,10 @@ void testDashboard(std::string (*get)(const std::string &path))
     std::string text = get("/api/v1/dashboard");
     assert(has(text, "{\"uptime\":3,\"ram\":100500,\"ram_size\":300000,\"psram\":7000000,\"psram_size\":8000000,\"files\":65536,\"files_size\":131072,"
                      "\"cpu\":240,\"cpu_temperature\":null," FAN "\"time_zone\":5.5,\"wifi\":3,\"bluetooth\":false,"));
+    // Longer than millis() can count.
+    startedUs = int64_t(50) * 86400 * 1000000;
+    assert(has(get("/api/v1/dashboard"), "{\"uptime\":4320000,"));
+    startedUs = 3000000;
     // The curve of the board counts, and else the gain that the user has entered.
 #if defined(RF2)
     const char *const output = "\"pa\":\"unknown\",\"output\":30.0,\"output_estimate\":true", *const without = "null";
