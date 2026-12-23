@@ -94,7 +94,6 @@ void logBootDiagnostics()
     // Check for corrupt configuration
     // ptr = (byte *)&config;
     // EEPROM.readBytes(1, ptr, sizeof(Configuration));
-    // uint8_t chkSum = checkSum(ptr, sizeof(Configuration));
     // log_d("EEPROM Check %0Xh=%0Xh(%dByte)\n", EEPROM.read(0), chkSum, sizeof(Configuration));
     // if (EEPROM.read(0) != chkSum || EEPROM.read(0) == 0)
     // {

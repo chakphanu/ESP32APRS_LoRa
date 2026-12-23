@@ -250,13 +250,11 @@ const char ACTIVATE[8][10] = {"OFF", "TRACKER", "IGATE", "DIGI", "WX", "TELEMETR
 // const char SENSOR_PORT[12][15] = {"UART0_CSV", "UART1_CSV", "ADC", "I2C_0","I2C_1","CNT_0","CNT_1","MODBUS","M701_Modbus","M702_Modbus","BME280_I2C0","BME280_I2C1"};
 const char WX_SENSOR[26][19] = {"Wind Course", "Wind Speed", "Wind Gust", "Temperature", "Rain 1hr", "Rain 24hr", "Rain Midnight", "Humidity", "Barometric", "Luminosity", "Snow", "Soil Temperature", "Soil Humidity", "Water Temperature", "Water TDS", "Water Level", "PM 2.5", "PM 10", "Co2", "CH2O", "TVOC", "UV", "SOUND", "VBAT", "IBAT", "VSOLAR"};
 
-uint8_t checkSum(uint8_t *ptr, size_t count);
 // void saveEEPROM();
 void taskAPRSPoll(void *pvParameters);
 //void taskTNC(void *pvParameters);
 //int processPacket(String &tnc2);
 int digiProcess(AX25Msg &Packet);
-void printTime();
 //int popTNC2Raw(int &ret);
 // int pushTNC2Raw(int raw);
 // void powerSave();

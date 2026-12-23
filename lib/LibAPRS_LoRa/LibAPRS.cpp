@@ -15,6 +15,8 @@ RadioSlot radioSlot;
 // it before the next packet is processed. FIFO workers never write it.
 rfRxInfoType pollRx{};
 
+const rfRxInfoType &APRS_frameRxInfo() { return pollRx; }
+
 // float _freq;
 
 AX25Ctx AX25;

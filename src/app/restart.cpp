@@ -4,6 +4,10 @@
 #include "app/restart.h"
 #include "config_persistence.h"
 
+// Raised just before the firmware restarts itself. WiFi events and the network
+// task stop touching the driver while the shutdown is in progress.
+volatile bool systemRebootPending = false;
+
 // A chip goes on sending when the ESP32 restarts, while the pins of the RF switch and of
 // the supply fall back to inputs. 100 bytes take 4 s in LoRa SF12 at 125 kHz, the longest
 // frame 9 s at CR 4/5. Slower ones and a radio that does not end are cut.

@@ -18,9 +18,6 @@
 #include "NetworkUdp.h"
 #include "LibAPRSesp.h"
 
-static std::mutex queueLock;
-const SemaphoreHandle_t txQueueMutex = &queueLock;
-DigiHistory digiHistory;
 uint16_t txLostInSleep;
 
 // The settings of a radio are on their way into its chip.
@@ -83,13 +80,12 @@ void APRS_sendTNC2Pkt(uint8_t *data, size_t len, uint32_t queuedMs)
 }
 
 static Socket aprsClient;
-NetworkUDP aprsUDP;
+extern NetworkUDP aprsUDP;
 bool aprsUplinkActive() { return aprsClient.connected(); }
 bool aprsWriteLine(const char *data, size_t length) { return aprsClient.writeLine(data, length); }
 statusType status;
 Configuration config;
 static txQueueType slots[PKGTXSIZE]{};
-txQueueType *txQueue = slots;
 
 static const std::string line = "HS5TQA-1>APRS-2,WIDE1-1:>On air";
 static bool push(const std::string &text, uint8_t dest = RF_CHANNEL,
@@ -667,6 +663,7 @@ static void testConcurrentProducers()
 
 int main()
 {
+    txQueue = slots;
     testQueue();
     testDigi();
     testDestinations();

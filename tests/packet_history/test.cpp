@@ -22,7 +22,6 @@ static TelemetryType telemetry[TLMLISTSIZE]{};
 TelemetryType *Telemetry = telemetry;
 static pkgListType records[PKGLISTSIZE]{};
 pkgListType *pkgList = records;
-fw::TaskMutex fw::aprs::historyMutex;
 static std::atomic<unsigned> resizeCalls{};
 static bool failResize;
 static unsigned failAtCall;

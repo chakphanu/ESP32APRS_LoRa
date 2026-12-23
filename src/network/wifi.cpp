@@ -35,6 +35,18 @@ using fw::network::HealthCheck;
 static MillisTimer ntpTimer;
 static HealthCheck health;
 static MillisTimer stationTimer; // The next attempt to connect the WiFi station.
+WiFiMulti wifiMulti;
+IPAddress ap_ip(192, 168, 4, 1);
+IPAddress ap_mask(255, 255, 255, 0);
+IPAddress ap_leaseStart(192, 168, 4, 2);
+IPAddress ap_dns(8, 8, 8, 8);
+String currentAPSSID = "";
+String currentAPPass = "";
+std::atomic<bool> manualWiFi{false};
+// Only taskNetwork publishes a safe point, after all per-iteration guards
+// and buffers have been released. Only loop() can suspend or delete it.
+std::atomic<bool> networkIdle{false};
+unsigned long timerNetwork;
 unsigned long timerNetwork_old;
 
 // WiFi current AP tracking for stable reconnection

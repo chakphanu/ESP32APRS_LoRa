@@ -2,7 +2,7 @@
 
 namespace fw::board {
 
-void beginBatteryMaintenance(bool supported);
+void beginBatteryMaintenance();
 void publishBatteryVoltage(float voltage);
 
 } // namespace fw::board

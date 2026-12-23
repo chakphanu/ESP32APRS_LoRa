@@ -6,7 +6,6 @@
 #include <cstdio>
 #include <cstring>
 
-bool VbatRead;
 bool VBat_Flag;
 float VBat, TempNTC;
 static uint32_t rawMillivolts;
@@ -28,7 +27,7 @@ namespace fw::board
 bool readBatteryMillivolts(BatteryUse use, uint32_t &out)
 {
     assert(use == BatteryUse::Maintenance);
-    assert(!VbatRead && !VBat_Flag);
+    assert(!VBat_Flag);
     assert(!batterySnapshot().maintenanceValid);
     if (publishDuringRead)
         VBat = 3.5F;
@@ -60,23 +59,21 @@ int main(int argc, char **argv)
     (void)argv;
     VBat = 4.25F;
     VBat_Flag = true;
-    VbatRead = false;
     serviceBattery();
-    assert(VBat == 4.25F && !VBat_Flag && VbatRead && adcCalls == 0);
+    assert(VBat == 4.25F && !VBat_Flag && adcCalls == 0);
 #else
     if (argc > 1 && std::strcmp(argv[1], "failure") == 0)
     {
         VBat = 4.25F;
         VBat_Flag = true;
-        VbatRead = false;
         readOk = false;
         serviceBattery();
-        assert(VBat == 4.25F && !VBat_Flag && !VbatRead);
+        assert(VBat == 4.25F && !VBat_Flag);
         assert(adcCalls == 1);
         // A failed conversion must not restore a stale copy over a writer.
         publishDuringRead = true;
         serviceBattery();
-        assert(VBat == 3.5F && !VBat_Flag && !VbatRead && adcCalls == 2);
+        assert(VBat == 3.5F && !VBat_Flag && adcCalls == 2);
     }
     else
     {
@@ -85,12 +82,11 @@ int main(int argc, char **argv)
         for (uint32_t millivolts = 0; millivolts <= 4095; ++millivolts)
         {
             rawMillivolts = millivolts;
-            VbatRead = (millivolts % 2 == 0);
             VBat_Flag = false;
             VBat = -1;
             serviceBattery();
             const float expected = static_cast<double>(millivolts) / divisor;
-            assert(VBat == expected && VBat_Flag && !VbatRead);
+            assert(VBat == expected && VBat_Flag);
             assert(adcCalls == millivolts + 1);
         }
     }

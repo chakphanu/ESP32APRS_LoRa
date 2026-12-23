@@ -27,7 +27,6 @@ enum class Operation { Save, Morse, RadioRests, PanelDark, PanelOff, PowerOff, R
 static std::vector<Operation> operations;
 static std::string morseText;
 
-bool VbatRead;
 bool VBat_Flag;
 float VBat;
 float TempNTC = 25;
@@ -70,7 +69,7 @@ namespace fw::board
 bool readBatteryMillivolts(BatteryUse use, uint32_t &out)
 {
     assert(use == BatteryUse::Maintenance);
-    assert(!VbatRead && !VBat_Flag);
+    assert(!VBat_Flag);
     ++adcCalls;
     if (!readOk)
         return false;
@@ -147,7 +146,6 @@ static void expect(std::optional<uint32_t> sample, float previousVoltage, uint8_
     morseText.clear();
     VBat = previousVoltage;
     VBat_Flag = true;
-    VbatRead = false;
     readOk = sample.has_value();
     batteryMillivolts = sample.value_or(0);
     voltageDuringMorse = updatedVoltage;
@@ -169,7 +167,7 @@ static void expect(std::optional<uint32_t> sample, float previousVoltage, uint8_
     }
     const float measuredVoltage = sample ? static_cast<double>(*sample) * 0.0028F : previousVoltage;
     assert(VBat == updatedVoltage.value_or(measuredVoltage));
-    assert(VBat_Flag == readOk && !VbatRead && adcCalls == 1);
+    assert(VBat_Flag == readOk && adcCalls == 1);
     assert(directCalls == 0);
     assert(morseState == (state == 5 ? 0 : state + 1));
 }
@@ -181,7 +179,6 @@ static void heartbeat(float voltage, fw::data::ReadStatus status, bool valid, ui
     morseText.clear();
     VBat = voltage;
     VBat_Flag = false;
-    VbatRead = false;
     voltageDuringMorse.reset();
     gpsStatus = status;
     gpsSnapshot.value.source = fw::position::Source::Gnss;
@@ -205,7 +202,7 @@ static void heartbeat(float voltage, fw::data::ReadStatus status, bool valid, ui
         std::abort();
     }
     assert(positionCopies == copies + 1);
-    assert(VBat == voltage && !VBat_Flag && !VbatRead);
+    assert(VBat == voltage && !VBat_Flag);
     assert(adcCalls == 0 && directCalls == 0 && morseState == state);
 }
 

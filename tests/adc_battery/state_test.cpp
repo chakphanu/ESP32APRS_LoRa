@@ -7,7 +7,7 @@
 #include <thread>
 
 float VBat = 3.75F, TempNTC = 25.0F;
-bool VBat_Flag = true, VbatRead = true;
+bool VBat_Flag = true;
 
 using namespace fw::board;
 
@@ -29,18 +29,18 @@ static void checkSnapshots()
     // Replace the live values immediately after the read releases its lock.
     afterActivityLock = [] {
         publishBatteryVoltage(3.25F);
-        beginBatteryMaintenance(true);
+        beginBatteryMaintenance();
     };
     const auto retained = batterySnapshot();
     assert(owner && !activityLocked && !afterActivityLock);
     assert(retained.voltage == 3.75F && retained.maintenanceValid);
     const auto reading = batterySnapshot();
-    assert(reading.voltage == 3.25F && !reading.maintenanceValid && !VbatRead);
+    assert(reading.voltage == 3.25F && !reading.maintenanceValid);
     publishBatteryVoltage(3.5F);
     const auto updated = batterySnapshot();
     assert(updated.voltage == 3.5F && updated.maintenanceValid);
-    beginBatteryMaintenance(false);
-    assert(VbatRead && !batterySnapshot().maintenanceValid);
+    beginBatteryMaintenance();
+    assert(!batterySnapshot().maintenanceValid);
     afterActivityLock = [] { publishNtcTemperature(35.0F); };
     assert(ntcTemperature() == 25.0F && ntcTemperature() == 35.0F);
     assert(!activityLocked && entries == 11);
@@ -71,14 +71,14 @@ static void checkConcurrentReaders()
     const unsigned before = entries;
     start = true;
     for (unsigned i = 0; i < iterations; ++i) {
-        beginBatteryMaintenance(true);
+        beginBatteryMaintenance();
         publishNtcTemperature(i % 2 ? 25.0F : 35.0F);
         publishBatteryVoltage(i % 2 ? 3.5F : 4.0F);
     }
     assert(entries - before == iterations * 3 && !activityLocked);
     web.join();
     telemetry.join();
-    assert(batterySnapshot().maintenanceValid && !VbatRead);
+    assert(batterySnapshot().maintenanceValid);
 }
 
 int main()

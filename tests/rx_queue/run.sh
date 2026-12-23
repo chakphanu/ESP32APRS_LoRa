@@ -16,6 +16,7 @@ extern unsigned masked;
 #define sei() (--masked)
 HEADER
 printf '#pragma once\n#define pgm_read_word(p) (*(p))\n' > "$tmp/pgmspace.h"
+printf '#pragma once\n#include "radio/rx_info.h"\nconst rfRxInfoType &APRS_frameRxInfo();\n' > "$tmp/LibAPRSesp.h"
 mkdir -p "$tmp/freertos"
 cat > "$tmp/freertos/queue.h" <<'HEADER'
 #pragma once

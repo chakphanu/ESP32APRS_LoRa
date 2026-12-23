@@ -30,7 +30,6 @@ MockSerial Serial2;
 
 Configuration config{};
 statusType status{};
-unsigned long timerSerial;
 int nmea_idx;
 bool settingsHeld = false;
 void (*onLineEnd)() = nullptr;

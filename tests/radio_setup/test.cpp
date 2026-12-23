@@ -24,7 +24,6 @@ using namespace fw::radio;
 
 Configuration config;
 statusType status;
-bool AFSKInitAct = false;
 std::atomic<bool> ax25_stateTx{false};
 #ifdef RF2
 static bool rf2Busy = false;

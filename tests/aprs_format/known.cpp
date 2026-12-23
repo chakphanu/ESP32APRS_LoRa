@@ -6,7 +6,6 @@
 #include <string>
 
 Configuration config;
-ParseAPRS aprsParse;
 double LastLat, LastLng;
 time_t lastTimeStamp;
 unsigned char SB_SPEED;

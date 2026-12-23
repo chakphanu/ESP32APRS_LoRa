@@ -12,6 +12,8 @@
 #include <cstring>
 #include <memory>
 
+fw::TaskMutex fw::aprs::historyMutex;
+
 using fw::aprs::historyMutex;
 using fw::aprs::TelemetryOwner;
 

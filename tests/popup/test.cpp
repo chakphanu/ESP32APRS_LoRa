@@ -16,7 +16,6 @@
 
 Configuration config;
 int16_t SB_HEADING;
-ParseAPRS aprsParse;
 Screen display(SCREEN_WIDTH, SCREEN_HEIGHT);
 
 static bool haveBase;

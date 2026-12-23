@@ -1,5 +1,6 @@
 #include "rx_internal.h"
 #include "app/statistics.h"
+#include <LibAPRSesp.h>
 #include <atomic>
 #include <freertos/queue.h>
 
@@ -42,9 +43,8 @@ static void queueRxMessage(const AX25FrameView &frame, const rfRxInfoType &rf)
 
 void aprs_rf_callback(const AX25FrameView &frame)
 {
-    extern rfRxInfoType pollRx;
     ++fromRadio;
-    queueRxMessage(frame, pollRx);
+    queueRxMessage(frame, APRS_frameRxInfo());
 }
 
 // The KISS decoder has no RF measurements.

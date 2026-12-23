@@ -13,8 +13,9 @@
 #include <WiFi.h>
 #include <WiFiClient.h>
 
-// The application defines the client to preserve startup order.
-extern WiFiClient gnssClient;
+// Declared for the GNSS domain only in parser.h.
+TinyGPSPlus gps;
+WiFiClient gnssClient; // GNSS over TCP.
 
 unsigned long timerGPS, timerGPS_old;
 // NMEA lines pushed to the GNSS terminal (diagnostics)

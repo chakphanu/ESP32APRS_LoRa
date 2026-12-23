@@ -8,7 +8,7 @@ struct RadioSettings;
 }
 
 // Services the radio library takes from the application. The firmware
-// implements them in src/ (LED in main.cpp, frame callbacks in src/aprs,
+// implements them in src/ (LED in src/board/led.cpp, frame callbacks in src/aprs,
 // statistics in src/radio/hooks.cpp); host tests and the radio oracle
 // provide their own. The library includes no application header.
 

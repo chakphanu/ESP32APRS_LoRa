@@ -34,7 +34,7 @@ TwoWire Wire{0, lock0}, Wire1{1, lock1};
 bool pwr_status = true;
 bool ccsError = false, inaError = false;
 float VBat = 0, TempNTC = 0;
-bool VBat_Flag = false, VbatRead = true;
+bool VBat_Flag = false;
 
 Configuration config{};
 HardwareSerial Serial0{1}, Serial1{2}, Serial2{3};

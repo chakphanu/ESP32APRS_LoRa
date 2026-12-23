@@ -17,7 +17,6 @@ size_t budget = SIZE_MAX;
 int deleted;
 
 using fw::network::AprsIsLink;
-AprsIsLink fw::network::aprsClient;
 
 // NetworkClient::write returns a byte count. Check every possible count
 // across the two calls (payload, CRLF), including a complete write.

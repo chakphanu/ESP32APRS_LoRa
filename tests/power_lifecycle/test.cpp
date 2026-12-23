@@ -49,12 +49,9 @@
 
 Settings config;
 uint32_t now = 2000;
-std::atomic<uint32_t> timeSleep{0};
-uint8_t Sleep_Activate = ACTIVATE_OFF;
 bool pwr_status = true;
-bool AFSKInitAct = true;
 float VBat = 4.0F, TempNTC = 0;
-bool VBat_Flag = false, VbatRead = true;
+bool VBat_Flag = false;
 bool readAllowed = true, readHeld = false;
 bool radioHalBusy = false, fifoBusy = false, rf2Active = false;
 bool restoreGuardHeld = false;
@@ -84,7 +81,6 @@ fw::data::ReadStatus fw::gnss::capturePosition(fw::position::PositionSnapshot &o
 }
 FakePMU PMU;
 ParseAPRS aprsParse;
-fw::network::AprsIsLink fw::network::aprsClient;
 using fw::network::aprsClient;
 std::string input, output;
 bool online = false, accept = true, shortWrite = false, busy = false;
@@ -168,8 +164,6 @@ struct Worker
     bool parked = false;
 };
 std::deque<Worker> workers;
-TaskHandle_t taskAPRSHandle, taskNetworkHandle, taskSensorHandle, taskGPSHandle;
-TaskHandle_t taskAPRSPollHandle, taskSerialHandle;
 Worker failedWorker{false};
 bool failSensor = false, failNetwork = false;
 bool pauseAllowed = true, pauseHeld = false, shutdownPause = false;
@@ -2446,6 +2440,7 @@ bool nawsCase(const std::string &test)
 
 int main(int argc, char **argv)
 {
+    AFSKInitAct = true; // setup() has run.
     if (argc != 2) return 2;
     const std::string test = argv[1];
     fullTrace = std::getenv("POWER_TRACE") != nullptr;

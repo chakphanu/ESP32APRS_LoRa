@@ -12,7 +12,7 @@ void (*critical_exit_hook)() = nullptr;
 portMUX_TYPE *pulseHookMux = nullptr;
 bool settingsHeld = false, simulatedExternalWriter = false, ioUnderSettings = false;
 float VBat = 3.75F, TempNTC = 0;
-bool VBat_Flag = true, VbatRead = false;
+bool VBat_Flag = true;
 
 namespace {
 
@@ -146,7 +146,6 @@ void checkRetained(float expected)
 {
     const auto battery = fw::board::batterySnapshot();
     assert(battery.voltage == expected && battery.maintenanceValid);
-    assert(!VbatRead);
 }
 
 } // namespace

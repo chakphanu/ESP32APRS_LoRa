@@ -13,7 +13,8 @@
 
 unsigned masked;
 static AX25Ctx AX25;
-rfRxInfoType pollRx{1, -85.5f, 5.5f, -120};
+static rfRxInfoType pollRx{1, -85.5f, 5.5f, -120};
+const rfRxInfoType &APRS_frameRxInfo() { return pollRx; }
 statusType status;
 static std::deque<rxPkgType> records;
 QueueHandle_t xQueueCreateStatic(UBaseType_t depth, size_t size, uint8_t *storage, StaticQueue_t *control)

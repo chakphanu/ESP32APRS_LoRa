@@ -39,6 +39,9 @@
 
 using fw::network::aprsClient;
 
+uint8_t Sleep_Activate = 0;
+std::atomic<uint32_t> timeSleep{0};
+
 void updatePowerActivity()
 {
     if (!((WiFi.isConnected() == true) || (WiFi.softAPgetStationNum() > 0)))

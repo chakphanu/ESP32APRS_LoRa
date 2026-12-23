@@ -5,8 +5,9 @@
 การเลือก feature และ driver ต่อ product ดู [product line](firmware-product-line.md)
 
 `src/main.cpp` เป็นจุดประกอบระบบ เริ่มอ่านจาก `setup()` เมื่อตรวจ startup และ
-`loop()` เมื่อตรวจงานตามเวลา การนิยาม object ที่มี constructor หรือข้อมูลที่อยู่ใน RTC
-อาจยังอยู่ในไฟล์นี้เพื่อคงลำดับการเริ่มต้น ให้ตามไปดูการใช้งานที่โมดูลเจ้าของ
+`loop()` เมื่อตรวจงานตามเวลา ไฟล์นี้มีเพียงสองฟังก์ชันนั้น global object อยู่กับโมดูลเจ้าของ
+ส่วนตัวแปรใน RTC memory รวมอยู่ใน `src/board/retained.cpp` ไฟล์เดียว เพื่อให้ลำดับใน memory
+ไม่ขึ้นกับการแบ่งไฟล์
 ดู [แผนและสถานะ](../docs/superpowers/plans/2026-12-20-firmware-phase-4-5.md)
 และ [ผลตรวจการย้ายแต่ละกลุ่ม](benchmarks/phase5-domain-extraction.md)
 
@@ -20,7 +21,7 @@ header ภายในโมดูลอยู่ข้างไฟล์ที�
 | งานตามรอบ | `app/maintenance.cpp`, `app/input.cpp`, `display/runtime.cpp` | เริ่มจาก `loop()` คงจุดรับงานบันทึกก่อนและหลังงานที่อาจต้องรอ |
 | อายุของ task และการเริ่มใหม่ | `app/task_lifecycle.cpp`, `app/power_lifecycle.cpp`, `app/restart.cpp`, `app/diag.cpp` | การเริ่ม network และ sensor หลังตื่นใช้พารามิเตอร์ชุดเดียวกับตอน boot ตรวจการคืนสิทธิ์เมื่อเข้า sleep ไม่ได้ restart ที่ตั้งใจทุกทางใช้ `systemRestart()` ซึ่งรอเฟรมบนอากาศและพักวิทยุก่อน ไม่เกิน 10 วินาที เฟรม LoRa ที่ยาวกว่านั้นจะถูกตัด เช่น 255 ไบต์ที่ SF12, 125 kHz, CR 4/8 ซึ่งใช้ 14 วินาที |
 | Serial และ Bluetooth | `commands/serial.cpp`, `commands/bt.cpp`, `commands/text.cpp`, `commands/setting_commands.cpp` | parser ของ KISS ในแต่ละ stream อยู่แยกกัน ตัวจัดการ AT กลางอยู่ใน `commands/at_command.cpp` ส่วนคำสั่งที่อ่านหรือแก้ค่าตั้งหนึ่งค่าอยู่ในตารางเดียวใน `commands/setting_commands.cpp` |
-| GNSS | `gnss/task.cpp`, `gnss/quality.cpp`, `gnss/parser.h` | taskGPS เป็นเจ้าของ TinyGPS++ เพียงรายเดียว (`gps` ประกาศใน `gnss/parser.h` และนิยามใน `main.cpp` เพื่อคงลำดับ constructor) ตรวจการเลือก UART, การเริ่ม TCP และ NMEA ภายใน task นี้ ส่วนการส่งไปหน้าเว็บดู `web/live.cpp` |
+| GNSS | `gnss/task.cpp`, `gnss/quality.cpp`, `gnss/parser.h` | taskGPS เป็นเจ้าของ TinyGPS++ เพียงรายเดียว (`gps` ประกาศใน `gnss/parser.h` และนิยามใน `gnss/task.cpp`) ตรวจการเลือก UART, การเริ่ม TCP และ NMEA ภายใน task นี้ ส่วนการส่งไปหน้าเว็บดู `web/live.cpp` |
 | ตำแหน่งที่เผยแพร่ | `include/position/data.h`, `include/position/gnss.h`, `include/position/ui.h`, `position/ui.cpp`, `aprs/position_read.h` | `gnss/quality.cpp` เผยแพร่ `PositionData` พร้อม `locationSeq`, validity bits และอายุ fix 10 s ผู้อ่านใช้ `copyLatest` หรือ `capturePosition` (รอไม่เกินสอง tick) ถือ `LocationCursor` ของตนเอง และแสดง `--` เมื่อ Busy ค่า SAT/HDOP ใช้ได้เมื่อ `qualityValid` และ speed/course เมื่อ `motionValid` เท่านั้น (`captureFixQuality` คืน Empty เมื่อไม่มี reading) ดู[ผลตรวจ](benchmarks/phase5-snapshot-publication.md) |
 | Settings | `config/defaults.cpp`, `config/board_defaults.cpp`, `config/persistence.cpp`, `config/save_slot.h`, `config/file.cpp`, `config/json_fields.cpp`, `config/groups.cpp`, `config/normalize.cpp` | ผู้แก้ไขข้อมูลทำ snapshot ระหว่างถือ `Edit` แล้วปล่อย lock ให้ loop เขียน Flash ตรวจลำดับหยุดรับงานใน `Pause` ตารางใน `json_fields.cpp` บอก key, member และค่าเมื่อไฟล์ไม่มี key นั้น ใช้ทั้งตอนอ่านและบันทึก ห้ามเปลี่ยนชื่อ key ไฟล์รุ่นเก่าแปลงที่ `convertOldFile()` ตรวจกับไฟล์ตัวอย่างใน `tests/config` ส่วน `config/groups.cpp` บอกว่ากลุ่มของ settings แต่ละกลุ่มอยู่ที่ใดใน `Configuration` และ `checkSettings()` รายงานค่าที่หน้าเว็บจะไม่รับ โดยไม่แก้ค่า |
 | กฎของ settings | `include/settings/schema.h`, `include/settings/groups.h`, `settings/schema.cpp`, `settings/radio.cpp`, `settings/server.cpp`, `settings/weather.cpp`, `settings/sensor.cpp` | ตารางเดียวบอกชนิด ช่วง และตัวเลือกของแต่ละค่า ไม่มี I/O และ lock ขีดจำกัดของชิปต้องตรงกับ RadioLib ซึ่ง `tests/radio_limits` ตรวจกับโค้ดจริงของ library |
@@ -306,7 +307,8 @@ loop ต่อ byte หลังตรวจ assembly แล้ว รักษ�
 ## ขอบเขตข้อมูลและการคอมไพล์
 
 - `include/config.h` ประกาศ instance ร่วมของ application ไว้จุดเดียว นิยาม `Configuration config`
-  ยังคงอยู่ใน `main.cpp` เพราะการย้ายไป `config.cpp` ทำให้เกิด global constructor แยกอีกตัว
+  อยู่ใน `src/config/active.cpp` แยกจากโค้ดที่อ่านและเขียนไฟล์ host test จึงลิงก์โค้ดนั้นกับ
+  instance ของตัวเองได้ ไม่มี global constructor อื่นอ่านค่านี้
   การประกาศร่วมไม่ได้เปลี่ยนสิทธิ์การเขียนหรือเพิ่มการล็อกค่าขณะรัน
 - `include/network/aprs_is.h` เป็น API สำหรับอ่านสถานะและเขียนบรรทัด ส่วน socket อยู่ภายใน
   `network/link.cpp` เก็บ handshake และการรับข้อมูลใน network task ตามเดิม
@@ -314,7 +316,7 @@ loop ต่อ byte หลังตรวจ assembly แล้ว รักษ�
   โดยไม่ต้องดึง application ทั้งหมดเข้ามา header เดิมยังส่งต่อคำประกาศเพื่อรักษาความเข้ากันได้
 - การจัดวางไฟล์อาจเปลี่ยนลำดับที่ linker วาง global object แม้ตัวฟังก์ชันเหมือนเดิม
   เมื่อย้ายไฟล์ที่มี `RTC_DATA_ATTR` ตรวจที่อยู่จริงของ `msgID`, ตัวนับและตารางจาก ELF
-  และตรวจลำดับการเริ่มต้น `main.cpp` กับ `webservice.cpp` ใน linker map เสมอ
+  และเมื่อ global constructor หนึ่งอ่าน object ของไฟล์อื่น ตรวจลำดับใน linker map
 
 ## เงื่อนไขของ build ใน `#if`
 
@@ -634,9 +636,9 @@ src/
 
 | งาน | จุดเริ่มอ่าน | ขอบเขตและผู้ถือครองข้อมูล |
 |---|---|---|
-| เริ่มและหยุดระบบ | `src/main.cpp` | `setup()`, `loop()`, การสร้าง task และ queue รวมถึงอายุของ global object เดิม |
+| เริ่มและหยุดระบบ | `src/main.cpp`, `src/app/` | `setup()` กับ `loop()` เรียกตามลำดับ, `app/task_lifecycle.cpp` สร้าง task |
 | การจำแนก APRS | `src/aprs/packet_type.cpp` | `uint16_t pkgType(const char *) noexcept` คืนชุด flag ของ firmware แยกจากเมธอด `ParseAPRS::pkgType` ที่คืน `uint8_t` |
-| ค่าตั้งต้น | `src/config/defaults.cpp`, `src/config/board_defaults.cpp` | `defaultConfig()` ใช้ `Configuration config` ตัวเดียวกับ web และ AT โดยนิยาม object ที่เดิมใน `main.cpp` |
+| ค่าตั้งต้น | `src/config/defaults.cpp`, `src/config/board_defaults.cpp` | `defaultConfig()` ใช้ `Configuration config` ตัวเดียวกับ web และ AT โดยนิยาม object ที่ `src/config/active.cpp` |
 | พลังงาน | `src/board/power.cpp` | `setupPower()`, `PowerOn()`, `PowerOff()` ใช้ PMU และ I2C เดิม บัสและขา IRQ ของ PMU อยู่ใน profile ของบอร์ด (`include/board/profiles/`) |
 | จอ | `src/display/display.inc` | รวมส่วนวาดจอเมื่อเปิด OLED หรือ ST7735 ใช้ display และคิวเดิม แต่ละหน้ามีไฟล์ของตัวเอง |
 | GNSS | `src/gnss/task.inc` | `taskGPS()`, `gnssPrepareUart()` และ `gnssStartTask()` ใช้ UART และ parser ชุดเดิม |

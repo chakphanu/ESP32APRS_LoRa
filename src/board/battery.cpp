@@ -115,7 +115,7 @@ void serviceBuoyBattery(bool, float) {}
 void serviceBattery()
 {
     constexpr bool supported = fw::board::pmuMeasuresBattery || fw::board::batteryAdcPin >= 0;
-    fw::board::beginBatteryMaintenance(supported);
+    fw::board::beginBatteryMaintenance();
     if constexpr (!supported)
         return;
     float batteryVoltage = 0;

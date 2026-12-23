@@ -13,6 +13,7 @@
 #include "AX25.h"
 #include "radio_settings.h"
 #include "radio_status.h"
+#include "../../include/radio/rx_info.h"
 
 // Hold this lock from the first web config write through driver setup.
 class RadioLock {
@@ -88,6 +89,8 @@ bool APRS_rf2TxBusy(void);
 // a frame that waits for the next setup of a Failed radio.
 bool APRS_txUnderWay(uint8_t channel);
 bool APRS_poll(void);
+// Signal of the frame in hand. Only inside aprs_rf_callback: the next packet replaces it.
+const rfRxInfoType &APRS_frameRxInfo();
 
 // void APRS_setCallsign(char *call, int ssid);
 // void APRS_setDestination(char *call, int ssid);

@@ -7,6 +7,13 @@
 #include "sensors/snapshot.h"
 #include "core/chip.h"
 
+TaskHandle_t taskNetworkHandle;
+TaskHandle_t taskAPRSHandle;
+TaskHandle_t taskAPRSPollHandle;
+TaskHandle_t taskSerialHandle;
+TaskHandle_t taskGPSHandle;
+TaskHandle_t taskSensorHandle = nullptr;
+
 // Boot and Mode B wake use the same network task settings.
 void startNetworkTask()
 {

@@ -2,7 +2,7 @@
 
 #include <stdint.h>
 
-// Retained sequence counters remain in main.cpp.
+// Retained sequence counters, in board/retained.cpp.
 extern uint16_t TLM_SEQ;
 extern uint16_t IGATE_TLM_SEQ;
 extern uint16_t DIGI_TLM_SEQ;

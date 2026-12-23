@@ -6,11 +6,6 @@
 #include <cstdio>
 
 Configuration config;
-unsigned char SB_SPEED;
-char EVENT_TX_POSITION;
-int16_t last_heading, SB_HEADING;
-uint16_t tx_interval;
-unsigned tx_counter;
 
 static bool turn(int from, int to, unsigned seconds, unsigned speed = 40)
 {

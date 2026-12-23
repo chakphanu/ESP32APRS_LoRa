@@ -19,7 +19,6 @@ static TelemetryType telemetry[TLMLISTSIZE]{};
 TelemetryType *Telemetry = telemetry;
 static pkgListType records[PKGLISTSIZE]{};
 pkgListType *pkgList = records;
-fw::TaskMutex fw::aprs::historyMutex;
 unsigned long millis() { return 42; }
 static time_t clockValue = 1700000000;
 time_t now() { return ++clockValue; }

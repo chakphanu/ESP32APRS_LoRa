@@ -5,6 +5,14 @@
 
 uint16_t trk_interval = 15;
 
+char EVENT_TX_POSITION = 0;
+unsigned char SB_SPEED = 0, SB_SPEED_OLD = 0;
+int16_t SB_HEADING = 0;
+uint16_t tx_interval = 0; // How often we transmit, in seconds
+unsigned int tx_counter;  // Incremented every second
+int16_t last_heading = 0; // Reference course in degrees
+unsigned long iGatetickInterval;
+
 void smartbeacon(void)
 {
     // Adaptive beacon rate

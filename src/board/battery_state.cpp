@@ -2,12 +2,10 @@
 #include "battery_state_internal.h"
 #include <freertos/FreeRTOS.h>
 
-// Storage stays in main.cpp to preserve the RTC layout. VbatRead is
-// ordinary RAM and indicates that the board has no maintenance reader.
+// Storage is in retained.cpp.
 extern float VBat;
 extern bool VBat_Flag;
 extern float TempNTC;
-extern bool VbatRead;
 
 namespace fw::board {
 namespace {
@@ -31,10 +29,9 @@ BatterySnapshot batterySnapshot()
     return {VBat, VBat_Flag};
 }
 
-void beginBatteryMaintenance(bool supported)
+void beginBatteryMaintenance()
 {
     const BatteryGuard guard;
-    VbatRead = !supported;
     VBat_Flag = false;
 }
 

@@ -27,7 +27,7 @@ constexpr int sda = 21, scl = 22;
 
 Settings config;
 bool pwr_status = true;
-bool VbatRead = false, VBat_Flag = false;
+bool VBat_Flag = false;
 float VBat = 1.25F, TempNTC = 0;
 void boardLog() {}
 void fw::board::noteDisplayPowerOff() { assert(false); }
@@ -45,7 +45,7 @@ static void checkBattery()
     assert(fw::board::readPmuBattery(nullptr, &percent));
     assert(test::voltageReads == 1 && test::percentReads == 2);
     serviceBattery();
-    assert(!VbatRead && VBat_Flag && std::abs(VBat - 3.95F) < 0.0001F);
+    assert(VBat_Flag && std::abs(VBat - 3.95F) < 0.0001F);
     const float previous = VBat;
     test::checkClean();
 
@@ -60,7 +60,7 @@ static void checkBattery()
         assert(!fw::board::readPmuBattery(&mv, &percent));
         assert(mv == 123 && percent == 17);
         serviceBattery();
-        assert(!VbatRead && !VBat_Flag && VBat == previous);
+        assert(!VBat_Flag && VBat == previous);
         assert(test::pmuCalls == before);
         test::otherTask = false;
     }

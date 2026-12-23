@@ -5,10 +5,6 @@ import re
 import sys
 
 root = Path(__file__).resolve().parents[2]
-main = (root / "src/main.cpp").read_text()
-print_time = re.search(r"^void printTime\(\)\n\{.*?^\}", main, re.M | re.S)
-assert print_time
-
 # Drop disabled comments so only executable diagnostic statements are tested.
 # Each caller checks ownership independently before emitting a message.
 writers = []
@@ -24,5 +20,5 @@ for name in ("network/events.cpp", "network/wifi.cpp"):
             writers.append("\n".join(code))
 
 assert len(writers) == 2, f"Unexpected diagnostic call sites: {len(writers)}"
-Path(sys.argv[1]).write_text(print_time.group() + "\nvoid writeDiagnostics() {\n"
+Path(sys.argv[1]).write_text("void writeDiagnostics() {\n"
     + "\n".join("{\n" + writer + "\n}" for writer in writers) + "\n}\n")

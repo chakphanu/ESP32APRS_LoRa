@@ -46,8 +46,6 @@ void initBoardPins()
     {
         pinMode(BOOT_PIN, OUTPUT_OPEN_DRAIN);
         digitalWrite(BOOT_PIN, LOW);
-        timeLEDoff = 500;
-        timeLEDon = 10;
     }
     forEachPin(fw::board::profile.pullUps, [](int pin) { pinMode(pin, INPUT_PULLUP); });
 }

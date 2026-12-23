@@ -4,7 +4,7 @@
 #include <WiFiMulti.h>
 #include <WString.h>
 
-// The application defines these objects to preserve startup order.
+// The station, the access point and what it was last started with.
 extern WiFiMulti wifiMulti;
 extern IPAddress ap_ip;
 extern IPAddress ap_mask;

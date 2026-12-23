@@ -31,9 +31,6 @@
 using Lines = std::vector<std::string>;
 using fw::settings::setText;
 static uint32_t nowMs = 3000;
-static std::mutex queueLock;
-const SemaphoreHandle_t txQueueMutex = &queueLock;
-DigiHistory digiHistory;
 Configuration config;
 statusType status, statOld;
 dataTLMType systemTLM;
@@ -122,14 +119,13 @@ static void setVisible(unsigned row)
 uint8_t Sleep_Activate;
 std::atomic<uint32_t> timeSleep{0};
 float VBat, TempNTC;
-bool VBat_Flag, VbatRead = true;
+bool VBat_Flag;
 std::atomic<bool> ax25_stateTx{false};
 static bool rf2Busy;
 static txQueueType slots[PKGTXSIZE];
-txQueueType *txQueue = slots;
 
 static Socket socketMock;
-NetworkUDP aprsUDP;
+extern NetworkUDP aprsUDP;
 static unsigned fullWarnings, formatWarnings, writeAttempts;
 static Lines rf1, rf2, internet;
 static std::vector<std::pair<uint8_t, std::string>> events;
@@ -2118,6 +2114,7 @@ void testEqnsPrecision();
 
 int main()
 {
+    txQueue = slots;
     testPrecisionRoles();
     fflush(stdout);
     caseName = "TLM0 bounded formatter";

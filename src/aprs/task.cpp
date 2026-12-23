@@ -40,6 +40,7 @@ AX25Msg incomingPacket;
 static fw::aprs::HistoryWorkspace rxHistory;
 long sendTimer = 0;
 long timeAprs;
+unsigned long timerAPRS;
 unsigned long timerAPRS_old;
 uint32_t timeSlot;
 unsigned long WxInterval;

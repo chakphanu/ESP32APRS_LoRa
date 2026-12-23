@@ -15,6 +15,7 @@
 #include "main.h"
 #include "network/aprs_is.h"
 
+unsigned long timerSerial;
 unsigned long timerSerial_old;
 
 static constexpr size_t kExternalTncLineCapacity = 300; // Includes the terminating NUL.

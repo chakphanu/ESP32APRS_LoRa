@@ -4,6 +4,8 @@
 #include "board/power_state.h"
 #include "app/power_activity.h"
 
+bool AFSKInitAct = false; // setup() has made what the radios need.
+
 void taskAPRSPoll(void *)
 {
     // esp_task_wdt_config_t twdt_config = {

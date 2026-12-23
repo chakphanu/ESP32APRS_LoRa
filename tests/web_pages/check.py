@@ -119,7 +119,7 @@ assert used | set(entries) | set(inside) == defined, (used | set(entries) | set(
 
 for name in (*entries, *inside):
     assert name + ".js" in modules, name
-own = re.search(r"IPAddress ap_ip\((.*?)\);", Path("../../src/main.cpp").read_text(encoding="utf-8", errors="replace"))[1]
+own = re.search(r"IPAddress ap_ip\((.*?)\);", Path("../../src/network/wifi.cpp").read_text(encoding="utf-8", errors="replace"))[1]
 assert '"%s"' % own.replace(", ", ".") in modules["reach.js"], own
 # A sheet names its settings by group and key.
 for key in re.findall(r'"(?:igate|igate_beacon|server|weather|transmit)\.(\w+)"', code):

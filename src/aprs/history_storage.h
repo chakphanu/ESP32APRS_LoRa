@@ -3,7 +3,7 @@
 #include "aprs/history.h"
 #include "app/task_mutex.h"
 
-// Storage allocated in setup() and retained pointers defined in main.cpp.
+// Storage allocated in setup(); the pointers are in board/retained.cpp.
 extern pkgListType *pkgList;
 extern TelemetryType *Telemetry;
 

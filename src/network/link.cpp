@@ -8,6 +8,8 @@
 
 namespace fw::network {
 
+AprsIsLink aprsClient;
+
 // lwIP calls a socket writable when more than two segments fit into its send buffer and
 // fewer than eight writes wait for their ACK. A line then goes in at once, while
 // NetworkClient::write() alone would try for ten seconds.

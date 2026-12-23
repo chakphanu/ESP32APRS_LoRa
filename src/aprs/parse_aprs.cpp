@@ -4,6 +4,8 @@
 #include <string.h>
 #include "parse_internal.h"
 
+ParseAPRS aprsParse;
+
 /// Degrees to radians.
 #define DEG2RAD(x) (x / 360 * 2 * PI)
 /// Radians to degrees.

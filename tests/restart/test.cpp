@@ -10,7 +10,6 @@
 #include "config_persistence.h"
 
 unsigned errorLogs = 0;
-volatile bool systemRebootPending = false;
 
 static uint32_t now, freeAt, fedAt, askedAt;
 static bool paused, resting, watched;

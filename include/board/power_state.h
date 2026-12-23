@@ -8,5 +8,5 @@ extern uint8_t Sleep_Activate;
 extern bool AFSKInitAct;
 extern std::atomic<uint32_t> timeSleep;
 
-// Retained state defined in main.cpp.
+// Retained state, in board/retained.cpp.
 extern bool pwr_status;

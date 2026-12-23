@@ -4,7 +4,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 
-// Preserve constructor order and queue allocation in main.cpp.
+// app/packet_storage.cpp allocates the queue.
 extern txQueueType *txQueue;
 extern const SemaphoreHandle_t txQueueMutex;
 extern DigiHistory digiHistory;

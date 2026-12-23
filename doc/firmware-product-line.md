@@ -19,7 +19,7 @@
 | Driver state: vendor object, buffer, retry, อายุ resource | adapter ของ domain เช่น `src/sensors/i2c/`, `src/network/`, `src/drivers/` |
 | Runtime settings: ค่าที่ผู้ใช้ตั้งและบันทึก | `Configuration`, `src/config/`, `src/settings/` ไม่ขึ้นกับ catalog |
 | Telemetry และค่าที่อ่านข้าม task | owner ของ domain เผยแพร่ snapshot; APRS telemetry อยู่กับ `aprs/telemetry_owner.cpp` |
-| Lifecycle: boot, sleep, wake, restart, task | `src/app/` และลำดับ object ใน `src/main.cpp` |
+| Lifecycle: boot, sleep, wake, restart, task | `src/app/` และลำดับการเรียกใน `src/main.cpp` |
 
 แยกสี่เรื่องนี้เสมอ: compile ไว้, มี hardware จริง, ผู้ใช้เปิดใช้ และสถานะขณะทำงาน
 การ compile ไม่ได้แปลว่ามีอุปกรณ์ และ sensor ภายนอกเสียบได้ทุกบอร์ด product ที่ส่งมอบจึงใช้
@@ -136,6 +136,18 @@ family ที่ไม่ได้เลือกยังรักษา port �
 ต่างจากแถวที่ปิด (`enable`), ค่าเก่าค้าง (`missing`) และการอ่านล้มเหลวหรือไม่มีอุปกรณ์ (ยัง retry และไม่มีค่า)
 port UART, I2C ทั่วไป และ DS1820 ไม่มี family จึงทำงานอย่างเดิม
 host test สร้าง header ทั้งสองด้วย `python3 tools/product_sensors.py DIR [SENSOR ...]`
+
+## จาก selection ถึงผู้ใช้
+
+ทุกแถวเริ่มจาก plan เดียวของ `tools/product.py` (`python3 tools/product.py explain ENV` แสดงเหตุผลของแต่ละ part)
+env `NAWS4-ESP32S3` ครอบคลุม PPP, BME280, ไม่มีจอ และ RF2 พร้อมกัน
+
+| เลือก | เข้า build | ลงทะเบียน | Settings และเว็บ | ผู้ใช้ปลายทาง |
+| --- | --- | --- | --- | --- |
+| `custom_features` มี `ppp` | `PPPOS`, `network/ppp*.cpp` | `taskNetwork` เป็น owner; `listenToEvents()` ครั้งเดียว; `modemClaim()` จองสายก่อน `initUarts()` | กลุ่ม `modem` จาก `from(feature::pppos)`; หน้าเว็บแสดงเมื่อ `system.modem` | `uplink_policy.h`, APRS-IS, สถานะ `ppp` และข้อมูล modem |
+| `custom_sensors` มี `bme280` | `sensors/i2c/bme280.cpp` กับ library; ชื่อใน `sensor_drivers.h` | table `i2cDrivers` ที่ `sensors/i2c/adapter.cpp` อ่าน | แถว sensor ที่ใช้ `PORT_BME280_*`; เว็บแสดง port ที่ `portSupported()` เป็นจริง | snapshot ของ sensor แล้วจึงเป็น WX, telemetry, จอ, เว็บ และ MQTT |
+| product ไม่มีจอ | `fw::display::present` เป็น false, source ของจอไม่เข้า build | `serviceScreen` ว่าง, ไม่มีคิว popup | `from(display::present)` ตัดกลุ่มจอ; `system.display` เป็น false | boot กะพริบ LED, `darkenDisplay()` เป็น stub |
+| `custom_features` มี `rf2` | `RF2`, `radio_rf2.cpp` | `radioPorts` มี `rf2Port`; จำนวนคือ `feature::radios` | แถว `from(feature::rf2)` ของ `rf1*` และ `radio2_pins`; เว็บแสดงเมื่อ `system.radio2` | คิว TX ด้วย `RF2_CHANNEL`, รับ packet และหน้า dashboard |
 
 ## Resource ของ hardware
 

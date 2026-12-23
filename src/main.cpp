@@ -8,223 +8,38 @@
 */
 
 #include <Arduino.h>
-#include <freertos/queue.h>
-#include <atomic>
-#include "app/task_mutex.h"
 #include "main.h"
-#include "app/maintenance.h"
 #include "app/diag.h"
-#include "app/packet_storage.h"
 #include "app/encoder.h"
 #include "app/input.h"
-#include "app/tasks.h"
-#include "app/power_lifecycle.h"
-#include "commands/bt.h"
-#include "board/power_state.h"
+#include "app/maintenance.h"
+#include "app/packet_storage.h"
 #include "app/power_activity.h"
-#include "board/battery.h"
+#include "app/power_lifecycle.h"
+#include "app/tasks.h"
 #include "board/adc.h"
-#include "board/digital_input.h"
-#include "board/tsens.h"
-#include "board/gpio_isr.h"
-#include "board/i2c.h"
+#include "board/battery.h"
 #include "board/boot.h"
 #include "board/boot_pin.h"
-#include "bus/uart.h"
-#include "aprs/history_storage.h"
-#include "aprs/tx_internal.h"
-#include <WiFiMulti.h>
-#include <WiFiClient.h>
-#include <NetworkUdp.h>
-#include "driver/pcnt.h"
-
-#include "gnss/parser.h"
-#include <pbuf.h>
-#include <parse_aprs.h>
-
-
-#include "config_persistence.h"
+#include "board/digital_input.h"
+#include "board/gpio_isr.h"
+#include "board/i2c.h"
+#include "board/led.h"
+#include "board/power.h"
+#include "board/power_state.h"
+#include "board/profile.h"
+#include "board/tsens.h"
+#include "bus/i2c.h"
 #include "config/serial_settings.h"
-#include "network/link.h"
-#include "network/wifi.h"
+#include "config_persistence.h"
+#include "display/runtime.h"
 #include "network/ppp_uart.h"
-#include "network/wifi_state.h"
-#include "aprs/beacon.h"
-
+#include "network/wifi.h"
+#include "position/gnss.h"
+#include "product_parts.h"
 #include "sensor.h"
 #include "sensors/snapshot.h"
-#include "position/gnss.h"
-#include "board/power.h"
-#include "board/profile.h"
-#include "board/led.h"
-#include "display/runtime.h"
-#include "product_parts.h"
 
-#include <time.h>
-
-NetworkUDP aprsUDP;
-
-ParseAPRS aprsParse;
-
-// Preserve the APRS-IS client constructor order in the application.
-fw::network::AprsIsLink fw::network::aprsClient;
-using fw::network::aprsClient;
-
-// Declared for the GNSS domain only in gnss/parser.h.
-TinyGPSPlus gps;
-
-#define PPP_APN "internet"
-#define PPP_USER ""
-#define PPP_PASS ""
-
-const char *str_status[] = {
-    "IDLE_STATUS",
-    "NO_SSID_AVAIL",
-    "SCAN_COMPLETED",
-    "CONNECTED",
-    "CONNECT_FAILED",
-    "CONNECTION_LOST",
-    "DISCONNECTED"};
-
-WiFiMulti wifiMulti;
-
-time_t wifiUptime = 0;
-
-uint8_t Sleep_Activate = 0;
-
-RTC_DATA_ATTR bool gps_mode;
-RTC_DATA_ATTR bool pwr_status = 0;
-
-boolean KISS = false;
-bool aprsUpdate = false;
-
-std::atomic<uint32_t> timeSleep{0};
-
-boolean gotPacket = false;
-
-
-long timeGui;
-
-
-statusType status;
-// RTC_DATA_ATTR igateTLMType igateTLM;
-RTC_DATA_ATTR dataTLMType systemTLM;
-
-txQueueType *txQueue;
-static StaticSemaphore_t txQueueLock;
-const SemaphoreHandle_t txQueueMutex = xSemaphoreCreateMutexStatic(&txQueueLock);
-
-DigiHistory digiHistory;
-
-RTC_DATA_ATTR double LastLat, LastLng;
-RTC_DATA_ATTR time_t lastTimeStamp;
-RTC_DATA_ATTR uint32_t COUNTER0_RAW;
-RTC_DATA_ATTR uint32_t COUNTER1_RAW;
-
-extern RTC_DATA_ATTR uint8_t digiCount;
-
-String RF_VERSION;
-
-// Preserve startup order for the non-trivial Configuration initializer.
-Configuration config;
-
-// setup() allocates both history tables. Keep the RTC declarations together.
-RTC_DATA_ATTR pkgListType *pkgList;
-RTC_DATA_ATTR TelemetryType *Telemetry;
-
-RTC_DATA_ATTR float VBat;
-RTC_DATA_ATTR bool VBat_Flag = false;
-RTC_DATA_ATTR uint16_t txLostInSleep = 0; // Fills a gap: no other RTC variable moves.
-RTC_DATA_ATTR float TempNTC;
-bool VbatRead = true;
-
-RTC_NOINIT_ATTR uint16_t TLM_SEQ;
-RTC_NOINIT_ATTR uint16_t IGATE_TLM_SEQ;
-RTC_NOINIT_ATTR uint16_t DIGI_TLM_SEQ;
-
-TaskHandle_t taskNetworkHandle;
-TaskHandle_t taskAPRSHandle;
-TaskHandle_t taskAPRSPollHandle;
-TaskHandle_t taskSerialHandle;
-TaskHandle_t taskGPSHandle;
-TaskHandle_t taskSensorHandle = nullptr;
-
-unsigned long timerNetwork;
-unsigned long timerAPRS;
-unsigned long timerSerial;
-
-unsigned long timeLEDoff = 500, timeLEDon = 10;
-
-int pkgTNC_count = 0;
-
-xQueueHandle pcnt_evt_queue;              // A queue to handle pulse counter events
-pcnt_isr_handle_t user_isr_handle = NULL; // user's ISR service handle
-
-/* A sample structure to pass events from the PCNT
- * interrupt handler to the main program.
- */
-typedef struct
-{
-    int unit;                // the PCNT unit that originated an interrupt
-    uint32_t status;         // information on the event type that caused the interrupt
-    unsigned long timeStamp; // The time the event occured
-} pcnt_evt_t;
-
-// #include "esp_heap_monitor.h"
-
-void checkHeap()
-{
-    log_d("Free Heap: %d", heap_caps_get_free_size(MALLOC_CAP_8BIT));
-    log_d("Min Free Heap: %d", heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT));
-}
-
-char EVENT_TX_POSITION = 0;
-unsigned char SB_SPEED = 0, SB_SPEED_OLD = 0;
-int16_t SB_HEADING = 0;
-uint16_t tx_interval = 0, igate_tx_interval, digi_tx_interval; // How often we transmit, in seconds
-unsigned int tx_counter, igate_tx_counter, digi_tx_counter;    // Incremented every second
-int16_t last_heading = 0;                                     // Reference course in degrees
-
-uint8_t checkSum(uint8_t *ptr, size_t count)
-{
-    uint8_t lrc, tmp;
-    uint16_t i;
-    lrc = 0;
-    for (i = 0; i < count; i++)
-    {
-        tmp = *ptr++;
-        lrc = lrc ^ tmp;
-    }
-    return lrc;
-}
-
-const char *lastTitle = "LAST HEARD";
-
-fw::TaskMutex fw::aprs::historyMutex;
-
-void printTime()
-{
-    struct tm tmstruct;
-    if (!getLocalTime(&tmstruct, 100))
-        return;
-    auto *console = fw::bus::consoleStream();
-    if (!console)
-        return;
-    console->print("[");
-    console->print(tmstruct.tm_hour);
-    console->print(":");
-    console->print(tmstruct.tm_min);
-    console->print(":");
-    console->print(tmstruct.tm_sec);
-    console->print("]");
-}
-
-RTC_DATA_ATTR uint8_t curTab;
-
-// 3 seconds WDT
-#define WDT_TIMEOUT 30
-
-bool AFSKInitAct = false;
 void setup()
 {
     initRxQueue();
@@ -275,20 +90,6 @@ void setup()
     log_d("Free heap: %d", ESP.getHeapSize());
     finishBootDisplay();
 
-    // enableLoopWDT();
-    // enableCore0WDT();
-    // enableCore1WDT();
-    //     esp_task_wdt_config_t twdt_config = {
-    //         .timeout_ms = 30000,                             // 30 seconds
-    //         .idle_core_mask = (1 << portNUM_PROCESSORS) - 1, // Bitmask of all cores
-    //         .trigger_panic = false,
-    //     };
-    // #if !defined(CONFIG_IDF_TARGET_ESP32C6)
-    //     esp_task_wdt_init(&twdt_config); // enable panic so ESP32 restarts
-    // #else
-    //     esp_task_wdt_init(&twdt_config); // enable panic so ESP32 restarts
-    // #endif
-
     AFSKInitAct = false;
     sendGnssBootCommand();
     fw::power::initActivity(millis(), config.pwr_stanby_delay);
@@ -304,9 +105,6 @@ void setup()
     startBootTasks();
 
     pinMode(BOOT_PIN, INPUT_PULLUP);
-    // esp_task_wdt_add(taskAPRSPollHandle);
-    //  esp_task_wdt_add(NULL);
-    //  esp_task_wdt_status(NULL);
 
     initMaintenanceTimers();
 
@@ -316,18 +114,6 @@ void setup()
         curTab = 6;
     setEncoderPage(curTab);
 }
-
-int pkgCount = 0;
-
-long int sleep_timer = 0;
-std::atomic<bool> manualWiFi{false};
-// Only taskNetwork publishes a safe point, after all per-iteration guards
-// and buffers have been released. Only loop() can suspend or delete it.
-std::atomic<bool> networkIdle{false};
-
-// Raised just before the firmware restarts itself. WiFi events and the network
-// task stop touching the driver while the shutdown is in progress.
-volatile bool systemRebootPending = false;
 
 void loop()
 {
@@ -340,18 +126,3 @@ void loop()
     fw::product::serviceStorage();
     servicePowerLifecycle();
 }
-
-RTC_DATA_ATTR statusType statOld;
-
-// Preserve the GNSS client constructor order in the application.
-WiFiClient gnssClient;
-
-unsigned long iGatetickInterval;
-
-// Preserve the AP address and String constructor order in the application.
-IPAddress ap_ip(192, 168, 4, 1);
-IPAddress ap_mask(255, 255, 255, 0);
-IPAddress ap_leaseStart(192, 168, 4, 2);
-IPAddress ap_dns(8, 8, 8, 8);
-String currentAPSSID = "";
-String currentAPPass = "";

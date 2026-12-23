@@ -22,15 +22,9 @@
 #include "aprs/position_read.h"
 
 Configuration config;
-ParseAPRS aprsParse;
 double LastLat, LastLng;
 time_t lastTimeStamp;
-uint16_t tx_interval, TLM_SEQ, IGATE_TLM_SEQ, DIGI_TLM_SEQ;
-unsigned int tx_counter;
-unsigned char SB_SPEED, SB_SPEED_OLD;
-int16_t SB_HEADING, last_heading;
-char EVENT_TX_POSITION;
-unsigned long iGatetickInterval;
+uint16_t TLM_SEQ, IGATE_TLM_SEQ, DIGI_TLM_SEQ;
 int trkTlmInvCount, igateTlmInvCount, digiTlmInvCount;
 uint8_t Sleep_Activate;
 static unsigned long tickInterval, trkSTSInterval, DiGiInterval;

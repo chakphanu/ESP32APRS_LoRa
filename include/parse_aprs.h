@@ -33,5 +33,5 @@ class ParseAPRS {
 		static uint16_t passCode(char *theCall);
 };
 
-// Shared application parser, constructed in main.cpp.
+// Shared application parser.
 extern ParseAPRS aprsParse;
