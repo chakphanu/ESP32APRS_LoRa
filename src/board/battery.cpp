@@ -65,18 +65,10 @@ void cutPower(BatteryShutdown shutdown)
     // reported and repeated until the supply is back.
     releaseRadios();
 }
-}
-#endif
 
-void serviceBattery()
+// The morse letters of a buoy, and the power cut when its battery is empty.
+void serviceBuoyBattery(bool batteryValid, float batteryVoltage)
 {
-    constexpr bool supported = FW_HAS_AXP2101 || fw::board::batteryAdcPin >= 0;
-    fw::board::beginBatteryMaintenance(supported);
-    if constexpr (!supported)
-        return;
-    float batteryVoltage = 0;
-    [[maybe_unused]] const bool batteryValid = fw::board::measureBattery(fw::board::BatteryUse::Maintenance, batteryVoltage);
-#if FW_IS_BUOY
     morseState++;
     // A Busy or Empty GNSS read (also no current SAT reading) skips the
     // satellite letter instead of flashing S0 or a stale count.
@@ -111,7 +103,24 @@ void serviceBattery()
             cutPower(shutdown);
     }
     fw::settings::service();
+}
+}
+#else
+namespace
+{
+void serviceBuoyBattery(bool, float) {}
+}
 #endif
+
+void serviceBattery()
+{
+    constexpr bool supported = FW_HAS_AXP2101 || fw::board::batteryAdcPin >= 0;
+    fw::board::beginBatteryMaintenance(supported);
+    if constexpr (!supported)
+        return;
+    float batteryVoltage = 0;
+    [[maybe_unused]] const bool batteryValid = fw::board::measureBattery(fw::board::BatteryUse::Maintenance, batteryVoltage);
+    serviceBuoyBattery(batteryValid, batteryVoltage);
 }
 
 #if FW_IS_BUOY
