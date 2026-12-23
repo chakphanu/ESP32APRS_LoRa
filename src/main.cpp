@@ -158,7 +158,7 @@ Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, fw::board::profile.
 #endif
 #endif
 
-#if defined(ST7735_160x80) || defined(NV3022B3)
+#ifdef ST7735_160x80
 #include <SPI.h>
 // SPIClass hspi;
 Adafruit_miniTFTWing ss;

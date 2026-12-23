@@ -8,25 +8,28 @@
 #include "driver.h"
 
 namespace {
-#ifdef OLED
-constexpr uint16_t ink = WHITE, ground = BLACK;
-bool canDraw() { return oledInitialized(); }
-#else
-constexpr uint16_t ink = ST77XX_WHITE, ground = ST77XX_RED;
-bool canDraw() { return true; }
-#endif
+constexpr uint16_t ink = WHITE;
+bool canDraw() { return !fw::display::oled || oledInitialized(); }
 
 // Above the number of the page, so that it hides nothing there. As a picture it
 // leaves the font, the colour and the cursor of a screen alone.
-#ifdef SSD1306_72x40
-constexpr int markWidth = 3; // "!"
-const uint8_t mark[] = {0x40, 0x40, 0x40, 0x40, 0x40, 0x00, 0x40};
-const char *const lines[] = {"! WARNING !", "ANY STATION", "CAN COMMAND", "THIS DEVICE"};
-#else
-constexpr int markWidth = 15; // "AT!"
-const uint8_t mark[] = {0x39, 0xF4, 0x44, 0x44, 0x44, 0x44, 0x7C, 0x44, 0x44, 0x44, 0x44, 0x40, 0x44, 0x44};
-const char *const lines[] = {"WARNING", "Any station can", "change and restart", "this device by radio.", "Web page to stop it:", "Signed commands"};
-#endif
+constexpr bool smallPanel = fw::display::panelKind == fw::display::PanelKind::SmallOled;
+constexpr int markWidth = smallPanel ? 3 : 15; // "!" or "AT!"
+const uint8_t smallMark[] = {0x40, 0x40, 0x40, 0x40, 0x40, 0x00, 0x40};
+const uint8_t wideMark[] = {0x39, 0xF4, 0x44, 0x44, 0x44, 0x44, 0x7C, 0x44, 0x44, 0x44, 0x44, 0x40, 0x44, 0x44};
+const char *const smallLines[] = {"! WARNING !", "ANY STATION", "CAN COMMAND", "THIS DEVICE"};
+const char *const wideLines[] = {"WARNING", "Any station can", "change and restart", "this device by radio.", "Web page to stop it:", "Signed commands"};
+
+template <size_t N> void printLines(const char *const (&lines)[N])
+{
+    int y = 0;
+    for (const char *const line : lines)
+    {
+        display.setCursor(0, y);
+        display.print(line);
+        y += 10;
+    }
+}
 } // namespace
 
 bool displayWarns() { return config.message_commands == fw::CommandMode::Insecure; }
@@ -34,7 +37,7 @@ bool displayWarns() { return config.message_commands == fw::CommandMode::Insecur
 void drawWarningMark()
 {
     if (displayWarns())
-        display.drawBitmap(SCREEN_WIDTH - markWidth, 0, mark, markWidth, 7, ink, ground);
+        display.drawBitmap(SCREEN_WIDTH - markWidth, 0, smallPanel ? smallMark : wideMark, markWidth, 7, ink, warningGround);
 }
 
 void showStartWarning()
@@ -47,13 +50,10 @@ void showStartWarning()
     display.setFont();
     display.setTextSize(1);
     display.setTextColor(WHITE);
-    int y = 0;
-    for (const char *const line : lines)
-    {
-        display.setCursor(0, y);
-        display.print(line);
-        y += 10;
-    }
+    if constexpr (smallPanel)
+        printLines(smallLines);
+    else
+        printLines(wideLines);
     if (flushDisplay())
         delay(5000);
 }

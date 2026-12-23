@@ -25,22 +25,19 @@ pbuf_t packet{};
 TelemetryType telemetry{};
 PopupView view{};
 
-#ifdef OLED
-bool panelReady() { return oledInitialized(); }
-void blankPanel() { display.clearDisplay(); }
+bool panelReady() { return !oled || oledInitialized(); }
+void blankPanel() { wipePanel(); }
 // False: the controller did not take the order, and nothing may be drawn now.
 bool wakeController()
 {
-    if (!sendOledCommand(0xE4))
-        return false;
-    delay(10);
+    if constexpr (oled)
+    {
+        if (!sendOledCommand(0xE4))
+            return false;
+        delay(10);
+    }
     return true;
 }
-#else
-bool panelReady() { return true; }
-void blankPanel() { display.fillScreen(BLACK); }
-bool wakeController() { return true; }
-#endif
 
 // Only a received text goes on in the next line. Everything else ends at the
 // edge instead of running over what is on the left.

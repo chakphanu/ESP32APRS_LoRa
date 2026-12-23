@@ -21,7 +21,6 @@ static String uiValue(bool shown, double value, unsigned int decimals, const cha
     return String(value, decimals) + unit;
 }
 
-#ifndef SSD1306_72x40
 static String uiDate(bool shown, const fw::position::PositionData &gnss)
 {
     if (!shown)
@@ -43,10 +42,8 @@ static void printSatellites(bool shown, const fw::position::PositionData &gnss)
     else
         display.print(kUiUnavailable);
 }
-#endif
 
-#if defined(OLED) && defined(SSD1306_72x40)
-static void drawPanel(const fw::position::PositionData &gnss, const fw::position::UiFields &shown)
+template <class Display> static void drawSmall(Display &display, const fw::position::PositionData &gnss, const fw::position::UiFields &shown)
 {
     String str;
 
@@ -66,8 +63,7 @@ static void drawPanel(const fw::position::PositionData &gnss, const fw::position
     display.setCursor(0, 32);
     display.print(str);
 }
-#elif defined(OLED)
-static void drawPanel(const fw::position::PositionData &gnss, const fw::position::UiFields &shown)
+template <class Display> static void drawOled(Display &display, const fw::position::PositionData &gnss, const fw::position::UiFields &shown)
 {
     int x;
     String str;
@@ -202,8 +198,7 @@ static void drawPanel(const fw::position::PositionData &gnss, const fw::position
         display.setFont();
     }
 }
-#elif defined(ST7735_160x80)
-static void drawPanel(const fw::position::PositionData &gnss, const fw::position::UiFields &shown)
+template <class Display> static void drawColour(Display &display, const fw::position::PositionData &gnss, const fw::position::UiFields &shown)
 {
     int x;
     String str;
@@ -310,7 +305,17 @@ static void drawPanel(const fw::position::PositionData &gnss, const fw::position
         display.setFont();
     }
 }
-#endif
+// Each kind of panel has a drawing of its own; only that of this build is made.
+template <class Display> static void drawPanel(Display &display, const fw::position::PositionData &gnss, const fw::position::UiFields &shown)
+{
+    using fw::display::PanelKind;
+    if constexpr (fw::display::panelKind == PanelKind::SmallOled)
+        drawSmall(display, gnss, shown);
+    else if constexpr (fw::display::panelKind == PanelKind::Oled)
+        drawOled(display, gnss, shown);
+    else
+        drawColour(display, gnss, shown);
+}
 
 bool gpsDisp()
 {
@@ -321,7 +326,7 @@ bool gpsDisp()
     const auto &gnss = position.value;
     const auto shown = fw::position::uiFields(status, gnss);
 
-    drawPanel(gnss, shown);
+    drawPanel(display, gnss, shown);
     return flushDisplay();
 }
 

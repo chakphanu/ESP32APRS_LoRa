@@ -40,8 +40,7 @@ static String upTime()
 [[maybe_unused]] static void drawPmuBattery(int, int) {}
 #endif
 
-#if defined(OLED) && defined(SSD1306_72x40)
-static void drawPanel()
+template <class Display> static void drawSmall(Display &display)
 {
     int x;
     String str;
@@ -74,8 +73,7 @@ static void drawPanel()
     display.setCursor(71 - x, 32);
     display.print(str);
 }
-#elif defined(OLED)
-static void drawPanel()
+template <class Display> static void drawOled(Display &display)
 {
     int x;
     String str;
@@ -145,8 +143,7 @@ static void drawPanel()
     display.print(str);
     drawPmuBattery(53, 1000);
 }
-#elif defined(ST7735_160x80)
-static void drawPanel()
+template <class Display> static void drawColour(Display &display)
 {
     int x;
     String str;
@@ -201,11 +198,21 @@ static void drawPanel()
     display.print(str);
     drawPmuBattery(68, 1024);
 }
-#endif
+// Each kind of panel has a drawing of its own; only that of this build is made.
+template <class Display> static void drawPanel(Display &display)
+{
+    using fw::display::PanelKind;
+    if constexpr (fw::display::panelKind == PanelKind::SmallOled)
+        drawSmall(display);
+    else if constexpr (fw::display::panelKind == PanelKind::Oled)
+        drawOled(display);
+    else
+        drawColour(display);
+}
 
 bool systemDisp()
 {
-    drawPanel();
+    drawPanel(display);
     return flushDisplay();
 }
 

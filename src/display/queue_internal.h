@@ -3,7 +3,6 @@
 #include "display/queue.h"
 #include "display/present.h"
 
-#if FW_HAS_DISPLAY
 struct DisplayPacket
 {
     char text[300];
@@ -17,4 +16,3 @@ uint32_t peekTxDisplayPacket(txDisp &packet);
 void removeTxDisplayPacket(uint32_t ticket);
 // All that wait, but not the messages to this station.
 void dropDisplayPackets();
-#endif

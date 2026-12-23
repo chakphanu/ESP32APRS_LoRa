@@ -16,22 +16,7 @@ using namespace fw::display;
 namespace {
 Panel panel; // Only for loopTask, and for setup() before it.
 
-#ifdef OLED
-// A display disabled or unavailable at boot has no usable framebuffer.
-bool panelReady() { return oledInitialized(); }
-
-// The panel is off, unless it has a warning to show.
-bool drawDark(bool marked)
-{
-    display.clearDisplay();
-    return flushDisplay() && (marked || switchOledOff());
-}
-
-void noteStart() {}
-void relightIfChanged() {}
-void wakeFor(Draw) {}
-void lightAfter(Draw, Drawn) {}
-#else
+// Of the colour panel: what it has lost with its power, and its light.
 bool started = false, unpowered = false;
 
 // Only when there is something to show, because it takes a second.
@@ -53,41 +38,61 @@ void setLight(uint8_t value)
 }
 
 // A display disabled or unavailable at boot has no usable framebuffer.
-bool panelReady() { return started; }
+bool panelReady()
+{
+    if constexpr (oled)
+        return oledInitialized();
+    else
+        return started;
+}
 
 // The panel is off, unless it has a warning to show.
 bool drawDark(bool marked)
 {
-    fullLight = false;
-    marked = marked && !(unpowered && fw::power::isPowerSaving());
-    if (marked)
-        wakeTft();
-    if (!unpowered)
+    if constexpr (oled)
     {
-        display.fillScreen(BLACK);
-        flushDisplay();
+        wipePanel();
+        return flushDisplay() && (marked || switchOledOff());
     }
-    setLight(marked ? markLight : 0);
-    return true;
+    else
+    {
+        fullLight = false;
+        marked = marked && !(unpowered && fw::power::isPowerSaving());
+        if (marked)
+            wakeTft();
+        if (!unpowered)
+        {
+            wipePanel();
+            flushDisplay();
+        }
+        setLight(marked ? markLight : 0);
+        return true;
+    }
 }
 
-void noteStart() { started = config.oled_enable; }
+void noteStart()
+{
+    if constexpr (st7735)
+        started = config.oled_enable;
+}
 void relightIfChanged()
 {
-    if (fullLight && light != config.disp_brightness)
-        lightDisplay(); // The setting has changed.
+    if constexpr (st7735)
+        if (fullLight && light != config.disp_brightness)
+            lightDisplay(); // The setting has changed.
 }
 void wakeFor(Draw due)
 {
-    if (due == Draw::Page || due == Draw::Popup)
-        wakeTft();
+    if constexpr (st7735)
+        if (due == Draw::Page || due == Draw::Popup)
+            wakeTft();
 }
 void lightAfter(Draw due, Drawn result)
 {
-    if (due != Draw::Black && result == Drawn::Done)
-        lightDisplay();
+    if constexpr (st7735)
+        if (due != Draw::Black && result == Drawn::Done)
+            lightDisplay();
 }
-#endif
 
 bool panelUsable() { return panelReady() && config.oled_enable; }
 
@@ -95,7 +100,6 @@ bool panelUsable() { return panelReady() && config.oled_enable; }
 bool darkIsMarked() { return displayWarns() && config.oled_enable; }
 } // namespace
 
-#ifndef OLED
 void invalidateTftPower()
 {
     if (!started)
@@ -109,7 +113,6 @@ void lightDisplay()
     fullLight = true;
     setLight(config.disp_brightness);
 }
-#endif
 
 void startDisplay()
 {
@@ -146,16 +149,10 @@ void darkenDisplay(bool forGood)
         panel.drawn(Draw::Black, drawDark(darkIsMarked() && !forGood) ? Drawn::Done : Drawn::Refused, PopupKind::None, millis());
     }
 }
-#else
-void selectDisplayPage() {}
-bool pressDisplayButton() { return true; }
-void darkenDisplay(bool) {}
-#endif
-
-#ifdef OLED
 void msgBox(String msg)
 {
-    if (!panelUsable() || fw::power::isPowerSaving())
+    // The colour panel shows no such box.
+    if (!oled || !panelUsable() || fw::power::isPowerSaving())
         return;
     int x = msg.length() * 6;
     int x1 = (SCREEN_WIDTH / 2) - (x / 2);
@@ -171,6 +168,9 @@ void msgBox(String msg)
         panel.covered(millis());
 }
 #else
+void selectDisplayPage() {}
+bool pressDisplayButton() { return true; }
+void darkenDisplay(bool) {}
 void msgBox(String) {}
 #endif
 

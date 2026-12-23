@@ -6,38 +6,9 @@
 #include "fonts.h"
 #include "logo.h"
 
-#ifdef ST7735_160x80
-namespace {
-#ifdef NV3022B3
-void setColours()
-{
-    uint8_t madctl = 0;
-    madctl = ST77XX_MADCTL_MY | ST77XX_MADCTL_RGB;
-    display.sendCommand(ST77XX_MADCTL, &madctl, 1);
-    display.invertDisplay(true);
-}
-#else
-void setColours() { display.invertDisplay(false); }
-#endif
-} // namespace
-
-void setUpTft()
-{
-    display.initR(ST7735_MODEL); // initialize a ST7735S chip, mini display
-    if (config.disp_flip)
-        display.setRotation(3);
-    else
-        display.setRotation(1);
-    setColours();
-    display.setAddrWindow(0, 0, 160, 80);
-    display.enableDisplay(true);
-}
-#endif
-
 #ifdef OLED
 namespace {
-#ifdef SSD1306_72x40
-void drawBootCountdown()
+void drawSmallCountdown()
 {
             if (config.disp_flip)
                 display.setRotation(2);
@@ -68,8 +39,7 @@ void drawBootCountdown()
 // display.drawYBitmap(0, 0, LOGO, 48, 48, WHITE);
 // delay(3000);
 }
-#else
-void drawBootCountdown()
+void drawLargeCountdown()
 {
             display.setCursor(0, 15);
             display.print("APRS");
@@ -111,7 +81,13 @@ void drawBootCountdown()
             flushDisplay();
             delay(1000);
 }
-#endif
+void drawBootCountdown()
+{
+    if constexpr (fw::display::panelKind == fw::display::PanelKind::SmallOled)
+        drawSmallCountdown();
+    else
+        drawLargeCountdown();
+}
 
 // False: without a display, and the start is over.
 bool showBootScreen(int BootReason)
@@ -174,8 +150,61 @@ bool showBootScreen(int BootReason)
         display.setTextColor(WHITE);
     return true;
 }
+constexpr bool smallPanel = fw::display::panelKind == fw::display::PanelKind::SmallOled;
+constexpr int resetX = smallPanel ? 5 : 10, resetY = smallPanel ? 25 : 22;
+constexpr const char *resetText = smallPanel ? "RST!" : "Factory Reset!";
+
+void blankPanel()
+{
+    if (oledInitialized())
+    {
+        display.clearDisplay();
+        display.setTextSize(1);
+        flushDisplay();
+    }
+}
 } // namespace
-#elif defined(ST7735_160x80)
+
+void showFactoryResetMessage()
+{
+    if (!oledInitialized())
+        return;
+    display.clearDisplay();
+    display.setCursor(resetX, resetY);
+    display.print(resetText);
+    flushDisplay();
+}
+#endif
+
+#ifdef ST7735_160x80
+namespace {
+void setColours()
+{
+    if constexpr (fw::display::nv3022b3)
+    {
+        uint8_t madctl = 0;
+        madctl = ST77XX_MADCTL_MY | ST77XX_MADCTL_RGB;
+        display.sendCommand(ST77XX_MADCTL, &madctl, 1);
+        display.invertDisplay(true);
+    }
+    else
+        display.invertDisplay(false);
+}
+
+} // namespace
+
+void setUpTft()
+{
+    display.initR(ST7735_MODEL); // initialize a ST7735S chip, mini display
+    if (config.disp_flip)
+        display.setRotation(3);
+    else
+        display.setRotation(1);
+    setColours();
+    display.setAddrWindow(0, 0, 160, 80);
+    display.enableDisplay(true);
+}
+
 namespace {
 bool showBootScreen(int BootReason)
 {
@@ -257,10 +286,19 @@ bool showBootScreen(int BootReason)
         LED_Status(0, 0, 0);
     return true;
 }
+void blankPanel()
+{
+    display.fillScreen(ST77XX_BLACK);
+    display.setTextSize(1);
+    display.display();
+}
 } // namespace
-#else
+#endif
+
+#if !FW_HAS_DISPLAY
 namespace {
 bool showBootScreen(int) { return true; }
+void blankPanel() {}
 } // namespace
 #endif
 
@@ -285,51 +323,6 @@ void initBootDisplay(int BootReason)
     }
     LED_Status(0, 0, 0);
 }
-
-#ifdef OLED
-namespace {
-#ifdef SSD1306_72x40
-constexpr int resetX = 5, resetY = 25;
-constexpr const char *resetText = "RST!";
-#else
-constexpr int resetX = 10, resetY = 22;
-constexpr const char *resetText = "Factory Reset!";
-#endif
-} // namespace
-
-void showFactoryResetMessage()
-{
-    if (!oledInitialized())
-        return;
-    display.clearDisplay();
-    display.setCursor(resetX, resetY);
-    display.print(resetText);
-    flushDisplay();
-}
-#endif
-
-namespace {
-#ifdef OLED
-void blankPanel()
-{
-    if (oledInitialized())
-    {
-        display.clearDisplay();
-        display.setTextSize(1);
-        flushDisplay();
-    }
-}
-#elif defined(ST7735_160x80)
-void blankPanel()
-{
-    display.fillScreen(ST77XX_BLACK);
-    display.setTextSize(1);
-    display.display();
-}
-#else
-void blankPanel() {}
-#endif
-} // namespace
 
 void finishBootDisplay()
 {

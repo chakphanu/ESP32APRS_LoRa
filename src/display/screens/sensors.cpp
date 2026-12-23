@@ -7,8 +7,7 @@
 #include "../fonts.h"
 #include "../ui.h"
 
-#if defined(OLED) && defined(SSD1306_72x40)
-static void drawPanel(const fw::sensor::Monitor &monitor)
+template <class Display> static void drawSmall(Display &display, const fw::sensor::Monitor &monitor)
 {
     uint k = 0;
     int i;
@@ -42,8 +41,7 @@ static void drawPanel(const fw::sensor::Monitor &monitor)
         }
     }
 }
-#elif defined(OLED)
-static void drawPanel(const fw::sensor::Monitor &monitor)
+template <class Display> static void drawOled(Display &display, const fw::sensor::Monitor &monitor)
 {
     uint k = 0;
     int i;
@@ -85,8 +83,7 @@ static void drawPanel(const fw::sensor::Monitor &monitor)
         }
     }
 }
-#elif defined(ST7735_160x80)
-static void drawPanel(const fw::sensor::Monitor &monitor)
+template <class Display> static void drawColour(Display &display, const fw::sensor::Monitor &monitor)
 {
     uint k = 0;
     int i;
@@ -128,14 +125,24 @@ static void drawPanel(const fw::sensor::Monitor &monitor)
         }
     }
 }
-#endif
+// Each kind of panel has a drawing of its own; only that of this build is made.
+template <class Display> static void drawPanel(Display &display, const fw::sensor::Monitor &monitor)
+{
+    using fw::display::PanelKind;
+    if constexpr (fw::display::panelKind == PanelKind::SmallOled)
+        drawSmall(display, monitor);
+    else if constexpr (fw::display::panelKind == PanelKind::Oled)
+        drawOled(display, monitor);
+    else
+        drawColour(display, monitor);
+}
 
 bool sensorDisp()
 {
     fw::sensor::Monitor monitor;
     fw::sensor::captureMonitor(monitor);
 
-    drawPanel(monitor);
+    drawPanel(display, monitor);
     return flushDisplay();
 }
 

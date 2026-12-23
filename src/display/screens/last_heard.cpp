@@ -8,8 +8,7 @@
 #include "../fonts.h"
 #include "../ui.h"
 
-#if defined(OLED) && defined(SSD1306_72x40)
-static void drawPanel()
+template <class Display> static void drawSmall(Display &display)
 {
     uint8_t k = 0;
     int i;
@@ -39,8 +38,7 @@ static void drawPanel()
         }
     }
 }
-#elif defined(OLED)
-static void drawPanel()
+template <class Display> static void drawOled(Display &display)
 {
     uint8_t k = 0;
     int i;
@@ -130,8 +128,7 @@ static void drawPanel()
         }
     }
 }
-#elif defined(ST7735_160x80)
-static void drawPanel()
+template <class Display> static void drawColour(Display &display)
 {
     uint8_t k = 0;
     int i;
@@ -206,11 +203,21 @@ static void drawPanel()
         }
     }
 }
-#endif
+// Each kind of panel has a drawing of its own; only that of this build is made.
+template <class Display> static void drawPanel(Display &display)
+{
+    using fw::display::PanelKind;
+    if constexpr (fw::display::panelKind == PanelKind::SmallOled)
+        drawSmall(display);
+    else if constexpr (fw::display::panelKind == PanelKind::Oled)
+        drawOled(display);
+    else
+        drawColour(display);
+}
 
 bool pkgLastDisp()
 {
-    drawPanel();
+    drawPanel(display);
     return flushDisplay();
 }
 

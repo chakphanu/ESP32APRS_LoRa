@@ -12,7 +12,6 @@ enum class PopupResult : uint8_t
     Rendered
 };
 
-#if FW_HAS_DISPLAY
 PopupResult dispWindow(const char *line);
 PopupResult dispTxWindow(txDisp txs);
 
@@ -24,4 +23,3 @@ bool gpsDisp();
 bool radioDisp();
 bool wifiDisp();
 bool sensorDisp();
-#endif

@@ -78,8 +78,7 @@ struct PopupLayout
     } tx;
 };
 
-#if defined(ST7735_160x80)
-inline constexpr PopupLayout popupLayout = {
+inline constexpr PopupLayout colourLayout = {
     .colour = {ST77XX_BLUE, ST77XX_RED, ST77XX_CYAN, ST77XX_GREEN, ST77XX_ORANGE},
     .title = {20, 13},
     .frame = {0, 16, 160, 64, 5},
@@ -140,8 +139,7 @@ inline constexpr PopupLayout popupLayout = {
         .lineHeight = 10,
     },
 };
-#elif defined(SSD1306_72x40)
-inline constexpr PopupLayout popupLayout = {
+inline constexpr PopupLayout smallLayout = {
     .colour = {WHITE, WHITE, WHITE, WHITE, WHITE},
     .title = {16, 4},
     .frame = {},
@@ -202,8 +200,7 @@ inline constexpr PopupLayout popupLayout = {
         .lineHeight = 0,
     },
 };
-#else
-inline constexpr PopupLayout popupLayout = {
+inline constexpr PopupLayout oledLayout = {
     .colour = {WHITE, WHITE, WHITE, WHITE, WHITE},
     .title = {20, 13},
     .frame = {0, 16, 128, 48, 5},
@@ -264,6 +261,9 @@ inline constexpr PopupLayout popupLayout = {
         .lineHeight = 9,
     },
 };
-#endif
+
+inline constexpr const PopupLayout &popupLayout = panelKind == PanelKind::Colour      ? colourLayout
+                                                  : panelKind == PanelKind::SmallOled ? smallLayout
+                                                                                      : oledLayout;
 
 } // namespace fw::display
