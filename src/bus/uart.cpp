@@ -572,9 +572,8 @@ void initializeUarts(const settings::SerialSettings &s, uint64_t reservedPins, E
     fixedPins = reservedPins;
     atTaskAtBoot = s.tncEnabled;
     const auto selected = routes(s);
-#if ARDUINO_USB_CDC_ON_BOOT
-    Serial.begin(115200);
-#endif
+    if constexpr (kSerialTarget.usbCdcOnBoot)
+        Serial.begin(115200);
     const int externalController = controllerOf(selected.external);
     const auto now = millis();
     if constexpr (feature::externalUartDriver)
@@ -674,12 +673,11 @@ SerialPort serialPort(const settings::SerialSettings &s, SerialRole role, UartDi
 
 Stream *consoleStream()
 {
-#if ARDUINO_USB_CDC_ON_BOOT
-    return &Serial;
-#else
-    return borrowHardware(0, SerialRole::At, UartUse::Terminal,
-                          UartDirection::Tx, nullptr, true).stream;
-#endif
+    if constexpr (kSerialTarget.usbCdcOnBoot)
+        return &Serial;
+    else
+        return borrowHardware(0, SerialRole::At, UartUse::Terminal,
+                              UartDirection::Tx, nullptr, true).stream;
 }
 
 void initializeTerminalTimeout(const settings::SerialSettings &s)

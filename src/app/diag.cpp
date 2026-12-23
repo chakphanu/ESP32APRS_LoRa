@@ -2,6 +2,7 @@
 
 #include "main.h"
 #include "app/tasks.h"
+#include "core/chip.h"
 
 // Minimum free stack (in bytes) each task has ever had. ESP-IDF counts task
 // stacks in bytes and uxTaskGetStackHighWaterMark() returns bytes as well, so
@@ -25,11 +26,7 @@ void logTaskStacks()
     };
 
     char line[224];
-#if defined(__XTENSA__)
-    const char *arch = "XTENSA";
-#else
-    const char *arch = "RISC-V";
-#endif
+    const char *arch = fw::chip::xtensa ? "XTENSA" : "RISC-V";
     int len = snprintf(line, sizeof(line), "Stack free/total (byte) [%s]:", arch);
     for (size_t i = 0; i < sizeof(tasks) / sizeof(tasks[0]); i++)
     {

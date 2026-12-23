@@ -1,9 +1,7 @@
 #pragma once
 
+#include "core/chip.h"
+
 #ifndef BOOT_PIN
-#ifdef __XTENSA__
-#define BOOT_PIN 0
-#else
-#define BOOT_PIN 9
-#endif
+#define BOOT_PIN (fw::chip::xtensa ? 0 : 9)
 #endif

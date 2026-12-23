@@ -3,9 +3,6 @@
 #include <LibAPRSesp.h>
 #include <esp_sleep.h>
 #include <driver/gpio.h>
-#ifdef __XTENSA__
-#include <driver/rtc_io.h>
-#endif
 #include <freertos/FreeRTOS.h>
 #include "main.h"
 #include "app/tasks.h"
@@ -37,6 +34,8 @@
 #include "network/wifi.h"
 #include "sensor.h"
 #include "sensors/lifecycle.h"
+#include "board/sleep_wake.h"
+#include "core/chip.h"
 
 using fw::network::aprsClient;
 
@@ -204,11 +203,7 @@ Reason restoreClock()
         setCpuFrequencyMhz(160);
     else
     {
-#ifdef __XTENSA__
-        setCpuFrequencyMhz(240);
-#else
-        setCpuFrequencyMhz(160);
-#endif
+        setCpuFrequencyMhz(fw::chip::xtensa ? 240 : 160);
     }
     restoreClockPending = false;
     return Reason::None;
@@ -519,22 +514,13 @@ Reason sleepB(const PowerSettings &settings, fw::sensor::ParkClaim &claim,
     WiFi.mode(WIFI_OFF);
     setCpuFrequencyMhz(80);
     restoreClockPending = true;
-#ifdef __XTENSA__
-#if SOC_PM_SUPPORT_RTC_SLOW_MEM_PD
-    esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_SLOW_MEM, ESP_PD_OPTION_ON);
-#endif
-    esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
-#endif
+    fw::board::keepRtcPowered();
     esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL); // They stay armed from sleep to sleep.
     if (!fw::board::cutPmuRails({radio.inUse, false}, false))
         return Reason::PmuRailFailed;
     delay(100);
     fw::board::armPmuWake();
-#ifdef __XTENSA__
-    esp_sleep_enable_ext1_wakeup(0x1, ESP_EXT1_WAKEUP_ALL_LOW);
-#else
-    gpio_wakeup_enable((gpio_num_t)9, GPIO_INTR_LOW_LEVEL);
-#endif
+    fw::board::wakeFromSleepByButton();
     esp_sleep_enable_timer_wakeup((uint64_t)settings.sleepSeconds * uS_TO_S_FACTOR);
     esp_sleep_enable_gpio_wakeup();
     {
@@ -545,10 +531,7 @@ Reason sleepB(const PowerSettings &settings, fw::sensor::ParkClaim &claim,
     }
     // Maintenance can read the battery before the sensor task is recreated.
     fw::board::invalidateAdcAfterSleep();
-#ifdef __XTENSA__
-    // The sleep leaves the button with the RTC, where digitalRead() does not see it.
-    rtc_gpio_deinit(GPIO_NUM_0);
-#endif
+    fw::board::takeButtonBackAfterSleep();
     return Reason::None;
 }
 
@@ -601,11 +584,7 @@ Reason sleepC(const PowerSettings &settings, uint32_t nextCheck)
     }
     delay(100);
     esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
-#ifdef __XTENSA__
-    esp_sleep_enable_ext1_wakeup(0x1, ESP_EXT1_WAKEUP_ALL_LOW);
-#else
-    esp_deep_sleep_enable_gpio_wakeup((1 << 9), ESP_GPIO_WAKEUP_GPIO_LOW);
-#endif
+    fw::board::wakeFromDeepSleepByButton();
     esp_sleep_enable_timer_wakeup((uint64_t)settings.sleepSeconds * uS_TO_S_FACTOR);
     keepLostInSleep();
     keepTelemetryCounts();

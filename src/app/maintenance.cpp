@@ -14,6 +14,7 @@
 #include "gnss/task.h"
 #include "millis_timer.h"
 #include "network/wifi.h"
+#include "core/chip.h"
 
 static MillisTimer maintenanceTimer;
 uint8_t heapCount = 0;
@@ -52,11 +53,7 @@ void serviceMaintenance()
         }
 
         // Automatic Restart when heap memory not enough
-        #ifdef __XTENSA__
-        if (ESP.getFreeHeap() < 60000)
-        #else
-        if (ESP.getFreeHeap() < 80000)
-        #endif
+        if (ESP.getFreeHeap() < (fw::chip::xtensa ? 60000 : 80000))
         {
             if (++heapCount >= 3)
             {

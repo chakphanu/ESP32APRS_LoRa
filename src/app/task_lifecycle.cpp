@@ -5,6 +5,7 @@
 #include "sensor.h"
 #include "sensors/lifecycle.h"
 #include "sensors/snapshot.h"
+#include "core/chip.h"
 
 // Boot and Mode B wake use the same network task settings.
 void startNetworkTask()
@@ -12,11 +13,7 @@ void startNetworkTask()
     if (taskNetworkHandle)
         return;
     networkIdle = false;
-#ifdef __XTENSA__
-    constexpr int priority = 0, core = 1;
-#else
-    constexpr int priority = 1, core = 0;
-#endif
+    constexpr int priority = fw::chip::xtensa ? 0 : 1, core = fw::chip::xtensa ? 1 : 0;
     if (xTaskCreatePinnedToCore(taskNetwork, "taskNetwork", STACK_TASK_NETWORK, nullptr,
                                 priority, &taskNetworkHandle, core) != pdPASS)
     {
@@ -30,11 +27,7 @@ void startSensorTask()
 {
     if (taskSensorHandle)
         return;
-#ifdef __XTENSA__
-    constexpr int priority = 1, core = 1;
-#else
-    constexpr int priority = 4, core = 0;
-#endif
+    constexpr int priority = fw::chip::xtensa ? 1 : 4, core = fw::chip::xtensa ? 1 : 0;
     fw::sensor::prepareStart();
     if (xTaskCreatePinnedToCore(taskSensor, "taskSensor", STACK_TASK_SENSOR, nullptr,
                                 priority, &taskSensorHandle, core) != pdPASS)

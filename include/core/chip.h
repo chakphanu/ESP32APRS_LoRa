@@ -11,4 +11,11 @@ inline constexpr bool esp32 = true;
 inline constexpr bool esp32 = false;
 #endif
 
+// Xtensa chips (ESP32 and S3) have two cores; the RISC-V ones (C3 and C6) have one.
+#ifdef __XTENSA__
+inline constexpr bool xtensa = true;
+#else
+inline constexpr bool xtensa = false;
+#endif
+
 } // namespace fw::chip
