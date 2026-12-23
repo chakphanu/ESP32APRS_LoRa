@@ -30,6 +30,7 @@
 #include "realtime.h"
 #include "request_guard.h"
 #include <LibAPRSesp.h>
+#include "core/features.h"
 
 // Send an HTML page that was built in a heap buffer without asking
 // AsyncWebServer to make yet another copy of it. AsyncWebServerResponse keeps
@@ -146,10 +147,9 @@ void webService()
 	async_server.on("/vpn", HTTP_GET, [](AsyncWebServerRequest *request)
 					{ request->redirect("/app#/vpn"); });
 #endif
-#ifdef MQTT
-	async_server.on("/mqtt", HTTP_GET, [](AsyncWebServerRequest *request)
-					{ request->redirect("/app#/mqtt"); });
-#endif
+	if constexpr (fw::feature::mqtt)
+		async_server.on("/mqtt", HTTP_GET, [](AsyncWebServerRequest *request)
+						{ request->redirect("/app#/mqtt"); });
 	async_server.on("/msg", HTTP_GET, [](AsyncWebServerRequest *request)
 					{ request->redirect("/app#/messages"); });
 	async_server.on("/mod", HTTP_GET, [](AsyncWebServerRequest *request)

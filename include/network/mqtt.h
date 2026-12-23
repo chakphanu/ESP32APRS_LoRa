@@ -16,4 +16,10 @@ uint32_t mqttRefused();
 void mqttReconnect();
 
 } // namespace fw::network
+#else
+namespace fw::network {
+
+inline bool mqttConnected() { return false; }
+
+} // namespace fw::network
 #endif

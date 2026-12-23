@@ -419,15 +419,7 @@ bool getBits(int ch)
             val = 0;
         break;
     case 8: // MQTT
-#if defined(MQTT)
-        if (fw::network::mqttConnected())
-            val = 1;
-        else
-            val = 0;
-        break;
-#else
-        val = 0;
-#endif
+        val = fw::network::mqttConnected() ? 1 : 0;
         break;
     }
     return val;

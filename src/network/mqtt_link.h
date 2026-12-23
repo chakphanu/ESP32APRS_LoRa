@@ -74,4 +74,16 @@ private:
 extern MqttLink mqttLink;
 
 } // namespace fw::network
+#else
+namespace fw::network {
+
+// Without MQTT there is no connection to serve or to close.
+struct NoMqttLink
+{
+    void service(bool) {}
+    void parked() {}
+};
+inline NoMqttLink mqttLink;
+
+} // namespace fw::network
 #endif

@@ -100,9 +100,7 @@ void serviceInput()
                     {
                         manualWiFi = false;
                         msgBox("WiFi OFF");
-#ifdef MQTT
                         fw::network::mqttLink.parked();
-#endif
                         vTaskSuspend(taskNetworkHandle);
                         networkIdle = true;
                         WiFi.disconnect(true); // Disconnect from the network

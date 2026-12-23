@@ -23,6 +23,12 @@ void copyText(char (&out)[N], const char *in, size_t inCapacity)
     out[length] = '\0';
 }
 
+#ifdef MQTT
+bool weatherOverMqtt() { return config.en_mqtt && (config.mqtt_topic_flag & MQTT_TOPIC_WX); }
+#else
+bool weatherOverMqtt() { return false; }
+#endif
+
 } // namespace
 
 bool fw::aprs::captureWeatherPlan(fw::wx::ReportPlan &plan)
@@ -72,11 +78,7 @@ bool fw::aprs::captureWeatherPlan(fw::wx::ReportPlan &plan)
         if (config.wx_2rf2)
             plan.channels |= RF2_CHANNEL;
 #endif
-#ifdef MQTT
-        plan.mqtt = config.en_mqtt && (config.mqtt_topic_flag & MQTT_TOPIC_WX);
-#else
-        plan.mqtt = false;
-#endif
+        plan.mqtt = weatherOverMqtt();
         plan.log = (config.log & LOG_WX) != 0;
 
         auto &columns = plan.columns;

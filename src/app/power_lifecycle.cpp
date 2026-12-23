@@ -540,9 +540,7 @@ Reason sleepB(const PowerSettings &settings, fw::sensor::ParkClaim &claim,
         networkIdle = taskNetworkHandle != nullptr;
         return Reason::SocketBusy;
     }
-#ifdef MQTT
     fw::network::mqttLink.parked();
-#endif
 
     parkedSettings = settings;
     dispatch(Event::EnterB);

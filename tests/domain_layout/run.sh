@@ -87,9 +87,23 @@ for path in sorted((root / "tests").rglob("*")):
         print(f"{path.relative_to(root)}:{line}: stale reference {match.group()}")
         stale_references += 1
 
+# A feature of platformio.ini whose conditions have left the function bodies. What remains
+# are declarations, tables, includes and whole definitions; the number must not grow.
+feature_limits = {"MQTT": 17}
+feature_conditions = 0
+for feature, limit in feature_limits.items():
+    condition = re.compile(rf'^[ \t]*#[ \t]*(?:if|ifdef|ifndef|elif)\b.*\b{feature}\b', re.MULTILINE)
+    count = sum(len(condition.findall(path.read_text(encoding="utf-8-sig", errors="replace")))
+                for directory in ("src", "include") for path in (root / directory).rglob("*")
+                if path.suffix in (".c", ".cpp", ".h"))
+    if count > limit:
+        print(f"{count} conditions on {feature}, at most {limit}: call a stub or use include/core/features.h")
+        feature_conditions += 1
+
 print(f"Domain layout: {inc_files} production .inc files, "
       f"{implementation_includes} implementation includes, "
       f"{stale_references} stale test references, {sdk_names} names of ESP-IDF macros, {bad_names} bad file names, "
       f"{board_conditions} conditions with the name of a board")
-sys.exit(bool(inc_files or implementation_includes or stale_references or sdk_names or bad_names or board_conditions))
+sys.exit(bool(inc_files or implementation_includes or stale_references or sdk_names or bad_names or board_conditions
+              or feature_conditions))
 PY

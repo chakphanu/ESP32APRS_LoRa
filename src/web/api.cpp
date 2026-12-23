@@ -4,6 +4,7 @@
 #include "json_object.h"
 #include "board/profile.h"
 #include "config.h"
+#include "core/features.h"
 #include "config/pin_uses.h"
 #include "config/wiring.h"
 #include "config_persistence.h"
@@ -75,11 +76,7 @@ bool describeSystem(JsonObject &json, const Shown &shown)
 #else
     json.flag("vpn", true);
 #endif
-#ifdef MQTT
-    json.flag("mqtt", true);
-#else
-    json.flag("mqtt", false);
-#endif
+    json.flag("mqtt", feature::mqtt);
 #ifdef BLUETOOTH
     json.flag("bluetooth", true);
 #else
@@ -146,9 +143,8 @@ bool describeState(JsonObject &json, const Shown &shown)
 #ifdef PPPOS
     json.flag("ppp", PPP.connected());
 #endif
-#ifdef MQTT
-    json.flag("mqtt", network::mqttConnected());
-#endif
+    if constexpr (feature::mqtt)
+        json.flag("mqtt", network::mqttConnected());
     return true;
 }
 

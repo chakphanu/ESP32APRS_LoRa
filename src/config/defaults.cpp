@@ -1,9 +1,29 @@
 #include "main.h"
+#include "core/features.h"
 #include "board_defaults.h"
 #include "config/factory_key.h"
 #include "config/factory_login.h"
 #include "factory_intervals.h"
 #include <new>
+
+namespace {
+
+#ifdef MQTT
+void setMqttDefaults(Configuration &config)
+{
+    fw::settings::setText(config.mqtt_host, "mqtt.nakhonthai.net");
+    char strCID[13];
+    uint64_t chipid = ESP.getEfuseMac();
+    sprintf(strCID, "%04X%08X", (uint16_t)(chipid >> 32), (uint32_t)chipid);
+    sprintf(config.mqtt_topic, "/%s/TX", strCID);
+    sprintf(config.mqtt_subscribe, "/%s/RX", strCID);
+    config.mqtt_port = 1883;
+}
+#else
+void setMqttDefaults(Configuration &) {}
+#endif
+
+} // namespace
 
 // What holds for all boards. board_defaults.cpp has what differs. A setting that neither
 // names is off, 0, empty or, for a pin, -1. message_commands is here to make it plain.
@@ -276,9 +296,7 @@ void defaultConfig(Configuration &config)
 #ifdef BLUETOOTH
     config.at_cmd_bluetooth = true;
 #endif
-#ifdef MQTT
-    config.at_cmd_mqtt = true;
-#endif
+    config.at_cmd_mqtt = fw::feature::mqtt;
     config.message_commands = fw::CommandMode::Off;
 
     config.msg_enable = true;
@@ -297,15 +315,7 @@ void defaultConfig(Configuration &config)
     setText(config.path[2], "WIDE1-1,WIDE2-1");
     setText(config.path[3], "RFONLY");
 
-#ifdef MQTT
-    setText(config.mqtt_host, "mqtt.nakhonthai.net");
-    char strCID[13];
-    uint64_t chipid = ESP.getEfuseMac();
-    sprintf(strCID, "%04X%08X", (uint16_t)(chipid >> 32), (uint32_t)chipid);
-    sprintf(config.mqtt_topic, "/%s/TX", strCID);
-    sprintf(config.mqtt_subscribe, "/%s/RX", strCID);
-    config.mqtt_port = 1883;
-#endif
+    setMqttDefaults(config);
 
 #ifdef PPPOS
     setText(config.ppp_apn, "internet");
