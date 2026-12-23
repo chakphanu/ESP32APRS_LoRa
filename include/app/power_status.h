@@ -14,7 +14,7 @@ enum class Reason : uint8_t {
     None, InvalidTransition, BatteryCut, SettingsBusy, TxBusy, PauseBusy,
     ConfigChanged, NetworkBusy, ManualSuspend, SocketBusy, ClockBusy,
     BoardRailFailed, GpioBusy, PmuRailFailed, CreateFailed, Activity, SensorBusy,
-    I2cBusy, PmuUnavailable, I2cResumeFailed, RadioBusy
+    I2cBusy, PmuUnavailable, I2cResumeFailed, RadioBusy, UsbHost
 };
 
 using Snapshot = fsm::Snapshot<State, Event, Reason>;

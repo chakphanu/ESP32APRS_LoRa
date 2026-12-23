@@ -42,6 +42,7 @@ struct Rule {
                 case Reason::SocketBusy:
                     return Decision::retry(reason);
                 case Reason::ManualSuspend:
+                case Reason::UsbHost:
                     return Decision::defer(reason);
                 default:
                     break;

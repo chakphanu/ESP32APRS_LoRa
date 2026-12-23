@@ -38,6 +38,7 @@
 #include "position/gnss.h"
 #include "esp_sleep.h"
 #include "driver/gpio.h"
+#include "driver/usb_serial_jtag.h"
 #include "aprs/tx.h"
 #include "aprs/beacon.h"
 #include "network/wifi.h"
@@ -50,6 +51,15 @@
 Settings config;
 uint32_t now = 2000;
 bool pwr_status = true;
+// A computer sends start of frame packets to the USB port of the chip.
+bool usbPlugged = false;
+bool usb_serial_jtag_is_connected(void) { return usbPlugged; }
+// The first ESP32 has no such port: its board has a UART bridge.
+#if SOC_USB_SERIAL_JTAG_SUPPORTED
+constexpr bool chipUsbPort = true;
+#else
+constexpr bool chipUsbPort = false;
+#endif
 float VBat = 4.0F, TempNTC = 0;
 bool VBat_Flag = false;
 bool readAllowed = true, readHeld = false;
@@ -1026,6 +1036,82 @@ void normalC()
     check(countsKept == 1, "The telemetry counts were not kept for after the sleep");
     ordered({Event::Pause, Event::RadioRests, Event::PowerOff, Event::GpioWake,
              Event::TimerWake, Event::DeepSleep});
+}
+
+// Nothing is parked, stopped or switched off for a sleep that is refused.
+void checkUntouched(TaskHandle_t sensor)
+{
+    check(awake() && taskSensorHandle == sensor, "A refused sleep lost a worker");
+    check(!count(Event::SensorPark) && !count(Event::Pause) && !count(Event::NetworkDelete) &&
+          !count(Event::SensorDelete) && !count(Event::PowerOff) && !count(Event::DisplayDark) &&
+          !count(Event::WiFiOff) && !count(Event::LightSleep), "A refused sleep touched the device");
+}
+
+// A computer on the USB port of the chip would lose that port in a light sleep.
+void usbHostB()
+{
+    begin(MODE_B);
+    TaskHandle_t sensor = taskSensorHandle;
+    usbPlugged = true;
+    servicePower();
+    if (chipUsbPort)
+    {
+        for (int pass = 0; pass < 3; ++pass)
+        {
+            CHECK_POWER(Awake, EnterB, UsbHost, Deferred, 0);
+            checkUntouched(sensor);
+            advance(1001);
+        }
+        usbPlugged = false; // The next check sleeps.
+        advance(1001);
+    }
+    check(count(Event::LightSleep) == 1, "No light sleep without a computer on the USB port");
+
+    // Connected while the chip slept: the check after the standby delay sees it.
+    usbPlugged = true;
+    if (!awake()) advance();
+    trace.clear();
+    advance(config.pwr_stanby_delay * 1000UL + 1001);
+    if (!chipUsbPort)
+    {
+        check(count(Event::LightSleep) == 1, "A chip without a USB port refused a sleep");
+        return;
+    }
+    CHECK_POWER(Awake, EnterB, UsbHost, Deferred, 0);
+    sensor = taskSensorHandle;
+    checkUntouched(sensor);
+}
+
+// Plugged in between the first question and the last one before the sleep.
+void usbHostLateB()
+{
+    begin(MODE_B);
+    const TaskHandle_t sensor = taskSensorHandle;
+    onParkWait = [] { usbPlugged = true; };
+    servicePower();
+    if (!chipUsbPort)
+    {
+        check(count(Event::LightSleep) == 1, "A chip without a USB port refused a sleep");
+        return;
+    }
+    CHECK_POWER(Awake, EnterB, UsbHost, Deferred, 0);
+    check(awake() && taskSensorHandle == sensor && !fw::sensor::parked(),
+          "A refused sleep left the worker parked");
+    check(!count(Event::PowerOff) && !count(Event::NetworkDelete) && !count(Event::SensorDelete) &&
+          !count(Event::DisplayDark) && !count(Event::LightSleep), "A refused sleep touched the device");
+}
+
+// Mode A and Mode C stop no CPU that a computer talks to: A keeps it running, C resets.
+void usbHostOtherModes(int mode)
+{
+    begin(mode);
+    usbPlugged = true;
+    try { servicePower(); }
+    catch (const DeepSleep &) {}
+    if (mode == MODE_A)
+        CHECK_POWER(ParkedA, EnterA, None, Changed, 0);
+    else
+        check(count(Event::DeepSleep) == 1, "Expected deep sleep C");
 }
 
 // Inject at the instant light sleep returns, before coordinator dispatches again.
@@ -2454,6 +2540,10 @@ int main(int argc, char **argv)
         else if (test == "tick_claim_a") tickClaimRace(MODE_A);
         else if (test == "tick_claim_b") tickClaimRace(MODE_B);
         else if (test == "normal_a") normal(MODE_A);
+        else if (test == "usb_b") usbHostB();
+        else if (test == "usb_late_b") usbHostLateB();
+        else if (test == "usb_a") usbHostOtherModes(MODE_A);
+        else if (test == "usb_c") usbHostOtherModes(MODE_C);
         else if (test == "gate_a") gateDenied(MODE_A);
         else if (test == "gate_b") gateDenied(MODE_B);
         else if (test == "gate_c") gateDeniedC();

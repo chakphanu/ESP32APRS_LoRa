@@ -4,6 +4,15 @@ What changes for users, and what to check after an update. Newest first.
 
 ## Unreleased
 
+### Mode B stays awake while a computer is on USB
+
+On boards whose USB port is that of the chip itself (ESP32-S3, C3 and C6) the device no longer
+enters the light sleep of mode B while a computer is connected to that port. The sleep could
+take the port away until the cable was plugged in again. A charger or a power bank does not
+count, so the device sleeps there as before, and a board with a USB-UART bridge is not
+affected. `AT+POWERFSM?` shows `reason=UsbHost`. Connect the cable while the device is awake;
+a computer plugged in during a sleep may need the cable plugged again.
+
 ### Bluetooth stopped after an empty write
 
 A phone or any other device that wrote an empty value to the BLE port could stop Bluetooth

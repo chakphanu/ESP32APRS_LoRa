@@ -65,7 +65,7 @@ export default {
   factoryDone: "Restarting with the factory settings. The device leaves the present network: join its own one, which has the name and the password of a new device.",
   loginWarning: "The browser asks for the new user and password after the save. Write them down first.",
   displayWarning: "Off works at once. On works at once only if the display was on at the last start, else after a restart. The turned picture needs a restart.",
-  powerHelp: "Mode A only switches the other parts off, so WiFi stays on. Mode B sleeps without WiFi until the radio hears something (not in G3RUH mode), the time is over or the button is pressed. Mode C sleeps deeply for the whole time and then starts again; the log in the memory is lost.",
+  powerHelp: "Mode A only switches the other parts off, so WiFi stays on. Mode B sleeps without WiFi until the radio hears something (not in G3RUH mode), the time is over or the button is pressed. Mode C sleeps deeply for the whole time and then starts again; the log in the memory is lost. Mode B stays awake while a computer is on a USB port of the chip itself.",
   powerWarning: "In mode B and C the device cannot be reached while it sleeps. It stays awake only for the StandBy Delay, so this must be long enough to log in and change the settings.",
   ownPathsHelp: "For the choice of the path of a report. Such as WIDE1-1,WIDE2-1.",
   pinsHelp: "-1 stands for no pin. The pins of the flash memory are refused.",

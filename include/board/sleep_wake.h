@@ -4,11 +4,25 @@
 // its RTC, a RISC-V chip wakes by a GPIO. Each has functions that the other one lacks.
 #include <driver/gpio.h>
 #include <esp_sleep.h>
+#include <soc/soc_caps.h>
+#if SOC_USB_SERIAL_JTAG_SUPPORTED
+#include <driver/usb_serial_jtag.h>
+#endif
 #ifdef __XTENSA__
 #include <driver/rtc_io.h>
 #endif
 
 namespace fw::board {
+
+// True while a computer is on the USB port of the chip itself. A light sleep switches the
+// pads of that port off without a disconnect, and the computer may not get the port back.
+// The answer comes from the SOF packets of a computer, with any console and without the
+// driver. A charger sends none, nor does a port that is not wired or that runs as OTG.
+#if SOC_USB_SERIAL_JTAG_SUPPORTED
+inline bool usbHostConnected() { return usb_serial_jtag_is_connected(); }
+#else
+inline bool usbHostConnected() { return false; }
+#endif
 
 #ifdef __XTENSA__
 // What a light sleep has to keep powered for the RTC.

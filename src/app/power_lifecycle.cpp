@@ -483,7 +483,10 @@ Reason sleepB(const PowerSettings &settings, fw::sensor::ParkClaim &claim,
     }
     // Final admission check follows the network claim and TX wait.
     // Only this loop changes the handles or releases their safe points.
-    const Reason reason = revalidatePark(settings, nextCheck);
+    Reason reason = revalidatePark(settings, nextCheck);
+    // A computer may have been connected since the first question.
+    if (reason == Reason::None && fw::board::usbHostConnected())
+        reason = Reason::UsbHost;
     if (reason != Reason::None)
     {
         networkIdle = taskNetworkHandle != nullptr;
@@ -812,6 +815,12 @@ void servicePowerLifecycle()
         }
         if (!fw::power::standbyDue())
             return;
+        // Asked before the sensor parks or anything stops.
+        if (entry == Event::EnterB && fw::board::usbHostConnected())
+        {
+            dispatch(entry, Reason::UsbHost);
+            return;
+        }
         if (!txIdle())
         {
             dispatch(entry, Reason::TxBusy);

@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 source=${SOURCE_ROOT:-../..}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-passes="sensor_busy_a sensor_busy_b sensor_late_a sensor_late_b sensor_tx_a sensor_tx_b sensor_mode_a sensor_mode_b sensor_read_a sensor_read_b sensor_control_a sensor_control_b sensor_activity_a sensor_activity_b sensor_tick_a sensor_tick_b tick_claim_a tick_claim_b normal_a normal_b normal_c pause network socket manual_a manual_b b_wifi_disabled manual_retry boot_retry pins_a pins_b pin_undefined force_pending wake_pending busy_read retry_admission buoy_low buoy_low_c buoy_low_c_missing buoy_low_retry buoy_low_b_return buoy_low_c_starting light_error strict_timers retry_b_activity revalidate_read revalidate_tx revalidate_mode revalidate_off gate_a gate_b gate_c gate_pmu gate_pmu_b gate_pmu_c gate_pmu_read gate_pmu_wake cut_a cut_b cut_board_a cut_board_b cut_board_c cut_c cut_display gate_resume gate_callbacks shutdown_activity gate_activity_a gate_activity_b gate_activity_c gate_late_config_a gate_late_config_b gate_late_config_c gate_network_config button_shutdown button_gate button_config button_parked button_cut button_cut_parked button_pmu button_late_config button_wake_pending button_wake_pause"
+passes="sensor_busy_a sensor_busy_b sensor_late_a sensor_late_b sensor_tx_a sensor_tx_b sensor_mode_a sensor_mode_b sensor_read_a sensor_read_b sensor_control_a sensor_control_b sensor_activity_a sensor_activity_b sensor_tick_a sensor_tick_b tick_claim_a tick_claim_b normal_a normal_b normal_c usb_a usb_b usb_c usb_late_b pause network socket manual_a manual_b b_wifi_disabled manual_retry boot_retry pins_a pins_b pin_undefined force_pending wake_pending busy_read retry_admission buoy_low buoy_low_c buoy_low_c_missing buoy_low_retry buoy_low_b_return buoy_low_c_starting light_error strict_timers retry_b_activity revalidate_read revalidate_tx revalidate_mode revalidate_off gate_a gate_b gate_c gate_pmu gate_pmu_b gate_pmu_c gate_pmu_read gate_pmu_wake cut_a cut_b cut_board_a cut_board_b cut_board_c cut_c cut_display gate_resume gate_callbacks shutdown_activity gate_activity_a gate_activity_b gate_activity_c gate_late_config_a gate_late_config_b gate_late_config_c gate_network_config button_shutdown button_gate button_config button_parked button_cut button_cut_parked button_pmu button_late_config button_wake_pending button_wake_pause"
 regressions="a_to_b a_to_c a_to_off b_to_a b_to_c b_to_off inet charging time_sleep restart_network restart_sensor restart_both rail_a rail_b rail_fail_a rail_fail_b rail_long_a rail_long_b cut_stuck_c cut_stuck_button radio_kept_a radio_kept_b radio_unused_b wake_sources_over radio_wakes_b pmu_event_b rail_radio_kept rails_per_mode radio_other_pin_a radio_unused_a radio_unused_button radio_rest_c radio_rest_button radio_rest_button_parked radio_a_hal radio_b_hal radio_a_fifo radio_b_fifo_error radio_b_rf2_disabled radio_rail_retry board_rail_contention board_rail_failure"
 wakecases="late late_forced serialized serialized_forced awake_radio awake_button normal_tx button_tx before_commit after_commit empty_poll retry_radio retry_button retry_idle retry_network retry_socket retry_manual pause_radio pause_button pause_plain pause_tick network_claim network_tick socket_rollback c_radio c_plain c_mode c_off c_read c_tx c_activate c_tick cross_task cached raise_a raise_b raise_c lower_a lower_b lower_c gnss restore_a restore_b live_restore_a live_restore_b"
 for test in $wakecases charging_awake charging_parked retry_charge pause_charge live_charge_a live_charge_b; do
@@ -33,13 +33,13 @@ for readiness in online gpio incomplete busy; do
 done
 for board in supreme v1_2 bpf one_watt c3 buoy naws; do
     case "$board" in
-        supreme) flags="-D__XTENSA__ -DT_BEAM_S3_SUPREME -DFW_BOARD=t_beam_s3_supreme -DSOC_PM_SUPPORT_RTC_SLOW_MEM_PD=1" ;;
+        supreme) flags="-D__XTENSA__ -DT_BEAM_S3_SUPREME -DFW_BOARD=t_beam_s3_supreme -DSOC_USB_SERIAL_JTAG_SUPPORTED=1 -DSOC_PM_SUPPORT_RTC_SLOW_MEM_PD=1" ;;
         v1_2) flags="-D__XTENSA__ -DTTGO_T_Beam_V1_2 -DFW_BOARD=ttgo_t_beam_v1_2 -DSOC_PM_SUPPORT_RTC_SLOW_MEM_PD=1" ;;
-        bpf) flags="-D__XTENSA__ -DT_BEAM_S3_BPF -DFW_BOARD=t_beam_s3_bpf -DSOC_PM_SUPPORT_RTC_SLOW_MEM_PD=1" ;;
-        one_watt) flags="-D__XTENSA__ -DT_BEAM_S3_1W -DFW_BOARD=t_beam_s3_1w -DSOC_PM_SUPPORT_RTC_SLOW_MEM_PD=1" ;;
-        c3) flags="-U__XTENSA__ -DOWN_BOARD -DFW_BOARD=own_board" ;;
-        buoy) flags="-U__XTENSA__ -DBUOY -DHT_CT62 -DFW_BOARD=ht_ct62" ;;
-        naws) flags="-D__XTENSA__ -DNAWS4 -DFW_BOARD=naws4 -DPOWER_LIFECYCLE_APP_TEST -DSOC_PM_SUPPORT_RTC_SLOW_MEM_PD=1" ;;
+        bpf) flags="-D__XTENSA__ -DT_BEAM_S3_BPF -DFW_BOARD=t_beam_s3_bpf -DSOC_USB_SERIAL_JTAG_SUPPORTED=1 -DSOC_PM_SUPPORT_RTC_SLOW_MEM_PD=1" ;;
+        one_watt) flags="-D__XTENSA__ -DT_BEAM_S3_1W -DFW_BOARD=t_beam_s3_1w -DSOC_USB_SERIAL_JTAG_SUPPORTED=1 -DSOC_PM_SUPPORT_RTC_SLOW_MEM_PD=1" ;;
+        c3) flags="-U__XTENSA__ -DOWN_BOARD -DFW_BOARD=own_board -DSOC_USB_SERIAL_JTAG_SUPPORTED=1" ;;
+        buoy) flags="-U__XTENSA__ -DBUOY -DHT_CT62 -DFW_BOARD=ht_ct62 -DSOC_USB_SERIAL_JTAG_SUPPORTED=1" ;;
+        naws) flags="-D__XTENSA__ -DNAWS4 -DFW_BOARD=naws4 -DSOC_USB_SERIAL_JTAG_SUPPORTED=1 -DPOWER_LIFECYCLE_APP_TEST -DSOC_PM_SUPPORT_RTC_SLOW_MEM_PD=1" ;;
     esac
     echo "BOARD $board"
     "${CXX:-c++}" -std=c++17 -Os -pthread -Wall -Wextra -Werror $flags $fsm_flags \
