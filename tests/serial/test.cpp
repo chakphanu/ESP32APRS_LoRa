@@ -19,6 +19,7 @@
 #include "stdlib_noniso.h"
 #include "config_persistence.h"
 #include "serial_mirror.h"
+#include "../../src/commands/tnc_line.h"
 
 MockSerial Serial0, Serial1;
 #if ARDUINO_USB_CDC_ON_BOOT
@@ -91,6 +92,7 @@ unsigned settingsReads;
 unsigned snapshotReads;
 bool uplinkActive = true;
 unsigned refusedLines;
+unsigned long mockTime;
 
 MockSerial *portFor(int channel)
 {
@@ -163,9 +165,6 @@ void run(int mode, int channel, const std::vector<Step> &input,
 
     assert(nmea_idx == 123);
     assert(timeoutCalls == 1);
-    assert(status.rf2inet == 7 + sent);
-    // A line that a working link did not take is counted, one without a link is not.
-    assert(status.dropCount == 3 + (uplinkActive ? refusedLines : 0));
     if (events != expected)
     {
         std::fprintf(stderr, "mode %d channel %d mismatch\n", mode, channel);
@@ -175,13 +174,15 @@ void run(int mode, int channel, const std::vector<Step> &input,
             std::fprintf(stderr, "expected: %s\n", event.c_str());
         assert(events == expected);
     }
+    assert(status.rf2inet == 7 + sent);
+    // A line that a working link did not take is counted, one without a link is not.
+    assert(status.dropCount == 3 + (uplinkActive ? refusedLines : 0));
 }
 }
 
 unsigned long millis()
 {
-    static unsigned long time = 0;
-    return ++time;
+    return ++mockTime;
 }
 
 unsigned long micros()
@@ -477,6 +478,142 @@ static void incompleteTnc2(int channel)
          historyEvent("TN0XYZ", 0, "TN0XYZ>APRS:"), "write:TN0XYZ>APRS:",
          historyEvent("TN0XYZ", 0, "TN0XYZ>:>Ready"), "write:TN0XYZ>:>Ready",
          historyEvent("TN0XYZ", 0, "TN0XYZ>APRS"), "write:TN0XYZ>APRS"}, 4);
+}
+
+// A line exists only when its terminator has come.
+static void cutLines(int channel)
+{
+    for (int mode : {2, 3})
+    {
+        const std::string cut = mode == 2 ? "N0CALL>APRS:>cut" : "N0CALL>APRS [x]>:cut";
+        run(mode, channel, {{cut}, {""}, {""}}, {}, 0);
+    }
+    const std::string first = "N0CALL>APRS:>one";
+    const std::string second = "N0CALL-10>APRS:>two";
+    const std::vector<std::string> both = {
+        historyEvent("N0CALL", FILTER_STATUS, first), "write:" + first,
+        historyEvent("N0CALL-10", FILTER_STATUS, second), "write:" + second};
+    // CR, CRLF and LF only, in one burst and with the LF in the next pass.
+    for (const char *end : {"\r", "\r\n", "\n", "\r\r\n\n"})
+        run(2, channel, {{first + end + second + end}, {""}, {""}}, both, 2);
+    run(2, channel, {{first + "\r"}, {"\n" + second + "\r"}, {"\n"}, {""}}, both, 2);
+}
+
+// The bytes of one line may arrive over any number of passes.
+static void splitLines(int channel)
+{
+    const std::string raw = "N0CALL-10>APRS,WIDE1-1:>Ready";
+    const std::string stamp = "N0CALL-10>APRS,WIDE1-1 [01/01 00:00:00] <UI>:";
+    const std::vector<std::string> expected = {
+        historyEvent("N0CALL-10", FILTER_STATUS, raw), "write:" + raw};
+    for (const std::string end : {"\r", "\r\n", "\n", "\n\n"})
+        for (int mode : {2, 3})
+        {
+            // Yaesu puts the information on the line after its header.
+            const std::string wire = (mode == 2 ? raw : stamp + end + ">Ready") + end;
+            for (size_t at = 1; at < wire.size(); ++at)
+                run(mode, channel, {{wire.substr(0, at)}, {wire.substr(at)}, {""}}, expected, 1);
+        }
+    // A header without information gives way to the next one.
+    run(3, channel, {{"N1CALL>APRS,WIDE1-1 [x] <UI>:\r\n\r\n" + stamp + "\r\n>Ready\r\n"}, {""}}, expected, 1);
+}
+
+static void droppedLines(int channel)
+{
+    const std::string next = "N0CALL>APRS:>next";
+    const std::vector<std::string> expected = {
+        historyEvent("N0CALL", FILTER_STATUS, next), "write:" + next};
+    const std::string tooLong = "N0CALL>APRS:" + std::string(fw::tnc::LineAssembler::kCapacity, 'x');
+
+    // Longer than the buffer: dropped whole, and its tail is no line.
+    run(2, channel, {{tooLong + "Q>R:tail\r" + next + "\r"}}, expected, 1);
+    run(2, channel, {{tooLong}, {"Q>R:tail\r"}, {next + "\r"}}, expected, 1);
+    // The information of a Yaesu record takes its header with it.
+    const std::string nextYaesu = "N0CALL>APRS [x]>:>next\r";
+    run(3, channel, {{"N1CALL>APRS,WIDE1-1 [x]>:\r" + tooLong + "\r" + nextYaesu}}, expected, 1);
+
+    // Silence ends the wait for a terminator. A shorter pause does not.
+    for (int mode : {2, 3})
+    {
+        const std::string cut = mode == 2 ? "N1CALL>APRS:>cut" : "N1CALL>APRS,WIDE1-1 [x]>:\r";
+        Step silence{""};
+        silence.before = +[] { mockTime += fw::tnc::LineAssembler::kSilenceMs; };
+        run(mode, channel, {{cut}, silence, {(mode == 2 ? next + "\r" : nextYaesu)}}, expected, 1);
+    }
+    Step pause{""};
+    pause.before = +[] { mockTime += fw::tnc::LineAssembler::kSilenceMs - 100; };
+    run(2, channel, {{next.substr(0, 9)}, pause, {next.substr(9) + "\r"}}, expected, 1);
+    // Bytes that waited while the task was busy belong to the line.
+    Step late{next.substr(9) + "\r"};
+    late.before = +[] { mockTime += 10 * fw::tnc::LineAssembler::kSilenceMs; };
+    run(2, channel, {{next.substr(0, 9)}, late}, expected, 1);
+}
+
+static void boundedPass(int channel)
+{
+    const std::string first = "N0CALL>APRS:>one";
+    const std::string second = "N0CALL>APRS:>two";
+    const std::vector<std::string> one = {
+        historyEvent("N0CALL", FILTER_STATUS, first), "write:" + first};
+
+    // One line per pass.
+    run(2, channel, {{first + "\r" + second + "\r"}}, one, 1);
+    assert(inputPort->input == second + "\r");
+    // And a limit on the bytes of a port that never ends a line.
+    run(2, channel, {{std::string(1500, 'x') + "\r" + first + "\r"}}, {}, 0);
+    assert(inputPort->input.size() == 1500 + first.size() + 2 - 1024);
+    run(2, channel, {{std::string(1500, 'x') + "\r" + first + "\r"}, {""}}, one, 1);
+}
+
+// The start of a line does not survive a change of port, mode or permission.
+static void abandonedLines()
+{
+    const std::string next = "N0CALL>APRS:>next";
+    const std::vector<std::string> expected = {
+        historyEvent("N0CALL", FILTER_STATUS, next), "write:" + next};
+    const std::string cut = "N1CALL>APRS:>cut";
+
+    Step port{""};
+    port.before = +[] {
+        config.ext_tnc_channel = 2;
+        Serial1.input = "N0CALL>APRS:>next\r";
+    };
+    run(2, 1, {{cut}, port}, expected, 1);
+
+    Step mode{"N0CALL>APRS [x]>:>next\r"};
+    mode.before = +[] { config.ext_tnc_mode = 3; };
+    run(2, 1, {{cut}, mode}, expected, 1);
+
+    Step denied{""};
+    denied.before = +[] { portStatus[static_cast<int>(SerialEndpoint::Uart0)] = SerialStatus::Conflict; };
+    Step again{next + "\r"};
+    again.before = +[] { portStatus[static_cast<int>(SerialEndpoint::Uart0)] = SerialStatus::Ready; };
+    run(2, 1, {{cut}, denied, again}, expected, 1);
+
+    // A new task starts with an empty line.
+    run(2, 1, {{cut}}, {}, 0);
+    run(2, 1, {{next + "\r"}}, expected, 1);
+}
+
+static void lineLimits()
+{
+    using fw::tnc::LineAssembler;
+    LineAssembler line;
+    for (size_t size : {LineAssembler::kCapacity, LineAssembler::kCapacity + 1})
+    {
+        for (size_t i = 0; i < size; ++i)
+            assert(!line.feed('x', 0, false));
+        assert(line.feed('\r', 0, false) == (size == LineAssembler::kCapacity));
+    }
+    // The clock may wrap inside a line.
+    const uint32_t start = UINT32_MAX - 10;
+    line.reset();
+    line.feed('a', start, false);
+    line.idle(start + LineAssembler::kSilenceMs - 1);
+    assert(line.feed('\r', start + LineAssembler::kSilenceMs - 1, false) && line.size() == 1);
+    line.feed('a', start, false);
+    line.idle(start + LineAssembler::kSilenceMs);
+    assert(!line.feed('\r', start + LineAssembler::kSilenceMs, false));
 }
 
 static void checkOutput(int channel, const std::string &expected)
@@ -883,6 +1020,10 @@ int main()
         informationTypes(2, channel);
         informationTypes(3, channel);
         incompleteTnc2(channel);
+        cutLines(channel);
+        splitLines(channel);
+        droppedLines(channel);
+        boundedPass(channel);
 
         run(2, channel, {{"TN0XYZ>APRS:T#001,1,2,3,4,5,00000000\r"}},
             {"history:TN0XYZ:" + std::to_string(FILTER_TELEMETRY) +
@@ -913,6 +1054,8 @@ int main()
         if (portFor(channel))
             powerDiagnostic(channel);
     revalidateDiagnostic();
+    abandonedLines();
+    lineLimits();
     std::printf("Serial task known answers passed with %d UARTs (%d HP), CDC=%d, MODE=%d\n",
                 SOC_UART_NUM, SOC_UART_HP_NUM, ARDUINO_USB_CDC_ON_BOOT, ARDUINO_USB_MODE);
 }

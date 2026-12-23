@@ -14,11 +14,32 @@
 #include "at_command.h"
 #include "main.h"
 #include "network/aprs_is.h"
+#include "tnc_line.h"
 
 unsigned long timerSerial;
 unsigned long timerSerial_old;
 
 static constexpr size_t kExternalTncLineCapacity = 300; // Includes the terminating NUL.
+static constexpr int kExternalTncBytesPerPass = 1024;
+
+// Takes what has arrived, without waiting, up to the end of one line. The rest stays in
+// the driver until the next pass, so that AT and the other tasks get their turn.
+static bool readTncLine(Stream &port, fw::tnc::LineAssembler &line, bool yaesu)
+{
+    const uint32_t now = millis();
+    for (int left = kExternalTncBytesPerPass; left > 0; --left)
+    {
+        const int c = port.read();
+        if (c < 0)
+        {
+            line.idle(now);
+            break;
+        }
+        if (line.feed(static_cast<char>(c), now, yaesu))
+            return true;
+    }
+    return false;
+}
 
 // Both consumers finish reading the borrowed strings before returning.
 static void acceptExternalTncPacket(const char *call, const char *line, size_t length)
@@ -106,8 +127,11 @@ static void serviceLocalAt(Stream &port, fw::bus::SerialEndpoint endpoint)
 void taskSerial(void *pvParameters)
 {
     static KissParser serialKiss;
+    static fw::tnc::LineAssembler serialLine;
     String raw;
     auto kissEndpoint = fw::bus::SerialEndpoint::Disabled;
+    auto lineEndpoint = fw::bus::SerialEndpoint::Disabled;
+    int lineMode = 0;
     log_d("Serial task Init");
     fw::bus::initializeTerminalTimeout(fw::settings::serialSettings());
     for (;;)
@@ -127,6 +151,14 @@ void taskSerial(void *pvParameters)
             serialKiss.discardPartialFrame();
             kissEndpoint = currentKiss;
         }
+        const int currentMode = tnc && selected.tncMode > 1 ? selected.tncMode : 0;
+        const auto currentLine = currentMode ? tnc.endpoint : fw::bus::SerialEndpoint::Disabled;
+        if (currentLine != lineEndpoint || currentMode != lineMode)
+        {
+            serialLine.reset();
+            lineEndpoint = currentLine;
+            lineMode = currentMode;
+        }
 
         if (tnc)
         {
@@ -141,11 +173,13 @@ void taskSerial(void *pvParameters)
                     serialKiss.feed(static_cast<uint8_t>(c));
                 }
             }
+            else if (!readTncLine(port, serialLine, selected.tncMode == 3))
+            { // No whole line yet.
+            }
             else if (selected.tncMode == 2)
             { // TNC2RAW
                 raw.clear();
-                if (port.available())
-                    raw = port.readStringUntil(0x0D);
+                raw.concat(serialLine.data(), serialLine.size());
 
                 log_d("Ext TNC2RAW RX:%s", raw.c_str());
                 String src_call = raw.substring(0, raw.indexOf('>'));
@@ -156,9 +190,8 @@ void taskSerial(void *pvParameters)
             }
             else if (selected.tncMode == 3)
             { // YAESU FTM-350,FTM-400
-                String info = "";
-                if (port.available())
-                    info = port.readStringUntil(0x0D);
+                String info;
+                info.concat(serialLine.data(), serialLine.size());
 
                 //  log_d("Ext Yaesu Packet >> %s",info.c_str());
                 int ed = info.indexOf(" [");
@@ -204,7 +237,7 @@ void taskSerial(void *pvParameters)
             }
         }
 
-        // TNC may have waited for a line. Read the current route for the next command.
+        // The TNC work may have taken a while. Read the current route for the next command.
         const auto atSettings = fw::settings::serialSettings();
         if (atSettings.atChannel > 0)
         {
