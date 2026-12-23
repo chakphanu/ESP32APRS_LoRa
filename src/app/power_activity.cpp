@@ -1,6 +1,7 @@
 #include "app/power_activity.h"
 #include "power_activity_internal.h"
 #include "config/standby_delay.h"
+#include "millis_timer.h"
 #include <Arduino.h>
 #include <freertos/FreeRTOS.h>
 
@@ -9,6 +10,9 @@ namespace fw::power {
 namespace {
 
 portMUX_TYPE activityMux = portMUX_INITIALIZER_UNLOCKED;
+// The elapsed time decides: that is right across the wrap of millis(), and a deadline
+// that passed weeks ago stays passed. The end also identifies the last activity.
+MillisTimer standby;
 unsigned long deadline = 0;
 // A wake inbox is open only between A admission and restore commitment.
 // The inbox never describes the lifecycle phase to other domains.
@@ -30,19 +34,29 @@ void requestWake()
         wakeInbox = WakeInbox::Pending;
 }
 
+// Under the lock. Due after the time, not at it.
+void arm(unsigned long now, unsigned long durationMs)
+{
+    standby.restart(now, durationMs + 1);
+    deadline = now + durationMs;
+}
+
 } // namespace
 
 void initActivity(unsigned long now, uint16_t standbySeconds)
 {
     fw::settings::publishStandbyDelay(standbySeconds);
     const ActivityGuard guard;
-    deadline = now + standbySeconds * 1000UL;
+    arm(now, standbySeconds * 1000UL);
     wakeInbox = WakeInbox::Closed;
 }
 
 void setStandbyDeadline(unsigned long replacement)
 {
     const ActivityGuard guard;
+    const uint32_t now = millis();
+    const int32_t left = static_cast<int32_t>(replacement - now);
+    standby.restart(now, left < 0 ? 0 : left + 1);
     deadline = replacement;
 }
 
@@ -58,26 +72,26 @@ unsigned long standbyDeadline()
 void noteStandbyActivity()
 {
     const ActivityGuard guard;
-    deadline = millis() + fw::settings::standbyDelayMs();
+    arm(millis(), fw::settings::standbyDelayMs());
 }
 
 void noteStandbyActivity(unsigned long durationMs)
 {
     const ActivityGuard guard;
-    deadline = millis() + durationMs;
+    arm(millis(), durationMs);
 }
 
 void noteActivity()
 {
     const ActivityGuard guard;
-    deadline = millis() + fw::settings::standbyDelayMs();
+    arm(millis(), fw::settings::standbyDelayMs());
     requestWake();
 }
 
 void noteWakeActivity(unsigned long durationMs)
 {
     const ActivityGuard guard;
-    deadline = millis() + durationMs;
+    arm(millis(), durationMs);
     requestWake();
 }
 
@@ -87,32 +101,33 @@ bool activityPending()
     return wakeInbox == WakeInbox::Pending;
 }
 
-bool standbyDue(unsigned long now)
+bool standbyDue()
 {
-    return now > standbyDeadline();
+    const ActivityGuard guard;
+    return standby.due(millis());
 }
 
 bool tryParkA(unsigned long sleepMs)
 {
     const ActivityGuard guard;
     const auto now = millis();
-    if (now <= deadline)
+    if (!standby.due(now))
         return false;
-    deadline = now + sleepMs;
+    arm(now, sleepMs);
     wakeInbox = WakeInbox::Open;
     return true;
 }
 
-bool wakeDueA(unsigned long now)
+bool wakeDueA()
 {
     const ActivityGuard guard;
-    return now > deadline || wakeInbox == WakeInbox::Pending;
+    return standby.due(millis()) || wakeInbox == WakeInbox::Pending;
 }
 
-bool closeWakeA(unsigned long now, bool forced)
+bool closeWakeA(bool forced)
 {
     const ActivityGuard guard;
-    if (!forced && now <= deadline && wakeInbox != WakeInbox::Pending)
+    if (!forced && !standby.due(millis()) && wakeInbox != WakeInbox::Pending)
         return false;
     wakeInbox = WakeInbox::Closed;
     return true;

@@ -21,6 +21,11 @@ claim = re.search(r"^bool claimSleepCheck\(.*?^\}\n", power, re.M | re.S).group(
 (out / "claim_sleep_check.inc").write_text(claim)
 maintenance = (source / "src/app/maintenance.cpp").read_text()
 (out / "maintenance.inc").write_text(maintenance[maintenance.index("static MillisTimer"):])
+gnss = (source / "src/gnss/task.cpp").read_text()
+status = re.search(r"^ +if \(gnssStatusTimer\.due.*?restart\(millis\(\), 30000\);\n", gnss, re.M | re.S).group()
+(out / "gnss_status.inc").write_text(status + "                ++reports;\n            }\n")
+start = gnss.index("            if (gps.time.isValid())")
+(out / "gnss_time.inc").write_text(gnss[start:gnss.index("        }\n\n        // Age the published fix")])
 
 # taskAPRS without the reception. millis() and unsigned long are 32 bits on the ESP32.
 task = (source / "src/aprs/task.cpp").read_text()
@@ -58,6 +63,9 @@ build rollover rollover.cpp
 build sleep_check sleep_check.cpp
 build maintenance maintenance.cpp
 build tx -pthread -I../tx_queue/mock -I"$source/lib/LibAPRS_LoRa" tx.cpp "$source/src/aprs/tx.cpp"
+build activity -pthread -I../power_lifecycle/mock activity.cpp "$source/src/app/power_activity.cpp"
+build rows -I"$source/src/sensors" rows.cpp "$source/src/sensors/rows.cpp"
+build gnss gnss.cpp
 # The extracted task is production code: no -Werror on it.
 "${CXX:-c++}" -std=gnu++17 -Os -I"$tmp" -I"$source/include" -I"$source/src" aprs_task.cpp -o "$tmp/aprs_task"
 "$tmp/aprs_task"

@@ -275,7 +275,7 @@ void restorePower()
 void beginRestore(Event event, Reason reason = Reason::None)
 {
     if ((event == Event::ForceA || event == Event::WakeCheckA) &&
-        !fw::power::closeWakeA(millis(), event == Event::ForceA))
+        !fw::power::closeWakeA(event == Event::ForceA))
         return;
     if (dispatch(event, reason) != Outcome::Changed)
         return;
@@ -331,7 +331,7 @@ Reason revalidatePark(const PowerSettings &expected, uint32_t nextCheck)
         return settings;
     // A completed tracker TX may have postponed the next sleep check even
     // when the queue is already empty by the time the worker acknowledges.
-    if (timeSleep.load() != nextCheck || !fw::power::standbyDue(millis()))
+    if (timeSleep.load() != nextCheck || !fw::power::standbyDue())
         return Reason::Activity;
     return Reason::None;
 }
@@ -560,7 +560,7 @@ Reason sleepC(const PowerSettings &settings, uint32_t nextCheck)
         return current;
     const auto putOff = [&] {
         return Sleep_Activate != ACTIVATE_OFF || timeSleep.load() != nextCheck ||
-               !fw::power::standbyDue(millis());
+               !fw::power::standbyDue();
     };
     // Before the rest, which may cost a failed radio its frame, and once more after it.
     if (putOff())
@@ -747,7 +747,7 @@ void servicePowerLifecycle()
         {
             if (read)
                 checkPmu(true);
-            if (fw::power::wakeDueA(millis()))
+            if (fw::power::wakeDueA())
             {
                 if (txIdle())
                     beginRestore(Event::WakeCheckA);
@@ -810,7 +810,7 @@ void servicePowerLifecycle()
                 dispatch(entry, pmu);
             return;
         }
-        if (!fw::power::standbyDue(millis()))
+        if (!fw::power::standbyDue())
             return;
         if (!txIdle())
         {
@@ -836,7 +836,7 @@ void servicePowerLifecycle()
     }
     else if (settings.mode == MODE_C)
     {
-        if ((Sleep_Activate == ACTIVATE_OFF) && fw::power::standbyDue(millis()))
+        if ((Sleep_Activate == ACTIVATE_OFF) && fw::power::standbyDue())
         {
             if (txIdle())
             {
