@@ -148,11 +148,11 @@ static void checkTimeWrap()
     applyReading(row, 1, 1, identity, ReadingMode::Replace, 7, 501);
     assert(row.counter == 0 && row.average == 6 && row.timeAvg == 501);
     applyReading(row, 1, 1, identity, ReadingMode::Replace, 9, UINT32_MAX - 15);
-    assert(row.timeTick == 984 && isDue(row, UINT32_MAX - 14));
-    // Due preserves a direct unsigned comparison, unlike elapsed.
+    assert(row.timeTick == 984 && !isDue(row, UINT32_MAX - 14));
+    // Due after the deadline, on either side of the wrap.
     assert(!isDue(row, 984) && isDue(row, 985));
     row.timeTick = UINT32_MAX - 1;
-    assert(!isDue(row, 1) && isDue(row, UINT32_MAX));
+    assert(!isDue(row, UINT32_MAX - 1) && isDue(row, UINT32_MAX) && isDue(row, 1));
     finishRead(row, 1, false, UINT32_MAX);
     assert(row.timeTick == 29999);
     resetRow(row, true, UINT32_MAX);

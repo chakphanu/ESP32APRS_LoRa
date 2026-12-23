@@ -2111,6 +2111,9 @@ int main(int argc, char **argv) {
                 if (millis() == 11200) {
                     now_ms = UINT32_MAX - 500;
                     stop_ms = UINT32_MAX - 400;
+                    // The jump stands for a run of 49 days: the rows are due just before it.
+                    for (auto &row : sen)
+                        row.timeTick = UINT32_MAX - 501;
                 }
             };
         }
@@ -3043,6 +3046,9 @@ int main(int argc, char **argv) {
             if (millis() == 11200) {
                 now_ms = UINT32_MAX - 500;
                 stop_ms = UINT32_MAX - 400;
+                // The jump stands for a run of 49 days: the rows are due just before it.
+                for (auto &row : sen)
+                    row.timeTick = UINT32_MAX - 501;
             }
         };
         bool stopped = workerFor(11800);

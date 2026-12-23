@@ -5,6 +5,9 @@ namespace fw::sensor {
 namespace {
 
 constexpr uint32_t initialDelayMs = 10000;
+// A read is scheduled at most this far ahead: the longest sample period, with as much again for
+// a scan that began before the row was scheduled.
+constexpr uint32_t longestWaitMs = 2u * UINT16_MAX * 1000;
 
 uint32_t periodMs(uint16_t seconds)
 {
@@ -64,8 +67,9 @@ void applyReading(SensorData &row, uint16_t sampleSeconds, uint16_t averageSecon
 
 bool isDue(const SensorData &row, uint32_t scanMs)
 {
-    // Preserve the direct unsigned deadline comparison used by the worker.
-    return scanMs > uint32_t(row.timeTick);
+    // Due after the deadline, not at it. Anything further ahead than a schedule reaches is a
+    // deadline that has passed, also on the other side of the wrap of millis().
+    return uint32_t(row.timeTick) - scanMs > longestWaitMs;
 }
 
 void finishRead(SensorData &row, uint16_t sampleSeconds, bool success, uint32_t nowMs)

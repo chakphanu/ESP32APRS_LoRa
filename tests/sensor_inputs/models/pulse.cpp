@@ -366,6 +366,9 @@ bool retryAtWrap()
             fw::board::fake::failAttach = -1;
             now_ms = UINT32_MAX - 500;
             stop_ms = UINT32_MAX - 400;
+            // The jump stands for a run of 49 days: the rows are due just before it.
+            for (auto &row : sen)
+                row.timeTick = UINT32_MAX - 501;
         }
     };
     return workerFor(11800) && !sen[0].visable && !sen[1].visable &&

@@ -258,7 +258,11 @@ bool pollingTests(bool wrap)
     auto &device = adsMock[0];
     device.readyAfterMs = 8;
     if (wrap)
+    {
+        // The jump stands for a run of 49 days: the row is due just before it.
         now_ms = UINT32_MAX - 4;
+        sen[0].timeTick = UINT32_MAX - 5;
+    }
     const int previousPolls = countEvent("ads.poll");
     const int previousReads = countEvent("ads.read");
     const uint32_t start = uint32_t(std::max(now_ms, sen[0].timeTick + 1));
