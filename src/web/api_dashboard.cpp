@@ -78,16 +78,15 @@ void describeCardSize(JsonObject &json)
 void describeCardSize(JsonObject &) {}
 #endif
 
-#if FW_HAS_FAN
 void describeFan(JsonObject &json)
 {
-    const auto fan = sensor::fanSnapshot();
-    json.real("fan_temperature", fan.ready, fan.temperature, 1);
-    json.number("fan", fan.duty);
+    if constexpr (board::hasFan)
+    {
+        const auto fan = sensor::fanSnapshot();
+        json.real("fan_temperature", fan.ready, fan.temperature, 1);
+        json.number("fan", fan.duty);
+    }
 }
-#else
-void describeFan(JsonObject &) {}
-#endif
 
 bool copySetup(Setup &out)
 {

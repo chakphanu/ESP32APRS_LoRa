@@ -38,6 +38,7 @@ inline constexpr const Profile &profile = ownProfile;
 // The bus of the PMU, without pins on a board that has none.
 inline constexpr I2c pmuI2c = profile.pmu.bus < 0 ? I2c{} : profile.pmu.bus == 0 ? profile.i2c : profile.i2c1;
 
+inline constexpr bool hasIp5306 = FW_HAS_IP5306;
 inline constexpr bool hasFan = profile.fan.pwm >= 0;
 inline constexpr bool hasEncoder = profile.encoder.a >= 0;
 

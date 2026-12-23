@@ -2,10 +2,7 @@
 
 #include "board/profile.h"
 
-#if FW_IS_BUOY // It has an LED on the pin of the button.
-inline void serviceInput() {}
-#else
+// Does nothing on a buoy, which has an LED on the pin of the button.
 void serviceInput();
-#endif
 
 void checkFactoryResetButton(int BootReason);

@@ -1,7 +1,6 @@
 #include "board/fan_pwm.h"
 #include "board/profile.h"
 
-#if FW_HAS_FAN
 #include <Arduino.h>
 #include <esp32-hal-periman.h>
 
@@ -54,4 +53,3 @@ bool writeFanPwm(uint8_t dutyPercent)
 }
 
 } // namespace fw::board
-#endif

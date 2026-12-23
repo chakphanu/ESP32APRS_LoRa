@@ -3,11 +3,10 @@
 #include "board/profile.h"
 #include "board/power_state.h"
 #include "bus/i2c.h"
+#include "display/present.h"
 #include "display/runtime.h"
 
-#if FW_HAS_IP5306
 #include "ip5306.h"
-#endif
 
 namespace fw::board {
 namespace {
@@ -27,39 +26,31 @@ struct Recovery {
 Recovery recovery[controllerCount]{};
 
 // What a recovered bus still owes to the display and to the boost converter.
-#ifdef OLED
+// Stays zero without an OLED or an IP5306.
 uint8_t displayAttempts = 0;
+uint8_t boostAttempts = 0;
 
-void scheduleDisplayRestore() { displayAttempts = maxAttempts; }
+void scheduleDisplayRestore() { displayAttempts = display::oled ? maxAttempts : 0; }
 bool displayRestorePending() { return displayAttempts != 0; }
 void restoreDisplay()
 {
-    if (displayAttempts)
-        displayAttempts = restoreOled() ? 0 : displayAttempts - 1;
+    if constexpr (display::oled) {
+        if (displayAttempts)
+            displayAttempts = restoreOled() ? 0 : displayAttempts - 1;
+    }
 }
-#else
-void scheduleDisplayRestore() {}
-bool displayRestorePending() { return false; }
-void restoreDisplay() {}
-#endif
 
-#if FW_HAS_IP5306
-uint8_t boostAttempts = 0;
-
-void scheduleBoostRestore() { boostAttempts = maxAttempts; }
+void scheduleBoostRestore() { boostAttempts = hasIp5306 ? maxAttempts : 0; }
 bool boostRestorePending() { return boostAttempts != 0; }
 void restoreBoost()
 {
     // The driver retains the boot-approved IP5306 binding and updates only
     // the boost-output enable bit, skipping an already enabled register.
-    if (boostAttempts)
-        boostAttempts = ip5306SetBoostOutputEnable(true) ? 0 : boostAttempts - 1;
+    if constexpr (hasIp5306) {
+        if (boostAttempts)
+            boostAttempts = ip5306SetBoostOutputEnable(true) ? 0 : boostAttempts - 1;
+    }
 }
-#else
-void scheduleBoostRestore() {}
-bool boostRestorePending() { return false; }
-void restoreBoost() {}
-#endif
 
 bool needsRecovery(I2cStatus status)
 {
@@ -106,17 +97,15 @@ void checkController(int controller)
 
 } // namespace
 
-#ifdef OLED
 void noteDisplayPowerOff()
 {
-    invalidateOledPower();
-    scheduleDisplayRestore();
+    if constexpr (display::oled) {
+        invalidateOledPower();
+        scheduleDisplayRestore();
+    } else if constexpr (display::st7735) {
+        invalidateTftPower(); // It has no bus to wait for.
+    }
 }
-#elif defined ST7735_160x80
-void noteDisplayPowerOff() { invalidateTftPower(); } // It has no bus to wait for.
-#else
-void noteDisplayPowerOff() {}
-#endif
 
 void verifyI2cAfterWake()
 {

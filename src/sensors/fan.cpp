@@ -11,7 +11,6 @@
 #include "fan_fsm.h"
 #include "board/profile.h"
 
-#if FW_HAS_FAN
 #include "board/fan_pwm.h"
 #include "ntc.h"
 #include "board/battery_state.h"
@@ -170,4 +169,3 @@ void fw::sensor::fanInit()
     const FanGuard guard;
     controller.finishInit(success, finished);
 }
-#endif

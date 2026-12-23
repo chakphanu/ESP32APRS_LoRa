@@ -1,7 +1,6 @@
 #include "encoder.h"
 #include "board/profile.h"
 
-#if FW_HAS_ENCODER
 #include <Arduino.h>
 #include "main.h"
 #include "display/runtime.h"
@@ -55,22 +54,31 @@ void IRAM_ATTR doEncoder()
 
 void startEncoder()
 {
-    attachInterrupt(fw::board::profile.encoder.a, doEncoder, CHANGE);
-    attachInterrupt(fw::board::profile.encoder.b, doEncoder, CHANGE);
+    if constexpr (fw::board::hasEncoder)
+    {
+        attachInterrupt(fw::board::profile.encoder.a, doEncoder, CHANGE);
+        attachInterrupt(fw::board::profile.encoder.b, doEncoder, CHANGE);
+    }
 }
 
-void setEncoderPage(uint8_t page) { encoder0PosPrev = encoder0Pos = page; }
+void setEncoderPage(uint8_t page)
+{
+    if constexpr (fw::board::hasEncoder)
+        encoder0PosPrev = encoder0Pos = page;
+}
 
 void serviceEncoder()
 {
-    if (encoder0PosPrev == encoder0Pos)
-        return;
-    if (encoder0Pos > 7)
-        encoder0Pos = 0;
-    if (encoder0Pos < 0)
-        encoder0Pos = 7;
-    curTab = (uint8_t)encoder0Pos; // Set current tab
-    encoder0PosPrev = encoder0Pos;
-    selectDisplayPage();
+    if constexpr (fw::board::hasEncoder)
+    {
+        if (encoder0PosPrev == encoder0Pos)
+            return;
+        if (encoder0Pos > 7)
+            encoder0Pos = 0;
+        if (encoder0Pos < 0)
+            encoder0Pos = 7;
+        curTab = (uint8_t)encoder0Pos; // Set current tab
+        encoder0PosPrev = encoder0Pos;
+        selectDisplayPage();
+    }
 }
-#endif

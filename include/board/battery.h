@@ -3,8 +3,5 @@
 #include "board/profile.h"
 
 void serviceBattery();
-#if FW_IS_BUOY
+// Does nothing on a board that is no buoy.
 void serviceBuoyHeartbeat();
-#else
-inline void serviceBuoyHeartbeat() {}
-#endif

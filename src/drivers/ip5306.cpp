@@ -5,8 +5,6 @@
 #include "ip5306.h"
 #include "board/profile.h"
 
-#if FW_HAS_IP5306
-
 #include <Arduino.h>
 
 namespace {
@@ -85,5 +83,3 @@ bool ip5306Begin(I2cDevice device)
     log_d("IP5306 ready, low-load shutdown disabled");
     return true;
 }
-
-#endif // FW_HAS_IP5306

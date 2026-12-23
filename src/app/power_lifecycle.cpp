@@ -613,7 +613,6 @@ Reason sleepC(const PowerSettings &settings, uint32_t nextCheck)
     return Reason::None;
 }
 
-#if !FW_IS_BUOY
 class ShutdownPause
 {
 public:
@@ -691,7 +690,6 @@ Reason shutdownButton(const PowerSettings &settings, unsigned long deadline, uin
     parkedSettings = settings;
     return finishShutdown(settings, rest);
 }
-#endif
 
 } // namespace
 
@@ -715,7 +713,6 @@ bool fw::power::isPowerSaving()
     }
 }
 
-#if !FW_IS_BUOY
 bool shutdownFromButton()
 {
     if (machine.state() != State::Awake && machine.state() != State::Starting &&
@@ -739,7 +736,6 @@ bool shutdownFromButton()
     }
     return reason == Reason::None;
 }
-#endif
 
 void servicePowerLifecycle()
 {
