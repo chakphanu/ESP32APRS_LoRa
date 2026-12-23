@@ -6,7 +6,6 @@
 #define log_d(...) ((void)0)
 constexpr uint8_t WIFI_AP_FIX = 1, WIFI_STA_FIX = 2, WIFI_AP_STA_FIX = 3;
 enum wifi_mode_t { WIFI_MODE_NULL, WIFI_MODE_STA, WIFI_MODE_AP, WIFI_MODE_APSTA };
-enum wifi_power_t { anyPower };
 
 struct Station { bool enable = false; const char *wifi_ssid = "", *wifi_pass = ""; };
 struct { uint8_t wifi_mode = 0; int8_t wifi_power = 0; Station wifi_sta[5]; } config;
@@ -17,8 +16,8 @@ struct
     void mode(wifi_mode_t next) { current = next; }
     bool isConnected() const { return false; }
     void disconnect(bool, bool) {}
-    void setTxPower(wifi_power_t) {}
 } WiFi;
+void radioMode(wifi_mode_t mode) { WiFi.mode(mode); } // See tests/access_point.
 struct { void restart(uint32_t, uint32_t) {} } stationTimer;
 namespace fw { namespace network { void restartStationRetry() {} } }
 

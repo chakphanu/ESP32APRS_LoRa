@@ -1,4 +1,4 @@
-"""Take the access point, the rebuild of the radio and the start of the station of taskNetwork."""
+"""Take the access point and the starts and rebuilds of the radio of taskNetwork."""
 
 from pathlib import Path
 import re
@@ -18,6 +18,8 @@ parts = [take(r"^#define %s \d+$" % name, settings) for name in ("WIFI_AP_FIX", 
 parts += [take(r"^static IPAddress %s\([^)]*\);$" % name, network)
           for name in ("ap_ip", "ap_mask", "ap_leaseStart", "ap_dns")]
 parts += [take(r"^static %s\([^)]*\)\n\{.*?^\}" % head, network)
-          for head in ("void startAccessPoint", "wifi_mode_t driverMode", "void wifiConnection", "void startWifi")]
+          for head in ("void startAccessPoint", "wifi_mode_t driverMode", "void radioMode",
+                       "void wifiApplyConfig",
+                       "void wifiConnection", "void startWifi")]
 
 Path(sys.argv[1]).write_text("\n".join(parts) + "\n")

@@ -135,6 +135,21 @@ static wifi_mode_t driverMode(uint8_t wifiMode)
                                          : WIFI_MODE_NULL;
 }
 
+// The one way to switch the interfaces. A radio that was off has forgotten the
+// transmit power, and takes it only once an interface has started, which the
+// event task reports after mode() has returned.
+static void radioMode(wifi_mode_t mode)
+{
+    WiFi.mode(mode);
+    if (mode == WIFI_MODE_NULL)
+        return;
+    if (mode & WIFI_MODE_STA)
+        WiFi.STA.waitStatusBits(ESP_NETIF_STARTED_BIT, 1000);
+    else
+        WiFi.AP.waitStatusBits(ESP_NETIF_STARTED_BIT, 1000);
+    WiFi.setTxPower((wifi_power_t)config.wifi_power);
+}
+
 // Apply WiFi station/AP mode changes without rebooting
 static void wifiApplyConfig()
 {
@@ -159,10 +174,8 @@ static void wifiApplyConfig()
 
         wifi_mode_t mode = (wifiMode & WIFI_AP_FIX) ? WIFI_MODE_APSTA : WIFI_MODE_STA;
         if (WiFi.getMode() != mode)
-        {
             log_d("WiFi mode change %d -> %d", WiFi.getMode(), mode);
-            WiFi.mode(mode);
-        }
+        radioMode(mode);
 
         if (WiFi.isConnected() && !keep)
         {
@@ -181,18 +194,13 @@ static void wifiApplyConfig()
             log_d("WiFi station disabled, disconnecting");
             WiFi.disconnect(false, false); // keep the radio (and soft-AP) up
         }
-        wifi_mode_t mode = (wifiMode & WIFI_AP_FIX) ? WIFI_MODE_AP : WIFI_MODE_NULL;
-        if (WiFi.getMode() != mode)
-            WiFi.mode(mode);
+        radioMode((wifiMode & WIFI_AP_FIX) ? WIFI_MODE_AP : WIFI_MODE_NULL);
     }
     // The driver would open a network of its own name without a password.
     if (wifiMode & WIFI_AP_FIX)
         startAccessPoint(!hadAccessPoint);
     if (wifiMode & WIFI_AP_STA_FIX)
-    {
-        WiFi.setTxPower((wifi_power_t)config.wifi_power);
         webService(); // Starts once; a start with WiFi off did not.
-    }
 }
 
 static void wifiConnection()
@@ -203,7 +211,7 @@ static void wifiConnection()
 
     delay(1000);
     const uint8_t wifiMode = wifiModeEffective();
-    WiFi.mode(driverMode(wifiMode));
+    radioMode(driverMode(wifiMode));
     // At once: the driver forgot ours and may open a network without a password.
     if (wifiMode & WIFI_AP_FIX)
         startAccessPoint(true);
@@ -250,10 +258,7 @@ static void checkModemLink(PppRestart &pppRestart)
 // The station and the own network at the start of the task.
 static void startWifi(uint8_t wifiMode)
 {
-    const wifi_mode_t mode = driverMode(wifiMode);
-    WiFi.mode(mode);
-    if (mode != WIFI_MODE_NULL)
-        WiFi.setTxPower((wifi_power_t)config.wifi_power);
+    radioMode(driverMode(wifiMode));
 
     if (wifiMode & WIFI_STA_FIX)
     {

@@ -2,12 +2,14 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 
 #define log_d(...) ((void)0)
 enum wifi_mode_t { WIFI_MODE_NULL, WIFI_MODE_STA, WIFI_MODE_AP, WIFI_MODE_APSTA };
 constexpr wifi_mode_t WIFI_OFF = WIFI_MODE_NULL;
 enum wifi_power_t { anyPower };
+constexpr int defaultPower = 80; // What the driver has after a start of the radio.
 enum wl_status_t { WL_CONNECTED, WL_DISCONNECTED };
 constexpr int ESP_NETIF_STARTED_BIT = 1;
 
@@ -21,9 +23,16 @@ struct IPAddress
     std::string toString() const { return ""; }
 };
 
+struct Station
+{
+    bool enable;
+    char wifi_ssid[32], wifi_pass[64];
+};
+
 struct
 {
     uint8_t wifi_mode = 0;
+    Station wifi_sta[5] = {};
     int8_t wifi_power = 0;
     char wifi_ap_ssid[32] = "", wifi_ap_pass[64] = "";
     char host_name[32] = "aprs";
@@ -37,6 +46,9 @@ struct Driver
     IPAddress address[5]; // ip, gateway, mask, first lease, dns
     int radioStarts = 0, apStarts = 0, addressSets = 0;
     bool apStarted = true; // Cleared to let the start of the access point time out.
+    int power = defaultPower;
+    bool staUp = false, apUp = false; // The STARTED bit of each interface.
+    bool connected = false;
 } driver;
 
 static void onAir(const char *where);
@@ -46,6 +58,7 @@ struct
     struct
     {
         bool begin();
+        bool started() const { return driver.apUp; }
         bool config(IPAddress ip, IPAddress gateway, IPAddress mask, IPAddress lease, IPAddress dns)
         {
             assert(driver.mode & WIFI_MODE_AP); // The interface must exist.
@@ -62,8 +75,22 @@ struct
             driver.pass = pass;
             return true;
         }
-        bool waitStatusBits(int, uint32_t) { return driver.apStarted; }
+        // The event task sets the bit some time after mode(); a wait sees it.
+        bool waitStatusBits(int, uint32_t)
+        {
+            driver.apUp = driver.apStarted && (driver.mode & WIFI_MODE_AP);
+            return driver.apStarted;
+        }
     } AP;
+    struct
+    {
+        bool started() const { return driver.staUp; }
+        bool waitStatusBits(int, uint32_t)
+        {
+            driver.staUp = driver.mode & WIFI_MODE_STA;
+            return driver.staUp;
+        }
+    } STA;
 
     wifi_mode_t getMode() const { return driver.mode; }
     void mode(wifi_mode_t next)
@@ -86,25 +113,38 @@ struct
         {
             driver.name.clear();
             driver.pass.clear();
+            driver.power = defaultPower;
         }
+        if (!(next & WIFI_MODE_STA))
+            driver.staUp = driver.connected = false;
+        if (!(next & WIFI_MODE_AP))
+            driver.apUp = false;
         driver.mode = next;
     }
     // wifioff stops the station only; a running access point stays.
-    void disconnect(bool wifiOff, bool, uint32_t)
+    void disconnect(bool wifiOff, bool, uint32_t = 0)
     {
+        driver.connected = false;
         if (wifiOff)
             mode(wifi_mode_t(driver.mode & ~WIFI_MODE_STA));
     }
     void persistent(bool) {}
     void setHostname(const char *) { onAir("setHostname"); }
-    void setTxPower(wifi_power_t) {}
+    bool setTxPower(wifi_power_t power)
+    {
+        if (!driver.staUp && !driver.apUp)
+            return false;
+        driver.power = power;
+        return true;
+    }
+    bool isConnected() const { return driver.connected; }
     IPAddress softAPIP() const { return driver.address[0]; }
 } WiFi;
 
 bool decltype(WiFi.AP)::begin()
 {
     WiFi.mode(wifi_mode_t(driver.mode | WIFI_MODE_AP));
-    return true;
+    return waitStatusBits(ESP_NETIF_STARTED_BIT, 1000);
 }
 
 static wl_status_t stationResult = WL_CONNECTED;
@@ -116,6 +156,7 @@ struct
     {
         runs++;
         onAir("wifiMulti.run");
+        driver.connected = stationResult == WL_CONNECTED;
         return stationResult;
     }
     void setStrictMode(bool) {}
@@ -127,10 +168,19 @@ struct Console { void println(const char *) { consoleLines++; } } console;
 namespace fw
 {
 namespace bus { Console *consoleStream() { return &console; } }
-namespace network { void stationConnected() {} }
+namespace network
+{
+void stationConnected() {}
+void restartStationRetry() {}
+}
 }
 struct HealthCheck { static constexpr uint32_t reconnectedMs = 0; };
-struct { void restart(uint32_t, uint32_t) {} } health, ntpTimer;
+struct { void restart(uint32_t, uint32_t) {} } health, ntpTimer, stationTimer;
+
+std::string currentAPSSID, currentAPPass;
+int8_t currentAPIndex = -1;
+static int webStarts = 0;
+void webService() { webStarts++; }
 
 bool manualWiFi = false, wifiForceAP = false;
 unsigned long wifiForceAPTimeout = 0;
@@ -143,9 +193,18 @@ void wifiTrackCurrentAP() {}
 
 #include "production.h"
 
-// An access point on the air is the one of the settings.
+// A radio that is on has the power of the settings, and an access point on the
+// air is the one of the settings.
 static void onAir(const char *where)
 {
+    // Saved settings are applied from the AP list on, so before it the radio may
+    // still have the power of the old ones.
+    if (driver.mode && driver.power != config.wifi_power && strcmp(where, "wifiReloadAPList"))
+    {
+        fprintf(stderr, "mode %u, at %s: transmit power %d, setting %d\n",
+                config.wifi_mode, where, driver.power, config.wifi_power);
+        exit(1);
+    }
     if (!(driver.mode & WIFI_MODE_AP))
         return;
     const IPAddress wanted[5] = {ap_ip, ap_ip, ap_mask, ap_leaseStart, ap_dns};
@@ -165,6 +224,7 @@ static void boot(uint8_t mode, const char *password)
     driver = Driver();
     runs = 0;
     config.wifi_mode = mode;
+    config.wifi_power = 8; // 2 dBm
     snprintf(config.wifi_ap_ssid, sizeof(config.wifi_ap_ssid), "my-aprs");
     snprintf(config.wifi_ap_pass, sizeof(config.wifi_ap_pass), "%s", password);
     startWifi(mode);
@@ -211,6 +271,20 @@ int main()
     boot(0, "secret-password");
     expect(0);
     assert(consoleLines == 0);
+
+    // Saved settings applied to a running radio and to one that is off.
+    for (uint8_t mode : {WIFI_AP_STA_FIX, WIFI_STA_FIX, WIFI_AP_FIX})
+    {
+        for (uint8_t before : {uint8_t(0), mode})
+        {
+            boot(before, "secret-password");
+            config.wifi_mode = mode;
+            config.wifi_power = 34; // The user changes the power too.
+            wifiApplyConfig();
+            onAir("end of wifiApplyConfig");
+            assert(driver.mode == driverMode(mode));
+        }
+    }
 
     driver = Driver();
     driver.apStarted = false;
