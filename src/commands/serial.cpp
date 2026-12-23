@@ -41,14 +41,20 @@ static bool readTncLine(Stream &port, fw::tnc::LineAssembler &line, bool yaesu)
     return false;
 }
 
-// Both consumers finish reading the borrowed strings before returning.
-static void acceptExternalTncPacket(const char *call, const char *line, size_t length)
+static void acceptExternalTncPacket(const String &raw, bool yaesu)
 {
-    const auto payload = fw::aprs::tnc2Payload(line, length, false);
-    // String length can include embedded NULs. Match the C string consumers.
-    const uint16_t type = payload.info && !std::memchr(line, 0, payload.info - line)
-                              ? pkgType(payload.info, payload.end - payload.info)
-                              : 0;
+    if (raw.length() >= kExternalTncLineCapacity)
+        return;
+    // Both consumers read a C string and finish before this returns, so the header
+    // must be whole up to the first NUL.
+    const char *line = raw.c_str();
+    const auto payload = fw::aprs::tnc2Payload(line, std::strlen(line), false);
+    char call[10];
+    if (!fw::aprs::sourceCall(payload, call))
+        return;
+    if (yaesu)
+        log_d("Yaesu Packet: CallSign:%s RAW:%s", call, line);
+    const uint16_t type = pkgType(payload.info, payload.end - payload.info);
     // Only taskSerial calls this function.
     static fw::aprs::HistoryWorkspace history;
     pkgListUpdate(history, call, line, type, 1);
@@ -182,11 +188,7 @@ void taskSerial(void *pvParameters)
                 raw.concat(serialLine.data(), serialLine.size());
 
                 log_d("Ext TNC2RAW RX:%s", raw.c_str());
-                String src_call = raw.substring(0, raw.indexOf('>'));
-                if ((src_call != "") && (src_call.length() < 10) && (raw.length() < kExternalTncLineCapacity))
-                {
-                    acceptExternalTncPacket(src_call.c_str(), raw.c_str(), raw.length());
-                }
+                acceptExternalTncPacket(raw, false);
             }
             else if (selected.tncMode == 3)
             { // YAESU FTM-350,FTM-400
@@ -222,15 +224,7 @@ void taskSerial(void *pvParameters)
                         if (ed > st)
                         {
                             raw += ":" + info.substring(st, ed);
-
-                            String src_call = raw.substring(0, raw.indexOf('>'));
-                            if ((src_call != "") && (src_call.length() < 11) && (raw.length() < kExternalTncLineCapacity))
-                            {
-                                const char *call = src_call.c_str();
-                                const char *line = raw.c_str();
-                                log_d("Yaesu Packet: CallSign:%s RAW:%s", call, line);
-                                acceptExternalTncPacket(call, line, raw.length());
-                            }
+                            acceptExternalTncPacket(raw, true);
                         }
                     }
                 }

@@ -367,7 +367,7 @@ static void tnc2(int channel)
     const std::string query = addr + "?APRSP";
     const std::string maxLine = addr + std::string(299 - addr.size(), 'x');
     const std::string tooLong = maxLine + "x";
-    const std::string shortLine = "A>B:c";
+    const std::string shortLine = "N0A>B:c";
     const std::string nulLine = ordinary + std::string("\0ignored", 8);
 
     run(2, channel,
@@ -376,17 +376,16 @@ static void tnc2(int channel)
          {maxLine + "\r"}, {shortLine + "\r"}, {tooLong + "\r"},
          {nulLine + "\r"}, {ordinary + std::string(300 - ordinary.size(), '\0') + "\r"},
          {query + "\r"}, {""}, {"ABCDEFGHIJ>APRS:too-long-call\r"},
-         {"\r"}, {"ABC\r"}},
+         {"\r"}},
         {historyEvent("N0CALL-10", FILTER_STATUS, ordinary), "write:" + ordinary,
          historyEvent("N0CALL", FILTER_TELEMETRY, telemetry),
          historyEvent("N0CALL-10", FILTER_STATUS, ordinary), "write:" + ordinary,
          historyEvent("N0CALL-10", FILTER_STATUS, ordinary), "write:" + ordinary,
          "history:N0CALL-10:0:" + maxLine, "write:" + maxLine,
-         "history:A:0:" + shortLine, "write:" + shortLine,
+         "history:N0A:0:" + shortLine, "write:" + shortLine,
          historyEvent("N0CALL-10", FILTER_STATUS, ordinary), "write:" + ordinary,
-         historyEvent("N0CALL-10", FILTER_QUERY, query), "write:" + query,
-         "history:ABC:0:ABC", "write:ABC"},
-        7);
+         historyEvent("N0CALL-10", FILTER_QUERY, query), "write:" + query},
+        6);
     assert(logs.front() == "Serial task Init");
     assert(logs[1] == "Ext TNC2RAW RX:" + ordinary);
 }
@@ -409,7 +408,8 @@ static void yaesu(int channel)
          {header + tooLong + "\r"},
          {header + ">Ready" + std::string("\0ignored", 8) + "\r"},
          {""}, {"ABCDEFGHIJK>APRS [x]>:ignored\r"}, {"No packet\r"},
-         {"N0CALL-10>APRS [x]>:?APRSP\r"}, {"ABCDEFGHIJ>APRS [x]>:test\r"}},
+         {"N0CALL-10>APRS [x]>:?APRSP\r"}, {"ABCDEFGHIJ>APRS [x]>:test\r"},
+         {"ABCDEF-15>APRS [x]>:>Ready\r"}},
         {historyEvent("N0CALL-10", FILTER_STATUS, ordinary), "write:" + ordinary,
          historyEvent("N0CALL-10", FILTER_TELEMETRY, telemetry),
          historyEvent("N0CALL-10", FILTER_STATUS, ordinary), "write:" + ordinary,
@@ -418,7 +418,7 @@ static void yaesu(int channel)
          "history:N0CALL-10:0:" + addr + shortInfo, "write:" + addr + shortInfo,
          historyEvent("N0CALL-10", FILTER_STATUS, ordinary), "write:" + ordinary,
          historyEvent("N0CALL-10", FILTER_QUERY, "N0CALL-10>APRS:?APRSP"), "write:N0CALL-10>APRS:?APRSP",
-         "history:ABCDEFGHIJ:0:ABCDEFGHIJ>APRS:test", "write:ABCDEFGHIJ>APRS:test"},
+         historyEvent("ABCDEF-15", FILTER_STATUS, "ABCDEF-15>APRS:>Ready"), "write:ABCDEF-15>APRS:>Ready"},
         7);
     assert(logs.front() == "Serial task Init");
     assert(logs[1] == "Yaesu Packet: CallSign:N0CALL-10 RAW:" + ordinary);
@@ -462,22 +462,33 @@ static void informationTypes(int mode, int channel)
         {
             const std::string raw = header + ":" + test.info.c_str();
             input.push_back({inputHeader + test.info + "\r"});
+            // A NUL at the start leaves a header without information.
+            if (!test.info.c_str()[0])
+                continue;
             expected.push_back(historyEvent(call, test.type, raw));
             expected.push_back("write:" + raw);
         }
-        run(mode, channel, input, expected, input.size());
+        run(mode, channel, input, expected, expected.size() / 2);
     }
 }
 
-static void incompleteTnc2(int channel)
+// Only a line with a TNC2 header, SOURCE>DESTINATION:information, is a packet.
+static void invalidHeaders(int channel)
 {
-    run(2, channel,
-        {{"TN0XYZ>APRS\r"}, {"TN0XYZ>APRS:\r"}, {"TN0XYZ>:>Ready\r"},
-         {"TN0XYZ>APRS" + std::string("\0:>Ready\r", 9)}},
-        {historyEvent("TN0XYZ", 0, "TN0XYZ>APRS"), "write:TN0XYZ>APRS",
-         historyEvent("TN0XYZ", 0, "TN0XYZ>APRS:"), "write:TN0XYZ>APRS:",
-         historyEvent("TN0XYZ", 0, "TN0XYZ>:>Ready"), "write:TN0XYZ>:>Ready",
-         historyEvent("TN0XYZ", 0, "TN0XYZ>APRS"), "write:TN0XYZ>APRS"}, 4);
+    const std::string lines[] = {
+        "ABC", "TN0XYZ>APRS", "TN0XYZ>APRS:", "TN0XYZ>:>Ready", ">APRS:>Ready",
+        "TN0XYZ:>Ready", "TN0XYZ:>Ready>", "AB>APRS:>Ready", "ABCDEFGHIJ>APRS:>Ready",
+        "TN0 XYZ>APRS:>Ready", "\nAT+SEND:hello",
+        // The consumers read a C string, so the header must be whole before the first NUL.
+        "TN0XYZ>APRS" + std::string("\0:>Ready", 8),
+        "TN0XYZ>APRS:" + std::string("\0>Ready", 7),
+    };
+    for (const auto &line : lines)
+        run(2, channel, {{line + "\r"}, {""}}, {}, 0);
+    // The same for the two lines of a Yaesu record.
+    for (const char *header : {"No call here", "TN0XYZ-1 APRS", "TN0XYZ-1>", "ABCDEFGHIJ>APRS",
+                               ">APRS,WIDE1-1"})
+        run(3, channel, {{std::string(header) + " [x]>:\r>Ready\r"}, {""}}, {}, 0);
 }
 
 // A line exists only when its terminator has come.
@@ -1019,7 +1030,7 @@ int main()
         yaesu(channel);
         informationTypes(2, channel);
         informationTypes(3, channel);
-        incompleteTnc2(channel);
+        invalidHeaders(channel);
         cutLines(channel);
         splitLines(channel);
         droppedLines(channel);
