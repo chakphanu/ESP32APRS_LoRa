@@ -1,4 +1,5 @@
 #include "weather.h"
+#include "core/features.h"
 #include "weather/live.h"
 #include "weather/report.h"
 #include "core.h"
@@ -40,9 +41,8 @@ RainEntry *rainStorage()
     static RainEntry *entries = nullptr;
     if (entries)
         return entries;
-#ifdef BOARD_HAS_PSRAM
-    entries = static_cast<RainEntry *>(ps_calloc(fw::wx::rainCapacity, sizeof(RainEntry)));
-#endif
+    if (fw::feature::psram)
+        entries = static_cast<RainEntry *>(ps_calloc(fw::wx::rainCapacity, sizeof(RainEntry)));
     if (!entries)
         entries = static_cast<RainEntry *>(calloc(fw::wx::rainCapacity, sizeof(RainEntry)));
     return entries;

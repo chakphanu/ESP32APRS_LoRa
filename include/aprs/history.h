@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stddef.h>
+#include "core/features.h"
 #include <stdint.h>
 #include <stdlib.h>
 #include <time.h>
@@ -10,19 +11,11 @@
 
 // Board capacities; host tests can exercise smaller tables.
 #ifndef TLMLISTSIZE
-#ifdef BOARD_HAS_PSRAM
-#define TLMLISTSIZE 100
-#else
-#define TLMLISTSIZE 5
-#endif
+#define TLMLISTSIZE (fw::feature::psram ? 100 : 5)
 #endif
 
 #ifndef PKGLISTSIZE
-#ifdef BOARD_HAS_PSRAM
-#define PKGLISTSIZE 30
-#else
-#define PKGLISTSIZE 20
-#endif
+#define PKGLISTSIZE (fw::feature::psram ? 30 : 20)
 #endif
 
 typedef struct

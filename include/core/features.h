@@ -48,4 +48,11 @@ inline constexpr bool vpn = false;
 inline constexpr bool vpn = true;
 #endif
 
+// PSRAM as platformio.ini declares it for the board.
+#ifdef BOARD_HAS_PSRAM
+inline constexpr bool psram = true;
+#else
+inline constexpr bool psram = false;
+#endif
+
 } // namespace fw::feature

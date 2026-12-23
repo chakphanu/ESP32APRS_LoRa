@@ -149,10 +149,11 @@ bool describeDevice(JsonObject &json)
     json.number("uptime", static_cast<long long>(esp_timer_get_time() / 1000000));
     json.number("ram", ESP.getFreeHeap());
     json.number("ram_size", ESP.getHeapSize());
-#ifdef BOARD_HAS_PSRAM
-    json.number("psram", ESP.getFreePsram());
-    json.number("psram_size", ESP.getPsramSize());
-#endif
+    if (feature::psram)
+    {
+        json.number("psram", ESP.getFreePsram());
+        json.number("psram_size", ESP.getPsramSize());
+    }
     describeStorage(json, "files", "files_size");
     describeCardSize(json);
     const auto battery = board::batterySnapshot();

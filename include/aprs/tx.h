@@ -1,12 +1,9 @@
 #pragma once
 
 #include "digi_history.h"
+#include "core/features.h"
 
-#ifdef BOARD_HAS_PSRAM
-#define PKGTXSIZE 10
-#else
-#define PKGTXSIZE 5
-#endif
+#define PKGTXSIZE (fw::feature::psram ? 10 : 5)
 
 typedef struct txQueue_struct
 {

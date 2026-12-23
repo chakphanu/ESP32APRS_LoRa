@@ -16,7 +16,7 @@ pins()
 {
     needed=$1 maybe=$2
     shift 2
-    "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I../../src "-DPINS=$needed" "-DMAYBE=$maybe" "$@" pins.cpp -o "$tmp/pins"
+    "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I../../include -I../../src "-DPINS=$needed" "-DMAYBE=$maybe" "$@" pins.cpp -o "$tmp/pins"
     "$tmp/pins"
 }
 esp32=-DCONFIG_IDF_TARGET_ESP32 c3=-DCONFIG_IDF_TARGET_ESP32C3 c6=-DCONFIG_IDF_TARGET_ESP32C6 s3=-DCONFIG_IDF_TARGET_ESP32S3

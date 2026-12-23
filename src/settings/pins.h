@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include "core/features.h"
 #if __has_include(<sdkconfig.h>)
 #include <sdkconfig.h>
 #endif
@@ -18,11 +19,7 @@ constexpr bool fourLines = true;
 #else
 constexpr bool fourLines = false;
 #endif
-#ifdef BOARD_HAS_PSRAM
-constexpr bool hasPsram = true;
-#else
-constexpr bool hasPsram = false;
-#endif
+constexpr bool hasPsram = fw::feature::psram;
 // The library of a build can use eight lines although the board is built without PSRAM.
 #ifdef CONFIG_SPIRAM_MODE_OCT
 constexpr bool eightLines = true;

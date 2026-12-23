@@ -1,4 +1,5 @@
 #include "config_persistence.h"
+#include "core/features.h"
 
 #include "config.h"
 #include "config/standby_delay.h"
@@ -66,9 +67,8 @@ constexpr unsigned queueTimeoutMs = 1500;
 void *allocateStorage(size_t alignment, size_t size)
 {
     void *storage = nullptr;
-#ifdef BOARD_HAS_PSRAM
-    storage = heap_caps_aligned_alloc(alignment, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-#endif
+    if (fw::feature::psram)
+        storage = heap_caps_aligned_alloc(alignment, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!storage)
         storage = heap_caps_aligned_alloc(alignment, size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     return storage;
