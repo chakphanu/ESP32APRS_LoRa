@@ -4,8 +4,13 @@ import argparse
 import json
 from pathlib import Path
 import subprocess
+import sys
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+sys.dont_write_bytecode = True
+import product
+
 PATCH = "symlink://lib_extra/PPP"
 
 
@@ -13,18 +18,23 @@ def check_config():
     if (ROOT / "lib/PPP").exists():
         raise SystemExit("lib/PPP shadows the framework's PPP library")
     raw = subprocess.check_output(["pio", "project", "config", "--json-output"], cwd=ROOT)
+    catalog = product.load_catalog(ROOT / "product/catalog.toml")
     targets = {}
     for section, items in json.loads(raw):
         if not section.startswith("env:"):
             continue
         name = section[4:]
         env = dict(items)
-        enabled = "-DPPPOS" in env["build_flags"]
+        # A platform that the catalog does not know stops here: check the PPP API and
+        # the teardown order before adding it.
+        try:
+            plan = product.plan_of(catalog, name, product.options_from(lambda key: env.get(key, "")))
+        except product.ProductError as error:
+            raise SystemExit(str(error))
+        enabled = plan.has("ppp")
         legacy = "/53.03.13/" in env["platform"]
-        if (PATCH in env["lib_deps"]) != (enabled and legacy):
-            raise SystemExit(f"{name}: only PPP on Arduino 3.1.3 should use {PATCH}")
-        if enabled and not legacy and "/55.03.36/" not in env["platform"]:
-            raise SystemExit(f"{name}: check the PPP API and teardown order before changing platform")
+        if (PATCH in plan.libs) != (enabled and legacy) or PATCH in env.get("lib_deps", []):
+            raise SystemExit(f"{name}: only the plan of PPP on Arduino 3.1.3 should use {PATCH}")
         targets[name] = ("lib_extra/PPP" if legacy else "libraries/PPP") if enabled else None
     if not any(targets.values()):
         raise SystemExit("No PPP targets found")
@@ -38,7 +48,11 @@ def check_build(folder, expected):
     if not (folder / "firmware.elf").is_file():
         raise SystemExit(f"Build {folder.name} first (missing firmware.elf in {folder})")
     for unit in ("aprs/telemetry", "network/wifi", "network/ppp", "web/api"):
-        dep = (folder / "src" / f"{unit}.cpp.d").read_text().replace("\\", "/")
+        path = folder / "src" / f"{unit}.cpp.d"
+        # The adapter is left out of a build without PPP, so it has no dependencies.
+        if not expected and unit == "network/ppp" and not path.is_file():
+            continue
+        dep = path.read_text().replace("\\", "/")
         if expected:
             if f"{expected}/src/PPP.h" not in dep:
                 raise SystemExit(f"{folder.name}: {unit}.cpp did not use {expected}")

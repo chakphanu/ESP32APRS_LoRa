@@ -3,14 +3,14 @@
 
 A new env fails here until somebody has looked up the PA of the board and its highest drive.
 """
-import configparser
 import os
 import pathlib
-import shlex
 import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tests/product"))
+from env_flags import envs, flags_of
 ONE_WATT = "-9:3 -6:8.6 -5:10 0:14 5:18 22:33"
 # PA, factory drive, highest drive (127: the chip decides), curve; one row per radio.
 EXPECTED = {
@@ -65,27 +65,18 @@ int main()
 """
 
 
-def flags_of(config, name):
-    section = config[f"env:{name}"]
-    flags = [flag for flag in shlex.split(section.get("build_flags", ""), comments=False) if flag.startswith("-D")]
-    return flags
-
-
 def main():
     tmp = pathlib.Path(sys.argv[1])
-    config = configparser.ConfigParser(interpolation=None, strict=False, inline_comment_prefixes=(";",),
-                                       comment_prefixes=(";", "#"))
-    config.read(ROOT / "platformio.ini")
-    envs = [name[4:] for name in config.sections() if name.startswith("env:")]
-    assert set(envs) == set(EXPECTED), f"envs without a row in this test: {set(envs) ^ set(EXPECTED)}"
+    names = envs()
+    assert set(names) == set(EXPECTED), f"envs without a row in this test: {set(names) ^ set(EXPECTED)}"
     (tmp / "row.cpp").write_text(PROGRAM)
     for name, wanted in {**EXPECTED, **MORE}.items():
         env, *more = name.split()
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", "-Wall", "-Wextra", "-Werror", f"-I{ROOT}/include",
-                        *flags_of(config, env), *more, tmp / "row.cpp", "-o", tmp / "row"], check=True)
+                        *flags_of(env), *more, tmp / "row.cpp", "-o", tmp / "row"], check=True)
         got = subprocess.run([tmp / "row"], capture_output=True, text=True, check=True).stdout.splitlines()
         assert got == wanted, f"{name}: {got}, not {wanted}"
-    print(f"The radio drive of {len(envs)} envs passed")
+    print(f"The radio drive of {len(names)} envs passed")
 
 
 main()

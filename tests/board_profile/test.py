@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """A new env fails here until its board has a profile and a row in this list."""
-import configparser
 import os
 import pathlib
 import re
-import shlex
 import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tests/product"))
+from env_flags import envs, flags_of
 # The header in include/board/profiles, and its features.
 EXPECTED = {
     "lora-tracker": "lora_tracker",
@@ -34,7 +34,7 @@ EXPECTED = {
     "BV5DJ-board": "bv5dj PIXELS",
     "NAWS4-ESP32S3": "naws4 AXP152",
 }
-# Builds that a user makes, with the flags of an env and more.
+# Builds that a user makes: an env, and custom_features = buoy on top of it.
 MORE = {
     "esp32c3-mini -DBUOY": "esp32c3_mini buoy BATTERY_ADC BUOY",
     "lora-tracker -DBUOY": "lora_tracker buoy BATTERY_ADC BUOY",
@@ -48,10 +48,6 @@ PROGRAM = '#include "board/profile.h"\n' + "".join(
 static_assert(fw::board::profile.name[0] != 0);
 static_assert(!fw::feature::buoy || fw::board::profile.file[0] == 0);
 """
-
-
-def flags_of(config, name):
-    return [flag for flag in shlex.split(config[f"env:{name}"].get("build_flags", "")) if flag.startswith("-D")]
 
 
 def compile_with(flags, *more):
@@ -71,14 +67,11 @@ def found(tmp, flags):
 
 def main():
     tmp = pathlib.Path(sys.argv[1])
-    config = configparser.ConfigParser(interpolation=None, strict=False, inline_comment_prefixes=(";",),
-                                       comment_prefixes=(";", "#"))
-    config.read(ROOT / "platformio.ini")
-    envs = [name[4:] for name in config.sections() if name.startswith("env:")]
-    assert set(envs) == set(EXPECTED), f"envs without a row in this test: {set(envs) ^ set(EXPECTED)}"
+    names = envs()
+    assert set(names) == set(EXPECTED), f"envs without a row in this test: {set(names) ^ set(EXPECTED)}"
     (tmp / "profile.cpp").write_text(PROGRAM)
     used = set()
-    cases = [(name, [*flags_of(config, name.split()[0]), *name.split()[1:]], wanted) for name, wanted in {**EXPECTED, **MORE}.items()]
+    cases = [(name, [*flags_of(name.split()[0]), *name.split()[1:]], wanted) for name, wanted in {**EXPECTED, **MORE}.items()]
     cases += [(flags, flags.split(), wanted) for flags, wanted in OWN.items()]
     for name, flags, wanted in cases:
         headers, features = found(tmp, flags)
@@ -100,8 +93,9 @@ def main():
     assert used == files, f"profiles that no build selects: {files - used}"
     # Whoever builds for another board has to read where a profile goes.
     unknown = compile_with(["-DSOME_OTHER_BOARD"], "-fsyntax-only", tmp / "profile.cpp")
-    assert unknown.returncode != 0 and "include/board/profiles" in unknown.stderr and "-DFW_BOARD=own_board" in unknown.stderr
-    print(f"The profiles of {len(envs)} envs passed")
+    assert unknown.returncode != 0 and "include/board/profiles" in unknown.stderr
+    assert "custom_board" in unknown.stderr and "own_board" in unknown.stderr
+    print(f"The profiles of {len(names)} envs passed")
 
 
 main()

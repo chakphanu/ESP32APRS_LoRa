@@ -1,15 +1,15 @@
 #pragma once
 
 // The board of this build: fw::board::profile, and FW_HAS_... where a part needs a library or
-// code of its own. platformio.ini names the header of the board in include/board/profiles
-// with -DFW_BOARD=name, and only this header reads it. README.md tells how to add one. The
-// library of the radio includes this without the path of include/, so the headers of the
-// profiles name each other from where they are.
+// code of its own. custom_board of an env in platformio.ini names a header of
+// include/board/profiles, the build passes it as FW_BOARD, and only this header reads it.
+// README.md tells how to add one. The library of the radio includes this without the path of
+// include/, so the headers of the profiles name each other from where they are.
 #include "../core/features.h"
 #include "profile_types.h"
 
 #ifndef FW_BOARD
-#error "No board: add -DFW_BOARD=name with a header of include/board/profiles, or -DFW_BOARD=own_board."
+#error "No board: set custom_board of the env to a header of include/board/profiles, or to own_board."
 #endif
 #define FW_STRING_OF(text) #text
 #define FW_STRING(text) FW_STRING_OF(text)

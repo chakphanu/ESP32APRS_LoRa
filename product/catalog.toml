@@ -1,0 +1,390 @@
+# The parts that a firmware can be made of. tools/product.py reads this file.
+#
+# Who owns what:
+#   include/board/profiles/<board>.h  what is soldered on a board, and every pin. A part with
+#                                     "board" is selected when the profile defines that
+#                                     FW_HAS_... macro, so no board is listed here.
+#   include/sensor.h                  the numbers of the sensor inputs. A sensor names them.
+#   platformio.ini                    the products: custom_board, custom_features,
+#                                     custom_sensors and custom_firmware_name of each env.
+#   this file                         what each part needs from the build.
+#
+# Keys of a part:
+#   kind         base (in every product), feature, role, driver or sensor
+#   requires     a part, which then comes along, or a capability that a part must provide
+#   conflicts    parts that cannot be built together with this one
+#   provides     capabilities, see [capabilities]
+#   sources      files, or folders with a final slash, that only this part builds. What no
+#                part names is always built.
+#   libs         lib_deps; { spec, framework } only with that framework of [frameworks]
+#   lib_dirs     lib_extra_dirs
+#   lib_ignore   lib_ignore
+#   defines      macros of the compiler when the part is in
+#   off_defines  macros of the compiler when the part is out
+#   board        the macro of the board profile that selects the part
+#   board_only   only the profile selects it, a product cannot
+#   default      a feature that a product has unless its custom_features says "-name"
+#   ports        sensors: the PORT_... names of include/sensor.h
+#   address      sensors: what the address of a row is. i2c, fixed, probed, channel, pin,
+#                unit (Modbus slave), register (slave * 1000 + register) or unused
+#   header       sensors: from src/, with the functions of the family
+#   symbol       sensors: namespace, class or function of the family
+
+schema = 1
+
+# The text of the platform URL that tells which Arduino core an env has.
+[frameworks]
+legacy = "53.03.13"  # Arduino 3.1.3
+current = "55.03.36" # Arduino 3.3.6
+
+# "one": a product has at most one provider. "many": the consumers take several.
+[capabilities]
+uplink = "many"
+panel = "one"
+pmu = "one"
+
+# Inputs that no driver serves: the plain ports, and the DS18B20 which is a stub.
+[sensors]
+unserved = ["PORT_UART0", "PORT_UART1", "PORT_I2C0", "PORT_I2C1", "PORT_DS1820"]
+
+# ---- base ----------------------------------------------------------------------------
+
+[part.core]
+kind = "base"
+libs = ["densaugeo/base64@^1.2.1", "bblanchon/ArduinoJson@^7.2.1"]
+
+[part.wifi]
+kind = "base"
+provides = ["uplink"]
+
+[part.gnss]
+kind = "base"
+libs = ["mikalhart/TinyGPSPlus@^1.0.2"]
+
+# ---- features and roles --------------------------------------------------------------
+
+[part.vpn]
+kind = "feature"
+default = true
+requires = ["uplink"]
+off_defines = ["NO_WIREGUARD"]
+
+[part.ppp]
+kind = "feature"
+provides = ["uplink"]
+defines = ["PPPOS"]
+sources = ["src/network/ppp.cpp", "src/network/ppp_link.cpp", "src/network/ppp_events.cpp"]
+# Arduino 3.1.3 needs the patched library, later cores bring their own.
+libs = [{ spec = "symlink://lib_extra/PPP", framework = "legacy" }]
+
+[part.mqtt]
+kind = "feature"
+requires = ["uplink"]
+defines = ["MQTT", "MQTT_MAX_PACKET_SIZE=512"]
+sources = ["src/network/mqtt.cpp", "src/settings/mqtt.cpp"]
+libs = ["knolleary/PubSubClient@^2.8"]
+
+[part.bluetooth]
+kind = "feature"
+defines = ["BLUETOOTH"]
+sources = ["src/commands/bt.cpp"]
+libs = ["h2zero/NimBLE-Arduino@^2.3.4"]
+lib_dirs = ["./lib_extra/NuS-NimBLE-Serial"]
+
+[part.sd]
+kind = "feature"
+defines = ["SDCARD"]
+sources = ["src/storage/sd.cpp"]
+
+[part.log]
+kind = "feature"
+defines = ["LOG_FILE"]
+sources = [
+    "src/storage/log.cpp",
+    "src/storage/log_format.cpp",
+    "src/storage/log_ring.cpp",
+    "src/storage/log_store.cpp",
+    "src/commands/log_commands.cpp",
+    "src/web/log_page.cpp",
+]
+
+[part.rf2]
+kind = "feature"
+defines = ["RF2"]
+
+# A clock chip. Not yet a fact of the profile, so the product names it.
+[part.pcf85063]
+kind = "feature"
+defines = ["PCF85063"]
+sources = ["src/drivers/pcf85063.cpp"]
+
+[part.buoy]
+kind = "role"
+defines = ["BUOY"]
+
+# ---- displays ------------------------------------------------------------------------
+# A product names a panel; the rest comes along.
+
+[part.display]
+kind = "driver"
+requires = ["panel"]
+sources = [
+    "src/display/compass.cpp",
+    "src/display/fonts.cpp",
+    "src/display/popup.cpp",
+    "src/display/queue.cpp",
+    "src/display/screens/",
+]
+
+[part.oled]
+kind = "driver"
+requires = ["display"]
+defines = ["OLED"]
+
+[part.ssd1306]
+kind = "driver"
+requires = ["oled"]
+provides = ["panel"]
+
+[part.ssd1306_72x40]
+kind = "driver"
+requires = ["oled"]
+provides = ["panel"]
+defines = ["SSD1306_72x40"]
+
+[part.sh1106]
+kind = "driver"
+requires = ["oled"]
+provides = ["panel"]
+defines = ["SH1106"]
+libs = ["aki237/Adafruit_ESP32_SH1106 @ ^1.0.2"]
+
+[part.st7735]
+kind = "driver"
+requires = ["display"]
+provides = ["panel"]
+defines = ["ST7735_160x80"]
+libs = ["adafruit/Adafruit ST7735 and ST7789 Library@^1.10.4"]
+# The library asks for arduino-libraries/SD, which does not build for the ESP32. Ignoring
+# that name drops the SD library of the core too.
+lib_ignore = ["SD"]
+conflicts = ["sd"]
+
+[part.nv3022b3]
+kind = "driver"
+requires = ["st7735"]
+defines = ["NV3022B3"]
+
+# ---- what a board profile tells ------------------------------------------------------
+
+[part.axp2101]
+kind = "driver"
+board = "FW_HAS_AXP2101"
+board_only = true
+provides = ["pmu"]
+sources = ["src/sensors/i2c/axp2101.cpp"]
+lib_dirs = ["./lib_extra/XPowersLib"]
+
+[part.axp152]
+kind = "driver"
+board = "FW_HAS_AXP152"
+board_only = true
+provides = ["pmu"]
+lib_dirs = ["./lib_extra/XPowersLib"]
+
+[part.ip5306]
+kind = "driver"
+board = "FW_HAS_IP5306"
+board_only = true
+sources = ["src/drivers/ip5306.cpp"]
+
+[part.encoder]
+kind = "driver"
+board = "FW_HAS_ENCODER"
+board_only = true
+sources = ["src/app/encoder.cpp"]
+
+[part.fan]
+kind = "driver"
+board = "FW_HAS_FAN"
+board_only = true
+sources = ["src/sensors/fan.cpp"]
+
+# A product also names it where its env gives the pin with -DSTRIP_PIN.
+[part.pixels]
+kind = "driver"
+board = "FW_HAS_PIXELS"
+libs = ["adafruit/Adafruit NeoPixel@^1.11.0"]
+
+# ---- sensors -------------------------------------------------------------------------
+
+[part.adc]
+kind = "sensor"
+ports = ["PORT_ADC"]
+address = "pin"
+sources = ["src/sensors/adc.cpp"]
+header = "sensors/adc.h"
+symbol = "fw::sensor::readAdc"
+
+[part.pulse]
+kind = "sensor"
+ports = ["PORT_CNT_0", "PORT_CNT_1"]
+address = "pin"
+sources = ["src/sensors/pulse.cpp", "src/sensors/pulse_plan.cpp"]
+header = "sensors/pulse.h"
+symbol = "fw::sensor::readPulse"
+
+[part.logic]
+kind = "sensor"
+ports = ["PORT_LOGIC"]
+address = "pin"
+sources = ["src/sensors/logic.cpp"]
+header = "sensors/local_inputs.h"
+symbol = "fw::sensor::readLogic"
+
+[part.gnss_sensor]
+kind = "sensor"
+requires = ["gnss"]
+ports = ["PORT_SAT_NUM", "PORT_SAT_HDOP"]
+address = "unused"
+sources = ["src/sensors/gnss.cpp"]
+header = "sensors/local_inputs.h"
+symbol = "fw::sensor::readGnss"
+
+[part.battery]
+kind = "sensor"
+ports = ["PORT_BATTERY"]
+address = "unused"
+sources = ["src/sensors/battery.cpp"]
+header = "sensors/local_inputs.h"
+symbol = "fw::sensor::readBattery"
+
+[part.cpu_temperature]
+kind = "sensor"
+ports = ["PORT_CPU_TEMP"]
+address = "unused"
+sources = ["src/sensors/cpu_temperature.cpp"]
+header = "sensors/local_inputs.h"
+symbol = "fw::sensor::readCpuTemperature"
+
+# Plain registers, and the transport of the Modbus modules below.
+[part.modbus]
+kind = "sensor"
+ports = ["PORT_MODBUS_16", "PORT_MODBUS_32"]
+address = "register"
+sources = ["src/sensors/modbus.cpp"]
+libs = ["4-20ma/ModbusMaster@^2.0.1"]
+header = "sensors/modbus.h"
+symbol = "fw::sensor::modbusQuery"
+
+[part.m701]
+kind = "sensor"
+requires = ["modbus"]
+ports = ["PORT_M701"]
+address = "unit"
+sources = ["src/sensors/modbus/m701.cpp"]
+header = "sensors/modbus.h"
+symbol = "fw::sensor::m701"
+
+[part.m702]
+kind = "sensor"
+requires = ["modbus"]
+ports = ["PORT_M702"]
+address = "unit"
+sources = ["src/sensors/modbus/m702.cpp"]
+header = "sensors/modbus.h"
+symbol = "fw::sensor::m702"
+
+[part.pzem]
+kind = "sensor"
+requires = ["modbus"]
+ports = ["PORT_PZEM"]
+address = "unit"
+sources = ["src/sensors/modbus/pzem.cpp"]
+header = "sensors/modbus.h"
+symbol = "fw::sensor::pzem"
+
+[part.bme280]
+kind = "sensor"
+ports = ["PORT_BME280_I2C0", "PORT_BME280_I2C1"]
+address = "i2c"
+sources = ["src/sensors/i2c/bme280.cpp"]
+libs = ["adafruit/Adafruit BME280 Library@^2.2.4"]
+header = "sensors/i2c/bme280.h"
+symbol = "fw::sensor::bme280"
+
+[part.bmp280]
+kind = "sensor"
+ports = ["PORT_BMP280_I2C0", "PORT_BMP280_I2C1"]
+address = "i2c"
+sources = ["src/sensors/i2c/bmp280.cpp"]
+libs = ["adafruit/Adafruit BMP280 Library@^2.6.8"]
+header = "sensors/i2c/bmp280.h"
+symbol = "fw::sensor::bmp280"
+
+[part.ccs811]
+kind = "sensor"
+ports = ["PORT_CCS811_I2C0", "PORT_CCS811_I2C1"]
+address = "i2c"
+sources = ["src/sensors/i2c/ccs811.cpp"]
+libs = ["adafruit/Adafruit CCS811 Library@^1.1.3"]
+header = "sensors/i2c/ccs811.h"
+symbol = "fw::sensor::ccs811"
+
+[part.si7021]
+kind = "sensor"
+ports = ["PORT_SI7021_I2C0", "PORT_SI7021_I2C1"]
+address = "fixed"
+sources = ["src/sensors/i2c/si7021.cpp"]
+libs = ["adafruit/Adafruit Si7021 Library@^1.5.3"]
+header = "sensors/i2c/si7021.h"
+symbol = "fw::sensor::Si7021Driver"
+
+[part.ina219]
+kind = "sensor"
+ports = ["PORT_INA219_I2C0", "PORT_INA219_I2C1"]
+address = "fixed"
+sources = ["src/sensors/i2c/ina219.cpp"]
+libs = ["adafruit/Adafruit INA219 @ ^1.2.3"]
+header = "sensors/i2c/ina219.h"
+symbol = "fw::sensor::Ina219Driver"
+
+[part.sht]
+kind = "sensor"
+ports = ["PORT_SHT_I2C0", "PORT_SHT_I2C1"]
+address = "probed"
+sources = [
+    "src/sensors/i2c/sht.cpp",
+    "src/sensors/i2c/sht_profile.cpp",
+    "src/sensors/i2c/sht2x.cpp",
+    "src/sensors/i2c/sht3x.cpp",
+    "src/sensors/i2c/sht4x.cpp",
+    "src/sensors/i2c/shtc1.cpp",
+]
+header = "sensors/i2c/sht.h"
+symbol = "fw::sensor::sht"
+
+[part.aht20]
+kind = "sensor"
+ports = ["PORT_AHT20_I2C0", "PORT_AHT20_I2C1"]
+address = "fixed"
+sources = ["src/sensors/i2c/aht20.cpp"]
+header = "sensors/i2c/aht20.h"
+symbol = "fw::sensor::aht20"
+
+[part.mcp342x]
+kind = "sensor"
+ports = ["PORT_MCP342x_I2C0"]
+address = "channel"
+sources = ["src/sensors/i2c/mcp342x.cpp"]
+libs = ["stevemarple/MCP342x @ ^1.0.4"]
+header = "sensors/i2c/mcp342x.h"
+symbol = "fw::sensor::mcp342x"
+
+[part.ads1115]
+kind = "sensor"
+ports = ["PORT_ADS1115_I2C0", "PORT_ADS1115_I2C1"]
+address = "channel"
+sources = ["src/sensors/i2c/ads1115.cpp"]
+header = "sensors/i2c/ads1115.h"
+symbol = "fw::sensor::ads1115"

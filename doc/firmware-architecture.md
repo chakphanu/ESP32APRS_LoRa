@@ -2,6 +2,8 @@
 
 ## จุดเริ่มอ่านหลังแยก domain
 
+การเลือก feature และ driver ต่อ product ดู [product line](firmware-product-line.md)
+
 `src/main.cpp` เป็นจุดประกอบระบบ เริ่มอ่านจาก `setup()` เมื่อตรวจ startup และ
 `loop()` เมื่อตรวจงานตามเวลา การนิยาม object ที่มี constructor หรือข้อมูลที่อยู่ใน RTC
 อาจยังอยู่ในไฟล์นี้เพื่อคงลำดับการเริ่มต้น ให้ตามไปดูการใช้งานที่โมดูลเจ้าของ
@@ -300,12 +302,13 @@ loop ต่อ byte หลังตรวจ assembly แล้ว รักษ�
 1. `if constexpr` กับค่าใน `include/core/features.h` (`fw::feature`), `include/core/chip.h` (`fw::chip`),
    `include/display/present.h` (`fw::display`) และ `include/board/profile.h` (`hasFan`, `hasEncoder`, `hasIp5306`, profile)
 2. field ของ config มีครบทุก env ตารางกรองแถวตอนคอมไพล์ด้วย `include/core/table.h`
-3. ไฟล์ทั้งไฟล์ของ feature: `tools/build_parts.py` ไม่คอมไพล์เมื่อไม่มี flag โดย flag ใน `platformio.ini` เป็นต้นทางเดียว
+3. ไฟล์ทั้งไฟล์ของ feature: `tools/build_parts.py` ไม่คอมไพล์เมื่อแผนของ env ไม่มีชิ้นส่วนนั้น แผนมาจาก
+   `custom_*` ใน `platformio.ini` กับ `product/catalog.toml` ดู [product line](firmware-product-line.md)
    ไฟล์ของชิ้นส่วนที่ board profile บอก (`FW_HAS_...`, `FW_IS_BUOY`) ยังมี guard ทั้งไฟล์ เพราะถ้าคอมไพล์ไว้เฉย ๆ
    gc-sections ตัดโค้ดออกได้แต่ unwind table และข้อความของไฟล์ยังติดไปใน image ทั้งนี้ feature ที่ปิดต้องไม่เพิ่มโค้ด
    library, global constructor หรือ buffer ให้ env นั้น string ของ config ที่เป็นของ feature นั้นจึงเหลือ 1 ไบต์
 4. API ที่ต่างตามชิป: header เดียวต่อเรื่อง เช่น `include/board/sleep_wake.h`, `src/commands/bt_port.h`
-5. เลือกบอร์ด: `-DFW_BOARD=<ชื่อ>` ชี้ไฟล์ใน `include/board/profiles/` ตรง ๆ
+5. เลือกบอร์ด: `custom_board = <ชื่อ>` ชี้ไฟล์ใน `include/board/profiles/` ตรง ๆ (build ส่งเป็น `FW_BOARD`)
 
 ชั้นทั่วไปไม่รู้จัก feature: `ExternalUart` ส่งจาก `main.cpp` ให้ `initUarts()` และ `tests/domain_layout` ห้าม `src/bus` เอ่ยถึงโมเด็ม
 รวมทั้งจำกัดจำนวนเงื่อนไขของแต่ละ key ไม่ให้เพิ่ม

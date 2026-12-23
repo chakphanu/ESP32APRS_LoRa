@@ -73,22 +73,53 @@ See the [firmware architecture and module ownership guide (Thai)](doc/firmware-a
 8. Click (→) to upload firmware and reboot again
 9. After reboot display monitor and reconfig
 
+## Products and boards
+
+An environment in `platformio.ini` is a product. Its options say what goes into the firmware,
+and `product/catalog.toml` says which macros, libraries and sources each part needs. Do not put
+`-D` flags of a feature into `build_flags` or its libraries into `lib_deps`; the build stops
+with a message when a flag of the catalog is there.
+
+| Option | Meaning |
+|---|---|
+| `custom_board` | A header of `include/board/profiles`, without `.h`. Required. |
+| `custom_features` | For example `log sh1106 bluetooth ppp`. `-vpn` leaves out what is on by default. |
+| `custom_sensors` | `all` (the default), `none`, names, or `all -name`. |
+| `custom_firmware_name` | The start of the file name. Without it: the name of the environment. |
+| `custom_shipping` | `no` keeps the binary out of the release folder and leaves `version.json` alone. |
+
+To see why each part is in or out, and what the build gets from it:
+
+```sh
+python3 tools/product.py explain ht-ct62
+```
+
+The libraries of a product are installed by its first build, or when an IDE indexes it, not by
+`pio pkg install`. A later build needs no network. `tests/product/reduced.ini` is a product with
+one I2C sensor that is not shipped:
+
+```sh
+python3 tools/product.py explain reduced_sensors -c tests/product/reduced.ini
+pio run -c tests/product/reduced.ini -e reduced_sensors
+```
+
+It does not build yet: shared sensor code still asks for every driver.
+
 ## Building for another board
 
-An environment in `platformio.ini` names its board with `-DFW_BOARD=<name>`, such as
-`-DFW_BOARD=ht_ct62`, and the firmware takes the profile `include/board/profiles/<name>.h`.
-The profile has its name, the pins that the maker has wired, the radio chip and the parts that
-need code of their own (`FW_HAS_...`). No file asks for the name of a board;
-`tests/domain_layout` checks it. For a board that is not in the list, choose one of these ways:
+The board profile `include/board/profiles/<name>.h` has the name of the board, the pins that the
+maker has wired, the radio chip and the parts that need code of their own (`FW_HAS_...`). No
+file asks for the name of a board; `tests/domain_layout` checks it. For a board that is not in
+the list, choose one of these ways:
 
-- Add `-DFW_BOARD=own_board` to the `build_flags` of your environment. Nothing is known about
-  the board then, the radio starts off, and you set the pins on the web page.
+- Set `custom_board = own_board` in your environment. Nothing is known about the board then,
+  the radio starts off, and you set the pins on the web page.
 - Copy the profile that is closest to `include/board/profiles/<your_board>.h`, change it, and
-  use `-DFW_BOARD=<your_board>` in your environment. To add the board for everybody, also add
-  it to the lists in `tests/board_profile/test.py` and `tests/radio_drive/boards.py`.
+  set `custom_board = <your_board>`. To add the board for everybody, also add it to the lists
+  in `tests/product/test.py`, `tests/board_profile/test.py` and `tests/radio_drive/boards.py`.
 
-An environment of your own with a flag such as `-DHT_CT62` from an older version must now use
-`-DFW_BOARD=ht_ct62`; the build stops with a message until it does.
+An environment of your own from an older version, with flags such as `-DFW_BOARD=ht_ct62`,
+`-DHT_CT62` or `-DPPPOS`, moves to these options. The build stops with a message until it does.
 
 ## KISS frame format
 
@@ -119,8 +150,8 @@ writes), which would make those operations unsafe.
 
 ## PPP (4G/LTE modem) teardown fix
 
-The `lora-tracker` and `ht-ct62` environments use the patched copy in
-`lib_extra/PPP` via `lib_deps`. In Arduino-ESP32 3.1.3,
+The `lora-tracker`, `ht-ct62` and `ht-ct62-buoy` environments use the patched copy in
+`lib_extra/PPP`. In Arduino-ESP32 3.1.3,
 `PPPClass::end()` destroys the `esp_netif` **before**
 calling `esp_modem_destroy()`. When PPP is restarted at runtime (for example
 after `taskNetwork()` reports `PPP Ping Fail!`), a `NETIF_PPP_STATUS` event
@@ -137,9 +168,8 @@ this order, so the newer environments use the framework's own PPP library
 to match its `esp_modem` API. Keep the 3.1.3 copy outside `lib/` so it does
 not override the framework library in those builds.
 
-When adding a PPP environment on Arduino-ESP32 3.1.3, include
-`symlink://lib_extra/PPP` in its `lib_deps`. The other PPP environments
-use pioarduino 55.03.36 (Arduino-ESP32 3.3.6).
+`custom_features = ppp` takes that copy on Arduino-ESP32 3.1.3 by itself. The other PPP
+environments use pioarduino 55.03.36 (Arduino-ESP32 3.3.6).
 When upgrading, check the modem API and the teardown order again.
 `PPPOS_Start()` also keeps a 30 second minimum interval between restarts.
 
@@ -158,16 +188,16 @@ python3 tests/ppp/check.py t_beam_s3_1w
 
 The firmware is built with `-Os`, `-ffunction-sections`, `-fdata-sections` and
 `-Wl,--gc-sections`, so unused code is already removed. If you need more free
-flash (for example on 4MB boards that keep two OTA partitions), the following
-optional build flags can be added to an environment in `platformio.ini`:
+flash (for example on 4MB boards that keep two OTA partitions), change the
+`custom_features` of an environment in `platformio.ini`:
 
-| Build flag / change | Approx. saving on ESP32-C3 | What is removed |
+| Change | Approx. saving on ESP32-C3 | What is removed |
 |---|---|---|
-| `-DNO_WIREGUARD` | 70KB+ | WireGuard VPN client (`esp_wireguard` + libsodium) and its web page |
-| remove `-DPPPOS` | 46KB | PPP over serial (GSM/4G modem) support and `esp_modem` |
+| add `-vpn` | 70KB+ | WireGuard VPN client (`esp_wireguard` + libsodium) and its web page |
+| remove `ppp` | 46KB | PPP over serial (GSM/4G modem) support and `esp_modem` |
 | One radio family only | up to 30KB | Unused RadioLib SX126x/SX127x/SX128x drivers |
 
-The `ht-ct62` environment already sets `-DNO_WIREGUARD`. OTA-by-URL and the
+OTA-by-URL and the
 remote version check use a small built-in HTTP GET client, therefore only
 `http://` URLs are supported (HTTPS is not available in these trimmed builds).
 

@@ -1,38 +1,52 @@
-# Leaves the source files of a part out of a build whose flags do not ask for it, so that the
-# files need no condition of their own. The -D flags of platformio.ini stay the only choice.
+# Gives the plan of tools/product.py for this env to PlatformIO: the macros, the libraries,
+# and the sources that no part of the plan asks for.
 import os
+import sys
 
 Import("env")
 
-DISPLAY = ("OLED", "ST7735_160x80")
+ROOT = env.subst("$PROJECT_DIR")
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+sys.dont_write_bytecode = True
+import product  # noqa: E402
 
-# Files and folders (with a final slash), and the flags of which one builds them.
-PARTS = (
-    (DISPLAY, ("src/display/compass.cpp", "src/display/fonts.cpp", "src/display/popup.cpp",
-               "src/display/queue.cpp", "src/display/screens/")),
-    (("BLUETOOTH",), ("src/commands/bt.cpp",)),
-    (("LOG_FILE",), ("src/storage/log.cpp", "src/storage/log_format.cpp",
-                     "src/storage/log_ring.cpp", "src/storage/log_store.cpp")),
-    (("MQTT",), ("src/network/mqtt.cpp", "src/settings/mqtt.cpp")),
-    (("PPPOS",), ("src/network/ppp.cpp", "src/network/ppp_link.cpp")),
-    (("SDCARD",), ("src/storage/sd.cpp",)),
-)
+try:
+    catalog = product.load_catalog(os.path.join(ROOT, "product/catalog.toml"))
+    product.check_project(catalog, ROOT)
+    plan = product.plan_of(catalog, env["PIOENV"],
+                           product.options_from(lambda name: env.GetProjectOption(name, "")), ROOT)
+except (product.CatalogError, product.ProductError) as error:
+    sys.stderr.write("Error: %s\n" % error)
+    env.Exit(1)
 
-# A renamed file must not slip into every build.
-for _, paths in PARTS:
-    for path in paths:
-        if not os.path.exists(os.path.join(env.subst("$PROJECT_DIR"), path)):
-            raise SystemExit("build_parts.py: no such file or folder: " + path)
+product.generate(catalog, plan, env.subst("$BUILD_DIR/generated"))
+env["FIRMWARE_NAME"] = plan.firmware_name
+env["FIRMWARE_SHIPPING"] = plan.shipping
+# Before anything clones env: the framework and the libraries read these macros too.
+env.Append(CPPDEFINES=[tuple(define.split("=", 1)) if "=" in define else define for define in plan.defines])
+
+# The library finder reads these from the config after the pre scripts, and installs what
+# is missing. What an env of a user lists itself stays.
+own = env.GetProjectOption("lib_deps", [])
+kept = {product.lib_name(spec) for spec in own}
+for option, values in (("lib_deps", plan.libs), ("lib_extra_dirs", plan.lib_dirs),
+                       ("lib_ignore", [name for name in plan.lib_ignore if name not in kept])):
+    merged = list(dict.fromkeys([*env.GetProjectOption(option, []), *values]))
+    if merged:
+        env.GetProjectConfig().set("env:" + env["PIOENV"], option, merged)
+
+# A link that an earlier platform of the env left behind would hide the framework library.
+for name in plan.other_links:
+    link = os.path.join(env.subst("$PROJECT_LIBDEPS_DIR"), env["PIOENV"], name + ".pio-link")
+    if os.path.isfile(link):
+        os.remove(link)
 
 
 def left_out(build_env, node):
-    defines = {str(item[0] if isinstance(item, (list, tuple)) else item)
-               for item in build_env.get("CPPDEFINES", [])}
-    source = node.srcnode().get_abspath().replace(os.sep, "/")
-    for flags, paths in PARTS:
-        for path in paths:
-            if (("/" + path) in source if path.endswith("/") else source.endswith("/" + path)):
-                return node if defines.intersection(flags) else None
+    path = os.path.relpath(node.srcnode().get_abspath(), ROOT).replace(os.sep, "/")
+    for source in plan.excluded:
+        if path.startswith(source) if source.endswith("/") else path == source:
+            return None
     return node
 
 
