@@ -159,7 +159,8 @@ bool claimSleepCheck(uint32_t &nextCheck)
 {
     uint32_t expected = timeSleep.load();
     const uint32_t now = millis();
-    if (now <= expected)
+    // Signed difference: a deadline next to UINT32_MAX must not be missed at the wrap.
+    if (static_cast<int32_t>(now - expected) <= 0)
         return false;
     nextCheck = now + 1000;
     // A tracker transmission may postpone this check from another task.
