@@ -405,13 +405,16 @@ void setup()
     sendGnssBootCommand();
     fw::power::initActivity(millis(), config.pwr_stanby_delay);
 
+    // Before the tasks: the first attachInterrupt() decides which core serves all
+    // GPIO interrupts. With an encoder that is this core, the radio's too.
+    startEncoder();
+
     startBootTasks();
 
     pinMode(BOOT_PIN, INPUT_PULLUP);
     // esp_task_wdt_add(taskAPRSPollHandle);
     //  esp_task_wdt_add(NULL);
     //  esp_task_wdt_status(NULL);
-    startEncoder();
 
     initMaintenanceTimers();
 
