@@ -16,6 +16,7 @@
 #include "igate.h"
 #include "intervals.h"
 #include "message.h"
+#include "millis_timer.h"
 #include "network/aprs_is.h"
 #include "network/mqtt.h"
 #include "position_read.h"
@@ -43,9 +44,9 @@ long timeAprs;
 unsigned long timerAPRS;
 unsigned long timerAPRS_old;
 uint32_t timeSlot;
-unsigned long WxInterval;
-unsigned long WxIntervalAvg = 0;
-unsigned long msgInterval;
+// Every schedule counts the elapsed time, so it goes on across the wrap of millis(), and one
+// that was off for weeks is due at once.
+static MillisTimer weatherTimer, weatherAverageTimer;
 int trkTlmInvCount = 0;
 int igateTlmInvCount = 0;
 int digiTlmInvCount = 0;
@@ -126,7 +127,7 @@ void weatherCycle(char *sts)
     }
     if (attempt.length)
     {
-        WxInterval = millis() + (plan.interval * 1000);
+        weatherTimer.restart(millis(), plan.interval * 1000);
         Sleep_Activate &= ~ACTIVATE_WX;
         fw::power::noteStandbyActivity(5000);
         log_d("WX_REPORT: %s", frame->text);
@@ -187,12 +188,9 @@ void reportAgain(uint8_t reports) { reportRequests |= reports; }
 void taskAPRS(void *pvParameters)
 {
     char sts[50];
-    unsigned long tickInterval = 0;
-    unsigned long DiGiInterval = 0;
-
-    unsigned long igateSTSInterval = 0;
-    unsigned long digiSTSInterval = 0;
-    unsigned long trkSTSInterval = 0;
+    MillisTimer tickTimer, igateTimer, digiTimer;
+    MillisTimer igateStatusTimer, digiStatusTimer, trackerStatusTimer;
+    MillisTimer messageTimer, telemetryNamesTimer, telemetryTimer;
 
     log_d("Task APRS has been start");
 
@@ -209,7 +207,7 @@ void taskAPRS(void *pvParameters)
     timeAprs = 0;
     timeSlot = millis();
 
-    msgInterval = millis() + 30000;
+    messageTimer.restart(millis(), 30000);
 
     tx_interval = fw::aprs::trackerInterval();
     reportAgain(AllReports);
@@ -218,12 +216,12 @@ void taskAPRS(void *pvParameters)
     if (!tnc2.reserve(fw::aprs::tnc2Capacity))
         log_w("TNC2 reserve failed, growing the buffer on demand");
     AFSKInitAct = true;
-    WxIntervalAvg = millis() + (600 * 1000);
-    WxInterval = millis() + (fw::aprs::weatherInterval() * 1000);
+    weatherAverageTimer.restart(millis(), 600 * 1000);
+    weatherTimer.restart(millis(), fw::aprs::weatherInterval() * 1000);
     log_d("Task APRS init susses....");
     for (;;)
     {
-        long now = millis();
+        const uint32_t now = millis();
         // wdtSensorTimer = now;
         time_t timeStamp;
         time(&timeStamp);
@@ -231,31 +229,31 @@ void taskAPRS(void *pvParameters)
         {
             const bool start = (asked & AllReports) == AllReports;
             // A user changes one part after the other.
-            const uint32_t wait = start ? 10000 : 30000, first = millis() + wait;
+            const uint32_t wait = start ? 10000 : 30000, at = millis();
             if (asked & TrackerReports)
             {
                 if (start)
-                    tickInterval = first;
+                    tickTimer.restart(at, wait);
                 tx_counter = tx_interval > wait / 1000 ? tx_interval - wait / 1000 : 0;
-                trkSTSInterval = first + 5000;
+                trackerStatusTimer.restart(at, wait + 5000);
             }
             if (asked & IgateReports)
             {
-                iGatetickInterval = first;
-                igateSTSInterval = first + 5000;
+                igateTimer.restart(at, wait);
+                igateStatusTimer.restart(at, wait + 5000);
             }
             if (asked & DigiReports)
             {
-                DiGiInterval = first;
-                digiSTSInterval = first + 5000;
+                digiTimer.restart(at, wait);
+                digiStatusTimer.restart(at, wait + 5000);
             }
             if ((asked & WeatherReport) && !start)
-                WxInterval = first;
+                weatherTimer.restart(at, wait);
             if (asked & SystemTelemetry)
             {
                 // The names go first, or a receiver shows the new numbers with the old ones.
-                systemTLM.ParmTimeout = millis() + 20000;
-                systemTLM.TeleTimeout = millis() + 30000;
+                telemetryNamesTimer.restart(at, 20000);
+                telemetryTimer.restart(at, 30000);
             }
             // A sequence number that ends with 00 brings the names.
             if (asked & IgateNames)
@@ -265,13 +263,15 @@ void taskAPRS(void *pvParameters)
             if (asked & TrackerNames)
                 TLM_SEQ = (TLM_SEQ + 99) / 100 * 100;
         }
+        if (igateBeaconRequest.exchange(false))
+            igateTimer.restart(millis(), 10000);
         timerAPRS = micros() - timerAPRS_old;
         vTaskDelay(10 / portTICK_PERIOD_MS);
         timerAPRS_old = micros();
 
-        if (now > msgInterval)
+        if (messageTimer.due(now))
         {
-            msgInterval = millis() + config.msg_interval;
+            messageTimer.restart(millis(), config.msg_interval);
             sendAPRSMessageRetry();
         }
         fw::signed_at::service();
@@ -290,18 +290,18 @@ void taskAPRS(void *pvParameters)
             fw::aprs::PassPosition position;
             if (config.trk_sts_interval > 10)
             {
-                if (millis() > trkSTSInterval)
+                if (trackerStatusTimer.due(millis()))
                 {
-                    trkSTSInterval = millis() + (config.trk_sts_interval * 1000);
+                    trackerStatusTimer.restart(millis(), config.trk_sts_interval * 1000);
                     tracker_status(config.trk_status);
                 }
             }
             // A busy GNSS read defers the whole tick to the next pass:
-            // tickInterval, tx_counter and the SmartBeacon state stay as they
+            // tickTimer, tx_counter and the SmartBeacon state stay as they
             // are, as if the tick had not come due yet.
-            if (millis() > tickInterval && (!trackerGps || position.get()))
+            if (tickTimer.due(millis()) && (!trackerGps || position.get()))
             {
-                tickInterval = millis() + 1000;
+                tickTimer.restart(millis(), 1000);
 
                 tx_counter++;
                 // log_d("TRACKER tx_counter=%d\t INTERVAL=%d\n", tx_counter, tx_interval);
@@ -517,16 +517,16 @@ void taskAPRS(void *pvParameters)
         {
             if (config.igate_sts_interval > 10)
             {
-                if (millis() > igateSTSInterval)
+                if (igateStatusTimer.due(millis()))
                 {
-                    igateSTSInterval = millis() + (config.igate_sts_interval * 1000);
+                    igateStatusTimer.restart(millis(), config.igate_sts_interval * 1000);
                     igate_status(config.igate_status);
                 }
             }
             // IGATE Position
             if (config.igate_bcn)
             {
-                if (millis() > iGatetickInterval)
+                if (igateTimer.due(millis()))
                 {
                     StationPosition position{};
                     bool positioned = false;
@@ -558,7 +558,7 @@ void taskAPRS(void *pvParameters)
                     {
                         char telemetryText[fw::aprs::telemetryBase91Capacity];
                         fw::aprs::LineWriter telemetry(telemetryText, sizeof(telemetryText));
-                        iGatetickInterval = millis() + (fw::aprs::igateInterval() * 1000);
+                        igateTimer.restart(millis(), fw::aprs::igateInterval() * 1000);
                         Sleep_Activate &= ~ACTIVATE_IGATE;
                         fw::power::noteStandbyActivity(5000);
                         if (config.igate_tlm_interval > 0)
@@ -614,9 +614,9 @@ void taskAPRS(void *pvParameters)
         {
             if (config.digi_sts_interval > 10)
             {
-                if (millis() > digiSTSInterval)
+                if (digiStatusTimer.due(millis()))
                 {
-                    digiSTSInterval = millis() + (config.digi_sts_interval * 1000);
+                    digiStatusTimer.restart(millis(), config.digi_sts_interval * 1000);
                     digi_status(config.digi_status);
                 }
             }
@@ -626,9 +626,9 @@ void taskAPRS(void *pvParameters)
                 // A missing fix still spends the interval; a busy GNSS read
                 // does not and retries on the next pass.
                 fw::position::PositionData fix{};
-                if (millis() > DiGiInterval && (!config.digi_gps || fw::aprs::readGnss(fix)))
+                if (digiTimer.due(millis()) && (!config.digi_gps || fw::aprs::readGnss(fix)))
                 {
-                    DiGiInterval = millis() + (fw::aprs::digiInterval() * 1000);
+                    digiTimer.restart(millis(), fw::aprs::digiInterval() * 1000);
                     StationPosition position{};
                     bool positioned = false;
                     if (config.digi_gps)
@@ -754,31 +754,31 @@ void taskAPRS(void *pvParameters)
         // Weather
         if (config.wx_en)
         {
-            if (millis() > WxInterval)
+            if (weatherTimer.due(millis()))
             {
                 // Retry in 10 s unless a report was queued.
-                WxInterval = millis() + (10 * 1000);
+                weatherTimer.restart(millis(), 10 * 1000);
                 weatherCycle(sts);
             }
-            if (millis() > WxIntervalAvg)
+            if (weatherAverageTimer.due(millis()))
             {
-                WxIntervalAvg = millis() + (600 * 1000);
+                weatherAverageTimer.restart(millis(), 600 * 1000);
                 if (!publishWeatherAverage())
-                    WxIntervalAvg = millis() + (10 * 1000);
+                    weatherAverageTimer.restart(millis(), 10 * 1000);
             }
         }
 
         if (config.tlm0_en)
         {
-            if (systemTLM.ParmTimeout < millis())
+            if (telemetryNamesTimer.due(millis()))
             {
-                systemTLM.ParmTimeout = millis() + (fw::aprs::telemetryNamesInterval() * 1000);
+                telemetryNamesTimer.restart(millis(), fw::aprs::telemetryNamesInterval() * 1000);
                 sendTelemetry_0_metadata();
             }
 
-            if (systemTLM.TeleTimeout < millis())
+            if (telemetryTimer.due(millis()))
             {
-                systemTLM.TeleTimeout = millis() + (fw::aprs::telemetryInterval() * 1000);
+                telemetryTimer.restart(millis(), fw::aprs::telemetryInterval() * 1000);
                 Sleep_Activate &= ~ACTIVATE_TELEMETRY;
                 fw::power::noteStandbyActivity(5000);
                 if (systemTLM.Sequence >= 999)

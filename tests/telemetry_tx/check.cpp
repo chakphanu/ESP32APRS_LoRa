@@ -9,6 +9,7 @@
 #include <vector>
 #include "../../src/config/factory_intervals.h"
 #include "../../src/config/board_defaults.h"
+#include "millis_timer.h"
 #include "aprs/telemetry.h"
 #include "aprs/telemetry_internal.h"
 #include "aprs/telemetry_frame.h"
@@ -213,6 +214,23 @@ void APRS_sendTNC2Pkt2(uint8_t *data, size_t len, uint32_t)
 }
 #endif
 
+// The two schedules of taskAPRS for the system telemetry.
+static MillisTimer telemetryNamesTimer, telemetryTimer;
+// Milliseconds until the timer is due.
+static uint32_t left(const MillisTimer &timer)
+{
+    uint32_t low = 0, high = 1u << 31;
+    while (low < high)
+    {
+        const uint32_t middle = low + (high - low) / 2;
+        if (timer.due(nowMs + middle))
+            high = middle;
+        else
+            low = middle + 1;
+    }
+    return low;
+}
+
 static void tick()
 {
 #include "tick.inc"
@@ -221,7 +239,8 @@ static void tick()
 // The start of each pass of taskAPRS.
 static std::atomic<uint8_t> reportRequests{0};
 void reportAgain(uint8_t reports) { reportRequests |= reports; }
-static uint32_t tickInterval, trkSTSInterval, iGatetickInterval, igateSTSInterval, DiGiInterval, digiSTSInterval, WxInterval;
+static MillisTimer tickTimer, trackerStatusTimer, igateTimer, igateStatusTimer, digiTimer, digiStatusTimer, weatherTimer;
+static std::atomic<bool> igateBeaconRequest{false};
 static unsigned int tx_counter;
 static void takeReports()
 {
@@ -274,6 +293,7 @@ static void reset(uint8_t mask, unsigned occupied = 0)
     config.tx_timeslot = 100;
 
     systemTLM = {};
+    telemetryNamesTimer = telemetryTimer = MillisTimer(); // Due at once.
     status = statOld = {};
     status.dropCount = statOld.dropCount = 7;
     Sleep_Activate = ACTIVATE_TELEMETRY;
@@ -388,8 +408,8 @@ static void testBurst(uint8_t mask, unsigned occupied)
     CHECK(writeAttempts == 0 && internet.empty() && rf1.empty() && rf2.empty());
     CHECK(fullWarnings == (mask ? 5 - count : 0));
     CHECK(status.dropCount == 7);
-    CHECK(systemTLM.ParmTimeout == before + 3600000);
-    CHECK(systemTLM.TeleTimeout == before + 600000);
+    CHECK(nowMs == before && left(telemetryNamesTimer) == 3600000);
+    CHECK(left(telemetryTimer) == 600000);
     CHECK(fw::power::standbyDeadline() == before + 5000 && !(Sleep_Activate & ACTIVATE_TELEMETRY));
     expectQueued(mask, accepted, occupied);
     // A second scheduler iteration at the same time cannot create a new burst.
@@ -1107,7 +1127,7 @@ static void testSystemAdapter()
 
     caseName = "TLM0 duplicate channel samples once in channel order";
     reset(INET_CHANNEL);
-    systemTLM.ParmTimeout = nowMs + 3600000;
+    telemetryNamesTimer.restart(nowMs, 3600000);
     config.tml0_data_channel[0] = 1;
     config.tml0_data_channel[1] = 1;
     config.tml0_data_channel[2] = 4;
@@ -1297,7 +1317,7 @@ static void testFormatterBuffer()
 
 static void expectTlm0Sample(const char *digits, unsigned int sequence)
 {
-    nowMs = systemTLM.TeleTimeout + 1;
+    nowMs += left(telemetryTimer);
     status.rf2inet += 42;
     status.inet2rf += 7;
     status.digiCount += 3;
@@ -1310,7 +1330,7 @@ static void expectTlm0Sample(const char *digits, unsigned int sequence)
                                + ",042,007,003,009,002,10001000";
     tick();
     CHECK(systemTLM.Sequence == sequence);
-    CHECK(systemTLM.TeleTimeout == before + 600000);
+    CHECK(nowMs == before && left(telemetryTimer) == 600000);
     expectQueued(RF_CHANNEL | INET_CHANNEL, {expected});
     CHECK(rf1.size() == oldRF && internet.size() == oldInet);
     drain();
@@ -1322,8 +1342,8 @@ static void testTlm0Sequence()
 {
     caseName = "T# consecutive sequences";
     reset(RF_CHANNEL | INET_CHANNEL);
-    systemTLM.ParmTimeout = nowMs + 3600000;
-    systemTLM.TeleTimeout = nowMs;
+    telemetryNamesTimer.restart(nowMs, 3600000);
+    telemetryTimer.restart(nowMs, 1);
     systemTLM.Sequence = 997;
     tick();
     CHECK(systemTLM.Sequence == 997 && txIdle());
@@ -1337,8 +1357,8 @@ static void testTlm0Sequence()
     {
         caseName = "T# retained sequence=" + std::to_string(retained);
         reset(RF_CHANNEL | INET_CHANNEL);
-        systemTLM.ParmTimeout = nowMs + 3600000;
-        systemTLM.TeleTimeout = nowMs;
+        telemetryNamesTimer.restart(nowMs, 3600000);
+        telemetryTimer.restart(nowMs, 1);
         systemTLM.Sequence = retained;
         if (retained == 0)
             expectTlm0Sample("001", 1);
@@ -1356,30 +1376,37 @@ static void testReportAgain()
 {
     caseName = "changed settings report again";
     reset(INET_CHANNEL);
+    // Milliseconds until each schedule is due. One that stays untouched keeps 1.
     using Due = std::vector<uint32_t>;
-    const auto restart = [](uint8_t reports) {
-        tickInterval = trkSTSInterval = iGatetickInterval = igateSTSInterval = DiGiInterval = digiSTSInterval = WxInterval = 1;
-        systemTLM.ParmTimeout = systemTLM.TeleTimeout = 1;
+    MillisTimer *const timers[] = {&tickTimer, &trackerStatusTimer, &igateTimer, &igateStatusTimer, &digiTimer,
+                                   &digiStatusTimer, &weatherTimer, &telemetryNamesTimer, &telemetryTimer};
+    const auto restart = [&](uint8_t reports) {
+        for (auto *timer : timers)
+            timer->restart(nowMs, 1);
         tx_interval = 600;
         tx_counter = 7;
         TLM_SEQ = IGATE_TLM_SEQ = DIGI_TLM_SEQ = 41;
         reportAgain(reports);
         takeReports();
-        return Due{tickInterval, trkSTSInterval, iGatetickInterval, igateSTSInterval, DiGiInterval,
-                   digiSTSInterval, WxInterval, uint32_t(systemTLM.ParmTimeout), uint32_t(systemTLM.TeleTimeout)};
+        Due due;
+        for (const auto *timer : timers)
+            due.push_back(left(*timer));
+        return due;
     };
-    const uint32_t at = nowMs;
-    CHECK((restart(AllReports) == Due{at + 10000, at + 15000, at + 10000, at + 15000, at + 10000, at + 15000, 1, at + 20000, at + 30000}));
+    CHECK((restart(AllReports) == Due{10000, 15000, 10000, 15000, 10000, 15000, 1, 20000, 30000}));
     CHECK(tx_counter == 590 && TLM_SEQ == 41);
-    CHECK((restart(TrackerReports) == Due{1, at + 35000, 1, 1, 1, 1, 1, 1, 1}) && tx_counter == 570);
-    CHECK((restart(IgateReports) == Due{1, 1, at + 30000, at + 35000, 1, 1, 1, 1, 1}) && tx_counter == 7);
-    CHECK((restart(DigiReports) == Due{1, 1, 1, 1, at + 30000, at + 35000, 1, 1, 1}));
-    CHECK((restart(WeatherReport) == Due{1, 1, 1, 1, 1, 1, at + 30000, 1, 1}));
-    CHECK((restart(SystemTelemetry) == Due{1, 1, 1, 1, 1, 1, 1, at + 20000, at + 30000}));
+    CHECK((restart(TrackerReports) == Due{1, 35000, 1, 1, 1, 1, 1, 1, 1}) && tx_counter == 570);
+    CHECK((restart(IgateReports) == Due{1, 1, 30000, 35000, 1, 1, 1, 1, 1}) && tx_counter == 7);
+    CHECK((restart(DigiReports) == Due{1, 1, 1, 1, 30000, 35000, 1, 1, 1}));
+    CHECK((restart(WeatherReport) == Due{1, 1, 1, 1, 1, 1, 30000, 1, 1}));
+    CHECK((restart(SystemTelemetry) == Due{1, 1, 1, 1, 1, 1, 1, 20000, 30000}));
     CHECK(restart(IgateNames) == Due(9, 1) && IGATE_TLM_SEQ == 100 && TLM_SEQ == 41 && DIGI_TLM_SEQ == 41);
     CHECK(restart(DigiNames) == Due(9, 1) && DIGI_TLM_SEQ == 100 && IGATE_TLM_SEQ == 41);
     CHECK(restart(TrackerNames) == Due(9, 1) && TLM_SEQ == 100 && DIGI_TLM_SEQ == 41);
     CHECK(restart(0) == Due(9, 1));
+    // A login to APRS-IS brings the position of the IGate forward, whatever was asked.
+    igateBeaconRequest = true;
+    CHECK((restart(IgateReports) == Due{1, 1, 10000, 35000, 1, 1, 1, 1, 1}) && !igateBeaconRequest);
     // A short interval does not wrap, and a number that brings its names already stays.
     tx_interval = 5;
     TLM_SEQ = 200;
@@ -1392,8 +1419,8 @@ static void testReportAgain()
     caseName = "names go out before the first new number";
     reset(INET_CHANNEL);
     config.tlm0_info_interval = 3600;
-    systemTLM.ParmTimeout = nowMs + 3000000;
-    systemTLM.TeleTimeout = nowMs + 3000;
+    telemetryNamesTimer.restart(nowMs, 3000000);
+    telemetryTimer.restart(nowMs, 3000);
     Lines sent;
     std::vector<unsigned> seconds;
     for (unsigned second = 0; second < 100; ++second)
@@ -1415,7 +1442,8 @@ static void testReportAgain()
             }
         nowMs += 1000;
     }
-    CHECK((seconds == std::vector<unsigned>{31, 31, 31, 31, 41}));
+    // A schedule is due at its deadline, here on a whole second.
+    CHECK((seconds == std::vector<unsigned>{30, 30, 30, 30, 40}));
     CHECK(sent.size() == 5 && sent[0].find("PARM.Battery,") != std::string::npos && sent[4].find(":T#") != std::string::npos);
     finishCase();
 }

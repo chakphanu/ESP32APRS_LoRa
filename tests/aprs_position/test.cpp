@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 #include "main.h"
+#include "millis_timer.h"
 #include "aprs/beacon.h"
 #include "aprs/intervals.h"
 #include "aprs/position.h"
@@ -27,7 +28,7 @@ time_t lastTimeStamp;
 uint16_t TLM_SEQ, IGATE_TLM_SEQ, DIGI_TLM_SEQ;
 int trkTlmInvCount, igateTlmInvCount, digiTlmInvCount;
 uint8_t Sleep_Activate;
-static unsigned long tickInterval, trkSTSInterval, DiGiInterval;
+static MillisTimer tickTimer, trackerStatusTimer, igateTimer, digiTimer;
 static uint32_t nowMs;
 static time_t nowSec;
 static char sts[80];
@@ -171,8 +172,8 @@ static void reset()
     SB_HEADING = last_heading = 0;
     nowMs = 1000;
     nowSec = 1700000000;
-    tickInterval = nowMs;
-    trkSTSInterval = iGatetickInterval = DiGiInterval = 0;
+    tickTimer.restart(nowMs, 1); // Due from the next millisecond on.
+    trackerStatusTimer = igateTimer = digiTimer = MillisTimer();
     trkTlmInvCount = igateTlmInvCount = digiTlmInvCount = 0;
     TLM_SEQ = IGATE_TLM_SEQ = DIGI_TLM_SEQ = 0;
     copies = activities = 0;
@@ -196,10 +197,26 @@ static void reset()
     publishFix(fix);
 }
 
+// The deadline of a schedule, as the recorded trace shows it: 0 for one that was never
+// started, and the time of the reset for the tick that did not run.
+static unsigned long deadline(const MillisTimer &timer)
+{
+    uint32_t low = 0, high = 1u << 31;
+    while (low < high)
+    {
+        const uint32_t middle = low + (high - low) / 2;
+        if (timer.due(nowMs + middle))
+            high = middle;
+        else
+            low = middle + 1;
+    }
+    return low == 0 ? 0 : low == 1 ? nowMs : nowMs + low;
+}
+
 static void emit(const char *name)
 {
-    printf("%s:%lu:%lu:%lu:%u:%u:%u:%d:%u:%u\n", name, tickInterval,
-           iGatetickInterval, DiGiInterval, tx_counter, tx_interval,
+    printf("%s:%lu:%lu:%lu:%u:%u:%u:%d:%u:%u\n", name, deadline(tickTimer),
+           deadline(igateTimer), deadline(digiTimer), tx_counter, tx_interval,
            unsigned(SB_SPEED), SB_HEADING, unsigned(EVENT_TX_POSITION), activities);
     for (const auto &packet : packets)
     {
@@ -264,7 +281,7 @@ static void stableReports()
 
     reset();
     config.trk_smartbeacon = true;
-    tickInterval = nowMs - 1;
+    tickTimer.restart(nowMs, 0);
     tx_counter = 61;
     trackerTick();
     emit("tracker-smartbeacon-due");
@@ -274,7 +291,7 @@ static void stableReports()
     {
         reset();
         config.trk_smartbeacon = true;
-        tickInterval = nowMs - 1;
+        tickTimer.restart(nowMs, 0);
         fix = publication.value;
         fix.quality = quality;
         publishFix(fix);
@@ -291,14 +308,14 @@ static void stableReports()
     config.igate_timestamp = true;
     strcpy(config.igate_object, "IGATE");
     igateTick();
-    assert(iGatetickInterval == nowMs + 30000);
+    assert(deadline(igateTimer) == nowMs + 30000);
     assert(packets.size() == 1 && logs.size() == 1);
     emit("igate-timestamp");
 
     reset();
     config.digi_timestamp = true;
     digiTick();
-    assert(DiGiInterval == nowMs + 40000);
+    assert(deadline(digiTimer) == nowMs + 40000);
     assert(packets.size() == 1 && logs.size() == 1);
     emit("digi-timestamp");
 
@@ -314,7 +331,7 @@ static void stableReports()
     publishFix(fix);
     igateTick();
     digiTick();
-    assert(iGatetickInterval == 0 && DiGiInterval == nowMs + 40000);
+    assert(deadline(igateTimer) == 0 && deadline(digiTimer) == nowMs + 40000);
     assert(packets.empty() && logs.empty());
     emit("invalid-igate-digi");
 
@@ -344,7 +361,7 @@ struct TrackerState {
 
     static TrackerState now()
     {
-        return {tickInterval, iGatetickInterval, DiGiInterval, tx_counter, tx_interval,
+        return {deadline(tickTimer), deadline(igateTimer), deadline(digiTimer), tx_counter, tx_interval,
                 SB_SPEED, SB_SPEED_OLD, SB_HEADING, last_heading, EVENT_TX_POSITION,
                 LastLat, LastLng, lastTimeStamp, trkTlmInvCount, TLM_SEQ, Sleep_Activate,
                 ::activities};
@@ -374,7 +391,7 @@ static void busyDefers()
             config.trk_mice_type = gpsMode ? 8 : 1;
             // A fixed tracker tick needs no GNSS; keep it idle so only the
             // beacon waits on the read.
-            tickInterval = gpsMode ? nowMs - 1 : nowMs;
+            tickTimer.restart(nowMs, gpsMode ? 0 : 1);
             tx_counter = 70;
             SB_SPEED = SB_SPEED_OLD = 40;
             SB_HEADING = last_heading = 10;
@@ -395,7 +412,7 @@ static void busyDefers()
             trackerTick();
             assert(copies == 3 && packets.size() == 1 && logs.size() == 1);
             assert(EVENT_TX_POSITION == 0 && tx_counter == 0);
-            assert(tickInterval == (gpsMode ? nowMs + 1000 : nowMs));
+            assert(deadline(tickTimer) == (gpsMode ? nowMs + 1000 : nowMs));
             if (!gpsMode)
             {
                 // Mic-E altitude 42 m from the publication (base 91 of
@@ -411,7 +428,7 @@ static void busyDefers()
             config.trk_mice_type = gpsMode ? 8 : 1;
             // A fixed tracker tick needs no GNSS; keep it idle so only the
             // beacon waits on the read.
-            tickInterval = gpsMode ? nowMs - 1 : nowMs;
+            tickTimer.restart(nowMs, gpsMode ? 0 : 1);
             tx_counter = 70;
             SB_SPEED = SB_SPEED_OLD = 40;
             SB_HEADING = last_heading = 10;
@@ -426,34 +443,34 @@ static void busyDefers()
     // A busy read on a due tick with no pending beacon: the tick waits.
     reset();
     config.trk_smartbeacon = true;
-    tickInterval = nowMs - 1;
+    tickTimer.restart(nowMs, 0);
     SB_SPEED = 8;
     positionStatus = fw::data::ReadStatus::Busy;
     trackerTick();
-    assert(copies == 1 && SB_SPEED == 8 && tx_counter == 0 && tickInterval == nowMs - 1);
+    assert(copies == 1 && SB_SPEED == 8 && tx_counter == 0 && deadline(tickTimer) == 0);
     positionStatus = fw::data::ReadStatus::Ok;
     trackerTick();
-    assert(copies == 2 && SB_SPEED == 46 && tx_counter == 1 && tickInterval == nowMs + 1000);
+    assert(copies == 2 && SB_SPEED == 46 && tx_counter == 1 && deadline(tickTimer) == nowMs + 1000);
 
     // IGate: no beacon and no interval while busy, then a normal beacon.
     reset();
     positionStatus = fw::data::ReadStatus::Busy;
     igateTick();
-    assert(copies == 1 && packets.empty() && logs.empty() && iGatetickInterval == 0);
+    assert(copies == 1 && packets.empty() && logs.empty() && deadline(igateTimer) == 0);
     positionStatus = fw::data::ReadStatus::Ok;
     igateTick();
     assert(copies == 2 && packets.size() == 1 && logs.size() == 1);
-    assert(iGatetickInterval == nowMs + 30000);
+    assert(deadline(igateTimer) == nowMs + 30000);
 
     // Digi: a busy read does not spend the interval, unlike a missing fix.
     reset();
     positionStatus = fw::data::ReadStatus::Busy;
     digiTick();
-    assert(copies == 1 && packets.empty() && logs.empty() && DiGiInterval == 0);
+    assert(copies == 1 && packets.empty() && logs.empty() && deadline(digiTimer) == 0);
     positionStatus = fw::data::ReadStatus::Ok;
     digiTick();
     assert(copies == 2 && packets.size() == 1 && logs.size() == 1);
-    assert(DiGiInterval == nowMs + 40000);
+    assert(deadline(digiTimer) == nowMs + 40000);
 }
 
 // Empty (no publication yet) behaves like the receiver before its first fix,
@@ -471,12 +488,12 @@ static void emptyMatchesNoFix()
     igateTick();
     digiTick();
     assert(copies == 3 && packets.size() == 1 && logs.size() == 1);
-    assert(iGatetickInterval == 0 && DiGiInterval == nowMs + 40000);
+    assert(deadline(igateTimer) == 0 && deadline(digiTimer) == nowMs + 40000);
 
     reset();
     positionStatus = fw::data::ReadStatus::Empty;
     config.trk_smartbeacon = true;
-    tickInterval = nowMs - 1;
+    tickTimer.restart(nowMs, 0);
     SB_SPEED = 8;
     trackerTick();
     // No motion reading yet: the old speed is dropped and the rate falls
@@ -523,7 +540,7 @@ static WireResult runWire(Mutate mutate)
     auto fix = publication.value;
     mutate(fix);
     publishFix(fix);
-    tickInterval = nowMs - 1;
+    tickTimer.restart(nowMs, 0);
     EVENT_TX_POSITION = 1;
     trackerTick();
     igateTick();
@@ -550,7 +567,7 @@ static void validityBitsGateSmartBeacon()
     fix.motionValid = false;
     fix.courseDeg = 200;
     publishFix(fix);
-    tickInterval = nowMs - 1;
+    tickTimer.restart(nowMs, 0);
     tx_counter = 20;
     SB_SPEED = SB_SPEED_OLD = 40;
     SB_HEADING = last_heading = 10;
@@ -562,7 +579,7 @@ static void validityBitsGateSmartBeacon()
     config.trk_smartbeacon = true;
     fix.motionValid = true;
     publishFix(fix);
-    tickInterval = nowMs - 1;
+    tickTimer.restart(nowMs, 0);
     tx_counter = 20;
     SB_SPEED = SB_SPEED_OLD = 40;
     SB_HEADING = last_heading = 10;
@@ -576,7 +593,7 @@ static void validityBitsGateSmartBeacon()
     fix = publication.value;
     fix.qualityValid = false;
     publishFix(fix);
-    tickInterval = nowMs - 1;
+    tickTimer.restart(nowMs, 0);
     tx_counter = 70;
     SB_SPEED = 8;
     trackerTick();
@@ -657,7 +674,7 @@ static void coherentReports()
         EVENT_TX_POSITION = 1;
         if (tick == trackerTick)
         {
-            tickInterval = nowMs - 1;
+            tickTimer.restart(nowMs, 0);
             config.trk_smartbeacon = true;
         }
         tick();
@@ -668,7 +685,7 @@ static void coherentReports()
         EVENT_TX_POSITION = 1;
         if (tick == trackerTick)
         {
-            tickInterval = nowMs - 1;
+            tickTimer.restart(nowMs, 0);
             config.trk_smartbeacon = true;
         }
         mutateAfterCopy = true;

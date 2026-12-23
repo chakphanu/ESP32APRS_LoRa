@@ -171,6 +171,8 @@ typedef struct digiTLM_struct
 typedef struct dataTLM_struct
 {
 	unsigned int Sequence;
+	// Not used. They keep the place of the RTC data behind this struct, such as TLM_SEQ,
+	// which survives the restart of an update.
 	unsigned long ParmTimeout;
 	unsigned long TeleTimeout;
 	uint8_t A1;

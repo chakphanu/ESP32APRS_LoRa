@@ -11,7 +11,7 @@ int16_t SB_HEADING = 0;
 uint16_t tx_interval = 0; // How often we transmit, in seconds
 unsigned int tx_counter;  // Incremented every second
 int16_t last_heading = 0; // Reference course in degrees
-unsigned long iGatetickInterval;
+std::atomic<bool> igateBeaconRequest{false};
 
 void smartbeacon(void)
 {

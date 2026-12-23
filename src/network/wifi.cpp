@@ -422,7 +422,7 @@ static void serviceAprsIs(char (&raw)[300], fw::aprs::HistoryWorkspace &history)
         return;
     health.restart(millis(), HealthCheck::serverHeardMs);
     if (event == AprsIsSession::Event::Verified && config.igate_bcn)
-        iGatetickInterval = millis() + 10000;
+        igateBeaconRequest = true;
     if (event != AprsIsSession::Event::Packet)
         return;
     const size_t rawSize = strlen(raw);
